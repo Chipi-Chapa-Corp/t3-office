@@ -7,9 +7,7 @@ services:
     container_name: t3-office-app
     init: true
     restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
+    env_file: .env
     environment:
       PORT: "4100"
       T3_OFFICE_STATE_FILE: /data/hosts.json
