@@ -8,6 +8,7 @@ export interface ComposerBarProps {
   readonly recording: boolean;
   readonly disabled: boolean;
   readonly onChangeDraft: (next: string) => void;
+  readonly onTypingPulse: () => void;
   readonly onToggleVoice: () => void;
   readonly onSend: (
     text: string,
@@ -37,6 +38,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
     recording,
     disabled,
     onChangeDraft,
+    onTypingPulse,
     onToggleVoice,
     onSend,
   } = props;
@@ -158,7 +160,12 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
           className="composer-textarea"
           placeholder={recording ? "Listening… (V or Stop)" : "Message… (Ctrl+Enter to queue)"}
           value={displayedText}
-          onChange={(e) => onChangeDraft(e.target.value)}
+          onChange={(e) => {
+            onChangeDraft(e.target.value);
+            if (e.target.value.length > 0) {
+              onTypingPulse();
+            }
+          }}
           onPaste={(e) => void handlePaste(e)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {

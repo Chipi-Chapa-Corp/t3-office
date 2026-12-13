@@ -10,6 +10,7 @@ const PersistedHostSchema = z.object({
   baseUrl: z.string().url(),
   token: z.string().min(1),
   mcpToken: z.string().nullable(),
+  enabled: z.boolean().optional(),
 });
 
 const PersistedPinSchema = z.object({

@@ -446,6 +446,19 @@ export async function startOfficeServer(
       return;
     }
 
+    if (msg.type === "typing_state") {
+      const avatar = office.setTyping(avatarId, msg.typing);
+      if (avatar) {
+        broadcast({ type: "avatar_updated", avatar });
+      }
+      return;
+    }
+
+    if (msg.type === "toggle_host") {
+      await hosts.setHostEnabled(msg.hostId, msg.enabled);
+      return;
+    }
+
     if (msg.type === "sit") {
       const avatar = office.sitAvatar(avatarId, msg.furnitureId, msg.x, msg.y, msg.rotation);
       if (avatar) {

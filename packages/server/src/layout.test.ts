@@ -19,6 +19,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       status: "running",
       updatedAt: "2026-12-13T18:00:00Z",
       model: "claude-sonnet-4",
+      provider: "claude",
       branch: "feat/auth",
       lastActivity: "Editing middleware",
       subagents: [
@@ -29,6 +30,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
           title: "DB Migrator",
           role: "Worker",
           status: "running",
+          provider: "claude",
           writable: true,
           lastActivity: "Writing SQL",
         },
@@ -39,6 +41,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
           title: "In-Process Reviewer",
           role: "Reviewer",
           status: "completed",
+          provider: "gemini",
           writable: false,
           lastActivity: "Done",
         },
@@ -53,6 +56,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       status: "idle",
       updatedAt: "2026-12-13T18:05:00Z",
       model: "gpt-5-codex",
+      provider: "codex",
       branch: "main",
       lastActivity: null,
       subagents: [],
@@ -69,6 +73,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
 
     const mainDesk = layout.zones.find((z) => z.id === "desk:host-a:t-1")!;
     expect(mainDesk).toBeDefined();
+    expect(mainDesk.provider).toBe("claude");
     expect(
       findZoneAtPoint(layout, mainDesk.rect.x + 10, mainDesk.rect.y + 10)?.targetThreadId,
     ).toBe("t-1");
@@ -135,6 +140,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       title: `Worker ${i + 1}`,
       role: "Subagent",
       status: i % 2 === 0 ? ("running" as const) : ("completed" as const),
+      provider: "claude" as const,
       writable: true,
       lastActivity: null,
     }));
@@ -147,6 +153,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       status: "running",
       updatedAt: "2026-12-13T18:00:00Z",
       model: "claude-sonnet-4",
+      provider: "claude",
       branch: "main",
       lastActivity: null,
       subagents: manySubs,

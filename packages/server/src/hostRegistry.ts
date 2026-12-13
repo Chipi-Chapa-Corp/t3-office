@@ -24,6 +24,7 @@ import type {
 export class HostRegistry {
   readonly #adapters = new Map<string, T3HostAdapter>();
   readonly #directConfigs = new Map<string, PersistedDirectHost>();
+  readonly #disabledHostIds = new Set<string>();
   readonly #pinnedKeys = new Set<string>();
   readonly #furniture = new Map<string, PlacedFurniture>();
   readonly #archivedRooms: ArchivedRoomTemplate[] = [];
@@ -41,6 +42,9 @@ export class HostRegistry {
     if (store) {
       const data = store.load();
       for (const saved of data.hosts) {
+        if (saved.enabled === false) {
+          this.#disabledHostIds.add(saved.id);
+        }
         this.#addDirectInternal(saved);
       }
       for (const pin of data.pinnedThreads) {
@@ -70,7 +74,10 @@ export class HostRegistry {
       }
     }
     this.#store.save({
-      hosts: Array.from(this.#directConfigs.values()),
+      hosts: Array.from(this.#directConfigs.values()).map((h) => ({
+        ...h,
+        enabled: !this.#disabledHostIds.has(h.id),
+      })),
       pinnedThreads,
       furniture: Array.from(this.#furniture.values()),
       archivedRooms: this.#archivedRooms,
@@ -248,7 +255,8 @@ export class HostRegistry {
     }));
     const availableIds = this.getAllThreads().map((t) => `${t.hostId}:${t.id}:${t.title}`);
     const digest = JSON.stringify({
-      summaries: Array.from(this.#summaries.values()),
+      summaries: this.getHostSummaries(),
+      disabled: Array.from(this.#disabledHostIds).sort(),
       pinned: Array.from(this.#pinnedKeys).sort(),
       visible,
       availableIds,
@@ -330,13 +338,38 @@ export class HostRegistry {
     return this.#adapters.get(hostId) ?? null;
   }
 
+  async setHostEnabled(hostId: string, enabled: boolean): Promise<boolean> {
+    if (!this.#adapters.has(hostId)) return false;
+    if (enabled) {
+      this.#disabledHostIds.delete(hostId);
+    } else {
+      this.#disabledHostIds.add(hostId);
+    }
+    this.#persist();
+    if (enabled) {
+      await this.refreshHost(hostId);
+    } else {
+      this.#emitChangeIfNeeded();
+    }
+    return true;
+  }
+
+  isHostEnabled(hostId: string): boolean {
+    return !this.#disabledHostIds.has(hostId);
+  }
+
   getHostSummaries(): T3HostSummary[] {
-    return Array.from(this.#summaries.values());
+    return Array.from(this.#summaries.values()).map((summary) => ({
+      ...summary,
+      enabled: !this.#disabledHostIds.has(summary.id),
+      connected: !this.#disabledHostIds.has(summary.id) && summary.connected,
+    }));
   }
 
   getAllThreads(): T3ThreadSummary[] {
     const all: T3ThreadSummary[] = [];
-    for (const list of this.#threadsByHost.values()) {
+    for (const [hostId, list] of this.#threadsByHost) {
+      if (this.#disabledHostIds.has(hostId)) continue;
       for (const thread of list) {
         all.push(thread);
       }
@@ -364,19 +397,19 @@ export class HostRegistry {
     for (const id of candidates) {
       const adapter = this.#adapters.get(id);
       const summary = this.#summaries.get(id);
-      if (adapter && summary?.connected) {
+      if (adapter && !this.#disabledHostIds.has(id) && summary?.connected) {
         return adapter;
       }
     }
     for (const [id, adapter] of this.#adapters) {
       const summary = this.#summaries.get(id);
-      if (summary?.connected && summary.speechAvailable) {
+      if (!this.#disabledHostIds.has(id) && summary?.connected && summary.speechAvailable) {
         return adapter;
       }
     }
     for (const [id, adapter] of this.#adapters) {
       const summary = this.#summaries.get(id);
-      if (summary?.connected) {
+      if (!this.#disabledHostIds.has(id) && summary?.connected) {
         return adapter;
       }
     }
@@ -385,7 +418,7 @@ export class HostRegistry {
 
   async refreshHost(hostId: string): Promise<void> {
     const adapter = this.#adapters.get(hostId);
-    if (!adapter) return;
+    if (!adapter || this.#disabledHostIds.has(hostId)) return;
     const { summary, threads } = await adapter.refresh();
     this.#summaries.set(hostId, summary);
     this.#threadsByHost.set(hostId, threads);
@@ -396,6 +429,24 @@ export class HostRegistry {
     const entries = Array.from(this.#adapters.entries());
     await Promise.all(
       entries.map(async ([id, adapter]) => {
+        if (this.#disabledHostIds.has(id)) {
+          if (!this.#summaries.has(id)) {
+            this.#summaries.set(id, {
+              id: adapter.id,
+              name: adapter.name,
+              ownerName: adapter.ownerName,
+              mode: adapter.mode,
+              connected: false,
+              enabled: false,
+              speechAvailable: false,
+              ttsAvailable: false,
+              projects: [],
+              threadsCount: 0,
+              lastError: null,
+            });
+          }
+          return;
+        }
         const { summary, threads } = await adapter.refresh();
         this.#summaries.set(id, summary);
         this.#threadsByHost.set(id, threads);

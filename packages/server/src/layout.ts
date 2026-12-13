@@ -149,6 +149,7 @@ export function buildOfficeLayout(
       status: thread.status,
       writable: true,
       accentColor: accent,
+      provider: thread.provider ?? thread.model ?? null,
       agentSeat: {
         x: mainDeskRect.x + mainDeskRect.w / 2,
         y: mainDeskRect.y + 34,
@@ -186,6 +187,7 @@ export function buildOfficeLayout(
           status: sub.status,
           writable: sub.writable,
           accentColor: accent,
+          provider: sub.provider ?? thread.provider ?? thread.model ?? null,
           agentSeat: {
             x: cubX + CUBICLE_WIDTH / 2,
             y: cubY + 32,
@@ -245,6 +247,7 @@ export function buildOfficeLayout(
     status: null,
     writable: false,
     accentColor: "#22c55e",
+    provider: null,
     agentSeat: null,
   };
 

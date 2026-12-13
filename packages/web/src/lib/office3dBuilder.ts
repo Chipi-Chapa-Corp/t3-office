@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { OfficeLayout, OfficeZone, T3ThreadStatus } from "@t3-office/protocol";
+import { type BuiltExteriorWorld, buildExteriorWorld } from "./exteriorWorld3d.ts";
 
 export const WORLD_SCALE = 0.04;
 
@@ -17,6 +18,22 @@ export function toLayoutX(worldX: number): number {
 
 export function toLayoutY(worldZ: number): number {
   return worldZ / WORLD_SCALE;
+}
+
+export type AgentBrand = "claude" | "codex" | "gemini" | "generic";
+
+export function detectAgentBrand(provider: string | null, subtitle: string | null): AgentBrand {
+  const hay = `${provider ?? ""} ${subtitle ?? ""}`.toLowerCase();
+  if (hay.includes("claude") || hay.includes("anthropic") || hay.includes("sonnet") || hay.includes("opus") || hay.includes("haiku")) {
+    return "claude";
+  }
+  if (hay.includes("codex") || hay.includes("openai") || hay.includes("gpt") || hay.includes("o1") || hay.includes("o3") || hay.includes("o4")) {
+    return "codex";
+  }
+  if (hay.includes("gemini") || hay.includes("antigravity") || hay.includes("google")) {
+    return "gemini";
+  }
+  return "generic";
 }
 
 export interface WorldLabelAnchor {
@@ -37,6 +54,7 @@ export interface AnimatedAgentRig {
   readonly head: THREE.Group;
   readonly leftArm: THREE.Group;
   readonly rightArm: THREE.Group;
+  readonly brandEmblem: THREE.Group | null;
   readonly monitorMaterials: THREE.MeshStandardMaterial[];
   readonly workHalo: THREE.Group | null;
   readonly doneRing: THREE.Mesh | null;
@@ -45,6 +63,7 @@ export interface AnimatedAgentRig {
 
 export interface BuiltOfficeWorld {
   readonly root: THREE.Group;
+  readonly exterior: BuiltExteriorWorld;
   readonly agentRigs: AnimatedAgentRig[];
   readonly newRoomSpinner: THREE.Group;
   readonly zoneFloorMats: Map<string, THREE.MeshBasicMaterial>;
@@ -74,8 +93,8 @@ function createBeveledSlab(w: number, d: number, height: number, radius: number)
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: height,
     bevelEnabled: true,
-    bevelThickness: Math.min(0.03, height * 0.3),
-    bevelSize: Math.min(0.03, radius * 0.35),
+    bevelThickness: Math.min(0.025, height * 0.25),
+    bevelSize: Math.min(0.025, radius * 0.3),
     bevelSegments: 2,
     curveSegments: 8,
   });
@@ -83,7 +102,7 @@ function createBeveledSlab(w: number, d: number, height: number, radius: number)
   return geo;
 }
 
-function createParquetTextures(anisotropy: number): {
+function createHerringboneParquetTextures(anisotropy: number): {
   map: THREE.CanvasTexture;
   bump: THREE.CanvasTexture;
 } {
@@ -98,47 +117,38 @@ function createParquetTextures(anisotropy: number): {
   bumpCanvas.height = size;
   const bctx = bumpCanvas.getContext("2d")!;
 
-  ctx.fillStyle = "#b88d62";
+  ctx.fillStyle = "#b78c62";
   ctx.fillRect(0, 0, size, size);
   bctx.fillStyle = "#888888";
   bctx.fillRect(0, 0, size, size);
 
-  const plankH = 64;
-  const tones = ["#b88d62", "#c3986d", "#ae8257", "#bf9368", "#b2865b", "#c69c72", "#a87c51", "#bc9065"];
-  for (let row = 0; row < size / plankH; row += 1) {
-    const y = row * plankH;
-    const split1 = ((row * 274 + 106) % 480) + 80;
-    const split2 = split1 + 440;
-    const segments = [
-      [0, split1],
-      [split1, Math.min(size, split2)],
-      [Math.min(size, split2), size],
-    ];
-    for (let s = 0; s < segments.length; s += 1) {
-      const [x0, x1] = segments[s]!;
-      if (x1! <= x0!) continue;
-      ctx.fillStyle = tones[(row * 3 + s) % tones.length]!;
-      ctx.fillRect(x0!, y, x1! - x0!, plankH);
+  const pw = 128;
+  const ph = 32;
+  const tones = ["#bd9268", "#b3875d", "#c49a70", "#a97d54", "#ba8f65", "#c89f76", "#af835a"];
 
-      for (let g = 0; g < 8; g += 1) {
-        ctx.fillStyle = g % 2 === 0 ? "rgba(72,42,16,0.06)" : "rgba(255,244,226,0.05)";
-        ctx.fillRect(x0! + 4, y + 6 + g * 7, x1! - x0! - 8, 2);
+  for (let row = 0; row < size / ph; row += 1) {
+    const y = row * ph;
+    const shift = (row % 2) * (pw / 2);
+    for (let col = -1; col <= size / pw + 1; col += 1) {
+      const x = col * pw + shift;
+      const tone = tones[Math.abs(row * 5 + col * 3) % tones.length]!;
+      ctx.fillStyle = tone;
+      ctx.fillRect(x, y, pw, ph);
+
+      for (let g = 0; g < 6; g += 1) {
+        ctx.fillStyle = g % 2 === 0 ? "rgba(62,34,12,0.065)" : "rgba(255,244,226,0.05)";
+        ctx.fillRect(x + 2, y + 4 + g * 4.5, pw - 4, 1.5);
       }
 
-      bctx.fillStyle = s % 2 === 0 ? "#949494" : "#808080";
-      bctx.fillRect(x0! + 2, y + 2, x1! - x0! - 4, plankH - 4);
-    }
+      ctx.strokeStyle = "rgba(52, 28, 12, 0.34)";
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(x + 0.8, y + 0.8, pw - 1.6, ph - 1.6);
 
-    ctx.fillStyle = "rgba(50, 28, 12, 0.3)";
-    ctx.fillRect(0, y + plankH - 2, size, 2);
-    bctx.fillStyle = "#303030";
-    bctx.fillRect(0, y + plankH - 2, size, 2);
-
-    ctx.fillRect(split1, y, 2, plankH);
-    bctx.fillRect(split1, y, 2, plankH);
-    if (split2 < size) {
-      ctx.fillRect(split2, y, 2, plankH);
-      bctx.fillRect(split2, y, 2, plankH);
+      bctx.fillStyle = (row + col) % 2 === 0 ? "#969696" : "#7e7e7e";
+      bctx.fillRect(x + 2, y + 2, pw - 4, ph - 4);
+      bctx.strokeStyle = "#262626";
+      bctx.lineWidth = 2;
+      bctx.strokeRect(x + 1, y + 1, pw - 2, ph - 2);
     }
   }
 
@@ -156,33 +166,32 @@ function createParquetTextures(anisotropy: number): {
   return { map, bump };
 }
 
-function createHallwayStoneTexture(anisotropy: number): THREE.CanvasTexture {
+function createHallwayBasaltTexture(anisotropy: number): THREE.CanvasTexture {
   const size = 1024;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext("2d")!;
 
-  ctx.fillStyle = "#18181d";
+  ctx.fillStyle = "#191a20";
   ctx.fillRect(0, 0, size, size);
 
-  ctx.fillStyle = "#1c1c22";
-  ctx.fillRect(0, 0, 512, 512);
-  ctx.fillRect(512, 512, 512, 512);
+  const tile = 256;
+  const tones = ["#1c1d24", "#181920", "#1e2027", "#1a1b22"];
+  for (let r = 0; r < 4; r += 1) {
+    for (let c = 0; c < 4; c += 1) {
+      ctx.fillStyle = tones[(r * 3 + c) % tones.length]!;
+      ctx.fillRect(c * tile + 2, r * tile + 2, tile - 4, tile - 4);
+      ctx.strokeStyle = "rgba(255,255,255,0.05)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(c * tile + 2, r * tile + 2, tile - 4, tile - 4);
+    }
+  }
 
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.045)";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(2, 2, 508, 508);
-  ctx.strokeRect(514, 514, 508, 508);
-
-  const chips = ["#27272f", "#2f2f38", "#3f3f49", "#131317", "#363640"];
-  for (let i = 0; i < 360; i += 1) {
-    ctx.fillStyle = chips[i % chips.length]!;
-    const cx = (i * 193 + 47) % (size - 16);
-    const cy = (i * 347 + 83) % (size - 16);
-    const w = 4 + (i % 7);
-    const h = 3 + ((i * 3) % 5);
-    ctx.fillRect(cx, cy, w, h);
+  const flecks = ["#2c2e38", "#252630", "#3a3d49", "#121318"];
+  for (let i = 0; i < 600; i += 1) {
+    ctx.fillStyle = flecks[i % flecks.length]!;
+    ctx.fillRect((i * 193 + 17) % size, (i * 347 + 53) % size, 3 + (i % 4), 2 + (i % 3));
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -193,33 +202,46 @@ function createHallwayStoneTexture(anisotropy: number): THREE.CanvasTexture {
   return tex;
 }
 
-function createMonitorCodeTexture(status: T3ThreadStatus | null, anisotropy: number): THREE.CanvasTexture {
+function createMonitorCodeTexture(
+  status: T3ThreadStatus | null,
+  brand: AgentBrand,
+  anisotropy: number,
+): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
   canvas.height = 288;
   const ctx = canvas.getContext("2d")!;
 
-  ctx.fillStyle = "#08090d";
+  ctx.fillStyle = "#080a0f";
   ctx.fillRect(0, 0, 512, 288);
 
-  ctx.fillStyle = "#12141c";
-  ctx.fillRect(0, 0, 512, 32);
+  ctx.fillStyle = "#131620";
+  ctx.fillRect(0, 0, 512, 30);
   ctx.fillStyle = "#ef4444";
   ctx.beginPath();
-  ctx.arc(20, 16, 5.5, 0, Math.PI * 2);
+  ctx.arc(18, 15, 5, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#f59e0b";
   ctx.beginPath();
-  ctx.arc(38, 16, 5.5, 0, Math.PI * 2);
+  ctx.arc(34, 15, 5, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#22c55e";
   ctx.beginPath();
-  ctx.arc(56, 16, 5.5, 0, Math.PI * 2);
+  ctx.arc(50, 15, 5, 0, Math.PI * 2);
   ctx.fill();
+
+  const brandHex =
+    brand === "claude"
+      ? "#d97757"
+      : brand === "codex"
+        ? "#10a37f"
+        : brand === "gemini"
+          ? "#60a5fa"
+          : "#38bdf8";
 
   const accent =
     status === "running" || status === "starting" || status === "preparing"
-      ? "#38bdf8"
+      ? brandHex
       : status === "completed"
         ? "#34d399"
         : status === "waiting" || status === "queued"
@@ -228,19 +250,19 @@ function createMonitorCodeTexture(status: T3ThreadStatus | null, anisotropy: num
             ? "#f87171"
             : "#71717a";
 
-  ctx.fillStyle = "#0e1017";
-  ctx.fillRect(0, 32, 86, 256);
+  ctx.fillStyle = "#0e1118";
+  ctx.fillRect(0, 30, 82, 258);
   for (let i = 0; i < 7; i += 1) {
-    ctx.fillStyle = i === 1 ? accent : "#27272f";
-    ctx.fillRect(16, 52 + i * 28, 52, 8);
+    ctx.fillStyle = i === 1 ? accent : "#272a36";
+    ctx.fillRect(14, 48 + i * 28, 52, 8);
   }
 
-  const lineColors = [accent, "#d4d4d8", "#818cf8", "#34d399", "#a1a1aa", accent, "#f4f4f5"];
+  const lineColors = [accent, "#e4e4e7", "#a78bfa", "#34d399", "#94a3b8", brandHex, "#f4f4f5"];
   for (let i = 0; i < 11; i += 1) {
-    const indent = (i % 3) * 26;
-    const width = 96 + ((i * 87) % 230);
+    const indent = (i % 3) * 24;
+    const width = 96 + ((i * 87) % 240);
     ctx.fillStyle = lineColors[i % lineColors.length]!;
-    ctx.fillRect(108 + indent, 52 + i * 20, Math.min(376 - indent, width), 8);
+    ctx.fillRect(102 + indent, 48 + i * 20, Math.min(384 - indent, width), 8);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -277,14 +299,14 @@ function statusMeta(status: T3ThreadStatus | null): {
         label: "Working",
         statusClass: "is-working",
         glowHex: 0x38bdf8,
-        emissiveIntensity: 0.95,
+        emissiveIntensity: 1.0,
       };
     case "completed":
       return {
         label: "Done",
         statusClass: "is-done",
         glowHex: 0x10b981,
-        emissiveIntensity: 0.72,
+        emissiveIntensity: 0.78,
       };
     case "waiting":
     case "queued":
@@ -292,7 +314,7 @@ function statusMeta(status: T3ThreadStatus | null): {
         label: "Waiting",
         statusClass: "is-waiting",
         glowHex: 0xf59e0b,
-        emissiveIntensity: 0.65,
+        emissiveIntensity: 0.68,
       };
     case "failed":
       return {
@@ -306,9 +328,103 @@ function statusMeta(status: T3ThreadStatus | null): {
         label: "Idle",
         statusClass: "is-idle",
         glowHex: 0x52525b,
-        emissiveIntensity: 0.28,
+        emissiveIntensity: 0.42,
       };
   }
+}
+
+function createGeminiStarGeometry(radius: number): THREE.ExtrudeGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(0, radius);
+  s.quadraticCurveTo(radius * 0.16, radius * 0.16, radius, 0);
+  s.quadraticCurveTo(radius * 0.16, -radius * 0.16, 0, -radius);
+  s.quadraticCurveTo(-radius * 0.16, -radius * 0.16, -radius, 0);
+  s.quadraticCurveTo(-radius * 0.16, radius * 0.16, 0, radius);
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: 0.05,
+    bevelEnabled: true,
+    bevelThickness: 0.02,
+    bevelSize: 0.02,
+    bevelSegments: 2,
+    curveSegments: 10,
+  });
+  geo.translate(0, 0, -0.025);
+  return geo;
+}
+
+function createProviderBrandEmblem(brand: AgentBrand): THREE.Group {
+  const g = new THREE.Group();
+  if (brand === "claude") {
+    const rayMat = new THREE.MeshStandardMaterial({
+      color: 0xf29f7e,
+      emissive: 0xd97757,
+      emissiveIntensity: 1.25,
+      roughness: 0.25,
+    });
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), rayMat);
+    g.add(core);
+    const rayGeo = new THREE.CapsuleGeometry(0.028, 0.18, 4, 8);
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      const ray = new THREE.Mesh(rayGeo, rayMat);
+      ray.position.set(Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0);
+      ray.rotation.z = a - Math.PI / 2;
+      g.add(ray);
+    }
+    return g;
+  }
+
+  if (brand === "codex") {
+    const knotMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0x10a37f,
+      emissiveIntensity: 1.1,
+      roughness: 0.2,
+    });
+    const petalGeo = new THREE.TorusGeometry(0.11, 0.025, 8, 16);
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2;
+      const petal = new THREE.Mesh(petalGeo, knotMat);
+      petal.position.set(Math.cos(a) * 0.095, Math.sin(a) * 0.095, 0);
+      petal.rotation.y = 0.25;
+      g.add(petal);
+    }
+    return g;
+  }
+
+  if (brand === "gemini") {
+    const starMat = new THREE.MeshStandardMaterial({
+      color: 0x93c5fd,
+      emissive: 0x6366f1,
+      emissiveIntensity: 1.45,
+      roughness: 0.15,
+      metalness: 0.25,
+    });
+    const star = new THREE.Mesh(createGeminiStarGeometry(0.24), starMat);
+    g.add(star);
+    const miniStar = new THREE.Mesh(
+      createGeminiStarGeometry(0.1),
+      new THREE.MeshStandardMaterial({
+        color: 0xf472b6,
+        emissive: 0xc084fc,
+        emissiveIntensity: 1.35,
+      }),
+    );
+    miniStar.position.set(0.2, 0.16, 0.04);
+    g.add(miniStar);
+    return g;
+  }
+
+  const orb = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.15, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 1.1,
+    }),
+  );
+  g.add(orb);
+  return g;
 }
 
 function createErgoChair(): THREE.Group {
@@ -412,6 +528,7 @@ function buildWorkstation(
 
   group.position.set(cx, 0, cz);
 
+  const brand = detectAgentBrand(zone.provider, zone.subtitle);
   const meta = statusMeta(zone.status);
   const floorGlowMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color(zone.accentColor),
@@ -428,20 +545,20 @@ function buildWorkstation(
   if (isMain) {
     const slatW = Math.min(zw - 0.6, 6.0);
     const felt = new THREE.Mesh(
-      new THREE.BoxGeometry(slatW + 0.2, 1.78, 0.07),
-      new THREE.MeshStandardMaterial({ color: 0x111115, roughness: 0.95 }),
+      new THREE.BoxGeometry(slatW + 0.2, 1.82, 0.07),
+      new THREE.MeshStandardMaterial({ color: 0x101014, roughness: 0.95 }),
     );
-    felt.position.set(0, 0.89, -zd / 2 + 0.08);
+    felt.position.set(0, 0.91, -zd / 2 + 0.08);
     group.add(felt);
 
     const count = Math.floor(slatW / 0.24);
-    const slatGeo = new THREE.BoxGeometry(0.11, 1.74, 0.07);
-    const slatMat = new THREE.MeshStandardMaterial({ color: 0x7d5232, roughness: 0.5 });
+    const slatGeo = new THREE.BoxGeometry(0.11, 1.76, 0.07);
+    const slatMat = new THREE.MeshStandardMaterial({ color: 0x7d5232, roughness: 0.48 });
     const inst = new THREE.InstancedMesh(slatGeo, slatMat, count);
     inst.castShadow = true;
     const dummy = new THREE.Object3D();
     for (let i = 0; i < count; i += 1) {
-      dummy.position.set(-slatW / 2 + 0.12 + i * 0.24, 0.89, -zd / 2 + 0.14);
+      dummy.position.set(-slatW / 2 + 0.12 + i * 0.24, 0.91, -zd / 2 + 0.14);
       dummy.updateMatrix();
       inst.setMatrixAt(i, dummy.matrix);
     }
@@ -479,7 +596,7 @@ function buildWorkstation(
 
   const walnutMat = new THREE.MeshStandardMaterial({
     color: isMain ? 0x875a38 : 0x996944,
-    roughness: 0.4,
+    roughness: 0.38,
     metalness: 0.05,
   });
   const metalLegMat = new THREE.MeshStandardMaterial({
@@ -511,23 +628,32 @@ function buildWorkstation(
     group.add(leg);
   }
 
-  const screenTex = createMonitorCodeTexture(zone.status, anisotropy);
+  const screenTex = createMonitorCodeTexture(zone.status, brand, anisotropy);
   const monitorMaterials: THREE.MeshStandardMaterial[] = [];
   const monitorOffsets = isMain ? [-0.78, 0.78] : [0];
+  const aluChassisMat = new THREE.MeshStandardMaterial({
+    color: 0x2c2e38,
+    roughness: 0.26,
+    metalness: 0.72,
+  });
+  const bezelFaceMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.22 });
+
   for (const mx of monitorOffsets) {
     const monW = isMain ? 1.32 : 1.08;
+    const monH = 0.74;
     const monGroup = new THREE.Group();
-    monGroup.position.set(mx, deskY + 0.28, deskZ + 0.2);
+    monGroup.position.set(mx, deskY + 0.62, deskZ + 0.22);
     if (isMain) {
-      monGroup.rotation.y = mx < 0 ? 0.14 : -0.14;
+      monGroup.rotation.y = mx < 0 ? 0.18 : -0.18;
     }
 
-    const bezel = new THREE.Mesh(
-      createBeveledSlab(monW, 0.06, 0.72, 0.04),
-      new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.28, metalness: 0.4 }),
-    );
-    bezel.castShadow = true;
-    monGroup.add(bezel);
+    const backChassis = new THREE.Mesh(new THREE.BoxGeometry(monW, monH, 0.04), aluChassisMat);
+    backChassis.castShadow = true;
+    monGroup.add(backChassis);
+
+    const frontBezel = new THREE.Mesh(new THREE.BoxGeometry(monW - 0.02, monH - 0.02, 0.015), bezelFaceMat);
+    frontBezel.position.set(0, 0, -0.024);
+    monGroup.add(frontBezel);
 
     const screenMat = new THREE.MeshStandardMaterial({
       map: screenTex,
@@ -537,13 +663,24 @@ function buildWorkstation(
       roughness: 0.14,
     });
     monitorMaterials.push(screenMat);
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(monW - 0.08, 0.64), screenMat);
-    screen.position.set(0, 0.36, -0.036);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(monW - 0.09, monH - 0.09), screenMat);
+    screen.position.set(0, 0, -0.036);
     screen.rotation.y = Math.PI;
     monGroup.add(screen);
 
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, 0.32, 10), metalLegMat);
-    arm.position.set(0, -0.08, 0.05);
+    const rearGlow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.06, 14),
+      new THREE.MeshStandardMaterial({
+        color: brand === "claude" ? 0xd97757 : brand === "codex" ? 0x10a37f : 0x60a5fa,
+        emissive: brand === "claude" ? 0xd97757 : brand === "codex" ? 0x10a37f : 0x60a5fa,
+        emissiveIntensity: 0.85,
+      }),
+    );
+    rearGlow.position.set(0, 0.04, 0.022);
+    monGroup.add(rearGlow);
+
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.42, 10), metalLegMat);
+    arm.position.set(0, -0.34, 0.04);
     monGroup.add(arm);
     group.add(monGroup);
   }
@@ -584,62 +721,124 @@ function buildWorkstation(
   group.add(chair);
 
   const agentRoot = new THREE.Group();
+  const agentScale = isMain ? 1.0 : 0.88;
+  agentRoot.scale.setScalar(agentScale);
   agentRoot.position.set(0, 0.58, seatZ + 0.04);
 
-  const accentColor = new THREE.Color(zone.accentColor);
+  const brandBodyHex =
+    brand === "claude"
+      ? 0xd97757
+      : brand === "codex"
+        ? 0x18181b
+        : brand === "gemini"
+          ? 0x4f46e5
+          : new THREE.Color(zone.accentColor).getHex();
+  const brandHeadHex =
+    brand === "claude"
+      ? 0xf7e7dc
+      : brand === "codex"
+        ? 0xf4f4f5
+        : brand === "gemini"
+          ? 0xeef2ff
+          : 0xf1f5f9;
+  const brandAccentHex =
+    brand === "claude"
+      ? 0xffb08f
+      : brand === "codex"
+        ? 0x10a37f
+        : brand === "gemini"
+          ? 0x60a5fa
+          : meta.glowHex;
+
+  const torsoPts = [
+    new THREE.Vector2(0.0, 0.08),
+    new THREE.Vector2(0.24, 0.1),
+    new THREE.Vector2(0.29, 0.28),
+    new THREE.Vector2(0.27, 0.56),
+    new THREE.Vector2(0.22, 0.68),
+    new THREE.Vector2(0.0, 0.7),
+  ];
   const bodyMat = new THREE.MeshStandardMaterial({
-    color: accentColor,
+    color: brandBodyHex,
     roughness: 0.42,
-    metalness: 0.08,
+    metalness: brand === "codex" ? 0.35 : 0.08,
   });
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.32, 8, 16), bodyMat);
-  torso.position.y = 0.38;
+  const torso = new THREE.Mesh(new THREE.LatheGeometry(torsoPts, 18), bodyMat);
   torso.castShadow = true;
   agentRoot.add(torso);
 
+  const collar = new THREE.Mesh(
+    new THREE.TorusGeometry(0.22, 0.055, 8, 18),
+    new THREE.MeshStandardMaterial({ color: brandAccentHex, roughness: 0.36 }),
+  );
+  collar.rotation.x = Math.PI / 2;
+  collar.position.y = 0.66;
+  agentRoot.add(collar);
+
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.95, 0);
+  headGroup.position.set(0, 0.96, 0);
   const headMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.27, 18, 16),
-    new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.32 }),
+    new THREE.SphereGeometry(0.28, 20, 16),
+    new THREE.MeshStandardMaterial({ color: brandHeadHex, roughness: 0.28 }),
   );
   headMesh.scale.set(1.06, 0.96, 1.0);
   headMesh.castShadow = true;
   headGroup.add(headMesh);
 
-  const visor = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.082, 0.25, 6, 12),
-    new THREE.MeshStandardMaterial({
-      color: 0x09090b,
-      emissive: meta.glowHex,
-      emissiveIntensity: meta.emissiveIntensity * 0.9,
-      roughness: 0.12,
-    }),
-  );
-  visor.rotation.z = Math.PI / 2;
-  visor.position.set(0, 0.02, 0.21);
-  headGroup.add(visor);
+  if (brand === "claude") {
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x261a14, roughness: 0.15 });
+    for (const ex of [-0.095, 0.095]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), eyeMat);
+      eye.position.set(ex, 0.02, 0.255);
+      headGroup.add(eye);
+    }
+    const beret = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.26, 0.29, 0.1, 18),
+      new THREE.MeshStandardMaterial({ color: 0xd97757, roughness: 0.55 }),
+    );
+    beret.position.set(0, 0.22, -0.02);
+    beret.rotation.x = -0.15;
+    headGroup.add(beret);
+  } else {
+    const visor = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.085, 0.26, 8, 14),
+      new THREE.MeshStandardMaterial({
+        color: 0x09090b,
+        emissive: brandAccentHex,
+        emissiveIntensity: meta.emissiveIntensity * 0.95,
+        roughness: 0.1,
+      }),
+    );
+    visor.rotation.z = Math.PI / 2;
+    visor.position.set(0, 0.02, 0.215);
+    headGroup.add(visor);
+  }
 
   const band = new THREE.Mesh(
-    new THREE.TorusGeometry(0.285, 0.03, 8, 20, Math.PI),
-    new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.35, metalness: 0.5 }),
+    new THREE.TorusGeometry(0.295, 0.03, 8, 20, Math.PI),
+    new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.35, metalness: 0.55 }),
   );
   band.position.y = 0.03;
   headGroup.add(band);
 
-  for (const sx of [-0.29, 0.29]) {
+  for (const sx of [-0.3, 0.3]) {
     const earcup = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.085, 0.085, 0.065, 12),
-      new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.32, metalness: 0.25 }),
+      new THREE.CylinderGeometry(0.088, 0.088, 0.068, 12),
+      new THREE.MeshStandardMaterial({ color: brandAccentHex, roughness: 0.28, metalness: 0.3 }),
     );
     earcup.rotation.z = Math.PI / 2;
     earcup.position.set(sx, 0.02, 0);
     headGroup.add(earcup);
   }
+
+  const brandEmblem = createProviderBrandEmblem(brand);
+  brandEmblem.position.set(0, 0.58, 0);
+  headGroup.add(brandEmblem);
+
   agentRoot.add(headGroup);
 
   const armMat = new THREE.MeshStandardMaterial({
-    color: accentColor.clone().multiplyScalar(0.86),
+    color: new THREE.Color(brandBodyHex).multiplyScalar(0.88),
     roughness: 0.44,
   });
   const makeAgentArm = (side: -1 | 1): THREE.Group => {
@@ -661,27 +860,27 @@ function buildWorkstation(
     zone.status === "running" || zone.status === "starting" || zone.status === "preparing";
   if (isWorking) {
     workHalo = new THREE.Group();
-    workHalo.position.set(0, 2.34, seatZ);
+    workHalo.position.set(0, 2.38, seatZ);
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.4, 0.032, 8, 24),
+      new THREE.TorusGeometry(0.42, 0.03, 8, 24),
       new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x38bdf8,
+        color: brandAccentHex,
+        emissive: brandAccentHex,
         emissiveIntensity: 1.4,
       }),
     );
     ring.rotation.x = Math.PI / 2;
     workHalo.add(ring);
-    const orbGeo = new THREE.SphereGeometry(0.07, 10, 10);
+    const orbGeo = new THREE.SphereGeometry(0.065, 10, 10);
     const orbMat = new THREE.MeshStandardMaterial({
-      color: 0xe0f2fe,
-      emissive: 0x38bdf8,
+      color: 0xffffff,
+      emissive: brandAccentHex,
       emissiveIntensity: 1.8,
     });
     for (let k = 0; k < 3; k += 1) {
       const angle = (k / 3) * Math.PI * 2;
       const orb = new THREE.Mesh(orbGeo, orbMat);
-      orb.position.set(Math.cos(angle) * 0.46, 0.06, Math.sin(angle) * 0.46);
+      orb.position.set(Math.cos(angle) * 0.46, 0.05, Math.sin(angle) * 0.46);
       workHalo.add(orb);
     }
     group.add(workHalo);
@@ -708,7 +907,7 @@ function buildWorkstation(
     text: meta.label,
     statusClass: meta.statusClass,
     x: cx,
-    y: 2.75,
+    y: 2.82,
     z: cz + seatZ,
   });
 
@@ -734,6 +933,7 @@ function buildWorkstation(
       head: headGroup,
       leftArm,
       rightArm,
+      brandEmblem,
       monitorMaterials,
       workHalo,
       doneRing,
@@ -742,7 +942,7 @@ function buildWorkstation(
   };
 }
 
-function addGlassRoomWalls(
+function addArchitecturalGlassWalls(
   group: THREE.Group,
   room: {
     x: number;
@@ -755,13 +955,16 @@ function addGlassRoomWalls(
   },
   mats: {
     baseMat: THREE.MeshStandardMaterial;
+    capWoodMat: THREE.MeshStandardMaterial;
     mullionMat: THREE.MeshStandardMaterial;
     glassMat: THREE.MeshStandardMaterial;
+    doorLightMat: THREE.MeshStandardMaterial;
   },
 ): void {
-  const t = 0.13;
-  const lowH = 0.44;
-  const glassH = 1.44;
+  const t = 0.14;
+  const lowH = 0.48;
+  const glassH = 1.56;
+  const totalH = lowH + glassH;
 
   const addSegment = (cx: number, cz: number, sx: number, sz: number) => {
     if (sx <= 0.05 && sz <= 0.05) return;
@@ -771,13 +974,40 @@ function addGlassRoomWalls(
     base.receiveShadow = true;
     group.add(base);
 
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(sx * 0.96, glassH, sz * 0.96), mats.glassMat);
+    const cap = new THREE.Mesh(
+      new THREE.BoxGeometry(sx + 0.03, 0.045, sz + 0.03),
+      mats.capWoodMat,
+    );
+    cap.position.set(cx, lowH + 0.022, cz);
+    group.add(cap);
+
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(sx * 0.97, glassH, sz * 0.97), mats.glassMat);
     glass.position.set(cx, lowH + glassH / 2, cz);
     group.add(glass);
 
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.06, sz), mats.mullionMat);
-    rail.position.set(cx, lowH + glassH + 0.03, cz);
-    group.add(rail);
+    const header = new THREE.Mesh(
+      new THREE.BoxGeometry(sx + 0.02, 0.08, sz + 0.02),
+      mats.mullionMat,
+    );
+    header.position.set(cx, totalH + 0.04, cz);
+    group.add(header);
+
+    const isHorizontal = sx > sz;
+    const span = isHorizontal ? sx : sz;
+    const divs = Math.floor(span / 2.6);
+    for (let i = 1; i < divs; i += 1) {
+      const offset = -span / 2 + (i * span) / divs;
+      const mullion = new THREE.Mesh(
+        new THREE.BoxGeometry(0.055, glassH, 0.055),
+        mats.mullionMat,
+      );
+      mullion.position.set(
+        isHorizontal ? cx + offset : cx,
+        lowH + glassH / 2,
+        isHorizontal ? cz : cz + offset,
+      );
+      group.add(mullion);
+    }
   };
 
   const left = room.x;
@@ -790,6 +1020,7 @@ function addGlassRoomWalls(
 
   const doorLeft = room.doorX;
   const doorRight = room.doorX + room.doorW;
+  const doorZ = room.doorOnBottom ? bottom : top;
 
   if (room.doorOnBottom) {
     addSegment(left + room.w / 2, top, room.w, t);
@@ -805,7 +1036,27 @@ function addGlassRoomWalls(
     if (seg2W > 0.1) addSegment(doorRight + seg2W / 2, top, seg2W, t);
   }
 
-  const postGeo = new THREE.CylinderGeometry(0.1, 0.1, lowH + glassH + 0.08, 10);
+  for (const jx of [doorLeft, doorRight]) {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.11, totalH + 0.08, 0.16), mats.mullionMat);
+    jamb.position.set(jx, (totalH + 0.08) / 2, doorZ);
+    jamb.castShadow = true;
+    group.add(jamb);
+  }
+  const lintel = new THREE.Mesh(
+    new THREE.BoxGeometry(room.doorW + 0.12, 0.09, 0.17),
+    mats.mullionMat,
+  );
+  lintel.position.set(doorLeft + room.doorW / 2, totalH + 0.04, doorZ);
+  group.add(lintel);
+
+  const doorStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(room.doorW - 0.35, 0.024, 0.04),
+    mats.doorLightMat,
+  );
+  doorStrip.position.set(doorLeft + room.doorW / 2, totalH - 0.01, doorZ);
+  group.add(doorStrip);
+
+  const postGeo = new THREE.CylinderGeometry(0.1, 0.1, totalH + 0.1, 10);
   for (const [px, pz] of [
     [left, top],
     [right, top],
@@ -813,7 +1064,7 @@ function addGlassRoomWalls(
     [right, bottom],
   ]) {
     const post = new THREE.Mesh(postGeo, mats.mullionMat);
-    post.position.set(px!, (lowH + glassH + 0.08) / 2, pz!);
+    post.position.set(px!, (totalH + 0.1) / 2, pz!);
     post.castShadow = true;
     group.add(post);
   }
@@ -825,24 +1076,18 @@ export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): Bui
   const zoneFloorMats = new Map<string, THREE.MeshBasicMaterial>();
   const labels: WorldLabelAnchor[] = [];
 
-  const parquet = createParquetTextures(maxAnisotropy);
-  const stoneTex = createHallwayStoneTexture(maxAnisotropy);
+  const parquet = createHerringboneParquetTextures(maxAnisotropy);
+  const basaltTex = createHallwayBasaltTexture(maxAnisotropy);
 
   const totalW = layout.width * WORLD_SCALE;
   const totalD = layout.height * WORLD_SCALE;
 
-  const studioGround = new THREE.Mesh(
-    new THREE.PlaneGeometry(totalW + 280, totalD + 280),
-    new THREE.MeshStandardMaterial({ color: 0x050507, roughness: 0.96 }),
-  );
-  studioGround.rotation.x = -Math.PI / 2;
-  studioGround.position.set(totalW / 2, -0.52, totalD / 2);
-  studioGround.receiveShadow = true;
-  root.add(studioGround);
+  const exterior = buildExteriorWorld(totalW, totalD, maxAnisotropy);
+  root.add(exterior.root);
 
   const plinth = new THREE.Mesh(
-    createBeveledSlab(totalW + 2.4, totalD + 2.4, 0.42, 0.8),
-    new THREE.MeshStandardMaterial({ color: 0x111116, roughness: 0.68 }),
+    createBeveledSlab(totalW + 2.4, totalD + 2.4, 0.42, 0.6),
+    new THREE.MeshStandardMaterial({ color: 0x16171d, roughness: 0.62 }),
   );
   plinth.position.set(totalW / 2, -0.48, totalD / 2);
   plinth.receiveShadow = true;
@@ -854,38 +1099,45 @@ export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): Bui
   const hallCX = toWorldX(hw.x + hw.w / 2);
   const hallCZ = toWorldZ(hw.y + hw.h / 2);
 
-  const hallTex = stoneTex.clone();
+  const hallTex = basaltTex.clone();
   hallTex.needsUpdate = true;
-  hallTex.repeat.set(Math.max(2, hallW / 4.2), Math.max(1, hallD / 4.2));
+  hallTex.repeat.set(Math.max(2, hallW / 4.0), Math.max(1, hallD / 4.0));
 
   const hallFloor = new THREE.Mesh(
     createBeveledSlab(hallW, hallD, 0.14, 0.25),
-    new THREE.MeshStandardMaterial({ map: hallTex, roughness: 0.46, metalness: 0.08 }),
+    new THREE.MeshStandardMaterial({ map: hallTex, roughness: 0.36, metalness: 0.14 }),
   );
   hallFloor.position.set(hallCX, -0.14, hallCZ);
   hallFloor.receiveShadow = true;
   root.add(hallFloor);
 
-  const brassTrimMat = new THREE.MeshStandardMaterial({
-    color: 0xa1804e,
-    metalness: 0.8,
-    roughness: 0.26,
+  const ledTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xd4a359,
+    emissiveIntensity: 0.85,
+    roughness: 0.2,
   });
   for (const dz of [-hallD / 2 + 0.12, hallD / 2 - 0.12]) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(hallW - 0.6, 0.02, 0.05), brassTrimMat);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(hallW - 0.6, 0.02, 0.045), ledTrimMat);
     strip.position.set(hallCX, 0.015, hallCZ + dz);
     root.add(strip);
   }
 
   const wallMats = {
-    baseMat: new THREE.MeshStandardMaterial({ color: 0x18181e, roughness: 0.52 }),
-    mullionMat: new THREE.MeshStandardMaterial({ color: 0x121217, metalness: 0.68, roughness: 0.28 }),
+    baseMat: new THREE.MeshStandardMaterial({ color: 0x1d1e25, roughness: 0.54 }),
+    capWoodMat: new THREE.MeshStandardMaterial({ color: 0x7d5232, roughness: 0.42 }),
+    mullionMat: new THREE.MeshStandardMaterial({ color: 0x131419, metalness: 0.72, roughness: 0.26 }),
     glassMat: new THREE.MeshStandardMaterial({
-      color: 0xd4e4f7,
+      color: 0xdbeafe,
       transparent: true,
-      opacity: 0.16,
-      roughness: 0.1,
-      metalness: 0.1,
+      opacity: 0.17,
+      roughness: 0.08,
+      metalness: 0.12,
+    }),
+    doorLightMat: new THREE.MeshStandardMaterial({
+      color: 0xfff7e6,
+      emissive: 0xffd28a,
+      emissiveIntensity: 1.4,
     }),
   };
 
@@ -897,19 +1149,19 @@ export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): Bui
 
     const roomWood = parquet.map.clone();
     roomWood.needsUpdate = true;
-    roomWood.repeat.set(Math.max(2, rw / 4.4), Math.max(2, rd / 4.4));
+    roomWood.repeat.set(Math.max(2, rw / 4.2), Math.max(2, rd / 4.2));
 
     const roomBump = parquet.bump.clone();
     roomBump.needsUpdate = true;
-    roomBump.repeat.set(Math.max(2, rw / 4.4), Math.max(2, rd / 4.4));
+    roomBump.repeat.set(Math.max(2, rw / 4.2), Math.max(2, rd / 4.2));
 
     const floor = new THREE.Mesh(
       createBeveledSlab(rw, rd, 0.16, 0.25),
       new THREE.MeshStandardMaterial({
         map: roomWood,
         bumpMap: roomBump,
-        bumpScale: 0.02,
-        roughness: 0.48,
+        bumpScale: 0.022,
+        roughness: 0.42,
       }),
     );
     floor.position.set(rx + rw / 2, -0.16, rz + rd / 2);
@@ -917,7 +1169,7 @@ export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): Bui
     root.add(floor);
 
     const doorOnBottom = room.doorRect.y > room.rect.y + room.rect.h / 2;
-    addGlassRoomWalls(
+    addArchitecturalGlassWalls(
       root,
       {
         x: rx,
@@ -938,7 +1190,7 @@ export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): Bui
       text: doorTitle,
       color: room.ownerColor,
       x: toWorldX(room.doorRect.x + room.doorRect.w / 2),
-      y: 2.25,
+      y: 2.38,
       z: doorOnBottom ? rz + rd : rz,
     });
   }
@@ -962,8 +1214,8 @@ export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): Bui
     new THREE.MeshStandardMaterial({
       color: 0x064e3b,
       emissive: 0x10b981,
-      emissiveIntensity: 0.3,
-      roughness: 0.35,
+      emissiveIntensity: 0.34,
+      roughness: 0.32,
     }),
   );
   portalPad.position.set(dx, -0.16, dz);
@@ -975,7 +1227,7 @@ export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): Bui
   const plusMat = new THREE.MeshStandardMaterial({
     color: 0x34d399,
     emissive: 0x10b981,
-    emissiveIntensity: 0.85,
+    emissiveIntensity: 0.9,
     roughness: 0.18,
   });
   const bar1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.68, 6, 12), plusMat);
@@ -995,14 +1247,16 @@ export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): Bui
 
   return {
     root,
+    exterior,
     agentRigs,
     newRoomSpinner,
     zoneFloorMats,
     labels,
     dispose() {
+      exterior.dispose();
       parquet.map.dispose();
       parquet.bump.dispose();
-      stoneTex.dispose();
+      basaltTex.dispose();
       const disposedGeos = new Set<THREE.BufferGeometry>();
       const disposedMats = new Set<THREE.Material>();
       root.traverse((obj) => {

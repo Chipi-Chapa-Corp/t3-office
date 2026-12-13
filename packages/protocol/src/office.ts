@@ -44,6 +44,7 @@ export const OfficeZoneSchema = z.object({
   status: T3ThreadStatusSchema.nullable(),
   writable: z.boolean(),
   accentColor: z.string(),
+  provider: z.string().nullable().default(null),
   agentSeat: PointSchema.nullable(),
 });
 export type OfficeZone = z.infer<typeof OfficeZoneSchema>;
@@ -131,6 +132,7 @@ export const AvatarStateSchema = z.object({
   activeZoneId: z.string().nullable(),
   holdingPtt: z.boolean(),
   smoking: z.boolean(),
+  typing: z.boolean().default(false),
   sittingOnId: z.string().nullable().default(null),
   seatRotation: z.number().nullable().default(null),
   voiceSource: VoiceSourceKindSchema,
@@ -156,6 +158,15 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("smoke_state"),
     inhaling: z.boolean(),
     intensity: z.number().min(0).max(1).optional(),
+  }),
+  z.object({
+    type: z.literal("typing_state"),
+    typing: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("toggle_host"),
+    hostId: z.string().min(1),
+    enabled: z.boolean(),
   }),
   z.object({
     type: z.literal("sit"),

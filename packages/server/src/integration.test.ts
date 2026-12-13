@@ -756,5 +756,37 @@ describe("t3-office end-to-end integration", () => {
       (m) => m.avatar.id === carolWelcome3.selfId && m.avatar.x === 350,
     );
     expect(movedCarol3.avatar.x).toBe(350);
+
+    alice.send({ type: "typing_state", typing: true });
+    const typingOn = await bob.waitFor(
+      "avatar_updated",
+      (m) => m.avatar.id === welcomeA.selfId && m.avatar.typing === true,
+    );
+    expect(typingOn.avatar.typing).toBe(true);
+
+    alice.send({ type: "typing_state", typing: false });
+    const typingOff = await bob.waitFor(
+      "avatar_updated",
+      (m) => m.avatar.id === welcomeA.selfId && m.avatar.typing === false,
+    );
+    expect(typingOff.avatar.typing).toBe(false);
+
+    alice.send({ type: "toggle_host", hostId: alphaHostId, enabled: false });
+    const hiddenSync = await alice.waitFor(
+      "state_sync",
+      (m) =>
+        m.hosts.some((h) => h.id === alphaHostId && !h.enabled) &&
+        !m.threads.some((t) => t.hostId === alphaHostId),
+    );
+    expect(hiddenSync.threads.some((t) => t.hostId === alphaHostId)).toBe(false);
+
+    alice.send({ type: "toggle_host", hostId: alphaHostId, enabled: true });
+    const restoredSync = await alice.waitFor(
+      "state_sync",
+      (m) =>
+        m.hosts.some((h) => h.id === alphaHostId && h.enabled) &&
+        m.threads.some((t) => t.hostId === alphaHostId && t.title === "Fresh Recycled Room"),
+    );
+    expect(restoredSync.threads.some((t) => t.title === "Fresh Recycled Room")).toBe(true);
   });
 });

@@ -117,6 +117,7 @@ export class OfficeState {
       activeZoneId: zone ? zone.id : null,
       holdingPtt: false,
       smoking: false,
+      typing: false,
       sittingOnId: null,
       seatRotation: null,
       voiceSource: options.voiceSource ?? "browser",
@@ -187,6 +188,13 @@ export class OfficeState {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
     avatar.smoking = active;
+    return avatar;
+  }
+
+  setTyping(id: string, active: boolean): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    avatar.typing = active;
     return avatar;
   }
 

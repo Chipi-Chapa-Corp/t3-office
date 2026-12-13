@@ -219,6 +219,13 @@ export class T3McpClient {
         asString(rec.parentThreadId) ??
         asString(asRecord(rec.delegatedFrom)?.threadId);
 
+      const model = asString(rec.model) ?? asString(asRecord(rec.modelSelection)?.model);
+      const provider =
+        asString(rec.providerInstanceId) ??
+        asString(rec.provider) ??
+        asString(asRecord(rec.modelSelection)?.provider) ??
+        model;
+
       if (parentThreadId) {
         childEntries.push({
           parentId: parentThreadId,
@@ -230,6 +237,7 @@ export class T3McpClient {
             role: asString(rec.role) ?? "Subagent",
             status,
             writable: true,
+            provider,
             lastActivity: asString(rec.lastActivity) ?? asString(rec.summary) ?? null,
           },
         });
@@ -248,7 +256,8 @@ export class T3McpClient {
         title,
         status,
         updatedAt: asString(rec.updatedAt) ?? new Date().toISOString(),
-        model: asString(rec.model) ?? asString(asRecord(rec.modelSelection)?.model),
+        model,
+        provider,
         branch: asString(rec.branch),
         lastActivity: asString(rec.lastActivity) ?? asString(rec.summary) ?? null,
         subagents: [],
@@ -376,6 +385,7 @@ export class T3McpClient {
           role: asString(rec.role) ?? "Subagent",
           status: parseStatus(rec.status),
           writable: childThreadId !== null,
+          provider: asString(rec.providerInstanceId) ?? asString(rec.provider) ?? asString(rec.model),
           lastActivity: asString(rec.summary) ?? asString(rec.text)?.slice(0, 120) ?? null,
         });
       }

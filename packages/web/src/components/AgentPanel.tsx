@@ -15,7 +15,6 @@ import {
 import type {
   OfficeZone,
   T3ActivityItem,
-  T3HostSummary,
   T3Message,
   T3ThreadStatus,
 } from "@t3-office/protocol";
@@ -23,7 +22,6 @@ import { ChatMarkdown } from "./ChatMarkdown.tsx";
 
 export interface AgentPanelProps {
   readonly activeZone: OfficeZone;
-  readonly host: T3HostSummary | null;
   readonly occupantCount: number;
   readonly messages: readonly T3Message[];
   readonly activity: readonly T3ActivityItem[];
@@ -167,7 +165,6 @@ const MessageRow = memo(function MessageRow({
 export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
   const {
     activeZone,
-    host,
     occupantCount,
     messages,
     activity,
@@ -217,35 +214,32 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
   return (
     <div className="drawer-inner">
       <div className="drawer-header">
-        <div style={{ minWidth: 0 }}>
-          <h2
-            className="drawer-title"
-            style={{
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-              color: activeZone.accentColor,
-            }}
-          >
-            {activeZone.label}
-          </h2>
-          <div className="drawer-subtitle">
-            {activeZone.kind === "main_desk" ? "Room" : "Subagent"}
-            {host ? ` · ${host.name}` : ""}
-            {effectiveStatus ? ` · ${effectiveStatus}` : ""}
-          </div>
+        <div
+          className="room-title-badge"
+          style={{
+            background: `${activeZone.accentColor}26`,
+            boxShadow: `inset 0 0 0 1px ${activeZone.accentColor}66`,
+          }}
+        >
+          <span
+            className="room-title-dot"
+            style={{ background: activeZone.accentColor }}
+          />
+          <h2 className="drawer-title">{activeZone.label}</h2>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-          <span className="pill">
-            <Users size={11} /> {occupantCount}
-          </span>
+          {occupantCount > 1 && (
+            <span className="pill">
+              <Users size={12} /> {occupantCount}
+            </span>
+          )}
           {activeZone.hostId && activeZone.threadId && (
             <button
               className="btn soft"
               onClick={() => onSettleRoom(activeZone.hostId!, activeZone.threadId!)}
-              title="Settle thread in T3 and close room (archives furniture for future rooms)"
+              title="Settle thread in T3 and archive room furniture"
             >
-              <CheckCheck size={13} /> Settle
+              <CheckCheck size={14} /> Settle
             </button>
           )}
         </div>

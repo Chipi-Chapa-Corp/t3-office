@@ -3,11 +3,13 @@ import {
   Armchair,
   Check,
   FolderPlus,
+  Power,
   RotateCw,
   Search,
   Sparkles,
   Trash2,
-  Users,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import {
   colorForUser,
@@ -34,6 +36,7 @@ import { FURNITURE_CATALOG, getFurnitureThumbnails } from "./lib/furniture3d.ts"
 import { BrowserIdentityProvider } from "./lib/identity.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { RoomClient } from "./lib/roomClient.ts";
+import { OfficeSoundEngine } from "./lib/soundEngine.ts";
 
 const EMPTY_LAYOUT: OfficeLayout = {
   width: 1240,
@@ -55,6 +58,7 @@ const EMPTY_LAYOUT: OfficeLayout = {
     status: null,
     writable: false,
     accentColor: "#22c55e",
+    provider: null,
     agentSeat: null,
   },
 };
@@ -85,20 +89,30 @@ function computeLayoutKey(layout: OfficeLayout): string {
       r.rect.w,
       r.rect.h,
     ]),
-    zones: layout.zones.map((z) => [z.id, z.label, z.status, z.rect.x, z.rect.y, z.rect.w, z.rect.h]),
+    zones: layout.zones.map((z) => [
+      z.id,
+      z.label,
+      z.status,
+      z.provider,
+      z.rect.x,
+      z.rect.y,
+      z.rect.w,
+      z.rect.h,
+    ]),
   });
 }
 
 function loadInitialDrawerWidth(): number {
   const raw = Number(localStorage.getItem(STORAGE_DRAWER_WIDTH_KEY));
-  if (Number.isFinite(raw) && raw >= 320 && raw <= 780) {
+  if (Number.isFinite(raw) && raw >= 340 && raw <= 820) {
     return raw;
   }
-  return 440;
+  return 460;
 }
 
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
+  const soundEngine = useMemo(() => new OfficeSoundEngine(), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
   const [identityReady, setIdentityReady] = useState(false);
@@ -106,7 +120,6 @@ export function App() {
   const [nameInput, setNameInput] = useState("");
   const [selfId, setSelfId] = useState<string | null>(null);
   const [selfActiveZoneId, setSelfActiveZoneId] = useState<string | null>(null);
-  const [avatarCount, setAvatarCount] = useState(0);
   const [activeZoneOccupants, setActiveZoneOccupants] = useState(0);
   const [roomName, setRoomName] = useState("T3 Office");
   const [layout, setLayout] = useState<OfficeLayout>(EMPTY_LAYOUT);
@@ -125,6 +138,9 @@ export function App() {
   const [draft, setDraft] = useState("");
   const [tentativeVoice, setTentativeVoice] = useState("");
   const [recording, setRecording] = useState(false);
+  const [isSelfTyping, setIsSelfTyping] = useState(false);
+  const [isSelfSpeaking, setIsSelfSpeaking] = useState(false);
+  const [muted, setMuted] = useState(false);
   const [walkTarget, setWalkTarget] = useState<{ x: number; y: number } | null>(null);
   const [smokePuffs, setSmokePuffs] = useState<SmokePuffEvent[]>([]);
   const [showHostModal, setShowHostModal] = useState(false);
@@ -147,6 +163,12 @@ export function App() {
   const clientRef = useRef<RoomClient | null>(null);
   const micRef = useRef<MicCaptureSession | null>(null);
   const recordingRef = useRef(false);
+  const typingTimerRef = useRef<number | null>(null);
+  const typingActiveRef = useRef(false);
+  const speakingTimerRef = useRef<number | null>(null);
+  const speakingActiveRef = useRef(false);
+  const sentExpressingRef = useRef(false);
+  const lastShoutSoundRef = useRef(0);
   const voiceBaseDraftRef = useRef("");
   const smokeSeqRef = useRef(1);
   const selfIdRef = useRef<string | null>(null);
@@ -162,6 +184,12 @@ export function App() {
       setErrorToast((curr) => (curr === message ? null : curr));
     }, 5000);
   }, []);
+
+  useEffect(() => {
+    return () => {
+      soundEngine.dispose();
+    };
+  }, [soundEngine]);
 
   useEffect(() => {
     void identityProvider.resolveIdentity().then((id) => {
@@ -203,7 +231,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const connectedHosts = hosts.filter((h) => h.connected);
+    const connectedHosts = hosts.filter((h) => h.enabled && h.connected);
     if (connectedHosts.length === 0) return;
     if (!connectedHosts.some((h) => h.id === quickHostId)) {
       const first = connectedHosts[0]!;
@@ -228,8 +256,6 @@ export function App() {
           setSelfActiveZoneId(nextZone);
         });
       }
-      const count = avatarStore.size();
-      setAvatarCount((prev) => (prev === count ? prev : count));
       const occ = nextZone ? avatarStore.countInZone(nextZone) : 0;
       setActiveZoneOccupants((prev) => (prev === occ ? prev : occ));
     };
@@ -241,6 +267,13 @@ export function App() {
         setJoined(false);
         recordingRef.current = false;
         setRecording(false);
+        if (speakingTimerRef.current !== null) {
+          window.clearTimeout(speakingTimerRef.current);
+          speakingTimerRef.current = null;
+        }
+        speakingActiveRef.current = false;
+        setIsSelfSpeaking(false);
+        sentExpressingRef.current = false;
       },
       onMessage: (msg) => {
         if (msg.type === "welcome") {
@@ -397,6 +430,62 @@ export function App() {
     [draftStorageKey],
   );
 
+  const syncExpressingState = useCallback(() => {
+    const active = typingActiveRef.current || speakingActiveRef.current;
+    if (active !== sentExpressingRef.current) {
+      sentExpressingRef.current = active;
+      clientRef.current?.send({ type: "typing_state", typing: active });
+    }
+  }, []);
+
+  const stopTypingState = useCallback(() => {
+    if (typingTimerRef.current !== null) {
+      window.clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
+    if (typingActiveRef.current) {
+      typingActiveRef.current = false;
+      setIsSelfTyping(false);
+      syncExpressingState();
+    }
+  }, [syncExpressingState]);
+
+  const stopSpeakingState = useCallback(() => {
+    if (speakingTimerRef.current !== null) {
+      window.clearTimeout(speakingTimerRef.current);
+      speakingTimerRef.current = null;
+    }
+    if (speakingActiveRef.current) {
+      speakingActiveRef.current = false;
+      setIsSelfSpeaking(false);
+      syncExpressingState();
+    }
+  }, [syncExpressingState]);
+
+  const handleTypingPulse = useCallback(() => {
+    soundEngine.unlock();
+    soundEngine.playKeyClick(1);
+    const now = performance.now();
+    if (now - lastShoutSoundRef.current > 360) {
+      lastShoutSoundRef.current = now;
+      soundEngine.playShoutPop();
+    }
+    if (!typingActiveRef.current) {
+      typingActiveRef.current = true;
+      setIsSelfTyping(true);
+      syncExpressingState();
+    }
+    if (typingTimerRef.current !== null) {
+      window.clearTimeout(typingTimerRef.current);
+    }
+    typingTimerRef.current = window.setTimeout(() => {
+      typingTimerRef.current = null;
+      typingActiveRef.current = false;
+      setIsSelfTyping(false);
+      syncExpressingState();
+    }, 900);
+  }, [soundEngine, syncExpressingState]);
+
   useEffect(() => {
     if (!isInAgentZone || !activeZone.hostId || !activeZone.targetThreadId || !joined) return;
     const hostId = activeZone.hostId;
@@ -476,8 +565,35 @@ export function App() {
     clientRef.current?.send({ type: "settle_thread", hostId, threadId });
   }, []);
 
+  const ownHost = useMemo(() => {
+    const myName = (identity?.displayName || nameInput).trim().toLowerCase();
+    if (myName.length > 0) {
+      const exact = hosts.find((h) => h.ownerName.trim().toLowerCase() === myName);
+      if (exact) return exact;
+    }
+    return hosts[0] ?? null;
+  }, [hosts, identity, nameInput]);
+
+  const handleToggleOwnT3 = useCallback(() => {
+    if (!ownHost) {
+      setShowHostModal(true);
+      return;
+    }
+    clientRef.current?.send({
+      type: "toggle_host",
+      hostId: ownHost.id,
+      enabled: !ownHost.enabled,
+    });
+  }, [ownHost]);
+
+  const handleToggleMute = useCallback(() => {
+    const next = !soundEngine.isMuted();
+    soundEngine.setMuted(next);
+    setMuted(next);
+  }, [soundEngine]);
+
   const selectedQuickHost = useMemo(() => {
-    const connectedHosts = hosts.filter((h) => h.connected);
+    const connectedHosts = hosts.filter((h) => h.enabled && h.connected);
     return connectedHosts.find((h) => h.id === quickHostId) ?? connectedHosts[0] ?? null;
   }, [hosts, quickHostId]);
 
@@ -493,18 +609,24 @@ export function App() {
   draftRef.current = draft;
 
   const handleToggleVoice = useCallback(() => {
+    soundEngine.unlock();
     if (recordingRef.current) {
       recordingRef.current = false;
       setRecording(false);
+      stopSpeakingState();
       micRef.current?.stop();
       micRef.current = null;
       clientRef.current?.send({ type: "voice_stop" });
       return;
     }
 
-    const hostId = activeZone?.hostId ?? selectedQuickHost?.id ?? hosts[0]?.id ?? null;
+    const hostId =
+      activeZone?.hostId ??
+      selectedQuickHost?.id ??
+      hosts.find((h) => h.enabled)?.id ??
+      null;
     if (!hostId) {
-      showError("Step onto + Connect T3 to link a host first.");
+      showError("Step onto + Connect T3 or turn on your T3 host first.");
       return;
     }
 
@@ -519,11 +641,32 @@ export function App() {
       hostId,
     });
 
-    void startBrowserMicCapture((pcm16) => {
-      if (recordingRef.current) {
-        clientRef.current?.sendAudioChunk(pcm16);
-      }
-    })
+    void startBrowserMicCapture(
+      (pcm16) => {
+        if (recordingRef.current) {
+          clientRef.current?.sendAudioChunk(pcm16);
+        }
+      },
+      (rms) => {
+        if (!recordingRef.current) return;
+        if (rms > 0.018) {
+          if (!speakingActiveRef.current) {
+            speakingActiveRef.current = true;
+            setIsSelfSpeaking(true);
+            syncExpressingState();
+          }
+          if (speakingTimerRef.current !== null) {
+            window.clearTimeout(speakingTimerRef.current);
+          }
+          speakingTimerRef.current = window.setTimeout(() => {
+            speakingTimerRef.current = null;
+            speakingActiveRef.current = false;
+            setIsSelfSpeaking(false);
+            syncExpressingState();
+          }, 320);
+        }
+      },
+    )
       .then((session) => {
         if (!recordingRef.current) {
           session.stop();
@@ -534,13 +677,15 @@ export function App() {
       .catch((err) => {
         recordingRef.current = false;
         setRecording(false);
+        stopSpeakingState();
         clientRef.current?.send({ type: "voice_stop" });
         showError(err instanceof Error ? err.message : "Microphone access denied");
       });
-  }, [activeZone, selectedQuickHost, hosts, showError]);
+  }, [activeZone, selectedQuickHost, hosts, showError, soundEngine, stopSpeakingState, syncExpressingState]);
 
   const handleSendMessage = useCallback(
     (text: string, mode: T3SendMode, attachments: UploadAttachmentInput[]): boolean => {
+      stopTypingState();
       const client = clientRef.current;
       if (!client) {
         showError("Not connected to T3 Office server.");
@@ -566,7 +711,7 @@ export function App() {
       }
 
       if (!selectedQuickHost) {
-        showError("Walk onto the green + Connect T3 tile to link your T3 Code host.");
+        showError("Step onto the green + Connect T3 tile or turn on your T3 host.");
         return false;
       }
       const isScratch = quickProjectId === "__scratch__" || selectedQuickHost.projects.length === 0;
@@ -591,6 +736,7 @@ export function App() {
       return true;
     },
     [
+      stopTypingState,
       isInAgentZone,
       activeZone,
       selectedQuickHost,
@@ -633,11 +779,11 @@ export function App() {
       document.body.style.userSelect = "none";
 
       const onMove = (ev: PointerEvent) => {
-        const next = Math.max(320, Math.min(780, Math.round(startW + (startX - ev.clientX))));
+        const next = Math.max(340, Math.min(820, Math.round(startW + (startX - ev.clientX))));
         setDrawerWidth(next);
       };
       const onUp = (ev: PointerEvent) => {
-        const finalW = Math.max(320, Math.min(780, Math.round(startW + (startX - ev.clientX))));
+        const finalW = Math.max(340, Math.min(820, Math.round(startW + (startX - ev.clientX))));
         localStorage.setItem(STORAGE_DRAWER_WIDTH_KEY, String(finalW));
         document.body.style.cursor = "";
         document.body.style.userSelect = "";
@@ -648,11 +794,6 @@ export function App() {
       window.addEventListener("pointerup", onUp);
     },
     [drawerWidth],
-  );
-
-  const zoneHost = useMemo(
-    () => (activeZone?.hostId ? hosts.find((h) => h.id === activeZone.hostId) ?? null : null),
-    [activeZone, hosts],
   );
 
   const activeMessages = activeThreadKey
@@ -667,33 +808,50 @@ export function App() {
 
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <div className="topbar-left">
-          <div className="brand">
-            <span className="brand-dot" />
-            {roomName}
-          </div>
-          <span
-            className={`pill ${isInAgentZone ? "active" : ""}`}
-            style={isInAgentZone && activeZone ? { color: activeZone.accentColor } : undefined}
-          >
-            {isInAgentZone ? activeZone.label : "Hallway"}
-          </span>
-          <span className="pill">
-            <Users size={11} /> {avatarCount}
-          </span>
-        </div>
+      <div className="workspace">
+        <div className="stage-container">
+          <OfficeScene3D
+            layout={layout}
+            layoutKey={layoutKey}
+            avatarStore={avatarStore}
+            soundEngine={soundEngine}
+            selfId={selfId}
+            activeZoneId={selfActiveZoneId}
+            isSelfTyping={isSelfTyping}
+            isSelfTalking={isSelfSpeaking}
+            walkTarget={walkTarget}
+            smokePuffs={smokePuffs}
+            furniture={furniture}
+            buildMode={buildMode}
+            buildTool={buildTool}
+            buildRotation={buildRotation}
+            onRotateBuild={handleRotateBuild}
+            onPlaceFurniture={handlePlaceFurniture}
+            onRemoveFurniture={handleRemoveFurniture}
+            onClearWalkTarget={handleClearWalkTarget}
+            onMoveSelf={handleMoveSelf}
+            onSitSelf={handleSitSelf}
+            onSmokeState={handleSmokeState}
+            onEnterConnectTile={handleEnterConnectTile}
+          />
 
-        <div className="topbar-right">
-          {availableThreads.length > 0 && (
+          <div className="floating-hud">
             <div style={{ position: "relative" }}>
-              <button className="btn" onClick={() => setShowAddThreadMenu((v) => !v)}>
-                <FolderPlus size={14} /> Threads ({threads.length}/{availableThreads.length})
+              <button
+                className={`float-btn ${showAddThreadMenu ? "active" : ""}`}
+                onClick={() => setShowAddThreadMenu((v) => !v)}
+              >
+                <FolderPlus size={15} /> Threads
+                {availableThreads.length > 0 && (
+                  <span className="float-count">
+                    {threads.length}/{availableThreads.length}
+                  </span>
+                )}
               </button>
               {showAddThreadMenu && (
                 <div className="jump-popover thread-picker">
                   <div className="picker-search">
-                    <Search size={13} style={{ color: "var(--text-muted)" }} />
+                    <Search size={14} style={{ color: "var(--text-muted)" }} />
                     <input
                       value={threadFilter}
                       onChange={(e) => setThreadFilter(e.target.value)}
@@ -710,6 +868,10 @@ export function App() {
                         <button
                           key={key}
                           className={`jump-row ${pinned ? "is-pinned" : ""}`}
+                          style={{
+                            background: pinned ? `${ownerColor}26` : `${ownerColor}12`,
+                            boxShadow: `inset 3px 0 0 ${ownerColor}`,
+                          }}
                           onClick={() => {
                             clientRef.current?.send({
                               type: pinned ? "unpin_thread" : "pin_thread",
@@ -719,59 +881,51 @@ export function App() {
                           }}
                         >
                           <div style={{ minWidth: 0 }}>
-                            <div className="picker-title" style={{ color: ownerColor }}>
-                              {t.title}
-                            </div>
-                            <div className="jump-meta">
-                              {t.projectName} · {t.status}
-                            </div>
+                            <div className="picker-title">{t.title}</div>
+                            <div className="jump-meta">{t.projectName}</div>
                           </div>
-                          {pinned && <Check size={14} style={{ color: "var(--green)", flexShrink: 0 }} />}
+                          {pinned && <Check size={15} style={{ color: ownerColor, flexShrink: 0 }} />}
                         </button>
                       );
                     })}
                     {filteredAvailable.length === 0 && (
-                      <div className="picker-empty">No matching threads</div>
+                      <div className="picker-empty">No threads</div>
                     )}
                   </div>
                 </div>
               )}
             </div>
-          )}
 
-          <button
-            className={`btn ${buildMode ? "primary" : ""}`}
-            onClick={() => setBuildMode((v) => !v)}
-            title="Place or remove custom 3D furniture"
-          >
-            <Armchair size={14} /> {buildMode ? "Done" : "Build"}
-          </button>
-        </div>
-      </header>
+            <button
+              className={`float-btn ${buildMode ? "active" : ""}`}
+              onClick={() => setBuildMode((v) => !v)}
+            >
+              <Armchair size={15} /> {buildMode ? "Done" : "Build"}
+            </button>
 
-      <div className="workspace">
-        <div className="stage-container">
-          <OfficeScene3D
-            layout={layout}
-            layoutKey={layoutKey}
-            avatarStore={avatarStore}
-            selfId={selfId}
-            activeZoneId={selfActiveZoneId}
-            walkTarget={walkTarget}
-            smokePuffs={smokePuffs}
-            furniture={furniture}
-            buildMode={buildMode}
-            buildTool={buildTool}
-            buildRotation={buildRotation}
-            onRotateBuild={handleRotateBuild}
-            onPlaceFurniture={handlePlaceFurniture}
-            onRemoveFurniture={handleRemoveFurniture}
-            onClearWalkTarget={handleClearWalkTarget}
-            onMoveSelf={handleMoveSelf}
-            onSitSelf={handleSitSelf}
-            onSmokeState={handleSmokeState}
-            onEnterConnectTile={handleEnterConnectTile}
-          />
+            <button
+              className={`float-btn ${ownHost?.enabled ? "t3-on" : ""}`}
+              onClick={handleToggleOwnT3}
+              title={
+                ownHost
+                  ? ownHost.enabled
+                    ? `Turn off ${ownHost.name}`
+                    : `Turn on ${ownHost.name} (restores your rooms)`
+                  : "Connect T3 Code"
+              }
+            >
+              <Power size={15} />
+              <span>{ownHost ? (ownHost.enabled ? "T3 On" : "T3 Off") : "T3"}</span>
+            </button>
+
+            <button
+              className="float-btn icon-only"
+              onClick={handleToggleMute}
+              title={muted ? "Unmute sound" : "Mute sound"}
+            >
+              {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            </button>
+          </div>
 
           {buildMode && (
             <div className="build-dock">
@@ -799,7 +953,7 @@ export function App() {
                 onClick={handleRotateBuild}
                 title="Rotate 90° (R)"
               >
-                <RotateCw size={13} /> R
+                <RotateCw size={14} /> R
               </button>
               <button
                 type="button"
@@ -807,7 +961,7 @@ export function App() {
                 onClick={() => setBuildTool("delete")}
                 title="Hover and click furniture to remove"
               >
-                <Trash2 size={13} /> Delete
+                <Trash2 size={14} /> Delete
               </button>
             </div>
           )}
@@ -822,7 +976,6 @@ export function App() {
           {isInAgentZone && activeZone ? (
             <AgentPanel
               activeZone={activeZone}
-              host={zoneHost}
               occupantCount={activeZoneOccupants}
               messages={activeMessages}
               activity={activeActivity}
@@ -837,6 +990,7 @@ export function App() {
                 recording={recording}
                 disabled={!activeZone.hostId || !activeZone.targetThreadId}
                 onChangeDraft={handleChangeDraft}
+                onTypingPulse={handleTypingPulse}
                 onToggleVoice={handleToggleVoice}
                 onSend={handleSendMessage}
               />
@@ -844,16 +998,16 @@ export function App() {
           ) : (
             <div className="drawer-inner">
               <div className="drawer-header">
-                <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                  <Sparkles size={14} style={{ color: "var(--text-muted)" }} />
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Sparkles size={16} style={{ color: "var(--text-muted)" }} />
                   <h2 className="drawer-title">New Room</h2>
                 </div>
               </div>
 
-              <div className="drawer-body">
+              <div className="drawer-body hallway-body">
                 {selectedQuickHost ? (
                   <div className="quick-launch-opts">
-                    {hosts.filter((h) => h.connected).length > 1 && (
+                    {hosts.filter((h) => h.enabled && h.connected).length > 1 && (
                       <div className="field">
                         <label>Host</label>
                         <select
@@ -862,7 +1016,7 @@ export function App() {
                           onChange={(e) => setQuickHostId(e.target.value)}
                         >
                           {hosts
-                            .filter((h) => h.connected)
+                            .filter((h) => h.enabled && h.connected)
                             .map((h) => (
                               <option key={h.id} value={h.id}>
                                 {h.name} ({h.ownerName})
@@ -895,8 +1049,8 @@ export function App() {
                       style={{
                         display: "flex",
                         alignItems: "center",
-                        gap: 6,
-                        fontSize: 12,
+                        gap: 8,
+                        fontSize: 13.5,
                         color: "var(--text-muted)",
                         cursor: "pointer",
                       }}
@@ -911,9 +1065,8 @@ export function App() {
                     </label>
                   </div>
                 ) : (
-                  <div style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.5 }}>
-                    Step onto the green <strong>+ Connect T3</strong> tile in the hallway to link a
-                    T3 Code host.
+                  <div style={{ fontSize: 14.5, color: "var(--text-muted)", lineHeight: 1.55 }}>
+                    Step onto the green <strong>+ Connect T3</strong> tile or turn on your T3 host.
                   </div>
                 )}
 
@@ -923,11 +1076,16 @@ export function App() {
                     {layout.zones
                       .filter((z) => z.kind === "main_desk")
                       .map((z) => (
-                        <button key={z.id} className="jump-row" onClick={() => jumpToZone(z)}>
-                          <span className="picker-title" style={{ color: z.accentColor }}>
-                            {z.label}
-                          </span>
-                          <span className="jump-meta">{z.status}</span>
+                        <button
+                          key={z.id}
+                          className="jump-row"
+                          style={{
+                            background: `${z.accentColor}1c`,
+                            boxShadow: `inset 3px 0 0 ${z.accentColor}`,
+                          }}
+                          onClick={() => jumpToZone(z)}
+                        >
+                          <span className="picker-title">{z.label}</span>
                         </button>
                       ))}
                   </div>
@@ -940,6 +1098,7 @@ export function App() {
                 recording={recording}
                 disabled={!selectedQuickHost}
                 onChangeDraft={handleChangeDraft}
+                onTypingPulse={handleTypingPulse}
                 onToggleVoice={handleToggleVoice}
                 onSend={handleSendMessage}
               />
@@ -951,7 +1110,7 @@ export function App() {
       {identityReady && !joined && (!identity || identity.displayName.trim().length === 0) && (
         <div className="join-overlay">
           <form className="modal" onSubmit={handleJoin}>
-            <div className="brand" style={{ fontSize: 18 }}>
+            <div className="brand" style={{ fontSize: 19 }}>
               <span className="brand-dot" />
               {roomName}
             </div>

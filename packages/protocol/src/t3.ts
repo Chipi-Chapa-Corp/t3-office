@@ -36,6 +36,7 @@ export const T3SubagentNodeSchema = z.object({
   role: z.string(),
   status: T3ThreadStatusSchema,
   writable: z.boolean(),
+  provider: z.string().nullable().default(null),
   lastActivity: z.string().nullable(),
 });
 export type T3SubagentNode = z.infer<typeof T3SubagentNodeSchema>;
@@ -49,6 +50,7 @@ export const T3ThreadSummarySchema = z.object({
   status: T3ThreadStatusSchema,
   updatedAt: z.string(),
   model: z.string().nullable(),
+  provider: z.string().nullable().default(null),
   branch: z.string().nullable(),
   lastActivity: z.string().nullable(),
   subagents: z.array(T3SubagentNodeSchema),
@@ -106,6 +108,7 @@ export const T3HostSummarySchema = z.object({
   ownerName: z.string(),
   mode: T3HostModeSchema,
   connected: z.boolean(),
+  enabled: z.boolean().default(true),
   speechAvailable: z.boolean(),
   ttsAvailable: z.boolean(),
   projects: z.array(T3ProjectSchema),

@@ -27,6 +27,7 @@ import {
   toWorldX,
   toWorldZ,
 } from "../lib/office3dBuilder.ts";
+import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
 
 export interface SmokePuffEvent {
   readonly id: number;
@@ -39,8 +40,11 @@ export interface OfficeScene3DProps {
   readonly layout: OfficeLayout;
   readonly layoutKey: string;
   readonly avatarStore: AvatarStore;
+  readonly soundEngine: OfficeSoundEngine;
   readonly selfId: string | null;
   readonly activeZoneId: string | null;
+  readonly isSelfTyping: boolean;
+  readonly isSelfTalking: boolean;
   readonly walkTarget: { x: number; y: number } | null;
   readonly smokePuffs: readonly SmokePuffEvent[];
   readonly furniture: readonly PlacedFurniture[];
@@ -65,6 +69,8 @@ export interface OfficeScene3DProps {
 interface PlayerMeshRig {
   readonly root: THREE.Group;
   readonly bodyPivot: THREE.Group;
+  readonly headPivot: THREE.Group;
+  readonly mouth: THREE.Mesh;
   readonly leftLeg: THREE.Group;
   readonly rightLeg: THREE.Group;
   readonly leftArm: THREE.Group;
@@ -73,13 +79,12 @@ interface PlayerMeshRig {
   readonly emberMat: THREE.MeshStandardMaterial;
   readonly pttRing: THREE.Mesh;
   readonly selfRing: THREE.Mesh;
-  readonly name: string;
   readonly color: string;
-  readonly isSelf: boolean;
   targetX: number;
   targetZ: number;
   lastX: number;
   lastZ: number;
+  lastShoutAt: number;
 }
 
 interface Particle {
@@ -120,7 +125,7 @@ function createPlayerRig(
   root.add(bodyPivot);
 
   const shadowDisc = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.15, 1.15),
+    new THREE.PlaneGeometry(1.22, 1.22),
     new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }),
   );
   shadowDisc.rotation.x = -Math.PI / 2;
@@ -128,22 +133,33 @@ function createPlayerRig(
   root.add(shadowDisc);
 
   const color = new THREE.Color(avatar.color);
-  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x18181d, roughness: 0.62 });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f5, roughness: 0.35 });
-  const hoodieMat = new THREE.MeshStandardMaterial({ color, roughness: 0.48 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf6cdb0, roughness: 0.5 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x261a14, roughness: 0.6 });
+  const darkerHoodie = color.clone().multiplyScalar(0.84);
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x191a20, roughness: 0.68 });
+  const cuffMat = new THREE.MeshStandardMaterial({ color: 0x27272f, roughness: 0.72 });
+  const soleMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f5, roughness: 0.4 });
+  const shoeUpperMat = new THREE.MeshStandardMaterial({ color: 0x2c2e38, roughness: 0.42 });
+  const hoodieMat = new THREE.MeshStandardMaterial({ color, roughness: 0.56 });
+  const pocketMat = new THREE.MeshStandardMaterial({ color: darkerHoodie, roughness: 0.6 });
+  const cordMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f5, roughness: 0.7 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf6cdb0, roughness: 0.52 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x261a14, roughness: 0.62 });
 
   const makeLeg = (sx: number): THREE.Group => {
     const pivot = new THREE.Group();
-    pivot.position.set(sx, 0.52, 0);
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.28, 6, 10), pantsMat);
-    leg.position.y = -0.22;
-    pivot.add(leg);
-    const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), shoeMat);
-    shoe.scale.set(1, 0.65, 1.35);
-    shoe.position.set(0, -0.44, 0.04);
-    pivot.add(shoe);
+    pivot.position.set(sx, 0.54, 0);
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.075, 0.38, 12), pantsMat);
+    thigh.position.y = -0.2;
+    pivot.add(thigh);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.068, 0.07, 10), cuffMat);
+    cuff.position.y = -0.4;
+    pivot.add(cuff);
+    const upper = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), shoeUpperMat);
+    upper.scale.set(0.95, 0.62, 1.42);
+    upper.position.set(0, -0.46, 0.045);
+    pivot.add(upper);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.042, 0.31), soleMat);
+    sole.position.set(0, -0.5, 0.045);
+    pivot.add(sole);
     return pivot;
   };
 
@@ -151,50 +167,91 @@ function createPlayerRig(
   const rightLeg = makeLeg(0.14);
   bodyPivot.add(leftLeg, rightLeg);
 
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 0.34, 8, 14), hoodieMat);
-  torso.position.set(0, 0.86, 0);
+  const torsoPts = [
+    new THREE.Vector2(0.0, 0.5),
+    new THREE.Vector2(0.22, 0.51),
+    new THREE.Vector2(0.275, 0.62),
+    new THREE.Vector2(0.28, 0.94),
+    new THREE.Vector2(0.24, 1.12),
+    new THREE.Vector2(0.15, 1.18),
+    new THREE.Vector2(0.0, 1.19),
+  ];
+  const torso = new THREE.Mesh(new THREE.LatheGeometry(torsoPts, 20), hoodieMat);
   bodyPivot.add(torso);
 
-  const hood = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.072, 8, 16), hoodieMat);
+  const hem = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.036, 8, 18), pocketMat);
+  hem.rotation.x = Math.PI / 2;
+  hem.position.y = 0.54;
+  bodyPivot.add(hem);
+
+  const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.06), pocketMat);
+  pocket.position.set(0, 0.68, 0.24);
+  bodyPivot.add(pocket);
+
+  const hood = new THREE.Mesh(new THREE.TorusGeometry(0.215, 0.072, 10, 18), hoodieMat);
   hood.rotation.x = Math.PI / 2;
-  hood.position.set(0, 1.15, -0.04);
+  hood.position.set(0, 1.16, -0.04);
   bodyPivot.add(hood);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.265, 18, 14), skinMat);
-  head.scale.set(1.04, 0.98, 1.0);
-  head.position.set(0, 1.44, 0);
-  bodyPivot.add(head);
-
-  const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.28, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
-    hairMat,
-  );
-  hair.position.set(0, 1.47, -0.02);
-  hair.rotation.x = -0.2;
-  bodyPivot.add(hair);
-
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.12 });
-  for (const ex of [-0.095, 0.095]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 8), eyeMat);
-    eye.position.set(ex, 1.44, 0.242);
-    bodyPivot.add(eye);
+  for (const dx of [-0.06, 0.06]) {
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.2, 6), cordMat);
+    cord.position.set(dx, 1.04, 0.245);
+    bodyPivot.add(cord);
   }
 
-  const makeArm = (sx: number): THREE.Group => {
-    const pivot = new THREE.Group();
-    pivot.position.set(sx, 1.08, 0);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.28, 6, 10), hoodieMat);
-    arm.position.y = -0.2;
-    pivot.add(arm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 8), skinMat);
-    hand.position.y = -0.39;
-    pivot.add(hand);
-    return pivot;
-  };
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, 1.44, 0);
 
-  const leftArm = makeArm(-0.32);
-  const rightArm = makeArm(0.32);
-  bodyPivot.add(leftArm, rightArm);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.11, 0.16, 12), skinMat);
+  neck.position.y = -0.22;
+  headPivot.add(neck);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.275, 22, 18), skinMat);
+  head.scale.set(1.03, 0.98, 1.0);
+  headPivot.add(head);
+
+  for (const ex of [-0.27, 0.27]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), skinMat);
+    ear.scale.set(0.55, 0.9, 0.8);
+    ear.position.set(ex, -0.01, 0);
+    headPivot.add(ear);
+  }
+
+  const hairCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.292, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    hairMat,
+  );
+  hairCap.position.set(0, 0.03, -0.025);
+  hairCap.rotation.x = -0.22;
+  headPivot.add(hairCap);
+
+  for (let b = 0; b < 5; b += 1) {
+    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.16, 8), hairMat);
+    const a = -0.62 + b * 0.31;
+    tuft.position.set(Math.sin(a) * 0.23, 0.16, Math.cos(a) * 0.22);
+    tuft.rotation.set(0.55, a, (b - 2) * 0.12);
+    headPivot.add(tuft);
+  }
+
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.1 });
+  const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  for (const ex of [-0.095, 0.095]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), eyeMat);
+    eye.position.set(ex, 0.01, 0.248);
+    headPivot.add(eye);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 6), glintMat);
+    glint.position.set(ex + 0.012, 0.022, 0.278);
+    headPivot.add(glint);
+  }
+
+  const mouth = new THREE.Mesh(
+    new THREE.SphereGeometry(0.058, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.5 }),
+  );
+  mouth.scale.set(1.25, 0.9, 0.45);
+  mouth.position.set(0, -0.095, 0.252);
+  mouth.visible = false;
+  headPivot.add(mouth);
 
   const cigarette = new THREE.Group();
   const cigPaper = new THREE.Mesh(
@@ -222,9 +279,32 @@ function createPlayerRig(
   ember.position.z = 0.27;
   cigarette.add(ember);
 
-  cigarette.position.set(0.06, 1.33, 0.24);
+  cigarette.position.set(0.06, -0.1, 0.24);
   cigarette.visible = false;
-  bodyPivot.add(cigarette);
+  headPivot.add(cigarette);
+
+  bodyPivot.add(headPivot);
+
+  const makeArm = (sx: number): THREE.Group => {
+    const pivot = new THREE.Group();
+    pivot.position.set(sx, 1.09, 0);
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 8), hoodieMat);
+    pivot.add(shoulder);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.064, 0.34, 10), hoodieMat);
+    sleeve.position.y = -0.18;
+    pivot.add(sleeve);
+    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.058, 0.05, 8), pocketMat);
+    wrist.position.y = -0.35;
+    pivot.add(wrist);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 8), skinMat);
+    hand.position.y = -0.41;
+    pivot.add(hand);
+    return pivot;
+  };
+
+  const leftArm = makeArm(-0.33);
+  const rightArm = makeArm(0.33);
+  bodyPivot.add(leftArm, rightArm);
 
   const selfRing = new THREE.Mesh(
     new THREE.RingGeometry(0.46, 0.54, 28),
@@ -260,6 +340,8 @@ function createPlayerRig(
   return {
     root,
     bodyPivot,
+    headPivot,
+    mouth,
     leftLeg,
     rightLeg,
     leftArm,
@@ -268,13 +350,12 @@ function createPlayerRig(
     emberMat,
     pttRing,
     selfRing,
-    name: avatar.name,
     color: avatar.color,
-    isSelf,
     targetX: wx,
     targetZ: wz,
     lastX: wx,
     lastZ: wz,
+    lastShoutAt: 0,
   };
 }
 
@@ -319,18 +400,16 @@ function disposeGroup(group: THREE.Object3D, keepTexture?: THREE.Texture | null)
 function createLabelElement(anchor: WorldLabelAnchor): HTMLDivElement {
   const el = document.createElement("div");
   el.className = "world-tag";
-  if (anchor.kind === "room") {
+  if (anchor.kind === "room" || anchor.kind === "subagent") {
     el.classList.add("world-tag-room");
     if (anchor.color) {
-      el.style.color = anchor.color;
+      el.style.background = `${anchor.color}2e`;
+      el.style.boxShadow = `0 4px 16px rgba(0,0,0,0.5), inset 0 0 0 1px ${anchor.color}88`;
+      el.style.color = "#ffffff";
     }
-    el.textContent = anchor.text;
-  } else if (anchor.kind === "subagent") {
-    el.classList.add("world-tag-room");
-    if (anchor.color) {
-      el.style.color = anchor.color;
+    if (anchor.kind === "subagent") {
+      el.style.fontSize = "11.5px";
     }
-    el.style.fontSize = "10.5px";
     el.textContent = anchor.text;
   } else if (anchor.kind === "status") {
     el.classList.add("world-tag-status", anchor.statusClass ?? "is-idle");
@@ -383,6 +462,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const cameraFollowSelfRef = useRef(true);
   const zoomRef = useRef(1.0);
   const lastBroadcastRef = useRef(0);
+  const lastStepSignRef = useRef(1);
+  const lastAgentClickRef = useRef(0);
   const doorTriggeredRef = useRef(false);
 
   const smokingLocalRef = useRef<{ active: boolean; startedAt: number }>({
@@ -448,6 +529,36 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       layer.appendChild(el);
       worldLabelElsRef.current.set(anchor.id, el);
     }
+  };
+
+  const spawnShoutWave = (worldX: number, worldY: number, worldZ: number, yaw: number, colorStr: string) => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    const dirX = Math.sin(yaw);
+    const dirZ = Math.cos(yaw);
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(colorStr),
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const arc = new THREE.Mesh(new THREE.RingGeometry(0.11, 0.16, 16, 1, -0.8, 1.6), mat);
+    arc.position.set(worldX + dirX * 0.36, worldY, worldZ + dirZ * 0.36);
+    arc.rotation.y = yaw;
+    scene.add(arc);
+    particlesRef.current.push({
+      mesh: arc,
+      mat,
+      vx: dirX * 2.1,
+      vy: 0.45,
+      vz: dirZ * 2.1,
+      grow: 2.4,
+      spin: 0,
+      age: 0,
+      maxAge: 0.48,
+      initialOpacity: 0.78,
+    });
   };
 
   const spawnSmokeCloud = (worldX: number, worldZ: number, intensity: number) => {
@@ -776,17 +887,28 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
     };
 
+    const MOVE_CODES = new Set([
+      "KeyW",
+      "KeyA",
+      "KeyS",
+      "KeyD",
+      "ArrowUp",
+      "ArrowDown",
+      "ArrowLeft",
+      "ArrowRight",
+    ]);
+
     const onKeyDown = (e: KeyboardEvent) => {
+      propsRef.current.soundEngine.unlock();
       if (isTyping(e.target)) return;
-      const key = e.key.toLowerCase();
-      if (key === "r" && propsRef.current.buildMode && !e.repeat) {
+      if (e.code === "KeyR" && propsRef.current.buildMode && !e.repeat) {
         e.preventDefault();
         propsRef.current.onRotateBuild();
         return;
       }
-      if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
+      if (MOVE_CODES.has(e.code)) {
         e.preventDefault();
-        keysRef.current.add(key);
+        keysRef.current.add(e.code);
         cameraFollowSelfRef.current = true;
         if (localPosRef.current?.sittingOnId) {
           localPosRef.current.sittingOnId = null;
@@ -815,8 +937,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      const key = e.key.toLowerCase();
-      if (keysRef.current.delete(key) && localPosRef.current && !localPosRef.current.sittingOnId) {
+      if (keysRef.current.delete(e.code) && localPosRef.current && !localPosRef.current.sittingOnId) {
         propsRef.current.onMoveSelf(
           Math.round(localPosRef.current.x),
           Math.round(localPosRef.current.y),
@@ -856,14 +977,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (!container) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x050507);
+    scene.background = new THREE.Color(0x0d171c);
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(
       34,
       Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
       0.5,
-      260,
+      280,
     );
 
     const renderer = new THREE.WebGLRenderer({
@@ -876,7 +997,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.1;
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
@@ -885,16 +1006,16 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.environment = envTarget.texture;
     scene.environmentIntensity = 0.62;
 
-    const hemi = new THREE.HemisphereLight(0xf8fafc, 0x26201c, 0.62);
+    const hemi = new THREE.HemisphereLight(0xf8fafc, 0x262922, 0.68);
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff3e0, 1.55);
+    const sun = new THREE.DirectionalLight(0xfff3df, 1.55);
     sun.castShadow = true;
     sun.shadow.mapSize.width = 2048;
     sun.shadow.mapSize.height = 2048;
     sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = 140;
-    const shadowBound = 48;
+    sun.shadow.camera.far = 160;
+    const shadowBound = 58;
     sun.shadow.camera.left = -shadowBound;
     sun.shadow.camera.right = shadowBound;
     sun.shadow.camera.top = shadowBound;
@@ -902,13 +1023,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     sun.shadow.bias = -0.0004;
     const totalCX = (propsRef.current.layout.width * WORLD_SCALE) / 2;
     const totalCZ = (propsRef.current.layout.height * WORLD_SCALE) / 2;
-    sun.position.set(totalCX - 18, 34, totalCZ + 22);
+    sun.position.set(totalCX - 22, 38, totalCZ + 26);
     sun.target.position.set(totalCX, 0, totalCZ);
     scene.add(sun);
     scene.add(sun.target);
 
-    const rim = new THREE.DirectionalLight(0xa5b4fc, 0.34);
-    rim.position.set(totalCX - 26, 16, totalCZ - 26);
+    const rim = new THREE.DirectionalLight(0x93c5fd, 0.36);
+    rim.position.set(totalCX - 28, 18, totalCZ - 28);
     scene.add(rim);
 
     const shadowTex = createSoftShadowTexture();
@@ -938,9 +1059,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const el = document.createElement("div");
         el.className = `world-tag world-tag-player ${isSelf ? "is-self" : ""}`;
         el.textContent = avatar.name;
-        if (!isSelf) {
-          el.style.color = avatar.color;
-        }
+        el.style.color = isSelf ? "" : avatar.color;
         layer.appendChild(el);
         playerLabelElsRef.current.set(avatar.id, el);
       }
@@ -1005,6 +1124,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     let dragMoved = false;
 
     const onPointerDown = (e: PointerEvent) => {
+      propsRef.current.soundEngine.unlock();
       if (e.button === 2) {
         if (propsRef.current.buildMode) {
           const target = pickFurnitureAtPointer(e.clientX, e.clientY);
@@ -1083,10 +1203,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         cameraFollowSelfRef.current = false;
         cameraTargetRef.current.x += dx;
         cameraTargetRef.current.z += dz;
-        const maxX = propsRef.current.layout.width * WORLD_SCALE;
-        const maxZ = propsRef.current.layout.height * WORLD_SCALE;
-        cameraTargetRef.current.x = Math.max(-4, Math.min(maxX + 4, cameraTargetRef.current.x));
-        cameraTargetRef.current.z = Math.max(-4, Math.min(maxZ + 4, cameraTargetRef.current.z));
+        const maxX = propsRef.current.layout.width * WORLD_SCALE + 14;
+        const maxZ = propsRef.current.layout.height * WORLD_SCALE + 14;
+        cameraTargetRef.current.x = Math.max(-14, Math.min(maxX, cameraTargetRef.current.x));
+        cameraTargetRef.current.z = Math.max(-14, Math.min(maxZ, cameraTargetRef.current.z));
       }
     };
 
@@ -1144,7 +1264,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      zoomRef.current = Math.max(0.55, Math.min(2.1, zoomRef.current + e.deltaY * 0.001));
+      zoomRef.current = Math.max(0.55, Math.min(2.4, zoomRef.current + e.deltaY * 0.001));
     };
 
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
@@ -1186,8 +1306,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       prevTime = now;
       const t = now * 0.001;
 
-      const { layout, avatarStore, selfId, activeZoneId, onMoveSelf, onEnterConnectTile, furniture } =
-        propsRef.current;
+      const {
+        layout,
+        avatarStore,
+        soundEngine,
+        selfId,
+        activeZoneId,
+        isSelfTyping,
+        isSelfTalking,
+        onMoveSelf,
+        onEnterConnectTile,
+        furniture,
+      } = propsRef.current;
 
       const pos = localPosRef.current;
       let selfMoving = false;
@@ -1195,10 +1325,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         let dx = 0;
         let dy = 0;
         const keys = keysRef.current;
-        if (keys.has("w") || keys.has("arrowup")) dy -= 1;
-        if (keys.has("s") || keys.has("arrowdown")) dy += 1;
-        if (keys.has("a") || keys.has("arrowleft")) dx -= 1;
-        if (keys.has("d") || keys.has("arrowright")) dx += 1;
+        if (keys.has("KeyW") || keys.has("ArrowUp")) dy -= 1;
+        if (keys.has("KeyS") || keys.has("ArrowDown")) dy += 1;
+        if (keys.has("KeyA") || keys.has("ArrowLeft")) dx -= 1;
+        if (keys.has("KeyD") || keys.has("ArrowRight")) dx += 1;
 
         const maxSpeed = 340;
         let targetVx = 0;
@@ -1229,6 +1359,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             pos.facing = pos.vy > 0 ? "down" : "up";
           }
           selfMoving = true;
+
+          const stepSign = Math.sin(t * 14) >= 0 ? 1 : -1;
+          if (stepSign !== lastStepSignRef.current) {
+            lastStepSignRef.current = stepSign;
+            const inHall =
+              pos.x >= layout.hallwayRect.x &&
+              pos.x <= layout.hallwayRect.x + layout.hallwayRect.w &&
+              pos.y >= layout.hallwayRect.y &&
+              pos.y <= layout.hallwayRect.y + layout.hallwayRect.h;
+            soundEngine.playFootstep(inHall ? "stone" : "wood");
+          }
 
           if (now - lastBroadcastRef.current >= 55) {
             lastBroadcastRef.current = now;
@@ -1268,6 +1409,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       const world = worldRef.current;
       if (world) {
+        const closestCarDist = world.exterior.updateCars(
+          dt,
+          cameraTargetRef.current.x,
+          cameraTargetRef.current.z,
+        );
+        soundEngine.updateTraffic(closestCarDist);
+
         world.newRoomSpinner.rotation.y = t * 1.5;
         world.newRoomSpinner.position.y = 1.45 + Math.sin(t * 2.8) * 0.14;
 
@@ -1275,24 +1423,31 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           mat.opacity = zid === activeZoneId ? 0.2 + Math.sin(t * 4.2) * 0.04 : 0.04;
         }
 
+        let activeZoneWorking = false;
         for (const rig of world.agentRigs) {
           const isWorking =
             rig.status === "running" || rig.status === "starting" || rig.status === "preparing";
           const isCompleted = rig.status === "completed";
           const isWaiting = rig.status === "waiting" || rig.status === "queued";
 
+          if (rig.brandEmblem) {
+            rig.brandEmblem.rotation.y = t * (isWorking ? 2.4 : 0.8);
+            rig.brandEmblem.position.y = 0.58 + Math.sin(t * 2.8) * 0.04;
+          }
+
           if (isWorking) {
+            if (rig.zoneId === activeZoneId) activeZoneWorking = true;
             rig.leftArm.rotation.x = -1.15 + Math.sin(t * 20) * 0.24;
             rig.rightArm.rotation.x = -1.15 + Math.sin(t * 20 + Math.PI) * 0.24;
             rig.head.rotation.y = Math.sin(t * 4) * 0.22;
             rig.head.rotation.x = 0.12 + Math.sin(t * 8) * 0.05;
             rig.root.position.y = 0.58 + Math.abs(Math.sin(t * 10)) * 0.02;
             for (const mat of rig.monitorMaterials) {
-              mat.emissiveIntensity = 0.85 + Math.sin(t * 12) * 0.2;
+              mat.emissiveIntensity = 0.88 + Math.sin(t * 12) * 0.18;
             }
             if (rig.workHalo) {
               rig.workHalo.rotation.y = t * 2.4;
-              rig.workHalo.position.y = 2.34 + Math.sin(t * 4) * 0.07;
+              rig.workHalo.position.y = 2.38 + Math.sin(t * 4) * 0.07;
             }
           } else if (isCompleted) {
             rig.leftArm.rotation.x = -0.5 + Math.sin(t * 3.2) * 0.14;
@@ -1317,6 +1472,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         }
 
+        if (activeZoneWorking && now - lastAgentClickRef.current > 130 + Math.random() * 110) {
+          lastAgentClickRef.current = now;
+          soundEngine.playKeyClick(0.32);
+        }
+
         for (const anchor of world.labels) {
           const el = worldLabelElsRef.current.get(anchor.id);
           if (el) {
@@ -1332,6 +1492,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const sittingId = isSelf && pos ? pos.sittingOnId : avatar.sittingOnId;
         const seatRot = isSelf && pos ? pos.seatRotation : avatar.seatRotation;
         const seatItem = sittingId ? furniture.find((f) => f.id === sittingId) ?? null : null;
+        const shouting = isSelf
+          ? isSelfTyping || isSelfTalking
+          : Boolean(avatar.typing);
 
         if (isSelf && pos) {
           rig.root.position.x = toWorldX(pos.x);
@@ -1361,6 +1524,27 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
         const inhaling = isSelf ? smokingLocalRef.current.active : avatar.smoking;
         rig.cigarette.visible = inhaling;
+        rig.mouth.visible = shouting && !inhaling;
+
+        if (shouting && !inhaling) {
+          const pulse = Math.abs(Math.sin(t * 18));
+          rig.mouth.scale.set(1.2 + pulse * 0.35, 0.55 + pulse * 1.15, 0.45);
+          rig.headPivot.rotation.x = -0.18 - pulse * 0.14;
+          rig.headPivot.rotation.y = Math.sin(t * 9) * 0.16;
+          if (now - rig.lastShoutAt > 240) {
+            rig.lastShoutAt = now;
+            spawnShoutWave(
+              rig.root.position.x,
+              1.38 + (seatItem ? getSeatHeight(seatItem.kind) - 0.34 : 0),
+              rig.root.position.z,
+              rig.bodyPivot.rotation.y,
+              rig.color,
+            );
+          }
+        } else {
+          rig.headPivot.rotation.x *= 0.84;
+          rig.headPivot.rotation.y *= 0.84;
+        }
 
         if (inhaling) {
           const charge = isSelf
@@ -1407,9 +1591,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.bodyPivot.position.y = seatY - 0.34;
           rig.leftLeg.rotation.x = -1.42;
           rig.rightLeg.rotation.x = -1.42;
-          rig.leftArm.rotation.x = -0.35;
-          if (!inhaling) {
-            rig.rightArm.rotation.x = -0.35;
+          if (shouting && !inhaling) {
+            rig.leftArm.rotation.x = -1.45 + Math.sin(t * 16) * 0.45;
+            rig.rightArm.rotation.x = -1.45 - Math.sin(t * 16) * 0.45;
+          } else {
+            rig.leftArm.rotation.x = -0.35;
+            if (!inhaling) rig.rightArm.rotation.x = -0.35;
           }
         } else if (moving) {
           const stride = Math.sin(t * 14) * 0.65;
@@ -1420,6 +1607,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.rightArm.rotation.x = stride * 0.75;
           }
           rig.bodyPivot.position.y = Math.abs(Math.sin(t * 14)) * 0.07;
+        } else if (shouting && !inhaling) {
+          rig.leftLeg.rotation.x *= 0.82;
+          rig.rightLeg.rotation.x *= 0.82;
+          rig.leftArm.rotation.x = -1.6 + Math.sin(t * 17) * 0.5;
+          rig.rightArm.rotation.x = -1.6 - Math.sin(t * 17) * 0.5;
+          rig.bodyPivot.position.y = Math.abs(Math.sin(t * 12)) * 0.055;
         } else {
           rig.leftLeg.rotation.x *= 0.82;
           rig.rightLeg.rotation.x *= 0.82;
@@ -1430,13 +1623,16 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.bodyPivot.position.y = Math.sin(t * 2.2) * 0.016;
         }
 
-        if (rig.pttRing.visible) {
+        if (rig.pttRing.visible || (isSelf && isSelfTalking)) {
+          rig.pttRing.visible = true;
           rig.pttRing.scale.setScalar(1 + Math.sin(t * 10) * 0.16);
+        } else {
+          rig.pttRing.visible = false;
         }
 
         const labelEl = playerLabelElsRef.current.get(avatar.id);
         if (labelEl) {
-          const labelY = 2.05 + (seatItem ? getSeatHeight(seatItem.kind) - 0.34 : 0);
+          const labelY = 2.08 + (seatItem ? getSeatHeight(seatItem.kind) - 0.34 : 0);
           projectLabel(labelEl, rig.root.position.x, labelY, rig.root.position.z);
         }
       }

@@ -54,6 +54,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       role: "Frontend Subagent",
       status: "running",
       writable: true,
+      provider: "claude",
       lastActivity: "Tuning cubicle highlight animation",
     };
     const t1Sub2: T3SubagentNode = {
@@ -64,6 +65,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       role: "QA Subagent",
       status: "completed",
       writable: true,
+      provider: "gemini",
       lastActivity: "14/14 proximity & voice tests green",
     };
     this.#threads.set("thread-office-ui", {
@@ -75,6 +77,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       status: "running",
       updatedAt: now,
       model: "claude-sonnet-4",
+      provider: "claude",
       branch: "feat/spatial-office",
       lastActivity: "Streaming voice pipeline wired to /ws/voice",
       subagents: [t1Sub1, t1Sub2],
@@ -89,6 +92,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       status: "idle",
       updatedAt: now,
       model: "gpt-5-codex",
+      provider: "codex",
       branch: "perf/pcm16-ringbuffer",
       lastActivity: "Waiting for next instruction",
       subagents: [
@@ -100,6 +104,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
           role: "Profiler",
           status: "completed",
           writable: false,
+          provider: "codex",
           lastActivity: "Measured 0.4ms frame overhead",
         },
       ],
@@ -185,6 +190,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
         ownerName: this.ownerName,
         mode: this.mode,
         connected: true,
+        enabled: true,
         speechAvailable: true,
         ttsAvailable: false,
         projects: this.#projects,
@@ -270,6 +276,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       status: "idle",
       updatedAt: now,
       model: "claude-sonnet-4",
+      provider: "claude",
       branch: options.worktree ? `worktree/${id}` : "main",
       lastActivity: options.message ? `Started: ${options.message.slice(0, 60)}` : "Ready",
       subagents: [],

@@ -26,6 +26,7 @@ export interface MicCaptureSession {
 
 export async function startBrowserMicCapture(
   onPcm16Chunk: (chunk: Uint8Array) => void,
+  onAudioLevel?: (rms: number) => void,
 ): Promise<MicCaptureSession> {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
@@ -42,6 +43,14 @@ export async function startBrowserMicCapture(
 
   processor.onaudioprocess = (event) => {
     const channelData = event.inputBuffer.getChannelData(0);
+    if (onAudioLevel) {
+      let sumSq = 0;
+      for (let i = 0; i < channelData.length; i += 1) {
+        const s = channelData[i]!;
+        sumSq += s * s;
+      }
+      onAudioLevel(Math.sqrt(sumSq / Math.max(1, channelData.length)));
+    }
     const pcm16 = downsampleToPcm16(channelData, audioCtx.sampleRate);
     onPcm16Chunk(pcm16);
   };
