@@ -89,6 +89,7 @@ export interface AnimatedAgentRig {
   readonly baseSeatZ: number;
   readonly baseChairZ: number;
   readonly baseRotY: number;
+  readonly scootDir: 1 | -1;
   readonly root: THREE.Group;
   readonly chair: THREE.Object3D | null;
   readonly head: THREE.Object3D | null;
@@ -381,6 +382,7 @@ function createFallbackMonitor(screenMat: THREE.MeshStandardMaterial): THREE.Gro
 function buildWorkstation(
   zone: OfficeZone,
   isMain: boolean,
+  facingSouth: boolean,
   anisotropy: number,
   labels: WorldLabelAnchor[],
   sharedMats: {
@@ -398,6 +400,7 @@ function buildWorkstation(
   const cx = toWorldX(zone.rect.x + zone.rect.w / 2);
   const cz = toWorldZ(zone.rect.y + zone.rect.h / 2);
   group.position.set(cx, 0, cz);
+  const dir: 1 | -1 = facingSouth ? -1 : 1;
 
   const brand = detectAgentBrand(zone.provider, zone.subtitle);
   const meta = statusMeta(zone.status);
@@ -439,7 +442,7 @@ function buildWorkstation(
       new THREE.BoxGeometry(slatW + 0.16, 1.72, 0.06),
       sharedMats.slatFeltMat,
     );
-    felt.position.set(0, 0.86, -zd / 2 + 0.08);
+    felt.position.set(0, 0.86, dir * (-zd / 2 + 0.08));
     group.add(felt);
 
     const count = Math.max(4, Math.floor(slatW / 0.24));
@@ -447,7 +450,7 @@ function buildWorkstation(
     const inst = new THREE.InstancedMesh(slatGeo, sharedMats.slatWoodMat, count);
     const dummy = new THREE.Object3D();
     for (let i = 0; i < count; i += 1) {
-      dummy.position.set(-slatW / 2 + 0.12 + i * 0.24, 0.86, -zd / 2 + 0.13);
+      dummy.position.set(-slatW / 2 + 0.12 + i * 0.24, 0.86, dir * (-zd / 2 + 0.13));
       dummy.updateMatrix();
       inst.setMatrixAt(i, dummy.matrix);
     }
@@ -460,7 +463,7 @@ function buildWorkstation(
       new THREE.BoxGeometry(backW, backH, 0.09),
       sharedMats.cubicleBackMat,
     );
-    back.position.set(0, backH / 2, -zd / 2 + 0.08);
+    back.position.set(0, backH / 2, dir * (-zd / 2 + 0.08));
     back.castShadow = true;
     back.receiveShadow = true;
     group.add(back);
@@ -473,15 +476,16 @@ function buildWorkstation(
       metalness: 0.3,
     });
     const topRail = new THREE.Mesh(new THREE.BoxGeometry(backW + 0.02, 0.055, 0.11), trimGlowMat);
-    topRail.position.set(0, backH + 0.028, -zd / 2 + 0.08);
+    topRail.position.set(0, backH + 0.028, dir * (-zd / 2 + 0.08));
     group.add(topRail);
   }
 
-  const deskZ = -zd / 2 + (isMain ? 1.02 : 0.84);
+  const deskZ = dir * (-zd / 2 + (isMain ? 1.02 : 0.84));
   const deskTargetW = isMain ? Math.min(zw - 1.4, 4.3) : Math.min(zw - 1.3, 2.75);
   const deskScaleX = deskTargetW / 3.8;
   const deskScaleZ = isMain ? 0.96 : 0.8;
   const deskTopY = 0.84;
+  const deskRotY = facingSouth ? Math.PI : 0;
 
   if (deskInstances) {
     deskInstances.push({
@@ -491,13 +495,14 @@ function buildWorkstation(
       sx: deskScaleX,
       sy: 1,
       sz: deskScaleZ,
-      rotY: 0,
+      rotY: deskRotY,
     });
   } else {
     const deskModel = cloneModel("desk");
     if (deskModel) {
       deskModel.scale.set(deskScaleX, 1, deskScaleZ);
       deskModel.position.set(0, 0, deskZ);
+      deskModel.rotation.y = deskRotY;
       group.add(deskModel);
     } else {
       const fallbackDesk = new THREE.Mesh(
@@ -514,6 +519,7 @@ function buildWorkstation(
   const screenTex = getMonitorCodeTexture(zone.status, brand, anisotropy);
   const monitorMaterials: THREE.MeshStandardMaterial[] = [];
   const monitorOffsets = isMain ? [-0.74, 0.74] : [0];
+  const monZ = deskZ - dir * 0.24;
 
   for (const mx of monitorOffsets) {
     const screenMat = new THREE.MeshStandardMaterial({
@@ -528,39 +534,36 @@ function buildWorkstation(
 
     const monModel = cloneModel("monitor", { cloneMaterials: true });
     const monScale = isMain ? 0.96 : 0.84;
+    const monRotY = deskRotY + (isMain ? (mx < 0 ? 0.16 : -0.16) * dir : 0);
     if (monModel) {
       replaceNamedMaterial(monModel, "MonitorScreenMat", screenMat);
       monModel.scale.setScalar(monScale);
-      monModel.position.set(mx, deskTopY, deskZ - 0.24);
-      if (isMain) {
-        monModel.rotation.y = mx < 0 ? 0.16 : -0.16;
-      }
+      monModel.position.set(mx, deskTopY, monZ);
+      monModel.rotation.y = monRotY;
       group.add(monModel);
     } else {
       const fallbackMon = createFallbackMonitor(screenMat);
       fallbackMon.scale.setScalar(monScale);
-      fallbackMon.position.set(mx, deskTopY, deskZ - 0.24);
-      if (isMain) {
-        fallbackMon.rotation.y = mx < 0 ? 0.16 : -0.16;
-      }
+      fallbackMon.position.set(mx, deskTopY, monZ);
+      fallbackMon.rotation.y = monRotY;
       group.add(fallbackMon);
     }
   }
 
-  const seatZ = deskZ + (isMain ? 1.12 : 0.92);
-  const chairZ = seatZ + 0.18;
+  const seatZ = deskZ + dir * (isMain ? 1.12 : 0.92);
+  const chairZ = seatZ + dir * 0.18;
+  const baseRotY = facingSouth ? 0 : Math.PI;
   const chairModel = cloneModel("ergo-chair");
   if (chairModel) {
     chairModel.scale.setScalar(isMain ? 0.95 : 0.82);
     chairModel.position.set(0, 0, chairZ);
-    chairModel.rotation.y = Math.PI;
+    chairModel.rotation.y = baseRotY;
     group.add(chairModel);
   }
 
   const agentRoot = new THREE.Group();
   const agentScale = isMain ? 1.12 : 0.96;
   const baseY = 0.04;
-  const baseRotY = Math.PI;
   agentRoot.scale.setScalar(agentScale);
   agentRoot.position.set(0, baseY, seatZ);
   agentRoot.rotation.y = baseRotY;
@@ -585,7 +588,7 @@ function buildWorkstation(
       color: zone.accentColor,
       x: cx,
       y: 1.72,
-      z: cz + deskZ - 0.15,
+      z: cz + deskZ - dir * 0.15,
     });
   }
 
@@ -598,11 +601,12 @@ function buildWorkstation(
       worldX: cx,
       worldZ: cz + seatZ,
       deskWorldX: cx,
-      deskWorldZ: cz + deskZ - 0.24,
+      deskWorldZ: cz + monZ,
       baseY,
       baseSeatZ: seatZ,
       baseChairZ: chairZ,
       baseRotY,
+      scootDir: dir,
       root: agentRoot,
       chair: chairModel,
       head,
@@ -922,12 +926,21 @@ export function buildOfficeWorld3D(
     metalDarkMat: new THREE.MeshStandardMaterial({ color: 0x18181c, metalness: 0.7, roughness: 0.28 }),
   };
 
+  const roomFacingSouth = new Set<string>();
+  for (const room of layout.rooms) {
+    if (room.doorRect.y < room.rect.y + room.rect.h / 2) {
+      roomFacingSouth.add(room.id);
+    }
+  }
+
   const deskInstances: InstanceTransform[] = [];
   for (const zone of layout.zones) {
     if (zone.kind !== "main_desk" && zone.kind !== "cubicle") continue;
+    const facingSouth = Boolean(zone.roomId && roomFacingSouth.has(zone.roomId));
     const { group, rig } = buildWorkstation(
       zone,
       zone.kind === "main_desk",
+      facingSouth,
       maxAnisotropy,
       labels,
       sharedStationMats,
@@ -1124,7 +1137,14 @@ export function buildDissolvingRoomSnapshot(
   for (const zone of zones) {
     if (zone.kind !== "main_desk" && zone.kind !== "cubicle") continue;
     const isMain = zone.kind === "main_desk";
-    const { group, rig } = buildWorkstation(zone, isMain, maxAnisotropy, unusedLabels, sharedMats);
+    const { group, rig } = buildWorkstation(
+      zone,
+      isMain,
+      !doorOnBottom,
+      maxAnisotropy,
+      unusedLabels,
+      sharedMats,
+    );
     group.remove(rig.root);
     root.add(group);
     const agentGroup = new THREE.Group();

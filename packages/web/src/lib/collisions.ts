@@ -73,47 +73,61 @@ export function buildOfficeColliders(
     }
   }
 
+  const roomFacingSouth = new Set<string>();
+  for (const room of layout.rooms) {
+    if (room.doorRect.y < room.rect.y + room.rect.h / 2) {
+      roomFacingSouth.add(room.id);
+    }
+  }
+
   for (const zone of layout.zones) {
+    const facingSouth = Boolean(zone.roomId && roomFacingSouth.has(zone.roomId));
     if (zone.kind === "main_desk") {
       const deskW = Math.min(zone.rect.w - 36, 118);
       const deskH = 34;
+      const deskY = facingSouth ? zone.rect.y + zone.rect.h - 10 - deskH : zone.rect.y + 10;
+      const seatY = facingSouth ? zone.rect.y + zone.rect.h - 46 - 20 : zone.rect.y + 46;
+      const slatY = facingSouth ? zone.rect.y + zone.rect.h - 6 : zone.rect.y;
       boxes.push({
         x: zone.rect.x + (zone.rect.w - deskW) / 2,
-        y: zone.rect.y + 10,
+        y: deskY,
         w: deskW,
         h: deskH,
       });
       boxes.push({
         x: zone.rect.x + zone.rect.w / 2 - 12,
-        y: zone.rect.y + 46,
+        y: seatY,
         w: 24,
         h: 20,
       });
       const slatW = Math.min(zone.rect.w - 12, 155);
       boxes.push({
         x: zone.rect.x + (zone.rect.w - slatW) / 2,
-        y: zone.rect.y,
+        y: slatY,
         w: slatW,
         h: 6,
       });
     } else if (zone.kind === "cubicle") {
       const deskW = Math.min(zone.rect.w - 36, 72);
       const deskH = 26;
+      const deskY = facingSouth ? zone.rect.y + zone.rect.h - 8 - deskH : zone.rect.y + 8;
+      const seatY = facingSouth ? zone.rect.y + zone.rect.h - 36 - 16 : zone.rect.y + 36;
+      const backY = facingSouth ? zone.rect.y + zone.rect.h - 6 : zone.rect.y;
       boxes.push({
         x: zone.rect.x + (zone.rect.w - deskW) / 2,
-        y: zone.rect.y + 8,
+        y: deskY,
         w: deskW,
         h: deskH,
       });
       boxes.push({
         x: zone.rect.x + zone.rect.w / 2 - 9,
-        y: zone.rect.y + 36,
+        y: seatY,
         w: 18,
         h: 16,
       });
       boxes.push({
         x: zone.rect.x + 14,
-        y: zone.rect.y,
+        y: backY,
         w: Math.max(20, zone.rect.w - 28),
         h: 6,
       });

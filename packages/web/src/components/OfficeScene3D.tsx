@@ -1759,7 +1759,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             continue;
           }
 
-          const targetScoot = isCompleted && !speakerPos ? 0.34 : 0;
+          const targetScoot = isCompleted && !speakerPos ? 0.34 * rig.scootDir : 0;
           rig.currentScootZ += (targetScoot - rig.currentScootZ) * Math.min(1, dt * 4.5);
 
           const targetLift = speakerPos ? 0.34 : 0;

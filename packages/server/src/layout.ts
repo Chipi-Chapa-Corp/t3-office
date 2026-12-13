@@ -153,7 +153,7 @@ export function buildOfficeLayout(
       provider: thread.provider ?? thread.model ?? null,
       agentSeat: {
         x: mainDeskRect.x + mainDeskRect.w / 2,
-        y: mainDeskRect.y + 34,
+        y: isTop ? mainDeskRect.y + 34 : mainDeskRect.y + mainDeskRect.h - 34,
       },
     });
 
@@ -191,7 +191,7 @@ export function buildOfficeLayout(
           provider: sub.provider ?? thread.provider ?? thread.model ?? null,
           agentSeat: {
             x: cubX + CUBICLE_WIDTH / 2,
-            y: cubY + 32,
+            y: isTop ? cubY + 32 : cubY + CUBICLE_HEIGHT - 32,
           },
         });
       }
