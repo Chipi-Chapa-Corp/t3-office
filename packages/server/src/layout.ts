@@ -6,15 +6,19 @@ import type {
   T3ThreadSummary,
 } from "@t3-office/protocol";
 
-const ROOM_WIDTH = 400;
-const ROOM_HEIGHT = 330;
+const MIN_ROOM_WIDTH = 390;
+const MIN_ROOM_HEIGHT = 310;
+const CUBICLE_WIDTH = 132;
+const CUBICLE_HEIGHT = 112;
+const CUBICLE_GAP_X = 16;
+const CUBICLE_GAP_Y = 16;
+const ROOM_PAD_X = 28;
 const ROOM_GAP_X = 48;
-const MARGIN_X = 64;
-const TOP_ROW_Y = 56;
-const HALLWAY_HEIGHT = 136;
-const HALLWAY_Y = TOP_ROW_Y + ROOM_HEIGHT + 24;
-const BOTTOM_ROW_Y = HALLWAY_Y + HALLWAY_HEIGHT + 24;
-const DOOR_WIDTH = 78;
+const MARGIN_X = 72;
+const MARGIN_Y = 64;
+const HALLWAY_HEIGHT = 148;
+const HALLWAY_GAP = 22;
+const DOOR_WIDTH = 82;
 
 const ACCENT_PALETTE = [
   "#38bdf8",
@@ -33,46 +37,99 @@ export function pointInRect(x: number, y: number, rect: Rect): boolean {
   return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
 }
 
-export function buildOfficeLayout(threads: readonly T3ThreadSummary[]): OfficeLayout {
-  const columns = Math.max(2, Math.ceil(threads.length / 2));
-  const contentWidth =
-    MARGIN_X * 2 + columns * ROOM_WIDTH + Math.max(0, columns - 1) * ROOM_GAP_X + 180;
-  const width = Math.max(1240, contentWidth);
-  const height = BOTTOM_ROW_Y + ROOM_HEIGHT + 64;
+interface SizedRoomPlan {
+  readonly thread: T3ThreadSummary;
+  readonly index: number;
+  readonly isTop: boolean;
+  readonly width: number;
+  readonly height: number;
+  readonly cubiclesPerRow: number;
+  readonly cubicleRows: number;
+}
 
-  const hallwayRect: Rect = {
-    x: MARGIN_X,
-    y: HALLWAY_Y,
-    w: width - MARGIN_X * 2 - 156,
-    h: HALLWAY_HEIGHT,
+function sizeRoom(thread: T3ThreadSummary, index: number): SizedRoomPlan {
+  const count = thread.subagents.length;
+  const isTop = index % 2 === 0;
+  if (count === 0) {
+    return {
+      thread,
+      index,
+      isTop,
+      width: MIN_ROOM_WIDTH,
+      height: MIN_ROOM_HEIGHT,
+      cubiclesPerRow: 0,
+      cubicleRows: 0,
+    };
+  }
+  const cubiclesPerRow = count <= 2 ? count : count <= 6 ? 3 : 4;
+  const cubicleRows = Math.ceil(count / cubiclesPerRow);
+  const neededWidth =
+    ROOM_PAD_X * 2 + cubiclesPerRow * CUBICLE_WIDTH + (cubiclesPerRow - 1) * CUBICLE_GAP_X;
+  const neededHeight =
+    176 + cubicleRows * CUBICLE_HEIGHT + Math.max(0, cubicleRows - 1) * CUBICLE_GAP_Y + 32;
+
+  return {
+    thread,
+    index,
+    isTop,
+    width: Math.max(MIN_ROOM_WIDTH, neededWidth),
+    height: Math.max(MIN_ROOM_HEIGHT, neededHeight),
+    cubiclesPerRow,
+    cubicleRows,
   };
+}
+
+export function buildOfficeLayout(threads: readonly T3ThreadSummary[]): OfficeLayout {
+  const plans = threads.map((thread, index) => sizeRoom(thread, index));
+
+  let maxTopHeight = MIN_ROOM_HEIGHT;
+  let maxBottomHeight = MIN_ROOM_HEIGHT;
+  for (const plan of plans) {
+    if (plan.isTop) {
+      maxTopHeight = Math.max(maxTopHeight, plan.height);
+    } else {
+      maxBottomHeight = Math.max(maxBottomHeight, plan.height);
+    }
+  }
+
+  const hallwayY = MARGIN_Y + maxTopHeight + HALLWAY_GAP;
+  const bottomRowY = hallwayY + HALLWAY_HEIGHT + HALLWAY_GAP;
+
+  let topCursorX = MARGIN_X;
+  let bottomCursorX = MARGIN_X;
 
   const rooms: OfficeRoom[] = [];
   const zones: OfficeZone[] = [];
 
-  for (let i = 0; i < threads.length; i += 1) {
-    const thread = threads[i]!;
-    const isTop = i % 2 === 0;
-    const col = Math.floor(i / 2);
-    const roomX = MARGIN_X + col * (ROOM_WIDTH + ROOM_GAP_X);
-    const roomY = isTop ? TOP_ROW_Y : BOTTOM_ROW_Y;
-    const accent = colorForIndex(i);
+  for (const plan of plans) {
+    const { thread, index, isTop, width: roomW, height: roomH, cubiclesPerRow } = plan;
+    const roomX = isTop ? topCursorX : bottomCursorX;
+    if (isTop) {
+      topCursorX += roomW + ROOM_GAP_X;
+    } else {
+      bottomCursorX += roomW + ROOM_GAP_X;
+    }
+    const roomY = isTop ? hallwayY - HALLWAY_GAP - roomH : bottomRowY;
+    const accent = colorForIndex(index);
     const roomId = `room:${thread.hostId}:${thread.id}`;
 
     const doorRect: Rect = {
-      x: roomX + Math.floor((ROOM_WIDTH - DOOR_WIDTH) / 2),
-      y: isTop ? roomY + ROOM_HEIGHT - 12 : roomY - 12,
+      x: roomX + Math.floor((roomW - DOOR_WIDTH) / 2),
+      y: isTop ? roomY + roomH - 12 : roomY - 12,
       w: DOOR_WIDTH,
       h: 24,
     };
 
-    const mainDeskY = isTop ? roomY + 28 : roomY + ROOM_HEIGHT - 140;
+    const mainDeskW = Math.min(roomW - ROOM_PAD_X * 2, 340);
+    const mainDeskH = 114;
+    const mainDeskX = roomX + Math.floor((roomW - mainDeskW) / 2);
+    const mainDeskY = isTop ? roomY + 28 : roomY + roomH - mainDeskH - 28;
     const mainDeskZoneId = `desk:${thread.hostId}:${thread.id}`;
     const mainDeskRect: Rect = {
-      x: roomX + 24,
+      x: mainDeskX,
       y: mainDeskY,
-      w: ROOM_WIDTH - 48,
-      h: 112,
+      w: mainDeskW,
+      h: mainDeskH,
     };
 
     zones.push({
@@ -91,30 +148,31 @@ export function buildOfficeLayout(threads: readonly T3ThreadSummary[]): OfficeLa
       accentColor: accent,
       agentSeat: {
         x: mainDeskRect.x + mainDeskRect.w / 2,
-        y: isTop ? mainDeskRect.y + 30 : mainDeskRect.y + mainDeskRect.h - 30,
+        y: mainDeskRect.y + 34,
       },
     });
 
     const cubicleZoneIds: string[] = [];
-    const visibleSubagents = thread.subagents.slice(0, 3);
-    if (visibleSubagents.length > 0) {
-      const count = visibleSubagents.length;
-      const gap = 12;
-      const totalCubiclesWidth = ROOM_WIDTH - 48;
-      const cubW = Math.floor((totalCubiclesWidth - gap * (count - 1)) / count);
-      const cubH = 104;
-      const cubY = isTop ? roomY + 164 : roomY + 56;
+    if (thread.subagents.length > 0 && cubiclesPerRow > 0) {
+      const startY = isTop ? mainDeskY + mainDeskH + 22 : roomY + 34;
 
-      for (let s = 0; s < count; s += 1) {
-        const sub = visibleSubagents[s]!;
-        const cubX = roomX + 24 + s * (cubW + gap);
+      for (let s = 0; s < thread.subagents.length; s += 1) {
+        const sub = thread.subagents[s]!;
+        const row = Math.floor(s / cubiclesPerRow);
+        const col = s % cubiclesPerRow;
+        const itemsInRow = Math.min(cubiclesPerRow, thread.subagents.length - row * cubiclesPerRow);
+        const rowTotalW = itemsInRow * CUBICLE_WIDTH + (itemsInRow - 1) * CUBICLE_GAP_X;
+        const rowStartX = roomX + Math.floor((roomW - rowTotalW) / 2);
+
+        const cubX = rowStartX + col * (CUBICLE_WIDTH + CUBICLE_GAP_X);
+        const cubY = startY + row * (CUBICLE_HEIGHT + CUBICLE_GAP_Y);
         const cubZoneId = `cubicle:${thread.hostId}:${thread.id}:${sub.id}`;
         cubicleZoneIds.push(cubZoneId);
 
         zones.push({
           id: cubZoneId,
           kind: "cubicle",
-          rect: { x: cubX, y: cubY, w: cubW, h: cubH },
+          rect: { x: cubX, y: cubY, w: CUBICLE_WIDTH, h: CUBICLE_HEIGHT },
           roomId,
           hostId: thread.hostId,
           threadId: thread.id,
@@ -126,8 +184,8 @@ export function buildOfficeLayout(threads: readonly T3ThreadSummary[]): OfficeLa
           writable: sub.writable,
           accentColor: accent,
           agentSeat: {
-            x: cubX + cubW / 2,
-            y: cubY + 30,
+            x: cubX + CUBICLE_WIDTH / 2,
+            y: cubY + 32,
           },
         });
       }
@@ -141,21 +199,37 @@ export function buildOfficeLayout(threads: readonly T3ThreadSummary[]): OfficeLa
       projectName: thread.projectName,
       title: thread.title,
       status: thread.status,
-      rect: { x: roomX, y: roomY, w: ROOM_WIDTH, h: ROOM_HEIGHT },
+      rect: { x: roomX, y: roomY, w: roomW, h: roomH },
       doorRect,
       mainDeskZoneId,
       cubicleZoneIds,
     });
   }
 
+  const maxRowRight = Math.max(
+    MARGIN_X + MIN_ROOM_WIDTH * 2 + ROOM_GAP_X,
+    topCursorX - ROOM_GAP_X,
+    bottomCursorX - ROOM_GAP_X,
+  );
+  const hallwayW = maxRowRight - MARGIN_X;
+  const width = maxRowRight + 190 + MARGIN_X;
+  const height = bottomRowY + maxBottomHeight + MARGIN_Y;
+
+  const hallwayRect: Rect = {
+    x: MARGIN_X,
+    y: hallwayY,
+    w: hallwayW,
+    h: HALLWAY_HEIGHT,
+  };
+
   const newRoomDoor: OfficeZone = {
     id: "action:new-room",
     kind: "new_room_door",
     rect: {
-      x: hallwayRect.x + hallwayRect.w + 24,
-      y: HALLWAY_Y + 16,
-      w: 132,
-      h: HALLWAY_HEIGHT - 32,
+      x: hallwayRect.x + hallwayRect.w + 28,
+      y: hallwayY + 18,
+      w: 142,
+      h: HALLWAY_HEIGHT - 36,
     },
     roomId: null,
     hostId: null,

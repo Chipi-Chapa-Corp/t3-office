@@ -92,6 +92,7 @@ export class OfficeState {
       facing: "down",
       activeZoneId: null,
       holdingPtt: false,
+      smoking: false,
       voiceSource: options.voiceSource ?? "browser",
       personalT3HostId: null,
     };
@@ -116,6 +117,13 @@ export class OfficeState {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
     avatar.holdingPtt = active;
+    return avatar;
+  }
+
+  setSmoking(id: string, active: boolean): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    avatar.smoking = active;
     return avatar;
   }
 

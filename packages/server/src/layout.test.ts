@@ -125,4 +125,41 @@ describe("buildOfficeLayout & spatial proximity", () => {
     expect(room1After).toEqual(room1Before);
     expect(room2After).toEqual(room2Before);
   });
+
+  it("expands room dimensions dynamically to fit many subagents without dropping or overlapping", () => {
+    const manySubs = Array.from({ length: 7 }, (_, i) => ({
+      id: `sub-${i}`,
+      parentThreadId: "big-thread",
+      childThreadId: `big-child-${i}`,
+      title: `Worker ${i + 1}`,
+      role: "Subagent",
+      status: i % 2 === 0 ? ("running" as const) : ("completed" as const),
+      writable: true,
+      lastActivity: null,
+    }));
+    const bigThread: T3ThreadSummary = {
+      id: "big-thread",
+      hostId: "host-a",
+      projectId: "p-1",
+      projectName: "mega",
+      title: "Swarm Thread",
+      status: "running",
+      updatedAt: "2026-12-13T18:00:00Z",
+      model: "claude-sonnet-4",
+      branch: "main",
+      lastActivity: null,
+      subagents: manySubs,
+    };
+    const layout = buildOfficeLayout([bigThread, sampleThreads[1]!]);
+    const cubicles = layout.zones.filter((z) => z.kind === "cubicle");
+    expect(cubicles).toHaveLength(7);
+    const bigRoom = layout.rooms.find((r) => r.threadId === "big-thread")!;
+    expect(bigRoom.rect.w).toBeGreaterThan(500);
+    expect(bigRoom.rect.h).toBeGreaterThan(360);
+    for (let i = 0; i < layout.zones.length; i += 1) {
+      for (let j = i + 1; j < layout.zones.length; j += 1) {
+        expect(rectsOverlap(layout.zones[i]!.rect, layout.zones[j]!.rect)).toBe(false);
+      }
+    }
+  });
 });

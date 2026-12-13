@@ -383,6 +383,23 @@ export async function startOfficeServer(
       return;
     }
 
+    if (msg.type === "smoke_state") {
+      const avatar = office.setSmoking(clientId, msg.inhaling);
+      if (avatar) {
+        broadcast({ type: "avatar_updated", avatar });
+        if (!msg.inhaling) {
+          broadcast({
+            type: "smoke_puff",
+            avatarId: clientId,
+            x: avatar.x,
+            y: avatar.y,
+            intensity: msg.intensity ?? 0.6,
+          });
+        }
+      }
+      return;
+    }
+
     if (msg.type === "set_personal_t3") {
       const avatar = office.setPersonalT3(clientId, msg.hostId);
       if (avatar) {

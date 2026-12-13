@@ -15,7 +15,7 @@ import { AgentPanel } from "./components/AgentPanel.tsx";
 import { ComposerBar } from "./components/ComposerBar.tsx";
 import { HostModal } from "./components/HostModal.tsx";
 import { NewThreadModal } from "./components/NewThreadModal.tsx";
-import { OfficeCanvas } from "./components/OfficeCanvas.tsx";
+import { OfficeScene3D, type SmokePuffEvent } from "./components/OfficeScene3D.tsx";
 import { BrowserIdentityProvider } from "./lib/identity.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { RoomClient } from "./lib/roomClient.ts";
@@ -64,6 +64,7 @@ export function App() {
   const [tentativeVoice, setTentativeVoice] = useState("");
   const [recording, setRecording] = useState(false);
   const [walkTarget, setWalkTarget] = useState<{ x: number; y: number } | null>(null);
+  const [smokePuffs, setSmokePuffs] = useState<SmokePuffEvent[]>([]);
   const [showHostModal, setShowHostModal] = useState(false);
   const [showNewThreadModal, setShowNewThreadModal] = useState(false);
   const [showJumpMenu, setShowJumpMenu] = useState(false);
@@ -73,6 +74,7 @@ export function App() {
   const micRef = useRef<MicCaptureSession | null>(null);
   const pttWantedRef = useRef(false);
   const voiceBaseDraftRef = useRef("");
+  const smokeSeqRef = useRef(1);
 
   const showError = useCallback((message: string) => {
     setErrorToast(message);
@@ -136,6 +138,14 @@ export function App() {
         }
         if (msg.type === "avatar_left") {
           setAvatars((prev) => prev.filter((a) => a.id !== msg.avatarId));
+          return;
+        }
+        if (msg.type === "smoke_puff") {
+          const puffId = smokeSeqRef.current++;
+          setSmokePuffs((prev) => [
+            ...prev.slice(-24),
+            { id: puffId, x: msg.x, y: msg.y, intensity: msg.intensity },
+          ]);
           return;
         }
         if (msg.type === "thread_messages") {
@@ -239,6 +249,10 @@ export function App() {
 
   const handleMoveSelf = useCallback((x: number, y: number, facing: Facing) => {
     clientRef.current?.send({ type: "move", x, y, facing });
+  }, []);
+
+  const handleSmokeState = useCallback((inhaling: boolean, intensity?: number) => {
+    clientRef.current?.send({ type: "smoke_state", inhaling, intensity });
   }, []);
 
   const handleStartVoice = useCallback(() => {
@@ -410,14 +424,16 @@ export function App() {
 
       <main className="workspace">
         <div className="stage-container">
-          <OfficeCanvas
+          <OfficeScene3D
             layout={layout}
             avatars={avatars}
             selfId={selfId}
             activeZoneId={activeZone?.id ?? null}
             walkTarget={walkTarget}
+            smokePuffs={smokePuffs}
             onClearWalkTarget={() => setWalkTarget(null)}
             onMoveSelf={handleMoveSelf}
+            onSmokeState={handleSmokeState}
             onEnterNewRoomDoor={() => {
               if (hosts.some((h) => h.connected)) {
                 setShowNewThreadModal(true);

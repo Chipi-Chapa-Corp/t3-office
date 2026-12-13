@@ -84,6 +84,7 @@ export const AvatarStateSchema = z.object({
   facing: FacingSchema,
   activeZoneId: z.string().nullable(),
   holdingPtt: z.boolean(),
+  smoking: z.boolean(),
   voiceSource: VoiceSourceKindSchema,
   personalT3HostId: z.string().nullable(),
 });
@@ -102,6 +103,11 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     x: z.number(),
     y: z.number(),
     facing: FacingSchema,
+  }),
+  z.object({
+    type: z.literal("smoke_state"),
+    inhaling: z.boolean(),
+    intensity: z.number().min(0).max(1).optional(),
   }),
   z.object({
     type: z.literal("set_personal_t3"),
@@ -189,6 +195,13 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("avatar_left"),
     avatarId: z.string(),
+  }),
+  z.object({
+    type: z.literal("smoke_puff"),
+    avatarId: z.string(),
+    x: z.number(),
+    y: z.number(),
+    intensity: z.number(),
   }),
   z.object({
     type: z.literal("voice_status"),

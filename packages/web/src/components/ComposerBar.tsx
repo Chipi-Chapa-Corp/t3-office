@@ -62,13 +62,13 @@ export function ComposerBar(props: ComposerBarProps) {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (disabled || e.repeat || e.code !== "Space" || isTyping(e.target)) return;
+      if (disabled || e.repeat || e.code !== "KeyV" || isTyping(e.target)) return;
       e.preventDefault();
       spaceHoldingRef.current = true;
       onStartVoice();
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === "Space" && spaceHoldingRef.current) {
+      if (e.code === "KeyV" && spaceHoldingRef.current) {
         e.preventDefault();
         spaceHoldingRef.current = false;
         onStopVoice();
@@ -170,7 +170,7 @@ export function ComposerBar(props: ComposerBarProps) {
         placeholder={
           recording
             ? "Listening via T3 /ws/voice — transcript appears live here…"
-            : "Hold PTT (or Space outside input), drop/paste image, video, audio or file, Enter to send…"
+            : "Hold PTT (or V outside input), drop/paste image, video, audio or file, Enter to send…"
         }
         value={displayedText}
         onChange={(e) => onChangeDraft(e.target.value)}
