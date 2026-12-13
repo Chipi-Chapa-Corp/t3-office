@@ -375,7 +375,7 @@ export async function startOfficeServer(
           }
           const prevWs = clients.get(prevId);
           clients.delete(prevId);
-          if (prevWs && prevWs.readyState === WebSocket.OPEN) {
+          if (prevWs && prevWs.readyState === prevWs.OPEN) {
             prevWs.close(4000, "Superseded by another session");
           }
         }
