@@ -1,0 +1,59 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Containerfile
+    image: localhost/t3-office:latest
+    container_name: t3-office-app
+    init: true
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: "4100"
+      T3_OFFICE_STATE_FILE: /data/hosts.json
+      T3_OFFICE_ROOM: "${T3_OFFICE_ROOM:-T3 Office}"
+      DISCORD_CLIENT_ID: "${DISCORD_CLIENT_ID:-}"
+      DISCORD_CLIENT_SECRET: "${DISCORD_CLIENT_SECRET:-}"
+      DISCORD_REDIRECT_URI: "${DISCORD_REDIRECT_URI:-https://t3-office.mercat-pumpkinseed.ts.net}"
+    ports:
+      - "127.0.0.1:4100:4100"
+    volumes:
+      - t3-office-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4100/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  tailscale:
+    image: docker.io/tailscale/tailscale:stable
+    container_name: t3-office-tailscale
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      TS_HOSTNAME: t3-office
+      TS_AUTH_ONCE: "true"
+      TS_ACCEPT_DNS: "false"
+      TS_USERSPACE: "true"
+      TS_BOOT_TIMEOUT: 10m
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SOCKET: /var/run/tailscale/tailscaled.sock
+      TS_SERVE_CONFIG: /etc/tailscale/serve.json
+    volumes:
+      - t3-office-tailscale-state:/var/lib/tailscale
+      - ./tailscale/config:/etc/tailscale:ro,Z
+
+volumes:
+  t3-office-data:
+  t3-office-tailscale-state:
+
+x-pm3:
+  t3-office:
+    required_services: [app]
