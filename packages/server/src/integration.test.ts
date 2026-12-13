@@ -183,9 +183,37 @@ async function startFakeT3Server(
       return;
     }
 
+    if (url.pathname === "/api/auth/websocket-ticket/rpc" && req.method === "POST") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ticket: `rpc-${label}` }));
+      return;
+    }
+
     if (url.pathname === "/api/attachments/img-1") {
       res.writeHead(200, { "Content-Type": "image/png" });
       res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      return;
+    }
+
+    if (url.pathname === "/api/assets/signed-clip.mp4") {
+      const payload = Buffer.from("00000018ftypmp42");
+      const range = req.headers.range;
+      if (range === "bytes=0-3") {
+        res.writeHead(206, {
+          "Content-Type": "video/mp4",
+          "Accept-Ranges": "bytes",
+          "Content-Range": `bytes 0-3/${payload.byteLength}`,
+          "Content-Length": "4",
+        });
+        res.end(payload.subarray(0, 4));
+        return;
+      }
+      res.writeHead(200, {
+        "Content-Type": "video/mp4",
+        "Accept-Ranges": "bytes",
+        "Content-Length": String(payload.byteLength),
+      });
+      res.end(payload);
       return;
     }
 
@@ -213,27 +241,65 @@ async function startFakeT3Server(
           } else if (tool === "t3_thread_list") {
             result = { structuredContent: { threads } };
           } else if (tool === "t3_thread_read") {
-            result = {
-              structuredContent: {
-                messages: [
-                  {
-                    id: "msg-1",
-                    role: "assistant",
-                    author: "Agent",
-                    text: `Hello from ${String(args.threadId)}`,
-                    createdAt: "2026-12-13T18:00:00Z",
-                    attachments: [
-                      {
-                        id: "img-1",
-                        name: "preview.png",
-                        mimeType: "image/png",
-                        url: "/api/attachments/img-1",
-                      },
-                    ],
+            if (args.view === "activity") {
+              result = {
+                structuredContent: {
+                  thread: {
+                    status: "running",
+                    activeRunId: "run-1",
                   },
-                ],
-              },
-            };
+                  items: [
+                    {
+                      itemId: "act-1",
+                      runId: "run-1",
+                      type: "reasoning",
+                      status: "completed",
+                      title: null,
+                      text: "Inspecting auth middleware before patching",
+                      updatedAt: "2026-12-13T18:00:05Z",
+                    },
+                    {
+                      itemId: "act-2",
+                      runId: "run-1",
+                      type: "file_change",
+                      status: "completed",
+                      title: "Changed files",
+                      text: "/tmp/repo/src/auth.ts\n--- a/src/auth.ts",
+                      updatedAt: "2026-12-13T18:00:06Z",
+                    },
+                  ],
+                },
+              };
+            } else {
+              result = {
+                structuredContent: {
+                  thread: { status: "running", activeRunId: "run-1" },
+                  items: [
+                    {
+                      itemId: "msg-0",
+                      type: "user_message",
+                      text: "Check auth",
+                      updatedAt: "2026-12-13T17:59:59Z",
+                    },
+                    {
+                      itemId: "msg-1",
+                      type: "assistant_message",
+                      author: "Agent",
+                      text: `Hello from ${String(args.threadId)}`,
+                      createdAt: "2026-12-13T18:00:00Z",
+                      attachments: [
+                        {
+                          id: "img-1",
+                          name: "preview.png",
+                          mimeType: "image/png",
+                          url: "/api/attachments/img-1",
+                        },
+                      ],
+                    },
+                  ],
+                },
+              };
+            }
           } else if (tool === "t3_thread_send") {
             receivedMessages.push({
               threadId: String(args.threadId),
@@ -265,15 +331,44 @@ async function startFakeT3Server(
   });
 
   const wss = new WebSocketServer({ noServer: true });
+  const rpcWss = new WebSocketServer({ noServer: true });
   server.on("upgrade", (req, socket, head) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
-    if (url.pathname === "/ws/voice" && url.searchParams.get("ticket") === `ticket-${label}`) {
+    if (url.pathname === "/ws/voice" && url.searchParams.get("wsTicket") === `ticket-${label}`) {
       wss.handleUpgrade(req, socket, head, (ws) => {
         wss.emit("connection", ws);
       });
       return;
     }
+    if (
+      url.pathname === "/ws" &&
+      url.searchParams.get("wsTicket") === `rpc-${label}` &&
+      url.searchParams.get("orchestrationProtocol") === "2"
+    ) {
+      rpcWss.handleUpgrade(req, socket, head, (ws) => {
+        rpcWss.emit("connection", ws);
+      });
+      return;
+    }
     socket.destroy();
+  });
+
+  rpcWss.on("connection", (ws) => {
+    ws.on("message", (data) => {
+      const reqFrame = JSON.parse(data.toString()) as { id: string; tag: string };
+      if (reqFrame.tag === "assets.createUrl") {
+        ws.send(
+          JSON.stringify({
+            _tag: "Exit",
+            requestId: reqFrame.id,
+            exit: {
+              _tag: "Success",
+              value: { relativeUrl: "/api/assets/signed-clip.mp4" },
+            },
+          }),
+        );
+      }
+    });
   });
 
   wss.on("connection", (ws) => {
@@ -314,6 +409,7 @@ async function startFakeT3Server(
     close: () =>
       new Promise<void>((resolve) => {
         wss.close();
+        rpcWss.close();
         server.close(() => resolve());
       }),
   };
@@ -470,13 +566,29 @@ describe("t3-office end-to-end integration", () => {
       threadId: alphaCubicle.targetThreadId!,
     });
     const threadMsgs = await alice.waitFor("thread_messages");
-    expect(threadMsgs.messages[0]?.text).toContain("alpha-sub");
-    const proxiedImgUrl = threadMsgs.messages[0]?.attachments[0]?.url;
+    expect(threadMsgs.messages[0]?.role).toBe("user");
+    expect(threadMsgs.messages[1]?.role).toBe("assistant");
+    expect(threadMsgs.messages[1]?.text).toContain("alpha-sub");
+    expect(threadMsgs.threadStatus).toBe("running");
+    expect(threadMsgs.activity.some((a) => a.kind === "reasoning")).toBe(true);
+    expect(threadMsgs.activity.some((a) => a.kind === "file" && a.title === "src/auth.ts")).toBe(
+      true,
+    );
+    const proxiedImgUrl = threadMsgs.messages[1]?.attachments[0]?.url;
     expect(proxiedImgUrl).toMatch(/^\/api\/hosts\/.*\/asset\?path=/);
 
     const imgRes = await fetch(`http://127.0.0.1:${office.port}${proxiedImgUrl}`);
     expect(imgRes.status).toBe(200);
     expect(imgRes.headers.get("content-type")).toBe("image/png");
+
+    const videoRes = await fetch(
+      `http://127.0.0.1:${office.port}/api/hosts/${encodeURIComponent(alphaHostId)}/asset?threadId=alpha-sub&mediaPath=/tmp/clip.mp4`,
+      { headers: { Range: "bytes=0-3" } },
+    );
+    expect(videoRes.status).toBe(206);
+    expect(videoRes.headers.get("content-type")).toBe("video/mp4");
+    expect(videoRes.headers.get("content-range")).toBe("bytes 0-3/16");
+    expect(await videoRes.text()).toBe("0000");
 
     alice.send({
       type: "send_message",
@@ -531,5 +643,15 @@ describe("t3-office end-to-end integration", () => {
       (m) => m.hosts.some((h) => h.name === "gamma Auto-Detected T3" && h.connected),
     );
     expect(pairedSync.hosts.some((h) => h.name === "gamma Auto-Detected T3")).toBe(true);
+
+    alice.send({ type: "place_furniture", kind: "arcade", x: 520, y: 460, rotation: 0 });
+    const placedA = await alice.waitFor("furniture_sync", (m) => m.furniture.length === 1);
+    const placedB = await bob.waitFor("furniture_sync", (m) => m.furniture.length === 1);
+    expect(placedA.furniture[0]?.kind).toBe("arcade");
+    expect(placedB.furniture[0]?.x).toBe(520);
+
+    bob.send({ type: "remove_furniture", id: placedA.furniture[0]!.id });
+    const removedA = await alice.waitFor("furniture_sync", (m) => m.furniture.length === 0);
+    expect(removedA.furniture).toHaveLength(0);
   });
 });

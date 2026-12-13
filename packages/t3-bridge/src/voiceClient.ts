@@ -280,7 +280,7 @@ export class T3VoiceClient {
     const usePcm16Wire = this.#caps.supportsStreamPcm16;
     const ticket = await this.#mintMediaTicket();
     const socket: T3SocketHandle = await this.#transport.openWebSocket(
-      `/ws/voice?ticket=${encodeURIComponent(ticket)}`,
+      `/ws/voice?wsTicket=${encodeURIComponent(ticket)}`,
       {},
     );
 

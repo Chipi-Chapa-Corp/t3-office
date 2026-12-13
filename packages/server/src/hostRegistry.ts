@@ -1,5 +1,10 @@
 import crypto from "node:crypto";
-import type { T3HostSummary, T3ThreadSummary } from "@t3-office/protocol";
+import type {
+  FurnitureKind,
+  PlacedFurniture,
+  T3HostSummary,
+  T3ThreadSummary,
+} from "@t3-office/protocol";
 import {
   DemoT3HostAdapter,
   DirectT3Transport,
@@ -13,6 +18,7 @@ export class HostRegistry {
   readonly #adapters = new Map<string, T3HostAdapter>();
   readonly #directConfigs = new Map<string, PersistedDirectHost>();
   readonly #pinnedKeys = new Set<string>();
+  readonly #furniture = new Map<string, PlacedFurniture>();
   readonly #summaries = new Map<string, T3HostSummary>();
   readonly #threadsByHost = new Map<string, T3ThreadSummary[]>();
   readonly #listeners = new Set<() => void>();
@@ -32,6 +38,9 @@ export class HostRegistry {
       for (const pin of data.pinnedThreads) {
         this.#pinnedKeys.add(`${pin.hostId}:${pin.threadId}`);
       }
+      for (const item of data.furniture) {
+        this.#furniture.set(item.id, item);
+      }
     }
   }
 
@@ -50,7 +59,33 @@ export class HostRegistry {
     this.#store.save({
       hosts: Array.from(this.#directConfigs.values()),
       pinnedThreads,
+      furniture: Array.from(this.#furniture.values()),
     });
+  }
+
+  getFurniture(): PlacedFurniture[] {
+    return Array.from(this.#furniture.values());
+  }
+
+  placeFurniture(kind: FurnitureKind, x: number, y: number, rotation: number): PlacedFurniture {
+    const item: PlacedFurniture = {
+      id: `furn-${crypto.randomBytes(4).toString("hex")}`,
+      kind,
+      x: Math.round(x),
+      y: Math.round(y),
+      rotation,
+    };
+    this.#furniture.set(item.id, item);
+    this.#persist();
+    return item;
+  }
+
+  removeFurniture(id: string): boolean {
+    const removed = this.#furniture.delete(id);
+    if (removed) {
+      this.#persist();
+    }
+    return removed;
   }
 
   pinThread(hostId: string, threadId: string): void {
@@ -91,10 +126,25 @@ export class HostRegistry {
   }
 
   #emitChangeIfNeeded(): void {
+    const visible = this.getVisibleThreads().map((t) => ({
+      id: t.id,
+      hostId: t.hostId,
+      title: t.title,
+      status: t.status,
+      projectName: t.projectName,
+      subagents: t.subagents.map((s) => ({
+        id: s.id,
+        title: s.title,
+        status: s.status,
+        childThreadId: s.childThreadId,
+      })),
+    }));
+    const availableIds = this.getAllThreads().map((t) => `${t.hostId}:${t.id}:${t.title}`);
     const digest = JSON.stringify({
       summaries: Array.from(this.#summaries.values()),
       pinned: Array.from(this.#pinnedKeys).sort(),
-      threads: this.getAllThreads(),
+      visible,
+      availableIds,
     });
     if (digest === this.#lastSnapshotDigest) {
       return;

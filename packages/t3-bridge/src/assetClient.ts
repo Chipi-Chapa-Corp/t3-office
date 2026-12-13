@@ -58,15 +58,29 @@ export class T3AssetClient {
 
     const ticket = await this.#mintRpcTicket();
     const socket = await this.#transport.openWebSocket(
-      `/ws?ticket=${encodeURIComponent(ticket)}`,
+      `/ws?wsTicket=${encodeURIComponent(ticket)}&orchestrationProtocol=2`,
       {},
     );
 
     const requestId = `${Date.now()}`;
     const signedUrl = await new Promise<string>((resolve, reject) => {
+      let settled = false;
+      const fail = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      };
+      const succeed = (url: string) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(url);
+      };
+
       const timer = setTimeout(() => {
         socket.close(1000, "timeout");
-        reject(new Error("Timed out signing T3 asset URL"));
+        fail(new Error("Timed out signing T3 asset URL"));
       }, 10_000);
 
       socket.onMessage((raw) => {
@@ -82,28 +96,32 @@ export class T3AssetClient {
           if (typeof frame !== "object" || frame === null) continue;
           const rec = frame as Record<string, unknown>;
           if (rec._tag !== "Exit" || String(rec.requestId) !== requestId) continue;
-          clearTimeout(timer);
           socket.close(1000, "done");
           const exit = rec.exit as Record<string, unknown> | undefined;
           if (exit?._tag === "Success") {
             const val = exit.value as Record<string, unknown> | undefined;
-            if (typeof val?.url === "string" && val.url.length > 0) {
-              resolve(val.url);
+            const resolved =
+              typeof val?.relativeUrl === "string" && val.relativeUrl.length > 0
+                ? val.relativeUrl
+                : typeof val?.url === "string" && val.url.length > 0
+                  ? val.url
+                  : null;
+            if (resolved) {
+              succeed(resolved);
               return;
             }
           }
-          reject(new Error("T3 asset signing rejected request"));
+          fail(new Error("T3 asset signing rejected request"));
           return;
         }
       });
 
       socket.onError((err) => {
-        clearTimeout(timer);
-        reject(err);
+        fail(err);
       });
 
-      socket.onClose(() => {
-        clearTimeout(timer);
+      socket.onClose((code, reason) => {
+        fail(new Error(`T3 RPC socket closed (${code}${reason ? `: ${reason}` : ""})`));
       });
 
       socket.sendText(

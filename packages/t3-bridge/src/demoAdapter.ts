@@ -1,9 +1,11 @@
 import type {
+  T3ActivityItem,
   T3HostSummary,
   T3Message,
   T3Project,
   T3SendMode,
   T3SubagentNode,
+  T3ThreadStatus,
   T3ThreadSummary,
   UploadAttachmentInput,
 } from "@t3-office/protocol";
@@ -196,11 +198,15 @@ export class DemoT3HostAdapter implements T3HostAdapter {
   async readThread(threadId: string): Promise<{
     messages: T3Message[];
     subagents: T3SubagentNode[];
+    activity: T3ActivityItem[];
+    threadStatus: T3ThreadStatus | null;
   }> {
     const thread = this.#threads.get(threadId);
     return {
       messages: this.#messages.get(threadId) ?? [],
       subagents: thread?.subagents ?? [],
+      activity: [],
+      threadStatus: thread?.status ?? null,
     };
   }
 

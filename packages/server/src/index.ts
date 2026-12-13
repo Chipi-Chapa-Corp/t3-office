@@ -140,6 +140,7 @@ export async function startOfficeServer(
       hosts: hosts.getHostSummaries(),
       threads: hosts.getVisibleThreads(),
       availableThreads: hosts.getAllThreads(),
+      furniture: hosts.getFurniture(),
     });
   }
 
@@ -376,6 +377,7 @@ export async function startOfficeServer(
         hosts: hosts.getHostSummaries(),
         threads: hosts.getVisibleThreads(),
         availableThreads: hosts.getAllThreads(),
+        furniture: hosts.getFurniture(),
       });
       broadcast({ type: "avatar_updated", avatar });
       return;
@@ -457,13 +459,17 @@ export async function startOfficeServer(
         return;
       }
       try {
-        const { messages, subagents } = await adapter.readThread(msg.threadId);
+        const { messages, subagents, activity, threadStatus } = await adapter.readThread(
+          msg.threadId,
+        );
         sendTo(ws, {
           type: "thread_messages",
           hostId: msg.hostId,
           threadId: msg.threadId,
           messages: proxyThreadMessages(msg.hostId, messages),
           subagents,
+          activity,
+          threadStatus,
         });
       } catch (err) {
         sendTo(ws, {
@@ -484,13 +490,17 @@ export async function startOfficeServer(
       const attributed = avatar ? `[${avatar.name}]: ${msg.text}` : msg.text;
       try {
         await adapter.sendMessage(msg.threadId, attributed, msg.mode, msg.attachments);
-        const { messages, subagents } = await adapter.readThread(msg.threadId);
+        const { messages, subagents, activity, threadStatus } = await adapter.readThread(
+          msg.threadId,
+        );
         broadcast({
           type: "thread_messages",
           hostId: msg.hostId,
           threadId: msg.threadId,
           messages: proxyThreadMessages(msg.hostId, messages),
           subagents,
+          activity,
+          threadStatus,
         });
         void hosts.refreshHost(msg.hostId);
       } catch (err) {
@@ -649,6 +659,19 @@ export async function startOfficeServer(
 
     if (msg.type === "unpin_thread") {
       hosts.unpinThread(msg.hostId, msg.threadId);
+      return;
+    }
+
+    if (msg.type === "place_furniture") {
+      hosts.placeFurniture(msg.kind, msg.x, msg.y, msg.rotation);
+      broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+      return;
+    }
+
+    if (msg.type === "remove_furniture") {
+      if (hosts.removeFurniture(msg.id)) {
+        broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+      }
     }
   }
 

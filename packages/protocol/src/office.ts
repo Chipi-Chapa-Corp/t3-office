@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  T3ActivityItemSchema,
   T3HostSummarySchema,
   T3MessageSchema,
   T3SendModeSchema,
@@ -74,6 +75,28 @@ export type OfficeLayout = z.infer<typeof OfficeLayoutSchema>;
 
 export const VoiceSourceKindSchema = z.enum(["browser", "discord"]);
 export type VoiceSourceKind = z.infer<typeof VoiceSourceKindSchema>;
+
+export const FurnitureKindSchema = z.enum([
+  "sofa",
+  "plant",
+  "bookshelf",
+  "coffee_table",
+  "espresso_bar",
+  "arcade",
+  "floor_lamp",
+  "whiteboard",
+  "beanbag",
+]);
+export type FurnitureKind = z.infer<typeof FurnitureKindSchema>;
+
+export const PlacedFurnitureSchema = z.object({
+  id: z.string(),
+  kind: FurnitureKindSchema,
+  x: z.number(),
+  y: z.number(),
+  rotation: z.number(),
+});
+export type PlacedFurniture = z.infer<typeof PlacedFurnitureSchema>;
 
 export const AvatarStateSchema = z.object({
   id: z.string(),
@@ -178,6 +201,17 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     hostId: z.string(),
     threadId: z.string(),
   }),
+  z.object({
+    type: z.literal("place_furniture"),
+    kind: FurnitureKindSchema,
+    x: z.number(),
+    y: z.number(),
+    rotation: z.number(),
+  }),
+  z.object({
+    type: z.literal("remove_furniture"),
+    id: z.string(),
+  }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 
@@ -191,6 +225,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     hosts: z.array(T3HostSummarySchema),
     threads: z.array(T3ThreadSummarySchema),
     availableThreads: z.array(T3ThreadSummarySchema),
+    furniture: z.array(PlacedFurnitureSchema),
   }),
   z.object({
     type: z.literal("state_sync"),
@@ -199,6 +234,11 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     hosts: z.array(T3HostSummarySchema),
     threads: z.array(T3ThreadSummarySchema),
     availableThreads: z.array(T3ThreadSummarySchema),
+    furniture: z.array(PlacedFurnitureSchema),
+  }),
+  z.object({
+    type: z.literal("furniture_sync"),
+    furniture: z.array(PlacedFurnitureSchema),
   }),
   z.object({
     type: z.literal("avatar_updated"),
@@ -236,6 +276,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     threadId: z.string(),
     messages: z.array(T3MessageSchema),
     subagents: z.array(T3SubagentNodeSchema),
+    activity: z.array(T3ActivityItemSchema).default([]),
+    threadStatus: T3ThreadStatusSchema.nullable().default(null),
   }),
   z.object({
     type: z.literal("thread_created"),

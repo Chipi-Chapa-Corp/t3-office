@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
+import { buildOfficeColliders, resolveCircleCollisions } from "./collisions.ts";
+
+function createTestLayout(): OfficeLayout {
+  return {
+    width: 1200,
+    height: 900,
+    hallwayRect: { x: 60, y: 400, w: 900, h: 140 },
+    rooms: [
+      {
+        id: "room-1",
+        hostId: "host-1",
+        threadId: "thread-1",
+        projectId: "proj-1",
+        title: "Room 1",
+        projectName: "proj",
+        status: "running",
+        rect: { x: 100, y: 80, w: 320, h: 280 },
+        doorRect: { x: 220, y: 348, w: 80, h: 24 },
+        mainDeskZoneId: "zone-main",
+        cubicleZoneIds: [],
+      },
+    ],
+    zones: [
+      {
+        id: "zone-main",
+        kind: "main_desk",
+        rect: { x: 120, y: 100, w: 280, h: 120 },
+        roomId: "room-1",
+        hostId: "host-1",
+        threadId: "thread-1",
+        targetThreadId: "thread-1",
+        subagentId: null,
+        label: "Main",
+        subtitle: null,
+        status: "running",
+        writable: true,
+        accentColor: "#38bdf8",
+        agentSeat: { x: 260, y: 150 },
+      },
+    ],
+    newRoomDoor: {
+      id: "action:new-room",
+      kind: "new_room_door",
+      rect: { x: 1000, y: 410, w: 120, h: 110 },
+      roomId: null,
+      hostId: null,
+      threadId: null,
+      targetThreadId: null,
+      subagentId: null,
+      label: "+ New Room",
+      subtitle: null,
+      status: null,
+      writable: false,
+      accentColor: "#22c55e",
+      agentSeat: null,
+    },
+  };
+}
+
+describe("office collisions", () => {
+  it("blocks walking through room walls while letting avatars walk cleanly through open doorways", () => {
+    const layout = createTestLayout();
+    const colliders = buildOfficeColliders(layout, []);
+
+    const atLeftWall = resolveCircleCollisions(100, 220, 15, colliders);
+    expect(Math.abs(atLeftWall.x - 100)).toBeGreaterThan(10);
+
+    const atDoorCenter = resolveCircleCollisions(260, 360, 15, colliders);
+    expect(atDoorCenter.x).toBe(260);
+    expect(atDoorCenter.y).toBe(360);
+  });
+
+  it("blocks main desks and rotated custom furniture footprints", () => {
+    const layout = createTestLayout();
+    const sofa: PlacedFurniture = {
+      id: "furn-1",
+      kind: "sofa",
+      x: 600,
+      y: 470,
+      rotation: Math.PI / 2,
+    };
+    const colliders = buildOfficeColliders(layout, [sofa]);
+
+    const insideDesk = resolveCircleCollisions(260, 175, 15, colliders);
+    expect(Math.hypot(insideDesk.x - 260, insideDesk.y - 175)).toBeGreaterThan(10);
+
+    const sideOfRotatedSofa = resolveCircleCollisions(600, 435, 15, colliders);
+    expect(sideOfRotatedSofa.y).toBeLessThan(435);
+
+    const clearOnShortAxis = resolveCircleCollisions(635, 470, 15, colliders);
+    expect(clearOnShortAxis.x).toBe(635);
+    expect(clearOnShortAxis.y).toBe(470);
+  });
+});

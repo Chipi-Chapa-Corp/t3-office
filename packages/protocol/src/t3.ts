@@ -80,6 +80,26 @@ export const T3MessageSchema = z.object({
 });
 export type T3Message = z.infer<typeof T3MessageSchema>;
 
+export const T3ActivityKindSchema = z.enum([
+  "reasoning",
+  "tool",
+  "command",
+  "file",
+  "plan",
+  "other",
+]);
+export type T3ActivityKind = z.infer<typeof T3ActivityKindSchema>;
+
+export const T3ActivityItemSchema = z.object({
+  id: z.string(),
+  kind: T3ActivityKindSchema,
+  status: z.string(),
+  title: z.string(),
+  detail: z.string().nullable(),
+  updatedAt: z.string(),
+});
+export type T3ActivityItem = z.infer<typeof T3ActivityItemSchema>;
+
 export const T3HostSummarySchema = z.object({
   id: z.string(),
   name: z.string(),

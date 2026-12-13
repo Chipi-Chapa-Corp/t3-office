@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { PlacedFurnitureSchema, type PlacedFurniture } from "@t3-office/protocol";
 import { z } from "zod";
 
 const PersistedHostSchema = z.object({
@@ -19,6 +20,7 @@ const PersistedPinSchema = z.object({
 const PersistedStateSchema = z.object({
   hosts: z.array(PersistedHostSchema),
   pinnedThreads: z.array(PersistedPinSchema).optional(),
+  furniture: z.array(PlacedFurnitureSchema).optional(),
 });
 
 export type PersistedDirectHost = z.infer<typeof PersistedHostSchema>;
@@ -27,6 +29,7 @@ export type PersistedPinnedThread = z.infer<typeof PersistedPinSchema>;
 export interface PersistedOfficeData {
   readonly hosts: PersistedDirectHost[];
   readonly pinnedThreads: PersistedPinnedThread[];
+  readonly furniture: PlacedFurniture[];
 }
 
 export class HostStore {
@@ -38,20 +41,21 @@ export class HostStore {
 
   load(): PersistedOfficeData {
     if (!fs.existsSync(this.#filePath)) {
-      return { hosts: [], pinnedThreads: [] };
+      return { hosts: [], pinnedThreads: [], furniture: [] };
     }
     try {
       const raw = JSON.parse(fs.readFileSync(this.#filePath, "utf8")) as unknown;
       const parsed = PersistedStateSchema.safeParse(raw);
       if (!parsed.success) {
-        return { hosts: [], pinnedThreads: [] };
+        return { hosts: [], pinnedThreads: [], furniture: [] };
       }
       return {
         hosts: parsed.data.hosts,
         pinnedThreads: parsed.data.pinnedThreads ?? [],
+        furniture: parsed.data.furniture ?? [],
       };
     } catch {
-      return { hosts: [], pinnedThreads: [] };
+      return { hosts: [], pinnedThreads: [], furniture: [] };
     }
   }
 

@@ -1,4 +1,5 @@
 import {
+  type T3ActivityItem,
   type T3Attachment,
   type T3AttachmentKind,
   type T3Message,
@@ -242,16 +243,25 @@ export class T3McpClient {
     return Array.from(parentThreads.values());
   }
 
-  async readThread(
-    threadId: string,
-  ): Promise<{ messages: T3Message[]; subagents: T3SubagentNode[] }> {
+  async readThread(threadId: string): Promise<{
+    messages: T3Message[];
+    subagents: T3SubagentNode[];
+    activity: T3ActivityItem[];
+    threadStatus: T3ThreadStatus | null;
+  }> {
     const msgData = asRecord(
       await this.callTool("t3_thread_read", {
         threadId,
         view: "messages",
         limit: 80,
+        maxCharsPerItem: 20_000,
       }),
     );
+
+    const threadMeta = asRecord(msgData?.thread);
+    const threadStatus: T3ThreadStatus | null = threadMeta?.status
+      ? parseStatus(threadMeta.status)
+      : null;
 
     const rawItems =
       (Array.isArray(msgData?.messages) && msgData.messages) ||
@@ -262,7 +272,17 @@ export class T3McpClient {
     for (let i = 0; i < rawItems.length; i += 1) {
       const rec = asRecord(rawItems[i]);
       if (!rec) continue;
-      const rawRole = asString(rec.role) ?? asString(rec.authorRole) ?? "assistant";
+      const itemType = asString(rec.type);
+      const rawRole =
+        itemType === "user_message"
+          ? "user"
+          : itemType === "assistant_message"
+            ? "assistant"
+            : itemType === "system_message"
+              ? "system"
+              : itemType === "tool_message"
+                ? "tool"
+                : asString(rec.role) ?? asString(rec.authorRole) ?? "assistant";
       const role: T3Message["role"] =
         rawRole === "user" || rawRole === "assistant" || rawRole === "system" || rawRole === "tool"
           ? rawRole
@@ -295,7 +315,7 @@ export class T3McpClient {
         role,
         author: asString(rec.author) ?? asString(rec.senderName),
         text,
-        createdAt: asString(rec.createdAt) ?? new Date().toISOString(),
+        createdAt: asString(rec.createdAt) ?? asString(rec.updatedAt) ?? new Date().toISOString(),
         attachments,
         toolName: asString(rec.toolName),
         status: asString(rec.status),
@@ -303,35 +323,118 @@ export class T3McpClient {
     }
 
     const subagents: T3SubagentNode[] = [];
+    const activity: T3ActivityItem[] = [];
     const activityData = asRecord(
       await this.callTool("t3_thread_read", {
         threadId,
         view: "activity",
-        limit: 50,
+        limit: 30,
+        maxCharsPerItem: 600,
       }).catch(() => null),
     );
+    const activityThread = asRecord(activityData?.thread);
+    const resolvedStatus = activityThread?.status
+      ? parseStatus(activityThread.status)
+      : threadStatus;
+    const activeRunId = asString(activityThread?.activeRunId) ?? asString(threadMeta?.activeRunId);
     const activityItems = Array.isArray(activityData?.items) ? activityData.items : [];
     const seenSub = new Set<string>();
-    for (const item of activityItems) {
-      const rec = asRecord(item);
+    for (let i = 0; i < activityItems.length; i += 1) {
+      const rec = asRecord(activityItems[i]);
       if (!rec) continue;
       const subId = asString(rec.subagentId) ?? asString(rec.childThreadId);
-      if (!subId || seenSub.has(subId)) continue;
-      seenSub.add(subId);
-      const childThreadId = asString(rec.childThreadId);
-      subagents.push({
-        id: subId,
-        parentThreadId: threadId,
-        childThreadId,
-        title: asString(rec.title) ?? asString(rec.role) ?? `Worker ${subagents.length + 1}`,
-        role: asString(rec.role) ?? "Subagent",
-        status: parseStatus(rec.status),
-        writable: childThreadId !== null,
-        lastActivity: asString(rec.summary) ?? asString(rec.text)?.slice(0, 120) ?? null,
-      });
+      if (subId && !seenSub.has(subId)) {
+        seenSub.add(subId);
+        const childThreadId = asString(rec.childThreadId);
+        subagents.push({
+          id: subId,
+          parentThreadId: threadId,
+          childThreadId,
+          title: asString(rec.title) ?? asString(rec.role) ?? `Worker ${subagents.length + 1}`,
+          role: asString(rec.role) ?? "Subagent",
+          status: parseStatus(rec.status),
+          writable: childThreadId !== null,
+          lastActivity: asString(rec.summary) ?? asString(rec.text)?.slice(0, 120) ?? null,
+        });
+      }
+
+      const itemRunId = asString(rec.runId);
+      if (activeRunId && itemRunId && itemRunId !== activeRunId) continue;
+      const itemType = asString(rec.type) ?? "";
+      if (itemType === "user_message" || itemType === "assistant_message") continue;
+
+      const rawText = (asString(rec.text) ?? "").trim();
+      const rawTitle = (asString(rec.title) ?? "").trim();
+      const status = asString(rec.status) ?? "running";
+      const updatedAt = asString(rec.updatedAt) ?? new Date().toISOString();
+      const id = asString(rec.itemId) ?? asString(rec.id) ?? `act-${i}`;
+
+      if (itemType === "reasoning" && rawText.length > 0) {
+        activity.push({
+          id,
+          kind: "reasoning",
+          status,
+          title: "Thinking",
+          detail: rawText.length > 220 ? `${rawText.slice(0, 219)}…` : rawText,
+          updatedAt,
+        });
+      } else if (itemType === "file_change") {
+        const firstLine = rawText.split(/\r?\n/)[0]?.trim() ?? "";
+        const shortFile = firstLine.split("/").slice(-2).join("/") || rawTitle || "Changed files";
+        activity.push({
+          id,
+          kind: "file",
+          status,
+          title: shortFile,
+          detail: null,
+          updatedAt,
+        });
+      } else if (itemType === "command_execution") {
+        const cmdLine = rawText.split(/\r?\n/)[0]?.replace(/^\$\s*/, "").trim() ?? "";
+        const label = cmdLine.length > 88 ? `${cmdLine.slice(0, 87)}…` : cmdLine || rawTitle || "Command";
+        activity.push({
+          id,
+          kind: "command",
+          status,
+          title: label,
+          detail: null,
+          updatedAt,
+        });
+      } else if (itemType === "plan") {
+        activity.push({
+          id,
+          kind: "plan",
+          status,
+          title: rawTitle || "Plan",
+          detail: rawText ? (rawText.length > 180 ? `${rawText.slice(0, 179)}…` : rawText) : null,
+          updatedAt,
+        });
+      } else if (itemType === "dynamic_tool" || itemType === "mcp_tool" || rawTitle.length > 0) {
+        const compactTitle = rawTitle.replace(/\/var\/home\/[^/\s]+\//g, "~/");
+        activity.push({
+          id,
+          kind: "tool",
+          status,
+          title:
+            compactTitle.length > 88
+              ? `${compactTitle.slice(0, 87)}…`
+              : compactTitle || itemType || "Tool",
+          detail: null,
+          updatedAt,
+        });
+      }
     }
 
-    return { messages, subagents };
+    const activeProgress =
+      resolvedStatus === "running" ||
+      resolvedStatus === "starting" ||
+      resolvedStatus === "preparing" ||
+      resolvedStatus === "queued" ||
+      resolvedStatus === "waiting"
+        ? activity.slice(-8)
+        : [];
+
+    return { messages, subagents, activity: activeProgress, threadStatus: resolvedStatus };
   }
 
   async sendMessage(

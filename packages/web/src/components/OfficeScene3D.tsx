@@ -1,7 +1,16 @@
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import type { AvatarState, Facing, OfficeLayout } from "@t3-office/protocol";
+import type {
+  AvatarState,
+  Facing,
+  FurnitureKind,
+  OfficeLayout,
+  PlacedFurniture,
+} from "@t3-office/protocol";
+import type { AvatarStore } from "../lib/avatarStore.ts";
+import { buildOfficeColliders, resolveCircleCollisions } from "../lib/collisions.ts";
+import { createFurnitureMesh } from "../lib/furniture3d.ts";
 import {
   type BuiltOfficeWorld,
   WORLD_SCALE,
@@ -23,11 +32,19 @@ export interface SmokePuffEvent {
 
 export interface OfficeScene3DProps {
   readonly layout: OfficeLayout;
-  readonly avatars: readonly AvatarState[];
+  readonly layoutKey: string;
+  readonly avatarStore: AvatarStore;
   readonly selfId: string | null;
   readonly activeZoneId: string | null;
   readonly walkTarget: { x: number; y: number } | null;
   readonly smokePuffs: readonly SmokePuffEvent[];
+  readonly furniture: readonly PlacedFurniture[];
+  readonly buildMode: boolean;
+  readonly buildTool: FurnitureKind | "delete";
+  readonly buildRotation: number;
+  readonly onRotateBuild: () => void;
+  readonly onPlaceFurniture: (kind: FurnitureKind, x: number, y: number, rotation: number) => void;
+  readonly onRemoveFurniture: (id: string) => void;
   readonly onClearWalkTarget: () => void;
   readonly onMoveSelf: (x: number, y: number, facing: Facing) => void;
   readonly onSmokeState: (inhaling: boolean, intensity?: number) => void;
@@ -93,7 +110,11 @@ function createPlayerRig(
 
   const color = new THREE.Color(avatar.color);
   const pantsMat = new THREE.MeshPhysicalMaterial({ color: 0x1e293b, roughness: 0.55 });
-  const shoeMat = new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.35, clearcoat: 0.3 });
+  const shoeMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf8fafc,
+    roughness: 0.35,
+    clearcoat: 0.3,
+  });
   const hoodieMat = new THREE.MeshPhysicalMaterial({
     color,
     roughness: 0.38,
@@ -281,7 +302,22 @@ function facingToAngle(facing: Facing): number {
   }
 }
 
-export function OfficeScene3D(props: OfficeScene3DProps) {
+function disposeGroup(group: THREE.Object3D): void {
+  group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Sprite) {
+      obj.geometry?.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if ("map" in mat && mat.map instanceof THREE.Texture) {
+          mat.map.dispose();
+        }
+        mat.dispose();
+      }
+    }
+  });
+}
+
+export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
@@ -290,6 +326,9 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
   const worldRef = useRef<BuiltOfficeWorld | null>(null);
   const shadowTexRef = useRef<THREE.CanvasTexture | null>(null);
   const playerRigsRef = useRef(new Map<string, PlayerMeshRig>());
+  const furnitureMeshesRef = useRef(new Map<string, THREE.Group>());
+  const ghostRef = useRef<THREE.Group | null>(null);
+  const collidersRef = useRef(buildOfficeColliders(props.layout, props.furniture));
   const particlesRef = useRef<Particle[]>([]);
   const beamsRef = useRef<TeleportBeam[]>([]);
 
@@ -443,6 +482,10 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
   };
 
   useEffect(() => {
+    collidersRef.current = buildOfficeColliders(props.layout, props.furniture);
+  }, [props.layoutKey, props.furniture]);
+
+  useEffect(() => {
     for (const puff of props.smokePuffs) {
       if (handledPuffsRef.current.has(puff.id)) continue;
       handledPuffsRef.current.add(puff.id);
@@ -454,8 +497,11 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
     if (!props.walkTarget || !localPosRef.current) return;
     const prevX = toWorldX(localPosRef.current.x);
     const prevZ = toWorldZ(localPosRef.current.y);
-    const nextX = Math.max(24, Math.min(props.layout.width - 24, props.walkTarget.x));
-    const nextY = Math.max(24, Math.min(props.layout.height - 24, props.walkTarget.y));
+    const clampedX = Math.max(24, Math.min(props.layout.width - 24, props.walkTarget.x));
+    const clampedY = Math.max(24, Math.min(props.layout.height - 24, props.walkTarget.y));
+    const resolved = resolveCircleCollisions(clampedX, clampedY, 15, collidersRef.current);
+    const nextX = resolved.x;
+    const nextY = resolved.y;
 
     spawnTeleportFx(prevX, prevZ, 0xa78bfa);
     localPosRef.current.x = nextX;
@@ -476,31 +522,6 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
   ]);
 
   useEffect(() => {
-    const self = props.avatars.find((a) => a.id === props.selfId);
-    if (!self) return;
-    if (!localPosRef.current) {
-      localPosRef.current = {
-        x: self.x,
-        y: self.y,
-        vx: 0,
-        vy: 0,
-        facing: self.facing,
-        angle: facingToAngle(self.facing),
-      };
-      cameraTargetRef.current.set(toWorldX(self.x), 0, toWorldZ(self.y));
-      return;
-    }
-    const dist = Math.hypot(self.x - localPosRef.current.x, self.y - localPosRef.current.y);
-    if (dist > 140 && keysRef.current.size === 0) {
-      spawnTeleportFx(toWorldX(localPosRef.current.x), toWorldZ(localPosRef.current.y), 0xa78bfa);
-      localPosRef.current.x = self.x;
-      localPosRef.current.y = self.y;
-      spawnTeleportFx(toWorldX(self.x), toWorldZ(self.y), 0x38bdf8);
-      cameraFollowSelfRef.current = true;
-    }
-  }, [props.avatars, props.selfId]);
-
-  useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
     if (worldRef.current) {
@@ -510,35 +531,135 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
     const built = buildOfficeWorld3D(props.layout);
     worldRef.current = built;
     scene.add(built.root);
-  }, [props.layout]);
+  }, [props.layoutKey]);
 
   useEffect(() => {
     const scene = sceneRef.current;
-    const shadowTex = shadowTexRef.current;
-    if (!scene || !shadowTex) return;
-    const rigs = playerRigsRef.current;
-    const activeIds = new Set(props.avatars.map((a) => a.id));
+    if (!scene) return;
+    const map = furnitureMeshesRef.current;
+    const liveIds = new Set(props.furniture.map((f) => f.id));
 
-    for (const [id, rig] of rigs) {
-      if (!activeIds.has(id)) {
-        scene.remove(rig.root);
-        rigs.delete(id);
+    for (const [id, mesh] of map) {
+      if (!liveIds.has(id)) {
+        scene.remove(mesh);
+        disposeGroup(mesh);
+        map.delete(id);
       }
     }
 
-    for (const avatar of props.avatars) {
-      const existing = rigs.get(avatar.id);
+    for (const item of props.furniture) {
+      const existing = map.get(item.id);
       if (!existing) {
-        const created = createPlayerRig(avatar, avatar.id === props.selfId, shadowTex);
-        scene.add(created.root);
-        rigs.set(avatar.id, created);
-      } else {
-        existing.targetX = toWorldX(avatar.x);
-        existing.targetZ = toWorldZ(avatar.y);
-        existing.pttRing.visible = avatar.holdingPtt;
+        const mesh = createFurnitureMesh(item.kind);
+        mesh.position.set(toWorldX(item.x), 0, toWorldZ(item.y));
+        mesh.rotation.y = item.rotation;
+        scene.add(mesh);
+        map.set(item.id, mesh);
       }
     }
-  }, [props.avatars, props.selfId]);
+  }, [props.furniture]);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    if (ghostRef.current) {
+      scene.remove(ghostRef.current);
+      disposeGroup(ghostRef.current);
+      ghostRef.current = null;
+    }
+    if (props.buildMode && props.buildTool !== "delete") {
+      const ghost = createFurnitureMesh(props.buildTool);
+      ghost.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.castShadow = false;
+          obj.receiveShadow = false;
+          const oldMats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const mat of oldMats) {
+            mat.dispose();
+          }
+          obj.material = new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.45,
+            depthWrite: false,
+          });
+        }
+      });
+      ghost.rotation.y = props.buildRotation;
+      ghost.visible = false;
+      scene.add(ghost);
+      ghostRef.current = ghost;
+    }
+  }, [props.buildMode, props.buildTool, props.buildRotation]);
+
+  useEffect(() => {
+    const syncAvatarsFromStore = () => {
+      const scene = sceneRef.current;
+      const shadowTex = shadowTexRef.current;
+      if (!scene || !shadowTex) return;
+      const store = propsRef.current.avatarStore;
+      const selfId = propsRef.current.selfId;
+      const rigs = playerRigsRef.current;
+
+      const activeIds = new Set<string>();
+      for (const avatar of store.values()) {
+        activeIds.add(avatar.id);
+        const existing = rigs.get(avatar.id);
+        if (!existing) {
+          const created = createPlayerRig(avatar, avatar.id === selfId, shadowTex);
+          scene.add(created.root);
+          rigs.set(avatar.id, created);
+        } else {
+          existing.targetX = toWorldX(avatar.x);
+          existing.targetZ = toWorldZ(avatar.y);
+          existing.pttRing.visible = avatar.holdingPtt;
+        }
+
+        if (avatar.id === selfId) {
+          if (!localPosRef.current) {
+            localPosRef.current = {
+              x: avatar.x,
+              y: avatar.y,
+              vx: 0,
+              vy: 0,
+              facing: avatar.facing,
+              angle: facingToAngle(avatar.facing),
+            };
+            cameraTargetRef.current.set(toWorldX(avatar.x), 0, toWorldZ(avatar.y));
+          } else {
+            const dist = Math.hypot(
+              avatar.x - localPosRef.current.x,
+              avatar.y - localPosRef.current.y,
+            );
+            if (dist > 140 && keysRef.current.size === 0) {
+              spawnTeleportFx(
+                toWorldX(localPosRef.current.x),
+                toWorldZ(localPosRef.current.y),
+                0xa78bfa,
+              );
+              localPosRef.current.x = avatar.x;
+              localPosRef.current.y = avatar.y;
+              localPosRef.current.vx = 0;
+              localPosRef.current.vy = 0;
+              spawnTeleportFx(toWorldX(avatar.x), toWorldZ(avatar.y), 0x38bdf8);
+              cameraFollowSelfRef.current = true;
+            }
+          }
+        }
+      }
+
+      for (const [id, rig] of rigs) {
+        if (!activeIds.has(id)) {
+          scene.remove(rig.root);
+          disposeGroup(rig.root);
+          rigs.delete(id);
+        }
+      }
+    };
+
+    syncAvatarsFromStore();
+    return props.avatarStore.subscribe(syncAvatarsFromStore);
+  }, [props.avatarStore, props.selfId]);
 
   useEffect(() => {
     const isTyping = (target: EventTarget | null): boolean => {
@@ -550,6 +671,11 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTyping(e.target)) return;
       const key = e.key.toLowerCase();
+      if (key === "r" && propsRef.current.buildMode && !e.repeat) {
+        e.preventDefault();
+        propsRef.current.onRotateBuild();
+        return;
+      }
       if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
         e.preventDefault();
         keysRef.current.add(key);
@@ -663,7 +789,15 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
     worldRef.current = built;
     scene.add(built.root);
 
-    for (const avatar of propsRef.current.avatars) {
+    for (const item of propsRef.current.furniture) {
+      const mesh = createFurnitureMesh(item.kind);
+      mesh.position.set(toWorldX(item.x), 0, toWorldZ(item.y));
+      mesh.rotation.y = item.rotation;
+      scene.add(mesh);
+      furnitureMeshesRef.current.set(item.id, mesh);
+    }
+
+    for (const avatar of propsRef.current.avatarStore.values()) {
       const rig = createPlayerRig(avatar, avatar.id === propsRef.current.selfId, shadowTex);
       scene.add(rig.root);
       playerRigsRef.current.set(avatar.id, rig);
@@ -682,12 +816,57 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
       return raycaster.ray.intersectPlane(groundPlane, hit) ? hit : null;
     };
 
+    const findFurnitureNear = (layoutX: number, layoutY: number): PlacedFurniture | null => {
+      let best: PlacedFurniture | null = null;
+      let bestDist = 48;
+      for (const item of propsRef.current.furniture) {
+        const d = Math.hypot(item.x - layoutX, item.y - layoutY);
+        if (d < bestDist) {
+          bestDist = d;
+          best = item;
+        }
+      }
+      return best;
+    };
+
     let dragging = false;
     let dragStartWorld: THREE.Vector3 | null = null;
     let dragMoved = false;
 
     const onPointerDown = (e: PointerEvent) => {
+      if (e.button === 2 && propsRef.current.buildMode) {
+        const hit = screenToGround(e.clientX, e.clientY);
+        if (hit) {
+          const target = findFurnitureNear(toLayoutX(hit.x), toLayoutY(hit.z));
+          if (target) {
+            propsRef.current.onRemoveFurniture(target.id);
+          }
+        }
+        return;
+      }
       if (e.button !== 0) return;
+
+      if (propsRef.current.buildMode) {
+        const hit = screenToGround(e.clientX, e.clientY);
+        if (!hit) return;
+        const lx = Math.max(24, Math.min(propsRef.current.layout.width - 24, toLayoutX(hit.x)));
+        const ly = Math.max(24, Math.min(propsRef.current.layout.height - 24, toLayoutY(hit.z)));
+        if (propsRef.current.buildTool === "delete") {
+          const target = findFurnitureNear(lx, ly);
+          if (target) {
+            propsRef.current.onRemoveFurniture(target.id);
+          }
+        } else {
+          propsRef.current.onPlaceFurniture(
+            propsRef.current.buildTool,
+            lx,
+            ly,
+            propsRef.current.buildRotation,
+          );
+        }
+        return;
+      }
+
       dragging = true;
       dragMoved = false;
       dragStartWorld = screenToGround(e.clientX, e.clientY);
@@ -695,6 +874,14 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (propsRef.current.buildMode && ghostRef.current) {
+        const hit = screenToGround(e.clientX, e.clientY);
+        if (hit) {
+          ghostRef.current.visible = true;
+          ghostRef.current.position.set(hit.x, 0, hit.z);
+          ghostRef.current.rotation.y = propsRef.current.buildRotation;
+        }
+      }
       if (!dragging || !dragStartWorld) return;
       const curr = screenToGround(e.clientX, e.clientY);
       if (!curr) return;
@@ -722,7 +909,7 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
     };
 
     const onDoubleClick = (e: MouseEvent) => {
-      if (dragMoved) return;
+      if (dragMoved || propsRef.current.buildMode) return;
       const hit = screenToGround(e.clientX, e.clientY);
       if (!hit || !localPosRef.current) return;
 
@@ -741,20 +928,27 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
         return;
       }
 
+      const resolved = resolveCircleCollisions(destLayoutX, destLayoutY, 14, collidersRef.current);
       const fromWX = toWorldX(localPosRef.current.x);
       const fromWZ = toWorldZ(localPosRef.current.y);
-      const toWX = toWorldX(destLayoutX);
-      const toWZ = toWorldZ(destLayoutY);
+      const toWX = toWorldX(resolved.x);
+      const toWZ = toWorldZ(resolved.y);
 
       spawnTeleportFx(fromWX, fromWZ, 0xa78bfa);
       spawnTeleportFx(toWX, toWZ, 0x38bdf8);
 
-      localPosRef.current.x = destLayoutX;
-      localPosRef.current.y = destLayoutY;
+      localPosRef.current.x = resolved.x;
+      localPosRef.current.y = resolved.y;
       localPosRef.current.vx = 0;
       localPosRef.current.vy = 0;
       cameraFollowSelfRef.current = true;
-      onMoveSelf(Math.round(destLayoutX), Math.round(destLayoutY), localPosRef.current.facing);
+      onMoveSelf(Math.round(resolved.x), Math.round(resolved.y), localPosRef.current.facing);
+    };
+
+    const onContextMenu = (e: MouseEvent) => {
+      if (propsRef.current.buildMode) {
+        e.preventDefault();
+      }
     };
 
     const onWheel = (e: WheelEvent) => {
@@ -766,6 +960,7 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
     renderer.domElement.addEventListener("pointermove", onPointerMove);
     renderer.domElement.addEventListener("pointerup", onPointerUp);
     renderer.domElement.addEventListener("dblclick", onDoubleClick);
+    renderer.domElement.addEventListener("contextmenu", onContextMenu);
     renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
 
     const resizeObserver = new ResizeObserver(() => {
@@ -785,7 +980,7 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
       prevTime = now;
       const t = now * 0.001;
 
-      const { layout, avatars, selfId, activeZoneId, onMoveSelf, onEnterNewRoomDoor } =
+      const { layout, avatarStore, selfId, activeZoneId, onMoveSelf, onEnterNewRoomDoor } =
         propsRef.current;
 
       const pos = localPosRef.current;
@@ -816,8 +1011,11 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
 
         const currentSpeed = Math.hypot(pos.vx, pos.vy);
         if (currentSpeed > 6) {
-          pos.x = Math.max(24, Math.min(layout.width - 24, pos.x + pos.vx * dt));
-          pos.y = Math.max(24, Math.min(layout.height - 24, pos.y + pos.vy * dt));
+          const rawX = Math.max(24, Math.min(layout.width - 24, pos.x + pos.vx * dt));
+          const rawY = Math.max(24, Math.min(layout.height - 24, pos.y + pos.vy * dt));
+          const resolved = resolveCircleCollisions(rawX, rawY, 14, collidersRef.current);
+          pos.x = Math.max(24, Math.min(layout.width - 24, resolved.x));
+          pos.y = Math.max(24, Math.min(layout.height - 24, resolved.y));
           pos.angle = Math.atan2(pos.vx, pos.vy);
           if (Math.abs(pos.vx) >= Math.abs(pos.vy)) {
             pos.facing = pos.vx > 0 ? "right" : "left";
@@ -826,7 +1024,7 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
           }
           selfMoving = true;
 
-          if (now - lastBroadcastRef.current >= 50) {
+          if (now - lastBroadcastRef.current >= 55) {
             lastBroadcastRef.current = now;
             onMoveSelf(Math.round(pos.x), Math.round(pos.y), pos.facing);
           }
@@ -920,7 +1118,7 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
         }
       }
 
-      for (const avatar of avatars) {
+      for (const avatar of avatarStore.values()) {
         const rig = playerRigsRef.current.get(avatar.id);
         if (!rig) continue;
         const isSelf = avatar.id === selfId;
@@ -1071,11 +1269,16 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
       renderer.domElement.removeEventListener("dblclick", onDoubleClick);
+      renderer.domElement.removeEventListener("contextmenu", onContextMenu);
       renderer.domElement.removeEventListener("wheel", onWheel);
       envTarget.dispose();
       pmrem.dispose();
       shadowTex.dispose();
       worldRef.current?.dispose();
+      for (const mesh of furnitureMeshesRef.current.values()) {
+        disposeGroup(mesh);
+      }
+      furnitureMeshesRef.current.clear();
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
         container.removeChild(renderer.domElement);
@@ -1087,12 +1290,10 @@ export function OfficeScene3D(props: OfficeScene3DProps) {
   }, []);
 
   return (
-    <div className="stage-wrap" ref={containerRef} style={{ cursor: "grab" }}>
-      <div className="stage-hud">
-        <div className="hud-chip">
-          WASD walk · LMB drag pan · Scroll zoom · Double-click teleport · Hold Space smoke · V talk
-        </div>
-      </div>
-    </div>
+    <div
+      className="stage-wrap"
+      ref={containerRef}
+      style={{ cursor: props.buildMode ? "crosshair" : "grab" }}
+    />
   );
-}
+});

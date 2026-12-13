@@ -1,13 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, FolderPlus, Plus, Radio, RefreshCw, Search, Server, Sparkles, Users } from "lucide-react";
+import {
+  Armchair,
+  Check,
+  FolderPlus,
+  Plus,
+  Radio,
+  RefreshCw,
+  RotateCw,
+  Search,
+  Server,
+  Sparkles,
+  Trash2,
+  Users,
+} from "lucide-react";
 import type {
-  AvatarState,
   Facing,
+  FurnitureKind,
   OfficeLayout,
   OfficeZone,
+  PlacedFurniture,
+  T3ActivityItem,
   T3HostSummary,
   T3Message,
   T3SendMode,
+  T3ThreadStatus,
   T3ThreadSummary,
   UploadAttachmentInput,
 } from "@t3-office/protocol";
@@ -16,6 +32,8 @@ import { ComposerBar } from "./components/ComposerBar.tsx";
 import { HostModal } from "./components/HostModal.tsx";
 import { NewThreadModal } from "./components/NewThreadModal.tsx";
 import { OfficeScene3D, type SmokePuffEvent } from "./components/OfficeScene3D.tsx";
+import { AvatarStore } from "./lib/avatarStore.ts";
+import { FURNITURE_CATALOG } from "./lib/furniture3d.ts";
 import { BrowserIdentityProvider } from "./lib/identity.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { RoomClient } from "./lib/roomClient.ts";
@@ -46,25 +64,46 @@ const EMPTY_LAYOUT: OfficeLayout = {
 
 const identityProvider = new BrowserIdentityProvider();
 const STORAGE_PROJECT_KEY = "t3-office:default-project";
+const EMPTY_MESSAGES: readonly T3Message[] = [];
+const EMPTY_ACTIVITY: readonly T3ActivityItem[] = [];
 
 function deriveRoomTitle(text: string): string {
   const firstLine = text.split(/\r?\n/).find((l) => l.trim().length > 0)?.trim() ?? "New Thread";
   return firstLine.length > 52 ? `${firstLine.slice(0, 51)}…` : firstLine;
 }
 
+function computeLayoutKey(layout: OfficeLayout): string {
+  return JSON.stringify({
+    w: layout.width,
+    h: layout.height,
+    rooms: layout.rooms.map((r) => [r.id, r.title, r.status, r.rect.x, r.rect.y, r.rect.w, r.rect.h]),
+    zones: layout.zones.map((z) => [z.id, z.label, z.status, z.rect.x, z.rect.y, z.rect.w, z.rect.h]),
+  });
+}
+
 export function App() {
+  const avatarStore = useMemo(() => new AvatarStore(), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const [quickPairingInput, setQuickPairingInput] = useState("");
   const [selfId, setSelfId] = useState<string | null>(null);
+  const [selfActiveZoneId, setSelfActiveZoneId] = useState<string | null>(null);
+  const [selfPersonalT3HostId, setSelfPersonalT3HostId] = useState<string | null>(null);
+  const [avatarCount, setAvatarCount] = useState(0);
+  const [activeZoneOccupants, setActiveZoneOccupants] = useState(0);
   const [roomName, setRoomName] = useState("T3 Office");
   const [layout, setLayout] = useState<OfficeLayout>(EMPTY_LAYOUT);
-  const [avatars, setAvatars] = useState<AvatarState[]>([]);
+  const [layoutKey, setLayoutKey] = useState(() => computeLayoutKey(EMPTY_LAYOUT));
   const [hosts, setHosts] = useState<T3HostSummary[]>([]);
   const [threads, setThreads] = useState<T3ThreadSummary[]>([]);
   const [availableThreads, setAvailableThreads] = useState<T3ThreadSummary[]>([]);
+  const [furniture, setFurniture] = useState<PlacedFurniture[]>([]);
   const [messagesByKey, setMessagesByKey] = useState<Record<string, T3Message[]>>({});
+  const [activityByKey, setActivityByKey] = useState<Record<string, T3ActivityItem[]>>({});
+  const [threadStatusByKey, setThreadStatusByKey] = useState<
+    Record<string, T3ThreadStatus | null>
+  >({});
   const [loadingThreadKey, setLoadingThreadKey] = useState<string | null>(null);
 
   const [draft, setDraft] = useState("");
@@ -76,6 +115,9 @@ export function App() {
   const [showNewThreadModal, setShowNewThreadModal] = useState(false);
   const [showAddThreadMenu, setShowAddThreadMenu] = useState(false);
   const [threadFilter, setThreadFilter] = useState("");
+  const [buildMode, setBuildMode] = useState(false);
+  const [buildTool, setBuildTool] = useState<FurnitureKind | "delete">("sofa");
+  const [buildRotation, setBuildRotation] = useState(0);
   const [quickHostId, setQuickHostId] = useState<string>("");
   const [quickProjectId, setQuickProjectId] = useState<string>(
     () => localStorage.getItem(STORAGE_PROJECT_KEY) ?? "",
@@ -88,6 +130,11 @@ export function App() {
   const pttWantedRef = useRef(false);
   const voiceBaseDraftRef = useRef("");
   const smokeSeqRef = useRef(1);
+  const selfIdRef = useRef<string | null>(null);
+  const selfZoneRef = useRef<string | null>(null);
+  const layoutKeyRef = useRef(layoutKey);
+  const messagesDigestRef = useRef(new Map<string, string>());
+  const activityDigestRef = useRef(new Map<string, string>());
 
   const showError = useCallback((message: string) => {
     setErrorToast(message);
@@ -105,21 +152,45 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setBuildMode(false);
+        setShowAddThreadMenu(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
     const connectedHosts = hosts.filter((h) => h.connected);
     if (connectedHosts.length === 0) return;
     if (!connectedHosts.some((h) => h.id === quickHostId)) {
       const first = connectedHosts[0]!;
       setQuickHostId(first.id);
-      if (
-        first.projects.length > 0 &&
-        !first.projects.some((p) => p.id === quickProjectId)
-      ) {
+      if (first.projects.length > 0 && !first.projects.some((p) => p.id === quickProjectId)) {
         setQuickProjectId(first.projects[0]!.id);
       }
     }
   }, [hosts, quickHostId, quickProjectId]);
 
   useEffect(() => {
+    const syncUiFromAvatarStore = () => {
+      const count = avatarStore.size();
+      setAvatarCount((prev) => (prev === count ? prev : count));
+      const sid = selfIdRef.current;
+      const self = sid ? avatarStore.get(sid) : null;
+      const nextZone = self?.activeZoneId ?? null;
+      if (nextZone !== selfZoneRef.current) {
+        selfZoneRef.current = nextZone;
+        setSelfActiveZoneId(nextZone);
+      }
+      const nextPersonal = self?.personalT3HostId ?? null;
+      setSelfPersonalT3HostId((prev) => (prev === nextPersonal ? prev : nextPersonal));
+      const occ = nextZone ? avatarStore.countInZone(nextZone) : 0;
+      setActiveZoneOccupants((prev) => (prev === occ ? prev : occ));
+    };
+
     const client = new RoomClient({
       onOpen: () => {
         setConnected(true);
@@ -139,35 +210,49 @@ export function App() {
       },
       onMessage: (msg) => {
         if (msg.type === "welcome") {
+          selfIdRef.current = msg.selfId;
           setSelfId(msg.selfId);
           setRoomName(msg.roomName);
+          const nextKey = computeLayoutKey(msg.layout);
+          layoutKeyRef.current = nextKey;
           setLayout(msg.layout);
-          setAvatars(msg.avatars);
+          setLayoutKey(nextKey);
+          avatarStore.setAll(msg.avatars);
+          syncUiFromAvatarStore();
           setHosts(msg.hosts);
           setThreads(msg.threads);
           setAvailableThreads(msg.availableThreads);
+          setFurniture(msg.furniture);
           setJoined(true);
           return;
         }
         if (msg.type === "state_sync") {
-          setLayout(msg.layout);
-          setAvatars(msg.avatars);
+          const nextKey = computeLayoutKey(msg.layout);
+          if (nextKey !== layoutKeyRef.current) {
+            layoutKeyRef.current = nextKey;
+            setLayout(msg.layout);
+            setLayoutKey(nextKey);
+          }
+          avatarStore.setAll(msg.avatars);
+          syncUiFromAvatarStore();
           setHosts(msg.hosts);
           setThreads(msg.threads);
           setAvailableThreads(msg.availableThreads);
+          setFurniture(msg.furniture);
+          return;
+        }
+        if (msg.type === "furniture_sync") {
+          setFurniture(msg.furniture);
           return;
         }
         if (msg.type === "avatar_updated") {
-          setAvatars((prev) => {
-            const exists = prev.some((a) => a.id === msg.avatar.id);
-            return exists
-              ? prev.map((a) => (a.id === msg.avatar.id ? msg.avatar : a))
-              : [...prev, msg.avatar];
-          });
+          avatarStore.upsert(msg.avatar);
+          syncUiFromAvatarStore();
           return;
         }
         if (msg.type === "avatar_left") {
-          setAvatars((prev) => prev.filter((a) => a.id !== msg.avatarId));
+          avatarStore.remove(msg.avatarId);
+          syncUiFromAvatarStore();
           return;
         }
         if (msg.type === "smoke_puff") {
@@ -180,7 +265,19 @@ export function App() {
         }
         if (msg.type === "thread_messages") {
           const key = `${msg.hostId}:${msg.threadId}`;
-          setMessagesByKey((prev) => ({ ...prev, [key]: msg.messages }));
+          const msgDigest = JSON.stringify(msg.messages);
+          if (messagesDigestRef.current.get(key) !== msgDigest) {
+            messagesDigestRef.current.set(key, msgDigest);
+            setMessagesByKey((prev) => ({ ...prev, [key]: msg.messages }));
+          }
+          const actDigest = JSON.stringify(msg.activity);
+          if (activityDigestRef.current.get(key) !== actDigest) {
+            activityDigestRef.current.set(key, actDigest);
+            setActivityByKey((prev) => ({ ...prev, [key]: msg.activity }));
+          }
+          setThreadStatusByKey((prev) =>
+            prev[key] === msg.threadStatus ? prev : { ...prev, [key]: msg.threadStatus },
+          );
           setLoadingThreadKey((curr) => (curr === key ? null : curr));
           return;
         }
@@ -223,19 +320,13 @@ export function App() {
       micRef.current?.stop();
       client.close();
     };
-  }, [showError]);
-
-  const selfAvatar = useMemo(
-    () => avatars.find((a) => a.id === selfId) ?? null,
-    [avatars, selfId],
-  );
+  }, [avatarStore, showError]);
 
   const activeZone = useMemo(() => {
-    const id = selfAvatar?.activeZoneId;
-    if (!id) return null;
-    if (layout.newRoomDoor.id === id) return layout.newRoomDoor;
-    return layout.zones.find((z) => z.id === id) ?? null;
-  }, [layout, selfAvatar?.activeZoneId]);
+    if (!selfActiveZoneId) return null;
+    if (layout.newRoomDoor.id === selfActiveZoneId) return layout.newRoomDoor;
+    return layout.zones.find((z) => z.id === selfActiveZoneId) ?? null;
+  }, [layout, selfActiveZoneId]);
 
   const isInAgentZone =
     activeZone !== null && (activeZone.kind === "main_desk" || activeZone.kind === "cubicle");
@@ -247,13 +338,22 @@ export function App() {
 
   useEffect(() => {
     if (!isInAgentZone || !activeZone.hostId || !activeZone.targetThreadId || !joined) return;
-    const key = `${activeZone.hostId}:${activeZone.targetThreadId}`;
-    setLoadingThreadKey(key);
-    clientRef.current?.send({
-      type: "request_thread_messages",
-      hostId: activeZone.hostId,
-      threadId: activeZone.targetThreadId,
-    });
+    const hostId = activeZone.hostId;
+    const threadId = activeZone.targetThreadId;
+    const key = `${hostId}:${threadId}`;
+    if (!messagesDigestRef.current.has(key)) {
+      setLoadingThreadKey(key);
+    }
+    const fetchThread = () => {
+      clientRef.current?.send({
+        type: "request_thread_messages",
+        hostId,
+        threadId,
+      });
+    };
+    fetchThread();
+    const timer = window.setInterval(fetchThread, 2500);
+    return () => window.clearInterval(timer);
   }, [isInAgentZone, activeZone?.hostId, activeZone?.targetThreadId, joined]);
 
   const handleJoin = async (e: React.FormEvent) => {
@@ -284,6 +384,49 @@ export function App() {
   const handleSmokeState = useCallback((inhaling: boolean, intensity?: number) => {
     clientRef.current?.send({ type: "smoke_state", inhaling, intensity });
   }, []);
+
+  const handlePlaceFurniture = useCallback(
+    (kind: FurnitureKind, x: number, y: number, rotation: number) => {
+      clientRef.current?.send({ type: "place_furniture", kind, x, y, rotation });
+    },
+    [],
+  );
+
+  const handleRemoveFurniture = useCallback((id: string) => {
+    clientRef.current?.send({ type: "remove_furniture", id });
+  }, []);
+
+  const handleRotateBuild = useCallback(() => {
+    setBuildRotation((r) => (r + Math.PI / 2) % (Math.PI * 2));
+  }, []);
+
+  const handleClearWalkTarget = useCallback(() => setWalkTarget(null), []);
+
+  const handleEnterNewRoomDoor = useCallback(() => {
+    setShowNewThreadModal((prev) => (hosts.some((h) => h.connected) ? true : prev));
+    if (!hosts.some((h) => h.connected)) {
+      setShowHostModal(true);
+    }
+  }, [hosts]);
+
+  const handleReadAloud = useCallback((hostId: string, text: string) => {
+    clientRef.current?.send({ type: "request_tts", hostId, text });
+  }, []);
+
+  const handleStepOut = useCallback(() => {
+    setWalkTarget({
+      x: Math.round(layout.hallwayRect.x + 140),
+      y: Math.round(layout.hallwayRect.y + layout.hallwayRect.h / 2),
+    });
+  }, [layout.hallwayRect]);
+
+  const handleUnpinRoom = useCallback(
+    (hostId: string, threadId: string) => {
+      clientRef.current?.send({ type: "unpin_thread", hostId, threadId });
+      handleStepOut();
+    },
+    [handleStepOut],
+  );
 
   const selectedQuickHost =
     hosts.find((h) => h.id === quickHostId && h.connected) ??
@@ -372,13 +515,6 @@ export function App() {
     });
   }, []);
 
-  const handleStepOut = useCallback(() => {
-    setWalkTarget({
-      x: Math.round(layout.hallwayRect.x + 140),
-      y: Math.round(layout.hallwayRect.y + layout.hallwayRect.h / 2),
-    });
-  }, [layout.hallwayRect]);
-
   const pinnedSet = useMemo(
     () => new Set(threads.map((t) => `${t.hostId}:${t.id}`)),
     [threads],
@@ -395,16 +531,22 @@ export function App() {
     );
   }, [availableThreads, threadFilter]);
 
-  const personalHost = hosts.find((h) => h.id === selfAvatar?.personalT3HostId) ?? null;
+  const personalHost = hosts.find((h) => h.id === selfPersonalT3HostId) ?? null;
   const zoneHost = hosts.find((h) => h.id === activeZone?.hostId) ?? null;
   const effectiveSttHost = personalHost ?? zoneHost ?? selectedQuickHost ?? hosts[0] ?? null;
   const sttLabel = effectiveSttHost
     ? `Voice: ${effectiveSttHost.name} (${personalHost ? "Your T3" : "Room T3"} /ws/voice)`
     : "Connect a T3 host for voice";
 
-  const activeOccupants = activeZone
-    ? avatars.filter((a) => a.activeZoneId === activeZone.id)
-    : [];
+  const activeMessages = activeThreadKey
+    ? (messagesByKey[activeThreadKey] ?? EMPTY_MESSAGES)
+    : EMPTY_MESSAGES;
+  const activeActivity = activeThreadKey
+    ? (activityByKey[activeThreadKey] ?? EMPTY_ACTIVITY)
+    : EMPTY_ACTIVITY;
+  const activeThreadStatus = activeThreadKey
+    ? (threadStatusByKey[activeThreadKey] ?? activeZone?.status ?? null)
+    : null;
 
   return (
     <div className="app-shell">
@@ -419,11 +561,19 @@ export function App() {
             {isInAgentZone ? activeZone.label : "Hallway · New Room"}
           </span>
           <span className="pill">
-            <Users size={12} /> {avatars.length}
+            <Users size={12} /> {avatarCount}
           </span>
         </div>
 
         <div className="topbar-right">
+          <button
+            className={`btn ${buildMode ? "primary" : ""}`}
+            onClick={() => setBuildMode((v) => !v)}
+            title="Place or remove custom 3D furniture"
+          >
+            <Armchair size={14} /> {buildMode ? "Done Building" : "Build"}
+          </button>
+
           {availableThreads.length > 0 && (
             <div style={{ position: "relative" }}>
               <button className="btn" onClick={() => setShowAddThreadMenu((v) => !v)}>
@@ -477,7 +627,7 @@ export function App() {
           {hosts.length > 1 && (
             <select
               className="select-compact"
-              value={selfAvatar?.personalT3HostId ?? ""}
+              value={selfPersonalT3HostId ?? ""}
               onChange={(e) =>
                 clientRef.current?.send({
                   type: "set_personal_t3",
@@ -513,22 +663,49 @@ export function App() {
         <div className="stage-container">
           <OfficeScene3D
             layout={layout}
-            avatars={avatars}
+            layoutKey={layoutKey}
+            avatarStore={avatarStore}
             selfId={selfId}
-            activeZoneId={activeZone?.id ?? null}
+            activeZoneId={selfActiveZoneId}
             walkTarget={walkTarget}
             smokePuffs={smokePuffs}
-            onClearWalkTarget={() => setWalkTarget(null)}
+            furniture={furniture}
+            buildMode={buildMode}
+            buildTool={buildTool}
+            buildRotation={buildRotation}
+            onRotateBuild={handleRotateBuild}
+            onPlaceFurniture={handlePlaceFurniture}
+            onRemoveFurniture={handleRemoveFurniture}
+            onClearWalkTarget={handleClearWalkTarget}
             onMoveSelf={handleMoveSelf}
             onSmokeState={handleSmokeState}
-            onEnterNewRoomDoor={() => {
-              if (hosts.some((h) => h.connected)) {
-                setShowNewThreadModal(true);
-              } else {
-                setShowHostModal(true);
-              }
-            }}
+            onEnterNewRoomDoor={handleEnterNewRoomDoor}
           />
+
+          {buildMode && (
+            <div className="build-dock">
+              {FURNITURE_CATALOG.map((item) => (
+                <button
+                  key={item.kind}
+                  className={`build-btn ${buildTool === item.kind ? "active" : ""}`}
+                  onClick={() => setBuildTool(item.kind)}
+                >
+                  {item.label}
+                </button>
+              ))}
+              <div className="build-sep" />
+              <button className="build-btn" onClick={handleRotateBuild} title="Rotate 90° (R)">
+                <RotateCw size={13} /> R
+              </button>
+              <button
+                className={`build-btn danger ${buildTool === "delete" ? "active" : ""}`}
+                onClick={() => setBuildTool("delete")}
+                title="Click or Right-click furniture to remove"
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
+          )}
 
           {joined && !hosts.some((h) => h.connected) && (
             <form
@@ -539,7 +716,7 @@ export function App() {
                 clientRef.current?.send({
                   type: "register_pairing_link",
                   pairingInput: quickPairingInput.trim(),
-                  ownerName: selfAvatar?.name ?? nameInput ?? "Host",
+                  ownerName: nameInput || "Host",
                 });
                 setQuickPairingInput("");
               }}
@@ -574,17 +751,14 @@ export function App() {
           <AgentPanel
             activeZone={activeZone}
             host={zoneHost}
-            occupants={activeOccupants}
-            messages={activeThreadKey ? (messagesByKey[activeThreadKey] ?? []) : []}
+            occupantCount={activeZoneOccupants}
+            messages={activeMessages}
+            activity={activeActivity}
+            threadStatus={activeThreadStatus}
             loadingMessages={activeThreadKey !== null && loadingThreadKey === activeThreadKey}
-            onReadAloud={(hostId, text) =>
-              clientRef.current?.send({ type: "request_tts", hostId, text })
-            }
+            onReadAloud={handleReadAloud}
             onStepOut={handleStepOut}
-            onUnpinRoom={(hostId, threadId) => {
-              clientRef.current?.send({ type: "unpin_thread", hostId, threadId });
-              handleStepOut();
-            }}
+            onUnpinRoom={handleUnpinRoom}
           >
             <ComposerBar
               draft={draft}
@@ -653,7 +827,16 @@ export function App() {
                     </select>
                   </div>
 
-                  <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text-muted)", cursor: "pointer" }}>
+                  <label
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      fontSize: 12,
+                      color: "var(--text-muted)",
+                      cursor: "pointer",
+                    }}
+                  >
                     <input
                       type="checkbox"
                       checked={quickWorktree}
@@ -744,7 +927,7 @@ export function App() {
 
       {showHostModal && (
         <HostModal
-          defaultOwner={selfAvatar?.name ?? nameInput ?? "Guest"}
+          defaultOwner={nameInput || "Guest"}
           onClose={() => setShowHostModal(false)}
           onRegisterPairing={(payload) =>
             clientRef.current?.send({ type: "register_pairing_link", ...payload })
