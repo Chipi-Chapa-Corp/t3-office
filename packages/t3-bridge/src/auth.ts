@@ -1,19 +1,45 @@
+import crypto from "node:crypto";
 import { z } from "zod";
 
 const GRANT_TYPE = "urn:ietf:params:oauth:grant-type:token-exchange";
 const BOOTSTRAP_TOKEN_TYPE = "urn:t3:params:oauth:token-type:environment-bootstrap";
 const ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
+const REDIRECT_URI = "http://127.0.0.1/callback";
 
 const AccessTokenResultSchema = z.object({
   access_token: z.string().min(1),
 });
+
+const McpRegisterResultSchema = z.object({
+  client_id: z.string().min(1),
+});
+
+const McpApprovalResultSchema = z.object({
+  csrfToken: z.string().optional(),
+  oneClickAccess: z.array(z.string()).optional(),
+});
+
+const McpDecisionResultSchema = z.object({
+  redirectTo: z.string().min(1),
+});
+
+const ACCESS_PREFERENCE = [
+  "full-access",
+  "auto",
+  "auto-accept-edits",
+  "approval-required",
+  "read-only",
+] as const;
 
 export interface ParsedPairingInput {
   readonly baseUrl: string;
   readonly rawToken: string;
 }
 
-export function parsePairingLink(input: string, defaultBaseUrl = "http://127.0.0.1:3773"): ParsedPairingInput {
+export function parsePairingLink(
+  input: string,
+  defaultBaseUrl = "http://127.0.0.1:3773",
+): ParsedPairingInput {
   const trimmed = input.trim();
   if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
     if (trimmed.length === 0) {
@@ -41,13 +67,149 @@ export function parsePairingLink(input: string, defaultBaseUrl = "http://127.0.0
   };
 }
 
+async function mintMcpAccessToken(options: {
+  baseUrl: string;
+  envToken: string | null;
+  rawCode: string;
+  clientLabel: string;
+}): Promise<string | null> {
+  const { baseUrl, envToken, rawCode, clientLabel } = options;
+
+  const regRes = await fetch(`${baseUrl}/oauth/mcp/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_name: clientLabel,
+      redirect_uris: [REDIRECT_URI],
+      token_endpoint_auth_method: "none",
+    }),
+  });
+  if (!regRes.ok) {
+    return null;
+  }
+  const regParsed = McpRegisterResultSchema.safeParse(await regRes.json());
+  if (!regParsed.success) {
+    return null;
+  }
+
+  const clientId = regParsed.data.client_id;
+  const verifier = crypto.randomBytes(32).toString("base64url");
+  const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
+  const state = crypto.randomBytes(16).toString("base64url");
+  const resource = `${baseUrl}/mcp`;
+
+  const authorization = {
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: REDIRECT_URI,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state,
+    resource,
+  };
+
+  let decisionPayload:
+    | { _tag: "browser-session"; access: string; csrfToken: string }
+    | { _tag: "pairing-code"; access: string; code: string }
+    | null = null;
+
+  if (envToken) {
+    const approvalRes = await fetch(`${baseUrl}/oauth/mcp/approval`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${envToken}`,
+      },
+      body: JSON.stringify(authorization),
+    });
+    if (approvalRes.ok) {
+      const approvalParsed = McpApprovalResultSchema.safeParse(await approvalRes.json());
+      if (approvalParsed.success && approvalParsed.data.csrfToken) {
+        const available = approvalParsed.data.oneClickAccess ?? [];
+        const access =
+          ACCESS_PREFERENCE.find((level) => available.includes(level)) ?? "full-access";
+        decisionPayload = {
+          _tag: "browser-session",
+          access,
+          csrfToken: approvalParsed.data.csrfToken,
+        };
+      }
+    }
+  }
+
+  if (!decisionPayload) {
+    decisionPayload = {
+      _tag: "pairing-code",
+      access: "full-access",
+      code: rawCode,
+    };
+  }
+
+  const decisionHeaders: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (envToken) {
+    decisionHeaders.Authorization = `Bearer ${envToken}`;
+  }
+
+  const decisionRes = await fetch(`${baseUrl}/oauth/mcp/decision`, {
+    method: "POST",
+    headers: decisionHeaders,
+    body: JSON.stringify({
+      authorization,
+      decision: decisionPayload,
+    }),
+  });
+  if (!decisionRes.ok) {
+    return null;
+  }
+  const decisionParsed = McpDecisionResultSchema.safeParse(await decisionRes.json());
+  if (!decisionParsed.success) {
+    return null;
+  }
+
+  const redirectUrl = new URL(decisionParsed.data.redirectTo);
+  const authCode = redirectUrl.searchParams.get("code");
+  if (!authCode) {
+    return null;
+  }
+
+  const tokenForm = new URLSearchParams({
+    grant_type: "authorization_code",
+    code: authCode,
+    redirect_uri: REDIRECT_URI,
+    client_id: clientId,
+    code_verifier: verifier,
+    resource,
+  });
+  const tokenRes = await fetch(`${baseUrl}/oauth/mcp/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: tokenForm.toString(),
+  });
+  if (!tokenRes.ok) {
+    return null;
+  }
+  const tokenParsed = AccessTokenResultSchema.safeParse(await tokenRes.json());
+  return tokenParsed.success ? tokenParsed.data.access_token : null;
+}
+
+export interface ResolvedT3Credentials {
+  readonly baseUrl: string;
+  readonly accessToken: string;
+  readonly mcpToken: string | null;
+  readonly suggestedName: string | null;
+}
+
 export async function resolveT3Credentials(options: {
   baseUrl: string;
   rawToken: string;
   clientLabel?: string;
-}): Promise<{ baseUrl: string; accessToken: string; suggestedName: string | null }> {
+}): Promise<ResolvedT3Credentials> {
   const baseUrl = options.baseUrl.replace(/\/+$/, "");
+  const clientLabel = options.clientLabel ?? "T3 Office";
   let accessToken = options.rawToken;
+  let exchangedEnvToken: string | null = null;
 
   try {
     const form = new URLSearchParams({
@@ -55,7 +217,7 @@ export async function resolveT3Credentials(options: {
       subject_token: options.rawToken,
       subject_token_type: BOOTSTRAP_TOKEN_TYPE,
       requested_token_type: ACCESS_TOKEN_TYPE,
-      client_label: options.clientLabel ?? "T3 Office",
+      client_label: clientLabel,
     });
     const exchangeRes = await fetch(`${baseUrl}/oauth/token`, {
       method: "POST",
@@ -66,10 +228,23 @@ export async function resolveT3Credentials(options: {
       const parsed = AccessTokenResultSchema.safeParse(await exchangeRes.json());
       if (parsed.success) {
         accessToken = parsed.data.access_token;
+        exchangedEnvToken = accessToken;
       }
     }
   } catch {
     accessToken = options.rawToken;
+  }
+
+  let mcpToken: string | null = null;
+  try {
+    mcpToken = await mintMcpAccessToken({
+      baseUrl,
+      envToken: exchangedEnvToken ?? accessToken,
+      rawCode: options.rawToken,
+      clientLabel,
+    });
+  } catch {
+    mcpToken = null;
   }
 
   let suggestedName: string | null = null;
@@ -89,5 +264,5 @@ export async function resolveT3Credentials(options: {
     suggestedName = null;
   }
 
-  return { baseUrl, accessToken, suggestedName };
+  return { baseUrl, accessToken, mcpToken, suggestedName };
 }

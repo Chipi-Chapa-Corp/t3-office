@@ -35,6 +35,7 @@ export class HostRegistry {
     name: string;
     baseUrl: string;
     token: string;
+    mcpToken?: string | null;
     ownerName: string;
   }): string {
     const id = `direct-${crypto.randomBytes(4).toString("hex")}`;
@@ -43,7 +44,7 @@ export class HostRegistry {
       name: options.name,
       ownerName: options.ownerName,
       mode: "direct",
-      transport: new DirectT3Transport(options.baseUrl, options.token),
+      transport: new DirectT3Transport(options.baseUrl, options.token, options.mcpToken ?? null),
     });
     this.#adapters.set(id, adapter);
     return id;

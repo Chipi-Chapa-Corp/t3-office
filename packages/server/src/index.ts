@@ -502,9 +502,14 @@ export async function startOfficeServer(
           name: label,
           baseUrl: creds.baseUrl,
           token: creds.accessToken,
+          mcpToken: creds.mcpToken,
           ownerName: msg.ownerName,
         });
         await hosts.refreshHost(hostId);
+        const summary = hosts.getHostSummaries().find((h) => h.id === hostId);
+        if (summary && !summary.connected && summary.lastError) {
+          sendTo(ws, { type: "error", message: `${summary.name}: ${summary.lastError}` });
+        }
       } catch (err) {
         sendTo(ws, {
           type: "error",
@@ -515,13 +520,30 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "register_direct_host") {
-      const hostId = hosts.registerDirectHost({
-        name: msg.name,
-        baseUrl: msg.baseUrl,
-        token: msg.token,
-        ownerName: msg.ownerName,
-      });
-      await hosts.refreshHost(hostId);
+      try {
+        const creds = await resolveT3Credentials({
+          baseUrl: msg.baseUrl,
+          rawToken: msg.token,
+          clientLabel: `T3 Office (${msg.ownerName})`,
+        });
+        const hostId = hosts.registerDirectHost({
+          name: msg.name,
+          baseUrl: creds.baseUrl,
+          token: creds.accessToken,
+          mcpToken: creds.mcpToken,
+          ownerName: msg.ownerName,
+        });
+        await hosts.refreshHost(hostId);
+        const summary = hosts.getHostSummaries().find((h) => h.id === hostId);
+        if (summary && !summary.connected && summary.lastError) {
+          sendTo(ws, { type: "error", message: `${summary.name}: ${summary.lastError}` });
+        }
+      } catch (err) {
+        sendTo(ws, {
+          type: "error",
+          message: err instanceof Error ? err.message : "Failed to register T3 host",
+        });
+      }
       return;
     }
 

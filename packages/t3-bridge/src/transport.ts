@@ -28,10 +28,12 @@ export interface T3Transport {
 export class DirectT3Transport implements T3Transport {
   readonly #baseUrl: string;
   readonly #token: string;
+  readonly #mcpToken: string | null;
 
-  constructor(baseUrl: string, token: string) {
+  constructor(baseUrl: string, token: string, mcpToken: string | null = null) {
     this.#baseUrl = baseUrl.replace(/\/+$/, "");
     this.#token = token;
+    this.#mcpToken = mcpToken;
   }
 
   #resolveHttpUrl(path: string): string {
@@ -50,12 +52,14 @@ export class DirectT3Transport implements T3Transport {
     return `ws://${httpUrl.slice("http://".length)}`;
   }
 
-  #authHeaders(headers: Record<string, string>): Record<string, string> {
-    if (this.#token.length === 0) {
+  #authHeaders(path: string, headers: Record<string, string>): Record<string, string> {
+    const isMcp = path === "/mcp" || path.startsWith("/mcp?") || path.endsWith("/mcp");
+    const token = isMcp && this.#mcpToken ? this.#mcpToken : this.#token;
+    if (token.length === 0) {
       return { ...headers };
     }
     return {
-      Authorization: `Bearer ${this.#token}`,
+      Authorization: `Bearer ${token}`,
       ...headers,
     };
   }
@@ -69,7 +73,7 @@ export class DirectT3Transport implements T3Transport {
     const url = this.#resolveHttpUrl(path);
     const response = await fetch(url, {
       method,
-      headers: this.#authHeaders(headers),
+      headers: this.#authHeaders(path, headers),
       body: body ? Buffer.from(body) : undefined,
     });
     const arrayBuffer = await response.arrayBuffer();
@@ -87,7 +91,7 @@ export class DirectT3Transport implements T3Transport {
   openWebSocket(path: string, headers: Record<string, string>): Promise<T3SocketHandle> {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(this.#resolveWsUrl(path), {
-        headers: this.#authHeaders(headers),
+        headers: this.#authHeaders(path, headers),
       });
       const messageHandlers: Array<(data: string | Uint8Array) => void> = [];
       const closeHandlers: Array<(code: number, reason: string) => void> = [];

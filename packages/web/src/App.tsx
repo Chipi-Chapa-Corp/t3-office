@@ -416,7 +416,7 @@ export function App() {
             }}
           />
 
-          {joined && hosts.length === 0 && (
+          {joined && !hosts.some((h) => h.connected) && (
             <form
               className="floating-connect"
               onSubmit={(e) => {
@@ -431,6 +431,11 @@ export function App() {
               }}
             >
               <div style={{ fontWeight: 600, fontSize: 14 }}>Connect your T3 Code</div>
+              {hosts.some((h) => h.lastError) && (
+                <div style={{ fontSize: 12, color: "var(--red)", lineHeight: 1.4 }}>
+                  {hosts.find((h) => h.lastError)?.lastError}
+                </div>
+              )}
               <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.45 }}>
                 In T3 Code open <strong>Settings → Sharing &amp; access → Pair another device</strong>{" "}
                 and paste the pairing link here — your threads &amp; subagents will spawn as rooms.

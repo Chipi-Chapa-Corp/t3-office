@@ -12,7 +12,12 @@ interface FakeT3Server {
   close(): Promise<void>;
 }
 
-async function startFakeT3Server(label: string, token: string): Promise<FakeT3Server> {
+async function startFakeT3Server(
+  label: string,
+  token: string,
+  options?: { requireDedicatedMcpToken?: boolean },
+): Promise<FakeT3Server> {
+  const mcpToken = options?.requireDedicatedMcpToken ? `mcp-${label}` : token;
   const receivedMessages: Array<{ threadId: string; message: string; mode: string }> = [];
   let voiceBytes = 0;
   let launchedCount = 0;
@@ -63,10 +68,81 @@ async function startFakeT3Server(label: string, token: string): Promise<FakeT3Se
       return;
     }
 
+    if (url.pathname === "/oauth/mcp/register" && req.method === "POST") {
+      res.writeHead(201, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          client_id: `client-${label}`,
+          client_name: "T3 Office",
+          redirect_uris: ["http://127.0.0.1/callback"],
+          grant_types: ["authorization_code"],
+          response_types: ["code"],
+          token_endpoint_auth_method: "none",
+        }),
+      );
+      return;
+    }
+
+    if (url.pathname === "/oauth/mcp/approval" && req.method === "POST") {
+      if (req.headers.authorization !== `Bearer ${token}`) {
+        res.writeHead(401);
+        res.end();
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          clientName: "T3 Office",
+          redirectHost: "127.0.0.1",
+          environmentHost: "127.0.0.1",
+          csrfToken: `csrf-${label}`,
+          oneClickAccess: ["read-only", "full-access"],
+        }),
+      );
+      return;
+    }
+
+    if (url.pathname === "/oauth/mcp/decision" && req.method === "POST") {
+      if (req.headers.authorization !== `Bearer ${token}`) {
+        res.writeHead(401);
+        res.end();
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          redirectTo: `http://127.0.0.1/callback?code=authcode-${label}&state=ok`,
+        }),
+      );
+      return;
+    }
+
+    if (url.pathname === "/oauth/mcp/token" && req.method === "POST") {
+      const chunks: Buffer[] = [];
+      req.on("data", (c) => chunks.push(c as Buffer));
+      req.on("end", () => {
+        const params = new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
+        if (params.get("code") === `authcode-${label}`) {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ access_token: mcpToken, token_type: "Bearer" }));
+          return;
+        }
+        res.writeHead(400);
+        res.end();
+      });
+      return;
+    }
+
+    const expectedToken = url.pathname === "/mcp" ? mcpToken : token;
     const auth = req.headers.authorization;
-    if (auth !== `Bearer ${token}`) {
-      res.writeHead(401, { "Content-Type": "text/plain" });
-      res.end("Unauthorized");
+    if (auth !== `Bearer ${expectedToken}`) {
+      res.writeHead(401, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          error: url.pathname === "/mcp" ? "invalid_mcp_credential" : "unauthorized",
+          message: "A valid T3 Code MCP credential is required.",
+        }),
+      );
       return;
     }
 
@@ -425,7 +501,9 @@ describe("t3-office end-to-end integration", () => {
     expect(hostB.receivedVoiceBytes()).toBe(3200);
     expect(hostA.receivedVoiceBytes()).toBe(0);
 
-    const hostC = await startFakeT3Server("gamma", "secret-c");
+    const hostC = await startFakeT3Server("gamma", "secret-c", {
+      requireDedicatedMcpToken: true,
+    });
     cleanups.push(() => hostC.close());
 
     alice.send({
