@@ -91,10 +91,21 @@ export function App() {
 
   useEffect(() => {
     const client = new RoomClient({
-      onOpen: () => setConnected(true),
+      onOpen: () => {
+        setConnected(true);
+        void identityProvider.resolveIdentity().then((id) => {
+          if (id.displayName.length > 0) {
+            client.send({
+              type: "join",
+              name: id.displayName,
+              voiceSource: id.voiceSource,
+              externalUserId: id.externalUserId,
+            });
+          }
+        });
+      },
       onClose: () => {
         setConnected(false);
-        setJoined(false);
       },
       onMessage: (msg) => {
         if (msg.type === "welcome") {

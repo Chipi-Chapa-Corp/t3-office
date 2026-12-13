@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -11,6 +12,7 @@ import {
 } from "@t3-office/protocol";
 import { parsePairingLink, resolveT3Credentials } from "@t3-office/t3-bridge";
 import { HostRegistry } from "./hostRegistry.ts";
+import { HostStore } from "./hostStore.ts";
 import { OfficeState } from "./officeState.ts";
 import { TunnelHub } from "./tunnelHub.ts";
 import { VoiceRouter } from "./voiceRouter.ts";
@@ -25,6 +27,7 @@ export interface OfficeServerOptions {
   readonly initialT3Token?: string;
   readonly initialT3Name?: string;
   readonly staticWebDir?: string;
+  readonly stateFile?: string;
 }
 
 interface TtsClip {
@@ -56,7 +59,7 @@ export async function startOfficeServer(
   options: OfficeServerOptions,
 ): Promise<RunningOfficeServer> {
   const roomName = options.roomName ?? "T3 Office";
-  const hosts = new HostRegistry();
+  const hosts = new HostRegistry(options.stateFile ? new HostStore(options.stateFile) : null);
   const office = new OfficeState(hosts);
   const voiceRouter = new VoiceRouter(hosts);
   const clients = new Map<string, WebSocket>();
@@ -595,6 +598,9 @@ if (isEntrypoint) {
   const demoMode = process.env.T3_OFFICE_DEMO === "1";
   const initialT3Url = process.env.T3_URL;
   const initialT3Token = process.env.T3_TOKEN;
+  const stateFile =
+    process.env.T3_OFFICE_STATE_FILE ??
+    path.join(os.homedir(), ".config", "t3-office", "hosts.json");
 
   void startOfficeServer({
     port,
@@ -604,6 +610,7 @@ if (isEntrypoint) {
     initialT3Token,
     initialT3Name: process.env.T3_NAME,
     roomName: process.env.T3_OFFICE_ROOM ?? "T3 Office",
+    stateFile,
   }).then((running) => {
     process.stdout.write(
       `[t3-office] server listening on http://0.0.0.0:${running.port}${demoMode ? " (demo host enabled)" : ""}\n`,

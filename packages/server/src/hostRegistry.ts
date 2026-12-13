@@ -7,14 +7,43 @@ import {
   type T3HostAdapter,
   type T3Transport,
 } from "@t3-office/t3-bridge";
+import type { HostStore, PersistedDirectHost } from "./hostStore.ts";
 
 export class HostRegistry {
   readonly #adapters = new Map<string, T3HostAdapter>();
+  readonly #directConfigs = new Map<string, PersistedDirectHost>();
   readonly #summaries = new Map<string, T3HostSummary>();
   readonly #threadsByHost = new Map<string, T3ThreadSummary[]>();
   readonly #listeners = new Set<() => void>();
+  readonly #store: HostStore | null;
   #lastSnapshotDigest = "";
   #refreshTimer: ReturnType<typeof setInterval> | null = null;
+
+  constructor(store: HostStore | null = null) {
+    this.#store = store;
+    if (store) {
+      for (const saved of store.load()) {
+        this.#addDirectInternal(saved);
+      }
+    }
+  }
+
+  #persist(): void {
+    if (!this.#store) return;
+    this.#store.save(Array.from(this.#directConfigs.values()));
+  }
+
+  #addDirectInternal(cfg: PersistedDirectHost): void {
+    const adapter = new LiveT3HostAdapter({
+      id: cfg.id,
+      name: cfg.name,
+      ownerName: cfg.ownerName,
+      mode: "direct",
+      transport: new DirectT3Transport(cfg.baseUrl, cfg.token, cfg.mcpToken),
+    });
+    this.#adapters.set(cfg.id, adapter);
+    this.#directConfigs.set(cfg.id, cfg);
+  }
 
   onChange(listener: () => void): () => void {
     this.#listeners.add(listener);
@@ -47,15 +76,25 @@ export class HostRegistry {
     mcpToken?: string | null;
     ownerName: string;
   }): string {
+    const normalizedBase = options.baseUrl.replace(/\/+$/, "");
+    for (const existing of this.#directConfigs.values()) {
+      if (existing.baseUrl === normalizedBase && existing.ownerName === options.ownerName) {
+        this.#adapters.delete(existing.id);
+        this.#directConfigs.delete(existing.id);
+        this.#summaries.delete(existing.id);
+        this.#threadsByHost.delete(existing.id);
+      }
+    }
     const id = `direct-${crypto.randomBytes(4).toString("hex")}`;
-    const adapter = new LiveT3HostAdapter({
+    this.#addDirectInternal({
       id,
       name: options.name,
       ownerName: options.ownerName,
-      mode: "direct",
-      transport: new DirectT3Transport(options.baseUrl, options.token, options.mcpToken ?? null),
+      baseUrl: normalizedBase,
+      token: options.token,
+      mcpToken: options.mcpToken ?? null,
     });
-    this.#adapters.set(id, adapter);
+    this.#persist();
     return id;
   }
 
@@ -77,8 +116,12 @@ export class HostRegistry {
 
   removeHost(hostId: string): boolean {
     const existed = this.#adapters.delete(hostId);
+    const removedDirect = this.#directConfigs.delete(hostId);
     this.#summaries.delete(hostId);
     this.#threadsByHost.delete(hostId);
+    if (removedDirect) {
+      this.#persist();
+    }
     if (existed) {
       this.#emitChangeIfNeeded();
     }

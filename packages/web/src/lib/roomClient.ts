@@ -12,6 +12,8 @@ export interface RoomClientCallbacks {
 
 export class RoomClient {
   #ws: WebSocket | null = null;
+  #closedManually = false;
+  #reconnectTimer: number | null = null;
   readonly #callbacks: RoomClientCallbacks;
 
   constructor(callbacks: RoomClientCallbacks) {
@@ -19,6 +21,11 @@ export class RoomClient {
   }
 
   connect(): void {
+    this.#closedManually = false;
+    this.#open();
+  }
+
+  #open(): void {
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const wsUrl = `${protocol}//${window.location.host}/ws/room`;
     const ws = new WebSocket(wsUrl);
@@ -39,6 +46,9 @@ export class RoomClient {
 
     ws.addEventListener("close", () => {
       this.#callbacks.onClose();
+      if (!this.#closedManually) {
+        this.#reconnectTimer = window.setTimeout(() => this.#open(), 1500);
+      }
     });
   }
 
@@ -55,6 +65,11 @@ export class RoomClient {
   }
 
   close(): void {
+    this.#closedManually = true;
+    if (this.#reconnectTimer !== null) {
+      window.clearTimeout(this.#reconnectTimer);
+      this.#reconnectTimer = null;
+    }
     this.#ws?.close();
     this.#ws = null;
   }
