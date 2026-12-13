@@ -47,6 +47,7 @@ const MIME_BY_EXT: Record<string, string> = {
   ".webp": "image/webp",
   ".json": "application/json",
   ".woff2": "font/woff2",
+  ".glb": "model/gltf-binary",
 };
 
 export interface RunningOfficeServer {
@@ -132,7 +133,9 @@ export async function startOfficeServer(
   }
 
   function syncAll(): void {
+    const prevLayout = office.getLayout();
     const layout = office.rebuildLayout();
+    hosts.reanchorFurnitureForLayoutShift(prevLayout, layout);
     for (const room of layout.rooms) {
       if (room.status === "completed") {
         hosts.snapshotCompletedRoomFurniture(`${room.hostId}:${room.threadId}`, room.rect);

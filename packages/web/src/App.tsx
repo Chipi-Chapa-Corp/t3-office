@@ -32,9 +32,10 @@ import { ComposerBar } from "./components/ComposerBar.tsx";
 import { HostModal } from "./components/HostModal.tsx";
 import { OfficeScene3D, type SmokePuffEvent } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
-import { FURNITURE_CATALOG, getFurnitureThumbnails } from "./lib/furniture3d.ts";
+import { FURNITURE_CATALOG, getFurnitureThumbnailsAsync } from "./lib/furniture3d.ts";
 import { BrowserIdentityProvider } from "./lib/identity.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
+import { preloadOfficeModels } from "./lib/modelLoader.ts";
 import { RoomClient } from "./lib/roomClient.ts";
 import { OfficeSoundEngine } from "./lib/soundEngine.ts";
 
@@ -214,9 +215,18 @@ export function App() {
   }, [connected, joined, identityReady, identity]);
 
   useEffect(() => {
-    if (buildMode && !furnitureThumbs) {
-      setFurnitureThumbs(getFurnitureThumbnails());
-    }
+    void preloadOfficeModels();
+  }, []);
+
+  useEffect(() => {
+    if (!buildMode || furnitureThumbs) return;
+    let active = true;
+    void getFurnitureThumbnailsAsync().then((thumbs) => {
+      if (active) setFurnitureThumbs(thumbs);
+    });
+    return () => {
+      active = false;
+    };
   }, [buildMode, furnitureThumbs]);
 
   useEffect(() => {

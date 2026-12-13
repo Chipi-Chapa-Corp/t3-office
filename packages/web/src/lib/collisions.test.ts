@@ -86,8 +86,12 @@ describe("office collisions", () => {
     };
     const colliders = buildOfficeColliders(layout, [sofa]);
 
-    const insideDesk = resolveCircleCollisions(260, 175, 15, colliders);
-    expect(Math.hypot(insideDesk.x - 260, insideDesk.y - 175)).toBeGreaterThan(10);
+    const insideDesk = resolveCircleCollisions(260, 125, 15, colliders);
+    expect(Math.hypot(insideDesk.x - 260, insideDesk.y - 125)).toBeGreaterThan(10);
+
+    const southOfSeat = resolveCircleCollisions(260, 190, 15, colliders);
+    expect(southOfSeat.x).toBe(260);
+    expect(southOfSeat.y).toBe(190);
 
     const sideOfRotatedSofa = resolveCircleCollisions(600, 435, 15, colliders);
     expect(sideOfRotatedSofa.y).toBeLessThan(435);

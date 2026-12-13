@@ -169,5 +169,14 @@ describe("buildOfficeLayout & spatial proximity", () => {
         expect(rectsOverlap(layout.zones[i]!.rect, layout.zones[j]!.rect)).toBe(false);
       }
     }
+
+    const baseLayout = buildOfficeLayout([
+      { ...bigThread, subagents: [] },
+      sampleThreads[1]!,
+    ]);
+    expect(layout.hallwayRect.y).toBe(baseLayout.hallwayRect.y);
+    const smallTopRoom = baseLayout.rooms.find((r) => r.threadId === "big-thread")!;
+    expect(bigRoom.rect.y + bigRoom.rect.h).toBe(smallTopRoom.rect.y + smallTopRoom.rect.h);
+    expect(bigRoom.rect.y).toBeLessThan(smallTopRoom.rect.y);
   });
 });

@@ -75,49 +75,47 @@ export function buildOfficeColliders(
 
   for (const zone of layout.zones) {
     if (zone.kind === "main_desk") {
-      const deskW = Math.min(zone.rect.w - 36, 130);
-      const deskH = 38;
+      const deskW = Math.min(zone.rect.w - 36, 118);
+      const deskH = 34;
       boxes.push({
         x: zone.rect.x + (zone.rect.w - deskW) / 2,
-        y: zone.rect.y + zone.rect.h / 2 - 4,
+        y: zone.rect.y + 10,
         w: deskW,
         h: deskH,
       });
       boxes.push({
-        x: zone.rect.x + zone.rect.w / 2 - 14,
-        y: zone.rect.y + zone.rect.h / 2 - 26,
-        w: 28,
-        h: 22,
+        x: zone.rect.x + zone.rect.w / 2 - 12,
+        y: zone.rect.y + 46,
+        w: 24,
+        h: 20,
       });
       const slatW = Math.min(zone.rect.w - 12, 155);
       boxes.push({
         x: zone.rect.x + (zone.rect.w - slatW) / 2,
         y: zone.rect.y,
         w: slatW,
-        h: 8,
+        h: 6,
       });
     } else if (zone.kind === "cubicle") {
-      const deskW = Math.min(zone.rect.w - 22, 78);
-      const deskH = 30;
+      const deskW = Math.min(zone.rect.w - 36, 72);
+      const deskH = 26;
       boxes.push({
         x: zone.rect.x + (zone.rect.w - deskW) / 2,
-        y: zone.rect.y + zone.rect.h / 2 - 4,
+        y: zone.rect.y + 8,
         w: deskW,
         h: deskH,
       });
       boxes.push({
-        x: zone.rect.x + zone.rect.w / 2 - 12,
-        y: zone.rect.y + zone.rect.h / 2 - 24,
-        w: 24,
-        h: 20,
+        x: zone.rect.x + zone.rect.w / 2 - 9,
+        y: zone.rect.y + 36,
+        w: 18,
+        h: 16,
       });
-      boxes.push({ x: zone.rect.x, y: zone.rect.y, w: zone.rect.w, h: 6 });
-      boxes.push({ x: zone.rect.x, y: zone.rect.y, w: 6, h: zone.rect.h * 0.66 });
       boxes.push({
-        x: zone.rect.x + zone.rect.w - 6,
+        x: zone.rect.x + 14,
         y: zone.rect.y,
-        w: 6,
-        h: zone.rect.h * 0.66,
+        w: Math.max(20, zone.rect.w - 28),
+        h: 6,
       });
     }
   }

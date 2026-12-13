@@ -6,19 +6,20 @@ import type {
   T3ThreadSummary,
 } from "@t3-office/protocol";
 
-const MIN_ROOM_WIDTH = 390;
-const MIN_ROOM_HEIGHT = 310;
-const CUBICLE_WIDTH = 132;
-const CUBICLE_HEIGHT = 112;
-const CUBICLE_GAP_X = 16;
-const CUBICLE_GAP_Y = 16;
-const ROOM_PAD_X = 28;
-const ROOM_GAP_X = 48;
+const MIN_ROOM_WIDTH = 420;
+const MIN_ROOM_HEIGHT = 330;
+const CUBICLE_WIDTH = 138;
+const CUBICLE_HEIGHT = 116;
+const CUBICLE_GAP_X = 64;
+const CUBICLE_GAP_Y = 64;
+const ROOM_PAD_X = 52;
+const ROOM_GAP_X = 56;
 const MARGIN_X = 72;
 const MARGIN_Y = 64;
-const HALLWAY_HEIGHT = 148;
-const HALLWAY_GAP = 22;
-const DOOR_WIDTH = 82;
+const HALLWAY_HEIGHT = 152;
+const HALLWAY_GAP = 24;
+const FIXED_HALLWAY_Y = 820;
+const DOOR_WIDTH = 90;
 
 const ACCENT_PALETTE = [
   "#38bdf8",
@@ -66,7 +67,7 @@ function sizeRoom(thread: T3ThreadSummary, index: number): SizedRoomPlan {
   const neededWidth =
     ROOM_PAD_X * 2 + cubiclesPerRow * CUBICLE_WIDTH + (cubiclesPerRow - 1) * CUBICLE_GAP_X;
   const neededHeight =
-    176 + cubicleRows * CUBICLE_HEIGHT + Math.max(0, cubicleRows - 1) * CUBICLE_GAP_Y + 32;
+    210 + cubicleRows * CUBICLE_HEIGHT + Math.max(0, cubicleRows - 1) * CUBICLE_GAP_Y + 56;
 
   return {
     thread,
@@ -95,7 +96,7 @@ export function buildOfficeLayout(
     }
   }
 
-  const hallwayY = MARGIN_Y + maxTopHeight + HALLWAY_GAP;
+  const hallwayY = Math.max(FIXED_HALLWAY_Y, MARGIN_Y + maxTopHeight + HALLWAY_GAP);
   const bottomRowY = hallwayY + HALLWAY_HEIGHT + HALLWAY_GAP;
 
   let topCursorX = MARGIN_X;
@@ -158,7 +159,7 @@ export function buildOfficeLayout(
 
     const cubicleZoneIds: string[] = [];
     if (thread.subagents.length > 0 && cubiclesPerRow > 0) {
-      const startY = isTop ? mainDeskY + mainDeskH + 22 : roomY + 34;
+      const startY = isTop ? mainDeskY + mainDeskH + 54 : roomY + 52;
 
       for (let s = 0; s < thread.subagents.length; s += 1) {
         const sub = thread.subagents[s]!;

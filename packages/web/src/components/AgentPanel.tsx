@@ -1,15 +1,17 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
+  ArrowUpRight,
   Brain,
   Check,
   CheckCheck,
   FileEdit,
-  FileText,
   Loader2,
   Terminal,
   Users,
   Volume2,
   Wrench,
+  X,
   XCircle,
 } from "lucide-react";
 import type {
@@ -18,7 +20,7 @@ import type {
   T3Message,
   T3ThreadStatus,
 } from "@t3-office/protocol";
-import { ChatMarkdown } from "./ChatMarkdown.tsx";
+import { ChatMarkdown, MediaCard, type ChatMarkdownProps } from "./ChatMarkdown.tsx";
 
 export interface AgentPanelProps {
   readonly activeZone: OfficeZone;
@@ -72,7 +74,7 @@ const MessageRow = memo(function MessageRow({
   readonly hostId: string | null;
   readonly threadId: string | null;
   readonly onReadAloud: (hostId: string, text: string) => void;
-  readonly onOpenLightbox: (url: string) => void;
+  readonly onOpenLightbox: ChatMarkdownProps["onOpenLightbox"];
 }) {
   const isUser = msg.role === "user";
 
@@ -107,60 +109,56 @@ const MessageRow = memo(function MessageRow({
         )}
 
         {msg.attachments.length > 0 && (
-          <div className="msg-media-list">
-            {msg.attachments.map((att) => {
-              if (att.kind === "image") {
-                return (
-                  <img
-                    key={att.id}
-                    src={att.url}
-                    alt={att.name}
-                    className="msg-image"
-                    loading="lazy"
-                    onClick={() => onOpenLightbox(att.url)}
-                  />
-                );
-              }
-              if (att.kind === "video") {
-                return (
-                  <div key={att.id} className="md-media-card">
-                    <video
-                      src={att.url}
-                      controls
-                      playsInline
-                      preload="metadata"
-                      className="msg-video"
-                    />
-                    <div className="md-media-caption">{att.name}</div>
-                  </div>
-                );
-              }
-              if (att.kind === "audio") {
-                return (
-                  <div key={att.id} className="md-media-card">
-                    <div className="md-media-caption">{att.name}</div>
-                    <audio src={att.url} controls preload="metadata" className="msg-audio" />
-                  </div>
-                );
-              }
-              return (
-                <a
-                  key={att.id}
-                  href={att.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="file-chip"
-                >
-                  <FileText size={14} /> {att.name}
-                </a>
-              );
-            })}
+          <div className="attachment-gallery">
+            {msg.attachments.map((attachment) => (
+              <MediaCard key={attachment.id} {...attachment} onOpenLightbox={onOpenLightbox} />
+            ))}
           </div>
         )}
       </div>
     </div>
   );
 });
+
+interface Preview {
+  readonly url: string;
+  readonly caption: string;
+}
+
+function ImageLightbox({ image, onClose }: { image: Preview; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
+
+  return createPortal(
+    <dialog
+      ref={dialog}
+      className="lightbox"
+      aria-label={image.caption}
+      onCancel={onClose}
+      onKeyDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <img src={image.url} alt={image.caption} />
+      <div className="media-caption">
+        <span className="media-name">{image.caption}</span>
+        <a className="media-action" href={image.url} target="_blank" rel="noreferrer">
+          <ArrowUpRight size={18} /> Open
+        </a>
+        <button type="button" className="media-action" aria-label="Close preview" onClick={onClose}>
+          <X size={18} />
+        </button>
+      </div>
+    </dialog>,
+    document.body,
+  );
+}
 
 export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
   const {
@@ -175,14 +173,17 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
     children,
   } = props;
 
-  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MESSAGES);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const isPinnedBottomRef = useRef(true);
   const lastZoneIdRef = useRef<string | null>(null);
-  const handleOpenLightbox = useCallback((url: string) => setLightboxUrl(url), []);
+  const handleOpenLightbox = useCallback((url: string, caption?: string) => {
+    setPreview({ url, caption: caption || "Image" });
+  }, []);
 
   useEffect(() => {
+    setPreview(null);
     setVisibleCount(INITIAL_VISIBLE_MESSAGES);
   }, [activeZone.id]);
 
@@ -307,11 +308,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
 
       {children}
 
-      {lightboxUrl && (
-        <div className="lightbox" onClick={() => setLightboxUrl(null)}>
-          <img src={lightboxUrl} alt="Preview" />
-        </div>
-      )}
+      {preview && <ImageLightbox image={preview} onClose={() => setPreview(null)} />}
     </div>
   );
 });

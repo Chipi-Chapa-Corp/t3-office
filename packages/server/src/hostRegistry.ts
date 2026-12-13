@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type {
   FurnitureKind,
+  OfficeLayout,
   PlacedFurniture,
   Rect,
   T3HostSummary,
@@ -200,6 +201,68 @@ export class HostRegistry {
       this.#persist();
     }
     return removed;
+  }
+
+  reanchorFurnitureForLayoutShift(prevLayout: OfficeLayout, nextLayout: OfficeLayout): boolean {
+    if (prevLayout.rooms.length === 0 || this.#furniture.size === 0) return false;
+    const nextRoomById = new Map(nextLayout.rooms.map((r) => [r.id, r]));
+    const hallDx = nextLayout.hallwayRect.x - prevLayout.hallwayRect.x;
+    const hallDy = nextLayout.hallwayRect.y - prevLayout.hallwayRect.y;
+    let moved = false;
+
+    for (const item of this.#furniture.values()) {
+      let matchedRoom = false;
+      for (const prevRoom of prevLayout.rooms) {
+        const r = prevRoom.rect;
+        if (item.x >= r.x && item.x <= r.x + r.w && item.y >= r.y && item.y <= r.y + r.h) {
+          matchedRoom = true;
+          const nextRoom = nextRoomById.get(prevRoom.id);
+          if (nextRoom) {
+            const doorOnBottom = prevRoom.doorRect.y > r.y + r.h / 2;
+            const prevAnchorY = doorOnBottom ? r.y + r.h : r.y;
+            const nextAnchorY = doorOnBottom
+              ? nextRoom.rect.y + nextRoom.rect.h
+              : nextRoom.rect.y;
+            const dx = nextRoom.rect.x - r.x;
+            const dy = nextAnchorY - prevAnchorY;
+            if (dx !== 0 || dy !== 0) {
+              const pad = 18;
+              const nx = Math.round(
+                Math.max(
+                  nextRoom.rect.x + pad,
+                  Math.min(nextRoom.rect.x + nextRoom.rect.w - pad, item.x + dx),
+                ),
+              );
+              const ny = Math.round(
+                Math.max(
+                  nextRoom.rect.y + pad,
+                  Math.min(nextRoom.rect.y + nextRoom.rect.h - pad, item.y + dy),
+                ),
+              );
+              this.#furniture.set(item.id, { ...item, x: nx, y: ny });
+              moved = true;
+            }
+          }
+          break;
+        }
+      }
+      if (!matchedRoom && (hallDx !== 0 || hallDy !== 0)) {
+        const h = prevLayout.hallwayRect;
+        if (item.x >= h.x && item.x <= h.x + h.w && item.y >= h.y && item.y <= h.y + h.h) {
+          this.#furniture.set(item.id, {
+            ...item,
+            x: Math.round(item.x + hallDx),
+            y: Math.round(item.y + hallDy),
+          });
+          moved = true;
+        }
+      }
+    }
+
+    if (moved) {
+      this.#persist();
+    }
+    return moved;
   }
 
   pinThread(hostId: string, threadId: string): void {
