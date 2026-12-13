@@ -44,9 +44,9 @@ export class RoomClient {
       }
     });
 
-    ws.addEventListener("close", () => {
+    ws.addEventListener("close", (event) => {
       this.#callbacks.onClose();
-      if (!this.#closedManually) {
+      if (!this.#closedManually && event.code !== 4000) {
         this.#reconnectTimer = window.setTimeout(() => this.#open(), 1500);
       }
     });

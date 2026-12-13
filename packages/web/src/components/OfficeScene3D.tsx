@@ -685,9 +685,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const activeIds = new Set<string>();
       for (const avatar of store.values()) {
         activeIds.add(avatar.id);
+        const isSelf = avatar.id === selfId;
         const existing = rigs.get(avatar.id);
         if (!existing) {
-          const isSelf = avatar.id === selfId;
           const created = createPlayerRig(avatar, isSelf, shadowTex);
           scene.add(created.root);
           rigs.set(avatar.id, created);
@@ -695,9 +695,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const el = document.createElement("div");
             el.className = `world-tag world-tag-player ${isSelf ? "is-self" : ""}`;
             el.textContent = avatar.name;
-            if (!isSelf) {
-              el.style.color = avatar.color;
-            }
+            el.style.color = isSelf ? "" : avatar.color;
             layer.appendChild(el);
             playerLabelElsRef.current.set(avatar.id, el);
           }
@@ -705,6 +703,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           existing.targetX = toWorldX(avatar.x);
           existing.targetZ = toWorldZ(avatar.y);
           existing.pttRing.visible = avatar.holdingPtt;
+          const ringMat = existing.selfRing.material as THREE.MeshBasicMaterial;
+          ringMat.opacity = isSelf ? 0.72 : 0.22;
+          const el = playerLabelElsRef.current.get(avatar.id);
+          if (el) {
+            el.className = `world-tag world-tag-player ${isSelf ? "is-self" : ""}`;
+            el.style.color = isSelf ? "" : avatar.color;
+          }
         }
 
         if (avatar.id === selfId) {

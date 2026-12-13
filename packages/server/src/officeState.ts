@@ -74,6 +74,15 @@ export class OfficeState {
     return this.#layout.zones.find((z) => z.id === zoneId) ?? null;
   }
 
+  findAvatarIdByExternalUserId(externalUserId: string): string | null {
+    for (const [avatarId, extId] of this.#externalIdByAvatar) {
+      if (extId === externalUserId) {
+        return avatarId;
+      }
+    }
+    return null;
+  }
+
   addAvatar(options: {
     id: string;
     name: string;

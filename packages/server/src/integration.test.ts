@@ -720,5 +720,11 @@ describe("t3-office end-to-end integration", () => {
     expect(restoredCarol?.x).toBe(310);
     expect(restoredCarol?.y).toBe(460);
     expect(restoredCarol?.facing).toBe("right");
+
+    const carol3 = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => carol3.close());
+    carol3.send({ type: "join", name: "Carol", externalUserId: "discord-user-42" });
+    const carolWelcome3 = await carol3.waitFor("welcome");
+    expect(carolWelcome3.avatars.filter((a) => a.name === "Carol")).toHaveLength(1);
   });
 });

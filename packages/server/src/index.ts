@@ -366,6 +366,20 @@ export async function startOfficeServer(
     markJoined: () => void,
   ): Promise<void> {
     if (msg.type === "join") {
+      if (msg.externalUserId) {
+        const prevId = office.findAvatarIdByExternalUserId(msg.externalUserId);
+        if (prevId && prevId !== clientId) {
+          voiceRouter.abortSession(prevId);
+          if (office.removeAvatar(prevId)) {
+            broadcast({ type: "avatar_left", avatarId: prevId });
+          }
+          const prevWs = clients.get(prevId);
+          clients.delete(prevId);
+          if (prevWs && prevWs.readyState === WebSocket.OPEN) {
+            prevWs.close(4000, "Superseded by another session");
+          }
+        }
+      }
       const avatar = office.addAvatar({
         id: clientId,
         name: msg.name,
