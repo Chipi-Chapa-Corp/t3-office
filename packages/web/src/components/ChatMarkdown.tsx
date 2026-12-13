@@ -3,6 +3,7 @@ import { ArrowUpRight, Check, Copy, Download, FileText, Film, Maximize2, Music }
 import type { T3AttachmentKind } from "@t3-office/protocol";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { withBasePath } from "../lib/appUrl.ts";
 
 export interface ChatMarkdownProps {
   readonly text: string;
@@ -39,27 +40,26 @@ export function resolveMediaSrc(
     src.startsWith("http://") ||
     src.startsWith("https://") ||
     src.startsWith("data:") ||
-    src.startsWith("/api/hosts/")
+    src.startsWith("/api/hosts/") ||
+    src.startsWith("/.proxy/")
   ) {
-    return src;
+    return withBasePath(src);
   }
   if (!hostId) {
     return src;
   }
-  if (src.startsWith("/api/") || src.startsWith("/assets/")) {
-    return `/api/hosts/${encodeURIComponent(hostId)}/asset?path=${encodeURIComponent(src)}`;
-  }
+  const endpoint = withBasePath(`/api/hosts/${encodeURIComponent(hostId)}/asset`);
   const normalizedPath = src.startsWith("file://")
     ? decodeURIComponent(src.slice("file://".length))
     : src;
-  if (threadId) {
+  if (threadId && !src.startsWith("/api/") && !src.startsWith("/assets/")) {
     const params = new URLSearchParams({
       threadId,
       mediaPath: normalizedPath,
     });
-    return `/api/hosts/${encodeURIComponent(hostId)}/asset?${params.toString()}`;
+    return `${endpoint}?${params.toString()}`;
   }
-  return `/api/hosts/${encodeURIComponent(hostId)}/asset?path=${encodeURIComponent(normalizedPath)}`;
+  return `${endpoint}?path=${encodeURIComponent(normalizedPath)}`;
 }
 
 function CodeBlock({ language, code }: { readonly language: string | null; readonly code: string }) {
@@ -89,7 +89,7 @@ function CodeBlock({ language, code }: { readonly language: string | null; reado
 
 export function MediaCard({
   kind,
-  url,
+  url: source,
   name,
   mimeType,
   onOpenLightbox,
@@ -100,6 +100,7 @@ export function MediaCard({
   readonly mimeType?: string;
   readonly onOpenLightbox: ChatMarkdownProps["onOpenLightbox"];
 }) {
+  const url = withBasePath(source);
   if (kind === "file") {
     return (
       <a className="media-card media-file-card" href={url} download target="_blank" rel="noreferrer">
@@ -168,7 +169,7 @@ export function MediaCard({
 const MARKDOWN_COMPONENTS: Components = {
   a({ href = "", children }) {
     const { hostId, threadId } = useMedia();
-    const resolved = href.startsWith("file://") ? resolveMediaSrc(href, hostId, threadId) : href;
+    const resolved = href.startsWith("file://") ? resolveMediaSrc(href, hostId, threadId) : withBasePath(href);
     return (
       <a href={resolved} target="_blank" rel="noreferrer" className="md-link">
         {children}

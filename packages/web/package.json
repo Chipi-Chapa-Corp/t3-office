@@ -6,10 +6,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build --base=./",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@discord/embedded-app-sdk": "^2.5.0",
     "@t3-office/protocol": "workspace:*",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",

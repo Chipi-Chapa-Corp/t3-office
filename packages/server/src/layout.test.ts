@@ -178,5 +178,25 @@ describe("buildOfficeLayout & spatial proximity", () => {
     const smallTopRoom = baseLayout.rooms.find((r) => r.threadId === "big-thread")!;
     expect(bigRoom.rect.y + bigRoom.rect.h).toBe(smallTopRoom.rect.y + smallTopRoom.rect.h);
     expect(bigRoom.rect.y).toBeLessThan(smallTopRoom.rect.y);
+
+    const hugeSubs = Array.from({ length: 14 }, (_, i) => ({
+      id: `huge-${i}`,
+      parentThreadId: "big-thread",
+      childThreadId: `huge-child-${i}`,
+      title: `Worker ${i + 1}`,
+      role: "Subagent",
+      status: "running" as const,
+      provider: "claude" as const,
+      writable: true,
+      lastActivity: null,
+    }));
+    const hugeLayout = buildOfficeLayout([
+      { ...bigThread, subagents: hugeSubs },
+      sampleThreads[1]!,
+    ]);
+    expect(hugeLayout.hallwayRect.y).toBe(baseLayout.hallwayRect.y);
+    const hugeTopRoom = hugeLayout.rooms.find((r) => r.threadId === "big-thread")!;
+    expect(hugeTopRoom.rect.y + hugeTopRoom.rect.h).toBe(smallTopRoom.rect.y + smallTopRoom.rect.h);
+    expect(hugeTopRoom.rect.y).toBeLessThan(bigRoom.rect.y);
   });
 });

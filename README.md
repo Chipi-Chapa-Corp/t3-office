@@ -59,6 +59,12 @@ PORT=4100 pnpm --filter @t3-office/server start
 
 The server serves the built frontend, `/ws/room`, `/ws/tunnel`, `/api/hosts/:hostId/asset`, and `/api/tts/:clipId` on one port.
 
+## Discord Activity Setup
+
+1. Enable Activities for your app in the [Discord Developer Portal](https://discord.com/developers/applications) and set the office server's `DISCORD_CLIENT_ID` to its application ID.
+2. Set `DISCORD_CLIENT_SECRET` on the server only, then build and start the single-port deployment above. Use an isolated demo office for public tests. Discord sign-in supplies an avatar identity and does not restrict access to the room or connected T3 hosts.
+3. Under **Activities → URL Mappings**, map `/` to your public HTTPS host or tunnel with WebSocket support. Launch the Activity in a voice channel. Speaking indicators require [`rpc.voice.read`](https://docs.discord.com/developers/developer-tools/embedded-app-sdk#speaking_start).
+
 ## Packages
 
 - `packages/protocol` — Zod-validated schemas for office state, T3 entities, tunnel frames, and transport-agnostic voice/identity interfaces

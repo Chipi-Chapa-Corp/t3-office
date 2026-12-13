@@ -16,8 +16,11 @@ import { HostStore } from "./hostStore.ts";
 import { OfficeState } from "./officeState.ts";
 import { TunnelHub } from "./tunnelHub.ts";
 import { VoiceRouter } from "./voiceRouter.ts";
+import { createDiscordConfig, exchangeDiscordCode, readDiscordCode } from "./discord/oauth.ts";
 
 export interface OfficeServerOptions {
+  readonly discordClientId?: string;
+  readonly discordClientSecret?: string;
   readonly port: number;
   readonly host?: string;
   readonly roomName?: string;
@@ -61,6 +64,7 @@ export async function startOfficeServer(
   options: OfficeServerOptions,
 ): Promise<RunningOfficeServer> {
   const roomName = options.roomName ?? "T3 Office";
+  const discord = createDiscordConfig(options.discordClientId, options.discordClientSecret);
   const hosts = new HostRegistry(
     options.stateFile ? new HostStore(options.stateFile) : null,
     { pinAllByDefault: options.pinAllByDefault ?? Boolean(options.demoMode) },
@@ -188,6 +192,28 @@ export async function startOfficeServer(
   async function handleHttp(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
 
+    if (url.pathname === "/api/discord/config" || url.pathname === "/api/discord/token") {
+      const sendJson = (status: number, body: object) => {
+        res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+        res.end(JSON.stringify(body));
+      };
+      const config = url.pathname === "/api/discord/config";
+      const method = config ? "GET" : "POST";
+      if (req.method !== method) {
+        res.setHeader("Allow", method);
+        return sendJson(405, { error: "Method not allowed" });
+      }
+      if (config) return sendJson(200, { enabled: Boolean(discord), clientId: discord?.clientId ?? null });
+      if (!discord) return sendJson(503, { error: "Discord is not configured" });
+      const code = await readDiscordCode(req);
+      if (!code) return sendJson(400, { error: "Missing or invalid authorization code" });
+      try {
+        return sendJson(200, await exchangeDiscordCode({ ...discord, code }));
+      } catch {
+        return sendJson(502, { error: "Discord token exchange failed" });
+      }
+    }
+
     if (url.pathname === "/api/health") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(
@@ -286,6 +312,9 @@ export async function startOfficeServer(
           : path.join(staticDir, "index.html");
       if (fs.existsSync(filePath)) {
         const ext = path.extname(filePath);
+        if (ext === ".html") {
+          res.setHeader("Content-Security-Policy", "frame-ancestors 'self' https://discord.com https://*.discordsays.com");
+        }
         res.writeHead(200, { "Content-Type": MIME_BY_EXT[ext] ?? "application/octet-stream" });
         fs.createReadStream(filePath).pipe(res);
         return;

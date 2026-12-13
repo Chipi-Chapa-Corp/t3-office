@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { FurnitureKind } from "@t3-office/protocol";
+import { withBasePath } from "./appUrl.ts";
 
 export type ModelKey =
   | "player"
@@ -68,7 +69,7 @@ export function preloadOfficeModels(): Promise<void> {
   preloadPromise = Promise.all(
     ALL_MODEL_KEYS.map(async (key) => {
       try {
-        const gltf = await loader.loadAsync(`/models/${key}.glb`);
+        const gltf = await loader.loadAsync(withBasePath(`/models/${key}.glb`));
         prototypeCache.set(key, configurePrototype(gltf.scene));
         loadedCount += 1;
       } catch {
@@ -206,11 +207,11 @@ export function getPbrTextureSet(
     return tex;
   };
 
-  const map = configure(textureLoader.load(`/textures/${name}_color.png`), true);
-  const normalMap = configure(textureLoader.load(`/textures/${name}_normal.png`), false);
-  const roughnessMap = hasRoughness
-    ? configure(textureLoader.load(`/textures/${name}_rough.png`), false)
-    : undefined;
+  const load = (kind: "color" | "normal" | "rough") =>
+    configure(textureLoader.load(withBasePath(`/textures/${name}_${kind}.png`)), kind === "color");
+  const map = load("color");
+  const normalMap = load("normal");
+  const roughnessMap = hasRoughness ? load("rough") : undefined;
 
   const set: PbrTextureSet = { map, normalMap, roughnessMap };
   textureSetCache.set(name, set);

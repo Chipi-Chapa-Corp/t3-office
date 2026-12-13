@@ -18,7 +18,7 @@ const MARGIN_X = 72;
 const MARGIN_Y = 64;
 const HALLWAY_HEIGHT = 152;
 const HALLWAY_GAP = 24;
-const FIXED_HALLWAY_Y = 820;
+const FIXED_HALLWAY_Y = 2000;
 const DOOR_WIDTH = 90;
 
 const ACCENT_PALETTE = [
@@ -96,7 +96,7 @@ export function buildOfficeLayout(
     }
   }
 
-  const hallwayY = Math.max(FIXED_HALLWAY_Y, MARGIN_Y + maxTopHeight + HALLWAY_GAP);
+  const hallwayY = FIXED_HALLWAY_Y;
   const bottomRowY = hallwayY + HALLWAY_HEIGHT + HALLWAY_GAP;
 
   let topCursorX = MARGIN_X;

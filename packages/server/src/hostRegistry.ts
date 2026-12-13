@@ -218,27 +218,19 @@ export class HostRegistry {
           matchedRoom = true;
           const nextRoom = nextRoomById.get(prevRoom.id);
           if (nextRoom) {
-            const doorOnBottom = prevRoom.doorRect.y > r.y + r.h / 2;
-            const prevAnchorY = doorOnBottom ? r.y + r.h : r.y;
-            const nextAnchorY = doorOnBottom
-              ? nextRoom.rect.y + nextRoom.rect.h
-              : nextRoom.rect.y;
-            const dx = nextRoom.rect.x - r.x;
-            const dy = nextAnchorY - prevAnchorY;
-            if (dx !== 0 || dy !== 0) {
-              const pad = 18;
-              const nx = Math.round(
-                Math.max(
-                  nextRoom.rect.x + pad,
-                  Math.min(nextRoom.rect.x + nextRoom.rect.w - pad, item.x + dx),
-                ),
-              );
-              const ny = Math.round(
-                Math.max(
-                  nextRoom.rect.y + pad,
-                  Math.min(nextRoom.rect.y + nextRoom.rect.h - pad, item.y + dy),
-                ),
-              );
+            const nr = nextRoom.rect;
+            const closerToRight = item.x - r.x > r.w / 2;
+            const closerToBottom = item.y - r.y > r.h / 2;
+            const targetX = closerToRight
+              ? nr.x + nr.w - (r.x + r.w - item.x)
+              : nr.x + (item.x - r.x);
+            const targetY = closerToBottom
+              ? nr.y + nr.h - (r.y + r.h - item.y)
+              : nr.y + (item.y - r.y);
+            const pad = 18;
+            const nx = Math.round(Math.max(nr.x + pad, Math.min(nr.x + nr.w - pad, targetX)));
+            const ny = Math.round(Math.max(nr.y + pad, Math.min(nr.y + nr.h - pad, targetY)));
+            if (nx !== item.x || ny !== item.y) {
               this.#furniture.set(item.id, { ...item, x: nx, y: ny });
               moved = true;
             }

@@ -3,6 +3,7 @@ import {
   type ClientMessage,
   type ServerMessage,
 } from "@t3-office/protocol";
+import { buildWsUrl } from "./appUrl.ts";
 
 export interface RoomClientCallbacks {
   onOpen(): void;
@@ -26,9 +27,7 @@ export class RoomClient {
   }
 
   #open(): void {
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${protocol}//${window.location.host}/ws/room`;
-    const ws = new WebSocket(wsUrl);
+    const ws = new WebSocket(buildWsUrl("/ws/room"));
     ws.binaryType = "arraybuffer";
     this.#ws = ws;
 

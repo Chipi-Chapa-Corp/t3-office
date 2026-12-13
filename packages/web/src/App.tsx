@@ -34,6 +34,8 @@ import { OfficeScene3D, type SmokePuffEvent } from "./components/OfficeScene3D.t
 import { AvatarStore } from "./lib/avatarStore.ts";
 import { FURNITURE_CATALOG, getFurnitureThumbnailsAsync } from "./lib/furniture3d.ts";
 import { BrowserIdentityProvider } from "./lib/identity.ts";
+import { withBasePath } from "./lib/appUrl.ts";
+import { getDiscordActivity } from "./lib/discordActivity.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { preloadOfficeModels } from "./lib/modelLoader.ts";
 import { RoomClient } from "./lib/roomClient.ts";
@@ -119,6 +121,7 @@ export function App() {
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
   const [identityReady, setIdentityReady] = useState(false);
+  const [identityFailed, setIdentityFailed] = useState(false);
   const [identity, setIdentity] = useState<RoomIdentity | null>(null);
   const [nameInput, setNameInput] = useState("");
   const [selfId, setSelfId] = useState<string | null>(null);
@@ -170,6 +173,7 @@ export function App() {
   const typingActiveRef = useRef(false);
   const speakingTimerRef = useRef<number | null>(null);
   const speakingActiveRef = useRef(false);
+  const discordSpeakingRef = useRef(false);
   const sentExpressingRef = useRef(false);
   const lastShoutSoundRef = useRef(0);
   const voiceBaseDraftRef = useRef("");
@@ -202,7 +206,7 @@ export function App() {
         setNameInput(id.displayName);
       }
       setIdentityReady(true);
-    });
+    }).catch(() => setIdentityFailed(true));
   }, []);
 
   useEffect(() => {
@@ -285,7 +289,7 @@ export function App() {
           speakingTimerRef.current = null;
         }
         speakingActiveRef.current = false;
-        setIsSelfSpeaking(false);
+        setIsSelfSpeaking(discordSpeakingRef.current);
         sentExpressingRef.current = false;
       },
       onMessage: (msg) => {
@@ -394,7 +398,7 @@ export function App() {
           return;
         }
         if (msg.type === "tts_ready") {
-          const audio = new Audio(msg.audioUrl);
+          const audio = new Audio(withBasePath(msg.audioUrl));
           void audio.play();
           return;
         }
@@ -450,12 +454,31 @@ export function App() {
   );
 
   const syncExpressingState = useCallback(() => {
-    const active = typingActiveRef.current || speakingActiveRef.current;
+    const speaking = speakingActiveRef.current || discordSpeakingRef.current;
+    setIsSelfSpeaking(speaking);
+    const active = typingActiveRef.current || speaking;
     if (active !== sentExpressingRef.current) {
       sentExpressingRef.current = active;
       clientRef.current?.send({ type: "typing_state", typing: active });
     }
   }, []);
+
+  useEffect(() => {
+    if (!joined) return;
+    let disposed = false;
+    let unsubscribe: (() => void) | undefined;
+    void getDiscordActivity().then((activity) => {
+      if (disposed || !activity) return;
+      unsubscribe = activity.onSelfSpeakingChange((speaking) => {
+        discordSpeakingRef.current = speaking;
+        syncExpressingState();
+      });
+    });
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
+  }, [joined, syncExpressingState]);
 
   const stopTypingState = useCallback(() => {
     if (typingTimerRef.current !== null) {
@@ -476,7 +499,6 @@ export function App() {
     }
     if (speakingActiveRef.current) {
       speakingActiveRef.current = false;
-      setIsSelfSpeaking(false);
       syncExpressingState();
     }
   }, [syncExpressingState]);
@@ -671,7 +693,6 @@ export function App() {
         if (rms > 0.018) {
           if (!speakingActiveRef.current) {
             speakingActiveRef.current = true;
-            setIsSelfSpeaking(true);
             syncExpressingState();
           }
           if (speakingTimerRef.current !== null) {
@@ -680,7 +701,6 @@ export function App() {
           speakingTimerRef.current = window.setTimeout(() => {
             speakingTimerRef.current = null;
             speakingActiveRef.current = false;
-            setIsSelfSpeaking(false);
             syncExpressingState();
           }, 320);
         }
@@ -1126,6 +1146,14 @@ export function App() {
         </aside>
       </div>
 
+      {identityFailed && (
+        <div className="join-overlay">
+          <div className="modal" role="alert">
+            Sign-in failed. Check the office configuration and try again.
+            <button className="btn primary" onClick={() => window.location.reload()}>Retry</button>
+          </div>
+        </div>
+      )}
       {identityReady && !joined && (!identity || identity.displayName.trim().length === 0) && (
         <div className="join-overlay">
           <form className="modal" onSubmit={handleJoin}>

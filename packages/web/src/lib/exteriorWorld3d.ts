@@ -118,10 +118,12 @@ export function buildExteriorWorld(
   totalW: number,
   totalD: number,
   anisotropy: number,
+  centerX = totalW / 2,
+  centerZ = totalD / 2,
 ): BuiltExteriorWorld {
   const root = new THREE.Group();
-  const cx = totalW / 2;
-  const cz = totalD / 2;
+  const cx = centerX;
+  const cz = centerZ;
   const groundY = -0.36;
 
   const grassPbr = getPbrTextureSet("park_grass", anisotropy, false);

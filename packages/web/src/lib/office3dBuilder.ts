@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { OfficeLayout, OfficeZone, T3ThreadStatus } from "@t3-office/protocol";
+import type { OfficeLayout, OfficeRoom, OfficeZone, T3ThreadStatus } from "@t3-office/protocol";
 import { type BuiltExteriorWorld, buildExteriorWorld } from "./exteriorWorld3d.ts";
 import {
   type ModelKey,
@@ -94,8 +94,6 @@ export interface AnimatedAgentRig {
   readonly rightArm: THREE.Object3D | null;
   readonly brandEmblem: THREE.Object3D | null;
   readonly monitorMaterials: THREE.MeshStandardMaterial[];
-  readonly workHalo: THREE.Group | null;
-  readonly doneRing: THREE.Mesh | null;
   readonly floorGlowMat: THREE.MeshBasicMaterial;
   readonly borderGlowMat: THREE.MeshBasicMaterial;
   readonly trimGlowMat: THREE.MeshStandardMaterial | null;
@@ -111,13 +109,37 @@ export interface ZoneHighlightMats {
   readonly trim: THREE.MeshStandardMaterial | null;
 }
 
+export interface WorldBounds {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+  readonly centerX: number;
+  readonly centerZ: number;
+}
+
 export interface BuiltOfficeWorld {
   readonly root: THREE.Group;
   readonly exterior: BuiltExteriorWorld;
+  readonly bounds: WorldBounds;
   readonly agentRigs: AnimatedAgentRig[];
   readonly newRoomSpinner: THREE.Group;
   readonly zoneHighlights: Map<string, ZoneHighlightMats>;
   readonly labels: WorldLabelAnchor[];
+  dispose(): void;
+}
+
+export interface DissolvingRoomSnapshot {
+  readonly root: THREE.Group;
+  readonly materials: Array<{ readonly mat: THREE.Material; readonly baseOpacity: number }>;
+  readonly agents: Array<{
+    readonly mesh: THREE.Group;
+    readonly brand: AgentBrand;
+    readonly worldX: number;
+    readonly worldZ: number;
+    readonly baseY: number;
+    readonly isMain: boolean;
+  }>;
   dispose(): void;
 }
 
@@ -538,48 +560,6 @@ function buildWorkstation(
 
   group.add(agentRoot);
 
-  const isWorking =
-    zone.status === "running" || zone.status === "starting" || zone.status === "preparing";
-  const workHalo = new THREE.Group();
-  workHalo.position.set(0, 2.08, seatZ);
-  workHalo.visible = isWorking;
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.4, 0.028, 8, 22),
-    new THREE.MeshStandardMaterial({
-      color: brandAccentHex,
-      emissive: brandAccentHex,
-      emissiveIntensity: 1.5,
-    }),
-  );
-  ring.rotation.x = Math.PI / 2;
-  workHalo.add(ring);
-  const orbGeo = new THREE.SphereGeometry(0.055, 8, 8);
-  const orbMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    emissive: brandAccentHex,
-    emissiveIntensity: 1.8,
-  });
-  for (let k = 0; k < 3; k += 1) {
-    const angle = (k / 3) * Math.PI * 2;
-    const orb = new THREE.Mesh(orbGeo, orbMat);
-    orb.position.set(Math.cos(angle) * 0.44, 0.04, Math.sin(angle) * 0.44);
-    workHalo.add(orb);
-  }
-  group.add(workHalo);
-
-  const doneRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.38, 0.032, 8, 22),
-    new THREE.MeshStandardMaterial({
-      color: 0x34d399,
-      emissive: 0x10b981,
-      emissiveIntensity: 1.35,
-    }),
-  );
-  doneRing.rotation.x = Math.PI / 2;
-  doneRing.position.set(0, 2.02, seatZ);
-  doneRing.visible = zone.status === "completed";
-  group.add(doneRing);
-
   if (!isMain) {
     const shortTitle = zone.label.length > 20 ? `${zone.label.slice(0, 19)}…` : zone.label;
     labels.push({
@@ -614,8 +594,6 @@ function buildWorkstation(
       rightArm,
       brandEmblem,
       monitorMaterials,
-      workHalo,
-      doneRing,
       floorGlowMat,
       borderGlowMat,
       trimGlowMat,
@@ -668,17 +646,34 @@ export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): Bui
   const oakPbr = getPbrTextureSet("oak_herringbone", maxAnisotropy, true);
   const terrazzoPbr = getPbrTextureSet("hallway_terrazzo", maxAnisotropy, true);
 
-  const totalW = layout.width * WORLD_SCALE;
-  const totalD = layout.height * WORLD_SCALE;
+  let bMinX = toWorldX(layout.hallwayRect.x);
+  let bMaxX = toWorldX(
+    Math.max(
+      layout.hallwayRect.x + layout.hallwayRect.w,
+      layout.newRoomDoor.rect.x + layout.newRoomDoor.rect.w,
+    ),
+  );
+  let bMinZ = toWorldZ(layout.hallwayRect.y);
+  let bMaxZ = toWorldZ(layout.hallwayRect.y + layout.hallwayRect.h);
+  for (const room of layout.rooms) {
+    bMinX = Math.min(bMinX, toWorldX(room.rect.x));
+    bMaxX = Math.max(bMaxX, toWorldX(room.rect.x + room.rect.w));
+    bMinZ = Math.min(bMinZ, toWorldZ(room.rect.y));
+    bMaxZ = Math.max(bMaxZ, toWorldZ(room.rect.y + room.rect.h));
+  }
+  const occW = Math.max(8, bMaxX - bMinX);
+  const occD = Math.max(8, bMaxZ - bMinZ);
+  const occCX = (bMinX + bMaxX) / 2;
+  const occCZ = (bMinZ + bMaxZ) / 2;
 
-  const exterior = buildExteriorWorld(totalW, totalD, maxAnisotropy);
+  const exterior = buildExteriorWorld(occW, occD, maxAnisotropy, occCX, occCZ);
   root.add(exterior.root);
 
   const plinth = new THREE.Mesh(
-    new THREE.BoxGeometry(totalW + 2.6, 0.34, totalD + 2.6),
+    new THREE.BoxGeometry(occW + 2.6, 0.34, occD + 2.6),
     new THREE.MeshStandardMaterial({ color: 0x16181f, roughness: 0.65 }),
   );
-  plinth.position.set(totalW / 2, -0.23, totalD / 2);
+  plinth.position.set(occCX, -0.23, occCZ);
   plinth.receiveShadow = true;
   root.add(plinth);
 
@@ -968,12 +963,161 @@ export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): Bui
   return {
     root,
     exterior,
+    bounds: {
+      minX: bMinX,
+      maxX: bMaxX,
+      minZ: bMinZ,
+      maxZ: bMaxZ,
+      centerX: occCX,
+      centerZ: occCZ,
+    },
     agentRigs,
     newRoomSpinner,
     zoneHighlights,
     labels,
     dispose() {
       exterior.dispose();
+      disposeObjectSafe(root);
+    },
+  };
+}
+
+export function buildDissolvingRoomSnapshot(
+  room: OfficeRoom,
+  zones: readonly OfficeZone[],
+  maxAnisotropy = 8,
+): DissolvingRoomSnapshot {
+  const root = new THREE.Group();
+  const oakPbr = getPbrTextureSet("oak_herringbone", maxAnisotropy, true);
+
+  const rw = room.rect.w * WORLD_SCALE;
+  const rd = room.rect.h * WORLD_SCALE;
+  const rx = toWorldX(room.rect.x);
+  const rz = toWorldZ(room.rect.y);
+
+  const floorGeo = new THREE.BoxGeometry(rw, 0.084, rd);
+  scaleBoxTopUVs(floorGeo, 3.6, 3.6);
+  const floor = new THREE.Mesh(
+    floorGeo,
+    new THREE.MeshStandardMaterial({
+      map: oakPbr.map,
+      normalMap: oakPbr.normalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: oakPbr.roughnessMap,
+      roughness: 0.68,
+      metalness: 0.04,
+      transparent: true,
+      opacity: 1,
+    }),
+  );
+  floor.position.set(rx + rw / 2, -0.038, rz + rd / 2);
+  root.add(floor);
+
+  const baseSpecs: WallBoxSpec[] = [];
+  const capSpecs: WallBoxSpec[] = [];
+  const glassSpecs: WallBoxSpec[] = [];
+  const mullionSpecs: WallBoxSpec[] = [];
+  const t = 0.14;
+  const lowH = 0.46;
+  const glassH = 1.54;
+  const totalH = lowH + glassH;
+
+  const pushSeg = (cx: number, cz: number, sx: number, sz: number) => {
+    if (sx <= 0.05 && sz <= 0.05) return;
+    baseSpecs.push({ x: cx, y: lowH / 2, z: cz, sx, sy: lowH, sz });
+    capSpecs.push({ x: cx, y: lowH + 0.022, z: cz, sx: sx + 0.03, sy: 0.044, sz: sz + 0.03 });
+    glassSpecs.push({ x: cx, y: lowH + glassH / 2, z: cz, sx: sx * 0.96, sy: glassH, sz: sz * 0.96 });
+    mullionSpecs.push({ x: cx, y: totalH + 0.04, z: cz, sx: sx + 0.02, sy: 0.08, sz: sz + 0.02 });
+  };
+
+  const doorOnBottom = room.doorRect.y > room.rect.y + room.rect.h / 2;
+  const doorLeft = toWorldX(room.doorRect.x);
+  const doorW = room.doorRect.w * WORLD_SCALE;
+  const doorRight = doorLeft + doorW;
+  const left = rx;
+  const right = rx + rw;
+  const top = rz;
+  const bottom = rz + rd;
+
+  pushSeg(left, top + rd / 2, t, rd);
+  pushSeg(right, top + rd / 2, t, rd);
+  if (doorOnBottom) {
+    pushSeg(left + rw / 2, top, rw, t);
+    const s1 = Math.max(0, doorLeft - left);
+    const s2 = Math.max(0, right - doorRight);
+    if (s1 > 0.1) pushSeg(left + s1 / 2, bottom, s1, t);
+    if (s2 > 0.1) pushSeg(doorRight + s2 / 2, bottom, s2, t);
+  } else {
+    pushSeg(left + rw / 2, bottom, rw, t);
+    const s1 = Math.max(0, doorLeft - left);
+    const s2 = Math.max(0, right - doorRight);
+    if (s1 > 0.1) pushSeg(left + s1 / 2, top, s1, t);
+    if (s2 > 0.1) pushSeg(doorRight + s2 / 2, top, s2, t);
+  }
+
+  for (const inst of [
+    buildInstancedBoxes(baseSpecs, new THREE.MeshStandardMaterial({ color: 0x1d1f27, roughness: 0.54, transparent: true, opacity: 1 }), false, false),
+    buildInstancedBoxes(capSpecs, new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.42, transparent: true, opacity: 1 }), false, false),
+    buildInstancedBoxes(glassSpecs, new THREE.MeshStandardMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.16, depthWrite: false }), false, false),
+    buildInstancedBoxes(mullionSpecs, new THREE.MeshStandardMaterial({ color: 0x13141a, metalness: 0.7, roughness: 0.28, transparent: true, opacity: 1 }), false, false),
+  ]) {
+    if (inst) root.add(inst);
+  }
+
+  const sharedMats = {
+    slatFeltMat: new THREE.MeshStandardMaterial({ color: 0x101116, roughness: 0.94, transparent: true, opacity: 1 }),
+    slatWoodMat: new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.46, transparent: true, opacity: 1 }),
+    cubicleBackMat: new THREE.MeshStandardMaterial({ color: 0x252832, roughness: 0.86, transparent: true, opacity: 1 }),
+    deskFallbackMat: new THREE.MeshStandardMaterial({ color: 0x8c5e3a, roughness: 0.4, transparent: true, opacity: 1 }),
+    metalDarkMat: new THREE.MeshStandardMaterial({ color: 0x18181c, metalness: 0.7, roughness: 0.28, transparent: true, opacity: 1 }),
+  };
+
+  const agents: DissolvingRoomSnapshot["agents"] = [];
+  const unusedLabels: WorldLabelAnchor[] = [];
+  for (const zone of zones) {
+    if (zone.kind !== "main_desk" && zone.kind !== "cubicle") continue;
+    const isMain = zone.kind === "main_desk";
+    const { group, rig } = buildWorkstation(zone, isMain, maxAnisotropy, unusedLabels, sharedMats);
+    group.remove(rig.root);
+    root.add(group);
+    const agentGroup = new THREE.Group();
+    const model = cloneModel(`agent-${rig.brand}`, { cloneMaterials: true }) ?? createFallbackAgentMesh(rig.brand);
+    agentGroup.add(model);
+    agentGroup.scale.setScalar(isMain ? 1.12 : 0.96);
+    agentGroup.position.set(rig.worldX, rig.baseY, rig.worldZ);
+    agentGroup.rotation.y = rig.baseRotY;
+    agents.push({
+      mesh: agentGroup,
+      brand: rig.brand,
+      worldX: rig.worldX,
+      worldZ: rig.worldZ,
+      baseY: rig.baseY,
+      isMain,
+    });
+  }
+
+  const seenMats = new Set<THREE.Material>();
+  const materials: Array<{ readonly mat: THREE.Material; readonly baseOpacity: number }> = [];
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const clonedList = list.map((m) => (obj.userData.sharedMaterial ? m.clone() : m));
+    obj.userData.sharedMaterial = false;
+    obj.material = Array.isArray(obj.material) ? clonedList : clonedList[0]!;
+    for (const mat of clonedList) {
+      if (seenMats.has(mat)) continue;
+      seenMats.add(mat);
+      const baseOpacity = mat.transparent ? mat.opacity : 1;
+      mat.transparent = true;
+      materials.push({ mat, baseOpacity });
+    }
+  });
+
+  return {
+    root,
+    materials,
+    agents,
+    dispose() {
       disposeObjectSafe(root);
     },
   };
