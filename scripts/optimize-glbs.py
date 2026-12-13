@@ -1,0 +1,114 @@
+import os
+import sys
+import bpy
+
+MODELS_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "packages",
+    "web",
+    "public",
+    "models",
+)
+
+TARGETS = {
+    "player.glb": 0.22,
+    "agent-claude.glb": 0.45,
+    "agent-codex.glb": 0.28,
+    "agent-gemini.glb": 0.42,
+    "agent-generic.glb": 0.36,
+    "desk.glb": 0.24,
+    "monitor.glb": 0.25,
+    "ergo-chair.glb": 0.12,
+    "exterior/tree_oak.glb": 0.13,
+    "exterior/tree_pine.glb": 0.12,
+    "exterior/bush.glb": 0.14,
+    "exterior/car.glb": 0.22,
+    "exterior/bench.glb": 0.16,
+    "exterior/lamp_post.glb": 0.24,
+    "furniture/sofa.glb": 0.14,
+    "furniture/armchair.glb": 0.15,
+    "furniture/beanbag.glb": 0.18,
+    "furniture/coffee_table.glb": 0.26,
+    "furniture/bookshelf.glb": 0.20,
+    "furniture/plant.glb": 0.26,
+    "furniture/espresso_bar.glb": 0.24,
+    "furniture/arcade.glb": 0.24,
+    "furniture/floor_lamp.glb": 0.26,
+    "furniture/whiteboard.glb": 0.28,
+}
+
+PROTECTED_MAT_SUBSTRINGS = ("monitorscreenmat",)
+
+
+def is_protected_mesh(obj: bpy.types.Object) -> bool:
+    for slot in obj.material_slots:
+        if slot.material and any(k in slot.material.name.lower() for k in PROTECTED_MAT_SUBSTRINGS):
+            return True
+    return False
+
+
+def clear_scene() -> None:
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def optimize_glb(rel_path: str, ratio: float) -> tuple[int, int, int, int]:
+    full_path = os.path.join(MODELS_DIR, rel_path)
+    before_bytes = os.path.getsize(full_path)
+
+    clear_scene()
+    bpy.ops.import_scene.gltf(filepath=full_path)
+
+    before_tris = 0
+    after_tris = 0
+    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+
+    for obj in meshes:
+        mesh = obj.data
+        mesh.calc_loop_triangles()
+        t_count = len(mesh.loop_triangles)
+        before_tris += t_count
+
+        if t_count > 64 and not is_protected_mesh(obj):
+            if obj.data.users > 1:
+                obj.data = obj.data.copy()
+            bpy.context.view_layer.objects.active = obj
+            mod = obj.modifiers.new(name="OptDecimate", type="DECIMATE")
+            mod.decimate_type = "COLLAPSE"
+            mod.ratio = max(ratio, 48.0 / max(1, t_count))
+            mod.use_collapse_triangulate = True
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+
+        obj.data.calc_loop_triangles()
+        after_tris += len(obj.data.loop_triangles)
+
+    bpy.ops.export_scene.gltf(
+        filepath=full_path,
+        export_format="GLB",
+        export_yup=True,
+        export_apply=True,
+        export_texcoords=True,
+        export_normals=True,
+        export_attributes=True,
+        export_materials="EXPORT",
+    )
+    after_bytes = os.path.getsize(full_path)
+    return before_tris, after_tris, before_bytes, after_bytes
+
+
+def main() -> None:
+    tot_bt = tot_at = tot_bb = tot_ab = 0
+    for rel, ratio in TARGETS.items():
+        bt, at, bb, ab = optimize_glb(rel, ratio)
+        tot_bt += bt
+        tot_at += at
+        tot_bb += bb
+        tot_ab += ab
+        print(f"{rel:30s} tris: {bt:6d} -> {at:5d}  size: {bb//1024:4d}KB -> {ab//1024:3d}KB")
+    print(
+        f"TOTAL                          tris: {tot_bt:6d} -> {tot_at:5d} ({tot_bt/max(1,tot_at):.1f}x)  "
+        f"size: {tot_bb//1024:4d}KB -> {tot_ab//1024:4d}KB ({tot_bb/max(1,tot_ab):.1f}x)"
+    )
+
+
+if __name__ == "__main__":
+    main()

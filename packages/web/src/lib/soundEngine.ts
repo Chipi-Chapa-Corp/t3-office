@@ -10,6 +10,7 @@ export class OfficeSoundEngine {
   #murmurFilter: BiquadFilterNode | null = null;
   #murmurStopTimer: number | null = null;
   #noiseBuffer: AudioBuffer | null = null;
+  #whiteNoiseBuffer: AudioBuffer | null = null;
   #visibilityHandler: (() => void) | null = null;
 
   unlock(): void {
@@ -40,6 +41,14 @@ export class OfficeSoundEngine {
       ch[tailIdx] = ch[tailIdx]! * (1 - w) + ch[i]! * w;
     }
     this.#noiseBuffer = buf;
+
+    const wLen = ctx.sampleRate * 2;
+    const wBuf = ctx.createBuffer(1, wLen, ctx.sampleRate);
+    const wCh = wBuf.getChannelData(0);
+    for (let i = 0; i < wLen; i += 1) {
+      wCh[i] = Math.random() * 2 - 1;
+    }
+    this.#whiteNoiseBuffer = wBuf;
 
     const filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
@@ -189,41 +198,20 @@ export class OfficeSoundEngine {
   }
 
   playFootstep(surface: "wood" | "stone"): void {
-    if (this.#muted || !this.#ctx || this.#ctx.state !== "running") return;
     const ctx = this.#ctx;
+    if (this.#muted || document.hidden || !ctx || ctx.state !== "running" || !this.#whiteNoiseBuffer) return;
     const now = ctx.currentTime;
-
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const baseFreq = surface === "wood" ? 260 : 380;
-    const jitter = 0.92 + Math.random() * 0.16;
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(baseFreq * jitter, now);
-    osc.frequency.exponentialRampToValueAtTime(120, now + 0.024);
-
-    gain.gain.setValueAtTime(surface === "wood" ? 0.0065 : 0.005, now);
-    gain.gain.exponentialRampToValueAtTime(0.0002, now + 0.028);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.032);
-
-    if (this.#noiseBuffer) {
-      const n = ctx.createBufferSource();
-      n.buffer = this.#noiseBuffer;
-      const bp = ctx.createBiquadFilter();
-      bp.type = "bandpass";
-      bp.frequency.value = surface === "wood" ? 950 * jitter : 1650 * jitter;
-      bp.Q.value = 2.0;
-      const ng = ctx.createGain();
-      ng.gain.setValueAtTime(0.0045, now);
-      ng.gain.exponentialRampToValueAtTime(0.0002, now + 0.028);
-      n.connect(bp);
-      bp.connect(ng);
-      ng.connect(ctx.destination);
-      n.start(now, Math.random() * 1.5, 0.032);
-    }
+    const jitter = 0.9 + Math.random() * 0.2;
+    this.#playBandpassNoise(
+      ctx,
+      this.#whiteNoiseBuffer,
+      now,
+      0.024,
+      (surface === "wood" ? 360 : 1250) * jitter,
+      1.6,
+      surface === "wood" ? 0.011 : 0.008,
+      0.002,
+    );
   }
 
   playSitSound(): void {
@@ -286,8 +274,17 @@ export class OfficeSoundEngine {
   }
 
   playKeyClick(volume = 1, variant?: "key" | "space" | "enter" | "mouse"): void {
-    if (this.#muted || document.hidden || !this.#ctx || this.#ctx.state !== "running" || volume <= 0.001) return;
     const ctx = this.#ctx;
+    if (
+      this.#muted ||
+      document.hidden ||
+      !ctx ||
+      ctx.state !== "running" ||
+      !this.#whiteNoiseBuffer ||
+      volume <= 0.001
+    ) {
+      return;
+    }
     const now = ctx.currentTime;
     const kind =
       variant ??
@@ -298,57 +295,68 @@ export class OfficeSoundEngine {
           : Math.random() < 0.08
             ? "mouse"
             : "key");
-    const pitch = 0.84 + Math.random() * 0.34;
+    const pitch = 0.85 + Math.random() * 0.3;
 
     if (kind === "mouse") {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(1450 * pitch, now);
-      osc.frequency.exponentialRampToValueAtTime(520, now + 0.014);
-      gain.gain.setValueAtTime(0.036 * volume, now);
-      gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, 0.0005 * volume), now + 0.016);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.018);
+      this.#playBandpassNoise(
+        ctx,
+        this.#whiteNoiseBuffer,
+        now,
+        0.006,
+        5200 * pitch,
+        2.2,
+        0.055 * volume,
+        0.0005,
+      );
+      this.#playBandpassNoise(
+        ctx,
+        this.#whiteNoiseBuffer,
+        now + 0.038,
+        0.005,
+        4100 * pitch,
+        2.0,
+        0.024 * volume,
+        0.0005,
+      );
       return;
     }
 
-    const baseFreq = kind === "space" ? 310 : kind === "enter" ? 390 : 520;
-    const endFreq = kind === "space" ? 95 : kind === "enter" ? 115 : 145;
-    const dur = kind === "space" ? 0.034 : 0.026;
-    const noiseFreq = kind === "space" ? 1650 : kind === "enter" ? 2100 : 2750;
+    const clickFreq = kind === "space" ? 2100 : kind === "enter" ? 2650 : 3200;
+    const bodyFreq = kind === "space" ? 185 : kind === "enter" ? 255 : 340;
+    const bodyDur = kind === "space" ? 0.022 : kind === "enter" ? 0.019 : 0.015;
+    const bodyPeak = (kind === "space" ? 0.12 : kind === "enter" ? 0.105 : 0.085) * volume;
+    const clickPeak = (kind === "space" ? 0.065 : 0.082) * volume;
 
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = kind === "space" ? "triangle" : "sine";
-    osc.frequency.setValueAtTime(baseFreq * pitch, now);
-    osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
-
-    gain.gain.setValueAtTime((kind === "space" ? 0.062 : 0.052) * volume, now);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, 0.0006 * volume), now + dur + 0.004);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + dur + 0.008);
-
-    if (this.#noiseBuffer) {
-      const n = ctx.createBufferSource();
-      n.buffer = this.#noiseBuffer;
-      const hp = ctx.createBiquadFilter();
-      hp.type = "bandpass";
-      hp.frequency.value = noiseFreq * pitch;
-      hp.Q.value = kind === "space" ? 1.5 : 2.1;
-      const ng = ctx.createGain();
-      ng.gain.setValueAtTime((kind === "space" ? 0.036 : 0.044) * volume, now);
-      ng.gain.exponentialRampToValueAtTime(Math.max(0.0001, 0.0005 * volume), now + 0.022);
-      n.connect(hp);
-      hp.connect(ng);
-      ng.connect(ctx.destination);
-      n.start(now, Math.random() * 1.5, 0.028);
-    }
+    this.#playBandpassNoise(
+      ctx,
+      this.#whiteNoiseBuffer,
+      now,
+      0.007,
+      clickFreq * pitch,
+      1.35,
+      clickPeak,
+      0.0005,
+    );
+    this.#playBandpassNoise(
+      ctx,
+      this.#whiteNoiseBuffer,
+      now + 0.001,
+      bodyDur,
+      bodyFreq * pitch,
+      1.9,
+      bodyPeak,
+      0.001,
+    );
+    this.#playBandpassNoise(
+      ctx,
+      this.#whiteNoiseBuffer,
+      now + 0.024 + Math.random() * 0.012,
+      0.005,
+      3400 * pitch,
+      1.6,
+      0.026 * volume,
+      0.0005,
+    );
   }
 
   #playBandpassNoise(
@@ -378,14 +386,14 @@ export class OfficeSoundEngine {
 
   playTeleportSound(): void {
     const ctx = this.#ctx;
-    if (this.#muted || document.hidden || !ctx || ctx.state !== "running" || !this.#noiseBuffer) return;
+    if (this.#muted || document.hidden || !ctx || ctx.state !== "running" || !this.#whiteNoiseBuffer) return;
     const now = ctx.currentTime;
-    const sweep = this.#playBandpassNoise(ctx, this.#noiseBuffer, now, 0.24, 450, 0.85, 0.065, 0.08);
-    sweep.frequency.exponentialRampToValueAtTime(2400, now + 0.2);
+    const sweep = this.#playBandpassNoise(ctx, this.#whiteNoiseBuffer, now, 0.24, 420, 0.9, 0.07, 0.07);
+    sweep.frequency.exponentialRampToValueAtTime(2800, now + 0.2);
 
     const shimmer = ctx.createGain();
     shimmer.gain.setValueAtTime(0, now);
-    shimmer.gain.linearRampToValueAtTime(0.055, now + 0.012);
+    shimmer.gain.linearRampToValueAtTime(0.045, now + 0.014);
     shimmer.gain.exponentialRampToValueAtTime(0.0005, now + 0.232);
     shimmer.gain.linearRampToValueAtTime(0, now + 0.24);
     shimmer.connect(ctx.destination);
@@ -402,30 +410,30 @@ export class OfficeSoundEngine {
 
   playErrorSparkSound(volume = 0.7): void {
     const ctx = this.#ctx;
-    if (this.#muted || document.hidden || !ctx || ctx.state !== "running" || !this.#noiseBuffer || volume <= 0.001) return;
+    if (this.#muted || document.hidden || !ctx || ctx.state !== "running" || !this.#whiteNoiseBuffer || volume <= 0.001) return;
     const now = ctx.currentTime;
     const buzz = ctx.createOscillator();
     buzz.type = "sawtooth";
-    const pitch = 135 + Math.random() * 30;
+    const pitch = 115 + Math.random() * 28;
     buzz.frequency.setValueAtTime(pitch, now);
-    buzz.frequency.exponentialRampToValueAtTime(pitch - 25, now + 0.09);
+    buzz.frequency.exponentialRampToValueAtTime(pitch - 20, now + 0.085);
     const filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
-    filter.frequency.value = 900;
+    filter.frequency.value = 720;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(0.045 * volume, now + 0.002);
-    gain.gain.exponentialRampToValueAtTime(0.0003 * volume, now + 0.09);
+    gain.gain.linearRampToValueAtTime(0.038 * volume, now + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0003 * volume, now + 0.085);
     buzz.connect(filter).connect(gain).connect(ctx.destination);
     buzz.start(now);
-    buzz.stop(now + 0.09);
+    buzz.stop(now + 0.085);
 
-    let start = now + 0.045;
+    let start = now + 0.025;
     for (let i = 0; i < 3; i += 1) {
-      const duration = 0.018 + Math.random() * 0.008;
-      const frequency = 3800 + Math.random() * 2000;
-      this.#playBandpassNoise(ctx, this.#noiseBuffer, start, duration, frequency, 3.5, 0.07 * volume, 0.001);
-      start += 0.04 + Math.random() * 0.005;
+      const duration = 0.014 + Math.random() * 0.008;
+      const frequency = 4200 + Math.random() * 2800;
+      this.#playBandpassNoise(ctx, this.#whiteNoiseBuffer, start, duration, frequency, 2.8, 0.095 * volume, 0.0008);
+      start += 0.032 + Math.random() * 0.015;
     }
   }
 
@@ -510,6 +518,7 @@ export class OfficeSoundEngine {
       this.#murmurGain = null;
       this.#murmurFilter = null;
       this.#noiseBuffer = null;
+      this.#whiteNoiseBuffer = null;
     }
   }
 }

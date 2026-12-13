@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import {
+  type InstanceTransform,
+  buildInstancedGLB,
   cloneModel,
   disposeObjectSafe,
   getPbrTextureSet,
@@ -9,7 +11,28 @@ import {
 export interface BuiltExteriorWorld {
   readonly root: THREE.Group;
   updateCars(dt: number, listenerX: number, listenerZ: number): number;
+  setNightFactor(night: number): void;
   dispose(): void;
+}
+
+let cachedLampPoolTexture: THREE.CanvasTexture | null = null;
+
+function getLampPoolTexture(): THREE.CanvasTexture {
+  if (cachedLampPoolTexture) return cachedLampPoolTexture;
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d")!;
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grad.addColorStop(0, "rgba(255, 224, 152, 0.92)");
+  grad.addColorStop(0.45, "rgba(255, 198, 108, 0.36)");
+  grad.addColorStop(1, "rgba(255, 180, 80, 0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedLampPoolTexture = tex;
+  return tex;
 }
 
 interface DrivingCar {
@@ -236,6 +259,14 @@ export function buildExteriorWorld(
     root.add(pad);
   }
 
+  const oakShadowTransforms: InstanceTransform[] = [];
+  const oakNoShadowTransforms: InstanceTransform[] = [];
+  const pineShadowTransforms: InstanceTransform[] = [];
+  const pineNoShadowTransforms: InstanceTransform[] = [];
+  const bushTransforms: InstanceTransform[] = [];
+  const benchTransforms: InstanceTransform[] = [];
+  const lampTransforms: InstanceTransform[] = [];
+
   const placeProp = (
     key: "exterior/tree_oak" | "exterior/tree_pine" | "exterior/bush" | "exterior/bench" | "exterior/lamp_post",
     x: number,
@@ -244,23 +275,18 @@ export function buildExteriorWorld(
     rotY: number,
     castShadow: boolean,
   ) => {
-    const mesh =
-      cloneModel(key) ??
-      (key === "exterior/tree_oak"
-        ? createFallbackTree(false)
-        : key === "exterior/tree_pine"
-          ? createFallbackTree(true)
-          : null);
-    if (!mesh) return;
-    mesh.position.set(x, groundY, z);
-    mesh.scale.setScalar(scale);
-    mesh.rotation.y = rotY;
-    if (!castShadow) {
-      mesh.traverse((o) => {
-        if (o instanceof THREE.Mesh) o.castShadow = false;
-      });
+    const tr: InstanceTransform = { x, y: groundY, z, sx: scale, sy: scale, sz: scale, rotY };
+    if (key === "exterior/tree_oak") {
+      (castShadow ? oakShadowTransforms : oakNoShadowTransforms).push(tr);
+    } else if (key === "exterior/tree_pine") {
+      (castShadow ? pineShadowTransforms : pineNoShadowTransforms).push(tr);
+    } else if (key === "exterior/bush") {
+      bushTransforms.push(tr);
+    } else if (key === "exterior/bench") {
+      benchTransforms.push(tr);
+    } else {
+      lampTransforms.push(tr);
     }
-    root.add(mesh);
   };
 
   const innerRingHalfW = totalW / 2 + 3.6;
@@ -300,8 +326,8 @@ export function buildExteriorWorld(
 
   const outerHalfW = roadOuterHalfW + 4.4;
   const outerHalfD = roadOuterHalfD + 4.4;
-  for (let i = 0; i < 24; i += 1) {
-    const a = (i / 24) * Math.PI * 2;
+  for (let i = 0; i < 20; i += 1) {
+    const a = (i / 20) * Math.PI * 2;
     const tx = cx + Math.cos(a) * (outerHalfW + 3.5 + (i % 3) * 3.8);
     const tz = cz + Math.sin(a) * (outerHalfD + 3.5 + ((i + 1) % 3) * 3.8);
     const isPine = i % 2 === 0;
@@ -313,6 +339,78 @@ export function buildExteriorWorld(
       i * 0.9,
       false,
     );
+  }
+
+  const addBatchOrFallback = (
+    key: "exterior/tree_oak" | "exterior/tree_pine" | "exterior/bush" | "exterior/bench" | "exterior/lamp_post",
+    list: readonly InstanceTransform[],
+    castShadow: boolean,
+  ) => {
+    if (list.length === 0) return;
+    const batched = buildInstancedGLB(key, list, { castShadow, receiveShadow: false });
+    if (batched) {
+      root.add(batched);
+      return;
+    }
+    if (key === "exterior/tree_oak" || key === "exterior/tree_pine") {
+      for (const tr of list) {
+        const fb = createFallbackTree(key === "exterior/tree_pine");
+        fb.position.set(tr.x, tr.y, tr.z);
+        fb.scale.set(tr.sx, tr.sy, tr.sz);
+        fb.rotation.y = tr.rotY;
+        root.add(fb);
+      }
+    }
+  };
+
+  addBatchOrFallback("exterior/tree_oak", oakShadowTransforms, true);
+  addBatchOrFallback("exterior/tree_oak", oakNoShadowTransforms, false);
+  addBatchOrFallback("exterior/tree_pine", pineShadowTransforms, true);
+  addBatchOrFallback("exterior/tree_pine", pineNoShadowTransforms, false);
+  addBatchOrFallback("exterior/bush", bushTransforms, false);
+  addBatchOrFallback("exterior/bench", benchTransforms, false);
+  addBatchOrFallback("exterior/lamp_post", lampTransforms, false);
+
+  const lampBulbMats: THREE.MeshStandardMaterial[] = [];
+  const seenLampMats = new Set<THREE.Material>();
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of mats) {
+      if (
+        mat instanceof THREE.MeshStandardMaterial &&
+        !seenLampMats.has(mat) &&
+        (mat.name.toLowerCase().includes("lanternbulb") || mat.name.toLowerCase().includes("lanternglass"))
+      ) {
+        seenLampMats.add(mat);
+        lampBulbMats.push(mat);
+      }
+    }
+  });
+
+  const lampPoolMat = new THREE.MeshBasicMaterial({
+    map: getLampPoolTexture(),
+    transparent: true,
+    opacity: 0.08,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  if (lampTransforms.length > 0) {
+    const poolGeo = new THREE.PlaneGeometry(5.6, 5.6);
+    poolGeo.rotateX(-Math.PI / 2);
+    const poolInst = new THREE.InstancedMesh(poolGeo, lampPoolMat, lampTransforms.length);
+    poolInst.matrixAutoUpdate = false;
+    const poolDummy = new THREE.Object3D();
+    for (let i = 0; i < lampTransforms.length; i += 1) {
+      const lt = lampTransforms[i]!;
+      poolDummy.position.set(lt.x, groundY + 0.05, lt.z);
+      poolDummy.rotation.set(0, 0, 0);
+      poolDummy.scale.set(1, 1, 1);
+      poolDummy.updateMatrix();
+      poolInst.setMatrixAt(i, poolDummy.matrix);
+    }
+    poolInst.instanceMatrix.needsUpdate = true;
+    root.add(poolInst);
   }
 
   const carConfigs: Array<{
@@ -380,6 +478,13 @@ export function buildExteriorWorld(
         if (d < minDist) minDist = d;
       }
       return minDist;
+    },
+    setNightFactor(night: number): void {
+      const clamped = Math.max(0, Math.min(1, night));
+      lampPoolMat.opacity = 0.04 + clamped * clamped * 0.48;
+      for (const mat of lampBulbMats) {
+        mat.emissiveIntensity = 0.55 + clamped * 3.1;
+      }
     },
     dispose() {
       disposeObjectSafe(root);

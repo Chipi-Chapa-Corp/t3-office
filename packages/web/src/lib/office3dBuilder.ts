@@ -1,8 +1,10 @@
 import * as THREE from "three";
-import type { OfficeLayout, OfficeRoom, OfficeZone, T3ThreadStatus } from "@t3-office/protocol";
+import type { OfficeLayout, OfficeRoom, OfficeZone, Rect, T3ThreadStatus } from "@t3-office/protocol";
 import { type BuiltExteriorWorld, buildExteriorWorld } from "./exteriorWorld3d.ts";
 import {
+  type InstanceTransform,
   type ModelKey,
+  buildInstancedGLB,
   cloneModel,
   disposeObjectSafe,
   getPbrTextureSet,
@@ -126,6 +128,7 @@ export interface BuiltOfficeWorld {
   readonly newRoomSpinner: THREE.Group;
   readonly zoneHighlights: Map<string, ZoneHighlightMats>;
   readonly labels: WorldLabelAnchor[];
+  setNightFactor(night: number): void;
   dispose(): void;
 }
 
@@ -387,6 +390,7 @@ function buildWorkstation(
     deskFallbackMat: THREE.MeshStandardMaterial;
     metalDarkMat: THREE.MeshStandardMaterial;
   },
+  deskInstances?: InstanceTransform[],
 ): { group: THREE.Group; rig: AnimatedAgentRig } {
   const group = new THREE.Group();
   const zw = zone.rect.w * WORLD_SCALE;
@@ -479,20 +483,32 @@ function buildWorkstation(
   const deskScaleZ = isMain ? 0.96 : 0.8;
   const deskTopY = 0.84;
 
-  const deskModel = cloneModel("desk");
-  if (deskModel) {
-    deskModel.scale.set(deskScaleX, 1, deskScaleZ);
-    deskModel.position.set(0, 0, deskZ);
-    group.add(deskModel);
+  if (deskInstances) {
+    deskInstances.push({
+      x: cx,
+      y: 0,
+      z: cz + deskZ,
+      sx: deskScaleX,
+      sy: 1,
+      sz: deskScaleZ,
+      rotY: 0,
+    });
   } else {
-    const fallbackDesk = new THREE.Mesh(
-      new THREE.BoxGeometry(deskTargetW, 0.08, 1.2 * deskScaleZ),
-      sharedMats.deskFallbackMat,
-    );
-    fallbackDesk.position.set(0, deskTopY, deskZ);
-    fallbackDesk.castShadow = true;
-    fallbackDesk.receiveShadow = true;
-    group.add(fallbackDesk);
+    const deskModel = cloneModel("desk");
+    if (deskModel) {
+      deskModel.scale.set(deskScaleX, 1, deskScaleZ);
+      deskModel.position.set(0, 0, deskZ);
+      group.add(deskModel);
+    } else {
+      const fallbackDesk = new THREE.Mesh(
+        new THREE.BoxGeometry(deskTargetW, 0.08, 1.2 * deskScaleZ),
+        sharedMats.deskFallbackMat,
+      );
+      fallbackDesk.position.set(0, deskTopY, deskZ);
+      fallbackDesk.castShadow = true;
+      fallbackDesk.receiveShadow = true;
+      group.add(fallbackDesk);
+    }
   }
 
   const screenTex = getMonitorCodeTexture(zone.status, brand, anisotropy);
@@ -637,7 +653,11 @@ function buildInstancedBoxes(
   return inst;
 }
 
-export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): BuiltOfficeWorld {
+export function buildOfficeWorld3D(
+  layout: OfficeLayout,
+  maxAnisotropy = 8,
+  extraBoundsRects: readonly Rect[] = [],
+): BuiltOfficeWorld {
   const root = new THREE.Group();
   const agentRigs: AnimatedAgentRig[] = [];
   const zoneHighlights = new Map<string, ZoneHighlightMats>();
@@ -660,6 +680,12 @@ export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): Bui
     bMaxX = Math.max(bMaxX, toWorldX(room.rect.x + room.rect.w));
     bMinZ = Math.min(bMinZ, toWorldZ(room.rect.y));
     bMaxZ = Math.max(bMaxZ, toWorldZ(room.rect.y + room.rect.h));
+  }
+  for (const r of extraBoundsRects) {
+    bMinX = Math.min(bMinX, toWorldX(r.x));
+    bMaxX = Math.max(bMaxX, toWorldX(r.x + r.w));
+    bMinZ = Math.min(bMinZ, toWorldZ(r.y));
+    bMaxZ = Math.max(bMaxZ, toWorldZ(r.y + r.h));
   }
   const occW = Math.max(8, bMaxX - bMinX);
   const occD = Math.max(8, bMaxZ - bMinZ);
@@ -878,16 +904,12 @@ export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): Bui
     true,
     true,
   );
-  const doorLightInst = buildInstancedBoxes(
-    doorLightSpecs,
-    new THREE.MeshStandardMaterial({
-      color: 0xfff7e6,
-      emissive: 0xffd28a,
-      emissiveIntensity: 1.4,
-    }),
-    false,
-    false,
-  );
+  const doorLightMat = new THREE.MeshStandardMaterial({
+    color: 0xfff7e6,
+    emissive: 0xffd28a,
+    emissiveIntensity: 1.1,
+  });
+  const doorLightInst = buildInstancedBoxes(doorLightSpecs, doorLightMat, false, false);
   for (const inst of [wallBaseInst, wallCapInst, wallGlassInst, wallMullionInst, doorLightInst]) {
     if (inst) root.add(inst);
   }
@@ -900,6 +922,7 @@ export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): Bui
     metalDarkMat: new THREE.MeshStandardMaterial({ color: 0x18181c, metalness: 0.7, roughness: 0.28 }),
   };
 
+  const deskInstances: InstanceTransform[] = [];
   for (const zone of layout.zones) {
     if (zone.kind !== "main_desk" && zone.kind !== "cubicle") continue;
     const { group, rig } = buildWorkstation(
@@ -908,6 +931,7 @@ export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): Bui
       maxAnisotropy,
       labels,
       sharedStationMats,
+      deskInstances,
     );
     root.add(group);
     agentRigs.push(rig);
@@ -916,6 +940,23 @@ export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): Bui
       border: rig.borderGlowMat,
       trim: rig.trimGlowMat,
     });
+  }
+
+  const batchedDesks = buildInstancedGLB("desk", deskInstances, {
+    castShadow: true,
+    receiveShadow: true,
+  });
+  if (batchedDesks) {
+    root.add(batchedDesks);
+  } else {
+    for (const tr of deskInstances) {
+      const fb = new THREE.Mesh(
+        new THREE.BoxGeometry(3.8 * tr.sx, 0.08, 1.2 * tr.sz),
+        sharedStationMats.deskFallbackMat,
+      );
+      fb.position.set(tr.x, 0.84, tr.z);
+      root.add(fb);
+    }
   }
 
   const door = layout.newRoomDoor;
@@ -975,6 +1016,12 @@ export function buildOfficeWorld3D(layout: OfficeLayout, maxAnisotropy = 8): Bui
     newRoomSpinner,
     zoneHighlights,
     labels,
+    setNightFactor(night: number): void {
+      const clamped = Math.max(0, Math.min(1, night));
+      exterior.setNightFactor(clamped);
+      ledTrimMat.emissiveIntensity = 0.5 + clamped * 1.15;
+      doorLightMat.emissiveIntensity = 0.75 + clamped * 1.65;
+    },
     dispose() {
       exterior.dispose();
       disposeObjectSafe(root);

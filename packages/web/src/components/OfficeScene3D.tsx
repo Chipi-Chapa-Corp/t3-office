@@ -7,6 +7,7 @@ import type {
   FurnitureKind,
   OfficeLayout,
   PlacedFurniture,
+  Rect,
 } from "@t3-office/protocol";
 import type { AvatarStore } from "../lib/avatarStore.ts";
 import {
@@ -143,6 +144,7 @@ interface DepartingAgent {
 
 interface DissolvingRoomEntry {
   readonly roomId: string;
+  readonly rect: Rect;
   readonly snapshot: DissolvingRoomSnapshot;
   readonly cx: number;
   readonly cz: number;
@@ -550,6 +552,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       dissolvingRoomsRef.current.push({
         roomId: room.id,
+        rect: room.rect,
         snapshot,
         cx: toWorldX(room.rect.x + room.rect.w / 2),
         cz: toWorldZ(room.rect.y + room.rect.h / 2),
@@ -563,23 +566,31 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
   };
 
+  const rebuildWorldWithReservedBounds = (layout: OfficeLayout, maxAniso: number) => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    if (worldRef.current) {
+      scene.remove(worldRef.current.root);
+      worldRef.current.dispose();
+    }
+    const reservedRects = dissolvingRoomsRef.current.map((d) => d.rect);
+    const built = buildOfficeWorld3D(layout, maxAniso, reservedRects);
+    worldRef.current = built;
+    scene.add(built.root);
+    updateLightsToBounds(built);
+    rebuildWorldLabels(built);
+    scheduleShadowBake();
+  };
+
   const rebuildAllWorldAndAssets = () => {
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
     const shadowTex = shadowTexRef.current;
     if (!scene || !renderer || !shadowTex) return;
 
-    if (worldRef.current) {
-      scene.remove(worldRef.current.root);
-      worldRef.current.dispose();
-    }
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    const built = buildOfficeWorld3D(propsRef.current.layout, maxAniso);
-    worldRef.current = built;
+    rebuildWorldWithReservedBounds(propsRef.current.layout, maxAniso);
     prevLayoutRef.current = propsRef.current.layout;
-    scene.add(built.root);
-    updateLightsToBounds(built);
-    rebuildWorldLabels(built);
 
     clearDeleteHighlight();
     for (const mesh of furnitureMeshesRef.current.values()) {
@@ -930,17 +941,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (prevLayoutRef.current) {
       launchSettledRoomDeparture(prevLayoutRef.current, props.layout, maxAniso);
     }
-    if (worldRef.current) {
-      scene.remove(worldRef.current.root);
-      worldRef.current.dispose();
-    }
-    const built = buildOfficeWorld3D(props.layout, maxAniso);
-    worldRef.current = built;
+    rebuildWorldWithReservedBounds(props.layout, maxAniso);
     prevLayoutRef.current = props.layout;
-    scene.add(built.root);
-    updateLightsToBounds(built);
-    rebuildWorldLabels(built);
-    scheduleShadowBake();
   }, [props.layoutKey]);
 
   useEffect(() => {
@@ -1202,7 +1204,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       antialias: true,
       powerPreference: "high-performance",
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -1505,6 +1507,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const listeningPlayers = new Map<string, { x: number; z: number }>();
     const speakerTargets = new Map<string, { x: number; z: number }>();
 
+    const skyDay = new THREE.Color(0x1f3a32);
+    const skyDusk = new THREE.Color(0x1f1c32);
+    const skyNight = new THREE.Color(0x070a13);
+    const sunDay = new THREE.Color(0xfff5e4);
+    const sunDusk = new THREE.Color(0xff9f5c);
+    const sunNight = new THREE.Color(0x7aa8ff);
+    const hemiSkyDay = new THREE.Color(0xf8fafc);
+    const hemiSkyNight = new THREE.Color(0x334155);
+    const hemiGroundDay = new THREE.Color(0x2d3a2a);
+    const hemiGroundNight = new THREE.Color(0x0b0f19);
+    const tmpColor = new THREE.Color();
+
     let frameId = 0;
     let prevTime = performance.now();
 
@@ -1512,6 +1526,23 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const dt = Math.min((now - prevTime) / 1000, 0.05);
       prevTime = now;
       const t = now * 0.001;
+
+      const cyclePhase = (t / 240) * Math.PI * 2;
+      const dayFactor = 0.5 + 0.5 * Math.cos(cyclePhase);
+      const nightFactor = 1 - dayFactor;
+      const duskFactor = Math.pow(Math.sin(Math.PI * dayFactor), 1.6);
+
+      if (scene.background instanceof THREE.Color) {
+        tmpColor.copy(skyNight).lerp(skyDay, dayFactor).lerp(skyDusk, duskFactor * 0.65);
+        scene.background.copy(tmpColor);
+      }
+      sun.color.copy(sunNight).lerp(sunDay, dayFactor).lerp(sunDusk, duskFactor * 0.72);
+      sun.intensity = 0.36 + dayFactor * 1.38;
+      hemi.color.copy(hemiSkyNight).lerp(hemiSkyDay, dayFactor);
+      hemi.groundColor.copy(hemiGroundNight).lerp(hemiGroundDay, dayFactor);
+      hemi.intensity = 0.24 + dayFactor * 0.54;
+      rim.intensity = 0.22 + nightFactor * 0.32;
+      scene.environmentIntensity = 0.26 + dayFactor * 0.44;
 
       const {
         layout,
@@ -1633,6 +1664,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       speakerTargets.clear();
 
       if (world) {
+        world.setNightFactor(nightFactor);
         const selfWX = pos ? toWorldX(pos.x) : cameraTargetRef.current.x;
         const selfWZ = pos ? toWorldZ(pos.y) : cameraTargetRef.current.z;
         let bMinX = toWorldX(layout.hallwayRect.x);
@@ -1707,6 +1739,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
         let closestWorkingAgentDist = Infinity;
         let workingAgentsNearby = 0;
+        const camX = cameraTargetRef.current.x;
+        const camZ = cameraTargetRef.current.z;
         for (const rig of world.agentRigs) {
           const isWorking =
             rig.status === "running" || rig.status === "starting" || rig.status === "preparing";
@@ -1719,6 +1753,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const dist = Math.hypot(rig.worldX - selfWX, rig.worldZ - selfWZ);
             if (dist < closestWorkingAgentDist) closestWorkingAgentDist = dist;
             if (dist < 15.5) workingAgentsNearby += 1;
+          }
+
+          if (!speakerPos && (Math.abs(rig.worldX - camX) > 34 || Math.abs(rig.worldZ - camZ) > 34)) {
+            continue;
           }
 
           const targetScoot = isCompleted && !speakerPos ? 0.34 : 0;
@@ -1808,13 +1846,16 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               rig.head.rotation.z = Math.sin(wt * 9.2) * 0.11;
             }
             for (const mat of rig.monitorMaterials) {
-              mat.emissiveIntensity = 1.0 + Math.sin(wt * 18) * 0.26;
+              mat.emissiveIntensity = 1.0 + nightFactor * 0.48 + Math.sin(wt * 18) * 0.24;
             }
             if (now - rig.lastErrorSmokeAt > 360) {
               rig.lastErrorSmokeAt = now;
               spawnWorkSpark(rig.deskWorldX, rig.deskWorldZ, rig.brand);
             }
           } else if (isCompleted) {
+            for (const mat of rig.monitorMaterials) {
+              mat.emissiveIntensity = 0.8 + nightFactor * 0.45;
+            }
             rig.root.position.y = rig.baseY + Math.sin(t * 2.6) * 0.028;
             rig.root.rotation.x = -0.06;
             if (rig.leftArm) {
@@ -1847,6 +1888,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               rig.head.rotation.z = 0;
             }
           } else {
+            for (const mat of rig.monitorMaterials) {
+              mat.emissiveIntensity = 0.62 + nightFactor * 0.48;
+            }
             rig.root.position.y = rig.baseY + Math.sin(t * 1.3) * 0.018;
             rig.root.rotation.x = 0;
             if (rig.leftArm) {
@@ -2154,6 +2198,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       departingAgentsRef.current = aliveDeparting;
 
       const aliveDissolving: DissolvingRoomEntry[] = [];
+      let finishedDissolve = false;
       for (const entry of dissolvingRoomsRef.current) {
         if (!entry.dissolving) {
           const stillInside = departingAgentsRef.current.some(
@@ -2203,12 +2248,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (entry.dissolveAge >= entry.dissolveDuration) {
             scene.remove(entry.snapshot.root);
             entry.snapshot.dispose();
+            finishedDissolve = true;
             continue;
           }
         }
         aliveDissolving.push(entry);
       }
       dissolvingRoomsRef.current = aliveDissolving;
+      if (finishedDissolve) {
+        const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        rebuildWorldWithReservedBounds(propsRef.current.layout, maxAniso);
+      }
 
       renderer.render(scene, camera);
       frameId = requestAnimationFrame(animate);

@@ -124,6 +124,75 @@ export function cloneModel(key: ModelKey, options?: { cloneMaterials?: boolean }
   return clone;
 }
 
+export interface InstanceTransform {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly sx: number;
+  readonly sy: number;
+  readonly sz: number;
+  readonly rotY: number;
+}
+
+export function buildInstancedGLB(
+  key: ModelKey,
+  transforms: readonly InstanceTransform[],
+  options?: { castShadow?: boolean; receiveShadow?: boolean },
+): THREE.Group | null {
+  if (transforms.length === 0) return null;
+  const proto = prototypeCache.get(key);
+  if (!proto) return null;
+
+  proto.updateMatrixWorld(true);
+  const parts: Array<{
+    readonly geo: THREE.BufferGeometry;
+    readonly mat: THREE.Material | THREE.Material[];
+    readonly localMatrix: THREE.Matrix4;
+  }> = [];
+  proto.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && obj.geometry && obj.material) {
+      parts.push({
+        geo: obj.geometry,
+        mat: obj.material,
+        localMatrix: obj.matrixWorld.clone(),
+      });
+    }
+  });
+  if (parts.length === 0) return null;
+
+  const group = new THREE.Group();
+  const baseMat = new THREE.Matrix4();
+  const finalMat = new THREE.Matrix4();
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const scl = new THREE.Vector3();
+  const euler = new THREE.Euler();
+
+  for (const part of parts) {
+    const inst = new THREE.InstancedMesh(part.geo, part.mat, transforms.length);
+    inst.castShadow = options?.castShadow ?? false;
+    inst.receiveShadow = options?.receiveShadow ?? false;
+    inst.userData.sharedGeometry = true;
+    inst.userData.sharedMaterial = true;
+    inst.matrixAutoUpdate = false;
+    for (let i = 0; i < transforms.length; i += 1) {
+      const tr = transforms[i]!;
+      pos.set(tr.x, tr.y, tr.z);
+      euler.set(0, tr.rotY, 0);
+      quat.setFromEuler(euler);
+      scl.set(tr.sx, tr.sy, tr.sz);
+      baseMat.compose(pos, quat, scl);
+      finalMat.multiplyMatrices(baseMat, part.localMatrix);
+      inst.setMatrixAt(i, finalMat);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    inst.computeBoundingSphere();
+    group.add(inst);
+  }
+  group.matrixAutoUpdate = false;
+  return group;
+}
+
 export function tintNamedMaterial(root: THREE.Object3D, materialName: string, colorHex: string | number): void {
   const color = new THREE.Color(colorHex);
   root.traverse((obj) => {

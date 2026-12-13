@@ -487,10 +487,10 @@ describe("OfficeSoundEngine", () => {
           engine.playFootstep("wood");
           engine.playFootstep("stone");
         },
-        expectedOscillators: 2,
+        expectedOscillators: 0,
         expectedBufferSources: 2,
         expectedFilters: 2,
-        expectedGains: 4,
+        expectedGains: 2,
       },
       {
         name: "playSitSound",
@@ -510,11 +510,11 @@ describe("OfficeSoundEngine", () => {
       },
       {
         name: "playKeyClick",
-        invoke: (engine) => engine.playKeyClick(0.85),
-        expectedOscillators: 1,
-        expectedBufferSources: 1,
-        expectedFilters: 1,
-        expectedGains: 2,
+        invoke: (engine) => engine.playKeyClick(0.85, "key"),
+        expectedOscillators: 0,
+        expectedBufferSources: 3,
+        expectedFilters: 3,
+        expectedGains: 3,
       },
       {
         name: "playShoutPop",
@@ -573,7 +573,7 @@ describe("OfficeSoundEngine", () => {
         }
 
         for (const src of newBufferSources) {
-          expect(src.buffer).toBe(ctx.buffers[0]);
+          expect(ctx.buffers).toContain(src.buffer);
           expect(src.startCalls).toHaveLength(1);
           expect(src.connections.length).toBeGreaterThan(0);
         }
