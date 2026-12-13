@@ -6,6 +6,15 @@ import type {
   OfficeZone,
   T3ThreadStatus,
 } from "@t3-office/protocol";
+import {
+  createHallwayTilePattern,
+  createWoodFloorPattern,
+  drawLoungeProps,
+  drawOfficeChair,
+  drawPixelCharacter,
+  drawPlant,
+  drawWorkstationDesk,
+} from "../lib/officeSprites.ts";
 
 export interface OfficeCanvasProps {
   readonly layout: OfficeLayout;
@@ -18,234 +27,188 @@ export interface OfficeCanvasProps {
   readonly onEnterNewRoomDoor: () => void;
 }
 
-function statusColor(status: T3ThreadStatus | null): string {
+function statusDotColor(status: T3ThreadStatus | null): string {
   switch (status) {
     case "running":
     case "starting":
     case "preparing":
-      return "#38bdf8";
+      return "#0ea5e9";
     case "completed":
-      return "#34d399";
+      return "#10b981";
     case "waiting":
     case "queued":
-      return "#fbbf24";
+      return "#f59e0b";
     case "failed":
-      return "#f87171";
+      return "#ef4444";
     default:
       return "#64748b";
   }
 }
 
-function drawRoundedRect(
+function drawWallFrame(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   w: number,
   h: number,
-  r: number,
+  door: { x: number; y: number; w: number; h: number },
 ): void {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-}
-
-function drawAgentEmployee(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  color: string,
-  status: T3ThreadStatus | null,
-  time: number,
-  isMain: boolean,
-): void {
-  const isBusy = status === "running" || status === "starting" || status === "preparing";
-  const bob = isBusy ? Math.sin(time * 0.008) * 1.8 : 0;
-  const radius = isMain ? 15 : 12;
-
-  if (isBusy) {
-    const pulse = 1 + Math.sin(time * 0.006) * 0.18;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(x, y + bob, radius * 1.55 * pulse, 0, Math.PI * 2);
-    ctx.strokeStyle = `${color}55`;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
-  }
-
+  const wallT = 10;
   ctx.save();
-  ctx.fillStyle = "#0f172a";
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(x, y + bob, radius, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  ctx.fillStyle = "#2b3445";
+  ctx.fillRect(x, y, w, wallT);
+  ctx.fillRect(x, y + h - wallT, w, wallT);
+  ctx.fillRect(x, y, wallT, h);
+  ctx.fillRect(x + w - wallT, y, wallT, h);
 
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(x - 4, y + bob - 1, 2, 0, Math.PI * 2);
-  ctx.arc(x + 4, y + bob - 1, 2, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillStyle = "#414e66";
+  ctx.fillRect(x, y + wallT, w, 6);
 
-  const dotColor = statusColor(status);
-  ctx.fillStyle = dotColor;
-  ctx.beginPath();
-  ctx.arc(x + radius * 0.72, y + bob - radius * 0.72, 4.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#080c14";
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  ctx.fillStyle = "#d9d4cb";
+  ctx.fillRect(door.x, door.y, door.w, door.h);
+  ctx.fillStyle = "#a8744f";
+  ctx.fillRect(door.x - 4, door.y, 4, door.h);
+  ctx.fillRect(door.x + door.w, door.y, 4, door.h);
   ctx.restore();
 }
 
-function drawZone(
+function drawDeskOrCubicle(
   ctx: CanvasRenderingContext2D,
   zone: OfficeZone,
   isActive: boolean,
   time: number,
 ): void {
   const { x, y, w, h } = zone.rect;
-  const accent = zone.accentColor;
 
   ctx.save();
-  drawRoundedRect(ctx, x, y, w, h, 10);
   if (isActive) {
-    ctx.fillStyle = `${accent}24`;
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 2.2;
-  } else {
-    ctx.fillStyle = zone.kind === "main_desk" ? "rgba(30, 41, 59, 0.72)" : "rgba(15, 23, 42, 0.78)";
-    ctx.strokeStyle = zone.kind === "cubicle" ? "rgba(148, 163, 184, 0.24)" : `${accent}55`;
-    ctx.lineWidth = 1.25;
-  }
-  ctx.fill();
-  ctx.stroke();
-
-  if (zone.kind === "main_desk" && zone.agentSeat) {
-    const deskW = Math.min(w - 56, 176);
-    const deskX = x + (w - deskW) / 2;
-    const deskY = zone.agentSeat.y + 18;
-    drawRoundedRect(ctx, deskX, deskY, deskW, 24, 6);
-    ctx.fillStyle = "#1e293b";
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.3)";
-    ctx.lineWidth = 1;
+    ctx.fillStyle = "rgba(56, 189, 248, 0.2)";
+    ctx.beginPath();
+    ctx.roundRect(x + 2, y + 2, w - 4, h - 4, 8);
     ctx.fill();
+    ctx.strokeStyle = "#0284c7";
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([6, 4]);
     ctx.stroke();
+    ctx.setLineDash([]);
+  }
 
-    drawRoundedRect(ctx, deskX + deskW / 2 - 26, deskY + 5, 22, 10, 2);
-    ctx.fillStyle = statusColor(zone.status);
+  if (zone.kind === "main_desk") {
+    const deskW = Math.min(w - 60, 180);
+    const deskH = 38;
+    const deskX = x + (w - deskW) / 2;
+    const deskY = y + 48;
+    const agentX = x + w / 2;
+    const agentY = y + 34;
+
+    ctx.fillStyle = "rgba(15, 23, 42, 0.1)";
+    ctx.beginPath();
+    ctx.roundRect(x + 8, y + 12, w - 16, h - 20, 8);
     ctx.fill();
-    drawRoundedRect(ctx, deskX + deskW / 2 + 4, deskY + 5, 22, 10, 2);
-    ctx.fillStyle = "#334155";
-    ctx.fill();
 
-    drawAgentEmployee(ctx, zone.agentSeat.x, zone.agentSeat.y, accent, zone.status, time, true);
+    drawOfficeChair(ctx, agentX, agentY);
+    drawPixelCharacter(ctx, {
+      x: agentX,
+      y: agentY - 2,
+      seed: zone.id,
+      shirtColor: zone.accentColor,
+      facing: "down",
+      walking: false,
+      speaking: false,
+      isAgent: true,
+      status: zone.status,
+      time,
+    });
+    drawWorkstationDesk(ctx, deskX, deskY, deskW, deskH, zone.status, time, true);
 
-    ctx.fillStyle = "#e2e8f0";
+    const title = zone.label.length > 32 ? `${zone.label.slice(0, 31)}…` : zone.label;
     ctx.font = "600 11px Inter, sans-serif";
-    ctx.textAlign = "center";
-    const truncated = zone.label.length > 34 ? `${zone.label.slice(0, 33)}…` : zone.label;
-    ctx.fillText(truncated, x + w / 2, y + h - 14);
+    const badgeW = Math.min(w - 16, ctx.measureText(title).width + 26);
+    const bx = x + (w - badgeW) / 2;
+    const by = y + h - 20;
+    ctx.fillStyle = isActive ? "#0f172a" : "rgba(15, 23, 42, 0.82)";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, badgeW, 18, 6);
+    ctx.fill();
+    ctx.fillStyle = statusDotColor(zone.status);
+    ctx.beginPath();
+    ctx.arc(bx + 10, by + 9, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#f8fafc";
+    ctx.textAlign = "left";
+    ctx.fillText(title, bx + 18, by + 13);
   }
 
-  if (zone.kind === "cubicle" && zone.agentSeat) {
-    const deskW = Math.min(w - 22, 74);
-    const deskX = x + (w - deskW) / 2;
-    const deskY = zone.agentSeat.y + 16;
-    drawRoundedRect(ctx, deskX, deskY, deskW, 16, 4);
-    ctx.fillStyle = "#1e293b";
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
-    ctx.lineWidth = 1;
-    ctx.fill();
+  if (zone.kind === "cubicle") {
+    ctx.strokeStyle = "#5b6472";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x + 2, y + h - 8);
+    ctx.lineTo(x + 2, y + 4);
+    ctx.lineTo(x + w - 2, y + 4);
+    ctx.lineTo(x + w - 2, y + h - 8);
     ctx.stroke();
 
-    drawAgentEmployee(ctx, zone.agentSeat.x, zone.agentSeat.y, accent, zone.status, time, false);
+    const deskW = Math.min(w - 22, 86);
+    const deskH = 30;
+    const deskX = x + (w - deskW) / 2;
+    const deskY = y + 44;
+    const agentX = x + w / 2;
+    const agentY = y + 32;
 
-    ctx.fillStyle = "#cbd5e1";
-    ctx.font = "600 10px Inter, sans-serif";
-    ctx.textAlign = "center";
+    drawOfficeChair(ctx, agentX, agentY);
+    drawPixelCharacter(ctx, {
+      x: agentX,
+      y: agentY - 2,
+      seed: zone.id,
+      shirtColor: zone.accentColor,
+      facing: "down",
+      walking: false,
+      speaking: false,
+      isAgent: true,
+      status: zone.status,
+      time,
+    });
+    drawWorkstationDesk(ctx, deskX, deskY, deskW, deskH, zone.status, time, false);
+
     const title = zone.label.length > 15 ? `${zone.label.slice(0, 14)}…` : zone.label;
-    ctx.fillText(title, x + w / 2, y + h - 22);
-
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "500 9px Inter, sans-serif";
-    const sub = zone.subtitle ?? "Subagent";
-    ctx.fillText(sub.length > 16 ? `${sub.slice(0, 15)}…` : sub, x + w / 2, y + h - 9);
+    ctx.font = "600 10px Inter, sans-serif";
+    const badgeW = Math.min(w - 8, ctx.measureText(title).width + 20);
+    const bx = x + (w - badgeW) / 2;
+    const by = y + h - 19;
+    ctx.fillStyle = isActive ? "#0f172a" : "rgba(15, 23, 42, 0.84)";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, badgeW, 16, 5);
+    ctx.fill();
+    ctx.fillStyle = statusDotColor(zone.status);
+    ctx.beginPath();
+    ctx.arc(bx + 8, by + 8, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#f8fafc";
+    ctx.textAlign = "left";
+    ctx.fillText(title, bx + 15, by + 11.5);
   }
 
   if (zone.kind === "new_room_door") {
-    ctx.fillStyle = "#34d399";
-    ctx.font = "700 13px Inter, sans-serif";
+    ctx.fillStyle = "#d9d4cb";
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 8);
+    ctx.fill();
+    ctx.strokeStyle = isActive ? "#059669" : "#10b981";
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([6, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = "#065f46";
+    ctx.font = "700 12px Inter, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("+ New Room", x + w / 2, y + h / 2 - 4);
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "500 11px Inter, sans-serif";
-    ctx.fillText("Launch Thread", x + w / 2, y + h / 2 + 14);
-  }
-  ctx.restore();
-}
-
-function drawPlayerAvatar(
-  ctx: CanvasRenderingContext2D,
-  avatar: AvatarState,
-  isSelf: boolean,
-  time: number,
-): void {
-  const { x, y, color, facing, holdingPtt, name } = avatar;
-  ctx.save();
-
-  if (holdingPtt) {
-    const wave = 1 + Math.sin(time * 0.012) * 0.25;
-    ctx.beginPath();
-    ctx.arc(x, y, 22 * wave, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(239, 68, 68, 0.78)";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(x, y, 29 * wave, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(239, 68, 68, 0.28)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  } else if (isSelf) {
-    ctx.beginPath();
-    ctx.arc(x, y, 20, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    ctx.fillText("+ New Office", x + w / 2, y + h / 2 - 4);
+    ctx.fillStyle = "#047857";
+    ctx.font = "500 10px Inter, sans-serif";
+    ctx.fillText("Launch T3 Thread", x + w / 2, y + h / 2 + 12);
   }
 
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(x, y, 14, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = isSelf ? "#ffffff" : "#0b1120";
-  ctx.lineWidth = isSelf ? 2.5 : 2;
-  ctx.stroke();
-
-  const eyeOffsetX = facing === "left" ? -3 : facing === "right" ? 3 : 0;
-  const eyeOffsetY = facing === "up" ? -3 : facing === "down" ? 2 : 0;
-  ctx.fillStyle = "#080c14";
-  ctx.beginPath();
-  ctx.arc(x - 3.5 + eyeOffsetX, y + eyeOffsetY, 2, 0, Math.PI * 2);
-  ctx.arc(x + 3.5 + eyeOffsetX, y + eyeOffsetY, 2, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.font = "600 11px Inter, sans-serif";
-  const label = holdingPtt ? `🎙 ${name}` : name;
-  const metrics = ctx.measureText(label);
-  const pillW = metrics.width + 14;
-  const pillH = 18;
-  drawRoundedRect(ctx, x - pillW / 2, y + 18, pillW, pillH, 9);
-  ctx.fillStyle = holdingPtt ? "rgba(185, 28, 28, 0.92)" : "rgba(15, 22, 35, 0.88)";
-  ctx.fill();
-  ctx.strokeStyle = isSelf ? "rgba(56, 189, 248, 0.5)" : "rgba(148, 163, 184, 0.25)";
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  ctx.fillStyle = "#f8fafc";
-  ctx.textAlign = "center";
-  ctx.fillText(label, x, y + 31);
   ctx.restore();
 }
 
@@ -254,12 +217,18 @@ export function OfficeCanvas(props: OfficeCanvasProps) {
   const propsRef = useRef(props);
   propsRef.current = props;
 
-  const localPosRef = useRef<{ x: number; y: number; facing: Facing } | null>(null);
+  const localPosRef = useRef<{ x: number; y: number; facing: Facing; walking: boolean } | null>(
+    null,
+  );
   const clickTargetRef = useRef<{ x: number; y: number } | null>(null);
   const keysRef = useRef(new Set<string>());
   const lastBroadcastRef = useRef(0);
   const cameraRef = useRef({ x: 300, y: 450 });
   const doorTriggeredRef = useRef(false);
+  const patternsRef = useRef<{
+    wood: CanvasPattern | null;
+    hallway: CanvasPattern | null;
+  } | null>(null);
 
   useEffect(() => {
     if (props.walkTarget) {
@@ -271,7 +240,7 @@ export function OfficeCanvas(props: OfficeCanvasProps) {
   useEffect(() => {
     const self = props.avatars.find((a) => a.id === props.selfId);
     if (self && !localPosRef.current) {
-      localPosRef.current = { x: self.x, y: self.y, facing: self.facing };
+      localPosRef.current = { x: self.x, y: self.y, facing: self.facing, walking: false };
       cameraRef.current = { x: self.x, y: self.y };
     }
   }, [props.avatars, props.selfId]);
@@ -330,7 +299,7 @@ export function OfficeCanvas(props: OfficeCanvasProps) {
         if (keys.has("a") || keys.has("arrowleft")) dx -= 1;
         if (keys.has("d") || keys.has("arrowright")) dx += 1;
 
-        const speed = 285;
+        const speed = 290;
         let moved = false;
         let arrived = false;
 
@@ -367,6 +336,8 @@ export function OfficeCanvas(props: OfficeCanvasProps) {
           }
         }
 
+        pos.walking = moved && !arrived;
+
         if (moved) {
           pos.x = Math.max(24, Math.min(layout.width - 24, pos.x));
           pos.y = Math.max(24, Math.min(layout.height - 24, pos.y));
@@ -402,95 +373,93 @@ export function OfficeCanvas(props: OfficeCanvasProps) {
         }
         const ctx = canvas.getContext("2d");
         if (ctx) {
+          if (!patternsRef.current) {
+            patternsRef.current = {
+              wood: createWoodFloorPattern(ctx),
+              hallway: createHallwayTilePattern(ctx),
+            };
+          }
+
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.fillStyle = "#070b13";
+          ctx.imageSmoothingEnabled = false;
+          ctx.fillStyle = "#1b2230";
           ctx.fillRect(0, 0, rect.width, rect.height);
 
-          const offsetX = rect.width / 2 - cameraRef.current.x;
-          const offsetY = rect.height / 2 - cameraRef.current.y;
+          const offsetX = Math.round(rect.width / 2 - cameraRef.current.x);
+          const offsetY = Math.round(rect.height / 2 - cameraRef.current.y);
 
           ctx.save();
           ctx.translate(offsetX, offsetY);
 
-          ctx.strokeStyle = "rgba(148, 163, 184, 0.055)";
-          ctx.lineWidth = 1;
-          const grid = 40;
-          for (let gx = 0; gx <= layout.width; gx += grid) {
-            ctx.beginPath();
-            ctx.moveTo(gx, 0);
-            ctx.lineTo(gx, layout.height);
-            ctx.stroke();
-          }
-          for (let gy = 0; gy <= layout.height; gy += grid) {
-            ctx.beginPath();
-            ctx.moveTo(0, gy);
-            ctx.lineTo(layout.width, gy);
-            ctx.stroke();
-          }
-
           const hw = layout.hallwayRect;
-          drawRoundedRect(ctx, hw.x, hw.y, hw.w, hw.h, 16);
-          ctx.fillStyle = "rgba(15, 23, 42, 0.7)";
-          ctx.fill();
-          ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
+          ctx.fillStyle = patternsRef.current.hallway ?? "#d9d4cb";
+          ctx.fillRect(hw.x, hw.y, hw.w, hw.h);
+          ctx.strokeStyle = "#2b3445";
+          ctx.lineWidth = 8;
+          ctx.strokeRect(hw.x, hw.y, hw.w, hw.h);
 
-          ctx.fillStyle = "rgba(148, 163, 184, 0.35)";
-          ctx.font = "600 11px Inter, sans-serif";
-          ctx.textAlign = "left";
-          ctx.fillText("HALLWAY — NEUTRAL ZONE (WALK INTO A DESK OR CUBICLE TO TALK)", hw.x + 20, hw.y + 24);
+          drawLoungeProps(ctx, hw.x, hw.y, hw.w, hw.h);
 
           for (const room of layout.rooms) {
             const r = room.rect;
-            drawRoundedRect(ctx, r.x, r.y, r.w, r.h, 16);
-            ctx.fillStyle = "#0e1524";
-            ctx.fill();
-            ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
-            ctx.lineWidth = 2;
-            ctx.stroke();
+            ctx.fillStyle = patternsRef.current.wood ?? "#c49a6c";
+            ctx.fillRect(r.x, r.y, r.w, r.h);
 
-            const dr = room.doorRect;
-            ctx.fillStyle = "#0e1524";
-            ctx.fillRect(dr.x, dr.y, dr.w, dr.h);
-            ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
-            ctx.lineWidth = 2;
+            drawWallFrame(ctx, r.x, r.y, r.w, r.h, room.doorRect);
+            drawPlant(ctx, r.x + 24, r.y + 30);
+            drawPlant(ctx, r.x + r.w - 24, r.y + 30);
+
+            ctx.font = "700 10px Inter, sans-serif";
+            const tag = room.projectName.toUpperCase();
+            const tagW = ctx.measureText(tag).width + 16;
+            ctx.fillStyle = "#1e293b";
             ctx.beginPath();
-            ctx.moveTo(dr.x, dr.y + dr.h / 2);
-            ctx.lineTo(dr.x + dr.w, dr.y + dr.h / 2);
-            ctx.stroke();
-
-            ctx.fillStyle = "#94a3b8";
-            ctx.font = "600 10px Inter, sans-serif";
+            ctx.roundRect(r.x + 14, r.y - 10, tagW, 18, 5);
+            ctx.fill();
+            ctx.fillStyle = "#e2e8f0";
             ctx.textAlign = "left";
-            ctx.fillText(room.projectName.toUpperCase(), r.x + 16, r.y + 18);
+            ctx.fillText(tag, r.x + 22, r.y + 2);
           }
 
           for (const zone of layout.zones) {
-            drawZone(ctx, zone, zone.id === activeZoneId, now);
+            drawDeskOrCubicle(ctx, zone, zone.id === activeZoneId, now);
           }
-          drawZone(ctx, layout.newRoomDoor, layout.newRoomDoor.id === activeZoneId, now);
+          drawDeskOrCubicle(
+            ctx,
+            layout.newRoomDoor,
+            layout.newRoomDoor.id === activeZoneId,
+            now,
+          );
 
           if (clickTargetRef.current) {
             ctx.beginPath();
-            ctx.arc(clickTargetRef.current.x, clickTargetRef.current.y, 7, 0, Math.PI * 2);
-            ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
+            ctx.arc(clickTargetRef.current.x, clickTargetRef.current.y, 6, 0, Math.PI * 2);
+            ctx.strokeStyle = "#0284c7";
             ctx.lineWidth = 2;
             ctx.stroke();
           }
 
-          for (const avatar of avatars) {
+          const sortedAvatars = [...avatars].sort((a, b) => a.y - b.y);
+          for (const avatar of sortedAvatars) {
             const isSelf = avatar.id === selfId;
-            const rendered: AvatarState =
-              isSelf && localPosRef.current
-                ? {
-                    ...avatar,
-                    x: localPosRef.current.x,
-                    y: localPosRef.current.y,
-                    facing: localPosRef.current.facing,
-                  }
-                : avatar;
-            drawPlayerAvatar(ctx, rendered, isSelf, now);
+            const x = isSelf && localPosRef.current ? localPosRef.current.x : avatar.x;
+            const y = isSelf && localPosRef.current ? localPosRef.current.y : avatar.y;
+            const facing =
+              isSelf && localPosRef.current ? localPosRef.current.facing : avatar.facing;
+            const walking = isSelf && localPosRef.current ? localPosRef.current.walking : false;
+            drawPixelCharacter(ctx, {
+              x,
+              y,
+              seed: avatar.id,
+              shirtColor: avatar.color,
+              facing,
+              walking,
+              speaking: avatar.holdingPtt,
+              isAgent: false,
+              label: avatar.name,
+              highlightSelf: isSelf,
+              time: now,
+            });
           }
 
           ctx.restore();
@@ -532,8 +501,7 @@ export function OfficeCanvas(props: OfficeCanvasProps) {
         aria-label="T3 Virtual Office Floor"
       />
       <div className="stage-hud">
-        <div className="hud-chip">WASD / Arrows or Click to walk</div>
-        <div className="hud-chip">Hold Space or PTT button to dictate via T3</div>
+        <div className="hud-chip">WASD / Click to walk · Space to talk</div>
       </div>
     </div>
   );

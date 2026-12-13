@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Radio, Server, Users } from "lucide-react";
+import { Compass, Plus, Radio, RefreshCw, Server, Users } from "lucide-react";
 import type {
   AvatarState,
   Facing,
@@ -50,6 +50,7 @@ export function App() {
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
   const [nameInput, setNameInput] = useState("");
+  const [quickPairingInput, setQuickPairingInput] = useState("");
   const [selfId, setSelfId] = useState<string | null>(null);
   const [roomName, setRoomName] = useState("T3 Office");
   const [layout, setLayout] = useState<OfficeLayout>(EMPTY_LAYOUT);
@@ -65,6 +66,7 @@ export function App() {
   const [walkTarget, setWalkTarget] = useState<{ x: number; y: number } | null>(null);
   const [showHostModal, setShowHostModal] = useState(false);
   const [showNewThreadModal, setShowNewThreadModal] = useState(false);
+  const [showJumpMenu, setShowJumpMenu] = useState(false);
   const [errorToast, setErrorToast] = useState<string | null>(null);
 
   const clientRef = useRef<RoomClient | null>(null);
@@ -184,13 +186,16 @@ export function App() {
     return layout.zones.find((z) => z.id === id) ?? null;
   }, [layout, selfAvatar?.activeZoneId]);
 
+  const isInAgentZone =
+    activeZone !== null && (activeZone.kind === "main_desk" || activeZone.kind === "cubicle");
+
   const activeThreadKey =
-    activeZone?.hostId && activeZone?.targetThreadId
+    isInAgentZone && activeZone.hostId && activeZone.targetThreadId
       ? `${activeZone.hostId}:${activeZone.targetThreadId}`
       : null;
 
   useEffect(() => {
-    if (!activeZone?.hostId || !activeZone?.targetThreadId || !joined) return;
+    if (!isInAgentZone || !activeZone.hostId || !activeZone.targetThreadId || !joined) return;
     const key = `${activeZone.hostId}:${activeZone.targetThreadId}`;
     setLoadingThreadKey(key);
     clientRef.current?.send({
@@ -198,7 +203,7 @@ export function App() {
       hostId: activeZone.hostId,
       threadId: activeZone.targetThreadId,
     });
-  }, [activeZone?.hostId, activeZone?.targetThreadId, joined]);
+  }, [isInAgentZone, activeZone?.hostId, activeZone?.targetThreadId, joined]);
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -211,6 +216,14 @@ export function App() {
       voiceSource: id.voiceSource,
       externalUserId: id.externalUserId,
     });
+    if (quickPairingInput.trim().length > 0) {
+      clientRef.current?.send({
+        type: "register_pairing_link",
+        pairingInput: quickPairingInput.trim(),
+        ownerName: cleanName,
+      });
+      setQuickPairingInput("");
+    }
   };
 
   const handleMoveSelf = useCallback((x: number, y: number, facing: Facing) => {
@@ -218,7 +231,7 @@ export function App() {
   }, []);
 
   const handleStartVoice = useCallback(() => {
-    if (recording || !activeZone) return;
+    if (recording || !isInAgentZone || !activeZone) return;
     pttWantedRef.current = true;
     voiceBaseDraftRef.current = draft;
     setRecording(true);
@@ -243,7 +256,7 @@ export function App() {
         clientRef.current?.send({ type: "voice_stop" });
         showError(err instanceof Error ? err.message : "Microphone access denied");
       });
-  }, [recording, activeZone, draft, showError]);
+  }, [recording, isInAgentZone, activeZone, draft, showError]);
 
   const handleStopVoice = useCallback(() => {
     if (!recording && !pttWantedRef.current) return;
@@ -273,18 +286,30 @@ export function App() {
   );
 
   const handleWalkToZone = useCallback((zone: OfficeZone) => {
+    setShowJumpMenu(false);
     setWalkTarget({
       x: Math.round(zone.rect.x + zone.rect.w / 2),
-      y: Math.round(zone.rect.y + zone.rect.h - 24),
+      y: Math.round(zone.rect.y + zone.rect.h - 14),
     });
   }, []);
+
+  const handleStepOut = useCallback(() => {
+    setWalkTarget({
+      x: Math.round(layout.hallwayRect.x + 140),
+      y: Math.round(layout.hallwayRect.y + layout.hallwayRect.h / 2),
+    });
+  }, [layout.hallwayRect]);
 
   const personalHost = hosts.find((h) => h.id === selfAvatar?.personalT3HostId) ?? null;
   const zoneHost = hosts.find((h) => h.id === activeZone?.hostId) ?? null;
   const effectiveSttHost = personalHost ?? zoneHost ?? hosts[0] ?? null;
   const sttLabel = effectiveSttHost
-    ? `Voice engine: ${effectiveSttHost.name} (${personalHost ? "Your personal T3" : "Room T3"} /ws/voice)`
-    : "Connect a T3 host to enable voice input";
+    ? `Voice: ${effectiveSttHost.name} (${personalHost ? "Your T3" : "Room T3"} /ws/voice)`
+    : "Connect a T3 host for voice";
+
+  const activeOccupants = activeZone
+    ? avatars.filter((a) => a.activeZoneId === activeZone.id)
+    : [];
 
   return (
     <div className="app-shell">
@@ -294,17 +319,44 @@ export function App() {
             <span className="brand-dot" />
             {roomName}
           </div>
-          <span className={`pill ${activeZone ? "active" : ""}`}>
+          <span className={`pill ${isInAgentZone ? "active" : ""}`}>
             <Radio size={12} />
-            {activeZone ? activeZone.label : "Hallway (Neutral)"}
+            {isInAgentZone ? activeZone.label : "Hallway"}
           </span>
           <span className="pill">
-            <Users size={12} /> {avatars.length} in office
+            <Users size={12} /> {avatars.length}
           </span>
         </div>
 
         <div className="topbar-right">
-          {hosts.length > 0 && (
+          {threads.length > 0 && (
+            <div style={{ position: "relative" }}>
+              <button className="btn" onClick={() => setShowJumpMenu((v) => !v)}>
+                <Compass size={14} /> Rooms ({threads.length})
+              </button>
+              {showJumpMenu && (
+                <div className="jump-popover">
+                  {layout.zones
+                    .filter((z) => z.kind === "main_desk" || z.kind === "cubicle")
+                    .map((zone) => (
+                      <button
+                        key={zone.id}
+                        className="jump-row"
+                        onClick={() => handleWalkToZone(zone)}
+                      >
+                        <span>
+                          {zone.kind === "cubicle" ? "↳ " : ""}
+                          {zone.label}
+                        </span>
+                        <span className="jump-meta">{zone.status ?? "idle"}</span>
+                      </button>
+                    ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {hosts.length > 1 && (
             <select
               className="select-compact"
               value={selfAvatar?.personalT3HostId ?? ""}
@@ -316,7 +368,7 @@ export function App() {
               }
               title="Choose which T3 Code host runs your local voice STT"
             >
-              <option value="">STT: Follow Room Host</option>
+              <option value="">STT: Room Host</option>
               {hosts.map((h) => (
                 <option key={h.id} value={h.id}>
                   My STT: {h.name}
@@ -325,75 +377,116 @@ export function App() {
             </select>
           )}
 
-          <button className="btn" onClick={() => setShowHostModal(true)}>
-            <Server size={14} /> Connect T3 ({hosts.length})
+          <button
+            className="btn"
+            onClick={() => clientRef.current?.send({ type: "refresh_hosts" })}
+            title="Sync T3 hosts"
+          >
+            <RefreshCw size={14} />
           </button>
 
-          <button
-            className="btn primary"
-            onClick={() => setShowNewThreadModal(true)}
-            disabled={hosts.filter((h) => h.connected).length === 0}
-          >
-            <Plus size={14} /> New Room
+          <button className="btn" onClick={() => setShowHostModal(true)}>
+            <Server size={14} /> Connect T3{hosts.length > 0 ? ` (${hosts.length})` : ""}
           </button>
+
+          {hosts.some((h) => h.connected) && (
+            <button className="btn primary" onClick={() => setShowNewThreadModal(true)}>
+              <Plus size={14} /> New Room
+            </button>
+          )}
         </div>
       </header>
 
       <main className="workspace">
-        <OfficeCanvas
-          layout={layout}
-          avatars={avatars}
-          selfId={selfId}
-          activeZoneId={activeZone?.id ?? null}
-          walkTarget={walkTarget}
-          onClearWalkTarget={() => setWalkTarget(null)}
-          onMoveSelf={handleMoveSelf}
-          onEnterNewRoomDoor={() => setShowNewThreadModal(true)}
-        />
-
-        <AgentPanel
-          layout={layout}
-          activeZone={activeZone}
-          hosts={hosts}
-          threads={threads}
-          avatars={avatars}
-          messages={activeThreadKey ? (messagesByKey[activeThreadKey] ?? []) : []}
-          loadingMessages={activeThreadKey !== null && loadingThreadKey === activeThreadKey}
-          onWalkToZone={handleWalkToZone}
-          onOpenConnectHost={() => setShowHostModal(true)}
-          onOpenNewThread={() => setShowNewThreadModal(true)}
-          onRefresh={() => clientRef.current?.send({ type: "refresh_hosts" })}
-          onReadAloud={(hostId, text) =>
-            clientRef.current?.send({ type: "request_tts", hostId, text })
-          }
-        >
-          <ComposerBar
-            draft={draft}
-            tentativeVoice={tentativeVoice}
-            recording={recording}
-            sttLabel={sttLabel}
-            disabled={!activeZone?.hostId || !activeZone?.targetThreadId}
-            onChangeDraft={setDraft}
-            onStartVoice={handleStartVoice}
-            onStopVoice={handleStopVoice}
-            onSend={handleSendMessage}
+        <div className="stage-container">
+          <OfficeCanvas
+            layout={layout}
+            avatars={avatars}
+            selfId={selfId}
+            activeZoneId={activeZone?.id ?? null}
+            walkTarget={walkTarget}
+            onClearWalkTarget={() => setWalkTarget(null)}
+            onMoveSelf={handleMoveSelf}
+            onEnterNewRoomDoor={() => {
+              if (hosts.some((h) => h.connected)) {
+                setShowNewThreadModal(true);
+              } else {
+                setShowHostModal(true);
+              }
+            }}
           />
-        </AgentPanel>
+
+          {joined && hosts.length === 0 && (
+            <form
+              className="floating-connect"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!quickPairingInput.trim()) return;
+                clientRef.current?.send({
+                  type: "register_pairing_link",
+                  pairingInput: quickPairingInput.trim(),
+                  ownerName: selfAvatar?.name ?? nameInput ?? "Host",
+                });
+                setQuickPairingInput("");
+              }}
+            >
+              <div style={{ fontWeight: 600, fontSize: 14 }}>Connect your T3 Code</div>
+              <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.45 }}>
+                In T3 Code open <strong>Settings → Sharing &amp; access → Pair another device</strong>{" "}
+                and paste the pairing link here — your threads &amp; subagents will spawn as rooms.
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <input
+                  className="input"
+                  value={quickPairingInput}
+                  onChange={(e) => setQuickPairingInput(e.target.value)}
+                  placeholder="http://127.0.0.1:3773/pair#token=..."
+                  autoFocus
+                />
+                <button type="submit" className="btn primary" style={{ flexShrink: 0 }}>
+                  Connect
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        {isInAgentZone && activeZone && (
+          <AgentPanel
+            activeZone={activeZone}
+            host={zoneHost}
+            occupants={activeOccupants}
+            messages={activeThreadKey ? (messagesByKey[activeThreadKey] ?? []) : []}
+            loadingMessages={activeThreadKey !== null && loadingThreadKey === activeThreadKey}
+            onReadAloud={(hostId, text) =>
+              clientRef.current?.send({ type: "request_tts", hostId, text })
+            }
+            onStepOut={handleStepOut}
+          >
+            <ComposerBar
+              draft={draft}
+              tentativeVoice={tentativeVoice}
+              recording={recording}
+              sttLabel={sttLabel}
+              disabled={!activeZone.hostId || !activeZone.targetThreadId}
+              onChangeDraft={setDraft}
+              onStartVoice={handleStartVoice}
+              onStopVoice={handleStopVoice}
+              onSend={handleSendMessage}
+            />
+          </AgentPanel>
+        )}
       </main>
 
       {!joined && (
         <div className="join-overlay">
-          <form className="modal" style={{ width: 380 }} onSubmit={(e) => void handleJoin(e)}>
+          <form className="modal" style={{ width: 420 }} onSubmit={(e) => void handleJoin(e)}>
             <div className="brand" style={{ fontSize: 18 }}>
               <span className="brand-dot" />
               Enter T3 Office
             </div>
-            <div style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.5 }}>
-              Walk into an agent&apos;s desk or subagent cubicle to view its thread and dictate
-              directly via T3 Code.
-            </div>
             <div className="field">
-              <label>Your Display Name</label>
+              <label>Your Name</label>
               <input
                 className="input"
                 value={nameInput}
@@ -403,8 +496,19 @@ export function App() {
                 required
               />
             </div>
+            {hosts.length === 0 && (
+              <div className="field">
+                <label>T3 Pairing Link (optional — or paste inside)</label>
+                <input
+                  className="input"
+                  value={quickPairingInput}
+                  onChange={(e) => setQuickPairingInput(e.target.value)}
+                  placeholder="http://127.0.0.1:3773/pair#token=..."
+                />
+              </div>
+            )}
             <button type="submit" className="btn primary" disabled={!connected}>
-              {connected ? "Enter Office" : "Connecting to server…"}
+              {connected ? "Enter Office" : "Connecting…"}
             </button>
           </form>
         </div>
