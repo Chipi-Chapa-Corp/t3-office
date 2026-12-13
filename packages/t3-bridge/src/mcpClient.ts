@@ -359,8 +359,8 @@ export class T3McpClient {
       await this.callTool("t3_thread_read", {
         threadId,
         view: "activity",
-        limit: 30,
-        maxCharsPerItem: 600,
+        limit: 40,
+        maxCharsPerItem: 2000,
       }).catch(() => null),
     );
     const activityThread = asRecord(activityData?.thread);
@@ -370,6 +370,26 @@ export class T3McpClient {
     const activeRunId = asString(activityThread?.activeRunId) ?? asString(threadMeta?.activeRunId);
     const activityItems = Array.isArray(activityData?.items) ? activityData.items : [];
     const seenSub = new Set<string>();
+    const seenMediaPaths = new Set<string>();
+    const mediaActivity: T3ActivityItem[] = [];
+    const MEDIA_PATH_RE =
+      /(?:file:\/\/)?(\/[^\s"'`<>()[\]{},;\\]+\.(?:png|jpe?g|webp|gif|mp4|webm|mov|m4v|mp3|wav|ogg|m4a|flac|aac|opus))/gi;
+
+    const pushLiveMedia = (rawPath: string, fallbackName: string, updatedAt: string) => {
+      const cleaned = rawPath.replace(/\\+$/, "");
+      if (cleaned.includes("/node_modules/") || cleaned.includes("/public/textures/")) return;
+      if (seenMediaPaths.has(cleaned)) return;
+      seenMediaPaths.add(cleaned);
+      const name = cleaned.split("/").pop() || fallbackName;
+      mediaActivity.push({
+        id: `media:${cleaned}`,
+        kind: "media",
+        status: "completed",
+        title: name,
+        detail: cleaned,
+        updatedAt,
+      });
+    };
     for (let i = 0; i < activityItems.length; i += 1) {
       const rec = asRecord(activityItems[i]);
       if (!rec) continue;
@@ -400,6 +420,27 @@ export class T3McpClient {
       const status = asString(rec.status) ?? "running";
       const updatedAt = asString(rec.updatedAt) ?? new Date().toISOString();
       const id = asString(rec.itemId) ?? asString(rec.id) ?? `act-${i}`;
+
+      if (Array.isArray(rec.attachments)) {
+        for (const rawAtt of rec.attachments) {
+          const att = asRecord(rawAtt);
+          if (!att) continue;
+          const attUrl = asString(att.url);
+          const attName = asString(att.name) ?? "media";
+          if (attUrl) {
+            pushLiveMedia(attUrl, attName, updatedAt);
+          }
+        }
+      }
+      const mediaHaystack = `${rawTitle}\n${rawText}`;
+      MEDIA_PATH_RE.lastIndex = 0;
+      let match = MEDIA_PATH_RE.exec(mediaHaystack);
+      while (match !== null) {
+        if (match[1]) {
+          pushLiveMedia(match[1], "media", updatedAt);
+        }
+        match = MEDIA_PATH_RE.exec(mediaHaystack);
+      }
 
       if (itemType === "reasoning" && rawText.length > 0) {
         activity.push({
@@ -463,7 +504,7 @@ export class T3McpClient {
       resolvedStatus === "preparing" ||
       resolvedStatus === "queued" ||
       resolvedStatus === "waiting"
-        ? activity.slice(-8)
+        ? [...activity.slice(-8), ...mediaActivity.slice(-8)]
         : [];
 
     return { messages, subagents, activity: activeProgress, threadStatus: resolvedStatus };

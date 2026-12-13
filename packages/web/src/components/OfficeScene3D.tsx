@@ -29,6 +29,7 @@ import {
   type WorldLabelAnchor,
   buildOfficeWorld3D,
   createSoftShadowTexture,
+  getMonitorCodeTexture,
   toLayoutX,
   toLayoutY,
   toWorldX,
@@ -523,6 +524,45 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     });
   };
 
+  const spawnWorkSpark = (worldX: number, worldZ: number, brand: string) => {
+    const scene = sceneRef.current;
+    if (!scene || particlesRef.current.length > 105) return;
+    const colorHex =
+      brand === "claude"
+        ? 0xeb8866
+        : brand === "codex"
+          ? 0x34d399
+          : brand === "gemini"
+            ? 0x818cf8
+            : 0x38bdf8;
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    });
+    const spark = new THREE.Mesh(SHARED_SPARK_GEO, mat);
+    spark.scale.setScalar(0.75);
+    spark.position.set(
+      worldX + (Math.random() - 0.5) * 0.85,
+      1.12 + Math.random() * 0.25,
+      worldZ + 0.35 + (Math.random() - 0.5) * 0.25,
+    );
+    scene.add(spark);
+    particlesRef.current.push({
+      mesh: spark,
+      mat,
+      vx: (Math.random() - 0.5) * 1.1,
+      vy: 1.25 + Math.random() * 0.7,
+      vz: (Math.random() - 0.5) * 0.9,
+      grow: -0.5,
+      spin: 5,
+      age: 0,
+      maxAge: 0.44,
+      initialOpacity: 0.9,
+    });
+  };
+
   const spawnErrorSmoke = (worldX: number, worldZ: number) => {
     const scene = sceneRef.current;
     if (!scene || particlesRef.current.length > 110) return;
@@ -722,6 +762,30 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     props.onMoveSelf,
     props.onClearWalkTarget,
   ]);
+
+  useEffect(() => {
+    const world = worldRef.current;
+    const renderer = rendererRef.current;
+    if (!world || !renderer) return;
+    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const statusByZoneId = new Map(props.layout.zones.map((z) => [z.id, z.status]));
+    for (const rig of world.agentRigs) {
+      const nextStatus = statusByZoneId.get(rig.zoneId) ?? null;
+      if (rig.status === nextStatus) continue;
+      rig.status = nextStatus;
+      const isWorking =
+        nextStatus === "running" || nextStatus === "starting" || nextStatus === "preparing";
+      if (rig.workHalo) rig.workHalo.visible = isWorking;
+      if (rig.doneRing) rig.doneRing.visible = nextStatus === "completed";
+      const tex = getMonitorCodeTexture(nextStatus, rig.brand, maxAniso);
+      for (const mat of rig.monitorMaterials) {
+        mat.map = tex;
+        mat.emissiveMap = tex;
+        mat.emissive.setHex(nextStatus === "failed" ? 0xff4444 : 0xffffff);
+        mat.needsUpdate = true;
+      }
+    }
+  }, [props.layout]);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -1486,6 +1550,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
 
         let closestWorkingAgentDist = Infinity;
+        let workingAgentsNearby = 0;
         for (const rig of world.agentRigs) {
           const isWorking =
             rig.status === "running" || rig.status === "starting" || rig.status === "preparing";
@@ -1497,6 +1562,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (isWorking) {
             const dist = Math.hypot(rig.worldX - selfWX, rig.worldZ - selfWZ);
             if (dist < closestWorkingAgentDist) closestWorkingAgentDist = dist;
+            if (dist < 15.5) workingAgentsNearby += 1;
           }
 
           const targetScoot = isCompleted && !speakerPos ? 0.34 : 0;
@@ -1526,19 +1592,27 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
 
           if (rig.brandEmblem) {
-            rig.brandEmblem.rotation.y = t * (isWorking ? 2.6 : isFailed ? 6.5 : 0.9);
+            rig.brandEmblem.rotation.y = t * (isWorking ? 5.4 : isFailed ? 7.5 : 0.9);
           }
 
           if (speakerPos) {
             rig.root.position.y = rig.baseY + rig.currentLiftY + Math.sin(t * 5.2) * 0.035;
+            rig.root.rotation.x = 0;
             if (rig.head) {
               rig.head.rotation.x = Math.sin(t * 6.5) * 0.1;
               rig.head.rotation.z = Math.sin(t * 3.2) * 0.07;
             }
-            if (rig.leftArm) rig.leftArm.rotation.x = -0.35 + Math.sin(t * 4) * 0.1;
-            if (rig.rightArm) rig.rightArm.rotation.x = -0.35 - Math.sin(t * 4) * 0.1;
+            if (rig.leftArm) {
+              rig.leftArm.rotation.x = -0.35 + Math.sin(t * 4) * 0.1;
+              rig.leftArm.rotation.z = 0;
+            }
+            if (rig.rightArm) {
+              rig.rightArm.rotation.x = -0.35 - Math.sin(t * 4) * 0.1;
+              rig.rightArm.rotation.z = 0;
+            }
           } else if (isFailed) {
             rig.root.position.y = rig.baseY + 0.14 + Math.abs(Math.sin(t * 22)) * 0.09;
+            rig.root.rotation.x = -0.14;
             if (rig.head) {
               rig.head.rotation.z = Math.sin(t * 24) * 0.22;
               rig.head.rotation.x = -0.18 + Math.sin(t * 18) * 0.12;
@@ -1554,25 +1628,45 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               spawnErrorSmoke(rig.deskWorldX, rig.deskWorldZ);
             }
           } else if (isWorking) {
-            rig.root.position.y = rig.baseY + Math.abs(Math.sin(t * 9)) * 0.03;
-            if (rig.leftArm) rig.leftArm.rotation.x = -0.95 + Math.sin(t * 20) * 0.28;
-            if (rig.rightArm) rig.rightArm.rotation.x = -0.95 + Math.sin(t * 20 + Math.PI) * 0.28;
+            const phase = rig.worldX * 0.7 + rig.worldZ * 0.5;
+            const wt = t + phase;
+            rig.root.position.y = rig.baseY + 0.06 + Math.abs(Math.sin(wt * 16)) * 0.095;
+            rig.root.rotation.x = 0.16 + Math.sin(wt * 12) * 0.07;
+            if (rig.leftArm) {
+              rig.leftArm.rotation.x = -1.25 + Math.sin(wt * 34) * 0.62;
+              rig.leftArm.rotation.z = Math.sin(wt * 17) * 0.24;
+            }
+            if (rig.rightArm) {
+              rig.rightArm.rotation.x = -1.25 + Math.sin(wt * 34 + Math.PI) * 0.62;
+              rig.rightArm.rotation.z = -Math.sin(wt * 17) * 0.24;
+            }
             if (rig.head) {
-              rig.head.rotation.y = Math.sin(t * 3.8) * 0.18;
-              rig.head.rotation.x = 0.08 + Math.sin(t * 7.5) * 0.04;
-              rig.head.rotation.z = 0;
+              rig.head.rotation.y = Math.sin(wt * 8.5) * 0.34;
+              rig.head.rotation.x = 0.14 + Math.sin(wt * 16) * 0.09;
+              rig.head.rotation.z = Math.sin(wt * 9.2) * 0.11;
             }
             for (const mat of rig.monitorMaterials) {
-              mat.emissiveIntensity = 0.92 + Math.sin(t * 11) * 0.16;
+              mat.emissiveIntensity = 1.0 + Math.sin(wt * 18) * 0.26;
             }
             if (rig.workHalo) {
-              rig.workHalo.rotation.y = t * 2.4;
-              rig.workHalo.position.y = 2.08 + Math.sin(t * 4) * 0.06;
+              rig.workHalo.rotation.y = wt * 4.8;
+              rig.workHalo.position.y = 2.08 + Math.sin(wt * 7) * 0.09;
+            }
+            if (now - rig.lastErrorSmokeAt > 360) {
+              rig.lastErrorSmokeAt = now;
+              spawnWorkSpark(rig.deskWorldX, rig.deskWorldZ, rig.brand);
             }
           } else if (isCompleted) {
             rig.root.position.y = rig.baseY + Math.sin(t * 2.6) * 0.028;
-            if (rig.leftArm) rig.leftArm.rotation.x = -0.25 + Math.sin(t * 2.4) * 0.1;
-            if (rig.rightArm) rig.rightArm.rotation.x = -0.25 - Math.sin(t * 2.4) * 0.1;
+            rig.root.rotation.x = -0.06;
+            if (rig.leftArm) {
+              rig.leftArm.rotation.x = -0.25 + Math.sin(t * 2.4) * 0.1;
+              rig.leftArm.rotation.z = 0;
+            }
+            if (rig.rightArm) {
+              rig.rightArm.rotation.x = -0.25 - Math.sin(t * 2.4) * 0.1;
+              rig.rightArm.rotation.z = 0;
+            }
             if (rig.head) {
               rig.head.rotation.y = Math.sin(t * 1.4) * 0.16;
               rig.head.rotation.x = -0.05;
@@ -1584,8 +1678,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             }
           } else if (isWaiting) {
             rig.root.position.y = rig.baseY + Math.sin(t * 2.2) * 0.025;
-            if (rig.leftArm) rig.leftArm.rotation.x = -0.45;
-            if (rig.rightArm) rig.rightArm.rotation.x = -0.45;
+            rig.root.rotation.x = 0;
+            if (rig.leftArm) {
+              rig.leftArm.rotation.x = -0.45;
+              rig.leftArm.rotation.z = 0;
+            }
+            if (rig.rightArm) {
+              rig.rightArm.rotation.x = -0.45;
+              rig.rightArm.rotation.z = 0;
+            }
             if (rig.head) {
               rig.head.rotation.y = Math.sin(t * 1.8) * 0.25;
               rig.head.rotation.x = 0;
@@ -1593,8 +1694,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             }
           } else {
             rig.root.position.y = rig.baseY + Math.sin(t * 1.3) * 0.018;
-            if (rig.leftArm) rig.leftArm.rotation.x = -0.2;
-            if (rig.rightArm) rig.rightArm.rotation.x = -0.2;
+            rig.root.rotation.x = 0;
+            if (rig.leftArm) {
+              rig.leftArm.rotation.x = -0.2;
+              rig.leftArm.rotation.z = 0;
+            }
+            if (rig.rightArm) {
+              rig.rightArm.rotation.x = -0.2;
+              rig.rightArm.rotation.z = 0;
+            }
             if (rig.head) {
               rig.head.rotation.x = Math.sin(t * 1.1) * 0.04;
               rig.head.rotation.y = 0;
@@ -1603,9 +1711,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         }
 
-        if (closestWorkingAgentDist < 3.8 && now - lastAgentClickRef.current > 150 + Math.random() * 120) {
+        const clickGap = workingAgentsNearby > 1 ? 58 + Math.random() * 54 : 74 + Math.random() * 72;
+        if (closestWorkingAgentDist < 15.5 && now - lastAgentClickRef.current > clickGap) {
           lastAgentClickRef.current = now;
-          const vol = Math.max(0.08, (1 - closestWorkingAgentDist / 3.8) * 0.34);
+          const falloff = Math.max(0, 1 - closestWorkingAgentDist / 15.5);
+          const vol = Math.min(0.85, 0.16 + Math.pow(falloff, 1.35) * 0.68);
           soundEngine.playKeyClick(vol);
         }
 
@@ -1882,7 +1992,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   }, []);
 
   return (
-    <div className="canvas-stage" ref={containerRef}>
+    <div className="stage-wrap" ref={containerRef}>
       <div className="world-label-layer" ref={labelLayerRef} />
     </div>
   );

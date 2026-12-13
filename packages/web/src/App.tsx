@@ -83,7 +83,6 @@ function computeLayoutKey(layout: OfficeLayout): string {
     rooms: layout.rooms.map((r) => [
       r.id,
       r.title,
-      r.status,
       r.ownerColor,
       r.rect.x,
       r.rect.y,
@@ -93,7 +92,6 @@ function computeLayoutKey(layout: OfficeLayout): string {
     zones: layout.zones.map((z) => [
       z.id,
       z.label,
-      z.status,
       z.provider,
       z.rect.x,
       z.rect.y,
@@ -101,6 +99,10 @@ function computeLayoutKey(layout: OfficeLayout): string {
       z.rect.h,
     ]),
   });
+}
+
+function computeZoneStatusKey(layout: OfficeLayout): string {
+  return layout.zones.map((z) => `${z.id}:${z.status ?? ""}`).join("|");
 }
 
 function loadInitialDrawerWidth(): number {
@@ -175,6 +177,7 @@ export function App() {
   const selfIdRef = useRef<string | null>(null);
   const selfZoneRef = useRef<string | null>(null);
   const layoutKeyRef = useRef(layoutKey);
+  const statusKeyRef = useRef("");
   const messagesDigestRef = useRef(new Map<string, string>());
   const activityDigestRef = useRef(new Map<string, string>());
   const lastSentDraftRef = useRef<{ text: string; sentAt: number } | null>(null);
@@ -292,6 +295,7 @@ export function App() {
           setRoomName(msg.roomName);
           const nextKey = computeLayoutKey(msg.layout);
           layoutKeyRef.current = nextKey;
+          statusKeyRef.current = computeZoneStatusKey(msg.layout);
           setLayout(msg.layout);
           setLayoutKey(nextKey);
           avatarStore.setAll(msg.avatars);
@@ -305,10 +309,15 @@ export function App() {
         }
         if (msg.type === "state_sync") {
           const nextKey = computeLayoutKey(msg.layout);
+          const nextStatusKey = computeZoneStatusKey(msg.layout);
           if (nextKey !== layoutKeyRef.current) {
             layoutKeyRef.current = nextKey;
+            statusKeyRef.current = nextStatusKey;
             setLayout(msg.layout);
             setLayoutKey(nextKey);
+          } else if (nextStatusKey !== statusKeyRef.current) {
+            statusKeyRef.current = nextStatusKey;
+            setLayout(msg.layout);
           }
           avatarStore.setAll(msg.avatars);
           syncUiFromAvatarStore();

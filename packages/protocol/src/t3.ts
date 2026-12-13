@@ -88,6 +88,7 @@ export const T3ActivityKindSchema = z.enum([
   "command",
   "file",
   "plan",
+  "media",
   "other",
 ]);
 export type T3ActivityKind = z.infer<typeof T3ActivityKindSchema>;

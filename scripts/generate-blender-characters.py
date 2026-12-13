@@ -429,17 +429,19 @@ def build_gemini_star_bmesh(radius, depth, n_ang=64, exponent=0.55, center=(0.0,
         return (rot_matrix @ v if rot_matrix is not None else v) + offset
 
     angles = [2.0 * math.pi * j / n_ang for j in range(n_ang)]
-    ring_us = [0.14, 0.34, 0.56, 0.75, 0.88, 0.96, 1.0]
+    ring_us = [0.12, 0.28, 0.48, 0.68, 0.84, 0.94, 1.0]
     front_rings = []
     back_rings = []
 
     for u in ring_us[:-1]:
-        y_val = depth * ((1.0 - (u ** 2.10)) ** 0.50)
-        exp_local = exponent + (2.0 - exponent) * ((1.0 - u) ** 2.2)
+        base_y = depth * ((1.0 - (u ** 1.95)) ** 0.56)
+        exp_local = exponent + (2.0 - exponent) * ((1.0 - u) ** 2.3)
         f_ring = []
         b_ring = []
         for a in angles:
             sx, sz = gemini_star_2d(a, radius * u, exp_local)
+            ridge = 1.0 + 0.14 * max(0.0, math.cos(4.0 * a)) * (u ** 0.8) * (1.0 - u)
+            y_val = base_y * ridge
             f_ring.append(bm.verts.new(transform(Vector((sx, -y_val, sz)))))
             b_ring.append(bm.verts.new(transform(Vector((sx, y_val, sz)))))
         front_rings.append(f_ring)
@@ -450,8 +452,8 @@ def build_gemini_star_bmesh(radius, depth, n_ang=64, exponent=0.55, center=(0.0,
         sx, sz = gemini_star_2d(a, radius, exponent)
         rim_ring.append(bm.verts.new(transform(Vector((sx, 0.0, sz)))))
 
-    v_front_center = bm.verts.new(transform(Vector((0.0, -depth, 0.0))))
-    v_back_center = bm.verts.new(transform(Vector((0.0, depth, 0.0))))
+    v_front_center = bm.verts.new(transform(Vector((0.0, -depth * 1.04, 0.0))))
+    v_back_center = bm.verts.new(transform(Vector((0.0, depth * 1.04, 0.0))))
 
     for j in range(n_ang):
         jn = (j + 1) % n_ang
@@ -504,71 +506,6 @@ def apply_gemini_vertex_gradient(mesh, radius, center=(0.0, 0.0, 0.0)):
         attr.data[i].color = col
 
 
-def offset_polygon_2d(points, inset):
-    n = len(points)
-    out = []
-    for i in range(n):
-        p_prev = points[(i - 1) % n]
-        p_curr = points[i]
-        p_next = points[(i + 1) % n]
-        e0 = (p_curr[0] - p_prev[0], p_curr[1] - p_prev[1])
-        e1 = (p_next[0] - p_curr[0], p_next[1] - p_curr[1])
-        l0 = math.hypot(e0[0], e0[1]) or 1.0
-        l1 = math.hypot(e1[0], e1[1]) or 1.0
-        n0 = (-e0[1] / l0, e0[0] / l0)
-        n1 = (-e1[1] / l1, e1[0] / l1)
-        bx = n0[0] + n1[0]
-        bz = n0[1] + n1[1]
-        bl = math.hypot(bx, bz)
-        if bl < 1e-4:
-            nx, nz = n0
-            scale = inset
-        else:
-            nx, nz = bx / bl, bz / bl
-            denom = max(0.45, nx * n0[0] + nz * n0[1])
-            scale = min(inset / denom, inset * 1.85)
-        out.append((p_curr[0] + nx * scale, p_curr[1] + nz * scale))
-    return out
-
-
-def add_beveled_extrusion_xz(bm, poly_ccw, half_depth, bevel_xy, bevel_y, mat_face=0, mat_bevel=0):
-    inner_poly = offset_polygon_2d(poly_ccw, bevel_xy)
-    mid_poly = offset_polygon_2d(poly_ccw, bevel_xy * 0.42)
-    n = len(poly_ccw)
-
-    y_layers = [
-        (inner_poly, -half_depth),
-        (mid_poly, -(half_depth - bevel_y * 0.35)),
-        (poly_ccw, -(half_depth - bevel_y)),
-        (poly_ccw, half_depth - bevel_y),
-        (mid_poly, half_depth - bevel_y * 0.35),
-        (inner_poly, half_depth),
-    ]
-    rings = []
-    for pts, y_val in y_layers:
-        rings.append([bm.verts.new(Vector((x, y_val, z))) for x, z in pts])
-
-    for li in range(len(rings) - 1):
-        r0 = rings[li]
-        r1 = rings[li + 1]
-        m_idx = mat_bevel if li in (0, 1, 3, 4) else mat_face
-        for j in range(n):
-            jn = (j + 1) % n
-            f = bm.faces.new((r0[j], r0[jn], r1[jn], r1[j]))
-            f.material_index = m_idx
-
-    vf_center = bm.verts.new(Vector((0.0, -half_depth, 0.0)))
-    vb_center = bm.verts.new(Vector((0.0, half_depth, 0.0)))
-    r_front = rings[0]
-    r_back = rings[-1]
-    for j in range(n):
-        jn = (j + 1) % n
-        ff = bm.faces.new((vf_center, r_front[jn], r_front[j]))
-        ff.material_index = mat_face
-        fb = bm.faces.new((vb_center, r_back[j], r_back[jn]))
-        fb.material_index = mat_face
-
-
 def build_player(root_offset=(0.0, 0.0, 0.0)):
     hoodie_mat = make_material("HoodieMat", "#4F6EF7", roughness=0.60)
     hood_inner_mat = make_material("HoodInnerMat", "#1F263D", roughness=0.78)
@@ -595,9 +532,9 @@ def build_player(root_offset=(0.0, 0.0, 0.0)):
         (0.745, 0.184, 0.124, -0.004, 0.84),
         (0.860, 0.194, 0.130, -0.005, 0.84),
         (0.990, 0.214, 0.136, -0.003, 0.84),
-        (1.125, 0.232, 0.134, 0.002, 0.82),
-        (1.195, 0.172, 0.112, 0.006, 0.88),
-        (1.235, 0.088, 0.084, 0.004, 0.96),
+        (1.130, 0.232, 0.134, 0.002, 0.82),
+        (1.202, 0.178, 0.116, 0.004, 0.88),
+        (1.246, 0.098, 0.092, 0.004, 0.94),
     ]
     n_seg = 12
     torso_rings = []
@@ -607,8 +544,8 @@ def build_player(root_offset=(0.0, 0.0, 0.0)):
             a = 2.0 * math.pi * j / n_seg
             x, y = squircle_point(a, rx, ry, pwr)
             z_mod = z
-            if z > 1.16 and y < 0.0:
-                z_mod -= 0.036 * (-y / ry)
+            if z > 1.18 and y < 0.0:
+                z_mod -= 0.022 * (-y / ry)
             ring.append(Vector((x, y + y_off, z_mod)))
         torso_rings.append(ring)
     bm_add_loft(torso_bm, torso_rings, cap_start=True, cap_end=True, mat_index=0)
@@ -654,17 +591,19 @@ def build_player(root_offset=(0.0, 0.0, 0.0)):
 
     hood_arc_pts = []
     hood_radii = []
-    for i in range(11):
-        t = i / 10.0
-        ang = math.radians(-102.0 + 204.0 * t)
-        hx = math.sin(ang) * 0.146
-        hy = math.cos(ang) * 0.095 + 0.068
-        hz = 1.188 + 0.016 * math.cos(ang * 0.85) - 0.044 * max(0.0, math.cos(ang)) ** 2
-        if abs(ang) < 0.7:
-            hy += 0.028 * math.cos(ang * 2.0)
-            hz -= 0.028 * math.cos(ang * 2.0)
+    for i in range(15):
+        t = i / 14.0
+        ang = math.radians(-152.0 + 304.0 * t)
+        hx = math.sin(ang) * 0.112
+        hy = math.cos(ang) * 0.096 + 0.024
+        hz = 1.224 + 0.016 * math.cos(ang * 0.7) - 0.024 * max(0.0, math.cos(ang)) ** 2
+        if abs(ang) > math.radians(115.0):
+            front_t = (abs(ang) - math.radians(115.0)) / math.radians(37.0)
+            hz -= 0.022 * front_t
+            hy -= 0.012 * front_t
+            hx *= 1.0 - 0.34 * front_t
         hood_arc_pts.append(Vector((hx, hy, hz)))
-        hood_radii.append(0.032 + 0.014 * max(0.0, math.cos(ang)))
+        hood_radii.append(0.026 + 0.014 * max(0.0, math.cos(ang)))
     bm_add_tube(
         torso_bm,
         hood_arc_pts,
@@ -673,15 +612,15 @@ def build_player(root_offset=(0.0, 0.0, 0.0)):
         cap_start=True,
         cap_end=True,
         mat_index=0,
-        profile_scale=(1.0, 0.76),
+        profile_scale=(1.0, 0.80),
     )
 
     hood_drape_rings = []
     for z, rx, ry, yc in (
-        (1.06, 0.094, 0.024, 0.162),
-        (1.12, 0.128, 0.034, 0.172),
-        (1.17, 0.134, 0.036, 0.158),
-        (1.22, 0.092, 0.022, 0.118),
+        (1.07, 0.096, 0.026, 0.158),
+        (1.13, 0.128, 0.036, 0.168),
+        (1.18, 0.132, 0.036, 0.154),
+        (1.23, 0.096, 0.024, 0.114),
     ):
         ring = []
         for j in range(10):
@@ -690,7 +629,7 @@ def build_player(root_offset=(0.0, 0.0, 0.0)):
         hood_drape_rings.append(ring)
     bm_add_loft(torso_bm, hood_drape_rings, cap_start=True, cap_end=True, mat_index=0)
 
-    bm_add_ellipsoid(torso_bm, (0.0, 0.026, 1.194), (0.082, 0.068, 0.024), u_segs=8, v_segs=6, mat_index=1)
+    bm_add_ellipsoid(torso_bm, (0.0, 0.014, 1.222), (0.088, 0.076, 0.026), u_segs=8, v_segs=6, mat_index=1)
 
     for idx, sx in enumerate((-1.0, 1.0)):
         ex = sx * 0.042
@@ -732,10 +671,10 @@ def build_player(root_offset=(0.0, 0.0, 0.0)):
         subsurf=1,
     )
 
-    head_pivot = make_empty("HeadPivot", (0.0, 0.0, 1.32), parent=body_pivot)
+    head_pivot = make_empty("HeadPivot", (0.0, 0.0, 1.30), parent=body_pivot)
 
     head_bm = bmesh.new()
-    bm_add_cylinder(head_bm, (0.0, 0.006, -0.055), 0.062, 0.055, 0.14, segments=10, mat_index=0)
+    bm_add_cylinder(head_bm, (0.0, 0.006, -0.048), 0.070, 0.060, 0.135, segments=10, mat_index=0)
 
     def sculpt_head(p):
         x, y, z = p.x, p.y, p.z
@@ -1067,241 +1006,217 @@ def build_agent_claude(root_offset=(0.0, 0.0, 0.0)):
     ox, oy, oz = root_offset
     coral_mat = make_material(
         "ClaudeCoralMat",
-        "#D97757",
-        roughness=0.34,
+        "#D96F4C",
+        roughness=0.33,
         metallic=0.05,
-        coat_weight=0.28,
-        coat_roughness=0.20,
-    )
-    coral_bevel_mat = make_material(
-        "ClaudeCoralEdgeMat",
-        "#C46142",
-        roughness=0.36,
-        metallic=0.10,
-        coat_weight=0.22,
-    )
-    led_eye_mat = make_material(
-        "ClaudeLedEyeMat",
-        "#FFF8EC",
-        roughness=0.08,
-        emission_hex="#FFF1D6",
-        emission_strength=2.8,
-    )
-    halo_mat = make_material(
-        "ClaudeHaloMat",
-        "#E29A7C",
-        roughness=0.30,
-        metallic=0.45,
-        emission_hex="#D97757",
-        emission_strength=0.35,
+        coat_weight=0.26,
+        coat_roughness=0.18,
     )
     spark_mat = make_material(
         "ClaudeSparkMat",
-        "#FFF3DE",
-        roughness=0.12,
-        emission_hex="#FFDFB0",
-        emission_strength=2.0,
+        "#FFE6CE",
+        roughness=0.14,
+        emission_hex="#FFBD8A",
+        emission_strength=1.55,
+        coat_weight=0.5,
     )
 
     head_pivot = make_empty("HeadPivot", (ox, oy, oz + 1.00))
     hbm = bmesh.new()
 
+    hub_rings = []
+    hub_levels = [
+        (-0.084, 0.092),
+        (-0.078, 0.122),
+        (-0.056, 0.140),
+        (0.000, 0.146),
+        (0.056, 0.140),
+        (0.078, 0.122),
+        (0.084, 0.092),
+    ]
+    for hy, hr in hub_levels:
+        ring = []
+        for j in range(24):
+            a = 2.0 * math.pi * j / 24
+            ring.append(Vector((math.cos(a) * hr, hy, math.sin(a) * hr)))
+        hub_rings.append(ring)
+    bm_add_loft(hbm, hub_rings, cap_start=True, cap_end=True, mat_index=0)
+
     spoke_specs = [
-        (6.0, 0.435, 0.024),
-        (35.0, 0.368, 0.021),
-        (64.0, 0.442, 0.025),
-        (94.0, 0.392, 0.022),
-        (124.0, 0.432, 0.024),
-        (155.0, 0.362, 0.021),
-        (184.0, 0.442, 0.025),
-        (213.0, 0.378, 0.022),
-        (243.0, 0.438, 0.025),
-        (273.0, 0.388, 0.022),
-        (303.0, 0.428, 0.024),
-        (335.0, 0.370, 0.021),
+        (6.0, 0.440, 0.030),
+        (35.0, 0.372, 0.027),
+        (64.0, 0.448, 0.031),
+        (94.0, 0.395, 0.028),
+        (124.0, 0.436, 0.030),
+        (155.0, 0.366, 0.027),
+        (184.0, 0.446, 0.031),
+        (213.0, 0.380, 0.028),
+        (243.0, 0.442, 0.031),
+        (273.0, 0.392, 0.028),
+        (303.0, 0.432, 0.030),
+        (335.0, 0.374, 0.027),
     ]
 
-    star_poly = []
-    n_spokes = len(spoke_specs)
-    for i in range(n_spokes):
-        deg, length, wt = spoke_specs[i]
+    n_prof = 16
+    ray_stations = [
+        (0.00, 0.80, 0.082),
+        (0.18, 0.90, 0.082),
+        (0.56, 1.02, 0.080),
+        (0.84, 1.08, 0.076),
+        (0.93, 1.00, 0.068),
+        (0.975, 0.72, 0.048),
+        (0.996, 0.34, 0.022),
+    ]
+
+    for deg, length, wt in spoke_specs:
         a = math.radians(deg)
         dx, dz = math.cos(a), math.sin(a)
         px, pz = -dz, dx
-        star_poly.append((dx * (length - 0.011) - px * wt, dz * (length - 0.011) - pz * wt))
-        star_poly.append((dx * length - px * (wt * 0.56), dz * length - pz * (wt * 0.56)))
-        star_poly.append((dx * length + px * (wt * 0.56), dz * length + pz * (wt * 0.56)))
-        star_poly.append((dx * (length - 0.011) + px * wt, dz * (length - 0.011) + pz * wt))
-        deg_next = spoke_specs[(i + 1) % n_spokes][0]
-        diff = (deg_next - deg) % 360.0
-        a_mid = math.radians(deg + diff * 0.5)
-        r_val = 0.114
-        star_poly.append((math.cos(a_mid) * r_val, math.sin(a_mid) * r_val))
+        r_start = 0.072
+        rings = []
+        for t, w_mul, d_y in ray_stations:
+            r_cur = r_start + t * (length - r_start)
+            cx_r = dx * r_cur
+            cz_r = dz * r_cur
+            half_w = wt * w_mul
+            ring = []
+            for j in range(n_prof):
+                pa = 2.0 * math.pi * j / n_prof
+                pu, pv = squircle_point(pa, half_w, d_y, power=0.58)
+                ring.append(Vector((cx_r + px * pu, pv, cz_r + pz * pu)))
+            rings.append(ring)
+        bm_add_loft(hbm, rings, cap_start=True, cap_end=True, mat_index=0)
 
-    add_beveled_extrusion_xz(
-        hbm,
-        star_poly,
-        half_depth=0.044,
-        bevel_xy=0.0085,
-        bevel_y=0.010,
-        mat_face=0,
-        mat_bevel=1,
-    )
-
-    for sx in (-1.0, 1.0):
-        bm_add_ellipsoid(
-            hbm,
-            (sx * 0.032, -0.046, 0.006),
-            (0.011, 0.006, 0.017),
-            u_segs=10,
-            v_segs=8,
-            mat_index=1,
-        )
-        bm_add_ellipsoid(
-            hbm,
-            (sx * 0.032, -0.049, 0.006),
-            (0.0085, 0.005, 0.0135),
-            u_segs=10,
-            v_segs=8,
-            mat_index=2,
-        )
-
-    star_obj = finalize_mesh(
+    finalize_mesh(
         "ClaudeStarburst",
         hbm,
-        [coral_mat, coral_bevel_mat, led_eye_mat],
+        [coral_mat],
         parent=head_pivot,
-        smooth=False,
+        smooth=True,
     )
-    for poly in star_obj.data.polygons:
-        poly.use_smooth = poly.material_index != 0 or abs(poly.normal.y) < 0.92
-    star_obj.data.update()
 
     emblem_pivot = make_empty("EmblemPivot", (ox, oy, oz + 1.00))
     ebm = bmesh.new()
-    halo_pts = []
-    n_halo = 48
-    for j in range(n_halo):
-        a = 2.0 * math.pi * j / n_halo
-        halo_pts.append(Vector((math.cos(a) * 0.505, 0.082, math.sin(a) * 0.505)))
-    bm_add_tube(
-        ebm,
-        halo_pts,
-        0.0065,
-        closed=True,
-        mat_index=0,
-        profile_points=[(-1.4, -0.45), (1.4, -0.45), (1.4, 0.45), (-1.4, 0.45)],
-        fixed_up=(0.0, 1.0, 0.0),
-    )
-    finalize_mesh("ClaudeAuraHalo", ebm, [halo_mat], parent=emblem_pivot, smooth=True)
+    motes = [
+        (0.49, -0.06, 0.29, 0.020),
+        (-0.46, 0.07, 0.32, 0.016),
+        (0.38, 0.09, -0.36, 0.015),
+        (-0.42, -0.08, -0.30, 0.018),
+    ]
+    for mx, my, mz, mr in motes:
+        bm_add_ellipsoid(ebm, (mx, my, mz), (mr * 0.85, mr * 0.85, mr * 1.25), u_segs=8, v_segs=6, mat_index=0)
+    finalize_mesh("ClaudeSparkMotes", ebm, [spark_mat], parent=emblem_pivot, smooth=True)
 
     arm_pivots = []
-    nib_poly = [
-        (0.0, -0.095),
-        (0.030, -0.015),
-        (0.016, 0.072),
-        (0.0, 0.090),
-        (-0.016, 0.072),
-        (-0.030, -0.015),
+    fin_stations = [
+        (-0.086, 0.008, 0.008),
+        (-0.060, 0.023, 0.022),
+        (-0.015, 0.030, 0.028),
+        (0.038, 0.025, 0.023),
+        (0.072, 0.015, 0.014),
+        (0.088, 0.006, 0.006),
     ]
     for side_name, sx in (("Left", -1.0), ("Right", 1.0)):
-        ap = make_empty(f"{side_name}ArmPivot", (ox + sx * 0.52, oy - 0.03, oz + 0.92))
+        ap = make_empty(f"{side_name}ArmPivot", (ox + sx * 0.54, oy - 0.03, oz + 0.90))
         arm_pivots.append(ap)
         abm = bmesh.new()
-        add_beveled_extrusion_xz(
-            abm,
-            nib_poly,
-            half_depth=0.014,
-            bevel_xy=0.004,
-            bevel_y=0.004,
-            mat_face=0,
-            mat_bevel=1,
-        )
-        bm_add_ellipsoid(abm, (0.0, 0.0, -0.106), (0.009, 0.009, 0.013), u_segs=8, v_segs=6, mat_index=2)
+        fin_rings = []
+        for fz, frx, fry in fin_stations:
+            ring = []
+            for j in range(12):
+                pa = 2.0 * math.pi * j / 12
+                pu, pv = squircle_point(pa, frx, fry, power=0.62)
+                ring.append(Vector((pu, pv, fz)))
+            fin_rings.append(ring)
+        bm_add_loft(abm, fin_rings, cap_start=True, cap_end=True, mat_index=0)
+        bm_add_ellipsoid(abm, (0.0, 0.0, -0.102), (0.010, 0.010, 0.013), u_segs=8, v_segs=6, mat_index=1)
         fin_rot = Matrix.Rotation(math.radians(sx * -18.0), 3, "Y") @ Matrix.Rotation(math.radians(10.0), 3, "X")
         for v in abm.verts:
             v.co = fin_rot @ v.co
-        nib_obj = finalize_mesh(
-            f"Claude{side_name}Nib",
+        finalize_mesh(
+            f"Claude{side_name}Fin",
             abm,
-            [coral_mat, coral_bevel_mat, spark_mat],
+            [coral_mat, spark_mat],
             parent=ap,
-            smooth=False,
+            smooth=True,
         )
-        for poly in nib_obj.data.polygons:
-            poly.use_smooth = poly.material_index != 0
-        nib_obj.data.update()
 
     return [head_pivot, emblem_pivot, *arm_pivots]
 
 
 def build_agent_codex(root_offset=(0.0, 0.0, 0.0)):
     ox, oy, oz = root_offset
-    titanium_mat = make_material(
-        "CodexTitaniumMat",
-        "#F4F4F5",
-        roughness=0.28,
-        metallic=0.14,
-        coat_weight=0.25,
-        coat_roughness=0.16,
+    obsidian_mat = make_material(
+        "CodexObsidianMat",
+        "#1D212A",
+        roughness=0.22,
+        metallic=0.42,
+        coat_weight=0.78,
+        coat_roughness=0.09,
     )
-    graphite_mat = make_material(
-        "CodexGraphiteMat",
-        "#252933",
-        roughness=0.34,
-        metallic=0.55,
+    silver_mat = make_material(
+        "CodexSilverMat",
+        "#E2E6EE",
+        roughness=0.22,
+        metallic=0.78,
+        coat_weight=0.35,
+        coat_roughness=0.12,
     )
-    emerald_core_mat = make_material(
-        "CodexEmeraldCoreMat",
-        "#0C8F6E",
-        roughness=0.10,
-        metallic=0.12,
-        emission_hex="#10A37F",
-        emission_strength=1.10,
-        coat_weight=1.0,
-        coat_roughness=0.04,
-    )
-    emerald_glow_mat = make_material(
-        "CodexEmeraldGlowMat",
+    emerald_accent_mat = make_material(
+        "CodexEmeraldAccentMat",
         "#10A37F",
-        roughness=0.10,
+        roughness=0.12,
         emission_hex="#10A37F",
-        emission_strength=2.2,
+        emission_strength=1.8,
     )
 
     head_pivot = make_empty("HeadPivot", (ox, oy, oz + 1.00))
     hbm = bmesh.new()
 
-    ribbon_profile = [
-        (-1.02, -0.58),
-        (1.02, -0.58),
-        (1.02, 0.58),
-        (-1.02, 0.58),
-    ]
-    edge_bevel_outer = [
-        (-0.82, 0.56),
-        (0.82, 0.56),
-        (0.74, 0.80),
-        (-0.74, 0.80),
-    ]
-    edge_bevel_inner = [
-        (-0.74, -0.80),
-        (0.74, -0.80),
-        (0.82, -0.56),
-        (-0.82, -0.56),
-    ]
+    tube_profile = []
+    n_prof = 16
+    for j in range(n_prof):
+        a = 2.0 * math.pi * j / n_prof
+        u, v = squircle_point(a, 1.0, 1.0, power=0.62)
+        tube_profile.append((u, v))
 
-    h = 0.130
-    d = 1.44 * h
+    h = 0.150
+    d = 0.214
     r_arc = d / math.sqrt(3.0)
-    ribbon_r = 0.033
+    y_amp = 0.026
+
+    def weave_y(u):
+        if u < 0.04:
+            t = u / 0.04
+            return y_amp * (0.35 + 0.65 * math.sin(t * math.pi * 0.5))
+        if u < 0.26:
+            t = (u - 0.04) / 0.22
+            s = t * t * (3.0 - 2.0 * t)
+            return y_amp * (1.0 - 2.0 * s)
+        if u < 0.44:
+            return -y_amp
+        if u < 0.94:
+            t = (u - 0.44) / 0.50
+            s = t * t * (3.0 - 2.0 * t)
+            return y_amp * (-1.0 + 2.0 * s)
+        t = (u - 0.94) / 0.06
+        return y_amp * (1.0 - 0.65 * (t * t))
+
+    def radius_scale(u):
+        if u < 0.04:
+            t = u / 0.04
+            return 0.68 + 0.32 * math.sin(t * math.pi * 0.5)
+        if u > 0.95:
+            t = (1.0 - u) / 0.05
+            return 0.68 + 0.32 * math.sin(t * math.pi * 0.5)
+        return 1.0
 
     for k in range(6):
         ang = math.radians(60.0 * k + 30.0)
         ca, sa = math.cos(ang), math.sin(ang)
 
-        def rot_xz(x_loc, z_loc):
-            return Vector((x_loc * ca - z_loc * sa, 0.0, x_loc * sa + z_loc * ca))
+        def rot_xz(x_loc, z_loc, y_loc):
+            return Vector((x_loc * ca - z_loc * sa, y_loc, x_loc * sa + z_loc * ca))
 
         v0x, v0z = h, 0.0
         v1x, v1z = 0.5 * h, (math.sqrt(3.0) * 0.5) * h
@@ -1309,115 +1224,80 @@ def build_agent_codex(root_offset=(0.0, 0.0, 0.0)):
         psx, psz = v1x + d * u0x, v1z + d * u0z
         cx_arc, cz_arc = v1x - d, v1z + r_arc
 
-        pts = []
-        n_straight = 10
+        raw_2d = []
+        start_ext = 0.014
+        raw_2d.append((v0x - start_ext * u0x, v0z - start_ext * u0z))
+        n_straight = 14
         for i in range(n_straight):
             t = i / n_straight
-            pts.append(rot_xz(v0x + t * (psx - v0x), v0z + t * (psz - v0z)))
+            raw_2d.append((v0x + t * (psx - v0x), v0z + t * (psz - v0z)))
 
-        n_arc = 22
+        n_arc = 28
         for i in range(n_arc + 1):
             a = math.radians(30.0 + 240.0 * i / n_arc)
-            pts.append(rot_xz(cx_arc + r_arc * math.cos(a), cz_arc + r_arc * math.sin(a)))
+            raw_2d.append((cx_arc + r_arc * math.cos(a), cz_arc + r_arc * math.sin(a)))
+
+        end_x, end_z = raw_2d[-1]
+        raw_2d.append((end_x + 0.018, end_z))
+
+        cum_len = [0.0]
+        for i in range(1, len(raw_2d)):
+            dx = raw_2d[i][0] - raw_2d[i - 1][0]
+            dz = raw_2d[i][1] - raw_2d[i - 1][1]
+            cum_len.append(cum_len[-1] + math.hypot(dx, dz))
+        total_len = cum_len[-1]
+
+        pts = []
+        radii = []
+        for i, (px_2d, pz_2d) in enumerate(raw_2d):
+            u_param = cum_len[i] / total_len
+            pts.append(rot_xz(px_2d, pz_2d, weave_y(u_param)))
+            radii.append(radius_scale(u_param))
 
         bm_add_tube(
             hbm,
             pts,
-            ribbon_r,
+            radii,
             cap_start=True,
             cap_end=True,
             closed=False,
             mat_index=0,
-            profile_points=ribbon_profile,
+            profile_scale=(0.048, 0.044),
+            profile_points=tube_profile,
             fixed_up=(0.0, 1.0, 0.0),
         )
-        bm_add_tube(
-            hbm,
-            pts,
-            ribbon_r,
-            cap_start=False,
-            cap_end=False,
-            closed=False,
-            mat_index=1,
-            profile_points=edge_bevel_outer,
-            fixed_up=(0.0, 1.0, 0.0),
-        )
-        bm_add_tube(
-            hbm,
-            pts,
-            ribbon_r,
-            cap_start=False,
-            cap_end=False,
-            closed=False,
-            mat_index=1,
-            profile_points=edge_bevel_inner,
-            fixed_up=(0.0, 1.0, 0.0),
-        )
-
-    codex_obj = finalize_mesh(
-        "CodexBlossom",
-        hbm,
-        [titanium_mat, graphite_mat],
-        parent=head_pivot,
-        smooth=False,
-    )
-    for poly in codex_obj.data.polygons:
-        poly.use_smooth = abs(poly.normal.y) < 0.85
-    codex_obj.data.update()
-
-    emblem_pivot = make_empty("EmblemPivot", (ox, oy, oz + 1.00))
-    ebm = bmesh.new()
-
-    bm_add_cylinder(
-        ebm,
-        (0.0, 0.0, 0.0),
-        0.058,
-        0.058,
-        0.044,
-        segments=6,
-        mat_index=0,
-        rot_matrix=Matrix.Rotation(math.radians(90.0), 3, "X"),
-    )
-    bm_add_ellipsoid(ebm, (0.0, 0.0, 0.0), (0.040, 0.036, 0.040), u_segs=12, v_segs=8, mat_index=1)
-
-    hex_ring_pts = []
-    for j in range(6):
-        a = math.radians(60.0 * j)
-        hex_ring_pts.append(Vector((math.cos(a) * 0.070, 0.0, math.sin(a) * 0.070)))
-    bm_add_tube(ebm, hex_ring_pts, 0.007, segments=6, closed=True, mat_index=2, fixed_up=(0.0, 1.0, 0.0))
 
     finalize_mesh(
-        "CodexEmeraldPulse",
-        ebm,
-        [emerald_core_mat, emerald_glow_mat, graphite_mat],
-        parent=emblem_pivot,
+        "CodexRosetteKnot",
+        hbm,
+        [obsidian_mat],
+        parent=head_pivot,
         smooth=True,
     )
 
+    emblem_pivot = make_empty("EmblemPivot", (ox, oy, oz + 1.00))
+    ebm = bmesh.new()
+    for j in range(3):
+        a = math.radians(120.0 * j + 25.0)
+        nx = math.cos(a) * 0.535
+        nz = math.sin(a) * 0.535
+        ny = 0.045 * (1.0 if j % 2 == 0 else -1.0)
+        bm_add_ellipsoid(ebm, (nx, ny, nz), (0.014, 0.014, 0.014), u_segs=8, v_segs=6, mat_index=0)
+    finalize_mesh("CodexOrbitNodes", ebm, [silver_mat], parent=emblem_pivot, smooth=True)
+
     arm_pivots = []
     for side_name, sx in (("Left", -1.0), ("Right", 1.0)):
-        ap = make_empty(f"{side_name}ArmPivot", (ox + sx * 0.49, oy - 0.03, oz + 0.92))
+        ap = make_empty(f"{side_name}ArmPivot", (ox + sx * 0.52, oy - 0.03, oz + 0.90))
         arm_pivots.append(ap)
         abm = bmesh.new()
         pod_rot = Matrix.Rotation(math.radians(sx * -14.0), 3, "Y") @ Matrix.Rotation(math.radians(8.0), 3, "X")
-        bm_add_box(abm, (0.0, 0.0, -0.025), (0.058, 0.064, 0.148), mat_index=0, rot_matrix=pod_rot, bevel=0.018, bevel_segs=2)
-        bm_add_box(abm, (sx * -0.022, -0.018, -0.025), (0.016, 0.032, 0.092), mat_index=1, rot_matrix=pod_rot, bevel=0.005, bevel_segs=1)
-        bm_add_box(abm, (sx * -0.027, -0.024, -0.025), (0.009, 0.016, 0.068), mat_index=2, rot_matrix=pod_rot, bevel=0.003, bevel_segs=1)
-        tip_pos = pod_rot @ Vector((0.0, -0.006, -0.122))
-        bm_add_cylinder(
-            abm,
-            tip_pos,
-            0.012,
-            0.018,
-            0.022,
-            segments=6,
-            mat_index=2,
-            rot_matrix=pod_rot,
-        )
+        bm_add_box(abm, (0.0, 0.0, -0.020), (0.054, 0.062, 0.142), mat_index=0, rot_matrix=pod_rot, bevel=0.018, bevel_segs=2)
+        bm_add_box(abm, (sx * 0.020, -0.006, -0.020), (0.020, 0.044, 0.106), mat_index=1, rot_matrix=pod_rot, bevel=0.008, bevel_segs=2)
+        bm_add_box(abm, (sx * -0.025, -0.018, -0.020), (0.008, 0.014, 0.064), mat_index=2, rot_matrix=pod_rot, bevel=0.003, bevel_segs=1)
         finalize_mesh(
             f"Codex{side_name}Pod",
             abm,
-            [titanium_mat, graphite_mat, emerald_glow_mat],
+            [obsidian_mat, silver_mat, emerald_accent_mat],
             parent=ap,
             smooth=True,
         )
@@ -1429,17 +1309,17 @@ def build_agent_gemini(root_offset=(0.0, 0.0, 0.0)):
     ox, oy, oz = root_offset
     jewel_mat = make_vertex_color_material(
         "GeminiJewelMat",
-        roughness=0.11,
-        metallic=0.36,
+        roughness=0.07,
+        metallic=0.34,
         coat_weight=1.0,
-        coat_roughness=0.03,
+        coat_roughness=0.02,
         emission_strength=0.18,
     )
     spark_mat = make_material(
         "GeminiMicroSparkMat",
         "#7DD3FC",
         roughness=0.08,
-        metallic=0.20,
+        metallic=0.22,
         emission_hex="#60A5FA",
         emission_strength=1.15,
         coat_weight=1.0,
@@ -1447,16 +1327,16 @@ def build_agent_gemini(root_offset=(0.0, 0.0, 0.0)):
     )
 
     head_pivot = make_empty("HeadPivot", (ox, oy, oz + 1.00))
-    main_radius = 0.435
-    main_depth = 0.118
+    main_radius = 0.440
+    main_depth = 0.130
     hbm = build_gemini_star_bmesh(main_radius, main_depth, n_ang=64, exponent=0.55)
     star_obj = finalize_mesh("GeminiSparkleBody", hbm, [jewel_mat], parent=head_pivot, smooth=True)
     apply_gemini_vertex_gradient(star_obj.data, main_radius)
 
     emblem_pivot = make_empty("EmblemPivot", (ox, oy, oz + 1.00))
-    mini_center = (0.335, -0.035, 0.305)
-    mini_radius = 0.148
-    mini_depth = 0.044
+    mini_center = (0.340, -0.038, 0.308)
+    mini_radius = 0.150
+    mini_depth = 0.056
     ebm = build_gemini_star_bmesh(mini_radius, mini_depth, n_ang=40, exponent=0.55, center=mini_center)
     mini_obj = finalize_mesh("GeminiCompanionSparkle", ebm, [jewel_mat], parent=emblem_pivot, smooth=True)
     apply_gemini_vertex_gradient(mini_obj.data, mini_radius, center=mini_center)
@@ -1466,129 +1346,268 @@ def build_agent_gemini(root_offset=(0.0, 0.0, 0.0)):
         ap = make_empty(f"{side_name}ArmPivot", (ox + sx * 0.47, oy - 0.04, oz + 0.88))
         arm_pivots.append(ap)
         tilt = Matrix.Rotation(math.radians(sx * -16.0), 3, "Y") @ Matrix.Rotation(math.radians(10.0), 3, "X")
-        abm = build_gemini_star_bmesh(0.095, 0.032, n_ang=32, exponent=0.55, rot_matrix=tilt)
+        abm = build_gemini_star_bmesh(0.098, 0.040, n_ang=32, exponent=0.55, rot_matrix=tilt)
         arm_obj = finalize_mesh(f"Gemini{side_name}MicroSpark", abm, [jewel_mat, spark_mat], parent=ap, smooth=True)
-        apply_gemini_vertex_gradient(arm_obj.data, 0.095)
+        apply_gemini_vertex_gradient(arm_obj.data, 0.098)
 
     return [head_pivot, emblem_pivot, *arm_pivots]
 
 
 def build_agent_generic(root_offset=(0.0, 0.0, 0.0)):
     ox, oy, oz = root_offset
-    monolith_mat = make_material("TermMonolithMat", "#1D222B", roughness=0.30, metallic=0.52, coat_weight=0.22)
-    aluminum_mat = make_material("TermAluminumMat", "#D4DCE6", roughness=0.22, metallic=0.88)
-    screen_glass_mat = make_material("TermGlassMat", "#080C12", roughness=0.04, coat_weight=1.0, coat_roughness=0.02)
-    cyan_glow_mat = make_material(
-        "TermCyanGlowMat",
-        "#22D3EE",
+    cream_mat = make_material(
+        "CrtCreamMat",
+        "#EFE8D8",
+        roughness=0.34,
+        metallic=0.04,
+        coat_weight=0.28,
+        coat_roughness=0.16,
+    )
+    cream_trim_mat = make_material(
+        "CrtCreamTrimMat",
+        "#D8CEBC",
+        roughness=0.42,
+        metallic=0.04,
+    )
+    graphite_mat = make_material(
+        "CrtGraphiteMat",
+        "#242933",
+        roughness=0.36,
+        metallic=0.35,
+    )
+    screen_glass_mat = make_material(
+        "CrtGlassMat",
+        "#09111B",
+        roughness=0.04,
+        coat_weight=1.0,
+        coat_roughness=0.02,
+    )
+    cyan_face_mat = make_material(
+        "CrtCyanFaceMat",
+        "#2CF0FF",
         roughness=0.10,
         emission_hex="#22D3EE",
-        emission_strength=3.2,
+        emission_strength=3.3,
     )
-    teal_led_mat = make_material(
-        "TermLedMat",
-        "#38BDF8",
-        roughness=0.15,
+    thruster_glow_mat = make_material(
+        "CrtThrusterGlowMat",
+        "#5EC8FF",
+        roughness=0.10,
         emission_hex="#38BDF8",
-        emission_strength=1.8,
+        emission_strength=2.8,
+    )
+    brass_mat = make_material(
+        "CrtBrassMat",
+        "#D8A84E",
+        roughness=0.24,
+        metallic=0.88,
+    )
+    led_mat = make_material(
+        "CrtPowerLedMat",
+        "#FF825C",
+        roughness=0.15,
+        emission_hex="#FF754A",
+        emission_strength=2.2,
     )
 
     head_pivot = make_empty("HeadPivot", (ox, oy, oz + 1.00))
     hbm = bmesh.new()
 
-    bm_add_box(hbm, (0.0, 0.015, 0.015), (0.48, 0.145, 0.375), mat_index=0, bevel=0.034, bevel_segs=3)
-    bm_add_box(hbm, (0.0, -0.052, 0.015), (0.492, 0.028, 0.388), mat_index=1, bevel=0.028, bevel_segs=2)
-    bm_add_box(hbm, (0.0, -0.062, 0.015), (0.438, 0.022, 0.334), mat_index=0, bevel=0.018, bevel_segs=2)
-
-    screen_rings = []
-    n_u = 14
-    n_v = 8
-    half_w = 0.206
-    half_h = 0.152
-    for iv in range(n_v):
-        tv = -1.0 + 2.0 * iv / (n_v - 1)
-        z_cur = 0.018 + tv * half_h
+    shell_levels = [
+        (-0.172, 0.258, 0.208, 0.015, 0.62),
+        (-0.152, 0.284, 0.230, 0.015, 0.62),
+        (-0.075, 0.288, 0.234, 0.015, 0.64),
+        (0.045, 0.276, 0.222, 0.015, 0.68),
+        (0.095, 0.224, 0.180, 0.020, 0.74),
+        (0.195, 0.184, 0.146, 0.024, 0.78),
+        (0.242, 0.148, 0.118, 0.024, 0.82),
+    ]
+    n_seg = 28
+    shell_rings = []
+    for y_cur, rx, rz, z_off, pwr in shell_levels:
         ring = []
-        for iu in range(n_u):
-            tu = -1.0 + 2.0 * iu / (n_u - 1)
-            x_cur = tu * half_w
-            curve_y = -0.075 - 0.018 * (1.0 - tu * tu) * (1.0 - 0.45 * tv * tv)
-            ring.append(Vector((x_cur, curve_y, z_cur)))
+        for j in range(n_seg):
+            a = 2.0 * math.pi * j / n_seg
+            px, pz = squircle_point(a, rx, rz, pwr)
+            ring.append(Vector((px, y_cur, pz + z_off)))
+        shell_rings.append(ring)
+    bm_add_loft(hbm, shell_rings, cap_start=True, cap_end=True, mat_index=0)
+
+    bezel_levels = [
+        (-0.174, 0.214, 0.156, 0.024, 0.56),
+        (-0.162, 0.208, 0.150, 0.024, 0.56),
+        (-0.148, 0.196, 0.140, 0.024, 0.58),
+    ]
+    bezel_rings = []
+    for y_cur, rx, rz, z_off, pwr in bezel_levels:
+        ring = []
+        for j in range(24):
+            a = 2.0 * math.pi * j / 24
+            px, pz = squircle_point(a, rx, rz, pwr)
+            ring.append(Vector((px, y_cur, pz + z_off)))
+        bezel_rings.append(ring)
+    bm_add_loft(hbm, bezel_rings, cap_start=False, cap_end=True, mat_index=2)
+
+    for sx in (-1.0, 1.0):
+        for vz in (-0.045, 0.015, 0.075):
+            bm_add_box(hbm, (sx * 0.286, -0.010, vz), (0.012, 0.115, 0.016), mat_index=1, bevel=0.004, bevel_segs=1)
+
+    bm_add_cylinder(
+        hbm,
+        (0.176, -0.176, -0.174),
+        0.011,
+        0.011,
+        0.012,
+        segments=10,
+        mat_index=6,
+        rot_matrix=Matrix.Rotation(math.radians(90.0), 3, "X"),
+    )
+    bm_add_cylinder(
+        hbm,
+        (0.128, -0.176, -0.174),
+        0.014,
+        0.014,
+        0.014,
+        segments=10,
+        mat_index=2,
+        rot_matrix=Matrix.Rotation(math.radians(90.0), 3, "X"),
+    )
+
+    screen_zc = 0.024
+    half_w = 0.196
+    half_h = 0.140
+    screen_rings = []
+    for r_frac in (0.18, 0.42, 0.68, 0.88, 1.0):
+        ring = []
+        for j in range(24):
+            a = 2.0 * math.pi * j / 24
+            px, pz_rel = squircle_point(a, half_w * r_frac, half_h * r_frac, 0.58)
+            tu = px / half_w
+            tv = pz_rel / half_h
+            curve_y = -0.160 - 0.028 * (1.0 - tu * tu) * (1.0 - 0.55 * tv * tv)
+            ring.append(Vector((px, curve_y, screen_zc + pz_rel)))
         screen_rings.append(ring)
-    vert_grid = [[hbm.verts.new(p) for p in row] for row in screen_rings]
-    for iv in range(n_v - 1):
-        for iu in range(n_u - 1):
-            f = hbm.faces.new(
-                (
-                    vert_grid[iv][iu],
-                    vert_grid[iv][iu + 1],
-                    vert_grid[iv + 1][iu + 1],
-                    vert_grid[iv + 1][iu],
-                )
-            )
-            f.material_index = 2
+    bm_add_loft(hbm, screen_rings, cap_start=True, cap_end=False, mat_index=3)
 
     def screen_y(x_pos, z_pos):
         tu = max(-1.0, min(1.0, x_pos / half_w))
-        tv = max(-1.0, min(1.0, (z_pos - 0.018) / half_h))
-        return -0.075 - 0.018 * (1.0 - tu * tu) * (1.0 - 0.45 * tv * tv) - 0.008
+        tv = max(-1.0, min(1.0, (z_pos - screen_zc) / half_h))
+        return -0.160 - 0.028 * (1.0 - tu * tu) * (1.0 - 0.55 * tv * tv) - 0.008
 
-    chev_pts = [
-        Vector((-0.095, screen_y(-0.095, 0.068), 0.068)),
-        Vector((-0.024, screen_y(-0.024, 0.022), 0.022)),
-        Vector((-0.095, screen_y(-0.095, -0.024), -0.024)),
-    ]
-    bm_add_tube(hbm, chev_pts, 0.011, segments=8, mat_index=3)
+    for sx in (-1.0, 1.0):
+        ex = sx * 0.084
+        ez = 0.056
+        bm_add_ellipsoid(
+            hbm,
+            (ex, screen_y(ex, ez), ez),
+            (0.023, 0.011, 0.029),
+            u_segs=12,
+            v_segs=8,
+            mat_index=4,
+        )
 
-    cursor_pts = [
-        Vector((0.006, screen_y(0.006, -0.028), -0.028)),
-        Vector((0.052, screen_y(0.052, -0.028), -0.028)),
-        Vector((0.098, screen_y(0.098, -0.028), -0.028)),
-    ]
-    bm_add_tube(hbm, cursor_pts, 0.011, segments=8, mat_index=3)
+    smile_pts = []
+    n_smile = 11
+    for i in range(n_smile):
+        t = -1.0 + 2.0 * i / (n_smile - 1)
+        sx_cur = t * 0.060
+        sz_cur = -0.042 + 0.036 * (t * t)
+        smile_pts.append(Vector((sx_cur, screen_y(sx_cur, sz_cur), sz_cur)))
+    bm_add_tube(hbm, smile_pts, 0.0105, segments=8, mat_index=4)
 
-    bm_add_box(hbm, (0.160, -0.072, -0.156), (0.032, 0.010, 0.009), mat_index=4, bevel=0.003, bevel_segs=1)
-
-    bm_add_cylinder(hbm, (0.0, 0.015, -0.192), 0.105, 0.132, 0.042, segments=24, mat_index=0)
-    bm_add_cylinder(hbm, (0.0, 0.015, -0.228), 0.068, 0.096, 0.036, segments=24, mat_index=1)
+    bm_add_cylinder(hbm, (0.0, 0.005, -0.232), 0.118, 0.144, 0.042, segments=22, mat_index=1)
+    bm_add_cylinder(hbm, (0.0, 0.005, -0.276), 0.074, 0.112, 0.054, segments=22, mat_index=2)
+    bm_add_cylinder(hbm, (0.0, 0.005, -0.306), 0.052, 0.066, 0.016, segments=20, mat_index=5)
     hover_ring = []
-    for j in range(28):
-        a = 2.0 * math.pi * j / 28
-        hover_ring.append(Vector((math.cos(a) * 0.088, 0.015 + math.sin(a) * 0.088, -0.246)))
-    bm_add_tube(hbm, hover_ring, 0.009, segments=6, closed=True, mat_index=3)
+    for j in range(24):
+        a = 2.0 * math.pi * j / 24
+        hover_ring.append(Vector((math.cos(a) * 0.086, 0.005 + math.sin(a) * 0.086, -0.316)))
+    bm_add_tube(hbm, hover_ring, 0.010, segments=6, closed=True, mat_index=5)
 
     finalize_mesh(
-        "TerminalMonolithBody",
+        "VintageCrtBody",
         hbm,
-        [monolith_mat, aluminum_mat, screen_glass_mat, cyan_glow_mat, teal_led_mat],
+        [cream_mat, cream_trim_mat, graphite_mat, screen_glass_mat, cyan_face_mat, thruster_glow_mat, led_mat],
         parent=head_pivot,
         smooth=True,
     )
 
-    emblem_pivot = make_empty("EmblemPivot", (ox, oy, oz + 1.28))
+    emblem_pivot = make_empty("EmblemPivot", (ox, oy, oz + 1.248))
     ebm = bmesh.new()
-    beacon_pts = []
-    for j in range(28):
-        a = 2.0 * math.pi * j / 28
-        beacon_pts.append(Vector((math.cos(a) * 0.115, math.sin(a) * 0.055, 0.0)))
-    bm_add_tube(ebm, beacon_pts, 0.009, segments=8, closed=True, mat_index=0)
+    bm_add_cylinder(ebm, (0.0, 0.0, 0.006), 0.094, 0.084, 0.024, segments=20, mat_index=0)
+    bm_add_cylinder(ebm, (0.0, 0.0, 0.022), 0.068, 0.060, 0.012, segments=18, mat_index=1)
+
     for sx in (-1.0, 1.0):
-        bm_add_ellipsoid(ebm, (sx * 0.115, 0.0, 0.0), (0.016, 0.016, 0.016), u_segs=10, v_segs=8, mat_index=1)
-    finalize_mesh("TerminalBeacon", ebm, [aluminum_mat, cyan_glow_mat], parent=emblem_pivot, smooth=True)
+        base_pos = Vector((sx * 0.052, 0.0, 0.024))
+        ant_rot = Matrix.Rotation(math.radians(sx * -26.0), 3, "Y") @ Matrix.Rotation(math.radians(6.0), 3, "X")
+        coil_pts = []
+        n_coil = 40
+        turns = 3.5
+        coil_h = 0.086
+        coil_r = 0.022
+        for i in range(n_coil):
+            t = i / (n_coil - 1)
+            a = 2.0 * math.pi * turns * t
+            r_cur = coil_r * (0.35 + 0.65 * math.sin(t * math.pi))
+            local_p = Vector((math.cos(a) * r_cur, math.sin(a) * r_cur, t * coil_h))
+            coil_pts.append(base_pos + ant_rot @ local_p)
+        bm_add_tube(ebm, coil_pts, 0.0062, segments=6, mat_index=0)
+
+        stem_pts = [
+            base_pos + ant_rot @ Vector((0.0, 0.0, coil_h - 0.004)),
+            base_pos + ant_rot @ Vector((0.0, 0.0, coil_h + 0.082)),
+        ]
+        bm_add_tube(ebm, stem_pts, [0.0066, 0.0046], segments=6, mat_index=0)
+        tip_pos = base_pos + ant_rot @ Vector((0.0, 0.0, coil_h + 0.095))
+        bm_add_ellipsoid(ebm, tip_pos, (0.022, 0.022, 0.022), u_segs=10, v_segs=8, mat_index=0)
+        bm_add_ellipsoid(ebm, tip_pos + ant_rot @ Vector((0.0, 0.0, 0.016)), (0.011, 0.011, 0.009), u_segs=8, v_segs=6, mat_index=2)
+
+    finalize_mesh("VintageCrtAntennae", ebm, [brass_mat, graphite_mat, cyan_face_mat], parent=emblem_pivot, smooth=True)
 
     arm_pivots = []
     for side_name, sx in (("Left", -1.0), ("Right", 1.0)):
-        ap = make_empty(f"{side_name}ArmPivot", (ox + sx * 0.345, oy - 0.03, oz + 0.94))
+        ap = make_empty(f"{side_name}ArmPivot", (ox + sx * 0.395, oy - 0.048, oz + 0.91))
         arm_pivots.append(ap)
         abm = bmesh.new()
-        pod_rot = Matrix.Rotation(math.radians(sx * -12.0), 3, "Y")
-        bm_add_box(abm, (0.0, 0.0, -0.02), (0.052, 0.092, 0.135), mat_index=0, rot_matrix=pod_rot, bevel=0.016, bevel_segs=2)
-        bm_add_box(abm, (sx * 0.022, 0.0, -0.02), (0.014, 0.072, 0.105), mat_index=1, rot_matrix=pod_rot, bevel=0.005, bevel_segs=1)
-        bm_add_box(abm, (sx * -0.025, -0.012, -0.02), (0.008, 0.018, 0.078), mat_index=2, rot_matrix=pod_rot, bevel=0.003, bevel_segs=1)
-        finalize_mesh(
-            f"Terminal{side_name}Wing",
+        paw_rot = Matrix.Rotation(math.radians(sx * -18.0), 3, "Y") @ Matrix.Rotation(math.radians(14.0), 3, "X")
+        bm_add_ellipsoid(abm, (0.0, 0.0, -0.015), (0.056, 0.068, 0.082), u_segs=14, v_segs=10, mat_index=0, rot_matrix=paw_rot)
+        bm_add_ellipsoid(
             abm,
-            [monolith_mat, aluminum_mat, cyan_glow_mat],
+            paw_rot @ Vector((sx * -0.028, -0.026, -0.022)),
+            (0.036, 0.042, 0.046),
+            u_segs=10,
+            v_segs=8,
+            mat_index=1,
+            rot_matrix=paw_rot,
+        )
+        bm_add_ellipsoid(
+            abm,
+            paw_rot @ Vector((sx * -0.036, -0.052, 0.018)),
+            (0.022, 0.026, 0.030),
+            u_segs=8,
+            v_segs=6,
+            mat_index=0,
+            rot_matrix=paw_rot,
+        )
+        for fz, fy in ((-0.072, -0.038), (-0.076, -0.014), (-0.068, 0.012)):
+            bm_add_ellipsoid(
+                abm,
+                paw_rot @ Vector((sx * -0.022, fy, fz)),
+                (0.014, 0.015, 0.015),
+                u_segs=8,
+                v_segs=6,
+                mat_index=1,
+            )
+        wrist_ring = []
+        for j in range(16):
+            a = 2.0 * math.pi * j / 16
+            p_loc = Vector((sx * -0.054, math.cos(a) * 0.030, -0.010 + math.sin(a) * 0.036))
+            wrist_ring.append(paw_rot @ p_loc)
+        bm_add_tube(abm, wrist_ring, 0.0065, segments=6, closed=True, mat_index=2)
+        finalize_mesh(
+            f"VintageCrt{side_name}Paw",
+            abm,
+            [cream_mat, graphite_mat, cyan_face_mat],
             parent=ap,
             smooth=True,
         )
@@ -1630,14 +1649,19 @@ def render_studio_preview(output_path):
     clear_scene()
 
     builders = [
-        (build_player, (-2.30, 0.0, 0.0)),
-        (build_agent_claude, (-1.12, 0.0, 0.0)),
+        (build_player, (-2.38, 0.0, 0.0)),
+        (build_agent_claude, (-1.18, 0.0, 0.0)),
         (build_agent_codex, (0.04, 0.0, 0.0)),
-        (build_agent_gemini, (1.20, 0.0, 0.0)),
-        (build_agent_generic, (2.34, 0.0, 0.0)),
+        (build_agent_gemini, (1.24, 0.0, 0.0)),
+        (build_agent_generic, (2.42, 0.0, 0.0)),
     ]
-    for fn, offset in builders:
-        fn(offset)
+    for idx, (fn, offset) in enumerate(builders):
+        turn_parent = make_empty(f"PreviewTurntable_{idx}", offset)
+        roots = fn((0.0, 0.0, 0.0))
+        for r in roots:
+            r.parent = turn_parent
+            r.matrix_parent_inverse = Matrix.Identity(4)
+        turn_parent.rotation_euler = (0.0, 0.0, math.radians(-24.0))
 
     floor_mat = make_material("StudioFloorMat", "#ECE6DC", roughness=0.72)
     cyc_bm = bmesh.new()
@@ -1659,7 +1683,7 @@ def render_studio_preview(output_path):
     world.use_nodes = True
     bg = world.node_tree.nodes.get("Background")
     bg.inputs["Color"].default_value = hex_to_rgba("#F2ECE3", 1.0)
-    bg.inputs["Strength"].default_value = 0.55
+    bg.inputs["Strength"].default_value = 0.62
 
     def add_area_light(name, loc, target, energy, size, color_hex):
         ldata = bpy.data.lights.new(name=name, type="AREA")
@@ -1673,15 +1697,15 @@ def render_studio_preview(output_path):
         lobj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
         return lobj
 
-    add_area_light("KeyLight", (-3.6, -5.6, 4.6), (0.0, 0.0, 0.95), 420.0, 3.6, "#FFF4E4")
-    add_area_light("FillLight", (4.8, -4.4, 2.6), (0.0, 0.0, 0.95), 210.0, 4.4, "#DDE8FF")
-    add_area_light("RimLight", (0.4, 3.4, 3.6), (0.0, 0.0, 1.0), 300.0, 5.2, "#FFEBD2")
+    add_area_light("KeyLight", (-3.8, -5.2, 4.6), (0.0, 0.0, 0.95), 480.0, 3.4, "#FFF5E6")
+    add_area_light("FillLight", (4.8, -4.4, 2.6), (0.0, 0.0, 0.95), 240.0, 4.2, "#DDE8FF")
+    add_area_light("RimLight", (0.8, 3.2, 3.6), (0.0, 0.0, 1.0), 380.0, 5.2, "#FFF0DC")
 
     cam_data = bpy.data.cameras.new(name="StudioCam")
-    cam_data.lens = 50.0
+    cam_data.lens = 52.0
     cam_obj = bpy.data.objects.new("StudioCam", cam_data)
     bpy.context.collection.objects.link(cam_obj)
-    cam_pos = Vector((0.45, -8.95, 1.95))
+    cam_pos = Vector((0.35, -8.35, 2.28))
     cam_target = Vector((0.04, 0.0, 0.92))
     cam_obj.location = cam_pos
     cam_obj.rotation_euler = (cam_target - cam_pos).to_track_quat("-Z", "Y").to_euler()

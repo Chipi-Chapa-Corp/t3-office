@@ -78,7 +78,7 @@ export interface WorldLabelAnchor {
 export interface AnimatedAgentRig {
   readonly zoneId: string;
   readonly brand: AgentBrand;
-  readonly status: T3ThreadStatus | null;
+  status: T3ThreadStatus | null;
   readonly worldX: number;
   readonly worldZ: number;
   readonly deskWorldX: number;
@@ -123,7 +123,7 @@ export interface BuiltOfficeWorld {
 
 const monitorTextureCache = new Map<string, THREE.CanvasTexture>();
 
-function getMonitorCodeTexture(
+export function getMonitorCodeTexture(
   status: T3ThreadStatus | null,
   brand: AgentBrand,
   anisotropy: number,
@@ -538,51 +538,47 @@ function buildWorkstation(
 
   group.add(agentRoot);
 
-  let workHalo: THREE.Group | null = null;
   const isWorking =
     zone.status === "running" || zone.status === "starting" || zone.status === "preparing";
-  if (isWorking) {
-    workHalo = new THREE.Group();
-    workHalo.position.set(0, 2.08, seatZ);
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.4, 0.028, 8, 22),
-      new THREE.MeshStandardMaterial({
-        color: brandAccentHex,
-        emissive: brandAccentHex,
-        emissiveIntensity: 1.5,
-      }),
-    );
-    ring.rotation.x = Math.PI / 2;
-    workHalo.add(ring);
-    const orbGeo = new THREE.SphereGeometry(0.055, 8, 8);
-    const orbMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+  const workHalo = new THREE.Group();
+  workHalo.position.set(0, 2.08, seatZ);
+  workHalo.visible = isWorking;
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.4, 0.028, 8, 22),
+    new THREE.MeshStandardMaterial({
+      color: brandAccentHex,
       emissive: brandAccentHex,
-      emissiveIntensity: 1.8,
-    });
-    for (let k = 0; k < 3; k += 1) {
-      const angle = (k / 3) * Math.PI * 2;
-      const orb = new THREE.Mesh(orbGeo, orbMat);
-      orb.position.set(Math.cos(angle) * 0.44, 0.04, Math.sin(angle) * 0.44);
-      workHalo.add(orb);
-    }
-    group.add(workHalo);
+      emissiveIntensity: 1.5,
+    }),
+  );
+  ring.rotation.x = Math.PI / 2;
+  workHalo.add(ring);
+  const orbGeo = new THREE.SphereGeometry(0.055, 8, 8);
+  const orbMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: brandAccentHex,
+    emissiveIntensity: 1.8,
+  });
+  for (let k = 0; k < 3; k += 1) {
+    const angle = (k / 3) * Math.PI * 2;
+    const orb = new THREE.Mesh(orbGeo, orbMat);
+    orb.position.set(Math.cos(angle) * 0.44, 0.04, Math.sin(angle) * 0.44);
+    workHalo.add(orb);
   }
+  group.add(workHalo);
 
-  let doneRing: THREE.Mesh | null = null;
-  if (zone.status === "completed") {
-    doneRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.38, 0.032, 8, 22),
-      new THREE.MeshStandardMaterial({
-        color: 0x34d399,
-        emissive: 0x10b981,
-        emissiveIntensity: 1.35,
-      }),
-    );
-    doneRing.rotation.x = Math.PI / 2;
-    doneRing.position.set(0, 2.02, seatZ);
-    group.add(doneRing);
-  }
+  const doneRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.38, 0.032, 8, 22),
+    new THREE.MeshStandardMaterial({
+      color: 0x34d399,
+      emissive: 0x10b981,
+      emissiveIntensity: 1.35,
+    }),
+  );
+  doneRing.rotation.x = Math.PI / 2;
+  doneRing.position.set(0, 2.02, seatZ);
+  doneRing.visible = zone.status === "completed";
+  group.add(doneRing);
 
   if (!isMain) {
     const shortTitle = zone.label.length > 20 ? `${zone.label.slice(0, 19)}…` : zone.label;

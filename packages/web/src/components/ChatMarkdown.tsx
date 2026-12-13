@@ -22,7 +22,7 @@ function useMedia() {
 
 const REMARK_PLUGINS = [remarkGfm];
 
-function detectMediaKind(src: string): T3AttachmentKind {
+export function detectMediaKind(src: string): T3AttachmentKind {
   const clean = src.split("?")[0]?.split("#")[0]?.toLowerCase() ?? "";
   if (/\.(mp4|webm|mov|m4v|ogv|mkv)$/.test(clean)) return "video";
   if (/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/.test(clean)) return "audio";
@@ -30,7 +30,11 @@ function detectMediaKind(src: string): T3AttachmentKind {
   return "image";
 }
 
-function resolveMediaSrc(src: string, hostId: string | null, threadId: string | null): string {
+export function resolveMediaSrc(
+  src: string,
+  hostId: string | null,
+  threadId: string | null,
+): string {
   if (
     src.startsWith("http://") ||
     src.startsWith("https://") ||

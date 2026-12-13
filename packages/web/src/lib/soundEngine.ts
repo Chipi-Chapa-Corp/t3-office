@@ -235,8 +235,8 @@ export class OfficeSoundEngine {
     osc.frequency.setValueAtTime(520 * pitch, now);
     osc.frequency.exponentialRampToValueAtTime(140, now + 0.024);
 
-    gain.gain.setValueAtTime(0.028 * volume, now);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, 0.0004 * volume), now + 0.028);
+    gain.gain.setValueAtTime(0.055 * volume, now);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, 0.0006 * volume), now + 0.028);
 
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -248,11 +248,11 @@ export class OfficeSoundEngine {
       n.buffer = this.#noiseBuffer;
       const hp = ctx.createBiquadFilter();
       hp.type = "bandpass";
-      hp.frequency.value = 2400 * pitch;
-      hp.Q.value = 2.2;
+      hp.frequency.value = 2600 * pitch;
+      hp.Q.value = 2.0;
       const ng = ctx.createGain();
-      ng.gain.setValueAtTime(0.022 * volume, now);
-      ng.gain.exponentialRampToValueAtTime(Math.max(0.0001, 0.0003 * volume), now + 0.022);
+      ng.gain.setValueAtTime(0.044 * volume, now);
+      ng.gain.exponentialRampToValueAtTime(Math.max(0.0001, 0.0005 * volume), now + 0.022);
       n.connect(hp);
       hp.connect(ng);
       ng.connect(ctx.destination);

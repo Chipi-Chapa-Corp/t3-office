@@ -20,7 +20,13 @@ import type {
   T3Message,
   T3ThreadStatus,
 } from "@t3-office/protocol";
-import { ChatMarkdown, MediaCard, type ChatMarkdownProps } from "./ChatMarkdown.tsx";
+import {
+  ChatMarkdown,
+  MediaCard,
+  detectMediaKind,
+  resolveMediaSrc,
+  type ChatMarkdownProps,
+} from "./ChatMarkdown.tsx";
 
 export interface AgentPanelProps {
   readonly activeZone: OfficeZone;
@@ -189,8 +195,9 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
 
   const effectiveStatus = threadStatus ?? activeZone.status;
   const isWorking = effectiveStatus !== null && ACTIVE_STATUSES.has(effectiveStatus);
+  const liveMedia = activity.filter((a) => a.kind === "media" && a.detail);
   const latestReasoning = [...activity].reverse().find((a) => a.kind === "reasoning") ?? null;
-  const recentSteps = activity.filter((a) => a.kind !== "reasoning").slice(-5);
+  const recentSteps = activity.filter((a) => a.kind !== "reasoning" && a.kind !== "media").slice(-5);
   const hiddenCount = Math.max(0, messages.length - visibleCount);
   const visibleMessages = hiddenCount > 0 ? messages.slice(hiddenCount) : messages;
   const activityKey = activity.map((a) => `${a.id}:${a.status}:${a.title}`).join("|");
@@ -273,6 +280,28 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
               />
             ))}
           </>
+        )}
+        {liveMedia.length > 0 && (
+          <div className="bubble-wrap">
+            <div className="bubble">
+              <div className="attachment-gallery">
+                {liveMedia.map((item) => {
+                  const src = item.detail!;
+                  const kind = detectMediaKind(src);
+                  const url = resolveMediaSrc(src, activeZone.hostId, activeZone.targetThreadId);
+                  return (
+                    <MediaCard
+                      key={item.id}
+                      kind={kind}
+                      url={url}
+                      name={item.title}
+                      onOpenLightbox={handleOpenLightbox}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </div>
         )}
         {isWorking && (
           <div className="agent-progress">
