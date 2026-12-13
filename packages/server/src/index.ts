@@ -371,6 +371,7 @@ export async function startOfficeServer(
         name: msg.name,
         color: msg.color,
         voiceSource: msg.voiceSource,
+        externalUserId: msg.externalUserId,
       });
       markJoined();
       sendTo(ws, {

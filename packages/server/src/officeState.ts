@@ -9,9 +9,18 @@ import {
 import { buildOfficeLayout, findZoneAtPoint } from "./layout.ts";
 import type { HostRegistry } from "./hostRegistry.ts";
 
+interface RememberedUserState {
+  x: number;
+  y: number;
+  facing: Facing;
+  personalT3HostId: string | null;
+}
+
 export class OfficeState {
   readonly #hosts: HostRegistry;
   readonly #avatars = new Map<string, AvatarState>();
+  readonly #externalIdByAvatar = new Map<string, string>();
+  readonly #rememberedByExternalId = new Map<string, RememberedUserState>();
   readonly #slotByThreadKey = new Map<string, number>();
   #nextSlot = 0;
   #layout: OfficeLayout;
@@ -70,11 +79,21 @@ export class OfficeState {
     name: string;
     color?: string;
     voiceSource?: VoiceSourceKind;
+    externalUserId?: string;
   }): AvatarState {
+    const remembered = options.externalUserId
+      ? this.#rememberedByExternalId.get(options.externalUserId)
+      : undefined;
     const hallway = this.#layout.hallwayRect;
     const offset = (this.#avatars.size % 6) * 44;
-    const x = hallway.x + 120 + offset;
-    const y = hallway.y + Math.floor(hallway.h / 2);
+    const x = remembered
+      ? Math.max(24, Math.min(this.#layout.width - 24, remembered.x))
+      : hallway.x + 120 + offset;
+    const y = remembered
+      ? Math.max(24, Math.min(this.#layout.height - 24, remembered.y))
+      : hallway.y + Math.floor(hallway.h / 2);
+    const facing = remembered?.facing ?? "down";
+    const zone = findZoneAtPoint(this.#layout, x, y);
     const color = options.color ?? colorForUser(options.name);
     const avatar: AvatarState = {
       id: options.id,
@@ -82,17 +101,31 @@ export class OfficeState {
       color,
       x,
       y,
-      facing: "down",
-      activeZoneId: null,
+      facing,
+      activeZoneId: zone ? zone.id : null,
       holdingPtt: false,
       smoking: false,
       sittingOnId: null,
       seatRotation: null,
       voiceSource: options.voiceSource ?? "browser",
-      personalT3HostId: null,
+      personalT3HostId: remembered?.personalT3HostId ?? null,
     };
     this.#avatars.set(avatar.id, avatar);
+    if (options.externalUserId) {
+      this.#externalIdByAvatar.set(avatar.id, options.externalUserId);
+    }
     return avatar;
+  }
+
+  #remember(id: string, avatar: AvatarState): void {
+    const extId = this.#externalIdByAvatar.get(id);
+    if (!extId) return;
+    this.#rememberedByExternalId.set(extId, {
+      x: avatar.x,
+      y: avatar.y,
+      facing: avatar.facing,
+      personalT3HostId: avatar.personalT3HostId,
+    });
   }
 
   moveAvatar(id: string, x: number, y: number, facing: Facing): AvatarState | null {
@@ -107,6 +140,7 @@ export class OfficeState {
     avatar.seatRotation = null;
     const zone = findZoneAtPoint(this.#layout, clampedX, clampedY);
     avatar.activeZoneId = zone ? zone.id : null;
+    this.#remember(id, avatar);
     return avatar;
   }
 
@@ -148,10 +182,12 @@ export class OfficeState {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
     avatar.personalT3HostId = hostId;
+    this.#remember(id, avatar);
     return avatar;
   }
 
   removeAvatar(id: string): boolean {
+    this.#externalIdByAvatar.delete(id);
     return this.#avatars.delete(id);
   }
 }

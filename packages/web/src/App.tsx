@@ -16,6 +16,7 @@ import {
   type OfficeLayout,
   type OfficeZone,
   type PlacedFurniture,
+  type RoomIdentity,
   type T3ActivityItem,
   type T3HostSummary,
   type T3Message,
@@ -99,6 +100,8 @@ export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
+  const [identityReady, setIdentityReady] = useState(false);
+  const [identity, setIdentity] = useState<RoomIdentity | null>(null);
   const [nameInput, setNameInput] = useState("");
   const [selfId, setSelfId] = useState<string | null>(null);
   const [selfActiveZoneId, setSelfActiveZoneId] = useState<string | null>(null);
@@ -160,11 +163,25 @@ export function App() {
 
   useEffect(() => {
     void identityProvider.resolveIdentity().then((id) => {
+      setIdentity(id);
       if (id.displayName.length > 0) {
         setNameInput(id.displayName);
       }
+      setIdentityReady(true);
     });
   }, []);
+
+  useEffect(() => {
+    if (!connected || joined || !identityReady || !identity) return;
+    const savedName = identity.displayName.trim();
+    if (savedName.length === 0) return;
+    clientRef.current?.send({
+      type: "join",
+      name: savedName,
+      externalUserId: identity.externalUserId,
+      voiceSource: identity.voiceSource,
+    });
+  }, [connected, joined, identityReady, identity]);
 
   useEffect(() => {
     if (buildMode && !furnitureThumbs) {
@@ -377,10 +394,17 @@ export function App() {
     e.preventDefault();
     const cleanName = nameInput.trim() || "Guest";
     identityProvider.saveDisplayName(cleanName);
+    const nextIdentity: RoomIdentity = {
+      externalUserId: identity?.externalUserId ?? crypto.randomUUID(),
+      displayName: cleanName,
+      voiceSource: identity?.voiceSource ?? "browser",
+    };
+    setIdentity(nextIdentity);
     clientRef.current?.send({
       type: "join",
       name: cleanName,
-      voiceSource: "browser",
+      externalUserId: nextIdentity.externalUserId,
+      voiceSource: nextIdentity.voiceSource,
     });
   };
 
@@ -870,7 +894,7 @@ export function App() {
         </aside>
       </div>
 
-      {!joined && (
+      {identityReady && !joined && (!identity || identity.displayName.trim().length === 0) && (
         <div className="join-overlay">
           <form className="modal" onSubmit={handleJoin}>
             <div className="brand" style={{ fontSize: 18 }}>

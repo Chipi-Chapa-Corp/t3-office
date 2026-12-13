@@ -10,15 +10,27 @@ export class BrowserIdentityProvider implements IdentityProvider {
       externalUserId = crypto.randomUUID();
       localStorage.setItem(STORAGE_ID_KEY, externalUserId);
     }
-    const savedName = localStorage.getItem(STORAGE_NAME_KEY) ?? "";
+
+    const params = new URLSearchParams(window.location.search);
+    const paramName = params.get("name")?.trim() ?? "";
+    const savedName = (localStorage.getItem(STORAGE_NAME_KEY) ?? "").trim();
+    const displayName = paramName || savedName;
+    if (paramName && paramName !== savedName) {
+      localStorage.setItem(STORAGE_NAME_KEY, paramName);
+    }
+
     return {
       externalUserId,
-      displayName: savedName,
+      displayName,
       voiceSource: "browser",
     };
   }
 
   saveDisplayName(name: string): void {
-    localStorage.setItem(STORAGE_NAME_KEY, name);
+    localStorage.setItem(STORAGE_NAME_KEY, name.trim());
+  }
+
+  clearDisplayName(): void {
+    localStorage.removeItem(STORAGE_NAME_KEY);
   }
 }

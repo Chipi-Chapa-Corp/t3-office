@@ -700,5 +700,25 @@ describe("t3-office end-to-end integration", () => {
     });
     const recycledFurn = await alice.waitFor("furniture_sync", (m) => m.furniture.length === 1);
     expect(recycledFurn.furniture[0]?.kind).toBe("armchair");
+
+    const carol1 = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => carol1.close());
+    carol1.send({ type: "join", name: "Carol", externalUserId: "discord-user-42" });
+    const carolWelcome1 = await carol1.waitFor("welcome");
+    carol1.send({ type: "move", x: 310, y: 460, facing: "right" });
+    await carol1.waitFor(
+      "avatar_updated",
+      (m) => m.avatar.id === carolWelcome1.selfId && m.avatar.x === 310,
+    );
+    carol1.close();
+
+    const carol2 = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => carol2.close());
+    carol2.send({ type: "join", name: "Carol", externalUserId: "discord-user-42" });
+    const carolWelcome2 = await carol2.waitFor("welcome");
+    const restoredCarol = carolWelcome2.avatars.find((a) => a.id === carolWelcome2.selfId);
+    expect(restoredCarol?.x).toBe(310);
+    expect(restoredCarol?.y).toBe(460);
+    expect(restoredCarol?.facing).toBe("right");
   });
 });
