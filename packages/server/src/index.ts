@@ -295,6 +295,7 @@ export async function startOfficeServer(
 
   const roomWss = new WebSocketServer({ noServer: true });
   const tunnelWss = new WebSocketServer({ noServer: true });
+  const socketsByAvatarId = new Map<string, Set<string>>();
 
   server.on("upgrade", (req, socket, head) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
@@ -318,16 +319,16 @@ export async function startOfficeServer(
   });
 
   roomWss.on("connection", (ws) => {
-    const clientId = `user-${crypto.randomBytes(4).toString("hex")}`;
-    clients.set(clientId, ws);
-    let joined = false;
+    const socketId = `sock-${crypto.randomBytes(4).toString("hex")}`;
+    clients.set(socketId, ws);
+    let boundAvatarId: string | null = null;
 
     ws.on("message", (raw, isBinary) => {
       if (isBinary) {
         const bytes = new Uint8Array(
           Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer),
         );
-        voiceRouter.feedPcm16(clientId, bytes);
+        voiceRouter.feedPcm16(socketId, bytes);
         return;
       }
 
@@ -345,52 +346,69 @@ export async function startOfficeServer(
         return;
       }
 
-      void handleClientMessage(clientId, ws, parsed.data, () => {
-        joined = true;
-      });
+      void handleClientMessage(
+        socketId,
+        boundAvatarId ?? socketId,
+        ws,
+        parsed.data,
+        (nextAvatarId) => {
+          if (boundAvatarId && boundAvatarId !== nextAvatarId) {
+            const oldSet = socketsByAvatarId.get(boundAvatarId);
+            oldSet?.delete(socketId);
+            if (oldSet && oldSet.size === 0) {
+              socketsByAvatarId.delete(boundAvatarId);
+              if (office.removeAvatar(boundAvatarId)) {
+                broadcast({ type: "avatar_left", avatarId: boundAvatarId });
+              }
+            }
+          }
+          boundAvatarId = nextAvatarId;
+          let set = socketsByAvatarId.get(nextAvatarId);
+          if (!set) {
+            set = new Set();
+            socketsByAvatarId.set(nextAvatarId, set);
+          }
+          set.add(socketId);
+        },
+      );
     });
 
     ws.on("close", () => {
-      voiceRouter.abortSession(clientId);
-      clients.delete(clientId);
-      if (joined && office.removeAvatar(clientId)) {
-        broadcast({ type: "avatar_left", avatarId: clientId });
+      voiceRouter.abortSession(socketId);
+      clients.delete(socketId);
+      if (boundAvatarId) {
+        const set = socketsByAvatarId.get(boundAvatarId);
+        set?.delete(socketId);
+        if (!set || set.size === 0) {
+          socketsByAvatarId.delete(boundAvatarId);
+          if (office.removeAvatar(boundAvatarId)) {
+            broadcast({ type: "avatar_left", avatarId: boundAvatarId });
+          }
+        }
       }
     });
   });
 
   async function handleClientMessage(
-    clientId: string,
+    socketId: string,
+    avatarId: string,
     ws: WebSocket,
     msg: ClientMessage,
-    markJoined: () => void,
+    bindAvatar: (avatarId: string) => void,
   ): Promise<void> {
     if (msg.type === "join") {
-      if (msg.externalUserId) {
-        const prevId = office.findAvatarIdByExternalUserId(msg.externalUserId);
-        if (prevId && prevId !== clientId) {
-          voiceRouter.abortSession(prevId);
-          if (office.removeAvatar(prevId)) {
-            broadcast({ type: "avatar_left", avatarId: prevId });
-          }
-          const prevWs = clients.get(prevId);
-          clients.delete(prevId);
-          if (prevWs && prevWs.readyState === prevWs.OPEN) {
-            prevWs.close(4000, "Superseded by another session");
-          }
-        }
-      }
+      const targetAvatarId = msg.externalUserId ? `u:${msg.externalUserId}` : socketId;
       const avatar = office.addAvatar({
-        id: clientId,
+        id: targetAvatarId,
         name: msg.name,
         color: msg.color,
         voiceSource: msg.voiceSource,
         externalUserId: msg.externalUserId,
       });
-      markJoined();
+      bindAvatar(targetAvatarId);
       sendTo(ws, {
         type: "welcome",
-        selfId: clientId,
+        selfId: targetAvatarId,
         roomName,
         layout: office.getLayout(),
         avatars: office.getAvatars(),
@@ -404,7 +422,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "move") {
-      const avatar = office.moveAvatar(clientId, msg.x, msg.y, msg.facing);
+      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing);
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
       }
@@ -412,13 +430,13 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "smoke_state") {
-      const avatar = office.setSmoking(clientId, msg.inhaling);
+      const avatar = office.setSmoking(avatarId, msg.inhaling);
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
         if (!msg.inhaling) {
           broadcast({
             type: "smoke_puff",
-            avatarId: clientId,
+            avatarId,
             x: avatar.x,
             y: avatar.y,
             intensity: msg.intensity ?? 0.6,
@@ -429,7 +447,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "sit") {
-      const avatar = office.sitAvatar(clientId, msg.furnitureId, msg.x, msg.y, msg.rotation);
+      const avatar = office.sitAvatar(avatarId, msg.furnitureId, msg.x, msg.y, msg.rotation);
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
       }
@@ -437,7 +455,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "set_personal_t3") {
-      const avatar = office.setPersonalT3(clientId, msg.hostId);
+      const avatar = office.setPersonalT3(avatarId, msg.hostId);
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
       }
@@ -445,11 +463,11 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "voice_start") {
-      const avatar = office.getAvatar(clientId);
+      const avatar = office.getAvatar(avatarId);
       const zone = msg.zoneId ? office.getZoneById(msg.zoneId) : null;
       const zoneHostId = msg.hostId ?? zone?.hostId ?? null;
       await voiceRouter.startSession({
-        speakerId: clientId,
+        speakerId: socketId,
         personalHostId: avatar?.personalT3HostId ?? null,
         zoneHostId,
         zoneId: msg.zoneId,
@@ -458,13 +476,13 @@ export async function startOfficeServer(
             sendTo(ws, { type: "voice_transcript", ...payload });
           },
           onStateChanged: (active, targetHostId, targetZoneId) => {
-            const updated = office.setHoldingPtt(clientId, active);
+            const updated = office.setHoldingPtt(avatarId, active);
             if (updated) {
               broadcast({ type: "avatar_updated", avatar: updated });
             }
             broadcast({
               type: "voice_status",
-              speakerId: clientId,
+              speakerId: avatarId,
               active,
               targetHostId,
               targetZoneId,
@@ -476,7 +494,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "voice_stop") {
-      voiceRouter.stopSession(clientId);
+      voiceRouter.stopSession(socketId);
       return;
     }
 
@@ -514,7 +532,7 @@ export async function startOfficeServer(
         sendTo(ws, { type: "error", message: "T3 host not found" });
         return;
       }
-      const avatar = office.getAvatar(clientId);
+      const avatar = office.getAvatar(avatarId);
       const attributed = avatar ? `[${avatar.name}]: ${msg.text}` : msg.text;
       try {
         await adapter.sendMessage(msg.threadId, attributed, msg.mode, msg.attachments);
@@ -565,7 +583,7 @@ export async function startOfficeServer(
             broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
           }
           const moved = office.moveAvatar(
-            clientId,
+            avatarId,
             Math.round(createdRoom.rect.x + createdRoom.rect.w / 2),
             Math.round(createdRoom.rect.y + createdRoom.rect.h / 2),
             "up",
@@ -733,7 +751,7 @@ export async function startOfficeServer(
       hosts.unpinThread(msg.hostId, msg.threadId);
       const hallway = office.getLayout().hallwayRect;
       const moved = office.moveAvatar(
-        clientId,
+        avatarId,
         Math.round(hallway.x + hallway.w / 2),
         Math.round(hallway.y + hallway.h / 2),
         "down",

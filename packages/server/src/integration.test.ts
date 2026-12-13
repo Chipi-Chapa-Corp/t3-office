@@ -725,6 +725,15 @@ describe("t3-office end-to-end integration", () => {
     cleanups.push(() => carol3.close());
     carol3.send({ type: "join", name: "Carol", externalUserId: "discord-user-42" });
     const carolWelcome3 = await carol3.waitFor("welcome");
+    expect(carolWelcome3.selfId).toBe(carolWelcome2.selfId);
     expect(carolWelcome3.avatars.filter((a) => a.name === "Carol")).toHaveLength(1);
+
+    carol2.close();
+    carol3.send({ type: "move", x: 350, y: 460, facing: "up" });
+    const movedCarol3 = await carol3.waitFor(
+      "avatar_updated",
+      (m) => m.avatar.id === carolWelcome3.selfId && m.avatar.x === 350,
+    );
+    expect(movedCarol3.avatar.x).toBe(350);
   });
 });

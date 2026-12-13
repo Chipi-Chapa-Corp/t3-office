@@ -74,15 +74,6 @@ export class OfficeState {
     return this.#layout.zones.find((z) => z.id === zoneId) ?? null;
   }
 
-  findAvatarIdByExternalUserId(externalUserId: string): string | null {
-    for (const [avatarId, extId] of this.#externalIdByAvatar) {
-      if (extId === externalUserId) {
-        return avatarId;
-      }
-    }
-    return null;
-  }
-
   addAvatar(options: {
     id: string;
     name: string;
@@ -90,6 +81,18 @@ export class OfficeState {
     voiceSource?: VoiceSourceKind;
     externalUserId?: string;
   }): AvatarState {
+    const existing = this.#avatars.get(options.id);
+    if (existing) {
+      existing.name = options.name;
+      existing.color = options.color ?? colorForUser(options.name);
+      if (options.voiceSource) {
+        existing.voiceSource = options.voiceSource;
+      }
+      if (options.externalUserId) {
+        this.#externalIdByAvatar.set(existing.id, options.externalUserId);
+      }
+      return existing;
+    }
     const remembered = options.externalUserId
       ? this.#rememberedByExternalId.get(options.externalUserId)
       : undefined;

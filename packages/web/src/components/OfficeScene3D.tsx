@@ -291,7 +291,7 @@ function facingToAngle(facing: Facing): number {
   }
 }
 
-function disposeGroup(group: THREE.Object3D): void {
+function disposeGroup(group: THREE.Object3D, keepTexture?: THREE.Texture | null): void {
   const geos = new Set<THREE.BufferGeometry>();
   const mats = new Set<THREE.Material>();
   group.traverse((obj) => {
@@ -304,7 +304,9 @@ function disposeGroup(group: THREE.Object3D): void {
       for (const mat of list) {
         if (mats.has(mat)) continue;
         mats.add(mat);
-        if ("map" in mat && mat.map instanceof THREE.Texture) mat.map.dispose();
+        if ("map" in mat && mat.map instanceof THREE.Texture && mat.map !== keepTexture) {
+          mat.map.dispose();
+        }
         if ("emissiveMap" in mat && mat.emissiveMap instanceof THREE.Texture) {
           mat.emissiveMap.dispose();
         }
@@ -752,7 +754,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       for (const [id, rig] of rigs) {
         if (!activeIds.has(id)) {
           scene.remove(rig.root);
-          disposeGroup(rig.root);
+          disposeGroup(rig.root, shadowTex);
           rigs.delete(id);
           const el = playerLabelElsRef.current.get(id);
           if (el) {
