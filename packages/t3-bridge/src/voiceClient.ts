@@ -1,8 +1,13 @@
+import { VOICE_MAX_CHUNK_BYTES } from "@t3-office/protocol";
 import { z } from "zod";
 import type { T3SocketHandle, T3Transport } from "./transport.ts";
 
 const TicketResponseSchema = z.object({
   ticket: z.string().min(1),
+});
+
+const TranscriptionResultSchema = z.object({
+  text: z.string(),
 });
 
 const SpeechStreamEventSchema = z.discriminatedUnion("type", [
@@ -21,6 +26,17 @@ const SpeechStreamEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("error"), message: z.string() }),
 ]);
 
+const CLOUD_PROVIDERS = ["openai", "xai", "openrouter", "elevenlabs"] as const;
+type CloudProvider = (typeof CLOUD_PROVIDERS)[number];
+
+const DEFAULT_SPEECH_OPTIONS = {
+  speechLanguage: "auto",
+  speechTranslateToEnglish: false,
+  speechCustomWords: [],
+  speechRemoveFillerWords: true,
+  speechSilenceFiltering: true,
+} as const;
+
 export interface LiveVoiceCallbacks {
   onReady(): void;
   onTranscript(committed: string, tentative: string): void;
@@ -37,18 +53,72 @@ export interface ActiveVoiceStream {
 export interface VoiceCapabilities {
   readonly speechAvailable: boolean;
   readonly ttsAvailable: boolean;
+  readonly localReady: boolean;
+  readonly supportsStreaming: boolean;
+  readonly supportsStreamPcm16: boolean;
+  readonly cloudProviders: readonly CloudProvider[];
+}
+
+function pcm16ToFloat32Bytes(pcm16: Uint8Array): Uint8Array {
+  const usableBytes = pcm16.byteLength - (pcm16.byteLength % 2);
+  const aligned =
+    pcm16.byteOffset % 2 === 0
+      ? pcm16.subarray(0, usableBytes)
+      : Uint8Array.from(pcm16.subarray(0, usableBytes));
+  const samples = new Int16Array(aligned.buffer, aligned.byteOffset, usableBytes / 2);
+  const floats = new Float32Array(samples.length);
+  for (let i = 0; i < samples.length; i += 1) {
+    floats[i] = samples[i]! / 32768;
+  }
+  return new Uint8Array(floats.buffer);
+}
+
+function concatBytes(chunks: readonly Uint8Array[]): Uint8Array {
+  let total = 0;
+  for (const c of chunks) {
+    total += c.byteLength;
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
+}
+
+function encodeSpeechPcmRequest(pcm16Chunks: readonly Uint8Array[]): Uint8Array {
+  const metadata = new TextEncoder().encode(JSON.stringify(DEFAULT_SPEECH_OPTIONS));
+  const float32Audio = pcm16ToFloat32Bytes(concatBytes(pcm16Chunks));
+  const body = new Uint8Array(4 + metadata.byteLength + float32Audio.byteLength);
+  new DataView(body.buffer).setUint32(0, metadata.byteLength, true);
+  body.set(metadata, 4);
+  body.set(float32Audio, 4 + metadata.byteLength);
+  return body;
 }
 
 export class T3VoiceClient {
   readonly #transport: T3Transport;
+  #caps: VoiceCapabilities = {
+    speechAvailable: false,
+    ttsAvailable: false,
+    localReady: false,
+    supportsStreaming: false,
+    supportsStreamPcm16: false,
+    cloudProviders: [],
+  };
 
   constructor(transport: T3Transport) {
     this.#transport = transport;
   }
 
   async probeCapabilities(): Promise<VoiceCapabilities> {
-    let speechAvailable = false;
+    let localReady = false;
+    let supportsStreaming = false;
+    let supportsStreamPcm16 = false;
     let ttsAvailable = false;
+    const cloudProviders: CloudProvider[] = [];
+
     try {
       const statusRes = await this.#transport.request("GET", "/api/voice/status", {});
       if (statusRes.status >= 200 && statusRes.status < 300) {
@@ -56,25 +126,37 @@ export class T3VoiceClient {
           string,
           unknown
         >;
-        if (parsed.state === "ready" || parsed.ready === true || parsed.available === true) {
-          speechAvailable = true;
+        if (
+          parsed.supported !== false &&
+          (parsed.state === "ready" || parsed.state === "transcribing" || parsed.ready === true)
+        ) {
+          localReady = true;
+          supportsStreaming =
+            parsed.supportsStreaming === true ||
+            parsed.supportsBufferedStreaming === true ||
+            parsed.supportsStreaming === undefined;
+          supportsStreamPcm16 = parsed.supportsStreamPcm16 === true;
         }
       }
     } catch {
-      speechAvailable = false;
+      localReady = false;
     }
+
     try {
       const keysRes = await this.#transport.request("GET", "/api/voice/cloud/keys", {});
       if (keysRes.status >= 200 && keysRes.status < 300) {
         const keys = JSON.parse(new TextDecoder().decode(keysRes.body)) as Record<string, unknown>;
-        if (Object.values(keys).some((v) => v === true)) {
-          speechAvailable = true;
-          ttsAvailable = true;
+        for (const provider of CLOUD_PROVIDERS) {
+          if (keys[provider] === true) {
+            cloudProviders.push(provider);
+            ttsAvailable = true;
+          }
         }
       }
     } catch {
-      // ignore probe error
+      ttsAvailable = false;
     }
+
     try {
       const ttsRes = await this.#transport.request(
         "GET",
@@ -85,9 +167,18 @@ export class T3VoiceClient {
         ttsAvailable = true;
       }
     } catch {
-      // ignore probe error
+      ttsAvailable = ttsAvailable || cloudProviders.length > 0;
     }
-    return { speechAvailable, ttsAvailable };
+
+    this.#caps = {
+      speechAvailable: localReady || cloudProviders.length > 0,
+      ttsAvailable,
+      localReady,
+      supportsStreaming,
+      supportsStreamPcm16,
+      cloudProviders,
+    };
+    return this.#caps;
   }
 
   async #mintMediaTicket(): Promise<string> {
@@ -102,7 +193,91 @@ export class T3VoiceClient {
     return TicketResponseSchema.parse(JSON.parse(new TextDecoder().decode(res.body))).ticket;
   }
 
+  async #transcribeBatch(pcm16Chunks: readonly Uint8Array[]): Promise<string> {
+    if (pcm16Chunks.length === 0) {
+      return "";
+    }
+    const body = encodeSpeechPcmRequest(pcm16Chunks);
+    const paths: string[] = [];
+    if (this.#caps.localReady) {
+      paths.push("/api/voice/transcribe");
+    }
+    for (const provider of this.#caps.cloudProviders) {
+      const suffix =
+        provider === "openrouter" ? "?model=openai%2Fwhisper-large-v3-turbo" : "";
+      paths.push(`/api/voice/cloud/${provider}/transcribe${suffix}`);
+    }
+
+    let lastError = "No STT model or cloud speech key configured in T3 Code (Settings → Voice).";
+    for (const path of paths) {
+      const res = await this.#transport.request(
+        "POST",
+        path,
+        { "Content-Type": "application/octet-stream" },
+        body,
+      );
+      if (res.status >= 200 && res.status < 300) {
+        const parsed = TranscriptionResultSchema.safeParse(
+          JSON.parse(new TextDecoder().decode(res.body)),
+        );
+        if (parsed.success) {
+          return parsed.data.text;
+        }
+      } else {
+        const detail = new TextDecoder().decode(res.body).slice(0, 200);
+        lastError = `T3 transcribe failed on ${path} (${res.status}): ${detail}`;
+      }
+    }
+    throw new Error(lastError);
+  }
+
   async startLiveStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream> {
+    await this.probeCapabilities();
+
+    if (!this.#caps.speechAvailable) {
+      throw new Error(
+        "No STT model or cloud speech key configured in T3 Code (Settings → Voice).",
+      );
+    }
+
+    const recordedPcm16: Uint8Array[] = [];
+
+    if (!this.#caps.localReady || !this.#caps.supportsStreaming) {
+      let aborted = false;
+      let totalBytes = 0;
+      const modeLabel = this.#caps.localReady
+        ? "T3 local STT"
+        : `T3 ${this.#caps.cloudProviders[0]} STT`;
+      queueMicrotask(() => callbacks.onReady());
+
+      return {
+        feedPcm16(chunk: Uint8Array) {
+          if (aborted) return;
+          recordedPcm16.push(Uint8Array.from(chunk));
+          totalBytes += chunk.byteLength;
+          const seconds = (totalBytes / 32_000).toFixed(1);
+          callbacks.onTranscript("", `[Recording ${seconds}s via ${modeLabel}…]`);
+        },
+        finish: () => {
+          if (aborted) return;
+          callbacks.onTranscript("", `[Transcribing via ${modeLabel}…]`);
+          void this.#transcribeBatch(recordedPcm16)
+            .then((text: string) => {
+              if (!aborted) callbacks.onFinished(text);
+            })
+            .catch((err: unknown) => {
+              if (!aborted) {
+                callbacks.onError(err instanceof Error ? err.message : String(err));
+              }
+            });
+        },
+        abort() {
+          aborted = true;
+        },
+      };
+    }
+
+    const usePcm16Wire = this.#caps.supportsStreamPcm16;
     const ticket = await this.#mintMediaTicket();
     const socket: T3SocketHandle = await this.#transport.openWebSocket(
       `/ws/voice?ticket=${encodeURIComponent(ticket)}`,
@@ -111,11 +286,57 @@ export class T3VoiceClient {
 
     let ready = false;
     let closed = false;
-    const queuedChunks: Uint8Array[] = [];
-    let finishQueued = false;
+    let fallbackToBatch = false;
+    let finishing = false;
+    let finishSent = false;
+    let inFlight = 0;
+    const pendingChunks: Uint8Array[] = [];
+    let totalRecordedBytes = 0;
+
+    const triggerBatchFallback = (originalError: string) => {
+      if (closed || fallbackToBatch) return;
+      fallbackToBatch = true;
+      socket.close(1000, "fallback");
+      if (finishing) {
+        void this.#transcribeBatch(recordedPcm16)
+          .then((text) => {
+            if (!closed) {
+              closed = true;
+              callbacks.onFinished(text);
+            }
+          })
+          .catch((err) => {
+            if (!closed) {
+              closed = true;
+              callbacks.onError(
+                err instanceof Error ? `${originalError} (${err.message})` : originalError,
+              );
+            }
+          });
+      }
+    };
+
+    const pump = () => {
+      if (!ready || closed || fallbackToBatch || finishSent) return;
+      while (inFlight < 2 && pendingChunks.length > 0) {
+        let batch = pendingChunks.shift()!;
+        while (
+          pendingChunks.length > 0 &&
+          batch.byteLength + pendingChunks[0]!.byteLength <= VOICE_MAX_CHUNK_BYTES
+        ) {
+          batch = concatBytes([batch, pendingChunks.shift()!]);
+        }
+        inFlight += 1;
+        socket.sendBinary(batch);
+      }
+      if (finishing && pendingChunks.length === 0) {
+        finishSent = true;
+        socket.sendText(JSON.stringify({ type: "finish" }));
+      }
+    };
 
     socket.onMessage((raw) => {
-      if (typeof raw !== "string") {
+      if (typeof raw !== "string" || closed || fallbackToBatch) {
         return;
       }
       const parsed = SpeechStreamEventSchema.safeParse(JSON.parse(raw));
@@ -126,19 +347,15 @@ export class T3VoiceClient {
       if (event.type === "ready") {
         ready = true;
         callbacks.onReady();
-        for (const chunk of queuedChunks) {
-          socket.sendBinary(chunk);
-        }
-        queuedChunks.length = 0;
-        if (finishQueued) {
-          socket.sendText(JSON.stringify({ type: "finish" }));
-        }
+        pump();
         return;
       }
       if (event.type === "update") {
+        inFlight = Math.max(0, inFlight - 1);
         if (event.text) {
           callbacks.onTranscript(event.text.committed, event.text.tentative);
         }
+        pump();
         return;
       }
       if (event.type === "finished") {
@@ -147,33 +364,25 @@ export class T3VoiceClient {
         return;
       }
       if (event.type === "error") {
-        closed = true;
-        callbacks.onError(event.message);
+        triggerBatchFallback(event.message);
       }
     });
 
     socket.onError((err) => {
-      if (!closed) {
-        closed = true;
-        callbacks.onError(err.message);
-      }
+      triggerBatchFallback(err.message);
     });
 
     socket.onClose(() => {
-      closed = true;
+      if (!closed && !fallbackToBatch) {
+        triggerBatchFallback("T3 voice socket closed unexpectedly.");
+      }
     });
 
     socket.sendText(
       JSON.stringify({
         type: "start",
-        options: {
-          speechLanguage: "auto",
-          speechTranslateToEnglish: false,
-          speechCustomWords: [],
-          speechRemoveFillerWords: true,
-          speechSilenceFiltering: true,
-        },
-        audioEncoding: "pcm16",
+        options: DEFAULT_SPEECH_OPTIONS,
+        ...(usePcm16Wire ? { audioEncoding: "pcm16" } : {}),
         partialText: true,
       }),
     );
@@ -181,19 +390,41 @@ export class T3VoiceClient {
     return {
       feedPcm16(chunk: Uint8Array) {
         if (closed) return;
-        if (!ready) {
-          queuedChunks.push(chunk);
+        const copy = Uint8Array.from(chunk);
+        recordedPcm16.push(copy);
+        totalRecordedBytes += copy.byteLength;
+        if (fallbackToBatch) {
+          const seconds = (totalRecordedBytes / 32_000).toFixed(1);
+          callbacks.onTranscript("", `[Recording ${seconds}s via T3 STT…]`);
           return;
         }
-        socket.sendBinary(chunk);
+        const wireBytes = usePcm16Wire ? copy : pcm16ToFloat32Bytes(copy);
+        for (let offset = 0; offset < wireBytes.byteLength; offset += VOICE_MAX_CHUNK_BYTES) {
+          pendingChunks.push(wireBytes.subarray(offset, offset + VOICE_MAX_CHUNK_BYTES));
+        }
+        pump();
       },
-      finish() {
+      finish: () => {
         if (closed) return;
-        if (!ready) {
-          finishQueued = true;
+        finishing = true;
+        if (fallbackToBatch) {
+          callbacks.onTranscript("", "[Transcribing via T3 STT…]");
+          void this.#transcribeBatch(recordedPcm16)
+            .then((text) => {
+              if (!closed) {
+                closed = true;
+                callbacks.onFinished(text);
+              }
+            })
+            .catch((err) => {
+              if (!closed) {
+                closed = true;
+                callbacks.onError(err instanceof Error ? err.message : String(err));
+              }
+            });
           return;
         }
-        socket.sendText(JSON.stringify({ type: "finish" }));
+        pump();
       },
       abort() {
         if (closed) return;

@@ -182,8 +182,18 @@ export function buildOfficeLayout(threads: readonly T3ThreadSummary[]): OfficeLa
 
 export function findZoneAtPoint(layout: OfficeLayout, x: number, y: number): OfficeZone | null {
   for (const zone of layout.zones) {
-    if (pointInRect(x, y, zone.rect)) {
+    if (zone.kind === "cubicle" && pointInRect(x, y, zone.rect)) {
       return zone;
+    }
+  }
+  for (const zone of layout.zones) {
+    if (zone.kind === "main_desk" && pointInRect(x, y, zone.rect)) {
+      return zone;
+    }
+  }
+  for (const room of layout.rooms) {
+    if (pointInRect(x, y, room.rect)) {
+      return layout.zones.find((z) => z.id === room.mainDeskZoneId) ?? null;
     }
   }
   if (pointInRect(x, y, layout.newRoomDoor.rect)) {

@@ -154,7 +154,14 @@ async function startFakeT3Server(
 
     if (url.pathname === "/api/voice/status") {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ state: "ready" }));
+      res.end(
+        JSON.stringify({
+          supported: true,
+          state: "ready",
+          supportsStreaming: true,
+          supportsStreamPcm16: true,
+        }),
+      );
       return;
     }
 

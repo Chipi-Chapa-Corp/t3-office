@@ -262,7 +262,14 @@ export function OfficeCanvas(props: OfficeCanvasProps) {
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      keysRef.current.delete(e.key.toLowerCase());
+      const key = e.key.toLowerCase();
+      if (keysRef.current.delete(key) && localPosRef.current) {
+        propsRef.current.onMoveSelf(
+          Math.round(localPosRef.current.x),
+          Math.round(localPosRef.current.y),
+          localPosRef.current.facing,
+        );
+      }
     };
     const onBlur = () => {
       keysRef.current.clear();

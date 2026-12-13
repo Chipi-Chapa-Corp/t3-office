@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Rect, T3ThreadSummary } from "@t3-office/protocol";
+import { HostRegistry } from "./hostRegistry.ts";
 import { buildOfficeLayout, findZoneAtPoint } from "./layout.ts";
+import { OfficeState } from "./officeState.ts";
 
 function rectsOverlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -102,5 +104,25 @@ describe("buildOfficeLayout & spatial proximity", () => {
         expect(rectsOverlap(layout.zones[i]!.rect, layout.zones[j]!.rect)).toBe(false);
       }
     }
+  });
+
+  it("keeps room positions permanently locked even when thread polling order reverses", () => {
+    let order = [...sampleThreads];
+    const fakeRegistry = {
+      getAllThreads: () => order,
+    } as unknown as HostRegistry;
+
+    const office = new OfficeState(fakeRegistry);
+    const first = office.rebuildLayout();
+    const room1Before = first.rooms.find((r) => r.threadId === "t-1")!.rect;
+    const room2Before = first.rooms.find((r) => r.threadId === "t-2")!.rect;
+
+    order = [...sampleThreads].reverse();
+    const second = office.rebuildLayout();
+    const room1After = second.rooms.find((r) => r.threadId === "t-1")!.rect;
+    const room2After = second.rooms.find((r) => r.threadId === "t-2")!.rect;
+
+    expect(room1After).toEqual(room1Before);
+    expect(room2After).toEqual(room2Before);
   });
 });

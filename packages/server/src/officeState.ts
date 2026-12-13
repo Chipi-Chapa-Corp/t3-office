@@ -21,6 +21,8 @@ const AVATAR_COLORS = [
 export class OfficeState {
   readonly #hosts: HostRegistry;
   readonly #avatars = new Map<string, AvatarState>();
+  readonly #slotByThreadKey = new Map<string, number>();
+  #nextSlot = 0;
   #layout: OfficeLayout;
   #colorIndex = 0;
 
@@ -30,7 +32,19 @@ export class OfficeState {
   }
 
   rebuildLayout(): OfficeLayout {
-    this.#layout = buildOfficeLayout(this.#hosts.getAllThreads());
+    const rawThreads = this.#hosts.getAllThreads();
+    for (const thread of rawThreads) {
+      const key = `${thread.hostId}:${thread.id}`;
+      if (!this.#slotByThreadKey.has(key)) {
+        this.#slotByThreadKey.set(key, this.#nextSlot++);
+      }
+    }
+    const stableThreads = [...rawThreads].sort((a, b) => {
+      const slotA = this.#slotByThreadKey.get(`${a.hostId}:${a.id}`) ?? Number.MAX_SAFE_INTEGER;
+      const slotB = this.#slotByThreadKey.get(`${b.hostId}:${b.id}`) ?? Number.MAX_SAFE_INTEGER;
+      return slotA - slotB;
+    });
+    this.#layout = buildOfficeLayout(stableThreads);
     for (const avatar of this.#avatars.values()) {
       const zone = findZoneAtPoint(this.#layout, avatar.x, avatar.y);
       avatar.activeZoneId = zone ? zone.id : null;

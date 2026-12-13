@@ -13,6 +13,7 @@ export class HostRegistry {
   readonly #summaries = new Map<string, T3HostSummary>();
   readonly #threadsByHost = new Map<string, T3ThreadSummary[]>();
   readonly #listeners = new Set<() => void>();
+  #lastSnapshotDigest = "";
   #refreshTimer: ReturnType<typeof setInterval> | null = null;
 
   onChange(listener: () => void): () => void {
@@ -20,7 +21,15 @@ export class HostRegistry {
     return () => this.#listeners.delete(listener);
   }
 
-  #emitChange(): void {
+  #emitChangeIfNeeded(): void {
+    const digest = JSON.stringify({
+      summaries: Array.from(this.#summaries.values()),
+      threads: this.getAllThreads(),
+    });
+    if (digest === this.#lastSnapshotDigest) {
+      return;
+    }
+    this.#lastSnapshotDigest = digest;
     for (const listener of this.#listeners) {
       listener();
     }
@@ -71,7 +80,7 @@ export class HostRegistry {
     this.#summaries.delete(hostId);
     this.#threadsByHost.delete(hostId);
     if (existed) {
-      this.#emitChange();
+      this.#emitChangeIfNeeded();
     }
     return existed;
   }
@@ -126,7 +135,7 @@ export class HostRegistry {
     const { summary, threads } = await adapter.refresh();
     this.#summaries.set(hostId, summary);
     this.#threadsByHost.set(hostId, threads);
-    this.#emitChange();
+    this.#emitChangeIfNeeded();
   }
 
   async refreshAll(): Promise<void> {
@@ -138,7 +147,7 @@ export class HostRegistry {
         this.#threadsByHost.set(id, threads);
       }),
     );
-    this.#emitChange();
+    this.#emitChangeIfNeeded();
   }
 
   startPolling(intervalMs = 4000): void {
