@@ -13,7 +13,9 @@ import type { AvatarStore } from "../lib/avatarStore.ts";
 import {
   SITTABLE_FURNITURE,
   buildOfficeColliders,
+  clampToWalkableOffice,
   getSeatHeight,
+  isPointWalkable,
   resolveCircleCollisions,
 } from "../lib/collisions.ts";
 import { createFurnitureMesh } from "../lib/furniture3d.ts";
@@ -31,7 +33,9 @@ import {
   type WorldLabelAnchor,
   buildDissolvingRoomSnapshot,
   buildOfficeWorld3D,
+  createDepartingAgentMesh,
   createSoftShadowTexture,
+  detectAgentBrand,
   getMonitorCodeTexture,
   toLayoutX,
   toLayoutY,
@@ -366,6 +370,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const shadowTexRef = useRef<THREE.CanvasTexture | null>(null);
   const worldRef = useRef<BuiltOfficeWorld | null>(null);
   const prevLayoutRef = useRef<OfficeLayout | null>(null);
+  const frozenLayoutRef = useRef<OfficeLayout | null>(null);
   const departingAgentsRef = useRef<DepartingAgent[]>([]);
   const dissolvingRoomsRef = useRef<DissolvingRoomEntry[]>([]);
   const playerRigsRef = useRef<Map<string, PlayerMeshRig>>(new Map());
@@ -495,74 +500,172 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const scene = sceneRef.current;
     if (!scene || prevLayout.rooms.length === 0) return;
     const nextRoomIds = new Set(nextLayout.rooms.map((r) => r.id));
+    const nextZoneIds = new Set(nextLayout.zones.map((z) => z.id));
     const hallCX = toWorldX(prevLayout.hallwayRect.x + prevLayout.hallwayRect.w / 2);
     const hallCZ = toWorldZ(prevLayout.hallwayRect.y + prevLayout.hallwayRect.h / 2);
     const hallLeftX = toWorldX(prevLayout.hallwayRect.x);
+    let addedDissolving = false;
 
     for (const room of prevLayout.rooms) {
-      if (nextRoomIds.has(room.id)) continue;
-      const roomZones = prevLayout.zones.filter((z) => z.roomId === room.id);
-      const snapshot = buildDissolvingRoomSnapshot(room, roomZones, maxAniso);
-      scene.add(snapshot.root);
-
       const doorOnBottom = room.doorRect.y > room.rect.y + room.rect.h / 2;
       const doorCenterX = toWorldX(room.doorRect.x + room.doorRect.w / 2);
       const doorWorldZ = toWorldZ(doorOnBottom ? room.rect.y + room.rect.h : room.rect.y);
+      const roomMinZ = toWorldZ(room.rect.y) + 0.75;
+      const roomMaxZ = toWorldZ(room.rect.y + room.rect.h) - 0.75;
       const insideDoorZ = doorOnBottom ? doorWorldZ - 0.9 : doorWorldZ + 0.9;
       const outsideDoorZ = doorOnBottom ? doorWorldZ + 1.25 : doorWorldZ - 1.25;
       const parkExitX = hallLeftX - 24;
       const parkThresholdX = hallLeftX - 3.6;
 
-      const sortedAgents = [...snapshot.agents].sort((a, b) => {
-        const da = Math.hypot(a.worldX - doorCenterX, a.worldZ - doorWorldZ);
-        const db = Math.hypot(b.worldX - doorCenterX, b.worldZ - doorWorldZ);
-        return da - db;
-      });
+      if (!nextRoomIds.has(room.id)) {
+        const pos = localPosRef.current;
+        if (pos) {
+          const pad = 24;
+          const selfInsideRemoved =
+            pos.x >= room.rect.x - pad &&
+            pos.x <= room.rect.x + room.rect.w + pad &&
+            pos.y >= room.rect.y - pad &&
+            pos.y <= room.rect.y + room.rect.h + pad;
+          if (selfInsideRemoved) {
+            const oldWX = toWorldX(pos.x);
+            const oldWZ = toWorldZ(pos.y);
+            const targetX = room.doorRect.x + room.doorRect.w / 2;
+            const targetY = doorOnBottom
+              ? nextLayout.hallwayRect.y + 42
+              : nextLayout.hallwayRect.y + nextLayout.hallwayRect.h - 42;
+            const nextColliders = buildOfficeColliders(nextLayout, propsRef.current.furniture);
+            const resolved = resolveCircleCollisions(targetX, targetY, 15, nextColliders);
+            const exitFacing: Facing = doorOnBottom ? "down" : "up";
+            spawnTeleportFx(oldWX, oldWZ, 0xa78bfa);
+            pos.x = Math.max(24, Math.min(nextLayout.width - 24, resolved.x));
+            pos.y = Math.max(24, Math.min(nextLayout.height - 24, resolved.y));
+            pos.vx = 0;
+            pos.vy = 0;
+            pos.facing = exitFacing;
+            pos.angle = doorOnBottom ? 0 : Math.PI;
+            pos.sittingOnId = null;
+            pos.seatRotation = null;
+            spawnTeleportFx(toWorldX(pos.x), toWorldZ(pos.y), 0x38bdf8);
+            propsRef.current.soundEngine.unlock();
+            propsRef.current.soundEngine.playTeleportSound();
+            cameraFollowSelfRef.current = true;
+            propsRef.current.onMoveSelf(Math.round(pos.x), Math.round(pos.y), exitFacing);
+          }
+        }
 
-      for (let i = 0; i < sortedAgents.length; i += 1) {
-        const ag = sortedAgents[i]!;
-        scene.add(ag.mesh);
-        const aisleZ = doorOnBottom ? ag.worldZ + 0.85 : ag.worldZ - 0.85;
-        const laneJitter = ((i % 3) - 1) * 0.55;
-        const waypoints = [
-          { x: ag.worldX, z: aisleZ },
-          { x: doorCenterX, z: aisleZ },
-          { x: doorCenterX, z: insideDoorZ },
-          { x: doorCenterX, z: outsideDoorZ },
-          { x: doorCenterX, z: hallCZ + laneJitter },
-          { x: Math.min(doorCenterX, hallCX), z: hallCZ + laneJitter },
-          { x: parkThresholdX, z: hallCZ + laneJitter },
-          { x: parkExitX, z: hallCZ + laneJitter * 2.2 },
-        ];
-        departingAgentsRef.current.push({
+        const roomZones = prevLayout.zones.filter((z) => z.roomId === room.id);
+        const snapshot = buildDissolvingRoomSnapshot(room, roomZones, maxAniso);
+        scene.add(snapshot.root);
+
+        const sortedAgents = [...snapshot.agents].sort((a, b) => {
+          const da = Math.hypot(a.worldX - doorCenterX, a.worldZ - doorWorldZ);
+          const db = Math.hypot(b.worldX - doorCenterX, b.worldZ - doorWorldZ);
+          return da - db;
+        });
+
+        for (let i = 0; i < sortedAgents.length; i += 1) {
+          const ag = sortedAgents[i]!;
+          scene.add(ag.mesh);
+          const rawAisleZ = doorOnBottom ? ag.worldZ + 0.85 : ag.worldZ - 0.85;
+          const aisleZ = Math.max(roomMinZ, Math.min(roomMaxZ, rawAisleZ));
+          const laneJitter = ((i % 3) - 1) * 0.55;
+          const waypoints = [
+            { x: ag.worldX, z: aisleZ },
+            { x: doorCenterX, z: aisleZ },
+            { x: doorCenterX, z: insideDoorZ },
+            { x: doorCenterX, z: outsideDoorZ },
+            { x: doorCenterX, z: hallCZ + laneJitter },
+            { x: Math.min(doorCenterX, hallCX), z: hallCZ + laneJitter },
+            { x: parkThresholdX, z: hallCZ + laneJitter },
+            { x: parkExitX, z: hallCZ + laneJitter * 2.2 },
+          ];
+          departingAgentsRef.current.push({
+            roomId: room.id,
+            mesh: ag.mesh,
+            leftArm: ag.mesh.getObjectByName("LeftArmPivot") ?? null,
+            rightArm: ag.mesh.getObjectByName("RightArmPivot") ?? null,
+            waypoints,
+            doorWaypointIndex: 3,
+            waypointIdx: 0,
+            exitedRoom: false,
+            delay: i * 0.42,
+            baseY: ag.baseY,
+            yaw: ag.mesh.rotation.y,
+            speed: 3.6 + (i % 3) * 0.25,
+          });
+        }
+
+        const immediateDissolve = sortedAgents.length === 0;
+        if (immediateDissolve) {
+          snapshot.beginDissolve();
+        }
+        dissolvingRoomsRef.current.push({
           roomId: room.id,
-          mesh: ag.mesh,
-          leftArm: ag.mesh.getObjectByName("LeftArmPivot") ?? null,
-          rightArm: ag.mesh.getObjectByName("RightArmPivot") ?? null,
-          waypoints,
+          rect: room.rect,
+          snapshot,
+          cx: toWorldX(room.rect.x + room.rect.w / 2),
+          cz: toWorldZ(room.rect.y + room.rect.h / 2),
+          halfW: (room.rect.w * WORLD_SCALE) / 2,
+          halfD: (room.rect.h * WORLD_SCALE) / 2,
+          dissolving: immediateDissolve,
+          dissolveAge: 0,
+          dissolveDuration: 1.4,
+          lastSparkAt: 0,
+        });
+        addedDissolving = true;
+        continue;
+      }
+
+      const removedCubicles = prevLayout.zones.filter(
+        (z) => z.roomId === room.id && z.kind === "cubicle" && !nextZoneIds.has(z.id),
+      );
+      for (let i = 0; i < removedCubicles.length; i += 1) {
+        const zone = removedCubicles[i]!;
+        const brand = detectAgentBrand(zone.provider, zone.subtitle);
+        const agentMesh = createDepartingAgentMesh(brand, false);
+        const startX = toWorldX(zone.rect.x + zone.rect.w / 2);
+        const startZ = toWorldZ(zone.rect.y + zone.rect.h / 2);
+        const startYaw = doorOnBottom ? Math.PI : 0;
+        agentMesh.position.set(startX, 0.04, startZ);
+        agentMesh.rotation.y = startYaw;
+        scene.add(agentMesh);
+        const rawAisleZ = doorOnBottom ? startZ + 0.85 : startZ - 0.85;
+        const aisleZ = Math.max(roomMinZ, Math.min(roomMaxZ, rawAisleZ));
+        const laneJitter = ((i % 3) - 1) * 0.45;
+        departingAgentsRef.current.push({
+          roomId: `subagent:${zone.id}`,
+          mesh: agentMesh,
+          leftArm: agentMesh.getObjectByName("LeftArmPivot") ?? null,
+          rightArm: agentMesh.getObjectByName("RightArmPivot") ?? null,
+          waypoints: [
+            { x: startX, z: aisleZ },
+            { x: doorCenterX, z: aisleZ },
+            { x: doorCenterX, z: insideDoorZ },
+            { x: doorCenterX, z: outsideDoorZ },
+            { x: doorCenterX, z: hallCZ + laneJitter },
+            { x: Math.min(doorCenterX, hallCX), z: hallCZ + laneJitter },
+            { x: parkThresholdX, z: hallCZ + laneJitter },
+            { x: parkExitX, z: hallCZ + laneJitter * 2.0 },
+          ],
           doorWaypointIndex: 3,
           waypointIdx: 0,
           exitedRoom: false,
-          delay: i * 0.45,
-          baseY: ag.baseY,
-          yaw: ag.mesh.rotation.y,
-          speed: 3.6 + (i % 3) * 0.25,
+          delay: i * 0.3,
+          baseY: 0.04,
+          yaw: startYaw,
+          speed: 3.7,
         });
       }
+    }
 
-      dissolvingRoomsRef.current.push({
-        roomId: room.id,
-        rect: room.rect,
-        snapshot,
-        cx: toWorldX(room.rect.x + room.rect.w / 2),
-        cz: toWorldZ(room.rect.y + room.rect.h / 2),
-        halfW: (room.rect.w * WORLD_SCALE) / 2,
-        halfD: (room.rect.h * WORLD_SCALE) / 2,
-        dissolving: sortedAgents.length === 0,
-        dissolveAge: 0,
-        dissolveDuration: 1.25,
-        lastSparkAt: 0,
-      });
+    if (addedDissolving) {
+      const base = frozenLayoutRef.current ?? prevLayout;
+      const dissolvingIds = new Set(dissolvingRoomsRef.current.map((d) => d.roomId));
+      frozenLayoutRef.current = {
+        ...base,
+        rooms: base.rooms.filter((r) => !dissolvingIds.has(r.id)),
+        zones: base.zones.filter((z) => !z.roomId || !dissolvingIds.has(z.roomId)),
+      };
     }
   };
 
@@ -573,13 +676,31 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       scene.remove(worldRef.current.root);
       worldRef.current.dispose();
     }
+    const activeLayout =
+      dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+        ? frozenLayoutRef.current
+        : layout;
     const reservedRects = dissolvingRoomsRef.current.map((d) => d.rect);
-    const built = buildOfficeWorld3D(layout, maxAniso, reservedRects);
+    const built = buildOfficeWorld3D(activeLayout, maxAniso, reservedRects);
+    collidersRef.current = buildOfficeColliders(activeLayout, propsRef.current.furniture);
     worldRef.current = built;
     scene.add(built.root);
     updateLightsToBounds(built);
     rebuildWorldLabels(built);
     scheduleShadowBake();
+    const pos = localPosRef.current;
+    if (pos && !isPointWalkable(pos.x, pos.y, activeLayout, 8)) {
+      const safe = clampToWalkableOffice(pos.x, pos.y, activeLayout, 16);
+      const resolved = resolveCircleCollisions(safe.x, safe.y, 14, collidersRef.current);
+      pos.x = resolved.x;
+      pos.y = resolved.y;
+      pos.vx = 0;
+      pos.vy = 0;
+      pos.sittingOnId = null;
+      pos.seatRotation = null;
+      cameraFollowSelfRef.current = true;
+      propsRef.current.onMoveSelf(Math.round(pos.x), Math.round(pos.y), pos.facing);
+    }
   };
 
   const rebuildAllWorldAndAssets = () => {
@@ -872,7 +993,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   };
 
   useEffect(() => {
-    collidersRef.current = buildOfficeColliders(props.layout, props.furniture);
+    const activeLayout =
+      dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+        ? frozenLayoutRef.current
+        : props.layout;
+    collidersRef.current = buildOfficeColliders(activeLayout, props.furniture);
   }, [props.layoutKey, props.furniture]);
 
   useEffect(() => {
@@ -885,11 +1010,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
   useEffect(() => {
     if (!props.walkTarget || !localPosRef.current) return;
+    const walkLayout =
+      dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+        ? frozenLayoutRef.current
+        : props.layout;
     const prevX = toWorldX(localPosRef.current.x);
     const prevZ = toWorldZ(localPosRef.current.y);
-    const clampedX = Math.max(24, Math.min(props.layout.width - 24, props.walkTarget.x));
-    const clampedY = Math.max(24, Math.min(props.layout.height - 24, props.walkTarget.y));
-    const resolved = resolveCircleCollisions(clampedX, clampedY, 15, collidersRef.current);
+    const safeTarget = clampToWalkableOffice(props.walkTarget.x, props.walkTarget.y, walkLayout, 15);
+    const resolved = resolveCircleCollisions(safeTarget.x, safeTarget.y, 15, collidersRef.current);
 
     spawnTeleportFx(prevX, prevZ, 0xa78bfa);
     localPosRef.current.x = resolved.x;
@@ -1348,8 +1476,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         } else {
           const hit = screenToGround(e.clientX, e.clientY);
           if (!hit) return;
-          const lx = Math.max(24, Math.min(propsRef.current.layout.width - 24, toLayoutX(hit.x)));
-          const ly = Math.max(24, Math.min(propsRef.current.layout.height - 24, toLayoutY(hit.z)));
+          const activeLayout =
+            dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+              ? frozenLayoutRef.current
+              : propsRef.current.layout;
+          const lx = toLayoutX(hit.x);
+          const ly = toLayoutY(hit.z);
+          if (!isPointWalkable(lx, ly, activeLayout, 14)) return;
           propsRef.current.onPlaceFurniture(
             propsRef.current.buildTool,
             lx,
@@ -1376,9 +1509,16 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (ghostRef.current) {
           const hit = screenToGround(e.clientX, e.clientY);
           if (hit) {
-            ghostRef.current.visible = true;
-            ghostRef.current.position.set(hit.x, 0, hit.z);
-            ghostRef.current.rotation.y = propsRef.current.buildRotation;
+            const activeLayout =
+              dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+                ? frozenLayoutRef.current
+                : propsRef.current.layout;
+            const valid = isPointWalkable(toLayoutX(hit.x), toLayoutY(hit.z), activeLayout, 14);
+            ghostRef.current.visible = valid;
+            if (valid) {
+              ghostRef.current.position.set(hit.x, 0, hit.z);
+              ghostRef.current.rotation.y = propsRef.current.buildRotation;
+            }
           }
         }
         return;
@@ -1413,16 +1553,22 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (dragMoved || propsRef.current.buildMode) return;
       const hit = screenToGround(e.clientX, e.clientY);
       if (!hit || !localPosRef.current) return;
+      const activeLayout =
+        dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+          ? frozenLayoutRef.current
+          : propsRef.current.layout;
+      const lx = toLayoutX(hit.x);
+      const ly = toLayoutY(hit.z);
+      if (!isPointWalkable(lx, ly, activeLayout, 10)) return;
       const prevX = toWorldX(localPosRef.current.x);
       const prevZ = toWorldZ(localPosRef.current.y);
-      const lx = Math.max(24, Math.min(propsRef.current.layout.width - 24, toLayoutX(hit.x)));
-      const ly = Math.max(24, Math.min(propsRef.current.layout.height - 24, toLayoutY(hit.z)));
       const resolved = resolveCircleCollisions(lx, ly, 14, collidersRef.current);
+      const finalPos = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 12);
 
       const wasSitting = Boolean(localPosRef.current.sittingOnId);
       spawnTeleportFx(prevX, prevZ, 0xa78bfa);
-      localPosRef.current.x = resolved.x;
-      localPosRef.current.y = resolved.y;
+      localPosRef.current.x = finalPos.x;
+      localPosRef.current.y = finalPos.y;
       localPosRef.current.vx = 0;
       localPosRef.current.vy = 0;
       localPosRef.current.sittingOnId = null;
@@ -1432,12 +1578,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         propsRef.current.soundEngine.playStandSound();
       }
       propsRef.current.soundEngine.playTeleportSound();
-      spawnTeleportFx(toWorldX(resolved.x), toWorldZ(resolved.y), 0x38bdf8);
+      spawnTeleportFx(toWorldX(finalPos.x), toWorldZ(finalPos.y), 0x38bdf8);
 
       cameraFollowSelfRef.current = true;
       propsRef.current.onMoveSelf(
-        Math.round(resolved.x),
-        Math.round(resolved.y),
+        Math.round(finalPos.x),
+        Math.round(finalPos.y),
         localPosRef.current.facing,
       );
     };
@@ -1585,11 +1731,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
         const currentSpeed = Math.hypot(pos.vx, pos.vy);
         if (currentSpeed > 6) {
-          const rawX = Math.max(24, Math.min(layout.width - 24, pos.x + pos.vx * dt));
-          const rawY = Math.max(24, Math.min(layout.height - 24, pos.y + pos.vy * dt));
-          const resolved = resolveCircleCollisions(rawX, rawY, 14, collidersRef.current);
-          pos.x = Math.max(24, Math.min(layout.width - 24, resolved.x));
-          pos.y = Math.max(24, Math.min(layout.height - 24, resolved.y));
+          const moveLayout =
+            dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+              ? frozenLayoutRef.current
+              : layout;
+          const inside = clampToWalkableOffice(
+            pos.x + pos.vx * dt,
+            pos.y + pos.vy * dt,
+            moveLayout,
+            14,
+          );
+          const resolved = resolveCircleCollisions(inside.x, inside.y, 14, collidersRef.current);
+          const finalPos = clampToWalkableOffice(resolved.x, resolved.y, moveLayout, 12);
+          pos.x = finalPos.x;
+          pos.y = finalPos.y;
           pos.angle = Math.atan2(pos.vx, pos.vy);
           if (Math.abs(pos.vx) >= Math.abs(pos.vy)) {
             pos.facing = pos.vx > 0 ? "right" : "left";
@@ -2206,6 +2361,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           );
           if (!stillInside) {
             entry.dissolving = true;
+            entry.snapshot.beginDissolve();
           }
         }
         if (entry.dissolving) {
@@ -2256,6 +2412,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
       dissolvingRoomsRef.current = aliveDissolving;
       if (finishedDissolve) {
+        if (dissolvingRoomsRef.current.length === 0) {
+          frozenLayoutRef.current = null;
+          collidersRef.current = buildOfficeColliders(
+            propsRef.current.layout,
+            propsRef.current.furniture,
+          );
+        }
         const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
         rebuildWorldWithReservedBounds(propsRef.current.layout, maxAniso);
       }
@@ -2313,6 +2476,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         entry.snapshot.dispose();
       }
       dissolvingRoomsRef.current = [];
+      frozenLayoutRef.current = null;
       sunRef.current = null;
       rimRef.current = null;
       shadowTex.dispose();

@@ -6,7 +6,7 @@ import {
   type OfficeZone,
   type VoiceSourceKind,
 } from "@t3-office/protocol";
-import { buildOfficeLayout, findZoneAtPoint } from "./layout.ts";
+import { buildOfficeLayout, findZoneAtPoint, isPointInOffice } from "./layout.ts";
 import type { HostRegistry } from "./hostRegistry.ts";
 
 interface RememberedUserState {
@@ -47,8 +47,15 @@ export class OfficeState {
     for (const host of this.#hosts.getHostSummaries()) {
       colorByHostId.set(host.id, colorForUser(host.ownerName));
     }
-    this.#layout = buildOfficeLayout(stableThreads, colorByHostId);
+    this.#layout = buildOfficeLayout(stableThreads, colorByHostId, this.#slotByThreadKey);
+    const hallway = this.#layout.hallwayRect;
     for (const avatar of this.#avatars.values()) {
+      if (!isPointInOffice(this.#layout, avatar.x, avatar.y, 12)) {
+        avatar.x = Math.round(hallway.x + Math.min(180, hallway.w / 2));
+        avatar.y = Math.round(hallway.y + hallway.h / 2);
+        avatar.sittingOnId = null;
+        avatar.seatRotation = null;
+      }
       const zone = findZoneAtPoint(this.#layout, avatar.x, avatar.y);
       avatar.activeZoneId = zone ? zone.id : null;
     }
@@ -98,10 +105,12 @@ export class OfficeState {
       : undefined;
     const hallway = this.#layout.hallwayRect;
     const offset = (this.#avatars.size % 6) * 44;
-    const x = remembered
+    const rememberedValid =
+      remembered !== undefined && isPointInOffice(this.#layout, remembered.x, remembered.y, 8);
+    const x = rememberedValid
       ? Math.max(24, Math.min(this.#layout.width - 24, remembered.x))
       : hallway.x + 120 + offset;
-    const y = remembered
+    const y = rememberedValid
       ? Math.max(24, Math.min(this.#layout.height - 24, remembered.y))
       : hallway.y + Math.floor(hallway.h / 2);
     const facing = remembered?.facing ?? "down";

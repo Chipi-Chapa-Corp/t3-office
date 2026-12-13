@@ -13,6 +13,7 @@ import {
 import { parsePairingLink, resolveT3Credentials } from "@t3-office/t3-bridge";
 import { HostRegistry } from "./hostRegistry.ts";
 import { HostStore } from "./hostStore.ts";
+import { isPointInOffice } from "./layout.ts";
 import { OfficeState } from "./officeState.ts";
 import { TunnelHub } from "./tunnelHub.ts";
 import { VoiceRouter } from "./voiceRouter.ts";
@@ -752,6 +753,31 @@ export async function startOfficeServer(
       return;
     }
 
+    const evacuateClosingRoom = (
+      closingRoom: ReturnType<OfficeState["getLayout"]>["rooms"][number],
+      triggerAvatarId?: string,
+    ) => {
+      const hallway = office.getLayout().hallwayRect;
+      const doorOnBottom = closingRoom.doorRect.y > closingRoom.rect.y + closingRoom.rect.h / 2;
+      const entranceX = Math.round(closingRoom.doorRect.x + closingRoom.doorRect.w / 2);
+      const entranceY = Math.round(doorOnBottom ? hallway.y + 42 : hallway.y + hallway.h - 42);
+      const entranceFacing = doorOnBottom ? "down" : "up";
+      const pad = 24;
+      for (const avatar of office.getAvatars()) {
+        const inside =
+          avatar.x >= closingRoom.rect.x - pad &&
+          avatar.x <= closingRoom.rect.x + closingRoom.rect.w + pad &&
+          avatar.y >= closingRoom.rect.y - pad &&
+          avatar.y <= closingRoom.rect.y + closingRoom.rect.h + pad;
+        if (inside || (triggerAvatarId && avatar.id === triggerAvatarId)) {
+          const moved = office.moveAvatar(avatar.id, entranceX, entranceY, entranceFacing);
+          if (moved) {
+            broadcast({ type: "avatar_updated", avatar: moved });
+          }
+        }
+      }
+    };
+
     if (msg.type === "unpin_thread") {
       const closingRoom = office
         .getLayout()
@@ -766,20 +792,26 @@ export async function startOfficeServer(
         }
       }
       hosts.unpinThread(msg.hostId, msg.threadId);
+      if (closingRoom) {
+        evacuateClosingRoom(closingRoom);
+      }
       return;
     }
 
     if (msg.type === "settle_thread") {
       const adapter = hosts.getAdapter(msg.hostId);
-      if (adapter) {
-        try {
-          await adapter.settleThread(msg.threadId);
-        } catch (err) {
-          sendTo(ws, {
-            type: "error",
-            message: err instanceof Error ? err.message : "Failed to settle thread",
-          });
-        }
+      if (!adapter) {
+        sendTo(ws, { type: "error", message: "T3 host not found" });
+        return;
+      }
+      try {
+        await adapter.settleThread(msg.threadId);
+      } catch (err) {
+        sendTo(ws, {
+          type: "error",
+          message: err instanceof Error ? err.message : "Failed to settle thread",
+        });
+        return;
       }
       const closingRoom = office
         .getLayout()
@@ -792,23 +824,17 @@ export async function startOfficeServer(
         if (archived) {
           broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
         }
+        hosts.unpinThread(msg.hostId, msg.threadId);
+        evacuateClosingRoom(closingRoom, avatarId);
       }
-      hosts.unpinThread(msg.hostId, msg.threadId);
-      const hallway = office.getLayout().hallwayRect;
-      const moved = office.moveAvatar(
-        avatarId,
-        Math.round(hallway.x + hallway.w / 2),
-        Math.round(hallway.y + hallway.h / 2),
-        "down",
-      );
-      if (moved) {
-        broadcast({ type: "avatar_updated", avatar: moved });
-      }
-      void hosts.refreshHost(msg.hostId);
+      await hosts.refreshHost(msg.hostId);
       return;
     }
 
     if (msg.type === "place_furniture") {
+      if (!isPointInOffice(office.getLayout(), msg.x, msg.y, 12)) {
+        return;
+      }
       hosts.placeFurniture(msg.kind, msg.x, msg.y, msg.rotation);
       broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
       return;

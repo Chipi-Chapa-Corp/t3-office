@@ -144,7 +144,16 @@ export interface DissolvingRoomSnapshot {
     readonly baseY: number;
     readonly isMain: boolean;
   }>;
+  beginDissolve(): void;
   dispose(): void;
+}
+
+export function createDepartingAgentMesh(brand: AgentBrand, isMain: boolean): THREE.Group {
+  const agentGroup = new THREE.Group();
+  const model = cloneModel(`agent-${brand}`, { cloneMaterials: true }) ?? createFallbackAgentMesh(brand);
+  agentGroup.add(model);
+  agentGroup.scale.setScalar(isMain ? 1.12 : 0.96);
+  return agentGroup;
 }
 
 const monitorTextureCache = new Map<string, THREE.CanvasTexture>();
@@ -1066,11 +1075,10 @@ export function buildDissolvingRoomSnapshot(
       roughnessMap: oakPbr.roughnessMap,
       roughness: 0.68,
       metalness: 0.04,
-      transparent: true,
-      opacity: 1,
     }),
   );
-  floor.position.set(rx + rw / 2, -0.038, rz + rd / 2);
+  floor.position.set(rx + rw / 2, -0.036, rz + rd / 2);
+  floor.receiveShadow = true;
   root.add(floor);
 
   const baseSpecs: WallBoxSpec[] = [];
@@ -1116,20 +1124,20 @@ export function buildDissolvingRoomSnapshot(
   }
 
   for (const inst of [
-    buildInstancedBoxes(baseSpecs, new THREE.MeshStandardMaterial({ color: 0x1d1f27, roughness: 0.54, transparent: true, opacity: 1 }), false, false),
-    buildInstancedBoxes(capSpecs, new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.42, transparent: true, opacity: 1 }), false, false),
+    buildInstancedBoxes(baseSpecs, new THREE.MeshStandardMaterial({ color: 0x1d1f27, roughness: 0.54 }), false, false),
+    buildInstancedBoxes(capSpecs, new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.42 }), false, false),
     buildInstancedBoxes(glassSpecs, new THREE.MeshStandardMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.16, depthWrite: false }), false, false),
-    buildInstancedBoxes(mullionSpecs, new THREE.MeshStandardMaterial({ color: 0x13141a, metalness: 0.7, roughness: 0.28, transparent: true, opacity: 1 }), false, false),
+    buildInstancedBoxes(mullionSpecs, new THREE.MeshStandardMaterial({ color: 0x13141a, metalness: 0.7, roughness: 0.28 }), false, false),
   ]) {
     if (inst) root.add(inst);
   }
 
   const sharedMats = {
-    slatFeltMat: new THREE.MeshStandardMaterial({ color: 0x101116, roughness: 0.94, transparent: true, opacity: 1 }),
-    slatWoodMat: new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.46, transparent: true, opacity: 1 }),
-    cubicleBackMat: new THREE.MeshStandardMaterial({ color: 0x252832, roughness: 0.86, transparent: true, opacity: 1 }),
-    deskFallbackMat: new THREE.MeshStandardMaterial({ color: 0x8c5e3a, roughness: 0.4, transparent: true, opacity: 1 }),
-    metalDarkMat: new THREE.MeshStandardMaterial({ color: 0x18181c, metalness: 0.7, roughness: 0.28, transparent: true, opacity: 1 }),
+    slatFeltMat: new THREE.MeshStandardMaterial({ color: 0x101116, roughness: 0.94 }),
+    slatWoodMat: new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.46 }),
+    cubicleBackMat: new THREE.MeshStandardMaterial({ color: 0x252832, roughness: 0.86 }),
+    deskFallbackMat: new THREE.MeshStandardMaterial({ color: 0x8c5e3a, roughness: 0.4 }),
+    metalDarkMat: new THREE.MeshStandardMaterial({ color: 0x18181c, metalness: 0.7, roughness: 0.28 }),
   };
 
   const agents: DissolvingRoomSnapshot["agents"] = [];
@@ -1147,10 +1155,7 @@ export function buildDissolvingRoomSnapshot(
     );
     group.remove(rig.root);
     root.add(group);
-    const agentGroup = new THREE.Group();
-    const model = cloneModel(`agent-${rig.brand}`, { cloneMaterials: true }) ?? createFallbackAgentMesh(rig.brand);
-    agentGroup.add(model);
-    agentGroup.scale.setScalar(isMain ? 1.12 : 0.96);
+    const agentGroup = createDepartingAgentMesh(rig.brand, isMain);
     agentGroup.position.set(rig.worldX, rig.baseY, rig.worldZ);
     agentGroup.rotation.y = rig.baseRotY;
     agents.push({
@@ -1175,7 +1180,6 @@ export function buildDissolvingRoomSnapshot(
       if (seenMats.has(mat)) continue;
       seenMats.add(mat);
       const baseOpacity = mat.transparent ? mat.opacity : 1;
-      mat.transparent = true;
       materials.push({ mat, baseOpacity });
     }
   });
@@ -1184,6 +1188,14 @@ export function buildDissolvingRoomSnapshot(
     root,
     materials,
     agents,
+    beginDissolve() {
+      for (const item of materials) {
+        if (!item.mat.transparent) {
+          item.mat.transparent = true;
+          item.mat.needsUpdate = true;
+        }
+      }
+    },
     dispose() {
       disposeObjectSafe(root);
     },

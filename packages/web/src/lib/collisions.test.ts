@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
-import { buildOfficeColliders, resolveCircleCollisions } from "./collisions.ts";
+import {
+  buildOfficeColliders,
+  clampToWalkableOffice,
+  isPointWalkable,
+  resolveCircleCollisions,
+} from "./collisions.ts";
 
 function createTestLayout(): OfficeLayout {
   return {
@@ -99,5 +104,24 @@ describe("office collisions", () => {
     const clearOnShortAxis = resolveCircleCollisions(635, 470, 15, colliders);
     expect(clearOnShortAxis.x).toBe(635);
     expect(clearOnShortAxis.y).toBe(470);
+  });
+
+  it("keeps players strictly inside walkable rooms, hallway, doorways, and connect tile", () => {
+    const layout = createTestLayout();
+
+    expect(isPointWalkable(260, 260, layout)).toBe(true);
+    expect(isPointWalkable(260, 380, layout)).toBe(true);
+    expect(isPointWalkable(500, 470, layout)).toBe(true);
+    expect(isPointWalkable(1060, 465, layout)).toBe(true);
+
+    expect(isPointWalkable(10, 10, layout)).toBe(false);
+    expect(isPointWalkable(700, 200, layout)).toBe(false);
+    expect(isPointWalkable(500, 700, layout)).toBe(false);
+
+    const clampedGrass = clampToWalkableOffice(700, 200, layout, 14);
+    expect(isPointWalkable(clampedGrass.x, clampedGrass.y, layout, 12)).toBe(true);
+
+    const clampedSouth = clampToWalkableOffice(500, 750, layout, 14);
+    expect(clampedSouth.y).toBeLessThanOrEqual(layout.hallwayRect.y + layout.hallwayRect.h - 14);
   });
 });

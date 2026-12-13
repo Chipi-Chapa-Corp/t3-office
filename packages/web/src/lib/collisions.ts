@@ -191,3 +191,99 @@ export function resolveCircleCollisions(
 
   return { x: px, y: py };
 }
+
+export function getWalkableRects(layout: OfficeLayout, pad = 12): Rect[] {
+  const rects: Rect[] = [];
+  const h = layout.hallwayRect;
+  const d = layout.newRoomDoor.rect;
+
+  rects.push({
+    x: h.x + pad,
+    y: h.y + pad,
+    w: Math.max(16, h.w - pad * 2),
+    h: Math.max(16, h.h - pad * 2),
+  });
+
+  const bridgeX = h.x + h.w - pad;
+  const bridgeRight = d.x + d.w - pad;
+  if (bridgeRight > bridgeX) {
+    rects.push({
+      x: bridgeX,
+      y: Math.max(h.y + pad, d.y + 4),
+      w: bridgeRight - bridgeX,
+      h: Math.max(16, Math.min(h.y + h.h - pad, d.y + d.h - 4) - Math.max(h.y + pad, d.y + 4)),
+    });
+  }
+
+  for (const room of layout.rooms) {
+    const r = room.rect;
+    rects.push({
+      x: r.x + pad,
+      y: r.y + pad,
+      w: Math.max(16, r.w - pad * 2),
+      h: Math.max(16, r.h - pad * 2),
+    });
+
+    const dr = room.doorRect;
+    const doorOnBottom = dr.y > r.y + r.h / 2;
+    const bridgeLeft = dr.x + 10;
+    const bridgeW = Math.max(20, dr.w - 20);
+    const bridgeTop = doorOnBottom ? r.y + r.h - pad - 6 : h.y + h.h - pad - 6;
+    const bridgeBottom = doorOnBottom ? h.y + pad + 6 : r.y + pad + 6;
+    if (bridgeBottom > bridgeTop) {
+      rects.push({
+        x: bridgeLeft,
+        y: bridgeTop,
+        w: bridgeW,
+        h: bridgeBottom - bridgeTop,
+      });
+    }
+  }
+
+  return rects;
+}
+
+export function isPointWalkable(
+  x: number,
+  y: number,
+  layout: OfficeLayout,
+  pad = 12,
+): boolean {
+  const rects = getWalkableRects(layout, pad);
+  for (const r of rects) {
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function clampToWalkableOffice(
+  x: number,
+  y: number,
+  layout: OfficeLayout,
+  pad = 14,
+): { x: number; y: number } {
+  const rects = getWalkableRects(layout, pad);
+  let bestX = x;
+  let bestY = y;
+  let bestDistSq = Infinity;
+
+  for (const r of rects) {
+    const cx = Math.max(r.x, Math.min(x, r.x + r.w));
+    const cy = Math.max(r.y, Math.min(y, r.y + r.h));
+    const dx = x - cx;
+    const dy = y - cy;
+    const dSq = dx * dx + dy * dy;
+    if (dSq === 0) {
+      return { x, y };
+    }
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      bestX = cx;
+      bestY = cy;
+    }
+  }
+
+  return { x: bestX, y: bestY };
+}

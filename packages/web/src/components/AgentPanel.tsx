@@ -195,6 +195,14 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
 
   const effectiveStatus = threadStatus ?? activeZone.status;
   const isWorking = effectiveStatus !== null && ACTIVE_STATUSES.has(effectiveStatus);
+  const isCubicle = activeZone.kind === "cubicle";
+  const settleTargetThreadId = isCubicle
+    ? activeZone.writable &&
+      activeZone.targetThreadId &&
+      activeZone.targetThreadId !== activeZone.threadId
+      ? activeZone.targetThreadId
+      : null
+    : activeZone.threadId;
   const liveMedia = activity.filter((a) => a.kind === "media" && a.detail);
   const latestReasoning = [...activity].reverse().find((a) => a.kind === "reasoning") ?? null;
   const recentSteps = activity.filter((a) => a.kind !== "reasoning" && a.kind !== "media").slice(-5);
@@ -241,11 +249,15 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
               <Users size={12} /> {occupantCount}
             </span>
           )}
-          {activeZone.hostId && activeZone.threadId && (
+          {activeZone.hostId && settleTargetThreadId && (
             <button
               className="btn soft"
-              onClick={() => onSettleRoom(activeZone.hostId!, activeZone.threadId!)}
-              title="Settle thread in T3 and archive room furniture"
+              onClick={() => onSettleRoom(activeZone.hostId!, settleTargetThreadId)}
+              title={
+                isCubicle
+                  ? "Settle this subagent in T3"
+                  : "Settle thread in T3 and archive room furniture"
+              }
             >
               <CheckCheck size={14} /> Settle
             </button>

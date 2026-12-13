@@ -16,7 +16,7 @@ interface FakeT3Server {
 async function startFakeT3Server(
   label: string,
   token: string,
-  options?: { requireDedicatedMcpToken?: boolean },
+  options?: { requireDedicatedMcpToken?: boolean; rejectSettleIds?: Set<string> },
 ): Promise<FakeT3Server> {
   const mcpToken = options?.requireDedicatedMcpToken ? `mcp-${label}` : token;
   const receivedMessages: Array<{ threadId: string; message: string; mode: string }> = [];
@@ -328,10 +328,27 @@ async function startFakeT3Server(
             });
             result = { structuredContent: { threadId: newId } };
           } else if (tool === "t3_thread_organize") {
-            if (args.action === "settle" && typeof args.threadId === "string") {
-              settledThreads.push(args.threadId);
+            const targetId = typeof args.threadId === "string" ? args.threadId : "";
+            if (args.action === "settle" && options?.rejectSettleIds?.has(targetId)) {
+              result = {
+                isError: true,
+                content: [
+                  {
+                    type: "text",
+                    text: `Thread ${targetId} is still running. Stop it before settling.`,
+                  },
+                ],
+              };
+            } else {
+              if (args.action === "settle" && targetId) {
+                settledThreads.push(targetId);
+                const idx = threads.findIndex((t) => t.id === targetId);
+                if (idx >= 0) {
+                  threads.splice(idx, 1);
+                }
+              }
+              result = { structuredContent: { ok: true } };
             }
-            result = { structuredContent: { ok: true } };
           }
         }
         res.writeHead(200, { "Content-Type": "application/json" });
@@ -507,7 +524,8 @@ describe("t3-office end-to-end integration", () => {
   });
 
   it("connects direct & tunneled BYO-T3 hosts, routes cubicle chat, proxies images, and streams local T3 /ws/voice", async () => {
-    const hostA = await startFakeT3Server("alpha", "secret-a");
+    const rejectSettleIds = new Set<string>(["alpha-main"]);
+    const hostA = await startFakeT3Server("alpha", "secret-a", { rejectSettleIds });
     cleanups.push(() => hostA.close());
 
     const hostB = await startFakeT3Server("beta", "secret-b");
@@ -673,17 +691,20 @@ describe("t3-office end-to-end integration", () => {
     );
     expect(pairedSync.hosts.some((h) => h.name === "gamma Auto-Detected T3")).toBe(true);
 
-    alice.send({ type: "place_furniture", kind: "sofa", x: 520, y: 460, rotation: 0 });
+    const hallway = pinnedSync.layout.hallwayRect;
+    const sofaX = Math.round(hallway.x + 220);
+    const sofaY = Math.round(hallway.y + hallway.h / 2);
+    alice.send({ type: "place_furniture", kind: "sofa", x: sofaX, y: sofaY, rotation: 0 });
     const placedA = await alice.waitFor("furniture_sync", (m) => m.furniture.length === 1);
     const placedB = await bob.waitFor("furniture_sync", (m) => m.furniture.length === 1);
     expect(placedA.furniture[0]?.kind).toBe("sofa");
-    expect(placedB.furniture[0]?.x).toBe(520);
+    expect(placedB.furniture[0]?.x).toBe(sofaX);
 
     alice.send({
       type: "sit",
       furnitureId: placedA.furniture[0]!.id,
-      x: 520,
-      y: 460,
+      x: sofaX,
+      y: sofaY,
       rotation: 0,
     });
     const seated = await alice.waitFor(
@@ -706,9 +727,49 @@ describe("t3-office end-to-end integration", () => {
     });
     await alice.waitFor("furniture_sync", (m) => m.furniture.length === 1);
 
+    alice.send({
+      type: "move",
+      x: Math.round(alphaRoom.rect.x + alphaRoom.rect.w / 2),
+      y: Math.round(alphaRoom.rect.y + alphaRoom.rect.h / 2),
+      facing: "up",
+    });
+    await alice.waitFor(
+      "avatar_updated",
+      (m) => m.avatar.id === welcomeA.selfId && m.avatar.x === Math.round(alphaRoom.rect.x + alphaRoom.rect.w / 2),
+    );
+
+    alice.send({ type: "settle_thread", hostId: alphaHostId, threadId: "alpha-main" });
+    const settleErr = await alice.waitFor("error", (m) => m.message.includes("still running"));
+    expect(settleErr.message).toContain("still running");
+    expect(office.office.getLayout().rooms.some((r) => r.threadId === "alpha-main")).toBe(true);
+    expect(office.hosts.getFurniture()).toHaveLength(1);
+
+    alice.send({ type: "settle_thread", hostId: alphaHostId, threadId: "alpha-sub" });
+    const subSettledSync = await alice.waitFor(
+      "state_sync",
+      (m) =>
+        m.layout.rooms.some((r) => r.threadId === "alpha-main") &&
+        !m.layout.zones.some((z) => z.targetThreadId === "alpha-sub"),
+    );
+    expect(hostA.settledThreads).toContain("alpha-sub");
+    expect(subSettledSync.layout.rooms.some((r) => r.threadId === "alpha-main")).toBe(true);
+    expect(office.hosts.getFurniture()).toHaveLength(1);
+
+    rejectSettleIds.delete("alpha-main");
+    const liveAlphaRoom = office.office.getLayout().rooms.find((r) => r.threadId === "alpha-main")!;
+    const expectedDoorX = Math.round(liveAlphaRoom.doorRect.x + liveAlphaRoom.doorRect.w / 2);
     alice.send({ type: "settle_thread", hostId: alphaHostId, threadId: "alpha-main" });
     await alice.waitFor("furniture_sync", (m) => m.furniture.length === 0);
+    const evacuatedAlice = await alice.waitFor(
+      "avatar_updated",
+      (m) => m.avatar.id === welcomeA.selfId && m.avatar.x === expectedDoorX,
+    );
     expect(hostA.settledThreads).toContain("alpha-main");
+    expect(evacuatedAlice.avatar.x).toBe(expectedDoorX);
+    expect(evacuatedAlice.avatar.y).toBeGreaterThanOrEqual(office.office.getLayout().hallwayRect.y);
+    expect(evacuatedAlice.avatar.y).toBeLessThanOrEqual(
+      office.office.getLayout().hallwayRect.y + office.office.getLayout().hallwayRect.h,
+    );
 
     alice.send({
       type: "launch_thread",
@@ -722,14 +783,17 @@ describe("t3-office end-to-end integration", () => {
     const recycledFurn = await alice.waitFor("furniture_sync", (m) => m.furniture.length === 1);
     expect(recycledFurn.furniture[0]?.kind).toBe("armchair");
 
+    const carolHall = office.office.getLayout().hallwayRect;
+    const carolX = Math.round(carolHall.x + 240);
+    const carolY = Math.round(carolHall.y + carolHall.h / 2);
     const carol1 = await TestRoomSocket.connect(office.port);
     cleanups.push(() => carol1.close());
     carol1.send({ type: "join", name: "Carol", externalUserId: "discord-user-42" });
     const carolWelcome1 = await carol1.waitFor("welcome");
-    carol1.send({ type: "move", x: 310, y: 460, facing: "right" });
+    carol1.send({ type: "move", x: carolX, y: carolY, facing: "right" });
     await carol1.waitFor(
       "avatar_updated",
-      (m) => m.avatar.id === carolWelcome1.selfId && m.avatar.x === 310,
+      (m) => m.avatar.id === carolWelcome1.selfId && m.avatar.x === carolX,
     );
     carol1.close();
 
@@ -738,8 +802,8 @@ describe("t3-office end-to-end integration", () => {
     carol2.send({ type: "join", name: "Carol", externalUserId: "discord-user-42" });
     const carolWelcome2 = await carol2.waitFor("welcome");
     const restoredCarol = carolWelcome2.avatars.find((a) => a.id === carolWelcome2.selfId);
-    expect(restoredCarol?.x).toBe(310);
-    expect(restoredCarol?.y).toBe(460);
+    expect(restoredCarol?.x).toBe(carolX);
+    expect(restoredCarol?.y).toBe(carolY);
     expect(restoredCarol?.facing).toBe("right");
 
     const carol3 = await TestRoomSocket.connect(office.port);
@@ -750,12 +814,12 @@ describe("t3-office end-to-end integration", () => {
     expect(carolWelcome3.avatars.filter((a) => a.name === "Carol")).toHaveLength(1);
 
     carol2.close();
-    carol3.send({ type: "move", x: 350, y: 460, facing: "up" });
+    carol3.send({ type: "move", x: carolX + 40, y: carolY, facing: "up" });
     const movedCarol3 = await carol3.waitFor(
       "avatar_updated",
-      (m) => m.avatar.id === carolWelcome3.selfId && m.avatar.x === 350,
+      (m) => m.avatar.id === carolWelcome3.selfId && m.avatar.x === carolX + 40,
     );
-    expect(movedCarol3.avatar.x).toBe(350);
+    expect(movedCarol3.avatar.x).toBe(carolX + 40);
 
     alice.send({ type: "typing_state", typing: true });
     const typingOn = await bob.waitFor(

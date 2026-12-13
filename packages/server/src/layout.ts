@@ -38,6 +38,35 @@ export function pointInRect(x: number, y: number, rect: Rect): boolean {
   return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
 }
 
+export function isPointInOffice(layout: OfficeLayout, x: number, y: number, pad = 0): boolean {
+  const h = layout.hallwayRect;
+  if (x >= h.x - pad && x <= h.x + h.w + pad && y >= h.y - pad && y <= h.y + h.h + pad) {
+    return true;
+  }
+  const d = layout.newRoomDoor.rect;
+  if (
+    x >= h.x + h.w - 4 &&
+    x <= d.x + d.w + pad &&
+    y >= Math.min(h.y, d.y) - pad &&
+    y <= Math.max(h.y + h.h, d.y + d.h) + pad
+  ) {
+    return true;
+  }
+  for (const room of layout.rooms) {
+    const r = room.rect;
+    if (x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad) {
+      return true;
+    }
+    const dr = room.doorRect;
+    const minY = Math.min(dr.y - 28, h.y);
+    const maxY = Math.max(dr.y + dr.h + 28, h.y + h.h);
+    if (x >= dr.x - pad && x <= dr.x + dr.w + pad && y >= minY && y <= maxY) {
+      return true;
+    }
+  }
+  return false;
+}
+
 interface SizedRoomPlan {
   readonly thread: T3ThreadSummary;
   readonly index: number;
@@ -48,9 +77,9 @@ interface SizedRoomPlan {
   readonly cubicleRows: number;
 }
 
-function sizeRoom(thread: T3ThreadSummary, index: number): SizedRoomPlan {
+function sizeRoom(thread: T3ThreadSummary, index: number, slot?: number): SizedRoomPlan {
   const count = thread.subagents.length;
-  const isTop = index % 2 === 0;
+  const isTop = (slot ?? index) % 2 === 0;
   if (count === 0) {
     return {
       thread,
@@ -83,8 +112,11 @@ function sizeRoom(thread: T3ThreadSummary, index: number): SizedRoomPlan {
 export function buildOfficeLayout(
   threads: readonly T3ThreadSummary[],
   colorByHostId?: ReadonlyMap<string, string>,
+  slotByThreadKey?: ReadonlyMap<string, number>,
 ): OfficeLayout {
-  const plans = threads.map((thread, index) => sizeRoom(thread, index));
+  const plans = threads.map((thread, index) =>
+    sizeRoom(thread, index, slotByThreadKey?.get(`${thread.hostId}:${thread.id}`)),
+  );
 
   let maxTopHeight = MIN_ROOM_HEIGHT;
   let maxBottomHeight = MIN_ROOM_HEIGHT;
