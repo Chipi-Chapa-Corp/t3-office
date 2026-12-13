@@ -55,12 +55,15 @@ export const T3ThreadSummarySchema = z.object({
 });
 export type T3ThreadSummary = z.infer<typeof T3ThreadSummarySchema>;
 
+export const T3AttachmentKindSchema = z.enum(["image", "video", "audio", "file"]);
+export type T3AttachmentKind = z.infer<typeof T3AttachmentKindSchema>;
+
 export const T3AttachmentSchema = z.object({
   id: z.string(),
   name: z.string(),
   mimeType: z.string(),
   url: z.string(),
-  kind: z.enum(["image", "file"]),
+  kind: T3AttachmentKindSchema,
   sizeBytes: z.number().int().nonnegative().optional(),
 });
 export type T3Attachment = z.infer<typeof T3AttachmentSchema>;

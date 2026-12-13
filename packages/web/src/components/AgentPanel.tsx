@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Cpu, Users, Volume2, X } from "lucide-react";
+import { Cpu, FileText, Users, Volume2, X } from "lucide-react";
 import type {
   AvatarState,
   OfficeZone,
   T3HostSummary,
   T3Message,
 } from "@t3-office/protocol";
+import { ChatMarkdown } from "./ChatMarkdown.tsx";
 
 export interface AgentPanelProps {
   readonly activeZone: OfficeZone;
@@ -90,30 +91,65 @@ export function AgentPanel(props: AgentPanelProps) {
                   </button>
                 )}
               </div>
-              <div className="chat-text">{msg.text}</div>
+
+              {msg.text.length > 0 && (
+                <ChatMarkdown
+                  text={msg.text}
+                  hostId={activeZone.hostId}
+                  threadId={activeZone.targetThreadId}
+                  onOpenLightbox={setLightboxUrl}
+                />
+              )}
+
               {msg.attachments.length > 0 && (
-                <div className="msg-images">
-                  {msg.attachments.map((att) =>
-                    att.kind === "image" ? (
-                      <img
-                        key={att.id}
-                        src={att.url}
-                        alt={att.name}
-                        className="msg-image"
-                        onClick={() => setLightboxUrl(att.url)}
-                      />
-                    ) : (
+                <div className="msg-media-list">
+                  {msg.attachments.map((att) => {
+                    if (att.kind === "image") {
+                      return (
+                        <img
+                          key={att.id}
+                          src={att.url}
+                          alt={att.name}
+                          className="msg-image"
+                          loading="lazy"
+                          onClick={() => setLightboxUrl(att.url)}
+                        />
+                      );
+                    }
+                    if (att.kind === "video") {
+                      return (
+                        <div key={att.id} className="md-media-card">
+                          <video
+                            src={att.url}
+                            controls
+                            playsInline
+                            preload="metadata"
+                            className="msg-video"
+                          />
+                          <div className="md-media-caption">{att.name}</div>
+                        </div>
+                      );
+                    }
+                    if (att.kind === "audio") {
+                      return (
+                        <div key={att.id} className="md-media-card">
+                          <div className="md-media-caption">{att.name}</div>
+                          <audio src={att.url} controls preload="metadata" className="msg-audio" />
+                        </div>
+                      );
+                    }
+                    return (
                       <a
                         key={att.id}
                         href={att.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="pill"
+                        className="file-chip"
                       >
-                        {att.name}
+                        <FileText size={14} /> {att.name}
                       </a>
-                    ),
-                  )}
+                    );
+                  })}
                 </div>
               )}
             </div>

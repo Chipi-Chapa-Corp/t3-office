@@ -1,5 +1,6 @@
 import {
   type T3Attachment,
+  type T3AttachmentKind,
   type T3Message,
   type T3Project,
   type T3SendMode,
@@ -10,6 +11,18 @@ import {
   type UploadAttachmentInput,
 } from "@t3-office/protocol";
 import type { T3Transport } from "./transport.ts";
+
+function classifyAttachmentKind(mimeType: string, name: string): T3AttachmentKind {
+  const lowerMime = mimeType.toLowerCase();
+  if (lowerMime.startsWith("image/")) return "image";
+  if (lowerMime.startsWith("video/")) return "video";
+  if (lowerMime.startsWith("audio/")) return "audio";
+  const lowerName = name.toLowerCase();
+  if (/\.(png|jpe?g|gif|webp|svg|avif|bmp)$/.test(lowerName)) return "image";
+  if (/\.(mp4|webm|mov|m4v|ogv|mkv)$/.test(lowerName)) return "video";
+  if (/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/.test(lowerName)) return "audio";
+  return "file";
+}
 
 interface JsonRpcResponse {
   readonly id?: number | string;
@@ -74,29 +87,6 @@ function unwrapMcpToolResult(result: unknown): unknown {
     }
   }
   return rec;
-}
-
-function extractImageUrlsFromText(text: string): T3Attachment[] {
-  const attachments: T3Attachment[] = [];
-  const regex = /!\[([^\]]*)\]\(([^)]+)\)/g;
-  let match: RegExpExecArray | null = regex.exec(text);
-  let idx = 0;
-  while (match !== null) {
-    const alt = match[1] ?? `image-${idx + 1}`;
-    const url = match[2] ?? "";
-    if (url.length > 0) {
-      attachments.push({
-        id: `md-img-${idx}`,
-        name: alt.length > 0 ? alt : `image-${idx + 1}`,
-        mimeType: "image/png",
-        url,
-        kind: "image",
-      });
-      idx += 1;
-    }
-    match = regex.exec(text);
-  }
-  return attachments;
 }
 
 export class T3McpClient {
@@ -290,18 +280,15 @@ export class T3McpClient {
           const attId = asString(att.id) ?? `${i}-att-${a}`;
           const name = asString(att.name) ?? "attachment";
           const mimeType = asString(att.mimeType) ?? "application/octet-stream";
-          const url = asString(att.url) ?? `/api/attachments/${encodeURIComponent(attId)}`;
+          const url = asString(att.url) ?? `t3-attachment://${encodeURIComponent(attId)}`;
           attachments.push({
             id: attId,
             name,
             mimeType,
             url,
-            kind: mimeType.startsWith("image/") ? "image" : "file",
+            kind: classifyAttachmentKind(mimeType, name),
           });
         }
-      }
-      for (const mdImg of extractImageUrlsFromText(text)) {
-        attachments.push(mdImg);
       }
       messages.push({
         id: asString(rec.id) ?? asString(rec.itemId) ?? `msg-${i}`,

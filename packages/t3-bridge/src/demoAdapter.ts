@@ -310,6 +310,10 @@ export class DemoT3HostAdapter implements T3HostAdapter {
     throw new Error("TTS requires a live T3 Code host with Read Aloud configured.");
   }
 
+  async resolveAssetUrl(): Promise<string> {
+    return "/demo/chart.svg";
+  }
+
   async proxyAsset(assetPath: string): Promise<T3HttpResponse> {
     if (assetPath.includes("chart.svg")) {
       return {

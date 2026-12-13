@@ -8,6 +8,7 @@ import type {
   T3ThreadSummary,
   UploadAttachmentInput,
 } from "@t3-office/protocol";
+import { T3AssetClient, type T3AssetLookup } from "./assetClient.ts";
 import { T3McpClient } from "./mcpClient.ts";
 import type { T3HttpResponse, T3Transport } from "./transport.ts";
 import {
@@ -44,7 +45,8 @@ export interface T3HostAdapter {
   }): Promise<string>;
   startVoiceStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream>;
   synthesizeSpeech(text: string): Promise<{ mimeType: string; bytes: Uint8Array }>;
-  proxyAsset(assetPath: string): Promise<T3HttpResponse>;
+  proxyAsset(assetPath: string, rangeHeader?: string): Promise<T3HttpResponse>;
+  resolveAssetUrl(lookup: T3AssetLookup): Promise<string>;
 }
 
 export class LiveT3HostAdapter implements T3HostAdapter {
@@ -55,6 +57,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
   readonly #transport: T3Transport;
   readonly #mcp: T3McpClient;
   readonly #voice: T3VoiceClient;
+  readonly #assets: T3AssetClient;
   #projects: T3Project[] = [];
   #speechAvailable = false;
   #ttsAvailable = false;
@@ -73,6 +76,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     this.#transport = options.transport;
     this.#mcp = new T3McpClient(options.id, options.transport);
     this.#voice = new T3VoiceClient(options.transport);
+    this.#assets = new T3AssetClient(options.transport);
   }
 
   async refresh(): Promise<{ summary: T3HostSummary; threads: T3ThreadSummary[] }> {
@@ -154,7 +158,15 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     return this.#voice.synthesizeSpeechAudio(text);
   }
 
-  proxyAsset(assetPath: string): Promise<T3HttpResponse> {
-    return this.#transport.request("GET", assetPath, {});
+  proxyAsset(assetPath: string, rangeHeader?: string): Promise<T3HttpResponse> {
+    const headers: Record<string, string> = {};
+    if (rangeHeader) {
+      headers.Range = rangeHeader;
+    }
+    return this.#transport.request("GET", assetPath, headers);
+  }
+
+  resolveAssetUrl(lookup: T3AssetLookup): Promise<string> {
+    return this.#assets.createSignedUrl(lookup);
   }
 }

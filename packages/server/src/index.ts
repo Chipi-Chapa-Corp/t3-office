@@ -99,6 +99,18 @@ export async function startOfficeServer(
     return messages.map((m) => ({
       ...m,
       attachments: m.attachments.map((att) => {
+        if (att.url.startsWith("t3-attachment://")) {
+          const attId = decodeURIComponent(att.url.slice("t3-attachment://".length));
+          const params = new URLSearchParams({
+            attachmentId: attId,
+            fileName: att.name,
+            mimeType: att.mimeType,
+          });
+          return {
+            ...att,
+            url: `/api/hosts/${encodeURIComponent(hostId)}/asset?${params.toString()}`,
+          };
+        }
         if (
           att.url.startsWith("data:") ||
           att.url.startsWith("http://") ||
@@ -177,27 +189,59 @@ export async function startOfficeServer(
     }
 
     const assetMatch = /^\/api\/hosts\/([^/]+)\/asset$/.exec(url.pathname);
-    if (assetMatch && req.method === "GET") {
+    if (assetMatch && (req.method === "GET" || req.method === "HEAD")) {
       const hostId = decodeURIComponent(assetMatch[1]!);
-      const assetPath = url.searchParams.get("path");
-      if (!assetPath) {
-        res.writeHead(400, { "Content-Type": "text/plain" });
-        res.end("Missing path query param");
-        return;
-      }
       const adapter = hosts.getAdapter(hostId);
       if (!adapter) {
         res.writeHead(404, { "Content-Type": "text/plain" });
         res.end("Host not found");
         return;
       }
+      const directPath = url.searchParams.get("path");
+      const mediaPath = url.searchParams.get("mediaPath");
+      const threadId = url.searchParams.get("threadId");
+      const attachmentId = url.searchParams.get("attachmentId");
+      const rangeHeader = typeof req.headers.range === "string" ? req.headers.range : undefined;
+
       try {
-        const proxied = await adapter.proxyAsset(assetPath);
-        res.writeHead(proxied.status, {
+        let targetPath = directPath;
+        if (!targetPath && mediaPath && threadId) {
+          targetPath = await adapter.resolveAssetUrl({
+            kind: "media-file",
+            threadId,
+            path: mediaPath,
+          });
+        } else if (!targetPath && attachmentId) {
+          targetPath = await adapter.resolveAssetUrl({
+            kind: "attachment",
+            attachmentId,
+            fileName: url.searchParams.get("fileName") ?? undefined,
+            mimeType: url.searchParams.get("mimeType") ?? undefined,
+          });
+        }
+
+        if (!targetPath) {
+          res.writeHead(400, { "Content-Type": "text/plain" });
+          res.end("Missing asset reference");
+          return;
+        }
+
+        const proxied = await adapter.proxyAsset(targetPath, rangeHeader);
+        const outHeaders: Record<string, string> = {
           "Content-Type": proxied.headers["content-type"] ?? "application/octet-stream",
           "Cache-Control": "private, max-age=60",
-        });
-        res.end(Buffer.from(proxied.body));
+        };
+        if (proxied.headers["accept-ranges"]) {
+          outHeaders["Accept-Ranges"] = proxied.headers["accept-ranges"];
+        }
+        if (proxied.headers["content-range"]) {
+          outHeaders["Content-Range"] = proxied.headers["content-range"];
+        }
+        if (proxied.headers["content-length"]) {
+          outHeaders["Content-Length"] = proxied.headers["content-length"];
+        }
+        res.writeHead(proxied.status, outHeaders);
+        res.end(req.method === "HEAD" ? undefined : Buffer.from(proxied.body));
       } catch (err) {
         res.writeHead(502, { "Content-Type": "text/plain" });
         res.end(err instanceof Error ? err.message : "Asset proxy error");

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Mic, MicOff, Send, X } from "lucide-react";
+import { Film, FileText, Mic, MicOff, Music, Paperclip, Send, X } from "lucide-react";
 import type { T3SendMode, UploadAttachmentInput } from "@t3-office/protocol";
 
 export interface ComposerBarProps {
@@ -43,6 +43,7 @@ export function ComposerBar(props: ComposerBarProps) {
 
   const [mode, setMode] = useState<T3SendMode>("auto");
   const [attachments, setAttachments] = useState<UploadAttachmentInput[]>([]);
+  const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const spaceHoldingRef = useRef(false);
 
@@ -89,6 +90,12 @@ export function ComposerBar(props: ComposerBarProps) {
     setAttachments([]);
   };
 
+  const addFiles = async (files: readonly File[]) => {
+    if (files.length === 0) return;
+    const converted = await Promise.all(files.map(fileToUpload));
+    setAttachments((prev) => [...prev, ...converted].slice(0, 8));
+  };
+
   const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const files: File[] = [];
     for (const item of Array.from(e.clipboardData.items)) {
@@ -99,25 +106,47 @@ export function ComposerBar(props: ComposerBarProps) {
     }
     if (files.length === 0) return;
     e.preventDefault();
-    const converted = await Promise.all(files.map(fileToUpload));
-    setAttachments((prev) => [...prev, ...converted].slice(0, 8));
+    await addFiles(files);
   };
 
   const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
-    if (files.length === 0) return;
-    const converted = await Promise.all(files.map(fileToUpload));
-    setAttachments((prev) => [...prev, ...converted].slice(0, 8));
+    await addFiles(Array.from(e.target.files ?? []));
     e.target.value = "";
   };
 
   return (
-    <div className="composer">
+    <div
+      className={`composer ${dragging ? "composer-drag" : ""}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!disabled) setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        if (disabled) return;
+        void addFiles(Array.from(e.dataTransfer.files));
+      }}
+    >
       {attachments.length > 0 && (
         <div className="composer-attachments">
           {attachments.map((att, idx) => (
             <span key={`${att.name}-${idx}`} className="att-chip">
-              {att.name}
+              {att.mimeType.startsWith("image/") ? (
+                <img
+                  src={`data:${att.mimeType};base64,${att.base64}`}
+                  alt={att.name}
+                  className="att-thumb"
+                />
+              ) : att.mimeType.startsWith("video/") ? (
+                <Film size={12} />
+              ) : att.mimeType.startsWith("audio/") ? (
+                <Music size={12} />
+              ) : (
+                <FileText size={12} />
+              )}
+              <span className="att-name">{att.name}</span>
               <button
                 type="button"
                 onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
@@ -141,7 +170,7 @@ export function ComposerBar(props: ComposerBarProps) {
         placeholder={
           recording
             ? "Listening via T3 /ws/voice — transcript appears live here…"
-            : "Hold PTT (or Space outside input) to dictate, paste image, press Enter to send…"
+            : "Hold PTT (or Space outside input), drop/paste image, video, audio or file, Enter to send…"
         }
         value={displayedText}
         onChange={(e) => onChangeDraft(e.target.value)}
@@ -180,14 +209,14 @@ export function ComposerBar(props: ComposerBarProps) {
             className="btn"
             disabled={disabled}
             onClick={() => fileInputRef.current?.click()}
-            title="Attach image or file"
+            title="Attach image, video, audio, or file"
           >
-            <ImagePlus size={14} />
+            <Paperclip size={14} />
           </button>
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*,.txt,.md,.json,.pdf"
+            accept="image/*,video/*,audio/*,.pdf,.txt,.md,.json,.csv,.zip"
             multiple
             style={{ display: "none" }}
             onChange={(e) => void handleFilesSelected(e)}
