@@ -1,0 +1,561 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { WebSocketServer, type WebSocket } from "ws";
+import {
+  ClientMessageSchema,
+  type ClientMessage,
+  type ServerMessage,
+} from "@t3-office/protocol";
+import { HostRegistry } from "./hostRegistry.ts";
+import { OfficeState } from "./officeState.ts";
+import { TunnelHub } from "./tunnelHub.ts";
+import { VoiceRouter } from "./voiceRouter.ts";
+
+export interface OfficeServerOptions {
+  readonly port: number;
+  readonly host?: string;
+  readonly roomName?: string;
+  readonly demoMode?: boolean;
+  readonly tunnelSecret?: string;
+  readonly initialT3Url?: string;
+  readonly initialT3Token?: string;
+  readonly initialT3Name?: string;
+  readonly staticWebDir?: string;
+}
+
+interface TtsClip {
+  readonly mimeType: string;
+  readonly bytes: Uint8Array;
+  readonly expiresAt: number;
+}
+
+const MIME_BY_EXT: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".webp": "image/webp",
+  ".json": "application/json",
+  ".woff2": "font/woff2",
+};
+
+export interface RunningOfficeServer {
+  readonly port: number;
+  readonly hosts: HostRegistry;
+  readonly office: OfficeState;
+  close(): Promise<void>;
+}
+
+export async function startOfficeServer(
+  options: OfficeServerOptions,
+): Promise<RunningOfficeServer> {
+  const roomName = options.roomName ?? "T3 Office";
+  const hosts = new HostRegistry();
+  const office = new OfficeState(hosts);
+  const voiceRouter = new VoiceRouter(hosts);
+  const clients = new Map<string, WebSocket>();
+  const ttsClips = new Map<string, TtsClip>();
+
+  if (options.demoMode) {
+    hosts.enableDemoHost();
+  }
+  if (options.initialT3Url && options.initialT3Token) {
+    hosts.registerDirectHost({
+      name: options.initialT3Name ?? "Local T3 Code",
+      baseUrl: options.initialT3Url,
+      token: options.initialT3Token,
+      ownerName: "Host",
+    });
+  }
+
+  function sendTo(ws: WebSocket, message: ServerMessage): void {
+    if (ws.readyState === ws.OPEN) {
+      ws.send(JSON.stringify(message));
+    }
+  }
+
+  function broadcast(message: ServerMessage): void {
+    const serialized = JSON.stringify(message);
+    for (const ws of clients.values()) {
+      if (ws.readyState === ws.OPEN) {
+        ws.send(serialized);
+      }
+    }
+  }
+
+  function proxyThreadMessages(
+    hostId: string,
+    messages: Awaited<ReturnType<NonNullable<ReturnType<typeof hosts.getAdapter>>["readThread"]>>["messages"],
+  ) {
+    return messages.map((m) => ({
+      ...m,
+      attachments: m.attachments.map((att) => {
+        if (
+          att.url.startsWith("data:") ||
+          att.url.startsWith("http://") ||
+          att.url.startsWith("https://") ||
+          att.url.startsWith("/api/hosts/")
+        ) {
+          return att;
+        }
+        return {
+          ...att,
+          url: `/api/hosts/${encodeURIComponent(hostId)}/asset?path=${encodeURIComponent(att.url)}`,
+        };
+      }),
+    }));
+  }
+
+  function syncAll(): void {
+    const layout = office.rebuildLayout();
+    broadcast({
+      type: "state_sync",
+      layout,
+      avatars: office.getAvatars(),
+      hosts: hosts.getHostSummaries(),
+      threads: hosts.getAllThreads(),
+    });
+  }
+
+  hosts.onChange(() => {
+    syncAll();
+  });
+
+  const tunnelHub = new TunnelHub({
+    requiredSecret: options.tunnelSecret,
+    onTunnelConnected: ({ hostId, hostName, ownerName, transport }) => {
+      hosts.registerTunnelHost({
+        id: hostId,
+        name: hostName,
+        ownerName,
+        transport,
+      });
+      void hosts.refreshHost(hostId);
+    },
+    onTunnelDisconnected: (hostId) => {
+      hosts.removeHost(hostId);
+    },
+  });
+
+  await hosts.refreshAll();
+  hosts.startPolling(4000);
+
+  const defaultStaticDir = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../../web/dist",
+  );
+  const staticDir = options.staticWebDir ?? defaultStaticDir;
+
+  const server = http.createServer((req, res) => {
+    void handleHttp(req, res);
+  });
+
+  async function handleHttp(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+
+    if (url.pathname === "/api/health") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          ok: true,
+          roomName,
+          hosts: hosts.getHostSummaries().length,
+          threads: hosts.getAllThreads().length,
+          avatars: office.getAvatars().length,
+        }),
+      );
+      return;
+    }
+
+    const assetMatch = /^\/api\/hosts\/([^/]+)\/asset$/.exec(url.pathname);
+    if (assetMatch && req.method === "GET") {
+      const hostId = decodeURIComponent(assetMatch[1]!);
+      const assetPath = url.searchParams.get("path");
+      if (!assetPath) {
+        res.writeHead(400, { "Content-Type": "text/plain" });
+        res.end("Missing path query param");
+        return;
+      }
+      const adapter = hosts.getAdapter(hostId);
+      if (!adapter) {
+        res.writeHead(404, { "Content-Type": "text/plain" });
+        res.end("Host not found");
+        return;
+      }
+      try {
+        const proxied = await adapter.proxyAsset(assetPath);
+        res.writeHead(proxied.status, {
+          "Content-Type": proxied.headers["content-type"] ?? "application/octet-stream",
+          "Cache-Control": "private, max-age=60",
+        });
+        res.end(Buffer.from(proxied.body));
+      } catch (err) {
+        res.writeHead(502, { "Content-Type": "text/plain" });
+        res.end(err instanceof Error ? err.message : "Asset proxy error");
+      }
+      return;
+    }
+
+    const ttsMatch = /^\/api\/tts\/([^/]+)$/.exec(url.pathname);
+    if (ttsMatch && req.method === "GET") {
+      const clip = ttsClips.get(ttsMatch[1]!);
+      if (!clip || clip.expiresAt < Date.now()) {
+        ttsClips.delete(ttsMatch[1]!);
+        res.writeHead(404, { "Content-Type": "text/plain" });
+        res.end("Audio clip expired");
+        return;
+      }
+      res.writeHead(200, { "Content-Type": clip.mimeType });
+      res.end(Buffer.from(clip.bytes));
+      return;
+    }
+
+    if (fs.existsSync(staticDir)) {
+      const rel = url.pathname === "/" ? "index.html" : url.pathname.replace(/^\/+/, "");
+      const candidate = path.resolve(staticDir, rel);
+      const filePath =
+        candidate.startsWith(staticDir) && fs.existsSync(candidate) && fs.statSync(candidate).isFile()
+          ? candidate
+          : path.join(staticDir, "index.html");
+      if (fs.existsSync(filePath)) {
+        const ext = path.extname(filePath);
+        res.writeHead(200, { "Content-Type": MIME_BY_EXT[ext] ?? "application/octet-stream" });
+        fs.createReadStream(filePath).pipe(res);
+        return;
+      }
+    }
+
+    res.writeHead(404, { "Content-Type": "text/plain" });
+    res.end("Not found");
+  }
+
+  const roomWss = new WebSocketServer({ noServer: true });
+  const tunnelWss = new WebSocketServer({ noServer: true });
+
+  server.on("upgrade", (req, socket, head) => {
+    const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+    if (url.pathname === "/ws/room") {
+      roomWss.handleUpgrade(req, socket, head, (ws) => {
+        roomWss.emit("connection", ws);
+      });
+      return;
+    }
+    if (url.pathname === "/ws/tunnel") {
+      tunnelWss.handleUpgrade(req, socket, head, (ws) => {
+        tunnelWss.emit("connection", ws);
+      });
+      return;
+    }
+    socket.destroy();
+  });
+
+  tunnelWss.on("connection", (ws) => {
+    tunnelHub.attachSocket(ws);
+  });
+
+  roomWss.on("connection", (ws) => {
+    const clientId = `user-${crypto.randomBytes(4).toString("hex")}`;
+    clients.set(clientId, ws);
+    let joined = false;
+
+    ws.on("message", (raw, isBinary) => {
+      if (isBinary) {
+        const bytes = new Uint8Array(
+          Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer),
+        );
+        voiceRouter.feedPcm16(clientId, bytes);
+        return;
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(raw.toString());
+      } catch {
+        sendTo(ws, { type: "error", message: "Invalid JSON payload" });
+        return;
+      }
+
+      const parsed = ClientMessageSchema.safeParse(parsedJson);
+      if (!parsed.success) {
+        sendTo(ws, { type: "error", message: `Invalid message: ${parsed.error.message}` });
+        return;
+      }
+
+      void handleClientMessage(clientId, ws, parsed.data, () => {
+        joined = true;
+      });
+    });
+
+    ws.on("close", () => {
+      voiceRouter.abortSession(clientId);
+      clients.delete(clientId);
+      if (joined && office.removeAvatar(clientId)) {
+        broadcast({ type: "avatar_left", avatarId: clientId });
+      }
+    });
+  });
+
+  async function handleClientMessage(
+    clientId: string,
+    ws: WebSocket,
+    msg: ClientMessage,
+    markJoined: () => void,
+  ): Promise<void> {
+    if (msg.type === "join") {
+      const avatar = office.addAvatar({
+        id: clientId,
+        name: msg.name,
+        color: msg.color,
+        voiceSource: msg.voiceSource,
+      });
+      markJoined();
+      sendTo(ws, {
+        type: "welcome",
+        selfId: clientId,
+        roomName,
+        layout: office.getLayout(),
+        avatars: office.getAvatars(),
+        hosts: hosts.getHostSummaries(),
+        threads: hosts.getAllThreads(),
+      });
+      broadcast({ type: "avatar_updated", avatar });
+      return;
+    }
+
+    if (msg.type === "move") {
+      const avatar = office.moveAvatar(clientId, msg.x, msg.y, msg.facing);
+      if (avatar) {
+        broadcast({ type: "avatar_updated", avatar });
+      }
+      return;
+    }
+
+    if (msg.type === "set_personal_t3") {
+      const avatar = office.setPersonalT3(clientId, msg.hostId);
+      if (avatar) {
+        broadcast({ type: "avatar_updated", avatar });
+      }
+      return;
+    }
+
+    if (msg.type === "voice_start") {
+      const avatar = office.getAvatar(clientId);
+      const zone = msg.zoneId ? office.getZoneById(msg.zoneId) : null;
+      const zoneHostId = msg.hostId ?? zone?.hostId ?? null;
+      await voiceRouter.startSession({
+        speakerId: clientId,
+        personalHostId: avatar?.personalT3HostId ?? null,
+        zoneHostId,
+        zoneId: msg.zoneId,
+        emitter: {
+          onTranscript: (payload) => {
+            sendTo(ws, { type: "voice_transcript", ...payload });
+          },
+          onStateChanged: (active, targetHostId, targetZoneId) => {
+            const updated = office.setHoldingPtt(clientId, active);
+            if (updated) {
+              broadcast({ type: "avatar_updated", avatar: updated });
+            }
+            broadcast({
+              type: "voice_status",
+              speakerId: clientId,
+              active,
+              targetHostId,
+              targetZoneId,
+            });
+          },
+        },
+      });
+      return;
+    }
+
+    if (msg.type === "voice_stop") {
+      voiceRouter.stopSession(clientId);
+      return;
+    }
+
+    if (msg.type === "request_thread_messages") {
+      const adapter = hosts.getAdapter(msg.hostId);
+      if (!adapter) {
+        sendTo(ws, { type: "error", message: "T3 host not found" });
+        return;
+      }
+      try {
+        const { messages, subagents } = await adapter.readThread(msg.threadId);
+        sendTo(ws, {
+          type: "thread_messages",
+          hostId: msg.hostId,
+          threadId: msg.threadId,
+          messages: proxyThreadMessages(msg.hostId, messages),
+          subagents,
+        });
+      } catch (err) {
+        sendTo(ws, {
+          type: "error",
+          message: err instanceof Error ? err.message : "Failed to read thread",
+        });
+      }
+      return;
+    }
+
+    if (msg.type === "send_message") {
+      const adapter = hosts.getAdapter(msg.hostId);
+      if (!adapter) {
+        sendTo(ws, { type: "error", message: "T3 host not found" });
+        return;
+      }
+      const avatar = office.getAvatar(clientId);
+      const attributed = avatar ? `[${avatar.name}]: ${msg.text}` : msg.text;
+      try {
+        await adapter.sendMessage(msg.threadId, attributed, msg.mode, msg.attachments);
+        const { messages, subagents } = await adapter.readThread(msg.threadId);
+        broadcast({
+          type: "thread_messages",
+          hostId: msg.hostId,
+          threadId: msg.threadId,
+          messages: proxyThreadMessages(msg.hostId, messages),
+          subagents,
+        });
+        void hosts.refreshHost(msg.hostId);
+      } catch (err) {
+        sendTo(ws, {
+          type: "error",
+          message: err instanceof Error ? err.message : "Failed to send message",
+        });
+      }
+      return;
+    }
+
+    if (msg.type === "launch_thread") {
+      const adapter = hosts.getAdapter(msg.hostId);
+      if (!adapter) {
+        sendTo(ws, { type: "error", message: "T3 host not found" });
+        return;
+      }
+      try {
+        const threadId = await adapter.launchThread({
+          projectId: msg.projectId,
+          title: msg.title,
+          message: msg.message,
+          scratch: msg.scratch,
+          worktree: msg.worktree,
+        });
+        await hosts.refreshHost(msg.hostId);
+        broadcast({
+          type: "thread_created",
+          hostId: msg.hostId,
+          threadId,
+          roomId: `room:${msg.hostId}:${threadId}`,
+        });
+      } catch (err) {
+        sendTo(ws, {
+          type: "error",
+          message: err instanceof Error ? err.message : "Failed to launch thread",
+        });
+      }
+      return;
+    }
+
+    if (msg.type === "request_tts") {
+      const adapter = hosts.getAdapter(msg.hostId);
+      if (!adapter) {
+        sendTo(ws, { type: "error", message: "T3 host not found" });
+        return;
+      }
+      try {
+        const audio = await adapter.synthesizeSpeech(msg.text);
+        const clipId = crypto.randomBytes(6).toString("hex");
+        ttsClips.set(clipId, {
+          mimeType: audio.mimeType,
+          bytes: audio.bytes,
+          expiresAt: Date.now() + 5 * 60_000,
+        });
+        sendTo(ws, { type: "tts_ready", audioUrl: `/api/tts/${clipId}` });
+      } catch (err) {
+        sendTo(ws, {
+          type: "error",
+          message: err instanceof Error ? err.message : "TTS synthesis failed",
+        });
+      }
+      return;
+    }
+
+    if (msg.type === "register_direct_host") {
+      const hostId = hosts.registerDirectHost({
+        name: msg.name,
+        baseUrl: msg.baseUrl,
+        token: msg.token,
+        ownerName: msg.ownerName,
+      });
+      await hosts.refreshHost(hostId);
+      return;
+    }
+
+    if (msg.type === "remove_host") {
+      hosts.removeHost(msg.hostId);
+      return;
+    }
+
+    if (msg.type === "refresh_hosts") {
+      await hosts.refreshAll();
+    }
+  }
+
+  const boundPort = await new Promise<number>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(options.port, options.host ?? "0.0.0.0", () => {
+      const addr = server.address();
+      if (typeof addr === "object" && addr) {
+        resolve(addr.port);
+      } else {
+        resolve(options.port);
+      }
+    });
+  });
+
+  return {
+    port: boundPort,
+    hosts,
+    office,
+    close: () =>
+      new Promise<void>((resolve) => {
+        hosts.stopPolling();
+        for (const ws of clients.values()) {
+          ws.close();
+        }
+        roomWss.close();
+        tunnelWss.close();
+        server.close(() => resolve());
+      }),
+  };
+}
+
+const isEntrypoint =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isEntrypoint) {
+  const port = Number(process.env.PORT ?? "4100");
+  const demoMode = process.env.T3_OFFICE_DEMO === "1";
+  const initialT3Url = process.env.T3_URL;
+  const initialT3Token = process.env.T3_TOKEN;
+
+  void startOfficeServer({
+    port,
+    demoMode,
+    tunnelSecret: process.env.T3_OFFICE_TUNNEL_SECRET,
+    initialT3Url,
+    initialT3Token,
+    initialT3Name: process.env.T3_NAME,
+    roomName: process.env.T3_OFFICE_ROOM ?? "T3 Office",
+  }).then((running) => {
+    process.stdout.write(
+      `[t3-office] server listening on http://0.0.0.0:${running.port}${demoMode ? " (demo host enabled)" : ""}\n`,
+    );
+  });
+}

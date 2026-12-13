@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import type { Rect, T3ThreadSummary } from "@t3-office/protocol";
+import { buildOfficeLayout, findZoneAtPoint } from "./layout.ts";
+
+function rectsOverlap(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+describe("buildOfficeLayout & spatial proximity", () => {
+  const sampleThreads: T3ThreadSummary[] = [
+    {
+      id: "t-1",
+      hostId: "host-a",
+      projectId: "p-1",
+      projectName: "alpha",
+      title: "Auth Rewrite",
+      status: "running",
+      updatedAt: "2026-12-13T18:00:00Z",
+      model: "claude-sonnet-4",
+      branch: "feat/auth",
+      lastActivity: "Editing middleware",
+      subagents: [
+        {
+          id: "sub-1",
+          parentThreadId: "t-1",
+          childThreadId: "t-1-child",
+          title: "DB Migrator",
+          role: "Worker",
+          status: "running",
+          writable: true,
+          lastActivity: "Writing SQL",
+        },
+        {
+          id: "sub-2",
+          parentThreadId: "t-1",
+          childThreadId: null,
+          title: "In-Process Reviewer",
+          role: "Reviewer",
+          status: "completed",
+          writable: false,
+          lastActivity: "Done",
+        },
+      ],
+    },
+    {
+      id: "t-2",
+      hostId: "host-b",
+      projectId: "p-2",
+      projectName: "beta",
+      title: "UI Polish",
+      status: "idle",
+      updatedAt: "2026-12-13T18:05:00Z",
+      model: "gpt-5-codex",
+      branch: "main",
+      lastActivity: null,
+      subagents: [],
+    },
+  ];
+
+  it("keeps hallway neutral and routes desks, cubicles, and new room door accurately", () => {
+    const layout = buildOfficeLayout(sampleThreads);
+    expect(layout.rooms).toHaveLength(2);
+
+    const hallwayCenterX = layout.hallwayRect.x + layout.hallwayRect.w / 2;
+    const hallwayCenterY = layout.hallwayRect.y + layout.hallwayRect.h / 2;
+    expect(findZoneAtPoint(layout, hallwayCenterX, hallwayCenterY)).toBeNull();
+
+    const mainDesk = layout.zones.find((z) => z.id === "desk:host-a:t-1")!;
+    expect(mainDesk).toBeDefined();
+    expect(
+      findZoneAtPoint(layout, mainDesk.rect.x + 10, mainDesk.rect.y + 10)?.targetThreadId,
+    ).toBe("t-1");
+
+    const writableCubicle = layout.zones.find((z) => z.id === "cubicle:host-a:t-1:sub-1")!;
+    expect(writableCubicle.writable).toBe(true);
+    expect(writableCubicle.targetThreadId).toBe("t-1-child");
+    expect(
+      findZoneAtPoint(
+        layout,
+        writableCubicle.rect.x + 10,
+        writableCubicle.rect.y + 10,
+      )?.id,
+    ).toBe(writableCubicle.id);
+
+    const readOnlyCubicle = layout.zones.find((z) => z.id === "cubicle:host-a:t-1:sub-2")!;
+    expect(readOnlyCubicle.writable).toBe(false);
+    expect(readOnlyCubicle.targetThreadId).toBe("t-1");
+
+    const door = layout.newRoomDoor;
+    expect(findZoneAtPoint(layout, door.rect.x + 20, door.rect.y + 20)?.kind).toBe("new_room_door");
+  });
+
+  it("never overlaps rooms, desks, or cubicles", () => {
+    const layout = buildOfficeLayout(sampleThreads);
+    for (let i = 0; i < layout.rooms.length; i += 1) {
+      for (let j = i + 1; j < layout.rooms.length; j += 1) {
+        expect(rectsOverlap(layout.rooms[i]!.rect, layout.rooms[j]!.rect)).toBe(false);
+      }
+    }
+    for (let i = 0; i < layout.zones.length; i += 1) {
+      for (let j = i + 1; j < layout.zones.length; j += 1) {
+        expect(rectsOverlap(layout.zones[i]!.rect, layout.zones[j]!.rect)).toBe(false);
+      }
+    }
+  });
+});

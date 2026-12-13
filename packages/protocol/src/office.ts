@@ -1,0 +1,224 @@
+import { z } from "zod";
+import {
+  T3HostSummarySchema,
+  T3MessageSchema,
+  T3SendModeSchema,
+  T3SubagentNodeSchema,
+  T3ThreadStatusSchema,
+  T3ThreadSummarySchema,
+  UploadAttachmentInputSchema,
+} from "./t3.ts";
+
+export const PointSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+});
+export type Point = z.infer<typeof PointSchema>;
+
+export const RectSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  w: z.number(),
+  h: z.number(),
+});
+export type Rect = z.infer<typeof RectSchema>;
+
+export const FacingSchema = z.enum(["up", "down", "left", "right"]);
+export type Facing = z.infer<typeof FacingSchema>;
+
+export const ZoneKindSchema = z.enum(["hallway", "main_desk", "cubicle", "new_room_door"]);
+export type ZoneKind = z.infer<typeof ZoneKindSchema>;
+
+export const OfficeZoneSchema = z.object({
+  id: z.string(),
+  kind: ZoneKindSchema,
+  rect: RectSchema,
+  roomId: z.string().nullable(),
+  hostId: z.string().nullable(),
+  threadId: z.string().nullable(),
+  targetThreadId: z.string().nullable(),
+  subagentId: z.string().nullable(),
+  label: z.string(),
+  subtitle: z.string().nullable(),
+  status: T3ThreadStatusSchema.nullable(),
+  writable: z.boolean(),
+  accentColor: z.string(),
+  agentSeat: PointSchema.nullable(),
+});
+export type OfficeZone = z.infer<typeof OfficeZoneSchema>;
+
+export const OfficeRoomSchema = z.object({
+  id: z.string(),
+  hostId: z.string(),
+  threadId: z.string(),
+  projectId: z.string(),
+  projectName: z.string(),
+  title: z.string(),
+  status: T3ThreadStatusSchema,
+  rect: RectSchema,
+  doorRect: RectSchema,
+  mainDeskZoneId: z.string(),
+  cubicleZoneIds: z.array(z.string()),
+});
+export type OfficeRoom = z.infer<typeof OfficeRoomSchema>;
+
+export const OfficeLayoutSchema = z.object({
+  width: z.number(),
+  height: z.number(),
+  hallwayRect: RectSchema,
+  rooms: z.array(OfficeRoomSchema),
+  zones: z.array(OfficeZoneSchema),
+  newRoomDoor: OfficeZoneSchema,
+});
+export type OfficeLayout = z.infer<typeof OfficeLayoutSchema>;
+
+export const VoiceSourceKindSchema = z.enum(["browser", "discord"]);
+export type VoiceSourceKind = z.infer<typeof VoiceSourceKindSchema>;
+
+export const AvatarStateSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  color: z.string(),
+  x: z.number(),
+  y: z.number(),
+  facing: FacingSchema,
+  activeZoneId: z.string().nullable(),
+  holdingPtt: z.boolean(),
+  voiceSource: VoiceSourceKindSchema,
+  personalT3HostId: z.string().nullable(),
+});
+export type AvatarState = z.infer<typeof AvatarStateSchema>;
+
+export const ClientMessageSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("join"),
+    name: z.string().min(1).max(32),
+    color: z.string().optional(),
+    voiceSource: VoiceSourceKindSchema.optional(),
+    externalUserId: z.string().optional(),
+  }),
+  z.object({
+    type: z.literal("move"),
+    x: z.number(),
+    y: z.number(),
+    facing: FacingSchema,
+  }),
+  z.object({
+    type: z.literal("set_personal_t3"),
+    hostId: z.string().nullable(),
+  }),
+  z.object({
+    type: z.literal("voice_start"),
+    zoneId: z.string().nullable(),
+    hostId: z.string().nullable().optional(),
+  }),
+  z.object({
+    type: z.literal("voice_stop"),
+  }),
+  z.object({
+    type: z.literal("send_message"),
+    hostId: z.string(),
+    threadId: z.string(),
+    text: z.string(),
+    mode: T3SendModeSchema,
+    attachments: z.array(UploadAttachmentInputSchema).max(8).optional(),
+  }),
+  z.object({
+    type: z.literal("launch_thread"),
+    hostId: z.string(),
+    projectId: z.string().nullable().optional(),
+    title: z.string().min(1).max(160),
+    message: z.string().optional(),
+    scratch: z.boolean().optional(),
+    worktree: z.boolean().optional(),
+  }),
+  z.object({
+    type: z.literal("request_thread_messages"),
+    hostId: z.string(),
+    threadId: z.string(),
+  }),
+  z.object({
+    type: z.literal("request_tts"),
+    hostId: z.string(),
+    text: z.string().min(1).max(4000),
+  }),
+  z.object({
+    type: z.literal("register_direct_host"),
+    name: z.string().min(1).max(64),
+    baseUrl: z.string().url(),
+    token: z.string().min(1),
+    ownerName: z.string().min(1).max(32),
+  }),
+  z.object({
+    type: z.literal("remove_host"),
+    hostId: z.string(),
+  }),
+  z.object({
+    type: z.literal("refresh_hosts"),
+  }),
+]);
+export type ClientMessage = z.infer<typeof ClientMessageSchema>;
+
+export const ServerMessageSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("welcome"),
+    selfId: z.string(),
+    roomName: z.string(),
+    layout: OfficeLayoutSchema,
+    avatars: z.array(AvatarStateSchema),
+    hosts: z.array(T3HostSummarySchema),
+    threads: z.array(T3ThreadSummarySchema),
+  }),
+  z.object({
+    type: z.literal("state_sync"),
+    layout: OfficeLayoutSchema,
+    avatars: z.array(AvatarStateSchema),
+    hosts: z.array(T3HostSummarySchema),
+    threads: z.array(T3ThreadSummarySchema),
+  }),
+  z.object({
+    type: z.literal("avatar_updated"),
+    avatar: AvatarStateSchema,
+  }),
+  z.object({
+    type: z.literal("avatar_left"),
+    avatarId: z.string(),
+  }),
+  z.object({
+    type: z.literal("voice_status"),
+    speakerId: z.string(),
+    active: z.boolean(),
+    targetHostId: z.string().nullable(),
+    targetZoneId: z.string().nullable(),
+  }),
+  z.object({
+    type: z.literal("voice_transcript"),
+    committed: z.string(),
+    tentative: z.string(),
+    final: z.boolean(),
+    hostId: z.string(),
+    error: z.string().nullable(),
+  }),
+  z.object({
+    type: z.literal("thread_messages"),
+    hostId: z.string(),
+    threadId: z.string(),
+    messages: z.array(T3MessageSchema),
+    subagents: z.array(T3SubagentNodeSchema),
+  }),
+  z.object({
+    type: z.literal("thread_created"),
+    hostId: z.string(),
+    threadId: z.string(),
+    roomId: z.string(),
+  }),
+  z.object({
+    type: z.literal("tts_ready"),
+    audioUrl: z.string(),
+  }),
+  z.object({
+    type: z.literal("error"),
+    message: z.string(),
+  }),
+]);
+export type ServerMessage = z.infer<typeof ServerMessageSchema>;

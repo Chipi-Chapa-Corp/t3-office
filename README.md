@@ -1,0 +1,72 @@
+# T3 Office
+
+Multiplayer 2D virtual office for [T3 Code](https://github.com/pingdotgg/t3code) agents and subagents with spatial cubicle routing and native T3 voice reuse.
+
+## Core ideas
+
+- **Spatial routing instead of tab switching:** Each T3 thread is a room with a **Main Agent Desk** and individual **Subagent Cubicles** around it. Walk into a desk or cubicle (WASD / Arrow keys / click-to-walk) to open its live chat, inline images, and route Push-to-Talk straight into that agent's composer. Step into the **Hallway** for a neutral zone where no agent listens.
+- **Zero duplicated AI/STT/TTS stack:** Reuses T3 Code's own `/mcp` (projects, threads, subagents, `steer`/`queue`, image uploads), `/ws/voice` (live streaming 16 kHz PCM16 transcription straight into the editable composer), and `/api/voice/synthesis` (Read Aloud).
+- **BYO-T3 hosts:** Anyone in the room can connect their own T3 Code instance — either directly over Tailscale (`*.ts.net`) / LAN or behind NAT via the built-in 1-command connector CLI (`packages/connector`) — and optionally route their own voice through **their own local T3 STT**.
+- **Discord-ready architecture:** `VoiceAudioIngress` (`speakerId`, `pcm16`), `IdentityProvider`, and `DiscordVoiceBridge` seams are decoupled from browser transport so Discord Voice Bot + Discord Activity plug in without rewriting office, layout, or T3 bridge logic.
+
+## Quick start
+
+```bash
+pnpm install
+```
+
+### 1. Run with your real T3 Code server
+
+Generate a bearer token on your T3 Code machine (`t3 auth session issue`), then run:
+
+```bash
+T3_URL="http://127.0.0.1:3773" T3_TOKEN="<token>" pnpm dev
+```
+
+Or start without env vars and connect any number of T3 hosts live from the UI (**Connect T3** button):
+
+```bash
+pnpm dev
+```
+
+Open `http://localhost:5173`.
+
+### 2. Try immediately in Demo Sandbox mode (no T3 server required)
+
+```bash
+pnpm dev:demo
+```
+
+### 3. Link a teammate's local T3 behind NAT (including their local STT)
+
+On the teammate's machine:
+
+```bash
+pnpm connector -- \
+  --server="wss://<your-server>.ts.net" \
+  --t3="http://127.0.0.1:3773" \
+  --token="<their-t3-token>" \
+  --name="Vasya Laptop T3" \
+  --owner="Vasya"
+```
+
+### 4. Production single-port deploy (e.g. behind Tailscale Serve / Funnel)
+
+```bash
+pnpm build
+PORT=4100 pnpm --filter @t3-office/server start
+```
+
+The server serves the built frontend, `/ws/room`, `/ws/tunnel`, `/api/hosts/:hostId/asset`, and `/api/tts/:clipId` on one port.
+
+## Packages
+
+- `packages/protocol` — Zod-validated schemas for office state, T3 entities, tunnel frames, and transport-agnostic voice/identity interfaces
+- `packages/t3-bridge` — Typed T3 Code MCP client (`/mcp`), live streaming voice client (`/ws/voice`), Read Aloud TTS client, and Direct/Tunnel transports
+- `packages/connector` — Outbound WebSocket tunnel CLI linking any local T3 Code server behind NAT
+- `packages/server` — Multiplayer 2D office server, layout generator, BYO-T3 host registry, voice router, and Discord bridge seam
+- `packages/web` — React + HTML5 Canvas 2D virtual office, live chat & inline image viewer, Hold-to-Talk composer
+
+## License
+
+GPL-3.0-only — see [LICENSE](./LICENSE).

@@ -1,0 +1,398 @@
+import http from "node:http";
+import { afterEach, describe, expect, it } from "vitest";
+import WebSocket, { WebSocketServer } from "ws";
+import { ServerMessageSchema, type ClientMessage, type ServerMessage } from "@t3-office/protocol";
+import { T3OfficeConnector } from "@t3-office/connector";
+import { startOfficeServer } from "./index.ts";
+
+interface FakeT3Server {
+  readonly port: number;
+  readonly receivedMessages: Array<{ threadId: string; message: string; mode: string }>;
+  readonly receivedVoiceBytes: () => number;
+  close(): Promise<void>;
+}
+
+async function startFakeT3Server(label: string, token: string): Promise<FakeT3Server> {
+  const receivedMessages: Array<{ threadId: string; message: string; mode: string }> = [];
+  let voiceBytes = 0;
+  let launchedCount = 0;
+  const threads: Array<Record<string, unknown>> = [
+    {
+      id: `${label}-main`,
+      projectId: `${label}-proj`,
+      projectName: `${label}-repo`,
+      title: `${label} Main Thread`,
+      status: "running",
+      updatedAt: "2026-12-13T18:00:00Z",
+      model: "claude-sonnet-4",
+    },
+    {
+      id: `${label}-sub`,
+      parentThreadId: `${label}-main`,
+      projectId: `${label}-proj`,
+      title: `${label} Worker`,
+      role: "Subagent",
+      status: "running",
+    },
+  ];
+
+  const server = http.createServer((req, res) => {
+    const auth = req.headers.authorization;
+    if (auth !== `Bearer ${token}`) {
+      res.writeHead(401, { "Content-Type": "text/plain" });
+      res.end("Unauthorized");
+      return;
+    }
+
+    const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+
+    if (url.pathname === "/api/voice/status") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ state: "ready" }));
+      return;
+    }
+
+    if (url.pathname === "/api/voice/cloud/keys") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ openai: false }));
+      return;
+    }
+
+    if (url.pathname === "/api/voice/synthesis/local/models") {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+
+    if (url.pathname === "/api/auth/websocket-ticket/media" && req.method === "POST") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ticket: `ticket-${label}` }));
+      return;
+    }
+
+    if (url.pathname === "/api/attachments/img-1") {
+      res.writeHead(200, { "Content-Type": "image/png" });
+      res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      return;
+    }
+
+    if (url.pathname === "/mcp" && req.method === "POST") {
+      const chunks: Buffer[] = [];
+      req.on("data", (c) => chunks.push(c as Buffer));
+      req.on("end", () => {
+        const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+          id: number;
+          method: string;
+          params?: { name?: string; arguments?: Record<string, unknown> };
+        };
+        let result: unknown = {};
+        if (body.method === "initialize") {
+          result = { protocolVersion: "2025-03-26", capabilities: {} };
+        } else if (body.method === "tools/call") {
+          const tool = body.params?.name;
+          const args = body.params?.arguments ?? {};
+          if (tool === "t3_project_list") {
+            result = {
+              structuredContent: {
+                projects: [{ id: `${label}-proj`, name: `${label}-repo`, path: `/tmp/${label}` }],
+              },
+            };
+          } else if (tool === "t3_thread_list") {
+            result = { structuredContent: { threads } };
+          } else if (tool === "t3_thread_read") {
+            result = {
+              structuredContent: {
+                messages: [
+                  {
+                    id: "msg-1",
+                    role: "assistant",
+                    author: "Agent",
+                    text: `Hello from ${String(args.threadId)}`,
+                    createdAt: "2026-12-13T18:00:00Z",
+                    attachments: [
+                      {
+                        id: "img-1",
+                        name: "preview.png",
+                        mimeType: "image/png",
+                        url: "/api/attachments/img-1",
+                      },
+                    ],
+                  },
+                ],
+              },
+            };
+          } else if (tool === "t3_thread_send") {
+            receivedMessages.push({
+              threadId: String(args.threadId),
+              message: String(args.message),
+              mode: String(args.mode),
+            });
+            result = { structuredContent: { ok: true } };
+          } else if (tool === "t3_thread_launch") {
+            const newId = `${label}-launched-${++launchedCount}`;
+            threads.push({
+              id: newId,
+              projectId: `${label}-proj`,
+              projectName: `${label}-repo`,
+              title: String(args.title),
+              status: "idle",
+              updatedAt: new Date().toISOString(),
+            });
+            result = { structuredContent: { threadId: newId } };
+          }
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }));
+      });
+      return;
+    }
+
+    res.writeHead(404);
+    res.end();
+  });
+
+  const wss = new WebSocketServer({ noServer: true });
+  server.on("upgrade", (req, socket, head) => {
+    const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+    if (url.pathname === "/ws/voice" && url.searchParams.get("ticket") === `ticket-${label}`) {
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        wss.emit("connection", ws);
+      });
+      return;
+    }
+    socket.destroy();
+  });
+
+  wss.on("connection", (ws) => {
+    ws.on("message", (data, isBinary) => {
+      if (isBinary) {
+        const buf = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
+        voiceBytes += buf.byteLength;
+        ws.send(
+          JSON.stringify({
+            type: "update",
+            revision: 1,
+            text: { committed: "", tentative: `${label} heard ${voiceBytes} bytes` },
+          }),
+        );
+        return;
+      }
+      const cmd = JSON.parse(data.toString()) as { type: string };
+      if (cmd.type === "start") {
+        ws.send(JSON.stringify({ type: "ready" }));
+      } else if (cmd.type === "finish") {
+        ws.send(JSON.stringify({ type: "finished", text: `${label} transcript (${voiceBytes}B)` }));
+        ws.close(1000);
+      }
+    });
+  });
+
+  const port = await new Promise<number>((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      const addr = server.address();
+      resolve(typeof addr === "object" && addr ? addr.port : 0);
+    });
+  });
+
+  return {
+    port,
+    receivedMessages,
+    receivedVoiceBytes: () => voiceBytes,
+    close: () =>
+      new Promise<void>((resolve) => {
+        wss.close();
+        server.close(() => resolve());
+      }),
+  };
+}
+
+class TestRoomSocket {
+  readonly #ws: WebSocket;
+  readonly #queue: ServerMessage[] = [];
+  readonly #waiters: Array<(msg: ServerMessage) => void> = [];
+
+  private constructor(ws: WebSocket) {
+    this.#ws = ws;
+    ws.on("message", (raw) => {
+      const parsed = ServerMessageSchema.parse(JSON.parse(raw.toString()));
+      const waiter = this.#waiters.shift();
+      if (waiter) {
+        waiter(parsed);
+      } else {
+        this.#queue.push(parsed);
+      }
+    });
+  }
+
+  static connect(port: number): Promise<TestRoomSocket> {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/room`);
+      ws.once("open", () => resolve(new TestRoomSocket(ws)));
+      ws.once("error", reject);
+    });
+  }
+
+  send(msg: ClientMessage): void {
+    this.#ws.send(JSON.stringify(msg));
+  }
+
+  sendBinary(bytes: Uint8Array): void {
+    this.#ws.send(bytes);
+  }
+
+  async waitFor<T extends ServerMessage["type"]>(
+    type: T,
+    predicate?: (msg: Extract<ServerMessage, { type: T }>) => boolean,
+  ): Promise<Extract<ServerMessage, { type: T }>> {
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      const idx = this.#queue.findIndex(
+        (m) => m.type === type && (!predicate || predicate(m as Extract<ServerMessage, { type: T }>)),
+      );
+      if (idx !== -1) {
+        return this.#queue.splice(idx, 1)[0] as Extract<ServerMessage, { type: T }>;
+      }
+      const next = await new Promise<ServerMessage>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`Timeout waiting for ${type}`)), 4000);
+        this.#waiters.push((m) => {
+          clearTimeout(timer);
+          resolve(m);
+        });
+      });
+      if (next.type === type && (!predicate || predicate(next as Extract<ServerMessage, { type: T }>))) {
+        return next as Extract<ServerMessage, { type: T }>;
+      }
+      this.#queue.push(next);
+    }
+    throw new Error(`Timed out waiting for ${type}`);
+  }
+
+  close(): void {
+    this.#ws.close();
+  }
+}
+
+describe("t3-office end-to-end integration", () => {
+  const cleanups: Array<() => Promise<void> | void> = [];
+
+  afterEach(async () => {
+    while (cleanups.length > 0) {
+      const fn = cleanups.pop()!;
+      await fn();
+    }
+  });
+
+  it("connects direct & tunneled BYO-T3 hosts, routes cubicle chat, proxies images, and streams local T3 /ws/voice", async () => {
+    const hostA = await startFakeT3Server("alpha", "secret-a");
+    cleanups.push(() => hostA.close());
+
+    const hostB = await startFakeT3Server("beta", "secret-b");
+    cleanups.push(() => hostB.close());
+
+    const office = await startOfficeServer({
+      port: 0,
+      initialT3Url: `http://127.0.0.1:${hostA.port}`,
+      initialT3Token: "secret-a",
+      initialT3Name: "Alpha Direct T3",
+      tunnelSecret: "room-pass",
+    });
+    cleanups.push(() => office.close());
+
+    const alice = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => alice.close());
+    alice.send({ type: "join", name: "Alice" });
+    const welcomeA = await alice.waitFor("welcome");
+
+    expect(welcomeA.hosts).toHaveLength(1);
+    expect(welcomeA.threads).toHaveLength(1);
+    expect(welcomeA.layout.zones.some((z) => z.kind === "cubicle")).toBe(true);
+
+    const connector = new T3OfficeConnector({
+      serverUrl: `ws://127.0.0.1:${office.port}`,
+      localT3Url: `http://127.0.0.1:${hostB.port}`,
+      localT3Token: "secret-b",
+      hostName: "Bob Local T3",
+      ownerName: "Bob",
+      secret: "room-pass",
+    });
+    connector.start();
+    cleanups.push(() => connector.stop());
+
+    const synced = await alice.waitFor(
+      "state_sync",
+      (m) => m.hosts.some((h) => h.name === "Bob Local T3" && h.connected),
+    );
+    const bobHost = synced.hosts.find((h) => h.name === "Bob Local T3")!;
+    expect(bobHost.mode).toBe("tunnel");
+    expect(bobHost.speechAvailable).toBe(true);
+
+    const alphaCubicle = synced.layout.zones.find(
+      (z) => z.kind === "cubicle" && z.targetThreadId === "alpha-sub",
+    )!;
+    expect(alphaCubicle).toBeDefined();
+
+    alice.send({
+      type: "move",
+      x: alphaCubicle.rect.x + 15,
+      y: alphaCubicle.rect.y + 15,
+      facing: "up",
+    });
+    const moved = await alice.waitFor(
+      "avatar_updated",
+      (m) => m.avatar.id === welcomeA.selfId && m.avatar.activeZoneId === alphaCubicle.id,
+    );
+    expect(moved.avatar.activeZoneId).toBe(alphaCubicle.id);
+
+    alice.send({
+      type: "request_thread_messages",
+      hostId: alphaCubicle.hostId!,
+      threadId: alphaCubicle.targetThreadId!,
+    });
+    const threadMsgs = await alice.waitFor("thread_messages");
+    expect(threadMsgs.messages[0]?.text).toContain("alpha-sub");
+    const proxiedImgUrl = threadMsgs.messages[0]?.attachments[0]?.url;
+    expect(proxiedImgUrl).toMatch(/^\/api\/hosts\/.*\/asset\?path=/);
+
+    const imgRes = await fetch(`http://127.0.0.1:${office.port}${proxiedImgUrl}`);
+    expect(imgRes.status).toBe(200);
+    expect(imgRes.headers.get("content-type")).toBe("image/png");
+
+    alice.send({
+      type: "send_message",
+      hostId: alphaCubicle.hostId!,
+      threadId: alphaCubicle.targetThreadId!,
+      text: "Check the auth middleware",
+      mode: "steer",
+    });
+    await alice.waitFor("thread_messages");
+    expect(hostA.receivedMessages).toEqual([
+      {
+        threadId: "alpha-sub",
+        message: "[Alice]: Check the auth middleware",
+        mode: "steer",
+      },
+    ]);
+
+    const bob = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => bob.close());
+    bob.send({ type: "join", name: "Bob" });
+    await bob.waitFor("welcome");
+
+    bob.send({ type: "set_personal_t3", hostId: bobHost.id });
+    await bob.waitFor("avatar_updated", (m) => m.avatar.personalT3HostId === bobHost.id);
+
+    bob.send({ type: "voice_start", zoneId: alphaCubicle.id, hostId: alphaCubicle.hostId });
+    await bob.waitFor("voice_status", (m) => m.active && m.targetHostId === bobHost.id);
+
+    bob.sendBinary(new Uint8Array(3200));
+    const liveUpdate = await bob.waitFor("voice_transcript", (m) => !m.final);
+    expect(liveUpdate.hostId).toBe(bobHost.id);
+    expect(liveUpdate.tentative).toContain("beta heard 3200 bytes");
+
+    bob.send({ type: "voice_stop" });
+    const finalTranscript = await bob.waitFor("voice_transcript", (m) => m.final);
+    expect(finalTranscript.committed).toBe("beta transcript (3200B)");
+    expect(hostB.receivedVoiceBytes()).toBe(3200);
+    expect(hostA.receivedVoiceBytes()).toBe(0);
+  });
+});
