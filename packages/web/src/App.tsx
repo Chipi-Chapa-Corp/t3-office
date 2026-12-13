@@ -414,6 +414,9 @@ export function App() {
         <HostModal
           defaultOwner={selfAvatar?.name ?? nameInput ?? "Guest"}
           onClose={() => setShowHostModal(false)}
+          onRegisterPairing={(payload) =>
+            clientRef.current?.send({ type: "register_pairing_link", ...payload })
+          }
           onRegisterDirect={(payload) =>
             clientRef.current?.send({ type: "register_direct_host", ...payload })
           }

@@ -9,6 +9,7 @@ import {
   type ClientMessage,
   type ServerMessage,
 } from "@t3-office/protocol";
+import { parsePairingLink, resolveT3Credentials } from "@t3-office/t3-bridge";
 import { HostRegistry } from "./hostRegistry.ts";
 import { OfficeState } from "./officeState.ts";
 import { TunnelHub } from "./tunnelHub.ts";
@@ -480,6 +481,34 @@ export async function startOfficeServer(
         sendTo(ws, {
           type: "error",
           message: err instanceof Error ? err.message : "TTS synthesis failed",
+        });
+      }
+      return;
+    }
+
+    if (msg.type === "register_pairing_link") {
+      try {
+        const parsed = parsePairingLink(msg.pairingInput);
+        const creds = await resolveT3Credentials({
+          baseUrl: parsed.baseUrl,
+          rawToken: parsed.rawToken,
+          clientLabel: `T3 Office (${msg.ownerName})`,
+        });
+        const label =
+          msg.name && msg.name.trim().length > 0
+            ? msg.name.trim()
+            : (creds.suggestedName ?? `${msg.ownerName}'s T3`);
+        const hostId = hosts.registerDirectHost({
+          name: label,
+          baseUrl: creds.baseUrl,
+          token: creds.accessToken,
+          ownerName: msg.ownerName,
+        });
+        await hosts.refreshHost(hostId);
+      } catch (err) {
+        sendTo(ws, {
+          type: "error",
+          message: err instanceof Error ? err.message : "Failed to connect T3 pairing link",
         });
       }
       return;

@@ -37,6 +37,32 @@ async function startFakeT3Server(label: string, token: string): Promise<FakeT3Se
   ];
 
   const server = http.createServer((req, res) => {
+    const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+
+    if (url.pathname === "/oauth/token" && req.method === "POST") {
+      const chunks: Buffer[] = [];
+      req.on("data", (c) => chunks.push(c as Buffer));
+      req.on("end", () => {
+        const params = new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
+        if (params.get("subject_token") === `pair-${label}`) {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(
+            JSON.stringify({
+              access_token: token,
+              issued_token_type: "urn:ietf:params:oauth:token-type:access_token",
+              token_type: "Bearer",
+              expires_in: 3600,
+              scope: "orchestration:read orchestration:operate",
+            }),
+          );
+          return;
+        }
+        res.writeHead(401, { "Content-Type": "text/plain" });
+        res.end("Invalid bootstrap token");
+      });
+      return;
+    }
+
     const auth = req.headers.authorization;
     if (auth !== `Bearer ${token}`) {
       res.writeHead(401, { "Content-Type": "text/plain" });
@@ -44,7 +70,11 @@ async function startFakeT3Server(label: string, token: string): Promise<FakeT3Se
       return;
     }
 
-    const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+    if (url.pathname === "/.well-known/t3/environment") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ label: `${label} Auto-Detected T3` }));
+      return;
+    }
 
     if (url.pathname === "/api/voice/status") {
       res.writeHead(200, { "Content-Type": "application/json" });
@@ -394,5 +424,19 @@ describe("t3-office end-to-end integration", () => {
     expect(finalTranscript.committed).toBe("beta transcript (3200B)");
     expect(hostB.receivedVoiceBytes()).toBe(3200);
     expect(hostA.receivedVoiceBytes()).toBe(0);
+
+    const hostC = await startFakeT3Server("gamma", "secret-c");
+    cleanups.push(() => hostC.close());
+
+    alice.send({
+      type: "register_pairing_link",
+      pairingInput: `http://127.0.0.1:${hostC.port}/pair#token=pair-gamma`,
+      ownerName: "Alice",
+    });
+    const pairedSync = await alice.waitFor(
+      "state_sync",
+      (m) => m.hosts.some((h) => h.name === "gamma Auto-Detected T3" && h.connected),
+    );
+    expect(pairedSync.hosts.some((h) => h.name === "gamma Auto-Detected T3")).toBe(true);
   });
 });
