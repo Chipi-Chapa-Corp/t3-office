@@ -7,30 +7,70 @@ import {
   type T3HostAdapter,
   type T3Transport,
 } from "@t3-office/t3-bridge";
-import type { HostStore, PersistedDirectHost } from "./hostStore.ts";
+import type { HostStore, PersistedDirectHost, PersistedPinnedThread } from "./hostStore.ts";
 
 export class HostRegistry {
   readonly #adapters = new Map<string, T3HostAdapter>();
   readonly #directConfigs = new Map<string, PersistedDirectHost>();
+  readonly #pinnedKeys = new Set<string>();
   readonly #summaries = new Map<string, T3HostSummary>();
   readonly #threadsByHost = new Map<string, T3ThreadSummary[]>();
   readonly #listeners = new Set<() => void>();
   readonly #store: HostStore | null;
+  readonly #pinAllByDefault: boolean;
   #lastSnapshotDigest = "";
   #refreshTimer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(store: HostStore | null = null) {
+  constructor(store: HostStore | null = null, options?: { pinAllByDefault?: boolean }) {
     this.#store = store;
+    this.#pinAllByDefault = options?.pinAllByDefault ?? false;
     if (store) {
-      for (const saved of store.load()) {
+      const data = store.load();
+      for (const saved of data.hosts) {
         this.#addDirectInternal(saved);
+      }
+      for (const pin of data.pinnedThreads) {
+        this.#pinnedKeys.add(`${pin.hostId}:${pin.threadId}`);
       }
     }
   }
 
   #persist(): void {
     if (!this.#store) return;
-    this.#store.save(Array.from(this.#directConfigs.values()));
+    const pinnedThreads: PersistedPinnedThread[] = [];
+    for (const key of this.#pinnedKeys) {
+      const sep = key.indexOf(":");
+      if (sep !== -1) {
+        pinnedThreads.push({
+          hostId: key.slice(0, sep),
+          threadId: key.slice(sep + 1),
+        });
+      }
+    }
+    this.#store.save({
+      hosts: Array.from(this.#directConfigs.values()),
+      pinnedThreads,
+    });
+  }
+
+  pinThread(hostId: string, threadId: string): void {
+    const key = `${hostId}:${threadId}`;
+    if (this.#pinnedKeys.has(key)) return;
+    this.#pinnedKeys.add(key);
+    this.#persist();
+    this.#emitChangeIfNeeded();
+  }
+
+  unpinThread(hostId: string, threadId: string): void {
+    const key = `${hostId}:${threadId}`;
+    if (!this.#pinnedKeys.delete(key)) return;
+    this.#persist();
+    this.#emitChangeIfNeeded();
+  }
+
+  isThreadPinned(hostId: string, threadId: string): boolean {
+    if (this.#pinAllByDefault) return true;
+    return this.#pinnedKeys.has(`${hostId}:${threadId}`);
   }
 
   #addDirectInternal(cfg: PersistedDirectHost): void {
@@ -53,6 +93,7 @@ export class HostRegistry {
   #emitChangeIfNeeded(): void {
     const digest = JSON.stringify({
       summaries: Array.from(this.#summaries.values()),
+      pinned: Array.from(this.#pinnedKeys).sort(),
       threads: this.getAllThreads(),
     });
     if (digest === this.#lastSnapshotDigest) {
@@ -144,6 +185,19 @@ export class HostRegistry {
       }
     }
     return all;
+  }
+
+  getVisibleThreads(): T3ThreadSummary[] {
+    if (this.#pinAllByDefault) {
+      return this.getAllThreads();
+    }
+    const visible: T3ThreadSummary[] = [];
+    for (const thread of this.getAllThreads()) {
+      if (this.#pinnedKeys.has(`${thread.hostId}:${thread.id}`)) {
+        visible.push(thread);
+      }
+    }
+    return visible;
   }
 
   resolveVoiceHost(preferredHostId: string | null, fallbackHostId: string | null): T3HostAdapter | null {

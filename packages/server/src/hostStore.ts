@@ -11,11 +11,23 @@ const PersistedHostSchema = z.object({
   mcpToken: z.string().nullable(),
 });
 
+const PersistedPinSchema = z.object({
+  hostId: z.string().min(1),
+  threadId: z.string().min(1),
+});
+
 const PersistedStateSchema = z.object({
   hosts: z.array(PersistedHostSchema),
+  pinnedThreads: z.array(PersistedPinSchema).optional(),
 });
 
 export type PersistedDirectHost = z.infer<typeof PersistedHostSchema>;
+export type PersistedPinnedThread = z.infer<typeof PersistedPinSchema>;
+
+export interface PersistedOfficeData {
+  readonly hosts: PersistedDirectHost[];
+  readonly pinnedThreads: PersistedPinnedThread[];
+}
 
 export class HostStore {
   readonly #filePath: string;
@@ -24,24 +36,30 @@ export class HostStore {
     this.#filePath = filePath;
   }
 
-  load(): PersistedDirectHost[] {
+  load(): PersistedOfficeData {
     if (!fs.existsSync(this.#filePath)) {
-      return [];
+      return { hosts: [], pinnedThreads: [] };
     }
     try {
       const raw = JSON.parse(fs.readFileSync(this.#filePath, "utf8")) as unknown;
       const parsed = PersistedStateSchema.safeParse(raw);
-      return parsed.success ? parsed.data.hosts : [];
+      if (!parsed.success) {
+        return { hosts: [], pinnedThreads: [] };
+      }
+      return {
+        hosts: parsed.data.hosts,
+        pinnedThreads: parsed.data.pinnedThreads ?? [],
+      };
     } catch {
-      return [];
+      return { hosts: [], pinnedThreads: [] };
     }
   }
 
-  save(hosts: readonly PersistedDirectHost[]): void {
+  save(data: PersistedOfficeData): void {
     const dir = path.dirname(this.#filePath);
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const tmp = `${this.#filePath}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify({ hosts }, null, 2), { mode: 0o600 });
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
     fs.renameSync(tmp, this.#filePath);
   }
 }

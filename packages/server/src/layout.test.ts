@@ -109,7 +109,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
   it("keeps room positions permanently locked even when thread polling order reverses", () => {
     let order = [...sampleThreads];
     const fakeRegistry = {
-      getAllThreads: () => order,
+      getVisibleThreads: () => order,
     } as unknown as HostRegistry;
 
     const office = new OfficeState(fakeRegistry);

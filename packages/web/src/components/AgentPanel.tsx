@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Cpu, FileText, Users, Volume2, X } from "lucide-react";
+import { Cpu, FileText, PinOff, Users, Volume2, X } from "lucide-react";
 import type {
   AvatarState,
   OfficeZone,
@@ -16,6 +16,7 @@ export interface AgentPanelProps {
   readonly loadingMessages: boolean;
   readonly onReadAloud: (hostId: string, text: string) => void;
   readonly onStepOut: () => void;
+  readonly onUnpinRoom: (hostId: string, threadId: string) => void;
   readonly children: React.ReactNode;
 }
 
@@ -28,6 +29,7 @@ export function AgentPanel(props: AgentPanelProps) {
     loadingMessages,
     onReadAloud,
     onStepOut,
+    onUnpinRoom,
     children,
   } = props;
 
@@ -62,6 +64,15 @@ export function AgentPanel(props: AgentPanelProps) {
           <span className="pill active">
             <Users size={12} /> {occupants.length}
           </span>
+          {activeZone.hostId && activeZone.threadId && (
+            <button
+              className="btn"
+              onClick={() => onUnpinRoom(activeZone.hostId!, activeZone.threadId!)}
+              title="Remove room from office floor"
+            >
+              <PinOff size={14} />
+            </button>
+          )}
           <button className="btn" onClick={onStepOut} title="Step back to hallway">
             <X size={14} />
           </button>

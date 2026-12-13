@@ -168,6 +168,16 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("refresh_hosts"),
   }),
+  z.object({
+    type: z.literal("pin_thread"),
+    hostId: z.string(),
+    threadId: z.string(),
+  }),
+  z.object({
+    type: z.literal("unpin_thread"),
+    hostId: z.string(),
+    threadId: z.string(),
+  }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 
@@ -180,6 +190,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     avatars: z.array(AvatarStateSchema),
     hosts: z.array(T3HostSummarySchema),
     threads: z.array(T3ThreadSummarySchema),
+    availableThreads: z.array(T3ThreadSummarySchema),
   }),
   z.object({
     type: z.literal("state_sync"),
@@ -187,6 +198,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     avatars: z.array(AvatarStateSchema),
     hosts: z.array(T3HostSummarySchema),
     threads: z.array(T3ThreadSummarySchema),
+    availableThreads: z.array(T3ThreadSummarySchema),
   }),
   z.object({
     type: z.literal("avatar_updated"),

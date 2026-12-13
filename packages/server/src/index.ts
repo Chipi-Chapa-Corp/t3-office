@@ -22,6 +22,7 @@ export interface OfficeServerOptions {
   readonly host?: string;
   readonly roomName?: string;
   readonly demoMode?: boolean;
+  readonly pinAllByDefault?: boolean;
   readonly tunnelSecret?: string;
   readonly initialT3Url?: string;
   readonly initialT3Token?: string;
@@ -59,7 +60,10 @@ export async function startOfficeServer(
   options: OfficeServerOptions,
 ): Promise<RunningOfficeServer> {
   const roomName = options.roomName ?? "T3 Office";
-  const hosts = new HostRegistry(options.stateFile ? new HostStore(options.stateFile) : null);
+  const hosts = new HostRegistry(
+    options.stateFile ? new HostStore(options.stateFile) : null,
+    { pinAllByDefault: options.pinAllByDefault ?? Boolean(options.demoMode) },
+  );
   const office = new OfficeState(hosts);
   const voiceRouter = new VoiceRouter(hosts);
   const clients = new Map<string, WebSocket>();
@@ -134,7 +138,8 @@ export async function startOfficeServer(
       layout,
       avatars: office.getAvatars(),
       hosts: hosts.getHostSummaries(),
-      threads: hosts.getAllThreads(),
+      threads: hosts.getVisibleThreads(),
+      availableThreads: hosts.getAllThreads(),
     });
   }
 
@@ -369,7 +374,8 @@ export async function startOfficeServer(
         layout: office.getLayout(),
         avatars: office.getAvatars(),
         hosts: hosts.getHostSummaries(),
-        threads: hosts.getAllThreads(),
+        threads: hosts.getVisibleThreads(),
+        availableThreads: hosts.getAllThreads(),
       });
       broadcast({ type: "avatar_updated", avatar });
       return;
@@ -510,7 +516,22 @@ export async function startOfficeServer(
           scratch: msg.scratch,
           worktree: msg.worktree,
         });
+        hosts.pinThread(msg.hostId, threadId);
         await hosts.refreshHost(msg.hostId);
+        const createdRoom = office
+          .getLayout()
+          .rooms.find((r) => r.hostId === msg.hostId && r.threadId === threadId);
+        if (createdRoom) {
+          const moved = office.moveAvatar(
+            clientId,
+            Math.round(createdRoom.rect.x + createdRoom.rect.w / 2),
+            Math.round(createdRoom.rect.y + createdRoom.rect.h / 2),
+            "up",
+          );
+          if (moved) {
+            broadcast({ type: "avatar_updated", avatar: moved });
+          }
+        }
         broadcast({
           type: "thread_created",
           hostId: msg.hostId,
@@ -618,6 +639,16 @@ export async function startOfficeServer(
 
     if (msg.type === "refresh_hosts") {
       await hosts.refreshAll();
+      return;
+    }
+
+    if (msg.type === "pin_thread") {
+      hosts.pinThread(msg.hostId, msg.threadId);
+      return;
+    }
+
+    if (msg.type === "unpin_thread") {
+      hosts.unpinThread(msg.hostId, msg.threadId);
     }
   }
 

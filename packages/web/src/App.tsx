@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Compass, Plus, Radio, RefreshCw, Server, Users } from "lucide-react";
+import { Check, FolderPlus, Plus, Radio, RefreshCw, Search, Server, Sparkles, Users } from "lucide-react";
 import type {
   AvatarState,
   Facing,
@@ -23,13 +23,13 @@ import { RoomClient } from "./lib/roomClient.ts";
 const EMPTY_LAYOUT: OfficeLayout = {
   width: 1240,
   height: 920,
-  hallwayRect: { x: 64, y: 410, w: 960, h: 136 },
+  hallwayRect: { x: 72, y: 396, w: 828, h: 148 },
   rooms: [],
   zones: [],
   newRoomDoor: {
     id: "action:new-room",
     kind: "new_room_door",
-    rect: { x: 1048, y: 426, w: 132, h: 104 },
+    rect: { x: 928, y: 414, w: 142, h: 112 },
     roomId: null,
     hostId: null,
     threadId: null,
@@ -45,6 +45,12 @@ const EMPTY_LAYOUT: OfficeLayout = {
 };
 
 const identityProvider = new BrowserIdentityProvider();
+const STORAGE_PROJECT_KEY = "t3-office:default-project";
+
+function deriveRoomTitle(text: string): string {
+  const firstLine = text.split(/\r?\n/).find((l) => l.trim().length > 0)?.trim() ?? "New Thread";
+  return firstLine.length > 52 ? `${firstLine.slice(0, 51)}…` : firstLine;
+}
 
 export function App() {
   const [connected, setConnected] = useState(false);
@@ -57,6 +63,7 @@ export function App() {
   const [avatars, setAvatars] = useState<AvatarState[]>([]);
   const [hosts, setHosts] = useState<T3HostSummary[]>([]);
   const [threads, setThreads] = useState<T3ThreadSummary[]>([]);
+  const [availableThreads, setAvailableThreads] = useState<T3ThreadSummary[]>([]);
   const [messagesByKey, setMessagesByKey] = useState<Record<string, T3Message[]>>({});
   const [loadingThreadKey, setLoadingThreadKey] = useState<string | null>(null);
 
@@ -67,7 +74,13 @@ export function App() {
   const [smokePuffs, setSmokePuffs] = useState<SmokePuffEvent[]>([]);
   const [showHostModal, setShowHostModal] = useState(false);
   const [showNewThreadModal, setShowNewThreadModal] = useState(false);
-  const [showJumpMenu, setShowJumpMenu] = useState(false);
+  const [showAddThreadMenu, setShowAddThreadMenu] = useState(false);
+  const [threadFilter, setThreadFilter] = useState("");
+  const [quickHostId, setQuickHostId] = useState<string>("");
+  const [quickProjectId, setQuickProjectId] = useState<string>(
+    () => localStorage.getItem(STORAGE_PROJECT_KEY) ?? "",
+  );
+  const [quickWorktree, setQuickWorktree] = useState(false);
   const [errorToast, setErrorToast] = useState<string | null>(null);
 
   const clientRef = useRef<RoomClient | null>(null);
@@ -90,6 +103,21 @@ export function App() {
       }
     });
   }, []);
+
+  useEffect(() => {
+    const connectedHosts = hosts.filter((h) => h.connected);
+    if (connectedHosts.length === 0) return;
+    if (!connectedHosts.some((h) => h.id === quickHostId)) {
+      const first = connectedHosts[0]!;
+      setQuickHostId(first.id);
+      if (
+        first.projects.length > 0 &&
+        !first.projects.some((p) => p.id === quickProjectId)
+      ) {
+        setQuickProjectId(first.projects[0]!.id);
+      }
+    }
+  }, [hosts, quickHostId, quickProjectId]);
 
   useEffect(() => {
     const client = new RoomClient({
@@ -117,6 +145,7 @@ export function App() {
           setAvatars(msg.avatars);
           setHosts(msg.hosts);
           setThreads(msg.threads);
+          setAvailableThreads(msg.availableThreads);
           setJoined(true);
           return;
         }
@@ -125,6 +154,7 @@ export function App() {
           setAvatars(msg.avatars);
           setHosts(msg.hosts);
           setThreads(msg.threads);
+          setAvailableThreads(msg.availableThreads);
           return;
         }
         if (msg.type === "avatar_updated") {
@@ -255,15 +285,22 @@ export function App() {
     clientRef.current?.send({ type: "smoke_state", inhaling, intensity });
   }, []);
 
+  const selectedQuickHost =
+    hosts.find((h) => h.id === quickHostId && h.connected) ??
+    hosts.find((h) => h.connected) ??
+    null;
+
   const handleStartVoice = useCallback(() => {
-    if (recording || !isInAgentZone || !activeZone) return;
+    if (recording) return;
+    const voiceHostId = isInAgentZone ? activeZone.hostId : selectedQuickHost?.id ?? null;
+    if (!voiceHostId) return;
     pttWantedRef.current = true;
     voiceBaseDraftRef.current = draft;
     setRecording(true);
     clientRef.current?.send({
       type: "voice_start",
-      zoneId: activeZone.id,
-      hostId: activeZone.hostId,
+      zoneId: isInAgentZone ? activeZone.id : null,
+      hostId: voiceHostId,
     });
     void startBrowserMicCapture((pcm16) => {
       clientRef.current?.sendAudioChunk(pcm16);
@@ -281,7 +318,7 @@ export function App() {
         clientRef.current?.send({ type: "voice_stop" });
         showError(err instanceof Error ? err.message : "Microphone access denied");
       });
-  }, [recording, isInAgentZone, activeZone, draft, showError]);
+  }, [recording, isInAgentZone, activeZone, selectedQuickHost, draft, showError]);
 
   const handleStopVoice = useCallback(() => {
     if (!recording && !pttWantedRef.current) return;
@@ -293,28 +330,45 @@ export function App() {
 
   const handleSendMessage = useCallback(
     (text: string, mode: T3SendMode, attachments: UploadAttachmentInput[]) => {
-      if (!activeZone?.hostId || !activeZone?.targetThreadId) return;
-      const finalText =
-        activeZone.kind === "cubicle" && !activeZone.writable
-          ? `(regarding subagent ${activeZone.label}) ${text}`
-          : text;
+      if (isInAgentZone && activeZone.hostId && activeZone.targetThreadId) {
+        const finalText =
+          activeZone.kind === "cubicle" && !activeZone.writable
+            ? `(regarding subagent ${activeZone.label}) ${text}`
+            : text;
+        clientRef.current?.send({
+          type: "send_message",
+          hostId: activeZone.hostId,
+          threadId: activeZone.targetThreadId,
+          text: finalText,
+          mode,
+          attachments: attachments.length > 0 ? attachments : undefined,
+        });
+        return;
+      }
+
+      if (!selectedQuickHost) return;
+      const projectId =
+        quickProjectId === "__scratch__"
+          ? null
+          : quickProjectId || selectedQuickHost.projects[0]?.id || null;
       clientRef.current?.send({
-        type: "send_message",
-        hostId: activeZone.hostId,
-        threadId: activeZone.targetThreadId,
-        text: finalText,
-        mode,
-        attachments: attachments.length > 0 ? attachments : undefined,
+        type: "launch_thread",
+        hostId: selectedQuickHost.id,
+        projectId,
+        title: deriveRoomTitle(text),
+        message: text,
+        scratch: quickProjectId === "__scratch__" || !projectId,
+        worktree: quickWorktree,
       });
     },
-    [activeZone],
+    [isInAgentZone, activeZone, selectedQuickHost, quickProjectId, quickWorktree],
   );
 
   const handleWalkToZone = useCallback((zone: OfficeZone) => {
-    setShowJumpMenu(false);
+    setShowAddThreadMenu(false);
     setWalkTarget({
       x: Math.round(zone.rect.x + zone.rect.w / 2),
-      y: Math.round(zone.rect.y + zone.rect.h - 14),
+      y: Math.round(zone.rect.y + zone.rect.h - 16),
     });
   }, []);
 
@@ -325,9 +379,25 @@ export function App() {
     });
   }, [layout.hallwayRect]);
 
+  const pinnedSet = useMemo(
+    () => new Set(threads.map((t) => `${t.hostId}:${t.id}`)),
+    [threads],
+  );
+
+  const filteredAvailable = useMemo(() => {
+    const q = threadFilter.trim().toLowerCase();
+    if (!q) return availableThreads;
+    return availableThreads.filter(
+      (t) =>
+        t.title.toLowerCase().includes(q) ||
+        t.projectName.toLowerCase().includes(q) ||
+        (t.branch?.toLowerCase().includes(q) ?? false),
+    );
+  }, [availableThreads, threadFilter]);
+
   const personalHost = hosts.find((h) => h.id === selfAvatar?.personalT3HostId) ?? null;
   const zoneHost = hosts.find((h) => h.id === activeZone?.hostId) ?? null;
-  const effectiveSttHost = personalHost ?? zoneHost ?? hosts[0] ?? null;
+  const effectiveSttHost = personalHost ?? zoneHost ?? selectedQuickHost ?? hosts[0] ?? null;
   const sttLabel = effectiveSttHost
     ? `Voice: ${effectiveSttHost.name} (${personalHost ? "Your T3" : "Room T3"} /ws/voice)`
     : "Connect a T3 host for voice";
@@ -346,7 +416,7 @@ export function App() {
           </div>
           <span className={`pill ${isInAgentZone ? "active" : ""}`}>
             <Radio size={12} />
-            {isInAgentZone ? activeZone.label : "Hallway"}
+            {isInAgentZone ? activeZone.label : "Hallway · New Room"}
           </span>
           <span className="pill">
             <Users size={12} /> {avatars.length}
@@ -354,28 +424,51 @@ export function App() {
         </div>
 
         <div className="topbar-right">
-          {threads.length > 0 && (
+          {availableThreads.length > 0 && (
             <div style={{ position: "relative" }}>
-              <button className="btn" onClick={() => setShowJumpMenu((v) => !v)}>
-                <Compass size={14} /> Rooms ({threads.length})
+              <button className="btn" onClick={() => setShowAddThreadMenu((v) => !v)}>
+                <FolderPlus size={14} /> Add Threads ({threads.length}/{availableThreads.length})
               </button>
-              {showJumpMenu && (
-                <div className="jump-popover">
-                  {layout.zones
-                    .filter((z) => z.kind === "main_desk" || z.kind === "cubicle")
-                    .map((zone) => (
-                      <button
-                        key={zone.id}
-                        className="jump-row"
-                        onClick={() => handleWalkToZone(zone)}
-                      >
-                        <span>
-                          {zone.kind === "cubicle" ? "↳ " : ""}
-                          {zone.label}
-                        </span>
-                        <span className="jump-meta">{zone.status ?? "idle"}</span>
-                      </button>
-                    ))}
+              {showAddThreadMenu && (
+                <div className="jump-popover thread-picker">
+                  <div className="picker-search">
+                    <Search size={13} style={{ color: "var(--text-muted)" }} />
+                    <input
+                      value={threadFilter}
+                      onChange={(e) => setThreadFilter(e.target.value)}
+                      placeholder="Filter existing T3 threads…"
+                      autoFocus
+                    />
+                  </div>
+                  <div className="picker-list">
+                    {filteredAvailable.map((t) => {
+                      const key = `${t.hostId}:${t.id}`;
+                      const pinned = pinnedSet.has(key);
+                      return (
+                        <button
+                          key={key}
+                          className={`jump-row ${pinned ? "is-pinned" : ""}`}
+                          onClick={() => {
+                            clientRef.current?.send({
+                              type: pinned ? "unpin_thread" : "pin_thread",
+                              hostId: t.hostId,
+                              threadId: t.id,
+                            });
+                          }}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <div className="picker-title">{t.title}</div>
+                            <div className="jump-meta">
+                              {t.projectName} · {t.status}
+                            </div>
+                          </div>
+                          <span className={`pill ${pinned ? "live" : ""}`}>
+                            {pinned ? <Check size={11} /> : <Plus size={11} />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>
@@ -413,12 +506,6 @@ export function App() {
           <button className="btn" onClick={() => setShowHostModal(true)}>
             <Server size={14} /> Connect T3{hosts.length > 0 ? ` (${hosts.length})` : ""}
           </button>
-
-          {hosts.some((h) => h.connected) && (
-            <button className="btn primary" onClick={() => setShowNewThreadModal(true)}>
-              <Plus size={14} /> New Room
-            </button>
-          )}
         </div>
       </header>
 
@@ -465,7 +552,7 @@ export function App() {
               )}
               <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.45 }}>
                 In T3 Code open <strong>Settings → Sharing &amp; access → Pair another device</strong>{" "}
-                and paste the pairing link here — your threads &amp; subagents will spawn as rooms.
+                and paste the pairing link here.
               </div>
               <div style={{ display: "flex", gap: 8 }}>
                 <input
@@ -483,7 +570,7 @@ export function App() {
           )}
         </div>
 
-        {isInAgentZone && activeZone && (
+        {isInAgentZone && activeZone ? (
           <AgentPanel
             activeZone={activeZone}
             host={zoneHost}
@@ -494,6 +581,10 @@ export function App() {
               clientRef.current?.send({ type: "request_tts", hostId, text })
             }
             onStepOut={handleStepOut}
+            onUnpinRoom={(hostId, threadId) => {
+              clientRef.current?.send({ type: "unpin_thread", hostId, threadId });
+              handleStepOut();
+            }}
           >
             <ComposerBar
               draft={draft}
@@ -507,6 +598,111 @@ export function App() {
               onSend={handleSendMessage}
             />
           </AgentPanel>
+        ) : (
+          <aside className="drawer">
+            <div className="drawer-header">
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <Sparkles size={14} style={{ color: "#34d399" }} />
+                  <h2 className="drawer-title">New Room</h2>
+                </div>
+                <div className="drawer-subtitle">
+                  Type or dictate below to spawn a fresh T3 thread &amp; room
+                </div>
+              </div>
+            </div>
+
+            <div className="drawer-body">
+              {selectedQuickHost ? (
+                <div className="quick-launch-opts">
+                  {hosts.filter((h) => h.connected).length > 1 && (
+                    <div className="field">
+                      <label>Host</label>
+                      <select
+                        className="input"
+                        value={selectedQuickHost.id}
+                        onChange={(e) => setQuickHostId(e.target.value)}
+                      >
+                        {hosts
+                          .filter((h) => h.connected)
+                          .map((h) => (
+                            <option key={h.id} value={h.id}>
+                              {h.name} ({h.ownerName})
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="field">
+                    <label>Project</label>
+                    <select
+                      className="input"
+                      value={quickProjectId || selectedQuickHost.projects[0]?.id || "__scratch__"}
+                      onChange={(e) => {
+                        setQuickProjectId(e.target.value);
+                        localStorage.setItem(STORAGE_PROJECT_KEY, e.target.value);
+                      }}
+                    >
+                      {selectedQuickHost.projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                      <option value="__scratch__">Scratch folder</option>
+                    </select>
+                  </div>
+
+                  <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text-muted)", cursor: "pointer" }}>
+                    <input
+                      type="checkbox"
+                      checked={quickWorktree}
+                      disabled={quickProjectId === "__scratch__"}
+                      onChange={(e) => setQuickWorktree(e.target.checked)}
+                    />
+                    Start in isolated Git worktree
+                  </label>
+                </div>
+              ) : (
+                <div style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.5 }}>
+                  Connect a T3 Code host to launch rooms or add existing threads to the floor.
+                </div>
+              )}
+
+              {threads.length > 0 && (
+                <div className="pinned-rooms-section">
+                  <div className="section-label">Active Rooms ({threads.length})</div>
+                  {layout.zones
+                    .filter((z) => z.kind === "main_desk" || z.kind === "cubicle")
+                    .map((zone) => (
+                      <button
+                        key={zone.id}
+                        className="jump-row"
+                        onClick={() => handleWalkToZone(zone)}
+                      >
+                        <span className="picker-title">
+                          {zone.kind === "cubicle" ? "↳ " : ""}
+                          {zone.label}
+                        </span>
+                        <span className="jump-meta">{zone.status ?? "idle"}</span>
+                      </button>
+                    ))}
+                </div>
+              )}
+            </div>
+
+            <ComposerBar
+              draft={draft}
+              tentativeVoice={tentativeVoice}
+              recording={recording}
+              sttLabel={sttLabel}
+              disabled={!selectedQuickHost}
+              onChangeDraft={setDraft}
+              onStartVoice={handleStartVoice}
+              onStopVoice={handleStopVoice}
+              onSend={handleSendMessage}
+            />
+          </aside>
         )}
       </main>
 

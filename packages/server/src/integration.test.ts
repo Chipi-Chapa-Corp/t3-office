@@ -417,8 +417,16 @@ describe("t3-office end-to-end integration", () => {
     const welcomeA = await alice.waitFor("welcome");
 
     expect(welcomeA.hosts).toHaveLength(1);
-    expect(welcomeA.threads).toHaveLength(1);
-    expect(welcomeA.layout.zones.some((z) => z.kind === "cubicle")).toBe(true);
+    expect(welcomeA.threads).toHaveLength(0);
+    expect(welcomeA.availableThreads).toHaveLength(1);
+
+    const alphaHostId = welcomeA.hosts[0]!.id;
+    alice.send({ type: "pin_thread", hostId: alphaHostId, threadId: "alpha-main" });
+    const pinnedSync = await alice.waitFor(
+      "state_sync",
+      (m) => m.threads.some((t) => t.id === "alpha-main"),
+    );
+    expect(pinnedSync.layout.zones.some((z) => z.kind === "cubicle")).toBe(true);
 
     const connector = new T3OfficeConnector({
       serverUrl: `ws://127.0.0.1:${office.port}`,

@@ -32,7 +32,7 @@ export class OfficeState {
   }
 
   rebuildLayout(): OfficeLayout {
-    const rawThreads = this.#hosts.getAllThreads();
+    const rawThreads = this.#hosts.getVisibleThreads();
     for (const thread of rawThreads) {
       const key = `${thread.hostId}:${thread.id}`;
       if (!this.#slotByThreadKey.has(key)) {
