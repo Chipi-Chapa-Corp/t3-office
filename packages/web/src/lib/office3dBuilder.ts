@@ -911,19 +911,18 @@ function buildWorkstation(zone: OfficeZone, isMain: boolean): {
   statusBadge.position.set(0, 2.95, seatZ);
   group.add(statusBadge);
 
-  const shortTitle =
-    zone.label.length > (isMain ? 28 : 16)
-      ? `${zone.label.slice(0, isMain ? 27 : 15)}…`
-      : zone.label;
-  const namePlate = createTextSprite(shortTitle, {
-    bg: "rgba(15, 23, 42, 0.88)",
-    border: zone.accentColor,
-    color: "#f8fafc",
-    fontSize: 22,
-    scaleY: isMain ? 0.52 : 0.44,
-  });
-  namePlate.position.set(0, 1.85, deskZ + 0.58);
-  group.add(namePlate);
+  if (!isMain) {
+    const shortTitle = zone.label.length > 16 ? `${zone.label.slice(0, 15)}…` : zone.label;
+    const namePlate = createTextSprite(shortTitle, {
+      bg: "rgba(15, 23, 42, 0.88)",
+      border: zone.accentColor,
+      color: "#f8fafc",
+      fontSize: 22,
+      scaleY: 0.44,
+    });
+    namePlate.position.set(0, 1.85, deskZ + 0.58);
+    group.add(namePlate);
+  }
 
   return {
     group,
@@ -1139,16 +1138,17 @@ export function buildOfficeWorld3D(layout: OfficeLayout): BuiltOfficeWorld {
     root.add(p2);
 
     const shelf = createBookshelf();
-    shelf.position.set(rx + 1.15, 0, doorOnBottom ? rz + rd - 0.45 : rz + 0.45);
+    shelf.position.set(rx + 2.35, 0, doorOnBottom ? rz + rd - 0.45 : rz + 0.45);
     shelf.rotation.y = doorOnBottom ? Math.PI : 0;
     root.add(shelf);
 
-    const sign = createTextSprite(room.projectName.toUpperCase(), {
+    const doorTitle = room.title.length > 34 ? `${room.title.slice(0, 33)}…` : room.title;
+    const sign = createTextSprite(doorTitle, {
       bg: "rgba(15, 23, 42, 0.92)",
       border: "#64748b",
-      color: "#e2e8f0",
-      fontSize: 20,
-      scaleY: 0.44,
+      color: "#f8fafc",
+      fontSize: 22,
+      scaleY: 0.5,
     });
     sign.position.set(
       toWorldX(room.doorRect.x + room.doorRect.w / 2),
