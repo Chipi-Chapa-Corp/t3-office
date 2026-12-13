@@ -1,39 +1,35 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Armchair,
   Check,
   FolderPlus,
-  Plus,
-  Radio,
-  RefreshCw,
   RotateCw,
   Search,
-  Server,
   Sparkles,
   Trash2,
   Users,
 } from "lucide-react";
-import type {
-  Facing,
-  FurnitureKind,
-  OfficeLayout,
-  OfficeZone,
-  PlacedFurniture,
-  T3ActivityItem,
-  T3HostSummary,
-  T3Message,
-  T3SendMode,
-  T3ThreadStatus,
-  T3ThreadSummary,
-  UploadAttachmentInput,
+import {
+  colorForUser,
+  type Facing,
+  type FurnitureKind,
+  type OfficeLayout,
+  type OfficeZone,
+  type PlacedFurniture,
+  type T3ActivityItem,
+  type T3HostSummary,
+  type T3Message,
+  type T3SendMode,
+  type T3ThreadStatus,
+  type T3ThreadSummary,
+  type UploadAttachmentInput,
 } from "@t3-office/protocol";
 import { AgentPanel } from "./components/AgentPanel.tsx";
 import { ComposerBar } from "./components/ComposerBar.tsx";
 import { HostModal } from "./components/HostModal.tsx";
-import { NewThreadModal } from "./components/NewThreadModal.tsx";
 import { OfficeScene3D, type SmokePuffEvent } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
-import { FURNITURE_CATALOG } from "./lib/furniture3d.ts";
+import { FURNITURE_CATALOG, getFurnitureThumbnails } from "./lib/furniture3d.ts";
 import { BrowserIdentityProvider } from "./lib/identity.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { RoomClient } from "./lib/roomClient.ts";
@@ -53,8 +49,8 @@ const EMPTY_LAYOUT: OfficeLayout = {
     threadId: null,
     targetThreadId: null,
     subagentId: null,
-    label: "+ New Room",
-    subtitle: "Launch T3 thread",
+    label: "+ Connect T3",
+    subtitle: "Link T3 Code host",
     status: null,
     writable: false,
     accentColor: "#22c55e",
@@ -64,6 +60,7 @@ const EMPTY_LAYOUT: OfficeLayout = {
 
 const identityProvider = new BrowserIdentityProvider();
 const STORAGE_PROJECT_KEY = "t3-office:default-project";
+const STORAGE_DRAWER_WIDTH_KEY = "t3-office:drawer-width";
 const EMPTY_MESSAGES: readonly T3Message[] = [];
 const EMPTY_ACTIVITY: readonly T3ActivityItem[] = [];
 
@@ -76,9 +73,26 @@ function computeLayoutKey(layout: OfficeLayout): string {
   return JSON.stringify({
     w: layout.width,
     h: layout.height,
-    rooms: layout.rooms.map((r) => [r.id, r.title, r.status, r.rect.x, r.rect.y, r.rect.w, r.rect.h]),
+    rooms: layout.rooms.map((r) => [
+      r.id,
+      r.title,
+      r.status,
+      r.ownerColor,
+      r.rect.x,
+      r.rect.y,
+      r.rect.w,
+      r.rect.h,
+    ]),
     zones: layout.zones.map((z) => [z.id, z.label, z.status, z.rect.x, z.rect.y, z.rect.w, z.rect.h]),
   });
+}
+
+function loadInitialDrawerWidth(): number {
+  const raw = Number(localStorage.getItem(STORAGE_DRAWER_WIDTH_KEY));
+  if (Number.isFinite(raw) && raw >= 320 && raw <= 780) {
+    return raw;
+  }
+  return 440;
 }
 
 export function App() {
@@ -86,10 +100,8 @@ export function App() {
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
   const [nameInput, setNameInput] = useState("");
-  const [quickPairingInput, setQuickPairingInput] = useState("");
   const [selfId, setSelfId] = useState<string | null>(null);
   const [selfActiveZoneId, setSelfActiveZoneId] = useState<string | null>(null);
-  const [selfPersonalT3HostId, setSelfPersonalT3HostId] = useState<string | null>(null);
   const [avatarCount, setAvatarCount] = useState(0);
   const [activeZoneOccupants, setActiveZoneOccupants] = useState(0);
   const [roomName, setRoomName] = useState("T3 Office");
@@ -112,12 +124,15 @@ export function App() {
   const [walkTarget, setWalkTarget] = useState<{ x: number; y: number } | null>(null);
   const [smokePuffs, setSmokePuffs] = useState<SmokePuffEvent[]>([]);
   const [showHostModal, setShowHostModal] = useState(false);
-  const [showNewThreadModal, setShowNewThreadModal] = useState(false);
   const [showAddThreadMenu, setShowAddThreadMenu] = useState(false);
   const [threadFilter, setThreadFilter] = useState("");
   const [buildMode, setBuildMode] = useState(false);
   const [buildTool, setBuildTool] = useState<FurnitureKind | "delete">("sofa");
   const [buildRotation, setBuildRotation] = useState(0);
+  const [furnitureThumbs, setFurnitureThumbs] = useState<Record<FurnitureKind, string> | null>(
+    null,
+  );
+  const [drawerWidth, setDrawerWidth] = useState<number>(loadInitialDrawerWidth);
   const [quickHostId, setQuickHostId] = useState<string>("");
   const [quickProjectId, setQuickProjectId] = useState<string>(
     () => localStorage.getItem(STORAGE_PROJECT_KEY) ?? "",
@@ -127,7 +142,7 @@ export function App() {
 
   const clientRef = useRef<RoomClient | null>(null);
   const micRef = useRef<MicCaptureSession | null>(null);
-  const pttWantedRef = useRef(false);
+  const recordingRef = useRef(false);
   const voiceBaseDraftRef = useRef("");
   const smokeSeqRef = useRef(1);
   const selfIdRef = useRef<string | null>(null);
@@ -152,6 +167,12 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (buildMode && !furnitureThumbs) {
+      setFurnitureThumbs(getFurnitureThumbnails());
+    }
+  }, [buildMode, furnitureThumbs]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setBuildMode(false);
@@ -168,45 +189,39 @@ export function App() {
     if (!connectedHosts.some((h) => h.id === quickHostId)) {
       const first = connectedHosts[0]!;
       setQuickHostId(first.id);
-      if (first.projects.length > 0 && !first.projects.some((p) => p.id === quickProjectId)) {
-        setQuickProjectId(first.projects[0]!.id);
+      if (
+        !quickProjectId ||
+        (quickProjectId !== "__scratch__" && !first.projects.some((p) => p.id === quickProjectId))
+      ) {
+        setQuickProjectId(first.projects[0]?.id ?? "__scratch__");
       }
     }
   }, [hosts, quickHostId, quickProjectId]);
 
   useEffect(() => {
     const syncUiFromAvatarStore = () => {
-      const count = avatarStore.size();
-      setAvatarCount((prev) => (prev === count ? prev : count));
       const sid = selfIdRef.current;
       const self = sid ? avatarStore.get(sid) : null;
       const nextZone = self?.activeZoneId ?? null;
       if (nextZone !== selfZoneRef.current) {
         selfZoneRef.current = nextZone;
-        setSelfActiveZoneId(nextZone);
+        startTransition(() => {
+          setSelfActiveZoneId(nextZone);
+        });
       }
-      const nextPersonal = self?.personalT3HostId ?? null;
-      setSelfPersonalT3HostId((prev) => (prev === nextPersonal ? prev : nextPersonal));
+      const count = avatarStore.size();
+      setAvatarCount((prev) => (prev === count ? prev : count));
       const occ = nextZone ? avatarStore.countInZone(nextZone) : 0;
       setActiveZoneOccupants((prev) => (prev === occ ? prev : occ));
     };
 
     const client = new RoomClient({
-      onOpen: () => {
-        setConnected(true);
-        void identityProvider.resolveIdentity().then((id) => {
-          if (id.displayName.length > 0) {
-            client.send({
-              type: "join",
-              name: id.displayName,
-              voiceSource: id.voiceSource,
-              externalUserId: id.externalUserId,
-            });
-          }
-        });
-      },
+      onOpen: () => setConnected(true),
       onClose: () => {
         setConnected(false);
+        setJoined(false);
+        recordingRef.current = false;
+        setRecording(false);
       },
       onMessage: (msg) => {
         if (msg.type === "welcome") {
@@ -284,6 +299,7 @@ export function App() {
         if (msg.type === "voice_transcript") {
           if (msg.error) {
             showError(msg.error);
+            recordingRef.current = false;
             setRecording(false);
             setTentativeVoice("");
             return;
@@ -293,6 +309,7 @@ export function App() {
             const added = msg.committed.trim();
             setDraft(base.length > 0 && added.length > 0 ? `${base} ${added}` : base || added);
             setTentativeVoice("");
+            recordingRef.current = false;
             setRecording(false);
           } else {
             const base = voiceBaseDraftRef.current.trim();
@@ -360,26 +377,23 @@ export function App() {
     e.preventDefault();
     const cleanName = nameInput.trim() || "Guest";
     identityProvider.saveDisplayName(cleanName);
-    const id = await identityProvider.resolveIdentity();
     clientRef.current?.send({
       type: "join",
       name: cleanName,
-      voiceSource: id.voiceSource,
-      externalUserId: id.externalUserId,
+      voiceSource: "browser",
     });
-    if (quickPairingInput.trim().length > 0) {
-      clientRef.current?.send({
-        type: "register_pairing_link",
-        pairingInput: quickPairingInput.trim(),
-        ownerName: cleanName,
-      });
-      setQuickPairingInput("");
-    }
   };
 
   const handleMoveSelf = useCallback((x: number, y: number, facing: Facing) => {
     clientRef.current?.send({ type: "move", x, y, facing });
   }, []);
+
+  const handleSitSelf = useCallback(
+    (furnitureId: string | null, x: number, y: number, rotation: number | null) => {
+      clientRef.current?.send({ type: "sit", furnitureId, x, y, rotation });
+    },
+    [],
+  );
 
   const handleSmokeState = useCallback((inhaling: boolean, intensity?: number) => {
     clientRef.current?.send({ type: "smoke_state", inhaling, intensity });
@@ -401,121 +415,122 @@ export function App() {
   }, []);
 
   const handleClearWalkTarget = useCallback(() => setWalkTarget(null), []);
-
-  const handleEnterNewRoomDoor = useCallback(() => {
-    setShowNewThreadModal((prev) => (hosts.some((h) => h.connected) ? true : prev));
-    if (!hosts.some((h) => h.connected)) {
-      setShowHostModal(true);
-    }
-  }, [hosts]);
+  const handleEnterConnectTile = useCallback(() => setShowHostModal(true), []);
 
   const handleReadAloud = useCallback((hostId: string, text: string) => {
     clientRef.current?.send({ type: "request_tts", hostId, text });
   }, []);
 
-  const handleStepOut = useCallback(() => {
-    setWalkTarget({
-      x: Math.round(layout.hallwayRect.x + 140),
-      y: Math.round(layout.hallwayRect.y + layout.hallwayRect.h / 2),
-    });
-  }, [layout.hallwayRect]);
+  const handleSettleRoom = useCallback((hostId: string, threadId: string) => {
+    clientRef.current?.send({ type: "settle_thread", hostId, threadId });
+  }, []);
 
-  const handleUnpinRoom = useCallback(
-    (hostId: string, threadId: string) => {
-      clientRef.current?.send({ type: "unpin_thread", hostId, threadId });
-      handleStepOut();
-    },
-    [handleStepOut],
-  );
+  const selectedQuickHost = useMemo(() => {
+    const connectedHosts = hosts.filter((h) => h.connected);
+    return connectedHosts.find((h) => h.id === quickHostId) ?? connectedHosts[0] ?? null;
+  }, [hosts, quickHostId]);
 
-  const selectedQuickHost =
-    hosts.find((h) => h.id === quickHostId && h.connected) ??
-    hosts.find((h) => h.connected) ??
-    null;
+  const hostColorById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const h of hosts) {
+      map.set(h.id, colorForUser(h.ownerName));
+    }
+    return map;
+  }, [hosts]);
 
-  const handleStartVoice = useCallback(() => {
-    if (recording) return;
-    const voiceHostId = isInAgentZone ? activeZone.hostId : selectedQuickHost?.id ?? null;
-    if (!voiceHostId) return;
-    pttWantedRef.current = true;
-    voiceBaseDraftRef.current = draft;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+
+  const handleToggleVoice = useCallback(() => {
+    if (recordingRef.current) {
+      recordingRef.current = false;
+      setRecording(false);
+      micRef.current?.stop();
+      micRef.current = null;
+      clientRef.current?.send({ type: "voice_stop" });
+      return;
+    }
+
+    const hostId = activeZone?.hostId ?? selectedQuickHost?.id ?? hosts[0]?.id ?? null;
+    if (!hostId) {
+      showError("Step onto + Connect T3 to link a host first.");
+      return;
+    }
+
+    recordingRef.current = true;
     setRecording(true);
+    voiceBaseDraftRef.current = draftRef.current;
+    setTentativeVoice("");
+
     clientRef.current?.send({
       type: "voice_start",
-      zoneId: isInAgentZone ? activeZone.id : null,
-      hostId: voiceHostId,
+      zoneId: activeZone?.id ?? null,
+      hostId,
     });
+
     void startBrowserMicCapture((pcm16) => {
-      clientRef.current?.sendAudioChunk(pcm16);
+      if (recordingRef.current) {
+        clientRef.current?.sendAudioChunk(pcm16);
+      }
     })
       .then((session) => {
-        if (!pttWantedRef.current) {
+        if (!recordingRef.current) {
           session.stop();
           return;
         }
         micRef.current = session;
       })
       .catch((err) => {
-        pttWantedRef.current = false;
+        recordingRef.current = false;
         setRecording(false);
         clientRef.current?.send({ type: "voice_stop" });
         showError(err instanceof Error ? err.message : "Microphone access denied");
       });
-  }, [recording, isInAgentZone, activeZone, selectedQuickHost, draft, showError]);
-
-  const handleStopVoice = useCallback(() => {
-    if (!recording && !pttWantedRef.current) return;
-    pttWantedRef.current = false;
-    micRef.current?.stop();
-    micRef.current = null;
-    clientRef.current?.send({ type: "voice_stop" });
-  }, [recording]);
+  }, [activeZone, selectedQuickHost, hosts, showError]);
 
   const handleSendMessage = useCallback(
     (text: string, mode: T3SendMode, attachments: UploadAttachmentInput[]) => {
-      if (isInAgentZone && activeZone.hostId && activeZone.targetThreadId) {
-        const finalText =
-          activeZone.kind === "cubicle" && !activeZone.writable
-            ? `(regarding subagent ${activeZone.label}) ${text}`
-            : text;
+      if (isInAgentZone && activeZone?.hostId && activeZone.targetThreadId) {
         clientRef.current?.send({
           type: "send_message",
           hostId: activeZone.hostId,
           threadId: activeZone.targetThreadId,
-          text: finalText,
+          text,
           mode,
           attachments: attachments.length > 0 ? attachments : undefined,
         });
         return;
       }
 
-      if (!selectedQuickHost) return;
-      const projectId =
-        quickProjectId === "__scratch__"
-          ? null
-          : quickProjectId || selectedQuickHost.projects[0]?.id || null;
+      if (!selectedQuickHost) {
+        showError("Walk onto the green + Connect T3 tile to link your T3 Code host.");
+        return;
+      }
+      const isScratch = quickProjectId === "__scratch__" || selectedQuickHost.projects.length === 0;
+      const projectId = isScratch
+        ? null
+        : quickProjectId || selectedQuickHost.projects[0]?.id || null;
       clientRef.current?.send({
         type: "launch_thread",
         hostId: selectedQuickHost.id,
         projectId,
         title: deriveRoomTitle(text),
         message: text,
-        scratch: quickProjectId === "__scratch__" || !projectId,
-        worktree: quickWorktree,
+        scratch: isScratch,
+        worktree: !isScratch && quickWorktree,
       });
     },
-    [isInAgentZone, activeZone, selectedQuickHost, quickProjectId, quickWorktree],
+    [isInAgentZone, activeZone, selectedQuickHost, quickProjectId, quickWorktree, showError],
   );
 
-  const handleWalkToZone = useCallback((zone: OfficeZone) => {
-    setShowAddThreadMenu(false);
+  const jumpToZone = useCallback((zone: OfficeZone) => {
     setWalkTarget({
       x: Math.round(zone.rect.x + zone.rect.w / 2),
-      y: Math.round(zone.rect.y + zone.rect.h - 16),
+      y: Math.round(zone.rect.y + zone.rect.h - 24),
     });
   }, []);
 
-  const pinnedSet = useMemo(
+  const pinnedKeySet = useMemo(
     () => new Set(threads.map((t) => `${t.hostId}:${t.id}`)),
     [threads],
   );
@@ -531,12 +546,36 @@ export function App() {
     );
   }, [availableThreads, threadFilter]);
 
-  const personalHost = hosts.find((h) => h.id === selfPersonalT3HostId) ?? null;
-  const zoneHost = hosts.find((h) => h.id === activeZone?.hostId) ?? null;
-  const effectiveSttHost = personalHost ?? zoneHost ?? selectedQuickHost ?? hosts[0] ?? null;
-  const sttLabel = effectiveSttHost
-    ? `Voice: ${effectiveSttHost.name} (${personalHost ? "Your T3" : "Room T3"} /ws/voice)`
-    : "Connect a T3 host for voice";
+  const handleStartResize = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startW = drawerWidth;
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+
+      const onMove = (ev: PointerEvent) => {
+        const next = Math.max(320, Math.min(780, Math.round(startW + (startX - ev.clientX))));
+        setDrawerWidth(next);
+      };
+      const onUp = (ev: PointerEvent) => {
+        const finalW = Math.max(320, Math.min(780, Math.round(startW + (startX - ev.clientX))));
+        localStorage.setItem(STORAGE_DRAWER_WIDTH_KEY, String(finalW));
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    },
+    [drawerWidth],
+  );
+
+  const zoneHost = useMemo(
+    () => (activeZone?.hostId ? hosts.find((h) => h.id === activeZone.hostId) ?? null : null),
+    [activeZone, hosts],
+  );
 
   const activeMessages = activeThreadKey
     ? (messagesByKey[activeThreadKey] ?? EMPTY_MESSAGES)
@@ -556,28 +595,22 @@ export function App() {
             <span className="brand-dot" />
             {roomName}
           </div>
-          <span className={`pill ${isInAgentZone ? "active" : ""}`}>
-            <Radio size={12} />
-            {isInAgentZone ? activeZone.label : "Hallway · New Room"}
+          <span
+            className={`pill ${isInAgentZone ? "active" : ""}`}
+            style={isInAgentZone && activeZone ? { color: activeZone.accentColor } : undefined}
+          >
+            {isInAgentZone ? activeZone.label : "Hallway"}
           </span>
           <span className="pill">
-            <Users size={12} /> {avatarCount}
+            <Users size={11} /> {avatarCount}
           </span>
         </div>
 
         <div className="topbar-right">
-          <button
-            className={`btn ${buildMode ? "primary" : ""}`}
-            onClick={() => setBuildMode((v) => !v)}
-            title="Place or remove custom 3D furniture"
-          >
-            <Armchair size={14} /> {buildMode ? "Done Building" : "Build"}
-          </button>
-
           {availableThreads.length > 0 && (
             <div style={{ position: "relative" }}>
               <button className="btn" onClick={() => setShowAddThreadMenu((v) => !v)}>
-                <FolderPlus size={14} /> Add Threads ({threads.length}/{availableThreads.length})
+                <FolderPlus size={14} /> Threads ({threads.length}/{availableThreads.length})
               </button>
               {showAddThreadMenu && (
                 <div className="jump-popover thread-picker">
@@ -586,14 +619,15 @@ export function App() {
                     <input
                       value={threadFilter}
                       onChange={(e) => setThreadFilter(e.target.value)}
-                      placeholder="Filter existing T3 threads…"
+                      placeholder="Filter threads…"
                       autoFocus
                     />
                   </div>
                   <div className="picker-list">
                     {filteredAvailable.map((t) => {
                       const key = `${t.hostId}:${t.id}`;
-                      const pinned = pinnedSet.has(key);
+                      const pinned = pinnedKeySet.has(key);
+                      const ownerColor = hostColorById.get(t.hostId) ?? "#f5f5f7";
                       return (
                         <button
                           key={key}
@@ -607,59 +641,37 @@ export function App() {
                           }}
                         >
                           <div style={{ minWidth: 0 }}>
-                            <div className="picker-title">{t.title}</div>
+                            <div className="picker-title" style={{ color: ownerColor }}>
+                              {t.title}
+                            </div>
                             <div className="jump-meta">
                               {t.projectName} · {t.status}
                             </div>
                           </div>
-                          <span className={`pill ${pinned ? "live" : ""}`}>
-                            {pinned ? <Check size={11} /> : <Plus size={11} />}
-                          </span>
+                          {pinned && <Check size={14} style={{ color: "var(--green)", flexShrink: 0 }} />}
                         </button>
                       );
                     })}
+                    {filteredAvailable.length === 0 && (
+                      <div className="picker-empty">No matching threads</div>
+                    )}
                   </div>
                 </div>
               )}
             </div>
           )}
 
-          {hosts.length > 1 && (
-            <select
-              className="select-compact"
-              value={selfPersonalT3HostId ?? ""}
-              onChange={(e) =>
-                clientRef.current?.send({
-                  type: "set_personal_t3",
-                  hostId: e.target.value || null,
-                })
-              }
-              title="Choose which T3 Code host runs your local voice STT"
-            >
-              <option value="">STT: Room Host</option>
-              {hosts.map((h) => (
-                <option key={h.id} value={h.id}>
-                  My STT: {h.name}
-                </option>
-              ))}
-            </select>
-          )}
-
           <button
-            className="btn"
-            onClick={() => clientRef.current?.send({ type: "refresh_hosts" })}
-            title="Sync T3 hosts"
+            className={`btn ${buildMode ? "primary" : ""}`}
+            onClick={() => setBuildMode((v) => !v)}
+            title="Place or remove custom 3D furniture"
           >
-            <RefreshCw size={14} />
-          </button>
-
-          <button className="btn" onClick={() => setShowHostModal(true)}>
-            <Server size={14} /> Connect T3{hosts.length > 0 ? ` (${hosts.length})` : ""}
+            <Armchair size={14} /> {buildMode ? "Done" : "Build"}
           </button>
         </div>
       </header>
 
-      <main className="workspace">
+      <div className="workspace">
         <div className="stage-container">
           <OfficeScene3D
             layout={layout}
@@ -678,8 +690,9 @@ export function App() {
             onRemoveFurniture={handleRemoveFurniture}
             onClearWalkTarget={handleClearWalkTarget}
             onMoveSelf={handleMoveSelf}
+            onSitSelf={handleSitSelf}
             onSmokeState={handleSmokeState}
-            onEnterNewRoomDoor={handleEnterNewRoomDoor}
+            onEnterConnectTile={handleEnterConnectTile}
           />
 
           {buildMode && (
@@ -687,239 +700,196 @@ export function App() {
               {FURNITURE_CATALOG.map((item) => (
                 <button
                   key={item.kind}
+                  type="button"
                   className={`build-btn ${buildTool === item.kind ? "active" : ""}`}
                   onClick={() => setBuildTool(item.kind)}
                 >
-                  {item.label}
+                  {furnitureThumbs?.[item.kind] && (
+                    <img
+                      src={furnitureThumbs[item.kind]}
+                      alt={item.label}
+                      className="build-thumb"
+                    />
+                  )}
+                  <span>{item.label}</span>
                 </button>
               ))}
               <div className="build-sep" />
-              <button className="build-btn" onClick={handleRotateBuild} title="Rotate 90° (R)">
+              <button
+                type="button"
+                className="build-btn"
+                onClick={handleRotateBuild}
+                title="Rotate 90° (R)"
+              >
                 <RotateCw size={13} /> R
               </button>
               <button
+                type="button"
                 className={`build-btn danger ${buildTool === "delete" ? "active" : ""}`}
                 onClick={() => setBuildTool("delete")}
-                title="Click or Right-click furniture to remove"
+                title="Hover and click furniture to remove"
               >
-                <Trash2 size={13} />
+                <Trash2 size={13} /> Delete
               </button>
             </div>
           )}
-
-          {joined && !hosts.some((h) => h.connected) && (
-            <form
-              className="floating-connect"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!quickPairingInput.trim()) return;
-                clientRef.current?.send({
-                  type: "register_pairing_link",
-                  pairingInput: quickPairingInput.trim(),
-                  ownerName: nameInput || "Host",
-                });
-                setQuickPairingInput("");
-              }}
-            >
-              <div style={{ fontWeight: 600, fontSize: 14 }}>Connect your T3 Code</div>
-              {hosts.some((h) => h.lastError) && (
-                <div style={{ fontSize: 12, color: "var(--red)", lineHeight: 1.4 }}>
-                  {hosts.find((h) => h.lastError)?.lastError}
-                </div>
-              )}
-              <div style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.45 }}>
-                In T3 Code open <strong>Settings → Sharing &amp; access → Pair another device</strong>{" "}
-                and paste the pairing link here.
-              </div>
-              <div style={{ display: "flex", gap: 8 }}>
-                <input
-                  className="input"
-                  value={quickPairingInput}
-                  onChange={(e) => setQuickPairingInput(e.target.value)}
-                  placeholder="http://127.0.0.1:3773/pair#token=..."
-                  autoFocus
-                />
-                <button type="submit" className="btn primary" style={{ flexShrink: 0 }}>
-                  Connect
-                </button>
-              </div>
-            </form>
-          )}
         </div>
 
-        {isInAgentZone && activeZone ? (
-          <AgentPanel
-            activeZone={activeZone}
-            host={zoneHost}
-            occupantCount={activeZoneOccupants}
-            messages={activeMessages}
-            activity={activeActivity}
-            threadStatus={activeThreadStatus}
-            loadingMessages={activeThreadKey !== null && loadingThreadKey === activeThreadKey}
-            onReadAloud={handleReadAloud}
-            onStepOut={handleStepOut}
-            onUnpinRoom={handleUnpinRoom}
-          >
-            <ComposerBar
-              draft={draft}
-              tentativeVoice={tentativeVoice}
-              recording={recording}
-              sttLabel={sttLabel}
-              disabled={!activeZone.hostId || !activeZone.targetThreadId}
-              onChangeDraft={setDraft}
-              onStartVoice={handleStartVoice}
-              onStopVoice={handleStopVoice}
-              onSend={handleSendMessage}
-            />
-          </AgentPanel>
-        ) : (
-          <aside className="drawer">
-            <div className="drawer-header">
-              <div>
-                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  <Sparkles size={14} style={{ color: "#34d399" }} />
+        <aside className="drawer" style={{ width: drawerWidth }}>
+          <div
+            className="drawer-resizer"
+            onPointerDown={handleStartResize}
+            title="Drag to resize"
+          />
+          {isInAgentZone && activeZone ? (
+            <AgentPanel
+              activeZone={activeZone}
+              host={zoneHost}
+              occupantCount={activeZoneOccupants}
+              messages={activeMessages}
+              activity={activeActivity}
+              threadStatus={activeThreadStatus}
+              loadingMessages={activeThreadKey !== null && loadingThreadKey === activeThreadKey}
+              onReadAloud={handleReadAloud}
+              onSettleRoom={handleSettleRoom}
+            >
+              <ComposerBar
+                draft={draft}
+                tentativeVoice={tentativeVoice}
+                recording={recording}
+                disabled={!activeZone.hostId || !activeZone.targetThreadId}
+                onChangeDraft={setDraft}
+                onToggleVoice={handleToggleVoice}
+                onSend={handleSendMessage}
+              />
+            </AgentPanel>
+          ) : (
+            <div className="drawer-inner">
+              <div className="drawer-header">
+                <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                  <Sparkles size={14} style={{ color: "var(--text-muted)" }} />
                   <h2 className="drawer-title">New Room</h2>
                 </div>
-                <div className="drawer-subtitle">
-                  Type or dictate below to spawn a fresh T3 thread &amp; room
-                </div>
               </div>
-            </div>
 
-            <div className="drawer-body">
-              {selectedQuickHost ? (
-                <div className="quick-launch-opts">
-                  {hosts.filter((h) => h.connected).length > 1 && (
+              <div className="drawer-body">
+                {selectedQuickHost ? (
+                  <div className="quick-launch-opts">
+                    {hosts.filter((h) => h.connected).length > 1 && (
+                      <div className="field">
+                        <label>Host</label>
+                        <select
+                          className="input"
+                          value={selectedQuickHost.id}
+                          onChange={(e) => setQuickHostId(e.target.value)}
+                        >
+                          {hosts
+                            .filter((h) => h.connected)
+                            .map((h) => (
+                              <option key={h.id} value={h.id}>
+                                {h.name} ({h.ownerName})
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    )}
+
                     <div className="field">
-                      <label>Host</label>
+                      <label>Project</label>
                       <select
                         className="input"
-                        value={selectedQuickHost.id}
-                        onChange={(e) => setQuickHostId(e.target.value)}
+                        value={quickProjectId || selectedQuickHost.projects[0]?.id || "__scratch__"}
+                        onChange={(e) => {
+                          setQuickProjectId(e.target.value);
+                          localStorage.setItem(STORAGE_PROJECT_KEY, e.target.value);
+                        }}
                       >
-                        {hosts
-                          .filter((h) => h.connected)
-                          .map((h) => (
-                            <option key={h.id} value={h.id}>
-                              {h.name} ({h.ownerName})
-                            </option>
-                          ))}
+                        {selectedQuickHost.projects.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                        <option value="__scratch__">Scratch folder</option>
                       </select>
                     </div>
-                  )}
 
-                  <div className="field">
-                    <label>Project</label>
-                    <select
-                      className="input"
-                      value={quickProjectId || selectedQuickHost.projects[0]?.id || "__scratch__"}
-                      onChange={(e) => {
-                        setQuickProjectId(e.target.value);
-                        localStorage.setItem(STORAGE_PROJECT_KEY, e.target.value);
+                    <label
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 6,
+                        fontSize: 12,
+                        color: "var(--text-muted)",
+                        cursor: "pointer",
                       }}
                     >
-                      {selectedQuickHost.projects.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                      <option value="__scratch__">Scratch folder</option>
-                    </select>
+                      <input
+                        type="checkbox"
+                        checked={quickWorktree}
+                        disabled={quickProjectId === "__scratch__"}
+                        onChange={(e) => setQuickWorktree(e.target.checked)}
+                      />
+                      Isolated Git worktree
+                    </label>
                   </div>
+                ) : (
+                  <div style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.5 }}>
+                    Step onto the green <strong>+ Connect T3</strong> tile in the hallway to link a
+                    T3 Code host.
+                  </div>
+                )}
 
-                  <label
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 6,
-                      fontSize: 12,
-                      color: "var(--text-muted)",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={quickWorktree}
-                      disabled={quickProjectId === "__scratch__"}
-                      onChange={(e) => setQuickWorktree(e.target.checked)}
-                    />
-                    Start in isolated Git worktree
-                  </label>
-                </div>
-              ) : (
-                <div style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.5 }}>
-                  Connect a T3 Code host to launch rooms or add existing threads to the floor.
-                </div>
-              )}
+                {layout.zones.filter((z) => z.kind === "main_desk").length > 0 && (
+                  <div className="pinned-rooms-section">
+                    <div className="section-label">Rooms</div>
+                    {layout.zones
+                      .filter((z) => z.kind === "main_desk")
+                      .map((z) => (
+                        <button key={z.id} className="jump-row" onClick={() => jumpToZone(z)}>
+                          <span className="picker-title" style={{ color: z.accentColor }}>
+                            {z.label}
+                          </span>
+                          <span className="jump-meta">{z.status}</span>
+                        </button>
+                      ))}
+                  </div>
+                )}
+              </div>
 
-              {threads.length > 0 && (
-                <div className="pinned-rooms-section">
-                  <div className="section-label">Active Rooms ({threads.length})</div>
-                  {layout.zones
-                    .filter((z) => z.kind === "main_desk" || z.kind === "cubicle")
-                    .map((zone) => (
-                      <button
-                        key={zone.id}
-                        className="jump-row"
-                        onClick={() => handleWalkToZone(zone)}
-                      >
-                        <span className="picker-title">
-                          {zone.kind === "cubicle" ? "↳ " : ""}
-                          {zone.label}
-                        </span>
-                        <span className="jump-meta">{zone.status ?? "idle"}</span>
-                      </button>
-                    ))}
-                </div>
-              )}
+              <ComposerBar
+                draft={draft}
+                tentativeVoice={tentativeVoice}
+                recording={recording}
+                disabled={!selectedQuickHost}
+                onChangeDraft={setDraft}
+                onToggleVoice={handleToggleVoice}
+                onSend={handleSendMessage}
+              />
             </div>
-
-            <ComposerBar
-              draft={draft}
-              tentativeVoice={tentativeVoice}
-              recording={recording}
-              sttLabel={sttLabel}
-              disabled={!selectedQuickHost}
-              onChangeDraft={setDraft}
-              onStartVoice={handleStartVoice}
-              onStopVoice={handleStopVoice}
-              onSend={handleSendMessage}
-            />
-          </aside>
-        )}
-      </main>
+          )}
+        </aside>
+      </div>
 
       {!joined && (
         <div className="join-overlay">
-          <form className="modal" style={{ width: 420 }} onSubmit={(e) => void handleJoin(e)}>
+          <form className="modal" onSubmit={handleJoin}>
             <div className="brand" style={{ fontSize: 18 }}>
               <span className="brand-dot" />
-              Enter T3 Office
+              {roomName}
             </div>
             <div className="field">
-              <label>Your Name</label>
+              <label>Display Name</label>
               <input
                 className="input"
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
-                placeholder="e.g. Artem"
+                placeholder="Your name"
                 autoFocus
                 required
               />
             </div>
-            {hosts.length === 0 && (
-              <div className="field">
-                <label>T3 Pairing Link (optional — or paste inside)</label>
-                <input
-                  className="input"
-                  value={quickPairingInput}
-                  onChange={(e) => setQuickPairingInput(e.target.value)}
-                  placeholder="http://127.0.0.1:3773/pair#token=..."
-                />
-              </div>
-            )}
             <button type="submit" className="btn primary" disabled={!connected}>
-              {connected ? "Enter Office" : "Connecting…"}
+              {connected ? "Enter" : "Connecting…"}
             </button>
           </form>
         </div>
@@ -929,20 +899,18 @@ export function App() {
         <HostModal
           defaultOwner={nameInput || "Guest"}
           onClose={() => setShowHostModal(false)}
-          onRegisterPairing={(payload) =>
-            clientRef.current?.send({ type: "register_pairing_link", ...payload })
-          }
-          onRegisterDirect={(payload) =>
-            clientRef.current?.send({ type: "register_direct_host", ...payload })
-          }
-        />
-      )}
-
-      {showNewThreadModal && (
-        <NewThreadModal
-          hosts={hosts}
-          onClose={() => setShowNewThreadModal(false)}
-          onLaunch={(payload) => clientRef.current?.send({ type: "launch_thread", ...payload })}
+          onRegisterPairing={(payload) => {
+            clientRef.current?.send({
+              type: "register_pairing_link",
+              ...payload,
+            });
+          }}
+          onRegisterDirect={(payload) => {
+            clientRef.current?.send({
+              type: "register_direct_host",
+              ...payload,
+            });
+          }}
         />
       )}
 

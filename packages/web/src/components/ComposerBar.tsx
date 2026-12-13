@@ -1,16 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { Film, FileText, Mic, MicOff, Music, Paperclip, Send, X } from "lucide-react";
+import { memo, useEffect, useRef, useState } from "react";
+import { ArrowUp, Film, FileText, Mic, MicOff, Music, Paperclip, X } from "lucide-react";
 import type { T3SendMode, UploadAttachmentInput } from "@t3-office/protocol";
 
 export interface ComposerBarProps {
   readonly draft: string;
   readonly tentativeVoice: string;
   readonly recording: boolean;
-  readonly sttLabel: string;
   readonly disabled: boolean;
   readonly onChangeDraft: (next: string) => void;
-  readonly onStartVoice: () => void;
-  readonly onStopVoice: () => void;
+  readonly onToggleVoice: () => void;
   readonly onSend: (text: string, mode: T3SendMode, attachments: UploadAttachmentInput[]) => void;
 }
 
@@ -28,24 +26,20 @@ async function fileToUpload(file: File): Promise<UploadAttachmentInput> {
   };
 }
 
-export function ComposerBar(props: ComposerBarProps) {
+export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
   const {
     draft,
     tentativeVoice,
     recording,
-    sttLabel,
     disabled,
     onChangeDraft,
-    onStartVoice,
-    onStopVoice,
+    onToggleVoice,
     onSend,
   } = props;
 
-  const [mode, setMode] = useState<T3SendMode>("auto");
   const [attachments, setAttachments] = useState<UploadAttachmentInput[]>([]);
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const spaceHoldingRef = useRef(false);
 
   const displayedText =
     tentativeVoice.length > 0
@@ -64,25 +58,13 @@ export function ComposerBar(props: ComposerBarProps) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (disabled || e.repeat || e.code !== "KeyV" || isTyping(e.target)) return;
       e.preventDefault();
-      spaceHoldingRef.current = true;
-      onStartVoice();
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === "KeyV" && spaceHoldingRef.current) {
-        e.preventDefault();
-        spaceHoldingRef.current = false;
-        onStopVoice();
-      }
+      onToggleVoice();
     };
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-    };
-  }, [disabled, onStartVoice, onStopVoice]);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [disabled, onToggleVoice]);
 
-  const submit = () => {
+  const submit = (mode: T3SendMode) => {
     const clean = displayedText.trim();
     if (clean.length === 0 && attachments.length === 0) return;
     onSend(clean, mode, attachments);
@@ -115,138 +97,120 @@ export function ComposerBar(props: ComposerBarProps) {
   };
 
   return (
-    <div
-      className={`composer ${dragging ? "composer-drag" : ""}`}
-      onDragOver={(e) => {
-        e.preventDefault();
-        if (!disabled) setDragging(true);
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDragging(false);
-        if (disabled) return;
-        void addFiles(Array.from(e.dataTransfer.files));
-      }}
-    >
-      {attachments.length > 0 && (
-        <div className="composer-attachments">
-          {attachments.map((att, idx) => (
-            <span key={`${att.name}-${idx}`} className="att-chip">
-              {att.mimeType.startsWith("image/") ? (
-                <img
-                  src={`data:${att.mimeType};base64,${att.base64}`}
-                  alt={att.name}
-                  className="att-thumb"
-                />
-              ) : att.mimeType.startsWith("video/") ? (
-                <Film size={12} />
-              ) : att.mimeType.startsWith("audio/") ? (
-                <Music size={12} />
-              ) : (
-                <FileText size={12} />
-              )}
-              <span className="att-name">{att.name}</span>
-              <button
-                type="button"
-                onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
-                style={{
-                  background: "none",
-                  border: "none",
-                  padding: 0,
-                  cursor: "pointer",
-                  display: "flex",
-                }}
-              >
-                <X size={11} />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-
-      <textarea
-        className="composer-textarea"
-        placeholder={
-          recording
-            ? "Listening via T3 /ws/voice — transcript appears live here…"
-            : "Hold PTT (or V outside input), drop/paste image, video, audio or file, Enter to send…"
-        }
-        value={displayedText}
-        onChange={(e) => onChangeDraft(e.target.value)}
-        onPaste={(e) => void handlePaste(e)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            submit();
-          }
+    <div className="composer-shell">
+      <div
+        className={`composer ${dragging ? "composer-drag" : ""}`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (!disabled) setDragging(true);
         }}
-        disabled={disabled}
-      />
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          if (disabled) return;
+          void addFiles(Array.from(e.dataTransfer.files));
+        }}
+      >
+        {attachments.length > 0 && (
+          <div className="composer-attachments">
+            {attachments.map((att, idx) => (
+              <span key={`${att.name}-${idx}`} className="att-chip">
+                {att.mimeType.startsWith("image/") ? (
+                  <img
+                    src={`data:${att.mimeType};base64,${att.base64}`}
+                    alt={att.name}
+                    className="att-thumb"
+                  />
+                ) : att.mimeType.startsWith("video/") ? (
+                  <Film size={12} />
+                ) : att.mimeType.startsWith("audio/") ? (
+                  <Music size={12} />
+                ) : (
+                  <FileText size={12} />
+                )}
+                <span className="att-name">{att.name}</span>
+                <button
+                  type="button"
+                  onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    padding: 0,
+                    cursor: "pointer",
+                    display: "flex",
+                  }}
+                >
+                  <X size={11} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
 
-      <div className="composer-row">
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <button
-            type="button"
-            className={`btn ptt ${recording ? "recording" : ""}`}
-            disabled={disabled}
-            onPointerDown={(e) => {
+        <textarea
+          className="composer-textarea"
+          placeholder={recording ? "Listening… (V or Stop)" : "Message… (Ctrl+Enter to queue)"}
+          value={displayedText}
+          onChange={(e) => onChangeDraft(e.target.value)}
+          onPaste={(e) => void handlePaste(e)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
               e.preventDefault();
-              onStartVoice();
-            }}
-            onPointerUp={() => onStopVoice()}
-            onPointerLeave={() => {
-              if (recording) onStopVoice();
-            }}
-            title={`Push-to-talk (${sttLabel})`}
-          >
-            {recording ? <MicOff size={14} /> : <Mic size={14} />}
-            {recording ? "Release to Finish" : "Hold to Talk"}
-          </button>
+              submit("queue");
+              return;
+            }
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              submit("steer");
+            }
+          }}
+          disabled={disabled}
+        />
+
+        <div className="composer-row">
+          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+            <button
+              type="button"
+              className={`btn ptt ${recording ? "recording" : ""}`}
+              disabled={disabled}
+              onClick={onToggleVoice}
+              title="Toggle voice dictation (V)"
+            >
+              {recording ? <MicOff size={13} /> : <Mic size={13} />}
+              {recording ? "Stop" : "Talk"}
+            </button>
+
+            <button
+              type="button"
+              className="btn-circle"
+              disabled={disabled}
+              onClick={() => fileInputRef.current?.click()}
+              title="Attach media or file"
+            >
+              <Paperclip size={15} />
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,video/*,audio/*,.pdf,.txt,.md,.json,.csv,.zip"
+              multiple
+              style={{ display: "none" }}
+              onChange={(e) => void handleFilesSelected(e)}
+            />
+          </div>
 
           <button
             type="button"
-            className="btn"
-            disabled={disabled}
-            onClick={() => fileInputRef.current?.click()}
-            title="Attach image, video, audio, or file"
-          >
-            <Paperclip size={14} />
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*,video/*,audio/*,.pdf,.txt,.md,.json,.csv,.zip"
-            multiple
-            style={{ display: "none" }}
-            onChange={(e) => void handleFilesSelected(e)}
-          />
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <select
-            className="select-compact"
-            value={mode}
-            onChange={(e) => setMode(e.target.value as T3SendMode)}
-            title="Delivery mode"
-          >
-            <option value="auto">Auto</option>
-            <option value="steer">Steer</option>
-            <option value="queue">Queue</option>
-          </select>
-
-          <button
-            type="button"
-            className="btn primary"
+            className="btn-circle send"
             disabled={disabled || (displayedText.trim().length === 0 && attachments.length === 0)}
-            onClick={submit}
+            onClick={() => submit("steer")}
+            title="Send (Enter = steer, Ctrl+Enter = queue)"
           >
-            <Send size={13} /> Send
+            <ArrowUp size={16} strokeWidth={2.5} />
           </button>
         </div>
       </div>
-
-      <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{sttLabel}</div>
     </div>
   );
-}
+});

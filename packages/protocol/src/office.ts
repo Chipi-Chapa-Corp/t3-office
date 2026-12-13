@@ -48,6 +48,27 @@ export const OfficeZoneSchema = z.object({
 });
 export type OfficeZone = z.infer<typeof OfficeZoneSchema>;
 
+const USER_COLOR_PALETTE = [
+  "#38bdf8",
+  "#a78bfa",
+  "#f472b6",
+  "#34d399",
+  "#fbbf24",
+  "#fb923c",
+  "#2dd4bf",
+  "#818cf8",
+] as const;
+
+export function colorForUser(name: string): string {
+  const normalized = name.trim().toLowerCase();
+  let hash = 2166136261;
+  for (let i = 0; i < normalized.length; i += 1) {
+    hash ^= normalized.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return USER_COLOR_PALETTE[(hash >>> 0) % USER_COLOR_PALETTE.length]!;
+}
+
 export const OfficeRoomSchema = z.object({
   id: z.string(),
   hostId: z.string(),
@@ -56,6 +77,7 @@ export const OfficeRoomSchema = z.object({
   projectName: z.string(),
   title: z.string(),
   status: T3ThreadStatusSchema,
+  ownerColor: z.string().default("#38bdf8"),
   rect: RectSchema,
   doorRect: RectSchema,
   mainDeskZoneId: z.string(),
@@ -78,6 +100,7 @@ export type VoiceSourceKind = z.infer<typeof VoiceSourceKindSchema>;
 
 export const FurnitureKindSchema = z.enum([
   "sofa",
+  "armchair",
   "plant",
   "bookshelf",
   "coffee_table",
@@ -108,6 +131,8 @@ export const AvatarStateSchema = z.object({
   activeZoneId: z.string().nullable(),
   holdingPtt: z.boolean(),
   smoking: z.boolean(),
+  sittingOnId: z.string().nullable().default(null),
+  seatRotation: z.number().nullable().default(null),
   voiceSource: VoiceSourceKindSchema,
   personalT3HostId: z.string().nullable(),
 });
@@ -131,6 +156,13 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("smoke_state"),
     inhaling: z.boolean(),
     intensity: z.number().min(0).max(1).optional(),
+  }),
+  z.object({
+    type: z.literal("sit"),
+    furnitureId: z.string().nullable(),
+    x: z.number(),
+    y: z.number(),
+    rotation: z.number().nullable(),
   }),
   z.object({
     type: z.literal("set_personal_t3"),
@@ -198,6 +230,11 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("unpin_thread"),
+    hostId: z.string(),
+    threadId: z.string(),
+  }),
+  z.object({
+    type: z.literal("settle_thread"),
     hostId: z.string(),
     threadId: z.string(),
   }),

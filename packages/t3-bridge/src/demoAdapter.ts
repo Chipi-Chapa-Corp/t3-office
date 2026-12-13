@@ -291,6 +291,11 @@ export class DemoT3HostAdapter implements T3HostAdapter {
     return id;
   }
 
+  async settleThread(threadId: string): Promise<void> {
+    this.#threads.delete(threadId);
+    this.#messages.delete(threadId);
+  }
+
   async startVoiceStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream> {
     let totalBytes = 0;
     queueMicrotask(() => callbacks.onReady());

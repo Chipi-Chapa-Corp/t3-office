@@ -9,14 +9,19 @@ import type {
   PlacedFurniture,
 } from "@t3-office/protocol";
 import type { AvatarStore } from "../lib/avatarStore.ts";
-import { buildOfficeColliders, resolveCircleCollisions } from "../lib/collisions.ts";
+import {
+  SITTABLE_FURNITURE,
+  buildOfficeColliders,
+  getSeatHeight,
+  resolveCircleCollisions,
+} from "../lib/collisions.ts";
 import { createFurnitureMesh } from "../lib/furniture3d.ts";
 import {
   type BuiltOfficeWorld,
   WORLD_SCALE,
+  type WorldLabelAnchor,
   buildOfficeWorld3D,
   createSoftShadowTexture,
-  createTextSprite,
   toLayoutX,
   toLayoutY,
   toWorldX,
@@ -47,8 +52,14 @@ export interface OfficeScene3DProps {
   readonly onRemoveFurniture: (id: string) => void;
   readonly onClearWalkTarget: () => void;
   readonly onMoveSelf: (x: number, y: number, facing: Facing) => void;
+  readonly onSitSelf: (
+    furnitureId: string | null,
+    x: number,
+    y: number,
+    rotation: number | null,
+  ) => void;
   readonly onSmokeState: (inhaling: boolean, intensity?: number) => void;
-  readonly onEnterNewRoomDoor: () => void;
+  readonly onEnterConnectTile: () => void;
 }
 
 interface PlayerMeshRig {
@@ -60,9 +71,11 @@ interface PlayerMeshRig {
   readonly rightArm: THREE.Group;
   readonly cigarette: THREE.Group;
   readonly emberMat: THREE.MeshStandardMaterial;
-  readonly emberLight: THREE.PointLight;
   readonly pttRing: THREE.Mesh;
   readonly selfRing: THREE.Mesh;
+  readonly name: string;
+  readonly color: string;
+  readonly isSelf: boolean;
   targetX: number;
   targetZ: number;
   lastX: number;
@@ -91,6 +104,12 @@ interface TeleportBeam {
   readonly maxAge: number;
 }
 
+interface SavedEmissive {
+  readonly mat: THREE.MeshStandardMaterial;
+  readonly color: THREE.Color;
+  readonly intensity: number;
+}
+
 function createPlayerRig(
   avatar: AvatarState,
   isSelf: boolean,
@@ -109,35 +128,21 @@ function createPlayerRig(
   root.add(shadowDisc);
 
   const color = new THREE.Color(avatar.color);
-  const pantsMat = new THREE.MeshPhysicalMaterial({ color: 0x1e293b, roughness: 0.55 });
-  const shoeMat = new THREE.MeshPhysicalMaterial({
-    color: 0xf8fafc,
-    roughness: 0.35,
-    clearcoat: 0.3,
-  });
-  const hoodieMat = new THREE.MeshPhysicalMaterial({
-    color,
-    roughness: 0.38,
-    clearcoat: 0.2,
-  });
-  const skinMat = new THREE.MeshPhysicalMaterial({
-    color: 0xf6cdb0,
-    roughness: 0.45,
-    clearcoat: 0.15,
-  });
-  const hairMat = new THREE.MeshPhysicalMaterial({ color: 0x2c1f19, roughness: 0.55 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x18181d, roughness: 0.62 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf4f4f5, roughness: 0.35 });
+  const hoodieMat = new THREE.MeshStandardMaterial({ color, roughness: 0.48 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf6cdb0, roughness: 0.5 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x261a14, roughness: 0.6 });
 
   const makeLeg = (sx: number): THREE.Group => {
     const pivot = new THREE.Group();
     pivot.position.set(sx, 0.52, 0);
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.28, 8, 12), pantsMat);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.28, 6, 10), pantsMat);
     leg.position.y = -0.22;
-    leg.castShadow = true;
     pivot.add(leg);
-    const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), shoeMat);
+    const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), shoeMat);
     shoe.scale.set(1, 0.65, 1.35);
     shoe.position.set(0, -0.44, 0.04);
-    shoe.castShadow = true;
     pivot.add(shoe);
     return pivot;
   };
@@ -146,58 +151,54 @@ function createPlayerRig(
   const rightLeg = makeLeg(0.14);
   bodyPivot.add(leftLeg, rightLeg);
 
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.34, 10, 18), hoodieMat);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 0.34, 8, 14), hoodieMat);
   torso.position.set(0, 0.86, 0);
-  torso.castShadow = true;
   bodyPivot.add(torso);
 
-  const hood = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.075, 10, 20), hoodieMat);
+  const hood = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.072, 8, 16), hoodieMat);
   hood.rotation.x = Math.PI / 2;
   hood.position.set(0, 1.15, -0.04);
   bodyPivot.add(hood);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 22, 18), skinMat);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.265, 18, 14), skinMat);
   head.scale.set(1.04, 0.98, 1.0);
   head.position.set(0, 1.44, 0);
-  head.castShadow = true;
   bodyPivot.add(head);
 
   const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.285, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    new THREE.SphereGeometry(0.28, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
     hairMat,
   );
   hair.position.set(0, 1.47, -0.02);
   hair.rotation.x = -0.2;
-  hair.castShadow = true;
   bodyPivot.add(hair);
 
-  const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x0f172a, roughness: 0.1, clearcoat: 1 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.12 });
   for (const ex of [-0.095, 0.095]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), eyeMat);
-    eye.position.set(ex, 1.44, 0.245);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 8), eyeMat);
+    eye.position.set(ex, 1.44, 0.242);
     bodyPivot.add(eye);
   }
 
   const makeArm = (sx: number): THREE.Group => {
     const pivot = new THREE.Group();
     pivot.position.set(sx, 1.08, 0);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.28, 8, 12), hoodieMat);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.28, 6, 10), hoodieMat);
     arm.position.y = -0.2;
-    arm.castShadow = true;
     pivot.add(arm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 10), skinMat);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 8), skinMat);
     hand.position.y = -0.39;
     pivot.add(hand);
     return pivot;
   };
 
-  const leftArm = makeArm(-0.33);
-  const rightArm = makeArm(0.33);
+  const leftArm = makeArm(-0.32);
+  const rightArm = makeArm(0.32);
   bodyPivot.add(leftArm, rightArm);
 
   const cigarette = new THREE.Group();
   const cigPaper = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.022, 0.022, 0.26, 8),
+    new THREE.CylinderGeometry(0.02, 0.02, 0.25, 8),
     new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 }),
   );
   cigPaper.rotation.x = Math.PI / 2;
@@ -205,7 +206,7 @@ function createPlayerRig(
   cigarette.add(cigPaper);
 
   const cigFilter = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.024, 0.024, 0.085, 8),
+    new THREE.CylinderGeometry(0.022, 0.022, 0.08, 8),
     new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.8 }),
   );
   cigFilter.rotation.x = Math.PI / 2;
@@ -217,25 +218,21 @@ function createPlayerRig(
     emissive: 0xff4500,
     emissiveIntensity: 2.5,
   });
-  const ember = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), emberMat);
-  ember.position.z = 0.28;
+  const ember = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), emberMat);
+  ember.position.z = 0.27;
   cigarette.add(ember);
-
-  const emberLight = new THREE.PointLight(0xff6b2b, 0, 3.2);
-  emberLight.position.set(0, 0.04, 0.32);
-  cigarette.add(emberLight);
 
   cigarette.position.set(0.06, 1.33, 0.24);
   cigarette.visible = false;
   bodyPivot.add(cigarette);
 
   const selfRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.46, 0.54, 32),
+    new THREE.RingGeometry(0.46, 0.54, 28),
     new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+      color,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: isSelf ? 0.75 : 0.18,
+      opacity: isSelf ? 0.72 : 0.22,
     }),
   );
   selfRing.rotation.x = -Math.PI / 2;
@@ -243,7 +240,7 @@ function createPlayerRig(
   root.add(selfRing);
 
   const pttRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.58, 0.74, 32),
+    new THREE.RingGeometry(0.58, 0.72, 28),
     new THREE.MeshBasicMaterial({
       color: 0xef4444,
       side: THREE.DoubleSide,
@@ -252,19 +249,9 @@ function createPlayerRig(
     }),
   );
   pttRing.rotation.x = -Math.PI / 2;
-  pttRing.position.y = 0.06;
+  pttRing.position.y = 0.055;
   pttRing.visible = false;
   root.add(pttRing);
-
-  const nameSprite = createTextSprite(avatar.name, {
-    bg: isSelf ? "rgba(2, 132, 199, 0.92)" : "rgba(15, 23, 42, 0.88)",
-    border: isSelf ? "#7dd3fc" : "#475569",
-    color: "#f8fafc",
-    fontSize: 22,
-    scaleY: 0.42,
-  });
-  nameSprite.position.set(0, 2.18, 0);
-  root.add(nameSprite);
 
   const wx = toWorldX(avatar.x);
   const wz = toWorldZ(avatar.y);
@@ -279,9 +266,11 @@ function createPlayerRig(
     rightArm,
     cigarette,
     emberMat,
-    emberLight,
     pttRing,
     selfRing,
+    name: avatar.name,
+    color: avatar.color,
+    isSelf,
     targetX: wx,
     targetZ: wz,
     lastX: wx,
@@ -303,13 +292,21 @@ function facingToAngle(facing: Facing): number {
 }
 
 function disposeGroup(group: THREE.Object3D): void {
+  const geos = new Set<THREE.BufferGeometry>();
+  const mats = new Set<THREE.Material>();
   group.traverse((obj) => {
-    if (obj instanceof THREE.Mesh || obj instanceof THREE.Sprite) {
-      obj.geometry?.dispose();
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const mat of mats) {
-        if ("map" in mat && mat.map instanceof THREE.Texture) {
-          mat.map.dispose();
+    if (obj instanceof THREE.Mesh) {
+      if (obj.geometry && !geos.has(obj.geometry)) {
+        geos.add(obj.geometry);
+        obj.geometry.dispose();
+      }
+      const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of list) {
+        if (mats.has(mat)) continue;
+        mats.add(mat);
+        if ("map" in mat && mat.map instanceof THREE.Texture) mat.map.dispose();
+        if ("emissiveMap" in mat && mat.emissiveMap instanceof THREE.Texture) {
+          mat.emissiveMap.dispose();
         }
         mat.dispose();
       }
@@ -317,17 +314,54 @@ function disposeGroup(group: THREE.Object3D): void {
   });
 }
 
+function createLabelElement(anchor: WorldLabelAnchor): HTMLDivElement {
+  const el = document.createElement("div");
+  el.className = "world-tag";
+  if (anchor.kind === "room") {
+    el.classList.add("world-tag-room");
+    if (anchor.color) {
+      el.style.color = anchor.color;
+    }
+    el.textContent = anchor.text;
+  } else if (anchor.kind === "subagent") {
+    el.classList.add("world-tag-room");
+    if (anchor.color) {
+      el.style.color = anchor.color;
+    }
+    el.style.fontSize = "10.5px";
+    el.textContent = anchor.text;
+  } else if (anchor.kind === "status") {
+    el.classList.add("world-tag-status", anchor.statusClass ?? "is-idle");
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    const span = document.createElement("span");
+    span.textContent = anchor.text;
+    el.appendChild(dot);
+    el.appendChild(span);
+  } else {
+    el.classList.add("world-tag-portal");
+    el.textContent = anchor.text;
+  }
+  return el;
+}
+
 export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const labelLayerRef = useRef<HTMLDivElement | null>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
 
   const sceneRef = useRef<THREE.Scene | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const worldRef = useRef<BuiltOfficeWorld | null>(null);
   const shadowTexRef = useRef<THREE.CanvasTexture | null>(null);
   const playerRigsRef = useRef(new Map<string, PlayerMeshRig>());
   const furnitureMeshesRef = useRef(new Map<string, THREE.Group>());
+  const worldLabelElsRef = useRef(new Map<string, HTMLDivElement>());
+  const playerLabelElsRef = useRef(new Map<string, HTMLDivElement>());
   const ghostRef = useRef<THREE.Group | null>(null);
+  const hoveredDeleteIdRef = useRef<string | null>(null);
+  const savedEmissivesRef = useRef<SavedEmissive[]>([]);
   const collidersRef = useRef(buildOfficeColliders(props.layout, props.furniture));
   const particlesRef = useRef<Particle[]>([]);
   const beamsRef = useRef<TeleportBeam[]>([]);
@@ -339,6 +373,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     vy: number;
     facing: Facing;
     angle: number;
+    sittingOnId: string | null;
+    seatRotation: number | null;
   } | null>(null);
   const keysRef = useRef(new Set<string>());
   const cameraTargetRef = useRef(new THREE.Vector3(16, 0, 18));
@@ -353,23 +389,82 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   });
   const handledPuffsRef = useRef(new Set<number>());
 
+  const scheduleShadowBake = () => {
+    const renderer = rendererRef.current;
+    if (renderer) {
+      renderer.shadowMap.needsUpdate = true;
+    }
+  };
+
+  const clearDeleteHighlight = () => {
+    for (const saved of savedEmissivesRef.current) {
+      saved.mat.emissive.copy(saved.color);
+      saved.mat.emissiveIntensity = saved.intensity;
+    }
+    savedEmissivesRef.current = [];
+    hoveredDeleteIdRef.current = null;
+  };
+
+  const setDeleteHighlight = (furnitureId: string | null) => {
+    if (hoveredDeleteIdRef.current === furnitureId) return;
+    clearDeleteHighlight();
+    if (!furnitureId) return;
+    const mesh = furnitureMeshesRef.current.get(furnitureId);
+    if (!mesh) return;
+    const saved: SavedEmissive[] = [];
+    const seen = new Set<THREE.Material>();
+    mesh.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const mat of list) {
+          if (mat instanceof THREE.MeshStandardMaterial && !seen.has(mat)) {
+            seen.add(mat);
+            saved.push({
+              mat,
+              color: mat.emissive.clone(),
+              intensity: mat.emissiveIntensity,
+            });
+            mat.emissive.setHex(0xdc2626);
+            mat.emissiveIntensity = 0.72;
+          }
+        }
+      }
+    });
+    savedEmissivesRef.current = saved;
+    hoveredDeleteIdRef.current = furnitureId;
+  };
+
+  const rebuildWorldLabels = (world: BuiltOfficeWorld) => {
+    const layer = labelLayerRef.current;
+    if (!layer) return;
+    for (const el of worldLabelElsRef.current.values()) {
+      el.remove();
+    }
+    worldLabelElsRef.current.clear();
+    for (const anchor of world.labels) {
+      const el = createLabelElement(anchor);
+      layer.appendChild(el);
+      worldLabelElsRef.current.set(anchor.id, el);
+    }
+  };
+
   const spawnSmokeCloud = (worldX: number, worldZ: number, intensity: number) => {
     const scene = sceneRef.current;
     if (!scene) return;
-    const count = Math.round(16 + intensity * 24);
+    const count = Math.round(14 + intensity * 20);
     for (let i = 0; i < count; i += 1) {
-      const radius = 0.13 + Math.random() * 0.16;
+      const radius = 0.13 + Math.random() * 0.15;
       const mat = new THREE.MeshBasicMaterial({
         color: i % 3 === 0 ? 0xf1f5f9 : 0xcbd5e1,
         transparent: true,
-        opacity: 0.42 + Math.random() * 0.22,
+        opacity: 0.4 + Math.random() * 0.2,
         depthWrite: false,
       });
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 10, 10), mat);
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 8, 8), mat);
       mesh.position.set(
-        worldX + (Math.random() - 0.5) * 0.32,
+        worldX + (Math.random() - 0.5) * 0.3,
         1.42 + Math.random() * 0.14,
-        worldZ + (Math.random() - 0.5) * 0.32,
+        worldZ + (Math.random() - 0.5) * 0.3,
       );
       scene.add(mesh);
       particlesRef.current.push({
@@ -378,10 +473,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         vx: (Math.random() - 0.5) * (0.85 + intensity * 0.75),
         vy: 0.8 + Math.random() * (1.1 + intensity * 0.75),
         vz: (Math.random() - 0.5) * (0.85 + intensity * 0.75),
-        grow: 1.7 + Math.random() * 1.3,
-        spin: (Math.random() - 0.5) * 1.6,
+        grow: 1.7 + Math.random() * 1.2,
+        spin: (Math.random() - 0.5) * 1.5,
         age: 0,
-        maxAge: 1.9 + Math.random() * 1.0,
+        maxAge: 1.8 + Math.random() * 0.9,
         initialOpacity: mat.opacity,
       });
     }
@@ -391,24 +486,24 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const mat = new THREE.MeshBasicMaterial({
         color: 0xf8fafc,
         transparent: true,
-        opacity: 0.58,
+        opacity: 0.55,
         depthWrite: false,
       });
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18 + r * 0.06, 0.042, 10, 24), mat);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18 + r * 0.06, 0.04, 8, 20), mat);
       ring.rotation.x = Math.PI / 2;
       ring.position.set(worldX, 1.56 + r * 0.18, worldZ);
       scene.add(ring);
       particlesRef.current.push({
         mesh: ring,
         mat,
-        vx: (Math.random() - 0.5) * 0.22,
+        vx: (Math.random() - 0.5) * 0.2,
         vy: 1.2 + r * 0.2,
-        vz: (Math.random() - 0.5) * 0.22,
-        grow: 2.7,
+        vz: (Math.random() - 0.5) * 0.2,
+        grow: 2.6,
         spin: 0.5,
         age: 0,
-        maxAge: 2.3 + r * 0.25,
-        initialOpacity: 0.58,
+        maxAge: 2.2 + r * 0.25,
+        initialOpacity: 0.55,
       });
     }
   };
@@ -424,7 +519,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       opacity: 0.9,
       depthWrite: false,
     });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.52, 32), ringMat);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.5, 24), ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(worldX, 0.08, worldZ);
     scene.add(ring);
@@ -432,14 +527,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const pillarMat = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.36,
       depthWrite: false,
     });
     const pillar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.42, 0.56, 4.2, 20, 1, true),
+      new THREE.CylinderGeometry(0.4, 0.54, 4.0, 16, 1, true),
       pillarMat,
     );
-    pillar.position.set(worldX, 2.1, worldZ);
+    pillar.position.set(worldX, 2.0, worldZ);
     scene.add(pillar);
 
     beamsRef.current.push({
@@ -448,37 +543,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       pillar,
       pillarMat,
       age: 0,
-      maxAge: 0.55,
+      maxAge: 0.5,
     });
-
-    for (let i = 0; i < 16; i += 1) {
-      const angle = (i / 16) * Math.PI * 2;
-      const mat = new THREE.MeshBasicMaterial({
-        color: i % 2 === 0 ? colorHex : 0xe0f2fe,
-        transparent: true,
-        opacity: 0.95,
-        depthWrite: false,
-      });
-      const spark = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), mat);
-      spark.position.set(
-        worldX + Math.cos(angle) * 0.35,
-        0.2 + Math.random() * 1.2,
-        worldZ + Math.sin(angle) * 0.35,
-      );
-      scene.add(spark);
-      particlesRef.current.push({
-        mesh: spark,
-        mat,
-        vx: Math.cos(angle) * (1.7 + Math.random() * 1.3),
-        vy: 2.1 + Math.random() * 2.2,
-        vz: Math.sin(angle) * (1.7 + Math.random() * 1.3),
-        grow: -0.6,
-        spin: 4,
-        age: 0,
-        maxAge: 0.65,
-        initialOpacity: 0.95,
-      });
-    }
   };
 
   useEffect(() => {
@@ -500,18 +566,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const clampedX = Math.max(24, Math.min(props.layout.width - 24, props.walkTarget.x));
     const clampedY = Math.max(24, Math.min(props.layout.height - 24, props.walkTarget.y));
     const resolved = resolveCircleCollisions(clampedX, clampedY, 15, collidersRef.current);
-    const nextX = resolved.x;
-    const nextY = resolved.y;
 
     spawnTeleportFx(prevX, prevZ, 0xa78bfa);
-    localPosRef.current.x = nextX;
-    localPosRef.current.y = nextY;
+    localPosRef.current.x = resolved.x;
+    localPosRef.current.y = resolved.y;
     localPosRef.current.vx = 0;
     localPosRef.current.vy = 0;
-    spawnTeleportFx(toWorldX(nextX), toWorldZ(nextY), 0x38bdf8);
+    localPosRef.current.sittingOnId = null;
+    localPosRef.current.seatRotation = null;
+    spawnTeleportFx(toWorldX(resolved.x), toWorldZ(resolved.y), 0x38bdf8);
 
     cameraFollowSelfRef.current = true;
-    props.onMoveSelf(Math.round(nextX), Math.round(nextY), localPosRef.current.facing);
+    props.onMoveSelf(Math.round(resolved.x), Math.round(resolved.y), localPosRef.current.facing);
     props.onClearWalkTarget();
   }, [
     props.walkTarget,
@@ -523,14 +589,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
   useEffect(() => {
     const scene = sceneRef.current;
-    if (!scene) return;
+    const renderer = rendererRef.current;
+    if (!scene || !renderer) return;
     if (worldRef.current) {
       scene.remove(worldRef.current.root);
       worldRef.current.dispose();
     }
-    const built = buildOfficeWorld3D(props.layout);
+    const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+    const built = buildOfficeWorld3D(props.layout, maxAniso);
     worldRef.current = built;
     scene.add(built.root);
+    rebuildWorldLabels(built);
+    scheduleShadowBake();
   }, [props.layoutKey]);
 
   useEffect(() => {
@@ -538,30 +608,40 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (!scene) return;
     const map = furnitureMeshesRef.current;
     const liveIds = new Set(props.furniture.map((f) => f.id));
+    let changed = false;
 
     for (const [id, mesh] of map) {
       if (!liveIds.has(id)) {
+        if (hoveredDeleteIdRef.current === id) {
+          clearDeleteHighlight();
+        }
         scene.remove(mesh);
         disposeGroup(mesh);
         map.delete(id);
+        changed = true;
       }
     }
 
     for (const item of props.furniture) {
-      const existing = map.get(item.id);
-      if (!existing) {
+      if (!map.has(item.id)) {
         const mesh = createFurnitureMesh(item.kind);
         mesh.position.set(toWorldX(item.x), 0, toWorldZ(item.y));
         mesh.rotation.y = item.rotation;
         scene.add(mesh);
         map.set(item.id, mesh);
+        changed = true;
       }
+    }
+
+    if (changed) {
+      scheduleShadowBake();
     }
   }, [props.furniture]);
 
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
+    clearDeleteHighlight();
     if (ghostRef.current) {
       scene.remove(ghostRef.current);
       disposeGroup(ghostRef.current);
@@ -578,9 +658,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             mat.dispose();
           }
           obj.material = new THREE.MeshBasicMaterial({
-            color: 0x38bdf8,
+            color: 0xffffff,
             transparent: true,
-            opacity: 0.45,
+            opacity: 0.38,
             depthWrite: false,
           });
         }
@@ -596,6 +676,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const syncAvatarsFromStore = () => {
       const scene = sceneRef.current;
       const shadowTex = shadowTexRef.current;
+      const layer = labelLayerRef.current;
       if (!scene || !shadowTex) return;
       const store = propsRef.current.avatarStore;
       const selfId = propsRef.current.selfId;
@@ -606,9 +687,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         activeIds.add(avatar.id);
         const existing = rigs.get(avatar.id);
         if (!existing) {
-          const created = createPlayerRig(avatar, avatar.id === selfId, shadowTex);
+          const isSelf = avatar.id === selfId;
+          const created = createPlayerRig(avatar, isSelf, shadowTex);
           scene.add(created.root);
           rigs.set(avatar.id, created);
+          if (layer) {
+            const el = document.createElement("div");
+            el.className = `world-tag world-tag-player ${isSelf ? "is-self" : ""}`;
+            el.textContent = avatar.name;
+            if (!isSelf) {
+              el.style.color = avatar.color;
+            }
+            layer.appendChild(el);
+            playerLabelElsRef.current.set(avatar.id, el);
+          }
         } else {
           existing.targetX = toWorldX(avatar.x);
           existing.targetZ = toWorldZ(avatar.y);
@@ -624,6 +716,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               vy: 0,
               facing: avatar.facing,
               angle: facingToAngle(avatar.facing),
+              sittingOnId: avatar.sittingOnId ?? null,
+              seatRotation: avatar.seatRotation ?? null,
             };
             cameraTargetRef.current.set(toWorldX(avatar.x), 0, toWorldZ(avatar.y));
           } else {
@@ -641,6 +735,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               localPosRef.current.y = avatar.y;
               localPosRef.current.vx = 0;
               localPosRef.current.vy = 0;
+              localPosRef.current.sittingOnId = avatar.sittingOnId ?? null;
+              localPosRef.current.seatRotation = avatar.seatRotation ?? null;
               spawnTeleportFx(toWorldX(avatar.x), toWorldZ(avatar.y), 0x38bdf8);
               cameraFollowSelfRef.current = true;
             }
@@ -653,6 +749,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           scene.remove(rig.root);
           disposeGroup(rig.root);
           rigs.delete(id);
+          const el = playerLabelElsRef.current.get(id);
+          if (el) {
+            el.remove();
+            playerLabelElsRef.current.delete(id);
+          }
         }
       }
     };
@@ -680,6 +781,23 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         e.preventDefault();
         keysRef.current.add(key);
         cameraFollowSelfRef.current = true;
+        if (localPosRef.current?.sittingOnId) {
+          localPosRef.current.sittingOnId = null;
+          localPosRef.current.seatRotation = null;
+          const resolved = resolveCircleCollisions(
+            localPosRef.current.x,
+            localPosRef.current.y,
+            16,
+            collidersRef.current,
+          );
+          localPosRef.current.x = resolved.x;
+          localPosRef.current.y = resolved.y;
+          propsRef.current.onMoveSelf(
+            Math.round(resolved.x),
+            Math.round(resolved.y),
+            localPosRef.current.facing,
+          );
+        }
         return;
       }
       if (e.code === "Space" && !e.repeat) {
@@ -691,7 +809,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const onKeyUp = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
-      if (keysRef.current.delete(key) && localPosRef.current) {
+      if (keysRef.current.delete(key) && localPosRef.current && !localPosRef.current.sittingOnId) {
         propsRef.current.onMoveSelf(
           Math.round(localPosRef.current.x),
           Math.round(localPosRef.current.y),
@@ -731,12 +849,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (!container) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x161c29);
-    scene.fog = new THREE.FogExp2(0x161c29, 0.007);
+    scene.background = new THREE.Color(0x050507);
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(
-      36,
+      34,
       Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
       0.5,
       260,
@@ -746,48 +863,55 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       antialias: true,
       powerPreference: "high-performance",
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.5));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.08;
     container.appendChild(renderer.domElement);
+    rendererRef.current = renderer;
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envTarget.texture;
-    scene.environmentIntensity = 0.65;
+    scene.environmentIntensity = 0.62;
 
-    const hemi = new THREE.HemisphereLight(0xf6f9ff, 0x3b312a, 0.55);
+    const hemi = new THREE.HemisphereLight(0xf8fafc, 0x26201c, 0.62);
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff1dc, 1.5);
+    const sun = new THREE.DirectionalLight(0xfff3e0, 1.55);
     sun.castShadow = true;
     sun.shadow.mapSize.width = 2048;
     sun.shadow.mapSize.height = 2048;
     sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = 95;
-    const shadowBound = 30;
+    sun.shadow.camera.far = 140;
+    const shadowBound = 48;
     sun.shadow.camera.left = -shadowBound;
     sun.shadow.camera.right = shadowBound;
     sun.shadow.camera.top = shadowBound;
     sun.shadow.camera.bottom = -shadowBound;
-    sun.shadow.bias = -0.0005;
-    sun.shadow.radius = 3;
+    sun.shadow.bias = -0.0004;
+    const totalCX = (propsRef.current.layout.width * WORLD_SCALE) / 2;
+    const totalCZ = (propsRef.current.layout.height * WORLD_SCALE) / 2;
+    sun.position.set(totalCX - 18, 34, totalCZ + 22);
+    sun.target.position.set(totalCX, 0, totalCZ);
     scene.add(sun);
     scene.add(sun.target);
 
-    const rim = new THREE.DirectionalLight(0x7dd3fc, 0.35);
-    rim.position.set(-20, 14, -22);
+    const rim = new THREE.DirectionalLight(0xa5b4fc, 0.34);
+    rim.position.set(totalCX - 26, 16, totalCZ - 26);
     scene.add(rim);
 
     const shadowTex = createSoftShadowTexture();
     shadowTexRef.current = shadowTex;
 
-    const built = buildOfficeWorld3D(propsRef.current.layout);
+    const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+    const built = buildOfficeWorld3D(propsRef.current.layout, maxAniso);
     worldRef.current = built;
     scene.add(built.root);
+    rebuildWorldLabels(built);
 
     for (const item of propsRef.current.furniture) {
       const mesh = createFurnitureMesh(item.kind);
@@ -797,11 +921,25 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       furnitureMeshesRef.current.set(item.id, mesh);
     }
 
+    const layer = labelLayerRef.current;
     for (const avatar of propsRef.current.avatarStore.values()) {
-      const rig = createPlayerRig(avatar, avatar.id === propsRef.current.selfId, shadowTex);
+      const isSelf = avatar.id === propsRef.current.selfId;
+      const rig = createPlayerRig(avatar, isSelf, shadowTex);
       scene.add(rig.root);
       playerRigsRef.current.set(avatar.id, rig);
+      if (layer) {
+        const el = document.createElement("div");
+        el.className = `world-tag world-tag-player ${isSelf ? "is-self" : ""}`;
+        el.textContent = avatar.name;
+        if (!isSelf) {
+          el.style.color = avatar.color;
+        }
+        layer.appendChild(el);
+        playerLabelElsRef.current.set(avatar.id, el);
+      }
     }
+
+    renderer.shadowMap.needsUpdate = true;
 
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const raycaster = new THREE.Raycaster();
@@ -816,17 +954,43 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       return raycaster.ray.intersectPlane(groundPlane, hit) ? hit : null;
     };
 
-    const findFurnitureNear = (layoutX: number, layoutY: number): PlacedFurniture | null => {
-      let best: PlacedFurniture | null = null;
-      let bestDist = 48;
-      for (const item of propsRef.current.furniture) {
-        const d = Math.hypot(item.x - layoutX, item.y - layoutY);
-        if (d < bestDist) {
-          bestDist = d;
-          best = item;
+    const pickFurnitureAtPointer = (
+      clientX: number,
+      clientY: number,
+    ): PlacedFurniture | null => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+
+      const entries = Array.from(furnitureMeshesRef.current.entries());
+      let bestId: string | null = null;
+      let bestDist = Infinity;
+      for (const [id, group] of entries) {
+        const hits = raycaster.intersectObject(group, true);
+        if (hits.length > 0 && hits[0]!.distance < bestDist) {
+          bestDist = hits[0]!.distance;
+          bestId = id;
         }
       }
-      return best;
+      if (bestId) {
+        return propsRef.current.furniture.find((f) => f.id === bestId) ?? null;
+      }
+
+      const hit = screenToGround(clientX, clientY);
+      if (!hit) return null;
+      const lx = toLayoutX(hit.x);
+      const ly = toLayoutY(hit.z);
+      let nearest: PlacedFurniture | null = null;
+      let nearestDist = 42;
+      for (const item of propsRef.current.furniture) {
+        const d = Math.hypot(item.x - lx, item.y - ly);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearest = item;
+        }
+      }
+      return nearest;
     };
 
     let dragging = false;
@@ -834,29 +998,41 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     let dragMoved = false;
 
     const onPointerDown = (e: PointerEvent) => {
-      if (e.button === 2 && propsRef.current.buildMode) {
-        const hit = screenToGround(e.clientX, e.clientY);
-        if (hit) {
-          const target = findFurnitureNear(toLayoutX(hit.x), toLayoutY(hit.z));
+      if (e.button === 2) {
+        if (propsRef.current.buildMode) {
+          const target = pickFurnitureAtPointer(e.clientX, e.clientY);
           if (target) {
             propsRef.current.onRemoveFurniture(target.id);
           }
+          return;
+        }
+        const target = pickFurnitureAtPointer(e.clientX, e.clientY);
+        if (target && SITTABLE_FURNITURE.has(target.kind) && localPosRef.current) {
+          localPosRef.current.x = target.x;
+          localPosRef.current.y = target.y;
+          localPosRef.current.vx = 0;
+          localPosRef.current.vy = 0;
+          localPosRef.current.sittingOnId = target.id;
+          localPosRef.current.seatRotation = target.rotation;
+          localPosRef.current.angle = target.rotation;
+          cameraFollowSelfRef.current = true;
+          propsRef.current.onSitSelf(target.id, target.x, target.y, target.rotation);
         }
         return;
       }
       if (e.button !== 0) return;
 
       if (propsRef.current.buildMode) {
-        const hit = screenToGround(e.clientX, e.clientY);
-        if (!hit) return;
-        const lx = Math.max(24, Math.min(propsRef.current.layout.width - 24, toLayoutX(hit.x)));
-        const ly = Math.max(24, Math.min(propsRef.current.layout.height - 24, toLayoutY(hit.z)));
         if (propsRef.current.buildTool === "delete") {
-          const target = findFurnitureNear(lx, ly);
+          const target = pickFurnitureAtPointer(e.clientX, e.clientY);
           if (target) {
             propsRef.current.onRemoveFurniture(target.id);
           }
         } else {
+          const hit = screenToGround(e.clientX, e.clientY);
+          if (!hit) return;
+          const lx = Math.max(24, Math.min(propsRef.current.layout.width - 24, toLayoutX(hit.x)));
+          const ly = Math.max(24, Math.min(propsRef.current.layout.height - 24, toLayoutY(hit.z)));
           propsRef.current.onPlaceFurniture(
             propsRef.current.buildTool,
             lx,
@@ -874,13 +1050,21 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (propsRef.current.buildMode && ghostRef.current) {
-        const hit = screenToGround(e.clientX, e.clientY);
-        if (hit) {
-          ghostRef.current.visible = true;
-          ghostRef.current.position.set(hit.x, 0, hit.z);
-          ghostRef.current.rotation.y = propsRef.current.buildRotation;
+      if (propsRef.current.buildMode) {
+        if (propsRef.current.buildTool === "delete") {
+          const hovered = pickFurnitureAtPointer(e.clientX, e.clientY);
+          setDeleteHighlight(hovered?.id ?? null);
+          return;
         }
+        if (ghostRef.current) {
+          const hit = screenToGround(e.clientX, e.clientY);
+          if (hit) {
+            ghostRef.current.visible = true;
+            ghostRef.current.position.set(hit.x, 0, hit.z);
+            ghostRef.current.rotation.y = propsRef.current.buildRotation;
+          }
+        }
+        return;
       }
       if (!dragging || !dragStartWorld) return;
       const curr = screenToGround(e.clientX, e.clientY);
@@ -913,7 +1097,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const hit = screenToGround(e.clientX, e.clientY);
       if (!hit || !localPosRef.current) return;
 
-      const { layout, onMoveSelf, onEnterNewRoomDoor } = propsRef.current;
+      const { layout, onMoveSelf, onEnterConnectTile } = propsRef.current;
       const destLayoutX = Math.max(24, Math.min(layout.width - 24, toLayoutX(hit.x)));
       const destLayoutY = Math.max(24, Math.min(layout.height - 24, toLayoutY(hit.z)));
 
@@ -924,7 +1108,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         destLayoutY >= d.y &&
         destLayoutY <= d.y + d.h
       ) {
-        onEnterNewRoomDoor();
+        onEnterConnectTile();
         return;
       }
 
@@ -941,14 +1125,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       localPosRef.current.y = resolved.y;
       localPosRef.current.vx = 0;
       localPosRef.current.vy = 0;
+      localPosRef.current.sittingOnId = null;
+      localPosRef.current.seatRotation = null;
       cameraFollowSelfRef.current = true;
       onMoveSelf(Math.round(resolved.x), Math.round(resolved.y), localPosRef.current.facing);
     };
 
     const onContextMenu = (e: MouseEvent) => {
-      if (propsRef.current.buildMode) {
-        e.preventDefault();
-      }
+      e.preventDefault();
     };
 
     const onWheel = (e: WheelEvent) => {
@@ -963,14 +1147,29 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     renderer.domElement.addEventListener("contextmenu", onContextMenu);
     renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
 
+    let viewW = Math.max(1, container.clientWidth);
+    let viewH = Math.max(1, container.clientHeight);
     const resizeObserver = new ResizeObserver(() => {
-      const w = Math.max(1, container.clientWidth);
-      const h = Math.max(1, container.clientHeight);
-      camera.aspect = w / h;
+      viewW = Math.max(1, container.clientWidth);
+      viewH = Math.max(1, container.clientHeight);
+      camera.aspect = viewW / viewH;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      renderer.setSize(viewW, viewH);
     });
     resizeObserver.observe(container);
+
+    const projVec = new THREE.Vector3();
+    const projectLabel = (el: HTMLDivElement, wx: number, wy: number, wz: number) => {
+      projVec.set(wx, wy, wz).project(camera);
+      if (projVec.z > 1) {
+        el.style.display = "none";
+        return;
+      }
+      const sx = Math.round((projVec.x * 0.5 + 0.5) * viewW);
+      const sy = Math.round((-projVec.y * 0.5 + 0.5) * viewH);
+      el.style.display = "";
+      el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -100%)`;
+    };
 
     let frameId = 0;
     let prevTime = performance.now();
@@ -980,12 +1179,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       prevTime = now;
       const t = now * 0.001;
 
-      const { layout, avatarStore, selfId, activeZoneId, onMoveSelf, onEnterNewRoomDoor } =
+      const { layout, avatarStore, selfId, activeZoneId, onMoveSelf, onEnterConnectTile, furniture } =
         propsRef.current;
 
       const pos = localPosRef.current;
       let selfMoving = false;
-      if (pos && selfId) {
+      if (pos && selfId && !pos.sittingOnId) {
         let dx = 0;
         let dy = 0;
         const keys = keysRef.current;
@@ -1034,7 +1233,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             pos.x >= d.x && pos.x <= d.x + d.w && pos.y >= d.y && pos.y <= d.y + d.h;
           if (insideDoor && !doorTriggeredRef.current) {
             doorTriggeredRef.current = true;
-            onEnterNewRoomDoor();
+            onEnterConnectTile();
           } else if (!insideDoor) {
             doorTriggeredRef.current = false;
           }
@@ -1042,13 +1241,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           pos.vx = 0;
           pos.vy = 0;
         }
+      }
 
-        if (cameraFollowSelfRef.current) {
-          const targetWX = toWorldX(pos.x);
-          const targetWZ = toWorldZ(pos.y);
-          cameraTargetRef.current.x += (targetWX - cameraTargetRef.current.x) * Math.min(1, dt * 8);
-          cameraTargetRef.current.z += (targetWZ - cameraTargetRef.current.z) * Math.min(1, dt * 8);
-        }
+      if (pos && cameraFollowSelfRef.current) {
+        const targetWX = toWorldX(pos.x);
+        const targetWZ = toWorldZ(pos.y);
+        cameraTargetRef.current.x += (targetWX - cameraTargetRef.current.x) * Math.min(1, dt * 8);
+        cameraTargetRef.current.z += (targetWZ - cameraTargetRef.current.z) * Math.min(1, dt * 8);
       }
 
       const zScale = zoomRef.current;
@@ -1058,9 +1257,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         cameraTargetRef.current.z + 14.8 * zScale,
       );
       camera.lookAt(cameraTargetRef.current);
-
-      sun.position.set(cameraTargetRef.current.x - 14, 28, cameraTargetRef.current.z + 18);
-      sun.target.position.copy(cameraTargetRef.current);
+      camera.updateMatrixWorld();
 
       const world = worldRef.current;
       if (world) {
@@ -1068,7 +1265,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         world.newRoomSpinner.position.y = 1.45 + Math.sin(t * 2.8) * 0.14;
 
         for (const [zid, mat] of world.zoneFloorMats) {
-          mat.opacity = zid === activeZoneId ? 0.28 + Math.sin(t * 4.5) * 0.05 : 0.06;
+          mat.opacity = zid === activeZoneId ? 0.2 + Math.sin(t * 4.2) * 0.04 : 0.04;
         }
 
         for (const rig of world.agentRigs) {
@@ -1082,38 +1279,41 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.rightArm.rotation.x = -1.15 + Math.sin(t * 20 + Math.PI) * 0.24;
             rig.head.rotation.y = Math.sin(t * 4) * 0.22;
             rig.head.rotation.x = 0.12 + Math.sin(t * 8) * 0.05;
-            rig.root.position.y = 0.6 + Math.abs(Math.sin(t * 10)) * 0.025;
+            rig.root.position.y = 0.58 + Math.abs(Math.sin(t * 10)) * 0.02;
             for (const mat of rig.monitorMaterials) {
-              mat.emissiveIntensity = 0.85 + Math.sin(t * 12) * 0.25;
+              mat.emissiveIntensity = 0.85 + Math.sin(t * 12) * 0.2;
             }
             if (rig.workHalo) {
-              rig.workHalo.rotation.y = t * 2.5;
-              rig.workHalo.position.y = 2.38 + Math.sin(t * 4) * 0.08;
+              rig.workHalo.rotation.y = t * 2.4;
+              rig.workHalo.position.y = 2.34 + Math.sin(t * 4) * 0.07;
             }
-            rig.statusBadge.position.y = 2.96 + Math.sin(t * 4.5) * 0.08;
           } else if (isCompleted) {
-            rig.leftArm.rotation.x = -0.5 + Math.sin(t * 3.2) * 0.16;
-            rig.rightArm.rotation.x = -0.5 - Math.sin(t * 3.2) * 0.16;
+            rig.leftArm.rotation.x = -0.5 + Math.sin(t * 3.2) * 0.14;
+            rig.rightArm.rotation.x = -0.5 - Math.sin(t * 3.2) * 0.14;
             rig.head.rotation.y = Math.sin(t * 1.6) * 0.14;
             rig.head.rotation.x = -0.04;
-            rig.root.position.y = 0.6 + Math.sin(t * 3) * 0.035;
+            rig.root.position.y = 0.58 + Math.sin(t * 3) * 0.025;
             if (rig.doneRing) {
-              rig.doneRing.scale.setScalar(1 + Math.sin(t * 3.8) * 0.08);
-              rig.doneRing.position.y = 2.36 + Math.sin(t * 3) * 0.07;
+              rig.doneRing.scale.setScalar(1 + Math.sin(t * 3.6) * 0.07);
             }
-            rig.statusBadge.position.y = 2.98 + Math.sin(t * 3.5) * 0.1;
           } else if (isWaiting) {
             rig.leftArm.rotation.x = -0.65;
             rig.rightArm.rotation.x = -0.65;
-            rig.head.rotation.y = Math.sin(t * 2) * 0.34;
+            rig.head.rotation.y = Math.sin(t * 2) * 0.3;
             rig.head.rotation.x = 0;
-            rig.statusBadge.position.y = 2.94 + Math.sin(t * 3.8) * 0.08;
           } else {
             rig.leftArm.rotation.x = -0.35;
             rig.rightArm.rotation.x = -0.35;
             rig.head.rotation.x = 0.04 + Math.sin(t * 1.1) * 0.04;
             rig.head.rotation.y = 0;
-            rig.root.position.y = 0.6 + Math.sin(t * 1.1) * 0.015;
+            rig.root.position.y = 0.58 + Math.sin(t * 1.1) * 0.014;
+          }
+        }
+
+        for (const anchor of world.labels) {
+          const el = worldLabelElsRef.current.get(anchor.id);
+          if (el) {
+            projectLabel(el, anchor.x, anchor.y, anchor.z);
           }
         }
       }
@@ -1122,18 +1322,25 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const rig = playerRigsRef.current.get(avatar.id);
         if (!rig) continue;
         const isSelf = avatar.id === selfId;
+        const sittingId = isSelf && pos ? pos.sittingOnId : avatar.sittingOnId;
+        const seatRot = isSelf && pos ? pos.seatRotation : avatar.seatRotation;
+        const seatItem = sittingId ? furniture.find((f) => f.id === sittingId) ?? null : null;
 
         if (isSelf && pos) {
           rig.root.position.x = toWorldX(pos.x);
           rig.root.position.z = toWorldZ(pos.y);
-          rig.bodyPivot.rotation.y = pos.angle;
+          rig.bodyPivot.rotation.y = sittingId && seatRot !== null ? seatRot : pos.angle;
         } else {
           rig.root.position.x += (rig.targetX - rig.root.position.x) * Math.min(1, dt * 12);
           rig.root.position.z += (rig.targetZ - rig.root.position.z) * Math.min(1, dt * 12);
-          const mvx = rig.root.position.x - rig.lastX;
-          const mvz = rig.root.position.z - rig.lastZ;
-          if (Math.hypot(mvx, mvz) > 0.01) {
-            rig.bodyPivot.rotation.y = Math.atan2(mvx, mvz);
+          if (sittingId && seatRot !== null) {
+            rig.bodyPivot.rotation.y = seatRot;
+          } else {
+            const mvx = rig.root.position.x - rig.lastX;
+            const mvz = rig.root.position.z - rig.lastZ;
+            if (Math.hypot(mvx, mvz) > 0.01) {
+              rig.bodyPivot.rotation.y = Math.atan2(mvx, mvz);
+            }
           }
         }
 
@@ -1141,7 +1348,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.root.position.x - rig.lastX,
           rig.root.position.z - rig.lastZ,
         );
-        const moving = isSelf ? selfMoving : speedDist > 0.012;
+        const moving = !sittingId && (isSelf ? selfMoving : speedDist > 0.012);
         rig.lastX = rig.root.position.x;
         rig.lastZ = rig.root.position.z;
 
@@ -1156,18 +1363,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.rightArm.rotation.z = -0.32;
           rig.bodyPivot.rotation.x = -0.1 - charge * 0.1;
           rig.emberMat.emissiveIntensity = 2.5 + charge * 4.5 + Math.sin(t * 25) * 0.8;
-          rig.emberLight.intensity = 1.2 + charge * 2.4;
-          if (Math.random() < 0.25) {
+          if (Math.random() < 0.22) {
             const wispMat = new THREE.MeshBasicMaterial({
               color: 0xe2e8f0,
               transparent: true,
-              opacity: 0.3,
+              opacity: 0.28,
               depthWrite: false,
             });
-            const wisp = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), wispMat);
+            const wisp = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 6), wispMat);
             wisp.position.set(
               rig.root.position.x + (Math.random() - 0.5) * 0.1,
-              1.45,
+              1.45 + (seatItem ? getSeatHeight(seatItem.kind) - 0.35 : 0),
               rig.root.position.z + (Math.random() - 0.5) * 0.1,
             );
             scene.add(wisp);
@@ -1180,17 +1386,25 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               grow: 1.4,
               spin: 0,
               age: 0,
-              maxAge: 0.9,
-              initialOpacity: 0.3,
+              maxAge: 0.85,
+              initialOpacity: 0.28,
             });
           }
         } else {
-          rig.emberLight.intensity = 0;
           rig.rightArm.rotation.z = 0;
           rig.bodyPivot.rotation.x = moving ? 0.08 : 0;
         }
 
-        if (moving) {
+        if (seatItem) {
+          const seatY = getSeatHeight(seatItem.kind);
+          rig.bodyPivot.position.y = seatY - 0.34;
+          rig.leftLeg.rotation.x = -1.42;
+          rig.rightLeg.rotation.x = -1.42;
+          rig.leftArm.rotation.x = -0.35;
+          if (!inhaling) {
+            rig.rightArm.rotation.x = -0.35;
+          }
+        } else if (moving) {
           const stride = Math.sin(t * 14) * 0.65;
           rig.leftLeg.rotation.x = stride;
           rig.rightLeg.rotation.x = -stride;
@@ -1206,11 +1420,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (!inhaling) {
             rig.rightArm.rotation.x *= 0.82;
           }
-          rig.bodyPivot.position.y = Math.sin(t * 2.2) * 0.018;
+          rig.bodyPivot.position.y = Math.sin(t * 2.2) * 0.016;
         }
 
         if (rig.pttRing.visible) {
           rig.pttRing.scale.setScalar(1 + Math.sin(t * 10) * 0.16);
+        }
+
+        const labelEl = playerLabelElsRef.current.get(avatar.id);
+        if (labelEl) {
+          const labelY = 2.05 + (seatItem ? getSeatHeight(seatItem.kind) - 0.34 : 0);
+          projectLabel(labelEl, rig.root.position.x, labelY, rig.root.position.z);
         }
       }
 
@@ -1248,10 +1468,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           continue;
         }
         const progress = b.age / b.maxAge;
-        b.ring.scale.setScalar(1 + progress * 3.6);
+        b.ring.scale.setScalar(1 + progress * 3.4);
         b.ringMat.opacity = 0.9 * (1 - progress);
         b.pillar.scale.set(1 - progress * 0.7, 1 + progress * 0.4, 1 - progress * 0.7);
-        b.pillarMat.opacity = 0.42 * (1 - progress);
+        b.pillarMat.opacity = 0.36 * (1 - progress);
         aliveBeams.push(b);
       }
       beamsRef.current = aliveBeams;
@@ -1271,6 +1491,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       renderer.domElement.removeEventListener("dblclick", onDoubleClick);
       renderer.domElement.removeEventListener("contextmenu", onContextMenu);
       renderer.domElement.removeEventListener("wheel", onWheel);
+      clearDeleteHighlight();
       envTarget.dispose();
       pmrem.dispose();
       shadowTex.dispose();
@@ -1279,7 +1500,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         disposeGroup(mesh);
       }
       furnitureMeshesRef.current.clear();
+      for (const el of worldLabelElsRef.current.values()) el.remove();
+      worldLabelElsRef.current.clear();
+      for (const el of playerLabelElsRef.current.values()) el.remove();
+      playerLabelElsRef.current.clear();
       renderer.dispose();
+      rendererRef.current = null;
       if (renderer.domElement.parentElement === container) {
         container.removeChild(renderer.domElement);
       }
@@ -1293,7 +1519,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     <div
       className="stage-wrap"
       ref={containerRef}
-      style={{ cursor: props.buildMode ? "crosshair" : "grab" }}
-    />
+      style={{
+        cursor: props.buildMode
+          ? props.buildTool === "delete"
+            ? "pointer"
+            : "crosshair"
+          : "grab",
+      }}
+    >
+      <div className="world-labels" ref={labelLayerRef} />
+    </div>
   );
 });

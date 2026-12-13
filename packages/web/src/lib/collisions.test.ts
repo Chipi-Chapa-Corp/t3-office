@@ -16,6 +16,7 @@ function createTestLayout(): OfficeLayout {
         title: "Room 1",
         projectName: "proj",
         status: "running",
+        ownerColor: "#38bdf8",
         rect: { x: 100, y: 80, w: 320, h: 280 },
         doorRect: { x: 220, y: 348, w: 80, h: 24 },
         mainDeskZoneId: "zone-main",

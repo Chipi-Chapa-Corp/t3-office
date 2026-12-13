@@ -79,7 +79,10 @@ function sizeRoom(thread: T3ThreadSummary, index: number): SizedRoomPlan {
   };
 }
 
-export function buildOfficeLayout(threads: readonly T3ThreadSummary[]): OfficeLayout {
+export function buildOfficeLayout(
+  threads: readonly T3ThreadSummary[],
+  colorByHostId?: ReadonlyMap<string, string>,
+): OfficeLayout {
   const plans = threads.map((thread, index) => sizeRoom(thread, index));
 
   let maxTopHeight = MIN_ROOM_HEIGHT;
@@ -110,7 +113,7 @@ export function buildOfficeLayout(threads: readonly T3ThreadSummary[]): OfficeLa
       bottomCursorX += roomW + ROOM_GAP_X;
     }
     const roomY = isTop ? hallwayY - HALLWAY_GAP - roomH : bottomRowY;
-    const accent = colorForIndex(index);
+    const accent = colorByHostId?.get(thread.hostId) ?? colorForIndex(index);
     const roomId = `room:${thread.hostId}:${thread.id}`;
 
     const doorRect: Rect = {
@@ -199,6 +202,7 @@ export function buildOfficeLayout(threads: readonly T3ThreadSummary[]): OfficeLa
       projectName: thread.projectName,
       title: thread.title,
       status: thread.status,
+      ownerColor: accent,
       rect: { x: roomX, y: roomY, w: roomW, h: roomH },
       doorRect,
       mainDeskZoneId,
@@ -236,8 +240,8 @@ export function buildOfficeLayout(threads: readonly T3ThreadSummary[]): OfficeLa
     threadId: null,
     targetThreadId: null,
     subagentId: null,
-    label: "+ New Room",
-    subtitle: "Launch T3 thread",
+    label: "+ Connect T3",
+    subtitle: "Link T3 Code host",
     status: null,
     writable: false,
     accentColor: "#22c55e",

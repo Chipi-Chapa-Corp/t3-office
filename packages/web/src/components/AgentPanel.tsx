@@ -1,17 +1,15 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Brain,
   Check,
-  Cpu,
+  CheckCheck,
   FileEdit,
   FileText,
   Loader2,
-  PinOff,
   Terminal,
   Users,
   Volume2,
   Wrench,
-  X,
   XCircle,
 } from "lucide-react";
 import type {
@@ -32,8 +30,7 @@ export interface AgentPanelProps {
   readonly threadStatus: T3ThreadStatus | null;
   readonly loadingMessages: boolean;
   readonly onReadAloud: (hostId: string, text: string) => void;
-  readonly onStepOut: () => void;
-  readonly onUnpinRoom: (hostId: string, threadId: string) => void;
+  readonly onSettleRoom: (hostId: string, threadId: string) => void;
   readonly children: React.ReactNode;
 }
 
@@ -45,9 +42,11 @@ const ACTIVE_STATUSES = new Set<T3ThreadStatus>([
   "waiting",
 ]);
 
+const INITIAL_VISIBLE_MESSAGES = 24;
+
 function renderActivityIcon(item: T3ActivityItem) {
   if (item.status === "running" || item.status === "in_progress" || item.status === "pending") {
-    return <Loader2 size={12} className="spin" style={{ color: "var(--accent)", flexShrink: 0 }} />;
+    return <Loader2 size={12} className="spin" style={{ color: "#e4e4e7", flexShrink: 0 }} />;
   }
   if (item.status === "failed" || item.status === "error") {
     return <XCircle size={12} style={{ color: "#f87171", flexShrink: 0 }} />;
@@ -56,10 +55,10 @@ function renderActivityIcon(item: T3ActivityItem) {
     return <FileEdit size={12} style={{ color: "#34d399", flexShrink: 0 }} />;
   }
   if (item.kind === "command") {
-    return <Terminal size={12} style={{ color: "#94a3b8", flexShrink: 0 }} />;
+    return <Terminal size={12} style={{ color: "#a1a1aa", flexShrink: 0 }} />;
   }
   if (item.kind === "tool") {
-    return <Wrench size={12} style={{ color: "#94a3b8", flexShrink: 0 }} />;
+    return <Wrench size={12} style={{ color: "#a1a1aa", flexShrink: 0 }} />;
   }
   return <Check size={12} style={{ color: "#34d399", flexShrink: 0 }} />;
 }
@@ -77,84 +76,90 @@ const MessageRow = memo(function MessageRow({
   readonly onReadAloud: (hostId: string, text: string) => void;
   readonly onOpenLightbox: (url: string) => void;
 }) {
+  const isUser = msg.role === "user";
+
   return (
-    <div className={`chat-row ${msg.role === "user" ? "is-user" : ""}`}>
-      <div className="chat-row-head">
-        <span className="chat-author">
-          {msg.author ?? (msg.role === "user" ? "User" : "Agent")}
-          {msg.toolName ? ` · ${msg.toolName}` : ""}
-        </span>
-        {msg.role === "assistant" && hostId && msg.text.length > 0 && (
-          <button
-            className="icon-btn"
-            onClick={() => onReadAloud(hostId, msg.text)}
-            title="Read aloud via T3 TTS"
-          >
-            <Volume2 size={13} />
-          </button>
+    <div className={`bubble-wrap ${isUser ? "is-user" : ""}`}>
+      <div className="bubble">
+        {(!isUser || msg.author) && (
+          <div className="bubble-meta">
+            <span className="chat-author">
+              {msg.author ?? (isUser ? "You" : "Agent")}
+              {msg.toolName ? ` · ${msg.toolName}` : ""}
+            </span>
+            {!isUser && hostId && msg.text.length > 0 && (
+              <button
+                className="icon-btn bubble-tts"
+                onClick={() => onReadAloud(hostId, msg.text)}
+                title="Read aloud"
+              >
+                <Volume2 size={12} />
+              </button>
+            )}
+          </div>
+        )}
+
+        {msg.text.length > 0 && (
+          <ChatMarkdown
+            text={msg.text}
+            hostId={hostId}
+            threadId={threadId}
+            onOpenLightbox={onOpenLightbox}
+          />
+        )}
+
+        {msg.attachments.length > 0 && (
+          <div className="msg-media-list">
+            {msg.attachments.map((att) => {
+              if (att.kind === "image") {
+                return (
+                  <img
+                    key={att.id}
+                    src={att.url}
+                    alt={att.name}
+                    className="msg-image"
+                    loading="lazy"
+                    onClick={() => onOpenLightbox(att.url)}
+                  />
+                );
+              }
+              if (att.kind === "video") {
+                return (
+                  <div key={att.id} className="md-media-card">
+                    <video
+                      src={att.url}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      className="msg-video"
+                    />
+                    <div className="md-media-caption">{att.name}</div>
+                  </div>
+                );
+              }
+              if (att.kind === "audio") {
+                return (
+                  <div key={att.id} className="md-media-card">
+                    <div className="md-media-caption">{att.name}</div>
+                    <audio src={att.url} controls preload="metadata" className="msg-audio" />
+                  </div>
+                );
+              }
+              return (
+                <a
+                  key={att.id}
+                  href={att.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="file-chip"
+                >
+                  <FileText size={14} /> {att.name}
+                </a>
+              );
+            })}
+          </div>
         )}
       </div>
-
-      {msg.text.length > 0 && (
-        <ChatMarkdown
-          text={msg.text}
-          hostId={hostId}
-          threadId={threadId}
-          onOpenLightbox={onOpenLightbox}
-        />
-      )}
-
-      {msg.attachments.length > 0 && (
-        <div className="msg-media-list">
-          {msg.attachments.map((att) => {
-            if (att.kind === "image") {
-              return (
-                <img
-                  key={att.id}
-                  src={att.url}
-                  alt={att.name}
-                  className="msg-image"
-                  loading="lazy"
-                  onClick={() => onOpenLightbox(att.url)}
-                />
-              );
-            }
-            if (att.kind === "video") {
-              return (
-                <div key={att.id} className="md-media-card">
-                  <video
-                    src={att.url}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    className="msg-video"
-                  />
-                  <div className="md-media-caption">{att.name}</div>
-                </div>
-              );
-            }
-            if (att.kind === "audio") {
-              return (
-                <div key={att.id} className="md-media-card">
-                  <div className="md-media-caption">{att.name}</div>
-                  <audio src={att.url} controls preload="metadata" className="msg-audio" />
-                </div>
-              );
-            }
-            return (
-              <a
-                key={att.id}
-                href={att.url}
-                target="_blank"
-                rel="noreferrer"
-                className="file-chip"
-              >
-                <FileText size={14} /> {att.name}
-              </a>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 });
@@ -169,84 +174,115 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
     threadStatus,
     loadingMessages,
     onReadAloud,
-    onStepOut,
-    onUnpinRoom,
+    onSettleRoom,
     children,
   } = props;
 
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MESSAGES);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const isPinnedBottomRef = useRef(true);
+  const lastZoneIdRef = useRef<string | null>(null);
   const handleOpenLightbox = useCallback((url: string) => setLightboxUrl(url), []);
+
+  useEffect(() => {
+    setVisibleCount(INITIAL_VISIBLE_MESSAGES);
+  }, [activeZone.id]);
 
   const effectiveStatus = threadStatus ?? activeZone.status;
   const isWorking = effectiveStatus !== null && ACTIVE_STATUSES.has(effectiveStatus);
   const latestReasoning = [...activity].reverse().find((a) => a.kind === "reasoning") ?? null;
   const recentSteps = activity.filter((a) => a.kind !== "reasoning").slice(-5);
+  const hiddenCount = Math.max(0, messages.length - visibleCount);
+  const visibleMessages = hiddenCount > 0 ? messages.slice(hiddenCount) : messages;
+  const activityKey = activity.map((a) => `${a.id}:${a.status}:${a.title}`).join("|");
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, activeZone.id, isWorking]);
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    isPinnedBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 88;
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const zoneChanged = lastZoneIdRef.current !== activeZone.id;
+    lastZoneIdRef.current = activeZone.id;
+    if (zoneChanged || isPinnedBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+      isPinnedBottomRef.current = true;
+    }
+  }, [messages.length, activeZone.id, isWorking, activityKey]);
 
   return (
-    <aside className="drawer">
+    <div className="drawer-inner">
       <div className="drawer-header">
         <div style={{ minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <Cpu size={14} style={{ color: activeZone.accentColor, flexShrink: 0 }} />
-            <h2
-              className="drawer-title"
-              style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-            >
-              {activeZone.label}
-            </h2>
-          </div>
+          <h2
+            className="drawer-title"
+            style={{
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              color: activeZone.accentColor,
+            }}
+          >
+            {activeZone.label}
+          </h2>
           <div className="drawer-subtitle">
-            {activeZone.kind === "main_desk" ? "Main Desk" : "Subagent Cubicle"}
+            {activeZone.kind === "main_desk" ? "Room" : "Subagent"}
             {host ? ` · ${host.name}` : ""}
             {effectiveStatus ? ` · ${effectiveStatus}` : ""}
-            {!activeZone.writable ? " · parent thread" : ""}
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span className="pill active">
-            <Users size={12} /> {occupantCount}
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+          <span className="pill">
+            <Users size={11} /> {occupantCount}
           </span>
           {activeZone.hostId && activeZone.threadId && (
             <button
-              className="btn"
-              onClick={() => onUnpinRoom(activeZone.hostId!, activeZone.threadId!)}
-              title="Remove room from office floor"
+              className="btn soft"
+              onClick={() => onSettleRoom(activeZone.hostId!, activeZone.threadId!)}
+              title="Settle thread in T3 and close room (archives furniture for future rooms)"
             >
-              <PinOff size={14} />
+              <CheckCheck size={13} /> Settle
             </button>
           )}
-          <button className="btn" onClick={onStepOut} title="Step back to hallway">
-            <X size={14} />
-          </button>
         </div>
       </div>
 
-      <div className="drawer-body flat-chat">
+      <div className="drawer-body chat-stream" ref={scrollRef} onScroll={handleScroll}>
         {loadingMessages && messages.length === 0 ? (
-          <div className="chat-empty">Loading thread history from T3…</div>
+          <div className="chat-empty">Loading…</div>
         ) : messages.length === 0 ? (
-          <div className="chat-empty">Hold V or PTT to dictate, or type below.</div>
+          <div className="chat-empty">Hold V or type below to start.</div>
         ) : (
-          messages.map((msg) => (
-            <MessageRow
-              key={msg.id}
-              msg={msg}
-              hostId={activeZone.hostId}
-              threadId={activeZone.targetThreadId}
-              onReadAloud={onReadAloud}
-              onOpenLightbox={handleOpenLightbox}
-            />
-          ))
+          <>
+            {hiddenCount > 0 && (
+              <button
+                type="button"
+                className="load-older-btn"
+                onClick={() => setVisibleCount((c) => c + 40)}
+              >
+                Show older messages ({hiddenCount})
+              </button>
+            )}
+            {visibleMessages.map((msg) => (
+              <MessageRow
+                key={msg.id}
+                msg={msg}
+                hostId={activeZone.hostId}
+                threadId={activeZone.targetThreadId}
+                onReadAloud={onReadAloud}
+                onOpenLightbox={handleOpenLightbox}
+              />
+            ))}
+          </>
         )}
         {isWorking && (
           <div className="agent-progress">
             <div className="agent-progress-head">
-              <Loader2 size={13} className="spin" style={{ color: "var(--accent)" }} />
+              <Loader2 size={13} className="spin" style={{ color: "#e4e4e7" }} />
               <span>
                 {effectiveStatus === "waiting"
                   ? "Waiting…"
@@ -257,7 +293,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
             </div>
             {latestReasoning?.detail && (
               <div className="agent-progress-thought">
-                <Brain size={12} style={{ color: "#94a3b8", flexShrink: 0, marginTop: 2 }} />
+                <Brain size={12} style={{ color: "#71717a", flexShrink: 0, marginTop: 2 }} />
                 <span>{latestReasoning.detail}</span>
               </div>
             )}
@@ -273,7 +309,6 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
             )}
           </div>
         )}
-        <div ref={bottomRef} />
       </div>
 
       {children}
@@ -283,6 +318,6 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
           <img src={lightboxUrl} alt="Preview" />
         </div>
       )}
-    </aside>
+    </div>
   );
 });

@@ -534,4 +534,11 @@ export class T3McpClient {
     }
     return threadId;
   }
+
+  async settleThread(threadId: string): Promise<void> {
+    await this.callTool("t3_thread_organize", {
+      threadId,
+      action: "settle",
+    });
+  }
 }

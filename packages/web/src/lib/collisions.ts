@@ -2,15 +2,28 @@ import type { FurnitureKind, OfficeLayout, PlacedFurniture, Rect } from "@t3-off
 
 export const FURNITURE_FOOTPRINTS: Record<FurnitureKind, { readonly w: number; readonly h: number }> = {
   sofa: { w: 86, h: 36 },
-  plant: { w: 26, h: 26 },
-  bookshelf: { w: 46, h: 18 },
-  coffee_table: { w: 48, h: 48 },
-  espresso_bar: { w: 48, h: 28 },
-  arcade: { w: 32, h: 32 },
+  armchair: { w: 38, h: 36 },
+  plant: { w: 28, h: 28 },
+  bookshelf: { w: 48, h: 18 },
+  coffee_table: { w: 50, h: 34 },
+  espresso_bar: { w: 54, h: 28 },
+  arcade: { w: 30, h: 32 },
   floor_lamp: { w: 20, h: 20 },
-  whiteboard: { w: 54, h: 18 },
+  whiteboard: { w: 52, h: 18 },
   beanbag: { w: 34, h: 34 },
 };
+
+export const SITTABLE_FURNITURE: ReadonlySet<FurnitureKind> = new Set([
+  "sofa",
+  "armchair",
+  "beanbag",
+]);
+
+export function getSeatHeight(kind: FurnitureKind): number {
+  if (kind === "beanbag") return 0.34;
+  if (kind === "armchair") return 0.44;
+  return 0.48;
+}
 
 export function buildOfficeColliders(
   layout: OfficeLayout,
@@ -70,6 +83,19 @@ export function buildOfficeColliders(
         w: deskW,
         h: deskH,
       });
+      boxes.push({
+        x: zone.rect.x + zone.rect.w / 2 - 14,
+        y: zone.rect.y + zone.rect.h / 2 - 26,
+        w: 28,
+        h: 22,
+      });
+      const slatW = Math.min(zone.rect.w - 12, 155);
+      boxes.push({
+        x: zone.rect.x + (zone.rect.w - slatW) / 2,
+        y: zone.rect.y,
+        w: slatW,
+        h: 8,
+      });
     } else if (zone.kind === "cubicle") {
       const deskW = Math.min(zone.rect.w - 22, 78);
       const deskH = 30;
@@ -78,6 +104,12 @@ export function buildOfficeColliders(
         y: zone.rect.y + zone.rect.h / 2 - 4,
         w: deskW,
         h: deskH,
+      });
+      boxes.push({
+        x: zone.rect.x + zone.rect.w / 2 - 12,
+        y: zone.rect.y + zone.rect.h / 2 - 24,
+        w: 24,
+        h: 20,
       });
       boxes.push({ x: zone.rect.x, y: zone.rect.y, w: zone.rect.w, h: 6 });
       boxes.push({ x: zone.rect.x, y: zone.rect.y, w: 6, h: zone.rect.h * 0.66 });

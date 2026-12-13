@@ -8,6 +8,7 @@ import { startOfficeServer } from "./index.ts";
 interface FakeT3Server {
   readonly port: number;
   readonly receivedMessages: Array<{ threadId: string; message: string; mode: string }>;
+  readonly settledThreads: string[];
   readonly receivedVoiceBytes: () => number;
   close(): Promise<void>;
 }
@@ -19,6 +20,7 @@ async function startFakeT3Server(
 ): Promise<FakeT3Server> {
   const mcpToken = options?.requireDedicatedMcpToken ? `mcp-${label}` : token;
   const receivedMessages: Array<{ threadId: string; message: string; mode: string }> = [];
+  const settledThreads: string[] = [];
   let voiceBytes = 0;
   let launchedCount = 0;
   const threads: Array<Record<string, unknown>> = [
@@ -318,6 +320,11 @@ async function startFakeT3Server(
               updatedAt: new Date().toISOString(),
             });
             result = { structuredContent: { threadId: newId } };
+          } else if (tool === "t3_thread_organize") {
+            if (args.action === "settle" && typeof args.threadId === "string") {
+              settledThreads.push(args.threadId);
+            }
+            result = { structuredContent: { ok: true } };
           }
         }
         res.writeHead(200, { "Content-Type": "application/json" });
@@ -405,6 +412,7 @@ async function startFakeT3Server(
   return {
     port,
     receivedMessages,
+    settledThreads,
     receivedVoiceBytes: () => voiceBytes,
     close: () =>
       new Promise<void>((resolve) => {
@@ -644,14 +652,53 @@ describe("t3-office end-to-end integration", () => {
     );
     expect(pairedSync.hosts.some((h) => h.name === "gamma Auto-Detected T3")).toBe(true);
 
-    alice.send({ type: "place_furniture", kind: "arcade", x: 520, y: 460, rotation: 0 });
+    alice.send({ type: "place_furniture", kind: "sofa", x: 520, y: 460, rotation: 0 });
     const placedA = await alice.waitFor("furniture_sync", (m) => m.furniture.length === 1);
     const placedB = await bob.waitFor("furniture_sync", (m) => m.furniture.length === 1);
-    expect(placedA.furniture[0]?.kind).toBe("arcade");
+    expect(placedA.furniture[0]?.kind).toBe("sofa");
     expect(placedB.furniture[0]?.x).toBe(520);
+
+    alice.send({
+      type: "sit",
+      furnitureId: placedA.furniture[0]!.id,
+      x: 520,
+      y: 460,
+      rotation: 0,
+    });
+    const seated = await alice.waitFor(
+      "avatar_updated",
+      (m) => m.avatar.id === welcomeA.selfId && m.avatar.sittingOnId === placedA.furniture[0]!.id,
+    );
+    expect(seated.avatar.sittingOnId).toBe(placedA.furniture[0]!.id);
 
     bob.send({ type: "remove_furniture", id: placedA.furniture[0]!.id });
     const removedA = await alice.waitFor("furniture_sync", (m) => m.furniture.length === 0);
     expect(removedA.furniture).toHaveLength(0);
+
+    const alphaRoom = pinnedSync.layout.rooms.find((r) => r.threadId === "alpha-main")!;
+    alice.send({
+      type: "place_furniture",
+      kind: "armchair",
+      x: alphaRoom.rect.x + 80,
+      y: alphaRoom.rect.y + 80,
+      rotation: Math.PI / 2,
+    });
+    await alice.waitFor("furniture_sync", (m) => m.furniture.length === 1);
+
+    alice.send({ type: "settle_thread", hostId: alphaHostId, threadId: "alpha-main" });
+    await alice.waitFor("furniture_sync", (m) => m.furniture.length === 0);
+    expect(hostA.settledThreads).toContain("alpha-main");
+
+    alice.send({
+      type: "launch_thread",
+      hostId: alphaHostId,
+      projectId: "alpha-proj",
+      title: "Fresh Recycled Room",
+      message: "Hello",
+      scratch: false,
+      worktree: false,
+    });
+    const recycledFurn = await alice.waitFor("furniture_sync", (m) => m.furniture.length === 1);
+    expect(recycledFurn.furniture[0]?.kind).toBe("armchair");
   });
 });

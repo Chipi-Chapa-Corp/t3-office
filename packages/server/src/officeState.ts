@@ -1,22 +1,13 @@
-import type {
-  AvatarState,
-  Facing,
-  OfficeLayout,
-  OfficeZone,
-  VoiceSourceKind,
+import {
+  colorForUser,
+  type AvatarState,
+  type Facing,
+  type OfficeLayout,
+  type OfficeZone,
+  type VoiceSourceKind,
 } from "@t3-office/protocol";
 import { buildOfficeLayout, findZoneAtPoint } from "./layout.ts";
 import type { HostRegistry } from "./hostRegistry.ts";
-
-const AVATAR_COLORS = [
-  "#38bdf8",
-  "#f472b6",
-  "#34d399",
-  "#fbbf24",
-  "#a78bfa",
-  "#fb7185",
-  "#2dd4bf",
-];
 
 export class OfficeState {
   readonly #hosts: HostRegistry;
@@ -24,7 +15,6 @@ export class OfficeState {
   readonly #slotByThreadKey = new Map<string, number>();
   #nextSlot = 0;
   #layout: OfficeLayout;
-  #colorIndex = 0;
 
   constructor(hosts: HostRegistry) {
     this.#hosts = hosts;
@@ -44,7 +34,11 @@ export class OfficeState {
       const slotB = this.#slotByThreadKey.get(`${b.hostId}:${b.id}`) ?? Number.MAX_SAFE_INTEGER;
       return slotA - slotB;
     });
-    this.#layout = buildOfficeLayout(stableThreads);
+    const colorByHostId = new Map<string, string>();
+    for (const host of this.#hosts.getHostSummaries()) {
+      colorByHostId.set(host.id, colorForUser(host.ownerName));
+    }
+    this.#layout = buildOfficeLayout(stableThreads, colorByHostId);
     for (const avatar of this.#avatars.values()) {
       const zone = findZoneAtPoint(this.#layout, avatar.x, avatar.y);
       avatar.activeZoneId = zone ? zone.id : null;
@@ -81,8 +75,7 @@ export class OfficeState {
     const offset = (this.#avatars.size % 6) * 44;
     const x = hallway.x + 120 + offset;
     const y = hallway.y + Math.floor(hallway.h / 2);
-    const color =
-      options.color ?? AVATAR_COLORS[this.#colorIndex++ % AVATAR_COLORS.length]!;
+    const color = options.color ?? colorForUser(options.name);
     const avatar: AvatarState = {
       id: options.id,
       name: options.name,
@@ -93,6 +86,8 @@ export class OfficeState {
       activeZoneId: null,
       holdingPtt: false,
       smoking: false,
+      sittingOnId: null,
+      seatRotation: null,
       voiceSource: options.voiceSource ?? "browser",
       personalT3HostId: null,
     };
@@ -108,6 +103,28 @@ export class OfficeState {
     avatar.x = clampedX;
     avatar.y = clampedY;
     avatar.facing = facing;
+    avatar.sittingOnId = null;
+    avatar.seatRotation = null;
+    const zone = findZoneAtPoint(this.#layout, clampedX, clampedY);
+    avatar.activeZoneId = zone ? zone.id : null;
+    return avatar;
+  }
+
+  sitAvatar(
+    id: string,
+    furnitureId: string | null,
+    x: number,
+    y: number,
+    rotation: number | null,
+  ): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    const clampedX = Math.max(24, Math.min(this.#layout.width - 24, x));
+    const clampedY = Math.max(24, Math.min(this.#layout.height - 24, y));
+    avatar.x = clampedX;
+    avatar.y = clampedY;
+    avatar.sittingOnId = furnitureId;
+    avatar.seatRotation = furnitureId ? rotation : null;
     const zone = findZoneAtPoint(this.#layout, clampedX, clampedY);
     avatar.activeZoneId = zone ? zone.id : null;
     return avatar;

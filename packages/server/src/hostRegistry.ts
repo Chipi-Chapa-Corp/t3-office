@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type {
   FurnitureKind,
   PlacedFurniture,
+  Rect,
   T3HostSummary,
   T3ThreadSummary,
 } from "@t3-office/protocol";
@@ -12,13 +13,20 @@ import {
   type T3HostAdapter,
   type T3Transport,
 } from "@t3-office/t3-bridge";
-import type { HostStore, PersistedDirectHost, PersistedPinnedThread } from "./hostStore.ts";
+import type {
+  ArchivedFurnitureItem,
+  ArchivedRoomTemplate,
+  HostStore,
+  PersistedDirectHost,
+  PersistedPinnedThread,
+} from "./hostStore.ts";
 
 export class HostRegistry {
   readonly #adapters = new Map<string, T3HostAdapter>();
   readonly #directConfigs = new Map<string, PersistedDirectHost>();
   readonly #pinnedKeys = new Set<string>();
   readonly #furniture = new Map<string, PlacedFurniture>();
+  readonly #archivedRooms: ArchivedRoomTemplate[] = [];
   readonly #summaries = new Map<string, T3HostSummary>();
   readonly #threadsByHost = new Map<string, T3ThreadSummary[]>();
   readonly #listeners = new Set<() => void>();
@@ -41,6 +49,11 @@ export class HostRegistry {
       for (const item of data.furniture) {
         this.#furniture.set(item.id, item);
       }
+      for (const tmpl of data.archivedRooms) {
+        if (tmpl.items.length > 0) {
+          this.#archivedRooms.push(tmpl);
+        }
+      }
     }
   }
 
@@ -60,11 +73,105 @@ export class HostRegistry {
       hosts: Array.from(this.#directConfigs.values()),
       pinnedThreads,
       furniture: Array.from(this.#furniture.values()),
+      archivedRooms: this.#archivedRooms,
     });
   }
 
   getFurniture(): PlacedFurniture[] {
     return Array.from(this.#furniture.values());
+  }
+
+  getArchivedRooms(): readonly ArchivedRoomTemplate[] {
+    return this.#archivedRooms;
+  }
+
+  #collectRoomItems(roomRect: Rect): PlacedFurniture[] {
+    const found: PlacedFurniture[] = [];
+    for (const item of this.#furniture.values()) {
+      if (
+        item.x >= roomRect.x &&
+        item.x <= roomRect.x + roomRect.w &&
+        item.y >= roomRect.y &&
+        item.y <= roomRect.y + roomRect.h
+      ) {
+        found.push(item);
+      }
+    }
+    return found;
+  }
+
+  #upsertArchiveTemplate(sourceKey: string, items: ArchivedFurnitureItem[]): void {
+    if (items.length === 0) return;
+    const existingIdx = this.#archivedRooms.findIndex((r) => r.sourceKey === sourceKey);
+    const entry: ArchivedRoomTemplate = { sourceKey, items };
+    if (existingIdx !== -1) {
+      this.#archivedRooms[existingIdx] = entry;
+    } else {
+      this.#archivedRooms.push(entry);
+      if (this.#archivedRooms.length > 32) {
+        this.#archivedRooms.shift();
+      }
+    }
+  }
+
+  snapshotCompletedRoomFurniture(sourceKey: string, roomRect: Rect): boolean {
+    const inside = this.#collectRoomItems(roomRect);
+    if (inside.length === 0) return false;
+    const items: ArchivedFurnitureItem[] = inside.map((item) => ({
+      kind: item.kind,
+      rx: Math.round(item.x - roomRect.x),
+      ry: Math.round(item.y - roomRect.y),
+      rotation: item.rotation,
+    }));
+    this.#upsertArchiveTemplate(sourceKey, items);
+    this.#persist();
+    return true;
+  }
+
+  archiveAndClearRoomFurniture(sourceKey: string, roomRect: Rect): boolean {
+    const inside = this.#collectRoomItems(roomRect);
+    if (inside.length === 0) return false;
+    const items: ArchivedFurnitureItem[] = inside.map((item) => ({
+      kind: item.kind,
+      rx: Math.round(item.x - roomRect.x),
+      ry: Math.round(item.y - roomRect.y),
+      rotation: item.rotation,
+    }));
+    this.#upsertArchiveTemplate(sourceKey, items);
+    for (const item of inside) {
+      this.#furniture.delete(item.id);
+    }
+    this.#persist();
+    return true;
+  }
+
+  populateRoomFromRandomArchive(roomRect: Rect): PlacedFurniture[] {
+    if (this.#archivedRooms.length === 0) return [];
+    if (this.#collectRoomItems(roomRect).length > 0) return [];
+    const pick = this.#archivedRooms[Math.floor(Math.random() * this.#archivedRooms.length)]!;
+    const created: PlacedFurniture[] = [];
+    const pad = 22;
+    for (const entry of pick.items) {
+      const x = Math.round(
+        Math.max(roomRect.x + pad, Math.min(roomRect.x + roomRect.w - pad, roomRect.x + entry.rx)),
+      );
+      const y = Math.round(
+        Math.max(roomRect.y + pad, Math.min(roomRect.y + roomRect.h - pad, roomRect.y + entry.ry)),
+      );
+      const item: PlacedFurniture = {
+        id: `furn-${crypto.randomBytes(4).toString("hex")}`,
+        kind: entry.kind,
+        x,
+        y,
+        rotation: entry.rotation,
+      };
+      this.#furniture.set(item.id, item);
+      created.push(item);
+    }
+    if (created.length > 0) {
+      this.#persist();
+    }
+    return created;
   }
 
   placeFurniture(kind: FurnitureKind, x: number, y: number, rotation: number): PlacedFurniture {

@@ -47,6 +47,7 @@ export interface T3HostAdapter {
     scratch?: boolean;
     worktree?: boolean;
   }): Promise<string>;
+  settleThread(threadId: string): Promise<void>;
   startVoiceStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream>;
   synthesizeSpeech(text: string): Promise<{ mimeType: string; bytes: Uint8Array }>;
   proxyAsset(assetPath: string, rangeHeader?: string): Promise<T3HttpResponse>;
@@ -154,6 +155,10 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     worktree?: boolean;
   }): Promise<string> {
     return this.#mcp.launchThread(options);
+  }
+
+  settleThread(threadId: string): Promise<void> {
+    return this.#mcp.settleThread(threadId);
   }
 
   startVoiceStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream> {

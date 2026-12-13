@@ -133,6 +133,11 @@ export async function startOfficeServer(
 
   function syncAll(): void {
     const layout = office.rebuildLayout();
+    for (const room of layout.rooms) {
+      if (room.status === "completed") {
+        hosts.snapshotCompletedRoomFurniture(`${room.hostId}:${room.threadId}`, room.rect);
+      }
+    }
     broadcast({
       type: "state_sync",
       layout,
@@ -408,6 +413,14 @@ export async function startOfficeServer(
       return;
     }
 
+    if (msg.type === "sit") {
+      const avatar = office.sitAvatar(clientId, msg.furnitureId, msg.x, msg.y, msg.rotation);
+      if (avatar) {
+        broadcast({ type: "avatar_updated", avatar });
+      }
+      return;
+    }
+
     if (msg.type === "set_personal_t3") {
       const avatar = office.setPersonalT3(clientId, msg.hostId);
       if (avatar) {
@@ -532,6 +545,10 @@ export async function startOfficeServer(
           .getLayout()
           .rooms.find((r) => r.hostId === msg.hostId && r.threadId === threadId);
         if (createdRoom) {
+          const recycled = hosts.populateRoomFromRandomArchive(createdRoom.rect);
+          if (recycled.length > 0) {
+            broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+          }
           const moved = office.moveAvatar(
             clientId,
             Math.round(createdRoom.rect.x + createdRoom.rect.w / 2),
@@ -658,7 +675,58 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "unpin_thread") {
+      const closingRoom = office
+        .getLayout()
+        .rooms.find((r) => r.hostId === msg.hostId && r.threadId === msg.threadId);
+      if (closingRoom) {
+        const archived = hosts.archiveAndClearRoomFurniture(
+          `${msg.hostId}:${msg.threadId}`,
+          closingRoom.rect,
+        );
+        if (archived) {
+          broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+        }
+      }
       hosts.unpinThread(msg.hostId, msg.threadId);
+      return;
+    }
+
+    if (msg.type === "settle_thread") {
+      const adapter = hosts.getAdapter(msg.hostId);
+      if (adapter) {
+        try {
+          await adapter.settleThread(msg.threadId);
+        } catch (err) {
+          sendTo(ws, {
+            type: "error",
+            message: err instanceof Error ? err.message : "Failed to settle thread",
+          });
+        }
+      }
+      const closingRoom = office
+        .getLayout()
+        .rooms.find((r) => r.hostId === msg.hostId && r.threadId === msg.threadId);
+      if (closingRoom) {
+        const archived = hosts.archiveAndClearRoomFurniture(
+          `${msg.hostId}:${msg.threadId}`,
+          closingRoom.rect,
+        );
+        if (archived) {
+          broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+        }
+      }
+      hosts.unpinThread(msg.hostId, msg.threadId);
+      const hallway = office.getLayout().hallwayRect;
+      const moved = office.moveAvatar(
+        clientId,
+        Math.round(hallway.x + hallway.w / 2),
+        Math.round(hallway.y + hallway.h / 2),
+        "down",
+      );
+      if (moved) {
+        broadcast({ type: "avatar_updated", avatar: moved });
+      }
+      void hosts.refreshHost(msg.hostId);
       return;
     }
 
