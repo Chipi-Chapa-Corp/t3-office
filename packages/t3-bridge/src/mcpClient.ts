@@ -66,10 +66,32 @@ function extractSseOrJson(raw: string, contentType: string): JsonRpcResponse {
   return JSON.parse(raw) as JsonRpcResponse;
 }
 
+function extractMcpErrorMessage(result: unknown): string {
+  const rec = asRecord(result);
+  const content = rec?.content;
+  if (Array.isArray(content)) {
+    const parts: string[] = [];
+    for (const part of content) {
+      const item = asRecord(part);
+      if (item && item.type === "text" && typeof item.text === "string" && item.text.trim().length > 0) {
+        parts.push(item.text.trim());
+      }
+    }
+    if (parts.length > 0) {
+      return parts.join(" ");
+    }
+  }
+  const msg = asString(rec?.message) ?? asString(rec?.error);
+  return msg ?? "T3 tool call failed";
+}
+
 function unwrapMcpToolResult(result: unknown): unknown {
   const rec = asRecord(result);
   if (!rec) {
     return result;
+  }
+  if (rec.isError === true) {
+    throw new Error(extractMcpErrorMessage(rec));
   }
   if (rec.structuredContent !== undefined) {
     return rec.structuredContent;
@@ -497,11 +519,23 @@ export class T3McpClient {
       return;
     }
 
-    await this.callTool("t3_thread_send", {
-      threadId,
-      message,
-      mode,
-    });
+    try {
+      await this.callTool("t3_thread_send", {
+        threadId,
+        message,
+        mode,
+      });
+    } catch (err) {
+      if (mode === "steer") {
+        await this.callTool("t3_thread_send", {
+          threadId,
+          message,
+          mode: "auto",
+        });
+        return;
+      }
+      throw err;
+    }
   }
 
   async launchThread(options: {

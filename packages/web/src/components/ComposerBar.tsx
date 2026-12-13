@@ -9,7 +9,11 @@ export interface ComposerBarProps {
   readonly disabled: boolean;
   readonly onChangeDraft: (next: string) => void;
   readonly onToggleVoice: () => void;
-  readonly onSend: (text: string, mode: T3SendMode, attachments: UploadAttachmentInput[]) => void;
+  readonly onSend: (
+    text: string,
+    mode: T3SendMode,
+    attachments: UploadAttachmentInput[],
+  ) => boolean;
 }
 
 async function fileToUpload(file: File): Promise<UploadAttachmentInput> {
@@ -67,9 +71,11 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
   const submit = (mode: T3SendMode) => {
     const clean = displayedText.trim();
     if (clean.length === 0 && attachments.length === 0) return;
-    onSend(clean, mode, attachments);
-    onChangeDraft("");
-    setAttachments([]);
+    const sent = onSend(clean, mode, attachments);
+    if (sent) {
+      onChangeDraft("");
+      setAttachments([]);
+    }
   };
 
   const addFiles = async (files: readonly File[]) => {
@@ -162,7 +168,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
             }
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
-              submit("steer");
+              submit("auto");
             }
           }}
           disabled={disabled}
@@ -204,8 +210,8 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
             type="button"
             className="btn-circle send"
             disabled={disabled || (displayedText.trim().length === 0 && attachments.length === 0)}
-            onClick={() => submit("steer")}
-            title="Send (Enter = steer, Ctrl+Enter = queue)"
+            onClick={() => submit("auto")}
+            title="Send (Enter = steer/send, Ctrl+Enter = queue)"
           >
             <ArrowUp size={16} strokeWidth={2.5} />
           </button>

@@ -303,12 +303,19 @@ async function startFakeT3Server(
               };
             }
           } else if (tool === "t3_thread_send") {
-            receivedMessages.push({
-              threadId: String(args.threadId),
-              message: String(args.message),
-              mode: String(args.mode),
-            });
-            result = { structuredContent: { ok: true } };
+            if (args.mode === "steer" && args.message === "[Alice]: Steer idle fallback") {
+              result = {
+                isError: true,
+                content: [{ type: "text", text: "Cannot steer idle thread" }],
+              };
+            } else {
+              receivedMessages.push({
+                threadId: String(args.threadId),
+                message: String(args.message),
+                mode: String(args.mode),
+              });
+              result = { structuredContent: { ok: true } };
+            }
           } else if (tool === "t3_thread_launch") {
             const newId = `${label}-launched-${++launchedCount}`;
             threads.push({
@@ -613,6 +620,20 @@ describe("t3-office end-to-end integration", () => {
         mode: "steer",
       },
     ]);
+
+    alice.send({
+      type: "send_message",
+      hostId: alphaCubicle.hostId!,
+      threadId: alphaCubicle.targetThreadId!,
+      text: "Steer idle fallback",
+      mode: "steer",
+    });
+    await alice.waitFor("thread_messages");
+    expect(hostA.receivedMessages[1]).toEqual({
+      threadId: "alpha-sub",
+      message: "[Alice]: Steer idle fallback",
+      mode: "auto",
+    });
 
     const bob = await TestRoomSocket.connect(office.port);
     cleanups.push(() => bob.close());

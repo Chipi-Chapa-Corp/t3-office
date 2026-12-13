@@ -52,10 +52,12 @@ export class RoomClient {
     });
   }
 
-  send(message: ClientMessage): void {
+  send(message: ClientMessage): boolean {
     if (this.#ws && this.#ws.readyState === WebSocket.OPEN) {
       this.#ws.send(JSON.stringify(message));
+      return true;
     }
+    return false;
   }
 
   sendAudioChunk(pcm16: Uint8Array): void {

@@ -62,6 +62,7 @@ const EMPTY_LAYOUT: OfficeLayout = {
 const identityProvider = new BrowserIdentityProvider();
 const STORAGE_PROJECT_KEY = "t3-office:default-project";
 const STORAGE_DRAWER_WIDTH_KEY = "t3-office:drawer-width";
+const STORAGE_DRAFT_PREFIX = "t3-office:draft:";
 const EMPTY_MESSAGES: readonly T3Message[] = [];
 const EMPTY_ACTIVITY: readonly T3ActivityItem[] = [];
 
@@ -153,6 +154,7 @@ export function App() {
   const layoutKeyRef = useRef(layoutKey);
   const messagesDigestRef = useRef(new Map<string, string>());
   const activityDigestRef = useRef(new Map<string, string>());
+  const lastSentDraftRef = useRef<{ text: string; sentAt: number } | null>(null);
 
   const showError = useCallback((message: string) => {
     setErrorToast(message);
@@ -296,6 +298,7 @@ export function App() {
           return;
         }
         if (msg.type === "thread_messages") {
+          lastSentDraftRef.current = null;
           const key = `${msg.hostId}:${msg.threadId}`;
           const msgDigest = JSON.stringify(msg.messages);
           if (messagesDigestRef.current.get(key) !== msgDigest) {
@@ -344,6 +347,11 @@ export function App() {
           return;
         }
         if (msg.type === "error") {
+          const pending = lastSentDraftRef.current;
+          if (pending && Date.now() - pending.sentAt < 10_000) {
+            lastSentDraftRef.current = null;
+            setDraft((curr) => (curr.trim().length === 0 ? pending.text : curr));
+          }
           showError(msg.message);
         }
       },
@@ -369,6 +377,25 @@ export function App() {
     isInAgentZone && activeZone.hostId && activeZone.targetThreadId
       ? `${activeZone.hostId}:${activeZone.targetThreadId}`
       : null;
+
+  const draftStorageKey = `${STORAGE_DRAFT_PREFIX}${activeThreadKey ?? "hallway"}`;
+
+  useEffect(() => {
+    const saved = localStorage.getItem(draftStorageKey) ?? "";
+    setDraft(saved);
+  }, [draftStorageKey]);
+
+  const handleChangeDraft = useCallback(
+    (next: string) => {
+      setDraft(next);
+      if (next.length > 0) {
+        localStorage.setItem(draftStorageKey, next);
+      } else {
+        localStorage.removeItem(draftStorageKey);
+      }
+    },
+    [draftStorageKey],
+  );
 
   useEffect(() => {
     if (!isInAgentZone || !activeZone.hostId || !activeZone.targetThreadId || !joined) return;
@@ -513,9 +540,15 @@ export function App() {
   }, [activeZone, selectedQuickHost, hosts, showError]);
 
   const handleSendMessage = useCallback(
-    (text: string, mode: T3SendMode, attachments: UploadAttachmentInput[]) => {
+    (text: string, mode: T3SendMode, attachments: UploadAttachmentInput[]): boolean => {
+      const client = clientRef.current;
+      if (!client) {
+        showError("Not connected to T3 Office server.");
+        return false;
+      }
+
       if (isInAgentZone && activeZone?.hostId && activeZone.targetThreadId) {
-        clientRef.current?.send({
+        const ok = client.send({
           type: "send_message",
           hostId: activeZone.hostId,
           threadId: activeZone.targetThreadId,
@@ -523,18 +556,24 @@ export function App() {
           mode,
           attachments: attachments.length > 0 ? attachments : undefined,
         });
-        return;
+        if (!ok) {
+          showError("Connection lost — message kept in draft. Retry in a second.");
+          return false;
+        }
+        lastSentDraftRef.current = { text, sentAt: Date.now() };
+        localStorage.removeItem(draftStorageKey);
+        return true;
       }
 
       if (!selectedQuickHost) {
         showError("Walk onto the green + Connect T3 tile to link your T3 Code host.");
-        return;
+        return false;
       }
       const isScratch = quickProjectId === "__scratch__" || selectedQuickHost.projects.length === 0;
       const projectId = isScratch
         ? null
         : quickProjectId || selectedQuickHost.projects[0]?.id || null;
-      clientRef.current?.send({
+      const ok = client.send({
         type: "launch_thread",
         hostId: selectedQuickHost.id,
         projectId,
@@ -543,8 +582,23 @@ export function App() {
         scratch: isScratch,
         worktree: !isScratch && quickWorktree,
       });
+      if (!ok) {
+        showError("Connection lost — message kept in draft. Retry in a second.");
+        return false;
+      }
+      lastSentDraftRef.current = { text, sentAt: Date.now() };
+      localStorage.removeItem(draftStorageKey);
+      return true;
     },
-    [isInAgentZone, activeZone, selectedQuickHost, quickProjectId, quickWorktree, showError],
+    [
+      isInAgentZone,
+      activeZone,
+      selectedQuickHost,
+      quickProjectId,
+      quickWorktree,
+      draftStorageKey,
+      showError,
+    ],
   );
 
   const jumpToZone = useCallback((zone: OfficeZone) => {
@@ -782,7 +836,7 @@ export function App() {
                 tentativeVoice={tentativeVoice}
                 recording={recording}
                 disabled={!activeZone.hostId || !activeZone.targetThreadId}
-                onChangeDraft={setDraft}
+                onChangeDraft={handleChangeDraft}
                 onToggleVoice={handleToggleVoice}
                 onSend={handleSendMessage}
               />
@@ -885,7 +939,7 @@ export function App() {
                 tentativeVoice={tentativeVoice}
                 recording={recording}
                 disabled={!selectedQuickHost}
-                onChangeDraft={setDraft}
+                onChangeDraft={handleChangeDraft}
                 onToggleVoice={handleToggleVoice}
                 onSend={handleSendMessage}
               />
