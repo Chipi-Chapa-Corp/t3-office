@@ -2824,6 +2824,120 @@ export class OfficeSoundEngine {
     this.#applyActiveFireplace(this.#fireplaceProximity);
   }
 
+  playDrinkSip(kind: "soda" | "coffee"): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const now = ctx.currentTime;
+    if (kind === "soda") {
+      this.#playFilteredNoise({
+        ctx,
+        buffer: this.#whiteNoiseBuffer,
+        filterType: "bandpass",
+        start: now,
+        duration: 0.22,
+        freqStart: 5400,
+        freqEnd: 3200,
+        q: 1.6,
+        peak: 0.032,
+        attack: 0.008,
+        reverb: false,
+      });
+      this.#playTone({
+        ctx,
+        type: "sine",
+        start: now + 0.14,
+        duration: 0.11,
+        freqStart: 280,
+        freqEnd: 420,
+        peak: 0.022,
+        attack: 0.012,
+        reverb: false,
+      });
+      this.#playTone({
+        ctx,
+        type: "sine",
+        start: now + 0.27,
+        duration: 0.09,
+        freqStart: 320,
+        freqEnd: 490,
+        peak: 0.018,
+        attack: 0.01,
+        reverb: false,
+      });
+    } else {
+      this.#playFilteredNoise({
+        ctx,
+        buffer: this.#whiteNoiseBuffer,
+        filterType: "bandpass",
+        start: now,
+        duration: 0.24,
+        freqStart: 2400,
+        freqEnd: 1500,
+        q: 1.9,
+        peak: 0.024,
+        attack: 0.018,
+        reverb: false,
+      });
+      this.#playTone({
+        ctx,
+        type: "sine",
+        start: now + 0.2,
+        duration: 0.12,
+        freqStart: 240,
+        freqEnd: 170,
+        peak: 0.016,
+        attack: 0.015,
+        reverb: true,
+      });
+    }
+  }
+
+  playQteHit(streak = 1): void {
+    const ctx = this.#activeContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const clamped = Math.max(0, Math.min(16, Number.isFinite(streak) ? streak : 1));
+    const baseFreq = 440 * Math.pow(1.06, clamped);
+    this.#playTone({
+      ctx,
+      type: "triangle",
+      start: now,
+      duration: 0.14,
+      freqStart: baseFreq,
+      freqEnd: baseFreq * 1.25,
+      peak: 0.036,
+      attack: 0.004,
+      reverb: true,
+    });
+    this.#playTone({
+      ctx,
+      type: "sine",
+      start: now + 0.04,
+      duration: 0.16,
+      freqStart: baseFreq * 1.5,
+      peak: 0.024,
+      attack: 0.004,
+      reverb: true,
+    });
+  }
+
+  playQteMiss(): void {
+    const ctx = this.#activeContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.#playTone({
+      ctx,
+      type: "triangle",
+      start: now,
+      duration: 0.22,
+      freqStart: 230,
+      freqEnd: 145,
+      peak: 0.038,
+      attack: 0.008,
+      reverb: true,
+    });
+  }
+
   updateTraffic(closestCarDistWorld: number, distToOuterEdgeWorld = 99): void {
     if (!this.#ctx || !this.#trafficGain || !this.#trafficFilter) return;
     if (

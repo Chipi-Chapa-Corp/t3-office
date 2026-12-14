@@ -18,6 +18,25 @@ export interface BuiltExteriorWorld {
 
 let cachedLampPoolTexture: THREE.CanvasTexture | null = null;
 let cachedCloudShadowTexture: THREE.CanvasTexture | null = null;
+let cachedConeLightTexture: THREE.CanvasTexture | null = null;
+
+function getConeLightTexture(): THREE.CanvasTexture {
+  if (cachedConeLightTexture) return cachedConeLightTexture;
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d")!;
+  const grad = ctx.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, "rgba(255, 222, 158, 0.55)");
+  grad.addColorStop(0.45, "rgba(255, 198, 112, 0.18)");
+  grad.addColorStop(1, "rgba(255, 180, 80, 0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedConeLightTexture = tex;
+  return tex;
+}
 
 function getLampPoolTexture(): THREE.CanvasTexture {
   if (cachedLampPoolTexture) return cachedLampPoolTexture;
@@ -643,13 +662,25 @@ export function buildExteriorWorld(
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
+  const lampConeMat = new THREE.MeshBasicMaterial({
+    map: getConeLightTexture(),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
   const lampPointLights: THREE.PointLight[] = [];
   if (lampTransforms.length > 0) {
     const poolGeo = new THREE.PlaneGeometry(7.2, 7.2);
     poolGeo.rotateX(-Math.PI / 2);
     const poolInst = new THREE.InstancedMesh(poolGeo, lampPoolMat, lampTransforms.length);
     poolInst.matrixAutoUpdate = false;
+    const coneGeo = new THREE.ConeGeometry(1.72, 2.75, 16, 1, true);
+    const coneInst = new THREE.InstancedMesh(coneGeo, lampConeMat, lampTransforms.length);
+    coneInst.matrixAutoUpdate = false;
     const poolDummy = new THREE.Object3D();
+    const coneDummy = new THREE.Object3D();
     const lightStep = Math.max(1, Math.ceil(lampTransforms.length / 6));
     for (let i = 0; i < lampTransforms.length; i += 1) {
       const lt = lampTransforms[i]!;
@@ -658,6 +689,13 @@ export function buildExteriorWorld(
       poolDummy.scale.set(1, 1, 1);
       poolDummy.updateMatrix();
       poolInst.setMatrixAt(i, poolDummy.matrix);
+
+      coneDummy.position.set(lt.x, groundY + 1.46, lt.z);
+      coneDummy.rotation.set(0, 0, 0);
+      coneDummy.scale.set(1, 1, 1);
+      coneDummy.updateMatrix();
+      coneInst.setMatrixAt(i, coneDummy.matrix);
+
       if (i % lightStep === 0 && lampPointLights.length < 6) {
         const pt = new THREE.PointLight(0xffbe6b, 0, 17, 1.45);
         pt.position.set(lt.x, groundY + 2.65, lt.z);
@@ -666,7 +704,8 @@ export function buildExteriorWorld(
       }
     }
     poolInst.instanceMatrix.needsUpdate = true;
-    root.add(poolInst);
+    coneInst.instanceMatrix.needsUpdate = true;
+    root.add(poolInst, coneInst);
   }
 
   const cloudShadowTex = getCloudShadowTexture();
@@ -808,7 +847,8 @@ export function buildExteriorWorld(
     pergola.bulbMat.emissiveIntensity = 0.2 + clampedNight * 4.8;
     pergola.light.intensity = nightSq * 6.5;
 
-    lampPoolMat.opacity = 0.02 + nightSq * 0.94;
+    lampPoolMat.opacity = 0.02 + nightSq * 0.94 + clampedRain * 0.16;
+    lampConeMat.opacity = Math.min(0.65, nightSq * 0.42 + clampedRain * (0.14 + clampedNight * 0.25));
     headlightMat.opacity = Math.max(0, (clampedNight - 0.18) * 1.2 + clampedRain * 0.35);
     tailLightMat.opacity = Math.max(0, (clampedNight - 0.18) * 0.85 + clampedRain * 0.28);
     const ffOpacity = Math.max(0, (clampedNight - 0.4) * 1.55) * (1 - clampedRain * 0.85);

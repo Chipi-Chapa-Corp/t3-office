@@ -77,6 +77,9 @@ export async function startOfficeServer(
   const voiceRouter = new VoiceRouter(hosts);
   const clients = new Map<string, WebSocket>();
   const ttsClips = new Map<string, TtsClip>();
+  const chessMoveById = new Map<string, number>();
+  const highScoreById = new Map<string, { score: number; holder: string }>();
+  const drinkTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   if (options.demoMode) {
     hosts.enableDemoHost();
@@ -1137,18 +1140,87 @@ export async function startOfficeServer(
         return;
       }
 
+      if (item.kind === "vending_machine" || item.kind === "espresso_bar") {
+        const drinks =
+          item.kind === "vending_machine"
+            ? [
+                { name: "Yuzu Soda", color: "#facc15" },
+                { name: "Iced Matcha", color: "#34d399" },
+                { name: "Berry Fizz", color: "#f472b6" },
+                { name: "Sparkling Mate", color: "#38bdf8" },
+              ]
+            : [
+                { name: "Double Espresso", color: "#78350f" },
+                { name: "Oat Cortado", color: "#b45309" },
+                { name: "Flat White", color: "#d6b892" },
+              ];
+        const pick = drinks[Math.floor(Math.random() * drinks.length)]!;
+        const updatedAvatar = office.giveDrink(avatarId, {
+          kind: item.kind === "vending_machine" ? "soda" : "coffee",
+          name: pick.name,
+          color: pick.color,
+          sipsLeft: 3,
+        });
+        if (updatedAvatar) {
+          broadcast({ type: "avatar_updated", avatar: updatedAvatar });
+        }
+        broadcast({
+          type: "furniture_interaction",
+          furnitureId: item.id,
+          kind: item.kind,
+          actorId: avatarId,
+          actorName,
+          outcome: "effect",
+          label: `${pick.name} · Press F to sip`,
+          timestamp: now,
+        });
+        return;
+      }
+
+      if (item.kind === "chess_table") {
+        const script = [
+          "1. e4",
+          "1... e5",
+          "2. Nf3",
+          "2... Nc6",
+          "3. Bb5",
+          "3... a6",
+          "4. Ba4",
+          "4... Nf6",
+          "5. O-O",
+          "5... Be7",
+          "6. Re1",
+          "6... b5",
+          "7. Bb3",
+          "7... O-O",
+          "8. c3",
+          "8... d5!",
+        ];
+        const idx = chessMoveById.get(item.id) ?? 0;
+        chessMoveById.set(item.id, (idx + 1) % script.length);
+        const side = idx % 2 === 0 ? "White" : "Black";
+        broadcast({
+          type: "furniture_interaction",
+          furnitureId: item.id,
+          kind: item.kind,
+          actorId: avatarId,
+          actorName,
+          outcome: "effect",
+          label: `${side} (${actorName}): ${script[idx]!}`,
+          timestamp: now,
+        });
+        return;
+      }
+
       const labelByKind: Partial<Record<typeof item.kind, string[]>> = {
-        espresso_bar: ["Double espresso", "Oat cortado", "Fresh flat white"],
         coffee_table: ["Rustled blueprints", "Shuffled sticky notes", "Clinked espresso cup"],
         meeting_table: ["Reviewed sprint notes", "Shuffled deck", "Clinked mugs"],
         bookshelf: ["Flipped design manual", "Pulled architecture book", "Checked reference"],
         plant: ["Rustled leaves", "Watered ficus"],
-        arcade: ["NEW HIGH SCORE!", "1UP combo!", "Boss cleared!"],
+        arcade: ["Arcade ready!", "Insert coin!", "Beat the record!"],
         whiteboard: ["Sketched architecture", "Updated roadmap", "Drew state graph"],
-        ping_pong: ["11–9 match point!", "Topspin rally!", "Net cord winner!"],
+        ping_pong: ["Rally started!", "Topspin serve!", "Match point!"],
         aquarium: ["Fed reef fish", "Bubbles & coral glow", "Fish swarm!"],
-        chess_table: ["Nf3", "Bb5+", "O-O", "Qh5#", "Rxe5!"],
-        vending_machine: ["Yuzu Soda", "Iced Matcha", "Nitro Cold Brew", "Sparkling Mate"],
         synth_station: ["Fmaj9 Arp", "Analog Pad", "Lofi Chord", "Poly Drift"],
       };
       const pool = labelByKind[item.kind] ?? ["Interacted"];
@@ -1162,6 +1234,49 @@ export async function startOfficeServer(
         outcome: "effect",
         label,
         timestamp: now,
+      });
+      return;
+    }
+
+    if (msg.type === "sip_drink") {
+      const res = office.startDrinkSip(avatarId);
+      if (!res) return;
+      broadcast({ type: "avatar_updated", avatar: res.avatar });
+      const prevTimer = drinkTimers.get(avatarId);
+      if (prevTimer) clearTimeout(prevTimer);
+      drinkTimers.set(
+        avatarId,
+        setTimeout(() => {
+          drinkTimers.delete(avatarId);
+          const done = office.finishDrinkSip(avatarId);
+          if (done) {
+            broadcast({ type: "avatar_updated", avatar: done });
+          }
+        }, 1100),
+      );
+      return;
+    }
+
+    if (msg.type === "report_game_result") {
+      const item = hosts.getFurnitureById(msg.furnitureId);
+      if (!item) return;
+      const actor = office.getAvatar(avatarId);
+      const actorName = actor?.name ?? "Guest";
+      const prev = highScoreById.get(item.id);
+      let label = msg.summary;
+      if (msg.score > 0 && (!prev || msg.score > prev.score)) {
+        highScoreById.set(item.id, { score: msg.score, holder: actorName });
+        label = `NEW RECORD · ${msg.summary}`;
+      }
+      broadcast({
+        type: "furniture_interaction",
+        furnitureId: item.id,
+        kind: item.kind,
+        actorId: avatarId,
+        actorName,
+        outcome: msg.won ? "jackpot" : msg.score > 0 ? "win" : "lose",
+        label,
+        timestamp: Date.now(),
       });
     }
   }

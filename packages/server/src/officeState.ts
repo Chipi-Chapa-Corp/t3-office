@@ -2,6 +2,7 @@ import {
   colorForUser,
   type AvatarState,
   type Facing,
+  type HeldDrink,
   type OfficeLayout,
   type OfficeZone,
   type VoiceSourceKind,
@@ -164,6 +165,8 @@ export class OfficeState {
       holdingPtt: false,
       smoking: false,
       typing: false,
+      drinking: false,
+      heldDrink: null,
       sittingOnId: null,
       seatSlot: null,
       seatRotation: null,
@@ -245,6 +248,33 @@ export class OfficeState {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
     avatar.typing = active;
+    return avatar;
+  }
+
+  giveDrink(id: string, drink: HeldDrink | null): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    avatar.heldDrink = drink;
+    avatar.drinking = false;
+    return avatar;
+  }
+
+  startDrinkSip(id: string): { avatar: AvatarState; finished: boolean } | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar || !avatar.heldDrink) return null;
+    const nextSips = Math.max(0, avatar.heldDrink.sipsLeft - 1);
+    avatar.heldDrink = { ...avatar.heldDrink, sipsLeft: nextSips };
+    avatar.drinking = true;
+    return { avatar, finished: nextSips === 0 };
+  }
+
+  finishDrinkSip(id: string): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    avatar.drinking = false;
+    if (avatar.heldDrink && avatar.heldDrink.sipsLeft <= 0) {
+      avatar.heldDrink = null;
+    }
     return avatar;
   }
 

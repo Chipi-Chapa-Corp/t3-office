@@ -130,7 +130,7 @@ export function applyFurnitureLightState(
 ): void {
   const glowMats = group.userData.glowMats as THREE.MeshStandardMaterial[] | undefined;
   if (glowMats) {
-    const emissive = lit ? 0.65 + nightFactor * 3.1 + pulseBoost : 0.04;
+    const emissive = lit ? 0.55 + nightFactor * 1.85 + pulseBoost : 0.04;
     for (const mat of glowMats) {
       mat.emissiveIntensity = emissive;
     }

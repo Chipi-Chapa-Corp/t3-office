@@ -36,6 +36,11 @@ import { AgentPanel } from "./components/AgentPanel.tsx";
 import { ComposerBar } from "./components/ComposerBar.tsx";
 import { HostModal } from "./components/HostModal.tsx";
 import {
+  MiniGameQTE,
+  isMiniGameFurniture,
+  type ActiveMiniGame,
+} from "./components/MiniGameQTE.tsx";
+import {
   OfficeScene3D,
   type FurnitureInteractionEvent,
   type SmokePuffEvent,
@@ -223,6 +228,12 @@ export function App() {
   );
   const [quickWorktree, setQuickWorktree] = useState(false);
   const [errorToast, setErrorToast] = useState<string | null>(null);
+  const [activeMiniGame, setActiveMiniGame] = useState<ActiveMiniGame | null>(null);
+  const [selfDrinkLabel, setSelfDrinkLabel] = useState<{
+    readonly name: string;
+    readonly color: string;
+    readonly sipsLeft: number;
+  } | null>(null);
 
   const clientRef = useRef<RoomClient | null>(null);
   const micRef = useRef<MicCaptureSession | null>(null);
@@ -350,6 +361,12 @@ export function App() {
       }
       const occ = nextZone ? avatarStore.countInZone(nextZone) : 0;
       setActiveZoneOccupants((prev) => (prev === occ ? prev : occ));
+      const d = self?.heldDrink ?? null;
+      setSelfDrinkLabel((prev) => {
+        if (!d && !prev) return prev;
+        if (d && prev && d.name === prev.name && d.sipsLeft === prev.sipsLeft) return prev;
+        return d ? { name: d.name, color: d.color, sipsLeft: d.sipsLeft } : null;
+      });
     };
 
     const client = new RoomClient({
@@ -677,9 +694,48 @@ export function App() {
     [],
   );
 
-  const handleInteractFurniture = useCallback((furnitureId: string) => {
-    clientRef.current?.send({ type: "interact_furniture", furnitureId });
+  const handleInteractFurniture = useCallback(
+    (furnitureId: string) => {
+      clientRef.current?.send({ type: "interact_furniture", furnitureId });
+      const target = furniture.find((f) => f.id === furnitureId);
+      if (target && isMiniGameFurniture(target.kind)) {
+        const sid = selfIdRef.current;
+        const selfAv = sid ? avatarStore.get(sid) : null;
+        const opponents: string[] = [];
+        for (const av of avatarStore.values()) {
+          if (av.id === sid) continue;
+          if (Math.hypot(av.x - target.x, av.y - target.y) <= 220) {
+            opponents.push(av.name);
+            if (opponents.length >= 2) break;
+          }
+        }
+        setActiveMiniGame({
+          furnitureId: target.id,
+          kind: target.kind,
+          playerName: selfAv?.name ?? (identity?.displayName || nameInput || "You"),
+          opponents,
+        });
+      }
+    },
+    [avatarStore, furniture, identity, nameInput],
+  );
+
+  const handleSipDrink = useCallback(() => {
+    clientRef.current?.send({ type: "sip_drink" });
   }, []);
+
+  const handleFinishMiniGame = useCallback(
+    (furnitureId: string, score: number, won: boolean, summary: string) => {
+      clientRef.current?.send({
+        type: "report_game_result",
+        furnitureId,
+        score,
+        won,
+        summary,
+      });
+    },
+    [],
+  );
 
   const handleTeleportHallway = useCallback(() => {
     const h = layout.hallwayRect;
@@ -1043,6 +1099,7 @@ export function App() {
             onMoveSelf={handleMoveSelf}
             onSitSelf={handleSitSelf}
             onSmokeState={handleSmokeState}
+            onSipDrink={handleSipDrink}
             onEnterConnectTile={handleEnterConnectTile}
           />
 
@@ -1177,6 +1234,28 @@ export function App() {
               {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
             </button>
           </div>
+
+          {selfDrinkLabel && !buildMode && !activeMiniGame && (
+            <button
+              type="button"
+              className="drink-pill"
+              onClick={handleSipDrink}
+              title="Press F or click to take a sip"
+            >
+              <span className="drink-pill-dot" style={{ background: selfDrinkLabel.color }} />
+              <span>{selfDrinkLabel.name}</span>
+              <span className="drink-pill-meta">{selfDrinkLabel.sipsLeft} left · F</span>
+            </button>
+          )}
+
+          {activeMiniGame && (
+            <MiniGameQTE
+              game={activeMiniGame}
+              soundEngine={soundEngine}
+              onFinish={handleFinishMiniGame}
+              onClose={() => setActiveMiniGame(null)}
+            />
+          )}
 
           {buildMode && (
             <div className="build-dock">

@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef } from "react";
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { createProductionAtmospherePipeline } from "../lib/atmosphereEngine.ts";
 import type {
   AvatarState,
   Facing,
@@ -97,6 +97,7 @@ export interface OfficeScene3DProps {
     seatSlot?: number | null,
   ) => void;
   readonly onSmokeState: (inhaling: boolean, intensity?: number) => void;
+  readonly onSipDrink?: () => void;
   readonly onEnterConnectTile: () => void;
 }
 
@@ -112,9 +113,13 @@ interface PlayerMeshRig {
   readonly cigarette: THREE.Group;
   readonly emberMat: THREE.MeshStandardMaterial;
   readonly cigLight: THREE.PointLight;
+  readonly drinkGroup: THREE.Group;
+  readonly drinkBodyMat: THREE.MeshStandardMaterial;
+  readonly drinkRim: THREE.Mesh;
   readonly pttRing: THREE.Mesh;
   readonly selfRing: THREE.Mesh;
   readonly color: string;
+  wasDrinking: boolean;
   targetX: number;
   targetZ: number;
   lastX: number;
@@ -298,6 +303,25 @@ function createPlayerRig(
 
   const { group: cigarette, emberMat, cigLight } = createCigaretteAttach();
 
+  const drinkGroup = new THREE.Group();
+  const drinkBodyMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    roughness: 0.25,
+    metalness: 0.55,
+  });
+  const drinkCan = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.052, 0.048, 0.16, 12),
+    drinkBodyMat,
+  );
+  const drinkRim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.054, 0.054, 0.02, 12),
+    new THREE.MeshStandardMaterial({ color: 0xe4e4e7, metalness: 0.85, roughness: 0.2 }),
+  );
+  drinkRim.position.y = 0.082;
+  drinkGroup.add(drinkCan, drinkRim);
+  drinkGroup.position.set(0.02, -0.44, 0.14);
+  drinkGroup.visible = false;
+
   const glb = cloneModel("player", { cloneMaterials: true });
   let bodyPivot: THREE.Object3D;
   let headPivot: THREE.Object3D;
@@ -321,6 +345,7 @@ function createPlayerRig(
       mouth.visible = false;
     }
     headPivot.add(cigarette);
+    (leftArm ?? bodyPivot).add(drinkGroup);
   } else {
     bodyPivot = new THREE.Group();
     root.add(bodyPivot);
@@ -339,7 +364,7 @@ function createPlayerRig(
     );
     head.castShadow = true;
     headPivot.add(head, cigarette);
-    bodyPivot.add(headPivot);
+    bodyPivot.add(headPivot, drinkGroup);
   }
 
   const wx = toWorldX(avatar.x);
@@ -368,9 +393,13 @@ function createPlayerRig(
     cigarette,
     emberMat,
     cigLight,
+    drinkGroup,
+    drinkBodyMat,
+    drinkRim,
     pttRing,
     selfRing,
     color: avatar.color,
+    wasDrinking: false,
     targetX: wx,
     targetZ: wz,
     lastX: wx,
@@ -1718,6 +1747,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           return;
         }
       }
+      if (e.code === "KeyF" && !e.repeat && !propsRef.current.buildMode) {
+        const selfId = propsRef.current.selfId;
+        const selfAv = selfId ? propsRef.current.avatarStore.get(selfId) : null;
+        if (selfAv?.heldDrink) {
+          e.preventDefault();
+          propsRef.current.onSipDrink?.();
+          return;
+        }
+      }
       if (MOVE_CODES.has(e.code)) {
         e.preventDefault();
         keysRef.current.add(e.code);
@@ -1809,37 +1847,41 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = envTarget.texture;
-    scene.environmentIntensity = 0.52;
+    const atmosphere = createProductionAtmospherePipeline(
+      renderer,
+      scene,
+      camera,
+      container.clientWidth,
+      container.clientHeight,
+    );
+    scene.environmentIntensity = 0.62;
 
-    const hemi = new THREE.HemisphereLight(0xf1f5f9, 0x263226, 0.58);
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x1e2c21, 0.42);
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff4df, 2.55);
+    const sun = new THREE.DirectionalLight(0xfff1d6, 3.1);
     sun.castShadow = true;
     sun.shadow.mapSize.width = 2048;
     sun.shadow.mapSize.height = 2048;
     sun.shadow.camera.near = 2;
     sun.shadow.camera.far = 140;
-    const shadowBound = 26;
+    const shadowBound = 24;
     sun.shadow.camera.left = -shadowBound;
     sun.shadow.camera.right = shadowBound;
     sun.shadow.camera.top = shadowBound;
     sun.shadow.camera.bottom = -shadowBound;
-    sun.shadow.bias = -0.00035;
-    sun.shadow.normalBias = 0.028;
+    sun.shadow.bias = -0.0003;
+    sun.shadow.normalBias = 0.025;
     const totalCX = (propsRef.current.layout.width * WORLD_SCALE) / 2;
     const totalCZ = (propsRef.current.layout.height * WORLD_SCALE) / 2;
-    sun.position.set(totalCX - 18, 32, totalCZ + 22);
+    sun.position.set(totalCX - 22, 20, totalCZ + 22);
     sun.target.position.set(totalCX, 0, totalCZ);
     scene.add(sun);
     scene.add(sun.target);
     sunRef.current = sun;
 
-    const rim = new THREE.DirectionalLight(0x93c5fd, 0.34);
-    rim.position.set(totalCX - 24, 18, totalCZ - 24);
+    const rim = new THREE.DirectionalLight(0x93c5fd, 0.42);
+    rim.position.set(totalCX + 22, 16, totalCZ - 24);
     scene.add(rim);
     rimRef.current = rim;
 
@@ -2184,6 +2226,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       camera.aspect = viewW / viewH;
       camera.updateProjectionMatrix();
       renderer.setSize(viewW, viewH);
+      atmosphere.resize(viewW, viewH);
     });
     resizeObserver.observe(container);
 
@@ -2300,33 +2343,34 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         scene.background.copy(tmpColor);
       }
       fog.color.copy(tmpColor);
-      fog.density = 0.0038 + duskFactor * 0.0034 + nightFactor * 0.0085 + rainFactor * 0.0082;
+      fog.density = 0.0044 + duskFactor * 0.0042 + nightFactor * 0.0095 + rainFactor * 0.0092;
 
       sun.color
         .copy(sunMoon)
         .lerp(sunDay, dayFactor)
-        .lerp(sunDusk, duskFactor * 0.84)
-        .lerp(sunRain, rainFactor * 0.58);
-      const moonStrength = nightFactor * nightFactor * 0.46;
-      const sunBase = 2.65 * Math.pow(dayFactor, 0.85) * (1 - rainFactor * 0.62) + duskFactor * 0.55;
+        .lerp(sunDusk, duskFactor * 0.88)
+        .lerp(sunRain, rainFactor * 0.62);
+      const moonStrength = nightFactor * nightFactor * 0.64;
+      const sunBase = 3.15 * Math.pow(dayFactor, 0.82) * (1 - rainFactor * 0.66) + duskFactor * 0.72;
       sun.intensity = Math.max(moonStrength, sunBase);
 
       hemi.color.copy(hemiSkyNight).lerp(hemiSkyDay, dayFactor).lerp(hemiSkyRain, rainFactor * 0.55);
       hemi.groundColor.copy(hemiGroundNight).lerp(hemiGroundDay, dayFactor);
-      hemi.intensity = 0.06 + dayFactor * 0.54 * (1 - rainFactor * 0.25);
-      rim.intensity = 0.08 + dayFactor * 0.24 + nightFactor * 0.16;
-      scene.environmentIntensity = 0.05 + dayFactor * 0.48 * (1 - rainFactor * 0.35);
+      hemi.intensity = 0.055 + dayFactor * 0.39 * (1 - rainFactor * 0.25);
+      rim.intensity = 0.14 + dayFactor * 0.28 + duskFactor * 0.26 + nightFactor * 0.28;
+      scene.environmentIntensity = 0.12 + dayFactor * 0.56 * (1 - rainFactor * 0.22) + duskFactor * 0.18;
+      atmosphere.apply({ dayFactor, nightFactor, duskFactor, rainFactor });
 
       const camXForSun = cameraTargetRef.current.x;
       const camZForSun = cameraTargetRef.current.z;
-      const sunAz = mode === "dusk" ? 0.62 : mode === "night" ? 2.35 : mode === "day" ? -0.78 : cyclePhase - 0.78;
+      const sunAz = mode === "dusk" ? 0.55 : mode === "night" ? 2.42 : mode === "day" ? -0.82 : cyclePhase - 0.82;
       const sunEl =
         mode === "dusk"
-          ? 11
+          ? 9.5
           : mode === "night"
-            ? 24
-            : 11 + dayFactor * 25 + nightFactor * 10;
-      const orbitR = 32;
+            ? 19
+            : 9.5 + dayFactor * 14 + nightFactor * 9;
+      const orbitR = 34;
       sun.position.set(
         camXForSun + Math.cos(sunAz) * orbitR,
         sunEl,
@@ -2435,7 +2479,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (keys.has("KeyA") || keys.has("ArrowLeft")) dx -= 1;
         if (keys.has("KeyD") || keys.has("ArrowRight")) dx += 1;
 
-        const maxSpeed = 340;
+        const selfAv = avatarStore.get(selfId);
+        const maxSpeed = selfAv?.heldDrink ? 390 : 340;
         let targetVx = 0;
         let targetVy = 0;
         if (dx !== 0 || dy !== 0) {
@@ -2960,6 +3005,40 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.bodyPivot.position.y = (attentiveStand ? 0.14 : 0) + Math.sin(t * 2.2) * 0.016;
         }
 
+        const heldDrink = avatar.heldDrink ?? null;
+        const isDrinking = Boolean(avatar.drinking && heldDrink);
+        if (heldDrink) {
+          rig.drinkGroup.visible = true;
+          rig.drinkBodyMat.color.set(heldDrink.color);
+          rig.drinkBodyMat.metalness = heldDrink.kind === "soda" ? 0.65 : 0.12;
+          rig.drinkBodyMat.roughness = heldDrink.kind === "soda" ? 0.22 : 0.48;
+          rig.drinkRim.visible = heldDrink.kind === "soda";
+        } else {
+          rig.drinkGroup.visible = false;
+        }
+        if (isDrinking && !rig.wasDrinking && heldDrink) {
+          soundEngine.playDrinkSip(heldDrink.kind);
+          spawnInteractionBurst(
+            rig.root.position.x,
+            1.42,
+            rig.root.position.z,
+            heldDrink.kind === "soda" ? 7 : 5,
+            heldDrink.kind === "soda" ? [0xe0f2fe, 0xfef08a, 0x38bdf8] : [0xf8fafc, 0xd6d3d1],
+            heldDrink.kind === "coffee",
+          );
+        }
+        rig.wasDrinking = isDrinking;
+        if (isDrinking && rig.leftArm) {
+          rig.leftArm.rotation.x = -1.92;
+          rig.leftArm.rotation.z = 0.34;
+          rig.headPivot.rotation.x = -0.24;
+        } else if (heldDrink && rig.leftArm && !shouting) {
+          rig.leftArm.rotation.x = -0.78;
+          rig.leftArm.rotation.z = 0.08;
+        } else if (rig.leftArm) {
+          rig.leftArm.rotation.z = 0;
+        }
+
         if (rig.pttRing.visible || (isSelf && isSelfTalking)) {
           rig.pttRing.visible = true;
           rig.pttRing.scale.setScalar(1 + Math.sin(t * 10) * 0.16);
@@ -3314,7 +3393,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         rebuildWorldWithReservedBounds(propsRef.current.layout, maxAniso);
       }
 
-      renderer.render(scene, camera);
+      atmosphere.render();
       frameId = requestAnimationFrame(animate);
     };
 
@@ -3375,8 +3454,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       shadowTex.dispose();
       rainGeo.dispose();
       rainMat.dispose();
-      envTarget.dispose();
-      pmrem.dispose();
+      atmosphere.dispose();
       renderer.dispose();
       renderer.domElement.remove();
       sceneRef.current = null;

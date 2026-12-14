@@ -139,6 +139,14 @@ export const PlacedFurnitureSchema = z.object({
 });
 export type PlacedFurniture = z.infer<typeof PlacedFurnitureSchema>;
 
+export const HeldDrinkSchema = z.object({
+  kind: z.enum(["soda", "coffee"]),
+  name: z.string(),
+  color: z.string(),
+  sipsLeft: z.number().int().nonnegative(),
+});
+export type HeldDrink = z.infer<typeof HeldDrinkSchema>;
+
 export const AvatarStateSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -150,6 +158,8 @@ export const AvatarStateSchema = z.object({
   holdingPtt: z.boolean(),
   smoking: z.boolean(),
   typing: z.boolean().default(false),
+  drinking: z.boolean().default(false),
+  heldDrink: HeldDrinkSchema.nullable().default(null),
   sittingOnId: z.string().nullable().default(null),
   seatSlot: z.number().int().nonnegative().nullable().default(null),
   seatRotation: z.number().nullable().default(null),
@@ -288,6 +298,16 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("interact_furniture"),
     furnitureId: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal("sip_drink"),
+  }),
+  z.object({
+    type: z.literal("report_game_result"),
+    furnitureId: z.string().min(1),
+    score: z.number().int().nonnegative(),
+    won: z.boolean(),
+    summary: z.string().min(1).max(120),
   }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
