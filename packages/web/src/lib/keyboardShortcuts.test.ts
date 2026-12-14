@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   type EditableLikeNode,
+  type EditableTextControlLike,
   type ShortcutKeyEventLike,
+  applyEditableSelectionShortcut,
   getStandBoardKeyAction,
   hasShortcutModifier,
   isEditableElement,
@@ -157,5 +159,109 @@ describe("keyboardShortcuts", () => {
     );
     expect(hasShortcutModifier(makeEvent({ ctrlKey: true }))).toBe(true);
     expect(hasShortcutModifier(makeEvent())).toBe(false);
+  });
+
+  it("handles Ctrl+A (including Cyrillic layout) and Ctrl+Shift+Arrows selection directly for Discord Activity iframes", () => {
+    const createControl = (value: string, start: number, end = start) => {
+      const state: {
+        value: string;
+        selectionStart: number;
+        selectionEnd: number;
+        selectionDirection: "forward" | "backward" | "none";
+      } = {
+        value,
+        selectionStart: start,
+        selectionEnd: end,
+        selectionDirection: "none",
+      };
+      const el: EditableTextControlLike = {
+        get value() {
+          return state.value;
+        },
+        get selectionStart() {
+          return state.selectionStart;
+        },
+        get selectionEnd() {
+          return state.selectionEnd;
+        },
+        get selectionDirection() {
+          return state.selectionDirection;
+        },
+        setSelectionRange(s, e, dir = "none") {
+          state.selectionStart = s;
+          state.selectionEnd = e;
+          state.selectionDirection = dir;
+        },
+      };
+      return { el, state };
+    };
+
+    const fire = (
+      el: EditableTextControlLike,
+      overrides: Partial<ShortcutKeyEventLike>,
+    ): { handled: boolean; prevented: boolean } => {
+      let prevented = false;
+      const handled = applyEditableSelectionShortcut(el, {
+        ...makeEvent(overrides),
+        preventDefault: () => {
+          prevented = true;
+        },
+      });
+      return { handled, prevented };
+    };
+
+    const cyr = createControl("Привет мир как дела", 5);
+    expect(fire(cyr.el, { ctrlKey: true, code: "KeyA", key: "ф" })).toEqual({
+      handled: true,
+      prevented: true,
+    });
+    expect(cyr.state.selectionStart).toBe(0);
+    expect(cyr.state.selectionEnd).toBe(cyr.state.value.length);
+
+    const words = createControl("Кнопки выделения текста", "Кнопки выделения текста".length);
+    expect(fire(words.el, { ctrlKey: true, shiftKey: true, code: "ArrowLeft", key: "ArrowLeft" })).toEqual({
+      handled: true,
+      prevented: true,
+    });
+    expect(words.state.value.slice(words.state.selectionStart, words.state.selectionEnd)).toBe("текста");
+    expect(words.state.selectionDirection).toBe("backward");
+
+    expect(fire(words.el, { ctrlKey: true, shiftKey: true, code: "ArrowLeft", key: "ArrowLeft" })).toEqual({
+      handled: true,
+      prevented: true,
+    });
+    expect(words.state.value.slice(words.state.selectionStart, words.state.selectionEnd)).toBe(
+      "выделения текста",
+    );
+
+    expect(fire(words.el, { ctrlKey: true, shiftKey: true, code: "ArrowRight", key: "ArrowRight" })).toEqual({
+      handled: true,
+      prevented: true,
+    });
+    expect(words.state.value.slice(words.state.selectionStart, words.state.selectionEnd)).toBe(" текста");
+
+    const fromStart = createControl("hello world test", 0);
+    expect(fire(fromStart.el, { ctrlKey: true, code: "ArrowRight", key: "ArrowRight" })).toEqual({
+      handled: true,
+      prevented: true,
+    });
+    expect(fromStart.state.selectionStart).toBe(5);
+    expect(fromStart.state.selectionEnd).toBe(5);
+
+    expect(fire(fromStart.el, { shiftKey: true, code: "ArrowRight", key: "ArrowRight" })).toEqual({
+      handled: true,
+      prevented: true,
+    });
+    expect(fromStart.state.selectionStart).toBe(5);
+    expect(fromStart.state.selectionEnd).toBe(6);
+
+    const multiline = createControl("first line\nsecond line", 14);
+    expect(fire(multiline.el, { shiftKey: true, code: "Home", key: "Home" })).toEqual({
+      handled: true,
+      prevented: true,
+    });
+    expect(multiline.state.value.slice(multiline.state.selectionStart, multiline.state.selectionEnd)).toBe(
+      "sec",
+    );
   });
 });

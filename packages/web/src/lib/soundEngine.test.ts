@@ -1270,7 +1270,7 @@ describe("OfficeSoundEngine", () => {
   });
 
   describe("updateRain and updateFireplace", () => {
-    it("lazily starts silky 10s stereo rain only above 0.01, caps gain at 0.028, uses non-resonant filters, schedules muffled plinks only above 0.35, and stops/disconnects on fade-out", () => {
+    it("lazily starts silky 10s stereo rain only above 0.01, caps gain at 0.017, uses non-resonant filters, schedules muffled plinks only above 0.35, and stops/disconnects on fade-out", () => {
       const engine = new OfficeSoundEngine();
       engine.unlock();
 
@@ -1304,7 +1304,7 @@ describe("OfficeSoundEngine", () => {
 
       engine.updateRain(0.25);
       expect(rainGain.gain.value).toBeGreaterThan(0);
-      expect(rainGain.gain.value).toBeLessThanOrEqual(0.028);
+      expect(rainGain.gain.value).toBeLessThanOrEqual(0.017);
       const rainGainStartIdx = rainGain.gain.events.findIndex(
         (event) => event.kind === "cancelScheduledValues",
       );
@@ -1338,7 +1338,7 @@ describe("OfficeSoundEngine", () => {
 
       engine.updateRain(2.5);
       expect(ctx.bufferSources).toHaveLength(1);
-      expect(rainGain.gain.value).toBeCloseTo(0.028, 6);
+      expect(rainGain.gain.value).toBeCloseTo(0.017, 6);
       assertAllParamsValid(rainGain.gain);
       assertAllParamsValid(warmFilter.frequency);
       assertAllParamsValid(drizzleFilter.frequency);
@@ -2672,8 +2672,8 @@ describe("OfficeSoundEngine", () => {
       expect(ctx.oscillators).toHaveLength(0);
       expect(rainSampleFilter.type).toBe("lowpass");
       expect(rainSampleFilter.frequency.value).toBeCloseTo(6200, 1);
-      expect(rainGain.gain.value).toBeGreaterThan(0.08);
-      expect(rainGain.gain.value).toBeLessThan(0.16);
+      expect(rainGain.gain.value).toBeGreaterThan(0.045);
+      expect(rainGain.gain.value).toBeLessThan(0.09);
 
       ctx.currentTime = 1.0;
       engine.updateRain(0.8, 1);

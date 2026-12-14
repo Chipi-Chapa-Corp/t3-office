@@ -118,3 +118,142 @@ export function getStandBoardKeyAction(
   if (canStepMedia && event.key === "ArrowRight") return "next_media";
   return "consume";
 }
+
+export interface EditableTextControlLike {
+  readonly value: string;
+  readonly selectionStart: number | null;
+  readonly selectionEnd: number | null;
+  readonly selectionDirection?: "forward" | "backward" | "none" | null;
+  setSelectionRange(
+    start: number,
+    end: number,
+    direction?: "forward" | "backward" | "none",
+  ): void;
+}
+
+const SELECTABLE_INPUT_TYPES = new Set(["", "text", "search", "url", "password", "email", "tel"]);
+const WORD_CHAR_RE = /[\p{L}\p{N}_]/u;
+const SPACE_CHAR_RE = /\s/u;
+
+export function isSelectableTextControl(target: EventTarget | null): target is HTMLTextAreaElement | HTMLInputElement {
+  if (typeof HTMLTextAreaElement !== "undefined" && target instanceof HTMLTextAreaElement) {
+    return true;
+  }
+  if (typeof HTMLInputElement !== "undefined" && target instanceof HTMLInputElement) {
+    return SELECTABLE_INPUT_TYPES.has((target.type || "").toLowerCase());
+  }
+  return false;
+}
+
+export function findPrevWordBoundary(value: string, pos: number): number {
+  let i = Math.max(0, Math.min(value.length, pos));
+  while (i > 0 && SPACE_CHAR_RE.test(value[i - 1]!)) {
+    i -= 1;
+  }
+  if (i === 0) return 0;
+  const isWord = WORD_CHAR_RE.test(value[i - 1]!);
+  while (i > 0 && !SPACE_CHAR_RE.test(value[i - 1]!) && WORD_CHAR_RE.test(value[i - 1]!) === isWord) {
+    i -= 1;
+  }
+  return i;
+}
+
+export function findNextWordBoundary(value: string, pos: number): number {
+  const len = value.length;
+  let i = Math.max(0, Math.min(len, pos));
+  while (i < len && SPACE_CHAR_RE.test(value[i]!)) {
+    i += 1;
+  }
+  if (i >= len) return len;
+  const isWord = WORD_CHAR_RE.test(value[i]!);
+  while (i < len && !SPACE_CHAR_RE.test(value[i]!) && WORD_CHAR_RE.test(value[i]!) === isWord) {
+    i += 1;
+  }
+  return i;
+}
+
+function setRangeWithAnchor(
+  el: EditableTextControlLike,
+  anchor: number,
+  focus: number,
+  extendSelection: boolean,
+): void {
+  if (!extendSelection) {
+    el.setSelectionRange(focus, focus, "none");
+    return;
+  }
+  if (focus < anchor) {
+    el.setSelectionRange(focus, anchor, "backward");
+  } else {
+    el.setSelectionRange(anchor, focus, "forward");
+  }
+}
+
+export function applyEditableSelectionShortcut(
+  el: EditableTextControlLike,
+  event: Pick<
+    ShortcutKeyEventLike,
+    "defaultPrevented" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "code" | "key"
+  > & { preventDefault(): void },
+): boolean {
+  if (event.defaultPrevented) return false;
+  const value = el.value;
+  const start = el.selectionStart ?? value.length;
+  const end = el.selectionEnd ?? value.length;
+  const backward = el.selectionDirection === "backward";
+  const anchor = backward ? end : start;
+  const focus = backward ? start : end;
+
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.code === "KeyA") {
+    event.preventDefault();
+    el.setSelectionRange(0, value.length, "forward");
+    return true;
+  }
+
+  const wordMod = (event.ctrlKey || event.altKey) && !event.metaKey;
+  if (wordMod && (event.code === "ArrowLeft" || event.key === "ArrowLeft")) {
+    event.preventDefault();
+    const next = findPrevWordBoundary(value, focus);
+    setRangeWithAnchor(el, anchor, next, event.shiftKey);
+    return true;
+  }
+  if (wordMod && (event.code === "ArrowRight" || event.key === "ArrowRight")) {
+    event.preventDefault();
+    const next = findNextWordBoundary(value, focus);
+    setRangeWithAnchor(el, anchor, next, event.shiftKey);
+    return true;
+  }
+
+  if (!event.ctrlKey && !event.metaKey && !event.altKey && event.shiftKey) {
+    if (event.code === "ArrowLeft" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      setRangeWithAnchor(el, anchor, Math.max(0, focus - 1), true);
+      return true;
+    }
+    if (event.code === "ArrowRight" || event.key === "ArrowRight") {
+      event.preventDefault();
+      setRangeWithAnchor(el, anchor, Math.min(value.length, focus + 1), true);
+      return true;
+    }
+  }
+
+  if (!event.altKey && event.shiftKey && (event.code === "Home" || event.key === "Home")) {
+    event.preventDefault();
+    const target =
+      event.ctrlKey || event.metaKey ? 0 : value.lastIndexOf("\n", Math.max(0, focus - 1)) + 1;
+    setRangeWithAnchor(el, anchor, target, true);
+    return true;
+  }
+  if (!event.altKey && event.shiftKey && (event.code === "End" || event.key === "End")) {
+    event.preventDefault();
+    let target = value.length;
+    if (!event.ctrlKey && !event.metaKey) {
+      const nl = value.indexOf("\n", focus);
+      target = nl === -1 ? value.length : nl;
+    }
+    setRangeWithAnchor(el, anchor, target, true);
+    return true;
+  }
+
+  return false;
+}

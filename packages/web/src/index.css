@@ -52,6 +52,12 @@ textarea {
   color: inherit;
 }
 
+input::selection,
+textarea::selection {
+  background: rgba(96, 165, 250, 0.42);
+  color: #ffffff;
+}
+
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
@@ -1707,15 +1713,11 @@ textarea {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .model-bar-modes {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-left: auto;
+  display: contents;
 }
 
 .model-pill-anchor {
@@ -1727,31 +1729,31 @@ textarea {
 .model-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 36px;
+  gap: 4px;
+  height: 26px;
   max-width: 100%;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.085);
-  background: rgba(255, 255, 255, 0.035);
-  color: #cbd0db;
-  font-size: 16px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #b8becb;
+  font-size: 12.5px;
   font-weight: 500;
   letter-spacing: -0.01em;
   white-space: nowrap;
   cursor: pointer;
-  transition: background 130ms ease, border-color 130ms ease, color 130ms ease, box-shadow 130ms ease;
+  transition: background 130ms ease, border-color 130ms ease, color 130ms ease;
 }
 
 .model-pill:hover:not(:disabled):not(.is-readonly) {
-  background: rgba(255, 255, 255, 0.085);
-  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
   color: #ffffff;
 }
 
 .model-pill.is-open {
   background: rgba(255, 255, 255, 0.11);
-  border-color: rgba(255, 255, 255, 0.24);
+  border-color: rgba(255, 255, 255, 0.18);
   color: #ffffff;
 }
 
@@ -1761,28 +1763,29 @@ textarea {
 }
 
 .model-pill.is-primary {
-  max-width: 260px;
-  background: rgba(255, 255, 255, 0.055);
-  border-color: rgba(255, 255, 255, 0.11);
+  max-width: 175px;
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.09);
   color: #f3f4f6;
 }
 
 .model-pill.is-toggle.is-on {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(56, 189, 248, 0.42);
-  color: #bae6fd;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
 }
 
 .model-pill.is-plan {
-  background: rgba(167, 139, 250, 0.14);
-  border-color: rgba(167, 139, 250, 0.4);
+  background: rgba(167, 139, 250, 0.12);
+  border-color: rgba(167, 139, 250, 0.28);
   color: #ddd6fe;
 }
 
 .model-pill.is-readonly {
-  background: rgba(255, 255, 255, 0.02);
-  border-color: rgba(255, 255, 255, 0.06);
-  color: var(--text-subtle);
+  background: transparent;
+  border-color: transparent;
+  padding: 0 5px;
+  color: var(--text-muted);
   cursor: default;
 }
 
@@ -3332,26 +3335,6 @@ textarea {
   color: #fecaca;
 }
 
-.model-pill,
-.model-pill.is-primary,
-.model-pill.is-toggle.is-on,
-.model-pill.is-plan {
-  height: 36px;
-  padding: 0 12px;
-  font-size: 16px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #eaecf2;
-  box-shadow: none;
-}
-
-.model-pill.is-toggle.is-on,
-.model-pill.is-plan {
-  background: rgba(255, 255, 255, 0.15);
-  border-color: rgba(255, 255, 255, 0.24);
-  color: #ffffff;
-}
-
 .model-popover,
 .model-mini-popover {
   background: rgba(12, 13, 17, 0.88);
@@ -3363,12 +3346,12 @@ textarea {
 .model-popover-search input,
 .model-option-title,
 .model-mini-item {
-  font-size: 16px;
+  font-size: 13px;
 }
 
 .model-group-header,
 .model-mini-head {
-  font-size: 16px;
+  font-size: 11px;
 }
 
 .world-tag-room {

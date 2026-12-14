@@ -17,7 +17,7 @@ export interface ComposerBarProps {
       | ((prev: readonly UploadAttachmentInput[]) => UploadAttachmentInput[]),
   ) => void;
   readonly onTypingPulse: () => void;
-  readonly onToggleVoice: () => void;
+  readonly onToggleVoice: (autoSendOnStop?: boolean) => void;
   readonly onSend: (
     text: string,
     mode: T3SendMode,
@@ -78,7 +78,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (shouldIgnoreGlobalVoiceShortcut(e, disabled)) return;
       e.preventDefault();
-      onToggleVoice();
+      onToggleVoice(true);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -237,8 +237,8 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
               type="button"
               className={`btn ptt ${recording ? "recording" : ""}`}
               disabled={disabled}
-              onClick={onToggleVoice}
-              title="Toggle voice dictation (V)"
+              onClick={() => onToggleVoice(false)}
+              title="Toggle voice dictation (V to record & send)"
             >
               {recording ? <MicOff size={13} /> : <Mic size={13} />}
               <span>{recording ? "Stop" : "Talk"}</span>

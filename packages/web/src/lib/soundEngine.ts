@@ -1804,7 +1804,7 @@ export class OfficeSoundEngine {
     if (!this.#rainSource) return;
     const now = this.#ctx.currentTime;
     if (this.#rainUsingSample) {
-      const targetGain = Math.pow(intensity, 0.9) * 0.13;
+      const targetGain = Math.pow(intensity, 0.9) * 0.075;
       const sampleCutoff = this.#indoorCutoffForRain(indoorFactor);
       this.#lastRainGain = this.#scheduleParam(
         this.#rainGain.gain,
@@ -1823,7 +1823,7 @@ export class OfficeSoundEngine {
       );
       this.#clearRainPlinkTimer();
     } else {
-      const targetGain = Math.pow(intensity, 0.9) * 0.028;
+      const targetGain = Math.pow(intensity, 0.9) * 0.017;
       const warmFreq = 240 + intensity * 120;
       const drizzleFreq = 980 + intensity * 380;
       const drizzleLevel = 0.2 + intensity * 0.12;

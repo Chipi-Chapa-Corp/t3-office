@@ -75,6 +75,7 @@ import {
 } from "./lib/furniture3d.ts";
 import { BrowserIdentityProvider } from "./lib/identity.ts";
 import { isDiscordActivity, withBasePath } from "./lib/appUrl.ts";
+import { applyEditableSelectionShortcut, isSelectableTextControl } from "./lib/keyboardShortcuts.ts";
 import { getDiscordActivity } from "./lib/discordActivity.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { preloadOfficeModels } from "./lib/modelLoader.ts";
@@ -342,6 +343,19 @@ export function App() {
   const micRef = useRef<MicCaptureSession | null>(null);
   const threadPopoverRef = useRef<HTMLDivElement | null>(null);
   const recordingRef = useRef(false);
+  const ignoreVoiceTranscriptsRef = useRef(false);
+  const autoSendVoiceOnFinalRef = useRef(false);
+  const handleSendMessageRef = useRef<
+    (text: string, mode: T3SendMode, attachments: UploadAttachmentInput[]) => boolean
+  >(() => false);
+  const activeDraftAttachmentsRef = useRef<readonly UploadAttachmentInput[]>([]);
+  const handleChangeDraftAttachmentsRef = useRef<
+    (
+      next:
+        | UploadAttachmentInput[]
+        | ((prev: readonly UploadAttachmentInput[]) => UploadAttachmentInput[]),
+    ) => void
+  >(() => undefined);
   const typingTimerRef = useRef<number | null>(null);
   const typingActiveRef = useRef(false);
   const speakingTimerRef = useRef<number | null>(null);
@@ -454,8 +468,17 @@ export function App() {
         setShowAddThreadMenu(false);
       }
     };
+    const onCaptureKeyDown = (e: KeyboardEvent) => {
+      if (isSelectableTextControl(e.target)) {
+        applyEditableSelectionShortcut(e.target, e);
+      }
+    };
+    window.addEventListener("keydown", onCaptureKeyDown, true);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onCaptureKeyDown, true);
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
 
   useEffect(() => {
@@ -741,8 +764,15 @@ export function App() {
           return;
         }
         if (msg.type === "voice_transcript") {
+          if (ignoreVoiceTranscriptsRef.current) {
+            if (msg.final || msg.error) {
+              ignoreVoiceTranscriptsRef.current = false;
+            }
+            return;
+          }
           if (msg.error) {
             showError(msg.error);
+            autoSendVoiceOnFinalRef.current = false;
             recordingRef.current = false;
             setRecording(false);
             setTentativeVoice("");
@@ -751,10 +781,27 @@ export function App() {
           if (msg.final) {
             const base = voiceBaseDraftRef.current.trim();
             const added = msg.committed.trim();
-            setDraft(base.length > 0 && added.length > 0 ? `${base} ${added}` : base || added);
+            const finalText =
+              base.length > 0 && added.length > 0 ? `${base} ${added}` : base || added;
+            const shouldAutoSend = autoSendVoiceOnFinalRef.current;
+            autoSendVoiceOnFinalRef.current = false;
             setTentativeVoice("");
             recordingRef.current = false;
             setRecording(false);
+            if (shouldAutoSend && finalText.length > 0) {
+              const sent = handleSendMessageRef.current(finalText, "auto", [
+                ...activeDraftAttachmentsRef.current,
+              ]);
+              if (sent) {
+                setDraft("");
+                handleChangeDraftAttachmentsRef.current([]);
+                voiceBaseDraftRef.current = "";
+              } else {
+                setDraft(finalText);
+              }
+            } else {
+              setDraft(finalText);
+            }
           } else {
             const base = voiceBaseDraftRef.current.trim();
             const committed = msg.committed.trim();
@@ -1322,9 +1369,10 @@ export function App() {
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
-  const handleToggleVoice = useCallback(() => {
+  const handleToggleVoice = useCallback((autoSendOnStop = false) => {
     soundEngine.unlock();
     if (recordingRef.current) {
+      autoSendVoiceOnFinalRef.current = autoSendOnStop;
       recordingRef.current = false;
       setRecording(false);
       stopSpeakingState();
@@ -1344,6 +1392,8 @@ export function App() {
       return;
     }
 
+    ignoreVoiceTranscriptsRef.current = false;
+    autoSendVoiceOnFinalRef.current = false;
     recordingRef.current = true;
     setRecording(true);
     voiceBaseDraftRef.current = draftRef.current;
@@ -1411,6 +1461,24 @@ export function App() {
       });
   }, [activeZone, selectedQuickHost, hosts, identity?.voiceSource, showError, soundEngine, stopSpeakingState, syncExpressingState]);
 
+  const stopVoiceForSend = useCallback(
+    (client: RoomClient) => {
+      autoSendVoiceOnFinalRef.current = false;
+      if (recordingRef.current || micRef.current) {
+        ignoreVoiceTranscriptsRef.current = true;
+        recordingRef.current = false;
+        setRecording(false);
+        stopSpeakingState();
+        micRef.current?.stop();
+        micRef.current = null;
+        client.send({ type: "voice_stop" });
+      }
+      voiceBaseDraftRef.current = "";
+      setTentativeVoice("");
+    },
+    [stopSpeakingState],
+  );
+
   const handleSendMessage = useCallback(
     (text: string, mode: T3SendMode, attachments: UploadAttachmentInput[]): boolean => {
       stopTypingState();
@@ -1429,6 +1497,7 @@ export function App() {
           showError("Connection lost — message kept in draft. Retry in a second.");
           return false;
         }
+        stopVoiceForSend(client);
         lastSentDraftRef.current = { text, sentAt: Date.now() };
         localStorage.removeItem(draftStorageKey);
         return true;
@@ -1447,6 +1516,7 @@ export function App() {
           showError("Connection lost — message kept in draft. Retry in a second.");
           return false;
         }
+        stopVoiceForSend(client);
         lastSentDraftRef.current = { text, sentAt: Date.now() };
         localStorage.removeItem(draftStorageKey);
         return true;
@@ -1476,12 +1546,14 @@ export function App() {
         showError("Connection lost — message kept in draft. Retry in a second.");
         return false;
       }
+      stopVoiceForSend(client);
       lastSentDraftRef.current = { text, sentAt: Date.now() };
       localStorage.removeItem(draftStorageKey);
       return true;
     },
     [
       stopTypingState,
+      stopVoiceForSend,
       isInVakhterZone,
       isInAgentZone,
       activeZone,
@@ -1495,6 +1567,9 @@ export function App() {
       showError,
     ],
   );
+  handleSendMessageRef.current = handleSendMessage;
+  activeDraftAttachmentsRef.current = activeDraftAttachments;
+  handleChangeDraftAttachmentsRef.current = handleChangeDraftAttachments;
 
   const pinnedKeySet = useMemo(
     () => new Set(threads.map((t) => `${t.hostId}:${t.id}`)),
