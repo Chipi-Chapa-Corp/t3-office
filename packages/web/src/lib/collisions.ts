@@ -39,9 +39,10 @@ export const SITTABLE_FURNITURE: ReadonlySet<FurnitureKind> = new Set([
 ]);
 
 export function getSeatHeight(kind: FurnitureKind): number {
-  if (kind === "beanbag") return 0.34;
-  if (kind === "armchair") return 0.44;
+  if (kind === "beanbag") return 0.44;
+  if (kind === "armchair") return 0.46;
   if (kind === "lounge_bench") return 0.46;
+  if (kind === "sofa") return 0.49;
   return 0.48;
 }
 
@@ -63,36 +64,40 @@ export function getSeatSlots(item: PlacedFurniture): SeatSlotPlacement[] {
   });
 
   if (item.kind === "sofa") {
-    return [-24, 0, 24].map((lx, slot) => {
-      const p = toWorldOffset(lx, 2);
+    return [-20, 0, 20].map((lx, slot) => {
+      const p = toWorldOffset(lx, 3.4);
       return { slot, x: p.x, y: p.y, rotation: item.rotation, seatY };
     });
   }
   if (item.kind === "lounge_bench") {
-    return [-18, 18].map((lx, slot) => {
+    return [-12.4, 12.4].map((lx, slot) => {
       const p = toWorldOffset(lx, 0);
       return { slot, x: p.x, y: p.y, rotation: item.rotation, seatY };
     });
   }
   if (item.kind === "meeting_table") {
-    return [0, 1, 2].map((slot) => {
-      const a = (slot * Math.PI * 2) / 3;
-      const radius = 26;
-      const lx = Math.sin(a) * radius;
-      const ly = Math.cos(a) * radius;
+    const blenderAngles = [-Math.PI / 2, Math.PI / 6, (5 * Math.PI) / 6];
+    const radius = 19;
+    return blenderAngles.map((ang, slot) => {
+      const lx = Math.cos(ang) * radius;
+      const ly = -Math.sin(ang) * radius;
       const p = toWorldOffset(lx, ly);
       const faceCenterYaw = Math.atan2(item.x - p.x, item.y - p.y);
       return { slot, x: p.x, y: p.y, rotation: faceCenterYaw, seatY };
     });
   }
   if (item.kind === "chess_table") {
-    return [-22, 22].map((lx, slot) => {
+    return [-13.75, 13.75].map((lx, slot) => {
       const p = toWorldOffset(lx, 0);
       const faceCenterYaw = Math.atan2(item.x - p.x, item.y - p.y);
       return { slot, x: p.x, y: p.y, rotation: faceCenterYaw, seatY };
     });
   }
-  if (item.kind === "armchair" || item.kind === "beanbag") {
+  if (item.kind === "armchair") {
+    const p = toWorldOffset(0, 3.0);
+    return [{ slot: 0, x: p.x, y: p.y, rotation: item.rotation, seatY }];
+  }
+  if (item.kind === "beanbag") {
     return [{ slot: 0, x: item.x, y: item.y, rotation: item.rotation, seatY }];
   }
   return [];
@@ -125,7 +130,7 @@ export function buildOfficeColliders(
   furniture: readonly PlacedFurniture[],
 ): ColliderBox[] {
   const boxes: ColliderBox[] = [];
-  const wallT = 10;
+  const wallT = 6;
 
   for (const room of layout.rooms) {
     const r = room.rect;
@@ -399,7 +404,7 @@ export function clampToWalkableOffice(
   x: number,
   y: number,
   layout: OfficeLayout,
-  pad = 14,
+  pad = 8,
 ): { x: number; y: number } {
   const rects = getWalkableRects(layout, pad);
   let bestX = x;

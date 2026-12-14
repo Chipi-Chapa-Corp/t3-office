@@ -316,21 +316,21 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
       if (game.kind === "ping_pong") {
         const h = computePingPongBounceHeight(p);
         if (pieceInnerRef.current) {
-          pieceInnerRef.current.style.transform = `translate3d(0, ${(-h * 16).toFixed(2)}px, 0) scale(${(0.86 + h * 0.28).toFixed(3)})`;
+          pieceInnerRef.current.style.transform = `translate3d(0, ${(-h * 26).toFixed(2)}px, 0) scale(${(0.88 + h * 0.28).toFixed(3)})`;
         }
         if (shadowRef.current) {
-          shadowRef.current.style.transform = `translate3d(0, ${(6 + h * 3).toFixed(2)}px, 0) scale(${(1.06 - h * 0.42).toFixed(3)})`;
-          shadowRef.current.style.opacity = (0.64 - h * 0.34).toFixed(3);
+          shadowRef.current.style.transform = `translate3d(0, ${(10 + h * 5).toFixed(2)}px, 0) scale(${(1.08 - h * 0.42).toFixed(3)})`;
+          shadowRef.current.style.opacity = (0.68 - h * 0.34).toFixed(3);
         }
       } else if (game.kind === "chess_table") {
         const sqPhase = (p * 8) % 1;
-        const hop = Math.sin(sqPhase * Math.PI) * 3.4;
+        const hop = Math.sin(sqPhase * Math.PI) * 5.2;
         if (pieceInnerRef.current) {
-          pieceInnerRef.current.style.transform = `translate3d(0, ${(-hop).toFixed(2)}px, 0) rotate(${(dirRef.current * 3.2).toFixed(2)}deg)`;
+          pieceInnerRef.current.style.transform = `translate3d(0, ${(-hop).toFixed(2)}px, 0) rotate(${(dirRef.current * 3.4).toFixed(2)}deg)`;
         }
         if (shadowRef.current) {
-          shadowRef.current.style.transform = `scale(${(1 - hop * 0.045).toFixed(3)})`;
-          shadowRef.current.style.opacity = (0.58 - hop * 0.05).toFixed(3);
+          shadowRef.current.style.transform = `scale(${(1 - hop * 0.035).toFixed(3)})`;
+          shadowRef.current.style.opacity = (0.62 - hop * 0.04).toFixed(3);
         }
       }
 
@@ -504,7 +504,7 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
     <div className={`qte-prop-feedback is-${feedbackTone}`}>
       {doneSummary ? (
         <span className="qte-prop-done">
-          <Trophy size={14} /> {doneSummary}
+          <Trophy size={20} /> {doneSummary}
         </span>
       ) : (
         feedback
@@ -528,7 +528,7 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
           <div className="qte-prop-subtitle">{meta.subtitle}</div>
         </div>
         <button type="button" className="qte-prop-close" onClick={onClose} aria-label="Close game">
-          <X size={14} />
+          <X size={20} />
         </button>
       </div>
 
@@ -551,7 +551,14 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
 
         <div className="qte-chess-clock-window is-rival">
           <div className="qte-chess-clock-face">
-            {hasRealPlayers ? <Users size={13} /> : <Bot size={13} />}
+            <span className="qte-chess-dial" aria-hidden="true">
+              <span
+                className="qte-chess-dial-hand"
+                style={{ transform: `rotate(${rivalScore * 42}deg)` }}
+              />
+              <span className="qte-chess-dial-flag" />
+            </span>
+            {hasRealPlayers ? <Users size={18} /> : <Bot size={18} />}
             <span className="qte-chess-clock-name">{rivalLabel}</span>
           </div>
           <span className="qte-chess-clock-score">{rivalScore}</span>
@@ -562,40 +569,54 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
         className={`qte-prop-stage qte-chess-board-frame ${doneSummary ? "is-done" : ""}`}
         onPointerDown={handleStagePointerDown}
       >
-        <div className="qte-stage-track qte-chess-strip" ref={trackRef}>
-          <div className="qte-chess-squares">
+        <div className="qte-chess-board-perspective">
+          <div className="qte-chess-rank is-top" aria-hidden="true">
             {CHESS_FILES.map((file, idx) => (
-              <div key={file} className={`qte-chess-sq ${idx % 2 === 0 ? "is-light" : "is-dark"}`} />
+              <div key={file} className={`qte-chess-sq ${idx % 2 === 1 ? "is-light" : "is-dark"}`} />
             ))}
           </div>
 
-          <div
-            className="qte-chess-zone"
-            style={{ left: `${zoneStart * 100}%`, width: `${zoneWidth * 100}%` }}
-          >
-            <div className="qte-chess-bullseye">
-              <ChessCrownSvg />
+          <div className="qte-stage-track qte-chess-strip" ref={trackRef}>
+            <div className="qte-chess-squares">
+              {CHESS_FILES.map((file, idx) => (
+                <div key={file} className={`qte-chess-sq ${idx % 2 === 0 ? "is-light" : "is-dark"}`} />
+              ))}
+            </div>
+
+            <div
+              className="qte-chess-zone"
+              style={{ left: `${zoneStart * 100}%`, width: `${zoneWidth * 100}%` }}
+            >
+              <div className="qte-chess-bullseye">
+                <ChessCrownSvg />
+              </div>
+            </div>
+
+            {impact && (
+              <div
+                key={impact.id}
+                className="qte-impact-burst"
+                style={{
+                  left: `${impact.x * 100}%`,
+                  color: impact.tone === "miss" ? "#d66853" : "#f7d983",
+                }}
+              >
+                <span className="qte-impact-ring" />
+              </div>
+            )}
+
+            <div className="qte-cursor-anchor" ref={cursorRef}>
+              <div className="qte-chess-shadow" ref={shadowRef} />
+              <div className="qte-chess-knight-wrap" ref={pieceInnerRef}>
+                <ChessKnightSvg />
+              </div>
             </div>
           </div>
 
-          {impact && (
-            <div
-              key={impact.id}
-              className="qte-impact-burst"
-              style={{
-                left: `${impact.x * 100}%`,
-                color: impact.tone === "miss" ? "#d66853" : "#f7d983",
-              }}
-            >
-              <span className="qte-impact-ring" />
-            </div>
-          )}
-
-          <div className="qte-cursor-anchor" ref={cursorRef}>
-            <div className="qte-chess-shadow" ref={shadowRef} />
-            <div className="qte-chess-knight-wrap" ref={pieceInnerRef}>
-              <ChessKnightSvg />
-            </div>
+          <div className="qte-chess-rank is-bottom" aria-hidden="true">
+            {CHESS_FILES.map((file, idx) => (
+              <div key={file} className={`qte-chess-sq ${idx % 2 === 1 ? "is-light" : "is-dark"}`} />
+            ))}
           </div>
         </div>
 
@@ -640,7 +661,7 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
             <div className="qte-prop-subtitle">{meta.subtitle}</div>
           </div>
           <button type="button" className="qte-prop-close" onClick={onClose} aria-label="Close game">
-            <X size={14} />
+            <X size={20} />
           </button>
         </div>
 
@@ -656,7 +677,7 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
 
           <div className="qte-pp-card">
             <span className="qte-pp-card-who">
-              {hasRealPlayers ? <Users size={13} /> : <Bot size={13} />}
+              {hasRealPlayers ? <Users size={18} /> : <Bot size={18} />}
               <span>{rivalLabel}</span>
             </span>
             <span className="qte-pp-flipnum is-rival">{rivalScore}</span>
@@ -759,9 +780,10 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
                   className="qte-synth-vu-needle"
                   style={{ transform: `rotate(${vuAngle}deg)` }}
                 />
+                <span className="qte-synth-vu-pivot" />
               </div>
               <button type="button" className="qte-prop-close" onClick={onClose} aria-label="Close game">
-                <X size={14} />
+                <X size={20} />
               </button>
             </div>
           </div>
@@ -888,7 +910,7 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
             <div className="qte-prop-subtitle">{meta.subtitle}</div>
           </div>
           <button type="button" className="qte-prop-close" onClick={onClose} aria-label="Close game">
-            <X size={14} />
+            <X size={20} />
           </button>
         </div>
 
@@ -920,6 +942,7 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
           onPointerDown={handleStagePointerDown}
         >
           <div className="qte-stage-track qte-arcade-radar" ref={trackRef}>
+            <div className="qte-arcade-stars" aria-hidden="true" />
             <div className="qte-arcade-horizon" />
 
             <div
@@ -991,7 +1014,7 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
               <div className="qte-prop-subtitle">{meta.subtitle}</div>
             </div>
             <button type="button" className="qte-prop-close" onClick={onClose} aria-label="Close game">
-              <X size={14} />
+              <X size={20} />
             </button>
           </div>
 
@@ -1007,7 +1030,7 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
 
             <div className="qte-meeting-tally">
               <span className="qte-meeting-who">
-                {hasRealPlayers ? <Users size={13} /> : <Bot size={13} />}
+                {hasRealPlayers ? <Users size={18} /> : <Bot size={18} />}
                 <span>{rivalLabel}</span>
               </span>
               <span className="qte-meeting-num">{rivalScore}</span>

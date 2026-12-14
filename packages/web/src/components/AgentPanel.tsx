@@ -188,7 +188,7 @@ const WorkSegmentCard = memo(function WorkSegmentCard({
   );
 });
 
-function MediaGalleryCarousel({
+function MediaGalleryGrid({
   items,
   standalone,
   onOpenLightbox,
@@ -205,58 +205,55 @@ function MediaGalleryCarousel({
   readonly onOpenLightbox: (url: string, caption?: string, group?: readonly Preview[]) => void;
   readonly onErrorItem?: (id: string) => void;
 }) {
-  const [idx, setIdx] = useState(0);
-  const safeIdx = items.length > 0 ? Math.min(idx, items.length - 1) : 0;
-  const current = items[safeIdx];
+  const imageItems = useMemo(() => items.filter((it) => it.kind === "image"), [items]);
+  const otherItems = useMemo(() => items.filter((it) => it.kind !== "image"), [items]);
   const imageGroup = useMemo<readonly Preview[]>(
-    () =>
-      items
-        .filter((it) => it.kind === "image")
-        .map((it) => ({ url: it.url, caption: it.name || "Image" })),
-    [items],
+    () => imageItems.map((it) => ({ url: it.url, caption: it.name || "Image" })),
+    [imageItems],
   );
 
-  if (!current) return null;
+  if (items.length === 0) return null;
 
-  const hasMultiple = items.length > 1;
   const openWithGroup = (url: string, caption?: string) => {
     onOpenLightbox(url, caption, imageGroup.length > 1 ? imageGroup : undefined);
   };
 
+  const gridCols =
+    imageItems.length === 1 ? "is-single" : imageItems.length === 2 ? "is-two" : "is-grid";
+
   return (
-    <div className={`attachment-gallery ${standalone ? "is-standalone" : ""} ${hasMultiple ? "is-carousel" : ""}`}>
-      <MediaCard
-        key={current.id}
-        kind={current.kind}
-        url={current.url}
-        name={current.name}
-        mimeType={current.mimeType}
-        onOpenLightbox={openWithGroup}
-        onError={onErrorItem ? () => onErrorItem(current.id) : undefined}
-      />
-      {hasMultiple && (
-        <div className="media-carousel-nav">
-          <button
-            type="button"
-            className="media-nav-btn"
-            aria-label="Previous media"
-            onClick={() => setIdx((curr) => (curr - 1 + items.length) % items.length)}
-          >
-            <ChevronLeft size={16} />
-          </button>
-          <span className="media-nav-count">
-            {safeIdx + 1} / {items.length}
-          </span>
-          <button
-            type="button"
-            className="media-nav-btn"
-            aria-label="Next media"
-            onClick={() => setIdx((curr) => (curr + 1) % items.length)}
-          >
-            <ChevronRight size={16} />
-          </button>
+    <div className={`attachment-gallery ${standalone ? "is-standalone" : ""}`}>
+      {imageItems.length > 0 && (
+        <div className={`media-thumb-grid ${gridCols}`}>
+          {imageItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="media-thumb-tile"
+              onClick={() => openWithGroup(item.url, item.name || "Image")}
+              title={item.name || "View image"}
+            >
+              <img
+                src={item.url}
+                alt={item.name || "Image"}
+                loading="lazy"
+                onError={onErrorItem ? () => onErrorItem(item.id) : undefined}
+              />
+            </button>
+          ))}
         </div>
       )}
+      {otherItems.map((item) => (
+        <MediaCard
+          key={item.id}
+          kind={item.kind}
+          url={item.url}
+          name={item.name}
+          mimeType={item.mimeType}
+          onOpenLightbox={openWithGroup}
+          onError={onErrorItem ? () => onErrorItem(item.id) : undefined}
+        />
+      ))}
     </div>
   );
 }
@@ -293,7 +290,7 @@ const MessageRow = memo(function MessageRow({
             {displayAuthor}
           </div>
         )}
-        <MediaGalleryCarousel
+        <MediaGalleryGrid
           items={msg.attachments}
           standalone
           onOpenLightbox={onOpenLightbox}
@@ -342,7 +339,7 @@ const MessageRow = memo(function MessageRow({
         )}
 
         {msg.attachments.length > 0 && (
-          <MediaGalleryCarousel
+          <MediaGalleryGrid
             items={msg.attachments}
             onOpenLightbox={onOpenLightbox}
           />
@@ -410,40 +407,44 @@ function ImageLightbox({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="lightbox-stage">
-        {hasMultiple && (
-          <button
-            type="button"
-            className="lightbox-arrow is-prev"
-            aria-label="Previous image"
-            onClick={() => step(-1)}
-          >
-            <ChevronLeft size={22} />
+      <div className="lightbox-shell">
+        <div className="media-caption">
+          <span className="media-name">
+            {hasMultiple ? `${index + 1} / ${items.length} · ` : ""}
+            {image.caption}
+          </span>
+          <a className="media-action" href={image.url} target="_blank" rel="noreferrer">
+            <ArrowUpRight size={17} /> Open
+          </a>
+          <button type="button" className="media-action" aria-label="Close preview" onClick={onClose}>
+            <X size={17} />
           </button>
-        )}
-        <img src={image.url} alt={image.caption} />
-        {hasMultiple && (
-          <button
-            type="button"
-            className="lightbox-arrow is-next"
-            aria-label="Next image"
-            onClick={() => step(1)}
-          >
-            <ChevronRight size={22} />
-          </button>
-        )}
-      </div>
-      <div className="media-caption">
-        <span className="media-name">
-          {hasMultiple ? `${index + 1} / ${items.length} · ` : ""}
-          {image.caption}
-        </span>
-        <a className="media-action" href={image.url} target="_blank" rel="noreferrer">
-          <ArrowUpRight size={17} /> Open
-        </a>
-        <button type="button" className="media-action" aria-label="Close preview" onClick={onClose}>
-          <X size={17} />
-        </button>
+        </div>
+        <div className="lightbox-stage">
+          {hasMultiple && (
+            <button
+              type="button"
+              className="lightbox-arrow is-prev"
+              aria-label="Previous image"
+              onClick={() => step(-1)}
+            >
+              <ChevronLeft size={22} />
+            </button>
+          )}
+          <div className="lightbox-img-wrap">
+            <img src={image.url} alt={image.caption} />
+          </div>
+          {hasMultiple && (
+            <button
+              type="button"
+              className="lightbox-arrow is-next"
+              aria-label="Next image"
+              onClick={() => step(1)}
+            >
+              <ChevronRight size={22} />
+            </button>
+          )}
+        </div>
       </div>
     </dialog>,
     document.body,
@@ -710,7 +711,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
 
         {liveMedia.length > 0 && (
           <div className="bubble-wrap">
-            <MediaGalleryCarousel
+            <MediaGalleryGrid
               items={liveMedia.map((item) => {
                 const src = item.detail!;
                 return {

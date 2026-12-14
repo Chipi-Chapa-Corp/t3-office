@@ -181,7 +181,7 @@ describe("T3McpClient.listThreads", () => {
     expect(main.subagents[2]?.id).toBe("sub-recent-0");
   });
 
-  it("keeps failed subagents for 20 minutes and prunes older failed and finished subagents", async () => {
+  it("keeps all failed subagents visible regardless of age while pruning stale done subagents", async () => {
     const now = Date.now();
     const recent = new Date(now - 2 * 60_000).toISOString();
     const eighteenMinAgo = new Date(now - 18 * 60_000).toISOString();
@@ -230,8 +230,9 @@ describe("T3McpClient.listThreads", () => {
     const client = new T3McpClient("host-1", transport);
     const threads = await client.listThreads([]);
     const subIds = threads[0]?.subagents.map((s) => s.id);
-    expect(subIds).toEqual(["sub-recent", "sub-failed-recent"]);
+    expect(subIds).toEqual(["sub-recent", "sub-failed-recent", "sub-failed-stale"]);
     expect(threads[0]?.subagents[1]?.status).toBe("failed");
+    expect(threads[0]?.subagents[2]?.status).toBe("failed");
   });
 });
 
@@ -515,8 +516,9 @@ describe("T3McpClient.readThread", () => {
         kind: "image",
       },
     ]);
-    expect(result.subagents.map((s) => s.id)).toEqual(["sub-3"]);
-    expect(result.subagents[0]?.status).toBe("running");
+    expect(result.subagents.map((s) => s.id)).toEqual(["sub-4", "sub-3"]);
+    expect(result.subagents[0]?.status).toBe("failed");
+    expect(result.subagents[1]?.status).toBe("running");
 
     const reasoningSteps = result.activity.filter((item) => item.kind === "reasoning");
     expect(reasoningSteps.map((r) => r.id)).toEqual(["old-run-thought", "thought-1"]);

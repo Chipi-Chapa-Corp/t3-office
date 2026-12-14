@@ -113,10 +113,15 @@ describe("buildOfficeLayout & spatial proximity", () => {
 
   it("keeps room positions permanently locked even when thread polling order reverses", () => {
     let order = [...sampleThreads];
+    const slots = new Map<string, number>();
     const fakeRegistry = {
       getVisibleThreads: () => order,
       getHostSummaries: () => [],
       getUnlockedKeys: () => new Set<string>(),
+      getRoomSlots: () => slots,
+      setRoomSlot: (key: string, slot: number) => {
+        slots.set(key, slot);
+      },
     } as unknown as HostRegistry;
 
     const office = new OfficeState(fakeRegistry);
@@ -131,6 +136,11 @@ describe("buildOfficeLayout & spatial proximity", () => {
 
     expect(room1After).toEqual(room1Before);
     expect(room2After).toEqual(room2Before);
+
+    const restartedOffice = new OfficeState(fakeRegistry);
+    const afterRestart = restartedOffice.rebuildLayout();
+    expect(afterRestart.rooms.find((r) => r.threadId === "t-1")!.rect).toEqual(room1Before);
+    expect(afterRestart.rooms.find((r) => r.threadId === "t-2")!.rect).toEqual(room2Before);
   });
 
   it("expands room dimensions dynamically to fit many subagents without dropping or overlapping", () => {
@@ -255,6 +265,8 @@ describe("buildOfficeLayout & spatial proximity", () => {
         },
       ],
       getUnlockedKeys: () => new Set<string>(),
+      getRoomSlots: () => new Map<string, number>(),
+      setRoomSlot: () => {},
     } as unknown as HostRegistry;
 
     const state = new OfficeState(fakeRegistry);

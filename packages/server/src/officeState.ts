@@ -33,6 +33,14 @@ export class OfficeState {
 
   constructor(hosts: HostRegistry) {
     this.#hosts = hosts;
+    let maxSlot = -1;
+    for (const [key, slot] of hosts.getRoomSlots()) {
+      this.#slotByThreadKey.set(key, slot);
+      if (slot > maxSlot) {
+        maxSlot = slot;
+      }
+    }
+    this.#nextSlot = maxSlot + 1;
     this.#layout = buildOfficeLayout([]);
   }
 
@@ -57,6 +65,7 @@ export class OfficeState {
         const assigned = this.#nextSlot;
         this.#nextSlot += 1;
         this.#slotByThreadKey.set(key, assigned);
+        this.#hosts.setRoomSlot(key, assigned);
         if (wantTop) activeTop += 1;
         else activeBottom += 1;
       }
@@ -259,13 +268,43 @@ export class OfficeState {
     return avatar;
   }
 
+  setDrinkState(
+    id: string,
+    active: boolean,
+    sipsLeft?: number,
+  ): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    if (!avatar.heldDrink) {
+      avatar.drinking = false;
+      return avatar;
+    }
+    const nextSips =
+      sipsLeft !== undefined
+        ? Math.max(0, Math.min(100, Math.round(sipsLeft)))
+        : avatar.heldDrink.sipsLeft;
+    if (nextSips <= 0) {
+      avatar.heldDrink = null;
+      avatar.drinking = false;
+      return avatar;
+    }
+    avatar.heldDrink = { ...avatar.heldDrink, sipsLeft: nextSips };
+    avatar.drinking = active;
+    return avatar;
+  }
+
   startDrinkSip(id: string): { avatar: AvatarState; finished: boolean } | null {
     const avatar = this.#avatars.get(id);
     if (!avatar || !avatar.heldDrink) return null;
     const nextSips = Math.max(0, avatar.heldDrink.sipsLeft - 1);
+    if (nextSips <= 0) {
+      avatar.heldDrink = null;
+      avatar.drinking = false;
+      return { avatar, finished: true };
+    }
     avatar.heldDrink = { ...avatar.heldDrink, sipsLeft: nextSips };
     avatar.drinking = true;
-    return { avatar, finished: nextSips === 0 };
+    return { avatar, finished: false };
   }
 
   finishDrinkSip(id: string): AvatarState | null {

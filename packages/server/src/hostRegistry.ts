@@ -80,6 +80,7 @@ export class HostRegistry {
   readonly #ownerUserIdByHostId = new Map<string, string | null>();
   readonly #furniture = new Map<string, PlacedFurniture>();
   readonly #archivedRooms: ArchivedRoomTemplate[] = [];
+  readonly #roomSlots = new Map<string, number>();
   readonly #summaries = new Map<string, T3HostSummary>();
   readonly #threadsByHost = new Map<string, T3ThreadSummary[]>();
   readonly #listeners = new Set<() => void>();
@@ -113,6 +114,11 @@ export class HostRegistry {
           this.#archivedRooms.push(tmpl);
         }
       }
+      for (const [k, slot] of Object.entries(data.roomSlots)) {
+        if (Number.isInteger(slot) && slot >= 0) {
+          this.#roomSlots.set(k, slot);
+        }
+      }
     }
   }
 
@@ -138,6 +144,10 @@ export class HostRegistry {
         });
       }
     }
+    const roomSlots: Record<string, number> = {};
+    for (const [k, slot] of this.#roomSlots) {
+      roomSlots[k] = slot;
+    }
     this.#store.save({
       hosts: Array.from(this.#directConfigs.values()).map((h) => ({
         ...h,
@@ -147,7 +157,24 @@ export class HostRegistry {
       unlockedThreads,
       furniture: Array.from(this.#furniture.values()),
       archivedRooms: this.#archivedRooms,
+      roomSlots,
     });
+  }
+
+  getRoomSlots(): ReadonlyMap<string, number> {
+    return this.#roomSlots;
+  }
+
+  setRoomSlot(key: string, slot: number): void {
+    if (this.#roomSlots.get(key) === slot) return;
+    this.#roomSlots.set(key, slot);
+    if (this.#roomSlots.size > 200) {
+      const oldest = this.#roomSlots.keys().next().value;
+      if (oldest && !this.#pinnedKeys.has(oldest)) {
+        this.#roomSlots.delete(oldest);
+      }
+    }
+    this.#persist();
   }
 
   getFurniture(): PlacedFurniture[] {

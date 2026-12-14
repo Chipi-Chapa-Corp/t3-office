@@ -628,6 +628,22 @@ function getRainSampleFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
   return filter;
 }
 
+function getParkFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
+  const filter = ctx.biquadFilters[10];
+  if (!filter) {
+    throw new Error("Expected park bandpass BiquadFilterNode");
+  }
+  return filter;
+}
+
+function getParkGain(ctx: FakeAudioContext): FakeGainNode {
+  const gain = ctx.gains[13];
+  if (!gain) {
+    throw new Error("Expected park GainNode");
+  }
+  return gain;
+}
+
 async function flushMicrotasks(): Promise<void> {
   for (let i = 0; i < 6; i += 1) {
     await Promise.resolve();
@@ -1580,6 +1596,13 @@ describe("OfficeSoundEngine", () => {
         expectsReverb: false,
       },
       {
+        name: "playUserTypeSound",
+        invoke: (engine) => engine.playUserTypeSound(0.9),
+        minOscillators: 2,
+        minBufferSources: 1,
+        expectsReverb: true,
+      },
+      {
         name: "playShoutPop",
         invoke: (engine) => engine.playShoutPop(),
         minOscillators: 2,
@@ -2115,6 +2138,9 @@ describe("OfficeSoundEngine", () => {
       engine.playKeyClick(0);
       engine.playKeyClick(-0.5);
       engine.playKeyClick(Number.NaN);
+      engine.playUserTypeSound(0);
+      engine.playUserTypeSound(-0.5);
+      engine.playUserTypeSound(Number.NaN);
       engine.playErrorSparkSound(0);
       engine.playErrorSparkSound(Number.NaN);
       expect(ctx.totalCreatedNodes()).toBe(zeroVolumeBaseline);
@@ -2164,20 +2190,27 @@ describe("OfficeSoundEngine", () => {
       expect(ctx.resumeCalls).toBe(0);
     });
 
-    it("never starts wind loops, plays warm lowpass-filtered daytime songbirds, stops birds on rain/hide/mute, and keeps faint night crickets", () => {
+    it("plays soft daytime park bed and warm lowpass-filtered songbirds, stops birds on rain/hide/mute, and keeps softly muted night crickets", () => {
       const engine = new OfficeSoundEngine();
       engine.unlock();
       const ctx = getUnlockedContext();
       const masterGain = getMasterGain(ctx);
       const reverbSend = getReverbSendFilter(ctx);
+      const parkFilter = getParkFilter(ctx);
+      const parkGain = getParkGain(ctx);
 
       const baseFilters = ctx.biquadFilters.length;
       const baseGains = ctx.gains.length;
       engine.updateNature(1, 0, 1.5);
-      expect(ctx.bufferSources).toHaveLength(0);
+      expect(ctx.bufferSources).toHaveLength(1);
+      expect(parkFilter.type).toBe("bandpass");
+      expect(parkFilter.frequency.value).toBeGreaterThanOrEqual(280);
+      expect(parkFilter.frequency.value).toBeLessThanOrEqual(650);
+      expect(parkGain.gain.value).toBeGreaterThan(0);
+      expect(parkGain.gain.value).toBeLessThanOrEqual(0.018);
 
       vi.advanceTimersByTime(18000);
-      expect(ctx.bufferSources).toHaveLength(0);
+      expect(ctx.bufferSources).toHaveLength(1);
       expect(ctx.oscillators.length).toBeGreaterThanOrEqual(2);
 
       const birdFilters = ctx.biquadFilters.slice(baseFilters);
@@ -2217,7 +2250,6 @@ describe("OfficeSoundEngine", () => {
       const afterRainOscs = ctx.oscillators.length;
       vi.advanceTimersByTime(15000);
       expect(ctx.oscillators).toHaveLength(afterRainOscs);
-      expect(ctx.bufferSources).toHaveLength(0);
 
       engine.updateNature(1, 0, 1.5);
       fakeDocument.setVisibility(true);
@@ -2227,14 +2259,20 @@ describe("OfficeSoundEngine", () => {
       fakeDocument.setVisibility(false);
 
       engine.updateNature(0, 0, 6.0);
+      vi.advanceTimersByTime(500);
+      const activeParkLoopsAtNight = ctx.bufferSources.filter(
+        (src) => src.loop && src.stopCalls.length === 0,
+      );
+      expect(activeParkLoopsAtNight).toHaveLength(0);
       const beforeFarNightOscs = ctx.oscillators.length;
       vi.advanceTimersByTime(15000);
       expect(ctx.oscillators).toHaveLength(beforeFarNightOscs);
 
       const gainsBeforeCrickets = ctx.gains.length;
       const oscsBeforeCrickets = ctx.oscillators.length;
+      const buffersBeforeCrickets = ctx.bufferSources.length;
       engine.updateNature(0, 0, 1.5);
-      expect(ctx.bufferSources).toHaveLength(0);
+      expect(ctx.bufferSources).toHaveLength(buffersBeforeCrickets);
       vi.advanceTimersByTime(15000);
       expect(ctx.oscillators.length).toBeGreaterThan(oscsBeforeCrickets);
       for (const cricketGain of ctx.gains.slice(gainsBeforeCrickets)) {
@@ -2242,7 +2280,7 @@ describe("OfficeSoundEngine", () => {
           (event) => event.kind === "linearRampToValueAtTime",
         );
         if (peakEvent && peakEvent.kind === "linearRampToValueAtTime") {
-          expect(peakEvent.value).toBeLessThanOrEqual(0.0016 + 1e-9);
+          expect(peakEvent.value).toBeLessThanOrEqual(0.004 + 1e-9);
         }
       }
 
@@ -2257,6 +2295,275 @@ describe("OfficeSoundEngine", () => {
       const afterMuteOscs = ctx.oscillators.length;
       vi.advanceTimersByTime(15000);
       expect(ctx.oscillators.length).toBe(afterMuteOscs);
+      engine.dispose();
+    });
+  });
+
+  describe("daytime park ambience and nighttime crickets", () => {
+    it("plays gentle alternating stereo AM-paired nighttime crickets below dayFactor 0.35, scaling from outdoors to indoor windows and silencing deep indoors or in rain", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+      const masterGain = getMasterGain(ctx);
+      const reverbSend = getReverbSendFilter(ctx);
+
+      engine.updateNature(0.35, 0, 0);
+      vi.advanceTimersByTime(12000);
+      expect(ctx.oscillators).toHaveLength(0);
+      expect(ctx.bufferSources).toHaveLength(0);
+
+      engine.updateNature(0, 0, 0);
+      const firstChirpTime = (() => {
+        for (let elapsed = 0; elapsed < 6000; elapsed += 100) {
+          vi.advanceTimersByTime(100);
+          if (ctx.oscillators.length > 0) {
+            return elapsed + 100;
+          }
+        }
+        return -1;
+      })();
+      expect(firstChirpTime).toBeGreaterThanOrEqual(2200);
+      expect(firstChirpTime).toBeLessThanOrEqual(4800);
+
+      const firstChirpOscs = [...ctx.oscillators];
+      expect(firstChirpOscs.length === 6 || firstChirpOscs.length === 8).toBe(true);
+      expect(ctx.panners).toHaveLength(1);
+      const firstPan = ctx.panners[0];
+      if (!firstPan) {
+        throw new Error("Expected StereoPannerNode for outdoor cricket");
+      }
+      expect(Math.abs(firstPan.pan.value)).toBeGreaterThanOrEqual(0.18);
+      expect(Math.abs(firstPan.pan.value)).toBeLessThanOrEqual(0.6);
+
+      for (const osc of firstChirpOscs) {
+        expect(osc.type).toBe("sine");
+        expect(reachesTarget(osc, masterGain)).toBe(true);
+        expect(reachesTarget(osc, reverbSend)).toBe(true);
+        assertAllParamsValid(osc.frequency);
+        for (const ev of osc.frequency.events) {
+          if (ev.kind === "setValueAtTime" || ev.kind === "exponentialRampToValueAtTime") {
+            expect(ev.value).toBeGreaterThanOrEqual(3950);
+            expect(ev.value).toBeLessThanOrEqual(4450);
+          }
+        }
+        const startTime = osc.startCalls[0] ?? 0;
+        const stopTime = osc.stopCalls[0] ?? 0;
+        const duration = stopTime - startTime - 0.004;
+        expect(duration).toBeGreaterThanOrEqual(0.0279);
+        expect(duration).toBeLessThanOrEqual(0.0421);
+      }
+
+      const outdoorGains = ctx.gains.slice(14);
+      const outdoorCombinedPeaks: number[] = [];
+      for (let i = 0; i + 1 < outdoorGains.length; i += 2) {
+        const gA = outdoorGains[i];
+        const gB = outdoorGains[i + 1];
+        if (!gA || !gB) continue;
+        assertAllParamsValid(gA.gain);
+        assertAllParamsValid(gB.gain);
+        const peakA = gA.gain.events.find((e) => e.kind === "linearRampToValueAtTime");
+        const peakB = gB.gain.events.find((e) => e.kind === "linearRampToValueAtTime");
+        if (
+          peakA &&
+          peakB &&
+          peakA.kind === "linearRampToValueAtTime" &&
+          peakB.kind === "linearRampToValueAtTime"
+        ) {
+          outdoorCombinedPeaks.push(peakA.value + peakB.value);
+        }
+      }
+      expect(outdoorCombinedPeaks.length).toBeGreaterThanOrEqual(3);
+      const maxOutdoorPulse = Math.max(...outdoorCombinedPeaks);
+      expect(maxOutdoorPulse).toBeGreaterThanOrEqual(0.008);
+      expect(maxOutdoorPulse).toBeLessThanOrEqual(0.014);
+
+      vi.advanceTimersByTime(5000);
+      expect(ctx.panners.length).toBeGreaterThanOrEqual(2);
+      const secondPan = ctx.panners[1];
+      if (!secondPan) {
+        throw new Error("Expected second alternating cricket StereoPannerNode");
+      }
+      expect(Math.sign(firstPan.pan.value)).toBe(-Math.sign(secondPan.pan.value));
+
+      const gainsBeforeDusk = ctx.gains.length;
+      engine.updateNature(0.25, 0, 0);
+      vi.advanceTimersByTime(5200);
+      const duskGains = ctx.gains.slice(gainsBeforeDusk);
+      expect(duskGains.length).toBeGreaterThanOrEqual(6);
+      const duskPeakA = duskGains[0]?.gain.events.find((e) => e.kind === "linearRampToValueAtTime");
+      const duskPeakB = duskGains[1]?.gain.events.find((e) => e.kind === "linearRampToValueAtTime");
+      expect(duskPeakA?.kind).toBe("linearRampToValueAtTime");
+      expect(duskPeakB?.kind).toBe("linearRampToValueAtTime");
+      if (
+        duskPeakA &&
+        duskPeakB &&
+        duskPeakA.kind === "linearRampToValueAtTime" &&
+        duskPeakB.kind === "linearRampToValueAtTime"
+      ) {
+        expect(duskPeakA.value + duskPeakB.value).toBeLessThan(maxOutdoorPulse * 0.5);
+      }
+
+      const gainsBeforeWindow = ctx.gains.length;
+      engine.updateNature(0, 0, 1.5);
+      vi.advanceTimersByTime(5200);
+      const windowGains = ctx.gains.slice(gainsBeforeWindow);
+      const windowCombinedPeaks: number[] = [];
+      for (let i = 0; i + 1 < windowGains.length; i += 2) {
+        const peakA = windowGains[i]?.gain.events.find((e) => e.kind === "linearRampToValueAtTime");
+        const peakB = windowGains[i + 1]?.gain.events.find(
+          (e) => e.kind === "linearRampToValueAtTime",
+        );
+        if (
+          peakA &&
+          peakB &&
+          peakA.kind === "linearRampToValueAtTime" &&
+          peakB.kind === "linearRampToValueAtTime"
+        ) {
+          windowCombinedPeaks.push(peakA.value + peakB.value);
+        }
+      }
+      expect(windowCombinedPeaks.length).toBeGreaterThanOrEqual(3);
+      const maxWindowPulse = Math.max(...windowCombinedPeaks);
+      expect(maxWindowPulse).toBeGreaterThanOrEqual(0.0018);
+      expect(maxWindowPulse).toBeLessThanOrEqual(0.0042);
+
+      engine.updateNature(0, 0.35, 0);
+      const oscsAfterHeavyRain = ctx.oscillators.length;
+      vi.advanceTimersByTime(12000);
+      expect(ctx.oscillators).toHaveLength(oscsAfterHeavyRain);
+
+      engine.updateNature(0, 0, 5.5);
+      const oscsDeepIndoors = ctx.oscillators.length;
+      vi.advanceTimersByTime(12000);
+      expect(ctx.oscillators).toHaveLength(oscsDeepIndoors);
+
+      engine.dispose();
+    });
+
+    it("runs warm 280-650Hz bandpass daytime park life bed outdoors, attenuates smoothly indoors, skips redundant param updates, and cleans up on night/indoors/hide/mute/dispose", () => {
+      const engine = new OfficeSoundEngine();
+      engine.updateNature(1, 0, 0);
+      engine.unlock();
+      const ctx = getUnlockedContext();
+      const masterGain = getMasterGain(ctx);
+      const reverbSend = getReverbSendFilter(ctx);
+      const parkFilter = getParkFilter(ctx);
+      const parkGain = getParkGain(ctx);
+
+      expect(parkFilter.type).toBe("bandpass");
+      expect(parkFilter.Q.value).toBeCloseTo(0.72, 6);
+      expect(reachesTarget(parkFilter, masterGain)).toBe(true);
+      expect(reachesTarget(parkFilter, reverbSend)).toBe(true);
+      expect(ctx.bufferSources).toHaveLength(1);
+      const firstParkSource = ctx.bufferSources[0];
+      if (!firstParkSource) {
+        throw new Error("Expected looping daytime park buffer source");
+      }
+      expect(firstParkSource.loop).toBe(true);
+      expect(firstParkSource.buffer?.numberOfChannels).toBe(2);
+
+      const outdoorGain = parkGain.gain.value;
+      const outdoorFreq = parkFilter.frequency.value;
+      expect(outdoorGain).toBeGreaterThan(0.008);
+      expect(outdoorGain).toBeLessThanOrEqual(0.018);
+      expect(outdoorFreq).toBeGreaterThanOrEqual(280);
+      expect(outdoorFreq).toBeLessThanOrEqual(650);
+
+      const gainEventsBeforeSteady = parkGain.gain.events.length;
+      const freqEventsBeforeSteady = parkFilter.frequency.events.length;
+      for (let i = 0; i < 30; i += 1) {
+        ctx.currentTime += 1 / 60;
+        engine.updateNature(1, 0, 0);
+      }
+      expect(parkGain.gain.events).toHaveLength(gainEventsBeforeSteady);
+      expect(parkFilter.frequency.events).toHaveLength(freqEventsBeforeSteady);
+
+      ctx.currentTime += 0.2;
+      engine.updateNature(1, 0, 1.5);
+      const windowGain = parkGain.gain.value;
+      expect(windowGain).toBeGreaterThan(0);
+      expect(windowGain).toBeLessThan(outdoorGain);
+      expect(parkFilter.frequency.value).toBeGreaterThanOrEqual(280);
+      expect(parkFilter.frequency.value).toBeLessThan(outdoorFreq);
+
+      ctx.currentTime += 0.2;
+      engine.updateNature(1, 0, 5.5);
+      expect(parkGain.gain.value).toBe(0);
+      vi.advanceTimersByTime(500);
+      expect(firstParkSource.stopCalls).toHaveLength(1);
+      expect(firstParkSource.disconnectCount).toBe(1);
+
+      ctx.currentTime += 0.2;
+      engine.updateNature(1, 0, 0);
+      expect(ctx.bufferSources).toHaveLength(2);
+      const secondParkSource = ctx.bufferSources[1];
+      if (!secondParkSource) {
+        throw new Error("Expected restarted daytime park buffer source");
+      }
+
+      ctx.currentTime += 0.2;
+      engine.updateNature(0.25, 0, 0);
+      expect(parkGain.gain.value).toBe(0);
+      vi.advanceTimersByTime(500);
+      expect(secondParkSource.stopCalls).toHaveLength(1);
+      expect(secondParkSource.disconnectCount).toBe(1);
+
+      ctx.currentTime += 0.2;
+      engine.updateNature(1, 0, 0);
+      const thirdParkSource = ctx.bufferSources[2];
+      if (!thirdParkSource) {
+        throw new Error("Expected third park buffer source");
+      }
+      fakeDocument.setVisibility(true);
+      expect(parkGain.gain.value).toBe(0);
+      expect(thirdParkSource.stopCalls).toHaveLength(1);
+      expect(thirdParkSource.disconnectCount).toBe(1);
+
+      fakeDocument.setVisibility(false);
+      expect(ctx.bufferSources).toHaveLength(4);
+      const fourthParkSource = ctx.bufferSources[3];
+      if (!fourthParkSource) {
+        throw new Error("Expected resumed park source after visibility restore");
+      }
+      expect(parkGain.gain.value).toBeGreaterThan(0);
+
+      engine.setMuted(true);
+      expect(parkGain.gain.value).toBe(0);
+      expect(fourthParkSource.stopCalls).toHaveLength(1);
+      expect(fourthParkSource.disconnectCount).toBe(1);
+
+      engine.setMuted(false);
+      expect(ctx.bufferSources).toHaveLength(5);
+      const fifthParkSource = ctx.bufferSources[4];
+      if (!fifthParkSource) {
+        throw new Error("Expected resumed park source after unmute");
+      }
+
+      engine.dispose();
+      expect(fifthParkSource.stopCalls).toHaveLength(1);
+      expect(fifthParkSource.disconnectCount).toBe(1);
+      const disposedCount = ctx.totalCreatedNodes();
+      vi.advanceTimersByTime(30000);
+      expect(ctx.totalCreatedNodes()).toBe(disposedCount);
+
+      assertAllParamsValid(parkGain.gain);
+      assertAllParamsValid(parkFilter.frequency);
+    });
+
+    it("handles nighttime crickets without createStereoPanner on legacy AudioContext", () => {
+      fakeWindow.AudioContext = LegacyFakeAudioContext;
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = LegacyFakeAudioContext.instances[0];
+      if (!ctx) {
+        throw new Error("Expected LegacyFakeAudioContext instance");
+      }
+      engine.updateNature(0, 0, 0);
+      vi.advanceTimersByTime(6000);
+      expect(ctx.oscillators.length).toBeGreaterThanOrEqual(6);
+      for (const osc of ctx.oscillators) {
+        expect(reachesTarget(osc, ctx.destination)).toBe(true);
+      }
       engine.dispose();
     });
   });
@@ -2542,6 +2849,123 @@ describe("OfficeSoundEngine", () => {
       const hiddenNodes = ctx.totalCreatedNodes();
       engine.playKeyClick(1, "key");
       expect(ctx.totalCreatedNodes()).toBe(hiddenNodes);
+
+      engine.dispose();
+    });
+
+    it("plays a soft pentatonic felt-marimba user typing pip distinct from key_*.ogg samples with 28ms burst rate-limiting", async () => {
+      const { decodedBuffers } = installSampleLoaderMock();
+      const engine = new OfficeSoundEngine();
+
+      engine.playUserTypeSound(1);
+      expect(FakeAudioContext.instances).toHaveLength(0);
+
+      engine.unlock();
+      await flushMicrotasks();
+
+      const ctx = getUnlockedContext();
+      const masterGain = getMasterGain(ctx);
+      const reverbSend = getReverbSendFilter(ctx);
+      const keyBuffers = new Set(
+        Array.from({ length: 6 }, (_, i) =>
+          decodedBuffers.get(`/sounds/key_${String(i + 1)}.ogg`),
+        ),
+      );
+
+      const startOscCount = ctx.oscillators.length;
+      const startBufCount = ctx.bufferSources.length;
+      const startFilterCount = ctx.biquadFilters.length;
+      const startGainCount = ctx.gains.length;
+
+      ctx.currentTime = 0;
+      engine.playUserTypeSound(1);
+
+      const firstOscs = ctx.oscillators.slice(startOscCount);
+      const firstBufs = ctx.bufferSources.slice(startBufCount);
+      const firstFilters = ctx.biquadFilters.slice(startFilterCount);
+      const firstGains = ctx.gains.slice(startGainCount);
+
+      expect(firstOscs).toHaveLength(2);
+      expect(firstOscs[0]?.type).toBe("sine");
+      expect(firstOscs[1]?.type).toBe("triangle");
+      expect(firstBufs).toHaveLength(1);
+      expect(firstFilters).toHaveLength(1);
+      expect(firstFilters[0]?.type).toBe("bandpass");
+      expect(firstFilters[0]?.frequency.value).toBe(2800);
+      expect(firstFilters[0]?.Q.value).toBeCloseTo(3.2, 6);
+
+      for (const osc of firstOscs) {
+        expect(reachesTarget(osc, masterGain)).toBe(true);
+        expect(reachesTarget(osc, reverbSend)).toBe(true);
+        assertAllParamsValid(osc.frequency);
+      }
+      const noiseSrc = firstBufs[0];
+      if (!noiseSrc) {
+        throw new Error("Expected air-felt noise BufferSourceNode");
+      }
+      expect(keyBuffers.has(noiseSrc.buffer ?? undefined)).toBe(false);
+      expect(reachesTarget(noiseSrc, masterGain)).toBe(true);
+      expect(reachesTarget(noiseSrc, reverbSend)).toBe(false);
+
+      for (const gain of firstGains) {
+        assertAllParamsValid(gain.gain);
+      }
+
+      const rateLimitedBaseline = ctx.totalCreatedNodes();
+      ctx.currentTime = 0.01;
+      engine.playUserTypeSound(1);
+      ctx.currentTime = 0.025;
+      engine.playUserTypeSound(1);
+      expect(ctx.totalCreatedNodes()).toBe(rateLimitedBaseline);
+
+      const sineStartFreqs: number[] = [];
+      const firstFreqEvent = firstOscs[0]?.frequency.events[0];
+      if (firstFreqEvent && firstFreqEvent.kind === "setValueAtTime") {
+        sineStartFreqs.push(firstFreqEvent.value);
+      }
+
+      for (let i = 1; i <= 8; i += 1) {
+        ctx.currentTime = i * 0.035;
+        const oscBefore = ctx.oscillators.length;
+        const bufBefore = ctx.bufferSources.length;
+        engine.playUserTypeSound(0.8);
+        expect(ctx.oscillators.length).toBe(oscBefore + 2);
+        expect(ctx.bufferSources.length).toBe(bufBefore + 1);
+        const src = ctx.bufferSources[bufBefore];
+        expect(keyBuffers.has(src?.buffer ?? undefined)).toBe(false);
+        const sineOsc = ctx.oscillators[oscBefore];
+        const freqEvent = sineOsc?.frequency.events[0];
+        if (!freqEvent || freqEvent.kind !== "setValueAtTime") {
+          throw new Error("Expected sine start frequency event");
+        }
+        expect(freqEvent.value).toBeGreaterThanOrEqual(440 * 0.98 * 1.06 - 0.01);
+        expect(freqEvent.value).toBeLessThanOrEqual(659 * 1.02 * 1.06 + 0.01);
+        sineStartFreqs.push(freqEvent.value);
+      }
+
+      const distinctSteps = new Set(sineStartFreqs.map((f) => Math.round(f / 20)));
+      expect(distinctSteps.size).toBeGreaterThanOrEqual(2);
+
+      engine.setMuted(true);
+      ctx.currentTime = 1.0;
+      const mutedNodes = ctx.totalCreatedNodes();
+      engine.playUserTypeSound(1);
+      expect(ctx.totalCreatedNodes()).toBe(mutedNodes);
+
+      engine.setMuted(false);
+      fakeDocument.setVisibility(true);
+      ctx.currentTime = 1.5;
+      const hiddenNodes = ctx.totalCreatedNodes();
+      engine.playUserTypeSound(1);
+      expect(ctx.totalCreatedNodes()).toBe(hiddenNodes);
+
+      fakeDocument.setVisibility(false);
+      ctx.currentTime = 2.0;
+      const invalidVolNodes = ctx.totalCreatedNodes();
+      engine.playUserTypeSound(0);
+      engine.playUserTypeSound(-1);
+      engine.playUserTypeSound(Number.NaN);
+      expect(ctx.totalCreatedNodes()).toBe(invalidVolNodes);
 
       engine.dispose();
     });

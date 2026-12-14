@@ -150,6 +150,24 @@ export async function startOfficeServer(
     ? path.join(path.dirname(options.stateFile), "attachments")
     : null;
   const recordedAttachmentsByThread = new Map<string, RecordedUserAttachment[]>();
+  const recordedAttachmentsIndexPath = officeAttachmentsDir
+    ? path.join(officeAttachmentsDir, "thread-attachments.json")
+    : null;
+  if (recordedAttachmentsIndexPath && fs.existsSync(recordedAttachmentsIndexPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(recordedAttachmentsIndexPath, "utf8")) as Record<
+        string,
+        RecordedUserAttachment[]
+      >;
+      for (const [k, v] of Object.entries(parsed)) {
+        if (Array.isArray(v) && v.length > 0) {
+          recordedAttachmentsByThread.set(k, v);
+        }
+      }
+    } catch {
+      void 0;
+    }
+  }
   const chessMoveById = new Map<string, number>();
   const highScoreById = new Map<string, { score: number; holder: string }>();
   const drinkTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -228,6 +246,18 @@ export async function startOfficeServer(
       list.splice(0, list.length - MAX_RECORDED_ATTACHMENTS_PER_THREAD);
     }
     recordedAttachmentsByThread.set(key, list);
+    if (recordedAttachmentsIndexPath && officeAttachmentsDir) {
+      try {
+        fs.mkdirSync(officeAttachmentsDir, { recursive: true });
+        const serialized: Record<string, RecordedUserAttachment[]> = {};
+        for (const [k, v] of recordedAttachmentsByThread) {
+          serialized[k] = v;
+        }
+        fs.writeFileSync(recordedAttachmentsIndexPath, JSON.stringify(serialized));
+      } catch {
+        void 0;
+      }
+    }
   }
 
   if (options.demoMode) {
@@ -647,12 +677,37 @@ export async function startOfficeServer(
     tunnelHub.attachSocket(ws);
   });
 
+  const socketAlive = new Map<string, boolean>();
+  const heartbeatTimer = setInterval(() => {
+    for (const [sid, sock] of clients) {
+      if (socketAlive.get(sid) === false || sock.readyState !== sock.OPEN) {
+        socketAlive.delete(sid);
+        sock.terminate();
+        continue;
+      }
+      socketAlive.set(sid, false);
+      try {
+        sock.ping();
+      } catch {
+        socketAlive.delete(sid);
+        sock.terminate();
+      }
+    }
+  }, 15_000);
+  heartbeatTimer.unref?.();
+
   roomWss.on("connection", (ws) => {
     const socketId = `sock-${crypto.randomBytes(4).toString("hex")}`;
     clients.set(socketId, ws);
+    socketAlive.set(socketId, true);
     let boundAvatarId: string | null = null;
 
+    ws.on("pong", () => {
+      socketAlive.set(socketId, true);
+    });
+
     ws.on("message", (raw, isBinary) => {
+      socketAlive.set(socketId, true);
       if (isBinary) {
         const bytes = new Uint8Array(
           Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer),
@@ -705,6 +760,7 @@ export async function startOfficeServer(
     ws.on("close", () => {
       voiceRouter.abortSession(socketId);
       clients.delete(socketId);
+      socketAlive.delete(socketId);
       if (boundAvatarId) {
         const leavingId = boundAvatarId;
         const set = socketsByAvatarId.get(leavingId);
@@ -743,6 +799,18 @@ export async function startOfficeServer(
       if (pendingLeave) {
         clearTimeout(pendingLeave);
         disconnectTimers.delete(targetAvatarId);
+      }
+      const existingSockets = socketsByAvatarId.get(targetAvatarId);
+      if (existingSockets) {
+        for (const existingSid of Array.from(existingSockets)) {
+          if (existingSid === socketId) continue;
+          const existingWs = clients.get(existingSid);
+          if (!existingWs || existingWs.readyState !== existingWs.OPEN) {
+            existingSockets.delete(existingSid);
+            clients.delete(existingSid);
+            socketAlive.delete(existingSid);
+          }
+        }
       }
       const avatar = office.addAvatar({
         id: targetAvatarId,
@@ -1474,7 +1542,7 @@ export async function startOfficeServer(
           kind: item.kind === "vending_machine" ? "soda" : "coffee",
           name: pick.name,
           color: pick.color,
-          sipsLeft: 3,
+          sipsLeft: 100,
         });
         if (updatedAvatar) {
           broadcast({ type: "avatar_updated", avatar: updatedAvatar });
@@ -1553,10 +1621,31 @@ export async function startOfficeServer(
       return;
     }
 
+    if (msg.type === "drink_state") {
+      const prevTimer = drinkTimers.get(avatarId);
+      if (prevTimer) {
+        clearTimeout(prevTimer);
+        drinkTimers.delete(avatarId);
+      }
+      const updated = office.setDrinkState(avatarId, msg.active, msg.sipsLeft);
+      if (updated) {
+        broadcast({ type: "avatar_updated", avatar: updated });
+      }
+      return;
+    }
+
     if (msg.type === "sip_drink") {
       const res = office.startDrinkSip(avatarId);
       if (!res) return;
       broadcast({ type: "avatar_updated", avatar: res.avatar });
+      if (res.finished) {
+        const prevTimer = drinkTimers.get(avatarId);
+        if (prevTimer) {
+          clearTimeout(prevTimer);
+          drinkTimers.delete(avatarId);
+        }
+        return;
+      }
       const prevTimer = drinkTimers.get(avatarId);
       if (prevTimer) clearTimeout(prevTimer);
       drinkTimers.set(
@@ -1567,7 +1656,7 @@ export async function startOfficeServer(
           if (done) {
             broadcast({ type: "avatar_updated", avatar: done });
           }
-        }, 1100),
+        }, 400),
       );
       return;
     }
@@ -1614,6 +1703,7 @@ export async function startOfficeServer(
     office,
     close: () =>
       new Promise<void>((resolve) => {
+        clearInterval(heartbeatTimer);
         hosts.stopPolling();
         for (const timer of disconnectTimers.values()) {
           clearTimeout(timer);

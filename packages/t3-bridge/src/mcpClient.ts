@@ -146,7 +146,6 @@ const STATUS_SYNONYMS: Record<string, T3ThreadStatus> = {
 };
 
 const FINISHED_SUBAGENT_MAX_AGE_MS = 15 * 60_000;
-const FAILED_SUBAGENT_MAX_AGE_MS = 20 * 60_000;
 const MAX_SUBAGENTS_PER_THREAD = 12;
 
 function isActiveStatus(status: T3ThreadStatus | null): boolean {
@@ -169,15 +168,13 @@ function shouldKeepSubagent(
   updatedAtMs: number | null,
   nowMs: number,
 ): boolean {
-  if (ACTIVE_SUBAGENT_STATUSES.has(status)) {
+  if (ACTIVE_SUBAGENT_STATUSES.has(status) || status === "failed") {
     return true;
   }
   if (updatedAtMs === null) {
     return false;
   }
-  const maxAgeMs =
-    status === "failed" ? FAILED_SUBAGENT_MAX_AGE_MS : FINISHED_SUBAGENT_MAX_AGE_MS;
-  return nowMs - updatedAtMs <= maxAgeMs;
+  return nowMs - updatedAtMs <= FINISHED_SUBAGENT_MAX_AGE_MS;
 }
 
 function isModelOptionValue(value: unknown): value is T3ModelOptionValue {

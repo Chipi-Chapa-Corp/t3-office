@@ -318,7 +318,6 @@ export function App() {
   const speakingActiveRef = useRef(false);
   const discordSpeakingRef = useRef(false);
   const sentExpressingRef = useRef(false);
-  const lastShoutSoundRef = useRef(0);
   const voiceBaseDraftRef = useRef("");
   const smokeSeqRef = useRef(1);
   const interactionSeqRef = useRef(1);
@@ -439,11 +438,7 @@ export function App() {
       setActiveZoneOccupants((prev) => (prev === occ ? prev : occ));
       const d = self?.heldDrink ?? null;
       setSelfDrinkLabel((prev) => {
-        if (!d && !prev) return prev;
-        if (d && prev && d.name === prev.name && d.kind === prev.kind && d.sipsLeft === prev.sipsLeft) {
-          return prev;
-        }
-        if (!d) {
+        if (!d || d.sipsLeft <= 0) {
           if (drinkHoldTimerRef.current !== null) {
             window.clearInterval(drinkHoldTimerRef.current);
             drinkHoldTimerRef.current = null;
@@ -451,7 +446,11 @@ export function App() {
           setHoldingDrinkBtn(false);
           return null;
         }
-        const maxSips = prev && prev.name === d.name ? Math.max(prev.maxSips, d.sipsLeft) : Math.max(4, d.sipsLeft);
+        if (prev && d.name === prev.name && d.kind === prev.kind && d.sipsLeft === prev.sipsLeft) {
+          return prev;
+        }
+        const maxSips =
+          prev && prev.name === d.name ? Math.max(prev.maxSips, d.sipsLeft) : Math.max(100, d.sipsLeft);
         return { kind: d.kind, name: d.name, color: d.color, sipsLeft: d.sipsLeft, maxSips };
       });
       const colorEntries: [string, string][] = [];
@@ -764,12 +763,7 @@ export function App() {
 
   const handleTypingPulse = useCallback(() => {
     soundEngine.unlock();
-    soundEngine.playKeyClick(1);
-    const now = performance.now();
-    if (now - lastShoutSoundRef.current > 360) {
-      lastShoutSoundRef.current = now;
-      soundEngine.playShoutPop();
-    }
+    soundEngine.playUserTypeSound(1);
     if (!typingActiveRef.current) {
       typingActiveRef.current = true;
       setIsSelfTyping(true);
@@ -824,9 +818,20 @@ export function App() {
     });
   };
 
-  const handleMoveSelf = useCallback((x: number, y: number, facing: Facing) => {
-    clientRef.current?.send({ type: "move", x, y, facing });
-  }, []);
+  const handleMoveSelf = useCallback(
+    (x: number, y: number, facing: Facing) => {
+      clientRef.current?.send({ type: "move", x, y, facing });
+      setActiveMiniGame((curr) => {
+        if (!curr) return null;
+        const target = furniture.find((f) => f.id === curr.furnitureId);
+        if (!target || Math.hypot(x - target.x, y - target.y) > 95) {
+          return null;
+        }
+        return curr;
+      });
+    },
+    [furniture],
+  );
 
   const handleSitSelf = useCallback(
     (
@@ -837,9 +842,16 @@ export function App() {
       seatSlot: number | null = null,
     ) => {
       clientRef.current?.send({ type: "sit", furnitureId, seatSlot, x, y, rotation });
+      if (furnitureId === null) {
+        setActiveMiniGame(null);
+      }
     },
     [],
   );
+
+  const handleCancelMiniGame = useCallback(() => {
+    setActiveMiniGame(null);
+  }, []);
 
   const handleInteractFurniture = useCallback(
     (furnitureId: string) => {
@@ -867,9 +879,24 @@ export function App() {
     [avatarStore, furniture, identity, nameInput],
   );
 
-  const handleSipDrink = useCallback(() => {
-    clientRef.current?.send({ type: "sip_drink" });
-  }, []);
+  const handleDrinkState = useCallback(
+    (active: boolean, sipsLeft: number) => {
+      const clamped = Math.max(0, Math.min(100, Math.round(sipsLeft)));
+      clientRef.current?.send({ type: "drink_state", active, sipsLeft: clamped });
+      if (clamped <= 0) {
+        setHoldingDrinkBtn(false);
+        setSelfDrinkLabel(null);
+        const sid = selfIdRef.current;
+        const selfAv = sid ? avatarStore.get(sid) : null;
+        if (selfAv) {
+          avatarStore.upsert({ ...selfAv, heldDrink: null, drinking: false });
+        }
+      } else {
+        setSelfDrinkLabel((prev) => (prev ? { ...prev, sipsLeft: clamped } : prev));
+      }
+    },
+    [avatarStore],
+  );
 
   const handleFinishMiniGame = useCallback(
     (furnitureId: string, score: number, won: boolean, summary: string) => {
@@ -1430,7 +1457,9 @@ export function App() {
             onMoveSelf={handleMoveSelf}
             onSitSelf={handleSitSelf}
             onSmokeState={handleSmokeState}
-            onSipDrink={handleSipDrink}
+            onDrinkState={handleDrinkState}
+            externalDrinking={holdingDrinkBtn}
+            onCancelMiniGame={handleCancelMiniGame}
             onEnterConnectTile={handleEnterConnectTile}
           />
 
@@ -1554,41 +1583,29 @@ export function App() {
             </button>
           </div>
 
-          {selfDrinkLabel && !buildMode && !activeMiniGame && (
+          {selfDrinkLabel && selfDrinkLabel.sipsLeft > 0 && !buildMode && !activeMiniGame && (
             <button
               type="button"
               className={`drink-can-hud ${holdingDrinkBtn ? "is-sipping" : ""}`}
               onPointerDown={(e) => {
                 e.preventDefault();
                 setHoldingDrinkBtn(true);
-                handleSipDrink();
-                if (drinkHoldTimerRef.current !== null) {
-                  window.clearInterval(drinkHoldTimerRef.current);
-                }
-                drinkHoldTimerRef.current = window.setInterval(() => {
-                  handleSipDrink();
-                }, 720);
+                handleDrinkState(true, selfDrinkLabel.sipsLeft);
               }}
               onPointerUp={() => {
+                if (!holdingDrinkBtn) return;
                 setHoldingDrinkBtn(false);
-                if (drinkHoldTimerRef.current !== null) {
-                  window.clearInterval(drinkHoldTimerRef.current);
-                  drinkHoldTimerRef.current = null;
-                }
+                handleDrinkState(false, selfDrinkLabel.sipsLeft);
               }}
               onPointerLeave={() => {
+                if (!holdingDrinkBtn) return;
                 setHoldingDrinkBtn(false);
-                if (drinkHoldTimerRef.current !== null) {
-                  window.clearInterval(drinkHoldTimerRef.current);
-                  drinkHoldTimerRef.current = null;
-                }
+                handleDrinkState(false, selfDrinkLabel.sipsLeft);
               }}
               onPointerCancel={() => {
+                if (!holdingDrinkBtn) return;
                 setHoldingDrinkBtn(false);
-                if (drinkHoldTimerRef.current !== null) {
-                  window.clearInterval(drinkHoldTimerRef.current);
-                  drinkHoldTimerRef.current = null;
-                }
+                handleDrinkState(false, selfDrinkLabel.sipsLeft);
               }}
               title={`${selfDrinkLabel.name} (hold F or hold can)`}
               aria-label={`Drink ${selfDrinkLabel.name}`}
@@ -1819,34 +1836,36 @@ export function App() {
               onSettleRoom={handleSettleRoom}
               onToggleRoomLock={handleToggleRoomLock}
             >
-              <ComposerBar
-                draft={draft}
-                attachments={activeDraftAttachments}
-                tentativeVoice={tentativeVoice}
-                recording={recording}
-                disabled={!activeZone.hostId || !activeZone.targetThreadId || !canWriteActiveZone}
-                headerSlot={
-                  activeZoneHost &&
-                  (activeZoneHost.providers.length > 0 || activeThreadModelSelection !== null) ? (
-                    <ModelSelectorBar
-                      providers={activeZoneHost.providers}
-                      selection={activeThreadModelSelection}
-                      runtimeMode={activeThreadRuntimeMode}
-                      interactionMode={activeThreadInteractionMode}
-                      canEditModes={false}
-                      disabled={
-                        !activeZone.hostId || !activeZone.targetThreadId || !canWriteActiveZone
-                      }
-                      onChangeSelection={handleConfigureActiveThread}
-                    />
-                  ) : undefined
-                }
-                onChangeDraft={handleChangeDraft}
-                onChangeAttachments={handleChangeDraftAttachments}
-                onTypingPulse={handleTypingPulse}
-                onToggleVoice={handleToggleVoice}
-                onSend={handleSendMessage}
-              />
+              {activeZone.writable && !activeZone.targetThreadId?.startsWith("thread:subagent:") ? (
+                <ComposerBar
+                  draft={draft}
+                  attachments={activeDraftAttachments}
+                  tentativeVoice={tentativeVoice}
+                  recording={recording}
+                  disabled={!activeZone.hostId || !activeZone.targetThreadId || !canWriteActiveZone}
+                  headerSlot={
+                    activeZoneHost &&
+                    (activeZoneHost.providers.length > 0 || activeThreadModelSelection !== null) ? (
+                      <ModelSelectorBar
+                        providers={activeZoneHost.providers}
+                        selection={activeThreadModelSelection}
+                        runtimeMode={activeThreadRuntimeMode}
+                        interactionMode={activeThreadInteractionMode}
+                        canEditModes={false}
+                        disabled={
+                          !activeZone.hostId || !activeZone.targetThreadId || !canWriteActiveZone
+                        }
+                        onChangeSelection={handleConfigureActiveThread}
+                      />
+                    ) : undefined
+                  }
+                  onChangeDraft={handleChangeDraft}
+                  onChangeAttachments={handleChangeDraftAttachments}
+                  onTypingPulse={handleTypingPulse}
+                  onToggleVoice={handleToggleVoice}
+                  onSend={handleSendMessage}
+                />
+              ) : null}
             </AgentPanel>
           ) : (
             <div className="drawer-inner">

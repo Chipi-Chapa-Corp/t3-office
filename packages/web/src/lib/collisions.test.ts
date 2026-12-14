@@ -265,7 +265,7 @@ describe("office collisions", () => {
     };
     const benchSlots = getSeatSlots(bench);
     expect(benchSlots).toHaveLength(2);
-    expect(Math.hypot(benchSlots[0]!.x - benchSlots[1]!.x, benchSlots[0]!.y - benchSlots[1]!.y)).toBeGreaterThan(30);
+    expect(Math.hypot(benchSlots[0]!.x - benchSlots[1]!.x, benchSlots[0]!.y - benchSlots[1]!.y)).toBeGreaterThan(22);
 
     const table: PlacedFurniture = {
       id: "t-1",
@@ -279,8 +279,8 @@ describe("office collisions", () => {
     expect(tableSlots).toHaveLength(3);
     for (const slot of tableSlots) {
       const dist = Math.hypot(slot.x - table.x, slot.y - table.y);
-      expect(dist).toBeGreaterThan(20);
-      expect(dist).toBeLessThan(32);
+      expect(dist).toBeGreaterThan(16);
+      expect(dist).toBeLessThan(24);
     }
   });
 });

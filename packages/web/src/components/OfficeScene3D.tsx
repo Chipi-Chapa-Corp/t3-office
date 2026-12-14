@@ -106,7 +106,9 @@ export interface OfficeScene3DProps {
     seatSlot?: number | null,
   ) => void;
   readonly onSmokeState: (inhaling: boolean, intensity?: number) => void;
-  readonly onSipDrink?: () => void;
+  readonly onDrinkState?: (active: boolean, sipsLeft: number) => void;
+  readonly externalDrinking?: boolean;
+  readonly onCancelMiniGame?: () => void;
   readonly onEnterConnectTile: () => void;
 }
 
@@ -117,8 +119,12 @@ interface PlayerMeshRig {
   readonly mouth: THREE.Object3D | null;
   readonly leftLeg: THREE.Object3D | null;
   readonly rightLeg: THREE.Object3D | null;
+  readonly leftKnee: THREE.Object3D | null;
+  readonly rightKnee: THREE.Object3D | null;
   readonly leftArm: THREE.Object3D | null;
   readonly rightArm: THREE.Object3D | null;
+  readonly leftElbow: THREE.Object3D | null;
+  readonly rightElbow: THREE.Object3D | null;
   readonly cigarette: THREE.Group;
   readonly emberMat: THREE.MeshStandardMaterial;
   readonly cigLight: THREE.PointLight;
@@ -129,6 +135,7 @@ interface PlayerMeshRig {
   readonly selfRing: THREE.Mesh;
   readonly color: string;
   wasDrinking: boolean;
+  lastSipSoundAt: number;
   targetX: number;
   targetZ: number;
   lastX: number;
@@ -362,18 +369,18 @@ function createCigaretteAttach(): {
   filter.rotation.x = Math.PI / 2;
   filter.position.set(0, 0, 0.012);
   const emberMat = new THREE.MeshStandardMaterial({
-    color: 0xff4500,
-    emissive: 0xff5500,
-    emissiveIntensity: 2.5,
+    color: 0xff5a1f,
+    emissive: 0xff5511,
+    emissiveIntensity: 1.4,
   });
   const ember = new THREE.Mesh(new THREE.CylinderGeometry(0.0068, 0.0062, 0.014, 8), emberMat);
   ember.rotation.x = Math.PI / 2;
   ember.position.set(0, 0, 0.086);
-  const cigLight = new THREE.PointLight(0xff5511, 0, 2.6, 1.65);
+  const cigLight = new THREE.PointLight(0xff6b2b, 0, 1.15, 2.0);
   cigLight.position.set(0, 0, 0.098);
   cig.add(paper, filter, ember, cigLight);
-  cig.position.set(0.026, 0.064, 0.102);
-  cig.rotation.set(0.14, 0.24, 0);
+  cig.position.set(-0.022, -0.012, 0.042);
+  cig.rotation.set(0.08, Math.PI - 0.25, 0);
   cig.visible = false;
   return { group: cig, emberMat, cigLight };
 }
@@ -442,7 +449,8 @@ function createPlayerRig(
   );
   drinkRim.position.y = 0.056;
   drinkGroup.add(drinkCan, drinkRim);
-  drinkGroup.position.set(0.012, -0.545, 0.048);
+  drinkGroup.position.set(0, 0, 0.015);
+  drinkGroup.rotation.set(Math.PI / 2, 0, 0);
   drinkGroup.visible = false;
 
   const glb = cloneModel("player", { cloneMaterials: true });
@@ -451,8 +459,12 @@ function createPlayerRig(
   let mouth: THREE.Object3D | null = null;
   let leftLeg: THREE.Object3D | null = null;
   let rightLeg: THREE.Object3D | null = null;
+  let leftKnee: THREE.Object3D | null = null;
+  let rightKnee: THREE.Object3D | null = null;
   let leftArm: THREE.Object3D | null = null;
   let rightArm: THREE.Object3D | null = null;
+  let leftElbow: THREE.Object3D | null = null;
+  let rightElbow: THREE.Object3D | null = null;
 
   if (glb) {
     tintNamedMaterial(glb, "HoodieMat", avatar.color);
@@ -462,13 +474,19 @@ function createPlayerRig(
     mouth = glb.getObjectByName("Mouth") ?? null;
     leftLeg = glb.getObjectByName("LeftLegPivot") ?? null;
     rightLeg = glb.getObjectByName("RightLegPivot") ?? null;
+    leftKnee = glb.getObjectByName("LeftKneePivot") ?? null;
+    rightKnee = glb.getObjectByName("RightKneePivot") ?? null;
     leftArm = glb.getObjectByName("LeftArmPivot") ?? null;
     rightArm = glb.getObjectByName("RightArmPivot") ?? null;
+    leftElbow = glb.getObjectByName("LeftElbowPivot") ?? null;
+    rightElbow = glb.getObjectByName("RightElbowPivot") ?? null;
+    const leftHandAttach = glb.getObjectByName("LeftHandAttach") ?? leftElbow ?? leftArm ?? bodyPivot;
+    const rightHandAttach = glb.getObjectByName("RightHandAttach") ?? rightElbow ?? rightArm ?? headPivot;
     if (mouth) {
       mouth.visible = false;
     }
-    headPivot.add(cigarette);
-    (leftArm ?? bodyPivot).add(drinkGroup);
+    rightHandAttach.add(cigarette);
+    leftHandAttach.add(drinkGroup);
   } else {
     bodyPivot = new THREE.Group();
     root.add(bodyPivot);
@@ -511,8 +529,12 @@ function createPlayerRig(
     mouth,
     leftLeg,
     rightLeg,
+    leftKnee,
+    rightKnee,
     leftArm,
     rightArm,
+    leftElbow,
+    rightElbow,
     cigarette,
     emberMat,
     cigLight,
@@ -523,6 +545,7 @@ function createPlayerRig(
     selfRing,
     color: avatar.color,
     wasDrinking: false,
+    lastSipSoundAt: 0,
     targetX: wx,
     targetZ: wz,
     lastX: wx,
@@ -662,9 +685,16 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     active: false,
     startedAt: 0,
   });
-  const drinkingLocalRef = useRef<{ active: boolean; timer: number | null }>({
+  const drinkingLocalRef = useRef<{
+    active: boolean;
+    level: number;
+    drinkKey: string;
+    lastSyncAt: number;
+  }>({
     active: false,
-    timer: null,
+    level: 0,
+    drinkKey: "",
+    lastSyncAt: 0,
   });
   const handledPuffsRef = useRef(new Set<number>());
 
@@ -929,16 +959,22 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           duration: 1.35,
           lastParticleAt: 0,
         });
+        addedDissolving = true;
       }
     }
 
     if (addedDissolving) {
       const base = frozenLayoutRef.current ?? prevLayout;
-      const dissolvingIds = new Set(dissolvingRoomsRef.current.map((d) => d.roomId));
+      const dissolvingRoomIds = new Set(dissolvingRoomsRef.current.map((d) => d.roomId));
+      const dissolvingZoneIds = new Set(dissolvingCubiclesRef.current.map((d) => d.zoneId));
       frozenLayoutRef.current = {
         ...base,
-        rooms: base.rooms.filter((r) => !dissolvingIds.has(r.id)),
-        zones: base.zones.filter((z) => !z.roomId || !dissolvingIds.has(z.roomId)),
+        rooms: base.rooms.filter((r) => !dissolvingRoomIds.has(r.id)),
+        zones: base.zones.filter(
+          (z) =>
+            !dissolvingZoneIds.has(z.id) &&
+            (!z.roomId || !dissolvingRoomIds.has(z.roomId)),
+        ),
       };
     }
   };
@@ -1068,7 +1104,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       worldRef.current.dispose();
     }
     const activeLayout =
-      dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+      (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
         ? frozenLayoutRef.current
         : layout;
     const reservedRects = dissolvingRoomsRef.current.map((d) => d.rect);
@@ -1135,7 +1171,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
     const pos = localPosRef.current;
     if (pos && !isPointWalkable(pos.x, pos.y, activeLayout, 8)) {
-      const safe = clampToWalkableOffice(pos.x, pos.y, activeLayout, 16);
+      const safe = clampToWalkableOffice(pos.x, pos.y, activeLayout, 8);
       const resolved = resolveCircleCollisions(
         safe.x,
         safe.y,
@@ -1493,7 +1529,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
   useEffect(() => {
     const activeLayout =
-      dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+      (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
         ? frozenLayoutRef.current
         : props.layout;
     collidersRef.current = buildOfficeColliders(activeLayout, props.furniture);
@@ -1744,12 +1780,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   useEffect(() => {
     if (!props.walkTarget || !localPosRef.current) return;
     const walkLayout =
-      dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+      (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
         ? frozenLayoutRef.current
         : props.layout;
     const prevX = toWorldX(localPosRef.current.x);
     const prevZ = toWorldZ(localPosRef.current.y);
-    const safeTarget = clampToWalkableOffice(props.walkTarget.x, props.walkTarget.y, walkLayout, 15);
+    const safeTarget = clampToWalkableOffice(props.walkTarget.x, props.walkTarget.y, walkLayout, 8);
     const resolved = resolveCircleCollisions(
       safeTarget.x,
       safeTarget.y,
@@ -2200,24 +2236,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (e.code === "KeyF" && !e.repeat && !propsRef.current.buildMode) {
         const selfId = propsRef.current.selfId;
         const selfAv = selfId ? propsRef.current.avatarStore.get(selfId) : null;
-        if (selfAv?.heldDrink) {
+        if (selfAv?.heldDrink && selfAv.heldDrink.sipsLeft > 0) {
           e.preventDefault();
+          const key = `${selfAv.heldDrink.kind}:${selfAv.heldDrink.name}`;
+          if (drinkingLocalRef.current.drinkKey !== key || drinkingLocalRef.current.level <= 0) {
+            drinkingLocalRef.current.drinkKey = key;
+            drinkingLocalRef.current.level = selfAv.heldDrink.sipsLeft;
+          }
           if (!drinkingLocalRef.current.active) {
             drinkingLocalRef.current.active = true;
-            propsRef.current.onSipDrink?.();
-            drinkingLocalRef.current.timer = window.setInterval(() => {
-              const sid = propsRef.current.selfId;
-              const av = sid ? propsRef.current.avatarStore.get(sid) : null;
-              if (!av?.heldDrink || !drinkingLocalRef.current.active) {
-                if (drinkingLocalRef.current.timer !== null) {
-                  window.clearInterval(drinkingLocalRef.current.timer);
-                  drinkingLocalRef.current.timer = null;
-                }
-                drinkingLocalRef.current.active = false;
-                return;
-              }
-              propsRef.current.onSipDrink?.();
-            }, 720);
+            drinkingLocalRef.current.lastSyncAt = performance.now();
+            propsRef.current.onDrinkState?.(true, Math.round(drinkingLocalRef.current.level));
           }
           return;
         }
@@ -2226,6 +2255,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         e.preventDefault();
         keysRef.current.add(e.code);
         cameraFollowSelfRef.current = true;
+        propsRef.current.onCancelMiniGame?.();
         if (localPosRef.current?.sittingOnId) {
           localPosRef.current.sittingOnId = null;
           localPosRef.current.seatRotation = null;
@@ -2258,10 +2288,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (e.code === "KeyF" && drinkingLocalRef.current.active) {
         e.preventDefault();
         drinkingLocalRef.current.active = false;
-        if (drinkingLocalRef.current.timer !== null) {
-          window.clearInterval(drinkingLocalRef.current.timer);
-          drinkingLocalRef.current.timer = null;
-        }
+        propsRef.current.onDrinkState?.(false, Math.max(0, Math.round(drinkingLocalRef.current.level)));
         return;
       }
       if (e.code === "Space" && smokingLocalRef.current.active) {
@@ -2274,11 +2301,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     const onBlur = () => {
-      if (drinkingLocalRef.current.timer !== null) {
-        window.clearInterval(drinkingLocalRef.current.timer);
-        drinkingLocalRef.current.timer = null;
+      if (drinkingLocalRef.current.active) {
+        drinkingLocalRef.current.active = false;
+        propsRef.current.onDrinkState?.(false, Math.max(0, Math.round(drinkingLocalRef.current.level)));
       }
-      drinkingLocalRef.current.active = false;
       keysRef.current.clear();
       if (smokingLocalRef.current.active) {
         smokingLocalRef.current.active = false;
@@ -2488,7 +2514,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (propsRef.current.buildMode) {
           const target = pickFurnitureAtPointer(e.clientX, e.clientY);
           const activeLayout =
-            dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+            (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
               ? frozenLayoutRef.current
               : propsRef.current.layout;
           if (target && canBuildAt(target.x, target.y, activeLayout)) {
@@ -2548,7 +2574,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       if (propsRef.current.buildMode) {
         const activeLayout =
-          dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+          (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
             ? frozenLayoutRef.current
             : propsRef.current.layout;
         if (propsRef.current.buildTool === "delete") {
@@ -2596,7 +2622,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const onPointerMove = (e: PointerEvent) => {
       if (propsRef.current.buildMode) {
         const activeLayout =
-          dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+          (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
             ? frozenLayoutRef.current
             : propsRef.current.layout;
         if (propsRef.current.buildTool === "delete") {
@@ -2691,7 +2717,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const hit = screenToGround(e.clientX, e.clientY);
       if (!hit || !localPosRef.current) return;
       const activeLayout =
-        dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+        (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
           ? frozenLayoutRef.current
           : propsRef.current.layout;
       const lx = toLayoutX(hit.x);
@@ -2705,7 +2731,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         PLAYER_COLLISION_RADIUS,
         collidersRef.current,
       );
-      const finalPos = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 12);
+      const finalPos = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 8);
 
       const wasSitting = Boolean(localPosRef.current.sittingOnId);
       spawnTeleportFx(prevX, prevZ, 0xa78bfa);
@@ -3002,7 +3028,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       });
 
       const activeRainLayout =
-        dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+        (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
           ? frozenLayoutRef.current
           : propsRef.current.layout;
 
@@ -3116,14 +3142,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const currentSpeed = Math.hypot(pos.vx, pos.vy);
         if (currentSpeed > 6) {
           const moveLayout =
-            dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+            (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
               ? frozenLayoutRef.current
               : layout;
           const inside = clampToWalkableOffice(
             pos.x + pos.vx * dt,
             pos.y + pos.vy * dt,
             moveLayout,
-            14,
+            8,
           );
           const resolved = resolveCircleCollisions(
             inside.x,
@@ -3131,7 +3157,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             PLAYER_COLLISION_RADIUS,
             collidersRef.current,
           );
-          const finalPos = clampToWalkableOffice(resolved.x, resolved.y, moveLayout, 12);
+          const finalPos = clampToWalkableOffice(resolved.x, resolved.y, moveLayout, 8);
           pos.x = finalPos.x;
           pos.y = finalPos.y;
           pos.angle = Math.atan2(pos.vx, pos.vy);
@@ -3579,19 +3605,121 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.headPivot.rotation.y *= 0.84;
         }
 
+        const jointLerp = Math.min(1, dt * 14);
+        const lerpJoint = (obj: THREE.Object3D | null, tx: number, ty: number, tz: number) => {
+          if (!obj) return;
+          obj.rotation.x += (tx - obj.rotation.x) * jointLerp;
+          obj.rotation.y += (ty - obj.rotation.y) * jointLerp;
+          obj.rotation.z += (tz - obj.rotation.z) * jointLerp;
+        };
+
+        const heldDrink = avatar.heldDrink ?? null;
+        let isDrinking = false;
+        if (isSelf) {
+          const drinkKey = heldDrink ? `${heldDrink.kind}:${heldDrink.name}` : "";
+          if (!heldDrink) {
+            drinkingLocalRef.current.active = false;
+            drinkingLocalRef.current.level = 0;
+            drinkingLocalRef.current.drinkKey = "";
+          } else {
+            if (
+              drinkingLocalRef.current.drinkKey !== drinkKey ||
+              heldDrink.sipsLeft > drinkingLocalRef.current.level + 2
+            ) {
+              drinkingLocalRef.current.drinkKey = drinkKey;
+              drinkingLocalRef.current.level = heldDrink.sipsLeft;
+            }
+            const wantsDrink =
+              drinkingLocalRef.current.active || Boolean(propsRef.current.externalDrinking);
+            if (wantsDrink && drinkingLocalRef.current.level > 0) {
+              isDrinking = true;
+              drinkingLocalRef.current.level = Math.max(
+                0,
+                drinkingLocalRef.current.level - dt * 34,
+              );
+              const rounded = Math.ceil(drinkingLocalRef.current.level);
+              if (drinkingLocalRef.current.level <= 0) {
+                drinkingLocalRef.current.active = false;
+                isDrinking = false;
+                propsRef.current.onDrinkState?.(false, 0);
+              } else if (now - drinkingLocalRef.current.lastSyncAt >= 90) {
+                drinkingLocalRef.current.lastSyncAt = now;
+                propsRef.current.onDrinkState?.(true, rounded);
+              }
+            }
+          }
+        } else {
+          isDrinking = Boolean(heldDrink && avatar.drinking);
+        }
+
+        let targetLeftArmX = 0;
+        let targetLeftArmY = 0;
+        let targetLeftArmZ = 0;
+        let targetLeftElbowX = 0;
+        let targetLeftElbowZ = 0;
+        let targetRightArmX = 0;
+        let targetRightArmY = 0;
+        let targetRightArmZ = 0;
+        let targetRightElbowX = 0;
+        let targetRightElbowZ = 0;
+        let targetLeftLegX = 0;
+        let targetRightLegX = 0;
+        let targetLeftKneeX = 0;
+        let targetRightKneeX = 0;
+
+        if (seatItem && !attentiveStand) {
+          rig.bodyPivot.position.y = seatOffset;
+          targetLeftLegX = -1.44;
+          targetRightLegX = -1.44;
+          targetLeftKneeX = 1.44;
+          targetRightKneeX = 1.44;
+          if (shouting && !inhaling) {
+            targetLeftArmX = -1.25 + Math.sin(t * 16) * 0.35;
+            targetRightArmX = -1.25 - Math.sin(t * 16) * 0.35;
+            targetLeftElbowX = -0.55;
+            targetRightElbowX = -0.55;
+          } else {
+            targetLeftArmX = -0.22;
+            targetRightArmX = -0.22;
+            targetLeftElbowX = -0.68;
+            targetRightElbowX = -0.68;
+          }
+        } else if (moving) {
+          const stride = Math.sin(t * 14) * 0.62;
+          targetLeftLegX = stride;
+          targetRightLegX = -stride;
+          targetLeftKneeX = Math.max(0, stride * 0.72);
+          targetRightKneeX = Math.max(0, -stride * 0.72);
+          targetLeftArmX = -stride * 0.68;
+          targetRightArmX = stride * 0.68;
+          targetLeftElbowX = -0.24 - Math.max(0, -stride * 0.35);
+          targetRightElbowX = -0.24 - Math.max(0, stride * 0.35);
+          rig.bodyPivot.position.y = Math.abs(Math.sin(t * 14)) * 0.065;
+        } else if (shouting && !inhaling) {
+          targetLeftArmX = -1.35 + Math.sin(t * 17) * 0.38;
+          targetRightArmX = -1.35 - Math.sin(t * 17) * 0.38;
+          targetLeftElbowX = -0.62;
+          targetRightElbowX = -0.62;
+          rig.bodyPivot.position.y = Math.abs(Math.sin(t * 12)) * 0.05;
+        } else {
+          targetLeftElbowX = -0.14;
+          targetRightElbowX = -0.14;
+          rig.bodyPivot.position.y = (attentiveStand ? 0.14 : 0) + Math.sin(t * 2.2) * 0.016;
+        }
+
         if (inhaling) {
           const charge = isSelf
             ? Math.min(1, (now - smokingLocalRef.current.startedAt) / 2000)
             : 0.7;
-          if (rig.rightArm) {
-            rig.rightArm.scale.y = 0.56;
-            rig.rightArm.rotation.x = -2.14;
-            rig.rightArm.rotation.z = 0.52;
-          }
-          rig.bodyPivot.rotation.x = -0.04 - charge * 0.045;
-          rig.headPivot.rotation.x = -0.08 - charge * 0.11;
-          rig.emberMat.emissiveIntensity = 3.2 + charge * 6.5 + Math.sin(t * 25) * 1.0;
-          rig.cigLight.intensity = 1.6 + charge * 3.4 + Math.sin(t * 25) * 0.4;
+          targetRightArmX = -1.1;
+          targetRightArmY = 0.1;
+          targetRightArmZ = -0.2;
+          targetRightElbowX = -2.05;
+          targetRightElbowZ = -0.6;
+          rig.bodyPivot.rotation.x = -0.03 - charge * 0.035;
+          rig.headPivot.rotation.x = -0.06 - charge * 0.08;
+          rig.emberMat.emissiveIntensity = 1.2 + charge * 1.6 + Math.sin(t * 22) * 0.2;
+          rig.cigLight.intensity = 0.14 + charge * 0.28 + Math.sin(t * 22) * 0.04;
           if (Math.random() < 0.24 && particlesRef.current.length < 180) {
             const fwdX = Math.sin(rig.currentYaw);
             const fwdZ = Math.cos(rig.currentYaw);
@@ -3629,73 +3757,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         } else {
           rig.cigLight.intensity = 0;
-          if (rig.rightArm) {
-            rig.rightArm.scale.y = 1;
-            rig.rightArm.rotation.z = 0;
-          }
           rig.bodyPivot.rotation.x = moving ? 0.08 : 0;
         }
 
-        if (seatItem && !attentiveStand) {
-          rig.bodyPivot.position.y = seatOffset;
-          if (rig.leftLeg) {
-            rig.leftLeg.rotation.x = -0.36;
-            rig.leftLeg.scale.y = 0.56;
-          }
-          if (rig.rightLeg) {
-            rig.rightLeg.rotation.x = -0.36;
-            rig.rightLeg.scale.y = 0.56;
-          }
-          if (shouting && !inhaling) {
-            if (rig.leftArm) rig.leftArm.rotation.x = -1.45 + Math.sin(t * 16) * 0.45;
-            if (rig.rightArm) rig.rightArm.rotation.x = -1.45 - Math.sin(t * 16) * 0.45;
-          } else {
-            if (rig.leftArm) rig.leftArm.rotation.x = -0.32;
-            if (rig.rightArm && !inhaling) rig.rightArm.rotation.x = -0.32;
-          }
-        } else if (moving) {
-          const stride = Math.sin(t * 14) * 0.62;
-          if (rig.leftLeg) {
-            rig.leftLeg.rotation.x = stride;
-            rig.leftLeg.scale.y = 1;
-          }
-          if (rig.rightLeg) {
-            rig.rightLeg.rotation.x = -stride;
-            rig.rightLeg.scale.y = 1;
-          }
-          if (rig.leftArm) rig.leftArm.rotation.x = -stride * 0.72;
-          if (rig.rightArm && !inhaling) rig.rightArm.rotation.x = stride * 0.72;
-          rig.bodyPivot.position.y = Math.abs(Math.sin(t * 14)) * 0.065;
-        } else if (shouting && !inhaling) {
-          if (rig.leftLeg) {
-            rig.leftLeg.rotation.x *= 0.82;
-            rig.leftLeg.scale.y = 1;
-          }
-          if (rig.rightLeg) {
-            rig.rightLeg.rotation.x *= 0.82;
-            rig.rightLeg.scale.y = 1;
-          }
-          if (rig.leftArm) rig.leftArm.rotation.x = -1.5 + Math.sin(t * 17) * 0.48;
-          if (rig.rightArm) rig.rightArm.rotation.x = -1.5 - Math.sin(t * 17) * 0.48;
-          rig.bodyPivot.position.y = Math.abs(Math.sin(t * 12)) * 0.05;
-        } else {
-          if (rig.leftLeg) {
-            rig.leftLeg.rotation.x *= 0.82;
-            rig.leftLeg.scale.y = 1;
-          }
-          if (rig.rightLeg) {
-            rig.rightLeg.rotation.x *= 0.82;
-            rig.rightLeg.scale.y = 1;
-          }
-          if (rig.leftArm) rig.leftArm.rotation.x *= 0.82;
-          if (rig.rightArm && !inhaling) rig.rightArm.rotation.x *= 0.82;
-          rig.bodyPivot.position.y = (attentiveStand ? 0.14 : 0) + Math.sin(t * 2.2) * 0.016;
-        }
-
-        const heldDrink = avatar.heldDrink ?? null;
-        const isDrinking = Boolean(
-          heldDrink && (avatar.drinking || (isSelf && drinkingLocalRef.current.active)),
-        );
         if (heldDrink) {
           rig.drinkGroup.visible = true;
           rig.drinkBodyMat.color.set(heldDrink.color);
@@ -3705,7 +3769,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         } else {
           rig.drinkGroup.visible = false;
         }
-        if (isDrinking && !rig.wasDrinking && heldDrink) {
+        if (isDrinking && heldDrink && (!rig.wasDrinking || now - rig.lastSipSoundAt > 680)) {
+          rig.lastSipSoundAt = now;
           soundEngine.playDrinkSip(heldDrink.kind);
           const fwdX = Math.sin(rig.currentYaw);
           const fwdZ = Math.cos(rig.currentYaw);
@@ -3751,22 +3816,40 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         }
         rig.wasDrinking = isDrinking;
-        if (isDrinking && rig.leftArm) {
-          rig.leftArm.scale.y = 0.56;
-          rig.leftArm.rotation.x = -2.18;
-          rig.leftArm.rotation.z = -0.52;
-          rig.drinkGroup.rotation.set(1.65, 0, 0.35);
-          rig.headPivot.rotation.x = -0.16;
-        } else if (heldDrink && rig.leftArm && !shouting) {
-          rig.leftArm.scale.y = 1;
-          rig.leftArm.rotation.x = -0.24;
-          rig.leftArm.rotation.z = 0.05;
-          rig.drinkGroup.rotation.set(0.24, 0, -0.05);
-        } else if (rig.leftArm) {
-          rig.leftArm.scale.y = 1;
-          rig.leftArm.rotation.z = 0;
-          rig.drinkGroup.rotation.set(0, 0, 0);
+        if (isDrinking) {
+          targetLeftArmX = -1.1;
+          targetLeftArmY = 0.05;
+          targetLeftArmZ = 0.2;
+          targetLeftElbowX = -2.0;
+          targetLeftElbowZ = 0.55;
+          rig.drinkGroup.rotation.set(2.15, 0, -0.25);
+          if (!inhaling) {
+            rig.headPivot.rotation.x = -0.14;
+          }
+        } else if (heldDrink && !shouting) {
+          targetLeftArmX = -0.25;
+          targetLeftArmY = 0;
+          targetLeftArmZ = 0.05;
+          targetLeftElbowX = -1.15;
+          targetLeftElbowZ = 0;
+          rig.drinkGroup.rotation.set(Math.PI / 2, 0, 0);
+        } else {
+          rig.drinkGroup.rotation.set(Math.PI / 2, 0, 0);
         }
+
+        if (rig.leftLeg) rig.leftLeg.scale.y = 1;
+        if (rig.rightLeg) rig.rightLeg.scale.y = 1;
+        if (rig.leftArm) rig.leftArm.scale.y = 1;
+        if (rig.rightArm) rig.rightArm.scale.y = 1;
+
+        lerpJoint(rig.leftArm, targetLeftArmX, targetLeftArmY, targetLeftArmZ);
+        lerpJoint(rig.leftElbow, targetLeftElbowX, 0, targetLeftElbowZ);
+        lerpJoint(rig.rightArm, targetRightArmX, targetRightArmY, targetRightArmZ);
+        lerpJoint(rig.rightElbow, targetRightElbowX, 0, targetRightElbowZ);
+        lerpJoint(rig.leftLeg, targetLeftLegX, 0, 0);
+        lerpJoint(rig.rightLeg, targetRightLegX, 0, 0);
+        lerpJoint(rig.leftKnee, targetLeftKneeX, 0, 0);
+        lerpJoint(rig.rightKnee, targetRightKneeX, 0, 0);
 
         if (rig.pttRing.visible || (isSelf && isSelfTalking)) {
           rig.pttRing.visible = true;
@@ -4153,17 +4236,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         aliveDissolving.push(entry);
       }
       dissolvingRoomsRef.current = aliveDissolving;
-      if (finishedDissolve) {
-        if (dissolvingRoomsRef.current.length === 0) {
-          frozenLayoutRef.current = null;
-          collidersRef.current = buildOfficeColliders(
-            propsRef.current.layout,
-            propsRef.current.furniture,
-          );
-        }
-        const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-        rebuildWorldWithReservedBounds(propsRef.current.layout, maxAniso);
-      }
+      let finishedCubicleDissolve = false;
 
       const aliveCubicles: DissolvingCubicleEntry[] = [];
       for (const entry of dissolvingCubiclesRef.current) {
@@ -4200,11 +4273,24 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (p >= 1) {
           scene.remove(entry.snapshot.root);
           entry.snapshot.dispose();
+          finishedCubicleDissolve = true;
           continue;
         }
         aliveCubicles.push(entry);
       }
       dissolvingCubiclesRef.current = aliveCubicles;
+
+      if (finishedDissolve || finishedCubicleDissolve) {
+        if (dissolvingRoomsRef.current.length === 0 && dissolvingCubiclesRef.current.length === 0) {
+          frozenLayoutRef.current = null;
+          collidersRef.current = buildOfficeColliders(
+            propsRef.current.layout,
+            propsRef.current.furniture,
+          );
+        }
+        const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        rebuildWorldWithReservedBounds(propsRef.current.layout, maxAniso);
+      }
 
       if (world && materializingZonesRef.current.size > 0) {
         for (const [zoneId, entry] of materializingZonesRef.current) {

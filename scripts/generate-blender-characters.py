@@ -885,71 +885,108 @@ def build_player(root_offset=(0.0, 0.0, 0.0)):
 
     for side_name, sx in (("Left", -1.0), ("Right", 1.0)):
         arm_pivot = make_empty(f"{side_name}ArmPivot", (sx * 0.194, 0.004, 1.266), parent=body_pivot)
-        arm_bm = bmesh.new()
-        sleeve_pts = [
+
+        elbow_local = (sx * 0.018, -0.006, -0.255)
+        upper_bm = bmesh.new()
+        upper_pts = [
             Vector((sx * -0.038, 0.002, -0.008)),
             Vector((sx * -0.002, 0.002, -0.026)),
-            Vector((sx * 0.014, 0.003, -0.145)),
-            Vector((sx * 0.020, -0.012, -0.270)),
-            Vector((sx * 0.022, -0.034, -0.425)),
+            Vector((sx * 0.013, 0.001, -0.140)),
+            Vector(elbow_local),
         ]
-        sleeve_radii = [0.050, 0.048, 0.042, 0.036, 0.031]
-        bm_add_tube(arm_bm, sleeve_pts, sleeve_radii, segments=10, mat_index=0)
+        bm_add_tube(upper_bm, upper_pts, [0.050, 0.048, 0.042, 0.037], segments=10, mat_index=0)
+        bm_add_ellipsoid(upper_bm, elbow_local, (0.036, 0.036, 0.036), u_segs=10, v_segs=7, mat_index=0)
+        finalize_mesh(
+            f"{side_name}UpperArm",
+            upper_bm,
+            [hoodie_mat],
+            parent=arm_pivot,
+            subsurf=1,
+        )
+
+        elbow_pivot = make_empty(f"{side_name}ElbowPivot", elbow_local, parent=arm_pivot)
+        forearm_bm = bmesh.new()
+        bm_add_ellipsoid(forearm_bm, (0.0, 0.0, 0.0), (0.0355, 0.0355, 0.0355), u_segs=10, v_segs=7, mat_index=0)
+        forearm_pts = [
+            Vector((0.0, 0.0, 0.004)),
+            Vector((sx * 0.002, -0.010, -0.085)),
+            Vector((sx * 0.004, -0.024, -0.172)),
+        ]
+        bm_add_tube(forearm_bm, forearm_pts, [0.036, 0.034, 0.031], segments=10, mat_index=0)
 
         cuff_pts = [
-            Vector((sx * 0.022, -0.034, -0.418)),
-            Vector((sx * 0.022, -0.038, -0.448)),
-            Vector((sx * 0.022, -0.040, -0.470)),
+            Vector((sx * 0.004, -0.024, -0.165)),
+            Vector((sx * 0.004, -0.028, -0.194)),
+            Vector((sx * 0.004, -0.030, -0.216)),
         ]
-        bm_add_tube(arm_bm, cuff_pts, [0.033, 0.032, 0.027], segments=10, mat_index=0)
+        bm_add_tube(forearm_bm, cuff_pts, [0.033, 0.032, 0.027], segments=10, mat_index=0)
 
-        bm_add_cylinder(arm_bm, (sx * 0.022, -0.040, -0.478), 0.021, 0.023, 0.030, segments=8, mat_index=1)
+        bm_add_cylinder(forearm_bm, (sx * 0.004, -0.030, -0.224), 0.021, 0.023, 0.030, segments=8, mat_index=1)
 
-        hx, hy, hz = sx * 0.021, -0.042, -0.514
+        hx, hy, hz = sx * 0.003, -0.032, -0.258
         hand_rot = Matrix.Rotation(math.radians(sx * -8.0), 3, "Y") @ Matrix.Rotation(math.radians(6.0), 3, "X")
-        bm_add_ellipsoid(arm_bm, (hx, hy, hz), (0.016, 0.029, 0.038), u_segs=8, v_segs=6, mat_index=1, rot_matrix=hand_rot)
-        bm_add_ellipsoid(arm_bm, (hx - sx * 0.004, hy - 0.006, hz - 0.038), (0.013, 0.024, 0.032), u_segs=8, v_segs=6, mat_index=1, rot_matrix=hand_rot)
+        bm_add_ellipsoid(forearm_bm, (hx, hy, hz), (0.016, 0.029, 0.038), u_segs=8, v_segs=6, mat_index=1, rot_matrix=hand_rot)
+        bm_add_ellipsoid(forearm_bm, (hx - sx * 0.004, hy - 0.006, hz - 0.036), (0.013, 0.024, 0.030), u_segs=8, v_segs=6, mat_index=1, rot_matrix=hand_rot)
         thumb_pts = [
             Vector((hx - sx * 0.008, hy - 0.020, hz + 0.006)),
             Vector((hx - sx * 0.016, hy - 0.036, hz - 0.012)),
             Vector((hx - sx * 0.014, hy - 0.040, hz - 0.028)),
         ]
-        bm_add_tube(arm_bm, thumb_pts, [0.009, 0.008, 0.006], segments=5, mat_index=1)
+        bm_add_tube(forearm_bm, thumb_pts, [0.009, 0.008, 0.006], segments=5, mat_index=1)
 
         finalize_mesh(
-            f"{side_name}Arm",
-            arm_bm,
+            f"{side_name}Forearm",
+            forearm_bm,
             [hoodie_mat, skin_mat],
-            parent=arm_pivot,
+            parent=elbow_pivot,
             subsurf=1,
         )
 
+        make_empty(f"{side_name}HandAttach", (hx - sx * 0.006, hy - 0.016, hz - 0.018), parent=elbow_pivot)
+
     for side_name, sx in (("Left", -1.0), ("Right", 1.0)):
         leg_pivot = make_empty(f"{side_name}LegPivot", (sx * 0.082, 0.0, 0.820), parent=body_pivot)
-        leg_bm = bmesh.new()
+        knee_local = (0.0, -0.006, -0.385)
 
-        trouser_pts = [
+        thigh_bm = bmesh.new()
+        thigh_pts = [
             Vector((0.0, 0.002, 0.020)),
-            Vector((0.0, 0.000, -0.180)),
-            Vector((0.0, -0.008, -0.385)),
-            Vector((0.0, 0.000, -0.560)),
-            Vector((0.0, 0.002, -0.688)),
+            Vector((0.0, 0.000, -0.185)),
+            Vector(knee_local),
         ]
-        bm_add_tube(leg_bm, trouser_pts, [0.070, 0.062, 0.052, 0.045, 0.039], segments=10, mat_index=0, profile_scale=(0.94, 1.06))
+        bm_add_tube(thigh_bm, thigh_pts, [0.070, 0.062, 0.052], segments=10, mat_index=0, profile_scale=(0.94, 1.06))
+        bm_add_ellipsoid(thigh_bm, knee_local, (0.049, 0.055, 0.052), u_segs=10, v_segs=7, mat_index=0)
+        finalize_mesh(
+            f"{side_name}Thigh",
+            thigh_bm,
+            [pants_mat],
+            parent=leg_pivot,
+            subsurf=1,
+        )
+
+        knee_pivot = make_empty(f"{side_name}KneePivot", knee_local, parent=leg_pivot)
+        shin_bm = bmesh.new()
+        bm_add_ellipsoid(shin_bm, (0.0, 0.0, 0.0), (0.048, 0.053, 0.050), u_segs=10, v_segs=7, mat_index=0)
+        shin_pts = [
+            Vector((0.0, 0.0, 0.006)),
+            Vector((0.0, 0.006, -0.175)),
+            Vector((0.0, 0.008, -0.303)),
+        ]
+        bm_add_tube(shin_bm, shin_pts, [0.051, 0.045, 0.039], segments=10, mat_index=0, profile_scale=(0.94, 1.06))
 
         cuff_pts = [
-            Vector((0.0, 0.002, -0.680)),
-            Vector((0.0, 0.002, -0.706)),
-            Vector((0.0, 0.002, -0.720)),
+            Vector((0.0, 0.008, -0.295)),
+            Vector((0.0, 0.008, -0.321)),
+            Vector((0.0, 0.008, -0.335)),
         ]
-        bm_add_tube(leg_bm, cuff_pts, [0.042, 0.043, 0.039], segments=10, mat_index=1)
-        bm_add_cylinder(leg_bm, (0.0, 0.002, -0.736), 0.032, 0.034, 0.042, segments=8, mat_index=2)
+        bm_add_tube(shin_bm, cuff_pts, [0.042, 0.043, 0.039], segments=10, mat_index=1)
+        bm_add_cylinder(shin_bm, (0.0, 0.008, -0.351), 0.032, 0.034, 0.042, segments=8, mat_index=2)
 
         sole_levels = [
-            (-0.820, 0.046, 0.114, -0.040, 0.72),
-            (-0.808, 0.049, 0.119, -0.042, 0.72),
-            (-0.790, 0.049, 0.119, -0.042, 0.74),
-            (-0.782, 0.046, 0.113, -0.040, 0.76),
+            (-0.435, 0.046, 0.114, -0.034, 0.72),
+            (-0.423, 0.049, 0.119, -0.036, 0.72),
+            (-0.405, 0.049, 0.119, -0.036, 0.74),
+            (-0.397, 0.046, 0.113, -0.034, 0.76),
         ]
         sole_rings = []
         for z, rx, ry, yc, pwr in sole_levels:
@@ -961,13 +998,13 @@ def build_player(root_offset=(0.0, 0.0, 0.0)):
                     x *= 0.86
                 ring.append(Vector((x, y + yc, z)))
             sole_rings.append(ring)
-        bm_add_loft(leg_bm, sole_rings, cap_start=True, cap_end=True, mat_index=5)
+        bm_add_loft(shin_bm, sole_rings, cap_start=True, cap_end=True, mat_index=5)
 
         upper_levels = [
-            (-0.785, 0.045, 0.108, -0.034, 0.76),
-            (-0.762, 0.043, 0.096, -0.026, 0.78),
-            (-0.740, 0.039, 0.068, -0.010, 0.84),
-            (-0.728, 0.036, 0.052, 0.002, 0.88),
+            (-0.400, 0.045, 0.108, -0.028, 0.76),
+            (-0.377, 0.043, 0.096, -0.020, 0.78),
+            (-0.355, 0.039, 0.068, -0.004, 0.84),
+            (-0.343, 0.036, 0.052, 0.008, 0.88),
         ]
         upper_rings = []
         for z, rx, ry, yc, pwr in upper_levels:
@@ -977,22 +1014,22 @@ def build_player(root_offset=(0.0, 0.0, 0.0)):
                 x, y = squircle_point(a, rx, ry, pwr)
                 ring.append(Vector((x, y + yc, z)))
             upper_rings.append(ring)
-        bm_add_loft(leg_bm, upper_rings, cap_start=True, cap_end=True, mat_index=3)
+        bm_add_loft(shin_bm, upper_rings, cap_start=True, cap_end=True, mat_index=3)
 
         bm_add_ellipsoid(
-            leg_bm,
-            (0.0, -0.112, -0.774),
+            shin_bm,
+            (0.0, -0.106, -0.389),
             (0.039, 0.044, 0.020),
             u_segs=8,
             v_segs=6,
             mat_index=3,
         )
 
-        bm_add_box(leg_bm, (0.0, 0.056, -0.754), (0.042, 0.018, 0.044), mat_index=4, bevel=0.005, bevel_segs=1)
+        bm_add_box(shin_bm, (0.0, 0.062, -0.369), (0.042, 0.018, 0.044), mat_index=4, bevel=0.005, bevel_segs=1)
 
         bm_add_ellipsoid(
-            leg_bm,
-            (0.0, -0.038, -0.734),
+            shin_bm,
+            (0.0, -0.032, -0.349),
             (0.027, 0.018, 0.022),
             u_segs=6,
             v_segs=5,
@@ -1000,14 +1037,14 @@ def build_player(root_offset=(0.0, 0.0, 0.0)):
             rot_matrix=Matrix.Rotation(math.radians(26.0), 3, "X"),
         )
 
-        for lz, ly in ((-0.748, -0.064), (-0.758, -0.080), (-0.766, -0.096)):
-            bm_add_box(leg_bm, (0.0, ly, lz), (0.036, 0.008, 0.005), mat_index=5)
+        for lz, ly in ((-0.363, -0.058), (-0.373, -0.074), (-0.381, -0.090)):
+            bm_add_box(shin_bm, (0.0, ly, lz), (0.036, 0.008, 0.005), mat_index=5)
 
         finalize_mesh(
-            f"{side_name}Leg",
-            leg_bm,
+            f"{side_name}Shin",
+            shin_bm,
             [pants_mat, cuff_mat, sock_mat, shoe_upper_mat, shoe_accent_mat, sole_mat],
-            parent=leg_pivot,
+            parent=knee_pivot,
             subsurf=1,
         )
 

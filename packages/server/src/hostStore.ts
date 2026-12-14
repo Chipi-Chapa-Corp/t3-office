@@ -37,6 +37,7 @@ const PersistedStateSchema = z.object({
   unlockedThreads: z.array(PersistedPinSchema).optional(),
   furniture: z.array(PlacedFurnitureSchema).optional(),
   archivedRooms: z.array(ArchivedRoomTemplateSchema).optional(),
+  roomSlots: z.record(z.string(), z.number().int().nonnegative()).optional(),
 });
 
 export type PersistedDirectHost = z.infer<typeof PersistedHostSchema>;
@@ -50,6 +51,7 @@ export interface PersistedOfficeData {
   readonly unlockedThreads: PersistedPinnedThread[];
   readonly furniture: PlacedFurniture[];
   readonly archivedRooms: ArchivedRoomTemplate[];
+  readonly roomSlots: Record<string, number>;
 }
 
 export class HostStore {
@@ -67,6 +69,7 @@ export class HostStore {
         unlockedThreads: [],
         furniture: [],
         archivedRooms: [],
+        roomSlots: {},
       };
     }
     try {
@@ -79,6 +82,7 @@ export class HostStore {
           unlockedThreads: [],
           furniture: [],
           archivedRooms: [],
+          roomSlots: {},
         };
       }
       return {
@@ -87,6 +91,7 @@ export class HostStore {
         unlockedThreads: parsed.data.unlockedThreads ?? [],
         furniture: parsed.data.furniture ?? [],
         archivedRooms: parsed.data.archivedRooms ?? [],
+        roomSlots: parsed.data.roomSlots ?? {},
       };
     } catch {
       return {
@@ -95,6 +100,7 @@ export class HostStore {
         unlockedThreads: [],
         furniture: [],
         archivedRooms: [],
+        roomSlots: {},
       };
     }
   }

@@ -316,6 +316,11 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("sip_drink"),
   }),
   z.object({
+    type: z.literal("drink_state"),
+    active: z.boolean(),
+    sipsLeft: z.number().int().min(0).max(100).optional(),
+  }),
+  z.object({
     type: z.literal("report_game_result"),
     furnitureId: z.string().min(1),
     score: z.number().int().nonnegative(),
