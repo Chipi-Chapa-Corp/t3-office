@@ -2766,15 +2766,30 @@ textarea {
   gap: 5px;
 }
 
+.host-item-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--hairline);
+  overflow: hidden;
+}
+
 .host-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid var(--hairline);
+}
+
+.host-unlock-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--hairline);
+  background: rgba(255, 255, 255, 0.02);
 }
 
 .host-item-main {

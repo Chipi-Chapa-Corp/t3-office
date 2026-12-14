@@ -266,11 +266,13 @@ export async function resolveT3Credentials(options: {
   baseUrl: string;
   rawToken: string;
   clientLabel?: string;
+  requireExchange?: boolean;
 }): Promise<ResolvedT3Credentials> {
   const baseUrl = options.baseUrl.replace(/\/+$/, "");
   const clientLabel = options.clientLabel ?? "T3 Office";
   let accessToken = options.rawToken;
   let exchangedEnvToken: string | null = null;
+  let exchangeFailureStatus: number | null = null;
 
   try {
     const form = new URLSearchParams({
@@ -294,9 +296,22 @@ export async function resolveT3Credentials(options: {
         accessToken = parsed.data.access_token;
         exchangedEnvToken = accessToken;
       }
+    } else {
+      exchangeFailureStatus = exchangeRes.status;
     }
-  } catch {
+  } catch (err) {
+    if (options.requireExchange) {
+      const msg = err instanceof Error ? err.message : "Network error";
+      throw new Error(`Failed to exchange pairing code with ${baseUrl}: ${msg}`);
+    }
     accessToken = options.rawToken;
+  }
+
+  if (options.requireExchange && !exchangedEnvToken) {
+    const detail = exchangeFailureStatus !== null ? ` (HTTP ${exchangeFailureStatus})` : "";
+    throw new Error(
+      `Pairing code was rejected or expired${detail}. Create a fresh link in T3 Code and try again.`,
+    );
   }
 
   let mcpToken: string | null = null;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Check, ExternalLink, Power, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, ExternalLink, Mic, Power, Trash2, X } from "lucide-react";
 import type { T3HostSummary } from "@t3-office/protocol";
 
 const DISALLOWED_HOST_WARNING =
@@ -103,6 +103,7 @@ export interface HostModalProps {
     pairingInput: string;
     name?: string;
     ownerName: string;
+    targetHostId?: string;
   }) => void;
   readonly onRegisterDirect: (payload: {
     name: string;
@@ -146,6 +147,8 @@ export function HostModal({
   const [pairingInput, setPairingInput] = useState("");
   const [showManual, setShowManual] = useState(false);
   const [oauthPending, setOauthPending] = useState(false);
+  const [unlockingHostId, setUnlockingHostId] = useState<string | null>(null);
+  const [unlockCode, setUnlockCode] = useState("");
   const [name, setName] = useState("");
   const [baseUrl, setBaseUrl] = useState("https://my-pc.ts.net");
   const [token, setToken] = useState("");
@@ -162,7 +165,25 @@ export function HostModal({
 
   const trimmedPair = pairingInput.trim();
   const ownerArg = defaultOwner;
-  const pairingDisallowed = useMemo(() => containsDisallowedHost(trimmedPair), [trimmedPair]);
+  const upgradeTargetHost = useMemo(
+    () =>
+      hosts.find((h) => h.mode === "direct" && h.enabled && h.connected && !h.speechAvailable) ??
+      hosts.find((h) => h.mode === "direct" && h.enabled && h.connected) ??
+      null,
+    [hosts],
+  );
+  const isPairingForExistingHost = useMemo(
+    () =>
+      upgradeTargetHost !== null &&
+      trimmedPair.length > 0 &&
+      isPairingLinkInput(trimmedPair) &&
+      (!trimmedPair.includes("://") || containsDisallowedHost(trimmedPair)),
+    [trimmedPair, upgradeTargetHost],
+  );
+  const pairingDisallowed = useMemo(
+    () => !isPairingForExistingHost && containsDisallowedHost(trimmedPair),
+    [isPairingForExistingHost, trimmedPair],
+  );
   const directDisallowed = useMemo(() => containsDisallowedHost(baseUrl), [baseUrl]);
 
   const submitQuick = (e: React.FormEvent) => {
@@ -173,6 +194,7 @@ export function HostModal({
         pairingInput: trimmedPair,
         name: name.trim() || undefined,
         ownerName: ownerArg,
+        targetHostId: isPairingForExistingHost ? upgradeTargetHost?.id : undefined,
       });
       onClose();
       return;
@@ -183,6 +205,19 @@ export function HostModal({
       name: name.trim() || undefined,
       ownerName: ownerArg,
     });
+  };
+
+  const submitUnlock = (e: React.FormEvent, hostId: string) => {
+    e.preventDefault();
+    const trimmed = unlockCode.trim();
+    if (!trimmed) return;
+    onRegisterPairing({
+      pairingInput: trimmed,
+      ownerName: ownerArg,
+      targetHostId: hostId,
+    });
+    setUnlockingHostId(null);
+    setUnlockCode("");
   };
 
   const submitDirect = (e: React.FormEvent) => {
@@ -368,40 +403,93 @@ export function HostModal({
             <div className="hosts-list">
               {hosts.map((host) => {
                 const online = host.enabled && host.connected;
+                const canUnlockVoice = host.mode === "direct" && online && !host.speechAvailable;
+                const isUnlocking = unlockingHostId === host.id;
                 return (
-                  <div key={host.id} className="host-item">
-                    <div className="host-item-main">
-                      <span className={`hud-status-dot ${online ? "is-online" : ""}`} />
-                      <div className="host-item-info">
-                        <div className="host-item-name">{host.name}</div>
-                        <div className="host-item-meta">
-                          {host.ownerName} · {host.mode} · {host.threadsCount}{" "}
-                          {host.threadsCount === 1 ? "thread" : "threads"}
-                          {!host.enabled ? " · paused" : !host.connected ? " · offline" : ""}
+                  <div key={host.id} className="host-item-card">
+                    <div className="host-item">
+                      <div className="host-item-main">
+                        <span className={`hud-status-dot ${online ? "is-online" : ""}`} />
+                        <div className="host-item-info">
+                          <div className="host-item-name">{host.name}</div>
+                          <div className="host-item-meta">
+                            {host.ownerName} · {host.mode} · {host.threadsCount}{" "}
+                            {host.threadsCount === 1 ? "thread" : "threads"}
+                            {host.speechAvailable ? " · voice" : ""}
+                            {!host.enabled ? " · paused" : !host.connected ? " · offline" : ""}
+                          </div>
                         </div>
                       </div>
+                      <div className="host-item-actions">
+                        {canUnlockVoice && (
+                          <button
+                            type="button"
+                            className={`host-toggle-btn ${isUnlocking ? "is-enabled" : ""}`}
+                            onClick={() => {
+                              setUnlockingHostId(isUnlocking ? null : host.id);
+                              setUnlockCode("");
+                            }}
+                            title="Unlock voice & live device video with a T3 pairing code"
+                          >
+                            <Mic size={15} />
+                            <span>Unlock voice</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className={`host-toggle-btn ${host.enabled ? "is-enabled" : ""}`}
+                          onClick={() => onToggleHost(host.id, !host.enabled)}
+                          title={host.enabled ? `Pause ${host.name}` : `Resume ${host.name}`}
+                          aria-label={host.enabled ? `Pause ${host.name}` : `Resume ${host.name}`}
+                        >
+                          <Power size={15} />
+                          <span>{host.enabled ? "On" : "Off"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="host-remove-btn"
+                          onClick={() => onRemoveHost(host.id)}
+                          title={`Remove ${host.name}`}
+                          aria-label={`Remove ${host.name}`}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
                     </div>
-                    <div className="host-item-actions">
-                      <button
-                        type="button"
-                        className={`host-toggle-btn ${host.enabled ? "is-enabled" : ""}`}
-                        onClick={() => onToggleHost(host.id, !host.enabled)}
-                        title={host.enabled ? `Pause ${host.name}` : `Resume ${host.name}`}
-                        aria-label={host.enabled ? `Pause ${host.name}` : `Resume ${host.name}`}
+                    {isUnlocking && (
+                      <form
+                        className="host-unlock-form"
+                        onSubmit={(e) => submitUnlock(e, host.id)}
                       >
-                        <Power size={15} />
-                        <span>{host.enabled ? "On" : "Off"}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="host-remove-btn"
-                        onClick={() => onRemoveHost(host.id)}
-                        title={`Remove ${host.name}`}
-                        aria-label={`Remove ${host.name}`}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
+                        <div className="connect-crumbs">
+                          <span>Settings</span>
+                          <span className="connect-crumb-sep">›</span>
+                          <span>Sharing &amp; access</span>
+                          <span className="connect-crumb-sep">›</span>
+                          <span>Authorized clients</span>
+                          <span className="connect-crumb-sep">›</span>
+                          <span>Create link</span>
+                          <span className="connect-crumb-sep">›</span>
+                          <span>Copy code only</span>
+                        </div>
+                        <div className="connect-input-row">
+                          <input
+                            className="input"
+                            value={unlockCode}
+                            onChange={(e) => setUnlockCode(e.target.value)}
+                            placeholder="Paste code or http://192.168.../pair#token=..."
+                            autoFocus
+                          />
+                          <button
+                            type="submit"
+                            className="btn primary"
+                            disabled={!unlockCode.trim()}
+                          >
+                            Unlock
+                          </button>
+                        </div>
+                      </form>
+                    )}
                   </div>
                 );
               })}

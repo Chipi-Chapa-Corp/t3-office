@@ -636,6 +636,50 @@ export class HostRegistry {
     return existed;
   }
 
+  getDirectHostConfig(hostId: string): PersistedDirectHost | null {
+    return this.#directConfigs.get(hostId) ?? null;
+  }
+
+  findDirectHostForOwner(
+    ownerUserId: string | null,
+    ownerName: string,
+  ): PersistedDirectHost | null {
+    const ownerLower = ownerName.trim().toLowerCase();
+    let fallback: PersistedDirectHost | null = null;
+    for (const cfg of this.#directConfigs.values()) {
+      if (this.#disabledHostIds.has(cfg.id)) continue;
+      const sameOwner =
+        (ownerUserId && cfg.ownerUserId && cfg.ownerUserId === ownerUserId) ||
+        cfg.ownerName.trim().toLowerCase() === ownerLower;
+      if (sameOwner) {
+        return cfg;
+      }
+      if (!fallback) {
+        fallback = cfg;
+      }
+    }
+    return this.#directConfigs.size === 1 ? fallback : null;
+  }
+
+  upgradeDirectHostCredentials(
+    hostId: string,
+    options: {
+      token: string;
+      mcpToken?: string | null;
+    },
+  ): boolean {
+    const existing = this.#directConfigs.get(hostId);
+    if (!existing) return false;
+    const updated: PersistedDirectHost = {
+      ...existing,
+      token: options.token,
+      mcpToken: options.mcpToken ?? existing.mcpToken ?? null,
+    };
+    this.#addDirectInternal(updated);
+    this.#persist();
+    return true;
+  }
+
   getAdapter(hostId: string): T3HostAdapter | null {
     return this.#adapters.get(hostId) ?? null;
   }

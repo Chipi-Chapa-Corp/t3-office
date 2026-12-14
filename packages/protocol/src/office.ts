@@ -270,6 +270,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     pairingInput: z.string().min(1),
     name: z.string().max(64).optional(),
     ownerName: z.string().min(1).max(32),
+    targetHostId: z.string().min(1).optional(),
   }),
   z.object({
     type: z.literal("register_direct_host"),

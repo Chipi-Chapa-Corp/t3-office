@@ -1809,8 +1809,44 @@ export async function startOfficeServer(
     if (msg.type === "register_pairing_link") {
       try {
         const parsed = parsePairingLink(msg.pairingInput);
-        const targetUrl = new URL(parsed.baseUrl);
-        if (!allowPrivateHosts && isPrivateOrLocalHostname(targetUrl.hostname)) {
+        const parsedUrl = new URL(parsed.baseUrl);
+        const parsedIsPrivate = isPrivateOrLocalHostname(parsedUrl.hostname);
+
+        let upgradeTarget = msg.targetHostId
+          ? hosts.getDirectHostConfig(msg.targetHostId)
+          : null;
+        if (!upgradeTarget && parsedIsPrivate && !allowPrivateHosts) {
+          const candidate = hosts.findDirectHostForOwner(avatarId, msg.ownerName);
+          if (candidate && !isPrivateOrLocalHostname(new URL(candidate.baseUrl).hostname)) {
+            upgradeTarget = candidate;
+          }
+        }
+
+        if (upgradeTarget) {
+          const targetHostName = new URL(upgradeTarget.baseUrl).hostname;
+          if (!allowPrivateHosts && isPrivateOrLocalHostname(targetHostName)) {
+            sendTo(ws, { type: "error", message: PRIVATE_HOST_REJECTED_ERROR });
+            return;
+          }
+          const creds = await resolveT3Credentials({
+            baseUrl: upgradeTarget.baseUrl,
+            rawToken: parsed.rawToken,
+            clientLabel: `T3 Office (${msg.ownerName})`,
+            requireExchange: true,
+          });
+          hosts.upgradeDirectHostCredentials(upgradeTarget.id, {
+            token: creds.accessToken,
+            mcpToken: creds.mcpToken,
+          });
+          await hosts.refreshHost(upgradeTarget.id);
+          const summary = hosts.getHostSummaries().find((h) => h.id === upgradeTarget.id);
+          if (summary && !summary.connected && summary.lastError) {
+            sendTo(ws, { type: "error", message: `${summary.name}: ${summary.lastError}` });
+          }
+          return;
+        }
+
+        if (!allowPrivateHosts && parsedIsPrivate) {
           sendTo(ws, { type: "error", message: PRIVATE_HOST_REJECTED_ERROR });
           return;
         }

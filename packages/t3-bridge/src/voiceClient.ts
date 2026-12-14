@@ -246,7 +246,7 @@ export class T3VoiceClient {
     if (!this.#caps.speechAvailable) {
       if (this.#authRejected) {
         throw new Error(
-          "Voice input requires a T3 pairing link (Settings › Sharing & access › Authorized clients › Create link).",
+          "Voice input needs a pairing code — open T3 › Unlock voice and paste the link or code from Authorized clients › Create link.",
         );
       }
       throw new Error(

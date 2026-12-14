@@ -46,6 +46,13 @@ describe("parsePairingLink", () => {
       rawToken: "RAWTOKEN",
     });
   });
+
+  it("extracts the token from local network pairing links for relay upgrade", () => {
+    expect(parsePairingLink("http://192.168.0.111:3773/pair#token=UXJC52PV9EF5")).toEqual({
+      baseUrl: "http://192.168.0.111:3773",
+      rawToken: "UXJC52PV9EF5",
+    });
+  });
 });
 
 describe("isPrivateOrLocalHostname", () => {
