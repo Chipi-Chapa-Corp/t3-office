@@ -473,7 +473,7 @@ export function buildExteriorWorld(
   const cz = centerZ;
   const groundY = -0.36;
 
-  const roadMargin = 7.4;
+  const roadMargin = 9.4;
   const roadW = 5.6;
   const sidewalkW = 1.55;
   const roadInnerHalfW = totalW / 2 + roadMargin;
@@ -757,48 +757,51 @@ export function buildExteriorWorld(
     roughness: 0.86,
     metalness: 0.03,
   });
-  const terraceW = totalW + 6.4;
-  const createWalkwayMesh = (w: number, d: number, x: number, z: number): THREE.Mesh => {
-    const geo = new THREE.BoxGeometry(w, 0.05, d);
-    const uv = geo.attributes.uv;
-    const pos = geo.attributes.position;
-    if (uv && pos) {
-      for (let i = 0; i < pos.count; i += 1) {
-        uv.setXY(i, (pos.getX(i) + w * 0.5) / 2.8, (pos.getZ(i) + d * 0.5) / 2.8);
-      }
-      uv.needsUpdate = true;
-    }
-    const mesh = new THREE.Mesh(geo, pathMat);
-    mesh.userData.sharedMaterial = true;
-    mesh.position.set(x, groundY + 0.025, z);
-    mesh.receiveShadow = true;
-    return mesh;
-  };
-  root.add(
-    createWalkwayMesh(terraceW, 1.5, cx, cz - totalD / 2 - 2.4),
-    createWalkwayMesh(terraceW, 1.5, cx, cz + totalD / 2 + 2.4),
+  const walkInnerHalfW = totalW / 2 + 1.45;
+  const walkInnerHalfD = totalD / 2 + 1.45;
+  const walkW = 1.5;
+  const walkOuterHalfW = walkInnerHalfW + walkW;
+  const walkOuterHalfD = walkInnerHalfD + walkW;
+  const walkGeo = createRoundedRingGeometry(
+    walkInnerHalfW,
+    walkInnerHalfD,
+    1.15,
+    walkOuterHalfW,
+    walkOuterHalfD,
+    2.65,
+    0.05,
+    2.8,
   );
+  const walkMesh = new THREE.Mesh(walkGeo, pathMat);
+  walkMesh.userData.sharedMaterial = true;
+  walkMesh.position.set(cx, groundY, cz);
+  walkMesh.receiveShadow = true;
+  root.add(walkMesh);
 
-  const stepGeo = new THREE.BoxGeometry(1.18, 0.06, 0.72);
+  const stepGeo = new THREE.BoxGeometry(1.24, 0.055, 0.7);
   const stepUv = stepGeo.attributes.uv;
   const stepPos = stepGeo.attributes.position;
   if (stepUv && stepPos) {
     for (let i = 0; i < stepPos.count; i += 1) {
-      stepUv.setXY(i, (stepPos.getX(i) + 0.59) / 1.8, (stepPos.getZ(i) + 0.36) / 1.8);
+      stepUv.setXY(i, (stepPos.getX(i) + 0.62) / 1.8, (stepPos.getZ(i) + 0.35) / 1.8);
     }
     stepUv.needsUpdate = true;
   }
-  for (let i = 0; i < 6; i += 1) {
+  const southGapStart = cz + walkOuterHalfD + 0.42;
+  const southGapEnd = cz + roadInnerHalfD - sidewalkW - 0.36;
+  const stepCount = Math.max(2, Math.round((southGapEnd - southGapStart) / 0.88));
+  for (let i = 0; i < stepCount; i += 1) {
+    const frac = stepCount === 1 ? 0.5 : i / (stepCount - 1);
     const step = new THREE.Mesh(stepGeo, pathMat);
     step.userData.sharedGeometry = true;
     step.userData.sharedMaterial = true;
-    step.position.set(cx, groundY + 0.03, cz + totalD / 2 + 3.4 + i * 0.86);
+    step.position.set(cx, groundY + 0.028, southGapStart + frac * (southGapEnd - southGapStart));
     step.receiveShadow = true;
     root.add(step);
   }
 
-  const pondX = cx + totalW / 2 + 3.9;
-  const pondZ = cz + totalD / 2 - 4.2;
+  const pondX = cx + walkOuterHalfW + 2.45;
+  const pondZ = cz + Math.max(0, totalD / 2 - 4.2);
   const fountainWaterMats: THREE.MeshStandardMaterial[] = [];
   const fountainModel = cloneModel("exterior/fountain", { cloneMaterials: true });
   if (fountainModel) {
@@ -845,8 +848,8 @@ export function buildExteriorWorld(
     pondRipples.push({ mesh: rMesh, mat: rMat, phase: i / 2 });
   }
 
-  const pergolaX = cx - totalW / 2 - 4.1;
-  const pergolaZ = cz + totalD / 2 - 3.6;
+  const pergolaX = cx - walkOuterHalfW - 2.45;
+  const pergolaZ = cz + Math.max(0, totalD / 2 - 3.6);
   const pergolaBulbMats: THREE.MeshStandardMaterial[] = [];
   const pergolaModel = cloneModel("exterior/pergola", { cloneMaterials: true });
   if (pergolaModel) {
@@ -874,11 +877,12 @@ export function buildExteriorWorld(
   pergolaLight.position.set(pergolaX, groundY + 2.45, pergolaZ);
   root.add(pergolaLight);
 
+  const planterZOffset = walkOuterHalfD + 1.15;
   const planterTransforms: InstanceTransform[] = [
-    { x: cx - 4.5, y: groundY, z: cz + totalD / 2 + 4.4, sx: 1, sy: 1, sz: 1, rotY: 0 },
-    { x: cx + 4.5, y: groundY, z: cz + totalD / 2 + 4.4, sx: 1, sy: 1, sz: 1, rotY: Math.PI },
-    { x: cx - 4.5, y: groundY, z: cz - totalD / 2 - 4.4, sx: 1, sy: 1, sz: 1, rotY: Math.PI },
-    { x: cx + 4.5, y: groundY, z: cz - totalD / 2 - 4.4, sx: 1, sy: 1, sz: 1, rotY: 0 },
+    { x: cx - 4.4, y: groundY, z: cz + planterZOffset, sx: 1, sy: 1, sz: 1, rotY: 0 },
+    { x: cx + 4.4, y: groundY, z: cz + planterZOffset, sx: 1, sy: 1, sz: 1, rotY: Math.PI },
+    { x: cx - 4.4, y: groundY, z: cz - planterZOffset, sx: 1, sy: 1, sz: 1, rotY: Math.PI },
+    { x: cx + 4.4, y: groundY, z: cz - planterZOffset, sx: 1, sy: 1, sz: 1, rotY: 0 },
   ];
   const planterBatch = buildInstancedGLB("exterior/planter", planterTransforms, {
     castShadow: true,
@@ -900,6 +904,56 @@ export function buildExteriorWorld(
   const benchTransforms: InstanceTransform[] = [];
   const lampTransforms: InstanceTransform[] = [];
 
+  interface OccupiedFootprint {
+    readonly x: number;
+    readonly z: number;
+    readonly r: number;
+  }
+
+  const occupiedFootprints: OccupiedFootprint[] = [
+    { x: pondX, z: pondZ, r: 2.95 },
+    { x: pergolaX, z: pergolaZ, r: 3.05 },
+    ...planterTransforms.map((pt) => ({ x: pt.x, z: pt.z, r: 1.65 })),
+  ];
+
+  const PROP_RADIUS: Record<
+    "exterior/tree_oak" | "exterior/tree_pine" | "exterior/bush" | "exterior/bench" | "exterior/lamp_post",
+    number
+  > = {
+    "exterior/tree_oak": 1.65,
+    "exterior/tree_pine": 1.45,
+    "exterior/bush": 0.95,
+    "exterior/bench": 1.35,
+    "exterior/lamp_post": 0.72,
+  };
+
+  const isPropPlacementClear = (x: number, z: number, radius: number, allowOnWalkwayEdge = false): boolean => {
+    const dx = Math.abs(x - cx);
+    const dz = Math.abs(z - cz);
+    const walkPad = allowOnWalkwayEdge ? 0.15 : radius * 0.65;
+    if (dx < walkOuterHalfW + walkPad && dz < walkOuterHalfD + walkPad) {
+      if (!allowOnWalkwayEdge) return false;
+      if (dx < walkInnerHalfW + 0.45 && dz < walkInnerHalfD + 0.45) return false;
+    }
+    if (dx < 1.55 + radius * 0.5 && z > cz + walkInnerHalfD && z < cz + roadInnerHalfD) {
+      return false;
+    }
+    const inRoadOuter =
+      dx < roadOuterHalfW + sidewalkW + radius * 0.75 &&
+      dz < roadOuterHalfD + sidewalkW + radius * 0.75;
+    const inRoadInner =
+      dx < roadInnerHalfW - sidewalkW - radius * 0.55 &&
+      dz < roadInnerHalfD - sidewalkW - radius * 0.55;
+    if (inRoadOuter && !inRoadInner) return false;
+
+    for (const occ of occupiedFootprints) {
+      if (Math.hypot(x - occ.x, z - occ.z) < radius + occ.r + 0.3) {
+        return false;
+      }
+    }
+    return true;
+  };
+
   const placeProp = (
     key: "exterior/tree_oak" | "exterior/tree_pine" | "exterior/bush" | "exterior/bench" | "exterior/lamp_post",
     x: number,
@@ -907,7 +961,13 @@ export function buildExteriorWorld(
     scale: number,
     rotY: number,
     castShadow: boolean,
-  ) => {
+    allowOnWalkwayEdge = false,
+  ): boolean => {
+    const radius = PROP_RADIUS[key] * Math.max(0.85, scale);
+    if (!isPropPlacementClear(x, z, radius, allowOnWalkwayEdge)) {
+      return false;
+    }
+    occupiedFootprints.push({ x, z, r: radius });
     const y = groundY + sampleTerrainOffset(x, z);
     const tr: InstanceTransform = { x, y, z, sx: scale, sy: scale, sz: scale, rotY };
     if (key === "exterior/tree_oak") {
@@ -921,41 +981,66 @@ export function buildExteriorWorld(
     } else {
       lampTransforms.push(tr);
     }
+    return true;
   };
 
-  const innerRingHalfW = totalW / 2 + 4.0;
-  const innerRingHalfD = totalD / 2 + 4.0;
+  const innerRingHalfW = walkOuterHalfW + 2.35;
+  const innerRingHalfD = walkOuterHalfD + 2.35;
   let treeIdx = 0;
 
-  for (let x = cx - innerRingHalfW + 1.5; x <= cx + innerRingHalfW - 1.5; x += 6.0) {
+  for (let x = cx - innerRingHalfW + 1.8; x <= cx + innerRingHalfW - 1.8; x += 6.2) {
     for (const side of [-1, 1]) {
       const z = cz + side * innerRingHalfD;
-      if (Math.abs(x - cx) < 2.4 && side > 0) continue;
       const isPine = treeIdx % 3 === 1;
-      const scale = 0.86 + ((treeIdx * 17) % 10) * 0.036;
+      const scale = 0.86 + ((treeIdx * 17) % 10) * 0.032;
       placeProp(isPine ? "exterior/tree_pine" : "exterior/tree_oak", x, z, scale, treeIdx * 1.1, true);
-      if (treeIdx % 2 === 0) {
-        placeProp("exterior/bush", x + 2.2, z - side * 0.65, 0.85 + (treeIdx % 3) * 0.14, treeIdx, true);
-      }
-      if (treeIdx % 3 === 0) {
-        placeProp("exterior/bench", x + 3.0, z - side * 1.1, 0.94, side > 0 ? Math.PI : 0, true);
-      }
-      if (treeIdx % 2 === 1) {
-        placeProp("exterior/lamp_post", x - 2.5, z - side * 0.9, 0.96, side > 0 ? Math.PI : 0, true);
+      const slot = treeIdx % 3;
+      if (slot === 0) {
+        placeProp(
+          "exterior/bench",
+          x + 3.1,
+          cz + side * (walkOuterHalfD + 0.55),
+          0.94,
+          side > 0 ? Math.PI : 0,
+          true,
+          true,
+        );
+      } else if (slot === 1) {
+        placeProp("exterior/bush", x + 3.0, z - side * 0.25, 0.86 + (treeIdx % 3) * 0.1, treeIdx, true);
+      } else {
+        placeProp(
+          "exterior/lamp_post",
+          x + 3.1,
+          cz + side * (walkOuterHalfD + 0.45),
+          0.96,
+          side > 0 ? Math.PI : 0,
+          true,
+          true,
+        );
       }
       treeIdx += 1;
     }
   }
 
-  for (let z = cz - innerRingHalfD + 4.8; z <= cz + innerRingHalfD - 4.8; z += 6.2) {
+  for (let z = cz - innerRingHalfD + 4.4; z <= cz + innerRingHalfD - 4.4; z += 6.4) {
     for (const side of [-1, 1]) {
       const x = cx + side * innerRingHalfW;
-      if (Math.hypot(x - pondX, z - pondZ) < 4.2) continue;
-      if (Math.hypot(x - pergolaX, z - pergolaZ) < 4.2) continue;
       const isPine = treeIdx % 2 === 0;
-      const scale = 0.86 + ((treeIdx * 13) % 10) * 0.034;
+      const scale = 0.86 + ((treeIdx * 13) % 10) * 0.032;
       placeProp(isPine ? "exterior/tree_pine" : "exterior/tree_oak", x, z, scale, treeIdx * 1.3, true);
-      placeProp("exterior/bush", x - side * 0.7, z + 2.3, 0.9, treeIdx * 0.7, true);
+      if (treeIdx % 2 === 0) {
+        placeProp("exterior/bush", x, z + 3.0, 0.88, treeIdx * 0.7, true);
+      } else {
+        placeProp(
+          "exterior/lamp_post",
+          cx + side * (walkOuterHalfW + 0.45),
+          z + 3.0,
+          0.96,
+          side > 0 ? -Math.PI / 2 : Math.PI / 2,
+          true,
+          true,
+        );
+      }
       treeIdx += 1;
     }
   }
@@ -1010,11 +1095,11 @@ export function buildExteriorWorld(
   const isGrassSpotClear = (gx: number, gz: number): boolean => {
     const dx = Math.abs(gx - cx);
     const dz = Math.abs(gz - cz);
-    if (dx < totalW / 2 + 1.1 && dz < totalD / 2 + 1.1) return false;
-    if (dx < terraceW / 2 + 0.5 && Math.abs(dz - (totalD / 2 + 2.4)) < 1.1) return false;
-    if (dx < 1.3 && gz > cz + totalD / 2 + 2.5 && gz < cz + roadInnerHalfD) return false;
-    if (Math.hypot(gx - pondX, gz - pondZ) < 2.75) return false;
-    if (Math.hypot(gx - pergolaX, gz - pergolaZ) < 2.8) return false;
+    if (dx < walkOuterHalfW + 0.35 && dz < walkOuterHalfD + 0.35) return false;
+    if (dx < 1.3 && gz > cz + walkOuterHalfD && gz < cz + roadInnerHalfD) return false;
+    for (const occ of occupiedFootprints) {
+      if (Math.hypot(gx - occ.x, gz - occ.z) < occ.r * 0.72) return false;
+    }
     const inRoadOuter = dx < roadOuterHalfW + sidewalkW + 0.35 && dz < roadOuterHalfD + sidewalkW + 0.35;
     const inRoadInner = dx < roadInnerHalfW - sidewalkW - 0.35 && dz < roadInnerHalfD - sidewalkW - 0.35;
     if (inRoadOuter && !inRoadInner) return false;
