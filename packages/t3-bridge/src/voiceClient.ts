@@ -137,9 +137,7 @@ export class T3VoiceClient {
         ) {
           localReady = true;
           supportsStreaming =
-            parsed.supportsStreaming === true ||
-            parsed.supportsBufferedStreaming === true ||
-            parsed.supportsStreaming === undefined;
+            parsed.supportsStreaming === true || parsed.supportsStreaming === undefined;
           supportsStreamPcm16 = parsed.supportsStreamPcm16 === true;
         }
       }
@@ -256,25 +254,108 @@ export class T3VoiceClient {
 
     const recordedPcm16: Uint8Array[] = [];
 
-    if (!this.#caps.localReady || !this.#caps.supportsStreaming) {
+    if (this.#caps.localReady && !this.#caps.supportsStreaming) {
       let aborted = false;
+      let finishing = false;
       let totalBytes = 0;
-      const modeLabel = this.#caps.localReady
-        ? "T3 local STT"
-        : `T3 ${this.#caps.cloudProviders[0]} STT`;
+      let lastPreviewBytes = 0;
+      let lastPreviewText = "";
+      let hasNewSpeech = false;
+      let inFlightPreview: Promise<void> | null = null;
+
+      const chunkHasSpeech = (chunk: Uint8Array): boolean => {
+        const usable = chunk.byteLength - (chunk.byteLength % 2);
+        const view = new DataView(chunk.buffer, chunk.byteOffset, usable);
+        for (let i = 0; i < usable; i += 8) {
+          const sample = view.getInt16(i, true);
+          if (sample > 260 || sample < -260) return true;
+        }
+        return false;
+      };
+
+      const runPreview = () => {
+        if (aborted || finishing || inFlightPreview !== null) return;
+        if (!hasNewSpeech || totalBytes < 16_000 || totalBytes - lastPreviewBytes < 12_800) {
+          return;
+        }
+        const snapshot = recordedPcm16.slice();
+        const snapshotBytes = totalBytes;
+        hasNewSpeech = false;
+        inFlightPreview = this.#transcribeBatch(snapshot)
+          .then((text) => {
+            lastPreviewBytes = snapshotBytes;
+            const clean = text.trim();
+            if (!aborted && !finishing && clean.length > 0) {
+              lastPreviewText = clean;
+              callbacks.onTranscript("", clean);
+            }
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            inFlightPreview = null;
+          });
+      };
+
+      const previewTimer = setInterval(runPreview, 700);
+      queueMicrotask(() => callbacks.onReady());
+
+      return {
+        feedPcm16(chunk: Uint8Array) {
+          if (aborted || finishing) return;
+          const copy = Uint8Array.from(chunk);
+          recordedPcm16.push(copy);
+          totalBytes += copy.byteLength;
+          if (!hasNewSpeech && chunkHasSpeech(copy)) {
+            hasNewSpeech = true;
+          }
+        },
+        finish: () => {
+          if (aborted || finishing) return;
+          finishing = true;
+          clearInterval(previewTimer);
+          void (async () => {
+            if (inFlightPreview !== null) {
+              await inFlightPreview;
+            }
+            if (aborted) return;
+            if (totalBytes === 0) {
+              callbacks.onFinished("");
+              return;
+            }
+            if (totalBytes === lastPreviewBytes && lastPreviewText.length > 0) {
+              callbacks.onFinished(lastPreviewText);
+              return;
+            }
+            try {
+              const text = await this.#transcribeBatch(recordedPcm16);
+              if (!aborted) {
+                callbacks.onFinished(text.trim());
+              }
+            } catch (err) {
+              if (!aborted) {
+                callbacks.onError(err instanceof Error ? err.message : String(err));
+              }
+            }
+          })();
+        },
+        abort() {
+          aborted = true;
+          clearInterval(previewTimer);
+        },
+      };
+    }
+
+    if (!this.#caps.localReady) {
+      let aborted = false;
       queueMicrotask(() => callbacks.onReady());
 
       return {
         feedPcm16(chunk: Uint8Array) {
           if (aborted) return;
           recordedPcm16.push(Uint8Array.from(chunk));
-          totalBytes += chunk.byteLength;
-          const seconds = (totalBytes / 32_000).toFixed(1);
-          callbacks.onTranscript("", `[Recording ${seconds}s via ${modeLabel}…]`);
         },
         finish: () => {
           if (aborted) return;
-          callbacks.onTranscript("", `[Transcribing via ${modeLabel}…]`);
           void this.#transcribeBatch(recordedPcm16)
             .then((text: string) => {
               if (!aborted) callbacks.onFinished(text);
@@ -397,7 +478,6 @@ export class T3VoiceClient {
         type: "start",
         options: DEFAULT_SPEECH_OPTIONS,
         ...(usePcm16Wire ? { audioEncoding: "pcm16" } : {}),
-        partialText: true,
       }),
     );
 
