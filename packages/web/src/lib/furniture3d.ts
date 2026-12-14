@@ -45,20 +45,21 @@ const LIGHT_CONFIG: Partial<
       readonly color: number;
       readonly y: number;
       readonly distance: number;
+      readonly decay: number;
       readonly maxIntensity: number;
     }
   >
 > = {
-  floor_lamp: { color: 0xffd28a, y: 1.9, distance: 13, maxIntensity: 5.2 },
-  table_lamp: { color: 0xffc978, y: 1.25, distance: 10.5, maxIntensity: 4.1 },
-  neon_sign: { color: 0x38bdf8, y: 1.35, distance: 11, maxIntensity: 4.5 },
-  slot_machine: { color: 0xfbbf24, y: 1.45, distance: 8, maxIntensity: 2.8 },
-  arcade: { color: 0x818cf8, y: 1.35, distance: 7.5, maxIntensity: 2.6 },
-  jukebox: { color: 0xf59e0b, y: 1.0, distance: 8, maxIntensity: 3.0 },
-  fireplace: { color: 0xff7b29, y: 0.85, distance: 14, maxIntensity: 6.2 },
-  aquarium: { color: 0x38d9f5, y: 1.25, distance: 11, maxIntensity: 4.2 },
-  vending_machine: { color: 0xe0f2fe, y: 1.4, distance: 8.5, maxIntensity: 3.1 },
-  synth_station: { color: 0xa855f7, y: 1.05, distance: 7.5, maxIntensity: 2.6 },
+  floor_lamp: { color: 0xffd596, y: 2.15, distance: 22, decay: 1.05, maxIntensity: 6.2 },
+  table_lamp: { color: 0xffce85, y: 1.45, distance: 18, decay: 1.1, maxIntensity: 4.8 },
+  neon_sign: { color: 0x38bdf8, y: 1.45, distance: 18, decay: 1.15, maxIntensity: 4.4 },
+  slot_machine: { color: 0xfbbf24, y: 1.5, distance: 13, decay: 1.2, maxIntensity: 2.8 },
+  arcade: { color: 0x818cf8, y: 1.45, distance: 13, decay: 1.2, maxIntensity: 2.6 },
+  jukebox: { color: 0xf59e0b, y: 1.15, distance: 14, decay: 1.2, maxIntensity: 3.1 },
+  fireplace: { color: 0xff8c3b, y: 1.1, distance: 24, decay: 1.05, maxIntensity: 6.8 },
+  aquarium: { color: 0x38d9f5, y: 1.35, distance: 19, decay: 1.12, maxIntensity: 4.6 },
+  vending_machine: { color: 0xe0f2fe, y: 1.5, distance: 15, decay: 1.15, maxIntensity: 3.4 },
+  synth_station: { color: 0xa855f7, y: 1.15, distance: 13, decay: 1.2, maxIntensity: 2.6 },
 };
 
 const GLOW_MAT_NAMES = [
@@ -112,8 +113,8 @@ export function createFurnitureMesh(kind: FurnitureKind, withLight = true): THRE
 
   const lightCfg = withLight ? LIGHT_CONFIG[kind] : undefined;
   if (lightCfg) {
-    const pt = new THREE.PointLight(lightCfg.color, 0, lightCfg.distance, 1.55);
-    pt.position.set(0, lightCfg.y, 0.15);
+    const pt = new THREE.PointLight(lightCfg.color, 0, lightCfg.distance, lightCfg.decay);
+    pt.position.set(0, lightCfg.y, 0.22);
     group.add(pt);
     group.userData.propLight = pt;
     group.userData.propLightMax = lightCfg.maxIntensity;
@@ -130,15 +131,15 @@ export function applyFurnitureLightState(
 ): void {
   const glowMats = group.userData.glowMats as THREE.MeshStandardMaterial[] | undefined;
   if (glowMats) {
-    const emissive = lit ? 0.55 + nightFactor * 1.85 + pulseBoost : 0.04;
+    const emissive = lit ? 0.34 + nightFactor * 0.56 + Math.min(0.45, pulseBoost * 0.25) : 0.03;
     for (const mat of glowMats) {
       mat.emissiveIntensity = emissive;
     }
   }
   const pt = group.userData.propLight as THREE.PointLight | undefined;
-  const maxInt = (group.userData.propLightMax as number | undefined) ?? 3.2;
+  const maxInt = (group.userData.propLightMax as number | undefined) ?? 3.6;
   if (pt) {
-    pt.intensity = lit ? (0.18 + nightFactor * nightFactor * 0.92) * maxInt + pulseBoost * 1.4 : 0;
+    pt.intensity = lit ? (0.12 + nightFactor * 0.96) * maxInt + pulseBoost * 1.1 : 0;
   }
 }
 

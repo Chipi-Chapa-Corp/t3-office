@@ -760,10 +760,10 @@ export function buildOfficeWorld3D(
   const hallMat = new THREE.MeshStandardMaterial({
     map: terrazzoPbr.map,
     normalMap: terrazzoPbr.normalMap,
-    normalScale: new THREE.Vector2(0.55, 0.55),
+    normalScale: new THREE.Vector2(0.45, 0.45),
     roughnessMap: terrazzoPbr.roughnessMap,
-    roughness: 0.36,
-    metalness: 0.14,
+    roughness: 0.68,
+    metalness: 0.04,
   });
   const hallFloor = new THREE.Mesh(hallGeo, hallMat);
   hallFloor.position.set(hallCX, -0.04, hallCZ);
@@ -785,10 +785,10 @@ export function buildOfficeWorld3D(
   const sharedRoomFloorMat = new THREE.MeshStandardMaterial({
     map: oakPbr.map,
     normalMap: oakPbr.normalMap,
-    normalScale: new THREE.Vector2(0.65, 0.65),
+    normalScale: new THREE.Vector2(0.55, 0.55),
     roughnessMap: oakPbr.roughnessMap,
-    roughness: 0.44,
-    metalness: 0.06,
+    roughness: 0.62,
+    metalness: 0.03,
   });
 
   const baseSpecs: WallBoxSpec[] = [];
@@ -980,10 +980,10 @@ export function buildOfficeWorld3D(
       roomOffline.add(room.id);
     }
     if (roomLights.size < 6) {
-      const rLight = new THREE.PointLight(0xffcb85, 0, 12.5, 1.8);
+      const rLight = new THREE.PointLight(0xffd296, 0, 19, 1.15);
       rLight.position.set(
         toWorldX(room.rect.x + room.rect.w / 2),
-        2.75,
+        3.1,
         toWorldZ(room.rect.y + room.rect.h / 2),
       );
       root.add(rLight);
@@ -1098,10 +1098,10 @@ export function buildOfficeWorld3D(
       const clamped = Math.max(0, Math.min(1, night));
       const warmBoost = Math.max(clamped, rain * 0.45);
       exterior.setWeather(clamped, rain, cloudCover, timeSec);
-      ledTrimMat.emissiveIntensity = 0.28 + warmBoost * 2.8;
-      doorLightMat.emissiveIntensity = 0.55 + warmBoost * 3.4;
-      hallLight.intensity = warmBoost * warmBoost * 1.9;
-      const roomInt = warmBoost * warmBoost * 2.9;
+      ledTrimMat.emissiveIntensity = 0.2 + warmBoost * 0.78;
+      doorLightMat.emissiveIntensity = 0.32 + warmBoost * 0.95;
+      hallLight.intensity = warmBoost * warmBoost * 2.4;
+      const roomInt = warmBoost * warmBoost * 3.2;
       for (const entry of roomLights.values()) {
         entry.light.intensity = entry.offline ? 0 : roomInt;
       }
@@ -1109,10 +1109,10 @@ export function buildOfficeWorld3D(
     setNightFactor(night: number): void {
       const clamped = Math.max(0, Math.min(1, night));
       exterior.setWeather(clamped, 0, 0.35, 0);
-      ledTrimMat.emissiveIntensity = 0.28 + clamped * 2.8;
-      doorLightMat.emissiveIntensity = 0.55 + clamped * 3.4;
-      hallLight.intensity = clamped * clamped * 1.9;
-      const roomInt = clamped * clamped * 2.9;
+      ledTrimMat.emissiveIntensity = 0.2 + clamped * 0.78;
+      doorLightMat.emissiveIntensity = 0.32 + clamped * 0.95;
+      hallLight.intensity = clamped * clamped * 2.4;
+      const roomInt = clamped * clamped * 3.2;
       for (const entry of roomLights.values()) {
         entry.light.intensity = entry.offline ? 0 : roomInt;
       }

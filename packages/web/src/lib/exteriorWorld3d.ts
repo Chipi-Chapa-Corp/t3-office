@@ -697,8 +697,8 @@ export function buildExteriorWorld(
       coneInst.setMatrixAt(i, coneDummy.matrix);
 
       if (i % lightStep === 0 && lampPointLights.length < 6) {
-        const pt = new THREE.PointLight(0xffbe6b, 0, 17, 1.45);
-        pt.position.set(lt.x, groundY + 2.65, lt.z);
+        const pt = new THREE.PointLight(0xffc97d, 0, 26, 1.08);
+        pt.position.set(lt.x, groundY + 3.0, lt.z);
         root.add(pt);
         lampPointLights.push(pt);
       }
@@ -866,9 +866,9 @@ export function buildExteriorWorld(
     }
 
     for (const mat of lampBulbMats) {
-      mat.emissiveIntensity = 0.2 + clampedNight * 5.8;
+      mat.emissiveIntensity = 0.2 + clampedNight * 1.35;
     }
-    const ptIntensity = nightSq * 8.2;
+    const ptIntensity = nightSq * 9.5;
     for (const pt of lampPointLights) {
       pt.intensity = ptIntensity;
     }

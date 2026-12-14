@@ -306,20 +306,20 @@ function createPlayerRig(
   const drinkGroup = new THREE.Group();
   const drinkBodyMat = new THREE.MeshStandardMaterial({
     color: 0xfacc15,
-    roughness: 0.25,
-    metalness: 0.55,
+    roughness: 0.28,
+    metalness: 0.52,
   });
   const drinkCan = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.052, 0.048, 0.16, 12),
+    new THREE.CylinderGeometry(0.026, 0.024, 0.105, 12),
     drinkBodyMat,
   );
   const drinkRim = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.054, 0.054, 0.02, 12),
-    new THREE.MeshStandardMaterial({ color: 0xe4e4e7, metalness: 0.85, roughness: 0.2 }),
+    new THREE.CylinderGeometry(0.025, 0.025, 0.012, 12),
+    new THREE.MeshStandardMaterial({ color: 0xe4e4e7, metalness: 0.85, roughness: 0.22 }),
   );
-  drinkRim.position.y = 0.082;
+  drinkRim.position.y = 0.056;
   drinkGroup.add(drinkCan, drinkRim);
-  drinkGroup.position.set(0.02, -0.44, 0.14);
+  drinkGroup.position.set(0.014, -0.562, 0.068);
   drinkGroup.visible = false;
 
   const glb = cloneModel("player", { cloneMaterials: true });
@@ -1822,7 +1822,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x1b332d);
-    const fog = new THREE.FogExp2(0x1b332d, 0.0042);
+    const fog = new THREE.Fog(0x1b332d, 56, 145);
     scene.fog = fog;
     sceneRef.current = scene;
 
@@ -2282,6 +2282,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const hemiGroundDay = new THREE.Color(0x2d3b29);
     const hemiGroundNight = new THREE.Color(0x03060c);
     const tmpColor = new THREE.Color();
+    const sunDirVec = new THREE.Vector3();
 
     let frameId = 0;
     let prevTime = performance.now();
@@ -2343,7 +2344,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         scene.background.copy(tmpColor);
       }
       fog.color.copy(tmpColor);
-      fog.density = 0.0044 + duskFactor * 0.0042 + nightFactor * 0.0095 + rainFactor * 0.0092;
+      fog.near = 58 - rainFactor * 26 - nightFactor * 6;
+      fog.far = 148 - rainFactor * 52 - nightFactor * 18;
 
       sun.color
         .copy(sunMoon)
@@ -2356,28 +2358,35 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       hemi.color.copy(hemiSkyNight).lerp(hemiSkyDay, dayFactor).lerp(hemiSkyRain, rainFactor * 0.55);
       hemi.groundColor.copy(hemiGroundNight).lerp(hemiGroundDay, dayFactor);
-      hemi.intensity = 0.055 + dayFactor * 0.39 * (1 - rainFactor * 0.25);
-      rim.intensity = 0.14 + dayFactor * 0.28 + duskFactor * 0.26 + nightFactor * 0.28;
+      hemi.intensity = 0.065 + dayFactor * 0.42 * (1 - rainFactor * 0.22);
+      rim.intensity = 0.14 + dayFactor * 0.28 + duskFactor * 0.26 + nightFactor * 0.26;
       scene.environmentIntensity = 0.12 + dayFactor * 0.56 * (1 - rainFactor * 0.22) + duskFactor * 0.18;
-      atmosphere.apply({ dayFactor, nightFactor, duskFactor, rainFactor });
 
       const camXForSun = cameraTargetRef.current.x;
       const camZForSun = cameraTargetRef.current.z;
       const sunAz = mode === "dusk" ? 0.55 : mode === "night" ? 2.42 : mode === "day" ? -0.82 : cyclePhase - 0.82;
       const sunEl =
         mode === "dusk"
-          ? 9.5
+          ? 10
           : mode === "night"
             ? 19
-            : 9.5 + dayFactor * 14 + nightFactor * 9;
+            : 10 + dayFactor * 14 + nightFactor * 9;
       const orbitR = 34;
-      sun.position.set(
-        camXForSun + Math.cos(sunAz) * orbitR,
-        sunEl,
-        camZForSun + Math.sin(sunAz) * orbitR,
-      );
+      const sunOX = Math.cos(sunAz) * orbitR;
+      const sunOZ = Math.sin(sunAz) * orbitR;
+      sun.position.set(camXForSun + sunOX, sunEl, camZForSun + sunOZ);
       sun.target.position.set(camXForSun, 0, camZForSun);
       sun.target.updateMatrixWorld();
+      sunDirVec.set(sunOX, sunEl, sunOZ).normalize();
+      atmosphere.apply({
+        dayFactor,
+        nightFactor,
+        duskFactor,
+        rainFactor,
+        sunDir: sunDirVec,
+        centerX: camXForSun,
+        centerZ: camZForSun,
+      });
 
       const movedShadowDist = Math.hypot(
         camXForSun - lastShadowCenterRef.current.x,
@@ -3029,14 +3038,19 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         rig.wasDrinking = isDrinking;
         if (isDrinking && rig.leftArm) {
-          rig.leftArm.rotation.x = -1.92;
-          rig.leftArm.rotation.z = 0.34;
-          rig.headPivot.rotation.x = -0.24;
+          rig.leftArm.rotation.x = -1.78;
+          rig.leftArm.rotation.z = 0.36;
+          rig.drinkGroup.rotation.x = 1.32;
+          rig.drinkGroup.rotation.z = -0.25;
+          rig.headPivot.rotation.x = -0.2;
         } else if (heldDrink && rig.leftArm && !shouting) {
-          rig.leftArm.rotation.x = -0.78;
+          rig.leftArm.rotation.x = -0.68;
           rig.leftArm.rotation.z = 0.08;
+          rig.drinkGroup.rotation.x = 0.68;
+          rig.drinkGroup.rotation.z = -0.08;
         } else if (rig.leftArm) {
           rig.leftArm.rotation.z = 0;
+          rig.drinkGroup.rotation.set(0, 0, 0);
         }
 
         if (rig.pttRing.visible || (isSelf && isSelfTalking)) {
