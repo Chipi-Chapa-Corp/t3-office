@@ -97,6 +97,7 @@ function pickVoiceForLanguage(voices: readonly string[], language: string): stri
     const partial = voices.find((v) => /russian/i.test(v));
     if (partial) return partial;
   }
+  if (voices.includes("M4")) return "M4";
   return voices[0]!;
 }
 

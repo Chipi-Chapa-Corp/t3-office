@@ -332,5 +332,71 @@ describe("T3VoiceClient synthesis and custom-word STT", () => {
     const parsed = JSON.parse(capturedBody) as { voice: string; language: string };
     expect(parsed.language).toBe("ru");
     expect(parsed.voice).toBe("Russian");
+
+    let supertonicBody = "";
+    const supertonicTransport: T3Transport = {
+      async request(method, path, _headers, body) {
+        if (method === "GET" && path === "/api/voice/status") {
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(JSON.stringify({ supported: true, state: "ready" })),
+          };
+        }
+        if (method === "GET" && path === "/api/voice/cloud/keys") {
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(JSON.stringify({})),
+          };
+        }
+        if (method === "GET" && path === "/api/voice/synthesis/local/models") {
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(
+              JSON.stringify({
+                defaultModel: "kokoro-82m",
+                models: [
+                  {
+                    id: "supertonic-3",
+                    voices: ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"],
+                    languages: ["en", "ru"],
+                    install: { state: "installed" },
+                    recommended: false,
+                  },
+                ],
+              }),
+            ),
+          };
+        }
+        if (method === "POST" && path === "/api/voice/synthesis/local/stream") {
+          supertonicBody = body ? new TextDecoder().decode(body) : "";
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(JSON.stringify({ token: "st-tok" })),
+          };
+        }
+        if (method === "GET" && path === "/api/voice/synthesis/audio?token=st-tok") {
+          return {
+            status: 200,
+            headers: { "content-type": "audio/mpeg" },
+            body: new Uint8Array([0x49, 0x44, 0x33]),
+          };
+        }
+        return { status: 404, headers: { "content-type": "text/plain" }, body: new Uint8Array() };
+      },
+      async openWebSocket(): Promise<T3SocketHandle> {
+        throw new Error("not used");
+      },
+    };
+
+    const stClient = new T3VoiceClient(supertonicTransport);
+    await stClient.synthesizeSpeechAudio("Готово, приём!");
+    const stParsed = JSON.parse(supertonicBody) as { model: string; voice: string; language: string };
+    expect(stParsed.model).toBe("supertonic-3");
+    expect(stParsed.voice).toBe("M4");
+    expect(stParsed.language).toBe("ru");
   });
 });

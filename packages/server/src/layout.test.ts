@@ -817,4 +817,93 @@ describe("buildOfficeLayout & spatial proximity", () => {
       expect(patioItem.x).toBeLessThan(layout.newRoomDoor.rect.x + layout.newRoomDoor.rect.w);
     }
   });
+
+  it("prevents cumulative furniture drift and hallway clumping across 100 reshuffles and host disconnects", () => {
+    const makeSub = (tid: string, idx: number) => ({
+      id: `${tid}-s${idx}`,
+      parentThreadId: tid,
+      childThreadId: `${tid}-c${idx}`,
+      title: `Worker ${idx}`,
+      role: "Worker",
+      status: "running" as const,
+      provider: "claude" as const,
+      writable: true,
+      lastActivity: null,
+    });
+
+    const registry = new HostRegistry(null);
+    const baseThreads: T3ThreadSummary[] = [
+      { ...sampleThreads[0]!, id: "r1", hostId: "host-a", subagents: [] },
+      { ...sampleThreads[1]!, id: "r2", hostId: "host-b", subagents: [] },
+      { ...sampleThreads[0]!, id: "r3", hostId: "host-a", subagents: [] },
+      { ...sampleThreads[1]!, id: "r4", hostId: "host-b", subagents: [] },
+      { ...sampleThreads[0]!, id: "r5", hostId: "host-a", subagents: [] },
+    ];
+    let visibleThreads: T3ThreadSummary[] = [...baseThreads];
+    const slots = new Map<string, number>();
+    const hostsAdapter = {
+      getVisibleThreads: () => visibleThreads,
+      getHostSummaries: () => [],
+      getUnlockedKeys: () => new Set<string>(),
+      getRoomSlots: () => slots,
+      setRoomSlot: (key: string, slot: number) => {
+        slots.set(key, slot);
+      },
+    } as unknown as HostRegistry;
+
+    const office = new OfficeState(hostsAdapter);
+    const rebuild = () =>
+      office.rebuildLayout(
+        (prev, next) => registry.reanchorFurnitureForLayoutShift(prev, next),
+        registry.getMinHallwayWidth(),
+      );
+
+    const layout0 = rebuild();
+    const r1 = layout0.rooms.find((r) => r.threadId === "r1")!;
+    const h0 = layout0.hallwayRect;
+
+    const wallShelf = registry.placeFurniture("bookshelf", r1.rect.x + 30, r1.rect.y + r1.rect.h - 24, 0, layout0);
+    const centerPlant = registry.placeFurniture("plant", r1.rect.x + 210, r1.rect.y + 200, 0, layout0);
+    const farSofa = registry.placeFurniture("sofa", h0.x + 1320, h0.y + 26, 0, layout0);
+    const slotRow = Array.from({ length: 6 }, (_, i) =>
+      registry.placeFurniture("slot_machine", h0.x + 482 + i * 24, h0.y + 17, 0, layout0),
+    );
+
+    const initialPositions = new Map<string, { x: number; y: number }>();
+    for (const item of [wallShelf, centerPlant, farSofa, ...slotRow]) {
+      initialPositions.set(item.id, { x: item.x, y: item.y });
+    }
+
+    for (let cycle = 0; cycle < 100; cycle += 1) {
+      if (cycle % 15 === 0) {
+        visibleThreads = [];
+      } else if (cycle % 7 === 0) {
+        visibleThreads = [baseThreads[0]!];
+      } else {
+        const subCount = (cycle * 3) % 10;
+        visibleThreads = baseThreads.map((t, idx) =>
+          idx === 0 ? { ...t, subagents: Array.from({ length: subCount }, (_, s) => makeSub(t.id, s)) } : t,
+        );
+      }
+      const curLayout = rebuild();
+      const sofaNow = registry.getFurnitureById(farSofa.id)!;
+      expect(sofaNow.x).toBeGreaterThan(1000);
+      expect(curLayout.hallwayRect.x + curLayout.hallwayRect.w).toBeGreaterThan(sofaNow.x);
+      if (cycle % 15 === 0 || cycle % 7 === 0) {
+        expect(sofaNow.x).toBe(initialPositions.get(farSofa.id)!.x);
+        expect(sofaNow.y).toBe(initialPositions.get(farSofa.id)!.y);
+      }
+    }
+
+    visibleThreads = [...baseThreads];
+    const finalLayout = rebuild();
+    const finalR1 = finalLayout.rooms.find((r) => r.threadId === "r1")!;
+    expect(finalR1.rect).toEqual(r1.rect);
+
+    for (const [id, orig] of initialPositions) {
+      const now = registry.getFurnitureById(id)!;
+      expect(now.x).toBe(orig.x);
+      expect(now.y).toBe(orig.y);
+    }
+  });
 });

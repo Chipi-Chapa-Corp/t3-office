@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import {
   getFurnitureHalfExtents,
   getVakhterBoothRect,
+  type FurnitureAnchor,
   type FurnitureKind,
   type OfficeLayout,
   type OfficeRoom,
@@ -25,6 +26,11 @@ import type {
   PersistedDirectHost,
   PersistedPinnedThread,
 } from "./hostStore.ts";
+import {
+  HALLWAY_BAND_HEIGHT,
+  HALLWAY_ORIGIN_X,
+  HALLWAY_ORIGIN_Y,
+} from "./layout.ts";
 
 const SERVER_FURNITURE_FOOTPRINTS: Record<
   FurnitureKind,
@@ -93,51 +99,127 @@ function hallwayObstacleRects(layout: OfficeLayout): Rect[] {
   const obstacles: Rect[] = [];
   const booth = getVakhterBoothRect(h);
   obstacles.push({
-    x: booth.x - 6,
-    y: booth.y - 6,
-    w: booth.w + 12,
-    h: booth.h + 12,
+    x: booth.x - 2,
+    y: booth.y - 2,
+    w: booth.w + 4,
+    h: booth.h + 6,
   });
   for (const room of layout.rooms) {
     const dr = room.doorRect;
     const doorOnBottom = dr.y > room.rect.y + room.rect.h / 2;
     obstacles.push({
-      x: dr.x - 16,
-      y: doorOnBottom ? h.y : h.y + h.h - 48,
-      w: dr.w + 32,
-      h: 48,
+      x: dr.x,
+      y: doorOnBottom ? h.y : h.y + h.h - 28,
+      w: dr.w,
+      h: 28,
     });
   }
   obstacles.push({
-    x: h.x + h.w / 2 - 48,
-    y: h.y + h.h - 42,
-    w: 96,
-    h: 48,
+    x: h.x + h.w / 2 - 44,
+    y: h.y + h.h - 28,
+    w: 88,
+    h: 28,
   });
   return obstacles;
 }
 
-function roomZonesUnchanged(
-  prevRoom: OfficeRoom,
-  nextRoom: OfficeRoom,
-  prevZones: readonly OfficeZone[],
-  nextZones: readonly OfficeZone[],
-): boolean {
-  if (prevZones.length !== nextZones.length) return false;
-  const nextById = new Map(nextZones.map((z) => [z.id, z]));
-  for (const pz of prevZones) {
-    const nz = nextById.get(pz.id);
-    if (!nz) return false;
-    if (
-      pz.rect.x - prevRoom.rect.x !== nz.rect.x - nextRoom.rect.x ||
-      pz.rect.y - prevRoom.rect.y !== nz.rect.y - nextRoom.rect.y ||
-      pz.rect.w !== nz.rect.w ||
-      pz.rect.h !== nz.rect.h
-    ) {
-      return false;
+const WALL_SNAP_PX = 56;
+
+function captureRoomAnchor(x: number, y: number, room: OfficeRoom): Extract<FurnitureAnchor, { area: "room" }> {
+  const r = room.rect;
+  const dxLeft = x - r.x;
+  const dxRight = r.x + r.w - x;
+  const dyTop = y - r.y;
+  const dyBottom = r.y + r.h - y;
+
+  let edgeX: "left" | "right" | undefined;
+  let offsetX: number | undefined;
+  if (dxLeft <= WALL_SNAP_PX && dxLeft <= dxRight) {
+    edgeX = "left";
+    offsetX = Math.round(dxLeft);
+  } else if (dxRight <= WALL_SNAP_PX) {
+    edgeX = "right";
+    offsetX = Math.round(dxRight);
+  }
+
+  let edgeY: "top" | "bottom" | undefined;
+  let offsetY: number | undefined;
+  if (dyTop <= WALL_SNAP_PX && dyTop <= dyBottom) {
+    edgeY = "top";
+    offsetY = Math.round(dyTop);
+  } else if (dyBottom <= WALL_SNAP_PX) {
+    edgeY = "bottom";
+    offsetY = Math.round(dyBottom);
+  }
+
+  return {
+    area: "room",
+    roomId: room.id,
+    rx: (x - r.x) / Math.max(1, r.w),
+    ry: (y - r.y) / Math.max(1, r.h),
+    ...(edgeX !== undefined ? { edgeX, offsetX } : {}),
+    ...(edgeY !== undefined ? { edgeY, offsetY } : {}),
+  };
+}
+
+function captureFurnitureAnchor(
+  x: number,
+  y: number,
+  layout: OfficeLayout,
+): FurnitureAnchor | undefined {
+  for (const room of layout.rooms) {
+    const r = room.rect;
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+      return captureRoomAnchor(x, y, room);
     }
   }
-  return true;
+  const h = layout.hallwayRect;
+  if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) {
+    return {
+      area: "hallway",
+      ox: Math.round(x - h.x),
+      oy: Math.round(y - h.y),
+    };
+  }
+  const d = layout.newRoomDoor.rect;
+  if (x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h) {
+    return {
+      area: "patio",
+      rx: (x - d.x) / Math.max(1, d.w),
+      ry: (y - d.y) / Math.max(1, d.h),
+    };
+  }
+  if (x >= h.x && y >= h.y && y <= h.y + h.h) {
+    return {
+      area: "hallway",
+      ox: Math.round(x - h.x),
+      oy: Math.round(y - h.y),
+    };
+  }
+  return undefined;
+}
+
+function resolveRoomAnchorHome(
+  anchor: Extract<FurnitureAnchor, { area: "room" }>,
+  room: OfficeRoom,
+): { readonly x: number; readonly y: number } {
+  const r = room.rect;
+  const rawX =
+    anchor.edgeX === "left" && anchor.offsetX !== undefined
+      ? r.x + anchor.offsetX
+      : anchor.edgeX === "right" && anchor.offsetX !== undefined
+        ? r.x + r.w - anchor.offsetX
+        : r.x + anchor.rx * r.w;
+  const rawY =
+    anchor.edgeY === "top" && anchor.offsetY !== undefined
+      ? r.y + anchor.offsetY
+      : anchor.edgeY === "bottom" && anchor.offsetY !== undefined
+        ? r.y + r.h - anchor.offsetY
+        : r.y + anchor.ry * r.h;
+  return {
+    x: Math.round(rawX),
+    y: Math.round(rawY),
+  };
 }
 
 function isBoxClearInRect(
@@ -399,6 +481,26 @@ export class HostRegistry {
     return Array.from(this.#furniture.values());
   }
 
+  getMinHallwayWidth(): number {
+    let minWidth = 0;
+    for (const item of this.#furniture.values()) {
+      const { hw } = getFurnitureHalfExtents(item.kind, item.rotation);
+      if (item.anchor?.area === "hallway") {
+        const right = item.anchor.ox + hw + 24;
+        if (right > minWidth) minWidth = right;
+      } else if (
+        !item.anchor &&
+        item.x >= HALLWAY_ORIGIN_X &&
+        item.y >= HALLWAY_ORIGIN_Y &&
+        item.y <= HALLWAY_ORIGIN_Y + HALLWAY_BAND_HEIGHT
+      ) {
+        const right = item.x - HALLWAY_ORIGIN_X + hw + 24;
+        if (right > minWidth) minWidth = right;
+      }
+    }
+    return Math.ceil(minWidth);
+  }
+
   getFurnitureById(id: string): PlacedFurniture | null {
     return this.#furniture.get(id) ?? null;
   }
@@ -525,6 +627,7 @@ export class HostRegistry {
         y: cy,
         rotation: entry.rotation,
         lit: true,
+        anchor: captureRoomAnchor(cx, cy, room),
       };
       this.#furniture.set(item.id, item);
       created.push(item);
@@ -536,14 +639,24 @@ export class HostRegistry {
     return created;
   }
 
-  placeFurniture(kind: FurnitureKind, x: number, y: number, rotation: number): PlacedFurniture {
+  placeFurniture(
+    kind: FurnitureKind,
+    x: number,
+    y: number,
+    rotation: number,
+    layout?: OfficeLayout,
+  ): PlacedFurniture {
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    const anchor = layout && layout.rooms.length > 0 ? captureFurnitureAnchor(rx, ry, layout) : undefined;
     const item: PlacedFurniture = {
       id: `furn-${crypto.randomBytes(4).toString("hex")}`,
       kind,
-      x: Math.round(x),
-      y: Math.round(y),
+      x: rx,
+      y: ry,
       rotation,
       lit: true,
+      ...(anchor ? { anchor } : {}),
     };
     this.#furniture.set(item.id, item);
     this.#persist();
@@ -572,19 +685,25 @@ export class HostRegistry {
     nextLayout: OfficeLayout,
   ): Map<string, { readonly dx: number; readonly dy: number }> {
     const shifts = new Map<string, { readonly dx: number; readonly dy: number }>();
-    if (prevLayout.rooms.length === 0 || this.#furniture.size === 0) return shifts;
+    if (this.#furniture.size === 0) return shifts;
+
+    let anchorsChanged = false;
+    if (nextLayout.rooms.length > 0 || prevLayout.rooms.length > 0) {
+      const anchorSource = prevLayout.rooms.length > 0 ? prevLayout : nextLayout;
+      for (const [id, item] of this.#furniture) {
+        if (!item.anchor) {
+          const captured =
+            captureFurnitureAnchor(item.x, item.y, anchorSource) ??
+            (anchorSource !== nextLayout ? captureFurnitureAnchor(item.x, item.y, nextLayout) : undefined);
+          if (captured) {
+            this.#furniture.set(id, { ...item, anchor: captured });
+            anchorsChanged = true;
+          }
+        }
+      }
+    }
 
     const nextRoomById = new Map(nextLayout.rooms.map((r) => [r.id, r]));
-    const prevZonesByRoomId = new Map<string, OfficeZone[]>();
-    for (const z of prevLayout.zones) {
-      if (!z.roomId) continue;
-      let list = prevZonesByRoomId.get(z.roomId);
-      if (!list) {
-        list = [];
-        prevZonesByRoomId.set(z.roomId, list);
-      }
-      list.push(z);
-    }
     const nextZonesByRoomId = new Map<string, OfficeZone[]>();
     for (const z of nextLayout.zones) {
       if (!z.roomId) continue;
@@ -599,38 +718,19 @@ export class HostRegistry {
     const roomItemsById = new Map<string, PlacedFurniture[]>();
     const hallwayItems: PlacedFurniture[] = [];
     const patioItems: PlacedFurniture[] = [];
-    const ph = prevLayout.hallwayRect;
-    const pd = prevLayout.newRoomDoor.rect;
 
     for (const item of this.#furniture.values()) {
-      let matchedRoomId: string | null = null;
-      for (const prevRoom of prevLayout.rooms) {
-        const r = prevRoom.rect;
-        if (item.x >= r.x && item.x <= r.x + r.w && item.y >= r.y && item.y <= r.y + r.h) {
-          matchedRoomId = prevRoom.id;
-          break;
-        }
-      }
-      if (matchedRoomId) {
-        let list = roomItemsById.get(matchedRoomId);
+      if (!item.anchor) continue;
+      if (item.anchor.area === "room") {
+        let list = roomItemsById.get(item.anchor.roomId);
         if (!list) {
           list = [];
-          roomItemsById.set(matchedRoomId, list);
+          roomItemsById.set(item.anchor.roomId, list);
         }
         list.push(item);
-      } else if (
-        item.x >= ph.x &&
-        item.x <= ph.x + ph.w &&
-        item.y >= ph.y &&
-        item.y <= ph.y + ph.h
-      ) {
+      } else if (item.anchor.area === "hallway") {
         hallwayItems.push(item);
-      } else if (
-        item.x >= pd.x &&
-        item.x <= pd.x + pd.w &&
-        item.y >= pd.y &&
-        item.y <= pd.y + pd.h
-      ) {
+      } else {
         patioItems.push(item);
       }
     }
@@ -642,33 +742,12 @@ export class HostRegistry {
       }
     };
 
-    for (const prevRoom of prevLayout.rooms) {
-      const items = roomItemsById.get(prevRoom.id);
+    for (const nextRoom of nextLayout.rooms) {
+      const items = roomItemsById.get(nextRoom.id);
       if (!items || items.length === 0) continue;
-      const nextRoom = nextRoomById.get(prevRoom.id);
-      if (!nextRoom) continue;
 
-      const r = prevRoom.rect;
       const nr = nextRoom.rect;
-      const rectSame = nr.x === r.x && nr.y === r.y && nr.w === r.w && nr.h === r.h;
-      const sizeSame = nr.w === r.w && nr.h === r.h;
-      const prevZones = prevZonesByRoomId.get(prevRoom.id) ?? [];
       const nextZones = nextZonesByRoomId.get(nextRoom.id) ?? [];
-      const zonesSame = roomZonesUnchanged(prevRoom, nextRoom, prevZones, nextZones);
-
-      if (rectSame && zonesSame) {
-        continue;
-      }
-
-      if (sizeSame && zonesSame) {
-        const dx = nr.x - r.x;
-        const dy = nr.y - r.y;
-        for (const item of items) {
-          applyShift(item, Math.round(item.x + dx), Math.round(item.y + dy));
-        }
-        continue;
-      }
-
       const zoneRects = nextZones.map((z) => z.rect);
       const doorObstacles = [roomDoorClearanceRect(nextRoom)];
       const placedBoxes: Rect[] = [];
@@ -681,30 +760,25 @@ export class HostRegistry {
       }> = [];
 
       for (const item of items) {
+        const anchor = item.anchor;
+        if (!anchor || anchor.area !== "room") continue;
         const { hw, hh } = getFurnitureHalfExtents(item.kind, item.rotation);
-        const tx = sizeSame
-          ? Math.round(item.x + (nr.x - r.x))
-          : Math.round(nr.x + ((item.x - r.x) / Math.max(1, r.w)) * nr.w);
-        const ty = sizeSame
-          ? Math.round(item.y + (nr.y - r.y))
-          : Math.round(nr.y + ((item.y - r.y) / Math.max(1, r.h)) * nr.h);
-        const box = makeItemBox(tx, ty, hw, hh);
-        const zonePad = sizeSame ? 4 : 6;
-        const hitsZone = zoneRects.some((zr) => rectsIntersect(box, zr, zonePad));
+        const home = resolveRoomAnchorHome(anchor, nextRoom);
+        const box = makeItemBox(home.x, home.y, hw, hh);
+        const hitsZone = zoneRects.some((zr) => rectsIntersect(box, zr, 4));
         const hitsDoor = doorObstacles.some((dr) => rectsIntersect(box, dr, 0));
-        const hitsPlaced = placedBoxes.some((pb) => rectsIntersect(box, pb, 4));
-        const outOfWalls = sizeSame
-          ? tx < nr.x + 4 || tx > nr.x + nr.w - 4 || ty < nr.y + 4 || ty > nr.y + nr.h - 4
-          : tx - hw < nr.x + 6 ||
-            tx + hw > nr.x + nr.w - 6 ||
-            ty - hh < nr.y + 6 ||
-            ty + hh > nr.y + nr.h - 6;
+        const hitsPlaced = placedBoxes.some((pb) => rectsIntersect(box, pb, 0));
+        const outOfWalls =
+          home.x - hw < nr.x + 4 ||
+          home.x + hw > nr.x + nr.w - 4 ||
+          home.y - hh < nr.y + 4 ||
+          home.y + hh > nr.y + nr.h - 4;
 
         if (!hitsZone && !hitsDoor && !hitsPlaced && !outOfWalls) {
           placedBoxes.push(box);
-          applyShift(item, tx, ty);
+          applyShift(item, home.x, home.y);
         } else {
-          blockedEntries.push({ item, tx, ty, hw, hh });
+          blockedEntries.push({ item, tx: home.x, ty: home.y, hw, hh });
         }
       }
 
@@ -726,9 +800,6 @@ export class HostRegistry {
 
     if (hallwayItems.length > 0) {
       const nh = nextLayout.hallwayRect;
-      const hallDx = nh.x - ph.x;
-      const hallDy = nh.y - ph.y;
-      const prevHallObstacles = hallwayObstacleRects(prevLayout);
       const nextHallObstacles = hallwayObstacleRects(nextLayout);
       const hallPlaced: Rect[] = [];
       const hallBlocked: Array<{
@@ -740,22 +811,21 @@ export class HostRegistry {
       }> = [];
 
       for (const item of hallwayItems) {
+        const anchor = item.anchor;
+        if (!anchor || anchor.area !== "hallway") continue;
         const { hw, hh } = getFurnitureHalfExtents(item.kind, item.rotation);
-        const tx = Math.round(item.x + hallDx);
-        const ty = Math.round(item.y + hallDy);
-        const prevBox = makeItemBox(item.x, item.y, hw, hh);
+        const tx = Math.round(nh.x + anchor.ox);
+        const ty = Math.round(nh.y + anchor.oy);
         const nextBox = makeItemBox(tx, ty, hw, hh);
         const outOfHall =
-          tx - hw < nh.x + 4 ||
-          tx + hw > nh.x + nh.w - 4 ||
-          ty - hh < nh.y + 4 ||
-          ty + hh > nh.y + nh.h - 4;
-        const wasBlockedBefore = prevHallObstacles.some((obs) => rectsIntersect(prevBox, obs, 0));
-        const blockedNow = nextHallObstacles.some((obs) => rectsIntersect(nextBox, obs, 0));
-        const newlyBlocked = blockedNow && !wasBlockedBefore;
-        const hitsPlaced = hallPlaced.some((pb) => rectsIntersect(nextBox, pb, 4));
+          tx - hw < nh.x + 2 ||
+          tx + hw > nh.x + nh.w - 2 ||
+          ty - hh < nh.y + 2 ||
+          ty + hh > nh.y + nh.h - 2;
+        const blockedByObstacle = nextHallObstacles.some((obs) => rectsIntersect(nextBox, obs, 0));
+        const hitsPlaced = hallPlaced.some((pb) => rectsIntersect(nextBox, pb, 0));
 
-        if (!outOfHall && !newlyBlocked && !hitsPlaced) {
+        if (!outOfHall && !blockedByObstacle && !hitsPlaced) {
           hallPlaced.push(nextBox);
           applyShift(item, tx, ty);
         } else {
@@ -781,55 +851,49 @@ export class HostRegistry {
 
     if (patioItems.length > 0) {
       const nd = nextLayout.newRoomDoor.rect;
-      const doorDx = nd.x - pd.x;
-      const doorDy = nd.y - pd.y;
-      if (doorDx !== 0 || doorDy !== 0 || nd.w !== pd.w || nd.h !== pd.h) {
-        const patioPlaced: Rect[] = [];
-        const patioBlocked: Array<{
-          readonly item: PlacedFurniture;
-          readonly tx: number;
-          readonly ty: number;
-          readonly hw: number;
-          readonly hh: number;
-        }> = [];
-        for (const item of patioItems) {
-          const { hw, hh } = getFurnitureHalfExtents(item.kind, item.rotation);
-          const tx =
-            nd.w === pd.w
-              ? Math.round(item.x + doorDx)
-              : Math.round(nd.x + ((item.x - pd.x) / Math.max(1, pd.w)) * nd.w);
-          const ty =
-            nd.h === pd.h
-              ? Math.round(item.y + doorDy)
-              : Math.round(nd.y + ((item.y - pd.y) / Math.max(1, pd.h)) * nd.h);
-          const box = makeItemBox(tx, ty, hw, hh);
-          const outOfPatio =
-            tx < nd.x + 6 || tx > nd.x + nd.w - 6 || ty < nd.y + 6 || ty > nd.y + nd.h - 6;
-          if (!outOfPatio && !patioPlaced.some((pb) => rectsIntersect(box, pb, 4))) {
-            patioPlaced.push(box);
-            applyShift(item, tx, ty);
-          } else {
-            patioBlocked.push({ item, tx, ty, hw, hh });
-          }
+      const patioPlaced: Rect[] = [];
+      const patioBlocked: Array<{
+        readonly item: PlacedFurniture;
+        readonly tx: number;
+        readonly ty: number;
+        readonly hw: number;
+        readonly hh: number;
+      }> = [];
+
+      for (const item of patioItems) {
+        const anchor = item.anchor;
+        if (!anchor || anchor.area !== "patio") continue;
+        const { hw, hh } = getFurnitureHalfExtents(item.kind, item.rotation);
+        const tx = Math.round(nd.x + anchor.rx * nd.w);
+        const ty = Math.round(nd.y + anchor.ry * nd.h);
+        const box = makeItemBox(tx, ty, hw, hh);
+        const outOfPatio =
+          tx < nd.x + 6 || tx > nd.x + nd.w - 6 || ty < nd.y + 6 || ty > nd.y + nd.h - 6;
+        if (!outOfPatio && !patioPlaced.some((pb) => rectsIntersect(box, pb, 0))) {
+          patioPlaced.push(box);
+          applyShift(item, tx, ty);
+        } else {
+          patioBlocked.push({ item, tx, ty, hw, hh });
         }
-        for (const entry of patioBlocked) {
-          const free = findNearestFreeSpot(
-            entry.tx,
-            entry.ty,
-            entry.hw,
-            entry.hh,
-            nd,
-            [],
-            [],
-            patioPlaced,
-          );
-          patioPlaced.push(makeItemBox(free.x, free.y, entry.hw, entry.hh));
-          applyShift(entry.item, free.x, free.y);
-        }
+      }
+
+      for (const entry of patioBlocked) {
+        const free = findNearestFreeSpot(
+          entry.tx,
+          entry.ty,
+          entry.hw,
+          entry.hh,
+          nd,
+          [],
+          [],
+          patioPlaced,
+        );
+        patioPlaced.push(makeItemBox(free.x, free.y, entry.hw, entry.hh));
+        applyShift(entry.item, free.x, free.y);
       }
     }
 
-    if (shifts.size > 0) {
+    if (shifts.size > 0 || anchorsChanged) {
       this.#persist();
     }
     return shifts;

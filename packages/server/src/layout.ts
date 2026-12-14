@@ -22,6 +22,10 @@ const HALLWAY_GAP = 24;
 const FIXED_HALLWAY_Y = 2000;
 const DOOR_WIDTH = 90;
 
+export const HALLWAY_ORIGIN_X = MARGIN_X;
+export const HALLWAY_ORIGIN_Y = FIXED_HALLWAY_Y;
+export const HALLWAY_BAND_HEIGHT = HALLWAY_HEIGHT;
+
 const ACCENT_PALETTE = [
   "#38bdf8",
   "#a78bfa",
@@ -124,6 +128,7 @@ export function buildOfficeLayout(
   slotByThreadKey?: ReadonlyMap<string, number>,
   hostMetaById?: ReadonlyMap<string, HostRoomMeta>,
   unlockedThreadKeys?: ReadonlySet<string>,
+  minHallwayWidth?: number,
 ): OfficeLayout {
   const plans = threads.map((thread, index) =>
     sizeRoom(thread, index, slotByThreadKey?.get(`${thread.hostId}:${thread.id}`)),
@@ -263,6 +268,7 @@ export function buildOfficeLayout(
 
   const maxRowRight = Math.max(
     MARGIN_X + MIN_ROOM_WIDTH * 2 + ROOM_GAP_X,
+    MARGIN_X + Math.max(0, Math.ceil(minHallwayWidth ?? 0)),
     topCursorX - ROOM_GAP_X,
     bottomCursorX - ROOM_GAP_X,
   );

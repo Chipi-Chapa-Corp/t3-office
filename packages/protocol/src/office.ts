@@ -318,6 +318,30 @@ export function getFurnitureHalfExtents(
   };
 }
 
+export const FurnitureAnchorSchema = z.discriminatedUnion("area", [
+  z.object({
+    area: z.literal("room"),
+    roomId: z.string(),
+    rx: z.number(),
+    ry: z.number(),
+    edgeX: z.enum(["left", "right"]).optional(),
+    edgeY: z.enum(["top", "bottom"]).optional(),
+    offsetX: z.number().optional(),
+    offsetY: z.number().optional(),
+  }),
+  z.object({
+    area: z.literal("hallway"),
+    ox: z.number(),
+    oy: z.number(),
+  }),
+  z.object({
+    area: z.literal("patio"),
+    rx: z.number(),
+    ry: z.number(),
+  }),
+]);
+export type FurnitureAnchor = z.infer<typeof FurnitureAnchorSchema>;
+
 export const PlacedFurnitureSchema = z.object({
   id: z.string(),
   kind: FurnitureKindSchema,
@@ -325,6 +349,7 @@ export const PlacedFurnitureSchema = z.object({
   y: z.number(),
   rotation: z.number(),
   lit: z.boolean().default(true),
+  anchor: FurnitureAnchorSchema.optional(),
 });
 export type PlacedFurniture = z.infer<typeof PlacedFurnitureSchema>;
 

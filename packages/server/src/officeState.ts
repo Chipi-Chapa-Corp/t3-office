@@ -50,6 +50,7 @@ export class OfficeState {
       prevLayout: OfficeLayout,
       nextLayout: OfficeLayout,
     ) => ReadonlyMap<string, { readonly dx: number; readonly dy: number }>,
+    minHallwayWidth?: number,
   ): OfficeLayout {
     const prevLayout = this.#layout;
     const rawThreads = this.#hosts.getVisibleThreads();
@@ -100,6 +101,7 @@ export class OfficeState {
       this.#slotByThreadKey,
       hostMetaById,
       this.#hosts.getUnlockedKeys(),
+      minHallwayWidth,
     );
     const furnitureShifts = reanchorFurniture
       ? reanchorFurniture(prevLayout, this.#layout)
@@ -108,13 +110,13 @@ export class OfficeState {
     const hallway = this.#layout.hallwayRect;
     for (const avatar of this.#avatars.values()) {
       let shifted = false;
-      if (avatar.sittingOnId && furnitureShifts) {
-        const delta = furnitureShifts.get(avatar.sittingOnId);
+      if (avatar.sittingOnId) {
+        const delta = furnitureShifts?.get(avatar.sittingOnId);
         if (delta) {
           avatar.x = Math.max(24, Math.min(this.#layout.width - 24, Math.round(avatar.x + delta.dx)));
           avatar.y = Math.max(24, Math.min(this.#layout.height - 24, Math.round(avatar.y + delta.dy)));
-          shifted = true;
         }
+        shifted = true;
       }
       if (!shifted) {
         const nextPos = reanchorPointForLayoutShift(

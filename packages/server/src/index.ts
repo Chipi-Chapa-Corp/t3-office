@@ -675,8 +675,9 @@ export async function startOfficeServer(
   const weatherSeed = crypto.randomInt(1, 2_000_000_000);
 
   function syncAll(): void {
-    const layout = office.rebuildLayout((prevLayout, nextLayout) =>
-      hosts.reanchorFurnitureForLayoutShift(prevLayout, nextLayout),
+    const layout = office.rebuildLayout(
+      (prevLayout, nextLayout) => hosts.reanchorFurnitureForLayoutShift(prevLayout, nextLayout),
+      hosts.getMinHallwayWidth(),
     );
     for (const room of layout.rooms) {
       if (room.status === "completed") {
@@ -2202,7 +2203,7 @@ export async function startOfficeServer(
         });
         return;
       }
-      hosts.placeFurniture(msg.kind, msg.x, msg.y, msg.rotation);
+      hosts.placeFurniture(msg.kind, msg.x, msg.y, msg.rotation, office.getLayout());
       broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
       return;
     }
