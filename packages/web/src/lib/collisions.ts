@@ -1,29 +1,33 @@
 import type { FurnitureKind, OfficeLayout, PlacedFurniture, Rect } from "@t3-office/protocol";
 
 export const FURNITURE_FOOTPRINTS: Record<FurnitureKind, { readonly w: number; readonly h: number }> = {
-  sofa: { w: 86, h: 36 },
-  armchair: { w: 38, h: 36 },
-  beanbag: { w: 34, h: 34 },
-  lounge_bench: { w: 72, h: 32 },
-  meeting_table: { w: 76, h: 76 },
-  coffee_table: { w: 50, h: 34 },
-  plant: { w: 28, h: 28 },
-  bookshelf: { w: 48, h: 18 },
-  espresso_bar: { w: 54, h: 28 },
-  arcade: { w: 30, h: 32 },
-  slot_machine: { w: 32, h: 32 },
-  floor_lamp: { w: 20, h: 20 },
-  table_lamp: { w: 22, h: 22 },
-  neon_sign: { w: 26, h: 20 },
-  jukebox: { w: 42, h: 26 },
-  whiteboard: { w: 52, h: 18 },
-  ping_pong: { w: 94, h: 56 },
-  aquarium: { w: 58, h: 26 },
-  fireplace: { w: 54, h: 26 },
-  chess_table: { w: 56, h: 40 },
-  vending_machine: { w: 38, h: 32 },
-  synth_station: { w: 48, h: 26 },
+  sofa: { w: 68, h: 24 },
+  armchair: { w: 26, h: 24 },
+  beanbag: { w: 24, h: 24 },
+  lounge_bench: { w: 52, h: 21 },
+  meeting_table: { w: 48, h: 48 },
+  coffee_table: { w: 36, h: 24 },
+  plant: { w: 20, h: 20 },
+  bookshelf: { w: 36, h: 13 },
+  espresso_bar: { w: 40, h: 20 },
+  arcade: { w: 24, h: 24 },
+  slot_machine: { w: 20, h: 22 },
+  floor_lamp: { w: 10, h: 12 },
+  table_lamp: { w: 14, h: 14 },
+  neon_sign: { w: 18, h: 14 },
+  jukebox: { w: 30, h: 16 },
+  whiteboard: { w: 38, h: 12 },
+  ping_pong: { w: 58, h: 34 },
+  aquarium: { w: 36, h: 16 },
+  fireplace: { w: 34, h: 16 },
+  chess_table: { w: 35, h: 24 },
+  vending_machine: { w: 24, h: 20 },
+  synth_station: { w: 28, h: 15 },
 };
+
+export interface ColliderBox extends Rect {
+  readonly rotation?: number;
+}
 
 export const SITTABLE_FURNITURE: ReadonlySet<FurnitureKind> = new Set([
   "sofa",
@@ -119,8 +123,8 @@ export function pickAvailableSeatSlot(
 export function buildOfficeColliders(
   layout: OfficeLayout,
   furniture: readonly PlacedFurniture[],
-): Rect[] {
-  const boxes: Rect[] = [];
+): ColliderBox[] {
+  const boxes: ColliderBox[] = [];
   const wallT = 10;
 
   for (const room of layout.rooms) {
@@ -227,15 +231,12 @@ export function buildOfficeColliders(
 
   for (const item of furniture) {
     const fp = FURNITURE_FOOTPRINTS[item.kind];
-    const cos = Math.abs(Math.cos(item.rotation));
-    const sin = Math.abs(Math.sin(item.rotation));
-    const w = fp.w * cos + fp.h * sin;
-    const h = fp.w * sin + fp.h * cos;
     boxes.push({
-      x: item.x - w / 2,
-      y: item.y - h / 2,
-      w,
-      h,
+      x: item.x - fp.w / 2,
+      y: item.y - fp.h / 2,
+      w: fp.w,
+      h: fp.h,
+      rotation: item.rotation,
     });
   }
 
@@ -246,20 +247,65 @@ export function resolveCircleCollisions(
   x: number,
   y: number,
   radius: number,
-  colliders: readonly Rect[],
+  colliders: readonly ColliderBox[],
 ): { x: number; y: number } {
   let px = x;
   let py = y;
+  const radiusSq = radius * radius;
 
   for (let pass = 0; pass < 3; pass += 1) {
     for (const box of colliders) {
+      const rotation = box.rotation ?? 0;
+      if (rotation !== 0) {
+        const halfW = box.w / 2;
+        const halfH = box.h / 2;
+        const cx = box.x + halfW;
+        const cy = box.y + halfH;
+        const cos = Math.cos(rotation);
+        const sin = Math.sin(rotation);
+        const wx = px - cx;
+        const wy = py - cy;
+        const lx = wx * cos - wy * sin;
+        const ly = wx * sin + wy * cos;
+        const clampedX = Math.max(-halfW, Math.min(lx, halfW));
+        const clampedY = Math.max(-halfH, Math.min(ly, halfH));
+        const dlx = lx - clampedX;
+        const dly = ly - clampedY;
+        const distSq = dlx * dlx + dly * dly;
+
+        if (distSq >= radiusSq) continue;
+
+        let pushLX = 0;
+        let pushLY = 0;
+        if (distSq > 0.0001) {
+          const dist = Math.sqrt(distSq);
+          const overlap = radius - dist;
+          pushLX = (dlx / dist) * overlap;
+          pushLY = (dly / dist) * overlap;
+        } else {
+          const leftPen = lx + halfW;
+          const rightPen = halfW - lx;
+          const topPen = ly + halfH;
+          const bottomPen = halfH - ly;
+          const minPen = Math.min(leftPen, rightPen, topPen, bottomPen);
+          if (minPen === leftPen) pushLX = -halfW - radius - lx;
+          else if (minPen === rightPen) pushLX = halfW + radius - lx;
+          else if (minPen === topPen) pushLY = -halfH - radius - ly;
+          else pushLY = halfH + radius - ly;
+        }
+
+        px += pushLX * cos + pushLY * sin;
+        py += -pushLX * sin + pushLY * cos;
+        continue;
+      }
+
       const closestX = Math.max(box.x, Math.min(px, box.x + box.w));
       const closestY = Math.max(box.y, Math.min(py, box.y + box.h));
       const dx = px - closestX;
       const dy = py - closestY;
       const distSq = dx * dx + dy * dy;
 
-      if (distSq >= radius * radius) continue;
+      if (distSq >= radiusSq) continue;
 
       if (distSq > 0.0001) {
         const dist = Math.sqrt(distSq);

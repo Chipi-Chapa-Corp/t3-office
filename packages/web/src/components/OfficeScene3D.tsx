@@ -19,6 +19,7 @@ import {
   pickAvailableSeatSlot,
   resolveCircleCollisions,
 } from "../lib/collisions.ts";
+import { type BuiltExteriorWorld, buildExteriorWorld } from "../lib/exteriorWorld3d.ts";
 import { applyFurnitureLightState, createFurnitureMesh } from "../lib/furniture3d.ts";
 import {
   cloneModel,
@@ -37,8 +38,8 @@ import {
   createDepartingAgentMesh,
   createSoftShadowTexture,
   detectAgentBrand,
-  getMonitorCodeTexture,
-  getMonitorOffTexture,
+  getMonitorScreenMaterial,
+  getTaskStatusColor,
   toLayoutX,
   toLayoutY,
   toWorldX,
@@ -66,7 +67,8 @@ export interface FurnitureInteractionEvent {
   readonly timestamp: number;
 }
 
-export type AtmosphereMode = "auto" | "day" | "rain" | "dusk" | "night";
+export type AtmosphereMode = "auto" | "day" | "dusk" | "night";
+export type RainMode = "auto" | "on" | "off";
 
 export interface OfficeScene3DProps {
   readonly layout: OfficeLayout;
@@ -82,6 +84,7 @@ export interface OfficeScene3DProps {
   readonly furniture: readonly PlacedFurniture[];
   readonly furnitureInteractions: readonly FurnitureInteractionEvent[];
   readonly atmosphereMode?: AtmosphereMode;
+  readonly rainMode?: RainMode;
   readonly buildMode: boolean;
   readonly buildTool: FurnitureKind | "delete";
   readonly onPlaceFurniture: (kind: FurnitureKind, x: number, y: number, rotation: number) => void;
@@ -169,6 +172,9 @@ interface DepartingAgent {
   baseY: number;
   yaw: number;
   speed: number;
+  stuckTime: number;
+  age: number;
+  readonly bypassSide: 1 | -1;
 }
 
 interface DissolvingRoomEntry {
@@ -212,6 +218,7 @@ interface ActiveFurnitureFx {
 
 const SLOT_SYMBOLS = ["🍒", "🍋", "🔔", "⭐", "💎", "7️⃣"] as const;
 const SHADOW_BOUND = 26;
+const PLAYER_COLLISION_RADIUS = 9;
 const SHARED_SMOKE_GEO = new THREE.SphereGeometry(0.18, 7, 7);
 const SHARED_RING_GEO = new THREE.TorusGeometry(0.22, 0.042, 7, 18);
 const SHARED_SHOUT_GEO = new THREE.RingGeometry(0.11, 0.16, 14, 1, -0.8, 1.6);
@@ -457,11 +464,9 @@ function createLabelElement(anchor: WorldLabelAnchor): HTMLDivElement {
     }
     setRoomLabelContent(el, anchor.text, Boolean(anchor.locked));
   } else if (anchor.kind === "subagent") {
-    el.className = "world-tag world-tag-subagent";
+    el.className = `world-tag world-tag-subagent ${anchor.statusClass ?? "is-idle"}`;
     el.textContent = anchor.text;
-    if (anchor.color) {
-      el.style.setProperty("--owner-accent", anchor.color);
-    }
+    el.style.setProperty("--status-accent", anchor.color ?? "#71717a");
   } else {
     el.className = "world-tag world-tag-portal";
     el.textContent = anchor.text;
@@ -481,6 +486,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const rimRef = useRef<THREE.DirectionalLight | null>(null);
   const shadowTexRef = useRef<THREE.CanvasTexture | null>(null);
   const worldRef = useRef<BuiltOfficeWorld | null>(null);
+  const exteriorRef = useRef<BuiltExteriorWorld | null>(null);
+  const exteriorKeyRef = useRef<string | null>(null);
+  const roomLightPoolRef = useRef<THREE.PointLight[]>([]);
+  const hallLightRef = useRef<THREE.PointLight | null>(null);
   const prevLayoutRef = useRef<OfficeLayout | null>(null);
   const frozenLayoutRef = useRef<OfficeLayout | null>(null);
   const prevRoomOnlineRef = useRef<Map<string, boolean>>(new Map());
@@ -523,6 +532,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const zoomRef = useRef(1.0);
   const zoomMultRef = useRef(1.0);
   const lastBroadcastRef = useRef(0);
+  const lastAudioUpdateRef = useRef(0);
   const lastStepSignRef = useRef(1);
   const nextAgentClickAtRef = useRef(0);
   const agentBurstLeftRef = useRef(0);
@@ -648,7 +658,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               ? nextLayout.hallwayRect.y + 42
               : nextLayout.hallwayRect.y + nextLayout.hallwayRect.h - 42;
             const nextColliders = buildOfficeColliders(nextLayout, propsRef.current.furniture);
-            const resolved = resolveCircleCollisions(targetX, targetY, 15, nextColliders);
+            const resolved = resolveCircleCollisions(
+              targetX,
+              targetY,
+              PLAYER_COLLISION_RADIUS,
+              nextColliders,
+            );
             const exitFacing: Facing = doorOnBottom ? "down" : "up";
             spawnTeleportFx(oldWX, oldWZ, 0xa78bfa);
             pos.x = Math.max(24, Math.min(nextLayout.width - 24, resolved.x));
@@ -706,6 +721,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             baseY: ag.baseY,
             yaw: ag.mesh.rotation.y,
             speed: 3.6 + (i % 3) * 0.25,
+            stuckTime: 0,
+            age: 0,
+            bypassSide: i % 2 === 0 ? 1 : -1,
           });
         }
 
@@ -768,6 +786,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           baseY: 0.04,
           yaw: startYaw,
           speed: 3.7,
+          stuckTime: 0,
+          age: 0,
+          bypassSide: i % 2 === 0 ? 1 : -1,
         });
       }
     }
@@ -783,7 +804,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
   };
 
-  const rebuildWorldWithReservedBounds = (layout: OfficeLayout, maxAniso: number) => {
+  const rebuildWorldWithReservedBounds = (
+    layout: OfficeLayout,
+    maxAniso: number,
+    forceExteriorRebuild = false,
+  ) => {
     const scene = sceneRef.current;
     if (!scene) return;
     if (worldRef.current) {
@@ -796,15 +821,54 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         : layout;
     const reservedRects = dissolvingRoomsRef.current.map((d) => d.rect);
     const built = buildOfficeWorld3D(activeLayout, maxAniso, reservedRects);
+    const fp = built.exteriorFootprint;
+    if (forceExteriorRebuild || !exteriorRef.current || exteriorKeyRef.current !== fp.key) {
+      if (exteriorRef.current) {
+        scene.remove(exteriorRef.current.root);
+        exteriorRef.current.dispose();
+      }
+      const nextExterior = buildExteriorWorld(fp.width, fp.depth, maxAniso, fp.centerX, fp.centerZ);
+      scene.add(nextExterior.root);
+      exteriorRef.current = nextExterior;
+      exteriorKeyRef.current = fp.key;
+    }
+    if (hallLightRef.current) {
+      hallLightRef.current.position.set(
+        built.hallLightPos.x,
+        built.hallLightPos.y,
+        built.hallLightPos.z,
+      );
+    }
+    const pool = roomLightPoolRef.current;
+    for (let i = 0; i < pool.length; i += 1) {
+      const light = pool[i]!;
+      const spec = built.roomLightSpecs[i];
+      if (spec) {
+        light.position.set(spec.x, spec.y, spec.z);
+        if (spec.offline) {
+          light.intensity = 0;
+        }
+      } else {
+        light.intensity = 0;
+      }
+    }
     collidersRef.current = buildOfficeColliders(activeLayout, propsRef.current.furniture);
     worldRef.current = built;
     scene.add(built.root);
     updateLightsToBounds(built);
     rebuildWorldLabels(built);
+    if (rendererRef.current) {
+      rendererRef.current.shadowMap.needsUpdate = true;
+    }
     const pos = localPosRef.current;
     if (pos && !isPointWalkable(pos.x, pos.y, activeLayout, 8)) {
       const safe = clampToWalkableOffice(pos.x, pos.y, activeLayout, 16);
-      const resolved = resolveCircleCollisions(safe.x, safe.y, 14, collidersRef.current);
+      const resolved = resolveCircleCollisions(
+        safe.x,
+        safe.y,
+        PLAYER_COLLISION_RADIUS,
+        collidersRef.current,
+      );
       pos.x = resolved.x;
       pos.y = resolved.y;
       pos.vx = 0;
@@ -816,14 +880,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
   };
 
-  const rebuildAllWorldAndAssets = () => {
+  const rebuildAllWorldAndAssets = (forceExteriorRebuild = false) => {
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
     const shadowTex = shadowTexRef.current;
     if (!scene || !renderer || !shadowTex) return;
 
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    rebuildWorldWithReservedBounds(propsRef.current.layout, maxAniso);
+    rebuildWorldWithReservedBounds(propsRef.current.layout, maxAniso, forceExteriorRebuild);
     prevLayoutRef.current = propsRef.current.layout;
 
     clearDeleteHighlight();
@@ -1308,7 +1372,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const prevX = toWorldX(localPosRef.current.x);
     const prevZ = toWorldZ(localPosRef.current.y);
     const safeTarget = clampToWalkableOffice(props.walkTarget.x, props.walkTarget.y, walkLayout, 15);
-    const resolved = resolveCircleCollisions(safeTarget.x, safeTarget.y, 15, collidersRef.current);
+    const resolved = resolveCircleCollisions(
+      safeTarget.x,
+      safeTarget.y,
+      PLAYER_COLLISION_RADIUS,
+      collidersRef.current,
+    );
 
     spawnTeleportFx(prevX, prevZ, 0xa78bfa);
     localPosRef.current.x = resolved.x;
@@ -1356,11 +1425,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         justCameOnline.add(room.id);
       }
       prevRoomOnlineRef.current.set(room.id, room.hostEnabled);
-      const rLight = world.roomLights.get(room.id);
-      if (rLight) {
-        rLight.offline = !room.hostEnabled;
-        if (!room.hostEnabled) {
-          rLight.light.intensity = 0;
+      for (let i = 0; i < world.roomLightSpecs.length; i += 1) {
+        const spec = world.roomLightSpecs[i]!;
+        if (spec.roomId === room.id) {
+          spec.offline = !room.hostEnabled;
+          const poolLight = roomLightPoolRef.current[i];
+          if (!room.hostEnabled && poolLight) {
+            poolLight.intensity = 0;
+          }
+          break;
         }
       }
     }
@@ -1443,30 +1516,42 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             baseY: rig.baseY,
             yaw: rig.baseRotY,
             speed: 3.6 + (idx % 3) * 0.25,
+            stuckTime: 0,
+            age: 0,
+            bypassSide: idx % 2 === 0 ? 1 : -1,
           });
         }
       }
 
       if (offlineChanged || statusChanged) {
         rig.status = nextStatus;
-        if (nextOffline) {
-          const offTex = getMonitorOffTexture(maxAniso);
-          for (const mat of rig.monitorMaterials) {
-            mat.map = offTex;
-            mat.emissiveMap = offTex;
-            mat.emissive.setHex(0x000000);
-            mat.emissiveIntensity = 0;
-            mat.roughness = 0.28;
-            mat.needsUpdate = true;
+        const statusColor = getTaskStatusColor(nextStatus);
+        rig.floorGlowMat.color.setHex(statusColor.hex);
+        rig.borderGlowMat.color.setHex(statusColor.hex);
+        if (rig.trimGlowMat) {
+          rig.trimGlowMat.color.setHex(statusColor.hex);
+          rig.trimGlowMat.emissive.setHex(statusColor.hex);
+        }
+        rig.deskAccentMat.color.setHex(statusColor.hex);
+        rig.deskAccentMat.emissive.setHex(statusColor.hex);
+
+        const nextScreenMat = getMonitorScreenMaterial(nextStatus, rig.brand, nextOffline, maxAniso);
+        for (const target of rig.monitorScreenMeshes) {
+          if (target.materialIndex !== null && Array.isArray(target.mesh.material)) {
+            const nextList = [...target.mesh.material];
+            nextList[target.materialIndex] = nextScreenMat;
+            target.mesh.material = nextList;
+          } else {
+            target.mesh.material = nextScreenMat;
           }
-        } else {
-          const tex = getMonitorCodeTexture(nextStatus, rig.brand, maxAniso);
-          for (const mat of rig.monitorMaterials) {
-            mat.map = tex;
-            mat.emissiveMap = tex;
-            mat.emissive.setHex(nextStatus === "failed" ? 0xff4444 : 0xffffff);
-            mat.roughness = 0.12;
-            mat.needsUpdate = true;
+        }
+        rig.monitorMaterials = [nextScreenMat];
+
+        if (!rig.isMain) {
+          const subEl = worldLabelElsRef.current.get(`sub:${rig.zoneId}`);
+          if (subEl) {
+            subEl.className = `world-tag world-tag-subagent ${statusColor.statusClass}`;
+            subEl.style.setProperty("--status-accent", statusColor.css);
           }
         }
       }
@@ -1516,6 +1601,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         scene.add(mesh);
         map.set(item.id, mesh);
       }
+    }
+    if (rendererRef.current) {
+      rendererRef.current.shadowMap.needsUpdate = true;
     }
   }, [props.furniture]);
 
@@ -1822,7 +1910,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.shadowMap.autoUpdate = true;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
     container.appendChild(renderer.domElement);
@@ -1865,6 +1954,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.add(rim);
     rimRef.current = rim;
 
+    const hallLight = new THREE.PointLight(0xffe7c2, 0, 22, 1.5);
+    hallLight.position.set(totalCX, 3.3, totalCZ);
+    scene.add(hallLight);
+    hallLightRef.current = hallLight;
+
+    const roomPool: THREE.PointLight[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      const rLight = new THREE.PointLight(0xffd296, 0, 19, 1.15);
+      rLight.position.set(totalCX, 3.1, totalCZ);
+      scene.add(rLight);
+      roomPool.push(rLight);
+    }
+    roomLightPoolRef.current = roomPool;
+
     const rainCount = 260;
     const rainOffsets = new Float32Array(rainCount * 3);
     const rainPositions = new Float32Array(rainCount * 6);
@@ -1893,7 +1996,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     rebuildAllWorldAndAssets();
     void preloadOfficeModels();
     const unsubModels = onModelsReady(() => {
-      rebuildAllWorldAndAssets();
+      rebuildAllWorldAndAssets(true);
     });
 
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -2155,7 +2258,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (!isPointWalkable(lx, ly, activeLayout, 10)) return;
       const prevX = toWorldX(localPosRef.current.x);
       const prevZ = toWorldZ(localPosRef.current.y);
-      const resolved = resolveCircleCollisions(lx, ly, 14, collidersRef.current);
+      const resolved = resolveCircleCollisions(
+        lx,
+        ly,
+        PLAYER_COLLISION_RADIUS,
+        collidersRef.current,
+      );
       const finalPos = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 12);
 
       const wasSitting = Boolean(localPosRef.current.sittingOnId);
@@ -2264,6 +2372,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     let frameId = 0;
     let prevTime = performance.now();
+    let lastShadowX = Number.NaN;
+    let lastShadowZ = Number.NaN;
+    let lastShadowAz = Number.NaN;
+    let lastShadowEl = Number.NaN;
+    let lastShadowUpdateAt = 0;
 
     const animate = (now: number) => {
       const dt = Math.min((now - prevTime) / 1000, 0.05);
@@ -2271,34 +2384,36 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const t = now * 0.001;
 
       const mode = propsRef.current.atmosphereMode ?? "auto";
+      const rainMode = propsRef.current.rainMode ?? "auto";
       const cyclePhase = (t / 480) * Math.PI * 2;
       let targetDay = 0.5 + 0.5 * Math.cos(cyclePhase);
       const duskNorm = Math.max(0, 1 - Math.abs(targetDay - 0.48) / 0.26);
       let targetDusk = duskNorm * duskNorm * (3 - 2 * duskNorm);
       const weatherWave = Math.sin(t / 95 - 0.8) * 0.5 + 0.5;
-      let targetRain = Math.max(0, (weatherWave - 0.82) / 0.18);
       let targetCloud = 0.22 + weatherWave * 0.65;
 
       if (mode === "day") {
         targetDay = 1;
         targetDusk = 0;
-        targetRain = 0;
         targetCloud = 0.34;
-      } else if (mode === "rain") {
-        targetDay = 0.62;
-        targetDusk = 0;
-        targetRain = 1;
-        targetCloud = 0.92;
       } else if (mode === "dusk") {
         targetDay = 0.46;
         targetDusk = 1;
-        targetRain = 0;
         targetCloud = 0.42;
       } else if (mode === "night") {
         targetDay = 0;
         targetDusk = 0;
-        targetRain = 0;
         targetCloud = 0.15;
+      }
+
+      const targetRain =
+        rainMode === "on"
+          ? 1
+          : rainMode === "off"
+            ? 0
+            : Math.max(0, (weatherWave - 0.82) / 0.18);
+      if (targetRain > 0) {
+        targetCloud = Math.max(targetCloud, 0.72 + targetRain * 0.2);
       }
 
       const blend = Math.min(1, dt * 0.9);
@@ -2318,7 +2433,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         .copy(skyNight)
         .lerp(skyDay, dayFactor)
         .lerp(skyDusk, duskFactor * 0.65)
-        .lerp(skyRain, rainFactor * 0.72);
+        .lerp(skyRain, rainFactor * (0.18 + 0.54 * dayFactor));
       if (scene.background instanceof THREE.Color) {
         scene.background.copy(tmpColor);
       }
@@ -2330,12 +2445,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         .copy(sunMoon)
         .lerp(sunDay, dayFactor)
         .lerp(sunDusk, duskFactor * 0.82)
-        .lerp(sunRain, rainFactor * 0.58);
+        .lerp(sunRain, rainFactor * (0.2 + 0.38 * dayFactor));
       const moonStrength = nightFactor * nightFactor * 0.72;
       const sunBase = 2.95 * Math.pow(dayFactor, 0.85) * (1 - rainFactor * 0.62) + duskFactor * 0.55;
       sun.intensity = Math.max(moonStrength, sunBase);
 
-      hemi.color.copy(hemiSkyNight).lerp(hemiSkyDay, dayFactor).lerp(hemiSkyRain, rainFactor * 0.52);
+      hemi.color
+        .copy(hemiSkyNight)
+        .lerp(hemiSkyDay, dayFactor)
+        .lerp(hemiSkyRain, rainFactor * (0.15 + 0.37 * dayFactor));
       hemi.groundColor.copy(hemiGroundNight).lerp(hemiGroundDay, dayFactor);
       hemi.intensity = 0.12 + dayFactor * 0.38 * (1 - rainFactor * 0.18);
       rim.intensity = 0.18 + dayFactor * 0.24 + duskFactor * 0.18 + nightFactor * 0.22;
@@ -2350,9 +2468,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             ? 2.42
             : mode === "day"
               ? -0.82
-              : mode === "rain"
-                ? -0.55
-                : cyclePhase - 0.82;
+              : cyclePhase - 0.82;
       const targetSunEl =
         mode === "dusk"
           ? 12
@@ -2360,9 +2476,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             ? 20
             : mode === "day"
               ? 24
-              : mode === "rain"
-                ? 22
-                : 11 + dayFactor * 14 + nightFactor * 8;
+              : 11 + dayFactor * 14 + nightFactor * 8;
       const sunBlend = Math.min(1, dt * 1.15);
       const sSun = smoothSunRef.current;
       sSun.az = lerpAngle(sSun.az, targetSunAz, sunBlend);
@@ -2377,6 +2491,24 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       sun.position.set(snappedX + sunOX, sSun.el, snappedZ + sunOZ);
       sun.target.position.set(snappedX, 0, snappedZ);
       sun.target.updateMatrixWorld();
+
+      let azDiff = Math.abs(sSun.az - lastShadowAz);
+      if (azDiff > Math.PI) azDiff = Math.PI * 2 - azDiff;
+      const shadowTargetMoved =
+        !Number.isFinite(lastShadowX) ||
+        Math.hypot(snappedX - lastShadowX, snappedZ - lastShadowZ) > 0.04;
+      const sunAngleChanged =
+        !Number.isFinite(lastShadowAz) ||
+        azDiff > 0.002 ||
+        Math.abs(sSun.el - lastShadowEl) > 0.02;
+      if (shadowTargetMoved || sunAngleChanged || now - lastShadowUpdateAt >= 50) {
+        renderer.shadowMap.needsUpdate = true;
+        lastShadowX = snappedX;
+        lastShadowZ = snappedZ;
+        lastShadowAz = sSun.az;
+        lastShadowEl = sSun.el;
+        lastShadowUpdateAt = now;
+      }
 
       atmosphere.apply({
         dayFactor,
@@ -2509,7 +2641,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             moveLayout,
             14,
           );
-          const resolved = resolveCircleCollisions(inside.x, inside.y, 14, collidersRef.current);
+          const resolved = resolveCircleCollisions(
+            inside.x,
+            inside.y,
+            PLAYER_COLLISION_RADIUS,
+            collidersRef.current,
+          );
           const finalPos = clampToWalkableOffice(resolved.x, resolved.y, moveLayout, 12);
           pos.x = finalPos.x;
           pos.y = finalPos.y;
@@ -2586,34 +2723,55 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       listeningPlayers.clear();
       speakerTargets.clear();
 
+      const shouldUpdateAudio = now - lastAudioUpdateRef.current >= 100;
+      if (shouldUpdateAudio) {
+        lastAudioUpdateRef.current = now;
+      }
+
       if (world) {
         world.setWeather(nightFactor, rainFactor, cloudFactor, t);
-        soundEngine.updateRain(rainFactor);
+        exteriorRef.current?.setWeather(nightFactor, rainFactor, cloudFactor, t);
+        const clampedNight = Math.max(0, Math.min(1, nightFactor));
+        const warmBoost = Math.max(clampedNight, rainFactor * 0.45);
+        if (hallLightRef.current) {
+          hallLightRef.current.intensity = warmBoost * warmBoost * 2.4;
+        }
+        const roomInt = warmBoost * warmBoost * 3.2;
+        const pool = roomLightPoolRef.current;
+        for (let i = 0; i < pool.length; i += 1) {
+          const spec = world.roomLightSpecs[i];
+          pool[i]!.intensity = spec && !spec.offline ? roomInt : 0;
+        }
         const selfWX = pos ? toWorldX(pos.x) : cameraTargetRef.current.x;
         const selfWZ = pos ? toWorldZ(pos.y) : cameraTargetRef.current.z;
-        let bMinX = toWorldX(layout.hallwayRect.x);
-        let bMaxX = toWorldX(layout.hallwayRect.x + layout.hallwayRect.w);
-        let bMinZ = toWorldZ(layout.hallwayRect.y);
-        let bMaxZ = toWorldZ(layout.hallwayRect.y + layout.hallwayRect.h);
-        for (const room of layout.rooms) {
-          const rx0 = toWorldX(room.rect.x);
-          const rx1 = toWorldX(room.rect.x + room.rect.w);
-          const rz0 = toWorldZ(room.rect.y);
-          const rz1 = toWorldZ(room.rect.y + room.rect.h);
-          if (rx0 < bMinX) bMinX = rx0;
-          if (rx1 > bMaxX) bMaxX = rx1;
-          if (rz0 < bMinZ) bMinZ = rz0;
-          if (rz1 > bMaxZ) bMaxZ = rz1;
+        const closestCarDist = exteriorRef.current
+          ? exteriorRef.current.updateCars(dt, selfWX, selfWZ)
+          : Infinity;
+        if (shouldUpdateAudio) {
+          let bMinX = toWorldX(layout.hallwayRect.x);
+          let bMaxX = toWorldX(layout.hallwayRect.x + layout.hallwayRect.w);
+          let bMinZ = toWorldZ(layout.hallwayRect.y);
+          let bMaxZ = toWorldZ(layout.hallwayRect.y + layout.hallwayRect.h);
+          for (const room of layout.rooms) {
+            const rx0 = toWorldX(room.rect.x);
+            const rx1 = toWorldX(room.rect.x + room.rect.w);
+            const rz0 = toWorldZ(room.rect.y);
+            const rz1 = toWorldZ(room.rect.y + room.rect.h);
+            if (rx0 < bMinX) bMinX = rx0;
+            if (rx1 > bMaxX) bMaxX = rx1;
+            if (rz0 < bMinZ) bMinZ = rz0;
+            if (rz1 > bMaxZ) bMaxZ = rz1;
+          }
+          const distToOuterEdge = Math.min(
+            Math.max(0, selfWX - bMinX),
+            Math.max(0, bMaxX - selfWX),
+            Math.max(0, selfWZ - bMinZ),
+            Math.max(0, bMaxZ - selfWZ),
+          );
+          soundEngine.updateRain(rainFactor);
+          soundEngine.updateTraffic(closestCarDist, distToOuterEdge);
+          soundEngine.updateNature(dayFactor, rainFactor, distToOuterEdge);
         }
-        const distToOuterEdge = Math.min(
-          Math.max(0, selfWX - bMinX),
-          Math.max(0, bMaxX - selfWX),
-          Math.max(0, selfWZ - bMinZ),
-          Math.max(0, bMaxZ - selfWZ),
-        );
-        const closestCarDist = world.exterior.updateCars(dt, selfWX, selfWZ);
-        soundEngine.updateTraffic(closestCarDist, distToOuterEdge);
-        soundEngine.updateNature(dayFactor, rainFactor, distToOuterEdge);
 
         for (const speaker of avatarsList) {
           const isSelf = speaker.id === selfId;
@@ -2655,10 +2813,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             hl.floor.opacity = 0.22 + Math.sin(t * 4.2) * 0.05;
             hl.border.opacity = 0.86 + Math.sin(t * 5.2) * 0.14;
             if (hl.trim) hl.trim.emissiveIntensity = 1.65 + Math.sin(t * 5.2) * 0.35;
+            hl.deskAccent.emissiveIntensity = 1.45 + Math.sin(t * 5.2) * 0.3;
           } else {
-            hl.floor.opacity = 0.035;
-            hl.border.opacity = 0.12;
-            if (hl.trim) hl.trim.emissiveIntensity = 0.18;
+            hl.floor.opacity = 0.065;
+            hl.border.opacity = 0.28;
+            if (hl.trim) hl.trim.emissiveIntensity = 0.55;
+            hl.deskAccent.emissiveIntensity = 0.62;
           }
         }
 
@@ -2776,7 +2936,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               rig.head.rotation.z = Math.sin(wt * 9.2) * 0.11;
             }
             for (const mat of rig.monitorMaterials) {
-              mat.emissiveIntensity = 1.05 + nightFactor * 1.55 + Math.sin(wt * 18) * 0.24;
+              mat.emissiveIntensity = 1.05 + nightFactor * 1.55 + Math.sin(t * 18) * 0.24;
             }
             if (now - rig.lastErrorSmokeAt > 360) {
               rig.lastErrorSmokeAt = now;
@@ -2823,7 +2983,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         }
 
-        soundEngine.updateOfficeMurmur(workingAgentsNearby, closestWorkingAgentDist);
+        if (shouldUpdateAudio) {
+          soundEngine.updateOfficeMurmur(workingAgentsNearby, closestWorkingAgentDist);
+        }
         if (workingAgentsNearby > 0 && closestWorkingAgentDist < 15.5 && now >= nextAgentClickAtRef.current) {
           const falloff = Math.max(0, 1 - closestWorkingAgentDist / 15.5);
           const vol = Math.min(0.82, 0.16 + Math.pow(falloff, 1.35) * 0.66) * (0.85 + Math.random() * 0.3);
@@ -3237,7 +3399,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           pulse,
         );
       }
-      soundEngine.updateFireplace(nearestFireplaceProx);
+      if (shouldUpdateAudio) {
+        soundEngine.updateFireplace(nearestFireplaceProx);
+      }
 
       const aliveParticles: Particle[] = [];
       for (const p of particlesRef.current) {
@@ -3287,14 +3451,22 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           aliveDeparting.push(ag);
           continue;
         }
+        ag.age += dt;
+        if (ag.age > 16) {
+          scene.remove(ag.mesh);
+          disposeObjectSafe(ag.mesh);
+          continue;
+        }
         const wp = ag.waypoints[ag.waypointIdx];
         if (!wp) {
           scene.remove(ag.mesh);
           disposeObjectSafe(ag.mesh);
           continue;
         }
-        const dx = wp.x - ag.mesh.position.x;
-        const dz = wp.z - ag.mesh.position.z;
+        const prevX = ag.mesh.position.x;
+        const prevZ = ag.mesh.position.z;
+        const dx = wp.x - prevX;
+        const dz = wp.z - prevZ;
         const dist = Math.hypot(dx, dz);
         const step = ag.speed * dt;
         if (dist <= Math.max(0.18, step)) {
@@ -3304,10 +3476,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             ag.exitedRoom = true;
           }
           ag.waypointIdx += 1;
+          ag.stuckTime = Math.max(0, ag.stuckTime - dt * 2);
         } else {
-          let nextWX = ag.mesh.position.x + (dx / dist) * step;
-          let nextWZ = ag.mesh.position.z + (dz / dist) * step;
-          if (ag.exitedRoom && ag.waypointIdx < ag.waypoints.length - 1) {
+          const dirX = dx / dist;
+          const dirZ = dz / dist;
+          let nextWX = prevX + dirX * step;
+          let nextWZ = prevZ + dirZ * step;
+          const isHallwayNav = ag.exitedRoom && ag.waypointIdx < ag.waypoints.length - 1;
+          const bypassing = ag.stuckTime > 0.85;
+          if (isHallwayNav && !bypassing) {
             const resolved = resolveCircleCollisions(
               toLayoutX(nextWX),
               toLayoutY(nextWZ),
@@ -3317,9 +3494,45 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             nextWX = toWorldX(resolved.x);
             nextWZ = toWorldZ(resolved.y);
           }
-          const targetYaw = Math.atan2(nextWX - ag.mesh.position.x, nextWZ - ag.mesh.position.z);
-          ag.yaw = lerpAngle(ag.yaw, targetYaw, Math.min(1, dt * 10));
-          ag.mesh.rotation.y = ag.yaw;
+          const movedDist = Math.hypot(nextWX - prevX, nextWZ - prevZ);
+          if (ag.exitedRoom && movedDist < step * 0.35) {
+            ag.stuckTime += dt;
+            if (ag.stuckTime > 0.85) {
+              nextWX = prevX + dirX * step;
+              nextWZ = prevZ + dirZ * step;
+            } else {
+              const perpX = (-dz / dist) * ag.bypassSide;
+              const perpZ = (dx / dist) * ag.bypassSide;
+              const steerX = prevX + (dirX * 0.42 + perpX * 0.91) * step;
+              const steerZ = prevZ + (dirZ * 0.42 + perpZ * 0.91) * step;
+              const resolvedSteer = resolveCircleCollisions(
+                toLayoutX(steerX),
+                toLayoutY(steerZ),
+                11,
+                collidersRef.current,
+              );
+              nextWX = toWorldX(resolvedSteer.x);
+              nextWZ = toWorldZ(resolvedSteer.y);
+            }
+          } else if (movedDist >= step * 0.5) {
+            if (bypassing && isHallwayNav) {
+              const lx = toLayoutX(nextWX);
+              const ly = toLayoutY(nextWZ);
+              const check = resolveCircleCollisions(lx, ly, 11, collidersRef.current);
+              if (Math.hypot(check.x - lx, check.y - ly) < 0.5) {
+                ag.stuckTime = Math.max(0, ag.stuckTime - dt * 2);
+              }
+            } else {
+              ag.stuckTime = Math.max(0, ag.stuckTime - dt * 2);
+            }
+          }
+          const moveDX = nextWX - prevX;
+          const moveDZ = nextWZ - prevZ;
+          if (Math.hypot(moveDX, moveDZ) > 0.0005) {
+            const targetYaw = Math.atan2(moveDX, moveDZ);
+            ag.yaw = lerpAngle(ag.yaw, targetYaw, Math.min(1, dt * 10));
+            ag.mesh.rotation.y = ag.yaw;
+          }
           ag.mesh.position.x = nextWX;
           ag.mesh.position.z = nextWZ;
         }
@@ -3425,6 +3638,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       for (const fx of activeFxRef.current) fx.el.remove();
       activeFxRef.current = [];
       worldRef.current?.dispose();
+      worldRef.current = null;
+      if (exteriorRef.current) {
+        scene.remove(exteriorRef.current.root);
+        exteriorRef.current.dispose();
+        exteriorRef.current = null;
+        exteriorKeyRef.current = null;
+      }
+      roomLightPoolRef.current = [];
+      hallLightRef.current = null;
       for (const rig of playerRigsRef.current.values()) {
         disposeObjectSafe(rig.root);
       }

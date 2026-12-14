@@ -4,10 +4,16 @@ import type { T3SendMode, UploadAttachmentInput } from "@t3-office/protocol";
 
 export interface ComposerBarProps {
   readonly draft: string;
+  readonly attachments: readonly UploadAttachmentInput[];
   readonly tentativeVoice: string;
   readonly recording: boolean;
   readonly disabled: boolean;
   readonly onChangeDraft: (next: string) => void;
+  readonly onChangeAttachments: (
+    next:
+      | UploadAttachmentInput[]
+      | ((prev: readonly UploadAttachmentInput[]) => UploadAttachmentInput[]),
+  ) => void;
   readonly onTypingPulse: () => void;
   readonly onToggleVoice: () => void;
   readonly onSend: (
@@ -34,16 +40,17 @@ async function fileToUpload(file: File): Promise<UploadAttachmentInput> {
 export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
   const {
     draft,
+    attachments,
     tentativeVoice,
     recording,
     disabled,
     onChangeDraft,
+    onChangeAttachments,
     onTypingPulse,
     onToggleVoice,
     onSend,
   } = props;
 
-  const [attachments, setAttachments] = useState<UploadAttachmentInput[]>([]);
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -73,17 +80,17 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
   const submit = (mode: T3SendMode) => {
     const clean = displayedText.trim();
     if (clean.length === 0 && attachments.length === 0) return;
-    const sent = onSend(clean, mode, attachments);
+    const sent = onSend(clean, mode, [...attachments]);
     if (sent) {
       onChangeDraft("");
-      setAttachments([]);
+      onChangeAttachments([]);
     }
   };
 
   const addFiles = async (files: readonly File[]) => {
     if (files.length === 0) return;
     const converted = await Promise.all(files.map(fileToUpload));
-    setAttachments((prev) => [...prev, ...converted].slice(0, 8));
+    onChangeAttachments((prev) => [...prev, ...converted].slice(0, 8));
   };
 
   const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -122,32 +129,66 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
       >
         {attachments.length > 0 && (
           <div className="composer-attachments">
-            {attachments.map((att, idx) => (
-              <span key={`${att.name}-${idx}`} className="att-chip">
-                {att.mimeType.startsWith("image/") ? (
-                  <img
-                    src={`data:${att.mimeType};base64,${att.base64}`}
-                    alt={att.name}
-                    className="att-thumb"
-                  />
-                ) : att.mimeType.startsWith("video/") ? (
-                  <Film size={12} />
-                ) : att.mimeType.startsWith("audio/") ? (
-                  <Music size={12} />
-                ) : (
-                  <FileText size={12} />
-                )}
-                <span className="att-name">{att.name}</span>
-                <button
-                  type="button"
-                  className="att-remove-btn"
-                  aria-label={`Remove ${att.name}`}
-                  onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
-                >
-                  <X size={11} />
-                </button>
-              </span>
-            ))}
+            {attachments.map((att, idx) => {
+              const removeAttachment = () =>
+                onChangeAttachments((prev) => prev.filter((_, i) => i !== idx));
+
+              if (att.mimeType.startsWith("image/")) {
+                return (
+                  <div key={`${att.name}-${idx}`} className="att-tile is-image" title={att.name}>
+                    <img
+                      src={`data:${att.mimeType};base64,${att.base64}`}
+                      alt={att.name}
+                      className="att-tile-img"
+                    />
+                    <button
+                      type="button"
+                      className="att-tile-remove"
+                      aria-label={`Remove ${att.name}`}
+                      onClick={removeAttachment}
+                    >
+                      <X size={11} strokeWidth={2.4} />
+                    </button>
+                  </div>
+                );
+              }
+
+              if (att.mimeType.startsWith("video/")) {
+                return (
+                  <div key={`${att.name}-${idx}`} className="att-tile is-media" title={att.name}>
+                    <Film size={20} className="att-tile-icon" />
+                    <span className="att-tile-label">{att.name || "Video"}</span>
+                    <button
+                      type="button"
+                      className="att-tile-remove"
+                      aria-label={`Remove ${att.name}`}
+                      onClick={removeAttachment}
+                    >
+                      <X size={11} strokeWidth={2.4} />
+                    </button>
+                  </div>
+                );
+              }
+
+              return (
+                <span key={`${att.name}-${idx}`} className="att-file-chip" title={att.name}>
+                  {att.mimeType.startsWith("audio/") ? (
+                    <Music size={13} className="att-file-icon" />
+                  ) : (
+                    <FileText size={13} className="att-file-icon" />
+                  )}
+                  <span className="att-name">{att.name}</span>
+                  <button
+                    type="button"
+                    className="att-remove-btn"
+                    aria-label={`Remove ${att.name}`}
+                    onClick={removeAttachment}
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              );
+            })}
           </div>
         )}
 

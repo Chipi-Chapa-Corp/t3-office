@@ -646,6 +646,30 @@ function createWildflowerSprigGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
+function createButterflyWingGeometry(side: 1 | -1): THREE.BufferGeometry {
+  const s = side;
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.015);
+  shape.bezierCurveTo(s * 0.055, 0.115, s * 0.145, 0.12, s * 0.155, 0.045);
+  shape.bezierCurveTo(s * 0.15, 0.004, s * 0.095, -0.014, s * 0.072, -0.018);
+  shape.bezierCurveTo(s * 0.118, -0.042, s * 0.115, -0.105, s * 0.055, -0.108);
+  shape.bezierCurveTo(s * 0.018, -0.105, s * 0.005, -0.055, 0, -0.028);
+  shape.closePath();
+  const geo = new THREE.ShapeGeometry(shape, 5);
+  geo.rotateX(Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createBeeWingGeometry(side: 1 | -1): THREE.BufferGeometry {
+  const geo = new THREE.CircleGeometry(0.028, 8);
+  geo.scale(1.35, 0.72, 1);
+  geo.translate(side * 0.036, 0, 0);
+  geo.rotateX(Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function createFallbackTree(isPine: boolean): THREE.Group {
   const g = new THREE.Group();
   const trunk = new THREE.Mesh(
@@ -1546,7 +1570,7 @@ export function buildExteriorWorld(
       tz,
       0.95 + (i % 4) * 0.14,
       i * 0.9,
-      i < 20,
+      false,
     );
   }
 
@@ -1975,7 +1999,8 @@ export function buildExteriorWorld(
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const lampPointLights: THREE.PointLight[] = [];
+  const activeLampPointLights: THREE.PointLight[] = [];
+  const lampBulbCoords: Array<{ readonly x: number; readonly y: number; readonly z: number }> = [];
   if (lampTransforms.length > 0) {
     const poolGeo = new THREE.PlaneGeometry(8.4, 8.4);
     poolGeo.rotateX(-Math.PI / 2);
@@ -1983,10 +2008,17 @@ export function buildExteriorWorld(
     poolInst.userData.sharedMaterial = true;
     poolInst.matrixAutoUpdate = false;
     const poolDummy = new THREE.Object3D();
-    const lightStep = Math.max(1, Math.ceil(lampTransforms.length / 6));
     for (let i = 0; i < lampTransforms.length; i += 1) {
       const lt = lampTransforms[i]!;
-      poolDummy.position.set(lt.x, lt.y + 0.115, lt.z);
+      const sinY = Math.sin(lt.rotY);
+      const cosY = Math.cos(lt.rotY);
+      const bulbForward = 0.56 * lt.sx;
+      const bulbX = lt.x + sinY * bulbForward;
+      const bulbZ = lt.z + cosY * bulbForward;
+      const bulbY = lt.y + 2.88 * lt.sy;
+
+      const poolForward = 0.48 * lt.sx;
+      poolDummy.position.set(lt.x + sinY * poolForward, lt.y + 0.115, lt.z + cosY * poolForward);
       poolDummy.rotation.set(0, 0, 0);
       poolDummy.scale.set(1, 1, 1);
       poolDummy.updateMatrix();
@@ -1994,19 +2026,30 @@ export function buildExteriorWorld(
 
       const halo = new THREE.Sprite(lampHaloMat);
       halo.userData.sharedMaterial = true;
-      halo.position.set(lt.x, lt.y + 2.85, lt.z);
-      halo.scale.set(0.95, 0.95, 1);
+      halo.position.set(bulbX, bulbY, bulbZ);
+      halo.scale.set(0.68, 0.68, 1);
       root.add(halo);
 
-      if (i % lightStep === 0 && lampPointLights.length < 6) {
-        const pt = new THREE.PointLight(0xffd296, 0, 24, 1.15);
-        pt.position.set(lt.x, lt.y + 2.85, lt.z);
-        root.add(pt);
-        lampPointLights.push(pt);
-      }
+      lampBulbCoords.push({ x: bulbX, y: bulbY - 0.1, z: bulbZ });
     }
     poolInst.instanceMatrix.needsUpdate = true;
     root.add(poolInst);
+  }
+  let prevLampIdx = -1;
+  for (let k = 0; k < 6; k += 1) {
+    const pt = new THREE.PointLight(0xffd296, 0, 24, 1.15);
+    if (lampBulbCoords.length > 0) {
+      const idx = Math.min(lampBulbCoords.length - 1, Math.floor((k * lampBulbCoords.length) / 6));
+      const coord = lampBulbCoords[idx]!;
+      pt.position.set(coord.x, coord.y, coord.z);
+      if (idx !== prevLampIdx) {
+        activeLampPointLights.push(pt);
+        prevLampIdx = idx;
+      }
+    } else {
+      pt.position.set(cx, -100, cz);
+    }
+    root.add(pt);
   }
 
   const cloudShadowTex = getCloudShadowTexture();
@@ -2127,6 +2170,239 @@ export function buildExteriorWorld(
   const fireflies = new THREE.Points(fireflyGeo, fireflyMat);
   root.add(fireflies);
 
+  interface AnimatedButterfly {
+    readonly group: THREE.Group;
+    readonly leftWing: THREE.Mesh;
+    readonly rightWing: THREE.Mesh;
+    readonly anchorX: number;
+    readonly anchorZ: number;
+    readonly baseHeight: number;
+    readonly radiusX: number;
+    readonly radiusZ: number;
+    readonly pathAngle: number;
+    readonly figurePhase: number;
+    readonly speed: number;
+    readonly bobFreq: number;
+    readonly bobAmp: number;
+    readonly flapFreq: number;
+    readonly phase: number;
+    readonly baseScale: number;
+  }
+
+  interface AnimatedBee {
+    readonly group: THREE.Group;
+    readonly leftWing: THREE.Mesh;
+    readonly rightWing: THREE.Mesh;
+    readonly anchorX: number;
+    readonly anchorZ: number;
+    readonly baseY: number;
+    readonly radiusX: number;
+    readonly radiusZ: number;
+    readonly speed: number;
+    readonly bobFreq: number;
+    readonly phase: number;
+    readonly wobblePhase: number;
+    readonly baseScale: number;
+  }
+
+  const butterflyLeftWingGeo = createButterflyWingGeometry(-1);
+  const butterflyRightWingGeo = createButterflyWingGeometry(1);
+  const butterflyThoraxGeo = new THREE.CapsuleGeometry(0.011, 0.078, 3, 6);
+  butterflyThoraxGeo.rotateX(Math.PI / 2);
+  const butterflyThoraxMat = new THREE.MeshStandardMaterial({
+    color: 0x221c18,
+    roughness: 0.78,
+    metalness: 0.04,
+  });
+  const butterflyPalette: readonly number[] = [0xf59e0b, 0xfef08a, 0x7dd3fc, 0xfda4af];
+  const butterflyWingMats = butterflyPalette.map(
+    (hex) =>
+      new THREE.MeshStandardMaterial({
+        color: hex,
+        roughness: 0.6,
+        metalness: 0.04,
+        side: THREE.DoubleSide,
+      }),
+  );
+
+  const butterflyGroup = new THREE.Group();
+  butterflyGroup.visible = false;
+  const butterflies: AnimatedButterfly[] = [];
+  const butterflyCount = 14;
+  const butterflyAnchors: Array<{ readonly x: number; readonly z: number }> = [
+    { x: pondX + 0.6, z: pondZ - 0.8 },
+    { x: pondX - 1.4, z: pondZ + 1.5 },
+    { x: pergolaX + 0.8, z: pergolaZ + 0.9 },
+    { x: pergolaX - 1.2, z: pergolaZ - 1.1 },
+    ...planterTransforms.map((pt) => ({ x: pt.x, z: pt.z })),
+  ];
+  while (butterflyAnchors.length < butterflyCount) {
+    const idx = butterflyAnchors.length - 8;
+    const angle = (idx / 6) * Math.PI * 2 + 0.42;
+    butterflyAnchors.push({
+      x: cx + Math.cos(angle) * (innerRingHalfW + 1.1 + (idx % 2) * 1.4),
+      z: cz + Math.sin(angle) * (innerRingHalfD + 1.1 + ((idx + 1) % 2) * 1.4),
+    });
+  }
+
+  for (let i = 0; i < butterflyCount; i += 1) {
+    const anchor = butterflyAnchors[i]!;
+    const wingMat = butterflyWingMats[i % butterflyWingMats.length]!;
+    const rig = new THREE.Group();
+
+    const thorax = new THREE.Mesh(butterflyThoraxGeo, butterflyThoraxMat);
+    thorax.userData.sharedGeometry = true;
+    thorax.userData.sharedMaterial = true;
+    rig.add(thorax);
+
+    const leftWing = new THREE.Mesh(butterflyLeftWingGeo, wingMat);
+    leftWing.userData.sharedGeometry = true;
+    leftWing.userData.sharedMaterial = true;
+    rig.add(leftWing);
+
+    const rightWing = new THREE.Mesh(butterflyRightWingGeo, wingMat);
+    rightWing.userData.sharedGeometry = true;
+    rightWing.userData.sharedMaterial = true;
+    rig.add(rightWing);
+
+    butterflyGroup.add(rig);
+    butterflies.push({
+      group: rig,
+      leftWing,
+      rightWing,
+      anchorX: anchor.x,
+      anchorZ: anchor.z,
+      baseHeight: 0.95 + seededRand(910 + i * 7) * 0.98,
+      radiusX: 1.45 + seededRand(911 + i * 7) * 1.65,
+      radiusZ: 0.95 + seededRand(912 + i * 7) * 1.15,
+      pathAngle: seededRand(913 + i * 7) * Math.PI * 2,
+      figurePhase: (i % 3) * 0.42,
+      speed: 0.32 + seededRand(914 + i * 7) * 0.22,
+      bobFreq: 1.55 + seededRand(915 + i * 7) * 0.95,
+      bobAmp: 0.14 + seededRand(916 + i * 7) * 0.08,
+      flapFreq: 18 + seededRand(917 + i * 7) * 6,
+      phase: seededRand(918 + i * 7) * Math.PI * 2,
+      baseScale: 0.9 + seededRand(919 + i * 7) * 0.32,
+    });
+  }
+  root.add(butterflyGroup);
+
+  const beeBodyGeo = new THREE.SphereGeometry(0.036, 10, 8);
+  beeBodyGeo.scale(0.85, 0.82, 1.35);
+  const beeBandGeo = new THREE.CylinderGeometry(0.037, 0.036, 0.02, 10);
+  beeBandGeo.rotateX(Math.PI / 2);
+  beeBandGeo.scale(0.85, 0.82, 1);
+  const beeLeftWingGeo = createBeeWingGeometry(-1);
+  const beeRightWingGeo = createBeeWingGeometry(1);
+
+  const beeBodyMat = new THREE.MeshStandardMaterial({
+    color: 0xf5b82e,
+    roughness: 0.72,
+    metalness: 0.04,
+  });
+  const beeBandMat = new THREE.MeshStandardMaterial({
+    color: 0x1e1b18,
+    roughness: 0.78,
+    metalness: 0.04,
+  });
+  const beeWingMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.35,
+    metalness: 0.02,
+    transparent: true,
+    opacity: 0.65,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  const beeGroup = new THREE.Group();
+  beeGroup.visible = false;
+  const bees: AnimatedBee[] = [];
+  const beeCount = 18;
+  const beeAnchors: Array<{ readonly x: number; readonly z: number; readonly heightOffset: number }> = [];
+
+  for (const pt of planterTransforms) {
+    beeAnchors.push({ x: pt.x - 0.35, z: pt.z + 0.08, heightOffset: 0.96 });
+    beeAnchors.push({ x: pt.x + 0.35, z: pt.z - 0.08, heightOffset: 1.04 });
+  }
+  const bushBeeTarget = Math.min(6, bushTransforms.length);
+  for (let b = 0; b < bushBeeTarget; b += 1) {
+    const bt = bushTransforms[Math.floor((b * bushTransforms.length) / bushBeeTarget)]!;
+    beeAnchors.push({ x: bt.x, z: bt.z, heightOffset: 0.92 + (b % 3) * 0.08 });
+  }
+  if (wildflowerTransforms.length > 0) {
+    let wCursor = 0;
+    while (beeAnchors.length < beeCount) {
+      const wt = wildflowerTransforms[(wCursor * 17) % wildflowerTransforms.length]!;
+      beeAnchors.push({ x: wt.x, z: wt.z, heightOffset: 0.76 + (wCursor % 3) * 0.08 });
+      wCursor += 1;
+    }
+  } else {
+    while (beeAnchors.length < beeCount) {
+      const idx = beeAnchors.length;
+      const a = (idx / beeCount) * Math.PI * 2;
+      beeAnchors.push({
+        x: cx + Math.cos(a) * (walkOuterHalfW + 1.8),
+        z: cz + Math.sin(a) * (walkOuterHalfD + 1.8),
+        heightOffset: 0.85,
+      });
+    }
+  }
+
+  for (let i = 0; i < beeCount; i += 1) {
+    const anchor = beeAnchors[i]!;
+    const rig = new THREE.Group();
+
+    const body = new THREE.Mesh(beeBodyGeo, beeBodyMat);
+    body.userData.sharedGeometry = true;
+    body.userData.sharedMaterial = true;
+    rig.add(body);
+
+    const midBand = new THREE.Mesh(beeBandGeo, beeBandMat);
+    midBand.userData.sharedGeometry = true;
+    midBand.userData.sharedMaterial = true;
+    midBand.position.set(0, 0, -0.005);
+    rig.add(midBand);
+
+    const tailBand = new THREE.Mesh(beeBandGeo, beeBandMat);
+    tailBand.userData.sharedGeometry = true;
+    tailBand.userData.sharedMaterial = true;
+    tailBand.position.set(0, 0, -0.026);
+    tailBand.scale.set(0.86, 0.86, 0.8);
+    rig.add(tailBand);
+
+    const leftWing = new THREE.Mesh(beeLeftWingGeo, beeWingMat);
+    leftWing.userData.sharedGeometry = true;
+    leftWing.userData.sharedMaterial = true;
+    leftWing.position.set(0, 0.028, 0.006);
+    rig.add(leftWing);
+
+    const rightWing = new THREE.Mesh(beeRightWingGeo, beeWingMat);
+    rightWing.userData.sharedGeometry = true;
+    rightWing.userData.sharedMaterial = true;
+    rightWing.position.set(0, 0.028, 0.006);
+    rig.add(rightWing);
+
+    beeGroup.add(rig);
+    const radius = 0.25 + seededRand(1210 + i * 5) * 0.3;
+    bees.push({
+      group: rig,
+      leftWing,
+      rightWing,
+      anchorX: anchor.x,
+      anchorZ: anchor.z,
+      baseY: groundY + sampleTerrainOffset(anchor.x, anchor.z) + anchor.heightOffset,
+      radiusX: radius,
+      radiusZ: radius * (0.78 + seededRand(1211 + i * 5) * 0.42),
+      speed: 1.55 + seededRand(1212 + i * 5) * 1.15,
+      bobFreq: 3.1 + seededRand(1213 + i * 5) * 1.6,
+      phase: seededRand(1214 + i * 5) * Math.PI * 2,
+      wobblePhase: seededRand(1215 + i * 5) * Math.PI * 2,
+      baseScale: 0.92 + seededRand(1216 + i * 5) * 0.26,
+    });
+  }
+  root.add(beeGroup);
+
   const straightWBase = Math.max(1, (centerHalfW - centerCornerR) * 2);
   const straightDBase = Math.max(1, (centerHalfD - centerCornerR) * 2);
   const perimBase = 2 * straightWBase + 2 * straightDBase + 2 * Math.PI * centerCornerR;
@@ -2187,11 +2463,69 @@ export function buildExteriorWorld(
       fireflyAttr.needsUpdate = true;
     }
 
+    const dayVis = Math.max(0, 1 - clampedNight * 1.45) * (1 - clampedRain * 0.9);
+    const showButterflies = dayVis > 0.05;
+    butterflyGroup.visible = showButterflies;
+    if (showButterflies) {
+      const bfScaleFactor = smoothstep(0.05, 0.35, dayVis);
+      for (const bf of butterflies) {
+        const u = timeSec * bf.speed + bf.phase;
+        const localX = Math.sin(u) * bf.radiusX;
+        const localZ = Math.sin(u * 2 + bf.figurePhase) * bf.radiusZ;
+        const dlx = Math.cos(u) * bf.radiusX * bf.speed;
+        const dlz = Math.cos(u * 2 + bf.figurePhase) * 2 * bf.radiusZ * bf.speed;
+        const cosA = Math.cos(bf.pathAngle);
+        const sinA = Math.sin(bf.pathAngle);
+        const wx = bf.anchorX + localX * cosA - localZ * sinA;
+        const wz = bf.anchorZ + localX * sinA + localZ * cosA;
+        const vx = dlx * cosA - dlz * sinA;
+        const vz = dlx * sinA + dlz * cosA;
+        const wy =
+          groundY +
+          sampleTerrainOffset(wx, wz) +
+          bf.baseHeight +
+          Math.sin(timeSec * bf.bobFreq + bf.phase) * bf.bobAmp;
+        bf.group.position.set(wx, wy, wz);
+        bf.group.rotation.y = Math.atan2(vx, vz);
+        bf.group.rotation.x = -Math.cos(timeSec * bf.bobFreq + bf.phase) * 0.14;
+        bf.group.scale.setScalar(bf.baseScale * bfScaleFactor);
+        const flap = Math.sin(timeSec * bf.flapFreq + bf.phase) * 0.85 + 0.18;
+        bf.rightWing.rotation.z = flap;
+        bf.leftWing.rotation.z = -flap;
+      }
+    }
+
+    const showBees = dayVis > 0.08;
+    beeGroup.visible = showBees;
+    if (showBees) {
+      const beeScaleFactor = smoothstep(0.08, 0.35, dayVis);
+      for (const bee of bees) {
+        const u = timeSec * bee.speed + bee.phase;
+        const wx =
+          bee.anchorX + Math.cos(u) * bee.radiusX + Math.sin(u * 2.1 + bee.wobblePhase) * 0.08;
+        const wz =
+          bee.anchorZ + Math.sin(u) * bee.radiusZ + Math.cos(u * 1.9 + bee.wobblePhase) * 0.08;
+        const vx =
+          -Math.sin(u) * bee.radiusX * bee.speed +
+          Math.cos(u * 2.1 + bee.wobblePhase) * 0.168 * bee.speed;
+        const vz =
+          Math.cos(u) * bee.radiusZ * bee.speed -
+          Math.sin(u * 1.9 + bee.wobblePhase) * 0.152 * bee.speed;
+        const wy = bee.baseY + Math.sin(timeSec * bee.bobFreq + bee.phase) * 0.09;
+        bee.group.position.set(wx, wy, wz);
+        bee.group.rotation.y = Math.atan2(vx, vz);
+        bee.group.scale.setScalar(bee.baseScale * beeScaleFactor);
+        const buzz = Math.sin(timeSec * 42 + bee.phase) * 0.72 + 0.35;
+        bee.rightWing.rotation.z = buzz;
+        bee.leftWing.rotation.z = -buzz;
+      }
+    }
+
     for (const mat of lampBulbMats) {
       mat.emissiveIntensity = 0.2 + clampedNight * 1.35;
     }
     const ptIntensity = nightSq * 8.5;
-    for (const pt of lampPointLights) {
+    for (const pt of activeLampPointLights) {
       pt.intensity = ptIntensity;
     }
   };
@@ -2248,6 +2582,20 @@ export function buildExteriorWorld(
       lampHaloMat.dispose();
       headlightMat.dispose();
       tailLightMat.dispose();
+      butterflyLeftWingGeo.dispose();
+      butterflyRightWingGeo.dispose();
+      butterflyThoraxGeo.dispose();
+      butterflyThoraxMat.dispose();
+      for (const mat of butterflyWingMats) {
+        mat.dispose();
+      }
+      beeBodyGeo.dispose();
+      beeBandGeo.dispose();
+      beeLeftWingGeo.dispose();
+      beeRightWingGeo.dispose();
+      beeBodyMat.dispose();
+      beeBandMat.dispose();
+      beeWingMat.dispose();
     },
   };
 }

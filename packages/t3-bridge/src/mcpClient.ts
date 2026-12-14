@@ -41,8 +41,78 @@ function asString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-function parseStatus(value: unknown): T3ThreadStatus {
-  const parsed = T3ThreadStatusSchema.safeParse(value);
+const ACTIVE_STATUSES = new Set<T3ThreadStatus>([
+  "running",
+  "starting",
+  "preparing",
+  "queued",
+  "waiting",
+]);
+
+const ACTIVE_OR_ERROR_SUBAGENT_STATUSES = new Set<T3ThreadStatus>([
+  "running",
+  "starting",
+  "preparing",
+  "queued",
+  "waiting",
+  "failed",
+]);
+
+const REASONING_ITEM_TYPES = new Set<string>([
+  "reasoning",
+  "thinking",
+  "thought",
+  "agent_reasoning",
+]);
+
+const STATUS_SYNONYMS: Record<string, T3ThreadStatus> = {
+  working: "running",
+  in_progress: "running",
+  streaming: "running",
+  active: "running",
+  done: "completed",
+  succeeded: "completed",
+  success: "completed",
+  error: "failed",
+  errored: "failed",
+};
+
+const SUBAGENT_RECENT_WINDOW_MS = 15 * 60_000;
+const MAX_SUBAGENTS_PER_THREAD = 12;
+
+function isActiveStatus(status: T3ThreadStatus | null): boolean {
+  return status !== null && ACTIVE_STATUSES.has(status);
+}
+
+function parseTimestampMs(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === "string" && value.trim().length > 0) {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function shouldKeepSubagent(
+  status: T3ThreadStatus,
+  updatedAtMs: number | null,
+  nowMs: number,
+): boolean {
+  if (ACTIVE_OR_ERROR_SUBAGENT_STATUSES.has(status)) {
+    return true;
+  }
+  return updatedAtMs !== null && nowMs - updatedAtMs <= SUBAGENT_RECENT_WINDOW_MS;
+}
+
+export function parseStatus(value: unknown): T3ThreadStatus {
+  if (typeof value !== "string") {
+    return "idle";
+  }
+  const normalized = value.trim().toLowerCase();
+  const mapped = STATUS_SYNONYMS[normalized] ?? normalized;
+  const parsed = T3ThreadStatusSchema.safeParse(mapped);
   return parsed.success ? parsed.data : "idle";
 }
 
@@ -199,18 +269,24 @@ export class T3McpClient {
       await this.callTool("t3_thread_list", {
         allProjects: true,
         includeSubagents: true,
-        limit: 50,
+        settled: false,
+        limit: 80,
       }),
     );
     const list = Array.isArray(data?.threads) ? data.threads : [];
     const projectMap = new Map(projects.map((p) => [p.id, p.name]));
+    const nowMs = Date.now();
 
     const parentThreads = new Map<string, T3ThreadSummary>();
-    const childEntries: Array<{ parentId: string; node: T3SubagentNode }> = [];
+    const childEntriesByParent = new Map<
+      string,
+      Array<{ node: T3SubagentNode; updatedAtMs: number | null }>
+    >();
 
     for (const entry of list) {
       const rec = asRecord(entry);
       if (!rec) continue;
+      if (rec.settled === true || rec.archived === true) continue;
       const id = asString(rec.id) ?? asString(rec.threadId);
       if (!id) continue;
       const title = asString(rec.title) ?? "Untitled Thread";
@@ -227,8 +303,13 @@ export class T3McpClient {
         model;
 
       if (parentThreadId) {
-        childEntries.push({
-          parentId: parentThreadId,
+        const updatedAtMs = parseTimestampMs(rec.updatedAt ?? rec.completedAt ?? rec.createdAt);
+        if (!shouldKeepSubagent(status, updatedAtMs, nowMs)) {
+          continue;
+        }
+        const bucket = childEntriesByParent.get(parentThreadId) ?? [];
+        bucket.push({
+          updatedAtMs,
           node: {
             id,
             parentThreadId,
@@ -241,6 +322,7 @@ export class T3McpClient {
             lastActivity: asString(rec.lastActivity) ?? asString(rec.summary) ?? null,
           },
         });
+        childEntriesByParent.set(parentThreadId, bucket);
         continue;
       }
 
@@ -264,10 +346,19 @@ export class T3McpClient {
       });
     }
 
-    for (const { parentId, node } of childEntries) {
+    for (const [parentId, entries] of childEntriesByParent) {
       const parent = parentThreads.get(parentId);
-      if (parent) {
-        parent.subagents.push(node);
+      if (!parent) continue;
+      entries.sort((a, b) => {
+        const aActive = isActiveStatus(a.node.status) ? 1 : 0;
+        const bActive = isActiveStatus(b.node.status) ? 1 : 0;
+        if (aActive !== bActive) {
+          return bActive - aActive;
+        }
+        return (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0);
+      });
+      for (const entry of entries.slice(0, MAX_SUBAGENTS_PER_THREAD)) {
+        parent.subagents.push(entry.node);
       }
     }
 
@@ -357,7 +448,8 @@ export class T3McpClient {
     }
 
     const subagents: T3SubagentNode[] = [];
-    const activity: T3ActivityItem[] = [];
+    const nonReasoningSteps: T3ActivityItem[] = [];
+    let latestReasoning: T3ActivityItem | null = null;
     const activityData = asRecord(
       await this.callTool("t3_thread_read", {
         threadId,
@@ -371,10 +463,13 @@ export class T3McpClient {
       ? parseStatus(activityThread.status)
       : threadStatus;
     const activeRunId = asString(activityThread?.activeRunId) ?? asString(threadMeta?.activeRunId);
+    const latestRunId = asString(activityThread?.latestRunId) ?? asString(threadMeta?.latestRunId);
+    const targetRunId = activeRunId ?? (isActiveStatus(resolvedStatus) ? latestRunId : null);
     const activityItems = Array.isArray(activityData?.items) ? activityData.items : [];
     const seenSub = new Set<string>();
     const seenMediaPaths = new Set<string>();
     const mediaActivity: T3ActivityItem[] = [];
+    const nowMs = Date.now();
     const MEDIA_PATH_RE =
       /(?:file:\/\/)?(\/[^\s"'`<>()[\]{},;\\]+\.(?:png|jpe?g|webp|gif|mp4|webm|mov|m4v|mp3|wav|ogg|m4a|flac|aac|opus))/gi;
 
@@ -399,22 +494,31 @@ export class T3McpClient {
       const subId = asString(rec.subagentId) ?? asString(rec.childThreadId);
       if (subId && !seenSub.has(subId)) {
         seenSub.add(subId);
-        const childThreadId = asString(rec.childThreadId);
-        subagents.push({
-          id: subId,
-          parentThreadId: threadId,
-          childThreadId,
-          title: asString(rec.title) ?? asString(rec.role) ?? `Worker ${subagents.length + 1}`,
-          role: asString(rec.role) ?? "Subagent",
-          status: parseStatus(rec.status),
-          writable: childThreadId !== null,
-          provider: asString(rec.providerInstanceId) ?? asString(rec.provider) ?? asString(rec.model),
-          lastActivity: asString(rec.summary) ?? asString(rec.text)?.slice(0, 120) ?? null,
-        });
+        if (rec.settled !== true && rec.archived !== true) {
+          const subStatus = parseStatus(rec.status);
+          const subUpdatedAtMs = parseTimestampMs(
+            rec.updatedAt ?? rec.completedAt ?? rec.createdAt,
+          );
+          if (shouldKeepSubagent(subStatus, subUpdatedAtMs, nowMs)) {
+            const childThreadId = asString(rec.childThreadId);
+            subagents.push({
+              id: subId,
+              parentThreadId: threadId,
+              childThreadId,
+              title: asString(rec.title) ?? asString(rec.role) ?? `Worker ${subagents.length + 1}`,
+              role: asString(rec.role) ?? "Subagent",
+              status: subStatus,
+              writable: childThreadId !== null,
+              provider:
+                asString(rec.providerInstanceId) ?? asString(rec.provider) ?? asString(rec.model),
+              lastActivity: asString(rec.summary) ?? asString(rec.text)?.slice(0, 120) ?? null,
+            });
+          }
+        }
       }
 
       const itemRunId = asString(rec.runId);
-      if (activeRunId && itemRunId && itemRunId !== activeRunId) continue;
+      if (targetRunId && itemRunId && itemRunId !== targetRunId) continue;
       const itemType = asString(rec.type) ?? "";
       if (itemType === "user_message" || itemType === "assistant_message") continue;
 
@@ -445,19 +549,21 @@ export class T3McpClient {
         match = MEDIA_PATH_RE.exec(mediaHaystack);
       }
 
-      if (itemType === "reasoning" && rawText.length > 0) {
-        activity.push({
-          id,
-          kind: "reasoning",
-          status,
-          title: "Thinking",
-          detail: rawText.length > 220 ? `${rawText.slice(0, 219)}…` : rawText,
-          updatedAt,
-        });
+      if (REASONING_ITEM_TYPES.has(itemType)) {
+        if (rawText.length > 0) {
+          latestReasoning = {
+            id,
+            kind: "reasoning",
+            status,
+            title: "Thinking",
+            detail: rawText.length > 420 ? `${rawText.slice(0, 419)}…` : rawText,
+            updatedAt,
+          };
+        }
       } else if (itemType === "file_change") {
         const firstLine = rawText.split(/\r?\n/)[0]?.trim() ?? "";
         const shortFile = firstLine.split("/").slice(-2).join("/") || rawTitle || "Changed files";
-        activity.push({
+        nonReasoningSteps.push({
           id,
           kind: "file",
           status,
@@ -468,7 +574,7 @@ export class T3McpClient {
       } else if (itemType === "command_execution") {
         const cmdLine = rawText.split(/\r?\n/)[0]?.replace(/^\$\s*/, "").trim() ?? "";
         const label = cmdLine.length > 88 ? `${cmdLine.slice(0, 87)}…` : cmdLine || rawTitle || "Command";
-        activity.push({
+        nonReasoningSteps.push({
           id,
           kind: "command",
           status,
@@ -477,7 +583,7 @@ export class T3McpClient {
           updatedAt,
         });
       } else if (itemType === "plan") {
-        activity.push({
+        nonReasoningSteps.push({
           id,
           kind: "plan",
           status,
@@ -487,7 +593,7 @@ export class T3McpClient {
         });
       } else if (itemType === "dynamic_tool" || itemType === "mcp_tool" || rawTitle.length > 0) {
         const compactTitle = rawTitle.replace(/\/var\/home\/[^/\s]+\//g, "~/");
-        activity.push({
+        nonReasoningSteps.push({
           id,
           kind: "tool",
           status,
@@ -501,14 +607,20 @@ export class T3McpClient {
       }
     }
 
-    const activeProgress =
-      resolvedStatus === "running" ||
-      resolvedStatus === "starting" ||
-      resolvedStatus === "preparing" ||
-      resolvedStatus === "queued" ||
-      resolvedStatus === "waiting"
-        ? [...activity.slice(-8), ...mediaActivity.slice(-8)]
-        : [];
+    const activeProgress: T3ActivityItem[] = [];
+    if (isActiveStatus(resolvedStatus)) {
+      const candidates = [
+        ...(latestReasoning ? [latestReasoning] : []),
+        ...nonReasoningSteps.slice(-8),
+        ...mediaActivity.slice(-8),
+      ];
+      const seenIds = new Set<string>();
+      for (const item of candidates) {
+        if (seenIds.has(item.id)) continue;
+        seenIds.add(item.id);
+        activeProgress.push(item);
+      }
+    }
 
     return { messages, subagents, activity: activeProgress, threadStatus: resolvedStatus };
   }

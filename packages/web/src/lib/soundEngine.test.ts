@@ -154,6 +154,7 @@ class FakeAudioContext {
   static instances: FakeAudioContext[] = [];
 
   readonly sampleRate = 2000;
+  readonly options: AudioContextOptions | undefined;
   currentTime = 0;
   state: AudioContextState = "running";
   readonly destination = new FakeAudioNode();
@@ -170,7 +171,8 @@ class FakeAudioContext {
   resumeCalls = 0;
   closeCalls = 0;
 
-  constructor() {
+  constructor(options?: AudioContextOptions) {
+    this.options = options;
     FakeAudioContext.instances.push(this);
   }
 
@@ -356,8 +358,20 @@ class FakeDocument {
   }
 }
 
+class NoOptionsFakeAudioContext extends LegacyFakeAudioContext {
+  constructor(options?: AudioContextOptions) {
+    if (options !== undefined) {
+      throw new TypeError("AudioContext options unsupported");
+    }
+    super();
+  }
+}
+
 class FakeWindow {
-  AudioContext: typeof FakeAudioContext | typeof LegacyFakeAudioContext = FakeAudioContext;
+  AudioContext:
+    | typeof FakeAudioContext
+    | typeof LegacyFakeAudioContext
+    | typeof NoOptionsFakeAudioContext = FakeAudioContext;
 
   setTimeout(handler: () => void, timeout?: number): ReturnType<typeof globalThis.setTimeout> {
     return globalThis.setTimeout(handler, timeout);
@@ -441,16 +455,32 @@ function getReverbWetGain(ctx: FakeAudioContext): FakeGainNode {
   return gain;
 }
 
-function getTrafficGain(ctx: FakeAudioContext): FakeGainNode {
+function getTrafficEngineOscBGain(ctx: FakeAudioContext): FakeGainNode {
   const gain = ctx.gains[2];
   if (!gain) {
-    throw new Error("Expected traffic GainNode");
+    throw new Error("Expected traffic engine oscB GainNode");
+  }
+  return gain;
+}
+
+function getTrafficEngineGain(ctx: FakeAudioContext): FakeGainNode {
+  const gain = ctx.gains[3];
+  if (!gain) {
+    throw new Error("Expected traffic engine GainNode");
+  }
+  return gain;
+}
+
+function getTrafficTireGain(ctx: FakeAudioContext): FakeGainNode {
+  const gain = ctx.gains[4];
+  if (!gain) {
+    throw new Error("Expected traffic tire GainNode");
   }
   return gain;
 }
 
 function getMurmurGain(ctx: FakeAudioContext): FakeGainNode {
-  const gain = ctx.gains[3];
+  const gain = ctx.gains[5];
   if (!gain) {
     throw new Error("Expected murmur GainNode");
   }
@@ -458,7 +488,7 @@ function getMurmurGain(ctx: FakeAudioContext): FakeGainNode {
 }
 
 function getVinylGain(ctx: FakeAudioContext): FakeGainNode {
-  const gain = ctx.gains[4];
+  const gain = ctx.gains[6];
   if (!gain) {
     throw new Error("Expected vinyl GainNode");
   }
@@ -473,16 +503,24 @@ function getReverbSendFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
   return filter;
 }
 
-function getTrafficFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
+function getTrafficEngineFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
   const filter = ctx.biquadFilters[1];
   if (!filter) {
-    throw new Error("Expected traffic BiquadFilterNode");
+    throw new Error("Expected traffic engine BiquadFilterNode");
+  }
+  return filter;
+}
+
+function getTrafficTireFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
+  const filter = ctx.biquadFilters[2];
+  if (!filter) {
+    throw new Error("Expected traffic tire BiquadFilterNode");
   }
   return filter;
 }
 
 function getMurmurFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
-  const filter = ctx.biquadFilters[2];
+  const filter = ctx.biquadFilters[3];
   if (!filter) {
     throw new Error("Expected murmur BiquadFilterNode");
   }
@@ -490,7 +528,7 @@ function getMurmurFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
 }
 
 function getRainWarmFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
-  const filter = ctx.biquadFilters[4];
+  const filter = ctx.biquadFilters[5];
   if (!filter) {
     throw new Error("Expected rain warm BiquadFilterNode");
   }
@@ -498,7 +536,7 @@ function getRainWarmFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
 }
 
 function getRainDrizzleFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
-  const filter = ctx.biquadFilters[5];
+  const filter = ctx.biquadFilters[6];
   if (!filter) {
     throw new Error("Expected rain drizzle BiquadFilterNode");
   }
@@ -506,7 +544,7 @@ function getRainDrizzleFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
 }
 
 function getRainWarmGain(ctx: FakeAudioContext): FakeGainNode {
-  const gain = ctx.gains[5];
+  const gain = ctx.gains[7];
   if (!gain) {
     throw new Error("Expected rain warm GainNode");
   }
@@ -514,7 +552,7 @@ function getRainWarmGain(ctx: FakeAudioContext): FakeGainNode {
 }
 
 function getRainDrizzleGain(ctx: FakeAudioContext): FakeGainNode {
-  const gain = ctx.gains[6];
+  const gain = ctx.gains[8];
   if (!gain) {
     throw new Error("Expected rain drizzle GainNode");
   }
@@ -522,31 +560,15 @@ function getRainDrizzleGain(ctx: FakeAudioContext): FakeGainNode {
 }
 
 function getRainGain(ctx: FakeAudioContext): FakeGainNode {
-  const gain = ctx.gains[7];
+  const gain = ctx.gains[9];
   if (!gain) {
     throw new Error("Expected rain GainNode");
   }
   return gain;
 }
 
-function getWindFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
-  const filter = ctx.biquadFilters[8];
-  if (!filter) {
-    throw new Error("Expected wind BiquadFilterNode");
-  }
-  return filter;
-}
-
-function getWindGain(ctx: FakeAudioContext): FakeGainNode {
-  const gain = ctx.gains[11];
-  if (!gain) {
-    throw new Error("Expected wind GainNode");
-  }
-  return gain;
-}
-
 function getFireplaceRumbleFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
-  const filter = ctx.biquadFilters[6];
+  const filter = ctx.biquadFilters[7];
   if (!filter) {
     throw new Error("Expected fireplace rumble BiquadFilterNode");
   }
@@ -554,7 +576,7 @@ function getFireplaceRumbleFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
 }
 
 function getFireplaceFlameFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
-  const filter = ctx.biquadFilters[7];
+  const filter = ctx.biquadFilters[8];
   if (!filter) {
     throw new Error("Expected fireplace flame BiquadFilterNode");
   }
@@ -562,7 +584,7 @@ function getFireplaceFlameFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
 }
 
 function getFireplaceGain(ctx: FakeAudioContext): FakeGainNode {
-  const gain = ctx.gains[10];
+  const gain = ctx.gains[12];
   if (!gain) {
     throw new Error("Expected fireplace GainNode");
   }
@@ -603,6 +625,7 @@ describe("OfficeSoundEngine", () => {
       expect(FakeAudioContext.instances).toHaveLength(1);
 
       const ctx = getUnlockedContext();
+      expect(ctx.options).toEqual({ latencyHint: "playback" });
       const masterGain = getMasterGain(ctx);
       const reverbWetGain = getReverbWetGain(ctx);
       const reverbFilter = getReverbSendFilter(ctx);
@@ -690,6 +713,55 @@ describe("OfficeSoundEngine", () => {
       for (const osc of ctx.oscillators) {
         expect(reachesTarget(osc, ctx.destination)).toBe(true);
       }
+    });
+
+    it("falls back to zero-arg AudioContext construction when latencyHint options throw", () => {
+      fakeWindow.AudioContext = NoOptionsFakeAudioContext;
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+
+      expect(LegacyFakeAudioContext.instances).toHaveLength(1);
+      engine.dispose();
+    });
+
+    it("skips redundant AudioParam scheduling during continuous frame updates when targets barely change", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+
+      const rainGain = getRainGain(ctx);
+      const fireplaceGain = getFireplaceGain(ctx);
+      const murmurGain = getMurmurGain(ctx);
+      const engineGain = getTrafficEngineGain(ctx);
+      const tireGain = getTrafficTireGain(ctx);
+
+      engine.updateRain(0.6);
+      engine.updateFireplace(0.5);
+      engine.updateOfficeMurmur(4, 4);
+      engine.updateTraffic(8, 1.5);
+
+      const rainEvents = rainGain.gain.events.length;
+      const fireplaceEvents = fireplaceGain.gain.events.length;
+      const murmurEvents = murmurGain.gain.events.length;
+      const engineEvents = engineGain.gain.events.length;
+      const tireEvents = tireGain.gain.events.length;
+
+      for (let i = 0; i < 60; i += 1) {
+        ctx.currentTime += 1 / 60;
+        engine.updateRain(0.6001);
+        engine.updateFireplace(0.5001);
+        engine.updateOfficeMurmur(4, 4.001);
+        engine.updateTraffic(8.001, 1.5001);
+        engine.updateNature(1, 0, 1.5);
+      }
+
+      expect(rainGain.gain.events).toHaveLength(rainEvents);
+      expect(fireplaceGain.gain.events).toHaveLength(fireplaceEvents);
+      expect(murmurGain.gain.events).toHaveLength(murmurEvents);
+      expect(engineGain.gain.events).toHaveLength(engineEvents);
+      expect(tireGain.gain.events).toHaveLength(tireEvents);
+
+      engine.dispose();
     });
 
     it("ramps masterGain smoothly on unmute, visibility resume, and suspended unlock without instant pops", () => {
@@ -810,71 +882,128 @@ describe("OfficeSoundEngine", () => {
   });
 
   describe("updateTraffic and updateOfficeMurmur", () => {
-    it("keeps traffic gain at 0 and starts no source when deep inside the office or cars are far", () => {
+    it("keeps traffic engine and tire gains at 0 and starts no oscillators or sources indoors or when cars are far", () => {
       const engine = new OfficeSoundEngine();
       engine.unlock();
 
       const ctx = getUnlockedContext();
-      const trafficGain = getTrafficGain(ctx);
+      const engineGain = getTrafficEngineGain(ctx);
+      const tireGain = getTrafficTireGain(ctx);
 
-      expect(trafficGain.gain.value).toBe(0);
+      expect(engineGain.gain.value).toBe(0);
+      expect(tireGain.gain.value).toBe(0);
 
       engine.updateTraffic(8, 10);
-      expect(trafficGain.gain.value).toBe(0);
+      expect(engineGain.gain.value).toBe(0);
+      expect(tireGain.gain.value).toBe(0);
+      expect(ctx.oscillators).toHaveLength(0);
       expect(ctx.bufferSources).toHaveLength(0);
 
       engine.updateTraffic(8, 5.5);
-      expect(trafficGain.gain.value).toBe(0);
+      expect(engineGain.gain.value).toBe(0);
+      expect(tireGain.gain.value).toBe(0);
+      expect(ctx.oscillators).toHaveLength(0);
       expect(ctx.bufferSources).toHaveLength(0);
 
-      engine.updateTraffic(18, 1.5);
-      expect(trafficGain.gain.value).toBe(0);
+      engine.updateTraffic(15, 1.5);
+      expect(engineGain.gain.value).toBe(0);
+      expect(tireGain.gain.value).toBe(0);
+      expect(ctx.oscillators).toHaveLength(0);
       expect(ctx.bufferSources).toHaveLength(0);
     });
 
-    it("ramps gain above 0 and starts a looping traffic source routed through masterGain near an outer edge", () => {
+    it("starts dual-layer car engine oscillators and bandpass tire whisper near outer edge, shifts engine pitch with proximity, and stops cleanly on retreat", () => {
       const engine = new OfficeSoundEngine();
       engine.unlock();
 
       const ctx = getUnlockedContext();
       const masterGain = getMasterGain(ctx);
-      const trafficGain = getTrafficGain(ctx);
-      const trafficFilter = getTrafficFilter(ctx);
+      const oscBGain = getTrafficEngineOscBGain(ctx);
+      const engineFilter = getTrafficEngineFilter(ctx);
+      const engineGain = getTrafficEngineGain(ctx);
+      const tireFilter = getTrafficTireFilter(ctx);
+      const tireGain = getTrafficTireGain(ctx);
 
-      expect(trafficGain.connections).toContain(masterGain);
+      expect(oscBGain.gain.value).toBeCloseTo(0.35, 6);
+      expect(oscBGain.connections).toContain(engineFilter);
+      expect(engineFilter.type).toBe("lowpass");
+      expect(engineFilter.connections).toContain(engineGain);
+      expect(engineGain.connections).toContain(masterGain);
 
-      engine.updateTraffic(8, 1.5);
+      expect(tireFilter.type).toBe("bandpass");
+      expect(tireFilter.Q.value).toBeCloseTo(0.85, 6);
+      expect(tireFilter.connections).toContain(tireGain);
+      expect(tireGain.connections).toContain(masterGain);
 
-      const expectedEdgeFactor = 1 - 1.5 / 5.5;
-      const expectedCarFactor = 1 - (8 - 4) / 14;
-      const expectedGain =
-        expectedEdgeFactor * (0.18 + 0.82 * expectedCarFactor * expectedCarFactor) * 0.036;
-      const expectedFreq = 180 + expectedCarFactor * 340;
+      engine.updateTraffic(10, 1.5);
 
-      expect(trafficGain.gain.value).toBeGreaterThan(0);
-      expect(trafficGain.gain.value).toBeCloseTo(expectedGain, 6);
-      expect(trafficGain.gain.events[0]).toEqual({ kind: "cancelScheduledValues", startTime: 0 });
-      expect(trafficGain.gain.events[1]).toEqual({ kind: "setValueAtTime", value: 0, time: 0 });
-      expect(trafficGain.gain.events[2]?.kind).toBe("setTargetAtTime");
-      expect(trafficFilter.frequency.value).toBeCloseTo(expectedFreq, 5);
+      expect(ctx.oscillators).toHaveLength(2);
       expect(ctx.bufferSources).toHaveLength(1);
 
-      const trafficSource = ctx.bufferSources[0];
-      if (!trafficSource) {
-        throw new Error("Expected traffic BufferSourceNode");
+      const oscA = ctx.oscillators[0];
+      const oscB = ctx.oscillators[1];
+      const tireSource = ctx.bufferSources[0];
+      if (!oscA || !oscB || !tireSource) {
+        throw new Error("Expected traffic engine oscillators and tire BufferSourceNode");
       }
-      expect(trafficSource.loop).toBe(true);
-      expect(trafficSource.buffer).toBe(ctx.buffers[0]);
-      expect(trafficSource.connections).toContain(trafficFilter);
-      expect(trafficSource.startCalls).toHaveLength(1);
 
-      engine.updateTraffic(8, 10);
-      expect(trafficGain.gain.value).toBe(0);
-      expect(trafficSource.stopCalls).toHaveLength(0);
+      expect(oscA.type).toBe("sine");
+      expect(oscB.type).toBe("triangle");
+      expect(oscA.connections).toContain(engineFilter);
+      expect(oscB.connections).toContain(oscBGain);
+      expect(reachesTarget(oscA, masterGain)).toBe(true);
+      expect(reachesTarget(oscB, masterGain)).toBe(true);
+
+      expect(tireSource.loop).toBe(true);
+      expect(tireSource.buffer).toBe(ctx.buffers[0]);
+      expect(tireSource.connections).toContain(tireFilter);
+      expect(reachesTarget(tireSource, masterGain)).toBe(true);
+
+      expect(engineGain.gain.value).toBeGreaterThan(0);
+      expect(tireGain.gain.value).toBeGreaterThan(0);
+      expect(tireGain.gain.value).toBeLessThanOrEqual(0.012);
+      expect(engineFilter.frequency.value).toBeGreaterThanOrEqual(190);
+      expect(engineFilter.frequency.value).toBeLessThanOrEqual(280);
+      expect(tireFilter.frequency.value).toBeGreaterThanOrEqual(680);
+      expect(tireFilter.frequency.value).toBeLessThanOrEqual(1050);
+
+      const farOscAFreq = oscA.frequency.value;
+      const farOscBFreq = oscB.frequency.value;
+      expect(farOscAFreq).toBeGreaterThanOrEqual(56);
+      expect(farOscAFreq).toBeLessThanOrEqual(84);
+      expect(farOscBFreq).toBeCloseTo(farOscAFreq * 2, 5);
+
+      ctx.currentTime = 0.5;
+      engine.updateTraffic(3, 1.0);
+      expect(ctx.oscillators).toHaveLength(2);
+      expect(ctx.bufferSources).toHaveLength(1);
+      expect(oscA.frequency.value).toBeGreaterThan(farOscAFreq);
+      expect(oscA.frequency.value).toBeLessThanOrEqual(84);
+      expect(oscB.frequency.value).toBeCloseTo(oscA.frequency.value * 2, 5);
+      expect(tireGain.gain.value).toBeLessThanOrEqual(0.012);
+
+      assertAllParamsValid(engineGain.gain);
+      assertAllParamsValid(engineFilter.frequency);
+      assertAllParamsValid(oscA.frequency);
+      assertAllParamsValid(oscB.frequency);
+      assertAllParamsValid(tireGain.gain);
+      assertAllParamsValid(tireFilter.frequency);
+
+      ctx.currentTime = 1.0;
+      engine.updateTraffic(16, 1.0);
+      expect(engineGain.gain.value).toBe(0);
+      expect(tireGain.gain.value).toBe(0);
+      expect(oscA.stopCalls).toHaveLength(0);
+      expect(oscB.stopCalls).toHaveLength(0);
+      expect(tireSource.stopCalls).toHaveLength(0);
 
       vi.advanceTimersByTime(450);
-      expect(trafficSource.stopCalls).toHaveLength(1);
-      expect(trafficSource.disconnectCount).toBe(1);
+      expect(oscA.stopCalls).toHaveLength(1);
+      expect(oscA.disconnectCount).toBe(1);
+      expect(oscB.stopCalls).toHaveLength(1);
+      expect(oscB.disconnectCount).toBe(1);
+      expect(tireSource.stopCalls).toHaveLength(1);
+      expect(tireSource.disconnectCount).toBe(1);
     });
 
     it("lazily starts and stops office murmur based on nearby working agents and proximity", () => {
@@ -931,7 +1060,8 @@ describe("OfficeSoundEngine", () => {
       engine.unlock();
 
       const ctx = getUnlockedContext();
-      const trafficGain = getTrafficGain(ctx);
+      const engineGain = getTrafficEngineGain(ctx);
+      const tireGain = getTrafficTireGain(ctx);
       const murmurGain = getMurmurGain(ctx);
       const vinylGain = getVinylGain(ctx);
 
@@ -940,19 +1070,27 @@ describe("OfficeSoundEngine", () => {
       engine.playVinylToggle(true);
 
       const loopingBeforeHide = ctx.bufferSources.filter((src) => src.loop);
+      const trafficOscsBeforeHide = ctx.oscillators.slice(0, 2);
       expect(loopingBeforeHide).toHaveLength(3);
-      expect(trafficGain.gain.value).toBeGreaterThan(0);
+      expect(trafficOscsBeforeHide).toHaveLength(2);
+      expect(engineGain.gain.value).toBeGreaterThan(0);
+      expect(tireGain.gain.value).toBeGreaterThan(0);
       expect(murmurGain.gain.value).toBeGreaterThan(0);
       expect(vinylGain.gain.value).toBeGreaterThan(0);
 
       fakeDocument.setVisibility(true);
 
-      expect(trafficGain.gain.value).toBe(0);
+      expect(engineGain.gain.value).toBe(0);
+      expect(tireGain.gain.value).toBe(0);
       expect(murmurGain.gain.value).toBe(0);
       expect(vinylGain.gain.value).toBe(0);
       for (const src of loopingBeforeHide) {
         expect(src.stopCalls).toHaveLength(1);
         expect(src.disconnectCount).toBe(1);
+      }
+      for (const osc of trafficOscsBeforeHide) {
+        expect(osc.stopCalls).toHaveLength(1);
+        expect(osc.disconnectCount).toBe(1);
       }
       expect(ctx.suspendCalls).toBe(1);
       expect(ctx.state).toBe("suspended");
@@ -976,23 +1114,31 @@ describe("OfficeSoundEngine", () => {
       engine.unlock();
 
       const ctx = getUnlockedContext();
-      const trafficGain = getTrafficGain(ctx);
+      const engineGain = getTrafficEngineGain(ctx);
+      const tireGain = getTrafficTireGain(ctx);
       const vinylGain = getVinylGain(ctx);
 
       engine.updateTraffic(8, 1.5);
       engine.playVinylToggle(true);
 
       const loopingSources = ctx.bufferSources.filter((src) => src.loop);
+      const trafficOscs = ctx.oscillators.slice(0, 2);
       expect(loopingSources).toHaveLength(2);
+      expect(trafficOscs).toHaveLength(2);
 
       engine.setMuted(true);
 
       expect(engine.isMuted()).toBe(true);
-      expect(trafficGain.gain.value).toBe(0);
+      expect(engineGain.gain.value).toBe(0);
+      expect(tireGain.gain.value).toBe(0);
       expect(vinylGain.gain.value).toBe(0);
       for (const src of loopingSources) {
         expect(src.stopCalls).toHaveLength(1);
         expect(src.disconnectCount).toBe(1);
+      }
+      for (const osc of trafficOscs) {
+        expect(osc.stopCalls).toHaveLength(1);
+        expect(osc.disconnectCount).toBe(1);
       }
       expect(ctx.suspendCalls).toBe(1);
       expect(ctx.state).toBe("suspended");
@@ -1888,7 +2034,9 @@ describe("OfficeSoundEngine", () => {
       engine.updateFireplace(0.7);
 
       const loopingSources = ctx.bufferSources.filter((src) => src.loop);
+      const trafficOscs = ctx.oscillators.slice(0, 2);
       expect(loopingSources).toHaveLength(5);
+      expect(trafficOscs).toHaveLength(2);
 
       engine.dispose();
 
@@ -1896,6 +2044,10 @@ describe("OfficeSoundEngine", () => {
       for (const src of loopingSources) {
         expect(src.stopCalls).toHaveLength(1);
         expect(src.disconnectCount).toBe(1);
+      }
+      for (const osc of trafficOscs) {
+        expect(osc.stopCalls).toHaveLength(1);
+        expect(osc.disconnectCount).toBe(1);
       }
       expect(ctx.closeCalls).toBe(1);
       expect(ctx.state).toBe("closed");
@@ -1910,62 +2062,79 @@ describe("OfficeSoundEngine", () => {
       expect(ctx.resumeCalls).toBe(0);
     });
 
-    it("silences wind and shrill birds on calm sunny days, plays whisper-soft lowpass storm breeze only when rainy near the edge, and keeps crickets ultra-faint on clear calm nights", () => {
+    it("never starts wind loops, plays warm lowpass-filtered daytime songbirds, stops birds on rain/hide/mute, and keeps faint night crickets", () => {
       const engine = new OfficeSoundEngine();
       engine.unlock();
       const ctx = getUnlockedContext();
-      const windFilter = getWindFilter(ctx);
-      const windGain = getWindGain(ctx);
+      const masterGain = getMasterGain(ctx);
+      const reverbSend = getReverbSendFilter(ctx);
 
-      expect(windFilter.type).toBe("lowpass");
-      expect(windFilter.frequency.value).toBe(220);
-      expect(windFilter.Q.value).toBeCloseTo(0.5, 6);
+      const baseFilters = ctx.biquadFilters.length;
+      const baseGains = ctx.gains.length;
+      engine.updateNature(1, 0, 1.5);
+      expect(ctx.bufferSources).toHaveLength(0);
+
+      vi.advanceTimersByTime(18000);
+      expect(ctx.bufferSources).toHaveLength(0);
+      expect(ctx.oscillators.length).toBeGreaterThanOrEqual(2);
+
+      const birdFilters = ctx.biquadFilters.slice(baseFilters);
+      expect(birdFilters.length).toBeGreaterThanOrEqual(1);
+      for (const bus of birdFilters) {
+        expect(bus.type).toBe("lowpass");
+        expect(bus.frequency.value).toBe(2700);
+        expect(bus.Q.value).toBeCloseTo(0.65, 6);
+        expect(bus.connections).toContain(masterGain);
+        expect(bus.connections).toContain(reverbSend);
+      }
+
+      for (const osc of ctx.oscillators) {
+        expect(osc.type).toBe("sine");
+        expect(reachesTarget(osc, masterGain)).toBe(true);
+        expect(reachesTarget(osc, reverbSend)).toBe(true);
+        assertAllParamsValid(osc.frequency);
+        for (const ev of osc.frequency.events) {
+          if (ev.kind === "setValueAtTime" || ev.kind === "exponentialRampToValueAtTime") {
+            expect(ev.value).toBeGreaterThanOrEqual(1350);
+            expect(ev.value).toBeLessThanOrEqual(2350);
+          }
+        }
+      }
+
+      for (const birdGain of ctx.gains.slice(baseGains)) {
+        const peakEvent = birdGain.gain.events.find(
+          (event) => event.kind === "linearRampToValueAtTime",
+        );
+        if (peakEvent && peakEvent.kind === "linearRampToValueAtTime") {
+          expect(peakEvent.value).toBeLessThanOrEqual(0.0085 + 1e-9);
+        }
+        assertAllParamsValid(birdGain.gain);
+      }
+
+      engine.updateNature(1, 0.4, 1.0);
+      const afterRainOscs = ctx.oscillators.length;
+      vi.advanceTimersByTime(15000);
+      expect(ctx.oscillators).toHaveLength(afterRainOscs);
+      expect(ctx.bufferSources).toHaveLength(0);
 
       engine.updateNature(1, 0, 1.5);
-      expect(windGain.gain.value).toBe(0);
-      expect(ctx.bufferSources).toHaveLength(0);
+      fakeDocument.setVisibility(true);
+      const afterHideOscs = ctx.oscillators.length;
       vi.advanceTimersByTime(15000);
-      expect(ctx.oscillators).toHaveLength(0);
+      expect(ctx.oscillators).toHaveLength(afterHideOscs);
+      fakeDocument.setVisibility(false);
 
-      engine.updateNature(0.5, 0.9, 6.0);
-      expect(windGain.gain.value).toBe(0);
-      expect(ctx.bufferSources).toHaveLength(0);
-
-      engine.updateNature(0.5, 0.9, 1.0);
-      expect(ctx.bufferSources).toHaveLength(1);
-      const windSource = ctx.bufferSources[0];
-      if (!windSource) {
-        throw new Error("Expected wind BufferSourceNode during storm near edge");
-      }
-      expect(windSource.loop).toBe(true);
-      expect(windGain.gain.value).toBeGreaterThan(0);
-      expect(windGain.gain.value).toBeLessThanOrEqual(0.0045);
-      const windCancelIdx = windGain.gain.events.findIndex(
-        (event) => event.kind === "cancelScheduledValues",
-      );
-      expect(windCancelIdx).toBeGreaterThanOrEqual(0);
-      expect(windGain.gain.events[windCancelIdx + 1]).toEqual({
-        kind: "setValueAtTime",
-        value: 0,
-        time: 0,
-      });
-      expect(windGain.gain.events[windCancelIdx + 2]?.kind).toBe("setTargetAtTime");
-
-      engine.updateNature(1, 0.1, 1.0);
-      expect(windGain.gain.value).toBe(0);
-      vi.advanceTimersByTime(450);
-      expect(windSource.stopCalls).toHaveLength(1);
-      expect(windSource.disconnectCount).toBe(1);
-
-      engine.updateNature(0, 0, 4.5);
+      engine.updateNature(0, 0, 6.0);
+      const beforeFarNightOscs = ctx.oscillators.length;
       vi.advanceTimersByTime(15000);
-      expect(ctx.oscillators).toHaveLength(0);
+      expect(ctx.oscillators).toHaveLength(beforeFarNightOscs);
 
       const gainsBeforeCrickets = ctx.gains.length;
+      const oscsBeforeCrickets = ctx.oscillators.length;
       engine.updateNature(0, 0, 1.5);
-      expect(ctx.bufferSources.filter((src) => src.stopCalls.length === 0)).toHaveLength(0);
-      vi.advanceTimersByTime(12000);
-      expect(ctx.oscillators.length).toBeGreaterThan(0);
+      expect(ctx.bufferSources).toHaveLength(0);
+      vi.advanceTimersByTime(15000);
+      expect(ctx.oscillators.length).toBeGreaterThan(oscsBeforeCrickets);
       for (const cricketGain of ctx.gains.slice(gainsBeforeCrickets)) {
         const peakEvent = cricketGain.gain.events.find(
           (event) => event.kind === "linearRampToValueAtTime",

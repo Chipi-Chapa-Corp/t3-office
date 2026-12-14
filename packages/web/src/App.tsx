@@ -42,7 +42,9 @@ import {
 } from "./components/MiniGameQTE.tsx";
 import {
   OfficeScene3D,
+  type AtmosphereMode,
   type FurnitureInteractionEvent,
+  type RainMode,
   type SmokePuffEvent,
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
@@ -59,17 +61,15 @@ import { preloadOfficeModels } from "./lib/modelLoader.ts";
 import { RoomClient } from "./lib/roomClient.ts";
 import { OfficeSoundEngine } from "./lib/soundEngine.ts";
 
-type AtmosphereMode = "auto" | "day" | "rain" | "dusk" | "night";
 type BuildCategoryFilter = "all" | FurnitureCategory;
 
-const ATMOSPHERE_CYCLE: readonly AtmosphereMode[] = ["auto", "day", "rain", "dusk", "night"];
+const ATMOSPHERE_CYCLE: readonly AtmosphereMode[] = ["auto", "day", "dusk", "night"];
 
 const ATMOSPHERE_META: Record<AtmosphereMode, { readonly label: string; readonly title: string }> = {
-  auto: { label: "Auto", title: "Atmosphere: Auto (click to cycle)" },
-  day: { label: "Day", title: "Atmosphere: Day (click to cycle)" },
-  rain: { label: "Rain", title: "Atmosphere: Rain (click to cycle)" },
-  dusk: { label: "Dusk", title: "Atmosphere: Dusk (click to cycle)" },
-  night: { label: "Night", title: "Atmosphere: Night (click to cycle)" },
+  auto: { label: "Auto", title: "Time of Day: Auto (click to cycle)" },
+  day: { label: "Day", title: "Time of Day: Day (click to cycle)" },
+  dusk: { label: "Dusk", title: "Time of Day: Dusk (click to cycle)" },
+  night: { label: "Night", title: "Time of Day: Night (click to cycle)" },
 };
 
 const BUILD_CATEGORIES: readonly { readonly id: BuildCategoryFilter; readonly label: string }[] = [
@@ -111,13 +111,12 @@ const STORAGE_DRAWER_WIDTH_KEY = "t3-office:drawer-width";
 const STORAGE_DRAFT_PREFIX = "t3-office:draft:";
 const EMPTY_MESSAGES: readonly T3Message[] = [];
 const EMPTY_ACTIVITY: readonly T3ActivityItem[] = [];
+const EMPTY_ATTACHMENTS: readonly UploadAttachmentInput[] = [];
 
 function renderAtmosphereIcon(mode: AtmosphereMode) {
   switch (mode) {
     case "day":
       return <Sun size={14} />;
-    case "rain":
-      return <CloudRain size={14} />;
     case "dusk":
       return <Sunset size={14} />;
     case "night":
@@ -201,7 +200,14 @@ export function App() {
   const [loadingThreadKey, setLoadingThreadKey] = useState<string | null>(null);
 
   const [atmosphereMode, setAtmosphereMode] = useState<AtmosphereMode>("auto");
+  const [rainMode, setRainMode] = useState<RainMode>("auto");
   const [draft, setDraft] = useState("");
+  const [attachmentsByKey, setAttachmentsByKey] = useState<
+    Record<string, UploadAttachmentInput[]>
+  >({});
+  const [avatarColorMap, setAvatarColorMap] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
   const [tentativeVoice, setTentativeVoice] = useState("");
   const [recording, setRecording] = useState(false);
   const [isSelfTyping, setIsSelfTyping] = useState(false);
@@ -255,6 +261,7 @@ export function App() {
   const statusKeyRef = useRef("");
   const messagesDigestRef = useRef(new Map<string, string>());
   const activityDigestRef = useRef(new Map<string, string>());
+  const avatarColorsDigestRef = useRef("");
   const lastSentDraftRef = useRef<{ text: string; sentAt: number } | null>(null);
 
   const showError = useCallback((message: string) => {
@@ -367,6 +374,19 @@ export function App() {
         if (d && prev && d.name === prev.name && d.sipsLeft === prev.sipsLeft) return prev;
         return d ? { name: d.name, color: d.color, sipsLeft: d.sipsLeft } : null;
       });
+      const colorEntries: [string, string][] = [];
+      for (const av of avatarStore.values()) {
+        const key = av.name.trim().toLowerCase();
+        if (key.length > 0 && av.color) {
+          colorEntries.push([key, av.color]);
+        }
+      }
+      colorEntries.sort((a, b) => a[0].localeCompare(b[0]));
+      const colorDigest = colorEntries.map(([k, v]) => `${k}=${v}`).join("|");
+      if (colorDigest !== avatarColorsDigestRef.current) {
+        avatarColorsDigestRef.current = colorDigest;
+        setAvatarColorMap(new Map(colorEntries));
+      }
     };
 
     const client = new RoomClient({
@@ -565,6 +585,29 @@ export function App() {
     [draftStorageKey],
   );
 
+  const activeDraftAttachments = attachmentsByKey[draftStorageKey] ?? EMPTY_ATTACHMENTS;
+
+  const handleChangeDraftAttachments = useCallback(
+    (
+      next:
+        | UploadAttachmentInput[]
+        | ((prev: readonly UploadAttachmentInput[]) => UploadAttachmentInput[]),
+    ) => {
+      setAttachmentsByKey((prevMap) => {
+        const current = prevMap[draftStorageKey] ?? [];
+        const resolved = typeof next === "function" ? next(current) : next;
+        if (resolved.length === 0) {
+          if (!(draftStorageKey in prevMap)) return prevMap;
+          const copy = { ...prevMap };
+          delete copy[draftStorageKey];
+          return copy;
+        }
+        return { ...prevMap, [draftStorageKey]: resolved };
+      });
+    },
+    [draftStorageKey],
+  );
+
   const syncExpressingState = useCallback(() => {
     const speaking = speakingActiveRef.current || discordSpeakingRef.current;
     setIsSelfSpeaking(speaking);
@@ -752,6 +795,10 @@ export function App() {
     });
   }, []);
 
+  const handleToggleRain = useCallback(() => {
+    setRainMode((curr) => (curr === "on" ? "off" : "on"));
+  }, []);
+
   const handleSmokeState = useCallback((inhaling: boolean, intensity?: number) => {
     clientRef.current?.send({ type: "smoke_state", inhaling, intensity });
   }, []);
@@ -789,35 +836,72 @@ export function App() {
     clientRef.current?.send({ type: "remove_host", hostId });
   }, []);
 
+  const myNameLower = (identity?.displayName || nameInput).trim().toLowerCase();
+
+  const hasIdMatchedHost = useMemo(
+    () => selfId !== null && hosts.some((h) => h.ownerUserId === selfId),
+    [hosts, selfId],
+  );
+
   const isOwnedHost = useCallback(
     (host: T3HostSummary): boolean => {
-      if (host.ownerUserId) {
-        return host.ownerUserId === selfId;
+      if (selfId !== null && host.ownerUserId === selfId) {
+        return true;
       }
-      const myName = (identity?.displayName || nameInput).trim().toLowerCase();
-      return myName.length > 0 && host.ownerName.trim().toLowerCase() === myName;
+      if (!hasIdMatchedHost || !host.ownerUserId) {
+        return myNameLower.length > 0 && host.ownerName.trim().toLowerCase() === myNameLower;
+      }
+      return false;
     },
-    [selfId, identity, nameInput],
+    [selfId, hasIdMatchedHost, myNameLower],
   );
+
+  const ownedHosts = useMemo(() => hosts.filter(isOwnedHost), [hosts, isOwnedHost]);
 
   const ownedHostIds = useMemo(
-    () => new Set(hosts.filter(isOwnedHost).map((h) => h.id)),
-    [hosts, isOwnedHost],
+    () => new Set(ownedHosts.map((h) => h.id)),
+    [ownedHosts],
   );
 
-  const ownHost = useMemo(() => hosts.find(isOwnedHost) ?? null, [hosts, isOwnedHost]);
+  const ownHost = useMemo(
+    () =>
+      ownedHosts.find((h) => h.enabled && h.connected) ??
+      ownedHosts.find((h) => h.enabled) ??
+      ownedHosts[0] ??
+      null,
+    [ownedHosts],
+  );
+
+  const t3Online = useMemo(
+    () => ownedHosts.some((h) => h.enabled && h.connected),
+    [ownedHosts],
+  );
 
   const handleToggleOwnT3 = useCallback(() => {
-    if (!ownHost) {
+    if (ownedHosts.length === 0) {
       setShowHostModal(true);
       return;
     }
-    clientRef.current?.send({
-      type: "toggle_host",
-      hostId: ownHost.id,
-      enabled: !ownHost.enabled,
-    });
-  }, [ownHost]);
+    if (t3Online) {
+      for (const host of ownedHosts) {
+        if (host.enabled) {
+          clientRef.current?.send({
+            type: "toggle_host",
+            hostId: host.id,
+            enabled: false,
+          });
+        }
+      }
+      return;
+    }
+    if (ownHost) {
+      clientRef.current?.send({
+        type: "toggle_host",
+        hostId: ownHost.id,
+        enabled: true,
+      });
+    }
+  }, [ownedHosts, t3Online, ownHost]);
 
   const handleToggleMute = useCallback(() => {
     const next = !soundEngine.isMuted();
@@ -1065,11 +1149,22 @@ export function App() {
     () => layout.zones.filter((z) => z.kind === "main_desk"),
     [layout.zones],
   );
+  const userColorByName = useMemo<ReadonlyMap<string, string>>(() => {
+    const map = new Map<string, string>(avatarColorMap);
+    const idName = (identity?.displayName || nameInput).trim();
+    if (idName.length > 0) {
+      const key = idName.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, colorForUser(idName));
+      }
+    }
+    return map;
+  }, [avatarColorMap, identity, nameInput]);
+
   const ownedConnectedHosts = useMemo(
-    () => hosts.filter((h) => h.enabled && h.connected && isOwnedHost(h)),
-    [hosts, isOwnedHost],
+    () => ownedHosts.filter((h) => h.enabled && h.connected),
+    [ownedHosts],
   );
-  const t3Online = Boolean(ownHost?.enabled && ownHost.connected);
   const atmosphereMeta = ATMOSPHERE_META[atmosphereMode];
 
   return (
@@ -1092,6 +1187,7 @@ export function App() {
             buildMode={buildMode}
             buildTool={buildTool}
             atmosphereMode={atmosphereMode}
+            rainMode={rainMode}
             onPlaceFurniture={handlePlaceFurniture}
             onRemoveFurniture={handleRemoveFurniture}
             onInteractFurniture={handleInteractFurniture}
@@ -1112,6 +1208,17 @@ export function App() {
             >
               {renderAtmosphereIcon(atmosphereMode)}
               <span>{atmosphereMeta.label}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`hud-segment is-icon-only ${rainMode === "on" ? "is-active" : ""}`}
+              onClick={handleToggleRain}
+              title="Toggle Rain (keeps time of day)"
+              aria-label="Toggle Rain (keeps time of day)"
+              aria-pressed={rainMode === "on"}
+            >
+              <CloudRain size={14} />
             </button>
 
             <span className="hud-divider" />
@@ -1210,11 +1317,11 @@ export function App() {
 
             <button
               type="button"
-              className="hud-segment"
+              className={`hud-segment ${t3Online ? "is-t3-online" : ""}`}
               onClick={handleToggleOwnT3}
               title={
                 ownHost
-                  ? ownHost.enabled
+                  ? t3Online
                     ? `Turn off ${ownHost.name}`
                     : `Turn on ${ownHost.name} (restores your rooms)`
                   : "Connect T3 Code"
@@ -1332,16 +1439,19 @@ export function App() {
               roomUnlocked={activeRoomUnlocked}
               roomOffline={activeRoomOffline}
               roomOwnerName={activeRoom?.ownerName ?? ""}
+              userColorByName={userColorByName}
               onReadAloud={handleReadAloud}
               onSettleRoom={handleSettleRoom}
               onToggleRoomLock={handleToggleRoomLock}
             >
               <ComposerBar
                 draft={draft}
+                attachments={activeDraftAttachments}
                 tentativeVoice={tentativeVoice}
                 recording={recording}
                 disabled={!activeZone.hostId || !activeZone.targetThreadId || !canWriteActiveZone}
                 onChangeDraft={handleChangeDraft}
+                onChangeAttachments={handleChangeDraftAttachments}
                 onTypingPulse={handleTypingPulse}
                 onToggleVoice={handleToggleVoice}
                 onSend={handleSendMessage}
@@ -1454,10 +1564,12 @@ export function App() {
 
               <ComposerBar
                 draft={draft}
+                attachments={activeDraftAttachments}
                 tentativeVoice={tentativeVoice}
                 recording={recording}
                 disabled={!selectedQuickHost}
                 onChangeDraft={handleChangeDraft}
+                onChangeAttachments={handleChangeDraftAttachments}
                 onTypingPulse={handleTypingPulse}
                 onToggleVoice={handleToggleVoice}
                 onSend={handleSendMessage}

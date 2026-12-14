@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import type { OfficeLayout, OfficeRoom, OfficeZone, Rect, T3ThreadStatus } from "@t3-office/protocol";
-import { type BuiltExteriorWorld, buildExteriorWorld } from "./exteriorWorld3d.ts";
 import {
   type InstanceTransform,
   type ModelKey,
@@ -8,7 +7,6 @@ import {
   cloneModel,
   disposeObjectSafe,
   getPbrTextureSet,
-  replaceNamedMaterial,
 } from "./modelLoader.ts";
 
 export const WORLD_SCALE = 0.04;
@@ -66,6 +64,32 @@ export function detectAgentBrand(provider: string | null, subtitle: string | nul
   return "generic";
 }
 
+export interface TaskStatusColor {
+  readonly hex: number;
+  readonly css: string;
+  readonly statusClass: "is-done" | "is-working" | "is-failed" | "is-idle";
+}
+
+export function getTaskStatusColor(status: T3ThreadStatus | null): TaskStatusColor {
+  switch (status) {
+    case "completed":
+      return { hex: 0x22c55e, css: "#22c55e", statusClass: "is-done" };
+    case "running":
+    case "starting":
+    case "preparing":
+    case "waiting":
+    case "queued":
+      return { hex: 0x3b82f6, css: "#3b82f6", statusClass: "is-working" };
+    case "failed":
+      return { hex: 0xef4444, css: "#ef4444", statusClass: "is-failed" };
+    case "idle":
+    case "cancelled":
+    case "interrupted":
+    default:
+      return { hex: 0x71717a, css: "#71717a", statusClass: "is-idle" };
+  }
+}
+
 export interface WorldLabelAnchor {
   readonly id: string;
   readonly kind: "room" | "status" | "subagent" | "portal";
@@ -76,6 +100,11 @@ export interface WorldLabelAnchor {
   readonly x: number;
   readonly y: number;
   readonly z: number;
+}
+
+export interface MonitorScreenTarget {
+  readonly mesh: THREE.Mesh;
+  readonly materialIndex: number | null;
 }
 
 export interface AnimatedAgentRig {
@@ -100,10 +129,12 @@ export interface AnimatedAgentRig {
   readonly leftArm: THREE.Object3D | null;
   readonly rightArm: THREE.Object3D | null;
   readonly brandEmblem: THREE.Object3D | null;
-  readonly monitorMaterials: THREE.MeshStandardMaterial[];
+  monitorMaterials: THREE.MeshStandardMaterial[];
+  readonly monitorScreenMeshes: MonitorScreenTarget[];
   readonly floorGlowMat: THREE.MeshBasicMaterial;
   readonly borderGlowMat: THREE.MeshBasicMaterial;
   readonly trimGlowMat: THREE.MeshStandardMaterial | null;
+  readonly deskAccentMat: THREE.MeshStandardMaterial;
   currentRotY: number;
   currentLiftY: number;
   currentScootZ: number;
@@ -114,6 +145,7 @@ export interface ZoneHighlightMats {
   readonly floor: THREE.MeshBasicMaterial;
   readonly border: THREE.MeshBasicMaterial;
   readonly trim: THREE.MeshStandardMaterial | null;
+  readonly deskAccent: THREE.MeshStandardMaterial;
 }
 
 export interface WorldBounds {
@@ -125,15 +157,32 @@ export interface WorldBounds {
   readonly centerZ: number;
 }
 
+export interface ExteriorFootprint {
+  readonly key: string;
+  readonly width: number;
+  readonly depth: number;
+  readonly centerX: number;
+  readonly centerZ: number;
+}
+
+export interface RoomLightSpec {
+  readonly roomId: string;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  offline: boolean;
+}
+
 export interface BuiltOfficeWorld {
   readonly root: THREE.Group;
-  readonly exterior: BuiltExteriorWorld;
   readonly bounds: WorldBounds;
+  readonly exteriorFootprint: ExteriorFootprint;
   readonly agentRigs: AnimatedAgentRig[];
   readonly newRoomSpinner: THREE.Group;
   readonly zoneHighlights: Map<string, ZoneHighlightMats>;
   readonly labels: WorldLabelAnchor[];
-  readonly roomLights: Map<string, { readonly light: THREE.PointLight; offline: boolean }>;
+  readonly roomLightSpecs: RoomLightSpec[];
+  readonly hallLightPos: { readonly x: number; readonly y: number; readonly z: number };
   setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
   setNightFactor(night: number): void;
   dispose(): void;
@@ -163,7 +212,10 @@ export function createDepartingAgentMesh(brand: AgentBrand, isMain: boolean): TH
 }
 
 const monitorTextureCache = new Map<string, THREE.CanvasTexture>();
+const monitorScreenMatCache = new Map<string, THREE.MeshStandardMaterial>();
 let monitorOffTextureCache: THREE.CanvasTexture | null = null;
+const SHARED_UNIT_PLANE_GEO = new THREE.PlaneGeometry(1, 1);
+const SHARED_UNIT_BOX_GEO = new THREE.BoxGeometry(1, 1, 1);
 
 export function getMonitorOffTexture(anisotropy: number): THREE.CanvasTexture {
   if (monitorOffTextureCache) return monitorOffTextureCache;
@@ -337,6 +389,33 @@ function scaleBoxTopUVs(geo: THREE.BoxGeometry, tileW: number, tileD: number): v
   uv.needsUpdate = true;
 }
 
+export function getMonitorScreenMaterial(
+  status: T3ThreadStatus | null,
+  brand: AgentBrand,
+  offline: boolean,
+  anisotropy: number,
+): THREE.MeshStandardMaterial {
+  const key = `${brand}:${status ?? "idle"}:${offline ? 1 : 0}`;
+  const existing = monitorScreenMatCache.get(key);
+  if (existing) return existing;
+
+  const meta = statusMeta(status);
+  const screenTex = offline
+    ? getMonitorOffTexture(anisotropy)
+    : getMonitorCodeTexture(status, brand, anisotropy);
+  const mat = new THREE.MeshStandardMaterial({
+    name: "MonitorScreenMat",
+    map: screenTex,
+    emissiveMap: screenTex,
+    emissive: new THREE.Color(offline ? 0x000000 : status === "failed" ? 0xff4444 : 0xffffff),
+    emissiveIntensity: offline ? 0 : meta.emissiveIntensity,
+    roughness: offline ? 0.28 : 0.12,
+    metalness: 0.05,
+  });
+  monitorScreenMatCache.set(key, mat);
+  return mat;
+}
+
 function createPerimeterFrame(
   w: number,
   d: number,
@@ -344,19 +423,29 @@ function createPerimeterFrame(
   mat: THREE.MeshBasicMaterial,
 ): THREE.Group {
   const frame = new THREE.Group();
-  const top = new THREE.Mesh(new THREE.PlaneGeometry(w, thickness), mat);
+  const sideLen = Math.max(0.1, d - thickness * 2);
+
+  const top = new THREE.Mesh(SHARED_UNIT_PLANE_GEO, mat);
+  top.userData.sharedGeometry = true;
+  top.scale.set(w, thickness, 1);
   top.rotation.x = -Math.PI / 2;
   top.position.set(0, 0, -d / 2 + thickness / 2);
 
-  const bottom = new THREE.Mesh(new THREE.PlaneGeometry(w, thickness), mat);
+  const bottom = new THREE.Mesh(SHARED_UNIT_PLANE_GEO, mat);
+  bottom.userData.sharedGeometry = true;
+  bottom.scale.set(w, thickness, 1);
   bottom.rotation.x = -Math.PI / 2;
   bottom.position.set(0, 0, d / 2 - thickness / 2);
 
-  const left = new THREE.Mesh(new THREE.PlaneGeometry(thickness, Math.max(0.1, d - thickness * 2)), mat);
+  const left = new THREE.Mesh(SHARED_UNIT_PLANE_GEO, mat);
+  left.userData.sharedGeometry = true;
+  left.scale.set(thickness, sideLen, 1);
   left.rotation.x = -Math.PI / 2;
   left.position.set(-w / 2 + thickness / 2, 0, 0);
 
-  const right = new THREE.Mesh(new THREE.PlaneGeometry(thickness, Math.max(0.1, d - thickness * 2)), mat);
+  const right = new THREE.Mesh(SHARED_UNIT_PLANE_GEO, mat);
+  right.userData.sharedGeometry = true;
+  right.scale.set(thickness, sideLen, 1);
   right.rotation.x = -Math.PI / 2;
   right.position.set(w / 2 - thickness / 2, 0, 0);
 
@@ -391,27 +480,37 @@ function createFallbackAgentMesh(brand: AgentBrand): THREE.Group {
   return g;
 }
 
-function createFallbackMonitor(screenMat: THREE.MeshStandardMaterial): THREE.Group {
+function createFallbackMonitor(
+  screenMat: THREE.MeshStandardMaterial,
+  castShadow: boolean,
+): { readonly group: THREE.Group; readonly screen: THREE.Mesh } {
   const monGroup = new THREE.Group();
   const chassis = new THREE.Mesh(
-    new THREE.BoxGeometry(1.24, 0.72, 0.045),
+    SHARED_UNIT_BOX_GEO,
     new THREE.MeshStandardMaterial({ color: 0x2c2e38, roughness: 0.28, metalness: 0.7 }),
   );
+  chassis.userData.sharedGeometry = true;
+  chassis.scale.set(1.24, 0.72, 0.045);
   chassis.position.set(0, 0.56, 0);
-  chassis.castShadow = true;
+  chassis.castShadow = castShadow;
   monGroup.add(chassis);
 
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 0.64), screenMat);
+  const screen = new THREE.Mesh(SHARED_UNIT_PLANE_GEO, screenMat);
+  screen.userData.sharedGeometry = true;
+  screen.userData.sharedMaterial = true;
+  screen.scale.set(1.16, 0.64, 1);
   screen.position.set(0, 0.56, 0.028);
   monGroup.add(screen);
 
   const neck = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 0.28, 0.06),
+    SHARED_UNIT_BOX_GEO,
     new THREE.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.75, roughness: 0.25 }),
   );
+  neck.userData.sharedGeometry = true;
+  neck.scale.set(0.14, 0.28, 0.06);
   neck.position.set(0, 0.14, -0.02);
   monGroup.add(neck);
-  return monGroup;
+  return { group: monGroup, screen };
 }
 
 function buildWorkstation(
@@ -429,6 +528,7 @@ function buildWorkstation(
   },
   deskInstances?: InstanceTransform[],
   offline = false,
+  cubicleBackSpecs?: WallBoxSpec[],
 ): { group: THREE.Group; rig: AnimatedAgentRig } {
   const group = new THREE.Group();
   const zw = zone.rect.w * WORLD_SCALE;
@@ -439,31 +539,25 @@ function buildWorkstation(
   const dir: 1 | -1 = facingSouth ? -1 : 1;
 
   const brand = detectAgentBrand(zone.provider, zone.subtitle);
-  const meta = statusMeta(zone.status);
-  const brandAccentHex =
-    brand === "claude"
-      ? 0xe88664
-      : brand === "codex"
-        ? 0x10b981
-        : brand === "gemini"
-          ? 0x60a5fa
-          : new THREE.Color(zone.accentColor).getHex();
+  const taskStatusColor = getTaskStatusColor(zone.status);
 
   const floorGlowMat = new THREE.MeshBasicMaterial({
-    color: brandAccentHex,
+    color: taskStatusColor.hex,
     transparent: true,
-    opacity: 0.05,
+    opacity: 0.065,
     depthWrite: false,
   });
-  const floorPad = new THREE.Mesh(new THREE.PlaneGeometry(zw - 0.12, zd - 0.12), floorGlowMat);
+  const floorPad = new THREE.Mesh(SHARED_UNIT_PLANE_GEO, floorGlowMat);
+  floorPad.userData.sharedGeometry = true;
+  floorPad.scale.set(zw - 0.12, zd - 0.12, 1);
   floorPad.rotation.x = -Math.PI / 2;
   floorPad.position.y = 0.018;
   group.add(floorPad);
 
   const borderGlowMat = new THREE.MeshBasicMaterial({
-    color: brandAccentHex,
+    color: taskStatusColor.hex,
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.28,
     depthWrite: false,
   });
   const borderFrame = createPerimeterFrame(zw - 0.06, zd - 0.06, isMain ? 0.09 : 0.1, borderGlowMat);
@@ -474,19 +568,19 @@ function buildWorkstation(
 
   if (isMain) {
     const slatW = Math.min(zw - 0.5, 5.2);
-    const felt = new THREE.Mesh(
-      new THREE.BoxGeometry(slatW + 0.16, 1.72, 0.06),
-      sharedMats.slatFeltMat,
-    );
+    const felt = new THREE.Mesh(SHARED_UNIT_BOX_GEO, sharedMats.slatFeltMat);
+    felt.userData.sharedGeometry = true;
+    felt.scale.set(slatW + 0.16, 1.72, 0.06);
     felt.position.set(0, 0.86, dir * (-zd / 2 + 0.08));
     group.add(felt);
 
     const count = Math.max(4, Math.floor(slatW / 0.24));
-    const slatGeo = new THREE.BoxGeometry(0.11, 1.66, 0.05);
-    const inst = new THREE.InstancedMesh(slatGeo, sharedMats.slatWoodMat, count);
+    const inst = new THREE.InstancedMesh(SHARED_UNIT_BOX_GEO, sharedMats.slatWoodMat, count);
+    inst.userData.sharedGeometry = true;
     const dummy = new THREE.Object3D();
     for (let i = 0; i < count; i += 1) {
       dummy.position.set(-slatW / 2 + 0.12 + i * 0.24, 0.86, dir * (-zd / 2 + 0.13));
+      dummy.scale.set(0.11, 1.66, 0.05);
       dummy.updateMatrix();
       inst.setMatrixAt(i, dummy.matrix);
     }
@@ -495,24 +589,38 @@ function buildWorkstation(
   } else {
     const backW = Math.max(1.2, zw - 0.7);
     const backH = 1.18;
-    const back = new THREE.Mesh(
-      new THREE.BoxGeometry(backW, backH, 0.09),
-      sharedMats.cubicleBackMat,
-    );
-    back.position.set(0, backH / 2, dir * (-zd / 2 + 0.08));
-    back.castShadow = true;
-    back.receiveShadow = true;
-    group.add(back);
+    const backLocalZ = dir * (-zd / 2 + 0.08);
+    if (cubicleBackSpecs) {
+      cubicleBackSpecs.push({
+        x: cx,
+        y: backH / 2,
+        z: cz + backLocalZ,
+        sx: backW,
+        sy: backH,
+        sz: 0.09,
+      });
+    } else {
+      const back = new THREE.Mesh(SHARED_UNIT_BOX_GEO, sharedMats.cubicleBackMat);
+      back.userData.sharedGeometry = true;
+      back.scale.set(backW, backH, 0.09);
+      back.position.set(0, backH / 2, backLocalZ);
+      back.castShadow = true;
+      back.receiveShadow = true;
+      group.add(back);
+    }
 
     trimGlowMat = new THREE.MeshStandardMaterial({
-      color: brandAccentHex,
-      emissive: brandAccentHex,
-      emissiveIntensity: 0.25,
+      color: taskStatusColor.hex,
+      emissive: taskStatusColor.hex,
+      emissiveIntensity: 0.55,
       roughness: 0.25,
       metalness: 0.3,
     });
-    const topRail = new THREE.Mesh(new THREE.BoxGeometry(backW + 0.02, 0.055, 0.11), trimGlowMat);
-    topRail.position.set(0, backH + 0.028, dir * (-zd / 2 + 0.08));
+    const topRail = new THREE.Mesh(SHARED_UNIT_BOX_GEO, trimGlowMat);
+    topRail.userData.sharedGeometry = true;
+    topRail.scale.set(backW + 0.02, 0.055, 0.11);
+    topRail.position.set(0, backH + 0.028, backLocalZ);
+    topRail.castShadow = false;
     group.add(topRail);
   }
 
@@ -541,10 +649,9 @@ function buildWorkstation(
       deskModel.rotation.y = deskRotY;
       group.add(deskModel);
     } else {
-      const fallbackDesk = new THREE.Mesh(
-        new THREE.BoxGeometry(deskTargetW, 0.08, 1.2 * deskScaleZ),
-        sharedMats.deskFallbackMat,
-      );
+      const fallbackDesk = new THREE.Mesh(SHARED_UNIT_BOX_GEO, sharedMats.deskFallbackMat);
+      fallbackDesk.userData.sharedGeometry = true;
+      fallbackDesk.scale.set(deskTargetW, 0.08, 1.2 * deskScaleZ);
       fallbackDesk.position.set(0, deskTopY, deskZ);
       fallbackDesk.castShadow = true;
       fallbackDesk.receiveShadow = true;
@@ -552,39 +659,69 @@ function buildWorkstation(
     }
   }
 
-  const screenTex = offline
-    ? getMonitorOffTexture(anisotropy)
-    : getMonitorCodeTexture(zone.status, brand, anisotropy);
-  const monitorMaterials: THREE.MeshStandardMaterial[] = [];
+  const deskAccentMat = new THREE.MeshStandardMaterial({
+    color: taskStatusColor.hex,
+    emissive: taskStatusColor.hex,
+    emissiveIntensity: 0.62,
+    roughness: 0.24,
+    metalness: 0.25,
+  });
+  const accentW = Math.max(0.6, deskTargetW - 0.06);
+  const accentHalfD = 0.65 * deskScaleZ + 0.012;
+  for (const side of [-1, 1] as const) {
+    const accentBar = new THREE.Mesh(SHARED_UNIT_BOX_GEO, deskAccentMat);
+    accentBar.userData.sharedGeometry = true;
+    accentBar.scale.set(accentW, 0.032, 0.024);
+    accentBar.position.set(0, 0.802, deskZ + side * accentHalfD);
+    accentBar.castShadow = false;
+    accentBar.receiveShadow = false;
+    group.add(accentBar);
+  }
+
+  const screenMat = getMonitorScreenMaterial(zone.status, brand, offline, anisotropy);
+  const monitorMaterials: THREE.MeshStandardMaterial[] = [screenMat];
+  const monitorScreenMeshes: MonitorScreenTarget[] = [];
   const monitorOffsets = isMain ? [-0.74, 0.74] : [0];
   const monZ = deskZ - dir * 0.24;
 
   for (const mx of monitorOffsets) {
-    const screenMat = new THREE.MeshStandardMaterial({
-      map: screenTex,
-      emissiveMap: screenTex,
-      emissive: new THREE.Color(offline ? 0x000000 : 0xffffff),
-      emissiveIntensity: offline ? 0 : meta.emissiveIntensity,
-      roughness: offline ? 0.28 : 0.12,
-      metalness: 0.05,
-    });
-    monitorMaterials.push(screenMat);
-
-    const monModel = cloneModel("monitor", { cloneMaterials: true });
+    const monModel = cloneModel("monitor");
     const monScale = isMain ? 0.96 : 0.84;
     const monRotY = deskRotY + (isMain ? (mx < 0 ? 0.16 : -0.16) * dir : 0);
     if (monModel) {
-      replaceNamedMaterial(monModel, "MonitorScreenMat", screenMat);
+      monModel.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        obj.castShadow = isMain;
+        obj.userData.sharedMaterial = true;
+        if (Array.isArray(obj.material)) {
+          let replaced = false;
+          const next = obj.material.map((m, idx) => {
+            if (m.name.toLowerCase().includes("monitorscreenmat")) {
+              replaced = true;
+              monitorScreenMeshes.push({ mesh: obj, materialIndex: idx });
+              return screenMat;
+            }
+            return m;
+          });
+          if (replaced) {
+            obj.material = next;
+          }
+        } else if (obj.material && obj.material.name.toLowerCase().includes("monitorscreenmat")) {
+          obj.material = screenMat;
+          monitorScreenMeshes.push({ mesh: obj, materialIndex: null });
+        }
+      });
       monModel.scale.setScalar(monScale);
       monModel.position.set(mx, deskTopY, monZ);
       monModel.rotation.y = monRotY;
       group.add(monModel);
     } else {
-      const fallbackMon = createFallbackMonitor(screenMat);
-      fallbackMon.scale.setScalar(monScale);
-      fallbackMon.position.set(mx, deskTopY, monZ);
-      fallbackMon.rotation.y = monRotY;
-      group.add(fallbackMon);
+      const fallbackMon = createFallbackMonitor(screenMat, isMain);
+      monitorScreenMeshes.push({ mesh: fallbackMon.screen, materialIndex: null });
+      fallbackMon.group.scale.setScalar(monScale);
+      fallbackMon.group.position.set(mx, deskTopY, monZ);
+      fallbackMon.group.rotation.y = monRotY;
+      group.add(fallbackMon.group);
     }
   }
 
@@ -593,6 +730,13 @@ function buildWorkstation(
   const baseRotY = facingSouth ? 0 : Math.PI;
   const chairModel = cloneModel("ergo-chair");
   if (chairModel) {
+    if (!isMain) {
+      chairModel.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.castShadow = false;
+        }
+      });
+    }
     chairModel.scale.setScalar(isMain ? 0.95 : 0.82);
     chairModel.position.set(0, 0, chairZ);
     chairModel.rotation.y = baseRotY;
@@ -624,7 +768,8 @@ function buildWorkstation(
       id: `sub:${zone.id}`,
       kind: "subagent",
       text: shortTitle,
-      color: zone.accentColor,
+      color: taskStatusColor.css,
+      statusClass: taskStatusColor.statusClass,
       x: cx,
       y: 1.72,
       z: cz + deskZ - dir * 0.15,
@@ -656,9 +801,11 @@ function buildWorkstation(
       rightArm,
       brandEmblem,
       monitorMaterials,
+      monitorScreenMeshes,
       floorGlowMat,
       borderGlowMat,
       trimGlowMat,
+      deskAccentMat,
       currentRotY: baseRotY,
       currentLiftY: 0,
       currentScootZ: 0,
@@ -683,8 +830,8 @@ function buildInstancedBoxes(
   receiveShadow: boolean,
 ): THREE.InstancedMesh | null {
   if (specs.length === 0) return null;
-  const geo = new THREE.BoxGeometry(1, 1, 1);
-  const inst = new THREE.InstancedMesh(geo, mat, specs.length);
+  const inst = new THREE.InstancedMesh(SHARED_UNIT_BOX_GEO, mat, specs.length);
+  inst.userData.sharedGeometry = true;
   inst.castShadow = castShadow;
   inst.receiveShadow = receiveShadow;
   const dummy = new THREE.Object3D();
@@ -740,36 +887,17 @@ export function buildOfficeWorld3D(
   const occCX = (bMinX + bMaxX) / 2;
   const occCZ = (bMinZ + bMaxZ) / 2;
 
-  const exterior = buildExteriorWorld(occW, occD, maxAnisotropy, occCX, occCZ);
-  root.add(exterior.root);
-
-  const podiumBaseMat = new THREE.MeshStandardMaterial({
-    color: 0x1b1e26,
-    roughness: 0.72,
-    metalness: 0.04,
-  });
-  const podiumBase = new THREE.Mesh(
-    new THREE.BoxGeometry(footW + 0.56, 0.14, footD + 0.56),
-    podiumBaseMat,
-  );
-  podiumBase.position.set(occCX, -0.31, occCZ);
-  podiumBase.castShadow = true;
-  podiumBase.receiveShadow = true;
-  root.add(podiumBase);
-
-  const podiumSlabMat = new THREE.MeshStandardMaterial({
-    color: 0xc8c4bc,
-    roughness: 0.78,
-    metalness: 0.02,
-  });
-  const podiumSlab = new THREE.Mesh(
-    new THREE.BoxGeometry(footW + 0.76, 0.18, footD + 0.76),
-    podiumSlabMat,
-  );
-  podiumSlab.position.set(occCX, -0.17, occCZ);
-  podiumSlab.castShadow = true;
-  podiumSlab.receiveShadow = true;
-  root.add(podiumSlab);
+  const qCX = Math.round(occCX / 2) * 2;
+  const qCZ = Math.round(occCZ / 2) * 2;
+  const qW = Math.ceil((occW + Math.abs(qCX - occCX) * 2) / 6) * 6;
+  const qD = Math.ceil((occD + Math.abs(qCZ - occCZ) * 2) / 6) * 6;
+  const exteriorFootprint: ExteriorFootprint = {
+    key: `${qW}:${qD}:${qCX}:${qCZ}`,
+    width: qW,
+    depth: qD,
+    centerX: qCX,
+    centerZ: qCZ,
+  };
 
   const hw = layout.hallwayRect;
   const hallW = hw.w * WORLD_SCALE;
@@ -780,6 +908,55 @@ export function buildOfficeWorld3D(
   const hallMaxZ = hallMinZ + hallD;
   const hallCX = hallMinX + hallW / 2;
   const hallCZ = hallMinZ + hallD / 2;
+
+  const plinthMargin = 0.14;
+  const plinthHeight = 0.24;
+  const plinthCenterY = -0.075 - plinthHeight / 2;
+  const plinthSpecs: WallBoxSpec[] = [
+    {
+      x: hallCX,
+      y: plinthCenterY,
+      z: hallCZ,
+      sx: hallW + plinthMargin * 2,
+      sy: plinthHeight,
+      sz: hallD + plinthMargin * 2,
+    },
+  ];
+  for (const room of layout.rooms) {
+    const rw = room.rect.w * WORLD_SCALE;
+    const rd = room.rect.h * WORLD_SCALE;
+    const rx = toWorldX(room.rect.x);
+    const rz = toWorldZ(room.rect.y);
+    plinthSpecs.push({
+      x: rx + rw / 2,
+      y: plinthCenterY,
+      z: rz + rd / 2,
+      sx: rw + plinthMargin * 2,
+      sy: plinthHeight,
+      sz: rd + plinthMargin * 2,
+    });
+    const doorOnBottom = room.doorRect.y > room.rect.y + room.rect.h / 2;
+    const bridgeZ1 = doorOnBottom ? rz + rd : hallMaxZ;
+    const bridgeZ2 = doorOnBottom ? hallMinZ : rz;
+    const bridgeD = Math.abs(bridgeZ2 - bridgeZ1) + 0.16;
+    plinthSpecs.push({
+      x: rx + rw / 2,
+      y: -0.042,
+      z: (bridgeZ1 + bridgeZ2) / 2,
+      sx: rw + plinthMargin * 2,
+      sy: 0.072,
+      sz: bridgeD,
+    });
+  }
+  const plinthMat = new THREE.MeshStandardMaterial({
+    color: 0x1b1e26,
+    roughness: 0.72,
+    metalness: 0.04,
+  });
+  const plinthInst = buildInstancedBoxes(plinthSpecs, plinthMat, true, true);
+  if (plinthInst) {
+    root.add(plinthInst);
+  }
 
   const hallGeo = new THREE.BoxGeometry(hallW, 0.08, hallD);
   scaleBoxTopUVs(hallGeo, 3.8, 3.8);
@@ -1025,37 +1202,40 @@ export function buildOfficeWorld3D(
     });
 
     if (Math.abs(hallMaxZ - bMaxZ) < 0.25) {
+      const stepMat = new THREE.MeshStandardMaterial({
+        color: 0xc8c4bc,
+        roughness: 0.78,
+        metalness: 0.02,
+      });
       const steps: ReadonlyArray<{
         readonly width: number;
         readonly depth: number;
         readonly topY: number;
         readonly zStart: number;
       }> = [
-        { width: 3.4, depth: 0.4, topY: -0.15, zStart: hallMaxZ + 0.36 },
-        { width: 3.58, depth: 0.4, topY: -0.22, zStart: hallMaxZ + 0.74 },
-        { width: 3.76, depth: 0.42, topY: -0.29, zStart: hallMaxZ + 1.12 },
+        { width: 3.4, depth: 0.4, topY: -0.15, zStart: hallMaxZ + 0.14 },
+        { width: 3.58, depth: 0.4, topY: -0.22, zStart: hallMaxZ + 0.54 },
+        { width: 3.76, depth: 0.42, topY: -0.29, zStart: hallMaxZ + 0.94 },
       ];
       const stepBottomY = -0.38;
       for (const step of steps) {
         const stepH = step.topY - stepBottomY;
-        const stepMesh = new THREE.Mesh(
-          new THREE.BoxGeometry(step.width, stepH, step.depth),
-          podiumSlabMat,
-        );
+        const stepMesh = new THREE.Mesh(SHARED_UNIT_BOX_GEO, stepMat);
+        stepMesh.userData.sharedGeometry = true;
+        stepMesh.scale.set(step.width, stepH, step.depth);
         stepMesh.position.set(hallCX, stepBottomY + stepH / 2, step.zStart + step.depth / 2);
         stepMesh.castShadow = true;
         stepMesh.receiveShadow = true;
         root.add(stepMesh);
       }
 
-      const lastStepEndZ = hallMaxZ + 1.54;
-      const walkInnerZ = occCZ + occD / 2 + 1.5;
+      const lastStepEndZ = hallMaxZ + 1.36;
+      const walkInnerZ = qCZ + qD / 2 + 1.45;
       if (walkInnerZ > lastStepEndZ + 0.04) {
         const apronDepth = walkInnerZ - lastStepEndZ + 0.08;
-        const apron = new THREE.Mesh(
-          new THREE.BoxGeometry(3.56, 0.06, apronDepth),
-          podiumSlabMat,
-        );
+        const apron = new THREE.Mesh(SHARED_UNIT_BOX_GEO, stepMat);
+        apron.userData.sharedGeometry = true;
+        apron.scale.set(3.56, 0.06, apronDepth);
         apron.position.set(hallCX, -0.345, lastStepEndZ - 0.04 + apronDepth / 2);
         apron.receiveShadow = true;
         root.add(apron);
@@ -1181,7 +1361,7 @@ export function buildOfficeWorld3D(
 
   const roomFacingSouth = new Set<string>();
   const roomOffline = new Set<string>();
-  const roomLights = new Map<string, { readonly light: THREE.PointLight; offline: boolean }>();
+  const roomLightSpecs: RoomLightSpec[] = [];
   for (const room of layout.rooms) {
     if (room.doorRect.y < room.rect.y + room.rect.h / 2) {
       roomFacingSouth.add(room.id);
@@ -1189,23 +1369,21 @@ export function buildOfficeWorld3D(
     if (!room.hostEnabled) {
       roomOffline.add(room.id);
     }
-    if (roomLights.size < 6) {
-      const rLight = new THREE.PointLight(0xffd296, 0, 19, 1.15);
-      rLight.position.set(
-        toWorldX(room.rect.x + room.rect.w / 2),
-        3.1,
-        toWorldZ(room.rect.y + room.rect.h / 2),
-      );
-      root.add(rLight);
-      roomLights.set(room.id, { light: rLight, offline: !room.hostEnabled });
+    if (roomLightSpecs.length < 6) {
+      roomLightSpecs.push({
+        roomId: room.id,
+        x: toWorldX(room.rect.x + room.rect.w / 2),
+        y: 3.1,
+        z: toWorldZ(room.rect.y + room.rect.h / 2),
+        offline: !room.hostEnabled,
+      });
     }
   }
 
-  const hallLight = new THREE.PointLight(0xffe7c2, 0, 22, 1.5);
-  hallLight.position.set(hallCX, 3.3, hallCZ);
-  root.add(hallLight);
+  const hallLightPos = { x: hallCX, y: 3.3, z: hallCZ };
 
   const deskInstances: InstanceTransform[] = [];
+  const cubicleBackSpecs: WallBoxSpec[] = [];
   for (const zone of layout.zones) {
     if (zone.kind !== "main_desk" && zone.kind !== "cubicle") continue;
     const facingSouth = Boolean(zone.roomId && roomFacingSouth.has(zone.roomId));
@@ -1219,6 +1397,7 @@ export function buildOfficeWorld3D(
       sharedStationMats,
       deskInstances,
       isOffline,
+      cubicleBackSpecs,
     );
     root.add(group);
     agentRigs.push(rig);
@@ -1226,7 +1405,18 @@ export function buildOfficeWorld3D(
       floor: rig.floorGlowMat,
       border: rig.borderGlowMat,
       trim: rig.trimGlowMat,
+      deskAccent: rig.deskAccentMat,
     });
+  }
+
+  const cubicleBackInst = buildInstancedBoxes(
+    cubicleBackSpecs,
+    sharedStationMats.cubicleBackMat,
+    true,
+    true,
+  );
+  if (cubicleBackInst) {
+    root.add(cubicleBackInst);
   }
 
   const batchedDesks = buildInstancedGLB("desk", deskInstances, {
@@ -1290,7 +1480,6 @@ export function buildOfficeWorld3D(
 
   return {
     root,
-    exterior,
     bounds: {
       minX: bMinX,
       maxX: bMaxX,
@@ -1299,34 +1488,23 @@ export function buildOfficeWorld3D(
       centerX: occCX,
       centerZ: occCZ,
     },
+    exteriorFootprint,
     agentRigs,
     newRoomSpinner,
     zoneHighlights,
     labels,
-    roomLights,
-    setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void {
+    roomLightSpecs,
+    hallLightPos,
+    setWeather(night: number, rain: number, _cloudCover: number, _timeSec: number): void {
       const clamped = Math.max(0, Math.min(1, night));
       const warmBoost = Math.max(clamped, rain * 0.45);
-      exterior.setWeather(clamped, rain, cloudCover, timeSec);
       doorLightMat.emissiveIntensity = 0.32 + warmBoost * 0.95;
-      hallLight.intensity = warmBoost * warmBoost * 2.4;
-      const roomInt = warmBoost * warmBoost * 3.2;
-      for (const entry of roomLights.values()) {
-        entry.light.intensity = entry.offline ? 0 : roomInt;
-      }
     },
     setNightFactor(night: number): void {
       const clamped = Math.max(0, Math.min(1, night));
-      exterior.setWeather(clamped, 0, 0.35, 0);
       doorLightMat.emissiveIntensity = 0.32 + clamped * 0.95;
-      hallLight.intensity = clamped * clamped * 2.4;
-      const roomInt = clamped * clamped * 3.2;
-      for (const entry of roomLights.values()) {
-        entry.light.intensity = entry.offline ? 0 : roomInt;
-      }
     },
     dispose() {
-      exterior.dispose();
       disposeObjectSafe(root);
     },
   };

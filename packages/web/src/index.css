@@ -286,8 +286,32 @@ textarea {
   color: #ffffff;
 }
 
+.header-action-btn.is-unlocked {
+  border-color: rgba(52, 211, 153, 0.34);
+  background: rgba(52, 211, 153, 0.08);
+  color: #a7f3d0;
+}
+
+.header-action-btn.is-unlocked:hover {
+  border-color: rgba(52, 211, 153, 0.52);
+  background: rgba(52, 211, 153, 0.14);
+  color: #d1fae5;
+}
+
 .header-action-btn.is-unlocked svg {
   color: var(--green);
+}
+
+.header-action-btn.is-locked {
+  border-color: rgba(229, 184, 75, 0.34);
+  background: rgba(229, 184, 75, 0.08);
+  color: #f6dc99;
+}
+
+.header-action-btn.is-locked:hover {
+  border-color: rgba(229, 184, 75, 0.52);
+  background: rgba(229, 184, 75, 0.14);
+  color: #fde8b2;
 }
 
 .header-action-btn.is-locked svg {
@@ -335,7 +359,7 @@ textarea {
   height: 30px;
   padding: 0 11px;
   border-radius: 999px;
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
   color: #c7cbd4;
   font-size: 13px;
@@ -343,12 +367,25 @@ textarea {
   letter-spacing: -0.01em;
   white-space: nowrap;
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .hud-segment:hover {
   background: rgba(255, 255, 255, 0.08);
   color: #ffffff;
+}
+
+.hud-segment.is-t3-online {
+  color: #a7f3d0;
+  background: rgba(52, 211, 153, 0.1);
+  border-color: rgba(52, 211, 153, 0.34);
+  box-shadow: 0 0 12px rgba(52, 211, 153, 0.16);
+}
+
+.hud-segment.is-t3-online:hover {
+  color: #d1fae5;
+  background: rgba(52, 211, 153, 0.16);
+  border-color: rgba(52, 211, 153, 0.52);
 }
 
 .hud-segment.is-active {
@@ -618,18 +655,50 @@ textarea {
 }
 
 .world-tag-subagent {
+  --status-accent: #71717a;
   display: inline-flex;
   align-items: center;
-  padding: 3.5px 9px;
-  border-radius: 6px;
-  background: rgba(12, 13, 18, 0.76);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: rgba(228, 230, 236, 0.88);
+  gap: 6px;
+  padding: 4px 10px 4px 9px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--status-accent) 14%, rgba(12, 13, 18, 0.82));
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  border: 1px solid color-mix(in srgb, var(--status-accent) 48%, rgba(255, 255, 255, 0.1));
+  color: rgba(238, 240, 245, 0.94);
   font-size: 12px;
   font-weight: 500;
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.world-tag-subagent::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--status-accent) 72%, transparent);
+  flex-shrink: 0;
+}
+
+.world-tag-subagent.is-done {
+  --status-accent: #22c55e;
+}
+
+.world-tag-subagent.is-working {
+  --status-accent: #3b82f6;
+}
+
+.world-tag-subagent.is-waiting {
+  --status-accent: #e5b84b;
+}
+
+.world-tag-subagent.is-failed {
+  --status-accent: #ef4444;
+}
+
+.world-tag-subagent.is-idle {
+  --status-accent: #71717a;
 }
 
 .world-tag-portal {
@@ -1092,6 +1161,7 @@ textarea {
   flex-direction: column;
   align-items: flex-start;
   max-width: 100%;
+  flex-shrink: 0;
 }
 
 .bubble-wrap.is-user {
@@ -1129,6 +1199,11 @@ textarea {
   font-weight: 500;
   letter-spacing: -0.005em;
   color: var(--text-muted);
+}
+
+.chat-author.is-colored {
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .bubble-tts {
@@ -1432,6 +1507,7 @@ textarea {
 .agent-progress {
   align-self: flex-start;
   width: min(94%, 100%);
+  flex-shrink: 0;
   border-radius: 13px;
   background: rgba(255, 255, 255, 0.028);
   border: 1px solid rgba(255, 255, 255, 0.07);
@@ -1482,9 +1558,12 @@ textarea {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1.5;
-  color: var(--text-muted);
+  color: #c4c9d6;
+  white-space: pre-wrap;
+  max-height: 120px;
+  overflow-y: auto;
 }
 
 .agent-progress-steps {
@@ -1606,45 +1685,132 @@ textarea {
 .composer-attachments {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  align-items: flex-end;
+  gap: 8px;
+  padding-bottom: 2px;
 }
 
-.att-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  font-size: 12.5px;
-  max-width: 220px;
+.att-tile {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.045);
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
-.att-thumb {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
+.att-tile.is-image {
+  background: #0a0b0f;
+}
+
+.att-tile-img {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
 }
 
+.att-tile.is-media {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 6px 6px;
+  background: linear-gradient(155deg, rgba(28, 31, 42, 0.9), rgba(14, 16, 22, 0.92));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.att-tile-icon {
+  color: #cbd2df;
+  flex-shrink: 0;
+}
+
+.att-tile-label {
+  width: 100%;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.att-tile-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(9, 10, 14, 0.76);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #f3f4f6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+
+.att-tile-remove:hover {
+  background: rgba(24, 26, 36, 0.95);
+  border-color: rgba(255, 255, 255, 0.45);
+  transform: scale(1.06);
+}
+
+.att-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 12.5px;
+  color: #e4e6ec;
+  max-width: 200px;
+}
+
+.att-file-icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
 .att-name {
+  max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .att-remove-btn {
-  background: none;
+  background: rgba(255, 255, 255, 0.06);
   border: none;
-  padding: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  padding: 0;
   color: var(--text-muted);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 120ms ease, color 120ms ease;
 }
 
 .att-remove-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
   color: var(--text);
 }
 

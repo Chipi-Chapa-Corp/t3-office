@@ -510,6 +510,16 @@ export class HostRegistry {
     this.#adapters.set(demo.id, demo);
   }
 
+  #hasPinnedThreadsForHost(hostId: string): boolean {
+    const prefix = `${hostId}:`;
+    for (const key of this.#pinnedKeys) {
+      if (key.startsWith(prefix)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   registerDirectHost(options: {
     name: string;
     baseUrl: string;
@@ -519,13 +529,25 @@ export class HostRegistry {
     ownerUserId?: string | null;
   }): string {
     const normalizedBase = options.baseUrl.replace(/\/+$/, "");
-    for (const existing of this.#directConfigs.values()) {
-      const sameOwner = options.ownerUserId
-        ? existing.ownerUserId === options.ownerUserId
-        : existing.ownerName === options.ownerName;
-      if (existing.baseUrl === normalizedBase && sameOwner) {
+    for (const existing of Array.from(this.#directConfigs.values())) {
+      const sameOwner =
+        existing.ownerUserId && options.ownerUserId
+          ? existing.ownerUserId === options.ownerUserId
+          : !existing.ownerUserId &&
+            existing.ownerName.trim().toLowerCase() === options.ownerName.trim().toLowerCase();
+      if (!sameOwner) continue;
+      const isSameUrl = existing.baseUrl === normalizedBase;
+      const summary = this.#summaries.get(existing.id);
+      const isDeadDuplicate =
+        !isSameUrl &&
+        !this.#disabledHostIds.has(existing.id) &&
+        summary !== undefined &&
+        (!summary.connected || summary.lastError !== null) &&
+        !this.#hasPinnedThreadsForHost(existing.id);
+      if (isSameUrl || isDeadDuplicate) {
         this.#adapters.delete(existing.id);
         this.#directConfigs.delete(existing.id);
+        this.#disabledHostIds.delete(existing.id);
         this.#ownerUserIdByHostId.delete(existing.id);
         this.#summaries.delete(existing.id);
         this.#threadsByHost.delete(existing.id);

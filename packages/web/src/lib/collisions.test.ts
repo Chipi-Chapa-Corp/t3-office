@@ -113,6 +113,111 @@ describe("office collisions", () => {
     expect(clearOnShortAxis.y).toBe(470);
   });
 
+  it("lets players approach tightly against synth_station at 0, 90, and 45 degrees", () => {
+    const layout = createTestLayout();
+    const playerRadius = 9;
+
+    const synth0: PlacedFurniture = {
+      id: "synth-0",
+      kind: "synth_station",
+      x: 600,
+      y: 470,
+      rotation: 0,
+      lit: true,
+    };
+    const colliders0 = buildOfficeColliders(layout, [synth0]);
+    const clearFront0 = resolveCircleCollisions(600, 487, playerRadius, colliders0);
+    expect(clearFront0.x).toBeCloseTo(600, 4);
+    expect(clearFront0.y).toBeCloseTo(487, 4);
+
+    const blockedFront0 = resolveCircleCollisions(600, 480, playerRadius, colliders0);
+    expect(blockedFront0.x).toBeCloseTo(600, 4);
+    expect(blockedFront0.y).toBeCloseTo(486.5, 4);
+
+    const synth90: PlacedFurniture = {
+      id: "synth-90",
+      kind: "synth_station",
+      x: 600,
+      y: 470,
+      rotation: Math.PI / 2,
+      lit: true,
+    };
+    const colliders90 = buildOfficeColliders(layout, [synth90]);
+    const clearSide90 = resolveCircleCollisions(617, 470, playerRadius, colliders90);
+    expect(clearSide90.x).toBeCloseTo(617, 4);
+    expect(clearSide90.y).toBeCloseTo(470, 4);
+
+    const blockedSide90 = resolveCircleCollisions(610, 470, playerRadius, colliders90);
+    expect(blockedSide90.x).toBeCloseTo(616.5, 4);
+    expect(blockedSide90.y).toBeCloseTo(470, 4);
+
+    const synth45: PlacedFurniture = {
+      id: "synth-45",
+      kind: "synth_station",
+      x: 600,
+      y: 470,
+      rotation: Math.PI / 4,
+      lit: true,
+    };
+    const colliders45 = buildOfficeColliders(layout, [synth45]);
+    const diagClearX = 600 + 17 * Math.SQRT1_2;
+    const diagClearY = 470 + 17 * Math.SQRT1_2;
+    const clear45 = resolveCircleCollisions(diagClearX, diagClearY, playerRadius, colliders45);
+    expect(clear45.x).toBeCloseTo(diagClearX, 4);
+    expect(clear45.y).toBeCloseTo(diagClearY, 4);
+
+    const inside45X = 600 + 10 * Math.SQRT1_2;
+    const inside45Y = 470 - 10 * Math.SQRT1_2;
+    const blocked45 = resolveCircleCollisions(inside45X, inside45Y, playerRadius, colliders45);
+    expect(Math.hypot(blocked45.x - inside45X, blocked45.y - inside45Y)).toBeCloseTo(13, 4);
+
+    const frontOverlap45X = 600 + 3 * Math.SQRT1_2;
+    const frontOverlap45Y = 470 + 3 * Math.SQRT1_2;
+    const pushedFront45 = resolveCircleCollisions(
+      frontOverlap45X,
+      frontOverlap45Y,
+      playerRadius,
+      colliders45,
+    );
+    const fwx = pushedFront45.x - 600;
+    const fwy = pushedFront45.y - 470;
+    expect(Math.abs(fwx * Math.SQRT1_2 + fwy * Math.SQRT1_2)).toBeCloseTo(16.5, 4);
+  });
+
+  it("uses rotated OBBs that block inside the rotated box while clearing rotated AABB corners", () => {
+    const layout = createTestLayout();
+    const playerRadius = 9;
+    const sofa45: PlacedFurniture = {
+      id: "sofa-45",
+      kind: "sofa",
+      x: 600,
+      y: 470,
+      rotation: Math.PI / 4,
+      lit: true,
+    };
+    const colliders = buildOfficeColliders(layout, [sofa45]);
+
+    const cornerPass = resolveCircleCollisions(620, 490, playerRadius, colliders);
+    expect(cornerPass.x).toBeCloseTo(620, 4);
+    expect(cornerPass.y).toBeCloseTo(490, 4);
+
+    const oppositeCornerPass = resolveCircleCollisions(580, 450, playerRadius, colliders);
+    expect(oppositeCornerPass.x).toBeCloseTo(580, 4);
+    expect(oppositeCornerPass.y).toBeCloseTo(450, 4);
+
+    const insideMid = resolveCircleCollisions(610, 460, playerRadius, colliders);
+    const mwx = insideMid.x - 600;
+    const mwy = insideMid.y - 470;
+    const midLocalY = Math.abs(mwx * Math.SQRT1_2 + mwy * Math.SQRT1_2);
+    expect(midLocalY).toBeCloseTo(12 + playerRadius, 4);
+
+    const insideEnd = resolveCircleCollisions(618, 452, playerRadius, colliders);
+    const ewx = insideEnd.x - 600;
+    const ewy = insideEnd.y - 470;
+    const endLocalX = Math.abs(ewx * Math.SQRT1_2 - ewy * Math.SQRT1_2);
+    expect(endLocalX).toBeCloseTo(34 + playerRadius, 4);
+  });
+
   it("keeps players strictly inside walkable rooms, hallway, doorways, and connect tile", () => {
     const layout = createTestLayout();
 

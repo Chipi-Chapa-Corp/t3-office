@@ -133,7 +133,7 @@ export function createProductionAtmospherePipeline(
 
   const rt = new THREE.WebGLRenderTarget(Math.max(1, width), Math.max(1, height), {
     type: THREE.HalfFloatType,
-    samples: 4,
+    samples: 2,
   });
   const composer = new EffectComposer(renderer, rt);
   const renderPass = new RenderPass(scene, camera);

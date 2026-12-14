@@ -57,6 +57,50 @@ const MIME_BY_EXT: Record<string, string> = {
   ".glb": "model/gltf-binary",
 };
 
+const LOOPBACK_REMOTE_ERROR =
+  "localhost / 127.0.0.1 points to the T3 Office server itself, not your machine. Paste a public HTTPS or Tailscale (*.ts.net) T3 pairing link.";
+
+const PRIVATE_URL_HINT =
+  " — Private LAN / localhost URLs only work when your machine is on the same network as the Office server. Use a public HTTPS or Tailscale (*.ts.net) T3 URL instead.";
+
+function isLoopbackHost(hostname: string): boolean {
+  const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  return (
+    normalized === "localhost" ||
+    normalized === "127.0.0.1" ||
+    normalized === "::1" ||
+    normalized === "0.0.0.0" ||
+    normalized.endsWith(".localhost")
+  );
+}
+
+function isLoopbackIp(address: string): boolean {
+  const normalized = address.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  return (
+    normalized === "127.0.0.1" ||
+    normalized === "::1" ||
+    normalized === "::ffff:127.0.0.1"
+  );
+}
+
+function isLocalClientRequest(req: http.IncomingMessage): boolean {
+  const forwardedFor = req.headers["x-forwarded-for"];
+  const forwardedValue = Array.isArray(forwardedFor) ? forwardedFor[0] : forwardedFor;
+  if (typeof forwardedValue === "string" && forwardedValue.trim().length > 0) {
+    const firstHop = forwardedValue.split(",")[0]?.trim() ?? "";
+    if (firstHop.length > 0 && !isLoopbackIp(firstHop)) {
+      return false;
+    }
+  }
+  const realIp = req.headers["x-real-ip"];
+  const realIpValue = Array.isArray(realIp) ? realIp[0] : realIp;
+  if (typeof realIpValue === "string" && realIpValue.trim().length > 0 && !isLoopbackIp(realIpValue)) {
+    return false;
+  }
+  const remoteAddress = req.socket.remoteAddress;
+  return typeof remoteAddress === "string" && isLoopbackIp(remoteAddress);
+}
+
 export interface RunningOfficeServer {
   readonly port: number;
   readonly hosts: HostRegistry;
@@ -400,7 +444,7 @@ export async function startOfficeServer(
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
     if (url.pathname === "/ws/room") {
       roomWss.handleUpgrade(req, socket, head, (ws) => {
-        roomWss.emit("connection", ws);
+        roomWss.emit("connection", ws, req);
       });
       return;
     }
@@ -417,8 +461,9 @@ export async function startOfficeServer(
     tunnelHub.attachSocket(ws);
   });
 
-  roomWss.on("connection", (ws) => {
+  roomWss.on("connection", (ws, req: http.IncomingMessage) => {
     const socketId = `sock-${crypto.randomBytes(4).toString("hex")}`;
+    const isLocalClient = isLocalClientRequest(req);
     clients.set(socketId, ws);
     let boundAvatarId: string | null = null;
 
@@ -450,6 +495,7 @@ export async function startOfficeServer(
         boundAvatarId ?? socketId,
         ws,
         parsed.data,
+        isLocalClient,
         (nextAvatarId) => {
           if (boundAvatarId && boundAvatarId !== nextAvatarId) {
             const oldSet = socketsByAvatarId.get(boundAvatarId);
@@ -505,6 +551,7 @@ export async function startOfficeServer(
     avatarId: string,
     ws: WebSocket,
     msg: ClientMessage,
+    isLocalClient: boolean,
     bindAvatar: (avatarId: string) => void,
   ): Promise<void> {
     if (msg.type === "join") {
@@ -840,6 +887,11 @@ export async function startOfficeServer(
     if (msg.type === "register_pairing_link") {
       try {
         const parsed = parsePairingLink(msg.pairingInput);
+        const parsedUrl = new URL(parsed.baseUrl);
+        if (publicOrigin && !isLocalClient && isLoopbackHost(parsedUrl.hostname)) {
+          sendTo(ws, { type: "error", message: LOOPBACK_REMOTE_ERROR });
+          return;
+        }
         const creds = await resolveT3Credentials({
           baseUrl: parsed.baseUrl,
           rawToken: parsed.rawToken,
@@ -867,9 +919,7 @@ export async function startOfficeServer(
         const isPrivateUrl = /(?:localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(
           msg.pairingInput,
         );
-        const hint = isPrivateUrl
-          ? " — This office server cannot reach private LAN/localhost URLs directly. Open 'Behind NAT (1-Command)' in Connect T3."
-          : "";
+        const hint = isPrivateUrl ? PRIVATE_URL_HINT : "";
         sendTo(ws, {
           type: "error",
           message: `${rawMsg}${hint}`,
@@ -880,6 +930,11 @@ export async function startOfficeServer(
 
     if (msg.type === "register_direct_host") {
       try {
+        const parsedUrl = new URL(msg.baseUrl);
+        if (publicOrigin && !isLocalClient && isLoopbackHost(parsedUrl.hostname)) {
+          sendTo(ws, { type: "error", message: LOOPBACK_REMOTE_ERROR });
+          return;
+        }
         const creds = await resolveT3Credentials({
           baseUrl: msg.baseUrl,
           rawToken: msg.token,
@@ -903,9 +958,7 @@ export async function startOfficeServer(
         const isPrivateUrl = /(?:localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(
           msg.baseUrl,
         );
-        const hint = isPrivateUrl
-          ? " — This office server cannot reach private LAN/localhost URLs directly. Open 'Behind NAT (1-Command)' in Connect T3."
-          : "";
+        const hint = isPrivateUrl ? PRIVATE_URL_HINT : "";
         sendTo(ws, {
           type: "error",
           message: `${rawMsg}${hint}`,

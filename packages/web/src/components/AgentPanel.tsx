@@ -43,6 +43,7 @@ export interface AgentPanelProps {
   readonly roomUnlocked: boolean;
   readonly roomOffline: boolean;
   readonly roomOwnerName: string;
+  readonly userColorByName: ReadonlyMap<string, string>;
   readonly onReadAloud: (hostId: string, text: string) => void;
   readonly onSettleRoom: (hostId: string, threadId: string) => void;
   readonly onToggleRoomLock: (hostId: string, threadId: string, unlocked: boolean) => void;
@@ -58,6 +59,46 @@ const ACTIVE_STATUSES = new Set<T3ThreadStatus>([
 ]);
 
 const INITIAL_VISIBLE_MESSAGES = 24;
+
+const AUTHOR_PALETTE = [
+  "#38bdf8",
+  "#a78bfa",
+  "#34d399",
+  "#fb7185",
+  "#fbbf24",
+  "#60a5fa",
+  "#f472b6",
+  "#2dd4bf",
+] as const;
+
+const ATTRIBUTED_USER_PREFIX = /^\[([^\]]{1,48})\]:\s*/;
+
+function parseAttributedUserMessage(
+  text: string,
+): { readonly authorName: string; readonly cleanText: string } | null {
+  const match = ATTRIBUTED_USER_PREFIX.exec(text);
+  if (!match) return null;
+  const authorName = match[1]!.trim();
+  if (authorName.length === 0) return null;
+  return {
+    authorName,
+    cleanText: text.slice(match[0].length),
+  };
+}
+
+function resolveAuthorColor(
+  authorName: string,
+  userColorByName: ReadonlyMap<string, string>,
+): string {
+  const mapped = userColorByName.get(authorName.toLowerCase());
+  if (mapped) return mapped;
+  let hash = 2166136261;
+  for (let i = 0; i < authorName.length; i += 1) {
+    hash ^= authorName.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return AUTHOR_PALETTE[(hash >>> 0) % AUTHOR_PALETTE.length]!;
+}
 
 function renderActivityIcon(item: T3ActivityItem) {
   if (item.status === "running" || item.status === "in_progress" || item.status === "pending") {
@@ -82,31 +123,46 @@ const MessageRow = memo(function MessageRow({
   msg,
   hostId,
   threadId,
+  userColorByName,
   onReadAloud,
   onOpenLightbox,
 }: {
   readonly msg: T3Message;
   readonly hostId: string | null;
   readonly threadId: string | null;
+  readonly userColorByName: ReadonlyMap<string, string>;
   readonly onReadAloud: (hostId: string, text: string) => void;
   readonly onOpenLightbox: ChatMarkdownProps["onOpenLightbox"];
 }) {
   const isUser = msg.role === "user";
+  const attributed = isUser ? parseAttributedUserMessage(msg.text) : null;
+  const displayAuthor = attributed?.authorName ?? msg.author;
+  const renderedText = attributed ? attributed.cleanText : msg.text;
+  const authorColor =
+    isUser && displayAuthor ? resolveAuthorColor(displayAuthor, userColorByName) : null;
 
   return (
     <div className={`bubble-wrap ${isUser ? "is-user" : ""}`}>
       <div className="bubble">
-        {(!isUser || msg.author) && (
+        {isUser ? (
+          displayAuthor && (
+            <div className="bubble-meta">
+              <span className="chat-author is-colored" style={{ color: authorColor ?? undefined }}>
+                {displayAuthor}
+              </span>
+            </div>
+          )
+        ) : (
           <div className="bubble-meta">
             <span className="chat-author">
-              {msg.author ?? (isUser ? "You" : "Agent")}
+              {msg.author ?? "Agent"}
               {msg.toolName ? ` · ${msg.toolName}` : ""}
             </span>
-            {!isUser && hostId && msg.text.length > 0 && (
+            {hostId && renderedText.length > 0 && (
               <button
                 type="button"
                 className="icon-btn bubble-tts"
-                onClick={() => onReadAloud(hostId, msg.text)}
+                onClick={() => onReadAloud(hostId, renderedText)}
                 title="Read aloud"
               >
                 <Volume2 size={13} />
@@ -115,9 +171,9 @@ const MessageRow = memo(function MessageRow({
           </div>
         )}
 
-        {msg.text.length > 0 && (
+        {renderedText.length > 0 && (
           <ChatMarkdown
-            text={msg.text}
+            text={renderedText}
             hostId={hostId}
             threadId={threadId}
             onOpenLightbox={onOpenLightbox}
@@ -188,6 +244,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
     roomUnlocked,
     roomOffline,
     roomOwnerName,
+    userColorByName,
     onReadAloud,
     onSettleRoom,
     onToggleRoomLock,
@@ -229,7 +286,9 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
   );
   const hiddenCount = Math.max(0, nonEmptyMessages.length - visibleCount);
   const visibleMessages = hiddenCount > 0 ? nonEmptyMessages.slice(hiddenCount) : nonEmptyMessages;
-  const activityKey = activity.map((a) => `${a.id}:${a.status}:${a.title}`).join("|");
+  const activityKey = activity
+    .map((a) => `${a.id}:${a.status}:${a.title}:${a.detail?.length ?? 0}`)
+    .join("|");
   const canInteract = !roomOffline && (isRoomOwner || roomUnlocked);
 
   const handleScroll = useCallback(() => {
@@ -284,7 +343,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
                 }
               >
                 {roomUnlocked ? <Unlock size={13} /> : <Lock size={13} />}
-                <span>{roomUnlocked ? "Unlock" : "Lock"}</span>
+                <span>{roomUnlocked ? "Unlocked" : "Locked"}</span>
               </button>
             ) : (
               <span className="pill" title={roomUnlocked ? "Unlocked by owner" : "Locked by owner"}>
@@ -335,6 +394,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
                 msg={msg}
                 hostId={activeZone.hostId}
                 threadId={activeZone.targetThreadId}
+                userColorByName={userColorByName}
                 onReadAloud={onReadAloud}
                 onOpenLightbox={handleOpenLightbox}
               />
@@ -394,7 +454,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
               <div className="agent-progress-body">
                 {latestReasoning?.detail && (
                   <div className="agent-progress-thought">
-                    <Brain size={12} style={{ color: "#686e7c", flexShrink: 0, marginTop: 3 }} />
+                    <Brain size={13} style={{ color: "#8c93a5", flexShrink: 0, marginTop: 3 }} />
                     <span>{latestReasoning.detail}</span>
                   </div>
                 )}
