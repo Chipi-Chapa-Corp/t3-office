@@ -104,7 +104,11 @@ function computeLayoutKey(layout: OfficeLayout): string {
 }
 
 function computeZoneStatusKey(layout: OfficeLayout): string {
-  return layout.zones.map((z) => `${z.id}:${z.status ?? ""}`).join("|");
+  const zonesPart = layout.zones.map((z) => `${z.id}:${z.status ?? ""}`).join("|");
+  const roomsPart = layout.rooms
+    .map((r) => `${r.id}:${r.unlocked ? 1 : 0}:${r.hostEnabled ? 1 : 0}`)
+    .join(",");
+  return `${zonesPart}#${roomsPart}`;
 }
 
 function loadInitialDrawerWidth(): number {
@@ -606,14 +610,30 @@ export function App() {
     clientRef.current?.send({ type: "settle_thread", hostId, threadId });
   }, []);
 
-  const ownHost = useMemo(() => {
-    const myName = (identity?.displayName || nameInput).trim().toLowerCase();
-    if (myName.length > 0) {
-      const exact = hosts.find((h) => h.ownerName.trim().toLowerCase() === myName);
-      if (exact) return exact;
-    }
-    return hosts[0] ?? null;
-  }, [hosts, identity, nameInput]);
+  const handleToggleRoomLock = useCallback(
+    (hostId: string, threadId: string, unlocked: boolean) => {
+      clientRef.current?.send({ type: "set_room_lock", hostId, threadId, unlocked });
+    },
+    [],
+  );
+
+  const isOwnedHost = useCallback(
+    (host: T3HostSummary): boolean => {
+      if (host.ownerUserId) {
+        return host.ownerUserId === selfId;
+      }
+      const myName = (identity?.displayName || nameInput).trim().toLowerCase();
+      return myName.length > 0 && host.ownerName.trim().toLowerCase() === myName;
+    },
+    [selfId, identity, nameInput],
+  );
+
+  const ownedHostIds = useMemo(
+    () => new Set(hosts.filter(isOwnedHost).map((h) => h.id)),
+    [hosts, isOwnedHost],
+  );
+
+  const ownHost = useMemo(() => hosts.find(isOwnedHost) ?? null, [hosts, isOwnedHost]);
 
   const handleToggleOwnT3 = useCallback(() => {
     if (!ownHost) {
@@ -634,9 +654,9 @@ export function App() {
   }, [soundEngine]);
 
   const selectedQuickHost = useMemo(() => {
-    const connectedHosts = hosts.filter((h) => h.enabled && h.connected);
+    const connectedHosts = hosts.filter((h) => h.enabled && h.connected && isOwnedHost(h));
     return connectedHosts.find((h) => h.id === quickHostId) ?? connectedHosts[0] ?? null;
-  }, [hosts, quickHostId]);
+  }, [hosts, quickHostId, isOwnedHost]);
 
   const hostColorById = useMemo(() => {
     const map = new Map<string, string>();
@@ -798,16 +818,34 @@ export function App() {
     [threads],
   );
 
+  const activeRoom = useMemo(() => {
+    if (!activeZone?.roomId) return null;
+    return layout.rooms.find((r) => r.id === activeZone.roomId) ?? null;
+  }, [activeZone, layout.rooms]);
+
+  const isActiveRoomOwner = useMemo(() => {
+    if (!activeRoom) return false;
+    if (activeRoom.ownerUserId) {
+      return activeRoom.ownerUserId === selfId;
+    }
+    const myName = (identity?.displayName || nameInput).trim().toLowerCase();
+    return myName.length > 0 && activeRoom.ownerName.trim().toLowerCase() === myName;
+  }, [activeRoom, selfId, identity, nameInput]);
+
+  const activeRoomUnlocked = activeRoom?.unlocked ?? false;
+  const canWriteActiveZone = !isInAgentZone || isActiveRoomOwner || activeRoomUnlocked;
+
   const filteredAvailable = useMemo(() => {
+    const ownOnly = availableThreads.filter((t) => ownedHostIds.has(t.hostId));
     const q = threadFilter.trim().toLowerCase();
-    if (!q) return availableThreads;
-    return availableThreads.filter(
+    if (!q) return ownOnly;
+    return ownOnly.filter(
       (t) =>
         t.title.toLowerCase().includes(q) ||
         t.projectName.toLowerCase().includes(q) ||
         (t.branch?.toLowerCase().includes(q) ?? false),
     );
-  }, [availableThreads, threadFilter]);
+  }, [availableThreads, threadFilter, ownedHostIds]);
 
   const handleStartResize = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1020,14 +1058,18 @@ export function App() {
               activity={activeActivity}
               threadStatus={activeThreadStatus}
               loadingMessages={activeThreadKey !== null && loadingThreadKey === activeThreadKey}
+              isRoomOwner={isActiveRoomOwner}
+              roomUnlocked={activeRoomUnlocked}
+              roomOwnerName={activeRoom?.ownerName ?? ""}
               onReadAloud={handleReadAloud}
               onSettleRoom={handleSettleRoom}
+              onToggleRoomLock={handleToggleRoomLock}
             >
               <ComposerBar
                 draft={draft}
                 tentativeVoice={tentativeVoice}
                 recording={recording}
-                disabled={!activeZone.hostId || !activeZone.targetThreadId}
+                disabled={!activeZone.hostId || !activeZone.targetThreadId || !canWriteActiveZone}
                 onChangeDraft={handleChangeDraft}
                 onTypingPulse={handleTypingPulse}
                 onToggleVoice={handleToggleVoice}
@@ -1046,7 +1088,7 @@ export function App() {
               <div className="drawer-body hallway-body">
                 {selectedQuickHost ? (
                   <div className="quick-launch-opts">
-                    {hosts.filter((h) => h.enabled && h.connected).length > 1 && (
+                    {hosts.filter((h) => h.enabled && h.connected && isOwnedHost(h)).length > 1 && (
                       <div className="field">
                         <label>Host</label>
                         <select
@@ -1055,7 +1097,7 @@ export function App() {
                           onChange={(e) => setQuickHostId(e.target.value)}
                         >
                           {hosts
-                            .filter((h) => h.enabled && h.connected)
+                            .filter((h) => h.enabled && h.connected && isOwnedHost(h))
                             .map((h) => (
                               <option key={h.id} value={h.id}>
                                 {h.name} ({h.ownerName})

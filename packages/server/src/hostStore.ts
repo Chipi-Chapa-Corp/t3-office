@@ -7,6 +7,7 @@ const PersistedHostSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   ownerName: z.string().min(1),
+  ownerUserId: z.string().nullable().optional(),
   baseUrl: z.string().url(),
   token: z.string().min(1),
   mcpToken: z.string().nullable(),
@@ -33,6 +34,7 @@ const ArchivedRoomTemplateSchema = z.object({
 const PersistedStateSchema = z.object({
   hosts: z.array(PersistedHostSchema),
   pinnedThreads: z.array(PersistedPinSchema).optional(),
+  unlockedThreads: z.array(PersistedPinSchema).optional(),
   furniture: z.array(PlacedFurnitureSchema).optional(),
   archivedRooms: z.array(ArchivedRoomTemplateSchema).optional(),
 });
@@ -45,6 +47,7 @@ export type ArchivedRoomTemplate = z.infer<typeof ArchivedRoomTemplateSchema>;
 export interface PersistedOfficeData {
   readonly hosts: PersistedDirectHost[];
   readonly pinnedThreads: PersistedPinnedThread[];
+  readonly unlockedThreads: PersistedPinnedThread[];
   readonly furniture: PlacedFurniture[];
   readonly archivedRooms: ArchivedRoomTemplate[];
 }
@@ -58,22 +61,41 @@ export class HostStore {
 
   load(): PersistedOfficeData {
     if (!fs.existsSync(this.#filePath)) {
-      return { hosts: [], pinnedThreads: [], furniture: [], archivedRooms: [] };
+      return {
+        hosts: [],
+        pinnedThreads: [],
+        unlockedThreads: [],
+        furniture: [],
+        archivedRooms: [],
+      };
     }
     try {
       const raw = JSON.parse(fs.readFileSync(this.#filePath, "utf8")) as unknown;
       const parsed = PersistedStateSchema.safeParse(raw);
       if (!parsed.success) {
-        return { hosts: [], pinnedThreads: [], furniture: [], archivedRooms: [] };
+        return {
+          hosts: [],
+          pinnedThreads: [],
+          unlockedThreads: [],
+          furniture: [],
+          archivedRooms: [],
+        };
       }
       return {
         hosts: parsed.data.hosts,
         pinnedThreads: parsed.data.pinnedThreads ?? [],
+        unlockedThreads: parsed.data.unlockedThreads ?? [],
         furniture: parsed.data.furniture ?? [],
         archivedRooms: parsed.data.archivedRooms ?? [],
       };
     } catch {
-      return { hosts: [], pinnedThreads: [], furniture: [], archivedRooms: [] };
+      return {
+        hosts: [],
+        pinnedThreads: [],
+        unlockedThreads: [],
+        furniture: [],
+        archivedRooms: [],
+      };
     }
   }
 

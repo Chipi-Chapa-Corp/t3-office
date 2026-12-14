@@ -6,7 +6,12 @@ import {
   type OfficeZone,
   type VoiceSourceKind,
 } from "@t3-office/protocol";
-import { buildOfficeLayout, findZoneAtPoint, isPointInOffice } from "./layout.ts";
+import {
+  type HostRoomMeta,
+  buildOfficeLayout,
+  findZoneAtPoint,
+  isPointInOffice,
+} from "./layout.ts";
 import type { HostRegistry } from "./hostRegistry.ts";
 
 interface RememberedUserState {
@@ -44,10 +49,24 @@ export class OfficeState {
       return slotA - slotB;
     });
     const colorByHostId = new Map<string, string>();
+    const hostMetaById = new Map<string, HostRoomMeta>();
     for (const host of this.#hosts.getHostSummaries()) {
-      colorByHostId.set(host.id, colorForUser(host.ownerName));
+      const ownerColor = colorForUser(host.ownerName);
+      colorByHostId.set(host.id, ownerColor);
+      hostMetaById.set(host.id, {
+        ownerColor,
+        ownerName: host.ownerName,
+        ownerUserId: host.ownerUserId ?? null,
+        hostEnabled: host.enabled,
+      });
     }
-    this.#layout = buildOfficeLayout(stableThreads, colorByHostId, this.#slotByThreadKey);
+    this.#layout = buildOfficeLayout(
+      stableThreads,
+      colorByHostId,
+      this.#slotByThreadKey,
+      hostMetaById,
+      this.#hosts.getUnlockedKeys(),
+    );
     const hallway = this.#layout.hallwayRect;
     for (const avatar of this.#avatars.values()) {
       if (!isPointInOffice(this.#layout, avatar.x, avatar.y, 12)) {

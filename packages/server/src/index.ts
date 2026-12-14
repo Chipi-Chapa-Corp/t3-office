@@ -31,6 +31,7 @@ export interface OfficeServerOptions {
   readonly initialT3Url?: string;
   readonly initialT3Token?: string;
   readonly initialT3Name?: string;
+  readonly initialT3OwnerName?: string;
   readonly staticWebDir?: string;
   readonly stateFile?: string;
 }
@@ -83,7 +84,7 @@ export async function startOfficeServer(
       name: options.initialT3Name ?? "Local T3 Code",
       baseUrl: options.initialT3Url,
       token: options.initialT3Token,
-      ownerName: "Host",
+      ownerName: options.initialT3OwnerName ?? "Host",
     });
   }
 
@@ -487,7 +488,41 @@ export async function startOfficeServer(
       return;
     }
 
+    const isHostOwner = (hostId: string): boolean => {
+      const avatar = office.getAvatar(avatarId);
+      return hosts.isHostOwner(hostId, avatarId, avatar?.name ?? "");
+    };
+
+    const resolveRoomForThread = (hostId: string, threadId: string) => {
+      const layout = office.getLayout();
+      const direct = layout.rooms.find((r) => r.hostId === hostId && r.threadId === threadId);
+      if (direct) return direct;
+      const zone = layout.zones.find((z) => z.hostId === hostId && z.targetThreadId === threadId);
+      if (!zone?.roomId) return null;
+      return layout.rooms.find((r) => r.id === zone.roomId) ?? null;
+    };
+
+    const canWriteThread = (hostId: string, threadId: string): boolean => {
+      if (isHostOwner(hostId)) return true;
+      const room = resolveRoomForThread(hostId, threadId);
+      return room !== null && hosts.isRoomUnlocked(hostId, room.threadId);
+    };
+
+    const canModifyFurnitureAt = (x: number, y: number): boolean => {
+      for (const room of office.getLayout().rooms) {
+        const r = room.rect;
+        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+          return isHostOwner(room.hostId) || hosts.isRoomUnlocked(room.hostId, room.threadId);
+        }
+      }
+      return true;
+    };
+
     if (msg.type === "toggle_host") {
+      if (!isHostOwner(msg.hostId)) {
+        sendTo(ws, { type: "error", message: "Only the host owner can toggle this T3 host." });
+        return;
+      }
       await hosts.setHostEnabled(msg.hostId, msg.enabled);
       return;
     }
@@ -511,6 +546,15 @@ export async function startOfficeServer(
     if (msg.type === "voice_start") {
       const avatar = office.getAvatar(avatarId);
       const zone = msg.zoneId ? office.getZoneById(msg.zoneId) : null;
+      if (zone && (zone.kind === "main_desk" || zone.kind === "cubicle") && zone.hostId && zone.threadId) {
+        if (!canWriteThread(zone.hostId, zone.threadId)) {
+          sendTo(ws, {
+            type: "error",
+            message: "This room is locked. Only the owner can talk to agents here.",
+          });
+          return;
+        }
+      }
       const zoneHostId = msg.hostId ?? zone?.hostId ?? null;
       await voiceRouter.startSession({
         speakerId: socketId,
@@ -573,6 +617,13 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "send_message") {
+      if (!canWriteThread(msg.hostId, msg.threadId)) {
+        sendTo(ws, {
+          type: "error",
+          message: "This room is locked. Only the owner can send messages here.",
+        });
+        return;
+      }
       const adapter = hosts.getAdapter(msg.hostId);
       if (!adapter) {
         sendTo(ws, { type: "error", message: "T3 host not found" });
@@ -605,6 +656,10 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "launch_thread") {
+      if (!isHostOwner(msg.hostId)) {
+        sendTo(ws, { type: "error", message: "Only the host owner can launch new rooms here." });
+        return;
+      }
       const adapter = hosts.getAdapter(msg.hostId);
       if (!adapter) {
         sendTo(ws, { type: "error", message: "T3 host not found" });
@@ -695,6 +750,7 @@ export async function startOfficeServer(
           token: creds.accessToken,
           mcpToken: creds.mcpToken,
           ownerName: msg.ownerName,
+          ownerUserId: avatarId,
         });
         await hosts.refreshHost(hostId);
         const summary = hosts.getHostSummaries().find((h) => h.id === hostId);
@@ -723,6 +779,7 @@ export async function startOfficeServer(
           token: creds.accessToken,
           mcpToken: creds.mcpToken,
           ownerName: msg.ownerName,
+          ownerUserId: avatarId,
         });
         await hosts.refreshHost(hostId);
         const summary = hosts.getHostSummaries().find((h) => h.id === hostId);
@@ -739,6 +796,10 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "remove_host") {
+      if (!isHostOwner(msg.hostId)) {
+        sendTo(ws, { type: "error", message: "Only the host owner can remove this T3 host." });
+        return;
+      }
       hosts.removeHost(msg.hostId);
       return;
     }
@@ -749,6 +810,10 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "pin_thread") {
+      if (!isHostOwner(msg.hostId)) {
+        sendTo(ws, { type: "error", message: "Only the host owner can pin rooms." });
+        return;
+      }
       hosts.pinThread(msg.hostId, msg.threadId);
       return;
     }
@@ -779,6 +844,10 @@ export async function startOfficeServer(
     };
 
     if (msg.type === "unpin_thread") {
+      if (!isHostOwner(msg.hostId)) {
+        sendTo(ws, { type: "error", message: "Only the host owner can close this room." });
+        return;
+      }
       const closingRoom = office
         .getLayout()
         .rooms.find((r) => r.hostId === msg.hostId && r.threadId === msg.threadId);
@@ -798,7 +867,20 @@ export async function startOfficeServer(
       return;
     }
 
+    if (msg.type === "set_room_lock") {
+      if (!isHostOwner(msg.hostId)) {
+        sendTo(ws, { type: "error", message: "Only the room owner can lock or unlock this room." });
+        return;
+      }
+      hosts.setRoomUnlocked(msg.hostId, msg.threadId, msg.unlocked);
+      return;
+    }
+
     if (msg.type === "settle_thread") {
+      if (!isHostOwner(msg.hostId)) {
+        sendTo(ws, { type: "error", message: "Only the room owner can settle this thread." });
+        return;
+      }
       const adapter = hosts.getAdapter(msg.hostId);
       if (!adapter) {
         sendTo(ws, { type: "error", message: "T3 host not found" });
@@ -835,12 +917,25 @@ export async function startOfficeServer(
       if (!isPointInOffice(office.getLayout(), msg.x, msg.y, 12)) {
         return;
       }
+      if (!canModifyFurnitureAt(msg.x, msg.y)) {
+        sendTo(ws, { type: "error", message: "This room is locked. Only the owner can build here." });
+        return;
+      }
       hosts.placeFurniture(msg.kind, msg.x, msg.y, msg.rotation);
       broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
       return;
     }
 
     if (msg.type === "remove_furniture") {
+      const existing = hosts.getFurnitureById(msg.id);
+      if (!existing) return;
+      if (!canModifyFurnitureAt(existing.x, existing.y)) {
+        sendTo(ws, {
+          type: "error",
+          message: "This room is locked. Only the owner can remove furniture here.",
+        });
+        return;
+      }
       if (hosts.removeFurniture(msg.id)) {
         broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
       }

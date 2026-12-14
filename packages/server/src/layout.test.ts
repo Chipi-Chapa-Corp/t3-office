@@ -116,6 +116,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
     const fakeRegistry = {
       getVisibleThreads: () => order,
       getHostSummaries: () => [],
+      getUnlockedKeys: () => new Set<string>(),
     } as unknown as HostRegistry;
 
     const office = new OfficeState(fakeRegistry);

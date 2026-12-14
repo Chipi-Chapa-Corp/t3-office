@@ -7,7 +7,9 @@ import {
   CheckCheck,
   FileEdit,
   Loader2,
+  Lock,
   Terminal,
+  Unlock,
   Users,
   Volume2,
   Wrench,
@@ -35,8 +37,12 @@ export interface AgentPanelProps {
   readonly activity: readonly T3ActivityItem[];
   readonly threadStatus: T3ThreadStatus | null;
   readonly loadingMessages: boolean;
+  readonly isRoomOwner: boolean;
+  readonly roomUnlocked: boolean;
+  readonly roomOwnerName: string;
   readonly onReadAloud: (hostId: string, text: string) => void;
   readonly onSettleRoom: (hostId: string, threadId: string) => void;
+  readonly onToggleRoomLock: (hostId: string, threadId: string, unlocked: boolean) => void;
   readonly children: React.ReactNode;
 }
 
@@ -174,8 +180,12 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
     activity,
     threadStatus,
     loadingMessages,
+    isRoomOwner,
+    roomUnlocked,
+    roomOwnerName,
     onReadAloud,
     onSettleRoom,
+    onToggleRoomLock,
     children,
   } = props;
 
@@ -206,9 +216,13 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
   const liveMedia = activity.filter((a) => a.kind === "media" && a.detail);
   const latestReasoning = [...activity].reverse().find((a) => a.kind === "reasoning") ?? null;
   const recentSteps = activity.filter((a) => a.kind !== "reasoning" && a.kind !== "media").slice(-5);
-  const hiddenCount = Math.max(0, messages.length - visibleCount);
-  const visibleMessages = hiddenCount > 0 ? messages.slice(hiddenCount) : messages;
+  const nonEmptyMessages = messages.filter(
+    (m) => m.text.trim().length > 0 || m.attachments.length > 0,
+  );
+  const hiddenCount = Math.max(0, nonEmptyMessages.length - visibleCount);
+  const visibleMessages = hiddenCount > 0 ? nonEmptyMessages.slice(hiddenCount) : nonEmptyMessages;
   const activityKey = activity.map((a) => `${a.id}:${a.status}:${a.title}`).join("|");
+  const canInteract = isRoomOwner || roomUnlocked;
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -249,7 +263,30 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
               <Users size={12} /> {occupantCount}
             </span>
           )}
-          {activeZone.hostId && settleTargetThreadId && (
+          {activeZone.hostId && activeZone.threadId && (
+            isRoomOwner ? (
+              <button
+                className={`btn soft ${roomUnlocked ? "lock-open" : "lock-closed"}`}
+                onClick={() =>
+                  onToggleRoomLock(activeZone.hostId!, activeZone.threadId!, !roomUnlocked)
+                }
+                title={
+                  roomUnlocked
+                    ? "Unlocked: guests can write & build here (click to lock)"
+                    : "Locked: view-only for guests (click to unlock)"
+                }
+              >
+                {roomUnlocked ? <Unlock size={14} /> : <Lock size={14} />}
+                {roomUnlocked ? "Unlocked" : "Locked"}
+              </button>
+            ) : (
+              <span className="pill" title={roomUnlocked ? "Unlocked by owner" : "Locked by owner"}>
+                {roomUnlocked ? <Unlock size={12} /> : <Lock size={12} />}
+                {roomUnlocked ? "Unlocked" : "Locked"}
+              </span>
+            )
+          )}
+          {isRoomOwner && activeZone.hostId && settleTargetThreadId && (
             <button
               className="btn soft"
               onClick={() => onSettleRoom(activeZone.hostId!, settleTargetThreadId)}
@@ -266,10 +303,12 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
       </div>
 
       <div className="drawer-body chat-stream" ref={scrollRef} onScroll={handleScroll}>
-        {loadingMessages && messages.length === 0 ? (
+        {loadingMessages && nonEmptyMessages.length === 0 ? (
           <div className="chat-empty">Loading…</div>
-        ) : messages.length === 0 ? (
-          <div className="chat-empty">Hold V or type below to start.</div>
+        ) : nonEmptyMessages.length === 0 ? (
+          <div className="chat-empty">
+            {canInteract ? "Hold V or type below to start." : "No messages yet."}
+          </div>
         ) : (
           <>
             {hiddenCount > 0 && (
@@ -347,7 +386,14 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
         )}
       </div>
 
-      {children}
+      {canInteract ? (
+        children
+      ) : (
+        <div className="locked-bar">
+          <Lock size={15} />
+          <span>Locked by {roomOwnerName || "owner"} — view only</span>
+        </div>
+      )}
 
       {preview && <ImageLightbox image={preview} onClose={() => setPreview(null)} />}
     </div>

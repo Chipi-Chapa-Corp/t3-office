@@ -278,6 +278,12 @@ async function startFakeT3Server(
                   thread: { status: "running", activeRunId: "run-1" },
                   items: [
                     {
+                      itemId: "msg-empty",
+                      type: "user_message",
+                      text: "   ",
+                      updatedAt: "2026-12-13T17:59:58Z",
+                    },
+                    {
                       itemId: "msg-0",
                       type: "user_message",
                       text: "Check auth",
@@ -536,6 +542,7 @@ describe("t3-office end-to-end integration", () => {
       initialT3Url: `http://127.0.0.1:${hostA.port}`,
       initialT3Token: "secret-a",
       initialT3Name: "Alpha Direct T3",
+      initialT3OwnerName: "Alice",
       tunnelSecret: "room-pass",
     });
     cleanups.push(() => office.close());
@@ -662,6 +669,21 @@ describe("t3-office end-to-end integration", () => {
     await bob.waitFor("avatar_updated", (m) => m.avatar.personalT3HostId === bobHost.id);
 
     bob.send({ type: "voice_start", zoneId: alphaCubicle.id, hostId: alphaCubicle.hostId });
+    const bobVoiceLocked = await bob.waitFor("error", (m) => m.message.includes("locked"));
+    expect(bobVoiceLocked.message).toContain("locked");
+
+    alice.send({
+      type: "set_room_lock",
+      hostId: alphaHostId,
+      threadId: "alpha-main",
+      unlocked: true,
+    });
+    await bob.waitFor(
+      "state_sync",
+      (m) => m.layout.rooms.some((r) => r.threadId === "alpha-main" && r.unlocked === true),
+    );
+
+    bob.send({ type: "voice_start", zoneId: alphaCubicle.id, hostId: alphaCubicle.hostId });
     await bob.waitFor("voice_status", (m) => m.active && m.targetHostId === bobHost.id);
 
     bob.sendBinary(new Uint8Array(3200));
@@ -674,6 +696,17 @@ describe("t3-office end-to-end integration", () => {
     expect(finalTranscript.committed).toBe("beta transcript (3200B)");
     expect(hostB.receivedVoiceBytes()).toBe(3200);
     expect(hostA.receivedVoiceBytes()).toBe(0);
+
+    alice.send({
+      type: "set_room_lock",
+      hostId: alphaHostId,
+      threadId: "alpha-main",
+      unlocked: false,
+    });
+    await bob.waitFor(
+      "state_sync",
+      (m) => m.layout.rooms.some((r) => r.threadId === "alpha-main" && r.unlocked === false),
+    );
 
     const hostC = await startFakeT3Server("gamma", "secret-c", {
       requireDedicatedMcpToken: true,
@@ -718,6 +751,7 @@ describe("t3-office end-to-end integration", () => {
     expect(removedA.furniture).toHaveLength(0);
 
     const alphaRoom = pinnedSync.layout.rooms.find((r) => r.threadId === "alpha-main")!;
+    expect(alphaRoom.unlocked).toBe(false);
     alice.send({
       type: "place_furniture",
       kind: "armchair",
@@ -725,7 +759,92 @@ describe("t3-office end-to-end integration", () => {
       y: alphaRoom.rect.y + 80,
       rotation: Math.PI / 2,
     });
-    await alice.waitFor("furniture_sync", (m) => m.furniture.length === 1);
+    const placedInRoom = await alice.waitFor("furniture_sync", (m) => m.furniture.length === 1);
+    const aliceChairId = placedInRoom.furniture[0]!.id;
+
+    bob.send({
+      type: "send_message",
+      hostId: alphaHostId,
+      threadId: "alpha-main",
+      text: "Bob blocked in locked room",
+      mode: "steer",
+    });
+    const bobLockedChatErr = await bob.waitFor("error", (m) => m.message.includes("locked"));
+    expect(bobLockedChatErr.message).toContain("locked");
+
+    bob.send({
+      type: "place_furniture",
+      kind: "plant",
+      x: alphaRoom.rect.x + 120,
+      y: alphaRoom.rect.y + 80,
+      rotation: 0,
+    });
+    const bobLockedBuildErr = await bob.waitFor("error", (m) => m.message.includes("locked"));
+    expect(bobLockedBuildErr.message).toContain("locked");
+
+    bob.send({ type: "remove_furniture", id: aliceChairId });
+    const bobLockedDelErr = await bob.waitFor("error", (m) => m.message.includes("locked"));
+    expect(bobLockedDelErr.message).toContain("locked");
+
+    bob.send({
+      type: "set_room_lock",
+      hostId: alphaHostId,
+      threadId: "alpha-main",
+      unlocked: true,
+    });
+    const bobLockErr = await bob.waitFor("error", (m) => m.message.includes("Only the room owner"));
+    expect(bobLockErr.message).toContain("Only the room owner");
+
+    alice.send({
+      type: "set_room_lock",
+      hostId: alphaHostId,
+      threadId: "alpha-main",
+      unlocked: true,
+    });
+    const unlockedSync = await bob.waitFor(
+      "state_sync",
+      (m) => m.layout.rooms.some((r) => r.threadId === "alpha-main" && r.unlocked === true),
+    );
+    expect(unlockedSync.layout.rooms.find((r) => r.threadId === "alpha-main")?.unlocked).toBe(true);
+
+    bob.send({
+      type: "send_message",
+      hostId: alphaHostId,
+      threadId: "alpha-main",
+      text: "Bob allowed in unlocked room",
+      mode: "steer",
+    });
+    await bob.waitFor("thread_messages");
+    expect(hostA.receivedMessages.some((m) => m.message === "[Bob]: Bob allowed in unlocked room")).toBe(
+      true,
+    );
+
+    bob.send({
+      type: "place_furniture",
+      kind: "plant",
+      x: alphaRoom.rect.x + 130,
+      y: alphaRoom.rect.y + 80,
+      rotation: 0,
+    });
+    const bobPlacedPlant = await bob.waitFor("furniture_sync", (m) => m.furniture.length === 2);
+    const bobPlantId = bobPlacedPlant.furniture.find((f) => f.kind === "plant")!.id;
+    bob.send({ type: "remove_furniture", id: bobPlantId });
+    await bob.waitFor("furniture_sync", (m) => m.furniture.length === 1);
+
+    bob.send({ type: "settle_thread", hostId: alphaHostId, threadId: "alpha-sub" });
+    const bobSettleErr = await bob.waitFor("error", (m) => m.message.includes("Only the room owner"));
+    expect(bobSettleErr.message).toContain("Only the room owner");
+
+    alice.send({
+      type: "set_room_lock",
+      hostId: alphaHostId,
+      threadId: "alpha-main",
+      unlocked: false,
+    });
+    await alice.waitFor(
+      "state_sync",
+      (m) => m.layout.rooms.some((r) => r.threadId === "alpha-main" && r.unlocked === false),
+    );
 
     alice.send({
       type: "move",
@@ -836,21 +955,26 @@ describe("t3-office end-to-end integration", () => {
     expect(typingOff.avatar.typing).toBe(false);
 
     alice.send({ type: "toggle_host", hostId: alphaHostId, enabled: false });
-    const hiddenSync = await alice.waitFor(
+    const offlineSync = await alice.waitFor(
       "state_sync",
       (m) =>
         m.hosts.some((h) => h.id === alphaHostId && !h.enabled) &&
-        !m.threads.some((t) => t.hostId === alphaHostId),
+        m.layout.rooms.some((r) => r.hostId === alphaHostId && r.hostEnabled === false),
     );
-    expect(hiddenSync.threads.some((t) => t.hostId === alphaHostId)).toBe(false);
+    expect(offlineSync.layout.rooms.some((r) => r.title === "Fresh Recycled Room")).toBe(true);
+    expect(
+      offlineSync.layout.rooms.find((r) => r.title === "Fresh Recycled Room")?.hostEnabled,
+    ).toBe(false);
 
     alice.send({ type: "toggle_host", hostId: alphaHostId, enabled: true });
     const restoredSync = await alice.waitFor(
       "state_sync",
       (m) =>
         m.hosts.some((h) => h.id === alphaHostId && h.enabled) &&
-        m.threads.some((t) => t.hostId === alphaHostId && t.title === "Fresh Recycled Room"),
+        m.layout.rooms.some((r) => r.title === "Fresh Recycled Room" && r.hostEnabled === true),
     );
-    expect(restoredSync.threads.some((t) => t.title === "Fresh Recycled Room")).toBe(true);
+    expect(
+      restoredSync.layout.rooms.find((r) => r.title === "Fresh Recycled Room")?.hostEnabled,
+    ).toBe(true);
   });
 });

@@ -27,6 +27,8 @@ export class HostRegistry {
   readonly #directConfigs = new Map<string, PersistedDirectHost>();
   readonly #disabledHostIds = new Set<string>();
   readonly #pinnedKeys = new Set<string>();
+  readonly #unlockedKeys = new Set<string>();
+  readonly #ownerUserIdByHostId = new Map<string, string | null>();
   readonly #furniture = new Map<string, PlacedFurniture>();
   readonly #archivedRooms: ArchivedRoomTemplate[] = [];
   readonly #summaries = new Map<string, T3HostSummary>();
@@ -51,6 +53,9 @@ export class HostRegistry {
       for (const pin of data.pinnedThreads) {
         this.#pinnedKeys.add(`${pin.hostId}:${pin.threadId}`);
       }
+      for (const unlocked of data.unlockedThreads) {
+        this.#unlockedKeys.add(`${unlocked.hostId}:${unlocked.threadId}`);
+      }
       for (const item of data.furniture) {
         this.#furniture.set(item.id, item);
       }
@@ -74,12 +79,23 @@ export class HostRegistry {
         });
       }
     }
+    const unlockedThreads: PersistedPinnedThread[] = [];
+    for (const key of this.#unlockedKeys) {
+      const sep = key.indexOf(":");
+      if (sep !== -1) {
+        unlockedThreads.push({
+          hostId: key.slice(0, sep),
+          threadId: key.slice(sep + 1),
+        });
+      }
+    }
     this.#store.save({
       hosts: Array.from(this.#directConfigs.values()).map((h) => ({
         ...h,
         enabled: !this.#disabledHostIds.has(h.id),
       })),
       pinnedThreads,
+      unlockedThreads,
       furniture: Array.from(this.#furniture.values()),
       archivedRooms: this.#archivedRooms,
     });
@@ -87,6 +103,10 @@ export class HostRegistry {
 
   getFurniture(): PlacedFurniture[] {
     return Array.from(this.#furniture.values());
+  }
+
+  getFurnitureById(id: string): PlacedFurniture | null {
+    return this.#furniture.get(id) ?? null;
   }
 
   getArchivedRooms(): readonly ArchivedRoomTemplate[] {
@@ -267,9 +287,41 @@ export class HostRegistry {
 
   unpinThread(hostId: string, threadId: string): void {
     const key = `${hostId}:${threadId}`;
+    this.#unlockedKeys.delete(key);
     if (!this.#pinnedKeys.delete(key)) return;
     this.#persist();
     this.#emitChangeIfNeeded();
+  }
+
+  isRoomUnlocked(hostId: string, threadId: string): boolean {
+    return this.#unlockedKeys.has(`${hostId}:${threadId}`);
+  }
+
+  setRoomUnlocked(hostId: string, threadId: string, unlocked: boolean): void {
+    const key = `${hostId}:${threadId}`;
+    const changed = unlocked ? !this.#unlockedKeys.has(key) : this.#unlockedKeys.has(key);
+    if (!changed) return;
+    if (unlocked) {
+      this.#unlockedKeys.add(key);
+    } else {
+      this.#unlockedKeys.delete(key);
+    }
+    this.#persist();
+    this.#emitChangeIfNeeded();
+  }
+
+  getUnlockedKeys(): ReadonlySet<string> {
+    return this.#unlockedKeys;
+  }
+
+  isHostOwner(hostId: string, avatarId: string, avatarName: string): boolean {
+    const adapter = this.#adapters.get(hostId);
+    if (!adapter) return false;
+    const ownerUserId = this.#ownerUserIdByHostId.get(hostId) ?? null;
+    if (ownerUserId) {
+      return ownerUserId === avatarId;
+    }
+    return adapter.ownerName.trim().toLowerCase() === avatarName.trim().toLowerCase();
   }
 
   isThreadPinned(hostId: string, threadId: string): boolean {
@@ -287,6 +339,7 @@ export class HostRegistry {
     });
     this.#adapters.set(cfg.id, adapter);
     this.#directConfigs.set(cfg.id, cfg);
+    this.#ownerUserIdByHostId.set(cfg.id, cfg.ownerUserId ?? null);
   }
 
   onChange(listener: () => void): () => void {
@@ -313,6 +366,7 @@ export class HostRegistry {
       summaries: this.getHostSummaries(),
       disabled: Array.from(this.#disabledHostIds).sort(),
       pinned: Array.from(this.#pinnedKeys).sort(),
+      unlocked: Array.from(this.#unlockedKeys).sort(),
       visible,
       availableIds,
     });
@@ -336,12 +390,17 @@ export class HostRegistry {
     token: string;
     mcpToken?: string | null;
     ownerName: string;
+    ownerUserId?: string | null;
   }): string {
     const normalizedBase = options.baseUrl.replace(/\/+$/, "");
     for (const existing of this.#directConfigs.values()) {
-      if (existing.baseUrl === normalizedBase && existing.ownerName === options.ownerName) {
+      const sameOwner = options.ownerUserId
+        ? existing.ownerUserId === options.ownerUserId
+        : existing.ownerName === options.ownerName;
+      if (existing.baseUrl === normalizedBase && sameOwner) {
         this.#adapters.delete(existing.id);
         this.#directConfigs.delete(existing.id);
+        this.#ownerUserIdByHostId.delete(existing.id);
         this.#summaries.delete(existing.id);
         this.#threadsByHost.delete(existing.id);
       }
@@ -351,6 +410,7 @@ export class HostRegistry {
       id,
       name: options.name,
       ownerName: options.ownerName,
+      ownerUserId: options.ownerUserId ?? null,
       baseUrl: normalizedBase,
       token: options.token,
       mcpToken: options.mcpToken ?? null,
@@ -378,6 +438,7 @@ export class HostRegistry {
   removeHost(hostId: string): boolean {
     const existed = this.#adapters.delete(hostId);
     const removedDirect = this.#directConfigs.delete(hostId);
+    this.#ownerUserIdByHostId.delete(hostId);
     this.#summaries.delete(hostId);
     this.#threadsByHost.delete(hostId);
     if (removedDirect) {
@@ -416,6 +477,7 @@ export class HostRegistry {
   getHostSummaries(): T3HostSummary[] {
     return Array.from(this.#summaries.values()).map((summary) => ({
       ...summary,
+      ownerUserId: this.#ownerUserIdByHostId.get(summary.id) ?? null,
       enabled: !this.#disabledHostIds.has(summary.id),
       connected: !this.#disabledHostIds.has(summary.id) && summary.connected,
     }));
@@ -423,8 +485,7 @@ export class HostRegistry {
 
   getAllThreads(): T3ThreadSummary[] {
     const all: T3ThreadSummary[] = [];
-    for (const [hostId, list] of this.#threadsByHost) {
-      if (this.#disabledHostIds.has(hostId)) continue;
+    for (const list of this.#threadsByHost.values()) {
       for (const thread of list) {
         all.push(thread);
       }

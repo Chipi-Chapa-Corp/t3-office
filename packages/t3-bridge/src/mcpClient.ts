@@ -341,6 +341,9 @@ export class T3McpClient {
           });
         }
       }
+      if (text.trim().length === 0 && attachments.length === 0) {
+        continue;
+      }
       messages.push({
         id: asString(rec.id) ?? asString(rec.itemId) ?? `msg-${i}`,
         role,

@@ -107,6 +107,7 @@ export const T3HostSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
   ownerName: z.string(),
+  ownerUserId: z.string().nullable().optional(),
   mode: T3HostModeSchema,
   connected: z.boolean(),
   enabled: z.boolean().default(true),

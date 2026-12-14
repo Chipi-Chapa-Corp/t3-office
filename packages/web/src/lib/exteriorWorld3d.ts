@@ -395,12 +395,14 @@ export function buildExteriorWorld(
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
+  const lampPointLights: THREE.PointLight[] = [];
   if (lampTransforms.length > 0) {
-    const poolGeo = new THREE.PlaneGeometry(5.6, 5.6);
+    const poolGeo = new THREE.PlaneGeometry(6.8, 6.8);
     poolGeo.rotateX(-Math.PI / 2);
     const poolInst = new THREE.InstancedMesh(poolGeo, lampPoolMat, lampTransforms.length);
     poolInst.matrixAutoUpdate = false;
     const poolDummy = new THREE.Object3D();
+    const lightStep = Math.max(1, Math.ceil(lampTransforms.length / 6));
     for (let i = 0; i < lampTransforms.length; i += 1) {
       const lt = lampTransforms[i]!;
       poolDummy.position.set(lt.x, groundY + 0.05, lt.z);
@@ -408,6 +410,12 @@ export function buildExteriorWorld(
       poolDummy.scale.set(1, 1, 1);
       poolDummy.updateMatrix();
       poolInst.setMatrixAt(i, poolDummy.matrix);
+      if (i % lightStep === 0 && lampPointLights.length < 6) {
+        const pt = new THREE.PointLight(0xffbe6b, 0, 16, 1.5);
+        pt.position.set(lt.x, groundY + 2.6, lt.z);
+        root.add(pt);
+        lampPointLights.push(pt);
+      }
     }
     poolInst.instanceMatrix.needsUpdate = true;
     root.add(poolInst);
@@ -481,9 +489,13 @@ export function buildExteriorWorld(
     },
     setNightFactor(night: number): void {
       const clamped = Math.max(0, Math.min(1, night));
-      lampPoolMat.opacity = 0.04 + clamped * clamped * 0.48;
+      lampPoolMat.opacity = 0.02 + clamped * clamped * 0.88;
       for (const mat of lampBulbMats) {
-        mat.emissiveIntensity = 0.55 + clamped * 3.1;
+        mat.emissiveIntensity = 0.25 + clamped * 5.2;
+      }
+      const ptIntensity = clamped * clamped * 6.5;
+      for (const pt of lampPointLights) {
+        pt.intensity = ptIntensity;
       }
     },
     dispose() {

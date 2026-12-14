@@ -109,10 +109,19 @@ function sizeRoom(thread: T3ThreadSummary, index: number, slot?: number): SizedR
   };
 }
 
+export interface HostRoomMeta {
+  readonly ownerColor: string;
+  readonly ownerName: string;
+  readonly ownerUserId: string | null;
+  readonly hostEnabled: boolean;
+}
+
 export function buildOfficeLayout(
   threads: readonly T3ThreadSummary[],
   colorByHostId?: ReadonlyMap<string, string>,
   slotByThreadKey?: ReadonlyMap<string, number>,
+  hostMetaById?: ReadonlyMap<string, HostRoomMeta>,
+  unlockedThreadKeys?: ReadonlySet<string>,
 ): OfficeLayout {
   const plans = threads.map((thread, index) =>
     sizeRoom(thread, index, slotByThreadKey?.get(`${thread.hostId}:${thread.id}`)),
@@ -146,7 +155,8 @@ export function buildOfficeLayout(
       bottomCursorX += roomW + ROOM_GAP_X;
     }
     const roomY = isTop ? hallwayY - HALLWAY_GAP - roomH : bottomRowY;
-    const accent = colorByHostId?.get(thread.hostId) ?? colorForIndex(index);
+    const hostMeta = hostMetaById?.get(thread.hostId);
+    const accent = hostMeta?.ownerColor ?? colorByHostId?.get(thread.hostId) ?? colorForIndex(index);
     const roomId = `room:${thread.hostId}:${thread.id}`;
 
     const doorRect: Rect = {
@@ -237,7 +247,11 @@ export function buildOfficeLayout(
       projectName: thread.projectName,
       title: thread.title,
       status: thread.status,
+      ownerName: hostMeta?.ownerName ?? "",
+      ownerUserId: hostMeta?.ownerUserId ?? null,
       ownerColor: accent,
+      unlocked: unlockedThreadKeys?.has(`${thread.hostId}:${thread.id}`) ?? false,
+      hostEnabled: hostMeta?.hostEnabled ?? true,
       rect: { x: roomX, y: roomY, w: roomW, h: roomH },
       doorRect,
       mainDeskZoneId,

@@ -79,8 +79,11 @@ export interface WorldLabelAnchor {
 
 export interface AnimatedAgentRig {
   readonly zoneId: string;
+  readonly roomId: string | null;
+  readonly isMain: boolean;
   readonly brand: AgentBrand;
   status: T3ThreadStatus | null;
+  offline: boolean;
   readonly worldX: number;
   readonly worldZ: number;
   readonly deskWorldX: number;
@@ -129,6 +132,7 @@ export interface BuiltOfficeWorld {
   readonly newRoomSpinner: THREE.Group;
   readonly zoneHighlights: Map<string, ZoneHighlightMats>;
   readonly labels: WorldLabelAnchor[];
+  readonly roomLights: Map<string, { readonly light: THREE.PointLight; offline: boolean }>;
   setNightFactor(night: number): void;
   dispose(): void;
 }
@@ -157,6 +161,26 @@ export function createDepartingAgentMesh(brand: AgentBrand, isMain: boolean): TH
 }
 
 const monitorTextureCache = new Map<string, THREE.CanvasTexture>();
+let monitorOffTextureCache: THREE.CanvasTexture | null = null;
+
+export function getMonitorOffTexture(anisotropy: number): THREE.CanvasTexture {
+  if (monitorOffTextureCache) return monitorOffTextureCache;
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 72;
+  const ctx = canvas.getContext("2d")!;
+  const grad = ctx.createLinearGradient(0, 0, 128, 72);
+  grad.addColorStop(0, "#0b0e14");
+  grad.addColorStop(0.5, "#05070a");
+  grad.addColorStop(1, "#030406");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 72);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = anisotropy;
+  monitorOffTextureCache = tex;
+  return tex;
+}
 
 export function getMonitorCodeTexture(
   status: T3ThreadStatus | null,
@@ -402,6 +426,7 @@ function buildWorkstation(
     metalDarkMat: THREE.MeshStandardMaterial;
   },
   deskInstances?: InstanceTransform[],
+  offline = false,
 ): { group: THREE.Group; rig: AnimatedAgentRig } {
   const group = new THREE.Group();
   const zw = zone.rect.w * WORLD_SCALE;
@@ -525,7 +550,9 @@ function buildWorkstation(
     }
   }
 
-  const screenTex = getMonitorCodeTexture(zone.status, brand, anisotropy);
+  const screenTex = offline
+    ? getMonitorOffTexture(anisotropy)
+    : getMonitorCodeTexture(zone.status, brand, anisotropy);
   const monitorMaterials: THREE.MeshStandardMaterial[] = [];
   const monitorOffsets = isMain ? [-0.74, 0.74] : [0];
   const monZ = deskZ - dir * 0.24;
@@ -534,9 +561,9 @@ function buildWorkstation(
     const screenMat = new THREE.MeshStandardMaterial({
       map: screenTex,
       emissiveMap: screenTex,
-      emissive: new THREE.Color(0xffffff),
-      emissiveIntensity: meta.emissiveIntensity,
-      roughness: 0.12,
+      emissive: new THREE.Color(offline ? 0x000000 : 0xffffff),
+      emissiveIntensity: offline ? 0 : meta.emissiveIntensity,
+      roughness: offline ? 0.28 : 0.12,
       metalness: 0.05,
     });
     monitorMaterials.push(screenMat);
@@ -576,6 +603,7 @@ function buildWorkstation(
   agentRoot.scale.setScalar(agentScale);
   agentRoot.position.set(0, baseY, seatZ);
   agentRoot.rotation.y = baseRotY;
+  agentRoot.visible = !offline;
 
   const modelKey: ModelKey = `agent-${brand}`;
   const agentMesh = cloneModel(modelKey) ?? createFallbackAgentMesh(brand);
@@ -605,8 +633,11 @@ function buildWorkstation(
     group,
     rig: {
       zoneId: zone.id,
+      roomId: zone.roomId,
+      isMain,
       brand,
       status: zone.status,
+      offline,
       worldX: cx,
       worldZ: cz + seatZ,
       deskWorldX: cx,
@@ -878,7 +909,7 @@ export function buildOfficeWorld3D(
     labels.push({
       id: `room:${room.id}`,
       kind: "room",
-      text: doorTitle,
+      text: room.unlocked ? doorTitle : `🔒 ${doorTitle}`,
       color: room.ownerColor,
       x: toWorldX(room.doorRect.x + room.doorRect.w / 2),
       y: 2.38,
@@ -936,16 +967,36 @@ export function buildOfficeWorld3D(
   };
 
   const roomFacingSouth = new Set<string>();
+  const roomOffline = new Set<string>();
+  const roomLights = new Map<string, { readonly light: THREE.PointLight; offline: boolean }>();
   for (const room of layout.rooms) {
     if (room.doorRect.y < room.rect.y + room.rect.h / 2) {
       roomFacingSouth.add(room.id);
     }
+    if (!room.hostEnabled) {
+      roomOffline.add(room.id);
+    }
+    if (roomLights.size < 6) {
+      const rLight = new THREE.PointLight(0xffdfb0, 0, 18, 1.45);
+      rLight.position.set(
+        toWorldX(room.rect.x + room.rect.w / 2),
+        3.2,
+        toWorldZ(room.rect.y + room.rect.h / 2),
+      );
+      root.add(rLight);
+      roomLights.set(room.id, { light: rLight, offline: !room.hostEnabled });
+    }
   }
+
+  const hallLight = new THREE.PointLight(0xffe7c2, 0, 22, 1.5);
+  hallLight.position.set(hallCX, 3.3, hallCZ);
+  root.add(hallLight);
 
   const deskInstances: InstanceTransform[] = [];
   for (const zone of layout.zones) {
     if (zone.kind !== "main_desk" && zone.kind !== "cubicle") continue;
     const facingSouth = Boolean(zone.roomId && roomFacingSouth.has(zone.roomId));
+    const isOffline = Boolean(zone.roomId && roomOffline.has(zone.roomId));
     const { group, rig } = buildWorkstation(
       zone,
       zone.kind === "main_desk",
@@ -954,6 +1005,7 @@ export function buildOfficeWorld3D(
       labels,
       sharedStationMats,
       deskInstances,
+      isOffline,
     );
     root.add(group);
     agentRigs.push(rig);
@@ -1038,11 +1090,17 @@ export function buildOfficeWorld3D(
     newRoomSpinner,
     zoneHighlights,
     labels,
+    roomLights,
     setNightFactor(night: number): void {
       const clamped = Math.max(0, Math.min(1, night));
       exterior.setNightFactor(clamped);
-      ledTrimMat.emissiveIntensity = 0.5 + clamped * 1.15;
-      doorLightMat.emissiveIntensity = 0.75 + clamped * 1.65;
+      ledTrimMat.emissiveIntensity = 0.35 + clamped * 2.9;
+      doorLightMat.emissiveIntensity = 0.55 + clamped * 3.4;
+      hallLight.intensity = clamped * clamped * 3.2;
+      const roomInt = clamped * clamped * 4.4;
+      for (const entry of roomLights.values()) {
+        entry.light.intensity = entry.offline ? 0 : roomInt;
+      }
     },
     dispose() {
       exterior.dispose();
