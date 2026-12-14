@@ -61,8 +61,18 @@ export function parsePairingLink(
     throw new Error("Pairing link does not contain a #token= or ?token= parameter.");
   }
 
+  const hostParam = url.searchParams.get("host")?.trim();
+  let baseUrl = url.origin;
+  if (hostParam) {
+    const parsedHost = new URL(hostParam);
+    if (parsedHost.protocol !== "http:" && parsedHost.protocol !== "https:") {
+      throw new Error("Pairing link host parameter must be an HTTP(S) URL.");
+    }
+    baseUrl = parsedHost.origin;
+  }
+
   return {
-    baseUrl: url.origin,
+    baseUrl,
     rawToken: rawToken.trim(),
   };
 }

@@ -28,7 +28,9 @@ function parsePairing(input) {
     hashParams.get("pairingToken") ||
     parsed.searchParams.get("pairingToken");
   if (!rawToken) throw new Error("Pairing link is missing token parameter");
-  return { baseUrl: parsed.origin, rawToken };
+  const hostParam = parsed.searchParams.get("host");
+  const baseUrl = hostParam ? new URL(hostParam).origin : parsed.origin;
+  return { baseUrl, rawToken };
 }
 
 async function resolveLocalCredentials(baseUrl, rawToken, clientLabel) {

@@ -59,9 +59,16 @@ export function HostModal({
   const wsUrl = origin.replace(/^http/i, "ws");
   const isRemoteHost = !/(?:localhost|127\.0\.0\.1)/i.test(origin);
   const trimmedPair = pairingInput.trim();
-  const pairingLooksPrivate =
-    isRemoteHost &&
-    /(?:localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(trimmedPair);
+  const pairingLooksPrivate = (() => {
+    if (!isRemoteHost || !trimmedPair) return false;
+    try {
+      const parsed = new URL(trimmedPair);
+      const targetHost = parsed.searchParams.get("host") || parsed.origin;
+      return /(?:localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(targetHost);
+    } catch {
+      return /(?:localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(trimmedPair);
+    }
+  })();
   const useTunnel = forceTunnel || pairingLooksPrivate;
 
   const ownerArg = defaultOwner;
@@ -126,11 +133,13 @@ export function HostModal({
                 <span className="connect-step-line" />
               </div>
               <div className="connect-step-body">
-                <div className="connect-step-title">Copy pairing link in T3 Code</div>
+                <div className="connect-step-title">Turn on T3 Connect &amp; copy pairing link</div>
                 <div className="connect-crumbs">
                   <span>Settings</span>
                   <span className="connect-crumb-sep">›</span>
                   <span>Sharing &amp; access</span>
+                  <span className="connect-crumb-sep">›</span>
+                  <span>T3 Connect</span>
                   <span className="connect-crumb-sep">›</span>
                   <span>Pair device</span>
                 </div>
