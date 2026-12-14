@@ -1154,17 +1154,38 @@ export function computeStandPositions(
     }
   }
 
+  const deskHalfW = (isMain ? Math.min(zw - 1.4, 4.3) : Math.min(zw - 1.3, 2.75)) / 2;
+
   return kinds.map((kind, idx) => {
     const slot = slots[idx]!;
-    const kindHalfW = (kind === "media" ? 1.98 : 0.66) * scale;
-    const kindMaxOffsetX = Math.max(1.2, zw / 2 - kindHalfW - 0.22);
-    const clampedDx = Math.max(-kindMaxOffsetX, Math.min(kindMaxOffsetX, slot.dx));
-    const x = cx + clampedDx;
-    const z = cz + slot.dz;
-    const yaw = kind === "media" ? Math.sign(slot.inwardYaw) * 0.16 : slot.inwardYaw;
+    const side = slot.dx >= 0 ? 1 : -1;
+    const isMedia = kind === "media";
+    const kindHalfW = (isMedia ? 1.92 : 0.66) * scale;
+    let dx = slot.dx;
+    let dz = slot.dz;
+    let yaw = isMedia ? side * 0.14 : slot.inwardYaw;
+
+    if (isMedia) {
+      const minClearDx = deskHalfW + kindHalfW + 0.55;
+      const roomAllowableDx = Math.max(zw / 2 - kindHalfW - 0.15, isMain ? 5.9 : zw / 2 - 0.4);
+      if (minClearDx <= roomAllowableDx) {
+        dx = side * Math.max(Math.abs(slot.dx), minClearDx);
+      } else {
+        dx = side * Math.max(deskHalfW + 0.65, zw / 2 - 0.35);
+        dz = slot.dz + dir * 1.55;
+        yaw = side * (Math.PI / 2 - 0.16);
+      }
+    } else {
+      const kindMaxOffsetX = Math.max(1.2, zw / 2 - kindHalfW - 0.22);
+      const minClearDx = deskHalfW + kindHalfW + 0.35;
+      dx = side * Math.min(kindMaxOffsetX, Math.max(Math.abs(slot.dx), minClearDx));
+    }
+
+    const x = cx + dx;
+    const z = cz + dz;
     const rotationY = baseFaceRotY - dir * yaw;
-    const lookY = (kind === "media" ? 1.84 : 1.24) * scale;
-    const camDist = (kind === "media" ? 4.4 : 2.55) * scale;
+    const lookY = (isMedia ? 1.84 : 1.24) * scale;
+    const camDist = (isMedia ? 4.4 : 2.55) * scale;
     const nx = Math.sin(rotationY);
     const nz = Math.cos(rotationY);
     return {
@@ -1177,7 +1198,7 @@ export function computeStandPositions(
       lookAt: { x, y: lookY, z },
       cameraPos: {
         x: x + nx * camDist,
-        y: (kind === "media" ? 2.15 : 1.54) * scale,
+        y: (isMedia ? 2.15 : 1.54) * scale,
         z: z + nz * camDist,
       },
     };
