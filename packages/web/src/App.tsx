@@ -10,12 +10,9 @@ import {
 import {
   Armchair,
   Check,
-  ChevronRight,
   Home,
   Layers,
-  Plug,
   Search,
-  Sparkles,
   Trash2,
   Volume2,
   VolumeX,
@@ -899,9 +896,39 @@ export function App() {
   const handleClearWalkTarget = useCallback(() => setWalkTarget(null), []);
   const handleEnterConnectTile = useCallback(() => setShowHostModal(true), []);
 
-  const handleReadAloud = useCallback((hostId: string, text: string) => {
-    clientRef.current?.send({ type: "request_tts", hostId, text });
-  }, []);
+  const handleReadAloud = useCallback(
+    (hostId: string, text: string) => {
+      const host = hosts.find((h) => h.id === hostId);
+      if (host?.ttsAvailable) {
+        clientRef.current?.send({ type: "request_tts", hostId, text });
+        return;
+      }
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        showError("Speech playback is not supported in this browser.");
+        return;
+      }
+      const synth = window.speechSynthesis;
+      if (synth.speaking) {
+        synth.cancel();
+        return;
+      }
+      const cleaned = text
+        .replace(/```[\s\S]*?```/g, " ")
+        .replace(/`([^`]+)`/g, "$1")
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+        .replace(/[*_~#>]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (cleaned.length === 0) return;
+      const utter = new SpeechSynthesisUtterance(cleaned.slice(0, 1200));
+      utter.lang = /[а-яёА-ЯЁ]/.test(cleaned) ? "ru-RU" : "en-US";
+      utter.rate = 1.04;
+      synth.cancel();
+      synth.speak(utter);
+    },
+    [hosts, showError],
+  );
 
   const handleSettleRoom = useCallback((hostId: string, threadId: string) => {
     clientRef.current?.send({ type: "settle_thread", hostId, threadId });
@@ -1199,13 +1226,6 @@ export function App() {
     ],
   );
 
-  const jumpToZone = useCallback((zone: OfficeZone) => {
-    setWalkTarget({
-      x: Math.round(zone.rect.x + zone.rect.w / 2),
-      y: Math.round(zone.rect.y + zone.rect.h - 24),
-    });
-  }, []);
-
   const pinnedKeySet = useMemo(
     () => new Set(threads.map((t) => `${t.hostId}:${t.id}`)),
     [threads],
@@ -1346,10 +1366,6 @@ export function App() {
       activeThreadInteractionMode,
       showError,
     ],
-  );
-  const mainDeskZones = useMemo(
-    () => layout.zones.filter((z) => z.kind === "main_desk"),
-    [layout.zones],
   );
   const userColorByName = useMemo<ReadonlyMap<string, string>>(() => {
     const map = new Map<string, string>(avatarColorMap);
@@ -1818,24 +1834,6 @@ export function App() {
             </AgentPanel>
           ) : (
             <div className="drawer-inner">
-              <div className="drawer-header">
-                <div className="drawer-title-group">
-                  <Sparkles size={15} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
-                  <h2 className="drawer-title">New Room</h2>
-                </div>
-                <div className="drawer-header-actions">
-                  <button
-                    type="button"
-                    className="header-action-btn"
-                    onClick={() => setShowHostModal(true)}
-                    title="Manage T3 hosts"
-                  >
-                    <Plug size={13} />
-                    <span>Hosts</span>
-                  </button>
-                </div>
-              </div>
-
               <div className="drawer-body hallway-body">
                 {selectedQuickHost ? (
                   <div className="quick-launch-opts">
@@ -1889,34 +1887,7 @@ export function App() {
                   </div>
                 ) : (
                   <div className="empty-host-note">
-                    Step onto the <strong>+ Connect T3</strong> tile or click <strong>Hosts</strong>{" "}
-                    above to link your T3 Code instance.
-                  </div>
-                )}
-
-                {mainDeskZones.length > 0 && (
-                  <div className="pinned-rooms-section">
-                    <div className="section-label">Rooms</div>
-                    {mainDeskZones.map((z) => (
-                      <button
-                        key={z.id}
-                        type="button"
-                        className="jump-row"
-                        onClick={() => jumpToZone(z)}
-                      >
-                        <span className="jump-row-main">
-                          <span
-                            className="owner-dot"
-                            style={{
-                              background: z.accentColor,
-                              boxShadow: `0 0 8px ${z.accentColor}77`,
-                            }}
-                          />
-                          <span className="picker-title">{z.label}</span>
-                        </span>
-                        <ChevronRight size={14} className="room-row-arrow" />
-                      </button>
-                    ))}
+                    Step onto the <strong>+ Connect T3</strong> courtyard to link your T3 Code.
                   </div>
                 )}
               </div>

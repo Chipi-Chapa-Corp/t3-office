@@ -6,6 +6,7 @@ import {
   Check,
   CheckCheck,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   FileEdit,
   Loader2,
@@ -187,6 +188,79 @@ const WorkSegmentCard = memo(function WorkSegmentCard({
   );
 });
 
+function MediaGalleryCarousel({
+  items,
+  standalone,
+  onOpenLightbox,
+  onErrorItem,
+}: {
+  readonly items: readonly {
+    readonly id: string;
+    readonly kind: T3Message["attachments"][number]["kind"];
+    readonly url: string;
+    readonly name: string;
+    readonly mimeType?: string;
+  }[];
+  readonly standalone?: boolean;
+  readonly onOpenLightbox: (url: string, caption?: string, group?: readonly Preview[]) => void;
+  readonly onErrorItem?: (id: string) => void;
+}) {
+  const [idx, setIdx] = useState(0);
+  const safeIdx = items.length > 0 ? Math.min(idx, items.length - 1) : 0;
+  const current = items[safeIdx];
+  const imageGroup = useMemo<readonly Preview[]>(
+    () =>
+      items
+        .filter((it) => it.kind === "image")
+        .map((it) => ({ url: it.url, caption: it.name || "Image" })),
+    [items],
+  );
+
+  if (!current) return null;
+
+  const hasMultiple = items.length > 1;
+  const openWithGroup = (url: string, caption?: string) => {
+    onOpenLightbox(url, caption, imageGroup.length > 1 ? imageGroup : undefined);
+  };
+
+  return (
+    <div className={`attachment-gallery ${standalone ? "is-standalone" : ""} ${hasMultiple ? "is-carousel" : ""}`}>
+      <MediaCard
+        key={current.id}
+        kind={current.kind}
+        url={current.url}
+        name={current.name}
+        mimeType={current.mimeType}
+        onOpenLightbox={openWithGroup}
+        onError={onErrorItem ? () => onErrorItem(current.id) : undefined}
+      />
+      {hasMultiple && (
+        <div className="media-carousel-nav">
+          <button
+            type="button"
+            className="media-nav-btn"
+            aria-label="Previous media"
+            onClick={() => setIdx((curr) => (curr - 1 + items.length) % items.length)}
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <span className="media-nav-count">
+            {safeIdx + 1} / {items.length}
+          </span>
+          <button
+            type="button"
+            className="media-nav-btn"
+            aria-label="Next media"
+            onClick={() => setIdx((curr) => (curr + 1) % items.length)}
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const MessageRow = memo(function MessageRow({
   msg,
   hostId,
@@ -200,7 +274,7 @@ const MessageRow = memo(function MessageRow({
   readonly threadId: string | null;
   readonly userColorByName: ReadonlyMap<string, string>;
   readonly onReadAloud: (hostId: string, text: string) => void;
-  readonly onOpenLightbox: ChatMarkdownProps["onOpenLightbox"];
+  readonly onOpenLightbox: (url: string, caption?: string, group?: readonly Preview[]) => void;
 }) {
   const isUser = msg.role === "user";
   const attributed = isUser ? parseAttributedUserMessage(msg.text) : null;
@@ -219,11 +293,11 @@ const MessageRow = memo(function MessageRow({
             {displayAuthor}
           </div>
         )}
-        <div className="attachment-gallery is-standalone">
-          {msg.attachments.map((attachment) => (
-            <MediaCard key={attachment.id} {...attachment} onOpenLightbox={onOpenLightbox} />
-          ))}
-        </div>
+        <MediaGalleryCarousel
+          items={msg.attachments}
+          standalone
+          onOpenLightbox={onOpenLightbox}
+        />
       </div>
     );
   }
@@ -268,11 +342,10 @@ const MessageRow = memo(function MessageRow({
         )}
 
         {msg.attachments.length > 0 && (
-          <div className="attachment-gallery">
-            {msg.attachments.map((attachment) => (
-              <MediaCard key={attachment.id} {...attachment} onOpenLightbox={onOpenLightbox} />
-            ))}
-          </div>
+          <MediaGalleryCarousel
+            items={msg.attachments}
+            onOpenLightbox={onOpenLightbox}
+          />
         )}
       </div>
     </div>
@@ -284,8 +357,24 @@ interface Preview {
   readonly caption: string;
 }
 
-function ImageLightbox({ image, onClose }: { image: Preview; onClose: () => void }) {
+interface LightboxState {
+  readonly items: readonly Preview[];
+  readonly index: number;
+}
+
+function ImageLightbox({
+  state,
+  onChangeIndex,
+  onClose,
+}: {
+  readonly state: LightboxState;
+  readonly onChangeIndex: (next: number) => void;
+  readonly onClose: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const { items, index } = state;
+  const image = items[index] ?? items[0]!;
+  const hasMultiple = items.length > 1;
 
   useLayoutEffect(() => {
     const element = dialog.current!;
@@ -293,20 +382,62 @@ function ImageLightbox({ image, onClose }: { image: Preview; onClose: () => void
     return () => element.close();
   }, []);
 
+  const step = useCallback(
+    (delta: number) => {
+      if (items.length <= 1) return;
+      onChangeIndex((index + delta + items.length) % items.length);
+    },
+    [index, items.length, onChangeIndex],
+  );
+
   return createPortal(
     <dialog
       ref={dialog}
       className="lightbox"
       aria-label={image.caption}
       onCancel={onClose}
-      onKeyDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          step(-1);
+        } else if (event.key === "ArrowRight") {
+          event.preventDefault();
+          step(1);
+        }
+      }}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <img src={image.url} alt={image.caption} />
+      <div className="lightbox-stage">
+        {hasMultiple && (
+          <button
+            type="button"
+            className="lightbox-arrow is-prev"
+            aria-label="Previous image"
+            onClick={() => step(-1)}
+          >
+            <ChevronLeft size={22} />
+          </button>
+        )}
+        <img src={image.url} alt={image.caption} />
+        {hasMultiple && (
+          <button
+            type="button"
+            className="lightbox-arrow is-next"
+            aria-label="Next image"
+            onClick={() => step(1)}
+          >
+            <ChevronRight size={22} />
+          </button>
+        )}
+      </div>
       <div className="media-caption">
-        <span className="media-name">{image.caption}</span>
+        <span className="media-name">
+          {hasMultiple ? `${index + 1} / ${items.length} · ` : ""}
+          {image.caption}
+        </span>
         <a className="media-action" href={image.url} target="_blank" rel="noreferrer">
           <ArrowUpRight size={17} /> Open
         </a>
@@ -338,16 +469,27 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
     children,
   } = props;
 
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [lightbox, setLightbox] = useState<LightboxState | null>(null);
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MESSAGES);
   const [activityOpen, setActivityOpen] = useState(true);
   const [expandedSegments, setExpandedSegments] = useState<ReadonlySet<string>>(() => new Set());
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const isPinnedBottomRef = useRef(true);
   const lastZoneIdRef = useRef<string | null>(null);
-  const handleOpenLightbox = useCallback((url: string, caption?: string) => {
-    setPreview({ url, caption: caption || "Image" });
-  }, []);
+  const handleOpenLightbox = useCallback(
+    (url: string, caption?: string, group?: readonly Preview[]) => {
+      if (group && group.length > 1) {
+        const idx = Math.max(
+          0,
+          group.findIndex((item) => item.url === url),
+        );
+        setLightbox({ items: group, index: idx });
+        return;
+      }
+      setLightbox({ items: [{ url, caption: caption || "Image" }], index: 0 });
+    },
+    [],
+  );
 
   const toggleSegment = useCallback((segmentKey: string) => {
     setExpandedSegments((prev) => {
@@ -362,7 +504,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
   }, []);
 
   useEffect(() => {
-    setPreview(null);
+    setLightbox(null);
     setVisibleCount(INITIAL_VISIBLE_MESSAGES);
     setActivityOpen(true);
     setExpandedSegments(new Set());
@@ -568,23 +710,20 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
 
         {liveMedia.length > 0 && (
           <div className="bubble-wrap">
-            <div className="attachment-gallery is-standalone">
-              {liveMedia.map((item) => {
+            <MediaGalleryCarousel
+              items={liveMedia.map((item) => {
                 const src = item.detail!;
-                const kind = detectMediaKind(src);
-                const url = resolveMediaSrc(src, activeZone.hostId, activeZone.targetThreadId);
-                return (
-                  <MediaCard
-                    key={item.id}
-                    kind={kind}
-                    url={url}
-                    name={item.title}
-                    onOpenLightbox={handleOpenLightbox}
-                    onError={() => markMediaFailed(item.id)}
-                  />
-                );
+                return {
+                  id: item.id,
+                  kind: detectMediaKind(src),
+                  url: resolveMediaSrc(src, activeZone.hostId, activeZone.targetThreadId),
+                  name: item.title,
+                };
               })}
-            </div>
+              standalone
+              onOpenLightbox={handleOpenLightbox}
+              onErrorItem={markMediaFailed}
+            />
           </div>
         )}
 
@@ -650,7 +789,13 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
         </div>
       )}
 
-      {preview && <ImageLightbox image={preview} onClose={() => setPreview(null)} />}
+      {lightbox && (
+        <ImageLightbox
+          state={lightbox}
+          onChangeIndex={(next) => setLightbox((curr) => (curr ? { ...curr, index: next } : null))}
+          onClose={() => setLightbox(null)}
+        />
+      )}
     </div>
   );
 });

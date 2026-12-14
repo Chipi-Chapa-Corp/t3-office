@@ -2365,7 +2365,8 @@ describe("OfficeSoundEngine", () => {
       expect(ctx.oscillators).toHaveLength(0);
       expect(rainSampleFilter.type).toBe("lowpass");
       expect(rainSampleFilter.frequency.value).toBeCloseTo(6200, 1);
-      expect(rainGain.gain.value).toBeGreaterThan(0.15);
+      expect(rainGain.gain.value).toBeGreaterThan(0.08);
+      expect(rainGain.gain.value).toBeLessThan(0.16);
 
       ctx.currentTime = 1.0;
       engine.updateRain(0.8, 1);

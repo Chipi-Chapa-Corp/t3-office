@@ -1395,6 +1395,80 @@ export function buildOfficeWorld3D(
     }
   }
 
+  const doorFrameMat = new THREE.MeshStandardMaterial({
+    color: 0x161820,
+    roughness: 0.34,
+    metalness: 0.65,
+  });
+  const doorGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xcbe3fa,
+    transparent: true,
+    opacity: 0.26,
+    roughness: 0.08,
+    metalness: 0.05,
+    depthWrite: false,
+  });
+  const doorHandleMat = new THREE.MeshStandardMaterial({
+    color: 0xd4a855,
+    roughness: 0.24,
+    metalness: 0.85,
+  });
+
+  const buildDoubleGlassDoor = (
+    cx: number,
+    cz: number,
+    spanW: number,
+    rotY: number,
+    ajarRad = 0,
+  ) => {
+    const doorGroup = new THREE.Group();
+    doorGroup.position.set(cx, 0, cz);
+    doorGroup.rotation.y = rotY;
+
+    const leafW = Math.max(0.42, spanW / 2 - 0.04);
+    const leafH = totalH - 0.04;
+    const frameT = 0.055;
+    const depth = 0.052;
+
+    for (const side of [-1, 1] as const) {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * (spanW / 2 - 0.03), 0, 0);
+      pivot.rotation.y = side * ajarRad;
+
+      const offsetX = -side * (leafW / 2);
+      const pane = new THREE.Mesh(
+        new THREE.BoxGeometry(leafW - frameT * 1.6, leafH - frameT * 2.4, 0.018),
+        doorGlassMat,
+      );
+      pane.position.set(offsetX, leafH / 2 + 0.02, 0);
+      pivot.add(pane);
+
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, frameT, depth), doorFrameMat);
+      topRail.position.set(offsetX, leafH - frameT / 2 + 0.02, 0);
+      const botRail = new THREE.Mesh(new THREE.BoxGeometry(leafW, frameT * 2.2, depth), doorFrameMat);
+      botRail.position.set(offsetX, frameT * 1.1 + 0.01, 0);
+      const outerStile = new THREE.Mesh(new THREE.BoxGeometry(frameT, leafH, depth), doorFrameMat);
+      outerStile.position.set(-side * (frameT / 2), leafH / 2 + 0.02, 0);
+      const innerStile = new THREE.Mesh(new THREE.BoxGeometry(frameT, leafH, depth), doorFrameMat);
+      innerStile.position.set(-side * (leafW - frameT / 2), leafH / 2 + 0.02, 0);
+      pivot.add(topRail, botRail, outerStile, innerStile);
+
+      for (const hz of [-0.045, 0.045]) {
+        const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.44, 8), doorHandleMat);
+        handle.position.set(-side * (leafW - 0.14), 1.02, hz);
+        pivot.add(handle);
+      }
+
+      doorGroup.add(pivot);
+    }
+
+    root.add(doorGroup);
+  };
+
+  if (southEntranceClear) {
+    buildDoubleGlassDoor(hallCX, hallMaxZ, mainDoorW, 0, 0.14);
+  }
+
   const westDoorW = Math.min(2.2, Math.max(0, hallD - 1.0));
   const westDoorTop = hallCZ - westDoorW / 2;
   const westDoorBottom = hallCZ + westDoorW / 2;
@@ -1414,6 +1488,15 @@ export function buildOfficeWorld3D(
       sx: 0.17,
       sy: 0.09,
       sz: westDoorW + 0.12,
+    });
+    buildDoubleGlassDoor(hallMinX, hallCZ, westDoorW, Math.PI / 2, 0.12);
+    plinthSpecs.push({
+      x: hallMinX - 0.24,
+      y: -0.042,
+      z: hallCZ,
+      sx: 0.56,
+      sy: 0.075,
+      sz: westDoorW + 0.2,
     });
   }
 
@@ -1698,14 +1781,20 @@ export function buildOfficeWorld3D(
   pushFenceRun(fx0, fz0, fx1, fz0, true);
   pushFenceRun(fx1, fz0, fx1, fz1, true);
   pushFenceRun(fx0, fz1, fx1, fz1, true);
-  const openHalf = Math.min(dd * 0.34, bridgeD / 2 + 0.08);
-  const cheekTopLen = Math.max(0, dz - openHalf - fz0);
-  const cheekBotLen = Math.max(0, fz1 - (dz + openHalf));
+  const openHalf = Math.min(dd * 0.34, bridgeD / 2 + 0.04);
+  const gateTopZ = dz - openHalf;
+  const gateBotZ = dz + openHalf;
+  const cheekTopLen = Math.max(0, gateTopZ - fz0);
+  const cheekBotLen = Math.max(0, fz1 - gateBotZ);
   if (cheekTopLen > 0.24) {
-    pushFenceRun(fx0, fz0, fx0, dz - openHalf, true);
+    pushFenceRun(fx0, fz0, fx0, gateTopZ, true);
   }
   if (cheekBotLen > 0.24) {
-    pushFenceRun(fx0, dz + openHalf, fx0, fz1, true);
+    pushFenceRun(fx0, gateBotZ, fx0, fz1, true);
+  }
+  if (fx0 > hallMaxX + 0.08) {
+    pushFenceRun(hallMaxX + 0.04, gateTopZ, fx0, gateTopZ, false);
+    pushFenceRun(hallMaxX + 0.04, gateBotZ, fx0, gateBotZ, false);
   }
 
   for (const [bx, bz] of [
@@ -1713,8 +1802,8 @@ export function buildOfficeWorld3D(
     [fx1, fz0],
     [fx1, fz1],
     [fx0, fz1],
-    [fx0, dz - openHalf],
-    [fx0, dz + openHalf],
+    [fx0, gateTopZ],
+    [fx0, gateBotZ],
   ] as const) {
     lampCapSpecs.push({ x: bx, y: fenceH + 0.095, z: bz, sx: 0.11, sy: 0.075, sz: 0.11 });
     postSpecs.push({ x: bx, y: fenceH + 0.15, z: bz, sx: 0.145, sy: 0.032, sz: 0.145 });

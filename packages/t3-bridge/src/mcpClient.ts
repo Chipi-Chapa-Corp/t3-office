@@ -548,7 +548,7 @@ export class T3McpClient {
             title,
             role: asString(rec.role) ?? "Subagent",
             status,
-            writable: true,
+            writable: !id.startsWith("thread:subagent:") && asString(rec.creationSource) !== "provider",
             provider,
             lastActivity: asString(rec.lastActivity) ?? asString(rec.summary) ?? null,
           },

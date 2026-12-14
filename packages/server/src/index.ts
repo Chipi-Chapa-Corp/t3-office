@@ -956,9 +956,23 @@ export async function startOfficeServer(
         return;
       }
       const avatar = office.getAvatar(avatarId);
-      const attributed = avatar ? `[${avatar.name}]: ${msg.text}` : msg.text;
+      const targetZone = office
+        .getLayout()
+        .zones.find((z) => z.hostId === msg.hostId && z.targetThreadId === msg.threadId);
+      const rerouteToParent =
+        targetZone &&
+        targetZone.kind === "cubicle" &&
+        targetZone.threadId !== null &&
+        targetZone.threadId !== msg.threadId &&
+        (!targetZone.writable || msg.threadId.startsWith("thread:subagent:"));
+      const deliverThreadId = rerouteToParent ? targetZone.threadId! : msg.threadId;
+      const attributed = avatar
+        ? rerouteToParent
+          ? `[${avatar.name} → ${targetZone.label}]: ${msg.text}`
+          : `[${avatar.name}]: ${msg.text}`
+        : msg.text;
       try {
-        await adapter.sendMessage(msg.threadId, attributed, msg.mode, msg.attachments);
+        await adapter.sendMessage(deliverThreadId, attributed, msg.mode, msg.attachments);
         if (msg.attachments && msg.attachments.length > 0) {
           const savedAttachments: T3Attachment[] = msg.attachments.map((att) => {
             const bytes = new Uint8Array(Buffer.from(att.base64, "base64"));
@@ -972,16 +986,16 @@ export async function startOfficeServer(
               sizeBytes: bytes.byteLength,
             };
           });
-          recordSentAttachments(msg.hostId, msg.threadId, attributed, savedAttachments);
+          recordSentAttachments(msg.hostId, deliverThreadId, attributed, savedAttachments);
         }
         const { messages, subagents, activity, threadStatus, threadConfig } = await adapter.readThread(
-          msg.threadId,
+          deliverThreadId,
         );
         broadcast({
           type: "thread_messages",
           hostId: msg.hostId,
-          threadId: msg.threadId,
-          messages: proxyThreadMessages(msg.hostId, msg.threadId, messages),
+          threadId: deliverThreadId,
+          messages: proxyThreadMessages(msg.hostId, deliverThreadId, messages),
           subagents,
           activity,
           threadStatus,
