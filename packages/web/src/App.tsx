@@ -41,6 +41,7 @@ import {
   type GraffitiPoint,
   type GraffitiStroke,
   type GraffitiSurface,
+  type JanitorState,
   type MinigameLeaderboard,
   type OfficeLayout,
   type OfficeZone,
@@ -241,6 +242,14 @@ function computeLayoutKey(layout: OfficeLayout): string {
       layout.newRoomDoor.rect.w,
       layout.newRoomDoor.rect.h,
     ],
+    janitor: layout.janitorRoom
+      ? [
+          layout.janitorRoom.rect.x,
+          layout.janitorRoom.rect.y,
+          layout.janitorRoom.rect.w,
+          layout.janitorRoom.rect.h,
+        ]
+      : null,
     rooms: layout.rooms.map((r) => [
       r.id,
       r.title,
@@ -306,6 +315,7 @@ export function App() {
   const [availableThreads, setAvailableThreads] = useState<T3ThreadSummary[]>([]);
   const [furniture, setFurniture] = useState<PlacedFurniture[]>([]);
   const [vakhter, setVakhter] = useState<VakhterStatus>(() => createDefaultVakhterStatus(false));
+  const janitorStateRef = useRef<JanitorState | null>(null);
   const [messagesByKey, setMessagesByKey] = useState<Record<string, T3Message[]>>({});
   const [activityByKey, setActivityByKey] = useState<Record<string, T3ActivityItem[]>>({});
   const [browserTabsByKey, setBrowserTabsByKey] = useState<Record<string, T3BrowserTab[]>>({});
@@ -750,6 +760,9 @@ export function App() {
           if (msg.vakhter) {
             setVakhter(msg.vakhter);
           }
+          if (msg.janitor) {
+            janitorStateRef.current = msg.janitor;
+          }
           if (msg.composerDrafts) {
             const initialDrafts: Record<string, ComposerDraftState> = {};
             for (const entry of msg.composerDrafts) {
@@ -893,6 +906,13 @@ export function App() {
           if (msg.vakhter) {
             setVakhter(msg.vakhter);
           }
+          if (msg.janitor) {
+            janitorStateRef.current = msg.janitor;
+          }
+          return;
+        }
+        if (msg.type === "janitor_updated") {
+          janitorStateRef.current = msg.janitor;
           return;
         }
         if (msg.type === "vakhter_state") {
@@ -2597,6 +2617,7 @@ export function App() {
             onSelectStand={handleSelectStand}
             onOpenMediaLightbox={handleOpenMediaLightbox}
             vakhter={vakhter}
+            janitorRef={janitorStateRef}
             onSelectVakhter={() => {
               const boothZone = layout.zones.find((z) => z.kind === "vakhter");
               if (boothZone) {

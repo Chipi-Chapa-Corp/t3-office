@@ -46,6 +46,7 @@ import {
 } from "@t3-office/t3-bridge";
 import { STANDALONE_CONNECTOR_SCRIPT } from "./connectorScript.ts";
 import { HostRegistry } from "./hostRegistry.ts";
+import { JanitorController } from "./janitorController.ts";
 import { HostStore } from "./hostStore.ts";
 import { isPointInOffice, isPointInWalkableMap } from "./layout.ts";
 import { handleOfficeMcpHttp, type McpFurnitureInteractionResult } from "./mcpServer.ts";
@@ -1221,11 +1222,95 @@ export async function startOfficeServer(
 
   const weatherSeed = crypto.randomInt(1, 2_000_000_000);
 
+  function eraseGraffitiAt(
+    scrubX: number,
+    scrubY: number,
+    radiusLayout: number,
+    actorId: string,
+    actorName: string,
+  ): number {
+    const rLayout = Math.max(4, Math.min(28, radiusLayout));
+    const worldScale = 0.04;
+    const wx = scrubX * worldScale;
+    const wz = scrubY * worldScale;
+    const rWorldSq = (rLayout * worldScale) * (rLayout * worldScale);
+    let erasedPoints = 0;
+    let modified = false;
+    const remaining: GraffitiStroke[] = [];
+    for (const stroke of graffitiStrokes) {
+      let strokeTouched = false;
+      const segments: Array<GraffitiStroke["points"][number][]> = [];
+      let current: GraffitiStroke["points"][number][] = [];
+      for (const pt of stroke.points) {
+        const dx = pt.x - wx;
+        const dz = pt.z - wz;
+        if (dx * dx + dz * dz <= rWorldSq) {
+          strokeTouched = true;
+          erasedPoints += 1;
+          if (current.length >= 2) {
+            segments.push(current);
+          }
+          current = [];
+        } else {
+          current.push(pt);
+        }
+      }
+      if (current.length >= 2) {
+        segments.push(current);
+      }
+      if (!strokeTouched) {
+        remaining.push(stroke);
+      } else {
+        modified = true;
+        if (segments.length === 1) {
+          remaining.push({ ...stroke, points: segments[0]! });
+        } else {
+          for (let si = 0; si < segments.length; si += 1) {
+            remaining.push({
+              ...stroke,
+              id: `${stroke.id.slice(0, 48)}-${si}-${crypto.randomUUID().slice(0, 4)}`,
+              points: segments[si]!,
+            });
+          }
+        }
+      }
+    }
+    if (modified) {
+      graffitiStrokes.length = 0;
+      graffitiStrokes.push(...remaining);
+      scheduleSaveGraffiti();
+      broadcast({ type: "graffiti_sync", strokes: graffitiStrokes });
+    }
+    broadcast({
+      type: "mop_scrub_fx",
+      id: `mop-${crypto.randomUUID().slice(0, 8)}`,
+      avatarId: actorId,
+      avatarName: actorName,
+      x: scrubX,
+      y: scrubY,
+      erasedCount: erasedPoints,
+      timestamp: Date.now(),
+    });
+    return erasedPoints;
+  }
+
+  const janitor = new JanitorController({
+    sleepDurationMs: 10_000,
+    getLayout: () => office.getLayout(),
+    getGraffitiStrokes: () => graffitiStrokes,
+    eraseGraffitiAt: (x, y, r) => eraseGraffitiAt(x, y, r, "npc:janitor", "Уборщик"),
+    onStateChange: (state) => {
+      broadcast({ type: "janitor_updated", janitor: state });
+    },
+  });
+  janitor.start();
+
   function syncAll(): void {
     const layout = office.rebuildLayout(
       (prevLayout, nextLayout) => hosts.reanchorFurnitureForLayoutShift(prevLayout, nextLayout),
       hosts.getMinHallwayWidth(),
     );
+    janitor.onLayoutChanged();
     for (const room of layout.rooms) {
       if (room.status === "completed") {
         hosts.snapshotCompletedRoomFurniture(`${room.hostId}:${room.threadId}`, room.rect);
@@ -1242,6 +1327,7 @@ export async function startOfficeServer(
       availableThreads: enrichThreadSummaries(hosts.getAllThreads()),
       furniture: hosts.getFurniture(),
       vakhter: vakhterSession.getStatus(),
+      janitor: janitor.getState(),
     });
   }
 
@@ -2212,6 +2298,7 @@ export async function startOfficeServer(
         availableThreads: enrichThreadSummaries(hosts.getAllThreads()),
         furniture: hosts.getFurniture(),
         vakhter: vakhterSession.getStatus(),
+        janitor: janitor.getState(),
         composerDrafts: Array.from(composerDrafts.values()),
         graffiti: graffitiStrokes,
         leaderboard: getLeaderboardSnapshot(),
@@ -2558,70 +2645,7 @@ export async function startOfficeServer(
       if (office.isStunned(avatarId)) return;
       const actor = office.getAvatar(avatarId);
       if (!actor || !actor.holdingMop) return;
-      const scrubX = Math.round(msg.x);
-      const scrubY = Math.round(msg.y);
-      const radiusLayout = Math.max(4, Math.min(28, msg.radius ?? 11));
-      const worldScale = 0.04;
-      const wx = scrubX * worldScale;
-      const wz = scrubY * worldScale;
-      const rWorldSq = (radiusLayout * worldScale) * (radiusLayout * worldScale);
-      let erasedPoints = 0;
-      let modified = false;
-      const remaining: GraffitiStroke[] = [];
-      for (const stroke of graffitiStrokes) {
-        let strokeTouched = false;
-        const segments: Array<GraffitiStroke["points"][number][]> = [];
-        let current: GraffitiStroke["points"][number][] = [];
-        for (const pt of stroke.points) {
-          const dx = pt.x - wx;
-          const dz = pt.z - wz;
-          if (dx * dx + dz * dz <= rWorldSq) {
-            strokeTouched = true;
-            erasedPoints += 1;
-            if (current.length >= 2) {
-              segments.push(current);
-            }
-            current = [];
-          } else {
-            current.push(pt);
-          }
-        }
-        if (current.length >= 2) {
-          segments.push(current);
-        }
-        if (!strokeTouched) {
-          remaining.push(stroke);
-        } else {
-          modified = true;
-          if (segments.length === 1) {
-            remaining.push({ ...stroke, points: segments[0]! });
-          } else {
-            for (let si = 0; si < segments.length; si += 1) {
-              remaining.push({
-                ...stroke,
-                id: `${stroke.id.slice(0, 48)}-${si}-${crypto.randomUUID().slice(0, 4)}`,
-                points: segments[si]!,
-              });
-            }
-          }
-        }
-      }
-      if (modified) {
-        graffitiStrokes.length = 0;
-        graffitiStrokes.push(...remaining);
-        scheduleSaveGraffiti();
-        broadcast({ type: "graffiti_sync", strokes: graffitiStrokes });
-      }
-      broadcast({
-        type: "mop_scrub_fx",
-        id: `mop-${crypto.randomUUID().slice(0, 8)}`,
-        avatarId,
-        avatarName: actor.name,
-        x: scrubX,
-        y: scrubY,
-        erasedCount: erasedPoints,
-        timestamp: Date.now(),
-      });
+      eraseGraffitiAt(Math.round(msg.x), Math.round(msg.y), msg.radius ?? 11, avatarId, actor.name);
       return;
     }
 
@@ -3851,6 +3875,7 @@ export async function startOfficeServer(
     close: () =>
       new Promise<void>((resolve) => {
         closed = true;
+        janitor.stop();
         clearInterval(standProbeTimer);
         clearInterval(heartbeatTimer);
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);

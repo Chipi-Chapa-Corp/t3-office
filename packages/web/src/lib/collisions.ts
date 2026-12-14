@@ -155,6 +155,10 @@ function getExteriorDoorOpenings(layout: OfficeLayout) {
       southRoomCutouts.push([r.x, r.x + r.w]);
     }
   }
+  if (layout.janitorRoom) {
+    const jr = layout.janitorRoom.rect;
+    northRoomCutouts.push([jr.x, jr.x + jr.w]);
+  }
 
   const hallCX = h.x + h.w / 2;
   const mainDoorW = Math.min(2.8 / worldScale, Math.max(0, h.w - 1.2 / worldScale));
@@ -186,7 +190,11 @@ export function buildOfficeColliders(
   const wallT = 6;
   const h = layout.hallwayRect;
 
-  for (const room of layout.rooms) {
+  const roomShells: Array<{ rect: Rect; doorRect: Rect }> = [...layout.rooms];
+  if (layout.janitorRoom) {
+    roomShells.push({ rect: layout.janitorRoom.rect, doorRect: layout.janitorRoom.doorRect });
+  }
+  for (const room of roomShells) {
     const r = room.rect;
     const d = room.doorRect;
     const doorOnBottom = d.y > r.y + r.h / 2;
@@ -292,6 +300,16 @@ export function buildOfficeColliders(
   boxes.push({ x: d.x, y: d.y - wallT / 2, w: d.w, h: wallT });
   boxes.push({ x: d.x, y: d.y + d.h - wallT / 2, w: d.w, h: wallT });
   boxes.push({ x: d.x + d.w - wallT / 2, y: d.y, w: wallT, h: d.h });
+
+  if (layout.janitorRoom) {
+    const bed = layout.janitorRoom.bedRect;
+    boxes.push({
+      x: bed.x - 2,
+      y: bed.y - 2,
+      w: bed.w + 4,
+      h: bed.h + 4,
+    });
+  }
 
   const vakhterBooth = getVakhterBoothRect(h);
   boxes.push({
@@ -561,7 +579,11 @@ export function getBuildingRects(layout: OfficeLayout, pad = 12): Rect[] {
     h: Math.max(16, d.h - pad * 2),
   });
 
-  for (const room of layout.rooms) {
+  const buildingRooms: Array<{ rect: Rect; doorRect: Rect }> = [...layout.rooms];
+  if (layout.janitorRoom) {
+    buildingRooms.push({ rect: layout.janitorRoom.rect, doorRect: layout.janitorRoom.doorRect });
+  }
+  for (const room of buildingRooms) {
     const r = room.rect;
     rects.push({
       x: r.x + pad,

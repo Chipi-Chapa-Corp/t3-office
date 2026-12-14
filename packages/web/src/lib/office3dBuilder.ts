@@ -1,6 +1,14 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { OfficeLayout, OfficeRoom, OfficeZone, Rect, T3ThreadStatus } from "@t3-office/protocol";
+import type {
+  JanitorRoom,
+  OfficeLayout,
+  OfficeRoom,
+  OfficeZone,
+  Rect,
+  T3ThreadStatus,
+} from "@t3-office/protocol";
+import { buildMopBucketMesh } from "./furniture3d.ts";
 import {
   type InstanceTransform,
   type ModelKey,
@@ -285,6 +293,7 @@ export interface BuiltOfficeWorld {
   readonly animatedDoors: AnimatedDoubleDoor[];
   readonly newRoomSpinner: THREE.Group;
   readonly vakhterBooth: VakhterBoothRig;
+  readonly janitorBucketMop: THREE.Object3D | null;
   readonly zoneHighlights: Map<string, ZoneHighlightMats>;
   readonly labels: WorldLabelAnchor[];
   readonly roomLightSpecs: RoomLightSpec[];
@@ -1511,6 +1520,13 @@ export function buildOfficeWorld3D(
     bMinZ = Math.min(bMinZ, toWorldZ(room.rect.y));
     bMaxZ = Math.max(bMaxZ, toWorldZ(room.rect.y + room.rect.h));
   }
+  if (layout.janitorRoom) {
+    const jr = layout.janitorRoom.rect;
+    bMinX = Math.min(bMinX, toWorldX(jr.x));
+    bMaxX = Math.max(bMaxX, toWorldX(jr.x + jr.w));
+    bMinZ = Math.min(bMinZ, toWorldZ(jr.y));
+    bMaxZ = Math.max(bMaxZ, toWorldZ(jr.y + jr.h));
+  }
   for (const r of extraBoundsRects) {
     bMinX = Math.min(bMinX, toWorldX(r.x));
     bMaxX = Math.max(bMaxX, toWorldX(r.x + r.w));
@@ -1581,6 +1597,32 @@ export function buildOfficeWorld3D(
       y: plinthCenterY,
       z: (bridgeZ1 + bridgeZ2) / 2,
       sx: rw + plinthMargin * 2,
+      sy: plinthHeight,
+      sz: bridgeD,
+    });
+  }
+  if (layout.janitorRoom) {
+    const jr = layout.janitorRoom.rect;
+    const jrw = jr.w * WORLD_SCALE;
+    const jrd = jr.h * WORLD_SCALE;
+    const jrx = toWorldX(jr.x);
+    const jrz = toWorldZ(jr.y);
+    plinthSpecs.push({
+      x: jrx + jrw / 2,
+      y: plinthCenterY,
+      z: jrz + jrd / 2,
+      sx: jrw + plinthMargin * 2,
+      sy: plinthHeight,
+      sz: jrd + plinthMargin * 2,
+    });
+    const bridgeZ1 = jrz + jrd;
+    const bridgeZ2 = hallMinZ;
+    const bridgeD = Math.abs(bridgeZ2 - bridgeZ1) + 0.16;
+    plinthSpecs.push({
+      x: jrx + jrw / 2,
+      y: plinthCenterY,
+      z: (bridgeZ1 + bridgeZ2) / 2,
+      sx: jrw + plinthMargin * 2,
       sy: plinthHeight,
       sz: bridgeD,
     });
@@ -1774,6 +1816,196 @@ export function buildOfficeWorld3D(
       y: 2.38,
       z: doorOnBottom ? rz + rd : rz,
     });
+  }
+
+  let janitorBucketMop: THREE.Object3D | null = null;
+  const janitorRoom: JanitorRoom | undefined = layout.janitorRoom;
+  if (janitorRoom) {
+    const jrw = janitorRoom.rect.w * WORLD_SCALE;
+    const jrd = janitorRoom.rect.h * WORLD_SCALE;
+    const jrx = toWorldX(janitorRoom.rect.x);
+    const jrz = toWorldZ(janitorRoom.rect.y);
+
+    const jrFloorGeo = new THREE.BoxGeometry(jrw, 0.084, jrd);
+    scaleBoxTopUVs(jrFloorGeo, 3.6, 3.6);
+    jrFloorGeo.translate(jrx + jrw / 2, -0.038, jrz + jrd / 2);
+    roomFloorGeos.push(jrFloorGeo);
+
+    const doorX = toWorldX(janitorRoom.doorRect.x);
+    const doorW = janitorRoom.doorRect.w * WORLD_SCALE;
+    const left = jrx;
+    const right = jrx + jrw;
+    const top = jrz;
+    const bottom = jrz + jrd;
+    const doorLeft = doorX;
+    const doorRight = doorX + doorW;
+
+    pushWallSeg(left, top + jrd / 2, t, jrd);
+    pushWallSeg(right, top + jrd / 2, t, jrd);
+    pushWallSeg(left + jrw / 2, top, jrw, t);
+    const seg1W = Math.max(0, doorLeft - left);
+    const seg2W = Math.max(0, right - doorRight);
+    if (seg1W > 0.1) pushWallSeg(left + seg1W / 2, bottom, seg1W, t);
+    if (seg2W > 0.1) pushWallSeg(doorRight + seg2W / 2, bottom, seg2W, t);
+
+    for (const jx of [doorLeft, doorRight]) {
+      mullionSpecs.push({ x: jx, y: (totalH + 0.08) / 2, z: bottom, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
+    }
+    mullionSpecs.push({
+      x: doorLeft + doorW / 2,
+      y: totalH + 0.04,
+      z: bottom,
+      sx: doorW + 0.12,
+      sy: 0.09,
+      sz: 0.17,
+    });
+    doorLightSpecs.push({
+      x: doorLeft + doorW / 2,
+      y: totalH - 0.01,
+      z: bottom,
+      sx: Math.max(0.4, doorW - 0.35),
+      sy: 0.024,
+      sz: 0.04,
+    });
+    if (bottom >= hallMinZ - 1.4 && bottom <= hallMinZ + 0.4) {
+      northRoomCutouts.push({ x0: left, x1: right, edgeZ: bottom });
+    }
+    for (const [px, pz] of [
+      [left, top],
+      [right, top],
+      [left, bottom],
+      [right, bottom],
+    ] as const) {
+      pushCornerColumn(px, pz);
+    }
+
+    labels.push({
+      id: `room:${janitorRoom.id}`,
+      kind: "room",
+      text: janitorRoom.label,
+      locked: false,
+      color: "#38bdf8",
+      x: doorLeft + doorW / 2,
+      y: 2.38,
+      z: bottom,
+    });
+
+    const bedGroup = new THREE.Group();
+    const bedW = janitorRoom.bedRect.w * WORLD_SCALE;
+    const bedD = janitorRoom.bedRect.h * WORLD_SCALE;
+    const bedCX = toWorldX(janitorRoom.bedRect.x + janitorRoom.bedRect.w / 2);
+    const bedCZ = toWorldZ(janitorRoom.bedRect.y + janitorRoom.bedRect.h / 2);
+    bedGroup.position.set(bedCX, 0, bedCZ);
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4f2b, roughness: 0.65 });
+    const mattressMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 });
+    const blanketMat = new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.82 });
+    const cuffMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.82 });
+    const pillowMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 });
+
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(bedW, 0.24, bedD), woodMat);
+    frame.position.y = 0.22;
+    frame.castShadow = true;
+    frame.receiveShadow = true;
+    bedGroup.add(frame);
+
+    for (const [lx, lz] of [
+      [-bedW / 2 + 0.08, -bedD / 2 + 0.08],
+      [bedW / 2 - 0.08, -bedD / 2 + 0.08],
+      [-bedW / 2 + 0.08, bedD / 2 - 0.08],
+      [bedW / 2 - 0.08, bedD / 2 - 0.08],
+    ] as const) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.1), woodMat);
+      leg.position.set(lx, 0.07, lz);
+      bedGroup.add(leg);
+    }
+
+    const headboard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.96, bedD + 0.06), woodMat);
+    headboard.position.set(-bedW / 2 + 0.04, 0.48, 0);
+    headboard.castShadow = true;
+    bedGroup.add(headboard);
+
+    const mattress = new THREE.Mesh(
+      new THREE.BoxGeometry(bedW - 0.16, 0.2, bedD - 0.12),
+      mattressMat,
+    );
+    mattress.position.set(0.04, 0.42, 0);
+    mattress.receiveShadow = true;
+    bedGroup.add(mattress);
+
+    const blanket = new THREE.Mesh(
+      new THREE.BoxGeometry(bedW * 0.66, 0.215, bedD - 0.08),
+      blanketMat,
+    );
+    blanket.position.set(bedW * 0.14, 0.428, 0);
+    blanket.castShadow = true;
+    bedGroup.add(blanket);
+
+    const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.224, bedD - 0.06), cuffMat);
+    cuff.position.set(-bedW * 0.19, 0.432, 0);
+    bedGroup.add(cuff);
+
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.15, bedD * 0.62), pillowMat);
+    pillow.position.set(-bedW / 2 + 0.44, 0.56, 0);
+    pillow.rotation.z = -0.14;
+    pillow.castShadow = true;
+    bedGroup.add(pillow);
+
+    const stand = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.54), woodMat);
+    stand.position.set(bedW / 2 + 0.44, 0.26, -bedD / 2 + 0.28);
+    stand.castShadow = true;
+    bedGroup.add(stand);
+
+    const lampBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.1, 0.18, 10),
+      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.35 }),
+    );
+    lampBase.position.set(bedW / 2 + 0.44, 0.61, -bedD / 2 + 0.28);
+    bedGroup.add(lampBase);
+
+    const lampShade = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.17, 0.22, 12),
+      new THREE.MeshStandardMaterial({
+        color: 0xfef3c7,
+        emissive: 0xfbbf24,
+        emissiveIntensity: 0.72,
+        roughness: 0.5,
+      }),
+    );
+    lampShade.position.set(bedW / 2 + 0.44, 0.78, -bedD / 2 + 0.28);
+    bedGroup.add(lampShade);
+
+    const rackGroup = new THREE.Group();
+    rackGroup.position.set(right - 0.55, 0, top + jrd * 0.36);
+    const shelfMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.65, roughness: 0.35 });
+    for (const sz of [-0.62, 0.62] as const) {
+      for (const sx of [-0.22, 0.22] as const) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.56, 0.04), shelfMat);
+        post.position.set(sx, 0.78, sz);
+        rackGroup.add(post);
+      }
+    }
+    for (const sy of [0.24, 0.78, 1.32] as const) {
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.04, 1.28), shelfMat);
+      board.position.set(0, sy, 0);
+      rackGroup.add(board);
+    }
+    const bottleColors = [0x38bdf8, 0x22c55e, 0xfacc15, 0xf472b6];
+    for (let bi = 0; bi < 4; bi += 1) {
+      const bottle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.065, 0.24, 8),
+        new THREE.MeshStandardMaterial({ color: bottleColors[bi]!, roughness: 0.35 }),
+      );
+      bottle.position.set(0, 0.92, -0.4 + bi * 0.25);
+      rackGroup.add(bottle);
+    }
+    root.add(bedGroup, rackGroup);
+
+    const entryBucket = buildMopBucketMesh();
+    entryBucket.position.set(toWorldX(janitorRoom.mopSpot.x), 0, toWorldZ(janitorRoom.mopSpot.y));
+    entryBucket.rotation.y = Math.PI;
+    janitorBucketMop = entryBucket.getObjectByName("BucketMop") ?? null;
+    root.add(entryBucket);
   }
 
   if (roomFloorGeos.length > 0) {
@@ -2088,6 +2320,12 @@ export function buildOfficeWorld3D(
   if (southEntranceClear) {
     pushDoubleGlassDoor("south-entrance", hallCX, hallMaxZ, mainDoorW, 0);
   }
+  if (janitorRoom) {
+    const jDoorCX = toWorldX(janitorRoom.doorRect.x + janitorRoom.doorRect.w / 2);
+    const jDoorW = janitorRoom.doorRect.w * WORLD_SCALE;
+    const jDoorZ = toWorldZ(janitorRoom.rect.y + janitorRoom.rect.h);
+    pushDoubleGlassDoor("janitor-door", jDoorCX, jDoorZ, jDoorW, 0);
+  }
 
   const westDoorW = Math.min(2.2, Math.max(0, hallD - 1.0));
   const westDoorTop = hallCZ - westDoorW / 2;
@@ -2200,6 +2438,15 @@ export function buildOfficeWorld3D(
       y: 3.1,
       z: toWorldZ(room.rect.y + room.rect.h / 2),
       offline: !room.hostEnabled,
+    });
+  }
+  if (janitorRoom) {
+    roomLightSpecs.push({
+      roomId: janitorRoom.id,
+      x: toWorldX(janitorRoom.rect.x + janitorRoom.rect.w / 2),
+      y: 3.1,
+      z: toWorldZ(janitorRoom.rect.y + janitorRoom.rect.h / 2),
+      offline: false,
     });
   }
 
@@ -2570,6 +2817,7 @@ export function buildOfficeWorld3D(
     animatedDoors,
     newRoomSpinner,
     vakhterBooth,
+    janitorBucketMop,
     zoneHighlights,
     labels,
     roomLightSpecs,

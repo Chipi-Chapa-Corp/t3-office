@@ -338,103 +338,210 @@ function buildRideRackMesh(): THREE.Group {
   return group;
 }
 
-function buildMopBucketMesh(): THREE.Group {
+export function buildMopBucketMesh(): THREE.Group {
   const group = new THREE.Group();
   const yellowMat = new THREE.MeshStandardMaterial({
-    color: 0xeab308,
-    roughness: 0.42,
-    metalness: 0.14,
+    color: 0xfacc15,
+    roughness: 0.36,
+    metalness: 0.08,
+  });
+  const yellowDarkMat = new THREE.MeshStandardMaterial({
+    color: 0xca8a04,
+    roughness: 0.44,
+    metalness: 0.1,
   });
   const darkMetalMat = new THREE.MeshStandardMaterial({
-    color: 0x334155,
+    color: 0x1e293b,
     roughness: 0.38,
-    metalness: 0.72,
+    metalness: 0.68,
+  });
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: 0xcbd5e1,
+    roughness: 0.22,
+    metalness: 0.85,
   });
   const waterMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
-    roughness: 0.15,
-    metalness: 0.1,
+    roughness: 0.1,
+    metalness: 0.12,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.76,
   });
   const foamMat = new THREE.MeshStandardMaterial({
     color: 0xf8fafc,
-    roughness: 0.75,
+    roughness: 0.78,
   });
   const woodMat = new THREE.MeshStandardMaterial({
-    color: 0xd6a15c,
-    roughness: 0.62,
+    color: 0xd9a45b,
+    roughness: 0.58,
   });
-  const handleCapMat = new THREE.MeshStandardMaterial({
-    color: 0x0ea5e9,
+  const gripBlueMat = new THREE.MeshStandardMaterial({
+    color: 0x0284c7,
     roughness: 0.4,
+    metalness: 0.12,
+  });
+  const padBlueMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    roughness: 0.88,
   });
 
-  // 4 casters
-  const casterGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.032, 10);
+  const casterWheelGeo = new THREE.CylinderGeometry(0.042, 0.042, 0.028, 12);
+  casterWheelGeo.rotateZ(Math.PI / 2);
+  const casterForkGeo = new THREE.BoxGeometry(0.042, 0.045, 0.042);
   for (const [cx, cz] of [
-    [-0.22, -0.18],
-    [0.22, -0.18],
-    [-0.22, 0.18],
-    [0.22, 0.18],
+    [-0.22, -0.17],
+    [0.22, -0.17],
+    [-0.22, 0.17],
+    [0.22, 0.17],
   ] as const) {
-    const wheel = new THREE.Mesh(casterGeo, darkMetalMat);
-    wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(cx, 0.045, cz);
+    const wheel = new THREE.Mesh(casterWheelGeo, darkMetalMat);
+    wheel.position.set(cx, 0.042, cz);
     wheel.castShadow = true;
     group.add(wheel);
+    const fork = new THREE.Mesh(casterForkGeo, chromeMat);
+    fork.position.set(cx, 0.075, cz);
+    group.add(fork);
   }
 
-  // Rolling bucket tub
-  const tubBase = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, 0.44), darkMetalMat);
-  tubBase.position.set(0, 0.095, 0);
-  group.add(tubBase);
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.036, 0.44), darkMetalMat);
+  chassis.position.set(0, 0.105, 0);
+  chassis.castShadow = true;
+  group.add(chassis);
 
-  const bucketBody = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.44, 0.42), yellowMat);
-  bucketBody.position.set(0, 0.34, 0);
-  bucketBody.castShadow = true;
-  bucketBody.receiveShadow = true;
-  group.add(bucketBody);
+  const innerW = 0.48;
+  const innerD = 0.36;
+  const wallT = 0.032;
+  const wallH = 0.38;
+  const tubBottomY = 0.125;
 
-  // Soapy water surface + floating bubbles
-  const water = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.34), waterMat);
-  water.position.set(0, 0.545, 0);
-  group.add(water);
-  for (const [bx, bz, br] of [
-    [-0.12, 0.06, 0.04],
-    [0.08, -0.07, 0.05],
-    [-0.02, -0.09, 0.032],
-    [0.14, 0.08, 0.036],
+  const bottomFloor = new THREE.Mesh(
+    new THREE.BoxGeometry(innerW + wallT * 2, 0.03, innerD + wallT * 2),
+    yellowDarkMat,
+  );
+  bottomFloor.position.set(0, tubBottomY + 0.015, 0);
+  group.add(bottomFloor);
+
+  const frontWall = new THREE.Mesh(
+    new THREE.BoxGeometry(innerW + wallT * 2, wallH, wallT),
+    yellowMat,
+  );
+  frontWall.position.set(0, tubBottomY + wallH / 2, innerD / 2 + wallT / 2);
+  frontWall.castShadow = true;
+  frontWall.receiveShadow = true;
+  group.add(frontWall);
+
+  const backWall = new THREE.Mesh(
+    new THREE.BoxGeometry(innerW + wallT * 2, wallH, wallT),
+    yellowMat,
+  );
+  backWall.position.set(0, tubBottomY + wallH / 2, -(innerD / 2 + wallT / 2));
+  backWall.castShadow = true;
+  backWall.receiveShadow = true;
+  group.add(backWall);
+
+  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, innerD), yellowMat);
+  leftWall.position.set(-(innerW / 2 + wallT / 2), tubBottomY + wallH / 2, 0);
+  leftWall.castShadow = true;
+  group.add(leftWall);
+
+  const rightWall = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, innerD), yellowMat);
+  rightWall.position.set(innerW / 2 + wallT / 2, tubBottomY + wallH / 2, 0);
+  rightWall.castShadow = true;
+  group.add(rightWall);
+
+  const rimY = tubBottomY + wallH + 0.012;
+  for (const [rx, rz, rw, rd] of [
+    [0, innerD / 2 + wallT / 2, innerW + wallT * 2 + 0.03, wallT + 0.024],
+    [0, -(innerD / 2 + wallT / 2), innerW + wallT * 2 + 0.03, wallT + 0.024],
+    [-(innerW / 2 + wallT / 2), 0, wallT + 0.024, innerD],
+    [innerW / 2 + wallT / 2, 0, wallT + 0.024, innerD],
   ] as const) {
-    const bubble = new THREE.Mesh(new THREE.SphereGeometry(br, 8, 8), foamMat);
-    bubble.position.set(bx, 0.56, bz);
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.026, rd), yellowDarkMat);
+    rim.position.set(rx, rimY, rz);
+    group.add(rim);
+  }
+
+  const cautionTri = new THREE.Mesh(
+    new THREE.ConeGeometry(0.068, 0.115, 3),
+    darkMetalMat,
+  );
+  cautionTri.scale.set(1, 1, 0.15);
+  cautionTri.position.set(0.04, tubBottomY + 0.19, innerD / 2 + wallT + 0.008);
+  group.add(cautionTri);
+
+  const waterSurfaceY = tubBottomY + wallH - 0.095;
+  const water = new THREE.Mesh(
+    new THREE.PlaneGeometry(innerW - 0.01, innerD - 0.01),
+    waterMat,
+  );
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(0, waterSurfaceY, 0);
+  group.add(water);
+
+  for (const [bx, bz, br] of [
+    [0.08, 0.06, 0.022],
+    [0.14, -0.05, 0.028],
+    [0.02, -0.08, 0.019],
+    [0.18, 0.04, 0.018],
+    [-0.02, 0.09, 0.021],
+  ] as const) {
+    const bubble = new THREE.Mesh(new THREE.SphereGeometry(br, 8, 6), foamMat);
+    bubble.scale.set(1, 0.45, 1);
+    bubble.position.set(bx, waterSurfaceY + 0.006, bz);
     group.add(bubble);
   }
 
-  // Side wringer housing + press handle
-  const wringer = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.38), yellowMat);
-  wringer.position.set(-0.18, 0.64, 0);
-  wringer.castShadow = true;
-  group.add(wringer);
-  const lever = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.42, 8), darkMetalMat);
-  lever.position.set(-0.34, 0.78, 0.14);
-  lever.rotation.z = 0.45;
-  group.add(lever);
+  const wringerGroup = new THREE.Group();
+  wringerGroup.position.set(-0.16, rimY + 0.01, 0);
+  const wW = 0.21;
+  const wD = 0.34;
+  const wH = 0.19;
+  for (const [wx, wz, bw, bd] of [
+    [0, wD / 2 - 0.014, wW, 0.028],
+    [0, -(wD / 2 - 0.014), wW, 0.028],
+    [-(wW / 2 - 0.014), 0, 0.028, wD - 0.056],
+    [wW / 2 - 0.014, 0, 0.028, wD - 0.056],
+  ] as const) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(bw, wH, bd), yellowDarkMat);
+    wall.position.set(wx, wH / 2, wz);
+    wall.castShadow = true;
+    wringerGroup.add(wall);
+  }
+  const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, wD - 0.06, 10), darkMetalMat);
+  roller.rotation.x = Math.PI / 2;
+  roller.position.set(0, wH * 0.56, 0);
+  wringerGroup.add(roller);
 
-  // Leaning wooden mop inside the bucket
+  const leverShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.38, 8), chromeMat);
+  leverShaft.position.set(-0.16, wH + 0.11, wD / 2 - 0.02);
+  leverShaft.rotation.z = 0.46;
+  leverShaft.castShadow = true;
+  wringerGroup.add(leverShaft);
+
+  const leverGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.02, 0.1, 10), darkMetalMat);
+  leverGrip.position.set(-0.24, wH + 0.27, wD / 2 - 0.02);
+  leverGrip.rotation.z = 0.46;
+  wringerGroup.add(leverGrip);
+  group.add(wringerGroup);
+
   const mopGroup = new THREE.Group();
-  mopGroup.position.set(0.08, 0.48, 0.02);
-  mopGroup.rotation.z = -0.22;
-  mopGroup.rotation.x = 0.08;
-  const mopHead = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.12, 12), foamMat);
-  mopHead.position.y = 0.02;
-  mopGroup.add(mopHead);
-  const mopPole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.38, 10), woodMat);
+  mopGroup.name = "BucketMop";
+  mopGroup.position.set(0.1, waterSurfaceY - 0.02, 0.01);
+  mopGroup.rotation.z = -0.18;
+  mopGroup.rotation.x = 0.07;
+
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.034, 0.13), padBlueMat);
+  pad.position.y = 0.02;
+  mopGroup.add(pad);
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.018, 0.095), darkMetalMat);
+  plate.position.y = 0.044;
+  mopGroup.add(plate);
+  const mopPole = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 1.34, 10), woodMat);
   mopPole.position.y = 0.72;
   mopPole.castShadow = true;
   mopGroup.add(mopPole);
-  const mopCap = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.02, 0.1, 10), handleCapMat);
-  mopCap.position.y = 1.42;
+  const mopCap = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.019, 0.11, 10), gripBlueMat);
+  mopCap.position.y = 1.38;
   mopGroup.add(mopCap);
   group.add(mopGroup);
 

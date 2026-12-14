@@ -10,6 +10,7 @@ import {
   type GraffitiPoint,
   type GraffitiStroke,
   type GraffitiSurface,
+  type JanitorState,
   type OfficeLayout,
   type PlacedFurniture,
   type Rect,
@@ -250,6 +251,7 @@ export interface OfficeScene3DProps {
   readonly onSelectStand?: (hit: AgentStandHitData) => void;
   readonly onOpenMediaLightbox?: (items: readonly StandMediaItem[], index: number) => void;
   readonly vakhter?: VakhterStatus;
+  readonly janitorRef?: { readonly current: JanitorState | null };
   readonly onSelectVakhter?: () => void;
 }
 
@@ -837,6 +839,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const arrivingAgentsRef = useRef<ArrivingAgent[]>([]);
   const arrivingZoneIdsRef = useRef<Set<string>>(new Set());
   const playerRigsRef = useRef<Map<string, PlayerMeshRig>>(new Map());
+  const janitorRigRef = useRef<{
+    readonly rig: PlayerMeshRig;
+    readonly labelEl: HTMLDivElement;
+    lastZzzAt: number;
+  } | null>(null);
   const furnitureMeshesRef = useRef<Map<string, THREE.Group>>(new Map());
   const worldLabelElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const playerLabelElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -1564,6 +1571,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       disposeObjectSafe(rig.root);
     }
     playerRigsRef.current.clear();
+    if (janitorRigRef.current) {
+      scene.remove(janitorRigRef.current.rig.root);
+      disposeObjectSafe(janitorRigRef.current.rig.root);
+      janitorRigRef.current.labelEl.remove();
+      janitorRigRef.current = null;
+    }
     const layer = labelLayerRef.current;
     if (layer) {
       for (const el of playerLabelElsRef.current.values()) {
@@ -6509,6 +6522,178 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             vz: isSelfActor ? pos.vy * WORLD_SCALE : rig.targetZ - rig.lastZ,
           });
         }
+        const jState = propsRef.current.janitorRef?.current ?? null;
+        if (doorWorld.janitorBucketMop) {
+          doorWorld.janitorBucketMop.visible = !(jState?.holdingMop ?? false);
+        }
+        if (jState && shadowTexRef.current) {
+          let jEntry = janitorRigRef.current;
+          if (!jEntry) {
+            const jAvatar: AvatarState = {
+              id: "npc:janitor",
+              name: "Уборщик",
+              color: "#0284c7",
+              x: jState.x,
+              y: jState.y,
+              facing: "down",
+              activeZoneId: null,
+              typing: false,
+              holdingPtt: false,
+              smoking: false,
+              drinking: false,
+              heldDrink: null,
+              sittingOnId: null,
+              seatSlot: null,
+              seatRotation: null,
+              carriedFurnitureKind: null,
+              carriedAgentZoneId: null,
+              heldSprayColor: null,
+              holdingMop: false,
+              vehicle: null,
+              stunnedUntil: null,
+              voiceSource: "browser",
+              personalT3HostId: null,
+            };
+            const jRig = createPlayerRig(jAvatar, false, shadowTexRef.current);
+            const capCrown = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.18, 0.2, 0.1, 12),
+              new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45 }),
+            );
+            capCrown.position.set(0, 0.2, 0);
+            const capBrim = new THREE.Mesh(
+              new THREE.BoxGeometry(0.26, 0.025, 0.16),
+              new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.45 }),
+            );
+            capBrim.position.set(0, 0.16, 0.16);
+            jRig.headPivot.add(capCrown, capBrim);
+            jRig.selfRing.visible = false;
+            jRig.pttRing.visible = false;
+            scene.add(jRig.root);
+            const labelEl = document.createElement("div");
+            labelEl.className = "world-tag world-tag-player";
+            labelLayerRef.current?.appendChild(labelEl);
+            jEntry = { rig: jRig, labelEl, lastZzzAt: 0 };
+            janitorRigRef.current = jEntry;
+          }
+          const jRig = jEntry.rig;
+          const jTargetX = toWorldX(jState.x);
+          const jTargetZ = toWorldZ(jState.y);
+          const jLerp = Math.min(1, dt * 10);
+          jRig.root.position.x += (jTargetX - jRig.root.position.x) * jLerp;
+          jRig.root.position.z += (jTargetZ - jRig.root.position.z) * jLerp;
+          const jvx = jRig.root.position.x - jRig.lastX;
+          const jvz = jRig.root.position.z - jRig.lastZ;
+          const jSpeed = Math.hypot(jvx, jvz);
+          jRig.lastX = jRig.root.position.x;
+          jRig.lastZ = jRig.root.position.z;
+          jRig.targetX = jTargetX;
+          jRig.targetZ = jTargetZ;
+
+          const isSleeping = jState.phase === "sleeping";
+          const isScrubbing = jState.phase === "scrubbing";
+          const isWalking = !isSleeping && jSpeed > 0.008;
+
+          if (isSleeping) {
+            jRig.root.position.y = 0.56;
+            jRig.currentYaw = Math.PI / 2;
+            jRig.bodyPivot.rotation.set(-Math.PI / 2, Math.PI / 2, 0);
+            jRig.bodyPivot.position.set(0, 0.04 + Math.sin(t * 1.9) * 0.014, 0.72);
+            if (jRig.leftLeg) jRig.leftLeg.rotation.set(0, 0, 0);
+            if (jRig.rightLeg) jRig.rightLeg.rotation.set(0, 0, 0);
+            if (jRig.leftKnee) jRig.leftKnee.rotation.set(0, 0, 0);
+            if (jRig.rightKnee) jRig.rightKnee.rotation.set(0, 0, 0);
+            if (jRig.leftArm) jRig.leftArm.rotation.set(-0.2, 0, 0.12);
+            if (jRig.rightArm) jRig.rightArm.rotation.set(-0.2, 0, -0.12);
+            jRig.mop.root.visible = false;
+            if (now - jEntry.lastZzzAt > 1100) {
+              jEntry.lastZzzAt = now;
+              spawnInteractionBurst(
+                jRig.root.position.x - 0.35,
+                0.95,
+                jRig.root.position.z,
+                2,
+                [0xbae6fd, 0xf8fafc],
+                true,
+              );
+            }
+          } else {
+            jRig.root.position.y = 0;
+            jRig.currentYaw = lerpAngle(jRig.currentYaw, jState.angle, Math.min(1, dt * 12));
+            jRig.bodyPivot.rotation.set(isWalking ? 0.06 : 0, jRig.currentYaw, 0);
+            jRig.bodyPivot.position.set(0, isWalking ? Math.abs(Math.sin(t * 14)) * 0.06 : 0, 0);
+            const stride = isWalking ? Math.sin(t * 14) * 0.6 : 0;
+            if (jRig.leftLeg) jRig.leftLeg.rotation.set(stride, 0, 0);
+            if (jRig.rightLeg) jRig.rightLeg.rotation.set(-stride, 0, 0);
+            if (jRig.leftKnee) jRig.leftKnee.rotation.set(Math.max(0, stride * 0.7), 0, 0);
+            if (jRig.rightKnee) jRig.rightKnee.rotation.set(Math.max(0, -stride * 0.7), 0, 0);
+            if (jState.holdingMop) {
+              const sweep = isScrubbing ? Math.sin(t * 15) : isWalking ? Math.sin(t * 8) * 0.25 : 0.05;
+              if (jRig.rightArm) jRig.rightArm.rotation.set(-1.0 + sweep * 0.14, -0.18 + sweep * 0.25, 0.26);
+              if (jRig.rightElbow) jRig.rightElbow.rotation.set(-0.8, 0, 0);
+              if (jRig.leftArm) jRig.leftArm.rotation.set(-0.58 - sweep * 0.18, 0.28 + sweep * 0.26, -0.2);
+              if (jRig.leftElbow) jRig.leftElbow.rotation.set(-0.42, 0, 0);
+            } else {
+              if (jRig.leftArm) jRig.leftArm.rotation.set(-stride * 0.65, 0, 0);
+              if (jRig.rightArm) jRig.rightArm.rotation.set(stride * 0.65, 0, 0);
+              if (jRig.leftElbow) jRig.leftElbow.rotation.set(-0.2, 0, 0);
+              if (jRig.rightElbow) jRig.rightElbow.rotation.set(-0.2, 0, 0);
+            }
+            jRig.mop.root.visible = jState.holdingMop;
+          }
+
+          jRig.root.updateMatrixWorld(true);
+          if (!isSleeping && jState.holdingMop) {
+            jRig.rightHandAttach.getWorldPosition(SCRATCH_MOP_RIGHT);
+            jRig.leftHandAttach.getWorldPosition(SCRATCH_MOP_LEFT);
+            jRig.bodyPivot.worldToLocal(SCRATCH_MOP_RIGHT);
+            jRig.bodyPivot.worldToLocal(SCRATCH_MOP_LEFT);
+            let targetLocal: THREE.Vector3 | null = null;
+            if (isScrubbing && jState.scrubTargetX !== null && jState.scrubTargetY !== null) {
+              const sweepOff = Math.sin(t * 15) * 0.16;
+              SCRATCH_MOP_TARGET.set(
+                toWorldX(jState.scrubTargetX) + Math.cos(jRig.currentYaw) * sweepOff,
+                0,
+                toWorldZ(jState.scrubTargetY) - Math.sin(jRig.currentYaw) * sweepOff,
+              );
+              jRig.bodyPivot.worldToLocal(SCRATCH_MOP_TARGET);
+              targetLocal = SCRATCH_MOP_TARGET;
+            }
+            jRig.mop.updateFromHands(SCRATCH_MOP_RIGHT, SCRATCH_MOP_LEFT, targetLocal);
+            jRig.mop.root.updateMatrixWorld(true);
+          }
+
+          if (!isSleeping) {
+            doorActors.push({
+              x: jRig.root.position.x,
+              z: jRig.root.position.z,
+              vx: jvx / Math.max(0.016, dt),
+              vz: jvz / Math.max(0.016, dt),
+            });
+          }
+
+          const phaseLabel =
+            jState.phase === "sleeping"
+              ? `Уборщик · Zzz ${Math.max(1, Math.ceil(jState.sleepRemainingMs / 1000))}с`
+              : jState.phase === "scrubbing"
+                ? "Уборщик · Моет граффити"
+                : jState.phase === "grabbing_mop"
+                  ? "Уборщик · Берёт швабру"
+                  : jState.phase === "returning_mop"
+                    ? "Уборщик · Ставит швабру"
+                    : jState.phase === "returning_bed"
+                      ? "Уборщик · Идёт спать"
+                      : "Уборщик · Обход";
+          setPlayerLabelContent(jEntry.labelEl, phaseLabel, "#38bdf8", false);
+          projectLabel(
+            jEntry.labelEl,
+            jRig.root.position.x,
+            isSleeping ? 1.38 : 2.02,
+            jRig.root.position.z,
+          );
+          if (isInShadowBounds(jRig.root.position.x, jRig.root.position.z) && jSpeed > 0.001) {
+            shadowCasterMoved = true;
+          }
+        }
         for (let i = 0; i < doorWorld.animatedDoors.length; i += 1) {
           const d = doorWorld.animatedDoors[i]!;
           if (stepAnimatedDoubleDoor(d, doorActors, dt) && isInShadowBounds(d.cx, d.cz)) {
@@ -6596,6 +6781,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         disposeObjectSafe(rig.root);
       }
       playerRigsRef.current.clear();
+      if (janitorRigRef.current) {
+        scene.remove(janitorRigRef.current.rig.root);
+        disposeObjectSafe(janitorRigRef.current.rig.root);
+        janitorRigRef.current.labelEl.remove();
+        janitorRigRef.current = null;
+      }
       for (const mesh of furnitureMeshesRef.current.values()) {
         disposeObjectSafe(mesh);
       }

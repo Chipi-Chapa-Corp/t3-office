@@ -97,6 +97,40 @@ export const OfficeRoomSchema = z.object({
 });
 export type OfficeRoom = z.infer<typeof OfficeRoomSchema>;
 
+export const JanitorRoomSchema = z.object({
+  id: z.string(),
+  rect: RectSchema,
+  doorRect: RectSchema,
+  bedRect: RectSchema,
+  mopSpot: z.object({ x: z.number(), y: z.number() }),
+  label: z.string(),
+});
+export type JanitorRoom = z.infer<typeof JanitorRoomSchema>;
+
+export const JanitorPhaseSchema = z.enum([
+  "sleeping",
+  "waking",
+  "grabbing_mop",
+  "patrolling",
+  "scrubbing",
+  "returning_mop",
+  "returning_bed",
+]);
+export type JanitorPhase = z.infer<typeof JanitorPhaseSchema>;
+
+export const JanitorStateSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  angle: z.number(),
+  phase: JanitorPhaseSchema,
+  holdingMop: z.boolean(),
+  scrubTargetX: z.number().nullable(),
+  scrubTargetY: z.number().nullable(),
+  sleepRemainingMs: z.number(),
+  targetRoomTitle: z.string().nullable(),
+});
+export type JanitorState = z.infer<typeof JanitorStateSchema>;
+
 export const OfficeLayoutSchema = z.object({
   width: z.number(),
   height: z.number(),
@@ -104,6 +138,7 @@ export const OfficeLayoutSchema = z.object({
   rooms: z.array(OfficeRoomSchema),
   zones: z.array(OfficeZoneSchema),
   newRoomDoor: OfficeZoneSchema,
+  janitorRoom: JanitorRoomSchema.optional(),
 });
 export type OfficeLayout = z.infer<typeof OfficeLayoutSchema>;
 
@@ -185,6 +220,13 @@ function computeExteriorRoadFrameWorld(layout: OfficeLayout): {
   let bMaxZ = (h.y + h.h) * PROTOCOL_WORLD_SCALE;
   for (const room of layout.rooms) {
     const r = room.rect;
+    bMinX = Math.min(bMinX, r.x * PROTOCOL_WORLD_SCALE);
+    bMaxX = Math.max(bMaxX, (r.x + r.w) * PROTOCOL_WORLD_SCALE);
+    bMinZ = Math.min(bMinZ, r.y * PROTOCOL_WORLD_SCALE);
+    bMaxZ = Math.max(bMaxZ, (r.y + r.h) * PROTOCOL_WORLD_SCALE);
+  }
+  if (layout.janitorRoom) {
+    const r = layout.janitorRoom.rect;
     bMinX = Math.min(bMinX, r.x * PROTOCOL_WORLD_SCALE);
     bMaxX = Math.max(bMaxX, (r.x + r.w) * PROTOCOL_WORLD_SCALE);
     bMinZ = Math.min(bMinZ, r.y * PROTOCOL_WORLD_SCALE);
@@ -843,6 +885,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     availableThreads: z.array(T3ThreadSummarySchema),
     furniture: z.array(PlacedFurnitureSchema),
     vakhter: VakhterStatusSchema.optional(),
+    janitor: JanitorStateSchema.optional(),
     composerDrafts: z.array(ComposerDraftStateSchema).optional(),
     graffiti: z.array(GraffitiStrokeSchema).optional(),
     leaderboard: MinigameLeaderboardSchema.optional(),
@@ -859,10 +902,15 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     availableThreads: z.array(T3ThreadSummarySchema),
     furniture: z.array(PlacedFurnitureSchema),
     vakhter: VakhterStatusSchema.optional(),
+    janitor: JanitorStateSchema.optional(),
   }),
   z.object({
     type: z.literal("vakhter_state"),
     state: VakhterStatusSchema,
+  }),
+  z.object({
+    type: z.literal("janitor_updated"),
+    janitor: JanitorStateSchema,
   }),
   z.object({
     type: z.literal("furniture_sync"),

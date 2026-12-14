@@ -2,6 +2,7 @@ import {
   getOfficeExteriorBounds,
   getSkateparkBounds,
   getVakhterBoothRect,
+  type JanitorRoom,
   type OfficeLayout,
   type OfficeRoom,
   type OfficeZone,
@@ -65,6 +66,18 @@ export function isPointInOffice(layout: OfficeLayout, x: number, y: number, pad 
       return true;
     }
     const dr = room.doorRect;
+    const minY = Math.min(dr.y - 28, h.y);
+    const maxY = Math.max(dr.y + dr.h + 28, h.y + h.h);
+    if (x >= dr.x - pad && x <= dr.x + dr.w + pad && y >= minY && y <= maxY) {
+      return true;
+    }
+  }
+  if (layout.janitorRoom) {
+    const r = layout.janitorRoom.rect;
+    if (x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad) {
+      return true;
+    }
+    const dr = layout.janitorRoom.doorRect;
     const minY = Math.min(dr.y - 28, h.y);
     const maxY = Math.max(dr.y + dr.h + 28, h.y + h.h);
     if (x >= dr.x - pad && x <= dr.x + dr.w + pad && y >= minY && y <= maxY) {
@@ -296,6 +309,34 @@ export function buildOfficeLayout(
     });
   }
 
+  const JANITOR_ROOM_W = 244;
+  const JANITOR_ROOM_H = 210;
+  const janitorX = topCursorX;
+  const janitorY = hallwayY - HALLWAY_GAP - JANITOR_ROOM_H;
+  const janitorDoorRect: Rect = {
+    x: janitorX + Math.floor((JANITOR_ROOM_W - DOOR_WIDTH) / 2),
+    y: janitorY + JANITOR_ROOM_H - 12,
+    w: DOOR_WIDTH,
+    h: 24,
+  };
+  const janitorRoom: JanitorRoom = {
+    id: "room:janitor",
+    rect: { x: janitorX, y: janitorY, w: JANITOR_ROOM_W, h: JANITOR_ROOM_H },
+    doorRect: janitorDoorRect,
+    bedRect: {
+      x: janitorX + 24,
+      y: janitorY + 26,
+      w: 94,
+      h: 54,
+    },
+    mopSpot: {
+      x: janitorDoorRect.x + janitorDoorRect.w + 28,
+      y: janitorY + JANITOR_ROOM_H - 34,
+    },
+    label: "Уборщик",
+  };
+  topCursorX += JANITOR_ROOM_W + ROOM_GAP_X;
+
   const maxRowRight = Math.max(
     MARGIN_X + MIN_ROOM_WIDTH * 2 + ROOM_GAP_X,
     MARGIN_X + Math.max(0, Math.ceil(minHallwayWidth ?? 0)),
@@ -367,6 +408,7 @@ export function buildOfficeLayout(
     rooms,
     zones,
     newRoomDoor,
+    janitorRoom,
   };
 }
 
