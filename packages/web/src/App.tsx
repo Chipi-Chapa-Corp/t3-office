@@ -3,8 +3,8 @@ import {
   Armchair,
   Check,
   FolderPlus,
+  Home,
   Power,
-  RotateCw,
   Search,
   Sparkles,
   Trash2,
@@ -30,7 +30,11 @@ import {
 import { AgentPanel } from "./components/AgentPanel.tsx";
 import { ComposerBar } from "./components/ComposerBar.tsx";
 import { HostModal } from "./components/HostModal.tsx";
-import { OfficeScene3D, type SmokePuffEvent } from "./components/OfficeScene3D.tsx";
+import {
+  OfficeScene3D,
+  type FurnitureInteractionEvent,
+  type SmokePuffEvent,
+} from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
 import { FURNITURE_CATALOG, getFurnitureThumbnailsAsync } from "./lib/furniture3d.ts";
 import { BrowserIdentityProvider } from "./lib/identity.ts";
@@ -43,14 +47,14 @@ import { OfficeSoundEngine } from "./lib/soundEngine.ts";
 
 const EMPTY_LAYOUT: OfficeLayout = {
   width: 1240,
-  height: 920,
-  hallwayRect: { x: 72, y: 396, w: 828, h: 148 },
+  height: 2560,
+  hallwayRect: { x: 72, y: 2000, w: 896, h: 152 },
   rooms: [],
   zones: [],
   newRoomDoor: {
     id: "action:new-room",
     kind: "new_room_door",
-    rect: { x: 928, y: 414, w: 142, h: 112 },
+    rect: { x: 996, y: 2018, w: 142, h: 116 },
     roomId: null,
     hostId: null,
     threadId: null,
@@ -132,6 +136,7 @@ export function App() {
   const [selfActiveZoneId, setSelfActiveZoneId] = useState<string | null>(null);
   const [activeZoneOccupants, setActiveZoneOccupants] = useState(0);
   const [roomName, setRoomName] = useState("T3 Office");
+  const [publicOrigin, setPublicOrigin] = useState<string | null>(null);
   const [layout, setLayout] = useState<OfficeLayout>(EMPTY_LAYOUT);
   const [layoutKey, setLayoutKey] = useState(() => computeLayoutKey(EMPTY_LAYOUT));
   const [hosts, setHosts] = useState<T3HostSummary[]>([]);
@@ -153,12 +158,14 @@ export function App() {
   const [muted, setMuted] = useState(false);
   const [walkTarget, setWalkTarget] = useState<{ x: number; y: number } | null>(null);
   const [smokePuffs, setSmokePuffs] = useState<SmokePuffEvent[]>([]);
+  const [furnitureInteractions, setFurnitureInteractions] = useState<FurnitureInteractionEvent[]>(
+    [],
+  );
   const [showHostModal, setShowHostModal] = useState(false);
   const [showAddThreadMenu, setShowAddThreadMenu] = useState(false);
   const [threadFilter, setThreadFilter] = useState("");
   const [buildMode, setBuildMode] = useState(false);
   const [buildTool, setBuildTool] = useState<FurnitureKind | "delete">("sofa");
-  const [buildRotation, setBuildRotation] = useState(0);
   const [furnitureThumbs, setFurnitureThumbs] = useState<Record<FurnitureKind, string> | null>(
     null,
   );
@@ -182,6 +189,7 @@ export function App() {
   const lastShoutSoundRef = useRef(0);
   const voiceBaseDraftRef = useRef("");
   const smokeSeqRef = useRef(1);
+  const interactionSeqRef = useRef(1);
   const selfIdRef = useRef<string | null>(null);
   const selfZoneRef = useRef<string | null>(null);
   const layoutKeyRef = useRef(layoutKey);
@@ -301,6 +309,7 @@ export function App() {
           selfIdRef.current = msg.selfId;
           setSelfId(msg.selfId);
           setRoomName(msg.roomName);
+          setPublicOrigin(msg.publicOrigin ?? null);
           const nextKey = computeLayoutKey(msg.layout);
           layoutKeyRef.current = nextKey;
           statusKeyRef.current = computeZoneStatusKey(msg.layout);
@@ -337,6 +346,25 @@ export function App() {
         }
         if (msg.type === "furniture_sync") {
           setFurniture(msg.furniture);
+          return;
+        }
+        if (msg.type === "furniture_interaction") {
+          const eventId = interactionSeqRef.current++;
+          setFurnitureInteractions((prev) => [
+            ...prev.slice(-24),
+            {
+              id: eventId,
+              furnitureId: msg.furnitureId,
+              kind: msg.kind,
+              actorId: msg.actorId,
+              actorName: msg.actorName,
+              reels: msg.reels,
+              outcome: msg.outcome,
+              label: msg.label,
+              lit: msg.lit,
+              timestamp: msg.timestamp,
+            },
+          ]);
           return;
         }
         if (msg.type === "avatar_updated") {
@@ -574,11 +602,29 @@ export function App() {
   }, []);
 
   const handleSitSelf = useCallback(
-    (furnitureId: string | null, x: number, y: number, rotation: number | null) => {
-      clientRef.current?.send({ type: "sit", furnitureId, x, y, rotation });
+    (
+      furnitureId: string | null,
+      x: number,
+      y: number,
+      rotation: number | null,
+      seatSlot: number | null = null,
+    ) => {
+      clientRef.current?.send({ type: "sit", furnitureId, seatSlot, x, y, rotation });
     },
     [],
   );
+
+  const handleInteractFurniture = useCallback((furnitureId: string) => {
+    clientRef.current?.send({ type: "interact_furniture", furnitureId });
+  }, []);
+
+  const handleTeleportHallway = useCallback(() => {
+    const h = layout.hallwayRect;
+    setWalkTarget({
+      x: Math.round(h.x + Math.min(220, h.w / 2)),
+      y: Math.round(h.y + h.h / 2),
+    });
+  }, [layout.hallwayRect]);
 
   const handleSmokeState = useCallback((inhaling: boolean, intensity?: number) => {
     clientRef.current?.send({ type: "smoke_state", inhaling, intensity });
@@ -593,10 +639,6 @@ export function App() {
 
   const handleRemoveFurniture = useCallback((id: string) => {
     clientRef.current?.send({ type: "remove_furniture", id });
-  }, []);
-
-  const handleRotateBuild = useCallback(() => {
-    setBuildRotation((r) => (r + Math.PI / 2) % (Math.PI * 2));
   }, []);
 
   const handleClearWalkTarget = useCallback(() => setWalkTarget(null), []);
@@ -833,7 +875,9 @@ export function App() {
   }, [activeRoom, selfId, identity, nameInput]);
 
   const activeRoomUnlocked = activeRoom?.unlocked ?? false;
-  const canWriteActiveZone = !isInAgentZone || isActiveRoomOwner || activeRoomUnlocked;
+  const activeRoomOffline = activeRoom ? !activeRoom.hostEnabled : false;
+  const canWriteActiveZone =
+    !isInAgentZone || (!activeRoomOffline && (isActiveRoomOwner || activeRoomUnlocked));
 
   const filteredAvailable = useMemo(() => {
     const ownOnly = availableThreads.filter((t) => ownedHostIds.has(t.hostId));
@@ -899,12 +943,12 @@ export function App() {
             walkTarget={walkTarget}
             smokePuffs={smokePuffs}
             furniture={furniture}
+            furnitureInteractions={furnitureInteractions}
             buildMode={buildMode}
             buildTool={buildTool}
-            buildRotation={buildRotation}
-            onRotateBuild={handleRotateBuild}
             onPlaceFurniture={handlePlaceFurniture}
             onRemoveFurniture={handleRemoveFurniture}
+            onInteractFurniture={handleInteractFurniture}
             onClearWalkTarget={handleClearWalkTarget}
             onMoveSelf={handleMoveSelf}
             onSitSelf={handleSitSelf}
@@ -913,6 +957,13 @@ export function App() {
           />
 
           <div className="floating-hud">
+            <button
+              className="float-btn"
+              onClick={handleTeleportHallway}
+              title="Teleport to Hallway"
+            >
+              <Home size={15} /> Hallway
+            </button>
             <div style={{ position: "relative" }}>
               <button
                 className={`float-btn ${showAddThreadMenu ? "active" : ""}`}
@@ -1006,32 +1057,29 @@ export function App() {
 
           {buildMode && (
             <div className="build-dock">
-              {FURNITURE_CATALOG.map((item) => (
-                <button
-                  key={item.kind}
-                  type="button"
-                  className={`build-btn ${buildTool === item.kind ? "active" : ""}`}
-                  onClick={() => setBuildTool(item.kind)}
-                >
-                  {furnitureThumbs?.[item.kind] && (
-                    <img
-                      src={furnitureThumbs[item.kind]}
-                      alt={item.label}
-                      className="build-thumb"
-                    />
-                  )}
-                  <span>{item.label}</span>
-                </button>
-              ))}
+              <div className="build-items">
+                {FURNITURE_CATALOG.map((item) => (
+                  <button
+                    key={item.kind}
+                    type="button"
+                    className={`build-btn ${buildTool === item.kind ? "active" : ""}`}
+                    onClick={() => setBuildTool(item.kind)}
+                  >
+                    {furnitureThumbs?.[item.kind] && (
+                      <img
+                        src={furnitureThumbs[item.kind]}
+                        alt={item.label}
+                        className="build-thumb"
+                      />
+                    )}
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
               <div className="build-sep" />
-              <button
-                type="button"
-                className="build-btn"
-                onClick={handleRotateBuild}
-                title="Rotate 90° (R)"
-              >
-                <RotateCw size={14} /> R
-              </button>
+              <div className="build-hint" title="Hold Shift and move mouse to rotate to any angle">
+                Shift + Move
+              </div>
               <button
                 type="button"
                 className={`build-btn danger ${buildTool === "delete" ? "active" : ""}`}
@@ -1060,6 +1108,7 @@ export function App() {
               loadingMessages={activeThreadKey !== null && loadingThreadKey === activeThreadKey}
               isRoomOwner={isActiveRoomOwner}
               roomUnlocked={activeRoomUnlocked}
+              roomOffline={activeRoomOffline}
               roomOwnerName={activeRoom?.ownerName ?? ""}
               onReadAloud={handleReadAloud}
               onSettleRoom={handleSettleRoom}
@@ -1224,6 +1273,8 @@ export function App() {
       {showHostModal && (
         <HostModal
           defaultOwner={nameInput || "Guest"}
+          selfId={selfId}
+          publicOrigin={publicOrigin}
           onClose={() => setShowHostModal(false)}
           onRegisterPairing={(payload) => {
             clientRef.current?.send({

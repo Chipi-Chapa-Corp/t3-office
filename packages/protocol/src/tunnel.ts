@@ -5,6 +5,7 @@ export const TunnelToServerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("tunnel_hello"),
     hostName: z.string().min(1).max(64),
     ownerName: z.string().min(1).max(32),
+    ownerUserId: z.string().optional(),
     secret: z.string().optional(),
   }),
   z.object({

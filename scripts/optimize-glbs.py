@@ -11,7 +11,7 @@ MODELS_DIR = os.path.join(
 )
 
 TARGETS = {
-    "player.glb": 0.22,
+    "player.glb": 0.20,
     "agent-claude.glb": 0.45,
     "agent-codex.glb": 0.28,
     "agent-gemini.glb": 0.42,
@@ -25,19 +25,32 @@ TARGETS = {
     "exterior/car.glb": 0.22,
     "exterior/bench.glb": 0.16,
     "exterior/lamp_post.glb": 0.24,
-    "furniture/sofa.glb": 0.14,
-    "furniture/armchair.glb": 0.15,
-    "furniture/beanbag.glb": 0.18,
-    "furniture/coffee_table.glb": 0.26,
-    "furniture/bookshelf.glb": 0.20,
-    "furniture/plant.glb": 0.26,
-    "furniture/espresso_bar.glb": 0.24,
-    "furniture/arcade.glb": 0.24,
-    "furniture/floor_lamp.glb": 0.26,
-    "furniture/whiteboard.glb": 0.28,
+    "furniture/sofa.glb": 0.45,
+    "furniture/armchair.glb": 0.48,
+    "furniture/beanbag.glb": 0.65,
+    "furniture/coffee_table.glb": 0.65,
+    "furniture/bookshelf.glb": 0.52,
+    "furniture/plant.glb": 0.55,
+    "furniture/espresso_bar.glb": 0.52,
+    "furniture/arcade.glb": 0.62,
+    "furniture/floor_lamp.glb": 0.72,
+    "furniture/whiteboard.glb": 0.68,
+    "furniture/lounge_bench.glb": 0.62,
+    "furniture/meeting_table.glb": 0.56,
+    "furniture/slot_machine.glb": 0.52,
+    "furniture/neon_sign.glb": 0.78,
+    "furniture/table_lamp.glb": 0.68,
+    "furniture/jukebox.glb": 0.58,
 }
 
-PROTECTED_MAT_SUBSTRINGS = ("monitorscreenmat",)
+PROTECTED_MAT_SUBSTRINGS = (
+    "monitorscreenmat",
+    "lampshadeglowmat",
+    "neonglowmat",
+    "marqueemat",
+    "jukeboxglowmat",
+    "arcadescreenmat",
+)
 
 
 def is_protected_mesh(obj: bpy.types.Object) -> bool:
@@ -96,8 +109,16 @@ def optimize_glb(rel_path: str, ratio: float) -> tuple[int, int, int, int]:
 
 
 def main() -> None:
+    args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    selected = TARGETS
+    if args:
+        selected = {
+            rel: ratio
+            for rel, ratio in TARGETS.items()
+            if any(rel == a or rel.startswith(a) for a in args)
+        }
     tot_bt = tot_at = tot_bb = tot_ab = 0
-    for rel, ratio in TARGETS.items():
+    for rel, ratio in selected.items():
         bt, at, bb, ab = optimize_glb(rel, ratio)
         tot_bt += bt
         tot_at += at

@@ -91,12 +91,13 @@ function sizeRoom(thread: T3ThreadSummary, index: number, slot?: number): SizedR
       cubicleRows: 0,
     };
   }
-  const cubiclesPerRow = count <= 2 ? count : count <= 6 ? 3 : 4;
+  const cubiclesPerRow =
+    count <= 2 ? count : count <= 6 ? 3 : count <= 16 ? 4 : count <= 25 ? 5 : 6;
   const cubicleRows = Math.ceil(count / cubiclesPerRow);
   const neededWidth =
     ROOM_PAD_X * 2 + cubiclesPerRow * CUBICLE_WIDTH + (cubiclesPerRow - 1) * CUBICLE_GAP_X;
   const neededHeight =
-    210 + cubicleRows * CUBICLE_HEIGHT + Math.max(0, cubicleRows - 1) * CUBICLE_GAP_Y + 56;
+    210 + cubicleRows * CUBICLE_HEIGHT + Math.max(0, cubicleRows - 1) * CUBICLE_GAP_Y + 62;
 
   return {
     thread,

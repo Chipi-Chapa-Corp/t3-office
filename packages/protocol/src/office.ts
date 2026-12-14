@@ -106,14 +106,20 @@ export type VoiceSourceKind = z.infer<typeof VoiceSourceKindSchema>;
 export const FurnitureKindSchema = z.enum([
   "sofa",
   "armchair",
+  "beanbag",
+  "lounge_bench",
+  "meeting_table",
+  "coffee_table",
   "plant",
   "bookshelf",
-  "coffee_table",
   "espresso_bar",
   "arcade",
+  "slot_machine",
   "floor_lamp",
+  "table_lamp",
+  "neon_sign",
+  "jukebox",
   "whiteboard",
-  "beanbag",
 ]);
 export type FurnitureKind = z.infer<typeof FurnitureKindSchema>;
 
@@ -123,6 +129,7 @@ export const PlacedFurnitureSchema = z.object({
   x: z.number(),
   y: z.number(),
   rotation: z.number(),
+  lit: z.boolean().default(true),
 });
 export type PlacedFurniture = z.infer<typeof PlacedFurnitureSchema>;
 
@@ -138,6 +145,7 @@ export const AvatarStateSchema = z.object({
   smoking: z.boolean(),
   typing: z.boolean().default(false),
   sittingOnId: z.string().nullable().default(null),
+  seatSlot: z.number().int().nonnegative().nullable().default(null),
   seatRotation: z.number().nullable().default(null),
   voiceSource: VoiceSourceKindSchema,
   personalT3HostId: z.string().nullable(),
@@ -175,6 +183,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("sit"),
     furnitureId: z.string().nullable(),
+    seatSlot: z.number().int().nonnegative().nullable().optional(),
     x: z.number(),
     y: z.number(),
     rotation: z.number().nullable(),
@@ -270,6 +279,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("remove_furniture"),
     id: z.string(),
   }),
+  z.object({
+    type: z.literal("interact_furniture"),
+    furnitureId: z.string().min(1),
+  }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 
@@ -278,6 +291,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("welcome"),
     selfId: z.string(),
     roomName: z.string(),
+    publicOrigin: z.string().nullable().optional(),
     layout: OfficeLayoutSchema,
     avatars: z.array(AvatarStateSchema),
     hosts: z.array(T3HostSummarySchema),
@@ -297,6 +311,18 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("furniture_sync"),
     furniture: z.array(PlacedFurnitureSchema),
+  }),
+  z.object({
+    type: z.literal("furniture_interaction"),
+    furnitureId: z.string(),
+    kind: FurnitureKindSchema,
+    actorId: z.string(),
+    actorName: z.string(),
+    reels: z.array(z.string()).optional(),
+    outcome: z.enum(["jackpot", "win", "lose", "toggle_on", "toggle_off", "effect"]),
+    label: z.string(),
+    lit: z.boolean().optional(),
+    timestamp: z.number(),
   }),
   z.object({
     type: z.literal("avatar_updated"),

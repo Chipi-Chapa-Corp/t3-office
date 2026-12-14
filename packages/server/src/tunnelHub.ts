@@ -208,6 +208,7 @@ export interface TunnelRegistrationCallbacks {
     hostId: string;
     hostName: string;
     ownerName: string;
+    ownerUserId: string | null;
     transport: TunnelT3Transport;
   }): void;
   onTunnelDisconnected(hostId: string): void;
@@ -246,6 +247,7 @@ export class TunnelHub {
           hostId: registeredHostId,
           hostName: msg.hostName,
           ownerName: msg.ownerName,
+          ownerUserId: msg.ownerUserId ?? null,
           transport,
         });
         return;

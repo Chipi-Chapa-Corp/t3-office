@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import type {
   FurnitureKind,
   OfficeLayout,
+  OfficeRoom,
+  OfficeZone,
   PlacedFurniture,
   Rect,
   T3HostSummary,
@@ -21,6 +23,47 @@ import type {
   PersistedDirectHost,
   PersistedPinnedThread,
 } from "./hostStore.ts";
+
+const SERVER_FURNITURE_FOOTPRINTS: Record<
+  FurnitureKind,
+  { readonly w: number; readonly h: number }
+> = {
+  sofa: { w: 86, h: 36 },
+  armchair: { w: 38, h: 36 },
+  beanbag: { w: 34, h: 34 },
+  lounge_bench: { w: 72, h: 32 },
+  meeting_table: { w: 76, h: 76 },
+  coffee_table: { w: 50, h: 34 },
+  plant: { w: 28, h: 28 },
+  bookshelf: { w: 48, h: 18 },
+  espresso_bar: { w: 54, h: 28 },
+  arcade: { w: 30, h: 32 },
+  slot_machine: { w: 32, h: 32 },
+  floor_lamp: { w: 20, h: 20 },
+  table_lamp: { w: 22, h: 22 },
+  neon_sign: { w: 26, h: 20 },
+  jukebox: { w: 42, h: 26 },
+  whiteboard: { w: 52, h: 18 },
+};
+
+function rotatedHalfExtents(kind: FurnitureKind, rotation: number): { hw: number; hh: number } {
+  const fp = SERVER_FURNITURE_FOOTPRINTS[kind];
+  const c = Math.abs(Math.cos(rotation));
+  const s = Math.abs(Math.sin(rotation));
+  return {
+    hw: (fp.w * c + fp.h * s) / 2,
+    hh: (fp.w * s + fp.h * c) / 2,
+  };
+}
+
+function rectsIntersect(a: Rect, b: Rect, pad = 0): boolean {
+  return (
+    a.x < b.x + b.w + pad &&
+    a.x + a.w + pad > b.x &&
+    a.y < b.y + b.h + pad &&
+    a.y + a.h + pad > b.y
+  );
+}
 
 export class HostRegistry {
   readonly #adapters = new Map<string, T3HostAdapter>();
@@ -173,28 +216,68 @@ export class HostRegistry {
     return true;
   }
 
-  populateRoomFromRandomArchive(roomRect: Rect): PlacedFurniture[] {
+  populateRoomFromRandomArchive(
+    room: OfficeRoom,
+    roomZones: readonly OfficeZone[] = [],
+  ): PlacedFurniture[] {
     if (this.#archivedRooms.length === 0) return [];
+    const roomRect = room.rect;
     if (this.#collectRoomItems(roomRect).length > 0) return [];
     const pick = this.#archivedRooms[Math.floor(Math.random() * this.#archivedRooms.length)]!;
     const created: PlacedFurniture[] = [];
-    const pad = 22;
+    const placedBoxes: Rect[] = [];
+    const wallMargin = 16;
+    const doorClearance: Rect = {
+      x: room.doorRect.x - 18,
+      y: room.doorRect.y - 46,
+      w: room.doorRect.w + 36,
+      h: room.doorRect.h + 92,
+    };
+
     for (const entry of pick.items) {
-      const x = Math.round(
-        Math.max(roomRect.x + pad, Math.min(roomRect.x + roomRect.w - pad, roomRect.x + entry.rx)),
-      );
-      const y = Math.round(
-        Math.max(roomRect.y + pad, Math.min(roomRect.y + roomRect.h - pad, roomRect.y + entry.ry)),
-      );
+      const cx = Math.round(roomRect.x + entry.rx);
+      const cy = Math.round(roomRect.y + entry.ry);
+      const { hw, hh } = rotatedHalfExtents(entry.kind, entry.rotation);
+      const box: Rect = { x: cx - hw, y: cy - hh, w: hw * 2, h: hh * 2 };
+
+      if (
+        box.x < roomRect.x + wallMargin ||
+        box.x + box.w > roomRect.x + roomRect.w - wallMargin ||
+        box.y < roomRect.y + wallMargin ||
+        box.y + box.h > roomRect.y + roomRect.h - wallMargin
+      ) {
+        continue;
+      }
+      if (rectsIntersect(box, doorClearance, 6)) {
+        continue;
+      }
+      let blocked = false;
+      for (const z of roomZones) {
+        if (rectsIntersect(box, z.rect, 12)) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) continue;
+      for (const prev of placedBoxes) {
+        if (rectsIntersect(box, prev, 10)) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) continue;
+
       const item: PlacedFurniture = {
         id: `furn-${crypto.randomBytes(4).toString("hex")}`,
         kind: entry.kind,
-        x,
-        y,
+        x: cx,
+        y: cy,
         rotation: entry.rotation,
+        lit: true,
       };
       this.#furniture.set(item.id, item);
       created.push(item);
+      placedBoxes.push(box);
     }
     if (created.length > 0) {
       this.#persist();
@@ -209,10 +292,20 @@ export class HostRegistry {
       x: Math.round(x),
       y: Math.round(y),
       rotation,
+      lit: true,
     };
     this.#furniture.set(item.id, item);
     this.#persist();
     return item;
+  }
+
+  toggleFurnitureLit(id: string): PlacedFurniture | null {
+    const existing = this.#furniture.get(id);
+    if (!existing) return null;
+    const updated: PlacedFurniture = { ...existing, lit: !(existing.lit ?? true) };
+    this.#furniture.set(id, updated);
+    this.#persist();
+    return updated;
   }
 
   removeFurniture(id: string): boolean {
@@ -324,6 +417,33 @@ export class HostRegistry {
     return adapter.ownerName.trim().toLowerCase() === avatarName.trim().toLowerCase();
   }
 
+  getOwnedHostIds(avatarId: string, avatarName: string): string[] {
+    const owned: string[] = [];
+    for (const hostId of this.#adapters.keys()) {
+      if (this.isHostOwner(hostId, avatarId, avatarName)) {
+        owned.push(hostId);
+      }
+    }
+    return owned;
+  }
+
+  unpinThreadsForHost(hostId: string): string[] {
+    const removed: string[] = [];
+    const prefix = `${hostId}:`;
+    for (const key of Array.from(this.#pinnedKeys)) {
+      if (key.startsWith(prefix)) {
+        this.#pinnedKeys.delete(key);
+        this.#unlockedKeys.delete(key);
+        removed.push(key.slice(prefix.length));
+      }
+    }
+    if (removed.length > 0) {
+      this.#persist();
+      this.#emitChangeIfNeeded();
+    }
+    return removed;
+  }
+
   isThreadPinned(hostId: string, threadId: string): boolean {
     if (this.#pinAllByDefault) return true;
     return this.#pinnedKeys.has(`${hostId}:${threadId}`);
@@ -423,6 +543,7 @@ export class HostRegistry {
     id: string;
     name: string;
     ownerName: string;
+    ownerUserId?: string | null;
     transport: T3Transport;
   }): void {
     const adapter = new LiveT3HostAdapter({
@@ -433,6 +554,7 @@ export class HostRegistry {
       transport: options.transport,
     });
     this.#adapters.set(options.id, adapter);
+    this.#ownerUserIdByHostId.set(options.id, options.ownerUserId ?? null);
   }
 
   removeHost(hostId: string): boolean {

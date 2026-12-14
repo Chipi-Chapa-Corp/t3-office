@@ -39,6 +39,7 @@ export interface AgentPanelProps {
   readonly loadingMessages: boolean;
   readonly isRoomOwner: boolean;
   readonly roomUnlocked: boolean;
+  readonly roomOffline: boolean;
   readonly roomOwnerName: string;
   readonly onReadAloud: (hostId: string, text: string) => void;
   readonly onSettleRoom: (hostId: string, threadId: string) => void;
@@ -182,6 +183,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
     loadingMessages,
     isRoomOwner,
     roomUnlocked,
+    roomOffline,
     roomOwnerName,
     onReadAloud,
     onSettleRoom,
@@ -222,7 +224,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
   const hiddenCount = Math.max(0, nonEmptyMessages.length - visibleCount);
   const visibleMessages = hiddenCount > 0 ? nonEmptyMessages.slice(hiddenCount) : nonEmptyMessages;
   const activityKey = activity.map((a) => `${a.id}:${a.status}:${a.title}`).join("|");
-  const canInteract = isRoomOwner || roomUnlocked;
+  const canInteract = !roomOffline && (isRoomOwner || roomUnlocked);
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -391,7 +393,11 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
       ) : (
         <div className="locked-bar">
           <Lock size={15} />
-          <span>Locked by {roomOwnerName || "owner"} — view only</span>
+          <span>
+            {roomOffline
+              ? `${roomOwnerName || "Owner"}'s T3 is turned off`
+              : `Locked by ${roomOwnerName || "owner"} — view only`}
+          </span>
         </div>
       )}
 

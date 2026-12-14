@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Rect, T3ThreadSummary } from "@t3-office/protocol";
 import { HostRegistry } from "./hostRegistry.ts";
-import { buildOfficeLayout, findZoneAtPoint } from "./layout.ts";
+import { buildOfficeLayout, findZoneAtPoint, isPointInOffice } from "./layout.ts";
 import { OfficeState } from "./officeState.ts";
 
 function rectsOverlap(a: Rect, b: Rect): boolean {
@@ -199,5 +199,195 @@ describe("buildOfficeLayout & spatial proximity", () => {
     const hugeTopRoom = hugeLayout.rooms.find((r) => r.threadId === "big-thread")!;
     expect(hugeTopRoom.rect.y + hugeTopRoom.rect.h).toBe(smallTopRoom.rect.y + smallTopRoom.rect.h);
     expect(hugeTopRoom.rect.y).toBeLessThan(bigRoom.rect.y);
+  });
+
+  it("maintains layout invariants across 120 randomized multi-user room add/grow/shrink/close sequences", () => {
+    let seed = 0x51a7c0de;
+    const rand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    };
+
+    const makeSub = (tid: string, idx: number) => ({
+      id: `${tid}-s${idx}`,
+      parentThreadId: tid,
+      childThreadId: `${tid}-c${idx}`,
+      title: `Sub ${idx}`,
+      role: "Worker",
+      status: "running" as const,
+      writable: true,
+      provider: "gemini",
+      lastActivity: null,
+    });
+
+    let activeThreads: T3ThreadSummary[] = [];
+    let nextId = 1;
+    const fakeRegistry = {
+      getVisibleThreads: () => activeThreads,
+      getHostSummaries: () => [
+        {
+          id: "h1",
+          name: "Host 1",
+          ownerName: "Alice",
+          ownerUserId: "u:1",
+          mode: "direct" as const,
+          connected: true,
+          enabled: true,
+          speechAvailable: true,
+          ttsAvailable: true,
+          projects: [],
+          threadsCount: activeThreads.length,
+          lastError: null,
+        },
+        {
+          id: "h2",
+          name: "Host 2",
+          ownerName: "Bob",
+          ownerUserId: "u:2",
+          mode: "tunnel" as const,
+          connected: true,
+          enabled: true,
+          speechAvailable: true,
+          ttsAvailable: true,
+          projects: [],
+          threadsCount: 0,
+          lastError: null,
+        },
+      ],
+      getUnlockedKeys: () => new Set<string>(),
+    } as unknown as HostRegistry;
+
+    const state = new OfficeState(fakeRegistry);
+    const prevSideByRoomId = new Map<string, boolean>();
+
+    for (let step = 0; step < 120; step += 1) {
+      const action = rand();
+      if (activeThreads.length < 2 || (action < 0.42 && activeThreads.length < 8)) {
+        const id = `rt-${nextId++}`;
+        const hostId = rand() < 0.5 ? "h1" : "h2";
+        const subCount = Math.floor(rand() * 14);
+        activeThreads = [
+          ...activeThreads,
+          {
+            id,
+            hostId,
+            projectId: "p1",
+            projectName: "proj",
+            title: `Room ${id}`,
+            status: "running",
+            updatedAt: "2026-12-14T00:00:00Z",
+            model: "gemini-4-neon",
+            provider: "antigravity",
+            branch: "main",
+            lastActivity: null,
+            subagents: Array.from({ length: subCount }, (_, i) => makeSub(id, i)),
+          },
+        ];
+      } else if (action < 0.72 && activeThreads.length > 0) {
+        const idx = Math.floor(rand() * activeThreads.length);
+        const nextCount = Math.floor(rand() * 20);
+        activeThreads = activeThreads.map((t, i) =>
+          i === idx
+            ? { ...t, subagents: Array.from({ length: nextCount }, (_, s) => makeSub(t.id, s)) }
+            : t,
+        );
+      } else if (activeThreads.length > 0) {
+        const idx = Math.floor(rand() * activeThreads.length);
+        activeThreads = activeThreads.filter((_, i) => i !== idx);
+      }
+
+      const layout = state.rebuildLayout();
+      expect(layout.hallwayRect.y).toBe(2000);
+      expect(layout.newRoomDoor.rect.x).toBeGreaterThan(
+        layout.hallwayRect.x + layout.hallwayRect.w,
+      );
+
+      for (let i = 0; i < layout.rooms.length; i += 1) {
+        const room = layout.rooms[i]!;
+        expect(room.rect.x).toBeGreaterThanOrEqual(0);
+        expect(room.rect.y).toBeGreaterThanOrEqual(40);
+        expect(rectsOverlap(room.rect, layout.hallwayRect)).toBe(false);
+        expect(rectsOverlap(room.rect, layout.newRoomDoor.rect)).toBe(false);
+
+        const isTop = room.doorRect.y > room.rect.y + room.rect.h / 2;
+        const prevSide = prevSideByRoomId.get(room.id);
+        if (prevSide !== undefined) {
+          expect(isTop).toBe(prevSide);
+        }
+        prevSideByRoomId.set(room.id, isTop);
+
+        for (let j = i + 1; j < layout.rooms.length; j += 1) {
+          expect(rectsOverlap(room.rect, layout.rooms[j]!.rect)).toBe(false);
+        }
+
+        const roomZones = layout.zones.filter((z) => z.roomId === room.id);
+        for (let a = 0; a < roomZones.length; a += 1) {
+          const za = roomZones[a]!;
+          expect(za.rect.x).toBeGreaterThanOrEqual(room.rect.x);
+          expect(za.rect.y).toBeGreaterThanOrEqual(room.rect.y);
+          expect(za.rect.x + za.rect.w).toBeLessThanOrEqual(room.rect.x + room.rect.w);
+          expect(za.rect.y + za.rect.h).toBeLessThanOrEqual(room.rect.y + room.rect.h);
+          for (let b = a + 1; b < roomZones.length; b += 1) {
+            expect(rectsOverlap(za.rect, roomZones[b]!.rect)).toBe(false);
+          }
+        }
+      }
+
+      expect(
+        isPointInOffice(
+          layout,
+          layout.hallwayRect.x + 100,
+          layout.hallwayRect.y + layout.hallwayRect.h / 2,
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("skips oversized archived furniture instead of piling it inside a smaller room", () => {
+    const registry = new HostRegistry(null);
+    const bigLayout = buildOfficeLayout([
+      {
+        ...sampleThreads[0]!,
+        id: "big",
+        subagents: Array.from({ length: 12 }, (_, i) => ({
+          id: `s-${i}`,
+          parentThreadId: "big",
+          childThreadId: `c-${i}`,
+          title: `Worker ${i}`,
+          role: "Worker",
+          status: "completed",
+          writable: true,
+          provider: "gemini",
+          lastActivity: null,
+        })),
+      },
+    ]);
+    const bigRoom = bigLayout.rooms[0]!;
+    registry.placeFurniture(
+      "sofa",
+      bigRoom.rect.x + bigRoom.rect.w - 60,
+      bigRoom.rect.y + bigRoom.rect.h - 50,
+      0,
+    );
+    registry.placeFurniture(
+      "arcade",
+      bigRoom.rect.x + bigRoom.rect.w - 50,
+      bigRoom.rect.y + 80,
+      0,
+    );
+    registry.placeFurniture("plant", bigRoom.rect.x + 36, bigRoom.rect.y + 240, 0);
+    registry.archiveAndClearRoomFurniture("h1:big", bigRoom.rect);
+
+    const smallLayout = buildOfficeLayout([{ ...sampleThreads[0]!, id: "small", subagents: [] }]);
+    const smallRoom = smallLayout.rooms[0]!;
+    const smallZones = smallLayout.zones.filter((z) => z.roomId === smallRoom.id);
+    const recycled = registry.populateRoomFromRandomArchive(smallRoom, smallZones);
+
+    expect(recycled.length).toBe(1);
+    expect(recycled[0]!.kind).toBe("plant");
+    expect(recycled[0]!.x).toBeGreaterThan(smallRoom.rect.x);
+    expect(recycled[0]!.x).toBeLessThan(smallRoom.rect.x + smallRoom.rect.w);
+    expect(recycled[0]!.y).toBeGreaterThan(smallRoom.rect.y);
+    expect(recycled[0]!.y).toBeLessThan(smallRoom.rect.y + smallRoom.rect.h);
   });
 });

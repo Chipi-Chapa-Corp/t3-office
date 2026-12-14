@@ -3,7 +3,9 @@ import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
 import {
   buildOfficeColliders,
   clampToWalkableOffice,
+  getSeatSlots,
   isPointWalkable,
+  pickAvailableSeatSlot,
   resolveCircleCollisions,
 } from "./collisions.ts";
 
@@ -92,6 +94,7 @@ describe("office collisions", () => {
       x: 600,
       y: 470,
       rotation: Math.PI / 2,
+      lit: true,
     };
     const colliders = buildOfficeColliders(layout, [sofa]);
 
@@ -127,5 +130,52 @@ describe("office collisions", () => {
 
     const clampedSouth = clampToWalkableOffice(500, 750, layout, 14);
     expect(clampedSouth.y).toBeLessThanOrEqual(layout.hallwayRect.y + layout.hallwayRect.h - 14);
+  });
+
+  it("allocates distinct rotated multi-seat slots for sofa, lounge_bench, and meeting_table", () => {
+    const sofa: PlacedFurniture = {
+      id: "s-1",
+      kind: "sofa",
+      x: 400,
+      y: 400,
+      rotation: Math.PI / 4,
+      lit: true,
+    };
+    const sofaSlots = getSeatSlots(sofa);
+    expect(sofaSlots).toHaveLength(3);
+    const first = pickAvailableSeatSlot(sofa, sofaSlots[0]!.x, sofaSlots[0]!.y, new Set());
+    expect(first?.slot).toBe(0);
+    const second = pickAvailableSeatSlot(sofa, sofaSlots[0]!.x, sofaSlots[0]!.y, new Set([0]));
+    expect(second?.slot).toBe(1);
+    const third = pickAvailableSeatSlot(sofa, sofaSlots[0]!.x, sofaSlots[0]!.y, new Set([0, 1]));
+    expect(third?.slot).toBe(2);
+
+    const bench: PlacedFurniture = {
+      id: "b-1",
+      kind: "lounge_bench",
+      x: 500,
+      y: 450,
+      rotation: Math.PI / 2,
+      lit: true,
+    };
+    const benchSlots = getSeatSlots(bench);
+    expect(benchSlots).toHaveLength(2);
+    expect(Math.hypot(benchSlots[0]!.x - benchSlots[1]!.x, benchSlots[0]!.y - benchSlots[1]!.y)).toBeGreaterThan(30);
+
+    const table: PlacedFurniture = {
+      id: "t-1",
+      kind: "meeting_table",
+      x: 600,
+      y: 450,
+      rotation: 0.6,
+      lit: true,
+    };
+    const tableSlots = getSeatSlots(table);
+    expect(tableSlots).toHaveLength(3);
+    for (const slot of tableSlots) {
+      const dist = Math.hypot(slot.x - table.x, slot.y - table.y);
+      expect(dist).toBeGreaterThan(20);
+      expect(dist).toBeLessThan(32);
+    }
   });
 });

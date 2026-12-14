@@ -961,10 +961,28 @@ describe("t3-office end-to-end integration", () => {
         m.hosts.some((h) => h.id === alphaHostId && !h.enabled) &&
         m.layout.rooms.some((r) => r.hostId === alphaHostId && r.hostEnabled === false),
     );
-    expect(offlineSync.layout.rooms.some((r) => r.title === "Fresh Recycled Room")).toBe(true);
-    expect(
-      offlineSync.layout.rooms.find((r) => r.title === "Fresh Recycled Room")?.hostEnabled,
-    ).toBe(false);
+    const offlineRoom = offlineSync.layout.rooms.find((r) => r.title === "Fresh Recycled Room")!;
+    expect(offlineRoom.hostEnabled).toBe(false);
+
+    alice.send({
+      type: "place_furniture",
+      kind: "slot_machine",
+      x: offlineRoom.rect.x + 120,
+      y: offlineRoom.rect.y + 120,
+      rotation: 0,
+    });
+    const offlineBuildErr = await alice.waitFor("error", (m) => m.message.includes("offline"));
+    expect(offlineBuildErr.message).toContain("offline");
+
+    alice.send({
+      type: "send_message",
+      hostId: alphaHostId,
+      threadId: offlineRoom.threadId,
+      text: "Blocked while T3 Off",
+      mode: "steer",
+    });
+    const offlineChatErr = await alice.waitFor("error", (m) => m.message.includes("offline"));
+    expect(offlineChatErr.message).toContain("offline");
 
     alice.send({ type: "toggle_host", hostId: alphaHostId, enabled: true });
     const restoredSync = await alice.waitFor(
@@ -973,8 +991,121 @@ describe("t3-office end-to-end integration", () => {
         m.hosts.some((h) => h.id === alphaHostId && h.enabled) &&
         m.layout.rooms.some((r) => r.title === "Fresh Recycled Room" && r.hostEnabled === true),
     );
-    expect(
-      restoredSync.layout.rooms.find((r) => r.title === "Fresh Recycled Room")?.hostEnabled,
-    ).toBe(true);
+    const onlineRoom = restoredSync.layout.rooms.find((r) => r.title === "Fresh Recycled Room")!;
+    expect(onlineRoom.hostEnabled).toBe(true);
+
+    alice.send({
+      type: "place_furniture",
+      kind: "slot_machine",
+      x: onlineRoom.rect.x + 140,
+      y: onlineRoom.rect.y + 120,
+      rotation: 0.4,
+    });
+    const withCasino = await alice.waitFor("furniture_sync", (m) =>
+      m.furniture.some((f) => f.kind === "slot_machine"),
+    );
+    const casinoId = withCasino.furniture.find((f) => f.kind === "slot_machine")!.id;
+    alice.send({ type: "interact_furniture", furnitureId: casinoId });
+    const casinoEvent = await bob.waitFor(
+      "furniture_interaction",
+      (m) => m.furnitureId === casinoId,
+    );
+    expect(casinoEvent.reels).toHaveLength(3);
+    expect(["jackpot", "win", "lose"]).toContain(casinoEvent.outcome);
+
+    alice.send({
+      type: "place_furniture",
+      kind: "floor_lamp",
+      x: onlineRoom.rect.x + 180,
+      y: onlineRoom.rect.y + 120,
+      rotation: 0,
+    });
+    const withLamp = await alice.waitFor("furniture_sync", (m) =>
+      m.furniture.some((f) => f.kind === "floor_lamp"),
+    );
+    const lampId = withLamp.furniture.find((f) => f.kind === "floor_lamp")!.id;
+    expect(withLamp.furniture.find((f) => f.id === lampId)?.lit).toBe(true);
+
+    alice.send({ type: "interact_furniture", furnitureId: lampId });
+    const lampOffEvent = await alice.waitFor(
+      "furniture_interaction",
+      (m) => m.furnitureId === lampId && m.outcome === "toggle_off",
+    );
+    expect(lampOffEvent.lit).toBe(false);
+    const syncedLampOff = await alice.waitFor(
+      "furniture_sync",
+      (m) => m.furniture.find((f) => f.id === lampId)?.lit === false,
+    );
+    expect(syncedLampOff.furniture.find((f) => f.id === lampId)?.lit).toBe(false);
+
+    const connectorRes = await fetch(`http://127.0.0.1:${office.port}/api/connector.mjs`);
+    expect(connectorRes.status).toBe(200);
+    const connectorBody = await connectorRes.text();
+    expect(connectorBody).toContain("tunnel_hello");
+  });
+
+  it("closes a departing user's rooms after reconnect grace while preserving other users' rooms", async () => {
+    const hostA = await startFakeT3Server("graceA", "tok-graceA");
+    cleanups.push(() => hostA.close());
+    const hostB = await startFakeT3Server("graceB", "tok-graceB");
+    cleanups.push(() => hostB.close());
+
+    const office = await startOfficeServer({
+      port: 0,
+      disconnectCleanupGraceMs: 140,
+    });
+    cleanups.push(() => office.close());
+
+    const alice = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => alice.close());
+    alice.send({ type: "join", name: "Alice", externalUserId: "u-alice-grace" });
+    await alice.waitFor("welcome");
+
+    const bob = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => bob.close());
+    bob.send({ type: "join", name: "Bob", externalUserId: "u-bob-grace" });
+    await bob.waitFor("welcome");
+
+    alice.send({
+      type: "register_direct_host",
+      name: "Alice Host",
+      baseUrl: `http://127.0.0.1:${hostA.port}`,
+      token: "tok-graceA",
+      ownerName: "Alice",
+    });
+    const syncA = await alice.waitFor("state_sync", (m) =>
+      m.hosts.some((h) => h.name === "Alice Host" && h.connected),
+    );
+    const hostAId = syncA.hosts.find((h) => h.name === "Alice Host")!.id;
+    alice.send({ type: "pin_thread", hostId: hostAId, threadId: "graceA-main" });
+    await bob.waitFor("state_sync", (m) => m.layout.rooms.some((r) => r.threadId === "graceA-main"));
+
+    bob.send({
+      type: "register_direct_host",
+      name: "Bob Host",
+      baseUrl: `http://127.0.0.1:${hostB.port}`,
+      token: "tok-graceB",
+      ownerName: "Bob",
+    });
+    const syncB = await bob.waitFor("state_sync", (m) =>
+      m.hosts.some((h) => h.name === "Bob Host" && h.connected),
+    );
+    const hostBId = syncB.hosts.find((h) => h.name === "Bob Host")!.id;
+    bob.send({ type: "pin_thread", hostId: hostBId, threadId: "graceB-main" });
+    await bob.waitFor(
+      "state_sync",
+      (m) =>
+        m.layout.rooms.some((r) => r.threadId === "graceA-main") &&
+        m.layout.rooms.some((r) => r.threadId === "graceB-main"),
+    );
+
+    alice.close();
+    const afterAliceLeft = await bob.waitFor(
+      "state_sync",
+      (m) =>
+        !m.layout.rooms.some((r) => r.threadId === "graceA-main") &&
+        m.layout.rooms.some((r) => r.threadId === "graceB-main"),
+    );
+    expect(afterAliceLeft.layout.rooms.map((r) => r.threadId)).toEqual(["graceB-main"]);
   });
 });

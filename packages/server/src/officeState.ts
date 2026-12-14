@@ -37,10 +37,27 @@ export class OfficeState {
 
   rebuildLayout(): OfficeLayout {
     const rawThreads = this.#hosts.getVisibleThreads();
+    let activeTop = 0;
+    let activeBottom = 0;
+    for (const thread of rawThreads) {
+      const existing = this.#slotByThreadKey.get(`${thread.hostId}:${thread.id}`);
+      if (existing !== undefined) {
+        if (existing % 2 === 0) activeTop += 1;
+        else activeBottom += 1;
+      }
+    }
     for (const thread of rawThreads) {
       const key = `${thread.hostId}:${thread.id}`;
       if (!this.#slotByThreadKey.has(key)) {
-        this.#slotByThreadKey.set(key, this.#nextSlot++);
+        const wantTop = activeTop <= activeBottom;
+        if ((this.#nextSlot % 2 === 0) !== wantTop) {
+          this.#nextSlot += 1;
+        }
+        const assigned = this.#nextSlot;
+        this.#nextSlot += 1;
+        this.#slotByThreadKey.set(key, assigned);
+        if (wantTop) activeTop += 1;
+        else activeBottom += 1;
       }
     }
     const stableThreads = [...rawThreads].sort((a, b) => {
@@ -73,6 +90,7 @@ export class OfficeState {
         avatar.x = Math.round(hallway.x + Math.min(180, hallway.w / 2));
         avatar.y = Math.round(hallway.y + hallway.h / 2);
         avatar.sittingOnId = null;
+        avatar.seatSlot = null;
         avatar.seatRotation = null;
       }
       const zone = findZoneAtPoint(this.#layout, avatar.x, avatar.y);
@@ -147,6 +165,7 @@ export class OfficeState {
       smoking: false,
       typing: false,
       sittingOnId: null,
+      seatSlot: null,
       seatRotation: null,
       voiceSource: options.voiceSource ?? "browser",
       personalT3HostId: remembered?.personalT3HostId ?? null,
@@ -178,6 +197,7 @@ export class OfficeState {
     avatar.y = clampedY;
     avatar.facing = facing;
     avatar.sittingOnId = null;
+    avatar.seatSlot = null;
     avatar.seatRotation = null;
     const zone = findZoneAtPoint(this.#layout, clampedX, clampedY);
     avatar.activeZoneId = zone ? zone.id : null;
@@ -191,6 +211,7 @@ export class OfficeState {
     x: number,
     y: number,
     rotation: number | null,
+    seatSlot: number | null = null,
   ): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
@@ -199,6 +220,7 @@ export class OfficeState {
     avatar.x = clampedX;
     avatar.y = clampedY;
     avatar.sittingOnId = furnitureId;
+    avatar.seatSlot = furnitureId ? seatSlot : null;
     avatar.seatRotation = furnitureId ? rotation : null;
     const zone = findZoneAtPoint(this.#layout, clampedX, clampedY);
     avatar.activeZoneId = zone ? zone.id : null;

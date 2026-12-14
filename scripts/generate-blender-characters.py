@@ -1,5 +1,6 @@
 import math
 import os
+import sys
 import bpy
 import bmesh
 from mathutils import Matrix, Vector
@@ -507,36 +508,54 @@ def apply_gemini_vertex_gradient(mesh, radius, center=(0.0, 0.0, 0.0)):
 
 
 def build_player(root_offset=(0.0, 0.0, 0.0)):
-    hoodie_mat = make_material("HoodieMat", "#4F6EF7", roughness=0.60)
-    hood_inner_mat = make_material("HoodInnerMat", "#1F263D", roughness=0.78)
-    cord_mat = make_material("CordMat", "#F3F1EC", roughness=0.58)
-    aglet_mat = make_material("AgletMat", "#CBD5E1", roughness=0.22, metallic=0.92)
-    skin_mat = make_material("SkinMat", "#F2C3A3", roughness=0.46)
-    ear_inner_mat = make_material("EarInnerMat", "#DDA284", roughness=0.54)
-    hair_mat = make_material("HairMat", "#281D17", roughness=0.48)
-    eye_mat = make_material("EyeMat", "#121116", roughness=0.05, coat_weight=1.0, coat_roughness=0.03)
-    glint_mat = make_material("GlintMat", "#FFFFFF", roughness=0.08, emission_hex="#FFFFFF", emission_strength=0.45)
-    mouth_mat = make_material("MouthMat", "#AE5856", roughness=0.45)
-    pants_mat = make_material("PantsMat", "#22252E", roughness=0.70)
-    cuff_mat = make_material("CuffMat", "#1A1D24", roughness=0.75)
-    sock_mat = make_material("SockMat", "#F2F4F8", roughness=0.68)
-    shoe_upper_mat = make_material("ShoeUpperMat", "#2D3240", roughness=0.42)
-    shoe_accent_mat = make_material("ShoeAccentMat", "#4E566B", roughness=0.48)
-    sole_mat = make_material("SoleMat", "#F4F5F7", roughness=0.35)
+    hoodie_mat = make_material("HoodieMat", "#4F6EF7", roughness=0.56)
+    hood_inner_mat = make_material("HoodInnerMat", "#1D2336", roughness=0.74)
+    tee_mat = make_material("TeeMat", "#ECEAE3", roughness=0.66)
+    zipper_mat = make_material("ZipperMat", "#2C313D", roughness=0.34, metallic=0.62)
+    cord_mat = make_material("CordMat", "#F2F0EA", roughness=0.55)
+    aglet_mat = make_material("AgletMat", "#CFD7E2", roughness=0.22, metallic=0.92)
+    skin_mat = make_material("SkinMat", "#EDC2A2", roughness=0.44)
+    ear_inner_mat = make_material("EarInnerMat", "#D8A182", roughness=0.52)
+    hair_mat = make_material("HairMat", "#231B16", roughness=0.42)
+    eye_mat = make_material("EyeMat", "#111116", roughness=0.04, coat_weight=1.0, coat_roughness=0.02)
+    glint_mat = make_material("GlintMat", "#FFFFFF", roughness=0.06, emission_hex="#FFFFFF", emission_strength=0.65)
+    mouth_mat = make_material("MouthMat", "#A95B58", roughness=0.44)
+    pants_mat = make_material("PantsMat", "#20242C", roughness=0.68)
+    cuff_mat = make_material("CuffMat", "#181B22", roughness=0.72)
+    sock_mat = make_material("SockMat", "#ECEAE3", roughness=0.66)
+    shoe_upper_mat = make_material("ShoeUpperMat", "#262B35", roughness=0.38)
+    shoe_accent_mat = make_material("ShoeAccentMat", "#454D5E", roughness=0.46)
+    sole_mat = make_material("SoleMat", "#F3F1EC", roughness=0.34)
 
     body_pivot = make_empty("BodyPivot", root_offset)
 
     torso_bm = bmesh.new()
-    torso_levels = [
-        (0.685, 0.168, 0.114, 0.002, 0.86),
-        (0.745, 0.184, 0.124, -0.004, 0.84),
-        (0.860, 0.194, 0.130, -0.005, 0.84),
-        (0.990, 0.214, 0.136, -0.003, 0.84),
-        (1.130, 0.232, 0.134, 0.002, 0.82),
-        (1.202, 0.178, 0.116, 0.004, 0.88),
-        (1.246, 0.098, 0.092, 0.004, 0.94),
+    pelvis_levels = [
+        (0.768, 0.136, 0.088, 0.002, 0.84),
+        (0.812, 0.148, 0.094, 0.001, 0.84),
+        (0.858, 0.144, 0.091, 0.001, 0.84),
     ]
-    n_seg = 12
+    pelvis_rings = []
+    for z, rx, ry, y_off, pwr in pelvis_levels:
+        ring = []
+        for j in range(14):
+            a = 2.0 * math.pi * j / 14
+            x, y = squircle_point(a, rx, ry, pwr)
+            ring.append(Vector((x, y + y_off, z)))
+        pelvis_rings.append(ring)
+    bm_add_loft(torso_bm, pelvis_rings, cap_start=True, cap_end=True, mat_index=6)
+
+    torso_levels = [
+        (0.818, 0.146, 0.095, 0.000, 0.80),
+        (0.875, 0.148, 0.096, -0.002, 0.80),
+        (0.965, 0.156, 0.100, -0.003, 0.78),
+        (1.075, 0.172, 0.106, -0.002, 0.76),
+        (1.185, 0.192, 0.107, 0.002, 0.76),
+        (1.268, 0.200, 0.098, 0.004, 0.78),
+        (1.314, 0.144, 0.084, 0.005, 0.84),
+        (1.342, 0.074, 0.070, 0.005, 0.92),
+    ]
+    n_seg = 16
     torso_rings = []
     for z, rx, ry, y_off, pwr in torso_levels:
         ring = []
@@ -544,186 +563,173 @@ def build_player(root_offset=(0.0, 0.0, 0.0)):
             a = 2.0 * math.pi * j / n_seg
             x, y = squircle_point(a, rx, ry, pwr)
             z_mod = z
-            if z > 1.18 and y < 0.0:
-                z_mod -= 0.022 * (-y / ry)
+            if z > 1.29 and y < 0.0:
+                z_mod -= 0.024 * (-y / ry)
+            if 1.02 < z < 1.24 and y < 0.0:
+                y -= 0.008 * math.cos(math.pi * min(1.0, abs(x) / rx)) ** 2
+            if 0.90 < z < 1.06 and y > 0.0:
+                y -= 0.007 * (1.0 - min(1.0, abs(x) / rx))
             ring.append(Vector((x, y + y_off, z_mod)))
         torso_rings.append(ring)
     bm_add_loft(torso_bm, torso_rings, cap_start=True, cap_end=True, mat_index=0)
 
-    rib_rings = []
-    for z, r_scale in ((0.665, 0.96), (0.692, 1.00), (0.728, 0.98)):
+    hem_rings = []
+    for z, scale in ((0.786, 0.96), (0.806, 1.00), (0.832, 0.99)):
         ring = []
-        for j in range(14):
-            a = 2.0 * math.pi * j / 14
-            rib = 1.0 + 0.012 * math.cos(a * 7)
-            x, y = squircle_point(a, 0.174 * r_scale * rib, 0.120 * r_scale * rib, 0.86)
-            ring.append(Vector((x, y + 0.001, z)))
-        rib_rings.append(ring)
-    bm_add_loft(torso_bm, rib_rings, cap_start=True, cap_end=True, mat_index=0)
+        for j in range(16):
+            a = 2.0 * math.pi * j / 16
+            x, y = squircle_point(a, 0.150 * scale, 0.098 * scale, 0.80)
+            ring.append(Vector((x, y + 0.000, z)))
+        hem_rings.append(ring)
+    bm_add_loft(torso_bm, hem_rings, cap_start=True, cap_end=True, mat_index=0)
 
-    pocket_rings = []
-    p_profile = [
-        (0.752, 0.128, 0.022),
-        (0.805, 0.134, 0.028),
-        (0.865, 0.116, 0.024),
-        (0.912, 0.088, 0.010),
-    ]
-    for z, half_w, depth in p_profile:
-        ring = []
-        for j in range(10):
-            a = 2.0 * math.pi * j / 10
-            px = math.cos(a) * half_w
-            base_y = -0.128 + 0.026 * (px / 0.15) ** 2
-            py = base_y - (depth if math.sin(a) < 0 else 0.0) * abs(math.sin(a)) ** 0.72
-            if math.sin(a) >= 0:
-                py = base_y + 0.012
-            ring.append(Vector((px, py, z)))
-        pocket_rings.append(ring)
-    bm_add_loft(torso_bm, pocket_rings, cap_start=True, cap_end=True, mat_index=0)
-
-    for sx in (-1.0, 1.0):
-        slot_pts = [
-            Vector((sx * 0.128, -0.116, 0.772)),
-            Vector((sx * 0.114, -0.126, 0.835)),
-            Vector((sx * 0.094, -0.132, 0.892)),
-        ]
-        bm_add_tube(torso_bm, slot_pts, [0.009, 0.010, 0.007], segments=5, mat_index=1)
-
-    hood_arc_pts = []
-    hood_radii = []
-    for i in range(15):
-        t = i / 14.0
-        ang = math.radians(-152.0 + 304.0 * t)
-        hx = math.sin(ang) * 0.112
-        hy = math.cos(ang) * 0.096 + 0.024
-        hz = 1.224 + 0.016 * math.cos(ang * 0.7) - 0.024 * max(0.0, math.cos(ang)) ** 2
-        if abs(ang) > math.radians(115.0):
-            front_t = (abs(ang) - math.radians(115.0)) / math.radians(37.0)
-            hz -= 0.022 * front_t
-            hy -= 0.012 * front_t
-            hx *= 1.0 - 0.34 * front_t
-        hood_arc_pts.append(Vector((hx, hy, hz)))
-        hood_radii.append(0.026 + 0.014 * max(0.0, math.cos(ang)))
+    collar_pts = []
+    collar_radii = []
+    for i in range(17):
+        t = i / 16.0
+        ang = math.radians(-148.0 + 296.0 * t)
+        cx = math.sin(ang) * 0.078
+        cy = math.cos(ang) * 0.072 + 0.010
+        cz = 1.342 + 0.014 * max(0.0, math.cos(ang))
+        if abs(ang) > math.radians(118.0):
+            ft = (abs(ang) - math.radians(118.0)) / math.radians(30.0)
+            cz -= 0.026 * ft
+            cx *= 1.0 - 0.30 * ft
+        collar_pts.append(Vector((cx, cy, cz)))
+        collar_radii.append(0.015 + 0.006 * max(0.0, math.cos(ang)))
     bm_add_tube(
         torso_bm,
-        hood_arc_pts,
-        hood_radii,
+        collar_pts,
+        collar_radii,
         segments=8,
         cap_start=True,
         cap_end=True,
         mat_index=0,
-        profile_scale=(1.0, 0.80),
+        profile_scale=(0.75, 1.35),
     )
 
     hood_drape_rings = []
     for z, rx, ry, yc in (
-        (1.07, 0.096, 0.026, 0.158),
-        (1.13, 0.128, 0.036, 0.168),
-        (1.18, 0.132, 0.036, 0.154),
-        (1.23, 0.096, 0.024, 0.114),
+        (1.205, 0.078, 0.018, 0.118),
+        (1.255, 0.102, 0.024, 0.124),
+        (1.305, 0.098, 0.022, 0.112),
+        (1.344, 0.076, 0.016, 0.088),
     ):
         ring = []
-        for j in range(10):
-            a = 2.0 * math.pi * j / 10
+        for j in range(12):
+            a = 2.0 * math.pi * j / 12
             ring.append(Vector((math.cos(a) * rx, yc + math.sin(a) * ry, z)))
         hood_drape_rings.append(ring)
     bm_add_loft(torso_bm, hood_drape_rings, cap_start=True, cap_end=True, mat_index=0)
 
-    bm_add_ellipsoid(torso_bm, (0.0, 0.014, 1.222), (0.088, 0.076, 0.026), u_segs=8, v_segs=6, mat_index=1)
+    bm_add_ellipsoid(torso_bm, (0.0, 0.008, 1.334), (0.068, 0.062, 0.022), u_segs=10, v_segs=6, mat_index=1)
+    bm_add_ellipsoid(torso_bm, (0.0, -0.026, 1.318), (0.052, 0.044, 0.036), u_segs=10, v_segs=6, mat_index=4)
 
-    for idx, sx in enumerate((-1.0, 1.0)):
-        ex = sx * 0.042
-        bm_add_cylinder(
-            torso_bm,
-            (ex, -0.118, 1.178),
-            0.009,
-            0.009,
-            0.008,
-            segments=6,
-            mat_index=3,
-            rot_matrix=Matrix.Rotation(math.radians(82.0), 3, "X"),
-        )
-        sway = 0.005 if idx == 0 else -0.004
-        cord_len = 0.175 if idx == 0 else 0.162
-        cord_pts = [
-            Vector((ex, -0.122, 1.178)),
-            Vector((ex + sway * 0.5, -0.142, 1.120)),
-            Vector((ex - sway * 0.2, -0.146, 1.060)),
-            Vector((ex + sway * 0.6, -0.144, 1.178 - cord_len)),
+    zip_pts = [
+        Vector((0.0, -0.098, 0.794)),
+        Vector((0.0, -0.104, 0.955)),
+        Vector((0.0, -0.114, 1.115)),
+        Vector((0.0, -0.108, 1.248)),
+        Vector((0.0, -0.084, 1.308)),
+    ]
+    bm_add_tube(torso_bm, zip_pts, [0.0055, 0.0055, 0.0055, 0.0055, 0.005], segments=6, mat_index=5, profile_scale=(1.4, 0.65))
+    bm_add_box(torso_bm, (0.0, -0.094, 1.298), (0.009, 0.006, 0.022), mat_index=3, rot_matrix=Matrix.Rotation(math.radians(16.0), 3, "X"))
+
+    for sx in (-1.0, 1.0):
+        welt_pts = [
+            Vector((sx * 0.118, -0.072, 0.858)),
+            Vector((sx * 0.096, -0.088, 0.916)),
+            Vector((sx * 0.076, -0.096, 0.968)),
         ]
-        bm_add_tube(torso_bm, cord_pts, [0.006, 0.0058, 0.0058, 0.0058], segments=5, mat_index=2)
+        bm_add_tube(torso_bm, welt_pts, [0.0065, 0.0072, 0.0058], segments=6, mat_index=1, profile_scale=(0.8, 1.2))
+
+        seam_pts = [
+            Vector((sx * 0.096, -0.078, 1.296)),
+            Vector((sx * 0.156, -0.046, 1.278)),
+            Vector((sx * 0.194, 0.004, 1.264)),
+        ]
+        bm_add_tube(torso_bm, seam_pts, [0.0042, 0.0042, 0.0042], segments=5, mat_index=1)
+
+        ex = sx * 0.032
+        cord_len = 0.118 if sx < 0 else 0.110
+        cord_pts = [
+            Vector((ex, -0.090, 1.296)),
+            Vector((ex + sx * 0.004, -0.110, 1.246)),
+            Vector((ex + sx * 0.002, -0.115, 1.296 - cord_len)),
+        ]
+        bm_add_tube(torso_bm, cord_pts, [0.0038, 0.0038, 0.0036], segments=5, mat_index=2)
         tip = cord_pts[-1]
-        bm_add_cylinder(
-            torso_bm,
-            (tip.x, tip.y, tip.z - 0.013),
-            0.007,
-            0.0065,
-            0.026,
-            segments=6,
-            mat_index=3,
-        )
+        bm_add_cylinder(torso_bm, (tip.x, tip.y, tip.z - 0.011), 0.0045, 0.0042, 0.022, segments=6, mat_index=3)
 
     finalize_mesh(
         "Torso",
         torso_bm,
-        [hoodie_mat, hood_inner_mat, cord_mat, aglet_mat],
+        [hoodie_mat, hood_inner_mat, cord_mat, aglet_mat, tee_mat, zipper_mat, pants_mat],
         parent=body_pivot,
         subsurf=1,
     )
 
-    head_pivot = make_empty("HeadPivot", (0.0, 0.0, 1.30), parent=body_pivot)
+    head_pivot = make_empty("HeadPivot", (0.0, 0.0, 1.395), parent=body_pivot)
 
     head_bm = bmesh.new()
-    bm_add_cylinder(head_bm, (0.0, 0.006, -0.048), 0.070, 0.060, 0.135, segments=10, mat_index=0)
+    bm_add_cylinder(head_bm, (0.0, 0.006, -0.022), 0.056, 0.047, 0.118, segments=12, mat_index=0)
 
     def sculpt_head(p):
         x, y, z = p.x, p.y, p.z
-        if z < 0.0:
-            t = min(1.0, abs(z) / 0.178)
-            x *= 1.0 - 0.24 * (t ** 1.45)
+        if z < 0.01:
+            t = min(1.0, (0.01 - z) / 0.138)
+            x *= 1.0 - 0.36 * (t ** 1.35)
             if y < 0.0:
-                y *= 1.0 - 0.08 * (t ** 1.3)
-                z -= 0.012 * (1.0 - min(1.0, abs(x) / 0.11)) * t
+                y *= 1.0 - 0.10 * (t ** 1.4)
+                chin = max(0.0, 1.0 - abs(x) / 0.055)
+                y -= 0.007 * chin * (t ** 1.6)
+                z -= 0.010 * chin * (t ** 1.4)
+            else:
+                y *= 1.0 - 0.22 * (t ** 1.2)
         else:
-            t = min(1.0, z / 0.180)
-            x *= 1.0 - 0.06 * (t ** 2)
-        if y < -0.08 and -0.04 < z < 0.03:
-            cheek = math.exp(-((abs(x) - 0.092) ** 2) / 0.0032 - ((z + 0.008) ** 2) / 0.0028)
-            y -= 0.008 * cheek
-            x += math.copysign(0.005 * cheek, x)
-        if y < -0.10 and 0.00 < z < 0.065:
-            socket = math.exp(-((abs(x) - 0.058) ** 2) / 0.0014 - ((z - 0.032) ** 2) / 0.0012)
-            y += 0.009 * socket
-        if y < -0.12 and -0.09 < z < -0.025:
-            mouth_flat = math.exp(-(x ** 2) / 0.0025 - ((z + 0.055) ** 2) / 0.0015)
-            y += 0.005 * mouth_flat
+            t = min(1.0, (z - 0.01) / 0.120)
+            x *= 1.0 - 0.05 * (t ** 2)
+        if y < -0.045 and -0.035 < z < 0.025:
+            cheek = math.exp(-((abs(x) - 0.062) ** 2) / 0.0014 - ((z - 0.002) ** 2) / 0.0012)
+            y -= 0.006 * cheek
+            x += math.copysign(0.004 * cheek, x)
+        if y < -0.065 and 0.005 < z < 0.048:
+            socket = math.exp(-((abs(x) - 0.036) ** 2) / 0.00055 - ((z - 0.022) ** 2) / 0.00048)
+            y += 0.007 * socket
+        if y < -0.075 and 0.036 < z < 0.062:
+            brow = math.exp(-((abs(x) - 0.032) ** 2) / 0.0011 - ((z - 0.046) ** 2) / 0.00025)
+            y -= 0.004 * brow
+        if y < -0.070 and -0.075 < z < -0.025:
+            mouth_plane = math.exp(-(x ** 2) / 0.0014 - ((z + 0.048) ** 2) / 0.0009)
+            y += 0.004 * mouth_plane
         return Vector((x, y, z))
 
     bm_add_ellipsoid(
         head_bm,
-        (0.0, 0.004, 0.145),
-        (0.154, 0.166, 0.178),
-        u_segs=14,
-        v_segs=10,
+        (0.0, 0.004, 0.128),
+        (0.094, 0.106, 0.128),
+        u_segs=18,
+        v_segs=12,
         mat_index=0,
         deform_fn=sculpt_head,
     )
 
     nose_pts = [
-        Vector((0.0, -0.156, 0.160)),
-        Vector((0.0, -0.171, 0.131)),
-        Vector((0.0, -0.163, 0.121)),
+        Vector((0.0, -0.098, 0.152)),
+        Vector((0.0, -0.111, 0.126)),
+        Vector((0.0, -0.114, 0.113)),
+        Vector((0.0, -0.103, 0.107)),
     ]
-    bm_add_tube(head_bm, nose_pts, [0.007, 0.010, 0.008], segments=6, mat_index=0, profile_scale=(0.82, 1.05))
+    bm_add_tube(head_bm, nose_pts, [0.0052, 0.0068, 0.0076, 0.0054], segments=6, mat_index=0, profile_scale=(0.82, 1.05))
 
     for sx in (-1.0, 1.0):
-        ear_rot = Matrix.Rotation(math.radians(sx * -14.0), 3, "Z") @ Matrix.Rotation(
-            math.radians(sx * 10.0), 3, "Y"
+        ear_rot = Matrix.Rotation(math.radians(sx * -12.0), 3, "Z") @ Matrix.Rotation(
+            math.radians(sx * 8.0), 3, "Y"
         )
         bm_add_ellipsoid(
             head_bm,
-            (sx * 0.154, 0.008, 0.132),
-            (0.020, 0.030, 0.042),
+            (sx * 0.094, 0.008, 0.126),
+            (0.013, 0.020, 0.032),
             u_segs=8,
             v_segs=6,
             mat_index=0,
@@ -731,8 +737,8 @@ def build_player(root_offset=(0.0, 0.0, 0.0)):
         )
         bm_add_ellipsoid(
             head_bm,
-            (sx * 0.159, 0.001, 0.130),
-            (0.009, 0.015, 0.022),
+            (sx * 0.097, 0.003, 0.125),
+            (0.006, 0.010, 0.017),
             u_segs=6,
             v_segs=4,
             mat_index=1,
@@ -740,117 +746,117 @@ def build_player(root_offset=(0.0, 0.0, 0.0)):
         )
 
     for sx in (-1.0, 1.0):
-        eye_rot = Matrix.Rotation(math.radians(sx * 16.0), 3, "Z")
+        eye_rot = Matrix.Rotation(math.radians(sx * 14.0), 3, "Z")
         bm_add_ellipsoid(
             head_bm,
-            (sx * 0.052, -0.150, 0.158),
-            (0.020, 0.013, 0.017),
-            u_segs=8,
+            (sx * 0.034, -0.095, 0.144),
+            (0.0125, 0.0085, 0.0105),
+            u_segs=10,
             v_segs=6,
             mat_index=2,
             rot_matrix=eye_rot,
         )
         bm_add_ellipsoid(
             head_bm,
-            (sx * 0.052 + 0.006, -0.162, 0.164),
-            (0.0048, 0.004, 0.0052),
+            (sx * 0.034 + 0.004, -0.1025, 0.148),
+            (0.0030, 0.0025, 0.0032),
             u_segs=6,
             v_segs=4,
             mat_index=3,
         )
         brow_pts = [
-            Vector((sx * 0.026, -0.157, 0.192)),
-            Vector((sx * 0.054, -0.156, 0.197)),
-            Vector((sx * 0.084, -0.142, 0.188)),
+            Vector((sx * 0.016, -0.101, 0.166)),
+            Vector((sx * 0.036, -0.099, 0.169)),
+            Vector((sx * 0.056, -0.090, 0.163)),
         ]
-        bm_add_tube(head_bm, brow_pts, [0.0060, 0.0072, 0.0048], segments=5, mat_index=4)
+        bm_add_tube(head_bm, brow_pts, [0.0034, 0.0044, 0.0028], segments=5, mat_index=4, profile_scale=(1.0, 0.7))
 
     def sculpt_hair_cap(p):
         x, y, z = p.x, p.y, p.z
-        if z < 0.06 and y < -0.02:
-            z = max(z, 0.06 + (-y) * 0.55)
-        if z > 0.24:
-            z += 0.036 * math.exp(-((x - 0.01) ** 2 + (y - 0.01) ** 2) / 0.026)
-        if y > 0.04 and z < 0.12:
-            y += 0.014 * math.exp(-((z - 0.07) ** 2) / 0.008)
+        if z < 0.085 and y < -0.01:
+            z = max(z, 0.085 + (-y) * 0.65)
+        if z > 0.21:
+            crown_lift = 0.022 * math.exp(-((x - 0.018) ** 2 + (y + 0.005) ** 2) / 0.009)
+            z += crown_lift
+        if y > 0.03 and z < 0.12:
+            y += 0.006 * math.exp(-((z - 0.08) ** 2) / 0.004)
         return Vector((x, y, z))
 
     hair_cap_rings = []
-    for i in range(6):
-        t = i / 5.0
-        phi = math.radians(-16.0 + 106.0 * t)
+    for i in range(7):
+        t = i / 6.0
+        phi = math.radians(-18.0 + 108.0 * t)
         ring = []
-        for j in range(12):
-            theta = 2.0 * math.pi * j / 12
-            x = math.cos(phi) * math.cos(theta) * 0.174
-            y = math.cos(phi) * math.sin(theta) * 0.180 + 0.014
-            z = math.sin(phi) * 0.186 + 0.172
-            if y < -0.05:
-                cut_lift = (-y - 0.05) * 0.72
-                z = max(z, 0.205 + cut_lift)
-            if y > 0.03 and i <= 1:
-                z -= 0.062 * (1.0 - t * 3.0) * (y / 0.18)
+        for j in range(16):
+            theta = 2.0 * math.pi * j / 16
+            x = math.cos(phi) * math.cos(theta) * 0.104
+            y = math.cos(phi) * math.sin(theta) * 0.114 + 0.010
+            z = math.sin(phi) * 0.132 + 0.140
+            if y < -0.028:
+                cut_lift = (-y - 0.028) * 0.72
+                z = max(z, 0.184 + cut_lift)
+            if y > 0.025 and i <= 1:
+                z -= 0.036 * (1.0 - t * 3.0) * (y / 0.115)
             ring.append(sculpt_hair_cap(Vector((x, y, z))))
         hair_cap_rings.append(ring)
     bm_add_loft(head_bm, hair_cap_rings, cap_start=True, cap_end=True, mat_index=4)
 
-    bang_specs = [
-        (-0.115, 0.07, -0.145, 0.05, -0.132, 0.01, 0.032),
-        (-0.070, 0.09, -0.092, 0.08, -0.078, 0.035, 0.036),
-        (-0.020, 0.10, -0.024, 0.09, 0.008, 0.052, 0.040),
-        (0.032, 0.10, 0.054, 0.09, 0.082, 0.046, 0.038),
-        (0.082, 0.08, 0.114, 0.07, 0.130, 0.025, 0.034),
+    swept_locks = [
+        [
+            Vector((-0.044, 0.015, 0.258)),
+            Vector((-0.012, -0.048, 0.268)),
+            Vector((0.038, -0.088, 0.242)),
+            Vector((0.080, -0.072, 0.194)),
+        ],
+        [
+            Vector((-0.036, 0.035, 0.262)),
+            Vector((0.012, -0.025, 0.274)),
+            Vector((0.062, -0.062, 0.246)),
+            Vector((0.094, -0.042, 0.186)),
+        ],
+        [
+            Vector((-0.020, 0.056, 0.258)),
+            Vector((0.032, 0.008, 0.268)),
+            Vector((0.082, -0.024, 0.232)),
+            Vector((0.100, -0.012, 0.168)),
+        ],
+        [
+            Vector((-0.046, -0.015, 0.250)),
+            Vector((-0.068, -0.068, 0.228)),
+            Vector((-0.086, -0.068, 0.186)),
+            Vector((-0.094, -0.042, 0.152)),
+        ],
+        [
+            Vector((-0.056, 0.025, 0.246)),
+            Vector((-0.088, -0.015, 0.222)),
+            Vector((-0.100, -0.024, 0.172)),
+            Vector((-0.096, -0.012, 0.136)),
+        ],
+        [
+            Vector((-0.015, -0.052, 0.254)),
+            Vector((0.016, -0.096, 0.230)),
+            Vector((0.048, -0.102, 0.200)),
+            Vector((0.066, -0.088, 0.182)),
+        ],
     ]
-    for x0, z_top_off, x1, z_mid_off, x2, z_tip, rad in bang_specs:
-        pts = [
-            Vector((x0 * 0.65, -0.01, 0.326 + z_top_off * 0.18)),
-            Vector((x0 * 0.95, -0.112, 0.282 + z_mid_off * 0.22)),
-            Vector((x1, -0.166, 0.230 + z_tip * 0.28)),
-            Vector((x2, -0.162, 0.194 + z_tip * 0.35)),
-        ]
-        bm_add_tube(
-            head_bm,
-            pts,
-            [rad * 0.72, rad, rad * 0.76, rad * 0.24],
-            segments=6,
-            mat_index=4,
-            profile_scale=(1.30, 0.56),
-        )
-
-    crown_sweeps = [
-        (-0.082, 0.045, 0.325, -0.018, -0.055, 0.358, 0.044),
-        (0.002, 0.038, 0.330, 0.072, -0.042, 0.362, 0.048),
-        (0.075, 0.048, 0.315, 0.128, -0.006, 0.338, 0.038),
+    lock_radii = [
+        [0.020, 0.028, 0.022, 0.010],
+        [0.022, 0.029, 0.024, 0.011],
+        [0.020, 0.026, 0.022, 0.010],
+        [0.018, 0.022, 0.018, 0.009],
+        [0.017, 0.020, 0.016, 0.008],
+        [0.016, 0.022, 0.016, 0.008],
     ]
-    for x0, y0, z0, x1, y1, z1, rad in crown_sweeps:
-        pts = [
-            Vector((x0, y0, z0 - 0.020)),
-            Vector(((x0 + x1) * 0.45, (y0 + y1) * 0.5 - 0.008, (z0 + z1) * 0.5 + 0.022)),
-            Vector((x1, y1, z1 - 0.010)),
-        ]
-        bm_add_tube(
-            head_bm,
-            pts,
-            [rad, rad * 0.86, rad * 0.40],
-            segments=6,
-            mat_index=4,
-            profile_scale=(1.32, 0.68),
-        )
+    for pts, rads in zip(swept_locks, lock_radii):
+        bm_add_tube(head_bm, pts, rads, segments=6, mat_index=4, profile_scale=(1.45, 0.52))
 
     for sx in (-1.0, 1.0):
-        side_pts = [
-            Vector((sx * 0.156, 0.020, 0.225)),
-            Vector((sx * 0.166, -0.024, 0.162)),
-            Vector((sx * 0.154, -0.055, 0.105)),
+        taper_pts = [
+            Vector((sx * 0.096, 0.018, 0.182)),
+            Vector((sx * 0.098, -0.006, 0.148)),
+            Vector((sx * 0.092, -0.016, 0.118)),
         ]
-        bm_add_tube(
-            head_bm,
-            side_pts,
-            [0.032, 0.026, 0.012],
-            segments=6,
-            mat_index=4,
-            profile_scale=(0.62, 1.22),
-        )
+        bm_add_tube(head_bm, taper_pts, [0.016, 0.012, 0.006], segments=5, mat_index=4, profile_scale=(0.55, 1.25))
 
     finalize_mesh(
         "Head",
@@ -862,50 +868,53 @@ def build_player(root_offset=(0.0, 0.0, 0.0)):
 
     mouth_bm = bmesh.new()
     mouth_pts = [
-        Vector((-0.025, 0.002, 0.004)),
-        Vector((-0.009, -0.002, -0.001)),
-        Vector((0.009, -0.002, -0.001)),
-        Vector((0.025, 0.002, 0.004)),
+        Vector((-0.017, 0.002, 0.002)),
+        Vector((-0.006, -0.001, -0.0005)),
+        Vector((0.006, -0.001, -0.0005)),
+        Vector((0.017, 0.002, 0.002)),
     ]
-    bm_add_tube(mouth_bm, mouth_pts, [0.0032, 0.0042, 0.0042, 0.0032], segments=6, mat_index=0)
+    bm_add_tube(mouth_bm, mouth_pts, [0.0022, 0.0028, 0.0028, 0.0022], segments=5, mat_index=0)
     finalize_mesh(
         "Mouth",
         mouth_bm,
         [mouth_mat],
         parent=head_pivot,
-        location=(0.0, -0.154, 0.072),
+        location=(0.0, -0.098, 0.068),
         subsurf=1,
     )
 
     for side_name, sx in (("Left", -1.0), ("Right", 1.0)):
-        arm_pivot = make_empty(f"{side_name}ArmPivot", (sx * 0.228, 0.0, 1.148), parent=body_pivot)
+        arm_pivot = make_empty(f"{side_name}ArmPivot", (sx * 0.194, 0.004, 1.266), parent=body_pivot)
         arm_bm = bmesh.new()
         sleeve_pts = [
-            Vector((sx * -0.058, 0.004, -0.010)),
-            Vector((sx * -0.008, 0.002, -0.036)),
-            Vector((sx * 0.022, -0.004, -0.165)),
-            Vector((sx * 0.032, -0.022, -0.320)),
-            Vector((sx * 0.034, -0.032, -0.418)),
+            Vector((sx * -0.038, 0.002, -0.008)),
+            Vector((sx * -0.002, 0.002, -0.026)),
+            Vector((sx * 0.014, 0.003, -0.145)),
+            Vector((sx * 0.020, -0.012, -0.270)),
+            Vector((sx * 0.022, -0.034, -0.425)),
         ]
-        sleeve_radii = [0.060, 0.058, 0.051, 0.044, 0.037]
-        bm_add_tube(arm_bm, sleeve_pts, sleeve_radii, segments=8, mat_index=0)
+        sleeve_radii = [0.050, 0.048, 0.042, 0.036, 0.031]
+        bm_add_tube(arm_bm, sleeve_pts, sleeve_radii, segments=10, mat_index=0)
 
         cuff_pts = [
-            Vector((sx * 0.034, -0.032, -0.410)),
-            Vector((sx * 0.034, -0.034, -0.436)),
-            Vector((sx * 0.034, -0.035, -0.456)),
+            Vector((sx * 0.022, -0.034, -0.418)),
+            Vector((sx * 0.022, -0.038, -0.448)),
+            Vector((sx * 0.022, -0.040, -0.470)),
         ]
-        bm_add_tube(arm_bm, cuff_pts, [0.039, 0.037, 0.033], segments=8, mat_index=0)
+        bm_add_tube(arm_bm, cuff_pts, [0.033, 0.032, 0.027], segments=10, mat_index=0)
 
-        hx, hy, hz = sx * 0.034, -0.037, -0.490
-        bm_add_ellipsoid(arm_bm, (hx, hy, hz), (0.031, 0.036, 0.042), u_segs=7, v_segs=5, mat_index=1)
-        bm_add_ellipsoid(arm_bm, (hx, hy - 0.008, hz - 0.024), (0.025, 0.028, 0.026), u_segs=6, v_segs=5, mat_index=1)
+        bm_add_cylinder(arm_bm, (sx * 0.022, -0.040, -0.478), 0.021, 0.023, 0.030, segments=8, mat_index=1)
+
+        hx, hy, hz = sx * 0.021, -0.042, -0.514
+        hand_rot = Matrix.Rotation(math.radians(sx * -8.0), 3, "Y") @ Matrix.Rotation(math.radians(6.0), 3, "X")
+        bm_add_ellipsoid(arm_bm, (hx, hy, hz), (0.016, 0.029, 0.038), u_segs=8, v_segs=6, mat_index=1, rot_matrix=hand_rot)
+        bm_add_ellipsoid(arm_bm, (hx - sx * 0.004, hy - 0.006, hz - 0.038), (0.013, 0.024, 0.032), u_segs=8, v_segs=6, mat_index=1, rot_matrix=hand_rot)
         thumb_pts = [
-            Vector((hx - sx * 0.014, hy - 0.018, hz + 0.008)),
-            Vector((hx - sx * 0.028, hy - 0.032, hz - 0.012)),
-            Vector((hx - sx * 0.025, hy - 0.036, hz - 0.028)),
+            Vector((hx - sx * 0.008, hy - 0.020, hz + 0.006)),
+            Vector((hx - sx * 0.016, hy - 0.036, hz - 0.012)),
+            Vector((hx - sx * 0.014, hy - 0.040, hz - 0.028)),
         ]
-        bm_add_tube(arm_bm, thumb_pts, [0.012, 0.011, 0.008], segments=5, mat_index=1)
+        bm_add_tube(arm_bm, thumb_pts, [0.009, 0.008, 0.006], segments=5, mat_index=1)
 
         finalize_mesh(
             f"{side_name}Arm",
@@ -916,54 +925,55 @@ def build_player(root_offset=(0.0, 0.0, 0.0)):
         )
 
     for side_name, sx in (("Left", -1.0), ("Right", 1.0)):
-        leg_pivot = make_empty(f"{side_name}LegPivot", (sx * 0.095, 0.0, 0.72), parent=body_pivot)
+        leg_pivot = make_empty(f"{side_name}LegPivot", (sx * 0.082, 0.0, 0.820), parent=body_pivot)
         leg_bm = bmesh.new()
 
         trouser_pts = [
-            Vector((0.0, 0.0, 0.02)),
-            Vector((0.0, 0.0, -0.14)),
-            Vector((0.0, -0.008, -0.34)),
-            Vector((0.0, -0.002, -0.575)),
+            Vector((0.0, 0.002, 0.020)),
+            Vector((0.0, 0.000, -0.180)),
+            Vector((0.0, -0.008, -0.385)),
+            Vector((0.0, 0.000, -0.560)),
+            Vector((0.0, 0.002, -0.688)),
         ]
-        bm_add_tube(leg_bm, trouser_pts, [0.078, 0.072, 0.060, 0.050], segments=8, mat_index=0)
+        bm_add_tube(leg_bm, trouser_pts, [0.070, 0.062, 0.052, 0.045, 0.039], segments=10, mat_index=0, profile_scale=(0.94, 1.06))
 
         cuff_pts = [
-            Vector((0.0, -0.002, -0.564)),
-            Vector((0.0, -0.002, -0.592)),
-            Vector((0.0, -0.002, -0.608)),
+            Vector((0.0, 0.002, -0.680)),
+            Vector((0.0, 0.002, -0.706)),
+            Vector((0.0, 0.002, -0.720)),
         ]
-        bm_add_tube(leg_bm, cuff_pts, [0.053, 0.054, 0.049], segments=8, mat_index=1)
-        bm_add_cylinder(leg_bm, (0.0, -0.002, -0.625), 0.040, 0.042, 0.044, segments=8, mat_index=2)
+        bm_add_tube(leg_bm, cuff_pts, [0.042, 0.043, 0.039], segments=10, mat_index=1)
+        bm_add_cylinder(leg_bm, (0.0, 0.002, -0.736), 0.032, 0.034, 0.042, segments=8, mat_index=2)
 
         sole_levels = [
-            (-0.720, 0.066, 0.132, -0.042, 0.74),
-            (-0.708, 0.070, 0.140, -0.044, 0.74),
-            (-0.686, 0.071, 0.141, -0.044, 0.76),
-            (-0.674, 0.067, 0.134, -0.042, 0.78),
+            (-0.820, 0.046, 0.114, -0.040, 0.72),
+            (-0.808, 0.049, 0.119, -0.042, 0.72),
+            (-0.790, 0.049, 0.119, -0.042, 0.74),
+            (-0.782, 0.046, 0.113, -0.040, 0.76),
         ]
         sole_rings = []
         for z, rx, ry, yc, pwr in sole_levels:
             ring = []
-            for j in range(10):
-                a = 2.0 * math.pi * j / 10
+            for j in range(12):
+                a = 2.0 * math.pi * j / 12
                 x, y = squircle_point(a, rx, ry, pwr)
-                if y > 0.02:
-                    x *= 0.88
+                if y > 0.015:
+                    x *= 0.86
                 ring.append(Vector((x, y + yc, z)))
             sole_rings.append(ring)
         bm_add_loft(leg_bm, sole_rings, cap_start=True, cap_end=True, mat_index=5)
 
         upper_levels = [
-            (-0.678, 0.064, 0.124, -0.034, 0.78),
-            (-0.652, 0.062, 0.114, -0.028, 0.80),
-            (-0.626, 0.055, 0.086, -0.012, 0.84),
-            (-0.610, 0.050, 0.064, 0.000, 0.88),
+            (-0.785, 0.045, 0.108, -0.034, 0.76),
+            (-0.762, 0.043, 0.096, -0.026, 0.78),
+            (-0.740, 0.039, 0.068, -0.010, 0.84),
+            (-0.728, 0.036, 0.052, 0.002, 0.88),
         ]
         upper_rings = []
         for z, rx, ry, yc, pwr in upper_levels:
             ring = []
-            for j in range(10):
-                a = 2.0 * math.pi * j / 10
+            for j in range(12):
+                a = 2.0 * math.pi * j / 12
                 x, y = squircle_point(a, rx, ry, pwr)
                 ring.append(Vector((x, y + yc, z)))
             upper_rings.append(ring)
@@ -971,25 +981,27 @@ def build_player(root_offset=(0.0, 0.0, 0.0)):
 
         bm_add_ellipsoid(
             leg_bm,
-            (0.0, -0.132, -0.665),
-            (0.054, 0.048, 0.028),
+            (0.0, -0.112, -0.774),
+            (0.039, 0.044, 0.020),
             u_segs=8,
             v_segs=6,
-            mat_index=5,
+            mat_index=3,
         )
+
+        bm_add_box(leg_bm, (0.0, 0.056, -0.754), (0.042, 0.018, 0.044), mat_index=4, bevel=0.005, bevel_segs=1)
 
         bm_add_ellipsoid(
             leg_bm,
-            (0.0, -0.046, -0.614),
-            (0.038, 0.024, 0.030),
+            (0.0, -0.038, -0.734),
+            (0.027, 0.018, 0.022),
             u_segs=6,
             v_segs=5,
             mat_index=4,
-            rot_matrix=Matrix.Rotation(math.radians(24.0), 3, "X"),
+            rot_matrix=Matrix.Rotation(math.radians(26.0), 3, "X"),
         )
 
-        for lz, ly in ((-0.634, -0.082), (-0.646, -0.102), (-0.656, -0.120)):
-            bm_add_box(leg_bm, (0.0, ly, lz), (0.050, 0.010, 0.007), mat_index=5)
+        for lz, ly in ((-0.748, -0.064), (-0.758, -0.080), (-0.766, -0.096)):
+            bm_add_box(leg_bm, (0.0, ly, lz), (0.036, 0.008, 0.005), mat_index=5)
 
         finalize_mesh(
             f"{side_name}Leg",
@@ -1724,6 +1736,8 @@ def render_studio_preview(output_path):
 
 
 def main():
+    args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    only_player = "--player-only" in args
     models = [
         (build_player, "player.glb"),
         (build_agent_claude, "agent-claude.glb"),
@@ -1731,11 +1745,14 @@ def main():
         (build_agent_gemini, "agent-gemini.glb"),
         (build_agent_generic, "agent-generic.glb"),
     ]
+    if only_player:
+        models = [models[0]]
     for builder_fn, filename in models:
         path = export_model(builder_fn, filename)
         print(f"EXPORTED {path} ({os.path.getsize(path)} bytes)")
-    render_studio_preview(PREVIEW_PATH)
-    print(f"RENDERED {PREVIEW_PATH}")
+    if not only_player:
+        render_studio_preview(PREVIEW_PATH)
+        print(f"RENDERED {PREVIEW_PATH}")
 
 
 if __name__ == "__main__":

@@ -16,9 +16,10 @@ import {
   clampToWalkableOffice,
   getSeatHeight,
   isPointWalkable,
+  pickAvailableSeatSlot,
   resolveCircleCollisions,
 } from "../lib/collisions.ts";
-import { createFurnitureMesh } from "../lib/furniture3d.ts";
+import { applyFurnitureLightState, createFurnitureMesh } from "../lib/furniture3d.ts";
 import {
   cloneModel,
   disposeObjectSafe,
@@ -52,6 +53,19 @@ export interface SmokePuffEvent {
   readonly intensity: number;
 }
 
+export interface FurnitureInteractionEvent {
+  readonly id: number;
+  readonly furnitureId: string;
+  readonly kind: FurnitureKind;
+  readonly actorId: string;
+  readonly actorName: string;
+  readonly reels?: readonly string[];
+  readonly outcome: "jackpot" | "win" | "lose" | "toggle_on" | "toggle_off" | "effect";
+  readonly label: string;
+  readonly lit?: boolean;
+  readonly timestamp: number;
+}
+
 export interface OfficeScene3DProps {
   readonly layout: OfficeLayout;
   readonly layoutKey: string;
@@ -64,12 +78,12 @@ export interface OfficeScene3DProps {
   readonly walkTarget: { x: number; y: number } | null;
   readonly smokePuffs: readonly SmokePuffEvent[];
   readonly furniture: readonly PlacedFurniture[];
+  readonly furnitureInteractions: readonly FurnitureInteractionEvent[];
   readonly buildMode: boolean;
   readonly buildTool: FurnitureKind | "delete";
-  readonly buildRotation: number;
-  readonly onRotateBuild: () => void;
   readonly onPlaceFurniture: (kind: FurnitureKind, x: number, y: number, rotation: number) => void;
   readonly onRemoveFurniture: (id: string) => void;
+  readonly onInteractFurniture: (furnitureId: string) => void;
   readonly onClearWalkTarget: () => void;
   readonly onMoveSelf: (x: number, y: number, facing: Facing) => void;
   readonly onSitSelf: (
@@ -77,6 +91,7 @@ export interface OfficeScene3DProps {
     x: number,
     y: number,
     rotation: number | null,
+    seatSlot?: number | null,
   ) => void;
   readonly onSmokeState: (inhaling: boolean, intensity?: number) => void;
   readonly onEnterConnectTile: () => void;
@@ -168,6 +183,26 @@ interface LabelRenderState {
   y: number;
 }
 
+interface ActiveFurnitureFx {
+  readonly id: number;
+  readonly furnitureId: string;
+  readonly kind: FurnitureKind;
+  readonly outcome: FurnitureInteractionEvent["outcome"];
+  readonly reels: readonly string[];
+  readonly label: string;
+  readonly el: HTMLDivElement;
+  readonly reelEls: readonly HTMLSpanElement[];
+  readonly labelEl: HTMLDivElement | null;
+  age: number;
+  readonly duration: number;
+  nextTickAt: number;
+  tickStep: number;
+  revealedReels: number;
+  resultTriggered: boolean;
+  lastSteamAt: number;
+}
+
+const SLOT_SYMBOLS = ["🍒", "🍋", "🔔", "⭐", "💎", "7️⃣"] as const;
 const SHARED_SMOKE_GEO = new THREE.SphereGeometry(0.18, 7, 7);
 const SHARED_RING_GEO = new THREE.TorusGeometry(0.22, 0.042, 7, 18);
 const SHARED_SHOUT_GEO = new THREE.RingGeometry(0.11, 0.16, 14, 1, -0.8, 1.6);
@@ -389,6 +424,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const playerLabelElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const labelStateMapRef = useRef<WeakMap<HTMLDivElement, LabelRenderState>>(new WeakMap());
   const ghostRef = useRef<THREE.Group | null>(null);
+  const ghostCompassRef = useRef<THREE.Object3D | null>(null);
+  const ghostAnchorRef = useRef<{ x: number; z: number } | null>(null);
+  const ghostRotationRef = useRef(0);
+  const activeFxRef = useRef<ActiveFurnitureFx[]>([]);
+  const handledInteractionsRef = useRef(new Set<number>());
+  const lastShadowSunUpdateRef = useRef(0);
   const hoveredDeleteIdRef = useRef<string | null>(null);
   const savedEmissivesRef = useRef<SavedEmissive[]>([]);
   const particlesRef = useRef<Particle[]>([]);
@@ -1010,6 +1051,48 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     collidersRef.current = buildOfficeColliders(activeLayout, props.furniture);
   }, [props.layoutKey, props.furniture]);
 
+  const spawnInteractionBurst = (
+    worldX: number,
+    worldY: number,
+    worldZ: number,
+    count: number,
+    colors: readonly number[],
+    smokeLike = false,
+  ) => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    for (let i = 0; i < count; i += 1) {
+      if (particlesRef.current.length > 140) break;
+      const colorHex = colors[i % colors.length] ?? 0xfef08a;
+      const mat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: smokeLike ? 0.45 : 0.92,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(smokeLike ? SHARED_SMOKE_GEO : SHARED_SPARK_GEO, mat);
+      mesh.scale.setScalar(smokeLike ? 0.42 + Math.random() * 0.25 : 0.72 + Math.random() * 0.45);
+      mesh.position.set(
+        worldX + (Math.random() - 0.5) * 0.55,
+        worldY + Math.random() * 0.25,
+        worldZ + (Math.random() - 0.5) * 0.55,
+      );
+      scene.add(mesh);
+      particlesRef.current.push({
+        mesh,
+        mat,
+        vx: (Math.random() - 0.5) * (smokeLike ? 0.36 : 1.7),
+        vy: smokeLike ? 0.85 + Math.random() * 0.55 : 1.3 + Math.random() * 1.2,
+        vz: (Math.random() - 0.5) * (smokeLike ? 0.36 : 1.7),
+        grow: smokeLike ? 1.55 : -0.42,
+        spin: smokeLike ? 0.5 : 5.2,
+        age: 0,
+        maxAge: smokeLike ? 1.15 + Math.random() * 0.35 : 0.6 + Math.random() * 0.35,
+        initialOpacity: mat.opacity,
+      });
+    }
+  };
+
   useEffect(() => {
     for (const puff of props.smokePuffs) {
       if (handledPuffsRef.current.has(puff.id)) continue;
@@ -1017,6 +1100,123 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       spawnSmokeCloud(toWorldX(puff.x), toWorldZ(puff.y), puff.intensity);
     }
   }, [props.smokePuffs]);
+
+  useEffect(() => {
+    const layer = labelLayerRef.current;
+    if (!layer) return;
+    const { furniture, soundEngine } = propsRef.current;
+    for (const ev of props.furnitureInteractions) {
+      if (handledInteractionsRef.current.has(ev.id)) continue;
+      handledInteractionsRef.current.add(ev.id);
+      const item = furniture.find((f) => f.id === ev.furnitureId);
+      if (!item) continue;
+
+      activeFxRef.current = activeFxRef.current.filter((existing) => {
+        if (existing.furnitureId === ev.furnitureId) {
+          existing.el.remove();
+          return false;
+        }
+        return true;
+      });
+
+      const wx = toWorldX(item.x);
+      const wz = toWorldZ(item.y);
+      soundEngine.unlock();
+
+      if (ev.kind === "slot_machine") {
+        soundEngine.playSlotSpinStart();
+        const card = document.createElement("div");
+        card.className = "world-casino-card";
+        const reelsRow = document.createElement("div");
+        reelsRow.className = "world-casino-reels";
+        const reelEls: HTMLSpanElement[] = [];
+        for (let r = 0; r < 3; r += 1) {
+          const span = document.createElement("span");
+          span.className = "world-casino-reel";
+          span.textContent = SLOT_SYMBOLS[(ev.id + r * 2) % SLOT_SYMBOLS.length]!;
+          reelsRow.appendChild(span);
+          reelEls.push(span);
+        }
+        const labelEl = document.createElement("div");
+        labelEl.className = "world-casino-label";
+        labelEl.textContent = "SPINNING...";
+        card.append(reelsRow, labelEl);
+        layer.appendChild(card);
+
+        activeFxRef.current.push({
+          id: ev.id,
+          furnitureId: ev.furnitureId,
+          kind: ev.kind,
+          outcome: ev.outcome,
+          reels: ev.reels && ev.reels.length === 3 ? ev.reels : ["🍒", "🍋", "🔔"],
+          label: ev.label,
+          el: card,
+          reelEls,
+          labelEl,
+          age: 0,
+          duration: 3.45,
+          nextTickAt: 0.08,
+          tickStep: 0,
+          revealedReels: 0,
+          resultTriggered: false,
+          lastSteamAt: 0,
+        });
+      } else {
+        if (ev.kind === "espresso_bar") {
+          soundEngine.playEspressoSteam();
+          spawnInteractionBurst(wx, 1.12, wz, 8, [0xf8fafc, 0xe2e8f0], true);
+        } else if (ev.kind === "coffee_table" || ev.kind === "meeting_table") {
+          soundEngine.playPaperRustle();
+          spawnInteractionBurst(wx, 0.72, wz, 7, [0xf8fafc, 0xfef3c7]);
+        } else if (ev.kind === "bookshelf") {
+          soundEngine.playBookFlip();
+          spawnInteractionBurst(wx, 1.35, wz, 6, [0xfef3c7, 0xfde68a]);
+        } else if (ev.kind === "plant") {
+          soundEngine.playPlantRustle();
+          spawnInteractionBurst(wx, 1.15, wz, 8, [0x4ade80, 0x22c55e, 0x86efac]);
+        } else if (ev.kind === "floor_lamp" || ev.kind === "table_lamp" || ev.kind === "neon_sign") {
+          soundEngine.playLampSwitch(ev.lit ?? true);
+          if (ev.lit ?? true) {
+            spawnInteractionBurst(wx, 1.45, wz, 6, [0xfef08a, 0x38bdf8]);
+          }
+        } else if (ev.kind === "whiteboard") {
+          soundEngine.playWhiteboardDraw();
+          spawnInteractionBurst(wx, 1.35, wz, 8, [0x38bdf8, 0xf472b6, 0xa78bfa]);
+        } else if (ev.kind === "arcade") {
+          soundEngine.playArcadeCoin();
+          spawnInteractionBurst(wx, 1.45, wz, 11, [0x38bdf8, 0xc084fc, 0xfacc15]);
+        } else if (ev.kind === "jukebox") {
+          soundEngine.playVinylToggle(ev.lit ?? true);
+          if (ev.lit ?? true) {
+            spawnInteractionBurst(wx, 1.1, wz, 9, [0xf59e0b, 0xfde047, 0x38bdf8]);
+          }
+        }
+
+        const toast = document.createElement("div");
+        toast.className = "world-fx-toast";
+        toast.textContent = ev.label;
+        layer.appendChild(toast);
+        activeFxRef.current.push({
+          id: ev.id,
+          furnitureId: ev.furnitureId,
+          kind: ev.kind,
+          outcome: ev.outcome,
+          reels: [],
+          label: ev.label,
+          el: toast,
+          reelEls: [],
+          labelEl: null,
+          age: 0,
+          duration: 1.85,
+          nextTickAt: 99,
+          tickStep: 0,
+          revealedReels: 3,
+          resultTriggered: true,
+          lastSteamAt: 0,
+        });
+      }
+    }
+  }, [props.furnitureInteractions]);
 
   useEffect(() => {
     if (!props.walkTarget || !localPosRef.current) return;
@@ -1066,10 +1266,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const parkThresholdX = hallLeftX - 3.6;
 
     const justWentOffline = new Set<string>();
+    const justCameOnline = new Set<string>();
     for (const room of props.layout.rooms) {
       const wasOnline = prevRoomOnlineRef.current.get(room.id);
       if (wasOnline === true && !room.hostEnabled) {
         justWentOffline.add(room.id);
+      } else if (wasOnline === false && room.hostEnabled) {
+        justCameOnline.add(room.id);
       }
       prevRoomOnlineRef.current.set(room.id, room.hostEnabled);
       const rLight = world.roomLights.get(room.id);
@@ -1081,7 +1284,28 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     }
 
+    if (justCameOnline.size > 0) {
+      const keptDeparting: DepartingAgent[] = [];
+      for (const ag of departingAgentsRef.current) {
+        let matched = false;
+        for (const roomId of justCameOnline) {
+          if (ag.roomId.startsWith(`offline:${roomId}:`)) {
+            matched = true;
+            break;
+          }
+        }
+        if (matched) {
+          scene.remove(ag.mesh);
+          disposeObjectSafe(ag.mesh);
+        } else {
+          keptDeparting.push(ag);
+        }
+      }
+      departingAgentsRef.current = keptDeparting;
+    }
+
     const departIdxByRoom = new Map<string, number>();
+    let playedReturnTeleport = false;
     for (const rig of world.agentRigs) {
       const room = rig.roomId ? roomById.get(rig.roomId) ?? null : null;
       const nextOffline = room ? !room.hostEnabled : false;
@@ -1092,7 +1316,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (offlineChanged) {
         rig.offline = nextOffline;
         rig.root.visible = !nextOffline;
-        if (nextOffline && room && justWentOffline.has(room.id)) {
+        if (!nextOffline && room && justCameOnline.has(room.id)) {
+          spawnTeleportFx(rig.worldX, rig.worldZ, 0x38bdf8);
+          if (!playedReturnTeleport) {
+            playedReturnTeleport = true;
+            propsRef.current.soundEngine.unlock();
+            propsRef.current.soundEngine.playTeleportSound();
+          }
+        } else if (nextOffline && room && justWentOffline.has(room.id)) {
           const idx = departIdxByRoom.get(room.id) ?? 0;
           departIdxByRoom.set(room.id, idx + 1);
           const doorOnBottom = room.doorRect.y > room.rect.y + room.rect.h / 2;
@@ -1225,9 +1456,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       scene.remove(ghostRef.current);
       disposeObjectSafe(ghostRef.current);
       ghostRef.current = null;
+      ghostCompassRef.current = null;
     }
+    ghostAnchorRef.current = null;
     if (props.buildMode && props.buildTool !== "delete") {
-      const ghost = createFurnitureMesh(props.buildTool);
+      const ghost = createFurnitureMesh(props.buildTool, false);
       ghost.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
           obj.castShadow = false;
@@ -1242,17 +1475,46 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           obj.material = new THREE.MeshBasicMaterial({
             color: 0xffffff,
             transparent: true,
-            opacity: 0.38,
+            opacity: 0.42,
             depthWrite: false,
           });
         }
       });
-      ghost.rotation.y = props.buildRotation;
+      const compassGroup = new THREE.Group();
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.68, 0.78, 32),
+        new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.78,
+          depthWrite: false,
+        }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.04;
+      const pointerTick = new THREE.Mesh(
+        new THREE.ConeGeometry(0.14, 0.34, 8),
+        new THREE.MeshBasicMaterial({
+          color: 0x7dd3fc,
+          transparent: true,
+          opacity: 0.9,
+          depthWrite: false,
+        }),
+      );
+      pointerTick.rotation.x = Math.PI / 2;
+      pointerTick.position.set(0, 0.05, 0.96);
+      compassGroup.add(ring, pointerTick);
+      compassGroup.visible = false;
+      ghost.add(compassGroup);
+      ghostCompassRef.current = compassGroup;
+
+      ghost.rotation.y = ghostRotationRef.current;
       ghost.visible = false;
       scene.add(ghost);
       ghostRef.current = ghost;
     }
-  }, [props.buildMode, props.buildTool, props.buildRotation]);
+  }, [props.buildMode, props.buildTool]);
 
   useEffect(() => {
     const syncAvatarsFromStore = () => {
@@ -1360,10 +1622,40 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const onKeyDown = (e: KeyboardEvent) => {
       if (isInputFocused(e.target)) return;
       propsRef.current.soundEngine.unlock();
-      if (e.code === "KeyR" && propsRef.current.buildMode) {
-        e.preventDefault();
-        propsRef.current.onRotateBuild();
+      if (
+        (e.code === "ShiftLeft" || e.code === "ShiftRight") &&
+        propsRef.current.buildMode &&
+        ghostCompassRef.current &&
+        ghostAnchorRef.current
+      ) {
+        ghostCompassRef.current.visible = true;
         return;
+      }
+      if (e.code === "KeyE" && !e.repeat && !propsRef.current.buildMode && localPosRef.current) {
+        const pos = localPosRef.current;
+        if (pos.sittingOnId) {
+          const sat = propsRef.current.furniture.find((f) => f.id === pos.sittingOnId);
+          if (sat && sat.kind === "meeting_table") {
+            e.preventDefault();
+            propsRef.current.onInteractFurniture(sat.id);
+            return;
+          }
+        }
+        let nearest: PlacedFurniture | null = null;
+        let nearestDist = 96;
+        for (const item of propsRef.current.furniture) {
+          if (SITTABLE_FURNITURE.has(item.kind) && item.kind !== "meeting_table") continue;
+          const d = Math.hypot(item.x - pos.x, item.y - pos.y);
+          if (d < nearestDist) {
+            nearestDist = d;
+            nearest = item;
+          }
+        }
+        if (nearest) {
+          e.preventDefault();
+          propsRef.current.onInteractFurniture(nearest.id);
+          return;
+        }
       }
       if (MOVE_CODES.has(e.code)) {
         e.preventDefault();
@@ -1373,7 +1665,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           localPosRef.current.sittingOnId = null;
           localPosRef.current.seatRotation = null;
           propsRef.current.soundEngine.playStandSound();
-          propsRef.current.onSitSelf(null, localPosRef.current.x, localPosRef.current.y, null);
+          propsRef.current.onSitSelf(null, localPosRef.current.x, localPosRef.current.y, null, null);
         }
         return;
       }
@@ -1387,6 +1679,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && ghostCompassRef.current) {
+        ghostCompassRef.current.visible = false;
+      }
       if (keysRef.current.delete(e.code) && localPosRef.current && !localPosRef.current.sittingOnId) {
         propsRef.current.onMoveSelf(
           Math.round(localPosRef.current.x),
@@ -1556,6 +1851,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       for (const room of activeLayout.rooms) {
         const r = room.rect;
         if (lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h) {
+          if (!room.hostEnabled) return false;
           if (room.unlocked) return true;
           if (room.ownerUserId) return room.ownerUserId === selfId;
           return selfName.length > 0 && room.ownerName.trim().toLowerCase() === selfName;
@@ -1579,18 +1875,51 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           return;
         }
         const target = pickFurnitureAtPointer(e.clientX, e.clientY);
-        if (target && SITTABLE_FURNITURE.has(target.kind) && localPosRef.current) {
-          localPosRef.current.x = target.x;
-          localPosRef.current.y = target.y;
-          localPosRef.current.vx = 0;
-          localPosRef.current.vy = 0;
-          localPosRef.current.sittingOnId = target.id;
-          localPosRef.current.seatRotation = target.rotation;
-          localPosRef.current.angle = target.rotation;
-          cameraFollowSelfRef.current = true;
-          propsRef.current.soundEngine.playSitSound();
-          propsRef.current.onSitSelf(target.id, target.x, target.y, target.rotation);
+        if (!target) return;
+        if (SITTABLE_FURNITURE.has(target.kind) && localPosRef.current) {
+          if (
+            target.kind === "meeting_table" &&
+            localPosRef.current.sittingOnId === target.id
+          ) {
+            propsRef.current.onInteractFurniture(target.id);
+            return;
+          }
+          const hit = screenToGround(e.clientX, e.clientY);
+          const clickLX = hit ? toLayoutX(hit.x) : target.x;
+          const clickLY = hit ? toLayoutY(hit.z) : target.y;
+          const occupied = new Set<number>();
+          for (const av of propsRef.current.avatarStore.values()) {
+            if (
+              av.id !== propsRef.current.selfId &&
+              av.sittingOnId === target.id &&
+              av.seatSlot !== null &&
+              av.seatSlot !== undefined
+            ) {
+              occupied.add(av.seatSlot);
+            }
+          }
+          const placement = pickAvailableSeatSlot(target, clickLX, clickLY, occupied);
+          if (placement) {
+            localPosRef.current.x = placement.x;
+            localPosRef.current.y = placement.y;
+            localPosRef.current.vx = 0;
+            localPosRef.current.vy = 0;
+            localPosRef.current.sittingOnId = target.id;
+            localPosRef.current.seatRotation = placement.rotation;
+            localPosRef.current.angle = placement.rotation;
+            cameraFollowSelfRef.current = true;
+            propsRef.current.soundEngine.playSitSound();
+            propsRef.current.onSitSelf(
+              target.id,
+              Math.round(placement.x),
+              Math.round(placement.y),
+              placement.rotation,
+              placement.slot,
+            );
+          }
+          return;
         }
+        propsRef.current.onInteractFurniture(target.id);
         return;
       }
       if (e.button !== 0) return;
@@ -1606,10 +1935,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             propsRef.current.onRemoveFurniture(target.id);
           }
         } else {
-          const hit = screenToGround(e.clientX, e.clientY);
-          if (!hit) return;
-          const lx = toLayoutX(hit.x);
-          const ly = toLayoutY(hit.z);
+          const anchor = ghostAnchorRef.current;
+          const hit = anchor ? null : screenToGround(e.clientX, e.clientY);
+          const worldX = anchor ? anchor.x : hit ? hit.x : null;
+          const worldZ = anchor ? anchor.z : hit ? hit.z : null;
+          if (worldX === null || worldZ === null) return;
+          const lx = toLayoutX(worldX);
+          const ly = toLayoutY(worldZ);
           if (!isPointWalkable(lx, ly, activeLayout, 14) || !canBuildAt(lx, ly, activeLayout)) {
             return;
           }
@@ -1617,7 +1949,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             propsRef.current.buildTool,
             lx,
             ly,
-            propsRef.current.buildRotation,
+            ghostRotationRef.current,
           );
         }
         return;
@@ -1644,14 +1976,33 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (ghostRef.current) {
           const hit = screenToGround(e.clientX, e.clientY);
           if (hit) {
+            if (e.shiftKey && ghostAnchorRef.current) {
+              const anchor = ghostAnchorRef.current;
+              const dx = hit.x - anchor.x;
+              const dz = hit.z - anchor.z;
+              if (Math.hypot(dx, dz) > 0.08) {
+                ghostRotationRef.current = Math.atan2(dx, dz);
+              }
+              ghostRef.current.visible = true;
+              ghostRef.current.position.set(anchor.x, 0, anchor.z);
+              ghostRef.current.rotation.y = ghostRotationRef.current;
+              if (ghostCompassRef.current) {
+                ghostCompassRef.current.visible = true;
+              }
+              return;
+            }
             const lx = toLayoutX(hit.x);
             const ly = toLayoutY(hit.z);
             const valid =
               isPointWalkable(lx, ly, activeLayout, 14) && canBuildAt(lx, ly, activeLayout);
             ghostRef.current.visible = valid;
+            if (ghostCompassRef.current) {
+              ghostCompassRef.current.visible = false;
+            }
             if (valid) {
+              ghostAnchorRef.current = { x: hit.x, z: hit.z };
               ghostRef.current.position.set(hit.x, 0, hit.z);
-              ghostRef.current.rotation.y = propsRef.current.buildRotation;
+              ghostRef.current.rotation.y = ghostRotationRef.current;
             }
           }
         }
@@ -1787,16 +2138,16 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const listeningPlayers = new Map<string, { x: number; z: number }>();
     const speakerTargets = new Map<string, { x: number; z: number }>();
 
-    const skyDay = new THREE.Color(0x1f3a32);
-    const skyDusk = new THREE.Color(0x1a1528);
-    const skyNight = new THREE.Color(0x02040a);
-    const sunDay = new THREE.Color(0xfff5e4);
-    const sunDusk = new THREE.Color(0xff9f5c);
-    const sunNight = new THREE.Color(0x4b6fb8);
+    const skyDay = new THREE.Color(0x24463d);
+    const skyDusk = new THREE.Color(0x2b172c);
+    const skyNight = new THREE.Color(0x010308);
+    const sunDay = new THREE.Color(0xfff7e8);
+    const sunDusk = new THREE.Color(0xff8c3f);
+    const sunNight = new THREE.Color(0x3b5fa8);
     const hemiSkyDay = new THREE.Color(0xf8fafc);
-    const hemiSkyNight = new THREE.Color(0x0f172a);
-    const hemiGroundDay = new THREE.Color(0x2d3a2a);
-    const hemiGroundNight = new THREE.Color(0x020408);
+    const hemiSkyNight = new THREE.Color(0x0b1324);
+    const hemiGroundDay = new THREE.Color(0x32422d);
+    const hemiGroundNight = new THREE.Color(0x010306);
     const tmpColor = new THREE.Color();
 
     let frameId = 0;
@@ -1810,19 +2161,34 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const cyclePhase = (t / 240) * Math.PI * 2;
       const dayFactor = 0.5 + 0.5 * Math.cos(cyclePhase);
       const nightFactor = 1 - dayFactor;
-      const duskFactor = Math.pow(Math.sin(Math.PI * dayFactor), 1.6);
+      const duskFactor = Math.pow(Math.sin(Math.PI * dayFactor), 1.55);
 
       if (scene.background instanceof THREE.Color) {
-        tmpColor.copy(skyNight).lerp(skyDay, dayFactor).lerp(skyDusk, duskFactor * 0.55);
+        tmpColor.copy(skyNight).lerp(skyDay, dayFactor).lerp(skyDusk, duskFactor * 0.62);
         scene.background.copy(tmpColor);
       }
-      sun.color.copy(sunNight).lerp(sunDay, dayFactor).lerp(sunDusk, duskFactor * 0.72);
-      sun.intensity = 0.04 + dayFactor * 1.68;
+      sun.color.copy(sunNight).lerp(sunDay, dayFactor).lerp(sunDusk, duskFactor * 0.78);
+      sun.intensity = 0.03 + dayFactor * 1.85;
       hemi.color.copy(hemiSkyNight).lerp(hemiSkyDay, dayFactor);
       hemi.groundColor.copy(hemiGroundNight).lerp(hemiGroundDay, dayFactor);
-      hemi.intensity = 0.03 + dayFactor * 0.72;
-      rim.intensity = 0.035 + dayFactor * 0.24;
-      scene.environmentIntensity = 0.025 + dayFactor * 0.68;
+      hemi.intensity = 0.025 + dayFactor * 0.84;
+      rim.intensity = 0.03 + dayFactor * 0.28 + nightFactor * 0.04;
+      scene.environmentIntensity = 0.02 + dayFactor * 0.76;
+
+      if (worldRef.current) {
+        const b = worldRef.current.bounds;
+        const sunAz = cyclePhase - Math.PI * 0.35;
+        const sunHeight = 14 + dayFactor * 28;
+        sun.position.set(
+          b.centerX + Math.cos(sunAz) * 34,
+          sunHeight,
+          b.centerZ + Math.sin(sunAz) * 30,
+        );
+        if (dayFactor > 0.12 && now - lastShadowSunUpdateRef.current > 1200) {
+          lastShadowSunUpdateRef.current = now;
+          renderer.shadowMap.needsUpdate = true;
+        }
+      }
 
       const {
         layout,
@@ -2386,6 +2752,108 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
       }
 
+      const aliveFx: ActiveFurnitureFx[] = [];
+      const pulseByFurnitureId = new Map<string, number>();
+      for (const fx of activeFxRef.current) {
+        fx.age += dt;
+        const item = furniture.find((f) => f.id === fx.furnitureId);
+        const mesh = furnitureMeshesRef.current.get(fx.furnitureId);
+        if (!item || !mesh || fx.age >= fx.duration) {
+          if (mesh) {
+            mesh.position.y = 0;
+            mesh.rotation.z = 0;
+          }
+          fx.el.remove();
+          continue;
+        }
+
+        const wx = toWorldX(item.x);
+        const wz = toWorldZ(item.y);
+
+        if (fx.kind === "slot_machine") {
+          const lever = mesh.getObjectByName("LeverPivot");
+          if (lever) {
+            lever.rotation.x = fx.age < 0.42 ? Math.sin((fx.age / 0.42) * Math.PI) * 0.75 : 0;
+          }
+          const revealTimes = [0.72, 1.22, 1.72];
+          for (let r = 0; r < 3; r += 1) {
+            const reelObj = mesh.getObjectByName(`Reel_${r}`);
+            if (fx.age < revealTimes[r]!) {
+              if (reelObj) reelObj.rotation.x += dt * (18 - r * 2.5);
+            } else if (fx.revealedReels <= r) {
+              fx.revealedReels = r + 1;
+              if (fx.reelEls[r]) {
+                fx.reelEls[r]!.textContent = fx.reels[r] ?? "🍒";
+              }
+              soundEngine.playSlotTick(24 + r * 6);
+            }
+          }
+          if (fx.age < 1.72 && fx.age >= fx.nextTickAt) {
+            fx.nextTickAt = fx.age + 0.075;
+            fx.tickStep += 1;
+            for (let r = fx.revealedReels; r < 3; r += 1) {
+              if (fx.reelEls[r]) {
+                fx.reelEls[r]!.textContent =
+                  SLOT_SYMBOLS[(fx.tickStep + r * 2) % SLOT_SYMBOLS.length]!;
+              }
+            }
+            soundEngine.playSlotTick(fx.tickStep);
+          }
+          if (fx.age >= 1.72 && !fx.resultTriggered) {
+            fx.resultTriggered = true;
+            if (fx.labelEl) fx.labelEl.textContent = fx.label;
+            if (fx.outcome === "jackpot") {
+              fx.el.classList.add("is-jackpot");
+              soundEngine.playSlotJackpot();
+              spawnInteractionBurst(wx, 1.55, wz, 28, [0xfacc15, 0xfef08a, 0x38bdf8, 0xf472b6]);
+            } else if (fx.outcome === "win") {
+              fx.el.classList.add("is-win");
+              soundEngine.playSlotWin();
+              spawnInteractionBurst(wx, 1.5, wz, 14, [0x34d399, 0xfde047]);
+            } else {
+              soundEngine.playSlotLose();
+            }
+          }
+          if (fx.resultTriggered && (fx.outcome === "jackpot" || fx.outcome === "win")) {
+            pulseByFurnitureId.set(
+              fx.furnitureId,
+              (fx.outcome === "jackpot" ? 3.2 : 1.8) * Math.abs(Math.sin(t * 16)),
+            );
+          } else {
+            pulseByFurnitureId.set(fx.furnitureId, 1.1 * Math.abs(Math.sin(t * 12)));
+          }
+          projectLabel(fx.el, wx, 2.35, wz);
+        } else {
+          if (fx.kind === "plant") {
+            mesh.rotation.z = Math.sin(fx.age * 16) * 0.08 * (1 - fx.age / fx.duration);
+          } else if (fx.kind === "coffee_table" || fx.kind === "meeting_table") {
+            mesh.position.y = fx.age < 0.25 ? Math.sin(fx.age * 42) * 0.03 : 0;
+          } else if (fx.kind === "espresso_bar" && fx.age < 1.1 && fx.age - fx.lastSteamAt > 0.16) {
+            fx.lastSteamAt = fx.age;
+            spawnInteractionBurst(wx, 1.15, wz, 2, [0xf8fafc, 0xe2e8f0], true);
+          } else if (fx.kind === "arcade") {
+            pulseByFurnitureId.set(fx.furnitureId, 1.8 * Math.abs(Math.sin(t * 14)));
+          }
+          const rise = Math.min(0.45, fx.age * 0.32);
+          projectLabel(fx.el, wx, 1.85 + rise, wz);
+        }
+        aliveFx.push(fx);
+      }
+      activeFxRef.current = aliveFx;
+
+      for (const item of furniture) {
+        const mesh = furnitureMeshesRef.current.get(item.id);
+        if (!mesh) continue;
+        const lit = item.lit ?? true;
+        applyFurnitureLightState(mesh, lit, nightFactor, pulseByFurnitureId.get(item.id) ?? 0);
+        if (item.kind === "jukebox" && lit) {
+          const disc = mesh.getObjectByName("VinylDisc");
+          if (disc) {
+            disc.rotation.y += dt * 3.8;
+          }
+        }
+      }
+
       const aliveParticles: Particle[] = [];
       for (const p of particlesRef.current) {
         p.age += dt;
@@ -2569,6 +3037,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       worldLabelElsRef.current.clear();
       for (const el of playerLabelElsRef.current.values()) el.remove();
       playerLabelElsRef.current.clear();
+      for (const fx of activeFxRef.current) fx.el.remove();
+      activeFxRef.current = [];
       worldRef.current?.dispose();
       for (const rig of playerRigsRef.current.values()) {
         disposeObjectSafe(rig.root);

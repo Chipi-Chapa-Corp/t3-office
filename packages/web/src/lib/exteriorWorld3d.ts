@@ -436,6 +436,22 @@ export function buildExteriorWorld(
     { color: 0xa1a1aa, lane: 1.3, dir: -1, speed: 5.3, start: 0.86 },
   ];
 
+  const headlightMat = new THREE.MeshBasicMaterial({
+    map: getLampPoolTexture(),
+    color: 0xfff3cc,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const tailLightMat = new THREE.MeshBasicMaterial({
+    color: 0xff2a2a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
   const cars: DrivingCar[] = [];
   for (const cfg of carConfigs) {
     const carModel = cloneModel("exterior/car", { cloneMaterials: true }) ?? createFallbackCar(cfg.color);
@@ -445,6 +461,14 @@ export function buildExteriorWorld(
       const w = carModel.getObjectByName(wName);
       if (w) wheels.push(w);
     }
+    const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 4.4), headlightMat);
+    beam.rotation.x = -Math.PI / 2;
+    beam.position.set(0, 0.08, 3.2);
+    carModel.add(beam);
+    const tailGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.8), tailLightMat);
+    tailGlow.rotation.x = -Math.PI / 2;
+    tailGlow.position.set(0, 0.08, -1.65);
+    carModel.add(tailGlow);
     root.add(carModel);
     cars.push({
       group: carModel,
@@ -455,6 +479,29 @@ export function buildExteriorWorld(
       progress: cfg.start,
     });
   }
+
+  const fireflyCount = 44;
+  const fireflyPositions = new Float32Array(fireflyCount * 3);
+  for (let i = 0; i < fireflyCount; i += 1) {
+    const angle = (i / fireflyCount) * Math.PI * 2 + (i % 5) * 0.37;
+    const radW = innerRingHalfW + 1.5 + (i % 4) * 2.2;
+    const radD = innerRingHalfD + 1.5 + ((i + 2) % 4) * 2.2;
+    fireflyPositions[i * 3] = cx + Math.cos(angle) * radW;
+    fireflyPositions[i * 3 + 1] = groundY + 0.9 + (i % 5) * 0.45;
+    fireflyPositions[i * 3 + 2] = cz + Math.sin(angle) * radD;
+  }
+  const fireflyGeo = new THREE.BufferGeometry();
+  fireflyGeo.setAttribute("position", new THREE.BufferAttribute(fireflyPositions, 3));
+  const fireflyMat = new THREE.PointsMaterial({
+    color: 0xfef08a,
+    size: 0.24,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const fireflies = new THREE.Points(fireflyGeo, fireflyMat);
+  root.add(fireflies);
 
   const perimBase = 2 * ((centerHalfW * 2) + (centerHalfD * 2));
   const curPos = new THREE.Vector3();
@@ -489,11 +536,15 @@ export function buildExteriorWorld(
     },
     setNightFactor(night: number): void {
       const clamped = Math.max(0, Math.min(1, night));
-      lampPoolMat.opacity = 0.02 + clamped * clamped * 0.88;
+      const nightSq = clamped * clamped;
+      lampPoolMat.opacity = 0.02 + nightSq * 0.92;
+      headlightMat.opacity = Math.max(0, (clamped - 0.22) * 1.15);
+      tailLightMat.opacity = Math.max(0, (clamped - 0.22) * 0.78);
+      fireflyMat.opacity = Math.max(0, (clamped - 0.45) * 1.45);
       for (const mat of lampBulbMats) {
-        mat.emissiveIntensity = 0.25 + clamped * 5.2;
+        mat.emissiveIntensity = 0.2 + clamped * 5.6;
       }
-      const ptIntensity = clamped * clamped * 6.5;
+      const ptIntensity = nightSq * 7.5;
       for (const pt of lampPointLights) {
         pt.intensity = ptIntensity;
       }

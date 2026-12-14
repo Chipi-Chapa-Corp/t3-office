@@ -5,37 +5,124 @@ import { cloneModel, disposeObjectSafe, preloadOfficeModels } from "./modelLoade
 export interface FurnitureCatalogItem {
   readonly kind: FurnitureKind;
   readonly label: string;
-  readonly sittable?: boolean;
+  readonly seats?: number;
+  readonly lightSource?: boolean;
+  readonly interactive?: boolean;
 }
 
 export const FURNITURE_CATALOG: readonly FurnitureCatalogItem[] = [
-  { kind: "sofa", label: "Sofa", sittable: true },
-  { kind: "armchair", label: "Chair", sittable: true },
-  { kind: "beanbag", label: "Beanbag", sittable: true },
-  { kind: "coffee_table", label: "Table" },
-  { kind: "plant", label: "Monstera" },
-  { kind: "bookshelf", label: "Shelf" },
-  { kind: "espresso_bar", label: "Espresso" },
-  { kind: "arcade", label: "Arcade" },
-  { kind: "floor_lamp", label: "Arc Lamp" },
-  { kind: "whiteboard", label: "Board" },
+  { kind: "sofa", label: "Sofa (3)", seats: 3 },
+  { kind: "lounge_bench", label: "Bench (2)", seats: 2 },
+  { kind: "meeting_table", label: "Table (3)", seats: 3, interactive: true },
+  { kind: "armchair", label: "Chair", seats: 1 },
+  { kind: "beanbag", label: "Pouf", seats: 1 },
+  { kind: "coffee_table", label: "Coffee", interactive: true },
+  { kind: "slot_machine", label: "Casino", lightSource: true, interactive: true },
+  { kind: "arcade", label: "Arcade", lightSource: true, interactive: true },
+  { kind: "jukebox", label: "Vinyl", lightSource: true, interactive: true },
+  { kind: "espresso_bar", label: "Espresso", interactive: true },
+  { kind: "floor_lamp", label: "Arc Lamp", lightSource: true, interactive: true },
+  { kind: "table_lamp", label: "Lamp", lightSource: true, interactive: true },
+  { kind: "neon_sign", label: "Neon", lightSource: true, interactive: true },
+  { kind: "plant", label: "Plant", interactive: true },
+  { kind: "bookshelf", label: "Shelf", interactive: true },
+  { kind: "whiteboard", label: "Board", interactive: true },
 ];
 
-export function createFurnitureMesh(kind: FurnitureKind): THREE.Group {
+const LIGHT_CONFIG: Partial<
+  Record<
+    FurnitureKind,
+    {
+      readonly color: number;
+      readonly y: number;
+      readonly distance: number;
+      readonly maxIntensity: number;
+    }
+  >
+> = {
+  floor_lamp: { color: 0xffd28a, y: 1.9, distance: 12, maxIntensity: 4.8 },
+  table_lamp: { color: 0xffc978, y: 1.25, distance: 10, maxIntensity: 3.8 },
+  neon_sign: { color: 0x38bdf8, y: 1.35, distance: 10, maxIntensity: 4.2 },
+  slot_machine: { color: 0xfbbf24, y: 1.45, distance: 7.5, maxIntensity: 2.6 },
+  arcade: { color: 0x818cf8, y: 1.35, distance: 7, maxIntensity: 2.4 },
+  jukebox: { color: 0xf59e0b, y: 1.0, distance: 7.5, maxIntensity: 2.8 },
+};
+
+const GLOW_MAT_NAMES = [
+  "lampshadeglowmat",
+  "neonglowmat",
+  "marqueemat",
+  "jukeboxglowmat",
+  "arcadescreenmat",
+];
+
+export function createFurnitureMesh(kind: FurnitureKind, withLight = true): THREE.Group {
   const loaded = cloneModel(`furniture/${kind}`, { cloneMaterials: true });
+  let group: THREE.Group;
   if (loaded) {
-    return loaded;
+    group = loaded;
+  } else {
+    group = new THREE.Group();
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(0.9, 0.6, 0.9),
+      new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.7 }),
+    );
+    box.position.y = 0.3;
+    box.castShadow = true;
+    box.receiveShadow = true;
+    group.add(box);
   }
-  const placeholder = new THREE.Group();
-  const box = new THREE.Mesh(
-    new THREE.BoxGeometry(0.9, 0.6, 0.9),
-    new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.7 }),
-  );
-  box.position.y = 0.3;
-  box.castShadow = true;
-  box.receiveShadow = true;
-  placeholder.add(box);
-  return placeholder;
+
+  const glowMats: THREE.MeshStandardMaterial[] = [];
+  const seen = new Set<THREE.Material>();
+  group.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of list) {
+      if (mat instanceof THREE.MeshStandardMaterial && !seen.has(mat)) {
+        const lower = mat.name.toLowerCase();
+        if (
+          GLOW_MAT_NAMES.some((n) => lower.includes(n)) ||
+          (mat.emissive && mat.emissiveIntensity > 0.25)
+        ) {
+          seen.add(mat);
+          glowMats.push(mat);
+        }
+      }
+    }
+  });
+  group.userData.glowMats = glowMats;
+
+  const lightCfg = withLight ? LIGHT_CONFIG[kind] : undefined;
+  if (lightCfg) {
+    const pt = new THREE.PointLight(lightCfg.color, 0, lightCfg.distance, 1.55);
+    pt.position.set(0, lightCfg.y, 0.15);
+    group.add(pt);
+    group.userData.propLight = pt;
+    group.userData.propLightMax = lightCfg.maxIntensity;
+  }
+
+  return group;
+}
+
+export function applyFurnitureLightState(
+  group: THREE.Group,
+  lit: boolean,
+  nightFactor: number,
+  pulseBoost = 0,
+): void {
+  const glowMats = group.userData.glowMats as THREE.MeshStandardMaterial[] | undefined;
+  if (glowMats) {
+    const emissive = lit ? 0.65 + nightFactor * 3.1 + pulseBoost : 0.04;
+    for (const mat of glowMats) {
+      mat.emissiveIntensity = emissive;
+    }
+  }
+  const pt = group.userData.propLight as THREE.PointLight | undefined;
+  const maxInt = (group.userData.propLightMax as number | undefined) ?? 3.2;
+  if (pt) {
+    pt.intensity = lit ? (0.18 + nightFactor * nightFactor * 0.92) * maxInt + pulseBoost * 1.4 : 0;
+  }
 }
 
 let cachedThumbnails: Record<FurnitureKind, string> | null = null;
@@ -65,7 +152,7 @@ export async function getFurnitureThumbnailsAsync(): Promise<Record<FurnitureKin
   const result = {} as Record<FurnitureKind, string>;
 
   for (const item of FURNITURE_CATALOG) {
-    const mesh = createFurnitureMesh(item.kind);
+    const mesh = createFurnitureMesh(item.kind, false);
     scene.add(mesh);
 
     const box = new THREE.Box3().setFromObject(mesh);

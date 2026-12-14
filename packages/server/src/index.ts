@@ -11,6 +11,7 @@ import {
   type ServerMessage,
 } from "@t3-office/protocol";
 import { parsePairingLink, resolveT3Credentials } from "@t3-office/t3-bridge";
+import { STANDALONE_CONNECTOR_SCRIPT } from "./connectorScript.ts";
 import { HostRegistry } from "./hostRegistry.ts";
 import { HostStore } from "./hostStore.ts";
 import { isPointInOffice } from "./layout.ts";
@@ -32,6 +33,7 @@ export interface OfficeServerOptions {
   readonly initialT3Token?: string;
   readonly initialT3Name?: string;
   readonly initialT3OwnerName?: string;
+  readonly disconnectCleanupGraceMs?: number;
   readonly staticWebDir?: string;
   readonly stateFile?: string;
 }
@@ -164,11 +166,12 @@ export async function startOfficeServer(
 
   const tunnelHub = new TunnelHub({
     requiredSecret: options.tunnelSecret,
-    onTunnelConnected: ({ hostId, hostName, ownerName, transport }) => {
+    onTunnelConnected: ({ hostId, hostName, ownerName, ownerUserId, transport }) => {
       hosts.registerTunnelHost({
         id: hostId,
         name: hostName,
         ownerName,
+        ownerUserId,
         transport,
       });
       void hosts.refreshHost(hostId);
@@ -193,6 +196,15 @@ export async function startOfficeServer(
 
   async function handleHttp(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+
+    if (url.pathname === "/api/connector.mjs" && req.method === "GET") {
+      res.writeHead(200, {
+        "Content-Type": "text/javascript; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      res.end(STANDALONE_CONNECTOR_SCRIPT);
+      return;
+    }
 
     if (url.pathname === "/api/discord/config" || url.pathname === "/api/discord/token") {
       const sendJson = (status: number, body: object) => {
@@ -330,6 +342,56 @@ export async function startOfficeServer(
   const roomWss = new WebSocketServer({ noServer: true });
   const tunnelWss = new WebSocketServer({ noServer: true });
   const socketsByAvatarId = new Map<string, Set<string>>();
+  const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const disconnectGraceMs = options.disconnectCleanupGraceMs ?? 6000;
+  const publicOrigin = process.env.DISCORD_REDIRECT_URI?.trim() || null;
+
+  const evacuateClosingRoom = (
+    closingRoom: ReturnType<OfficeState["getLayout"]>["rooms"][number],
+    triggerAvatarId?: string,
+  ) => {
+    const hallway = office.getLayout().hallwayRect;
+    const doorOnBottom = closingRoom.doorRect.y > closingRoom.rect.y + closingRoom.rect.h / 2;
+    const entranceX = Math.round(closingRoom.doorRect.x + closingRoom.doorRect.w / 2);
+    const entranceY = Math.round(doorOnBottom ? hallway.y + 42 : hallway.y + hallway.h - 42);
+    const entranceFacing = doorOnBottom ? "down" : "up";
+    const pad = 24;
+    for (const avatar of office.getAvatars()) {
+      const inside =
+        avatar.x >= closingRoom.rect.x - pad &&
+        avatar.x <= closingRoom.rect.x + closingRoom.rect.w + pad &&
+        avatar.y >= closingRoom.rect.y - pad &&
+        avatar.y <= closingRoom.rect.y + closingRoom.rect.h + pad;
+      if (inside || (triggerAvatarId && avatar.id === triggerAvatarId)) {
+        const moved = office.moveAvatar(avatar.id, entranceX, entranceY, entranceFacing);
+        if (moved) {
+          broadcast({ type: "avatar_updated", avatar: moved });
+        }
+      }
+    }
+  };
+
+  const closeRoomsForDisconnectedUser = (leavingAvatarId: string, leavingName: string) => {
+    const ownedHosts = hosts.getOwnedHostIds(leavingAvatarId, leavingName);
+    if (ownedHosts.length === 0) return;
+    const layoutBefore = office.getLayout();
+    const closingRooms = layoutBefore.rooms.filter((r) => ownedHosts.includes(r.hostId));
+    let archivedAny = false;
+    for (const room of closingRooms) {
+      if (hosts.archiveAndClearRoomFurniture(`${room.hostId}:${room.threadId}`, room.rect)) {
+        archivedAny = true;
+      }
+    }
+    if (archivedAny) {
+      broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+    }
+    for (const hostId of ownedHosts) {
+      hosts.unpinThreadsForHost(hostId);
+    }
+    for (const room of closingRooms) {
+      evacuateClosingRoom(room);
+    }
+  };
 
   server.on("upgrade", (req, socket, head) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
@@ -411,12 +473,24 @@ export async function startOfficeServer(
       voiceRouter.abortSession(socketId);
       clients.delete(socketId);
       if (boundAvatarId) {
-        const set = socketsByAvatarId.get(boundAvatarId);
+        const leavingId = boundAvatarId;
+        const set = socketsByAvatarId.get(leavingId);
         set?.delete(socketId);
         if (!set || set.size === 0) {
-          socketsByAvatarId.delete(boundAvatarId);
-          if (office.removeAvatar(boundAvatarId)) {
-            broadcast({ type: "avatar_left", avatarId: boundAvatarId });
+          socketsByAvatarId.delete(leavingId);
+          const leavingName = office.getAvatar(leavingId)?.name ?? "";
+          if (office.removeAvatar(leavingId)) {
+            broadcast({ type: "avatar_left", avatarId: leavingId });
+          }
+          if (disconnectGraceMs > 0) {
+            const existingTimer = disconnectTimers.get(leavingId);
+            if (existingTimer) clearTimeout(existingTimer);
+            const timer = setTimeout(() => {
+              disconnectTimers.delete(leavingId);
+              if (socketsByAvatarId.has(leavingId)) return;
+              closeRoomsForDisconnectedUser(leavingId, leavingName);
+            }, disconnectGraceMs);
+            disconnectTimers.set(leavingId, timer);
           }
         }
       }
@@ -432,6 +506,11 @@ export async function startOfficeServer(
   ): Promise<void> {
     if (msg.type === "join") {
       const targetAvatarId = msg.externalUserId ? `u:${msg.externalUserId}` : socketId;
+      const pendingLeave = disconnectTimers.get(targetAvatarId);
+      if (pendingLeave) {
+        clearTimeout(pendingLeave);
+        disconnectTimers.delete(targetAvatarId);
+      }
       const avatar = office.addAvatar({
         id: targetAvatarId,
         name: msg.name,
@@ -444,6 +523,7 @@ export async function startOfficeServer(
         type: "welcome",
         selfId: targetAvatarId,
         roomName,
+        publicOrigin,
         layout: office.getLayout(),
         avatars: office.getAvatars(),
         hosts: hosts.getHostSummaries(),
@@ -503,6 +583,7 @@ export async function startOfficeServer(
     };
 
     const canWriteThread = (hostId: string, threadId: string): boolean => {
+      if (!hosts.isHostEnabled(hostId)) return false;
       if (isHostOwner(hostId)) return true;
       const room = resolveRoomForThread(hostId, threadId);
       return room !== null && hosts.isRoomUnlocked(hostId, room.threadId);
@@ -512,6 +593,7 @@ export async function startOfficeServer(
       for (const room of office.getLayout().rooms) {
         const r = room.rect;
         if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+          if (!hosts.isHostEnabled(room.hostId)) return false;
           return isHostOwner(room.hostId) || hosts.isRoomUnlocked(room.hostId, room.threadId);
         }
       }
@@ -528,7 +610,14 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "sit") {
-      const avatar = office.sitAvatar(avatarId, msg.furnitureId, msg.x, msg.y, msg.rotation);
+      const avatar = office.sitAvatar(
+        avatarId,
+        msg.furnitureId,
+        msg.x,
+        msg.y,
+        msg.rotation,
+        msg.seatSlot ?? null,
+      );
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
       }
@@ -617,6 +706,13 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "send_message") {
+      if (!hosts.isHostEnabled(msg.hostId)) {
+        sendTo(ws, {
+          type: "error",
+          message: "This room is offline. Turn T3 back on to send messages.",
+        });
+        return;
+      }
       if (!canWriteThread(msg.hostId, msg.threadId)) {
         sendTo(ws, {
           type: "error",
@@ -660,6 +756,10 @@ export async function startOfficeServer(
         sendTo(ws, { type: "error", message: "Only the host owner can launch new rooms here." });
         return;
       }
+      if (!hosts.isHostEnabled(msg.hostId)) {
+        sendTo(ws, { type: "error", message: "Your T3 host is turned off. Turn it back on first." });
+        return;
+      }
       const adapter = hosts.getAdapter(msg.hostId);
       if (!adapter) {
         sendTo(ws, { type: "error", message: "T3 host not found" });
@@ -675,11 +775,13 @@ export async function startOfficeServer(
         });
         hosts.pinThread(msg.hostId, threadId);
         await hosts.refreshHost(msg.hostId);
-        const createdRoom = office
-          .getLayout()
-          .rooms.find((r) => r.hostId === msg.hostId && r.threadId === threadId);
+        const currentLayout = office.getLayout();
+        const createdRoom = currentLayout.rooms.find(
+          (r) => r.hostId === msg.hostId && r.threadId === threadId,
+        );
         if (createdRoom) {
-          const recycled = hosts.populateRoomFromRandomArchive(createdRoom.rect);
+          const roomZones = currentLayout.zones.filter((z) => z.roomId === createdRoom.id);
+          const recycled = hosts.populateRoomFromRandomArchive(createdRoom, roomZones);
           if (recycled.length > 0) {
             broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
           }
@@ -758,9 +860,16 @@ export async function startOfficeServer(
           sendTo(ws, { type: "error", message: `${summary.name}: ${summary.lastError}` });
         }
       } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : "Failed to connect T3 pairing link";
+        const isPrivateUrl = /(?:localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(
+          msg.pairingInput,
+        );
+        const hint = isPrivateUrl
+          ? " — This office server cannot reach private LAN/localhost URLs directly. Open 'Behind NAT (1-Command)' in Connect T3."
+          : "";
         sendTo(ws, {
           type: "error",
-          message: err instanceof Error ? err.message : "Failed to connect T3 pairing link",
+          message: `${rawMsg}${hint}`,
         });
       }
       return;
@@ -787,9 +896,16 @@ export async function startOfficeServer(
           sendTo(ws, { type: "error", message: `${summary.name}: ${summary.lastError}` });
         }
       } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : "Failed to register T3 host";
+        const isPrivateUrl = /(?:localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(
+          msg.baseUrl,
+        );
+        const hint = isPrivateUrl
+          ? " — This office server cannot reach private LAN/localhost URLs directly. Open 'Behind NAT (1-Command)' in Connect T3."
+          : "";
         sendTo(ws, {
           type: "error",
-          message: err instanceof Error ? err.message : "Failed to register T3 host",
+          message: `${rawMsg}${hint}`,
         });
       }
       return;
@@ -817,31 +933,6 @@ export async function startOfficeServer(
       hosts.pinThread(msg.hostId, msg.threadId);
       return;
     }
-
-    const evacuateClosingRoom = (
-      closingRoom: ReturnType<OfficeState["getLayout"]>["rooms"][number],
-      triggerAvatarId?: string,
-    ) => {
-      const hallway = office.getLayout().hallwayRect;
-      const doorOnBottom = closingRoom.doorRect.y > closingRoom.rect.y + closingRoom.rect.h / 2;
-      const entranceX = Math.round(closingRoom.doorRect.x + closingRoom.doorRect.w / 2);
-      const entranceY = Math.round(doorOnBottom ? hallway.y + 42 : hallway.y + hallway.h - 42);
-      const entranceFacing = doorOnBottom ? "down" : "up";
-      const pad = 24;
-      for (const avatar of office.getAvatars()) {
-        const inside =
-          avatar.x >= closingRoom.rect.x - pad &&
-          avatar.x <= closingRoom.rect.x + closingRoom.rect.w + pad &&
-          avatar.y >= closingRoom.rect.y - pad &&
-          avatar.y <= closingRoom.rect.y + closingRoom.rect.h + pad;
-        if (inside || (triggerAvatarId && avatar.id === triggerAvatarId)) {
-          const moved = office.moveAvatar(avatar.id, entranceX, entranceY, entranceFacing);
-          if (moved) {
-            broadcast({ type: "avatar_updated", avatar: moved });
-          }
-        }
-      }
-    };
 
     if (msg.type === "unpin_thread") {
       if (!isHostOwner(msg.hostId)) {
@@ -918,7 +1009,22 @@ export async function startOfficeServer(
         return;
       }
       if (!canModifyFurnitureAt(msg.x, msg.y)) {
-        sendTo(ws, { type: "error", message: "This room is locked. Only the owner can build here." });
+        const roomAt = office
+          .getLayout()
+          .rooms.find(
+            (r) =>
+              msg.x >= r.rect.x &&
+              msg.x <= r.rect.x + r.rect.w &&
+              msg.y >= r.rect.y &&
+              msg.y <= r.rect.y + r.rect.h,
+          );
+        const offline = Boolean(roomAt && !roomAt.hostEnabled);
+        sendTo(ws, {
+          type: "error",
+          message: offline
+            ? "This room is offline. Turn T3 back on to build here."
+            : "This room is locked. Only the owner can build here.",
+        });
         return;
       }
       hosts.placeFurniture(msg.kind, msg.x, msg.y, msg.rotation);
@@ -932,13 +1038,121 @@ export async function startOfficeServer(
       if (!canModifyFurnitureAt(existing.x, existing.y)) {
         sendTo(ws, {
           type: "error",
-          message: "This room is locked. Only the owner can remove furniture here.",
+          message: "This room is locked or offline. Cannot remove furniture here.",
         });
         return;
       }
       if (hosts.removeFurniture(msg.id)) {
         broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
       }
+      return;
+    }
+
+    if (msg.type === "interact_furniture") {
+      const item = hosts.getFurnitureById(msg.furnitureId);
+      if (!item) return;
+      if (!canModifyFurnitureAt(item.x, item.y)) {
+        sendTo(ws, {
+          type: "error",
+          message: "This room is locked or offline.",
+        });
+        return;
+      }
+      const actor = office.getAvatar(avatarId);
+      const actorName = actor?.name ?? "Guest";
+      const now = Date.now();
+
+      if (
+        item.kind === "floor_lamp" ||
+        item.kind === "table_lamp" ||
+        item.kind === "neon_sign" ||
+        item.kind === "jukebox"
+      ) {
+        const toggled = hosts.toggleFurnitureLit(item.id);
+        if (!toggled) return;
+        const lit = toggled.lit ?? true;
+        broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+        broadcast({
+          type: "furniture_interaction",
+          furnitureId: item.id,
+          kind: item.kind,
+          actorId: avatarId,
+          actorName,
+          outcome: lit ? "toggle_on" : "toggle_off",
+          label:
+            item.kind === "jukebox"
+              ? lit
+                ? "Vinyl spinning"
+                : "Vinyl paused"
+              : lit
+                ? "Light ON"
+                : "Light OFF",
+          lit,
+          timestamp: now,
+        });
+        return;
+      }
+
+      if (item.kind === "slot_machine") {
+        const symbols = ["🍒", "🍋", "🔔", "💎", "7️⃣", "⚡"];
+        const roll = Math.random();
+        let reels: string[];
+        let outcome: "jackpot" | "win" | "lose";
+        let label: string;
+        if (roll < 0.14) {
+          const sym = symbols[Math.floor(Math.random() * symbols.length)]!;
+          reels = [sym, sym, sym];
+          outcome = "jackpot";
+          label = `JACKPOT ${sym}${sym}${sym}`;
+        } else if (roll < 0.44) {
+          const sym = symbols[Math.floor(Math.random() * symbols.length)]!;
+          const other = symbols[(symbols.indexOf(sym) + 1 + Math.floor(Math.random() * 4)) % symbols.length]!;
+          reels = [sym, sym, other];
+          outcome = "win";
+          label = `Nice win ${sym}${sym}${other}`;
+        } else {
+          const a = symbols[Math.floor(Math.random() * symbols.length)]!;
+          const b = symbols[(symbols.indexOf(a) + 1 + Math.floor(Math.random() * 2)) % symbols.length]!;
+          const c = symbols[(symbols.indexOf(b) + 1 + Math.floor(Math.random() * 2)) % symbols.length]!;
+          reels = [a, b, c];
+          outcome = "lose";
+          label = `${a} ${b} ${c}`;
+        }
+        broadcast({
+          type: "furniture_interaction",
+          furnitureId: item.id,
+          kind: item.kind,
+          actorId: avatarId,
+          actorName,
+          reels,
+          outcome,
+          label,
+          timestamp: now,
+        });
+        return;
+      }
+
+      const labelByKind: Partial<Record<typeof item.kind, string[]>> = {
+        espresso_bar: ["Double espresso", "Oat cortado", "Fresh flat white"],
+        coffee_table: ["Rustled blueprints", "Shuffled sticky notes", "Clinked espresso cup"],
+        meeting_table: ["Reviewed sprint notes", "Shuffled deck", "Clinked mugs"],
+        bookshelf: ["Flipped design manual", "Pulled architecture book", "Checked reference"],
+        plant: ["Rustled leaves", "Watered ficus"],
+        arcade: ["NEW HIGH SCORE!", "1UP combo!", "Boss cleared!"],
+        whiteboard: ["Sketched architecture", "Updated roadmap", "Drew state graph"],
+      };
+      const pool = labelByKind[item.kind] ?? ["Interacted"];
+      const label = pool[Math.floor(Math.random() * pool.length)]!;
+      broadcast({
+        type: "furniture_interaction",
+        furnitureId: item.id,
+        kind: item.kind,
+        actorId: avatarId,
+        actorName,
+        outcome: "effect",
+        label,
+        timestamp: now,
+      });
     }
   }
 
@@ -961,6 +1175,10 @@ export async function startOfficeServer(
     close: () =>
       new Promise<void>((resolve) => {
         hosts.stopPolling();
+        for (const timer of disconnectTimers.values()) {
+          clearTimeout(timer);
+        }
+        disconnectTimers.clear();
         for (const ws of clients.values()) {
           ws.close();
         }

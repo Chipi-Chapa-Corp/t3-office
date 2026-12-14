@@ -3,26 +3,103 @@ import type { FurnitureKind, OfficeLayout, PlacedFurniture, Rect } from "@t3-off
 export const FURNITURE_FOOTPRINTS: Record<FurnitureKind, { readonly w: number; readonly h: number }> = {
   sofa: { w: 86, h: 36 },
   armchair: { w: 38, h: 36 },
+  beanbag: { w: 34, h: 34 },
+  lounge_bench: { w: 72, h: 32 },
+  meeting_table: { w: 76, h: 76 },
+  coffee_table: { w: 50, h: 34 },
   plant: { w: 28, h: 28 },
   bookshelf: { w: 48, h: 18 },
-  coffee_table: { w: 50, h: 34 },
   espresso_bar: { w: 54, h: 28 },
   arcade: { w: 30, h: 32 },
+  slot_machine: { w: 32, h: 32 },
   floor_lamp: { w: 20, h: 20 },
+  table_lamp: { w: 22, h: 22 },
+  neon_sign: { w: 26, h: 20 },
+  jukebox: { w: 42, h: 26 },
   whiteboard: { w: 52, h: 18 },
-  beanbag: { w: 34, h: 34 },
 };
 
 export const SITTABLE_FURNITURE: ReadonlySet<FurnitureKind> = new Set([
   "sofa",
   "armchair",
   "beanbag",
+  "lounge_bench",
+  "meeting_table",
 ]);
 
 export function getSeatHeight(kind: FurnitureKind): number {
   if (kind === "beanbag") return 0.34;
   if (kind === "armchair") return 0.44;
+  if (kind === "lounge_bench") return 0.46;
   return 0.48;
+}
+
+export interface SeatSlotPlacement {
+  readonly slot: number;
+  readonly x: number;
+  readonly y: number;
+  readonly rotation: number;
+  readonly seatY: number;
+}
+
+export function getSeatSlots(item: PlacedFurniture): SeatSlotPlacement[] {
+  const seatY = getSeatHeight(item.kind);
+  const cos = Math.cos(item.rotation);
+  const sin = Math.sin(item.rotation);
+  const toWorldOffset = (localX: number, localY: number) => ({
+    x: item.x + localX * cos + localY * sin,
+    y: item.y - localX * sin + localY * cos,
+  });
+
+  if (item.kind === "sofa") {
+    return [-24, 0, 24].map((lx, slot) => {
+      const p = toWorldOffset(lx, 2);
+      return { slot, x: p.x, y: p.y, rotation: item.rotation, seatY };
+    });
+  }
+  if (item.kind === "lounge_bench") {
+    return [-18, 18].map((lx, slot) => {
+      const p = toWorldOffset(lx, 0);
+      return { slot, x: p.x, y: p.y, rotation: item.rotation, seatY };
+    });
+  }
+  if (item.kind === "meeting_table") {
+    return [0, 1, 2].map((slot) => {
+      const a = (slot * Math.PI * 2) / 3;
+      const radius = 26;
+      const lx = Math.sin(a) * radius;
+      const ly = Math.cos(a) * radius;
+      const p = toWorldOffset(lx, ly);
+      const faceCenterYaw = Math.atan2(item.x - p.x, item.y - p.y);
+      return { slot, x: p.x, y: p.y, rotation: faceCenterYaw, seatY };
+    });
+  }
+  if (item.kind === "armchair" || item.kind === "beanbag") {
+    return [{ slot: 0, x: item.x, y: item.y, rotation: item.rotation, seatY }];
+  }
+  return [];
+}
+
+export function pickAvailableSeatSlot(
+  item: PlacedFurniture,
+  clickLayoutX: number,
+  clickLayoutY: number,
+  occupiedSlots: ReadonlySet<number>,
+): SeatSlotPlacement | null {
+  const slots = getSeatSlots(item);
+  if (slots.length === 0) return null;
+  const free = slots.filter((s) => !occupiedSlots.has(s.slot));
+  const candidates = free.length > 0 ? free : slots;
+  let best = candidates[0]!;
+  let bestDist = Infinity;
+  for (const s of candidates) {
+    const d = Math.hypot(s.x - clickLayoutX, s.y - clickLayoutY);
+    if (d < bestDist) {
+      bestDist = d;
+      best = s;
+    }
+  }
+  return best;
 }
 
 export function buildOfficeColliders(
@@ -136,10 +213,10 @@ export function buildOfficeColliders(
 
   for (const item of furniture) {
     const fp = FURNITURE_FOOTPRINTS[item.kind];
-    const quarterTurns = Math.round(item.rotation / (Math.PI / 2)) % 2;
-    const rotated = Math.abs(quarterTurns) === 1;
-    const w = rotated ? fp.h : fp.w;
-    const h = rotated ? fp.w : fp.h;
+    const cos = Math.abs(Math.cos(item.rotation));
+    const sin = Math.abs(Math.sin(item.rotation));
+    const w = fp.w * cos + fp.h * sin;
+    const h = fp.w * sin + fp.h * cos;
     boxes.push({
       x: item.x - w / 2,
       y: item.y - h / 2,
