@@ -505,10 +505,42 @@ function getRainDrizzleFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
   return filter;
 }
 
+function getRainWarmGain(ctx: FakeAudioContext): FakeGainNode {
+  const gain = ctx.gains[5];
+  if (!gain) {
+    throw new Error("Expected rain warm GainNode");
+  }
+  return gain;
+}
+
+function getRainDrizzleGain(ctx: FakeAudioContext): FakeGainNode {
+  const gain = ctx.gains[6];
+  if (!gain) {
+    throw new Error("Expected rain drizzle GainNode");
+  }
+  return gain;
+}
+
 function getRainGain(ctx: FakeAudioContext): FakeGainNode {
   const gain = ctx.gains[7];
   if (!gain) {
     throw new Error("Expected rain GainNode");
+  }
+  return gain;
+}
+
+function getWindFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
+  const filter = ctx.biquadFilters[8];
+  if (!filter) {
+    throw new Error("Expected wind BiquadFilterNode");
+  }
+  return filter;
+}
+
+function getWindGain(ctx: FakeAudioContext): FakeGainNode {
+  const gain = ctx.gains[11];
+  if (!gain) {
+    throw new Error("Expected wind GainNode");
   }
   return gain;
 }
@@ -593,6 +625,7 @@ describe("OfficeSoundEngine", () => {
       if (!convolver || !convolver.buffer) {
         throw new Error("Expected ConvolverNode with stereo IR buffer");
       }
+      expect(convolver.normalize).toBe(true);
       expect(convolver.buffer.numberOfChannels).toBe(2);
       expect(convolver.buffer.duration).toBeCloseTo(0.38, 3);
       expect(reverbFilter.type).toBe("lowpass");
@@ -601,6 +634,12 @@ describe("OfficeSoundEngine", () => {
       expect(reverbFilter.connections).toContain(convolver);
       expect(convolver.connections).toContain(reverbWetGain);
       expect(reverbWetGain.connections).toContain(masterGain);
+
+      expect(masterGain.gain.events).toEqual([
+        { kind: "setValueAtTime", value: 0.0001, time: 0 },
+        { kind: "linearRampToValueAtTime", value: 0.85, time: 0.65 },
+      ]);
+      assertAllParamsValid(masterGain.gain);
 
       const left = convolver.buffer.getChannelData(0);
       const right = convolver.buffer.getChannelData(1);
@@ -652,6 +691,122 @@ describe("OfficeSoundEngine", () => {
         expect(reachesTarget(osc, ctx.destination)).toBe(true);
       }
     });
+
+    it("ramps masterGain smoothly on unmute, visibility resume, and suspended unlock without instant pops", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+      const masterGain = getMasterGain(ctx);
+
+      ctx.currentTime = 1.0;
+      engine.setMuted(true);
+      expect(masterGain.gain.value).toBeCloseTo(0.0001, 6);
+
+      ctx.currentTime = 2.0;
+      const beforeUnmute = masterGain.gain.events.length;
+      engine.setMuted(false);
+      expect(masterGain.gain.events.slice(beforeUnmute)).toEqual([
+        { kind: "cancelScheduledValues", startTime: 2.0 },
+        { kind: "setValueAtTime", value: 0.0001, time: 2.0 },
+        { kind: "linearRampToValueAtTime", value: 0.85, time: 2.25 },
+      ]);
+
+      ctx.currentTime = 3.0;
+      fakeDocument.setVisibility(true);
+      expect(masterGain.gain.value).toBeCloseTo(0.0001, 6);
+
+      ctx.currentTime = 4.0;
+      const beforeShow = masterGain.gain.events.length;
+      fakeDocument.setVisibility(false);
+      expect(masterGain.gain.events.slice(beforeShow)).toEqual([
+        { kind: "cancelScheduledValues", startTime: 4.0 },
+        { kind: "setValueAtTime", value: 0.0001, time: 4.0 },
+        { kind: "linearRampToValueAtTime", value: 0.85, time: 4.25 },
+      ]);
+
+      ctx.state = "suspended";
+      ctx.currentTime = 5.0;
+      const beforeResumeUnlock = masterGain.gain.events.length;
+      engine.unlock();
+      expect(masterGain.gain.events.slice(beforeResumeUnlock)).toEqual([
+        { kind: "cancelScheduledValues", startTime: 5.0 },
+        { kind: "setValueAtTime", value: 0.0001, time: 5.0 },
+        { kind: "linearRampToValueAtTime", value: 0.85, time: 5.25 },
+      ]);
+      assertAllParamsValid(masterGain.gain);
+    });
+
+    it("generates DC-free peak-normalized noiseBuffer and 10s equal-power crossfaded stereo rainNoiseBuffer", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+
+      const noiseBuffer = ctx.buffers[0];
+      const rainBuffer = ctx.buffers[3];
+      if (!noiseBuffer || !rainBuffer) {
+        throw new Error("Expected noiseBuffer and rainNoiseBuffer");
+      }
+
+      expect(noiseBuffer.numberOfChannels).toBe(1);
+      expect(rainBuffer.numberOfChannels).toBe(2);
+      expect(rainBuffer.duration).toBeCloseTo(10, 3);
+
+      const verifyChannel = (data: Float32Array, fadeSamples: number): void => {
+        let sum = 0;
+        let maxAbs = 0;
+        let stepSumSq = 0;
+        for (let i = 0; i < data.length; i += 1) {
+          const sample = data[i] ?? 0;
+          expect(Number.isFinite(sample)).toBe(true);
+          sum += sample;
+          const abs = Math.abs(sample);
+          if (abs > maxAbs) {
+            maxAbs = abs;
+          }
+          if (i > 0) {
+            const diff = sample - (data[i - 1] ?? 0);
+            stepSumSq += diff * diff;
+          }
+        }
+        const mean = sum / data.length;
+        const stepRms = Math.sqrt(stepSumSq / Math.max(1, data.length - 1));
+        const wrapJump = Math.abs((data[data.length - 1] ?? 0) - (data[0] ?? 0));
+
+        expect(Math.abs(mean)).toBeLessThan(0.01);
+        expect(maxAbs).toBeGreaterThan(0);
+        expect(maxAbs).toBeLessThanOrEqual(0.85);
+        expect(wrapJump).toBeLessThan(stepRms * 6);
+
+        const bodyLen = data.length - fadeSamples;
+        let bodySumSq = 0;
+        for (let i = 0; i < bodyLen; i += 1) {
+          const sample = data[i] ?? 0;
+          bodySumSq += sample * sample;
+        }
+        let fadeSumSq = 0;
+        for (let i = bodyLen; i < data.length; i += 1) {
+          const sample = data[i] ?? 0;
+          fadeSumSq += sample * sample;
+        }
+        const bodyRms = Math.sqrt(bodySumSq / bodyLen);
+        const fadeRms = Math.sqrt(fadeSumSq / fadeSamples);
+        expect(fadeRms / bodyRms).toBeGreaterThan(0.75);
+        expect(fadeRms / bodyRms).toBeLessThan(1.35);
+      };
+
+      verifyChannel(noiseBuffer.getChannelData(0), Math.floor(ctx.sampleRate * 0.5));
+      const rainLeft = rainBuffer.getChannelData(0);
+      const rainRight = rainBuffer.getChannelData(1);
+      verifyChannel(rainLeft, Math.floor(ctx.sampleRate * 1.5));
+      verifyChannel(rainRight, Math.floor(ctx.sampleRate * 1.5));
+
+      let stereoDiffEnergy = 0;
+      for (let i = 0; i < rainLeft.length; i += 1) {
+        const diff = (rainLeft[i] ?? 0) - (rainRight[i] ?? 0);
+        stereoDiffEnergy += diff * diff;
+      }
+      expect(stereoDiffEnergy).toBeGreaterThan(0);
+    });
   });
 
   describe("updateTraffic and updateOfficeMurmur", () => {
@@ -698,6 +853,9 @@ describe("OfficeSoundEngine", () => {
 
       expect(trafficGain.gain.value).toBeGreaterThan(0);
       expect(trafficGain.gain.value).toBeCloseTo(expectedGain, 6);
+      expect(trafficGain.gain.events[0]).toEqual({ kind: "cancelScheduledValues", startTime: 0 });
+      expect(trafficGain.gain.events[1]).toEqual({ kind: "setValueAtTime", value: 0, time: 0 });
+      expect(trafficGain.gain.events[2]?.kind).toBe("setTargetAtTime");
       expect(trafficFilter.frequency.value).toBeCloseTo(expectedFreq, 5);
       expect(ctx.bufferSources).toHaveLength(1);
 
@@ -738,8 +896,19 @@ describe("OfficeSoundEngine", () => {
       expect(murmurGain.gain.value).toBe(0);
       expect(ctx.bufferSources).toHaveLength(0);
 
+      const murmurEventsBeforeStart = murmurGain.gain.events.length;
       engine.updateOfficeMurmur(4, 4);
       expect(murmurGain.gain.value).toBeGreaterThan(0);
+      expect(murmurGain.gain.events[murmurEventsBeforeStart]).toEqual({
+        kind: "cancelScheduledValues",
+        startTime: 0,
+      });
+      expect(murmurGain.gain.events[murmurEventsBeforeStart + 1]).toEqual({
+        kind: "setValueAtTime",
+        value: 0,
+        time: 0,
+      });
+      expect(murmurGain.gain.events[murmurEventsBeforeStart + 2]?.kind).toBe("setTargetAtTime");
       expect(murmurFilter.frequency.value).toBeGreaterThan(260);
       expect(ctx.bufferSources).toHaveLength(1);
 
@@ -837,7 +1006,7 @@ describe("OfficeSoundEngine", () => {
   });
 
   describe("updateRain and updateFireplace", () => {
-    it("lazily starts stereo multi-band rain only above 0.01, caps gain at 0.048, schedules distant plinks only above 0.35, and stops/disconnects on fade-out", () => {
+    it("lazily starts silky 10s stereo rain only above 0.01, caps gain at 0.028, uses non-resonant filters, schedules muffled plinks only above 0.35, and stops/disconnects on fade-out", () => {
       const engine = new OfficeSoundEngine();
       engine.unlock();
 
@@ -846,13 +1015,21 @@ describe("OfficeSoundEngine", () => {
       const reverbSend = getReverbSendFilter(ctx);
       const rainGain = getRainGain(ctx);
       const warmFilter = getRainWarmFilter(ctx);
+      const warmGain = getRainWarmGain(ctx);
       const drizzleFilter = getRainDrizzleFilter(ctx);
+      const drizzleGain = getRainDrizzleGain(ctx);
 
       expect(rainGain.gain.value).toBe(0);
       expect(rainGain.connections).toContain(masterGain);
       expect(rainGain.connections).toContain(reverbSend);
       expect(warmFilter.type).toBe("lowpass");
+      expect(warmFilter.frequency.value).toBe(280);
+      expect(warmFilter.Q.value).toBeCloseTo(0.55, 6);
+      expect(warmGain.gain.value).toBeCloseTo(0.52, 6);
       expect(drizzleFilter.type).toBe("bandpass");
+      expect(drizzleFilter.frequency.value).toBe(1150);
+      expect(drizzleFilter.Q.value).toBeCloseTo(0.42, 6);
+      expect(drizzleGain.gain.value).toBeCloseTo(0.26, 6);
 
       engine.updateRain(0);
       engine.updateRain(0.01);
@@ -863,7 +1040,21 @@ describe("OfficeSoundEngine", () => {
 
       engine.updateRain(0.25);
       expect(rainGain.gain.value).toBeGreaterThan(0);
-      expect(rainGain.gain.value).toBeLessThanOrEqual(0.048);
+      expect(rainGain.gain.value).toBeLessThanOrEqual(0.028);
+      const rainGainStartIdx = rainGain.gain.events.findIndex(
+        (event) => event.kind === "cancelScheduledValues",
+      );
+      expect(rainGainStartIdx).toBeGreaterThanOrEqual(0);
+      expect(rainGain.gain.events[rainGainStartIdx + 1]).toEqual({
+        kind: "setValueAtTime",
+        value: 0,
+        time: 0,
+      });
+      const rainTargetEvent = rainGain.gain.events[rainGainStartIdx + 2];
+      expect(rainTargetEvent?.kind).toBe("setTargetAtTime");
+      if (rainTargetEvent && rainTargetEvent.kind === "setTargetAtTime") {
+        expect(rainTargetEvent.timeConstant).toBeCloseTo(0.35, 6);
+      }
       expect(ctx.bufferSources).toHaveLength(1);
 
       const rainSource = ctx.bufferSources[0];
@@ -872,6 +1063,7 @@ describe("OfficeSoundEngine", () => {
       }
       expect(rainSource.loop).toBe(true);
       expect(rainSource.buffer.numberOfChannels).toBe(2);
+      expect(rainSource.buffer.duration).toBeCloseTo(10, 3);
       expect(rainSource.connections).toContain(warmFilter);
       expect(rainSource.connections).toContain(drizzleFilter);
       expect(reachesTarget(rainSource, masterGain)).toBe(true);
@@ -882,18 +1074,33 @@ describe("OfficeSoundEngine", () => {
 
       engine.updateRain(2.5);
       expect(ctx.bufferSources).toHaveLength(1);
-      expect(rainGain.gain.value).toBeCloseTo(0.048, 6);
+      expect(rainGain.gain.value).toBeCloseTo(0.028, 6);
       assertAllParamsValid(rainGain.gain);
       assertAllParamsValid(warmFilter.frequency);
       assertAllParamsValid(drizzleFilter.frequency);
 
+      const gainsBeforePlink = ctx.gains.length;
       vi.advanceTimersByTime(6000);
       expect(ctx.oscillators.length).toBeGreaterThanOrEqual(1);
       for (const osc of ctx.oscillators) {
         expect(osc.type).toBe("sine");
+        const startFreqEvent = osc.frequency.events[0];
+        if (!startFreqEvent || startFreqEvent.kind !== "setValueAtTime") {
+          throw new Error("Expected raindrop plink start frequency");
+        }
+        expect(startFreqEvent.value).toBeGreaterThanOrEqual(620);
+        expect(startFreqEvent.value).toBeLessThanOrEqual(980);
         expect(reachesTarget(osc, masterGain)).toBe(true);
         expect(reachesTarget(osc, reverbSend)).toBe(true);
         assertAllParamsValid(osc.frequency);
+      }
+      for (const plinkGain of ctx.gains.slice(gainsBeforePlink)) {
+        const peakEvent = plinkGain.gain.events.find(
+          (event) => event.kind === "linearRampToValueAtTime",
+        );
+        if (peakEvent && peakEvent.kind === "linearRampToValueAtTime") {
+          expect(peakEvent.value).toBeLessThanOrEqual(0.0022 + 1e-9);
+        }
       }
 
       engine.updateRain(0.01);
@@ -945,6 +1152,16 @@ describe("OfficeSoundEngine", () => {
 
       engine.updateFireplace(1.5);
       expect(fireplaceGain.gain.value).toBeCloseTo(0.045, 6);
+      const fpStartIdx = fireplaceGain.gain.events.findIndex(
+        (event) => event.kind === "cancelScheduledValues",
+      );
+      expect(fpStartIdx).toBeGreaterThanOrEqual(0);
+      expect(fireplaceGain.gain.events[fpStartIdx + 1]).toEqual({
+        kind: "setValueAtTime",
+        value: 0,
+        time: 0,
+      });
+      expect(fireplaceGain.gain.events[fpStartIdx + 2]?.kind).toBe("setTargetAtTime");
       expect(ctx.bufferSources).toHaveLength(1);
 
       const hearthSource = ctx.bufferSources[0];
@@ -1426,6 +1643,28 @@ describe("OfficeSoundEngine", () => {
       expect(secondNote.value).toBeLessThan(firstNote.value);
     });
 
+    it("keeps playErrorSparkSound delicate with triangle hum and soft micro-crackles instead of sawtooth or square blasts", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+      const baseGains = ctx.gains.length;
+
+      engine.playErrorSparkSound(1);
+
+      expect(ctx.oscillators).toHaveLength(2);
+      for (const osc of ctx.oscillators) {
+        expect(osc.type).toBe("triangle");
+      }
+      for (const gain of ctx.gains.slice(baseGains)) {
+        const peakEvent = gain.gain.events.find(
+          (event) => event.kind === "linearRampToValueAtTime",
+        );
+        if (peakEvent && peakEvent.kind === "linearRampToValueAtTime") {
+          expect(peakEvent.value).toBeLessThanOrEqual(0.025);
+        }
+      }
+    });
+
     it("differentiates lamp ON brighter double-click from lamp OFF warmer lower click", () => {
       const engine = new OfficeSoundEngine();
       engine.unlock();
@@ -1671,22 +1910,70 @@ describe("OfficeSoundEngine", () => {
       expect(ctx.resumeCalls).toBe(0);
     });
 
-    it("plays gentle wind, daytime birds, nighttime crickets, and drink/QTE SFX with full mute silence", () => {
+    it("silences wind and shrill birds on calm sunny days, plays whisper-soft lowpass storm breeze only when rainy near the edge, and keeps crickets ultra-faint on clear calm nights", () => {
       const engine = new OfficeSoundEngine();
       engine.unlock();
       const ctx = getUnlockedContext();
+      const windFilter = getWindFilter(ctx);
+      const windGain = getWindGain(ctx);
+
+      expect(windFilter.type).toBe("lowpass");
+      expect(windFilter.frequency.value).toBe(220);
+      expect(windFilter.Q.value).toBeCloseTo(0.5, 6);
 
       engine.updateNature(1, 0, 1.5);
-      expect(ctx.bufferSources.some((src) => src.loop)).toBe(true);
+      expect(windGain.gain.value).toBe(0);
+      expect(ctx.bufferSources).toHaveLength(0);
+      vi.advanceTimersByTime(15000);
+      expect(ctx.oscillators).toHaveLength(0);
 
-      const beforeBirds = ctx.oscillators.length;
-      vi.advanceTimersByTime(7200);
-      expect(ctx.oscillators.length).toBeGreaterThan(beforeBirds);
+      engine.updateNature(0.5, 0.9, 6.0);
+      expect(windGain.gain.value).toBe(0);
+      expect(ctx.bufferSources).toHaveLength(0);
 
+      engine.updateNature(0.5, 0.9, 1.0);
+      expect(ctx.bufferSources).toHaveLength(1);
+      const windSource = ctx.bufferSources[0];
+      if (!windSource) {
+        throw new Error("Expected wind BufferSourceNode during storm near edge");
+      }
+      expect(windSource.loop).toBe(true);
+      expect(windGain.gain.value).toBeGreaterThan(0);
+      expect(windGain.gain.value).toBeLessThanOrEqual(0.0045);
+      const windCancelIdx = windGain.gain.events.findIndex(
+        (event) => event.kind === "cancelScheduledValues",
+      );
+      expect(windCancelIdx).toBeGreaterThanOrEqual(0);
+      expect(windGain.gain.events[windCancelIdx + 1]).toEqual({
+        kind: "setValueAtTime",
+        value: 0,
+        time: 0,
+      });
+      expect(windGain.gain.events[windCancelIdx + 2]?.kind).toBe("setTargetAtTime");
+
+      engine.updateNature(1, 0.1, 1.0);
+      expect(windGain.gain.value).toBe(0);
+      vi.advanceTimersByTime(450);
+      expect(windSource.stopCalls).toHaveLength(1);
+      expect(windSource.disconnectCount).toBe(1);
+
+      engine.updateNature(0, 0, 4.5);
+      vi.advanceTimersByTime(15000);
+      expect(ctx.oscillators).toHaveLength(0);
+
+      const gainsBeforeCrickets = ctx.gains.length;
       engine.updateNature(0, 0, 1.5);
-      const beforeCrickets = ctx.oscillators.length;
-      vi.advanceTimersByTime(7200);
-      expect(ctx.oscillators.length).toBeGreaterThan(beforeCrickets);
+      expect(ctx.bufferSources.filter((src) => src.stopCalls.length === 0)).toHaveLength(0);
+      vi.advanceTimersByTime(12000);
+      expect(ctx.oscillators.length).toBeGreaterThan(0);
+      for (const cricketGain of ctx.gains.slice(gainsBeforeCrickets)) {
+        const peakEvent = cricketGain.gain.events.find(
+          (event) => event.kind === "linearRampToValueAtTime",
+        );
+        if (peakEvent && peakEvent.kind === "linearRampToValueAtTime") {
+          expect(peakEvent.value).toBeLessThanOrEqual(0.0016 + 1e-9);
+        }
+      }
 
       const beforeSip = ctx.oscillators.length;
       engine.playDrinkSip("soda");
@@ -1697,7 +1984,7 @@ describe("OfficeSoundEngine", () => {
 
       engine.setMuted(true);
       const afterMuteOscs = ctx.oscillators.length;
-      vi.advanceTimersByTime(10000);
+      vi.advanceTimersByTime(15000);
       expect(ctx.oscillators.length).toBe(afterMuteOscs);
       engine.dispose();
     });

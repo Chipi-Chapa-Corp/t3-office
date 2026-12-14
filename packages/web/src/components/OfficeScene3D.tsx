@@ -211,6 +211,7 @@ interface ActiveFurnitureFx {
 }
 
 const SLOT_SYMBOLS = ["🍒", "🍋", "🔔", "⭐", "💎", "7️⃣"] as const;
+const SHADOW_BOUND = 26;
 const SHARED_SMOKE_GEO = new THREE.SphereGeometry(0.18, 7, 7);
 const SHARED_RING_GEO = new THREE.TorusGeometry(0.22, 0.042, 7, 18);
 const SHARED_SHOUT_GEO = new THREE.RingGeometry(0.11, 0.16, 14, 1, -0.8, 1.6);
@@ -496,8 +497,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const ghostRotationRef = useRef(0);
   const activeFxRef = useRef<ActiveFurnitureFx[]>([]);
   const handledInteractionsRef = useRef(new Set<number>());
-  const lastShadowSunUpdateRef = useRef(0);
-  const lastShadowCenterRef = useRef({ x: 0, z: 0 });
+  const smoothSunRef = useRef({ az: -0.82, el: 24 });
   const synthStepRef = useRef(0);
   const chessMoveStepRef = useRef(0);
   const smoothAtmoRef = useRef({ day: 1, dusk: 0, rain: 0, cloud: 0.32 });
@@ -526,7 +526,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const lastStepSignRef = useRef(1);
   const nextAgentClickAtRef = useRef(0);
   const agentBurstLeftRef = useRef(0);
-  const lastErrorSoundRef = useRef(0);
+  const lastErrorSoundRef = useRef(performance.now() + 1800);
   const doorTriggeredRef = useRef(false);
 
   const smokingLocalRef = useRef<{ active: boolean; startedAt: number }>({
@@ -534,13 +534,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     startedAt: 0,
   });
   const handledPuffsRef = useRef(new Set<number>());
-
-  const scheduleShadowBake = () => {
-    const renderer = rendererRef.current;
-    if (renderer) {
-      renderer.shadowMap.needsUpdate = true;
-    }
-  };
 
   const clearDeleteHighlight = () => {
     for (const saved of savedEmissivesRef.current) {
@@ -598,17 +591,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const sun = sunRef.current;
     const rim = rimRef.current;
     const { centerX, centerZ } = built.bounds;
-    const shadowSpan = 26;
     if (sun) {
-      sun.shadow.camera.left = -shadowSpan;
-      sun.shadow.camera.right = shadowSpan;
-      sun.shadow.camera.top = shadowSpan;
-      sun.shadow.camera.bottom = -shadowSpan;
+      sun.shadow.camera.left = -SHADOW_BOUND;
+      sun.shadow.camera.right = SHADOW_BOUND;
+      sun.shadow.camera.top = SHADOW_BOUND;
+      sun.shadow.camera.bottom = -SHADOW_BOUND;
       sun.shadow.camera.updateProjectionMatrix();
-      sun.position.set(centerX - 18, 32, centerZ + 22);
+      sun.position.set(centerX - 18, 24, centerZ + 22);
       sun.target.position.set(centerX, 0, centerZ);
       sun.target.updateMatrixWorld();
-      lastShadowCenterRef.current = { x: centerX, z: centerZ };
     }
     if (rim) {
       rim.position.set(centerX - 24, 18, centerZ - 24);
@@ -810,7 +801,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.add(built.root);
     updateLightsToBounds(built);
     rebuildWorldLabels(built);
-    scheduleShadowBake();
     const pos = localPosRef.current;
     if (pos && !isPointWalkable(pos.x, pos.y, activeLayout, 8)) {
       const safe = clampToWalkableOffice(pos.x, pos.y, activeLayout, 16);
@@ -874,8 +864,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         playerLabelElsRef.current.set(avatar.id, el);
       }
     }
-
-    scheduleShadowBake();
   };
 
   const spawnShoutWave = (
@@ -1508,7 +1496,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (!scene) return;
     const map = furnitureMeshesRef.current;
     const liveIds = new Set(props.furniture.map((f) => f.id));
-    let changed = false;
 
     for (const [id, mesh] of map) {
       if (!liveIds.has(id)) {
@@ -1518,7 +1505,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         scene.remove(mesh);
         disposeObjectSafe(mesh);
         map.delete(id);
-        changed = true;
       }
     }
 
@@ -1529,12 +1515,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         mesh.rotation.y = item.rotation;
         scene.add(mesh);
         map.set(item.id, mesh);
-        changed = true;
       }
-    }
-
-    if (changed) {
-      scheduleShadowBake();
     }
   }, [props.furniture]);
 
@@ -1821,8 +1802,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (!container) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x1b332d);
-    const fog = new THREE.Fog(0x1b332d, 56, 145);
+    scene.background = new THREE.Color(0x3b5870);
+    const fog = new THREE.Fog(0x3b5870, 72, 185);
     scene.fog = fog;
     sceneRef.current = scene;
 
@@ -1830,7 +1811,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       34,
       Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
       0.5,
-      260,
+      300,
     );
 
     const renderer = new THREE.WebGLRenderer({
@@ -1841,9 +1822,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.autoUpdate = true;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.06;
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
@@ -1854,27 +1835,26 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       container.clientWidth,
       container.clientHeight,
     );
-    scene.environmentIntensity = 0.62;
+    scene.environmentIntensity = 0.6;
 
-    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x1e2c21, 0.42);
+    const hemi = new THREE.HemisphereLight(0xeef5ff, 0x334031, 0.5);
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff1d6, 3.1);
+    const sun = new THREE.DirectionalLight(0xfff7e8, 2.95);
     sun.castShadow = true;
     sun.shadow.mapSize.width = 2048;
     sun.shadow.mapSize.height = 2048;
     sun.shadow.camera.near = 2;
     sun.shadow.camera.far = 140;
-    const shadowBound = 24;
-    sun.shadow.camera.left = -shadowBound;
-    sun.shadow.camera.right = shadowBound;
-    sun.shadow.camera.top = shadowBound;
-    sun.shadow.camera.bottom = -shadowBound;
-    sun.shadow.bias = -0.0003;
+    sun.shadow.camera.left = -SHADOW_BOUND;
+    sun.shadow.camera.right = SHADOW_BOUND;
+    sun.shadow.camera.top = SHADOW_BOUND;
+    sun.shadow.camera.bottom = -SHADOW_BOUND;
+    sun.shadow.bias = -0.00025;
     sun.shadow.normalBias = 0.025;
     const totalCX = (propsRef.current.layout.width * WORLD_SCALE) / 2;
     const totalCZ = (propsRef.current.layout.height * WORLD_SCALE) / 2;
-    sun.position.set(totalCX - 22, 20, totalCZ + 22);
+    sun.position.set(totalCX - 22, 24, totalCZ + 22);
     sun.target.position.set(totalCX, 0, totalCZ);
     scene.add(sun);
     scene.add(sun.target);
@@ -1885,19 +1865,19 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.add(rim);
     rimRef.current = rim;
 
-    const rainCount = 280;
+    const rainCount = 260;
     const rainOffsets = new Float32Array(rainCount * 3);
     const rainPositions = new Float32Array(rainCount * 6);
     for (let i = 0; i < rainCount; i += 1) {
-      rainOffsets[i * 3] = (Math.random() - 0.5) * 34;
+      rainOffsets[i * 3] = (Math.random() - 0.5) * 44;
       rainOffsets[i * 3 + 1] = Math.random() * 16;
-      rainOffsets[i * 3 + 2] = (Math.random() - 0.5) * 34;
+      rainOffsets[i * 3 + 2] = (Math.random() - 0.5) * 44;
     }
     const rainGeo = new THREE.BufferGeometry();
     const rainPosAttr = new THREE.BufferAttribute(rainPositions, 3);
     rainGeo.setAttribute("position", rainPosAttr);
     const rainMat = new THREE.LineBasicMaterial({
-      color: 0xcbe4ff,
+      color: 0xd8e6f5,
       transparent: true,
       opacity: 0,
       depthWrite: false,
@@ -1906,7 +1886,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     rainLines.frustumCulled = false;
     rainLines.visible = false;
     scene.add(rainLines);
-    let lastRainSplashAt = 0;
 
     const shadowTex = createSoftShadowTexture();
     shadowTexRef.current = shadowTex;
@@ -2268,21 +2247,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const listeningPlayers = new Map<string, { x: number; z: number }>();
     const speakerTargets = new Map<string, { x: number; z: number }>();
 
-    const skyDay = new THREE.Color(0x284b44);
-    const skyRain = new THREE.Color(0x16222c);
-    const skyDusk = new THREE.Color(0x2e192f);
-    const skyNight = new THREE.Color(0x030712);
-    const sunDay = new THREE.Color(0xfff4dc);
-    const sunRain = new THREE.Color(0x9eb8d6);
-    const sunDusk = new THREE.Color(0xff8438);
-    const sunMoon = new THREE.Color(0x7ca6f2);
-    const hemiSkyDay = new THREE.Color(0xeef6ff);
-    const hemiSkyRain = new THREE.Color(0x7a90a8);
-    const hemiSkyNight = new THREE.Color(0x101d38);
-    const hemiGroundDay = new THREE.Color(0x2d3b29);
-    const hemiGroundNight = new THREE.Color(0x03060c);
+    const skyDay = new THREE.Color(0x3b5870);
+    const skyRain = new THREE.Color(0x202d3a);
+    const skyDusk = new THREE.Color(0x1d2842);
+    const skyNight = new THREE.Color(0x09101f);
+    const sunDay = new THREE.Color(0xfff7e8);
+    const sunRain = new THREE.Color(0xc2d2e4);
+    const sunDusk = new THREE.Color(0xffd09c);
+    const sunMoon = new THREE.Color(0x99bef0);
+    const hemiSkyDay = new THREE.Color(0xeef5ff);
+    const hemiSkyRain = new THREE.Color(0x8ea3b8);
+    const hemiSkyNight = new THREE.Color(0x1a2c4e);
+    const hemiGroundDay = new THREE.Color(0x334031);
+    const hemiGroundNight = new THREE.Color(0x080f1c);
     const tmpColor = new THREE.Color();
-    const sunDirVec = new THREE.Vector3();
 
     let frameId = 0;
     let prevTime = performance.now();
@@ -2293,12 +2271,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const t = now * 0.001;
 
       const mode = propsRef.current.atmosphereMode ?? "auto";
-      const cyclePhase = (t / 240) * Math.PI * 2;
+      const cyclePhase = (t / 480) * Math.PI * 2;
       let targetDay = 0.5 + 0.5 * Math.cos(cyclePhase);
-      let targetDusk = Math.pow(Math.sin(Math.PI * targetDay), 1.5);
-      const weatherWave = Math.sin(t / 34 - 0.8) * 0.5 + 0.5;
-      let targetRain = Math.max(0, (weatherWave - 0.76) / 0.24);
-      let targetCloud = 0.25 + weatherWave * 0.72;
+      const duskNorm = Math.max(0, 1 - Math.abs(targetDay - 0.48) / 0.26);
+      let targetDusk = duskNorm * duskNorm * (3 - 2 * duskNorm);
+      const weatherWave = Math.sin(t / 95 - 0.8) * 0.5 + 0.5;
+      let targetRain = Math.max(0, (weatherWave - 0.82) / 0.18);
+      let targetCloud = 0.22 + weatherWave * 0.65;
 
       if (mode === "day") {
         targetDay = 1;
@@ -2306,15 +2285,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         targetRain = 0;
         targetCloud = 0.34;
       } else if (mode === "rain") {
-        targetDay = 0.52;
-        targetDusk = 0.08;
+        targetDay = 0.62;
+        targetDusk = 0;
         targetRain = 1;
-        targetCloud = 0.96;
+        targetCloud = 0.92;
       } else if (mode === "dusk") {
-        targetDay = 0.34;
+        targetDay = 0.46;
         targetDusk = 1;
         targetRain = 0;
-        targetCloud = 0.45;
+        targetCloud = 0.42;
       } else if (mode === "night") {
         targetDay = 0;
         targetDusk = 0;
@@ -2322,7 +2301,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         targetCloud = 0.15;
       }
 
-      const blend = Math.min(1, dt * 2.4);
+      const blend = Math.min(1, dt * 0.9);
       const atmo = smoothAtmoRef.current;
       atmo.day += (targetDay - atmo.day) * blend;
       atmo.dusk += (targetDusk - atmo.dusk) * blend;
@@ -2338,128 +2317,142 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       tmpColor
         .copy(skyNight)
         .lerp(skyDay, dayFactor)
-        .lerp(skyDusk, duskFactor * 0.68)
+        .lerp(skyDusk, duskFactor * 0.65)
         .lerp(skyRain, rainFactor * 0.72);
       if (scene.background instanceof THREE.Color) {
         scene.background.copy(tmpColor);
       }
       fog.color.copy(tmpColor);
-      fog.near = 58 - rainFactor * 26 - nightFactor * 6;
-      fog.far = 148 - rainFactor * 52 - nightFactor * 18;
+      fog.near = 72 - rainFactor * 26;
+      fog.far = 185 - rainFactor * 55;
 
       sun.color
         .copy(sunMoon)
         .lerp(sunDay, dayFactor)
-        .lerp(sunDusk, duskFactor * 0.88)
-        .lerp(sunRain, rainFactor * 0.62);
-      const moonStrength = nightFactor * nightFactor * 0.64;
-      const sunBase = 3.15 * Math.pow(dayFactor, 0.82) * (1 - rainFactor * 0.66) + duskFactor * 0.72;
+        .lerp(sunDusk, duskFactor * 0.82)
+        .lerp(sunRain, rainFactor * 0.58);
+      const moonStrength = nightFactor * nightFactor * 0.72;
+      const sunBase = 2.95 * Math.pow(dayFactor, 0.85) * (1 - rainFactor * 0.62) + duskFactor * 0.55;
       sun.intensity = Math.max(moonStrength, sunBase);
 
-      hemi.color.copy(hemiSkyNight).lerp(hemiSkyDay, dayFactor).lerp(hemiSkyRain, rainFactor * 0.55);
+      hemi.color.copy(hemiSkyNight).lerp(hemiSkyDay, dayFactor).lerp(hemiSkyRain, rainFactor * 0.52);
       hemi.groundColor.copy(hemiGroundNight).lerp(hemiGroundDay, dayFactor);
-      hemi.intensity = 0.065 + dayFactor * 0.42 * (1 - rainFactor * 0.22);
-      rim.intensity = 0.14 + dayFactor * 0.28 + duskFactor * 0.26 + nightFactor * 0.26;
-      scene.environmentIntensity = 0.12 + dayFactor * 0.56 * (1 - rainFactor * 0.22) + duskFactor * 0.18;
+      hemi.intensity = 0.12 + dayFactor * 0.38 * (1 - rainFactor * 0.18);
+      rim.intensity = 0.18 + dayFactor * 0.24 + duskFactor * 0.18 + nightFactor * 0.22;
+      scene.environmentIntensity = 0.16 + dayFactor * 0.44 * (1 - rainFactor * 0.18) + duskFactor * 0.08;
 
       const camXForSun = cameraTargetRef.current.x;
       const camZForSun = cameraTargetRef.current.z;
-      const sunAz = mode === "dusk" ? 0.55 : mode === "night" ? 2.42 : mode === "day" ? -0.82 : cyclePhase - 0.82;
-      const sunEl =
+      const targetSunAz =
         mode === "dusk"
-          ? 10
+          ? 0.55
           : mode === "night"
-            ? 19
-            : 10 + dayFactor * 14 + nightFactor * 9;
-      const orbitR = 34;
-      const sunOX = Math.cos(sunAz) * orbitR;
-      const sunOZ = Math.sin(sunAz) * orbitR;
-      sun.position.set(camXForSun + sunOX, sunEl, camZForSun + sunOZ);
-      sun.target.position.set(camXForSun, 0, camZForSun);
+            ? 2.42
+            : mode === "day"
+              ? -0.82
+              : mode === "rain"
+                ? -0.55
+                : cyclePhase - 0.82;
+      const targetSunEl =
+        mode === "dusk"
+          ? 12
+          : mode === "night"
+            ? 20
+            : mode === "day"
+              ? 24
+              : mode === "rain"
+                ? 22
+                : 11 + dayFactor * 14 + nightFactor * 8;
+      const sunBlend = Math.min(1, dt * 1.15);
+      const sSun = smoothSunRef.current;
+      sSun.az = lerpAngle(sSun.az, targetSunAz, sunBlend);
+      sSun.el += (targetSunEl - sSun.el) * sunBlend;
+
+      const orbitR = 36;
+      const sunOX = Math.cos(sSun.az) * orbitR;
+      const sunOZ = Math.sin(sSun.az) * orbitR;
+      const texel = (SHADOW_BOUND * 2) / 2048;
+      const snappedX = Math.round(camXForSun / texel) * texel;
+      const snappedZ = Math.round(camZForSun / texel) * texel;
+      sun.position.set(snappedX + sunOX, sSun.el, snappedZ + sunOZ);
+      sun.target.position.set(snappedX, 0, snappedZ);
       sun.target.updateMatrixWorld();
-      sunDirVec.set(sunOX, sunEl, sunOZ).normalize();
+
       atmosphere.apply({
         dayFactor,
         nightFactor,
         duskFactor,
         rainFactor,
-        sunDir: sunDirVec,
-        centerX: camXForSun,
-        centerZ: camZForSun,
       });
 
-      const movedShadowDist = Math.hypot(
-        camXForSun - lastShadowCenterRef.current.x,
-        camZForSun - lastShadowCenterRef.current.z,
-      );
-      if (movedShadowDist > 1.2 || now - lastShadowSunUpdateRef.current > 900) {
-        lastShadowCenterRef.current.x = camXForSun;
-        lastShadowCenterRef.current.z = camZForSun;
-        lastShadowSunUpdateRef.current = now;
-        renderer.shadowMap.needsUpdate = true;
-      }
+      const activeRainLayout =
+        dissolvingRoomsRef.current.length > 0 && frozenLayoutRef.current
+          ? frozenLayoutRef.current
+          : propsRef.current.layout;
 
       if (rainFactor > 0.02) {
         rainLines.visible = true;
-        rainMat.opacity = Math.min(0.46, rainFactor * 0.44);
-        const fallSpeed = 24 * dt;
-        const windX = -3.8 * dt;
-        const windZ = 1.6 * dt;
+        rainMat.opacity = Math.min(0.22, rainFactor * 0.22);
+        const pad = 0.35;
+        const indoorBoxes: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }> = [
+          {
+            minX: toWorldX(activeRainLayout.hallwayRect.x) - pad,
+            maxX: toWorldX(activeRainLayout.hallwayRect.x + activeRainLayout.hallwayRect.w) + pad,
+            minZ: toWorldZ(activeRainLayout.hallwayRect.y) - pad,
+            maxZ: toWorldZ(activeRainLayout.hallwayRect.y + activeRainLayout.hallwayRect.h) + pad,
+          },
+        ];
+        for (const room of activeRainLayout.rooms) {
+          indoorBoxes.push({
+            minX: toWorldX(room.rect.x) - pad,
+            maxX: toWorldX(room.rect.x + room.rect.w) + pad,
+            minZ: toWorldZ(room.rect.y) - pad,
+            maxZ: toWorldZ(room.rect.y + room.rect.h) + pad,
+          });
+        }
+        const fallSpeed = 22 * dt;
+        const windX = -3.0 * dt;
+        const windZ = 1.2 * dt;
         for (let i = 0; i < rainCount; i += 1) {
           let rx = rainOffsets[i * 3]! + windX;
           let ry = rainOffsets[i * 3 + 1]! - fallSpeed;
           let rz = rainOffsets[i * 3 + 2]! + windZ;
           if (ry < 0) {
             ry += 16;
-            rx = (Math.random() - 0.5) * 34;
-            rz = (Math.random() - 0.5) * 34;
+            rx = (Math.random() - 0.5) * 44;
+            rz = (Math.random() - 0.5) * 44;
           }
           rainOffsets[i * 3] = rx;
           rainOffsets[i * 3 + 1] = ry;
           rainOffsets[i * 3 + 2] = rz;
           const wx = camXForSun + rx;
           const wz = camZForSun + rz;
+          let insideOffice = false;
+          for (let b = 0; b < indoorBoxes.length; b += 1) {
+            const box = indoorBoxes[b]!;
+            if (wx >= box.minX && wx <= box.maxX && wz >= box.minZ && wz <= box.maxZ) {
+              insideOffice = true;
+              break;
+            }
+          }
           const base = i * 6;
-          rainPositions[base] = wx;
-          rainPositions[base + 1] = ry;
-          rainPositions[base + 2] = wz;
-          rainPositions[base + 3] = wx + 0.14;
-          rainPositions[base + 4] = ry + 0.92;
-          rainPositions[base + 5] = wz - 0.06;
+          if (insideOffice) {
+            rainPositions[base] = 0;
+            rainPositions[base + 1] = -100;
+            rainPositions[base + 2] = 0;
+            rainPositions[base + 3] = 0;
+            rainPositions[base + 4] = -100;
+            rainPositions[base + 5] = 0;
+          } else {
+            rainPositions[base] = wx;
+            rainPositions[base + 1] = ry;
+            rainPositions[base + 2] = wz;
+            rainPositions[base + 3] = wx + 0.08;
+            rainPositions[base + 4] = ry + 0.68;
+            rainPositions[base + 5] = wz - 0.04;
+          }
         }
         rainPosAttr.needsUpdate = true;
-
-        if (now - lastRainSplashAt > 65 && particlesRef.current.length < 130) {
-          lastRainSplashAt = now;
-          const splashMat = new THREE.MeshBasicMaterial({
-            color: 0xcbe4ff,
-            transparent: true,
-            opacity: 0.34 * rainFactor,
-            side: THREE.DoubleSide,
-            depthWrite: false,
-          });
-          const splash = new THREE.Mesh(SHARED_RING_GEO, splashMat);
-          splash.rotation.x = Math.PI / 2;
-          splash.scale.setScalar(0.25);
-          splash.position.set(
-            camXForSun + (Math.random() - 0.5) * 24,
-            0.05,
-            camZForSun + (Math.random() - 0.5) * 24,
-          );
-          scene.add(splash);
-          particlesRef.current.push({
-            mesh: splash,
-            mat: splashMat,
-            vx: 0,
-            vy: 0,
-            vz: 0,
-            grow: 2.1,
-            spin: 0,
-            age: 0,
-            maxAge: 0.36,
-            initialOpacity: splashMat.opacity,
-          });
-        }
       } else if (rainLines.visible) {
         rainLines.visible = false;
       }

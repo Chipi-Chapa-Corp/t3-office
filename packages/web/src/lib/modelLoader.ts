@@ -18,7 +18,10 @@ export type ModelKey =
   | "exterior/bush"
   | "exterior/car"
   | "exterior/bench"
-  | "exterior/lamp_post";
+  | "exterior/lamp_post"
+  | "exterior/fountain"
+  | "exterior/pergola"
+  | "exterior/planter";
 
 const ALL_MODEL_KEYS: readonly ModelKey[] = [
   "player",
@@ -57,6 +60,9 @@ const ALL_MODEL_KEYS: readonly ModelKey[] = [
   "exterior/car",
   "exterior/bench",
   "exterior/lamp_post",
+  "exterior/fountain",
+  "exterior/pergola",
+  "exterior/planter",
 ];
 
 const loader = new GLTFLoader();
@@ -248,18 +254,40 @@ export function replaceNamedMaterial(
 
 export function disposeObjectSafe(obj: THREE.Object3D): void {
   obj.traverse((child) => {
-    if (!(child instanceof THREE.Mesh)) return;
-    if (!child.userData.sharedGeometry && child.geometry) {
-      child.geometry.dispose();
+    if (child instanceof THREE.Sprite) {
+      if (!child.userData.sharedMaterial && child.material) {
+        child.material.dispose();
+      }
+      return;
     }
-    if (!child.userData.sharedMaterial && child.material) {
-      const mats = Array.isArray(child.material) ? child.material : [child.material];
-      for (const mat of mats) {
-        mat.dispose();
+    if (child instanceof THREE.Mesh || child instanceof THREE.Points || child instanceof THREE.Line) {
+      if (!child.userData.sharedGeometry && child.geometry) {
+        child.geometry.dispose();
+      }
+      if (!child.userData.sharedMaterial && child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        for (const mat of mats) {
+          mat.dispose();
+        }
       }
     }
   });
 }
+
+export type PbrTextureName =
+  | "oak_herringbone"
+  | "hallway_terrazzo"
+  | "park_grass"
+  | "asphalt"
+  | "stone_paver";
+
+const PBR_HAS_ROUGHNESS: Record<PbrTextureName, boolean> = {
+  oak_herringbone: true,
+  hallway_terrazzo: true,
+  park_grass: false,
+  asphalt: true,
+  stone_paver: false,
+};
 
 export interface PbrTextureSet {
   readonly map: THREE.Texture;
@@ -268,12 +296,12 @@ export interface PbrTextureSet {
 }
 
 const textureLoader = new THREE.TextureLoader();
-const textureSetCache = new Map<string, PbrTextureSet>();
+const textureSetCache = new Map<PbrTextureName, PbrTextureSet>();
 
 export function getPbrTextureSet(
-  name: "oak_herringbone" | "hallway_terrazzo" | "park_grass",
+  name: PbrTextureName,
   anisotropy: number,
-  hasRoughness = true,
+  hasRoughness = PBR_HAS_ROUGHNESS[name],
 ): PbrTextureSet {
   const cached = textureSetCache.get(name);
   if (cached) return cached;

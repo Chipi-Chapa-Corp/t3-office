@@ -2,12 +2,11 @@ import math
 import os
 import bpy
 import bmesh
-from mathutils import Matrix, Vector
-
+from mathutils import Euler, Matrix, Vector
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(REPO_ROOT, "packages", "web", "public", "models", "exterior")
-PREVIEW_PATH = "/tmp/t3-exterior-preview.png"
+PREVIEW_PATH = "/tmp/t3-exterior-v2-preview.png"
 
 
 def srgb_channel_to_linear(c: float) -> float:
@@ -44,6 +43,7 @@ def make_material(
     color_hex: int,
     roughness: float = 0.5,
     metallic: float = 0.0,
+    specular: float = 0.35,
     emission_hex: int | None = None,
     emission_strength: float = 0.0,
     alpha: float = 1.0,
@@ -54,6 +54,8 @@ def make_material(
     bsdf.inputs["Base Color"].default_value = hex_rgba(color_hex, 1.0)
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = metallic
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = specular
     if emission_hex is not None and emission_strength > 0.0:
         bsdf.inputs["Emission Color"].default_value = hex_rgba(emission_hex, 1.0)
         bsdf.inputs["Emission Strength"].default_value = emission_strength
@@ -69,17 +71,18 @@ def create_mesh_object(
     name: str,
     bm: bmesh.types.BMesh,
     mat: bpy.types.Material | list[bpy.types.Material],
+    smooth_all: bool | None = None,
     subsurf_levels: int = 0,
     bevel_width: float = 0.0,
     bevel_segments: int = 2,
 ) -> bpy.types.Object:
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    for f in bm.faces:
-        f.smooth = True
+    if smooth_all is not None:
+        for f in bm.faces:
+            f.smooth = smooth_all
     mesh = bpy.data.meshes.new(name + "Mesh")
     bm.to_mesh(mesh)
     bm.free()
-    mesh.shade_smooth()
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
     if isinstance(mat, list):
@@ -127,11 +130,23 @@ def sample_spline(points: list[Vector], steps_per_seg: int) -> list[Vector]:
     return sampled
 
 
+def organic_field(p: Vector, seed: float) -> float:
+    a = math.sin(p.x * 2.7 + seed * 1.3) * math.cos(p.y * 2.5 - seed * 0.9) * math.sin(p.z * 2.9 + seed * 0.7)
+    b = math.sin((p.x + p.y) * 4.3 + seed * 2.1) * math.cos((p.z - p.x) * 4.1 + seed * 1.7)
+    c = math.cos(p.y * 6.2 + p.z * 5.7 - seed * 3.4)
+    return a * 0.55 + b * 0.30 + c * 0.15
+
+
+def smoothstep(edge0: float, edge1: float, x: float) -> float:
+    t = max(0.0, min(1.0, (x - edge0) / (edge1 - edge0)))
+    return t * t * (3.0 - 2.0 * t)
+
+
 def add_swept_tube(
     bm: bmesh.types.BMesh,
     path: list[Vector],
     radii: list[float],
-    sides: int = 12,
+    sides: int = 10,
     cap_start: bool = True,
     cap_end: bool = True,
     flute_count: int = 0,
@@ -141,6 +156,7 @@ def add_swept_tube(
     scale_x: float = 1.0,
     scale_y: float = 1.0,
     mat_index: int = 0,
+    smooth: bool = True,
 ) -> None:
     count = len(path)
     rings: list[list[bmesh.types.BMVert]] = []
@@ -177,7 +193,7 @@ def add_swept_tube(
             theta = (s / float(sides)) * math.tau
             mod = 1.0
             if flute_count > 0 and flute_amp != 0.0:
-                flare_fade = max(0.25, 1.0 - 0.65 * u)
+                flare_fade = max(0.20, 1.0 - 0.72 * u)
                 mod += flute_amp * flare_fade * math.cos(flute_count * theta + u * flute_twist)
             rr = base_r * mod
             offset = normal * (math.cos(theta) * rr * scale_x) + binormal * (math.sin(theta) * rr * scale_y)
@@ -194,7 +210,7 @@ def add_swept_tube(
             sn = (s + 1) % sides
             f = bm.faces.new((r0[s], r0[sn], r1[sn], r1[s]))
             f.material_index = mat_index
-            f.smooth = True
+            f.smooth = smooth
 
     if cap_start:
         c0 = sum((v.co for v in rings[0]), Vector((0.0, 0.0, 0.0))) / float(sides)
@@ -205,7 +221,7 @@ def add_swept_tube(
             sn = (s + 1) % sides
             f = bm.faces.new((rings[0][sn], rings[0][s], vc0))
             f.material_index = mat_index
-            f.smooth = True
+            f.smooth = smooth
 
     if cap_end:
         c1 = sum((v.co for v in rings[-1]), Vector((0.0, 0.0, 0.0))) / float(sides)
@@ -214,73 +230,202 @@ def add_swept_tube(
             sn = (s + 1) % sides
             f = bm.faces.new((rings[-1][s], rings[-1][sn], vc1))
             f.material_index = mat_index
-            f.smooth = True
+            f.smooth = smooth
 
 
-def organic_field(p: Vector, seed: float) -> float:
-    a = math.sin(p.x * 2.7 + seed * 1.3) * math.cos(p.y * 2.5 - seed * 0.9) * math.sin(p.z * 2.9 + seed * 0.7)
-    b = math.sin((p.x + p.y) * 4.3 + seed * 2.1) * math.cos((p.z - p.x) * 4.1 + seed * 1.7)
-    c = math.cos(p.y * 6.2 + p.z * 5.7 - seed * 3.4)
-    return a * 0.55 + b * 0.30 + c * 0.15
+def add_revolved_profile(
+    bm: bmesh.types.BMesh,
+    center_xy: tuple[float, float],
+    rz_points: list[tuple[float, float]],
+    sides: int = 24,
+    flutes: int = 0,
+    flute_amp: float = 0.0,
+    flute_z_range: tuple[float, float] = (0.0, 0.0),
+    mat_index: int = 0,
+    smooth: bool = True,
+) -> None:
+    cx, cy = center_xy
+    rings: list[list[bmesh.types.BMVert] | bmesh.types.BMVert] = []
+    fz0, fz1 = flute_z_range
+    for r, z in rz_points:
+        if r <= 1e-5:
+            rings.append(bm.verts.new(Vector((cx, cy, z))))
+            continue
+        ring: list[bmesh.types.BMVert] = []
+        flute_w = 0.0
+        if flutes > 0 and fz1 > fz0 and fz0 < z < fz1:
+            t = (z - fz0) / (fz1 - fz0)
+            flute_w = math.sin(t * math.pi)
+        for s in range(sides):
+            theta = (s / float(sides)) * math.tau
+            rr = r * (1.0 + flute_amp * flute_w * math.cos(flutes * theta))
+            ring.append(bm.verts.new(Vector((cx + math.cos(theta) * rr, cy + math.sin(theta) * rr, z))))
+        rings.append(ring)
+
+    for i in range(len(rings) - 1):
+        a = rings[i]
+        b = rings[i + 1]
+        if isinstance(a, bmesh.types.BMVert) and isinstance(b, list):
+            for s in range(sides):
+                sn = (s + 1) % sides
+                f = bm.faces.new((a, b[s], b[sn]))
+                f.material_index = mat_index
+                f.smooth = smooth
+        elif isinstance(a, list) and isinstance(b, bmesh.types.BMVert):
+            for s in range(sides):
+                sn = (s + 1) % sides
+                f = bm.faces.new((a[s], b, a[sn]))
+                f.material_index = mat_index
+                f.smooth = smooth
+        elif isinstance(a, list) and isinstance(b, list):
+            for s in range(sides):
+                sn = (s + 1) % sides
+                f = bm.faces.new((a[s], b[s], b[sn], a[sn]))
+                f.material_index = mat_index
+                f.smooth = smooth
 
 
-def build_metaball_cloud(
-    name: str,
-    center: tuple[float, float, float],
-    puffs: list[tuple[float, float, float, float]],
-    scale_xyz: tuple[float, float, float],
-    mat: bpy.types.Material,
-    resolution: float = 0.16,
-    disp_amp: float = 0.085,
-    seed: float = 1.0,
-    flatten_bottom_z: float | None = None,
-    subsurf_levels: int = 0,
-) -> bpy.types.Object:
-    mb = bpy.data.metaballs.new(name + "MB")
-    mb.resolution = resolution
-    mb.render_resolution = resolution
-    mb_obj = bpy.data.objects.new(name + "MBObj", mb)
-    bpy.context.collection.objects.link(mb_obj)
+def add_beveled_box(
+    bm: bmesh.types.BMesh,
+    center: Vector,
+    size: tuple[float, float, float],
+    bevel: float = 0.012,
+    rot_euler: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    mat_index: int = 0,
+    smooth: bool = False,
+) -> None:
+    temp = bmesh.new()
+    bmesh.ops.create_cube(temp, size=1.0)
+    sx, sy, sz = size
+    for v in temp.verts:
+        v.co.x *= sx
+        v.co.y *= sy
+        v.co.z *= sz
+    if bevel > 0.0:
+        bmesh.ops.bevel(
+            temp,
+            geom=list(temp.edges),
+            offset=min(bevel, sx * 0.25, sy * 0.25, sz * 0.25),
+            segments=1,
+            affect="EDGES",
+            clamp_overlap=True,
+        )
+    rot_m = Euler(rot_euler, "XYZ").to_matrix().to_4x4()
+    vert_map: dict[int, bmesh.types.BMVert] = {}
+    for idx, v in enumerate(temp.verts):
+        world = center + (rot_m @ v.co)
+        vert_map[idx] = bm.verts.new(world)
+    for f in temp.faces:
+        nf = bm.faces.new([vert_map[v.index] for v in f.verts])
+        nf.material_index = mat_index
+        nf.smooth = smooth
+    temp.free()
 
-    for px, py, pz, pr in puffs:
-        el = mb.elements.new(type="BALL")
-        el.co = (px, py, pz)
-        el.radius = pr
-        el.stiffness = 2.05
 
-    bpy.context.view_layer.update()
-    deps = bpy.context.evaluated_depsgraph_get()
-    eval_obj = mb_obj.evaluated_get(deps)
-    raw_mesh = bpy.data.meshes.new_from_object(eval_obj)
+def add_botanical_rosette(
+    bm: bmesh.types.BMesh,
+    center: Vector,
+    radius_xy: float,
+    height_z: float,
+    seed: float,
+    mat_index: int,
+    tilt_euler: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    lobes: int = 5,
+    subdivisions: int = 2,
+    ruffle_amp: float = 0.22,
+) -> None:
+    rot_base = Euler(tilt_euler, "XYZ").to_matrix().to_4x4()
+    temp = bmesh.new()
+    bmesh.ops.create_icosphere(temp, subdivisions=subdivisions, radius=1.0)
+    vmap: dict[int, bmesh.types.BMVert] = {}
+    for idx, v in enumerate(temp.verts):
+        p = v.co.copy()
+        phi = math.atan2(p.y, p.x)
+        r_horiz = math.hypot(p.x, p.y)
+        lobe_wave = math.cos(lobes * phi + seed * 1.9) * r_horiz
+        sub_wave = 0.45 * math.sin((lobes * 2 - 1) * phi - seed * 2.7 + p.z * 2.4) * r_horiz
+        field = organic_field(p * 2.1, seed)
+        rad_mod = 1.0 + ruffle_amp * (0.62 * lobe_wave + 0.28 * sub_wave) + 0.16 * field
+        p.x *= radius_xy * rad_mod
+        p.y *= radius_xy * rad_mod
+        z_mod = 1.0 + 0.15 * field + 0.10 * lobe_wave
+        if p.z < 0.0:
+            p.z *= height_z * 0.62 * z_mod
+        else:
+            p.z *= height_z * 1.08 * z_mod
+        world = center + (rot_base @ p)
+        vmap[idx] = bm.verts.new(world)
+    for f in temp.faces:
+        nf = bm.faces.new([vmap[v.index] for v in f.verts])
+        nf.material_index = mat_index
+        nf.smooth = True
+    temp.free()
 
-    bpy.data.objects.remove(mb_obj, do_unlink=True)
-    bpy.data.metaballs.remove(mb)
 
-    bm = bmesh.new()
-    bm.from_mesh(raw_mesh)
-    bpy.data.meshes.remove(raw_mesh)
+def add_pine_bough_frond(
+    bm: bmesh.types.BMesh,
+    origin: Vector,
+    azimuth: float,
+    length: float,
+    width: float,
+    droop: float,
+    upturn: float,
+    thickness: float,
+    mat_index: int,
+    seed: float,
+) -> None:
+    ca, sa = math.cos(azimuth), math.sin(azimuth)
+    fwd = Vector((ca, sa, 0.0))
+    side = Vector((-sa, ca, 0.0))
+    up = Vector((0.0, 0.0, 1.0))
 
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.008)
-    bm.normal_update()
+    stations = [
+        (0.00, 0.28, 0.00, 0.85),
+        (0.36, 1.00, -0.38, 1.00),
+        (0.72, 0.78, -0.78, 0.74),
+        (1.00, 0.06, -0.68 + upturn, 0.26),
+    ]
 
-    cx, cy, cz = center
-    sx, sy, sz = scale_xyz
-    for v in bm.verts:
-        local = Vector((v.co.x * sx, v.co.y * sy, v.co.z * sz))
-        if local.z < 0.0:
-            local.z *= 0.76
-        n_val = organic_field(local * 1.15, seed)
-        nrm = v.normal.normalized() if v.normal.length > 1e-6 else local.normalized()
-        pushed = local + Vector((nrm.x * sx, nrm.y * sy, nrm.z * sz)).normalized() * (n_val * disp_amp)
-        world = Vector((cx + pushed.x, cy + pushed.y, cz + pushed.z))
-        if flatten_bottom_z is not None and world.z < flatten_bottom_z + 0.14:
-            t = max(0.0, (world.z - flatten_bottom_z) / 0.14)
-            world.z = flatten_bottom_z + 0.14 * (t * t)
-        v.co = world
+    rings: list[list[bmesh.types.BMVert]] = []
+    for idx, (u, w_frac, z_frac, th_frac) in enumerate(stations):
+        hw = width * 0.5 * w_frac
+        ht = thickness * 0.5 * th_frac
+        sway = math.sin(seed + u * 2.5) * 0.03 * length
+        z_off = droop * z_frac * length
+        spine = origin + fwd * (u * length) + side * sway + up * z_off
 
-    for _ in range(2):
-        bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=0.45, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-    return create_mesh_object(name, bm, mat, subsurf_levels=subsurf_levels)
+        if u >= 0.99:
+            tip = bm.verts.new(spine + up * (ht * 0.35))
+            rings.append([tip])
+            continue
+
+        top_v = bm.verts.new(spine + up * ht)
+        right_v = bm.verts.new(spine + side * hw - up * (ht * 0.22))
+        bot_v = bm.verts.new(spine - up * (ht * 0.82))
+        left_v = bm.verts.new(spine - side * hw - up * (ht * 0.22))
+        rings.append([top_v, right_v, bot_v, left_v])
+
+    for i in range(len(rings) - 1):
+        r0 = rings[i]
+        r1 = rings[i + 1]
+        if len(r1) == 1:
+            tip = r1[0]
+            for j in range(4):
+                jn = (j + 1) % 4
+                f = bm.faces.new((r0[j], r0[jn], tip))
+                f.material_index = mat_index
+                f.smooth = False
+        else:
+            for j in range(4):
+                jn = (j + 1) % 4
+                f = bm.faces.new((r0[j], r0[jn], r1[jn], r1[j]))
+                f.material_index = mat_index
+                f.smooth = False
+
+    r_start = rings[0]
+    f_cap = bm.faces.new((r_start[0], r_start[3], r_start[2], r_start[1]))
+    f_cap.material_index = mat_index
+    f_cap.smooth = False
 
 
 def compute_scene_bounds() -> tuple[Vector, Vector]:
@@ -343,150 +488,156 @@ def export_current_glb(filename: str, center_xy: bool = True) -> tuple[str, int,
 
 def build_tree_oak() -> tuple[str, int, Vector]:
     reset_scene()
-    bark_mat = make_material("OakBarkMat", 0x5B3F2B, roughness=0.86)
-    leaf_emerald = make_material("OakLeafEmeraldMat", 0x3A8A48, roughness=0.75)
-    leaf_olive = make_material("OakLeafOliveMat", 0x6D9E3C, roughness=0.73)
-    leaf_sage = make_material("OakLeafSageMat", 0x2E6B4A, roughness=0.79)
+    bark_mat = make_material("OakBarkMat", 0x564335, roughness=0.92, specular=0.14)
+    moss_deep = make_material("OakDeepMossMat", 0x274229, roughness=0.94, specular=0.14)
+    mid_sage = make_material("OakMidSageMat", 0x385935, roughness=0.91, specular=0.15)
+    warm_sage = make_material("OakWarmSageMat", 0x43653B, roughness=0.90, specular=0.15)
+    sun_olive = make_material("OakSunOliveMat", 0x527344, roughness=0.88, specular=0.15)
 
     bm_wood = bmesh.new()
     trunk_pts = sample_spline(
         [
             Vector((0.00, 0.00, 0.00)),
-            Vector((0.05, -0.03, 0.55)),
-            Vector((-0.06, 0.04, 1.20)),
-            Vector((0.02, -0.02, 1.78)),
-            Vector((0.18, -0.10, 2.35)),
+            Vector((0.06, -0.04, 0.65)),
+            Vector((-0.05, 0.05, 1.38)),
+            Vector((0.03, -0.02, 2.02)),
+            Vector((0.12, -0.06, 2.58)),
         ],
-        steps_per_seg=5,
+        steps_per_seg=4,
     )
     add_swept_tube(
         bm_wood,
         trunk_pts,
-        [0.48, 0.31, 0.25, 0.22, 0.11],
-        sides=14,
-        cap_start=True,
-        cap_end=True,
-        flute_count=6,
-        flute_amp=0.23,
-        flute_twist=2.0,
+        [0.44, 0.28, 0.23, 0.20, 0.11],
+        sides=10,
+        flute_count=5,
+        flute_amp=0.22,
+        flute_twist=1.4,
         flat_ground_start=True,
     )
 
-    branch_specs = [
+    for k in range(5):
+        a = (k / 5.0) * math.tau + 0.35
+        ca, sa = math.cos(a), math.sin(a)
+        root_pts = [
+            Vector((ca * 0.62, sa * 0.62, 0.0)),
+            Vector((ca * 0.38, sa * 0.38, 0.22)),
+            Vector((ca * 0.16, sa * 0.16, 0.68)),
+        ]
+        add_swept_tube(bm_wood, root_pts, [0.14, 0.12, 0.09], sides=7, flat_ground_start=True)
+
+    boughs = [
         (
-            [
-                Vector((0.03, -0.02, 1.62)),
-                Vector((0.46, -0.34, 2.15)),
-                Vector((0.92, -0.68, 2.68)),
-                Vector((1.22, -0.88, 3.05)),
-            ],
-            [0.18, 0.13, 0.09, 0.055],
+            [Vector((0.03, -0.02, 1.72)), Vector((0.55, -0.36, 2.28)), Vector((1.15, -0.74, 2.82)), Vector((1.52, -0.96, 3.16))],
+            [0.165, 0.12, 0.082, 0.045],
         ),
         (
-            [
-                Vector((-0.03, -0.02, 1.70)),
-                Vector((-0.50, -0.32, 2.24)),
-                Vector((-0.96, -0.62, 2.78)),
-                Vector((-1.24, -0.78, 3.16)),
-            ],
-            [0.175, 0.125, 0.085, 0.052],
+            [Vector((-0.03, -0.02, 1.82)), Vector((-0.56, -0.38, 2.40)), Vector((-1.14, -0.72, 2.94)), Vector((-1.48, -0.90, 3.28))],
+            [0.16, 0.115, 0.078, 0.042],
         ),
         (
-            [
-                Vector((-0.02, 0.03, 1.68)),
-                Vector((-0.42, 0.44, 2.28)),
-                Vector((-0.84, 0.86, 2.86)),
-                Vector((-1.08, 1.08, 3.26)),
-            ],
-            [0.17, 0.12, 0.082, 0.05],
+            [Vector((-0.02, 0.04, 1.78)), Vector((-0.46, 0.54, 2.42)), Vector((-0.98, 1.02, 3.00)), Vector((-1.32, 1.32, 3.38))],
+            [0.155, 0.11, 0.075, 0.042],
         ),
         (
-            [
-                Vector((0.04, 0.03, 1.76)),
-                Vector((0.44, 0.42, 2.40)),
-                Vector((0.82, 0.78, 3.02)),
-                Vector((1.04, 0.98, 3.40)),
-            ],
-            [0.175, 0.125, 0.085, 0.052],
+            [Vector((0.04, 0.04, 1.88)), Vector((0.50, 0.52, 2.52)), Vector((1.02, 0.96, 3.12)), Vector((1.34, 1.24, 3.52))],
+            [0.16, 0.115, 0.078, 0.042],
         ),
         (
-            [
-                Vector((0.22, -0.14, 2.12)),
-                Vector((0.28, -0.16, 2.88)),
-                Vector((0.18, -0.10, 3.68)),
-            ],
-            [0.11, 0.075, 0.045],
+            [Vector((0.08, -0.04, 2.24)), Vector((0.20, -0.10, 3.08)), Vector((0.08, 0.04, 3.92))],
+            [0.125, 0.085, 0.045],
         ),
         (
-            [
-                Vector((-0.26, 0.24, 2.22)),
-                Vector((-0.22, 0.18, 3.04)),
-                Vector((-0.10, 0.08, 3.88)),
-            ],
-            [0.105, 0.072, 0.045],
+            [Vector((0.68, -0.45, 2.40)), Vector((0.92, 0.08, 2.96)), Vector((1.18, 0.34, 3.42))],
+            [0.085, 0.06, 0.035],
+        ),
+        (
+            [Vector((-0.66, -0.44, 2.50)), Vector((-0.94, 0.14, 3.10)), Vector((-1.18, 0.42, 3.56))],
+            [0.082, 0.058, 0.034],
+        ),
+        (
+            [Vector((-0.52, 0.62, 2.54)), Vector((-0.14, 0.94, 3.24)), Vector((0.12, 1.18, 3.74))],
+            [0.080, 0.056, 0.034],
         ),
     ]
-    for pts, rads in branch_specs:
-        add_swept_tube(
-            bm_wood,
-            sample_spline(pts, steps_per_seg=4),
-            rads,
-            sides=9,
-            flute_count=4,
-            flute_amp=0.08,
-            flute_twist=1.4,
-        )
+    for pts, rads in boughs:
+        add_swept_tube(bm_wood, sample_spline(pts, steps_per_seg=3), rads, sides=7)
 
     for v in bm_wood.verts:
-        if v.co.z > 0.06:
-            gnarl = organic_field(v.co * 1.4, 2.3) * 0.026
-            v.co.x += gnarl
-            v.co.y -= gnarl * 0.8
+        if v.co.z > 0.05:
+            g = organic_field(v.co * 1.4, 3.1) * 0.022
+            v.co.x += g
+            v.co.y -= g * 0.75
 
-    create_mesh_object("OakTrunk", bm_wood, bark_mat, subsurf_levels=1)
+    create_mesh_object("OakTrunk", bm_wood, bark_mat, smooth_all=True)
 
-    cloud_puffs_a = [
-        (0.0, 0.0, 0.0, 0.74),
-        (0.50, 0.18, -0.03, 0.60),
-        (-0.48, 0.22, -0.04, 0.58),
-        (0.14, -0.48, -0.02, 0.58),
-        (-0.16, 0.46, 0.05, 0.56),
-        (0.06, 0.04, 0.42, 0.58),
+    bm_foliage = bmesh.new()
+    rosettes = [
+        ((0.00, 0.00, 2.98), 0.72, 0.52, 0, 1.1),
+        ((0.92, -0.58, 2.82), 0.68, 0.48, 0, 2.2),
+        ((-0.94, -0.56, 2.90), 0.66, 0.48, 0, 3.3),
+        ((-0.84, 0.82, 2.96), 0.70, 0.50, 0, 4.4),
+        ((0.84, 0.76, 3.00), 0.68, 0.48, 0, 5.5),
+        ((0.08, -1.00, 2.95), 0.64, 0.46, 0, 6.6),
+        ((-0.10, 1.00, 3.06), 0.64, 0.46, 0, 7.7),
+        ((1.24, 0.14, 3.08), 0.62, 0.44, 0, 8.8),
+        ((-1.26, 0.18, 3.14), 0.62, 0.44, 0, 9.9),
+        ((1.58, -0.92, 3.24), 0.68, 0.48, 1, 11.1),
+        ((-1.54, -0.84, 3.34), 0.66, 0.48, 1, 12.2),
+        ((-1.34, 1.28, 3.44), 0.68, 0.48, 1, 13.3),
+        ((1.36, 1.22, 3.52), 0.66, 0.48, 1, 14.4),
+        ((0.62, -1.32, 3.32), 0.66, 0.48, 2, 15.5),
+        ((-0.66, -1.26, 3.38), 0.64, 0.46, 1, 16.6),
+        ((1.66, 0.28, 3.46), 0.64, 0.46, 2, 17.7),
+        ((-1.62, 0.36, 3.54), 0.64, 0.46, 1, 18.8),
+        ((0.32, 1.54, 3.64), 0.64, 0.46, 2, 19.9),
+        ((-0.48, 1.48, 3.60), 0.62, 0.46, 1, 21.0),
+        ((1.24, -0.52, 3.74), 0.62, 0.48, 2, 22.1),
+        ((-1.22, -0.44, 3.82), 0.62, 0.48, 1, 23.2),
+        ((-1.06, 0.88, 3.92), 0.64, 0.48, 2, 24.3),
+        ((1.08, 0.82, 3.98), 0.62, 0.48, 2, 25.4),
+        ((0.04, -1.16, 3.90), 0.64, 0.48, 2, 26.5),
+        ((0.06, 1.14, 4.04), 0.64, 0.48, 2, 27.6),
+        ((1.16, 0.16, 4.06), 0.60, 0.46, 2, 28.7),
+        ((-1.14, 0.24, 4.10), 0.60, 0.46, 2, 29.8),
+        ((0.62, -0.46, 4.30), 0.66, 0.50, 3, 30.9),
+        ((-0.64, -0.36, 4.38), 0.64, 0.50, 3, 32.0),
+        ((-0.52, 0.58, 4.46), 0.64, 0.50, 3, 33.1),
+        ((0.56, 0.52, 4.50), 0.62, 0.48, 3, 34.2),
+        ((0.00, -0.64, 4.56), 0.58, 0.46, 3, 35.3),
+        ((0.02, 0.62, 4.64), 0.58, 0.46, 3, 36.4),
+        ((0.44, -0.10, 4.78), 0.56, 0.46, 3, 37.5),
+        ((-0.42, 0.12, 4.82), 0.56, 0.46, 3, 38.6),
+        ((0.04, 0.02, 5.04), 0.62, 0.48, 3, 39.7),
     ]
-    cloud_puffs_b = [
-        (0.0, 0.0, 0.0, 0.72),
-        (0.46, -0.24, -0.02, 0.58),
-        (-0.50, -0.16, -0.03, 0.57),
-        (0.18, 0.46, 0.03, 0.57),
-        (-0.14, -0.44, -0.04, 0.54),
-        (-0.04, 0.06, 0.44, 0.56),
-    ]
-
-    clusters = [
-        ("OakCanopy_1", (1.02, -0.78, 3.16), cloud_puffs_a, (1.36, 1.28, 0.96), leaf_emerald, 1.1),
-        ("OakCanopy_2", (-1.04, -0.68, 3.24), cloud_puffs_b, (1.34, 1.24, 0.94), leaf_sage, 2.4),
-        ("OakCanopy_3", (-0.92, 0.88, 3.34), cloud_puffs_a, (1.38, 1.30, 0.96), leaf_emerald, 3.7),
-        ("OakCanopy_4", (0.88, 0.84, 3.44), cloud_puffs_b, (1.32, 1.28, 0.94), leaf_sage, 5.1),
-        ("OakCanopy_5", (0.46, -0.32, 3.92), cloud_puffs_b, (1.42, 1.32, 1.02), leaf_olive, 6.3),
-        ("OakCanopy_6", (-0.44, 0.32, 4.04), cloud_puffs_a, (1.38, 1.34, 1.00), leaf_emerald, 7.8),
-        ("OakCanopy_7", (0.04, 0.02, 4.52), cloud_puffs_a, (1.28, 1.24, 0.98), leaf_olive, 9.2),
-    ]
-    for cname, center, puffs, scale_xyz, mat, seed in clusters:
-        build_metaball_cloud(
-            cname,
-            center=center,
-            puffs=puffs,
-            scale_xyz=scale_xyz,
-            mat=mat,
-            resolution=0.16,
-            disp_amp=0.072,
-            seed=seed,
-            subsurf_levels=0,
+    for (cx, cy, cz), r_xy, h_z, m_idx, sd in rosettes:
+        tilt = (
+            0.16 * math.sin(sd * 1.7),
+            0.16 * math.cos(sd * 1.3),
+            sd * 0.9,
+        )
+        add_botanical_rosette(
+            bm_foliage,
+            Vector((cx, cy, cz)),
+            r_xy,
+            h_z,
+            sd,
+            m_idx,
+            tilt_euler=tilt,
+            lobes=6,
+            subdivisions=2,
+            ruffle_amp=0.26,
         )
 
+    create_mesh_object(
+        "OakCrownRosettes",
+        bm_foliage,
+        [moss_deep, mid_sage, warm_sage, sun_olive],
+        smooth_all=True,
+    )
+
     min_v, max_v = compute_scene_bounds()
-    current_h = max_v.z - min_v.z
-    scale_f = 5.40 / current_h
+    scale_f = 5.40 / (max_v.z - min_v.z)
     for obj in bpy.context.scene.objects:
         obj.location *= scale_f
         obj.scale *= scale_f
@@ -494,161 +645,111 @@ def build_tree_oak() -> tuple[str, int, Vector]:
     return export_current_glb("tree_oak.glb")
 
 
-def build_pine_tier_mesh(
-    name: str,
-    z_skirt: float,
-    z_top: float,
-    r_outer: float,
-    r_neck: float,
-    n_lobes: int,
-    phase: float,
-    is_crown: bool,
-    trunk_lean_fn,
-    mat: bpy.types.Material,
-) -> bpy.types.Object:
-    bm = bmesh.new()
-    sides = 28
-    height = z_top - z_skirt
-
-    if is_crown:
-        profile = [
-            (0.00, 1.00, 0.00),
-            (0.12, 0.96, 0.08),
-            (0.28, 0.82, 0.25),
-            (0.49, 0.61, 0.56),
-            (0.73, 0.36, 0.85),
-            (0.94, 0.14, 0.98),
-            (1.00, 0.05, 1.00),
-            (0.94, -0.025, 0.94),
-            (0.70, -0.02, 0.56),
-            (0.32, 0.10, 0.14),
-            (0.00, 0.18, 0.00),
-        ]
-    else:
-        profile = [
-            (r_neck / r_outer, 1.00, 0.00),
-            (min(0.42, r_neck / r_outer + 0.13), 0.92, 0.14),
-            (0.46, 0.74, 0.36),
-            (0.69, 0.49, 0.68),
-            (0.92, 0.20, 0.94),
-            (1.00, 0.05, 1.00),
-            (0.94, -0.025, 0.94),
-            (0.72, -0.02, 0.58),
-            (max(0.13, (r_neck * 0.85) / r_outer), 0.15, 0.05),
-        ]
-
-    rings: list[list[bmesh.types.BMVert] | bmesh.types.BMVert] = []
-    for r_frac, h_frac, w_scallop in profile:
-        base_z = z_skirt + h_frac * height
-        cx, cy = trunk_lean_fn(base_z)
-        if r_frac <= 1e-5:
-            tip_shift = 0.04 if is_crown and h_frac > 0.9 else 0.0
-            v_pole = bm.verts.new(Vector((cx + tip_shift, cy, base_z)))
-            rings.append(v_pole)
-            continue
-
-        ring: list[bmesh.types.BMVert] = []
-        for s in range(sides):
-            theta = (s / float(sides)) * math.tau
-            primary = math.cos(n_lobes * theta + phase)
-            secondary = 0.26 * math.cos(2 * n_lobes * theta - phase * 1.4)
-            asym = 0.11 * math.sin(3 * theta + phase * 0.8) + 0.07 * math.cos(5 * theta - phase)
-            scallop = primary + secondary + asym
-
-            rad_mod = 1.0 + w_scallop * (0.19 * primary + 0.06 * secondary + 0.08 * asym)
-            rr = r_outer * r_frac * rad_mod
-
-            z_droop = w_scallop * (-0.13 * primary - 0.035 * secondary + 0.04 * math.sin(2 * theta + phase)) * (0.65 + 0.35 * r_outer)
-            twist = 0.08 * w_scallop * math.sin(n_lobes * theta + phase)
-            ang = theta + twist * 0.12
-            px = cx + math.cos(ang) * rr
-            py = cy + math.sin(ang) * rr
-            pz = base_z + z_droop
-            ring.append(bm.verts.new(Vector((px, py, pz))))
-        rings.append(ring)
-
-    for i in range(len(rings) - 1):
-        a = rings[i]
-        b = rings[i + 1]
-        if isinstance(a, bmesh.types.BMVert) and isinstance(b, list):
-            for s in range(sides):
-                sn = (s + 1) % sides
-                f = bm.faces.new((a, b[sn], b[s]))
-                f.smooth = True
-        elif isinstance(a, list) and isinstance(b, bmesh.types.BMVert):
-            for s in range(sides):
-                sn = (s + 1) % sides
-                f = bm.faces.new((a[s], a[sn], b))
-                f.smooth = True
-        elif isinstance(a, list) and isinstance(b, list):
-            for s in range(sides):
-                sn = (s + 1) % sides
-                f = bm.faces.new((a[s], a[sn], b[sn], b[s]))
-                f.smooth = True
-
-    if isinstance(rings[0], list):
-        top_ring = rings[0]
-        c_top = sum((v.co for v in top_ring), Vector((0.0, 0.0, 0.0))) / float(sides)
-        v_top = bm.verts.new(c_top)
-        for s in range(sides):
-            sn = (s + 1) % sides
-            f = bm.faces.new((v_top, top_ring[sn], top_ring[s]))
-            f.smooth = True
-
-    if isinstance(rings[-1], list):
-        bot_ring = rings[-1]
-        c_bot = sum((v.co for v in bot_ring), Vector((0.0, 0.0, 0.0))) / float(sides)
-        v_bot = bm.verts.new(c_bot)
-        for s in range(sides):
-            sn = (s + 1) % sides
-            f = bm.faces.new((bot_ring[s], bot_ring[sn], v_bot))
-            f.smooth = True
-
-    return create_mesh_object(name, bm, mat, subsurf_levels=1)
-
-
 def build_tree_pine() -> tuple[str, int, Vector]:
     reset_scene()
-    cedar_bark = make_material("CedarBarkMat", 0x623C27, roughness=0.86)
-    pine_tones = [
-        make_material("PineDeepMat", 0x194B3D, roughness=0.78),
-        make_material("PineForestMat", 0x1F5D47, roughness=0.76),
-        make_material("PineTealMat", 0x266F54, roughness=0.75),
-        make_material("PineSpruceMat", 0x2F8260, roughness=0.73),
-        make_material("PineCrownMat", 0x3B966E, roughness=0.72),
-    ]
+    cedar_bark = make_material("CedarBarkMat", 0x5B3F2F, roughness=0.92, specular=0.14)
+    deep_spruce = make_material("PineDeepSpruceMat", 0x1F3B2E, roughness=0.93, specular=0.14)
+    blue_pine = make_material("PineBlueMat", 0x2C4E3E, roughness=0.91, specular=0.15)
+    soft_sage = make_material("PineSoftSageMat", 0x3C614C, roughness=0.89, specular=0.15)
 
     def trunk_lean(z: float) -> tuple[float, float]:
         t = z / 6.0
-        return (0.06 * math.sin(t * math.pi * 1.15), -0.04 * math.sin(t * math.pi * 0.9))
+        return (0.05 * math.sin(t * math.pi * 1.1), -0.035 * math.sin(t * math.pi * 0.85))
 
     bm_trunk = bmesh.new()
-    trunk_ctrl = []
+    ctrl = []
     for k in range(8):
-        zz = (k / 7.0) * 5.25
+        zz = (k / 7.0) * 5.45
         lx, ly = trunk_lean(zz)
-        trunk_ctrl.append(Vector((lx, ly, zz)))
+        ctrl.append(Vector((lx, ly, zz)))
     add_swept_tube(
         bm_trunk,
-        sample_spline(trunk_ctrl, steps_per_seg=3),
-        [0.36, 0.23, 0.18, 0.15, 0.12, 0.095, 0.07, 0.04],
-        sides=14,
+        sample_spline(ctrl, steps_per_seg=2),
+        [0.34, 0.22, 0.17, 0.14, 0.11, 0.085, 0.055, 0.022],
+        sides=10,
         flute_count=5,
-        flute_amp=0.20,
-        flute_twist=1.5,
+        flute_amp=0.18,
+        flute_twist=1.2,
         flat_ground_start=True,
     )
-    create_mesh_object("CedarTrunk", bm_trunk, cedar_bark, subsurf_levels=1)
+    create_mesh_object("CedarTrunk", bm_trunk, cedar_bark, smooth_all=True)
 
-    tiers = [
-        ("PineTier_1", 0.96, 2.48, 1.56, 0.20, 8, 0.20, False, pine_tones[0]),
-        ("PineTier_2", 1.88, 3.44, 1.32, 0.16, 7, 0.95, False, pine_tones[1]),
-        ("PineTier_3", 2.82, 4.36, 1.07, 0.13, 7, 1.85, False, pine_tones[2]),
-        ("PineTier_4", 3.74, 5.20, 0.80, 0.09, 6, 2.65, False, pine_tones[3]),
-        ("PineTier_5", 4.60, 6.02, 0.54, 0.00, 5, 3.45, True, pine_tones[4]),
+    bm_fronds = bmesh.new()
+    whorls = [
+        (1.36, 8, 1.72, 0.70, 0.34, 0.10, 0.23, 0.15, 0),
+        (2.04, 8, 1.52, 0.64, 0.32, 0.11, 0.21, 0.55, 0),
+        (2.70, 7, 1.32, 0.58, 0.29, 0.12, 0.19, 1.05, 1),
+        (3.34, 7, 1.12, 0.52, 0.27, 0.13, 0.17, 1.65, 1),
+        (3.96, 6, 0.94, 0.48, 0.24, 0.14, 0.16, 2.25, 1),
+        (4.50, 6, 0.76, 0.44, 0.21, 0.14, 0.15, 2.85, 2),
+        (4.96, 5, 0.58, 0.38, 0.18, 0.13, 0.14, 3.45, 2),
+        (5.36, 5, 0.38, 0.28, 0.15, 0.11, 0.12, 4.10, 2),
     ]
-    for tname, z0, z1, ro, rn, lobes, ph, crown, mat in tiers:
-        build_pine_tier_mesh(tname, z0, z1, ro, rn, lobes, ph, crown, trunk_lean, mat)
+
+    for w_idx, (z_h, n_boughs, b_len, b_w, droop, upturn, th, phase, base_mat) in enumerate(whorls):
+        cx, cy = trunk_lean(z_h)
+        for k in range(n_boughs):
+            ang = phase + (k / float(n_boughs)) * math.tau + 0.12 * math.sin(w_idx * 3.1 + k * 2.3)
+            len_var = 0.88 + 0.22 * (0.5 + 0.5 * math.sin(w_idx * 4.7 + k * 1.9))
+            z_jit = 0.06 * math.cos(w_idx * 2.9 + k * 3.1)
+            origin = Vector((cx, cy, z_h + z_jit))
+            add_pine_bough_frond(
+                bm_fronds,
+                origin,
+                ang,
+                b_len * len_var,
+                b_w,
+                droop,
+                upturn,
+                th,
+                base_mat,
+                w_idx * 10.0 + k,
+            )
+            if w_idx < 6:
+                top_mat = min(2, base_mat + 1)
+                add_pine_bough_frond(
+                    bm_fronds,
+                    origin + Vector((0.0, 0.0, 0.17)),
+                    ang + 0.42,
+                    b_len * len_var * 0.74,
+                    b_w * 0.80,
+                    droop * 0.74,
+                    upturn * 1.15,
+                    th * 0.86,
+                    top_mat,
+                    w_idx * 20.0 + k + 5.0,
+                )
+
+    tx, ty = trunk_lean(5.55)
+    for k in range(5):
+        ang = (k / 5.0) * math.tau + 0.4
+        add_pine_bough_frond(
+            bm_fronds,
+            Vector((tx, ty, 5.62)),
+            ang,
+            0.26,
+            0.20,
+            0.16,
+            0.06,
+            0.10,
+            2,
+            50.0 + k,
+        )
+    spire_prof = [
+        (0.0, 5.20),
+        (0.24, 5.38),
+        (0.18, 5.64),
+        (0.10, 5.86),
+        (0.0, 6.04),
+    ]
+    add_revolved_profile(bm_fronds, (tx, ty), spire_prof, sides=7, mat_index=2, smooth=False)
+
+    create_mesh_object(
+        "PineBoughWhorls",
+        bm_fronds,
+        [deep_spruce, blue_pine, soft_sage],
+        smooth_all=False,
+    )
 
     min_v, max_v = compute_scene_bounds()
     scale_f = 6.00 / (max_v.z - min_v.z)
@@ -659,181 +760,108 @@ def build_tree_pine() -> tuple[str, int, Vector]:
     return export_current_glb("tree_pine.glb")
 
 
-def add_sculpted_tuft(
-    bm: bmesh.types.BMesh,
-    center: Vector,
-    radius: float,
-    petals: int,
-    squash_z: float,
-    seed: float,
-    mat_index: int,
-) -> None:
-    temp = bmesh.new()
-    bmesh.ops.create_icosphere(temp, subdivisions=2, radius=radius)
-    normal_dir = Vector((center.x, center.y, max(0.25, center.z - 0.35))).normalized()
-    up = Vector((0.0, 0.0, 1.0))
-    rot_mat = up.rotation_difference(normal_dir).to_matrix().to_4x4()
-
-    vert_map: dict[int, bmesh.types.BMVert] = {}
-    for idx, v in enumerate(temp.verts):
-        p = v.co.copy()
-        ang = math.atan2(p.y, p.x)
-        xy_r = math.hypot(p.x, p.y)
-        petal_wave = 1.0 + 0.24 * math.cos(petals * ang + seed) * (xy_r / max(1e-4, radius))
-        dome = 1.0 + 0.10 * organic_field(p * 12.0, seed)
-        p.x *= petal_wave * dome
-        p.y *= petal_wave * dome
-        p.z *= squash_z * dome
-        world_p = center + (rot_mat @ p)
-        vert_map[idx] = bm.verts.new(world_p)
-
-    for f in temp.faces:
-        nf = bm.faces.new([vert_map[v.index] for v in f.verts])
-        nf.material_index = mat_index
-        nf.smooth = True
-    temp.free()
-
-
 def build_bush() -> tuple[str, int, Vector]:
     reset_scene()
-    stem_mat = make_material("BushStemMat", 0x543B29, roughness=0.88)
-    bush_deep = make_material("BushDeepGreenMat", 0x245939, roughness=0.80)
-    bush_mid = make_material("BushMidGreenMat", 0x357B4A, roughness=0.76)
-    bush_sun = make_material("BushSunGreenMat", 0x4E9653, roughness=0.74)
-    blossom_coral = make_material("BlossomCoralMat", 0xF37B63, roughness=0.55)
-    blossom_cream = make_material("BlossomCreamMat", 0xFFF2D4, roughness=0.52)
-    blossom_lavender = make_material("BlossomLavenderMat", 0xB695E8, roughness=0.58)
+    wood_mat = make_material("BushWoodMat", 0x4E3B2C, roughness=0.92, specular=0.14)
+    deep_mat = make_material("BushDeepMat", 0x2E4E34, roughness=0.91, specular=0.14)
+    mid_mat = make_material("BushMidMat", 0x3E6340, roughness=0.89, specular=0.15)
+    tip_mat = make_material("BushTipMat", 0x4E7348, roughness=0.88, specular=0.15)
+    ivory_mat = make_material("BushIvoryBloomMat", 0xECE5D2, roughness=0.84, specular=0.16)
 
-    bm_stem = bmesh.new()
-    for ang_deg in (0.0, 72.0, 144.0, 216.0, 288.0):
-        a = math.radians(ang_deg)
+    bm_wood = bmesh.new()
+    for k in range(5):
+        a = (k / 5.0) * math.tau + 0.25
+        ca, sa = math.cos(a), math.sin(a)
         pts = [
-            Vector((math.cos(a) * 0.06, math.sin(a) * 0.06, 0.0)),
-            Vector((math.cos(a) * 0.18, math.sin(a) * 0.18, 0.16)),
-            Vector((math.cos(a) * 0.30, math.sin(a) * 0.30, 0.34)),
+            Vector((ca * 0.05, sa * 0.05, 0.0)),
+            Vector((ca * 0.18, sa * 0.18, 0.18)),
+            Vector((ca * 0.34, sa * 0.34, 0.38)),
         ]
-        add_swept_tube(bm_stem, pts, [0.055, 0.04, 0.025], sides=8, flat_ground_start=True)
-    create_mesh_object("BushStems", bm_stem, stem_mat)
+        add_swept_tube(bm_wood, pts, [0.048, 0.036, 0.022], sides=6, flat_ground_start=True)
+    create_mesh_object("BushStems", bm_wood, wood_mat, smooth_all=True)
 
-    build_metaball_cloud(
-        "BushBaseLobes",
-        center=(0.0, 0.0, 0.31),
-        puffs=[
-            (0.0, 0.0, 0.04, 0.49),
-            (0.37, -0.14, -0.05, 0.39),
-            (-0.36, -0.15, -0.05, 0.38),
-            (0.25, 0.32, -0.05, 0.38),
-            (-0.27, 0.30, -0.05, 0.37),
-            (0.02, -0.35, -0.06, 0.37),
-        ],
-        scale_xyz=(1.08, 1.04, 0.84),
-        mat=bush_deep,
-        resolution=0.11,
-        disp_amp=0.045,
-        seed=1.7,
-        flatten_bottom_z=0.01,
-        subsurf_levels=0,
-    )
-
-    build_metaball_cloud(
-        "BushMidLobes",
-        center=(0.02, -0.01, 0.58),
-        puffs=[
-            (0.0, 0.0, 0.10, 0.44),
-            (0.30, -0.17, 0.01, 0.35),
-            (-0.30, -0.10, 0.02, 0.34),
-            (0.17, 0.27, 0.02, 0.34),
-            (-0.19, 0.24, 0.01, 0.33),
-        ],
-        scale_xyz=(1.00, 0.97, 0.88),
-        mat=bush_mid,
-        resolution=0.11,
-        disp_amp=0.042,
-        seed=4.2,
-        flatten_bottom_z=0.02,
-        subsurf_levels=0,
-    )
-
-    build_metaball_cloud(
-        "BushCrownLobes",
-        center=(-0.01, -0.02, 0.78),
-        puffs=[
-            (0.0, 0.0, 0.10, 0.36),
-            (0.20, -0.11, 0.02, 0.28),
-            (-0.19, 0.11, 0.02, 0.28),
-            (0.04, 0.16, 0.0, 0.26),
-        ],
-        scale_xyz=(0.96, 0.94, 0.84),
-        mat=bush_sun,
-        resolution=0.10,
-        disp_amp=0.036,
-        seed=8.1,
-        subsurf_levels=0,
-    )
-
-    bm_accents = bmesh.new()
-    leaf_tuft_spots = [
-        (0.46, -0.20, 0.54, 0.11, 1),
-        (-0.45, -0.22, 0.52, 0.11, 1),
-        (0.08, -0.48, 0.48, 0.11, 1),
-        (0.36, 0.33, 0.56, 0.11, 1),
-        (-0.38, 0.32, 0.54, 0.11, 1),
-        (0.29, -0.30, 0.77, 0.10, 2),
-        (-0.27, -0.25, 0.78, 0.10, 2),
-        (0.21, 0.25, 0.80, 0.10, 2),
-        (-0.20, 0.25, 0.81, 0.10, 2),
+    bm_shrub = bmesh.new()
+    leaf_clusters = [
+        ((0.00, 0.00, 0.30), 0.42, 0.28, 0, 1.1),
+        ((0.42, -0.18, 0.26), 0.35, 0.24, 0, 2.2),
+        ((-0.44, -0.16, 0.27), 0.35, 0.24, 0, 3.3),
+        ((0.28, 0.38, 0.28), 0.35, 0.24, 0, 4.4),
+        ((-0.30, 0.36, 0.27), 0.34, 0.24, 0, 5.5),
+        ((0.02, -0.42, 0.25), 0.34, 0.23, 0, 6.6),
+        ((0.38, -0.28, 0.48), 0.34, 0.25, 1, 7.7),
+        ((-0.36, -0.30, 0.49), 0.33, 0.25, 1, 8.8),
+        ((0.40, 0.24, 0.50), 0.33, 0.25, 1, 9.9),
+        ((-0.38, 0.26, 0.52), 0.34, 0.25, 1, 11.0),
+        ((0.00, -0.36, 0.52), 0.33, 0.24, 1, 12.1),
+        ((-0.04, 0.38, 0.54), 0.33, 0.24, 1, 13.2),
+        ((0.24, -0.14, 0.72), 0.33, 0.25, 2, 14.3),
+        ((-0.24, -0.12, 0.74), 0.32, 0.25, 2, 15.4),
+        ((0.16, 0.22, 0.76), 0.31, 0.24, 2, 16.5),
+        ((-0.18, 0.20, 0.75), 0.31, 0.24, 2, 17.6),
+        ((0.02, -0.02, 0.88), 0.32, 0.24, 2, 18.7),
     ]
-    for idx, (lx, ly, lz, lr, m_idx) in enumerate(leaf_tuft_spots):
-        add_sculpted_tuft(bm_accents, Vector((lx, ly, lz)), lr, 4, 0.72, 2.0 + idx * 1.3, m_idx)
+    for (cx, cy, cz), r_xy, h_z, m_idx, sd in leaf_clusters:
+        add_botanical_rosette(
+            bm_shrub,
+            Vector((cx, cy, cz)),
+            r_xy,
+            h_z,
+            sd,
+            m_idx,
+            tilt_euler=(0.15 * math.sin(sd), 0.15 * math.cos(sd), sd * 0.7),
+            lobes=6,
+            subdivisions=2,
+            ruffle_amp=0.26,
+        )
 
-    blossom_clusters = [
-        ((0.35, -0.36, 0.73), 3),
-        ((-0.33, -0.34, 0.71), 4),
-        ((0.05, -0.49, 0.65), 5),
-        ((0.45, 0.10, 0.74), 4),
-        ((-0.43, 0.14, 0.73), 3),
-        ((0.17, 0.40, 0.77), 5),
-        ((-0.17, 0.38, 0.79), 3),
-        ((0.17, -0.13, 1.00), 4),
-        ((-0.13, 0.05, 1.03), 3),
-        ((0.03, -0.23, 0.91), 5),
-        ((-0.26, -0.10, 0.89), 4),
-        ((0.27, 0.18, 0.88), 3),
+    for k in range(12):
+        ang = (k / 12.0) * math.tau + 0.2
+        add_fern_frond(
+            bm_shrub,
+            Vector((math.cos(ang) * 0.38, math.sin(ang) * 0.38, 0.18)),
+            ang,
+            0.34,
+            0.14,
+            0.14,
+            1 if (k % 2 == 0) else 2,
+        )
+
+    ivory_spots = [
+        (0.42, -0.40, 0.67),
+        (-0.44, -0.32, 0.68),
+        (0.48, 0.24, 0.68),
+        (-0.40, 0.34, 0.70),
+        (0.20, -0.26, 0.94),
+        (-0.22, 0.20, 0.96),
+        (0.08, 0.40, 0.78),
+        (-0.10, -0.50, 0.58),
+        (0.34, 0.02, 0.88),
     ]
-    floret_offsets = [
-        (0.0, 0.0, 0.018, 0.038),
-        (0.044, -0.022, 0.002, 0.032),
-        (-0.040, 0.028, 0.004, 0.031),
-        (0.014, 0.042, -0.004, 0.029),
-    ]
-    for c_idx, ((bx, by, bz), mat_slot) in enumerate(blossom_clusters):
-        rot = c_idx * 1.15
-        ca, sa = math.cos(rot), math.sin(rot)
-        for o_idx, (ox, oy, oz, br) in enumerate(floret_offsets):
-            rx = ox * ca - oy * sa
-            ry = ox * sa + oy * ca
-            slot = mat_slot if o_idx < 3 else (3 + ((mat_slot - 2) % 3))
-            add_sculpted_tuft(
-                bm_accents,
-                Vector((bx + rx, by + ry, bz + oz)),
-                br,
-                5,
-                0.76,
-                5.0 + c_idx * 1.7 + o_idx,
-                slot,
-            )
+    for idx, (bx, by, bz) in enumerate(ivory_spots):
+        add_botanical_rosette(
+            bm_shrub,
+            Vector((bx, by, bz)),
+            0.105,
+            0.072,
+            30.0 + idx * 2.7,
+            3,
+            lobes=5,
+            subdivisions=2,
+            ruffle_amp=0.28,
+        )
 
     create_mesh_object(
-        "BushAccentsAndBlossoms",
-        bm_accents,
-        [bush_deep, bush_mid, bush_sun, blossom_coral, blossom_cream, blossom_lavender],
+        "BushFoliage",
+        bm_shrub,
+        [deep_mat, mid_mat, tip_mat, ivory_mat],
+        smooth_all=True,
     )
 
     min_v, max_v = ground_and_center_scene(center_xy=True)
     dims = max_v - min_v
-    sx = 1.50 / dims.x
-    sy = 1.46 / dims.y
-    sz = 1.15 / dims.z
+    sx = 1.46 / dims.x
+    sy = 1.42 / dims.y
+    sz = 1.06 / dims.z
     for obj in bpy.context.scene.objects:
         obj.location.x *= sx
         obj.location.y *= sy
@@ -843,11 +871,6 @@ def build_bush() -> tuple[str, int, Vector]:
         obj.scale.z *= sz
 
     return export_current_glb("bush.glb")
-
-
-def smoothstep(edge0: float, edge1: float, x: float) -> float:
-    t = max(0.0, min(1.0, (x - edge0) / (edge1 - edge0)))
-    return t * t * (3.0 - 2.0 * t)
 
 
 def car_roof_height(y: float) -> float:
@@ -871,8 +894,6 @@ def car_roof_height(y: float) -> float:
 
 
 def car_beltline_height(y: float) -> float:
-    t = max(0.0, min(1.0, (y + 1.375) / 2.75))
-    base = 0.51 + 0.27 * (t ** 0.92)
     if y < -0.70:
         f = smoothstep(-1.375, -0.70, y)
         return 0.45 + 0.245 * (f ** 0.82)
@@ -927,21 +948,16 @@ def build_car_wheel(
     r_outer = 0.252
     r_rim = 0.162
     half_w = 0.094
-    radial_segs = 22
+    radial_segs = 18
 
     profile = [
         (-half_w * 0.72, r_rim, 0),
-        (-half_w * 0.92, r_rim + 0.028, 0),
-        (-half_w, r_rim + 0.060, 0),
-        (-half_w * 0.96, r_outer - 0.022, 0),
-        (-half_w * 0.72, r_outer, 0),
+        (-half_w, r_rim + 0.052, 0),
+        (-half_w * 0.76, r_outer, 0),
         (0.0, r_outer + 0.004, 0),
-        (half_w * 0.72, r_outer, 0),
-        (half_w * 0.96, r_outer - 0.022, 0),
-        (half_w, r_rim + 0.060, 0),
-        (half_w * 0.92, r_rim + 0.028, 0),
+        (half_w * 0.76, r_outer, 0),
+        (half_w, r_rim + 0.052, 0),
         (half_w * 0.78, r_rim, 1),
-        (half_w * 0.84, r_rim - 0.012, 1),
         (half_w * 0.62, r_rim - 0.022, 2),
         (-half_w * 0.45, r_rim - 0.024, 2),
         (-half_w * 0.72, r_rim, 0),
@@ -974,51 +990,50 @@ def build_car_wheel(
 
     add_swept_tube(
         bm,
-        [Vector((sign * (-half_w * 0.35), 0.0, 0.0)), Vector((sign * (half_w * 0.76), 0.0, 0.0))],
-        [0.052, 0.046],
-        sides=15,
+        [Vector((sign * (-half_w * 0.30), 0.0, 0.0)), Vector((sign * (half_w * 0.74), 0.0, 0.0))],
+        [0.050, 0.044],
+        sides=12,
         mat_index=1,
     )
 
     for sp in range(5):
         a = (sp / 5.0) * math.tau + 0.18
         dir_v = Vector((0.0, math.cos(a), math.sin(a)))
-        p0 = Vector((sign * (half_w * 0.70), 0.0, 0.0)) + dir_v * 0.036
-        p1 = Vector((sign * (half_w * 0.78), 0.0, 0.0)) + dir_v * 0.098
-        p2 = Vector((sign * (half_w * 0.76), 0.0, 0.0)) + dir_v * (r_rim - 0.008)
-        add_swept_tube(bm, [p0, p1, p2], [0.024, 0.019, 0.016], sides=8, scale_x=0.55, scale_y=1.15, mat_index=1)
+        p0 = Vector((sign * (half_w * 0.68), 0.0, 0.0)) + dir_v * 0.036
+        p1 = Vector((sign * (half_w * 0.75), 0.0, 0.0)) + dir_v * (r_rim - 0.008)
+        add_swept_tube(bm, [p0, p1], [0.022, 0.015], sides=6, scale_x=0.55, scale_y=1.15, mat_index=1)
 
-    obj = create_mesh_object(name, bm, [tire_mat, rim_mat, trim_mat])
+    obj = create_mesh_object(name, bm, [tire_mat, rim_mat, trim_mat], smooth_all=True)
     obj.location = axle_pos
     return obj
 
 
 def build_car() -> tuple[str, int, Vector]:
     reset_scene()
-    paint_mat = make_material("CarPaintMat", 0x2563EB, roughness=0.22, metallic=0.38)
-    glass_mat = make_material("CabinGlassMat", 0x0D1624, roughness=0.09, metallic=0.45)
-    trim_mat = make_material("MatteTrimMat", 0x1A1B20, roughness=0.58, metallic=0.12)
-    tire_mat = make_material("TireRubberMat", 0x131418, roughness=0.80, metallic=0.04)
-    rim_mat = make_material("AlloyRimMat", 0xDDE2E9, roughness=0.18, metallic=0.88)
+    paint_mat = make_material("CarPaintMat", 0x3A6282, roughness=0.25, metallic=0.34, specular=0.55)
+    glass_mat = make_material("CabinGlassMat", 0x111A26, roughness=0.08, metallic=0.42, specular=0.65)
+    trim_mat = make_material("MatteTrimMat", 0x1D1F24, roughness=0.66, metallic=0.10, specular=0.25)
+    tire_mat = make_material("TireRubberMat", 0x18191D, roughness=0.86, metallic=0.02, specular=0.16)
+    rim_mat = make_material("AlloyRimMat", 0xD2D7DE, roughness=0.24, metallic=0.82, specular=0.60)
     head_mat = make_material(
         "HeadlightMat",
-        0xFFF9E6,
-        roughness=0.15,
-        emission_hex=0xFFE89E,
-        emission_strength=3.6,
+        0xFFF6DF,
+        roughness=0.16,
+        emission_hex=0xFFE5A3,
+        emission_strength=2.8,
     )
     tail_mat = make_material(
         "TaillightMat",
-        0xFF2626,
-        roughness=0.18,
-        emission_hex=0xFF1E1E,
-        emission_strength=3.4,
+        0xD92B2B,
+        roughness=0.20,
+        emission_hex=0xE62E2E,
+        emission_strength=2.8,
     )
 
     y_stations = [
-        -1.365, -1.345, -1.29, -1.21, -1.11, -1.00, -0.91, -0.83, -0.74, -0.68,
-        -0.61, -0.52, -0.38, -0.24, -0.16, -0.06, 0.14, 0.36, 0.56, 0.66,
-        0.75, 0.83, 0.93, 1.02, 1.12, 1.20, 1.28, 1.34, 1.365,
+        -1.365, -1.335, -1.26, -1.16, -1.02, -0.90, -0.83, -0.74, -0.66,
+        -0.54, -0.34, -0.18, -0.04, 0.24, 0.56, 0.72,
+        0.83, 0.94, 1.06, 1.18, 1.28, 1.345, 1.365,
     ]
 
     bm_body = bmesh.new()
@@ -1034,17 +1049,17 @@ def build_car() -> tuple[str, int, Vector]:
 
         h_cab = max(0.024, z_roof - z_belt)
         cabin_t = smoothstep(-0.68, -0.28, y) * (1.0 - smoothstep(0.84, 1.20, y))
-        side_win_recess = 0.014 * smoothstep(-0.60, -0.48, y) * (1.0 - smoothstep(0.88, 1.00, y))
+        side_win_recess = 0.012 * smoothstep(-0.60, -0.48, y) * (1.0 - smoothstep(0.88, 1.00, y))
         top_glass_w = (
             smoothstep(-0.68, -0.60, y) * (1.0 - smoothstep(-0.24, -0.18, y))
             + smoothstep(-0.10, -0.04, y) * (1.0 - smoothstep(0.54, 0.60, y))
             + smoothstep(0.68, 0.74, y) * (1.0 - smoothstep(1.12, 1.18, y))
         )
-        top_recess = 0.007 * min(1.0, top_glass_w)
+        top_recess = 0.006 * min(1.0, top_glass_w)
 
         w_roof = w_half * (0.80 - 0.11 * cabin_t)
-        w_shoulder = w_half + 0.020 * flare_w
-        w_arch_lip = w_half * 0.96 + 0.024 * flare_w
+        w_shoulder = w_half + 0.018 * flare_w
+        w_arch_lip = w_half * 0.96 + 0.022 * flare_w
         w_inner_well = min(0.35, w_half * 0.62)
 
         z_lower_flank = z_sill + 0.36 * (z_belt - z_sill)
@@ -1055,10 +1070,9 @@ def build_car() -> tuple[str, int, Vector]:
 
         right_pts = [
             (0.0, 0.155),
-            (w_inner_well * 0.65, 0.158),
             (w_inner_well, 0.165),
             (w_inner_well, z_sill),
-            (w_arch_lip * 0.88, z_sill),
+            (w_arch_lip * 0.90, z_sill),
             (w_arch_lip, z_sill + 0.022),
             (w_shoulder * 0.99, max(z_sill + 0.04, z_lower_flank)),
             (w_shoulder * 1.01, max(z_sill + 0.065, z_mid_flank)),
@@ -1067,17 +1081,14 @@ def build_car() -> tuple[str, int, Vector]:
             (w_win_low, z_belt + 0.46 * h_cab),
             (w_win_high, z_belt + 0.88 * h_cab),
             (w_roof * 0.92, z_roof - 0.012 * (1.0 + cabin_t)),
-            (w_roof * 0.70, z_roof - 0.005 - top_recess),
+            (w_roof * 0.68, z_roof - 0.005 - top_recess),
             (0.0, z_roof - top_recess),
         ]
 
         if y <= -1.355 or y >= 1.355:
             shrink = 0.76 if y < 0 else 0.82
             mid_z = 0.5 * (z_rocker + z_roof)
-            right_pts = [
-                (x * shrink, mid_z + (z - mid_z) * 0.72)
-                for (x, z) in right_pts
-            ]
+            right_pts = [(x * shrink, mid_z + (z - mid_z) * 0.72) for (x, z) in right_pts]
 
         full_ring_coords: list[tuple[float, float, float]] = []
         for x, z in right_pts:
@@ -1100,13 +1111,13 @@ def build_car() -> tuple[str, int, Vector]:
             f.smooth = True
 
             strip = j if j < (n_right - 1) else (ring_len - 1 - j)
-            is_under_or_well = strip <= 4
-            is_front_lip = y_mid < -1.25 and strip <= 6
-            is_rear_diffuser = y_mid > 1.24 and strip <= 6
-            is_side_window = strip in (9, 10) and (-0.56 < y_mid < 0.96)
-            is_windshield = strip in (12, 13) and (-0.66 < y_mid < -0.20)
-            is_pano_roof = strip in (12, 13) and (-0.10 < y_mid < 0.58)
-            is_rear_glass = strip in (12, 13) and (0.68 < y_mid < 1.16)
+            is_under_or_well = strip <= 3
+            is_front_lip = y_mid < -1.24 and strip <= 5
+            is_rear_diffuser = y_mid > 1.24 and strip <= 5
+            is_side_window = strip in (8, 9) and (-0.56 < y_mid < 0.96)
+            is_windshield = strip in (11, 12) and (-0.66 < y_mid < -0.18)
+            is_pano_roof = strip in (11, 12) and (-0.08 < y_mid < 0.58)
+            is_rear_glass = strip in (11, 12) and (0.68 < y_mid < 1.16)
 
             if is_under_or_well or is_front_lip or is_rear_diffuser:
                 f.material_index = 2
@@ -1124,125 +1135,57 @@ def build_car() -> tuple[str, int, Vector]:
             jn = (j + 1) % ring_len
             verts = (end_loop[jn], end_loop[j], v_end) if flip else (end_loop[j], end_loop[jn], v_end)
             f = bm_body.faces.new(verts)
-            f.material_index = 2 if (j <= 5 or j >= ring_len - 5) else 0
+            f.material_index = 2 if (j <= 4 or j >= ring_len - 4) else 0
             f.smooth = True
 
-    create_mesh_object("CarBody", bm_body, [paint_mat, glass_mat, trim_mat], subsurf_levels=1)
+    create_mesh_object("CarBody", bm_body, [paint_mat, glass_mat, trim_mat], smooth_all=True)
 
-    bm_mirrors = bmesh.new()
+    bm_details = bmesh.new()
     for sx in (-1.0, 1.0):
-        stalk_pts = [
-            Vector((sx * 0.535, -0.50, 0.72)),
-            Vector((sx * 0.590, -0.51, 0.742)),
-        ]
-        add_swept_tube(bm_mirrors, stalk_pts, [0.018, 0.015], sides=8, mat_index=2)
-
-        cap_pts = [
-            Vector((sx * 0.575, -0.548, 0.750)),
-            Vector((sx * 0.615, -0.525, 0.754)),
-            Vector((sx * 0.640, -0.495, 0.750)),
-        ]
         add_swept_tube(
-            bm_mirrors,
-            cap_pts,
-            [0.024, 0.042, 0.026],
-            sides=12,
-            scale_x=0.82,
-            scale_y=1.18,
+            bm_details,
+            [Vector((sx * 0.535, -0.50, 0.72)), Vector((sx * 0.595, -0.51, 0.742))],
+            [0.016, 0.013],
+            sides=6,
+            mat_index=2,
+        )
+        add_swept_tube(
+            bm_details,
+            [Vector((sx * 0.578, -0.542, 0.748)), Vector((sx * 0.625, -0.510, 0.750))],
+            [0.028, 0.024],
+            sides=8,
+            scale_x=0.80,
+            scale_y=1.15,
             mat_index=0,
         )
-
-        glass_face_pts = [
-            Vector((sx * 0.585, -0.486, 0.750)),
-            Vector((sx * 0.632, -0.483, 0.750)),
-        ]
-        add_swept_tube(
-            bm_mirrors,
-            glass_face_pts,
-            [0.018, 0.026],
-            sides=10,
-            scale_x=0.45,
-            scale_y=1.05,
-            mat_index=1,
-        )
-
-    create_mesh_object("CarMirrors", bm_mirrors, [paint_mat, glass_mat, trim_mat], subsurf_levels=1)
-
-    bm_lights = bmesh.new()
-    for sx in (-1.0, 1.0):
         hl_pts = sample_spline(
             [
-                Vector((sx * 0.24, -1.348, 0.462)),
-                Vector((sx * 0.39, -1.320, 0.482)),
-                Vector((sx * 0.50, -1.235, 0.512)),
+                Vector((sx * 0.24, -1.348, 0.464)),
+                Vector((sx * 0.39, -1.318, 0.482)),
+                Vector((sx * 0.50, -1.235, 0.510)),
             ],
-            steps_per_seg=4,
+            steps_per_seg=3,
         )
-        add_swept_tube(
-            bm_lights,
-            hl_pts,
-            [0.028, 0.038, 0.024],
-            sides=10,
-            scale_x=1.25,
-            scale_y=0.70,
-            mat_index=0,
-        )
-
-    front_drl = sample_spline(
-        [
-            Vector((-0.24, -1.356, 0.460)),
-            Vector((0.0, -1.366, 0.456)),
-            Vector((0.24, -1.356, 0.460)),
-        ],
-        steps_per_seg=4,
-    )
-    add_swept_tube(bm_lights, front_drl, [0.013, 0.014, 0.013], sides=8, mat_index=0)
+        add_swept_tube(bm_details, hl_pts, [0.022, 0.030, 0.020], sides=8, scale_x=1.20, scale_y=0.65, mat_index=3)
 
     tail_bar = sample_spline(
         [
             Vector((-0.51, 1.245, 0.675)),
             Vector((-0.42, 1.338, 0.672)),
-            Vector((0.0, 1.360, 0.675)),
+            Vector((0.0, 1.358, 0.675)),
             Vector((0.42, 1.338, 0.672)),
             Vector((0.51, 1.245, 0.675)),
         ],
-        steps_per_seg=4,
+        steps_per_seg=3,
     )
-    add_swept_tube(
-        bm_lights,
-        tail_bar,
-        [0.022, 0.032, 0.028, 0.032, 0.022],
-        sides=10,
-        scale_x=1.15,
-        scale_y=0.68,
-        mat_index=1,
-    )
+    add_swept_tube(bm_details, tail_bar, [0.018, 0.026, 0.024, 0.026, 0.018], sides=8, scale_x=1.10, scale_y=0.65, mat_index=4)
 
-    bumper_f = sample_spline(
-        [
-            Vector((-0.46, -1.275, 0.232)),
-            Vector((-0.26, -1.352, 0.226)),
-            Vector((0.0, -1.366, 0.224)),
-            Vector((0.26, -1.352, 0.226)),
-            Vector((0.46, -1.275, 0.232)),
-        ],
-        steps_per_seg=4,
+    create_mesh_object(
+        "CarDetails",
+        bm_details,
+        [paint_mat, glass_mat, trim_mat, head_mat, tail_mat],
+        smooth_all=True,
     )
-    add_swept_tube(bm_lights, bumper_f, [0.030, 0.036, 0.038, 0.036, 0.030], sides=8, mat_index=2)
-
-    bumper_r = sample_spline(
-        [
-            Vector((-0.48, 1.285, 0.262)),
-            Vector((-0.26, 1.354, 0.260)),
-            Vector((0.0, 1.366, 0.260)),
-            Vector((0.26, 1.354, 0.260)),
-            Vector((0.48, 1.285, 0.262)),
-        ],
-        steps_per_seg=4,
-    )
-    add_swept_tube(bm_lights, bumper_r, [0.034, 0.042, 0.044, 0.042, 0.034], sides=8, mat_index=2)
-
-    create_mesh_object("CarLightsAndBumpers", bm_lights, [head_mat, tail_mat, trim_mat], subsurf_levels=0)
 
     w_fl = build_car_wheel("Wheel_FL", Vector((-0.530, -0.83, 0.252)), False, tire_mat, rim_mat, trim_mat)
     w_fr = build_car_wheel("Wheel_FR", Vector((0.530, -0.83, 0.252)), True, tire_mat, rim_mat, trim_mat)
@@ -1269,205 +1212,105 @@ def build_car() -> tuple[str, int, Vector]:
     return export_current_glb("car.glb", center_xy=True)
 
 
-def add_rounded_slat(
-    bm: bmesh.types.BMesh,
-    half_len: float,
-    width: float,
-    thickness: float,
-    center_yz: tuple[float, float],
-    tilt_deg: float,
-    crown_z: float,
-    mat_index: int,
-) -> None:
-    profile_pts: list[tuple[float, float]] = []
-    hw = 0.5 * width - 0.5 * thickness
-    ht = 0.5 * thickness
-    arc_steps = 5
-    for k in range(arc_steps + 1):
-        a = -0.5 * math.pi + (k / float(arc_steps)) * math.pi
-        profile_pts.append((hw + math.cos(a) * ht, math.sin(a) * ht))
-    for k in range(arc_steps + 1):
-        a = 0.5 * math.pi + (k / float(arc_steps)) * math.pi
-        profile_pts.append((-hw + math.cos(a) * ht, math.sin(a) * ht))
-
-    tilt = math.radians(tilt_deg)
-    ct, st = math.cos(tilt), math.sin(tilt)
-    cy, cz = center_yz
-
-    x_fracs = [-1.0, -0.965, -0.65, -0.32, 0.0, 0.32, 0.65, 0.965, 1.0]
-    end_scales = [0.68, 0.96, 1.0, 1.0, 1.0, 1.0, 1.0, 0.96, 0.68]
-
-    rings: list[list[bmesh.types.BMVert]] = []
-    for xf, es in zip(x_fracs, end_scales):
-        x = xf * half_len
-        arch = crown_z * (1.0 - xf * xf)
-        ring: list[bmesh.types.BMVert] = []
-        for u, v in profile_pts:
-            su = u * es
-            sv = v * es
-            ry = cy + su * ct - sv * st
-            rz = cz + su * st + sv * ct + arch
-            ring.append(bm.verts.new(Vector((x, ry, rz))))
-        rings.append(ring)
-
-    plen = len(profile_pts)
-    for i in range(len(rings) - 1):
-        r0 = rings[i]
-        r1 = rings[i + 1]
-        for j in range(plen):
-            jn = (j + 1) % plen
-            f = bm.faces.new((r0[j], r0[jn], r1[jn], r1[j]))
-            f.material_index = mat_index
-            f.smooth = True
-
-    for end_i, flip in ((0, True), (-1, False)):
-        er = rings[end_i]
-        ce = sum((v.co for v in er), Vector((0.0, 0.0, 0.0))) / float(plen)
-        ce.x += -0.008 if end_i == 0 else 0.008
-        ve = bm.verts.new(ce)
-        for j in range(plen):
-            jn = (j + 1) % plen
-            f = bm.faces.new((er[jn], er[j], ve) if flip else (er[j], er[jn], ve))
-            f.material_index = mat_index
-            f.smooth = True
-
-
 def build_bench() -> tuple[str, int, Vector]:
     reset_scene()
-    oak_warm = make_material("BenchOakWarmMat", 0xBC7D45, roughness=0.50)
-    oak_honey = make_material("BenchOakHoneyMat", 0xCB8E55, roughness=0.48)
-    iron_mat = make_material("CastIronMat", 0x1E2026, roughness=0.40, metallic=0.65)
+    teak_warm = make_material("BenchTeakWarmMat", 0x9E6C44, roughness=0.64, specular=0.22)
+    teak_honey = make_material("BenchTeakHoneyMat", 0xAD7B50, roughness=0.62, specular=0.22)
+    steel_mat = make_material("BlackenedSteelMat", 0x22252A, roughness=0.46, metallic=0.72, specular=0.45)
 
     bm_slats = bmesh.new()
     slat_specs = [
-        ((-0.295, 0.408), -25.0, 0.068, 0.024, 0.004, 0),
-        ((-0.205, 0.432), -6.0, 0.068, 0.024, 0.004, 1),
-        ((-0.110, 0.430), 4.0, 0.068, 0.024, 0.004, 0),
-        ((-0.015, 0.420), 8.0, 0.068, 0.024, 0.004, 1),
-        ((0.080, 0.418), 3.0, 0.068, 0.024, 0.004, 0),
-        ((0.165, 0.508), 75.0, 0.068, 0.024, 0.005, 1),
-        ((0.206, 0.598), 70.0, 0.068, 0.024, 0.006, 0),
-        ((0.252, 0.688), 66.0, 0.068, 0.024, 0.008, 1),
-        ((0.302, 0.785), 63.0, 0.078, 0.025, 0.016, 0),
+        ((-0.270, 0.414), -18.0, 0.068, 0.026, 0),
+        ((-0.184, 0.432), -4.0, 0.068, 0.026, 1),
+        ((-0.094, 0.428), 4.0, 0.068, 0.026, 0),
+        ((-0.004, 0.418), 7.0, 0.068, 0.026, 1),
+        ((0.084, 0.416), 2.0, 0.068, 0.026, 0),
+        ((0.168, 0.514), 76.0, 0.070, 0.025, 1),
+        ((0.208, 0.606), 72.0, 0.070, 0.025, 0),
+        ((0.252, 0.698), 68.0, 0.070, 0.025, 1),
+        ((0.300, 0.790), 65.0, 0.076, 0.026, 0),
     ]
-    for yz, tilt, w, th, crown, m_idx in slat_specs:
-        add_rounded_slat(bm_slats, 0.905, w, th, yz, tilt, crown, m_idx)
+    for (cy, cz), tilt_deg, width, thick, m_idx in slat_specs:
+        add_beveled_box(
+            bm_slats,
+            Vector((0.0, cy, cz)),
+            (1.84, width, thick),
+            bevel=0.006,
+            rot_euler=(math.radians(tilt_deg), 0.0, 0.0),
+            mat_index=m_idx,
+            smooth=False,
+        )
+    create_mesh_object("BenchTeakSlats", bm_slats, [teak_warm, teak_honey])
 
-    create_mesh_object("BenchOakSlats", bm_slats, [oak_warm, oak_honey])
-
-    bm_iron = bmesh.new()
+    bm_frame = bmesh.new()
     for sx in (-1.0, 1.0):
-        fx = sx * 0.79
-
-        for fy in (-0.265, 0.275):
-            foot_pts = [
-                Vector((fx, fy, 0.0)),
-                Vector((fx, fy, 0.018)),
-                Vector((fx, fy, 0.042)),
-            ]
-            add_swept_tube(
-                bm_iron,
-                foot_pts,
-                [0.056, 0.048, 0.028],
-                sides=12,
-                flat_ground_start=True,
-                scale_x=0.85,
-                scale_y=1.18,
-            )
+        fx = sx * 0.74
+        for fy in (-0.255, 0.255):
+            add_beveled_box(bm_frame, Vector((fx, fy, 0.012)), (0.075, 0.11, 0.024), bevel=0.004, mat_index=0)
 
         front_leg = sample_spline(
             [
-                Vector((fx, -0.265, 0.02)),
-                Vector((fx, -0.235, 0.18)),
-                Vector((fx, -0.275, 0.34)),
-                Vector((fx, -0.305, 0.395)),
+                Vector((fx, -0.255, 0.02)),
+                Vector((fx, -0.245, 0.22)),
+                Vector((fx, -0.275, 0.398)),
             ],
-            steps_per_seg=5,
+            steps_per_seg=4,
         )
-        add_swept_tube(bm_iron, front_leg, [0.026, 0.022, 0.021, 0.020], sides=10)
+        add_swept_tube(bm_frame, front_leg, [0.022, 0.020, 0.019], sides=8, scale_x=0.68, scale_y=1.35)
 
-        rear_spine = sample_spline(
+        rear_leg = sample_spline(
             [
-                Vector((fx, 0.275, 0.02)),
-                Vector((fx, 0.215, 0.19)),
-                Vector((fx, 0.135, 0.395)),
-                Vector((fx, 0.182, 0.53)),
-                Vector((fx, 0.255, 0.69)),
-                Vector((fx, 0.332, 0.835)),
+                Vector((fx, 0.255, 0.02)),
+                Vector((fx, 0.200, 0.21)),
+                Vector((fx, 0.145, 0.405)),
+                Vector((fx, 0.200, 0.585)),
+                Vector((fx, 0.310, 0.810)),
             ],
-            steps_per_seg=5,
+            steps_per_seg=4,
         )
-        add_swept_tube(bm_iron, rear_spine, [0.027, 0.023, 0.024, 0.022, 0.020, 0.024], sides=10)
+        add_swept_tube(bm_frame, rear_leg, [0.024, 0.022, 0.022, 0.020, 0.018], sides=8, scale_x=0.68, scale_y=1.35)
 
-        seat_cradle = sample_spline(
+        seat_rail = sample_spline(
             [
-                Vector((fx, -0.308, 0.392)),
-                Vector((fx, -0.19, 0.410)),
-                Vector((fx, -0.02, 0.398)),
-                Vector((fx, 0.135, 0.398)),
+                Vector((fx, -0.285, 0.395)),
+                Vector((fx, -0.140, 0.406)),
+                Vector((fx, 0.020, 0.396)),
+                Vector((fx, 0.148, 0.404)),
             ],
-            steps_per_seg=5,
+            steps_per_seg=4,
         )
-        add_swept_tube(bm_iron, seat_cradle, [0.020, 0.021, 0.021, 0.022], sides=10)
+        add_swept_tube(bm_frame, seat_rail, [0.018, 0.019, 0.019, 0.020], sides=8, scale_x=0.72, scale_y=1.28)
 
-        armrest = sample_spline(
+        arm_loop = sample_spline(
             [
-                Vector((fx, 0.230, 0.625)),
-                Vector((sx * 0.875, 0.05, 0.612)),
-                Vector((sx * 0.905, -0.18, 0.598)),
-                Vector((sx * 0.885, -0.315, 0.562)),
-                Vector((sx * 0.835, -0.338, 0.478)),
-                Vector((fx, -0.295, 0.415)),
-                Vector((fx, -0.258, 0.455)),
+                Vector((fx, 0.225, 0.625)),
+                Vector((sx * 0.805, 0.04, 0.618)),
+                Vector((sx * 0.820, -0.20, 0.605)),
+                Vector((sx * 0.800, -0.295, 0.520)),
+                Vector((fx, -0.268, 0.400)),
             ],
-            steps_per_seg=5,
+            steps_per_seg=4,
         )
-        add_swept_tube(
-            bm_iron,
-            armrest,
-            [0.021, 0.024, 0.025, 0.022, 0.019, 0.017, 0.020],
-            sides=10,
-            scale_x=1.25,
-            scale_y=0.78,
-        )
+        add_swept_tube(bm_frame, arm_loop, [0.018, 0.022, 0.022, 0.019, 0.018], sides=8, scale_x=1.25, scale_y=0.68)
 
-        ring_pts: list[Vector] = []
-        for k in range(17):
-            a = (k / 16.0) * math.tau
-            ring_pts.append(Vector((fx, -0.045 + math.cos(a) * 0.105, 0.245 + math.sin(a) * 0.105)))
-        add_swept_tube(bm_iron, ring_pts, [0.013, 0.013], sides=8, cap_start=False, cap_end=False)
+        brace = [Vector((fx, -0.245, 0.175)), Vector((fx, 0.205, 0.175))]
+        add_swept_tube(bm_frame, brace, [0.013, 0.013], sides=8)
 
-        diag_a = [Vector((fx, -0.235, 0.17)), Vector((fx, -0.145, 0.23))]
-        diag_b = [Vector((fx, 0.205, 0.18)), Vector((fx, 0.055, 0.23))]
-        add_swept_tube(bm_iron, diag_a, [0.014, 0.013], sides=8)
-        add_swept_tube(bm_iron, diag_b, [0.014, 0.013], sides=8)
-
+    add_swept_tube(bm_frame, [Vector((-0.74, -0.02, 0.175)), Vector((0.74, -0.02, 0.175))], [0.014, 0.014], sides=8)
     center_rib = sample_spline(
         [
-            Vector((0.0, -0.29, 0.392)),
-            Vector((0.0, -0.06, 0.402)),
-            Vector((0.0, 0.125, 0.398)),
-            Vector((0.0, 0.205, 0.56)),
-            Vector((0.0, 0.298, 0.765)),
+            Vector((0.0, -0.265, 0.395)),
+            Vector((0.0, -0.05, 0.402)),
+            Vector((0.0, 0.145, 0.404)),
+            Vector((0.0, 0.220, 0.60)),
+            Vector((0.0, 0.302, 0.78)),
         ],
-        steps_per_seg=4,
+        steps_per_seg=3,
     )
-    add_swept_tube(bm_iron, center_rib, [0.016, 0.018, 0.019, 0.017, 0.015], sides=8)
+    add_swept_tube(bm_frame, center_rib, [0.014, 0.015, 0.016, 0.015, 0.013], sides=6)
+    add_swept_tube(bm_frame, [Vector((0.0, -0.02, 0.175)), Vector((0.0, 0.04, 0.400))], [0.013, 0.013], sides=6)
 
-    tie_bar = [
-        Vector((-0.79, -0.045, 0.245)),
-        Vector((0.0, -0.045, 0.245)),
-        Vector((0.79, -0.045, 0.245)),
-    ]
-    add_swept_tube(bm_iron, tie_bar, [0.015, 0.016, 0.015], sides=8)
-
-    center_stay = [
-        Vector((0.0, -0.045, 0.245)),
-        Vector((0.0, 0.04, 0.398)),
-    ]
-    add_swept_tube(bm_iron, center_stay, [0.014, 0.015], sides=8)
-
-    create_mesh_object("BenchCastIronFrame", bm_iron, iron_mat, subsurf_levels=0)
+    create_mesh_object("BenchSteelFrame", bm_frame, steel_mat, smooth_all=True)
 
     min_v, max_v = ground_and_center_scene(center_xy=True)
     dims = max_v - min_v
@@ -1485,197 +1328,153 @@ def build_bench() -> tuple[str, int, Vector]:
     return export_current_glb("bench.glb")
 
 
-def add_revolved_profile(
-    bm: bmesh.types.BMesh,
-    center_xy: tuple[float, float],
-    rz_points: list[tuple[float, float]],
-    sides: int = 24,
-    flutes: int = 0,
-    flute_amp: float = 0.0,
-    flute_z_range: tuple[float, float] = (0.0, 0.0),
-    mat_index: int = 0,
-) -> None:
-    cx, cy = center_xy
-    rings: list[list[bmesh.types.BMVert] | bmesh.types.BMVert] = []
-    fz0, fz1 = flute_z_range
-    for r, z in rz_points:
-        if r <= 1e-5:
-            rings.append(bm.verts.new(Vector((cx, cy, z))))
-            continue
-        ring: list[bmesh.types.BMVert] = []
-        flute_w = 0.0
-        if flutes > 0 and fz1 > fz0 and fz0 < z < fz1:
-            t = (z - fz0) / (fz1 - fz0)
-            flute_w = math.sin(t * math.pi)
-        for s in range(sides):
-            theta = (s / float(sides)) * math.tau
-            rr = r * (1.0 + flute_amp * flute_w * math.cos(flutes * theta))
-            ring.append(bm.verts.new(Vector((cx + math.cos(theta) * rr, cy + math.sin(theta) * rr, z))))
-        rings.append(ring)
-
-    for i in range(len(rings) - 1):
-        a = rings[i]
-        b = rings[i + 1]
-        if isinstance(a, bmesh.types.BMVert) and isinstance(b, list):
-            for s in range(sides):
-                sn = (s + 1) % sides
-                f = bm.faces.new((a, b[s], b[sn]))
-                f.material_index = mat_index
-                f.smooth = True
-        elif isinstance(a, list) and isinstance(b, bmesh.types.BMVert):
-            for s in range(sides):
-                sn = (s + 1) % sides
-                f = bm.faces.new((a[s], b, a[sn]))
-                f.material_index = mat_index
-                f.smooth = True
-        elif isinstance(a, list) and isinstance(b, list):
-            for s in range(sides):
-                sn = (s + 1) % sides
-                f = bm.faces.new((a[s], b[s], b[sn], a[sn]))
-                f.material_index = mat_index
-                f.smooth = True
-
-
 def build_lamp_post() -> tuple[str, int, Vector]:
     reset_scene()
-    bronze_mat = make_material("DarkBronzeMat", 0x3C2F26, roughness=0.28, metallic=0.80)
-    glass_mat = make_material("LanternGlassMat", 0xDCEAF6, roughness=0.10, metallic=0.12, alpha=0.34)
+    plinth_mat = make_material("LampStonePlinthMat", 0x5A5B5F, roughness=0.86, specular=0.18)
+    bronze_mat = make_material("DarkBronzeMat", 0x2A2623, roughness=0.38, metallic=0.78, specular=0.45)
+    brass_mat = make_material("BrushedBrassMat", 0x8F764E, roughness=0.34, metallic=0.82, specular=0.55)
+    glass_mat = make_material("LanternGlassMat", 0xEFE7D6, roughness=0.22, metallic=0.04, specular=0.45, alpha=0.46)
     bulb_mat = make_material(
         "LanternBulbMat",
-        0xFFE2A8,
-        roughness=0.14,
-        emission_hex=0xFFE2A8,
-        emission_strength=6.2,
+        0xFFE4AE,
+        roughness=0.16,
+        emission_hex=0xFFD382,
+        emission_strength=5.4,
     )
+
+    bm_plinth = bmesh.new()
+    plinth_prof = [
+        (0.0, 0.0),
+        (0.24, 0.0),
+        (0.24, 0.09),
+        (0.21, 0.12),
+        (0.20, 0.24),
+        (0.16, 0.28),
+        (0.0, 0.28),
+    ]
+    add_revolved_profile(bm_plinth, (0.0, 0.0), plinth_prof, sides=8, smooth=False)
+    create_mesh_object("LampStonePlinth", bm_plinth, plinth_mat, smooth_all=False)
 
     bm_pole = bmesh.new()
     pole_profile = [
-        (0.0, 0.0),
-        (0.195, 0.0),
-        (0.195, 0.035),
-        (0.172, 0.055),
-        (0.180, 0.082),
-        (0.150, 0.115),
-        (0.136, 0.155),
-        (0.108, 0.56),
-        (0.126, 0.595),
-        (0.128, 0.625),
-        (0.098, 0.655),
-        (0.108, 0.685),
-        (0.076, 0.72),
-        (0.066, 1.38),
-        (0.088, 1.405),
-        (0.088, 1.430),
-        (0.064, 1.455),
-        (0.050, 2.54),
-        (0.076, 2.575),
-        (0.084, 2.605),
-        (0.066, 2.635),
-        (0.078, 2.665),
-        (0.048, 2.70),
-        (0.0, 2.71),
+        (0.0, 0.27),
+        (0.132, 0.27),
+        (0.128, 0.32),
+        (0.105, 0.36),
+        (0.088, 0.88),
+        (0.098, 0.91),
+        (0.098, 0.94),
+        (0.074, 0.97),
+        (0.056, 2.58),
+        (0.072, 2.61),
+        (0.072, 2.65),
+        (0.050, 2.69),
+        (0.0, 2.70),
     ]
     add_revolved_profile(
         bm_pole,
         (0.0, 0.0),
         pole_profile,
-        sides=24,
+        sides=16,
         flutes=8,
-        flute_amp=0.055,
-        flute_z_range=(0.15, 0.56),
+        flute_amp=0.045,
+        flute_z_range=(0.36, 0.88),
+        mat_index=0,
     )
+
+    collar_prof = [
+        (0.0, 0.905),
+        (0.102, 0.905),
+        (0.102, 0.945),
+        (0.0, 0.945),
+    ]
+    add_revolved_profile(bm_pole, (0.0, 0.0), collar_prof, sides=16, mat_index=1)
 
     arm_pts = sample_spline(
         [
             Vector((0.0, 0.0, 2.68)),
-            Vector((0.0, -0.03, 3.04)),
-            Vector((0.0, -0.17, 3.33)),
-            Vector((0.0, -0.34, 3.395)),
-            Vector((0.0, -0.50, 3.30)),
-            Vector((0.0, -0.55, 3.14)),
+            Vector((0.0, -0.02, 3.06)),
+            Vector((0.0, -0.16, 3.34)),
+            Vector((0.0, -0.36, 3.40)),
+            Vector((0.0, -0.52, 3.30)),
+            Vector((0.0, -0.56, 3.16)),
         ],
-        steps_per_seg=6,
+        steps_per_seg=4,
     )
-    add_swept_tube(bm_pole, arm_pts, [0.045, 0.040, 0.035, 0.032, 0.029, 0.027], sides=14)
+    add_swept_tube(bm_pole, arm_pts, [0.042, 0.036, 0.032, 0.028, 0.026, 0.024], sides=12, mat_index=0)
 
-    scroll_brace = sample_spline(
-        [
-            Vector((0.0, -0.04, 2.48)),
-            Vector((0.0, -0.15, 2.74)),
-            Vector((0.0, -0.12, 2.94)),
-            Vector((0.0, -0.22, 3.16)),
-            Vector((0.0, -0.30, 3.34)),
-        ],
-        steps_per_seg=5,
-    )
-    add_swept_tube(bm_pole, scroll_brace, [0.016, 0.015, 0.014, 0.014, 0.015], sides=10)
+    gusset_pts = [
+        Vector((0.0, -0.04, 2.52)),
+        Vector((0.0, -0.18, 2.98)),
+        Vector((0.0, -0.34, 3.36)),
+    ]
+    add_swept_tube(bm_pole, sample_spline(gusset_pts, steps_per_seg=3), [0.015, 0.013, 0.014], sides=8, mat_index=0)
 
-    lantern_xy = (0.0, -0.55)
+    lantern_xy = (0.0, -0.56)
     hood_profile = [
-        (0.0, 3.22),
-        (0.026, 3.195),
-        (0.018, 3.165),
-        (0.048, 3.145),
-        (0.095, 3.115),
-        (0.185, 3.070),
-        (0.225, 3.045),
-        (0.225, 3.028),
-        (0.172, 3.028),
-        (0.158, 3.038),
-        (0.0, 3.045),
+        (0.0, 3.21),
+        (0.032, 3.19),
+        (0.056, 3.14),
+        (0.145, 3.095),
+        (0.245, 3.045),
+        (0.245, 3.025),
+        (0.185, 3.025),
+        (0.165, 3.045),
+        (0.0, 3.055),
     ]
-    add_revolved_profile(bm_pole, lantern_xy, hood_profile, sides=24)
+    add_revolved_profile(bm_pole, lantern_xy, hood_profile, sides=20, mat_index=0)
 
-    bottom_cup = [
-        (0.0, 2.58),
-        (0.020, 2.615),
-        (0.014, 2.640),
-        (0.048, 2.665),
-        (0.116, 2.705),
-        (0.122, 2.725),
-        (0.105, 2.728),
-        (0.0, 2.720),
+    cap_ring = [
+        (0.0, 3.145),
+        (0.062, 3.145),
+        (0.062, 3.170),
+        (0.0, 3.170),
     ]
-    add_revolved_profile(bm_pole, lantern_xy, bottom_cup, sides=20)
+    add_revolved_profile(bm_pole, lantern_xy, cap_ring, sides=16, mat_index=1)
 
-    for k in range(4):
-        ang = math.radians(45.0 + k * 90.0)
+    bottom_ring = [
+        (0.0, 2.66),
+        (0.036, 2.68),
+        (0.125, 2.715),
+        (0.125, 2.735),
+        (0.105, 2.735),
+        (0.0, 2.725),
+    ]
+    add_revolved_profile(bm_pole, lantern_xy, bottom_ring, sides=18, mat_index=0)
+
+    for k in range(3):
+        ang = math.radians(30.0 + k * 120.0)
         ca, sa = math.cos(ang), math.sin(ang)
-        rib_pts = sample_spline(
-            [
-                Vector((lantern_xy[0] + ca * 0.175, lantern_xy[1] + sa * 0.175, 3.032)),
-                Vector((lantern_xy[0] + ca * 0.156, lantern_xy[1] + sa * 0.156, 2.88)),
-                Vector((lantern_xy[0] + ca * 0.118, lantern_xy[1] + sa * 0.118, 2.722)),
-            ],
-            steps_per_seg=4,
-        )
-        add_swept_tube(bm_pole, rib_pts, [0.011, 0.010, 0.011], sides=8)
+        rib_pts = [
+            Vector((lantern_xy[0] + ca * 0.148, lantern_xy[1] + sa * 0.148, 3.030)),
+            Vector((lantern_xy[0] + ca * 0.122, lantern_xy[1] + sa * 0.122, 2.728)),
+        ]
+        add_swept_tube(bm_pole, rib_pts, [0.009, 0.009], sides=6, mat_index=0)
 
-    create_mesh_object("LampPostBronze", bm_pole, bronze_mat)
+    create_mesh_object("LampPostBronze", bm_pole, [bronze_mat, brass_mat], smooth_all=True)
 
     bm_glass = bmesh.new()
     glass_profile = [
-        (0.0, 2.728),
-        (0.110, 2.728),
-        (0.138, 2.86),
-        (0.162, 3.030),
-        (0.0, 3.030),
+        (0.0, 2.732),
+        (0.106, 2.732),
+        (0.118, 2.885),
+        (0.126, 3.035),
+        (0.0, 3.035),
     ]
-    add_revolved_profile(bm_glass, lantern_xy, glass_profile, sides=16)
-    create_mesh_object("LampLanternGlass", bm_glass, glass_mat)
+    add_revolved_profile(bm_glass, lantern_xy, glass_profile, sides=18)
+    create_mesh_object("LampLanternGlass", bm_glass, glass_mat, smooth_all=True)
 
     bm_bulb = bmesh.new()
     bulb_profile = [
-        (0.0, 2.805),
-        (0.036, 2.820),
-        (0.064, 2.868),
-        (0.066, 2.918),
-        (0.048, 2.978),
-        (0.034, 3.030),
-        (0.0, 3.035),
+        (0.0, 2.80),
+        (0.042, 2.82),
+        (0.058, 2.88),
+        (0.052, 2.96),
+        (0.030, 3.03),
+        (0.0, 3.04),
     ]
-    add_revolved_profile(bm_bulb, lantern_xy, bulb_profile, sides=18)
-    create_mesh_object("LampEmissiveBulb", bm_bulb, bulb_mat)
+    add_revolved_profile(bm_bulb, lantern_xy, bulb_profile, sides=14)
+    create_mesh_object("LampEmissiveBulb", bm_bulb, bulb_mat, smooth_all=True)
 
     min_v, max_v = compute_scene_bounds()
     dz = -min_v.z
@@ -1690,7 +1489,521 @@ def build_lamp_post() -> tuple[str, int, Vector]:
     return export_current_glb("lamp_post.glb", center_xy=False)
 
 
-def import_glb_grouped(name: str, filepath: str, location: tuple[float, float, float], rot_z_deg: float) -> bpy.types.Object:
+def build_fountain() -> tuple[str, int, Vector]:
+    reset_scene()
+    stone_mat = make_material("LimestoneMat", 0xA49E92, roughness=0.84, specular=0.18)
+    stone_dark = make_material("LimestoneDarkMat", 0x7D776D, roughness=0.80, specular=0.20)
+    water_mat = make_material(
+        "WaterMat",
+        0x265C6B,
+        roughness=0.09,
+        metallic=0.22,
+        specular=0.65,
+        emission_hex=0x0E3A47,
+        emission_strength=0.18,
+    )
+    cascade_mat = make_material("WaterCascadeMat", 0xD6EEF4, roughness=0.14, specular=0.55, alpha=0.52)
+    bronze_mat = make_material("FountainBronzeMat", 0x3C342B, roughness=0.38, metallic=0.80, specular=0.50)
+
+    bm_stone = bmesh.new()
+    basin_profile = [
+        (0.0, 0.0),
+        (2.30, 0.0),
+        (2.30, 0.08),
+        (2.22, 0.11),
+        (2.18, 0.42),
+        (2.26, 0.45),
+        (2.28, 0.51),
+        (2.24, 0.54),
+        (1.96, 0.54),
+        (1.93, 0.51),
+        (1.93, 0.16),
+        (0.0, 0.16),
+    ]
+    add_revolved_profile(bm_stone, (0.0, 0.0), basin_profile, sides=32, mat_index=0)
+
+    for k in range(16):
+        ang = (k / 16.0) * math.tau
+        px = math.cos(ang) * 2.20
+        py = math.sin(ang) * 2.20
+        add_beveled_box(
+            bm_stone,
+            Vector((px, py, 0.27)),
+            (0.06, 0.14, 0.30),
+            bevel=0.008,
+            rot_euler=(0.0, 0.0, ang),
+            mat_index=1,
+        )
+
+    pedestal_profile = [
+        (0.0, 0.15),
+        (0.56, 0.15),
+        (0.56, 0.26),
+        (0.46, 0.32),
+        (0.36, 0.40),
+        (0.28, 0.72),
+        (0.34, 0.77),
+        (0.30, 0.82),
+        (0.54, 0.88),
+        (0.84, 0.97),
+        (0.88, 1.03),
+        (0.84, 1.06),
+        (0.76, 1.06),
+        (0.72, 0.99),
+        (0.42, 0.93),
+        (0.18, 0.93),
+        (0.16, 1.24),
+        (0.22, 1.29),
+        (0.18, 1.34),
+        (0.11, 1.38),
+        (0.0, 1.38),
+    ]
+    add_revolved_profile(
+        bm_stone,
+        (0.0, 0.0),
+        pedestal_profile,
+        sides=24,
+        flutes=12,
+        flute_amp=0.04,
+        flute_z_range=(0.40, 0.72),
+        mat_index=0,
+    )
+    create_mesh_object("FountainLimestone", bm_stone, [stone_mat, stone_dark], smooth_all=True)
+
+    bm_water = bmesh.new()
+    main_pool = [
+        (0.0, 0.38),
+        (0.65, 0.388),
+        (1.05, 0.376),
+        (1.45, 0.384),
+        (1.94, 0.378),
+        (1.94, 0.355),
+        (0.0, 0.355),
+    ]
+    add_revolved_profile(bm_water, (0.0, 0.0), main_pool, sides=32, mat_index=0)
+
+    upper_pool = [
+        (0.0, 1.01),
+        (0.74, 1.01),
+        (0.74, 0.98),
+        (0.0, 0.98),
+    ]
+    add_revolved_profile(bm_water, (0.0, 0.0), upper_pool, sides=24, mat_index=0)
+    create_mesh_object("FountainWater", bm_water, water_mat, smooth_all=True)
+
+    bm_bronze = bmesh.new()
+    spout_profile = [
+        (0.0, 1.36),
+        (0.11, 1.36),
+        (0.09, 1.41),
+        (0.055, 1.46),
+        (0.068, 1.50),
+        (0.045, 1.56),
+        (0.022, 1.60),
+        (0.0, 1.60),
+    ]
+    add_revolved_profile(bm_bronze, (0.0, 0.0), spout_profile, sides=16, mat_index=0)
+    for k in range(4):
+        ang = (k / 4.0) * math.tau + 0.4
+        ca, sa = math.cos(ang), math.sin(ang)
+        nozzle_pts = [
+            Vector((ca * 0.06, sa * 0.06, 1.44)),
+            Vector((ca * 0.14, sa * 0.14, 1.43)),
+        ]
+        add_swept_tube(bm_bronze, nozzle_pts, [0.016, 0.011], sides=8, mat_index=0)
+    create_mesh_object("FountainBronzeSpout", bm_bronze, bronze_mat, smooth_all=True)
+
+    bm_cascade = bmesh.new()
+    for k in range(4):
+        ang = (k / 4.0) * math.tau + 0.4
+        ca, sa = math.cos(ang), math.sin(ang)
+        arc_top = sample_spline(
+            [
+                Vector((ca * 0.14, sa * 0.14, 1.43)),
+                Vector((ca * 0.34, sa * 0.34, 1.38)),
+                Vector((ca * 0.52, sa * 0.52, 1.22)),
+                Vector((ca * 0.60, sa * 0.60, 1.00)),
+            ],
+            steps_per_seg=3,
+        )
+        add_swept_tube(bm_cascade, arc_top, [0.011, 0.015, 0.019, 0.026], sides=6, mat_index=0)
+
+    for k in range(6):
+        ang = (k / 6.0) * math.tau + 0.15
+        ca, sa = math.cos(ang), math.sin(ang)
+        arc_low = sample_spline(
+            [
+                Vector((ca * 0.86, sa * 0.86, 1.03)),
+                Vector((ca * 1.08, sa * 1.08, 0.90)),
+                Vector((ca * 1.24, sa * 1.24, 0.66)),
+                Vector((ca * 1.32, sa * 1.32, 0.38)),
+            ],
+            steps_per_seg=3,
+        )
+        add_swept_tube(bm_cascade, arc_low, [0.016, 0.022, 0.028, 0.036], sides=6, mat_index=0)
+    create_mesh_object("FountainWaterArcs", bm_cascade, cascade_mat, smooth_all=True)
+
+    return export_current_glb("fountain.glb", center_xy=True)
+
+
+def build_pergola() -> tuple[str, int, Vector]:
+    reset_scene()
+    stone_mat = make_material("PavilionStoneMat", 0x8F8A80, roughness=0.86, specular=0.18)
+    deck_mat = make_material("CedarDeckMat", 0x946D4B, roughness=0.76, specular=0.20)
+    cedar_mat = make_material("CedarTimberMat", 0x765035, roughness=0.72, specular=0.20)
+    steel_mat = make_material("SteelBracketMat", 0x24272C, roughness=0.45, metallic=0.74, specular=0.45)
+    shade_mat = make_material("LanternShadeMat", 0xF3EAD8, roughness=0.26, specular=0.40, alpha=0.52)
+    bulb_mat = make_material(
+        "PergolaBulbMat",
+        0xFFE4AA,
+        roughness=0.18,
+        emission_hex=0xFFBD59,
+        emission_strength=3.4,
+    )
+
+    bm_arch = bmesh.new()
+    add_beveled_box(bm_arch, Vector((0.0, 0.0, 0.03)), (4.26, 3.06, 0.06), bevel=0.0, mat_index=0)
+    add_beveled_box(bm_arch, Vector((0.0, 0.0, 0.105)), (4.40, 3.20, 0.11), bevel=0.015, mat_index=0)
+
+    n_boards = 10
+    board_d = 2.86 / float(n_boards)
+    for i in range(n_boards):
+        by = -1.43 + (i + 0.5) * board_d
+        add_beveled_box(
+            bm_arch,
+            Vector((0.0, by, 0.182)),
+            (4.12, board_d - 0.018, 0.044),
+            bevel=0.0,
+            mat_index=1,
+        )
+
+    post_coords = [(-1.82, -1.22), (1.82, -1.22), (-1.82, 1.22), (1.82, 1.22)]
+    for px, py in post_coords:
+        add_beveled_box(bm_arch, Vector((px, py, 0.235)), (0.195, 0.195, 0.07), bevel=0.0, mat_index=3)
+        add_beveled_box(bm_arch, Vector((px, py, 1.52)), (0.155, 0.155, 2.58), bevel=0.010, mat_index=2)
+        add_beveled_box(bm_arch, Vector((px, py, 2.74)), (0.185, 0.185, 0.08), bevel=0.0, mat_index=3)
+
+        sx = -1.0 if px > 0 else 1.0
+        sy = -1.0 if py > 0 else 1.0
+        add_beveled_box(
+            bm_arch,
+            Vector((px + sx * 0.28, py, 2.52)),
+            (0.66, 0.095, 0.095),
+            bevel=0.0,
+            rot_euler=(0.0, sx * math.radians(-42.0), 0.0),
+            mat_index=2,
+        )
+        add_beveled_box(
+            bm_arch,
+            Vector((px, py + sy * 0.26, 2.52)),
+            (0.095, 0.62, 0.095),
+            bevel=0.0,
+            rot_euler=(sy * math.radians(42.0), 0.0, 0.0),
+            mat_index=2,
+        )
+
+    for py in (-1.22, 1.22):
+        add_beveled_box(bm_arch, Vector((0.0, py, 2.82)), (4.34, 0.15, 0.17), bevel=0.010, mat_index=2)
+    for px in (-1.82, 1.82):
+        add_beveled_box(bm_arch, Vector((px, 0.0, 2.82)), (0.15, 3.12, 0.16), bevel=0.010, mat_index=2)
+
+    for i in range(-6, 7):
+        lx = i * 0.335
+        add_beveled_box(bm_arch, Vector((lx, 0.0, 2.95)), (0.068, 3.16, 0.11), bevel=0.0, mat_index=2)
+
+    for py in (-0.72, 0.72):
+        add_beveled_box(bm_arch, Vector((0.0, py, 2.87)), (3.80, 0.04, 0.04), bevel=0.0, mat_index=3)
+
+    lantern_positions = [
+        (-1.12, -0.72),
+        (0.00, -0.72),
+        (1.12, -0.72),
+        (-1.12, 0.72),
+        (0.00, 0.72),
+        (1.12, 0.72),
+    ]
+    for lx, ly in lantern_positions:
+        add_swept_tube(
+            bm_arch,
+            [Vector((lx, ly, 2.87)), Vector((lx, ly, 2.56))],
+            [0.009, 0.009],
+            sides=6,
+            mat_index=3,
+        )
+        add_revolved_profile(
+            bm_arch,
+            (lx, ly),
+            [(0.0, 2.57), (0.075, 2.55), (0.090, 2.52), (0.0, 2.52)],
+            sides=12,
+            mat_index=3,
+        )
+        add_revolved_profile(
+            bm_arch,
+            (lx, ly),
+            [(0.0, 2.33), (0.062, 2.34), (0.062, 2.355), (0.0, 2.355)],
+            sides=12,
+            mat_index=3,
+        )
+
+    create_mesh_object("PergolaStructure", bm_arch, [stone_mat, deck_mat, cedar_mat, steel_mat])
+
+    bm_shades = bmesh.new()
+    bm_bulbs = bmesh.new()
+    for lx, ly in lantern_positions:
+        add_revolved_profile(
+            bm_shades,
+            (lx, ly),
+            [(0.0, 2.355), (0.064, 2.355), (0.074, 2.44), (0.072, 2.525), (0.0, 2.525)],
+            sides=12,
+        )
+        add_revolved_profile(
+            bm_bulbs,
+            (lx, ly),
+            [(0.0, 2.39), (0.032, 2.41), (0.036, 2.45), (0.026, 2.495), (0.0, 2.505)],
+            sides=10,
+        )
+    create_mesh_object("PergolaLanternShades", bm_shades, shade_mat, smooth_all=True)
+    create_mesh_object("PergolaLanternBulbs", bm_bulbs, bulb_mat, smooth_all=True)
+
+    return export_current_glb("pergola.glb", center_xy=True)
+
+
+def add_grass_blade(
+    bm: bmesh.types.BMesh,
+    base: Vector,
+    azimuth: float,
+    height: float,
+    reach: float,
+    width: float,
+    mat_index: int,
+) -> None:
+    ca, sa = math.cos(azimuth), math.sin(azimuth)
+    fwd = Vector((ca, sa, 0.0))
+    side = Vector((-sa, ca, 0.0))
+    up = Vector((0.0, 0.0, 1.0))
+
+    segs = [
+        (0.00, 0.00, 1.00),
+        (0.28, 0.42, 0.85),
+        (0.62, 0.78, 0.56),
+        (0.92, 0.96, 0.25),
+        (1.00, 0.84, 0.00),
+    ]
+    rows: list[list[bmesh.types.BMVert]] = []
+    for r_f, z_f, w_f in segs:
+        p = base + fwd * (reach * r_f) + up * (height * z_f)
+        if w_f <= 1e-4:
+            rows.append([bm.verts.new(p)])
+        else:
+            hw = width * 0.5 * w_f
+            rows.append([bm.verts.new(p - side * hw), bm.verts.new(p + side * hw)])
+
+    for i in range(len(rows) - 1):
+        a = rows[i]
+        b = rows[i + 1]
+        if len(b) == 1:
+            f = bm.faces.new((a[0], a[1], b[0]))
+            f.material_index = mat_index
+            f.smooth = False
+        else:
+            f = bm.faces.new((a[0], a[1], b[1], b[0]))
+            f.material_index = mat_index
+            f.smooth = False
+
+
+def add_fern_frond(
+    bm: bmesh.types.BMesh,
+    base: Vector,
+    azimuth: float,
+    length: float,
+    arch_h: float,
+    width: float,
+    mat_index: int,
+) -> None:
+    ca, sa = math.cos(azimuth), math.sin(azimuth)
+    fwd = Vector((ca, sa, 0.0))
+    side = Vector((-sa, ca, 0.0))
+    up = Vector((0.0, 0.0, 1.0))
+
+    n_steps = 5
+    rows: list[list[bmesh.types.BMVert]] = []
+    for i in range(n_steps + 1):
+        t = i / float(n_steps)
+        z = arch_h * math.sin(t * math.pi * 0.78)
+        r = length * t
+        spine = base + fwd * r + up * z
+        if i == n_steps:
+            rows.append([bm.verts.new(spine)])
+            continue
+        w_env = math.sin(max(0.12, t) * math.pi * 0.92) * width * 0.5
+        cup_z = w_env * 0.28
+        v_l = bm.verts.new(spine - side * w_env + up * cup_z)
+        v_c = bm.verts.new(spine)
+        v_r = bm.verts.new(spine + side * w_env + up * cup_z)
+        rows.append([v_l, v_c, v_r])
+
+    for i in range(n_steps):
+        a = rows[i]
+        b = rows[i + 1]
+        if len(b) == 1:
+            f1 = bm.faces.new((a[0], a[1], b[0]))
+            f2 = bm.faces.new((a[1], a[2], b[0]))
+            f1.material_index = mat_index
+            f2.material_index = mat_index
+            f1.smooth = False
+            f2.smooth = False
+        else:
+            f1 = bm.faces.new((a[0], a[1], b[1], b[0]))
+            f2 = bm.faces.new((a[1], a[2], b[2], b[1]))
+            f1.material_index = mat_index
+            f2.material_index = mat_index
+            f1.smooth = False
+            f2.smooth = False
+
+
+def add_flower_spike(
+    bm: bmesh.types.BMesh,
+    base: Vector,
+    tilt_xy: tuple[float, float],
+    height: float,
+    stem_mat_idx: int,
+    bloom_mat_idx: int,
+) -> None:
+    tx, ty = tilt_xy
+    mid = base + Vector((tx * 0.45, ty * 0.45, height * 0.55))
+    top = base + Vector((tx, ty, height))
+    add_swept_tube(bm, [base, mid, top], [0.008, 0.006, 0.005], sides=5, mat_index=stem_mat_idx, smooth=False)
+
+    dir_v = (top - mid).normalized()
+    for k in range(3):
+        u = 0.72 + k * 0.14
+        pos = base + Vector((tx * u, ty * u, height * u))
+        rad = 0.032 * (1.0 - 0.24 * k)
+        temp = bmesh.new()
+        bmesh.ops.create_icosphere(temp, subdivisions=1, radius=rad)
+        vmap: dict[int, bmesh.types.BMVert] = {}
+        for idx, v in enumerate(temp.verts):
+            p = v.co.copy()
+            p.z *= 1.45
+            vmap[idx] = bm.verts.new(pos + p + dir_v * 0.01)
+        for f in temp.faces:
+            nf = bm.faces.new([vmap[v.index] for v in f.verts])
+            nf.material_index = bloom_mat_idx
+            nf.smooth = False
+        temp.free()
+
+
+def build_planter() -> tuple[str, int, Vector]:
+    reset_scene()
+    stone_mat = make_material("PlanterStoneMat", 0x979185, roughness=0.86, specular=0.18)
+    rim_mat = make_material("PlanterRimMat", 0xAAA499, roughness=0.82, specular=0.18)
+    soil_mat = make_material("MulchSoilMat", 0x362920, roughness=0.96, specular=0.10)
+    grass_mat = make_material("OrnGrassMat", 0x4D6945, roughness=0.89, specular=0.15)
+    fern_deep = make_material("FernGreenMat", 0x2D4E34, roughness=0.91, specular=0.14)
+    fern_tip = make_material("FernTipMat", 0x41663E, roughness=0.88, specular=0.15)
+    lavender_mat = make_material("LavenderSpikeMat", 0x8A7DA8, roughness=0.84, specular=0.15)
+    cream_mat = make_material("CreamSpikeMat", 0xEAE3D0, roughness=0.84, specular=0.15)
+
+    bm_trough = bmesh.new()
+    add_beveled_box(bm_trough, Vector((0.0, 0.0, 0.03)), (2.18, 0.83, 0.06), bevel=0.008, mat_index=0)
+    add_beveled_box(bm_trough, Vector((0.0, 0.0, 0.185)), (2.30, 0.95, 0.25), bevel=0.016, mat_index=0)
+
+    add_beveled_box(bm_trough, Vector((0.0, -0.43, 0.33)), (2.32, 0.11, 0.06), bevel=0.010, mat_index=1)
+    add_beveled_box(bm_trough, Vector((0.0, 0.43, 0.33)), (2.32, 0.11, 0.06), bevel=0.010, mat_index=1)
+    add_beveled_box(bm_trough, Vector((-1.105, 0.0, 0.33)), (0.11, 0.77, 0.06), bevel=0.010, mat_index=1)
+    add_beveled_box(bm_trough, Vector((1.105, 0.0, 0.33)), (0.11, 0.77, 0.06), bevel=0.010, mat_index=1)
+
+    bm_soil = bmesh.new()
+    bmesh.ops.create_grid(bm_soil, x_segments=8, y_segments=4, size=1.0)
+    for v in bm_soil.verts:
+        nx = v.co.x
+        ny = v.co.y
+        v.co.x = nx * 1.05
+        v.co.y = ny * 0.38
+        mound = 0.055 * (1.0 - 0.65 * nx * nx) * (1.0 - 0.75 * ny * ny)
+        ripple = 0.014 * math.sin(nx * 7.5 + ny * 5.2)
+        v.co.z = 0.285 + mound + ripple
+    for f in bm_soil.faces:
+        f.material_index = 2
+        f.smooth = True
+
+    for v in bm_soil.verts:
+        bm_trough.verts.new(v.co)
+    bm_trough.verts.ensure_lookup_table()
+    offset_v = len(bm_trough.verts) - len(bm_soil.verts)
+    for f in bm_soil.faces:
+        nf = bm_trough.faces.new([bm_trough.verts[offset_v + v.index] for v in f.verts])
+        nf.material_index = 2
+        nf.smooth = True
+    bm_soil.free()
+
+    create_mesh_object("PlanterTrough", bm_trough, [stone_mat, rim_mat, soil_mat])
+
+    bm_plants = bmesh.new()
+    grass_tufts = [
+        (-0.68, -0.04, 0.31, 14),
+        (0.02, 0.05, 0.32, 16),
+        (0.70, -0.05, 0.31, 14),
+    ]
+    for t_idx, (gx, gy, gz, count) in enumerate(grass_tufts):
+        for k in range(count):
+            ang = (k / float(count)) * math.tau + t_idx * 0.9 + 0.15 * math.sin(k * 2.7)
+            h = 0.36 + 0.22 * (0.5 + 0.5 * math.sin(k * 3.3 + t_idx))
+            reach = 0.24 + 0.16 * (0.5 + 0.5 * math.cos(k * 2.1 + t_idx))
+            r_off = 0.05 * (k % 3)
+            base = Vector((gx + math.cos(ang) * r_off, gy + math.sin(ang) * r_off, gz))
+            add_grass_blade(bm_plants, base, ang, h, reach, 0.036, 0)
+
+    fern_centers = [
+        (-0.92, 0.08, 0.30, 6, 1),
+        (-0.34, -0.10, 0.31, 6, 2),
+        (0.36, -0.08, 0.31, 6, 1),
+        (0.92, 0.06, 0.30, 6, 2),
+    ]
+    for f_idx, (fx, fy, fz, n_fronds, m_slot) in enumerate(fern_centers):
+        for k in range(n_fronds):
+            ang = (k / float(n_fronds)) * math.tau + f_idx * 0.75
+            flen = 0.32 + 0.08 * math.sin(k * 2.4 + f_idx)
+            add_fern_frond(
+                bm_plants,
+                Vector((fx, fy, fz)),
+                ang,
+                flen,
+                0.19 + 0.05 * (k % 2),
+                0.125,
+                m_slot,
+            )
+
+    spike_specs = [
+        (-0.80, -0.14, (-0.06, -0.08), 0.44, 3),
+        (-0.56, 0.14, (0.04, 0.07), 0.48, 4),
+        (-0.38, 0.12, (-0.05, 0.06), 0.46, 3),
+        (-0.18, -0.12, (0.05, -0.07), 0.50, 4),
+        (0.06, -0.10, (-0.04, -0.06), 0.52, 3),
+        (0.24, 0.14, (0.06, 0.07), 0.48, 4),
+        (0.46, 0.12, (-0.05, 0.06), 0.46, 3),
+        (0.64, -0.14, (0.06, -0.08), 0.44, 4),
+        (0.84, -0.10, (0.08, -0.05), 0.42, 3),
+    ]
+    for sx, sy, tilt_xy, sh, bloom_m in spike_specs:
+        add_flower_spike(bm_plants, Vector((sx, sy, 0.31)), tilt_xy, sh, 0, bloom_m)
+
+    create_mesh_object(
+        "PlanterBotanicals",
+        bm_plants,
+        [grass_mat, fern_deep, fern_tip, lavender_mat, cream_mat],
+        smooth_all=False,
+    )
+
+    return export_current_glb("planter.glb", center_xy=True)
+
+
+def import_glb_grouped(
+    name: str,
+    filepath: str,
+    location: tuple[float, float, float],
+    rot_z_deg: float,
+) -> bpy.types.Object:
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=filepath)
     imported = [o for o in bpy.data.objects if o not in before]
@@ -1708,93 +2021,75 @@ def render_preview_sheet(glb_paths: dict[str, str]) -> None:
     reset_scene()
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE_NEXT"
-    scene.render.resolution_x = 960
-    scene.render.resolution_y = 540
+    scene.render.resolution_x = 1440
+    scene.render.resolution_y = 810
     scene.render.resolution_percentage = 100
     scene.render.filepath = PREVIEW_PATH
-    scene.eevee.taa_render_samples = 64
+    scene.eevee.taa_render_samples = 48
 
-    world = bpy.data.worlds.new("PreviewWorld")
+    world = bpy.data.worlds.new("StudioPreviewWorld")
     scene.world = world
     world.use_nodes = True
     bg = world.node_tree.nodes["Background"]
-    bg.inputs["Color"].default_value = hex_rgba(0x1E293B, 1.0)
-    bg.inputs["Strength"].default_value = 1.15
+    bg.inputs["Color"].default_value = hex_rgba(0xCDD7DF, 1.0)
+    bg.inputs["Strength"].default_value = 0.95
 
-    ground_mat = make_material("StudioFloorMat", 0x283548, roughness=0.78, metallic=0.05)
-    podium_mat = make_material("DioramaLawnMat", 0x2B4C3B, roughness=0.86)
-    curb_mat = make_material("DioramaRoadMat", 0x333947, roughness=0.72)
+    ground_mat = make_material("StudioLawnMat", 0x3F553E, roughness=0.92, specular=0.14)
+    plaza_mat = make_material("StudioPlazaMat", 0x908B82, roughness=0.86, specular=0.18)
 
-    bm_stage = bmesh.new()
-    bmesh.ops.create_grid(bm_stage, x_segments=1, y_segments=1, size=40.0)
-    for v in bm_stage.verts:
-        v.co.z = -0.02
-    create_mesh_object("StudioFloor", bm_stage, ground_mat)
+    bm_ground = bmesh.new()
+    bmesh.ops.create_grid(bm_ground, x_segments=1, y_segments=1, size=60.0)
+    for v in bm_ground.verts:
+        v.co.z = -0.015
+    create_mesh_object("StudioGround", bm_ground, ground_mat, smooth_all=False)
 
-    bm_lawn = bmesh.new()
-    add_revolved_profile(
-        bm_lawn,
-        (0.0, 0.6),
-        [(0.0, -0.02), (7.6, -0.02), (7.5, 0.0), (0.0, 0.0)],
-        sides=48,
-    )
-    stage_lawn = create_mesh_object("DioramaPad", bm_lawn, podium_mat)
-    stage_lawn.scale = (1.18, 0.76, 1.0)
+    bm_plaza = bmesh.new()
+    add_beveled_box(bm_plaza, Vector((0.0, -3.4, -0.005)), (17.5, 4.6, 0.02), bevel=0.006, mat_index=0)
+    create_mesh_object("StudioPlaza", bm_plaza, plaza_mat, smooth_all=False)
 
-    bm_road = bmesh.new()
-    add_rounded_slat(bm_road, 5.8, 2.35, 0.03, (-2.55, -0.005), 0.0, 0.0, 0)
-    create_mesh_object("ForegroundWalkway", bm_road, curb_mat)
+    import_glb_grouped("Oak", glb_paths["tree_oak.glb"], (-6.4, 2.3, 0.0), 18.0)
+    import_glb_grouped("Pine", glb_paths["tree_pine.glb"], (-2.5, 2.5, 0.0), -14.0)
+    import_glb_grouped("Pergola", glb_paths["pergola.glb"], (2.0, 2.0, 0.0), -8.0)
+    import_glb_grouped("Fountain", glb_paths["fountain.glb"], (7.1, 1.9, 0.0), 15.0)
 
-    import_glb_grouped("Oak", glb_paths["tree_oak.glb"], (-4.15, 1.75, 0.0), 18.0)
-    import_glb_grouped("Pine", glb_paths["tree_pine.glb"], (0.35, 2.05, 0.0), -12.0)
-    import_glb_grouped("Lamp", glb_paths["lamp_post.glb"], (4.20, 0.95, 0.0), -30.0)
+    import_glb_grouped("Bush", glb_paths["bush.glb"], (-6.1, -3.2, 0.0), 22.0)
+    import_glb_grouped("Planter", glb_paths["planter.glb"], (-3.3, -3.3, 0.0), 12.0)
+    import_glb_grouped("Bench", glb_paths["bench.glb"], (-0.2, -3.3, 0.0), 16.0)
+    import_glb_grouped("Car", glb_paths["car.glb"], (3.0, -3.4, 0.0), -42.0)
+    import_glb_grouped("Lamp", glb_paths["lamp_post.glb"], (6.2, -2.9, 0.0), -25.0)
 
-    import_glb_grouped("Bush", glb_paths["bush.glb"], (-3.35, -2.55, 0.0), 16.0)
-    import_glb_grouped("Car", glb_paths["car.glb"], (-0.25, -2.60, 0.0), -36.0)
-    import_glb_grouped("Bench", glb_paths["bench.glb"], (3.05, -2.55, 0.0), 22.0)
-
-    sun_data = bpy.data.lights.new(name="KeySun", type="SUN")
-    sun_data.energy = 4.2
-    sun_data.color = hex_rgba(0xFFF4DC)[:3]
-    sun_data.angle = math.radians(4.5)
-    sun_obj = bpy.data.objects.new("KeySun", sun_data)
+    sun_data = bpy.data.lights.new(name="WarmKeySun", type="SUN")
+    sun_data.energy = 3.8
+    sun_data.color = hex_rgba(0xFFF3DC)[:3]
+    sun_data.angle = math.radians(3.5)
+    sun_obj = bpy.data.objects.new("WarmKeySun", sun_data)
     bpy.context.collection.objects.link(sun_obj)
-    sun_obj.rotation_euler = (math.radians(52.0), math.radians(-18.0), math.radians(-36.0))
+    sun_obj.rotation_euler = (math.radians(48.0), math.radians(-16.0), math.radians(-38.0))
 
-    fill_data = bpy.data.lights.new(name="SkyFill", type="AREA")
-    fill_data.energy = 650.0
-    fill_data.size = 10.0
-    fill_data.color = hex_rgba(0xBBD8FF)[:3]
-    fill_obj = bpy.data.objects.new("SkyFill", fill_data)
+    fill_data = bpy.data.lights.new(name="CoolSkyFill", type="AREA")
+    fill_data.energy = 750.0
+    fill_data.size = 14.0
+    fill_data.color = hex_rgba(0xCFE0F5)[:3]
+    fill_obj = bpy.data.objects.new("CoolSkyFill", fill_data)
     bpy.context.collection.objects.link(fill_obj)
-    fill_obj.location = Vector((6.5, -6.5, 5.5))
-    fill_dir = Vector((0.0, -0.5, 1.6)) - fill_obj.location
-    fill_obj.rotation_euler = fill_dir.to_track_quat("-Z", "Y").to_euler()
+    fill_obj.location = Vector((10.0, -10.0, 8.0))
+    fill_obj.rotation_euler = (Vector((0.0, 0.0, 1.8)) - fill_obj.location).to_track_quat("-Z", "Y").to_euler()
 
-    rim_data = bpy.data.lights.new(name="WarmRim", type="AREA")
-    rim_data.energy = 900.0
-    rim_data.size = 9.0
-    rim_data.color = hex_rgba(0xFFE4B5)[:3]
-    rim_obj = bpy.data.objects.new("WarmRim", rim_data)
+    rim_data = bpy.data.lights.new(name="SoftBackRim", type="AREA")
+    rim_data.energy = 800.0
+    rim_data.size = 12.0
+    rim_data.color = hex_rgba(0xFFEBD0)[:3]
+    rim_obj = bpy.data.objects.new("SoftBackRim", rim_data)
     bpy.context.collection.objects.link(rim_obj)
-    rim_obj.location = Vector((-3.0, 7.5, 6.2))
-    rim_dir = Vector((0.0, 0.0, 2.0)) - rim_obj.location
-    rim_obj.rotation_euler = rim_dir.to_track_quat("-Z", "Y").to_euler()
-
-    bulb_glow_data = bpy.data.lights.new(name="LanternPoint", type="POINT")
-    bulb_glow_data.energy = 85.0
-    bulb_glow_data.color = hex_rgba(0xFFE2A8)[:3]
-    bulb_glow_data.shadow_soft_size = 0.25
-    bulb_glow_obj = bpy.data.objects.new("LanternPoint", bulb_glow_data)
-    bpy.context.collection.objects.link(bulb_glow_obj)
-    bulb_glow_obj.location = Vector((4.20 + 0.55 * math.sin(math.radians(30.0)), 0.95 - 0.55 * math.cos(math.radians(30.0)), 2.90))
+    rim_obj.location = Vector((-4.0, 10.5, 7.5))
+    rim_obj.rotation_euler = (Vector((0.0, 0.0, 2.0)) - rim_obj.location).to_track_quat("-Z", "Y").to_euler()
 
     cam_data = bpy.data.cameras.new("PreviewCam")
     cam_data.lens = 35.0
     cam_obj = bpy.data.objects.new("PreviewCam", cam_data)
     bpy.context.collection.objects.link(cam_obj)
-    cam_obj.location = Vector((0.0, -13.10, 4.15))
-    look_target = Vector((0.0, 0.0, 2.05))
+    cam_obj.location = Vector((0.35, -18.8, 6.1))
+    look_target = Vector((0.35, 0.1, 1.85))
     cam_obj.rotation_euler = (look_target - cam_obj.location).to_track_quat("-Z", "Y").to_euler()
     scene.camera = cam_obj
 
@@ -1810,6 +2105,9 @@ def main() -> None:
         ("car.glb", build_car),
         ("bench.glb", build_bench),
         ("lamp_post.glb", build_lamp_post),
+        ("fountain.glb", build_fountain),
+        ("pergola.glb", build_pergola),
+        ("planter.glb", build_planter),
     ]
     paths: dict[str, str] = {}
     for fname, fn in builders:
