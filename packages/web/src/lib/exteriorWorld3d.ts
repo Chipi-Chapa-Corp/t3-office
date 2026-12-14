@@ -1208,12 +1208,20 @@ const insectQuat = new THREE.Quaternion();
 const insectScl = new THREE.Vector3();
 const insectEuler = new THREE.Euler();
 
+export interface ExteriorExclusionRect {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+}
+
 export function buildExteriorWorld(
   totalW: number,
   totalD: number,
   anisotropy: number,
   centerX = totalW / 2,
   centerZ = totalD / 2,
+  skateparkRect?: ExteriorExclusionRect | null,
 ): BuiltExteriorWorld {
   const root = new THREE.Group();
   const cx = centerX;
@@ -1237,6 +1245,15 @@ export function buildExteriorWorld(
   const centerCornerR = roadInnerCornerR + roadW * 0.5;
 
   const sampleTerrainOffset = (worldX: number, worldZ: number): number => {
+    if (
+      skateparkRect &&
+      worldX >= skateparkRect.minX - 4.0 &&
+      worldX <= skateparkRect.maxX + 6.0 &&
+      worldZ >= skateparkRect.minZ - 4.0 &&
+      worldZ <= skateparkRect.maxZ + 4.0
+    ) {
+      return 0;
+    }
     const dxOut = Math.max(0, Math.abs(worldX - cx) - (roadOuterHalfW + 5.0));
     const dzOut = Math.max(0, Math.abs(worldZ - cz) - (roadOuterHalfD + 5.0));
     const distOut = Math.hypot(dxOut, dzOut);
@@ -1792,6 +1809,23 @@ export function buildExteriorWorld(
   };
 
   const isPropPlacementClear = (x: number, z: number, radius: number, allowOnWalkwayEdge = false): boolean => {
+    if (
+      skateparkRect &&
+      x >= skateparkRect.minX - radius - 2.0 &&
+      x <= skateparkRect.maxX + radius + 2.0 &&
+      z >= skateparkRect.minZ - radius - 2.0 &&
+      z <= skateparkRect.maxZ + radius + 2.0
+    ) {
+      return false;
+    }
+    if (
+      skateparkRect &&
+      x >= skateparkRect.maxX - 1.0 &&
+      x <= cx - walkInnerHalfW &&
+      Math.abs(z - (skateparkRect.minZ + skateparkRect.maxZ) * 0.5) < 2.6 + radius
+    ) {
+      return false;
+    }
     const dx = Math.abs(x - cx);
     const dz = Math.abs(z - cz);
     const walkPad = allowOnWalkwayEdge ? 0.15 : radius * 0.65;

@@ -4038,20 +4038,44 @@ textarea::selection {
   background: #34d399;
 }
 
-.is-phase-listening .vakhter-label-dot {
-  background: #22d3ee;
-}
-
-.is-phase-thinking .vakhter-label-dot {
-  background: #3b82f6;
-}
-
+.is-phase-listening .vakhter-label-dot,
+.is-phase-thinking .vakhter-label-dot,
 .is-phase-speaking .vakhter-label-dot {
-  background: #10b981;
+  width: 9px;
+  height: 9px;
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.3), 0 0 10px rgba(34, 197, 94, 0.85);
+  animation: vakhter-green-pulse 1.15s ease-in-out infinite;
 }
 
 .is-phase-error .vakhter-label-dot {
   background: #ef4444;
+}
+
+.hud-vakhter-pill {
+  color: #bbf7d0;
+  gap: 7px;
+}
+
+.hud-vakhter-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.32), 0 0 10px rgba(34, 197, 94, 0.9);
+  flex-shrink: 0;
+  animation: vakhter-green-pulse 1.15s ease-in-out infinite;
+}
+
+@keyframes vakhter-green-pulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.28), 0 0 8px rgba(34, 197, 94, 0.8);
+  }
+  50% {
+    transform: scale(1.18);
+    box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.42), 0 0 14px rgba(34, 197, 94, 1);
+  }
 }
 
 .vakhter-label-phase {
@@ -4143,7 +4167,7 @@ textarea::selection {
 
 .audio-mixer-row input[type="range"] {
   width: 100%;
-  accent-color: #38bdf8;
+  accent-color: #e2e8f0;
   cursor: pointer;
 }
 
@@ -4209,11 +4233,48 @@ textarea::selection {
   cursor: pointer;
 }
 
-.ride-popover-tip {
-  padding: 6px 12px 10px;
-  font-size: 12px;
-  color: #7dd3fc;
-  text-align: center;
+.ride-popover {
+  width: min(260px, calc(100vw - 24px));
+}
+
+.ride-option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 4px 2px 2px;
+}
+
+.ride-option-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: #f1f5f9;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 110ms ease, border-color 110ms ease;
+}
+
+.ride-option-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.ride-option-btn.is-active {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.ride-option-check {
+  color: rgba(248, 250, 252, 0.9);
+  flex-shrink: 0;
 }
 
 .equipped-gear-hud {

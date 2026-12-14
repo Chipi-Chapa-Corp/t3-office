@@ -691,7 +691,11 @@ export class VakhterSession {
       lastCommand: displayCommand,
       lastError: null,
     });
-    void this.#playChimeSafe("ack");
+    void this.#playChimeSafe("ack").then(() => {
+      if (!this.#disposed && this.#turnInFlight && this.#status.phase === "thinking") {
+        this.#output?.startListeningKeepalive?.();
+      }
+    });
 
     let activeThreadId: string | null = null;
     try {
@@ -856,6 +860,7 @@ export class VakhterSession {
         }, 3_000);
       }
     } finally {
+      this.#output?.stopListeningKeepalive?.();
       if (activeThreadId) {
         void adapter.archiveThread(activeThreadId).catch(() => undefined);
       }

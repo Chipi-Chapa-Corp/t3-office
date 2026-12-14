@@ -101,6 +101,7 @@ import { BrowserIdentityProvider } from "./lib/identity.ts";
 import { isDiscordActivity, withBasePath } from "./lib/appUrl.ts";
 import {
   applyEditableSelectionShortcut,
+  isEditableKeyboardEvent,
   isSelectableTextControl,
   shouldIgnoreGlobalVakhterShortcut,
 } from "./lib/keyboardShortcuts.ts";
@@ -236,6 +237,18 @@ function computeLayoutKey(layout: OfficeLayout): string {
   return JSON.stringify({
     w: layout.width,
     h: layout.height,
+    hall: [
+      layout.hallwayRect.x,
+      layout.hallwayRect.y,
+      layout.hallwayRect.w,
+      layout.hallwayRect.h,
+    ],
+    door: [
+      layout.newRoomDoor.rect.x,
+      layout.newRoomDoor.rect.y,
+      layout.newRoomDoor.rect.w,
+      layout.newRoomDoor.rect.h,
+    ],
     rooms: layout.rooms.map((r) => [
       r.id,
       r.title,
@@ -244,6 +257,10 @@ function computeLayoutKey(layout: OfficeLayout): string {
       r.rect.y,
       r.rect.w,
       r.rect.h,
+      r.doorRect.x,
+      r.doorRect.y,
+      r.doorRect.w,
+      r.doorRect.h,
     ]),
     zones: layout.zones.map((z) => [
       z.id,
@@ -377,6 +394,19 @@ export function App() {
   } | null>(null);
   const [sprayMenu, setSprayMenu] = useState<{ readonly x: number; readonly y: number } | null>(null);
   const [rideMenu, setRideMenu] = useState<{ readonly x: number; readonly y: number } | null>(null);
+  const lastVehicleRef = useRef<VehicleKind | null>(
+    (() => {
+      try {
+        const saved = localStorage.getItem("t3-office:last-vehicle");
+        return saved === "rollerblades" || saved === "skateboard" || saved === "scooter"
+          ? saved
+          : null;
+      } catch {
+        return null;
+      }
+    })(),
+  );
+  const selfVehicleRef = useRef<VehicleKind | null>(null);
   const jukeboxPopoverRef = useRef<HTMLDivElement | null>(null);
   const sprayPopoverRef = useRef<HTMLDivElement | null>(null);
   const ridePopoverRef = useRef<HTMLDivElement | null>(null);
@@ -638,6 +668,15 @@ export function App() {
       const nextSpray = self?.heldSprayColor ?? null;
       setSelfSprayColor((prev) => (prev === nextSpray ? prev : nextSpray));
       const nextVehicle = self?.vehicle ?? null;
+      selfVehicleRef.current = nextVehicle;
+      if (nextVehicle) {
+        lastVehicleRef.current = nextVehicle;
+        try {
+          localStorage.setItem("t3-office:last-vehicle", nextVehicle);
+        } catch {
+          void 0;
+        }
+      }
       setSelfVehicle((prev) => (prev === nextVehicle ? prev : nextVehicle));
       const colorEntries: [string, string][] = [];
       for (const av of avatarStore.values()) {
@@ -1557,6 +1596,14 @@ export function App() {
 
   const handleEquipVehicle = useCallback((vehicle: VehicleKind | null) => {
     setRideMenu(null);
+    if (vehicle) {
+      lastVehicleRef.current = vehicle;
+      try {
+        localStorage.setItem("t3-office:last-vehicle", vehicle);
+      } catch {
+        void 0;
+      }
+    }
     clientRef.current?.send({ type: "equip_vehicle", vehicle });
   }, []);
 
@@ -1706,14 +1753,33 @@ export function App() {
   useEffect(() => {
     if (!joined) return;
     const onGlobalVakhterKey = (e: KeyboardEvent) => {
-      if (shouldIgnoreGlobalVakhterShortcut(e, false)) return;
-      e.preventDefault();
-      soundEngine.unlock();
-      clientRef.current?.send({ type: "vakhter_toggle" });
+      if (!shouldIgnoreGlobalVakhterShortcut(e, false)) {
+        e.preventDefault();
+        soundEngine.unlock();
+        clientRef.current?.send({ type: "vakhter_toggle" });
+        return;
+      }
+      if (
+        e.code === "KeyX" &&
+        !e.repeat &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !isEditableKeyboardEvent(e)
+      ) {
+        const current = selfVehicleRef.current;
+        if (current) {
+          e.preventDefault();
+          handleEquipVehicle(null);
+        } else if (lastVehicleRef.current) {
+          e.preventDefault();
+          handleEquipVehicle(lastVehicleRef.current);
+        }
+      }
     };
     window.addEventListener("keydown", onGlobalVakhterKey, true);
     return () => window.removeEventListener("keydown", onGlobalVakhterKey, true);
-  }, [joined, soundEngine]);
+  }, [joined, soundEngine, handleEquipVehicle]);
 
   const handleToggleMute = useCallback(() => {
     const next = !soundEngine.isMuted();
@@ -2294,6 +2360,16 @@ export function App() {
 
   useEffect(() => {
     if (!activeStand || !joined) return;
+    const exists = threads.some(
+      (t) =>
+        t.hostId === activeStand.hostId &&
+        (t.id === activeStand.threadId ||
+          t.subagents.some((s) => s.id === activeStand.threadId)),
+    );
+    if (!exists) {
+      setActiveStand(null);
+      return;
+    }
     const timer = window.setInterval(() => {
       clientRef.current?.send({
         type: "request_thread_messages",
@@ -2302,7 +2378,7 @@ export function App() {
       });
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [activeStand, joined]);
+  }, [activeStand, joined, threads]);
 
   const focusedStand = useMemo(
     () => (activeStand ? { zoneId: activeStand.zoneId, kind: activeStand.kind } : null),
@@ -2639,6 +2715,26 @@ export function App() {
                 </div>
               )}
             </div>
+
+            {(vakhter.phase === "listening" ||
+              vakhter.phase === "thinking" ||
+              vakhter.phase === "speaking") && (
+              <button
+                type="button"
+                className={`hud-segment hud-vakhter-pill is-phase-${vakhter.phase}`}
+                onClick={() => clientRef.current?.send({ type: "vakhter_toggle" })}
+                title="Вахтёр активен (G — переключить)"
+              >
+                <span className="hud-vakhter-dot" />
+                <span>
+                  {vakhter.phase === "listening"
+                    ? "Вахтёр слушает"
+                    : vakhter.phase === "thinking"
+                      ? "Вахтёр работает"
+                      : "Вахтёр говорит"}
+                </span>
+              </button>
+            )}
           </div>
 
           {jukeboxMenu && (() => {
@@ -2760,7 +2856,7 @@ export function App() {
               className="jukebox-popover ride-popover"
               style={{ left: rideMenu.x, top: rideMenu.y }}
               role="menu"
-              aria-label="Transport picker"
+              aria-label="Rides"
             >
               <div className="jukebox-popover-head">
                 <span className="jukebox-popover-title">
@@ -2778,12 +2874,12 @@ export function App() {
                   </button>
                 )}
               </div>
-              <div className="jukebox-track-list">
+              <div className="ride-option-list">
                 {(
                   [
-                    { id: "rollerblades", label: "Rollerblades", hint: "Backflip · Tornado · Glide · Splits" },
-                    { id: "skateboard", label: "Skateboard", hint: "Kickflip · 360 Flip · Christ Air · Spin" },
-                    { id: "scooter", label: "Scooter", hint: "Tailwhip · Barspin · Superman · Bri Flip" },
+                    { id: "rollerblades", label: "Rollerblades" },
+                    { id: "skateboard", label: "Skateboard" },
+                    { id: "scooter", label: "Scooter" },
                   ] as const
                 ).map((ride) => {
                   const active = selfVehicle === ride.id;
@@ -2791,19 +2887,15 @@ export function App() {
                     <button
                       key={ride.id}
                       type="button"
-                      className={`jukebox-track-row ${active ? "is-active" : ""}`}
+                      className={`ride-option-btn ${active ? "is-active" : ""}`}
                       onClick={() => handleEquipVehicle(ride.id)}
                     >
-                      <span className="jukebox-track-info">
-                        <span className="jukebox-track-name">{ride.label}</span>
-                        <span className="jukebox-track-vibe">{ride.hint}</span>
-                      </span>
-                      {active && <Check size={17} style={{ color: "#38bdf8", flexShrink: 0 }} />}
+                      <span>{ride.label}</span>
+                      {active && <Check size={16} className="ride-option-check" />}
                     </button>
                   );
                 })}
               </div>
-              <div className="ride-popover-tip">Tap Ctrl for tricks!</div>
             </div>
           )}
 
@@ -2814,10 +2906,10 @@ export function App() {
                   type="button"
                   className="equipped-gear-pill"
                   onClick={() => handleEquipSpray(null)}
-                  title="Hold LMB on floor or walls to spray · Click to put away"
+                  title="Hold LMB on floor or walls to spray"
                 >
                   <span className="spray-swatch" style={{ background: selfSprayColor }} />
-                  <span>Spray · Drag LMB</span>
+                  <span>Spray</span>
                   <X size={14} />
                 </button>
               )}
@@ -2826,16 +2918,14 @@ export function App() {
                   type="button"
                   className="equipped-gear-pill"
                   onClick={() => handleEquipVehicle(null)}
-                  title="Tap Ctrl for tricks · Click to dismount"
                 >
-                  <Sparkles size={15} />
+                  <Footprints size={15} />
                   <span>
                     {selfVehicle === "rollerblades"
                       ? "Rollerblades"
                       : selfVehicle === "skateboard"
                         ? "Skateboard"
-                        : "Scooter"}{" "}
-                    · Ctrl Trick
+                        : "Scooter"}
                   </span>
                   <X size={14} />
                 </button>

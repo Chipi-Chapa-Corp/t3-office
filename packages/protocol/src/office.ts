@@ -165,6 +165,26 @@ export function getVakhterBoothRect(hallwayRect: Rect): Rect {
 }
 
 export const EXTERIOR_WALK_MARGIN = 220;
+export const SKATEPARK_WEST_EXTRA_MARGIN = 540;
+
+export function getSkateparkBounds(layout: OfficeLayout): Rect {
+  const h = layout.hallwayRect;
+  const d = layout.newRoomDoor.rect;
+  let minX = Math.min(h.x, d.x);
+  for (const room of layout.rooms) {
+    if (room.rect.x < minX) minX = room.rect.x;
+  }
+  const parkW = 420;
+  const parkH = 440;
+  const parkRightX = minX - 310;
+  const hallCY = h.y + h.h / 2;
+  return {
+    x: parkRightX - parkW,
+    y: Math.round(hallCY - parkH / 2),
+    w: parkW,
+    h: parkH,
+  };
+}
 
 export function getOfficeExteriorBounds(
   layout: OfficeLayout,
@@ -183,10 +203,11 @@ export function getOfficeExteriorBounds(
     if (r.y < minY) minY = r.y;
     if (r.y + r.h > maxY) maxY = r.y + r.h;
   }
+  const westMargin = margin + SKATEPARK_WEST_EXTRA_MARGIN;
   return {
-    x: minX - margin,
+    x: minX - westMargin,
     y: minY - margin,
-    w: maxX - minX + margin * 2,
+    w: maxX - minX + westMargin + margin,
     h: maxY - minY + margin * 2,
   };
 }

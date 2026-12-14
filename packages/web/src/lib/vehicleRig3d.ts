@@ -268,6 +268,12 @@ function easeOutCubic(t: number): number {
   return 1 - inv * inv * inv;
 }
 
+export const AVATAR_COM_HEIGHT = 0.86;
+
+export function computeTrickComCompensationY(pose: VehicleTrickPose): number {
+  return AVATAR_COM_HEIGHT * (1 - Math.cos(pose.bodyPitch) * Math.cos(pose.bodyRoll));
+}
+
 export function computeVehicleTrickPose(
   vehicle: VehicleKind,
   trick: string,
@@ -306,15 +312,15 @@ export function computeVehicleTrickPose(
     if (trick === "backflip_360") {
       return {
         ...base,
-        jumpY: arc * 1.38,
+        jumpY: arc * 1.45,
         bodyPitch: -smooth * Math.PI * 2,
         bodyYaw: smooth * Math.PI * 2,
-        leftLegX: -arc * 0.85,
-        rightLegX: -arc * 0.85,
-        leftKneeX: arc * 1.45,
-        rightKneeX: arc * 1.45,
-        leftArmX: -arc * 1.4,
-        rightArmX: -arc * 1.4,
+        leftLegX: -arc * 0.72,
+        rightLegX: -arc * 0.72,
+        leftKneeX: arc * 1.25,
+        rightKneeX: arc * 1.25,
+        leftArmX: -arc * 1.25,
+        rightArmX: -arc * 1.25,
         leftArmZ: -arc * 0.45,
         rightArmZ: arc * 0.45,
       };
@@ -322,42 +328,42 @@ export function computeVehicleTrickPose(
     if (trick === "tornado_spin") {
       return {
         ...base,
-        jumpY: arc * 0.88,
+        jumpY: arc * 0.96,
         bodyYaw: easeOutCubic(p) * Math.PI * 4,
-        bodyRoll: Math.sin(p * Math.PI * 2) * 0.16,
-        leftLegX: -arc * 0.35,
-        rightLegX: arc * 0.55,
-        rightKneeX: arc * 1.15,
-        leftArmZ: -arc * 1.35,
-        rightArmZ: arc * 1.35,
+        bodyRoll: Math.sin(p * Math.PI * 2) * 0.12,
+        leftLegX: -arc * 0.32,
+        rightLegX: arc * 0.45,
+        rightKneeX: arc * 0.95,
+        leftArmZ: -arc * 1.2,
+        rightArmZ: arc * 1.2,
       };
     }
     if (trick === "moonwalk_glide") {
       return {
         ...base,
-        jumpY: arc * 0.22,
-        bodyPitch: -arc * 0.42,
+        jumpY: arc * 0.36,
+        bodyPitch: -arc * 0.24,
         bodyYaw: Math.sin(p * Math.PI) * Math.PI,
-        leftLegX: -arc * 0.55,
-        rightLegX: arc * 0.55,
-        leftKneeX: arc * 0.45,
-        rightKneeX: arc * 0.45,
-        leftArmX: -arc * 1.1,
-        rightArmX: arc * 0.7,
-        leftArmZ: -arc * 0.7,
-        rightArmZ: arc * 0.7,
+        leftLegX: -arc * 0.42,
+        rightLegX: arc * 0.42,
+        leftKneeX: arc * 0.35,
+        rightKneeX: arc * 0.35,
+        leftArmX: -arc * 0.95,
+        rightArmX: arc * 0.6,
+        leftArmZ: -arc * 0.55,
+        rightArmZ: arc * 0.55,
       };
     }
     return {
       ...base,
-      jumpY: arc * 1.24,
-      bodyPitch: arc * 0.18,
-      leftLegZ: -arc * 0.92,
-      rightLegZ: arc * 0.92,
-      leftArmZ: -arc * 1.45,
-      rightArmZ: arc * 1.45,
-      leftArmX: -arc * 0.4,
-      rightArmX: -arc * 0.4,
+      jumpY: arc * 1.28,
+      bodyPitch: arc * 0.14,
+      leftLegZ: -arc * 0.78,
+      rightLegZ: arc * 0.78,
+      leftArmZ: -arc * 1.35,
+      rightArmZ: arc * 1.35,
+      leftArmX: -arc * 0.35,
+      rightArmX: -arc * 0.35,
     };
   }
 
@@ -366,30 +372,30 @@ export function computeVehicleTrickPose(
       return {
         ...base,
         jumpY: arc * 1.12,
-        bodyPitch: arc * 0.15,
-        leftLegX: -arc * 0.55,
-        rightLegX: -arc * 0.45,
-        leftKneeX: arc * 0.95,
-        rightKneeX: arc * 0.85,
-        leftArmZ: -arc * 0.95,
-        rightArmZ: arc * 0.95,
-        boardOffsetY: -arc * 0.1,
+        bodyPitch: arc * 0.12,
+        leftLegX: -arc * 0.48,
+        rightLegX: -arc * 0.42,
+        leftKneeX: arc * 0.85,
+        rightKneeX: arc * 0.78,
+        leftArmZ: -arc * 0.85,
+        rightArmZ: arc * 0.85,
+        boardOffsetY: -arc * 0.08,
         boardRotZ: smooth * Math.PI * 2,
-        boardRotX: Math.sin(p * Math.PI * 2) * 0.22,
+        boardRotX: Math.sin(p * Math.PI * 2) * 0.18,
       };
     }
     if (trick === "heelflip_360") {
       return {
         ...base,
-        jumpY: arc * 1.28,
+        jumpY: arc * 1.26,
         bodyYaw: smooth * Math.PI * 2,
-        leftLegX: -arc * 0.68,
-        rightLegX: -arc * 0.68,
-        leftKneeX: arc * 1.25,
-        rightKneeX: arc * 1.25,
-        leftArmZ: -arc * 1.15,
-        rightArmZ: arc * 1.15,
-        boardOffsetY: -arc * 0.12,
+        leftLegX: -arc * 0.58,
+        rightLegX: -arc * 0.58,
+        leftKneeX: arc * 1.05,
+        rightKneeX: arc * 1.05,
+        leftArmZ: -arc * 1.05,
+        rightArmZ: arc * 1.05,
+        boardOffsetY: -arc * 0.09,
         boardRotZ: -smooth * Math.PI * 2,
         boardRotY: smooth * Math.PI * 2,
       };
@@ -397,37 +403,37 @@ export function computeVehicleTrickPose(
     if (trick === "christ_air") {
       return {
         ...base,
-        jumpY: arc * 1.48,
-        bodyPitch: -arc * 0.28,
-        leftArmZ: -arc * 1.5,
-        rightArmZ: arc * 1.5,
-        leftLegX: arc * 0.22,
-        rightLegX: arc * 0.22,
-        boardOffsetX: arc * 0.52,
-        boardOffsetY: arc * 0.55,
-        boardRotZ: arc * 1.35,
+        jumpY: arc * 1.46,
+        bodyPitch: -arc * 0.2,
+        leftArmZ: -arc * 1.45,
+        rightArmZ: arc * 1.45,
+        leftLegX: arc * 0.18,
+        rightLegX: arc * 0.18,
+        boardOffsetX: arc * 0.48,
+        boardOffsetY: arc * 0.5,
+        boardRotZ: arc * 1.25,
         boardRotY: smooth * Math.PI * 2,
       };
     }
     return {
       ...base,
-      jumpY: arc * 0.64,
+      jumpY: arc * 0.82,
       bodyYaw: easeOutCubic(p) * Math.PI * 3,
-      bodyPitch: -arc * 0.24,
-      leftArmZ: -arc * 1.2,
-      rightArmZ: arc * 1.2,
-      boardRotX: -arc * 0.48,
+      bodyPitch: -arc * 0.18,
+      leftArmZ: -arc * 1.1,
+      rightArmZ: arc * 1.1,
+      boardRotX: -arc * 0.32,
     };
   }
 
   if (trick === "tailwhip") {
     return {
       ...base,
-      jumpY: arc * 1.18,
-      leftLegX: -arc * 0.55,
-      rightLegX: -arc * 0.55,
-      leftKneeX: arc * 1.0,
-      rightKneeX: arc * 1.0,
+      jumpY: arc * 1.22,
+      leftLegX: -arc * 0.48,
+      rightLegX: -arc * 0.48,
+      leftKneeX: arc * 0.92,
+      rightKneeX: arc * 0.92,
       leftArmX: -0.55,
       rightArmX: -0.55,
       leftElbowX: -0.3,
@@ -438,12 +444,12 @@ export function computeVehicleTrickPose(
   if (trick === "barspin_flip") {
     return {
       ...base,
-      jumpY: arc * 1.42,
-      bodyPitch: smooth * Math.PI * 2,
-      leftLegX: -arc * 0.5,
-      rightLegX: -arc * 0.5,
-      leftKneeX: arc * 0.95,
-      rightKneeX: arc * 0.95,
+      jumpY: arc * 1.5,
+      bodyPitch: -smooth * Math.PI * 2,
+      leftLegX: -arc * 0.45,
+      rightLegX: -arc * 0.45,
+      leftKneeX: arc * 0.88,
+      rightKneeX: arc * 0.88,
       leftArmX: -0.55,
       rightArmX: -0.55,
       leftElbowX: -0.3,
@@ -454,32 +460,33 @@ export function computeVehicleTrickPose(
   if (trick === "superman_grab") {
     return {
       ...base,
-      jumpY: arc * 1.36,
-      bodyPitch: arc * 0.45,
-      leftLegX: arc * 0.85,
-      rightLegX: arc * 0.85,
+      jumpY: arc * 1.38,
+      bodyPitch: arc * 0.38,
+      leftLegX: arc * 0.78,
+      rightLegX: arc * 0.78,
       leftKneeX: arc * 0.25,
       rightKneeX: arc * 0.25,
       leftArmX: -0.55,
       rightArmX: -0.55,
       leftElbowX: -0.3,
       rightElbowX: -0.3,
-      scooterWholeRotX: -arc * 0.14,
+      scooterWholeRotX: -arc * 0.12,
     };
   }
   return {
     ...base,
-    jumpY: arc * 1.32,
-    bodyRoll: Math.sin(p * Math.PI) * 0.22,
-    leftLegX: -arc * 0.62,
-    rightLegX: -arc * 0.62,
-    leftKneeX: arc * 1.1,
-    rightKneeX: arc * 1.1,
+    jumpY: arc * 1.28,
+    bodyYaw: easeOutCubic(p) * Math.PI * 2,
+    bodyRoll: Math.sin(p * Math.PI) * 0.14,
+    leftLegX: -arc * 0.52,
+    rightLegX: -arc * 0.52,
+    leftKneeX: arc * 0.95,
+    rightKneeX: arc * 0.95,
     leftArmX: -0.55,
     rightArmX: -0.55,
     leftElbowX: -0.3,
     rightElbowX: -0.3,
-    scooterWholeRotZ: smooth * Math.PI * 2,
-    scooterWholeRotX: Math.sin(p * Math.PI) * 0.2,
+    scooterDeckRotY: smooth * Math.PI * 2,
+    scooterBarRotY: -smooth * Math.PI * 2,
   };
 }

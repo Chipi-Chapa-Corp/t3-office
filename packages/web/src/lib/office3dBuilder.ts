@@ -234,17 +234,21 @@ export function stepAnimatedDoubleDoor(
     if (d < closestDist) {
       closestDist = d;
       triggered = true;
-      const vNormal = (a.vx ?? 0) * sinD + (a.vz ?? 0) * cosD;
-      if (Math.abs(vNormal) > 0.08) {
-        desiredDir = vNormal > 0 ? 1 : -1;
-      } else if (Math.abs(normal) > 0.12) {
+      if (Math.abs(normal) > 0.12) {
         desiredDir = normal >= 0 ? -1 : 1;
+      } else {
+        const vNormal = (a.vx ?? 0) * sinD + (a.vz ?? 0) * cosD;
+        if (Math.abs(vNormal) > 0.08) {
+          desiredDir = vNormal > 0 ? 1 : -1;
+        }
       }
     }
   }
 
   if (triggered) {
-    door.lastSwingDir = desiredDir;
+    if (Math.abs(door.currentAngle) <= 0.18) {
+      door.lastSwingDir = desiredDir;
+    }
     door.holdOpenSec = 0.28;
   } else if (door.holdOpenSec > 0) {
     door.holdOpenSec = Math.max(0, door.holdOpenSec - dt);

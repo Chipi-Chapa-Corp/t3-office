@@ -180,7 +180,6 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
   #playbackChain: Promise<void> = Promise.resolve();
   #listeningKeepaliveActive = false;
   #listeningKeepaliveStream: Readable | null = null;
-  #listeningKeepaliveTimer: ReturnType<typeof setInterval> | null = null;
   #started = false;
 
   constructor(config: DiscordVoiceBridgeConfig, session: VakhterSession) {
@@ -875,10 +874,6 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
 
   #stopListeningKeepalive(): void {
     this.#listeningKeepaliveActive = false;
-    if (this.#listeningKeepaliveTimer) {
-      clearInterval(this.#listeningKeepaliveTimer);
-      this.#listeningKeepaliveTimer = null;
-    }
     if (this.#listeningKeepaliveStream) {
       const stream = this.#listeningKeepaliveStream;
       this.#listeningKeepaliveStream = null;
@@ -897,37 +892,41 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     void this.#playbackChain.then(() => {
       if (!this.#listeningKeepaliveActive || !this.#player || !this.#connection) return;
       if (this.#listeningKeepaliveStream) return;
-      const frameBytes = 3840;
+      const samplesPerFrame = 960;
+      const frameBytes = samplesPerFrame * 4;
       let seed = 0x13579bdf;
-      const makeDitherFrame = (): Buffer => {
+      let sampleCursor = 0;
+      const omega = (2 * Math.PI * 24) / 48_000;
+      const makeKeepaliveFrame = (): Buffer => {
         const buf = Buffer.allocUnsafe(frameBytes);
-        for (let i = 0; i < frameBytes; i += 2) {
+        for (let i = 0; i < samplesPerFrame; i += 1) {
+          const carrier = Math.sin((sampleCursor + i) * omega) * 20;
           seed = (seed * 1664525 + 1013904223) >>> 0;
-          const r1 = (seed >>> 28) & 3;
+          const d1 = ((seed >>> 27) & 15) - 7;
           seed = (seed * 1664525 + 1013904223) >>> 0;
-          const r2 = (seed >>> 28) & 3;
-          const sample = r1 - r2;
-          buf.writeInt16LE(sample, i);
+          const d2 = ((seed >>> 27) & 15) - 7;
+          const sample = Math.round(carrier + (d1 - d2) * 0.5);
+          const off = i * 4;
+          buf.writeInt16LE(sample, off);
+          buf.writeInt16LE(sample, off + 2);
         }
+        sampleCursor = (sampleCursor + samplesPerFrame) % 48_000;
         return buf;
       };
+      const isActive = () => this.#listeningKeepaliveActive;
       const stream = new Readable({
+        highWaterMark: frameBytes * 4,
         read() {
-          void 0;
+          if (!isActive()) {
+            this.push(null);
+            return;
+          }
+          this.push(makeKeepaliveFrame());
         },
       });
       this.#listeningKeepaliveStream = stream;
-      stream.push(makeDitherFrame());
-      const timer = setInterval(() => {
-        if (!this.#listeningKeepaliveActive || stream.destroyed) {
-          clearInterval(timer);
-          return;
-        }
-        stream.push(makeDitherFrame());
-      }, 20);
-      timer.unref?.();
-      this.#listeningKeepaliveTimer = timer;
       const resource = createAudioResource(stream, { inputType: StreamType.Raw });
+      this.#connection.setSpeaking(true);
       this.#player.play(resource);
     });
   }

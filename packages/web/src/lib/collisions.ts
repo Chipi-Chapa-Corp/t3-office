@@ -627,63 +627,15 @@ export function getWalkableRects(layout: OfficeLayout, pad = 12): Rect[] {
     walkableRectsCache.set(layout, byPad);
   }
 
-  const rects: Rect[] = [...getBuildingRects(layout, pad)];
-  const h = layout.hallwayRect;
-  const d = layout.newRoomDoor.rect;
   const ext = getOfficeExteriorBounds(layout);
-
-  let bMinX = Math.min(h.x, d.x);
-  let bMaxX = Math.max(h.x + h.w, d.x + d.w);
-  let bMinY = Math.min(h.y, d.y);
-  let bMaxY = Math.max(h.y + h.h, d.y + d.h);
-  for (const room of layout.rooms) {
-    const r = room.rect;
-    if (r.x < bMinX) bMinX = r.x;
-    if (r.x + r.w > bMaxX) bMaxX = r.x + r.w;
-    if (r.y < bMinY) bMinY = r.y;
-    if (r.y + r.h > bMaxY) bMaxY = r.y + r.h;
-  }
-
-  const westW = bMinX - pad - (ext.x + pad);
-  if (westW > 8) {
-    rects.push({ x: ext.x + pad, y: ext.y + pad, w: westW, h: ext.h - pad * 2 });
-  }
-  const eastW = ext.x + ext.w - pad - (bMaxX + pad);
-  if (eastW > 8) {
-    rects.push({ x: bMaxX + pad, y: ext.y + pad, w: eastW, h: ext.h - pad * 2 });
-  }
-  const northH = bMinY - pad - (ext.y + pad);
-  if (northH > 8) {
-    rects.push({ x: ext.x + pad, y: ext.y + pad, w: ext.w - pad * 2, h: northH });
-  }
-  const southH = ext.y + ext.h - pad - (bMaxY + pad);
-  if (southH > 8) {
-    rects.push({ x: ext.x + pad, y: bMaxY + pad, w: ext.w - pad * 2, h: southH });
-  }
-
-  const openings = getExteriorDoorOpenings(layout);
-  if (openings.westDoorClear) {
-    const doorTop = openings.westDoorTop + 4;
-    const doorH = Math.max(12, openings.westDoorBottom - openings.westDoorTop - 8);
-    rects.push({
-      x: bMinX - pad - 4,
-      y: doorTop,
-      w: h.x + pad + 4 - (bMinX - pad - 4),
-      h: doorH,
-    });
-  }
-  if (openings.southEntranceClear) {
-    const doorLeft = openings.mainDoorLeft + 4;
-    const doorW = Math.max(16, openings.mainDoorRight - openings.mainDoorLeft - 8);
-    const bridgeTop = h.y + h.h - pad - 4;
-    const bridgeBottom = bMaxY + pad + 4;
-    rects.push({
-      x: doorLeft,
-      y: bridgeTop,
-      w: doorW,
-      h: Math.max(12, bridgeBottom - bridgeTop),
-    });
-  }
+  const rects: Rect[] = [
+    {
+      x: ext.x + pad,
+      y: ext.y + pad,
+      w: Math.max(16, ext.w - pad * 2),
+      h: Math.max(16, ext.h - pad * 2),
+    },
+  ];
 
   byPad.set(pad, rects);
   return rects;

@@ -99,7 +99,6 @@ describe("office collisions", () => {
     expect(Math.hypot(atBridgeRail.x - 980, atBridgeRail.y - 441)).toBeGreaterThan(2);
     const atPatioCheekFence = resolveCircleCollisions(1000, 418, 9, colliders);
     expect(Math.hypot(atPatioCheekFence.x - 1000, atPatioCheekFence.y - 418)).toBeGreaterThan(2);
-    expect(isPointWalkable(980, 418, layout, 8)).toBe(false);
 
     const atPatioGateCenter = resolveCircleCollisions(980, 465, 9, colliders);
     expect(atPatioGateCenter.x).toBe(980);
@@ -133,6 +132,108 @@ describe("office collisions", () => {
 
     const solidSouthWall = resolveCircleCollisions(h.x + 60, h.y + h.h, 9, colliders);
     expect(Math.abs(solidSouthWall.y - (h.y + h.h))).toBeGreaterThan(5);
+  });
+
+  it("never creates phantom room colliders in empty outdoor room slots (asymmetric 1-top / 2-bottom layout)", () => {
+    const asymmetric: OfficeLayout = {
+      width: 1230,
+      height: 2570,
+      hallwayRect: { x: 72, y: 2000, w: 896, h: 152 },
+      rooms: [
+        {
+          id: "room:top-left",
+          hostId: "h1",
+          threadId: "t1",
+          projectId: "p1",
+          title: "Top Left",
+          ownerName: "Krico",
+          ownerUserId: null,
+          ownerColor: "#38bdf8",
+          projectName: "proj",
+          status: "idle",
+          unlocked: false,
+          hostEnabled: true,
+          rect: { x: 72, y: 1646, w: 420, h: 330 },
+          doorRect: { x: 242, y: 1966, w: 80, h: 24 },
+          mainDeskZoneId: "z1",
+          cubicleZoneIds: [],
+        },
+        {
+          id: "room:bot-left",
+          hostId: "h1",
+          threadId: "t2",
+          projectId: "p1",
+          title: "Bot Left",
+          ownerName: "Krico",
+          ownerUserId: null,
+          ownerColor: "#38bdf8",
+          projectName: "proj",
+          status: "idle",
+          unlocked: false,
+          hostEnabled: true,
+          rect: { x: 72, y: 2176, w: 420, h: 330 },
+          doorRect: { x: 242, y: 2166, w: 80, h: 24 },
+          mainDeskZoneId: "z2",
+          cubicleZoneIds: [],
+        },
+        {
+          id: "room:bot-right",
+          hostId: "h2",
+          threadId: "t3",
+          projectId: "p2",
+          title: "Bot Right",
+          ownerName: "Chelokot",
+          ownerUserId: null,
+          ownerColor: "#f472b6",
+          projectName: "proj",
+          status: "idle",
+          unlocked: false,
+          hostEnabled: true,
+          rect: { x: 548, y: 2176, w: 420, h: 330 },
+          doorRect: { x: 718, y: 2166, w: 80, h: 24 },
+          mainDeskZoneId: "z3",
+          cubicleZoneIds: [],
+        },
+      ],
+      zones: [],
+      newRoomDoor: {
+        id: "new-room-door",
+        kind: "new_room_door",
+        roomId: null,
+        hostId: null,
+        threadId: null,
+        targetThreadId: null,
+        subagentId: null,
+        label: "+ Connect T3",
+        subtitle: null,
+        status: null,
+        provider: null,
+        writable: false,
+        accentColor: "#38bdf8",
+        agentSeat: null,
+        rect: { x: 1008, y: 2016, w: 120, h: 120 },
+      },
+    };
+    const colliders = buildOfficeColliders(asymmetric, []);
+
+    for (const [x, y] of [
+      [445, 1607],
+      [560, 1750],
+      [750, 1850],
+      [920, 1700],
+      [1060, 1800],
+    ] as const) {
+      expect(isPointWalkable(x, y, asymmetric, 8)).toBe(true);
+      const clamped = clampToWalkableOffice(x, y, asymmetric, 8);
+      const resolved = resolveCircleCollisions(clamped.x, clamped.y, 9, colliders);
+      expect(resolved.x).toBeCloseTo(x, 3);
+      expect(resolved.y).toBeCloseTo(y, 3);
+    }
+
+    const solidHallNorthWall = resolveCircleCollisions(700, 2000, 9, colliders);
+    expect(Math.abs(solidHallNorthWall.y - 2000)).toBeGreaterThan(5);
+    const solidTopLeftEastWall = resolveCircleCollisions(492, 1800, 9, colliders);
+    expect(Math.abs(solidTopLeftEastWall.x - 492)).toBeGreaterThan(5);
   });
 
   it("blocks main desks and rotated custom furniture footprints", () => {

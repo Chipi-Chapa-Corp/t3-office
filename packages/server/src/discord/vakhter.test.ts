@@ -1143,4 +1143,112 @@ describe("Discord voice resilience", () => {
 
     session.dispose();
   });
+
+  it("keeps Discord speaking keepalive active across both listening and thinking phases", async () => {
+    const startKeepalive = vi.fn();
+    const stopKeepalive = vi.fn();
+    let resolveReply!: () => void;
+    const replyGate = new Promise<void>((r) => {
+      resolveReply = r;
+    });
+    let done = false;
+    const messages: T3Message[] = [];
+    const adapter = {
+      id: "host-k",
+      name: "Krico Sele",
+      ownerName: "Krico",
+      mode: "direct",
+      transcribePcm16: vi.fn(async () => "вахтер проверь статус приём"),
+      launchThread: vi.fn(async () => {
+        void replyGate.then(() => {
+          messages.push({
+            id: "a-k",
+            role: "assistant",
+            author: "assistant",
+            text: "Готово.",
+            createdAt: new Date().toISOString(),
+            attachments: [],
+            toolName: null,
+            status: "completed",
+          });
+          done = true;
+        });
+        return "thr-k";
+      }),
+      sendMessage: vi.fn(async () => undefined),
+      archiveThread: vi.fn(async () => undefined),
+      unarchiveThread: vi.fn(async () => undefined),
+      readThread: vi.fn(async () => ({
+        messages: [...messages],
+        subagents: [],
+        activity: [],
+        browserTabs: [],
+        devices: [],
+        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
+        threadStatus: (done ? "completed" : "running") as T3ThreadStatus,
+        threadConfig: null,
+      })),
+      synthesizeSpeech: vi.fn(async () => ({
+        mimeType: "audio/mpeg",
+        bytes: new Uint8Array([0x49, 0x44, 0x33, 0x01]),
+      })),
+    } as unknown as T3HostAdapter;
+
+    const session = new VakhterSession({
+      enabled: true,
+      hosts: {
+        getHostSummaries: () => [
+          {
+            id: "host-k",
+            name: "Krico Sele",
+            ownerName: "Krico",
+            mode: "direct",
+            connected: true,
+            enabled: true,
+            speechAvailable: true,
+            localSpeechReady: true,
+            ttsAvailable: true,
+            projects: [],
+            providers: [],
+            threadsCount: 1,
+            lastError: null,
+          },
+        ],
+        getAdapter: () => adapter,
+      },
+      listenTimeoutMs: 5_000,
+      pollIntervalMs: 10,
+    });
+
+    session.attachChannel({
+      guildId: "g1",
+      channelName: "Dev",
+      output: {
+        playEncodedAudio: async () => undefined,
+        playChime: async () => undefined,
+        startListeningKeepalive: startKeepalive,
+        stopListeningKeepalive: stopKeepalive,
+      },
+    });
+
+    session.enqueueUtterance({
+      speakerId: "u1",
+      speakerName: "Krico",
+      pcm16: makeLoudPcm16(400),
+      startedAt: 100,
+    });
+
+    await vi.waitFor(() => {
+      expect(session.getStatus().phase).toBe("thinking");
+      expect(startKeepalive).toHaveBeenCalledTimes(1);
+    });
+
+    resolveReply();
+    await vi.waitFor(() => {
+      expect(session.getStatus().phase).toBe("idle");
+    });
+    expect(stopKeepalive).toHaveBeenCalled();
+
+    session.dispose();
+  });
 });

@@ -44,9 +44,15 @@ import { createGraffitiStrokeObject, createHeldSprayCanMesh } from "../lib/graff
 import {
   type AvatarVehicleVisuals,
   VEHICLE_RIDE_LIFT,
+  computeTrickComCompensationY,
   computeVehicleTrickPose,
   createAvatarVehicleVisuals,
 } from "../lib/vehicleRig3d.ts";
+import {
+  buildSkateparkMesh,
+  getSkateparkWorldRect,
+  sampleSkateparkSurface,
+} from "../lib/skatepark3d.ts";
 import { type BuiltExteriorWorld, buildExteriorWorld } from "../lib/exteriorWorld3d.ts";
 import {
   type FurnitureAnimNodes,
@@ -832,11 +838,28 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         readonly vehicle: VehicleKind;
         readonly trick: string;
         readonly durationSec: number;
+        readonly combo: number;
         age: number;
         lastSparkAt: number;
       }
     >
   >(new Map());
+  const trickComboRef = useRef<Map<string, { count: number; lastAt: number }>>(new Map());
+  const skateparkAirRef = useRef<{
+    airY: number;
+    airVy: number;
+    prevSurfaceY: number;
+    prevWasLip: boolean;
+    prevLaunchFactor: number;
+    lastRailSparkAt: number;
+  }>({
+    airY: 0,
+    airVy: 0,
+    prevSurfaceY: 0,
+    prevWasLip: false,
+    prevLaunchFactor: 0,
+    lastRailSparkAt: 0,
+  });
   const handledTricksRef = useRef(new Set<string>());
   const graffitiMeshesRef = useRef<Map<string, { obj: THREE.Object3D; pointCount: number }>>(
     new Map(),
@@ -1396,16 +1419,26 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       b.maxX <= prevExt.centerX + prevExt.walkInnerHalfW - 0.55 &&
       b.minZ >= prevExt.centerZ - prevExt.walkInnerHalfD + 0.55 &&
       b.maxZ <= prevExt.centerZ + prevExt.walkInnerHalfD - 0.55;
+    const skateparkRect = getSkateparkWorldRect(activeLayout);
     if (!fitsExistingExterior) {
       if (exteriorRef.current) {
         scene.remove(exteriorRef.current.root);
         exteriorRef.current.dispose();
       }
-      const nextExterior = buildExteriorWorld(fp.width, fp.depth, maxAniso, fp.centerX, fp.centerZ);
+      const nextExterior = buildExteriorWorld(
+        fp.width,
+        fp.depth,
+        maxAniso,
+        fp.centerX,
+        fp.centerZ,
+        skateparkRect,
+      );
       scene.add(nextExterior.root);
       exteriorRef.current = nextExterior;
       exteriorKeyRef.current = fp.key;
     }
+    const skateparkMesh = buildSkateparkMesh(activeLayout);
+    built.root.add(skateparkMesh);
     collidersRef.current = buildOfficeColliders(activeLayout, propsRef.current.furniture);
     worldRef.current = built;
     scene.add(built.root);
@@ -1853,10 +1886,21 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const first = handledTricksRef.current.values().next().value;
         if (first) handledTricksRef.current.delete(first);
       }
+      const nowMs = Date.now();
+      const prevCombo = trickComboRef.current.get(ev.avatarId);
+      const isSelfEv = ev.avatarId === propsRef.current.selfId;
+      const selfSpeed =
+        isSelfEv && localPosRef.current
+          ? Math.hypot(localPosRef.current.vx, localPosRef.current.vy)
+          : 200;
+      const chained = Boolean(prevCombo && nowMs - prevCombo.lastAt < 2800 && selfSpeed > 80);
+      const nextCombo = chained ? prevCombo!.count + 1 : 1;
+      trickComboRef.current.set(ev.avatarId, { count: nextCombo, lastAt: nowMs });
       activeTricksRef.current.set(ev.avatarId, {
         vehicle: ev.vehicle,
         trick: ev.trick,
         durationSec: Math.max(0.5, ev.durationMs / 1000),
+        combo: nextCombo,
         age: 0,
         lastSparkAt: 0,
       });
@@ -4235,9 +4279,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           targetVy = (camDirY / len) * maxSpeed;
         }
 
-        const accel = Math.min(1, dt * 14);
-        pos.vx += (targetVx - pos.vx) * accel;
-        pos.vy += (targetVy - pos.vy) * accel;
+        const inAir = skateparkAirRef.current.airY > 0.15;
+        const accel = Math.min(1, dt * (inAir ? 4.5 : 14));
+        if (!inAir || dx !== 0 || dy !== 0) {
+          pos.vx += (targetVx - pos.vx) * accel;
+          pos.vy += (targetVy - pos.vy) * accel;
+        }
 
         const currentSpeed = Math.hypot(pos.vx, pos.vy);
         if (currentSpeed > 6) {
@@ -4738,9 +4785,76 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
         const rigLayoutX = isSelf && pos ? pos.x : toLayoutX(rig.root.position.x);
         const rigLayoutY = isSelf && pos ? pos.y : toLayoutY(rig.root.position.z);
+        const skateSurf =
+          !sittingId && !isPointInsideBuilding(rigLayoutX, rigLayoutY, layout, 0)
+            ? sampleSkateparkSurface(rigLayoutX, rigLayoutY, layout)
+            : null;
+        let rampExtraY = skateSurf ? skateSurf.surfaceY : 0;
+        let rampSlopePitch = 0;
+        if (isSelf && pos) {
+          const air = skateparkAirRef.current;
+          const groundSurfY = skateSurf ? skateSurf.surfaceY : 0;
+          const speedLayout = Math.hypot(pos.vx, pos.vy);
+          const speedRatio = Math.min(1.35, speedLayout / 440);
+          if (air.airY > groundSurfY + 0.02 || air.airVy > 0) {
+            air.airVy -= 19.5 * dt;
+            air.airY += air.airVy * dt;
+            if (air.airY <= groundSurfY) {
+              air.airY = groundSurfY;
+              air.airVy = 0;
+            }
+          } else {
+            const droppedFromRamp =
+              air.prevSurfaceY > 0.35 && groundSurfY < air.prevSurfaceY - 0.18;
+            const hitVertLip =
+              Boolean(skateSurf?.isLip) &&
+              groundSurfY > 0.85 &&
+              speedRatio > 0.45 &&
+              air.prevSurfaceY <= groundSurfY;
+            if ((droppedFromRamp || hitVertLip) && speedRatio > 0.35) {
+              const vehicleBonus = avatar.vehicle ? 1.25 : 0.85;
+              const factor = Math.max(air.prevLaunchFactor, skateSurf?.launchSpeedFactor ?? 1.2);
+              air.airY = Math.max(air.prevSurfaceY, groundSurfY);
+              air.airVy = Math.min(12.2, Math.max(4.4, speedRatio * factor * vehicleBonus * 5.6));
+              propsRef.current.soundEngine.playVehicleTrickSound();
+            } else {
+              air.airY = groundSurfY;
+              air.airVy = 0;
+            }
+          }
+          if (skateSurf?.isRail && speedLayout > 90) {
+            const nowMs = performance.now();
+            if (nowMs - air.lastRailSparkAt > 55) {
+              air.lastRailSparkAt = nowMs;
+              spawnInteractionBurst(
+                rig.root.position.x,
+                -0.36 + groundSurfY + 0.08,
+                rig.root.position.z,
+                3,
+                [0xfbbf24, 0x38bdf8, 0xfef08a],
+              );
+            }
+          }
+          air.prevSurfaceY = groundSurfY;
+          air.prevWasLip = Boolean(skateSurf?.isLip);
+          air.prevLaunchFactor = skateSurf?.launchSpeedFactor ?? 0;
+          rampExtraY = air.airY;
+        }
+        if (skateSurf && rampExtraY <= skateSurf.surfaceY + 0.08 && (skateSurf.slopeWorldX !== 0 || skateSurf.slopeWorldZ !== 0)) {
+          const forwardX = Math.sin(rig.currentYaw);
+          const forwardZ = Math.cos(rig.currentYaw);
+          const alongSlope = skateSurf.slopeWorldX * forwardX + skateSurf.slopeWorldZ * forwardZ;
+          rampSlopePitch = -Math.max(-0.55, Math.min(0.55, Math.atan(alongSlope)));
+        }
         const targetFloorY =
-          sittingId || isPointInsideBuilding(rigLayoutX, rigLayoutY, layout, 0) ? 0 : -0.36;
-        rig.root.position.y += (targetFloorY - rig.root.position.y) * Math.min(1, dt * 12);
+          sittingId || isPointInsideBuilding(rigLayoutX, rigLayoutY, layout, 0)
+            ? 0
+            : -0.36 + rampExtraY;
+        if (isSelf && rampExtraY > 0.01) {
+          rig.root.position.y = targetFloorY;
+        } else {
+          rig.root.position.y += (targetFloorY - rig.root.position.y) * Math.min(1, dt * 14);
+        }
 
         const mvx = rig.root.position.x - rig.lastX;
         const mvz = rig.root.position.z - rig.lastZ;
@@ -5080,23 +5194,27 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const tp = Math.min(1, activeTrick.age / activeTrick.durationSec);
           if (vehicleKind === activeTrick.vehicle && tp < 1) {
             activeTrickPose = computeVehicleTrickPose(vehicleKind, activeTrick.trick, tp);
-            if (activeTrick.age - activeTrick.lastSparkAt > 0.045) {
+            if (activeTrick.combo >= 2 && activeTrick.age - activeTrick.lastSparkAt > 0.055) {
               activeTrick.lastSparkAt = activeTrick.age;
+              const sparkCount = Math.min(5, activeTrick.combo);
               spawnInteractionBurst(
                 rig.root.position.x,
-                rig.root.position.y + 0.25 + activeTrickPose.jumpY * 0.7,
+                rig.root.position.y +
+                  0.25 +
+                  activeTrickPose.jumpY * 0.7 +
+                  computeTrickComCompensationY(activeTrickPose) * 0.5,
                 rig.root.position.z,
-                3,
+                sparkCount,
                 [0x38bdf8, 0xfacc15, 0xe879f9],
               );
             }
           } else {
-            if (tp >= 1) {
+            if (tp >= 1 && activeTrick.combo >= 2) {
               spawnInteractionBurst(
                 rig.root.position.x,
-                rig.root.position.y + 0.12,
+                rig.root.position.y + 0.14,
                 rig.root.position.z,
-                12,
+                Math.min(14, 6 + activeTrick.combo * 2),
                 [0x38bdf8, 0xfacc15, 0x4ade80],
               );
             }
@@ -5120,7 +5238,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
 
         if (vehicleKind) {
-          rig.bodyPivot.position.y += vehicleLift + (activeTrickPose?.jumpY ?? 0);
+          const comCompY = activeTrickPose ? computeTrickComCompensationY(activeTrickPose) : 0;
+          rig.bodyPivot.position.y += vehicleLift + (activeTrickPose?.jumpY ?? 0) + comCompY;
+          if (!activeTrickPose && rampSlopePitch !== 0) {
+            rig.bodyPivot.rotation.x += rampSlopePitch;
+          }
           rig.vehicles.root.position.set(0, -vehicleLift, 0);
           rig.vehicles.skateboardBoardPivot.position.set(
             activeTrickPose?.boardOffsetX ?? 0,

@@ -2983,9 +2983,14 @@ export async function startOfficeServer(
           threadConfig,
         });
       } catch (err) {
+        const message = err instanceof Error ? err.message : "Failed to read thread";
+        if (/thread not found|not found/i.test(message)) {
+          void hosts.refreshHost(msg.hostId);
+          return;
+        }
         sendTo(ws, {
           type: "error",
-          message: err instanceof Error ? err.message : "Failed to read thread",
+          message,
         });
       }
       return;
