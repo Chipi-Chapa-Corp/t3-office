@@ -67,10 +67,10 @@ import {
   type VakhterStatus,
 } from "@t3-office/protocol";
 import { AgentPanel } from "./components/AgentPanel.tsx";
-import { AgentStandBoard } from "./components/AgentStandBoard.tsx";
+import { AgentStandBoard, collectAgentMediaItems } from "./components/AgentStandBoard.tsx";
 import { ComposerBar } from "./components/ComposerBar.tsx";
 import { HostModal } from "./components/HostModal.tsx";
-import type { AgentStandHitData } from "./lib/agentStand3d.ts";
+import type { AgentStandHitData, StandMediaItem } from "./lib/agentStand3d.ts";
 import {
   ModelSelectorBar,
   getDefaultModelSelection,
@@ -82,7 +82,7 @@ import {
   type MiniGameMatchEvent,
 } from "./components/MiniGameQTE.tsx";
 import { OfficeLoader } from "./components/OfficeLoader.tsx";
-import { RoomMediaWall } from "./components/RoomMediaWall.tsx";
+import { MediaLightbox } from "./components/RoomMediaWall.tsx";
 import {
   OfficeScene3D,
   type FurnitureInteractionEvent,
@@ -321,6 +321,11 @@ export function App() {
     readonly agentTitle: string;
     readonly agentSubtitle: string | null;
   } | null>(null);
+  const [mediaLightbox, setMediaLightbox] = useState<{
+    readonly items: readonly StandMediaItem[];
+    readonly index: number;
+  } | null>(null);
+  const mediaFetchedCountRef = useRef<Map<string, number>>(new Map());
   const [threadStatusByKey, setThreadStatusByKey] = useState<
     Record<string, T3ThreadStatus | null>
   >({});
@@ -2350,6 +2355,7 @@ export function App() {
 
   const handleSelectStand = useCallback(
     (hit: AgentStandHitData) => {
+      if (hit.kind === "media") return;
       const zone = layout.zones.find((z) => z.id === hit.zoneId);
       setActiveStand({
         zoneId: hit.zoneId,
@@ -2367,6 +2373,70 @@ export function App() {
     },
     [layout.zones],
   );
+
+  const handleOpenMediaLightbox = useCallback(
+    (items: readonly StandMediaItem[], index: number) => {
+      if (items.length === 0) return;
+      setMediaLightbox({ items, index: Math.max(0, Math.min(items.length - 1, index)) });
+    },
+    [],
+  );
+
+  const mediaItemsByKey = useMemo(() => {
+    const out = new Map<string, readonly StandMediaItem[]>();
+    const keys = new Set<string>([
+      ...Object.keys(messagesByKey),
+      ...Object.keys(activityByKey),
+    ]);
+    for (const key of keys) {
+      const sep = key.indexOf(":");
+      if (sep <= 0) continue;
+      const hostId = key.slice(0, sep);
+      const threadId = key.slice(sep + 1);
+      const msgs = messagesByKey[key] ?? [];
+      const acts = activityByKey[key] ?? [];
+      const items = collectAgentMediaItems(msgs, acts, hostId, threadId).filter(
+        (it): it is typeof it & { readonly kind: StandMediaItem["kind"] } => it.kind !== "file",
+      );
+      if (items.length > 0) {
+        out.set(key, items);
+      }
+    }
+    return out;
+  }, [messagesByKey, activityByKey]);
+
+  useEffect(() => {
+    if (!joined) return;
+    for (const zone of layout.zones) {
+      if (zone.kind !== "main_desk" && zone.kind !== "cubicle") continue;
+      if (!zone.hostId || !zone.threadId) continue;
+      const targetThreadId = zone.targetThreadId ?? zone.threadId;
+      const key = `${zone.hostId}:${targetThreadId}`;
+      const summaryCount = standSummaryByKey.get(key)?.mediaCount;
+      let threadCount = 0;
+      if (summaryCount !== undefined) {
+        threadCount = summaryCount;
+      } else {
+        const parent = threads.find((t) => t.hostId === zone.hostId && t.id === zone.threadId);
+        if (zone.kind === "cubicle" && zone.subagentId) {
+          threadCount =
+            parent?.subagents.find((s) => s.id === zone.subagentId)?.mediaCount ?? 0;
+        } else {
+          threadCount = parent?.mediaCount ?? 0;
+        }
+      }
+      if (threadCount <= 0) continue;
+      const prevFetched = mediaFetchedCountRef.current.get(key) ?? -1;
+      if (prevFetched < threadCount) {
+        mediaFetchedCountRef.current.set(key, threadCount);
+        clientRef.current?.send({
+          type: "request_thread_messages",
+          hostId: zone.hostId,
+          threadId: targetThreadId,
+        });
+      }
+    }
+  }, [joined, layout.zones, threads, standSummaryByKey]);
 
   const handleCloseStand = useCallback(() => {
     setActiveStand(null);
@@ -2522,8 +2592,10 @@ export function App() {
             onSceneReady={handleSceneReady}
             threads={threads}
             standSummaryByKey={standSummaryByKey}
+            mediaItemsByKey={mediaItemsByKey}
             focusedStand={focusedStand}
             onSelectStand={handleSelectStand}
+            onOpenMediaLightbox={handleOpenMediaLightbox}
             vakhter={vakhter}
             onSelectVakhter={() => {
               const boothZone = layout.zones.find((z) => z.kind === "vakhter");
@@ -3001,27 +3073,16 @@ export function App() {
             </div>
           )}
 
-          {isInAgentZone &&
-            activeZone &&
-            !isInVakhterZone &&
-            activeZone.hostId &&
-            activeZone.targetThreadId &&
-            !activeStand &&
-            !buildMode &&
-            !activeMiniGame && (
-              <RoomMediaWall
-                zoneTitle={activeZone.label}
-                hostId={activeZone.hostId}
-                threadId={activeZone.targetThreadId}
-                messages={activeMessages}
-                activity={activeActivity}
-                totalMediaCount={
-                  (activeThreadKey ? standSummaryByKey.get(activeThreadKey)?.mediaCount : undefined) ??
-                  activeThreadSummary?.mediaCount ??
-                  0
-                }
-              />
-            )}
+          {mediaLightbox && (
+            <MediaLightbox
+              items={mediaLightbox.items}
+              index={mediaLightbox.index}
+              onChangeIndex={(nextIdx) =>
+                setMediaLightbox((prev) => (prev ? { ...prev, index: nextIdx } : null))
+              }
+              onClose={() => setMediaLightbox(null)}
+            />
+          )}
 
           {selfDrinkLabel && selfDrinkLabel.sipsLeft > 0 && !buildMode && !activeMiniGame && (
             <button

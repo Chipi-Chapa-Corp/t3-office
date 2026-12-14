@@ -23,6 +23,7 @@ import {
   type AgentStandHitData,
   type AgentStandMeshHandle,
   type AgentStandPlacement,
+  type StandMediaItem,
   computeStandPositions,
   createAgentStandMesh,
   readStandHitFromObject,
@@ -244,8 +245,10 @@ export interface OfficeScene3DProps {
   readonly onSceneReady?: () => void;
   readonly threads?: readonly T3ThreadSummary[];
   readonly standSummaryByKey?: ReadonlyMap<string, T3StandSummary>;
+  readonly mediaItemsByKey?: ReadonlyMap<string, readonly StandMediaItem[]>;
   readonly focusedStand?: { readonly zoneId: string; readonly kind: AgentStandKind } | null;
   readonly onSelectStand?: (hit: AgentStandHitData) => void;
+  readonly onOpenMediaLightbox?: (items: readonly StandMediaItem[], index: number) => void;
   readonly vakhter?: VakhterStatus;
   readonly onSelectVakhter?: () => void;
 }
@@ -926,6 +929,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         readonly handle: AgentStandMeshHandle;
         placement: AgentStandPlacement;
         hit: AgentStandHitData;
+        mediaItems: readonly StandMediaItem[];
       }
     >
   >(new Map());
@@ -1487,6 +1491,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
     const skateparkMesh = buildSkateparkMesh(activeLayout);
     built.root.add(skateparkMesh);
+    skateparkMesh.updateMatrixWorld(true);
     collidersRef.current = buildOfficeColliders(activeLayout, propsRef.current.furniture);
     worldRef.current = built;
     scene.add(built.root);
@@ -2535,12 +2540,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           kind: placement.kind,
         };
         const count = resolved.counts[placement.kind];
+        const mediaItems =
+          placement.kind === "media"
+            ? (props.mediaItemsByKey?.get(`${zone.hostId}:${targetThreadId}`) ?? [])
+            : [];
         const existing = map.get(key);
         if (existing) {
           existing.placement = placement;
           existing.hit = hit;
+          existing.mediaItems = mediaItems;
           existing.handle.setHitData(hit);
-          existing.handle.update({ count, accentHex });
+          existing.handle.update({ count, accentHex, mediaItems });
           existing.handle.group.position.set(placement.x, placement.y, placement.z);
           existing.handle.group.rotation.y = placement.rotationY;
           existing.handle.group.scale.setScalar(placement.scale);
@@ -2548,6 +2558,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         } else {
           const handle = createAgentStandMesh(placement.kind, count, accentHex, {
             hitData: hit,
+            mediaItems,
             anisotropy: maxAniso,
           });
           handle.group.position.set(placement.x, placement.y, placement.z);
@@ -2555,7 +2566,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           handle.group.scale.setScalar(placement.scale);
           handle.group.updateMatrixWorld(true);
           scene.add(handle.group);
-          map.set(key, { handle, placement, hit });
+          map.set(key, { handle, placement, hit, mediaItems });
           geometryChanged = true;
         }
       }
@@ -2576,7 +2587,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (geometryChanged) {
       renderer.shadowMap.needsUpdate = true;
     }
-  }, [props.layout, props.layoutKey, props.threads, props.standSummaryByKey]);
+  }, [props.layout, props.layoutKey, props.threads, props.standSummaryByKey, props.mediaItemsByKey]);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -3535,7 +3546,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         return;
       }
 
-      const pickStandAtPointer = (clientX: number, clientY: number): { key: string; hit: AgentStandHitData } | null => {
+      const pickStandAtPointer = (
+        clientX: number,
+        clientY: number,
+      ): {
+        readonly key: string;
+        readonly hit: AgentStandHitData;
+        readonly uv: THREE.Vector2 | null;
+      } | null => {
         if (standMeshesRef.current.size === 0) return null;
         const rect = renderer.domElement.getBoundingClientRect();
         pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
@@ -3543,6 +3561,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         raycaster.setFromCamera(pointerNdc, camera);
         let bestKey: string | null = null;
         let bestHit: AgentStandHitData | null = null;
+        let bestUv: THREE.Vector2 | null = null;
         let bestDist = Infinity;
         for (const [key, entry] of standMeshesRef.current) {
           const hits = raycaster.intersectObjects([...entry.handle.hitMeshes], false);
@@ -3551,13 +3570,29 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             bestDist = hits[0]!.distance;
             bestKey = key;
             bestHit = parsed;
+            const screenHits =
+              parsed.kind === "media"
+                ? raycaster.intersectObject(entry.handle.screenMesh, false)
+                : [];
+            bestUv = screenHits[0]?.uv ?? hits[0]!.uv ?? null;
           }
         }
-        return bestKey && bestHit ? { key: bestKey, hit: bestHit } : null;
+        return bestKey && bestHit ? { key: bestKey, hit: bestHit, uv: bestUv } : null;
       };
 
       const pickedStand = pickStandAtPointer(e.clientX, e.clientY);
       if (pickedStand) {
+        if (pickedStand.hit.kind === "media") {
+          const entry = standMeshesRef.current.get(pickedStand.key);
+          if (entry && pickedStand.uv) {
+            const tile = entry.handle.pickMediaAtUv(pickedStand.uv.x, pickedStand.uv.y);
+            if (tile && entry.mediaItems.length > 0) {
+              propsRef.current.onOpenMediaLightbox?.(entry.mediaItems, tile.index);
+              return;
+            }
+          }
+          return;
+        }
         propsRef.current.onSelectStand?.(pickedStand.hit);
         return;
       }
@@ -3773,12 +3808,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
           raycaster.setFromCamera(pointerNdc, camera);
           let nextHoverKey: string | null = null;
+          let nextMediaTileIdx: number | null = null;
           let bestDist = Infinity;
           for (const [key, entry] of standMeshesRef.current) {
             const hits = raycaster.intersectObjects([...entry.handle.hitMeshes], false);
             if (hits.length > 0 && hits[0]!.distance < bestDist) {
               bestDist = hits[0]!.distance;
               nextHoverKey = key;
+              if (entry.handle.kind === "media") {
+                const screenHits = raycaster.intersectObject(entry.handle.screenMesh, false);
+                const uv = screenHits[0]?.uv ?? null;
+                nextMediaTileIdx = uv ? (entry.handle.pickMediaAtUv(uv.x, uv.y)?.index ?? null) : null;
+              } else {
+                nextMediaTileIdx = null;
+              }
             }
           }
           if (nextHoverKey !== hoveredStandKeyRef.current) {
@@ -3789,7 +3832,22 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             if (nextHoverKey) {
               standMeshesRef.current.get(nextHoverKey)?.handle.setHovered(true);
             }
-            renderer.domElement.style.cursor = nextHoverKey ? "pointer" : "";
+          }
+          if (nextHoverKey) {
+            const hoveredEntry = standMeshesRef.current.get(nextHoverKey);
+            if (hoveredEntry?.handle.kind === "media") {
+              hoveredEntry.handle.setHoveredTile(nextMediaTileIdx);
+              renderer.domElement.style.cursor =
+                nextMediaTileIdx !== null
+                  ? "pointer"
+                  : hoveredEntry.handle.canScroll()
+                    ? "ns-resize"
+                    : "";
+            } else {
+              renderer.domElement.style.cursor = "pointer";
+            }
+          } else {
+            renderer.domElement.style.cursor = "";
           }
         }
         return;
@@ -3803,10 +3861,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         cameraFollowSelfRef.current = false;
         cameraTargetRef.current.x += dx;
         cameraTargetRef.current.z += dz;
-        const maxX = propsRef.current.layout.width * WORLD_SCALE + 22;
-        const maxZ = propsRef.current.layout.height * WORLD_SCALE + 22;
-        cameraTargetRef.current.x = Math.max(-44, Math.min(maxX, cameraTargetRef.current.x));
-        cameraTargetRef.current.z = Math.max(-28, Math.min(maxZ, cameraTargetRef.current.z));
+        const maxX = propsRef.current.layout.width * WORLD_SCALE + 32;
+        const maxZ = propsRef.current.layout.height * WORLD_SCALE + 32;
+        cameraTargetRef.current.x = Math.max(-68, Math.min(maxX, cameraTargetRef.current.x));
+        cameraTargetRef.current.z = Math.max(-36, Math.min(maxZ, cameraTargetRef.current.z));
       }
     };
 
@@ -3928,6 +3986,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           setGhostTint(ghostRef.current, valid);
         }
         return;
+      }
+      if (!propsRef.current.buildMode && standMeshesRef.current.size > 0) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNdc, camera);
+        for (const entry of standMeshesRef.current.values()) {
+          if (entry.handle.kind !== "media") continue;
+          const hits = raycaster.intersectObjects([...entry.handle.hitMeshes], false);
+          if (hits.length > 0 && entry.handle.canScroll()) {
+            entry.handle.scrollBy(e.deltaY);
+            return;
+          }
+        }
       }
       zoomRef.current = Math.max(0.55, Math.min(2.4, zoomRef.current + e.deltaY * 0.001));
     };

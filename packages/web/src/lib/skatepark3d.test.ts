@@ -1,7 +1,8 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { getSkateparkBounds, type OfficeLayout } from "@t3-office/protocol";
 import { WORLD_SCALE } from "./office3dBuilder.ts";
-import { getSkateparkWorldRect, sampleSkateparkSurface } from "./skatepark3d.ts";
+import { buildSkateparkMesh, getSkateparkWorldRect, sampleSkateparkSurface } from "./skatepark3d.ts";
 
 function makeLayout(): OfficeLayout {
   return {
@@ -56,5 +57,10 @@ describe("skatepark3d", () => {
     expect(rail.insidePlaza).toBe(true);
     expect(rail.isRail).toBe(true);
     expect(rail.surfaceY).toBeGreaterThan(1.25);
+
+    const meshGroup = buildSkateparkMesh(layout);
+    const slab = meshGroup.children[0] as THREE.Mesh;
+    expect(slab.matrixWorld.elements[12]).toBeCloseTo(worldRect.cx, 3);
+    expect(slab.matrixWorld.elements[14]).toBeCloseTo(worldRect.cz, 3);
   });
 });

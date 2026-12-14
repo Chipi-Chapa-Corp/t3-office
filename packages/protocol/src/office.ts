@@ -164,19 +164,57 @@ export function getVakhterBoothRect(hallwayRect: Rect): Rect {
   };
 }
 
-export const EXTERIOR_WALK_MARGIN = 370;
+export const EXTERIOR_WALK_MARGIN = 460;
 
-export function getSkateparkBounds(layout: OfficeLayout): Rect {
+const PROTOCOL_WORLD_SCALE = 0.04;
+const ROAD_OUTER_SIDEWALK_OFFSET_WORLD = 9.4 + 5.6 + 1.55;
+
+function computeExteriorRoadFrameWorld(layout: OfficeLayout): {
+  readonly qCX: number;
+  readonly qCZ: number;
+  readonly qW: number;
+  readonly qD: number;
+  readonly outerHalfW: number;
+  readonly outerHalfD: number;
+} {
   const h = layout.hallwayRect;
   const d = layout.newRoomDoor.rect;
-  let minX = Math.min(h.x, d.x);
+  let bMinX = h.x * PROTOCOL_WORLD_SCALE;
+  let bMaxX = Math.max(h.x + h.w, d.x + d.w) * PROTOCOL_WORLD_SCALE;
+  let bMinZ = h.y * PROTOCOL_WORLD_SCALE;
+  let bMaxZ = (h.y + h.h) * PROTOCOL_WORLD_SCALE;
   for (const room of layout.rooms) {
-    if (room.rect.x < minX) minX = room.rect.x;
+    const r = room.rect;
+    bMinX = Math.min(bMinX, r.x * PROTOCOL_WORLD_SCALE);
+    bMaxX = Math.max(bMaxX, (r.x + r.w) * PROTOCOL_WORLD_SCALE);
+    bMinZ = Math.min(bMinZ, r.y * PROTOCOL_WORLD_SCALE);
+    bMaxZ = Math.max(bMaxZ, (r.y + r.h) * PROTOCOL_WORLD_SCALE);
   }
-  const parkW = 420;
+  const occW = Math.max(8, Math.max(4, bMaxX - bMinX));
+  const occD = Math.max(8, Math.max(4, bMaxZ - bMinZ));
+  const occCX = (bMinX + bMaxX) / 2;
+  const occCZ = (bMinZ + bMaxZ) / 2;
+  const qCX = Math.round(occCX / 4) * 4;
+  const qCZ = Math.round(occCZ / 4) * 4;
+  const qW = Math.ceil((occW + Math.abs(qCX - occCX) * 2) / 12) * 12;
+  const qD = Math.ceil((occD + Math.abs(qCZ - occCZ) * 2) / 12) * 12;
+  return {
+    qCX,
+    qCZ,
+    qW,
+    qD,
+    outerHalfW: qW / 2 + ROAD_OUTER_SIDEWALK_OFFSET_WORLD,
+    outerHalfD: qD / 2 + ROAD_OUTER_SIDEWALK_OFFSET_WORLD,
+  };
+}
+
+export function getSkateparkBounds(layout: OfficeLayout): Rect {
+  const frame = computeExteriorRoadFrameWorld(layout);
+  const parkW = 440;
   const parkH = 440;
-  const parkRightX = minX - 385;
-  const hallCY = h.y + h.h / 2;
+  const westSidewalkEdgeWorld = frame.qCX - frame.outerHalfW;
+  const parkRightX = Math.round((westSidewalkEdgeWorld - 1.2) / PROTOCOL_WORLD_SCALE);
+  const hallCY = layout.hallwayRect.y + layout.hallwayRect.h / 2;
   return {
     x: parkRightX - parkW,
     y: Math.round(hallCY - parkH / 2),
@@ -187,26 +225,29 @@ export function getSkateparkBounds(layout: OfficeLayout): Rect {
 
 export function getOfficeExteriorBounds(
   layout: OfficeLayout,
-  margin = EXTERIOR_WALK_MARGIN,
+  _margin = EXTERIOR_WALK_MARGIN,
 ): Rect {
-  const h = layout.hallwayRect;
-  const d = layout.newRoomDoor.rect;
-  let minX = Math.min(h.x, d.x);
-  let maxX = Math.max(h.x + h.w, d.x + d.w);
-  let minY = Math.min(h.y, d.y);
-  let maxY = Math.max(h.y + h.h, d.y + d.h);
-  for (const room of layout.rooms) {
-    const r = room.rect;
-    if (r.x < minX) minX = r.x;
-    if (r.x + r.w > maxX) maxX = r.x + r.w;
-    if (r.y < minY) minY = r.y;
-    if (r.y + r.h > maxY) maxY = r.y + r.h;
-  }
+  const frame = computeExteriorRoadFrameWorld(layout);
+  const skate = getSkateparkBounds(layout);
+  const lawnExtraWorld = 8;
+  const minX = Math.min(
+    Math.round((frame.qCX - frame.outerHalfW - lawnExtraWorld) / PROTOCOL_WORLD_SCALE),
+    skate.x - 50,
+  );
+  const maxX = Math.round((frame.qCX + frame.outerHalfW + lawnExtraWorld) / PROTOCOL_WORLD_SCALE);
+  const minY = Math.min(
+    Math.round((frame.qCZ - frame.outerHalfD - lawnExtraWorld) / PROTOCOL_WORLD_SCALE),
+    skate.y - 50,
+  );
+  const maxY = Math.max(
+    Math.round((frame.qCZ + frame.outerHalfD + lawnExtraWorld) / PROTOCOL_WORLD_SCALE),
+    skate.y + skate.h + 50,
+  );
   return {
-    x: minX - margin,
-    y: minY - margin,
-    w: maxX - minX + margin * 2,
-    h: maxY - minY + margin * 2,
+    x: minX,
+    y: minY,
+    w: maxX - minX,
+    h: maxY - minY,
   };
 }
 

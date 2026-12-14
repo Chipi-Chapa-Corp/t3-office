@@ -535,5 +535,6 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
     group.add(lampHead);
   }
 
+  group.updateMatrixWorld(true);
   return group;
 }

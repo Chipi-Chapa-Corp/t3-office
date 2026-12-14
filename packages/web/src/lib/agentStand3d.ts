@@ -8,6 +8,13 @@ import {
 } from "@t3-office/protocol";
 import { WORLD_SCALE, toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
+export interface StandMediaItem {
+  readonly id: string;
+  readonly kind: "image" | "video" | "audio";
+  readonly url: string;
+  readonly name: string;
+}
+
 export interface AgentStandHitData {
   readonly zoneId: string;
   readonly hostId: string;
@@ -36,21 +43,28 @@ export interface AgentStandUpdateOptions {
   readonly count: number;
   readonly accentHex?: number;
   readonly labels?: readonly string[];
+  readonly mediaItems?: readonly StandMediaItem[];
 }
 
 export interface AgentStandMeshHandle {
   readonly group: THREE.Group;
   readonly hitMeshes: readonly THREE.Mesh[];
+  readonly screenMesh: THREE.Mesh;
   readonly kind: AgentStandKind;
   setHitData(hit: AgentStandHitData): void;
   update(options: AgentStandUpdateOptions): void;
   setHovered(hovered: boolean): void;
+  setHoveredTile(index: number | null): void;
+  scrollBy(deltaY: number): boolean;
+  canScroll(): boolean;
+  pickMediaAtUv(u: number, v: number): { readonly index: number; readonly item: StandMediaItem } | null;
   dispose(): void;
 }
 
 export interface CreateAgentStandOptions {
   readonly hitData?: AgentStandHitData;
   readonly labels?: readonly string[];
+  readonly mediaItems?: readonly StandMediaItem[];
   readonly anisotropy?: number;
 }
 
@@ -365,6 +379,278 @@ function paintStandCanvas(
   }
 }
 
+interface CachedMediaThumb {
+  status: "loading" | "ready" | "error";
+  source: HTMLImageElement | HTMLCanvasElement | null;
+}
+
+interface MediaBoardLayoutMetrics {
+  readonly viewX: number;
+  readonly viewY: number;
+  readonly viewW: number;
+  readonly viewH: number;
+  readonly cols: number;
+  readonly gap: number;
+  readonly tileW: number;
+  readonly tileH: number;
+  readonly totalContentH: number;
+  readonly maxScrollY: number;
+}
+
+function computeMediaBoardMetrics(
+  canvasW: number,
+  canvasH: number,
+  itemCount: number,
+): MediaBoardLayoutMetrics {
+  const viewX = 28;
+  const viewY = 92;
+  const viewW = canvasW - viewX - 36;
+  const viewH = canvasH - viewY - 26;
+  const cols = itemCount <= 1 ? 1 : itemCount === 2 ? 2 : 3;
+  const gap = 22;
+  const tileW = (viewW - gap * (cols - 1)) / cols;
+  const tileH =
+    cols === 1
+      ? Math.min(viewH, Math.round(tileW * 0.62))
+      : cols === 2
+        ? Math.min(viewH, Math.round(tileW * 0.78))
+        : Math.round(tileW * 0.74);
+  const rows = Math.max(1, Math.ceil(Math.max(1, itemCount) / cols));
+  const totalContentH = rows * tileH + Math.max(0, rows - 1) * gap;
+  const maxScrollY = Math.max(0, totalContentH - viewH);
+  return { viewX, viewY, viewW, viewH, cols, gap, tileW, tileH, totalContentH, maxScrollY };
+}
+
+function drawCoverSource(
+  ctx: CanvasRenderingContext2D,
+  source: HTMLImageElement | HTMLCanvasElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+  zoom = 1,
+): void {
+  const sw = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
+  const sh = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
+  if (sw <= 0 || sh <= 0) return;
+  const scale = Math.max(dw / sw, dh / sh) * zoom;
+  const rw = sw * scale;
+  const rh = sh * scale;
+  const rx = dx + (dw - rw) / 2;
+  const ry = dy + (dh - rh) / 2;
+  ctx.drawImage(source, rx, ry, rw, rh);
+}
+
+function paintMediaWallCanvas(
+  canvas: HTMLCanvasElement,
+  items: readonly StandMediaItem[],
+  fallbackCount: number,
+  accentHex: number,
+  scrollY: number,
+  hoveredIndex: number | null,
+  cache: ReadonlyMap<string, CachedMediaThumb>,
+): void {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const w = canvas.width;
+  const h = canvas.height;
+  const accentCss = hexToCss(accentHex);
+  const displayCount = items.length > 0 ? items.length : fallbackCount;
+
+  ctx.clearRect(0, 0, w, h);
+
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+  bgGrad.addColorStop(0, "#111620");
+  bgGrad.addColorStop(1, "#090c12");
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, w - 2, h - 2);
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
+  ctx.fillRect(0, 0, w, 74);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+  ctx.fillRect(0, 73, w, 1.5);
+
+  drawKindIcon(ctx, "media", 28, 20, 34, STAND_KIND_TINT.media);
+
+  ctx.fillStyle = "#f1f5f9";
+  ctx.font = "600 28px Inter, system-ui, sans-serif";
+  ctx.textBaseline = "middle";
+  ctx.fillText("MEDIA", 76, 38);
+
+  const countText = String(Math.max(0, displayCount));
+  ctx.font = "600 24px Inter, system-ui, sans-serif";
+  const badgeW = Math.max(54, ctx.measureText(countText).width + 32);
+  const badgeX = 186;
+  drawRoundedRect(ctx, badgeX, 17, badgeW, 40, 20);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.09)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = "#f8fafc";
+  ctx.textAlign = "center";
+  ctx.fillText(countText, badgeX + badgeW / 2, 38);
+  ctx.textAlign = "left";
+
+  const metrics = computeMediaBoardMetrics(w, h, items.length);
+  if (metrics.maxScrollY > 0) {
+    ctx.fillStyle = "rgba(226, 232, 240, 0.56)";
+    ctx.font = "500 20px Inter, system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText("Scroll wheel • Click to enlarge", w - 34, 38);
+    ctx.textAlign = "left";
+  } else if (items.length > 0) {
+    ctx.fillStyle = "rgba(226, 232, 240, 0.52)";
+    ctx.font = "500 20px Inter, system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText("Click any item to enlarge", w - 34, 38);
+    ctx.textAlign = "left";
+  }
+
+  if (items.length === 0) {
+    ctx.fillStyle = "rgba(226, 232, 240, 0.52)";
+    ctx.font = "500 28px Inter, system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(fallbackCount > 0 ? "Loading media…" : "No media yet", w / 2, h / 2);
+    ctx.textAlign = "left";
+    return;
+  }
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(metrics.viewX, metrics.viewY, metrics.viewW, metrics.viewH);
+  ctx.clip();
+
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i]!;
+    const col = i % metrics.cols;
+    const row = Math.floor(i / metrics.cols);
+    const tx = metrics.viewX + col * (metrics.tileW + metrics.gap);
+    const ty = metrics.viewY + row * (metrics.tileH + metrics.gap) - scrollY;
+    if (ty + metrics.tileH < metrics.viewY - 10 || ty > metrics.viewY + metrics.viewH + 10) {
+      continue;
+    }
+
+    const isHover = hoveredIndex === i;
+    drawRoundedRect(ctx, tx, ty, metrics.tileW, metrics.tileH, 16);
+    ctx.fillStyle = "#161d2b";
+    ctx.fill();
+
+    ctx.save();
+    drawRoundedRect(ctx, tx, ty, metrics.tileW, metrics.tileH, 16);
+    ctx.clip();
+
+    const thumb = cache.get(item.url);
+    if (thumb?.status === "ready" && thumb.source) {
+      drawCoverSource(ctx, thumb.source, tx, ty, metrics.tileW, metrics.tileH, isHover ? 1.04 : 1);
+    } else if (item.kind === "audio") {
+      const aGrad = ctx.createLinearGradient(tx, ty, tx + metrics.tileW, ty + metrics.tileH);
+      aGrad.addColorStop(0, "#1c2538");
+      aGrad.addColorStop(1, "#101622");
+      ctx.fillStyle = aGrad;
+      ctx.fillRect(tx, ty, metrics.tileW, metrics.tileH);
+      ctx.strokeStyle = accentCss;
+      ctx.lineWidth = 4;
+      const cx = tx + metrics.tileW / 2;
+      const cy = ty + metrics.tileH / 2 - 14;
+      ctx.beginPath();
+      ctx.arc(cx - 16, cy + 20, 11, 0, Math.PI * 2);
+      ctx.arc(cx + 22, cy + 12, 11, 0, Math.PI * 2);
+      ctx.moveTo(cx - 5, cy + 20);
+      ctx.lineTo(cx - 5, cy - 28);
+      ctx.lineTo(cx + 33, cy - 36);
+      ctx.lineTo(cx + 33, cy + 12);
+      ctx.stroke();
+    } else {
+      const loadGrad = ctx.createLinearGradient(tx, ty, tx + metrics.tileW, ty + metrics.tileH);
+      loadGrad.addColorStop(0, "#182131");
+      loadGrad.addColorStop(1, "#101622");
+      ctx.fillStyle = loadGrad;
+      ctx.fillRect(tx, ty, metrics.tileW, metrics.tileH);
+      ctx.fillStyle = "rgba(226, 232, 240, 0.45)";
+      ctx.font = "500 20px Inter, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        thumb?.status === "error" ? "Preview unavailable" : "Loading…",
+        tx + metrics.tileW / 2,
+        ty + metrics.tileH / 2 - 10,
+      );
+      ctx.textAlign = "left";
+    }
+
+    if (item.kind === "video") {
+      const cx = tx + metrics.tileW / 2;
+      const cy = ty + metrics.tileH / 2 - 12;
+      ctx.fillStyle = "rgba(9, 12, 18, 0.62)";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath();
+      ctx.moveTo(cx - 10, cy - 14);
+      ctx.lineTo(cx + 16, cy);
+      ctx.lineTo(cx - 10, cy + 14);
+      ctx.closePath();
+      ctx.fill();
+
+      drawRoundedRect(ctx, tx + 14, ty + 14, 92, 32, 16);
+      ctx.fillStyle = "rgba(9, 12, 18, 0.74)";
+      ctx.fill();
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "600 17px Inter, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("VIDEO", tx + 60, ty + 31);
+      ctx.textAlign = "left";
+    }
+
+    const capH = 44;
+    const capGrad = ctx.createLinearGradient(tx, ty + metrics.tileH - capH - 18, tx, ty + metrics.tileH);
+    capGrad.addColorStop(0, "rgba(8, 10, 15, 0)");
+    capGrad.addColorStop(0.45, "rgba(8, 10, 15, 0.72)");
+    capGrad.addColorStop(1, "rgba(8, 10, 15, 0.92)");
+    ctx.fillStyle = capGrad;
+    ctx.fillRect(tx, ty + metrics.tileH - capH - 18, metrics.tileW, capH + 18);
+
+    ctx.fillStyle = "#f1f5f9";
+    ctx.font = "500 20px Inter, system-ui, sans-serif";
+    const maxChars = Math.max(12, Math.floor((metrics.tileW - 28) / 11));
+    const trimmed = item.name.length > maxChars ? `${item.name.slice(0, maxChars - 1)}…` : item.name;
+    ctx.fillText(trimmed, tx + 14, ty + metrics.tileH - 20);
+    ctx.restore();
+
+    drawRoundedRect(ctx, tx, ty, metrics.tileW, metrics.tileH, 16);
+    ctx.strokeStyle = isHover ? "rgba(255, 255, 255, 0.92)" : "rgba(255, 255, 255, 0.14)";
+    ctx.lineWidth = isHover ? 4.5 : 2;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+
+  if (metrics.maxScrollY > 0) {
+    const trackX = w - 22;
+    const trackW = 10;
+    drawRoundedRect(ctx, trackX, metrics.viewY, trackW, metrics.viewH, 5);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+    ctx.fill();
+
+    const thumbRatio = Math.max(0.14, metrics.viewH / Math.max(metrics.viewH, metrics.totalContentH));
+    const thumbH = Math.round(metrics.viewH * thumbRatio);
+    const thumbY =
+      metrics.viewY + Math.round((scrollY / metrics.maxScrollY) * (metrics.viewH - thumbH));
+    drawRoundedRect(ctx, trackX, thumbY, trackW, thumbH, 5);
+    ctx.fillStyle = "rgba(226, 232, 240, 0.56)";
+    ctx.fill();
+  }
+}
+
 export function createAgentStandMesh(
   kind: AgentStandKind,
   count: number,
@@ -411,25 +697,131 @@ export function createAgentStandMesh(
 
   const isMediaWall = kind === "media";
   const canvas = document.createElement("canvas");
-  canvas.width = isMediaWall ? 1024 : 640;
-  canvas.height = isMediaWall ? 1024 : 440;
+  canvas.width = isMediaWall ? 1536 : 640;
+  canvas.height = isMediaWall ? 1072 : 440;
   let currentCount = count;
   let currentAccentHex = accentHex;
   let currentLabels: readonly string[] = options?.labels ?? [];
-  paintStandCanvas(canvas, kind, currentCount, currentAccentHex, currentLabels);
+  let currentMediaItems: readonly StandMediaItem[] = options?.mediaItems ?? [];
+  let mediaScrollY = 0;
+  let hoveredTileIndex: number | null = null;
+  let disposed = false;
+  const mediaThumbCache = new Map<string, CachedMediaThumb>();
 
   const screenTex = new THREE.CanvasTexture(canvas);
   screenTex.colorSpace = THREE.SRGBColorSpace;
-  screenTex.anisotropy = options?.anisotropy ?? 4;
+  screenTex.anisotropy = options?.anisotropy ?? 8;
+
+  const repaint = () => {
+    if (disposed) return;
+    if (isMediaWall) {
+      const metrics = computeMediaBoardMetrics(canvas.width, canvas.height, currentMediaItems.length);
+      mediaScrollY = Math.max(0, Math.min(metrics.maxScrollY, mediaScrollY));
+      paintMediaWallCanvas(
+        canvas,
+        currentMediaItems,
+        currentCount,
+        currentAccentHex,
+        mediaScrollY,
+        hoveredTileIndex,
+        mediaThumbCache,
+      );
+    } else {
+      paintStandCanvas(canvas, kind, currentCount, currentAccentHex, currentLabels);
+    }
+    screenTex.needsUpdate = true;
+  };
+
+  const ensureMediaThumbs = (items: readonly StandMediaItem[]) => {
+    if (!isMediaWall || typeof document === "undefined") return;
+    const activeUrls = new Set(items.map((item) => item.url));
+    for (const url of Array.from(mediaThumbCache.keys())) {
+      if (!activeUrls.has(url)) {
+        mediaThumbCache.delete(url);
+      }
+    }
+    for (const item of items) {
+      if (item.kind === "audio" || mediaThumbCache.has(item.url)) continue;
+      const entry: CachedMediaThumb = { status: "loading", source: null };
+      mediaThumbCache.set(item.url, entry);
+      if (item.kind === "image") {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.decoding = "async";
+        img.onload = () => {
+          if (disposed) return;
+          entry.status = "ready";
+          entry.source = img;
+          repaint();
+        };
+        img.onerror = () => {
+          if (disposed) return;
+          entry.status = "error";
+          repaint();
+        };
+        img.src = item.url;
+      } else if (item.kind === "video") {
+        const video = document.createElement("video");
+        video.muted = true;
+        video.playsInline = true;
+        video.preload = "metadata";
+        video.crossOrigin = "anonymous";
+        let captured = false;
+        const captureFrame = () => {
+          if (captured || disposed) return;
+          if (video.videoWidth <= 0 || video.videoHeight <= 0) return;
+          captured = true;
+          try {
+            const thumb = document.createElement("canvas");
+            thumb.width = 480;
+            thumb.height = Math.max(180, Math.round((480 * video.videoHeight) / video.videoWidth));
+            const tctx = thumb.getContext("2d");
+            tctx?.drawImage(video, 0, 0, thumb.width, thumb.height);
+            entry.status = "ready";
+            entry.source = thumb;
+          } catch {
+            entry.status = "error";
+          } finally {
+            video.pause();
+            video.removeAttribute("src");
+            video.load();
+          }
+          repaint();
+        };
+        video.addEventListener("loadeddata", () => {
+          if (video.duration > 0.25 && video.currentTime < 0.05) {
+            try {
+              video.currentTime = Math.min(0.25, video.duration * 0.15);
+            } catch {
+              captureFrame();
+            }
+          } else {
+            captureFrame();
+          }
+        });
+        video.addEventListener("seeked", captureFrame);
+        video.addEventListener("error", () => {
+          if (disposed || captured) return;
+          captured = true;
+          entry.status = "error";
+          repaint();
+        });
+        video.src = item.url;
+      }
+    }
+  };
+
+  ensureMediaThumbs(currentMediaItems);
+  repaint();
 
   const screenMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: screenTex,
       emissiveMap: screenTex,
       emissive: 0xffffff,
-      emissiveIntensity: 0.22,
-      roughness: 0.22,
-      metalness: 0.08,
+      emissiveIntensity: isMediaWall ? 0.42 : 0.22,
+      roughness: 0.24,
+      metalness: 0.06,
     }),
   );
 
@@ -442,87 +834,99 @@ export function createAgentStandMesh(
     }),
   );
 
-  const shadowPad = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.96, 0.56)), shadowMat);
+  const shadowPad = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(isMediaWall ? 3.2 : 0.96, isMediaWall ? 0.72 : 0.56)),
+    shadowMat,
+  );
   shadowPad.rotation.x = -Math.PI / 2;
   shadowPad.position.set(0, 0.005, -0.02);
   group.add(shadowPad);
 
-  const plinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.84, 0.042, 0.44)), frameMat);
-  plinth.position.set(0, 0.021, -0.02);
+  const plinth = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(isMediaWall ? 2.7 : 0.84, 0.048, isMediaWall ? 0.52 : 0.44)),
+    frameMat,
+  );
+  plinth.position.set(0, 0.024, -0.02);
   plinth.castShadow = true;
   plinth.receiveShadow = true;
   group.add(plinth);
 
-  const legGeo = trackGeo(new THREE.CylinderGeometry(0.021, 0.025, 1.38, 12));
+  const legHeight = isMediaWall ? 1.82 : 1.38;
+  const legSpread = isMediaWall ? 1.12 : 0.3;
+  const legGeo = trackGeo(
+    new THREE.CylinderGeometry(isMediaWall ? 0.032 : 0.021, isMediaWall ? 0.038 : 0.025, legHeight, 12),
+  );
   for (const side of [-1, 1] as const) {
     const leg = new THREE.Mesh(legGeo, frameMat);
-    leg.position.set(side * 0.3, 0.69, -0.04);
-    leg.rotation.z = side * 0.035;
+    leg.position.set(side * legSpread, legHeight / 2, -0.05);
+    leg.rotation.z = side * (isMediaWall ? 0.02 : 0.035);
     leg.castShadow = true;
     group.add(leg);
   }
 
   const rearBrace = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.017, 0.02, 1.04, 10)),
+    trackGeo(new THREE.CylinderGeometry(0.02, 0.024, isMediaWall ? 1.24 : 1.04, 10)),
     frameMat,
   );
-  rearBrace.position.set(0, 0.5, -0.18);
+  rearBrace.position.set(0, isMediaWall ? 0.58 : 0.5, -0.2);
   rearBrace.rotation.x = 0.28;
   rearBrace.castShadow = true;
   group.add(rearBrace);
 
-  const crossBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.64, 0.032, 0.036)), frameMat);
-  crossBar.position.set(0, 0.48, -0.05);
+  const crossBar = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(isMediaWall ? 2.28 : 0.64, 0.036, 0.04)),
+    frameMat,
+  );
+  crossBar.position.set(0, isMediaWall ? 0.56 : 0.48, -0.05);
   group.add(crossBar);
 
+  const restY = isMediaWall ? 1.84 : 1.24;
   const boardPivot = new THREE.Group();
-  boardPivot.position.set(0, 1.24, 0.01);
-  boardPivot.rotation.x = -0.14;
+  boardPivot.position.set(0, restY, 0.015);
+  boardPivot.rotation.x = isMediaWall ? -0.06 : -0.14;
   group.add(boardPivot);
 
-  const boardW = isMediaWall ? 2.65 : 1.24;
-  const boardH = isMediaWall ? 2.15 : 0.86;
-  const boardD = 0.044;
-  if (isMediaWall) {
-    boardPivot.position.set(0, 1.56, 0.01);
-    boardPivot.rotation.x = -0.05;
-  }
+  const boardW = isMediaWall ? 3.8 : 1.24;
+  const boardH = isMediaWall ? 2.65 : 0.86;
+  const boardD = isMediaWall ? 0.064 : 0.044;
 
   const boardChassis = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(boardW, boardH, boardD)), bezelMat);
   boardChassis.castShadow = true;
   boardChassis.receiveShadow = true;
   boardPivot.add(boardChassis);
-  hitMeshes.push(boardChassis);
 
   const accentRail = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(boardW - 0.08, 0.018, 0.014)),
+    trackGeo(new THREE.BoxGeometry(boardW - 0.1, 0.022, 0.016)),
     accentMat,
   );
-  accentRail.position.set(0, boardH / 2 + 0.008, 0.014);
+  accentRail.position.set(0, boardH / 2 + 0.01, 0.016);
   boardPivot.add(accentRail);
 
   const screenFace = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(boardW - 0.072, boardH - 0.072)),
+    trackGeo(new THREE.PlaneGeometry(boardW - 0.088, boardH - 0.088)),
     screenMat,
   );
-  screenFace.position.set(0, 0, boardD / 2 + 0.004);
+  screenFace.position.set(0, 0, boardD / 2 + 0.005);
   boardPivot.add(screenFace);
   hitMeshes.push(screenFace);
+  hitMeshes.push(boardChassis);
 
-  const hitProxyMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    }),
-  );
-  const hitProxy = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(boardW + 0.16, boardH + 0.22, 0.22)),
-    hitProxyMat,
-  );
-  hitProxy.position.set(0, 0, 0.02);
-  boardPivot.add(hitProxy);
-  hitMeshes.push(hitProxy);
+  if (!isMediaWall) {
+    const hitProxyMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      }),
+    );
+    const hitProxy = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(boardW + 0.16, boardH + 0.22, 0.22)),
+      hitProxyMat,
+    );
+    hitProxy.position.set(0, 0, 0.02);
+    boardPivot.add(hitProxy);
+    hitMeshes.push(hitProxy);
+  }
 
   const applyHitData = (hit: AgentStandHitData) => {
     group.userData.standHit = hit;
@@ -538,15 +942,23 @@ export function createAgentStandMesh(
   let hovered = false;
 
   const applyHoverVisual = () => {
-    screenMat.emissiveIntensity = hovered ? 0.38 : 0.22;
+    screenMat.emissiveIntensity = isMediaWall
+      ? hovered
+        ? 0.54
+        : 0.42
+      : hovered
+        ? 0.38
+        : 0.22;
     accentMat.emissiveIntensity = hovered ? 0.56 : 0.26;
-    const restY = isMediaWall ? 1.56 : 1.24;
-    boardPivot.position.y = hovered ? restY + 0.03 : restY;
+    if (!isMediaWall) {
+      boardPivot.position.y = hovered ? restY + 0.03 : restY;
+    }
   };
 
   return {
     group,
     hitMeshes,
+    screenMesh: screenFace,
     kind,
     setHitData(hit: AgentStandHitData) {
       applyHitData(hit);
@@ -554,30 +966,102 @@ export function createAgentStandMesh(
     update(next: AgentStandUpdateOptions) {
       const nextAccent = next.accentHex ?? currentAccentHex;
       const nextLabels = next.labels ?? currentLabels;
+      const nextMedia = next.mediaItems ?? currentMediaItems;
       const labelsChanged =
         nextLabels.length !== currentLabels.length ||
         nextLabels.some((item, idx) => item !== currentLabels[idx]);
+      const mediaChanged =
+        isMediaWall &&
+        (nextMedia.length !== currentMediaItems.length ||
+          nextMedia.some(
+            (item, idx) =>
+              item.id !== currentMediaItems[idx]?.id ||
+              item.url !== currentMediaItems[idx]?.url ||
+              item.name !== currentMediaItems[idx]?.name,
+          ));
       if (
         next.count === currentCount &&
         nextAccent === currentAccentHex &&
-        !labelsChanged
+        !labelsChanged &&
+        !mediaChanged
       ) {
         return;
       }
       currentCount = next.count;
       currentAccentHex = nextAccent;
       currentLabels = nextLabels;
+      if (isMediaWall) {
+        currentMediaItems = nextMedia;
+        if (hoveredTileIndex !== null && hoveredTileIndex >= currentMediaItems.length) {
+          hoveredTileIndex = null;
+        }
+        ensureMediaThumbs(currentMediaItems);
+      }
       accentMat.color.setHex(currentAccentHex);
       accentMat.emissive.setHex(currentAccentHex);
-      paintStandCanvas(canvas, kind, currentCount, currentAccentHex, currentLabels);
-      screenTex.needsUpdate = true;
+      repaint();
     },
     setHovered(nextHovered: boolean) {
       if (hovered === nextHovered) return;
       hovered = nextHovered;
+      if (!hovered && hoveredTileIndex !== null) {
+        hoveredTileIndex = null;
+        repaint();
+      }
       applyHoverVisual();
     },
+    setHoveredTile(index: number | null) {
+      if (!isMediaWall || hoveredTileIndex === index) return;
+      hoveredTileIndex = index;
+      repaint();
+    },
+    scrollBy(deltaY: number): boolean {
+      if (!isMediaWall || currentMediaItems.length === 0) return false;
+      const metrics = computeMediaBoardMetrics(canvas.width, canvas.height, currentMediaItems.length);
+      if (metrics.maxScrollY <= 0) return false;
+      const step = Math.sign(deltaY) * Math.min(260, Math.max(48, Math.abs(deltaY) * 1.4));
+      const nextScroll = Math.max(0, Math.min(metrics.maxScrollY, mediaScrollY + step));
+      if (Math.abs(nextScroll - mediaScrollY) < 0.5) return false;
+      mediaScrollY = nextScroll;
+      repaint();
+      return true;
+    },
+    canScroll(): boolean {
+      if (!isMediaWall || currentMediaItems.length === 0) return false;
+      const metrics = computeMediaBoardMetrics(canvas.width, canvas.height, currentMediaItems.length);
+      return metrics.maxScrollY > 0;
+    },
+    pickMediaAtUv(u: number, v: number) {
+      if (!isMediaWall || currentMediaItems.length === 0) return null;
+      const px = u * canvas.width;
+      const py = (1 - v) * canvas.height;
+      const metrics = computeMediaBoardMetrics(canvas.width, canvas.height, currentMediaItems.length);
+      if (
+        px < metrics.viewX ||
+        px > metrics.viewX + metrics.viewW ||
+        py < metrics.viewY ||
+        py > metrics.viewY + metrics.viewH
+      ) {
+        return null;
+      }
+      const relX = px - metrics.viewX;
+      const relY = py - metrics.viewY + mediaScrollY;
+      const cellW = metrics.tileW + metrics.gap;
+      const cellH = metrics.tileH + metrics.gap;
+      const col = Math.floor(relX / cellW);
+      const row = Math.floor(relY / cellH);
+      if (col < 0 || col >= metrics.cols || row < 0) return null;
+      const inTileX = relX - col * cellW;
+      const inTileY = relY - row * cellH;
+      if (inTileX > metrics.tileW || inTileY > metrics.tileH) return null;
+      const index = row * metrics.cols + col;
+      const item = currentMediaItems[index];
+      if (!item) return null;
+      return { index, item };
+    },
     dispose() {
+      disposed = true;
+      mediaThumbCache.clear();
       screenTex.dispose();
       for (const geo of geometries) {
         geo.dispose();
@@ -672,11 +1156,15 @@ export function computeStandPositions(
 
   return kinds.map((kind, idx) => {
     const slot = slots[idx]!;
-    const x = cx + slot.dx;
+    const kindHalfW = (kind === "media" ? 1.98 : 0.66) * scale;
+    const kindMaxOffsetX = Math.max(1.2, zw / 2 - kindHalfW - 0.22);
+    const clampedDx = Math.max(-kindMaxOffsetX, Math.min(kindMaxOffsetX, slot.dx));
+    const x = cx + clampedDx;
     const z = cz + slot.dz;
-    const rotationY = baseFaceRotY - dir * slot.inwardYaw;
-    const lookY = 1.24 * scale;
-    const camDist = 2.55 * scale;
+    const yaw = kind === "media" ? Math.sign(slot.inwardYaw) * 0.16 : slot.inwardYaw;
+    const rotationY = baseFaceRotY - dir * yaw;
+    const lookY = (kind === "media" ? 1.84 : 1.24) * scale;
+    const camDist = (kind === "media" ? 4.4 : 2.55) * scale;
     const nx = Math.sin(rotationY);
     const nz = Math.cos(rotationY);
     return {
@@ -689,7 +1177,7 @@ export function computeStandPositions(
       lookAt: { x, y: lookY, z },
       cameraPos: {
         x: x + nx * camDist,
-        y: 1.54 * scale,
+        y: (kind === "media" ? 2.15 : 1.54) * scale,
         z: z + nz * camDist,
       },
     };
