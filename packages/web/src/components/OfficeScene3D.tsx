@@ -395,13 +395,17 @@ const SHARED_GHOST_RING_MAT = new THREE.MeshBasicMaterial({
   opacity: 0.78,
   depthWrite: false,
 });
-const SHARED_GHOST_CONE_GEO = new THREE.ConeGeometry(0.14, 0.34, 8);
+const SHARED_GHOST_SHAFT_GEO = new THREE.BoxGeometry(0.07, 0.025, 0.36);
+const SHARED_GHOST_CONE_GEO = new THREE.ConeGeometry(0.16, 0.38, 8);
 const SHARED_GHOST_CONE_MAT = new THREE.MeshBasicMaterial({
   color: 0x7dd3fc,
   transparent: true,
-  opacity: 0.9,
+  opacity: 0.94,
   depthWrite: false,
 });
+const BASE_CAM_DIST = Math.hypot(12.2, 15.8, 14.8);
+const DEFAULT_CAM_YAW = Math.atan2(12.2, 14.8);
+const DEFAULT_CAM_PITCH = Math.atan2(15.8, Math.hypot(12.2, 14.8));
 let lastGhostTintValid: boolean | null = null;
 
 function setGhostTint(_ghost: THREE.Group, valid: boolean): void {
@@ -741,6 +745,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const keysRef = useRef(new Set<string>());
   const cameraTargetRef = useRef(new THREE.Vector3(16, 0, 18));
   const cameraFollowSelfRef = useRef(true);
+  const cameraYawRef = useRef(DEFAULT_CAM_YAW);
+  const cameraPitchRef = useRef(DEFAULT_CAM_PITCH);
   const zoomRef = useRef(1.0);
   const zoomMultRef = useRef(1.0);
   const lastBroadcastRef = useRef(0);
@@ -2171,14 +2177,22 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.04;
       ring.userData.isGhostCompass = true;
+      const pointerShaft = new THREE.Mesh(SHARED_GHOST_SHAFT_GEO, SHARED_GHOST_CONE_MAT);
+      pointerShaft.userData.sharedGeometry = true;
+      pointerShaft.userData.sharedMaterial = true;
+      pointerShaft.position.set(0, 0.055, 0.78);
+      pointerShaft.userData.isGhostCompass = true;
       const pointerTick = new THREE.Mesh(SHARED_GHOST_CONE_GEO, SHARED_GHOST_CONE_MAT);
       pointerTick.userData.sharedGeometry = true;
       pointerTick.userData.sharedMaterial = true;
       pointerTick.rotation.x = Math.PI / 2;
-      pointerTick.position.set(0, 0.05, 0.96);
+      pointerTick.position.set(0, 0.06, 1.06);
       pointerTick.userData.isGhostCompass = true;
-      compassGroup.add(ring, pointerTick);
-      compassGroup.visible = false;
+      compassGroup.add(ring, pointerShaft, pointerTick);
+      const fp = FURNITURE_FOOTPRINTS[props.buildTool];
+      const compassScale = Math.max(0.85, Math.max(fp.w, fp.h) * WORLD_SCALE * 0.58);
+      compassGroup.scale.set(compassScale, 1, compassScale);
+      compassGroup.visible = true;
       ghost.add(compassGroup);
       ghostCompassRef.current = compassGroup;
 
@@ -2287,18 +2301,33 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       "ArrowRight",
     ]);
 
+    const syncAltLabels = (visible: boolean) => {
+      labelLayerRef.current?.classList.toggle("alt-labels-visible", visible);
+    };
+
+    const onAltKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey || e.key === "Alt" || e.code === "AltLeft" || e.code === "AltRight") {
+        syncAltLabels(true);
+        if (
+          (e.code === "AltLeft" || e.code === "AltRight") &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          !e.shiftKey
+        ) {
+          e.preventDefault();
+        }
+      }
+    };
+
+    const onAltKeyUp = (e: KeyboardEvent) => {
+      if (!e.altKey || e.key === "Alt" || e.code === "AltLeft" || e.code === "AltRight") {
+        syncAltLabels(e.altKey);
+      }
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (shouldIgnoreSceneKeyDown(e)) return;
       propsRef.current.soundEngine.unlock();
-      if (
-        (e.code === "ShiftLeft" || e.code === "ShiftRight") &&
-        propsRef.current.buildMode &&
-        ghostCompassRef.current &&
-        ghostAnchorRef.current
-      ) {
-        ghostCompassRef.current.visible = true;
-        return;
-      }
       if (e.code === "KeyE" && !e.repeat && !propsRef.current.buildMode && localPosRef.current) {
         const pos = localPosRef.current;
         if (pos.sittingOnId) {
@@ -2386,9 +2415,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && ghostCompassRef.current) {
-        ghostCompassRef.current.visible = false;
-      }
       if (keysRef.current.delete(e.code) && localPosRef.current && !localPosRef.current.sittingOnId) {
         propsRef.current.onMoveSelf(
           Math.round(localPosRef.current.x),
@@ -2413,6 +2439,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     const onBlur = () => {
+      syncAltLabels(false);
       if (drinkingLocalRef.current.active) {
         drinkingLocalRef.current.active = false;
         propsRef.current.onDrinkState?.(false, Math.max(0, Math.round(drinkingLocalRef.current.level)));
@@ -2424,13 +2451,25 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     };
 
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        syncAltLabels(false);
+      }
+    };
+
+    window.addEventListener("keydown", onAltKeyDown, true);
+    window.addEventListener("keyup", onAltKeyUp, true);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
+      window.removeEventListener("keydown", onAltKeyDown, true);
+      window.removeEventListener("keyup", onAltKeyUp, true);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 
@@ -2622,6 +2661,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     let dragging = false;
+    let orbiting = false;
+    let orbitLastX = 0;
+    let orbitLastY = 0;
     let dragStartWorld: THREE.Vector3 | null = null;
     let dragMoved = false;
 
@@ -2648,6 +2690,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const onPointerDown = (e: PointerEvent) => {
       propsRef.current.soundEngine.unlock();
+      if (e.button === 1) {
+        e.preventDefault();
+        orbiting = true;
+        orbitLastX = e.clientX;
+        orbitLastY = e.clientY;
+        renderer.domElement.setPointerCapture(e.pointerId);
+        renderer.domElement.style.cursor = "grabbing";
+        return;
+      }
       if (e.button === 2) {
         if (propsRef.current.buildMode) {
           const target = pickFurnitureAtPointer(e.clientX, e.clientY);
@@ -2805,6 +2856,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (orbiting) {
+        const mdx = e.clientX - orbitLastX;
+        const mdy = e.clientY - orbitLastY;
+        orbitLastX = e.clientX;
+        orbitLastY = e.clientY;
+        cameraYawRef.current -= mdx * 0.0065;
+        cameraPitchRef.current = Math.max(0.28, Math.min(1.28, cameraPitchRef.current + mdy * 0.005));
+        return;
+      }
       if (propsRef.current.buildMode) {
         const activeLayout =
           (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
@@ -2862,7 +2922,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const valid = walkable && allowed && !inDoorway;
             ghostRef.current.visible = true;
             if (ghostCompassRef.current) {
-              ghostCompassRef.current.visible = false;
+              ghostCompassRef.current.visible = true;
             }
             ghostAnchorRef.current = valid ? { x: hit.x, z: hit.z } : null;
             ghostRef.current.position.set(hit.x, 0, hit.z);
@@ -2918,11 +2978,25 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (orbiting) {
+        orbiting = false;
+        renderer.domElement.style.cursor = "";
+        if (renderer.domElement.hasPointerCapture(e.pointerId)) {
+          renderer.domElement.releasePointerCapture(e.pointerId);
+        }
+        return;
+      }
       if (!dragging) return;
       dragging = false;
       dragStartWorld = null;
       if (renderer.domElement.hasPointerCapture(e.pointerId)) {
         renderer.domElement.releasePointerCapture(e.pointerId);
+      }
+    };
+
+    const onAuxClick = (e: MouseEvent) => {
+      if (e.button === 1) {
+        e.preventDefault();
       }
     };
 
@@ -3009,6 +3083,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
     renderer.domElement.addEventListener("pointermove", onPointerMove);
     renderer.domElement.addEventListener("pointerup", onPointerUp);
+    renderer.domElement.addEventListener("pointercancel", onPointerUp);
+    renderer.domElement.addEventListener("auxclick", onAuxClick);
     renderer.domElement.addEventListener("dblclick", onDoubleClick);
     renderer.domElement.addEventListener("contextmenu", onContextMenu);
     renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
@@ -3482,8 +3558,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         let targetVx = 0;
         let targetVy = 0;
         if (dx !== 0 || dy !== 0) {
-          const camDirX = dx * 0.8 + dy * 0.6;
-          const camDirY = dy * 0.8 - dx * 0.6;
+          const yaw = cameraYawRef.current;
+          const cosY = Math.cos(yaw);
+          const sinY = Math.sin(yaw);
+          const camDirX = dx * cosY + dy * sinY;
+          const camDirY = dy * cosY - dx * sinY;
           const len = Math.hypot(camDirX, camDirY);
           targetVx = (camDirX / len) * maxSpeed;
           targetVy = (camDirY / len) * maxSpeed;
@@ -3573,9 +3652,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
 
       const zScale = zoomRef.current * zoomMultRef.current;
-      const baseCamX = cameraTargetRef.current.x + 12.2 * zScale;
-      const baseCamY = 15.8 * zScale;
-      const baseCamZ = cameraTargetRef.current.z + 14.8 * zScale;
+      const camYaw = cameraYawRef.current;
+      const camPitch = cameraPitchRef.current;
+      const camHoriz = BASE_CAM_DIST * Math.cos(camPitch) * zScale;
+      const baseCamX = cameraTargetRef.current.x + Math.sin(camYaw) * camHoriz;
+      const baseCamY = BASE_CAM_DIST * Math.sin(camPitch) * zScale;
+      const baseCamZ = cameraTargetRef.current.z + Math.cos(camYaw) * camHoriz;
       const focusedStand = propsRef.current.focusedStand;
       const focusedEntry = focusedStand
         ? standMeshesRef.current.get(`${focusedStand.zoneId}:${focusedStand.kind}`) ?? null
@@ -5043,6 +5125,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      renderer.domElement.removeEventListener("pointercancel", onPointerUp);
+      renderer.domElement.removeEventListener("auxclick", onAuxClick);
       renderer.domElement.removeEventListener("dblclick", onDoubleClick);
       renderer.domElement.removeEventListener("contextmenu", onContextMenu);
       renderer.domElement.removeEventListener("wheel", onWheel);

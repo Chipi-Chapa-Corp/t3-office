@@ -572,6 +572,19 @@ textarea::selection {
   z-index: 4;
 }
 
+.world-tag-player,
+.world-tag-room,
+.world-tag-subagent {
+  transition: opacity 110ms ease;
+}
+
+.world-label-layer:not(.alt-labels-visible) .world-tag-player,
+.world-label-layer:not(.alt-labels-visible) .world-tag-room,
+.world-label-layer:not(.alt-labels-visible) .world-tag-subagent {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .world-tag {
   position: absolute;
   top: 0;
