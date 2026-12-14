@@ -82,6 +82,9 @@ async function connect() {
     displayName: user.global_name || user.username,
     channelId: sdk.channelId,
     guildId: sdk.guildId,
+    async openExternalLink(url: string) {
+      await sdk.commands.openExternalLink({ url });
+    },
     onSelfSpeakingChange(listener: SpeakingListener) {
       listeners.add(listener);
       listener(speaking);

@@ -2970,4 +2970,142 @@ describe("OfficeSoundEngine", () => {
       engine.dispose();
     });
   });
+
+  describe("lo-fi jazz vinyl music player", () => {
+    it("continuously schedules warm 8-bar lo-fi jazz Rhodes chords, upright bass, melody, and subtle crackle", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+      const masterGain = getMasterGain(ctx);
+      const vinylGain = getVinylGain(ctx);
+
+      engine.playVinylToggle(true);
+
+      const bar0Oscs = ctx.oscillators.slice();
+      expect(bar0Oscs.length).toBeGreaterThanOrEqual(24);
+      for (const osc of bar0Oscs) {
+        expect(osc.type === "sine" || osc.type === "triangle").toBe(true);
+        expect(reachesTarget(osc, masterGain)).toBe(true);
+        assertAllParamsValid(osc.frequency);
+      }
+
+      const rhodesLowpass = ctx.biquadFilters.find(
+        (f) => f.type === "lowpass" && f.frequency.events[0]?.kind === "setValueAtTime" && f.frequency.events[0].value === 1800,
+      );
+      const bassLowpass = ctx.biquadFilters.find(
+        (f) => f.type === "lowpass" && f.frequency.events[0]?.kind === "setValueAtTime" && f.frequency.events[0].value === 320,
+      );
+      expect(rhodesLowpass).toBeDefined();
+      expect(bassLowpass).toBeDefined();
+      expect(vinylGain.gain.value).toBeGreaterThan(0.5);
+
+      const crackleLoop = ctx.bufferSources.find((src) => src.loop);
+      if (!crackleLoop) {
+        throw new Error("Expected looping vinyl surface source");
+      }
+      const crackleGain = crackleLoop.connections[0];
+      if (!(crackleGain instanceof FakeGainNode)) {
+        throw new Error("Expected vinyl crackle attenuation GainNode");
+      }
+      expect(crackleGain.gain.value).toBeGreaterThan(0);
+      expect(crackleGain.gain.value).toBeLessThanOrEqual(0.005);
+
+      const barStartBassFreqs: number[] = [];
+      const extractBarBassFreq = (oscs: readonly FakeOscillatorNode[]): number | undefined => {
+        for (const osc of oscs) {
+          const ev = osc.frequency.events[0];
+          if (
+            osc.type === "sine" &&
+            ev &&
+            ev.kind === "setValueAtTime" &&
+            ev.value >= 70 &&
+            ev.value <= 155 &&
+            osc.frequency.events.length === 2
+          ) {
+            return ev.value;
+          }
+        }
+        return undefined;
+      };
+
+      const bar0Bass = extractBarBassFreq(bar0Oscs);
+      if (bar0Bass === undefined) {
+        throw new Error("Expected bar 0 bass frequency");
+      }
+      barStartBassFreqs.push(bar0Bass);
+
+      for (let bar = 1; bar <= 8; bar += 1) {
+        const oscBefore = ctx.oscillators.length;
+        ctx.currentTime += 3.16;
+        vi.advanceTimersByTime(3200);
+        const barOscs = ctx.oscillators.slice(oscBefore);
+        expect(barOscs.length).toBeGreaterThanOrEqual(24);
+        for (const osc of barOscs) {
+          expect(osc.type === "sine" || osc.type === "triangle").toBe(true);
+          expect(reachesTarget(osc, masterGain)).toBe(true);
+          assertAllParamsValid(osc.frequency);
+        }
+        const bassFreq = extractBarBassFreq(barOscs);
+        if (bassFreq === undefined) {
+          throw new Error(`Expected bass frequency for bar ${String(bar)}`);
+        }
+        barStartBassFreqs.push(bassFreq);
+      }
+
+      const uniqueRoots = new Set(barStartBassFreqs.slice(0, 8).map((f) => Math.round(f)));
+      expect(uniqueRoots.size).toBeGreaterThanOrEqual(6);
+      expect(barStartBassFreqs[8]).toBeCloseTo(barStartBassFreqs[0] ?? 0, 2);
+
+      for (const gain of ctx.gains) {
+        assertAllParamsValid(gain.gain);
+      }
+
+      engine.dispose();
+    });
+
+    it("cleans up vinyl bar timers and silences music on stop, mute, hidden, and resumes cleanly", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+      const vinylGain = getVinylGain(ctx);
+
+      engine.playVinylToggle(true);
+      expect(vinylGain.gain.value).toBeGreaterThan(0);
+
+      engine.setMuted(true);
+      expect(vinylGain.gain.value).toBe(0);
+      const mutedNodeCount = ctx.totalCreatedNodes();
+      vi.advanceTimersByTime(10000);
+      expect(ctx.totalCreatedNodes()).toBe(mutedNodeCount);
+
+      engine.setMuted(false);
+      expect(vinylGain.gain.value).toBeGreaterThan(0);
+      expect(ctx.oscillators.length).toBeGreaterThan(0);
+      const oscsAfterUnmute = ctx.oscillators.length;
+      ctx.currentTime += 3.16;
+      vi.advanceTimersByTime(3200);
+      expect(ctx.oscillators.length).toBeGreaterThan(oscsAfterUnmute);
+
+      fakeDocument.setVisibility(true);
+      expect(vinylGain.gain.value).toBe(0);
+      const hiddenNodeCount = ctx.totalCreatedNodes();
+      vi.advanceTimersByTime(10000);
+      expect(ctx.totalCreatedNodes()).toBe(hiddenNodeCount);
+
+      fakeDocument.setVisibility(false);
+      expect(vinylGain.gain.value).toBeGreaterThan(0);
+      const oscsAfterVisible = ctx.oscillators.length;
+      ctx.currentTime += 3.16;
+      vi.advanceTimersByTime(3200);
+      expect(ctx.oscillators.length).toBeGreaterThan(oscsAfterVisible);
+
+      engine.playVinylToggle(false);
+      expect(vinylGain.gain.value).toBe(0);
+      const stoppedNodeCount = ctx.totalCreatedNodes();
+      vi.advanceTimersByTime(10000);
+      expect(ctx.totalCreatedNodes()).toBe(stoppedNodeCount);
+
+      engine.dispose();
+    });
+  });
 });

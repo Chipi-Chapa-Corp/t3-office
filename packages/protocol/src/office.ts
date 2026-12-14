@@ -260,6 +260,12 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     text: z.string().min(1).max(4000),
   }),
   z.object({
+    type: z.literal("start_mcp_oauth"),
+    mcpUrl: z.string().min(1).max(512),
+    name: z.string().max(64).optional(),
+    ownerName: z.string().min(1).max(32),
+  }),
+  z.object({
     type: z.literal("register_pairing_link"),
     pairingInput: z.string().min(1),
     name: z.string().max(64).optional(),
@@ -329,6 +335,12 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     score: z.number().int().nonnegative(),
     won: z.boolean(),
     summary: z.string().min(1).max(120),
+  }),
+  z.object({
+    type: z.literal("minigame_event"),
+    furnitureId: z.string().min(1),
+    kind: FurnitureKindSchema,
+    payload: z.record(z.unknown()),
   }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
@@ -427,6 +439,20 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("tts_ready"),
     audioUrl: z.string(),
+  }),
+  z.object({
+    type: z.literal("mcp_oauth_ready"),
+    authorizeUrl: z.string().url(),
+    state: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal("minigame_event"),
+    furnitureId: z.string(),
+    kind: FurnitureKindSchema,
+    actorId: z.string(),
+    actorName: z.string(),
+    payload: z.record(z.unknown()),
+    timestamp: z.number(),
   }),
   z.object({
     type: z.literal("error"),

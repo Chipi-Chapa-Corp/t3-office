@@ -183,6 +183,45 @@ export function buildOfficeColliders(
     }
   }
 
+  const h = layout.hallwayRect;
+  const d = layout.newRoomDoor.rect;
+  const worldScale = 0.054;
+  const portalCenterY = d.y + d.h / 2;
+  const eastDoorSpan = Math.min(2.2 / worldScale, Math.max(0, h.h - 1.0 / worldScale));
+  const eastDoorTop = Math.max(h.y + 0.4 / worldScale, portalCenterY - eastDoorSpan / 2);
+  const eastDoorBottom = Math.min(h.y + h.h - 0.4 / worldScale, portalCenterY + eastDoorSpan / 2);
+  const actualEastSpan = Math.max(0, eastDoorBottom - eastDoorTop);
+  const bridgeD = Math.min(d.h - 0.6 / worldScale, actualEastSpan + 0.36 / worldScale);
+  const openHalf = Math.min(d.h * 0.34, bridgeD / 2 + 0.04 / worldScale);
+  const gateTop = portalCenterY - openHalf;
+  const gateBot = portalCenterY + openHalf;
+
+  if (eastDoorTop > h.y + 2) {
+    boxes.push({ x: h.x + h.w - wallT / 2, y: h.y, w: wallT, h: eastDoorTop - h.y });
+  }
+  if (h.y + h.h > eastDoorBottom + 2) {
+    boxes.push({
+      x: h.x + h.w - wallT / 2,
+      y: eastDoorBottom,
+      w: wallT,
+      h: h.y + h.h - eastDoorBottom,
+    });
+  }
+  if (gateTop > d.y + 2) {
+    boxes.push({ x: d.x - wallT / 2, y: d.y, w: wallT, h: gateTop - d.y });
+  }
+  if (d.y + d.h > gateBot + 2) {
+    boxes.push({ x: d.x - wallT / 2, y: gateBot, w: wallT, h: d.y + d.h - gateBot });
+  }
+  if (d.x > h.x + h.w + 2) {
+    const railW = d.x - (h.x + h.w);
+    boxes.push({ x: h.x + h.w, y: gateTop - wallT / 2, w: railW, h: wallT });
+    boxes.push({ x: h.x + h.w, y: gateBot - wallT / 2, w: railW, h: wallT });
+  }
+  boxes.push({ x: d.x, y: d.y - wallT / 2, w: d.w, h: wallT });
+  boxes.push({ x: d.x, y: d.y + d.h - wallT / 2, w: d.w, h: wallT });
+  boxes.push({ x: d.x + d.w - wallT / 2, y: d.y, w: wallT, h: d.h });
+
   const roomFacingSouth = new Set<string>();
   for (const room of layout.rooms) {
     if (room.doorRect.y < room.rect.y + room.rect.h / 2) {
@@ -414,16 +453,33 @@ export function getWalkableRects(layout: OfficeLayout, pad = 12): Rect[] {
     h: Math.max(16, h.h - pad * 2),
   });
 
+  const worldScale = 0.054;
+  const portalCenterY = d.y + d.h / 2;
+  const eastDoorSpan = Math.min(2.2 / worldScale, Math.max(0, h.h - 1.0 / worldScale));
+  const eastDoorTop = Math.max(h.y + 0.4 / worldScale, portalCenterY - eastDoorSpan / 2);
+  const eastDoorBottom = Math.min(h.y + h.h - 0.4 / worldScale, portalCenterY + eastDoorSpan / 2);
+  const actualEastSpan = Math.max(0, eastDoorBottom - eastDoorTop);
+  const bridgeD = Math.min(d.h - 0.6 / worldScale, actualEastSpan + 0.36 / worldScale);
+  const openHalf = Math.min(d.h * 0.34, bridgeD / 2 + 0.04 / worldScale);
+  const gateTop = Math.max(eastDoorTop, portalCenterY - openHalf);
+  const gateBot = Math.min(eastDoorBottom, portalCenterY + openHalf);
+
   const bridgeX = h.x + h.w - pad;
-  const bridgeRight = d.x + d.w - pad;
-  if (bridgeRight > bridgeX) {
+  const bridgeEndX = d.x + pad;
+  if (bridgeEndX > bridgeX && gateBot - gateTop > 12) {
     rects.push({
       x: bridgeX,
-      y: Math.max(h.y + pad, d.y + 4),
-      w: bridgeRight - bridgeX,
-      h: Math.max(16, Math.min(h.y + h.h - pad, d.y + d.h - 4) - Math.max(h.y + pad, d.y + 4)),
+      y: gateTop + 4,
+      w: bridgeEndX - bridgeX,
+      h: Math.max(12, gateBot - gateTop - 8),
     });
   }
+  rects.push({
+    x: d.x + pad,
+    y: d.y + pad,
+    w: Math.max(16, d.w - pad * 2),
+    h: Math.max(16, d.h - pad * 2),
+  });
 
   for (const room of layout.rooms) {
     const r = room.rect;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Check, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, ExternalLink, Trash2, X } from "lucide-react";
 import type { T3HostSummary } from "@t3-office/protocol";
 
 const DISALLOWED_HOST_WARNING =
@@ -92,7 +92,13 @@ export interface HostModalProps {
   readonly selfId: string | null;
   readonly publicOrigin: string | null;
   readonly hosts: readonly T3HostSummary[];
+  readonly oauthAuthorizeUrl?: string | null;
   readonly onClose: () => void;
+  readonly onStartMcpOAuth: (payload: {
+    mcpUrl: string;
+    name?: string;
+    ownerName: string;
+  }) => void;
   readonly onRegisterPairing: (payload: {
     pairingInput: string;
     name?: string;
@@ -107,16 +113,37 @@ export interface HostModalProps {
   readonly onRemoveHost: (hostId: string) => void;
 }
 
+function isPairingLinkInput(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (/^t3(?:code|nitro):\/\//i.test(trimmed)) return true;
+  if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) return true;
+  try {
+    const u = new URL(trimmed);
+    const hashParams = new URLSearchParams(u.hash.startsWith("#") ? u.hash.slice(1) : u.hash);
+    return Boolean(
+      hashParams.get("token") ||
+        hashParams.get("code") ||
+        u.searchParams.get("token") ||
+        u.searchParams.get("code"),
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function HostModal({
   defaultOwner,
   hosts,
+  oauthAuthorizeUrl,
   onClose,
+  onStartMcpOAuth,
   onRegisterPairing,
   onRegisterDirect,
   onRemoveHost,
 }: HostModalProps) {
   const [pairingInput, setPairingInput] = useState("");
   const [showManual, setShowManual] = useState(false);
+  const [oauthPending, setOauthPending] = useState(false);
   const [name, setName] = useState("");
   const [baseUrl, setBaseUrl] = useState("https://my-pc.ts.net");
   const [token, setToken] = useState("");
@@ -139,12 +166,21 @@ export function HostModal({
   const submitQuick = (e: React.FormEvent) => {
     e.preventDefault();
     if (!trimmedPair || pairingDisallowed) return;
-    onRegisterPairing({
-      pairingInput: trimmedPair,
+    if (isPairingLinkInput(trimmedPair)) {
+      onRegisterPairing({
+        pairingInput: trimmedPair,
+        name: name.trim() || undefined,
+        ownerName: ownerArg,
+      });
+      onClose();
+      return;
+    }
+    setOauthPending(true);
+    onStartMcpOAuth({
+      mcpUrl: trimmedPair,
       name: name.trim() || undefined,
       ownerName: ownerArg,
     });
-    onClose();
   };
 
   const submitDirect = (e: React.FormEvent) => {
@@ -179,13 +215,15 @@ export function HostModal({
                 <span className="connect-step-line" />
               </div>
               <div className="connect-step-body">
-                <div className="connect-step-title">Copy pairing link in T3 Code</div>
+                <div className="connect-step-title">Copy MCP URL in T3 Code</div>
                 <div className="connect-crumbs">
                   <span>Settings</span>
                   <span className="connect-crumb-sep">›</span>
                   <span>Sharing &amp; access</span>
                   <span className="connect-crumb-sep">›</span>
-                  <span>T3 Connect / Pair device</span>
+                  <span>T3 Connect</span>
+                  <span className="connect-crumb-sep">›</span>
+                  <span>MCP URL</span>
                 </div>
               </div>
             </div>
@@ -196,15 +234,18 @@ export function HostModal({
               </div>
               <div className="connect-step-body">
                 <label htmlFor="host-pairing-input" className="connect-step-title">
-                  Paste T3 Connect or Tailscale (*.ts.net) link
+                  Paste MCP URL or Tailscale pairing link
                 </label>
                 <div className="connect-input-row">
                   <input
                     id="host-pairing-input"
                     className={`input ${pairingDisallowed ? "is-invalid" : ""}`}
                     value={pairingInput}
-                    onChange={(e) => setPairingInput(e.target.value)}
-                    placeholder="https://...#token=..."
+                    onChange={(e) => {
+                      setPairingInput(e.target.value);
+                      setOauthPending(false);
+                    }}
+                    placeholder="https://...t3coderelay.com/mcp"
                     autoFocus
                   />
                   <button
@@ -212,9 +253,21 @@ export function HostModal({
                     className="btn primary"
                     disabled={!trimmedPair || pairingDisallowed}
                   >
-                    Connect
+                    {oauthPending ? "Approve…" : "Connect"}
                   </button>
                 </div>
+                {oauthAuthorizeUrl && (
+                  <a
+                    href={oauthAuthorizeUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="connect-alt-link"
+                    style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 8 }}
+                  >
+                    <ExternalLink size={15} />
+                    <span>Open T3 approval page</span>
+                  </a>
+                )}
                 {pairingDisallowed && (
                   <div className="host-url-warning" role="alert">
                     <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />

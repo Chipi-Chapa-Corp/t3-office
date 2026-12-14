@@ -18,9 +18,12 @@ import {
   type T3ThreadSummary,
 } from "@t3-office/protocol";
 import {
+  exchangeMcpOAuthCode,
   isPrivateOrLocalHostname,
   parsePairingLink,
   resolveT3Credentials,
+  startMcpOAuthAuthorization,
+  type PendingMcpOAuthFlow,
 } from "@t3-office/t3-bridge";
 import { STANDALONE_CONNECTOR_SCRIPT } from "./connectorScript.ts";
 import { HostRegistry } from "./hostRegistry.ts";
@@ -664,6 +667,79 @@ export async function startOfficeServer(
       }
     }
 
+    if (url.pathname === "/api/t3-oauth/callback" && req.method === "GET") {
+      const renderOAuthPage = (ok: boolean, title: string, detail: string) => {
+        const safeTitle = title.replace(/[<>&"]/g, "");
+        const safeDetail = detail.replace(/[<>&"]/g, "");
+        res.writeHead(ok ? 200 : 400, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+        });
+        res.end(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>${safeTitle}</title>
+<style>
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:#0b0d12; color:#f3f4f6; font-family:system-ui,-apple-system,sans-serif; }
+  .card { max-width:420px; padding:28px 32px; border-radius:18px; background:rgba(20,23,32,0.92); border:1px solid rgba(255,255,255,0.1); text-align:center; }
+  h1 { margin:0 0 10px; font-size:20px; font-weight:600; }
+  p { margin:0; font-size:16px; color:#9ca3af; line-height:1.45; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>${safeTitle}</h1>
+    <p>${safeDetail}</p>
+  </div>
+  <script>
+    try { if (window.opener) { window.opener.postMessage({ type: "t3_oauth_result", ok: ${ok ? "true" : "false"} }, "*"); } } catch {}
+    ${ok ? "setTimeout(function () { window.close(); }, 650);" : ""}
+  </script>
+</body>
+</html>`);
+      };
+
+      const errParam = url.searchParams.get("error");
+      if (errParam) {
+        renderOAuthPage(false, "Authorization cancelled", errParam);
+        return;
+      }
+      const state = url.searchParams.get("state") ?? "";
+      const code = url.searchParams.get("code") ?? "";
+      const entry = pendingMcpOAuth.get(state);
+      pendingMcpOAuth.delete(state);
+      if (!entry || !code || Date.now() - entry.createdAt > 10 * 60_000) {
+        renderOAuthPage(false, "Link expired", "Start connecting again from T3 Office.");
+        return;
+      }
+      try {
+        const creds = await exchangeMcpOAuthCode({ flow: entry.flow, code });
+        const label =
+          entry.customName && entry.customName.trim().length > 0
+            ? entry.customName.trim()
+            : (creds.suggestedName ?? `${entry.ownerName}'s T3`);
+        const hostId = hosts.registerDirectHost({
+          name: label,
+          baseUrl: creds.baseUrl,
+          token: creds.accessToken,
+          mcpToken: creds.mcpToken,
+          ownerName: entry.ownerName,
+          ownerUserId: entry.ownerUserId,
+        });
+        await hosts.refreshHost(hostId);
+        renderOAuthPage(true, "T3 Code connected", `${label} is now live in T3 Office. You can close this tab.`);
+      } catch (err) {
+        renderOAuthPage(
+          false,
+          "Connection failed",
+          err instanceof Error ? err.message : "Failed to complete T3 OAuth",
+        );
+      }
+      return;
+    }
+
     if (url.pathname === "/api/health") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(
@@ -797,7 +873,19 @@ export async function startOfficeServer(
   const socketsByAvatarId = new Map<string, Set<string>>();
   const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const disconnectGraceMs = options.disconnectCleanupGraceMs ?? 0;
+  let actualBoundPort = options.port;
   const publicOrigin = process.env.DISCORD_REDIRECT_URI?.trim() || null;
+  const pendingMcpOAuth = new Map<
+    string,
+    {
+      readonly flow: PendingMcpOAuthFlow;
+      readonly ownerName: string;
+      readonly ownerUserId: string;
+      readonly customName?: string;
+      readonly createdAt: number;
+    }
+  >();
+  const socketOriginById = new Map<string, string>();
 
   const evacuateClosingRoom = (
     closingRoom: ReturnType<OfficeState["getLayout"]>["rooms"][number],
@@ -886,10 +974,19 @@ export async function startOfficeServer(
   }, 15_000);
   heartbeatTimer.unref?.();
 
-  roomWss.on("connection", (ws) => {
+  roomWss.on("connection", (ws, req) => {
     const socketId = `sock-${crypto.randomBytes(4).toString("hex")}`;
     clients.set(socketId, ws);
     socketAlive.set(socketId, true);
+    const fwdProto =
+      typeof req?.headers["x-forwarded-proto"] === "string"
+        ? req.headers["x-forwarded-proto"].split(",")[0]!.trim()
+        : null;
+    const hostHeader = typeof req?.headers.host === "string" ? req.headers.host : null;
+    if (hostHeader) {
+      const proto = fwdProto ?? (hostHeader.includes("ts.net") ? "https" : "http");
+      socketOriginById.set(socketId, `${proto}://${hostHeader}`);
+    }
     let boundAvatarId: string | null = null;
 
     ws.on("pong", () => {
@@ -951,6 +1048,7 @@ export async function startOfficeServer(
       voiceRouter.abortSession(socketId);
       clients.delete(socketId);
       socketAlive.delete(socketId);
+      socketOriginById.delete(socketId);
       if (boundAvatarId) {
         const leavingId = boundAvatarId;
         const set = socketsByAvatarId.get(leavingId);
@@ -1439,6 +1537,50 @@ export async function startOfficeServer(
       return;
     }
 
+    if (msg.type === "start_mcp_oauth") {
+      try {
+        const parsedTarget = new URL(msg.mcpUrl.trim());
+        if (!allowPrivateHosts && isPrivateOrLocalHostname(parsedTarget.hostname)) {
+          sendTo(ws, { type: "error", message: PRIVATE_HOST_REJECTED_ERROR });
+          return;
+        }
+        const callbackBase = (
+          publicOrigin
+            ? new URL(publicOrigin).origin
+            : (socketOriginById.get(socketId) ?? `http://127.0.0.1:${actualBoundPort}`)
+        ).replace(/\/+$/, "");
+        const redirectUri = `${callbackBase}/api/t3-oauth/callback`;
+        const flow = await startMcpOAuthAuthorization({
+          mcpUrl: msg.mcpUrl,
+          redirectUri,
+          clientLabel: `T3 Office (${msg.ownerName})`,
+        });
+        for (const [k, v] of pendingMcpOAuth) {
+          if (Date.now() - v.createdAt > 10 * 60_000) {
+            pendingMcpOAuth.delete(k);
+          }
+        }
+        pendingMcpOAuth.set(flow.state, {
+          flow,
+          ownerName: msg.ownerName,
+          ownerUserId: avatarId,
+          customName: msg.name,
+          createdAt: Date.now(),
+        });
+        sendTo(ws, {
+          type: "mcp_oauth_ready",
+          authorizeUrl: flow.authorizeUrl,
+          state: flow.state,
+        });
+      } catch (err) {
+        sendTo(ws, {
+          type: "error",
+          message: err instanceof Error ? err.message : "Failed to start T3 Connect authorization",
+        });
+      }
+      return;
+    }
+
     if (msg.type === "register_pairing_link") {
       try {
         const parsed = parsePairingLink(msg.pairingInput);
@@ -1905,6 +2047,22 @@ export async function startOfficeServer(
         label,
         timestamp: Date.now(),
       });
+      return;
+    }
+
+    if (msg.type === "minigame_event") {
+      const item = hosts.getFurnitureById(msg.furnitureId);
+      if (!item) return;
+      const actor = office.getAvatar(avatarId);
+      broadcast({
+        type: "minigame_event",
+        furnitureId: item.id,
+        kind: msg.kind,
+        actorId: avatarId,
+        actorName: actor?.name ?? "Guest",
+        payload: msg.payload,
+        timestamp: Date.now(),
+      });
     }
   }
 
@@ -1913,8 +2071,10 @@ export async function startOfficeServer(
     server.listen(options.port, options.host ?? "0.0.0.0", () => {
       const addr = server.address();
       if (typeof addr === "object" && addr) {
+        actualBoundPort = addr.port;
         resolve(addr.port);
       } else {
+        actualBoundPort = options.port;
         resolve(options.port);
       }
     });

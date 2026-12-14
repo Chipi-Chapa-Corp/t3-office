@@ -291,7 +291,7 @@ interface ActiveFurnitureFx {
 const SLOT_SYMBOLS = ["🍒", "🍋", "🔔", "⭐", "💎", "7️⃣"] as const;
 const SHADOW_BOUND = 23;
 const SHADOW_MAP_SIZE = 1536;
-const SCENE_POINT_LIGHT_COUNT = 6;
+const SCENE_POINT_LIGHT_COUNT = 16;
 const PLAYER_COLLISION_RADIUS = 9;
 const PLAYER_SHADOW_GEO = new THREE.PlaneGeometry(1.18, 1.18);
 const PLAYER_PTT_RING_GEO = new THREE.RingGeometry(0.56, 0.68, 24);
@@ -3049,8 +3049,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const dx = x - camX;
       const dz = z - camZ;
       const distSq = dx * dx + dz * dz;
-      const maxRange = distance + 24;
-      if (distSq > maxRange * maxRange) return;
+      const maxRange = distance + 28;
+      if (distSq >= maxRange * maxRange) return;
+      const dist = Math.sqrt(distSq);
+      const fadeStart = maxRange * 0.72;
+      const horizonFade =
+        dist <= fadeStart ? 1 : Math.max(0, 1 - (dist - fadeStart) / Math.max(0.01, maxRange - fadeStart));
+      const smoothIntensity = intensity * horizonFade * horizonFade;
+      if (smoothIntensity <= 0.02) return;
+      const score = smoothIntensity / (1 + distSq * 0.014);
       if (lightCandidateCount >= lightCandidates.length) {
         lightCandidates.push({
           x,
@@ -3059,8 +3066,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           color,
           distance,
           decay,
-          intensity,
-          score: intensity / (1 + distSq * 0.014),
+          intensity: smoothIntensity,
+          score,
         });
         lightCandidateCount += 1;
         return;
@@ -3072,8 +3079,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       slot.color = color;
       slot.distance = distance;
       slot.decay = decay;
-      slot.intensity = intensity;
-      slot.score = intensity / (1 + distSq * 0.014);
+      slot.intensity = smoothIntensity;
+      slot.score = score;
       lightCandidateCount += 1;
     };
 
@@ -4383,8 +4390,23 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           lightCandidates[slot] = lightCandidates[bestIdx]!;
           lightCandidates[bestIdx] = tmp;
         }
+      }
+      let cutoffScore = 0;
+      if (lightCandidateCount > poolLights.length) {
+        for (let j = poolLights.length; j < lightCandidateCount; j += 1) {
+          if (lightCandidates[j]!.score > cutoffScore) {
+            cutoffScore = lightCandidates[j]!.score;
+          }
+        }
+      }
+      for (let slot = 0; slot < pickCount; slot += 1) {
         const cand = lightCandidates[slot]!;
         const pt = poolLights[slot]!;
+        let boundaryFade = 1;
+        if (cutoffScore > 0 && cand.score < cutoffScore * 1.45) {
+          const u = Math.max(0, Math.min(1, (cand.score - cutoffScore) / (cutoffScore * 0.45)));
+          boundaryFade = u * u * (3 - 2 * u);
+        }
         if (pt.position.x !== cand.x || pt.position.y !== cand.y || pt.position.z !== cand.z) {
           pt.position.set(cand.x, cand.y, cand.z);
           pt.updateMatrixWorld();
@@ -4392,7 +4414,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         pt.color.setHex(cand.color);
         pt.distance = cand.distance;
         pt.decay = cand.decay;
-        pt.intensity = cand.intensity;
+        pt.intensity = cand.intensity * boundaryFade;
       }
       for (let slot = pickCount; slot < poolLights.length; slot += 1) {
         poolLights[slot]!.intensity = 0;

@@ -16,6 +16,105 @@ const KEY_SAMPLE_PATHS: readonly string[] = [
 ];
 const USER_TYPE_NOTES: readonly number[] = [440, 494, 523, 587, 659];
 const USER_TYPE_MIN_GAP_SECONDS = 0.028;
+const VINYL_BPM = 76;
+const VINYL_BEAT_SECONDS = 60 / VINYL_BPM;
+const VINYL_BAR_SECONDS = VINYL_BEAT_SECONDS * 4;
+const VINYL_SWING_SECONDS = VINYL_BEAT_SECONDS * 0.07;
+
+interface VinylMelodyNote {
+  readonly beatOffset: number;
+  readonly freq: number;
+  readonly duration: number;
+}
+
+interface VinylBarSpec {
+  readonly chord: readonly [number, number, number, number];
+  readonly bassRoot: number;
+  readonly bassFifth: number;
+  readonly melody: readonly VinylMelodyNote[];
+}
+
+const VINYL_PROGRESSION: readonly VinylBarSpec[] = [
+  {
+    chord: [220.0, 261.63, 329.63, 392.0],
+    bassRoot: 87.31,
+    bassFifth: 130.81,
+    melody: [
+      { beatOffset: 1.5, freq: 440.0, duration: 0.72 },
+      { beatOffset: 2.5, freq: 392.0, duration: 0.64 },
+      { beatOffset: 3.25, freq: 329.63, duration: 0.78 },
+    ],
+  },
+  {
+    chord: [196.0, 246.94, 293.66, 392.0],
+    bassRoot: 82.41,
+    bassFifth: 123.47,
+    melody: [
+      { beatOffset: 1.75, freq: 493.88, duration: 0.78 },
+      { beatOffset: 3.0, freq: 392.0, duration: 0.84 },
+    ],
+  },
+  {
+    chord: [174.61, 220.0, 261.63, 329.63],
+    bassRoot: 73.42,
+    bassFifth: 110.0,
+    melody: [
+      { beatOffset: 1.5, freq: 440.0, duration: 0.66 },
+      { beatOffset: 2.5, freq: 523.25, duration: 0.72 },
+      { beatOffset: 3.5, freq: 659.25, duration: 0.78 },
+    ],
+  },
+  {
+    chord: [164.81, 196.0, 246.94, 293.66],
+    bassRoot: 130.81,
+    bassFifth: 98.0,
+    melody: [
+      { beatOffset: 1.0, freq: 587.33, duration: 0.76 },
+      { beatOffset: 2.25, freq: 523.25, duration: 0.72 },
+      { beatOffset: 3.5, freq: 392.0, duration: 0.76 },
+    ],
+  },
+  {
+    chord: [196.0, 246.94, 261.63, 329.63],
+    bassRoot: 110.0,
+    bassFifth: 82.41,
+    melody: [
+      { beatOffset: 1.5, freq: 659.25, duration: 0.78 },
+      { beatOffset: 2.75, freq: 523.25, duration: 0.68 },
+      { beatOffset: 3.5, freq: 493.88, duration: 0.74 },
+    ],
+  },
+  {
+    chord: [185.0, 220.0, 261.63, 329.63],
+    bassRoot: 146.83,
+    bassFifth: 110.0,
+    melody: [
+      { beatOffset: 1.25, freq: 440.0, duration: 0.72 },
+      { beatOffset: 2.5, freq: 523.25, duration: 0.72 },
+      { beatOffset: 3.5, freq: 587.33, duration: 0.76 },
+    ],
+  },
+  {
+    chord: [174.61, 220.0, 233.08, 293.66],
+    bassRoot: 98.0,
+    bassFifth: 146.83,
+    melody: [
+      { beatOffset: 1.5, freq: 587.33, duration: 0.72 },
+      { beatOffset: 2.5, freq: 523.25, duration: 0.64 },
+      { beatOffset: 3.25, freq: 466.16, duration: 0.78 },
+    ],
+  },
+  {
+    chord: [164.81, 220.0, 233.08, 293.66],
+    bassRoot: 130.81,
+    bassFifth: 98.0,
+    melody: [
+      { beatOffset: 1.0, freq: 440.0, duration: 0.76 },
+      { beatOffset: 2.25, freq: 392.0, duration: 0.74 },
+      { beatOffset: 3.5, freq: 329.63, duration: 0.72 },
+    ],
+  },
+];
 
 interface RampPoint {
   readonly value: number;
@@ -84,6 +183,11 @@ export class OfficeSoundEngine {
   #vinylSource: AudioBufferSourceNode | null = null;
   #vinylGain: GainNode | null = null;
   #vinylFilter: BiquadFilterNode | null = null;
+  #vinylCrackleGain: GainNode | null = null;
+  #vinylMusicGain: GainNode | null = null;
+  #vinylMusicTimer: number | null = null;
+  #vinylBarIndex = 0;
+  #vinylNextBarTime = 0;
   #vinylPlaying = false;
   #rainSource: AudioBufferSourceNode | null = null;
   #rainGain: GainNode | null = null;
@@ -308,14 +412,14 @@ export class OfficeSoundEngine {
 
     const vinylFilter = ctx.createBiquadFilter();
     vinylFilter.type = "bandpass";
-    vinylFilter.frequency.value = 1050;
-    vinylFilter.Q.value = 0.85;
+    vinylFilter.frequency.value = 1100;
+    vinylFilter.Q.value = 1.1;
 
     const vinylGain = ctx.createGain();
     vinylGain.gain.value = 0;
 
     vinylFilter.connect(vinylGain);
-    vinylGain.connect(masterGain);
+    this.#routeOutput(vinylGain, true);
 
     this.#vinylFilter = vinylFilter;
     this.#vinylGain = vinylGain;
@@ -877,27 +981,419 @@ export class OfficeSoundEngine {
     }, 450);
   }
 
-  #ensureVinylSource(): void {
-    if (!this.#ctx || !this.#noiseBuffer || !this.#vinylFilter || !this.#vinylGain) return;
+  #clearVinylMusicTimer(): void {
+    if (this.#vinylMusicTimer !== null) {
+      window.clearTimeout(this.#vinylMusicTimer);
+      this.#vinylMusicTimer = null;
+    }
+  }
+
+  #playSustainedTone(
+    spec: ToneSpec,
+    sustainRatio: number,
+    sustainFraction: number,
+  ): OscillatorNode {
+    const osc = spec.ctx.createOscillator();
+    osc.type = spec.type;
+    osc.frequency.setValueAtTime(spec.freqStart, spec.start);
+    if (spec.freqMid !== undefined) {
+      osc.frequency.exponentialRampToValueAtTime(
+        spec.freqMid.value,
+        spec.start + spec.freqMid.timeOffset,
+      );
+    }
+    if (spec.freqEnd !== undefined) {
+      osc.frequency.exponentialRampToValueAtTime(spec.freqEnd, spec.start + spec.duration);
+    }
+
+    const attack = Math.min(spec.attack, spec.duration * 0.25);
+    const holdEnd = Math.max(attack + 0.01, Math.min(spec.duration * sustainFraction, spec.duration - 0.02));
+    const sustainLevel = Math.max(0.0002, spec.peak * sustainRatio);
+    const floor = Math.max(0.0001, spec.peak * 0.004);
+    const gain = spec.ctx.createGain();
+    gain.gain.setValueAtTime(0, spec.start);
+    gain.gain.linearRampToValueAtTime(spec.peak, spec.start + attack);
+    gain.gain.exponentialRampToValueAtTime(sustainLevel, spec.start + holdEnd);
+    gain.gain.exponentialRampToValueAtTime(floor, spec.start + spec.duration);
+
+    osc.connect(gain);
+    if (spec.target !== undefined) {
+      gain.connect(spec.target);
+    } else {
+      this.#routeOutput(gain, spec.reverb);
+    }
+    osc.start(spec.start);
+    osc.stop(spec.start + spec.duration + 0.004);
+    return osc;
+  }
+
+  #scheduleVinylRhodesChord(
+    ctx: AudioContext,
+    rhodesBus: BiquadFilterNode,
+    chord: readonly [number, number, number, number],
+    start: number,
+    duration: number,
+    velocity: number,
+    strumStep: number,
+  ): void {
+    for (let i = 0; i < chord.length; i += 1) {
+      const freq = chord[i];
+      if (freq === undefined) continue;
+      const noteStart = start + i * strumStep;
+      const noteDuration = Math.max(0.24, duration - i * 0.022);
+      this.#playSustainedTone(
+        {
+          ctx,
+          type: "sine",
+          start: noteStart,
+          duration: noteDuration,
+          freqStart: freq * 1.0018,
+          freqMid: { value: freq * 0.9985, timeOffset: noteDuration * 0.48 },
+          freqEnd: freq * 1.0008,
+          peak: 0.036 * velocity,
+          attack: 0.032,
+          reverb: false,
+          target: rhodesBus,
+        },
+        0.58,
+        0.65,
+      );
+      this.#playSustainedTone(
+        {
+          ctx,
+          type: "triangle",
+          start: noteStart,
+          duration: noteDuration * 0.92,
+          freqStart: freq * 0.9977,
+          freqEnd: freq * 0.9992,
+          peak: 0.013 * velocity,
+          attack: 0.038,
+          reverb: false,
+          target: rhodesBus,
+        },
+        0.52,
+        0.62,
+      );
+      this.#playTone({
+        ctx,
+        type: "sine",
+        start: noteStart,
+        duration: 0.13,
+        freqStart: freq * 2,
+        peak: 0.011 * velocity,
+        attack: 0.004,
+        reverb: false,
+        target: rhodesBus,
+      });
+    }
+  }
+
+  #scheduleVinylBassNote(
+    ctx: AudioContext,
+    bassBus: BiquadFilterNode,
+    freq: number,
+    start: number,
+    duration: number,
+    velocity: number,
+  ): void {
+    this.#playSustainedTone(
+      {
+        ctx,
+        type: "sine",
+        start,
+        duration,
+        freqStart: freq * 1.001,
+        freqEnd: freq * 0.999,
+        peak: 0.068 * velocity,
+        attack: 0.028,
+        reverb: false,
+        target: bassBus,
+      },
+      0.56,
+      0.62,
+    );
+    this.#playSustainedTone(
+      {
+        ctx,
+        type: "triangle",
+        start,
+        duration: duration * 0.72,
+        freqStart: freq,
+        peak: 0.024 * velocity,
+        attack: 0.018,
+        reverb: false,
+        target: bassBus,
+      },
+      0.45,
+      0.55,
+    );
+  }
+
+  #scheduleVinylBar(
+    ctx: AudioContext,
+    musicGain: GainNode,
+    barIndex: number,
+    barStart: number,
+  ): void {
+    const bar = VINYL_PROGRESSION[barIndex % VINYL_PROGRESSION.length];
+    if (!bar || !this.#whiteNoiseBuffer) return;
+
+    const rhodesBus = ctx.createBiquadFilter();
+    rhodesBus.type = "lowpass";
+    rhodesBus.frequency.setValueAtTime(1800, barStart);
+    rhodesBus.frequency.exponentialRampToValueAtTime(1320, barStart + VINYL_BAR_SECONDS * 0.62);
+    rhodesBus.frequency.exponentialRampToValueAtTime(1680, barStart + VINYL_BAR_SECONDS * 0.72);
+    rhodesBus.frequency.exponentialRampToValueAtTime(1240, barStart + VINYL_BAR_SECONDS);
+    rhodesBus.Q.setValueAtTime(0.75, barStart);
+    rhodesBus.connect(musicGain);
+
+    const bassBus = ctx.createBiquadFilter();
+    bassBus.type = "lowpass";
+    bassBus.frequency.setValueAtTime(320, barStart);
+    bassBus.Q.setValueAtTime(0.7, barStart);
+    bassBus.connect(musicGain);
+
+    const beatThreeAnd = barStart + VINYL_BEAT_SECONDS * 2.5 + VINYL_SWING_SECONDS;
+
+    this.#scheduleVinylRhodesChord(
+      ctx,
+      rhodesBus,
+      bar.chord,
+      barStart,
+      VINYL_BEAT_SECONDS * 2.45,
+      1,
+      0.018,
+    );
+    this.#scheduleVinylRhodesChord(
+      ctx,
+      rhodesBus,
+      bar.chord,
+      beatThreeAnd,
+      VINYL_BEAT_SECONDS * 1.35,
+      0.58,
+      0.015,
+    );
+
+    this.#scheduleVinylBassNote(ctx, bassBus, bar.bassRoot, barStart, VINYL_BEAT_SECONDS * 2.2, 1);
+    this.#scheduleVinylBassNote(
+      ctx,
+      bassBus,
+      bar.bassFifth,
+      beatThreeAnd,
+      VINYL_BEAT_SECONDS * 1.25,
+      0.78,
+    );
+
+    for (const note of bar.melody) {
+      const swing = Math.abs((note.beatOffset % 1) - 0.5) < 0.01 ? VINYL_SWING_SECONDS : 0;
+      const noteStart = barStart + note.beatOffset * VINYL_BEAT_SECONDS + swing;
+      this.#playSustainedTone(
+        {
+          ctx,
+          type: "sine",
+          start: noteStart,
+          duration: note.duration,
+          freqStart: note.freq * 1.0015,
+          freqMid: { value: note.freq * 0.9988, timeOffset: note.duration * 0.5 },
+          freqEnd: note.freq * 1.0005,
+          peak: 0.026,
+          attack: 0.016,
+          reverb: false,
+          target: rhodesBus,
+        },
+        0.5,
+        0.58,
+      );
+      this.#playTone({
+        ctx,
+        type: "triangle",
+        start: noteStart,
+        duration: 0.09,
+        freqStart: note.freq * 2,
+        peak: 0.007,
+        attack: 0.003,
+        reverb: false,
+        target: rhodesBus,
+      });
+    }
+
+    const kickHits: ReadonlyArray<{ readonly offset: number; readonly peak: number }> =
+      barIndex % 2 === 1
+        ? [
+            { offset: 0, peak: 0.055 },
+            { offset: VINYL_BEAT_SECONDS * 1.5 + VINYL_SWING_SECONDS, peak: 0.028 },
+            { offset: VINYL_BEAT_SECONDS * 2, peak: 0.044 },
+          ]
+        : [
+            { offset: 0, peak: 0.055 },
+            { offset: VINYL_BEAT_SECONDS * 2, peak: 0.044 },
+          ];
+    for (const kick of kickHits) {
+      this.#playTone({
+        ctx,
+        type: "sine",
+        start: barStart + kick.offset,
+        duration: 0.14,
+        freqStart: 108,
+        freqEnd: 44,
+        peak: kick.peak,
+        attack: 0.003,
+        reverb: false,
+        target: bassBus,
+      });
+    }
+
+    const snareBeats = [1, 3];
+    for (const beat of snareBeats) {
+      const snareStart = barStart + beat * VINYL_BEAT_SECONDS;
+      this.#playFilteredNoise({
+        ctx,
+        buffer: this.#whiteNoiseBuffer,
+        filterType: "bandpass",
+        start: snareStart,
+        duration: 0.085,
+        freqStart: 1650,
+        q: 1.3,
+        peak: 0.014,
+        attack: 0.004,
+        reverb: false,
+        target: musicGain,
+      });
+      this.#playTone({
+        ctx,
+        type: "triangle",
+        start: snareStart,
+        duration: 0.032,
+        freqStart: 260,
+        freqEnd: 165,
+        peak: 0.011,
+        attack: 0.0015,
+        reverb: false,
+        target: musicGain,
+      });
+    }
+
+    for (let step = 0; step < 8; step += 1) {
+      const isOffbeat = step % 2 === 1;
+      const hatStart =
+        barStart + step * VINYL_BEAT_SECONDS * 0.5 + (isOffbeat ? VINYL_SWING_SECONDS : 0);
+      this.#playFilteredNoise({
+        ctx,
+        buffer: this.#whiteNoiseBuffer,
+        filterType: "bandpass",
+        start: hatStart,
+        duration: 0.028,
+        freqStart: isOffbeat ? 5100 : 4600,
+        q: 2.2,
+        peak: isOffbeat ? 0.0042 : 0.0065,
+        attack: 0.003,
+        reverb: false,
+        target: musicGain,
+      });
+    }
+
+    const popOffsets = [0.42 + Math.random() * 0.75, 1.9 + Math.random() * 0.9];
+    for (const popOffset of popOffsets) {
+      this.#playFilteredNoise({
+        ctx,
+        buffer: this.#whiteNoiseBuffer,
+        filterType: "bandpass",
+        start: barStart + popOffset,
+        duration: 0.0045,
+        freqStart: 1500 + Math.random() * 700,
+        q: 2.4,
+        peak: 0.0038,
+        attack: 0.0005,
+        reverb: false,
+        target: musicGain,
+      });
+    }
+  }
+
+  #pumpVinylMusic(): void {
+    this.#clearVinylMusicTimer();
+    const ctx = this.#ctx;
+    const musicGain = this.#vinylMusicGain;
+    if (
+      !ctx ||
+      !musicGain ||
+      !this.#vinylPlaying ||
+      this.#muted ||
+      document.hidden ||
+      ctx.state === "closed"
+    ) {
+      return;
+    }
+
+    const barStart = Math.max(ctx.currentTime + 0.04, this.#vinylNextBarTime);
+    this.#scheduleVinylBar(ctx, musicGain, this.#vinylBarIndex, barStart);
+    this.#vinylBarIndex = (this.#vinylBarIndex + 1) % VINYL_PROGRESSION.length;
+    this.#vinylNextBarTime = barStart + VINYL_BAR_SECONDS;
+
+    const remainingSeconds = this.#vinylNextBarTime - ctx.currentTime - 0.25;
+    const delayMs = Math.max(
+      100,
+      Math.min(Math.round(VINYL_BAR_SECONDS * 1000), Math.round(remainingSeconds * 1000)),
+    );
+    this.#vinylMusicTimer = window.setTimeout(() => {
+      this.#vinylMusicTimer = null;
+      this.#pumpVinylMusic();
+    }, delayMs);
+  }
+
+  #ensureVinylSource(initialDelay = 0.04): void {
+    if (
+      !this.#ctx ||
+      !this.#noiseBuffer ||
+      !this.#whiteNoiseBuffer ||
+      !this.#vinylFilter ||
+      !this.#vinylGain
+    ) {
+      return;
+    }
     if (this.#muted || document.hidden || this.#ctx.state === "closed") return;
     if (this.#vinylSource) return;
     const now = this.#ctx.currentTime;
+    if (!this.#vinylCrackleGain) {
+      const crackleGain = this.#ctx.createGain();
+      crackleGain.gain.setValueAtTime(0.0024, now);
+      crackleGain.connect(this.#vinylFilter);
+      this.#vinylCrackleGain = crackleGain;
+    }
     const src = this.#ctx.createBufferSource();
     src.buffer = this.#noiseBuffer;
     src.loop = true;
-    src.connect(this.#vinylFilter);
+    src.connect(this.#vinylCrackleGain);
     src.start(now, Math.random() * 4);
+    this.#vinylSource = src;
+
+    const musicGain = this.#ctx.createGain();
+    musicGain.gain.setValueAtTime(1, now);
+    musicGain.connect(this.#vinylGain);
+    this.#vinylMusicGain = musicGain;
+
     this.#vinylGain.gain.cancelScheduledValues(now);
     this.#vinylGain.gain.setValueAtTime(0, now);
-    this.#vinylGain.gain.setTargetAtTime(0.0075, now, 0.22);
-    this.#vinylSource = src;
+    this.#vinylGain.gain.setTargetAtTime(1, now, 0.22);
+
+    this.#vinylNextBarTime = now + initialDelay;
+    this.#pumpVinylMusic();
   }
 
   #stopVinylSourceImmediately(): void {
-    if (this.#vinylGain && this.#ctx) {
-      this.#vinylGain.gain.cancelScheduledValues(this.#ctx.currentTime);
-      this.#vinylGain.gain.setValueAtTime(0, this.#ctx.currentTime);
+    this.#clearVinylMusicTimer();
+    if (this.#ctx) {
+      const now = this.#ctx.currentTime;
+      if (this.#vinylGain) {
+        this.#vinylGain.gain.cancelScheduledValues(now);
+        this.#vinylGain.gain.setValueAtTime(0, now);
+      }
+      if (this.#vinylMusicGain) {
+        this.#vinylMusicGain.gain.cancelScheduledValues(now);
+        this.#vinylMusicGain.gain.setValueAtTime(0, now);
+      }
     }
+    this.#vinylMusicGain = null;
     if (this.#vinylSource) {
       try {
         this.#vinylSource.stop();
@@ -2732,6 +3228,8 @@ export class OfficeSoundEngine {
   playVinylToggle(playing: boolean): void {
     if (!playing) {
       this.#vinylPlaying = false;
+    this.#vinylBarIndex = 0;
+    this.#vinylNextBarTime = 0;
       this.#stopVinylSourceImmediately();
       const ctx = this.#activeContext();
       if (!ctx || !this.#whiteNoiseBuffer) return;
@@ -2779,8 +3277,9 @@ export class OfficeSoundEngine {
     const now = ctx.currentTime;
 
     this.#vinylPlaying = true;
+    this.#vinylBarIndex = 0;
     this.#stopVinylSourceImmediately();
-    this.#ensureVinylSource();
+    this.#ensureVinylSource(0.12);
 
     this.#playTone({
       ctx,
@@ -2806,54 +3305,19 @@ export class OfficeSoundEngine {
       reverb: true,
     });
 
-    const popOffsets = [0.028, 0.095, 0.21, 0.36];
+    const popOffsets = [0.028, 0.085];
     for (const offset of popOffsets) {
       this.#playFilteredNoise({
         ctx,
         buffer: this.#whiteNoiseBuffer,
         filterType: "bandpass",
         start: now + offset,
-        duration: 0.0055,
-        freqStart: 1950 + Math.random() * 1100,
+        duration: 0.005,
+        freqStart: 1850 + Math.random() * 900,
         q: 2.8,
-        peak: 0.016,
+        peak: 0.012,
         attack: 0.0005,
         reverb: true,
-      });
-    }
-
-    const rhodesBus = this.#createLowpassBus(ctx, now + 0.05, 1150, 0.9, true);
-    rhodesBus.frequency.exponentialRampToValueAtTime(1620, now + 0.26);
-    rhodesBus.frequency.exponentialRampToValueAtTime(920, now + 0.92);
-
-    const chord = [174.61, 220, 261.63, 329.63, 392];
-    for (let i = 0; i < chord.length; i += 1) {
-      const freq = chord[i];
-      if (freq === undefined) continue;
-      const start = now + 0.055 + i * 0.016;
-      this.#playTone({
-        ctx,
-        type: "sine",
-        start,
-        duration: 0.82 - i * 0.025,
-        freqStart: freq * 1.003,
-        freqMid: { value: freq * 0.997, timeOffset: 0.36 },
-        freqEnd: freq * 1.001,
-        peak: 0.026,
-        attack: 0.045,
-        reverb: true,
-        target: rhodesBus,
-      });
-      this.#playTone({
-        ctx,
-        type: "triangle",
-        start,
-        duration: 0.11,
-        freqStart: freq * 2,
-        peak: 0.009,
-        attack: 0.004,
-        reverb: true,
-        target: rhodesBus,
       });
     }
   }
@@ -4230,6 +4694,8 @@ export class OfficeSoundEngine {
       this.#visibilityHandler = null;
     }
     this.#vinylPlaying = false;
+    this.#vinylBarIndex = 0;
+    this.#vinylNextBarTime = 0;
     this.#rainIntensity = 0;
     this.#rainIndoorFactor = 0.65;
     this.#rainUsingSample = false;
@@ -4288,6 +4754,8 @@ export class OfficeSoundEngine {
       this.#murmurFilter = null;
       this.#vinylGain = null;
       this.#vinylFilter = null;
+      this.#vinylCrackleGain = null;
+      this.#vinylMusicGain = null;
       this.#rainGain = null;
       this.#rainWarmFilter = null;
       this.#rainWarmGain = null;

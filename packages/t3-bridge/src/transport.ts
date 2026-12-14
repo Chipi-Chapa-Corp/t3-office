@@ -55,12 +55,16 @@ export class DirectT3Transport implements T3Transport {
   #authHeaders(path: string, headers: Record<string, string>): Record<string, string> {
     const isMcp = path === "/mcp" || path.startsWith("/mcp?") || path.endsWith("/mcp");
     const token = isMcp && this.#mcpToken ? this.#mcpToken : this.#token;
+    const base: Record<string, string> = {
+      "User-Agent": "t3-office/1.0",
+      ...headers,
+    };
     if (token.length === 0) {
-      return { ...headers };
+      return base;
     }
     return {
+      ...base,
       Authorization: `Bearer ${token}`,
-      ...headers,
     };
   }
 

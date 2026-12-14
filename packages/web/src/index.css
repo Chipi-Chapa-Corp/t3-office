@@ -3042,6 +3042,21 @@ textarea {
   );
 }
 
+.drawer-body.hallway-body {
+  padding-top: 0;
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+
+.empty-host-note {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 8px 18px;
+}
+
 .drawer-inner:not(:has(.composer-shell)) .drawer-body {
   padding-bottom: 26px;
 }

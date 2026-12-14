@@ -318,3 +318,165 @@ export async function resolveT3Credentials(options: {
 
   return { baseUrl, accessToken, mcpToken, suggestedName };
 }
+
+const OAuthMetadataSchema = z.object({
+  authorization_endpoint: z.string().url().optional(),
+  token_endpoint: z.string().url().optional(),
+  registration_endpoint: z.string().url().optional(),
+});
+
+export interface PendingMcpOAuthFlow {
+  readonly baseUrl: string;
+  readonly resource: string;
+  readonly clientId: string;
+  readonly codeVerifier: string;
+  readonly state: string;
+  readonly tokenEndpoint: string;
+  readonly redirectUri: string;
+  readonly authorizeUrl: string;
+}
+
+const T3_OAUTH_USER_AGENT = "t3-office/1.0";
+
+export async function startMcpOAuthAuthorization(options: {
+  readonly mcpUrl: string;
+  readonly redirectUri: string;
+  readonly clientLabel?: string;
+}): Promise<PendingMcpOAuthFlow> {
+  const parsed = new URL(options.mcpUrl.trim());
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("MCP URL must start with http:// or https://");
+  }
+  const baseUrl = parsed.origin;
+  const resource = `${baseUrl}/mcp`;
+  const clientLabel = options.clientLabel ?? "T3 Office";
+
+  let authEndpoint = `${baseUrl}/oauth/mcp/authorize`;
+  let tokenEndpoint = `${baseUrl}/oauth/mcp/token`;
+  let regEndpoint = `${baseUrl}/oauth/mcp/register`;
+
+  try {
+    const metaRes = await fetch(`${baseUrl}/.well-known/oauth-authorization-server`, {
+      headers: { "User-Agent": T3_OAUTH_USER_AGENT, Accept: "application/json" },
+    });
+    if (metaRes.ok) {
+      const metaParsed = OAuthMetadataSchema.safeParse(await metaRes.json());
+      if (metaParsed.success) {
+        if (metaParsed.data.authorization_endpoint) authEndpoint = metaParsed.data.authorization_endpoint;
+        if (metaParsed.data.token_endpoint) tokenEndpoint = metaParsed.data.token_endpoint;
+        if (metaParsed.data.registration_endpoint) regEndpoint = metaParsed.data.registration_endpoint;
+      }
+    }
+  } catch {
+    void 0;
+  }
+
+  const regRes = await fetch(regEndpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "User-Agent": T3_OAUTH_USER_AGENT,
+    },
+    body: JSON.stringify({
+      client_name: clientLabel,
+      redirect_uris: [options.redirectUri],
+      grant_types: ["authorization_code"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    }),
+  });
+  if (!regRes.ok) {
+    throw new Error(`T3 OAuth client registration failed (${regRes.status}). Check that T3 Connect is enabled.`);
+  }
+  const regParsed = McpRegisterResultSchema.safeParse(await regRes.json());
+  if (!regParsed.success) {
+    throw new Error("T3 OAuth registration response was missing client_id.");
+  }
+
+  const clientId = regParsed.data.client_id;
+  const codeVerifier = crypto.randomBytes(32).toString("base64url");
+  const codeChallenge = crypto.createHash("sha256").update(codeVerifier).digest("base64url");
+  const state = crypto.randomBytes(20).toString("base64url");
+
+  const authorize = new URL(authEndpoint);
+  authorize.searchParams.set("response_type", "code");
+  authorize.searchParams.set("client_id", clientId);
+  authorize.searchParams.set("redirect_uri", options.redirectUri);
+  authorize.searchParams.set("scope", "orchestration:read orchestration:operate");
+  authorize.searchParams.set("code_challenge", codeChallenge);
+  authorize.searchParams.set("code_challenge_method", "S256");
+  authorize.searchParams.set("state", state);
+  authorize.searchParams.set("resource", resource);
+
+  return {
+    baseUrl,
+    resource,
+    clientId,
+    codeVerifier,
+    state,
+    tokenEndpoint,
+    redirectUri: options.redirectUri,
+    authorizeUrl: authorize.toString(),
+  };
+}
+
+export async function exchangeMcpOAuthCode(options: {
+  readonly flow: PendingMcpOAuthFlow;
+  readonly code: string;
+}): Promise<ResolvedT3Credentials> {
+  const { flow, code } = options;
+  const tokenForm = new URLSearchParams({
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: flow.redirectUri,
+    client_id: flow.clientId,
+    code_verifier: flow.codeVerifier,
+    resource: flow.resource,
+  });
+  const tokenRes = await fetch(flow.tokenEndpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "application/json",
+      "User-Agent": T3_OAUTH_USER_AGENT,
+    },
+    body: tokenForm.toString(),
+  });
+  if (!tokenRes.ok) {
+    throw new Error(`T3 OAuth token exchange failed (${tokenRes.status}).`);
+  }
+  const tokenParsed = AccessTokenResultSchema.safeParse(await tokenRes.json());
+  if (!tokenParsed.success) {
+    throw new Error("T3 OAuth token response did not include an access_token.");
+  }
+  const accessToken = tokenParsed.data.access_token;
+
+  let suggestedName: string | null = null;
+  try {
+    const metaRes = await fetch(`${flow.baseUrl}/.well-known/t3/environment`, {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "User-Agent": T3_OAUTH_USER_AGENT,
+        Accept: "application/json",
+      },
+    });
+    if (metaRes.ok) {
+      const meta = (await metaRes.json()) as Record<string, unknown>;
+      if (typeof meta.label === "string" && meta.label.trim().length > 0) {
+        suggestedName = meta.label.trim();
+      } else if (typeof meta.name === "string" && meta.name.trim().length > 0) {
+        suggestedName = meta.name.trim();
+      }
+    }
+  } catch {
+    suggestedName = null;
+  }
+
+  return {
+    baseUrl: flow.baseUrl,
+    accessToken,
+    mcpToken: accessToken,
+    suggestedName,
+  };
+}

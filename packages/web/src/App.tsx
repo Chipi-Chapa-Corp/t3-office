@@ -57,6 +57,7 @@ import {
   MiniGameQTE,
   isMiniGameFurniture,
   type ActiveMiniGame,
+  type MiniGameMatchEvent,
 } from "./components/MiniGameQTE.tsx";
 import { OfficeLoader } from "./components/OfficeLoader.tsx";
 import {
@@ -297,6 +298,9 @@ export function App() {
     [],
   );
   const [showHostModal, setShowHostModal] = useState(false);
+  const [oauthAuthorizeUrl, setOauthAuthorizeUrl] = useState<string | null>(null);
+  const [matchEvents, setMatchEvents] = useState<MiniGameMatchEvent[]>([]);
+  const matchEventSeqRef = useRef(1);
   const [showAddThreadMenu, setShowAddThreadMenu] = useState(false);
   const [threadFilter, setThreadFilter] = useState("");
   const [buildMode, setBuildMode] = useState(false);
@@ -739,6 +743,35 @@ export function App() {
         if (msg.type === "tts_ready") {
           const audio = new Audio(withBasePath(msg.audioUrl));
           void audio.play();
+          return;
+        }
+        if (msg.type === "mcp_oauth_ready") {
+          setOauthAuthorizeUrl(msg.authorizeUrl);
+          void getDiscordActivity().then((act) => {
+            if (act) {
+              void act.openExternalLink(msg.authorizeUrl).catch(() => {
+                window.open(msg.authorizeUrl, "t3-office-oauth", "width=540,height=720");
+              });
+              return;
+            }
+            window.open(msg.authorizeUrl, "t3-office-oauth", "width=540,height=720");
+          });
+          return;
+        }
+        if (msg.type === "minigame_event") {
+          const evId = matchEventSeqRef.current++;
+          setMatchEvents((prev) => [
+            ...prev.slice(-60),
+            {
+              id: evId,
+              furnitureId: msg.furnitureId,
+              kind: msg.kind,
+              actorId: msg.actorId,
+              actorName: msg.actorName,
+              payload: msg.payload,
+              timestamp: msg.timestamp,
+            },
+          ]);
           return;
         }
         if (msg.type === "error") {
@@ -1603,6 +1636,34 @@ export function App() {
     return derived.includes(activeStand.kind) ? derived : [...derived, activeStand.kind];
   }, [activeStand, activeStandKey, standSummaryByKey, threads, browserTabsByKey, devicesByKey]);
 
+  const handleSendMatchEvent = useCallback(
+    (
+      furnitureId: string,
+      kind: ActiveMiniGame["kind"],
+      payload: Record<string, unknown>,
+    ) => {
+      clientRef.current?.send({
+        type: "minigame_event",
+        furnitureId,
+        kind,
+        payload,
+      });
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      const data = e.data as { type?: string; ok?: boolean } | null;
+      if (data?.type === "t3_oauth_result" && data.ok) {
+        setOauthAuthorizeUrl(null);
+        setShowHostModal(false);
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+
   const ownedConnectedHosts = useMemo(
     () => ownedHosts.filter((h) => h.enabled && h.connected),
     [ownedHosts],
@@ -1931,6 +1992,10 @@ export function App() {
             <MiniGameQTE
               game={activeMiniGame}
               soundEngine={soundEngine}
+              selfId={selfId}
+              seatSlot={selfId ? (avatarStore.get(selfId)?.seatSlot ?? null) : null}
+              matchEvents={matchEvents}
+              onSendMatchEvent={handleSendMatchEvent}
               onFinish={handleFinishMiniGame}
               onClose={() => setActiveMiniGame(null)}
             />
@@ -2194,7 +2259,18 @@ export function App() {
           selfId={selfId}
           publicOrigin={publicOrigin}
           hosts={hosts}
-          onClose={() => setShowHostModal(false)}
+          oauthAuthorizeUrl={oauthAuthorizeUrl}
+          onClose={() => {
+            setShowHostModal(false);
+            setOauthAuthorizeUrl(null);
+          }}
+          onStartMcpOAuth={(payload) => {
+            setOauthAuthorizeUrl(null);
+            clientRef.current?.send({
+              type: "start_mcp_oauth",
+              ...payload,
+            });
+          }}
           onRegisterPairing={(payload) => {
             clientRef.current?.send({
               type: "register_pairing_link",

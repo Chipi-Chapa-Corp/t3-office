@@ -84,6 +84,19 @@ describe("office collisions", () => {
     const atDoorCenter = resolveCircleCollisions(260, 360, 15, colliders);
     expect(atDoorCenter.x).toBe(260);
     expect(atDoorCenter.y).toBe(360);
+
+    const atEastGlassWall = resolveCircleCollisions(960, 418, 9, colliders);
+    expect(Math.hypot(atEastGlassWall.x - 960, atEastGlassWall.y - 418)).toBeGreaterThan(2);
+    const atBridgeRail = resolveCircleCollisions(980, 441, 9, colliders);
+    expect(Math.hypot(atBridgeRail.x - 980, atBridgeRail.y - 441)).toBeGreaterThan(2);
+    const atPatioCheekFence = resolveCircleCollisions(1000, 418, 9, colliders);
+    expect(Math.hypot(atPatioCheekFence.x - 1000, atPatioCheekFence.y - 418)).toBeGreaterThan(2);
+    expect(isPointWalkable(980, 418, layout, 8)).toBe(false);
+
+    const atPatioGateCenter = resolveCircleCollisions(980, 465, 9, colliders);
+    expect(atPatioGateCenter.x).toBe(980);
+    expect(atPatioGateCenter.y).toBe(465);
+    expect(isPointWalkable(980, 465, layout, 8)).toBe(true);
   });
 
   it("blocks main desks and rotated custom furniture footprints", () => {
