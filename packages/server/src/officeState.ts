@@ -1,6 +1,7 @@
 import {
   colorForUser,
   getOfficeExteriorBounds,
+  getSkateparkBounds,
   reanchorPointForLayoutShift,
   type AvatarState,
   type Facing,
@@ -135,11 +136,16 @@ export class OfficeState {
           shifted = true;
         }
       }
+      const skate = getSkateparkBounds(this.#layout);
       const inExterior =
-        avatar.x >= ext.x &&
-        avatar.x <= ext.x + ext.w &&
-        avatar.y >= ext.y &&
-        avatar.y <= ext.y + ext.h;
+        (avatar.x >= ext.x &&
+          avatar.x <= ext.x + ext.w &&
+          avatar.y >= ext.y &&
+          avatar.y <= ext.y + ext.h) ||
+        (avatar.x >= skate.x &&
+          avatar.x <= skate.x + skate.w &&
+          avatar.y >= skate.y &&
+          avatar.y <= skate.y + skate.h);
       if (!isPointInOffice(this.#layout, avatar.x, avatar.y, 12) && !inExterior) {
         avatar.x = Math.round(hallway.x + Math.min(180, hallway.w / 2));
         avatar.y = Math.round(hallway.y + hallway.h / 2);
@@ -236,6 +242,7 @@ export class OfficeState {
       carriedFurnitureKind: null,
       carriedAgentZoneId: null,
       heldSprayColor: null,
+      holdingMop: false,
       vehicle: null,
       stunnedUntil: null,
       voiceSource: options.voiceSource ?? "browser",
@@ -263,8 +270,13 @@ export class OfficeState {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
     const ext = getOfficeExteriorBounds(this.#layout);
-    const clampedX = Math.max(ext.x, Math.min(ext.x + ext.w, x));
-    const clampedY = Math.max(ext.y, Math.min(ext.y + ext.h, y));
+    const skate = getSkateparkBounds(this.#layout);
+    const minX = Math.min(ext.x, skate.x);
+    const maxX = Math.max(ext.x + ext.w, skate.x + skate.w);
+    const minY = Math.min(ext.y, skate.y);
+    const maxY = Math.max(ext.y + ext.h, skate.y + skate.h);
+    const clampedX = Math.max(minX, Math.min(maxX, x));
+    const clampedY = Math.max(minY, Math.min(maxY, y));
     avatar.x = clampedX;
     avatar.y = clampedY;
     avatar.facing = facing;
@@ -328,6 +340,7 @@ export class OfficeState {
     if (kind !== null) {
       avatar.carriedAgentZoneId = null;
       avatar.heldSprayColor = null;
+      avatar.holdingMop = false;
       avatar.sittingOnId = null;
       avatar.seatSlot = null;
       avatar.seatRotation = null;
@@ -342,6 +355,7 @@ export class OfficeState {
     if (zoneId !== null) {
       avatar.carriedFurnitureKind = null;
       avatar.heldSprayColor = null;
+      avatar.holdingMop = false;
       avatar.sittingOnId = null;
       avatar.seatSlot = null;
       avatar.seatRotation = null;
@@ -354,8 +368,23 @@ export class OfficeState {
     if (!avatar) return null;
     avatar.heldSprayColor = color;
     if (color !== null) {
+      avatar.holdingMop = false;
       avatar.heldDrink = null;
       avatar.drinking = false;
+    }
+    return avatar;
+  }
+
+  setHoldingMop(id: string, active: boolean): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    avatar.holdingMop = active;
+    if (active) {
+      avatar.heldSprayColor = null;
+      avatar.heldDrink = null;
+      avatar.drinking = false;
+      avatar.carriedFurnitureKind = null;
+      avatar.carriedAgentZoneId = null;
     }
     return avatar;
   }

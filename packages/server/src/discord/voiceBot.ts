@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import {
@@ -224,6 +226,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         if (newState.channelId !== channelId) {
           this.#currentChannelId = newState.channelId;
           channelId = newState.channelId;
+          this.#savePersistedChannel(newState.guild.id, channelId);
           const movedChannel = newState.guild.channels.cache.get(channelId);
           if (
             movedChannel &&
@@ -261,7 +264,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
   async stop(): Promise<void> {
     if (!this.#started) return;
     this.#started = false;
-    this.#leaveChannel();
+    this.#leaveChannel({ preservePersisted: true });
     await this.#client.destroy();
   }
 
@@ -648,6 +651,55 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     }
   }
 
+  #readPersistedChannel(): { readonly guildId: string; readonly channelId: string } | null {
+    const file = this.#config.voiceStateFile;
+    if (!file || !fs.existsSync(file)) return null;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as {
+        guildId?: unknown;
+        channelId?: unknown;
+      };
+      if (
+        typeof parsed.guildId === "string" &&
+        parsed.guildId.length > 0 &&
+        typeof parsed.channelId === "string" &&
+        parsed.channelId.length > 0
+      ) {
+        return { guildId: parsed.guildId, channelId: parsed.channelId };
+      }
+    } catch {
+      void 0;
+    }
+    return null;
+  }
+
+  #savePersistedChannel(guildId: string, channelId: string): void {
+    const file = this.#config.voiceStateFile;
+    if (!file) return;
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const tmp = `${file}.tmp`;
+      fs.writeFileSync(
+        tmp,
+        JSON.stringify({ guildId, channelId, updatedAt: Date.now() }, null, 2),
+        "utf8",
+      );
+      fs.renameSync(tmp, file);
+    } catch {
+      void 0;
+    }
+  }
+
+  #clearPersistedChannel(): void {
+    const file = this.#config.voiceStateFile;
+    if (!file) return;
+    try {
+      fs.rmSync(file, { force: true });
+    } catch {
+      void 0;
+    }
+  }
+
   async #reconcileExistingVoicePresence(botUserId: string): Promise<void> {
     if (this.#connection) return;
     for (const guild of this.#client.guilds.cache.values()) {
@@ -692,10 +744,49 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         void 0;
       }
     }
+
+    const persisted = this.#readPersistedChannel();
+    if (!persisted) return;
+    const guild = this.#client.guilds.cache.get(persisted.guildId);
+    if (!guild) {
+      this.#clearPersistedChannel();
+      return;
+    }
+    const ch =
+      guild.channels.cache.get(persisted.channelId) ??
+      (await guild.channels.fetch(persisted.channelId).catch(() => null));
+    if (
+      !ch ||
+      (ch.type !== ChannelType.GuildVoice && ch.type !== ChannelType.GuildStageVoice)
+    ) {
+      this.#clearPersistedChannel();
+      return;
+    }
+    const humans = countHumansInVoiceChannel(
+      guild.voiceStates.cache.values(),
+      ch.id,
+      botUserId,
+    );
+    if (humans === 0) {
+      this.#clearPersistedChannel();
+      return;
+    }
+    process.stdout.write(
+      `[t3-office:vakhter] Auto-rejoining persisted voice channel ${ch.name} (${humans} human(s))\n`,
+    );
+    try {
+      await this.#joinChannel(ch);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      process.stderr.write(
+        `[t3-office:vakhter] Failed to auto-rejoin ${ch.name}: ${msg}\n`,
+      );
+    }
   }
 
   async #joinChannel(channel: VoiceBasedChannel): Promise<void> {
-    this.#leaveChannel();
+    this.#leaveChannel({ preservePersisted: true });
+    this.#savePersistedChannel(channel.guild.id, channel.id);
 
     const connection = joinVoiceChannel({
       channelId: channel.id,
@@ -840,7 +931,10 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     this.#dictationRouter.clearAll();
   }
 
-  #leaveChannel(): void {
+  #leaveChannel(options?: { preservePersisted?: boolean }): void {
+    if (!options?.preservePersisted) {
+      this.#clearPersistedChannel();
+    }
     this.#stopListeningKeepalive();
     const conn = this.#connection;
     const player = this.#player;

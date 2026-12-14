@@ -41,6 +41,7 @@ import {
   resolveCircleCollisions,
 } from "../lib/collisions.ts";
 import { createGraffitiStrokeObject, createHeldSprayCanMesh } from "../lib/graffiti3d.ts";
+import { type HeldMopVisuals, createHeldMopVisuals } from "../lib/mopRig3d.ts";
 import {
   type AvatarVehicleVisuals,
   VEHICLE_RIDE_LIFT,
@@ -171,6 +172,15 @@ export interface VehicleTrickEvent {
   readonly timestamp: number;
 }
 
+export interface MopScrubEvent {
+  readonly id: string;
+  readonly avatarId: string;
+  readonly x: number;
+  readonly y: number;
+  readonly erasedCount: number;
+  readonly timestamp: number;
+}
+
 export interface OfficeScene3DProps {
   readonly layout: OfficeLayout;
   readonly layoutKey: string;
@@ -187,6 +197,7 @@ export interface OfficeScene3DProps {
   readonly thrownFurnitureEvents?: readonly ThrownFurnitureEvent[];
   readonly thrownAgentEvents?: readonly ThrownAgentEvent[];
   readonly vehicleTrickEvents?: readonly VehicleTrickEvent[];
+  readonly mopScrubEvents?: readonly MopScrubEvent[];
   readonly graffitiStrokes?: readonly GraffitiStroke[];
   readonly atmosphereMode?: AtmosphereMode;
   readonly rainMode?: RainMode;
@@ -224,6 +235,7 @@ export interface OfficeScene3DProps {
     readonly nz: number;
     readonly points: readonly GraffitiPoint[];
   }) => void;
+  readonly onMopScrub?: (x: number, y: number, radius?: number) => void;
   readonly onPerformTrick?: () => void;
   readonly onDrinkState?: (active: boolean, sipsLeft: number) => void;
   readonly externalDrinking?: boolean;
@@ -251,6 +263,10 @@ interface PlayerMeshRig {
   readonly rightArm: THREE.Object3D | null;
   readonly leftElbow: THREE.Object3D | null;
   readonly rightElbow: THREE.Object3D | null;
+  readonly leftHandAttach: THREE.Object3D;
+  readonly rightHandAttach: THREE.Object3D;
+  readonly mop: HeldMopVisuals;
+  mopScrubUntil: number;
   readonly cigarette: THREE.Group;
   readonly emberMat: THREE.MeshStandardMaterial;
   cigLightIntensity: number;
@@ -418,6 +434,8 @@ const DRINK_CAN_GEO = new THREE.CylinderGeometry(0.026, 0.024, 0.105, 10);
 const DRINK_RIM_GEO = new THREE.CylinderGeometry(0.025, 0.025, 0.012, 10);
 const DRINK_RIM_MAT = new THREE.MeshStandardMaterial({ color: 0xe4e4e7, metalness: 0.85, roughness: 0.22 });
 const SCRATCH_SHOUT_COLOR = new THREE.Color();
+const SCRATCH_MOP_RIGHT = new THREE.Vector3();
+const SCRATCH_MOP_LEFT = new THREE.Vector3();
 
 interface PooledLightCandidate {
   x: number;
@@ -588,18 +606,22 @@ function createPlayerRig(
   let rightArm: THREE.Object3D | null = null;
   let leftElbow: THREE.Object3D | null = null;
   let rightElbow: THREE.Object3D | null = null;
+  let leftHandAttach: THREE.Object3D;
+  let rightHandAttach: THREE.Object3D;
 
   const sprayCan = createHeldSprayCanMesh();
   sprayCan.group.position.set(0, -0.02, 0.04);
   sprayCan.group.rotation.set(Math.PI / 2, 0, 0);
   sprayCan.group.visible = false;
 
+  const mop = createHeldMopVisuals();
   const vehicles = createAvatarVehicleVisuals();
 
   if (glb) {
     tintNamedMaterial(glb, "HoodieMat", avatar.color);
     root.add(glb);
     bodyPivot = glb.getObjectByName("BodyPivot") ?? glb;
+    bodyPivot.rotation.order = "YXZ";
     headPivot = glb.getObjectByName("HeadPivot") ?? bodyPivot;
     mouth = glb.getObjectByName("Mouth") ?? null;
     leftLeg = glb.getObjectByName("LeftLegPivot") ?? null;
@@ -610,8 +632,8 @@ function createPlayerRig(
     rightArm = glb.getObjectByName("RightArmPivot") ?? null;
     leftElbow = glb.getObjectByName("LeftElbowPivot") ?? null;
     rightElbow = glb.getObjectByName("RightElbowPivot") ?? null;
-    const leftHandAttach = glb.getObjectByName("LeftHandAttach") ?? leftElbow ?? leftArm ?? bodyPivot;
-    const rightHandAttach = glb.getObjectByName("RightHandAttach") ?? rightElbow ?? rightArm ?? headPivot;
+    leftHandAttach = glb.getObjectByName("LeftHandAttach") ?? leftElbow ?? leftArm ?? bodyPivot;
+    rightHandAttach = glb.getObjectByName("RightHandAttach") ?? rightElbow ?? rightArm ?? headPivot;
     if (mouth) {
       mouth.visible = false;
     }
@@ -620,9 +642,10 @@ function createPlayerRig(
     leftHandAttach.add(drinkGroup);
     if (leftKnee) leftKnee.add(vehicles.leftSkate);
     if (rightKnee) rightKnee.add(vehicles.rightSkate);
-    bodyPivot.add(vehicles.root);
+    bodyPivot.add(vehicles.root, mop.root);
   } else {
     bodyPivot = new THREE.Group();
+    bodyPivot.rotation.order = "YXZ";
     root.add(bodyPivot);
     const body = new THREE.Mesh(
       new THREE.CapsuleGeometry(0.24, 0.5, 6, 12),
@@ -639,7 +662,11 @@ function createPlayerRig(
     );
     head.castShadow = true;
     headPivot.add(head, cigarette);
-    bodyPivot.add(headPivot, drinkGroup, sprayCan.group, vehicles.root);
+    leftHandAttach = new THREE.Object3D();
+    leftHandAttach.position.set(-0.22, 0.85, 0.28);
+    rightHandAttach = new THREE.Object3D();
+    rightHandAttach.position.set(0.22, 1.08, 0.24);
+    bodyPivot.add(headPivot, drinkGroup, sprayCan.group, vehicles.root, mop.root, leftHandAttach, rightHandAttach);
   }
 
   const carryMount = new THREE.Group();
@@ -686,6 +713,10 @@ function createPlayerRig(
     rightArm,
     leftElbow,
     rightElbow,
+    leftHandAttach,
+    rightHandAttach,
+    mop,
+    mopScrubUntil: 0,
     cigarette,
     emberMat,
     cigLightIntensity: 0,
@@ -861,6 +892,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     lastRailSparkAt: 0,
   });
   const handledTricksRef = useRef(new Set<string>());
+  const handledMopScrubsRef = useRef(new Set<string>());
+  const activeMopScrubRef = useRef<{ active: boolean; lastSentAt: number }>({
+    active: false,
+    lastSentAt: 0,
+  });
   const graffitiMeshesRef = useRef<Map<string, { obj: THREE.Object3D; pointCount: number }>>(
     new Map(),
   );
@@ -948,6 +984,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     hoveredDeleteIdRef.current = null;
   };
 
+  const getFurnitureBaseY = (lx: number, ly: number, activeLayout: OfficeLayout): number => {
+    if (isPointInsideBuilding(lx, ly, activeLayout, 0)) return 0;
+    const skateSurf = sampleSkateparkSurface(lx, ly, activeLayout);
+    return -0.36 + (skateSurf ? skateSurf.surfaceY : 0);
+  };
+
   const setDeleteHighlight = (furnitureId: string | null) => {
     if (hoveredDeleteIdRef.current === furnitureId) return;
     if (!furnitureId) {
@@ -972,7 +1014,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
     const fp = FURNITURE_FOOTPRINTS[item.kind];
     const radius = Math.max(0.65, (Math.max(fp.w, fp.h) * WORLD_SCALE) * 0.68);
-    ring.position.set(toWorldX(item.x), 0.048, toWorldZ(item.y));
+    const activeLayout =
+      (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) &&
+      frozenLayoutRef.current
+        ? frozenLayoutRef.current
+        : propsRef.current.layout;
+    const baseY = getFurnitureBaseY(item.x, item.y, activeLayout);
+    ring.position.set(toWorldX(item.x), baseY + 0.048, toWorldZ(item.y));
     ring.scale.set(radius * 2, radius * 2, 1);
     ring.visible = true;
     ring.updateMatrixWorld(true);
@@ -1485,7 +1533,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     furnitureMeshesRef.current.clear();
     for (const item of propsRef.current.furniture) {
       const mesh = createFurnitureMesh(item.kind);
-      mesh.position.set(toWorldX(item.x), 0, toWorldZ(item.y));
+      const baseY = getFurnitureBaseY(item.x, item.y, propsRef.current.layout);
+      mesh.position.set(toWorldX(item.x), baseY, toWorldZ(item.y));
       mesh.rotation.y = item.rotation;
       mesh.updateMatrixWorld(true);
       freezeStaticFurniture(mesh, item.kind);
@@ -1909,6 +1958,42 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   }, [props.vehicleTrickEvents]);
 
   useEffect(() => {
+    const events = props.mopScrubEvents;
+    if (!events || events.length === 0) return;
+    const activeLayout =
+      (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) &&
+      frozenLayoutRef.current
+        ? frozenLayoutRef.current
+        : propsRef.current.layout;
+    for (const ev of events) {
+      if (handledMopScrubsRef.current.has(ev.id)) continue;
+      handledMopScrubsRef.current.add(ev.id);
+      if (handledMopScrubsRef.current.size > 96) {
+        const first = handledMopScrubsRef.current.values().next().value;
+        if (first) handledMopScrubsRef.current.delete(first);
+      }
+      const rig = playerRigsRef.current.get(ev.avatarId);
+      if (rig) {
+        rig.mopScrubUntil = performance.now() + 360;
+      }
+      const wx = toWorldX(ev.x);
+      const wz = toWorldZ(ev.y);
+      const baseY = getFurnitureBaseY(ev.x, ev.y, activeLayout);
+      spawnInteractionBurst(
+        wx,
+        baseY + 0.14,
+        wz,
+        ev.erasedCount > 0 ? 12 : 6,
+        [0xe0f2fe, 0x7dd3fc, 0xf8fafc, 0x38bdf8],
+        false,
+      );
+      if (ev.erasedCount > 0) {
+        propsRef.current.soundEngine.playAquariumFeed();
+      }
+    }
+  }, [props.mopScrubEvents]);
+
+  useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
     const strokes = props.graffitiStrokes ?? [];
@@ -2057,6 +2142,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         } else if (ev.kind === "synth_station") {
           soundEngine.playSynthChord(synthStepRef.current++);
           spawnInteractionBurst(wx, 1.12, wz, 12, [0xc084fc, 0x38bdf8, 0xf472b6]);
+        } else if (ev.kind === "mop_bucket") {
+          soundEngine.playAquariumFeed();
+          spawnInteractionBurst(wx, 0.72, wz, 10, [0x7dd3fc, 0xe0f2fe, 0xf8fafc]);
         }
 
         const toast = document.createElement("div");
@@ -2315,11 +2403,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     }
 
+    const activeLayoutForFurn =
+      (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) &&
+      frozenLayoutRef.current
+        ? frozenLayoutRef.current
+        : propsRef.current.layout;
+
     for (const item of props.furniture) {
+      const baseY = getFurnitureBaseY(item.x, item.y, activeLayoutForFurn);
       const existing = map.get(item.id);
       if (!existing) {
         const mesh = createFurnitureMesh(item.kind);
-        mesh.position.set(toWorldX(item.x), 0, toWorldZ(item.y));
+        mesh.position.set(toWorldX(item.x), baseY, toWorldZ(item.y));
         mesh.rotation.y = item.rotation;
         mesh.updateMatrix();
         mesh.updateMatrixWorld(true);
@@ -2327,13 +2422,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         scene.add(mesh);
         map.set(item.id, mesh);
       } else {
-        syncFurnitureMeshTransform(existing, item);
+        syncFurnitureMeshTransform(existing, item, baseY);
       }
     }
     if (hoveredDeleteIdRef.current && deleteRingRef.current?.visible) {
       const hoveredItem = byId.get(hoveredDeleteIdRef.current);
       if (hoveredItem) {
-        deleteRingRef.current.position.set(toWorldX(hoveredItem.x), 0.048, toWorldZ(hoveredItem.y));
+        const hoverBaseY = getFurnitureBaseY(hoveredItem.x, hoveredItem.y, activeLayoutForFurn);
+        deleteRingRef.current.position.set(
+          toWorldX(hoveredItem.x),
+          hoverBaseY + 0.048,
+          toWorldZ(hoveredItem.y),
+        );
         deleteRingRef.current.updateMatrixWorld(true);
       }
     }
@@ -3279,7 +3379,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const lx = toLayoutX(worldX);
           const ly = toLayoutY(worldZ);
           if (
-            !isPointInsideBuilding(lx, ly, activeLayout, 8) ||
+            !isPointWalkable(lx, ly, activeLayout, 8) ||
             !canBuildAt(lx, ly, activeLayout)
           ) {
             return;
@@ -3411,6 +3511,30 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
       }
 
+      if (selfAvLmb?.holdingMop && !selfStunnedLmb && localPosRef.current) {
+        const ground = screenToGround(e.clientX, e.clientY);
+        const selfPos = localPosRef.current;
+        let lx = selfPos.x + Math.sin(selfPos.angle) * 26;
+        let ly = selfPos.y + Math.cos(selfPos.angle) * 26;
+        if (ground) {
+          const glx = toLayoutX(ground.x);
+          const gly = toLayoutY(ground.z);
+          const d = Math.hypot(glx - selfPos.x, gly - selfPos.y);
+          if (d <= 85) {
+            lx = glx;
+            ly = gly;
+          } else if (d > 1) {
+            lx = selfPos.x + ((glx - selfPos.x) / d) * 85;
+            ly = selfPos.y + ((gly - selfPos.y) / d) * 85;
+          }
+        }
+        activeMopScrubRef.current = { active: true, lastSentAt: performance.now() };
+        propsRef.current.soundEngine.unlock();
+        propsRef.current.onMopScrub?.(Math.round(lx), Math.round(ly), 46);
+        renderer.domElement.setPointerCapture(e.pointerId);
+        return;
+      }
+
       const pickStandAtPointer = (clientX: number, clientY: number): { key: string; hit: AgentStandHitData } | null => {
         if (standMeshesRef.current.size === 0) return null;
         const rect = renderer.domElement.getBoundingClientRect();
@@ -3494,10 +3618,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               const alx = toLayoutX(anchor.x);
               const aly = toLayoutY(anchor.z);
               const shiftValid =
-                isPointInsideBuilding(alx, aly, activeLayout, 14) &&
+                isPointWalkable(alx, aly, activeLayout, 8) &&
                 canBuildAt(alx, aly, activeLayout);
+              const shiftBaseY = getFurnitureBaseY(alx, aly, activeLayout);
               ghostRef.current.visible = true;
-              ghostRef.current.position.set(anchor.x, 0, anchor.z);
+              ghostRef.current.position.set(anchor.x, shiftBaseY, anchor.z);
               ghostRef.current.rotation.y = ghostRotationRef.current;
               ghostRef.current.updateMatrixWorld(true);
               setGhostTint(ghostRef.current, shiftValid);
@@ -3508,19 +3633,44 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             }
             const lx = toLayoutX(hit.x);
             const ly = toLayoutY(hit.z);
-            const walkable = isPointInsideBuilding(lx, ly, activeLayout, 8);
+            const walkable = isPointWalkable(lx, ly, activeLayout, 8);
             const allowed = canBuildAt(lx, ly, activeLayout);
             const valid = walkable && allowed;
+            const ghostBaseY = getFurnitureBaseY(lx, ly, activeLayout);
             ghostRef.current.visible = true;
             if (ghostCompassRef.current) {
               ghostCompassRef.current.visible = true;
             }
             ghostAnchorRef.current = valid ? { x: hit.x, z: hit.z } : null;
-            ghostRef.current.position.set(hit.x, 0, hit.z);
+            ghostRef.current.position.set(hit.x, ghostBaseY, hit.z);
             ghostRef.current.rotation.y = ghostRotationRef.current;
             ghostRef.current.updateMatrixWorld(true);
             setGhostTint(ghostRef.current, valid);
           }
+        }
+        return;
+      }
+      if (activeMopScrubRef.current.active) {
+        const nowPerf = performance.now();
+        if (nowPerf - activeMopScrubRef.current.lastSentAt >= 110 && localPosRef.current) {
+          activeMopScrubRef.current.lastSentAt = nowPerf;
+          const ground = screenToGround(e.clientX, e.clientY);
+          const selfPos = localPosRef.current;
+          let lx = selfPos.x + Math.sin(selfPos.angle) * 26;
+          let ly = selfPos.y + Math.cos(selfPos.angle) * 26;
+          if (ground) {
+            const glx = toLayoutX(ground.x);
+            const gly = toLayoutY(ground.z);
+            const d = Math.hypot(glx - selfPos.x, gly - selfPos.y);
+            if (d <= 85) {
+              lx = glx;
+              ly = gly;
+            } else if (d > 1) {
+              lx = selfPos.x + ((glx - selfPos.x) / d) * 85;
+              ly = selfPos.y + ((gly - selfPos.y) / d) * 85;
+            }
+          }
+          propsRef.current.onMopScrub?.(Math.round(lx), Math.round(ly), 46);
         }
         return;
       }
@@ -3655,12 +3805,19 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         cameraTargetRef.current.z += dz;
         const maxX = propsRef.current.layout.width * WORLD_SCALE + 22;
         const maxZ = propsRef.current.layout.height * WORLD_SCALE + 22;
-        cameraTargetRef.current.x = Math.max(-22, Math.min(maxX, cameraTargetRef.current.x));
-        cameraTargetRef.current.z = Math.max(-22, Math.min(maxZ, cameraTargetRef.current.z));
+        cameraTargetRef.current.x = Math.max(-44, Math.min(maxX, cameraTargetRef.current.x));
+        cameraTargetRef.current.z = Math.max(-28, Math.min(maxZ, cameraTargetRef.current.z));
       }
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (activeMopScrubRef.current.active) {
+        activeMopScrubRef.current.active = false;
+        if (renderer.domElement.hasPointerCapture(e.pointerId)) {
+          renderer.domElement.releasePointerCapture(e.pointerId);
+        }
+        return;
+      }
       if (activeSprayStrokeRef.current) {
         const done = activeSprayStrokeRef.current;
         activeSprayStrokeRef.current = null;
@@ -3766,7 +3923,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const glx = toLayoutX(ghostRef.current.position.x);
           const gly = toLayoutY(ghostRef.current.position.z);
           const valid =
-            isPointInsideBuilding(glx, gly, activeLayout, 8) &&
+            isPointWalkable(glx, gly, activeLayout, 8) &&
             canBuildAt(glx, gly, activeLayout);
           setGhostTint(ghostRef.current, valid);
         }
@@ -4727,7 +4884,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               rig.head.rotation.z = 0;
             }
           }
-          rig.root.updateMatrixWorld();
+            rig.root.updateMatrixWorld();
           if (rig.chair) rig.chair.updateMatrixWorld();
         }
         world.flushDynamicInstances();
@@ -4885,6 +5042,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
         rig.currentYaw = lerpAngle(rig.currentYaw, desiredYaw, Math.min(1, dt * 12));
         rig.bodyPivot.rotation.y = rig.currentYaw;
+        rig.bodyPivot.rotation.z = 0;
 
         const inhaling = isSelf ? smokingLocalRef.current.active : avatar.smoking;
         rig.cigarette.visible = inhaling;
@@ -5181,6 +5339,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.sprayCanGroup.visible = false;
         }
 
+        const holdingMop = Boolean(avatar.holdingMop) && !carryingSomething && !heldSprayColor && !seatItem;
+        const isScrubbingMop =
+          holdingMop &&
+          ((isSelf && activeMopScrubRef.current.active) || now < rig.mopScrubUntil);
+        rig.mop.root.visible = holdingMop;
+
         const vehicleKind: VehicleKind | null = seatItem ? null : (avatar.vehicle ?? null);
         if (rig.vehicleKind !== vehicleKind) {
           rig.vehicleKind = vehicleKind;
@@ -5327,6 +5491,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           targetRightElbowX = -0.35;
           targetLeftArmZ = 0.14;
           targetRightArmZ = -0.14;
+        } else if (holdingMop && !inhaling && !activeTrickPose) {
+          const sweep = isScrubbingMop
+            ? Math.sin(t * 14)
+            : moving
+              ? Math.sin(t * 7.5) * 0.25
+              : Math.sin(t * 2.1) * 0.05;
+          targetRightArmX = -1.02 + sweep * 0.14;
+          targetRightArmY = -0.18 + sweep * 0.26;
+          targetRightArmZ = 0.28;
+          targetRightElbowX = -0.82;
+          targetLeftArmX = -0.58 - sweep * 0.18;
+          targetLeftArmY = 0.28 + sweep * 0.28;
+          targetLeftArmZ = -0.22;
+          targetLeftElbowX = -0.42;
         } else if (heldSprayColor && !inhaling && !activeTrickPose) {
           targetRightArmX = -1.05;
           targetRightElbowX = -0.45;
@@ -5365,7 +5543,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         } else {
           rig.pttRing.visible = false;
         }
-        rig.root.updateMatrixWorld();
+        rig.root.updateMatrixWorld(true);
+        if (holdingMop) {
+          rig.rightHandAttach.getWorldPosition(SCRATCH_MOP_RIGHT);
+          rig.leftHandAttach.getWorldPosition(SCRATCH_MOP_LEFT);
+          rig.bodyPivot.worldToLocal(SCRATCH_MOP_RIGHT);
+          rig.bodyPivot.worldToLocal(SCRATCH_MOP_LEFT);
+          rig.mop.updateFromHands(SCRATCH_MOP_RIGHT, SCRATCH_MOP_LEFT);
+          rig.mop.root.updateMatrixWorld(true);
+        }
         let yawDelta = Math.abs(rig.currentYaw - prevYaw);
         if (yawDelta > Math.PI) yawDelta = Math.PI * 2 - yawDelta;
         if (
@@ -5503,7 +5689,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const mesh = furnitureMeshesRef.current.get(fx.furnitureId);
         if (!item || !mesh || fx.age >= fx.duration) {
           if (mesh) {
-            mesh.position.y = 0;
+            const resetBaseY = item ? getFurnitureBaseY(item.x, item.y, layout) : 0;
+            mesh.position.y = resetBaseY;
             mesh.rotation.z = 0;
             mesh.updateMatrixWorld();
             if (isInShadowBounds(mesh.position.x, mesh.position.z)) {

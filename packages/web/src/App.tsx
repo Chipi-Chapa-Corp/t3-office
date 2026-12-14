@@ -111,14 +111,6 @@ import { preloadOfficeModels } from "./lib/modelLoader.ts";
 import { RoomClient } from "./lib/roomClient.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
 
-declare global {
-  interface Window {
-    __T3_OFFICE_HOT__?: {
-      applyUpdate: (build: FrontendBuildInfo) => void;
-    };
-  }
-}
-
 type BuildCategoryFilter = "all" | FurnitureCategory;
 
 const BUILD_CATEGORIES: readonly { readonly id: BuildCategoryFilter; readonly label: string }[] = [
@@ -370,9 +362,20 @@ export function App() {
   const [thrownFurnitureEvents, setThrownFurnitureEvents] = useState<ThrownFurnitureEvent[]>([]);
   const [thrownAgentEvents, setThrownAgentEvents] = useState<ThrownAgentEvent[]>([]);
   const [vehicleTrickEvents, setVehicleTrickEvents] = useState<VehicleTrickEvent[]>([]);
+  const [mopScrubEvents, setMopScrubEvents] = useState<
+    Array<{
+      readonly id: string;
+      readonly avatarId: string;
+      readonly x: number;
+      readonly y: number;
+      readonly erasedCount: number;
+      readonly timestamp: number;
+    }>
+  >([]);
   const [graffitiStrokes, setGraffitiStrokes] = useState<GraffitiStroke[]>([]);
   const [leaderboard, setLeaderboard] = useState<MinigameLeaderboard>({});
   const [selfSprayColor, setSelfSprayColor] = useState<string | null>(null);
+  const [selfHoldingMop, setSelfHoldingMop] = useState(false);
   const [selfVehicle, setSelfVehicle] = useState<VehicleKind | null>(null);
   const [showHostModal, setShowHostModal] = useState(false);
   const [oauthAuthorizeUrl, setOauthAuthorizeUrl] = useState<string | null>(null);
@@ -667,6 +670,8 @@ export function App() {
       });
       const nextSpray = self?.heldSprayColor ?? null;
       setSelfSprayColor((prev) => (prev === nextSpray ? prev : nextSpray));
+      const nextMop = Boolean(self?.holdingMop);
+      setSelfHoldingMop((prev) => (prev === nextMop ? prev : nextMop));
       const nextVehicle = self?.vehicle ?? null;
       selfVehicleRef.current = nextVehicle;
       if (nextVehicle) {
@@ -802,6 +807,20 @@ export function App() {
               stunDurationMs: msg.stunDurationMs,
               flightMs: msg.flightMs,
               dizzyMs: msg.dizzyMs,
+              timestamp: msg.timestamp,
+            },
+          ]);
+          return;
+        }
+        if (msg.type === "mop_scrub_fx") {
+          setMopScrubEvents((prev) => [
+            ...prev.slice(-24),
+            {
+              id: msg.id,
+              avatarId: msg.avatarId,
+              x: msg.x,
+              y: msg.y,
+              erasedCount: msg.erasedCount,
               timestamp: msg.timestamp,
             },
           ]);
@@ -1605,6 +1624,14 @@ export function App() {
       }
     }
     clientRef.current?.send({ type: "equip_vehicle", vehicle });
+  }, []);
+
+  const handleEquipMop = useCallback((active: boolean) => {
+    clientRef.current?.send({ type: "equip_mop", active });
+  }, []);
+
+  const handleMopScrub = useCallback((x: number, y: number, radius?: number) => {
+    clientRef.current?.send({ type: "mop_scrub", x, y, radius });
   }, []);
 
   const handlePerformTrick = useCallback(() => {
@@ -2464,6 +2491,7 @@ export function App() {
             thrownFurnitureEvents={thrownFurnitureEvents}
             thrownAgentEvents={thrownAgentEvents}
             vehicleTrickEvents={vehicleTrickEvents}
+            mopScrubEvents={mopScrubEvents}
             graffitiStrokes={graffitiStrokes}
             buildMode={buildMode}
             buildTool={buildTool}
@@ -2485,6 +2513,7 @@ export function App() {
             onPickupAgent={handlePickupAgent}
             onThrowAgent={handleThrowAgent}
             onPaintGraffiti={handlePaintGraffiti}
+            onMopScrub={handleMopScrub}
             onPerformTrick={handlePerformTrick}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}
@@ -2890,7 +2919,31 @@ export function App() {
                       className={`ride-option-btn ${active ? "is-active" : ""}`}
                       onClick={() => handleEquipVehicle(ride.id)}
                     >
-                      <span>{ride.label}</span>
+                      <span className="ride-option-icon" aria-hidden="true">
+                        {ride.id === "skateboard" ? (
+                          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M3 13c1.5 1.4 3 2 5 2h8c2 0 3.5-.6 5-2" />
+                            <circle cx="7.5" cy="18" r="1.7" />
+                            <circle cx="16.5" cy="18" r="1.7" />
+                            <path d="M7.5 15v1.3M16.5 15v1.3" />
+                          </svg>
+                        ) : ride.id === "scooter" ? (
+                          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M13 5h3.5l1.5 11" />
+                            <path d="M6.5 17.5h9.5" />
+                            <circle cx="6" cy="18" r="2" />
+                            <circle cx="18" cy="18" r="2" />
+                          </svg>
+                        ) : (
+                          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M6 5h5v6l5 1.5c1.2.4 2 1.3 2 2.5v1H6V5z" />
+                            <circle cx="7.5" cy="19" r="1.4" />
+                            <circle cx="12" cy="19" r="1.4" />
+                            <circle cx="16.5" cy="19" r="1.4" />
+                          </svg>
+                        )}
+                      </span>
+                      <span className="ride-option-label">{ride.label}</span>
                       {active && <Check size={16} className="ride-option-check" />}
                     </button>
                   );
@@ -2899,7 +2952,7 @@ export function App() {
             </div>
           )}
 
-          {(selfSprayColor || selfVehicle) && !buildMode && !activeMiniGame && (
+          {(selfSprayColor || selfHoldingMop || selfVehicle) && !buildMode && !activeMiniGame && (
             <div className="equipped-gear-hud">
               {selfSprayColor && (
                 <button
@@ -2910,6 +2963,21 @@ export function App() {
                 >
                   <span className="spray-swatch" style={{ background: selfSprayColor }} />
                   <span>Spray</span>
+                  <X size={14} />
+                </button>
+              )}
+              {selfHoldingMop && (
+                <button
+                  type="button"
+                  className="equipped-gear-pill"
+                  onClick={() => handleEquipMop(false)}
+                  title="Hold LMB to mop floors and erase graffiti"
+                >
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M15 3 9 14" />
+                    <path d="M5 15h9l1.5 5H3.5L5 15z" />
+                  </svg>
+                  <span>Mop</span>
                   <X size={14} />
                 </button>
               )}

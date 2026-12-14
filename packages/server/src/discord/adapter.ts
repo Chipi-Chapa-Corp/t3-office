@@ -9,6 +9,7 @@ export interface DiscordVoiceBridgeConfig {
   readonly preferredHostId?: string;
   readonly allowedUserIds?: readonly string[];
   readonly allowCloudStt?: boolean;
+  readonly voiceStateFile?: string;
 }
 
 export interface DiscordVoiceOutput {

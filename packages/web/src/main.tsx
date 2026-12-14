@@ -9,22 +9,35 @@ export { App };
 
 interface HotRuntimeState {
   root: Root;
+  currentEntryFile: string | null;
   currentBuildId: string | null;
   applyingBuildId: string | null;
+  pendingNextApp: ComponentType | null;
   applyUpdate: (build: FrontendBuildInfo) => void;
+  registerNextApp: (nextApp: ComponentType) => void;
 }
 
 declare global {
   interface Window {
-    __T3_OFFICE_HOT__?: {
-      applyUpdate: (build: FrontendBuildInfo) => void;
-    };
+    __T3_OFFICE_HOT__?: HotRuntimeState;
+  }
+}
+
+function extractFileName(urlOrPath: string): string | null {
+  try {
+    const clean = urlOrPath.split("?")[0] ?? "";
+    const parts = clean.split("/").filter(Boolean);
+    return parts.length > 0 ? parts[parts.length - 1]! : null;
+  } catch {
+    return null;
   }
 }
 
 function loadStylesheet(href: string): Promise<HTMLLinkElement> {
   return new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLLinkElement>(`link[rel="stylesheet"][href="${href}"]`);
+    const existing = document.querySelector<HTMLLinkElement>(
+      `link[rel="stylesheet"][href="${href}"]`,
+    );
     if (existing) {
       resolve(existing);
       return;
@@ -41,23 +54,31 @@ function loadStylesheet(href: string): Promise<HTMLLinkElement> {
 
 function initHotRoot(): void {
   if (window.__T3_OFFICE_HOT__) {
+    window.__T3_OFFICE_HOT__.registerNextApp(App);
     return;
   }
   const container = document.getElementById("root");
   if (!container) return;
   const root = createRoot(container);
+  const initialEntryFile = extractFileName(import.meta.url);
 
   const state: HotRuntimeState = {
     root,
+    currentEntryFile: initialEntryFile,
     currentBuildId: null,
     applyingBuildId: null,
+    pendingNextApp: null,
+    registerNextApp(nextApp: ComponentType) {
+      state.pendingNextApp = nextApp;
+    },
     applyUpdate(build: FrontendBuildInfo) {
       if (!build.buildId || !build.entryJs) return;
-      if (state.currentBuildId === null) {
-        state.currentBuildId = build.buildId;
+      const targetFile = extractFileName(build.entryJs);
+      if (state.currentBuildId === build.buildId || state.applyingBuildId === build.buildId) {
         return;
       }
-      if (build.buildId === state.currentBuildId || build.buildId === state.applyingBuildId) {
+      if (state.currentEntryFile && targetFile && state.currentEntryFile === targetFile) {
+        state.currentBuildId = build.buildId;
         return;
       }
       state.applyingBuildId = build.buildId;
@@ -68,13 +89,16 @@ function initHotRoot(): void {
           );
           const nextCssUrls = build.cssFiles.map((css) => withBasePath(css));
           await Promise.all(nextCssUrls.map((href) => loadStylesheet(href)));
+          state.pendingNextApp = null;
           const entryUrl = `${withBasePath(build.entryJs)}?v=${encodeURIComponent(build.buildId)}`;
           const mod = (await import(/* @vite-ignore */ entryUrl)) as { App?: ComponentType };
-          if (typeof mod.App !== "function") {
+          const NextApp = state.pendingNextApp ?? mod.App ?? null;
+          if (typeof NextApp !== "function") {
             return;
           }
-          const NextApp = mod.App;
+          state.pendingNextApp = null;
           state.currentBuildId = build.buildId;
+          state.currentEntryFile = targetFile;
           state.root.render(
             <StrictMode>
               <NextApp />

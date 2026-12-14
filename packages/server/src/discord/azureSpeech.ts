@@ -173,7 +173,8 @@ export async function transcribeAzureFastSttPcm16(
   const wav = encodePcm16MonoToWav(pcm16, 16_000);
   const boundary = `----t3officeAzureStt${Date.now().toString(36)}`;
   const definition = JSON.stringify({
-    locales: ["ru-RU", "en-US"],
+    locales: ["ru-RU"],
+    profanityFilterMode: "None",
   });
   const head = Buffer.from(
     `--${boundary}\r\n` +

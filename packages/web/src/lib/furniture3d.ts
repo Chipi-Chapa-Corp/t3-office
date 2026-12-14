@@ -27,17 +27,20 @@ export function freezeStaticFurniture(mesh: THREE.Object3D, kind: FurnitureKind)
 export function syncFurnitureMeshTransform(
   mesh: THREE.Object3D,
   item: Pick<PlacedFurniture, "x" | "y" | "rotation">,
+  baseY?: number,
 ): boolean {
   const nextX = toWorldX(item.x);
   const nextZ = toWorldZ(item.y);
+  const nextY = baseY ?? mesh.position.y;
   if (
     mesh.position.x === nextX &&
+    mesh.position.y === nextY &&
     mesh.position.z === nextZ &&
     mesh.rotation.y === item.rotation
   ) {
     return false;
   }
-  mesh.position.set(nextX, mesh.position.y, nextZ);
+  mesh.position.set(nextX, nextY, nextZ);
   mesh.rotation.y = item.rotation;
   mesh.updateMatrix();
   mesh.updateMatrixWorld(true);
@@ -88,6 +91,7 @@ export const FURNITURE_CATALOG: readonly FurnitureCatalogItem[] = [
   { kind: "vending_machine", label: "Vending", category: "play", lightSource: true, interactive: true },
   { kind: "spray_rack", label: "Spray Art", category: "play", lightSource: true, interactive: true },
   { kind: "ride_rack", label: "Rides", category: "play", lightSource: true, interactive: true },
+  { kind: "mop_bucket", label: "Mop & Bucket", category: "play", interactive: true },
   { kind: "fireplace", label: "Fireplace", category: "light", lightSource: true, interactive: true },
   { kind: "aquarium", label: "Aquarium", category: "light", lightSource: true, interactive: true },
   { kind: "floor_lamp", label: "Arc Lamp", category: "light", lightSource: true, interactive: true },
@@ -334,13 +338,118 @@ function buildRideRackMesh(): THREE.Group {
   return group;
 }
 
+function buildMopBucketMesh(): THREE.Group {
+  const group = new THREE.Group();
+  const yellowMat = new THREE.MeshStandardMaterial({
+    color: 0xeab308,
+    roughness: 0.42,
+    metalness: 0.14,
+  });
+  const darkMetalMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.38,
+    metalness: 0.72,
+  });
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    roughness: 0.15,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.78,
+  });
+  const foamMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    roughness: 0.75,
+  });
+  const woodMat = new THREE.MeshStandardMaterial({
+    color: 0xd6a15c,
+    roughness: 0.62,
+  });
+  const handleCapMat = new THREE.MeshStandardMaterial({
+    color: 0x0ea5e9,
+    roughness: 0.4,
+  });
+
+  // 4 casters
+  const casterGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.032, 10);
+  for (const [cx, cz] of [
+    [-0.22, -0.18],
+    [0.22, -0.18],
+    [-0.22, 0.18],
+    [0.22, 0.18],
+  ] as const) {
+    const wheel = new THREE.Mesh(casterGeo, darkMetalMat);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(cx, 0.045, cz);
+    wheel.castShadow = true;
+    group.add(wheel);
+  }
+
+  // Rolling bucket tub
+  const tubBase = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, 0.44), darkMetalMat);
+  tubBase.position.set(0, 0.095, 0);
+  group.add(tubBase);
+
+  const bucketBody = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.44, 0.42), yellowMat);
+  bucketBody.position.set(0, 0.34, 0);
+  bucketBody.castShadow = true;
+  bucketBody.receiveShadow = true;
+  group.add(bucketBody);
+
+  // Soapy water surface + floating bubbles
+  const water = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.34), waterMat);
+  water.position.set(0, 0.545, 0);
+  group.add(water);
+  for (const [bx, bz, br] of [
+    [-0.12, 0.06, 0.04],
+    [0.08, -0.07, 0.05],
+    [-0.02, -0.09, 0.032],
+    [0.14, 0.08, 0.036],
+  ] as const) {
+    const bubble = new THREE.Mesh(new THREE.SphereGeometry(br, 8, 8), foamMat);
+    bubble.position.set(bx, 0.56, bz);
+    group.add(bubble);
+  }
+
+  // Side wringer housing + press handle
+  const wringer = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.38), yellowMat);
+  wringer.position.set(-0.18, 0.64, 0);
+  wringer.castShadow = true;
+  group.add(wringer);
+  const lever = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.42, 8), darkMetalMat);
+  lever.position.set(-0.34, 0.78, 0.14);
+  lever.rotation.z = 0.45;
+  group.add(lever);
+
+  // Leaning wooden mop inside the bucket
+  const mopGroup = new THREE.Group();
+  mopGroup.position.set(0.08, 0.48, 0.02);
+  mopGroup.rotation.z = -0.22;
+  mopGroup.rotation.x = 0.08;
+  const mopHead = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.12, 12), foamMat);
+  mopHead.position.y = 0.02;
+  mopGroup.add(mopHead);
+  const mopPole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.38, 10), woodMat);
+  mopPole.position.y = 0.72;
+  mopPole.castShadow = true;
+  mopGroup.add(mopPole);
+  const mopCap = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.02, 0.1, 10), handleCapMat);
+  mopCap.position.y = 1.42;
+  mopGroup.add(mopCap);
+  group.add(mopGroup);
+
+  return group;
+}
+
 export function createFurnitureMesh(kind: FurnitureKind, withLight = true): THREE.Group {
   const loaded =
     kind === "spray_rack"
       ? buildSprayRackMesh()
       : kind === "ride_rack"
         ? buildRideRackMesh()
-        : cloneModel(`furniture/${kind}`, { cloneMaterials: true });
+        : kind === "mop_bucket"
+          ? buildMopBucketMesh()
+          : cloneModel(`furniture/${kind}`, { cloneMaterials: true });
   let group: THREE.Group;
   if (loaded) {
     group = loaded;

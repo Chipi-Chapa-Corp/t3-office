@@ -60,6 +60,7 @@ const SERVER_FURNITURE_FOOTPRINTS: Record<
   synth_station: { w: 48, h: 26 },
   spray_rack: { w: 40, h: 24 },
   ride_rack: { w: 46, h: 24 },
+  mop_bucket: { w: 28, h: 22 },
 };
 
 function rotatedHalfExtents(kind: FurnitureKind, rotation: number): { hw: number; hh: number } {

@@ -1531,4 +1531,74 @@ describe("t3-office end-to-end integration", () => {
     );
     expect(aliceSawBob.draft.authorName).toBe("Bob");
   });
+
+  it("allows outdoor furniture placement and erasing graffiti with mop_bucket & mop_scrub", async () => {
+    const office = await startOfficeServer({
+      port: 0,
+      roomName: "Mop & Outdoor Test",
+      demoMode: true,
+    });
+    cleanups.push(() => office.close());
+
+    const alice = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => alice.close());
+    alice.send({ type: "join", name: "Alice" });
+    const welcome = await alice.waitFor("welcome");
+
+    const hall = welcome.layout.hallwayRect;
+    const outdoorX = hall.x - 160;
+    const outdoorY = hall.y + Math.round(hall.h / 2);
+
+    alice.send({
+      type: "place_furniture",
+      kind: "mop_bucket",
+      x: outdoorX,
+      y: outdoorY,
+      rotation: 0,
+    });
+    const placedSync = await alice.waitFor("furniture_sync", (m) =>
+      m.furniture.some((f) => f.kind === "mop_bucket"),
+    );
+    const bucket = placedSync.furniture.find((f) => f.kind === "mop_bucket")!;
+    expect(bucket.x).toBe(outdoorX);
+    expect(bucket.y).toBe(outdoorY);
+
+    alice.send({ type: "equip_spray", color: "#ef4444" });
+    await alice.waitFor(
+      "avatar_updated",
+      (m) => m.avatar.id === welcome.selfId && m.avatar.heldSprayColor === "#ef4444",
+    );
+
+    alice.send({
+      type: "paint_graffiti",
+      strokeId: "stroke-mop-1",
+      color: "#ef4444",
+      surface: "floor",
+      nx: 0,
+      ny: 1,
+      nz: 0,
+      points: [
+        { x: Number((outdoorX * 0.04).toFixed(3)), y: 0.01, z: Number((outdoorY * 0.04).toFixed(3)) },
+        { x: Number(((outdoorX + 10) * 0.04).toFixed(3)), y: 0.01, z: Number((outdoorY * 0.04).toFixed(3)) },
+      ],
+    });
+    await alice.waitFor("graffiti_stroke", (m) => m.stroke.id === "stroke-mop-1");
+
+    alice.send({ type: "interact_furniture", furnitureId: bucket.id });
+    const equipped = await alice.waitFor(
+      "avatar_updated",
+      (m) => m.avatar.id === welcome.selfId && m.avatar.holdingMop === true,
+    );
+    expect(equipped.avatar.holdingMop).toBe(true);
+
+    alice.send({ type: "mop_scrub", x: outdoorX, y: outdoorY, radius: 50 });
+    const scrubFx = await alice.waitFor("mop_scrub_fx", (m) => m.avatarId === welcome.selfId);
+    expect(scrubFx.erasedCount).toBe(1);
+
+    const cleared = await alice.waitFor(
+      "graffiti_sync",
+      (m) => !m.strokes.some((s) => s.id === "stroke-mop-1"),
+    );
+    expect(cleared.strokes.some((s) => s.id === "stroke-mop-1")).toBe(false);
+  });
 });

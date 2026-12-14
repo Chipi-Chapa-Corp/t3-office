@@ -1,4 +1,6 @@
 import {
+  getOfficeExteriorBounds,
+  getSkateparkBounds,
   getVakhterBoothRect,
   type OfficeLayout,
   type OfficeRoom,
@@ -68,6 +70,34 @@ export function isPointInOffice(layout: OfficeLayout, x: number, y: number, pad 
     if (x >= dr.x - pad && x <= dr.x + dr.w + pad && y >= minY && y <= maxY) {
       return true;
     }
+  }
+  return false;
+}
+
+export function isPointInWalkableMap(
+  layout: OfficeLayout,
+  x: number,
+  y: number,
+  pad = 12,
+): boolean {
+  if (isPointInOffice(layout, x, y, pad)) return true;
+  const ext = getOfficeExteriorBounds(layout);
+  if (
+    x >= ext.x + pad &&
+    x <= ext.x + ext.w - pad &&
+    y >= ext.y + pad &&
+    y <= ext.y + ext.h - pad
+  ) {
+    return true;
+  }
+  const skate = getSkateparkBounds(layout);
+  if (
+    x >= skate.x + pad &&
+    x <= skate.x + skate.w - pad &&
+    y >= skate.y + pad &&
+    y <= skate.y + skate.h - pad
+  ) {
+    return true;
   }
   return false;
 }

@@ -47,7 +47,7 @@ import {
 import { STANDALONE_CONNECTOR_SCRIPT } from "./connectorScript.ts";
 import { HostRegistry } from "./hostRegistry.ts";
 import { HostStore } from "./hostStore.ts";
-import { isPointInOffice } from "./layout.ts";
+import { isPointInOffice, isPointInWalkableMap } from "./layout.ts";
 import { handleOfficeMcpHttp, type McpFurnitureInteractionResult } from "./mcpServer.ts";
 import { OfficeState } from "./officeState.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
@@ -451,6 +451,9 @@ export async function startOfficeServer(
             preferredHostId: options.vakhterHostId,
             allowedUserIds: options.vakhterAllowedUsers,
             allowCloudStt: options.vakhterAllowCloudStt,
+            voiceStateFile: options.stateFile
+              ? path.join(path.dirname(options.stateFile), "vakhter-voice.json")
+              : undefined,
           },
           vakhterSession,
         )
@@ -754,6 +757,38 @@ export async function startOfficeServer(
         actorName,
         outcome: "effect",
         label,
+        timestamp: now,
+      });
+      return { item, outcome: "effect", label };
+    }
+
+    if (item.kind === "mop_bucket") {
+      const recipientId = params.targetAvatarId ?? (office.getAvatar(actorId) ? actorId : null);
+      let nextHolding = true;
+      if (recipientId) {
+        const current = office.getAvatar(recipientId);
+        nextHolding = !current?.holdingMop;
+        const updatedAvatar = office.setHoldingMop(recipientId, nextHolding);
+        if (updatedAvatar) {
+          broadcast({ type: "avatar_updated", avatar: updatedAvatar });
+        }
+      }
+      const label = nextHolding ? "Grabbed mop & bucket" : "Returned mop to bucket";
+      broadcast({
+        type: "furniture_interaction",
+        furnitureId: item.id,
+        kind: item.kind,
+        actorId: recipientId ?? actorId,
+        actorName,
+        outcome: "effect",
+        label,
+        timestamp: now,
+      });
+      activityTracker.recordActivity({
+        kind: "mop_bucket",
+        actorName,
+        summary: `${actorName}: ${label}`,
+        furnitureId: item.id,
         timestamp: now,
       });
       return { item, outcome: "effect", label };
@@ -2505,6 +2540,69 @@ export async function startOfficeServer(
       return;
     }
 
+    if (msg.type === "equip_mop") {
+      if (office.isStunned(avatarId)) return;
+      const updated = office.setHoldingMop(avatarId, msg.active);
+      if (updated) {
+        broadcast({ type: "avatar_updated", avatar: updated });
+        activityTracker.recordActivity({
+          kind: "mop_bucket",
+          actorName: updated.name,
+          summary: msg.active ? `${updated.name} picked up a mop` : `${updated.name} put away the mop`,
+        });
+      }
+      return;
+    }
+
+    if (msg.type === "mop_scrub") {
+      if (office.isStunned(avatarId)) return;
+      const actor = office.getAvatar(avatarId);
+      if (!actor || !actor.holdingMop) return;
+      const scrubX = Math.round(msg.x);
+      const scrubY = Math.round(msg.y);
+      const radiusLayout = msg.radius ?? 34;
+      const worldScale = 0.04;
+      const wx = scrubX * worldScale;
+      const wz = scrubY * worldScale;
+      const rWorldSq = (radiusLayout * worldScale) * (radiusLayout * worldScale);
+      let erasedCount = 0;
+      const remaining: GraffitiStroke[] = [];
+      for (const stroke of graffitiStrokes) {
+        const hit = stroke.points.some((pt) => {
+          const dx = pt.x - wx;
+          const dz = pt.z - wz;
+          return dx * dx + dz * dz <= rWorldSq;
+        });
+        if (hit) {
+          erasedCount += 1;
+        } else {
+          remaining.push(stroke);
+        }
+      }
+      if (erasedCount > 0) {
+        graffitiStrokes.length = 0;
+        graffitiStrokes.push(...remaining);
+        scheduleSaveGraffiti();
+        broadcast({ type: "graffiti_sync", strokes: graffitiStrokes });
+        activityTracker.recordActivity({
+          kind: "mop_scrub",
+          actorName: actor.name,
+          summary: `${actor.name} mopped away ${erasedCount} graffiti stroke${erasedCount === 1 ? "" : "s"}`,
+        });
+      }
+      broadcast({
+        type: "mop_scrub_fx",
+        id: `mop-${crypto.randomUUID().slice(0, 8)}`,
+        avatarId,
+        avatarName: actor.name,
+        x: scrubX,
+        y: scrubY,
+        erasedCount,
+        timestamp: Date.now(),
+      });
+      return;
+    }
+
     if (msg.type === "equip_vehicle") {
       if (office.isStunned(avatarId)) return;
       const updated = office.setVehicle(avatarId, msg.vehicle);
@@ -2690,12 +2788,12 @@ export async function startOfficeServer(
           }
           const bounceX = toX - nx * 18;
           const bounceY = toY - ny * 18;
-          if (isPointInOffice(curLayout, bounceX, bounceY, 12)) {
+          if (isPointInWalkableMap(curLayout, bounceX, bounceY, 12)) {
             landX = bounceX;
             landY = bounceY;
           }
         }
-        if (isPointInOffice(curLayout, landX, landY, 10)) {
+        if (isPointInWalkableMap(curLayout, landX, landY, 10)) {
           hosts.placeFurniture(
             kind,
             Math.round(landX),
@@ -3513,7 +3611,7 @@ export async function startOfficeServer(
 
     if (msg.type === "place_furniture") {
       const currentLayout = office.getLayout();
-      if (!isPointInOffice(currentLayout, msg.x, msg.y, 12)) {
+      if (!isPointInWalkableMap(currentLayout, msg.x, msg.y, 12)) {
         return;
       }
       if (!canModifyFurnitureAt(msg.x, msg.y)) {

@@ -19,7 +19,7 @@ import {
   type VinylTrackId,
 } from "@t3-office/protocol";
 import type { T3HostAdapter } from "@t3-office/t3-bridge";
-import { findZoneAtPoint, isPointInOffice } from "./layout.ts";
+import { findZoneAtPoint, isPointInOffice, isPointInWalkableMap } from "./layout.ts";
 import {
   formatChessBoardAscii,
   GAME_FURNITURE_KINDS,
@@ -1598,7 +1598,7 @@ async function executeTool(
       }
       targetX = Math.round(args.x as number);
       targetY = Math.round(args.y as number);
-      if (!isPointInOffice(layout, targetX, targetY, 12)) {
+      if (!isPointInWalkableMap(layout, targetX, targetY, 12)) {
         return { ok: false, errorMessage: `Coordinates (${targetX}, ${targetY}) are outside the office map.` };
       }
     } else if (typeof args.nearPerson === "string" && args.nearPerson.trim().length > 0) {
@@ -1693,13 +1693,13 @@ async function executeTool(
     if (hasX || hasY) {
       targetX = Math.round(hasX ? (args.x as number) : existing.x);
       targetY = Math.round(hasY ? (args.y as number) : existing.y);
-      if (!isPointInOffice(layout, targetX, targetY, 12)) {
+      if (!isPointInWalkableMap(layout, targetX, targetY, 12)) {
         return { ok: false, errorMessage: `Target coordinates (${targetX}, ${targetY}) are outside the office map.` };
       }
     } else if (hasDx || hasDy) {
       targetX = Math.round(existing.x + (hasDx ? (args.dx as number) : 0));
       targetY = Math.round(existing.y + (hasDy ? (args.dy as number) : 0));
-      if (!isPointInOffice(layout, targetX, targetY, 12)) {
+      if (!isPointInWalkableMap(layout, targetX, targetY, 12)) {
         return { ok: false, errorMessage: `Moved coordinates (${targetX}, ${targetY}) are outside the office map.` };
       }
     } else if (hasNearPerson) {

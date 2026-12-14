@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import {
+  EXTERIOR_WALK_MARGIN,
+  getOfficeExteriorBounds,
+  getSkateparkBounds,
   reanchorPointForLayoutShift,
   type OfficeLayout,
   type PlacedFurniture,
@@ -578,5 +581,32 @@ describe("office collisions", () => {
 
     const seat = pickAvailableSeatSlot(sofaAfter, sofaAfter.x, sofaAfter.y, new Set())!;
     expect(Math.hypot(toWorldX(seat.x) - sofaVisual.group.position.x, toWorldZ(seat.y) - sofaVisual.group.position.z)).toBeLessThan(0.2);
+  });
+
+  it("provides symmetric exterior walkable bounds on all four sides and a reachable west skatepark", () => {
+    const layout = createTestLayout();
+    const ext = getOfficeExteriorBounds(layout);
+    const skate = getSkateparkBounds(layout);
+
+    expect(ext.x).toBe(layout.hallwayRect.x - EXTERIOR_WALK_MARGIN);
+    const buildingRight = Math.max(
+      layout.hallwayRect.x + layout.hallwayRect.w,
+      layout.newRoomDoor.rect.x + layout.newRoomDoor.rect.w,
+      ...layout.rooms.map((r) => r.rect.x + r.rect.w),
+    );
+    expect(ext.x + ext.w - buildingRight).toBe(EXTERIOR_WALK_MARGIN);
+
+    const northOutdoorY = ext.y + 40;
+    const southOutdoorY = ext.y + ext.h - 40;
+    const eastOutdoorX = ext.x + ext.w - 40;
+    const westOutdoorX = ext.x + 40;
+    const centerX = layout.hallwayRect.x + layout.hallwayRect.w / 2;
+    const centerY = layout.hallwayRect.y + layout.hallwayRect.h / 2;
+
+    expect(isPointWalkable(centerX, northOutdoorY, layout, 8)).toBe(true);
+    expect(isPointWalkable(centerX, southOutdoorY, layout, 8)).toBe(true);
+    expect(isPointWalkable(eastOutdoorX, centerY, layout, 8)).toBe(true);
+    expect(isPointWalkable(westOutdoorX, centerY, layout, 8)).toBe(true);
+    expect(isPointWalkable(skate.x + skate.w / 2, skate.y + skate.h / 2, layout, 8)).toBe(true);
   });
 });

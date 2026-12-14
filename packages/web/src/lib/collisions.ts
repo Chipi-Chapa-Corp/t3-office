@@ -1,6 +1,7 @@
 import {
   FURNITURE_FOOTPRINTS,
   getOfficeExteriorBounds,
+  getSkateparkBounds,
   getVakhterBoothRect,
   type FurnitureKind,
   type OfficeLayout,
@@ -628,6 +629,7 @@ export function getWalkableRects(layout: OfficeLayout, pad = 12): Rect[] {
   }
 
   const ext = getOfficeExteriorBounds(layout);
+  const skate = getSkateparkBounds(layout);
   const rects: Rect[] = [
     {
       x: ext.x + pad,
@@ -635,7 +637,24 @@ export function getWalkableRects(layout: OfficeLayout, pad = 12): Rect[] {
       w: Math.max(16, ext.w - pad * 2),
       h: Math.max(16, ext.h - pad * 2),
     },
+    {
+      x: skate.x + pad,
+      y: skate.y + pad,
+      w: Math.max(16, skate.w - pad * 2),
+      h: Math.max(16, skate.h - pad * 2),
+    },
   ];
+  const bridgeLeft = skate.x + skate.w - pad - 4;
+  const bridgeRight = ext.x + pad + 4;
+  if (bridgeRight > bridgeLeft) {
+    const hallCY = layout.hallwayRect.y + layout.hallwayRect.h / 2;
+    rects.push({
+      x: bridgeLeft,
+      y: Math.round(hallCY - 90),
+      w: bridgeRight - bridgeLeft,
+      h: 180,
+    });
+  }
 
   byPad.set(pad, rects);
   return rects;

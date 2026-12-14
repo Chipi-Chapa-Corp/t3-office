@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getSkateparkBounds, type OfficeLayout } from "@t3-office/protocol";
+import { WORLD_SCALE } from "./office3dBuilder.ts";
 import { getSkateparkWorldRect, sampleSkateparkSurface } from "./skatepark3d.ts";
 
 function makeLayout(): OfficeLayout {
@@ -30,30 +31,30 @@ function makeLayout(): OfficeLayout {
 }
 
 describe("skatepark3d", () => {
-  it("places a clean hardcore skatepark west of the park and computes ramp/rail elevation", () => {
+  it("places a clean hardcore skatepark west of the park in exact WORLD_SCALE and computes ramp/rail elevation", () => {
     const layout = makeLayout();
     const bounds = getSkateparkBounds(layout);
     const worldRect = getSkateparkWorldRect(layout);
-    expect(bounds.x + bounds.w).toBeLessThan(layout.hallwayRect.x - 200);
-    expect(worldRect.width).toBeGreaterThan(20);
-    expect(worldRect.depth).toBeGreaterThan(20);
+    expect(bounds.x + bounds.w).toBeLessThan(layout.hallwayRect.x - 300);
+    expect(worldRect.width).toBeCloseTo(bounds.w * WORLD_SCALE, 4);
+    expect(worldRect.depth).toBeCloseTo(bounds.h * WORLD_SCALE, 4);
 
     const insideOffice = sampleSkateparkSurface(300, 460, layout);
     expect(insideOffice.insidePlaza).toBe(false);
     expect(insideOffice.surfaceY).toBe(0);
 
-    const megaKickerLipX = (worldRect.cx + 2.8 - 2.6) / 0.054;
-    const megaKickerCenterY = worldRect.cz / 0.054;
+    const megaKickerLipX = (worldRect.cx + 2.2 - 2.0) / WORLD_SCALE;
+    const megaKickerCenterY = worldRect.cz / WORLD_SCALE;
     const kicker = sampleSkateparkSurface(megaKickerLipX, megaKickerCenterY, layout);
     expect(kicker.insidePlaza).toBe(true);
-    expect(kicker.surfaceY).toBeGreaterThan(1.5);
+    expect(kicker.surfaceY).toBeGreaterThan(1.4);
     expect(kicker.isLip).toBe(true);
 
-    const railX = (worldRect.cx + 0.4) / 0.054;
-    const railY = (worldRect.cz + 6.4) / 0.054;
+    const railX = (worldRect.cx + 0.3) / WORLD_SCALE;
+    const railY = (worldRect.cz + 5.1) / WORLD_SCALE;
     const rail = sampleSkateparkSurface(railX, railY, layout);
     expect(rail.insidePlaza).toBe(true);
     expect(rail.isRail).toBe(true);
-    expect(rail.surfaceY).toBeGreaterThan(1.3);
+    expect(rail.surfaceY).toBeGreaterThan(1.25);
   });
 });

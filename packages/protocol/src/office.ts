@@ -164,8 +164,7 @@ export function getVakhterBoothRect(hallwayRect: Rect): Rect {
   };
 }
 
-export const EXTERIOR_WALK_MARGIN = 220;
-export const SKATEPARK_WEST_EXTRA_MARGIN = 540;
+export const EXTERIOR_WALK_MARGIN = 370;
 
 export function getSkateparkBounds(layout: OfficeLayout): Rect {
   const h = layout.hallwayRect;
@@ -176,7 +175,7 @@ export function getSkateparkBounds(layout: OfficeLayout): Rect {
   }
   const parkW = 420;
   const parkH = 440;
-  const parkRightX = minX - 310;
+  const parkRightX = minX - 385;
   const hallCY = h.y + h.h / 2;
   return {
     x: parkRightX - parkW,
@@ -203,11 +202,10 @@ export function getOfficeExteriorBounds(
     if (r.y < minY) minY = r.y;
     if (r.y + r.h > maxY) maxY = r.y + r.h;
   }
-  const westMargin = margin + SKATEPARK_WEST_EXTRA_MARGIN;
   return {
-    x: minX - westMargin,
+    x: minX - margin,
     y: minY - margin,
-    w: maxX - minX + westMargin + margin,
+    w: maxX - minX + margin * 2,
     h: maxY - minY + margin * 2,
   };
 }
@@ -324,6 +322,7 @@ export const FurnitureKindSchema = z.enum([
   "synth_station",
   "spray_rack",
   "ride_rack",
+  "mop_bucket",
 ]);
 export type FurnitureKind = z.infer<typeof FurnitureKindSchema>;
 
@@ -420,6 +419,7 @@ export const FURNITURE_FOOTPRINTS: Record<
   synth_station: { w: 28, h: 15 },
   spray_rack: { w: 28, h: 16 },
   ride_rack: { w: 34, h: 16 },
+  mop_bucket: { w: 26, h: 20 },
 };
 
 export function getFurnitureHalfExtents(
@@ -538,6 +538,7 @@ export const AvatarStateSchema = z.object({
   carriedFurnitureKind: FurnitureKindSchema.nullable().default(null),
   carriedAgentZoneId: z.string().nullable().default(null),
   heldSprayColor: z.string().nullable().default(null),
+  holdingMop: z.boolean().default(false),
   vehicle: VehicleKindSchema.nullable().default(null),
   stunnedUntil: z.number().nullable().default(null),
   voiceSource: VoiceSourceKindSchema,
@@ -610,6 +611,16 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("clear_graffiti"),
+  }),
+  z.object({
+    type: z.literal("equip_mop"),
+    active: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("mop_scrub"),
+    x: z.number(),
+    y: z.number(),
+    radius: z.number().min(8).max(80).optional(),
   }),
   z.object({
     type: z.literal("equip_vehicle"),
@@ -941,6 +952,16 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("graffiti_sync"),
     strokes: z.array(GraffitiStrokeSchema),
+  }),
+  z.object({
+    type: z.literal("mop_scrub_fx"),
+    id: z.string(),
+    avatarId: z.string(),
+    avatarName: z.string(),
+    x: z.number(),
+    y: z.number(),
+    erasedCount: z.number().int().nonnegative(),
+    timestamp: z.number(),
   }),
   z.object({
     type: z.literal("vehicle_trick"),

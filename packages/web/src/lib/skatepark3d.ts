@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { getSkateparkBounds, type OfficeLayout, type Rect } from "@t3-office/protocol";
+import { WORLD_SCALE, toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
-const WORLD_SCALE = 0.054;
 const GROUND_Y = -0.36;
 
 export interface SkateparkSurfaceSample {
@@ -28,11 +28,11 @@ interface RampSpec {
 }
 
 function layoutToWorldX(lx: number): number {
-  return lx * WORLD_SCALE;
+  return toWorldX(lx);
 }
 
 function layoutToWorldZ(ly: number): number {
-  return ly * WORLD_SCALE;
+  return toWorldZ(ly);
 }
 
 export function getSkateparkWorldRect(layout: OfficeLayout): {
@@ -70,11 +70,11 @@ function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
     {
       id: "mega-kicker",
       kind: "kicker",
-      cx: cx + 2.8,
+      cx: cx + 2.2,
       cz,
-      halfW: 2.9,
-      halfD: 2.1,
-      height: 2.55,
+      halfW: 2.3,
+      halfD: 1.75,
+      height: 2.25,
       dirX: -1,
       dirZ: 0,
       launchFactor: 1.55,
@@ -82,11 +82,11 @@ function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
     {
       id: "west-vert-quarter",
       kind: "quarter",
-      cx: r.minX + 2.1,
+      cx: r.minX + 1.85,
       cz,
-      halfW: 1.9,
-      halfD: 6.4,
-      height: 3.45,
+      halfW: 1.65,
+      halfD: 5.4,
+      height: 3.15,
       dirX: -1,
       dirZ: 0,
       launchFactor: 1.75,
@@ -94,11 +94,11 @@ function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
     {
       id: "north-gap-east",
       kind: "kicker",
-      cx: cx + 4.4,
-      cz: cz - 6.6,
-      halfW: 2.2,
-      halfD: 1.85,
-      height: 1.85,
+      cx: cx + 3.4,
+      cz: cz - 5.2,
+      halfW: 1.85,
+      halfD: 1.55,
+      height: 1.65,
       dirX: -1,
       dirZ: 0,
       launchFactor: 1.38,
@@ -106,11 +106,11 @@ function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
     {
       id: "north-gap-west",
       kind: "kicker",
-      cx: cx - 3.6,
-      cz: cz - 6.6,
-      halfW: 2.2,
-      halfD: 1.85,
-      height: 1.85,
+      cx: cx - 2.6,
+      cz: cz - 5.2,
+      halfW: 1.85,
+      halfD: 1.55,
+      height: 1.65,
       dirX: 1,
       dirZ: 0,
       launchFactor: 1.38,
@@ -118,11 +118,11 @@ function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
     {
       id: "south-funbox",
       kind: "funbox",
-      cx: cx + 0.4,
-      cz: cz + 6.4,
-      halfW: 3.8,
-      halfD: 2.4,
-      height: 1.12,
+      cx: cx + 0.3,
+      cz: cz + 5.1,
+      halfW: 3.1,
+      halfD: 1.95,
+      height: 1.05,
       dirX: 0,
       dirZ: 0,
       launchFactor: 1.15,
@@ -130,11 +130,11 @@ function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
     {
       id: "south-grind-rail",
       kind: "rail",
-      cx: cx + 0.4,
-      cz: cz + 6.4,
-      halfW: 3.2,
-      halfD: 0.34,
-      height: 1.44,
+      cx: cx + 0.3,
+      cz: cz + 5.1,
+      halfW: 2.6,
+      halfD: 0.32,
+      height: 1.36,
       dirX: 0,
       dirZ: 0,
       launchFactor: 1.1,
@@ -142,11 +142,11 @@ function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
     {
       id: "southeast-quarter",
       kind: "quarter",
-      cx: r.maxX - 1.9,
-      cz: cz + 6.4,
-      halfW: 1.65,
-      halfD: 3.2,
-      height: 2.35,
+      cx: r.maxX - 1.55,
+      cz: cz + 5.1,
+      halfW: 1.4,
+      halfD: 2.5,
+      height: 2.05,
       dirX: 1,
       dirZ: 0,
       launchFactor: 1.48,
