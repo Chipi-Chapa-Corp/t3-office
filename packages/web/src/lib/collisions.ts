@@ -27,6 +27,16 @@ export const FURNITURE_FOOTPRINTS: Record<FurnitureKind, { readonly w: number; r
 
 export interface ColliderBox extends Rect {
   readonly rotation?: number;
+  readonly cos?: number;
+  readonly sin?: number;
+  readonly cx?: number;
+  readonly cy?: number;
+  readonly halfW?: number;
+  readonly halfH?: number;
+  readonly boundMinX?: number;
+  readonly boundMaxX?: number;
+  readonly boundMinY?: number;
+  readonly boundMaxY?: number;
 }
 
 export const SITTABLE_FURNITURE: ReadonlySet<FurnitureKind> = new Set([
@@ -231,13 +241,39 @@ export function buildOfficeColliders(
 
   for (const item of furniture) {
     const fp = FURNITURE_FOOTPRINTS[item.kind];
-    boxes.push({
-      x: item.x - fp.w / 2,
-      y: item.y - fp.h / 2,
-      w: fp.w,
-      h: fp.h,
-      rotation: item.rotation,
-    });
+    const halfW = fp.w / 2;
+    const halfH = fp.h / 2;
+    const rot = item.rotation;
+    if (rot !== 0) {
+      const cos = Math.cos(rot);
+      const sin = Math.sin(rot);
+      const extX = Math.abs(halfW * cos) + Math.abs(halfH * sin);
+      const extY = Math.abs(halfW * sin) + Math.abs(halfH * cos);
+      boxes.push({
+        x: item.x - halfW,
+        y: item.y - halfH,
+        w: fp.w,
+        h: fp.h,
+        rotation: rot,
+        cos,
+        sin,
+        cx: item.x,
+        cy: item.y,
+        halfW,
+        halfH,
+        boundMinX: item.x - extX,
+        boundMaxX: item.x + extX,
+        boundMinY: item.y - extY,
+        boundMaxY: item.y + extY,
+      });
+    } else {
+      boxes.push({
+        x: item.x - halfW,
+        y: item.y - halfH,
+        w: fp.w,
+        h: fp.h,
+      });
+    }
   }
 
   return boxes;
@@ -252,28 +288,41 @@ export function resolveCircleCollisions(
   let px = x;
   let py = y;
   const radiusSq = radius * radius;
+  const count = colliders.length;
 
   for (let pass = 0; pass < 3; pass += 1) {
-    for (const box of colliders) {
+    let anyHit = false;
+    for (let i = 0; i < count; i += 1) {
+      const box = colliders[i]!;
       const rotation = box.rotation ?? 0;
       if (rotation !== 0) {
-        const halfW = box.w / 2;
-        const halfH = box.h / 2;
-        const cx = box.x + halfW;
-        const cy = box.y + halfH;
-        const cos = Math.cos(rotation);
-        const sin = Math.sin(rotation);
+        if (
+          box.boundMinX !== undefined &&
+          (px + radius < box.boundMinX ||
+            px - radius > box.boundMaxX! ||
+            py + radius < box.boundMinY! ||
+            py - radius > box.boundMaxY!)
+        ) {
+          continue;
+        }
+        const halfW = box.halfW ?? box.w / 2;
+        const halfH = box.halfH ?? box.h / 2;
+        const cx = box.cx ?? box.x + halfW;
+        const cy = box.cy ?? box.y + halfH;
+        const cos = box.cos ?? Math.cos(rotation);
+        const sin = box.sin ?? Math.sin(rotation);
         const wx = px - cx;
         const wy = py - cy;
         const lx = wx * cos - wy * sin;
         const ly = wx * sin + wy * cos;
-        const clampedX = Math.max(-halfW, Math.min(lx, halfW));
-        const clampedY = Math.max(-halfH, Math.min(ly, halfH));
+        const clampedX = lx < -halfW ? -halfW : lx > halfW ? halfW : lx;
+        const clampedY = ly < -halfH ? -halfH : ly > halfH ? halfH : ly;
         const dlx = lx - clampedX;
         const dly = ly - clampedY;
         const distSq = dlx * dlx + dly * dly;
 
         if (distSq >= radiusSq) continue;
+        anyHit = true;
 
         let pushLX = 0;
         let pushLY = 0;
@@ -299,13 +348,20 @@ export function resolveCircleCollisions(
         continue;
       }
 
-      const closestX = Math.max(box.x, Math.min(px, box.x + box.w));
-      const closestY = Math.max(box.y, Math.min(py, box.y + box.h));
+      const maxX = box.x + box.w;
+      const maxY = box.y + box.h;
+      if (px + radius < box.x || px - radius > maxX || py + radius < box.y || py - radius > maxY) {
+        continue;
+      }
+
+      const closestX = px < box.x ? box.x : px > maxX ? maxX : px;
+      const closestY = py < box.y ? box.y : py > maxY ? maxY : py;
       const dx = px - closestX;
       const dy = py - closestY;
       const distSq = dx * dx + dy * dy;
 
       if (distSq >= radiusSq) continue;
+      anyHit = true;
 
       if (distSq > 0.0001) {
         const dist = Math.sqrt(distSq);
@@ -314,22 +370,34 @@ export function resolveCircleCollisions(
         py += (dy / dist) * overlap;
       } else {
         const leftPen = px - box.x;
-        const rightPen = box.x + box.w - px;
+        const rightPen = maxX - px;
         const topPen = py - box.y;
-        const bottomPen = box.y + box.h - py;
+        const bottomPen = maxY - py;
         const minPen = Math.min(leftPen, rightPen, topPen, bottomPen);
         if (minPen === leftPen) px = box.x - radius;
-        else if (minPen === rightPen) px = box.x + box.w + radius;
+        else if (minPen === rightPen) px = maxX + radius;
         else if (minPen === topPen) py = box.y - radius;
-        else py = box.y + box.h + radius;
+        else py = maxY + radius;
       }
     }
+    if (!anyHit) break;
   }
 
   return { x: px, y: py };
 }
 
+const walkableRectsCache = new WeakMap<OfficeLayout, Map<number, Rect[]>>();
+
 export function getWalkableRects(layout: OfficeLayout, pad = 12): Rect[] {
+  let byPad = walkableRectsCache.get(layout);
+  if (byPad) {
+    const cached = byPad.get(pad);
+    if (cached) return cached;
+  } else {
+    byPad = new Map<number, Rect[]>();
+    walkableRectsCache.set(layout, byPad);
+  }
+
   const rects: Rect[] = [];
   const h = layout.hallwayRect;
   const d = layout.newRoomDoor.rect;
@@ -377,6 +445,7 @@ export function getWalkableRects(layout: OfficeLayout, pad = 12): Rect[] {
     }
   }
 
+  byPad.set(pad, rects);
   return rects;
 }
 
@@ -387,7 +456,8 @@ export function isPointWalkable(
   pad = 12,
 ): boolean {
   const rects = getWalkableRects(layout, pad);
-  for (const r of rects) {
+  for (let i = 0; i < rects.length; i += 1) {
+    const r = rects[i]!;
     if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
       return true;
     }
@@ -406,9 +476,10 @@ export function clampToWalkableOffice(
   let bestY = y;
   let bestDistSq = Infinity;
 
-  for (const r of rects) {
-    const cx = Math.max(r.x, Math.min(x, r.x + r.w));
-    const cy = Math.max(r.y, Math.min(y, r.y + r.h));
+  for (let i = 0; i < rects.length; i += 1) {
+    const r = rects[i]!;
+    const cx = x < r.x ? r.x : x > r.x + r.w ? r.x + r.w : x;
+    const cy = y < r.y ? r.y : y > r.y + r.h ? r.y + r.h : y;
     const dx = x - cx;
     const dy = y - cy;
     const dSq = dx * dx + dy * dy;

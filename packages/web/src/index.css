@@ -865,9 +865,9 @@ textarea {
   display: flex;
   flex-direction: column;
   border-radius: 18px;
-  background: rgba(11, 12, 16, 0.82);
-  backdrop-filter: blur(28px) saturate(150%);
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  background: rgba(11, 12, 16, 0.88);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
   border: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow: 0 20px 56px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.09);
   overflow: hidden;
@@ -3532,9 +3532,9 @@ textarea {
 .build-dock {
   left: calc((100% - var(--drawer-w, 460px)) / 2);
   width: min(740px, calc(100% - var(--drawer-w, 460px) - 28px));
-  background: rgba(12, 13, 17, 0.78);
-  backdrop-filter: blur(28px) saturate(150%);
-  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  background: rgba(12, 13, 17, 0.86);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
 }
 
 .build-dock-header {

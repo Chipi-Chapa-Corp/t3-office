@@ -1,9 +1,8 @@
 import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 
 function generateArchitecturalSkyEnv(pmrem: THREE.PMREMGenerator): THREE.WebGLRenderTarget {
   const skyScene = new THREE.Scene();
@@ -53,7 +52,236 @@ function generateArchitecturalSkyEnv(pmrem: THREE.PMREMGenerator): THREE.WebGLRe
   return rt;
 }
 
-const CrispGradeShader = {
+class FastBloomPass extends Pass {
+  threshold: number;
+  strength: number;
+  radius: number;
+
+  readonly #nMips = 3;
+  readonly #brightRT: THREE.WebGLRenderTarget;
+  readonly #hRTs: THREE.WebGLRenderTarget[] = [];
+  readonly #vRTs: THREE.WebGLRenderTarget[] = [];
+  readonly #highPassMat: THREE.ShaderMaterial;
+  readonly #blurMats: THREE.ShaderMaterial[] = [];
+  readonly #compositeMat: THREE.ShaderMaterial;
+  readonly #fsQuad: FullScreenQuad;
+
+  constructor(width: number, height: number, strength: number, radius: number, threshold: number) {
+    super();
+    this.strength = strength;
+    this.radius = radius;
+    this.threshold = threshold;
+    this.needsSwap = false;
+
+    const rtOpts: THREE.RenderTargetOptions = {
+      type: THREE.HalfFloatType,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: false,
+      stencilBuffer: false,
+    };
+
+    let resX = Math.max(1, Math.floor(width * 0.5));
+    let resY = Math.max(1, Math.floor(height * 0.5));
+    this.#brightRT = new THREE.WebGLRenderTarget(resX, resY, rtOpts);
+
+    const kernelRadii = [3, 5, 7];
+    for (let i = 0; i < this.#nMips; i += 1) {
+      const rth = new THREE.WebGLRenderTarget(resX, resY, rtOpts);
+      const rtv = new THREE.WebGLRenderTarget(resX, resY, rtOpts);
+      this.#hRTs.push(rth);
+      this.#vRTs.push(rtv);
+      this.#blurMats.push(this.#createBlurMaterial(kernelRadii[i]!, resX, resY));
+      resX = Math.max(1, Math.floor(resX * 0.5));
+      resY = Math.max(1, Math.floor(resY * 0.5));
+    }
+
+    this.#highPassMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tDiffuse: { value: null as THREE.Texture | null },
+        uThreshold: { value: threshold },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform float uThreshold;
+        varying vec2 vUv;
+        void main() {
+          vec4 tex = texture2D(tDiffuse, vUv);
+          float luma = dot(tex.rgb, vec3(0.2126, 0.7152, 0.0722));
+          float alpha = smoothstep(uThreshold, uThreshold + 0.06, luma);
+          gl_FragColor = vec4(tex.rgb * alpha, 1.0);
+        }
+      `,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    this.#compositeMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tBlur0: { value: this.#vRTs[0]!.texture },
+        tBlur1: { value: this.#vRTs[1]!.texture },
+        tBlur2: { value: this.#vRTs[2]!.texture },
+        uStrength: { value: strength },
+        uRadius: { value: radius },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D tBlur0;
+        uniform sampler2D tBlur1;
+        uniform sampler2D tBlur2;
+        uniform float uStrength;
+        uniform float uRadius;
+        varying vec2 vUv;
+        void main() {
+          float f0 = mix(1.0, 0.35, uRadius);
+          float f1 = mix(0.65, 0.72, uRadius);
+          float f2 = mix(0.35, 1.0, uRadius);
+          vec3 bloom = texture2D(tBlur0, vUv).rgb * f0
+                     + texture2D(tBlur1, vUv).rgb * f1
+                     + texture2D(tBlur2, vUv).rgb * f2;
+          gl_FragColor = vec4(bloom * uStrength, 1.0);
+        }
+      `,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    this.#fsQuad = new FullScreenQuad(this.#highPassMat);
+  }
+
+  #createBlurMaterial(kernelRadius: number, width: number, height: number): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      defines: {
+        KERNEL_RADIUS: kernelRadius,
+        SIGMA: kernelRadius,
+      },
+      uniforms: {
+        tDiffuse: { value: null as THREE.Texture | null },
+        uInvSize: { value: new THREE.Vector2(1 / width, 1 / height) },
+        uDirection: { value: new THREE.Vector2(1, 0) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform vec2 uInvSize;
+        uniform vec2 uDirection;
+        varying vec2 vUv;
+        float gaussianPdf(float x, float sigma) {
+          return 0.39894 * exp(-0.5 * x * x / (sigma * sigma)) / sigma;
+        }
+        void main() {
+          float fSigma = float(SIGMA);
+          float weightSum = gaussianPdf(0.0, fSigma);
+          vec3 diffuseSum = texture2D(tDiffuse, vUv).rgb * weightSum;
+          for (int i = 1; i < KERNEL_RADIUS; i++) {
+            float x = float(i);
+            float w = gaussianPdf(x, fSigma);
+            vec2 uvOffset = uDirection * uInvSize * x;
+            vec3 s1 = texture2D(tDiffuse, vUv + uvOffset).rgb;
+            vec3 s2 = texture2D(tDiffuse, vUv - uvOffset).rgb;
+            diffuseSum += (s1 + s2) * w;
+            weightSum += 2.0 * w;
+          }
+          gl_FragColor = vec4(diffuseSum / weightSum, 1.0);
+        }
+      `,
+      depthTest: false,
+      depthWrite: false,
+    });
+  }
+
+  override setSize(width: number, height: number): void {
+    let resX = Math.max(1, Math.floor(width * 0.5));
+    let resY = Math.max(1, Math.floor(height * 0.5));
+    this.#brightRT.setSize(resX, resY);
+    for (let i = 0; i < this.#nMips; i += 1) {
+      this.#hRTs[i]!.setSize(resX, resY);
+      this.#vRTs[i]!.setSize(resX, resY);
+      (this.#blurMats[i]!.uniforms.uInvSize!.value as THREE.Vector2).set(1 / resX, 1 / resY);
+      resX = Math.max(1, Math.floor(resX * 0.5));
+      resY = Math.max(1, Math.floor(resY * 0.5));
+    }
+  }
+
+  override render(
+    renderer: THREE.WebGLRenderer,
+    _writeBuffer: THREE.WebGLRenderTarget,
+    readBuffer: THREE.WebGLRenderTarget,
+  ): void {
+    const oldAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+
+    this.#highPassMat.uniforms.tDiffuse!.value = readBuffer.texture;
+    this.#highPassMat.uniforms.uThreshold!.value = this.threshold;
+    this.#fsQuad.material = this.#highPassMat;
+    renderer.setRenderTarget(this.#brightRT);
+    renderer.clear();
+    this.#fsQuad.render(renderer);
+
+    let inputTex: THREE.Texture = this.#brightRT.texture;
+    for (let i = 0; i < this.#nMips; i += 1) {
+      const mat = this.#blurMats[i]!;
+      this.#fsQuad.material = mat;
+
+      mat.uniforms.tDiffuse!.value = inputTex;
+      (mat.uniforms.uDirection!.value as THREE.Vector2).set(1, 0);
+      renderer.setRenderTarget(this.#hRTs[i]!);
+      renderer.clear();
+      this.#fsQuad.render(renderer);
+
+      mat.uniforms.tDiffuse!.value = this.#hRTs[i]!.texture;
+      (mat.uniforms.uDirection!.value as THREE.Vector2).set(0, 1);
+      renderer.setRenderTarget(this.#vRTs[i]!);
+      renderer.clear();
+      this.#fsQuad.render(renderer);
+
+      inputTex = this.#vRTs[i]!.texture;
+    }
+
+    this.#compositeMat.uniforms.uStrength!.value = this.strength;
+    this.#compositeMat.uniforms.uRadius!.value = this.radius;
+    this.#fsQuad.material = this.#compositeMat;
+    renderer.setRenderTarget(readBuffer);
+    this.#fsQuad.render(renderer);
+
+    renderer.autoClear = oldAutoClear;
+  }
+
+  override dispose(): void {
+    this.#brightRT.dispose();
+    for (let i = 0; i < this.#nMips; i += 1) {
+      this.#hRTs[i]!.dispose();
+      this.#vRTs[i]!.dispose();
+      this.#blurMats[i]!.dispose();
+    }
+    this.#highPassMat.dispose();
+    this.#compositeMat.dispose();
+    this.#fsQuad.dispose();
+  }
+}
+
+const CrispOutputShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uShadowTint: { value: new THREE.Color(0xd2e1f5) },
@@ -101,6 +329,8 @@ const CrispGradeShader = {
       col *= mix(1.0 - uVignette, 1.0, vig);
 
       gl_FragColor = vec4(col, tex.a);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }
   `,
 };
@@ -131,25 +361,35 @@ export function createProductionAtmospherePipeline(
   const envTarget = generateArchitecturalSkyEnv(pmrem);
   scene.environment = envTarget.texture;
 
-  const rt = new THREE.WebGLRenderTarget(Math.max(1, width), Math.max(1, height), {
+  const initW = Math.max(1, width);
+  const initH = Math.max(1, height);
+  const pr = renderer.getPixelRatio();
+  const rtW = Math.max(1, Math.floor(initW * pr));
+  const rtH = Math.max(1, Math.floor(initH * pr));
+
+  const rt = new THREE.WebGLRenderTarget(rtW, rtH, {
     type: THREE.HalfFloatType,
     samples: 2,
   });
   const composer = new EffectComposer(renderer, rt);
+  composer.setPixelRatio(pr);
+  composer.setSize(initW, initH);
+
   const renderPass = new RenderPass(scene, camera);
-  const bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(Math.max(1, width), Math.max(1, height)),
+  const bloomPass = new FastBloomPass(
+    Math.max(1, Math.floor(rtW * 0.5)),
+    Math.max(1, Math.floor(rtH * 0.5)),
     0.06,
     0.24,
     1.26,
   );
-  const gradePass = new ShaderPass(CrispGradeShader);
-  const outputPass = new OutputPass();
+
+  const outputGradePass = new ShaderPass(CrispOutputShader);
+  outputGradePass.material.toneMapped = true;
 
   composer.addPass(renderPass);
   composer.addPass(bloomPass);
-  composer.addPass(gradePass);
-  composer.addPass(outputPass);
+  composer.addPass(outputGradePass);
 
   const dayShadow = new THREE.Color(0xd2e1f5);
   const duskShadow = new THREE.Color(0x8a97ba);
@@ -183,7 +423,7 @@ export function createProductionAtmospherePipeline(
         .lerp(duskHigh, duskFactor * 0.78)
         .lerp(rainHigh, rainFactor * 0.52);
 
-      const u = gradePass.uniforms;
+      const u = outputGradePass.uniforms;
       (u.uShadowTint!.value as THREE.Color).copy(shadowCol);
       (u.uHighlightTint!.value as THREE.Color).copy(highCol);
       u.uContrast!.value = 1.04 + duskFactor * 0.03 + nightWeight * 0.03 - rainFactor * 0.02;
@@ -194,8 +434,13 @@ export function createProductionAtmospherePipeline(
     resize(w: number, h: number) {
       const rw = Math.max(1, w);
       const rh = Math.max(1, h);
+      const nextPr = renderer.getPixelRatio();
+      composer.setPixelRatio(nextPr);
       composer.setSize(rw, rh);
-      bloomPass.resolution.set(rw, rh);
+      bloomPass.setSize(
+        Math.max(1, Math.floor(rw * nextPr * 0.5)),
+        Math.max(1, Math.floor(rh * nextPr * 0.5)),
+      );
     },
     render() {
       composer.render();
