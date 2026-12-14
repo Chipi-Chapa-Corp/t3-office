@@ -1046,12 +1046,12 @@ describe("OfficeSoundEngine", () => {
       expect(oscBGain.connections).toContain(engineFilter);
       expect(engineFilter.type).toBe("lowpass");
       expect(engineFilter.connections).toContain(engineGain);
-      expect(engineGain.connections).toContain(masterGain);
+      expect(reachesTarget(engineGain, masterGain)).toBe(true);
 
       expect(tireFilter.type).toBe("bandpass");
       expect(tireFilter.Q.value).toBeCloseTo(0.85, 6);
       expect(tireFilter.connections).toContain(tireGain);
-      expect(tireGain.connections).toContain(masterGain);
+      expect(reachesTarget(tireGain, masterGain)).toBe(true);
 
       engine.updateTraffic(10, 1.5);
 
@@ -1133,7 +1133,7 @@ describe("OfficeSoundEngine", () => {
       const murmurGain = getMurmurGain(ctx);
       const murmurFilter = getMurmurFilter(ctx);
 
-      expect(murmurGain.connections).toContain(masterGain);
+      expect(reachesTarget(murmurGain, masterGain)).toBe(true);
 
       engine.updateOfficeMurmur(1, 3);
       expect(murmurGain.gain.value).toBe(0);
@@ -1284,8 +1284,8 @@ describe("OfficeSoundEngine", () => {
       const drizzleGain = getRainDrizzleGain(ctx);
 
       expect(rainGain.gain.value).toBe(0);
-      expect(rainGain.connections).toContain(masterGain);
-      expect(rainGain.connections).toContain(reverbSend);
+      expect(reachesTarget(rainGain, masterGain)).toBe(true);
+      expect(reachesTarget(rainGain, reverbSend)).toBe(true);
       expect(warmFilter.type).toBe("lowpass");
       expect(warmFilter.frequency.value).toBe(280);
       expect(warmFilter.Q.value).toBeCloseTo(0.55, 6);
@@ -1402,8 +1402,8 @@ describe("OfficeSoundEngine", () => {
       const flameFilter = getFireplaceFlameFilter(ctx);
 
       expect(fireplaceGain.gain.value).toBe(0);
-      expect(fireplaceGain.connections).toContain(masterGain);
-      expect(fireplaceGain.connections).toContain(reverbSend);
+      expect(reachesTarget(fireplaceGain, masterGain)).toBe(true);
+      expect(reachesTarget(fireplaceGain, reverbSend)).toBe(true);
       expect(rumbleFilter.type).toBe("lowpass");
       expect(flameFilter.type).toBe("bandpass");
 
@@ -2219,8 +2219,8 @@ describe("OfficeSoundEngine", () => {
         expect(bus.type).toBe("lowpass");
         expect(bus.frequency.value).toBe(2700);
         expect(bus.Q.value).toBeCloseTo(0.65, 6);
-        expect(bus.connections).toContain(masterGain);
-        expect(bus.connections).toContain(reverbSend);
+        expect(reachesTarget(bus, masterGain)).toBe(true);
+        expect(reachesTarget(bus, reverbSend)).toBe(true);
       }
 
       for (const osc of ctx.oscillators) {

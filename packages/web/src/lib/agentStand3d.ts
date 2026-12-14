@@ -409,9 +409,10 @@ export function createAgentStandMesh(
     }),
   );
 
+  const isMediaWall = kind === "media";
   const canvas = document.createElement("canvas");
-  canvas.width = 640;
-  canvas.height = 440;
+  canvas.width = isMediaWall ? 1024 : 640;
+  canvas.height = isMediaWall ? 1024 : 440;
   let currentCount = count;
   let currentAccentHex = accentHex;
   let currentLabels: readonly string[] = options?.labels ?? [];
@@ -479,9 +480,13 @@ export function createAgentStandMesh(
   boardPivot.rotation.x = -0.14;
   group.add(boardPivot);
 
-  const boardW = 1.24;
-  const boardH = 0.86;
+  const boardW = isMediaWall ? 2.65 : 1.24;
+  const boardH = isMediaWall ? 2.15 : 0.86;
   const boardD = 0.044;
+  if (isMediaWall) {
+    boardPivot.position.set(0, 1.56, 0.01);
+    boardPivot.rotation.x = -0.05;
+  }
 
   const boardChassis = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(boardW, boardH, boardD)), bezelMat);
   boardChassis.castShadow = true;
@@ -535,7 +540,8 @@ export function createAgentStandMesh(
   const applyHoverVisual = () => {
     screenMat.emissiveIntensity = hovered ? 0.38 : 0.22;
     accentMat.emissiveIntensity = hovered ? 0.56 : 0.26;
-    boardPivot.position.y = hovered ? 1.27 : 1.24;
+    const restY = isMediaWall ? 1.56 : 1.24;
+    boardPivot.position.y = hovered ? restY + 0.03 : restY;
   };
 
   return {

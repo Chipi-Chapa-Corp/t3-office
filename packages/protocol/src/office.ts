@@ -164,6 +164,33 @@ export function getVakhterBoothRect(hallwayRect: Rect): Rect {
   };
 }
 
+export const EXTERIOR_WALK_MARGIN = 220;
+
+export function getOfficeExteriorBounds(
+  layout: OfficeLayout,
+  margin = EXTERIOR_WALK_MARGIN,
+): Rect {
+  const h = layout.hallwayRect;
+  const d = layout.newRoomDoor.rect;
+  let minX = Math.min(h.x, d.x);
+  let maxX = Math.max(h.x + h.w, d.x + d.w);
+  let minY = Math.min(h.y, d.y);
+  let maxY = Math.max(h.y + h.h, d.y + d.h);
+  for (const room of layout.rooms) {
+    const r = room.rect;
+    if (r.x < minX) minX = r.x;
+    if (r.x + r.w > maxX) maxX = r.x + r.w;
+    if (r.y < minY) minY = r.y;
+    if (r.y + r.h > maxY) maxY = r.y + r.h;
+  }
+  return {
+    x: minX - margin,
+    y: minY - margin,
+    w: maxX - minX + margin * 2,
+    h: maxY - minY + margin * 2,
+  };
+}
+
 export function reanchorPointInRect(
   x: number,
   y: number,
@@ -274,15 +301,75 @@ export const FurnitureKindSchema = z.enum([
   "chess_table",
   "vending_machine",
   "synth_station",
+  "spray_rack",
+  "ride_rack",
 ]);
 export type FurnitureKind = z.infer<typeof FurnitureKindSchema>;
 
-export const THROWABLE_FURNITURE_KINDS: ReadonlySet<FurnitureKind> = new Set([
-  "armchair",
-  "beanbag",
-]);
+export const VehicleKindSchema = z.enum(["rollerblades", "skateboard", "scooter"]);
+export type VehicleKind = z.infer<typeof VehicleKindSchema>;
+
+export const VEHICLE_TRICKS: Record<VehicleKind, readonly string[]> = {
+  rollerblades: ["backflip_360", "tornado_spin", "moonwalk_glide", "splits_jump"],
+  skateboard: ["kickflip", "heelflip_360", "christ_air", "manual_spin"],
+  scooter: ["tailwhip", "barspin_flip", "superman_grab", "bri_flip"],
+};
 
 export const CHAIR_STUN_DURATION_MS = 2_000;
+export const AGENT_DIZZY_DURATION_MS = 2_600;
+
+export const SPRAY_PAINT_COLORS = [
+  { id: "red", name: "Crimson", hex: "#ef4444" },
+  { id: "blue", name: "Electric", hex: "#38bdf8" },
+  { id: "green", name: "Neon Lime", hex: "#4ade80" },
+  { id: "yellow", name: "Solar", hex: "#facc15" },
+  { id: "magenta", name: "Magenta", hex: "#e879f9" },
+] as const;
+
+export const GraffitiSurfaceSchema = z.enum(["floor", "wall"]);
+export type GraffitiSurface = z.infer<typeof GraffitiSurfaceSchema>;
+
+export const GraffitiPointSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  z: z.number(),
+});
+export type GraffitiPoint = z.infer<typeof GraffitiPointSchema>;
+
+export const GraffitiStrokeSchema = z.object({
+  id: z.string(),
+  authorId: z.string(),
+  authorName: z.string(),
+  color: z.string(),
+  radius: z.number().min(0.04).max(0.6).default(0.14),
+  surface: GraffitiSurfaceSchema,
+  nx: z.number(),
+  ny: z.number(),
+  nz: z.number(),
+  points: z.array(GraffitiPointSchema).min(1).max(160),
+  timestamp: z.number(),
+});
+export type GraffitiStroke = z.infer<typeof GraffitiStrokeSchema>;
+
+export const FrontendBuildInfoSchema = z.object({
+  buildId: z.string(),
+  entryJs: z.string(),
+  cssFiles: z.array(z.string()),
+});
+export type FrontendBuildInfo = z.infer<typeof FrontendBuildInfoSchema>;
+
+export const LeaderboardEntrySchema = z.object({
+  playerName: z.string(),
+  wins: z.number().int().nonnegative(),
+  bestScore: z.number().int().nonnegative(),
+  gamesPlayed: z.number().int().nonnegative(),
+  lastSummary: z.string(),
+  updatedAt: z.number(),
+});
+export type LeaderboardEntry = z.infer<typeof LeaderboardEntrySchema>;
+
+export const MinigameLeaderboardSchema = z.record(z.string(), z.array(LeaderboardEntrySchema));
+export type MinigameLeaderboard = z.infer<typeof MinigameLeaderboardSchema>;
 
 export const FURNITURE_FOOTPRINTS: Record<
   FurnitureKind,
@@ -310,6 +397,8 @@ export const FURNITURE_FOOTPRINTS: Record<
   chess_table: { w: 22, h: 24 },
   vending_machine: { w: 24, h: 20 },
   synth_station: { w: 28, h: 15 },
+  spray_rack: { w: 28, h: 16 },
+  ride_rack: { w: 34, h: 16 },
 };
 
 export function getFurnitureHalfExtents(
@@ -425,8 +514,10 @@ export const AvatarStateSchema = z.object({
   sittingOnId: z.string().nullable().default(null),
   seatSlot: z.number().int().nonnegative().nullable().default(null),
   seatRotation: z.number().nullable().default(null),
-  crouching: z.boolean().default(false),
   carriedFurnitureKind: FurnitureKindSchema.nullable().default(null),
+  carriedAgentZoneId: z.string().nullable().default(null),
+  heldSprayColor: z.string().nullable().default(null),
+  vehicle: VehicleKindSchema.nullable().default(null),
   stunnedUntil: z.number().nullable().default(null),
   voiceSource: VoiceSourceKindSchema,
   personalT3HostId: z.string().nullable(),
@@ -464,10 +555,6 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     recording: z.boolean().optional(),
   }),
   z.object({
-    type: z.literal("crouch_state"),
-    crouching: z.boolean(),
-  }),
-  z.object({
     type: z.literal("pickup_furniture"),
     furnitureId: z.string().min(1),
   }),
@@ -475,6 +562,44 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("throw_furniture"),
     targetX: z.number(),
     targetY: z.number(),
+  }),
+  z.object({
+    type: z.literal("pickup_agent"),
+    zoneId: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal("throw_agent"),
+    targetX: z.number(),
+    targetY: z.number(),
+  }),
+  z.object({
+    type: z.literal("equip_spray"),
+    color: z.string().nullable(),
+  }),
+  z.object({
+    type: z.literal("paint_graffiti"),
+    strokeId: z.string().min(1).max(64),
+    color: z.string().min(3).max(16),
+    radius: z.number().min(0.04).max(0.6).optional(),
+    surface: GraffitiSurfaceSchema,
+    nx: z.number(),
+    ny: z.number(),
+    nz: z.number(),
+    points: z.array(GraffitiPointSchema).min(1).max(160),
+  }),
+  z.object({
+    type: z.literal("clear_graffiti"),
+  }),
+  z.object({
+    type: z.literal("equip_vehicle"),
+    vehicle: VehicleKindSchema.nullable(),
+  }),
+  z.object({
+    type: z.literal("perform_trick"),
+    trick: z.string().min(1).max(40).optional(),
+  }),
+  z.object({
+    type: z.literal("vakhter_toggle"),
   }),
   z.object({
     type: z.literal("toggle_host"),
@@ -646,6 +771,9 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     furniture: z.array(PlacedFurnitureSchema),
     vakhter: VakhterStatusSchema.optional(),
     composerDrafts: z.array(ComposerDraftStateSchema).optional(),
+    graffiti: z.array(GraffitiStrokeSchema).optional(),
+    leaderboard: MinigameLeaderboardSchema.optional(),
+    frontendBuild: FrontendBuildInfoSchema.nullable().optional(),
   }),
   z.object({
     type: z.literal("state_sync"),
@@ -766,6 +894,50 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     stunDurationMs: z.number().int().nonnegative(),
     flightMs: z.number().int().positive(),
     timestamp: z.number(),
+  }),
+  z.object({
+    type: z.literal("agent_thrown"),
+    id: z.string(),
+    zoneId: z.string(),
+    provider: z.string().nullable(),
+    throwerId: z.string(),
+    throwerName: z.string(),
+    fromX: z.number(),
+    fromY: z.number(),
+    toX: z.number(),
+    toY: z.number(),
+    hitAvatarId: z.string().nullable(),
+    hitAvatarName: z.string().nullable(),
+    stunDurationMs: z.number().int().nonnegative(),
+    flightMs: z.number().int().positive(),
+    dizzyMs: z.number().int().positive(),
+    timestamp: z.number(),
+  }),
+  z.object({
+    type: z.literal("graffiti_stroke"),
+    stroke: GraffitiStrokeSchema,
+  }),
+  z.object({
+    type: z.literal("graffiti_sync"),
+    strokes: z.array(GraffitiStrokeSchema),
+  }),
+  z.object({
+    type: z.literal("vehicle_trick"),
+    id: z.string(),
+    avatarId: z.string(),
+    avatarName: z.string(),
+    vehicle: VehicleKindSchema,
+    trick: z.string(),
+    durationMs: z.number().int().positive(),
+    timestamp: z.number(),
+  }),
+  z.object({
+    type: z.literal("frontend_update"),
+    build: FrontendBuildInfoSchema,
+  }),
+  z.object({
+    type: z.literal("leaderboard_sync"),
+    leaderboard: MinigameLeaderboardSchema,
   }),
   z.object({
     type: z.literal("error"),

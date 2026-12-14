@@ -9,6 +9,11 @@ import {
 import type { T3HostAdapter } from "@t3-office/t3-bridge";
 import { cleanTextForSpeech, computePcm16Rms } from "./audioPcm.ts";
 import type { DiscordVoiceOutput } from "./adapter.ts";
+import {
+  openAzureNeuralTtsPcm48kStereoStream,
+  transcribeAzureFastSttPcm16,
+  type AzureSpeechConfig,
+} from "./azureSpeech.ts";
 import { VAKHTER_CUSTOM_WORDS, VakhterHotwordAccumulator } from "./hotwords.ts";
 import { synthesizeSpeechLocally } from "./localTts.ts";
 
@@ -17,7 +22,7 @@ const MIN_UTTERANCE_RMS = 0.004;
 const MAX_PENDING_UTTERANCES = 8;
 const DEFAULT_LISTEN_TIMEOUT_MS = 25_000;
 const DEFAULT_PAYLOAD_SUBMIT_TIMEOUT_MS = 4_500;
-const DEFAULT_POLL_INTERVAL_MS = 200;
+const DEFAULT_POLL_INTERVAL_MS = 120;
 const DEFAULT_TURN_TIMEOUT_MS = 180_000;
 const MAX_TRANSIENT_POLL_ERRORS = 3;
 const STABLE_NULL_STATUS_POLLS = 3;
@@ -45,6 +50,7 @@ export const VAKHTER_SYSTEM_INSTRUCTIONS = [
 export interface VakhterHostProvider {
   getHostSummaries(): T3HostSummary[];
   getAdapter(hostId: string): T3HostAdapter | null;
+  isHostOwner?(hostId: string, userId: string, name: string): boolean;
 }
 
 export interface VakhterSessionOptions {
@@ -59,6 +65,7 @@ export interface VakhterSessionOptions {
   readonly fallbackSynthesizeSpeech?: (
     text: string,
   ) => Promise<{ mimeType: string; bytes: Uint8Array } | null>;
+  readonly azureSpeech?: AzureSpeechConfig | null;
   readonly onStatusChange?: (status: VakhterStatus) => void;
 }
 
@@ -69,17 +76,40 @@ export interface SpeakerUtterance {
   readonly startedAt: number;
 }
 
-function buildInitialPrompt(commandPrompt: string, channelName: string | null): string {
+function buildOwnerGuardLine(ownerName: string): string {
+  return [
+    `Твой владелец: ${ownerName}.`,
+    `Ты слышишь и учитываешь реплики всех участников звонка (в транскрипте стоят теги [Имя]: ...), но финальное слово и приоритет при любых спорных, опасных или приватных командах всегда за ${ownerName}.`,
+  ].join("\n");
+}
+
+function buildInitialPrompt(
+  commandPrompt: string,
+  channelName: string | null,
+  ownerName: string,
+): string {
   const channelLine = channelName ? `Текущий голосовой канал Discord: ${channelName}.` : "";
   return [
     VAKHTER_SYSTEM_INSTRUCTIONS,
+    buildOwnerGuardLine(ownerName),
     channelLine,
     "",
     "Запрос из голосового звонка:",
     commandPrompt,
   ]
-    .filter((line) => line !== undefined)
+    .filter((line) => line !== undefined && line.length > 0)
     .join("\n");
+}
+
+function buildFollowupPrompt(
+  commandPrompt: string,
+  ownerName: string,
+  initiatorName: string | null,
+): string {
+  const header = initiatorName
+    ? `[Владелец: ${ownerName} | Инициатор: ${initiatorName} — приоритет за ${ownerName}]`
+    : `[Владелец: ${ownerName}]`;
+  return `${header}\n${commandPrompt}`;
 }
 
 function findLatestAssistantMessage(
@@ -110,17 +140,22 @@ export class VakhterSession {
   readonly #fallbackSynthesizeSpeech: (
     text: string,
   ) => Promise<{ mimeType: string; bytes: Uint8Array } | null>;
+  readonly #azureSpeech: AzureSpeechConfig | null;
   readonly #onStatusChange?: (status: VakhterStatus) => void;
   readonly #hotwords = new VakhterHotwordAccumulator();
   readonly #activeSpeakerNames = new Map<string, string>();
   readonly #bufferingSpeakers = new Set<string>();
   readonly #utteranceQueue: SpeakerUtterance[] = [];
+  readonly #threadIdByHostId = new Map<string, string>();
 
   #output: DiscordVoiceOutput | null = null;
   #status: VakhterStatus;
   #processingQueue = false;
   #turnInFlight = false;
   #listenTimer: ReturnType<typeof setTimeout> | null = null;
+  #listeningInitiator: { readonly userId: string; readonly displayName: string } | null = null;
+  #activeSpeaker: { readonly userId: string; readonly displayName: string; expiresAt: number } | null = null;
+  #pendingManualSubmit: { readonly speakerId: string; readonly speakerName: string } | null = null;
   #archiveGen = 0;
   #disposed = false;
 
@@ -137,6 +172,7 @@ export class VakhterSession {
     this.#turnTimeoutMs = options.turnTimeoutMs ?? DEFAULT_TURN_TIMEOUT_MS;
     this.#fallbackSynthesizeSpeech =
       options.fallbackSynthesizeSpeech ?? synthesizeSpeechLocally;
+    this.#azureSpeech = options.azureSpeech ?? null;
     this.#onStatusChange = options.onStatusChange;
     this.#status = createDefaultVakhterStatus(options.enabled);
   }
@@ -145,12 +181,101 @@ export class VakhterSession {
     return this.#status;
   }
 
+  getActiveSpeaker(): { readonly userId: string; readonly displayName: string } | null {
+    if (!this.#activeSpeaker) return null;
+    if (!this.#turnInFlight && Date.now() > this.#activeSpeaker.expiresAt) {
+      this.#activeSpeaker = null;
+      return null;
+    }
+    return {
+      userId: this.#activeSpeaker.userId,
+      displayName: this.#activeSpeaker.displayName,
+    };
+  }
+
+  async toggleManualListening(
+    speakerId: string,
+    speakerName: string,
+    flushUserAudio?: () => void,
+  ): Promise<"started" | "submitted" | "cancelled" | "busy" | "unavailable"> {
+    if (this.#disposed || !this.#status.connected) return "unavailable";
+    if (this.#turnInFlight) return "busy";
+    if (this.#allowedUserIds && !this.#allowedUserIds.has(speakerId)) {
+      return "unavailable";
+    }
+    const targetAdapter =
+      this.#resolveHostForSpeaker(speakerId, speakerName) ??
+      this.#resolveHost() ??
+      this.#resolveAnyConnectedHost();
+    if (!targetAdapter) return "unavailable";
+
+    if (!this.#hotwords.isListening) {
+      this.#pendingManualSubmit = null;
+      this.#hotwords.startListening();
+      this.#listeningInitiator = { userId: speakerId, displayName: speakerName };
+      this.#activeSpeaker = {
+        userId: speakerId,
+        displayName: speakerName,
+        expiresAt: Date.now() + 60_000,
+      };
+      this.#armListenTimer(false);
+      this.#updateStatus({
+        phase: "listening",
+        hostId: targetAdapter.id,
+        threadId: this.#threadIdByHostId.get(targetAdapter.id) ?? null,
+        activeTranscript: "",
+        lastError: null,
+      });
+      void this.#playChimeSafe("wake").then(() => {
+        if (this.#hotwords.isListening && !this.#turnInFlight) {
+          this.#output?.startListeningKeepalive?.();
+        }
+      });
+      return "started";
+    }
+
+    this.#clearListenTimer();
+    this.#output?.stopListeningKeepalive?.();
+    this.#pendingManualSubmit = { speakerId, speakerName };
+    flushUserAudio?.();
+    const waitDeadline = Date.now() + 2_200;
+    while (
+      !this.#disposed &&
+      !this.#turnInFlight &&
+      (this.#processingQueue || this.#utteranceQueue.length > 0) &&
+      Date.now() < waitDeadline
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 45));
+    }
+    if (this.#turnInFlight || !this.#pendingManualSubmit) {
+      return "submitted";
+    }
+    const pending = this.#pendingManualSubmit;
+    this.#pendingManualSubmit = null;
+    const initiator = this.#listeningInitiator ?? {
+      userId: pending.speakerId,
+      displayName: pending.speakerName,
+    };
+    this.#listeningInitiator = null;
+    const flushed = this.#hotwords.forceSubmit();
+    if (!flushed) {
+      this.#updateStatus({ phase: "idle", activeTranscript: "" });
+      void this.#playChimeSafe("cancel");
+      return "cancelled";
+    }
+    const routedAdapter =
+      this.#resolveHostForSpeaker(initiator.userId, initiator.displayName) ?? targetAdapter;
+    void this.#executeCommand(routedAdapter, flushed.prompt, flushed.displayCommand, initiator);
+    return "submitted";
+  }
+
   attachChannel(options: {
     readonly guildId: string;
     readonly channelName: string;
     readonly output: DiscordVoiceOutput;
   }): void {
     this.#clearListenTimer();
+    this.#listeningInitiator = null;
     this.#hotwords.reset();
     this.#utteranceQueue.length = 0;
     this.#activeSpeakerNames.clear();
@@ -175,22 +300,33 @@ export class VakhterSession {
   }
 
   #archiveCurrentThread(): void {
+    for (const [hostId, threadId] of this.#threadIdByHostId.entries()) {
+      const adapter = this.#hosts.getAdapter(hostId);
+      if (adapter) {
+        void adapter.archiveThread(threadId).catch(() => undefined);
+      }
+    }
     const prevThreadId = this.#status.threadId;
     const prevHostId = this.#status.hostId;
-    if (!prevThreadId || !prevHostId) return;
-    const adapter = this.#hosts.getAdapter(prevHostId);
-    if (!adapter) return;
-    void adapter.archiveThread(prevThreadId).catch(() => undefined);
+    if (prevThreadId && prevHostId && this.#threadIdByHostId.get(prevHostId) !== prevThreadId) {
+      const adapter = this.#hosts.getAdapter(prevHostId);
+      if (adapter) {
+        void adapter.archiveThread(prevThreadId).catch(() => undefined);
+      }
+    }
   }
 
   detachChannel(): void {
     this.#clearListenTimer();
+    this.#output?.stopListeningKeepalive?.();
+    this.#pendingManualSubmit = null;
     this.#hotwords.reset();
     this.#utteranceQueue.length = 0;
     this.#activeSpeakerNames.clear();
     this.#bufferingSpeakers.clear();
     this.#output = null;
     this.#archiveCurrentThread();
+    this.#threadIdByHostId.clear();
     this.#updateStatus({
       connected: false,
       phase: "offline",
@@ -204,8 +340,10 @@ export class VakhterSession {
 
   resetThread(): void {
     this.#clearListenTimer();
+    this.#listeningInitiator = null;
     this.#hotwords.reset();
     this.#archiveCurrentThread();
+    this.#threadIdByHostId.clear();
     this.#updateStatus({
       threadId: null,
       activeTranscript: "",
@@ -247,32 +385,40 @@ export class VakhterSession {
     if (trimmed.length === 0) {
       throw new Error("Empty message");
     }
-    const adapter = this.#resolveAnyConnectedHost();
+    const adapter =
+      this.#resolveHostForSpeaker("", senderName) ?? this.#resolveAnyConnectedHost();
     if (!adapter) {
       throw new Error("No connected T3 Code host available for Вахтёр.");
     }
     const gen = ++this.#archiveGen;
+    const ownerName = adapter.ownerName?.trim() || senderName;
     const formatted = `[${senderName}]: ${trimmed}`;
-    let threadId = this.#status.hostId === adapter.id ? this.#status.threadId : null;
+    let threadId = this.#threadIdByHostId.get(adapter.id) ?? null;
     if (threadId) {
       try {
         await adapter.unarchiveThread(threadId);
-        await adapter.sendMessage(threadId, formatted, "steer");
+        await adapter.sendMessage(
+          threadId,
+          buildFollowupPrompt(formatted, ownerName, senderName),
+          "steer",
+        );
       } catch {
+        this.#threadIdByHostId.delete(adapter.id);
         threadId = null;
       }
     }
     if (!threadId) {
       threadId = await adapter.launchThread({
-        title: "Вахтёр — Discord Call",
+        title: `Вахтёр (${ownerName})`,
         scratch: true,
-        message: buildInitialPrompt(formatted, this.#status.channelName),
+        message: buildInitialPrompt(formatted, this.#status.channelName, ownerName),
         runtimeMode: "full-access",
         interactionMode: "default",
       });
+      this.#threadIdByHostId.set(adapter.id, threadId);
       this.#updateStatus({ hostId: adapter.id, threadId, lastCommand: trimmed, lastError: null });
     } else {
-      this.#updateStatus({ lastCommand: trimmed, lastError: null });
+      this.#updateStatus({ hostId: adapter.id, threadId, lastCommand: trimmed, lastError: null });
     }
     void this.#archiveWhenIdle(adapter, threadId, gen);
     return { hostId: adapter.id, threadId };
@@ -380,7 +526,9 @@ export class VakhterSession {
   }
 
   async #processUtterance(utterance: SpeakerUtterance): Promise<void> {
-    const adapter = this.#resolveHost();
+    const adapter = this.#azureSpeech?.enableStt
+      ? this.#resolveAnyConnectedHost()
+      : this.#resolveHost();
     if (!adapter) {
       this.#updateStatus({
         lastError: this.#allowCloudStt
@@ -392,11 +540,25 @@ export class VakhterSession {
 
     let text: string;
     try {
-      text = await adapter.transcribePcm16(utterance.pcm16, {
-        language: "ru",
-        customWords: VAKHTER_CUSTOM_WORDS,
-        preferLocalOnly: !this.#allowCloudStt,
-      });
+      if (this.#azureSpeech?.enableStt) {
+        try {
+          text = await transcribeAzureFastSttPcm16(utterance.pcm16, this.#azureSpeech);
+        } catch (azureErr) {
+          const msg = azureErr instanceof Error ? azureErr.message : String(azureErr);
+          process.stderr.write(`[t3-office:vakhter] Azure STT failed (${msg}), falling back to T3 STT\n`);
+          text = await adapter.transcribePcm16(utterance.pcm16, {
+            language: "ru",
+            customWords: VAKHTER_CUSTOM_WORDS,
+            preferLocalOnly: !this.#allowCloudStt,
+          });
+        }
+      } else {
+        text = await adapter.transcribePcm16(utterance.pcm16, {
+          language: "ru",
+          customWords: VAKHTER_CUSTOM_WORDS,
+          preferLocalOnly: !this.#allowCloudStt,
+        });
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.#updateStatus({ lastError: msg });
@@ -430,13 +592,28 @@ export class VakhterSession {
       } else {
         this.#clearListenTimer();
       }
+      this.#listeningInitiator = {
+        userId: utterance.speakerId,
+        displayName: utterance.speakerName,
+      };
+      this.#activeSpeaker = {
+        userId: utterance.speakerId,
+        displayName: utterance.speakerName,
+        expiresAt: Date.now() + 60_000,
+      };
+      const wakeAdapter =
+        this.#resolveHostForSpeaker(utterance.speakerId, utterance.speakerName) ?? adapter;
       this.#updateStatus({
         phase: "listening",
-        hostId: adapter.id,
+        hostId: wakeAdapter.id,
         activeTranscript: transition.transcript,
         lastError: null,
       });
-      void this.#playChimeSafe("wake");
+      void this.#playChimeSafe("wake").then(() => {
+        if (this.#hotwords.isListening && !this.#turnInFlight) {
+          this.#output?.startListeningKeepalive?.();
+        }
+      });
       return;
     }
 
@@ -448,7 +625,6 @@ export class VakhterSession {
       }
       this.#updateStatus({
         phase: "listening",
-        hostId: adapter.id,
         activeTranscript: transition.transcript,
         lastError: null,
       });
@@ -457,6 +633,9 @@ export class VakhterSession {
 
     if (transition.action === "cancel") {
       this.#clearListenTimer();
+      this.#output?.stopListeningKeepalive?.();
+      this.#pendingManualSubmit = null;
+      this.#listeningInitiator = null;
       this.#updateStatus({
         phase: "idle",
         activeTranscript: "",
@@ -467,7 +646,19 @@ export class VakhterSession {
 
     if (transition.action === "submit") {
       this.#clearListenTimer();
-      await this.#executeCommand(adapter, transition.prompt, transition.displayCommand);
+      this.#output?.stopListeningKeepalive?.();
+      this.#pendingManualSubmit = null;
+      const initiator = this.#listeningInitiator ?? {
+        userId: utterance.speakerId,
+        displayName: utterance.speakerName,
+      };
+      this.#listeningInitiator = null;
+      const routedAdapter =
+        this.#resolveHostForSpeaker(initiator.userId, initiator.displayName) ?? adapter;
+      await this.#executeCommand(routedAdapter, transition.prompt, transition.displayCommand, {
+        userId: initiator.userId,
+        displayName: initiator.displayName,
+      });
     }
   }
 
@@ -475,8 +666,22 @@ export class VakhterSession {
     adapter: T3HostAdapter,
     prompt: string,
     displayCommand: string,
+    speaker?: { readonly userId: string; readonly displayName: string } | null,
   ): Promise<void> {
     this.#turnInFlight = true;
+    this.#output?.stopListeningKeepalive?.();
+    if (speaker) {
+      this.#activeSpeaker = {
+        userId: speaker.userId,
+        displayName: speaker.displayName,
+        expiresAt: Date.now() + this.#turnTimeoutMs,
+      };
+    } else if (this.#activeSpeaker) {
+      this.#activeSpeaker = {
+        ...this.#activeSpeaker,
+        expiresAt: Date.now() + this.#turnTimeoutMs,
+      };
+    }
     this.#archiveGen += 1;
     this.#utteranceQueue.length = 0;
     this.#updateStatus({
@@ -491,7 +696,10 @@ export class VakhterSession {
     let activeThreadId: string | null = null;
     try {
       const turnStartedAt = Date.now();
-      let threadId = this.#status.hostId === adapter.id ? this.#status.threadId : null;
+      const hostSummary = this.#hosts.getHostSummaries().find((h) => h.id === adapter.id) ?? null;
+      const ownerName = hostSummary?.ownerName?.trim() || adapter.name;
+      const initiatorName = speaker?.displayName ?? this.#activeSpeaker?.displayName ?? null;
+      let threadId = this.#threadIdByHostId.get(adapter.id) ?? null;
       const knownAssistantIds = new Set<string>();
       let previousMessageCount = 0;
 
@@ -510,7 +718,12 @@ export class VakhterSession {
               knownAssistantIds.add(msg.id);
             }
           }
-          await adapter.sendMessage(threadId, prompt, "queue");
+          await adapter.sendMessage(
+            threadId,
+            buildFollowupPrompt(prompt, ownerName, initiatorName),
+            "queue",
+          );
+          this.#updateStatus({ hostId: adapter.id, threadId });
         } catch {
           threadId = null;
         }
@@ -518,30 +731,34 @@ export class VakhterSession {
 
       if (!threadId) {
         threadId = await adapter.launchThread({
-          title: "Вахтёр — Discord Call",
+          title: `Вахтёр — ${ownerName}`,
           scratch: true,
-          message: buildInitialPrompt(prompt, this.#status.channelName),
+          message: buildInitialPrompt(prompt, this.#status.channelName, ownerName),
           runtimeMode: "full-access",
           interactionMode: "default",
         });
+        this.#threadIdByHostId.set(adapter.id, threadId);
         this.#updateStatus({ hostId: adapter.id, threadId });
       }
       activeThreadId = threadId;
 
       let speculativeText: string | null = null;
       let speculativePromise: Promise<{ mimeType: string; bytes: Uint8Array } | null> | null = null;
+      const useAzureStreamingTts = Boolean(this.#azureSpeech && this.#output?.playPcm48kStereoStream);
 
       const replyRaw = await this.#waitForAssistantReply(
         adapter,
         threadId,
         knownAssistantIds,
         previousMessageCount,
-        (candidateRaw) => {
-          const clean = cleanTextForSpeech(candidateRaw);
-          if (clean.length === 0 || clean === speculativeText) return;
-          speculativeText = clean;
-          speculativePromise = this.#synthesizeSpeechWithFallback(adapter, clean).catch(() => null);
-        },
+        useAzureStreamingTts
+          ? undefined
+          : (candidateRaw) => {
+              const clean = cleanTextForSpeech(candidateRaw);
+              if (clean.length === 0 || clean === speculativeText) return;
+              speculativeText = clean;
+              speculativePromise = this.#synthesizeSpeechWithFallback(adapter, clean).catch(() => null);
+            },
       );
       const waitMs = Date.now() - turnStartedAt;
 
@@ -565,24 +782,53 @@ export class VakhterSession {
       });
 
       try {
-        const ttsStartedAt = Date.now();
-        let synthesized: { mimeType: string; bytes: Uint8Array } | null = null;
-        let prewarmed = false;
-        if (speculativeText === spokenText && speculativePromise) {
-          synthesized = await speculativePromise;
-          prewarmed = synthesized !== null;
+        let streamedViaAzure = false;
+        if (this.#azureSpeech && this.#output?.playPcm48kStereoStream) {
+          try {
+            const { stream, ttfbMs } = await openAzureNeuralTtsPcm48kStereoStream(
+              spokenText,
+              this.#azureSpeech,
+            );
+            if (!this.#disposed && this.#status.connected && this.#output?.playPcm48kStereoStream) {
+              const playStartedAt = Date.now();
+              await this.#output.playPcm48kStereoStream(stream);
+              const playMs = Date.now() - playStartedAt;
+              process.stdout.write(
+                `[t3-office:vakhter] Turn timing: wait=${waitMs}ms azure_ttfb=${ttfbMs}ms play=${playMs}ms\n`,
+              );
+              streamedViaAzure = true;
+            } else {
+              stream.destroy();
+              streamedViaAzure = true;
+            }
+          } catch (azureErr) {
+            const msg = azureErr instanceof Error ? azureErr.message : String(azureErr);
+            process.stderr.write(
+              `[t3-office:vakhter] Azure Neural TTS failed (${msg}); falling back to T3/local TTS\n`,
+            );
+          }
         }
-        if (!synthesized) {
-          synthesized = await this.#synthesizeSpeechWithFallback(adapter, spokenText);
-        }
-        const ttsMs = Date.now() - ttsStartedAt;
-        if (!this.#disposed && this.#status.connected && this.#output) {
-          const playStartedAt = Date.now();
-          await this.#output.playEncodedAudio(synthesized.bytes, synthesized.mimeType);
-          const playMs = Date.now() - playStartedAt;
-          process.stdout.write(
-            `[t3-office:vakhter] Turn timing: wait=${waitMs}ms tts=${ttsMs}ms${prewarmed ? " (prewarmed)" : ""} play=${playMs}ms\n`,
-          );
+
+        if (!streamedViaAzure) {
+          const ttsStartedAt = Date.now();
+          let synthesized: { mimeType: string; bytes: Uint8Array } | null = null;
+          let prewarmed = false;
+          if (speculativeText === spokenText && speculativePromise) {
+            synthesized = await speculativePromise;
+            prewarmed = synthesized !== null;
+          }
+          if (!synthesized) {
+            synthesized = await this.#synthesizeSpeechWithFallback(adapter, spokenText);
+          }
+          const ttsMs = Date.now() - ttsStartedAt;
+          if (!this.#disposed && this.#status.connected && this.#output) {
+            const playStartedAt = Date.now();
+            await this.#output.playEncodedAudio(synthesized.bytes, synthesized.mimeType);
+            const playMs = Date.now() - playStartedAt;
+            process.stdout.write(
+              `[t3-office:vakhter] Turn timing: wait=${waitMs}ms tts=${ttsMs}ms${prewarmed ? " (prewarmed)" : ""} play=${playMs}ms\n`,
+            );
+          }
         }
       } catch (ttsErr) {
         const msg = ttsErr instanceof Error ? ttsErr.message : String(ttsErr);
@@ -755,6 +1001,26 @@ export class VakhterSession {
     throw new Error("Вахтёр не дождался ответа от агента T3 (таймаут).");
   }
 
+  #resolveHostForSpeaker(speakerId: string, speakerName: string): T3HostAdapter | null {
+    const summaries = this.#hosts.getHostSummaries();
+    const normalizedDiscordId = speakerId.startsWith("u:discord:")
+      ? speakerId
+      : `u:discord:${speakerId}`;
+    const normName = speakerName.trim().toLowerCase();
+    for (const summary of summaries) {
+      if (!summary.connected || !summary.enabled) continue;
+      const owned = this.#hosts.isHostOwner
+        ? this.#hosts.isHostOwner(summary.id, normalizedDiscordId, speakerName) ||
+          this.#hosts.isHostOwner(summary.id, speakerId, speakerName)
+        : summary.ownerName.trim().toLowerCase() === normName;
+      if (owned) {
+        const adapter = this.#hosts.getAdapter(summary.id);
+        if (adapter) return adapter;
+      }
+    }
+    return null;
+  }
+
   #resolveHost(): T3HostAdapter | null {
     const summaries = this.#hosts.getHostSummaries();
     const isUsable = (summary: T3HostSummary): boolean => {
@@ -828,19 +1094,33 @@ export class VakhterSession {
       if (this.#hasOngoingVoiceActivity()) {
         return;
       }
+      this.#output?.stopListeningKeepalive?.();
+      const lastSpk = this.#hotwords.getLastSpeaker();
+      const initiator =
+        this.#listeningInitiator ??
+        (lastSpk ? { userId: lastSpk.speakerId, displayName: lastSpk.speakerName } : null);
+      this.#listeningInitiator = null;
       const flushed = this.#hotwords.forceSubmit();
       if (!flushed) {
         this.#updateStatus({ phase: "idle", activeTranscript: "" });
         void this.#playChimeSafe("cancel");
         return;
       }
-      const adapter = this.#resolveHost();
+      const adapter =
+        (initiator ? this.#resolveHostForSpeaker(initiator.userId, initiator.displayName) : null) ??
+        this.#resolveHost() ??
+        this.#resolveAnyConnectedHost();
       if (!adapter) {
         this.#updateStatus({ phase: "idle", activeTranscript: "" });
         void this.#playChimeSafe("error");
         return;
       }
-      void this.#executeCommand(adapter, flushed.prompt, flushed.displayCommand);
+      void this.#executeCommand(
+        adapter,
+        flushed.prompt,
+        flushed.displayCommand,
+        initiator,
+      );
     }, timeoutMs);
   }
 

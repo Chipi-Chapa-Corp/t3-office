@@ -58,6 +58,8 @@ const SERVER_FURNITURE_FOOTPRINTS: Record<
   chess_table: { w: 30, h: 34 },
   vending_machine: { w: 38, h: 32 },
   synth_station: { w: 48, h: 26 },
+  spray_rack: { w: 40, h: 24 },
+  ride_rack: { w: 46, h: 24 },
 };
 
 function rotatedHalfExtents(kind: FurnitureKind, rotation: number): { hw: number; hh: number } {

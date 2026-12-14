@@ -178,6 +178,9 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
   #currentChannelId: string | null = null;
   #currentChannelName: string | null = null;
   #playbackChain: Promise<void> = Promise.resolve();
+  #listeningKeepaliveActive = false;
+  #listeningKeepaliveStream: Readable | null = null;
+  #listeningKeepaliveTimer: ReturnType<typeof setInterval> | null = null;
   #started = false;
 
   constructor(config: DiscordVoiceBridgeConfig, session: VakhterSession) {
@@ -801,7 +804,10 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       channelName: channel.name,
       output: {
         playEncodedAudio: (bytes, mimeType) => this.#playEncodedAudio(bytes, mimeType),
+        playPcm48kStereoStream: (stream) => this.#playPcm48kStereoStream(stream),
         playChime: (kind) => this.#playChime(kind),
+        startListeningKeepalive: () => this.#startListeningKeepalive(),
+        stopListeningKeepalive: () => this.#stopListeningKeepalive(),
       },
     });
   }
@@ -836,6 +842,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
   }
 
   #leaveChannel(): void {
+    this.#stopListeningKeepalive();
     const conn = this.#connection;
     const player = this.#player;
     this.#connection = null;
@@ -859,7 +866,74 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     this.#session.detachChannel();
   }
 
+  flushSpeakerUtterance(discordUserId: string): void {
+    const pipeline = this.#speakerPipelines.get(discordUserId);
+    if (pipeline) {
+      this.#flushVakhterBuffer(pipeline);
+    }
+  }
+
+  #stopListeningKeepalive(): void {
+    this.#listeningKeepaliveActive = false;
+    if (this.#listeningKeepaliveTimer) {
+      clearInterval(this.#listeningKeepaliveTimer);
+      this.#listeningKeepaliveTimer = null;
+    }
+    if (this.#listeningKeepaliveStream) {
+      const stream = this.#listeningKeepaliveStream;
+      this.#listeningKeepaliveStream = null;
+      try {
+        stream.push(null);
+        stream.destroy();
+      } catch {
+        void 0;
+      }
+      this.#player?.stop(true);
+    }
+  }
+
+  #startListeningKeepalive(): void {
+    this.#listeningKeepaliveActive = true;
+    void this.#playbackChain.then(() => {
+      if (!this.#listeningKeepaliveActive || !this.#player || !this.#connection) return;
+      if (this.#listeningKeepaliveStream) return;
+      const frameBytes = 3840;
+      let seed = 0x13579bdf;
+      const makeDitherFrame = (): Buffer => {
+        const buf = Buffer.allocUnsafe(frameBytes);
+        for (let i = 0; i < frameBytes; i += 2) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const r1 = (seed >>> 28) & 3;
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const r2 = (seed >>> 28) & 3;
+          const sample = r1 - r2;
+          buf.writeInt16LE(sample, i);
+        }
+        return buf;
+      };
+      const stream = new Readable({
+        read() {
+          void 0;
+        },
+      });
+      this.#listeningKeepaliveStream = stream;
+      stream.push(makeDitherFrame());
+      const timer = setInterval(() => {
+        if (!this.#listeningKeepaliveActive || stream.destroyed) {
+          clearInterval(timer);
+          return;
+        }
+        stream.push(makeDitherFrame());
+      }, 20);
+      timer.unref?.();
+      this.#listeningKeepaliveTimer = timer;
+      const resource = createAudioResource(stream, { inputType: StreamType.Raw });
+      this.#player.play(resource);
+    });
+  }
+
   #enqueuePlayback(task: () => Promise<void>): Promise<void> {
+    this.#stopListeningKeepalive();
     const run = this.#playbackChain.then(task, task);
     this.#playbackChain = run.catch(() => undefined);
     return run;
@@ -875,6 +949,24 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       });
       const resource = createAudioResource(stream, { inputType: StreamType.Raw });
       await this.#playResource(player, resource);
+    });
+  }
+
+  #playPcm48kStereoStream(stream: Readable): Promise<void> {
+    return this.#enqueuePlayback(async () => {
+      const player = this.#player;
+      if (!player || !this.#connection) {
+        stream.destroy();
+        return;
+      }
+      const resource = createAudioResource(stream, { inputType: StreamType.Raw });
+      try {
+        await this.#playResource(player, resource);
+      } finally {
+        if (!stream.destroyed) {
+          stream.destroy();
+        }
+      }
     });
   }
 

@@ -1,5 +1,6 @@
 import {
   FURNITURE_FOOTPRINTS,
+  getOfficeExteriorBounds,
   getVakhterBoothRect,
   type FurnitureKind,
   type OfficeLayout,
@@ -112,12 +113,78 @@ export function pickAvailableSeatSlot(
   return best;
 }
 
+function subtractSegments(
+  start: number,
+  end: number,
+  cutouts: ReadonlyArray<readonly [number, number]>,
+): Array<readonly [number, number]> {
+  let segs: Array<readonly [number, number]> = [[start, end]];
+  for (const [c0, c1] of cutouts) {
+    const next: Array<readonly [number, number]> = [];
+    for (const [s0, s1] of segs) {
+      if (c1 <= s0 || c0 >= s1) {
+        next.push([s0, s1]);
+        continue;
+      }
+      if (c0 > s0) next.push([s0, c0]);
+      if (c1 < s1) next.push([c1, s1]);
+    }
+    segs = next;
+  }
+  return segs.filter(([a, b]) => b - a > 2);
+}
+
+function getExteriorDoorOpenings(layout: OfficeLayout) {
+  const h = layout.hallwayRect;
+  const worldScale = 0.054;
+
+  const westDoorSpan = Math.min(2.2 / worldScale, Math.max(0, h.h - 1.0 / worldScale));
+  const westDoorClear = westDoorSpan >= 1.0 / worldScale;
+  const hallCY = h.y + h.h / 2;
+  const westDoorTop = hallCY - westDoorSpan / 2;
+  const westDoorBottom = hallCY + westDoorSpan / 2;
+
+  const northRoomCutouts: Array<readonly [number, number]> = [];
+  const southRoomCutouts: Array<readonly [number, number]> = [];
+  for (const room of layout.rooms) {
+    const r = room.rect;
+    const doorOnBottom = room.doorRect.y > r.y + r.h / 2;
+    if (doorOnBottom) {
+      northRoomCutouts.push([r.x, r.x + r.w]);
+    } else {
+      southRoomCutouts.push([r.x, r.x + r.w]);
+    }
+  }
+
+  const hallCX = h.x + h.w / 2;
+  const mainDoorW = Math.min(2.8 / worldScale, Math.max(0, h.w - 1.2 / worldScale));
+  const mainDoorLeft = hallCX - mainDoorW / 2;
+  const mainDoorRight = hallCX + mainDoorW / 2;
+  const southEntranceClear =
+    mainDoorW >= 1.2 / worldScale &&
+    !southRoomCutouts.some(
+      ([a, b]) => a < mainDoorRight + 0.15 / worldScale && b > mainDoorLeft - 0.15 / worldScale,
+    );
+
+  return {
+    westDoorClear,
+    westDoorTop,
+    westDoorBottom,
+    northRoomCutouts,
+    southRoomCutouts,
+    southEntranceClear,
+    mainDoorLeft,
+    mainDoorRight,
+  };
+}
+
 export function buildOfficeColliders(
   layout: OfficeLayout,
   furniture: readonly PlacedFurniture[],
 ): ColliderBox[] {
   const boxes: ColliderBox[] = [];
   const wallT = 6;
+  const h = layout.hallwayRect;
 
   for (const room of layout.rooms) {
     const r = room.rect;
@@ -126,6 +193,16 @@ export function buildOfficeColliders(
 
     boxes.push({ x: r.x - wallT / 2, y: r.y, w: wallT, h: r.h });
     boxes.push({ x: r.x + r.w - wallT / 2, y: r.y, w: wallT, h: r.h });
+
+    if (doorOnBottom && h.y > r.y + r.h + 1) {
+      const gapH = h.y - (r.y + r.h);
+      boxes.push({ x: r.x - wallT / 2, y: r.y + r.h, w: wallT, h: gapH });
+      boxes.push({ x: r.x + r.w - wallT / 2, y: r.y + r.h, w: wallT, h: gapH });
+    } else if (!doorOnBottom && r.y > h.y + h.h + 1) {
+      const gapH = r.y - (h.y + h.h);
+      boxes.push({ x: r.x - wallT / 2, y: h.y + h.h, w: wallT, h: gapH });
+      boxes.push({ x: r.x + r.w - wallT / 2, y: h.y + h.h, w: wallT, h: gapH });
+    }
 
     const doorPad = 8;
     const doorLeft = d.x - doorPad;
@@ -160,7 +237,24 @@ export function buildOfficeColliders(
     }
   }
 
-  const h = layout.hallwayRect;
+  const openings = getExteriorDoorOpenings(layout);
+  const westCutouts: Array<readonly [number, number]> = openings.westDoorClear
+    ? [[openings.westDoorTop, openings.westDoorBottom]]
+    : [];
+  for (const [y0, y1] of subtractSegments(h.y, h.y + h.h, westCutouts)) {
+    boxes.push({ x: h.x - wallT / 2, y: y0, w: wallT, h: y1 - y0 });
+  }
+  for (const [x0, x1] of subtractSegments(h.x, h.x + h.w, openings.northRoomCutouts)) {
+    boxes.push({ x: x0, y: h.y - wallT / 2, w: x1 - x0, h: wallT });
+  }
+  const allSouthCutouts: Array<readonly [number, number]> = [...openings.southRoomCutouts];
+  if (openings.southEntranceClear) {
+    allSouthCutouts.push([openings.mainDoorLeft, openings.mainDoorRight]);
+  }
+  for (const [x0, x1] of subtractSegments(h.x, h.x + h.w, allSouthCutouts)) {
+    boxes.push({ x: x0, y: h.y + h.h - wallT / 2, w: x1 - x0, h: wallT });
+  }
+
   const d = layout.newRoomDoor.rect;
   const worldScale = 0.054;
   const portalCenterY = d.y + d.h / 2;
@@ -415,16 +509,17 @@ export function resolveCircleCollisions(
   return { x: px, y: py };
 }
 
+const buildingRectsCache = new WeakMap<OfficeLayout, Map<number, Rect[]>>();
 const walkableRectsCache = new WeakMap<OfficeLayout, Map<number, Rect[]>>();
 
-export function getWalkableRects(layout: OfficeLayout, pad = 12): Rect[] {
-  let byPad = walkableRectsCache.get(layout);
+export function getBuildingRects(layout: OfficeLayout, pad = 12): Rect[] {
+  let byPad = buildingRectsCache.get(layout);
   if (byPad) {
     const cached = byPad.get(pad);
     if (cached) return cached;
   } else {
     byPad = new Map<number, Rect[]>();
-    walkableRectsCache.set(layout, byPad);
+    buildingRectsCache.set(layout, byPad);
   }
 
   const rects: Rect[] = [];
@@ -506,6 +601,94 @@ export function getWalkableRects(layout: OfficeLayout, pad = 12): Rect[] {
   return rects;
 }
 
+export function isPointInsideBuilding(
+  x: number,
+  y: number,
+  layout: OfficeLayout,
+  pad = 0,
+): boolean {
+  const rects = getBuildingRects(layout, pad);
+  for (let i = 0; i < rects.length; i += 1) {
+    const r = rects[i]!;
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function getWalkableRects(layout: OfficeLayout, pad = 12): Rect[] {
+  let byPad = walkableRectsCache.get(layout);
+  if (byPad) {
+    const cached = byPad.get(pad);
+    if (cached) return cached;
+  } else {
+    byPad = new Map<number, Rect[]>();
+    walkableRectsCache.set(layout, byPad);
+  }
+
+  const rects: Rect[] = [...getBuildingRects(layout, pad)];
+  const h = layout.hallwayRect;
+  const d = layout.newRoomDoor.rect;
+  const ext = getOfficeExteriorBounds(layout);
+
+  let bMinX = Math.min(h.x, d.x);
+  let bMaxX = Math.max(h.x + h.w, d.x + d.w);
+  let bMinY = Math.min(h.y, d.y);
+  let bMaxY = Math.max(h.y + h.h, d.y + d.h);
+  for (const room of layout.rooms) {
+    const r = room.rect;
+    if (r.x < bMinX) bMinX = r.x;
+    if (r.x + r.w > bMaxX) bMaxX = r.x + r.w;
+    if (r.y < bMinY) bMinY = r.y;
+    if (r.y + r.h > bMaxY) bMaxY = r.y + r.h;
+  }
+
+  const westW = bMinX - pad - (ext.x + pad);
+  if (westW > 8) {
+    rects.push({ x: ext.x + pad, y: ext.y + pad, w: westW, h: ext.h - pad * 2 });
+  }
+  const eastW = ext.x + ext.w - pad - (bMaxX + pad);
+  if (eastW > 8) {
+    rects.push({ x: bMaxX + pad, y: ext.y + pad, w: eastW, h: ext.h - pad * 2 });
+  }
+  const northH = bMinY - pad - (ext.y + pad);
+  if (northH > 8) {
+    rects.push({ x: ext.x + pad, y: ext.y + pad, w: ext.w - pad * 2, h: northH });
+  }
+  const southH = ext.y + ext.h - pad - (bMaxY + pad);
+  if (southH > 8) {
+    rects.push({ x: ext.x + pad, y: bMaxY + pad, w: ext.w - pad * 2, h: southH });
+  }
+
+  const openings = getExteriorDoorOpenings(layout);
+  if (openings.westDoorClear) {
+    const doorTop = openings.westDoorTop + 4;
+    const doorH = Math.max(12, openings.westDoorBottom - openings.westDoorTop - 8);
+    rects.push({
+      x: bMinX - pad - 4,
+      y: doorTop,
+      w: h.x + pad + 4 - (bMinX - pad - 4),
+      h: doorH,
+    });
+  }
+  if (openings.southEntranceClear) {
+    const doorLeft = openings.mainDoorLeft + 4;
+    const doorW = Math.max(16, openings.mainDoorRight - openings.mainDoorLeft - 8);
+    const bridgeTop = h.y + h.h - pad - 4;
+    const bridgeBottom = bMaxY + pad + 4;
+    rects.push({
+      x: doorLeft,
+      y: bridgeTop,
+      w: doorW,
+      h: Math.max(12, bridgeBottom - bridgeTop),
+    });
+  }
+
+  byPad.set(pad, rects);
+  return rects;
+}
+
 export function isPointWalkable(
   x: number,
   y: number,
@@ -551,126 +734,4 @@ export function clampToWalkableOffice(
   }
 
   return { x: bestX, y: bestY };
-}
-
-const THIN_NON_COVER_FURNITURE: ReadonlySet<FurnitureKind> = new Set([
-  "floor_lamp",
-  "table_lamp",
-  "neon_sign",
-]);
-
-export function buildStealthOccluders(
-  layout: OfficeLayout,
-  furniture: readonly PlacedFurniture[],
-): ColliderBox[] {
-  const coverFurniture = furniture.filter((f) => !THIN_NON_COVER_FURNITURE.has(f.kind));
-  return buildOfficeColliders(layout, coverFurniture);
-}
-
-export function segmentIntersectsCollider(
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-  box: ColliderBox,
-): boolean {
-  let x0 = ax;
-  let y0 = ay;
-  let x1 = bx;
-  let y1 = by;
-  let minX = box.x;
-  let maxX = box.x + box.w;
-  let minY = box.y;
-  let maxY = box.y + box.h;
-
-  if (
-    box.cos !== undefined &&
-    box.sin !== undefined &&
-    box.cx !== undefined &&
-    box.cy !== undefined &&
-    box.halfW !== undefined &&
-    box.halfH !== undefined
-  ) {
-    if (
-      box.boundMinX !== undefined &&
-      box.boundMaxX !== undefined &&
-      box.boundMinY !== undefined &&
-      box.boundMaxY !== undefined
-    ) {
-      if (
-        Math.max(ax, bx) < box.boundMinX ||
-        Math.min(ax, bx) > box.boundMaxX ||
-        Math.max(ay, by) < box.boundMinY ||
-        Math.min(ay, by) > box.boundMaxY
-      ) {
-        return false;
-      }
-    }
-    const dax = ax - box.cx;
-    const day = ay - box.cy;
-    const dbx = bx - box.cx;
-    const dby = by - box.cy;
-    x0 = dax * box.cos - day * box.sin;
-    y0 = dax * box.sin + day * box.cos;
-    x1 = dbx * box.cos - dby * box.sin;
-    y1 = dbx * box.sin + dby * box.cos;
-    minX = -box.halfW;
-    maxX = box.halfW;
-    minY = -box.halfH;
-    maxY = box.halfH;
-  }
-
-  const dx = x1 - x0;
-  const dy = y1 - y0;
-  let tMin = 0;
-  let tMax = 1;
-
-  if (Math.abs(dx) < 1e-8) {
-    if (x0 < minX || x0 > maxX) return false;
-  } else {
-    const inv = 1 / dx;
-    let t1 = (minX - x0) * inv;
-    let t2 = (maxX - x0) * inv;
-    if (t1 > t2) {
-      const tmp = t1;
-      t1 = t2;
-      t2 = tmp;
-    }
-    tMin = Math.max(tMin, t1);
-    tMax = Math.min(tMax, t2);
-    if (tMin > tMax) return false;
-  }
-
-  if (Math.abs(dy) < 1e-8) {
-    if (y0 < minY || y0 > maxY) return false;
-  } else {
-    const inv = 1 / dy;
-    let t1 = (minY - y0) * inv;
-    let t2 = (maxY - y0) * inv;
-    if (t1 > t2) {
-      const tmp = t1;
-      t1 = t2;
-      t2 = tmp;
-    }
-    tMin = Math.max(tMin, t1);
-    tMax = Math.min(tMax, t2);
-    if (tMin > tMax) return false;
-  }
-
-  return tMax >= 0 && tMin <= 1;
-}
-
-export function hasLineOfSight(
-  observerX: number,
-  observerY: number,
-  targetX: number,
-  targetY: number,
-  occluders: readonly ColliderBox[],
-): boolean {
-  for (let i = 0; i < occluders.length; i += 1) {
-    if (segmentIntersectsCollider(observerX, observerY, targetX, targetY, occluders[i]!)) {
-      return false;
-    }
-  }
-  return true;
 }

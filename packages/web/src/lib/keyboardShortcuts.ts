@@ -98,6 +98,26 @@ export function shouldIgnoreGlobalVoiceShortcut(
   );
 }
 
+export function shouldIgnoreGlobalVakhterShortcut(
+  event: Pick<
+    ShortcutKeyEventLike,
+    "target" | "defaultPrevented" | "ctrlKey" | "metaKey" | "altKey" | "code"
+  > & { readonly repeat: boolean },
+  disabled: boolean,
+  activeElement: EventTarget | EditableLikeNode | null = typeof document !== "undefined"
+    ? document.activeElement
+    : null,
+): boolean {
+  return (
+    disabled ||
+    event.repeat ||
+    event.defaultPrevented ||
+    event.code !== "KeyG" ||
+    hasShortcutModifier(event) ||
+    isEditableKeyboardEvent(event, activeElement)
+  );
+}
+
 export function getStandBoardKeyAction(
   event: ShortcutKeyEventLike,
   canStepMedia: boolean,

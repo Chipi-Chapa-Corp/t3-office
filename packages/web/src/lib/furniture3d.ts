@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { FurnitureKind, PlacedFurniture } from "@t3-office/protocol";
+import { SPRAY_PAINT_COLORS, type FurnitureKind, type PlacedFurniture } from "@t3-office/protocol";
 import { cloneModel, disposeObjectSafe, preloadOfficeModels } from "./modelLoader.ts";
 import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
@@ -86,6 +86,8 @@ export const FURNITURE_CATALOG: readonly FurnitureCatalogItem[] = [
   { kind: "arcade", label: "Arcade", category: "play", lightSource: true, interactive: true },
   { kind: "jukebox", label: "Vinyl", category: "play", lightSource: true, interactive: true },
   { kind: "vending_machine", label: "Vending", category: "play", lightSource: true, interactive: true },
+  { kind: "spray_rack", label: "Spray Art", category: "play", lightSource: true, interactive: true },
+  { kind: "ride_rack", label: "Rides", category: "play", lightSource: true, interactive: true },
   { kind: "fireplace", label: "Fireplace", category: "light", lightSource: true, interactive: true },
   { kind: "aquarium", label: "Aquarium", category: "light", lightSource: true, interactive: true },
   { kind: "floor_lamp", label: "Arc Lamp", category: "light", lightSource: true, interactive: true },
@@ -109,6 +111,8 @@ const LIGHT_CONFIG: Partial<Record<FurnitureKind, FurnitureLightSpec>> = {
   aquarium: { color: 0x38d9f5, y: 1.35, distance: 19, decay: 1.12, maxIntensity: 4.6 },
   vending_machine: { color: 0xe0f2fe, y: 1.5, distance: 15, decay: 1.15, maxIntensity: 3.4 },
   synth_station: { color: 0xa855f7, y: 1.15, distance: 13, decay: 1.2, maxIntensity: 2.6 },
+  spray_rack: { color: 0xf472b6, y: 1.4, distance: 11, decay: 1.2, maxIntensity: 2.2 },
+  ride_rack: { color: 0x38bdf8, y: 1.4, distance: 11, decay: 1.2, maxIntensity: 2.2 },
 };
 
 const GLOW_MAT_NAMES = [
@@ -125,8 +129,218 @@ const GLOW_MAT_NAMES = [
 
 const FALLBACK_FURNITURE_BOX_GEO = new THREE.BoxGeometry(0.9, 0.6, 0.9);
 
+function buildSprayRackMesh(): THREE.Group {
+  const group = new THREE.Group();
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x1c1f29, roughness: 0.36, metalness: 0.72 });
+  const shelfMat = new THREE.MeshStandardMaterial({ color: 0x262b38, roughness: 0.45, metalness: 0.55 });
+  const headerMat = new THREE.MeshStandardMaterial({
+    name: "vendingglowmat",
+    color: 0xf472b6,
+    emissive: 0xe879f9,
+    emissiveIntensity: 0.65,
+    roughness: 0.22,
+  });
+  const silverMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, roughness: 0.25, metalness: 0.85 });
+  const nozzleMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.08, 0.56), frameMat);
+  base.position.y = 0.04;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  group.add(base);
+
+  for (const sx of [-0.56, 0.56]) {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.54, 0.48), frameMat);
+    pillar.position.set(sx, 0.81, -0.02);
+    pillar.castShadow = true;
+    group.add(pillar);
+  }
+
+  const backPanel = new THREE.Mesh(new THREE.BoxGeometry(1.14, 1.48, 0.05), frameMat);
+  backPanel.position.set(0, 0.82, -0.23);
+  backPanel.castShadow = true;
+  backPanel.receiveShadow = true;
+  group.add(backPanel);
+
+  for (const sy of [0.54, 1.02]) {
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.04, 0.44), shelfMat);
+    shelf.position.set(0, sy, -0.01);
+    shelf.castShadow = true;
+    shelf.receiveShadow = true;
+    group.add(shelf);
+  }
+
+  const headerBar = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.16, 0.12), frameMat);
+  headerBar.position.set(0, 1.56, 0.02);
+  group.add(headerBar);
+
+  const glowStrip = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.06, 0.04), headerMat);
+  glowStrip.position.set(0, 1.56, 0.09);
+  group.add(glowStrip);
+
+  const canGeo = new THREE.CylinderGeometry(0.062, 0.064, 0.24, 14);
+  const domeGeo = new THREE.SphereGeometry(0.06, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  const nozzleGeo = new THREE.CylinderGeometry(0.016, 0.018, 0.032, 8);
+
+  SPRAY_PAINT_COLORS.forEach((c, idx) => {
+    const mat = new THREE.MeshStandardMaterial({
+      color: c.hex,
+      emissive: c.hex,
+      emissiveIntensity: 0.12,
+      roughness: 0.28,
+      metalness: 0.3,
+    });
+    const xPos = -0.4 + idx * 0.2;
+    for (const rowY of [0.56, 1.04]) {
+      const can = new THREE.Group();
+      can.position.set(xPos, rowY, 0.04);
+      const body = new THREE.Mesh(canGeo, mat);
+      body.position.y = 0.12;
+      body.castShadow = true;
+      can.add(body);
+      const dome = new THREE.Mesh(domeGeo, silverMat);
+      dome.position.y = 0.24;
+      can.add(dome);
+      const nozzle = new THREE.Mesh(nozzleGeo, nozzleMat);
+      nozzle.position.y = 0.305;
+      can.add(nozzle);
+      group.add(can);
+    }
+  });
+
+  return group;
+}
+
+function buildRideRackMesh(): THREE.Group {
+  const group = new THREE.Group();
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x181c26, roughness: 0.34, metalness: 0.78 });
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0x262d3d, roughness: 0.42, metalness: 0.55 });
+  const glowMat = new THREE.MeshStandardMaterial({
+    name: "vendingglowmat",
+    color: 0x38bdf8,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.7,
+    roughness: 0.2,
+  });
+  const wheelCyan = new THREE.MeshStandardMaterial({
+    color: 0x22d3ee,
+    emissive: 0x22d3ee,
+    emissiveIntensity: 0.35,
+    roughness: 0.25,
+  });
+  const wheelRed = new THREE.MeshStandardMaterial({
+    color: 0xf43f5e,
+    emissive: 0xf43f5e,
+    emissiveIntensity: 0.28,
+    roughness: 0.28,
+  });
+  const alloyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.88 });
+
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.07, 0.58), frameMat);
+  base.position.y = 0.035;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  group.add(base);
+
+  for (const sx of [-0.68, 0.68]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 1.48, 12), frameMat);
+    post.position.set(sx, 0.77, -0.18);
+    post.castShadow = true;
+    group.add(post);
+  }
+  const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.14, 0.12), frameMat);
+  topBar.position.set(0, 1.5, -0.16);
+  group.add(topBar);
+  const neon = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.05, 0.04), glowMat);
+  neon.position.set(0, 1.5, -0.09);
+  group.add(neon);
+
+  const skateShelf = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 0.38), deckMat);
+  skateShelf.position.set(-0.46, 0.44, -0.04);
+  group.add(skateShelf);
+
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.42, metalness: 0.2 });
+  for (const offset of [-0.1, 0.1]) {
+    const boot = new THREE.Group();
+    boot.position.set(-0.46 + offset, 0.46, 0);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.22, 0.24), bootMat);
+    upper.position.set(0, 0.15, -0.01);
+    boot.add(upper);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.28), alloyMat);
+    rail.position.set(0, 0.04, 0);
+    boot.add(rail);
+    for (const wz of [-0.1, -0.03, 0.04, 0.11]) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.024, 10), wheelCyan);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(0, 0.028, wz);
+      boot.add(w);
+    }
+    group.add(boot);
+  }
+
+  const boardGroup = new THREE.Group();
+  boardGroup.position.set(0.02, 0.56, -0.02);
+  boardGroup.rotation.x = -0.14;
+  const boardDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.92, 0.036),
+    new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4, metalness: 0.1 }),
+  );
+  boardDeck.castShadow = true;
+  boardGroup.add(boardDeck);
+  const stripe = new THREE.Mesh(
+    new THREE.BoxGeometry(0.282, 0.16, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6 }),
+  );
+  boardGroup.add(stripe);
+  for (const ty of [-0.26, 0.26]) {
+    const truck = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.22, 8), alloyMat);
+    truck.rotation.z = Math.PI / 2;
+    truck.position.set(0, ty, 0.05);
+    boardGroup.add(truck);
+    for (const wx of [-0.11, 0.11]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.038, 12), wheelRed);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(wx, ty, 0.05);
+      boardGroup.add(wheel);
+    }
+  }
+  group.add(boardGroup);
+
+  const scooterGroup = new THREE.Group();
+  scooterGroup.position.set(0.46, 0.08, 0.02);
+  scooterGroup.rotation.y = -0.35;
+  const scDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.036, 0.56),
+    new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.28, metalness: 0.5 }),
+  );
+  scDeck.position.set(0, 0.08, 0);
+  scooterGroup.add(scDeck);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 1.02, 10), alloyMat);
+  stem.position.set(0, 0.58, 0.22);
+  stem.rotation.x = -0.14;
+  scooterGroup.add(stem);
+  const handleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.44, 10), frameMat);
+  handleBar.rotation.z = Math.PI / 2;
+  handleBar.position.set(0, 1.08, 0.15);
+  scooterGroup.add(handleBar);
+  for (const wz of [-0.24, 0.26]) {
+    const scWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.032, 12), wheelCyan);
+    scWheel.rotation.z = Math.PI / 2;
+    scWheel.position.set(0, 0.065, wz);
+    scooterGroup.add(scWheel);
+  }
+  group.add(scooterGroup);
+
+  return group;
+}
+
 export function createFurnitureMesh(kind: FurnitureKind, withLight = true): THREE.Group {
-  const loaded = cloneModel(`furniture/${kind}`, { cloneMaterials: true });
+  const loaded =
+    kind === "spray_rack"
+      ? buildSprayRackMesh()
+      : kind === "ride_rack"
+        ? buildRideRackMesh()
+        : cloneModel(`furniture/${kind}`, { cloneMaterials: true });
   let group: THREE.Group;
   if (loaded) {
     group = loaded;

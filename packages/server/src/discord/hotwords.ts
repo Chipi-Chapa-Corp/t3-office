@@ -106,6 +106,17 @@ export class VakhterHotwordAccumulator {
     this.#entries.length = 0;
   }
 
+  startListening(): void {
+    this.#listening = true;
+    this.#entries.length = 0;
+  }
+
+  getLastSpeaker(): { readonly speakerId: string; readonly speakerName: string } | null {
+    const last = this.#entries[this.#entries.length - 1];
+    if (!last) return null;
+    return { speakerId: last.speakerId, speakerName: last.speakerName };
+  }
+
   forceSubmit(): { readonly prompt: string; readonly displayCommand: string } | null {
     if (!this.#listening) return null;
     const result = this.#flush();

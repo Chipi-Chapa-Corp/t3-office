@@ -1144,7 +1144,7 @@ describe("t3-office end-to-end integration", () => {
     expect(afterAliceLeft.layout.rooms.map((r) => r.threadId)).toEqual(["graceB-main"]);
   });
 
-  it("rejects private/localhost host registration by default and blocks doorway furniture placement", async () => {
+  it("rejects private/localhost host registration by default and allows doorway furniture placement", async () => {
     const office = await startOfficeServer({
       port: 0,
       demoMode: true,
@@ -1179,15 +1179,25 @@ describe("t3-office end-to-end integration", () => {
     expect(directErr.message).toContain("Tailscale (*.ts.net)");
 
     const firstRoom = welcome.layout.rooms[0]!;
-    alice.send({
+    const doorX = Math.round(firstRoom.doorRect.x + firstRoom.doorRect.w / 2);
+    const doorY = Math.round(firstRoom.doorRect.y + firstRoom.doorRect.h / 2);
+    const roomOwner = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => roomOwner.close());
+    roomOwner.send({ type: "join", name: firstRoom.ownerName });
+    await roomOwner.waitFor("welcome");
+    roomOwner.send({
       type: "place_furniture",
       kind: "plant",
-      x: Math.round(firstRoom.doorRect.x + firstRoom.doorRect.w / 2),
-      y: Math.round(firstRoom.doorRect.y + firstRoom.doorRect.h / 2),
+      x: doorX,
+      y: doorY,
       rotation: 0,
     });
-    const doorErr = await alice.waitFor("error", (m) => m.message.includes("room doorway"));
-    expect(doorErr.message).toBe("Can't place furniture in a room doorway.");
+    const synced = await roomOwner.waitFor("furniture_sync", (m) =>
+      m.furniture.some((f) => f.kind === "plant" && f.x === doorX && f.y === doorY),
+    );
+    expect(synced.furniture.some((f) => f.kind === "plant" && f.x === doorX && f.y === doorY)).toBe(
+      true,
+    );
   });
 
   it("persists and re-attaches user-uploaded attachments and configures thread models", async () => {

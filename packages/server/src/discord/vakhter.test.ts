@@ -988,4 +988,159 @@ describe("Discord voice resilience", () => {
 
     session.dispose();
   });
+
+  it("routes each initiator to their own host personal Vakhter thread while keeping multi-speaker context", async () => {
+    const makeHostAdapter = (id: string, ownerName: string, replyText: string) => {
+      const transcripts: string[] = [];
+      return {
+        transcripts,
+        adapter: {
+          id,
+          name: `${ownerName} Sele`,
+          ownerName,
+          mode: "direct",
+          transcribePcm16: vi.fn(async () => transcripts.shift() ?? ""),
+          launchThread: vi.fn(async () => `thr-${id}`),
+          sendMessage: vi.fn(async () => undefined),
+          archiveThread: vi.fn(async () => undefined),
+          unarchiveThread: vi.fn(async () => undefined),
+          readThread: vi.fn(async () => ({
+            messages: [
+              {
+                id: `a-${id}`,
+                role: "assistant" as const,
+                author: "assistant",
+                text: replyText,
+                createdAt: new Date().toISOString(),
+                attachments: [],
+                toolName: null,
+                status: "completed",
+              },
+            ],
+            subagents: [],
+            activity: [],
+            browserTabs: [],
+            devices: [],
+            standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
+            threadStatus: "completed" as T3ThreadStatus,
+            threadConfig: null,
+          })),
+          synthesizeSpeech: vi.fn(async () => ({
+            mimeType: "audio/mpeg",
+            bytes: new Uint8Array([0x49, 0x44, 0x33, 0x01]),
+          })),
+        } as unknown as T3HostAdapter,
+      };
+    };
+
+    const aliceHost = makeHostAdapter("host-alice", "Alice", "Ок, Алиса.");
+    const bobHost = makeHostAdapter("host-bob", "Bob", "Ок, Боб.");
+    aliceHost.transcripts.push(
+      "вахтер проверь статус моих тредов",
+      "и посмотри ещё тесты приём",
+      "вахтер открой мой проект приём",
+    );
+
+    const summaries: T3HostSummary[] = [
+      {
+        id: "host-alice",
+        name: "Alice Sele",
+        ownerName: "Alice",
+        mode: "direct",
+        connected: true,
+        enabled: true,
+        speechAvailable: true,
+        localSpeechReady: true,
+        ttsAvailable: true,
+        projects: [],
+        providers: [],
+        threadsCount: 1,
+        lastError: null,
+      },
+      {
+        id: "host-bob",
+        name: "Bob Sele",
+        ownerName: "Bob",
+        mode: "direct",
+        connected: true,
+        enabled: true,
+        speechAvailable: true,
+        localSpeechReady: true,
+        ttsAvailable: true,
+        projects: [],
+        providers: [],
+        threadsCount: 1,
+        lastError: null,
+      },
+    ];
+
+    const session = new VakhterSession({
+      enabled: true,
+      hosts: {
+        getHostSummaries: () => summaries,
+        getAdapter: (id) =>
+          id === "host-alice" ? aliceHost.adapter : id === "host-bob" ? bobHost.adapter : null,
+        isHostOwner: (hostId, _uid, name) =>
+          (hostId === "host-alice" && name === "Alice") ||
+          (hostId === "host-bob" && name === "Bob"),
+      },
+      listenTimeoutMs: 5_000,
+      pollIntervalMs: 10,
+    });
+
+    session.attachChannel({
+      guildId: "g1",
+      channelName: "Office",
+      output: {
+        playEncodedAudio: async () => undefined,
+        playChime: async () => undefined,
+        startListeningKeepalive: () => undefined,
+        stopListeningKeepalive: () => undefined,
+      },
+    });
+
+    session.enqueueUtterance({
+      speakerId: "u-alice",
+      speakerName: "Alice",
+      pcm16: makeLoudPcm16(400),
+      startedAt: 100,
+    });
+    session.enqueueUtterance({
+      speakerId: "u-bob",
+      speakerName: "Bob",
+      pcm16: makeLoudPcm16(400),
+      startedAt: 200,
+    });
+
+    await vi.waitFor(() => {
+      expect(aliceHost.adapter.launchThread).toHaveBeenCalledTimes(1);
+    });
+    expect(bobHost.adapter.launchThread).not.toHaveBeenCalled();
+    const alicePrompt = (aliceHost.adapter.launchThread as ReturnType<typeof vi.fn>).mock
+      .calls[0]![0].message as string;
+    expect(alicePrompt).toContain("Твой владелец: Alice.");
+    expect(alicePrompt).toContain("[Alice]: проверь статус моих тредов");
+    expect(alicePrompt).toContain("[Bob]: и посмотри ещё тесты");
+
+    await vi.waitFor(() => {
+      expect(session.getStatus().phase).toBe("idle");
+    });
+
+    session.enqueueUtterance({
+      speakerId: "u-bob",
+      speakerName: "Bob",
+      pcm16: makeLoudPcm16(400),
+      startedAt: 400,
+    });
+
+    await vi.waitFor(() => {
+      expect(bobHost.adapter.launchThread).toHaveBeenCalledTimes(1);
+    });
+    const bobPrompt = (bobHost.adapter.launchThread as ReturnType<typeof vi.fn>).mock
+      .calls[0]![0].message as string;
+    expect(bobPrompt).toContain("Твой владелец: Bob.");
+    expect(bobPrompt).toContain("[Bob]: открой мой проект");
+
+    session.dispose();
+  });
 });

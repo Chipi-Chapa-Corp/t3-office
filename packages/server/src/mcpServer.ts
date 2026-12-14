@@ -19,7 +19,7 @@ import {
   type VinylTrackId,
 } from "@t3-office/protocol";
 import type { T3HostAdapter } from "@t3-office/t3-bridge";
-import { findZoneAtPoint, isInDoorwayClearance, isPointInOffice } from "./layout.ts";
+import { findZoneAtPoint, isPointInOffice } from "./layout.ts";
 import {
   formatChessBoardAscii,
   GAME_FURNITURE_KINDS,
@@ -76,6 +76,142 @@ export interface OfficeMcpContext {
   }) => McpFurnitureInteractionResult | null;
   readonly tracker: OfficeActivityTracker;
   readonly bearerToken?: string;
+  readonly isHostOwner?: (hostId: string, userId: string, name: string) => boolean;
+  readonly getActiveVakhterSpeaker?: () => {
+    readonly userId: string;
+    readonly displayName: string;
+  } | null;
+  readonly resolveOwnerByToken?: (token: string) => {
+    readonly userId: string;
+    readonly displayName: string;
+  } | null;
+}
+
+export interface McpRequester {
+  readonly userId: string | null;
+  readonly displayName: string | null;
+  readonly source: "owner_token" | "vakhter_speaker" | "anonymous";
+}
+
+const OWNER_ONLY_T3_TOOL_PREFIXES = [
+  "t3_worktree_",
+  "t3_project_",
+  "t3_mcp_",
+  "t3_environment_",
+  "schedule_",
+  "request_secret",
+];
+
+const OWNER_ONLY_T3_TOOLS = new Set([
+  "t3_thread_launch",
+  "create_threads",
+  "delegate_task",
+]);
+
+const THREAD_MUTATING_T3_TOOLS = new Set([
+  "t3_thread_send",
+  "t3_thread_configure",
+  "t3_thread_organize",
+  "t3_thread_interrupt",
+]);
+
+const SAFE_READONLY_T3_TOOLS = new Set(["orchestrator_capabilities", "tool_search"]);
+
+function resolveRequester(req: http.IncomingMessage, ctx: OfficeMcpContext): McpRequester {
+  const explicitHeader = req.headers["x-t3-office-owner-token"];
+  const ownerHeaderToken = typeof explicitHeader === "string" ? explicitHeader.trim() : "";
+  const url = new URL(req.url ?? "/mcp", `http://${req.headers.host ?? "localhost"}`);
+  const queryOwnerToken = (url.searchParams.get("ownerToken") ?? "").trim();
+  const authHeader = typeof req.headers.authorization === "string" ? req.headers.authorization.trim() : "";
+  const bearer = authHeader.toLowerCase().startsWith("bearer ") ? authHeader.slice(7).trim() : "";
+  const candidateToken =
+    ownerHeaderToken || queryOwnerToken || (bearer && bearer !== ctx.bearerToken ? bearer : "");
+  if (candidateToken && ctx.resolveOwnerByToken) {
+    const owner = ctx.resolveOwnerByToken(candidateToken);
+    if (owner) {
+      return { userId: owner.userId, displayName: owner.displayName, source: "owner_token" };
+    }
+  }
+  const activeSpeaker = ctx.getActiveVakhterSpeaker?.() ?? null;
+  if (activeSpeaker) {
+    return {
+      userId: activeSpeaker.userId,
+      displayName: activeSpeaker.displayName,
+      source: "vakhter_speaker",
+    };
+  }
+  return { userId: null, displayName: null, source: "anonymous" };
+}
+
+function isRequesterHostOwner(
+  ctx: OfficeMcpContext,
+  requester: McpRequester,
+  host: T3HostSummary,
+): boolean {
+  if (requester.source === "anonymous") return false;
+  if (ctx.isHostOwner) {
+    return ctx.isHostOwner(host.id, requester.userId ?? "", requester.displayName ?? "");
+  }
+  if (!requester.displayName) return false;
+  return host.ownerName.trim().toLowerCase() === requester.displayName.trim().toLowerCase();
+}
+
+function findSharedOfficeRoom(
+  layout: OfficeLayout,
+  hostId: string,
+  threadId: string,
+): OfficeRoom | null {
+  const direct = layout.rooms.find((r) => r.hostId === hostId && r.threadId === threadId);
+  if (direct) return direct;
+  const zone = layout.zones.find(
+    (z) => z.hostId === hostId && z.targetThreadId === threadId && Boolean(z.roomId),
+  );
+  if (!zone?.roomId) return null;
+  return layout.rooms.find((r) => r.id === zone.roomId) ?? null;
+}
+
+function checkThreadReadAccess(
+  ctx: OfficeMcpContext,
+  requester: McpRequester,
+  host: T3HostSummary,
+  threadId: string,
+): { readonly allowed: true } | { readonly allowed: false; readonly error: string } {
+  if (isRequesterHostOwner(ctx, requester, host)) {
+    return { allowed: true };
+  }
+  const room = findSharedOfficeRoom(ctx.getLayout(), host.id, threadId);
+  if (!room) {
+    return {
+      allowed: false,
+      error: `Access denied: thread "${threadId}" on host "${host.name}" is private and not shared in T3 Office.`,
+    };
+  }
+  return { allowed: true };
+}
+
+function checkThreadWriteAccess(
+  ctx: OfficeMcpContext,
+  requester: McpRequester,
+  host: T3HostSummary,
+  threadId: string,
+): { readonly allowed: true } | { readonly allowed: false; readonly error: string } {
+  if (isRequesterHostOwner(ctx, requester, host)) {
+    return { allowed: true };
+  }
+  const room = findSharedOfficeRoom(ctx.getLayout(), host.id, threadId);
+  if (!room) {
+    return {
+      allowed: false,
+      error: `Access denied: thread "${threadId}" on host "${host.name}" is private and not shared in T3 Office.`,
+    };
+  }
+  if (!room.unlocked) {
+    return {
+      allowed: false,
+      error: `Access denied: room "${room.title}" on host "${host.name}" is locked by ${host.ownerName}. Only the owner can modify a locked room.`,
+    };
+  }
+  return { allowed: true };
 }
 
 interface JsonRpcRequest {
@@ -215,7 +351,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: "office_place_furniture",
     description:
-      "Place a new piece of furniture on the T3 Office map. ALWAYS call office_read_furniture first to see room dimensions and what is already placed. Specify a room (by id, title, project, owner, or 'hallway'), or nearPerson (player name), or exact (x, y) coordinates. Automatically finds a clean collision-free spot avoiding doorways, desks, and other furniture when x/y are omitted.",
+      "Place a new piece of furniture on the T3 Office map. ALWAYS call office_read_furniture first to see room dimensions and what is already placed. Specify a room (by id, title, project, owner, or 'hallway'), or nearPerson (player name), or exact (x, y) coordinates. Automatically finds a clean collision-free spot avoiding desks and other furniture when x/y are omitted.",
     inputSchema: {
       type: "object",
       properties: {
@@ -809,7 +945,6 @@ function findFreeSpotInArea(params: {
     for (let y = minY; y <= maxY; y += step) {
       for (let x = minX; x <= maxX; x += step) {
         if (!isPointInOffice(layout, x, y, 0)) continue;
-        if (isInDoorwayClearance(layout, x, y)) continue;
         const box: Rect = { x: x - hw, y: y - hh, w: hw * 2, h: hh * 2 };
         let blocked = false;
         for (const z of roomZones) {
@@ -1351,6 +1486,7 @@ function asObj(value: unknown): Record<string, unknown> | null {
 
 async function executeTool(
   ctx: OfficeMcpContext,
+  requester: McpRequester,
   name: string,
   rawArgs: unknown,
 ): Promise<{
@@ -1465,9 +1601,6 @@ async function executeTool(
       if (!isPointInOffice(layout, targetX, targetY, 12)) {
         return { ok: false, errorMessage: `Coordinates (${targetX}, ${targetY}) are outside the office map.` };
       }
-      if (isInDoorwayClearance(layout, targetX, targetY)) {
-        return { ok: false, errorMessage: `Cannot place furniture in doorway or Vakhter booth clearance at (${targetX}, ${targetY}).` };
-      }
     } else if (typeof args.nearPerson === "string" && args.nearPerson.trim().length > 0) {
       const person = findPersonByName(ctx.getAvatars(), args.nearPerson);
       if (!person) {
@@ -1563,17 +1696,11 @@ async function executeTool(
       if (!isPointInOffice(layout, targetX, targetY, 12)) {
         return { ok: false, errorMessage: `Target coordinates (${targetX}, ${targetY}) are outside the office map.` };
       }
-      if (isInDoorwayClearance(layout, targetX, targetY)) {
-        return { ok: false, errorMessage: `Cannot move furniture into doorway clearance at (${targetX}, ${targetY}).` };
-      }
     } else if (hasDx || hasDy) {
       targetX = Math.round(existing.x + (hasDx ? (args.dx as number) : 0));
       targetY = Math.round(existing.y + (hasDy ? (args.dy as number) : 0));
       if (!isPointInOffice(layout, targetX, targetY, 12)) {
         return { ok: false, errorMessage: `Moved coordinates (${targetX}, ${targetY}) are outside the office map.` };
-      }
-      if (isInDoorwayClearance(layout, targetX, targetY)) {
-        return { ok: false, errorMessage: `Cannot move furniture into doorway clearance at (${targetX}, ${targetY}).` };
       }
     } else if (hasNearPerson) {
       const person = findPersonByName(ctx.getAvatars(), args.nearPerson as string);
@@ -1804,22 +1931,9 @@ async function executeTool(
 
   if (name === "office_hosts") {
     const layout = ctx.getLayout();
-    const hosts = ctx.getHosts().map((h) => ({
-      id: h.id,
-      name: h.name,
-      ownerName: h.ownerName,
-      connected: h.connected,
-      enabled: h.enabled,
-      speechAvailable: h.speechAvailable,
-      ttsAvailable: h.ttsAvailable,
-      projects: h.projects,
-      providers: h.providers.map((p) => ({
-        providerInstanceId: p.providerInstanceId,
-        driverKind: p.driverKind,
-        displayName: p.displayName,
-        modelsCount: p.models.length,
-      })),
-      pinnedRooms: layout.rooms
+    const hosts = ctx.getHosts().map((h) => {
+      const owned = isRequesterHostOwner(ctx, requester, h);
+      const pinnedRooms = layout.rooms
         .filter((r) => r.hostId === h.id)
         .map((r) => ({
           roomId: r.id,
@@ -1828,13 +1942,45 @@ async function executeTool(
           projectName: r.projectName,
           status: r.status,
           unlocked: r.unlocked,
+        }));
+      const sharedProjectNames = new Set(
+        pinnedRooms.map((r) => r.projectName).filter((p): p is string => Boolean(p)),
+      );
+      return {
+        id: h.id,
+        name: h.name,
+        ownerName: h.ownerName,
+        isOwnedByRequester: owned,
+        connected: h.connected,
+        enabled: h.enabled,
+        speechAvailable: h.speechAvailable,
+        ttsAvailable: h.ttsAvailable,
+        projects: owned ? h.projects : h.projects.filter((p) => sharedProjectNames.has(p.name)),
+        providers: h.providers.map((p) => ({
+          providerInstanceId: p.providerInstanceId,
+          driverKind: p.driverKind,
+          displayName: p.displayName,
+          modelsCount: p.models.length,
         })),
-    }));
-    return { ok: true, data: { count: hosts.length, hosts } };
+        pinnedRooms,
+      };
+    });
+    return {
+      ok: true,
+      data: {
+        requester: {
+          name: requester.displayName,
+          source: requester.source,
+        },
+        count: hosts.length,
+        hosts,
+      },
+    };
   }
 
   if (name === "office_t3_project_list") {
     const hostQuery = typeof args.hostId === "string" ? args.hostId : undefined;
+    const layout = ctx.getLayout();
     const targetHosts = hostQuery
       ? (() => {
           const r = resolveTargetHost(ctx, hostQuery);
@@ -1850,6 +1996,22 @@ async function executeTool(
     }
     const results = await Promise.all(
       targetHosts.map(async ({ host, adapter }) => {
+        const owned = isRequesterHostOwner(ctx, requester, host);
+        if (!owned) {
+          const sharedProjectNames = new Set(
+            layout.rooms
+              .filter((r) => r.hostId === host.id && r.projectName)
+              .map((r) => r.projectName!),
+          );
+          return host.projects
+            .filter((p) => sharedProjectNames.has(p.name))
+            .map((p) => ({
+              ...p,
+              hostId: host.id,
+              hostName: host.name,
+              ownerName: host.ownerName,
+            }));
+        }
         if (adapter.callMcpTool) {
           try {
             const raw = asObj(await adapter.callMcpTool("t3_project_list", {}));
@@ -1879,6 +2041,7 @@ async function executeTool(
   if (name === "office_t3_thread_list") {
     const hostQuery = typeof args.hostId === "string" ? args.hostId : undefined;
     const pinnedOnly = args.pinnedOnly === true;
+    const includeSubagents = args.includeSubagents === true;
     const limit = typeof args.limit === "number" && Number.isFinite(args.limit) ? args.limit : 50;
     const titleNeedle =
       typeof args.titleContains === "string" && args.titleContains.trim().length > 0
@@ -1917,7 +2080,9 @@ async function executeTool(
 
     const perHost = await Promise.all(
       targetHosts.map(async ({ host, adapter }) => {
-        if (!pinnedOnly && adapter.callMcpTool) {
+        const owned = isRequesterHostOwner(ctx, requester, host);
+        const mustRestrictToOffice = !owned || pinnedOnly;
+        if (!mustRestrictToOffice && adapter.callMcpTool) {
           try {
             const raw = asObj(await adapter.callMcpTool("t3_thread_list", forwardArgs));
             const list = Array.isArray(raw?.threads) ? raw.threads : [];
@@ -1944,30 +2109,53 @@ async function executeTool(
             // Fall through to cached threads
           }
         }
-        return ctx
-          .getAllThreads()
-          .filter((t) => t.hostId === host.id)
-          .filter((t) => !pinnedOnly || roomByThreadKey.has(`${host.id}:${t.id}`))
-          .filter((t) => !titleNeedle || t.title.toLowerCase().includes(titleNeedle))
-          .filter((t) => !statusesFilter || statusesFilter.has(t.status))
-          .slice(0, limit)
-          .map((t) => {
-            const room = roomByThreadKey.get(`${host.id}:${t.id}`) ?? null;
-            return {
-              threadId: t.id,
-              title: t.title,
-              projectId: t.projectId,
-              projectName: t.projectName,
-              status: t.status,
-              updatedAt: t.updatedAt,
-              hostId: host.id,
-              hostName: host.name,
-              ownerName: host.ownerName,
-              pinnedInOffice: room !== null,
-              roomId: room?.id ?? null,
-              unlocked: room?.unlocked ?? null,
-            };
+        const sourceThreads = mustRestrictToOffice ? ctx.getThreads() : ctx.getAllThreads();
+        const items: Array<Record<string, unknown>> = [];
+        for (const t of sourceThreads) {
+          if (t.hostId !== host.id) continue;
+          const room = roomByThreadKey.get(`${host.id}:${t.id}`) ?? null;
+          if (mustRestrictToOffice && !room) continue;
+          if (titleNeedle && !t.title.toLowerCase().includes(titleNeedle)) continue;
+          if (statusesFilter && !statusesFilter.has(t.status)) continue;
+          items.push({
+            threadId: t.id,
+            title: t.title,
+            projectId: t.projectId,
+            projectName: t.projectName,
+            status: t.status,
+            updatedAt: t.updatedAt,
+            hostId: host.id,
+            hostName: host.name,
+            ownerName: host.ownerName,
+            pinnedInOffice: room !== null,
+            roomId: room?.id ?? null,
+            unlocked: room?.unlocked ?? null,
           });
+          if (includeSubagents && t.subagents.length > 0) {
+            for (const sub of t.subagents) {
+              if (!sub.childThreadId) continue;
+              if (titleNeedle && !sub.title.toLowerCase().includes(titleNeedle)) continue;
+              if (statusesFilter && !statusesFilter.has(sub.status)) continue;
+              items.push({
+                threadId: sub.childThreadId,
+                title: sub.title,
+                parentThreadId: t.id,
+                isSubagent: true,
+                projectId: t.projectId,
+                projectName: t.projectName,
+                status: sub.status,
+                hostId: host.id,
+                hostName: host.name,
+                ownerName: host.ownerName,
+                pinnedInOffice: room !== null,
+                roomId: room?.id ?? null,
+                unlocked: room?.unlocked ?? null,
+              });
+            }
+          }
+          if (items.length >= limit) break;
+        }
+        return items.slice(0, limit);
       }),
     );
 
@@ -1979,6 +2167,7 @@ async function executeTool(
           hostId: host.id,
           name: host.name,
           ownerName: host.ownerName,
+          isOwnedByRequester: isRequesterHostOwner(ctx, requester, host),
         })),
         count: threads.length,
         threads,
@@ -1996,6 +2185,8 @@ async function executeTool(
     );
     if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
     const { host, adapter } = resolved;
+    const access = checkThreadReadAccess(ctx, requester, host, threadId);
+    if (!access.allowed) return { ok: false, errorMessage: access.error };
     const { hostId: _ignored, ...rest } = args;
     try {
       const result = adapter.callMcpTool
@@ -2031,6 +2222,8 @@ async function executeTool(
     );
     if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
     const { host, adapter } = resolved;
+    const access = checkThreadWriteAccess(ctx, requester, host, threadId);
+    if (!access.allowed) return { ok: false, errorMessage: access.error };
     const { hostId: _ignored, ...rest } = args;
     try {
       const result = adapter.callMcpTool
@@ -2064,6 +2257,12 @@ async function executeTool(
     );
     if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
     const { host, adapter } = resolved;
+    if (!isRequesterHostOwner(ctx, requester, host)) {
+      return {
+        ok: false,
+        errorMessage: `Access denied: only ${host.ownerName} can launch new threads on host "${host.name}".`,
+      };
+    }
     const { hostId: _ignored, ...rest } = args;
     try {
       const result = adapter.callMcpTool
@@ -2104,6 +2303,8 @@ async function executeTool(
     );
     if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
     const { host, adapter } = resolved;
+    const access = checkThreadWriteAccess(ctx, requester, host, threadId);
+    if (!access.allowed) return { ok: false, errorMessage: access.error };
     const { hostId: _ignored, ...rest } = args;
     try {
       const result = adapter.callMcpTool
@@ -2138,6 +2339,8 @@ async function executeTool(
     );
     if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
     const { host, adapter } = resolved;
+    const access = checkThreadWriteAccess(ctx, requester, host, threadId);
+    if (!access.allowed) return { ok: false, errorMessage: access.error };
     const { hostId: _ignored, ...rest } = args;
     try {
       let result: unknown;
@@ -2183,6 +2386,8 @@ async function executeTool(
     );
     if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
     const { host, adapter } = resolved;
+    const access = checkThreadWriteAccess(ctx, requester, host, threadId);
+    if (!access.allowed) return { ok: false, errorMessage: access.error };
     if (!adapter.callMcpTool) {
       return { ok: false, errorMessage: `Host "${host.name}" does not support raw MCP calls.` };
     }
@@ -2289,6 +2494,61 @@ async function executeTool(
     );
     if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
     const { host, adapter } = resolved;
+    const owned = isRequesterHostOwner(ctx, requester, host);
+
+    if (!owned) {
+      if (toolName === "t3_thread_list") {
+        const layout = ctx.getLayout();
+        const sharedRooms = layout.rooms.filter((r) => r.hostId === host.id);
+        return {
+          ok: true,
+          data: {
+            hostId: host.id,
+            hostName: host.name,
+            ownerName: host.ownerName,
+            tool: toolName,
+            result: {
+              threads: sharedRooms.map((r) => ({
+                id: r.threadId,
+                threadId: r.threadId,
+                title: r.title,
+                projectName: r.projectName,
+                status: r.status,
+                pinnedInOffice: true,
+                roomId: r.id,
+                unlocked: r.unlocked,
+              })),
+            },
+          },
+        };
+      }
+      if (toolName === "t3_thread_read") {
+        if (!threadHint) {
+          return { ok: false, errorMessage: "Access denied: threadId is required for non-owner thread read." };
+        }
+        const access = checkThreadReadAccess(ctx, requester, host, threadHint);
+        if (!access.allowed) return { ok: false, errorMessage: access.error };
+      } else if (THREAD_MUTATING_T3_TOOLS.has(toolName)) {
+        if (!threadHint) {
+          return { ok: false, errorMessage: "Access denied: threadId is required for non-owner thread write." };
+        }
+        const access = checkThreadWriteAccess(ctx, requester, host, threadHint);
+        if (!access.allowed) return { ok: false, errorMessage: access.error };
+      } else if (!SAFE_READONLY_T3_TOOLS.has(toolName)) {
+        const isOwnerOnly =
+          OWNER_ONLY_T3_TOOLS.has(toolName) ||
+          OWNER_ONLY_T3_TOOL_PREFIXES.some((p) => toolName.startsWith(p));
+        if (isOwnerOnly || !threadHint) {
+          return {
+            ok: false,
+            errorMessage: `Access denied: only ${host.ownerName} can invoke "${toolName}" on host "${host.name}".`,
+          };
+        }
+        const access = checkThreadWriteAccess(ctx, requester, host, threadHint);
+        if (!access.allowed) return { ok: false, errorMessage: access.error };
+      }
+    }
+
     if (!adapter.callMcpTool) {
       return {
         ok: false,
@@ -2327,6 +2587,7 @@ async function executeTool(
 
 async function handleSingleJsonRpc(
   ctx: OfficeMcpContext,
+  requester: McpRequester,
   message: JsonRpcRequest,
 ): Promise<Record<string, unknown> | null> {
   const hasId = message.id !== undefined;
@@ -2397,7 +2658,7 @@ async function handleSingleJsonRpc(
         error: { code: -32602, message: "Missing tool name" },
       };
     }
-    const outcome = await executeTool(ctx, toolName, params.arguments);
+    const outcome = await executeTool(ctx, requester, toolName, params.arguments);
     if (!outcome.ok) {
       return {
         jsonrpc: "2.0",
@@ -2447,7 +2708,7 @@ function readRequestBody(req: http.IncomingMessage): Promise<string> {
 function setCorsHeaders(res: http.ServerResponse): void {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, DELETE, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization, X-T3-Office-Owner-Token, Mcp-Session-Id, MCP-Protocol-Version");
   res.setHeader("Access-Control-Expose-Headers", "Mcp-Session-Id, MCP-Protocol-Version");
 }
 
@@ -2519,11 +2780,13 @@ export async function handleOfficeMcpHttp(
     return;
   }
 
+  const requester = resolveRequester(req, ctx);
+
   if (Array.isArray(parsed)) {
     const rawResponses = await Promise.all(
       parsed.map((item) =>
         typeof item === "object" && item !== null
-          ? handleSingleJsonRpc(ctx, item as JsonRpcRequest)
+          ? handleSingleJsonRpc(ctx, requester, item as JsonRpcRequest)
           : Promise.resolve({
               jsonrpc: "2.0",
               id: null,
@@ -2554,7 +2817,7 @@ export async function handleOfficeMcpHttp(
     return;
   }
 
-  const response = await handleSingleJsonRpc(ctx, parsed as JsonRpcRequest);
+  const response = await handleSingleJsonRpc(ctx, requester, parsed as JsonRpcRequest);
   if (!response) {
     res.writeHead(202);
     res.end();

@@ -10,27 +10,38 @@ import {
 import {
   Armchair,
   Check,
+  CloudRain,
   Disc3,
+  Footprints,
   Home,
   Layers,
   Music,
+  Paintbrush,
   Pause,
   Search,
   Snowflake,
+  Sparkles,
   Trash2,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import {
   colorForUser,
   computeStandKinds,
   createDefaultVakhterStatus,
   DEFAULT_VINYL_TRACK_ID,
+  SPRAY_PAINT_COLORS,
   VINYL_TRACKS,
   type AgentStandKind,
   type ComposerDraftState,
   type Facing,
+  type FrontendBuildInfo,
   type FurnitureKind,
+  type GraffitiPoint,
+  type GraffitiStroke,
+  type GraffitiSurface,
+  type MinigameLeaderboard,
   type OfficeLayout,
   type OfficeZone,
   type PlacedFurniture,
@@ -50,6 +61,7 @@ import {
   type T3ThreadConfig,
   type T3ThreadStatus,
   type T3ThreadSummary,
+  type VehicleKind,
   type VinylTrackId,
   type UploadAttachmentInput,
   type VakhterStatus,
@@ -70,11 +82,14 @@ import {
   type MiniGameMatchEvent,
 } from "./components/MiniGameQTE.tsx";
 import { OfficeLoader } from "./components/OfficeLoader.tsx";
+import { RoomMediaWall } from "./components/RoomMediaWall.tsx";
 import {
   OfficeScene3D,
   type FurnitureInteractionEvent,
   type SmokePuffEvent,
+  type ThrownAgentEvent,
   type ThrownFurnitureEvent,
+  type VehicleTrickEvent,
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
 import {
@@ -84,12 +99,24 @@ import {
 } from "./lib/furniture3d.ts";
 import { BrowserIdentityProvider } from "./lib/identity.ts";
 import { isDiscordActivity, withBasePath } from "./lib/appUrl.ts";
-import { applyEditableSelectionShortcut, isSelectableTextControl } from "./lib/keyboardShortcuts.ts";
+import {
+  applyEditableSelectionShortcut,
+  isSelectableTextControl,
+  shouldIgnoreGlobalVakhterShortcut,
+} from "./lib/keyboardShortcuts.ts";
 import { getDiscordActivity } from "./lib/discordActivity.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { preloadOfficeModels } from "./lib/modelLoader.ts";
 import { RoomClient } from "./lib/roomClient.ts";
-import { OfficeSoundEngine } from "./lib/soundEngine.ts";
+import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
+
+declare global {
+  interface Window {
+    __T3_OFFICE_HOT__?: {
+      applyUpdate: (build: FrontendBuildInfo) => void;
+    };
+  }
+}
 
 type BuildCategoryFilter = "all" | FurnitureCategory;
 
@@ -313,16 +340,34 @@ export function App() {
   const [isSelfTyping, setIsSelfTyping] = useState(false);
   const [isSelfSpeaking, setIsSelfSpeaking] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [showAudioMixer, setShowAudioMixer] = useState(false);
+  const [mixerVolumes, setMixerVolumes] = useState<AudioMixerVolumes>(() =>
+    soundEngine.getMixerVolumes(),
+  );
+  const audioMixerRef = useRef<HTMLDivElement | null>(null);
   const [walkTarget, setWalkTarget] = useState<{ x: number; y: number } | null>(null);
   const [smokePuffs, setSmokePuffs] = useState<SmokePuffEvent[]>([]);
   const [furnitureInteractions, setFurnitureInteractions] = useState<FurnitureInteractionEvent[]>(
     [],
   );
   const [thrownFurnitureEvents, setThrownFurnitureEvents] = useState<ThrownFurnitureEvent[]>([]);
+  const [thrownAgentEvents, setThrownAgentEvents] = useState<ThrownAgentEvent[]>([]);
+  const [vehicleTrickEvents, setVehicleTrickEvents] = useState<VehicleTrickEvent[]>([]);
+  const [graffitiStrokes, setGraffitiStrokes] = useState<GraffitiStroke[]>([]);
+  const [leaderboard, setLeaderboard] = useState<MinigameLeaderboard>({});
+  const [selfSprayColor, setSelfSprayColor] = useState<string | null>(null);
+  const [selfVehicle, setSelfVehicle] = useState<VehicleKind | null>(null);
   const [showHostModal, setShowHostModal] = useState(false);
   const [oauthAuthorizeUrl, setOauthAuthorizeUrl] = useState<string | null>(null);
   const [matchEvents, setMatchEvents] = useState<MiniGameMatchEvent[]>([]);
   const matchEventSeqRef = useRef(1);
+  const realtimeMatchListenersRef = useRef<Set<(ev: MiniGameMatchEvent) => void>>(new Set());
+  const subscribeRealtimeMatchEvent = useCallback((listener: (ev: MiniGameMatchEvent) => void) => {
+    realtimeMatchListenersRef.current.add(listener);
+    return () => {
+      realtimeMatchListenersRef.current.delete(listener);
+    };
+  }, []);
   const [showAddThreadMenu, setShowAddThreadMenu] = useState(false);
   const [threadFilter, setThreadFilter] = useState("");
   const [jukeboxMenu, setJukeboxMenu] = useState<{
@@ -330,7 +375,11 @@ export function App() {
     readonly x: number;
     readonly y: number;
   } | null>(null);
+  const [sprayMenu, setSprayMenu] = useState<{ readonly x: number; readonly y: number } | null>(null);
+  const [rideMenu, setRideMenu] = useState<{ readonly x: number; readonly y: number } | null>(null);
   const jukeboxPopoverRef = useRef<HTMLDivElement | null>(null);
+  const sprayPopoverRef = useRef<HTMLDivElement | null>(null);
+  const ridePopoverRef = useRef<HTMLDivElement | null>(null);
   const [buildMode, setBuildMode] = useState(false);
   const [buildTool, setBuildTool] = useState<FurnitureKind | "delete">("sofa");
   const [buildCategory, setBuildCategory] = useState<BuildCategoryFilter>("all");
@@ -586,6 +635,10 @@ export function App() {
           prev && prev.name === d.name ? Math.max(prev.maxSips, d.sipsLeft) : Math.max(100, d.sipsLeft);
         return { kind: d.kind, name: d.name, color: d.color, sipsLeft: d.sipsLeft, maxSips };
       });
+      const nextSpray = self?.heldSprayColor ?? null;
+      setSelfSprayColor((prev) => (prev === nextSpray ? prev : nextSpray));
+      const nextVehicle = self?.vehicle ?? null;
+      setSelfVehicle((prev) => (prev === nextVehicle ? prev : nextVehicle));
       const colorEntries: [string, string][] = [];
       for (const av of avatarStore.values()) {
         const key = av.name.trim().toLowerCase();
@@ -656,7 +709,78 @@ export function App() {
             sharedDraftsRef.current = initialDrafts;
             setSharedDraftsByKey(initialDrafts);
           }
+          if (msg.graffiti) {
+            setGraffitiStrokes(msg.graffiti);
+          }
+          if (msg.leaderboard) {
+            setLeaderboard(msg.leaderboard);
+          }
+          if (msg.frontendBuild) {
+            window.__T3_OFFICE_HOT__?.applyUpdate(msg.frontendBuild);
+          }
           setJoined(true);
+          return;
+        }
+        if (msg.type === "leaderboard_sync") {
+          setLeaderboard(msg.leaderboard);
+          return;
+        }
+        if (msg.type === "frontend_update") {
+          window.__T3_OFFICE_HOT__?.applyUpdate(msg.build);
+          return;
+        }
+        if (msg.type === "graffiti_stroke") {
+          setGraffitiStrokes((prev) => {
+            const idx = prev.findIndex((s) => s.id === msg.stroke.id);
+            if (idx >= 0) {
+              const next = prev.slice();
+              next[idx] = msg.stroke;
+              return next;
+            }
+            return [...prev.slice(-449), msg.stroke];
+          });
+          return;
+        }
+        if (msg.type === "graffiti_sync") {
+          setGraffitiStrokes(msg.strokes);
+          return;
+        }
+        if (msg.type === "agent_thrown") {
+          setThrownAgentEvents((prev) => [
+            ...prev.slice(-16),
+            {
+              id: msg.id,
+              zoneId: msg.zoneId,
+              provider: msg.provider,
+              throwerId: msg.throwerId,
+              throwerName: msg.throwerName,
+              fromX: msg.fromX,
+              fromY: msg.fromY,
+              toX: msg.toX,
+              toY: msg.toY,
+              hitAvatarId: msg.hitAvatarId,
+              hitAvatarName: msg.hitAvatarName,
+              stunDurationMs: msg.stunDurationMs,
+              flightMs: msg.flightMs,
+              dizzyMs: msg.dizzyMs,
+              timestamp: msg.timestamp,
+            },
+          ]);
+          return;
+        }
+        if (msg.type === "vehicle_trick") {
+          setVehicleTrickEvents((prev) => [
+            ...prev.slice(-24),
+            {
+              id: msg.id,
+              avatarId: msg.avatarId,
+              avatarName: msg.avatarName,
+              vehicle: msg.vehicle,
+              trick: msg.trick,
+              durationMs: msg.durationMs,
+              timestamp: msg.timestamp,
+            },
+          ]);
           return;
         }
         if (msg.type === "state_sync") {
@@ -947,18 +1071,23 @@ export function App() {
         }
         if (msg.type === "minigame_event") {
           const evId = matchEventSeqRef.current++;
-          setMatchEvents((prev) => [
-            ...prev.slice(-60),
-            {
-              id: evId,
-              furnitureId: msg.furnitureId,
-              kind: msg.kind,
-              actorId: msg.actorId,
-              actorName: msg.actorName,
-              payload: msg.payload,
-              timestamp: msg.timestamp,
-            },
-          ]);
+          const ev: MiniGameMatchEvent = {
+            id: evId,
+            furnitureId: msg.furnitureId,
+            kind: msg.kind,
+            actorId: msg.actorId,
+            actorName: msg.actorName,
+            payload: msg.payload,
+            timestamp: msg.timestamp,
+          };
+          const evType = typeof msg.payload.type === "string" ? msg.payload.type : "";
+          if (evType === "pp_paddle" || evType === "pp_spectate") {
+            for (const listener of realtimeMatchListenersRef.current) {
+              listener(ev);
+            }
+            return;
+          }
+          setMatchEvents((prev) => [...prev.slice(-60), ev]);
           return;
         }
         if (msg.type === "error") {
@@ -1350,10 +1479,6 @@ export function App() {
     clientRef.current?.send({ type: "smoke_state", inhaling, intensity });
   }, []);
 
-  const handleCrouchState = useCallback((crouching: boolean) => {
-    clientRef.current?.send({ type: "crouch_state", crouching });
-  }, []);
-
   const handlePickupFurniture = useCallback((furnitureId: string) => {
     clientRef.current?.send({ type: "pickup_furniture", furnitureId });
   }, []);
@@ -1364,6 +1489,79 @@ export function App() {
       targetX: Math.round(targetX),
       targetY: Math.round(targetY),
     });
+  }, []);
+
+  const handlePickupAgent = useCallback((zoneId: string) => {
+    clientRef.current?.send({ type: "pickup_agent", zoneId });
+  }, []);
+
+  const handleThrowAgent = useCallback((targetX: number, targetY: number) => {
+    clientRef.current?.send({
+      type: "throw_agent",
+      targetX: Math.round(targetX),
+      targetY: Math.round(targetY),
+    });
+  }, []);
+
+  const handleOpenSprayMenu = useCallback((_furnitureId: string, clientX: number, clientY: number) => {
+    setJukeboxMenu(null);
+    setRideMenu(null);
+    setSprayMenu({
+      x: Math.min(window.innerWidth - 250, Math.max(12, clientX)),
+      y: Math.min(window.innerHeight - 280, Math.max(12, clientY)),
+    });
+  }, []);
+
+  const handleOpenRideMenu = useCallback((_furnitureId: string, clientX: number, clientY: number) => {
+    setJukeboxMenu(null);
+    setSprayMenu(null);
+    setRideMenu({
+      x: Math.min(window.innerWidth - 240, Math.max(12, clientX)),
+      y: Math.min(window.innerHeight - 240, Math.max(12, clientY)),
+    });
+  }, []);
+
+  const handleEquipSpray = useCallback((color: string | null) => {
+    setSprayMenu(null);
+    clientRef.current?.send({ type: "equip_spray", color });
+  }, []);
+
+  const handleClearGraffiti = useCallback(() => {
+    setSprayMenu(null);
+    clientRef.current?.send({ type: "clear_graffiti" });
+  }, []);
+
+  const handlePaintGraffiti = useCallback(
+    (payload: {
+      readonly strokeId: string;
+      readonly color: string;
+      readonly surface: GraffitiSurface;
+      readonly nx: number;
+      readonly ny: number;
+      readonly nz: number;
+      readonly points: readonly GraffitiPoint[];
+    }) => {
+      clientRef.current?.send({
+        type: "paint_graffiti",
+        strokeId: payload.strokeId,
+        color: payload.color,
+        surface: payload.surface,
+        nx: payload.nx,
+        ny: payload.ny,
+        nz: payload.nz,
+        points: [...payload.points],
+      });
+    },
+    [],
+  );
+
+  const handleEquipVehicle = useCallback((vehicle: VehicleKind | null) => {
+    setRideMenu(null);
+    clientRef.current?.send({ type: "equip_vehicle", vehicle });
+  }, []);
+
+  const handlePerformTrick = useCallback(() => {
+    clientRef.current?.send({ type: "perform_trick" });
   }, []);
 
   const handlePlaceFurniture = useCallback(
@@ -1505,6 +1703,18 @@ export function App() {
     }
   }, [ownedHosts, t3Online]);
 
+  useEffect(() => {
+    if (!joined) return;
+    const onGlobalVakhterKey = (e: KeyboardEvent) => {
+      if (shouldIgnoreGlobalVakhterShortcut(e, false)) return;
+      e.preventDefault();
+      soundEngine.unlock();
+      clientRef.current?.send({ type: "vakhter_toggle" });
+    };
+    window.addEventListener("keydown", onGlobalVakhterKey, true);
+    return () => window.removeEventListener("keydown", onGlobalVakhterKey, true);
+  }, [joined, soundEngine]);
+
   const handleToggleMute = useCallback(() => {
     const next = !soundEngine.isMuted();
     soundEngine.setMuted(next);
@@ -1513,6 +1723,48 @@ export function App() {
     }
     setMuted(next);
   }, [soundEngine]);
+
+  const handleChangeMixerVolume = useCallback(
+    (key: keyof AudioMixerVolumes, value: number) => {
+      soundEngine.unlock();
+      if (soundEngine.isMuted() && value > 0) {
+        soundEngine.setMuted(false);
+        setMuted(false);
+      }
+      const next = soundEngine.setMixerVolumes({ [key]: value });
+      setMixerVolumes(next);
+    },
+    [soundEngine],
+  );
+
+  useEffect(() => {
+    if (!showAudioMixer && !sprayMenu && !rideMenu) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (showAudioMixer && audioMixerRef.current && !audioMixerRef.current.contains(target)) {
+        setShowAudioMixer(false);
+      }
+      if (sprayMenu && sprayPopoverRef.current && !sprayPopoverRef.current.contains(target)) {
+        setSprayMenu(null);
+      }
+      if (rideMenu && ridePopoverRef.current && !ridePopoverRef.current.contains(target)) {
+        setRideMenu(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowAudioMixer(false);
+        setSprayMenu(null);
+        setRideMenu(null);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [showAudioMixer, sprayMenu, rideMenu]);
 
   const selectedQuickHost = useMemo(() => {
     const connectedHosts = hosts.filter((h) => h.enabled && h.connected && isOwnedHost(h));
@@ -2134,6 +2386,9 @@ export function App() {
             furniture={furniture}
             furnitureInteractions={furnitureInteractions}
             thrownFurnitureEvents={thrownFurnitureEvents}
+            thrownAgentEvents={thrownAgentEvents}
+            vehicleTrickEvents={vehicleTrickEvents}
+            graffitiStrokes={graffitiStrokes}
             buildMode={buildMode}
             buildTool={buildTool}
             sidebarWidth={drawerWidth}
@@ -2143,13 +2398,18 @@ export function App() {
             onRemoveFurniture={handleRemoveFurniture}
             onInteractFurniture={handleInteractFurniture}
             onOpenJukeboxMenu={handleOpenJukeboxMenu}
+            onOpenSprayMenu={handleOpenSprayMenu}
+            onOpenRideMenu={handleOpenRideMenu}
             onClearWalkTarget={handleClearWalkTarget}
             onMoveSelf={handleMoveSelf}
             onSitSelf={handleSitSelf}
             onSmokeState={handleSmokeState}
-            onCrouchState={handleCrouchState}
             onPickupFurniture={handlePickupFurniture}
             onThrowFurniture={handleThrowFurniture}
+            onPickupAgent={handlePickupAgent}
+            onThrowAgent={handleThrowAgent}
+            onPaintGraffiti={handlePaintGraffiti}
+            onPerformTrick={handlePerformTrick}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}
             onCancelMiniGame={handleCancelMiniGame}
@@ -2287,15 +2547,98 @@ export function App() {
               <span>T3</span>
             </button>
 
-            <button
-              type="button"
-              className="hud-segment is-icon-only"
-              onClick={handleToggleMute}
-              title={muted ? "Unmute sound" : "Mute sound"}
-              aria-label={muted ? "Unmute sound" : "Mute sound"}
-            >
-              {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-            </button>
+            <div className="hud-dropdown-wrap" ref={audioMixerRef}>
+              <button
+                type="button"
+                className={`hud-segment is-icon-only ${showAudioMixer ? "is-active" : ""}`}
+                onClick={() => setShowAudioMixer((v) => !v)}
+                title="Sound mixer"
+                aria-label="Sound mixer"
+                aria-expanded={showAudioMixer}
+              >
+                {muted || mixerVolumes.master <= 0.001 ? <VolumeX size={18} /> : <Volume2 size={18} />}
+              </button>
+
+              {showAudioMixer && (
+                <div
+                  className="audio-mixer-popover"
+                  role="dialog"
+                  aria-label="Sound volume mixer"
+                  onWheel={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  <div className="audio-mixer-head">
+                    <span className="audio-mixer-title">Sound Mixer</span>
+                    <button
+                      type="button"
+                      className={`audio-mixer-mute-btn ${muted ? "is-muted" : ""}`}
+                      onClick={handleToggleMute}
+                    >
+                      {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+                      <span>{muted ? "Unmute" : "Mute"}</span>
+                    </button>
+                  </div>
+                  <div className="audio-mixer-rows">
+                    <label className="audio-mixer-row">
+                      <span className="audio-mixer-label">
+                        <Volume2 size={15} />
+                        <span>Master</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={Math.round(mixerVolumes.master * 100)}
+                        onChange={(e) => handleChangeMixerVolume("master", Number(e.target.value) / 100)}
+                      />
+                      <span className="audio-mixer-pct">{Math.round(mixerVolumes.master * 100)}%</span>
+                    </label>
+                    <label className="audio-mixer-row">
+                      <span className="audio-mixer-label">
+                        <CloudRain size={15} />
+                        <span>Rain & Weather</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={Math.round(mixerVolumes.weather * 100)}
+                        onChange={(e) => handleChangeMixerVolume("weather", Number(e.target.value) / 100)}
+                      />
+                      <span className="audio-mixer-pct">{Math.round(mixerVolumes.weather * 100)}%</span>
+                    </label>
+                    <label className="audio-mixer-row">
+                      <span className="audio-mixer-label">
+                        <Disc3 size={15} />
+                        <span>Vinyl & Music</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={Math.round(mixerVolumes.music * 100)}
+                        onChange={(e) => handleChangeMixerVolume("music", Number(e.target.value) / 100)}
+                      />
+                      <span className="audio-mixer-pct">{Math.round(mixerVolumes.music * 100)}%</span>
+                    </label>
+                    <label className="audio-mixer-row">
+                      <span className="audio-mixer-label">
+                        <Sparkles size={15} />
+                        <span>SFX & Typing</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={Math.round(mixerVolumes.sfx * 100)}
+                        onChange={(e) => handleChangeMixerVolume("sfx", Number(e.target.value) / 100)}
+                      />
+                      <span className="audio-mixer-pct">{Math.round(mixerVolumes.sfx * 100)}%</span>
+                    </label>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {jukeboxMenu && (() => {
@@ -2356,6 +2699,171 @@ export function App() {
               </div>
             );
           })()}
+
+          {sprayMenu && (
+            <div
+              ref={sprayPopoverRef}
+              className="jukebox-popover spray-popover"
+              style={{ left: sprayMenu.x, top: sprayMenu.y }}
+              role="menu"
+              aria-label="Spray paint color picker"
+            >
+              <div className="jukebox-popover-head">
+                <span className="jukebox-popover-title">
+                  <Paintbrush size={18} />
+                  <span>Spray Paint</span>
+                </span>
+                {selfSprayColor && (
+                  <button
+                    type="button"
+                    className="jukebox-stop-btn"
+                    onClick={() => handleEquipSpray(null)}
+                  >
+                    <X size={14} />
+                    <span>Put away</span>
+                  </button>
+                )}
+              </div>
+              <div className="spray-color-grid">
+                {SPRAY_PAINT_COLORS.map((c) => {
+                  const active = selfSprayColor?.toLowerCase() === c.hex.toLowerCase();
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className={`spray-color-btn ${active ? "is-active" : ""}`}
+                      onClick={() => handleEquipSpray(c.hex)}
+                    >
+                      <span className="spray-swatch" style={{ background: c.hex }} />
+                      <span>{c.name}</span>
+                      {active && <Check size={15} style={{ marginLeft: "auto" }} />}
+                    </button>
+                  );
+                })}
+              </div>
+              {graffitiStrokes.length > 0 && (
+                <button
+                  type="button"
+                  className="spray-clear-btn"
+                  onClick={handleClearGraffiti}
+                >
+                  <Trash2 size={14} />
+                  <span>Wipe office graffiti ({graffitiStrokes.length})</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {rideMenu && (
+            <div
+              ref={ridePopoverRef}
+              className="jukebox-popover ride-popover"
+              style={{ left: rideMenu.x, top: rideMenu.y }}
+              role="menu"
+              aria-label="Transport picker"
+            >
+              <div className="jukebox-popover-head">
+                <span className="jukebox-popover-title">
+                  <Footprints size={18} />
+                  <span>Rides</span>
+                </span>
+                {selfVehicle && (
+                  <button
+                    type="button"
+                    className="jukebox-stop-btn"
+                    onClick={() => handleEquipVehicle(null)}
+                  >
+                    <X size={14} />
+                    <span>Get off</span>
+                  </button>
+                )}
+              </div>
+              <div className="jukebox-track-list">
+                {(
+                  [
+                    { id: "rollerblades", label: "Rollerblades", hint: "Backflip · Tornado · Glide · Splits" },
+                    { id: "skateboard", label: "Skateboard", hint: "Kickflip · 360 Flip · Christ Air · Spin" },
+                    { id: "scooter", label: "Scooter", hint: "Tailwhip · Barspin · Superman · Bri Flip" },
+                  ] as const
+                ).map((ride) => {
+                  const active = selfVehicle === ride.id;
+                  return (
+                    <button
+                      key={ride.id}
+                      type="button"
+                      className={`jukebox-track-row ${active ? "is-active" : ""}`}
+                      onClick={() => handleEquipVehicle(ride.id)}
+                    >
+                      <span className="jukebox-track-info">
+                        <span className="jukebox-track-name">{ride.label}</span>
+                        <span className="jukebox-track-vibe">{ride.hint}</span>
+                      </span>
+                      {active && <Check size={17} style={{ color: "#38bdf8", flexShrink: 0 }} />}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="ride-popover-tip">Tap Ctrl for tricks!</div>
+            </div>
+          )}
+
+          {(selfSprayColor || selfVehicle) && !buildMode && !activeMiniGame && (
+            <div className="equipped-gear-hud">
+              {selfSprayColor && (
+                <button
+                  type="button"
+                  className="equipped-gear-pill"
+                  onClick={() => handleEquipSpray(null)}
+                  title="Hold LMB on floor or walls to spray · Click to put away"
+                >
+                  <span className="spray-swatch" style={{ background: selfSprayColor }} />
+                  <span>Spray · Drag LMB</span>
+                  <X size={14} />
+                </button>
+              )}
+              {selfVehicle && (
+                <button
+                  type="button"
+                  className="equipped-gear-pill"
+                  onClick={() => handleEquipVehicle(null)}
+                  title="Tap Ctrl for tricks · Click to dismount"
+                >
+                  <Sparkles size={15} />
+                  <span>
+                    {selfVehicle === "rollerblades"
+                      ? "Rollerblades"
+                      : selfVehicle === "skateboard"
+                        ? "Skateboard"
+                        : "Scooter"}{" "}
+                    · Ctrl Trick
+                  </span>
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          )}
+
+          {isInAgentZone &&
+            activeZone &&
+            !isInVakhterZone &&
+            activeZone.hostId &&
+            activeZone.targetThreadId &&
+            !activeStand &&
+            !buildMode &&
+            !activeMiniGame && (
+              <RoomMediaWall
+                zoneTitle={activeZone.label}
+                hostId={activeZone.hostId}
+                threadId={activeZone.targetThreadId}
+                messages={activeMessages}
+                activity={activeActivity}
+                totalMediaCount={
+                  (activeThreadKey ? standSummaryByKey.get(activeThreadKey)?.mediaCount : undefined) ??
+                  activeThreadSummary?.mediaCount ??
+                  0
+                }
+              />
+            )}
 
           {selfDrinkLabel && selfDrinkLabel.sipsLeft > 0 && !buildMode && !activeMiniGame && (
             <button
@@ -2520,6 +3028,9 @@ export function App() {
               selfId={selfId}
               seatSlot={selfId ? (avatarStore.get(selfId)?.seatSlot ?? null) : null}
               matchEvents={matchEvents}
+              subscribeRealtimeMatchEvent={subscribeRealtimeMatchEvent}
+              leaderboard={leaderboard[activeMiniGame.kind] ?? []}
+              allLeaderboards={leaderboard}
               onSendMatchEvent={handleSendMatchEvent}
               onFinish={handleFinishMiniGame}
               onClose={handleCancelMiniGame}
@@ -2701,7 +3212,7 @@ export function App() {
                   </div>
                 ) : (
                   <div className="empty-host-note">
-                    Step onto the <strong>+ Connect T3</strong> courtyard to link your T3 Code.
+                    Right-click the <strong>+ Connect T3</strong> courtyard to link your T3 Code.
                   </div>
                 )}
               </div>

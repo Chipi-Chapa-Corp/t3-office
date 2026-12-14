@@ -152,10 +152,51 @@ interface NoiseSpec {
   readonly target?: AudioNode;
 }
 
+export interface AudioMixerVolumes {
+  readonly master: number;
+  readonly weather: number;
+  readonly music: number;
+  readonly sfx: number;
+}
+
+export const DEFAULT_AUDIO_MIXER_VOLUMES: AudioMixerVolumes = {
+  master: 1,
+  weather: 0.75,
+  music: 0.85,
+  sfx: 1,
+};
+
+const AUDIO_MIXER_STORAGE_KEY = "t3-office:audio-mixer:v1";
+
+function clampVolume(v: unknown, fallback: number): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) return fallback;
+  return Math.max(0, Math.min(1, v));
+}
+
+export function loadAudioMixerVolumes(): AudioMixerVolumes {
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(AUDIO_MIXER_STORAGE_KEY) : null;
+    if (!raw) return DEFAULT_AUDIO_MIXER_VOLUMES;
+    const parsed = JSON.parse(raw) as Partial<AudioMixerVolumes>;
+    return {
+      master: clampVolume(parsed.master, DEFAULT_AUDIO_MIXER_VOLUMES.master),
+      weather: clampVolume(parsed.weather, DEFAULT_AUDIO_MIXER_VOLUMES.weather),
+      music: clampVolume(parsed.music, DEFAULT_AUDIO_MIXER_VOLUMES.music),
+      sfx: clampVolume(parsed.sfx, DEFAULT_AUDIO_MIXER_VOLUMES.sfx),
+    };
+  } catch {
+    return DEFAULT_AUDIO_MIXER_VOLUMES;
+  }
+}
+
 export class OfficeSoundEngine {
   #ctx: AudioContext | null = null;
   #muted = false;
+  #volumes: AudioMixerVolumes = loadAudioMixerVolumes();
   #masterGain: GainNode | null = null;
+  #weatherBus: GainNode | null = null;
+  #musicBus: GainNode | null = null;
+  #sfxBus: GainNode | null = null;
   #compressor: DynamicsCompressorNode | null = null;
   #reverbSend: BiquadFilterNode | null = null;
   #convolver: ConvolverNode | null = null;
@@ -420,7 +461,6 @@ export class OfficeSoundEngine {
 
     trafficEngineOscBGain.connect(trafficEngineFilter);
     trafficEngineFilter.connect(trafficEngineGain);
-    trafficEngineGain.connect(masterGain);
 
     const trafficTireFilter = ctx.createBiquadFilter();
     trafficTireFilter.type = "bandpass";
@@ -431,7 +471,6 @@ export class OfficeSoundEngine {
     trafficTireGain.gain.value = 0;
 
     trafficTireFilter.connect(trafficTireGain);
-    trafficTireGain.connect(masterGain);
 
     this.#trafficEngineOscBGain = trafficEngineOscBGain;
     this.#trafficEngineFilter = trafficEngineFilter;
@@ -448,7 +487,6 @@ export class OfficeSoundEngine {
     murmurGain.gain.value = 0;
 
     murmurFilter.connect(murmurGain);
-    murmurGain.connect(masterGain);
 
     this.#murmurFilter = murmurFilter;
     this.#murmurGain = murmurGain;
@@ -462,7 +500,6 @@ export class OfficeSoundEngine {
     vinylGain.gain.value = 0;
 
     vinylFilter.connect(vinylGain);
-    this.#routeOutput(vinylGain, true);
 
     this.#vinylFilter = vinylFilter;
     this.#vinylGain = vinylGain;
@@ -519,7 +556,6 @@ export class OfficeSoundEngine {
     rainWarmGain.connect(rainGain);
     rainDrizzleFilter.connect(rainDrizzleGain);
     rainDrizzleGain.connect(rainGain);
-    this.#routeOutput(rainGain, true);
 
     this.#rainWarmFilter = rainWarmFilter;
     this.#rainWarmGain = rainWarmGain;
@@ -576,10 +612,42 @@ export class OfficeSoundEngine {
     parkGain.gain.value = 0;
 
     parkFilter.connect(parkGain);
-    this.#routeOutput(parkGain, true);
 
     this.#parkFilter = parkFilter;
     this.#parkGain = parkGain;
+
+    const weatherBus = ctx.createGain();
+    weatherBus.gain.value = this.#volumes.weather;
+    weatherBus.connect(masterGain);
+    if (this.#reverbSend) {
+      weatherBus.connect(this.#reverbSend);
+    }
+    this.#weatherBus = weatherBus;
+
+    const musicBus = ctx.createGain();
+    musicBus.gain.value = this.#volumes.music;
+    musicBus.connect(masterGain);
+    if (this.#reverbSend) {
+      musicBus.connect(this.#reverbSend);
+    }
+    this.#musicBus = musicBus;
+
+    const sfxBus = ctx.createGain();
+    sfxBus.gain.value = this.#volumes.sfx;
+    sfxBus.connect(masterGain);
+    this.#sfxBus = sfxBus;
+
+    trafficEngineGain.connect(weatherBus);
+    trafficTireGain.connect(weatherBus);
+    rainGain.connect(weatherBus);
+    parkGain.connect(weatherBus);
+    vinylGain.connect(musicBus);
+    murmurGain.connect(sfxBus);
+    fireplaceGain.disconnect();
+    fireplaceGain.connect(sfxBus);
+    if (this.#reverbSend) {
+      fireplaceGain.connect(this.#reverbSend);
+    }
 
     const onVisibility = () => {
       if (!this.#ctx) return;
@@ -747,9 +815,10 @@ export class OfficeSoundEngine {
     if (!this.#ctx || !this.#masterGain) return;
     this.#masterFadedIn = true;
     const now = this.#ctx.currentTime;
+    const target = Math.max(0.0001, 0.85 * this.#volumes.master);
     this.#masterGain.gain.cancelScheduledValues(now);
     this.#masterGain.gain.setValueAtTime(0.0001, now);
-    this.#masterGain.gain.linearRampToValueAtTime(0.85, now + durationSeconds);
+    this.#masterGain.gain.linearRampToValueAtTime(target, now + durationSeconds);
   }
 
   #activeContext(): AudioContext | null {
@@ -761,8 +830,9 @@ export class OfficeSoundEngine {
   }
 
   #routeOutput(node: AudioNode, sendReverb: boolean): void {
-    if (!this.#masterGain) return;
-    node.connect(this.#masterGain);
+    const target = this.#sfxBus ?? this.#masterGain;
+    if (!target) return;
+    node.connect(target);
     if (sendReverb && this.#reverbSend) {
       node.connect(this.#reverbSend);
     }
@@ -2194,6 +2264,103 @@ export class OfficeSoundEngine {
 
   isMuted(): boolean {
     return this.#muted;
+  }
+
+  getMixerVolumes(): AudioMixerVolumes {
+    return this.#volumes;
+  }
+
+  setMixerVolumes(partial: Partial<AudioMixerVolumes>): AudioMixerVolumes {
+    const next: AudioMixerVolumes = {
+      master: clampVolume(partial.master ?? this.#volumes.master, this.#volumes.master),
+      weather: clampVolume(partial.weather ?? this.#volumes.weather, this.#volumes.weather),
+      music: clampVolume(partial.music ?? this.#volumes.music, this.#volumes.music),
+      sfx: clampVolume(partial.sfx ?? this.#volumes.sfx, this.#volumes.sfx),
+    };
+    this.#volumes = next;
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(AUDIO_MIXER_STORAGE_KEY, JSON.stringify(next));
+      }
+    } catch {
+      void 0;
+    }
+    if (this.#ctx) {
+      const now = this.#ctx.currentTime;
+      if (this.#masterGain && !this.#muted && this.#masterFadedIn) {
+        this.#masterGain.gain.setTargetAtTime(Math.max(0.0001, 0.85 * next.master), now, 0.04);
+      }
+      if (this.#weatherBus) {
+        this.#weatherBus.gain.setTargetAtTime(next.weather, now, 0.04);
+      }
+      if (this.#musicBus) {
+        this.#musicBus.gain.setTargetAtTime(next.music, now, 0.04);
+      }
+      if (this.#sfxBus) {
+        this.#sfxBus.gain.setTargetAtTime(next.sfx, now, 0.04);
+      }
+    }
+    return next;
+  }
+
+  playSprayBurst(): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const now = ctx.currentTime;
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#whiteNoiseBuffer,
+      filterType: "bandpass",
+      start: now,
+      duration: 0.085,
+      freqStart: 4200,
+      freqEnd: 5400,
+      q: 1.4,
+      peak: 0.055,
+      attack: 0.008,
+      reverb: false,
+    });
+  }
+
+  playVehicleTrickSound(): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const now = ctx.currentTime;
+    this.#playTone({
+      ctx,
+      type: "triangle",
+      start: now,
+      duration: 0.14,
+      freqStart: 220,
+      freqEnd: 620,
+      peak: 0.075,
+      attack: 0.008,
+      reverb: true,
+    });
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#whiteNoiseBuffer,
+      filterType: "bandpass",
+      start: now + 0.05,
+      duration: 0.24,
+      freqStart: 1200,
+      freqEnd: 2900,
+      q: 2.2,
+      peak: 0.06,
+      attack: 0.02,
+      reverb: true,
+    });
+    this.#playTone({
+      ctx,
+      type: "sine",
+      start: now + 0.72,
+      duration: 0.12,
+      freqStart: 140,
+      freqEnd: 55,
+      peak: 0.09,
+      attack: 0.005,
+      reverb: false,
+    });
   }
 
   playFootstep(surface: "wood" | "stone"): void {
@@ -5081,6 +5248,9 @@ export class OfficeSoundEngine {
       void this.#ctx.close();
       this.#ctx = null;
       this.#masterGain = null;
+      this.#weatherBus = null;
+      this.#musicBus = null;
+      this.#sfxBus = null;
       this.#compressor = null;
       this.#reverbSend = null;
       this.#convolver = null;

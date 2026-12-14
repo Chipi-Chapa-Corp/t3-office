@@ -541,25 +541,18 @@ describe("T3 Office MCP endpoint", () => {
     bob.send({ type: "move", x: bx, y: by, facing: "left" });
     await bob.waitFor("avatar_updated", (m) => m.avatar.id === bobWelcome.selfId && m.avatar.x === bx);
 
-    bob.send({ type: "crouch_state", crouching: true });
-    const crouched = await alice.waitFor(
-      "avatar_updated",
-      (m) => m.avatar.id === bobWelcome.selfId && m.avatar.crouching === true,
+    alice.send({ type: "place_furniture", kind: "sofa", x: ax + 24, y: ay, rotation: 0 });
+    const withSofa = await alice.waitFor("furniture_sync", (m) =>
+      m.furniture.some((f) => f.kind === "sofa"),
     );
-    expect(crouched.avatar.crouching).toBe(true);
+    const sofa = withSofa.furniture.find((f) => f.kind === "sofa")!;
 
-    alice.send({ type: "place_furniture", kind: "armchair", x: ax + 24, y: ay, rotation: 0 });
-    const withChair = await alice.waitFor("furniture_sync", (m) =>
-      m.furniture.some((f) => f.kind === "armchair"),
-    );
-    const chair = withChair.furniture.find((f) => f.kind === "armchair")!;
-
-    alice.send({ type: "pickup_furniture", furnitureId: chair.id });
+    alice.send({ type: "pickup_furniture", furnitureId: sofa.id });
     const picked = await alice.waitFor(
       "avatar_updated",
-      (m) => m.avatar.id === aliceWelcome.selfId && m.avatar.carriedFurnitureKind === "armchair",
+      (m) => m.avatar.id === aliceWelcome.selfId && m.avatar.carriedFurnitureKind === "sofa",
     );
-    expect(picked.avatar.carriedFurnitureKind).toBe("armchair");
+    expect(picked.avatar.carriedFurnitureKind).toBe("sofa");
 
     alice.send({ type: "throw_furniture", targetX: bx, targetY: by });
     const thrown = await alice.waitFor("furniture_thrown");
@@ -571,16 +564,15 @@ describe("T3 Office MCP endpoint", () => {
       (m) => m.avatar.id === bobWelcome.selfId && m.avatar.stunnedUntil !== null,
     );
     expect(stunned.avatar.stunnedUntil!).toBeGreaterThan(Date.now() + 1000);
-    expect(stunned.avatar.crouching).toBe(false);
 
     bob.send({ type: "move", x: bx + 80, y: by, facing: "right" });
     await new Promise((r) => setTimeout(r, 80));
     expect(office.office.getAvatar(bobWelcome.selfId)?.x).toBe(bx);
 
     const landed = await alice.waitFor("furniture_sync", (m) =>
-      m.furniture.some((f) => f.kind === "armchair"),
+      m.furniture.some((f) => f.kind === "sofa"),
     );
-    expect(landed.furniture.some((f) => f.kind === "armchair")).toBe(true);
+    expect(landed.furniture.some((f) => f.kind === "sofa")).toBe(true);
   });
 
   it("controls office furniture, lights, vinyl, drinks, and slots via MCP tools", async () => {
@@ -636,7 +628,7 @@ describe("T3 Office MCP endpoint", () => {
     );
     expect(syncedAfterPlace.furniture.some((f) => f.id === sofa.id)).toBe(true);
 
-    const doorwayErrRes = await callMcp(office.port, {
+    const doorwayPlaceRes = await callMcp(office.port, {
       jsonrpc: "2.0",
       id: 11,
       method: "tools/call",
@@ -649,7 +641,7 @@ describe("T3 Office MCP endpoint", () => {
         },
       },
     });
-    expect((doorwayErrRes.json as { result: { isError?: boolean } }).result.isError).toBe(true);
+    expect((doorwayPlaceRes.json as { result: { isError?: boolean } }).result.isError).toBeFalsy();
 
     alice.send({ type: "sit", furnitureId: sofa.id, x: sofa.x, y: sofa.y, rotation: 0 });
     await alice.waitFor(
@@ -1039,31 +1031,100 @@ describe("T3 Office MCP endpoint", () => {
     ).result.structuredContent;
     expect(hostsData.hosts.map((h) => h.ownerName).sort()).toEqual(["Alice", "Bob"]);
 
-    const projectsRes = await callMcp(office.port, {
+    const anonProjectsRes = await callMcp(office.port, {
       jsonrpc: "2.0",
       id: 103,
       method: "tools/call",
       params: { name: "office_t3_project_list", arguments: {} },
     });
-    const projectsData = (
-      projectsRes.json as { result: { structuredContent: { projects: Array<{ name: string; ownerName: string }> } } }
+    const anonProjectsData = (
+      anonProjectsRes.json as { result: { structuredContent: { projects: Array<{ name: string }> } } }
     ).result.structuredContent;
-    expect(projectsData.projects.map((p) => p.name).sort()).toEqual(["AliceApp", "BobService"]);
+    expect(anonProjectsData.projects.map((p) => p.name)).toEqual(["BobService"]);
 
-    const threadsRes = await callMcp(office.port, {
+    const anonThreadsRes = await callMcp(office.port, {
       jsonrpc: "2.0",
       id: 104,
       method: "tools/call",
       params: { name: "office_t3_thread_list", arguments: {} },
     });
-    const threadsData = (
-      threadsRes.json as {
-        result: { structuredContent: { threads: Array<{ threadId: string; ownerName: string; pinnedInOffice: boolean }> } };
+    const anonThreadsData = (
+      anonThreadsRes.json as {
+        result: { structuredContent: { threads: Array<{ threadId: string; pinnedInOffice: boolean }> } };
       }
     ).result.structuredContent;
-    expect(threadsData.threads.map((t) => t.threadId).sort()).toEqual(["thr-alice-1", "thr-bob-1"]);
-    expect(threadsData.threads.find((t) => t.threadId === "thr-alice-1")?.pinnedInOffice).toBe(false);
-    expect(threadsData.threads.find((t) => t.threadId === "thr-bob-1")?.pinnedInOffice).toBe(true);
+    expect(anonThreadsData.threads.map((t) => t.threadId)).toEqual(["thr-bob-1"]);
+
+    const blockedPrivateRead = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 1041,
+      method: "tools/call",
+      params: { name: "office_t3_thread_read", arguments: { threadId: "thr-alice-1" } },
+    });
+    expect((blockedPrivateRead.json as { result: { isError?: boolean } }).result.isError).toBe(true);
+
+    const blockedLockedSend = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 1042,
+      method: "tools/call",
+      params: {
+        name: "office_t3_thread_send",
+        arguments: { threadId: "thr-bob-1", message: "Should be rejected while locked" },
+      },
+    });
+    expect((blockedLockedSend.json as { result: { isError?: boolean } }).result.isError).toBe(true);
+
+    const aliceHeaders = { "X-T3-Office-Owner-Token": "tok-alice" };
+    const bobHeaders = { "X-T3-Office-Owner-Token": "tok-bob" };
+
+    const aliceProjectsRes = await callMcp(
+      office.port,
+      {
+        jsonrpc: "2.0",
+        id: 1043,
+        method: "tools/call",
+        params: { name: "office_t3_project_list", arguments: {} },
+      },
+      aliceHeaders,
+    );
+    expect(
+      (
+        aliceProjectsRes.json as { result: { structuredContent: { projects: Array<{ name: string }> } } }
+      ).result.structuredContent.projects
+        .map((p) => p.name)
+        .sort(),
+    ).toEqual(["AliceApp", "BobService"]);
+
+    const aliceThreadsRes = await callMcp(
+      office.port,
+      {
+        jsonrpc: "2.0",
+        id: 1044,
+        method: "tools/call",
+        params: { name: "office_t3_thread_list", arguments: {} },
+      },
+      aliceHeaders,
+    );
+    const aliceThreads = (
+      aliceThreadsRes.json as {
+        result: { structuredContent: { threads: Array<{ threadId: string; pinnedInOffice: boolean }> } };
+      }
+    ).result.structuredContent.threads;
+    expect(aliceThreads.map((t) => t.threadId).sort()).toEqual(["thr-alice-1", "thr-bob-1"]);
+    expect(aliceThreads.find((t) => t.threadId === "thr-alice-1")?.pinnedInOffice).toBe(false);
+    expect(aliceThreads.find((t) => t.threadId === "thr-bob-1")?.pinnedInOffice).toBe(true);
+
+    const aliceLaunchBobBlocked = await callMcp(
+      office.port,
+      {
+        jsonrpc: "2.0",
+        id: 1045,
+        method: "tools/call",
+        params: { name: "office_t3_thread_launch", arguments: { hostId: "Bob", title: "Unauthorized" } },
+      },
+      aliceHeaders,
+    );
+    expect((aliceLaunchBobBlocked.json as { result: { isError?: boolean } }).result.isError).toBe(true);
 
     const readBobRes = await callMcp(office.port, {
       jsonrpc: "2.0",
@@ -1079,15 +1140,24 @@ describe("T3 Office MCP endpoint", () => {
     expect(readBob.ownerName).toBe("Bob");
     expect(readBob.result.messages[0]?.text).toBe("Hello from Bob");
 
-    const sendBobRes = await callMcp(office.port, {
-      jsonrpc: "2.0",
-      id: 106,
-      method: "tools/call",
-      params: {
-        name: "office_t3_thread_send",
-        arguments: { threadId: "thr-bob-1", message: "Ping from office MCP" },
+    sock.send({ type: "set_room_lock", hostId: bobHostId, threadId: "thr-bob-1", unlocked: true });
+    await sock.waitFor("state_sync", (m) =>
+      m.layout.rooms.some((r) => r.threadId === "thr-bob-1" && r.unlocked === true),
+    );
+
+    const sendBobRes = await callMcp(
+      office.port,
+      {
+        jsonrpc: "2.0",
+        id: 106,
+        method: "tools/call",
+        params: {
+          name: "office_t3_thread_send",
+          arguments: { threadId: "thr-bob-1", message: "Ping from office MCP" },
+        },
       },
-    });
+      aliceHeaders,
+    );
     expect(
       (sendBobRes.json as { result: { structuredContent: { ownerName: string } } }).result
         .structuredContent.ownerName,
@@ -1105,19 +1175,38 @@ describe("T3 Office MCP endpoint", () => {
     ).result.structuredContent;
     expect(searchData.tools.some((t) => t.name === "preview_open")).toBe(true);
 
-    const proxyCallRes = await callMcp(office.port, {
-      jsonrpc: "2.0",
-      id: 108,
-      method: "tools/call",
-      params: {
-        name: "office_t3_tool_call",
-        arguments: {
-          hostId: "Bob",
-          name: "preview_open",
-          arguments: { url: "https://example.com" },
+    const blockedProxyRes = await callMcp(
+      office.port,
+      {
+        jsonrpc: "2.0",
+        id: 1071,
+        method: "tools/call",
+        params: {
+          name: "office_t3_tool_call",
+          arguments: { hostId: "Bob", name: "preview_open", arguments: { url: "https://example.com" } },
         },
       },
-    });
+      aliceHeaders,
+    );
+    expect((blockedProxyRes.json as { result: { isError?: boolean } }).result.isError).toBe(true);
+
+    const proxyCallRes = await callMcp(
+      office.port,
+      {
+        jsonrpc: "2.0",
+        id: 108,
+        method: "tools/call",
+        params: {
+          name: "office_t3_tool_call",
+          arguments: {
+            hostId: "Bob",
+            name: "preview_open",
+            arguments: { url: "https://example.com" },
+          },
+        },
+      },
+      bobHeaders,
+    );
     const proxyData = (
       proxyCallRes.json as {
         result: { structuredContent: { ownerName: string; result: { tabId: string; url: string } } };

@@ -72,39 +72,6 @@ export function isPointInOffice(layout: OfficeLayout, x: number, y: number, pad 
   return false;
 }
 
-export function isInDoorwayClearance(layout: OfficeLayout, x: number, y: number): boolean {
-  for (const room of layout.rooms) {
-    const dr = room.doorRect;
-    if (x < dr.x - 28 || x > dr.x + dr.w + 28) continue;
-    const doorOnBottom = dr.y > room.rect.y + room.rect.h / 2;
-    const minY = doorOnBottom ? dr.y - 56 : dr.y - 64;
-    const maxY = doorOnBottom ? dr.y + dr.h + 64 : dr.y + dr.h + 56;
-    if (y >= minY && y <= maxY) {
-      return true;
-    }
-  }
-  const hallCenterX = layout.hallwayRect.x + layout.hallwayRect.w / 2;
-  const hallBottom = layout.hallwayRect.y + layout.hallwayRect.h;
-  if (
-    x >= hallCenterX - 55 &&
-    x <= hallCenterX + 55 &&
-    y >= hallBottom - 48 &&
-    y <= hallBottom + 40
-  ) {
-    return true;
-  }
-  const booth = getVakhterBoothRect(layout.hallwayRect);
-  if (
-    x >= booth.x - 16 &&
-    x <= booth.x + booth.w + 16 &&
-    y >= booth.y - 12 &&
-    y <= booth.y + booth.h + 24
-  ) {
-    return true;
-  }
-  return false;
-}
-
 interface SizedRoomPlan {
   readonly thread: T3ThreadSummary;
   readonly index: number;

@@ -7,10 +7,9 @@ import {
 } from "@t3-office/protocol";
 import {
   buildOfficeColliders,
-  buildStealthOccluders,
   clampToWalkableOffice,
   getSeatSlots,
-  hasLineOfSight,
+  isPointInsideBuilding,
   isPointWalkable,
   pickAvailableSeatSlot,
   resolveCircleCollisions,
@@ -106,6 +105,34 @@ describe("office collisions", () => {
     expect(atPatioGateCenter.x).toBe(980);
     expect(atPatioGateCenter.y).toBe(465);
     expect(isPointWalkable(980, 465, layout, 8)).toBe(true);
+  });
+
+  it("lets avatars walk straight out through the open west park door and south entrance while blocking solid exterior walls", () => {
+    const layout = createTestLayout();
+    const colliders = buildOfficeColliders(layout, []);
+    const h = layout.hallwayRect;
+    const hallCY = h.y + h.h / 2;
+    const hallCX = h.x + h.w / 2;
+
+    for (let x = h.x + 24; x >= h.x - 140; x -= 8) {
+      const clamped = clampToWalkableOffice(x, hallCY, layout, 8);
+      const resolved = resolveCircleCollisions(clamped.x, clamped.y, 9, colliders);
+      expect(resolved.x).toBeCloseTo(x, 3);
+      expect(resolved.y).toBeCloseTo(hallCY, 3);
+    }
+
+    const solidWestWall = resolveCircleCollisions(h.x, h.y + 18, 9, colliders);
+    expect(Math.abs(solidWestWall.x - h.x)).toBeGreaterThan(5);
+
+    for (let y = h.y + h.h - 24; y <= h.y + h.h + 140; y += 8) {
+      const clamped = clampToWalkableOffice(hallCX, y, layout, 8);
+      const resolved = resolveCircleCollisions(clamped.x, clamped.y, 9, colliders);
+      expect(resolved.x).toBeCloseTo(hallCX, 3);
+      expect(resolved.y).toBeCloseTo(y, 3);
+    }
+
+    const solidSouthWall = resolveCircleCollisions(h.x + 60, h.y + h.h, 9, colliders);
+    expect(Math.abs(solidSouthWall.y - (h.y + h.h))).toBeGreaterThan(5);
   });
 
   it("blocks main desks and rotated custom furniture footprints", () => {
@@ -240,23 +267,35 @@ describe("office collisions", () => {
     expect(endLocalX).toBeCloseTo(34 + playerRadius, 4);
   });
 
-  it("keeps players strictly inside walkable rooms, hallway, doorways, and connect tile", () => {
+  it("allows walking outdoors through animated doors while keeping exterior walls solid", () => {
     const layout = createTestLayout();
+    const colliders = buildOfficeColliders(layout, []);
+    const radius = 9;
 
-    expect(isPointWalkable(260, 260, layout)).toBe(true);
-    expect(isPointWalkable(260, 380, layout)).toBe(true);
-    expect(isPointWalkable(500, 470, layout)).toBe(true);
-    expect(isPointWalkable(1060, 465, layout)).toBe(true);
+    expect(isPointInsideBuilding(260, 260, layout)).toBe(true);
+    expect(isPointInsideBuilding(260, 380, layout)).toBe(true);
+    expect(isPointInsideBuilding(500, 470, layout)).toBe(true);
+    expect(isPointInsideBuilding(1060, 465, layout)).toBe(true);
+    expect(isPointInsideBuilding(10, 10, layout)).toBe(false);
+    expect(isPointInsideBuilding(700, 200, layout)).toBe(false);
+    expect(isPointInsideBuilding(500, 700, layout)).toBe(false);
 
-    expect(isPointWalkable(10, 10, layout)).toBe(false);
-    expect(isPointWalkable(700, 200, layout)).toBe(false);
-    expect(isPointWalkable(500, 700, layout)).toBe(false);
+    const westDoorY = layout.hallwayRect.y + layout.hallwayRect.h / 2;
+    const westDoorPass = resolveCircleCollisions(layout.hallwayRect.x, westDoorY, radius, colliders);
+    expect(westDoorPass.x).toBeCloseTo(layout.hallwayRect.x, 3);
+    expect(isPointWalkable(layout.hallwayRect.x - 40, westDoorY, layout)).toBe(true);
 
-    const clampedGrass = clampToWalkableOffice(700, 200, layout, 14);
-    expect(isPointWalkable(clampedGrass.x, clampedGrass.y, layout, 12)).toBe(true);
+    const southDoorX = layout.hallwayRect.x + layout.hallwayRect.w / 2;
+    const southWallY = layout.hallwayRect.y + layout.hallwayRect.h;
+    const southDoorPass = resolveCircleCollisions(southDoorX, southWallY, radius, colliders);
+    expect(southDoorPass.y).toBeCloseTo(southWallY, 3);
+    expect(isPointWalkable(southDoorX, southWallY + 40, layout)).toBe(true);
 
-    const clampedSouth = clampToWalkableOffice(500, 750, layout, 14);
-    expect(clampedSouth.y).toBeLessThanOrEqual(layout.hallwayRect.y + layout.hallwayRect.h - 14);
+    const solidSouthWall = resolveCircleCollisions(layout.hallwayRect.x + 80, southWallY, radius, colliders);
+    expect(Math.abs(solidSouthWall.y - southWallY)).toBeGreaterThan(5);
+
+    const clampedFar = clampToWalkableOffice(500, 2000, layout, 14);
+    expect(isPointWalkable(clampedFar.x, clampedFar.y, layout, 12)).toBe(true);
   });
 
   it("allocates distinct rotated multi-seat slots for sofa, lounge_bench, and meeting_table", () => {
@@ -438,19 +477,5 @@ describe("office collisions", () => {
 
     const seat = pickAvailableSeatSlot(sofaAfter, sofaAfter.x, sofaAfter.y, new Set())!;
     expect(Math.hypot(toWorldX(seat.x) - sofaVisual.group.position.x, toWorldZ(seat.y) - sofaVisual.group.position.z)).toBeLessThan(0.2);
-  });
-
-  it("occludes crouching players behind walls and cover furniture while ignoring thin lamps", () => {
-    const layout = createTestLayout();
-    const furniture: PlacedFurniture[] = [
-      { id: "cover-sofa", kind: "sofa", x: 350, y: 470, rotation: Math.PI / 4, lit: true },
-      { id: "thin-lamp", kind: "floor_lamp", x: 600, y: 470, rotation: 0, lit: true },
-    ];
-    const occluders = buildStealthOccluders(layout, furniture);
-
-    expect(hasLineOfSight(200, 470, 280, 470, occluders)).toBe(true);
-    expect(hasLineOfSight(280, 470, 420, 470, occluders)).toBe(false);
-    expect(hasLineOfSight(550, 470, 650, 470, occluders)).toBe(true);
-    expect(hasLineOfSight(150, 300, 150, 470, occluders)).toBe(false);
   });
 });

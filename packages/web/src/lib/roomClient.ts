@@ -15,6 +15,7 @@ export class RoomClient {
   #ws: WebSocket | null = null;
   #closedManually = false;
   #reconnectTimer: number | null = null;
+  #reconnectAttempts = 0;
   readonly #callbacks: RoomClientCallbacks;
 
   constructor(callbacks: RoomClientCallbacks) {
@@ -32,6 +33,7 @@ export class RoomClient {
     this.#ws = ws;
 
     ws.addEventListener("open", () => {
+      this.#reconnectAttempts = 0;
       this.#callbacks.onOpen();
     });
 
@@ -46,7 +48,10 @@ export class RoomClient {
     ws.addEventListener("close", (event) => {
       this.#callbacks.onClose();
       if (!this.#closedManually && event.code !== 4000) {
-        this.#reconnectTimer = window.setTimeout(() => this.#open(), 1500);
+        const delays = [200, 350, 600, 1000, 1500] as const;
+        const delay = delays[Math.min(this.#reconnectAttempts, delays.length - 1)]!;
+        this.#reconnectAttempts += 1;
+        this.#reconnectTimer = window.setTimeout(() => this.#open(), delay);
       }
     });
   }

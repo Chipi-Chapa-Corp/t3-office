@@ -1,14 +1,16 @@
 import {
+  createContext,
   type CSSProperties,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { Bot, Check, Eye, LogOut, Play, RotateCcw, X } from "lucide-react";
-import type { FurnitureKind } from "@t3-office/protocol";
+import { Bot, Check, Eye, LogOut, Play, RotateCcw, Trophy, X } from "lucide-react";
+import type { FurnitureKind, LeaderboardEntry, MinigameLeaderboard } from "@t3-office/protocol";
 import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
 import {
   canAcceptMemoryInput,
@@ -44,6 +46,11 @@ export interface MiniGameQTEProps {
   readonly selfId?: string | null;
   readonly seatSlot?: number | null;
   readonly matchEvents?: readonly MiniGameMatchEvent[];
+  readonly leaderboard?: readonly LeaderboardEntry[];
+  readonly allLeaderboards?: MinigameLeaderboard;
+  readonly subscribeRealtimeMatchEvent?: (
+    listener: (ev: MiniGameMatchEvent) => void,
+  ) => () => void;
   readonly onSendMatchEvent?: (
     furnitureId: string,
     kind: ActiveMiniGame["kind"],
@@ -389,21 +396,50 @@ function useTableMatch(params: {
     });
 
     return () => {
-      if (phaseRef.current === "lobby") {
-        const seat = slotsRef.current.find((s) => s.kind === "human" && s.id === myId);
-        if (seat) {
-          sendRef.current?.(furnitureId, kind, {
-            type: "slot_action",
-            senderId: myId,
-            action: "leave",
-            seatIndex: seat.index,
-            actorId: myId,
-            rev: revRef.current + 1,
-          });
+      if (phaseRef.current === "playing") {
+        const snapshot = getLiveSnapshotRef.current?.() ?? {};
+        const sub = getSubGameRef.current?.();
+        const syncPayload: Record<string, unknown> = {
+          type: "table_snapshot",
+          senderId: myId,
+          phase: "playing",
+          matchId: matchIdRef.current,
+          hostActorId: hostActorIdRef.current,
+          slots: serializeSlots(slotsRef.current),
+          state: snapshot,
+        };
+        if (sub !== undefined) {
+          syncPayload.subGame = sub;
         }
+        sendRef.current?.(furnitureId, kind, syncPayload);
       }
     };
   }, [furnitureId, kind, myId, playerName, seatCount]);
+
+  useEffect(() => {
+    if (phase !== "playing") return;
+    const syncToServer = () => {
+      if (phaseRef.current !== "playing") return;
+      const snapshot = getLiveSnapshotRef.current?.() ?? {};
+      const sub = getSubGameRef.current?.();
+      const syncPayload: Record<string, unknown> = {
+        type: "table_snapshot",
+        senderId: myId,
+        phase: "playing",
+        matchId: matchIdRef.current,
+        hostActorId: hostActorIdRef.current,
+        slots: serializeSlots(slotsRef.current),
+        state: snapshot,
+      };
+      if (sub !== undefined) {
+        syncPayload.subGame = sub;
+      }
+      sendRef.current?.(furnitureId, kind, syncPayload);
+    };
+    syncToServer();
+    const timer = window.setInterval(syncToServer, 2000);
+    return () => window.clearInterval(timer);
+  }, [furnitureId, kind, myId, phase]);
 
   useEffect(() => {
     if (!matchEvents || matchEvents.length === 0) return;
@@ -936,16 +972,49 @@ interface FloatingCallout {
   readonly label: string;
 }
 
+const LeaderboardContext = createContext<{
+  readonly currentKind: FurnitureKind;
+  readonly entries: readonly LeaderboardEntry[];
+  readonly allLeaderboards: MinigameLeaderboard;
+}>({
+  currentKind: "chess_table",
+  entries: [],
+  allLeaderboards: {},
+});
+
+const LEADERBOARD_GAME_LABELS: ReadonlyArray<{ readonly kind: FurnitureKind; readonly label: string }> = [
+  { kind: "chess_table", label: "Chess" },
+  { kind: "ping_pong", label: "Ping Pong" },
+  { kind: "arcade", label: "Arcade" },
+  { kind: "synth_station", label: "Synth" },
+  { kind: "meeting_table", label: "Table" },
+  { kind: "sofa", label: "Couch" },
+  { kind: "slot_machine", label: "Slots" },
+];
+
 function GameShell(props: {
   readonly label: string;
   readonly hud: ReactNode;
   readonly callout: FloatingCallout | null;
   readonly doneSummary: string | null;
   readonly doneActions?: ReactNode;
+  readonly onEndGame?: () => void;
   readonly onClose: () => void;
   readonly children: ReactNode;
 }) {
-  const { label, hud, callout, doneSummary, doneActions, onClose, children } = props;
+  const { label, hud, callout, doneSummary, doneActions, onEndGame, onClose, children } = props;
+  const lbCtx = useContext(LeaderboardContext);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [selectedLbKind, setSelectedLbKind] = useState<FurnitureKind>(lbCtx.currentKind);
+
+  useEffect(() => {
+    setSelectedLbKind(lbCtx.currentKind);
+  }, [lbCtx.currentKind]);
+
+  const activeLbEntries =
+    selectedLbKind === lbCtx.currentKind
+      ? lbCtx.entries
+      : (lbCtx.allLeaderboards[selectedLbKind] ?? []);
 
   useEffect(() => {
     const suppressContextMenu = (e: MouseEvent) => {
@@ -973,9 +1042,32 @@ function GameShell(props: {
     >
       <div className="qte-hud">
         <div className="qte-hud-scorebar">{hud}</div>
-        <button type="button" className="qte-close" onClick={onClose} aria-label="Close">
-          <X size={20} />
-        </button>
+        <div className="qte-hud-controls">
+          <button
+            type="button"
+            className={`qte-lb-btn ${showLeaderboard ? "is-active" : ""}`}
+            onClick={() => setShowLeaderboard((v) => !v)}
+            title="Leaderboard"
+            aria-label="Leaderboard"
+            aria-expanded={showLeaderboard}
+          >
+            <Trophy size={16} />
+            <span>Records</span>
+            {lbCtx.entries.length > 0 && <span className="qte-lb-count">{lbCtx.entries.length}</span>}
+          </button>
+          {onEndGame && !doneSummary && (
+            <button
+              type="button"
+              className="qte-end-game-btn"
+              onClick={onEndGame}
+            >
+              End Game
+            </button>
+          )}
+          <button type="button" className="qte-close" onClick={onClose} aria-label="Close">
+            <X size={20} />
+          </button>
+        </div>
       </div>
       <div className={`qte-hit-surface ${doneSummary ? "is-done" : ""}`}>
         {callout && !doneSummary && (
@@ -988,6 +1080,72 @@ function GameShell(props: {
           </div>
         )}
         {children}
+        {showLeaderboard && (
+          <div
+            className="qte-lb-panel"
+            role="dialog"
+            aria-label={`${label} Leaderboard`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onWheel={(e) => e.stopPropagation()}
+          >
+            <div className="qte-lb-head">
+              <span className="qte-lb-title">
+                <Trophy size={17} />
+                <span>Office Leaderboard</span>
+              </span>
+              <button
+                type="button"
+                className="qte-close"
+                onClick={() => setShowLeaderboard(false)}
+                aria-label="Close leaderboard"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="qte-lb-tabs">
+              {LEADERBOARD_GAME_LABELS.map((item) => (
+                <button
+                  key={item.kind}
+                  type="button"
+                  className={`qte-lb-tab ${selectedLbKind === item.kind ? "is-active" : ""}`}
+                  onClick={() => setSelectedLbKind(item.kind)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div className="qte-lb-body">
+              {activeLbEntries.length === 0 ? (
+                <div className="qte-lb-empty">No records yet — finish a match to claim #1!</div>
+              ) : (
+                <table className="qte-lb-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Player</th>
+                      <th>Wins</th>
+                      <th>Best</th>
+                      <th>Games</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeLbEntries.slice(0, 10).map((entry, idx) => (
+                      <tr key={entry.playerName} className={idx < 3 ? `is-top-${idx + 1}` : ""}>
+                        <td className="qte-lb-rank">#{idx + 1}</td>
+                        <td className="qte-lb-player" title={entry.lastSummary}>
+                          {entry.playerName}
+                        </td>
+                        <td>{entry.wins}</td>
+                        <td>{entry.bestScore}</td>
+                        <td>{entry.gamesPlayed}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        )}
         {doneSummary && (
           <div className="qte-done-ribbon" onPointerDown={(e) => e.stopPropagation()}>
             <span className="qte-done-text">{doneSummary}</span>
@@ -1385,7 +1543,16 @@ function ChessPieceSvg(props: { readonly piece: ChessPiece }) {
 }
 
 function BlitzChessGame(props: MiniGameQTEProps) {
-  const { game, soundEngine, selfId, matchEvents, onSendMatchEvent, onFinish, onClose } = props;
+  const {
+    game,
+    soundEngine,
+    selfId,
+    matchEvents,
+    subscribeRealtimeMatchEvent,
+    onSendMatchEvent,
+    onFinish,
+    onClose,
+  } = props;
 
   const [board, setBoard] = useState<ChessBoard>(() => createInitialChessBoard());
   const [turn, setTurn] = useState<ChessColor>("w");
@@ -1729,6 +1896,7 @@ function BlitzChessGame(props: MiniGameQTEProps) {
           onLobby={table.returnToLobby}
         />
       }
+      onEndGame={table.phase === "playing" && !table.isSpectator ? table.returnToLobby : undefined}
       onClose={onClose}
       hud={
         <>
@@ -1856,7 +2024,16 @@ const PP_SEAT_LABELS: readonly string[] = ["Near", "Far"];
 const PP_PIPS: readonly number[] = [0, 1, 2, 3, 4];
 
 function PingPongGame(props: MiniGameQTEProps) {
-  const { game, soundEngine, selfId, matchEvents, onSendMatchEvent, onFinish, onClose } = props;
+  const {
+    game,
+    soundEngine,
+    selfId,
+    matchEvents,
+    subscribeRealtimeMatchEvent,
+    onSendMatchEvent,
+    onFinish,
+    onClose,
+  } = props;
 
   const [scores, setScores] = useState<readonly [number, number]>([0, 0]);
   const [trackingActive, setTrackingActive] = useState(false);
@@ -1878,6 +2055,8 @@ function PingPongGame(props: MiniGameQTEProps) {
   const finishedRef = useRef(false);
   const hasSpectatorsRef = useRef(false);
   const lastPaddleBroadcastRef = useRef(0);
+  const lastPaddleSentXRef = useRef(0.5);
+  const lastPaddleVelXRef = useRef(0);
   const lastSpectateBroadcastRef = useRef(0);
   const lastProcessedEventIdRef = useRef<number>(
     matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
@@ -1894,6 +2073,8 @@ function PingPongGame(props: MiniGameQTEProps) {
     rivalX: 0.5,
     remoteNearTargetX: 0.5,
     remoteRivalTargetX: 0.5,
+    remoteRivalVx: 0,
+    remoteRivalUpdatedAt: 0,
     nearBotReactAt: 0,
     nearBotAimX: 0.5,
     nearBotJitter: 0,
@@ -1926,6 +2107,8 @@ function PingPongGame(props: MiniGameQTEProps) {
         rivalX: 0.5,
         remoteNearTargetX: 0.5,
         remoteRivalTargetX: 0.5,
+        remoteRivalVx: 0,
+        remoteRivalUpdatedAt: 0,
         nearBotReactAt: 0,
         nearBotAimX: 0.5,
         nearBotJitter: 0,
@@ -2228,18 +2411,23 @@ function PingPongGame(props: MiniGameQTEProps) {
   }, [assignBotReaction, game.furnitureId, onSendMatchEvent, pushCallout, soundEngine, table.myId]);
 
   useEffect(() => {
-    if (!matchEvents || matchEvents.length === 0) return;
-    for (const ev of matchEvents) {
-      if (ev.id <= lastProcessedEventIdRef.current) continue;
-      lastProcessedEventIdRef.current = ev.id;
-      if (ev.furnitureId !== game.furnitureId || ev.kind !== "ping_pong") continue;
+    if (!subscribeRealtimeMatchEvent) return;
+    return subscribeRealtimeMatchEvent((ev) => {
+      if (ev.furnitureId !== game.furnitureId || ev.kind !== "ping_pong") return;
       const senderId = readString(ev.payload, "senderId") ?? ev.actorId;
-      if (senderId === table.myId || (selfId && ev.actorId === selfId)) continue;
+      if (senderId === table.myId || (selfId && ev.actorId === selfId)) return;
       const evMatchId = readNumber(ev.payload, "matchId");
-      if (evMatchId !== null && Math.trunc(evMatchId) !== matchIdRef.current) continue;
-
+      if (evMatchId !== null && Math.trunc(evMatchId) !== matchIdRef.current) return;
       const type = readString(ev.payload, "type");
-      if (type === "pp_spectate" && isSpectatorRef.current && !isHostRef.current) {
+      if (type === "pp_paddle" && !isSpectatorRef.current) {
+        const rx = readNumber(ev.payload, "x");
+        const rvx = readNumber(ev.payload, "vx") ?? 0;
+        if (rx !== null) {
+          physRef.current.remoteRivalTargetX = clamp(1 - rx, 0.06, 0.94);
+          physRef.current.remoteRivalVx = clamp(-rvx, -3, 3);
+          physRef.current.remoteRivalUpdatedAt = performance.now();
+        }
+      } else if (type === "pp_spectate" && isSpectatorRef.current && !isHostRef.current) {
         const bx = readNumber(ev.payload, "ballX");
         const by = readNumber(ev.payload, "ballY");
         const vx = readNumber(ev.payload, "vx");
@@ -2266,10 +2454,29 @@ function PingPongGame(props: MiniGameQTEProps) {
             setScores([ns0, ns1]);
           }
         }
-      } else if (type === "pp_paddle" && !isSpectatorRef.current) {
+      }
+    });
+  }, [game.furnitureId, selfId, subscribeRealtimeMatchEvent, table.myId]);
+
+  useEffect(() => {
+    if (!matchEvents || matchEvents.length === 0) return;
+    for (const ev of matchEvents) {
+      if (ev.id <= lastProcessedEventIdRef.current) continue;
+      lastProcessedEventIdRef.current = ev.id;
+      if (ev.furnitureId !== game.furnitureId || ev.kind !== "ping_pong") continue;
+      const senderId = readString(ev.payload, "senderId") ?? ev.actorId;
+      if (senderId === table.myId || (selfId && ev.actorId === selfId)) continue;
+      const evMatchId = readNumber(ev.payload, "matchId");
+      if (evMatchId !== null && Math.trunc(evMatchId) !== matchIdRef.current) continue;
+
+      const type = readString(ev.payload, "type");
+      if (type === "pp_paddle" && !isSpectatorRef.current) {
         const rx = readNumber(ev.payload, "x");
+        const rvx = readNumber(ev.payload, "vx") ?? 0;
         if (rx !== null) {
           physRef.current.remoteRivalTargetX = clamp(1 - rx, 0.06, 0.94);
+          physRef.current.remoteRivalVx = clamp(-rvx, -3, 3);
+          physRef.current.remoteRivalUpdatedAt = performance.now();
         }
       } else if (type === "pp_return" && !isSpectatorRef.current) {
         const x = readNumber(ev.payload, "x");
@@ -2279,18 +2486,29 @@ function PingPongGame(props: MiniGameQTEProps) {
         const isSmash = readBoolean(ev.payload, "isSmash") ?? false;
         if (x === null || vx === null || speed === null) continue;
         const p = physRef.current;
-        p.ballX = clamp(1 - x, 0.06, 0.94);
-        p.ballY = 0.08;
-        p.rivalX = p.ballX;
-        p.remoteRivalTargetX = p.ballX;
-        p.vx = clamp(-vx, -1.35, 1.35);
+        const latencySec = clamp((Date.now() - ev.timestamp) / 1000, 0, 0.14);
+        const startX = clamp(1 - x, 0.06, 0.94);
+        const normVx = clamp(-vx, -1.35, 1.35);
+        const normSpeed = clamp(speed, 0.72, 1.58);
+        let predX = startX + normVx * latencySec;
+        let predVx = normVx;
+        if (predX < 0.04) {
+          predX = 0.08 - predX;
+          predVx = Math.abs(predVx);
+        } else if (predX > 0.96) {
+          predX = 1.92 - predX;
+          predVx = -Math.abs(predVx);
+        }
+        p.ballX = clamp(predX, 0.04, 0.96);
+        p.ballY = clamp(0.095 + normSpeed * latencySec, 0.095, 0.34);
+        p.remoteRivalTargetX = startX;
+        p.vx = predVx;
         p.spin = clamp(-spin, -0.7, 0.7);
-        p.speed = clamp(speed, 0.72, 1.58);
-        p.vy = p.speed;
+        p.speed = normSpeed;
+        p.vy = normSpeed;
         p.ballCharged = isSmash;
         p.waitingRemoteSince = 0;
         p.pauseUntil = 0;
-        setFarSwingTick((n) => n + 1);
         soundEngine.playPingPongRally();
       } else if (type === "pp_point") {
         const scorerSlot = readNumber(ev.payload, "scorerSlot");
@@ -2502,134 +2720,161 @@ function PingPongGame(props: MiniGameQTEProps) {
             }
           }
 
-          if (pvp && now - lastPaddleBroadcastRef.current >= 65) {
-            lastPaddleBroadcastRef.current = now;
-            onSendMatchEvent?.(game.furnitureId, "ping_pong", {
-              type: "pp_paddle",
-              senderId: table.myId,
-              matchId: matchIdRef.current,
-              x: Number(p.playerX.toFixed(3)),
-            });
+          if (pvp && now - lastPaddleBroadcastRef.current >= 33) {
+            const deltaX = p.playerX - lastPaddleSentXRef.current;
+            const elapsedSec = Math.max(0.016, (now - lastPaddleBroadcastRef.current) / 1000);
+            const curVx = deltaX / elapsedSec;
+            if (Math.abs(deltaX) >= 0.003 || Math.abs(lastPaddleVelXRef.current) > 0.02) {
+              lastPaddleBroadcastRef.current = now;
+              lastPaddleSentXRef.current = p.playerX;
+              lastPaddleVelXRef.current = Math.abs(deltaX) >= 0.003 ? curVx : 0;
+              onSendMatchEvent?.(game.furnitureId, "ping_pong", {
+                type: "pp_paddle",
+                senderId: table.myId,
+                matchId: matchIdRef.current,
+                x: Number(p.playerX.toFixed(3)),
+                vx: Number(clamp(lastPaddleVelXRef.current, -3, 3).toFixed(2)),
+              });
+            }
           }
 
+          const smoothRivalTrack = (stepDt: number) => {
+            const sinceUpdateSec = clamp((now - p.remoteRivalUpdatedAt) / 1000, 0, 0.09);
+            const predictedX = clamp(p.remoteRivalTargetX + p.remoteRivalVx * sinceUpdateSec, 0.06, 0.94);
+            const blend = 1 - Math.exp(-26 * stepDt);
+            p.rivalX += (predictedX - p.rivalX) * blend;
+          };
+
           if (p.waitingRemoteSince > 0) {
-            p.rivalX += (p.remoteRivalTargetX - p.rivalX) * Math.min(1, dt * 11);
-            if (now - p.waitingRemoteSince > 5200) {
+            smoothRivalTrack(dt);
+            if (now - p.waitingRemoteSince > 2400) {
               p.waitingRemoteSince = 0;
-              p.ballY = 0.08;
+              p.ballY = 0.09;
               p.vx = (Math.random() - 0.5) * 0.68;
               p.vy = Math.max(0.8, p.speed);
               p.spin = 0;
               soundEngine.playPingPongRally();
             }
           } else if (now >= p.pauseUntil) {
-            p.vx = clamp(p.vx + p.spin * dt * 0.65, -1.42, 1.42);
-            p.ballX += p.vx * dt;
-            p.ballY += p.vy * dt;
+            const subSteps = Math.max(1, Math.min(8, Math.ceil(dt / (1 / 180))));
+            const subDt = dt / subSteps;
+            for (let stepIdx = 0; stepIdx < subSteps; stepIdx += 1) {
+              if (finishedRef.current || p.waitingRemoteSince > 0 || now < p.pauseUntil) break;
+              p.vx = clamp(p.vx + p.spin * subDt * 0.65, -1.42, 1.42);
+              p.ballX += p.vx * subDt;
+              p.ballY += p.vy * subDt;
 
-            if (p.ballX <= 0.04) {
-              p.ballX = 0.04;
-              p.vx = Math.abs(p.vx);
-              p.spin *= -0.5;
-              if (!pvp && p.vy < 0) assignBotReaction(now, p.ballCharged, false);
-              if (botNear && p.vy > 0) assignBotReaction(now, p.ballCharged, true);
-            } else if (p.ballX >= 0.96) {
-              p.ballX = 0.96;
-              p.vx = -Math.abs(p.vx);
-              p.spin *= -0.5;
-              if (!pvp && p.vy < 0) assignBotReaction(now, p.ballCharged, false);
-              if (botNear && p.vy > 0) assignBotReaction(now, p.ballCharged, true);
-            }
+              if (p.ballX <= 0.04) {
+                p.ballX = 0.04;
+                p.vx = Math.abs(p.vx);
+                p.spin *= -0.5;
+                if (!pvp && p.vy < 0) assignBotReaction(now, p.ballCharged, false);
+                if (botNear && p.vy > 0) assignBotReaction(now, p.ballCharged, true);
+              } else if (p.ballX >= 0.96) {
+                p.ballX = 0.96;
+                p.vx = -Math.abs(p.vx);
+                p.spin *= -0.5;
+                if (!pvp && p.vy < 0) assignBotReaction(now, p.ballCharged, false);
+                if (botNear && p.vy > 0) assignBotReaction(now, p.ballCharged, true);
+              }
 
-            if (botNear) {
-              if (p.vy > 0) {
-                if (now >= p.nearBotReactAt) {
-                  p.nearBotAimX = clamp(p.ballX + p.nearBotJitter, 0.09, 0.91);
+              if (botNear) {
+                if (p.vy > 0) {
+                  if (now >= p.nearBotReactAt) {
+                    p.nearBotAimX = clamp(p.ballX + p.nearBotJitter, 0.09, 0.91);
+                  }
+                } else {
+                  p.nearBotAimX = 0.5 + p.nearBotJitter * 0.25;
                 }
+                const fatigue = Math.min(0.18, p.rallyCount * 0.015);
+                const botMaxSpeed = clamp(0.55 - fatigue, 0.34, 0.56);
+                const eff = now < p.nearBotReactAt && p.vy > 0 ? botMaxSpeed * 0.2 : botMaxSpeed;
+                p.playerX = clamp(p.playerX + clamp(p.nearBotAimX - p.playerX, -eff * subDt, eff * subDt), 0.1, 0.9);
+              }
+
+              if (!pvp) {
+                if (p.vy < 0) {
+                  if (now >= p.botReactAt) {
+                    p.botAimX = clamp(p.ballX + p.botJitter, 0.09, 0.91);
+                  }
+                } else {
+                  p.botAimX = 0.5 + p.botJitter * 0.25;
+                }
+                const fatigue = Math.min(0.18, p.rallyCount * 0.015);
+                const botMaxSpeed = clamp(0.55 - fatigue, 0.34, 0.56);
+                const eff = now < p.botReactAt && p.vy < 0 ? botMaxSpeed * 0.2 : botMaxSpeed;
+                p.rivalX = clamp(p.rivalX + clamp(p.botAimX - p.rivalX, -eff * subDt, eff * subDt), 0.1, 0.9);
               } else {
-                p.nearBotAimX = 0.5 + p.nearBotJitter * 0.25;
+                smoothRivalTrack(subDt);
               }
-              const fatigue = Math.min(0.18, p.rallyCount * 0.015);
-              const botMaxSpeed = clamp(0.55 - fatigue, 0.34, 0.56);
-              const eff = now < p.nearBotReactAt && p.vy > 0 ? botMaxSpeed * 0.2 : botMaxSpeed;
-              p.playerX = clamp(p.playerX + clamp(p.nearBotAimX - p.playerX, -eff * dt, eff * dt), 0.1, 0.9);
-            }
 
-            if (!pvp) {
-              if (p.vy < 0) {
-                if (now >= p.botReactAt) {
-                  p.botAimX = clamp(p.ballX + p.botJitter, 0.09, 0.91);
-                }
-              } else {
-                p.botAimX = 0.5 + p.botJitter * 0.25;
-              }
-              const fatigue = Math.min(0.18, p.rallyCount * 0.015);
-              const botMaxSpeed = clamp(0.55 - fatigue, 0.34, 0.56);
-              const eff = now < p.botReactAt && p.vy < 0 ? botMaxSpeed * 0.2 : botMaxSpeed;
-              p.rivalX = clamp(p.rivalX + clamp(p.botAimX - p.rivalX, -eff * dt, eff * dt), 0.1, 0.9);
-            } else {
-              p.rivalX += (p.remoteRivalTargetX - p.rivalX) * Math.min(1, dt * 11);
-            }
-
-            if (p.vy > 0 && p.ballY >= 0.91 && p.ballY <= 1.03) {
-              const dist = Math.abs(p.ballX - p.playerX);
-              if (dist <= PP_PADDLE_HALF) {
-                const isSmash = !botNear && now <= p.smashUntil;
-                const offset = clamp((p.ballX - p.playerX) / PP_PADDLE_HALF, -1, 1);
-                p.rallyCount += 1;
-                p.speed = Math.min(1.54, p.speed + (isSmash ? 0.14 : 0.065));
-                p.vx = clamp(offset * (isSmash ? 1.18 : 0.92), -1.32, 1.32);
-                p.spin = isSmash ? clamp(offset * 0.65, -0.7, 0.7) : offset * 0.16;
-                p.ballCharged = isSmash;
-                p.vy = -p.speed;
-                p.ballY = 0.9;
-                assignBotReaction(now, isSmash, false);
-                setSwingTick((n) => n + 1);
-                soundEngine.playPingPongRally();
-                if (!botNear) {
-                  pushCallout(isSmash ? "Smash!" : "Return", isSmash ? "perfect" : "good", p.ballX);
-                }
-                if (pvp) {
-                  onSendMatchEvent?.(game.furnitureId, "ping_pong", {
-                    type: "pp_return",
-                    senderId: table.myId,
-                    matchId: matchIdRef.current,
-                    x: p.ballX,
-                    vx: p.vx,
-                    spin: p.spin,
-                    speed: p.speed,
-                    isSmash,
-                  });
-                }
-              }
-            }
-
-            if (p.vy > 0 && p.ballY > 1.05) {
-              applyPoint(activeRivalSlot, true);
-            } else if (p.vy < 0 && p.ballY <= 0.09) {
-              if (pvp) {
-                p.ballY = 0.08;
-                p.vx = 0;
-                p.vy = 0;
-                p.spin = 0;
-                p.waitingRemoteSince = now;
-              } else if (p.ballY >= 0.025) {
-                const botDist = Math.abs(p.ballX - p.rivalX);
-                if (botDist <= PP_PADDLE_HALF) {
-                  const offset = clamp((p.ballX - p.rivalX) / PP_PADDLE_HALF, -1, 1);
+              if (p.vy > 0 && p.ballY >= 0.91 && p.ballY <= 1.03) {
+                const dist = Math.abs(p.ballX - p.playerX);
+                if (dist <= PP_PADDLE_HALF) {
+                  const isSmash = !botNear && now <= p.smashUntil;
+                  const offset = clamp((p.ballX - p.playerX) / PP_PADDLE_HALF, -1, 1);
                   p.rallyCount += 1;
-                  p.speed = Math.min(1.38, p.speed + 0.05);
-                  p.vx = clamp(offset * 0.84 + (Math.random() - 0.5) * 0.28, -1.08, 1.08);
-                  p.spin = 0;
-                  p.ballCharged = false;
-                  p.vy = p.speed;
-                  p.ballY = 0.095;
-                  if (botNear) assignBotReaction(now, false, true);
-                  setFarSwingTick((n) => n + 1);
+                  p.speed = Math.min(1.54, p.speed + (isSmash ? 0.14 : 0.065));
+                  p.vx = clamp(offset * (isSmash ? 1.18 : 0.92), -1.32, 1.32);
+                  p.spin = isSmash ? clamp(offset * 0.65, -0.7, 0.7) : offset * 0.16;
+                  p.ballCharged = isSmash;
+                  p.vy = -p.speed;
+                  p.ballY = 0.9;
+                  assignBotReaction(now, isSmash, false);
                   soundEngine.playPingPongRally();
+                  if (!botNear && isSmash) {
+                    pushCallout("Smash!", "perfect", p.ballX);
+                  }
+                  if (pvp) {
+                    onSendMatchEvent?.(game.furnitureId, "ping_pong", {
+                      type: "pp_return",
+                      senderId: table.myId,
+                      matchId: matchIdRef.current,
+                      x: p.ballX,
+                      vx: p.vx,
+                      spin: p.spin,
+                      speed: p.speed,
+                      isSmash,
+                    });
+                  }
                 }
-              } else if (p.ballY < -0.025) {
-                applyPoint(activeMySlot, true);
+              }
+
+              if (p.vy > 0 && p.ballY > 1.05) {
+                applyPoint(activeRivalSlot, true);
+                break;
+              } else if (p.vy < 0 && p.ballY <= 0.09) {
+                if (pvp) {
+                  if (Math.abs(p.ballX - p.rivalX) <= PP_PADDLE_HALF + 0.08) {
+                    const predOffset = clamp((p.ballX - p.rivalX) / PP_PADDLE_HALF, -1, 1);
+                    p.ballY = 0.095;
+                    p.vx = clamp(predOffset * 0.85, -1.25, 1.25);
+                    p.vy = p.speed;
+                    soundEngine.playPingPongRally();
+                  } else if (p.ballY <= 0.02) {
+                    p.ballY = 0.02;
+                    p.vx *= 0.25;
+                    p.vy = 0;
+                    p.waitingRemoteSince = now;
+                  }
+                } else if (p.ballY >= 0.015) {
+                  const botDist = Math.abs(p.ballX - p.rivalX);
+                  if (botDist <= PP_PADDLE_HALF) {
+                    const offset = clamp((p.ballX - p.rivalX) / PP_PADDLE_HALF, -1, 1);
+                    p.rallyCount += 1;
+                    p.speed = Math.min(1.38, p.speed + 0.05);
+                    p.vx = clamp(offset * 0.84 + (Math.random() - 0.5) * 0.28, -1.08, 1.08);
+                    p.spin = 0;
+                    p.ballCharged = false;
+                    p.vy = p.speed;
+                    p.ballY = 0.095;
+                    if (botNear) assignBotReaction(now, false, true);
+                    soundEngine.playPingPongRally();
+                  }
+                } else if (p.ballY < -0.025) {
+                  applyPoint(activeMySlot, true);
+                  break;
+                }
               }
             }
           }
@@ -2721,6 +2966,7 @@ function PingPongGame(props: MiniGameQTEProps) {
           onLobby={table.returnToLobby}
         />
       }
+      onEndGame={table.phase === "playing" && !table.isSpectator ? table.returnToLobby : undefined}
       onClose={onClose}
       hud={
         <>
@@ -3390,7 +3636,16 @@ function createInvaderWave(wave: number, startId: number): { readonly items: Inv
 }
 
 function ArcadeShooterGame(props: MiniGameQTEProps) {
-  const { game, soundEngine, selfId, matchEvents, onSendMatchEvent, onFinish, onClose } = props;
+  const {
+    game,
+    soundEngine,
+    selfId,
+    matchEvents,
+    subscribeRealtimeMatchEvent,
+    onSendMatchEvent,
+    onFinish,
+    onClose,
+  } = props;
   const isPvp = game.opponents.length > 0;
   const rivalLabel = isPvp ? game.opponents.join(" & ") : null;
 
@@ -4948,6 +5203,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
           onLobby={table.returnToLobby}
         />
       }
+      onEndGame={table.phase === "playing" && !table.isSpectator ? table.returnToLobby : undefined}
       onClose={onClose}
       hud={
         <>
@@ -5696,6 +5952,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
           onLobby={table.returnToLobby}
         />
       }
+      onEndGame={table.phase === "playing" && !table.isSpectator ? table.returnToLobby : undefined}
       onClose={onClose}
       hud={
         <>
@@ -5857,7 +6114,16 @@ function PartyMemoryBoard(props: PartyBoardProps) {
 }
 
 function PartyTableHub(props: MiniGameQTEProps) {
-  const { game, soundEngine, selfId, matchEvents, onSendMatchEvent, onFinish, onClose } = props;
+  const {
+    game,
+    soundEngine,
+    selfId,
+    matchEvents,
+    subscribeRealtimeMatchEvent,
+    onSendMatchEvent,
+    onFinish,
+    onClose,
+  } = props;
   const partyKind: "meeting_table" | "sofa" = game.kind === "sofa" ? "sofa" : "meeting_table";
 
   const [subGame, setSubGame] = useState<PartySubGame>("duel");
@@ -5988,17 +6254,32 @@ function PartyTableHub(props: MiniGameQTEProps) {
 }
 
 export function MiniGameQTE(props: MiniGameQTEProps) {
+  const lbValue = useMemo(
+    () => ({
+      currentKind: props.game.kind,
+      entries: props.leaderboard ?? [],
+      allLeaderboards: props.allLeaderboards ?? {},
+    }),
+    [props.allLeaderboards, props.game.kind, props.leaderboard],
+  );
+  let content: ReactNode;
   switch (props.game.kind) {
     case "chess_table":
-      return <BlitzChessGame {...props} />;
+      content = <BlitzChessGame {...props} />;
+      break;
     case "ping_pong":
-      return <PingPongGame {...props} />;
+      content = <PingPongGame {...props} />;
+      break;
     case "synth_station":
-      return <SynthJamGame {...props} />;
+      content = <SynthJamGame {...props} />;
+      break;
     case "arcade":
-      return <ArcadeShooterGame {...props} />;
+      content = <ArcadeShooterGame {...props} />;
+      break;
     case "meeting_table":
     case "sofa":
-      return <PartyTableHub {...props} />;
+      content = <PartyTableHub {...props} />;
+      break;
   }
+  return <LeaderboardContext.Provider value={lbValue}>{content}</LeaderboardContext.Provider>;
 }

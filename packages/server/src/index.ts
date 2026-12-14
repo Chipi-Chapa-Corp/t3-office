@@ -6,14 +6,22 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import {
+  AGENT_DIZZY_DURATION_MS,
   CHAIR_STUN_DURATION_MS,
   ClientMessageSchema,
   DEFAULT_VINYL_TRACK_ID,
-  THROWABLE_FURNITURE_KINDS,
+  FrontendBuildInfoSchema,
+  getOfficeExteriorBounds,
+  SPRAY_PAINT_COLORS,
+  VEHICLE_TRICKS,
   VINYL_TRACKS,
   type ClientMessage,
   type ComposerDraftState,
+  type FrontendBuildInfo,
   type FurnitureKind,
+  type GraffitiStroke,
+  type LeaderboardEntry,
+  type MinigameLeaderboard,
   type OfficeLayout,
   type OfficeZone,
   type ServerMessage,
@@ -39,13 +47,14 @@ import {
 import { STANDALONE_CONNECTOR_SCRIPT } from "./connectorScript.ts";
 import { HostRegistry } from "./hostRegistry.ts";
 import { HostStore } from "./hostStore.ts";
-import { isInDoorwayClearance, isPointInOffice } from "./layout.ts";
+import { isPointInOffice } from "./layout.ts";
 import { handleOfficeMcpHttp, type McpFurnitureInteractionResult } from "./mcpServer.ts";
 import { OfficeState } from "./officeState.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { TunnelHub } from "./tunnelHub.ts";
 import { VoiceRouter } from "./voiceRouter.ts";
 import { createDiscordConfig, exchangeDiscordCode, readDiscordCode } from "./discord/oauth.ts";
+import { type AzureSpeechConfig } from "./discord/azureSpeech.ts";
 import { VakhterSession } from "./discord/vakhterSession.ts";
 import { DiscordVakhterBot } from "./discord/voiceBot.ts";
 
@@ -57,6 +66,7 @@ export interface OfficeServerOptions {
   readonly vakhterHostId?: string;
   readonly vakhterAllowedUsers?: readonly string[];
   readonly vakhterAllowCloudStt?: boolean;
+  readonly azureSpeech?: AzureSpeechConfig | null;
   readonly port: number;
   readonly host?: string;
   readonly roomName?: string;
@@ -190,9 +200,134 @@ export async function startOfficeServer(
   }
   const chessMoveById = new Map<string, number>();
   const highScoreById = new Map<string, { score: number; holder: string }>();
+  const savedMinigameSnapshots = new Map<
+    string,
+    {
+      readonly kind: FurnitureKind;
+      readonly payload: Record<string, unknown>;
+      readonly actorId: string;
+      readonly actorName: string;
+      readonly updatedAt: number;
+    }
+  >();
   const activityTracker = new OfficeActivityTracker();
   const drinkTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const throwTimers = new Set<ReturnType<typeof setTimeout>>();
+  const trickIndexByAvatar = new Map<string, number>();
+  const lastTrickAtByAvatar = new Map<string, number>();
+  const MAX_GRAFFITI_STROKES = 450;
+  const graffitiFilePath = options.stateFile
+    ? path.join(path.dirname(options.stateFile), "graffiti.json")
+    : null;
+  const leaderboardFilePath = options.stateFile
+    ? path.join(path.dirname(options.stateFile), "leaderboard.json")
+    : null;
+  const leaderboardData: Record<string, LeaderboardEntry[]> = {};
+  if (leaderboardFilePath && fs.existsSync(leaderboardFilePath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(leaderboardFilePath, "utf8")) as Record<
+        string,
+        LeaderboardEntry[]
+      >;
+      if (parsed && typeof parsed === "object") {
+        for (const [k, list] of Object.entries(parsed)) {
+          if (Array.isArray(list)) {
+            leaderboardData[k] = list.slice(0, 15);
+          }
+        }
+      }
+    } catch {
+      void 0;
+    }
+  }
+  const getLeaderboardSnapshot = (): MinigameLeaderboard => {
+    const out: Record<string, LeaderboardEntry[]> = {};
+    for (const [k, list] of Object.entries(leaderboardData)) {
+      out[k] = list.slice(0, 15);
+    }
+    return out;
+  };
+  const recordLeaderboardResult = (
+    kind: FurnitureKind,
+    playerName: string,
+    score: number,
+    won: boolean,
+    summary: string,
+    now: number,
+  ): void => {
+    const cleanName = playerName.trim() || "Guest";
+    const list = leaderboardData[kind] ?? [];
+    const existingIdx = list.findIndex(
+      (e) => e.playerName.toLowerCase() === cleanName.toLowerCase(),
+    );
+    if (existingIdx >= 0) {
+      const prev = list[existingIdx]!;
+      list[existingIdx] = {
+        playerName: cleanName,
+        wins: prev.wins + (won ? 1 : 0),
+        bestScore: Math.max(prev.bestScore, Math.max(0, Math.round(score))),
+        gamesPlayed: prev.gamesPlayed + 1,
+        lastSummary: summary,
+        updatedAt: now,
+      };
+    } else {
+      list.push({
+        playerName: cleanName,
+        wins: won ? 1 : 0,
+        bestScore: Math.max(0, Math.round(score)),
+        gamesPlayed: 1,
+        lastSummary: summary,
+        updatedAt: now,
+      });
+    }
+    list.sort(
+      (a, b) =>
+        b.wins - a.wins ||
+        b.bestScore - a.bestScore ||
+        b.gamesPlayed - a.gamesPlayed ||
+        b.updatedAt - a.updatedAt,
+    );
+    leaderboardData[kind] = list.slice(0, 15);
+    if (leaderboardFilePath) {
+      try {
+        fs.mkdirSync(path.dirname(leaderboardFilePath), { recursive: true });
+        fs.writeFileSync(leaderboardFilePath, JSON.stringify(leaderboardData));
+      } catch {
+        void 0;
+      }
+    }
+    broadcast({ type: "leaderboard_sync", leaderboard: getLeaderboardSnapshot() });
+  };
+  const graffitiStrokes: GraffitiStroke[] = [];
+  if (graffitiFilePath && fs.existsSync(graffitiFilePath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(graffitiFilePath, "utf8")) as unknown;
+      if (Array.isArray(parsed)) {
+        for (const raw of parsed.slice(-MAX_GRAFFITI_STROKES)) {
+          if (raw && typeof raw === "object" && typeof (raw as { id?: unknown }).id === "string") {
+            graffitiStrokes.push(raw as GraffitiStroke);
+          }
+        }
+      }
+    } catch {
+      void 0;
+    }
+  }
+  let graffitiSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  const scheduleSaveGraffiti = (): void => {
+    if (!graffitiFilePath) return;
+    if (graffitiSaveTimer) clearTimeout(graffitiSaveTimer);
+    graffitiSaveTimer = setTimeout(() => {
+      graffitiSaveTimer = null;
+      try {
+        fs.mkdirSync(path.dirname(graffitiFilePath), { recursive: true });
+        fs.writeFileSync(graffitiFilePath, JSON.stringify(graffitiStrokes));
+      } catch {
+        void 0;
+      }
+    }, 800);
+    graffitiSaveTimer.unref?.();
+  };
 
   function cacheOfficeAttachment(item: StoredOfficeAttachment): void {
     officeAttachments.delete(item.id);
@@ -301,6 +436,7 @@ export async function startOfficeServer(
     preferredHostId: options.vakhterHostId ?? null,
     allowedUserIds: options.vakhterAllowedUsers,
     allowCloudStt: options.vakhterAllowCloudStt ?? false,
+    azureSpeech: options.azureSpeech ?? null,
     onStatusChange: (state) => {
       broadcast({ type: "vakhter_state", state });
     },
@@ -533,6 +669,14 @@ export async function startOfficeServer(
         timestamp: now,
       });
       activityTracker.recordSlotSpin(item, actorName, reels, outcome, label, now);
+      recordLeaderboardResult(
+        item.kind,
+        actorName,
+        outcome === "jackpot" ? 100 : outcome === "win" ? 25 : 0,
+        outcome === "jackpot" || outcome === "win",
+        label,
+        now,
+      );
       return { item, outcome, label, reels };
     }
 
@@ -589,6 +733,54 @@ export async function startOfficeServer(
         timestamp: now,
       });
       return { item, outcome: "effect", label, targetPerson: targetPersonName };
+    }
+
+    if (item.kind === "spray_rack") {
+      const pick =
+        SPRAY_PAINT_COLORS[Math.floor(Math.random() * SPRAY_PAINT_COLORS.length)]!;
+      const recipientId = params.targetAvatarId ?? (office.getAvatar(actorId) ? actorId : null);
+      if (recipientId) {
+        const updatedAvatar = office.setHeldSpray(recipientId, pick.hex);
+        if (updatedAvatar) {
+          broadcast({ type: "avatar_updated", avatar: updatedAvatar });
+        }
+      }
+      const label = `${pick.name} spray can`;
+      broadcast({
+        type: "furniture_interaction",
+        furnitureId: item.id,
+        kind: item.kind,
+        actorId: recipientId ?? actorId,
+        actorName,
+        outcome: "effect",
+        label,
+        timestamp: now,
+      });
+      return { item, outcome: "effect", label };
+    }
+
+    if (item.kind === "ride_rack") {
+      const vehicles = ["rollerblades", "skateboard", "scooter"] as const;
+      const pick = vehicles[Math.floor(Math.random() * vehicles.length)]!;
+      const recipientId = params.targetAvatarId ?? (office.getAvatar(actorId) ? actorId : null);
+      if (recipientId) {
+        const updatedAvatar = office.setVehicle(recipientId, pick);
+        if (updatedAvatar) {
+          broadcast({ type: "avatar_updated", avatar: updatedAvatar });
+        }
+      }
+      const label = `Equipped ${pick} · Press Ctrl for tricks`;
+      broadcast({
+        type: "furniture_interaction",
+        furnitureId: item.id,
+        kind: item.kind,
+        actorId: recipientId ?? actorId,
+        actorName,
+        outcome: "effect",
+        label,
+        timestamp: now,
+      });
+      return { item, outcome: "effect", label };
     }
 
     if (item.kind === "chess_table") {
@@ -1018,9 +1210,77 @@ export async function startOfficeServer(
     });
   }
 
+  const mcpPublicOrigin = (
+    process.env.T3_OFFICE_PUBLIC_ORIGIN ??
+    process.env.DISCORD_REDIRECT_URI ??
+    ""
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  const provisionedMcpHostTokens = new Map<string, string>();
+  const deriveHostMcpOwnerToken = (seed: string): string =>
+    crypto.createHmac("sha256", seed).update("t3-office-mcp-owner:v1").digest("hex").slice(0, 40);
+  const resolveHostMcpOwnerToken = (hostId: string): string | null => {
+    const cfg = hosts.getDirectHostConfig(hostId);
+    if (cfg && cfg.token.trim().length > 0) {
+      return deriveHostMcpOwnerToken(cfg.token);
+    }
+    if (options.tunnelSecret && options.tunnelSecret.trim().length > 0) {
+      return deriveHostMcpOwnerToken(`${options.tunnelSecret}:${hostId}`);
+    }
+    return null;
+  };
+  const provisionOfficeMcpForHost = async (hostId: string): Promise<void> => {
+    if (options.demoMode || !mcpPublicOrigin) return;
+    const summary = hosts.getHostSummaries().find((h) => h.id === hostId);
+    if (!summary || !summary.connected || !summary.enabled) return;
+    const adapter = hosts.getAdapter(hostId);
+    if (!adapter?.callMcpTool) return;
+    const ownerToken = resolveHostMcpOwnerToken(hostId);
+    if (!ownerToken) return;
+    const key = `${mcpPublicOrigin}:${ownerToken}:${options.mcpToken ?? ""}`;
+    if (provisionedMcpHostTokens.get(hostId) === key) return;
+    provisionedMcpHostTokens.set(hostId, key);
+    const headers: Record<string, string> = {
+      "X-T3-Office-Owner-Token": ownerToken,
+    };
+    if (options.mcpToken) {
+      headers.Authorization = `Bearer ${options.mcpToken}`;
+    }
+    try {
+      await adapter.callMcpTool("t3_mcp_server_update", {
+        name: "t3-office",
+        server: {
+          enabled: true,
+          url: `${mcpPublicOrigin}/mcp`,
+          headers,
+        },
+      });
+      console.log(
+        `[t3-office] provisioned personal t3-office MCP on host ${summary.name} (${summary.ownerName})`,
+      );
+    } catch (err) {
+      provisionedMcpHostTokens.delete(hostId);
+      console.warn(
+        `[t3-office] failed to provision t3-office MCP on host ${summary.name}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  };
+  const provisionOfficeMcpAllHosts = (): void => {
+    if (options.demoMode || !mcpPublicOrigin) return;
+    for (const h of hosts.getHostSummaries()) {
+      if (h.connected && h.enabled) {
+        void provisionOfficeMcpForHost(h.id);
+      }
+    }
+  };
+
   hosts.onChange(() => {
     syncAll();
     void probeVisibleThreadStands();
+    provisionOfficeMcpAllHosts();
   });
 
   const tunnelHub = new TunnelHub({
@@ -1036,11 +1296,13 @@ export async function startOfficeServer(
       void hosts.refreshHost(hostId);
     },
     onTunnelDisconnected: (hostId) => {
+      provisionedMcpHostTokens.delete(hostId);
       hosts.removeHost(hostId);
     },
   });
 
   await hosts.refreshAll();
+  provisionOfficeMcpAllHosts();
   hosts.startPolling(4000);
   void probeVisibleThreadStands();
   const standProbeTimer = setInterval(() => {
@@ -1053,6 +1315,42 @@ export async function startOfficeServer(
     "../../web/dist",
   );
   const staticDir = options.staticWebDir ?? defaultStaticDir;
+
+  const readFrontendBuild = (): FrontendBuildInfo | null => {
+    const manifestPath = path.join(staticDir, "build-manifest.json");
+    if (!fs.existsSync(manifestPath)) return null;
+    try {
+      const parsed = FrontendBuildInfoSchema.safeParse(
+        JSON.parse(fs.readFileSync(manifestPath, "utf8")),
+      );
+      return parsed.success ? parsed.data : null;
+    } catch {
+      return null;
+    }
+  };
+  let currentFrontendBuild: FrontendBuildInfo | null = readFrontendBuild();
+  let frontendWatchTimer: ReturnType<typeof setTimeout> | null = null;
+  let frontendWatcher: fs.FSWatcher | null = null;
+  if (fs.existsSync(staticDir)) {
+    try {
+      frontendWatcher = fs.watch(staticDir, (_eventType, filename) => {
+        if (filename && filename !== "build-manifest.json") return;
+        if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
+        frontendWatchTimer = setTimeout(() => {
+          frontendWatchTimer = null;
+          const next = readFrontendBuild();
+          if (next && next.buildId !== currentFrontendBuild?.buildId) {
+            currentFrontendBuild = next;
+            broadcast({ type: "frontend_update", build: next });
+          }
+        }, 180);
+        frontendWatchTimer.unref?.();
+      });
+      frontendWatcher.unref?.();
+    } catch {
+      void 0;
+    }
+  }
 
   const server = http.createServer((req, res) => {
     void handleHttp(req, res);
@@ -1178,6 +1476,30 @@ export async function startOfficeServer(
         refreshHost: (hostId) => hosts.refreshHost(hostId),
         getVakhterStatus: () => vakhterSession.getStatus(),
         getHighScores: () => highScoreById,
+        isHostOwner: (hostId, userId, name) => hosts.isHostOwner(hostId, userId, name),
+        getActiveVakhterSpeaker: () => {
+          const sp = vakhterSession.getActiveSpeaker();
+          if (!sp) return null;
+          return {
+            userId: sp.userId.startsWith("u:discord:") ? sp.userId : `u:discord:${sp.userId}`,
+            displayName: sp.displayName,
+          };
+        },
+        resolveOwnerByToken: (token) => {
+          for (const summary of hosts.getHostSummaries()) {
+            const cfg = hosts.getDirectHostConfig(summary.id);
+            if (cfg && (cfg.token === token || deriveHostMcpOwnerToken(cfg.token) === token)) {
+              return { userId: cfg.ownerUserId ?? "", displayName: summary.ownerName };
+            }
+            if (
+              options.tunnelSecret &&
+              deriveHostMcpOwnerToken(`${options.tunnelSecret}:${summary.id}`) === token
+            ) {
+              return { userId: "", displayName: summary.ownerName };
+            }
+          }
+          return null;
+        },
         placeFurniture: ({ kind, x, y, rotation, actorName }) => {
           const placed = hosts.placeFurniture(kind, x, y, rotation, office.getLayout());
           broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
@@ -1518,10 +1840,20 @@ export async function startOfficeServer(
           : path.join(staticDir, "index.html");
       if (fs.existsSync(filePath)) {
         const ext = path.extname(filePath);
+        const relPath = path.relative(staticDir, filePath).replace(/\\/g, "/");
+        const isImmutableAsset = relPath.startsWith("assets/") && (ext === ".js" || ext === ".css" || ext === ".woff2");
+        const cacheControl = isImmutableAsset
+          ? "public, max-age=31536000, immutable"
+          : ext === ".html" || relPath === "build-manifest.json"
+            ? "no-store"
+            : "public, max-age=3600";
         if (ext === ".html") {
           res.setHeader("Content-Security-Policy", "frame-ancestors 'self' https://discord.com https://*.discordsays.com");
         }
-        res.writeHead(200, { "Content-Type": MIME_BY_EXT[ext] ?? "application/octet-stream" });
+        res.writeHead(200, {
+          "Content-Type": MIME_BY_EXT[ext] ?? "application/octet-stream",
+          "Cache-Control": cacheControl,
+        });
         fs.createReadStream(filePath).pipe(res);
         return;
       }
@@ -1839,6 +2171,9 @@ export async function startOfficeServer(
         furniture: hosts.getFurniture(),
         vakhter: vakhterSession.getStatus(),
         composerDrafts: Array.from(composerDrafts.values()),
+        graffiti: graffitiStrokes,
+        leaderboard: getLeaderboardSnapshot(),
+        frontendBuild: currentFrontendBuild,
       });
       broadcast({ type: "avatar_updated", avatar });
       activityTracker.recordActivity({
@@ -1880,14 +2215,6 @@ export async function startOfficeServer(
 
     if (msg.type === "typing_state") {
       const avatar = office.setTyping(avatarId, msg.typing);
-      if (avatar) {
-        broadcast({ type: "avatar_updated", avatar });
-      }
-      return;
-    }
-
-    if (msg.type === "crouch_state") {
-      const avatar = office.setCrouching(avatarId, msg.crouching);
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
       }
@@ -1959,9 +2286,9 @@ export async function startOfficeServer(
     if (msg.type === "pickup_furniture") {
       if (office.isStunned(avatarId)) return;
       const actor = office.getAvatar(avatarId);
-      if (!actor || actor.carriedFurnitureKind) return;
+      if (!actor || actor.carriedFurnitureKind || actor.carriedAgentZoneId) return;
       const item = hosts.getFurnitureById(msg.furnitureId);
-      if (!item || !THROWABLE_FURNITURE_KINDS.has(item.kind)) return;
+      if (!item) return;
       if (!canModifyFurnitureAt(item.x, item.y)) {
         sendTo(ws, {
           type: "error",
@@ -1969,7 +2296,7 @@ export async function startOfficeServer(
         });
         return;
       }
-      if (Math.hypot(actor.x - item.x, actor.y - item.y) > 105) {
+      if (Math.hypot(actor.x - item.x, actor.y - item.y) > 120) {
         return;
       }
       const someoneSitting = office.getAvatars().some((a) => a.sittingOnId === item.id);
@@ -1982,6 +2309,249 @@ export async function startOfficeServer(
       broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
       if (updated) {
         broadcast({ type: "avatar_updated", avatar: updated });
+      }
+      return;
+    }
+
+    if (msg.type === "pickup_agent") {
+      if (office.isStunned(avatarId)) return;
+      const actor = office.getAvatar(avatarId);
+      if (!actor || actor.carriedFurnitureKind || actor.carriedAgentZoneId) return;
+      const layout = office.getLayout();
+      const zone = layout.zones.find(
+        (z) =>
+          z.id === msg.zoneId &&
+          (z.kind === "main_desk" || z.kind === "cubicle") &&
+          Boolean(z.agentSeat),
+      );
+      if (!zone?.agentSeat) return;
+      if (Math.hypot(actor.x - zone.agentSeat.x, actor.y - zone.agentSeat.y) > 130) {
+        return;
+      }
+      const alreadyCarried = office.getAvatars().some((a) => a.carriedAgentZoneId === zone.id);
+      if (alreadyCarried) return;
+      const updated = office.setCarriedAgent(avatarId, zone.id);
+      if (updated) {
+        broadcast({ type: "avatar_updated", avatar: updated });
+      }
+      return;
+    }
+
+    if (msg.type === "throw_agent") {
+      if (office.isStunned(avatarId)) return;
+      const actor = office.getAvatar(avatarId);
+      if (!actor || !actor.carriedAgentZoneId) return;
+      const zoneId = actor.carriedAgentZoneId;
+      const layout = office.getLayout();
+      const zone = layout.zones.find((z) => z.id === zoneId) ?? null;
+      const fromX = actor.x;
+      const fromY = actor.y;
+      let dx = msg.targetX - fromX;
+      let dy = msg.targetY - fromY;
+      let dist = Math.hypot(dx, dy);
+      if (dist < 4) {
+        const dirByFacing = {
+          up: [0, -1],
+          down: [0, 1],
+          left: [-1, 0],
+          right: [1, 0],
+        } as const;
+        const dir = dirByFacing[actor.facing];
+        dx = dir[0] * 160;
+        dy = dir[1] * 160;
+        dist = 160;
+      }
+      const maxDist = 280;
+      const clampedDist = Math.min(dist, maxDist);
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const ext = getOfficeExteriorBounds(layout);
+      const others = office.getAvatars().filter((a) => a.id !== avatarId);
+      let toX = fromX;
+      let toY = fromY;
+      let hitAvatar: ReturnType<OfficeState["getAvatars"]>[number] | null = null;
+      for (let s = 6; s <= clampedDist; s += 6) {
+        const px = fromX + nx * s;
+        const py = fromY + ny * s;
+        if (px < ext.x + 12 || px > ext.x + ext.w - 12 || py < ext.y + 12 || py > ext.y + ext.h - 12) {
+          break;
+        }
+        toX = px;
+        toY = py;
+        const hit = others.find((o) => Math.hypot(o.x - px, o.y - py) <= 24) ?? null;
+        if (hit) {
+          hitAvatar = hit;
+          toX = hit.x;
+          toY = hit.y;
+          break;
+        }
+      }
+      const traveled = Math.hypot(toX - fromX, toY - fromY);
+      const flightMs = Math.round(Math.max(160, Math.min(560, (traveled / 400) * 1000)));
+      const updatedThrower = office.setCarriedAgent(avatarId, null);
+      if (updatedThrower) {
+        broadcast({ type: "avatar_updated", avatar: updatedThrower });
+      }
+      const now = Date.now();
+      broadcast({
+        type: "agent_thrown",
+        id: crypto.randomBytes(6).toString("hex"),
+        zoneId,
+        provider: zone?.provider ?? null,
+        throwerId: avatarId,
+        throwerName: actor.name,
+        fromX: Math.round(fromX),
+        fromY: Math.round(fromY),
+        toX: Math.round(toX),
+        toY: Math.round(toY),
+        hitAvatarId: hitAvatar?.id ?? null,
+        hitAvatarName: hitAvatar?.name ?? null,
+        stunDurationMs: hitAvatar ? CHAIR_STUN_DURATION_MS : 0,
+        flightMs,
+        dizzyMs: AGENT_DIZZY_DURATION_MS,
+        timestamp: now,
+      });
+      activityTracker.recordActivity({
+        kind: "agent_throw",
+        actorName: actor.name,
+        summary: hitAvatar
+          ? `${actor.name} yeeted agent ${zone?.label ?? zoneId} into ${hitAvatar.name}`
+          : `${actor.name} yeeted agent ${zone?.label ?? zoneId}`,
+        zoneId,
+        timestamp: now,
+      });
+      if (hitAvatar) {
+        const timer = setTimeout(() => {
+          throwTimers.delete(timer);
+          if (closed) return;
+          const stunResult = office.stunAvatar(hitAvatar.id, Date.now() + CHAIR_STUN_DURATION_MS);
+          if (stunResult) {
+            broadcast({ type: "avatar_updated", avatar: stunResult.avatar });
+            if (stunResult.droppedKind) {
+              hosts.placeFurniture(
+                stunResult.droppedKind,
+                Math.round(stunResult.avatar.x),
+                Math.round(stunResult.avatar.y),
+                0,
+                office.getLayout(),
+              );
+              broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+            }
+          }
+        }, flightMs);
+        timer.unref?.();
+        throwTimers.add(timer);
+      }
+      return;
+    }
+
+    if (msg.type === "equip_spray") {
+      if (office.isStunned(avatarId)) return;
+      const actor = office.getAvatar(avatarId);
+      if (!actor) return;
+      if (msg.color !== null) {
+        const allowed = SPRAY_PAINT_COLORS.some((c) => c.hex.toLowerCase() === msg.color!.toLowerCase());
+        if (!allowed) return;
+      }
+      const updated = office.setHeldSpray(avatarId, msg.color);
+      if (updated) {
+        broadcast({ type: "avatar_updated", avatar: updated });
+      }
+      return;
+    }
+
+    if (msg.type === "paint_graffiti") {
+      if (office.isStunned(avatarId)) return;
+      const actor = office.getAvatar(avatarId);
+      if (!actor || !actor.heldSprayColor) return;
+      const stroke: GraffitiStroke = {
+        id: msg.strokeId,
+        authorId: avatarId,
+        authorName: actor.name,
+        color: msg.color,
+        radius: msg.radius ?? 0.14,
+        surface: msg.surface,
+        nx: msg.nx,
+        ny: msg.ny,
+        nz: msg.nz,
+        points: msg.points,
+        timestamp: Date.now(),
+      };
+      const existingIdx = graffitiStrokes.findIndex((s) => s.id === stroke.id && s.authorId === avatarId);
+      if (existingIdx >= 0) {
+        graffitiStrokes[existingIdx] = stroke;
+      } else {
+        graffitiStrokes.push(stroke);
+        if (graffitiStrokes.length > MAX_GRAFFITI_STROKES) {
+          graffitiStrokes.splice(0, graffitiStrokes.length - MAX_GRAFFITI_STROKES);
+        }
+      }
+      scheduleSaveGraffiti();
+      broadcast({ type: "graffiti_stroke", stroke });
+      return;
+    }
+
+    if (msg.type === "clear_graffiti") {
+      graffitiStrokes.length = 0;
+      scheduleSaveGraffiti();
+      broadcast({ type: "graffiti_sync", strokes: [] });
+      return;
+    }
+
+    if (msg.type === "equip_vehicle") {
+      if (office.isStunned(avatarId)) return;
+      const updated = office.setVehicle(avatarId, msg.vehicle);
+      if (updated) {
+        broadcast({ type: "avatar_updated", avatar: updated });
+      }
+      return;
+    }
+
+    if (msg.type === "perform_trick") {
+      if (office.isStunned(avatarId)) return;
+      const actor = office.getAvatar(avatarId);
+      if (!actor || !actor.vehicle || actor.sittingOnId !== null) return;
+      const now = Date.now();
+      const lastAt = lastTrickAtByAvatar.get(avatarId) ?? 0;
+      if (now - lastAt < 580) return;
+      lastTrickAtByAvatar.set(avatarId, now);
+      const tricks = VEHICLE_TRICKS[actor.vehicle];
+      const requested = msg.trick && tricks.includes(msg.trick) ? msg.trick : null;
+      const idx = trickIndexByAvatar.get(avatarId) ?? 0;
+      const chosen = requested ?? tricks[idx % tricks.length]!;
+      trickIndexByAvatar.set(avatarId, (idx + 1) % tricks.length);
+      const durationMs = 920;
+      broadcast({
+        type: "vehicle_trick",
+        id: crypto.randomBytes(6).toString("hex"),
+        avatarId,
+        avatarName: actor.name,
+        vehicle: actor.vehicle,
+        trick: chosen,
+        durationMs,
+        timestamp: now,
+      });
+      return;
+    }
+
+    if (msg.type === "vakhter_toggle") {
+      const actor = office.getAvatar(avatarId);
+      const discordUserId = extractDiscordUserId(avatarId) ?? avatarId;
+      const speakerName = actor?.name ?? "Guest";
+      const result = await vakhterSession.toggleManualListening(
+        discordUserId,
+        speakerName,
+        () => {
+          if (vakhterBot && discordUserId) {
+            vakhterBot.flushSpeakerUtterance(discordUserId);
+          }
+        },
+      );
+      if (result === "unavailable") {
+        sendTo(ws, {
+          type: "error",
+          message: "Вахтёр сейчас не подключён к голосовому каналу Discord.",
+        });
       }
       return;
     }
@@ -2117,13 +2687,6 @@ export async function startOfficeServer(
             landX = bounceX;
             landY = bounceY;
           }
-        }
-        if (isInDoorwayClearance(curLayout, landX, landY)) {
-          landX = Math.max(
-            curLayout.hallwayRect.x + 24,
-            Math.min(curLayout.hallwayRect.x + curLayout.hallwayRect.w - 24, landX),
-          );
-          landY = curLayout.hallwayRect.y + Math.round(curLayout.hallwayRect.h / 2);
         }
         if (isPointInOffice(curLayout, landX, landY, 10)) {
           hosts.placeFurniture(
@@ -2941,13 +3504,6 @@ export async function startOfficeServer(
       if (!isPointInOffice(currentLayout, msg.x, msg.y, 12)) {
         return;
       }
-      if (isInDoorwayClearance(currentLayout, msg.x, msg.y)) {
-        sendTo(ws, {
-          type: "error",
-          message: "Can't place furniture in a room doorway.",
-        });
-        return;
-      }
       if (!canModifyFurnitureAt(msg.x, msg.y)) {
         const roomAt = currentLayout.rooms.find(
           (r) =>
@@ -3052,6 +3608,7 @@ export async function startOfficeServer(
     if (msg.type === "report_game_result") {
       const item = hosts.getFurnitureById(msg.furnitureId);
       if (!item) return;
+      savedMinigameSnapshots.delete(item.id);
       const actor = office.getAvatar(avatarId);
       const actorName = actor?.name ?? "Guest";
       const prev = highScoreById.get(item.id);
@@ -3070,6 +3627,7 @@ export async function startOfficeServer(
         highScoreById.get(item.id) ?? null,
         now,
       );
+      recordLeaderboardResult(item.kind, actorName, msg.score, msg.won, msg.summary, now);
       broadcast({
         type: "furniture_interaction",
         furnitureId: item.id,
@@ -3089,6 +3647,37 @@ export async function startOfficeServer(
       const actor = office.getAvatar(avatarId);
       const actorName = actor?.name ?? "Guest";
       const now = Date.now();
+      const evType = typeof msg.payload.type === "string" ? msg.payload.type : "";
+      if (evType === "return_lobby" || evType === "end_game" || evType === "match_lobby") {
+        savedMinigameSnapshots.delete(item.id);
+      } else if (evType === "spectate_sync" || evType === "table_snapshot") {
+        if (msg.payload.phase === "playing") {
+          savedMinigameSnapshots.set(item.id, {
+            kind: msg.kind,
+            payload: {
+              ...msg.payload,
+              type: "spectate_sync",
+              senderId: "server-snapshot",
+            },
+            actorId: "server-snapshot",
+            actorName: "T3 Office",
+            updatedAt: now,
+          });
+        }
+      } else if (evType === "spectate_request") {
+        const saved = savedMinigameSnapshots.get(item.id);
+        if (saved && saved.kind === msg.kind) {
+          sendTo(ws, {
+            type: "minigame_event",
+            furnitureId: item.id,
+            kind: saved.kind,
+            actorId: saved.actorId,
+            actorName: saved.actorName,
+            payload: saved.payload,
+            timestamp: now,
+          });
+        }
+      }
       activityTracker.recordMinigameEvent(item, avatarId, actorName, msg.payload, now);
       broadcast({
         type: "minigame_event",
@@ -3132,6 +3721,9 @@ export async function startOfficeServer(
         closed = true;
         clearInterval(standProbeTimer);
         clearInterval(heartbeatTimer);
+        if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
+        if (graffitiSaveTimer) clearTimeout(graffitiSaveTimer);
+        frontendWatcher?.close();
         hosts.stopPolling();
         vakhterSession.dispose();
         if (vakhterBot) {
@@ -3172,6 +3764,17 @@ if (isEntrypoint) {
     .map((id) => id.trim())
     .filter((id) => id.length > 0);
 
+  const azureSpeechKey = process.env.AZURE_SPEECH_KEY?.trim() || "";
+  const azureSpeech: AzureSpeechConfig | null =
+    azureSpeechKey.length > 0
+      ? {
+          key: azureSpeechKey,
+          region: process.env.AZURE_SPEECH_REGION?.trim() || "swedencentral",
+          voice: process.env.AZURE_SPEECH_VOICE?.trim() || "en-US-BrianMultilingualNeural",
+          enableStt: process.env.AZURE_SPEECH_STT === "1",
+        }
+      : null;
+
   void startOfficeServer({
     port,
     demoMode,
@@ -3180,6 +3783,7 @@ if (isEntrypoint) {
     vakhterHostId: process.env.VAKHTER_HOST_ID,
     vakhterAllowedUsers: vakhterAllowedUsers.length > 0 ? vakhterAllowedUsers : undefined,
     vakhterAllowCloudStt: process.env.VAKHTER_ALLOW_CLOUD_STT === "1",
+    azureSpeech,
     tunnelSecret: process.env.T3_OFFICE_TUNNEL_SECRET,
     initialT3Url,
     initialT3Token,
@@ -3189,7 +3793,7 @@ if (isEntrypoint) {
     mcpToken: process.env.T3_OFFICE_MCP_TOKEN?.trim() || undefined,
   }).then((running) => {
     process.stdout.write(
-      `[t3-office] server listening on http://0.0.0.0:${running.port}${demoMode ? " (demo host enabled)" : ""}\n`,
+      `[t3-office] server listening on http://0.0.0.0:${running.port}${demoMode ? " (demo host enabled)" : ""}${azureSpeech ? ` (azure speech: ${azureSpeech.region}, voice=${azureSpeech.voice}, stt=${azureSpeech.enableStt ? "on" : "off"})` : ""}\n`,
     );
   });
 }
