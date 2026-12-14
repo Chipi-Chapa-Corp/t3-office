@@ -3259,8 +3259,22 @@ textarea {
 .drawer-body {
   pointer-events: auto;
   background: transparent;
-  padding: 4px 0 14px 26px;
+  padding: 14px 0 26px 26px;
   gap: 10px;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    #000 14px,
+    #000 calc(100% - 24px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    #000 14px,
+    #000 calc(100% - 24px),
+    transparent 100%
+  );
 }
 
 .drawer-body::-webkit-scrollbar {

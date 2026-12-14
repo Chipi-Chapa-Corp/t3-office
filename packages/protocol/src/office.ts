@@ -331,6 +331,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     selfId: z.string(),
     roomName: z.string(),
     publicOrigin: z.string().nullable().optional(),
+    serverTimeMs: z.number().optional(),
+    weatherSeed: z.number().int().optional(),
     layout: OfficeLayoutSchema,
     avatars: z.array(AvatarStateSchema),
     hosts: z.array(T3HostSummarySchema),
@@ -340,6 +342,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("state_sync"),
+    serverTimeMs: z.number().optional(),
+    weatherSeed: z.number().int().optional(),
     layout: OfficeLayoutSchema,
     avatars: z.array(AvatarStateSchema),
     hosts: z.array(T3HostSummarySchema),

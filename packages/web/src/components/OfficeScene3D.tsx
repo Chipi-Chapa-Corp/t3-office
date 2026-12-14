@@ -89,6 +89,8 @@ export interface OfficeScene3DProps {
   readonly atmosphereMode?: AtmosphereMode;
   readonly rainMode?: RainMode;
   readonly sidebarWidth?: number;
+  readonly serverClockOffsetMs?: number;
+  readonly weatherSeed?: number;
   readonly buildMode: boolean;
   readonly buildTool: FurnitureKind | "delete";
   readonly onPlaceFurniture: (kind: FurnitureKind, x: number, y: number, rotation: number) => void;
@@ -2829,14 +2831,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     let lastShadowEl = Number.NaN;
     let lastShadowUpdateAt = 0;
 
-    const rainSlotHash = (slot: number): number => {
-      let x = (slot ^ 0x45d9f3b) >>> 0;
+    const rainSlotHash = (slot: number, seed: number): number => {
+      let x = (slot ^ Math.imul(seed | 0, 0x9e3779b1) ^ 0x45d9f3b) >>> 0;
       x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
       x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
       return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
     };
-    const isSlotRainy = (slot: number): boolean =>
-      rainSlotHash(slot) < 0.28 && !(rainSlotHash(slot - 1) < 0.28 && rainSlotHash(slot - 2) < 0.28);
+    const isSlotRainy = (slot: number, seed: number): boolean =>
+      rainSlotHash(slot, seed) < 0.28 &&
+      !(rainSlotHash(slot - 1, seed) < 0.28 && rainSlotHash(slot - 2, seed) < 0.28);
 
     const animate = (now: number) => {
       const dt = Math.min((now - prevTime) / 1000, 0.05);
@@ -2848,14 +2851,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         syncCameraViewport();
       }
 
-      const epochSec = Date.now() * 0.001;
+      const epochSec = (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) * 0.001;
+      const wSeed = propsRef.current.weatherSeed ?? 1;
       const mode = propsRef.current.atmosphereMode ?? "auto";
       const rainMode = propsRef.current.rainMode ?? "auto";
       const cyclePhase = ((epochSec % 240) / 240) * Math.PI * 2;
       let targetDay = 0.5 + 0.5 * Math.cos(cyclePhase);
       const duskNorm = Math.max(0, 1 - Math.abs(targetDay - 0.48) / 0.26);
       let targetDusk = duskNorm * duskNorm * (3 - 2 * duskNorm);
-      const cloudWave = Math.sin(epochSec / 55) * 0.5 + 0.5;
+      const cloudWave = Math.sin(epochSec / 55 + (wSeed % 31)) * 0.5 + 0.5;
       let targetCloud = 0.2 + cloudWave * 0.48;
 
       if (mode === "day") {
@@ -2875,14 +2879,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const slotSec = 60;
       const slotIdx = Math.floor(epochSec / slotSec);
       const slotElapsed = epochSec - slotIdx * slotSec;
-      const curRain = isSlotRainy(slotIdx);
-      const prevRain = isSlotRainy(slotIdx - 1);
-      const nextRain = isSlotRainy(slotIdx + 1);
+      const curRain = isSlotRainy(slotIdx, wSeed);
+      const prevRain = isSlotRainy(slotIdx - 1, wSeed);
+      const nextRain = isSlotRainy(slotIdx + 1, wSeed);
       let autoRain = 0;
       if (curRain) {
         const fadeIn = prevRain ? 1 : Math.min(1, slotElapsed / 6);
         const fadeOut = nextRain ? 1 : Math.min(1, (slotSec - slotElapsed) / 6);
-        const intensity = 0.72 + rainSlotHash(slotIdx + 7919) * 0.28;
+        const intensity = 0.72 + rainSlotHash(slotIdx + 7919, wSeed) * 0.28;
         autoRain = Math.min(fadeIn, fadeOut) * intensity;
       }
 

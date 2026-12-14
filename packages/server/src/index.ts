@@ -352,6 +352,8 @@ export async function startOfficeServer(
     });
   }
 
+  const weatherSeed = crypto.randomInt(1, 2_000_000_000);
+
   function syncAll(): void {
     const prevLayout = office.getLayout();
     const layout = office.rebuildLayout();
@@ -363,6 +365,8 @@ export async function startOfficeServer(
     }
     broadcast({
       type: "state_sync",
+      serverTimeMs: Date.now(),
+      weatherSeed,
       layout,
       avatars: office.getAvatars(),
       hosts: hosts.getHostSummaries(),
@@ -753,6 +757,8 @@ export async function startOfficeServer(
         selfId: targetAvatarId,
         roomName,
         publicOrigin,
+        serverTimeMs: Date.now(),
+        weatherSeed,
         layout: office.getLayout(),
         avatars: office.getAvatars(),
         hosts: hosts.getHostSummaries(),

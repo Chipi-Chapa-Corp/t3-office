@@ -239,6 +239,8 @@ export function App() {
   const [activeZoneOccupants, setActiveZoneOccupants] = useState(0);
   const [roomName, setRoomName] = useState("T3 Office");
   const [publicOrigin, setPublicOrigin] = useState<string | null>(null);
+  const [serverClockOffsetMs, setServerClockOffsetMs] = useState(0);
+  const [weatherSeed, setWeatherSeed] = useState(1);
   const [layout, setLayout] = useState<OfficeLayout>(EMPTY_LAYOUT);
   const [layoutKey, setLayoutKey] = useState(() => computeLayoutKey(EMPTY_LAYOUT));
   const [hosts, setHosts] = useState<T3HostSummary[]>([]);
@@ -488,6 +490,12 @@ export function App() {
           setSelfId(msg.selfId);
           setRoomName(msg.roomName);
           setPublicOrigin(msg.publicOrigin ?? null);
+          if (typeof msg.serverTimeMs === "number") {
+            setServerClockOffsetMs(msg.serverTimeMs - Date.now());
+          }
+          if (typeof msg.weatherSeed === "number") {
+            setWeatherSeed(msg.weatherSeed);
+          }
           const nextKey = computeLayoutKey(msg.layout);
           layoutKeyRef.current = nextKey;
           statusKeyRef.current = computeZoneStatusKey(msg.layout);
@@ -503,6 +511,12 @@ export function App() {
           return;
         }
         if (msg.type === "state_sync") {
+          if (typeof msg.serverTimeMs === "number") {
+            setServerClockOffsetMs(msg.serverTimeMs - Date.now());
+          }
+          if (typeof msg.weatherSeed === "number") {
+            setWeatherSeed(msg.weatherSeed);
+          }
           const nextKey = computeLayoutKey(msg.layout);
           const nextStatusKey = computeZoneStatusKey(msg.layout);
           if (nextKey !== layoutKeyRef.current) {
@@ -1407,6 +1421,8 @@ export function App() {
             buildMode={buildMode}
             buildTool={buildTool}
             sidebarWidth={drawerWidth}
+            serverClockOffsetMs={serverClockOffsetMs}
+            weatherSeed={weatherSeed}
             onPlaceFurniture={handlePlaceFurniture}
             onRemoveFurniture={handleRemoveFurniture}
             onInteractFurniture={handleInteractFurniture}
