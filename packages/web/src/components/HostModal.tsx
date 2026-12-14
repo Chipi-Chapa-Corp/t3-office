@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, Trash2, X } from "lucide-react";
+import { Check, Copy, Download, Trash2, X } from "lucide-react";
 import type { T3HostSummary } from "@t3-office/protocol";
 
 export interface HostModalProps {
@@ -56,7 +56,6 @@ export function HostModal({
   }, [onClose]);
 
   const origin = (publicOrigin || window.location.origin).replace(/\/+$/, "");
-  const wsUrl = origin.replace(/^http/i, "ws");
   const isRemoteHost = !/(?:localhost|127\.0\.0\.1)/i.test(origin);
   const trimmedPair = pairingInput.trim();
   const pairingLooksPrivate = (() => {
@@ -74,10 +73,22 @@ export function HostModal({
   const ownerArg = defaultOwner;
   const ownerIdFlag = selfId ? ` --owner-id="${selfId}"` : "";
   const pairArg = trimmedPair || "<PASTE_PAIRING_LINK>";
+  const psParams = new URLSearchParams();
+  psParams.set("pair", pairArg);
+  psParams.set("owner", ownerArg);
+  if (selfId) psParams.set("ownerId", selfId);
   const command =
     platform === "unix"
-      ? `curl -fsSL ${origin}/api/connector.mjs | node - --server=${wsUrl} --pair="${pairArg}" --owner="${ownerArg}"${ownerIdFlag}`
-      : `irm ${origin}/api/connector.mjs | node - --server=${wsUrl} --pair="${pairArg}" --owner="${ownerArg}"${ownerIdFlag}`;
+      ? `curl -fsSL ${origin}/api/link.sh | sh -s -- --pair="${pairArg}" --owner="${ownerArg}"${ownerIdFlag}`
+      : `irm "${origin}/api/link.ps1?${psParams.toString()}" | iex`;
+  const isMac = /mac/i.test(navigator.platform || navigator.userAgent);
+  const binaryFileName =
+    platform === "windows"
+      ? "t3-office-link-windows-amd64.exe"
+      : isMac
+        ? "t3-office-link-darwin-arm64"
+        : "t3-office-link-linux-amd64";
+  const binaryDownloadUrl = `${origin}/api/bin/${binaryFileName}`;
 
   const copyCommand = async () => {
     try {
@@ -133,13 +144,11 @@ export function HostModal({
                 <span className="connect-step-line" />
               </div>
               <div className="connect-step-body">
-                <div className="connect-step-title">Turn on T3 Connect &amp; copy pairing link</div>
+                <div className="connect-step-title">Copy pairing link in T3 Code</div>
                 <div className="connect-crumbs">
                   <span>Settings</span>
                   <span className="connect-crumb-sep">›</span>
                   <span>Sharing &amp; access</span>
-                  <span className="connect-crumb-sep">›</span>
-                  <span>T3 Connect</span>
                   <span className="connect-crumb-sep">›</span>
                   <span>Pair device</span>
                 </div>
@@ -213,15 +222,26 @@ export function HostModal({
                   </div>
                   <div className="cmd-card">
                     <div className="cmd-card-head">
-                      <span className="cmd-card-label">Node 22+ · Zero install</span>
-                      <button
-                        type="button"
-                        className={`cmd-copy-btn ${copied ? "is-copied" : ""}`}
-                        onClick={() => void copyCommand()}
-                      >
-                        {copied ? <Check size={12} /> : <Copy size={12} />}
-                        <span>{copied ? "Copied" : "Copy"}</span>
-                      </button>
+                      <span className="cmd-card-label">Zero dependencies · Ctrl+C to stop</span>
+                      <div className="cmd-card-actions">
+                        <a
+                          className="cmd-copy-btn"
+                          href={binaryDownloadUrl}
+                          download={binaryFileName}
+                          title={`Download ${binaryFileName}`}
+                        >
+                          <Download size={12} />
+                          <span>Binary</span>
+                        </a>
+                        <button
+                          type="button"
+                          className={`cmd-copy-btn ${copied ? "is-copied" : ""}`}
+                          onClick={() => void copyCommand()}
+                        >
+                          {copied ? <Check size={12} /> : <Copy size={12} />}
+                          <span>{copied ? "Copied" : "Copy"}</span>
+                        </button>
+                      </div>
                     </div>
                     <div className="code-block">{command}</div>
                   </div>

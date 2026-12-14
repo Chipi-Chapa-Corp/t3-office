@@ -209,6 +209,116 @@ export async function startOfficeServer(
       return;
     }
 
+    const requestOrigin = (() => {
+      if (publicOrigin) return publicOrigin.replace(/\/+$/, "");
+      const forwardedProto =
+        typeof req.headers["x-forwarded-proto"] === "string"
+          ? req.headers["x-forwarded-proto"].split(",")[0]?.trim()
+          : null;
+      const proto = forwardedProto || "http";
+      return `${proto}://${req.headers.host ?? `127.0.0.1:${options.port}`}`.replace(/\/+$/, "");
+    })();
+
+    if (url.pathname === "/api/link.sh" && req.method === "GET") {
+      const wsOrigin = requestOrigin.replace(/^http/i, "ws");
+      const script = [
+        "#!/bin/sh",
+        "set -eu",
+        `ORIGIN="${requestOrigin}"`,
+        `WS_ORIGIN="${wsOrigin}"`,
+        'OS="$(uname -s | tr "[:upper:]" "[:lower:]")"',
+        'ARCH="$(uname -m)"',
+        'case "$OS" in linux|darwin) ;; *) echo "Unsupported OS: $OS" >&2; exit 1 ;; esac',
+        'case "$ARCH" in x86_64|amd64) ARCH="amd64" ;; arm64|aarch64) ARCH="arm64" ;; *) echo "Unsupported arch: $ARCH" >&2; exit 1 ;; esac',
+        'BIN_NAME="t3-office-link-${OS}-${ARCH}"',
+        'CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}"',
+        'mkdir -p "$CACHE_DIR"',
+        'BIN_PATH="$CACHE_DIR/$BIN_NAME"',
+        'if [ ! -x "$BIN_PATH" ]; then',
+        '  TMP_PATH="${BIN_PATH}.tmp.$$"',
+        '  curl -fsSL "$ORIGIN/api/bin/$BIN_NAME" -o "$TMP_PATH"',
+        '  chmod +x "$TMP_PATH"',
+        '  mv -f "$TMP_PATH" "$BIN_PATH"',
+        "fi",
+        'exec "$BIN_PATH" --server="$WS_ORIGIN" "$@"',
+        "",
+      ].join("\n");
+      res.writeHead(200, {
+        "Content-Type": "text/x-shellscript; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      res.end(script);
+      return;
+    }
+
+    if (url.pathname === "/api/link.ps1" && req.method === "GET") {
+      const wsOrigin = requestOrigin.replace(/^http/i, "ws");
+      const psEscape = (value: string) => value.replace(/'/g, "''");
+      const pairParam = url.searchParams.get("pair") ?? "";
+      const ownerParam = url.searchParams.get("owner") ?? "";
+      const ownerIdParam = url.searchParams.get("ownerId") ?? "";
+      const argParts = [`'--server=${psEscape(wsOrigin)}'`];
+      if (pairParam) argParts.push(`'--pair=${psEscape(pairParam)}'`);
+      if (ownerParam) argParts.push(`'--owner=${psEscape(ownerParam)}'`);
+      if (ownerIdParam) argParts.push(`'--owner-id=${psEscape(ownerIdParam)}'`);
+      const script = [
+        "$ErrorActionPreference = 'Stop'",
+        `$binDir = Join-Path $env:LOCALAPPDATA 't3-office'`,
+        `New-Item -ItemType Directory -Force -Path $binDir | Out-Null`,
+        `$binPath = Join-Path $binDir 't3-office-link-windows-amd64.exe'`,
+        `if (-not (Test-Path $binPath)) {`,
+        `  Invoke-WebRequest -Uri '${psEscape(requestOrigin)}/api/bin/t3-office-link-windows-amd64.exe' -OutFile $binPath`,
+        `}`,
+        `& $binPath ${argParts.join(" ")}`,
+        "",
+      ].join("\r\n");
+      res.writeHead(200, {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      res.end(script);
+      return;
+    }
+
+    const binMatch = /^\/api\/bin\/(t3-office-link-(?:linux|darwin)-(?:amd64|arm64)|t3-office-link-windows-amd64\.exe)$/.exec(
+      url.pathname,
+    );
+    if (binMatch && (req.method === "GET" || req.method === "HEAD")) {
+      const fileName = binMatch[1]!;
+      const candidates = [
+        process.env.T3_OFFICE_BIN_DIR ? path.join(process.env.T3_OFFICE_BIN_DIR, fileName) : null,
+        path.resolve(process.cwd(), "bin", fileName),
+        path.resolve(process.cwd(), "packages/link-go/dist", fileName),
+        path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../link-go/dist", fileName),
+      ].filter((p): p is string => Boolean(p));
+
+      let foundPath: string | null = null;
+      for (const candidate of candidates) {
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+          foundPath = candidate;
+          break;
+        }
+      }
+      if (!foundPath) {
+        res.writeHead(404, { "Content-Type": "text/plain" });
+        res.end("Binary not available for this target");
+        return;
+      }
+      const stat = fs.statSync(foundPath);
+      res.writeHead(200, {
+        "Content-Type": "application/octet-stream",
+        "Content-Length": String(stat.size),
+        "Content-Disposition": `attachment; filename="${fileName}"`,
+        "Cache-Control": "public, max-age=3600",
+      });
+      if (req.method === "HEAD") {
+        res.end();
+        return;
+      }
+      fs.createReadStream(foundPath).pipe(res);
+      return;
+    }
+
     if (url.pathname === "/api/discord/config" || url.pathname === "/api/discord/token") {
       const sendJson = (status: number, body: object) => {
         res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
@@ -920,6 +1030,7 @@ export async function startOfficeServer(
         return;
       }
       hosts.removeHost(msg.hostId);
+      tunnelHub.disconnectHost(msg.hostId, 4000, "Host removed");
       return;
     }
 
