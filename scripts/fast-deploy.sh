@@ -20,11 +20,11 @@ compute_deps_hash() {
 }
 
 wait_healthy() {
-  for _ in $(seq 1 80); do
-    if podman exec t3-office-app curl -fsS http://127.0.0.1:4100/api/health >/dev/null 2>&1; then
+  for _ in $(seq 1 200); do
+    if curl -fsS --max-time 1 http://127.0.0.1:4100/api/health >/dev/null 2>&1; then
       return 0
     fi
-    sleep 0.05
+    sleep 0.02
   done
   return 1
 }
@@ -32,8 +32,9 @@ wait_healthy() {
 if [[ "$MODE" == "--push" || "$MODE" == "--push-frontend" ]]; then
   t_total_start=$(date +%s%3N)
   local_deps_hash=$(compute_deps_hash)
-  remote_deps_hash=$(ssh "$REMOTE_HOST" "cat '$REMOTE_DIR/.deploy-deps.sha256' 2>/dev/null || true")
-  remote_running=$(ssh "$REMOTE_HOST" "podman inspect -f '{{.State.Running}}' t3-office-app 2>/dev/null || echo false")
+  remote_state=$(ssh "$REMOTE_HOST" "printf '%s %s\n' \"\$(cat '$REMOTE_DIR/.deploy-deps.sha256' 2>/dev/null || echo none)\" \"\$(podman inspect -f '{{.State.Running}}' t3-office-app 2>/dev/null || echo false)\"")
+  remote_deps_hash=$(awk '{print $1}' <<<"$remote_state")
+  remote_running=$(awk '{print $2}' <<<"$remote_state")
 
   if [[ "$remote_deps_hash" != "$local_deps_hash" || "$remote_running" != "true" ]]; then
     echo "[fast-deploy] deps/container changed on $REMOTE_HOST; running full cached image build + <1s swap"
@@ -50,47 +51,43 @@ if [[ "$MODE" == "--push" || "$MODE" == "--push-frontend" ]]; then
   t_build_end=$(date +%s%3N)
 
   t_sync_start=$(date +%s%3N)
-  ssh "$REMOTE_HOST" "cd '$REMOTE_DIR' && git pull --ff-only && mkdir -p .live-sync/protocol .live-sync/t3-bridge .live-sync/server .live-sync/web"
   if [[ "$MODE" == "--push-frontend" ]]; then
-    rsync -az --delete packages/web/dist/ "$REMOTE_HOST:$REMOTE_DIR/.live-sync/web/"
-  else
-    rsync -az --delete packages/protocol/dist/ "$REMOTE_HOST:$REMOTE_DIR/.live-sync/protocol/"
-    rsync -az --delete packages/t3-bridge/dist/ "$REMOTE_HOST:$REMOTE_DIR/.live-sync/t3-bridge/"
-    rsync -az --delete packages/server/dist/ "$REMOTE_HOST:$REMOTE_DIR/.live-sync/server/"
-    rsync -az --delete packages/web/dist/ "$REMOTE_HOST:$REMOTE_DIR/.live-sync/web/"
-  fi
-  t_sync_end=$(date +%s%3N)
-
-  t_swap_start=$(date +%s%3N)
-  if [[ "$MODE" == "--push-frontend" ]]; then
-    ssh "$REMOTE_HOST" "cd '$REMOTE_DIR' && podman exec t3-office-app rm -rf /app/packages/web/dist/assets && podman cp .live-sync/web/assets t3-office-app:/app/packages/web/dist/ && podman cp .live-sync/web/index.html t3-office-app:/app/packages/web/dist/index.html && podman cp .live-sync/web/build-manifest.json t3-office-app:/app/packages/web/dist/build-manifest.json && git rev-parse HEAD > .deploy-commit.sha"
-    t_swap_end=$(date +%s%3N)
-    echo "[fast-deploy] push-frontend total_ms=$((t_swap_end - t_total_start)) build_ms=$((t_build_end - t_build_start)) sync_ms=$((t_sync_end - t_sync_start)) swap_ms=$((t_swap_end - t_swap_start)) (0ms backend downtime)"
+    tar -C "$APP_DIR" -cf - \
+      packages/web/dist/assets \
+      packages/web/dist/index.html \
+      packages/web/dist/build-manifest.json \
+      | ssh "$REMOTE_HOST" "cd '$REMOTE_DIR' && git pull --ff-only -q && podman exec -i t3-office-app sh -lc 'rm -rf /app/packages/web/dist/assets && tar -C /app -xf -' && git rev-parse HEAD > .deploy-commit.sha"
+    t_sync_end=$(date +%s%3N)
+    echo "[fast-deploy] push-frontend total_ms=$((t_sync_end - t_total_start)) build_ms=$((t_build_end - t_build_start)) sync_and_swap_ms=$((t_sync_end - t_sync_start)) (0ms backend downtime)"
     exit 0
   fi
 
-  ssh "$REMOTE_HOST" bash -s <<'REMOTE_EOF'
-set -euo pipefail
+  tar -C "$APP_DIR" -cf - \
+    packages/protocol/dist \
+    packages/t3-bridge/dist \
+    packages/server/dist \
+    packages/web/dist/assets \
+    packages/web/dist/index.html \
+    packages/web/dist/build-manifest.json \
+    | ssh "$REMOTE_HOST" 'set -euo pipefail
 cd /home/kitkat/apps/t3-office
-podman cp .live-sync/protocol/. t3-office-app:/app/packages/protocol/dist/
-podman cp .live-sync/t3-bridge/. t3-office-app:/app/packages/t3-bridge/dist/
-podman cp .live-sync/server/. t3-office-app:/app/packages/server/dist/
-podman exec t3-office-app rm -rf /app/packages/web/dist/assets
-podman cp .live-sync/web/. t3-office-app:/app/packages/web/dist/
+podman exec -i t3-office-app sh -lc "rm -rf /app/packages/web/dist/assets && tar -C /app -xf -"
+git pull --ff-only -q &
+pid_git=$!
 t0=$(date +%s%3N)
 podman restart -t 1 t3-office-app >/dev/null
-for _ in $(seq 1 80); do
-  if podman exec t3-office-app curl -fsS http://127.0.0.1:4100/api/health >/dev/null 2>&1; then
+for _ in $(seq 1 200); do
+  if curl -fsS --max-time 1 http://127.0.0.1:4100/api/health >/dev/null 2>&1; then
     break
   fi
-  sleep 0.05
+  sleep 0.02
 done
 t1=$(date +%s%3N)
+wait "$pid_git"
 git rev-parse HEAD > .deploy-commit.sha
-echo "remote_restart_downtime_ms=$((t1 - t0))"
-REMOTE_EOF
-  t_swap_end=$(date +%s%3N)
-  echo "[fast-deploy] push-full total_ms=$((t_swap_end - t_total_start)) build_ms=$((t_build_end - t_build_start)) sync_ms=$((t_sync_end - t_sync_start)) swap_ms=$((t_swap_end - t_swap_start))"
+echo "remote_restart_downtime_ms=$((t1 - t0))"'
+  t_sync_end=$(date +%s%3N)
+  echo "[fast-deploy] push-full total_ms=$((t_sync_end - t_total_start)) build_ms=$((t_build_end - t_build_start)) sync_and_swap_ms=$((t_sync_end - t_sync_start))"
   exit 0
 fi
 

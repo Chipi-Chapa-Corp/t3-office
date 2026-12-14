@@ -1301,10 +1301,17 @@ export async function startOfficeServer(
     },
   });
 
-  await hosts.refreshAll();
-  provisionOfficeMcpAllHosts();
+  if (options.port === 0 || options.demoMode) {
+    await hosts.refreshAll();
+    provisionOfficeMcpAllHosts();
+    void probeVisibleThreadStands();
+  } else {
+    void hosts.refreshAll().then(() => {
+      provisionOfficeMcpAllHosts();
+      void probeVisibleThreadStands();
+    });
+  }
   hosts.startPolling(4000);
-  void probeVisibleThreadStands();
   const standProbeTimer = setInterval(() => {
     void probeVisibleThreadStands();
   }, 12_000);
