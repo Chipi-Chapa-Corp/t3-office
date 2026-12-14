@@ -17,6 +17,7 @@ import {
   type UploadAttachmentInput,
 } from "@t3-office/protocol";
 import type { T3HostAdapter } from "./adapter.ts";
+import { DeviceHubError, type DeviceActionResult } from "./deviceHubClient.ts";
 import type { T3HttpResponse } from "./transport.ts";
 import type { ActiveVoiceStream, LiveVoiceCallbacks } from "./voiceClient.ts";
 
@@ -545,6 +546,21 @@ export class DemoT3HostAdapter implements T3HostAdapter {
 
   async resolveAssetUrl(): Promise<string> {
     return "/demo/chart.svg";
+  }
+
+  async openDeviceMjpegStream(): Promise<Response> {
+    throw new DeviceHubError("Live device video requires a connected T3 Code host.", 501);
+  }
+
+  async captureDeviceScreenshot(): Promise<{ readonly bytes: Uint8Array; readonly contentType: string }> {
+    return {
+      bytes: new TextEncoder().encode(DEMO_SVG_PREVIEW),
+      contentType: "image/svg+xml",
+    };
+  }
+
+  async sendDeviceAction(): Promise<DeviceActionResult> {
+    return { ok: true };
   }
 
   async proxyAsset(assetPath: string): Promise<T3HttpResponse> {

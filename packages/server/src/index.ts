@@ -18,6 +18,9 @@ import {
   type T3ThreadSummary,
 } from "@t3-office/protocol";
 import {
+  DeviceControlActionSchema,
+  DeviceHubError,
+  DevicePlatformSchema,
   exchangeMcpOAuthCode,
   isPrivateOrLocalHostname,
   parsePairingLink,
@@ -521,44 +524,101 @@ export async function startOfficeServer(
         };
       });
 
-      if (m.role === "user" && rewrittenAttachments.length === 0 && recorded.length > 0) {
+      if (m.role === "user" && rewrittenAttachments.length === 0) {
         const msgText = m.text.trim();
+        const stripAttr = (value: string) => value.replace(/^\[[^\]]+\]:\s*/, "").trim();
+        const msgCore = stripAttr(msgText);
         const msgTimeMs = Date.parse(m.createdAt);
         const hasValidTime = Number.isFinite(msgTimeMs);
-        let bestIdx = -1;
-        let bestExact = false;
-        let bestDelta = Number.POSITIVE_INFINITY;
 
-        for (let i = 0; i < recorded.length; i += 1) {
-          if (usedRecordIndices.has(i)) continue;
-          const rec = recorded[i]!;
-          const recText = rec.text.trim();
-          const delta = hasValidTime ? Math.abs(msgTimeMs - rec.sentAt) : 0;
-          if (hasValidTime && delta > ATTACHMENT_MATCH_WINDOW_MS) continue;
-          const isExact = msgText === recText;
-          const isPrefix =
-            !isExact &&
-            recText.length > 0 &&
-            msgText.length > 0 &&
-            (msgText.startsWith(recText) || recText.startsWith(msgText));
-          if (!isExact && !isPrefix) continue;
-          if (
-            bestIdx === -1 ||
-            (isExact && !bestExact) ||
-            (isExact === bestExact && delta < bestDelta)
-          ) {
-            bestIdx = i;
-            bestExact = isExact;
-            bestDelta = delta;
+        const findBestMatch = (
+          list: readonly RecordedUserAttachment[],
+          usedSet: Set<number> | null,
+        ): number => {
+          let bestIdx = -1;
+          let bestExact = false;
+          let bestDelta = Number.POSITIVE_INFINITY;
+
+          for (let i = 0; i < list.length; i += 1) {
+            if (usedSet?.has(i)) continue;
+            const rec = list[i]!;
+            const recText = rec.text.trim();
+            const recCore = stripAttr(recText);
+            const delta = hasValidTime ? Math.abs(msgTimeMs - rec.sentAt) : 0;
+            if (hasValidTime && delta > ATTACHMENT_MATCH_WINDOW_MS) continue;
+            const isExact =
+              msgText === recText ||
+              (msgCore.length > 0 && recCore.length > 0 && msgCore === recCore);
+            const isPrefix =
+              !isExact &&
+              recText.length > 0 &&
+              msgText.length > 0 &&
+              (msgText.startsWith(recText) ||
+                recText.startsWith(msgText) ||
+                (msgCore.length >= 12 &&
+                  recCore.length >= 12 &&
+                  (msgCore.startsWith(recCore) || recCore.startsWith(msgCore))));
+            if (!isExact && !isPrefix) continue;
+            if (
+              bestIdx === -1 ||
+              (isExact && !bestExact) ||
+              (isExact === bestExact && delta < bestDelta)
+            ) {
+              bestIdx = i;
+              bestExact = isExact;
+              bestDelta = delta;
+            }
+          }
+          return bestIdx;
+        };
+
+        if (recorded.length > 0) {
+          const bestIdx = findBestMatch(recorded, usedRecordIndices);
+          if (bestIdx !== -1) {
+            usedRecordIndices.add(bestIdx);
+            return {
+              ...m,
+              attachments: recorded[bestIdx]!.attachments,
+            };
           }
         }
 
-        if (bestIdx !== -1) {
-          usedRecordIndices.add(bestIdx);
-          return {
-            ...m,
-            attachments: recorded[bestIdx]!.attachments,
-          };
+        if (m.senderThreadId) {
+          const senderRecorded = recordedAttachmentsByThread.get(`${hostId}:${m.senderThreadId}`);
+          if (senderRecorded && senderRecorded.length > 0) {
+            const bestIdx = findBestMatch(senderRecorded, null);
+            if (bestIdx !== -1) {
+              return {
+                ...m,
+                attachments: senderRecorded[bestIdx]!.attachments,
+              };
+            }
+          }
+        }
+
+        if (msgCore.length > 0) {
+          const hostPrefix = `${hostId}:`;
+          let crossMatch: RecordedUserAttachment | null = null;
+          let crossDelta = Number.POSITIVE_INFINITY;
+          for (const [key, list] of recordedAttachmentsByThread.entries()) {
+            if (!key.startsWith(hostPrefix) || key === `${hostId}:${threadId}`) continue;
+            for (const rec of list) {
+              const recCore = stripAttr(rec.text.trim());
+              if (recCore.length === 0 || recCore !== msgCore) continue;
+              const delta = hasValidTime ? Math.abs(msgTimeMs - rec.sentAt) : 0;
+              if (hasValidTime && delta > ATTACHMENT_MATCH_WINDOW_MS) continue;
+              if (delta < crossDelta) {
+                crossDelta = delta;
+                crossMatch = rec;
+              }
+            }
+          }
+          if (crossMatch) {
+            return {
+              ...m,
+              attachments: crossMatch.attachments,
+            };
+          }
         }
       }
 
@@ -751,6 +811,171 @@ export async function startOfficeServer(
           avatars: office.getAvatars().length,
         }),
       );
+      return;
+    }
+
+    const deviceStreamMatch = /^\/api\/hosts\/([^/]+)\/device-stream$/.exec(url.pathname);
+    if (deviceStreamMatch && req.method === "GET") {
+      const hostId = decodeURIComponent(deviceStreamMatch[1]!);
+      const adapter = hosts.getAdapter(hostId);
+      if (!adapter) {
+        res.writeHead(404, { "Content-Type": "text/plain" });
+        res.end("Host not found");
+        return;
+      }
+      const deviceId = url.searchParams.get("deviceId")?.trim() ?? "";
+      const platformParsed = DevicePlatformSchema.safeParse(url.searchParams.get("platform"));
+      const hostDeviceId = url.searchParams.get("hostDeviceId")?.trim() || undefined;
+      if (!deviceId || !platformParsed.success) {
+        res.writeHead(400, { "Content-Type": "text/plain" });
+        res.end("Missing deviceId or platform");
+        return;
+      }
+      const abortController = new AbortController();
+      const onClose = () => abortController.abort();
+      req.on("close", onClose);
+      try {
+        const upstream = await adapter.openDeviceMjpegStream({
+          deviceId,
+          platform: platformParsed.data,
+          hostId: hostDeviceId,
+          signal: abortController.signal,
+        });
+        const contentType =
+          upstream.headers.get("content-type") ?? "multipart/x-mixed-replace; boundary=frame";
+        res.writeHead(200, {
+          "Content-Type": contentType,
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+          Connection: "keep-alive",
+          "X-Accel-Buffering": "no",
+        });
+        if (!upstream.body) {
+          res.end();
+          return;
+        }
+        const reader = upstream.body.getReader();
+        while (!abortController.signal.aborted) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.byteLength > 0 && !res.writableEnded) {
+            res.write(Buffer.from(value));
+          }
+        }
+        if (!res.writableEnded) {
+          res.end();
+        }
+      } catch (err) {
+        if (!res.headersSent) {
+          const status = err instanceof DeviceHubError ? err.status : 502;
+          res.writeHead(status, { "Content-Type": "text/plain" });
+          res.end(err instanceof Error ? err.message : "Device stream error");
+        } else if (!res.writableEnded) {
+          res.end();
+        }
+      } finally {
+        req.off("close", onClose);
+      }
+      return;
+    }
+
+    const deviceScreenshotMatch = /^\/api\/hosts\/([^/]+)\/device-screenshot$/.exec(url.pathname);
+    if (deviceScreenshotMatch && req.method === "GET") {
+      const hostId = decodeURIComponent(deviceScreenshotMatch[1]!);
+      const adapter = hosts.getAdapter(hostId);
+      if (!adapter) {
+        res.writeHead(404, { "Content-Type": "text/plain" });
+        res.end("Host not found");
+        return;
+      }
+      const deviceId = url.searchParams.get("deviceId")?.trim() ?? "";
+      const platformParsed = DevicePlatformSchema.safeParse(url.searchParams.get("platform"));
+      const hostDeviceId = url.searchParams.get("hostDeviceId")?.trim() || undefined;
+      if (!deviceId || !platformParsed.success) {
+        res.writeHead(400, { "Content-Type": "text/plain" });
+        res.end("Missing deviceId or platform");
+        return;
+      }
+      try {
+        const snap = await adapter.captureDeviceScreenshot({
+          deviceId,
+          platform: platformParsed.data,
+          hostId: hostDeviceId,
+        });
+        res.writeHead(200, {
+          "Content-Type": snap.contentType,
+          "Cache-Control": "no-store",
+          "Content-Length": String(snap.bytes.byteLength),
+        });
+        res.end(Buffer.from(snap.bytes));
+      } catch (err) {
+        const status = err instanceof DeviceHubError ? err.status : 502;
+        res.writeHead(status, { "Content-Type": "text/plain" });
+        res.end(err instanceof Error ? err.message : "Device screenshot error");
+      }
+      return;
+    }
+
+    const deviceActionMatch = /^\/api\/hosts\/([^/]+)\/device-action$/.exec(url.pathname);
+    if (deviceActionMatch && req.method === "POST") {
+      const hostId = decodeURIComponent(deviceActionMatch[1]!);
+      const adapter = hosts.getAdapter(hostId);
+      if (!adapter) {
+        res.writeHead(404, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: false, detail: "Host not found" }));
+        return;
+      }
+      let rawBody = "";
+      try {
+        rawBody = await new Promise<string>((resolve, reject) => {
+          const chunks: Buffer[] = [];
+          let total = 0;
+          req.on("data", (chunk: Buffer) => {
+            total += chunk.length;
+            if (total > 64 * 1024) {
+              reject(new Error("Payload too large"));
+              return;
+            }
+            chunks.push(chunk);
+          });
+          req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+          req.on("error", reject);
+        });
+        const parsedBody = JSON.parse(rawBody) as {
+          readonly deviceId?: unknown;
+          readonly platform?: unknown;
+          readonly hostDeviceId?: unknown;
+          readonly action?: unknown;
+        };
+        const deviceId = typeof parsedBody.deviceId === "string" ? parsedBody.deviceId.trim() : "";
+        const platformParsed = DevicePlatformSchema.safeParse(parsedBody.platform);
+        const actionParsed = DeviceControlActionSchema.safeParse(parsedBody.action);
+        const hostDeviceId =
+          typeof parsedBody.hostDeviceId === "string" && parsedBody.hostDeviceId.trim().length > 0
+            ? parsedBody.hostDeviceId.trim()
+            : undefined;
+        if (!deviceId || !platformParsed.success || !actionParsed.success) {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: false, detail: "Invalid device action request" }));
+          return;
+        }
+        const result = await adapter.sendDeviceAction({
+          deviceId,
+          platform: platformParsed.data,
+          hostId: hostDeviceId,
+          action: actionParsed.data,
+        });
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(result));
+      } catch (err) {
+        const status = err instanceof DeviceHubError ? err.status : 502;
+        res.writeHead(status, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            ok: false,
+            detail: err instanceof Error ? err.message : "Device action error",
+          }),
+        );
+      }
       return;
     }
 

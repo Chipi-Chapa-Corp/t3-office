@@ -576,6 +576,9 @@ export class OfficeSoundEngine {
     if (document.hidden && ctx.state === "running") {
       void ctx.suspend();
     } else if (!document.hidden && !this.#muted && ctx.state === "running") {
+      if (this.#vinylPlaying) {
+        this.#ensureVinylSource();
+      }
       if (this.#rainIntensity > 0.01) {
         this.#applyActiveRain(this.#rainIntensity, this.#rainIndoorFactor);
       }
@@ -3222,6 +3225,22 @@ export class OfficeSoundEngine {
         reverb: true,
         target: chipBus,
       });
+    }
+  }
+
+  syncVinylState(playing: boolean): void {
+    if (!playing) {
+      if (!this.#vinylPlaying && !this.#vinylSource) return;
+      this.#vinylPlaying = false;
+      this.#vinylBarIndex = 0;
+      this.#vinylNextBarTime = 0;
+      this.#stopVinylSourceImmediately();
+      return;
+    }
+    this.#vinylPlaying = true;
+    if (!this.#activeContext()) return;
+    if (!this.#vinylSource) {
+      this.#ensureVinylSource(0.08);
     }
   }
 

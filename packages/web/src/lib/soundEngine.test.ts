@@ -3107,5 +3107,21 @@ describe("OfficeSoundEngine", () => {
 
       engine.dispose();
     });
+
+    it("syncs server vinyl state before unlock and starts playing automatically once unlocked", () => {
+      const engine = new OfficeSoundEngine();
+      engine.syncVinylState(true);
+      engine.unlock();
+      const ctx = getUnlockedContext();
+      const vinylGain = getVinylGain(ctx);
+
+      expect(vinylGain.gain.value).toBeGreaterThan(0);
+      expect(ctx.oscillators.length).toBeGreaterThan(0);
+
+      engine.syncVinylState(false);
+      expect(vinylGain.gain.value).toBe(0);
+
+      engine.dispose();
+    });
   });
 });

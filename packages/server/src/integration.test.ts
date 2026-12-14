@@ -1196,6 +1196,28 @@ describe("t3-office end-to-end integration", () => {
       configuredModel = modelSelection.model;
     };
     adapter.readThread = async (threadId) => {
+      if (threadId === "attach-forwarded") {
+        return {
+          messages: sentTexts.map((entry, idx) => ({
+            id: `u-fwd-${idx}`,
+            role: "user" as const,
+            author: null,
+            text: entry.text,
+            createdAt: entry.createdAt,
+            attachments: [],
+            toolName: null,
+            status: null,
+            senderThreadId: "attach-main",
+          })),
+          subagents: [],
+          activity: [],
+          browserTabs: [],
+          devices: [],
+          standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
+          threadStatus: "idle",
+          threadConfig: null,
+        };
+      }
       const base = await origRead(threadId);
       return {
         ...base,
@@ -1249,6 +1271,15 @@ describe("t3-office end-to-end integration", () => {
     expect(attRes.headers.get("content-type")).toBe("image/png");
     expect(attRes.headers.get("cache-control")).toBe("public, max-age=86400");
     expect(Buffer.from(await attRes.arrayBuffer()).equals(pngBytes)).toBe(true);
+
+    alice.send({
+      type: "request_thread_messages",
+      hostId,
+      threadId: "attach-forwarded",
+    });
+    const forwarded = await alice.waitFor("thread_messages", (m) => m.threadId === "attach-forwarded");
+    expect(forwarded.messages[0]?.attachments).toHaveLength(1);
+    expect(forwarded.messages[0]?.attachments[0]?.url).toBe(attUrl);
 
     alice.send({
       type: "configure_thread",

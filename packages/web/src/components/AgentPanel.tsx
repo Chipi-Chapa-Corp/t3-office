@@ -540,14 +540,20 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
     });
   }, []);
 
-  const liveMedia = useMemo(
-    () => activity.filter((a) => a.kind === "media" && a.detail && !failedMediaIds.has(a.id)),
-    [activity, failedMediaIds],
+  const rawMediaActivity = useMemo(
+    () => activity.filter((a) => a.kind === "media" && a.detail),
+    [activity],
   );
+  const liveMedia = useMemo(
+    () => rawMediaActivity.filter((a) => !failedMediaIds.has(a.id)),
+    [rawMediaActivity, failedMediaIds],
+  );
+  const allTurnMediaFailed = rawMediaActivity.length > 0 && liveMedia.length === 0;
   const workItems = useMemo(() => activity.filter((a) => a.kind !== "media"), [activity]);
 
-  const { segmentsAfterIndex, tailWorkItems } = useMemo(() => {
+  const { segmentsAfterIndex, mediaAfterIndex, tailWorkItems, tailMedia } = useMemo(() => {
     const segMap = new Map<number, T3ActivityItem[]>();
+    const mediaMap = new Map<number, T3ActivityItem[]>();
     for (let i = 0; i < visibleMessages.length - 1; i += 1) {
       const posA = visibleMessages[i]!.position;
       const posB = visibleMessages[i + 1]!.position;
@@ -558,6 +564,12 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
       if (between.length > 0) {
         segMap.set(i, between);
       }
+      const betweenMedia = liveMedia.filter(
+        (item) => item.position !== undefined && item.position > posA && item.position < posB,
+      );
+      if (betweenMedia.length > 0) {
+        mediaMap.set(i, betweenMedia);
+      }
     }
     const lastVisible = visibleMessages[visibleMessages.length - 1] ?? null;
     const lastPos = lastVisible?.position;
@@ -565,8 +577,25 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
       lastPos !== undefined
         ? workItems.filter((item) => item.position === undefined || item.position > lastPos)
         : workItems;
-    return { segmentsAfterIndex: segMap, tailWorkItems: tail };
-  }, [visibleMessages, workItems]);
+    const placedMediaIds = new Set<string>();
+    for (const list of mediaMap.values()) {
+      for (const item of list) placedMediaIds.add(item.id);
+    }
+    const remainingMedia =
+      lastPos !== undefined
+        ? liveMedia.filter(
+            (item) =>
+              !placedMediaIds.has(item.id) &&
+              (item.position === undefined || item.position >= lastPos),
+          )
+        : liveMedia;
+    return {
+      segmentsAfterIndex: segMap,
+      mediaAfterIndex: mediaMap,
+      tailWorkItems: tail,
+      tailMedia: remainingMedia,
+    };
+  }, [visibleMessages, workItems, liveMedia]);
 
   const lastVisibleMessage = visibleMessages[visibleMessages.length - 1] ?? null;
   const latestReasoning = [...tailWorkItems].reverse().find((a) => a.kind === "reasoning") ?? null;
@@ -678,6 +707,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
             )}
             {visibleMessages.map((msg, idx) => {
               const gapItems = segmentsAfterIndex.get(idx);
+              const gapMedia = mediaAfterIndex.get(idx);
               const segKey = `seg:${msg.id}`;
               return (
                 <Fragment key={msg.id}>
@@ -696,6 +726,24 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
                       onToggle={() => toggleSegment(segKey)}
                     />
                   )}
+                  {gapMedia && gapMedia.length > 0 && (
+                    <div className="bubble-wrap">
+                      <MediaGalleryGrid
+                        items={gapMedia.map((item) => {
+                          const src = item.detail!;
+                          return {
+                            id: item.id,
+                            kind: detectMediaKind(src),
+                            url: resolveMediaSrc(src, activeZone.hostId, activeZone.targetThreadId),
+                            name: item.title,
+                          };
+                        })}
+                        standalone
+                        onOpenLightbox={handleOpenLightbox}
+                        onErrorItem={markMediaFailed}
+                      />
+                    </div>
+                  )}
                 </Fragment>
               );
             })}
@@ -709,10 +757,10 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
           </>
         )}
 
-        {liveMedia.length > 0 && (
+        {tailMedia.length > 0 && (
           <div className="bubble-wrap">
             <MediaGalleryGrid
-              items={liveMedia.map((item) => {
+              items={tailMedia.map((item) => {
                 const src = item.detail!;
                 return {
                   id: item.id,
@@ -725,6 +773,16 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
               onOpenLightbox={handleOpenLightbox}
               onErrorItem={markMediaFailed}
             />
+          </div>
+        )}
+
+        {allTurnMediaFailed && (
+          <div className="bubble-wrap">
+            <div className="work-segment-pill" style={{ cursor: "default", opacity: 0.78 }}>
+              <span>
+                {rawMediaActivity.length} turn {rawMediaActivity.length === 1 ? "image" : "images"} — connect via T3 pairing link to view
+              </span>
+            </div>
           </div>
         )}
 

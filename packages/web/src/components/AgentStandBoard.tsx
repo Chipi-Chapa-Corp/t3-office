@@ -1,17 +1,30 @@
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
   ArrowUpRight,
+  Camera,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Film,
   Globe,
+  Home,
   Images,
+  Link,
+  Loader2,
   Maximize2,
+  Moon,
+  MoreHorizontal,
   Music,
+  Power,
   RefreshCw,
+  RotateCcw,
+  Send,
   Smartphone,
+  Square,
+  Sun,
+  Type,
   X,
 } from "lucide-react";
 import type {
@@ -52,7 +65,51 @@ export interface AgentStandBoardProps {
   readonly onRefresh?: () => void;
 }
 
+type DeviceStreamState = "connecting" | "streaming" | "unauthorized" | "error";
+type DevicePopoverKind = "none" | "switcher" | "type" | "more" | "url";
+type DeviceOrientationValue = "portrait" | "landscape_left";
+type DeviceAppearanceValue = "dark" | "light";
+
+type DeviceActionPayload =
+  | { readonly type: "home" }
+  | { readonly type: "back" }
+  | { readonly type: "recents" }
+  | { readonly type: "rotate"; readonly orientation: DeviceOrientationValue }
+  | { readonly type: "setAppearance"; readonly value: DeviceAppearanceValue }
+  | { readonly type: "typeText"; readonly text: string }
+  | { readonly type: "openUrl"; readonly url: string }
+  | { readonly type: "tap"; readonly x: number; readonly y: number }
+  | {
+      readonly type: "swipe";
+      readonly x1: number;
+      readonly y1: number;
+      readonly x2: number;
+      readonly y2: number;
+      readonly durationMs: number;
+    }
+  | { readonly type: "shutdown" };
+
+interface PointerTrack {
+  readonly pointerId: number;
+  readonly startX: number;
+  readonly startY: number;
+  readonly startNormX: number;
+  readonly startNormY: number;
+  readonly startedAt: number;
+}
+
+interface TouchRipple {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+}
+
 const MARKDOWN_MEDIA_RE = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
+const PAIRING_REQUIRED_MESSAGE =
+  "Pair via Settings › Sharing & access › Authorized clients › Create link for live video & touch";
+const DEVICE_RAIL_INSET_PX = 84;
+const DEVICE_STAGE_PAD_PX = 36;
+const DOWNLOAD_URL_LIFETIME_MS = 60_000;
 
 const KIND_LABELS: Record<AgentStandKind, string> = {
   media: "Media",
@@ -78,17 +135,37 @@ function formatPlatformLabel(platform: T3DeviceSession["platform"]): string {
   return "Device";
 }
 
-function formatDeviceStatus(status: T3DeviceSession["status"]): string {
-  if (status === "booted") return "Booted";
-  if (status === "open") return "Open";
-  if (status === "offline") return "Offline";
-  return "Idle";
+function resolveStreamPlatform(platform: T3DeviceSession["platform"]): "ios" | "android" {
+  return platform === "ios" ? "ios" : "android";
 }
 
-function formatUpdatedTime(iso: string): string {
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return iso;
-  return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+function formatDeviceMetadata(device: T3DeviceSession): string {
+  const hostLabel = device.hostLabel?.trim() || "This machine";
+  const osLabel = device.osVersion?.trim() || formatPlatformLabel(device.platform);
+  return `${hostLabel} · ${osLabel}`;
+}
+
+function clampUnit(value: number): number {
+  if (!Number.isFinite(value)) return 0.5;
+  return Math.min(1, Math.max(0, value));
+}
+
+function fitDeviceStageFrame(
+  aspect: number,
+  containerWidth: number,
+  containerHeight: number,
+  framed: boolean,
+): { readonly width: number; readonly height: number } {
+  const safeAspect = Number.isFinite(aspect) && aspect > 0.15 && aspect < 6 ? aspect : 9 / 19.5;
+  const bezelPad = framed ? 24 : 0;
+  const availW = Math.max(180, containerWidth - DEVICE_RAIL_INSET_PX - DEVICE_STAGE_PAD_PX - bezelPad);
+  const availH = Math.max(180, containerHeight - DEVICE_STAGE_PAD_PX - bezelPad);
+  if (availW / availH > safeAspect) {
+    const height = Math.floor(availH);
+    return { width: Math.max(120, Math.floor(height * safeAspect)), height };
+  }
+  const width = Math.floor(availW);
+  return { width, height: Math.max(120, Math.floor(width / safeAspect)) };
 }
 
 export function collectAgentMediaItems(
@@ -184,7 +261,31 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
   const [focusedMediaId, setFocusedMediaId] = useState<string | null>(null);
   const [focusedTabId, setFocusedTabId] = useState<string | null>(null);
   const [browserViewMode, setBrowserViewMode] = useState<"snapshot" | "live">("snapshot");
-  const [focusedDeviceId, setFocusedDeviceId] = useState<string | null>(null);
+
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
+  const [streamGen, setStreamGen] = useState(1);
+  const [streamState, setStreamState] = useState<DeviceStreamState>("connecting");
+  const [streamErrorText, setStreamErrorText] = useState<string | null>(null);
+  const [frameAspect, setFrameAspect] = useState<number | null>(null);
+  const [stageSize, setStageSize] = useState({ width: 960, height: 680 });
+  const [framed, setFramed] = useState(false);
+  const [orientation, setOrientation] = useState<DeviceOrientationValue>("portrait");
+  const [appearance, setAppearance] = useState<DeviceAppearanceValue>("dark");
+  const [openPopover, setOpenPopover] = useState<DevicePopoverKind>("none");
+  const [typeInput, setTypeInput] = useState("");
+  const [urlInput, setUrlInput] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
+  const [screenshotBusy, setScreenshotBusy] = useState(false);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [touchRipple, setTouchRipple] = useState<TouchRipple | null>(null);
+
+  const stageElRef = useRef<HTMLDivElement | null>(null);
+  const streamImgRef = useRef<HTMLImageElement | null>(null);
+  const pointerTrackRef = useRef<PointerTrack | null>(null);
+  const typeInputRef = useRef<HTMLInputElement | null>(null);
+  const urlInputRef = useRef<HTMLInputElement | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rippleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const allMedia = useMemo(
     () => collectAgentMediaItems(messages, activity, hostId, threadId),
@@ -213,21 +314,123 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
     [browserTabs, focusedTabId],
   );
 
-  const focusedDevice = useMemo(
-    () => (focusedDeviceId ? devices.find((dev) => dev.id === focusedDeviceId) ?? null : null),
-    [devices, focusedDeviceId],
-  );
+  const activeDevice = useMemo(() => {
+    if (devices.length === 0) return null;
+    if (selectedDeviceId) {
+      const found = devices.find((dev) => dev.id === selectedDeviceId);
+      if (found) return found;
+    }
+    return (
+      devices.find((dev) => dev.status === "booted" || dev.status === "open") ?? devices[0] ?? null
+    );
+  }, [devices, selectedDeviceId]);
+
+  const activeStreamPlatform: "ios" | "android" = activeDevice
+    ? resolveStreamPlatform(activeDevice.platform)
+    : "android";
+
+  const activeDeviceHostId = activeDevice?.hostId?.trim() || "local";
+
+  const streamUrl = useMemo(() => {
+    if (!open || activeKind !== "device" || !activeDevice || !hostId) return null;
+    const qs = new URLSearchParams({
+      deviceId: activeDevice.id,
+      platform: activeStreamPlatform,
+      hostDeviceId: activeDeviceHostId,
+      gen: String(streamGen),
+    });
+    return withBasePath(
+      `/api/hosts/${encodeURIComponent(hostId)}/device-stream?${qs.toString()}`,
+    );
+  }, [open, activeKind, activeDevice, hostId, activeStreamPlatform, activeDeviceHostId, streamGen]);
+
+  const showActionNotice = useCallback((message: string, persistent = false) => {
+    if (noticeTimerRef.current !== null) {
+      clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
+    setActionNotice(message);
+    if (!persistent) {
+      noticeTimerRef.current = setTimeout(() => {
+        noticeTimerRef.current = null;
+        setActionNotice(null);
+      }, 4200);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) clearTimeout(noticeTimerRef.current);
+      if (rippleTimerRef.current !== null) clearTimeout(rippleTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     setFocusedMediaId(null);
     setFocusedTabId(null);
-    setFocusedDeviceId(null);
+    setOpenPopover("none");
+    setActionNotice(null);
   }, [activeKind, threadId, open]);
 
   useEffect(() => {
     if (!focusedTab) return;
     setBrowserViewMode(focusedTab.screenshotUrl ? "snapshot" : "live");
   }, [focusedTab?.id, focusedTab?.screenshotUrl]);
+
+  useEffect(() => {
+    if (!open || activeKind !== "device" || !activeDevice) return;
+    setStreamState("connecting");
+    setStreamErrorText(null);
+    setFrameAspect(null);
+    setOpenPopover("none");
+  }, [open, activeKind, activeDevice?.id, activeDeviceHostId, streamGen]);
+
+  useEffect(() => {
+    if (!open || activeKind !== "device" || !streamUrl || streamState !== "connecting") return;
+    let active = true;
+    const check = () => {
+      if (!active) return;
+      const img = streamImgRef.current;
+      if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        setFrameAspect(img.naturalWidth / img.naturalHeight);
+        setStreamState("streaming");
+      }
+    };
+    const interval = setInterval(check, 200);
+    check();
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [open, activeKind, streamUrl, streamState]);
+
+  useEffect(() => {
+    if (!open || activeKind !== "device") return;
+    const el = stageElRef.current;
+    if (!el) return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setStageSize((prev) =>
+          Math.abs(prev.width - rect.width) < 1 && Math.abs(prev.height - rect.height) < 1
+            ? prev
+            : { width: rect.width, height: rect.height },
+        );
+      }
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [open, activeKind, activeDevice?.id]);
+
+  useEffect(() => {
+    if (openPopover === "type") {
+      typeInputRef.current?.focus();
+    } else if (openPopover === "url") {
+      urlInputRef.current?.focus();
+    }
+  }, [openPopover]);
 
   const markMediaFailed = useCallback((id: string) => {
     setFailedMediaIds((prev) => {
@@ -247,18 +450,173 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
     [focusedMediaIndex, visualMedia],
   );
 
+  const handleReconnectStream = useCallback(() => {
+    setOpenPopover("none");
+    setActionNotice(null);
+    setStreamState("connecting");
+    setStreamErrorText(null);
+    setStreamGen((prev) => prev + 1);
+  }, []);
+
+  const probeStreamFailure = useCallback(
+    async (failedUrl: string) => {
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), 5000);
+      try {
+        const res = await fetch(failedUrl, {
+          method: "GET",
+          signal: abort.signal,
+          cache: "no-store",
+        });
+        abort.abort();
+        if (res.status === 401 || res.status === 403) {
+          setStreamState("unauthorized");
+          setStreamErrorText(PAIRING_REQUIRED_MESSAGE);
+          return;
+        }
+        setStreamState("error");
+        setStreamErrorText(`Stream unavailable (${res.status}).`);
+      } catch {
+        setStreamState("error");
+        setStreamErrorText("Could not connect to live video stream.");
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    [],
+  );
+
+  const sendDeviceAction = useCallback(
+    async (action: DeviceActionPayload): Promise<boolean> => {
+      if (!hostId || !activeDevice) return false;
+      setActionBusy(true);
+      try {
+        const res = await fetch(
+          withBasePath(`/api/hosts/${encodeURIComponent(hostId)}/device-action`),
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              deviceId: activeDevice.id,
+              platform: activeStreamPlatform,
+              hostDeviceId: activeDeviceHostId,
+              action,
+            }),
+          },
+        );
+        if (res.status === 401 || res.status === 403) {
+          setStreamState("unauthorized");
+          showActionNotice(PAIRING_REQUIRED_MESSAGE, true);
+          return false;
+        }
+        if (!res.ok) {
+          let detail = `Action failed (${res.status})`;
+          try {
+            const payload = (await res.json()) as { error?: unknown; detail?: unknown };
+            if (typeof payload.detail === "string" && payload.detail.length > 0) {
+              detail = payload.detail;
+            } else if (typeof payload.error === "string" && payload.error.length > 0) {
+              detail = payload.error;
+            }
+          } catch {
+            void 0;
+          }
+          showActionNotice(detail);
+          return false;
+        }
+        return true;
+      } catch {
+        showActionNotice("Failed to reach device action endpoint.");
+        return false;
+      } finally {
+        setActionBusy(false);
+      }
+    },
+    [hostId, activeDevice, activeStreamPlatform, activeDeviceHostId, showActionNotice],
+  );
+
+  const handleDownloadScreenshot = useCallback(async () => {
+    if (!hostId || !activeDevice || screenshotBusy) return;
+    setScreenshotBusy(true);
+    try {
+      const qs = new URLSearchParams({
+        deviceId: activeDevice.id,
+        platform: activeStreamPlatform,
+        hostDeviceId: activeDeviceHostId,
+      });
+      const res = await fetch(
+        withBasePath(`/api/hosts/${encodeURIComponent(hostId)}/device-screenshot?${qs.toString()}`),
+        { cache: "no-store" },
+      );
+      if (res.status === 401 || res.status === 403) {
+        showActionNotice(PAIRING_REQUIRED_MESSAGE, true);
+        return;
+      }
+      if (!res.ok) {
+        showActionNotice(`Screenshot failed (${res.status}).`);
+        return;
+      }
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const ext = blob.type.includes("jpeg") ? "jpg" : "png";
+      const safeName = activeDevice.name.replace(/[^a-z0-9-_]+/gi, "-").replace(/^-+|-+$/g, "") || "device";
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = `${safeName}-${Date.now()}.${ext}`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), DOWNLOAD_URL_LIFETIME_MS);
+    } catch {
+      showActionNotice("Screenshot capture failed.");
+    } finally {
+      setScreenshotBusy(false);
+    }
+  }, [hostId, activeDevice, activeStreamPlatform, activeDeviceHostId, screenshotBusy, showActionNotice]);
+
+  const handleSubmitTypeText = useCallback(async () => {
+    const value = typeInput;
+    if (value.length === 0) return;
+    const ok = await sendDeviceAction({ type: "typeText", text: value });
+    if (ok) {
+      setTypeInput("");
+      setOpenPopover("none");
+    }
+  }, [typeInput, sendDeviceAction]);
+
+  const handleSubmitOpenUrl = useCallback(async () => {
+    const value = urlInput.trim();
+    if (value.length === 0) return;
+    const ok = await sendDeviceAction({ type: "openUrl", url: value });
+    if (ok) {
+      setUrlInput("");
+      setOpenPopover("none");
+    }
+  }, [urlInput, sendDeviceAction]);
+
+  const triggerRipple = useCallback((x: number, y: number) => {
+    if (rippleTimerRef.current !== null) {
+      clearTimeout(rippleTimerRef.current);
+    }
+    setTouchRipple({ id: Date.now(), x, y });
+    rippleTimerRef.current = setTimeout(() => {
+      rippleTimerRef.current = null;
+      setTouchRipple(null);
+    }, 360);
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
       event.stopPropagation();
       if (event.key === "Escape") {
         event.preventDefault();
-        if (focusedMedia) {
+        if (openPopover !== "none") {
+          setOpenPopover("none");
+        } else if (focusedMedia) {
           setFocusedMediaId(null);
         } else if (focusedTab) {
           setFocusedTabId(null);
-        } else if (focusedDevice) {
-          setFocusedDeviceId(null);
         } else {
           onClose();
         }
@@ -276,7 +634,7 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [open, activeKind, focusedMedia, focusedTab, focusedDevice, onClose, stepMedia]);
+  }, [open, activeKind, focusedMedia, focusedTab, openPopover, onClose, stepMedia]);
 
   if (!open) {
     return null;
@@ -468,7 +826,9 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
     }
 
     if (focusedTab) {
-      const screenshotSrc = focusedTab.screenshotUrl ? normalizeDisplayUrl(focusedTab.screenshotUrl) : null;
+      const screenshotSrc = focusedTab.screenshotUrl
+        ? normalizeDisplayUrl(focusedTab.screenshotUrl)
+        : null;
       const canEmbedLive = isHttpUrl(focusedTab.url);
       const showLiveIframe = browserViewMode === "live" && canEmbedLive;
 
@@ -600,7 +960,7 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
   };
 
   const renderDeviceMode = () => {
-    if (devices.length === 0) {
+    if (!activeDevice) {
       return (
         <div className="stand-board-empty">
           <Smartphone size={36} />
@@ -609,145 +969,473 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
       );
     }
 
-    if (focusedDevice) {
-      const screenSrc = focusedDevice.screenshotUrl
-        ? normalizeDisplayUrl(focusedDevice.screenshotUrl)
-        : null;
-      return (
-        <div className="stand-stage-view">
-          <div className="stand-stage-bar">
-            <div className="stand-stage-bar-left">
-              <button
-                type="button"
-                className="stand-board-btn"
-                onClick={() => setFocusedDeviceId(null)}
-              >
-                <ArrowLeft size={18} />
-                <span>All devices</span>
-              </button>
-              <span className="stand-stage-caption">{focusedDevice.name}</span>
+    const deviceMeta = formatDeviceMetadata(activeDevice);
+    const fallbackScreenshotSrc = activeDevice.screenshotUrl
+      ? normalizeDisplayUrl(activeDevice.screenshotUrl)
+      : null;
+    const isAndroid = activeStreamPlatform === "android";
+    const defaultAspect = isAndroid ? 9 / 20 : 9 / 19.5;
+    const fitted = fitDeviceStageFrame(
+      frameAspect ?? defaultAspect,
+      stageSize.width,
+      stageSize.height,
+      framed,
+    );
+    const showFallbackShot = streamState === "unauthorized" && fallbackScreenshotSrc !== null;
+    const showLoadingOverlay = !showFallbackShot && streamState !== "streaming";
+    const isLiveOnline =
+      streamState === "streaming" ||
+      activeDevice.status === "booted" ||
+      activeDevice.status === "open";
+    const nextAppearance: DeviceAppearanceValue = appearance === "dark" ? "light" : "dark";
+    const nextOrientation: DeviceOrientationValue =
+      orientation === "portrait" ? "landscape_left" : "portrait";
+
+    const handleSurfacePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0 || streamState !== "streaming") return;
+      if (openPopover !== "none") {
+        setOpenPopover("none");
+      }
+      const rect = event.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      pointerTrackRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startNormX: clampUnit((event.clientX - rect.left) / rect.width),
+        startNormY: clampUnit((event.clientY - rect.top) / rect.height),
+        startedAt: Date.now(),
+      };
+    };
+
+    const handleSurfacePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+      const track = pointerTrackRef.current;
+      if (!track || track.pointerId !== event.pointerId) return;
+      pointerTrackRef.current = null;
+      const rect = event.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const endNormX = clampUnit((event.clientX - rect.left) / rect.width);
+      const endNormY = clampUnit((event.clientY - rect.top) / rect.height);
+      const dx = event.clientX - track.startX;
+      const dy = event.clientY - track.startY;
+      if (dx * dx + dy * dy < 100) {
+        triggerRipple(endNormX, endNormY);
+        void sendDeviceAction({ type: "tap", x: endNormX, y: endNormY });
+      } else {
+        const durationMs = Math.min(1200, Math.max(80, Date.now() - track.startedAt));
+        void sendDeviceAction({
+          type: "swipe",
+          x1: track.startNormX,
+          y1: track.startNormY,
+          x2: endNormX,
+          y2: endNormY,
+          durationMs,
+        });
+      }
+    };
+
+    const handleSurfacePointerCancel = (event: React.PointerEvent<HTMLDivElement>) => {
+      if (pointerTrackRef.current?.pointerId === event.pointerId) {
+        pointerTrackRef.current = null;
+      }
+    };
+
+    return (
+      <div
+        className="stand-device-viewport"
+        ref={stageElRef}
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget && openPopover !== "none") {
+            setOpenPopover("none");
+          }
+        }}
+      >
+        <div className="stand-device-top-pill-wrap">
+          {devices.length > 1 ? (
+            <button
+              type="button"
+              className="stand-device-top-pill is-interactive"
+              aria-expanded={openPopover === "switcher"}
+              onClick={() =>
+                setOpenPopover((prev) => (prev === "switcher" ? "none" : "switcher"))
+              }
+            >
+              <span className={`stand-status-dot ${isLiveOnline ? "is-active" : ""}`} />
+              <span className="stand-device-top-pill-name">{activeDevice.name}</span>
+              <ChevronDown size={18} />
+            </button>
+          ) : (
+            <div className="stand-device-top-pill">
+              <span className={`stand-status-dot ${isLiveOnline ? "is-active" : ""}`} />
+              <span className="stand-device-top-pill-name">{activeDevice.name}</span>
             </div>
-            <div className="stand-stage-bar-right">
-              {screenSrc && (
-                <a className="stand-board-btn" href={screenSrc} target="_blank" rel="noreferrer">
-                  <ArrowUpRight size={18} />
-                  <span>Open</span>
-                </a>
+          )}
+
+          {openPopover === "switcher" && devices.length > 1 && (
+            <div className="stand-device-switcher-menu" role="menu">
+              {devices.map((dev) => {
+                const online = dev.status === "booted" || dev.status === "open";
+                const active = dev.id === activeDevice.id;
+                return (
+                  <button
+                    key={dev.id}
+                    type="button"
+                    role="menuitem"
+                    className={`stand-device-switcher-item ${active ? "is-active" : ""}`}
+                    onClick={() => {
+                      setSelectedDeviceId(dev.id);
+                      setOpenPopover("none");
+                    }}
+                  >
+                    <span className={`stand-status-dot ${online ? "is-active" : ""}`} />
+                    <span className="stand-device-switcher-text">
+                      <span className="stand-device-switcher-name">{dev.name}</span>
+                      <span className="stand-device-switcher-meta">
+                        {formatDeviceMetadata(dev)}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="stand-device-center">
+          <div className={`stand-device-surface ${framed ? "is-framed" : ""}`}>
+            <div
+              className={`stand-device-screen ${streamState === "streaming" ? "is-interactive" : ""}`}
+              style={{ width: fitted.width, height: fitted.height }}
+              onPointerDown={handleSurfacePointerDown}
+              onPointerUp={handleSurfacePointerUp}
+              onPointerCancel={handleSurfacePointerCancel}
+              onLostPointerCapture={handleSurfacePointerCancel}
+            >
+              {streamUrl && streamState !== "unauthorized" && streamState !== "error" && (
+                <img
+                  key={`${activeDevice.id}:${activeDeviceHostId}:${streamGen}`}
+                  ref={streamImgRef}
+                  src={streamUrl}
+                  alt={activeDevice.name}
+                  draggable={false}
+                  className={streamState === "streaming" ? "is-visible" : "is-hidden"}
+                  onLoad={(event) => {
+                    const img = event.currentTarget;
+                    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                      setFrameAspect(img.naturalWidth / img.naturalHeight);
+                      setStreamState("streaming");
+                    }
+                  }}
+                  onError={() => {
+                    if (streamUrl) {
+                      void probeStreamFailure(streamUrl);
+                    }
+                  }}
+                />
+              )}
+
+              {showFallbackShot && fallbackScreenshotSrc && (
+                <img
+                  src={fallbackScreenshotSrc}
+                  alt={activeDevice.name}
+                  draggable={false}
+                  className="is-visible"
+                  onLoad={(event) => {
+                    const img = event.currentTarget;
+                    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                      setFrameAspect(img.naturalWidth / img.naturalHeight);
+                    }
+                  }}
+                />
+              )}
+
+              {touchRipple && (
+                <span
+                  key={touchRipple.id}
+                  className="stand-device-ripple"
+                  style={{
+                    left: `${touchRipple.x * 100}%`,
+                    top: `${touchRipple.y * 100}%`,
+                  }}
+                />
               )}
             </div>
           </div>
 
-          {devices.length > 1 && (
-            <div className="stand-substrip">
-              {devices.map((dev) => (
-                <button
-                  key={dev.id}
-                  type="button"
-                  className={`stand-substrip-pill ${dev.id === focusedDevice.id ? "is-active" : ""}`}
-                  onClick={() => setFocusedDeviceId(dev.id)}
-                >
-                  <span
-                    className={`stand-status-dot ${dev.status === "booted" || dev.status === "open" ? "is-active" : ""}`}
-                  />
-                  <span>{dev.name}</span>
-                </button>
-              ))}
+          {showLoadingOverlay && (
+            <div
+              className="stand-device-loading-overlay"
+              role={streamState === "connecting" ? "status" : "alert"}
+            >
+              <div className="stand-device-loading-card">
+                <div className="stand-device-loading-icon">
+                  <Smartphone size={26} />
+                </div>
+                <div className="stand-device-loading-titles">
+                  <p className="stand-device-loading-name">{activeDevice.name}</p>
+                  <p className="stand-device-loading-meta">{deviceMeta}</p>
+                </div>
+                <div className="stand-device-loading-status">
+                  {streamState === "connecting" && (
+                    <Loader2 size={18} className="stand-device-spin" />
+                  )}
+                  <span>
+                    {streamState === "connecting"
+                      ? "Connecting video…"
+                      : streamErrorText ?? "Stream disconnected."}
+                  </span>
+                </div>
+                {streamState === "connecting" ? (
+                  <div className="stand-device-progress" aria-hidden="true">
+                    <span className="is-filled" />
+                    <span className="is-filled" />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="stand-board-btn"
+                    onClick={handleReconnectStream}
+                  >
+                    <RefreshCw size={18} />
+                    <span>Reconnect</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
-          <div className="stand-device-focus-layout">
-            <div className="stand-device-stage">
-              <div className="stand-device-bezel">
-                <div className="stand-device-bezel-screen">
-                  {screenSrc ? (
-                    <img src={screenSrc} alt={focusedDevice.name} />
-                  ) : (
-                    <div className="stand-browser-placeholder">
-                      <Smartphone size={40} />
-                      <span>Waiting for screenshot</span>
-                    </div>
-                  )}
-                </div>
-              </div>
+          {(showFallbackShot || actionNotice) && (
+            <div className="stand-device-bottom-notice" role="status">
+              <span>{actionNotice ?? PAIRING_REQUIRED_MESSAGE}</span>
             </div>
-
-            <aside className="stand-device-info-panel">
-              <h3 className="stand-device-info-title">{focusedDevice.name}</h3>
-              <dl className="stand-device-info-list">
-                <div className="stand-device-info-row">
-                  <dt>Platform</dt>
-                  <dd>{formatPlatformLabel(focusedDevice.platform)}</dd>
-                </div>
-                {focusedDevice.osVersion && (
-                  <div className="stand-device-info-row">
-                    <dt>System</dt>
-                    <dd>{focusedDevice.osVersion}</dd>
-                  </div>
-                )}
-                <div className="stand-device-info-row">
-                  <dt>Status</dt>
-                  <dd>{formatDeviceStatus(focusedDevice.status)}</dd>
-                </div>
-                <div className="stand-device-info-row">
-                  <dt>Type</dt>
-                  <dd>{focusedDevice.physical ? "Physical device" : "Simulator / Emulator"}</dd>
-                </div>
-                {focusedDevice.hostId && (
-                  <div className="stand-device-info-row">
-                    <dt>Host</dt>
-                    <dd>{focusedDevice.hostId}</dd>
-                  </div>
-                )}
-                <div className="stand-device-info-row">
-                  <dt>Device ID</dt>
-                  <dd>{focusedDevice.id}</dd>
-                </div>
-                <div className="stand-device-info-row">
-                  <dt>Updated</dt>
-                  <dd>{formatUpdatedTime(focusedDevice.updatedAt)}</dd>
-                </div>
-              </dl>
-            </aside>
-          </div>
+          )}
         </div>
-      );
-    }
 
-    return (
-      <div className="stand-device-grid">
-        {devices.map((dev) => {
-          const thumbSrc = dev.screenshotUrl ? normalizeDisplayUrl(dev.screenshotUrl) : null;
-          const isOnline = dev.status === "booted" || dev.status === "open";
-          return (
+        <aside className="stand-device-rail-wrap" aria-label="Device controls">
+          <div className="stand-device-rail">
             <button
-              key={dev.id}
               type="button"
-              className="stand-device-tile"
-              onClick={() => setFocusedDeviceId(dev.id)}
+              className="stand-device-rail-btn"
+              aria-label="Home"
+              title="Home"
+              disabled={actionBusy}
+              onClick={() => void sendDeviceAction({ type: "home" })}
             >
-              <div className="stand-device-thumb-shell">
-                <div className="stand-device-thumb-screen">
-                  {thumbSrc ? (
-                    <img src={thumbSrc} alt={dev.name} loading="lazy" />
-                  ) : (
-                    <Smartphone size={32} color="rgba(226, 232, 240, 0.44)" />
-                  )}
-                </div>
-              </div>
-              <div className="stand-device-tile-meta">
-                <div className="stand-device-tile-title-row">
-                  <span className="stand-device-tile-name">{dev.name}</span>
-                  <span className={`stand-status-dot ${isOnline ? "is-active" : ""}`} />
-                </div>
-                <span className="stand-device-tile-sub">
-                  {formatPlatformLabel(dev.platform)}
-                  {dev.osVersion ? ` · ${dev.osVersion}` : ""}
-                  {` · ${formatDeviceStatus(dev.status)}`}
-                </span>
-              </div>
+              <Home size={19} />
             </button>
-          );
-        })}
+
+            {isAndroid && (
+              <>
+                <button
+                  type="button"
+                  className="stand-device-rail-btn"
+                  aria-label="Back"
+                  title="Back"
+                  disabled={actionBusy}
+                  onClick={() => void sendDeviceAction({ type: "back" })}
+                >
+                  <ChevronLeft size={19} />
+                </button>
+                <button
+                  type="button"
+                  className="stand-device-rail-btn"
+                  aria-label="Recents"
+                  title="Recents"
+                  disabled={actionBusy}
+                  onClick={() => void sendDeviceAction({ type: "recents" })}
+                >
+                  <Square size={17} />
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              className="stand-device-rail-btn"
+              aria-label="Rotate device"
+              title="Rotate"
+              disabled={actionBusy}
+              onClick={() => {
+                setOrientation(nextOrientation);
+                void sendDeviceAction({ type: "rotate", orientation: nextOrientation });
+              }}
+            >
+              <RotateCcw size={18} />
+            </button>
+
+            <div className="stand-device-rail-divider" aria-hidden="true" />
+
+            <button
+              type="button"
+              className="stand-device-rail-btn"
+              aria-label={
+                nextAppearance === "light" ? "Switch to light mode" : "Switch to dark mode"
+              }
+              title={nextAppearance === "light" ? "Light mode" : "Dark mode"}
+              disabled={actionBusy}
+              onClick={() => {
+                setAppearance(nextAppearance);
+                void sendDeviceAction({ type: "setAppearance", value: nextAppearance });
+              }}
+            >
+              {appearance === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+
+            <button
+              type="button"
+              className={`stand-device-rail-btn ${openPopover === "type" ? "is-active" : ""}`}
+              aria-label="Type text"
+              aria-pressed={openPopover === "type"}
+              title="Type text"
+              onClick={() => setOpenPopover((prev) => (prev === "type" ? "none" : "type"))}
+            >
+              <Type size={18} />
+            </button>
+
+            <button
+              type="button"
+              className="stand-device-rail-btn"
+              aria-label="Reconnect video"
+              title="Reconnect"
+              onClick={handleReconnectStream}
+            >
+              <RefreshCw size={18} className={streamState === "connecting" ? "stand-device-spin" : ""} />
+            </button>
+
+            <button
+              type="button"
+              className="stand-device-rail-btn"
+              aria-label={screenshotBusy ? "Capturing screenshot" : "Save screenshot"}
+              title="Screenshot"
+              disabled={screenshotBusy}
+              onClick={() => void handleDownloadScreenshot()}
+            >
+              {screenshotBusy ? (
+                <Loader2 size={18} className="stand-device-spin" />
+              ) : (
+                <Camera size={18} />
+              )}
+            </button>
+
+            <button
+              type="button"
+              className={`stand-device-rail-btn ${openPopover === "more" || openPopover === "url" ? "is-active" : ""}`}
+              aria-label="More device actions"
+              aria-expanded={openPopover === "more" || openPopover === "url"}
+              title="More"
+              onClick={() =>
+                setOpenPopover((prev) => (prev === "more" || prev === "url" ? "none" : "more"))
+              }
+            >
+              <MoreHorizontal size={18} />
+            </button>
+
+            <div className="stand-device-rail-divider" aria-hidden="true" />
+
+            <button
+              type="button"
+              className={`stand-device-rail-btn ${framed ? "is-active" : ""}`}
+              aria-label={framed ? "Edge-to-edge view" : "Framed device view"}
+              aria-pressed={framed}
+              title={framed ? "Edge-to-edge fit" : "Device frame"}
+              onClick={() => setFramed((prev) => !prev)}
+            >
+              <Smartphone size={18} />
+            </button>
+          </div>
+
+          {openPopover === "type" && (
+            <form
+              className="stand-device-popover"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleSubmitTypeText();
+              }}
+            >
+              <input
+                ref={typeInputRef}
+                type="text"
+                className="stand-device-popover-input"
+                placeholder="Type text to device…"
+                value={typeInput}
+                onChange={(event) => setTypeInput(event.target.value)}
+              />
+              <button
+                type="submit"
+                className="stand-device-popover-submit"
+                aria-label="Send text"
+                disabled={actionBusy || typeInput.length === 0}
+              >
+                <Send size={18} />
+              </button>
+            </form>
+          )}
+
+          {openPopover === "url" && (
+            <form
+              className="stand-device-popover"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleSubmitOpenUrl();
+              }}
+            >
+              <input
+                ref={urlInputRef}
+                type="text"
+                className="stand-device-popover-input"
+                placeholder="https:// or deep link…"
+                value={urlInput}
+                onChange={(event) => setUrlInput(event.target.value)}
+              />
+              <button
+                type="submit"
+                className="stand-device-popover-submit"
+                aria-label="Open URL"
+                disabled={actionBusy || urlInput.trim().length === 0}
+              >
+                <ArrowUpRight size={18} />
+              </button>
+            </form>
+          )}
+
+          {openPopover === "more" && (
+            <div className="stand-device-more-menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                className="stand-device-more-item"
+                onClick={() => setOpenPopover("url")}
+              >
+                <Link size={18} />
+                <span>Open URL</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="stand-device-more-item"
+                onClick={handleReconnectStream}
+              >
+                <RefreshCw size={18} />
+                <span>Reconnect stream</span>
+              </button>
+              <div className="stand-device-more-divider" aria-hidden="true" />
+              <button
+                type="button"
+                role="menuitem"
+                className="stand-device-more-item is-danger"
+                disabled={actionBusy}
+                onClick={() => {
+                  setOpenPopover("none");
+                  void sendDeviceAction({ type: "shutdown" });
+                }}
+              >
+                <Power size={18} />
+                <span>Power off</span>
+              </button>
+            </div>
+          )}
+        </aside>
       </div>
     );
   };
@@ -809,7 +1497,7 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
         </div>
       </header>
 
-      <main className="stand-board-body">
+      <main className={`stand-board-body ${activeKind === "device" ? "is-device-mode" : ""}`}>
         {activeKind === "media" && renderMediaMode()}
         {activeKind === "browser" && renderBrowserMode()}
         {activeKind === "device" && renderDeviceMode()}

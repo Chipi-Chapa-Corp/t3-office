@@ -390,6 +390,11 @@ export function App() {
   }, [soundEngine]);
 
   useEffect(() => {
+    const anyVinylPlaying = furniture.some((item) => item.kind === "jukebox" && (item.lit ?? true));
+    soundEngine.syncVinylState(anyVinylPlaying);
+  }, [furniture, soundEngine]);
+
+  useEffect(() => {
     void identityProvider
       .resolveIdentity()
       .then((id) => {
@@ -1164,12 +1169,21 @@ export function App() {
     [ownedHosts],
   );
 
+  const handleToggleHost = useCallback((hostId: string, enabled: boolean) => {
+    clientRef.current?.send({
+      type: "toggle_host",
+      hostId,
+      enabled,
+    });
+  }, []);
+
   const handleToggleOwnT3 = useCallback(() => {
     if (ownedHosts.length === 0) {
       setShowHostModal(true);
       return;
     }
-    if (t3Online) {
+    const anyEnabled = ownedHosts.some((h) => h.enabled);
+    if (t3Online || anyEnabled) {
       for (const host of ownedHosts) {
         if (host.enabled) {
           clientRef.current?.send({
@@ -1181,14 +1195,14 @@ export function App() {
       }
       return;
     }
-    if (ownHost) {
+    for (const host of ownedHosts) {
       clientRef.current?.send({
         type: "toggle_host",
-        hostId: ownHost.id,
+        hostId: host.id,
         enabled: true,
       });
     }
-  }, [ownedHosts, t3Online, ownHost]);
+  }, [ownedHosts, t3Online]);
 
   const handleToggleMute = useCallback(() => {
     const next = !soundEngine.isMuted();
@@ -2283,6 +2297,7 @@ export function App() {
               ...payload,
             });
           }}
+          onToggleHost={handleToggleHost}
           onRemoveHost={handleRemoveHost}
         />
       )}

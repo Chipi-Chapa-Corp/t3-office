@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Check, ExternalLink, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, ExternalLink, Power, Trash2, X } from "lucide-react";
 import type { T3HostSummary } from "@t3-office/protocol";
 
 const DISALLOWED_HOST_WARNING =
@@ -110,6 +110,7 @@ export interface HostModalProps {
     token: string;
     ownerName: string;
   }) => void;
+  readonly onToggleHost: (hostId: string, enabled: boolean) => void;
   readonly onRemoveHost: (hostId: string) => void;
 }
 
@@ -139,6 +140,7 @@ export function HostModal({
   onStartMcpOAuth,
   onRegisterPairing,
   onRegisterDirect,
+  onToggleHost,
   onRemoveHost,
 }: HostModalProps) {
   const [pairingInput, setPairingInput] = useState("");
@@ -215,15 +217,15 @@ export function HostModal({
                 <span className="connect-step-line" />
               </div>
               <div className="connect-step-body">
-                <div className="connect-step-title">Copy MCP URL in T3 Code</div>
+                <div className="connect-step-title">Create pairing link in T3 Code</div>
                 <div className="connect-crumbs">
                   <span>Settings</span>
                   <span className="connect-crumb-sep">›</span>
                   <span>Sharing &amp; access</span>
                   <span className="connect-crumb-sep">›</span>
-                  <span>T3 Connect</span>
+                  <span>Authorized clients</span>
                   <span className="connect-crumb-sep">›</span>
-                  <span>MCP URL</span>
+                  <span>Create link</span>
                 </div>
               </div>
             </div>
@@ -234,7 +236,7 @@ export function HostModal({
               </div>
               <div className="connect-step-body">
                 <label htmlFor="host-pairing-input" className="connect-step-title">
-                  Paste MCP URL or Tailscale pairing link
+                  Paste pairing link or MCP URL
                 </label>
                 <div className="connect-input-row">
                   <input
@@ -245,7 +247,7 @@ export function HostModal({
                       setPairingInput(e.target.value);
                       setOauthPending(false);
                     }}
-                    placeholder="https://...t3coderelay.com/mcp"
+                    placeholder="https://...t3coderelay.com/#token=..."
                     autoFocus
                   />
                   <button
@@ -362,15 +364,27 @@ export function HostModal({
                         </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      className="host-remove-btn"
-                      onClick={() => onRemoveHost(host.id)}
-                      title={`Remove ${host.name}`}
-                      aria-label={`Remove ${host.name}`}
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    <div className="host-item-actions">
+                      <button
+                        type="button"
+                        className={`host-toggle-btn ${host.enabled ? "is-enabled" : ""}`}
+                        onClick={() => onToggleHost(host.id, !host.enabled)}
+                        title={host.enabled ? `Pause ${host.name}` : `Resume ${host.name}`}
+                        aria-label={host.enabled ? `Pause ${host.name}` : `Resume ${host.name}`}
+                      >
+                        <Power size={15} />
+                        <span>{host.enabled ? "On" : "Off"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="host-remove-btn"
+                        onClick={() => onRemoveHost(host.id)}
+                        title={`Remove ${host.name}`}
+                        aria-label={`Remove ${host.name}`}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </div>
                 );
               })}

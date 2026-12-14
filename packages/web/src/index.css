@@ -2779,6 +2779,40 @@ textarea {
   white-space: nowrap;
 }
 
+.host-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.host-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.host-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.11);
+  color: var(--text);
+}
+
+.host-toggle-btn.is-enabled {
+  background: rgba(52, 211, 153, 0.14);
+  border-color: rgba(52, 211, 153, 0.34);
+  color: #6ee7b7;
+}
+
 .host-remove-btn {
   display: inline-flex;
   align-items: center;
@@ -3004,7 +3038,7 @@ textarea {
   position: relative;
   z-index: 6;
   pointer-events: auto;
-  margin: 0 0 -14px 26px;
+  margin: 0 0 0 26px;
   padding: 12px 16px;
   border-radius: 16px;
   background: rgba(12, 13, 17, 0.72);
@@ -3022,30 +3056,14 @@ textarea {
 .drawer-body {
   pointer-events: auto;
   background: transparent;
-  padding: 28px 0 190px 26px;
+  margin-top: -34px;
+  padding: 48px 0 190px 26px;
   gap: 10px;
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0px,
-    rgba(0, 0, 0, 0.35) 14px,
-    #000 36px,
-    #000 calc(100% - 42px),
-    transparent 100%
-  );
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0px,
-    rgba(0, 0, 0, 0.35) 14px,
-    #000 36px,
-    #000 calc(100% - 42px),
-    transparent 100%
-  );
 }
 
 .drawer-body.hallway-body {
+  margin-top: 0;
   padding-top: 0;
-  mask-image: none;
-  -webkit-mask-image: none;
 }
 
 .empty-host-note {

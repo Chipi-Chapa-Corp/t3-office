@@ -111,6 +111,7 @@ export type T3DeviceStatus = z.infer<typeof T3DeviceStatusSchema>;
 export const T3DeviceSessionSchema = z.object({
   id: z.string(),
   hostId: z.string().nullable().default(null),
+  hostLabel: z.string().nullable().optional(),
   name: z.string(),
   platform: T3DevicePlatformSchema.default("other"),
   osVersion: z.string().nullable().default(null),
@@ -225,6 +226,7 @@ export const T3MessageSchema = z.object({
   toolName: z.string().nullable(),
   status: z.string().nullable(),
   position: z.number().int().optional(),
+  senderThreadId: z.string().optional(),
 });
 export type T3Message = z.infer<typeof T3MessageSchema>;
 

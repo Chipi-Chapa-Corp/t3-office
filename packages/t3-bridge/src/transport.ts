@@ -16,6 +16,7 @@ export interface T3SocketHandle {
 }
 
 export interface T3Transport {
+  readonly baseUrl?: string;
   request(
     method: string,
     path: string,
@@ -34,6 +35,10 @@ export class DirectT3Transport implements T3Transport {
     this.#baseUrl = baseUrl.replace(/\/+$/, "");
     this.#token = token;
     this.#mcpToken = mcpToken;
+  }
+
+  get baseUrl(): string {
+    return this.#baseUrl;
   }
 
   #resolveHttpUrl(path: string): string {

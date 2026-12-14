@@ -5,6 +5,7 @@ const GRANT_TYPE = "urn:ietf:params:oauth:grant-type:token-exchange";
 const BOOTSTRAP_TOKEN_TYPE = "urn:t3:params:oauth:token-type:environment-bootstrap";
 const ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
 const REDIRECT_URI = "http://127.0.0.1/callback";
+const T3_OAUTH_USER_AGENT = "t3-office/1.0";
 
 const AccessTokenResultSchema = z.object({
   access_token: z.string().min(1),
@@ -129,7 +130,10 @@ async function mintMcpAccessToken(options: {
 
   const regRes = await fetch(`${baseUrl}/oauth/mcp/register`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "User-Agent": T3_OAUTH_USER_AGENT,
+    },
     body: JSON.stringify({
       client_name: clientLabel,
       redirect_uris: [REDIRECT_URI],
@@ -170,6 +174,7 @@ async function mintMcpAccessToken(options: {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "User-Agent": T3_OAUTH_USER_AGENT,
         Authorization: `Bearer ${envToken}`,
       },
       body: JSON.stringify(authorization),
@@ -199,6 +204,7 @@ async function mintMcpAccessToken(options: {
 
   const decisionHeaders: Record<string, string> = {
     "Content-Type": "application/json",
+    "User-Agent": T3_OAUTH_USER_AGENT,
   };
   if (envToken) {
     decisionHeaders.Authorization = `Bearer ${envToken}`;
@@ -236,7 +242,10 @@ async function mintMcpAccessToken(options: {
   });
   const tokenRes = await fetch(`${baseUrl}/oauth/mcp/token`, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "User-Agent": T3_OAUTH_USER_AGENT,
+    },
     body: tokenForm.toString(),
   });
   if (!tokenRes.ok) {
@@ -273,7 +282,10 @@ export async function resolveT3Credentials(options: {
     });
     const exchangeRes = await fetch(`${baseUrl}/oauth/token`, {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": T3_OAUTH_USER_AGENT,
+      },
       body: form.toString(),
     });
     if (exchangeRes.ok) {
@@ -302,7 +314,10 @@ export async function resolveT3Credentials(options: {
   let suggestedName: string | null = null;
   try {
     const metaRes = await fetch(`${baseUrl}/.well-known/t3/environment`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "User-Agent": T3_OAUTH_USER_AGENT,
+      },
     });
     if (metaRes.ok) {
       const meta = (await metaRes.json()) as Record<string, unknown>;
@@ -335,8 +350,6 @@ export interface PendingMcpOAuthFlow {
   readonly redirectUri: string;
   readonly authorizeUrl: string;
 }
-
-const T3_OAUTH_USER_AGENT = "t3-office/1.0";
 
 export async function startMcpOAuthAuthorization(options: {
   readonly mcpUrl: string;

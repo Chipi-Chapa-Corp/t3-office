@@ -770,4 +770,89 @@ describe("T3McpClient.readThread", () => {
     expect(single?.mediaCount).toBe(1);
     expect(single?.stands).toEqual([]);
   });
+
+  it("extracts dynamic_tool device_open with null title and truncated JSON and enriches real device name via device_list", async () => {
+    const nowIso = new Date().toISOString();
+    const { transport } = createMockTransport((name, args) => {
+      if (name === "t3_thread_read" && args.view === "messages") {
+        return {
+          thread: { status: "completed", latestRunId: "run-61" },
+          items: [
+            {
+              itemId: "m-fwd",
+              position: 10,
+              type: "user_message",
+              senderThreadId: "601c44a0-fb72-4c67-a6ae-2cf0f7a3098d",
+              text: "[Artem]: test",
+              updatedAt: nowIso,
+            },
+          ],
+        };
+      }
+      if (name === "t3_thread_read" && args.view === "activity") {
+        return {
+          thread: { status: "completed", latestRunId: "run-61" },
+          items: [
+            {
+              itemId: "act-close",
+              position: 11,
+              runId: "run-61",
+              type: "dynamic_tool",
+              title: null,
+              status: "completed",
+              text: JSON.stringify({
+                toolName: "t3-code.device_close",
+                input: { deviceId: "emulator-5554", hostId: "local", shutdown: true },
+              }),
+              updatedAt: nowIso,
+            },
+            {
+              itemId: "act-open",
+              position: 12,
+              runId: "run-61",
+              type: "dynamic_tool",
+              title: null,
+              status: "completed",
+              text: '{\n  "toolName": "t3-code.device_open",\n  "input": {\n    "deviceId": "Wear_OS_Capoo_API_34",\n    "hostId": "local"\n  },\n  "output": "{\\"device\\":{\\"hostId\\":\\"local\\",\\"id\\":\\"emulator-5554\\",\\"platform\\":\\"android\\",\\"name\\":\\"Wear_OS_Capoo_API_34\\",\\"version\\":\\"Android 14.0\\",\\"booted\\":true,\\"physical\\":false},\\"agentDevice\\":{\\"command\\":\\"/tmp/agent',
+              updatedAt: nowIso,
+            },
+          ],
+        };
+      }
+      if (name === "device_list") {
+        return {
+          hosts: [{ id: "local", label: "This machine", kind: "local" }],
+          devices: [
+            {
+              hostId: "local",
+              id: "emulator-5554",
+              platform: "android",
+              name: "Wear_OS_Capoo_API_34",
+              version: "Android 14.0",
+              booted: true,
+              physical: false,
+            },
+          ],
+          open: [],
+        };
+      }
+      return {};
+    });
+
+    const client = new T3McpClient("host-1", transport);
+    const result = await client.readThread("thread-wear");
+
+    expect(result.messages[0]?.senderThreadId).toBe("601c44a0-fb72-4c67-a6ae-2cf0f7a3098d");
+    expect(result.devices).toHaveLength(1);
+    expect(result.devices[0]).toMatchObject({
+      id: "emulator-5554",
+      hostId: "local",
+      hostLabel: "This machine",
+      name: "Wear_OS_Capoo_API_34",
+      platform: "android",
+      osVersion: "Android 14.0",
+      status: "booted",
+    });
+    expect(result.standSummary.stands).toEqual(["device"]);
+  });
 });

@@ -720,10 +720,14 @@ export function extractThreadStandsData(options: {
     const rec = asRecord(rawItem);
     if (!rec) continue;
     const itemType = asString(rec.type) ?? "";
-    const toolName =
-      asString(rec.toolName) ?? asString(rec.name) ?? asString(rec.tool) ?? "";
     const rawTitle = asString(rec.title) ?? "";
     const rawText = asString(rec.text) ?? "";
+    const embeddedToolName =
+      itemType === "dynamic_tool" || itemType === "mcp_tool"
+        ? /"toolName"\s*:\s*"([^"]+)"/.exec(rawText)?.[1] ?? ""
+        : "";
+    const toolName =
+      asString(rec.toolName) ?? asString(rec.name) ?? asString(rec.tool) ?? embeddedToolName;
     const updatedAt = asString(rec.updatedAt) ?? fallbackIso;
     const toolCue = `${toolName} ${rawTitle}`;
     const itemScreenshot = extractScreenshotFromRecord(rec) ?? extractScreenshotFromText(rawText);
@@ -875,11 +879,27 @@ export function extractThreadStandsData(options: {
           );
         }
       }
-      if (!matchedDevice && itemScreenshot) {
-        const devIdMatch = /deviceId["']?\s*[:=]\s*["']?([A-Za-z0-9._:-]+)/i.exec(rawText);
-        if (devIdMatch?.[1]) {
-          upsertDevice({ deviceId: devIdMatch[1] }, updatedAt, itemScreenshot);
-        } else if (deviceMap.size === 1) {
+      if (!matchedDevice) {
+        const devIdMatch = /\\?"(?:deviceId|emulatorId|simulatorId)\\?"\s*[:=]\s*\\?"([A-Za-z0-9._:-]+)\\?"/i.exec(rawText);
+        const nestedIdMatch = /\\?"device\\?"\s*:\s*\{[^}]*\\?"id\\?"\s*:\s*\\?"([A-Za-z0-9._:-]+)\\?"/i.exec(rawText);
+        const nestedNameMatch = /\\?"device\\?"\s*:\s*\{[^}]*\\?"name\\?"\s*:\s*\\?"([^"\\]+)\\?"/i.exec(rawText);
+        const hostIdMatch = /\\?"hostId\\?"\s*[:=]\s*\\?"([A-Za-z0-9._:-]+)\\?"/i.exec(rawText);
+        const platformMatch = /\\?"platform\\?"\s*[:=]\s*\\?"(ios|android)\\?"/i.exec(rawText);
+        const versionMatch = /\\?"version\\?"\s*[:=]\s*\\?"([^"\\]+)\\?"/i.exec(rawText);
+        const resolvedId = nestedIdMatch?.[1] ?? devIdMatch?.[1] ?? null;
+        if (resolvedId) {
+          upsertDevice(
+            {
+              deviceId: resolvedId,
+              ...(nestedNameMatch?.[1] ? { name: nestedNameMatch[1] } : {}),
+              ...(hostIdMatch?.[1] ? { hostId: hostIdMatch[1] } : {}),
+              ...(platformMatch?.[1] ? { platform: platformMatch[1] } : {}),
+              ...(versionMatch?.[1] ? { version: versionMatch[1] } : {}),
+            },
+            updatedAt,
+            itemScreenshot,
+          );
+        } else if (itemScreenshot && deviceMap.size === 1) {
           const only = Array.from(deviceMap.values())[0]!;
           deviceMap.set(only.id, { ...only, screenshotUrl: itemScreenshot, updatedAt });
         }
@@ -1114,6 +1134,23 @@ export class T3McpClient {
   readonly #hostId: string;
   readonly #killAllAtByParent = new Map<string, number>();
   readonly #killedSubIdsByParent = new Map<string, Set<string>>();
+  #deviceCatalogCache: {
+    readonly fetchedAt: number;
+    readonly byId: ReadonlyMap<
+      string,
+      {
+        readonly id: string;
+        readonly hostId: string | null;
+        readonly hostLabel: string | null;
+        readonly name: string;
+        readonly platform: T3DevicePlatform;
+        readonly osVersion: string | null;
+        readonly physical: boolean;
+        readonly status: T3DeviceStatus;
+      }
+    >;
+    readonly byName: ReadonlyMap<string, string>;
+  } | null = null;
   #sessionId: string | null = null;
   #nextId = 1;
   #initialized = false;
@@ -1540,6 +1577,7 @@ export class T3McpClient {
         continue;
       }
       const position = asIntPosition(rec.position);
+      const senderThreadId = asString(rec.senderThreadId);
       messages.push({
         id: asString(rec.id) ?? asString(rec.itemId) ?? `msg-${i}`,
         role,
@@ -1550,6 +1588,7 @@ export class T3McpClient {
         toolName: asString(rec.toolName),
         status: asString(rec.status),
         ...(position !== undefined ? { position } : {}),
+        ...(senderThreadId ? { senderThreadId } : {}),
       });
     }
 
@@ -1782,13 +1821,16 @@ export class T3McpClient {
       activity.push(item);
     }
 
-    const { browserTabs, devices, standSummary } = extractThreadStandsData({
+    const { browserTabs, devices: rawDevices, standSummary } = extractThreadStandsData({
       msgData,
       activityData,
       messages,
       mediaActivity,
       activityItems,
     });
+
+    const devices =
+      rawDevices.length > 0 ? await this.#enrichDevicesWithCatalog(rawDevices) : rawDevices;
 
     return {
       messages,
@@ -1800,6 +1842,111 @@ export class T3McpClient {
       threadStatus: resolvedStatus,
       threadConfig,
     };
+  }
+
+  async #getDeviceCatalog() {
+    const now = Date.now();
+    if (this.#deviceCatalogCache && now - this.#deviceCatalogCache.fetchedAt < 12_000) {
+      return this.#deviceCatalogCache;
+    }
+    const byId = new Map<
+      string,
+      {
+        readonly id: string;
+        readonly hostId: string | null;
+        readonly hostLabel: string | null;
+        readonly name: string;
+        readonly platform: T3DevicePlatform;
+        readonly osVersion: string | null;
+        readonly physical: boolean;
+        readonly status: T3DeviceStatus;
+      }
+    >();
+    const byName = new Map<string, string>();
+    try {
+      const raw = asRecord(await this.callTool("device_list", {}));
+      const hostLabels = new Map<string, string>();
+      if (raw && Array.isArray(raw.hosts)) {
+        for (const h of raw.hosts) {
+          const hRec = asRecord(h);
+          const hid = asString(hRec?.id);
+          const label = asString(hRec?.label) ?? asString(hRec?.name);
+          if (hid && label) {
+            hostLabels.set(hid, label);
+          }
+        }
+      }
+      if (raw && Array.isArray(raw.devices)) {
+        for (const entry of raw.devices) {
+          const dRec = asRecord(entry);
+          if (!dRec) continue;
+          const id = asString(dRec.id) ?? asString(dRec.deviceId);
+          if (!id) continue;
+          const hostId = asString(dRec.hostId);
+          const name = asString(dRec.name) ?? asString(dRec.deviceName) ?? id;
+          const platform = parseDevicePlatform(dRec.platform, name);
+          const osVersion = asString(dRec.version) ?? asString(dRec.osVersion) ?? null;
+          const physical = dRec.physical === true;
+          const status = parseDeviceStatus(dRec);
+          byId.set(id, {
+            id,
+            hostId,
+            hostLabel: (hostId ? hostLabels.get(hostId) : null) ?? null,
+            name,
+            platform,
+            osVersion,
+            physical,
+            status,
+          });
+          byName.set(name.toLowerCase(), id);
+        }
+      }
+    } catch {
+      void 0;
+    }
+    this.#deviceCatalogCache = { fetchedAt: now, byId, byName };
+    return this.#deviceCatalogCache;
+  }
+
+  async #enrichDevicesWithCatalog(devices: readonly T3DeviceSession[]): Promise<T3DeviceSession[]> {
+    const catalog = await this.#getDeviceCatalog();
+    if (catalog.byId.size === 0) {
+      return [...devices];
+    }
+    const merged = new Map<string, T3DeviceSession>();
+    for (const dev of devices) {
+      const mappedId = catalog.byId.has(dev.id)
+        ? dev.id
+        : catalog.byName.get(dev.id.toLowerCase()) ??
+          catalog.byName.get(dev.name.toLowerCase()) ??
+          dev.id;
+      const meta = catalog.byId.get(mappedId);
+      const next: T3DeviceSession = meta
+        ? {
+            ...dev,
+            id: meta.id,
+            hostId: meta.hostId ?? dev.hostId,
+            hostLabel: meta.hostLabel ?? dev.hostLabel ?? null,
+            name: meta.name,
+            platform: meta.platform !== "other" ? meta.platform : dev.platform,
+            osVersion: meta.osVersion ?? dev.osVersion,
+            physical: meta.physical,
+            status: meta.status,
+          }
+        : dev;
+      const prev = merged.get(next.id);
+      merged.set(
+        next.id,
+        prev
+          ? {
+              ...prev,
+              ...next,
+              screenshotUrl: next.screenshotUrl ?? prev.screenshotUrl,
+            }
+          : next,
+      );
+    }
+    return Array.from(merged.values());
   }
 
   async sendMessage(

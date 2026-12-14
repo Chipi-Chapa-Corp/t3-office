@@ -2266,7 +2266,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const pos = localPosRef.current;
         if (pos.sittingOnId) {
           const sat = propsRef.current.furniture.find((f) => f.id === pos.sittingOnId);
-          if (sat && (sat.kind === "meeting_table" || sat.kind === "chess_table")) {
+          if (
+            sat &&
+            (sat.kind === "meeting_table" || sat.kind === "chess_table" || sat.kind === "sofa")
+          ) {
             e.preventDefault();
             propsRef.current.onInteractFurniture(sat.id);
             return;
@@ -2278,7 +2281,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (
             SITTABLE_FURNITURE.has(item.kind) &&
             item.kind !== "meeting_table" &&
-            item.kind !== "chess_table"
+            item.kind !== "chess_table" &&
+            item.kind !== "sofa"
           ) {
             continue;
           }
@@ -2627,7 +2631,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (!target) return;
         if (SITTABLE_FURNITURE.has(target.kind) && localPosRef.current) {
           if (
-            (target.kind === "meeting_table" || target.kind === "chess_table") &&
+            (target.kind === "meeting_table" ||
+              target.kind === "chess_table" ||
+              target.kind === "sofa") &&
             localPosRef.current.sittingOnId === target.id
           ) {
             propsRef.current.onInteractFurniture(target.id);

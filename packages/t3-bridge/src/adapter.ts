@@ -12,6 +12,13 @@ import type {
   UploadAttachmentInput,
 } from "@t3-office/protocol";
 import { T3AssetClient, type T3AssetLookup } from "./assetClient.ts";
+import {
+  T3DeviceHubClient,
+  type DeviceActionParams,
+  type DeviceActionResult,
+  type DeviceScreenshotParams,
+  type DeviceStreamParams,
+} from "./deviceHubClient.ts";
 import { T3McpClient } from "./mcpClient.ts";
 import type { T3HttpResponse, T3Transport } from "./transport.ts";
 import {
@@ -52,6 +59,11 @@ export interface T3HostAdapter {
   synthesizeSpeech(text: string): Promise<{ mimeType: string; bytes: Uint8Array }>;
   proxyAsset(assetPath: string, rangeHeader?: string): Promise<T3HttpResponse>;
   resolveAssetUrl(lookup: T3AssetLookup): Promise<string>;
+  openDeviceMjpegStream(params: DeviceStreamParams): Promise<Response>;
+  captureDeviceScreenshot(
+    params: DeviceScreenshotParams,
+  ): Promise<{ readonly bytes: Uint8Array; readonly contentType: string }>;
+  sendDeviceAction(params: DeviceActionParams): Promise<DeviceActionResult>;
 }
 
 export class LiveT3HostAdapter implements T3HostAdapter {
@@ -63,6 +75,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
   readonly #mcp: T3McpClient;
   readonly #voice: T3VoiceClient;
   readonly #assets: T3AssetClient;
+  readonly #deviceHub: T3DeviceHubClient;
   #projects: T3Project[] = [];
   #providers: T3ProviderDescriptor[] = [];
   #speechAvailable = false;
@@ -83,6 +96,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     this.#mcp = new T3McpClient(options.id, options.transport);
     this.#voice = new T3VoiceClient(options.transport);
     this.#assets = new T3AssetClient(options.transport);
+    this.#deviceHub = new T3DeviceHubClient(options.transport, options.transport.baseUrl);
   }
 
   async refresh(): Promise<{ summary: T3HostSummary; threads: T3ThreadSummary[] }> {
@@ -188,5 +202,19 @@ export class LiveT3HostAdapter implements T3HostAdapter {
 
   resolveAssetUrl(lookup: T3AssetLookup): Promise<string> {
     return this.#assets.createSignedUrl(lookup);
+  }
+
+  openDeviceMjpegStream(params: DeviceStreamParams): Promise<Response> {
+    return this.#deviceHub.openMjpegStream(params);
+  }
+
+  captureDeviceScreenshot(
+    params: DeviceScreenshotParams,
+  ): Promise<{ readonly bytes: Uint8Array; readonly contentType: string }> {
+    return this.#deviceHub.captureScreenshot(params);
+  }
+
+  sendDeviceAction(params: DeviceActionParams): Promise<DeviceActionResult> {
+    return this.#deviceHub.sendDeviceAction(params);
   }
 }
