@@ -248,7 +248,7 @@ export function HostModal({
           <form onSubmit={submitQuick} className="connect-stepper">
             <div className={`connect-step ${step1Done ? "is-done" : "is-active"}`}>
               <div className="connect-step-rail">
-                <span className="connect-step-dot">{step1Done ? <Check size={12} /> : "1"}</span>
+                <span className="connect-step-dot">{step1Done ? <Check size={15} /> : "1"}</span>
                 <span className="connect-step-line" />
               </div>
               <div className="connect-step-body">
@@ -318,13 +318,13 @@ export function HostModal({
                     className="connect-alt-link"
                     style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 8 }}
                   >
-                    <ExternalLink size={15} />
+                    <ExternalLink size={18} />
                     <span>Open T3 approval page</span>
                   </a>
                 )}
                 {pairingDisallowed && (
                   <div className="host-url-warning" role="alert">
-                    <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                    <AlertTriangle size={17} style={{ flexShrink: 0, marginTop: 1 }} />
                     <span>{DISALLOWED_HOST_WARNING}</span>
                   </div>
                 )}
@@ -365,7 +365,7 @@ export function HostModal({
               />
               {directDisallowed && (
                 <div className="host-url-warning" role="alert">
-                  <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <AlertTriangle size={17} style={{ flexShrink: 0, marginTop: 1 }} />
                   <span>{DISALLOWED_HOST_WARNING}</span>
                 </div>
               )}
@@ -431,7 +431,7 @@ export function HostModal({
                             }}
                             title="Unlock voice & live device video with a T3 pairing code"
                           >
-                            <Mic size={15} />
+                            <Mic size={18} />
                             <span>Unlock voice</span>
                           </button>
                         )}
@@ -442,7 +442,7 @@ export function HostModal({
                           title={host.enabled ? `Pause ${host.name}` : `Resume ${host.name}`}
                           aria-label={host.enabled ? `Pause ${host.name}` : `Resume ${host.name}`}
                         >
-                          <Power size={15} />
+                          <Power size={18} />
                           <span>{host.enabled ? "On" : "Off"}</span>
                         </button>
                         <button
@@ -452,7 +452,7 @@ export function HostModal({
                           title={`Remove ${host.name}`}
                           aria-label={`Remove ${host.name}`}
                         >
-                          <Trash2 size={15} />
+                          <Trash2 size={18} />
                         </button>
                       </div>
                     </div>

@@ -672,6 +672,18 @@ export class HostRegistry {
     return updated;
   }
 
+  setFurnitureTrack(id: string, track: PlacedFurniture["track"] | null): PlacedFurniture | null {
+    const existing = this.#furniture.get(id);
+    if (!existing) return null;
+    const updated: PlacedFurniture =
+      track === null
+        ? { ...existing, lit: false }
+        : { ...existing, lit: true, ...(track ? { track } : {}) };
+    this.#furniture.set(id, updated);
+    this.#persist();
+    return updated;
+  }
+
   removeFurniture(id: string): boolean {
     const removed = this.#furniture.delete(id);
     if (removed) {
@@ -1240,13 +1252,20 @@ export class HostRegistry {
     for (const id of candidates) {
       const adapter = this.#adapters.get(id);
       const summary = this.#summaries.get(id);
-      if (adapter && !this.#disabledHostIds.has(id) && summary?.connected) {
+      if (adapter && !this.#disabledHostIds.has(id) && summary?.connected && summary.speechAvailable) {
         return adapter;
       }
     }
     for (const [id, adapter] of this.#adapters) {
       const summary = this.#summaries.get(id);
       if (!this.#disabledHostIds.has(id) && summary?.connected && summary.speechAvailable) {
+        return adapter;
+      }
+    }
+    for (const id of candidates) {
+      const adapter = this.#adapters.get(id);
+      const summary = this.#summaries.get(id);
+      if (adapter && !this.#disabledHostIds.has(id) && summary?.connected) {
         return adapter;
       }
     }

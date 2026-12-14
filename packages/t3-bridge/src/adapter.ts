@@ -38,6 +38,10 @@ export interface T3HostAdapter {
     threads: T3ThreadSummary[];
   }>;
   readThread(threadId: string): Promise<T3ReadThreadResult>;
+  readThreadLatest?(threadId: string): Promise<{
+    readonly messages: readonly import("@t3-office/protocol").T3Message[];
+    readonly threadStatus: import("@t3-office/protocol").T3ThreadStatus | null;
+  }>;
   sendMessage(
     threadId: string,
     text: string,
@@ -160,6 +164,13 @@ export class LiveT3HostAdapter implements T3HostAdapter {
 
   readThread(threadId: string): Promise<T3ReadThreadResult> {
     return this.#mcp.readThread(threadId);
+  }
+
+  readThreadLatest(threadId: string): Promise<{
+    readonly messages: readonly import("@t3-office/protocol").T3Message[];
+    readonly threadStatus: import("@t3-office/protocol").T3ThreadStatus | null;
+  }> {
+    return this.#mcp.readThreadLatest(threadId);
   }
 
   sendMessage(

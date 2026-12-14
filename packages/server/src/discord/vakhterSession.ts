@@ -16,11 +16,11 @@ const MIN_UTTERANCE_BYTES = 6_400;
 const MIN_UTTERANCE_RMS = 0.004;
 const MAX_PENDING_UTTERANCES = 8;
 const DEFAULT_LISTEN_TIMEOUT_MS = 25_000;
-const DEFAULT_PAYLOAD_SUBMIT_TIMEOUT_MS = 4_500;
-const DEFAULT_POLL_INTERVAL_MS = 600;
+const DEFAULT_PAYLOAD_SUBMIT_TIMEOUT_MS = 7_000;
+const DEFAULT_POLL_INTERVAL_MS = 200;
 const DEFAULT_TURN_TIMEOUT_MS = 180_000;
 const MAX_TRANSIENT_POLL_ERRORS = 3;
-const STABLE_NULL_STATUS_POLLS = 5;
+const STABLE_NULL_STATUS_POLLS = 3;
 
 const TERMINAL_THREAD_STATUSES = new Set<T3ThreadStatus>([
   "idle",
@@ -34,7 +34,8 @@ const TERMINAL_THREAD_STATUSES = new Set<T3ThreadStatus>([
 export const VAKHTER_SYSTEM_INSTRUCTIONS = [
   "Ты — Вахтёр, голосовой диспетчер команды в живом Discord-звонке внутри T3 Office.",
   "Люди в звонке обращаются к тебе голосом (в сообщениях указаны имена говорящих в формате [Имя]: текст).",
-  "ОБЯЗАТЕЛЬНО используй инструменты T3 MCP (t3_thread_list, t3_thread_read, t3_thread_send, t3_thread_launch и т.д.), когда тебя просят проверить статус других чатов/агентов, узнать что происходит или передать другому агенту задачу/правку.",
+  "ОБЯЗАТЕЛЬНО используй инструменты T3 MCP (t3_thread_list, t3_thread_read, t3_thread_send, t3_thread_launch и т.д.), когда тебя просят проверить статус других чатов/агентов, узнать что происходит в тредах или передать другому агенту задачу/правку.",
+  "ОБЯЗАТЕЛЬНО используй инструменты T3 Office MCP (office_overview, office_people, office_games, office_map, office_activity), когда тебя спрашивают, кто сейчас в офисе, где кто находится, что происходит на карте, какая играет музыка или как идут шахматы и другие мини-игры.",
   "КРИТИЧНО ПО ФОРМАТУ ОТВЕТА: твой финальный ответ будет сразу озвучен в голосовой канал через TTS. Пиши ТОЛЬКО короткую, естественную, человекочитаемую разговорную речь на языке обращения (обычно 1–3 коротких предложения).",
   "ЗАПРЕЩЕНО в ответе: markdown-разметка, звёздочки, списки, блоки кода, пути к файлам, URL, технические ID тредов и длинные перечисления. Говори по делу, спокойно и живо, как толковый вахтёр на связи.",
 ].join("\n");
@@ -282,8 +283,20 @@ export class VakhterSession {
     if (this.#allowedUserIds && !this.#allowedUserIds.has(speakerId)) return;
     if (active) {
       this.#activeSpeakerNames.set(speakerId, speakerName);
+      if (this.#hotwords.isListening) {
+        this.#clearListenTimer();
+      }
     } else {
       this.#activeSpeakerNames.delete(speakerId);
+      if (
+        this.#hotwords.isListening &&
+        !this.#turnInFlight &&
+        this.#activeSpeakerNames.size === 0 &&
+        !this.#processingQueue &&
+        this.#utteranceQueue.length === 0
+      ) {
+        this.#armListenTimer(this.#hotwords.activeTranscript.length > 0);
+      }
     }
     this.#updateStatus({
       activeSpeakers: Array.from(this.#activeSpeakerNames.values()),
@@ -297,6 +310,10 @@ export class VakhterSession {
     if (utterance.pcm16.byteLength < MIN_UTTERANCE_BYTES) return;
     const rms = computePcm16Rms(utterance.pcm16);
     if (rms < MIN_UTTERANCE_RMS) return;
+
+    if (this.#hotwords.isListening) {
+      this.#clearListenTimer();
+    }
 
     this.#utteranceQueue.push(utterance);
     this.#utteranceQueue.sort((a, b) => a.startedAt - b.startedAt);
@@ -317,6 +334,17 @@ export class VakhterSession {
       }
     } finally {
       this.#processingQueue = false;
+      if (
+        !this.#disposed &&
+        this.#status.connected &&
+        !this.#turnInFlight &&
+        this.#hotwords.isListening &&
+        this.#activeSpeakerNames.size === 0 &&
+        this.#utteranceQueue.length === 0 &&
+        !this.#listenTimer
+      ) {
+        this.#armListenTimer(this.#hotwords.activeTranscript.length > 0);
+      }
     }
   }
 
@@ -366,7 +394,11 @@ export class VakhterSession {
     if (transition.action === "ignore") return;
 
     if (transition.action === "wake") {
-      this.#armListenTimer(transition.transcript.length > 0);
+      if (this.#activeSpeakerNames.size === 0 && this.#utteranceQueue.length === 0) {
+        this.#armListenTimer(transition.transcript.length > 0);
+      } else {
+        this.#clearListenTimer();
+      }
       this.#updateStatus({
         phase: "listening",
         hostId: adapter.id,
@@ -378,7 +410,11 @@ export class VakhterSession {
     }
 
     if (transition.action === "append") {
-      this.#armListenTimer(transition.transcript.length > 0);
+      if (this.#activeSpeakerNames.size === 0 && this.#utteranceQueue.length === 0) {
+        this.#armListenTimer(transition.transcript.length > 0);
+      } else {
+        this.#clearListenTimer();
+      }
       this.#updateStatus({
         phase: "listening",
         hostId: adapter.id,
@@ -419,24 +455,30 @@ export class VakhterSession {
       lastCommand: displayCommand,
       lastError: null,
     });
-    await this.#playChimeSafe("ack");
+    void this.#playChimeSafe("ack");
 
     let activeThreadId: string | null = null;
     try {
+      const turnStartedAt = Date.now();
       let threadId = this.#status.hostId === adapter.id ? this.#status.threadId : null;
       const knownAssistantIds = new Set<string>();
       let previousMessageCount = 0;
 
       if (threadId) {
         try {
-          const snapshot = await adapter.readThread(threadId);
+          const readFast = adapter.readThreadLatest
+            ? () => adapter.readThreadLatest!(threadId!)
+            : () => adapter.readThread(threadId!);
+          const [snapshot] = await Promise.all([
+            readFast(),
+            adapter.unarchiveThread(threadId),
+          ]);
           previousMessageCount = snapshot.messages.length;
           for (const msg of snapshot.messages) {
             if (msg.role === "assistant") {
               knownAssistantIds.add(msg.id);
             }
           }
-          await adapter.unarchiveThread(threadId);
           await adapter.sendMessage(threadId, prompt, "queue");
         } catch {
           threadId = null;
@@ -455,12 +497,22 @@ export class VakhterSession {
       }
       activeThreadId = threadId;
 
+      let speculativeText: string | null = null;
+      let speculativePromise: Promise<{ mimeType: string; bytes: Uint8Array } | null> | null = null;
+
       const replyRaw = await this.#waitForAssistantReply(
         adapter,
         threadId,
         knownAssistantIds,
         previousMessageCount,
+        (candidateRaw) => {
+          const clean = cleanTextForSpeech(candidateRaw);
+          if (clean.length === 0 || clean === speculativeText) return;
+          speculativeText = clean;
+          speculativePromise = this.#synthesizeSpeechWithFallback(adapter, clean).catch(() => null);
+        },
       );
+      const waitMs = Date.now() - turnStartedAt;
 
       void adapter.archiveThread(threadId).catch(() => undefined);
       activeThreadId = null;
@@ -482,9 +534,24 @@ export class VakhterSession {
       });
 
       try {
-        const synthesized = await this.#synthesizeSpeechWithFallback(adapter, spokenText);
+        const ttsStartedAt = Date.now();
+        let synthesized: { mimeType: string; bytes: Uint8Array } | null = null;
+        let prewarmed = false;
+        if (speculativeText === spokenText && speculativePromise) {
+          synthesized = await speculativePromise;
+          prewarmed = synthesized !== null;
+        }
+        if (!synthesized) {
+          synthesized = await this.#synthesizeSpeechWithFallback(adapter, spokenText);
+        }
+        const ttsMs = Date.now() - ttsStartedAt;
         if (!this.#disposed && this.#status.connected && this.#output) {
+          const playStartedAt = Date.now();
           await this.#output.playEncodedAudio(synthesized.bytes, synthesized.mimeType);
+          const playMs = Date.now() - playStartedAt;
+          process.stdout.write(
+            `[t3-office:vakhter] Turn timing: wait=${waitMs}ms tts=${ttsMs}ms${prewarmed ? " (prewarmed)" : ""} play=${playMs}ms\n`,
+          );
         }
       } catch (ttsErr) {
         const msg = ttsErr instanceof Error ? ttsErr.message : String(ttsErr);
@@ -579,6 +646,7 @@ export class VakhterSession {
     threadId: string,
     knownAssistantIds: ReadonlySet<string>,
     previousMessageCount: number,
+    onCompletedCandidate?: (text: string) => void,
   ): Promise<string> {
     const deadline = Date.now() + this.#turnTimeoutMs;
     let sawActive = false;
@@ -593,9 +661,14 @@ export class VakhterSession {
         return "";
       }
 
-      let snapshot;
+      let snapshot: {
+        readonly messages: readonly T3Message[];
+        readonly threadStatus: T3ThreadStatus | null;
+      };
       try {
-        snapshot = await adapter.readThread(threadId);
+        snapshot = adapter.readThreadLatest
+          ? await adapter.readThreadLatest(threadId)
+          : await adapter.readThread(threadId);
         consecutivePollErrors = 0;
       } catch (err) {
         consecutivePollErrors += 1;
@@ -618,6 +691,9 @@ export class VakhterSession {
       );
       if (newest && isTerminal) {
         return newest.text;
+      }
+      if (newest && newest.status === "completed") {
+        onCompletedCandidate?.(newest.text);
       }
       if (newest && status === null) {
         if (newest.text === lastNullStatusText) {
@@ -709,12 +785,18 @@ export class VakhterSession {
 
   #armListenTimer(hasPayload: boolean): void {
     this.#clearListenTimer();
+    if (this.#activeSpeakerNames.size > 0 || this.#processingQueue || this.#utteranceQueue.length > 0) {
+      return;
+    }
     const timeoutMs = hasPayload
       ? Math.min(this.#listenTimeoutMs, DEFAULT_PAYLOAD_SUBMIT_TIMEOUT_MS)
       : this.#listenTimeoutMs;
     this.#listenTimer = setTimeout(() => {
       this.#listenTimer = null;
       if (this.#disposed || !this.#status.connected || this.#turnInFlight) return;
+      if (this.#activeSpeakerNames.size > 0 || this.#processingQueue || this.#utteranceQueue.length > 0) {
+        return;
+      }
       const flushed = this.#hotwords.forceSubmit();
       if (!flushed) {
         this.#updateStatus({ phase: "idle", activeTranscript: "" });

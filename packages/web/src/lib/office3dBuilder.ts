@@ -187,12 +187,98 @@ export interface RoomLightSpec {
   offline: boolean;
 }
 
+export interface AnimatedDoubleDoor {
+  readonly id: string;
+  readonly cx: number;
+  readonly cz: number;
+  readonly rotY: number;
+  readonly spanW: number;
+  readonly maxOpenRad: number;
+  readonly leftPivot: THREE.Group;
+  readonly rightPivot: THREE.Group;
+  currentAngle: number;
+  holdOpenSec: number;
+  lastSwingDir: 1 | -1;
+}
+
+export interface DoorActorProximity {
+  readonly x: number;
+  readonly z: number;
+  readonly vx?: number;
+  readonly vz?: number;
+}
+
+export function stepAnimatedDoubleDoor(
+  door: AnimatedDoubleDoor,
+  actors: readonly DoorActorProximity[],
+  dt: number,
+): boolean {
+  const cosD = Math.cos(door.rotY);
+  const sinD = Math.sin(door.rotY);
+  const halfAlong = door.spanW / 2 + 0.75;
+  const triggerNormal = 2.35;
+
+  let triggered = false;
+  let closestDist = Infinity;
+  let desiredDir: 1 | -1 = door.lastSwingDir;
+
+  for (let i = 0; i < actors.length; i += 1) {
+    const a = actors[i]!;
+    const rx = a.x - door.cx;
+    const rz = a.z - door.cz;
+    const along = rx * cosD - rz * sinD;
+    if (Math.abs(along) > halfAlong) continue;
+    const normal = rx * sinD + rz * cosD;
+    if (Math.abs(normal) > triggerNormal) continue;
+    const d = Math.hypot(along, normal);
+    if (d < closestDist) {
+      closestDist = d;
+      triggered = true;
+      const vNormal = (a.vx ?? 0) * sinD + (a.vz ?? 0) * cosD;
+      if (Math.abs(vNormal) > 0.08) {
+        desiredDir = vNormal > 0 ? 1 : -1;
+      } else if (Math.abs(normal) > 0.12) {
+        desiredDir = normal >= 0 ? -1 : 1;
+      }
+    }
+  }
+
+  if (triggered) {
+    door.lastSwingDir = desiredDir;
+    door.holdOpenSec = 0.28;
+  } else if (door.holdOpenSec > 0) {
+    door.holdOpenSec = Math.max(0, door.holdOpenSec - dt);
+  }
+
+  const targetAngle = triggered || door.holdOpenSec > 0 ? door.lastSwingDir * door.maxOpenRad : 0;
+  const opening = Math.abs(targetAngle) > Math.abs(door.currentAngle);
+  const rate = opening ? 9.5 : 3.8;
+  const blend = 1 - Math.exp(-rate * Math.max(0, dt));
+  const prevAngle = door.currentAngle;
+  let nextAngle = prevAngle + (targetAngle - prevAngle) * blend;
+  if (Math.abs(targetAngle - nextAngle) < 0.0015) {
+    nextAngle = targetAngle;
+  }
+
+  if (Math.abs(nextAngle - prevAngle) < 1e-5) {
+    return false;
+  }
+
+  door.currentAngle = nextAngle;
+  door.leftPivot.rotation.y = door.rotY - nextAngle;
+  door.rightPivot.rotation.y = door.rotY + nextAngle;
+  door.leftPivot.updateMatrixWorld(true);
+  door.rightPivot.updateMatrixWorld(true);
+  return true;
+}
+
 export interface BuiltOfficeWorld {
   readonly root: THREE.Group;
   readonly bounds: WorldBounds;
   readonly exteriorFootprint: ExteriorFootprint;
   readonly agentRigs: AnimatedAgentRig[];
   readonly agentRigByZoneId: ReadonlyMap<string, AnimatedAgentRig>;
+  readonly animatedDoors: AnimatedDoubleDoor[];
   readonly newRoomSpinner: THREE.Group;
   readonly vakhterBooth: VakhterBoothRig;
   readonly zoneHighlights: Map<string, ZoneHighlightMats>;
@@ -1910,16 +1996,14 @@ export function buildOfficeWorld3D(
     }
   }
 
-  const doorPaneSpecs: WallBoxSpec[] = [];
-  const doorFrameSpecs: WallBoxSpec[] = [];
-  const doorHandlePositions: Array<{ readonly x: number; readonly y: number; readonly z: number }> = [];
+  const animatedDoors: AnimatedDoubleDoor[] = [];
 
   const pushDoubleGlassDoor = (
+    id: string,
     cx: number,
     cz: number,
     spanW: number,
     rotY: number,
-    ajarRad = 0,
   ) => {
     const leafW = Math.max(0.42, spanW / 2 - 0.04);
     const leafH = totalH - 0.04;
@@ -1928,77 +2012,77 @@ export function buildOfficeWorld3D(
     const cosD = Math.cos(rotY);
     const sinD = Math.sin(rotY);
 
-    for (const side of [-1, 1] as const) {
+    const buildLeafPivot = (side: -1 | 1): THREE.Group => {
       const pivLocalX = side * (spanW / 2 - 0.03);
-      const pivWorldX = cx + pivLocalX * cosD;
-      const pivWorldZ = cz - pivLocalX * sinD;
-      const leafYaw = rotY + side * ajarRad;
-      const cosL = Math.cos(leafYaw);
-      const sinL = Math.sin(leafYaw);
-
-      const toLeafWorld = (lx: number, lz: number) => ({
-        x: pivWorldX + lx * cosL + lz * sinL,
-        z: pivWorldZ - lx * sinL + lz * cosL,
-      });
+      const pivot = new THREE.Group();
+      pivot.position.set(cx + pivLocalX * cosD, 0, cz - pivLocalX * sinD);
+      pivot.rotation.y = rotY;
+      pivot.matrixAutoUpdate = true;
 
       const offsetX = -side * (leafW / 2);
-      const pCenter = toLeafWorld(offsetX, 0);
-      doorPaneSpecs.push({
-        x: pCenter.x,
-        y: leafH / 2 + 0.02,
-        z: pCenter.z,
-        sx: leafW - frameT * 1.6,
-        sy: leafH - frameT * 2.4,
-        sz: 0.018,
-        rotY: leafYaw,
-      });
-      doorFrameSpecs.push({
-        x: pCenter.x,
-        y: leafH - frameT / 2 + 0.02,
-        z: pCenter.z,
-        sx: leafW,
-        sy: frameT,
-        sz: depth,
-        rotY: leafYaw,
-      });
-      doorFrameSpecs.push({
-        x: pCenter.x,
-        y: frameT * 1.1 + 0.01,
-        z: pCenter.z,
-        sx: leafW,
-        sy: frameT * 2.2,
-        sz: depth,
-        rotY: leafYaw,
-      });
-      const pOuter = toLeafWorld(-side * (frameT / 2), 0);
-      doorFrameSpecs.push({
-        x: pOuter.x,
-        y: leafH / 2 + 0.02,
-        z: pOuter.z,
-        sx: frameT,
-        sy: leafH,
-        sz: depth,
-        rotY: leafYaw,
-      });
-      const pInner = toLeafWorld(-side * (leafW - frameT / 2), 0);
-      doorFrameSpecs.push({
-        x: pInner.x,
-        y: leafH / 2 + 0.02,
-        z: pInner.z,
-        sx: frameT,
-        sy: leafH,
-        sz: depth,
-        rotY: leafYaw,
-      });
+
+      const addBox = (
+        lx: number,
+        ly: number,
+        lz: number,
+        sx: number,
+        sy: number,
+        sz: number,
+        mat: THREE.Material,
+        receiveShadow: boolean,
+      ) => {
+        const mesh = new THREE.Mesh(SHARED_UNIT_BOX_GEO, mat);
+        mesh.userData.sharedGeometry = true;
+        mesh.userData.sharedMaterial = true;
+        mesh.position.set(lx, ly, lz);
+        mesh.scale.set(sx, sy, sz);
+        mesh.castShadow = false;
+        mesh.receiveShadow = receiveShadow;
+        mesh.matrixAutoUpdate = false;
+        mesh.updateMatrix();
+        pivot.add(mesh);
+      };
+
+      addBox(offsetX, leafH / 2 + 0.02, 0, leafW - frameT * 1.6, leafH - frameT * 2.4, 0.018, mats.doorGlassMat, false);
+      addBox(offsetX, leafH - frameT / 2 + 0.02, 0, leafW, frameT, depth, mats.doorFrameMat, true);
+      addBox(offsetX, frameT * 1.1 + 0.01, 0, leafW, frameT * 2.2, depth, mats.doorFrameMat, true);
+      addBox(-side * (frameT / 2), leafH / 2 + 0.02, 0, frameT, leafH, depth, mats.doorFrameMat, true);
+      addBox(-side * (leafW - frameT / 2), leafH / 2 + 0.02, 0, frameT, leafH, depth, mats.doorFrameMat, true);
+
       for (const hz of [-0.045, 0.045]) {
-        const ph = toLeafWorld(-side * (leafW - 0.14), hz);
-        doorHandlePositions.push({ x: ph.x, y: 1.02, z: ph.z });
+        const handle = new THREE.Mesh(SHARED_DOOR_HANDLE_GEO, mats.doorHandleMat);
+        handle.userData.sharedGeometry = true;
+        handle.userData.sharedMaterial = true;
+        handle.position.set(-side * (leafW - 0.14), 1.02, hz);
+        handle.matrixAutoUpdate = false;
+        handle.updateMatrix();
+        pivot.add(handle);
       }
-    }
+
+      pivot.updateMatrixWorld(true);
+      root.add(pivot);
+      return pivot;
+    };
+
+    const leftPivot = buildLeafPivot(-1);
+    const rightPivot = buildLeafPivot(1);
+    animatedDoors.push({
+      id,
+      cx,
+      cz,
+      rotY,
+      spanW,
+      maxOpenRad: 1.42,
+      leftPivot,
+      rightPivot,
+      currentAngle: 0,
+      holdOpenSec: 0,
+      lastSwingDir: -1,
+    });
   };
 
   if (southEntranceClear) {
-    pushDoubleGlassDoor(hallCX, hallMaxZ, mainDoorW, 0, 0.14);
+    pushDoubleGlassDoor("south-entrance", hallCX, hallMaxZ, mainDoorW, 0);
   }
 
   const westDoorW = Math.min(2.2, Math.max(0, hallD - 1.0));
@@ -2021,7 +2105,7 @@ export function buildOfficeWorld3D(
       sy: 0.09,
       sz: westDoorW + 0.12,
     });
-    pushDoubleGlassDoor(hallMinX, hallCZ, westDoorW, Math.PI / 2, 0.12);
+    pushDoubleGlassDoor("west-park-door", hallMinX, hallCZ, westDoorW, Math.PI / 2);
     plinthSpecs.push({
       x: hallMinX - 0.24,
       y: -0.042,
@@ -2092,32 +2176,8 @@ export function buildOfficeWorld3D(
     buildInstancedBoxes(glassSpecs, mats.wallGlassMat, false, false, true),
     buildInstancedBoxes(mullionSpecs, mats.wallMullionMat, true, true, true),
     buildInstancedBoxes(doorLightSpecs, mats.doorLightMat, false, false, true),
-    buildInstancedBoxes(doorPaneSpecs, mats.doorGlassMat, false, false, true),
-    buildInstancedBoxes(doorFrameSpecs, mats.doorFrameMat, false, true, true),
   ]) {
     if (inst) root.add(inst);
-  }
-
-  if (doorHandlePositions.length > 0) {
-    const handleInst = new THREE.InstancedMesh(
-      SHARED_DOOR_HANDLE_GEO,
-      mats.doorHandleMat,
-      doorHandlePositions.length,
-    );
-    handleInst.userData.sharedGeometry = true;
-    handleInst.userData.sharedMaterial = true;
-    handleInst.matrixAutoUpdate = false;
-    for (let i = 0; i < doorHandlePositions.length; i += 1) {
-      const p = doorHandlePositions[i]!;
-      boxDummy.position.set(p.x, p.y, p.z);
-      boxDummy.rotation.set(0, 0, 0);
-      boxDummy.scale.set(1, 1, 1);
-      boxDummy.updateMatrix();
-      handleInst.setMatrixAt(i, boxDummy.matrix);
-    }
-    handleInst.instanceMatrix.needsUpdate = true;
-    handleInst.computeBoundingSphere();
-    root.add(handleInst);
   }
 
   const roomFacingSouth = new Set<string>();
@@ -2503,6 +2563,7 @@ export function buildOfficeWorld3D(
     exteriorFootprint,
     agentRigs,
     agentRigByZoneId,
+    animatedDoors,
     newRoomSpinner,
     vakhterBooth,
     zoneHighlights,

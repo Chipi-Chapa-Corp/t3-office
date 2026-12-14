@@ -1039,6 +1039,39 @@ describe("t3-office end-to-end integration", () => {
     );
     expect(syncedLampOff.furniture.find((f) => f.id === lampId)?.lit).toBe(false);
 
+    alice.send({
+      type: "place_furniture",
+      kind: "jukebox",
+      x: onlineRoom.rect.x + 220,
+      y: onlineRoom.rect.y + 120,
+      rotation: 0,
+    });
+    const withJukebox = await alice.waitFor("furniture_sync", (m) =>
+      m.furniture.some((f) => f.kind === "jukebox"),
+    );
+    const jukeboxId = withJukebox.furniture.find((f) => f.kind === "jukebox")!.id;
+
+    alice.send({ type: "interact_furniture", furnitureId: jukeboxId, track: "new_year" });
+    const jukeboxTrackEvent = await alice.waitFor(
+      "furniture_interaction",
+      (m) => m.furnitureId === jukeboxId && m.track === "new_year",
+    );
+    expect(jukeboxTrackEvent.lit).toBe(true);
+    expect(jukeboxTrackEvent.outcome).toBe("toggle_on");
+    const syncedJukeboxTrack = await alice.waitFor(
+      "furniture_sync",
+      (m) => m.furniture.find((f) => f.id === jukeboxId)?.track === "new_year",
+    );
+    expect(syncedJukeboxTrack.furniture.find((f) => f.id === jukeboxId)?.lit).toBe(true);
+
+    alice.send({ type: "interact_furniture", furnitureId: jukeboxId, track: null });
+    const jukeboxPauseEvent = await alice.waitFor(
+      "furniture_interaction",
+      (m) => m.furnitureId === jukeboxId && m.outcome === "toggle_off",
+    );
+    expect(jukeboxPauseEvent.lit).toBe(false);
+    expect(jukeboxPauseEvent.track).toBeNull();
+
     const connectorRes = await fetch(`http://127.0.0.1:${office.port}/api/connector.mjs`);
     expect(connectorRes.status).toBe(200);
     const connectorBody = await connectorRes.text();

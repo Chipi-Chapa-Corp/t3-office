@@ -1,3 +1,4 @@
+import { DEFAULT_VINYL_TRACK_ID, type VinylTrackId } from "@t3-office/protocol";
 import { withBasePath } from "./appUrl.ts";
 
 const RAIN_SAMPLE_PATH = "/sounds/rain_asmr.ogg";
@@ -188,10 +189,13 @@ export class OfficeSoundEngine {
   #vinylFilter: BiquadFilterNode | null = null;
   #vinylCrackleGain: GainNode | null = null;
   #vinylMusicGain: GainNode | null = null;
+  #vinylSampleFilter: BiquadFilterNode | null = null;
   #vinylMusicTimer: number | null = null;
   #vinylBarIndex = 0;
   #vinylNextBarTime = 0;
   #vinylPlaying = false;
+  #vinylTrackId: VinylTrackId = DEFAULT_VINYL_TRACK_ID;
+  #vinylTrackLoadGen = 0;
   #rainSource: AudioBufferSourceNode | null = null;
   #rainGain: GainNode | null = null;
   #rainWarmFilter: BiquadFilterNode | null = null;
@@ -1483,6 +1487,82 @@ export class OfficeSoundEngine {
     }, delayMs);
   }
 
+  #vinylTrackSamplePath(trackId: VinylTrackId): string {
+    return `/sounds/vinyl/${trackId}.ogg`;
+  }
+
+  #startVinylSampleBuffer(ctx: AudioContext, buffer: AudioBuffer, initialDelay: number): void {
+    const vinylGain = this.#vinylGain;
+    if (!vinylGain || !this.#vinylPlaying || this.#muted || document.hidden || ctx.state === "closed") {
+      return;
+    }
+    this.#clearVinylMusicTimer();
+    const now = ctx.currentTime;
+    if (this.#vinylMusicSource) {
+      try {
+        this.#vinylMusicSource.stop();
+      } catch {
+      }
+      this.#vinylMusicSource.disconnect();
+      this.#vinylMusicSource = null;
+    }
+    if (this.#vinylSampleFilter) {
+      this.#vinylSampleFilter.disconnect();
+      this.#vinylSampleFilter = null;
+    }
+    if (this.#vinylMusicGain) {
+      this.#vinylMusicGain.gain.cancelScheduledValues(now);
+      this.#vinylMusicGain.gain.setValueAtTime(0, now);
+      this.#vinylMusicGain = null;
+    }
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(9200, now);
+    filter.Q.setValueAtTime(0.6, now);
+
+    const musicGain = ctx.createGain();
+    musicGain.gain.setValueAtTime(0, now);
+    musicGain.gain.linearRampToValueAtTime(0.24, now + 0.2);
+
+    filter.connect(musicGain);
+    musicGain.connect(vinylGain);
+    this.#vinylSampleFilter = filter;
+    this.#vinylMusicGain = musicGain;
+
+    const musicSrc = ctx.createBufferSource();
+    musicSrc.buffer = buffer;
+    musicSrc.loop = true;
+    musicSrc.connect(filter);
+    musicSrc.start(now + initialDelay);
+    this.#vinylMusicSource = musicSrc;
+  }
+
+  #startVinylProceduralFallback(ctx: AudioContext, initialDelay: number): void {
+    if (!this.#vinylGain || !this.#vinylPlaying || this.#muted || document.hidden || ctx.state === "closed") {
+      return;
+    }
+    const now = ctx.currentTime;
+    const musicGain = ctx.createGain();
+    musicGain.gain.setValueAtTime(1, now);
+    musicGain.connect(this.#vinylGain);
+    this.#vinylMusicGain = musicGain;
+
+    if (this.#vinylLoopBuffer) {
+      const musicSrc = ctx.createBufferSource();
+      musicSrc.buffer = this.#vinylLoopBuffer;
+      musicSrc.loop = true;
+      musicSrc.connect(musicGain);
+      musicSrc.start(now + initialDelay);
+      this.#vinylMusicSource = musicSrc;
+      return;
+    }
+
+    void this.#ensureVinylLoopBuffer(ctx.sampleRate);
+    this.#vinylNextBarTime = now + initialDelay;
+    this.#pumpVinylMusic();
+  }
+
   #ensureVinylSource(initialDelay = 0.04): void {
     if (
       !this.#ctx ||
@@ -1495,45 +1575,57 @@ export class OfficeSoundEngine {
     }
     if (this.#muted || document.hidden || this.#ctx.state === "closed") return;
     if (this.#vinylSource) return;
-    const now = this.#ctx.currentTime;
+    const ctx = this.#ctx;
+    const now = ctx.currentTime;
     if (!this.#vinylCrackleGain) {
-      const crackleGain = this.#ctx.createGain();
+      const crackleGain = ctx.createGain();
       crackleGain.gain.setValueAtTime(0.0024, now);
       crackleGain.connect(this.#vinylFilter);
       this.#vinylCrackleGain = crackleGain;
     }
-    const src = this.#ctx.createBufferSource();
+    const src = ctx.createBufferSource();
     src.buffer = this.#noiseBuffer;
     src.loop = true;
     src.connect(this.#vinylCrackleGain);
     src.start(now, Math.random() * 4);
     this.#vinylSource = src;
 
-    const musicGain = this.#ctx.createGain();
-    musicGain.gain.setValueAtTime(1, now);
-    musicGain.connect(this.#vinylGain);
-    this.#vinylMusicGain = musicGain;
-
     this.#vinylGain.gain.cancelScheduledValues(now);
     this.#vinylGain.gain.setValueAtTime(0, now);
     this.#vinylGain.gain.setTargetAtTime(1, now, 0.22);
 
-    if (this.#vinylLoopBuffer) {
-      const musicSrc = this.#ctx.createBufferSource();
-      musicSrc.buffer = this.#vinylLoopBuffer;
-      musicSrc.loop = true;
-      musicSrc.connect(musicGain);
-      musicSrc.start(now + initialDelay);
-      this.#vinylMusicSource = musicSrc;
+    const trackId = this.#vinylTrackId;
+    const trackPath = this.#vinylTrackSamplePath(trackId);
+    const cachedSample = this.#sampleBuffers.get(trackPath);
+    if (cachedSample) {
+      this.#startVinylSampleBuffer(ctx, cachedSample, initialDelay);
       return;
     }
 
-    void this.#ensureVinylLoopBuffer(this.#ctx.sampleRate);
-    this.#vinylNextBarTime = now + initialDelay;
-    this.#pumpVinylMusic();
+    this.#startVinylProceduralFallback(ctx, initialDelay);
+
+    if (typeof fetch === "function" && typeof ctx.decodeAudioData === "function") {
+      const gen = ++this.#vinylTrackLoadGen;
+      void this.#loadSampleBuffer(ctx, trackPath).then((buf) => {
+        if (
+          !buf ||
+          gen !== this.#vinylTrackLoadGen ||
+          this.#ctx !== ctx ||
+          !this.#vinylPlaying ||
+          !this.#vinylSource ||
+          this.#muted ||
+          document.hidden ||
+          ctx.state === "closed"
+        ) {
+          return;
+        }
+        this.#startVinylSampleBuffer(ctx, buf, 0.04);
+      });
+    }
   }
 
   #stopVinylSourceImmediately(): void {
+    this.#vinylTrackLoadGen += 1;
     this.#clearVinylMusicTimer();
     if (this.#ctx) {
       const now = this.#ctx.currentTime;
@@ -1545,6 +1637,10 @@ export class OfficeSoundEngine {
         this.#vinylMusicGain.gain.cancelScheduledValues(now);
         this.#vinylMusicGain.gain.setValueAtTime(0, now);
       }
+    }
+    if (this.#vinylSampleFilter) {
+      this.#vinylSampleFilter.disconnect();
+      this.#vinylSampleFilter = null;
     }
     this.#vinylMusicGain = null;
     if (this.#vinylMusicSource) {
@@ -2597,6 +2693,72 @@ export class OfficeSoundEngine {
     }
   }
 
+  playChairThrowSound(): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const now = ctx.currentTime;
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#whiteNoiseBuffer,
+      filterType: "bandpass",
+      start: now,
+      duration: 0.19,
+      freqStart: 260,
+      freqMid: { value: 920, timeOffset: 0.08 },
+      freqEnd: 340,
+      q: 1.4,
+      peak: 0.06,
+      attack: 0.025,
+      reverb: true,
+    });
+  }
+
+  playChairBonkSound(hitPlayer: boolean): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const now = ctx.currentTime;
+    this.#playTone({
+      ctx,
+      type: "triangle",
+      start: now,
+      duration: 0.16,
+      freqStart: hitPlayer ? 240 : 145,
+      freqEnd: hitPlayer ? 82 : 64,
+      peak: hitPlayer ? 0.18 : 0.11,
+      attack: 0.004,
+      reverb: true,
+    });
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#whiteNoiseBuffer,
+      filterType: "lowpass",
+      start: now,
+      duration: 0.12,
+      freqStart: hitPlayer ? 1500 : 900,
+      freqEnd: 240,
+      q: 0.9,
+      peak: hitPlayer ? 0.09 : 0.055,
+      attack: 0.002,
+      reverb: true,
+    });
+    if (hitPlayer) {
+      const notes = [659.25, 523.25, 783.99];
+      for (let i = 0; i < notes.length; i += 1) {
+        this.#playTone({
+          ctx,
+          type: "sine",
+          start: now + 0.04 + i * 0.07,
+          duration: 0.15,
+          freqStart: notes[i]!,
+          freqEnd: notes[i]! * 0.94,
+          peak: 0.055,
+          attack: 0.008,
+          reverb: true,
+        });
+      }
+    }
+  }
+
   playErrorSparkSound(volume = 0.7): void {
     const ctx = this.#activeContext();
     if (!ctx || !this.#whiteNoiseBuffer || !Number.isFinite(volume) || volume <= 0.001) return;
@@ -3371,7 +3533,7 @@ export class OfficeSoundEngine {
     }
   }
 
-  syncVinylState(playing: boolean): void {
+  syncVinylState(playing: boolean, trackId?: VinylTrackId | null): void {
     if (!playing) {
       if (!this.#vinylPlaying && !this.#vinylSource) return;
       this.#vinylPlaying = false;
@@ -3380,14 +3542,20 @@ export class OfficeSoundEngine {
       this.#stopVinylSourceImmediately();
       return;
     }
+    const nextTrack = trackId ?? this.#vinylTrackId;
+    const trackChanged = nextTrack !== this.#vinylTrackId;
+    this.#vinylTrackId = nextTrack;
     this.#vinylPlaying = true;
     if (!this.#activeContext()) return;
-    if (!this.#vinylSource) {
+    if (trackChanged) {
+      this.#stopVinylSourceImmediately();
+      this.#ensureVinylSource(0.08);
+    } else if (!this.#vinylSource) {
       this.#ensureVinylSource(0.08);
     }
   }
 
-  playVinylToggle(playing: boolean): void {
+  playVinylToggle(playing: boolean, trackId?: VinylTrackId | null): void {
     if (!playing) {
       this.#vinylPlaying = false;
       this.#vinylBarIndex = 0;
@@ -3434,6 +3602,9 @@ export class OfficeSoundEngine {
       return;
     }
 
+    if (trackId) {
+      this.#vinylTrackId = trackId;
+    }
     const ctx = this.#activeContext();
     if (!ctx || !this.#whiteNoiseBuffer) return;
     const now = ctx.currentTime;
@@ -4925,6 +5096,7 @@ export class OfficeSoundEngine {
       this.#vinylFilter = null;
       this.#vinylCrackleGain = null;
       this.#vinylMusicGain = null;
+      this.#vinylSampleFilter = null;
       this.#rainGain = null;
       this.#rainWarmFilter = null;
       this.#rainWarmGain = null;

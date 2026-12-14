@@ -156,7 +156,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
                       aria-label={`Remove ${att.name}`}
                       onClick={removeAttachment}
                     >
-                      <X size={11} strokeWidth={2.4} />
+                      <X size={14} strokeWidth={2.4} />
                     </button>
                   </div>
                 );
@@ -165,7 +165,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
               if (att.mimeType.startsWith("video/")) {
                 return (
                   <div key={`${att.name}-${idx}`} className="att-tile is-media" title={att.name}>
-                    <Film size={20} className="att-tile-icon" />
+                    <Film size={24} className="att-tile-icon" />
                     <span className="att-tile-label">{att.name || "Video"}</span>
                     <button
                       type="button"
@@ -173,7 +173,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
                       aria-label={`Remove ${att.name}`}
                       onClick={removeAttachment}
                     >
-                      <X size={11} strokeWidth={2.4} />
+                      <X size={14} strokeWidth={2.4} />
                     </button>
                   </div>
                 );
@@ -182,9 +182,9 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
               return (
                 <span key={`${att.name}-${idx}`} className="att-file-chip" title={att.name}>
                   {att.mimeType.startsWith("audio/") ? (
-                    <Music size={13} className="att-file-icon" />
+                    <Music size={16} className="att-file-icon" />
                   ) : (
-                    <FileText size={13} className="att-file-icon" />
+                    <FileText size={16} className="att-file-icon" />
                   )}
                   <span className="att-name">{att.name}</span>
                   <button
@@ -193,7 +193,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
                     aria-label={`Remove ${att.name}`}
                     onClick={removeAttachment}
                   >
-                    <X size={11} />
+                    <X size={14} />
                   </button>
                 </span>
               );
@@ -240,7 +240,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
               onClick={() => onToggleVoice(false)}
               title="Toggle voice dictation (V to record & send)"
             >
-              {recording ? <MicOff size={13} /> : <Mic size={13} />}
+              {recording ? <MicOff size={17} /> : <Mic size={17} />}
               <span>{recording ? "Stop" : "Talk"}</span>
             </button>
 
@@ -251,7 +251,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
               onClick={() => fileInputRef.current?.click()}
               title="Attach media or file"
             >
-              <Paperclip size={15} />
+              <Paperclip size={19} />
             </button>
             <input
               ref={fileInputRef}
@@ -270,7 +270,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
             onClick={() => submit("auto")}
             title="Send (Enter = steer/send, Ctrl+Enter = queue)"
           >
-            <ArrowUp size={16} strokeWidth={2.4} />
+            <ArrowUp size={20} strokeWidth={2.4} />
           </button>
         </div>
       </div>

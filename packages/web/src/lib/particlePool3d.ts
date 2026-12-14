@@ -1,6 +1,19 @@
 import * as THREE from "three";
 
-export type ParticleKind = "spark" | "smoke" | "ring" | "shout";
+export type ParticleKind = "spark" | "smoke" | "ring";
+
+export interface SpawnSpeechSymbolParams {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly vz: number;
+  readonly colorHex: number;
+  readonly opacity?: number;
+  readonly baseScale?: number;
+  readonly maxAge?: number;
+}
 
 export interface SpawnParticleParams {
   readonly kind: ParticleKind;
@@ -64,9 +77,61 @@ interface PooledBeam {
   maxAge: number;
 }
 
+interface PooledSymbol {
+  readonly sprite: THREE.Sprite;
+  readonly mat: THREE.SpriteMaterial;
+  active: boolean;
+  px: number;
+  py: number;
+  pz: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  baseScale: number;
+  wobblePhase: number;
+  tilt: number;
+  spin: number;
+  age: number;
+  maxAge: number;
+  initOpacity: number;
+}
+
+const SPEECH_SYMBOLS = ["!", "?", "…", "♪", "✦", "~", "#", "@", "«»", "★"] as const;
+let cachedSpeechSymbolTextures: THREE.CanvasTexture[] | null = null;
+
+function createSpeechSymbolTexture(glyph: string): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.clearRect(0, 0, 64, 64);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const fontSize = glyph.length > 1 ? 34 : 42;
+    ctx.font = `700 ${fontSize}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = "rgba(9, 10, 14, 0.78)";
+    ctx.strokeText(glyph, 32, 34);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(glyph, 32, 34);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function getSpeechSymbolTextures(): readonly THREE.CanvasTexture[] {
+  if (!cachedSpeechSymbolTextures) {
+    cachedSpeechSymbolTextures = SPEECH_SYMBOLS.map(createSpeechSymbolTexture);
+  }
+  return cachedSpeechSymbolTextures;
+}
+
 const SHARED_SMOKE_GEO = new THREE.SphereGeometry(0.18, 7, 7);
 const SHARED_RING_GEO = new THREE.TorusGeometry(0.22, 0.042, 7, 18);
-const SHARED_SHOUT_GEO = new THREE.RingGeometry(0.11, 0.16, 14, 1, -0.8, 1.6);
 const SHARED_SPARK_GEO = new THREE.OctahedronGeometry(0.06, 0);
 const SHARED_BEAM_RING_GEO = new THREE.RingGeometry(0.32, 0.5, 22);
 const SHARED_BEAM_PILLAR_GEO = new THREE.CylinderGeometry(0.4, 0.54, 4.0, 14, 1, true);
@@ -178,18 +243,51 @@ export class ParticlePool3D {
   readonly #buckets: Record<ParticleKind, PoolBucket>;
   readonly #bucketList: readonly PoolBucket[];
   readonly #beams: PooledBeam[] = [];
+  readonly #symbols: PooledSymbol[] = [];
   readonly #scene: THREE.Scene;
+  #lastSymbolIndex = -1;
 
   constructor(scene: THREE.Scene) {
     this.#scene = scene;
     const spark = createBucket(SHARED_SPARK_GEO, 240, false);
     const smoke = createBucket(SHARED_SMOKE_GEO, 180, false);
     const ring = createBucket(SHARED_RING_GEO, 36, false);
-    const shout = createBucket(SHARED_SHOUT_GEO, 36, true);
-    this.#buckets = { spark, smoke, ring, shout };
-    this.#bucketList = [spark, smoke, ring, shout];
+    this.#buckets = { spark, smoke, ring };
+    this.#bucketList = [spark, smoke, ring];
     for (const b of this.#bucketList) {
       scene.add(b.mesh);
+    }
+
+    const symbolTextures = getSpeechSymbolTextures();
+    for (let i = 0; i < 40; i += 1) {
+      const mat = new THREE.SpriteMaterial({
+        map: symbolTextures[0]!,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.visible = false;
+      scene.add(sprite);
+      this.#symbols.push({
+        sprite,
+        mat,
+        active: false,
+        px: 0,
+        py: 0,
+        pz: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        baseScale: 0.34,
+        wobblePhase: 0,
+        tilt: 0,
+        spin: 0,
+        age: 0,
+        maxAge: 0.9,
+        initOpacity: 0.95,
+      });
     }
 
     for (let i = 0; i < 8; i += 1) {
@@ -229,12 +327,64 @@ export class ParticlePool3D {
   }
 
   get totalActive(): number {
+    let activeSymbols = 0;
+    for (let i = 0; i < this.#symbols.length; i += 1) {
+      if (this.#symbols[i]!.active) activeSymbols += 1;
+    }
     return (
       this.#buckets.spark.count +
       this.#buckets.smoke.count +
       this.#buckets.ring.count +
-      this.#buckets.shout.count
+      activeSymbols
     );
+  }
+
+  spawnSpeechSymbol(params: SpawnSpeechSymbolParams): void {
+    let slot: PooledSymbol | null = null;
+    for (let i = 0; i < this.#symbols.length; i += 1) {
+      const candidate = this.#symbols[i]!;
+      if (!candidate.active) {
+        slot = candidate;
+        break;
+      }
+    }
+    if (!slot) {
+      slot = this.#symbols[0]!;
+      for (let i = 1; i < this.#symbols.length; i += 1) {
+        if (this.#symbols[i]!.age > slot.age) slot = this.#symbols[i]!;
+      }
+    }
+    const textures = getSpeechSymbolTextures();
+    let idx = Math.floor(Math.random() * textures.length);
+    if (idx === this.#lastSymbolIndex && textures.length > 1) {
+      idx = (idx + 1 + Math.floor(Math.random() * (textures.length - 1))) % textures.length;
+    }
+    this.#lastSymbolIndex = idx;
+
+    scratchColor.setHex(params.colorHex);
+    scratchColor.lerp(new THREE.Color(0xffffff), 0.42);
+    slot.mat.map = textures[idx]!;
+    slot.mat.color.copy(scratchColor);
+    slot.initOpacity = params.opacity ?? 0.96;
+    slot.mat.opacity = 0;
+    slot.tilt = (Math.random() - 0.5) * 0.44;
+    slot.spin = (Math.random() - 0.5) * 0.65;
+    slot.mat.rotation = slot.tilt;
+    slot.active = true;
+    slot.px = params.x;
+    slot.py = params.y;
+    slot.pz = params.z;
+    slot.vx = params.vx;
+    slot.vy = params.vy;
+    slot.vz = params.vz;
+    slot.baseScale = params.baseScale ?? 0.34;
+    slot.wobblePhase = Math.random() * Math.PI * 2;
+    slot.age = 0;
+    slot.maxAge = params.maxAge ?? 0.9;
+    slot.sprite.position.set(slot.px, slot.py, slot.pz);
+    slot.sprite.scale.setScalar(slot.baseScale * 0.35);
+    slot.sprite.visible = true;
+    slot.sprite.updateMatrixWorld();
   }
 
   spawn(params: SpawnParticleParams): void {
@@ -427,6 +577,34 @@ export class ParticlePool3D {
       b.pillar.updateMatrixWorld();
       b.pillarMat.opacity = 0.36 * (1 - progress);
     }
+
+    for (let i = 0; i < this.#symbols.length; i += 1) {
+      const sym = this.#symbols[i]!;
+      if (!sym.active) continue;
+      sym.age += dt;
+      if (sym.age >= sym.maxAge) {
+        sym.active = false;
+        sym.sprite.visible = false;
+        continue;
+      }
+      const progress = sym.age / sym.maxAge;
+      const sway = Math.sin(sym.age * 6.4 + sym.wobblePhase) * 0.36;
+      const drag = Math.max(0.28, 1 - progress * 0.65);
+      sym.px += (sym.vx * drag + sway * 0.45) * dt;
+      sym.py += sym.vy * (1 - progress * 0.3) * dt;
+      sym.pz += (sym.vz * drag + Math.cos(sym.age * 5.2 + sym.wobblePhase) * 0.16) * dt;
+      sym.tilt += sym.spin * dt;
+      sym.mat.rotation = sym.tilt;
+
+      const popIn = Math.min(1, progress / 0.14);
+      const scaleCurve = 0.45 + popIn * 0.65 - progress * 0.18;
+      sym.sprite.position.set(sym.px, sym.py, sym.pz);
+      sym.sprite.scale.setScalar(Math.max(0.08, sym.baseScale * scaleCurve));
+      sym.sprite.updateMatrixWorld();
+
+      const fadeOut = progress < 0.6 ? 1 : 1 - (progress - 0.6) / 0.4;
+      sym.mat.opacity = sym.initOpacity * popIn * Math.max(0, fadeOut);
+    }
   }
 
   dispose(): void {
@@ -439,6 +617,10 @@ export class ParticlePool3D {
       this.#scene.remove(b.ring, b.pillar);
       b.ringMat.dispose();
       b.pillarMat.dispose();
+    }
+    for (const sym of this.#symbols) {
+      this.#scene.remove(sym.sprite);
+      sym.mat.dispose();
     }
   }
 }

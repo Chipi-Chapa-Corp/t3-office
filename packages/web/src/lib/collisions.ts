@@ -552,3 +552,125 @@ export function clampToWalkableOffice(
 
   return { x: bestX, y: bestY };
 }
+
+const THIN_NON_COVER_FURNITURE: ReadonlySet<FurnitureKind> = new Set([
+  "floor_lamp",
+  "table_lamp",
+  "neon_sign",
+]);
+
+export function buildStealthOccluders(
+  layout: OfficeLayout,
+  furniture: readonly PlacedFurniture[],
+): ColliderBox[] {
+  const coverFurniture = furniture.filter((f) => !THIN_NON_COVER_FURNITURE.has(f.kind));
+  return buildOfficeColliders(layout, coverFurniture);
+}
+
+export function segmentIntersectsCollider(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  box: ColliderBox,
+): boolean {
+  let x0 = ax;
+  let y0 = ay;
+  let x1 = bx;
+  let y1 = by;
+  let minX = box.x;
+  let maxX = box.x + box.w;
+  let minY = box.y;
+  let maxY = box.y + box.h;
+
+  if (
+    box.cos !== undefined &&
+    box.sin !== undefined &&
+    box.cx !== undefined &&
+    box.cy !== undefined &&
+    box.halfW !== undefined &&
+    box.halfH !== undefined
+  ) {
+    if (
+      box.boundMinX !== undefined &&
+      box.boundMaxX !== undefined &&
+      box.boundMinY !== undefined &&
+      box.boundMaxY !== undefined
+    ) {
+      if (
+        Math.max(ax, bx) < box.boundMinX ||
+        Math.min(ax, bx) > box.boundMaxX ||
+        Math.max(ay, by) < box.boundMinY ||
+        Math.min(ay, by) > box.boundMaxY
+      ) {
+        return false;
+      }
+    }
+    const dax = ax - box.cx;
+    const day = ay - box.cy;
+    const dbx = bx - box.cx;
+    const dby = by - box.cy;
+    x0 = dax * box.cos - day * box.sin;
+    y0 = dax * box.sin + day * box.cos;
+    x1 = dbx * box.cos - dby * box.sin;
+    y1 = dbx * box.sin + dby * box.cos;
+    minX = -box.halfW;
+    maxX = box.halfW;
+    minY = -box.halfH;
+    maxY = box.halfH;
+  }
+
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  let tMin = 0;
+  let tMax = 1;
+
+  if (Math.abs(dx) < 1e-8) {
+    if (x0 < minX || x0 > maxX) return false;
+  } else {
+    const inv = 1 / dx;
+    let t1 = (minX - x0) * inv;
+    let t2 = (maxX - x0) * inv;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return false;
+  }
+
+  if (Math.abs(dy) < 1e-8) {
+    if (y0 < minY || y0 > maxY) return false;
+  } else {
+    const inv = 1 / dy;
+    let t1 = (minY - y0) * inv;
+    let t2 = (maxY - y0) * inv;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return false;
+  }
+
+  return tMax >= 0 && tMin <= 1;
+}
+
+export function hasLineOfSight(
+  observerX: number,
+  observerY: number,
+  targetX: number,
+  targetY: number,
+  occluders: readonly ColliderBox[],
+): boolean {
+  for (let i = 0; i < occluders.length; i += 1) {
+    if (segmentIntersectsCollider(observerX, observerY, targetX, targetY, occluders[i]!)) {
+      return false;
+    }
+  }
+  return true;
+}

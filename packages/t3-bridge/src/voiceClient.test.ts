@@ -399,4 +399,52 @@ describe("T3VoiceClient synthesis and custom-word STT", () => {
     expect(stParsed.voice).toBe("M4");
     expect(stParsed.language).toBe("ru");
   });
+
+  it("reuses cached capabilities on consecutive startLiveStream calls without re-probing", async () => {
+    let statusCalls = 0;
+    const transport: T3Transport = {
+      async request(method, path) {
+        if (method === "GET" && path === "/api/voice/status") {
+          statusCalls += 1;
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(
+              JSON.stringify({ supported: true, state: "ready", supportsStreaming: false }),
+            ),
+          };
+        }
+        if (method === "GET" && path === "/api/voice/cloud/keys") {
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(JSON.stringify({})),
+          };
+        }
+        return { status: 404, headers: { "content-type": "text/plain" }, body: new Uint8Array() };
+      },
+      async openWebSocket(): Promise<T3SocketHandle> {
+        throw new Error("not used");
+      },
+    };
+
+    const client = new T3VoiceClient(transport);
+    const s1 = await client.startLiveStream({
+      onReady: () => undefined,
+      onTranscript: () => undefined,
+      onFinished: () => undefined,
+      onError: () => undefined,
+    });
+    s1.abort();
+
+    const s2 = await client.startLiveStream({
+      onReady: () => undefined,
+      onTranscript: () => undefined,
+      onFinished: () => undefined,
+      onError: () => undefined,
+    });
+    s2.abort();
+
+    expect(statusCalls).toBe(1);
+  });
 });

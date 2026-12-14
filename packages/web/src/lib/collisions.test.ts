@@ -7,8 +7,10 @@ import {
 } from "@t3-office/protocol";
 import {
   buildOfficeColliders,
+  buildStealthOccluders,
   clampToWalkableOffice,
   getSeatSlots,
+  hasLineOfSight,
   isPointWalkable,
   pickAvailableSeatSlot,
   resolveCircleCollisions,
@@ -436,5 +438,19 @@ describe("office collisions", () => {
 
     const seat = pickAvailableSeatSlot(sofaAfter, sofaAfter.x, sofaAfter.y, new Set())!;
     expect(Math.hypot(toWorldX(seat.x) - sofaVisual.group.position.x, toWorldZ(seat.y) - sofaVisual.group.position.z)).toBeLessThan(0.2);
+  });
+
+  it("occludes crouching players behind walls and cover furniture while ignoring thin lamps", () => {
+    const layout = createTestLayout();
+    const furniture: PlacedFurniture[] = [
+      { id: "cover-sofa", kind: "sofa", x: 350, y: 470, rotation: Math.PI / 4, lit: true },
+      { id: "thin-lamp", kind: "floor_lamp", x: 600, y: 470, rotation: 0, lit: true },
+    ];
+    const occluders = buildStealthOccluders(layout, furniture);
+
+    expect(hasLineOfSight(200, 470, 280, 470, occluders)).toBe(true);
+    expect(hasLineOfSight(280, 470, 420, 470, occluders)).toBe(false);
+    expect(hasLineOfSight(550, 470, 650, 470, occluders)).toBe(true);
+    expect(hasLineOfSight(150, 300, 150, 470, occluders)).toBe(false);
   });
 });

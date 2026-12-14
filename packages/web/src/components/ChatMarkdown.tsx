@@ -108,7 +108,7 @@ function CodeBlock({ language, code }: { readonly language: string | null; reado
       <div className="md-code-head">
         <span>{language ?? "code"}</span>
         <button type="button" className="icon-btn" onClick={copy} title="Copy code">
-          {copied ? <Check size={12} /> : <Copy size={12} />}
+          {copied ? <Check size={15} /> : <Copy size={15} />}
         </button>
       </div>
       <pre className="md-pre">

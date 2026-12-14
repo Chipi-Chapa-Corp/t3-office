@@ -1555,6 +1555,64 @@ export class T3McpClient {
     return Array.from(parentThreads.values());
   }
 
+  async readThreadLatest(threadId: string): Promise<{
+    readonly messages: T3Message[];
+    readonly threadStatus: T3ThreadStatus | null;
+  }> {
+    const rawMsgData = await this.callTool("t3_thread_read", {
+      threadId,
+      view: "messages",
+      limit: 10,
+      maxCharsPerItem: 6_000,
+    });
+    const msgData = asRecord(rawMsgData);
+    const threadMeta = asRecord(msgData?.thread);
+    const threadStatus: T3ThreadStatus | null = threadMeta?.status
+      ? parseStatus(threadMeta.status)
+      : null;
+    const rawItems =
+      (Array.isArray(msgData?.messages) && msgData.messages) ||
+      (Array.isArray(msgData?.items) && msgData.items) ||
+      [];
+    const messages: T3Message[] = [];
+    for (let i = 0; i < rawItems.length; i += 1) {
+      const rec = asRecord(rawItems[i]);
+      if (!rec) continue;
+      const itemType = asString(rec.type);
+      const rawRole =
+        itemType === "user_message"
+          ? "user"
+          : itemType === "assistant_message"
+            ? "assistant"
+            : itemType === "system_message"
+              ? "system"
+              : itemType === "tool_message"
+                ? "tool"
+                : asString(rec.role) ?? asString(rec.authorRole) ?? "assistant";
+      const role: T3Message["role"] =
+        rawRole === "user" || rawRole === "assistant" || rawRole === "system" || rawRole === "tool"
+          ? rawRole
+          : "assistant";
+      const text =
+        asString(rec.text) ??
+        asString(rec.content) ??
+        asString(rec.message) ??
+        "";
+      if (text.trim().length === 0) continue;
+      messages.push({
+        id: asString(rec.id) ?? asString(rec.itemId) ?? `msg-${i}`,
+        role,
+        author: asString(rec.author) ?? asString(rec.senderName),
+        text,
+        createdAt: asString(rec.createdAt) ?? asString(rec.updatedAt) ?? new Date().toISOString(),
+        attachments: [],
+        toolName: asString(rec.toolName),
+        status: asString(rec.status),
+      });
+    }
+    return { messages, threadStatus };
+  }
+
   async readThread(threadId: string): Promise<T3ReadThreadResult> {
     const [rawMsgData, fetchedActivityData, threadConfig] = await Promise.all([
       this.callTool("t3_thread_read", {

@@ -368,6 +368,7 @@ export class T3VoiceClient {
         lastError = `T3 transcribe failed on ${path} (${res.status}): ${detail}`;
       }
     }
+    this.#caps = { ...this.#caps, speechAvailable: false };
     throw new Error(lastError);
   }
 
@@ -380,7 +381,9 @@ export class T3VoiceClient {
   }
 
   async startLiveStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream> {
-    await this.probeCapabilities();
+    if (!this.#caps.speechAvailable) {
+      await this.probeCapabilities();
+    }
 
     if (!this.#caps.speechAvailable) {
       if (this.#authRejected) {

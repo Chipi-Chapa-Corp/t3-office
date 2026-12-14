@@ -277,6 +277,13 @@ export const FurnitureKindSchema = z.enum([
 ]);
 export type FurnitureKind = z.infer<typeof FurnitureKindSchema>;
 
+export const THROWABLE_FURNITURE_KINDS: ReadonlySet<FurnitureKind> = new Set([
+  "armchair",
+  "beanbag",
+]);
+
+export const CHAIR_STUN_DURATION_MS = 2_000;
+
 export const FURNITURE_FOOTPRINTS: Record<
   FurnitureKind,
   { readonly w: number; readonly h: number }
@@ -342,6 +349,35 @@ export const FurnitureAnchorSchema = z.discriminatedUnion("area", [
 ]);
 export type FurnitureAnchor = z.infer<typeof FurnitureAnchorSchema>;
 
+export const VINYL_TRACKS = [
+  { id: "new_year", title: "New Year Bells", vibe: "Festive / New Year" },
+  { id: "lofi_chill", title: "Chill Lo-Fi", vibe: "Lo-Fi Beats" },
+  { id: "november_snow", title: "November Snow", vibe: "Winter Tape" },
+  { id: "bossa_cafe", title: "Bossa Cafe", vibe: "Bossa Nova" },
+  { id: "jazz_blues", title: "Midnight Blues", vibe: "Jazz Lounge" },
+  { id: "synth_drive", title: "Midnight Drive", vibe: "Synthwave" },
+  { id: "snowfall_piano", title: "Snowfall", vibe: "Soft Piano" },
+  { id: "funk_jam", title: "Raspberry Jam", vibe: "Funk Groove" },
+  { id: "acoustic_cider", title: "Apple Cider", vibe: "Cozy Acoustic" },
+  { id: "retro_arcade", title: "Pixel Adventure", vibe: "Chiptune" },
+] as const;
+
+export type VinylTrackId = (typeof VINYL_TRACKS)[number]["id"];
+export const DEFAULT_VINYL_TRACK_ID: VinylTrackId = "lofi_chill";
+
+export const VinylTrackIdSchema = z.enum([
+  "new_year",
+  "lofi_chill",
+  "november_snow",
+  "bossa_cafe",
+  "jazz_blues",
+  "synth_drive",
+  "snowfall_piano",
+  "funk_jam",
+  "acoustic_cider",
+  "retro_arcade",
+]);
+
 export const PlacedFurnitureSchema = z.object({
   id: z.string(),
   kind: FurnitureKindSchema,
@@ -349,6 +385,7 @@ export const PlacedFurnitureSchema = z.object({
   y: z.number(),
   rotation: z.number(),
   lit: z.boolean().default(true),
+  track: VinylTrackIdSchema.optional(),
   anchor: FurnitureAnchorSchema.optional(),
 });
 export type PlacedFurniture = z.infer<typeof PlacedFurnitureSchema>;
@@ -377,6 +414,9 @@ export const AvatarStateSchema = z.object({
   sittingOnId: z.string().nullable().default(null),
   seatSlot: z.number().int().nonnegative().nullable().default(null),
   seatRotation: z.number().nullable().default(null),
+  crouching: z.boolean().default(false),
+  carriedFurnitureKind: FurnitureKindSchema.nullable().default(null),
+  stunnedUntil: z.number().nullable().default(null),
   voiceSource: VoiceSourceKindSchema,
   personalT3HostId: z.string().nullable(),
 });
@@ -404,6 +444,19 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("typing_state"),
     typing: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("crouch_state"),
+    crouching: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("pickup_furniture"),
+    furnitureId: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal("throw_furniture"),
+    targetX: z.number(),
+    targetY: z.number(),
   }),
   z.object({
     type: z.literal("toggle_host"),
@@ -533,6 +586,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("interact_furniture"),
     furnitureId: z.string().min(1),
+    track: VinylTrackIdSchema.nullable().optional(),
   }),
   z.object({
     type: z.literal("sip_drink"),
@@ -604,6 +658,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     outcome: z.enum(["jackpot", "win", "lose", "toggle_on", "toggle_off", "effect"]),
     label: z.string(),
     lit: z.boolean().optional(),
+    track: VinylTrackIdSchema.nullable().optional(),
     timestamp: z.number(),
   }),
   z.object({
@@ -671,6 +726,22 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     actorId: z.string(),
     actorName: z.string(),
     payload: z.record(z.unknown()),
+    timestamp: z.number(),
+  }),
+  z.object({
+    type: z.literal("furniture_thrown"),
+    id: z.string(),
+    throwerId: z.string(),
+    throwerName: z.string(),
+    kind: FurnitureKindSchema,
+    fromX: z.number(),
+    fromY: z.number(),
+    toX: z.number(),
+    toY: z.number(),
+    hitAvatarId: z.string().nullable(),
+    hitAvatarName: z.string().nullable(),
+    stunDurationMs: z.number().int().nonnegative(),
+    flightMs: z.number().int().positive(),
     timestamp: z.number(),
   }),
   z.object({

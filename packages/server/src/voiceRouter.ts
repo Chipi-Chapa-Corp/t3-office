@@ -16,8 +16,11 @@ export interface VoiceSessionEmitter {
 interface ActiveSpeakerSession {
   readonly hostId: string;
   readonly zoneId: string | null;
-  readonly stream: ActiveVoiceStream;
+  stream: ActiveVoiceStream | null;
   readonly emitter: VoiceSessionEmitter;
+  readonly pendingChunks: Uint8Array[];
+  pendingFinish: boolean;
+  aborted: boolean;
 }
 
 export class VoiceRouter {
@@ -43,7 +46,7 @@ export class VoiceRouter {
     zoneHostId: string | null;
     zoneId: string | null;
     emitter: VoiceSessionEmitter;
-  }): Promise<void> {
+  }): Promise<boolean> {
     this.abortSession(options.speakerId);
 
     const adapter = this.#hosts.resolveVoiceHost(options.personalHostId, options.zoneHostId);
@@ -56,15 +59,28 @@ export class VoiceRouter {
         error: "No connected T3 Code host available for voice input.",
       });
       options.emitter.onStateChanged(false, null, options.zoneId);
-      return;
+      return false;
     }
+
+    const session: ActiveSpeakerSession = {
+      hostId: adapter.id,
+      zoneId: options.zoneId,
+      stream: null,
+      emitter: options.emitter,
+      pendingChunks: [],
+      pendingFinish: false,
+      aborted: false,
+    };
+    this.#sessions.set(options.speakerId, session);
 
     try {
       const stream = await adapter.startVoiceStream({
         onReady: () => {
+          if (session.aborted || this.#sessions.get(options.speakerId) !== session) return;
           options.emitter.onStateChanged(true, adapter.id, options.zoneId);
         },
         onTranscript: (committed, tentative) => {
+          if (session.aborted || this.#sessions.get(options.speakerId) !== session) return;
           options.emitter.onTranscript({
             committed,
             tentative,
@@ -74,7 +90,10 @@ export class VoiceRouter {
           });
         },
         onFinished: (text) => {
-          this.#sessions.delete(options.speakerId);
+          if (this.#sessions.get(options.speakerId) === session) {
+            this.#sessions.delete(options.speakerId);
+          }
+          if (session.aborted) return;
           options.emitter.onTranscript({
             committed: text,
             tentative: "",
@@ -85,7 +104,10 @@ export class VoiceRouter {
           options.emitter.onStateChanged(false, null, options.zoneId);
         },
         onError: (message) => {
-          this.#sessions.delete(options.speakerId);
+          if (this.#sessions.get(options.speakerId) === session) {
+            this.#sessions.delete(options.speakerId);
+          }
+          if (session.aborted) return;
           options.emitter.onTranscript({
             committed: "",
             tentative: "",
@@ -97,13 +119,28 @@ export class VoiceRouter {
         },
       });
 
-      this.#sessions.set(options.speakerId, {
-        hostId: adapter.id,
-        zoneId: options.zoneId,
-        stream,
-        emitter: options.emitter,
-      });
+      if (session.aborted || this.#sessions.get(options.speakerId) !== session) {
+        stream.abort();
+        return false;
+      }
+
+      session.stream = stream;
+      for (const chunk of session.pendingChunks) {
+        stream.feedPcm16(chunk);
+      }
+      session.pendingChunks.length = 0;
+
+      if (session.pendingFinish) {
+        stream.finish();
+      }
+      return true;
     } catch (err) {
+      if (this.#sessions.get(options.speakerId) === session) {
+        this.#sessions.delete(options.speakerId);
+      }
+      if (session.aborted) {
+        return false;
+      }
       const message = err instanceof Error ? err.message : String(err);
       options.emitter.onTranscript({
         committed: "",
@@ -113,26 +150,37 @@ export class VoiceRouter {
         error: message,
       });
       options.emitter.onStateChanged(false, null, options.zoneId);
+      return false;
     }
   }
 
   feedPcm16(speakerId: string, chunk: Uint8Array): void {
     const session = this.#sessions.get(speakerId);
-    if (!session) return;
+    if (!session || session.aborted || session.pendingFinish) return;
+    if (!session.stream) {
+      session.pendingChunks.push(Uint8Array.from(chunk));
+      return;
+    }
     session.stream.feedPcm16(chunk);
   }
 
   stopSession(speakerId: string): void {
     const session = this.#sessions.get(speakerId);
-    if (!session) return;
+    if (!session || session.aborted) return;
+    if (!session.stream) {
+      session.pendingFinish = true;
+      return;
+    }
     session.stream.finish();
   }
 
   abortSession(speakerId: string): void {
     const session = this.#sessions.get(speakerId);
     if (!session) return;
+    session.aborted = true;
+    session.pendingChunks.length = 0;
     this.#sessions.delete(speakerId);
-    session.stream.abort();
+    session.stream?.abort();
     session.emitter.onStateChanged(false, null, session.zoneId);
   }
 }

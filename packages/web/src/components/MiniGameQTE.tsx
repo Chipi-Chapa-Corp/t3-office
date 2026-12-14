@@ -184,7 +184,7 @@ function TableDoneActions(props: {
     <>
       {!props.isSpectator && (
         <button type="button" className="qte-done-btn is-primary" onClick={props.onRematch}>
-          <RotateCcw size={16} />
+          <RotateCcw size={18} />
           <span>Rematch</span>
         </button>
       )}
@@ -791,7 +791,7 @@ function useTableMatch(params: {
 function SpectatorHudTag() {
   return (
     <span className="qte-watch-tag">
-      <Eye size={16} />
+      <Eye size={18} />
       <span>Watching</span>
     </span>
   );
@@ -852,7 +852,7 @@ function TableLobbyOverlay(props: {
                     onClick={() => onAddBot(slot.index)}
                     aria-label={`Add bot to ${label}`}
                   >
-                    <Bot size={16} />
+                    <Bot size={18} />
                     <span>+</span>
                   </button>
                 </div>
@@ -863,7 +863,7 @@ function TableLobbyOverlay(props: {
               return (
                 <div key={slot.index} className="qte-lobby-seat is-bot">
                   <span className="qte-lobby-seat-main">
-                    <Bot size={17} className="qte-lobby-bot-ico" />
+                    <Bot size={19} className="qte-lobby-bot-ico" />
                     <span className="qte-lobby-seat-name">{slot.name}</span>
                   </span>
                   <button
@@ -888,7 +888,7 @@ function TableLobbyOverlay(props: {
                     aria-label={slot.ready ? "Set not ready" : "Set ready"}
                   >
                     <span className={`qte-lobby-dot ${slot.ready ? "is-ready" : ""}`}>
-                      {slot.ready && <Check size={12} strokeWidth={3} />}
+                      {slot.ready && <Check size={15} strokeWidth={3} />}
                     </span>
                     <span className="qte-lobby-seat-name">{slot.name}</span>
                   </button>
@@ -898,7 +898,7 @@ function TableLobbyOverlay(props: {
                     onClick={() => onLeaveSlot(slot.index)}
                     aria-label="Leave seat"
                   >
-                    <LogOut size={16} />
+                    <LogOut size={18} />
                   </button>
                 </div>
               );
@@ -921,7 +921,7 @@ function TableLobbyOverlay(props: {
           disabled={!canStart}
           onClick={onStart}
         >
-          <Play size={18} fill="currentColor" />
+          <Play size={20} fill="currentColor" />
           <span>Start</span>
         </button>
       </div>
@@ -3215,7 +3215,7 @@ function SynthJamGame(props: MiniGameQTEProps) {
       doneActions={
         <>
           <button type="button" className="qte-done-btn is-primary" onClick={resetRun}>
-            <RotateCcw size={16} />
+            <RotateCcw size={18} />
             <span>Again</span>
           </button>
           <button type="button" className="qte-done-btn" onClick={onClose}>
@@ -4239,7 +4239,7 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
       doneActions={
         <>
           <button type="button" className="qte-done-btn is-primary" onClick={resetRun}>
-            <RotateCcw size={16} />
+            <RotateCcw size={18} />
             <span>Again</span>
           </button>
           <button type="button" className="qte-done-btn" onClick={onClose}>

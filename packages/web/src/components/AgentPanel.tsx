@@ -108,21 +108,21 @@ function resolveAuthorColor(
 
 function renderActivityIcon(item: T3ActivityItem) {
   if (item.status === "running" || item.status === "in_progress" || item.status === "pending") {
-    return <Loader2 size={12} className="spin" style={{ color: "#e4e4e7", flexShrink: 0 }} />;
+    return <Loader2 size={16} className="spin" style={{ color: "#e4e4e7", flexShrink: 0 }} />;
   }
   if (item.status === "failed" || item.status === "error") {
-    return <XCircle size={12} style={{ color: "#f87171", flexShrink: 0 }} />;
+    return <XCircle size={16} style={{ color: "#f87171", flexShrink: 0 }} />;
   }
   if (item.kind === "file") {
-    return <FileEdit size={12} style={{ color: "#34d399", flexShrink: 0 }} />;
+    return <FileEdit size={16} style={{ color: "#34d399", flexShrink: 0 }} />;
   }
   if (item.kind === "command") {
-    return <Terminal size={12} style={{ color: "#9398a4", flexShrink: 0 }} />;
+    return <Terminal size={16} style={{ color: "#9398a4", flexShrink: 0 }} />;
   }
   if (item.kind === "tool") {
-    return <Wrench size={12} style={{ color: "#9398a4", flexShrink: 0 }} />;
+    return <Wrench size={16} style={{ color: "#9398a4", flexShrink: 0 }} />;
   }
-  return <Check size={12} style={{ color: "#34d399", flexShrink: 0 }} />;
+  return <Check size={16} style={{ color: "#34d399", flexShrink: 0 }} />;
 }
 
 const WorkSegmentCard = memo(function WorkSegmentCard({
@@ -157,23 +157,23 @@ const WorkSegmentCard = memo(function WorkSegmentCard({
         <span className="agent-progress-head-left">
           {stepItems.length > 0 ? (
             hasError ? (
-              <XCircle size={12} style={{ color: "#f87171", flexShrink: 0 }} />
+              <XCircle size={16} style={{ color: "#f87171", flexShrink: 0 }} />
             ) : (
-              <Check size={12} style={{ color: "#34d399", flexShrink: 0 }} />
+              <Check size={16} style={{ color: "#34d399", flexShrink: 0 }} />
             )
           ) : (
-            <Brain size={12} style={{ color: "#8c93a5", flexShrink: 0 }} />
+            <Brain size={16} style={{ color: "#8c93a5", flexShrink: 0 }} />
           )}
           <span>{label}</span>
         </span>
-        {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+        {expanded ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
       </button>
 
       {expanded && (
         <div className="agent-progress-body">
           {reasoningItems.map((thought) => (
             <div key={thought.id} className="agent-progress-thought">
-              <Brain size={13} style={{ color: "#8c93a5", flexShrink: 0, marginTop: 3 }} />
+              <Brain size={16} style={{ color: "#8c93a5", flexShrink: 0, marginTop: 3 }} />
               <span>{thought.detail?.trim() || thought.title}</span>
             </div>
           ))}
@@ -368,7 +368,7 @@ const MessageRow = memo(function MessageRow({
                 onClick={() => onReadAloud(hostId, renderedText)}
                 title="Read aloud"
               >
-                <Volume2 size={13} />
+                <Volume2 size={16} />
               </button>
             )}
           </div>
@@ -709,67 +709,63 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
     }
   }, [messages.length, activeZone.id, isWorking, activityKey]);
 
+  const hasFloatingActions =
+    occupantCount > 1 ||
+    (activeZone.kind !== "vakhter" && Boolean(activeZone.hostId && activeZone.threadId));
+
   return (
     <div className="drawer-inner" ref={drawerInnerRef}>
-      <div className="drawer-header">
-        <div className="drawer-title-group">
-          <span
-            className="room-title-dot"
-            style={{
-              background: activeZone.accentColor,
-              boxShadow: `0 0 10px ${activeZone.accentColor}77`,
-            }}
-          />
-          <h2 className="drawer-title">{activeZone.label}</h2>
-        </div>
-
-        <div className="drawer-header-actions">
-          {occupantCount > 1 && (
-            <span className="pill" title={`${occupantCount} people in room`}>
-              <Users size={12} /> {occupantCount}
-            </span>
-          )}
+      {hasFloatingActions && (
+        <div className="drawer-float-actions">
           {activeZone.kind !== "vakhter" && activeZone.hostId && activeZone.threadId && (
             isRoomOwner ? (
               <button
                 type="button"
-                className={`header-action-btn ${roomUnlocked ? "is-unlocked" : "is-locked"}`}
+                className={`drawer-float-btn ${roomUnlocked ? "is-unlocked" : "is-locked"}`}
                 onClick={() =>
                   onToggleRoomLock(activeZone.hostId!, activeZone.threadId!, !roomUnlocked)
                 }
+                aria-label={roomUnlocked ? "Lock room" : "Unlock room"}
                 title={
                   roomUnlocked
                     ? "Unlocked: guests can write & build here (click to lock)"
                     : "Locked: view-only for guests (click to unlock)"
                 }
               >
-                {roomUnlocked ? <Unlock size={13} /> : <Lock size={13} />}
-                <span>{roomUnlocked ? "Unlocked" : "Locked"}</span>
+                {roomUnlocked ? <Unlock size={19} /> : <Lock size={19} />}
               </button>
             ) : (
-              <span className="pill" title={roomUnlocked ? "Unlocked by owner" : "Locked by owner"}>
-                {roomUnlocked ? <Unlock size={12} /> : <Lock size={12} />}
-                <span>{roomUnlocked ? "Open" : "Locked"}</span>
+              <span
+                className={`drawer-float-btn is-readonly ${roomUnlocked ? "is-unlocked" : "is-locked"}`}
+                title={roomUnlocked ? "Unlocked by owner" : "Locked by owner"}
+              >
+                {roomUnlocked ? <Unlock size={19} /> : <Lock size={19} />}
               </span>
             )
           )}
           {activeZone.kind !== "vakhter" && isRoomOwner && activeZone.hostId && settleTargetThreadId && (
             <button
               type="button"
-              className="header-action-btn"
+              className="drawer-float-btn"
               onClick={() => onSettleRoom(activeZone.hostId!, settleTargetThreadId)}
+              aria-label="Settle room"
               title={
                 isCubicle
                   ? "Settle this subagent in T3"
                   : "Settle thread in T3 and archive room furniture"
               }
             >
-              <CheckCheck size={13} />
-              <span>Settle</span>
+              <CheckCheck size={19} />
             </button>
           )}
+          {occupantCount > 1 && (
+            <span className="drawer-float-pill" title={`${occupantCount} people in room`}>
+              <Users size={16} />
+              <span>{occupantCount}</span>
+            </span>
+          )}
         </div>
-      </div>
+      )}
 
       <div className="drawer-body chat-stream" ref={scrollRef} onScroll={handleScroll}>
         {loadingMessages && nonEmptyMessages.length === 0 ? (
@@ -869,7 +865,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
               aria-expanded={activityOpen}
             >
               <span className="agent-progress-head-left">
-                <Loader2 size={13} className="spin" style={{ color: "#e4e6ec" }} />
+                <Loader2 size={16} className="spin" style={{ color: "#e4e6ec" }} />
                 <span>
                   {effectiveStatus === "waiting"
                     ? "Waiting"
@@ -882,14 +878,14 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
                 )}
               </span>
               {hasActivityDetails &&
-                (activityOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />)}
+                (activityOpen ? <ChevronDown size={17} /> : <ChevronRight size={17} />)}
             </button>
 
             {activityOpen && hasActivityDetails && (
               <div className="agent-progress-body">
                 {latestReasoning?.detail && (
                   <div className="agent-progress-thought">
-                    <Brain size={13} style={{ color: "#8c93a5", flexShrink: 0, marginTop: 3 }} />
+                    <Brain size={16} style={{ color: "#8c93a5", flexShrink: 0, marginTop: 3 }} />
                     <span>{latestReasoning.detail}</span>
                   </div>
                 )}
@@ -913,7 +909,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
         children
       ) : (
         <div className="locked-bar">
-          <Lock size={14} />
+          <Lock size={17} />
           <span>
             {roomOffline
               ? `${roomOwnerName || "Owner"}'s T3 is turned off`

@@ -11,6 +11,7 @@ import {
 import { VakhterHotwordAccumulator } from "./hotwords.ts";
 import { wrapPcm16MonoAsWav } from "./localTts.ts";
 import { VakhterSession } from "./vakhterSession.ts";
+import { VoiceRouter } from "../voiceRouter.ts";
 import { countHumansInVoiceChannel, PerSpeakerDictationRouter } from "./voiceBot.ts";
 
 function makeLoudPcm16(durationMs: number, sampleRate = 16_000): Uint8Array {
@@ -691,5 +692,194 @@ describe("Discord voice resilience", () => {
     expect(endedA).toBe(0);
     expect(endedB).toBe(1);
     expect(router.has("user-b")).toBe(false);
+  });
+
+  it("buffers early PCM16 chunks and finishes cleanly if stopSession arrives before startVoiceStream resolves", async () => {
+    const receivedChunks: Uint8Array[] = [];
+    let finishedCount = 0;
+    let abortedCount = 0;
+    let resolveStream!: (stream: {
+      feedPcm16(c: Uint8Array): void;
+      finish(): void;
+      abort(): void;
+    }) => void;
+    let savedCallbacks: {
+      onReady(): void;
+      onTranscript(c: string, t: string): void;
+      onFinished(text: string): void;
+      onError(msg: string): void;
+    } | null = null;
+
+    const fakeHosts = {
+      resolveVoiceHost: () => ({
+        id: "host-1",
+        startVoiceStream: (cbs: typeof savedCallbacks) => {
+          savedCallbacks = cbs;
+          return new Promise((resolve) => {
+            resolveStream = resolve;
+          });
+        },
+      }),
+    };
+
+    const router = new VoiceRouter(fakeHosts as unknown as import("../hostRegistry.ts").HostRegistry);
+    const transcripts: Array<{ committed: string; final: boolean }> = [];
+
+    const startPromise = router.startSession({
+      speakerId: "sock-1",
+      personalHostId: "host-1",
+      zoneHostId: null,
+      zoneId: null,
+      emitter: {
+        onTranscript: (p) => transcripts.push({ committed: p.committed, final: p.final }),
+        onStateChanged: () => undefined,
+      },
+    });
+
+    router.feedPcm16("sock-1", new Uint8Array([1, 2, 3, 4]));
+    router.stopSession("sock-1");
+
+    resolveStream({
+      feedPcm16: (c) => receivedChunks.push(c),
+      finish: () => {
+        finishedCount += 1;
+        savedCallbacks?.onFinished("быстрая фраза");
+      },
+      abort: () => {
+        abortedCount += 1;
+      },
+    });
+
+    const started = await startPromise;
+    expect(started).toBe(true);
+    expect(receivedChunks).toHaveLength(1);
+    expect(Array.from(receivedChunks[0]!)).toEqual([1, 2, 3, 4]);
+    expect(finishedCount).toBe(1);
+    expect(abortedCount).toBe(0);
+    expect(transcripts).toEqual([{ committed: "быстрая фраза", final: true }]);
+  });
+
+  it("does not cut off listening while a speaker is actively talking and prewarms TTS before thread status settles", async () => {
+    let pollCount = 0;
+    const synthCalls: string[] = [];
+    const played: Uint8Array[] = [];
+    let sttStep = 0;
+
+    const fakeAdapter = {
+      id: "host-fast",
+      name: "Fast Host",
+      ownerName: "Artem",
+      mode: "direct",
+      transcribePcm16: vi.fn(async () => {
+        sttStep += 1;
+        return sttStep === 1 ? "офис сделай первую часть" : "и еще вторую часть";
+      }),
+      launchThread: vi.fn(async () => "thread-fast-1"),
+      sendMessage: vi.fn(async () => undefined),
+      settleThread: vi.fn(async () => undefined),
+      archiveThread: vi.fn(async () => undefined),
+      unarchiveThread: vi.fn(async () => undefined),
+      readThread: vi.fn(async () => ({
+        messages: [],
+        subagents: [],
+        activity: [],
+        browserTabs: [],
+        devices: [],
+        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
+        threadStatus: "completed" as T3ThreadStatus,
+        threadConfig: null,
+      })),
+      readThreadLatest: vi.fn(async () => {
+        pollCount += 1;
+        return {
+          messages: [
+            {
+              id: "asst-1",
+              role: "assistant" as const,
+              author: "assistant",
+              text: "Готово, всё сделано быстро.",
+              createdAt: new Date().toISOString(),
+              attachments: [],
+              toolName: null,
+              status: "completed",
+            },
+          ],
+          threadStatus: (pollCount < 3 ? "running" : "completed") as T3ThreadStatus,
+        };
+      }),
+      synthesizeSpeech: vi.fn(async (text: string) => {
+        synthCalls.push(text);
+        return { mimeType: "audio/mpeg", bytes: new Uint8Array([0x49, 0x44, 0x33, 0x09]) };
+      }),
+    } as unknown as T3HostAdapter;
+
+    const session = new VakhterSession({
+      enabled: true,
+      hosts: {
+        getHostSummaries: () => [
+          {
+            id: "host-fast",
+            name: "Fast Host",
+            ownerName: "Artem",
+            mode: "direct",
+            connected: true,
+            enabled: true,
+            speechAvailable: true,
+            localSpeechReady: true,
+            ttsAvailable: true,
+            projects: [],
+            providers: [],
+            threadsCount: 0,
+            lastError: null,
+          },
+        ],
+        getAdapter: () => fakeAdapter,
+      },
+      listenTimeoutMs: 60,
+      pollIntervalMs: 15,
+    });
+
+    session.attachChannel({
+      guildId: "g1",
+      channelName: "Dev",
+      output: {
+        playEncodedAudio: async (bytes) => {
+          played.push(bytes);
+        },
+        playChime: async () => undefined,
+      },
+    });
+
+    session.setSpeakerActive("u1", "Artem", true);
+    session.enqueueUtterance({
+      speakerId: "u1",
+      speakerName: "Artem",
+      pcm16: makeLoudPcm16(400),
+      startedAt: 100,
+    });
+
+    await new Promise((r) => setTimeout(r, 120));
+    expect(fakeAdapter.launchThread).not.toHaveBeenCalled();
+
+    session.enqueueUtterance({
+      speakerId: "u1",
+      speakerName: "Artem",
+      pcm16: makeLoudPcm16(400),
+      startedAt: 220,
+    });
+    session.setSpeakerActive("u1", "Artem", false);
+
+    await vi.waitFor(() => {
+      expect(played.length).toBe(1);
+    });
+
+    expect(fakeAdapter.launchThread).toHaveBeenCalledTimes(1);
+    const launchedMsg = (fakeAdapter.launchThread as ReturnType<typeof vi.fn>).mock.calls[0]![0]
+      .message as string;
+    expect(launchedMsg).toContain("сделай первую часть");
+    expect(launchedMsg).toContain("и еще вторую часть");
+    expect(synthCalls).toEqual(["Готово, всё сделано быстро."]);
+
+    session.dispose();
   });
 });

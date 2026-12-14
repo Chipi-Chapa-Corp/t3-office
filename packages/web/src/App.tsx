@@ -10,9 +10,13 @@ import {
 import {
   Armchair,
   Check,
+  Disc3,
   Home,
   Layers,
+  Music,
+  Pause,
   Search,
+  Snowflake,
   Trash2,
   Volume2,
   VolumeX,
@@ -21,6 +25,8 @@ import {
   colorForUser,
   computeStandKinds,
   createDefaultVakhterStatus,
+  DEFAULT_VINYL_TRACK_ID,
+  VINYL_TRACKS,
   type AgentStandKind,
   type Facing,
   type FurnitureKind,
@@ -43,6 +49,7 @@ import {
   type T3ThreadConfig,
   type T3ThreadStatus,
   type T3ThreadSummary,
+  type VinylTrackId,
   type UploadAttachmentInput,
   type VakhterStatus,
 } from "@t3-office/protocol";
@@ -66,6 +73,7 @@ import {
   OfficeScene3D,
   type FurnitureInteractionEvent,
   type SmokePuffEvent,
+  type ThrownFurnitureEvent,
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
 import {
@@ -301,12 +309,19 @@ export function App() {
   const [furnitureInteractions, setFurnitureInteractions] = useState<FurnitureInteractionEvent[]>(
     [],
   );
+  const [thrownFurnitureEvents, setThrownFurnitureEvents] = useState<ThrownFurnitureEvent[]>([]);
   const [showHostModal, setShowHostModal] = useState(false);
   const [oauthAuthorizeUrl, setOauthAuthorizeUrl] = useState<string | null>(null);
   const [matchEvents, setMatchEvents] = useState<MiniGameMatchEvent[]>([]);
   const matchEventSeqRef = useRef(1);
   const [showAddThreadMenu, setShowAddThreadMenu] = useState(false);
   const [threadFilter, setThreadFilter] = useState("");
+  const [jukeboxMenu, setJukeboxMenu] = useState<{
+    readonly furnitureId: string;
+    readonly x: number;
+    readonly y: number;
+  } | null>(null);
+  const jukeboxPopoverRef = useRef<HTMLDivElement | null>(null);
   const [buildMode, setBuildMode] = useState(false);
   const [buildTool, setBuildTool] = useState<FurnitureKind | "delete">("sofa");
   const [buildCategory, setBuildCategory] = useState<BuildCategoryFilter>("all");
@@ -414,9 +429,33 @@ export function App() {
   }, [soundEngine]);
 
   useEffect(() => {
-    const anyVinylPlaying = furniture.some((item) => item.kind === "jukebox" && (item.lit ?? true));
-    soundEngine.syncVinylState(anyVinylPlaying);
+    const playingJukebox = furniture.find((item) => item.kind === "jukebox" && (item.lit ?? true));
+    soundEngine.syncVinylState(
+      Boolean(playingJukebox),
+      playingJukebox ? (playingJukebox.track ?? DEFAULT_VINYL_TRACK_ID) : null,
+    );
   }, [furniture, soundEngine]);
+
+  useEffect(() => {
+    if (!jukeboxMenu) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const el = jukeboxPopoverRef.current;
+      if (el && e.target instanceof Node && !el.contains(e.target)) {
+        setJukeboxMenu(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setJukeboxMenu(null);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [jukeboxMenu]);
 
   useEffect(() => {
     void identityProvider
@@ -664,6 +703,27 @@ export function App() {
           }
           return;
         }
+        if (msg.type === "furniture_thrown") {
+          setThrownFurnitureEvents((prev) => [
+            ...prev.slice(-16),
+            {
+              id: msg.id,
+              throwerId: msg.throwerId,
+              throwerName: msg.throwerName,
+              kind: msg.kind,
+              fromX: msg.fromX,
+              fromY: msg.fromY,
+              toX: msg.toX,
+              toY: msg.toY,
+              hitAvatarId: msg.hitAvatarId,
+              hitAvatarName: msg.hitAvatarName,
+              stunDurationMs: msg.stunDurationMs,
+              flightMs: msg.flightMs,
+              timestamp: msg.timestamp,
+            },
+          ]);
+          return;
+        }
         if (msg.type === "furniture_interaction") {
           const eventId = interactionSeqRef.current++;
           setFurnitureInteractions((prev) => [
@@ -678,6 +738,7 @@ export function App() {
               outcome: msg.outcome,
               label: msg.label,
               lit: msg.lit,
+              track: msg.track,
               timestamp: msg.timestamp,
             },
           ]);
@@ -1086,6 +1147,27 @@ export function App() {
     setActiveMiniGame(null);
   }, []);
 
+  const handleOpenJukeboxMenu = useCallback(
+    (furnitureId: string, clientX: number, clientY: number) => {
+      const clampedX = Math.max(12, Math.min(clientX, window.innerWidth - 344));
+      const clampedY = Math.max(12, Math.min(clientY, window.innerHeight - 500));
+      setJukeboxMenu({ furnitureId, x: clampedX, y: clampedY });
+    },
+    [],
+  );
+
+  const handleSelectJukeboxTrack = useCallback(
+    (furnitureId: string, track: VinylTrackId | null) => {
+      clientRef.current?.send({
+        type: "interact_furniture",
+        furnitureId,
+        track,
+      });
+      setJukeboxMenu(null);
+    },
+    [],
+  );
+
   const handleInteractFurniture = useCallback(
     (furnitureId: string) => {
       clientRef.current?.send({ type: "interact_furniture", furnitureId });
@@ -1154,6 +1236,22 @@ export function App() {
 
   const handleSmokeState = useCallback((inhaling: boolean, intensity?: number) => {
     clientRef.current?.send({ type: "smoke_state", inhaling, intensity });
+  }, []);
+
+  const handleCrouchState = useCallback((crouching: boolean) => {
+    clientRef.current?.send({ type: "crouch_state", crouching });
+  }, []);
+
+  const handlePickupFurniture = useCallback((furnitureId: string) => {
+    clientRef.current?.send({ type: "pickup_furniture", furnitureId });
+  }, []);
+
+  const handleThrowFurniture = useCallback((targetX: number, targetY: number) => {
+    clientRef.current?.send({
+      type: "throw_furniture",
+      targetX: Math.round(targetX),
+      targetY: Math.round(targetY),
+    });
   }, []);
 
   const handlePlaceFurniture = useCallback(
@@ -1865,6 +1963,7 @@ export function App() {
             smokePuffs={smokePuffs}
             furniture={furniture}
             furnitureInteractions={furnitureInteractions}
+            thrownFurnitureEvents={thrownFurnitureEvents}
             buildMode={buildMode}
             buildTool={buildTool}
             sidebarWidth={drawerWidth}
@@ -1873,10 +1972,14 @@ export function App() {
             onPlaceFurniture={handlePlaceFurniture}
             onRemoveFurniture={handleRemoveFurniture}
             onInteractFurniture={handleInteractFurniture}
+            onOpenJukeboxMenu={handleOpenJukeboxMenu}
             onClearWalkTarget={handleClearWalkTarget}
             onMoveSelf={handleMoveSelf}
             onSitSelf={handleSitSelf}
             onSmokeState={handleSmokeState}
+            onCrouchState={handleCrouchState}
+            onPickupFurniture={handlePickupFurniture}
+            onThrowFurniture={handleThrowFurniture}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}
             onCancelMiniGame={handleCancelMiniGame}
@@ -1912,7 +2015,7 @@ export function App() {
               onClick={handleTeleportHallway}
               title="Teleport to Hallway"
             >
-              <Home size={15} />
+              <Home size={18} />
               <span>Hallway</span>
             </button>
 
@@ -1922,7 +2025,7 @@ export function App() {
                 className={`hud-segment ${showAddThreadMenu ? "is-active" : ""}`}
                 onClick={() => setShowAddThreadMenu((v) => !v)}
               >
-                <Layers size={14} />
+                <Layers size={18} />
                 <span>Threads</span>
                 {availableThreads.length > 0 && (
                   <span className="hud-count">
@@ -1934,7 +2037,7 @@ export function App() {
               {showAddThreadMenu && (
                 <div className="jump-popover thread-picker">
                   <div className="picker-search">
-                    <Search size={13} style={{ color: "var(--text-subtle)", flexShrink: 0 }} />
+                    <Search size={17} style={{ color: "var(--text-subtle)", flexShrink: 0 }} />
                     <input
                       value={threadFilter}
                       onChange={(e) => setThreadFilter(e.target.value)}
@@ -1974,7 +2077,7 @@ export function App() {
                             </div>
                           </div>
                           {pinned && (
-                            <Check size={14} style={{ color: "#d4d7df", flexShrink: 0 }} />
+                            <Check size={17} style={{ color: "#d4d7df", flexShrink: 0 }} />
                           )}
                         </button>
                       );
@@ -1992,7 +2095,7 @@ export function App() {
               className={`hud-segment ${buildMode ? "is-active" : ""}`}
               onClick={() => setBuildMode((v) => !v)}
             >
-              <Armchair size={15} />
+              <Armchair size={18} />
               <span>Build</span>
             </button>
 
@@ -2021,9 +2124,68 @@ export function App() {
               title={muted ? "Unmute sound" : "Mute sound"}
               aria-label={muted ? "Unmute sound" : "Mute sound"}
             >
-              {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+              {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
             </button>
           </div>
+
+          {jukeboxMenu && (() => {
+            const jukeboxItem = furniture.find((f) => f.id === jukeboxMenu.furnitureId);
+            if (!jukeboxItem) return null;
+            const isPlaying = jukeboxItem.lit ?? true;
+            const currentTrack = jukeboxItem.track ?? DEFAULT_VINYL_TRACK_ID;
+            return (
+              <div
+                ref={jukeboxPopoverRef}
+                className="jukebox-popover"
+                style={{ left: jukeboxMenu.x, top: jukeboxMenu.y }}
+                role="menu"
+                aria-label="Vinyl track picker"
+              >
+                <div className="jukebox-popover-head">
+                  <span className="jukebox-popover-title">
+                    <Disc3 size={19} className={isPlaying ? "spin" : ""} />
+                    <span>Vinyl</span>
+                  </span>
+                  {isPlaying && (
+                    <button
+                      type="button"
+                      className="jukebox-stop-btn"
+                      onClick={() => handleSelectJukeboxTrack(jukeboxMenu.furnitureId, null)}
+                    >
+                      <Pause size={15} />
+                      <span>Pause</span>
+                    </button>
+                  )}
+                </div>
+                <div className="jukebox-track-list">
+                  {VINYL_TRACKS.map((track) => {
+                    const active = isPlaying && currentTrack === track.id;
+                    return (
+                      <button
+                        key={track.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={active}
+                        className={`jukebox-track-row ${active ? "is-active" : ""}`}
+                        onClick={() => handleSelectJukeboxTrack(jukeboxMenu.furnitureId, track.id)}
+                      >
+                        {track.id === "new_year" ? (
+                          <Snowflake size={17} style={{ color: active ? "#fde047" : "#7dd3fc", flexShrink: 0 }} />
+                        ) : (
+                          <Music size={17} style={{ color: active ? "#fde047" : "var(--text-subtle)", flexShrink: 0 }} />
+                        )}
+                        <span className="jukebox-track-info">
+                          <span className="jukebox-track-name">{track.title}</span>
+                          <span className="jukebox-track-vibe">{track.vibe}</span>
+                        </span>
+                        {active && <Check size={17} style={{ color: "#fde047", flexShrink: 0 }} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {selfDrinkLabel && selfDrinkLabel.sipsLeft > 0 && !buildMode && !activeMiniGame && (
             <button
@@ -2218,7 +2380,7 @@ export function App() {
                     onClick={() => setBuildTool((curr) => (curr === "delete" ? "sofa" : "delete"))}
                     title="Click furniture to remove"
                   >
-                    <Trash2 size={14} />
+                    <Trash2 size={17} />
                     <span>Delete</span>
                   </button>
                   <button
@@ -2226,7 +2388,7 @@ export function App() {
                     className="build-done-btn"
                     onClick={() => setBuildMode(false)}
                   >
-                    <Check size={15} />
+                    <Check size={18} />
                     <span>Done</span>
                   </button>
                 </div>

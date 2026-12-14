@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import {
   ChannelType,
@@ -136,15 +137,26 @@ const VAKHTER_COMMAND = new SlashCommandBuilder()
     sub.setName("status").setDescription("Показать статус Вахтёра и подключённого T3"),
   );
 
+interface SpeakerAudioPipeline {
+  readonly userId: string;
+  speakerName: string;
+  opusStream: ReturnType<VoiceConnection["receiver"]["subscribe"]> | null;
+  decoder: prism.opus.Decoder | null;
+  retryTimer: ReturnType<typeof setTimeout> | null;
+  vakhterChunks: Uint8Array[];
+  vakhterBytes: number;
+  vakhterStartedAt: number;
+  vakhterSilenceTimer: ReturnType<typeof setTimeout> | null;
+  disposed: boolean;
+}
+
 export class DiscordVakhterBot implements DiscordVoiceBridge {
   readonly #config: DiscordVoiceBridgeConfig;
   readonly #session: VakhterSession;
   readonly #client: Client;
   readonly #activeSpeakers = new Set<string>();
-  readonly #activeSubscriptions = new Set<string>();
-  readonly #activeVakhterCleanups = new Map<string, () => void>();
   readonly #dictationRouter = new PerSpeakerDictationRouter();
-  readonly #dictationStreamCleanups = new Map<string, () => void>();
+  readonly #speakerPipelines = new Map<string, SpeakerAudioPipeline>();
   #connection: VoiceConnection | null = null;
   #player: AudioPlayer | null = null;
   #currentGuildId: string | null = null;
@@ -211,6 +223,10 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         return;
       }
 
+      if (oldState.channelId === channelId && newState.channelId !== channelId) {
+        this.#disposeSpeakerPipeline(newState.id);
+      }
+
       const humans = countHumansInVoiceChannel(
         newState.guild.voiceStates.cache.values(),
         channelId,
@@ -267,116 +283,251 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       return () => undefined;
     }
 
-    const existingVakhter = this.#activeVakhterCleanups.get(discordUserId);
-    if (existingVakhter) {
-      existingVakhter();
-    }
-
-    const prevStreamCleanup = this.#dictationStreamCleanups.get(discordUserId);
-    if (prevStreamCleanup) {
-      prevStreamCleanup();
-      this.#dictationStreamCleanups.delete(discordUserId);
+    const existingPipeline = this.#speakerPipelines.get(discordUserId);
+    if (existingPipeline) {
+      this.#discardVakhterBuffer(existingPipeline);
     }
 
     let stopped = false;
-    let retryTimer: ReturnType<typeof setTimeout> | null = null;
-    let activeOpus: ReturnType<typeof conn.receiver.subscribe> | null = null;
-    let activeDecoder: prism.opus.Decoder | null = null;
-
-    const teardownStream = () => {
-      if (retryTimer !== null) {
-        clearTimeout(retryTimer);
-        retryTimer = null;
-      }
-      if (activeOpus) {
-        try {
-          activeOpus.destroy();
-        } catch {
-          void 0;
-        }
-        activeOpus = null;
-      }
-      if (activeDecoder) {
-        try {
-          activeDecoder.destroy();
-        } catch {
-          void 0;
-        }
-        activeDecoder = null;
-      }
-    };
-
-    const attachDictationStream = () => {
-      if (stopped || this.#connection !== conn || !this.#dictationRouter.has(discordUserId)) {
-        return;
-      }
-      teardownStream();
-      try {
-        const opusStream = conn.receiver.subscribe(discordUserId, {
-          end: { behavior: EndBehaviorType.Manual },
-        });
-        const decoder = new prism.opus.Decoder({
-          rate: 48_000,
-          channels: 2,
-          frameSize: 960,
-        });
-        activeOpus = opusStream;
-        activeDecoder = decoder;
-
-        const scheduleRestart = (source: string, err: Error) => {
-          process.stderr.write(
-            `[t3-office:vakhter] Dictation ${source} error for ${discordUserId}: ${err.message}\n`,
-          );
-          teardownStream();
-          if (!stopped && this.#connection === conn && this.#dictationRouter.has(discordUserId)) {
-            retryTimer = setTimeout(() => {
-              retryTimer = null;
-              attachDictationStream();
-            }, 80);
-          }
-        };
-
-        decoder.on("data", (buf: Buffer) => {
-          if (stopped) return;
-          this.#dictationRouter.routePcm48kStereo(
-            discordUserId,
-            new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength),
-          );
-        });
-        decoder.on("error", (err: Error) => scheduleRestart("decoder", err));
-        opusStream.on("error", (err: Error) => scheduleRestart("opusStream", err));
-        opusStream.pipe(decoder);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        process.stderr.write(
-          `[t3-office:vakhter] Failed to start dictation stream for ${discordUserId}: ${msg}\n`,
-        );
-      }
-    };
-
     const unregister = this.#dictationRouter.register(discordUserId, {
       onPcm16,
       onEnded: () => {
         stopped = true;
-        teardownStream();
-        this.#dictationStreamCleanups.delete(discordUserId);
         onEnded?.();
       },
     });
 
-    const stopAll = () => {
+    const speakerName = this.#resolveSpeakerName(discordUserId);
+    this.#ensureSpeakerPipeline(conn, discordUserId, speakerName);
+
+    return () => {
       if (stopped) return;
       stopped = true;
       unregister();
-      teardownStream();
-      if (this.#dictationStreamCleanups.get(discordUserId) === stopAll) {
-        this.#dictationStreamCleanups.delete(discordUserId);
-      }
     };
+  }
 
-    this.#dictationStreamCleanups.set(discordUserId, stopAll);
-    attachDictationStream();
-    return stopAll;
+  #resolveSpeakerName(discordUserId: string): string {
+    if (this.#currentGuildId) {
+      const guild = this.#client.guilds.cache.get(this.#currentGuildId);
+      const member = guild?.members.cache.get(discordUserId);
+      if (member) {
+        return member.displayName ?? member.user.username;
+      }
+    }
+    return `User-${discordUserId.slice(-4)}`;
+  }
+
+  #discardVakhterBuffer(pipeline: SpeakerAudioPipeline): void {
+    if (pipeline.vakhterSilenceTimer !== null) {
+      clearTimeout(pipeline.vakhterSilenceTimer);
+      pipeline.vakhterSilenceTimer = null;
+    }
+    pipeline.vakhterChunks = [];
+    pipeline.vakhterBytes = 0;
+    pipeline.vakhterStartedAt = 0;
+  }
+
+  #flushVakhterBuffer(pipeline: SpeakerAudioPipeline): void {
+    if (pipeline.vakhterSilenceTimer !== null) {
+      clearTimeout(pipeline.vakhterSilenceTimer);
+      pipeline.vakhterSilenceTimer = null;
+    }
+    const chunks = pipeline.vakhterChunks;
+    const totalBytes = pipeline.vakhterBytes;
+    const startedAt = pipeline.vakhterStartedAt;
+    pipeline.vakhterChunks = [];
+    pipeline.vakhterBytes = 0;
+    pipeline.vakhterStartedAt = 0;
+    if (totalBytes === 0 || this.#dictationRouter.has(pipeline.userId)) return;
+    const pcm16 = downsample48kStereoTo16kMono(concatUint8Arrays(chunks));
+    this.#session.enqueueUtterance({
+      speakerId: pipeline.userId,
+      speakerName: pipeline.speakerName,
+      pcm16,
+      startedAt: startedAt || Date.now(),
+    });
+  }
+
+  #teardownPipelineStream(pipeline: SpeakerAudioPipeline): void {
+    if (pipeline.retryTimer !== null) {
+      clearTimeout(pipeline.retryTimer);
+      pipeline.retryTimer = null;
+    }
+    const opus = pipeline.opusStream;
+    const dec = pipeline.decoder;
+    pipeline.opusStream = null;
+    pipeline.decoder = null;
+    if (opus) {
+      try {
+        opus.destroy();
+      } catch {
+        void 0;
+      }
+    }
+    if (dec) {
+      try {
+        dec.destroy();
+      } catch {
+        void 0;
+      }
+    }
+  }
+
+  #disposeSpeakerPipeline(userId: string): void {
+    const pipeline = this.#speakerPipelines.get(userId);
+    if (!pipeline) return;
+    this.#speakerPipelines.delete(userId);
+    pipeline.disposed = true;
+    this.#discardVakhterBuffer(pipeline);
+    this.#teardownPipelineStream(pipeline);
+  }
+
+  #disposeAllSpeakerPipelines(): void {
+    for (const userId of Array.from(this.#speakerPipelines.keys())) {
+      this.#disposeSpeakerPipeline(userId);
+    }
+  }
+
+  #attachPipelineStream(conn: VoiceConnection, pipeline: SpeakerAudioPipeline): void {
+    if (pipeline.disposed || this.#connection !== conn) return;
+    if (pipeline.opusStream && !pipeline.opusStream.destroyed && !pipeline.opusStream.readableEnded) {
+      return;
+    }
+
+    const existingSub = conn.receiver.subscriptions.get(pipeline.userId);
+    if (existingSub && (existingSub.destroyed || existingSub.readableEnded)) {
+      const retryAttach = () => {
+        if (pipeline.disposed || this.#connection !== conn) return;
+        if (conn.receiver.subscriptions.get(pipeline.userId) === existingSub) {
+          setTimeout(() => this.#attachPipelineStream(conn, pipeline), 10);
+          return;
+        }
+        this.#attachPipelineStream(conn, pipeline);
+      };
+      existingSub.once("close", retryAttach);
+      setImmediate(retryAttach);
+      return;
+    }
+
+    this.#teardownPipelineStream(pipeline);
+    try {
+      const opusStream = conn.receiver.subscribe(pipeline.userId, {
+        end: { behavior: EndBehaviorType.Manual },
+      });
+      if (opusStream.destroyed || opusStream.readableEnded) {
+        opusStream.once("close", () => this.#attachPipelineStream(conn, pipeline));
+        return;
+      }
+      const decoder = new prism.opus.Decoder({
+        rate: 48_000,
+        channels: 2,
+        frameSize: 960,
+      });
+      pipeline.opusStream = opusStream;
+      pipeline.decoder = decoder;
+
+      const scheduleRestart = (source: string, err: Error) => {
+        if (pipeline.disposed || pipeline.opusStream !== opusStream) return;
+        process.stderr.write(
+          `[t3-office:vakhter] ${source} error for ${pipeline.speakerName}: ${err.message}\n`,
+        );
+        this.#flushVakhterBuffer(pipeline);
+        this.#teardownPipelineStream(pipeline);
+        if (!pipeline.disposed && this.#connection === conn) {
+          pipeline.retryTimer = setTimeout(() => {
+            pipeline.retryTimer = null;
+            this.#attachPipelineStream(conn, pipeline);
+          }, 80);
+        }
+      };
+
+      decoder.on("data", (buf: Buffer) => {
+        if (pipeline.disposed || pipeline.decoder !== decoder) return;
+        const view = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+        if (this.#dictationRouter.has(pipeline.userId)) {
+          if (pipeline.vakhterBytes > 0) {
+            this.#discardVakhterBuffer(pipeline);
+          }
+          this.#dictationRouter.routePcm48kStereo(pipeline.userId, view);
+          return;
+        }
+        if (pipeline.vakhterBytes === 0) {
+          pipeline.vakhterStartedAt = Date.now();
+        }
+        const nextBytes = pipeline.vakhterBytes + view.byteLength;
+        pipeline.vakhterChunks.push(Uint8Array.from(view));
+        pipeline.vakhterBytes = nextBytes;
+        if (pipeline.vakhterSilenceTimer !== null) {
+          clearTimeout(pipeline.vakhterSilenceTimer);
+        }
+        if (nextBytes >= MAX_UTTERANCE_PCM48_BYTES) {
+          this.#flushVakhterBuffer(pipeline);
+        } else {
+          pipeline.vakhterSilenceTimer = setTimeout(() => {
+            pipeline.vakhterSilenceTimer = null;
+            this.#flushVakhterBuffer(pipeline);
+          }, SILENCE_END_DURATION_MS);
+        }
+      });
+
+      decoder.on("error", (err: Error) => scheduleRestart("Decoder", err));
+      opusStream.on("error", (err: Error) => scheduleRestart("Opus stream", err));
+      opusStream.on("close", () => {
+        if (pipeline.opusStream === opusStream) {
+          pipeline.opusStream = null;
+          if (pipeline.decoder === decoder) {
+            try {
+              decoder.destroy();
+            } catch {
+              void 0;
+            }
+            pipeline.decoder = null;
+          }
+          this.#flushVakhterBuffer(pipeline);
+          if (!pipeline.disposed && this.#connection === conn && this.#dictationRouter.has(pipeline.userId)) {
+            this.#attachPipelineStream(conn, pipeline);
+          }
+        }
+      });
+
+      opusStream.pipe(decoder);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      process.stderr.write(
+        `[t3-office:vakhter] Failed to subscribe/decode ${pipeline.speakerName}: ${msg}\n`,
+      );
+    }
+  }
+
+  #ensureSpeakerPipeline(
+    conn: VoiceConnection,
+    userId: string,
+    speakerName: string,
+  ): SpeakerAudioPipeline {
+    const existing = this.#speakerPipelines.get(userId);
+    if (existing && !existing.disposed) {
+      if (speakerName) {
+        existing.speakerName = speakerName;
+      }
+      this.#attachPipelineStream(conn, existing);
+      return existing;
+    }
+    const pipeline: SpeakerAudioPipeline = {
+      userId,
+      speakerName,
+      opusStream: null,
+      decoder: null,
+      retryTimer: null,
+      vakhterChunks: [],
+      vakhterBytes: 0,
+      vakhterStartedAt: 0,
+      vakhterSilenceTimer: null,
+      disposed: false,
+    };
+    this.#speakerPipelines.set(userId, pipeline);
+    this.#attachPipelineStream(conn, pipeline);
+    return pipeline;
   }
 
   async #registerCommands(applicationId: string): Promise<void> {
@@ -584,9 +735,8 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         this.#currentChannelId = null;
         this.#currentChannelName = null;
         this.#stopAllDictations();
+        this.#disposeAllSpeakerPipelines();
         this.#activeSpeakers.clear();
-        this.#activeSubscriptions.clear();
-        this.#activeVakhterCleanups.clear();
         this.#session.detachChannel();
       }
     });
@@ -630,100 +780,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         member?.displayName ?? member?.user.username ?? `User-${userId.slice(-4)}`;
       this.#activeSpeakers.add(userId);
       this.#session.setSpeakerActive(userId, speakerName, true);
-
-      if (this.#dictationRouter.has(userId)) return;
-      if (this.#activeSubscriptions.has(userId)) return;
-      this.#activeSubscriptions.add(userId);
-
-      const startedAt = Date.now();
-      let opusStream: ReturnType<typeof receiver.subscribe>;
-      let decoder: prism.opus.Decoder;
-      try {
-        opusStream = receiver.subscribe(userId, {
-          end: {
-            behavior: EndBehaviorType.AfterSilence,
-            duration: SILENCE_END_DURATION_MS,
-          },
-        });
-        decoder = new prism.opus.Decoder({
-          rate: 48_000,
-          channels: 2,
-          frameSize: 960,
-        });
-      } catch (err) {
-        this.#activeSubscriptions.delete(userId);
-        this.#activeSpeakers.delete(userId);
-        this.#session.setSpeakerActive(userId, speakerName, false);
-        const msg = err instanceof Error ? err.message : String(err);
-        process.stderr.write(`[t3-office:vakhter] Failed to subscribe/decode speaker: ${msg}\n`);
-        return;
-      }
-
-      const chunks: Uint8Array[] = [];
-      let totalBytes = 0;
-      let finished = false;
-
-      const cleanup = (emit: boolean) => {
-        if (finished) return;
-        finished = true;
-        this.#activeSubscriptions.delete(userId);
-        if (this.#activeVakhterCleanups.get(userId) === cancelWithoutEmit) {
-          this.#activeVakhterCleanups.delete(userId);
-        }
-        this.#activeSpeakers.delete(userId);
-        this.#session.setSpeakerActive(userId, speakerName, false);
-        try {
-          opusStream.destroy();
-        } catch {
-          void 0;
-        }
-        try {
-          decoder.destroy();
-        } catch {
-          void 0;
-        }
-        if (!emit || totalBytes === 0 || this.#dictationRouter.has(userId)) return;
-        const pcm16 = downsample48kStereoTo16kMono(concatUint8Arrays(chunks));
-        this.#session.enqueueUtterance({
-          speakerId: userId,
-          speakerName,
-          pcm16,
-          startedAt,
-        });
-      };
-      const cancelWithoutEmit = () => cleanup(false);
-      this.#activeVakhterCleanups.set(userId, cancelWithoutEmit);
-
-      decoder.on("data", (buf: Buffer) => {
-        if (finished) return;
-        if (this.#dictationRouter.has(userId)) {
-          cleanup(false);
-          return;
-        }
-        const nextBytes = totalBytes + buf.byteLength;
-        if (nextBytes > MAX_UTTERANCE_PCM48_BYTES) {
-          cleanup(true);
-          return;
-        }
-        chunks.push(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength));
-        totalBytes = nextBytes;
-      });
-
-      decoder.on("end", () => cleanup(true));
-      decoder.on("error", (err: Error) => {
-        process.stderr.write(
-          `[t3-office:vakhter] Decoder error for ${speakerName}: ${err.message}\n`,
-        );
-        cleanup(totalBytes > 0);
-      });
-      opusStream.on("error", (err: Error) => {
-        process.stderr.write(
-          `[t3-office:vakhter] Opus stream error for ${speakerName}: ${err.message}\n`,
-        );
-        cleanup(totalBytes > 0);
-      });
-
-      opusStream.pipe(decoder);
+      this.#ensureSpeakerPipeline(connection, userId, speakerName);
     });
 
     receiver.speaking.on("end", (userId) => {
@@ -738,10 +795,6 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
 
   #stopAllDictations(): void {
     this.#dictationRouter.clearAll();
-    for (const stop of Array.from(this.#dictationStreamCleanups.values())) {
-      stop();
-    }
-    this.#dictationStreamCleanups.clear();
   }
 
   #leaveChannel(): void {
@@ -753,12 +806,8 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     this.#currentChannelId = null;
     this.#currentChannelName = null;
     this.#stopAllDictations();
-    for (const cancel of Array.from(this.#activeVakhterCleanups.values())) {
-      cancel();
-    }
-    this.#activeVakhterCleanups.clear();
+    this.#disposeAllSpeakerPipelines();
     this.#activeSpeakers.clear();
-    this.#activeSubscriptions.clear();
     if (player) {
       player.stop(true);
     }
@@ -795,12 +844,55 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     return this.#enqueuePlayback(async () => {
       const player = this.#player;
       if (!player || !this.#connection || bytes.byteLength === 0) return;
-      const stream = Readable.from(
-        [Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)],
-        { objectMode: false },
+      const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const ff = spawn(
+        "ffmpeg",
+        [
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-probesize",
+          "32768",
+          "-analyzeduration",
+          "0",
+          "-fflags",
+          "nobuffer",
+          "-i",
+          "pipe:0",
+          "-f",
+          "s16le",
+          "-ar",
+          "48000",
+          "-ac",
+          "2",
+          "pipe:1",
+        ],
+        { stdio: ["pipe", "pipe", "ignore"] },
       );
-      const resource = createAudioResource(stream, { inputType: StreamType.Arbitrary });
-      await this.#playResource(player, resource);
+      let spawnFailed = false;
+      ff.on("error", () => {
+        spawnFailed = true;
+      });
+      ff.stdin.on("error", () => undefined);
+      ff.stdin.end(buf);
+      try {
+        const resource = createAudioResource(ff.stdout, { inputType: StreamType.Raw });
+        await this.#playResource(player, resource);
+      } catch (err) {
+        if (spawnFailed) {
+          const fallbackStream = Readable.from([buf], { objectMode: false });
+          const fallbackResource = createAudioResource(fallbackStream, {
+            inputType: StreamType.Arbitrary,
+          });
+          await this.#playResource(player, fallbackResource);
+          return;
+        }
+        throw err;
+      } finally {
+        if (!ff.killed && ff.exitCode === null) {
+          ff.kill("SIGKILL");
+        }
+      }
     });
   }
 

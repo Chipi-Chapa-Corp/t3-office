@@ -2,6 +2,7 @@ import { memo, useEffect, useRef } from "react";
 import * as THREE from "three";
 import { createProductionAtmospherePipeline } from "../lib/atmosphereEngine.ts";
 import {
+  THROWABLE_FURNITURE_KINDS,
   reanchorPointForLayoutShift,
   type AgentStandKind,
   type AvatarState,
@@ -13,6 +14,7 @@ import {
   type T3StandSummary,
   type T3ThreadSummary,
   type VakhterStatus,
+  type VinylTrackId,
 } from "@t3-office/protocol";
 import {
   type AgentStandHitData,
@@ -28,8 +30,10 @@ import {
   FURNITURE_FOOTPRINTS,
   SITTABLE_FURNITURE,
   buildOfficeColliders,
+  buildStealthOccluders,
   clampToWalkableOffice,
   getSeatHeight,
+  hasLineOfSight,
   isPointWalkable,
   pickAvailableSeatSlot,
   resolveCircleCollisions,
@@ -44,7 +48,7 @@ import {
   syncFurnitureMeshTransform,
 } from "../lib/furniture3d.ts";
 import { ParticlePool3D } from "../lib/particlePool3d.ts";
-import { shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
+import { isEditableKeyboardEvent, shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
 import {
   cloneModel,
   disposeObjectSafe,
@@ -56,6 +60,7 @@ import {
   type BuiltOfficeWorld,
   type DissolvingCubicleSnapshot,
   type DissolvingRoomSnapshot,
+  type DoorActorProximity,
   WORLD_SCALE,
   type WorldLabelAnchor,
   buildDissolvingCubicleSnapshot,
@@ -66,6 +71,7 @@ import {
   detectAgentBrand,
   getMonitorScreenMaterial,
   getTaskStatusColor,
+  stepAnimatedDoubleDoor,
   toLayoutX,
   toLayoutY,
   toWorldX,
@@ -99,11 +105,28 @@ export interface FurnitureInteractionEvent {
   readonly outcome: "jackpot" | "win" | "lose" | "toggle_on" | "toggle_off" | "effect";
   readonly label: string;
   readonly lit?: boolean;
+  readonly track?: VinylTrackId | null;
   readonly timestamp: number;
 }
 
 export type AtmosphereMode = "auto" | "day" | "dusk" | "night";
 export type RainMode = "auto" | "on" | "off";
+
+export interface ThrownFurnitureEvent {
+  readonly id: string;
+  readonly throwerId: string;
+  readonly throwerName: string;
+  readonly kind: FurnitureKind;
+  readonly fromX: number;
+  readonly fromY: number;
+  readonly toX: number;
+  readonly toY: number;
+  readonly hitAvatarId: string | null;
+  readonly hitAvatarName: string | null;
+  readonly stunDurationMs: number;
+  readonly flightMs: number;
+  readonly timestamp: number;
+}
 
 export interface OfficeScene3DProps {
   readonly layout: OfficeLayout;
@@ -118,6 +141,7 @@ export interface OfficeScene3DProps {
   readonly smokePuffs: readonly SmokePuffEvent[];
   readonly furniture: readonly PlacedFurniture[];
   readonly furnitureInteractions: readonly FurnitureInteractionEvent[];
+  readonly thrownFurnitureEvents?: readonly ThrownFurnitureEvent[];
   readonly atmosphereMode?: AtmosphereMode;
   readonly rainMode?: RainMode;
   readonly sidebarWidth?: number;
@@ -128,6 +152,7 @@ export interface OfficeScene3DProps {
   readonly onPlaceFurniture: (kind: FurnitureKind, x: number, y: number, rotation: number) => void;
   readonly onRemoveFurniture: (id: string) => void;
   readonly onInteractFurniture: (furnitureId: string) => void;
+  readonly onOpenJukeboxMenu?: (furnitureId: string, clientX: number, clientY: number) => void;
   readonly onClearWalkTarget: () => void;
   readonly onMoveSelf: (x: number, y: number, facing: Facing) => void;
   readonly onSitSelf: (
@@ -138,6 +163,9 @@ export interface OfficeScene3DProps {
     seatSlot?: number | null,
   ) => void;
   readonly onSmokeState: (inhaling: boolean, intensity?: number) => void;
+  readonly onCrouchState?: (crouching: boolean) => void;
+  readonly onPickupFurniture?: (furnitureId: string) => void;
+  readonly onThrowFurniture?: (targetX: number, targetY: number) => void;
   readonly onDrinkState?: (active: boolean, sipsLeft: number) => void;
   readonly externalDrinking?: boolean;
   readonly onCancelMiniGame?: () => void;
@@ -170,6 +198,10 @@ interface PlayerMeshRig {
   readonly drinkGroup: THREE.Group;
   readonly drinkBodyMat: THREE.MeshStandardMaterial;
   readonly drinkRim: THREE.Mesh;
+  readonly carryMount: THREE.Group;
+  carriedKind: FurnitureKind | null;
+  readonly stunStarsGroup: THREE.Group;
+  crouchBlend: number;
   readonly pttRing: THREE.Mesh;
   readonly selfRing: THREE.Mesh;
   readonly color: string;
@@ -191,6 +223,30 @@ const DELETE_RING_MAT = new THREE.MeshBasicMaterial({
   opacity: 0.85,
   depthWrite: false,
 });
+
+const STUN_STAR_GEO = new THREE.OctahedronGeometry(0.085, 0);
+const STUN_STAR_MAT = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
+const THROW_AIM_RING_GEO = new THREE.RingGeometry(0.32, 0.42, 28);
+const THROW_AIM_RING_MAT = new THREE.MeshBasicMaterial({
+  color: 0xf59e0b,
+  side: THREE.DoubleSide,
+  transparent: true,
+  opacity: 0.82,
+  depthWrite: false,
+});
+
+interface ActiveThrownFurniture {
+  readonly id: string;
+  readonly mesh: THREE.Group;
+  readonly fromX: number;
+  readonly fromZ: number;
+  readonly toX: number;
+  readonly toZ: number;
+  readonly durationSec: number;
+  readonly hitPlayer: boolean;
+  age: number;
+}
 
 interface DepartingAgent {
   readonly roomId: string;
@@ -467,10 +523,10 @@ function createPlayerRig(
   const pttRing = new THREE.Mesh(
     PLAYER_PTT_RING_GEO,
     new THREE.MeshBasicMaterial({
-      color: 0xef4444,
+      color: 0x22c55e,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
       depthWrite: false,
     }),
   );
@@ -569,6 +625,23 @@ function createPlayerRig(
     bodyPivot.add(headPivot, drinkGroup);
   }
 
+  const carryMount = new THREE.Group();
+  carryMount.position.set(0, 1.56, 0.14);
+  bodyPivot.add(carryMount);
+
+  const stunStarsGroup = new THREE.Group();
+  stunStarsGroup.position.set(0, 1.88, 0);
+  for (let i = 0; i < 3; i += 1) {
+    const star = new THREE.Mesh(STUN_STAR_GEO, STUN_STAR_MAT);
+    star.userData.sharedGeometry = true;
+    star.userData.sharedMaterial = true;
+    const ang = (i * Math.PI * 2) / 3;
+    star.position.set(Math.cos(ang) * 0.34, 0, Math.sin(ang) * 0.34);
+    stunStarsGroup.add(star);
+  }
+  stunStarsGroup.visible = false;
+  root.add(stunStarsGroup);
+
   const wx = toWorldX(avatar.x);
   const wz = toWorldZ(avatar.y);
   root.position.set(wx, 0, wz);
@@ -602,6 +675,10 @@ function createPlayerRig(
     drinkGroup,
     drinkBodyMat,
     drinkRim,
+    carryMount,
+    carriedKind: null,
+    stunStarsGroup,
+    crouchBlend: 0,
     pttRing,
     selfRing,
     color: avatar.color,
@@ -710,6 +787,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const ghostRotationRef = useRef(0);
   const activeFxRef = useRef<ActiveFurnitureFx[]>([]);
   const handledInteractionsRef = useRef(new Set<number>());
+  const activeThrowsRef = useRef<ActiveThrownFurniture[]>([]);
+  const handledThrowsRef = useRef(new Set<string>());
+  const throwAimRingRef = useRef<THREE.Mesh | null>(null);
+  const crouchingLocalRef = useRef(false);
   const smoothSunRef = useRef({ az: -0.82, el: 24 });
   const synthStepRef = useRef(0);
   const chessMoveStepRef = useRef(0);
@@ -731,6 +812,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const standCamTargetPosRef = useRef(new THREE.Vector3());
   const standCamTargetLookRef = useRef(new THREE.Vector3());
   const collidersRef = useRef(buildOfficeColliders(props.layout, props.furniture));
+  const stealthOccludersRef = useRef(buildStealthOccluders(props.layout, props.furniture));
 
   const localPosRef = useRef<{
     x: number;
@@ -1263,6 +1345,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       exteriorKeyRef.current = fp.key;
     }
     collidersRef.current = buildOfficeColliders(activeLayout, propsRef.current.furniture);
+    stealthOccludersRef.current = buildStealthOccluders(activeLayout, propsRef.current.furniture);
     worldRef.current = built;
     scene.add(built.root);
     updateLightsToBounds(built);
@@ -1343,7 +1426,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
   };
 
-  const spawnShoutWave = (
+  const spawnSpeechSymbol = (
     worldX: number,
     worldY: number,
     worldZ: number,
@@ -1354,22 +1437,23 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (!pool) return;
     const dirX = Math.sin(yaw);
     const dirZ = Math.cos(yaw);
+    const rightX = Math.cos(yaw);
+    const rightZ = -Math.sin(yaw);
+    const lateral = (Math.random() - 0.5) * 0.34;
+    const sideDrift = (Math.random() - 0.5) * 0.65;
+    const forwardSpeed = 0.55 + Math.random() * 0.42;
     SCRATCH_SHOUT_COLOR.set(colorStr);
-    pool.spawn({
-      kind: "shout",
-      x: worldX + dirX * 0.36,
-      y: worldY,
-      z: worldZ + dirZ * 0.36,
-      vx: dirX * 2.1,
-      vy: 0.42,
-      vz: dirZ * 2.1,
+    pool.spawnSpeechSymbol({
+      x: worldX + dirX * 0.26 + rightX * lateral,
+      y: worldY + 0.12 + Math.random() * 0.14,
+      z: worldZ + dirZ * 0.26 + rightZ * lateral,
+      vx: dirX * forwardSpeed + rightX * sideDrift,
+      vy: 0.78 + Math.random() * 0.38,
+      vz: dirZ * forwardSpeed + rightZ * sideDrift,
       colorHex: SCRATCH_SHOUT_COLOR.getHex(),
-      opacity: 0.78,
-      baseScale: 1,
-      grow: 2.3,
-      spin: 0,
-      maxAge: 0.46,
-      rotY: yaw,
+      opacity: 0.96,
+      baseScale: 0.3 + Math.random() * 0.1,
+      maxAge: 0.78 + Math.random() * 0.28,
     });
   };
 
@@ -1603,6 +1687,42 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   };
 
   useEffect(() => {
+    const events = props.thrownFurnitureEvents;
+    const scene = sceneRef.current;
+    if (!events || events.length === 0 || !scene) return;
+    const soundEngine = propsRef.current.soundEngine;
+    for (const ev of events) {
+      if (handledThrowsRef.current.has(ev.id)) continue;
+      handledThrowsRef.current.add(ev.id);
+      if (handledThrowsRef.current.size > 64) {
+        const first = handledThrowsRef.current.values().next().value;
+        if (first) handledThrowsRef.current.delete(first);
+      }
+      const mesh = createFurnitureMesh(ev.kind, false);
+      mesh.scale.setScalar(0.76);
+      const fromX = toWorldX(ev.fromX);
+      const fromZ = toWorldZ(ev.fromY);
+      const toX = toWorldX(ev.toX);
+      const toZ = toWorldZ(ev.toY);
+      mesh.position.set(fromX, 1.55, fromZ);
+      mesh.updateMatrixWorld(true);
+      scene.add(mesh);
+      soundEngine.playChairThrowSound();
+      activeThrowsRef.current.push({
+        id: ev.id,
+        mesh,
+        fromX,
+        fromZ,
+        toX,
+        toZ,
+        durationSec: Math.max(0.12, ev.flightMs / 1000),
+        hitPlayer: Boolean(ev.hitAvatarId),
+        age: 0,
+      });
+    }
+  }, [props.thrownFurnitureEvents]);
+
+  useEffect(() => {
     for (const puff of props.smokePuffs) {
       if (handledPuffsRef.current.has(puff.id)) continue;
       handledPuffsRef.current.add(puff.id);
@@ -1695,7 +1815,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           soundEngine.playArcadeCoin();
           spawnInteractionBurst(wx, 1.45, wz, 11, [0x38bdf8, 0xc084fc, 0xfacc15]);
         } else if (ev.kind === "jukebox") {
-          soundEngine.playVinylToggle(ev.lit ?? true);
+          soundEngine.playVinylToggle(ev.lit ?? true, ev.track);
           if (ev.lit ?? true) {
             spawnInteractionBurst(wx, 1.1, wz, 9, [0xf59e0b, 0xfde047, 0x38bdf8]);
           }
@@ -2043,6 +2163,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         : props.layout;
     const nextColliders = buildOfficeColliders(activeLayout, props.furniture);
     collidersRef.current = nextColliders;
+    stealthOccludersRef.current = buildStealthOccluders(activeLayout, props.furniture);
     const pos = localPosRef.current;
     if (pos && !pos.sittingOnId) {
       const resolved = resolveCircleCollisions(pos.x, pos.y, PLAYER_COLLISION_RADIUS, nextColliders);
@@ -2325,9 +2446,78 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     };
 
+    const isLocalStunned = (): boolean => {
+      const selfId = propsRef.current.selfId;
+      const selfAv = selfId ? propsRef.current.avatarStore.get(selfId) : null;
+      if (!selfAv?.stunnedUntil) return false;
+      return Date.now() + (propsRef.current.serverClockOffsetMs ?? 0) < selfAv.stunnedUntil;
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (shouldIgnoreSceneKeyDown(e)) return;
+      if ((e.code === "ControlLeft" || e.code === "ControlRight") && !e.repeat) {
+        if (!isEditableKeyboardEvent(e) && !propsRef.current.buildMode && !isLocalStunned()) {
+          const pos = localPosRef.current;
+          const selfId = propsRef.current.selfId;
+          const selfAv = selfId ? propsRef.current.avatarStore.get(selfId) : null;
+          if (!pos?.sittingOnId && !selfAv?.carriedFurnitureKind && !crouchingLocalRef.current) {
+            crouchingLocalRef.current = true;
+            propsRef.current.onCrouchState?.(true);
+          }
+        }
+        return;
+      }
+
+      const allowSneakMove =
+        crouchingLocalRef.current &&
+        e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        MOVE_CODES.has(e.code) &&
+        !isEditableKeyboardEvent(e);
+
+      if (!allowSneakMove && shouldIgnoreSceneKeyDown(e)) return;
       propsRef.current.soundEngine.unlock();
+      if (isLocalStunned()) {
+        if (MOVE_CODES.has(e.code) || e.code === "KeyG" || e.code === "KeyE") {
+          e.preventDefault();
+        }
+        return;
+      }
+      if (e.code === "KeyG" && !e.repeat && !propsRef.current.buildMode && localPosRef.current) {
+        const pos = localPosRef.current;
+        const selfId = propsRef.current.selfId;
+        const selfAv = selfId ? propsRef.current.avatarStore.get(selfId) : null;
+        if (selfAv?.carriedFurnitureKind) {
+          e.preventDefault();
+          const tx = pos.x + Math.sin(pos.angle) * 200;
+          const ty = pos.y + Math.cos(pos.angle) * 200;
+          propsRef.current.onThrowFurniture?.(tx, ty);
+          return;
+        }
+        let nearest: PlacedFurniture | null = null;
+        let nearestDist = 102;
+        for (const item of propsRef.current.furniture) {
+          if (!THROWABLE_FURNITURE_KINDS.has(item.kind)) continue;
+          const occupied = Array.from(propsRef.current.avatarStore.values()).some(
+            (a) => a.sittingOnId === item.id,
+          );
+          if (occupied) continue;
+          const d = Math.hypot(item.x - pos.x, item.y - pos.y);
+          if (d < nearestDist) {
+            nearestDist = d;
+            nearest = item;
+          }
+        }
+        if (nearest) {
+          e.preventDefault();
+          if (crouchingLocalRef.current) {
+            crouchingLocalRef.current = false;
+            propsRef.current.onCrouchState?.(false);
+          }
+          propsRef.current.onPickupFurniture?.(nearest.id);
+          return;
+        }
+      }
       if (e.code === "KeyE" && !e.repeat && !propsRef.current.buildMode && localPosRef.current) {
         const pos = localPosRef.current;
         if (pos.sittingOnId) {
@@ -2415,6 +2605,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "ControlLeft" || e.code === "ControlRight") {
+        if (crouchingLocalRef.current) {
+          crouchingLocalRef.current = false;
+          propsRef.current.onCrouchState?.(false);
+        }
+        return;
+      }
       if (keysRef.current.delete(e.code) && localPosRef.current && !localPosRef.current.sittingOnId) {
         propsRef.current.onMoveSelf(
           Math.round(localPosRef.current.x),
@@ -2445,6 +2642,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         propsRef.current.onDrinkState?.(false, Math.max(0, Math.round(drinkingLocalRef.current.level)));
       }
       keysRef.current.clear();
+      if (crouchingLocalRef.current) {
+        crouchingLocalRef.current = false;
+        propsRef.current.onCrouchState?.(false);
+      }
       if (smokingLocalRef.current.active) {
         smokingLocalRef.current.active = false;
         propsRef.current.onSmokeState(false, 0.35);
@@ -2713,6 +2914,27 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         const target = pickFurnitureAtPointer(e.clientX, e.clientY);
         if (!target) return;
+        const selfIdRmb = propsRef.current.selfId;
+        const selfAvRmb = selfIdRmb ? propsRef.current.avatarStore.get(selfIdRmb) : null;
+        const selfStunnedRmb = Boolean(
+          selfAvRmb?.stunnedUntil &&
+            Date.now() + (propsRef.current.serverClockOffsetMs ?? 0) < selfAvRmb.stunnedUntil,
+        );
+        if (selfStunnedRmb) return;
+        if (
+          e.shiftKey &&
+          THROWABLE_FURNITURE_KINDS.has(target.kind) &&
+          localPosRef.current &&
+          !selfAvRmb?.carriedFurnitureKind &&
+          Math.hypot(target.x - localPosRef.current.x, target.y - localPosRef.current.y) <= 105
+        ) {
+          if (crouchingLocalRef.current) {
+            crouchingLocalRef.current = false;
+            propsRef.current.onCrouchState?.(false);
+          }
+          propsRef.current.onPickupFurniture?.(target.id);
+          return;
+        }
         if (SITTABLE_FURNITURE.has(target.kind) && localPosRef.current) {
           if (
             (target.kind === "meeting_table" || target.kind === "sofa") &&
@@ -2760,6 +2982,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           return;
         }
+        if (target.kind === "jukebox" && propsRef.current.onOpenJukeboxMenu) {
+          propsRef.current.onOpenJukeboxMenu(target.id, e.clientX, e.clientY);
+          return;
+        }
         propsRef.current.onInteractFurniture(target.id);
         return;
       }
@@ -2804,6 +3030,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           );
         }
         return;
+      }
+
+      const selfIdLmb = propsRef.current.selfId;
+      const selfAvLmb = selfIdLmb ? propsRef.current.avatarStore.get(selfIdLmb) : null;
+      const selfStunnedLmb = Boolean(
+        selfAvLmb?.stunnedUntil &&
+          Date.now() + (propsRef.current.serverClockOffsetMs ?? 0) < selfAvLmb.stunnedUntil,
+      );
+      if (selfAvLmb?.carriedFurnitureKind && !selfStunnedLmb) {
+        const hit = screenToGround(e.clientX, e.clientY);
+        if (hit) {
+          propsRef.current.onThrowFurniture?.(toLayoutX(hit.x), toLayoutY(hit.z));
+          return;
+        }
       }
 
       const pickStandAtPointer = (clientX: number, clientY: number): { key: string; hit: AgentStandHitData } | null => {
@@ -2932,6 +3172,35 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         }
         return;
+      }
+      const selfIdAim = propsRef.current.selfId;
+      const selfAvAim = selfIdAim ? propsRef.current.avatarStore.get(selfIdAim) : null;
+      if (selfAvAim?.carriedFurnitureKind && localPosRef.current) {
+        let aimRing = throwAimRingRef.current;
+        if (!aimRing) {
+          aimRing = new THREE.Mesh(THROW_AIM_RING_GEO, THROW_AIM_RING_MAT);
+          aimRing.rotation.x = -Math.PI / 2;
+          aimRing.userData.sharedGeometry = true;
+          aimRing.userData.sharedMaterial = true;
+          scene.add(aimRing);
+          throwAimRingRef.current = aimRing;
+        }
+        const hit = screenToGround(e.clientX, e.clientY);
+        if (hit) {
+          const lx = toLayoutX(hit.x);
+          const ly = toLayoutY(hit.z);
+          const adx = lx - localPosRef.current.x;
+          const ady = ly - localPosRef.current.y;
+          const adist = Math.hypot(adx, ady);
+          const clampDist = Math.min(adist, 260);
+          const tx = adist > 1 ? localPosRef.current.x + (adx / adist) * clampDist : lx;
+          const ty = adist > 1 ? localPosRef.current.y + (ady / adist) * clampDist : ly;
+          aimRing.position.set(toWorldX(tx), 0.04, toWorldZ(ty));
+          aimRing.visible = true;
+          aimRing.updateMatrixWorld();
+        }
+      } else if (throwAimRingRef.current) {
+        throwAimRingRef.current.visible = false;
       }
       if (!dragging || !dragStartWorld) {
         if (standMeshesRef.current.size > 0) {
@@ -3554,7 +3823,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (keys.has("KeyD") || keys.has("ArrowRight")) dx += 1;
 
         const selfAv = avatarStore.get(selfId);
-        const maxSpeed = selfAv?.heldDrink ? 390 : 340;
+        const serverNowMove = Date.now() + (propsRef.current.serverClockOffsetMs ?? 0);
+        const localStunned = Boolean(selfAv?.stunnedUntil && serverNowMove < selfAv.stunnedUntil);
+        if (localStunned) {
+          dx = 0;
+          dy = 0;
+          pos.vx = 0;
+          pos.vy = 0;
+          if (crouchingLocalRef.current) {
+            crouchingLocalRef.current = false;
+            propsRef.current.onCrouchState?.(false);
+          }
+        }
+        const localCrouching = crouchingLocalRef.current && !selfAv?.carriedFurnitureKind && !localStunned;
+        const maxSpeed = localCrouching ? 190 : selfAv?.heldDrink ? 390 : 340;
         let targetVx = 0;
         let targetVy = 0;
         if (dx !== 0 || dy !== 0) {
@@ -3604,12 +3886,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const stepSign = Math.sin(t * 14) >= 0 ? 1 : -1;
           if (stepSign !== lastStepSignRef.current) {
             lastStepSignRef.current = stepSign;
-            const inHall =
-              pos.x >= layout.hallwayRect.x &&
-              pos.x <= layout.hallwayRect.x + layout.hallwayRect.w &&
-              pos.y >= layout.hallwayRect.y &&
-              pos.y <= layout.hallwayRect.y + layout.hallwayRect.h;
-            soundEngine.playFootstep(inHall ? "stone" : "wood");
+            if (!localCrouching) {
+              const inHall =
+                pos.x >= layout.hallwayRect.x &&
+                pos.x <= layout.hallwayRect.x + layout.hallwayRect.w &&
+                pos.y >= layout.hallwayRect.y &&
+                pos.y <= layout.hallwayRect.y + layout.hallwayRect.h;
+              soundEngine.playFootstep(inHall ? "stone" : "wood");
+            }
           }
 
           if (now - lastBroadcastRef.current >= 55) {
@@ -3808,7 +4092,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
         for (const speaker of avatarStore.values()) {
           const isSelf = speaker.id === selfId;
-          const speakingNow = isSelf ? isSelfTyping || isSelfTalking : Boolean(speaker.typing);
+          const speakingNow = isSelf
+            ? isSelfTyping || isSelfTalking || Boolean(speaker.holdingPtt)
+            : Boolean(speaker.typing || speaker.holdingPtt);
           if (!speakingNow) continue;
           const sx = isSelf && pos ? toWorldX(pos.x) : toWorldX(speaker.x);
           const sz = isSelf && pos ? toWorldZ(pos.y) : toWorldZ(speaker.y);
@@ -4047,7 +4333,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const sittingId = isSelf && pos ? pos.sittingOnId : avatar.sittingOnId;
         const seatRot = isSelf && pos ? pos.seatRotation : avatar.seatRotation;
         const seatItem = sittingId ? furnitureByIdRef.current.get(sittingId) ?? null : null;
-        const shouting = isSelf ? isSelfTyping || isSelfTalking : Boolean(avatar.typing);
+        const shouting = isSelf
+          ? isSelfTyping || isSelfTalking || Boolean(avatar.holdingPtt)
+          : Boolean(avatar.typing || avatar.holdingPtt);
         const speakTarget = speakerTargets.get(avatar.id) ?? null;
         const listenerTarget = listeningPlayers.get(avatar.id) ?? null;
         const prevYaw = rig.currentYaw;
@@ -4108,11 +4396,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           rig.headPivot.rotation.x = -0.14 - pulse * 0.12;
           rig.headPivot.rotation.y = Math.sin(t * 9) * 0.14;
-          if (now - rig.lastShoutAt > 250) {
+          if (now - rig.lastShoutAt > 210) {
             rig.lastShoutAt = now;
-            spawnShoutWave(
+            spawnSpeechSymbol(
               rig.root.position.x,
-              1.38 + seatOffset,
+              1.44 + seatOffset,
               rig.root.position.z,
               rig.currentYaw,
               rig.color,
@@ -4345,6 +4633,98 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.drinkGroup.rotation.set(Math.PI / 2, 0, 0);
         }
 
+        const carriedKind = avatar.carriedFurnitureKind ?? null;
+        if (rig.carriedKind !== carriedKind) {
+          while (rig.carryMount.children.length > 0) {
+            const oldChild = rig.carryMount.children[0]!;
+            rig.carryMount.remove(oldChild);
+            disposeObjectSafe(oldChild);
+          }
+          rig.carriedKind = carriedKind;
+          if (carriedKind) {
+            const carriedMesh = createFurnitureMesh(carriedKind, false);
+            carriedMesh.scale.setScalar(0.72);
+            carriedMesh.position.set(0, 0, 0);
+            carriedMesh.updateMatrixWorld(true);
+            rig.carryMount.add(carriedMesh);
+          }
+        }
+        rig.carryMount.visible = carriedKind !== null;
+
+        const serverNowAv = Date.now() + (propsRef.current.serverClockOffsetMs ?? 0);
+        const isStunned = Boolean(avatar.stunnedUntil && serverNowAv < avatar.stunnedUntil);
+        const isCrouching =
+          !seatItem &&
+          !carriedKind &&
+          !isStunned &&
+          (isSelf ? crouchingLocalRef.current : Boolean(avatar.crouching));
+
+        let stealthHidden = false;
+        if (!isSelf && isCrouching && pos) {
+          const rxLayout = toLayoutX(rig.root.position.x);
+          const ryLayout = toLayoutY(rig.root.position.z);
+          if (!hasLineOfSight(pos.x, pos.y, rxLayout, ryLayout, stealthOccludersRef.current)) {
+            stealthHidden = true;
+          }
+        }
+        rig.root.visible = !stealthHidden;
+
+        rig.crouchBlend += ((isCrouching ? 1 : 0) - rig.crouchBlend) * Math.min(1, dt * 13);
+        const crouchAmt = rig.crouchBlend;
+
+        if (isSelf) {
+          const selfRingMat = rig.selfRing.material as THREE.MeshBasicMaterial;
+          if (isStunned) {
+            selfRingMat.color.setHex(0xfacc15);
+          } else if (isCrouching) {
+            let hiddenFromAnyone = false;
+            for (const other of avatarStore.values()) {
+              if (other.id === selfId) continue;
+              if (!hasLineOfSight(other.x, other.y, pos?.x ?? avatar.x, pos?.y ?? avatar.y, stealthOccludersRef.current)) {
+                hiddenFromAnyone = true;
+                break;
+              }
+            }
+            selfRingMat.color.setHex(hiddenFromAnyone ? 0x8b5cf6 : 0x64748b);
+          } else {
+            selfRingMat.color.setHex(0x38bdf8);
+          }
+        }
+
+        if (crouchAmt > 0.01 && !seatItem) {
+          rig.bodyPivot.position.y -= crouchAmt * 0.34;
+          rig.bodyPivot.rotation.x += crouchAmt * 0.36;
+          targetLeftLegX -= crouchAmt * 0.72;
+          targetRightLegX -= crouchAmt * 0.72;
+          targetLeftKneeX += crouchAmt * 1.15;
+          targetRightKneeX += crouchAmt * 1.15;
+          if (!moving && !inhaling && !isDrinking) {
+            targetLeftArmX -= crouchAmt * 0.32;
+            targetRightArmX -= crouchAmt * 0.32;
+            targetLeftElbowX -= crouchAmt * 0.55;
+            targetRightElbowX -= crouchAmt * 0.55;
+          }
+        }
+
+        if (carriedKind) {
+          targetLeftArmX = -2.65;
+          targetRightArmX = -2.65;
+          targetLeftElbowX = -0.35;
+          targetRightElbowX = -0.35;
+          targetLeftArmZ = 0.14;
+          targetRightArmZ = -0.14;
+        }
+
+        rig.stunStarsGroup.visible = isStunned && !stealthHidden;
+        if (isStunned) {
+          rig.stunStarsGroup.rotation.y = t * 5.2;
+          rig.headPivot.rotation.z = Math.sin(t * 15) * 0.24;
+          rig.bodyPivot.rotation.z = Math.sin(t * 9) * 0.08;
+        } else {
+          rig.headPivot.rotation.z *= 0.82;
+          rig.bodyPivot.rotation.z *= 0.82;
+        }
+
         if (rig.leftLeg) rig.leftLeg.scale.y = 1;
         if (rig.rightLeg) rig.rightLeg.scale.y = 1;
         if (rig.leftArm) rig.leftArm.scale.y = 1;
@@ -4359,7 +4739,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         lerpJoint(rig.leftKnee, targetLeftKneeX, 0, 0);
         lerpJoint(rig.rightKnee, targetRightKneeX, 0, 0);
 
-        if (rig.pttRing.visible || (isSelf && isSelfTalking)) {
+        const voiceActive = isSelf
+          ? Boolean(avatar.holdingPtt || isSelfTalking)
+          : Boolean(avatar.holdingPtt);
+        if (voiceActive) {
           rig.pttRing.visible = true;
           rig.pttRing.scale.setScalar(1 + Math.sin(t * 10) * 0.16);
         } else {
@@ -4381,10 +4764,48 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
         const labelEl = playerLabelElsRef.current.get(avatar.id);
         if (labelEl) {
-          const labelY = 2.02 + seatOffset;
-          projectLabel(labelEl, rig.root.position.x, labelY, rig.root.position.z);
+          if (stealthHidden) {
+            labelEl.style.visibility = "hidden";
+          } else {
+            labelEl.style.visibility = "";
+            const labelY = 2.02 + seatOffset - crouchAmt * 0.34;
+            projectLabel(labelEl, rig.root.position.x, labelY, rig.root.position.z);
+          }
         }
       }
+
+      const throwsList = activeThrowsRef.current;
+      let throwWrite = 0;
+      for (let i = 0; i < throwsList.length; i += 1) {
+        const th = throwsList[i]!;
+        th.age += dt;
+        const p = Math.min(1, th.age / th.durationSec);
+        const curX = th.fromX + (th.toX - th.fromX) * p;
+        const curZ = th.fromZ + (th.toZ - th.fromZ) * p;
+        const arcY = 1.55 * (1 - p) + 0.35 * p + Math.sin(p * Math.PI) * 1.45;
+        th.mesh.position.set(curX, arcY, curZ);
+        th.mesh.rotation.x += dt * 11;
+        th.mesh.rotation.y += dt * 8.5;
+        th.mesh.updateMatrixWorld(true);
+        if (isInShadowBounds(curX, curZ)) {
+          shadowCasterMoved = true;
+        }
+        if (p >= 1) {
+          scene.remove(th.mesh);
+          disposeObjectSafe(th.mesh);
+          soundEngine.playChairBonkSound(th.hitPlayer);
+          spawnInteractionBurst(
+            th.toX,
+            th.hitPlayer ? 1.35 : 0.45,
+            th.toZ,
+            th.hitPlayer ? 22 : 10,
+            th.hitPlayer ? [0xfacc15, 0xfef08a, 0xf97316, 0xef4444] : [0xd6d3d1, 0xfbbf24],
+          );
+          continue;
+        }
+        throwsList[throwWrite++] = th;
+      }
+      throwsList.length = throwWrite;
 
       const vakhterEl = labelLayerRef.current?.querySelector<HTMLDivElement>(".world-tag-vakhter");
       const currentWorldForVakhter = worldRef.current;
@@ -4889,6 +5310,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             propsRef.current.layout,
             propsRef.current.furniture,
           );
+          stealthOccludersRef.current = buildStealthOccluders(
+            propsRef.current.layout,
+            propsRef.current.furniture,
+          );
         }
         const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
         rebuildWorldWithReservedBounds(propsRef.current.layout, maxAniso);
@@ -5082,6 +5507,45 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         arrList[arrWrite++] = ag;
       }
       arrList.length = arrWrite;
+
+      const doorWorld = worldRef.current;
+      if (doorWorld && doorWorld.animatedDoors.length > 0) {
+        const doorActors: DoorActorProximity[] = [];
+        for (let i = 0; i < departingAgentsRef.current.length; i += 1) {
+          const ag = departingAgentsRef.current[i]!;
+          if (ag.delay > 0) continue;
+          doorActors.push({
+            x: ag.mesh.position.x,
+            z: ag.mesh.position.z,
+            vx: Math.sin(ag.yaw),
+            vz: Math.cos(ag.yaw),
+          });
+        }
+        for (let i = 0; i < arrList.length; i += 1) {
+          const ag = arrList[i]!;
+          if (ag.delay > 0) continue;
+          doorActors.push({
+            x: ag.mesh.position.x,
+            z: ag.mesh.position.z,
+            vx: Math.sin(ag.yaw),
+            vz: Math.cos(ag.yaw),
+          });
+        }
+        for (const rig of playerRigsRef.current.values()) {
+          doorActors.push({
+            x: rig.root.position.x,
+            z: rig.root.position.z,
+            vx: rig.targetX - rig.lastX,
+            vz: rig.targetZ - rig.lastZ,
+          });
+        }
+        for (let i = 0; i < doorWorld.animatedDoors.length; i += 1) {
+          const d = doorWorld.animatedDoors[i]!;
+          if (stepAnimatedDoubleDoor(d, doorActors, dt) && isInShadowBounds(d.cx, d.cz)) {
+            shadowCasterMoved = true;
+          }
+        }
+      }
 
       if (
         stepShadowSync(

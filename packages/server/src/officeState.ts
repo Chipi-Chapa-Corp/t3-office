@@ -3,6 +3,7 @@ import {
   reanchorPointForLayoutShift,
   type AvatarState,
   type Facing,
+  type FurnitureKind,
   type HeldDrink,
   type OfficeLayout,
   type OfficeZone,
@@ -219,6 +220,9 @@ export class OfficeState {
       sittingOnId: null,
       seatSlot: null,
       seatRotation: null,
+      crouching: false,
+      carriedFurnitureKind: null,
+      stunnedUntil: null,
       voiceSource: options.voiceSource ?? "browser",
       personalT3HostId: remembered?.personalT3HostId ?? null,
     };
@@ -274,6 +278,9 @@ export class OfficeState {
     avatar.sittingOnId = furnitureId;
     avatar.seatSlot = furnitureId ? seatSlot : null;
     avatar.seatRotation = furnitureId ? rotation : null;
+    if (furnitureId) {
+      avatar.crouching = false;
+    }
     const zone = findZoneAtPoint(this.#layout, clampedX, clampedY);
     avatar.activeZoneId = zone ? zone.id : null;
     return avatar;
@@ -298,6 +305,52 @@ export class OfficeState {
     if (!avatar) return null;
     avatar.typing = active;
     return avatar;
+  }
+
+  setCrouching(id: string, crouching: boolean): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    if (crouching && (avatar.sittingOnId !== null || this.isStunned(id))) {
+      avatar.crouching = false;
+      return avatar;
+    }
+    avatar.crouching = crouching;
+    return avatar;
+  }
+
+  setCarriedFurniture(id: string, kind: FurnitureKind | null): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    avatar.carriedFurnitureKind = kind;
+    if (kind !== null) {
+      avatar.crouching = false;
+      avatar.sittingOnId = null;
+      avatar.seatSlot = null;
+      avatar.seatRotation = null;
+    }
+    return avatar;
+  }
+
+  isStunned(id: string, now = Date.now()): boolean {
+    const avatar = this.#avatars.get(id);
+    if (!avatar || avatar.stunnedUntil === null) return false;
+    return now < avatar.stunnedUntil;
+  }
+
+  stunAvatar(
+    id: string,
+    untilMs: number,
+  ): { readonly avatar: AvatarState; readonly droppedKind: FurnitureKind | null } | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    const droppedKind = avatar.carriedFurnitureKind;
+    avatar.stunnedUntil = untilMs;
+    avatar.crouching = false;
+    avatar.carriedFurnitureKind = null;
+    avatar.sittingOnId = null;
+    avatar.seatSlot = null;
+    avatar.seatRotation = null;
+    return { avatar, droppedKind };
   }
 
   giveDrink(id: string, drink: HeldDrink | null): AvatarState | null {

@@ -221,18 +221,18 @@ function renderOptionIcon(optionId: string) {
     lower.includes("think") ||
     lower === "variant"
   ) {
-    return <Brain size={11} className="model-pill-icon" />;
+    return <Brain size={15} className="model-pill-icon" />;
   }
   if (lower.includes("fast")) {
-    return <Zap size={11} className="model-pill-icon" />;
+    return <Zap size={15} className="model-pill-icon" />;
   }
   if (lower.includes("ultra")) {
-    return <Sparkles size={11} className="model-pill-icon" />;
+    return <Sparkles size={15} className="model-pill-icon" />;
   }
   if (lower.includes("tier")) {
-    return <Gauge size={11} className="model-pill-icon" />;
+    return <Gauge size={15} className="model-pill-icon" />;
   }
-  return <SlidersHorizontal size={11} className="model-pill-icon" />;
+  return <SlidersHorizontal size={15} className="model-pill-icon" />;
 }
 
 function resolveSelectionContext(
@@ -450,13 +450,13 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
         }
       >
         <span className="model-pill-label">{modelLabel}</span>
-        {canPickModel && <ChevronDown size={11} className="model-pill-chevron" />}
+        {canPickModel && <ChevronDown size={15} className="model-pill-chevron" />}
       </button>
 
       {openMenu === "model" && (
         <div className="model-popover" role="listbox" aria-label="Select model">
           <div className="model-popover-search">
-            <Search size={12} style={{ color: "var(--text-subtle)", flexShrink: 0 }} />
+            <Search size={16} style={{ color: "var(--text-subtle)", flexShrink: 0 }} />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -495,7 +495,7 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
                         <span className="model-option-main">
                           {model.favorite && (
                             <Star
-                              size={11}
+                              size={15}
                               className="model-star"
                               fill="currentColor"
                             />
@@ -506,7 +506,7 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
                             </span>
                           </span>
                         </span>
-                        {isSelected && <Check size={13} className="model-option-check" />}
+                        {isSelected && <Check size={16} className="model-option-check" />}
                       </button>
                     );
                   })}
@@ -558,7 +558,7 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
             >
               {renderOptionIcon(option.id)}
               <span>{formatOptionValue(rawVal)}</span>
-              <ChevronDown size={10} className="model-pill-chevron" />
+              <ChevronDown size={14} className="model-pill-chevron" />
             </button>
 
             {isOpen && (
@@ -579,7 +579,7 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
                       }}
                     >
                       <span>{formatOptionValue(val)}</span>
-                      {selected && <Check size={12} className="model-option-check" />}
+                      {selected && <Check size={16} className="model-option-check" />}
                     </button>
                   );
                 })}
@@ -600,9 +600,9 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
               }
               title={`Mode: ${interactionMeta.label}`}
             >
-              <Compass size={11} className="model-pill-icon" />
+              <Compass size={15} className="model-pill-icon" />
               <span>{interactionMeta.label}</span>
-              <ChevronDown size={10} className="model-pill-chevron" />
+              <ChevronDown size={14} className="model-pill-chevron" />
             </button>
             {openMenu === "interaction" && (
               <div className="model-mini-popover is-right" role="menu" aria-label="Interaction mode">
@@ -626,7 +626,7 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
                         <span className="model-mini-label">{meta.label}</span>
                         <span className="model-mini-desc">{meta.description}</span>
                       </span>
-                      {selected && <Check size={12} className="model-option-check" />}
+                      {selected && <Check size={16} className="model-option-check" />}
                     </button>
                   );
                 })}
@@ -638,7 +638,7 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
             className={`model-pill is-readonly ${interactionMode === "plan" ? "is-plan" : ""}`}
             title="Thread permission mode (set when creating room)"
           >
-            <Compass size={11} className="model-pill-icon" />
+            <Compass size={15} className="model-pill-icon" />
             <span>{interactionMeta.label}</span>
           </span>
         )}
@@ -651,9 +651,9 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
               onClick={() => setOpenMenu((curr) => (curr === "runtime" ? null : "runtime"))}
               title={`Permissions: ${runtimeMeta.label}`}
             >
-              <Shield size={11} style={{ color: runtimeMeta.tone, flexShrink: 0 }} />
+              <Shield size={15} style={{ color: runtimeMeta.tone, flexShrink: 0 }} />
               <span>{runtimeMeta.label}</span>
-              <ChevronDown size={10} className="model-pill-chevron" />
+              <ChevronDown size={14} className="model-pill-chevron" />
             </button>
             {openMenu === "runtime" && (
               <div className="model-mini-popover is-right" role="menu" aria-label="Permissions">
@@ -683,7 +683,7 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
                         </span>
                         <span className="model-mini-desc">{meta.description}</span>
                       </span>
-                      {selected && <Check size={12} className="model-option-check" />}
+                      {selected && <Check size={16} className="model-option-check" />}
                     </button>
                   );
                 })}
@@ -695,7 +695,7 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
             className="model-pill is-readonly"
             title="Thread permission mode (set when creating room)"
           >
-            <Shield size={11} style={{ color: runtimeMeta.tone, flexShrink: 0 }} />
+            <Shield size={15} style={{ color: runtimeMeta.tone, flexShrink: 0 }} />
             <span>{runtimeMeta.label}</span>
           </span>
         )}
