@@ -19,9 +19,10 @@ COPY packages/web ./packages/web
 RUN pnpm --filter @t3-office/web build
 
 FROM protocol-builder AS server-builder
+COPY packages/connector ./packages/connector
 COPY packages/t3-bridge ./packages/t3-bridge
 COPY packages/server ./packages/server
-RUN pnpm --filter @t3-office/t3-bridge build && pnpm --filter @t3-office/server build
+RUN pnpm --filter @t3-office/connector build && pnpm --filter @t3-office/t3-bridge build && pnpm --filter @t3-office/server build
 
 FROM docker.io/library/node:22-slim AS runner
 WORKDIR /app

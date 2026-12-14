@@ -31,6 +31,8 @@ export interface VehicleTrickPose {
   readonly rightArmX: number;
   readonly leftArmZ: number;
   readonly rightArmZ: number;
+  readonly leftElbowX?: number;
+  readonly rightElbowX?: number;
   readonly boardOffsetY: number;
   readonly boardOffsetX: number;
   readonly boardRotX: number;
@@ -45,7 +47,7 @@ export interface VehicleTrickPose {
 export const VEHICLE_RIDE_LIFT: Record<VehicleKind, number> = {
   rollerblades: 0.095,
   skateboard: 0.115,
-  scooter: 0.105,
+  scooter: 0.11,
 };
 
 function makeInlineSkate(
@@ -55,16 +57,16 @@ function makeInlineSkate(
   wheelsOut: THREE.Mesh[],
 ): THREE.Group {
   const skate = new THREE.Group();
-  const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.08, 0.25), bootTrimMat);
-  cuff.position.set(0, 0.04, 0.02);
+  const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.116, 0.042, 0.24), bootTrimMat);
+  cuff.position.set(0, 0.016, 0.0);
   skate.add(cuff);
 
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.038, 0.3), alloyMat);
-  rail.position.set(0, -0.022, 0.02);
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.036, 0.28), alloyMat);
+  rail.position.set(0, -0.022, 0.0);
   skate.add(rail);
 
   const wheelGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.026, 12);
-  for (const wz of [-0.095, -0.022, 0.052, 0.126]) {
+  for (const wz of [-0.105, -0.035, 0.035, 0.105]) {
     const w = new THREE.Mesh(wheelGeo, wheelMat);
     w.rotation.z = Math.PI / 2;
     w.position.set(0, -0.058, wz);
@@ -122,7 +124,7 @@ export function createAvatarVehicleVisuals(): AvatarVehicleVisuals {
 
   const skateboardRoot = new THREE.Group();
   const skateboardBoardPivot = new THREE.Group();
-  skateboardBoardPivot.position.set(0, 0.088, 0);
+  skateboardBoardPivot.position.set(0, 0.094, 0.04);
   skateboardRoot.add(skateboardBoardPivot);
 
   const deckCore = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.028, 0.84), deckWoodMat);
@@ -169,16 +171,16 @@ export function createAvatarVehicleVisuals(): AvatarVehicleVisuals {
 
   const scooterRoot = new THREE.Group();
   const scooterDeckPivot = new THREE.Group();
-  scooterDeckPivot.position.set(0, 0.09, 0.26);
+  scooterDeckPivot.position.set(0, 0.09, 0.43);
   scooterRoot.add(scooterDeckPivot);
 
   const scDeck = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.032, 0.68), scooterDeckMat);
-  scDeck.position.set(0, 0, -0.28);
+  scDeck.position.set(0, 0, -0.34);
   scDeck.castShadow = true;
   scooterDeckPivot.add(scDeck);
 
   const scGrip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.008, 0.56), gripMat);
-  scGrip.position.set(0, 0.018, -0.28);
+  scGrip.position.set(0, 0.018, -0.34);
   scooterDeckPivot.add(scGrip);
 
   const scooterWheels: THREE.Mesh[] = [];
@@ -186,47 +188,47 @@ export function createAvatarVehicleVisuals(): AvatarVehicleVisuals {
 
   const rearWheel = new THREE.Mesh(scWheelGeo, skateWheelMat);
   rearWheel.rotation.z = Math.PI / 2;
-  rearWheel.position.set(0, -0.022, -0.62);
+  rearWheel.position.set(0, -0.022, -0.68);
   scooterDeckPivot.add(rearWheel);
   scooterWheels.push(rearWheel);
 
   const fender = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.1), darkMetalMat);
-  fender.position.set(0, 0.04, -0.58);
+  fender.position.set(0, 0.04, -0.64);
   scooterDeckPivot.add(fender);
 
   const scooterBarPivot = new THREE.Group();
-  scooterBarPivot.position.set(0, 0.09, 0.26);
+  scooterBarPivot.position.set(0, 0.09, 0.43);
   scooterRoot.add(scooterBarPivot);
 
-  const fork = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.06), alloyMat);
-  fork.position.set(0, 0.04, 0.04);
+  const fork = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.14, 0.056), alloyMat);
+  fork.position.set(0, 0.04, 0.02);
   scooterBarPivot.add(fork);
 
   const frontWheel = new THREE.Mesh(scWheelGeo, skateWheelMat);
   frontWheel.rotation.z = Math.PI / 2;
-  frontWheel.position.set(0, -0.022, 0.06);
+  frontWheel.position.set(0, -0.022, 0.04);
   scooterBarPivot.add(frontWheel);
   scooterWheels.push(frontWheel);
 
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.94, 12), alloyMat);
-  stem.position.set(0, 0.54, -0.03);
-  stem.rotation.x = -0.14;
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.025, 0.845, 12), alloyMat);
+  stem.position.set(0, 0.501, -0.0285);
+  stem.rotation.x = -0.068;
   stem.castShadow = true;
   scooterBarPivot.add(stem);
 
   const clamp = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.08, 10), scooterDeckMat);
-  clamp.position.set(0, 0.16, 0.02);
+  clamp.position.set(0, 0.14, -0.004);
   scooterBarPivot.add(clamp);
 
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.52, 12), darkMetalMat);
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.48, 12), darkMetalMat);
   bar.rotation.z = Math.PI / 2;
-  bar.position.set(0, 1.0, -0.1);
+  bar.position.set(0, 0.921, -0.057);
   scooterBarPivot.add(bar);
 
-  for (const gx of [-0.23, 0.23]) {
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.12, 10), gripRedMat);
+  for (const gx of [-0.209, 0.209]) {
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.11, 10), gripRedMat);
     grip.rotation.z = Math.PI / 2;
-    grip.position.set(gx, 1.0, -0.1);
+    grip.position.set(gx, 0.921, -0.057);
     scooterBarPivot.add(grip);
   }
   scooterRoot.visible = false;
@@ -235,8 +237,8 @@ export function createAvatarVehicleVisuals(): AvatarVehicleVisuals {
   const skateWheels: THREE.Mesh[] = [];
   const leftSkate = makeInlineSkate(alloyMat, darkMetalMat, skateWheelMat, skateWheels);
   const rightSkate = makeInlineSkate(alloyMat, darkMetalMat, skateWheelMat, skateWheels);
-  leftSkate.position.set(0, -0.225, 0);
-  rightSkate.position.set(0, -0.225, 0);
+  leftSkate.position.set(0, -0.435, 0.036);
+  rightSkate.position.set(0, -0.435, 0.036);
   leftSkate.visible = false;
   rightSkate.visible = false;
 
@@ -426,8 +428,10 @@ export function computeVehicleTrickPose(
       rightLegX: -arc * 0.55,
       leftKneeX: arc * 1.0,
       rightKneeX: arc * 1.0,
-      leftArmX: -0.78,
-      rightArmX: -0.78,
+      leftArmX: -0.55,
+      rightArmX: -0.55,
+      leftElbowX: -0.3,
+      rightElbowX: -0.3,
       scooterDeckRotY: smooth * Math.PI * 4,
     };
   }
@@ -440,8 +444,10 @@ export function computeVehicleTrickPose(
       rightLegX: -arc * 0.5,
       leftKneeX: arc * 0.95,
       rightKneeX: arc * 0.95,
-      leftArmX: -0.78,
-      rightArmX: -0.78,
+      leftArmX: -0.55,
+      rightArmX: -0.55,
+      leftElbowX: -0.3,
+      rightElbowX: -0.3,
       scooterBarRotY: smooth * Math.PI * 4,
     };
   }
@@ -449,14 +455,16 @@ export function computeVehicleTrickPose(
     return {
       ...base,
       jumpY: arc * 1.36,
-      bodyPitch: arc * 0.72,
-      leftLegX: arc * 0.92,
-      rightLegX: arc * 0.92,
+      bodyPitch: arc * 0.45,
+      leftLegX: arc * 0.85,
+      rightLegX: arc * 0.85,
       leftKneeX: arc * 0.25,
       rightKneeX: arc * 0.25,
-      leftArmX: -1.18,
-      rightArmX: -1.18,
-      scooterWholeRotX: -arc * 0.32,
+      leftArmX: -0.55,
+      rightArmX: -0.55,
+      leftElbowX: -0.3,
+      rightElbowX: -0.3,
+      scooterWholeRotX: -arc * 0.14,
     };
   }
   return {
@@ -467,9 +475,11 @@ export function computeVehicleTrickPose(
     rightLegX: -arc * 0.62,
     leftKneeX: arc * 1.1,
     rightKneeX: arc * 1.1,
-    leftArmX: -1.25 - arc * 0.55,
-    rightArmX: -1.25 - arc * 0.55,
+    leftArmX: -0.55,
+    rightArmX: -0.55,
+    leftElbowX: -0.3,
+    rightElbowX: -0.3,
     scooterWholeRotZ: smooth * Math.PI * 2,
-    scooterWholeRotX: Math.sin(p * Math.PI) * 0.35,
+    scooterWholeRotX: Math.sin(p * Math.PI) * 0.2,
   };
 }

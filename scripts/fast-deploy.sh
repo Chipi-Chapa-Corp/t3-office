@@ -152,19 +152,21 @@ if [[ "$MODE" != "--full" && "$deps_hash" == "$prev_deps_hash" && "$app_running"
     bash -lc '
       set -euo pipefail
       mkdir -p /out/protocol /out/t3-bridge /out/server /out/web /cache/tsbuild
-      tar -C /src --exclude="*/node_modules" --exclude="*/dist" -cf - packages/protocol packages/t3-bridge packages/server packages/web | tar -C /app -xf -
-      for pkg in protocol t3-bridge server; do
+      tar -C /src --exclude="*/node_modules" --exclude="*/dist" -cf - packages/protocol packages/connector packages/t3-bridge packages/server packages/web | tar -C /app -xf -
+      for pkg in protocol connector t3-bridge server; do
         [[ -f "/cache/tsbuild/$pkg.tsbuildinfo" ]] && cp -a "/cache/tsbuild/$pkg.tsbuildinfo" "/app/packages/$pkg/tsconfig.tsbuildinfo" || true
       done
       pnpm --filter @t3-office/protocol build
+      pnpm --filter @t3-office/connector build &
+      pid_conn=$!
       pnpm --filter @t3-office/t3-bridge build &
       pid_bridge=$!
       pnpm --filter @t3-office/web build &
       pid_web=$!
-      wait "$pid_bridge"
+      wait "$pid_conn" "$pid_bridge"
       pnpm --filter @t3-office/server build
       wait "$pid_web"
-      for pkg in protocol t3-bridge server; do
+      for pkg in protocol connector t3-bridge server; do
         [[ -f "/app/packages/$pkg/tsconfig.tsbuildinfo" ]] && cp -a "/app/packages/$pkg/tsconfig.tsbuildinfo" "/cache/tsbuild/$pkg.tsbuildinfo" || true
       done
       cp -a /app/packages/protocol/dist/. /out/protocol/

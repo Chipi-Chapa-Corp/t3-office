@@ -5124,8 +5124,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.vehicles.root.position.set(0, -vehicleLift, 0);
           rig.vehicles.skateboardBoardPivot.position.set(
             activeTrickPose?.boardOffsetX ?? 0,
-            0.088 + (activeTrickPose?.boardOffsetY ?? 0),
-            0,
+            0.094 + (activeTrickPose?.boardOffsetY ?? 0),
+            0.04,
           );
           rig.vehicles.skateboardBoardPivot.rotation.set(
             activeTrickPose?.boardRotX ?? 0,
@@ -5161,15 +5161,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               targetRightArmZ = 0.32;
             }
           } else if (vehicleKind === "scooter" && !activeTrickPose) {
-            targetLeftLegX = -0.12;
-            targetRightLegX = 0.14;
-            targetLeftKneeX = 0.12;
-            targetRightKneeX = 0.12;
+            targetLeftLegX = -0.1;
+            targetRightLegX = 0.1;
+            targetLeftKneeX = 0.1;
+            targetRightKneeX = 0.1;
             if (!carryingSomething && !isDrinking && !inhaling) {
-              targetLeftArmX = -0.82;
-              targetRightArmX = -0.82;
-              targetLeftElbowX = -0.25;
-              targetRightElbowX = -0.25;
+              targetLeftArmX = -0.55;
+              targetRightArmX = -0.55;
+              targetLeftElbowX = -0.3;
+              targetRightElbowX = -0.3;
             }
           }
         }
@@ -5190,6 +5190,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           targetRightArmX = activeTrickPose.rightArmX;
           targetLeftArmZ = activeTrickPose.leftArmZ;
           targetRightArmZ = activeTrickPose.rightArmZ;
+          if (activeTrickPose.leftElbowX !== undefined) {
+            targetLeftElbowX = activeTrickPose.leftElbowX;
+          }
+          if (activeTrickPose.rightElbowX !== undefined) {
+            targetRightElbowX = activeTrickPose.rightElbowX;
+          }
         }
 
         if (carryingSomething) {
