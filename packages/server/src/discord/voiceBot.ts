@@ -17,6 +17,7 @@ import {
   EndBehaviorType,
   NoSubscriberBehavior,
   StreamType,
+  VoiceConnectionDisconnectReason,
   VoiceConnectionStatus,
   createAudioPlayer,
   createAudioResource,
@@ -52,6 +53,27 @@ function concatUint8Arrays(chunks: readonly Uint8Array[]): Uint8Array {
   return out;
 }
 
+export interface VoiceStateParticipantLike {
+  readonly id: string;
+  readonly channelId: string | null;
+  readonly member?: { readonly user?: { readonly bot?: boolean } | null } | null;
+}
+
+export function countHumansInVoiceChannel(
+  voiceStates: Iterable<VoiceStateParticipantLike>,
+  channelId: string,
+  botUserId: string | null,
+): number {
+  let humans = 0;
+  for (const vs of voiceStates) {
+    if (vs.channelId !== channelId) continue;
+    if (botUserId && vs.id === botUserId) continue;
+    if (vs.member?.user?.bot) continue;
+    humans += 1;
+  }
+  return humans;
+}
+
 const VAKHTER_COMMAND = new SlashCommandBuilder()
   .setName("vakhter")
   .setDescription("Управление голосовым Вахтёром T3 Office")
@@ -76,6 +98,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
   readonly #activeSubscriptions = new Set<string>();
   #connection: VoiceConnection | null = null;
   #player: AudioPlayer | null = null;
+  #currentChannelId: string | null = null;
   #playbackChain: Promise<void> = Promise.resolve();
   #started = false;
 
@@ -96,6 +119,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         `[t3-office:vakhter] Discord bot logged in as ${readyClient.user.tag} (DAVE E2EE enabled)\n`,
       );
       void this.#registerCommands(readyClient.application.id);
+      void this.#reconcileExistingVoicePresence(readyClient.user.id);
     });
 
     this.#client.on(Events.InteractionCreate, (interaction) => {
@@ -104,20 +128,45 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       void this.#handleSlashCommand(interaction);
     });
 
-    this.#client.on(Events.VoiceStateUpdate, (_oldState, newState) => {
+    this.#client.on(Events.VoiceStateUpdate, (oldState, newState) => {
       if (!this.#connection) return;
-      const channelId = this.#connection.joinConfig.channelId;
+      if (newState.guild.id !== this.#connection.joinConfig.guildId) return;
+      const botUserId = this.#client.user?.id ?? null;
+      let channelId = this.#currentChannelId ?? this.#connection.joinConfig.channelId;
       if (!channelId) return;
-      const guild = newState.guild;
-      const channel = guild.channels.cache.get(channelId);
-      if (
-        channel &&
-        (channel.type === ChannelType.GuildVoice || channel.type === ChannelType.GuildStageVoice)
-      ) {
-        const humans = channel.members.filter((m) => !m.user.bot).size;
-        if (humans === 0) {
+
+      if (botUserId && newState.id === botUserId) {
+        if (!newState.channelId) {
+          process.stdout.write("[t3-office:vakhter] Bot was disconnected from voice channel\n");
           this.#leaveChannel();
+          return;
         }
+        if (newState.channelId !== channelId) {
+          this.#currentChannelId = newState.channelId;
+          channelId = newState.channelId;
+          const movedChannel = newState.guild.channels.cache.get(channelId);
+          if (
+            movedChannel &&
+            (movedChannel.type === ChannelType.GuildVoice ||
+              movedChannel.type === ChannelType.GuildStageVoice)
+          ) {
+            this.#session.updateChannelName(movedChannel.name);
+          }
+        }
+      }
+
+      if (oldState.channelId !== channelId && newState.channelId !== channelId) {
+        return;
+      }
+
+      const humans = countHumansInVoiceChannel(
+        newState.guild.voiceStates.cache.values(),
+        channelId,
+        botUserId,
+      );
+      if (humans === 0) {
+        process.stdout.write("[t3-office:vakhter] Voice channel is empty, leaving\n");
+        this.#leaveChannel();
       }
     });
 
@@ -217,6 +266,52 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     }
   }
 
+  async #reconcileExistingVoicePresence(botUserId: string): Promise<void> {
+    if (this.#connection) return;
+    for (const guild of this.#client.guilds.cache.values()) {
+      const botVoiceState = guild.voiceStates.cache.get(botUserId);
+      const existingChannel = botVoiceState?.channel ?? null;
+      if (!existingChannel) continue;
+
+      const humans = countHumansInVoiceChannel(
+        guild.voiceStates.cache.values(),
+        existingChannel.id,
+        botUserId,
+      );
+      if (humans > 0) {
+        process.stdout.write(
+          `[t3-office:vakhter] Re-attaching to existing voice channel ${existingChannel.name} (${humans} human(s))\n`,
+        );
+        try {
+          await this.#joinChannel(existingChannel);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          process.stderr.write(
+            `[t3-office:vakhter] Failed to re-attach to ${existingChannel.name}: ${msg}\n`,
+          );
+        }
+        return;
+      }
+
+      process.stdout.write(
+        `[t3-office:vakhter] Clearing stale empty voice presence in ${existingChannel.name}\n`,
+      );
+      try {
+        const stale = joinVoiceChannel({
+          channelId: existingChannel.id,
+          guildId: guild.id,
+          adapterCreator: guild.voiceAdapterCreator,
+          selfDeaf: false,
+          selfMute: false,
+          daveEncryption: true,
+        });
+        stale.destroy();
+      } catch {
+        void 0;
+      }
+    }
+  }
+
   async #joinChannel(channel: VoiceBasedChannel): Promise<void> {
     this.#leaveChannel();
 
@@ -232,19 +327,57 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     const player = createAudioPlayer({
       behaviors: { noSubscriber: NoSubscriberBehavior.Pause },
     });
+    player.on("error", (err) => {
+      process.stderr.write(`[t3-office:vakhter] Audio player error: ${err.message}\n`);
+    });
+    connection.on("error", (err) => {
+      process.stderr.write(`[t3-office:vakhter] Voice connection error: ${err.message}\n`);
+    });
     connection.subscribe(player);
 
     this.#connection = connection;
     this.#player = player;
+    this.#currentChannelId = channel.id;
 
-    connection.on(VoiceConnectionStatus.Disconnected, async () => {
+    connection.on(VoiceConnectionStatus.Disconnected, async (_oldState, newState) => {
+      if (this.#connection !== connection) return;
+      if (
+        newState.reason === VoiceConnectionDisconnectReason.WebSocketClose &&
+        newState.closeCode === 4014
+      ) {
+        try {
+          await Promise.race([
+            entersState(connection, VoiceConnectionStatus.Connecting, 5_000),
+            entersState(connection, VoiceConnectionStatus.Ready, 5_000),
+          ]);
+        } catch {
+          if (this.#connection === connection) {
+            process.stderr.write("[t3-office:vakhter] Voice WebSocket closed (4014), leaving\n");
+            this.#leaveChannel();
+          }
+        }
+        return;
+      }
+
       try {
         await Promise.race([
-          entersState(connection, VoiceConnectionStatus.Signalling, 5_000),
-          entersState(connection, VoiceConnectionStatus.Connecting, 5_000),
+          entersState(connection, VoiceConnectionStatus.Signalling, 10_000),
+          entersState(connection, VoiceConnectionStatus.Connecting, 10_000),
+          entersState(connection, VoiceConnectionStatus.Ready, 10_000),
         ]);
       } catch {
+        if (this.#connection !== connection) return;
+        if (connection.rejoinAttempts < 5) {
+          try {
+            connection.rejoin();
+            await entersState(connection, VoiceConnectionStatus.Ready, 10_000);
+            return;
+          } catch {
+            void 0;
+          }
+        }
         if (this.#connection === connection) {
+          process.stderr.write("[t3-office:vakhter] Voice connection disconnected, leaving\n");
           this.#leaveChannel();
         }
       }
@@ -254,14 +387,23 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       if (this.#connection === connection) {
         this.#connection = null;
         this.#player = null;
+        this.#currentChannelId = null;
         this.#activeSpeakers.clear();
         this.#activeSubscriptions.clear();
         this.#session.detachChannel();
       }
     });
 
-    await entersState(connection, VoiceConnectionStatus.Ready, 20_000);
+    try {
+      await entersState(connection, VoiceConnectionStatus.Ready, 20_000);
+    } catch (err) {
+      if (this.#connection === connection) {
+        this.#leaveChannel();
+      }
+      throw err;
+    }
 
+    process.stdout.write(`[t3-office:vakhter] Joined voice channel ${channel.name}\n`);
     this.#attachReceiver(connection, channel);
     this.#session.attachChannel({
       guildId: channel.guild.id,
@@ -290,17 +432,28 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       this.#activeSubscriptions.add(userId);
 
       const startedAt = Date.now();
-      const opusStream = receiver.subscribe(userId, {
-        end: {
-          behavior: EndBehaviorType.AfterSilence,
-          duration: SILENCE_END_DURATION_MS,
-        },
-      });
-      const decoder = new prism.opus.Decoder({
-        rate: 48_000,
-        channels: 2,
-        frameSize: 960,
-      });
+      let opusStream: ReturnType<typeof receiver.subscribe>;
+      let decoder: prism.opus.Decoder;
+      try {
+        opusStream = receiver.subscribe(userId, {
+          end: {
+            behavior: EndBehaviorType.AfterSilence,
+            duration: SILENCE_END_DURATION_MS,
+          },
+        });
+        decoder = new prism.opus.Decoder({
+          rate: 48_000,
+          channels: 2,
+          frameSize: 960,
+        });
+      } catch (err) {
+        this.#activeSubscriptions.delete(userId);
+        this.#activeSpeakers.delete(userId);
+        this.#session.setSpeakerActive(userId, speakerName, false);
+        const msg = err instanceof Error ? err.message : String(err);
+        process.stderr.write(`[t3-office:vakhter] Failed to subscribe/decode speaker: ${msg}\n`);
+        return;
+      }
 
       const chunks: Uint8Array[] = [];
       let totalBytes = 0;
@@ -357,6 +510,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     const player = this.#player;
     this.#connection = null;
     this.#player = null;
+    this.#currentChannelId = null;
     this.#activeSpeakers.clear();
     this.#activeSubscriptions.clear();
     if (player) {
@@ -383,7 +537,9 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       const player = this.#player;
       if (!player || !this.#connection) return;
       const pcm = generateIntercomChimePcm48kStereo(kind);
-      const stream = Readable.from([Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength)]);
+      const stream = Readable.from([Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength)], {
+        objectMode: false,
+      });
       const resource = createAudioResource(stream, { inputType: StreamType.Raw });
       await this.#playResource(player, resource);
     });
@@ -393,7 +549,10 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     return this.#enqueuePlayback(async () => {
       const player = this.#player;
       if (!player || !this.#connection || bytes.byteLength === 0) return;
-      const stream = Readable.from([Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)]);
+      const stream = Readable.from(
+        [Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)],
+        { objectMode: false },
+      );
       const resource = createAudioResource(stream, { inputType: StreamType.Arbitrary });
       await this.#playResource(player, resource);
     });
@@ -435,7 +594,11 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
 
       player.on(AudioPlayerStatus.Idle, onIdle);
       player.on("error", onError);
-      player.play(resource);
+      try {
+        player.play(resource);
+      } catch (err) {
+        onError(err instanceof Error ? err : new Error(String(err)));
+      }
     });
   }
 }

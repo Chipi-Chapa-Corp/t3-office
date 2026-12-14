@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { Rect, T3ThreadSummary } from "@t3-office/protocol";
+import {
+  getFurnitureHalfExtents,
+  type Rect,
+  type T3ThreadSummary,
+} from "@t3-office/protocol";
 import { HostRegistry } from "./hostRegistry.ts";
 import { buildOfficeLayout, findZoneAtPoint, isPointInOffice } from "./layout.ts";
 import { OfficeState } from "./officeState.ts";
@@ -401,5 +405,406 @@ describe("buildOfficeLayout & spatial proximity", () => {
     expect(recycled[0]!.x).toBeLessThan(smallRoom.rect.x + smallRoom.rect.w);
     expect(recycled[0]!.y).toBeGreaterThan(smallRoom.rect.y);
     expect(recycled[0]!.y).toBeLessThan(smallRoom.rect.y + smallRoom.rect.h);
+  });
+
+  it("reanchors room furniture, patio furniture, and seated/standing avatars without nudging untouched rooms on expansion", () => {
+    const registry = new HostRegistry(null);
+    let visibleThreads: T3ThreadSummary[] = [
+      { ...sampleThreads[0]!, id: "top-1", hostId: "host-a", subagents: [] },
+      { ...sampleThreads[1]!, id: "bot-1", hostId: "host-b", subagents: [] },
+      { ...sampleThreads[0]!, id: "top-2", hostId: "host-a", subagents: [] },
+    ];
+    const slots = new Map<string, number>();
+    const hostsAdapter = {
+      getVisibleThreads: () => visibleThreads,
+      getHostSummaries: () => [],
+      getUnlockedKeys: () => new Set<string>(),
+      getRoomSlots: () => slots,
+      setRoomSlot: (key: string, slot: number) => {
+        slots.set(key, slot);
+      },
+    } as unknown as HostRegistry;
+
+    const office = new OfficeState(hostsAdapter);
+    const initial = office.rebuildLayout((prev, next) =>
+      registry.reanchorFurnitureForLayoutShift(prev, next),
+    );
+    const top1Before = initial.rooms.find((r) => r.threadId === "top-1")!;
+    const bot1Before = initial.rooms.find((r) => r.threadId === "bot-1")!;
+    const top2Before = initial.rooms.find((r) => r.threadId === "top-2")!;
+
+    const wallLampInUntouchedBottom = registry.placeFurniture(
+      "floor_lamp",
+      bot1Before.rect.x + 10,
+      bot1Before.rect.y + 12,
+      0,
+    );
+    const top1CornerPlant = registry.placeFurniture(
+      "plant",
+      top1Before.rect.x + top1Before.rect.w - 30,
+      top1Before.rect.y + 32,
+      0,
+    );
+    const top1BottomLeftSofa = registry.placeFurniture(
+      "sofa",
+      top1Before.rect.x + 60,
+      top1Before.rect.y + top1Before.rect.h - 40,
+      0,
+    );
+    const top2Sofa = registry.placeFurniture(
+      "sofa",
+      top2Before.rect.x + 120,
+      top2Before.rect.y + 240,
+      Math.PI / 2,
+    );
+    const patioPlant = registry.placeFurniture(
+      "plant",
+      initial.newRoomDoor.rect.x + 50,
+      initial.newRoomDoor.rect.y + 50,
+      0,
+    );
+    const hallwayArcade = registry.placeFurniture(
+      "arcade",
+      initial.hallwayRect.x + 180,
+      initial.hallwayRect.y + 76,
+      0,
+    );
+
+    const seatedAvatar = office.addAvatar({ id: "av-seated", name: "Alice" });
+    office.sitAvatar(seatedAvatar.id, top2Sofa.id, top2Sofa.x, top2Sofa.y, top2Sofa.rotation, 1);
+
+    const standingAvatar = office.addAvatar({ id: "av-stand", name: "Bob" });
+    office.moveAvatar(
+      standingAvatar.id,
+      top2Before.rect.x + 200,
+      top2Before.rect.y + 260,
+      "down",
+    );
+
+    const manySubs = Array.from({ length: 7 }, (_, i) => ({
+      id: `sub-${i}`,
+      parentThreadId: "top-1",
+      childThreadId: `child-${i}`,
+      title: `Worker ${i}`,
+      role: "Worker",
+      status: "running" as const,
+      provider: "claude" as const,
+      writable: true,
+      lastActivity: null,
+    }));
+    visibleThreads = [
+      { ...visibleThreads[0]!, subagents: manySubs },
+      visibleThreads[1]!,
+      visibleThreads[2]!,
+      { ...sampleThreads[1]!, id: "bot-2", hostId: "host-b", subagents: [] },
+    ];
+
+    const expanded = office.rebuildLayout((prev, next) =>
+      registry.reanchorFurnitureForLayoutShift(prev, next),
+    );
+    const top1After = expanded.rooms.find((r) => r.threadId === "top-1")!;
+    const bot1After = expanded.rooms.find((r) => r.threadId === "bot-1")!;
+    const top2After = expanded.rooms.find((r) => r.threadId === "top-2")!;
+
+    const top2Dx = top2After.rect.x - top2Before.rect.x;
+    const doorDx = expanded.newRoomDoor.rect.x - initial.newRoomDoor.rect.x;
+    expect(top2Dx).toBeGreaterThan(150);
+    expect(doorDx).toBeGreaterThan(150);
+    expect(bot1After.rect).toEqual(bot1Before.rect);
+
+    expect(registry.getFurnitureById(wallLampInUntouchedBottom.id)).toMatchObject({
+      x: wallLampInUntouchedBottom.x,
+      y: wallLampInUntouchedBottom.y,
+    });
+    const top1ZonesAfter = expanded.zones.filter((z) => z.roomId === top1After.id);
+    for (const itemId of [top1CornerPlant.id, top1BottomLeftSofa.id]) {
+      const moved = registry.getFurnitureById(itemId)!;
+      const { hw, hh } = getFurnitureHalfExtents(moved.kind, moved.rotation);
+      const box: Rect = { x: moved.x - hw, y: moved.y - hh, w: hw * 2, h: hh * 2 };
+      expect(box.x).toBeGreaterThanOrEqual(top1After.rect.x);
+      expect(box.x + box.w).toBeLessThanOrEqual(top1After.rect.x + top1After.rect.w);
+      expect(box.y).toBeGreaterThanOrEqual(top1After.rect.y);
+      expect(box.y + box.h).toBeLessThanOrEqual(top1After.rect.y + top1After.rect.h);
+      for (const z of top1ZonesAfter) {
+        expect(rectsOverlap(box, z.rect)).toBe(false);
+      }
+    }
+    const movedTop1Plant = registry.getFurnitureById(top1CornerPlant.id)!;
+    expect(movedTop1Plant.x).toBeGreaterThan(top1After.rect.x + top1After.rect.w * 0.75);
+    expect(movedTop1Plant.y).toBeLessThan(top1After.rect.y + top1After.rect.h * 0.25);
+
+    expect(registry.getFurnitureById(top2Sofa.id)).toMatchObject({
+      x: top2Sofa.x + top2Dx,
+      y: top2Sofa.y,
+    });
+    expect(registry.getFurnitureById(patioPlant.id)).toMatchObject({
+      x: patioPlant.x + doorDx,
+      y: patioPlant.y,
+    });
+    expect(registry.getFurnitureById(hallwayArcade.id)).toMatchObject({
+      x: hallwayArcade.x,
+      y: hallwayArcade.y,
+    });
+
+    const seatedAfter = office.getAvatar(seatedAvatar.id)!;
+    expect(seatedAfter.sittingOnId).toBe(top2Sofa.id);
+    expect(seatedAfter.seatSlot).toBe(1);
+    expect(seatedAfter.x).toBe(top2Sofa.x + top2Dx);
+    expect(seatedAfter.y).toBe(top2Sofa.y);
+    expect(seatedAfter.activeZoneId).toBe(top2After.mainDeskZoneId);
+
+    const standingAfter = office.getAvatar(standingAvatar.id)!;
+    expect(standingAfter.x).toBe(top2Before.rect.x + 200 + top2Dx);
+    expect(standingAfter.y).toBe(top2Before.rect.y + 260);
+    expect(standingAfter.activeZoneId).toBe(top2After.mainDeskZoneId);
+  });
+
+  it("relocates a bookshelf to the nearest valid free spot when a newly added subagent cubicle occupies its location", () => {
+    const registry = new HostRegistry(null);
+    const makeSub = (id: string) => ({
+      id,
+      parentThreadId: "solo",
+      childThreadId: `child-${id}`,
+      title: `Worker ${id}`,
+      role: "Worker",
+      status: "running" as const,
+      provider: "claude" as const,
+      writable: true,
+      lastActivity: null,
+    });
+
+    let visibleThreads: T3ThreadSummary[] = [
+      { ...sampleThreads[0]!, id: "solo", hostId: "host-a", subagents: [] },
+    ];
+    const slots = new Map<string, number>();
+    const hostsAdapter = {
+      getVisibleThreads: () => visibleThreads,
+      getHostSummaries: () => [],
+      getUnlockedKeys: () => new Set<string>(),
+      getRoomSlots: () => slots,
+      setRoomSlot: (key: string, slot: number) => {
+        slots.set(key, slot);
+      },
+    } as unknown as HostRegistry;
+
+    const office = new OfficeState(hostsAdapter);
+    const layout0 = office.rebuildLayout((prev, next) =>
+      registry.reanchorFurnitureForLayoutShift(prev, next),
+    );
+    const room0 = layout0.rooms[0]!;
+
+    const shelf = registry.placeFurniture(
+      "bookshelf",
+      Math.round(room0.rect.x + room0.rect.w * 0.5),
+      Math.round(room0.rect.y + room0.rect.h * 0.65),
+      0,
+    );
+    const sideSofa = registry.placeFurniture(
+      "sofa",
+      room0.rect.x + 56,
+      room0.rect.y + room0.rect.h - 32,
+      0,
+    );
+    const seated = office.addAvatar({ id: "av-1", name: "Dana" });
+    office.sitAvatar(seated.id, sideSofa.id, sideSofa.x, sideSofa.y, sideSofa.rotation, 0);
+
+    visibleThreads = [{ ...visibleThreads[0]!, subagents: [makeSub("s1")] }];
+    const layout1 = office.rebuildLayout((prev, next) =>
+      registry.reanchorFurnitureForLayoutShift(prev, next),
+    );
+    const room1 = layout1.rooms[0]!;
+    const zones1 = layout1.zones.filter((z) => z.roomId === room1.id);
+    const cubicle1 = zones1.find((z) => z.kind === "cubicle")!;
+    const shelfAfter1 = registry.getFurnitureById(shelf.id)!;
+    const sofaAfter1 = registry.getFurnitureById(sideSofa.id)!;
+    const shelfHalf = getFurnitureHalfExtents(shelfAfter1.kind, shelfAfter1.rotation);
+    const sofaHalf = getFurnitureHalfExtents(sofaAfter1.kind, sofaAfter1.rotation);
+    const shelfBox1: Rect = {
+      x: shelfAfter1.x - shelfHalf.hw,
+      y: shelfAfter1.y - shelfHalf.hh,
+      w: shelfHalf.hw * 2,
+      h: shelfHalf.hh * 2,
+    };
+    const sofaBox1: Rect = {
+      x: sofaAfter1.x - sofaHalf.hw,
+      y: sofaAfter1.y - sofaHalf.hh,
+      w: sofaHalf.hw * 2,
+      h: sofaHalf.hh * 2,
+    };
+
+    expect(rectsOverlap(shelfBox1, cubicle1.rect)).toBe(false);
+    for (const z of zones1) {
+      expect(rectsOverlap(shelfBox1, z.rect)).toBe(false);
+      expect(rectsOverlap(sofaBox1, z.rect)).toBe(false);
+    }
+    expect(rectsOverlap(shelfBox1, sofaBox1)).toBe(false);
+    expect(shelfBox1.x).toBeGreaterThanOrEqual(room1.rect.x + 4);
+    expect(shelfBox1.x + shelfBox1.w).toBeLessThanOrEqual(room1.rect.x + room1.rect.w - 4);
+    expect(shelfBox1.y).toBeGreaterThanOrEqual(room1.rect.y + 4);
+    expect(shelfBox1.y + shelfBox1.h).toBeLessThanOrEqual(room1.rect.y + room1.rect.h - 4);
+
+    const proportionalTargetX = Math.round(
+      room1.rect.x + ((shelf.x - room0.rect.x) / room0.rect.w) * room1.rect.w,
+    );
+    const proportionalTargetY = Math.round(
+      room1.rect.y + ((shelf.y - room0.rect.y) / room0.rect.h) * room1.rect.h,
+    );
+    expect(
+      Math.hypot(shelfAfter1.x - proportionalTargetX, shelfAfter1.y - proportionalTargetY),
+    ).toBeLessThan(120);
+
+    const seatedAfter1 = office.getAvatar(seated.id)!;
+    expect(seatedAfter1.sittingOnId).toBe(sideSofa.id);
+    expect(seatedAfter1.x).toBe(sofaAfter1.x);
+    expect(seatedAfter1.y).toBe(sofaAfter1.y);
+
+    visibleThreads = [
+      { ...visibleThreads[0]!, subagents: [makeSub("s1"), makeSub("s2"), makeSub("s3"), makeSub("s4")] },
+    ];
+    const layout4 = office.rebuildLayout((prev, next) =>
+      registry.reanchorFurnitureForLayoutShift(prev, next),
+    );
+    const room4 = layout4.rooms[0]!;
+    const fifthLayoutPreview = buildOfficeLayout([
+      {
+        ...visibleThreads[0]!,
+        subagents: [makeSub("s1"), makeSub("s2"), makeSub("s3"), makeSub("s4"), makeSub("s5")],
+      },
+    ]);
+    const fifthCubicle = fifthLayoutPreview.zones.find((z) => z.subagentId === "s5")!;
+    expect(fifthLayoutPreview.rooms[0]!.rect).toEqual(room4.rect);
+
+    const shelfInFifthSpot = registry.placeFurniture(
+      "bookshelf",
+      Math.round(fifthCubicle.rect.x + fifthCubicle.rect.w / 2),
+      Math.round(fifthCubicle.rect.y + fifthCubicle.rect.h / 2),
+      0,
+    );
+    visibleThreads = [
+      {
+        ...visibleThreads[0]!,
+        subagents: [makeSub("s1"), makeSub("s2"), makeSub("s3"), makeSub("s4"), makeSub("s5")],
+      },
+    ];
+    const layout5 = office.rebuildLayout((prev, next) =>
+      registry.reanchorFurnitureForLayoutShift(prev, next),
+    );
+    const room5 = layout5.rooms[0]!;
+    const zones5 = layout5.zones.filter((z) => z.roomId === room5.id);
+    const movedShelf5 = registry.getFurnitureById(shelfInFifthSpot.id)!;
+    const movedBox5: Rect = {
+      x: movedShelf5.x - shelfHalf.hw,
+      y: movedShelf5.y - shelfHalf.hh,
+      w: shelfHalf.hw * 2,
+      h: shelfHalf.hh * 2,
+    };
+
+    expect(movedShelf5.x !== shelfInFifthSpot.x || movedShelf5.y !== shelfInFifthSpot.y).toBe(true);
+    for (const z of zones5) {
+      expect(rectsOverlap(movedBox5, z.rect)).toBe(false);
+    }
+    expect(movedBox5.x).toBeGreaterThanOrEqual(room5.rect.x + 4);
+    expect(movedBox5.x + movedBox5.w).toBeLessThanOrEqual(room5.rect.x + room5.rect.w - 4);
+    expect(movedBox5.y).toBeGreaterThanOrEqual(room5.rect.y + 4);
+    expect(movedBox5.y + movedBox5.h).toBeLessThanOrEqual(room5.rect.y + room5.rect.h - 4);
+  });
+
+  it("maintains zero zone/wall overlap for furniture across 50 randomized subagent & room reshuffles", () => {
+    let seed = 0x13579bdf;
+    const rand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    };
+    const makeSub = (tid: string, idx: number) => ({
+      id: `${tid}-s${idx}`,
+      parentThreadId: tid,
+      childThreadId: `${tid}-c${idx}`,
+      title: `Worker ${idx}`,
+      role: "Worker",
+      status: "running" as const,
+      provider: "claude" as const,
+      writable: true,
+      lastActivity: null,
+    });
+
+    const registry = new HostRegistry(null);
+    let visibleThreads: T3ThreadSummary[] = [
+      { ...sampleThreads[0]!, id: "r1", hostId: "host-a", subagents: [] },
+      { ...sampleThreads[1]!, id: "r2", hostId: "host-b", subagents: [] },
+      { ...sampleThreads[0]!, id: "r3", hostId: "host-a", subagents: [] },
+    ];
+    const slots = new Map<string, number>();
+    const hostsAdapter = {
+      getVisibleThreads: () => visibleThreads,
+      getHostSummaries: () => [],
+      getUnlockedKeys: () => new Set<string>(),
+      getRoomSlots: () => slots,
+      setRoomSlot: (key: string, slot: number) => {
+        slots.set(key, slot);
+      },
+    } as unknown as HostRegistry;
+
+    const office = new OfficeState(hostsAdapter);
+    const initial = office.rebuildLayout((prev, next) =>
+      registry.reanchorFurnitureForLayoutShift(prev, next),
+    );
+    const r1 = initial.rooms.find((r) => r.threadId === "r1")!;
+    const r3 = initial.rooms.find((r) => r.threadId === "r3")!;
+    const room1ItemIds = [
+      registry.placeFurniture("bookshelf", r1.rect.x + 210, r1.rect.y + 210, 0).id,
+      registry.placeFurniture("plant", r1.rect.x + 340, r1.rect.y + 240, 0).id,
+      registry.placeFurniture("armchair", r1.rect.x + 120, r1.rect.y + 260, Math.PI / 2).id,
+    ];
+    const room3ItemId = registry.placeFurniture("sofa", r3.rect.x + 200, r3.rect.y + 250, 0).id;
+    const patioItemId = registry.placeFurniture(
+      "plant",
+      initial.newRoomDoor.rect.x + 60,
+      initial.newRoomDoor.rect.y + 50,
+      0,
+    ).id;
+
+    for (let step = 0; step < 50; step += 1) {
+      const targetIdx = Math.floor(rand() * visibleThreads.length);
+      const nextSubCount = Math.floor(rand() * 11);
+      visibleThreads = visibleThreads.map((t, i) =>
+        i === targetIdx
+          ? { ...t, subagents: Array.from({ length: nextSubCount }, (_, s) => makeSub(t.id, s)) }
+          : t,
+      );
+
+      const layout = office.rebuildLayout((prev, next) =>
+        registry.reanchorFurnitureForLayoutShift(prev, next),
+      );
+      const curR1 = layout.rooms.find((r) => r.threadId === "r1")!;
+      const curR1Zones = layout.zones.filter((z) => z.roomId === curR1.id);
+      const r1Boxes: Rect[] = [];
+      for (const id of room1ItemIds) {
+        const item = registry.getFurnitureById(id)!;
+        const { hw, hh } = getFurnitureHalfExtents(item.kind, item.rotation);
+        const box: Rect = { x: item.x - hw, y: item.y - hh, w: hw * 2, h: hh * 2 };
+        expect(box.x).toBeGreaterThanOrEqual(curR1.rect.x);
+        expect(box.x + box.w).toBeLessThanOrEqual(curR1.rect.x + curR1.rect.w);
+        expect(box.y).toBeGreaterThanOrEqual(curR1.rect.y);
+        expect(box.y + box.h).toBeLessThanOrEqual(curR1.rect.y + curR1.rect.h);
+        for (const z of curR1Zones) {
+          expect(rectsOverlap(box, z.rect)).toBe(false);
+        }
+        for (const prevBox of r1Boxes) {
+          expect(rectsOverlap(box, prevBox)).toBe(false);
+        }
+        r1Boxes.push(box);
+      }
+
+      const curR3 = layout.rooms.find((r) => r.threadId === "r3")!;
+      const r3Item = registry.getFurnitureById(room3ItemId)!;
+      expect(r3Item.x).toBeGreaterThan(curR3.rect.x);
+      expect(r3Item.x).toBeLessThan(curR3.rect.x + curR3.rect.w);
+      expect(r3Item.y).toBeGreaterThan(curR3.rect.y);
+      expect(r3Item.y).toBeLessThan(curR3.rect.y + curR3.rect.h);
+
+      const patioItem = registry.getFurnitureById(patioItemId)!;
+      expect(patioItem.x).toBeGreaterThan(layout.newRoomDoor.rect.x);
+      expect(patioItem.x).toBeLessThan(layout.newRoomDoor.rect.x + layout.newRoomDoor.rect.w);
+    }
   });
 });

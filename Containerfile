@@ -2,6 +2,7 @@ FROM docker.io/library/node:22-slim AS builder
 WORKDIR /app
 RUN npm install -g pnpm@12.29.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY patches ./patches
 COPY packages/protocol/package.json packages/protocol/package.json
 COPY packages/t3-bridge/package.json packages/t3-bridge/package.json
 COPY packages/connector/package.json packages/connector/package.json
@@ -13,7 +14,7 @@ RUN pnpm -r build
 
 FROM docker.io/library/node:22-slim AS runner
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng ca-certificates && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 ENV PORT=4100
 ENV T3_OFFICE_STATE_FILE=/data/hosts.json

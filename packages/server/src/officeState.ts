@@ -1,5 +1,6 @@
 import {
   colorForUser,
+  reanchorPointForLayoutShift,
   type AvatarState,
   type Facing,
   type HeldDrink,
@@ -44,7 +45,13 @@ export class OfficeState {
     this.#layout = buildOfficeLayout([]);
   }
 
-  rebuildLayout(): OfficeLayout {
+  rebuildLayout(
+    reanchorFurniture?: (
+      prevLayout: OfficeLayout,
+      nextLayout: OfficeLayout,
+    ) => ReadonlyMap<string, { readonly dx: number; readonly dy: number }>,
+  ): OfficeLayout {
+    const prevLayout = this.#layout;
     const rawThreads = this.#hosts.getVisibleThreads();
     let activeTop = 0;
     let activeBottom = 0;
@@ -94,14 +101,45 @@ export class OfficeState {
       hostMetaById,
       this.#hosts.getUnlockedKeys(),
     );
+    const furnitureShifts = reanchorFurniture
+      ? reanchorFurniture(prevLayout, this.#layout)
+      : null;
+    const nextRoomById = new Map(this.#layout.rooms.map((r) => [r.id, r]));
     const hallway = this.#layout.hallwayRect;
     for (const avatar of this.#avatars.values()) {
+      let shifted = false;
+      if (avatar.sittingOnId && furnitureShifts) {
+        const delta = furnitureShifts.get(avatar.sittingOnId);
+        if (delta) {
+          avatar.x = Math.max(24, Math.min(this.#layout.width - 24, Math.round(avatar.x + delta.dx)));
+          avatar.y = Math.max(24, Math.min(this.#layout.height - 24, Math.round(avatar.y + delta.dy)));
+          shifted = true;
+        }
+      }
+      if (!shifted) {
+        const nextPos = reanchorPointForLayoutShift(
+          avatar.x,
+          avatar.y,
+          prevLayout,
+          this.#layout,
+          nextRoomById,
+        );
+        if (nextPos) {
+          avatar.x = Math.max(24, Math.min(this.#layout.width - 24, nextPos.x));
+          avatar.y = Math.max(24, Math.min(this.#layout.height - 24, nextPos.y));
+          shifted = true;
+        }
+      }
       if (!isPointInOffice(this.#layout, avatar.x, avatar.y, 12)) {
         avatar.x = Math.round(hallway.x + Math.min(180, hallway.w / 2));
         avatar.y = Math.round(hallway.y + hallway.h / 2);
         avatar.sittingOnId = null;
         avatar.seatSlot = null;
         avatar.seatRotation = null;
+        shifted = true;
+      }
+      if (shifted) {
+        this.#remember(avatar.id, avatar);
       }
       const zone = findZoneAtPoint(this.#layout, avatar.x, avatar.y);
       avatar.activeZoneId = zone ? zone.id : null;

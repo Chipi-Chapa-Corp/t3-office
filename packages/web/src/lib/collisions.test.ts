@@ -1,5 +1,10 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
+import {
+  reanchorPointForLayoutShift,
+  type OfficeLayout,
+  type PlacedFurniture,
+} from "@t3-office/protocol";
 import {
   buildOfficeColliders,
   clampToWalkableOffice,
@@ -8,6 +13,8 @@ import {
   pickAvailableSeatSlot,
   resolveCircleCollisions,
 } from "./collisions.ts";
+import { freezeStaticFurniture, syncFurnitureMeshTransform } from "./furniture3d.ts";
+import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
 function createTestLayout(): OfficeLayout {
   return {
@@ -295,5 +302,139 @@ describe("office collisions", () => {
       expect(dist).toBeGreaterThan(16);
       expect(dist).toBeLessThan(24);
     }
+  });
+
+  it("keeps visual frozen/animated furniture meshes, raycast hitboxes, colliders, and seat slots in sync after office expansion", () => {
+    const beforeLayout = createTestLayout();
+    const expandedLayout: OfficeLayout = {
+      ...beforeLayout,
+      width: beforeLayout.width + 240,
+      hallwayRect: {
+        ...beforeLayout.hallwayRect,
+        w: beforeLayout.hallwayRect.w + 240,
+      },
+      rooms: [
+        {
+          ...beforeLayout.rooms[0]!,
+          rect: {
+            x: beforeLayout.rooms[0]!.rect.x + 240,
+            y: beforeLayout.rooms[0]!.rect.y,
+            w: beforeLayout.rooms[0]!.rect.w,
+            h: beforeLayout.rooms[0]!.rect.h,
+          },
+          doorRect: {
+            ...beforeLayout.rooms[0]!.doorRect,
+            x: beforeLayout.rooms[0]!.doorRect.x + 240,
+          },
+        },
+      ],
+      zones: [
+        {
+          ...beforeLayout.zones[0]!,
+          rect: {
+            ...beforeLayout.zones[0]!.rect,
+            x: beforeLayout.zones[0]!.rect.x + 240,
+          },
+          agentSeat: {
+            x: beforeLayout.zones[0]!.agentSeat!.x + 240,
+            y: beforeLayout.zones[0]!.agentSeat!.y,
+          },
+        },
+      ],
+      newRoomDoor: {
+        ...beforeLayout.newRoomDoor,
+        rect: {
+          ...beforeLayout.newRoomDoor.rect,
+          x: beforeLayout.newRoomDoor.rect.x + 240,
+        },
+      },
+    };
+
+    const sofaBefore: PlacedFurniture = {
+      id: "furn-sofa-1",
+      kind: "sofa",
+      x: 240,
+      y: 280,
+      rotation: 0,
+      lit: true,
+    };
+    const tableBefore: PlacedFurniture = {
+      id: "furn-table-1",
+      kind: "meeting_table",
+      x: 320,
+      y: 260,
+      rotation: Math.PI / 6,
+      lit: true,
+    };
+
+    const makeMesh = (item: PlacedFurniture) => {
+      const group = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.8, 0.8));
+      body.position.set(0, 0.4, 0);
+      group.add(body);
+      group.position.set(toWorldX(item.x), 0, toWorldZ(item.y));
+      group.rotation.y = item.rotation;
+      group.updateMatrix();
+      group.updateMatrixWorld(true);
+      freezeStaticFurniture(group, item.kind);
+      return { group, body };
+    };
+
+    const sofaVisual = makeMesh(sofaBefore);
+    const tableVisual = makeMesh(tableBefore);
+    expect(sofaVisual.group.matrixAutoUpdate).toBe(false);
+    expect(sofaVisual.body.matrixAutoUpdate).toBe(false);
+    expect(tableVisual.group.matrixAutoUpdate).toBe(true);
+    tableVisual.group.position.y = 0.025;
+
+    const shiftedSofaPos = reanchorPointForLayoutShift(
+      sofaBefore.x,
+      sofaBefore.y,
+      beforeLayout,
+      expandedLayout,
+    )!;
+    const shiftedTablePos = reanchorPointForLayoutShift(
+      tableBefore.x,
+      tableBefore.y,
+      beforeLayout,
+      expandedLayout,
+    )!;
+    const sofaAfter: PlacedFurniture = { ...sofaBefore, ...shiftedSofaPos };
+    const tableAfter: PlacedFurniture = { ...tableBefore, ...shiftedTablePos };
+
+    expect(sofaAfter.x).toBe(sofaBefore.x + 240);
+    expect(sofaAfter.y).toBe(sofaBefore.y);
+
+    expect(syncFurnitureMeshTransform(sofaVisual.group, sofaAfter)).toBe(true);
+    expect(syncFurnitureMeshTransform(sofaVisual.group, sofaAfter)).toBe(false);
+    expect(syncFurnitureMeshTransform(tableVisual.group, tableAfter)).toBe(true);
+
+    expect(sofaVisual.group.position.x).toBeCloseTo(toWorldX(sofaAfter.x), 6);
+    expect(sofaVisual.group.position.z).toBeCloseTo(toWorldZ(sofaAfter.y), 6);
+    expect(sofaVisual.body.matrixWorld.elements[12]).toBeCloseTo(toWorldX(sofaAfter.x), 6);
+    expect(sofaVisual.body.matrixWorld.elements[14]).toBeCloseTo(toWorldZ(sofaAfter.y), 6);
+    expect(tableVisual.group.position.y).toBeCloseTo(0.025, 6);
+
+    const rayAtOld = new THREE.Raycaster(
+      new THREE.Vector3(toWorldX(sofaBefore.x), 5, toWorldZ(sofaBefore.y)),
+      new THREE.Vector3(0, -1, 0),
+    );
+    const rayAtNew = new THREE.Raycaster(
+      new THREE.Vector3(toWorldX(sofaAfter.x), 5, toWorldZ(sofaAfter.y)),
+      new THREE.Vector3(0, -1, 0),
+    );
+    expect(rayAtOld.intersectObject(sofaVisual.group, true)).toHaveLength(0);
+    expect(rayAtNew.intersectObject(sofaVisual.group, true).length).toBeGreaterThan(0);
+
+    const collidersAfter = buildOfficeColliders(expandedLayout, [sofaAfter, tableAfter]);
+    const atOldSofa = resolveCircleCollisions(sofaBefore.x, sofaBefore.y, 9, collidersAfter);
+    expect(atOldSofa.x).toBeCloseTo(sofaBefore.x, 4);
+    expect(atOldSofa.y).toBeCloseTo(sofaBefore.y, 4);
+
+    const atNewSofa = resolveCircleCollisions(sofaAfter.x, sofaAfter.y, 9, collidersAfter);
+    expect(Math.hypot(atNewSofa.x - sofaAfter.x, atNewSofa.y - sofaAfter.y)).toBeGreaterThan(15);
+
+    const seat = pickAvailableSeatSlot(sofaAfter, sofaAfter.x, sofaAfter.y, new Set())!;
+    expect(Math.hypot(toWorldX(seat.x) - sofaVisual.group.position.x, toWorldZ(seat.y) - sofaVisual.group.position.z)).toBeLessThan(0.2);
   });
 });

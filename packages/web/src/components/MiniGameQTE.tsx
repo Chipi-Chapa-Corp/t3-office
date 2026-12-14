@@ -10,6 +10,15 @@ import {
 import { Bot, Check, Eye, LogOut, Play, RotateCcw, X } from "lucide-react";
 import type { FurnitureKind } from "@t3-office/protocol";
 import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
+import {
+  canAcceptMemoryInput,
+  canApplyMemoryProgress,
+  evaluateMemoryTilePress,
+  getMemoryShowSchedule,
+  resolveMemoryTileFromKey,
+  type MemoryPhase,
+  type MemorySeatProgress,
+} from "../lib/partyMemory.ts";
 import "./MiniGameQTE.css";
 
 export interface MiniGameMatchEvent {
@@ -5056,12 +5065,10 @@ function PartyDuelBoard(props: PartyBoardProps) {
   );
 }
 
-type MemoryPhase = "idle" | "showing" | "racing" | "round_over";
-
-interface MemorySeatProgress {
-  readonly step: number;
-  readonly done: boolean;
-  readonly fault: boolean;
+function isEditableElement(target: EventTarget | null): target is HTMLElement {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }
 
 const MEMORY_TARGET_WINS = 3;
@@ -5147,6 +5154,27 @@ function PartyMemoryBoard(props: PartyBoardProps) {
   const [doneSummary, setDoneSummary] = useState<string | null>(null);
   const { callout, impactClass, pushCallout, clearCallout } = useCallout();
   const { clearTimers, schedule } = useMatchTimers();
+  const { clearTimers: clearShowingTimers, schedule: scheduleShowing } = useMatchTimers();
+  const flashTimerRef = useRef<number | null>(null);
+
+  const clearFlash = useCallback(() => {
+    if (flashTimerRef.current !== null) {
+      window.clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = null;
+    }
+    setFlashTile(null);
+  }, []);
+
+  const triggerFlash = useCallback((tile: number, tone: "good" | "miss", durationMs: number) => {
+    if (flashTimerRef.current !== null) {
+      window.clearTimeout(flashTimerRef.current);
+    }
+    setFlashTile({ tile, tone });
+    flashTimerRef.current = window.setTimeout(() => {
+      flashTimerRef.current = null;
+      setFlashTile(null);
+    }, durationMs);
+  }, []);
 
   const slotsRef = useRef(table.slots);
   slotsRef.current = table.slots;
@@ -5163,6 +5191,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
 
   const finishedRef = useRef(false);
   const phaseRef = useRef<MemoryPhase>("idle");
+  const lastTileShownRef = useRef(false);
   const roundRef = useRef(1);
   const patternRef = useRef<readonly number[]>([]);
   const scoresRef = useRef<[number, number, number]>([0, 0, 0]);
@@ -5180,6 +5209,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       if (finishedRef.current) return;
       finishedRef.current = true;
       clearTimers();
+      clearShowingTimers();
       table.markEnded();
       const winnerName = slotsRef.current[winnerSeat]?.name || "Player";
       const summary = `${winnerName} wins (${finalScores[winnerSeat] ?? 3})`;
@@ -5199,7 +5229,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       }
       onFinish(furnitureId, (finalScores[mine] ?? 0) * 15, won, summary);
     },
-    [clearTimers, furnitureId, onFinish, soundEngine, table.markEnded],
+    [clearShowingTimers, clearTimers, furnitureId, onFinish, soundEngine, table.markEnded],
   );
 
   const startRoundRef = useRef<(nextRound: number, forcedPattern?: readonly number[]) => void>(() => {});
@@ -5208,6 +5238,8 @@ function PartyMemoryBoard(props: PartyBoardProps) {
     (winnerSeat: number, nextScores: readonly [number, number, number], broadcast: boolean) => {
       if (finishedRef.current || phaseRef.current === "round_over") return;
       clearTimers();
+      clearShowingTimers();
+      lastTileShownRef.current = false;
       phaseRef.current = "round_over";
       setMemPhase("round_over");
       setLitTile(null);
@@ -5259,12 +5291,12 @@ function PartyMemoryBoard(props: PartyBoardProps) {
         }
       }, 1400);
     },
-    [clearTimers, conclude, furnitureId, kind, onSendMatchEvent, pushCallout, schedule, soundEngine, table.myId],
+    [clearShowingTimers, clearTimers, conclude, furnitureId, kind, onSendMatchEvent, pushCallout, schedule, soundEngine, table.myId],
   );
 
   const updateSeatProgress = useCallback(
     (seatIndex: number, nextProg: MemorySeatProgress) => {
-      if (phaseRef.current !== "racing" || finishedRef.current) return;
+      if (!canApplyMemoryProgress(phaseRef.current) || finishedRef.current) return;
       if (seatIndex < 0 || seatIndex > 2) return;
       const cur = progressRef.current;
       const updated: [MemorySeatProgress, MemorySeatProgress, MemorySeatProgress] = [
@@ -5344,10 +5376,35 @@ function PartyMemoryBoard(props: PartyBoardProps) {
 
   scheduleBotStepRef.current = scheduleBotStep;
 
+  const enterRacing = useCallback(
+    (targetRound: number, playCue: boolean) => {
+      if (finishedRef.current || roundRef.current !== targetRound || phaseRef.current !== "showing") return;
+      clearShowingTimers();
+      phaseRef.current = "racing";
+      setMemPhase("racing");
+      setLitTile(null);
+      setShowingStep(-1);
+      setStatusLabel("PLAY");
+      if (playCue) {
+        soundEngine.playArcadeCoin();
+      }
+      if (isHostRef.current) {
+        for (const seat of slotsRef.current) {
+          if (seat.kind !== "bot") continue;
+          scheduleBotStep(seat.index, targetRound, 0);
+        }
+      }
+    },
+    [clearShowingTimers, scheduleBotStep, soundEngine],
+  );
+
   const startRound = useCallback(
     (nextRound: number, forcedPattern?: readonly number[]) => {
       if (finishedRef.current || tablePhaseRef.current !== "playing") return;
       clearTimers();
+      clearShowingTimers();
+      clearFlash();
+      lastTileShownRef.current = false;
       roundRef.current = nextRound;
       const len = Math.min(6, 2 + nextRound);
       const nextPattern = forcedPattern ?? generatePattern(len);
@@ -5364,7 +5421,6 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       setMemPhase("showing");
       setLitTile(null);
       setShowingStep(-1);
-      setFlashTile(null);
       setStatusLabel("WATCH");
 
       if (isHostRef.current && !forcedPattern) {
@@ -5378,39 +5434,33 @@ function PartyMemoryBoard(props: PartyBoardProps) {
         });
       }
 
-      const stepMs = 580;
-      nextPattern.forEach((tile, idx) => {
-        schedule(() => {
-          if (finishedRef.current || roundRef.current !== nextRound) return;
+      const showSchedule = getMemoryShowSchedule(nextPattern.length);
+      showSchedule.steps.forEach((step, idx) => {
+        const tile = nextPattern[idx]!;
+        const isLast = idx === showSchedule.steps.length - 1;
+        scheduleShowing(() => {
+          if (finishedRef.current || roundRef.current !== nextRound || phaseRef.current !== "showing") return;
           setLitTile(tile);
           setShowingStep(idx);
+          if (isLast) {
+            lastTileShownRef.current = true;
+          }
           soundEngine.playSynthChord(tile % 4);
-        }, 360 + idx * stepMs);
+        }, step.litAtMs);
 
-        schedule(() => {
-          if (finishedRef.current || roundRef.current !== nextRound) return;
-          setLitTile(null);
-        }, 360 + idx * stepMs + 400);
+        if (!isLast) {
+          scheduleShowing(() => {
+            if (finishedRef.current || roundRef.current !== nextRound || phaseRef.current !== "showing") return;
+            setLitTile(null);
+          }, step.offAtMs);
+        }
       });
 
-      schedule(() => {
-        if (finishedRef.current || roundRef.current !== nextRound) return;
-        phaseRef.current = "racing";
-        setMemPhase("racing");
-        setLitTile(null);
-        setShowingStep(-1);
-        setStatusLabel("PLAY");
-        soundEngine.playArcadeCoin();
-
-        if (isHostRef.current) {
-          for (const seat of slotsRef.current) {
-            if (seat.kind !== "bot") continue;
-            scheduleBotStep(seat.index, nextRound, 0);
-          }
-        }
-      }, 360 + nextPattern.length * stepMs + 140);
+      scheduleShowing(() => {
+        enterRacing(nextRound, true);
+      }, showSchedule.racingAtMs);
     },
-    [clearTimers, furnitureId, kind, onSendMatchEvent, schedule, scheduleBotStep, soundEngine, table.myId],
+    [clearFlash, clearShowingTimers, clearTimers, enterRacing, furnitureId, kind, onSendMatchEvent, scheduleShowing, soundEngine, table.myId],
   );
 
   startRoundRef.current = startRound;
@@ -5429,6 +5479,8 @@ function PartyMemoryBoard(props: PartyBoardProps) {
     }));
     registerSnapshotApplier((snap) => {
       clearTimers();
+      clearShowingTimers();
+      clearFlash();
       finishedRef.current = false;
       setDoneSummary(null);
       clearCallout();
@@ -5443,6 +5495,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       const nextProg = parseMemoryProgress(snap.progress);
       roundRef.current = rNum;
       phaseRef.current = nextPhase;
+      lastTileShownRef.current = nextPhase === "racing";
       scoresRef.current = nextScores;
       patternRef.current = patArr;
       progressRef.current = nextProg;
@@ -5454,10 +5507,13 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       setShowingStep(-1);
       setStatusLabel(nextPhase === "racing" ? "PLAY" : nextPhase === "showing" ? "WATCH" : "READY");
     });
-  }, [clearCallout, clearTimers, registerSnapshotApplier, registerSnapshotProvider]);
+  }, [clearCallout, clearFlash, clearShowingTimers, clearTimers, registerSnapshotApplier, registerSnapshotProvider]);
 
   useEffect(() => {
     clearTimers();
+    clearShowingTimers();
+    clearFlash();
+    lastTileShownRef.current = false;
     if (table.phase === "lobby") {
       finishedRef.current = false;
       scoresRef.current = [0, 0, 0];
@@ -5486,7 +5542,18 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       scoresRef.current = [0, 0, 0];
       roundRef.current = 1;
       phaseRef.current = "idle";
+      patternRef.current = [];
+      progressRef.current = [
+        { step: 0, done: false, fault: false },
+        { step: 0, done: false, fault: false },
+        { step: 0, done: false, fault: false },
+      ];
       setScores([0, 0, 0]);
+      setPattern([]);
+      setProgress(progressRef.current);
+      setMemPhase("idle");
+      setLitTile(null);
+      setShowingStep(-1);
       setDoneSummary(null);
       clearCallout();
       setStatusLabel("WATCH");
@@ -5495,8 +5562,12 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       }
     }
 
-    return () => clearTimers();
-  }, [clearCallout, clearTimers, schedule, table.isMatchHost, table.isSpectator, table.matchId, table.phase]);
+    return () => {
+      clearTimers();
+      clearShowingTimers();
+      clearFlash();
+    };
+  }, [clearCallout, clearFlash, clearShowingTimers, clearTimers, schedule, table.isMatchHost, table.isSpectator, table.matchId, table.phase]);
 
   useEffect(() => {
     if (!matchEvents || matchEvents.length === 0) return;
@@ -5546,73 +5617,66 @@ function PartyMemoryBoard(props: PartyBoardProps) {
   const handleTileClick = useCallback(
     (tile: number) => {
       if (tablePhaseRef.current !== "playing" || isSpectatorRef.current || finishedRef.current) return;
+      if (!canAcceptMemoryInput(phaseRef.current, lastTileShownRef.current)) return;
+      if (phaseRef.current === "showing") {
+        enterRacing(roundRef.current, false);
+      }
       if (phaseRef.current !== "racing") return;
       const mineIdx = mySeatRef.current;
       if (mineIdx === null) return;
       const mine = progressRef.current[mineIdx];
-      if (!mine || mine.done || mine.fault) return;
+      if (!mine) return;
+      const result = evaluateMemoryTilePress(patternRef.current, mine, tile);
+      if (!result) return;
 
       soundEngine.unlock();
-      const expected = patternRef.current[mine.step];
-      if (tile === expected) {
-        const nextStep = mine.step + 1;
-        const done = nextStep >= patternRef.current.length;
-        setFlashTile({ tile, tone: "good" });
-        schedule(() => setFlashTile(null), 180);
+      const { outcome, nextProgress } = result;
+      if (outcome === "good") {
+        triggerFlash(tile, "good", 180);
         soundEngine.playSynthChord(tile % 4);
-        const prog: MemorySeatProgress = { step: nextStep, done, fault: false };
-        onSendMatchEvent?.(furnitureId, kind, {
-          type: "memory_progress",
-          senderId: table.myId,
-          matchId: matchIdRef.current,
-          round: roundRef.current,
-          seatIndex: mineIdx,
-          step: nextStep,
-          done,
-          fault: false,
-        });
-        updateSeatProgress(mineIdx, prog);
       } else {
-        setFlashTile({ tile, tone: "miss" });
-        schedule(() => setFlashTile(null), 320);
+        triggerFlash(tile, "miss", 320);
         soundEngine.playQteMiss();
         pushCallout("Fault", "miss");
-        const prog: MemorySeatProgress = { step: mine.step, done: false, fault: true };
-        onSendMatchEvent?.(furnitureId, kind, {
-          type: "memory_progress",
-          senderId: table.myId,
-          matchId: matchIdRef.current,
-          round: roundRef.current,
-          seatIndex: mineIdx,
-          step: mine.step,
-          done: false,
-          fault: true,
-        });
-        updateSeatProgress(mineIdx, prog);
       }
+      onSendMatchEvent?.(furnitureId, kind, {
+        type: "memory_progress",
+        senderId: table.myId,
+        matchId: matchIdRef.current,
+        round: roundRef.current,
+        seatIndex: mineIdx,
+        step: nextProgress.step,
+        done: nextProgress.done,
+        fault: nextProgress.fault,
+      });
+      updateSeatProgress(mineIdx, nextProgress);
     },
-    [furnitureId, kind, onSendMatchEvent, pushCallout, schedule, soundEngine, table.myId, updateSeatProgress],
+    [enterRacing, furnitureId, kind, onSendMatchEvent, pushCallout, soundEngine, table.myId, triggerFlash, updateSeatProgress],
   );
+
+  const handleTileClickRef = useRef(handleTileClick);
+  handleTileClickRef.current = handleTileClick;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === "Escape") {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
-      if (e.repeat) return;
-      if (e.code.startsWith("Digit")) {
-        const num = Number(e.code.slice(5));
-        if (num >= 1 && num <= 9 && tablePhaseRef.current === "playing" && !isSpectatorRef.current) {
-          e.preventDefault();
-          handleTileClick(num - 1);
-        }
+      if (e.repeat || isEditableElement(e.target)) return;
+      const tile = resolveMemoryTileFromKey(e);
+      if (tile !== null && tablePhaseRef.current === "playing" && !isSpectatorRef.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleTileClickRef.current(tile);
       }
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [handleTileClick, onClose]);
+  }, []);
 
   const activeSeats = table.slots.filter((s) => s.kind !== "empty");
   const displaySeats = activeSeats.length >= 2 ? activeSeats : table.slots;
@@ -5684,10 +5748,14 @@ function PartyMemoryBoard(props: PartyBoardProps) {
                 const isLit = litTile === tile;
                 const isFlashGood = flashTile?.tile === tile && flashTile.tone === "good";
                 const isFlashMiss = flashTile?.tile === tile && flashTile.tone === "miss";
+                const inputReady = canAcceptMemoryInput(
+                  memPhase,
+                  pattern.length > 0 && showingStep >= pattern.length - 1,
+                );
                 const clickable =
                   table.phase === "playing" &&
                   !table.isSpectator &&
-                  memPhase === "racing" &&
+                  inputReady &&
                   myProg !== undefined &&
                   !myProg.fault &&
                   !myProg.done &&
@@ -5706,8 +5774,19 @@ function PartyMemoryBoard(props: PartyBoardProps) {
                       isFlashGood ? "is-good" : ""
                     } ${isFlashMiss ? "is-miss" : ""}`}
                     onPointerDown={(e) => {
+                      if (e.pointerType === "mouse" && e.button !== 0) return;
                       e.preventDefault();
+                      e.stopPropagation();
+                      const active = document.activeElement;
+                      if (isEditableElement(active)) {
+                        active.blur();
+                      }
                       handleTileClick(tile);
+                    }}
+                    onClick={(e) => {
+                      if (e.detail === 0) {
+                        handleTileClick(tile);
+                      }
                     }}
                     aria-label={`Pad ${tile + 1}`}
                   >

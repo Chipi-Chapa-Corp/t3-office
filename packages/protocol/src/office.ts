@@ -164,6 +164,93 @@ export function getVakhterBoothRect(hallwayRect: Rect): Rect {
   };
 }
 
+export function reanchorPointInRect(
+  x: number,
+  y: number,
+  prevRect: Rect,
+  nextRect: Rect,
+  pad = 8,
+): { readonly x: number; readonly y: number } | null {
+  if (
+    nextRect.x === prevRect.x &&
+    nextRect.y === prevRect.y &&
+    nextRect.w === prevRect.w &&
+    nextRect.h === prevRect.h
+  ) {
+    return null;
+  }
+  const targetX =
+    nextRect.w === prevRect.w
+      ? x + (nextRect.x - prevRect.x)
+      : nextRect.x + ((x - prevRect.x) / Math.max(1, prevRect.w)) * nextRect.w;
+  const targetY =
+    nextRect.h === prevRect.h
+      ? y + (nextRect.y - prevRect.y)
+      : nextRect.y + ((y - prevRect.y) / Math.max(1, prevRect.h)) * nextRect.h;
+  const clampedX =
+    nextRect.w === prevRect.w
+      ? targetX
+      : Math.max(nextRect.x + pad, Math.min(nextRect.x + nextRect.w - pad, targetX));
+  const clampedY =
+    nextRect.h === prevRect.h
+      ? targetY
+      : Math.max(nextRect.y + pad, Math.min(nextRect.y + nextRect.h - pad, targetY));
+  const nx = Math.round(clampedX);
+  const ny = Math.round(clampedY);
+  if (nx === x && ny === y) return null;
+  return { x: nx, y: ny };
+}
+
+export function reanchorPointForLayoutShift(
+  x: number,
+  y: number,
+  prevLayout: OfficeLayout,
+  nextLayout: OfficeLayout,
+  nextRoomById?: ReadonlyMap<string, OfficeRoom>,
+  pad = 8,
+): { readonly x: number; readonly y: number } | null {
+  if (prevLayout.rooms.length === 0) return null;
+  for (const prevRoom of prevLayout.rooms) {
+    const r = prevRoom.rect;
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+      const nextRoom = nextRoomById
+        ? nextRoomById.get(prevRoom.id)
+        : nextLayout.rooms.find((room) => room.id === prevRoom.id);
+      if (!nextRoom) return null;
+      return reanchorPointInRect(x, y, r, nextRoom.rect, pad);
+    }
+  }
+  const h = prevLayout.hallwayRect;
+  const nh = nextLayout.hallwayRect;
+  if (
+    (nh.x !== h.x || nh.y !== h.y) &&
+    x >= h.x &&
+    x <= h.x + h.w &&
+    y >= h.y &&
+    y <= h.y + h.h
+  ) {
+    const nx = Math.round(x + (nh.x - h.x));
+    const ny = Math.round(y + (nh.y - h.y));
+    if (nx === x && ny === y) return null;
+    return { x: nx, y: ny };
+  }
+  const d = prevLayout.newRoomDoor.rect;
+  const nd = nextLayout.newRoomDoor.rect;
+  if (
+    (nd.x !== d.x || nd.y !== d.y) &&
+    x >= d.x &&
+    x <= d.x + d.w &&
+    y >= d.y &&
+    y <= d.y + d.h
+  ) {
+    const nx = Math.round(x + (nd.x - d.x));
+    const ny = Math.round(y + (nd.y - d.y));
+    if (nx === x && ny === y) return null;
+    return { x: nx, y: ny };
+  }
+  return null;
+}
+
 export const FurnitureKindSchema = z.enum([
   "sofa",
   "armchair",
@@ -189,6 +276,47 @@ export const FurnitureKindSchema = z.enum([
   "synth_station",
 ]);
 export type FurnitureKind = z.infer<typeof FurnitureKindSchema>;
+
+export const FURNITURE_FOOTPRINTS: Record<
+  FurnitureKind,
+  { readonly w: number; readonly h: number }
+> = {
+  sofa: { w: 68, h: 24 },
+  armchair: { w: 26, h: 24 },
+  beanbag: { w: 24, h: 24 },
+  lounge_bench: { w: 52, h: 21 },
+  meeting_table: { w: 48, h: 48 },
+  coffee_table: { w: 36, h: 24 },
+  plant: { w: 20, h: 20 },
+  bookshelf: { w: 36, h: 13 },
+  espresso_bar: { w: 40, h: 20 },
+  arcade: { w: 24, h: 24 },
+  slot_machine: { w: 20, h: 22 },
+  floor_lamp: { w: 10, h: 12 },
+  table_lamp: { w: 14, h: 14 },
+  neon_sign: { w: 18, h: 14 },
+  jukebox: { w: 30, h: 16 },
+  whiteboard: { w: 38, h: 12 },
+  ping_pong: { w: 58, h: 34 },
+  aquarium: { w: 36, h: 16 },
+  fireplace: { w: 34, h: 16 },
+  chess_table: { w: 22, h: 24 },
+  vending_machine: { w: 24, h: 20 },
+  synth_station: { w: 28, h: 15 },
+};
+
+export function getFurnitureHalfExtents(
+  kind: FurnitureKind,
+  rotation: number,
+): { readonly hw: number; readonly hh: number } {
+  const fp = FURNITURE_FOOTPRINTS[kind];
+  const c = Math.abs(Math.cos(rotation));
+  const s = Math.abs(Math.sin(rotation));
+  return {
+    hw: (fp.w * c + fp.h * s) / 2,
+    hh: (fp.w * s + fp.h * c) / 2,
+  };
+}
 
 export const PlacedFurnitureSchema = z.object({
   id: z.string(),

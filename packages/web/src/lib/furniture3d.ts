@@ -1,6 +1,48 @@
 import * as THREE from "three";
-import type { FurnitureKind } from "@t3-office/protocol";
+import type { FurnitureKind, PlacedFurniture } from "@t3-office/protocol";
 import { cloneModel, disposeObjectSafe, preloadOfficeModels } from "./modelLoader.ts";
+import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
+
+export const ANIMATED_FURNITURE_KINDS: ReadonlySet<FurnitureKind> = new Set([
+  "plant",
+  "coffee_table",
+  "meeting_table",
+  "slot_machine",
+  "ping_pong",
+  "chess_table",
+  "fireplace",
+  "aquarium",
+  "jukebox",
+]);
+
+export function freezeStaticFurniture(mesh: THREE.Object3D, kind: FurnitureKind): void {
+  if (ANIMATED_FURNITURE_KINDS.has(kind)) return;
+  mesh.updateMatrix();
+  mesh.updateMatrixWorld(true);
+  mesh.traverse((obj) => {
+    obj.matrixAutoUpdate = false;
+  });
+}
+
+export function syncFurnitureMeshTransform(
+  mesh: THREE.Object3D,
+  item: Pick<PlacedFurniture, "x" | "y" | "rotation">,
+): boolean {
+  const nextX = toWorldX(item.x);
+  const nextZ = toWorldZ(item.y);
+  if (
+    mesh.position.x === nextX &&
+    mesh.position.z === nextZ &&
+    mesh.rotation.y === item.rotation
+  ) {
+    return false;
+  }
+  mesh.position.set(nextX, mesh.position.y, nextZ);
+  mesh.rotation.y = item.rotation;
+  mesh.updateMatrix();
+  mesh.updateMatrixWorld(true);
+  return true;
+}
 
 export type FurnitureCategory = "seat" | "light" | "play" | "studio";
 

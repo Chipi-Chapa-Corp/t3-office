@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import prism from "prism-media";
 import type { T3HostSummary, T3Message, T3ReadThreadResult, T3ThreadStatus } from "@t3-office/protocol";
 import type { T3HostAdapter } from "@t3-office/t3-bridge";
 import {
@@ -9,6 +10,7 @@ import {
 } from "./audioPcm.ts";
 import { VakhterHotwordAccumulator } from "./hotwords.ts";
 import { VakhterSession } from "./vakhterSession.ts";
+import { countHumansInVoiceChannel } from "./voiceBot.ts";
 
 function makeLoudPcm16(durationMs: number, sampleRate = 16_000): Uint8Array {
   const samples = Math.floor((sampleRate * durationMs) / 1000);
@@ -272,5 +274,218 @@ describe("VakhterSession end-to-end orchestration", () => {
     expect(session.getStatus().threadId).toBe("thread-vakhter-1");
 
     session.dispose();
+  });
+
+  it("falls back to another TTS-capable host and then local fallback TTS when primary host lacks TTS", async () => {
+    const messages: T3Message[] = [];
+    let threadStatus: T3ThreadStatus = "idle";
+
+    const sttHost = {
+      id: "host-stt",
+      name: "STT Only",
+      ownerName: "Artem",
+      mode: "direct",
+      transcribePcm16: vi.fn(async () => "вахтер проверь статус отправляйся"),
+      launchThread: vi.fn(async () => {
+        threadStatus = "running";
+        setTimeout(() => {
+          messages.push({
+            id: "a1",
+            role: "assistant",
+            author: "assistant",
+            text: "Всё работает отлично.",
+            createdAt: new Date().toISOString(),
+            attachments: [],
+            toolName: null,
+            status: "completed",
+          });
+          threadStatus = "idle";
+        }, 15);
+        return "thread-1";
+      }),
+      sendMessage: vi.fn(async () => {}),
+      readThread: vi.fn(async (): Promise<T3ReadThreadResult> => ({
+        messages: [...messages],
+        subagents: [],
+        activity: [],
+        browserTabs: [],
+        devices: [],
+        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
+        threadStatus,
+        threadConfig: null,
+      })),
+      synthesizeSpeech: vi.fn(async () => {
+        throw new Error("T3 host does not expose local voice synthesis");
+      }),
+    } as unknown as T3HostAdapter;
+
+    const ttsHost = {
+      id: "host-tts",
+      name: "TTS Host",
+      ownerName: "Vasya",
+      mode: "direct",
+      synthesizeSpeech: vi.fn(async () => ({
+        mimeType: "audio/mpeg",
+        bytes: new Uint8Array([0x49, 0x44, 0x33, 0x01]),
+      })),
+    } as unknown as T3HostAdapter;
+
+    const summaries: T3HostSummary[] = [
+      {
+        id: "host-stt",
+        name: "STT Only",
+        ownerName: "Artem",
+        mode: "direct",
+        connected: true,
+        enabled: true,
+        speechAvailable: true,
+        localSpeechReady: true,
+        ttsAvailable: false,
+        projects: [],
+        providers: [],
+        threadsCount: 1,
+        lastError: null,
+      },
+      {
+        id: "host-tts",
+        name: "TTS Host",
+        ownerName: "Vasya",
+        mode: "direct",
+        connected: true,
+        enabled: true,
+        speechAvailable: false,
+        localSpeechReady: false,
+        ttsAvailable: true,
+        projects: [],
+        providers: [],
+        threadsCount: 0,
+        lastError: null,
+      },
+    ];
+
+    const played: Array<{ bytes: Uint8Array; mimeType: string }> = [];
+    const fallbackSynthesizeSpeech = vi.fn(async () => ({
+      mimeType: "audio/wav",
+      bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46]),
+    }));
+
+    const session = new VakhterSession({
+      enabled: true,
+      hosts: {
+        getHostSummaries: () => summaries,
+        getAdapter: (id) => (id === "host-stt" ? sttHost : id === "host-tts" ? ttsHost : null),
+      },
+      pollIntervalMs: 10,
+      fallbackSynthesizeSpeech,
+    });
+
+    session.attachChannel({
+      guildId: "g1",
+      channelName: "Dev Call",
+      output: {
+        playEncodedAudio: async (bytes, mimeType) => {
+          played.push({ bytes, mimeType });
+        },
+        playChime: async () => {},
+      },
+    });
+
+    session.enqueueUtterance({
+      speakerId: "u1",
+      speakerName: "Artem",
+      pcm16: makeLoudPcm16(400),
+      startedAt: 100,
+    });
+
+    await vi.waitFor(() => {
+      expect(played.length).toBe(1);
+      expect(session.getStatus().phase).toBe("idle");
+    });
+    expect(ttsHost.synthesizeSpeech).toHaveBeenCalledWith("Всё работает отлично.");
+    expect(played[0]?.mimeType).toBe("audio/mpeg");
+    expect(fallbackSynthesizeSpeech).not.toHaveBeenCalled();
+
+    ttsHost.synthesizeSpeech = vi.fn(async () => {
+      throw new Error("T3 cloud TTS down");
+    });
+    sttHost.sendMessage = vi.fn(async () => {
+      threadStatus = "running";
+      setTimeout(() => {
+        messages.push({
+          id: "a2",
+          role: "assistant",
+          author: "assistant",
+          text: "Переключился на локальный голос.",
+          createdAt: new Date().toISOString(),
+          attachments: [],
+          toolName: null,
+          status: "completed",
+        });
+        threadStatus = "idle";
+      }, 15);
+    });
+
+    session.enqueueUtterance({
+      speakerId: "u1",
+      speakerName: "Artem",
+      pcm16: makeLoudPcm16(400),
+      startedAt: 200,
+    });
+
+    await vi.waitFor(() => {
+      expect(played.length).toBe(2);
+      expect(session.getStatus().phase).toBe("idle");
+    });
+    expect(fallbackSynthesizeSpeech).toHaveBeenCalledWith("Переключился на локальный голос.");
+    expect(played[1]?.mimeType).toBe("audio/wav");
+
+    session.updateChannelName("Moved Room");
+    expect(session.getStatus().connected).toBe(true);
+    expect(session.getStatus().channelName).toBe("Moved Room");
+
+    session.dispose();
+  });
+});
+
+describe("Discord voice resilience", () => {
+  it("counts uncached human voice states accurately without GuildMembers intent", () => {
+    const voiceStates = [
+      { id: "bot-self", channelId: "ch-1", member: { user: { bot: true } } },
+      { id: "other-bot", channelId: "ch-1", member: { user: { bot: true } } },
+      { id: "uncached-human", channelId: "ch-1", member: null },
+      { id: "other-channel-human", channelId: "ch-2", member: null },
+    ];
+    expect(countHumansInVoiceChannel(voiceStates, "ch-1", "bot-self")).toBe(1);
+    expect(countHumansInVoiceChannel(voiceStates, "ch-3", "bot-self")).toBe(0);
+  });
+
+  it("handles concurrent prism Opus encoders and decoders without WASM heap corruption", () => {
+    const encoders = Array.from(
+      { length: 8 },
+      () => new prism.opus.Encoder({ rate: 48_000, channels: 2, frameSize: 960 }),
+    );
+    const decoders = Array.from(
+      { length: 8 },
+      () => new prism.opus.Decoder({ rate: 48_000, channels: 2, frameSize: 960 }),
+    );
+    const pcm = Buffer.alloc(960 * 4);
+    for (let i = 0; i < 960; i += 1) {
+      const sample = Math.round(Math.sin((2 * Math.PI * 440 * i) / 48_000) * 14_000);
+      pcm.writeInt16LE(sample, i * 4);
+      pcm.writeInt16LE(sample, i * 4 + 2);
+    }
+
+    try {
+      for (let round = 0; round < 5; round += 1) {
+        for (let i = 0; i < encoders.length; i += 1) {
+          const encoded = (encoders[i] as unknown as { _encode(b: Buffer): Buffer })._encode(pcm);
+          const decoded = (decoders[i] as unknown as { _decode(b: Buffer): Buffer })._decode(encoded);
+          expect(decoded.byteLength).toBe(960 * 4);
+        }
+      }
+    } finally {
+      for (const enc of encoders) enc.destroy();
+      for (const dec of decoders) dec.destroy();
+    }
   });
 });

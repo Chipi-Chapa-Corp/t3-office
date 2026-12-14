@@ -1,13 +1,15 @@
 import crypto from "node:crypto";
-import type {
-  FurnitureKind,
-  OfficeLayout,
-  OfficeRoom,
-  OfficeZone,
-  PlacedFurniture,
-  Rect,
-  T3HostSummary,
-  T3ThreadSummary,
+import {
+  getFurnitureHalfExtents,
+  getVakhterBoothRect,
+  type FurnitureKind,
+  type OfficeLayout,
+  type OfficeRoom,
+  type OfficeZone,
+  type PlacedFurniture,
+  type Rect,
+  type T3HostSummary,
+  type T3ThreadSummary,
 } from "@t3-office/protocol";
 import {
   DemoT3HostAdapter,
@@ -69,6 +71,222 @@ function rectsIntersect(a: Rect, b: Rect, pad = 0): boolean {
     a.y < b.y + b.h + pad &&
     a.y + a.h + pad > b.y
   );
+}
+
+function makeItemBox(cx: number, cy: number, hw: number, hh: number): Rect {
+  return { x: cx - hw, y: cy - hh, w: hw * 2, h: hh * 2 };
+}
+
+function roomDoorClearanceRect(room: OfficeRoom): Rect {
+  const doorOnBottom = room.doorRect.y > room.rect.y + room.rect.h / 2;
+  const doorLineY = doorOnBottom ? room.rect.y + room.rect.h : room.rect.y;
+  return {
+    x: room.doorRect.x - 16,
+    y: doorOnBottom ? doorLineY - 52 : doorLineY - 8,
+    w: room.doorRect.w + 32,
+    h: 60,
+  };
+}
+
+function hallwayObstacleRects(layout: OfficeLayout): Rect[] {
+  const h = layout.hallwayRect;
+  const obstacles: Rect[] = [];
+  const booth = getVakhterBoothRect(h);
+  obstacles.push({
+    x: booth.x - 6,
+    y: booth.y - 6,
+    w: booth.w + 12,
+    h: booth.h + 12,
+  });
+  for (const room of layout.rooms) {
+    const dr = room.doorRect;
+    const doorOnBottom = dr.y > room.rect.y + room.rect.h / 2;
+    obstacles.push({
+      x: dr.x - 16,
+      y: doorOnBottom ? h.y : h.y + h.h - 48,
+      w: dr.w + 32,
+      h: 48,
+    });
+  }
+  obstacles.push({
+    x: h.x + h.w / 2 - 48,
+    y: h.y + h.h - 42,
+    w: 96,
+    h: 48,
+  });
+  return obstacles;
+}
+
+function roomZonesUnchanged(
+  prevRoom: OfficeRoom,
+  nextRoom: OfficeRoom,
+  prevZones: readonly OfficeZone[],
+  nextZones: readonly OfficeZone[],
+): boolean {
+  if (prevZones.length !== nextZones.length) return false;
+  const nextById = new Map(nextZones.map((z) => [z.id, z]));
+  for (const pz of prevZones) {
+    const nz = nextById.get(pz.id);
+    if (!nz) return false;
+    if (
+      pz.rect.x - prevRoom.rect.x !== nz.rect.x - nextRoom.rect.x ||
+      pz.rect.y - prevRoom.rect.y !== nz.rect.y - nextRoom.rect.y ||
+      pz.rect.w !== nz.rect.w ||
+      pz.rect.h !== nz.rect.h
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isBoxClearInRect(
+  cx: number,
+  cy: number,
+  hw: number,
+  hh: number,
+  bounds: Rect,
+  wallMargin: number,
+  zoneObstacles: readonly Rect[],
+  zonePad: number,
+  doorObstacles: readonly Rect[],
+  placedBoxes: readonly Rect[],
+  furnPad: number,
+): boolean {
+  const minX = cx - hw;
+  const maxX = cx + hw;
+  const minY = cy - hh;
+  const maxY = cy + hh;
+  if (
+    minX < bounds.x + wallMargin ||
+    maxX > bounds.x + bounds.w - wallMargin ||
+    minY < bounds.y + wallMargin ||
+    maxY > bounds.y + bounds.h - wallMargin
+  ) {
+    return false;
+  }
+  const box = makeItemBox(cx, cy, hw, hh);
+  for (let i = 0; i < zoneObstacles.length; i += 1) {
+    if (rectsIntersect(box, zoneObstacles[i]!, zonePad)) return false;
+  }
+  for (let i = 0; i < doorObstacles.length; i += 1) {
+    if (rectsIntersect(box, doorObstacles[i]!, 0)) return false;
+  }
+  for (let i = 0; i < placedBoxes.length; i += 1) {
+    if (rectsIntersect(box, placedBoxes[i]!, furnPad)) return false;
+  }
+  return true;
+}
+
+function findNearestFreeSpot(
+  targetX: number,
+  targetY: number,
+  hw: number,
+  hh: number,
+  bounds: Rect,
+  zoneObstacles: readonly Rect[],
+  doorObstacles: readonly Rect[],
+  placedBoxes: readonly Rect[],
+): { readonly x: number; readonly y: number } {
+  const passes = [
+    { wallMargin: 6, zonePad: 6, furnPad: 4, checkPlaced: true },
+    { wallMargin: 4, zonePad: 2, furnPad: 2, checkPlaced: true },
+    { wallMargin: 2, zonePad: 0, furnPad: 0, checkPlaced: false },
+  ];
+
+  for (const pass of passes) {
+    const minX = Math.ceil(bounds.x + pass.wallMargin + hw);
+    const maxX = Math.floor(bounds.x + bounds.w - pass.wallMargin - hw);
+    const minY = Math.ceil(bounds.y + pass.wallMargin + hh);
+    const maxY = Math.floor(bounds.y + bounds.h - pass.wallMargin - hh);
+    if (minX > maxX || minY > maxY) continue;
+
+    const activePlaced = pass.checkPlaced ? placedBoxes : [];
+    const clampedX = Math.round(Math.max(minX, Math.min(maxX, targetX)));
+    const clampedY = Math.round(Math.max(minY, Math.min(maxY, targetY)));
+    let bestX = clampedX;
+    let bestY = clampedY;
+    let bestDistSq = Infinity;
+
+    const tryCandidate = (rawX: number, rawY: number) => {
+      const cx = Math.round(rawX);
+      const cy = Math.round(rawY);
+      if (cx < minX || cx > maxX || cy < minY || cy > maxY) return;
+      const dx = cx - targetX;
+      const dy = cy - targetY;
+      const dSq = dx * dx + dy * dy;
+      if (dSq >= bestDistSq) return;
+      if (
+        isBoxClearInRect(
+          cx,
+          cy,
+          hw,
+          hh,
+          bounds,
+          pass.wallMargin,
+          zoneObstacles,
+          pass.zonePad,
+          doorObstacles,
+          activePlaced,
+          pass.furnPad,
+        )
+      ) {
+        bestDistSq = dSq;
+        bestX = cx;
+        bestY = cy;
+      }
+    };
+
+    tryCandidate(clampedX, clampedY);
+    if (bestDistSq === 0) {
+      return { x: bestX, y: bestY };
+    }
+
+    const pushFromObstacles = (obsList: readonly Rect[], pad: number) => {
+      for (let i = 0; i < obsList.length; i += 1) {
+        const obs = obsList[i]!;
+        const leftX = Math.floor(obs.x - pad - hw);
+        const rightX = Math.ceil(obs.x + obs.w + pad + hw);
+        const topY = Math.floor(obs.y - pad - hh);
+        const botY = Math.ceil(obs.y + obs.h + pad + hh);
+        tryCandidate(leftX, clampedY);
+        tryCandidate(rightX, clampedY);
+        tryCandidate(clampedX, topY);
+        tryCandidate(clampedX, botY);
+        tryCandidate(leftX, topY);
+        tryCandidate(rightX, topY);
+        tryCandidate(leftX, botY);
+        tryCandidate(rightX, botY);
+      }
+    };
+
+    pushFromObstacles(zoneObstacles, pass.zonePad);
+    pushFromObstacles(doorObstacles, 0);
+    if (pass.checkPlaced) {
+      pushFromObstacles(activePlaced, pass.furnPad);
+    }
+
+    const step = 10;
+    for (let y = minY; y <= maxY; y += step) {
+      for (let x = minX; x <= maxX; x += step) {
+        tryCandidate(x, y);
+      }
+      tryCandidate(maxX, y);
+    }
+    for (let x = minX; x <= maxX; x += step) {
+      tryCandidate(x, maxY);
+    }
+    tryCandidate(maxX, maxY);
+
+    if (bestDistSq < Infinity) {
+      return { x: bestX, y: bestY };
+    }
+  }
+
+  return {
+    x: Math.round(Math.max(bounds.x + 8, Math.min(bounds.x + bounds.w - 8, targetX))),
+    y: Math.round(Math.max(bounds.y + 8, Math.min(bounds.y + bounds.h - 8, targetY))),
+  };
 }
 
 export class HostRegistry {
@@ -349,58 +567,272 @@ export class HostRegistry {
     return removed;
   }
 
-  reanchorFurnitureForLayoutShift(prevLayout: OfficeLayout, nextLayout: OfficeLayout): boolean {
-    if (prevLayout.rooms.length === 0 || this.#furniture.size === 0) return false;
+  reanchorFurnitureForLayoutShift(
+    prevLayout: OfficeLayout,
+    nextLayout: OfficeLayout,
+  ): Map<string, { readonly dx: number; readonly dy: number }> {
+    const shifts = new Map<string, { readonly dx: number; readonly dy: number }>();
+    if (prevLayout.rooms.length === 0 || this.#furniture.size === 0) return shifts;
+
     const nextRoomById = new Map(nextLayout.rooms.map((r) => [r.id, r]));
-    const hallDx = nextLayout.hallwayRect.x - prevLayout.hallwayRect.x;
-    const hallDy = nextLayout.hallwayRect.y - prevLayout.hallwayRect.y;
-    let moved = false;
+    const prevZonesByRoomId = new Map<string, OfficeZone[]>();
+    for (const z of prevLayout.zones) {
+      if (!z.roomId) continue;
+      let list = prevZonesByRoomId.get(z.roomId);
+      if (!list) {
+        list = [];
+        prevZonesByRoomId.set(z.roomId, list);
+      }
+      list.push(z);
+    }
+    const nextZonesByRoomId = new Map<string, OfficeZone[]>();
+    for (const z of nextLayout.zones) {
+      if (!z.roomId) continue;
+      let list = nextZonesByRoomId.get(z.roomId);
+      if (!list) {
+        list = [];
+        nextZonesByRoomId.set(z.roomId, list);
+      }
+      list.push(z);
+    }
+
+    const roomItemsById = new Map<string, PlacedFurniture[]>();
+    const hallwayItems: PlacedFurniture[] = [];
+    const patioItems: PlacedFurniture[] = [];
+    const ph = prevLayout.hallwayRect;
+    const pd = prevLayout.newRoomDoor.rect;
 
     for (const item of this.#furniture.values()) {
-      let matchedRoom = false;
+      let matchedRoomId: string | null = null;
       for (const prevRoom of prevLayout.rooms) {
         const r = prevRoom.rect;
         if (item.x >= r.x && item.x <= r.x + r.w && item.y >= r.y && item.y <= r.y + r.h) {
-          matchedRoom = true;
-          const nextRoom = nextRoomById.get(prevRoom.id);
-          if (nextRoom) {
-            const nr = nextRoom.rect;
-            const closerToRight = item.x - r.x > r.w / 2;
-            const closerToBottom = item.y - r.y > r.h / 2;
-            const targetX = closerToRight
-              ? nr.x + nr.w - (r.x + r.w - item.x)
-              : nr.x + (item.x - r.x);
-            const targetY = closerToBottom
-              ? nr.y + nr.h - (r.y + r.h - item.y)
-              : nr.y + (item.y - r.y);
-            const pad = 18;
-            const nx = Math.round(Math.max(nr.x + pad, Math.min(nr.x + nr.w - pad, targetX)));
-            const ny = Math.round(Math.max(nr.y + pad, Math.min(nr.y + nr.h - pad, targetY)));
-            if (nx !== item.x || ny !== item.y) {
-              this.#furniture.set(item.id, { ...item, x: nx, y: ny });
-              moved = true;
-            }
-          }
+          matchedRoomId = prevRoom.id;
           break;
         }
       }
-      if (!matchedRoom && (hallDx !== 0 || hallDy !== 0)) {
-        const h = prevLayout.hallwayRect;
-        if (item.x >= h.x && item.x <= h.x + h.w && item.y >= h.y && item.y <= h.y + h.h) {
-          this.#furniture.set(item.id, {
-            ...item,
-            x: Math.round(item.x + hallDx),
-            y: Math.round(item.y + hallDy),
-          });
-          moved = true;
+      if (matchedRoomId) {
+        let list = roomItemsById.get(matchedRoomId);
+        if (!list) {
+          list = [];
+          roomItemsById.set(matchedRoomId, list);
+        }
+        list.push(item);
+      } else if (
+        item.x >= ph.x &&
+        item.x <= ph.x + ph.w &&
+        item.y >= ph.y &&
+        item.y <= ph.y + ph.h
+      ) {
+        hallwayItems.push(item);
+      } else if (
+        item.x >= pd.x &&
+        item.x <= pd.x + pd.w &&
+        item.y >= pd.y &&
+        item.y <= pd.y + pd.h
+      ) {
+        patioItems.push(item);
+      }
+    }
+
+    const applyShift = (item: PlacedFurniture, nx: number, ny: number) => {
+      if (nx !== item.x || ny !== item.y) {
+        shifts.set(item.id, { dx: nx - item.x, dy: ny - item.y });
+        this.#furniture.set(item.id, { ...item, x: nx, y: ny });
+      }
+    };
+
+    for (const prevRoom of prevLayout.rooms) {
+      const items = roomItemsById.get(prevRoom.id);
+      if (!items || items.length === 0) continue;
+      const nextRoom = nextRoomById.get(prevRoom.id);
+      if (!nextRoom) continue;
+
+      const r = prevRoom.rect;
+      const nr = nextRoom.rect;
+      const rectSame = nr.x === r.x && nr.y === r.y && nr.w === r.w && nr.h === r.h;
+      const sizeSame = nr.w === r.w && nr.h === r.h;
+      const prevZones = prevZonesByRoomId.get(prevRoom.id) ?? [];
+      const nextZones = nextZonesByRoomId.get(nextRoom.id) ?? [];
+      const zonesSame = roomZonesUnchanged(prevRoom, nextRoom, prevZones, nextZones);
+
+      if (rectSame && zonesSame) {
+        continue;
+      }
+
+      if (sizeSame && zonesSame) {
+        const dx = nr.x - r.x;
+        const dy = nr.y - r.y;
+        for (const item of items) {
+          applyShift(item, Math.round(item.x + dx), Math.round(item.y + dy));
+        }
+        continue;
+      }
+
+      const zoneRects = nextZones.map((z) => z.rect);
+      const doorObstacles = [roomDoorClearanceRect(nextRoom)];
+      const placedBoxes: Rect[] = [];
+      const blockedEntries: Array<{
+        readonly item: PlacedFurniture;
+        readonly tx: number;
+        readonly ty: number;
+        readonly hw: number;
+        readonly hh: number;
+      }> = [];
+
+      for (const item of items) {
+        const { hw, hh } = getFurnitureHalfExtents(item.kind, item.rotation);
+        const tx = sizeSame
+          ? Math.round(item.x + (nr.x - r.x))
+          : Math.round(nr.x + ((item.x - r.x) / Math.max(1, r.w)) * nr.w);
+        const ty = sizeSame
+          ? Math.round(item.y + (nr.y - r.y))
+          : Math.round(nr.y + ((item.y - r.y) / Math.max(1, r.h)) * nr.h);
+        const box = makeItemBox(tx, ty, hw, hh);
+        const zonePad = sizeSame ? 4 : 6;
+        const hitsZone = zoneRects.some((zr) => rectsIntersect(box, zr, zonePad));
+        const hitsDoor = doorObstacles.some((dr) => rectsIntersect(box, dr, 0));
+        const hitsPlaced = placedBoxes.some((pb) => rectsIntersect(box, pb, 4));
+        const outOfWalls = sizeSame
+          ? tx < nr.x + 4 || tx > nr.x + nr.w - 4 || ty < nr.y + 4 || ty > nr.y + nr.h - 4
+          : tx - hw < nr.x + 6 ||
+            tx + hw > nr.x + nr.w - 6 ||
+            ty - hh < nr.y + 6 ||
+            ty + hh > nr.y + nr.h - 6;
+
+        if (!hitsZone && !hitsDoor && !hitsPlaced && !outOfWalls) {
+          placedBoxes.push(box);
+          applyShift(item, tx, ty);
+        } else {
+          blockedEntries.push({ item, tx, ty, hw, hh });
+        }
+      }
+
+      for (const entry of blockedEntries) {
+        const free = findNearestFreeSpot(
+          entry.tx,
+          entry.ty,
+          entry.hw,
+          entry.hh,
+          nr,
+          zoneRects,
+          doorObstacles,
+          placedBoxes,
+        );
+        placedBoxes.push(makeItemBox(free.x, free.y, entry.hw, entry.hh));
+        applyShift(entry.item, free.x, free.y);
+      }
+    }
+
+    if (hallwayItems.length > 0) {
+      const nh = nextLayout.hallwayRect;
+      const hallDx = nh.x - ph.x;
+      const hallDy = nh.y - ph.y;
+      const prevHallObstacles = hallwayObstacleRects(prevLayout);
+      const nextHallObstacles = hallwayObstacleRects(nextLayout);
+      const hallPlaced: Rect[] = [];
+      const hallBlocked: Array<{
+        readonly item: PlacedFurniture;
+        readonly tx: number;
+        readonly ty: number;
+        readonly hw: number;
+        readonly hh: number;
+      }> = [];
+
+      for (const item of hallwayItems) {
+        const { hw, hh } = getFurnitureHalfExtents(item.kind, item.rotation);
+        const tx = Math.round(item.x + hallDx);
+        const ty = Math.round(item.y + hallDy);
+        const prevBox = makeItemBox(item.x, item.y, hw, hh);
+        const nextBox = makeItemBox(tx, ty, hw, hh);
+        const outOfHall =
+          tx - hw < nh.x + 4 ||
+          tx + hw > nh.x + nh.w - 4 ||
+          ty - hh < nh.y + 4 ||
+          ty + hh > nh.y + nh.h - 4;
+        const wasBlockedBefore = prevHallObstacles.some((obs) => rectsIntersect(prevBox, obs, 0));
+        const blockedNow = nextHallObstacles.some((obs) => rectsIntersect(nextBox, obs, 0));
+        const newlyBlocked = blockedNow && !wasBlockedBefore;
+        const hitsPlaced = hallPlaced.some((pb) => rectsIntersect(nextBox, pb, 4));
+
+        if (!outOfHall && !newlyBlocked && !hitsPlaced) {
+          hallPlaced.push(nextBox);
+          applyShift(item, tx, ty);
+        } else {
+          hallBlocked.push({ item, tx, ty, hw, hh });
+        }
+      }
+
+      for (const entry of hallBlocked) {
+        const free = findNearestFreeSpot(
+          entry.tx,
+          entry.ty,
+          entry.hw,
+          entry.hh,
+          nh,
+          [],
+          nextHallObstacles,
+          hallPlaced,
+        );
+        hallPlaced.push(makeItemBox(free.x, free.y, entry.hw, entry.hh));
+        applyShift(entry.item, free.x, free.y);
+      }
+    }
+
+    if (patioItems.length > 0) {
+      const nd = nextLayout.newRoomDoor.rect;
+      const doorDx = nd.x - pd.x;
+      const doorDy = nd.y - pd.y;
+      if (doorDx !== 0 || doorDy !== 0 || nd.w !== pd.w || nd.h !== pd.h) {
+        const patioPlaced: Rect[] = [];
+        const patioBlocked: Array<{
+          readonly item: PlacedFurniture;
+          readonly tx: number;
+          readonly ty: number;
+          readonly hw: number;
+          readonly hh: number;
+        }> = [];
+        for (const item of patioItems) {
+          const { hw, hh } = getFurnitureHalfExtents(item.kind, item.rotation);
+          const tx =
+            nd.w === pd.w
+              ? Math.round(item.x + doorDx)
+              : Math.round(nd.x + ((item.x - pd.x) / Math.max(1, pd.w)) * nd.w);
+          const ty =
+            nd.h === pd.h
+              ? Math.round(item.y + doorDy)
+              : Math.round(nd.y + ((item.y - pd.y) / Math.max(1, pd.h)) * nd.h);
+          const box = makeItemBox(tx, ty, hw, hh);
+          const outOfPatio =
+            tx < nd.x + 6 || tx > nd.x + nd.w - 6 || ty < nd.y + 6 || ty > nd.y + nd.h - 6;
+          if (!outOfPatio && !patioPlaced.some((pb) => rectsIntersect(box, pb, 4))) {
+            patioPlaced.push(box);
+            applyShift(item, tx, ty);
+          } else {
+            patioBlocked.push({ item, tx, ty, hw, hh });
+          }
+        }
+        for (const entry of patioBlocked) {
+          const free = findNearestFreeSpot(
+            entry.tx,
+            entry.ty,
+            entry.hw,
+            entry.hh,
+            nd,
+            [],
+            [],
+            patioPlaced,
+          );
+          patioPlaced.push(makeItemBox(free.x, free.y, entry.hw, entry.hh));
+          applyShift(entry.item, free.x, free.y);
         }
       }
     }
 
-    if (moved) {
+    if (shifts.size > 0) {
       this.#persist();
     }
-    return moved;
+    return shifts;
   }
 
   pinThread(hostId: string, threadId: string): void {

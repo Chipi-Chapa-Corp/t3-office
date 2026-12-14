@@ -675,9 +675,9 @@ export async function startOfficeServer(
   const weatherSeed = crypto.randomInt(1, 2_000_000_000);
 
   function syncAll(): void {
-    const prevLayout = office.getLayout();
-    const layout = office.rebuildLayout();
-    hosts.reanchorFurnitureForLayoutShift(prevLayout, layout);
+    const layout = office.rebuildLayout((prevLayout, nextLayout) =>
+      hosts.reanchorFurnitureForLayoutShift(prevLayout, nextLayout),
+    );
     for (const room of layout.rooms) {
       if (room.status === "completed") {
         hosts.snapshotCompletedRoomFurniture(`${room.hostId}:${room.threadId}`, room.rect);

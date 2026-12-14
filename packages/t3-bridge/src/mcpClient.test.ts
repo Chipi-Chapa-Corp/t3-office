@@ -855,4 +855,132 @@ describe("T3McpClient.readThread", () => {
     });
     expect(result.standSummary.stands).toEqual(["device"]);
   });
+
+  it("filters killed provider subagents matched via child tool UUID or killed role, and marks actively progressing provider subagents as running", async () => {
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    let activeItemCount = 12;
+
+    const { transport } = createMockTransport((name, args) => {
+      if (name === "t3_thread_read" && args.threadId === "mcp:parent-1" && args.view === "messages") {
+        return { thread: { status: "running" }, items: [] };
+      }
+      if (name === "t3_thread_read" && args.threadId === "mcp:parent-1" && args.view === "activity") {
+        return {
+          thread: { status: "running", activeRunId: "run-1" },
+          items: [
+            {
+              itemId: "inv-1",
+              type: "dynamic_tool",
+              status: "completed",
+              title: "Run invoke_subagent",
+              text: JSON.stringify({
+                toolName: "invoke_subagent",
+                input: { Role: "Shadow Lag Fixer" },
+                output: { conversationId: "2cbc3139-9f58-409d-9f60-0ecfdd195f0a" },
+              }),
+              updatedAt: nowIso,
+            },
+            {
+              itemId: "kill-1",
+              type: "dynamic_tool",
+              status: "completed",
+              title: "Run manage_subagents",
+              text: JSON.stringify({
+                toolName: "Run manage_subagents",
+                input: {
+                  Action: "kill",
+                  ConversationIds: [
+                    "cc179cbc-4a31-4f2c-8bc5-fd4ddc16db9c",
+                    "2cbc3139-9f58-409d-9f60-0ecfdd195f0a",
+                  ],
+                },
+              }),
+              updatedAt: nowIso,
+            },
+          ],
+        };
+      }
+      if (
+        name === "t3_thread_read" &&
+        args.threadId === "thread:subagent:156b5af353a194c6" &&
+        args.view === "messages"
+      ) {
+        return { thread: { status: "idle" }, items: [] };
+      }
+      if (
+        name === "t3_thread_read" &&
+        args.threadId === "thread:subagent:156b5af353a194c6" &&
+        args.view === "activity"
+      ) {
+        return {
+          thread: { status: "idle" },
+          items: [
+            {
+              itemId:
+                "turn-item:provider:antigravity:native-item:provider-instance%3Aantigravity%3Aparent%3Atool%3Acc179cbc-4a31-4f2c-8bc5-fd4ddc16db9c%3Acall_1",
+              type: "command_execution",
+              status: "completed",
+              title: "Ran command",
+              text: "ok",
+              updatedAt: nowIso,
+            },
+          ],
+        };
+      }
+      if (name === "t3_thread_list") {
+        return {
+          threads: [
+            {
+              threadId: "mcp:parent-1",
+              title: "Parent",
+              status: "running",
+              updatedAt: nowIso,
+            },
+            {
+              threadId: "thread:subagent:156b5af353a194c6",
+              parentThreadId: "mcp:parent-1",
+              creationSource: "provider",
+              title: "Couch MiniGame Bug Fixer",
+              status: "idle",
+              itemCount: 40,
+              updatedAt: nowIso,
+            },
+            {
+              threadId: "thread:subagent:699729a0342cbce6",
+              parentThreadId: "mcp:parent-1",
+              creationSource: "provider",
+              title: "Shadow Lag Fixer",
+              status: "idle",
+              itemCount: 72,
+              updatedAt: nowIso,
+            },
+            {
+              threadId: "thread:subagent:5dba79f74a16c7d2",
+              parentThreadId: "mcp:parent-1",
+              creationSource: "provider",
+              title: "Office Expansion Furniture Fixer",
+              status: "idle",
+              itemCount: activeItemCount,
+              updatedAt: nowIso,
+            },
+          ],
+        };
+      }
+      return {};
+    });
+
+    const client = new T3McpClient("host-1", transport);
+    await client.readThread("mcp:parent-1");
+    await client.readThread("thread:subagent:156b5af353a194c6");
+
+    const first = await client.listThreads([]);
+    expect(first[0]?.subagents.map((s) => s.id)).toEqual(["thread:subagent:5dba79f74a16c7d2"]);
+    expect(first[0]?.subagents[0]?.status).toBe("running");
+
+    activeItemCount = 18;
+    const second = await client.listThreads([]);
+    expect(second[0]?.subagents).toHaveLength(1);
+    expect(second[0]?.subagents[0]?.status).toBe("running");
+  });
 });

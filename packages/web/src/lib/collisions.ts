@@ -1,29 +1,13 @@
-import { getVakhterBoothRect, type FurnitureKind, type OfficeLayout, type PlacedFurniture, type Rect } from "@t3-office/protocol";
+import {
+  FURNITURE_FOOTPRINTS,
+  getVakhterBoothRect,
+  type FurnitureKind,
+  type OfficeLayout,
+  type PlacedFurniture,
+  type Rect,
+} from "@t3-office/protocol";
 
-export const FURNITURE_FOOTPRINTS: Record<FurnitureKind, { readonly w: number; readonly h: number }> = {
-  sofa: { w: 68, h: 24 },
-  armchair: { w: 26, h: 24 },
-  beanbag: { w: 24, h: 24 },
-  lounge_bench: { w: 52, h: 21 },
-  meeting_table: { w: 48, h: 48 },
-  coffee_table: { w: 36, h: 24 },
-  plant: { w: 20, h: 20 },
-  bookshelf: { w: 36, h: 13 },
-  espresso_bar: { w: 40, h: 20 },
-  arcade: { w: 24, h: 24 },
-  slot_machine: { w: 20, h: 22 },
-  floor_lamp: { w: 10, h: 12 },
-  table_lamp: { w: 14, h: 14 },
-  neon_sign: { w: 18, h: 14 },
-  jukebox: { w: 30, h: 16 },
-  whiteboard: { w: 38, h: 12 },
-  ping_pong: { w: 58, h: 34 },
-  aquarium: { w: 36, h: 16 },
-  fireplace: { w: 34, h: 16 },
-  chess_table: { w: 22, h: 24 },
-  vending_machine: { w: 24, h: 20 },
-  synth_station: { w: 28, h: 15 },
-};
+export { FURNITURE_FOOTPRINTS };
 
 export interface ColliderBox extends Rect {
   readonly rotation?: number;

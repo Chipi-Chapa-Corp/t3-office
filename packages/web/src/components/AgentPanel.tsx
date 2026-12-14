@@ -1,5 +1,6 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { hasShortcutModifier } from "../lib/keyboardShortcuts.ts";
 import {
   ArrowUpRight,
   Brain,
@@ -438,6 +439,7 @@ function ImageLightbox({
       aria-label={image.caption}
       onCancel={onClose}
       onKeyDown={(event) => {
+        if (hasShortcutModifier(event) || event.shiftKey) return;
         event.stopPropagation();
         if (event.key === "ArrowLeft") {
           event.preventDefault();

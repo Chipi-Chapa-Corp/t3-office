@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { getStandBoardKeyAction } from "../lib/keyboardShortcuts.ts";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -671,8 +672,10 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      const action = getStandBoardKeyAction(event, activeKind === "media" && Boolean(focusedMedia));
+      if (action === "pass") return;
       event.stopPropagation();
-      if (event.key === "Escape") {
+      if (action === "escape") {
         event.preventDefault();
         if (openPopover !== "none") {
           setOpenPopover("none");
@@ -685,14 +688,12 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
         }
         return;
       }
-      if (activeKind === "media" && focusedMedia) {
-        if (event.key === "ArrowLeft") {
-          event.preventDefault();
-          stepMedia(-1);
-        } else if (event.key === "ArrowRight") {
-          event.preventDefault();
-          stepMedia(1);
-        }
+      if (action === "prev_media") {
+        event.preventDefault();
+        stepMedia(-1);
+      } else if (action === "next_media") {
+        event.preventDefault();
+        stepMedia(1);
       }
     };
     window.addEventListener("keydown", onKeyDown, true);

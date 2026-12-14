@@ -10,6 +10,7 @@ import type { T3HostAdapter } from "@t3-office/t3-bridge";
 import { cleanTextForSpeech, computePcm16Rms } from "./audioPcm.ts";
 import type { DiscordVoiceOutput } from "./adapter.ts";
 import { VAKHTER_CUSTOM_WORDS, VakhterHotwordAccumulator } from "./hotwords.ts";
+import { synthesizeSpeechWithEspeak } from "./localTts.ts";
 
 const MIN_UTTERANCE_BYTES = 6_400;
 const MIN_UTTERANCE_RMS = 0.008;
@@ -17,6 +18,8 @@ const MAX_PENDING_UTTERANCES = 8;
 const DEFAULT_LISTEN_TIMEOUT_MS = 25_000;
 const DEFAULT_POLL_INTERVAL_MS = 600;
 const DEFAULT_TURN_TIMEOUT_MS = 180_000;
+const MAX_TRANSIENT_POLL_ERRORS = 3;
+const STABLE_NULL_STATUS_POLLS = 5;
 
 const TERMINAL_THREAD_STATUSES = new Set<T3ThreadStatus>([
   "idle",
@@ -24,6 +27,7 @@ const TERMINAL_THREAD_STATUSES = new Set<T3ThreadStatus>([
   "failed",
   "interrupted",
   "cancelled",
+  "rolled_back",
 ]);
 
 export const VAKHTER_SYSTEM_INSTRUCTIONS = [
@@ -48,6 +52,9 @@ export interface VakhterSessionOptions {
   readonly listenTimeoutMs?: number;
   readonly pollIntervalMs?: number;
   readonly turnTimeoutMs?: number;
+  readonly fallbackSynthesizeSpeech?: (
+    text: string,
+  ) => Promise<{ mimeType: string; bytes: Uint8Array } | null>;
   readonly onStatusChange?: (status: VakhterStatus) => void;
 }
 
@@ -96,6 +103,9 @@ export class VakhterSession {
   readonly #listenTimeoutMs: number;
   readonly #pollIntervalMs: number;
   readonly #turnTimeoutMs: number;
+  readonly #fallbackSynthesizeSpeech: (
+    text: string,
+  ) => Promise<{ mimeType: string; bytes: Uint8Array } | null>;
   readonly #onStatusChange?: (status: VakhterStatus) => void;
   readonly #hotwords = new VakhterHotwordAccumulator();
   readonly #activeSpeakerNames = new Map<string, string>();
@@ -119,6 +129,8 @@ export class VakhterSession {
     this.#listenTimeoutMs = options.listenTimeoutMs ?? DEFAULT_LISTEN_TIMEOUT_MS;
     this.#pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     this.#turnTimeoutMs = options.turnTimeoutMs ?? DEFAULT_TURN_TIMEOUT_MS;
+    this.#fallbackSynthesizeSpeech =
+      options.fallbackSynthesizeSpeech ?? synthesizeSpeechWithEspeak;
     this.#onStatusChange = options.onStatusChange;
     this.#status = createDefaultVakhterStatus(options.enabled);
   }
@@ -148,6 +160,11 @@ export class VakhterSession {
       activeTranscript: "",
       lastError: null,
     });
+  }
+
+  updateChannelName(channelName: string): void {
+    if (!this.#status.connected || this.#status.channelName === channelName) return;
+    this.#updateStatus({ channelName });
   }
 
   detachChannel(): void {
@@ -373,12 +390,13 @@ export class VakhterSession {
       });
 
       try {
-        const synthesized = await adapter.synthesizeSpeech(spokenText);
+        const synthesized = await this.#synthesizeSpeechWithFallback(adapter, spokenText);
         if (!this.#disposed && this.#status.connected && this.#output) {
           await this.#output.playEncodedAudio(synthesized.bytes, synthesized.mimeType);
         }
       } catch (ttsErr) {
         const msg = ttsErr instanceof Error ? ttsErr.message : String(ttsErr);
+        process.stderr.write(`[t3-office:vakhter] TTS playback failed: ${msg}\n`);
         this.#updateStatus({ lastError: `TTS: ${msg}` });
         await this.#playChimeSafe("error");
       }
@@ -388,6 +406,7 @@ export class VakhterSession {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`[t3-office:vakhter] Command execution failed: ${msg}\n`);
       this.#updateStatus({
         phase: this.#status.connected ? "error" : "offline",
         lastError: msg,
@@ -408,6 +427,58 @@ export class VakhterSession {
     }
   }
 
+  async #synthesizeSpeechWithFallback(
+    primaryAdapter: T3HostAdapter,
+    text: string,
+  ): Promise<{ mimeType: string; bytes: Uint8Array }> {
+    const summaries = this.#hosts.getHostSummaries();
+    const candidates: T3HostAdapter[] = [];
+    const seen = new Set<string>();
+
+    const addCandidate = (host: T3HostAdapter | null) => {
+      if (!host || seen.has(host.id)) return;
+      seen.add(host.id);
+      candidates.push(host);
+    };
+
+    const primarySummary = summaries.find((s) => s.id === primaryAdapter.id);
+    if (primarySummary?.ttsAvailable) {
+      addCandidate(primaryAdapter);
+    }
+    for (const summary of summaries) {
+      if (!summary.connected || !summary.enabled || !summary.ttsAvailable) continue;
+      addCandidate(this.#hosts.getAdapter(summary.id));
+    }
+    addCandidate(primaryAdapter);
+
+    let lastT3Error: string | null = null;
+    for (const candidate of candidates) {
+      try {
+        const audio = await candidate.synthesizeSpeech(text);
+        if (audio.bytes.byteLength > 0) {
+          return audio;
+        }
+      } catch (err) {
+        lastT3Error = err instanceof Error ? err.message : String(err);
+      }
+    }
+
+    const fallback = await this.#fallbackSynthesizeSpeech(text);
+    if (fallback && fallback.bytes.byteLength > 0) {
+      if (lastT3Error) {
+        process.stderr.write(
+          `[t3-office:vakhter] T3 TTS unavailable (${lastT3Error}); speaking with local fallback TTS\n`,
+        );
+      }
+      return fallback;
+    }
+
+    throw new Error(
+      lastT3Error ??
+        "Нет доступного TTS: установите локальную модель TTS или облачный ключ в T3 Code (Settings → Voice).",
+    );
+  }
+
   async #waitForAssistantReply(
     adapter: T3HostAdapter,
     threadId: string,
@@ -417,12 +488,28 @@ export class VakhterSession {
     const deadline = Date.now() + this.#turnTimeoutMs;
     let sawActive = false;
     let settledPollsWithoutNewMessage = 0;
+    let consecutivePollErrors = 0;
+    let lastNullStatusText: string | null = null;
+    let stableNullStatusPolls = 0;
 
     while (!this.#disposed && this.#status.connected && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, this.#pollIntervalMs));
-      if (this.#disposed || !this.#status.connected) break;
+      if (this.#disposed || !this.#status.connected) {
+        return "";
+      }
 
-      const snapshot = await adapter.readThread(threadId);
+      let snapshot;
+      try {
+        snapshot = await adapter.readThread(threadId);
+        consecutivePollErrors = 0;
+      } catch (err) {
+        consecutivePollErrors += 1;
+        if (consecutivePollErrors >= MAX_TRANSIENT_POLL_ERRORS) {
+          throw err;
+        }
+        continue;
+      }
+
       const status = snapshot.threadStatus;
       const isTerminal = status !== null && TERMINAL_THREAD_STATUSES.has(status);
       if (!isTerminal && status !== null) {
@@ -437,12 +524,30 @@ export class VakhterSession {
       if (newest && isTerminal) {
         return newest.text;
       }
+      if (newest && status === null) {
+        if (newest.text === lastNullStatusText) {
+          stableNullStatusPolls += 1;
+          if (stableNullStatusPolls >= STABLE_NULL_STATUS_POLLS) {
+            return newest.text;
+          }
+        } else {
+          lastNullStatusText = newest.text;
+          stableNullStatusPolls = 1;
+        }
+      } else {
+        lastNullStatusText = null;
+        stableNullStatusPolls = 0;
+      }
       if (isTerminal && sawActive) {
         settledPollsWithoutNewMessage += 1;
         if (settledPollsWithoutNewMessage >= 3) {
           return newest?.text ?? "";
         }
       }
+    }
+
+    if (this.#disposed || !this.#status.connected) {
+      return "";
     }
 
     throw new Error("Вахтёр не дождался ответа от агента T3 (таймаут).");

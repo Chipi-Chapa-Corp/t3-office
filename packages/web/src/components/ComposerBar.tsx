@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, Film, FileText, Mic, MicOff, Music, Paperclip, X } from "lucide-react";
 import type { T3SendMode, UploadAttachmentInput } from "@t3-office/protocol";
+import { shouldIgnoreGlobalVoiceShortcut } from "../lib/keyboardShortcuts.ts";
 
 export interface ComposerBarProps {
   readonly draft: string;
@@ -74,14 +75,8 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
   }, [displayedText]);
 
   useEffect(() => {
-    const isTyping = (target: EventTarget | null): boolean => {
-      if (!(target instanceof HTMLElement)) return false;
-      const tag = target.tagName;
-      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
-    };
-
     const onKeyDown = (e: KeyboardEvent) => {
-      if (disabled || e.repeat || e.code !== "KeyV" || isTyping(e.target)) return;
+      if (shouldIgnoreGlobalVoiceShortcut(e, disabled)) return;
       e.preventDefault();
       onToggleVoice();
     };
@@ -220,6 +215,9 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
           }}
           onPaste={(e) => void handlePaste(e)}
           onKeyDown={(e) => {
+            if (e.key !== "Escape") {
+              e.stopPropagation();
+            }
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
               e.preventDefault();
               submit("queue");

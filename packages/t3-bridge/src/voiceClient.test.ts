@@ -246,4 +246,91 @@ describe("T3VoiceClient synthesis and custom-word STT", () => {
       { term: "вахтёр", aliases: ["вахтер"] },
     ]);
   });
+
+  it("handles HTML SPA fallback cleanly and selects Russian voice for multilingual models", async () => {
+    const htmlTransport: T3Transport = {
+      async request() {
+        return {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" },
+          body: new TextEncoder().encode("<!doctype html><html><body>SPA</body></html>"),
+        };
+      },
+      async openWebSocket(): Promise<T3SocketHandle> {
+        throw new Error("not used");
+      },
+    };
+
+    const htmlClient = new T3VoiceClient(htmlTransport);
+    const htmlCaps = await htmlClient.probeCapabilities();
+    expect(htmlCaps.ttsAvailable).toBe(false);
+    await expect(htmlClient.synthesizeSpeechAudio("Привет")).rejects.toThrow(
+      /does not expose local voice synthesis/i,
+    );
+
+    let capturedBody = "";
+    const multilingualTransport: T3Transport = {
+      async request(method, path, _headers, body) {
+        if (method === "GET" && path === "/api/voice/status") {
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(JSON.stringify({ supported: true, state: "ready" })),
+          };
+        }
+        if (method === "GET" && path === "/api/voice/cloud/keys") {
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(JSON.stringify({})),
+          };
+        }
+        if (method === "GET" && path === "/api/voice/synthesis/local/models") {
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(
+              JSON.stringify({
+                defaultModel: "kitten-tts-2",
+                models: [
+                  {
+                    id: "kitten-tts-2",
+                    voices: ["Arabic", "English", "Russian", "RussianSpaceControl"],
+                    languages: ["ar", "en", "ru"],
+                    install: { state: "installed" },
+                    recommended: true,
+                  },
+                ],
+              }),
+            ),
+          };
+        }
+        if (method === "POST" && path === "/api/voice/synthesis/local/stream") {
+          capturedBody = body ? new TextDecoder().decode(body) : "";
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(JSON.stringify({ token: "ru-tok" })),
+          };
+        }
+        if (method === "GET" && path === "/api/voice/synthesis/audio?token=ru-tok") {
+          return {
+            status: 200,
+            headers: { "content-type": "audio/mpeg" },
+            body: new Uint8Array([0x49, 0x44, 0x33]),
+          };
+        }
+        return { status: 404, headers: { "content-type": "text/plain" }, body: new Uint8Array() };
+      },
+      async openWebSocket(): Promise<T3SocketHandle> {
+        throw new Error("not used");
+      },
+    };
+
+    const ruClient = new T3VoiceClient(multilingualTransport);
+    await ruClient.synthesizeSpeechAudio("Вахтёр на связи!");
+    const parsed = JSON.parse(capturedBody) as { voice: string; language: string };
+    expect(parsed.language).toBe("ru");
+    expect(parsed.voice).toBe("Russian");
+  });
 });

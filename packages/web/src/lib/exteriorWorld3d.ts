@@ -27,6 +27,7 @@ export interface BuiltExteriorWorld {
   readonly centerX: number;
   readonly centerZ: number;
   updateCars(dt: number, listenerX: number, listenerZ: number): number;
+  hasCarWithin(x: number, z: number, radius: number): boolean;
   setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
   setNightFactor(night: number): void;
   dispose(): void;
@@ -2898,6 +2899,16 @@ export function buildExteriorWorld(
         if (d < minDist) minDist = d;
       }
       return minDist;
+    },
+    hasCarWithin(x: number, z: number, radius: number): boolean {
+      const rSq = radius * radius;
+      for (let i = 0; i < cars.length; i += 1) {
+        const p = cars[i]!.group.position;
+        const dx = p.x - x;
+        const dz = p.z - z;
+        if (dx * dx + dz * dz <= rSq) return true;
+      }
+      return false;
     },
     setWeather: applyWeather,
     setNightFactor(night: number): void {

@@ -3177,5 +3177,55 @@ describe("OfficeSoundEngine", () => {
         (window as unknown as { OfflineAudioContext?: unknown }).OfflineAudioContext = prevOffline;
       }
     });
+
+    it("starts vinyl and ambient loops once a suspended AudioContext finishes resuming asynchronously", async () => {
+      class AsyncSuspendedAudioContext extends FakeAudioContext {
+        #listeners = new Map<string, Set<() => void>>();
+
+        constructor() {
+          super();
+          this.state = "suspended";
+        }
+
+        addEventListener(type: string, cb: () => void): void {
+          let set = this.#listeners.get(type);
+          if (!set) {
+            set = new Set();
+            this.#listeners.set(type, set);
+          }
+          set.add(cb);
+        }
+
+        removeEventListener(type: string, cb: () => void): void {
+          this.#listeners.get(type)?.delete(cb);
+        }
+
+        override async resume(): Promise<void> {
+          this.resumeCalls += 1;
+          await Promise.resolve();
+          this.state = "running";
+          for (const cb of this.#listeners.get("statechange") ?? []) {
+            cb();
+          }
+        }
+      }
+
+      fakeWindow.AudioContext = AsyncSuspendedAudioContext;
+      const engine = new OfficeSoundEngine();
+      engine.syncVinylState(true);
+      engine.updateRain(0.7, 0.3);
+      engine.unlock();
+
+      const ctx = FakeAudioContext.instances[0] as AsyncSuspendedAudioContext;
+      expect(ctx.resumeCalls).toBeGreaterThanOrEqual(1);
+
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(ctx.state).toBe("running");
+      expect(getVinylGain(ctx).gain.value).toBeGreaterThan(0);
+      expect(getRainGain(ctx).gain.value).toBeGreaterThan(0);
+      engine.dispose();
+    });
   });
 });

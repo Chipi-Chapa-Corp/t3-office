@@ -388,7 +388,14 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const unlockOnGesture = () => {
+      soundEngine.unlock();
+    };
+    window.addEventListener("pointerdown", unlockOnGesture, { capture: true, passive: true });
+    window.addEventListener("keydown", unlockOnGesture, { capture: true, passive: true });
     return () => {
+      window.removeEventListener("pointerdown", unlockOnGesture, true);
+      window.removeEventListener("keydown", unlockOnGesture, true);
       soundEngine.dispose();
     };
   }, [soundEngine]);
@@ -958,6 +965,7 @@ export function App() {
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
+    soundEngine.unlock();
     const cleanName = nameInput.trim() || "Guest";
     identityProvider.saveDisplayName(cleanName);
     const nextIdentity: RoomIdentity = {
@@ -1221,6 +1229,9 @@ export function App() {
   const handleToggleMute = useCallback(() => {
     const next = !soundEngine.isMuted();
     soundEngine.setMuted(next);
+    if (!next) {
+      soundEngine.unlock();
+    }
     setMuted(next);
   }, [soundEngine]);
 
@@ -1480,23 +1491,31 @@ export function App() {
       e.preventDefault();
       const startX = e.clientX;
       const startW = drawerWidth;
+      let latestW = startW;
       document.body.style.cursor = "col-resize";
       document.body.style.userSelect = "none";
 
       const onMove = (ev: PointerEvent) => {
-        const next = Math.max(340, Math.min(820, Math.round(startW + (startX - ev.clientX))));
-        setDrawerWidth(next);
+        latestW = Math.max(340, Math.min(820, Math.round(startW + (startX - ev.clientX))));
+        setDrawerWidth(latestW);
       };
-      const onUp = (ev: PointerEvent) => {
-        const finalW = Math.max(340, Math.min(820, Math.round(startW + (startX - ev.clientX))));
+      const finish = (ev?: PointerEvent) => {
+        const finalW = ev
+          ? Math.max(340, Math.min(820, Math.round(startW + (startX - ev.clientX))))
+          : latestW;
         localStorage.setItem(STORAGE_DRAWER_WIDTH_KEY, String(finalW));
         document.body.style.cursor = "";
         document.body.style.userSelect = "";
         window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointerup", finish);
+        window.removeEventListener("pointercancel", onCancel);
+        window.removeEventListener("blur", onCancel);
       };
+      const onCancel = () => finish();
       window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointerup", finish);
+      window.addEventListener("pointercancel", onCancel);
+      window.addEventListener("blur", onCancel);
     },
     [drawerWidth],
   );
@@ -2104,7 +2123,7 @@ export function App() {
               matchEvents={matchEvents}
               onSendMatchEvent={handleSendMatchEvent}
               onFinish={handleFinishMiniGame}
-              onClose={() => setActiveMiniGame(null)}
+              onClose={handleCancelMiniGame}
             />
           )}
 

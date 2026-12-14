@@ -248,25 +248,58 @@ export class OfficeSoundEngine {
   #whiteNoiseBuffer: AudioBuffer | null = null;
   #rainNoiseBuffer: AudioBuffer | null = null;
   #visibilityHandler: (() => void) | null = null;
+  #stateChangeHandler: (() => void) | null = null;
+  #masterFadedIn = false;
+
+  #resumeContextAndLoops(): void {
+    const ctx = this.#ctx;
+    if (!ctx || document.hidden || this.#muted) return;
+    if (ctx.state === "suspended") {
+      const result = ctx.resume();
+      if (result && typeof result.then === "function") {
+        void result.then(() => {
+          this.#startActiveLoopsIfRunning();
+        }).catch(() => undefined);
+      }
+      this.#fadeMasterIn(0.25);
+      this.#startActiveLoops();
+      return;
+    }
+    if (ctx.state === "running") {
+      if (!this.#masterFadedIn) {
+        this.#fadeMasterIn(0.25);
+      }
+      this.#startActiveLoops();
+    }
+  }
+
+  #startActiveLoopsIfRunning(): void {
+    const ctx = this.#ctx;
+    if (!ctx || document.hidden || this.#muted || ctx.state !== "running") return;
+    if (!this.#masterFadedIn) {
+      this.#fadeMasterIn(0.25);
+    }
+    this.#startActiveLoops();
+  }
+
+  #startActiveLoops(): void {
+    if (this.#vinylPlaying) {
+      this.#ensureVinylSource();
+    }
+    if (this.#rainIntensity > 0.01) {
+      this.#applyActiveRain(this.#rainIntensity, this.#rainIndoorFactor);
+    }
+    if (this.#fireplaceProximity > 0.02) {
+      this.#applyActiveFireplace(this.#fireplaceProximity);
+    }
+    if (this.#natureConfigured) {
+      this.#syncNatureAmbience();
+    }
+  }
 
   unlock(): void {
     if (this.#ctx) {
-      if (!document.hidden && !this.#muted && this.#ctx.state === "suspended") {
-        void this.#ctx.resume();
-        this.#fadeMasterIn(0.25);
-        if (this.#vinylPlaying) {
-          this.#ensureVinylSource();
-        }
-        if (this.#rainIntensity > 0.01) {
-          this.#applyActiveRain(this.#rainIntensity, this.#rainIndoorFactor);
-        }
-        if (this.#fireplaceProximity > 0.02) {
-          this.#applyActiveFireplace(this.#fireplaceProximity);
-        }
-        if (this.#natureConfigured) {
-          this.#syncNatureAmbience();
-        }
-      }
+      this.#resumeContextAndLoops();
       return;
     }
     const Ctor = window.AudioContext;
@@ -309,6 +342,9 @@ export class OfficeSoundEngine {
     masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
     if (!document.hidden && !this.#muted) {
       masterGain.gain.linearRampToValueAtTime(0.85, ctx.currentTime + 0.65);
+      this.#masterFadedIn = true;
+    } else {
+      this.#masterFadedIn = false;
     }
     if (typeof ctx.createDynamicsCompressor === "function") {
       const compressor = ctx.createDynamicsCompressor();
@@ -556,40 +592,31 @@ export class OfficeSoundEngine {
           void this.#ctx.suspend();
         }
       } else if (!this.#muted) {
-        if (this.#ctx.state === "suspended") {
-          void this.#ctx.resume();
-        }
-        this.#fadeMasterIn(0.25);
-        if (this.#vinylPlaying) {
-          this.#ensureVinylSource();
-        }
-        if (this.#rainIntensity > 0.01) {
-          this.#applyActiveRain(this.#rainIntensity, this.#rainIndoorFactor);
-        }
-        if (this.#fireplaceProximity > 0.02) {
-          this.#applyActiveFireplace(this.#fireplaceProximity);
-        }
-        if (this.#natureConfigured) {
-          this.#syncNatureAmbience();
-        }
+        this.#resumeContextAndLoops();
       }
     };
     this.#visibilityHandler = onVisibility;
     document.addEventListener("visibilitychange", onVisibility);
+
+    const onStateChange = () => {
+      if (this.#ctx !== ctx) return;
+      this.#startActiveLoopsIfRunning();
+    };
+    this.#stateChangeHandler = onStateChange;
+    if (typeof ctx.addEventListener === "function") {
+      ctx.addEventListener("statechange", onStateChange);
+    }
+
     if (document.hidden && ctx.state === "running") {
       void ctx.suspend();
     } else if (!document.hidden && !this.#muted && ctx.state === "running") {
-      if (this.#vinylPlaying) {
-        this.#ensureVinylSource();
-      }
-      if (this.#rainIntensity > 0.01) {
-        this.#applyActiveRain(this.#rainIntensity, this.#rainIndoorFactor);
-      }
-      if (this.#fireplaceProximity > 0.02) {
-        this.#applyActiveFireplace(this.#fireplaceProximity);
-      }
-      if (this.#natureConfigured) {
-        this.#syncNatureAmbience();
+      this.#startActiveLoops();
+    } else if (!document.hidden && !this.#muted && ctx.state === "suspended") {
+      const result = ctx.resume();
+      if (result && typeof result.then === "function") {
+        void result.then(() => {
+          this.#startActiveLoopsIfRunning();
+        }).catch(() => undefined);
       }
     }
     this.#preloadSamples(ctx);
@@ -705,6 +732,7 @@ export class OfficeSoundEngine {
   }
 
   #silenceMasterImmediately(): void {
+    this.#masterFadedIn = false;
     if (!this.#ctx || !this.#masterGain) return;
     const now = this.#ctx.currentTime;
     this.#masterGain.gain.cancelScheduledValues(now);
@@ -713,6 +741,7 @@ export class OfficeSoundEngine {
 
   #fadeMasterIn(durationSeconds: number): void {
     if (!this.#ctx || !this.#masterGain) return;
+    this.#masterFadedIn = true;
     const now = this.#ctx.currentTime;
     this.#masterGain.gain.cancelScheduledValues(now);
     this.#masterGain.gain.setValueAtTime(0.0001, now);
@@ -2063,22 +2092,7 @@ export class OfficeSoundEngine {
         void this.#ctx.suspend();
       }
     } else if (!document.hidden && this.#ctx) {
-      if (this.#ctx.state === "suspended") {
-        void this.#ctx.resume();
-      }
-      this.#fadeMasterIn(0.25);
-      if (this.#vinylPlaying) {
-        this.#ensureVinylSource();
-      }
-      if (this.#rainIntensity > 0.01) {
-        this.#applyActiveRain(this.#rainIntensity, this.#rainIndoorFactor);
-      }
-      if (this.#fireplaceProximity > 0.02) {
-        this.#applyActiveFireplace(this.#fireplaceProximity);
-      }
-      if (this.#natureConfigured) {
-        this.#syncNatureAmbience();
-      }
+      this.#resumeContextAndLoops();
     }
   }
 
@@ -4841,6 +4855,11 @@ export class OfficeSoundEngine {
       document.removeEventListener("visibilitychange", this.#visibilityHandler);
       this.#visibilityHandler = null;
     }
+    if (this.#ctx && this.#stateChangeHandler && typeof this.#ctx.removeEventListener === "function") {
+      this.#ctx.removeEventListener("statechange", this.#stateChangeHandler);
+    }
+    this.#stateChangeHandler = null;
+    this.#masterFadedIn = false;
     this.#vinylPlaying = false;
     this.#vinylBarIndex = 0;
     this.#vinylNextBarTime = 0;

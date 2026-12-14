@@ -981,7 +981,12 @@ const STATUS_SYNONYMS: Record<string, T3ThreadStatus> = {
 };
 
 const FINISHED_SUBAGENT_MAX_AGE_MS = 15 * 60_000;
+const PROVIDER_SUBAGENT_ACTIVE_WINDOW_MS = 25_000;
+const KILLED_SUBAGENT_GRACE_MS = 15_000;
 const MAX_SUBAGENTS_PER_THREAD = 12;
+const SUBAGENT_TOOL_UUID_RE = /(?:%3A|:)tool(?:%3A|:)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:%3A|:)/i;
+const KILLED_ROLES_RE = /Killed roles:\s*([^\n]+)/i;
+const CONVERSATION_ID_RE = /"conversationId"\s*:\s*"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/i;
 
 function isActiveStatus(status: T3ThreadStatus | null): boolean {
   return status !== null && ACTIVE_SUBAGENT_STATUSES.has(status);
@@ -1133,7 +1138,14 @@ export class T3McpClient {
   readonly #transport: T3Transport;
   readonly #hostId: string;
   readonly #killAllAtByParent = new Map<string, number>();
-  readonly #killedSubIdsByParent = new Map<string, Set<string>>();
+  readonly #killedSubIdsByParent = new Map<string, Map<string, number>>();
+  readonly #killedSubTitlesByParent = new Map<string, Map<string, number>>();
+  readonly #convIdToRoleByParent = new Map<string, Map<string, string>>();
+  readonly #subagentConvIdByThreadId = new Map<string, string>();
+  readonly #providerSubagentActivity = new Map<
+    string,
+    { readonly itemCount: number | null; readonly updatedAtMs: number | null; readonly activeUntilMs: number }
+  >();
   readonly #lastActivityByThread = new Map<string, unknown>();
   #deviceCatalogCache: {
     readonly fetchedAt: number;
@@ -1368,6 +1380,7 @@ export class T3McpClient {
       string,
       Array<{ node: T3SubagentNode; updatedAtMs: number | null }>
     >();
+    const seenProviderSubIds = new Set<string>();
 
     for (const entry of list) {
       const rec = asRecord(entry);
@@ -1376,7 +1389,7 @@ export class T3McpClient {
       const id = asString(rec.id) ?? asString(rec.threadId);
       if (!id) continue;
       const title = asString(rec.title) ?? "Untitled Thread";
-      const status = parseStatus(rec.status ?? rec.state);
+      let status = parseStatus(rec.status ?? rec.state);
       const parentThreadId =
         asString(rec.parentThreadId) ??
         asString(asRecord(rec.delegatedFrom)?.threadId);
@@ -1390,27 +1403,70 @@ export class T3McpClient {
 
       if (parentThreadId) {
         const updatedAtMs = parseTimestampMs(rec.updatedAt ?? rec.completedAt ?? rec.createdAt);
-        if (!shouldKeepSubagent(status, updatedAtMs, nowMs)) {
-          continue;
-        }
         const isProviderSubagent =
           id.startsWith("thread:subagent:") || asString(rec.creationSource) === "provider";
         if (isProviderSubagent && !ACTIVE_SUBAGENT_STATUSES.has(status)) {
           const killAllAt = this.#killAllAtByParent.get(parentThreadId);
-          if (killAllAt !== undefined && updatedAtMs !== null && updatedAtMs <= killAllAt) {
+          if (killAllAt !== undefined && updatedAtMs !== null && updatedAtMs <= killAllAt + KILLED_SUBAGENT_GRACE_MS) {
             continue;
           }
           const killedIds = this.#killedSubIdsByParent.get(parentThreadId);
           if (killedIds) {
+            const mappedConvId = this.#subagentConvIdByThreadId.get(id);
             let matchedKill = false;
-            for (const kid of killedIds) {
-              if (id === kid || id.endsWith(`:${kid}`) || kid.includes(id)) {
+            for (const [kid, killTs] of killedIds) {
+              if (
+                (id === kid || id.endsWith(`:${kid}`) || kid.includes(id) || mappedConvId === kid) &&
+                (updatedAtMs === null || updatedAtMs <= killTs + KILLED_SUBAGENT_GRACE_MS)
+              ) {
                 matchedKill = true;
                 break;
               }
             }
             if (matchedKill) continue;
           }
+          const killedTitles = this.#killedSubTitlesByParent.get(parentThreadId);
+          if (killedTitles) {
+            const normTitle = title.trim().toLowerCase();
+            const killTs = killedTitles.get(normTitle);
+            if (killTs !== undefined && (updatedAtMs === null || updatedAtMs <= killTs + KILLED_SUBAGENT_GRACE_MS)) {
+              continue;
+            }
+          }
+          seenProviderSubIds.add(id);
+          const itemCount =
+            typeof rec.itemCount === "number" && Number.isFinite(rec.itemCount)
+              ? rec.itemCount
+              : null;
+          const prevAct = this.#providerSubagentActivity.get(id);
+          let activeUntilMs = prevAct?.activeUntilMs ?? 0;
+          if (prevAct) {
+            const grewItems =
+              itemCount !== null && prevAct.itemCount !== null && itemCount > prevAct.itemCount;
+            const grewTime =
+              updatedAtMs !== null && prevAct.updatedAtMs !== null && updatedAtMs > prevAct.updatedAtMs;
+            if (grewItems || grewTime) {
+              activeUntilMs = nowMs + PROVIDER_SUBAGENT_ACTIVE_WINDOW_MS;
+            }
+          } else if (
+            updatedAtMs !== null &&
+            itemCount !== null &&
+            itemCount > 0 &&
+            nowMs - updatedAtMs <= 20_000
+          ) {
+            activeUntilMs = updatedAtMs + PROVIDER_SUBAGENT_ACTIVE_WINDOW_MS;
+          }
+          this.#providerSubagentActivity.set(id, {
+            itemCount,
+            updatedAtMs,
+            activeUntilMs,
+          });
+          if (status === "idle" && activeUntilMs > nowMs) {
+            status = "running";
+          }
+        }
+        if (!shouldKeepSubagent(status, updatedAtMs, nowMs)) {
+          continue;
         }
         const subStands = extractSummaryStandCounts(rec);
         const bucket = childEntriesByParent.get(parentThreadId) ?? [];
@@ -1487,6 +1543,12 @@ export class T3McpClient {
       });
       for (const entry of entries.slice(0, MAX_SUBAGENTS_PER_THREAD)) {
         parent.subagents.push(entry.node);
+      }
+    }
+
+    for (const trackedId of this.#providerSubagentActivity.keys()) {
+      if (!seenProviderSubIds.has(trackedId)) {
+        this.#providerSubagentActivity.delete(trackedId);
       }
     }
 
@@ -1693,15 +1755,70 @@ export class T3McpClient {
       const status = asString(rec.status) ?? "running";
       const updatedAt = asString(rec.updatedAt) ?? new Date().toISOString();
 
+      if (threadId.startsWith("thread:subagent:")) {
+        const rawItemId = asString(rec.itemId) ?? "";
+        const uuidMatch = SUBAGENT_TOOL_UUID_RE.exec(rawItemId);
+        if (uuidMatch?.[1]) {
+          this.#subagentConvIdByThreadId.set(threadId, uuidMatch[1]);
+        }
+      }
+
+      if (
+        status === "completed" &&
+        (/invoke_subagent/i.test(rawTitle) || /invoke_subagent/i.test(rawText))
+      ) {
+        let roleName: string | null = null;
+        let convId: string | null = null;
+        for (const parsedRec of extractEmbeddedJsonRecords(rawText)) {
+          const inputRec = asRecord(parsedRec.input) ?? parsedRec;
+          const r = asString(inputRec.Role) ?? asString(inputRec.role);
+          if (r && r.trim().length > 0) roleName = r.trim();
+          const outRec = asRecord(parsedRec.output);
+          const cid =
+            asString(outRec?.conversationId) ??
+            asString(parsedRec.conversationId);
+          if (cid && cid.trim().length > 0) convId = cid.trim();
+        }
+        if (!convId) {
+          const m = CONVERSATION_ID_RE.exec(rawText);
+          if (m?.[1]) convId = m[1];
+        }
+        if (roleName && convId) {
+          let roleMap = this.#convIdToRoleByParent.get(threadId);
+          if (!roleMap) {
+            roleMap = new Map<string, string>();
+            this.#convIdToRoleByParent.set(threadId, roleMap);
+          }
+          roleMap.set(convId, roleName.toLowerCase());
+        }
+      }
+
       if (
         status === "completed" &&
         (/manage_subagents/i.test(rawTitle) || /manage_subagents/i.test(rawText))
       ) {
-        const killTs = parseTimestampMs(rec.updatedAt ?? rec.completedAt ?? rec.createdAt);
+        const killTs = parseTimestampMs(rec.updatedAt ?? rec.completedAt ?? rec.createdAt) ?? nowMs;
+        const recordKilledTitle = (rawRole: string) => {
+          const norm = rawRole.trim().toLowerCase();
+          if (!norm) return;
+          let titleMap = this.#killedSubTitlesByParent.get(threadId);
+          if (!titleMap) {
+            titleMap = new Map<string, number>();
+            this.#killedSubTitlesByParent.set(threadId, titleMap);
+          }
+          const prevTs = titleMap.get(norm) ?? 0;
+          if (killTs > prevTs) titleMap.set(norm, killTs);
+        };
+        const rolesMatch = KILLED_ROLES_RE.exec(rawText);
+        if (rolesMatch?.[1]) {
+          for (const part of rolesMatch[1].split(",")) {
+            recordKilledTitle(part);
+          }
+        }
         for (const parsedRec of extractEmbeddedJsonRecords(rawText)) {
           const inputRec = asRecord(parsedRec.input) ?? parsedRec;
           const action = (asString(inputRec.Action) ?? asString(inputRec.action) ?? "").toLowerCase();
-          if (action === "kill_all" && killTs !== null) {
+          if (action === "kill_all") {
             const prev = this.#killAllAtByParent.get(threadId) ?? 0;
             if (killTs > prev) {
               this.#killAllAtByParent.set(threadId, killTs);
@@ -1709,14 +1826,19 @@ export class T3McpClient {
           } else if (action === "kill") {
             const ids = inputRec.ConversationIds ?? inputRec.conversationIds;
             if (Array.isArray(ids)) {
-              let killedSet = this.#killedSubIdsByParent.get(threadId);
-              if (!killedSet) {
-                killedSet = new Set<string>();
-                this.#killedSubIdsByParent.set(threadId, killedSet);
+              let killedMap = this.#killedSubIdsByParent.get(threadId);
+              if (!killedMap) {
+                killedMap = new Map<string, number>();
+                this.#killedSubIdsByParent.set(threadId, killedMap);
               }
+              const roleMap = this.#convIdToRoleByParent.get(threadId);
               for (const rawId of ids) {
                 const cid = asString(rawId)?.trim();
-                if (cid) killedSet.add(cid);
+                if (!cid) continue;
+                const prevTs = killedMap.get(cid) ?? 0;
+                if (killTs > prevTs) killedMap.set(cid, killTs);
+                const mappedRole = roleMap?.get(cid);
+                if (mappedRole) recordKilledTitle(mappedRole);
               }
             }
           }

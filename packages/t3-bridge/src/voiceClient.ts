@@ -1,6 +1,6 @@
 import { VOICE_MAX_CHUNK_BYTES } from "@t3-office/protocol";
 import { z } from "zod";
-import type { T3SocketHandle, T3Transport } from "./transport.ts";
+import type { T3HttpResponse, T3SocketHandle, T3Transport } from "./transport.ts";
 
 const TicketResponseSchema = z.object({
   ticket: z.string().min(1),
@@ -68,6 +68,36 @@ const DEFAULT_SPEECH_OPTIONS = {
 function detectSpeechLanguageHint(text: string): string {
   if (/[А-Яа-яЁё]/.test(text)) return "ru";
   return "auto";
+}
+
+function parseJsonResponse(res: T3HttpResponse): unknown | null {
+  const contentType = (res.headers["content-type"] ?? "").toLowerCase();
+  if (contentType.includes("text/html")) return null;
+  try {
+    return JSON.parse(new TextDecoder().decode(res.body));
+  } catch {
+    return null;
+  }
+}
+
+function isAudioPayloadResponse(res: T3HttpResponse): boolean {
+  if (res.body.byteLength === 0) return false;
+  const contentType = (res.headers["content-type"] ?? "").toLowerCase();
+  if (contentType.includes("text/html") || contentType.includes("application/json")) {
+    return false;
+  }
+  return true;
+}
+
+function pickVoiceForLanguage(voices: readonly string[], language: string): string {
+  if (voices.length === 0) return "";
+  if (language === "ru") {
+    const exact = voices.find((v) => /^(russian|ru(?:[-_]|$))/i.test(v));
+    if (exact) return exact;
+    const partial = voices.find((v) => /russian/i.test(v));
+    if (partial) return partial;
+  }
+  return voices[0]!;
 }
 
 function parseSynthesisCatalog(
@@ -234,10 +264,8 @@ export class T3VoiceClient {
           {},
         );
         if (res.status >= 200 && res.status < 300) {
-          const catalog = parseSynthesisCatalog(
-            provider,
-            JSON.parse(new TextDecoder().decode(res.body)),
-          );
+          const parsed = parseJsonResponse(res);
+          const catalog = parsed ? parseSynthesisCatalog(provider, parsed) : null;
           if (catalog && catalog.models.some((m) => m.installed)) {
             synthesisCatalogs.push(catalog);
             ttsAvailable = true;
@@ -663,7 +691,7 @@ export class T3VoiceClient {
       targets.push({
         provider: catalog.provider,
         model: picked.id,
-        voice: picked.voices[0] ?? "",
+        voice: pickVoiceForLanguage(picked.voices, language),
       });
     }
     if (targets.length === 0) {
@@ -678,7 +706,7 @@ export class T3VoiceClient {
     }
     const language = detectSpeechLanguageHint(text);
     const targets = this.#pickSynthesisTargets(language);
-    let lastError = "T3 synthesis unavailable";
+    let lastError = "T3 host has no TTS model or cloud TTS key configured (Settings → Voice).";
 
     for (const target of targets) {
       const startRes = await this.#transport.request(
@@ -700,11 +728,21 @@ export class T3VoiceClient {
         lastError = `T3 ${target.provider} synthesis unavailable (${startRes.status}): ${detail}`;
         continue;
       }
-      const payload = JSON.parse(new TextDecoder().decode(startRes.body)) as {
-        token?: string;
-        streamId?: string;
+      const parsedStart = parseJsonResponse(startRes);
+      if (typeof parsedStart !== "object" || parsedStart === null) {
+        lastError = `T3 host does not expose ${target.provider} voice synthesis (Settings → Voice).`;
+        continue;
+      }
+      const payload = parsedStart as {
+        token?: unknown;
+        streamId?: unknown;
       };
-      const token = payload.token ?? payload.streamId;
+      const token =
+        typeof payload.token === "string" && payload.token.length > 0
+          ? payload.token
+          : typeof payload.streamId === "string" && payload.streamId.length > 0
+            ? payload.streamId
+            : null;
       if (!token) {
         lastError = `T3 ${target.provider} synthesis did not return stream token`;
         continue;
@@ -714,7 +752,7 @@ export class T3VoiceClient {
         `/api/voice/synthesis/audio?token=${encodeURIComponent(token)}`,
         {},
       );
-      if (audioRes.status < 200 || audioRes.status >= 300) {
+      if (audioRes.status < 200 || audioRes.status >= 300 || !isAudioPayloadResponse(audioRes)) {
         lastError = `T3 ${target.provider} synthesis audio fetch failed (${audioRes.status})`;
         continue;
       }
