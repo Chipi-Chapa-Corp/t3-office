@@ -216,20 +216,9 @@ export interface TunnelRegistrationCallbacks {
 
 export class TunnelHub {
   readonly #callbacks: TunnelRegistrationCallbacks;
-  readonly #socketsByHostId = new Map<string, WebSocket>();
 
   constructor(callbacks: TunnelRegistrationCallbacks) {
     this.#callbacks = callbacks;
-  }
-
-  disconnectHost(hostId: string, code = 4000, reason = "Host removed"): void {
-    const ws = this.#socketsByHostId.get(hostId);
-    if (!ws) return;
-    this.#socketsByHostId.delete(hostId);
-    try {
-      ws.close(code, reason);
-    } catch {
-    }
   }
 
   attachSocket(ws: WebSocket): void {
@@ -249,7 +238,6 @@ export class TunnelHub {
           return;
         }
         registeredHostId = `tunnel-${crypto.randomBytes(4).toString("hex")}`;
-        this.#socketsByHostId.set(registeredHostId, ws);
         const welcome: ServerToTunnelMessage = {
           type: "tunnel_welcome",
           hostId: registeredHostId,
@@ -270,9 +258,6 @@ export class TunnelHub {
     ws.on("close", () => {
       transport.dispose("T3 connector disconnected");
       if (registeredHostId) {
-        if (this.#socketsByHostId.get(registeredHostId) === ws) {
-          this.#socketsByHostId.delete(registeredHostId);
-        }
         this.#callbacks.onTunnelDisconnected(registeredHostId);
       }
     });

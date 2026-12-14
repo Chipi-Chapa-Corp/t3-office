@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, Download, Trash2, X } from "lucide-react";
+import { Check, Trash2, X } from "lucide-react";
 import type { T3HostSummary } from "@t3-office/protocol";
 
 export interface HostModalProps {
@@ -22,12 +22,8 @@ export interface HostModalProps {
   readonly onRemoveHost: (hostId: string) => void;
 }
 
-type Platform = "unix" | "windows";
-
 export function HostModal({
   defaultOwner,
-  selfId,
-  publicOrigin,
   hosts,
   onClose,
   onRegisterPairing,
@@ -35,15 +31,10 @@ export function HostModal({
   onRemoveHost,
 }: HostModalProps) {
   const [pairingInput, setPairingInput] = useState("");
-  const [forceTunnel, setForceTunnel] = useState(false);
   const [showManual, setShowManual] = useState(false);
-  const [platform, setPlatform] = useState<Platform>(() =>
-    /win/i.test(navigator.platform || navigator.userAgent) ? "windows" : "unix",
-  );
   const [name, setName] = useState("");
-  const [baseUrl, setBaseUrl] = useState("http://127.0.0.1:3773");
+  const [baseUrl, setBaseUrl] = useState("https://my-pc.ts.net");
   const [token, setToken] = useState("");
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -55,54 +46,12 @@ export function HostModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
-  const origin = (publicOrigin || window.location.origin).replace(/\/+$/, "");
-  const isRemoteHost = !/(?:localhost|127\.0\.0\.1)/i.test(origin);
   const trimmedPair = pairingInput.trim();
-  const pairingLooksPrivate = (() => {
-    if (!isRemoteHost || !trimmedPair) return false;
-    try {
-      const parsed = new URL(trimmedPair);
-      const targetHost = parsed.searchParams.get("host") || parsed.origin;
-      return /(?:localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(targetHost);
-    } catch {
-      return /(?:localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(trimmedPair);
-    }
-  })();
-  const useTunnel = forceTunnel || pairingLooksPrivate;
-
   const ownerArg = defaultOwner;
-  const ownerIdFlag = selfId ? ` --owner-id="${selfId}"` : "";
-  const pairArg = trimmedPair || "<PASTE_PAIRING_LINK>";
-  const psParams = new URLSearchParams();
-  psParams.set("pair", pairArg);
-  psParams.set("owner", ownerArg);
-  if (selfId) psParams.set("ownerId", selfId);
-  const command =
-    platform === "unix"
-      ? `curl -fsSL ${origin}/api/link.sh | sh -s -- --pair="${pairArg}" --owner="${ownerArg}"${ownerIdFlag}`
-      : `irm "${origin}/api/link.ps1?${psParams.toString()}" | iex`;
-  const isMac = /mac/i.test(navigator.platform || navigator.userAgent);
-  const binaryFileName =
-    platform === "windows"
-      ? "t3-office-link-windows-amd64.exe"
-      : isMac
-        ? "t3-office-link-darwin-arm64"
-        : "t3-office-link-linux-amd64";
-  const binaryDownloadUrl = `${origin}/api/bin/${binaryFileName}`;
-
-  const copyCommand = async () => {
-    try {
-      await navigator.clipboard.writeText(command);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setCopied(false);
-    }
-  };
 
   const submitQuick = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!trimmedPair || useTunnel) return;
+    if (!trimmedPair) return;
     onRegisterPairing({
       pairingInput: trimmedPair,
       name: name.trim() || undefined,
@@ -124,7 +73,6 @@ export function HostModal({
   };
 
   const step1Done = trimmedPair.length > 0;
-  const step2Done = trimmedPair.length > 0 && !useTunnel;
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -155,99 +103,33 @@ export function HostModal({
               </div>
             </div>
 
-            <div className={`connect-step ${step2Done ? "is-done" : step1Done ? "is-active" : ""}`}>
+            <div className={`connect-step ${step1Done ? "is-active" : ""}`}>
               <div className="connect-step-rail">
-                <span className="connect-step-dot">{step2Done ? <Check size={12} /> : "2"}</span>
-                {useTunnel && <span className="connect-step-line" />}
+                <span className="connect-step-dot">2</span>
               </div>
               <div className="connect-step-body">
-                <div className="connect-step-row-head">
-                  <label htmlFor="host-pairing-input" className="connect-step-title">
-                    Paste link
-                  </label>
-                  <button
-                    type="button"
-                    className={`connect-mode-pill ${useTunnel ? "is-on" : ""}`}
-                    onClick={() => setForceTunnel((v) => !v)}
-                  >
-                    {useTunnel ? "Behind NAT" : "Behind NAT?"}
-                  </button>
-                </div>
+                <label htmlFor="host-pairing-input" className="connect-step-title">
+                  Paste public or Tailscale link
+                </label>
                 <div className="connect-input-row">
                   <input
                     id="host-pairing-input"
                     className="input"
                     value={pairingInput}
                     onChange={(e) => setPairingInput(e.target.value)}
-                    placeholder="https://.../pair#token=... or http://127.0.0.1:3773/pair#token=..."
+                    placeholder="https://my-pc.ts.net/pair#token=..."
                     autoFocus
                   />
-                  {!useTunnel && (
-                    <button
-                      type="submit"
-                      className="btn primary"
-                      disabled={!trimmedPair}
-                    >
-                      Connect
-                    </button>
-                  )}
+                  <button
+                    type="submit"
+                    className="btn primary"
+                    disabled={!trimmedPair}
+                  >
+                    Connect
+                  </button>
                 </div>
               </div>
             </div>
-
-            {useTunnel && (
-              <div className="connect-step is-active">
-                <div className="connect-step-rail">
-                  <span className="connect-step-dot">3</span>
-                </div>
-                <div className="connect-step-body">
-                  <div className="connect-step-row-head">
-                    <span className="connect-step-title">Run on your PC</span>
-                    <div className="connect-os-switch">
-                      <button
-                        type="button"
-                        className={platform === "unix" ? "is-active" : ""}
-                        onClick={() => setPlatform("unix")}
-                      >
-                        macOS / Linux
-                      </button>
-                      <button
-                        type="button"
-                        className={platform === "windows" ? "is-active" : ""}
-                        onClick={() => setPlatform("windows")}
-                      >
-                        Windows
-                      </button>
-                    </div>
-                  </div>
-                  <div className="cmd-card">
-                    <div className="cmd-card-head">
-                      <span className="cmd-card-label">Zero dependencies · Ctrl+C to stop</span>
-                      <div className="cmd-card-actions">
-                        <a
-                          className="cmd-copy-btn"
-                          href={binaryDownloadUrl}
-                          download={binaryFileName}
-                          title={`Download ${binaryFileName}`}
-                        >
-                          <Download size={12} />
-                          <span>Binary</span>
-                        </a>
-                        <button
-                          type="button"
-                          className={`cmd-copy-btn ${copied ? "is-copied" : ""}`}
-                          onClick={() => void copyCommand()}
-                        >
-                          {copied ? <Check size={12} /> : <Copy size={12} />}
-                          <span>{copied ? "Copied" : "Copy"}</span>
-                        </button>
-                      </div>
-                    </div>
-                    <div className="code-block">{command}</div>
-                  </div>
-                </div>
-              </div>
-            )}
 
             <div className="connect-alt-row">
               <button

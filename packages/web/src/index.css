@@ -1922,15 +1922,8 @@ textarea {
   color: #e4e6ec;
   font-size: 12px;
   font-weight: 500;
-  text-decoration: none;
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease;
-}
-
-.cmd-card-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .cmd-copy-btn:hover {

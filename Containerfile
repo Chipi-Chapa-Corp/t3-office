@@ -1,15 +1,3 @@
-FROM docker.io/library/golang:1.24-alpine AS link-builder
-WORKDIR /link
-COPY packages/link-go/go.mod packages/link-go/go.sum ./
-RUN go mod download
-COPY packages/link-go/main.go ./
-RUN mkdir -p /out && \
-    CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /out/t3-office-link-linux-amd64 . && \
-    CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o /out/t3-office-link-linux-arm64 . && \
-    CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o /out/t3-office-link-darwin-arm64 . && \
-    CGO_ENABLED=0 GOOS=darwin  GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /out/t3-office-link-darwin-amd64 . && \
-    CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /out/t3-office-link-windows-amd64.exe .
-
 FROM docker.io/library/node:22-alpine AS builder
 WORKDIR /app
 RUN npm install -g pnpm@12.29.0
@@ -28,7 +16,6 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=4100
 ENV T3_OFFICE_STATE_FILE=/data/hosts.json
-ENV T3_OFFICE_BIN_DIR=/app/bin
 COPY --from=builder /app/package.json /app/pnpm-workspace.yaml ./
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/packages/protocol/package.json ./packages/protocol/package.json
@@ -43,7 +30,6 @@ COPY --from=builder /app/packages/server/package.json ./packages/server/package.
 COPY --from=builder /app/packages/server/dist ./packages/server/dist
 COPY --from=builder /app/packages/server/node_modules ./packages/server/node_modules
 COPY --from=builder /app/packages/web/dist ./packages/web/dist
-COPY --from=link-builder /out ./bin
 RUN mkdir -p /data
 EXPOSE 4100
 CMD ["node", "packages/server/dist/index.js"]
