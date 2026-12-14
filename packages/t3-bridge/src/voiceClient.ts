@@ -29,13 +29,84 @@ const SpeechStreamEventSchema = z.discriminatedUnion("type", [
 const CLOUD_PROVIDERS = ["openai", "xai", "openrouter", "elevenlabs"] as const;
 type CloudProvider = (typeof CLOUD_PROVIDERS)[number];
 
+const SYNTHESIS_CLOUD_PROVIDERS = ["elevenlabs", "xai", "openrouter"] as const;
+type SynthesisProvider = "local" | (typeof SYNTHESIS_CLOUD_PROVIDERS)[number];
+
+export interface SpeechCustomWordEntry {
+  readonly term: string;
+  readonly aliases: readonly string[];
+}
+
+export interface TranscribePcm16Options {
+  readonly language?: string;
+  readonly customWords?: readonly SpeechCustomWordEntry[];
+  readonly preferLocalOnly?: boolean;
+}
+
+interface SynthesisModelInfo {
+  readonly id: string;
+  readonly voices: readonly string[];
+  readonly languages: readonly string[];
+  readonly installed: boolean;
+  readonly recommended: boolean;
+}
+
+interface SynthesisProviderCatalog {
+  readonly provider: SynthesisProvider;
+  readonly defaultModel: string;
+  readonly models: readonly SynthesisModelInfo[];
+}
+
 const DEFAULT_SPEECH_OPTIONS = {
   speechLanguage: "auto",
   speechTranslateToEnglish: false,
-  speechCustomWords: [],
+  speechCustomWords: [] as readonly SpeechCustomWordEntry[],
   speechRemoveFillerWords: true,
   speechSilenceFiltering: true,
-} as const;
+};
+
+function detectSpeechLanguageHint(text: string): string {
+  if (/[А-Яа-яЁё]/.test(text)) return "ru";
+  return "auto";
+}
+
+function parseSynthesisCatalog(
+  provider: SynthesisProvider,
+  raw: unknown,
+): SynthesisProviderCatalog | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const rec = raw as Record<string, unknown>;
+  if (!Array.isArray(rec.models)) return null;
+  const models: SynthesisModelInfo[] = [];
+  for (const entry of rec.models) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const item = entry as Record<string, unknown>;
+    if (typeof item.id !== "string" || item.id.length === 0) continue;
+    const voices = Array.isArray(item.voices)
+      ? item.voices.filter((v): v is string => typeof v === "string" && v.length > 0)
+      : [];
+    const languages = Array.isArray(item.languages)
+      ? item.languages.filter((l): l is string => typeof l === "string" && l.length > 0)
+      : [];
+    const install =
+      typeof item.install === "object" && item.install !== null
+        ? (item.install as Record<string, unknown>)
+        : null;
+    const installed = provider !== "local" || install?.state === "installed";
+    models.push({
+      id: item.id,
+      voices,
+      languages,
+      installed,
+      recommended: item.recommended === true,
+    });
+  }
+  return {
+    provider,
+    defaultModel: typeof rec.defaultModel === "string" ? rec.defaultModel : "",
+    models,
+  };
+}
 
 export interface LiveVoiceCallbacks {
   onReady(): void;
@@ -87,8 +158,16 @@ function concatBytes(chunks: readonly Uint8Array[]): Uint8Array {
   return out;
 }
 
-function encodeSpeechPcmRequest(pcm16Chunks: readonly Uint8Array[]): Uint8Array {
-  const metadata = new TextEncoder().encode(JSON.stringify(DEFAULT_SPEECH_OPTIONS));
+function encodeSpeechPcmRequest(
+  pcm16Chunks: readonly Uint8Array[],
+  options?: TranscribePcm16Options,
+): Uint8Array {
+  const speechOptions = {
+    ...DEFAULT_SPEECH_OPTIONS,
+    ...(options?.language ? { speechLanguage: options.language } : {}),
+    ...(options?.customWords ? { speechCustomWords: options.customWords } : {}),
+  };
+  const metadata = new TextEncoder().encode(JSON.stringify(speechOptions));
   const float32Audio = pcm16ToFloat32Bytes(concatBytes(pcm16Chunks));
   const body = new Uint8Array(4 + metadata.byteLength + float32Audio.byteLength);
   new DataView(body.buffer).setUint32(0, metadata.byteLength, true);
@@ -100,6 +179,7 @@ function encodeSpeechPcmRequest(pcm16Chunks: readonly Uint8Array[]): Uint8Array 
 export class T3VoiceClient {
   readonly #transport: T3Transport;
   #authRejected = false;
+  #synthesisCatalogs: SynthesisProviderCatalog[] = [];
   #caps: VoiceCapabilities = {
     speechAvailable: false,
     ttsAvailable: false,
@@ -145,6 +225,29 @@ export class T3VoiceClient {
       localReady = false;
     }
 
+    const synthesisCatalogs: SynthesisProviderCatalog[] = [];
+    const probeSynthesis = async (provider: SynthesisProvider): Promise<void> => {
+      try {
+        const res = await this.#transport.request(
+          "GET",
+          `/api/voice/synthesis/${provider}/models`,
+          {},
+        );
+        if (res.status >= 200 && res.status < 300) {
+          const catalog = parseSynthesisCatalog(
+            provider,
+            JSON.parse(new TextDecoder().decode(res.body)),
+          );
+          if (catalog && catalog.models.some((m) => m.installed)) {
+            synthesisCatalogs.push(catalog);
+            ttsAvailable = true;
+          }
+        }
+      } catch {
+        void 0;
+      }
+    };
+
     try {
       const keysRes = await this.#transport.request("GET", "/api/voice/cloud/keys", {});
       if (keysRes.status === 401 || keysRes.status === 403) {
@@ -155,27 +258,21 @@ export class T3VoiceClient {
         for (const provider of CLOUD_PROVIDERS) {
           if (keys[provider] === true) {
             cloudProviders.push(provider);
-            ttsAvailable = true;
           }
         }
       }
     } catch {
-      ttsAvailable = false;
+      void 0;
     }
 
-    try {
-      const ttsRes = await this.#transport.request(
-        "GET",
-        "/api/voice/synthesis/local/models",
-        {},
-      );
-      if (ttsRes.status >= 200 && ttsRes.status < 300) {
-        ttsAvailable = true;
+    await probeSynthesis("local");
+    for (const provider of SYNTHESIS_CLOUD_PROVIDERS) {
+      if (cloudProviders.includes(provider)) {
+        await probeSynthesis(provider);
       }
-    } catch {
-      ttsAvailable = ttsAvailable || cloudProviders.length > 0;
     }
 
+    this.#synthesisCatalogs = synthesisCatalogs;
     this.#authRejected = authRejected && !localReady && cloudProviders.length === 0;
     this.#caps = {
       speechAvailable: localReady || cloudProviders.length > 0,
@@ -200,22 +297,29 @@ export class T3VoiceClient {
     return TicketResponseSchema.parse(JSON.parse(new TextDecoder().decode(res.body))).ticket;
   }
 
-  async #transcribeBatch(pcm16Chunks: readonly Uint8Array[]): Promise<string> {
+  async #transcribeBatch(
+    pcm16Chunks: readonly Uint8Array[],
+    options?: TranscribePcm16Options,
+  ): Promise<string> {
     if (pcm16Chunks.length === 0) {
       return "";
     }
-    const body = encodeSpeechPcmRequest(pcm16Chunks);
+    const body = encodeSpeechPcmRequest(pcm16Chunks, options);
     const paths: string[] = [];
     if (this.#caps.localReady) {
       paths.push("/api/voice/transcribe");
     }
-    for (const provider of this.#caps.cloudProviders) {
-      const suffix =
-        provider === "openrouter" ? "?model=openai%2Fwhisper-large-v3-turbo" : "";
-      paths.push(`/api/voice/cloud/${provider}/transcribe${suffix}`);
+    if (!options?.preferLocalOnly) {
+      for (const provider of this.#caps.cloudProviders) {
+        const suffix =
+          provider === "openrouter" ? "?model=openai%2Fwhisper-large-v3-turbo" : "";
+        paths.push(`/api/voice/cloud/${provider}/transcribe${suffix}`);
+      }
     }
 
-    let lastError = "No STT model or cloud speech key configured in T3 Code (Settings → Voice).";
+    let lastError = options?.preferLocalOnly
+      ? "Local STT is not ready on this T3 Code host (Settings → Voice)."
+      : "No STT model or cloud speech key configured in T3 Code (Settings → Voice).";
     for (const path of paths) {
       const res = await this.#transport.request(
         "POST",
@@ -236,6 +340,14 @@ export class T3VoiceClient {
       }
     }
     throw new Error(lastError);
+  }
+
+  async transcribePcm16(pcm16: Uint8Array, options?: TranscribePcm16Options): Promise<string> {
+    if (pcm16.byteLength === 0) return "";
+    if (!this.#caps.speechAvailable) {
+      await this.probeCapabilities();
+    }
+    return this.#transcribeBatch([pcm16], options);
   }
 
   async startLiveStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream> {
@@ -267,8 +379,8 @@ export class T3VoiceClient {
         const usable = chunk.byteLength - (chunk.byteLength % 2);
         const view = new DataView(chunk.buffer, chunk.byteOffset, usable);
         for (let i = 0; i < usable; i += 8) {
-          const sample = view.getInt16(i, true);
-          if (sample > 260 || sample < -260) return true;
+          const s = view.getInt16(i, true);
+          if (s > 260 || s < -260) return true;
         }
         return false;
       };
@@ -281,7 +393,7 @@ export class T3VoiceClient {
         const snapshot = recordedPcm16.slice();
         const snapshotBytes = totalBytes;
         hasNewSpeech = false;
-        inFlightPreview = this.#transcribeBatch(snapshot)
+        inFlightPreview = this.#transcribeBatch(snapshot, { preferLocalOnly: true })
           .then((text) => {
             lastPreviewBytes = snapshotBytes;
             const clean = text.trim();
@@ -327,7 +439,7 @@ export class T3VoiceClient {
               return;
             }
             try {
-              const text = await this.#transcribeBatch(recordedPcm16);
+              const text = await this.#transcribeBatch(recordedPcm16, { preferLocalOnly: true });
               if (!aborted) {
                 callbacks.onFinished(text.trim());
               }
@@ -528,43 +640,90 @@ export class T3VoiceClient {
     };
   }
 
+  #pickSynthesisTargets(
+    language: string,
+  ): Array<{ readonly provider: SynthesisProvider; readonly model: string; readonly voice: string }> {
+    const targets: Array<{
+      readonly provider: SynthesisProvider;
+      readonly model: string;
+      readonly voice: string;
+    }> = [];
+    for (const catalog of this.#synthesisCatalogs) {
+      const available = catalog.models.filter((m) => m.installed);
+      if (available.length === 0) continue;
+      const langMatches =
+        language !== "auto"
+          ? available.filter((m) => m.languages.length === 0 || m.languages.includes(language))
+          : available;
+      const pool = langMatches.length > 0 ? langMatches : available;
+      const picked =
+        pool.find((m) => m.id === catalog.defaultModel) ??
+        pool.find((m) => m.recommended) ??
+        pool[0]!;
+      targets.push({
+        provider: catalog.provider,
+        model: picked.id,
+        voice: picked.voices[0] ?? "",
+      });
+    }
+    if (targets.length === 0) {
+      targets.push({ provider: "local", model: "", voice: "" });
+    }
+    return targets;
+  }
+
   async synthesizeSpeechAudio(text: string): Promise<{ mimeType: string; bytes: Uint8Array }> {
-    const startRes = await this.#transport.request(
-      "POST",
-      "/api/voice/synthesis/local/stream",
-      { "Content-Type": "application/json" },
-      new TextEncoder().encode(
-        JSON.stringify({
-          text,
-          model: "",
-          voice: "",
-          speed: 1,
-          language: "auto",
-        }),
-      ),
-    );
-    if (startRes.status < 200 || startRes.status >= 300) {
-      throw new Error(`T3 synthesis unavailable (${startRes.status})`);
+    if (this.#synthesisCatalogs.length === 0) {
+      await this.probeCapabilities();
     }
-    const payload = JSON.parse(new TextDecoder().decode(startRes.body)) as {
-      token?: string;
-      streamId?: string;
-    };
-    const token = payload.token ?? payload.streamId;
-    if (!token) {
-      throw new Error("T3 synthesis did not return stream token");
+    const language = detectSpeechLanguageHint(text);
+    const targets = this.#pickSynthesisTargets(language);
+    let lastError = "T3 synthesis unavailable";
+
+    for (const target of targets) {
+      const startRes = await this.#transport.request(
+        "POST",
+        `/api/voice/synthesis/${target.provider}/stream`,
+        { "Content-Type": "application/json" },
+        new TextEncoder().encode(
+          JSON.stringify({
+            text,
+            model: target.model,
+            voice: target.voice,
+            speed: 1,
+            language,
+          }),
+        ),
+      );
+      if (startRes.status < 200 || startRes.status >= 300) {
+        const detail = new TextDecoder().decode(startRes.body).slice(0, 200);
+        lastError = `T3 ${target.provider} synthesis unavailable (${startRes.status}): ${detail}`;
+        continue;
+      }
+      const payload = JSON.parse(new TextDecoder().decode(startRes.body)) as {
+        token?: string;
+        streamId?: string;
+      };
+      const token = payload.token ?? payload.streamId;
+      if (!token) {
+        lastError = `T3 ${target.provider} synthesis did not return stream token`;
+        continue;
+      }
+      const audioRes = await this.#transport.request(
+        "GET",
+        `/api/voice/synthesis/audio?token=${encodeURIComponent(token)}`,
+        {},
+      );
+      if (audioRes.status < 200 || audioRes.status >= 300) {
+        lastError = `T3 ${target.provider} synthesis audio fetch failed (${audioRes.status})`;
+        continue;
+      }
+      return {
+        mimeType: audioRes.headers["content-type"] ?? "audio/mpeg",
+        bytes: audioRes.body,
+      };
     }
-    const audioRes = await this.#transport.request(
-      "GET",
-      `/api/voice/synthesis/audio?token=${encodeURIComponent(token)}`,
-      {},
-    );
-    if (audioRes.status < 200 || audioRes.status >= 300) {
-      throw new Error(`T3 synthesis audio fetch failed (${audioRes.status})`);
-    }
-    return {
-      mimeType: audioRes.headers["content-type"] ?? "audio/mpeg",
-      bytes: audioRes.body,
-    };
+
+    throw new Error(lastError);
   }
 }

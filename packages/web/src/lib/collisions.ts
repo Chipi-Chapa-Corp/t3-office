@@ -1,4 +1,4 @@
-import type { FurnitureKind, OfficeLayout, PlacedFurniture, Rect } from "@t3-office/protocol";
+import { getVakhterBoothRect, type FurnitureKind, type OfficeLayout, type PlacedFurniture, type Rect } from "@t3-office/protocol";
 
 export const FURNITURE_FOOTPRINTS: Record<FurnitureKind, { readonly w: number; readonly h: number }> = {
   sofa: { w: 68, h: 24 },
@@ -214,6 +214,14 @@ export function buildOfficeColliders(
   boxes.push({ x: d.x, y: d.y - wallT / 2, w: d.w, h: wallT });
   boxes.push({ x: d.x, y: d.y + d.h - wallT / 2, w: d.w, h: wallT });
   boxes.push({ x: d.x + d.w - wallT / 2, y: d.y, w: wallT, h: d.h });
+
+  const vakhterBooth = getVakhterBoothRect(h);
+  boxes.push({
+    x: vakhterBooth.x - 2,
+    y: vakhterBooth.y - 2,
+    w: vakhterBooth.w + 4,
+    h: vakhterBooth.h + 6,
+  });
 
   const roomFacingSouth = new Set<string>();
   for (const room of layout.rooms) {

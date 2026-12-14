@@ -261,6 +261,7 @@ export const T3HostSummarySchema = z.object({
   connected: z.boolean(),
   enabled: z.boolean().default(true),
   speechAvailable: z.boolean(),
+  localSpeechReady: z.boolean().optional(),
   ttsAvailable: z.boolean(),
   projects: z.array(T3ProjectSchema),
   providers: z.array(T3ProviderDescriptorSchema).default([]),

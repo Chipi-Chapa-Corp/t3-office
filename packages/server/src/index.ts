@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import {
   ClientMessageSchema,
+  getVakhterBoothRect,
   type ClientMessage,
   type OfficeLayout,
   type ServerMessage,
@@ -36,10 +37,17 @@ import { OfficeState } from "./officeState.ts";
 import { TunnelHub } from "./tunnelHub.ts";
 import { VoiceRouter } from "./voiceRouter.ts";
 import { createDiscordConfig, exchangeDiscordCode, readDiscordCode } from "./discord/oauth.ts";
+import { VakhterSession } from "./discord/vakhterSession.ts";
+import { DiscordVakhterBot } from "./discord/voiceBot.ts";
 
 export interface OfficeServerOptions {
   readonly discordClientId?: string;
   readonly discordClientSecret?: string;
+  readonly discordBotToken?: string;
+  readonly discordGuildId?: string;
+  readonly vakhterHostId?: string;
+  readonly vakhterAllowedUsers?: readonly string[];
+  readonly vakhterAllowCloudStt?: boolean;
   readonly port: number;
   readonly host?: string;
   readonly roomName?: string;
@@ -127,6 +135,15 @@ function isInDoorwayClearance(layout: OfficeLayout, x: number, y: number): boole
     x <= hallCenterX + 55 &&
     y >= hallBottom - 48 &&
     y <= hallBottom + 40
+  ) {
+    return true;
+  }
+  const booth = getVakhterBoothRect(layout.hallwayRect);
+  if (
+    x >= booth.x - 16 &&
+    x <= booth.x + booth.w + 16 &&
+    y >= booth.y - 12 &&
+    y <= booth.y + booth.h + 24
   ) {
     return true;
   }
@@ -281,6 +298,32 @@ export async function startOfficeServer(
       ownerName: options.initialT3OwnerName ?? "Host",
     });
   }
+
+  const discordBotToken = options.discordBotToken?.trim() || "";
+  const vakhterSession = new VakhterSession({
+    enabled: discordBotToken.length > 0,
+    hosts,
+    preferredHostId: options.vakhterHostId ?? null,
+    allowedUserIds: options.vakhterAllowedUsers,
+    allowCloudStt: options.vakhterAllowCloudStt ?? false,
+    onStatusChange: (state) => {
+      broadcast({ type: "vakhter_state", state });
+    },
+  });
+  const vakhterBot =
+    discordBotToken.length > 0
+      ? new DiscordVakhterBot(
+          {
+            botToken: discordBotToken,
+            clientId: options.discordClientId,
+            guildId: options.discordGuildId,
+            preferredHostId: options.vakhterHostId,
+            allowedUserIds: options.vakhterAllowedUsers,
+            allowCloudStt: options.vakhterAllowCloudStt,
+          },
+          vakhterSession,
+        )
+      : null;
 
   function sendTo(ws: WebSocket, message: ServerMessage): void {
     if (ws.readyState === ws.OPEN) {
@@ -650,6 +693,7 @@ export async function startOfficeServer(
       threads: enrichThreadSummaries(hosts.getVisibleThreads()),
       availableThreads: enrichThreadSummaries(hosts.getAllThreads()),
       furniture: hosts.getFurniture(),
+      vakhter: vakhterSession.getStatus(),
     });
   }
 
@@ -1057,6 +1101,12 @@ export async function startOfficeServer(
       return;
     }
 
+    if (url.pathname === "/api/vakhter/status" && req.method === "GET") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(vakhterSession.getStatus()));
+      return;
+    }
+
     const ttsMatch = /^\/api\/tts\/([^/]+)$/.exec(url.pathname);
     if (ttsMatch && req.method === "GET") {
       const clip = ttsClips.get(ttsMatch[1]!);
@@ -1346,6 +1396,7 @@ export async function startOfficeServer(
         threads: enrichThreadSummaries(hosts.getVisibleThreads()),
         availableThreads: enrichThreadSummaries(hosts.getAllThreads()),
         furniture: hosts.getFurniture(),
+        vakhter: vakhterSession.getStatus(),
       });
       broadcast({ type: "avatar_updated", avatar });
       return;
@@ -2341,6 +2392,13 @@ export async function startOfficeServer(
     });
   });
 
+  if (vakhterBot) {
+    void vakhterBot.start().catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`[t3-office:vakhter] Failed to start Discord bot: ${msg}\n`);
+    });
+  }
+
   return {
     port: boundPort,
     hosts,
@@ -2351,6 +2409,10 @@ export async function startOfficeServer(
         clearInterval(standProbeTimer);
         clearInterval(heartbeatTimer);
         hosts.stopPolling();
+        vakhterSession.dispose();
+        if (vakhterBot) {
+          void vakhterBot.stop().catch(() => undefined);
+        }
         for (const timer of disconnectTimers.values()) {
           clearTimeout(timer);
         }
@@ -2377,10 +2439,19 @@ if (isEntrypoint) {
   const stateFile =
     process.env.T3_OFFICE_STATE_FILE ??
     path.join(os.homedir(), ".config", "t3-office", "hosts.json");
+  const vakhterAllowedUsers = (process.env.VAKHTER_ALLOWED_USERS ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => id.length > 0);
 
   void startOfficeServer({
     port,
     demoMode,
+    discordBotToken: process.env.DISCORD_BOT_TOKEN,
+    discordGuildId: process.env.DISCORD_GUILD_ID,
+    vakhterHostId: process.env.VAKHTER_HOST_ID,
+    vakhterAllowedUsers: vakhterAllowedUsers.length > 0 ? vakhterAllowedUsers : undefined,
+    vakhterAllowCloudStt: process.env.VAKHTER_ALLOW_CLOUD_STT === "1",
     tunnelSecret: process.env.T3_OFFICE_TUNNEL_SECRET,
     initialT3Url,
     initialT3Token,

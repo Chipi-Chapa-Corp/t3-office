@@ -1,0 +1,441 @@
+import { Readable } from "node:stream";
+import {
+  ChannelType,
+  Client,
+  Events,
+  GatewayIntentBits,
+  GuildMember,
+  MessageFlags,
+  REST,
+  Routes,
+  SlashCommandBuilder,
+  type ChatInputCommandInteraction,
+  type VoiceBasedChannel,
+} from "discord.js";
+import {
+  AudioPlayerStatus,
+  EndBehaviorType,
+  NoSubscriberBehavior,
+  StreamType,
+  VoiceConnectionStatus,
+  createAudioPlayer,
+  createAudioResource,
+  entersState,
+  joinVoiceChannel,
+  type AudioPlayer,
+  type VoiceConnection,
+} from "@discordjs/voice";
+import prism from "prism-media";
+import type { DiscordVoiceBridge, DiscordVoiceBridgeConfig } from "./adapter.ts";
+import {
+  downsample48kStereoTo16kMono,
+  generateIntercomChimePcm48kStereo,
+  type IntercomChimeKind,
+} from "./audioPcm.ts";
+import type { VakhterSession } from "./vakhterSession.ts";
+
+const MAX_UTTERANCE_PCM48_BYTES = 48_000 * 4 * 45;
+const SILENCE_END_DURATION_MS = 700;
+const PLAYBACK_TIMEOUT_MS = 90_000;
+
+function concatUint8Arrays(chunks: readonly Uint8Array[]): Uint8Array {
+  let total = 0;
+  for (const c of chunks) {
+    total += c.byteLength;
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
+}
+
+const VAKHTER_COMMAND = new SlashCommandBuilder()
+  .setName("vakhter")
+  .setDescription("Управление голосовым Вахтёром T3 Office")
+  .addSubcommand((sub) =>
+    sub.setName("join").setDescription("Позвать Вахтёра в текущий голосовой канал"),
+  )
+  .addSubcommand((sub) =>
+    sub.setName("leave").setDescription("Отпустить Вахтёра из голосового канала"),
+  )
+  .addSubcommand((sub) =>
+    sub.setName("reset").setDescription("Сбросить чат Вахтёра в T3 Code"),
+  )
+  .addSubcommand((sub) =>
+    sub.setName("status").setDescription("Показать статус Вахтёра и подключённого T3"),
+  );
+
+export class DiscordVakhterBot implements DiscordVoiceBridge {
+  readonly #config: DiscordVoiceBridgeConfig;
+  readonly #session: VakhterSession;
+  readonly #client: Client;
+  readonly #activeSpeakers = new Set<string>();
+  readonly #activeSubscriptions = new Set<string>();
+  #connection: VoiceConnection | null = null;
+  #player: AudioPlayer | null = null;
+  #playbackChain: Promise<void> = Promise.resolve();
+  #started = false;
+
+  constructor(config: DiscordVoiceBridgeConfig, session: VakhterSession) {
+    this.#config = config;
+    this.#session = session;
+    this.#client = new Client({
+      intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
+    });
+  }
+
+  async start(): Promise<void> {
+    if (this.#started) return;
+    this.#started = true;
+
+    this.#client.once(Events.ClientReady, (readyClient) => {
+      process.stdout.write(
+        `[t3-office:vakhter] Discord bot logged in as ${readyClient.user.tag} (DAVE E2EE enabled)\n`,
+      );
+      void this.#registerCommands(readyClient.application.id);
+    });
+
+    this.#client.on(Events.InteractionCreate, (interaction) => {
+      if (!interaction.isChatInputCommand()) return;
+      if (interaction.commandName !== "vakhter") return;
+      void this.#handleSlashCommand(interaction);
+    });
+
+    this.#client.on(Events.VoiceStateUpdate, (_oldState, newState) => {
+      if (!this.#connection) return;
+      const channelId = this.#connection.joinConfig.channelId;
+      if (!channelId) return;
+      const guild = newState.guild;
+      const channel = guild.channels.cache.get(channelId);
+      if (
+        channel &&
+        (channel.type === ChannelType.GuildVoice || channel.type === ChannelType.GuildStageVoice)
+      ) {
+        const humans = channel.members.filter((m) => !m.user.bot).size;
+        if (humans === 0) {
+          this.#leaveChannel();
+        }
+      }
+    });
+
+    await this.#client.login(this.#config.botToken);
+  }
+
+  async stop(): Promise<void> {
+    if (!this.#started) return;
+    this.#started = false;
+    this.#leaveChannel();
+    await this.#client.destroy();
+  }
+
+  async playAudioStream(mp3Bytes: Uint8Array): Promise<void> {
+    await this.#playEncodedAudio(mp3Bytes, "audio/mpeg");
+  }
+
+  isSpeakerActive(discordUserId: string): boolean {
+    return this.#activeSpeakers.has(discordUserId);
+  }
+
+  async #registerCommands(applicationId: string): Promise<void> {
+    const rest = new REST({ version: "10" }).setToken(this.#config.botToken);
+    const body = [VAKHTER_COMMAND.toJSON()];
+    try {
+      if (this.#config.guildId) {
+        await rest.put(
+          Routes.applicationGuildCommands(applicationId, this.#config.guildId),
+          { body },
+        );
+      } else {
+        await rest.put(Routes.applicationCommands(applicationId), { body });
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`[t3-office:vakhter] Failed to register /vakhter command: ${msg}\n`);
+    }
+  }
+
+  async #handleSlashCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+    const sub = interaction.options.getSubcommand();
+    if (sub === "join") {
+      const member = interaction.member;
+      const voiceChannel =
+        member instanceof GuildMember ? member.voice.channel : null;
+      if (!voiceChannel) {
+        await interaction.reply({
+          content: "Сначала зайди в голосовой канал, чтобы позвать Вахтёра.",
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      try {
+        await this.#joinChannel(voiceChannel);
+        await interaction.editReply(
+          `Вахтёр зашёл в **${voiceChannel.name}** (DAVE E2EE). Скажи «вахтёр … отправляйся».`,
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        await interaction.editReply(`Не удалось зайти в канал: ${msg}`);
+      }
+      return;
+    }
+
+    if (sub === "leave") {
+      this.#leaveChannel();
+      await interaction.reply({
+        content: "Вахтёр вышел из голосового канала.",
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    if (sub === "reset") {
+      this.#session.resetThread();
+      await interaction.reply({
+        content: "Чат Вахтёра в T3 сброшен — следующий запрос откроет новый тред.",
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    if (sub === "status") {
+      const st = this.#session.getStatus();
+      const lines = [
+        `Статус: **${st.phase}**`,
+        `Канал: ${st.channelName ?? "не в звонке"}`,
+        `T3 хост: ${st.hostId ?? "не найден"}`,
+        `Тред: ${st.threadId ?? "ещё не создан"}`,
+        ...(st.lastError ? [`Ошибка: ${st.lastError}`] : []),
+      ];
+      await interaction.reply({
+        content: lines.join("\n"),
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+  }
+
+  async #joinChannel(channel: VoiceBasedChannel): Promise<void> {
+    this.#leaveChannel();
+
+    const connection = joinVoiceChannel({
+      channelId: channel.id,
+      guildId: channel.guild.id,
+      adapterCreator: channel.guild.voiceAdapterCreator,
+      selfDeaf: false,
+      selfMute: false,
+      daveEncryption: true,
+    });
+
+    const player = createAudioPlayer({
+      behaviors: { noSubscriber: NoSubscriberBehavior.Pause },
+    });
+    connection.subscribe(player);
+
+    this.#connection = connection;
+    this.#player = player;
+
+    connection.on(VoiceConnectionStatus.Disconnected, async () => {
+      try {
+        await Promise.race([
+          entersState(connection, VoiceConnectionStatus.Signalling, 5_000),
+          entersState(connection, VoiceConnectionStatus.Connecting, 5_000),
+        ]);
+      } catch {
+        if (this.#connection === connection) {
+          this.#leaveChannel();
+        }
+      }
+    });
+
+    connection.on(VoiceConnectionStatus.Destroyed, () => {
+      if (this.#connection === connection) {
+        this.#connection = null;
+        this.#player = null;
+        this.#activeSpeakers.clear();
+        this.#activeSubscriptions.clear();
+        this.#session.detachChannel();
+      }
+    });
+
+    await entersState(connection, VoiceConnectionStatus.Ready, 20_000);
+
+    this.#attachReceiver(connection, channel);
+    this.#session.attachChannel({
+      guildId: channel.guild.id,
+      channelName: channel.name,
+      output: {
+        playEncodedAudio: (bytes, mimeType) => this.#playEncodedAudio(bytes, mimeType),
+        playChime: (kind) => this.#playChime(kind),
+      },
+    });
+  }
+
+  #attachReceiver(connection: VoiceConnection, channel: VoiceBasedChannel): void {
+    const receiver = connection.receiver;
+
+    receiver.speaking.on("start", (userId) => {
+      if (userId === this.#client.user?.id) return;
+      const member = channel.guild.members.cache.get(userId);
+      if (member?.user.bot) return;
+
+      const speakerName =
+        member?.displayName ?? member?.user.username ?? `User-${userId.slice(-4)}`;
+      this.#activeSpeakers.add(userId);
+      this.#session.setSpeakerActive(userId, speakerName, true);
+
+      if (this.#activeSubscriptions.has(userId)) return;
+      this.#activeSubscriptions.add(userId);
+
+      const startedAt = Date.now();
+      const opusStream = receiver.subscribe(userId, {
+        end: {
+          behavior: EndBehaviorType.AfterSilence,
+          duration: SILENCE_END_DURATION_MS,
+        },
+      });
+      const decoder = new prism.opus.Decoder({
+        rate: 48_000,
+        channels: 2,
+        frameSize: 960,
+      });
+
+      const chunks: Uint8Array[] = [];
+      let totalBytes = 0;
+      let finished = false;
+
+      const cleanup = (emit: boolean) => {
+        if (finished) return;
+        finished = true;
+        this.#activeSubscriptions.delete(userId);
+        this.#activeSpeakers.delete(userId);
+        this.#session.setSpeakerActive(userId, speakerName, false);
+        opusStream.destroy();
+        decoder.destroy();
+        if (!emit || totalBytes === 0) return;
+        const pcm16 = downsample48kStereoTo16kMono(concatUint8Arrays(chunks));
+        this.#session.enqueueUtterance({
+          speakerId: userId,
+          speakerName,
+          pcm16,
+          startedAt,
+        });
+      };
+
+      decoder.on("data", (buf: Buffer) => {
+        if (finished) return;
+        const nextBytes = totalBytes + buf.byteLength;
+        if (nextBytes > MAX_UTTERANCE_PCM48_BYTES) {
+          cleanup(true);
+          return;
+        }
+        chunks.push(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength));
+        totalBytes = nextBytes;
+      });
+
+      decoder.on("end", () => cleanup(true));
+      decoder.on("error", () => cleanup(false));
+      opusStream.on("error", () => cleanup(false));
+
+      opusStream.pipe(decoder);
+    });
+
+    receiver.speaking.on("end", (userId) => {
+      if (!this.#activeSpeakers.has(userId)) return;
+      this.#activeSpeakers.delete(userId);
+      const member = channel.guild.members.cache.get(userId);
+      const speakerName =
+        member?.displayName ?? member?.user.username ?? `User-${userId.slice(-4)}`;
+      this.#session.setSpeakerActive(userId, speakerName, false);
+    });
+  }
+
+  #leaveChannel(): void {
+    const conn = this.#connection;
+    const player = this.#player;
+    this.#connection = null;
+    this.#player = null;
+    this.#activeSpeakers.clear();
+    this.#activeSubscriptions.clear();
+    if (player) {
+      player.stop(true);
+    }
+    if (conn) {
+      try {
+        conn.destroy();
+      } catch {
+        void 0;
+      }
+    }
+    this.#session.detachChannel();
+  }
+
+  #enqueuePlayback(task: () => Promise<void>): Promise<void> {
+    const run = this.#playbackChain.then(task, task);
+    this.#playbackChain = run.catch(() => undefined);
+    return run;
+  }
+
+  #playChime(kind: IntercomChimeKind): Promise<void> {
+    return this.#enqueuePlayback(async () => {
+      const player = this.#player;
+      if (!player || !this.#connection) return;
+      const pcm = generateIntercomChimePcm48kStereo(kind);
+      const stream = Readable.from([Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength)]);
+      const resource = createAudioResource(stream, { inputType: StreamType.Raw });
+      await this.#playResource(player, resource);
+    });
+  }
+
+  #playEncodedAudio(bytes: Uint8Array, _mimeType: string): Promise<void> {
+    return this.#enqueuePlayback(async () => {
+      const player = this.#player;
+      if (!player || !this.#connection || bytes.byteLength === 0) return;
+      const stream = Readable.from([Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)]);
+      const resource = createAudioResource(stream, { inputType: StreamType.Arbitrary });
+      await this.#playResource(player, resource);
+    });
+  }
+
+  async #playResource(
+    player: AudioPlayer,
+    resource: ReturnType<typeof createAudioResource>,
+  ): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        player.stop(true);
+        resolve();
+      }, PLAYBACK_TIMEOUT_MS);
+
+      const onIdle = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve();
+      };
+
+      const onError = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      };
+
+      const cleanup = () => {
+        clearTimeout(timer);
+        player.off(AudioPlayerStatus.Idle, onIdle);
+        player.off("error", onError);
+      };
+
+      player.on(AudioPlayerStatus.Idle, onIdle);
+      player.on("error", onError);
+      player.play(resource);
+    });
+  }
+}

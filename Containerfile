@@ -1,4 +1,4 @@
-FROM docker.io/library/node:22-alpine AS builder
+FROM docker.io/library/node:22-slim AS builder
 WORKDIR /app
 RUN npm install -g pnpm@12.29.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
@@ -11,8 +11,9 @@ RUN pnpm install --frozen-lockfile
 COPY packages ./packages
 RUN pnpm -r build
 
-FROM docker.io/library/node:22-alpine AS runner
+FROM docker.io/library/node:22-slim AS runner
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 ENV PORT=4100
 ENV T3_OFFICE_STATE_FILE=/data/hosts.json

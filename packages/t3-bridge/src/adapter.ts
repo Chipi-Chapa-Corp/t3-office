@@ -24,6 +24,7 @@ import type { T3HttpResponse, T3Transport } from "./transport.ts";
 import {
   type ActiveVoiceStream,
   type LiveVoiceCallbacks,
+  type TranscribePcm16Options,
   T3VoiceClient,
 } from "./voiceClient.ts";
 
@@ -56,6 +57,7 @@ export interface T3HostAdapter {
   configureThread(threadId: string, modelSelection: T3ModelSelection): Promise<void>;
   settleThread(threadId: string): Promise<void>;
   startVoiceStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream>;
+  transcribePcm16(pcm16: Uint8Array, options?: TranscribePcm16Options): Promise<string>;
   synthesizeSpeech(text: string): Promise<{ mimeType: string; bytes: Uint8Array }>;
   proxyAsset(assetPath: string, rangeHeader?: string): Promise<T3HttpResponse>;
   resolveAssetUrl(lookup: T3AssetLookup): Promise<string>;
@@ -79,6 +81,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
   #projects: T3Project[] = [];
   #providers: T3ProviderDescriptor[] = [];
   #speechAvailable = false;
+  #localSpeechReady = false;
   #ttsAvailable = false;
 
   constructor(options: {
@@ -109,6 +112,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
       this.#projects = projects;
       this.#providers = providers;
       this.#speechAvailable = voiceCaps.speechAvailable;
+      this.#localSpeechReady = voiceCaps.localReady;
       this.#ttsAvailable = voiceCaps.ttsAvailable;
       const threads = await this.#mcp.listThreads(projects);
       return {
@@ -120,6 +124,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
           connected: true,
           enabled: true,
           speechAvailable: this.#speechAvailable,
+          localSpeechReady: this.#localSpeechReady,
           ttsAvailable: this.#ttsAvailable,
           projects,
           providers,
@@ -139,6 +144,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
           connected: false,
           enabled: true,
           speechAvailable: this.#speechAvailable,
+          localSpeechReady: this.#localSpeechReady,
           ttsAvailable: this.#ttsAvailable,
           projects: this.#projects,
           providers: this.#providers,
@@ -186,6 +192,10 @@ export class LiveT3HostAdapter implements T3HostAdapter {
 
   startVoiceStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream> {
     return this.#voice.startLiveStream(callbacks);
+  }
+
+  transcribePcm16(pcm16: Uint8Array, options?: TranscribePcm16Options): Promise<string> {
+    return this.#voice.transcribePcm16(pcm16, options);
   }
 
   synthesizeSpeech(text: string): Promise<{ mimeType: string; bytes: Uint8Array }> {

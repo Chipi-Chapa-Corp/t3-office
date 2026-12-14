@@ -11,6 +11,7 @@ import {
   getModelPrototypeParts,
   getPbrTextureSet,
 } from "./modelLoader.ts";
+import { type VakhterBoothRig, buildVakhterBooth3D } from "./vakhterBooth3d.ts";
 
 export const WORLD_SCALE = 0.04;
 
@@ -193,6 +194,7 @@ export interface BuiltOfficeWorld {
   readonly agentRigs: AnimatedAgentRig[];
   readonly agentRigByZoneId: ReadonlyMap<string, AnimatedAgentRig>;
   readonly newRoomSpinner: THREE.Group;
+  readonly vakhterBooth: VakhterBoothRig;
   readonly zoneHighlights: Map<string, ZoneHighlightMats>;
   readonly labels: WorldLabelAnchor[];
   readonly roomLightSpecs: RoomLightSpec[];
@@ -2435,6 +2437,9 @@ export function buildOfficeWorld3D(
     z: dz,
   });
 
+  const vakhterBooth = buildVakhterBooth3D(layout.hallwayRect);
+  root.add(vakhterBooth.root);
+
   root.updateMatrixWorld(true);
 
   let currentActiveZoneId: string | null = null;
@@ -2499,6 +2504,7 @@ export function buildOfficeWorld3D(
     agentRigs,
     agentRigByZoneId,
     newRoomSpinner,
+    vakhterBooth,
     zoneHighlights,
     labels,
     roomLightSpecs,
@@ -2636,6 +2642,7 @@ export function buildOfficeWorld3D(
       mats.bollardLampMat.emissiveIntensity = 0.25 + clamped * 1.45;
     },
     dispose() {
+      vakhterBooth.dispose();
       disposeObjectSafe(root);
     },
   };

@@ -359,6 +359,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
         connected: true,
         enabled: true,
         speechAvailable: true,
+        localSpeechReady: true,
         ttsAvailable: false,
         projects: this.#projects,
         providers: this.#providers,
@@ -538,6 +539,11 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       },
       abort() {},
     };
+  }
+
+  async transcribePcm16(pcm16: Uint8Array): Promise<string> {
+    const seconds = (pcm16.byteLength / 32_000).toFixed(1);
+    return `[Demo STT captured ${seconds}s]`;
   }
 
   async synthesizeSpeech(): Promise<{ mimeType: string; bytes: Uint8Array }> {

@@ -1,0 +1,276 @@
+import { describe, expect, it, vi } from "vitest";
+import type { T3HostSummary, T3Message, T3ReadThreadResult, T3ThreadStatus } from "@t3-office/protocol";
+import type { T3HostAdapter } from "@t3-office/t3-bridge";
+import {
+  cleanTextForSpeech,
+  computePcm16Rms,
+  downsample48kStereoTo16kMono,
+  generateIntercomChimePcm48kStereo,
+} from "./audioPcm.ts";
+import { VakhterHotwordAccumulator } from "./hotwords.ts";
+import { VakhterSession } from "./vakhterSession.ts";
+
+function makeLoudPcm16(durationMs: number, sampleRate = 16_000): Uint8Array {
+  const samples = Math.floor((sampleRate * durationMs) / 1000);
+  const out = new Uint8Array(samples * 2);
+  const view = new DataView(out.buffer);
+  for (let i = 0; i < samples; i += 1) {
+    const val = Math.round(Math.sin((2 * Math.PI * 440 * i) / sampleRate) * 12_000);
+    view.setInt16(i * 2, val, true);
+  }
+  return out;
+}
+
+describe("VakhterHotwordAccumulator", () => {
+  it("handles a single-breath Russian command with wake and send words", () => {
+    const acc = new VakhterHotwordAccumulator();
+    const res = acc.ingest({
+      speakerId: "u1",
+      speakerName: "Artem",
+      text: "Вахтёр, посмотри что в чате с wearos, сколько времени осталось? Отправляйся!",
+      timestamp: 1000,
+    });
+    expect(res).toEqual({
+      action: "submit",
+      prompt: "[Artem]: посмотри что в чате с wearos, сколько времени осталось",
+      displayCommand: "посмотри что в чате с wearos, сколько времени осталось",
+    });
+    expect(acc.isListening).toBe(false);
+  });
+
+  it("accumulates multi-speaker utterances until отправляйся", () => {
+    const acc = new VakhterHotwordAccumulator();
+    expect(
+      acc.ingest({
+        speakerId: "u1",
+        speakerName: "Artem",
+        text: "просто болтаем про погоду",
+        timestamp: 100,
+      }),
+    ).toEqual({ action: "ignore" });
+
+    expect(
+      acc.ingest({
+        speakerId: "u1",
+        speakerName: "Artem",
+        text: "короче, вахтер скажи агенту по auth переделать middleware",
+        timestamp: 200,
+      }),
+    ).toEqual({
+      action: "wake",
+      transcript: "скажи агенту по auth переделать middleware",
+    });
+
+    expect(
+      acc.ingest({
+        speakerId: "u2",
+        speakerName: "Vasya",
+        text: "и пусть тесты не трогает",
+        timestamp: 300,
+      }),
+    ).toEqual({
+      action: "append",
+      transcript: "[Artem]: скажи агенту по auth переделать middleware [Vasya]: и пусть тесты не трогает",
+    });
+
+    const submit = acc.ingest({
+      speakerId: "u1",
+      speakerName: "Artem",
+      text: "отправляйся",
+      timestamp: 400,
+    });
+    expect(submit).toEqual({
+      action: "submit",
+      prompt: "[Artem]: скажи агенту по auth переделать middleware\n[Vasya]: и пусть тесты не трогает",
+      displayCommand:
+        "[Artem]: скажи агенту по auth переделать middleware [Vasya]: и пусть тесты не трогает",
+    });
+  });
+
+  it("cancels cleanly on отбой or empty wake+send", () => {
+    const acc = new VakhterHotwordAccumulator();
+    acc.ingest({ speakerId: "u1", speakerName: "Artem", text: "вахтер эээ", timestamp: 1 });
+    expect(
+      acc.ingest({ speakerId: "u1", speakerName: "Artem", text: "отбой", timestamp: 2 }),
+    ).toEqual({ action: "cancel" });
+    expect(acc.isListening).toBe(false);
+
+    expect(
+      acc.ingest({
+        speakerId: "u1",
+        speakerName: "Artem",
+        text: "вахтёр отправляйся",
+        timestamp: 3,
+      }),
+    ).toEqual({ action: "cancel" });
+  });
+});
+
+describe("audioPcm DSP helpers", () => {
+  it("downsamples 48k stereo to 16k mono accurately", () => {
+    const frames = 9;
+    const pcm48 = new Uint8Array(frames * 4);
+    const view = new DataView(pcm48.buffer);
+    for (let i = 0; i < frames; i += 1) {
+      view.setInt16(i * 4, 1000, true);
+      view.setInt16(i * 4 + 2, 3000, true);
+    }
+    const mono16 = downsample48kStereoTo16kMono(pcm48);
+    expect(mono16.byteLength).toBe(3 * 2);
+    const outView = new DataView(mono16.buffer);
+    expect(outView.getInt16(0, true)).toBe(2000);
+    expect(outView.getInt16(2, true)).toBe(2000);
+    expect(outView.getInt16(4, true)).toBe(2000);
+  });
+
+  it("generates audible chimes and cleans markdown for speech", () => {
+    const chime = generateIntercomChimePcm48kStereo("wake");
+    expect(chime.byteLength).toBeGreaterThan(10_000);
+    expect(computePcm16Rms(chime)).toBeGreaterThan(0.01);
+
+    const cleaned = cleanTextForSpeech(
+      "Готово! Я написал агенту **WearOS** (см. `packages/app.ts` и https://example.com).\n```ts\nconst x = 1;\n```\nОсталось около двух минут.",
+    );
+    expect(cleaned).not.toContain("**");
+    expect(cleaned).not.toContain("https://");
+    expect(cleaned).not.toContain("const x = 1");
+    expect(cleaned).toContain("Готово!");
+    expect(cleaned).toContain("Осталось около двух минут.");
+  });
+});
+
+describe("VakhterSession end-to-end orchestration", () => {
+  it("serializes per-speaker STT, launches T3 thread, and speaks synthesized reply", async () => {
+    const transcripts = [
+      "вахтер посмотри что в чате с wearos",
+      "сколько времени осталось отправляйся",
+    ];
+    let sttActive = 0;
+    let maxConcurrentStt = 0;
+    const messages: T3Message[] = [];
+    let threadStatus: T3ThreadStatus = "idle";
+
+    const fakeAdapter = {
+      id: "host-1",
+      name: "Local Sele",
+      ownerName: "Artem",
+      mode: "direct",
+      transcribePcm16: vi.fn(async () => {
+        sttActive += 1;
+        maxConcurrentStt = Math.max(maxConcurrentStt, sttActive);
+        await new Promise((r) => setTimeout(r, 15));
+        sttActive -= 1;
+        return transcripts.shift() ?? "";
+      }),
+      launchThread: vi.fn(async () => {
+        threadStatus = "running";
+        setTimeout(() => {
+          messages.push({
+            id: "a1",
+            role: "assistant",
+            author: "assistant",
+            text: "Агент WearOS уже почти закончил, **осталось минуты две**.",
+            createdAt: new Date().toISOString(),
+            attachments: [],
+            toolName: null,
+            status: "completed",
+          });
+          threadStatus = "idle";
+        }, 25);
+        return "thread-vakhter-1";
+      }),
+      sendMessage: vi.fn(async () => {}),
+      readThread: vi.fn(async (): Promise<T3ReadThreadResult> => ({
+        messages: [...messages],
+        subagents: [],
+        activity: [],
+        browserTabs: [],
+        devices: [],
+        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
+        threadStatus,
+        threadConfig: null,
+      })),
+      synthesizeSpeech: vi.fn(async () => ({
+        mimeType: "audio/mpeg",
+        bytes: new Uint8Array([0x49, 0x44, 0x33]),
+      })),
+    } as unknown as T3HostAdapter;
+
+    const hostSummary: T3HostSummary = {
+      id: "host-1",
+      name: "Local Sele",
+      ownerName: "Artem",
+      mode: "direct",
+      connected: true,
+      enabled: true,
+      speechAvailable: true,
+      localSpeechReady: true,
+      ttsAvailable: true,
+      projects: [],
+      providers: [],
+      threadsCount: 1,
+      lastError: null,
+    };
+
+    const playedAudio: Uint8Array[] = [];
+    const playedChimes: string[] = [];
+    const phases: string[] = [];
+
+    const session = new VakhterSession({
+      enabled: true,
+      hosts: {
+        getHostSummaries: () => [hostSummary],
+        getAdapter: (id) => (id === "host-1" ? fakeAdapter : null),
+      },
+      pollIntervalMs: 15,
+      listenTimeoutMs: 5_000,
+      onStatusChange: (status) => {
+        phases.push(status.phase);
+      },
+    });
+
+    session.attachChannel({
+      guildId: "g1",
+      channelName: "Dev Call",
+      output: {
+        playEncodedAudio: async (bytes) => {
+          playedAudio.push(bytes);
+        },
+        playChime: async (kind) => {
+          playedChimes.push(kind);
+        },
+      },
+    });
+
+    session.enqueueUtterance({
+      speakerId: "u1",
+      speakerName: "Artem",
+      pcm16: makeLoudPcm16(400),
+      startedAt: 100,
+    });
+    session.enqueueUtterance({
+      speakerId: "u2",
+      speakerName: "Vasya",
+      pcm16: makeLoudPcm16(400),
+      startedAt: 150,
+    });
+
+    await vi.waitFor(() => {
+      expect(playedAudio.length).toBe(1);
+    });
+
+    expect(maxConcurrentStt).toBe(1);
+    expect(fakeAdapter.launchThread).toHaveBeenCalledTimes(1);
+    expect(fakeAdapter.synthesizeSpeech).toHaveBeenCalledWith(
+      "Агент WearOS уже почти закончил, осталось минуты две.",
+    );
+    expect(playedChimes).toEqual(["wake", "ack"]);
+    expect(phases).toContain("listening");
+    expect(phases).toContain("thinking");
+    expect(phases).toContain("speaking");
+    expect(session.getStatus().phase).toBe("idle");
+    expect(session.getStatus().threadId).toBe("thread-vakhter-1");
+
+    session.dispose();
+  });
+});

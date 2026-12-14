@@ -11,6 +11,7 @@ import type {
   Rect,
   T3StandSummary,
   T3ThreadSummary,
+  VakhterStatus,
 } from "@t3-office/protocol";
 import {
   type AgentStandHitData,
@@ -153,6 +154,8 @@ export interface OfficeScene3DProps {
   readonly standSummaryByKey?: ReadonlyMap<string, T3StandSummary>;
   readonly focusedStand?: { readonly zoneId: string; readonly kind: AgentStandKind } | null;
   readonly onSelectStand?: (hit: AgentStandHitData) => void;
+  readonly vakhter?: VakhterStatus;
+  readonly onSelectVakhter?: () => void;
 }
 
 interface PlayerMeshRig {
@@ -2745,6 +2748,22 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         return;
       }
 
+      const activeWorldForBooth = worldRef.current;
+      if (activeWorldForBooth && propsRef.current.onSelectVakhter) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNdc, camera);
+        const boothHits = raycaster.intersectObjects(
+          [...activeWorldForBooth.vakhterBooth.hitMeshes],
+          false,
+        );
+        if (boothHits.length > 0) {
+          propsRef.current.onSelectVakhter();
+          return;
+        }
+      }
+
       dragging = true;
       dragMoved = false;
       dragStartWorld = screenToGround(e.clientX, e.clientY);
@@ -3615,6 +3634,23 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         ext?.setWeather(nightFactor, rainFactor, cloudFactor, t);
         const clampedNight = Math.max(0, Math.min(1, nightFactor));
         const warmBoost = Math.max(clampedNight, rainFactor * 0.45);
+        const vakhterState = propsRef.current.vakhter;
+        if (vakhterState) {
+          world.vakhterBooth.update(vakhterState, t, dt);
+          const vLight = world.vakhterBooth.getLightSpec(vakhterState, t);
+          pushLightCandidate(
+            vLight.x,
+            vLight.y,
+            vLight.z,
+            vLight.color,
+            vLight.distance,
+            1.6,
+            vLight.intensity,
+            camX,
+            camZ,
+          );
+        }
+
         const hallInt = warmBoost * warmBoost * 2.4;
         if (hallInt > 0.04) {
           pushLightCandidate(
@@ -4228,6 +4264,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const labelY = 2.02 + seatOffset;
           projectLabel(labelEl, rig.root.position.x, labelY, rig.root.position.z);
         }
+      }
+
+      const vakhterEl = labelLayerRef.current?.querySelector<HTMLDivElement>(".world-tag-vakhter");
+      const currentWorldForVakhter = worldRef.current;
+      if (vakhterEl && currentWorldForVakhter) {
+        const vb = currentWorldForVakhter.vakhterBooth;
+        projectLabel(vakhterEl, vb.worldX, vb.labelY, vb.worldZ);
       }
 
       pulseByFurnitureId.clear();
@@ -4977,9 +5020,52 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
   }, []);
 
+  const vakhterPhaseText = (status: VakhterStatus): string => {
+    switch (status.phase) {
+      case "idle":
+        return "В звонке";
+      case "listening":
+        return "Слушает…";
+      case "thinking":
+        return "Звонит агентам…";
+      case "speaking":
+        return "Говорит…";
+      case "error":
+        return "Ошибка";
+      default:
+        return status.enabled ? "Не в звонке" : "Офлайн";
+    }
+  };
+
+  const vakhterPreview = props.vakhter
+    ? props.vakhter.phase === "listening" && props.vakhter.activeTranscript
+      ? props.vakhter.activeTranscript
+      : props.vakhter.phase === "speaking" && props.vakhter.lastReply
+        ? props.vakhter.lastReply
+        : props.vakhter.phase === "thinking" && props.vakhter.lastCommand
+          ? props.vakhter.lastCommand
+          : null
+    : null;
+
   return (
     <div className="stage-wrap" ref={containerRef}>
-      <div className="world-label-layer" ref={labelLayerRef} />
+      <div className="world-label-layer" ref={labelLayerRef}>
+        {props.vakhter && (
+          <div
+            className={`world-tag world-tag-vakhter is-phase-${props.vakhter.phase}`}
+            onClick={() => props.onSelectVakhter?.()}
+          >
+            <span className="world-tag-dot vakhter-label-dot" />
+            <span className="vakhter-label-title">Вахтёр</span>
+            <span className="vakhter-label-phase">{vakhterPhaseText(props.vakhter)}</span>
+            {vakhterPreview && (
+              <span className="vakhter-label-preview">
+                {vakhterPreview.length > 52 ? `${vakhterPreview.slice(0, 51)}…` : vakhterPreview}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 });

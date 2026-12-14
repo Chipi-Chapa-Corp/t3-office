@@ -110,6 +110,60 @@ export type OfficeLayout = z.infer<typeof OfficeLayoutSchema>;
 export const VoiceSourceKindSchema = z.enum(["browser", "discord"]);
 export type VoiceSourceKind = z.infer<typeof VoiceSourceKindSchema>;
 
+export const VakhterPhaseSchema = z.enum([
+  "offline",
+  "idle",
+  "listening",
+  "thinking",
+  "speaking",
+  "error",
+]);
+export type VakhterPhase = z.infer<typeof VakhterPhaseSchema>;
+
+export const VakhterStatusSchema = z.object({
+  enabled: z.boolean(),
+  connected: z.boolean(),
+  phase: VakhterPhaseSchema,
+  channelName: z.string().nullable(),
+  guildId: z.string().nullable(),
+  hostId: z.string().nullable(),
+  threadId: z.string().nullable(),
+  activeSpeakers: z.array(z.string()),
+  activeTranscript: z.string(),
+  lastCommand: z.string().nullable(),
+  lastReply: z.string().nullable(),
+  lastError: z.string().nullable(),
+  updatedAt: z.number(),
+});
+export type VakhterStatus = z.infer<typeof VakhterStatusSchema>;
+
+export function createDefaultVakhterStatus(enabled = false): VakhterStatus {
+  return {
+    enabled,
+    connected: false,
+    phase: "offline",
+    channelName: null,
+    guildId: null,
+    hostId: null,
+    threadId: null,
+    activeSpeakers: [],
+    activeTranscript: "",
+    lastCommand: null,
+    lastReply: null,
+    lastError: null,
+    updatedAt: Date.now(),
+  };
+}
+
+export function getVakhterBoothRect(hallwayRect: Rect): Rect {
+  return {
+    x: hallwayRect.x + 14,
+    y: hallwayRect.y + 4,
+    w: 56,
+    h: 40,
+  };
+}
+
 export const FurnitureKindSchema = z.enum([
   "sofa",
   "armchair",
@@ -360,6 +414,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     threads: z.array(T3ThreadSummarySchema),
     availableThreads: z.array(T3ThreadSummarySchema),
     furniture: z.array(PlacedFurnitureSchema),
+    vakhter: VakhterStatusSchema.optional(),
   }),
   z.object({
     type: z.literal("state_sync"),
@@ -371,6 +426,11 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     threads: z.array(T3ThreadSummarySchema),
     availableThreads: z.array(T3ThreadSummarySchema),
     furniture: z.array(PlacedFurnitureSchema),
+    vakhter: VakhterStatusSchema.optional(),
+  }),
+  z.object({
+    type: z.literal("vakhter_state"),
+    state: VakhterStatusSchema,
   }),
   z.object({
     type: z.literal("furniture_sync"),

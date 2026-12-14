@@ -102,3 +102,148 @@ describe("T3VoiceClient rolling live preview", () => {
     }
   });
 });
+
+describe("T3VoiceClient synthesis and custom-word STT", () => {
+  it("picks an installed language-matching synthesis model and fetches audio", async () => {
+    const calls: Array<{ method: string; path: string; body?: string }> = [];
+    const transport: T3Transport = {
+      async request(method, path, _headers, body) {
+        calls.push({
+          method,
+          path,
+          body: body ? new TextDecoder().decode(body) : undefined,
+        });
+        if (method === "GET" && path === "/api/voice/status") {
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(JSON.stringify({ supported: true, state: "ready" })),
+          };
+        }
+        if (method === "GET" && path === "/api/voice/cloud/keys") {
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(JSON.stringify({})),
+          };
+        }
+        if (method === "GET" && path === "/api/voice/synthesis/local/models") {
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(
+              JSON.stringify({
+                defaultModel: "kokoro",
+                models: [
+                  {
+                    id: "kokoro",
+                    voices: ["af_heart"],
+                    languages: ["en"],
+                    install: { state: "installed" },
+                    recommended: true,
+                  },
+                  {
+                    id: "qwen3-tts",
+                    voices: ["ru_default"],
+                    languages: ["ru", "en"],
+                    install: { state: "installed" },
+                    recommended: false,
+                  },
+                ],
+              }),
+            ),
+          };
+        }
+        if (method === "POST" && path === "/api/voice/synthesis/local/stream") {
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(JSON.stringify({ token: "tok-123" })),
+          };
+        }
+        if (method === "GET" && path === "/api/voice/synthesis/audio?token=tok-123") {
+          return {
+            status: 200,
+            headers: { "content-type": "audio/mpeg" },
+            body: new Uint8Array([0x49, 0x44, 0x33]),
+          };
+        }
+        return { status: 404, headers: { "content-type": "text/plain" }, body: new Uint8Array() };
+      },
+      async openWebSocket(): Promise<T3SocketHandle> {
+        throw new Error("not used");
+      },
+    };
+
+    const client = new T3VoiceClient(transport);
+    const caps = await client.probeCapabilities();
+    expect(caps.ttsAvailable).toBe(true);
+    expect(caps.localReady).toBe(true);
+
+    const audio = await client.synthesizeSpeechAudio("Привет, готово!");
+    expect(audio.mimeType).toBe("audio/mpeg");
+    expect(audio.bytes).toEqual(new Uint8Array([0x49, 0x44, 0x33]));
+
+    const streamCall = calls.find((c) => c.path === "/api/voice/synthesis/local/stream");
+    expect(streamCall?.body).toBeDefined();
+    const parsed = JSON.parse(streamCall!.body!) as {
+      model: string;
+      voice: string;
+      language: string;
+    };
+    expect(parsed.model).toBe("qwen3-tts");
+    expect(parsed.voice).toBe("ru_default");
+    expect(parsed.language).toBe("ru");
+  });
+
+  it("encodes speechCustomWords and respects preferLocalOnly in transcribePcm16", async () => {
+    const receivedHeaders: Array<{
+      speechCustomWords?: Array<{ term: string; aliases: string[] }>;
+    }> = [];
+    const transport: T3Transport = {
+      async request(method, path, _headers, body) {
+        if (method === "GET" && path === "/api/voice/status") {
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(JSON.stringify({ supported: true, state: "ready" })),
+          };
+        }
+        if (method === "GET" && path === "/api/voice/cloud/keys") {
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(JSON.stringify({ openai: true })),
+          };
+        }
+        if (method === "POST" && path === "/api/voice/transcribe" && body) {
+          const metaLen = new DataView(body.buffer, body.byteOffset, 4).getUint32(0, true);
+          receivedHeaders.push(
+            JSON.parse(new TextDecoder().decode(body.subarray(4, 4 + metaLen))) as {
+              speechCustomWords?: Array<{ term: string; aliases: string[] }>;
+            },
+          );
+          return {
+            status: 200,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(JSON.stringify({ text: "вахтёр проверь" })),
+          };
+        }
+        return { status: 404, headers: { "content-type": "text/plain" }, body: new Uint8Array() };
+      },
+      async openWebSocket(): Promise<T3SocketHandle> {
+        throw new Error("not used");
+      },
+    };
+
+    const client = new T3VoiceClient(transport);
+    const text = await client.transcribePcm16(makeSpeechPcm16(800), {
+      preferLocalOnly: true,
+      customWords: [{ term: "вахтёр", aliases: ["вахтер"] }],
+    });
+    expect(text).toBe("вахтёр проверь");
+    expect(receivedHeaders[0]?.speechCustomWords).toEqual([
+      { term: "вахтёр", aliases: ["вахтер"] },
+    ]);
+  });
+});

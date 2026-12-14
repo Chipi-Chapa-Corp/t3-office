@@ -20,6 +20,7 @@ import {
 import {
   colorForUser,
   computeStandKinds,
+  createDefaultVakhterStatus,
   type AgentStandKind,
   type Facing,
   type FurnitureKind,
@@ -43,6 +44,7 @@ import {
   type T3ThreadStatus,
   type T3ThreadSummary,
   type UploadAttachmentInput,
+  type VakhterStatus,
 } from "@t3-office/protocol";
 import { AgentPanel } from "./components/AgentPanel.tsx";
 import { AgentStandBoard } from "./components/AgentStandBoard.tsx";
@@ -257,6 +259,8 @@ export function App() {
   const [threads, setThreads] = useState<T3ThreadSummary[]>([]);
   const [availableThreads, setAvailableThreads] = useState<T3ThreadSummary[]>([]);
   const [furniture, setFurniture] = useState<PlacedFurniture[]>([]);
+  const [vakhter, setVakhter] = useState<VakhterStatus>(() => createDefaultVakhterStatus(false));
+  const [showVakhterCard, setShowVakhterCard] = useState(false);
   const [messagesByKey, setMessagesByKey] = useState<Record<string, T3Message[]>>({});
   const [activityByKey, setActivityByKey] = useState<Record<string, T3ActivityItem[]>>({});
   const [browserTabsByKey, setBrowserTabsByKey] = useState<Record<string, T3BrowserTab[]>>({});
@@ -564,6 +568,9 @@ export function App() {
           setThreads(msg.threads);
           setAvailableThreads(msg.availableThreads);
           setFurniture(msg.furniture);
+          if (msg.vakhter) {
+            setVakhter(msg.vakhter);
+          }
           setJoined(true);
           return;
         }
@@ -611,6 +618,13 @@ export function App() {
             furnitureDigestRef.current = nextFurnDigest;
             setFurniture(msg.furniture);
           }
+          if (msg.vakhter) {
+            setVakhter(msg.vakhter);
+          }
+          return;
+        }
+        if (msg.type === "vakhter_state") {
+          setVakhter(msg.state);
           return;
         }
         if (msg.type === "furniture_sync") {
@@ -1724,7 +1738,86 @@ export function App() {
             standSummaryByKey={standSummaryByKey}
             focusedStand={focusedStand}
             onSelectStand={handleSelectStand}
+            vakhter={vakhter}
+            onSelectVakhter={() => {
+              setShowVakhterCard((prev) => !prev);
+              if (vakhter.hostId && vakhter.threadId) {
+                clientRef.current?.send({
+                  type: "request_thread_messages",
+                  hostId: vakhter.hostId,
+                  threadId: vakhter.threadId,
+                });
+              }
+            }}
           />
+
+          {showVakhterCard && (
+            <div className="vakhter-popover">
+              <div className="vakhter-popover-head">
+                <div className="vakhter-popover-title">
+                  <span className={`vakhter-status-dot is-phase-${vakhter.phase}`} />
+                  <strong>Будка Вахтёра</strong>
+                  <span className="vakhter-popover-badge">
+                    {vakhter.connected
+                      ? vakhter.channelName ?? "В звонке"
+                      : vakhter.enabled
+                        ? "Ждёт /vakhter join"
+                        : "Бот не настроен"}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setShowVakhterCard(false)}
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="vakhter-popover-body">
+                <div className="vakhter-hint">
+                  Скажи в войсе: <code>«вахтёр … отправляйся»</code> (отмена: <code>«отбой»</code>)
+                </div>
+                {vakhter.activeSpeakers.length > 0 && (
+                  <div className="vakhter-row">
+                    <span>В эфире:</span>
+                    <strong>{vakhter.activeSpeakers.join(", ")}</strong>
+                  </div>
+                )}
+                {vakhter.activeTranscript && (
+                  <div className="vakhter-quote is-live">{vakhter.activeTranscript}</div>
+                )}
+                {vakhter.lastCommand && (
+                  <div className="vakhter-row">
+                    <span>Последний запрос:</span>
+                    <span>{vakhter.lastCommand}</span>
+                  </div>
+                )}
+                {vakhter.lastReply && (
+                  <div className="vakhter-quote">{vakhter.lastReply}</div>
+                )}
+                {vakhter.lastError && (
+                  <div className="vakhter-error">{vakhter.lastError}</div>
+                )}
+                {vakhter.hostId && vakhter.threadId && (
+                  <button
+                    type="button"
+                    className="vakhter-open-btn"
+                    onClick={() => {
+                      if (!vakhter.hostId || !vakhter.threadId) return;
+                      clientRef.current?.send({
+                        type: "pin_thread",
+                        hostId: vakhter.hostId,
+                        threadId: vakhter.threadId,
+                      });
+                      setShowVakhterCard(false);
+                    }}
+                  >
+                    Открыть комнату чата Вахтёра
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="floating-hud">
             <button
