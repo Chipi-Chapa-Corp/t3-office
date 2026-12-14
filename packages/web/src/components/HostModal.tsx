@@ -1,10 +1,12 @@
-import { useState } from "react";
-import { Check, Copy, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, Copy, Trash2, X } from "lucide-react";
+import type { T3HostSummary } from "@t3-office/protocol";
 
 export interface HostModalProps {
   readonly defaultOwner: string;
   readonly selfId: string | null;
   readonly publicOrigin: string | null;
+  readonly hosts: readonly T3HostSummary[];
   readonly onClose: () => void;
   readonly onRegisterPairing: (payload: {
     pairingInput: string;
@@ -17,26 +19,42 @@ export interface HostModalProps {
     token: string;
     ownerName: string;
   }) => void;
+  readonly onRemoveHost: (hostId: string) => void;
 }
+
+type HostTab = "quick" | "connector" | "direct";
+type CopiedPlatform = "unix" | "windows" | null;
 
 export function HostModal({
   defaultOwner,
   selfId,
   publicOrigin,
+  hosts,
   onClose,
   onRegisterPairing,
   onRegisterDirect,
+  onRemoveHost,
 }: HostModalProps) {
-  const [tab, setTab] = useState<"quick" | "connector" | "direct">("quick");
+  const [tab, setTab] = useState<HostTab>("quick");
   const [pairingInput, setPairingInput] = useState("");
   const [name, setName] = useState("");
   const [baseUrl, setBaseUrl] = useState("http://127.0.0.1:3773");
   const [token, setToken] = useState("");
   const [ownerName, setOwnerName] = useState(defaultOwner);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<CopiedPlatform>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   const origin = (publicOrigin || window.location.origin).replace(/\/+$/, "");
-  const wsOrigin = origin.replace(/^http/i, "ws");
+  const wsUrl = origin.replace(/^http/i, "ws");
   const isRemoteHost = !/(?:localhost|127\.0\.0\.1)/i.test(origin);
   const pairingLooksPrivate =
     isRemoteHost &&
@@ -44,16 +62,19 @@ export function HostModal({
 
   const ownerArg = ownerName.trim() || defaultOwner;
   const ownerIdFlag = selfId ? ` --owner-id="${selfId}"` : "";
-  const pairPlaceholder = pairingInput.trim() || "<PASTE_T3_PAIRING_LINK>";
-  const oneLineCmd = `curl -fsSL ${origin}/api/connector.mjs -o /tmp/t3-link.mjs && node /tmp/t3-link.mjs --server=${wsOrigin} --pair="${pairPlaceholder}" --owner="${ownerArg}"${ownerIdFlag}`;
+  const pairOrPlaceholder = pairingInput.trim() || "<PASTE_PAIRING_LINK>";
+  const unixCommand = `curl -fsSL ${origin}/api/connector.mjs | node - --server=${wsUrl} --pair="${pairOrPlaceholder}" --owner="${ownerArg}"${ownerIdFlag}`;
+  const windowsCommand = `irm ${origin}/api/connector.mjs | node - --server=${wsUrl} --pair="${pairOrPlaceholder}" --owner="${ownerArg}"${ownerIdFlag}`;
 
-  const copyCommand = async () => {
+  const copyCommand = async (platform: Exclude<CopiedPlatform, null>, command: string) => {
     try {
-      await navigator.clipboard.writeText(oneLineCmd);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      await navigator.clipboard.writeText(command);
+      setCopied(platform);
+      window.setTimeout(() => {
+        setCopied((curr) => (curr === platform ? null : curr));
+      }, 1800);
     } catch {
-      setCopied(false);
+      setCopied(null);
     }
   };
 
@@ -83,45 +104,48 @@ export function HostModal({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h3 style={{ margin: 0, fontSize: 18 }}>Connect T3 Code</h3>
-          <button className="btn" onClick={onClose}>
-            <X size={15} />
+        <div className="modal-head">
+          <h3 className="modal-title">Connect T3 Code</h3>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+            <X size={16} />
           </button>
         </div>
 
         <div className="tabs">
           <button
+            type="button"
             className={`tab ${tab === "quick" ? "active" : ""}`}
             onClick={() => setTab("quick")}
           >
-            Pairing Link
+            Quick Link
           </button>
           <button
+            type="button"
             className={`tab ${tab === "connector" ? "active" : ""}`}
             onClick={() => setTab("connector")}
           >
-            Behind NAT (1-Command)
+            Home PC (Behind NAT)
           </button>
           <button
-            className={`tab ${tab === "direct" ? "active" : ""}`}
+            type="button"
+            className={`tab is-secondary ${tab === "direct" ? "active" : ""}`}
             onClick={() => setTab("direct")}
           >
-            Manual URL
+            Direct
           </button>
         </div>
 
         {tab === "quick" ? (
-          <form onSubmit={submitQuick} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ fontSize: 14, color: "var(--text-muted)", lineHeight: 1.5 }}>
+          <form onSubmit={submitQuick} className="modal-form">
+            <p className="modal-subtitle">
               In T3 Code open <strong>Settings → Sharing &amp; access → Pair another device</strong>{" "}
-              and paste the link below. Works directly with public <code>https://*.ts.net</code>{" "}
-              links; for local <code>127.0.0.1</code> or <code>192.168.x.x</code> on another
-              network, use <strong>Behind NAT (1-Command)</strong>.
-            </div>
+              and paste the link below. Works instantly when T3 is reachable directly, on the same
+              LAN, or over Tailscale — zero downloads.
+            </p>
             <div className="field">
-              <label>T3 Pairing Link</label>
+              <label htmlFor="host-pairing-input">T3 Pairing Link</label>
               <input
+                id="host-pairing-input"
                 className="input"
                 value={pairingInput}
                 onChange={(e) => setPairingInput(e.target.value)}
@@ -131,85 +155,96 @@ export function HostModal({
               />
             </div>
             {pairingLooksPrivate && (
-              <div
-                style={{
-                  fontSize: 13,
-                  color: "#fde68a",
-                  background: "rgba(251, 191, 36, 0.1)",
-                  border: "1px solid rgba(251, 191, 36, 0.28)",
-                  borderRadius: 10,
-                  padding: "9px 12px",
-                  lineHeight: 1.45,
-                }}
-              >
-                That looks like a private LAN / localhost address. If your PC isn&apos;t on the
-                same LAN as this server, switch to{" "}
+              <div className="modal-callout">
+                That address looks private to your local machine or LAN. Switch to{" "}
                 <button
                   type="button"
+                  className="modal-callout-link"
                   onClick={() => setTab("connector")}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    color: "#38bdf8",
-                    textDecoration: "underline",
-                    cursor: "pointer",
-                    padding: 0,
-                    fontSize: "inherit",
-                  }}
                 >
-                  Behind NAT (1-Command)
+                  Home PC (Behind NAT)
                 </button>{" "}
-                — your pairing link is already filled in there.
+                — your pairing link is already pre-filled there.
               </div>
             )}
             <div className="field">
-              <label>Label (optional — auto-detected from T3)</label>
+              <label htmlFor="host-label-quick">Label (optional)</label>
               <input
+                id="host-label-quick"
                 className="input"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={`${defaultOwner}'s T3`}
               />
             </div>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+            <div className="modal-footer">
               <button type="button" className="btn" onClick={onClose}>
                 Cancel
               </button>
               <button type="submit" className="btn primary">
-                Connect in 1 Click
+                Connect
               </button>
             </div>
           </form>
         ) : tab === "connector" ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10, fontSize: 14 }}>
-            <div style={{ color: "var(--text-muted)", lineHeight: 1.5 }}>
-              Works behind any NAT / firewall with zero repo checkout (requires Node 22+). Paste
-              your T3 pairing link below and run the 1-line command on your computer:
-            </div>
+          <div className="modal-form">
+            <p className="modal-subtitle">
+              Paste your T3 Pairing Link (optional) to pre-fill the command, then run it on your home
+              PC to bridge your local T3 through any NAT or firewall.
+            </p>
             <div className="field">
-              <label>Your T3 Pairing Link</label>
+              <label htmlFor="host-pairing-nat">T3 Pairing Link (optional)</label>
               <input
+                id="host-pairing-nat"
                 className="input"
                 value={pairingInput}
                 onChange={(e) => setPairingInput(e.target.value)}
                 placeholder="http://127.0.0.1:3773/pair#token=..."
+                autoFocus
               />
             </div>
-            <div className="code-block" style={{ wordBreak: "break-all", fontSize: 13 }}>
-              {oneLineCmd}
+
+            <div className="cmd-card">
+              <div className="cmd-card-head">
+                <span className="cmd-card-label">macOS / Linux</span>
+                <button
+                  type="button"
+                  className={`cmd-copy-btn ${copied === "unix" ? "is-copied" : ""}`}
+                  onClick={() => void copyCommand("unix", unixCommand)}
+                >
+                  {copied === "unix" ? <Check size={12} /> : <Copy size={12} />}
+                  <span>{copied === "unix" ? "Copied" : "Copy"}</span>
+                </button>
+              </div>
+              <div className="code-block">{unixCommand}</div>
             </div>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              <button type="button" className="btn primary" onClick={() => void copyCommand()}>
-                {copied ? <Check size={14} /> : <Copy size={14} />}
-                {copied ? "Copied!" : "Copy 1-Line Command"}
-              </button>
+
+            <div className="cmd-card">
+              <div className="cmd-card-head">
+                <span className="cmd-card-label">Windows PowerShell</span>
+                <button
+                  type="button"
+                  className={`cmd-copy-btn ${copied === "windows" ? "is-copied" : ""}`}
+                  onClick={() => void copyCommand("windows", windowsCommand)}
+                >
+                  {copied === "windows" ? <Check size={12} /> : <Copy size={12} />}
+                  <span>{copied === "windows" ? "Copied" : "Copy"}</span>
+                </button>
+              </div>
+              <div className="code-block">{windowsCommand}</div>
+            </div>
+
+            <div className="cmd-footnote">
+              Requires Node.js 22+. Nothing to install — streams directly and bridges your local T3
+              securely.
             </div>
           </div>
         ) : (
-          <form onSubmit={submitDirect} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <form onSubmit={submitDirect} className="modal-form">
             <div className="field">
-              <label>Host Label</label>
+              <label htmlFor="host-direct-name">Host Label</label>
               <input
+                id="host-direct-name"
                 className="input"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -217,16 +252,18 @@ export function HostModal({
               />
             </div>
             <div className="field">
-              <label>Owner Name</label>
+              <label htmlFor="host-direct-owner">Owner Name</label>
               <input
+                id="host-direct-owner"
                 className="input"
                 value={ownerName}
                 onChange={(e) => setOwnerName(e.target.value)}
               />
             </div>
             <div className="field">
-              <label>T3 Code Base URL</label>
+              <label htmlFor="host-direct-url">T3 Code Base URL</label>
               <input
+                id="host-direct-url"
                 className="input"
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
@@ -234,8 +271,9 @@ export function HostModal({
               />
             </div>
             <div className="field">
-              <label>Bearer Token</label>
+              <label htmlFor="host-direct-token">Bearer Token</label>
               <input
+                id="host-direct-token"
                 className="input"
                 type="password"
                 value={token}
@@ -244,7 +282,7 @@ export function HostModal({
                 required
               />
             </div>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+            <div className="modal-footer">
               <button type="button" className="btn" onClick={onClose}>
                 Cancel
               </button>
@@ -253,6 +291,41 @@ export function HostModal({
               </button>
             </div>
           </form>
+        )}
+
+        {hosts.length > 0 && (
+          <div className="hosts-section">
+            <div className="hosts-section-title">Connected Hosts ({hosts.length})</div>
+            <div className="hosts-list">
+              {hosts.map((host) => {
+                const online = host.enabled && host.connected;
+                return (
+                  <div key={host.id} className="host-item">
+                    <div className="host-item-main">
+                      <span className={`hud-status-dot ${online ? "is-online" : ""}`} />
+                      <div className="host-item-info">
+                        <div className="host-item-name">{host.name}</div>
+                        <div className="host-item-meta">
+                          {host.ownerName} · {host.mode} · {host.threadsCount}{" "}
+                          {host.threadsCount === 1 ? "thread" : "threads"}
+                          {!host.enabled ? " · paused" : !host.connected ? " · offline" : ""}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="host-remove-btn"
+                      onClick={() => onRemoveHost(host.id)}
+                      title={`Remove ${host.name}`}
+                      aria-label={`Remove ${host.name}`}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         )}
       </div>
     </div>

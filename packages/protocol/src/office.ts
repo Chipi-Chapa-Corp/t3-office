@@ -120,6 +120,12 @@ export const FurnitureKindSchema = z.enum([
   "neon_sign",
   "jukebox",
   "whiteboard",
+  "ping_pong",
+  "aquarium",
+  "fireplace",
+  "chess_table",
+  "vending_machine",
+  "synth_station",
 ]);
 export type FurnitureKind = z.infer<typeof FurnitureKindSchema>;
 

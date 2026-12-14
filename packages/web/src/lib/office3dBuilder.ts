@@ -70,6 +70,7 @@ export interface WorldLabelAnchor {
   readonly id: string;
   readonly kind: "room" | "status" | "subagent" | "portal";
   readonly text: string;
+  readonly locked?: boolean;
   readonly statusClass?: string;
   readonly color?: string;
   readonly x: number;
@@ -133,6 +134,7 @@ export interface BuiltOfficeWorld {
   readonly zoneHighlights: Map<string, ZoneHighlightMats>;
   readonly labels: WorldLabelAnchor[];
   readonly roomLights: Map<string, { readonly light: THREE.PointLight; offline: boolean }>;
+  setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
   setNightFactor(night: number): void;
   dispose(): void;
 }
@@ -909,7 +911,8 @@ export function buildOfficeWorld3D(
     labels.push({
       id: `room:${room.id}`,
       kind: "room",
-      text: room.unlocked ? doorTitle : `🔒 ${doorTitle}`,
+      text: doorTitle,
+      locked: !room.unlocked,
       color: room.ownerColor,
       x: toWorldX(room.doorRect.x + room.doorRect.w / 2),
       y: 2.38,
@@ -926,7 +929,7 @@ export function buildOfficeWorld3D(
   const wallCapInst = buildInstancedBoxes(
     capSpecs,
     new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.42 }),
-    false,
+    true,
     true,
   );
   const wallGlassInst = buildInstancedBoxes(
@@ -1091,13 +1094,25 @@ export function buildOfficeWorld3D(
     zoneHighlights,
     labels,
     roomLights,
+    setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void {
+      const clamped = Math.max(0, Math.min(1, night));
+      const warmBoost = Math.max(clamped, rain * 0.48);
+      exterior.setWeather(clamped, rain, cloudCover, timeSec);
+      ledTrimMat.emissiveIntensity = 0.32 + warmBoost * 3.1;
+      doorLightMat.emissiveIntensity = 0.55 + warmBoost * 3.6;
+      hallLight.intensity = warmBoost * warmBoost * 3.6;
+      const roomInt = warmBoost * warmBoost * 5.2;
+      for (const entry of roomLights.values()) {
+        entry.light.intensity = entry.offline ? 0 : roomInt;
+      }
+    },
     setNightFactor(night: number): void {
       const clamped = Math.max(0, Math.min(1, night));
-      exterior.setNightFactor(clamped);
-      ledTrimMat.emissiveIntensity = 0.35 + clamped * 2.9;
-      doorLightMat.emissiveIntensity = 0.55 + clamped * 3.4;
-      hallLight.intensity = clamped * clamped * 3.2;
-      const roomInt = clamped * clamped * 4.4;
+      exterior.setWeather(clamped, 0, 0.35, 0);
+      ledTrimMat.emissiveIntensity = 0.32 + clamped * 3.1;
+      doorLightMat.emissiveIntensity = 0.55 + clamped * 3.6;
+      hallLight.intensity = clamped * clamped * 3.6;
+      const roomInt = clamped * clamped * 5.2;
       for (const entry of roomLights.values()) {
         entry.light.intensity = entry.offline ? 0 : roomInt;
       }

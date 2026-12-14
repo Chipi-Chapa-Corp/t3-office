@@ -1066,7 +1066,8 @@ export async function startOfficeServer(
         item.kind === "floor_lamp" ||
         item.kind === "table_lamp" ||
         item.kind === "neon_sign" ||
-        item.kind === "jukebox"
+        item.kind === "jukebox" ||
+        item.kind === "fireplace"
       ) {
         const toggled = hosts.toggleFurnitureLit(item.id);
         if (!toggled) return;
@@ -1084,9 +1085,13 @@ export async function startOfficeServer(
               ? lit
                 ? "Vinyl spinning"
                 : "Vinyl paused"
-              : lit
-                ? "Light ON"
-                : "Light OFF",
+              : item.kind === "fireplace"
+                ? lit
+                  ? "Fireplace lit"
+                  : "Embers out"
+                : lit
+                  ? "Light ON"
+                  : "Light OFF",
           lit,
           timestamp: now,
         });
@@ -1140,6 +1145,11 @@ export async function startOfficeServer(
         plant: ["Rustled leaves", "Watered ficus"],
         arcade: ["NEW HIGH SCORE!", "1UP combo!", "Boss cleared!"],
         whiteboard: ["Sketched architecture", "Updated roadmap", "Drew state graph"],
+        ping_pong: ["11–9 match point!", "Topspin rally!", "Net cord winner!"],
+        aquarium: ["Fed reef fish", "Bubbles & coral glow", "Fish swarm!"],
+        chess_table: ["Nf3", "Bb5+", "O-O", "Qh5#", "Rxe5!"],
+        vending_machine: ["Yuzu Soda", "Iced Matcha", "Nitro Cold Brew", "Sparkling Mate"],
+        synth_station: ["Fmaj9 Arp", "Analog Pad", "Lofi Chord", "Poly Drift"],
       };
       const pool = labelByKind[item.kind] ?? ["Interacted"];
       const label = pool[Math.floor(Math.random() * pool.length)]!;

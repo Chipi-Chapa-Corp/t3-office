@@ -2,11 +2,16 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 import {
   Armchair,
   Check,
-  FolderPlus,
+  ChevronRight,
+  CloudRain,
   Home,
-  Power,
+  Layers,
+  Moon,
+  Plug,
   Search,
   Sparkles,
+  Sun,
+  Sunset,
   Trash2,
   Volume2,
   VolumeX,
@@ -36,7 +41,11 @@ import {
   type SmokePuffEvent,
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
-import { FURNITURE_CATALOG, getFurnitureThumbnailsAsync } from "./lib/furniture3d.ts";
+import {
+  FURNITURE_CATALOG,
+  getFurnitureThumbnailsAsync,
+  type FurnitureCategory,
+} from "./lib/furniture3d.ts";
 import { BrowserIdentityProvider } from "./lib/identity.ts";
 import { withBasePath } from "./lib/appUrl.ts";
 import { getDiscordActivity } from "./lib/discordActivity.ts";
@@ -44,6 +53,27 @@ import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture
 import { preloadOfficeModels } from "./lib/modelLoader.ts";
 import { RoomClient } from "./lib/roomClient.ts";
 import { OfficeSoundEngine } from "./lib/soundEngine.ts";
+
+type AtmosphereMode = "auto" | "day" | "rain" | "dusk" | "night";
+type BuildCategoryFilter = "all" | FurnitureCategory;
+
+const ATMOSPHERE_CYCLE: readonly AtmosphereMode[] = ["auto", "day", "rain", "dusk", "night"];
+
+const ATMOSPHERE_META: Record<AtmosphereMode, { readonly label: string; readonly title: string }> = {
+  auto: { label: "Auto", title: "Atmosphere: Auto (click to cycle)" },
+  day: { label: "Day", title: "Atmosphere: Day (click to cycle)" },
+  rain: { label: "Rain", title: "Atmosphere: Rain (click to cycle)" },
+  dusk: { label: "Dusk", title: "Atmosphere: Dusk (click to cycle)" },
+  night: { label: "Night", title: "Atmosphere: Night (click to cycle)" },
+};
+
+const BUILD_CATEGORIES: readonly { readonly id: BuildCategoryFilter; readonly label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "seat", label: "Seat" },
+  { id: "light", label: "Light" },
+  { id: "play", label: "Play" },
+  { id: "studio", label: "Studio" },
+];
 
 const EMPTY_LAYOUT: OfficeLayout = {
   width: 1240,
@@ -76,6 +106,21 @@ const STORAGE_DRAWER_WIDTH_KEY = "t3-office:drawer-width";
 const STORAGE_DRAFT_PREFIX = "t3-office:draft:";
 const EMPTY_MESSAGES: readonly T3Message[] = [];
 const EMPTY_ACTIVITY: readonly T3ActivityItem[] = [];
+
+function renderAtmosphereIcon(mode: AtmosphereMode) {
+  switch (mode) {
+    case "day":
+      return <Sun size={14} />;
+    case "rain":
+      return <CloudRain size={14} />;
+    case "dusk":
+      return <Sunset size={14} />;
+    case "night":
+      return <Moon size={14} />;
+    default:
+      return <Sparkles size={14} />;
+  }
+}
 
 function deriveRoomTitle(text: string): string {
   const firstLine = text.split(/\r?\n/).find((l) => l.trim().length > 0)?.trim() ?? "New Thread";
@@ -150,6 +195,7 @@ export function App() {
   >({});
   const [loadingThreadKey, setLoadingThreadKey] = useState<string | null>(null);
 
+  const [atmosphereMode, setAtmosphereMode] = useState<AtmosphereMode>("auto");
   const [draft, setDraft] = useState("");
   const [tentativeVoice, setTentativeVoice] = useState("");
   const [recording, setRecording] = useState(false);
@@ -166,6 +212,7 @@ export function App() {
   const [threadFilter, setThreadFilter] = useState("");
   const [buildMode, setBuildMode] = useState(false);
   const [buildTool, setBuildTool] = useState<FurnitureKind | "delete">("sofa");
+  const [buildCategory, setBuildCategory] = useState<BuildCategoryFilter>("all");
   const [furnitureThumbs, setFurnitureThumbs] = useState<Record<FurnitureKind, string> | null>(
     null,
   );
@@ -179,6 +226,7 @@ export function App() {
 
   const clientRef = useRef<RoomClient | null>(null);
   const micRef = useRef<MicCaptureSession | null>(null);
+  const threadPopoverRef = useRef<HTMLDivElement | null>(null);
   const recordingRef = useRef(false);
   const typingTimerRef = useRef<number | null>(null);
   const typingActiveRef = useRef(false);
@@ -212,13 +260,16 @@ export function App() {
   }, [soundEngine]);
 
   useEffect(() => {
-    void identityProvider.resolveIdentity().then((id) => {
-      setIdentity(id);
-      if (id.displayName.length > 0) {
-        setNameInput(id.displayName);
-      }
-      setIdentityReady(true);
-    }).catch(() => setIdentityFailed(true));
+    void identityProvider
+      .resolveIdentity()
+      .then((id) => {
+        setIdentity(id);
+        if (id.displayName.length > 0) {
+          setNameInput(id.displayName);
+        }
+        setIdentityReady(true);
+      })
+      .catch(() => setIdentityFailed(true));
   }, []);
 
   useEffect(() => {
@@ -258,6 +309,18 @@ export function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (!showAddThreadMenu) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const container = threadPopoverRef.current;
+      if (container && e.target instanceof Node && !container.contains(e.target)) {
+        setShowAddThreadMenu(false);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [showAddThreadMenu]);
 
   useEffect(() => {
     const connectedHosts = hosts.filter((h) => h.enabled && h.connected);
@@ -626,6 +689,13 @@ export function App() {
     });
   }, [layout.hallwayRect]);
 
+  const handleCycleAtmosphere = useCallback(() => {
+    setAtmosphereMode((curr) => {
+      const idx = ATMOSPHERE_CYCLE.indexOf(curr);
+      return ATMOSPHERE_CYCLE[(idx + 1) % ATMOSPHERE_CYCLE.length]!;
+    });
+  }, []);
+
   const handleSmokeState = useCallback((inhaling: boolean, intensity?: number) => {
     clientRef.current?.send({ type: "smoke_state", inhaling, intensity });
   }, []);
@@ -658,6 +728,10 @@ export function App() {
     },
     [],
   );
+
+  const handleRemoveHost = useCallback((hostId: string) => {
+    clientRef.current?.send({ type: "remove_host", hostId });
+  }, []);
 
   const isOwnedHost = useCallback(
     (host: T3HostSummary): boolean => {
@@ -891,6 +965,11 @@ export function App() {
     );
   }, [availableThreads, threadFilter, ownedHostIds]);
 
+  const filteredFurniture = useMemo(() => {
+    if (buildCategory === "all") return FURNITURE_CATALOG;
+    return FURNITURE_CATALOG.filter((item) => item.category === buildCategory);
+  }, [buildCategory]);
+
   const handleStartResize = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       e.preventDefault();
@@ -926,6 +1005,16 @@ export function App() {
   const activeThreadStatus = activeThreadKey
     ? (threadStatusByKey[activeThreadKey] ?? activeZone?.status ?? null)
     : null;
+  const mainDeskZones = useMemo(
+    () => layout.zones.filter((z) => z.kind === "main_desk"),
+    [layout.zones],
+  );
+  const ownedConnectedHosts = useMemo(
+    () => hosts.filter((h) => h.enabled && h.connected && isOwnedHost(h)),
+    [hosts, isOwnedHost],
+  );
+  const t3Online = Boolean(ownHost?.enabled && ownHost.connected);
+  const atmosphereMeta = ATMOSPHERE_META[atmosphereMode];
 
   return (
     <div className="app-shell">
@@ -946,6 +1035,7 @@ export function App() {
             furnitureInteractions={furnitureInteractions}
             buildMode={buildMode}
             buildTool={buildTool}
+            atmosphereMode={atmosphereMode}
             onPlaceFurniture={handlePlaceFurniture}
             onRemoveFurniture={handleRemoveFurniture}
             onInteractFurniture={handleInteractFurniture}
@@ -958,28 +1048,46 @@ export function App() {
 
           <div className="floating-hud">
             <button
-              className="float-btn"
+              type="button"
+              className="hud-segment"
+              onClick={handleCycleAtmosphere}
+              title={atmosphereMeta.title}
+            >
+              {renderAtmosphereIcon(atmosphereMode)}
+              <span>{atmosphereMeta.label}</span>
+            </button>
+
+            <span className="hud-divider" />
+
+            <button
+              type="button"
+              className="hud-segment"
               onClick={handleTeleportHallway}
               title="Teleport to Hallway"
             >
-              <Home size={15} /> Hallway
+              <Home size={14} />
+              <span>Hallway</span>
             </button>
-            <div style={{ position: "relative" }}>
+
+            <div className="hud-anchor" ref={threadPopoverRef}>
               <button
-                className={`float-btn ${showAddThreadMenu ? "active" : ""}`}
+                type="button"
+                className={`hud-segment ${showAddThreadMenu ? "is-active" : ""}`}
                 onClick={() => setShowAddThreadMenu((v) => !v)}
               >
-                <FolderPlus size={15} /> Threads
+                <Layers size={14} />
+                <span>Threads</span>
                 {availableThreads.length > 0 && (
-                  <span className="float-count">
+                  <span className="hud-count">
                     {threads.length}/{availableThreads.length}
                   </span>
                 )}
               </button>
+
               {showAddThreadMenu && (
                 <div className="jump-popover thread-picker">
                   <div className="picker-search">
-                    <Search size={14} style={{ color: "var(--text-muted)" }} />
+                    <Search size={13} style={{ color: "var(--text-subtle)", flexShrink: 0 }} />
                     <input
                       value={threadFilter}
                       onChange={(e) => setThreadFilter(e.target.value)}
@@ -991,15 +1099,12 @@ export function App() {
                     {filteredAvailable.map((t) => {
                       const key = `${t.hostId}:${t.id}`;
                       const pinned = pinnedKeySet.has(key);
-                      const ownerColor = hostColorById.get(t.hostId) ?? "#f5f5f7";
+                      const ownerColor = hostColorById.get(t.hostId) ?? "#e5e7eb";
                       return (
                         <button
                           key={key}
+                          type="button"
                           className={`jump-row ${pinned ? "is-pinned" : ""}`}
-                          style={{
-                            background: pinned ? `${ownerColor}26` : `${ownerColor}12`,
-                            boxShadow: `inset 3px 0 0 ${ownerColor}`,
-                          }}
                           onClick={() => {
                             clientRef.current?.send({
                               type: pinned ? "unpin_thread" : "pin_thread",
@@ -1008,16 +1113,27 @@ export function App() {
                             });
                           }}
                         >
-                          <div style={{ minWidth: 0 }}>
-                            <div className="picker-title">{t.title}</div>
-                            <div className="jump-meta">{t.projectName}</div>
+                          <div className="jump-row-main">
+                            <span
+                              className="owner-dot is-sm"
+                              style={{
+                                background: ownerColor,
+                                boxShadow: `0 0 8px ${ownerColor}66`,
+                              }}
+                            />
+                            <div className="jump-row-copy">
+                              <div className="picker-title">{t.title}</div>
+                              <div className="jump-meta">{t.projectName}</div>
+                            </div>
                           </div>
-                          {pinned && <Check size={15} style={{ color: ownerColor, flexShrink: 0 }} />}
+                          {pinned && (
+                            <Check size={14} style={{ color: "#d4d7df", flexShrink: 0 }} />
+                          )}
                         </button>
                       );
                     })}
                     {filteredAvailable.length === 0 && (
-                      <div className="picker-empty">No threads</div>
+                      <div className="picker-empty">No matching threads</div>
                     )}
                   </div>
                 </div>
@@ -1025,14 +1141,19 @@ export function App() {
             </div>
 
             <button
-              className={`float-btn ${buildMode ? "active" : ""}`}
+              type="button"
+              className={`hud-segment ${buildMode ? "is-active" : ""}`}
               onClick={() => setBuildMode((v) => !v)}
             >
-              <Armchair size={15} /> {buildMode ? "Done" : "Build"}
+              <Armchair size={14} />
+              <span>{buildMode ? "Done" : "Build"}</span>
             </button>
 
+            <span className="hud-divider" />
+
             <button
-              className={`float-btn ${ownHost?.enabled ? "t3-on" : ""}`}
+              type="button"
+              className="hud-segment"
               onClick={handleToggleOwnT3}
               title={
                 ownHost
@@ -1042,52 +1163,74 @@ export function App() {
                   : "Connect T3 Code"
               }
             >
-              <Power size={15} />
-              <span>{ownHost ? (ownHost.enabled ? "T3 On" : "T3 Off") : "T3"}</span>
+              <span className={`hud-status-dot ${t3Online ? "is-online" : ""}`} />
+              <span>T3</span>
             </button>
 
             <button
-              className="float-btn icon-only"
+              type="button"
+              className="hud-segment is-icon-only"
               onClick={handleToggleMute}
               title={muted ? "Unmute sound" : "Mute sound"}
+              aria-label={muted ? "Unmute sound" : "Mute sound"}
             >
-              {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+              {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
             </button>
           </div>
 
           {buildMode && (
             <div className="build-dock">
+              <div className="build-dock-header">
+                <div className="build-cats">
+                  {BUILD_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      className={`build-cat-tab ${buildCategory === cat.id ? "is-active" : ""}`}
+                      onClick={() => setBuildCategory(cat.id)}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="build-dock-actions">
+                  <span className="build-shortcut-hint">Hold Shift to rotate · RMB remove</span>
+                  <button
+                    type="button"
+                    className={`build-delete-btn ${buildTool === "delete" ? "is-active" : ""}`}
+                    onClick={() => setBuildTool((curr) => (curr === "delete" ? "sofa" : "delete"))}
+                    title="Click furniture to remove"
+                  >
+                    <Trash2 size={12} />
+                    <span>Delete</span>
+                  </button>
+                </div>
+              </div>
+
               <div className="build-items">
-                {FURNITURE_CATALOG.map((item) => (
+                {filteredFurniture.map((item) => (
                   <button
                     key={item.kind}
                     type="button"
-                    className={`build-btn ${buildTool === item.kind ? "active" : ""}`}
+                    className={`build-card ${buildTool === item.kind ? "is-active" : ""}`}
                     onClick={() => setBuildTool(item.kind)}
                   >
-                    {furnitureThumbs?.[item.kind] && (
-                      <img
-                        src={furnitureThumbs[item.kind]}
-                        alt={item.label}
-                        className="build-thumb"
-                      />
-                    )}
-                    <span>{item.label}</span>
+                    <span className="build-thumb-wrap">
+                      {furnitureThumbs?.[item.kind] ? (
+                        <img
+                          src={furnitureThumbs[item.kind]}
+                          alt={item.label}
+                          className="build-thumb"
+                        />
+                      ) : (
+                        <span className="build-thumb-placeholder" />
+                      )}
+                    </span>
+                    <span className="build-card-label">{item.label}</span>
                   </button>
                 ))}
               </div>
-              <div className="build-sep" />
-              <div className="build-hint" title="Hold Shift and move mouse to rotate to any angle">
-                Shift + Move
-              </div>
-              <button
-                type="button"
-                className={`build-btn danger ${buildTool === "delete" ? "active" : ""}`}
-                onClick={() => setBuildTool("delete")}
-                title="Hover and click furniture to remove"
-              >
-                <Trash2 size={14} /> Delete
-              </button>
             </div>
           )}
         </div>
@@ -1128,37 +1271,48 @@ export function App() {
           ) : (
             <div className="drawer-inner">
               <div className="drawer-header">
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <Sparkles size={16} style={{ color: "var(--text-muted)" }} />
+                <div className="drawer-title-group">
+                  <Sparkles size={15} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
                   <h2 className="drawer-title">New Room</h2>
+                </div>
+                <div className="drawer-header-actions">
+                  <button
+                    type="button"
+                    className="header-action-btn"
+                    onClick={() => setShowHostModal(true)}
+                    title="Manage T3 hosts"
+                  >
+                    <Plug size={13} />
+                    <span>Hosts</span>
+                  </button>
                 </div>
               </div>
 
               <div className="drawer-body hallway-body">
                 {selectedQuickHost ? (
                   <div className="quick-launch-opts">
-                    {hosts.filter((h) => h.enabled && h.connected && isOwnedHost(h)).length > 1 && (
+                    {ownedConnectedHosts.length > 1 && (
                       <div className="field">
-                        <label>Host</label>
+                        <label htmlFor="quick-host-select">Host</label>
                         <select
+                          id="quick-host-select"
                           className="input"
                           value={selectedQuickHost.id}
                           onChange={(e) => setQuickHostId(e.target.value)}
                         >
-                          {hosts
-                            .filter((h) => h.enabled && h.connected && isOwnedHost(h))
-                            .map((h) => (
-                              <option key={h.id} value={h.id}>
-                                {h.name} ({h.ownerName})
-                              </option>
-                            ))}
+                          {ownedConnectedHosts.map((h) => (
+                            <option key={h.id} value={h.id}>
+                              {h.name} ({h.ownerName})
+                            </option>
+                          ))}
                         </select>
                       </div>
                     )}
 
                     <div className="field">
-                      <label>Project</label>
+                      <label htmlFor="quick-project-select">Project</label>
                       <select
+                        id="quick-project-select"
                         className="input"
                         value={quickProjectId || selectedQuickHost.projects[0]?.id || "__scratch__"}
                         onChange={(e) => {
@@ -1175,49 +1329,46 @@ export function App() {
                       </select>
                     </div>
 
-                    <label
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 8,
-                        fontSize: 13.5,
-                        color: "var(--text-muted)",
-                        cursor: "pointer",
-                      }}
-                    >
+                    <label className="checkbox-row">
                       <input
                         type="checkbox"
                         checked={quickWorktree}
                         disabled={quickProjectId === "__scratch__"}
                         onChange={(e) => setQuickWorktree(e.target.checked)}
                       />
-                      Isolated Git worktree
+                      <span>Isolated Git worktree</span>
                     </label>
                   </div>
                 ) : (
-                  <div style={{ fontSize: 14.5, color: "var(--text-muted)", lineHeight: 1.55 }}>
-                    Step onto the green <strong>+ Connect T3</strong> tile or turn on your T3 host.
+                  <div className="empty-host-note">
+                    Step onto the <strong>+ Connect T3</strong> tile or click <strong>Hosts</strong>{" "}
+                    above to link your T3 Code instance.
                   </div>
                 )}
 
-                {layout.zones.filter((z) => z.kind === "main_desk").length > 0 && (
+                {mainDeskZones.length > 0 && (
                   <div className="pinned-rooms-section">
                     <div className="section-label">Rooms</div>
-                    {layout.zones
-                      .filter((z) => z.kind === "main_desk")
-                      .map((z) => (
-                        <button
-                          key={z.id}
-                          className="jump-row"
-                          style={{
-                            background: `${z.accentColor}1c`,
-                            boxShadow: `inset 3px 0 0 ${z.accentColor}`,
-                          }}
-                          onClick={() => jumpToZone(z)}
-                        >
+                    {mainDeskZones.map((z) => (
+                      <button
+                        key={z.id}
+                        type="button"
+                        className="jump-row"
+                        onClick={() => jumpToZone(z)}
+                      >
+                        <span className="jump-row-main">
+                          <span
+                            className="owner-dot"
+                            style={{
+                              background: z.accentColor,
+                              boxShadow: `0 0 8px ${z.accentColor}77`,
+                            }}
+                          />
                           <span className="picker-title">{z.label}</span>
-                        </button>
-                      ))}
+                        </span>
+                        <ChevronRight size={14} className="room-row-arrow" />
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>
@@ -1240,21 +1391,29 @@ export function App() {
       {identityFailed && (
         <div className="join-overlay">
           <div className="modal" role="alert">
-            Sign-in failed. Check the office configuration and try again.
-            <button className="btn primary" onClick={() => window.location.reload()}>Retry</button>
+            <p className="modal-subtitle">
+              Sign-in failed. Check the office configuration and try again.
+            </p>
+            <div className="modal-footer">
+              <button type="button" className="btn primary" onClick={() => window.location.reload()}>
+                Retry
+              </button>
+            </div>
           </div>
         </div>
       )}
+
       {identityReady && !joined && (!identity || identity.displayName.trim().length === 0) && (
         <div className="join-overlay">
           <form className="modal" onSubmit={handleJoin}>
-            <div className="brand" style={{ fontSize: 19 }}>
+            <div className="brand" style={{ fontSize: 18 }}>
               <span className="brand-dot" />
               {roomName}
             </div>
             <div className="field">
-              <label>Display Name</label>
+              <label htmlFor="join-display-name">Display Name</label>
               <input
+                id="join-display-name"
                 className="input"
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
@@ -1275,6 +1434,7 @@ export function App() {
           defaultOwner={nameInput || "Guest"}
           selfId={selfId}
           publicOrigin={publicOrigin}
+          hosts={hosts}
           onClose={() => setShowHostModal(false)}
           onRegisterPairing={(payload) => {
             clientRef.current?.send({
@@ -1288,6 +1448,7 @@ export function App() {
               ...payload,
             });
           }}
+          onRemoveHost={handleRemoveHost}
         />
       )}
 

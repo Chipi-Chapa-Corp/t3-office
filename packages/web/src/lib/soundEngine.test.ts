@@ -489,6 +489,54 @@ function getMurmurFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
   return filter;
 }
 
+function getRainWarmFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
+  const filter = ctx.biquadFilters[4];
+  if (!filter) {
+    throw new Error("Expected rain warm BiquadFilterNode");
+  }
+  return filter;
+}
+
+function getRainDrizzleFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
+  const filter = ctx.biquadFilters[5];
+  if (!filter) {
+    throw new Error("Expected rain drizzle BiquadFilterNode");
+  }
+  return filter;
+}
+
+function getRainGain(ctx: FakeAudioContext): FakeGainNode {
+  const gain = ctx.gains[7];
+  if (!gain) {
+    throw new Error("Expected rain GainNode");
+  }
+  return gain;
+}
+
+function getFireplaceRumbleFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
+  const filter = ctx.biquadFilters[6];
+  if (!filter) {
+    throw new Error("Expected fireplace rumble BiquadFilterNode");
+  }
+  return filter;
+}
+
+function getFireplaceFlameFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
+  const filter = ctx.biquadFilters[7];
+  if (!filter) {
+    throw new Error("Expected fireplace flame BiquadFilterNode");
+  }
+  return filter;
+}
+
+function getFireplaceGain(ctx: FakeAudioContext): FakeGainNode {
+  const gain = ctx.gains[10];
+  if (!gain) {
+    throw new Error("Expected fireplace GainNode");
+  }
+  return gain;
+}
+
 describe("OfficeSoundEngine", () => {
   let fakeDocument: FakeDocument;
   let fakeWindow: FakeWindow;
@@ -591,7 +639,12 @@ describe("OfficeSoundEngine", () => {
       engine.playSlotJackpot();
       engine.playVinylToggle(true);
       engine.playFootstep("stone");
+      engine.playSynthChord(2);
+      engine.updateRain(0.6);
+      engine.updateFireplace(0.5);
       engine.playVinylToggle(false);
+      engine.updateRain(0);
+      engine.updateFireplace(0);
 
       expect(ctx.oscillators.length).toBeGreaterThan(0);
       expect(ctx.bufferSources.length).toBeGreaterThan(0);
@@ -780,6 +833,220 @@ describe("OfficeSoundEngine", () => {
       expect(ctx.resumeCalls).toBe(1);
       expect(ctx.state).toBe("running");
       expect(vinylGain.gain.value).toBeGreaterThan(0);
+    });
+  });
+
+  describe("updateRain and updateFireplace", () => {
+    it("lazily starts stereo multi-band rain only above 0.01, caps gain at 0.048, schedules distant plinks only above 0.35, and stops/disconnects on fade-out", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+
+      const ctx = getUnlockedContext();
+      const masterGain = getMasterGain(ctx);
+      const reverbSend = getReverbSendFilter(ctx);
+      const rainGain = getRainGain(ctx);
+      const warmFilter = getRainWarmFilter(ctx);
+      const drizzleFilter = getRainDrizzleFilter(ctx);
+
+      expect(rainGain.gain.value).toBe(0);
+      expect(rainGain.connections).toContain(masterGain);
+      expect(rainGain.connections).toContain(reverbSend);
+      expect(warmFilter.type).toBe("lowpass");
+      expect(drizzleFilter.type).toBe("bandpass");
+
+      engine.updateRain(0);
+      engine.updateRain(0.01);
+      engine.updateRain(-0.4);
+      engine.updateRain(Number.NaN);
+      expect(rainGain.gain.value).toBe(0);
+      expect(ctx.bufferSources).toHaveLength(0);
+
+      engine.updateRain(0.25);
+      expect(rainGain.gain.value).toBeGreaterThan(0);
+      expect(rainGain.gain.value).toBeLessThanOrEqual(0.048);
+      expect(ctx.bufferSources).toHaveLength(1);
+
+      const rainSource = ctx.bufferSources[0];
+      if (!rainSource || !rainSource.buffer) {
+        throw new Error("Expected stereo rain BufferSourceNode");
+      }
+      expect(rainSource.loop).toBe(true);
+      expect(rainSource.buffer.numberOfChannels).toBe(2);
+      expect(rainSource.connections).toContain(warmFilter);
+      expect(rainSource.connections).toContain(drizzleFilter);
+      expect(reachesTarget(rainSource, masterGain)).toBe(true);
+      expect(reachesTarget(rainSource, reverbSend)).toBe(true);
+
+      vi.advanceTimersByTime(8000);
+      expect(ctx.oscillators).toHaveLength(0);
+
+      engine.updateRain(2.5);
+      expect(ctx.bufferSources).toHaveLength(1);
+      expect(rainGain.gain.value).toBeCloseTo(0.048, 6);
+      assertAllParamsValid(rainGain.gain);
+      assertAllParamsValid(warmFilter.frequency);
+      assertAllParamsValid(drizzleFilter.frequency);
+
+      vi.advanceTimersByTime(6000);
+      expect(ctx.oscillators.length).toBeGreaterThanOrEqual(1);
+      for (const osc of ctx.oscillators) {
+        expect(osc.type).toBe("sine");
+        expect(reachesTarget(osc, masterGain)).toBe(true);
+        expect(reachesTarget(osc, reverbSend)).toBe(true);
+        assertAllParamsValid(osc.frequency);
+      }
+
+      engine.updateRain(0.01);
+      expect(rainGain.gain.value).toBe(0);
+      expect(rainSource.stopCalls).toHaveLength(0);
+
+      vi.advanceTimersByTime(200);
+      engine.updateRain(0.6);
+      vi.advanceTimersByTime(300);
+      expect(rainSource.stopCalls).toHaveLength(0);
+      expect(ctx.bufferSources).toHaveLength(1);
+
+      engine.updateRain(0);
+      expect(rainGain.gain.value).toBe(0);
+      vi.advanceTimersByTime(450);
+      expect(rainSource.stopCalls).toHaveLength(1);
+      expect(rainSource.disconnectCount).toBe(1);
+
+      const postStopOscs = ctx.oscillators.length;
+      const postStopSources = ctx.bufferSources.length;
+      vi.advanceTimersByTime(10000);
+      expect(ctx.oscillators).toHaveLength(postStopOscs);
+      expect(ctx.bufferSources).toHaveLength(postStopSources);
+    });
+
+    it("lazily starts fireplace hearth rumble and wood crackles only above 0.02, caps gain at 0.045, and stops/disconnects on fade-out", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+
+      const ctx = getUnlockedContext();
+      const masterGain = getMasterGain(ctx);
+      const reverbSend = getReverbSendFilter(ctx);
+      const fireplaceGain = getFireplaceGain(ctx);
+      const rumbleFilter = getFireplaceRumbleFilter(ctx);
+      const flameFilter = getFireplaceFlameFilter(ctx);
+
+      expect(fireplaceGain.gain.value).toBe(0);
+      expect(fireplaceGain.connections).toContain(masterGain);
+      expect(fireplaceGain.connections).toContain(reverbSend);
+      expect(rumbleFilter.type).toBe("lowpass");
+      expect(flameFilter.type).toBe("bandpass");
+
+      engine.updateFireplace(0);
+      engine.updateFireplace(0.02);
+      engine.updateFireplace(-1);
+      engine.updateFireplace(Number.NaN);
+      expect(fireplaceGain.gain.value).toBe(0);
+      expect(ctx.bufferSources).toHaveLength(0);
+
+      engine.updateFireplace(1.5);
+      expect(fireplaceGain.gain.value).toBeCloseTo(0.045, 6);
+      expect(ctx.bufferSources).toHaveLength(1);
+
+      const hearthSource = ctx.bufferSources[0];
+      if (!hearthSource) {
+        throw new Error("Expected fireplace BufferSourceNode");
+      }
+      expect(hearthSource.loop).toBe(true);
+      expect(hearthSource.connections).toContain(rumbleFilter);
+      expect(hearthSource.connections).toContain(flameFilter);
+      expect(reachesTarget(hearthSource, masterGain)).toBe(true);
+      expect(reachesTarget(hearthSource, reverbSend)).toBe(true);
+      assertAllParamsValid(fireplaceGain.gain);
+      assertAllParamsValid(rumbleFilter.frequency);
+      assertAllParamsValid(flameFilter.frequency);
+
+      vi.advanceTimersByTime(3500);
+      const crackleSources = ctx.bufferSources.filter((src) => !src.loop);
+      expect(crackleSources.length).toBeGreaterThanOrEqual(2);
+      for (const crackle of crackleSources) {
+        expect(reachesTarget(crackle, masterGain)).toBe(true);
+        expect(reachesTarget(crackle, reverbSend)).toBe(true);
+      }
+
+      engine.updateFireplace(0.02);
+      expect(fireplaceGain.gain.value).toBe(0);
+      expect(hearthSource.stopCalls).toHaveLength(0);
+
+      vi.advanceTimersByTime(450);
+      expect(hearthSource.stopCalls).toHaveLength(1);
+      expect(hearthSource.disconnectCount).toBe(1);
+
+      const postStopSources = ctx.bufferSources.length;
+      const postStopOscs = ctx.oscillators.length;
+      vi.advanceTimersByTime(8000);
+      expect(ctx.bufferSources).toHaveLength(postStopSources);
+      expect(ctx.oscillators).toHaveLength(postStopOscs);
+    });
+
+    it("immediately silences rain and fireplace loops and cancels plink/crackle timers on document.hidden and setMuted(true), resuming cleanly when active again", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+
+      const ctx = getUnlockedContext();
+      const rainGain = getRainGain(ctx);
+      const fireplaceGain = getFireplaceGain(ctx);
+
+      engine.updateRain(0.85);
+      engine.updateFireplace(0.8);
+
+      const activeBeforeHide = ctx.bufferSources.filter((src) => src.loop);
+      expect(activeBeforeHide).toHaveLength(2);
+      expect(rainGain.gain.value).toBeGreaterThan(0);
+      expect(fireplaceGain.gain.value).toBeGreaterThan(0);
+
+      fakeDocument.setVisibility(true);
+
+      expect(rainGain.gain.value).toBe(0);
+      expect(fireplaceGain.gain.value).toBe(0);
+      for (const src of activeBeforeHide) {
+        expect(src.stopCalls).toHaveLength(1);
+        expect(src.disconnectCount).toBe(1);
+      }
+      expect(ctx.state).toBe("suspended");
+
+      const hiddenNodeCount = ctx.totalCreatedNodes();
+      engine.updateRain(0.95);
+      engine.updateFireplace(0.9);
+      vi.advanceTimersByTime(10000);
+      expect(ctx.totalCreatedNodes()).toBe(hiddenNodeCount);
+
+      fakeDocument.setVisibility(false);
+      expect(ctx.state).toBe("running");
+      expect(rainGain.gain.value).toBeGreaterThan(0);
+      expect(fireplaceGain.gain.value).toBeGreaterThan(0);
+      const activeAfterShow = ctx.bufferSources.filter(
+        (src) => src.loop && src.stopCalls.length === 0,
+      );
+      expect(activeAfterShow).toHaveLength(2);
+
+      engine.setMuted(true);
+      expect(rainGain.gain.value).toBe(0);
+      expect(fireplaceGain.gain.value).toBe(0);
+      for (const src of activeAfterShow) {
+        expect(src.stopCalls).toHaveLength(1);
+        expect(src.disconnectCount).toBe(1);
+      }
+      expect(ctx.state).toBe("suspended");
+
+      const mutedNodeCount = ctx.totalCreatedNodes();
+      engine.updateRain(0.75);
+      engine.updateFireplace(0.7);
+      vi.advanceTimersByTime(10000);
+      expect(ctx.totalCreatedNodes()).toBe(mutedNodeCount);
+
+      engine.setMuted(false);
+      expect(ctx.state).toBe("running");
+      expect(rainGain.gain.value).toBeGreaterThan(0);
+      expect(fireplaceGain.gain.value).toBeGreaterThan(0);
+      const activeAfterUnmute = ctx.bufferSources.filter(
+        (src) => src.loop && src.stopCalls.length === 0,
+      );
+      expect(activeAfterUnmute).toHaveLength(2);
     });
   });
 
@@ -973,6 +1240,55 @@ describe("OfficeSoundEngine", () => {
         minBufferSources: 1,
         expectsReverb: true,
       },
+      {
+        name: "playPingPongRally",
+        invoke: (engine) => engine.playPingPongRally(),
+        minOscillators: 10,
+        minBufferSources: 5,
+        expectsReverb: true,
+      },
+      {
+        name: "playAquariumFeed",
+        invoke: (engine) => engine.playAquariumFeed(),
+        minOscillators: 5,
+        minBufferSources: 4,
+        expectsReverb: true,
+      },
+      {
+        name: "playFireplaceToggle(true)",
+        invoke: (engine) => engine.playFireplaceToggle(true),
+        minOscillators: 3,
+        minBufferSources: 5,
+        expectsReverb: true,
+      },
+      {
+        name: "playFireplaceToggle(false)",
+        invoke: (engine) => engine.playFireplaceToggle(false),
+        minOscillators: 1,
+        minBufferSources: 4,
+        expectsReverb: true,
+      },
+      {
+        name: "playChessMove",
+        invoke: (engine) => engine.playChessMove(),
+        minOscillators: 4,
+        minBufferSources: 3,
+        expectsReverb: true,
+      },
+      {
+        name: "playVendingDispense",
+        invoke: (engine) => engine.playVendingDispense(),
+        minOscillators: 7,
+        minBufferSources: 3,
+        expectsReverb: true,
+      },
+      {
+        name: "playSynthChord(0)",
+        invoke: (engine) => engine.playSynthChord(0),
+        minOscillators: 10,
+        minBufferSources: 0,
+        expectsReverb: true,
+      },
     ];
 
     for (const trigger of triggers) {
@@ -1126,6 +1442,167 @@ describe("OfficeSoundEngine", () => {
       expect(onMaxFreq).toBeGreaterThan(offMaxFreq);
     });
 
+    it("schedules 5 alternating high-Q paddle and tabletop ping-pong hits spaced near 190ms", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+      const baseFilters = ctx.biquadFilters.length;
+
+      engine.playPingPongRally();
+
+      const hitFilters = ctx.biquadFilters.slice(baseFilters);
+      expect(hitFilters).toHaveLength(5);
+      for (const filter of hitFilters) {
+        expect(filter.type).toBe("bandpass");
+        expect(filter.Q.value).toBeGreaterThanOrEqual(4.5);
+      }
+
+      const noiseStartTimes = ctx.bufferSources.map((src) => src.startCalls[0]?.when ?? 0);
+      expect(noiseStartTimes).toHaveLength(5);
+      for (let i = 1; i < noiseStartTimes.length; i += 1) {
+        const delta = (noiseStartTimes[i] ?? 0) - (noiseStartTimes[i - 1] ?? 0);
+        expect(delta).toBeGreaterThan(0.16);
+        expect(delta).toBeLessThan(0.22);
+      }
+    });
+
+    it("emits a surface splash followed by 5 ascending underwater bubble sine sweeps from 320Hz to 980Hz", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+
+      engine.playAquariumFeed();
+
+      expect(ctx.oscillators).toHaveLength(5);
+      let prevStartFreq = 0;
+      let prevEndFreq = 0;
+      for (const osc of ctx.oscillators) {
+        expect(osc.type).toBe("sine");
+        const startEvent = osc.frequency.events[0];
+        const endEvent = osc.frequency.events[1];
+        if (
+          !startEvent ||
+          startEvent.kind !== "setValueAtTime" ||
+          !endEvent ||
+          endEvent.kind !== "exponentialRampToValueAtTime"
+        ) {
+          throw new Error("Expected ascending sine bubble sweep events");
+        }
+        expect(endEvent.value).toBeGreaterThan(startEvent.value);
+        expect(startEvent.value).toBeGreaterThan(prevStartFreq);
+        expect(endEvent.value).toBeGreaterThan(prevEndFreq);
+        prevStartFreq = startEvent.value;
+        prevEndFreq = endEvent.value;
+      }
+      const firstStart = ctx.oscillators[0]?.frequency.events[0];
+      const lastEnd = ctx.oscillators[4]?.frequency.events[1];
+      if (
+        !firstStart ||
+        firstStart.kind !== "setValueAtTime" ||
+        !lastEnd ||
+        lastEnd.kind !== "exponentialRampToValueAtTime"
+      ) {
+        throw new Error("Expected bubble boundary frequencies");
+      }
+      expect(firstStart.value).toBe(320);
+      expect(lastEnd.value).toBe(980);
+    });
+
+    it("differentiates playFireplaceToggle(true) ignition spark+whoosh+pop from playFireplaceToggle(false) dying ember sizzle", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+
+      engine.playFireplaceToggle(true);
+      const litOscCount = ctx.oscillators.length;
+      const litNoiseCount = ctx.bufferSources.length;
+
+      engine.playFireplaceToggle(false);
+      const offOscCount = ctx.oscillators.length - litOscCount;
+      const offNoiseCount = ctx.bufferSources.length - litNoiseCount;
+
+      expect(litOscCount).toBeGreaterThan(offOscCount);
+      expect(litNoiseCount).toBeGreaterThan(offNoiseCount);
+    });
+
+    it("sequences playChessMove pickup lift before weighted double-body placement and settle tap", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+
+      engine.playChessMove();
+
+      const startTimes = ctx.oscillators.map((osc) => osc.startCalls[0] ?? 0);
+      expect(startTimes).toHaveLength(4);
+      expect(startTimes[0]).toBe(0);
+      expect(startTimes[1]).toBeCloseTo(0.068, 4);
+      expect(startTimes[2]).toBeCloseTo(0.068, 4);
+      expect(startTimes[3]).toBeCloseTo(0.094, 4);
+    });
+
+    it("stages playVendingDispense across servo hum, spiral release, and aluminum can drop-bounce", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+
+      engine.playVendingDispense();
+
+      const oscStarts = ctx.oscillators.map((osc) => osc.startCalls[0] ?? 0);
+      expect(oscStarts).toHaveLength(7);
+      expect(Math.min(...oscStarts)).toBe(0);
+      expect(oscStarts.some((t) => Math.abs(t - 0.21) < 0.01)).toBe(true);
+      expect(oscStarts.some((t) => Math.abs(t - 0.34) < 0.01)).toBe(true);
+      expect(oscStarts.some((t) => Math.abs(t - 0.455) < 0.01)).toBe(true);
+    });
+
+    it("rotates playSynthChord across 4 distinct dreamy jazz/lo-fi voicings with detuned warm oscillators and wraps cleanly", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+      const reverbSend = getReverbSendFilter(ctx);
+
+      const rootFreqs: number[] = [];
+      for (let step = 0; step < 5; step += 1) {
+        const startIdx = ctx.oscillators.length;
+        const baseFilters = ctx.biquadFilters.length;
+        const baseGains = ctx.gains.length;
+        engine.playSynthChord(step);
+        const chordOscs = ctx.oscillators.slice(startIdx);
+        const chordFilters = ctx.biquadFilters.slice(baseFilters);
+        const chordGains = ctx.gains.slice(baseGains);
+
+        expect(chordOscs).toHaveLength(10);
+        for (const osc of chordOscs) {
+          expect(osc.type === "triangle" || osc.type === "sine").toBe(true);
+        }
+        const synthBus = chordFilters[0];
+        if (!synthBus) {
+          throw new Error("Expected synth lowpass bus");
+        }
+        expect(synthBus.type).toBe("lowpass");
+        expect(synthBus.connections).toContain(reverbSend);
+        expect(chordGains.some((g) => g.connections.includes(reverbSend))).toBe(true);
+
+        const firstEvent = chordOscs[0]?.frequency.events[0];
+        if (!firstEvent || firstEvent.kind !== "setValueAtTime") {
+          throw new Error("Expected synth root frequency event");
+        }
+        rootFreqs.push(firstEvent.value);
+      }
+
+      const uniqueFour = new Set(rootFreqs.slice(0, 4).map((f) => Math.round(f)));
+      expect(uniqueFour.size).toBe(4);
+      expect(rootFreqs[4]).toBeCloseTo(rootFreqs[0] ?? 0, 5);
+
+      const beforeEdge = ctx.oscillators.length;
+      engine.playSynthChord(-1);
+      engine.playSynthChord(Number.NaN);
+      expect(ctx.oscillators.length).toBe(beforeEdge + 20);
+      for (const osc of ctx.oscillators.slice(beforeEdge)) {
+        assertAllParamsValid(osc.frequency);
+      }
+    });
+
     it("emits zero Web Audio nodes across all sound triggers when muted or when document is hidden", () => {
       const engine = new OfficeSoundEngine();
       engine.unlock();
@@ -1168,9 +1645,11 @@ describe("OfficeSoundEngine", () => {
       engine.updateTraffic(8, 1.5);
       engine.updateOfficeMurmur(4, 3);
       engine.playVinylToggle(true);
+      engine.updateRain(0.75);
+      engine.updateFireplace(0.7);
 
       const loopingSources = ctx.bufferSources.filter((src) => src.loop);
-      expect(loopingSources).toHaveLength(3);
+      expect(loopingSources).toHaveLength(5);
 
       engine.dispose();
 
@@ -1181,6 +1660,10 @@ describe("OfficeSoundEngine", () => {
       }
       expect(ctx.closeCalls).toBe(1);
       expect(ctx.state).toBe("closed");
+
+      const disposedNodeCount = ctx.totalCreatedNodes();
+      vi.advanceTimersByTime(10000);
+      expect(ctx.totalCreatedNodes()).toBe(disposedNodeCount);
 
       fakeDocument.setVisibility(true);
       fakeDocument.setVisibility(false);

@@ -53,8 +53,27 @@ export class OfficeSoundEngine {
   #vinylGain: GainNode | null = null;
   #vinylFilter: BiquadFilterNode | null = null;
   #vinylPlaying = false;
+  #rainSource: AudioBufferSourceNode | null = null;
+  #rainGain: GainNode | null = null;
+  #rainWarmFilter: BiquadFilterNode | null = null;
+  #rainWarmGain: GainNode | null = null;
+  #rainDrizzleFilter: BiquadFilterNode | null = null;
+  #rainDrizzleGain: GainNode | null = null;
+  #rainStopTimer: number | null = null;
+  #rainPlinkTimer: number | null = null;
+  #rainIntensity = 0;
+  #fireplaceSource: AudioBufferSourceNode | null = null;
+  #fireplaceGain: GainNode | null = null;
+  #fireplaceRumbleFilter: BiquadFilterNode | null = null;
+  #fireplaceRumbleGain: GainNode | null = null;
+  #fireplaceFlameFilter: BiquadFilterNode | null = null;
+  #fireplaceFlameGain: GainNode | null = null;
+  #fireplaceStopTimer: number | null = null;
+  #fireplaceCrackleTimer: number | null = null;
+  #fireplaceProximity = 0;
   #noiseBuffer: AudioBuffer | null = null;
   #whiteNoiseBuffer: AudioBuffer | null = null;
+  #rainNoiseBuffer: AudioBuffer | null = null;
   #visibilityHandler: (() => void) | null = null;
 
   unlock(): void {
@@ -63,6 +82,12 @@ export class OfficeSoundEngine {
         void this.#ctx.resume();
         if (this.#vinylPlaying) {
           this.#ensureVinylSource();
+        }
+        if (this.#rainIntensity > 0.01) {
+          this.#applyActiveRain(this.#rainIntensity);
+        }
+        if (this.#fireplaceProximity > 0.02) {
+          this.#applyActiveFireplace(this.#fireplaceProximity);
         }
       }
       return;
@@ -202,12 +227,103 @@ export class OfficeSoundEngine {
     this.#vinylFilter = vinylFilter;
     this.#vinylGain = vinylGain;
 
+    const rLen = Math.max(1, Math.floor(ctx.sampleRate * 4));
+    const rBuf = ctx.createBuffer(2, rLen, ctx.sampleRate);
+    const rFade = Math.min(Math.floor(ctx.sampleRate * 0.25), Math.floor(rLen / 4));
+    for (let chIdx = 0; chIdx < 2; chIdx += 1) {
+      const data = rBuf.getChannelData(chIdx);
+      let b0 = 0;
+      let b1 = 0;
+      let b2 = 0;
+      for (let i = 0; i < rLen; i += 1) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.99765 * b0 + white * 0.099046;
+        b1 = 0.963 * b1 + white * 0.2965164;
+        b2 = 0.57 * b2 + white * 1.0526913;
+        data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.18;
+      }
+      for (let i = 0; i < rFade; i += 1) {
+        const w = i / rFade;
+        const tailIdx = rLen - rFade + i;
+        const tailVal = data[tailIdx];
+        const headVal = data[i];
+        if (tailVal !== undefined && headVal !== undefined) {
+          data[tailIdx] = tailVal * (1 - w) + headVal * w;
+        }
+      }
+    }
+    this.#rainNoiseBuffer = rBuf;
+
+    const rainWarmFilter = ctx.createBiquadFilter();
+    rainWarmFilter.type = "lowpass";
+    rainWarmFilter.frequency.value = 420;
+    rainWarmFilter.Q.value = 0.72;
+
+    const rainWarmGain = ctx.createGain();
+    rainWarmGain.gain.value = 0.68;
+
+    const rainDrizzleFilter = ctx.createBiquadFilter();
+    rainDrizzleFilter.type = "bandpass";
+    rainDrizzleFilter.frequency.value = 1650;
+    rainDrizzleFilter.Q.value = 0.82;
+
+    const rainDrizzleGain = ctx.createGain();
+    rainDrizzleGain.gain.value = 0.28;
+
+    const rainGain = ctx.createGain();
+    rainGain.gain.value = 0;
+
+    rainWarmFilter.connect(rainWarmGain);
+    rainWarmGain.connect(rainGain);
+    rainDrizzleFilter.connect(rainDrizzleGain);
+    rainDrizzleGain.connect(rainGain);
+    this.#routeOutput(rainGain, true);
+
+    this.#rainWarmFilter = rainWarmFilter;
+    this.#rainWarmGain = rainWarmGain;
+    this.#rainDrizzleFilter = rainDrizzleFilter;
+    this.#rainDrizzleGain = rainDrizzleGain;
+    this.#rainGain = rainGain;
+
+    const fireplaceRumbleFilter = ctx.createBiquadFilter();
+    fireplaceRumbleFilter.type = "lowpass";
+    fireplaceRumbleFilter.frequency.value = 150;
+    fireplaceRumbleFilter.Q.value = 0.85;
+
+    const fireplaceRumbleGain = ctx.createGain();
+    fireplaceRumbleGain.gain.value = 0.85;
+
+    const fireplaceFlameFilter = ctx.createBiquadFilter();
+    fireplaceFlameFilter.type = "bandpass";
+    fireplaceFlameFilter.frequency.value = 340;
+    fireplaceFlameFilter.Q.value = 1.1;
+
+    const fireplaceFlameGain = ctx.createGain();
+    fireplaceFlameGain.gain.value = 0.22;
+
+    const fireplaceGain = ctx.createGain();
+    fireplaceGain.gain.value = 0;
+
+    fireplaceRumbleFilter.connect(fireplaceRumbleGain);
+    fireplaceRumbleGain.connect(fireplaceGain);
+    fireplaceFlameFilter.connect(fireplaceFlameGain);
+    fireplaceFlameGain.connect(fireplaceGain);
+    this.#routeOutput(fireplaceGain, true);
+
+    this.#fireplaceRumbleFilter = fireplaceRumbleFilter;
+    this.#fireplaceRumbleGain = fireplaceRumbleGain;
+    this.#fireplaceFlameFilter = fireplaceFlameFilter;
+    this.#fireplaceFlameGain = fireplaceFlameGain;
+    this.#fireplaceGain = fireplaceGain;
+
     const onVisibility = () => {
       if (!this.#ctx) return;
       if (document.hidden) {
         this.#stopTrafficSourceImmediately();
         this.#stopMurmurSourceImmediately();
         this.#stopVinylSourceImmediately();
+        this.#stopRainSourceImmediately();
+        this.#stopFireplaceSourceImmediately();
         if (this.#ctx.state === "running") {
           void this.#ctx.suspend();
         }
@@ -218,12 +334,25 @@ export class OfficeSoundEngine {
         if (this.#vinylPlaying) {
           this.#ensureVinylSource();
         }
+        if (this.#rainIntensity > 0.01) {
+          this.#applyActiveRain(this.#rainIntensity);
+        }
+        if (this.#fireplaceProximity > 0.02) {
+          this.#applyActiveFireplace(this.#fireplaceProximity);
+        }
       }
     };
     this.#visibilityHandler = onVisibility;
     document.addEventListener("visibilitychange", onVisibility);
     if (document.hidden && ctx.state === "running") {
       void ctx.suspend();
+    } else if (!document.hidden && !this.#muted && ctx.state === "running") {
+      if (this.#rainIntensity > 0.01) {
+        this.#applyActiveRain(this.#rainIntensity);
+      }
+      if (this.#fireplaceProximity > 0.02) {
+        this.#applyActiveFireplace(this.#fireplaceProximity);
+      }
     }
   }
 
@@ -442,12 +571,287 @@ export class OfficeSoundEngine {
     }
   }
 
+  #ensureRainSource(): void {
+    if (
+      !this.#ctx ||
+      !this.#rainNoiseBuffer ||
+      !this.#rainWarmFilter ||
+      !this.#rainDrizzleFilter
+    ) {
+      return;
+    }
+    if (this.#muted || document.hidden || this.#ctx.state === "closed") return;
+    if (this.#rainStopTimer !== null) {
+      window.clearTimeout(this.#rainStopTimer);
+      this.#rainStopTimer = null;
+    }
+    if (this.#rainSource) return;
+    const src = this.#ctx.createBufferSource();
+    src.buffer = this.#rainNoiseBuffer;
+    src.loop = true;
+    src.connect(this.#rainWarmFilter);
+    src.connect(this.#rainDrizzleFilter);
+    src.start(this.#ctx.currentTime, Math.random() * 2.5);
+    this.#rainSource = src;
+  }
+
+  #clearRainPlinkTimer(): void {
+    if (this.#rainPlinkTimer !== null) {
+      window.clearTimeout(this.#rainPlinkTimer);
+      this.#rainPlinkTimer = null;
+    }
+  }
+
+  #playRaindropPlink(ctx: AudioContext, intensity: number): void {
+    const now = ctx.currentTime;
+    const baseFreq = 980 + Math.random() * 880;
+    const peak = (0.0042 + Math.random() * 0.0032) * intensity;
+    this.#playTone({
+      ctx,
+      type: "sine",
+      start: now,
+      duration: 0.036 + Math.random() * 0.014,
+      freqStart: baseFreq,
+      freqEnd: baseFreq * 1.32,
+      peak,
+      attack: 0.0025,
+      reverb: true,
+    });
+  }
+
+  #ensureRainPlinkTimer(): void {
+    if (
+      this.#rainPlinkTimer !== null ||
+      !this.#rainSource ||
+      this.#rainIntensity <= 0.35
+    ) {
+      return;
+    }
+    const delayMs = Math.round((950 + Math.random() * 1850) / Math.max(0.4, this.#rainIntensity));
+    this.#rainPlinkTimer = window.setTimeout(() => {
+      this.#rainPlinkTimer = null;
+      const ctx = this.#activeContext();
+      if (!ctx || !this.#rainSource || this.#rainIntensity <= 0.35) {
+        return;
+      }
+      this.#playRaindropPlink(ctx, this.#rainIntensity);
+      this.#ensureRainPlinkTimer();
+    }, delayMs);
+  }
+
+  #applyActiveRain(intensity: number): void {
+    if (
+      !this.#ctx ||
+      !this.#rainGain ||
+      !this.#rainWarmFilter ||
+      !this.#rainDrizzleFilter ||
+      !this.#rainDrizzleGain
+    ) {
+      return;
+    }
+    this.#ensureRainSource();
+    if (!this.#rainSource) return;
+    const now = this.#ctx.currentTime;
+    const targetGain = Math.pow(intensity, 0.85) * 0.048;
+    const warmFreq = 360 + intensity * 220;
+    const drizzleFreq = 1420 + intensity * 780;
+    const drizzleLevel = 0.22 + intensity * 0.16;
+    this.#rainGain.gain.setTargetAtTime(targetGain, now, 0.2);
+    this.#rainWarmFilter.frequency.setTargetAtTime(warmFreq, now, 0.22);
+    this.#rainDrizzleFilter.frequency.setTargetAtTime(drizzleFreq, now, 0.22);
+    this.#rainDrizzleGain.gain.setTargetAtTime(drizzleLevel, now, 0.22);
+    if (intensity > 0.35) {
+      this.#ensureRainPlinkTimer();
+    } else {
+      this.#clearRainPlinkTimer();
+    }
+  }
+
+  #stopRainSourceImmediately(): void {
+    if (this.#rainStopTimer !== null) {
+      window.clearTimeout(this.#rainStopTimer);
+      this.#rainStopTimer = null;
+    }
+    this.#clearRainPlinkTimer();
+    if (this.#rainGain && this.#ctx) {
+      this.#rainGain.gain.cancelScheduledValues(this.#ctx.currentTime);
+      this.#rainGain.gain.setValueAtTime(0, this.#ctx.currentTime);
+    }
+    if (this.#rainSource) {
+      try {
+        this.#rainSource.stop();
+      } catch {
+      }
+      this.#rainSource.disconnect();
+      this.#rainSource = null;
+    }
+  }
+
+  #scheduleRainStop(): void {
+    if (!this.#rainSource || this.#rainStopTimer !== null) return;
+    this.#rainStopTimer = window.setTimeout(() => {
+      this.#rainStopTimer = null;
+      this.#stopRainSourceImmediately();
+    }, 450);
+  }
+
+  #ensureFireplaceSource(): void {
+    if (
+      !this.#ctx ||
+      !this.#noiseBuffer ||
+      !this.#fireplaceRumbleFilter ||
+      !this.#fireplaceFlameFilter
+    ) {
+      return;
+    }
+    if (this.#muted || document.hidden || this.#ctx.state === "closed") return;
+    if (this.#fireplaceStopTimer !== null) {
+      window.clearTimeout(this.#fireplaceStopTimer);
+      this.#fireplaceStopTimer = null;
+    }
+    if (this.#fireplaceSource) return;
+    const src = this.#ctx.createBufferSource();
+    src.buffer = this.#noiseBuffer;
+    src.loop = true;
+    src.connect(this.#fireplaceRumbleFilter);
+    src.connect(this.#fireplaceFlameFilter);
+    src.start(this.#ctx.currentTime, Math.random() * 4);
+    this.#fireplaceSource = src;
+  }
+
+  #clearFireplaceCrackleTimer(): void {
+    if (this.#fireplaceCrackleTimer !== null) {
+      window.clearTimeout(this.#fireplaceCrackleTimer);
+      this.#fireplaceCrackleTimer = null;
+    }
+  }
+
+  #playWoodCrackle(ctx: AudioContext, proximity: number): void {
+    if (!this.#whiteNoiseBuffer) return;
+    const now = ctx.currentTime;
+    const snapFreq = 2300 + Math.random() * 2300;
+    const snapPeak = (0.012 + Math.random() * 0.014) * proximity;
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#whiteNoiseBuffer,
+      filterType: "bandpass",
+      start: now,
+      duration: 0.005 + Math.random() * 0.005,
+      freqStart: snapFreq,
+      q: 3.1 + Math.random() * 1.1,
+      peak: snapPeak,
+      attack: 0.0005,
+      reverb: true,
+    });
+    if (Math.random() < 0.45) {
+      this.#playFilteredNoise({
+        ctx,
+        buffer: this.#whiteNoiseBuffer,
+        filterType: "bandpass",
+        start: now + 0.018 + Math.random() * 0.032,
+        duration: 0.0045 + Math.random() * 0.004,
+        freqStart: 2700 + Math.random() * 1900,
+        q: 3.5,
+        peak: snapPeak * 0.65,
+        attack: 0.0005,
+        reverb: true,
+      });
+      this.#playTone({
+        ctx,
+        type: "sine",
+        start: now + 0.004,
+        duration: 0.016,
+        freqStart: 210 + Math.random() * 80,
+        freqEnd: 95,
+        peak: 0.009 * proximity,
+        attack: 0.0008,
+        reverb: true,
+      });
+    }
+  }
+
+  #ensureFireplaceCrackleTimer(): void {
+    if (
+      this.#fireplaceCrackleTimer !== null ||
+      !this.#fireplaceSource ||
+      this.#fireplaceProximity <= 0.02
+    ) {
+      return;
+    }
+    const density = 0.5 + this.#fireplaceProximity * 0.6;
+    const delayMs = Math.round((220 + Math.random() * 620) / density);
+    this.#fireplaceCrackleTimer = window.setTimeout(() => {
+      this.#fireplaceCrackleTimer = null;
+      const ctx = this.#activeContext();
+      if (
+        !ctx ||
+        !this.#fireplaceSource ||
+        this.#fireplaceProximity <= 0.02
+      ) {
+        return;
+      }
+      this.#playWoodCrackle(ctx, this.#fireplaceProximity);
+      this.#ensureFireplaceCrackleTimer();
+    }, delayMs);
+  }
+
+  #applyActiveFireplace(proximity: number): void {
+    if (
+      !this.#ctx ||
+      !this.#fireplaceGain ||
+      !this.#fireplaceRumbleFilter ||
+      !this.#fireplaceFlameFilter
+    ) {
+      return;
+    }
+    this.#ensureFireplaceSource();
+    if (!this.#fireplaceSource) return;
+    const now = this.#ctx.currentTime;
+    const targetGain = Math.pow(proximity, 0.9) * 0.045;
+    const rumbleFreq = 115 + proximity * 110;
+    const flameFreq = 290 + proximity * 160;
+    this.#fireplaceGain.gain.setTargetAtTime(targetGain, now, 0.18);
+    this.#fireplaceRumbleFilter.frequency.setTargetAtTime(rumbleFreq, now, 0.2);
+    this.#fireplaceFlameFilter.frequency.setTargetAtTime(flameFreq, now, 0.2);
+    this.#ensureFireplaceCrackleTimer();
+  }
+
+  #stopFireplaceSourceImmediately(): void {
+    if (this.#fireplaceStopTimer !== null) {
+      window.clearTimeout(this.#fireplaceStopTimer);
+      this.#fireplaceStopTimer = null;
+    }
+    this.#clearFireplaceCrackleTimer();
+    if (this.#fireplaceGain && this.#ctx) {
+      this.#fireplaceGain.gain.cancelScheduledValues(this.#ctx.currentTime);
+      this.#fireplaceGain.gain.setValueAtTime(0, this.#ctx.currentTime);
+    }
+    if (this.#fireplaceSource) {
+      try {
+        this.#fireplaceSource.stop();
+      } catch {
+      }
+      this.#fireplaceSource.disconnect();
+      this.#fireplaceSource = null;
+    }
+  }
+
+  #scheduleFireplaceStop(): void {
+    if (!this.#fireplaceSource || this.#fireplaceStopTimer !== null) return;
+    this.#fireplaceStopTimer = window.setTimeout(() => {
+      this.#fireplaceStopTimer = null;
+      this.#stopFireplaceSourceImmediately();
+    }, 450);
+  }
+
   setMuted(muted: boolean): void {
     this.#muted = muted;
     if (muted) {
       this.#stopTrafficSourceImmediately();
       this.#stopMurmurSourceImmediately();
       this.#stopVinylSourceImmediately();
+      this.#stopRainSourceImmediately();
+      this.#stopFireplaceSourceImmediately();
       if (this.#ctx && this.#ctx.state === "running") {
         void this.#ctx.suspend();
       }
@@ -457,6 +861,12 @@ export class OfficeSoundEngine {
       }
       if (this.#vinylPlaying) {
         this.#ensureVinylSource();
+      }
+      if (this.#rainIntensity > 0.01) {
+        this.#applyActiveRain(this.#rainIntensity);
+      }
+      if (this.#fireplaceProximity > 0.02) {
+        this.#applyActiveFireplace(this.#fireplaceProximity);
       }
     }
   }
@@ -1742,6 +2152,678 @@ export class OfficeSoundEngine {
     }
   }
 
+  playPingPongRally(): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const now = ctx.currentTime;
+    const offsets = [0, 0.186, 0.376, 0.568, 0.76];
+
+    for (let i = 0; i < offsets.length; i += 1) {
+      const baseOffset = offsets[i];
+      if (baseOffset === undefined) continue;
+      const jitter = i === 0 ? 0 : (Math.random() - 0.5) * 0.012;
+      const start = Math.max(now, now + baseOffset + jitter);
+      const pitch = 0.96 + Math.random() * 0.08;
+      const decay = 1 - i * 0.055;
+
+      if (i % 2 === 0) {
+        this.#playTone({
+          ctx,
+          type: "sine",
+          start,
+          duration: 0.036,
+          freqStart: 1480 * pitch,
+          freqEnd: 1290 * pitch,
+          peak: 0.038 * decay,
+          attack: 0.0008,
+          reverb: true,
+        });
+        this.#playTone({
+          ctx,
+          type: "triangle",
+          start,
+          duration: 0.024,
+          freqStart: 640 * pitch,
+          freqEnd: 410 * pitch,
+          peak: 0.028 * decay,
+          attack: 0.0008,
+          reverb: true,
+        });
+        this.#playFilteredNoise({
+          ctx,
+          buffer: this.#whiteNoiseBuffer,
+          filterType: "bandpass",
+          start,
+          duration: 0.011,
+          freqStart: 2250 * pitch,
+          q: 4.5,
+          peak: 0.024 * decay,
+          attack: 0.0005,
+          reverb: true,
+        });
+      } else {
+        this.#playTone({
+          ctx,
+          type: "sine",
+          start,
+          duration: 0.032,
+          freqStart: 1840 * pitch,
+          freqEnd: 1620 * pitch,
+          peak: 0.036 * decay,
+          attack: 0.0006,
+          reverb: true,
+        });
+        this.#playTone({
+          ctx,
+          type: "sine",
+          start,
+          duration: 0.018,
+          freqStart: 2960 * pitch,
+          freqEnd: 2680 * pitch,
+          peak: 0.014 * decay,
+          attack: 0.0005,
+          reverb: true,
+        });
+        this.#playFilteredNoise({
+          ctx,
+          buffer: this.#whiteNoiseBuffer,
+          filterType: "bandpass",
+          start,
+          duration: 0.009,
+          freqStart: 3100 * pitch,
+          q: 5.2,
+          peak: 0.022 * decay,
+          attack: 0.0004,
+          reverb: true,
+        });
+      }
+    }
+  }
+
+  playAquariumFeed(): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#noiseBuffer || !this.#whiteNoiseBuffer) return;
+    const now = ctx.currentTime;
+
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#whiteNoiseBuffer,
+      filterType: "bandpass",
+      start: now,
+      duration: 0.16,
+      freqStart: 1350,
+      freqMid: { value: 2300, timeOffset: 0.045 },
+      freqEnd: 920,
+      q: 1.45,
+      peak: 0.028,
+      attack: 0.012,
+      reverb: true,
+    });
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#noiseBuffer,
+      filterType: "bandpass",
+      start: now + 0.008,
+      duration: 0.18,
+      freqStart: 580,
+      freqEnd: 340,
+      q: 1.3,
+      peak: 0.022,
+      attack: 0.018,
+      reverb: true,
+    });
+
+    const bubbles: ReadonlyArray<{
+      readonly offset: number;
+      readonly duration: number;
+      readonly freqStart: number;
+      readonly freqEnd: number;
+      readonly peak: number;
+    }> = [
+      { offset: 0.055, duration: 0.048, freqStart: 320, freqEnd: 510, peak: 0.024 },
+      { offset: 0.125, duration: 0.046, freqStart: 410, freqEnd: 630, peak: 0.026 },
+      { offset: 0.195, duration: 0.044, freqStart: 510, freqEnd: 760, peak: 0.027 },
+      { offset: 0.27, duration: 0.042, freqStart: 610, freqEnd: 880, peak: 0.025 },
+      { offset: 0.348, duration: 0.046, freqStart: 710, freqEnd: 980, peak: 0.023 },
+    ];
+    for (let i = 0; i < bubbles.length; i += 1) {
+      const bubble = bubbles[i];
+      if (!bubble) continue;
+      const start = now + bubble.offset + Math.random() * 0.008;
+      this.#playTone({
+        ctx,
+        type: "sine",
+        start,
+        duration: bubble.duration,
+        freqStart: bubble.freqStart,
+        freqEnd: bubble.freqEnd,
+        peak: bubble.peak,
+        attack: 0.004,
+        reverb: true,
+      });
+      if (i === 0 || i === 4) {
+        this.#playFilteredNoise({
+          ctx,
+          buffer: this.#whiteNoiseBuffer,
+          filterType: "bandpass",
+          start: start + 0.012,
+          duration: 0.018,
+          freqStart: 1950 + i * 140,
+          q: 2.6,
+          peak: 0.01,
+          attack: 0.002,
+          reverb: true,
+        });
+      }
+    }
+  }
+
+  playFireplaceToggle(lit: boolean): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#noiseBuffer || !this.#whiteNoiseBuffer) return;
+    const now = ctx.currentTime;
+
+    if (lit) {
+      this.#playFilteredNoise({
+        ctx,
+        buffer: this.#whiteNoiseBuffer,
+        filterType: "bandpass",
+        start: now,
+        duration: 0.014,
+        freqStart: 4100,
+        freqEnd: 2600,
+        q: 3.6,
+        peak: 0.042,
+        attack: 0.0005,
+        reverb: true,
+      });
+      this.#playTone({
+        ctx,
+        type: "triangle",
+        start: now,
+        duration: 0.012,
+        freqStart: 1850,
+        freqEnd: 920,
+        peak: 0.024,
+        attack: 0.0005,
+        reverb: true,
+      });
+      this.#playFilteredNoise({
+        ctx,
+        buffer: this.#whiteNoiseBuffer,
+        filterType: "bandpass",
+        start: now + 0.022,
+        duration: 0.01,
+        freqStart: 4650,
+        q: 4.0,
+        peak: 0.028,
+        attack: 0.0005,
+        reverb: true,
+      });
+      this.#playFilteredNoise({
+        ctx,
+        buffer: this.#noiseBuffer,
+        filterType: "lowpass",
+        start: now + 0.032,
+        duration: 0.36,
+        freqStart: 140,
+        freqMid: { value: 680, timeOffset: 0.11 },
+        freqEnd: 210,
+        q: 0.9,
+        peak: 0.052,
+        attack: 0.055,
+        reverb: true,
+      });
+      this.#playFilteredNoise({
+        ctx,
+        buffer: this.#whiteNoiseBuffer,
+        filterType: "bandpass",
+        start: now + 0.036,
+        duration: 0.28,
+        freqStart: 480,
+        freqMid: { value: 1220, timeOffset: 0.1 },
+        freqEnd: 420,
+        q: 1.1,
+        peak: 0.022,
+        attack: 0.045,
+        reverb: true,
+      });
+      this.#playTone({
+        ctx,
+        type: "sine",
+        start: now + 0.034,
+        duration: 0.13,
+        freqStart: 96,
+        freqEnd: 46,
+        peak: 0.036,
+        attack: 0.012,
+        reverb: false,
+      });
+      this.#playFilteredNoise({
+        ctx,
+        buffer: this.#whiteNoiseBuffer,
+        filterType: "bandpass",
+        start: now + 0.19,
+        duration: 0.012,
+        freqStart: 2750,
+        q: 3.4,
+        peak: 0.03,
+        attack: 0.0006,
+        reverb: true,
+      });
+      this.#playTone({
+        ctx,
+        type: "sine",
+        start: now + 0.19,
+        duration: 0.028,
+        freqStart: 280,
+        freqEnd: 135,
+        peak: 0.022,
+        attack: 0.001,
+        reverb: true,
+      });
+      return;
+    }
+
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#whiteNoiseBuffer,
+      filterType: "bandpass",
+      start: now,
+      duration: 0.44,
+      freqStart: 3200,
+      freqMid: { value: 1850, timeOffset: 0.18 },
+      freqEnd: 780,
+      q: 1.3,
+      peak: 0.032,
+      attack: 0.018,
+      reverb: true,
+    });
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#noiseBuffer,
+      filterType: "lowpass",
+      start: now,
+      duration: 0.36,
+      freqStart: 380,
+      freqEnd: 110,
+      q: 0.85,
+      peak: 0.028,
+      attack: 0.02,
+      reverb: true,
+    });
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#whiteNoiseBuffer,
+      filterType: "bandpass",
+      start: now + 0.07,
+      duration: 0.009,
+      freqStart: 3600,
+      q: 3.2,
+      peak: 0.018,
+      attack: 0.0006,
+      reverb: true,
+    });
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#whiteNoiseBuffer,
+      filterType: "bandpass",
+      start: now + 0.18,
+      duration: 0.009,
+      freqStart: 2600,
+      q: 3.2,
+      peak: 0.011,
+      attack: 0.0006,
+      reverb: true,
+    });
+    this.#playTone({
+      ctx,
+      type: "sine",
+      start: now + 0.02,
+      duration: 0.09,
+      freqStart: 165,
+      freqEnd: 78,
+      peak: 0.016,
+      attack: 0.008,
+      reverb: true,
+    });
+  }
+
+  playChessMove(): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const now = ctx.currentTime;
+    const pitch = 0.94 + Math.random() * 0.12;
+
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#whiteNoiseBuffer,
+      filterType: "bandpass",
+      start: now,
+      duration: 0.026,
+      freqStart: 1250 * pitch,
+      freqEnd: 820 * pitch,
+      q: 1.4,
+      peak: 0.012,
+      attack: 0.004,
+      reverb: true,
+    });
+    this.#playTone({
+      ctx,
+      type: "sine",
+      start: now,
+      duration: 0.022,
+      freqStart: 185 * pitch,
+      freqEnd: 240 * pitch,
+      peak: 0.013,
+      attack: 0.002,
+      reverb: false,
+    });
+
+    const placeStart = now + 0.068;
+    this.#playTone({
+      ctx,
+      type: "triangle",
+      start: placeStart,
+      duration: 0.042,
+      freqStart: 340 * pitch,
+      freqEnd: 142 * pitch,
+      peak: 0.048,
+      attack: 0.0012,
+      reverb: true,
+    });
+    this.#playTone({
+      ctx,
+      type: "sine",
+      start: placeStart,
+      duration: 0.052,
+      freqStart: 138 * pitch,
+      freqEnd: 64 * pitch,
+      peak: 0.046,
+      attack: 0.0015,
+      reverb: false,
+    });
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#whiteNoiseBuffer,
+      filterType: "bandpass",
+      start: placeStart,
+      duration: 0.012,
+      freqStart: 2450 * pitch,
+      freqEnd: 1680 * pitch,
+      q: 2.6,
+      peak: 0.034,
+      attack: 0.0006,
+      reverb: true,
+    });
+
+    const settleStart = now + 0.094;
+    this.#playTone({
+      ctx,
+      type: "triangle",
+      start: settleStart,
+      duration: 0.028,
+      freqStart: 275 * pitch,
+      freqEnd: 128 * pitch,
+      peak: 0.024,
+      attack: 0.001,
+      reverb: true,
+    });
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#whiteNoiseBuffer,
+      filterType: "bandpass",
+      start: settleStart,
+      duration: 0.009,
+      freqStart: 1920 * pitch,
+      q: 2.4,
+      peak: 0.015,
+      attack: 0.0006,
+      reverb: true,
+    });
+  }
+
+  playVendingDispense(): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const now = ctx.currentTime;
+
+    const servoBus = this.#createLowpassBus(ctx, now, 720, 1.1, true);
+    this.#playTone({
+      ctx,
+      type: "sawtooth",
+      start: now,
+      duration: 0.24,
+      freqStart: 112,
+      freqMid: { value: 126, timeOffset: 0.08 },
+      freqEnd: 104,
+      peak: 0.024,
+      attack: 0.025,
+      reverb: true,
+      target: servoBus,
+    });
+    this.#playTone({
+      ctx,
+      type: "triangle",
+      start: now + 0.008,
+      duration: 0.22,
+      freqStart: 336,
+      freqMid: { value: 378, timeOffset: 0.08 },
+      freqEnd: 312,
+      peak: 0.012,
+      attack: 0.03,
+      reverb: true,
+      target: servoBus,
+    });
+
+    const spiralStart = now + 0.21;
+    this.#playTone({
+      ctx,
+      type: "sine",
+      start: spiralStart,
+      duration: 0.055,
+      freqStart: 1420,
+      freqEnd: 1680,
+      peak: 0.02,
+      attack: 0.0015,
+      reverb: true,
+    });
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#whiteNoiseBuffer,
+      filterType: "bandpass",
+      start: spiralStart,
+      duration: 0.028,
+      freqStart: 3150,
+      freqEnd: 2100,
+      q: 3.2,
+      peak: 0.028,
+      attack: 0.001,
+      reverb: true,
+    });
+
+    const dropStart = now + 0.34;
+    this.#playTone({
+      ctx,
+      type: "sine",
+      start: dropStart,
+      duration: 0.095,
+      freqStart: 132,
+      freqEnd: 46,
+      peak: 0.064,
+      attack: 0.002,
+      reverb: false,
+    });
+    this.#playTone({
+      ctx,
+      type: "triangle",
+      start: dropStart,
+      duration: 0.085,
+      freqStart: 520,
+      freqEnd: 465,
+      peak: 0.026,
+      attack: 0.0012,
+      reverb: true,
+    });
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#whiteNoiseBuffer,
+      filterType: "bandpass",
+      start: dropStart,
+      duration: 0.048,
+      freqStart: 1650,
+      freqEnd: 980,
+      q: 2.2,
+      peak: 0.038,
+      attack: 0.001,
+      reverb: true,
+    });
+
+    const bounceStart = now + 0.455;
+    this.#playTone({
+      ctx,
+      type: "sine",
+      start: bounceStart,
+      duration: 0.062,
+      freqStart: 118,
+      freqEnd: 54,
+      peak: 0.036,
+      attack: 0.0015,
+      reverb: false,
+    });
+    this.#playTone({
+      ctx,
+      type: "sine",
+      start: bounceStart,
+      duration: 0.055,
+      freqStart: 690,
+      freqEnd: 640,
+      peak: 0.016,
+      attack: 0.001,
+      reverb: true,
+    });
+    this.#playFilteredNoise({
+      ctx,
+      buffer: this.#whiteNoiseBuffer,
+      filterType: "bandpass",
+      start: bounceStart,
+      duration: 0.024,
+      freqStart: 1920,
+      q: 2.5,
+      peak: 0.02,
+      attack: 0.001,
+      reverb: true,
+    });
+  }
+
+  playSynthChord(step = 0): void {
+    const ctx = this.#activeContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const rawStep = Number.isFinite(step) ? Math.trunc(step) : 0;
+    const chordIndex = ((rawStep % 4) + 4) % 4;
+    const voicings: ReadonlyArray<ReadonlyArray<number>> = [
+      [174.61, 220, 261.63, 329.63, 392],
+      [146.83, 174.61, 220, 261.63, 329.63],
+      [116.54, 174.61, 220, 293.66, 329.63],
+      [130.81, 196, 233.08, 293.66, 311.13],
+    ];
+    const chord = voicings[chordIndex];
+    if (!chord) return;
+
+    const synthBus = this.#createLowpassBus(ctx, now, 620, 1.35, true);
+    synthBus.frequency.exponentialRampToValueAtTime(1950, now + 0.16);
+    synthBus.frequency.exponentialRampToValueAtTime(820, now + 0.98);
+
+    if (this.#reverbSend) {
+      const synthReverbBoost = ctx.createGain();
+      synthReverbBoost.gain.setValueAtTime(0.55, now);
+      synthBus.connect(synthReverbBoost);
+      synthReverbBoost.connect(this.#reverbSend);
+    }
+
+    for (let i = 0; i < chord.length; i += 1) {
+      const freq = chord[i];
+      if (freq === undefined) continue;
+      const start = now + i * 0.028;
+      this.#playTone({
+        ctx,
+        type: "triangle",
+        start,
+        duration: 0.92 - i * 0.03,
+        freqStart: freq * 0.9965,
+        freqEnd: freq * 0.998,
+        peak: 0.021,
+        attack: 0.045,
+        reverb: true,
+        target: synthBus,
+      });
+      this.#playTone({
+        ctx,
+        type: "sine",
+        start,
+        duration: 0.96 - i * 0.03,
+        freqStart: freq * 1.0035,
+        freqEnd: freq * 1.0015,
+        peak: 0.024,
+        attack: 0.052,
+        reverb: true,
+        target: synthBus,
+      });
+    }
+  }
+
+  updateRain(intensity: number): void {
+    const clamped = Number.isFinite(intensity) ? Math.max(0, Math.min(1, intensity)) : 0;
+    this.#rainIntensity = clamped > 0.01 ? clamped : 0;
+    if (
+      !this.#ctx ||
+      !this.#rainGain ||
+      !this.#rainWarmFilter ||
+      !this.#rainDrizzleFilter ||
+      !this.#rainDrizzleGain
+    ) {
+      return;
+    }
+    if (
+      this.#muted ||
+      document.hidden ||
+      this.#ctx.state !== "running" ||
+      this.#rainIntensity <= 0.01
+    ) {
+      this.#clearRainPlinkTimer();
+      this.#rainGain.gain.setTargetAtTime(0, this.#ctx.currentTime, 0.14);
+      this.#scheduleRainStop();
+      return;
+    }
+    this.#applyActiveRain(this.#rainIntensity);
+  }
+
+  updateFireplace(proximity: number): void {
+    const clamped = Number.isFinite(proximity) ? Math.max(0, Math.min(1, proximity)) : 0;
+    this.#fireplaceProximity = clamped > 0.02 ? clamped : 0;
+    if (
+      !this.#ctx ||
+      !this.#fireplaceGain ||
+      !this.#fireplaceRumbleFilter ||
+      !this.#fireplaceFlameFilter
+    ) {
+      return;
+    }
+    if (
+      this.#muted ||
+      document.hidden ||
+      this.#ctx.state !== "running" ||
+      this.#fireplaceProximity <= 0.02
+    ) {
+      this.#clearFireplaceCrackleTimer();
+      this.#fireplaceGain.gain.setTargetAtTime(0, this.#ctx.currentTime, 0.12);
+      this.#scheduleFireplaceStop();
+      return;
+    }
+    this.#applyActiveFireplace(this.#fireplaceProximity);
+  }
+
   updateTraffic(closestCarDistWorld: number, distToOuterEdgeWorld = 99): void {
     if (!this.#ctx || !this.#trafficGain || !this.#trafficFilter) return;
     if (
@@ -1792,9 +2874,13 @@ export class OfficeSoundEngine {
       this.#visibilityHandler = null;
     }
     this.#vinylPlaying = false;
+    this.#rainIntensity = 0;
+    this.#fireplaceProximity = 0;
     this.#stopTrafficSourceImmediately();
     this.#stopMurmurSourceImmediately();
     this.#stopVinylSourceImmediately();
+    this.#stopRainSourceImmediately();
+    this.#stopFireplaceSourceImmediately();
     if (this.#ctx) {
       void this.#ctx.close();
       this.#ctx = null;
@@ -1809,8 +2895,19 @@ export class OfficeSoundEngine {
       this.#murmurFilter = null;
       this.#vinylGain = null;
       this.#vinylFilter = null;
+      this.#rainGain = null;
+      this.#rainWarmFilter = null;
+      this.#rainWarmGain = null;
+      this.#rainDrizzleFilter = null;
+      this.#rainDrizzleGain = null;
+      this.#fireplaceGain = null;
+      this.#fireplaceRumbleFilter = null;
+      this.#fireplaceRumbleGain = null;
+      this.#fireplaceFlameFilter = null;
+      this.#fireplaceFlameGain = null;
       this.#noiseBuffer = null;
       this.#whiteNoiseBuffer = null;
+      this.#rainNoiseBuffer = null;
     }
   }
 }

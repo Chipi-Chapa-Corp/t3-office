@@ -2,31 +2,40 @@ import * as THREE from "three";
 import type { FurnitureKind } from "@t3-office/protocol";
 import { cloneModel, disposeObjectSafe, preloadOfficeModels } from "./modelLoader.ts";
 
+export type FurnitureCategory = "seat" | "light" | "play" | "studio";
+
 export interface FurnitureCatalogItem {
   readonly kind: FurnitureKind;
   readonly label: string;
+  readonly category: FurnitureCategory;
   readonly seats?: number;
   readonly lightSource?: boolean;
   readonly interactive?: boolean;
 }
 
 export const FURNITURE_CATALOG: readonly FurnitureCatalogItem[] = [
-  { kind: "sofa", label: "Sofa (3)", seats: 3 },
-  { kind: "lounge_bench", label: "Bench (2)", seats: 2 },
-  { kind: "meeting_table", label: "Table (3)", seats: 3, interactive: true },
-  { kind: "armchair", label: "Chair", seats: 1 },
-  { kind: "beanbag", label: "Pouf", seats: 1 },
-  { kind: "coffee_table", label: "Coffee", interactive: true },
-  { kind: "slot_machine", label: "Casino", lightSource: true, interactive: true },
-  { kind: "arcade", label: "Arcade", lightSource: true, interactive: true },
-  { kind: "jukebox", label: "Vinyl", lightSource: true, interactive: true },
-  { kind: "espresso_bar", label: "Espresso", interactive: true },
-  { kind: "floor_lamp", label: "Arc Lamp", lightSource: true, interactive: true },
-  { kind: "table_lamp", label: "Lamp", lightSource: true, interactive: true },
-  { kind: "neon_sign", label: "Neon", lightSource: true, interactive: true },
-  { kind: "plant", label: "Plant", interactive: true },
-  { kind: "bookshelf", label: "Shelf", interactive: true },
-  { kind: "whiteboard", label: "Board", interactive: true },
+  { kind: "sofa", label: "Sofa · 3", category: "seat", seats: 3 },
+  { kind: "lounge_bench", label: "Bench · 2", category: "seat", seats: 2 },
+  { kind: "meeting_table", label: "Table · 3", category: "seat", seats: 3, interactive: true },
+  { kind: "chess_table", label: "Chess · 2", category: "play", seats: 2, interactive: true },
+  { kind: "armchair", label: "Chair", category: "seat", seats: 1 },
+  { kind: "beanbag", label: "Pouf", category: "seat", seats: 1 },
+  { kind: "slot_machine", label: "Casino", category: "play", lightSource: true, interactive: true },
+  { kind: "ping_pong", label: "Ping Pong", category: "play", interactive: true },
+  { kind: "synth_station", label: "Synth", category: "play", lightSource: true, interactive: true },
+  { kind: "arcade", label: "Arcade", category: "play", lightSource: true, interactive: true },
+  { kind: "jukebox", label: "Vinyl", category: "play", lightSource: true, interactive: true },
+  { kind: "vending_machine", label: "Vending", category: "play", lightSource: true, interactive: true },
+  { kind: "fireplace", label: "Fireplace", category: "light", lightSource: true, interactive: true },
+  { kind: "aquarium", label: "Aquarium", category: "light", lightSource: true, interactive: true },
+  { kind: "floor_lamp", label: "Arc Lamp", category: "light", lightSource: true, interactive: true },
+  { kind: "table_lamp", label: "Lamp", category: "light", lightSource: true, interactive: true },
+  { kind: "neon_sign", label: "Neon", category: "light", lightSource: true, interactive: true },
+  { kind: "espresso_bar", label: "Espresso", category: "studio", interactive: true },
+  { kind: "coffee_table", label: "Coffee", category: "studio", interactive: true },
+  { kind: "plant", label: "Plant", category: "studio", interactive: true },
+  { kind: "bookshelf", label: "Shelf", category: "studio", interactive: true },
+  { kind: "whiteboard", label: "Board", category: "studio", interactive: true },
 ];
 
 const LIGHT_CONFIG: Partial<
@@ -40,12 +49,16 @@ const LIGHT_CONFIG: Partial<
     }
   >
 > = {
-  floor_lamp: { color: 0xffd28a, y: 1.9, distance: 12, maxIntensity: 4.8 },
-  table_lamp: { color: 0xffc978, y: 1.25, distance: 10, maxIntensity: 3.8 },
-  neon_sign: { color: 0x38bdf8, y: 1.35, distance: 10, maxIntensity: 4.2 },
-  slot_machine: { color: 0xfbbf24, y: 1.45, distance: 7.5, maxIntensity: 2.6 },
-  arcade: { color: 0x818cf8, y: 1.35, distance: 7, maxIntensity: 2.4 },
-  jukebox: { color: 0xf59e0b, y: 1.0, distance: 7.5, maxIntensity: 2.8 },
+  floor_lamp: { color: 0xffd28a, y: 1.9, distance: 13, maxIntensity: 5.2 },
+  table_lamp: { color: 0xffc978, y: 1.25, distance: 10.5, maxIntensity: 4.1 },
+  neon_sign: { color: 0x38bdf8, y: 1.35, distance: 11, maxIntensity: 4.5 },
+  slot_machine: { color: 0xfbbf24, y: 1.45, distance: 8, maxIntensity: 2.8 },
+  arcade: { color: 0x818cf8, y: 1.35, distance: 7.5, maxIntensity: 2.6 },
+  jukebox: { color: 0xf59e0b, y: 1.0, distance: 8, maxIntensity: 3.0 },
+  fireplace: { color: 0xff7b29, y: 0.85, distance: 14, maxIntensity: 6.2 },
+  aquarium: { color: 0x38d9f5, y: 1.25, distance: 11, maxIntensity: 4.2 },
+  vending_machine: { color: 0xe0f2fe, y: 1.4, distance: 8.5, maxIntensity: 3.1 },
+  synth_station: { color: 0xa855f7, y: 1.05, distance: 7.5, maxIntensity: 2.6 },
 };
 
 const GLOW_MAT_NAMES = [
@@ -54,6 +67,10 @@ const GLOW_MAT_NAMES = [
   "marqueemat",
   "jukeboxglowmat",
   "arcadescreenmat",
+  "aquariumglowmat",
+  "fireplaceglowmat",
+  "vendingglowmat",
+  "synthglowmat",
 ];
 
 export function createFurnitureMesh(kind: FurnitureKind, withLight = true): THREE.Group {

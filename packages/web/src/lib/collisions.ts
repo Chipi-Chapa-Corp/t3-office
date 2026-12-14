@@ -17,6 +17,12 @@ export const FURNITURE_FOOTPRINTS: Record<FurnitureKind, { readonly w: number; r
   neon_sign: { w: 26, h: 20 },
   jukebox: { w: 42, h: 26 },
   whiteboard: { w: 52, h: 18 },
+  ping_pong: { w: 94, h: 56 },
+  aquarium: { w: 58, h: 26 },
+  fireplace: { w: 54, h: 26 },
+  chess_table: { w: 56, h: 40 },
+  vending_machine: { w: 38, h: 32 },
+  synth_station: { w: 48, h: 26 },
 };
 
 export const SITTABLE_FURNITURE: ReadonlySet<FurnitureKind> = new Set([
@@ -25,6 +31,7 @@ export const SITTABLE_FURNITURE: ReadonlySet<FurnitureKind> = new Set([
   "beanbag",
   "lounge_bench",
   "meeting_table",
+  "chess_table",
 ]);
 
 export function getSeatHeight(kind: FurnitureKind): number {
@@ -70,6 +77,13 @@ export function getSeatSlots(item: PlacedFurniture): SeatSlotPlacement[] {
       const lx = Math.sin(a) * radius;
       const ly = Math.cos(a) * radius;
       const p = toWorldOffset(lx, ly);
+      const faceCenterYaw = Math.atan2(item.x - p.x, item.y - p.y);
+      return { slot, x: p.x, y: p.y, rotation: faceCenterYaw, seatY };
+    });
+  }
+  if (item.kind === "chess_table") {
+    return [-22, 22].map((lx, slot) => {
+      const p = toWorldOffset(lx, 0);
       const faceCenterYaw = Math.atan2(item.x - p.x, item.y - p.y);
       return { slot, x: p.x, y: p.y, rotation: faceCenterYaw, seatY };
     });

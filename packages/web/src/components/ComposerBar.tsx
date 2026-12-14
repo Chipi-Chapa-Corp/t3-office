@@ -140,14 +140,9 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
                 <span className="att-name">{att.name}</span>
                 <button
                   type="button"
+                  className="att-remove-btn"
+                  aria-label={`Remove ${att.name}`}
                   onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    padding: 0,
-                    cursor: "pointer",
-                    display: "flex",
-                  }}
                 >
                   <X size={11} />
                 </button>
@@ -182,7 +177,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
         />
 
         <div className="composer-row">
-          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          <div className="composer-controls">
             <button
               type="button"
               className={`btn ptt ${recording ? "recording" : ""}`}
@@ -191,7 +186,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
               title="Toggle voice dictation (V)"
             >
               {recording ? <MicOff size={13} /> : <Mic size={13} />}
-              {recording ? "Stop" : "Talk"}
+              <span>{recording ? "Stop" : "Talk"}</span>
             </button>
 
             <button
@@ -220,7 +215,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
             onClick={() => submit("auto")}
             title="Send (Enter = steer/send, Ctrl+Enter = queue)"
           >
-            <ArrowUp size={16} strokeWidth={2.5} />
+            <ArrowUp size={16} strokeWidth={2.4} />
           </button>
         </div>
       </div>

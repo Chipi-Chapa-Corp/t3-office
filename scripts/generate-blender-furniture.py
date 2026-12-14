@@ -19,6 +19,10 @@ SEPARATE_MATS = (
     "marqueemat",
     "jukeboxglowmat",
     "arcadescreenmat",
+    "aquariumglowmat",
+    "fireplaceglowmat",
+    "vendingglowmat",
+    "synthglowmat",
 )
 
 
@@ -30,7 +34,7 @@ def srgb(h):
     return (ch(raw[0]), ch(raw[1]), ch(raw[2]), 1.0)
 
 
-def material(name, color, rough=0.48, metal=0.0, glow=0.0, coat=0.0, alpha=1.0):
+def material(name, color, rough=0.48, metal=0.0, glow=0.0, coat=0.0, alpha=1.0, transmission=0.0):
     existing = bpy.data.materials.get(name)
     if existing is not None:
         bpy.data.materials.remove(existing)
@@ -44,6 +48,8 @@ def material(name, color, rough=0.48, metal=0.0, glow=0.0, coat=0.0, alpha=1.0):
     if "Coat Weight" in p and coat > 0.0:
         p["Coat Weight"].default_value = coat
         p["Coat Roughness"].default_value = 0.08
+    if "Transmission Weight" in p and transmission > 0.0:
+        p["Transmission Weight"].default_value = transmission
     if glow > 0.0:
         p["Emission Color"].default_value = rgba
         p["Emission Strength"].default_value = glow
@@ -809,6 +815,545 @@ def jukebox():
         box(book_palette[(k + 2) % 8], (0.42, 0.02, 0.998 + k * 0.014), (0.25, 0.25, 0.010), r=0.002, yaw=0.06 * k, segments=1)
 
 
+def ping_pong():
+    table_top_mat = material("PingPongTopMat", "202630", 0.56)
+    net_mesh_mat = material("PingPongNetMat", "1A1F28", 0.68, alpha=0.34)
+    ball_mat = material("PingPongBallMat", "FF8B2E", 0.20, coat=0.45)
+
+    box(table_top_mat, (0.0, 0.0, 0.758), (2.35, 1.38, 0.044), r=0.008, segments=2)
+    box(dark_wood, (0.0, 0.0, 0.730), (2.28, 1.31, 0.016), r=0.004, segments=1)
+    box(wood, (0.0, 0.0, 0.698), (2.22, 1.24, 0.056), r=0.012, segments=2)
+
+    for s in sides:
+        box(white, (0.0, s * 0.664, 0.7815), (2.304, 0.018, 0.003), r=0.0, segments=1)
+        box(white, (s * 1.148, 0.0, 0.7815), (0.018, 1.346, 0.003), r=0.0, segments=1)
+    box(white, (0.0, 0.0, 0.7815), (2.30, 0.009, 0.003), r=0.0, segments=1)
+
+    for s in sides:
+        for t in sides:
+            rod(gold, (s * 0.86, t * 0.54, 0.0), (s * 0.86, t * 0.54, 0.022), 0.024, n=12)
+            brass_leg((s * 0.86, t * 0.54, 0.014), (s * 0.72, t * 0.36, 0.685), 0.023, 0.036, brass_frac=0.14, n=12)
+            rod(wood, (s * 0.80, t * 0.45, 0.24), (s * 0.36, t * 0.26, 0.685), 0.020, 0.022, n=10)
+        box(wood, (s * 0.72, 0.0, 0.665), (0.068, 0.84, 0.054), r=0.010, segments=1)
+        rod(gold, (s * 0.815, -0.49, 0.215), (s * 0.815, 0.49, 0.215), 0.014, n=12)
+        for t in sides:
+            rod(gold, (s * 0.815, t * 0.23, 0.215), (s * 0.815, t * 0.25, 0.215), 0.022, n=12)
+    for t in sides:
+        rod(gold, (-0.815, t * 0.24, 0.215), (0.815, t * 0.24, 0.215), 0.013, n=12)
+
+    for t in sides:
+        box(black, (0.0, t * 0.706, 0.760), (0.044, 0.052, 0.072), r=0.006, segments=1)
+        rod(silver, (0.0, t * 0.710, 0.768), (0.0, t * 0.710, 0.922), 0.009, n=10)
+        rod(gold, (0.0, t * 0.726, 0.742), (0.0, t * 0.748, 0.742), 0.012, n=10)
+    box(white, (0.0, 0.0, 0.910), (0.010, 1.42, 0.016), r=0.002, segments=1)
+    box(net_mesh_mat, (0.0, 0.0, 0.844), (0.004, 1.39, 0.118), r=0.0, segments=1)
+    for k in range(5):
+        z = 0.798 + k * 0.024
+        rod(ash, (0.0, -0.705, z), (0.0, 0.705, z), 0.0022, n=6)
+    for k in range(21):
+        y = -0.66 + k * 0.066
+        rod(ash, (0.0, y, 0.785), (0.0, y, 0.905), 0.0020, n=5)
+
+    def paddle(px, py, yaw, top_mat, bot_mat):
+        ca, sa = cos(yaw), sin(yaw)
+        hx = px - ca * 0.125
+        hy = py - sa * 0.125
+        rod(wood, (hx, hy, 0.794), (px - ca * 0.03, py - sa * 0.03, 0.794), 0.014, 0.011, n=10)
+        o_core = lathe(oak, (px, py, 0.784), [(0.0, 0.076), (0.008, 0.078), (0.012, 0.076)], n=20)
+        o_core.scale = (1.12, 0.98, 1.0)
+        o_core.rotation_euler = (0.0, 0.0, yaw)
+        o_top = lathe(top_mat, (px, py, 0.794), [(0.0, 0.075), (0.004, 0.075)], n=20)
+        o_top.scale = (1.10, 0.96, 1.0)
+        o_top.rotation_euler = (0.0, 0.0, yaw)
+        o_bot = lathe(bot_mat, (px, py, 0.781), [(0.0, 0.075), (0.003, 0.075)], n=20)
+        o_bot.scale = (1.10, 0.96, 1.0)
+        o_bot.rotation_euler = (0.0, 0.0, yaw)
+
+    paddle(-0.90, -0.34, 0.48, ruby, rubber)
+    paddle(0.92, 0.30, -2.52, rubber, ruby)
+
+    def build_ball():
+        ball(ball_mat, (0.0, 0.0, 0.92), (0.024, 0.024, 0.024), n=16)
+        pipe(white, [(0.0245 * cos(t), 0.0245 * sin(t), 0.92) for t in angles(18)], 0.0022, n=5, closed=True)
+
+    named_node("PingPongBall", (0.0, 0.0, 0.92), build_ball)
+
+
+def aquarium():
+    aq_glow = material("AquariumGlowMat", "24E4EE", 0.14, glow=2.6)
+    aq_glass = material("AquariumGlassMat", "D4F5F8", 0.04, 0.04, coat=0.85, alpha=0.18, transmission=0.35)
+    aq_water = material("AquariumWaterMat", "4AE0EC", 0.06, 0.02, coat=0.90, alpha=0.22, transmission=0.35)
+    sand_mat = material("AquariumSandMat", "EBE3D2", 0.78)
+    coral_pink = material("CoralRoseMat", "E26A7C", 0.56)
+    coral_gold = material("CoralGoldMat", "F0A838", 0.50)
+
+    box(black, (0.0, 0.0, 0.036), (1.38, 0.54, 0.072), r=0.008, segments=1)
+    box(gold, (0.0, 0.0, 0.080), (1.44, 0.59, 0.016), r=0.003, segments=1)
+    box(dark_wood, (0.0, 0.0, 0.418), (1.44, 0.58, 0.66), r=0.012, segments=2)
+    for i in range(25):
+        box(wood, ((i - 12) * 0.056, -0.296, 0.418), (0.036, 0.024, 0.625), r=0.006, segments=1)
+    for s in sides:
+        for j in range(9):
+            box(wood, (s * 0.726, (j - 4) * 0.062, 0.418), (0.024, 0.038, 0.625), r=0.006, segments=1)
+        rod(gold, (s * 0.048, -0.320, 0.46), (s * 0.048, -0.320, 0.64), 0.008, n=8)
+    box(terrazzo, (0.0, 0.0, 0.768), (1.48, 0.62, 0.038), r=0.008, segments=2)
+    box(gold, (0.0, 0.0, 0.790), (1.456, 0.596, 0.010), r=0.002, segments=1)
+
+    box(aq_glass, (0.0, -0.286, 1.106), (1.44, 0.010, 0.624), r=0.002, segments=1)
+    box(aq_glass, (0.0, 0.286, 1.106), (1.44, 0.010, 0.624), r=0.002, segments=1)
+    for s in sides:
+        box(aq_glass, (s * 0.715, 0.0, 1.106), (0.010, 0.562, 0.624), r=0.002, segments=1)
+        pipe(silver, [(s * 0.48, 0.285, 1.32), (s * 0.48, 0.285, 1.418), (s * 0.48, 0.02, 1.418)], 0.010, n=7)
+    box(black, (0.0, 0.01, 1.412), (1.18, 0.056, 0.020), r=0.006, segments=1)
+    box(aq_glow, (0.0, 0.01, 1.398), (1.12, 0.034, 0.008), r=0.002, segments=1)
+    box(aq_glow, (0.0, 0.268, 1.102), (1.36, 0.010, 0.50), r=0.003, segments=1)
+    box(aq_water, (0.0, 0.0, 1.348), (1.41, 0.545, 0.008), r=0.001, segments=1)
+
+    nx, ny = 10, 5
+    sand_rings = []
+    for iy in range(ny):
+        v = iy / (ny - 1)
+        y = -0.265 + 0.53 * v
+        ring = []
+        for ix in range(nx):
+            u = ix / (nx - 1)
+            x = -0.69 + 1.38 * u
+            h = 0.822 + 0.045 * v + 0.018 * sin(u * pi * 2.2) * (0.4 + 0.6 * v)
+            ring.append((x, y, h))
+        sand_rings.append(ring)
+    loft(sand_mat, sand_rings, closed=False, caps=False)
+    box(sand_mat, (0.0, 0.0, 0.808), (1.40, 0.54, 0.034), r=0.0, segments=1)
+
+    rocks = [
+        (-0.42, 0.08, 0.88, (0.14, 0.10, 0.08)),
+        (-0.26, 0.14, 0.90, (0.11, 0.09, 0.11)),
+        (0.34, 0.10, 0.89, (0.15, 0.11, 0.09)),
+        (0.50, 0.04, 0.86, (0.10, 0.08, 0.07)),
+        (0.06, 0.14, 0.87, (0.09, 0.07, 0.06)),
+    ]
+    for rx, ry, rz, rsc in rocks:
+        ball(ash, (rx, ry, rz), rsc, n=8)
+
+    drift_branches = [
+        [(-0.46, 0.06, 0.84), (-0.32, 0.08, 0.96), (-0.12, 0.04, 1.08), (0.10, -0.02, 1.14)],
+        [(-0.28, 0.08, 0.98), (-0.18, -0.04, 1.12), (-0.06, -0.08, 1.24)],
+        [(-0.18, 0.06, 1.05), (0.02, 0.12, 1.18), (0.16, 0.14, 1.26)],
+    ]
+    for pts in drift_branches:
+        pipe(dark_wood, pts, 0.024, n=7)
+
+    coral_specs = [
+        (coral_pink, [(0.36, 0.08, 0.88), (0.34, 0.04, 0.98), (0.30, 0.02, 1.08)], 0.015),
+        (coral_pink, [(0.36, 0.08, 0.88), (0.42, 0.06, 0.99), (0.46, 0.04, 1.10)], 0.014),
+        (coral_pink, [(0.35, 0.06, 0.94), (0.38, -0.02, 1.05)], 0.011),
+        (coral_gold, [(0.48, 0.02, 0.86), (0.53, -0.02, 0.95), (0.56, -0.04, 1.03)], 0.013),
+        (coral_gold, [(0.48, 0.02, 0.86), (0.45, -0.05, 0.96)], 0.011),
+    ]
+    for cmat, cpts, cr in coral_specs:
+        pipe(cmat, cpts, cr, n=6)
+        ball(cmat, cpts[-1], (cr * 1.15, cr * 1.15, cr * 1.15), n=8)
+
+    for idx, (px, py, ph) in enumerate((
+        (-0.56, 0.16, 0.34), (-0.48, 0.18, 0.28), (-0.36, 0.17, 0.26),
+        (0.22, 0.17, 0.28), (0.56, 0.16, 0.32), (0.62, 0.14, 0.24),
+    )):
+        for k in range(3):
+            ang = idx * 0.9 + k * 2.05
+            dx, dy = 0.032 * cos(ang), 0.024 * sin(ang)
+            pipe(greens[(idx + k) % 3], [(px, py, 0.84), (px + dx * 0.6, py + dy * 0.6, 0.84 + ph * 0.55), (px + dx, py + dy, 0.84 + ph)], 0.010, n=5)
+
+    def build_fish(fx, fy, fz, scale, direction, body_mat, accent_mat, fin_mat):
+        d = direction
+        profile = [
+            (-0.072, 0.004, 0.004),
+            (-0.048, 0.014, 0.024),
+            (-0.015, 0.020, 0.036),
+            (0.020, 0.018, 0.034),
+            (0.052, 0.010, 0.018),
+            (0.074, 0.005, 0.010),
+        ]
+        rings = []
+        for x_off, ry, rz in profile:
+            ring = [(fx + d * x_off * scale, fy + ry * scale * cos(t), fz + rz * scale * sin(t)) for t in angles(10)]
+            rings.append(ring)
+        loft(body_mat, rings, closed=True, caps=True)
+        tail_x = fx + d * 0.072 * scale
+        tail_end = fx + d * 0.118 * scale
+        mesh(
+            fin_mat,
+            [
+                (tail_x, fy, fz + 0.008 * scale),
+                (tail_x, fy, fz - 0.008 * scale),
+                (tail_end, fy, fz - 0.036 * scale),
+                (tail_x + d * 0.026 * scale, fy, fz),
+                (tail_end, fy, fz + 0.036 * scale),
+            ],
+            [(0, 1, 3), (1, 2, 3), (0, 3, 4)],
+            smooth=False,
+        )
+        mesh(
+            fin_mat,
+            [
+                (fx - d * 0.028 * scale, fy, fz + 0.032 * scale),
+                (fx + d * 0.036 * scale, fy, fz + 0.024 * scale),
+                (fx + d * 0.024 * scale, fy, fz + 0.056 * scale),
+                (fx - d * 0.010 * scale, fy, fz + 0.052 * scale),
+            ],
+            [(0, 1, 2, 3)],
+            smooth=False,
+        )
+        box(accent_mat, (fx + d * 0.004 * scale, fy, fz), (0.016 * scale, 0.042 * scale, 0.062 * scale), r=0.002, segments=1)
+        for ey in sides:
+            ball(black, (fx - d * 0.046 * scale, fy + ey * 0.013 * scale, fz + 0.008 * scale), (0.005 * scale, 0.004 * scale, 0.005 * scale), n=6)
+
+    named_node("Fish_0", (-0.30, -0.06, 1.16), lambda: build_fish(-0.30, -0.06, 1.16, 1.15, -1, terra, white, black))
+    named_node("Fish_1", (0.24, 0.03, 1.07), lambda: build_fish(0.24, 0.03, 1.07, 1.05, 1, cobalt, ochre, ochre))
+    named_node("Fish_2", (-0.02, -0.08, 1.24), lambda: build_fish(-0.02, -0.08, 1.24, 0.95, -1, ochre, coral_pink, white))
+
+
+def fireplace():
+    travertine = material("TravertineMat", "DFD4BE", 0.48)
+    fire_glow = material("FireplaceGlowMat", "FF8A22", 0.14, glow=3.8)
+    fire_glass = material("FireplaceGlassMat", "E8F2F5", 0.04, 0.05, coat=0.85, alpha=0.16, transmission=0.30)
+
+    obsidian = material("ObsidianHearthMat", "101218", 0.78, 0.18)
+
+    box(obsidian, (0.0, 0.0, 0.022), (1.30, 0.56, 0.044), r=0.006, segments=1)
+    box(travertine, (0.0, 0.0, 0.128), (1.36, 0.62, 0.172), r=0.014, segments=2)
+    box(gold, (0.0, 0.0, 0.220), (1.32, 0.58, 0.012), r=0.003, segments=1)
+
+    for s in sides:
+        box(travertine, (s * 0.54, 0.01, 0.690), (0.26, 0.54, 0.92), r=0.014, segments=2)
+        for k in range(3):
+            box(oat, (s * (0.475 + k * 0.062), -0.262, 0.690), (0.022, 0.012, 0.84), r=0.004, segments=1)
+    box(travertine, (0.0, 0.18, 0.690), (0.86, 0.20, 0.92), r=0.012, segments=2)
+    box(travertine, (0.0, 0.0, 1.185), (1.36, 0.60, 0.110), r=0.016, segments=2)
+    box(gold, (0.0, -0.292, 1.124), (1.28, 0.016, 0.012), r=0.003, segments=1)
+
+    box(obsidian, (0.0, -0.02, 0.365), (0.86, 0.48, 0.11), r=0.010, segments=1)
+    box(obsidian, (0.0, -0.02, 1.005), (0.86, 0.48, 0.11), r=0.010, segments=1)
+    for s in sides:
+        box(obsidian, (s * 0.415, -0.02, 0.685), (0.046, 0.48, 0.56), r=0.008, segments=1)
+    box(obsidian, (0.0, 0.175, 0.685), (0.80, 0.04, 0.56), r=0.004, segments=1)
+    for k in range(13):
+        box(rubber, (-0.36 + k * 0.06, 0.150, 0.685), (0.024, 0.018, 0.51), r=0.003, segments=1)
+
+    box(gold, (0.0, -0.258, 0.958), (0.83, 0.016, 0.016), r=0.003, segments=1)
+    box(gold, (0.0, -0.258, 0.418), (0.83, 0.016, 0.016), r=0.003, segments=1)
+    for s in sides:
+        box(gold, (s * 0.408, -0.258, 0.688), (0.016, 0.016, 0.55), r=0.003, segments=1)
+
+    box(silver, (0.0, -0.02, 0.430), (0.58, 0.13, 0.026), r=0.005, segments=1)
+    box(black, (0.0, -0.02, 0.444), (0.50, 0.056, 0.010), r=0.002, segments=1)
+
+    box(fire_glass, (0.0, -0.228, 0.520), (0.76, 0.010, 0.190), r=0.002, segments=1)
+    for s in sides:
+        box(gold, (s * 0.34, -0.228, 0.446), (0.036, 0.028, 0.044), r=0.004, segments=1)
+
+    stones = [
+        (-0.30, -0.06, 0.445, (0.046, 0.036, 0.024)),
+        (-0.22, 0.06, 0.448, (0.042, 0.034, 0.026)),
+        (-0.12, -0.10, 0.446, (0.048, 0.032, 0.022)),
+        (0.00, 0.09, 0.448, (0.044, 0.038, 0.024)),
+        (0.11, -0.09, 0.445, (0.042, 0.034, 0.022)),
+        (0.24, 0.07, 0.448, (0.048, 0.036, 0.026)),
+        (0.31, -0.05, 0.446, (0.044, 0.032, 0.022)),
+        (-0.06, 0.07, 0.446, (0.038, 0.030, 0.020)),
+        (0.16, 0.06, 0.446, (0.036, 0.032, 0.022)),
+    ]
+    for idx, (sx, sy, sz, sc) in enumerate(stones):
+        ball(rubber if idx % 2 == 0 else ash, (sx, sy, sz), sc, n=8)
+
+    rod(dark_wood, (-0.29, 0.05, 0.465), (-0.04, -0.04, 0.535), 0.034, 0.028, n=10)
+    rod(coffee, (0.28, 0.04, 0.465), (0.03, -0.05, 0.540), 0.032, 0.026, n=10)
+    rod(dark_wood, (-0.18, -0.09, 0.462), (0.14, 0.07, 0.515), 0.028, 0.024, n=10)
+    rod(coffee, (0.18, -0.08, 0.462), (-0.08, 0.09, 0.520), 0.026, 0.022, n=10)
+
+    def build_flame(fx, fy, fz, h, w, lean):
+        steps = 8
+        rings = []
+        for k in range(steps):
+            u = k / (steps - 1)
+            r = w * (sin(pi * (u ** 0.72)) * (1.0 - 0.55 * u) + 0.04 * (1.0 - u))
+            cx = fx + lean * (u * u) + 0.012 * sin(u * pi * 2.0)
+            cy = fy + 0.008 * cos(u * pi * 1.5)
+            cz = fz + h * u
+            rings.append([(cx + r * cos(t), cy + r * 0.68 * sin(t), cz) for t in angles(10)])
+        loft(fire_glow, rings, closed=True, caps=True)
+        side_rings = []
+        for k in range(6):
+            u = k / 5.0
+            r = w * 0.56 * sin(pi * (u ** 0.75)) * (1.0 - 0.5 * u) + 0.003
+            cx = fx - lean * 0.7 * u + (0.032 if lean >= 0 else -0.032) * (0.4 + 0.6 * u)
+            cy = fy - 0.014
+            cz = fz + h * 0.68 * u
+            side_rings.append([(cx + r * cos(t), cy + r * 0.65 * sin(t), cz) for t in angles(8)])
+        loft(fire_glow, side_rings, closed=True, caps=True)
+        ball(fire_glow, (fx, fy - 0.01, fz + 0.008), (w * 0.95, 0.024, 0.014), n=8)
+
+    named_node("Flame_0", (-0.16, -0.01, 0.455), lambda: build_flame(-0.16, -0.01, 0.455, 0.25, 0.056, -0.035))
+    named_node("Flame_1", (0.0, -0.01, 0.455), lambda: build_flame(0.0, -0.01, 0.455, 0.33, 0.072, 0.018))
+    named_node("Flame_2", (0.16, -0.01, 0.455), lambda: build_flame(0.16, -0.01, 0.455, 0.24, 0.054, 0.034))
+
+
+def chess_table():
+    for s in sides:
+        for t in sides:
+            brass_leg((s * 0.28, t * 0.36, 0.0), (s * 0.22, t * 0.29, 0.665), 0.018, 0.028, brass_frac=0.22, n=10)
+    rod(gold, (-0.25, -0.325, 0.18), (0.25, 0.325, 0.18), 0.011, n=8)
+    rod(gold, (-0.25, 0.325, 0.18), (0.25, -0.325, 0.18), 0.011, n=8)
+    ball(gold, (0.0, 0.0, 0.18), (0.022, 0.022, 0.016), n=10)
+
+    box(dark_wood, (0.0, 0.0, 0.668), (0.64, 0.80, 0.064), r=0.010, segments=1)
+    for t in sides:
+        rod(gold, (-0.045, t * 0.412, 0.668), (0.045, t * 0.412, 0.668), 0.007, n=8)
+    box(wood, (0.0, 0.0, 0.708), (0.74, 0.94, 0.036), r=0.012, segments=2)
+    box(gold, (0.0, 0.0, 0.727), (0.584, 0.584, 0.006), r=0.002, segments=1)
+
+    sq = 0.070
+    b_verts = [((c - 4) * sq, (r - 4) * sq, 0.7305) for r in range(9) for c in range(9)]
+    b_faces = [(r * 9 + c, r * 9 + c + 1, (r + 1) * 9 + c + 1, (r + 1) * 9 + c) for r in range(8) for c in range(8)]
+    board_obj = mesh(marble, b_verts, b_faces, smooth=False)
+    board_obj.data.materials.append(terrazzo)
+    for r in range(8):
+        for c in range(8):
+            if (r + c) % 2 == 1:
+                board_obj.data.polygons[r * 8 + c].material_index = 1
+
+    box(wood, (0.0, 0.385, 0.752), (0.16, 0.056, 0.052), r=0.006, segments=1)
+    for s in sides:
+        rod(white, (s * 0.038, 0.355, 0.752), (s * 0.038, 0.360, 0.752), 0.019, n=12)
+        rod(gold, (s * 0.038, 0.385, 0.778), (s * 0.038, 0.385, 0.788), 0.010, n=8)
+
+    def piece(mat, px, py, kind, z0=0.731):
+        if kind == "king":
+            lathe(mat, (px, py, z0), [(0.0, 0.022), (0.008, 0.020), (0.018, 0.012), (0.048, 0.010), (0.056, 0.017), (0.068, 0.015), (0.074, 0.006)], n=10)
+            box(mat, (px, py, z0 + 0.080), (0.005, 0.005, 0.014), r=0.001, segments=1)
+            box(mat, (px, py, z0 + 0.082), (0.013, 0.005, 0.005), r=0.001, segments=1)
+        elif kind == "queen":
+            lathe(mat, (px, py, z0), [(0.0, 0.021), (0.008, 0.019), (0.018, 0.011), (0.044, 0.010), (0.055, 0.018), (0.064, 0.014), (0.068, 0.008)], n=10)
+            ball(mat, (px, py, z0 + 0.072), (0.007, 0.007, 0.007), n=8)
+        elif kind == "rook":
+            lathe(mat, (px, py, z0), [(0.0, 0.020), (0.008, 0.018), (0.016, 0.012), (0.042, 0.011), (0.048, 0.016), (0.058, 0.016), (0.058, 0.011)], n=10)
+        elif kind == "bishop":
+            lathe(mat, (px, py, z0), [(0.0, 0.019), (0.008, 0.017), (0.016, 0.010), (0.038, 0.009), (0.050, 0.014), (0.062, 0.007), (0.066, 0.003)], n=10)
+        elif kind == "knight":
+            lathe(mat, (px, py, z0), [(0.0, 0.019), (0.008, 0.017), (0.018, 0.012), (0.034, 0.013)], n=10)
+            box(mat, (px, py, z0 + 0.044), (0.018, 0.024, 0.026), r=0.005, tilt=0.22, segments=1)
+            box(mat, (px, py - 0.009, z0 + 0.052), (0.014, 0.020, 0.014), r=0.004, tilt=-0.32, segments=1)
+        else:
+            lathe(mat, (px, py, z0), [(0.0, 0.016), (0.007, 0.014), (0.014, 0.008), (0.030, 0.007), (0.034, 0.010)], n=10)
+            ball(mat, (px, py, z0 + 0.040), (0.010, 0.010, 0.010), n=8)
+
+    board_pieces = [
+        (oak, 0, 3, "king"), (oak, 0, 5, "rook"), (oak, 1, 2, "bishop"),
+        (oak, 1, 1, "pawn"), (oak, 2, 3, "pawn"), (oak, 2, 5, "pawn"), (oak, 3, 2, "pawn"),
+        (dark_wood, 7, 4, "king"), (dark_wood, 7, 1, "rook"), (dark_wood, 6, 5, "queen"),
+        (dark_wood, 5, 3, "bishop"), (dark_wood, 5, 6, "knight"),
+        (dark_wood, 6, 2, "pawn"), (dark_wood, 5, 4, "pawn"), (dark_wood, 4, 5, "pawn"),
+    ]
+    for pmat, col, row, kind in board_pieces:
+        piece(pmat, (col - 3.5) * sq, (row - 3.5) * sq, kind)
+
+    piece(dark_wood, -0.14, -0.39, "pawn")
+    piece(oak, 0.12, -0.39, "pawn")
+
+    hero_x, hero_y = 0.5 * sq, -0.5 * sq
+    def build_hero_piece():
+        rod(gold, (hero_x, hero_y, 0.731), (hero_x, hero_y, 0.736), 0.021, n=12)
+        piece(gold, hero_x, hero_y, "knight", z0=0.734)
+    named_node("ChessPiece", (hero_x, hero_y, 0.731), build_hero_piece)
+
+    for s in sides:
+        cx = s * 0.56
+        for dx, dy in ((-0.13, -0.16), (-0.13, 0.16), (0.11, -0.17), (0.11, 0.17)):
+            lx = cx + s * dx
+            brass_leg((lx + s * 0.015 * (1 if dx > 0 else -1), dy * 1.06, 0.0), (lx, dy, 0.42), 0.014, 0.020, brass_frac=0.22, n=8)
+        box(wood, (cx - s * 0.01, 0.0, 0.425), (0.30, 0.40, 0.032), r=0.010, segments=1)
+        box(cognac, (cx - s * 0.01, 0.0, 0.456), (0.28, 0.37, 0.044), r=0.018, segments=2)
+        for dy in (-0.16, 0.16):
+            rod(wood, (cx + s * 0.11, dy, 0.42), (cx + s * 0.135, dy, 0.74), 0.016, 0.014, n=8)
+        arc_pts = []
+        for k in range(11):
+            u = (k / 10.0) * 2.0 - 1.0
+            px = cx + s * (0.135 - 0.075 * u * u)
+            py = u * 0.21
+            pz = 0.752 - 0.036 * u * u
+            arc_pts.append((px, py, pz))
+        pipe(wood, arc_pts, 0.024, n=8)
+        box(cognac, (cx + s * 0.115, 0.0, 0.635), (0.038, 0.28, 0.15), r=0.014, segments=1)
+
+
+def vending_machine():
+    vend_glow = material("VendingGlowMat", "D4F5FF", 0.14, glow=2.4)
+    vend_glass = material("VendingGlassMat", "E2F4FA", 0.04, 0.05, coat=0.85, alpha=0.14, transmission=0.25)
+
+    box(rubber, (0.0, 0.0, 0.030), (0.90, 0.74, 0.060), r=0.008, segments=1)
+    box(black, (0.0, 0.14, 0.968), (0.96, 0.52, 1.824), r=0.020, segments=2)
+    box(black, (0.0, -0.25, 1.795), (0.96, 0.28, 0.170), r=0.014, segments=1)
+    box(black, (0.0, -0.25, 0.675), (0.96, 0.28, 0.230), r=0.012, segments=1)
+    box(black, (0.0, -0.25, 0.175), (0.96, 0.28, 0.230), r=0.012, segments=1)
+    box(black, (-0.445, -0.25, 1.245), (0.070, 0.28, 0.94), r=0.010, segments=1)
+    box(black, (0.330, -0.25, 1.245), (0.300, 0.28, 0.94), r=0.012, segments=1)
+    for s in sides:
+        box(black, (s * 0.435, -0.25, 0.43), (0.090, 0.28, 0.30), r=0.008, segments=1)
+        box(silver, (s * 0.474, -0.378, 0.968), (0.022, 0.032, 1.80), r=0.006, segments=1)
+
+    box(silver, (0.0, -0.382, 1.818), (0.92, 0.028, 0.100), r=0.008, segments=1)
+    box(vend_glow, (-0.12, -0.398, 1.818), (0.50, 0.008, 0.032), r=0.003, segments=1)
+    box(gold, (0.31, -0.398, 1.818), (0.18, 0.008, 0.024), r=0.003, segments=1)
+
+    box(silver, (-0.115, -0.384, 1.712), (0.62, 0.028, 0.030), r=0.005, segments=1)
+    box(silver, (-0.115, -0.384, 0.778), (0.62, 0.028, 0.030), r=0.005, segments=1)
+    box(silver, (-0.410, -0.384, 1.245), (0.030, 0.028, 0.96), r=0.005, segments=1)
+    box(silver, (0.180, -0.384, 1.245), (0.030, 0.028, 0.96), r=0.005, segments=1)
+
+    box(vend_glow, (-0.115, -0.128, 1.245), (0.55, 0.012, 0.88), r=0.002, segments=1)
+    box(vend_glow, (-0.115, -0.25, 1.692), (0.54, 0.20, 0.010), r=0.002, segments=1)
+
+    shelf_zs = (0.88, 1.15, 1.42)
+    can_mats = (
+        (emerald, ochre, white, cobalt, terra),
+        (ruby, ochre, emerald, rose, cobalt),
+        (slate, terra, white, gold, cobalt),
+    )
+    for row_idx, sz in enumerate(shelf_zs):
+        box(silver, (-0.115, -0.245, sz), (0.56, 0.22, 0.016), r=0.003, segments=1)
+        box(black, (-0.115, -0.356, sz), (0.55, 0.012, 0.022), r=0.002, segments=1)
+        for col_idx in range(5):
+            cx = -0.315 + col_idx * 0.10
+            mat = can_mats[row_idx][col_idx]
+            box(vend_glow, (cx, -0.364, sz), (0.044, 0.006, 0.009), r=0.001, segments=1)
+            if row_idx == 1:
+                lathe(mat, (cx, -0.24, sz + 0.008), [(0.0, 0.031), (0.105, 0.031), (0.150, 0.013), (0.188, 0.012)], n=10)
+                rod(white, (cx, -0.24, sz + 0.046), (cx, -0.24, sz + 0.090), 0.032, n=10)
+                rod(silver, (cx, -0.24, sz + 0.192), (cx, -0.24, sz + 0.206), 0.014, n=10)
+            elif row_idx == 0:
+                rod(mat, (cx, -0.24, sz + 0.008), (cx, -0.24, sz + 0.168), 0.032, n=10)
+                rod(silver, (cx, -0.24, sz + 0.166), (cx, -0.24, sz + 0.176), 0.029, n=10)
+                rod(white, (cx, -0.24, sz + 0.072), (cx, -0.24, sz + 0.108), 0.033, n=10)
+            else:
+                rod(mat, (cx, -0.24, sz + 0.008), (cx, -0.24, sz + 0.136), 0.033, n=10)
+                rod(silver, (cx, -0.24, sz + 0.134), (cx, -0.24, sz + 0.144), 0.030, n=10)
+                rod(gold, (cx, -0.24, sz + 0.056), (cx, -0.24, sz + 0.080), 0.034, n=10)
+
+    box(vend_glass, (-0.115, -0.380, 1.245), (0.56, 0.008, 0.90), r=0.0, segments=1)
+
+    box(wood, (0.330, -0.386, 1.245), (0.21, 0.018, 0.94), r=0.006, segments=1)
+    box(silver, (0.330, -0.396, 1.265), (0.175, 0.014, 0.66), r=0.005, segments=1)
+    box(midnight, (0.330, -0.404, 1.49), (0.14, 0.010, 0.095), r=0.003, segments=1)
+    box(vend_glow, (0.330, -0.409, 1.49), (0.115, 0.006, 0.062), r=0.002, segments=1)
+    for r in range(4):
+        for c in range(3):
+            bx = 0.285 + c * 0.045
+            bz = 1.36 - r * 0.048
+            bmat = vend_glow if (r == 0 and c == 1) or (r == 2 and c == 2) else black
+            box(bmat, (bx, -0.406, bz), (0.028, 0.012, 0.028), r=0.002, segments=1)
+    box(midnight, (0.330, -0.404, 1.07), (0.12, 0.012, 0.11), r=0.004, segments=1)
+    box(gold, (0.330, -0.411, 1.07), (0.072, 0.006, 0.010), r=0.001, segments=1)
+    box(gold, (0.330, -0.406, 0.965), (0.032, 0.012, 0.046), r=0.003, segments=1)
+
+    box(gold, (0.0, -0.382, 0.562), (0.82, 0.028, 0.032), r=0.005, segments=1)
+    box(gold, (0.0, -0.382, 0.298), (0.82, 0.028, 0.032), r=0.005, segments=1)
+    for s in sides:
+        box(gold, (s * 0.395, -0.382, 0.43), (0.032, 0.028, 0.295), r=0.005, segments=1)
+    box(rubber, (0.0, -0.145, 0.43), (0.76, 0.03, 0.25), r=0.002, segments=1)
+    box(gold, (0.0, -0.345, 0.465), (0.73, 0.016, 0.175), r=0.004, tilt=0.20, segments=1)
+    rod(gold, (-0.31, -0.388, 0.415), (0.31, -0.388, 0.415), 0.011, n=10)
+    for k in range(5):
+        box(rubber, (0.0, -0.392, 0.13 + k * 0.024), (0.72, 0.008, 0.010), r=0.001, segments=1)
+
+
+def synth_station():
+    synth_glow = material("SynthGlowMat", "2AF4D8", 0.14, glow=2.8)
+    theta = 0.46
+    ct, st = cos(theta), sin(theta)
+
+    def panel_pt(x, u, h_off):
+        return (x, 0.085 + u * ct - h_off * st, 0.895 + u * st + h_off * ct)
+
+    for s in sides:
+        x = s * 0.48
+        box(black, (x, 0.0, 0.036), (0.048, 0.56, 0.036), r=0.008, segments=1)
+        for y in (-0.25, 0.25):
+            rod(gold, (x, y, 0.0), (x, y, 0.028), 0.018, n=10)
+        rod(black, (x, -0.16, 0.044), (x, 0.04, 0.74), 0.022, 0.020, n=10)
+        rod(black, (x, 0.22, 0.044), (x, 0.08, 0.74), 0.022, 0.020, n=10)
+        box(black, (x, 0.02, 0.736), (0.046, 0.52, 0.032), r=0.006, segments=1)
+    rod(black, (-0.48, 0.08, 0.34), (0.48, 0.08, 0.34), 0.016, n=10)
+    for s in sides:
+        rod(gold, (s * 0.45, 0.08, 0.34), (s * 0.49, 0.08, 0.34), 0.022, n=10)
+
+    box(black, (0.14, -0.06, 0.014), (0.095, 0.18, 0.028), r=0.005, segments=1)
+    box(gold, (0.14, -0.08, 0.034), (0.062, 0.14, 0.014), r=0.003, tilt=0.16, segments=1)
+
+    cheek_profile = [
+        (-0.27, 0.745),
+        (0.27, 0.745),
+        (0.27, 1.015),
+        (0.18, 1.015),
+        (-0.07, 0.875),
+        (-0.27, 0.818),
+    ]
+    for s in sides:
+        xs = sorted([s * 0.562, s * 0.610])
+        loft(wood, [[(x, y, z) for y, z in cheek_profile] for x in xs], bevel=0.008, segments=2)
+
+    box(black, (0.0, 0.0, 0.772), (1.13, 0.52, 0.056), r=0.008, segments=1)
+    box(midnight, panel_pt(0.0, 0.0, -0.048), (1.124, 0.36, 0.096), r=0.008, tilt=theta, segments=1)
+    box(silver, panel_pt(0.0, 0.0, 0.004), (1.09, 0.32, 0.010), r=0.003, tilt=theta, segments=1)
+    box(black, (0.0, 0.255, 0.885), (1.124, 0.030, 0.24), r=0.006, segments=1)
+
+    box(black, (-0.49, -0.155, 0.798), (0.11, 0.165, 0.030), r=0.004, segments=1)
+    for wx in (-0.515, -0.465):
+        rod(rubber, (wx - 0.011, -0.155, 0.812), (wx + 0.011, -0.155, 0.812), 0.026, n=12)
+        rod(gold, (wx - 0.013, -0.155, 0.812), (wx - 0.010, -0.155, 0.812), 0.024, n=12)
+
+    def build_keys():
+        n_white = 21
+        kw = 0.042
+        x0 = -0.375
+        for i in range(n_white):
+            kx = x0 + i * kw
+            box(white, (kx, -0.152, 0.805), (kw - 0.0035, 0.168, 0.024), r=0.0, segments=1)
+        black_pattern = (0, 1, 3, 4, 5)
+        for i in range(n_white - 1):
+            if (i % 7) in black_pattern:
+                kx = x0 + (i + 0.52) * kw
+                box(vinyl_black, (kx, -0.112, 0.822), (kw * 0.60, 0.104, 0.022), r=0.0, segments=1)
+
+    named_node("SynthKeys", (0.04, -0.152, 0.805), build_keys)
+
+    box(midnight, panel_pt(-0.02, 0.035, 0.014), (0.26, 0.125, 0.014), r=0.003, tilt=theta, segments=1)
+    box(synth_glow, panel_pt(-0.02, 0.035, 0.022), (0.225, 0.096, 0.006), r=0.001, tilt=theta, segments=1)
+    wave_pts = [panel_pt(-0.11 + 0.18 * (k / 16.0), 0.035 + 0.028 * sin((k / 16.0) * tau * 2.0), 0.028) for k in range(17)]
+    pipe(white, wave_pts, 0.0030, n=5)
+
+    pad_colors = (synth_glow, terra, synth_glow, white, ochre, synth_glow, cobalt, white, synth_glow, synth_glow, terra, white, synth_glow, ochre, synth_glow, synth_glow)
+    for k in range(16):
+        px = -0.45 + k * 0.060
+        box(pad_colors[k], panel_pt(px, -0.108, 0.016), (0.040, 0.038, 0.014), r=0.002, tilt=theta, segments=1)
+
+    knob_xs = (-0.46, -0.37, -0.28, -0.19, 0.17, 0.26, 0.35, 0.44)
+    for u_row in (-0.015, 0.075):
+        for kx in knob_xs:
+            p0 = panel_pt(kx, u_row, 0.008)
+            p1 = panel_pt(kx, u_row, 0.024)
+            p2 = panel_pt(kx, u_row, 0.044)
+            rod(black, p0, p1, 0.020, 0.018, n=10)
+            rod(gold, p1, p2, 0.015, 0.014, n=10)
+
+    for k in range(4):
+        fx = -0.45 + k * 0.052
+        box(rubber, panel_pt(fx, 0.132, 0.010), (0.008, 0.056, 0.006), r=0.0, tilt=theta, segments=1)
+        pos_u = 0.132 + ((0.2, 0.78, 0.42, 0.86)[k] - 0.5) * 0.042
+        box(terra if k == 0 else gold, panel_pt(fx, pos_u, 0.018), (0.020, 0.016, 0.016), r=0.002, tilt=theta, segments=1)
+
+    for jx in (-0.36, -0.26, -0.16, 0.16, 0.26, 0.36):
+        rod(gold, (jx, 0.262, 0.935), (jx, 0.280, 0.935), 0.011, n=8)
+        rod(black, (jx, 0.278, 0.935), (jx, 0.284, 0.935), 0.006, n=6)
+
+
 desk_catalog = [
     (desk, 3.8, 1.3, None),
     (monitor, 1.3, 0.36, 0.76),
@@ -832,6 +1377,12 @@ furniture_catalog = [
     (neon_sign, 0.75, 0.55, 1.75),
     (table_lamp, 0.68, 0.68, 1.32),
     (jukebox, 1.25, 0.65, 1.12),
+    (ping_pong, 2.35, 1.38, None),
+    (aquarium, 1.48, 0.62, 1.42),
+    (fireplace, 1.36, 0.62, 1.24),
+    (chess_table, 1.40, 0.96, 0.78),
+    (vending_machine, 0.96, 0.80, 1.88),
+    (synth_station, 1.22, 0.64, 1.02),
 ]
 
 
@@ -941,6 +1492,14 @@ def main():
     args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     only_furniture = "--furniture-only" in args
     catalog = furniture_catalog if only_furniture else (desk_catalog + furniture_catalog)
+    only_arg = next((a.split("=", 1)[1] for a in args if a.startswith("--only=")), None)
+    if only_arg is not None:
+        wanted = {item.strip() for item in only_arg.split(",") if item.strip()}
+        catalog = [
+            entry
+            for entry in catalog
+            if ("ergo-chair" if entry[0] == ergo_chair else entry[0].__name__) in wanted
+        ]
     for entry in catalog:
         export(*entry)
 

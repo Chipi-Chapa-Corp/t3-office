@@ -41,6 +41,12 @@ TARGETS = {
     "furniture/neon_sign.glb": 0.78,
     "furniture/table_lamp.glb": 0.68,
     "furniture/jukebox.glb": 0.58,
+    "furniture/ping_pong.glb": 0.58,
+    "furniture/aquarium.glb": 0.50,
+    "furniture/fireplace.glb": 0.62,
+    "furniture/chess_table.glb": 0.58,
+    "furniture/vending_machine.glb": 0.54,
+    "furniture/synth_station.glb": 0.56,
 }
 
 PROTECTED_MAT_SUBSTRINGS = (
@@ -50,10 +56,28 @@ PROTECTED_MAT_SUBSTRINGS = (
     "marqueemat",
     "jukeboxglowmat",
     "arcadescreenmat",
+    "aquariumglowmat",
+    "fireplaceglowmat",
+    "vendingglowmat",
+    "synthglowmat",
+)
+
+PROTECTED_NODE_NAMES = (
+    "PingPongBall",
+    "Fish_0",
+    "Fish_1",
+    "Fish_2",
+    "Flame_0",
+    "Flame_1",
+    "Flame_2",
+    "ChessPiece",
+    "SynthKeys",
 )
 
 
 def is_protected_mesh(obj: bpy.types.Object) -> bool:
+    if obj.name in PROTECTED_NODE_NAMES:
+        return True
     for slot in obj.material_slots:
         if slot.material and any(k in slot.material.name.lower() for k in PROTECTED_MAT_SUBSTRINGS):
             return True
@@ -88,6 +112,7 @@ def optimize_glb(rel_path: str, ratio: float) -> tuple[int, int, int, int]:
             mod = obj.modifiers.new(name="OptDecimate", type="DECIMATE")
             mod.decimate_type = "COLLAPSE"
             mod.ratio = max(ratio, 48.0 / max(1, t_count))
+            mod.delimit = {"MATERIAL"}
             mod.use_collapse_triangulate = True
             bpy.ops.object.modifier_apply(modifier=mod.name)
 
