@@ -19,6 +19,8 @@ export interface BuiltExteriorWorld {
 let cachedLampPoolTexture: THREE.CanvasTexture | null = null;
 let cachedLampHaloTexture: THREE.CanvasTexture | null = null;
 let cachedCloudShadowTexture: THREE.CanvasTexture | null = null;
+let cachedAoStripTexture: THREE.CanvasTexture | null = null;
+let cachedSoilBedTexture: THREE.CanvasTexture | null = null;
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -139,6 +141,81 @@ function getCloudShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function getAoStripTexture(): THREE.CanvasTexture {
+  if (cachedAoStripTexture) return cachedAoStripTexture;
+  const w = 64;
+  const h = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d")!;
+  const img = ctx.createImageData(w, h);
+  for (let y = 0; y < h; y += 1) {
+    const v = y / h;
+    const wave =
+      0.86 +
+      0.09 * Math.sin(v * Math.PI * 2 * 3 + 0.4) +
+      0.05 * Math.cos(v * Math.PI * 2 * 7 - 1.1);
+    for (let x = 0; x < w; x += 1) {
+      const u = x / (w - 1);
+      const uEff = Math.min(1, u / wave);
+      const fade = Math.pow(1 - smoothstep(0.0, 1.0, uEff), 1.65);
+      const innerPeak = 0.85 + 0.15 * (1 - smoothstep(0.0, 0.25, u));
+      const a = Math.max(0, Math.min(1, fade * innerPeak));
+      const idx = (y * w + x) * 4;
+      img.data[idx] = 28;
+      img.data[idx + 1] = 39;
+      img.data[idx + 2] = 21;
+      img.data[idx + 3] = Math.round(a * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  cachedAoStripTexture = tex;
+  return tex;
+}
+
+function getSoilBedTexture(): THREE.CanvasTexture {
+  if (cachedSoilBedTexture) return cachedSoilBedTexture;
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  const img = ctx.createImageData(size, size);
+  const half = (size - 1) * 0.5;
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const nx = Math.abs((x - half) / half);
+      const ny = Math.abs((y - half) / half);
+      const qx = Math.max(nx - 0.58, 0);
+      const qy = Math.max(ny - 0.52, 0);
+      const d = Math.hypot(qx, qy) / 0.42;
+      const a = Math.pow(1 - smoothstep(0.0, 1.0, Math.min(1, d)), 1.5);
+      const idx = (y * size + x) * 4;
+      img.data[idx] = 34;
+      img.data[idx + 1] = 41;
+      img.data[idx + 2] = 24;
+      img.data[idx + 3] = Math.round(a * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedSoilBedTexture = tex;
+  return tex;
+}
+
+function sdfRoundedRect(dx: number, dz: number, halfW: number, halfD: number, radius: number): number {
+  const r = Math.min(radius, halfW, halfD);
+  const qx = dx - (halfW - r);
+  const qz = dz - (halfD - r);
+  return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r;
+}
+
 interface DrivingCar {
   readonly group: THREE.Group;
   readonly wheels: THREE.Object3D[];
@@ -246,15 +323,18 @@ function createRoundedRingGeometry(
   outerR: number,
   height: number,
   uvTileMeters: number,
+  bevelThickness = 0.018,
+  bevelSize = 0.022,
+  bevelSegments = 2,
 ): THREE.BufferGeometry {
   const shape = createRoundedRectShape(outerHalfW, outerHalfD, outerR);
   shape.holes.push(createRoundedRectHole(innerHalfW, innerHalfD, innerR));
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: height,
     bevelEnabled: true,
-    bevelThickness: 0.018,
-    bevelSize: 0.022,
-    bevelSegments: 2,
+    bevelThickness,
+    bevelSize,
+    bevelSegments,
     curveSegments: 18,
   });
   geo.rotateX(-Math.PI / 2);
@@ -278,21 +358,141 @@ function createRoundedRingGeometry(
   return geo;
 }
 
+function createBeveledSlabGeometry(
+  halfW: number,
+  halfD: number,
+  radius: number,
+  height: number,
+  uvTileMeters: number,
+): THREE.BufferGeometry {
+  const shape = createRoundedRectShape(halfW, halfD, radius);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: true,
+    bevelThickness: 0.016,
+    bevelSize: 0.022,
+    bevelSegments: 2,
+    curveSegments: 10,
+  });
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  const norm = geo.attributes.normal;
+  const uv = geo.attributes.uv;
+  if (pos && norm && uv) {
+    for (let i = 0; i < pos.count; i += 1) {
+      const px = pos.getX(i);
+      const py = pos.getY(i);
+      const pz = pos.getZ(i);
+      const ny = norm.getY(i);
+      if (Math.abs(ny) > 0.45) {
+        uv.setXY(i, (px + halfW) / uvTileMeters, (pz + halfD) / uvTileMeters);
+      } else {
+        uv.setXY(i, (px + pz) / uvTileMeters, py / uvTileMeters);
+      }
+    }
+    uv.needsUpdate = true;
+  }
+  return geo;
+}
+
+function createAoShadowRingGeometry(
+  halfW: number,
+  halfD: number,
+  radius: number,
+  stripWidth: number,
+  side: "inner" | "outer",
+  tuck = 0.03,
+): THREE.BufferGeometry {
+  const r = Math.min(radius, halfW - 0.1, halfD - 0.1);
+  const cornerSteps = 14;
+  const loopPts: Array<{ x: number; z: number; nx: number; nz: number }> = [];
+
+  const pushArc = (arcCx: number, arcCz: number, startAngle: number, endAngle: number) => {
+    for (let i = 0; i <= cornerSteps; i += 1) {
+      const a = startAngle + (i / cornerSteps) * (endAngle - startAngle);
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      loopPts.push({
+        x: arcCx + cos * r,
+        z: arcCz + sin * r,
+        nx: cos,
+        nz: sin,
+      });
+    }
+  };
+
+  pushArc(halfW - r, -halfD + r, -Math.PI * 0.5, 0);
+  pushArc(halfW - r, halfD - r, 0, Math.PI * 0.5);
+  pushArc(-halfW + r, halfD - r, Math.PI * 0.5, Math.PI);
+  pushArc(-halfW + r, -halfD + r, Math.PI, Math.PI * 1.5);
+  const first = loopPts[0]!;
+  loopPts.push({ x: first.x, z: first.z, nx: first.nx, nz: first.nz });
+
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const dir = side === "outer" ? 1 : -1;
+  let accumLen = 0;
+  for (let i = 0; i < loopPts.length; i += 1) {
+    const pt = loopPts[i]!;
+    if (i > 0) {
+      const prev = loopPts[i - 1]!;
+      accumLen += Math.hypot(pt.x - prev.x, pt.z - prev.z);
+    }
+    const vCoord = accumLen / 4.5;
+    const cx0 = pt.x - pt.nx * dir * tuck;
+    const cz0 = pt.z - pt.nz * dir * tuck;
+    const gx0 = pt.x + pt.nx * dir * stripWidth;
+    const gz0 = pt.z + pt.nz * dir * stripWidth;
+
+    positions.push(cx0, 0, cz0, gx0, 0, gz0);
+    normals.push(0, 1, 0, 0, 1, 0);
+    uvs.push(0, vCoord, 1, vCoord);
+  }
+
+  for (let i = 0; i < loopPts.length - 1; i += 1) {
+    const c0 = i * 2;
+    const g0 = c0 + 1;
+    const c1 = c0 + 2;
+    const g1 = c0 + 3;
+    if (side === "outer") {
+      indices.push(c0, c1, g1, c0, g1, g0);
+    } else {
+      indices.push(c0, g1, c1, c0, g0, g1);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return geo;
+}
+
 function createGrassTuftGeometry(): THREE.BufferGeometry {
   const positions: number[] = [];
   const colors: number[] = [];
   const indices: number[] = [];
 
-  const baseColor = new THREE.Color(0x314928);
-  const midColor = new THREE.Color(0x52703a);
-  const tipColor = new THREE.Color(0x7c9c56);
+  const baseColor = new THREE.Color(0x2e4f2b);
+  const midColor = new THREE.Color(0x4f7f3f);
+  const tipColor = new THREE.Color(0x6fa34f);
 
-  const bladeConfigs: Array<{ angle: number; lean: number; height: number; width: number; offsetX: number; offsetZ: number }> = [
-    { angle: 0.15, lean: 0.09, height: 0.34, width: 0.048, offsetX: 0.0, offsetZ: 0.0 },
-    { angle: 1.42, lean: 0.11, height: 0.3, width: 0.044, offsetX: 0.04, offsetZ: -0.02 },
-    { angle: 2.68, lean: 0.1, height: 0.28, width: 0.042, offsetX: -0.04, offsetZ: 0.03 },
-    { angle: 3.95, lean: 0.08, height: 0.25, width: 0.038, offsetX: 0.02, offsetZ: 0.05 },
-    { angle: 5.2, lean: 0.12, height: 0.32, width: 0.044, offsetX: -0.03, offsetZ: -0.04 },
+  const bladeConfigs: Array<{
+    angle: number;
+    lean: number;
+    height: number;
+    width: number;
+    offsetX: number;
+    offsetZ: number;
+  }> = [
+    { angle: 0.2, lean: 0.14, height: 0.34, width: 0.074, offsetX: 0.0, offsetZ: 0.0 },
+    { angle: 1.75, lean: 0.16, height: 0.28, width: 0.068, offsetX: 0.052, offsetZ: -0.028 },
+    { angle: 3.3, lean: 0.15, height: 0.23, width: 0.064, offsetX: -0.05, offsetZ: 0.036 },
+    { angle: 4.9, lean: 0.13, height: 0.26, width: 0.066, offsetX: 0.028, offsetZ: 0.052 },
   ];
 
   let vOffset = 0;
@@ -302,17 +502,18 @@ function createGrassTuftGeometry(): THREE.BufferGeometry {
     const px = -sin;
     const pz = cos;
     const hw0 = b.width * 0.5;
-    const hw1 = b.width * 0.3;
-
-    const midLean = b.lean * 0.42;
-    const midY = b.height * 0.52;
+    const hw1 = b.width * 0.34;
+    const l1 = b.lean * 0.42;
+    const y1 = b.height * 0.52;
+    const l2 = b.lean;
+    const y2 = b.height * 0.96;
 
     const verts: Array<[number, number, number, THREE.Color]> = [
       [b.offsetX - px * hw0, 0, b.offsetZ - pz * hw0, baseColor],
       [b.offsetX + px * hw0, 0, b.offsetZ + pz * hw0, baseColor],
-      [b.offsetX + cos * midLean - px * hw1, midY, b.offsetZ + sin * midLean - pz * hw1, midColor],
-      [b.offsetX + cos * midLean + px * hw1, midY, b.offsetZ + sin * midLean + pz * hw1, midColor],
-      [b.offsetX + cos * b.lean, b.height, b.offsetZ + sin * b.lean, tipColor],
+      [b.offsetX + cos * l1 - px * hw1, y1, b.offsetZ + sin * l1 - pz * hw1, midColor],
+      [b.offsetX + cos * l1 + px * hw1, y1, b.offsetZ + sin * l1 + pz * hw1, midColor],
+      [b.offsetX + cos * l2, y2, b.offsetZ + sin * l2, tipColor],
     ];
 
     for (const [vx, vy, vz, col] of verts) {
@@ -339,6 +540,109 @@ function createGrassTuftGeometry(): THREE.BufferGeometry {
   geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  const norm = geo.attributes.normal;
+  if (norm) {
+    const tmp = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < norm.count; i += 1) {
+      tmp.set(norm.getX(i), norm.getY(i), norm.getZ(i));
+      tmp.lerp(up, 0.58).normalize();
+      norm.setXYZ(i, tmp.x, tmp.y, tmp.z);
+    }
+    norm.needsUpdate = true;
+  }
+  return geo;
+}
+
+function createWildflowerSprigGeometry(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+
+  const stemBase = new THREE.Color(0x365b30);
+  const stemTop = new THREE.Color(0x5b8942);
+  const petalOuter = new THREE.Color(0xfcfbf2);
+  const petalCenter = new THREE.Color(0xf4cf62);
+
+  const stems: Array<{
+    angle: number;
+    lean: number;
+    height: number;
+    petalR: number;
+    offsetX: number;
+    offsetZ: number;
+  }> = [
+    { angle: 0.35, lean: 0.08, height: 0.3, petalR: 0.056, offsetX: 0.0, offsetZ: 0.0 },
+    { angle: 2.45, lean: 0.1, height: 0.24, petalR: 0.048, offsetX: -0.045, offsetZ: 0.035 },
+    { angle: 4.55, lean: 0.09, height: 0.21, petalR: 0.044, offsetX: 0.042, offsetZ: -0.032 },
+  ];
+
+  let vOffset = 0;
+  for (const s of stems) {
+    const cos = Math.cos(s.angle);
+    const sin = Math.sin(s.angle);
+    const px = -sin;
+    const pz = cos;
+    const hw = 0.011;
+    const tx = s.offsetX + cos * s.lean;
+    const ty = s.height;
+    const tz = s.offsetZ + sin * s.lean;
+
+    const stemVerts: Array<[number, number, number, THREE.Color]> = [
+      [s.offsetX - px * hw, 0, s.offsetZ - pz * hw, stemBase],
+      [s.offsetX + px * hw, 0, s.offsetZ + pz * hw, stemBase],
+      [tx - px * (hw * 0.65), ty, tz - pz * (hw * 0.65), stemTop],
+      [tx + px * (hw * 0.65), ty, tz + pz * (hw * 0.65), stemTop],
+    ];
+    for (const [vx, vy, vz, col] of stemVerts) {
+      positions.push(vx, vy, vz);
+      colors.push(col.r, col.g, col.b);
+    }
+    indices.push(vOffset, vOffset + 1, vOffset + 2, vOffset + 1, vOffset + 3, vOffset + 2);
+    vOffset += 4;
+
+    const centerIdx = vOffset;
+    positions.push(tx, ty + 0.016, tz);
+    colors.push(petalCenter.r, petalCenter.g, petalCenter.b);
+    vOffset += 1;
+
+    const petalCount = 5;
+    for (let p = 0; p < petalCount; p += 1) {
+      const pa = (p / petalCount) * Math.PI * 2 + s.angle;
+      const pNext = ((p + 0.5) / petalCount) * Math.PI * 2 + s.angle;
+      const pPrev = ((p - 0.5) / petalCount) * Math.PI * 2 + s.angle;
+      const rTip = s.petalR;
+      const rSide = s.petalR * 0.44;
+      const pVerts: Array<[number, number, number, THREE.Color]> = [
+        [tx + Math.cos(pPrev) * rSide, ty + 0.004, tz + Math.sin(pPrev) * rSide, petalOuter],
+        [tx + Math.cos(pa) * rTip, ty + 0.012, tz + Math.sin(pa) * rTip, petalOuter],
+        [tx + Math.cos(pNext) * rSide, ty + 0.004, tz + Math.sin(pNext) * rSide, petalOuter],
+      ];
+      for (const [vx, vy, vz, col] of pVerts) {
+        positions.push(vx, vy, vz);
+        colors.push(col.r, col.g, col.b);
+      }
+      indices.push(centerIdx, vOffset, vOffset + 1, centerIdx, vOffset + 1, vOffset + 2);
+      vOffset += 3;
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const norm = geo.attributes.normal;
+  if (norm) {
+    const tmp = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < norm.count; i += 1) {
+      tmp.set(norm.getX(i), norm.getY(i), norm.getZ(i));
+      tmp.lerp(up, 0.72).normalize();
+      norm.setXYZ(i, tmp.x, tmp.y, tmp.z);
+    }
+    norm.needsUpdate = true;
+  }
   return geo;
 }
 
@@ -516,7 +820,7 @@ export function buildExteriorWorld(
       const vz = lawnPos.getZ(i);
       const wy = sampleTerrainOffset(cx + vx, cz + vz);
       lawnPos.setY(i, wy);
-      lawnUv.setXY(i, (vx + terrainSize * 0.5) / 10, (vz + terrainSize * 0.5) / 10);
+      lawnUv.setXY(i, (vx + terrainSize * 0.5) / 4.2, (vz + terrainSize * 0.5) / 4.2);
     }
     lawnPos.needsUpdate = true;
     lawnUv.needsUpdate = true;
@@ -526,11 +830,11 @@ export function buildExteriorWorld(
   const lawnMat = new THREE.MeshStandardMaterial({
     map: grassPbr.map,
     normalMap: grassPbr.normalMap,
-    normalScale: new THREE.Vector2(0.42, 0.42),
-    roughness: 0.92,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    roughness: 0.9,
   });
   const meadowCenterUniform = { value: new THREE.Vector2(cx, cz) };
-  lawnMat.customProgramCacheKey = () => "sculpted_meadow_v1";
+  lawnMat.customProgramCacheKey = () => "sculpted_meadow_v2";
   lawnMat.onBeforeCompile = (shader) => {
     shader.uniforms.uMeadowCenter = meadowCenterUniform;
     shader.vertexShader = shader.vertexShader
@@ -580,9 +884,9 @@ export function buildExteriorWorld(
         float nLarge = meadowFbm(vMeadowWorldPos.xz * 0.042);
         float nMed = meadowFbm(vMeadowWorldPos.xz * 0.13 + vec2(19.4, -11.2));
         float nEarth = meadowNoise(vMeadowWorldPos.xz * 0.08 + vec2(-14.2, 23.1));
-        vec3 mossyShade = vec3(0.76, 0.84, 0.72);
-        vec3 sunlitOlive = vec3(1.09, 1.11, 0.93);
-        vec3 warmEarth = vec3(0.95, 0.89, 0.78);
+        vec3 mossyShade = vec3(0.84, 0.92, 0.78);
+        vec3 sunlitOlive = vec3(1.12, 1.16, 0.96);
+        vec3 warmEarth = vec3(0.98, 0.93, 0.80);
         vec3 meadowTint = mix(mossyShade, sunlitOlive, smoothstep(0.26, 0.76, nLarge * 0.65 + nMed * 0.35));
         meadowTint = mix(meadowTint, warmEarth, smoothstep(0.62, 0.92, nEarth) * 0.24);
         float crestLift = smoothstep(0.15, 2.35, vMeadowWorldPos.y + 0.36) * 0.08;
@@ -757,45 +1061,212 @@ export function buildExteriorWorld(
     roughness: 0.86,
     metalness: 0.03,
   });
+  const curbMat = new THREE.MeshStandardMaterial({
+    map: stonePbr.map,
+    normalMap: stonePbr.normalMap,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    color: 0xe5e1d8,
+    roughness: 0.78,
+    metalness: 0.04,
+  });
+  const aoStripMat = new THREE.MeshStandardMaterial({
+    map: getAoStripTexture(),
+    roughness: 0.98,
+    metalness: 0.0,
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const soilBedMat = new THREE.MeshStandardMaterial({
+    map: getSoilBedTexture(),
+    roughness: 0.98,
+    metalness: 0.0,
+    transparent: true,
+    opacity: 0.36,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+
   const walkInnerHalfW = totalW / 2 + 1.45;
   const walkInnerHalfD = totalD / 2 + 1.45;
+  const walkInnerCornerR = 1.15;
   const walkW = 1.5;
   const walkOuterHalfW = walkInnerHalfW + walkW;
   const walkOuterHalfD = walkInnerHalfD + walkW;
+  const walkOuterCornerR = 2.65;
+
   const walkGeo = createRoundedRingGeometry(
     walkInnerHalfW,
     walkInnerHalfD,
-    1.15,
+    walkInnerCornerR,
     walkOuterHalfW,
     walkOuterHalfD,
-    2.65,
-    0.05,
+    walkOuterCornerR,
+    0.09,
     2.8,
   );
   const walkMesh = new THREE.Mesh(walkGeo, pathMat);
   walkMesh.userData.sharedMaterial = true;
   walkMesh.position.set(cx, groundY, cz);
+  walkMesh.castShadow = true;
   walkMesh.receiveShadow = true;
   root.add(walkMesh);
 
-  const stepGeo = new THREE.BoxGeometry(1.24, 0.055, 0.7);
-  const stepUv = stepGeo.attributes.uv;
-  const stepPos = stepGeo.attributes.position;
-  if (stepUv && stepPos) {
-    for (let i = 0; i < stepPos.count; i += 1) {
-      stepUv.setXY(i, (stepPos.getX(i) + 0.62) / 1.8, (stepPos.getZ(i) + 0.35) / 1.8);
-    }
-    stepUv.needsUpdate = true;
-  }
-  const southGapStart = cz + walkOuterHalfD + 0.42;
-  const southGapEnd = cz + roadInnerHalfD - sidewalkW - 0.36;
-  const stepCount = Math.max(2, Math.round((southGapEnd - southGapStart) / 0.88));
+  const curbW = 0.16;
+  const curbDepth = 0.12;
+  const curbBevelThick = 0.015;
+  const curbBevelSize = 0.022;
+  const aoWidth = 0.32;
+
+  const addGraniteCurb = (
+    innerHW: number,
+    innerHD: number,
+    innerR: number,
+    outerHW: number,
+    outerHD: number,
+    outerR: number,
+  ) => {
+    const geo = createRoundedRingGeometry(
+      innerHW,
+      innerHD,
+      innerR,
+      outerHW,
+      outerHD,
+      outerR,
+      curbDepth,
+      2.2,
+      curbBevelThick,
+      curbBevelSize,
+      2,
+    );
+    const mesh = new THREE.Mesh(geo, curbMat);
+    mesh.userData.sharedMaterial = true;
+    mesh.position.set(cx, groundY, cz);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+  };
+
+  const addAoShadowRing = (
+    halfW: number,
+    halfD: number,
+    radius: number,
+    stripWidth: number,
+    side: "inner" | "outer",
+  ) => {
+    const geo = createAoShadowRingGeometry(halfW, halfD, radius, stripWidth, side, 0.03);
+    const mesh = new THREE.Mesh(geo, aoStripMat);
+    mesh.userData.sharedMaterial = true;
+    mesh.position.set(cx, groundY + 0.008, cz);
+    mesh.renderOrder = 1;
+    root.add(mesh);
+  };
+
+  const walkInnerCurbInnerW = walkInnerHalfW - 0.12;
+  const walkInnerCurbInnerD = walkInnerHalfD - 0.12;
+  const walkInnerCurbInnerR = walkInnerCornerR - 0.12;
+  addGraniteCurb(
+    walkInnerCurbInnerW,
+    walkInnerCurbInnerD,
+    walkInnerCurbInnerR,
+    walkInnerCurbInnerW + curbW,
+    walkInnerCurbInnerD + curbW,
+    walkInnerCurbInnerR + curbW,
+  );
+  addAoShadowRing(walkInnerCurbInnerW, walkInnerCurbInnerD, walkInnerCurbInnerR, 0.22, "inner");
+
+  const walkOuterCurbInnerW = walkOuterHalfW - 0.02;
+  const walkOuterCurbInnerD = walkOuterHalfD - 0.02;
+  const walkOuterCurbInnerR = walkOuterCornerR - 0.02;
+  const walkOuterCurbOuterW = walkOuterCurbInnerW + curbW;
+  const walkOuterCurbOuterD = walkOuterCurbInnerD + curbW;
+  const walkOuterCurbOuterR = walkOuterCurbInnerR + curbW;
+  addGraniteCurb(
+    walkOuterCurbInnerW,
+    walkOuterCurbInnerD,
+    walkOuterCurbInnerR,
+    walkOuterCurbOuterW,
+    walkOuterCurbOuterD,
+    walkOuterCurbOuterR,
+  );
+  addAoShadowRing(walkOuterCurbOuterW, walkOuterCurbOuterD, walkOuterCurbOuterR, aoWidth, "outer");
+
+  const innerSidewalkCurbOuterW = roadInnerHalfW - sidewalkW + 0.02;
+  const innerSidewalkCurbOuterD = roadInnerHalfD - sidewalkW + 0.02;
+  const innerSidewalkCurbOuterR = sidewalkInnerCornerR + 0.02;
+  const innerSidewalkCurbInnerW = innerSidewalkCurbOuterW - curbW;
+  const innerSidewalkCurbInnerD = innerSidewalkCurbOuterD - curbW;
+  const innerSidewalkCurbInnerR = innerSidewalkCurbOuterR - curbW;
+  addGraniteCurb(
+    innerSidewalkCurbInnerW,
+    innerSidewalkCurbInnerD,
+    innerSidewalkCurbInnerR,
+    innerSidewalkCurbOuterW,
+    innerSidewalkCurbOuterD,
+    innerSidewalkCurbOuterR,
+  );
+  addAoShadowRing(
+    innerSidewalkCurbInnerW,
+    innerSidewalkCurbInnerD,
+    innerSidewalkCurbInnerR,
+    aoWidth,
+    "inner",
+  );
+
+  const outerSidewalkCurbInnerW = roadOuterHalfW + sidewalkW - 0.02;
+  const outerSidewalkCurbInnerD = roadOuterHalfD + sidewalkW - 0.02;
+  const outerSidewalkCurbInnerR = sidewalkOuterCornerR - 0.02;
+  const outerSidewalkCurbOuterW = outerSidewalkCurbInnerW + curbW;
+  const outerSidewalkCurbOuterD = outerSidewalkCurbInnerD + curbW;
+  const outerSidewalkCurbOuterR = outerSidewalkCurbInnerR + curbW;
+  addGraniteCurb(
+    outerSidewalkCurbInnerW,
+    outerSidewalkCurbInnerD,
+    outerSidewalkCurbInnerR,
+    outerSidewalkCurbOuterW,
+    outerSidewalkCurbOuterD,
+    outerSidewalkCurbOuterR,
+  );
+  addAoShadowRing(
+    outerSidewalkCurbOuterW,
+    outerSidewalkCurbOuterD,
+    outerSidewalkCurbOuterR,
+    aoWidth,
+    "outer",
+  );
+
+  const stepHalfW = 0.68;
+  const stepHalfD = 0.36;
+  const stepGeo = createBeveledSlabGeometry(stepHalfW, stepHalfD, 0.09, 0.075, 1.8);
+  const soilBedGeo = new THREE.PlaneGeometry(stepHalfW * 2 + 0.42, stepHalfD * 2 + 0.36);
+  soilBedGeo.rotateX(-Math.PI / 2);
+
+  const southGapStart = cz + walkOuterCurbOuterD + 0.54;
+  const southGapEnd = cz + innerSidewalkCurbInnerD - 0.54;
+  const stepCount = Math.max(3, Math.round((southGapEnd - southGapStart) / 0.88) + 1);
+  const stepCentersZ: number[] = [];
   for (let i = 0; i < stepCount; i += 1) {
     const frac = stepCount === 1 ? 0.5 : i / (stepCount - 1);
+    const sz = southGapStart + frac * (southGapEnd - southGapStart);
+    stepCentersZ.push(sz);
+
+    const bed = new THREE.Mesh(soilBedGeo, soilBedMat);
+    bed.userData.sharedGeometry = true;
+    bed.userData.sharedMaterial = true;
+    bed.position.set(cx, groundY + 0.008, sz);
+    bed.renderOrder = 1;
+    root.add(bed);
+
     const step = new THREE.Mesh(stepGeo, pathMat);
     step.userData.sharedGeometry = true;
     step.userData.sharedMaterial = true;
-    step.position.set(cx, groundY + 0.028, southGapStart + frac * (southGapEnd - southGapStart));
+    step.position.set(cx, groundY, sz);
+    step.castShadow = true;
     step.receiveShadow = true;
     root.add(step);
   }
@@ -908,12 +1379,13 @@ export function buildExteriorWorld(
     readonly x: number;
     readonly z: number;
     readonly r: number;
+    readonly grassClearR: number;
   }
 
   const occupiedFootprints: OccupiedFootprint[] = [
-    { x: pondX, z: pondZ, r: 2.95 },
-    { x: pergolaX, z: pergolaZ, r: 3.05 },
-    ...planterTransforms.map((pt) => ({ x: pt.x, z: pt.z, r: 1.65 })),
+    { x: pondX, z: pondZ, r: 2.95, grassClearR: 2.55 },
+    { x: pergolaX, z: pergolaZ, r: 3.05, grassClearR: 2.35 },
+    ...planterTransforms.map((pt) => ({ x: pt.x, z: pt.z, r: 1.65, grassClearR: 1.15 })),
   ];
 
   const PROP_RADIUS: Record<
@@ -925,6 +1397,17 @@ export function buildExteriorWorld(
     "exterior/bush": 0.95,
     "exterior/bench": 1.35,
     "exterior/lamp_post": 0.72,
+  };
+
+  const PROP_GRASS_CLEAR_RADIUS: Record<
+    "exterior/tree_oak" | "exterior/tree_pine" | "exterior/bush" | "exterior/bench" | "exterior/lamp_post",
+    number
+  > = {
+    "exterior/tree_oak": 0.42,
+    "exterior/tree_pine": 0.38,
+    "exterior/bush": 0.52,
+    "exterior/bench": 0.84,
+    "exterior/lamp_post": 0.34,
   };
 
   const isPropPlacementClear = (x: number, z: number, radius: number, allowOnWalkwayEdge = false): boolean => {
@@ -967,7 +1450,12 @@ export function buildExteriorWorld(
     if (!isPropPlacementClear(x, z, radius, allowOnWalkwayEdge)) {
       return false;
     }
-    occupiedFootprints.push({ x, z, r: radius });
+    occupiedFootprints.push({
+      x,
+      z,
+      r: radius,
+      grassClearR: PROP_GRASS_CLEAR_RADIUS[key] * Math.max(0.85, scale),
+    });
     const y = groundY + sampleTerrainOffset(x, z);
     const tr: InstanceTransform = { x, y, z, sx: scale, sy: scale, sz: scale, rotY };
     if (key === "exterior/tree_oak") {
@@ -1095,33 +1583,109 @@ export function buildExteriorWorld(
   const isGrassSpotClear = (gx: number, gz: number): boolean => {
     const dx = Math.abs(gx - cx);
     const dz = Math.abs(gz - cz);
-    if (dx < walkOuterHalfW + 0.35 && dz < walkOuterHalfD + 0.35) return false;
-    if (dx < 1.3 && gz > cz + walkOuterHalfD && gz < cz + roadInnerHalfD) return false;
-    for (const occ of occupiedFootprints) {
-      if (Math.hypot(gx - occ.x, gz - occ.z) < occ.r * 0.72) return false;
+    const walkCurbDist = sdfRoundedRect(dx, dz, walkOuterCurbOuterW, walkOuterCurbOuterD, walkOuterCurbOuterR);
+    if (walkCurbDist < 0.08) return false;
+    const innerRoadCurbDist = sdfRoundedRect(
+      dx,
+      dz,
+      innerSidewalkCurbInnerW,
+      innerSidewalkCurbInnerD,
+      innerSidewalkCurbInnerR,
+    );
+    const outerRoadCurbDist = sdfRoundedRect(
+      dx,
+      dz,
+      outerSidewalkCurbOuterW,
+      outerSidewalkCurbOuterD,
+      outerSidewalkCurbOuterR,
+    );
+    if (innerRoadCurbDist > -0.08 && outerRoadCurbDist < 0.08) return false;
+    if (dx < stepHalfW + 0.14 && gz > cz + walkOuterCurbOuterD && gz < cz + innerSidewalkCurbInnerD) {
+      for (const sz of stepCentersZ) {
+        if (Math.abs(gz - sz) < stepHalfD + 0.11) return false;
+      }
     }
-    const inRoadOuter = dx < roadOuterHalfW + sidewalkW + 0.35 && dz < roadOuterHalfD + sidewalkW + 0.35;
-    const inRoadInner = dx < roadInnerHalfW - sidewalkW - 0.35 && dz < roadInnerHalfD - sidewalkW - 0.35;
-    if (inRoadOuter && !inRoadInner) return false;
+    if (Math.abs(gx - pergolaX) < 2.12 && Math.abs(gz - pergolaZ) < 1.56) return false;
+    for (const occ of occupiedFootprints) {
+      if (Math.hypot(gx - occ.x, gz - occ.z) < occ.grassClearR) return false;
+    }
     return true;
   };
 
+  const maxGrassTufts = 2200;
   const grassTransforms: InstanceTransform[] = [];
   let grassSeed = 1;
-  const pushGrassTuft = (gx: number, gz: number, minScale = 0.72, maxScale = 1.28) => {
-    if (grassTransforms.length >= 560 || !isGrassSpotClear(gx, gz)) return;
+  const pushGrassTuft = (gx: number, gz: number, minScale = 0.72, maxScale = 1.28): boolean => {
+    if (grassTransforms.length >= maxGrassTufts || !isGrassSpotClear(gx, gz)) return false;
     const s = minScale + seededRand(grassSeed++) * (maxScale - minScale);
     const rotY = seededRand(grassSeed++) * Math.PI * 2;
     grassTransforms.push({
       x: gx,
-      y: groundY + sampleTerrainOffset(gx, gz) - 0.01,
+      y: groundY + sampleTerrainOffset(gx, gz) - 0.012,
       z: gz,
-      sx: s,
-      sy: s * (0.85 + seededRand(grassSeed++) * 0.35),
-      sz: s,
+      sx: s * (0.9 + seededRand(grassSeed++) * 0.24),
+      sy: s * (0.82 + seededRand(grassSeed++) * 0.42),
+      sz: s * (0.9 + seededRand(grassSeed++) * 0.24),
       rotY,
     });
+    return true;
   };
+
+  const curbSamplePt = new THREE.Vector3();
+  const scatterAlongCurb = (
+    baseW: number,
+    baseD: number,
+    baseR: number,
+    dir: 1 | -1,
+    count: number,
+    minDist: number,
+    maxDist: number,
+    minScale: number,
+    maxScale: number,
+  ) => {
+    for (let i = 0; i < count; i += 1) {
+      const t = (i + seededRand(grassSeed++) * 0.85) / count;
+      const offset = minDist + Math.pow(seededRand(grassSeed++), 1.35) * (maxDist - minDist);
+      const hw = baseW + dir * offset;
+      const hd = baseD + dir * offset;
+      const cr = Math.max(0.5, baseR + dir * offset);
+      sampleRoundedLoopPoint(cx, cz, hw, hd, cr, t, curbSamplePt);
+      pushGrassTuft(curbSamplePt.x, curbSamplePt.z, minScale, maxScale);
+    }
+  };
+
+  scatterAlongCurb(walkOuterCurbOuterW, walkOuterCurbOuterD, walkOuterCurbOuterR, 1, 340, 0.09, 0.45, 0.68, 1.1);
+  scatterAlongCurb(
+    innerSidewalkCurbInnerW,
+    innerSidewalkCurbInnerD,
+    innerSidewalkCurbInnerR,
+    -1,
+    380,
+    0.09,
+    0.45,
+    0.7,
+    1.14,
+  );
+  scatterAlongCurb(
+    outerSidewalkCurbOuterW,
+    outerSidewalkCurbOuterD,
+    outerSidewalkCurbOuterR,
+    1,
+    220,
+    0.09,
+    0.55,
+    0.74,
+    1.22,
+  );
+
+  for (const sz of stepCentersZ) {
+    for (let k = 0; k < 8; k += 1) {
+      const side = k % 2 === 0 ? 1 : -1;
+      const gx = cx + side * (stepHalfW + 0.16 + seededRand(grassSeed++) * 0.34);
+      const gz = sz + (seededRand(grassSeed++) - 0.5) * (stepHalfD * 2 + 0.22);
+      pushGrassTuft(gx, gz, 0.65, 1.02);
+    }
+  }
 
   const allTrees = [
     ...oakShadowTransforms,
@@ -1130,34 +1694,93 @@ export function buildExteriorWorld(
     ...pineNoShadowTransforms,
   ];
   for (const tr of allTrees) {
-    for (let k = 0; k < 5; k += 1) {
-      const a = seededRand(grassSeed++) * Math.PI * 2;
-      const dist = 0.55 + seededRand(grassSeed++) * 1.45;
-      pushGrassTuft(tr.x + Math.cos(a) * dist, tr.z + Math.sin(a) * dist, 0.78, 1.32);
+    for (let k = 0; k < 12; k += 1) {
+      const a = (k / 12) * Math.PI * 2 + seededRand(grassSeed++) * 0.5;
+      const dist = 0.46 + seededRand(grassSeed++) * 1.45;
+      pushGrassTuft(tr.x + Math.cos(a) * dist, tr.z + Math.sin(a) * dist, 0.8, 1.34);
+    }
+  }
+  for (const bt of bushTransforms) {
+    for (let k = 0; k < 8; k += 1) {
+      const a = (k / 8) * Math.PI * 2 + seededRand(grassSeed++) * 0.6;
+      const dist = 0.56 + seededRand(grassSeed++) * 0.72;
+      pushGrassTuft(bt.x + Math.cos(a) * dist, bt.z + Math.sin(a) * dist, 0.75, 1.22);
     }
   }
   for (const pt of planterTransforms) {
-    for (let k = 0; k < 5; k += 1) {
-      const a = seededRand(grassSeed++) * Math.PI * 2;
-      const dist = 1.2 + seededRand(grassSeed++) * 0.9;
-      pushGrassTuft(pt.x + Math.cos(a) * dist, pt.z + Math.sin(a) * dist, 0.7, 1.12);
+    for (let k = 0; k < 12; k += 1) {
+      const a = (k / 12) * Math.PI * 2 + seededRand(grassSeed++) * 0.4;
+      const dist = 1.2 + seededRand(grassSeed++) * 0.85;
+      pushGrassTuft(pt.x + Math.cos(a) * dist, pt.z + Math.sin(a) * dist, 0.72, 1.14);
     }
   }
-  for (let k = 0; k < 18; k += 1) {
-    const a = (k / 18) * Math.PI * 2 + seededRand(grassSeed++) * 0.25;
-    const dist = 2.95 + seededRand(grassSeed++) * 1.1;
-    pushGrassTuft(pondX + Math.cos(a) * dist, pondZ + Math.sin(a) * dist, 0.75, 1.2);
+  for (let k = 0; k < 36; k += 1) {
+    const a = (k / 36) * Math.PI * 2 + seededRand(grassSeed++) * 0.22;
+    const dist = 2.62 + seededRand(grassSeed++) * 1.15;
+    pushGrassTuft(pondX + Math.cos(a) * dist, pondZ + Math.sin(a) * dist, 0.78, 1.26);
   }
-  for (let k = 0; k < 260 && grassTransforms.length < 550; k += 1) {
-    const a = seededRand(grassSeed++) * Math.PI * 2;
-    const outerSide = k % 3 !== 0;
-    const radW = outerSide
-      ? roadOuterHalfW + sidewalkW + 1.0 + seededRand(grassSeed++) * 18.0
-      : totalW / 2 + 1.8 + seededRand(grassSeed++) * (roadMargin - sidewalkW - 2.4);
-    const radD = outerSide
-      ? roadOuterHalfD + sidewalkW + 1.0 + seededRand(grassSeed++) * 18.0
-      : totalD / 2 + 1.8 + seededRand(grassSeed++) * (roadMargin - sidewalkW - 2.4);
-    pushGrassTuft(cx + Math.cos(a) * radW, cz + Math.sin(a) * radD, 0.72, 1.35);
+  for (let k = 0; k < 32; k += 1) {
+    const a = (k / 32) * Math.PI * 2 + seededRand(grassSeed++) * 0.25;
+    const dist = 2.4 + seededRand(grassSeed++) * 1.1;
+    pushGrassTuft(pergolaX + Math.cos(a) * dist, pergolaZ + Math.sin(a) * dist, 0.76, 1.22);
+  }
+  for (const lt of lampTransforms) {
+    for (let k = 0; k < 4; k += 1) {
+      const a = seededRand(grassSeed++) * Math.PI * 2;
+      const dist = 0.38 + seededRand(grassSeed++) * 0.45;
+      pushGrassTuft(lt.x + Math.cos(a) * dist, lt.z + Math.sin(a) * dist, 0.68, 1.06);
+    }
+  }
+  for (const bt of benchTransforms) {
+    for (let k = 0; k < 4; k += 1) {
+      const a = seededRand(grassSeed++) * Math.PI * 2;
+      const dist = 0.9 + seededRand(grassSeed++) * 0.45;
+      pushGrassTuft(bt.x + Math.cos(a) * dist, bt.z + Math.sin(a) * dist, 0.68, 1.08);
+    }
+  }
+
+  const innerBeltArea = Math.max(
+    40,
+    innerSidewalkCurbInnerW * 2 * (innerSidewalkCurbInnerD * 2) -
+      walkOuterCurbOuterW * 2 * (walkOuterCurbOuterD * 2),
+  );
+  const targetInnerGridTufts = Math.max(400, 1750 - grassTransforms.length);
+  const innerGridStep = Math.max(
+    0.55,
+    Math.min(1.05, Math.sqrt((innerBeltArea * 0.56) / targetInnerGridTufts)),
+  );
+  const innerMinX = cx - innerSidewalkCurbInnerW + 0.25;
+  const innerMaxX = cx + innerSidewalkCurbInnerW - 0.25;
+  const innerMinZ = cz - innerSidewalkCurbInnerD + 0.25;
+  const innerMaxZ = cz + innerSidewalkCurbInnerD - 0.25;
+  for (let gx0 = innerMinX; gx0 <= innerMaxX && grassTransforms.length < 1850; gx0 += innerGridStep) {
+    for (let gz0 = innerMinZ; gz0 <= innerMaxZ && grassTransforms.length < 1850; gz0 += innerGridStep) {
+      const gx = gx0 + (seededRand(grassSeed++) - 0.5) * innerGridStep * 0.92;
+      const gz = gz0 + (seededRand(grassSeed++) - 0.5) * innerGridStep * 0.92;
+      const drift =
+        0.5 +
+        0.28 * Math.sin(gx * 0.42 + gz * 0.31) +
+        0.22 * Math.cos(gx * 0.23 - gz * 0.49);
+      if (seededRand(grassSeed++) > 0.32 + drift * 0.62) continue;
+      pushGrassTuft(gx, gz, 0.76, 1.32);
+    }
+  }
+
+  for (let k = 0; k < 1800 && grassTransforms.length < maxGrassTufts; k += 1) {
+    const t = seededRand(grassSeed++);
+    const reach = 0.55 + Math.pow(seededRand(grassSeed++), 1.45) * 20.0;
+    sampleRoundedLoopPoint(
+      cx,
+      cz,
+      outerSidewalkCurbOuterW + reach,
+      outerSidewalkCurbOuterD + reach,
+      outerSidewalkCurbOuterR + reach,
+      t,
+      curbSamplePt,
+    );
+    const gx = curbSamplePt.x + (seededRand(grassSeed++) - 0.5) * 0.9;
+    const gz = curbSamplePt.z + (seededRand(grassSeed++) - 0.5) * 0.9;
+    pushGrassTuft(gx, gz, 0.78, 1.38);
   }
 
   const grassGeo = createGrassTuftGeometry();
@@ -1175,6 +1798,7 @@ export function buildExteriorWorld(
     grassInst.receiveShadow = true;
     grassInst.matrixAutoUpdate = false;
     const gDummy = new THREE.Object3D();
+    const gTint = new THREE.Color();
     for (let i = 0; i < grassTransforms.length; i += 1) {
       const gt = grassTransforms[i]!;
       gDummy.position.set(gt.x, gt.y, gt.z);
@@ -1182,10 +1806,141 @@ export function buildExteriorWorld(
       gDummy.scale.set(gt.sx, gt.sy, gt.sz);
       gDummy.updateMatrix();
       grassInst.setMatrixAt(i, gDummy.matrix);
+
+      const warmth = seededRand(grassSeed++);
+      const bright = 0.9 + seededRand(grassSeed++) * 0.22;
+      gTint.setRGB(
+        bright * (0.94 + warmth * 0.14),
+        bright * (0.98 + warmth * 0.08),
+        bright * (0.9 - warmth * 0.08),
+      );
+      grassInst.setColorAt(i, gTint);
     }
     grassInst.instanceMatrix.needsUpdate = true;
+    if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
     grassInst.computeBoundingSphere();
     root.add(grassInst);
+  }
+
+  const maxWildflowers = 260;
+  const wildflowerTransforms: InstanceTransform[] = [];
+  const pushWildflower = (fx: number, fz: number, minScale = 0.76, maxScale = 1.18) => {
+    if (wildflowerTransforms.length >= maxWildflowers || !isGrassSpotClear(fx, fz)) return;
+    const s = minScale + seededRand(grassSeed++) * (maxScale - minScale);
+    wildflowerTransforms.push({
+      x: fx,
+      y: groundY + sampleTerrainOffset(fx, fz) - 0.008,
+      z: fz,
+      sx: s,
+      sy: s * (0.88 + seededRand(grassSeed++) * 0.28),
+      sz: s,
+      rotY: seededRand(grassSeed++) * Math.PI * 2,
+    });
+  };
+
+  for (const tr of allTrees) {
+    for (let k = 0; k < 3; k += 1) {
+      const a = seededRand(grassSeed++) * Math.PI * 2;
+      const dist = 0.65 + seededRand(grassSeed++) * 1.35;
+      pushWildflower(tr.x + Math.cos(a) * dist, tr.z + Math.sin(a) * dist);
+    }
+  }
+  for (const bt of bushTransforms) {
+    for (let k = 0; k < 2; k += 1) {
+      const a = seededRand(grassSeed++) * Math.PI * 2;
+      const dist = 0.62 + seededRand(grassSeed++) * 0.65;
+      pushWildflower(bt.x + Math.cos(a) * dist, bt.z + Math.sin(a) * dist);
+    }
+  }
+  for (const pt of planterTransforms) {
+    for (let k = 0; k < 3; k += 1) {
+      const a = seededRand(grassSeed++) * Math.PI * 2;
+      const dist = 1.28 + seededRand(grassSeed++) * 0.72;
+      pushWildflower(pt.x + Math.cos(a) * dist, pt.z + Math.sin(a) * dist);
+    }
+  }
+  for (let k = 0; k < 14; k += 1) {
+    const a = (k / 14) * Math.PI * 2 + seededRand(grassSeed++) * 0.35;
+    const dist = 2.75 + seededRand(grassSeed++) * 1.05;
+    pushWildflower(pondX + Math.cos(a) * dist, pondZ + Math.sin(a) * dist);
+  }
+  for (let k = 0; k < 10; k += 1) {
+    const a = (k / 10) * Math.PI * 2 + seededRand(grassSeed++) * 0.4;
+    const dist = 2.5 + seededRand(grassSeed++) * 0.95;
+    pushWildflower(pergolaX + Math.cos(a) * dist, pergolaZ + Math.sin(a) * dist);
+  }
+  for (let k = 0; k < 180 && wildflowerTransforms.length < maxWildflowers; k += 1) {
+    const nearWalk = k % 2 === 0;
+    const t = seededRand(grassSeed++);
+    const offset = 0.18 + seededRand(grassSeed++) * 0.85;
+    if (nearWalk) {
+      sampleRoundedLoopPoint(
+        cx,
+        cz,
+        walkOuterCurbOuterW + offset,
+        walkOuterCurbOuterD + offset,
+        walkOuterCurbOuterR + offset,
+        t,
+        curbSamplePt,
+      );
+    } else {
+      sampleRoundedLoopPoint(
+        cx,
+        cz,
+        innerSidewalkCurbInnerW - offset,
+        innerSidewalkCurbInnerD - offset,
+        Math.max(0.5, innerSidewalkCurbInnerR - offset),
+        t,
+        curbSamplePt,
+      );
+    }
+    pushWildflower(curbSamplePt.x, curbSamplePt.z, 0.72, 1.12);
+  }
+
+  const wildflowerGeo = createWildflowerSprigGeometry();
+  const wildflowerMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.82,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+  if (wildflowerTransforms.length > 0) {
+    const wildflowerInst = new THREE.InstancedMesh(
+      wildflowerGeo,
+      wildflowerMat,
+      wildflowerTransforms.length,
+    );
+    wildflowerInst.userData.sharedGeometry = true;
+    wildflowerInst.userData.sharedMaterial = true;
+    wildflowerInst.castShadow = false;
+    wildflowerInst.receiveShadow = true;
+    wildflowerInst.matrixAutoUpdate = false;
+    const fDummy = new THREE.Object3D();
+    const fTint = new THREE.Color();
+    for (let i = 0; i < wildflowerTransforms.length; i += 1) {
+      const ft = wildflowerTransforms[i]!;
+      fDummy.position.set(ft.x, ft.y, ft.z);
+      fDummy.rotation.set(0, ft.rotY, 0);
+      fDummy.scale.set(ft.sx, ft.sy, ft.sz);
+      fDummy.updateMatrix();
+      wildflowerInst.setMatrixAt(i, fDummy.matrix);
+
+      const pick = seededRand(grassSeed++);
+      if (pick < 0.6) {
+        fTint.setHex(0xffffff);
+      } else if (pick < 0.82) {
+        fTint.setHex(0xfff5d6);
+      } else if (pick < 0.92) {
+        fTint.setHex(0xfceaa2);
+      } else {
+        fTint.setHex(0xe8ecff);
+      }
+      wildflowerInst.setColorAt(i, fTint);
+    }
+    wildflowerInst.instanceMatrix.needsUpdate = true;
+    if (wildflowerInst.instanceColor) wildflowerInst.instanceColor.needsUpdate = true;
+    wildflowerInst.computeBoundingSphere();
+    root.add(wildflowerInst);
   }
 
   const lampBulbMats: THREE.MeshStandardMaterial[] = [];
@@ -1270,7 +2025,7 @@ export function buildExteriorWorld(
     for (let i = 0; i < cloudPos.count; i += 1) {
       const vx = cloudPos.getX(i);
       const vz = cloudPos.getZ(i);
-      cloudPos.setY(i, sampleTerrainOffset(cx + vx, cz + vz) + 0.12);
+      cloudPos.setY(i, sampleTerrainOffset(cx + vx, cz + vz) + 0.2);
     }
     cloudPos.needsUpdate = true;
   }
@@ -1388,7 +2143,9 @@ export function buildExteriorWorld(
     sidewalkMat.roughness = 0.86 - clampedRain * 0.52;
     sidewalkMat.metalness = 0.04 + clampedRain * 0.2;
     pathMat.roughness = 0.86 - clampedRain * 0.48;
-    lawnMat.roughness = 0.92 - clampedRain * 0.28;
+    curbMat.roughness = 0.78 - clampedRain * 0.42;
+    lawnMat.roughness = 0.9 - clampedRain * 0.26;
+    grassTuftMat.roughness = 0.88 - clampedRain * 0.22;
 
     cloudShadowTex.offset.set(timeSec * 0.009, timeSec * 0.005);
     const dayVisibility = Math.max(0, 1 - clampedNight * 1.6);
@@ -1475,12 +2232,18 @@ export function buildExteriorWorld(
     dispose() {
       disposeObjectSafe(root);
       stepGeo.dispose();
+      soilBedGeo.dispose();
       rippleGeo.dispose();
       grassGeo.dispose();
       grassTuftMat.dispose();
+      wildflowerGeo.dispose();
+      wildflowerMat.dispose();
       sidewalkMat.dispose();
       stripeMat.dispose();
       pathMat.dispose();
+      curbMat.dispose();
+      aoStripMat.dispose();
+      soilBedMat.dispose();
       lampPoolMat.dispose();
       lampHaloMat.dispose();
       headlightMat.dispose();

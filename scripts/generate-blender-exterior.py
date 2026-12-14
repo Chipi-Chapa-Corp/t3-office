@@ -6,7 +6,8 @@ from mathutils import Euler, Matrix, Vector
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(REPO_ROOT, "packages", "web", "public", "models", "exterior")
-PREVIEW_PATH = "/tmp/t3-exterior-v2-preview.png"
+TEX_DIR = os.path.join(REPO_ROOT, "packages", "web", "public", "textures")
+PREVIEW_PATH = "/tmp/t3-foliage-v3-preview.png"
 
 
 def srgb_channel_to_linear(c: float) -> float:
@@ -30,6 +31,7 @@ def reset_scene() -> None:
         bpy.data.metaballs,
         bpy.data.curves,
         bpy.data.materials,
+        bpy.data.images,
         bpy.data.lights,
         bpy.data.cameras,
         bpy.data.worlds,
@@ -322,110 +324,161 @@ def add_beveled_box(
     temp.free()
 
 
-def add_botanical_rosette(
+def make_foliage_card_material(
+    name: str,
+    texture_filename: str,
+    roughness: float = 0.88,
+    alpha_cutoff: float = 0.45,
+) -> bpy.types.Material:
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    mat.blend_method = "CLIP"
+    mat.alpha_threshold = alpha_cutoff
+    mat.use_backface_culling = False
+    nt = mat.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Metallic"].default_value = 0.0
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.12
+
+    tex_node = nt.nodes.new("ShaderNodeTexImage")
+    tex_path = os.path.join(TEX_DIR, texture_filename)
+    img = bpy.data.images.load(tex_path, check_existing=True)
+    img.colorspace_settings.name = "sRGB"
+    tex_node.image = img
+
+    clip_node = nt.nodes.new("ShaderNodeMath")
+    clip_node.operation = "GREATER_THAN"
+    clip_node.inputs[1].default_value = alpha_cutoff
+
+    nt.links.new(tex_node.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(tex_node.outputs["Alpha"], clip_node.inputs[0])
+    nt.links.new(clip_node.outputs["Value"], bsdf.inputs["Alpha"])
+    return mat
+
+
+def add_curved_foliage_card(
     bm: bmesh.types.BMesh,
+    uv_layer: bmesh.types.BMLayerItem,
     center: Vector,
-    radius_xy: float,
-    height_z: float,
-    seed: float,
-    mat_index: int,
-    tilt_euler: tuple[float, float, float] = (0.0, 0.0, 0.0),
-    lobes: int = 5,
-    subdivisions: int = 2,
-    ruffle_amp: float = 0.22,
-) -> None:
-    rot_base = Euler(tilt_euler, "XYZ").to_matrix().to_4x4()
-    temp = bmesh.new()
-    bmesh.ops.create_icosphere(temp, subdivisions=subdivisions, radius=1.0)
-    vmap: dict[int, bmesh.types.BMVert] = {}
-    for idx, v in enumerate(temp.verts):
-        p = v.co.copy()
-        phi = math.atan2(p.y, p.x)
-        r_horiz = math.hypot(p.x, p.y)
-        lobe_wave = math.cos(lobes * phi + seed * 1.9) * r_horiz
-        sub_wave = 0.45 * math.sin((lobes * 2 - 1) * phi - seed * 2.7 + p.z * 2.4) * r_horiz
-        field = organic_field(p * 2.1, seed)
-        rad_mod = 1.0 + ruffle_amp * (0.62 * lobe_wave + 0.28 * sub_wave) + 0.16 * field
-        p.x *= radius_xy * rad_mod
-        p.y *= radius_xy * rad_mod
-        z_mod = 1.0 + 0.15 * field + 0.10 * lobe_wave
-        if p.z < 0.0:
-            p.z *= height_z * 0.62 * z_mod
-        else:
-            p.z *= height_z * 1.08 * z_mod
-        world = center + (rot_base @ p)
-        vmap[idx] = bm.verts.new(world)
-    for f in temp.faces:
-        nf = bm.faces.new([vmap[v.index] for v in f.verts])
-        nf.material_index = mat_index
-        nf.smooth = True
-    temp.free()
-
-
-def add_pine_bough_frond(
-    bm: bmesh.types.BMesh,
-    origin: Vector,
-    azimuth: float,
-    length: float,
+    right_dir: Vector,
+    up_dir: Vector,
+    normal_dir: Vector,
     width: float,
-    droop: float,
-    upturn: float,
-    thickness: float,
-    mat_index: int,
-    seed: float,
+    height: float,
+    cup: float,
+    arch: float,
+    droop: float = 0.0,
+    v_anchor: float = 0.5,
+    flip_u: bool = False,
+    mat_index: int = 0,
 ) -> None:
-    ca, sa = math.cos(azimuth), math.sin(azimuth)
-    fwd = Vector((ca, sa, 0.0))
-    side = Vector((-sa, ca, 0.0))
-    up = Vector((0.0, 0.0, 1.0))
+    grid: list[list[bmesh.types.BMVert]] = []
+    for iy in range(3):
+        v = iy * 0.5
+        ly = (v - v_anchor) * height
+        cv = 1.0 - (2.0 * v - 1.0) ** 2
+        row: list[bmesh.types.BMVert] = []
+        for ix in range(3):
+            u = ix * 0.5
+            lx = (u - 0.5) * width
+            cu = 1.0 - (2.0 * u - 1.0) ** 2
+            lz = cup * cu + arch * cv - droop * (v * v) * height
+            world = center + right_dir * lx + up_dir * ly + normal_dir * lz
+            row.append(bm.verts.new(world))
+        grid.append(row)
 
-    stations = [
-        (0.00, 0.28, 0.00, 0.85),
-        (0.36, 1.00, -0.38, 1.00),
-        (0.72, 0.78, -0.78, 0.74),
-        (1.00, 0.06, -0.68 + upturn, 0.26),
-    ]
+    for iy in range(2):
+        v0 = iy * 0.5
+        v1 = (iy + 1) * 0.5
+        for ix in range(2):
+            u0 = ix * 0.5
+            u1 = (ix + 1) * 0.5
+            f = bm.faces.new(
+                (
+                    grid[iy][ix],
+                    grid[iy][ix + 1],
+                    grid[iy + 1][ix + 1],
+                    grid[iy + 1][ix],
+                )
+            )
+            f.material_index = mat_index
+            f.smooth = True
+            uvs = (
+                (1.0 - u0 if flip_u else u0, v0),
+                (1.0 - u1 if flip_u else u1, v0),
+                (1.0 - u1 if flip_u else u1, v1),
+                (1.0 - u0 if flip_u else u0, v1),
+            )
+            for loop, uv_coord in zip(f.loops, uvs):
+                loop[uv_layer].uv = uv_coord
 
-    rings: list[list[bmesh.types.BMVert]] = []
-    for idx, (u, w_frac, z_frac, th_frac) in enumerate(stations):
-        hw = width * 0.5 * w_frac
-        ht = thickness * 0.5 * th_frac
-        sway = math.sin(seed + u * 2.5) * 0.03 * length
-        z_off = droop * z_frac * length
-        spine = origin + fwd * (u * length) + side * sway + up * z_off
 
-        if u >= 0.99:
-            tip = bm.verts.new(spine + up * (ht * 0.35))
-            rings.append([tip])
-            continue
+def apply_canopy_proxy_normals(
+    foliage_obj: bpy.types.Object,
+    proxy_spheres: list[tuple[Vector, Vector]],
+    mix_factor: float = 0.88,
+) -> None:
+    bm_proxy = bmesh.new()
+    for center, radii in proxy_spheres:
+        temp = bmesh.new()
+        bmesh.ops.create_uvsphere(temp, u_segments=16, v_segments=12, radius=1.0)
+        vmap: dict[int, bmesh.types.BMVert] = {}
+        for idx, v in enumerate(temp.verts):
+            p = Vector((v.co.x * radii.x, v.co.y * radii.y, v.co.z * radii.z)) + center
+            vmap[idx] = bm_proxy.verts.new(p)
+        for f in temp.faces:
+            nf = bm_proxy.faces.new([vmap[v.index] for v in f.verts])
+            nf.smooth = True
+        temp.free()
 
-        top_v = bm.verts.new(spine + up * ht)
-        right_v = bm.verts.new(spine + side * hw - up * (ht * 0.22))
-        bot_v = bm.verts.new(spine - up * (ht * 0.82))
-        left_v = bm.verts.new(spine - side * hw - up * (ht * 0.22))
-        rings.append([top_v, right_v, bot_v, left_v])
+    bmesh.ops.recalc_face_normals(bm_proxy, faces=bm_proxy.faces)
+    proxy_mesh = bpy.data.meshes.new(foliage_obj.name + "ProxyMesh")
+    bm_proxy.to_mesh(proxy_mesh)
+    bm_proxy.free()
+    proxy_obj = bpy.data.objects.new(foliage_obj.name + "Proxy", proxy_mesh)
+    bpy.context.collection.objects.link(proxy_obj)
+    bpy.context.view_layer.update()
 
-    for i in range(len(rings) - 1):
-        r0 = rings[i]
-        r1 = rings[i + 1]
-        if len(r1) == 1:
-            tip = r1[0]
-            for j in range(4):
-                jn = (j + 1) % 4
-                f = bm.faces.new((r0[j], r0[jn], tip))
-                f.material_index = mat_index
-                f.smooth = False
-        else:
-            for j in range(4):
-                jn = (j + 1) % 4
-                f = bm.faces.new((r0[j], r0[jn], r1[jn], r1[j]))
-                f.material_index = mat_index
-                f.smooth = False
+    mod = foliage_obj.modifiers.new(name="CanopyNormals", type="DATA_TRANSFER")
+    mod.object = proxy_obj
+    mod.use_loop_data = True
+    mod.data_types_loops = {"CUSTOM_NORMAL"}
+    mod.loop_mapping = "POLYINTERP_NEAREST"
+    mod.mix_factor = mix_factor
 
-    r_start = rings[0]
-    f_cap = bm.faces.new((r_start[0], r_start[3], r_start[2], r_start[1]))
-    f_cap.material_index = mat_index
-    f_cap.smooth = False
+    bpy.ops.object.select_all(action="DESELECT")
+    foliage_obj.select_set(True)
+    bpy.context.view_layer.objects.active = foliage_obj
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+
+    bpy.data.objects.remove(proxy_obj, do_unlink=True)
+    bpy.data.meshes.remove(proxy_mesh)
+
+
+def card_basis_from_direction(
+    out_dir: Vector,
+    roll_rad: float,
+    pitch_rad: float = 0.0,
+) -> tuple[Vector, Vector, Vector]:
+    normal = out_dir.normalized()
+    world_up = Vector((0.0, 0.0, 1.0))
+    if abs(normal.dot(world_up)) > 0.94:
+        world_up = Vector((0.0, 1.0, 0.0))
+    right = world_up.cross(normal).normalized()
+    up = normal.cross(right).normalized()
+
+    cr, sr = math.cos(roll_rad), math.sin(roll_rad)
+    r_rot = right * cr + up * sr
+    u_rot = -right * sr + up * cr
+
+    if pitch_rad != 0.0:
+        cp, sp = math.cos(pitch_rad), math.sin(pitch_rad)
+        n_pitch = normal * cp + u_rot * sp
+        u_pitch = -normal * sp + u_rot * cp
+        return r_rot.normalized(), u_pitch.normalized(), n_pitch.normalized()
+    return r_rot.normalized(), u_rot.normalized(), normal
 
 
 def compute_scene_bounds() -> tuple[Vector, Vector]:
@@ -463,7 +516,11 @@ def ground_and_center_scene(center_xy: bool = True) -> tuple[Vector, Vector]:
     return compute_scene_bounds()
 
 
-def export_current_glb(filename: str, center_xy: bool = True) -> tuple[str, int, Vector]:
+def export_current_glb(
+    filename: str,
+    center_xy: bool = True,
+    export_texcoords: bool = False,
+) -> tuple[str, int, Vector]:
     os.makedirs(OUT_DIR, exist_ok=True)
     min_v, max_v = ground_and_center_scene(center_xy=center_xy)
     dims = max_v - min_v
@@ -473,9 +530,10 @@ def export_current_glb(filename: str, center_xy: bool = True) -> tuple[str, int,
         export_format="GLB",
         export_yup=True,
         export_apply=True,
-        export_texcoords=False,
+        export_texcoords=export_texcoords,
         export_normals=True,
         export_materials="EXPORT",
+        export_image_format="AUTO",
     )
     size_bytes = os.path.getsize(filepath)
     print(
@@ -488,11 +546,8 @@ def export_current_glb(filename: str, center_xy: bool = True) -> tuple[str, int,
 
 def build_tree_oak() -> tuple[str, int, Vector]:
     reset_scene()
-    bark_mat = make_material("OakBarkMat", 0x564335, roughness=0.92, specular=0.14)
-    moss_deep = make_material("OakDeepMossMat", 0x274229, roughness=0.94, specular=0.14)
-    mid_sage = make_material("OakMidSageMat", 0x385935, roughness=0.91, specular=0.15)
-    warm_sage = make_material("OakWarmSageMat", 0x43653B, roughness=0.90, specular=0.15)
-    sun_olive = make_material("OakSunOliveMat", 0x527344, roughness=0.88, specular=0.15)
+    bark_mat = make_material("OakBarkMat", 0x563E2D, roughness=0.90, specular=0.14)
+    foliage_mat = make_foliage_card_material("OakFoliageCardMat", "foliage_oak.png", roughness=0.88, alpha_cutoff=0.45)
 
     bm_wood = bmesh.new()
     trunk_pts = sample_spline(
@@ -501,7 +556,7 @@ def build_tree_oak() -> tuple[str, int, Vector]:
             Vector((0.06, -0.04, 0.65)),
             Vector((-0.05, 0.05, 1.38)),
             Vector((0.03, -0.02, 2.02)),
-            Vector((0.12, -0.06, 2.58)),
+            Vector((0.10, -0.05, 2.66)),
         ],
         steps_per_seg=4,
     )
@@ -520,44 +575,56 @@ def build_tree_oak() -> tuple[str, int, Vector]:
         a = (k / 5.0) * math.tau + 0.35
         ca, sa = math.cos(a), math.sin(a)
         root_pts = [
-            Vector((ca * 0.62, sa * 0.62, 0.0)),
-            Vector((ca * 0.38, sa * 0.38, 0.22)),
-            Vector((ca * 0.16, sa * 0.16, 0.68)),
+            Vector((ca * 0.64, sa * 0.64, 0.0)),
+            Vector((ca * 0.39, sa * 0.39, 0.22)),
+            Vector((ca * 0.16, sa * 0.16, 0.70)),
         ]
         add_swept_tube(bm_wood, root_pts, [0.14, 0.12, 0.09], sides=7, flat_ground_start=True)
 
     boughs = [
         (
-            [Vector((0.03, -0.02, 1.72)), Vector((0.55, -0.36, 2.28)), Vector((1.15, -0.74, 2.82)), Vector((1.52, -0.96, 3.16))],
-            [0.165, 0.12, 0.082, 0.045],
+            [Vector((0.03, -0.02, 1.72)), Vector((0.56, -0.36, 2.28)), Vector((1.16, -0.74, 2.86)), Vector((1.56, -0.98, 3.22))],
+            [0.165, 0.12, 0.082, 0.042],
         ),
         (
-            [Vector((-0.03, -0.02, 1.82)), Vector((-0.56, -0.38, 2.40)), Vector((-1.14, -0.72, 2.94)), Vector((-1.48, -0.90, 3.28))],
-            [0.16, 0.115, 0.078, 0.042],
+            [Vector((-0.03, -0.02, 1.82)), Vector((-0.58, -0.38, 2.40)), Vector((-1.16, -0.74, 2.98)), Vector((-1.52, -0.92, 3.34))],
+            [0.16, 0.115, 0.078, 0.040],
         ),
         (
-            [Vector((-0.02, 0.04, 1.78)), Vector((-0.46, 0.54, 2.42)), Vector((-0.98, 1.02, 3.00)), Vector((-1.32, 1.32, 3.38))],
-            [0.155, 0.11, 0.075, 0.042],
+            [Vector((-0.02, 0.04, 1.78)), Vector((-0.48, 0.56, 2.44)), Vector((-1.02, 1.04, 3.04)), Vector((-1.36, 1.36, 3.44))],
+            [0.155, 0.11, 0.075, 0.040],
         ),
         (
-            [Vector((0.04, 0.04, 1.88)), Vector((0.50, 0.52, 2.52)), Vector((1.02, 0.96, 3.12)), Vector((1.34, 1.24, 3.52))],
-            [0.16, 0.115, 0.078, 0.042],
+            [Vector((0.04, 0.04, 1.88)), Vector((0.52, 0.54, 2.54)), Vector((1.06, 0.98, 3.16)), Vector((1.38, 1.28, 3.56))],
+            [0.16, 0.115, 0.078, 0.040],
         ),
         (
-            [Vector((0.08, -0.04, 2.24)), Vector((0.20, -0.10, 3.08)), Vector((0.08, 0.04, 3.92))],
-            [0.125, 0.085, 0.045],
+            [Vector((0.08, -0.04, 2.24)), Vector((0.18, -0.08, 3.10)), Vector((0.06, 0.04, 4.02))],
+            [0.125, 0.085, 0.042],
         ),
         (
-            [Vector((0.68, -0.45, 2.40)), Vector((0.92, 0.08, 2.96)), Vector((1.18, 0.34, 3.42))],
-            [0.085, 0.06, 0.035],
+            [Vector((0.02, -0.06, 2.02)), Vector((0.08, -0.68, 2.74)), Vector((0.14, -1.26, 3.36))],
+            [0.115, 0.080, 0.038],
         ),
         (
-            [Vector((-0.66, -0.44, 2.50)), Vector((-0.94, 0.14, 3.10)), Vector((-1.18, 0.42, 3.56))],
-            [0.082, 0.058, 0.034],
+            [Vector((0.68, -0.45, 2.40)), Vector((0.98, 0.10, 3.00)), Vector((1.28, 0.36, 3.52))],
+            [0.085, 0.058, 0.032],
         ),
         (
-            [Vector((-0.52, 0.62, 2.54)), Vector((-0.14, 0.94, 3.24)), Vector((0.12, 1.18, 3.74))],
-            [0.080, 0.056, 0.034],
+            [Vector((-0.66, -0.44, 2.50)), Vector((-0.98, 0.16, 3.14)), Vector((-1.26, 0.44, 3.62))],
+            [0.082, 0.056, 0.032],
+        ),
+        (
+            [Vector((-0.52, 0.62, 2.54)), Vector((-0.14, 0.98, 3.28)), Vector((0.12, 1.24, 3.82))],
+            [0.080, 0.054, 0.030],
+        ),
+        (
+            [Vector((0.58, 0.58, 2.66)), Vector((0.46, 0.34, 3.44)), Vector((0.36, 0.24, 4.18))],
+            [0.076, 0.050, 0.028],
+        ),
+        (
+            [Vector((-0.54, -0.34, 2.54)), Vector((-0.44, -0.14, 3.38)), Vector((-0.38, 0.06, 4.12))],
+            [0.076, 0.050, 0.028],
         ),
     ]
     for pts, rads in boughs:
@@ -571,70 +638,78 @@ def build_tree_oak() -> tuple[str, int, Vector]:
 
     create_mesh_object("OakTrunk", bm_wood, bark_mat, smooth_all=True)
 
-    bm_foliage = bmesh.new()
-    rosettes = [
-        ((0.00, 0.00, 2.98), 0.72, 0.52, 0, 1.1),
-        ((0.92, -0.58, 2.82), 0.68, 0.48, 0, 2.2),
-        ((-0.94, -0.56, 2.90), 0.66, 0.48, 0, 3.3),
-        ((-0.84, 0.82, 2.96), 0.70, 0.50, 0, 4.4),
-        ((0.84, 0.76, 3.00), 0.68, 0.48, 0, 5.5),
-        ((0.08, -1.00, 2.95), 0.64, 0.46, 0, 6.6),
-        ((-0.10, 1.00, 3.06), 0.64, 0.46, 0, 7.7),
-        ((1.24, 0.14, 3.08), 0.62, 0.44, 0, 8.8),
-        ((-1.26, 0.18, 3.14), 0.62, 0.44, 0, 9.9),
-        ((1.58, -0.92, 3.24), 0.68, 0.48, 1, 11.1),
-        ((-1.54, -0.84, 3.34), 0.66, 0.48, 1, 12.2),
-        ((-1.34, 1.28, 3.44), 0.68, 0.48, 1, 13.3),
-        ((1.36, 1.22, 3.52), 0.66, 0.48, 1, 14.4),
-        ((0.62, -1.32, 3.32), 0.66, 0.48, 2, 15.5),
-        ((-0.66, -1.26, 3.38), 0.64, 0.46, 1, 16.6),
-        ((1.66, 0.28, 3.46), 0.64, 0.46, 2, 17.7),
-        ((-1.62, 0.36, 3.54), 0.64, 0.46, 1, 18.8),
-        ((0.32, 1.54, 3.64), 0.64, 0.46, 2, 19.9),
-        ((-0.48, 1.48, 3.60), 0.62, 0.46, 1, 21.0),
-        ((1.24, -0.52, 3.74), 0.62, 0.48, 2, 22.1),
-        ((-1.22, -0.44, 3.82), 0.62, 0.48, 1, 23.2),
-        ((-1.06, 0.88, 3.92), 0.64, 0.48, 2, 24.3),
-        ((1.08, 0.82, 3.98), 0.62, 0.48, 2, 25.4),
-        ((0.04, -1.16, 3.90), 0.64, 0.48, 2, 26.5),
-        ((0.06, 1.14, 4.04), 0.64, 0.48, 2, 27.6),
-        ((1.16, 0.16, 4.06), 0.60, 0.46, 2, 28.7),
-        ((-1.14, 0.24, 4.10), 0.60, 0.46, 2, 29.8),
-        ((0.62, -0.46, 4.30), 0.66, 0.50, 3, 30.9),
-        ((-0.64, -0.36, 4.38), 0.64, 0.50, 3, 32.0),
-        ((-0.52, 0.58, 4.46), 0.64, 0.50, 3, 33.1),
-        ((0.56, 0.52, 4.50), 0.62, 0.48, 3, 34.2),
-        ((0.00, -0.64, 4.56), 0.58, 0.46, 3, 35.3),
-        ((0.02, 0.62, 4.64), 0.58, 0.46, 3, 36.4),
-        ((0.44, -0.10, 4.78), 0.56, 0.46, 3, 37.5),
-        ((-0.42, 0.12, 4.82), 0.56, 0.46, 3, 38.6),
-        ((0.04, 0.02, 5.04), 0.62, 0.48, 3, 39.7),
+    sub_crowns = [
+        (Vector((0.02, 0.02, 4.24)), Vector((1.18, 1.12, 0.88)), 26, 1.14),
+        (Vector((0.00, 0.00, 3.48)), Vector((0.88, 0.84, 0.66)), 14, 1.06),
+        (Vector((1.16, -0.70, 3.36)), Vector((0.92, 0.86, 0.72)), 15, 1.04),
+        (Vector((-1.14, -0.68, 3.44)), Vector((0.92, 0.86, 0.72)), 15, 1.04),
+        (Vector((-1.04, 0.98, 3.54)), Vector((0.92, 0.88, 0.72)), 15, 1.04),
+        (Vector((1.06, 0.94, 3.60)), Vector((0.90, 0.86, 0.72)), 14, 1.04),
+        (Vector((0.08, -0.98, 3.44)), Vector((0.84, 0.80, 0.66)), 12, 1.00),
+        (Vector((1.12, 0.22, 3.76)), Vector((0.80, 0.76, 0.66)), 10, 0.96),
+        (Vector((-1.10, 0.24, 3.80)), Vector((0.80, 0.76, 0.66)), 10, 0.96),
     ]
-    for (cx, cy, cz), r_xy, h_z, m_idx, sd in rosettes:
-        tilt = (
-            0.16 * math.sin(sd * 1.7),
-            0.16 * math.cos(sd * 1.3),
-            sd * 0.9,
-        )
-        add_botanical_rosette(
-            bm_foliage,
-            Vector((cx, cy, cz)),
-            r_xy,
-            h_z,
-            sd,
-            m_idx,
-            tilt_euler=tilt,
-            lobes=6,
-            subdivisions=2,
-            ruffle_amp=0.26,
-        )
 
-    create_mesh_object(
-        "OakCrownRosettes",
-        bm_foliage,
-        [moss_deep, mid_sage, warm_sage, sun_olive],
-        smooth_all=True,
-    )
+    bm_cards = bmesh.new()
+    uv_layer = bm_cards.loops.layers.uv.new("UVMap")
+    golden_angle = math.pi * (3.0 - math.sqrt(5.0))
+    card_idx = 0
+
+    for sc_idx, (sc_center, sc_rad, n_cards, base_scale) in enumerate(sub_crowns):
+        for k in range(n_cards):
+            t = (k + 0.5) / float(n_cards)
+            z_unit = 0.90 - 1.50 * t
+            r_ring = math.sqrt(max(0.02, 1.0 - z_unit * z_unit))
+            theta = k * golden_angle + sc_idx * 1.37
+            local_dir = Vector((math.cos(theta) * r_ring, math.sin(theta) * r_ring, z_unit))
+
+            radial_depth = 0.62 + 0.34 * ((k % 3) / 2.0)
+            pos = sc_center + Vector(
+                (
+                    local_dir.x * sc_rad.x * radial_depth,
+                    local_dir.y * sc_rad.y * radial_depth,
+                    local_dir.z * sc_rad.z * radial_depth,
+                )
+            )
+            out_dir = Vector((pos.x * 0.85, pos.y * 0.85, (pos.z - 3.35) * 1.15 + 0.28))
+            if out_dir.length < 1e-4:
+                out_dir = Vector((0.0, 0.0, 1.0))
+
+            roll = math.sin(card_idx * 2.13 + sc_idx) * 1.15
+            pitch = -0.18 + 0.36 * math.cos(card_idx * 1.71 + sc_idx * 0.7)
+            right_d, up_d, norm_d = card_basis_from_direction(out_dir, roll, pitch)
+
+            scale_var = 0.86 + 0.28 * (0.5 + 0.5 * math.sin(card_idx * 3.17))
+            w = base_scale * scale_var
+            h = base_scale * scale_var * (0.94 + 0.12 * math.cos(card_idx * 2.41))
+            cup = 0.10 * w
+            arch = 0.08 * h
+
+            add_curved_foliage_card(
+                bm_cards,
+                uv_layer,
+                pos,
+                right_d,
+                up_d,
+                norm_d,
+                w,
+                h,
+                cup,
+                arch,
+                droop=0.03,
+                v_anchor=0.5,
+                flip_u=(card_idx % 2 == 1),
+                mat_index=0,
+            )
+            card_idx += 1
+
+    foliage_obj = create_mesh_object("OakLeafCanopy", bm_cards, foliage_mat, smooth_all=True)
+
+    proxy_spheres = [
+        (sc_center, Vector((sc_rad.x * 1.28, sc_rad.y * 1.28, sc_rad.z * 1.28)))
+        for sc_center, sc_rad, _, _ in sub_crowns
+    ]
+    apply_canopy_proxy_normals(foliage_obj, proxy_spheres, mix_factor=0.88)
 
     min_v, max_v = compute_scene_bounds()
     scale_f = 5.40 / (max_v.z - min_v.z)
@@ -642,15 +717,13 @@ def build_tree_oak() -> tuple[str, int, Vector]:
         obj.location *= scale_f
         obj.scale *= scale_f
 
-    return export_current_glb("tree_oak.glb")
+    return export_current_glb("tree_oak.glb", center_xy=True, export_texcoords=True)
 
 
 def build_tree_pine() -> tuple[str, int, Vector]:
     reset_scene()
-    cedar_bark = make_material("CedarBarkMat", 0x5B3F2F, roughness=0.92, specular=0.14)
-    deep_spruce = make_material("PineDeepSpruceMat", 0x1F3B2E, roughness=0.93, specular=0.14)
-    blue_pine = make_material("PineBlueMat", 0x2C4E3E, roughness=0.91, specular=0.15)
-    soft_sage = make_material("PineSoftSageMat", 0x3C614C, roughness=0.89, specular=0.15)
+    cedar_bark = make_material("CedarBarkMat", 0x5B3F2F, roughness=0.90, specular=0.14)
+    foliage_mat = make_foliage_card_material("PineFoliageCardMat", "foliage_pine.png", roughness=0.88, alpha_cutoff=0.45)
 
     def trunk_lean(z: float) -> tuple[float, float]:
         t = z / 6.0
@@ -659,97 +732,155 @@ def build_tree_pine() -> tuple[str, int, Vector]:
     bm_trunk = bmesh.new()
     ctrl = []
     for k in range(8):
-        zz = (k / 7.0) * 5.45
+        zz = (k / 7.0) * 5.55
         lx, ly = trunk_lean(zz)
         ctrl.append(Vector((lx, ly, zz)))
     add_swept_tube(
         bm_trunk,
         sample_spline(ctrl, steps_per_seg=2),
-        [0.34, 0.22, 0.17, 0.14, 0.11, 0.085, 0.055, 0.022],
+        [0.33, 0.21, 0.165, 0.135, 0.105, 0.080, 0.050, 0.020],
         sides=10,
         flute_count=5,
         flute_amp=0.18,
         flute_twist=1.2,
         flat_ground_start=True,
     )
+
+    for w_z, n_limbs, limb_len in ((1.35, 6, 0.88), (2.05, 6, 0.74), (2.75, 5, 0.60), (3.45, 5, 0.46)):
+        cx, cy = trunk_lean(w_z)
+        for k in range(n_limbs):
+            ang = (k / float(n_limbs)) * math.tau + w_z * 0.85
+            ca, sa = math.cos(ang), math.sin(ang)
+            pts = [
+                Vector((cx, cy, w_z)),
+                Vector((cx + ca * limb_len * 0.55, cy + sa * limb_len * 0.55, w_z - 0.10)),
+                Vector((cx + ca * limb_len, cy + sa * limb_len, w_z - 0.16)),
+            ]
+            add_swept_tube(bm_trunk, pts, [0.055, 0.036, 0.018], sides=6)
+
     create_mesh_object("CedarTrunk", bm_trunk, cedar_bark, smooth_all=True)
 
-    bm_fronds = bmesh.new()
+    bm_cards = bmesh.new()
+    uv_layer = bm_cards.loops.layers.uv.new("UVMap")
+
     whorls = [
-        (1.36, 8, 1.72, 0.70, 0.34, 0.10, 0.23, 0.15, 0),
-        (2.04, 8, 1.52, 0.64, 0.32, 0.11, 0.21, 0.55, 0),
-        (2.70, 7, 1.32, 0.58, 0.29, 0.12, 0.19, 1.05, 1),
-        (3.34, 7, 1.12, 0.52, 0.27, 0.13, 0.17, 1.65, 1),
-        (3.96, 6, 0.94, 0.48, 0.24, 0.14, 0.16, 2.25, 1),
-        (4.50, 6, 0.76, 0.44, 0.21, 0.14, 0.15, 2.85, 2),
-        (4.96, 5, 0.58, 0.38, 0.18, 0.13, 0.14, 3.45, 2),
-        (5.36, 5, 0.38, 0.28, 0.15, 0.11, 0.12, 4.10, 2),
+        (1.32, 9, 1.84, 1.14, 0.25, 0.15),
+        (1.92, 9, 1.68, 1.06, 0.23, 0.58),
+        (2.50, 8, 1.50, 0.98, 0.21, 1.05),
+        (3.06, 8, 1.32, 0.90, 0.19, 1.62),
+        (3.58, 7, 1.14, 0.84, 0.17, 2.20),
+        (4.06, 7, 0.98, 0.76, 0.15, 2.82),
+        (4.50, 7, 0.82, 0.66, 0.13, 3.45),
+        (4.92, 6, 0.66, 0.56, 0.11, 4.10),
+        (5.28, 6, 0.50, 0.44, 0.08, 4.72),
+        (5.58, 5, 0.34, 0.32, 0.05, 5.30),
     ]
 
-    for w_idx, (z_h, n_boughs, b_len, b_w, droop, upturn, th, phase, base_mat) in enumerate(whorls):
+    card_idx = 0
+    for w_idx, (z_h, n_boughs, b_len, b_w, droop, phase) in enumerate(whorls):
         cx, cy = trunk_lean(z_h)
         for k in range(n_boughs):
-            ang = phase + (k / float(n_boughs)) * math.tau + 0.12 * math.sin(w_idx * 3.1 + k * 2.3)
+            ang = phase + (k / float(n_boughs)) * math.tau + 0.11 * math.sin(w_idx * 3.1 + k * 2.3)
+            ca, sa = math.cos(ang), math.sin(ang)
             len_var = 0.88 + 0.22 * (0.5 + 0.5 * math.sin(w_idx * 4.7 + k * 1.9))
-            z_jit = 0.06 * math.cos(w_idx * 2.9 + k * 3.1)
-            origin = Vector((cx, cy, z_h + z_jit))
-            add_pine_bough_frond(
-                bm_fronds,
+            z_jit = 0.05 * math.cos(w_idx * 2.9 + k * 3.1)
+            origin = Vector((cx + ca * 0.02, cy + sa * 0.02, z_h + z_jit))
+
+            z_pitch = -0.22 - 0.08 * (1.0 - w_idx / 10.0) if w_idx < 8 else (0.12 if w_idx == 8 else 0.42)
+            out_vec = Vector((ca, sa, z_pitch)).normalized()
+            side_vec = Vector((-sa, ca, 0.0))
+            norm_vec = side_vec.cross(out_vec).normalized()
+            if norm_vec.z < 0.0:
+                norm_vec = -norm_vec
+
+            roll = 0.26 * math.sin(card_idx * 2.1)
+            cr, sr = math.cos(roll), math.sin(roll)
+            r_dir = (side_vec * cr + norm_vec * sr).normalized()
+            n_dir = (-side_vec * sr + norm_vec * cr).normalized()
+
+            add_curved_foliage_card(
+                bm_cards,
+                uv_layer,
                 origin,
-                ang,
+                r_dir,
+                out_vec,
+                n_dir,
+                b_w * len_var,
                 b_len * len_var,
-                b_w,
-                droop,
-                upturn,
-                th,
-                base_mat,
-                w_idx * 10.0 + k,
+                cup=0.14 * b_w,
+                arch=0.16 * b_len,
+                droop=droop,
+                v_anchor=0.0,
+                flip_u=(card_idx % 2 == 1),
+                mat_index=0,
             )
-            if w_idx < 6:
-                top_mat = min(2, base_mat + 1)
-                add_pine_bough_frond(
-                    bm_fronds,
-                    origin + Vector((0.0, 0.0, 0.17)),
-                    ang + 0.42,
-                    b_len * len_var * 0.74,
-                    b_w * 0.80,
-                    droop * 0.74,
-                    upturn * 1.15,
-                    th * 0.86,
-                    top_mat,
-                    w_idx * 20.0 + k + 5.0,
+            card_idx += 1
+
+            if w_idx < 7:
+                ang2 = ang + (math.pi / float(n_boughs)) * 0.82
+                ca2, sa2 = math.cos(ang2), math.sin(ang2)
+                orig2 = Vector((cx + ca2 * 0.02, cy + sa2 * 0.02, z_h + 0.20 + z_jit * 0.5))
+                out2 = Vector((ca2, sa2, 0.10 - 0.03 * w_idx)).normalized()
+                side2 = Vector((-sa2, ca2, 0.0))
+                norm2 = side2.cross(out2).normalized()
+                if norm2.z < 0.0:
+                    norm2 = -norm2
+                roll2 = 0.42 if (k % 2 == 0) else -0.42
+                cr2, sr2 = math.cos(roll2), math.sin(roll2)
+                r2 = (side2 * cr2 + norm2 * sr2).normalized()
+                n2 = (-side2 * sr2 + norm2 * cr2).normalized()
+
+                add_curved_foliage_card(
+                    bm_cards,
+                    uv_layer,
+                    orig2,
+                    r2,
+                    out2,
+                    n2,
+                    b_w * 0.82 * len_var,
+                    b_len * 0.80 * len_var,
+                    cup=0.12 * b_w,
+                    arch=0.14 * b_len,
+                    droop=droop * 0.72,
+                    v_anchor=0.0,
+                    flip_u=(card_idx % 2 == 0),
+                    mat_index=0,
                 )
+                card_idx += 1
 
-    tx, ty = trunk_lean(5.55)
-    for k in range(5):
-        ang = (k / 5.0) * math.tau + 0.4
-        add_pine_bough_frond(
-            bm_fronds,
-            Vector((tx, ty, 5.62)),
-            ang,
-            0.26,
-            0.20,
-            0.16,
-            0.06,
-            0.10,
-            2,
-            50.0 + k,
+    tx, ty = trunk_lean(5.52)
+    for k in range(4):
+        ang = (k / 4.0) * math.tau + 0.4
+        ca, sa = math.cos(ang), math.sin(ang)
+        up_vec = Vector((ca * 0.14, sa * 0.14, 0.99)).normalized()
+        side_vec = Vector((-sa, ca, 0.0))
+        norm_vec = side_vec.cross(up_vec).normalized()
+        add_curved_foliage_card(
+            bm_cards,
+            uv_layer,
+            Vector((tx, ty, 5.42)),
+            side_vec,
+            up_vec,
+            norm_vec,
+            0.28,
+            0.60,
+            cup=0.04,
+            arch=0.03,
+            droop=0.02,
+            v_anchor=0.0,
+            flip_u=(k % 2 == 1),
+            mat_index=0,
         )
-    spire_prof = [
-        (0.0, 5.20),
-        (0.24, 5.38),
-        (0.18, 5.64),
-        (0.10, 5.86),
-        (0.0, 6.04),
-    ]
-    add_revolved_profile(bm_fronds, (tx, ty), spire_prof, sides=7, mat_index=2, smooth=False)
 
-    create_mesh_object(
-        "PineBoughWhorls",
-        bm_fronds,
-        [deep_spruce, blue_pine, soft_sage],
-        smooth_all=False,
-    )
+    foliage_obj = create_mesh_object("PineNeedleCanopy", bm_cards, foliage_mat, smooth_all=True)
+
+    pine_proxies = [
+        (Vector((0.03, -0.02, 1.90)), Vector((1.95, 1.95, 1.25))),
+        (Vector((0.04, -0.03, 3.05)), Vector((1.50, 1.50, 1.25))),
+        (Vector((0.04, -0.03, 4.20)), Vector((1.02, 1.02, 1.15))),
+        (Vector((0.02, -0.02, 5.25)), Vector((0.56, 0.56, 0.85))),
+    ]
+    apply_canopy_proxy_normals(foliage_obj, pine_proxies, mix_factor=0.86)
 
     min_v, max_v = compute_scene_bounds()
     scale_f = 6.00 / (max_v.z - min_v.z)
@@ -757,120 +888,91 @@ def build_tree_pine() -> tuple[str, int, Vector]:
         obj.location *= scale_f
         obj.scale *= scale_f
 
-    return export_current_glb("tree_pine.glb")
+    return export_current_glb("tree_pine.glb", center_xy=True, export_texcoords=True)
 
 
 def build_bush() -> tuple[str, int, Vector]:
     reset_scene()
     wood_mat = make_material("BushWoodMat", 0x4E3B2C, roughness=0.92, specular=0.14)
-    deep_mat = make_material("BushDeepMat", 0x2E4E34, roughness=0.91, specular=0.14)
-    mid_mat = make_material("BushMidMat", 0x3E6340, roughness=0.89, specular=0.15)
-    tip_mat = make_material("BushTipMat", 0x4E7348, roughness=0.88, specular=0.15)
-    ivory_mat = make_material("BushIvoryBloomMat", 0xECE5D2, roughness=0.84, specular=0.16)
+    foliage_mat = make_foliage_card_material("BushFoliageCardMat", "foliage_bush.png", roughness=0.88, alpha_cutoff=0.45)
 
     bm_wood = bmesh.new()
-    for k in range(5):
-        a = (k / 5.0) * math.tau + 0.25
+    for k in range(6):
+        a = (k / 6.0) * math.tau + 0.25
         ca, sa = math.cos(a), math.sin(a)
         pts = [
-            Vector((ca * 0.05, sa * 0.05, 0.0)),
-            Vector((ca * 0.18, sa * 0.18, 0.18)),
-            Vector((ca * 0.34, sa * 0.34, 0.38)),
+            Vector((ca * 0.04, sa * 0.04, 0.0)),
+            Vector((ca * 0.18, sa * 0.18, 0.20)),
+            Vector((ca * 0.36, sa * 0.36, 0.42)),
         ]
-        add_swept_tube(bm_wood, pts, [0.048, 0.036, 0.022], sides=6, flat_ground_start=True)
+        add_swept_tube(bm_wood, pts, [0.042, 0.030, 0.018], sides=6, flat_ground_start=True)
     create_mesh_object("BushStems", bm_wood, wood_mat, smooth_all=True)
 
-    bm_shrub = bmesh.new()
-    leaf_clusters = [
-        ((0.00, 0.00, 0.30), 0.42, 0.28, 0, 1.1),
-        ((0.42, -0.18, 0.26), 0.35, 0.24, 0, 2.2),
-        ((-0.44, -0.16, 0.27), 0.35, 0.24, 0, 3.3),
-        ((0.28, 0.38, 0.28), 0.35, 0.24, 0, 4.4),
-        ((-0.30, 0.36, 0.27), 0.34, 0.24, 0, 5.5),
-        ((0.02, -0.42, 0.25), 0.34, 0.23, 0, 6.6),
-        ((0.38, -0.28, 0.48), 0.34, 0.25, 1, 7.7),
-        ((-0.36, -0.30, 0.49), 0.33, 0.25, 1, 8.8),
-        ((0.40, 0.24, 0.50), 0.33, 0.25, 1, 9.9),
-        ((-0.38, 0.26, 0.52), 0.34, 0.25, 1, 11.0),
-        ((0.00, -0.36, 0.52), 0.33, 0.24, 1, 12.1),
-        ((-0.04, 0.38, 0.54), 0.33, 0.24, 1, 13.2),
-        ((0.24, -0.14, 0.72), 0.33, 0.25, 2, 14.3),
-        ((-0.24, -0.12, 0.74), 0.32, 0.25, 2, 15.4),
-        ((0.16, 0.22, 0.76), 0.31, 0.24, 2, 16.5),
-        ((-0.18, 0.20, 0.75), 0.31, 0.24, 2, 17.6),
-        ((0.02, -0.02, 0.88), 0.32, 0.24, 2, 18.7),
+    bm_cards = bmesh.new()
+    uv_layer = bm_cards.loops.layers.uv.new("UVMap")
+    golden_angle = math.pi * (3.0 - math.sqrt(5.0))
+
+    tiers = [
+        (16, 0.62, 0.60, 0.28, 0.08, 0.62, 0.62, 0.18),
+        (16, 0.46, 0.44, 0.50, 0.09, 0.60, 0.60, 0.48),
+        (10, 0.26, 0.25, 0.68, 0.07, 0.54, 0.54, 0.82),
+        (4, 0.16, 0.16, 0.38, 0.10, 0.54, 0.54, 0.35),
     ]
-    for (cx, cy, cz), r_xy, h_z, m_idx, sd in leaf_clusters:
-        add_botanical_rosette(
-            bm_shrub,
-            Vector((cx, cy, cz)),
-            r_xy,
-            h_z,
-            sd,
-            m_idx,
-            tilt_euler=(0.15 * math.sin(sd), 0.15 * math.cos(sd), sd * 0.7),
-            lobes=6,
-            subdivisions=2,
-            ruffle_amp=0.26,
-        )
 
-    for k in range(12):
-        ang = (k / 12.0) * math.tau + 0.2
-        add_fern_frond(
-            bm_shrub,
-            Vector((math.cos(ang) * 0.38, math.sin(ang) * 0.38, 0.18)),
-            ang,
-            0.34,
-            0.14,
-            0.14,
-            1 if (k % 2 == 0) else 2,
-        )
+    card_idx = 0
+    for t_idx, (count, rx, ry, z_mid, z_var, base_w, base_h, up_bias) in enumerate(tiers):
+        for k in range(count):
+            ang = k * golden_angle + t_idx * 1.15
+            ca, sa = math.cos(ang), math.sin(ang)
+            r_jit = 0.86 + 0.26 * (0.5 + 0.5 * math.sin(card_idx * 2.7))
+            pos = Vector(
+                (
+                    ca * rx * r_jit,
+                    sa * ry * r_jit,
+                    z_mid + z_var * math.sin(card_idx * 3.1),
+                )
+            )
+            out_dir = Vector((ca * 0.85, sa * 0.85, up_bias + 0.25 * math.cos(card_idx * 1.9))).normalized()
+            roll = math.sin(card_idx * 2.31) * 0.95
+            pitch = -0.18 + 0.36 * math.cos(card_idx * 1.87)
+            r_dir, u_dir, n_dir = card_basis_from_direction(out_dir, roll, pitch)
 
-    ivory_spots = [
-        (0.42, -0.40, 0.67),
-        (-0.44, -0.32, 0.68),
-        (0.48, 0.24, 0.68),
-        (-0.40, 0.34, 0.70),
-        (0.20, -0.26, 0.94),
-        (-0.22, 0.20, 0.96),
-        (0.08, 0.40, 0.78),
-        (-0.10, -0.50, 0.58),
-        (0.34, 0.02, 0.88),
+            sc = 0.86 + 0.28 * (0.5 + 0.5 * math.sin(card_idx * 3.5))
+            w = base_w * sc
+            h = base_h * sc
+            add_curved_foliage_card(
+                bm_cards,
+                uv_layer,
+                pos,
+                r_dir,
+                u_dir,
+                n_dir,
+                w,
+                h,
+                cup=0.15 * w,
+                arch=0.11 * h,
+                droop=0.04,
+                v_anchor=0.5,
+                flip_u=(card_idx % 2 == 1),
+                mat_index=0,
+            )
+            card_idx += 1
+
+    foliage_obj = create_mesh_object("BushLeafCanopy", bm_cards, foliage_mat, smooth_all=True)
+
+    bush_proxies = [
+        (Vector((0.0, 0.0, 0.42)), Vector((0.88, 0.86, 0.56))),
     ]
-    for idx, (bx, by, bz) in enumerate(ivory_spots):
-        add_botanical_rosette(
-            bm_shrub,
-            Vector((bx, by, bz)),
-            0.105,
-            0.072,
-            30.0 + idx * 2.7,
-            3,
-            lobes=5,
-            subdivisions=2,
-            ruffle_amp=0.28,
-        )
+    apply_canopy_proxy_normals(foliage_obj, bush_proxies, mix_factor=0.88)
 
-    create_mesh_object(
-        "BushFoliage",
-        bm_shrub,
-        [deep_mat, mid_mat, tip_mat, ivory_mat],
-        smooth_all=True,
-    )
-
-    min_v, max_v = ground_and_center_scene(center_xy=True)
+    min_v, max_v = compute_scene_bounds()
     dims = max_v - min_v
-    sx = 1.46 / dims.x
-    sy = 1.42 / dims.y
-    sz = 1.06 / dims.z
+    scale_f = 1.06 / dims.z
     for obj in bpy.context.scene.objects:
-        obj.location.x *= sx
-        obj.location.y *= sy
-        obj.location.z *= sz
-        obj.scale.x *= sx
-        obj.scale.y *= sy
-        obj.scale.z *= sz
+        obj.location *= scale_f
+        obj.scale *= scale_f
 
-    return export_current_glb("bush.glb")
+    return export_current_glb("bush.glb", center_xy=True, export_texcoords=True)
 
 
 def car_roof_height(y: float) -> float:
@@ -2017,6 +2119,34 @@ def import_glb_grouped(
     return parent
 
 
+def make_textured_grass_material() -> bpy.types.Material:
+    mat = bpy.data.materials.new(name="StudioTexturedLawnMat")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = 0.92
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.14
+
+    col_tex = nt.nodes.new("ShaderNodeTexImage")
+    col_img = bpy.data.images.load(os.path.join(TEX_DIR, "park_grass_color.png"), check_existing=True)
+    col_img.colorspace_settings.name = "sRGB"
+    col_tex.image = col_img
+
+    norm_tex = nt.nodes.new("ShaderNodeTexImage")
+    norm_img = bpy.data.images.load(os.path.join(TEX_DIR, "park_grass_normal.png"), check_existing=True)
+    norm_img.colorspace_settings.name = "Non-Color"
+    norm_tex.image = norm_img
+
+    norm_map = nt.nodes.new("ShaderNodeNormalMap")
+    norm_map.inputs["Strength"].default_value = 0.65
+
+    nt.links.new(col_tex.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(norm_tex.outputs["Color"], norm_map.inputs["Color"])
+    nt.links.new(norm_map.outputs["Normal"], bsdf.inputs["Normal"])
+    return mat
+
+
 def render_preview_sheet(glb_paths: dict[str, str]) -> None:
     reset_scene()
     scene = bpy.context.scene
@@ -2031,65 +2161,57 @@ def render_preview_sheet(glb_paths: dict[str, str]) -> None:
     scene.world = world
     world.use_nodes = True
     bg = world.node_tree.nodes["Background"]
-    bg.inputs["Color"].default_value = hex_rgba(0xCDD7DF, 1.0)
-    bg.inputs["Strength"].default_value = 0.95
+    bg.inputs["Color"].default_value = hex_rgba(0xCFE2F2, 1.0)
+    bg.inputs["Strength"].default_value = 1.05
 
-    ground_mat = make_material("StudioLawnMat", 0x3F553E, roughness=0.92, specular=0.14)
-    plaza_mat = make_material("StudioPlazaMat", 0x908B82, roughness=0.86, specular=0.18)
-
+    ground_mat = make_textured_grass_material()
     bm_ground = bmesh.new()
-    bmesh.ops.create_grid(bm_ground, x_segments=1, y_segments=1, size=60.0)
+    bmesh.ops.create_grid(bm_ground, x_segments=1, y_segments=1, size=24.0)
+    uv_g = bm_ground.loops.layers.uv.new("UVMap")
     for v in bm_ground.verts:
-        v.co.z = -0.015
-    create_mesh_object("StudioGround", bm_ground, ground_mat, smooth_all=False)
+        v.co.z = -0.01
+    for f in bm_ground.faces:
+        for loop in f.loops:
+            loop[uv_g].uv = (loop.vert.co.x / 5.5, loop.vert.co.y / 5.5)
+    create_mesh_object("StudioGrassLawn", bm_ground, ground_mat, smooth_all=False)
 
-    bm_plaza = bmesh.new()
-    add_beveled_box(bm_plaza, Vector((0.0, -3.4, -0.005)), (17.5, 4.6, 0.02), bevel=0.006, mat_index=0)
-    create_mesh_object("StudioPlaza", bm_plaza, plaza_mat, smooth_all=False)
-
-    import_glb_grouped("Oak", glb_paths["tree_oak.glb"], (-6.4, 2.3, 0.0), 18.0)
-    import_glb_grouped("Pine", glb_paths["tree_pine.glb"], (-2.5, 2.5, 0.0), -14.0)
-    import_glb_grouped("Pergola", glb_paths["pergola.glb"], (2.0, 2.0, 0.0), -8.0)
-    import_glb_grouped("Fountain", glb_paths["fountain.glb"], (7.1, 1.9, 0.0), 15.0)
-
-    import_glb_grouped("Bush", glb_paths["bush.glb"], (-6.1, -3.2, 0.0), 22.0)
-    import_glb_grouped("Planter", glb_paths["planter.glb"], (-3.3, -3.3, 0.0), 12.0)
-    import_glb_grouped("Bench", glb_paths["bench.glb"], (-0.2, -3.3, 0.0), 16.0)
-    import_glb_grouped("Car", glb_paths["car.glb"], (3.0, -3.4, 0.0), -42.0)
-    import_glb_grouped("Lamp", glb_paths["lamp_post.glb"], (6.2, -2.9, 0.0), -25.0)
+    import_glb_grouped("OakHero", glb_paths["tree_oak.glb"], (-2.65, 1.05, 0.0), 18.0)
+    import_glb_grouped("PineHero", glb_paths["tree_pine.glb"], (2.55, 1.25, 0.0), -16.0)
+    import_glb_grouped("BushHeroA", glb_paths["bush.glb"], (-0.25, -1.65, 0.0), 22.0)
+    import_glb_grouped("BushHeroB", glb_paths["bush.glb"], (1.65, -2.05, 0.0), -64.0)
 
     sun_data = bpy.data.lights.new(name="WarmKeySun", type="SUN")
-    sun_data.energy = 3.8
-    sun_data.color = hex_rgba(0xFFF3DC)[:3]
-    sun_data.angle = math.radians(3.5)
+    sun_data.energy = 4.2
+    sun_data.color = hex_rgba(0xFFF3D9)[:3]
+    sun_data.angle = math.radians(2.8)
     sun_obj = bpy.data.objects.new("WarmKeySun", sun_data)
     bpy.context.collection.objects.link(sun_obj)
-    sun_obj.rotation_euler = (math.radians(48.0), math.radians(-16.0), math.radians(-38.0))
+    sun_obj.rotation_euler = (math.radians(46.0), math.radians(-14.0), math.radians(-38.0))
 
     fill_data = bpy.data.lights.new(name="CoolSkyFill", type="AREA")
-    fill_data.energy = 750.0
-    fill_data.size = 14.0
-    fill_data.color = hex_rgba(0xCFE0F5)[:3]
+    fill_data.energy = 680.0
+    fill_data.size = 12.0
+    fill_data.color = hex_rgba(0xCFE3FA)[:3]
     fill_obj = bpy.data.objects.new("CoolSkyFill", fill_data)
     bpy.context.collection.objects.link(fill_obj)
-    fill_obj.location = Vector((10.0, -10.0, 8.0))
-    fill_obj.rotation_euler = (Vector((0.0, 0.0, 1.8)) - fill_obj.location).to_track_quat("-Z", "Y").to_euler()
+    fill_obj.location = Vector((8.5, -8.5, 7.0))
+    fill_obj.rotation_euler = (Vector((0.0, 0.0, 2.2)) - fill_obj.location).to_track_quat("-Z", "Y").to_euler()
 
     rim_data = bpy.data.lights.new(name="SoftBackRim", type="AREA")
-    rim_data.energy = 800.0
-    rim_data.size = 12.0
+    rim_data.energy = 720.0
+    rim_data.size = 10.0
     rim_data.color = hex_rgba(0xFFEBD0)[:3]
     rim_obj = bpy.data.objects.new("SoftBackRim", rim_data)
     bpy.context.collection.objects.link(rim_obj)
-    rim_obj.location = Vector((-4.0, 10.5, 7.5))
-    rim_obj.rotation_euler = (Vector((0.0, 0.0, 2.0)) - rim_obj.location).to_track_quat("-Z", "Y").to_euler()
+    rim_obj.location = Vector((-4.5, 9.0, 6.5))
+    rim_obj.rotation_euler = (Vector((0.0, 0.0, 2.4)) - rim_obj.location).to_track_quat("-Z", "Y").to_euler()
 
     cam_data = bpy.data.cameras.new("PreviewCam")
-    cam_data.lens = 35.0
+    cam_data.lens = 36.0
     cam_obj = bpy.data.objects.new("PreviewCam", cam_data)
     bpy.context.collection.objects.link(cam_obj)
-    cam_obj.location = Vector((0.35, -18.8, 6.1))
-    look_target = Vector((0.35, 0.1, 1.85))
+    cam_obj.location = Vector((0.05, -12.6, 3.85))
+    look_target = Vector((0.05, 0.6, 2.55))
     cam_obj.rotation_euler = (look_target - cam_obj.location).to_track_quat("-Z", "Y").to_euler()
     scene.camera = cam_obj
 

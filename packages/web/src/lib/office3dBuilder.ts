@@ -733,54 +733,69 @@ export function buildOfficeWorld3D(
     bMinZ = Math.min(bMinZ, toWorldZ(r.y));
     bMaxZ = Math.max(bMaxZ, toWorldZ(r.y + r.h));
   }
-  const occW = Math.max(8, bMaxX - bMinX);
-  const occD = Math.max(8, bMaxZ - bMinZ);
+  const footW = Math.max(4, bMaxX - bMinX);
+  const footD = Math.max(4, bMaxZ - bMinZ);
+  const occW = Math.max(8, footW);
+  const occD = Math.max(8, footD);
   const occCX = (bMinX + bMaxX) / 2;
   const occCZ = (bMinZ + bMaxZ) / 2;
 
   const exterior = buildExteriorWorld(occW, occD, maxAnisotropy, occCX, occCZ);
   root.add(exterior.root);
 
-  const plinth = new THREE.Mesh(
-    new THREE.BoxGeometry(occW + 2.6, 0.34, occD + 2.6),
-    new THREE.MeshStandardMaterial({ color: 0x16181f, roughness: 0.65 }),
+  const podiumBaseMat = new THREE.MeshStandardMaterial({
+    color: 0x1b1e26,
+    roughness: 0.72,
+    metalness: 0.04,
+  });
+  const podiumBase = new THREE.Mesh(
+    new THREE.BoxGeometry(footW + 0.56, 0.14, footD + 0.56),
+    podiumBaseMat,
   );
-  plinth.position.set(occCX, -0.23, occCZ);
-  plinth.receiveShadow = true;
-  root.add(plinth);
+  podiumBase.position.set(occCX, -0.31, occCZ);
+  podiumBase.castShadow = true;
+  podiumBase.receiveShadow = true;
+  root.add(podiumBase);
+
+  const podiumSlabMat = new THREE.MeshStandardMaterial({
+    color: 0xc8c4bc,
+    roughness: 0.78,
+    metalness: 0.02,
+  });
+  const podiumSlab = new THREE.Mesh(
+    new THREE.BoxGeometry(footW + 0.76, 0.18, footD + 0.76),
+    podiumSlabMat,
+  );
+  podiumSlab.position.set(occCX, -0.17, occCZ);
+  podiumSlab.castShadow = true;
+  podiumSlab.receiveShadow = true;
+  root.add(podiumSlab);
 
   const hw = layout.hallwayRect;
   const hallW = hw.w * WORLD_SCALE;
   const hallD = hw.h * WORLD_SCALE;
-  const hallCX = toWorldX(hw.x + hw.w / 2);
-  const hallCZ = toWorldZ(hw.y + hw.h / 2);
+  const hallMinX = toWorldX(hw.x);
+  const hallMaxX = hallMinX + hallW;
+  const hallMinZ = toWorldZ(hw.y);
+  const hallMaxZ = hallMinZ + hallD;
+  const hallCX = hallMinX + hallW / 2;
+  const hallCZ = hallMinZ + hallD / 2;
 
   const hallGeo = new THREE.BoxGeometry(hallW, 0.08, hallD);
   scaleBoxTopUVs(hallGeo, 3.8, 3.8);
   const hallMat = new THREE.MeshStandardMaterial({
+    color: 0xd8dde5,
     map: terrazzoPbr.map,
     normalMap: terrazzoPbr.normalMap,
     normalScale: new THREE.Vector2(0.45, 0.45),
     roughnessMap: terrazzoPbr.roughnessMap,
-    roughness: 0.68,
-    metalness: 0.04,
+    roughness: 0.72,
+    metalness: 0.05,
   });
   const hallFloor = new THREE.Mesh(hallGeo, hallMat);
   hallFloor.position.set(hallCX, -0.04, hallCZ);
   hallFloor.receiveShadow = true;
   root.add(hallFloor);
-
-  const ledTrimMat = new THREE.MeshStandardMaterial({
-    color: 0xfef3c7,
-    emissive: 0xd9a75c,
-    emissiveIntensity: 0.75,
-    roughness: 0.22,
-  });
-  for (const dz of [-hallD / 2 + 0.14, hallD / 2 - 0.14]) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(hallW - 0.6, 0.016, 0.045), ledTrimMat);
-    strip.position.set(hallCX, 0.012, hallCZ + dz);
-    root.add(strip);
-  }
 
   const sharedRoomFloorMat = new THREE.MeshStandardMaterial({
     map: oakPbr.map,
@@ -804,15 +819,16 @@ export function buildOfficeWorld3D(
 
   const pushWallSeg = (cx: number, cz: number, sx: number, sz: number) => {
     if (sx <= 0.05 && sz <= 0.05) return;
+    const isHorizontal = sx > sz;
     baseSpecs.push({ x: cx, y: lowH / 2, z: cz, sx, sy: lowH, sz });
     capSpecs.push({ x: cx, y: lowH + 0.022, z: cz, sx: sx + 0.03, sy: 0.044, sz: sz + 0.03 });
     glassSpecs.push({
       x: cx,
       y: lowH + glassH / 2,
       z: cz,
-      sx: sx * 0.96,
+      sx: isHorizontal ? sx : Math.max(0.03, sx * 0.36),
       sy: glassH,
-      sz: sz * 0.96,
+      sz: isHorizontal ? Math.max(0.03, sz * 0.36) : sz,
     });
     mullionSpecs.push({
       x: cx,
@@ -822,7 +838,6 @@ export function buildOfficeWorld3D(
       sy: 0.08,
       sz: sz + 0.02,
     });
-    const isHorizontal = sx > sz;
     const span = isHorizontal ? sx : sz;
     const divs = Math.floor(span / 2.8);
     for (let i = 1; i < divs; i += 1) {
@@ -837,6 +852,24 @@ export function buildOfficeWorld3D(
       });
     }
   };
+
+  const cornerKeys = new Set<string>();
+  const pushCornerColumn = (px: number, pz: number) => {
+    const key = `${px.toFixed(2)},${pz.toFixed(2)}`;
+    if (cornerKeys.has(key)) return;
+    cornerKeys.add(key);
+    mullionSpecs.push({
+      x: px,
+      y: (totalH + 0.1) / 2,
+      z: pz,
+      sx: 0.18,
+      sy: totalH + 0.1,
+      sz: 0.18,
+    });
+  };
+
+  const northRoomCutouts: Array<readonly [number, number]> = [];
+  const southRoomCutouts: Array<readonly [number, number]> = [];
 
   for (const room of layout.rooms) {
     const rw = room.rect.w * WORLD_SCALE;
@@ -898,13 +931,20 @@ export function buildOfficeWorld3D(
       sy: 0.024,
       sz: 0.04,
     });
+    if (bottom >= hallMinZ - 1.4 && bottom <= hallMinZ + 0.4) {
+      northRoomCutouts.push([left, right]);
+    }
+    if (top >= hallMaxZ - 0.4 && top <= hallMaxZ + 1.4) {
+      southRoomCutouts.push([left, right]);
+    }
+
     for (const [px, pz] of [
       [left, top],
       [right, top],
       [left, bottom],
       [right, bottom],
-    ]) {
-      mullionSpecs.push({ x: px!, y: (totalH + 0.1) / 2, z: pz!, sx: 0.18, sy: totalH + 0.1, sz: 0.18 });
+    ] as const) {
+      pushCornerColumn(px, pz);
     }
 
     const doorTitle = room.title.length > 34 ? `${room.title.slice(0, 33)}…` : room.title;
@@ -918,6 +958,176 @@ export function buildOfficeWorld3D(
       y: 2.38,
       z: doorOnBottom ? rz + rd : rz,
     });
+  }
+
+  const subtractSpans = (
+    minVal: number,
+    maxVal: number,
+    cutouts: ReadonlyArray<readonly [number, number]>,
+  ): Array<readonly [number, number]> => {
+    let spans: Array<readonly [number, number]> = [[minVal, maxVal]];
+    for (const [rawA, rawB] of cutouts) {
+      const c0 = Math.max(minVal, Math.min(rawA, rawB));
+      const c1 = Math.min(maxVal, Math.max(rawA, rawB));
+      if (c1 <= c0) continue;
+      const next: Array<readonly [number, number]> = [];
+      for (const [a, b] of spans) {
+        if (c1 <= a || c0 >= b) {
+          next.push([a, b]);
+        } else {
+          if (c0 > a) next.push([a, c0]);
+          if (c1 < b) next.push([c1, b]);
+        }
+      }
+      spans = next;
+    }
+    return spans.filter(([a, b]) => b - a > 0.12);
+  };
+
+  for (const [x0, x1] of subtractSpans(hallMinX, hallMaxX, northRoomCutouts)) {
+    pushWallSeg((x0 + x1) / 2, hallMinZ, x1 - x0, t);
+    if (x0 > hallMinX + 0.08) {
+      mullionSpecs.push({ x: x0, y: (totalH + 0.08) / 2, z: hallMinZ, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
+    }
+    if (x1 < hallMaxX - 0.08) {
+      mullionSpecs.push({ x: x1, y: (totalH + 0.08) / 2, z: hallMinZ, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
+    }
+  }
+
+  const mainDoorW = Math.min(2.8, Math.max(0, hallW - 1.2));
+  const mainDoorLeft = hallCX - mainDoorW / 2;
+  const mainDoorRight = hallCX + mainDoorW / 2;
+  const southEntranceClear =
+    mainDoorW >= 1.2 &&
+    !southRoomCutouts.some(([a, b]) => a < mainDoorRight + 0.15 && b > mainDoorLeft - 0.15);
+
+  const allSouthCutouts: Array<readonly [number, number]> = [...southRoomCutouts];
+  if (southEntranceClear) {
+    allSouthCutouts.push([mainDoorLeft, mainDoorRight]);
+    for (const jx of [mainDoorLeft, mainDoorRight]) {
+      mullionSpecs.push({ x: jx, y: (totalH + 0.08) / 2, z: hallMaxZ, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
+    }
+    mullionSpecs.push({
+      x: hallCX,
+      y: totalH + 0.04,
+      z: hallMaxZ,
+      sx: mainDoorW + 0.12,
+      sy: 0.09,
+      sz: 0.17,
+    });
+    doorLightSpecs.push({
+      x: hallCX,
+      y: totalH - 0.01,
+      z: hallMaxZ,
+      sx: Math.max(0.6, mainDoorW - 0.4),
+      sy: 0.024,
+      sz: 0.04,
+    });
+
+    if (Math.abs(hallMaxZ - bMaxZ) < 0.25) {
+      const steps: ReadonlyArray<{
+        readonly width: number;
+        readonly depth: number;
+        readonly topY: number;
+        readonly zStart: number;
+      }> = [
+        { width: 3.4, depth: 0.4, topY: -0.15, zStart: hallMaxZ + 0.36 },
+        { width: 3.58, depth: 0.4, topY: -0.22, zStart: hallMaxZ + 0.74 },
+        { width: 3.76, depth: 0.42, topY: -0.29, zStart: hallMaxZ + 1.12 },
+      ];
+      const stepBottomY = -0.38;
+      for (const step of steps) {
+        const stepH = step.topY - stepBottomY;
+        const stepMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(step.width, stepH, step.depth),
+          podiumSlabMat,
+        );
+        stepMesh.position.set(hallCX, stepBottomY + stepH / 2, step.zStart + step.depth / 2);
+        stepMesh.castShadow = true;
+        stepMesh.receiveShadow = true;
+        root.add(stepMesh);
+      }
+
+      const lastStepEndZ = hallMaxZ + 1.54;
+      const walkInnerZ = occCZ + occD / 2 + 1.5;
+      if (walkInnerZ > lastStepEndZ + 0.04) {
+        const apronDepth = walkInnerZ - lastStepEndZ + 0.08;
+        const apron = new THREE.Mesh(
+          new THREE.BoxGeometry(3.56, 0.06, apronDepth),
+          podiumSlabMat,
+        );
+        apron.position.set(hallCX, -0.345, lastStepEndZ - 0.04 + apronDepth / 2);
+        apron.receiveShadow = true;
+        root.add(apron);
+      }
+    }
+  }
+
+  for (const [x0, x1] of subtractSpans(hallMinX, hallMaxX, allSouthCutouts)) {
+    pushWallSeg((x0 + x1) / 2, hallMaxZ, x1 - x0, t);
+    const isMainLeft = southEntranceClear && Math.abs(x1 - mainDoorLeft) < 0.05;
+    const isMainRight = southEntranceClear && Math.abs(x0 - mainDoorRight) < 0.05;
+    if (x0 > hallMinX + 0.08 && !isMainRight) {
+      mullionSpecs.push({ x: x0, y: (totalH + 0.08) / 2, z: hallMaxZ, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
+    }
+    if (x1 < hallMaxX - 0.08 && !isMainLeft) {
+      mullionSpecs.push({ x: x1, y: (totalH + 0.08) / 2, z: hallMaxZ, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
+    }
+  }
+
+  const westDoorW = Math.min(2.2, Math.max(0, hallD - 1.0));
+  const westDoorTop = hallCZ - westDoorW / 2;
+  const westDoorBottom = hallCZ + westDoorW / 2;
+  const westCutouts: Array<readonly [number, number]> =
+    westDoorW >= 1.0 ? [[westDoorTop, westDoorBottom]] : [];
+  for (const [z0, z1] of subtractSpans(hallMinZ, hallMaxZ, westCutouts)) {
+    pushWallSeg(hallMinX, (z0 + z1) / 2, t, z1 - z0);
+  }
+  if (westDoorW >= 1.0) {
+    for (const jz of [westDoorTop, westDoorBottom]) {
+      mullionSpecs.push({ x: hallMinX, y: (totalH + 0.08) / 2, z: jz, sx: 0.16, sy: totalH + 0.08, sz: 0.11 });
+    }
+    mullionSpecs.push({
+      x: hallMinX,
+      y: totalH + 0.04,
+      z: hallCZ,
+      sx: 0.17,
+      sy: 0.09,
+      sz: westDoorW + 0.12,
+    });
+  }
+
+  const portalCenterZ = toWorldZ(layout.newRoomDoor.rect.y + layout.newRoomDoor.rect.h / 2);
+  const eastDoorW = Math.min(2.2, Math.max(0, hallD - 1.0));
+  const eastDoorTop = Math.max(hallMinZ + 0.4, portalCenterZ - eastDoorW / 2);
+  const eastDoorBottom = Math.min(hallMaxZ - 0.4, portalCenterZ + eastDoorW / 2);
+  const eastDoorSpan = eastDoorBottom - eastDoorTop;
+  const eastCutouts: Array<readonly [number, number]> =
+    eastDoorSpan >= 1.0 ? [[eastDoorTop, eastDoorBottom]] : [];
+  for (const [z0, z1] of subtractSpans(hallMinZ, hallMaxZ, eastCutouts)) {
+    pushWallSeg(hallMaxX, (z0 + z1) / 2, t, z1 - z0);
+  }
+  if (eastDoorSpan >= 1.0) {
+    for (const jz of [eastDoorTop, eastDoorBottom]) {
+      mullionSpecs.push({ x: hallMaxX, y: (totalH + 0.08) / 2, z: jz, sx: 0.16, sy: totalH + 0.08, sz: 0.11 });
+    }
+    mullionSpecs.push({
+      x: hallMaxX,
+      y: totalH + 0.04,
+      z: (eastDoorTop + eastDoorBottom) / 2,
+      sx: 0.17,
+      sy: 0.09,
+      sz: eastDoorSpan + 0.12,
+    });
+  }
+
+  for (const [cxCorner, czCorner] of [
+    [hallMinX, hallMinZ],
+    [hallMaxX, hallMinZ],
+    [hallMinX, hallMaxZ],
+    [hallMaxX, hallMaxZ],
+  ] as const) {
+    pushCornerColumn(cxCorner, czCorner);
   }
 
   const wallBaseInst = buildInstancedBoxes(
@@ -1098,7 +1308,6 @@ export function buildOfficeWorld3D(
       const clamped = Math.max(0, Math.min(1, night));
       const warmBoost = Math.max(clamped, rain * 0.45);
       exterior.setWeather(clamped, rain, cloudCover, timeSec);
-      ledTrimMat.emissiveIntensity = 0.2 + warmBoost * 0.78;
       doorLightMat.emissiveIntensity = 0.32 + warmBoost * 0.95;
       hallLight.intensity = warmBoost * warmBoost * 2.4;
       const roomInt = warmBoost * warmBoost * 3.2;
@@ -1109,7 +1318,6 @@ export function buildOfficeWorld3D(
     setNightFactor(night: number): void {
       const clamped = Math.max(0, Math.min(1, night));
       exterior.setWeather(clamped, 0, 0.35, 0);
-      ledTrimMat.emissiveIntensity = 0.2 + clamped * 0.78;
       doorLightMat.emissiveIntensity = 0.32 + clamped * 0.95;
       hallLight.intensity = clamped * clamped * 2.4;
       const roomInt = clamped * clamped * 3.2;

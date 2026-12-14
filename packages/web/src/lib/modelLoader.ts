@@ -71,12 +71,36 @@ const listeners = new Set<() => void>();
 let preloadPromise: Promise<void> | null = null;
 let loadedCount = 0;
 
+function normalizeFoliageMaterial(mat: THREE.Material): void {
+  if (!(mat instanceof THREE.MeshStandardMaterial)) return;
+  const isFoliageCard = mat.name.includes("FoliageCard") || mat.alphaTest > 0;
+  if (!isFoliageCard) return;
+  mat.alphaTest = 0.42;
+  mat.transparent = false;
+  mat.depthWrite = true;
+  mat.side = THREE.DoubleSide;
+  mat.roughness = 0.88;
+  mat.metalness = 0;
+  if (mat.map) {
+    mat.map.anisotropy = 8;
+    mat.map.needsUpdate = true;
+  }
+  mat.needsUpdate = true;
+}
+
 function configurePrototype(root: THREE.Group): THREE.Group {
   root.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
       obj.castShadow = true;
       obj.receiveShadow = true;
       obj.userData.sharedGeometry = true;
+      if (Array.isArray(obj.material)) {
+        for (const mat of obj.material) {
+          normalizeFoliageMaterial(mat);
+        }
+      } else if (obj.material) {
+        normalizeFoliageMaterial(obj.material);
+      }
     }
   });
   return root;
