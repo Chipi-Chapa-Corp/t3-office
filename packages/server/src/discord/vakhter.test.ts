@@ -107,6 +107,31 @@ describe("VakhterHotwordAccumulator", () => {
       }),
     ).toEqual({ action: "cancel" });
   });
+
+  it("wakes on офис without false-triggering on oblique forms like в офисе", () => {
+    const acc = new VakhterHotwordAccumulator();
+    expect(
+      acc.ingest({
+        speakerId: "u1",
+        speakerName: "Artem",
+        text: "мы сегодня сидим в офисе и пишем код",
+        timestamp: 100,
+      }),
+    ).toEqual({ action: "ignore" });
+
+    expect(
+      acc.ingest({
+        speakerId: "u1",
+        speakerName: "Artem",
+        text: "Офис, проверь статус агентов, приём",
+        timestamp: 200,
+      }),
+    ).toEqual({
+      action: "submit",
+      prompt: "[Artem]: проверь статус агентов",
+      displayCommand: "проверь статус агентов",
+    });
+  });
 });
 
 describe("audioPcm DSP helpers", () => {
