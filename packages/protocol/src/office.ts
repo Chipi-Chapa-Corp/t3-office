@@ -398,6 +398,17 @@ export const HeldDrinkSchema = z.object({
 });
 export type HeldDrink = z.infer<typeof HeldDrinkSchema>;
 
+export const ComposerDraftStateSchema = z.object({
+  channelKey: z.string(),
+  authorId: z.string().nullable(),
+  authorName: z.string().nullable(),
+  text: z.string(),
+  tentativeVoice: z.string(),
+  recording: z.boolean(),
+  updatedAt: z.number(),
+});
+export type ComposerDraftState = z.infer<typeof ComposerDraftStateSchema>;
+
 export const AvatarStateSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -444,6 +455,13 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("typing_state"),
     typing: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("composer_draft"),
+    channelKey: z.string().min(1).max(256),
+    text: z.string().max(16_000),
+    tentativeVoice: z.string().max(4_000).optional(),
+    recording: z.boolean().optional(),
   }),
   z.object({
     type: z.literal("crouch_state"),
@@ -627,6 +645,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     availableThreads: z.array(T3ThreadSummarySchema),
     furniture: z.array(PlacedFurnitureSchema),
     vakhter: VakhterStatusSchema.optional(),
+    composerDrafts: z.array(ComposerDraftStateSchema).optional(),
   }),
   z.object({
     type: z.literal("state_sync"),
@@ -690,6 +709,10 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     final: z.boolean(),
     hostId: z.string(),
     error: z.string().nullable(),
+  }),
+  z.object({
+    type: z.literal("composer_draft"),
+    draft: ComposerDraftStateSchema,
   }),
   z.object({
     type: z.literal("thread_messages"),

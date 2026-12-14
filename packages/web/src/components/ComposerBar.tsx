@@ -1,7 +1,13 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, Film, FileText, Mic, MicOff, Music, Paperclip, X } from "lucide-react";
+import { ArrowUp, Film, FileText, Lock, Mic, MicOff, Music, Paperclip, X } from "lucide-react";
 import type { T3SendMode, UploadAttachmentInput } from "@t3-office/protocol";
 import { shouldIgnoreGlobalVoiceShortcut } from "../lib/keyboardShortcuts.ts";
+
+export interface ComposerLiveAuthor {
+  readonly name: string;
+  readonly color?: string;
+  readonly recording: boolean;
+}
 
 export interface ComposerBarProps {
   readonly draft: string;
@@ -9,6 +15,8 @@ export interface ComposerBarProps {
   readonly tentativeVoice: string;
   readonly recording: boolean;
   readonly disabled: boolean;
+  readonly lockedReason?: string | null;
+  readonly liveAuthor?: ComposerLiveAuthor | null;
   readonly headerSlot?: React.ReactNode;
   readonly onChangeDraft: (next: string) => void;
   readonly onChangeAttachments: (
@@ -46,6 +54,8 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
     tentativeVoice,
     recording,
     disabled,
+    lockedReason,
+    liveAuthor,
     headerSlot,
     onChangeDraft,
     onChangeAttachments,
@@ -85,6 +95,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
   }, [disabled, onToggleVoice]);
 
   const submit = (mode: T3SendMode) => {
+    if (disabled) return;
     const clean = displayedText.trim();
     if (clean.length === 0 && attachments.length === 0) return;
     const sent = onSend(clean, mode, [...attachments]);
@@ -95,12 +106,13 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
   };
 
   const addFiles = async (files: readonly File[]) => {
-    if (files.length === 0) return;
+    if (disabled || files.length === 0) return;
     const converted = await Promise.all(files.map(fileToUpload));
     onChangeAttachments((prev) => [...prev, ...converted].slice(0, 8));
   };
 
   const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (disabled) return;
     const files: File[] = [];
     for (const item of Array.from(e.clipboardData.items)) {
       if (item.kind === "file") {
@@ -114,14 +126,23 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
   };
 
   const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (disabled) return;
     await addFiles(Array.from(e.target.files ?? []));
     e.target.value = "";
   };
 
+  const placeholderText = disabled
+    ? recording
+      ? `${liveAuthor?.name ? `${liveAuthor.name}: ` : ""}Listening…`
+      : lockedReason || "Message…"
+    : recording
+      ? "Listening… (V or Stop)"
+      : "Message… (Ctrl+Enter to queue)";
+
   return (
     <div className="composer-shell">
       <div
-        className={`composer ${dragging ? "composer-drag" : ""}`}
+        className={`composer ${dragging ? "composer-drag" : ""} ${disabled ? "is-locked" : ""}`}
         onDragOver={(e) => {
           e.preventDefault();
           if (!disabled) setDragging(true);
@@ -134,7 +155,21 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
           void addFiles(Array.from(e.dataTransfer.files));
         }}
       >
-        {headerSlot && <div className="composer-header">{headerSlot}</div>}
+        {(headerSlot || liveAuthor) && (
+          <div className="composer-header">
+            {headerSlot}
+            {liveAuthor && (
+              <span className={`composer-live-author ${liveAuthor.recording ? "is-recording" : ""}`}>
+                <span
+                  className="composer-live-dot"
+                  style={{ backgroundColor: liveAuthor.color ?? "#38bdf8" }}
+                />
+                <span className="composer-live-name">{liveAuthor.name}</span>
+                {liveAuthor.recording && <Mic size={13} className="composer-live-mic" />}
+              </span>
+            )}
+          </div>
+        )}
 
         {attachments.length > 0 && (
           <div className="composer-attachments">
@@ -205,9 +240,10 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
           ref={textareaRef}
           rows={1}
           className="composer-textarea"
-          placeholder={recording ? "Listening… (V or Stop)" : "Message… (Ctrl+Enter to queue)"}
+          placeholder={placeholderText}
           value={displayedText}
           onChange={(e) => {
+            if (disabled) return;
             onChangeDraft(e.target.value);
             if (e.target.value.length > 0) {
               onTypingPulse();
@@ -215,6 +251,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
           }}
           onPaste={(e) => void handlePaste(e)}
           onKeyDown={(e) => {
+            if (disabled) return;
             if (e.key !== "Escape") {
               e.stopPropagation();
             }
@@ -237,8 +274,14 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
               type="button"
               className={`btn ptt ${recording ? "recording" : ""}`}
               disabled={disabled}
-              onClick={() => onToggleVoice(false)}
-              title="Toggle voice dictation (V to record & send)"
+              onClick={() => {
+                if (!disabled) onToggleVoice(false);
+              }}
+              title={
+                disabled
+                  ? lockedReason || "Locked"
+                  : "Toggle voice dictation (V to record & send)"
+              }
             >
               {recording ? <MicOff size={17} /> : <Mic size={17} />}
               <span>{recording ? "Stop" : "Talk"}</span>
@@ -248,8 +291,10 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
               type="button"
               className="btn-circle"
               disabled={disabled}
-              onClick={() => fileInputRef.current?.click()}
-              title="Attach media or file"
+              onClick={() => {
+                if (!disabled) fileInputRef.current?.click();
+              }}
+              title={disabled ? lockedReason || "Locked" : "Attach media or file"}
             >
               <Paperclip size={19} />
             </button>
@@ -258,9 +303,15 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
               type="file"
               accept="image/*,video/*,audio/*,.pdf,.txt,.md,.json,.csv,.zip"
               multiple
+              disabled={disabled}
               style={{ display: "none" }}
               onChange={(e) => void handleFilesSelected(e)}
             />
+            {disabled && lockedReason && (
+              <span className="composer-locked-hint" title={lockedReason}>
+                <Lock size={14} />
+              </span>
+            )}
           </div>
 
           <button
@@ -268,7 +319,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
             className="btn-circle send"
             disabled={disabled || (displayedText.trim().length === 0 && attachments.length === 0)}
             onClick={() => submit("auto")}
-            title="Send (Enter = steer/send, Ctrl+Enter = queue)"
+            title={disabled ? lockedReason || "Locked" : "Send (Enter = steer/send, Ctrl+Enter = queue)"}
           >
             <ArrowUp size={20} strokeWidth={2.4} />
           </button>

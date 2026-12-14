@@ -1,22 +1,41 @@
 import type http from "node:http";
 import {
   DEFAULT_VINYL_TRACK_ID,
+  FURNITURE_FOOTPRINTS,
+  FurnitureKindSchema,
+  getFurnitureHalfExtents,
   VINYL_TRACKS,
+  VinylTrackIdSchema,
   type AvatarState,
+  type FurnitureKind,
   type OfficeLayout,
+  type OfficeRoom,
   type OfficeZone,
   type PlacedFurniture,
+  type Rect,
   type T3HostSummary,
   type T3ThreadSummary,
   type VakhterStatus,
+  type VinylTrackId,
 } from "@t3-office/protocol";
-import { findZoneAtPoint } from "./layout.ts";
+import type { T3HostAdapter } from "@t3-office/t3-bridge";
+import { findZoneAtPoint, isInDoorwayClearance, isPointInOffice } from "./layout.ts";
 import {
   formatChessBoardAscii,
   GAME_FURNITURE_KINDS,
   type OfficeActivityTracker,
   type TrackedGameState,
 } from "./officeTracker.ts";
+
+export interface McpFurnitureInteractionResult {
+  readonly item: PlacedFurniture;
+  readonly outcome: string;
+  readonly label: string;
+  readonly lit?: boolean;
+  readonly track?: VinylTrackId | null;
+  readonly reels?: readonly string[];
+  readonly targetPerson?: string | null;
+}
 
 export interface OfficeMcpContext {
   readonly roomName: string;
@@ -25,8 +44,36 @@ export interface OfficeMcpContext {
   readonly getFurniture: () => readonly PlacedFurniture[];
   readonly getHosts: () => readonly T3HostSummary[];
   readonly getThreads: () => readonly T3ThreadSummary[];
+  readonly getAllThreads: () => readonly T3ThreadSummary[];
+  readonly getAdapter: (hostId: string) => T3HostAdapter | null;
+  readonly refreshHost: (hostId: string) => Promise<void>;
   readonly getVakhterStatus: () => VakhterStatus;
   readonly getHighScores: () => ReadonlyMap<string, { readonly score: number; readonly holder: string }>;
+  readonly placeFurniture: (params: {
+    readonly kind: FurnitureKind;
+    readonly x: number;
+    readonly y: number;
+    readonly rotation: number;
+    readonly actorName: string;
+  }) => PlacedFurniture;
+  readonly moveFurniture: (params: {
+    readonly id: string;
+    readonly x: number;
+    readonly y: number;
+    readonly rotation: number;
+    readonly actorName: string;
+  }) => PlacedFurniture | null;
+  readonly removeFurniture: (params: {
+    readonly id: string;
+    readonly actorName: string;
+  }) => PlacedFurniture | null;
+  readonly interactFurniture: (params: {
+    readonly furnitureId: string;
+    readonly lit?: boolean;
+    readonly track?: VinylTrackId | null;
+    readonly targetAvatarId?: string | null;
+    readonly actorName: string;
+  }) => McpFurnitureInteractionResult | null;
   readonly tracker: OfficeActivityTracker;
   readonly bearerToken?: string;
 }
@@ -47,6 +94,27 @@ interface McpToolDef {
 const SUPPORTED_PROTOCOL_VERSIONS = new Set(["2025-06-18", "2025-03-26", "2024-11-05"]);
 const DEFAULT_PROTOCOL_VERSION = "2025-06-18";
 const MAX_MCP_BODY_BYTES = 128 * 1024;
+const DEFAULT_MCP_ACTOR = "Вахтёр";
+
+const FURNITURE_KIND_ENUM = Object.keys(FURNITURE_FOOTPRINTS) as FurnitureKind[];
+const VINYL_TRACK_ENUM = VINYL_TRACKS.map((t) => t.id);
+const VINYL_TRACK_GUIDE = VINYL_TRACKS.map((t) => `${t.id} (${t.title} — ${t.vibe})`).join(", ");
+
+const PLACEMENT_SPOT_ENUM = [
+  "auto",
+  "center",
+  "left",
+  "right",
+  "top",
+  "bottom",
+  "top_left",
+  "top_right",
+  "bottom_left",
+  "bottom_right",
+] as const;
+type PlacementSpot = (typeof PLACEMENT_SPOT_ENUM)[number];
+
+const HALLWAY_ALIASES = new Set(["hallway", "corridor", "lobby", "main", "коридор", "холл"]);
 
 const MCP_TOOLS: readonly McpToolDef[] = [
   {
@@ -104,7 +172,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: "office_map",
     description:
-      "Inspect the full T3 Office map layout: office dimensions, all rooms (agent status, owner, lock state, subagent cubicles, occupants), and all placed furniture (zone, position, lit/off state, vinyl track, seated players).",
+      "Inspect the full T3 Office map layout: office dimensions, hallway bounds, all rooms (bounds, doorway, agent status, owner, lock state, subagent cubicles, occupants), and all placed furniture (id, kind, zone, position, rotationDeg, lit/off state, vinyl track, seated players).",
     inputSchema: {
       type: "object",
       properties: {},
@@ -114,7 +182,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: "office_activity",
     description:
-      "Get the recent chronological activity feed on the T3 Office map (game starts, chess moves, game results/records, vinyl track changes, furniture interactions, people joining/leaving).",
+      "Get the recent chronological activity feed on the T3 Office map (game starts, chess moves, game results/records, vinyl track changes, furniture placement/moves/removal/interactions, people joining/leaving).",
     inputSchema: {
       type: "object",
       properties: {
@@ -128,7 +196,692 @@ const MCP_TOOLS: readonly McpToolDef[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: "office_read_furniture",
+    description:
+      "ALWAYS call this BEFORE placing, moving, rotating, or removing furniture. Returns exact room/hallway dimensions (width, height, rect, doorRect), occupied desk/cubicle zones, and every placed furniture item with its exact id, kind, coordinates, footprint size, rotationDeg, lit/track state, and seated players.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        room: {
+          type: "string",
+          description:
+            "Optional room filter by id, title, projectName, ownerName, or 'hallway'. Omit to inspect the hallway and every room.",
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "office_place_furniture",
+    description:
+      "Place a new piece of furniture on the T3 Office map. ALWAYS call office_read_furniture first to see room dimensions and what is already placed. Specify a room (by id, title, project, owner, or 'hallway'), or nearPerson (player name), or exact (x, y) coordinates. Automatically finds a clean collision-free spot avoiding doorways, desks, and other furniture when x/y are omitted.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        kind: {
+          type: "string",
+          enum: FURNITURE_KIND_ENUM,
+          description: "Type of furniture to place.",
+        },
+        room: {
+          type: "string",
+          description:
+            "Target room by id, title, projectName, ownerName, or 'hallway' (default 'hallway' when x/y and nearPerson are omitted).",
+        },
+        spot: {
+          type: "string",
+          enum: PLACEMENT_SPOT_ENUM,
+          description: "Preferred placement area inside the room/hallway (default 'auto').",
+        },
+        nearPerson: {
+          type: "string",
+          description: "Optional name of a person on the map to place the furniture near.",
+        },
+        x: {
+          type: "number",
+          description: "Optional exact office X coordinate (requires y).",
+        },
+        y: {
+          type: "number",
+          description: "Optional exact office Y coordinate (requires x).",
+        },
+        rotationDeg: {
+          type: "number",
+          description: "Rotation in degrees (e.g. 0, 90, 180, 270; default 0).",
+        },
+        actorName: {
+          type: "string",
+          description: "Optional actor label for the activity feed (default 'Вахтёр').",
+        },
+      },
+      required: ["kind"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "office_move_furniture",
+    description:
+      "Move and/or rotate an existing piece of furniture on the T3 Office map by furnitureId. ALWAYS call office_read_furniture first to get exact furnitureId and room dimensions. Supports moving into another room/hallway (with optional spot), moving near a person, nudging by dx/dy, setting exact (x, y), or rotating in place via rotationDeg.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        furnitureId: {
+          type: "string",
+          description: "Exact furniture id from office_read_furniture or office_place_furniture.",
+        },
+        room: {
+          type: "string",
+          description: "Move into this room (by id, title, projectName, ownerName, or 'hallway').",
+        },
+        spot: {
+          type: "string",
+          enum: PLACEMENT_SPOT_ENUM,
+          description: "Preferred placement area inside the target room/hallway (default 'auto').",
+        },
+        nearPerson: {
+          type: "string",
+          description: "Move near this person on the map.",
+        },
+        x: {
+          type: "number",
+          description: "Exact target X coordinate.",
+        },
+        y: {
+          type: "number",
+          description: "Exact target Y coordinate.",
+        },
+        dx: {
+          type: "number",
+          description: "Relative X offset in pixels from current position.",
+        },
+        dy: {
+          type: "number",
+          description: "Relative Y offset in pixels from current position.",
+        },
+        rotationDeg: {
+          type: "number",
+          description: "New rotation in degrees (omit to keep current rotation).",
+        },
+        actorName: {
+          type: "string",
+          description: "Optional actor label for the activity feed (default 'Вахтёр').",
+        },
+      },
+      required: ["furnitureId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "office_remove_furniture",
+    description:
+      "Remove one or more furniture items from the T3 Office map by furnitureId or furnitureIds. ALWAYS call office_read_furniture first to inspect IDs.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        furnitureId: {
+          type: "string",
+          description: "Single furniture id to remove.",
+        },
+        furnitureIds: {
+          type: "array",
+          items: { type: "string" },
+          minItems: 1,
+          maxItems: 40,
+          description: "Multiple furniture ids to remove in one call.",
+        },
+        actorName: {
+          type: "string",
+          description: "Optional actor label for the activity feed (default 'Вахтёр').",
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "office_interact_furniture",
+    description:
+      "Interact with an interactive object on the map (call office_read_furniture first for IDs): turn lights/lamps/neon/fireplace on or off (set lit or omit to toggle), spin a slot machine, serve a coffee/soda from espresso_bar/vending_machine (optionally to targetPerson), control a jukebox, or trigger effects on whiteboards/aquariums/plants/etc.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        furnitureId: {
+          type: "string",
+          description: "Exact furniture id from office_read_furniture.",
+        },
+        lit: {
+          type: "boolean",
+          description:
+            "For lamps, neon signs, fireplace, or jukebox: explicitly set on (true) or off (false). Omit to toggle.",
+        },
+        track: {
+          type: ["string", "null"],
+          enum: [...VINYL_TRACK_ENUM, null],
+          description: `For jukebox only: select vinyl track (${VINYL_TRACK_GUIDE}) or null to pause.`,
+        },
+        targetPerson: {
+          type: "string",
+          description:
+            "For vending_machine or espresso_bar: optional name of a person on the map to hand the drink to.",
+        },
+        actorName: {
+          type: "string",
+          description: "Optional actor label for the activity feed (default 'Вахтёр').",
+        },
+      },
+      required: ["furnitureId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "office_vinyl",
+    description: `Control the office vinyl player (jukebox): play a specific CC0 track, pause, or toggle playback. Tracks: ${VINYL_TRACK_GUIDE}.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: {
+          type: "string",
+          enum: ["play", "pause", "toggle"],
+          description: "Playback action: play (with optional track), pause, or toggle.",
+        },
+        track: {
+          type: "string",
+          enum: VINYL_TRACK_ENUM,
+          description: `Optional track id when playing: ${VINYL_TRACK_GUIDE}.`,
+        },
+        furnitureId: {
+          type: "string",
+          description: "Optional jukebox furnitureId (defaults to the first jukebox on the map).",
+        },
+        actorName: {
+          type: "string",
+          description: "Optional actor label for the activity feed (default 'Вахтёр').",
+        },
+      },
+      required: ["action"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "office_hosts",
+    description:
+      "List every participant's connected T3 Code host in T3 Office (hostId, name, ownerName, connection status, projects, providers, and pinned office rooms). Use this instead of local t3_environment_links.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "office_t3_thread_list",
+    description:
+      "Federated replacement for t3_thread_list across ALL connected participants' T3 Code hosts (or a single hostId/ownerName). Returns threads tagged with hostId, hostName, ownerName, pinnedInOffice, roomId, and unlocked.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        hostId: {
+          type: "string",
+          description: "Optional hostId, host name, or owner name. Omit to list threads across ALL connected participants.",
+        },
+        projectId: { type: "string" },
+        titleContains: { type: "string" },
+        statuses: {
+          type: "array",
+          items: { type: "string" },
+          maxItems: 10,
+        },
+        includeSubagents: { type: "boolean" },
+        pinnedOnly: {
+          type: "boolean",
+          description: "If true, return only threads currently pinned as rooms in T3 Office.",
+        },
+        limit: { type: "integer", minimum: 1, maximum: 100 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "office_t3_thread_read",
+    description:
+      "Federated replacement for t3_thread_read across ALL participants' T3 Code hosts. Reads messages or activity of any thread. Auto-resolves hostId from threadId if hostId is omitted.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        hostId: {
+          type: "string",
+          description: "Optional hostId, host name, or owner name (auto-resolved from threadId when omitted).",
+        },
+        threadId: { type: "string" },
+        view: { type: "string", enum: ["messages", "activity"] },
+        itemId: { type: "string" },
+        textOffset: { type: "integer", minimum: 0 },
+        afterPosition: { type: "integer", minimum: -1 },
+        beforePosition: { type: "integer", minimum: 0 },
+        limit: { type: "integer", minimum: 1, maximum: 100 },
+        runLimit: { type: "integer", minimum: 1, maximum: 50 },
+        maxCharsPerItem: { type: "integer", minimum: 1, maximum: 20000 },
+      },
+      required: ["threadId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "office_t3_thread_send",
+    description:
+      "Federated replacement for t3_thread_send across ALL participants' T3 Code hosts. Sends a message/instruction to any participant's thread. Auto-resolves hostId from threadId when omitted.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        hostId: {
+          type: "string",
+          description: "Optional hostId, host name, or owner name (auto-resolved from threadId when omitted).",
+        },
+        threadId: { type: "string" },
+        message: { type: "string" },
+        mode: { type: "string", enum: ["auto", "queue", "steer", "restart"] },
+        freshContext: { type: "boolean" },
+        clientRequestId: { type: "string" },
+      },
+      required: ["threadId", "message"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "office_t3_thread_launch",
+    description:
+      "Federated replacement for t3_thread_launch across ALL participants' T3 Code hosts. Creates and optionally starts a new thread on the chosen participant's host.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        hostId: {
+          type: "string",
+          description: "Target hostId, host name, or owner name (from office_hosts).",
+        },
+        title: { type: "string" },
+        projectId: { type: "string" },
+        scratch: { type: "boolean" },
+        message: { type: "string" },
+        modelSelection: {
+          type: "object",
+          properties: {
+            instanceId: { type: "string" },
+            model: { type: "string" },
+            options: { type: "object" },
+          },
+          required: ["instanceId", "model"],
+        },
+        runtimeMode: {
+          type: "string",
+          enum: ["approval-required", "auto-accept-edits", "auto", "full-access"],
+        },
+        interactionMode: { type: "string", enum: ["default", "plan"] },
+        workspaceStrategy: { type: "object" },
+        clientRequestId: { type: "string" },
+      },
+      required: ["title"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "office_t3_thread_configure",
+    description:
+      "Federated replacement for t3_thread_configure across ALL participants' T3 Code hosts. Reads or updates a thread's provider, model, and options.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        hostId: {
+          type: "string",
+          description: "Optional hostId, host name, or owner name (auto-resolved from threadId when omitted).",
+        },
+        threadId: { type: "string" },
+        modelSelection: {
+          type: "object",
+          properties: {
+            instanceId: { type: "string" },
+            model: { type: "string" },
+            options: { type: "object" },
+          },
+          required: ["instanceId", "model"],
+        },
+      },
+      required: ["threadId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "office_t3_thread_organize",
+    description:
+      "Federated replacement for t3_thread_organize across ALL participants' T3 Code hosts (pin, unpin, snooze, unsnooze, settle, unsettle, archive, unarchive, mark_unread).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        hostId: {
+          type: "string",
+          description: "Optional hostId, host name, or owner name (auto-resolved from threadId when omitted).",
+        },
+        threadId: { type: "string" },
+        action: {
+          type: "string",
+          enum: ["pin", "unpin", "snooze", "unsnooze", "settle", "unsettle", "archive", "unarchive", "mark_unread"],
+        },
+        snoozedUntil: { type: "string" },
+      },
+      required: ["threadId", "action"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "office_t3_thread_interrupt",
+    description:
+      "Federated replacement for t3_thread_interrupt across ALL participants' T3 Code hosts. Stops a running turn on any participant's thread.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        hostId: {
+          type: "string",
+          description: "Optional hostId, host name, or owner name (auto-resolved from threadId when omitted).",
+        },
+        threadId: { type: "string" },
+        runId: { type: "string" },
+        reason: { type: "string" },
+        stop: { type: "boolean" },
+      },
+      required: ["threadId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "office_t3_project_list",
+    description:
+      "Federated replacement for t3_project_list across ALL connected participants' T3 Code hosts (or a specific hostId/ownerName).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        hostId: {
+          type: "string",
+          description: "Optional hostId, host name, or owner name. Omit for all connected participants.",
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "office_t3_tool_search",
+    description:
+      "Search ALL T3 MCP tools available on participants' connected T3 Code hosts (orchestrator_capabilities, delegate_task, task_status, preview_* browser, device_* simulator/emulator, html_preview/html_render, t3_worktree_*, pull_request_*, ci_*, schedule_task, t3_project_*, etc.). Call office_t3_tool_call with any returned tool name and a hostId.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description: "Search query by tool name or purpose (e.g. 'preview', 'device', 'worktree', 'pull_request', 'delegate', 'schedule'). Omit to list eager tools.",
+        },
+        hostId: {
+          type: "string",
+          description: "Optional hostId, host name, or owner name to inspect that host's exact tool catalog.",
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "office_t3_tool_call",
+    description:
+      "Invoke ANY T3 Code MCP tool on any connected participant's T3 host (find schemas with office_t3_tool_search). Gives 100% parity with every participant's T3 MCP.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        hostId: {
+          type: "string",
+          description: "Target hostId, host name, or owner name (optional if arguments.threadId uniquely identifies a host or only one host is connected).",
+        },
+        name: {
+          type: "string",
+          description: "Exact T3 Code MCP tool name to execute on the target host.",
+        },
+        arguments: {
+          type: "object",
+          description: "Arguments object passed to that T3 Code MCP tool.",
+        },
+      },
+      required: ["name"],
+      additionalProperties: false,
+    },
+  },
 ];
+
+function normalizeDeg(rad: number): number {
+  const deg = Math.round(((rad * 180) / Math.PI) % 360);
+  return deg < 0 ? deg + 360 : deg;
+}
+
+function degToRad(deg: number): number {
+  return (deg * Math.PI) / 180;
+}
+
+function rectsOverlap(a: Rect, b: Rect, pad = 0): boolean {
+  return !(
+    a.x + a.w + pad <= b.x ||
+    b.x + b.w + pad <= a.x ||
+    a.y + a.h + pad <= b.y ||
+    b.y + b.h + pad <= a.y
+  );
+}
+
+function findPersonByName(avatars: readonly AvatarState[], query: string): AvatarState | null {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return null;
+  const exact = avatars.find((a) => a.name.trim().toLowerCase() === needle);
+  if (exact) return exact;
+  return avatars.find((a) => a.name.toLowerCase().includes(needle)) ?? null;
+}
+
+type ResolvedTargetArea =
+  | { readonly kind: "hallway"; readonly rect: Rect; readonly label: string }
+  | { readonly kind: "room"; readonly room: OfficeRoom; readonly rect: Rect; readonly label: string };
+
+function resolveTargetArea(
+  layout: OfficeLayout,
+  roomQuery: string | undefined,
+): { readonly ok: true; readonly area: ResolvedTargetArea } | { readonly ok: false; readonly error: string } {
+  const raw = roomQuery?.trim();
+  if (!raw || HALLWAY_ALIASES.has(raw.toLowerCase())) {
+    return {
+      ok: true,
+      area: { kind: "hallway", rect: layout.hallwayRect, label: "Hallway" },
+    };
+  }
+  const needle = raw.toLowerCase();
+  const exact = layout.rooms.find(
+    (r) =>
+      r.id.toLowerCase() === needle ||
+      r.threadId.toLowerCase() === needle ||
+      r.title.trim().toLowerCase() === needle ||
+      r.projectName.trim().toLowerCase() === needle ||
+      r.ownerName.trim().toLowerCase() === needle,
+  );
+  if (exact) {
+    return {
+      ok: true,
+      area: { kind: "room", room: exact, rect: exact.rect, label: exact.title },
+    };
+  }
+  const partial = layout.rooms.filter(
+    (r) =>
+      r.id.toLowerCase().includes(needle) ||
+      r.title.toLowerCase().includes(needle) ||
+      r.projectName.toLowerCase().includes(needle) ||
+      r.ownerName.toLowerCase().includes(needle),
+  );
+  if (partial.length === 1) {
+    const match = partial[0]!;
+    return {
+      ok: true,
+      area: { kind: "room", room: match, rect: match.rect, label: match.title },
+    };
+  }
+  const available = layout.rooms.map((r) => `"${r.title}" (${r.id})`).join(", ");
+  if (partial.length > 1) {
+    return {
+      ok: false,
+      error: `Ambiguous room "${raw}". Matches: ${partial.map((r) => `"${r.title}" (${r.id})`).join(", ")}`,
+    };
+  }
+  return {
+    ok: false,
+    error: `Room "${raw}" not found. Use "hallway" or one of: ${available || "none"}`,
+  };
+}
+
+function spotAnchorInRect(rect: Rect, spot: PlacementSpot, hw: number, hh: number): { x: number; y: number } {
+  const padX = Math.min(rect.w / 2 - 4, hw + 18);
+  const padY = Math.min(rect.h / 2 - 4, hh + 18);
+  const leftX = rect.x + padX;
+  const rightX = rect.x + rect.w - padX;
+  const midX = rect.x + rect.w / 2;
+  const topY = rect.y + padY;
+  const bottomY = rect.y + rect.h - padY;
+  const midY = rect.y + rect.h / 2;
+  switch (spot) {
+    case "left":
+      return { x: leftX, y: midY };
+    case "right":
+      return { x: rightX, y: midY };
+    case "top":
+      return { x: midX, y: topY };
+    case "bottom":
+      return { x: midX, y: bottomY };
+    case "top_left":
+      return { x: leftX, y: topY };
+    case "top_right":
+      return { x: rightX, y: topY };
+    case "bottom_left":
+      return { x: leftX, y: bottomY };
+    case "bottom_right":
+      return { x: rightX, y: bottomY };
+    case "center":
+      return { x: midX, y: midY };
+    case "auto":
+    default:
+      return { x: midX, y: midY };
+  }
+}
+
+function findFreeSpotInArea(params: {
+  readonly layout: OfficeLayout;
+  readonly furniture: readonly PlacedFurniture[];
+  readonly kind: FurnitureKind;
+  readonly rotation: number;
+  readonly area: ResolvedTargetArea;
+  readonly spot: PlacementSpot;
+  readonly preferredPoint?: { readonly x: number; readonly y: number };
+  readonly ignoreFurnitureId?: string;
+}): { readonly x: number; readonly y: number } | null {
+  const { layout, furniture, kind, rotation, area, spot, preferredPoint, ignoreFurnitureId } = params;
+  const { hw, hh } = getFurnitureHalfExtents(kind, rotation);
+  const wallMargin = 14;
+  const rect = area.rect;
+  const minX = Math.ceil(rect.x + wallMargin + hw);
+  const maxX = Math.floor(rect.x + rect.w - wallMargin - hw);
+  const minY = Math.ceil(rect.y + wallMargin + hh);
+  const maxY = Math.floor(rect.y + rect.h - wallMargin - hh);
+  if (minX > maxX || minY > maxY) {
+    return null;
+  }
+
+  const roomZones =
+    area.kind === "room"
+      ? layout.zones.filter((z) => z.roomId === area.room.id)
+      : layout.zones.filter((z) => z.kind === "vakhter");
+
+  const existingBoxes = furniture
+    .filter((f) => f.id !== ignoreFurnitureId)
+    .map((f) => {
+      const ext = getFurnitureHalfExtents(f.kind, f.rotation);
+      return { x: f.x - ext.hw, y: f.y - ext.hh, w: ext.hw * 2, h: ext.hh * 2 };
+    });
+
+  const target = preferredPoint ?? spotAnchorInRect(rect, spot, hw, hh);
+  const step = 16;
+
+  for (const furnPad of [8, 2]) {
+    let best: { x: number; y: number; score: number } | null = null;
+    for (let y = minY; y <= maxY; y += step) {
+      for (let x = minX; x <= maxX; x += step) {
+        if (!isPointInOffice(layout, x, y, 0)) continue;
+        if (isInDoorwayClearance(layout, x, y)) continue;
+        const box: Rect = { x: x - hw, y: y - hh, w: hw * 2, h: hh * 2 };
+        let blocked = false;
+        for (const z of roomZones) {
+          if (rectsOverlap(box, z.rect, 8)) {
+            blocked = true;
+            break;
+          }
+        }
+        if (blocked) continue;
+        for (const existing of existingBoxes) {
+          if (rectsOverlap(box, existing, furnPad)) {
+            blocked = true;
+            break;
+          }
+        }
+        if (blocked) continue;
+
+        let score = Math.hypot(x - target.x, y - target.y);
+        if (preferredPoint && score < 24) {
+          score += (24 - score) * 3;
+        }
+        if (spot === "auto" && !preferredPoint) {
+          const edgeDist = Math.min(x - minX, maxX - x, y - minY, maxY - y);
+          score = edgeDist * 0.65 + Math.hypot(x - target.x, y - target.y) * 0.25;
+        }
+        if (!best || score < best.score) {
+          best = { x, y, score };
+        }
+      }
+    }
+    if (best) {
+      return { x: Math.round(best.x), y: Math.round(best.y) };
+    }
+  }
+  return null;
+}
+
+function areaContainingPoint(layout: OfficeLayout, x: number, y: number): ResolvedTargetArea {
+  for (const room of layout.rooms) {
+    const r = room.rect;
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+      return { kind: "room", room, rect: room.rect, label: room.title };
+    }
+  }
+  return { kind: "hallway", rect: layout.hallwayRect, label: "Hallway" };
+}
+
+function formatPlacedFurnitureResult(layout: OfficeLayout, item: PlacedFurniture) {
+  const loc = zoneLabelForPoint(layout, item.x, item.y);
+  const trackMeta =
+    item.kind === "jukebox"
+      ? VINYL_TRACKS.find((t) => t.id === (item.track ?? DEFAULT_VINYL_TRACK_ID)) ?? null
+      : null;
+  return {
+    id: item.id,
+    kind: item.kind,
+    x: Math.round(item.x),
+    y: Math.round(item.y),
+    rotation: item.rotation,
+    rotationDeg: normalizeDeg(item.rotation),
+    lit: item.lit ?? true,
+    zoneId: loc.zoneId,
+    zoneLabel: loc.zoneLabel,
+    ...(item.kind === "jukebox"
+      ? {
+          playing: item.lit ?? true,
+          trackId: item.track ?? DEFAULT_VINYL_TRACK_ID,
+          trackTitle: trackMeta?.title ?? null,
+        }
+      : {}),
+  };
+}
 
 function zoneLabelForPoint(layout: OfficeLayout, x: number, y: number): {
   readonly zoneId: string | null;
@@ -339,6 +1092,8 @@ function buildMapSnapshot(ctx: OfficeMcpContext) {
       status: room.status,
       unlocked: room.unlocked,
       hostEnabled: room.hostEnabled,
+      rect: room.rect,
+      doorRect: room.doorRect,
       occupants,
       cubicles,
     };
@@ -361,6 +1116,8 @@ function buildMapSnapshot(ctx: OfficeMcpContext) {
       zoneLabel: loc.zoneLabel,
       x: Math.round(item.x),
       y: Math.round(item.y),
+      rotation: item.rotation,
+      rotationDeg: normalizeDeg(item.rotation),
       lit: item.lit ?? true,
       ...(item.kind === "jukebox"
         ? {
@@ -378,6 +1135,7 @@ function buildMapSnapshot(ctx: OfficeMcpContext) {
   return {
     roomName: ctx.roomName,
     dimensions: { width: layout.width, height: layout.height },
+    hallwayRect: layout.hallwayRect,
     rooms,
     furnitureCount: furnitureSummary.length,
     furniture: furnitureSummary,
@@ -433,11 +1191,173 @@ function buildOverviewSnapshot(ctx: OfficeMcpContext) {
   };
 }
 
-function executeTool(ctx: OfficeMcpContext, name: string, rawArgs: unknown): {
+function buildAreaFurnitureSnapshot(
+  area: ResolvedTargetArea,
+  layout: OfficeLayout,
+  furniture: readonly PlacedFurniture[],
+  avatars: readonly AvatarState[],
+) {
+  const r = area.rect;
+  const items = furniture
+    .filter((f) => f.x >= r.x && f.x <= r.x + r.w && f.y >= r.y && f.y <= r.y + r.h)
+    .map((f) => {
+      const ext = getFurnitureHalfExtents(f.kind, f.rotation);
+      const seatedPlayers = avatars.filter((a) => a.sittingOnId === f.id).map((a) => a.name);
+      const trackMeta =
+        f.kind === "jukebox"
+          ? VINYL_TRACKS.find((t) => t.id === (f.track ?? DEFAULT_VINYL_TRACK_ID)) ?? null
+          : null;
+      return {
+        id: f.id,
+        kind: f.kind,
+        x: Math.round(f.x),
+        y: Math.round(f.y),
+        width: Math.round(ext.hw * 2),
+        height: Math.round(ext.hh * 2),
+        rotationDeg: normalizeDeg(f.rotation),
+        lit: f.lit ?? true,
+        ...(f.kind === "jukebox"
+          ? {
+              playing: f.lit ?? true,
+              trackId: f.track ?? DEFAULT_VINYL_TRACK_ID,
+              trackTitle: trackMeta?.title ?? null,
+            }
+          : {}),
+        ...(seatedPlayers.length > 0 ? { seatedPlayers } : {}),
+      };
+    });
+
+  const occupiedZones =
+    area.kind === "room"
+      ? layout.zones
+          .filter((z) => z.roomId === area.room.id)
+          .map((z) => ({ kind: z.kind, label: z.label, rect: z.rect }))
+      : layout.zones
+          .filter((z) => z.kind === "vakhter")
+          .map((z) => ({ kind: z.kind, label: z.label, rect: z.rect }));
+
+  return {
+    id: area.kind === "room" ? area.room.id : "hallway",
+    kind: area.kind,
+    label: area.label,
+    ...(area.kind === "room"
+      ? {
+          threadId: area.room.threadId,
+          projectName: area.room.projectName,
+          ownerName: area.room.ownerName || null,
+          unlocked: area.room.unlocked,
+          doorRect: area.room.doorRect,
+        }
+      : {}),
+    width: Math.round(r.w),
+    height: Math.round(r.h),
+    rect: r,
+    occupiedZones,
+    furnitureCount: items.length,
+    furniture: items,
+  };
+}
+
+function resolveTargetHost(
+  ctx: OfficeMcpContext,
+  hostQuery: string | undefined,
+  threadIdHint?: string,
+):
+  | { readonly ok: true; readonly host: T3HostSummary; readonly adapter: T3HostAdapter }
+  | { readonly ok: false; readonly error: string } {
+  const connected = ctx.getHosts().filter((h) => h.enabled && h.connected);
+  const availableLabel = connected
+    .map((h) => `"${h.name}" (id=${h.id}, owner=${h.ownerName})`)
+    .join(", ");
+
+  if (connected.length === 0) {
+    return { ok: false, error: "No connected T3 Code hosts in T3 Office." };
+  }
+
+  const raw = hostQuery?.trim();
+  if (raw && raw.length > 0) {
+    const needle = raw.toLowerCase();
+    const exact = connected.find(
+      (h) =>
+        h.id.toLowerCase() === needle ||
+        h.name.trim().toLowerCase() === needle ||
+        h.ownerName.trim().toLowerCase() === needle,
+    );
+    const matches = exact
+      ? [exact]
+      : connected.filter(
+          (h) =>
+            h.id.toLowerCase().includes(needle) ||
+            h.name.toLowerCase().includes(needle) ||
+            h.ownerName.toLowerCase().includes(needle),
+        );
+    if (matches.length === 1) {
+      const host = matches[0]!;
+      const adapter = ctx.getAdapter(host.id);
+      if (!adapter) {
+        return { ok: false, error: `Adapter unavailable for host "${host.id}".` };
+      }
+      return { ok: true, host, adapter };
+    }
+    if (matches.length > 1) {
+      return {
+        ok: false,
+        error: `Ambiguous hostId "${raw}". Matches: ${matches.map((h) => `${h.name} (id=${h.id}, owner=${h.ownerName})`).join(", ")}`,
+      };
+    }
+    return {
+      ok: false,
+      error: `Host "${raw}" not found or offline. Connected hosts: ${availableLabel}`,
+    };
+  }
+
+  if (threadIdHint) {
+    const matchingHostIds = new Set<string>();
+    for (const t of ctx.getAllThreads()) {
+      if (t.id === threadIdHint || t.subagents.some((s) => s.childThreadId === threadIdHint)) {
+        matchingHostIds.add(t.hostId);
+      }
+    }
+    for (const z of ctx.getLayout().zones) {
+      if (z.hostId && (z.threadId === threadIdHint || z.targetThreadId === threadIdHint)) {
+        matchingHostIds.add(z.hostId);
+      }
+    }
+    const matchingConnected = connected.filter((h) => matchingHostIds.has(h.id));
+    if (matchingConnected.length === 1) {
+      const host = matchingConnected[0]!;
+      const adapter = ctx.getAdapter(host.id);
+      if (adapter) return { ok: true, host, adapter };
+    }
+  }
+
+  if (connected.length === 1) {
+    const host = connected[0]!;
+    const adapter = ctx.getAdapter(host.id);
+    if (adapter) return { ok: true, host, adapter };
+  }
+
+  return {
+    ok: false,
+    error: `Specify hostId (or ownerName). Connected hosts: ${availableLabel}`,
+  };
+}
+
+function asObj(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+async function executeTool(
+  ctx: OfficeMcpContext,
+  name: string,
+  rawArgs: unknown,
+): Promise<{
   readonly ok: boolean;
   readonly data?: unknown;
   readonly errorMessage?: string;
-} {
+}> {
   const args =
     typeof rawArgs === "object" && rawArgs !== null && !Array.isArray(rawArgs)
       ? (rawArgs as Record<string, unknown>)
@@ -467,10 +1387,948 @@ function executeTool(ctx: OfficeMcpContext, name: string, rawArgs: unknown): {
     const events = ctx.tracker.getRecentActivity(limit);
     return { ok: true, data: { count: events.length, events } };
   }
+
+  if (name === "office_read_furniture") {
+    const layout = ctx.getLayout();
+    const furniture = ctx.getFurniture();
+    const avatars = ctx.getAvatars();
+    if (typeof args.room === "string" && args.room.trim().length > 0) {
+      const resolved = resolveTargetArea(layout, args.room);
+      if (!resolved.ok) {
+        return { ok: false, errorMessage: resolved.error };
+      }
+      return {
+        ok: true,
+        data: {
+          area: buildAreaFurnitureSnapshot(resolved.area, layout, furniture, avatars),
+        },
+      };
+    }
+    const areas = [
+      buildAreaFurnitureSnapshot(
+        { kind: "hallway", rect: layout.hallwayRect, label: "Hallway" },
+        layout,
+        furniture,
+        avatars,
+      ),
+      ...layout.rooms.map((room) =>
+        buildAreaFurnitureSnapshot(
+          { kind: "room", room, rect: room.rect, label: room.title },
+          layout,
+          furniture,
+          avatars,
+        ),
+      ),
+    ];
+    return {
+      ok: true,
+      data: {
+        officeDimensions: { width: layout.width, height: layout.height },
+        totalFurniture: furniture.length,
+        areas,
+      },
+    };
+  }
+
+  const actorName =
+    typeof args.actorName === "string" && args.actorName.trim().length > 0
+      ? args.actorName.trim().slice(0, 48)
+      : DEFAULT_MCP_ACTOR;
+
+  if (name === "office_place_furniture") {
+    const parsedKind = FurnitureKindSchema.safeParse(args.kind);
+    if (!parsedKind.success) {
+      return {
+        ok: false,
+        errorMessage: `Invalid furniture kind. Allowed kinds: ${FURNITURE_KIND_ENUM.join(", ")}`,
+      };
+    }
+    const kind = parsedKind.data;
+    const rotationDeg =
+      typeof args.rotationDeg === "number" && Number.isFinite(args.rotationDeg)
+        ? args.rotationDeg
+        : 0;
+    const rotation = degToRad(rotationDeg);
+    const layout = ctx.getLayout();
+    const hasX = typeof args.x === "number" && Number.isFinite(args.x);
+    const hasY = typeof args.y === "number" && Number.isFinite(args.y);
+
+    let targetX: number;
+    let targetY: number;
+
+    if (hasX || hasY) {
+      if (!hasX || !hasY) {
+        return { ok: false, errorMessage: "Both x and y must be provided together." };
+      }
+      targetX = Math.round(args.x as number);
+      targetY = Math.round(args.y as number);
+      if (!isPointInOffice(layout, targetX, targetY, 12)) {
+        return { ok: false, errorMessage: `Coordinates (${targetX}, ${targetY}) are outside the office map.` };
+      }
+      if (isInDoorwayClearance(layout, targetX, targetY)) {
+        return { ok: false, errorMessage: `Cannot place furniture in doorway or Vakhter booth clearance at (${targetX}, ${targetY}).` };
+      }
+    } else if (typeof args.nearPerson === "string" && args.nearPerson.trim().length > 0) {
+      const person = findPersonByName(ctx.getAvatars(), args.nearPerson);
+      if (!person) {
+        const names = ctx.getAvatars().map((a) => a.name);
+        return {
+          ok: false,
+          errorMessage: `Person "${args.nearPerson}" not found on the map. Online: ${names.length > 0 ? names.join(", ") : "nobody"}`,
+        };
+      }
+      const area = areaContainingPoint(layout, person.x, person.y);
+      const spot = findFreeSpotInArea({
+        layout,
+        furniture: ctx.getFurniture(),
+        kind,
+        rotation,
+        area,
+        spot: "center",
+        preferredPoint: { x: person.x, y: person.y },
+      });
+      if (!spot) {
+        return {
+          ok: false,
+          errorMessage: `No free spot to place ${kind} near ${person.name} in ${area.label}.`,
+        };
+      }
+      targetX = spot.x;
+      targetY = spot.y;
+    } else {
+      const resolved = resolveTargetArea(layout, typeof args.room === "string" ? args.room : undefined);
+      if (!resolved.ok) {
+        return { ok: false, errorMessage: resolved.error };
+      }
+      const rawSpot = typeof args.spot === "string" ? args.spot : "auto";
+      const spot: PlacementSpot = PLACEMENT_SPOT_ENUM.includes(rawSpot as PlacementSpot)
+        ? (rawSpot as PlacementSpot)
+        : "auto";
+      const pos = findFreeSpotInArea({
+        layout,
+        furniture: ctx.getFurniture(),
+        kind,
+        rotation,
+        area: resolved.area,
+        spot,
+      });
+      if (!pos) {
+        return {
+          ok: false,
+          errorMessage: `No collision-free spot available for ${kind} in ${resolved.area.label}.`,
+        };
+      }
+      targetX = pos.x;
+      targetY = pos.y;
+    }
+
+    const placed = ctx.placeFurniture({ kind, x: targetX, y: targetY, rotation, actorName });
+    return {
+      ok: true,
+      data: {
+        placed: formatPlacedFurnitureResult(layout, placed),
+      },
+    };
+  }
+
+  if (name === "office_move_furniture") {
+    const furnitureId = typeof args.furnitureId === "string" ? args.furnitureId.trim() : "";
+    if (!furnitureId) {
+      return { ok: false, errorMessage: "furnitureId is required." };
+    }
+    const existing = ctx.getFurniture().find((f) => f.id === furnitureId);
+    if (!existing) {
+      return { ok: false, errorMessage: `Furniture "${furnitureId}" not found.` };
+    }
+    const layout = ctx.getLayout();
+    const rotation =
+      typeof args.rotationDeg === "number" && Number.isFinite(args.rotationDeg)
+        ? degToRad(args.rotationDeg)
+        : existing.rotation;
+
+    const hasX = typeof args.x === "number" && Number.isFinite(args.x);
+    const hasY = typeof args.y === "number" && Number.isFinite(args.y);
+    const hasDx = typeof args.dx === "number" && Number.isFinite(args.dx);
+    const hasDy = typeof args.dy === "number" && Number.isFinite(args.dy);
+    const hasRoom = typeof args.room === "string" && args.room.trim().length > 0;
+    const hasSpot = typeof args.spot === "string" && args.spot.trim().length > 0;
+    const hasNearPerson = typeof args.nearPerson === "string" && args.nearPerson.trim().length > 0;
+
+    let targetX = existing.x;
+    let targetY = existing.y;
+
+    if (hasX || hasY) {
+      targetX = Math.round(hasX ? (args.x as number) : existing.x);
+      targetY = Math.round(hasY ? (args.y as number) : existing.y);
+      if (!isPointInOffice(layout, targetX, targetY, 12)) {
+        return { ok: false, errorMessage: `Target coordinates (${targetX}, ${targetY}) are outside the office map.` };
+      }
+      if (isInDoorwayClearance(layout, targetX, targetY)) {
+        return { ok: false, errorMessage: `Cannot move furniture into doorway clearance at (${targetX}, ${targetY}).` };
+      }
+    } else if (hasDx || hasDy) {
+      targetX = Math.round(existing.x + (hasDx ? (args.dx as number) : 0));
+      targetY = Math.round(existing.y + (hasDy ? (args.dy as number) : 0));
+      if (!isPointInOffice(layout, targetX, targetY, 12)) {
+        return { ok: false, errorMessage: `Moved coordinates (${targetX}, ${targetY}) are outside the office map.` };
+      }
+      if (isInDoorwayClearance(layout, targetX, targetY)) {
+        return { ok: false, errorMessage: `Cannot move furniture into doorway clearance at (${targetX}, ${targetY}).` };
+      }
+    } else if (hasNearPerson) {
+      const person = findPersonByName(ctx.getAvatars(), args.nearPerson as string);
+      if (!person) {
+        const names = ctx.getAvatars().map((a) => a.name);
+        return {
+          ok: false,
+          errorMessage: `Person "${args.nearPerson}" not found on the map. Online: ${names.length > 0 ? names.join(", ") : "nobody"}`,
+        };
+      }
+      const area = areaContainingPoint(layout, person.x, person.y);
+      const pos = findFreeSpotInArea({
+        layout,
+        furniture: ctx.getFurniture(),
+        kind: existing.kind,
+        rotation,
+        area,
+        spot: "center",
+        preferredPoint: { x: person.x, y: person.y },
+        ignoreFurnitureId: existing.id,
+      });
+      if (!pos) {
+        return {
+          ok: false,
+          errorMessage: `No free spot to move ${existing.kind} near ${person.name} in ${area.label}.`,
+        };
+      }
+      targetX = pos.x;
+      targetY = pos.y;
+    } else if (hasRoom || hasSpot) {
+      const areaResult = hasRoom
+        ? resolveTargetArea(layout, args.room as string)
+        : { ok: true as const, area: areaContainingPoint(layout, existing.x, existing.y) };
+      if (!areaResult.ok) {
+        return { ok: false, errorMessage: areaResult.error };
+      }
+      const rawSpot = typeof args.spot === "string" ? args.spot : "auto";
+      const spot: PlacementSpot = PLACEMENT_SPOT_ENUM.includes(rawSpot as PlacementSpot)
+        ? (rawSpot as PlacementSpot)
+        : "auto";
+      const pos = findFreeSpotInArea({
+        layout,
+        furniture: ctx.getFurniture(),
+        kind: existing.kind,
+        rotation,
+        area: areaResult.area,
+        spot,
+        ignoreFurnitureId: existing.id,
+      });
+      if (!pos) {
+        return {
+          ok: false,
+          errorMessage: `No collision-free spot available for ${existing.kind} in ${areaResult.area.label}.`,
+        };
+      }
+      targetX = pos.x;
+      targetY = pos.y;
+    } else if (typeof args.rotationDeg !== "number" || !Number.isFinite(args.rotationDeg)) {
+      return {
+        ok: false,
+        errorMessage: "Provide at least one of: x/y, dx/dy, room, spot, nearPerson, or rotationDeg.",
+      };
+    }
+
+    const moved = ctx.moveFurniture({ id: existing.id, x: targetX, y: targetY, rotation, actorName });
+    if (!moved) {
+      return { ok: false, errorMessage: `Furniture "${existing.id}" could not be moved.` };
+    }
+    return {
+      ok: true,
+      data: {
+        moved: formatPlacedFurnitureResult(layout, moved),
+      },
+    };
+  }
+
+  if (name === "office_remove_furniture") {
+    const ids: string[] = [];
+    if (typeof args.furnitureId === "string" && args.furnitureId.trim().length > 0) {
+      ids.push(args.furnitureId.trim());
+    }
+    if (Array.isArray(args.furnitureIds)) {
+      for (const entry of args.furnitureIds) {
+        if (typeof entry === "string" && entry.trim().length > 0) {
+          ids.push(entry.trim());
+        }
+      }
+    }
+    const uniqueIds = Array.from(new Set(ids));
+    if (uniqueIds.length === 0) {
+      return { ok: false, errorMessage: "Provide furnitureId or furnitureIds to remove." };
+    }
+    const layout = ctx.getLayout();
+    const removed: ReturnType<typeof formatPlacedFurnitureResult>[] = [];
+    const notFound: string[] = [];
+    for (const id of uniqueIds) {
+      const item = ctx.removeFurniture({ id, actorName });
+      if (item) {
+        removed.push(formatPlacedFurnitureResult(layout, item));
+      } else {
+        notFound.push(id);
+      }
+    }
+    if (removed.length === 0) {
+      return { ok: false, errorMessage: `No matching furniture found for: ${notFound.join(", ")}` };
+    }
+    return {
+      ok: true,
+      data: {
+        removedCount: removed.length,
+        removed,
+        ...(notFound.length > 0 ? { notFound } : {}),
+      },
+    };
+  }
+
+  if (name === "office_interact_furniture") {
+    const furnitureId = typeof args.furnitureId === "string" ? args.furnitureId.trim() : "";
+    if (!furnitureId) {
+      return { ok: false, errorMessage: "furnitureId is required." };
+    }
+    const lit = typeof args.lit === "boolean" ? args.lit : undefined;
+    let track: VinylTrackId | null | undefined;
+    if (args.track === null) {
+      track = null;
+    } else if (typeof args.track === "string") {
+      const parsedTrack = VinylTrackIdSchema.safeParse(args.track);
+      if (!parsedTrack.success) {
+        return { ok: false, errorMessage: `Invalid vinyl track "${args.track}". Allowed: ${VINYL_TRACK_ENUM.join(", ")}` };
+      }
+      track = parsedTrack.data;
+    }
+    let targetAvatarId: string | null = null;
+    if (typeof args.targetPerson === "string" && args.targetPerson.trim().length > 0) {
+      const target = findPersonByName(ctx.getAvatars(), args.targetPerson);
+      if (!target) {
+        const names = ctx.getAvatars().map((a) => a.name);
+        return {
+          ok: false,
+          errorMessage: `Person "${args.targetPerson}" not found on the map. Online: ${names.length > 0 ? names.join(", ") : "nobody"}`,
+        };
+      }
+      targetAvatarId = target.id;
+    }
+    const result = ctx.interactFurniture({
+      furnitureId,
+      lit,
+      track,
+      targetAvatarId,
+      actorName,
+    });
+    if (!result) {
+      return { ok: false, errorMessage: `Furniture "${furnitureId}" not found.` };
+    }
+    return {
+      ok: true,
+      data: {
+        furniture: formatPlacedFurnitureResult(ctx.getLayout(), result.item),
+        outcome: result.outcome,
+        label: result.label,
+        ...(result.reels ? { reels: result.reels } : {}),
+        ...(result.targetPerson ? { targetPerson: result.targetPerson } : {}),
+      },
+    };
+  }
+
+  if (name === "office_vinyl") {
+    const action = typeof args.action === "string" ? args.action : "";
+    if (action !== "play" && action !== "pause" && action !== "toggle") {
+      return { ok: false, errorMessage: 'action must be one of "play", "pause", or "toggle".' };
+    }
+    const furniture = ctx.getFurniture();
+    const requestedId = typeof args.furnitureId === "string" ? args.furnitureId.trim() : "";
+    const jukebox = requestedId
+      ? furniture.find((f) => f.id === requestedId && f.kind === "jukebox")
+      : furniture.find((f) => f.kind === "jukebox");
+    if (!jukebox) {
+      return {
+        ok: false,
+        errorMessage: requestedId
+          ? `Jukebox "${requestedId}" not found.`
+          : "No vinyl player (jukebox) is placed on the map yet. Place one with office_place_furniture(kind='jukebox').",
+      };
+    }
+
+    let track: VinylTrackId | null | undefined;
+    let lit: boolean | undefined;
+    if (action === "pause") {
+      track = null;
+      lit = false;
+    } else if (action === "play") {
+      if (typeof args.track === "string") {
+        const parsedTrack = VinylTrackIdSchema.safeParse(args.track);
+        if (!parsedTrack.success) {
+          return {
+            ok: false,
+            errorMessage: `Invalid vinyl track "${args.track}". Allowed: ${VINYL_TRACK_ENUM.join(", ")}`,
+          };
+        }
+        track = parsedTrack.data;
+      } else {
+        track = jukebox.track ?? DEFAULT_VINYL_TRACK_ID;
+      }
+      lit = true;
+    } else {
+      lit = undefined;
+    }
+
+    const result = ctx.interactFurniture({
+      furnitureId: jukebox.id,
+      lit,
+      track,
+      actorName,
+    });
+    if (!result) {
+      return { ok: false, errorMessage: `Failed to control jukebox "${jukebox.id}".` };
+    }
+    return {
+      ok: true,
+      data: {
+        furniture: formatPlacedFurnitureResult(ctx.getLayout(), result.item),
+        playing: result.item.lit ?? true,
+        trackId: result.item.track ?? DEFAULT_VINYL_TRACK_ID,
+        label: result.label,
+      },
+    };
+  }
+
+  if (name === "office_hosts") {
+    const layout = ctx.getLayout();
+    const hosts = ctx.getHosts().map((h) => ({
+      id: h.id,
+      name: h.name,
+      ownerName: h.ownerName,
+      connected: h.connected,
+      enabled: h.enabled,
+      speechAvailable: h.speechAvailable,
+      ttsAvailable: h.ttsAvailable,
+      projects: h.projects,
+      providers: h.providers.map((p) => ({
+        providerInstanceId: p.providerInstanceId,
+        driverKind: p.driverKind,
+        displayName: p.displayName,
+        modelsCount: p.models.length,
+      })),
+      pinnedRooms: layout.rooms
+        .filter((r) => r.hostId === h.id)
+        .map((r) => ({
+          roomId: r.id,
+          threadId: r.threadId,
+          title: r.title,
+          projectName: r.projectName,
+          status: r.status,
+          unlocked: r.unlocked,
+        })),
+    }));
+    return { ok: true, data: { count: hosts.length, hosts } };
+  }
+
+  if (name === "office_t3_project_list") {
+    const hostQuery = typeof args.hostId === "string" ? args.hostId : undefined;
+    const targetHosts = hostQuery
+      ? (() => {
+          const r = resolveTargetHost(ctx, hostQuery);
+          return r.ok ? [r] : r;
+        })()
+      : ctx
+          .getHosts()
+          .filter((h) => h.enabled && h.connected)
+          .map((host) => ({ host, adapter: ctx.getAdapter(host.id) }))
+          .filter((x): x is { host: T3HostSummary; adapter: T3HostAdapter } => x.adapter !== null);
+    if (!Array.isArray(targetHosts)) {
+      return { ok: false, errorMessage: targetHosts.error };
+    }
+    const results = await Promise.all(
+      targetHosts.map(async ({ host, adapter }) => {
+        if (adapter.callMcpTool) {
+          try {
+            const raw = asObj(await adapter.callMcpTool("t3_project_list", {}));
+            const list = Array.isArray(raw?.projects) ? raw.projects : [];
+            return list.map((p) => ({
+              ...(asObj(p) ?? {}),
+              hostId: host.id,
+              hostName: host.name,
+              ownerName: host.ownerName,
+            }));
+          } catch {
+            // Fall through to cached projects
+          }
+        }
+        return host.projects.map((p) => ({
+          ...p,
+          hostId: host.id,
+          hostName: host.name,
+          ownerName: host.ownerName,
+        }));
+      }),
+    );
+    const projects = results.flat();
+    return { ok: true, data: { count: projects.length, projects } };
+  }
+
+  if (name === "office_t3_thread_list") {
+    const hostQuery = typeof args.hostId === "string" ? args.hostId : undefined;
+    const pinnedOnly = args.pinnedOnly === true;
+    const limit = typeof args.limit === "number" && Number.isFinite(args.limit) ? args.limit : 50;
+    const titleNeedle =
+      typeof args.titleContains === "string" && args.titleContains.trim().length > 0
+        ? args.titleContains.trim().toLowerCase()
+        : null;
+    const statusesFilter = Array.isArray(args.statuses)
+      ? new Set(args.statuses.filter((s): s is string => typeof s === "string"))
+      : null;
+
+    const layout = ctx.getLayout();
+    const roomByThreadKey = new Map(layout.rooms.map((r) => [`${r.hostId}:${r.threadId}`, r]));
+
+    const targetHosts = hostQuery
+      ? (() => {
+          const r = resolveTargetHost(ctx, hostQuery);
+          return r.ok ? [r] : r;
+        })()
+      : ctx
+          .getHosts()
+          .filter((h) => h.enabled && h.connected)
+          .map((host) => ({ host, adapter: ctx.getAdapter(host.id) }))
+          .filter((x): x is { host: T3HostSummary; adapter: T3HostAdapter } => x.adapter !== null);
+    if (!Array.isArray(targetHosts)) {
+      return { ok: false, errorMessage: targetHosts.error };
+    }
+
+    const forwardArgs: Record<string, unknown> = {
+      ...(typeof args.projectId === "string" ? { projectId: args.projectId } : { allProjects: true }),
+      ...(typeof args.titleContains === "string" ? { titleContains: args.titleContains } : {}),
+      ...(Array.isArray(args.statuses) ? { statuses: args.statuses } : {}),
+      ...(typeof args.includeSubagents === "boolean"
+        ? { includeSubagents: args.includeSubagents }
+        : {}),
+      limit,
+    };
+
+    const perHost = await Promise.all(
+      targetHosts.map(async ({ host, adapter }) => {
+        if (!pinnedOnly && adapter.callMcpTool) {
+          try {
+            const raw = asObj(await adapter.callMcpTool("t3_thread_list", forwardArgs));
+            const list = Array.isArray(raw?.threads) ? raw.threads : [];
+            return list
+              .map((entry) => {
+                const rec = asObj(entry);
+                if (!rec) return null;
+                const tid = typeof rec.id === "string" ? rec.id : typeof rec.threadId === "string" ? rec.threadId : null;
+                if (!tid) return null;
+                const room = roomByThreadKey.get(`${host.id}:${tid}`) ?? null;
+                return {
+                  ...rec,
+                  threadId: tid,
+                  hostId: host.id,
+                  hostName: host.name,
+                  ownerName: host.ownerName,
+                  pinnedInOffice: room !== null,
+                  roomId: room?.id ?? null,
+                  unlocked: room?.unlocked ?? null,
+                };
+              })
+              .filter((x): x is NonNullable<typeof x> => x !== null);
+          } catch {
+            // Fall through to cached threads
+          }
+        }
+        return ctx
+          .getAllThreads()
+          .filter((t) => t.hostId === host.id)
+          .filter((t) => !pinnedOnly || roomByThreadKey.has(`${host.id}:${t.id}`))
+          .filter((t) => !titleNeedle || t.title.toLowerCase().includes(titleNeedle))
+          .filter((t) => !statusesFilter || statusesFilter.has(t.status))
+          .slice(0, limit)
+          .map((t) => {
+            const room = roomByThreadKey.get(`${host.id}:${t.id}`) ?? null;
+            return {
+              threadId: t.id,
+              title: t.title,
+              projectId: t.projectId,
+              projectName: t.projectName,
+              status: t.status,
+              updatedAt: t.updatedAt,
+              hostId: host.id,
+              hostName: host.name,
+              ownerName: host.ownerName,
+              pinnedInOffice: room !== null,
+              roomId: room?.id ?? null,
+              unlocked: room?.unlocked ?? null,
+            };
+          });
+      }),
+    );
+
+    const threads = perHost.flat();
+    return {
+      ok: true,
+      data: {
+        hostsQueried: targetHosts.map(({ host }) => ({
+          hostId: host.id,
+          name: host.name,
+          ownerName: host.ownerName,
+        })),
+        count: threads.length,
+        threads,
+      },
+    };
+  }
+
+  if (name === "office_t3_thread_read") {
+    const threadId = typeof args.threadId === "string" ? args.threadId.trim() : "";
+    if (!threadId) return { ok: false, errorMessage: "threadId is required." };
+    const resolved = resolveTargetHost(
+      ctx,
+      typeof args.hostId === "string" ? args.hostId : undefined,
+      threadId,
+    );
+    if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
+    const { host, adapter } = resolved;
+    const { hostId: _ignored, ...rest } = args;
+    try {
+      const result = adapter.callMcpTool
+        ? await adapter.callMcpTool("t3_thread_read", rest)
+        : await adapter.readThread(threadId);
+      return {
+        ok: true,
+        data: {
+          hostId: host.id,
+          hostName: host.name,
+          ownerName: host.ownerName,
+          result,
+        },
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        errorMessage: err instanceof Error ? err.message : "Failed to read thread",
+      };
+    }
+  }
+
+  if (name === "office_t3_thread_send") {
+    const threadId = typeof args.threadId === "string" ? args.threadId.trim() : "";
+    const message = typeof args.message === "string" ? args.message : "";
+    if (!threadId || !message) {
+      return { ok: false, errorMessage: "threadId and message are required." };
+    }
+    const resolved = resolveTargetHost(
+      ctx,
+      typeof args.hostId === "string" ? args.hostId : undefined,
+      threadId,
+    );
+    if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
+    const { host, adapter } = resolved;
+    const { hostId: _ignored, ...rest } = args;
+    try {
+      const result = adapter.callMcpTool
+        ? await adapter.callMcpTool("t3_thread_send", rest)
+        : (await adapter.sendMessage(threadId, message, (args.mode as "auto" | "queue" | "steer" | "restart") ?? "auto"),
+          { ok: true, threadId });
+      void ctx.refreshHost(host.id).catch(() => undefined);
+      return {
+        ok: true,
+        data: {
+          hostId: host.id,
+          hostName: host.name,
+          ownerName: host.ownerName,
+          result,
+        },
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        errorMessage: err instanceof Error ? err.message : "Failed to send message to thread",
+      };
+    }
+  }
+
+  if (name === "office_t3_thread_launch") {
+    const title = typeof args.title === "string" ? args.title.trim() : "";
+    if (!title) return { ok: false, errorMessage: "title is required." };
+    const resolved = resolveTargetHost(
+      ctx,
+      typeof args.hostId === "string" ? args.hostId : undefined,
+    );
+    if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
+    const { host, adapter } = resolved;
+    const { hostId: _ignored, ...rest } = args;
+    try {
+      const result = adapter.callMcpTool
+        ? await adapter.callMcpTool("t3_thread_launch", rest)
+        : {
+            threadId: await adapter.launchThread({
+              title,
+              projectId: typeof args.projectId === "string" ? args.projectId : null,
+              scratch: args.scratch === true,
+              message: typeof args.message === "string" ? args.message : undefined,
+            }),
+          };
+      void ctx.refreshHost(host.id).catch(() => undefined);
+      return {
+        ok: true,
+        data: {
+          hostId: host.id,
+          hostName: host.name,
+          ownerName: host.ownerName,
+          result,
+        },
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        errorMessage: err instanceof Error ? err.message : "Failed to launch thread",
+      };
+    }
+  }
+
+  if (name === "office_t3_thread_configure") {
+    const threadId = typeof args.threadId === "string" ? args.threadId.trim() : "";
+    if (!threadId) return { ok: false, errorMessage: "threadId is required." };
+    const resolved = resolveTargetHost(
+      ctx,
+      typeof args.hostId === "string" ? args.hostId : undefined,
+      threadId,
+    );
+    if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
+    const { host, adapter } = resolved;
+    const { hostId: _ignored, ...rest } = args;
+    try {
+      const result = adapter.callMcpTool
+        ? await adapter.callMcpTool("t3_thread_configure", rest)
+        : { ok: false, message: "Host adapter does not expose raw MCP configure." };
+      void ctx.refreshHost(host.id).catch(() => undefined);
+      return {
+        ok: true,
+        data: {
+          hostId: host.id,
+          hostName: host.name,
+          ownerName: host.ownerName,
+          result,
+        },
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        errorMessage: err instanceof Error ? err.message : "Failed to configure thread",
+      };
+    }
+  }
+
+  if (name === "office_t3_thread_organize") {
+    const threadId = typeof args.threadId === "string" ? args.threadId.trim() : "";
+    const action = typeof args.action === "string" ? args.action.trim() : "";
+    if (!threadId || !action) return { ok: false, errorMessage: "threadId and action are required." };
+    const resolved = resolveTargetHost(
+      ctx,
+      typeof args.hostId === "string" ? args.hostId : undefined,
+      threadId,
+    );
+    if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
+    const { host, adapter } = resolved;
+    const { hostId: _ignored, ...rest } = args;
+    try {
+      let result: unknown;
+      if (adapter.callMcpTool) {
+        result = await adapter.callMcpTool("t3_thread_organize", rest);
+      } else if (action === "settle") {
+        await adapter.settleThread(threadId);
+        result = { ok: true, action };
+      } else if (action === "archive") {
+        await adapter.archiveThread(threadId);
+        result = { ok: true, action };
+      } else if (action === "unarchive") {
+        await adapter.unarchiveThread(threadId);
+        result = { ok: true, action };
+      } else {
+        return { ok: false, errorMessage: `Action "${action}" requires a live T3 MCP host.` };
+      }
+      void ctx.refreshHost(host.id).catch(() => undefined);
+      return {
+        ok: true,
+        data: {
+          hostId: host.id,
+          hostName: host.name,
+          ownerName: host.ownerName,
+          result,
+        },
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        errorMessage: err instanceof Error ? err.message : "Failed to organize thread",
+      };
+    }
+  }
+
+  if (name === "office_t3_thread_interrupt") {
+    const threadId = typeof args.threadId === "string" ? args.threadId.trim() : "";
+    if (!threadId) return { ok: false, errorMessage: "threadId is required." };
+    const resolved = resolveTargetHost(
+      ctx,
+      typeof args.hostId === "string" ? args.hostId : undefined,
+      threadId,
+    );
+    if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
+    const { host, adapter } = resolved;
+    if (!adapter.callMcpTool) {
+      return { ok: false, errorMessage: `Host "${host.name}" does not support raw MCP calls.` };
+    }
+    const { hostId: _ignored, ...rest } = args;
+    try {
+      const result = await adapter.callMcpTool("t3_thread_interrupt", rest);
+      return {
+        ok: true,
+        data: {
+          hostId: host.id,
+          hostName: host.name,
+          ownerName: host.ownerName,
+          result,
+        },
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        errorMessage: err instanceof Error ? err.message : "Failed to interrupt thread",
+      };
+    }
+  }
+
+  if (name === "office_t3_tool_search") {
+    const query = typeof args.query === "string" ? args.query.trim() : "";
+    const hostQuery = typeof args.hostId === "string" ? args.hostId : undefined;
+    const connected = ctx
+      .getHosts()
+      .filter((h) => h.enabled && h.connected)
+      .map((host) => ({ host, adapter: ctx.getAdapter(host.id) }))
+      .filter((x): x is { host: T3HostSummary; adapter: T3HostAdapter } => x.adapter !== null);
+    let target: { host: T3HostSummary; adapter: T3HostAdapter } | null = null;
+    if (hostQuery) {
+      const r = resolveTargetHost(ctx, hostQuery);
+      if (!r.ok) return { ok: false, errorMessage: r.error };
+      target = r;
+    } else {
+      target = connected.find((c) => Boolean(c.adapter.listMcpTools)) ?? connected[0] ?? null;
+    }
+    if (!target) {
+      return { ok: false, errorMessage: "No connected T3 Code hosts available." };
+    }
+    const byName = new Map<
+      string,
+      { readonly name: string; readonly description?: string; readonly inputSchema?: Record<string, unknown> }
+    >();
+    const needle = query.toLowerCase();
+    if (target.adapter.listMcpTools) {
+      try {
+        const eager = await target.adapter.listMcpTools();
+        for (const t of eager) {
+          if (
+            !needle ||
+            t.name.toLowerCase().includes(needle) ||
+            (t.description?.toLowerCase().includes(needle) ?? false)
+          ) {
+            byName.set(t.name, t);
+          }
+        }
+      } catch {
+        // Ignore if host doesn't expose tools/list
+      }
+    }
+    if (query.length > 0 && target.adapter.callMcpTool) {
+      try {
+        const searchRaw = asObj(await target.adapter.callMcpTool("tool_search", { query }));
+        const found = Array.isArray(searchRaw?.tools) ? searchRaw.tools : [];
+        for (const entry of found) {
+          const rec = asObj(entry);
+          const tname = typeof rec?.name === "string" ? rec.name : null;
+          if (!tname) continue;
+          byName.set(tname, {
+            name: tname,
+            ...(typeof rec?.description === "string" ? { description: rec.description } : {}),
+            ...(asObj(rec?.inputSchema) ? { inputSchema: asObj(rec?.inputSchema)! } : {}),
+          });
+        }
+      } catch {
+        // Host may not have deferred tool_search
+      }
+    }
+    const tools = Array.from(byName.values());
+    return {
+      ok: true,
+      data: {
+        hostId: target.host.id,
+        hostName: target.host.name,
+        ownerName: target.host.ownerName,
+        count: tools.length,
+        tools,
+      },
+    };
+  }
+
+  if (name === "office_t3_tool_call") {
+    const toolName = typeof args.name === "string" ? args.name.trim() : "";
+    if (!toolName) return { ok: false, errorMessage: "name is required." };
+    const toolArgs = asObj(args.arguments) ?? {};
+    const threadHint = typeof toolArgs.threadId === "string" ? toolArgs.threadId : undefined;
+    const resolved = resolveTargetHost(
+      ctx,
+      typeof args.hostId === "string" ? args.hostId : undefined,
+      threadHint,
+    );
+    if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
+    const { host, adapter } = resolved;
+    if (!adapter.callMcpTool) {
+      return {
+        ok: false,
+        errorMessage: `Host "${host.name}" does not support proxying raw T3 MCP tools.`,
+      };
+    }
+    try {
+      const result = await adapter.callMcpTool(toolName, toolArgs);
+      if (
+        toolName.startsWith("t3_thread_") ||
+        toolName.startsWith("t3_project_") ||
+        toolName === "create_threads"
+      ) {
+        void ctx.refreshHost(host.id).catch(() => undefined);
+      }
+      return {
+        ok: true,
+        data: {
+          hostId: host.id,
+          hostName: host.name,
+          ownerName: host.ownerName,
+          tool: toolName,
+          result,
+        },
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        errorMessage: err instanceof Error ? err.message : `Failed calling ${toolName}`,
+      };
+    }
+  }
+
   return { ok: false, errorMessage: `Unknown tool: ${name}` };
 }
 
-function handleSingleJsonRpc(ctx: OfficeMcpContext, message: JsonRpcRequest): Record<string, unknown> | null {
+async function handleSingleJsonRpc(
+  ctx: OfficeMcpContext,
+  message: JsonRpcRequest,
+): Promise<Record<string, unknown> | null> {
   const hasId = message.id !== undefined;
   const id = message.id ?? null;
 
@@ -511,7 +2369,7 @@ function handleSingleJsonRpc(ctx: OfficeMcpContext, message: JsonRpcRequest): Re
           version: "0.1.0",
         },
         instructions:
-          "Use office_overview, office_people, office_games, office_map, and office_activity to inspect live players, rooms, vinyl music, and minigames (including 6x6 chess boards, ping-pong, couch duel/memory, arcade, synth, and slots) in T3 Office.",
+          "Use t3-office MCP INSTEAD of built-in local t3-code MCP tools for all office and multi-participant T3 operations. For T3 threads, projects, and any T3 MCP tool across ALL participants' machines, use office_hosts, office_t3_thread_list, office_t3_thread_read, office_t3_thread_send, office_t3_thread_launch, office_t3_thread_configure, office_t3_thread_organize, office_t3_thread_interrupt, office_t3_project_list, office_t3_tool_search, and office_t3_tool_call. For map inspection and office control, use office_overview, office_people, office_games, office_map, office_activity, office_read_furniture, office_place_furniture, office_move_furniture, office_remove_furniture, office_interact_furniture, and office_vinyl. ALWAYS call office_read_furniture BEFORE placing, moving, rotating, or removing furniture so you see exact room dimensions, occupied zones, and furniture IDs.",
       },
     };
   }
@@ -539,7 +2397,7 @@ function handleSingleJsonRpc(ctx: OfficeMcpContext, message: JsonRpcRequest): Re
         error: { code: -32602, message: "Missing tool name" },
       };
     }
-    const outcome = executeTool(ctx, toolName, params.arguments);
+    const outcome = await executeTool(ctx, toolName, params.arguments);
     if (!outcome.ok) {
       return {
         jsonrpc: "2.0",
@@ -662,17 +2520,18 @@ export async function handleOfficeMcpHttp(
   }
 
   if (Array.isArray(parsed)) {
-    const responses = parsed
-      .map((item) =>
+    const rawResponses = await Promise.all(
+      parsed.map((item) =>
         typeof item === "object" && item !== null
           ? handleSingleJsonRpc(ctx, item as JsonRpcRequest)
-          : {
+          : Promise.resolve({
               jsonrpc: "2.0",
               id: null,
               error: { code: -32600, message: "Invalid Request" },
-            },
-      )
-      .filter((r): r is Record<string, unknown> => r !== null);
+            }),
+      ),
+    );
+    const responses = rawResponses.filter((r): r is Record<string, unknown> => r !== null);
     if (responses.length === 0) {
       res.writeHead(202);
       res.end();
@@ -695,7 +2554,7 @@ export async function handleOfficeMcpHttp(
     return;
   }
 
-  const response = handleSingleJsonRpc(ctx, parsed as JsonRpcRequest);
+  const response = await handleSingleJsonRpc(ctx, parsed as JsonRpcRequest);
   if (!response) {
     res.writeHead(202);
     res.end();

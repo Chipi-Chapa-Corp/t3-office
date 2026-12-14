@@ -663,6 +663,42 @@ export class HostRegistry {
     return item;
   }
 
+  moveFurniture(
+    id: string,
+    x: number,
+    y: number,
+    rotation: number,
+    layout?: OfficeLayout,
+  ): PlacedFurniture | null {
+    const existing = this.#furniture.get(id);
+    if (!existing) return null;
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    const anchor = layout && layout.rooms.length > 0 ? captureFurnitureAnchor(rx, ry, layout) : undefined;
+    const updated: PlacedFurniture = {
+      id: existing.id,
+      kind: existing.kind,
+      x: rx,
+      y: ry,
+      rotation,
+      lit: existing.lit,
+      ...(existing.track !== undefined ? { track: existing.track } : {}),
+      ...(anchor ? { anchor } : {}),
+    };
+    this.#furniture.set(id, updated);
+    this.#persist();
+    return updated;
+  }
+
+  setFurnitureLit(id: string, lit: boolean): PlacedFurniture | null {
+    const existing = this.#furniture.get(id);
+    if (!existing) return null;
+    const updated: PlacedFurniture = { ...existing, lit };
+    this.#furniture.set(id, updated);
+    this.#persist();
+    return updated;
+  }
+
   toggleFurnitureLit(id: string): PlacedFurniture | null {
     const existing = this.#furniture.get(id);
     if (!existing) return null;

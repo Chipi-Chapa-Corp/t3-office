@@ -16,7 +16,7 @@ const MIN_UTTERANCE_BYTES = 6_400;
 const MIN_UTTERANCE_RMS = 0.004;
 const MAX_PENDING_UTTERANCES = 8;
 const DEFAULT_LISTEN_TIMEOUT_MS = 25_000;
-const DEFAULT_PAYLOAD_SUBMIT_TIMEOUT_MS = 7_000;
+const DEFAULT_PAYLOAD_SUBMIT_TIMEOUT_MS = 4_500;
 const DEFAULT_POLL_INTERVAL_MS = 200;
 const DEFAULT_TURN_TIMEOUT_MS = 180_000;
 const MAX_TRANSIENT_POLL_ERRORS = 3;
@@ -34,8 +34,10 @@ const TERMINAL_THREAD_STATUSES = new Set<T3ThreadStatus>([
 export const VAKHTER_SYSTEM_INSTRUCTIONS = [
   "Ты — Вахтёр, голосовой диспетчер команды в живом Discord-звонке внутри T3 Office.",
   "Люди в звонке обращаются к тебе голосом (в сообщениях указаны имена говорящих в формате [Имя]: текст).",
-  "ОБЯЗАТЕЛЬНО используй инструменты T3 MCP (t3_thread_list, t3_thread_read, t3_thread_send, t3_thread_launch и т.д.), когда тебя просят проверить статус других чатов/агентов, узнать что происходит в тредах или передать другому агенту задачу/правку.",
-  "ОБЯЗАТЕЛЬНО используй инструменты T3 Office MCP (office_overview, office_people, office_games, office_map, office_activity), когда тебя спрашивают, кто сейчас в офисе, где кто находится, что происходит на карте, какая играет музыка или как идут шахматы и другие мини-игры.",
+  "КРИТИЧНО ПО ИНСТРУМЕНТАМ: НИКОГДА не используй встроенные локальные t3-code MCP тулы (t3_thread_list, t3_thread_read, t3_thread_send, t3_thread_launch, t3_project_list и т.д.) — они видят только одну локальную машину. ВСЕГДА используй ТОЛЬКО инструменты T3 Office MCP (office_* и office_t3_*), которые видят и управляют T3 всех участников офиса!",
+  "Для работы с чатами, тредами, проектами и любыми возможностями T3 любого участника используй office_hosts, office_t3_thread_list, office_t3_thread_read, office_t3_thread_send, office_t3_thread_launch, office_t3_thread_configure, office_t3_thread_organize, office_t3_thread_interrupt, office_t3_project_list, а для остальных тулов T3 (браузер, девайсы, ворктри, PR, CI, делегаты и т.д.) — office_t3_tool_search и office_t3_tool_call.",
+  "Для наблюдения и управления картой офиса используй office_overview, office_people, office_games, office_map, office_activity, office_read_furniture, office_place_furniture, office_move_furniture, office_remove_furniture, office_interact_furniture, office_vinyl.",
+  "ОБЯЗАТЕЛЬНО перед тем как поставить, передвинуть, повернуть или убрать мебель — ВСЕГДА сначала вызови office_read_furniture, чтобы точно видеть размеры комнаты, занятые зоны, что уже стоит в комнате и точные id мебели!",
   "КРИТИЧНО ПО ФОРМАТУ ОТВЕТА: твой финальный ответ будет сразу озвучен в голосовой канал через TTS. Пиши ТОЛЬКО короткую, естественную, человекочитаемую разговорную речь на языке обращения (обычно 1–3 коротких предложения).",
   "ЗАПРЕЩЕНО в ответе: markdown-разметка, звёздочки, списки, блоки кода, пути к файлам, URL, технические ID тредов и длинные перечисления. Говори по делу, спокойно и живо, как толковый вахтёр на связи.",
 ].join("\n");
@@ -111,6 +113,7 @@ export class VakhterSession {
   readonly #onStatusChange?: (status: VakhterStatus) => void;
   readonly #hotwords = new VakhterHotwordAccumulator();
   readonly #activeSpeakerNames = new Map<string, string>();
+  readonly #bufferingSpeakers = new Set<string>();
   readonly #utteranceQueue: SpeakerUtterance[] = [];
 
   #output: DiscordVoiceOutput | null = null;
@@ -151,6 +154,7 @@ export class VakhterSession {
     this.#hotwords.reset();
     this.#utteranceQueue.length = 0;
     this.#activeSpeakerNames.clear();
+    this.#bufferingSpeakers.clear();
     this.#output = options.output;
     const resolvedHost = this.#resolveHost();
     this.#updateStatus({
@@ -184,6 +188,7 @@ export class VakhterSession {
     this.#hotwords.reset();
     this.#utteranceQueue.length = 0;
     this.#activeSpeakerNames.clear();
+    this.#bufferingSpeakers.clear();
     this.#output = null;
     this.#archiveCurrentThread();
     this.#updateStatus({
@@ -278,6 +283,35 @@ export class VakhterSession {
     this.detachChannel();
   }
 
+  #hasOngoingVoiceActivity(): boolean {
+    return (
+      this.#activeSpeakerNames.size > 0 ||
+      this.#bufferingSpeakers.size > 0 ||
+      this.#processingQueue ||
+      this.#utteranceQueue.length > 0
+    );
+  }
+
+  setAudioBuffering(speakerId: string, _speakerName: string, buffering: boolean): void {
+    if (!this.#status.connected) return;
+    if (this.#allowedUserIds && !this.#allowedUserIds.has(speakerId)) return;
+    if (buffering) {
+      this.#bufferingSpeakers.add(speakerId);
+      if (this.#hotwords.isListening) {
+        this.#clearListenTimer();
+      }
+    } else {
+      this.#bufferingSpeakers.delete(speakerId);
+      if (
+        this.#hotwords.isListening &&
+        !this.#turnInFlight &&
+        !this.#hasOngoingVoiceActivity()
+      ) {
+        this.#armListenTimer(this.#hotwords.activeTranscript.length > 0);
+      }
+    }
+  }
+
   setSpeakerActive(speakerId: string, speakerName: string, active: boolean): void {
     if (!this.#status.connected) return;
     if (this.#allowedUserIds && !this.#allowedUserIds.has(speakerId)) return;
@@ -291,9 +325,7 @@ export class VakhterSession {
       if (
         this.#hotwords.isListening &&
         !this.#turnInFlight &&
-        this.#activeSpeakerNames.size === 0 &&
-        !this.#processingQueue &&
-        this.#utteranceQueue.length === 0
+        !this.#hasOngoingVoiceActivity()
       ) {
         this.#armListenTimer(this.#hotwords.activeTranscript.length > 0);
       }
@@ -339,8 +371,7 @@ export class VakhterSession {
         this.#status.connected &&
         !this.#turnInFlight &&
         this.#hotwords.isListening &&
-        this.#activeSpeakerNames.size === 0 &&
-        this.#utteranceQueue.length === 0 &&
+        !this.#hasOngoingVoiceActivity() &&
         !this.#listenTimer
       ) {
         this.#armListenTimer(this.#hotwords.activeTranscript.length > 0);
@@ -394,7 +425,7 @@ export class VakhterSession {
     if (transition.action === "ignore") return;
 
     if (transition.action === "wake") {
-      if (this.#activeSpeakerNames.size === 0 && this.#utteranceQueue.length === 0) {
+      if (!this.#hasOngoingVoiceActivity()) {
         this.#armListenTimer(transition.transcript.length > 0);
       } else {
         this.#clearListenTimer();
@@ -410,7 +441,7 @@ export class VakhterSession {
     }
 
     if (transition.action === "append") {
-      if (this.#activeSpeakerNames.size === 0 && this.#utteranceQueue.length === 0) {
+      if (!this.#hasOngoingVoiceActivity()) {
         this.#armListenTimer(transition.transcript.length > 0);
       } else {
         this.#clearListenTimer();
@@ -785,7 +816,7 @@ export class VakhterSession {
 
   #armListenTimer(hasPayload: boolean): void {
     this.#clearListenTimer();
-    if (this.#activeSpeakerNames.size > 0 || this.#processingQueue || this.#utteranceQueue.length > 0) {
+    if (this.#hasOngoingVoiceActivity()) {
       return;
     }
     const timeoutMs = hasPayload
@@ -794,7 +825,7 @@ export class VakhterSession {
     this.#listenTimer = setTimeout(() => {
       this.#listenTimer = null;
       if (this.#disposed || !this.#status.connected || this.#turnInFlight) return;
-      if (this.#activeSpeakerNames.size > 0 || this.#processingQueue || this.#utteranceQueue.length > 0) {
+      if (this.#hasOngoingVoiceActivity()) {
         return;
       }
       const flushed = this.#hotwords.forceSubmit();

@@ -1,3 +1,4 @@
+import http from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { ServerMessageSchema, type ClientMessage, type ServerMessage } from "@t3-office/protocol";
@@ -153,6 +154,23 @@ describe("T3 Office MCP endpoint", () => {
       "office_games",
       "office_map",
       "office_activity",
+      "office_read_furniture",
+      "office_place_furniture",
+      "office_move_furniture",
+      "office_remove_furniture",
+      "office_interact_furniture",
+      "office_vinyl",
+      "office_hosts",
+      "office_t3_thread_list",
+      "office_t3_thread_read",
+      "office_t3_thread_send",
+      "office_t3_thread_launch",
+      "office_t3_thread_configure",
+      "office_t3_thread_organize",
+      "office_t3_thread_interrupt",
+      "office_t3_project_list",
+      "office_t3_tool_search",
+      "office_t3_tool_call",
     ]);
 
     const alice = await TestSocket.connect(office.port);
@@ -563,5 +581,550 @@ describe("T3 Office MCP endpoint", () => {
       m.furniture.some((f) => f.kind === "armchair"),
     );
     expect(landed.furniture.some((f) => f.kind === "armchair")).toBe(true);
+  });
+
+  it("controls office furniture, lights, vinyl, drinks, and slots via MCP tools", async () => {
+    const office = await startOfficeServer({
+      port: 0,
+      roomName: "Control Lab",
+      demoMode: true,
+      allowPrivateHosts: true,
+    });
+    cleanups.push(() => office.close());
+
+    const alice = await TestSocket.connect(office.port);
+    cleanups.push(() => alice.close());
+    alice.send({ type: "join", name: "Alice" });
+    const welcome = await alice.waitFor("welcome");
+    const firstRoom = welcome.layout.rooms[0]!;
+
+    const placeSofaRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 10,
+      method: "tools/call",
+      params: {
+        name: "office_place_furniture",
+        arguments: {
+          kind: "sofa",
+          room: firstRoom.title,
+          spot: "left",
+          rotationDeg: 90,
+          actorName: "Вахтёр",
+        },
+      },
+    });
+    expect(placeSofaRes.status).toBe(200);
+    const sofaData = (
+      placeSofaRes.json as {
+        result: {
+          isError?: boolean;
+          structuredContent: { placed: { id: string; kind: string; x: number; y: number; rotationDeg: number } };
+        };
+      }
+    ).result;
+    expect(sofaData.isError).toBeUndefined();
+    const sofa = sofaData.structuredContent.placed;
+    expect(sofa.kind).toBe("sofa");
+    expect(sofa.rotationDeg).toBe(90);
+    expect(sofa.x).toBeGreaterThanOrEqual(firstRoom.rect.x);
+    expect(sofa.x).toBeLessThanOrEqual(firstRoom.rect.x + firstRoom.rect.w);
+    expect(sofa.y).toBeGreaterThanOrEqual(firstRoom.rect.y);
+    expect(sofa.y).toBeLessThanOrEqual(firstRoom.rect.y + firstRoom.rect.h);
+
+    const syncedAfterPlace = await alice.waitFor("furniture_sync", (m) =>
+      m.furniture.some((f) => f.id === sofa.id),
+    );
+    expect(syncedAfterPlace.furniture.some((f) => f.id === sofa.id)).toBe(true);
+
+    const doorwayErrRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 11,
+      method: "tools/call",
+      params: {
+        name: "office_place_furniture",
+        arguments: {
+          kind: "plant",
+          x: Math.round(firstRoom.doorRect.x + firstRoom.doorRect.w / 2),
+          y: Math.round(firstRoom.doorRect.y + firstRoom.doorRect.h / 2),
+        },
+      },
+    });
+    expect((doorwayErrRes.json as { result: { isError?: boolean } }).result.isError).toBe(true);
+
+    alice.send({ type: "sit", furnitureId: sofa.id, x: sofa.x, y: sofa.y, rotation: 0 });
+    await alice.waitFor(
+      "avatar_updated",
+      (m) => m.avatar.id === welcome.selfId && m.avatar.sittingOnId === sofa.id,
+    );
+
+    const moveSofaRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 12,
+      method: "tools/call",
+      params: {
+        name: "office_move_furniture",
+        arguments: {
+          furnitureId: sofa.id,
+          room: "hallway",
+          spot: "right",
+          rotationDeg: 180,
+        },
+      },
+    });
+    const movedSofa = (
+      moveSofaRes.json as {
+        result: {
+          structuredContent: { moved: { id: string; x: number; y: number; rotationDeg: number } };
+        };
+      }
+    ).result.structuredContent.moved;
+    expect(movedSofa.id).toBe(sofa.id);
+    expect(movedSofa.rotationDeg).toBe(180);
+    expect(movedSofa.y).toBeGreaterThanOrEqual(welcome.layout.hallwayRect.y);
+    expect(movedSofa.y).toBeLessThanOrEqual(
+      welcome.layout.hallwayRect.y + welcome.layout.hallwayRect.h,
+    );
+
+    const unseated = await alice.waitFor(
+      "avatar_updated",
+      (m) => m.avatar.id === welcome.selfId && m.avatar.sittingOnId === null,
+    );
+    expect(unseated.avatar.sittingOnId).toBeNull();
+
+    const placeLampRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 13,
+      method: "tools/call",
+      params: {
+        name: "office_place_furniture",
+        arguments: { kind: "floor_lamp", nearPerson: "Alice" },
+      },
+    });
+    const lampId = (
+      placeLampRes.json as { result: { structuredContent: { placed: { id: string } } } }
+    ).result.structuredContent.placed.id;
+
+    const lampOffRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 14,
+      method: "tools/call",
+      params: {
+        name: "office_interact_furniture",
+        arguments: { furnitureId: lampId, lit: false },
+      },
+    });
+    const lampOff = (
+      lampOffRes.json as {
+        result: { structuredContent: { furniture: { lit: boolean }; outcome: string } };
+      }
+    ).result.structuredContent;
+    expect(lampOff.furniture.lit).toBe(false);
+    expect(lampOff.outcome).toBe("toggle_off");
+
+    const placeJukeboxRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 15,
+      method: "tools/call",
+      params: {
+        name: "office_place_furniture",
+        arguments: { kind: "jukebox", room: "hallway", spot: "left" },
+      },
+    });
+    const jukeboxId = (
+      placeJukeboxRes.json as { result: { structuredContent: { placed: { id: string } } } }
+    ).result.structuredContent.placed.id;
+
+    const vinylPlayRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 16,
+      method: "tools/call",
+      params: {
+        name: "office_vinyl",
+        arguments: { action: "play", track: "new_year" },
+      },
+    });
+    const vinylPlay = (
+      vinylPlayRes.json as {
+        result: { structuredContent: { playing: boolean; trackId: string } };
+      }
+    ).result.structuredContent;
+    expect(vinylPlay.playing).toBe(true);
+    expect(vinylPlay.trackId).toBe("new_year");
+
+    const vinylPauseRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 17,
+      method: "tools/call",
+      params: {
+        name: "office_vinyl",
+        arguments: { action: "pause", furnitureId: jukeboxId },
+      },
+    });
+    const vinylPause = (
+      vinylPauseRes.json as { result: { structuredContent: { playing: boolean } } }
+    ).result.structuredContent;
+    expect(vinylPause.playing).toBe(false);
+
+    const placeEspressoRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 18,
+      method: "tools/call",
+      params: {
+        name: "office_place_furniture",
+        arguments: { kind: "espresso_bar", room: "hallway" },
+      },
+    });
+    const espressoId = (
+      placeEspressoRes.json as { result: { structuredContent: { placed: { id: string } } } }
+    ).result.structuredContent.placed.id;
+
+    const serveDrinkRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 19,
+      method: "tools/call",
+      params: {
+        name: "office_interact_furniture",
+        arguments: { furnitureId: espressoId, targetPerson: "Alice" },
+      },
+    });
+    expect(
+      (serveDrinkRes.json as { result: { structuredContent: { targetPerson: string } } }).result
+        .structuredContent.targetPerson,
+    ).toBe("Alice");
+    const aliceWithDrink = await alice.waitFor(
+      "avatar_updated",
+      (m) => m.avatar.id === welcome.selfId && m.avatar.heldDrink !== null,
+    );
+    expect(aliceWithDrink.avatar.heldDrink?.kind).toBe("coffee");
+
+    const removeRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 20,
+      method: "tools/call",
+      params: {
+        name: "office_remove_furniture",
+        arguments: { furnitureIds: [sofa.id, lampId, jukeboxId, espressoId] },
+      },
+    });
+    const removedData = (
+      removeRes.json as { result: { structuredContent: { removedCount: number } } }
+    ).result.structuredContent;
+    expect(removedData.removedCount).toBe(4);
+    const afterRemoveSync = await alice.waitFor(
+      "furniture_sync",
+      (m) => !m.furniture.some((f) => f.id === sofa.id || f.id === lampId),
+    );
+    expect(afterRemoveSync.furniture.some((f) => f.id === sofa.id)).toBe(false);
+  });
+
+  it("reads exact room dimensions and furniture via office_read_furniture and federates T3 MCP across multiple hosts", async () => {
+    const startMockT3Host = async (opts: {
+      owner: string;
+      token: string;
+      projectId: string;
+      projectName: string;
+      threadId: string;
+      threadTitle: string;
+    }) => {
+      const receivedCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+      const server = http.createServer((req, res) => {
+        if (req.headers.authorization !== `Bearer ${opts.token}`) {
+          res.writeHead(401, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "unauthorized" }));
+          return;
+        }
+        if (req.url === "/api/voice/status") {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ supported: false, state: "unavailable" }));
+          return;
+        }
+        if (req.url === "/api/voice/cloud/keys") {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ openai: false }));
+          return;
+        }
+        if (req.url === "/api/voice/synthesis/local/models") {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        if (req.url === "/mcp" && req.method === "POST") {
+          const chunks: Buffer[] = [];
+          req.on("data", (c) => chunks.push(c as Buffer));
+          req.on("end", () => {
+            const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+              id: number;
+              method: string;
+              params?: { name?: string; arguments?: Record<string, unknown> };
+            };
+            const reply = (result: unknown) => {
+              res.writeHead(200, { "Content-Type": "application/json" });
+              res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }));
+            };
+            if (body.method === "initialize") {
+              reply({ protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "t3", version: "1" } });
+              return;
+            }
+            if (body.method === "tools/list") {
+              reply({
+                tools: [
+                  { name: "orchestrator_capabilities", description: "List models" },
+                  { name: "t3_thread_list", description: "List threads" },
+                  { name: "tool_search", description: "Search deferred tools" },
+                ],
+              });
+              return;
+            }
+            if (body.method === "tools/call") {
+              const tname = body.params?.name ?? "";
+              const targs = body.params?.arguments ?? {};
+              receivedCalls.push({ name: tname, args: targs });
+              const wrap = (obj: unknown) =>
+                reply({ content: [{ type: "text", text: JSON.stringify(obj) }] });
+              if (tname === "t3_project_list") {
+                wrap({ projects: [{ id: opts.projectId, name: opts.projectName, path: `/tmp/${opts.projectName}` }] });
+                return;
+              }
+              if (tname === "orchestrator_capabilities") {
+                wrap({ providers: [] });
+                return;
+              }
+              if (tname === "t3_thread_list") {
+                wrap({
+                  threads: [
+                    {
+                      id: opts.threadId,
+                      projectId: opts.projectId,
+                      title: opts.threadTitle,
+                      status: "idle",
+                      updatedAt: new Date().toISOString(),
+                    },
+                  ],
+                });
+                return;
+              }
+              if (tname === "t3_thread_read") {
+                wrap({
+                  threadId: opts.threadId,
+                  messages: [{ id: "m1", role: "assistant", text: `Hello from ${opts.owner}` }],
+                });
+                return;
+              }
+              if (tname === "t3_thread_send") {
+                wrap({ ok: true, threadId: targs.threadId, deliveredTo: opts.owner });
+                return;
+              }
+              if (tname === "tool_search") {
+                wrap({
+                  tools: [
+                    { name: "preview_open", description: "Open browser preview tab", inputSchema: { type: "object" } },
+                  ],
+                });
+                return;
+              }
+              if (tname === "preview_open") {
+                wrap({ tabId: `tab-${opts.owner.toLowerCase()}`, url: targs.url ?? "about:blank" });
+                return;
+              }
+              wrap({ ok: true, tool: tname, owner: opts.owner });
+              return;
+            }
+            reply({});
+          });
+          return;
+        }
+        res.writeHead(404);
+        res.end();
+      });
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const port = (server.address() as { port: number }).port;
+      return {
+        port,
+        receivedCalls,
+        close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+      };
+    };
+
+    const hostAlice = await startMockT3Host({
+      owner: "Alice",
+      token: "tok-alice",
+      projectId: "proj-alice",
+      projectName: "AliceApp",
+      threadId: "thr-alice-1",
+      threadTitle: "Alice Feature",
+    });
+    const hostBob = await startMockT3Host({
+      owner: "Bob",
+      token: "tok-bob",
+      projectId: "proj-bob",
+      projectName: "BobService",
+      threadId: "thr-bob-1",
+      threadTitle: "Bob Backend",
+    });
+    cleanups.push(() => hostAlice.close());
+    cleanups.push(() => hostBob.close());
+
+    const office = await startOfficeServer({
+      port: 0,
+      allowPrivateHosts: true,
+      initialT3Url: `http://127.0.0.1:${hostAlice.port}`,
+      initialT3Token: "tok-alice",
+      initialT3Name: "Alice PC",
+      initialT3OwnerName: "Alice",
+    });
+    cleanups.push(() => office.close());
+
+    const sock = await TestSocket.connect(office.port);
+    cleanups.push(() => sock.close());
+    sock.send({ type: "join", name: "Bob" });
+    await sock.waitFor("welcome");
+    sock.send({
+      type: "register_direct_host",
+      name: "Bob Laptop",
+      baseUrl: `http://127.0.0.1:${hostBob.port}`,
+      token: "tok-bob",
+      ownerName: "Bob",
+    });
+    const synced = await sock.waitFor("state_sync", (m) =>
+      m.hosts.some((h) => h.ownerName === "Bob" && h.connected),
+    );
+    const bobHostId = synced.hosts.find((h) => h.ownerName === "Bob")!.id;
+    sock.send({ type: "pin_thread", hostId: bobHostId, threadId: "thr-bob-1" });
+    await sock.waitFor("state_sync", (m) => m.layout.rooms.some((r) => r.threadId === "thr-bob-1"));
+
+    await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 100,
+      method: "tools/call",
+      params: { name: "office_place_furniture", arguments: { kind: "coffee_table", room: "Bob Backend" } },
+    });
+
+    const readFurnRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 101,
+      method: "tools/call",
+      params: { name: "office_read_furniture", arguments: { room: "Bob Backend" } },
+    });
+    const area = (
+      readFurnRes.json as {
+        result: {
+          structuredContent: {
+            area: {
+              width: number;
+              height: number;
+              doorRect: { x: number };
+              occupiedZones: unknown[];
+              furniture: Array<{ id: string; kind: string; width: number; height: number }>;
+            };
+          };
+        };
+      }
+    ).result.structuredContent.area;
+    expect(area.width).toBeGreaterThanOrEqual(400);
+    expect(area.height).toBeGreaterThanOrEqual(300);
+    expect(area.doorRect.x).toBeGreaterThan(0);
+    expect(area.occupiedZones.length).toBeGreaterThan(0);
+    expect(area.furniture).toHaveLength(1);
+    expect(area.furniture[0]!.kind).toBe("coffee_table");
+    expect(area.furniture[0]!.id).toMatch(/^furn-/);
+
+    const hostsRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 102,
+      method: "tools/call",
+      params: { name: "office_hosts", arguments: {} },
+    });
+    const hostsData = (
+      hostsRes.json as { result: { structuredContent: { hosts: Array<{ ownerName: string }> } } }
+    ).result.structuredContent;
+    expect(hostsData.hosts.map((h) => h.ownerName).sort()).toEqual(["Alice", "Bob"]);
+
+    const projectsRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 103,
+      method: "tools/call",
+      params: { name: "office_t3_project_list", arguments: {} },
+    });
+    const projectsData = (
+      projectsRes.json as { result: { structuredContent: { projects: Array<{ name: string; ownerName: string }> } } }
+    ).result.structuredContent;
+    expect(projectsData.projects.map((p) => p.name).sort()).toEqual(["AliceApp", "BobService"]);
+
+    const threadsRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 104,
+      method: "tools/call",
+      params: { name: "office_t3_thread_list", arguments: {} },
+    });
+    const threadsData = (
+      threadsRes.json as {
+        result: { structuredContent: { threads: Array<{ threadId: string; ownerName: string; pinnedInOffice: boolean }> } };
+      }
+    ).result.structuredContent;
+    expect(threadsData.threads.map((t) => t.threadId).sort()).toEqual(["thr-alice-1", "thr-bob-1"]);
+    expect(threadsData.threads.find((t) => t.threadId === "thr-alice-1")?.pinnedInOffice).toBe(false);
+    expect(threadsData.threads.find((t) => t.threadId === "thr-bob-1")?.pinnedInOffice).toBe(true);
+
+    const readBobRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 105,
+      method: "tools/call",
+      params: { name: "office_t3_thread_read", arguments: { threadId: "thr-bob-1" } },
+    });
+    const readBob = (
+      readBobRes.json as {
+        result: { structuredContent: { ownerName: string; result: { messages: Array<{ text: string }> } } };
+      }
+    ).result.structuredContent;
+    expect(readBob.ownerName).toBe("Bob");
+    expect(readBob.result.messages[0]?.text).toBe("Hello from Bob");
+
+    const sendBobRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 106,
+      method: "tools/call",
+      params: {
+        name: "office_t3_thread_send",
+        arguments: { threadId: "thr-bob-1", message: "Ping from office MCP" },
+      },
+    });
+    expect(
+      (sendBobRes.json as { result: { structuredContent: { ownerName: string } } }).result
+        .structuredContent.ownerName,
+    ).toBe("Bob");
+    expect(hostBob.receivedCalls.some((c) => c.name === "t3_thread_send" && c.args.message === "Ping from office MCP")).toBe(true);
+
+    const searchRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 107,
+      method: "tools/call",
+      params: { name: "office_t3_tool_search", arguments: { query: "preview", hostId: "Bob" } },
+    });
+    const searchData = (
+      searchRes.json as { result: { structuredContent: { tools: Array<{ name: string }> } } }
+    ).result.structuredContent;
+    expect(searchData.tools.some((t) => t.name === "preview_open")).toBe(true);
+
+    const proxyCallRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 108,
+      method: "tools/call",
+      params: {
+        name: "office_t3_tool_call",
+        arguments: {
+          hostId: "Bob",
+          name: "preview_open",
+          arguments: { url: "https://example.com" },
+        },
+      },
+    });
+    const proxyData = (
+      proxyCallRes.json as {
+        result: { structuredContent: { ownerName: string; result: { tabId: string; url: string } } };
+      }
+    ).result.structuredContent;
+    expect(proxyData.ownerName).toBe("Bob");
+    expect(proxyData.result.tabId).toBe("tab-bob");
+    expect(proxyData.result.url).toBe("https://example.com");
   });
 });

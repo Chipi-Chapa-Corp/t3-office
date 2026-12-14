@@ -9,12 +9,13 @@ import {
   CHAIR_STUN_DURATION_MS,
   ClientMessageSchema,
   DEFAULT_VINYL_TRACK_ID,
-  getVakhterBoothRect,
   THROWABLE_FURNITURE_KINDS,
   VINYL_TRACKS,
   type ClientMessage,
+  type ComposerDraftState,
   type FurnitureKind,
   type OfficeLayout,
+  type OfficeZone,
   type ServerMessage,
   type T3Attachment,
   type T3AttachmentKind,
@@ -22,6 +23,7 @@ import {
   type T3DeviceSession,
   type T3StandSummary,
   type T3ThreadSummary,
+  type VinylTrackId,
 } from "@t3-office/protocol";
 import {
   DeviceControlActionSchema,
@@ -37,8 +39,8 @@ import {
 import { STANDALONE_CONNECTOR_SCRIPT } from "./connectorScript.ts";
 import { HostRegistry } from "./hostRegistry.ts";
 import { HostStore } from "./hostStore.ts";
-import { isPointInOffice } from "./layout.ts";
-import { handleOfficeMcpHttp } from "./mcpServer.ts";
+import { isInDoorwayClearance, isPointInOffice } from "./layout.ts";
+import { handleOfficeMcpHttp, type McpFurnitureInteractionResult } from "./mcpServer.ts";
 import { OfficeState } from "./officeState.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { TunnelHub } from "./tunnelHub.ts";
@@ -125,37 +127,20 @@ function classifyOfficeAttachmentKind(mimeType: string, name: string): T3Attachm
   return "file";
 }
 
-function isInDoorwayClearance(layout: OfficeLayout, x: number, y: number): boolean {
-  for (const room of layout.rooms) {
-    const dr = room.doorRect;
-    if (x < dr.x - 28 || x > dr.x + dr.w + 28) continue;
-    const doorOnBottom = dr.y > room.rect.y + room.rect.h / 2;
-    const minY = doorOnBottom ? dr.y - 56 : dr.y - 64;
-    const maxY = doorOnBottom ? dr.y + dr.h + 64 : dr.y + dr.h + 56;
-    if (y >= minY && y <= maxY) {
-      return true;
-    }
+function channelKeyForZone(zone: OfficeZone | null): string | null {
+  if (!zone) return null;
+  if (zone.kind === "vakhter") return "vakhter";
+  if ((zone.kind === "main_desk" || zone.kind === "cubicle") && zone.hostId && zone.targetThreadId) {
+    return `${zone.hostId}:${zone.targetThreadId}`;
   }
-  const hallCenterX = layout.hallwayRect.x + layout.hallwayRect.w / 2;
-  const hallBottom = layout.hallwayRect.y + layout.hallwayRect.h;
-  if (
-    x >= hallCenterX - 55 &&
-    x <= hallCenterX + 55 &&
-    y >= hallBottom - 48 &&
-    y <= hallBottom + 40
-  ) {
-    return true;
-  }
-  const booth = getVakhterBoothRect(layout.hallwayRect);
-  if (
-    x >= booth.x - 16 &&
-    x <= booth.x + booth.w + 16 &&
-    y >= booth.y - 12 &&
-    y <= booth.y + booth.h + 24
-  ) {
-    return true;
-  }
-  return false;
+  return null;
+}
+
+function combineVoiceDraft(base: string, added: string): string {
+  const b = base.trim();
+  const a = added.trim();
+  if (b.length > 0 && a.length > 0) return `${b} ${a}`;
+  return b || a;
 }
 
 export interface RunningOfficeServer {
@@ -348,6 +333,331 @@ export async function startOfficeServer(
         ws.send(serialized);
       }
     }
+  }
+
+  function broadcastExcept(excludeSocketId: string | null, message: ServerMessage): void {
+    const serialized = JSON.stringify(message);
+    for (const [sid, ws] of clients.entries()) {
+      if (excludeSocketId !== null && sid === excludeSocketId) continue;
+      if (ws.readyState === ws.OPEN) {
+        ws.send(serialized);
+      }
+    }
+  }
+
+  const composerDrafts = new Map<string, ComposerDraftState>();
+  const voiceBaseBySocket = new Map<string, { readonly channelKey: string; readonly baseText: string }>();
+
+  function updateComposerDraft(
+    channelKey: string,
+    draft: Omit<ComposerDraftState, "channelKey" | "updatedAt">,
+    excludeSocketId: string | null,
+  ): void {
+    const isEmpty =
+      draft.text.length === 0 && draft.tentativeVoice.length === 0 && !draft.recording;
+    const state: ComposerDraftState = isEmpty
+      ? {
+          channelKey,
+          authorId: null,
+          authorName: null,
+          text: "",
+          tentativeVoice: "",
+          recording: false,
+          updatedAt: Date.now(),
+        }
+      : {
+          channelKey,
+          authorId: draft.authorId,
+          authorName: draft.authorName,
+          text: draft.text,
+          tentativeVoice: draft.tentativeVoice,
+          recording: draft.recording,
+          updatedAt: Date.now(),
+        };
+    if (isEmpty) {
+      composerDrafts.delete(channelKey);
+    } else {
+      composerDrafts.set(channelKey, state);
+    }
+    broadcastExcept(excludeSocketId, { type: "composer_draft", draft: state });
+  }
+
+  function clearComposerDraft(channelKey: string, excludeSocketId: string | null): void {
+    if (!composerDrafts.has(channelKey)) return;
+    updateComposerDraft(
+      channelKey,
+      { authorId: null, authorName: null, text: "", tentativeVoice: "", recording: false },
+      excludeSocketId,
+    );
+  }
+
+  function unseatAvatarsFromFurniture(furnitureId: string): void {
+    for (const avatar of office.getAvatars()) {
+      if (avatar.sittingOnId !== furnitureId) continue;
+      const updated = office.sitAvatar(avatar.id, null, avatar.x, avatar.y, null, null);
+      if (updated) {
+        broadcast({ type: "avatar_updated", avatar: updated });
+      }
+    }
+  }
+
+  function performFurnitureInteraction(params: {
+    readonly furnitureId: string;
+    readonly actorId: string;
+    readonly actorName: string;
+    readonly lit?: boolean;
+    readonly track?: VinylTrackId | null;
+    readonly targetAvatarId?: string | null;
+  }): McpFurnitureInteractionResult | null {
+    const item = hosts.getFurnitureById(params.furnitureId);
+    if (!item) return null;
+    const { actorId, actorName } = params;
+    const now = Date.now();
+
+    if (item.kind === "jukebox") {
+      const updated =
+        params.track !== undefined
+          ? hosts.setFurnitureTrack(item.id, params.track)
+          : params.lit !== undefined
+            ? hosts.setFurnitureLit(item.id, params.lit)
+            : hosts.toggleFurnitureLit(item.id);
+      if (!updated) return null;
+      const lit = updated.lit ?? true;
+      const activeTrack = updated.track ?? DEFAULT_VINYL_TRACK_ID;
+      const trackMeta = VINYL_TRACKS.find((t) => t.id === activeTrack);
+      const label = lit ? `♫ ${trackMeta?.title ?? "Vinyl"}` : "Vinyl paused";
+      const outcome = lit ? "toggle_on" : "toggle_off";
+      broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+      broadcast({
+        type: "furniture_interaction",
+        furnitureId: item.id,
+        kind: item.kind,
+        actorId,
+        actorName,
+        outcome,
+        label,
+        lit,
+        track: lit ? activeTrack : null,
+        timestamp: now,
+      });
+      activityTracker.recordActivity({
+        kind: "jukebox",
+        actorName,
+        summary: lit
+          ? `${actorName} played vinyl: ${trackMeta?.title ?? activeTrack}`
+          : `${actorName} paused the vinyl player`,
+        furnitureId: item.id,
+        timestamp: now,
+      });
+      return { item: updated, outcome, label, lit, track: lit ? activeTrack : null };
+    }
+
+    if (
+      item.kind === "floor_lamp" ||
+      item.kind === "table_lamp" ||
+      item.kind === "neon_sign" ||
+      item.kind === "fireplace"
+    ) {
+      const toggled =
+        params.lit !== undefined
+          ? hosts.setFurnitureLit(item.id, params.lit)
+          : hosts.toggleFurnitureLit(item.id);
+      if (!toggled) return null;
+      const lit = toggled.lit ?? true;
+      const label =
+        item.kind === "fireplace"
+          ? lit
+            ? "Fireplace lit"
+            : "Embers out"
+          : lit
+            ? "Light ON"
+            : "Light OFF";
+      const outcome = lit ? "toggle_on" : "toggle_off";
+      broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+      broadcast({
+        type: "furniture_interaction",
+        furnitureId: item.id,
+        kind: item.kind,
+        actorId,
+        actorName,
+        outcome,
+        label,
+        lit,
+        timestamp: now,
+      });
+      activityTracker.recordActivity({
+        kind: item.kind,
+        actorName,
+        summary: `${actorName}: ${label}`,
+        furnitureId: item.id,
+        timestamp: now,
+      });
+      return { item: toggled, outcome, label, lit };
+    }
+
+    if (item.kind === "slot_machine") {
+      const symbols = ["🍒", "🍋", "🔔", "💎", "7️⃣", "⚡"];
+      const roll = Math.random();
+      let reels: string[];
+      let outcome: "jackpot" | "win" | "lose";
+      let label: string;
+      if (roll < 0.14) {
+        const sym = symbols[Math.floor(Math.random() * symbols.length)]!;
+        reels = [sym, sym, sym];
+        outcome = "jackpot";
+        label = `JACKPOT ${sym}${sym}${sym}`;
+      } else if (roll < 0.44) {
+        const sym = symbols[Math.floor(Math.random() * symbols.length)]!;
+        const other =
+          symbols[(symbols.indexOf(sym) + 1 + Math.floor(Math.random() * 4)) % symbols.length]!;
+        reels = [sym, sym, other];
+        outcome = "win";
+        label = `Nice win ${sym}${sym}${other}`;
+      } else {
+        const a = symbols[Math.floor(Math.random() * symbols.length)]!;
+        const b = symbols[(symbols.indexOf(a) + 1 + Math.floor(Math.random() * 2)) % symbols.length]!;
+        const c = symbols[(symbols.indexOf(b) + 1 + Math.floor(Math.random() * 2)) % symbols.length]!;
+        reels = [a, b, c];
+        outcome = "lose";
+        label = `${a} ${b} ${c}`;
+      }
+      broadcast({
+        type: "furniture_interaction",
+        furnitureId: item.id,
+        kind: item.kind,
+        actorId,
+        actorName,
+        reels,
+        outcome,
+        label,
+        timestamp: now,
+      });
+      activityTracker.recordSlotSpin(item, actorName, reels, outcome, label, now);
+      return { item, outcome, label, reels };
+    }
+
+    if (item.kind === "vending_machine" || item.kind === "espresso_bar") {
+      const drinks =
+        item.kind === "vending_machine"
+          ? [
+              { name: "Yuzu Soda", color: "#facc15" },
+              { name: "Iced Matcha", color: "#34d399" },
+              { name: "Berry Fizz", color: "#f472b6" },
+              { name: "Sparkling Mate", color: "#38bdf8" },
+            ]
+          : [
+              { name: "Double Espresso", color: "#78350f" },
+              { name: "Oat Cortado", color: "#b45309" },
+              { name: "Flat White", color: "#d6b892" },
+            ];
+      const pick = drinks[Math.floor(Math.random() * drinks.length)]!;
+      const drinkRecipientId = params.targetAvatarId ?? (office.getAvatar(actorId) ? actorId : null);
+      let targetPersonName: string | null = null;
+      if (drinkRecipientId) {
+        const updatedAvatar = office.giveDrink(drinkRecipientId, {
+          kind: item.kind === "vending_machine" ? "soda" : "coffee",
+          name: pick.name,
+          color: pick.color,
+          sipsLeft: 100,
+        });
+        if (updatedAvatar) {
+          targetPersonName = updatedAvatar.name;
+          broadcast({ type: "avatar_updated", avatar: updatedAvatar });
+        }
+      }
+      const label = targetPersonName
+        ? `${pick.name} · Press F to sip`
+        : `${pick.name} brewed`;
+      broadcast({
+        type: "furniture_interaction",
+        furnitureId: item.id,
+        kind: item.kind,
+        actorId: drinkRecipientId ?? actorId,
+        actorName: targetPersonName ?? actorName,
+        outcome: "effect",
+        label,
+        timestamp: now,
+      });
+      activityTracker.recordActivity({
+        kind: item.kind,
+        actorName,
+        summary:
+          targetPersonName && targetPersonName !== actorName
+            ? `${actorName} served ${pick.name} to ${targetPersonName}`
+            : `${actorName} grabbed ${pick.name}`,
+        furnitureId: item.id,
+        timestamp: now,
+      });
+      return { item, outcome: "effect", label, targetPerson: targetPersonName };
+    }
+
+    if (item.kind === "chess_table") {
+      const script = [
+        "1. e4",
+        "1... e5",
+        "2. Nf3",
+        "2... Nc6",
+        "3. Bb5",
+        "3... a6",
+        "4. Ba4",
+        "4... Nf6",
+        "5. O-O",
+        "5... Be7",
+        "6. Re1",
+        "6... b5",
+        "7. Bb3",
+        "7... O-O",
+        "8. c3",
+        "8... d5!",
+      ];
+      const idx = chessMoveById.get(item.id) ?? 0;
+      chessMoveById.set(item.id, (idx + 1) % script.length);
+      const side = idx % 2 === 0 ? "White" : "Black";
+      const label = `${side} (${actorName}): ${script[idx]!}`;
+      broadcast({
+        type: "furniture_interaction",
+        furnitureId: item.id,
+        kind: item.kind,
+        actorId,
+        actorName,
+        outcome: "effect",
+        label,
+        timestamp: now,
+      });
+      return { item, outcome: "effect", label };
+    }
+
+    const labelByKind: Partial<Record<typeof item.kind, string[]>> = {
+      coffee_table: ["Rustled blueprints", "Shuffled sticky notes", "Clinked espresso cup"],
+      meeting_table: ["Reviewed sprint notes", "Shuffled deck", "Clinked mugs"],
+      bookshelf: ["Flipped design manual", "Pulled architecture book", "Checked reference"],
+      plant: ["Rustled leaves", "Watered ficus"],
+      arcade: ["Arcade ready!", "Insert coin!", "Beat the record!"],
+      whiteboard: ["Sketched architecture", "Updated roadmap", "Drew state graph"],
+      ping_pong: ["Rally started!", "Topspin serve!", "Match point!"],
+      aquarium: ["Fed reef fish", "Bubbles & coral glow", "Fish swarm!"],
+      synth_station: ["Fmaj9 Arp", "Analog Pad", "Lofi Chord", "Poly Drift"],
+    };
+    const pool = labelByKind[item.kind] ?? ["Interacted"];
+    const label = pool[Math.floor(Math.random() * pool.length)]!;
+    broadcast({
+      type: "furniture_interaction",
+      furnitureId: item.id,
+      kind: item.kind,
+      actorId,
+      actorName,
+      outcome: "effect",
+      label,
+      timestamp: now,
+    });
+    activityTracker.recordActivity({
+      kind: item.kind,
+      actorName,
+      summary: `${actorName} (${item.kind}): ${label}`,
+      furnitureId: item.id,
+      timestamp: now,
+    });
+    return { item, outcome: "effect", label };
   }
 
   function proxyAssetUrl(hostId: string, threadId: string, rawUrl: string | null): string | null {
@@ -863,8 +1173,59 @@ export async function startOfficeServer(
         getFurniture: () => hosts.getFurniture(),
         getHosts: () => hosts.getHostSummaries(),
         getThreads: () => enrichThreadSummaries(hosts.getVisibleThreads()),
+        getAllThreads: () => enrichThreadSummaries(hosts.getAllThreads()),
+        getAdapter: (hostId) => hosts.getAdapter(hostId),
+        refreshHost: (hostId) => hosts.refreshHost(hostId),
         getVakhterStatus: () => vakhterSession.getStatus(),
         getHighScores: () => highScoreById,
+        placeFurniture: ({ kind, x, y, rotation, actorName }) => {
+          const placed = hosts.placeFurniture(kind, x, y, rotation, office.getLayout());
+          broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+          activityTracker.recordActivity({
+            kind: "furniture_place",
+            actorName,
+            summary: `${actorName} placed ${kind}`,
+            furnitureId: placed.id,
+          });
+          return placed;
+        },
+        moveFurniture: ({ id, x, y, rotation, actorName }) => {
+          const moved = hosts.moveFurniture(id, x, y, rotation, office.getLayout());
+          if (!moved) return null;
+          unseatAvatarsFromFurniture(id);
+          broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+          activityTracker.recordActivity({
+            kind: "furniture_move",
+            actorName,
+            summary: `${actorName} moved ${moved.kind}`,
+            furnitureId: moved.id,
+          });
+          return moved;
+        },
+        removeFurniture: ({ id, actorName }) => {
+          const existing = hosts.getFurnitureById(id);
+          if (!existing) return null;
+          if (!hosts.removeFurniture(id)) return null;
+          unseatAvatarsFromFurniture(id);
+          activityTracker.removeFurniture(id);
+          broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+          activityTracker.recordActivity({
+            kind: "furniture_remove",
+            actorName,
+            summary: `${actorName} removed ${existing.kind}`,
+            furnitureId: existing.id,
+          });
+          return existing;
+        },
+        interactFurniture: ({ furnitureId, lit, track, targetAvatarId, actorName }) =>
+          performFurnitureInteraction({
+            furnitureId,
+            actorId: "mcp",
+            actorName,
+            lit,
+            track,
+            targetAvatarId,
+          }),
         tracker: activityTracker,
         bearerToken: options.mcpToken,
       });
@@ -1366,6 +1727,7 @@ export async function startOfficeServer(
 
     ws.on("close", () => {
       stopDiscordDictation(socketId);
+      voiceBaseBySocket.delete(socketId);
       voiceRouter.abortSession(socketId);
       clients.delete(socketId);
       socketAlive.delete(socketId);
@@ -1376,6 +1738,21 @@ export async function startOfficeServer(
         set?.delete(socketId);
         if (!set || set.size === 0) {
           socketsByAvatarId.delete(leavingId);
+          for (const [channelKey, draft] of composerDrafts.entries()) {
+            if (draft.authorId === leavingId && draft.recording) {
+              updateComposerDraft(
+                channelKey,
+                {
+                  authorId: draft.authorId,
+                  authorName: draft.authorName,
+                  text: draft.text,
+                  tentativeVoice: "",
+                  recording: false,
+                },
+                null,
+              );
+            }
+          }
           const leavingAvatar = office.getAvatar(leavingId);
           const leavingName = leavingAvatar?.name ?? "";
           if (leavingAvatar?.carriedFurnitureKind) {
@@ -1461,6 +1838,7 @@ export async function startOfficeServer(
         availableThreads: enrichThreadSummaries(hosts.getAllThreads()),
         furniture: hosts.getFurniture(),
         vakhter: vakhterSession.getStatus(),
+        composerDrafts: Array.from(composerDrafts.values()),
       });
       broadcast({ type: "avatar_updated", avatar });
       activityTracker.recordActivity({
@@ -1536,6 +1914,36 @@ export async function startOfficeServer(
       const room = resolveRoomForThread(hostId, threadId);
       return room !== null && hosts.isRoomUnlocked(hostId, room.threadId);
     };
+
+    const canWriteChannelKey = (channelKey: string): boolean => {
+      if (channelKey === "vakhter") return true;
+      const sep = channelKey.indexOf(":");
+      if (sep <= 0) return false;
+      return canWriteThread(channelKey.slice(0, sep), channelKey.slice(sep + 1));
+    };
+
+    if (msg.type === "composer_draft") {
+      if (!canWriteChannelKey(msg.channelKey)) {
+        return;
+      }
+      const actor = office.getAvatar(avatarId);
+      const recording = msg.recording ?? false;
+      updateComposerDraft(
+        msg.channelKey,
+        {
+          authorId: avatarId,
+          authorName: actor?.name ?? null,
+          text: msg.text,
+          tentativeVoice: msg.tentativeVoice ?? "",
+          recording,
+        },
+        socketId,
+      );
+      if (recording) {
+        voiceBaseBySocket.set(socketId, { channelKey: msg.channelKey, baseText: msg.text });
+      }
+      return;
+    }
 
     const canModifyFurnitureAt = (x: number, y: number): boolean => {
       for (const room of office.getLayout().rooms) {
@@ -1832,6 +2240,18 @@ export async function startOfficeServer(
         null;
       const personalHostId = avatar?.personalT3HostId ?? ownedHostId;
       const zoneHostId = msg.hostId ?? zone?.hostId ?? null;
+      const voiceChannelKey = channelKeyForZone(zone);
+      const existingVoiceBase = voiceBaseBySocket.get(socketId);
+      const initialVoiceBase =
+        voiceChannelKey !== null
+          ? existingVoiceBase?.channelKey === voiceChannelKey
+            ? existingVoiceBase.baseText
+            : (composerDrafts.get(voiceChannelKey)?.text ?? "")
+          : "";
+      if (voiceChannelKey !== null) {
+        voiceBaseBySocket.set(socketId, { channelKey: voiceChannelKey, baseText: initialVoiceBase });
+      }
+      const speakerName = avatar?.name ?? null;
       const startPromise = voiceRouter.startSession({
         speakerId: socketId,
         personalHostId,
@@ -1843,10 +2263,83 @@ export async function startOfficeServer(
               stopDiscordDictation(socketId);
             }
             sendTo(ws, { type: "voice_transcript", ...payload });
+            if (voiceChannelKey !== null) {
+              const baseText = voiceBaseBySocket.get(socketId)?.baseText ?? initialVoiceBase;
+              if (payload.error) {
+                voiceBaseBySocket.delete(socketId);
+                updateComposerDraft(
+                  voiceChannelKey,
+                  {
+                    authorId: avatarId,
+                    authorName: speakerName,
+                    text: baseText,
+                    tentativeVoice: "",
+                    recording: false,
+                  },
+                  socketId,
+                );
+              } else if (payload.final) {
+                voiceBaseBySocket.delete(socketId);
+                const finalText = combineVoiceDraft(baseText, payload.committed);
+                updateComposerDraft(
+                  voiceChannelKey,
+                  {
+                    authorId: avatarId,
+                    authorName: speakerName,
+                    text: finalText,
+                    tentativeVoice: "",
+                    recording: false,
+                  },
+                  socketId,
+                );
+              } else {
+                const combined = combineVoiceDraft(baseText, payload.committed);
+                updateComposerDraft(
+                  voiceChannelKey,
+                  {
+                    authorId: avatarId,
+                    authorName: speakerName,
+                    text: combined,
+                    tentativeVoice: payload.tentative,
+                    recording: true,
+                  },
+                  socketId,
+                );
+              }
+            }
           },
           onStateChanged: (active, targetHostId, targetZoneId) => {
             if (!active) {
               stopDiscordDictation(socketId);
+            }
+            if (voiceChannelKey !== null) {
+              const currentDraft = composerDrafts.get(voiceChannelKey);
+              if (active) {
+                const baseText = voiceBaseBySocket.get(socketId)?.baseText ?? initialVoiceBase;
+                updateComposerDraft(
+                  voiceChannelKey,
+                  {
+                    authorId: avatarId,
+                    authorName: speakerName,
+                    text: baseText,
+                    tentativeVoice: currentDraft?.tentativeVoice ?? "",
+                    recording: true,
+                  },
+                  socketId,
+                );
+              } else if (currentDraft && currentDraft.authorId === avatarId && currentDraft.recording) {
+                updateComposerDraft(
+                  voiceChannelKey,
+                  {
+                    authorId: avatarId,
+                    authorName: speakerName,
+                    text: currentDraft.text,
+                    tentativeVoice: "",
+                    recording: false,
+                  },
+                  socketId,
+                );
+              }
             }
             const updated = office.setHoldingPtt(avatarId, active);
             if (updated) {
@@ -1933,6 +2426,7 @@ export async function startOfficeServer(
       const senderName = avatar?.name ?? "User";
       try {
         const { hostId, threadId } = await vakhterSession.sendTextCommand(senderName, msg.text);
+        clearComposerDraft("vakhter", socketId);
         const adapter = hosts.getAdapter(hostId);
         if (adapter) {
           const snapshot = await adapter.readThread(threadId).catch(() => null);
@@ -1999,6 +2493,10 @@ export async function startOfficeServer(
         : msg.text;
       try {
         await adapter.sendMessage(deliverThreadId, attributed, msg.mode, msg.attachments);
+        clearComposerDraft(`${msg.hostId}:${msg.threadId}`, socketId);
+        if (deliverThreadId !== msg.threadId) {
+          clearComposerDraft(`${msg.hostId}:${deliverThreadId}`, socketId);
+        }
         if (msg.attachments && msg.attachments.length > 0) {
           const savedAttachments: T3Attachment[] = msg.attachments.map((att) => {
             const bytes = new Uint8Array(Buffer.from(att.base64, "base64"));
@@ -2483,6 +2981,7 @@ export async function startOfficeServer(
         return;
       }
       if (hosts.removeFurniture(msg.id)) {
+        unseatAvatarsFromFurniture(msg.id);
         activityTracker.removeFurniture(msg.id);
         broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
       }
@@ -2501,229 +3000,11 @@ export async function startOfficeServer(
       }
       const actor = office.getAvatar(avatarId);
       const actorName = actor?.name ?? "Guest";
-      const now = Date.now();
-
-      if (item.kind === "jukebox") {
-        const updated =
-          msg.track !== undefined
-            ? hosts.setFurnitureTrack(item.id, msg.track)
-            : hosts.toggleFurnitureLit(item.id);
-        if (!updated) return;
-        const lit = updated.lit ?? true;
-        const activeTrack = updated.track ?? DEFAULT_VINYL_TRACK_ID;
-        const trackMeta = VINYL_TRACKS.find((t) => t.id === activeTrack);
-        broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
-        broadcast({
-          type: "furniture_interaction",
-          furnitureId: item.id,
-          kind: item.kind,
-          actorId: avatarId,
-          actorName,
-          outcome: lit ? "toggle_on" : "toggle_off",
-          label: lit ? `♫ ${trackMeta?.title ?? "Vinyl"}` : "Vinyl paused",
-          lit,
-          track: lit ? activeTrack : null,
-          timestamp: now,
-        });
-        activityTracker.recordActivity({
-          kind: "jukebox",
-          actorName,
-          summary: lit
-            ? `${actorName} played vinyl: ${trackMeta?.title ?? activeTrack}`
-            : `${actorName} paused the vinyl player`,
-          furnitureId: item.id,
-          timestamp: now,
-        });
-        return;
-      }
-
-      if (
-        item.kind === "floor_lamp" ||
-        item.kind === "table_lamp" ||
-        item.kind === "neon_sign" ||
-        item.kind === "fireplace"
-      ) {
-        const toggled = hosts.toggleFurnitureLit(item.id);
-        if (!toggled) return;
-        const lit = toggled.lit ?? true;
-        const label =
-          item.kind === "fireplace"
-            ? lit
-              ? "Fireplace lit"
-              : "Embers out"
-            : lit
-              ? "Light ON"
-              : "Light OFF";
-        broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
-        broadcast({
-          type: "furniture_interaction",
-          furnitureId: item.id,
-          kind: item.kind,
-          actorId: avatarId,
-          actorName,
-          outcome: lit ? "toggle_on" : "toggle_off",
-          label,
-          lit,
-          timestamp: now,
-        });
-        activityTracker.recordActivity({
-          kind: item.kind,
-          actorName,
-          summary: `${actorName}: ${label}`,
-          furnitureId: item.id,
-          timestamp: now,
-        });
-        return;
-      }
-
-      if (item.kind === "slot_machine") {
-        const symbols = ["🍒", "🍋", "🔔", "💎", "7️⃣", "⚡"];
-        const roll = Math.random();
-        let reels: string[];
-        let outcome: "jackpot" | "win" | "lose";
-        let label: string;
-        if (roll < 0.14) {
-          const sym = symbols[Math.floor(Math.random() * symbols.length)]!;
-          reels = [sym, sym, sym];
-          outcome = "jackpot";
-          label = `JACKPOT ${sym}${sym}${sym}`;
-        } else if (roll < 0.44) {
-          const sym = symbols[Math.floor(Math.random() * symbols.length)]!;
-          const other = symbols[(symbols.indexOf(sym) + 1 + Math.floor(Math.random() * 4)) % symbols.length]!;
-          reels = [sym, sym, other];
-          outcome = "win";
-          label = `Nice win ${sym}${sym}${other}`;
-        } else {
-          const a = symbols[Math.floor(Math.random() * symbols.length)]!;
-          const b = symbols[(symbols.indexOf(a) + 1 + Math.floor(Math.random() * 2)) % symbols.length]!;
-          const c = symbols[(symbols.indexOf(b) + 1 + Math.floor(Math.random() * 2)) % symbols.length]!;
-          reels = [a, b, c];
-          outcome = "lose";
-          label = `${a} ${b} ${c}`;
-        }
-        broadcast({
-          type: "furniture_interaction",
-          furnitureId: item.id,
-          kind: item.kind,
-          actorId: avatarId,
-          actorName,
-          reels,
-          outcome,
-          label,
-          timestamp: now,
-        });
-        activityTracker.recordSlotSpin(item, actorName, reels, outcome, label, now);
-        return;
-      }
-
-      if (item.kind === "vending_machine" || item.kind === "espresso_bar") {
-        const drinks =
-          item.kind === "vending_machine"
-            ? [
-                { name: "Yuzu Soda", color: "#facc15" },
-                { name: "Iced Matcha", color: "#34d399" },
-                { name: "Berry Fizz", color: "#f472b6" },
-                { name: "Sparkling Mate", color: "#38bdf8" },
-              ]
-            : [
-                { name: "Double Espresso", color: "#78350f" },
-                { name: "Oat Cortado", color: "#b45309" },
-                { name: "Flat White", color: "#d6b892" },
-              ];
-        const pick = drinks[Math.floor(Math.random() * drinks.length)]!;
-        const updatedAvatar = office.giveDrink(avatarId, {
-          kind: item.kind === "vending_machine" ? "soda" : "coffee",
-          name: pick.name,
-          color: pick.color,
-          sipsLeft: 100,
-        });
-        if (updatedAvatar) {
-          broadcast({ type: "avatar_updated", avatar: updatedAvatar });
-        }
-        broadcast({
-          type: "furniture_interaction",
-          furnitureId: item.id,
-          kind: item.kind,
-          actorId: avatarId,
-          actorName,
-          outcome: "effect",
-          label: `${pick.name} · Press F to sip`,
-          timestamp: now,
-        });
-        activityTracker.recordActivity({
-          kind: item.kind,
-          actorName,
-          summary: `${actorName} grabbed ${pick.name}`,
-          furnitureId: item.id,
-          timestamp: now,
-        });
-        return;
-      }
-
-      if (item.kind === "chess_table") {
-        const script = [
-          "1. e4",
-          "1... e5",
-          "2. Nf3",
-          "2... Nc6",
-          "3. Bb5",
-          "3... a6",
-          "4. Ba4",
-          "4... Nf6",
-          "5. O-O",
-          "5... Be7",
-          "6. Re1",
-          "6... b5",
-          "7. Bb3",
-          "7... O-O",
-          "8. c3",
-          "8... d5!",
-        ];
-        const idx = chessMoveById.get(item.id) ?? 0;
-        chessMoveById.set(item.id, (idx + 1) % script.length);
-        const side = idx % 2 === 0 ? "White" : "Black";
-        broadcast({
-          type: "furniture_interaction",
-          furnitureId: item.id,
-          kind: item.kind,
-          actorId: avatarId,
-          actorName,
-          outcome: "effect",
-          label: `${side} (${actorName}): ${script[idx]!}`,
-          timestamp: now,
-        });
-        return;
-      }
-
-      const labelByKind: Partial<Record<typeof item.kind, string[]>> = {
-        coffee_table: ["Rustled blueprints", "Shuffled sticky notes", "Clinked espresso cup"],
-        meeting_table: ["Reviewed sprint notes", "Shuffled deck", "Clinked mugs"],
-        bookshelf: ["Flipped design manual", "Pulled architecture book", "Checked reference"],
-        plant: ["Rustled leaves", "Watered ficus"],
-        arcade: ["Arcade ready!", "Insert coin!", "Beat the record!"],
-        whiteboard: ["Sketched architecture", "Updated roadmap", "Drew state graph"],
-        ping_pong: ["Rally started!", "Topspin serve!", "Match point!"],
-        aquarium: ["Fed reef fish", "Bubbles & coral glow", "Fish swarm!"],
-        synth_station: ["Fmaj9 Arp", "Analog Pad", "Lofi Chord", "Poly Drift"],
-      };
-      const pool = labelByKind[item.kind] ?? ["Interacted"];
-      const label = pool[Math.floor(Math.random() * pool.length)]!;
-      broadcast({
-        type: "furniture_interaction",
+      performFurnitureInteraction({
         furnitureId: item.id,
-        kind: item.kind,
         actorId: avatarId,
         actorName,
-        outcome: "effect",
-        label,
-        timestamp: now,
-      });
-      activityTracker.recordActivity({
-        kind: item.kind,
-        actorName,
-        summary: `${actorName} (${item.kind}): ${label}`,
-        furnitureId: item.id,
-        timestamp: now,
+        track: msg.track,
       });
       return;
     }

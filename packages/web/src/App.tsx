@@ -28,6 +28,7 @@ import {
   DEFAULT_VINYL_TRACK_ID,
   VINYL_TRACKS,
   type AgentStandKind,
+  type ComposerDraftState,
   type Facing,
   type FurnitureKind,
   type OfficeLayout,
@@ -293,6 +294,14 @@ export function App() {
   const [loadingThreadKey, setLoadingThreadKey] = useState<string | null>(null);
 
   const [draft, setDraft] = useState("");
+  const [sharedDraftsByKey, setSharedDraftsByKey] = useState<Record<string, ComposerDraftState>>({});
+  const sharedDraftsRef = useRef<Record<string, ComposerDraftState>>({});
+  sharedDraftsRef.current = sharedDraftsByKey;
+  const activeChannelKeyRef = useRef<string | null>(null);
+  const draftStorageKeyRef = useRef<string>("");
+  const canWriteActiveZoneRef = useRef<boolean>(false);
+  const draftSyncTimerRef = useRef<number | null>(null);
+  const pendingDraftSyncRef = useRef<{ channelKey: string; text: string } | null>(null);
   const [attachmentsByKey, setAttachmentsByKey] = useState<
     Record<string, UploadAttachmentInput[]>
   >({});
@@ -639,6 +648,14 @@ export function App() {
           if (msg.vakhter) {
             setVakhter(msg.vakhter);
           }
+          if (msg.composerDrafts) {
+            const initialDrafts: Record<string, ComposerDraftState> = {};
+            for (const entry of msg.composerDrafts) {
+              initialDrafts[entry.channelKey] = entry;
+            }
+            sharedDraftsRef.current = initialDrafts;
+            setSharedDraftsByKey(initialDrafts);
+          }
           setJoined(true);
           return;
         }
@@ -824,6 +841,36 @@ export function App() {
           setLoadingThreadKey((curr) => (curr === key ? null : curr));
           return;
         }
+        if (msg.type === "composer_draft") {
+          const incoming = msg.draft;
+          const isEmpty =
+            incoming.text.length === 0 &&
+            incoming.tentativeVoice.length === 0 &&
+            !incoming.recording;
+          setSharedDraftsByKey((prev) => {
+            if (isEmpty) {
+              if (!(incoming.channelKey in prev)) return prev;
+              const next = { ...prev };
+              delete next[incoming.channelKey];
+              sharedDraftsRef.current = next;
+              return next;
+            }
+            const next = { ...prev, [incoming.channelKey]: incoming };
+            sharedDraftsRef.current = next;
+            return next;
+          });
+          if (incoming.channelKey === activeChannelKeyRef.current && !recordingRef.current) {
+            setDraft(incoming.text);
+            if (canWriteActiveZoneRef.current && draftStorageKeyRef.current) {
+              if (incoming.text.length > 0) {
+                localStorage.setItem(draftStorageKeyRef.current, incoming.text);
+              } else {
+                localStorage.removeItem(draftStorageKeyRef.current);
+              }
+            }
+          }
+          return;
+        }
         if (msg.type === "voice_transcript") {
           if (ignoreVoiceTranscriptsRef.current) {
             if (msg.final || msg.error) {
@@ -862,6 +909,13 @@ export function App() {
               }
             } else {
               setDraft(finalText);
+              if (canWriteActiveZoneRef.current && draftStorageKeyRef.current) {
+                if (finalText.length > 0) {
+                  localStorage.setItem(draftStorageKeyRef.current, finalText);
+                } else {
+                  localStorage.removeItem(draftStorageKeyRef.current);
+                }
+              }
             }
           } else {
             const base = voiceBaseDraftRef.current.trim();
@@ -962,12 +1016,66 @@ export function App() {
       ? `${activeZone.hostId}:${activeZone.targetThreadId}`
       : null;
 
+  const activeChannelKey = isInVakhterZone ? "vakhter" : activeThreadKey;
   const draftStorageKey = `${STORAGE_DRAFT_PREFIX}${activeThreadKey ?? (isInVakhterZone ? "vakhter" : "hallway")}`;
 
+  activeChannelKeyRef.current = activeChannelKey;
+  draftStorageKeyRef.current = draftStorageKey;
+
+  const flushPendingDraftSync = useCallback(() => {
+    if (draftSyncTimerRef.current !== null) {
+      window.clearTimeout(draftSyncTimerRef.current);
+      draftSyncTimerRef.current = null;
+    }
+    const pending = pendingDraftSyncRef.current;
+    if (!pending) return;
+    pendingDraftSyncRef.current = null;
+    clientRef.current?.send({
+      type: "composer_draft",
+      channelKey: pending.channelKey,
+      text: pending.text,
+      tentativeVoice: "",
+      recording: false,
+    });
+  }, []);
+
+  const syncDraftToServer = useCallback(
+    (channelKey: string, text: string, immediate = false) => {
+      pendingDraftSyncRef.current = { channelKey, text };
+      if (immediate || text.length === 0) {
+        flushPendingDraftSync();
+        return;
+      }
+      if (draftSyncTimerRef.current !== null) return;
+      draftSyncTimerRef.current = window.setTimeout(() => {
+        flushPendingDraftSync();
+      }, 45);
+    },
+    [flushPendingDraftSync],
+  );
+
   useEffect(() => {
+    return () => {
+      if (draftSyncTimerRef.current !== null) {
+        window.clearTimeout(draftSyncTimerRef.current);
+        draftSyncTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    flushPendingDraftSync();
+    const remote = activeChannelKey ? sharedDraftsRef.current[activeChannelKey] : undefined;
+    if (remote && (remote.text.length > 0 || remote.recording)) {
+      setDraft(remote.text);
+      return;
+    }
     const saved = localStorage.getItem(draftStorageKey) ?? "";
     setDraft(saved);
-  }, [draftStorageKey]);
+    if (saved.length > 0 && activeChannelKey && canWriteActiveZoneRef.current) {
+      syncDraftToServer(activeChannelKey, saved, true);
+    }
+  }, [draftStorageKey, activeChannelKey, flushPendingDraftSync, syncDraftToServer]);
 
   const handleChangeDraft = useCallback(
     (next: string) => {
@@ -977,8 +1085,12 @@ export function App() {
       } else {
         localStorage.removeItem(draftStorageKey);
       }
+      const ch = activeChannelKeyRef.current;
+      if (ch && canWriteActiveZoneRef.current) {
+        syncDraftToServer(ch, next);
+      }
     },
-    [draftStorageKey],
+    [draftStorageKey, syncDraftToServer],
   );
 
   const activeDraftAttachments = attachmentsByKey[draftStorageKey] ?? EMPTY_ATTACHMENTS;
@@ -1497,6 +1609,21 @@ export function App() {
     voiceBaseDraftRef.current = draftRef.current;
     setTentativeVoice("");
 
+    if (activeChannelKeyRef.current && canWriteActiveZoneRef.current) {
+      if (draftSyncTimerRef.current !== null) {
+        window.clearTimeout(draftSyncTimerRef.current);
+        draftSyncTimerRef.current = null;
+      }
+      pendingDraftSyncRef.current = null;
+      clientRef.current?.send({
+        type: "composer_draft",
+        channelKey: activeChannelKeyRef.current,
+        text: draftRef.current,
+        tentativeVoice: "",
+        recording: true,
+      });
+    }
+
     const useDiscordVoice = isDiscordActivity() || identity?.voiceSource === "discord";
     clientRef.current?.send({
       type: "voice_start",
@@ -1695,6 +1822,33 @@ export function App() {
   const canWriteActiveZone = isInVakhterZone
     ? hosts.some((h) => h.enabled && h.connected)
     : !isInAgentZone || (!activeRoomOffline && (isActiveRoomOwner || activeRoomUnlocked));
+  canWriteActiveZoneRef.current = canWriteActiveZone;
+
+  const activeSharedDraft = activeChannelKey ? (sharedDraftsByKey[activeChannelKey] ?? null) : null;
+  const activeComposerDisabled = isInVakhterZone
+    ? !canWriteActiveZone
+    : !activeZone?.hostId || !activeZone.targetThreadId || !canWriteActiveZone;
+  const activeComposerLockedReason = !canWriteActiveZone
+    ? activeRoomOffline
+      ? `${activeRoom?.ownerName || "Owner"}'s T3 is turned off`
+      : isInVakhterZone
+        ? "No connected T3 host available"
+        : `Locked by ${activeRoom?.ownerName || "owner"} — view only`
+    : null;
+  const remoteIsRecordingActive = Boolean(activeSharedDraft?.recording && !recording);
+  const displayedAgentDraft = activeComposerDisabled
+    ? (activeSharedDraft?.text ?? "")
+    : remoteIsRecordingActive
+      ? (activeSharedDraft?.text ?? draft)
+      : draft;
+  const displayedAgentTentativeVoice = activeComposerDisabled
+    ? (activeSharedDraft?.tentativeVoice ?? "")
+    : recording
+      ? tentativeVoice
+      : (activeSharedDraft?.tentativeVoice ?? "");
+  const displayedAgentRecording = activeComposerDisabled
+    ? Boolean(activeSharedDraft?.recording)
+    : recording || Boolean(activeSharedDraft?.recording);
 
   const filteredAvailable = useMemo(() => {
     const ownOnly = availableThreads.filter((t) => ownedHostIds.has(t.hostId));
@@ -1832,6 +1986,22 @@ export function App() {
     }
     return map;
   }, [avatarColorMap, identity, nameInput]);
+
+  const activeComposerLiveAuthor =
+    activeSharedDraft &&
+    activeSharedDraft.authorName &&
+    (activeSharedDraft.text.length > 0 ||
+      activeSharedDraft.tentativeVoice.length > 0 ||
+      activeSharedDraft.recording) &&
+    (activeComposerDisabled || activeSharedDraft.authorId !== selfId)
+      ? {
+          name: activeSharedDraft.authorName,
+          color:
+            userColorByName.get(activeSharedDraft.authorName.toLowerCase()) ??
+            colorForUser(activeSharedDraft.authorName),
+          recording: activeSharedDraft.recording,
+        }
+      : null;
 
   const handleSelectStand = useCallback(
     (hit: AgentStandHitData) => {
@@ -2446,15 +2616,13 @@ export function App() {
             >
               {activeZone.writable && !activeZone.targetThreadId?.startsWith("thread:subagent:") ? (
                 <ComposerBar
-                  draft={draft}
-                  attachments={activeDraftAttachments}
-                  tentativeVoice={tentativeVoice}
-                  recording={recording}
-                  disabled={
-                    isInVakhterZone
-                      ? !canWriteActiveZone
-                      : !activeZone.hostId || !activeZone.targetThreadId || !canWriteActiveZone
-                  }
+                  draft={displayedAgentDraft}
+                  attachments={activeComposerDisabled ? EMPTY_ATTACHMENTS : activeDraftAttachments}
+                  tentativeVoice={displayedAgentTentativeVoice}
+                  recording={displayedAgentRecording}
+                  disabled={activeComposerDisabled}
+                  lockedReason={activeComposerLockedReason}
+                  liveAuthor={activeComposerLiveAuthor}
                   headerSlot={
                     !isInVakhterZone &&
                     activeZoneHost &&
@@ -2465,9 +2633,7 @@ export function App() {
                         runtimeMode={activeThreadRuntimeMode}
                         interactionMode={activeThreadInteractionMode}
                         canEditModes={false}
-                        disabled={
-                          !activeZone.hostId || !activeZone.targetThreadId || !canWriteActiveZone
-                        }
+                        disabled={activeComposerDisabled}
                         onChangeSelection={handleConfigureActiveThread}
                       />
                     ) : undefined

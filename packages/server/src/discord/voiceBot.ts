@@ -37,9 +37,23 @@ import {
 import type { VakhterSession } from "./vakhterSession.ts";
 
 const MAX_UTTERANCE_PCM48_BYTES = 48_000 * 4 * 45;
-const SILENCE_END_DURATION_MS = 700;
+const SILENCE_END_DURATION_MS = 1_000;
 const PLAYBACK_TIMEOUT_MS = 90_000;
 const SILENCE_OPUS_FRAME = Buffer.from([0xf8, 0xff, 0xfe]);
+const AUDIBLE_PCM16_PEAK_THRESHOLD = 180;
+
+function isAudiblePcm48kStereo(pcm: Uint8Array): boolean {
+  const len = pcm.byteLength - (pcm.byteLength % 2);
+  if (len < 2) return false;
+  const view = new DataView(pcm.buffer, pcm.byteOffset, len);
+  for (let offset = 0; offset < len; offset += 16) {
+    const sample = view.getInt16(offset, true);
+    if (sample >= AUDIBLE_PCM16_PEAK_THRESHOLD || sample <= -AUDIBLE_PCM16_PEAK_THRESHOLD) {
+      return true;
+    }
+  }
+  return false;
+}
 
 export interface DictationSinkEntry {
   readonly onPcm16: (pcm16: Uint8Array) => void;
@@ -146,6 +160,7 @@ interface SpeakerAudioPipeline {
   vakhterChunks: Uint8Array[];
   vakhterBytes: number;
   vakhterStartedAt: number;
+  vakhterBuffering: boolean;
   vakhterSilenceTimer: ReturnType<typeof setTimeout> | null;
   disposed: boolean;
 }
@@ -323,9 +338,14 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       clearTimeout(pipeline.vakhterSilenceTimer);
       pipeline.vakhterSilenceTimer = null;
     }
+    const wasBuffering = pipeline.vakhterBuffering;
+    pipeline.vakhterBuffering = false;
     pipeline.vakhterChunks = [];
     pipeline.vakhterBytes = 0;
     pipeline.vakhterStartedAt = 0;
+    if (wasBuffering) {
+      this.#session.setAudioBuffering(pipeline.userId, pipeline.speakerName, false);
+    }
   }
 
   #flushVakhterBuffer(pipeline: SpeakerAudioPipeline): void {
@@ -336,17 +356,23 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     const chunks = pipeline.vakhterChunks;
     const totalBytes = pipeline.vakhterBytes;
     const startedAt = pipeline.vakhterStartedAt;
+    const wasBuffering = pipeline.vakhterBuffering;
+    pipeline.vakhterBuffering = false;
     pipeline.vakhterChunks = [];
     pipeline.vakhterBytes = 0;
     pipeline.vakhterStartedAt = 0;
-    if (totalBytes === 0 || this.#dictationRouter.has(pipeline.userId)) return;
-    const pcm16 = downsample48kStereoTo16kMono(concatUint8Arrays(chunks));
-    this.#session.enqueueUtterance({
-      speakerId: pipeline.userId,
-      speakerName: pipeline.speakerName,
-      pcm16,
-      startedAt: startedAt || Date.now(),
-    });
+    if (totalBytes > 0 && !this.#dictationRouter.has(pipeline.userId)) {
+      const pcm16 = downsample48kStereoTo16kMono(concatUint8Arrays(chunks));
+      this.#session.enqueueUtterance({
+        speakerId: pipeline.userId,
+        speakerName: pipeline.speakerName,
+        pcm16,
+        startedAt: startedAt || Date.now(),
+      });
+    }
+    if (wasBuffering) {
+      this.#session.setAudioBuffering(pipeline.userId, pipeline.speakerName, false);
+    }
   }
 
   #teardownPipelineStream(pipeline: SpeakerAudioPipeline): void {
@@ -452,18 +478,29 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
           this.#dictationRouter.routePcm48kStereo(pipeline.userId, view);
           return;
         }
+        const audible = isAudiblePcm48kStereo(view);
+        if (pipeline.vakhterBytes === 0 && !audible) {
+          return;
+        }
         if (pipeline.vakhterBytes === 0) {
           pipeline.vakhterStartedAt = Date.now();
         }
         const nextBytes = pipeline.vakhterBytes + view.byteLength;
         pipeline.vakhterChunks.push(Uint8Array.from(view));
         pipeline.vakhterBytes = nextBytes;
-        if (pipeline.vakhterSilenceTimer !== null) {
-          clearTimeout(pipeline.vakhterSilenceTimer);
+        if (audible) {
+          if (!pipeline.vakhterBuffering) {
+            pipeline.vakhterBuffering = true;
+            this.#session.setAudioBuffering(pipeline.userId, pipeline.speakerName, true);
+          }
+          if (pipeline.vakhterSilenceTimer !== null) {
+            clearTimeout(pipeline.vakhterSilenceTimer);
+            pipeline.vakhterSilenceTimer = null;
+          }
         }
         if (nextBytes >= MAX_UTTERANCE_PCM48_BYTES) {
           this.#flushVakhterBuffer(pipeline);
-        } else {
+        } else if (pipeline.vakhterSilenceTimer === null) {
           pipeline.vakhterSilenceTimer = setTimeout(() => {
             pipeline.vakhterSilenceTimer = null;
             this.#flushVakhterBuffer(pipeline);
@@ -522,6 +559,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       vakhterChunks: [],
       vakhterBytes: 0,
       vakhterStartedAt: 0,
+      vakhterBuffering: false,
       vakhterSilenceTimer: null,
       disposed: false,
     };

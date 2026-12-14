@@ -1218,6 +1218,36 @@ export class T3McpClient {
     this.#initialized = true;
   }
 
+  async listTools(): Promise<
+    Array<{
+      readonly name: string;
+      readonly description?: string;
+      readonly inputSchema?: Record<string, unknown>;
+    }>
+  > {
+    await this.ensureInitialized();
+    const raw = asRecord(await this.#rpc("tools/list", {}));
+    const list = Array.isArray(raw?.tools) ? raw.tools : [];
+    const out: Array<{
+      readonly name: string;
+      readonly description?: string;
+      readonly inputSchema?: Record<string, unknown>;
+    }> = [];
+    for (const entry of list) {
+      const rec = asRecord(entry);
+      const name = asString(rec?.name);
+      if (!name) continue;
+      const description = asString(rec?.description) ?? undefined;
+      const inputSchema = asRecord(rec?.inputSchema) ?? undefined;
+      out.push({
+        name,
+        ...(description ? { description } : {}),
+        ...(inputSchema ? { inputSchema } : {}),
+      });
+    }
+    return out;
+  }
+
   async callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
     await this.ensureInitialized();
     const raw = await this.#rpc("tools/call", {

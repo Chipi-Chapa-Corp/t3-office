@@ -882,4 +882,110 @@ describe("Discord voice resilience", () => {
 
     session.dispose();
   });
+
+  it("keeps listen timer paused while audio frames are buffering even if Discord speaking flag dropped", async () => {
+    const sttTexts = ["офис первая половина фразы", "вторая половина фразы"];
+    let sttIdx = 0;
+    const fakeAdapter = {
+      id: "host-buf",
+      name: "Buf Host",
+      ownerName: "Artem",
+      mode: "direct",
+      transcribePcm16: vi.fn(async () => sttTexts[sttIdx++] ?? ""),
+      launchThread: vi.fn(async () => "thr-buf"),
+      sendMessage: vi.fn(async () => undefined),
+      archiveThread: vi.fn(async () => undefined),
+      unarchiveThread: vi.fn(async () => undefined),
+      readThread: vi.fn(async () => ({
+        messages: [
+          {
+            id: "a1",
+            role: "assistant" as const,
+            author: "assistant",
+            text: "Принято.",
+            createdAt: new Date().toISOString(),
+            attachments: [],
+            toolName: null,
+            status: "completed",
+          },
+        ],
+        subagents: [],
+        activity: [],
+        browserTabs: [],
+        devices: [],
+        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
+        threadStatus: "completed" as T3ThreadStatus,
+        threadConfig: null,
+      })),
+      synthesizeSpeech: vi.fn(async () => ({
+        mimeType: "audio/mpeg",
+        bytes: new Uint8Array([0x49, 0x44, 0x33, 0x01]),
+      })),
+    } as unknown as T3HostAdapter;
+
+    const session = new VakhterSession({
+      enabled: true,
+      hosts: {
+        getHostSummaries: () => [
+          {
+            id: "host-buf",
+            name: "Buf Host",
+            ownerName: "Artem",
+            mode: "direct",
+            connected: true,
+            enabled: true,
+            speechAvailable: true,
+            localSpeechReady: true,
+            ttsAvailable: true,
+            projects: [],
+            providers: [],
+            threadsCount: 0,
+            lastError: null,
+          },
+        ],
+        getAdapter: () => fakeAdapter,
+      },
+      listenTimeoutMs: 50,
+      pollIntervalMs: 10,
+    });
+
+    session.attachChannel({
+      guildId: "g1",
+      channelName: "Dev",
+      output: {
+        playEncodedAudio: async () => undefined,
+        playChime: async () => undefined,
+      },
+    });
+
+    session.setAudioBuffering("u1", "Artem", true);
+    session.enqueueUtterance({
+      speakerId: "u1",
+      speakerName: "Artem",
+      pcm16: makeLoudPcm16(400),
+      startedAt: 100,
+    });
+    session.setSpeakerActive("u1", "Artem", false);
+
+    await new Promise((r) => setTimeout(r, 120));
+    expect(fakeAdapter.launchThread).not.toHaveBeenCalled();
+
+    session.enqueueUtterance({
+      speakerId: "u1",
+      speakerName: "Artem",
+      pcm16: makeLoudPcm16(400),
+      startedAt: 220,
+    });
+    session.setAudioBuffering("u1", "Artem", false);
+
+    await vi.waitFor(() => {
+      expect(fakeAdapter.launchThread).toHaveBeenCalledTimes(1);
+    });
+    const launchedMsg = (fakeAdapter.launchThread as ReturnType<typeof vi.fn>).mock.calls[0]![0]
+      .message as string;
+    expect(launchedMsg).toContain("первая половина фразы");
+    expect(launchedMsg).toContain("вторая половина фразы");
+
+    session.dispose();
+  });
 });

@@ -508,7 +508,6 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
     isRoomOwner,
     roomUnlocked,
     roomOffline,
-    roomOwnerName,
     userColorByName,
     onReadAloud,
     onSettleRoom,
@@ -905,18 +904,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
         )}
       </div>
 
-      {canInteract ? (
-        children
-      ) : (
-        <div className="locked-bar">
-          <Lock size={17} />
-          <span>
-            {roomOffline
-              ? `${roomOwnerName || "Owner"}'s T3 is turned off`
-              : `Locked by ${roomOwnerName || "owner"} — view only`}
-          </span>
-        </div>
-      )}
+      {children}
 
       {lightbox && (
         <ImageLightbox
