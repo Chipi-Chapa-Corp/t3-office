@@ -1591,9 +1591,9 @@ describe("t3-office end-to-end integration", () => {
     );
     expect(equipped.avatar.holdingMop).toBe(true);
 
-    alice.send({ type: "mop_scrub", x: outdoorX, y: outdoorY, radius: 50 });
+    alice.send({ type: "mop_scrub", x: outdoorX, y: outdoorY, radius: 14 });
     const scrubFx = await alice.waitFor("mop_scrub_fx", (m) => m.avatarId === welcome.selfId);
-    expect(scrubFx.erasedCount).toBe(1);
+    expect(scrubFx.erasedCount).toBeGreaterThanOrEqual(1);
 
     const cleared = await alice.waitFor(
       "graffiti_sync",

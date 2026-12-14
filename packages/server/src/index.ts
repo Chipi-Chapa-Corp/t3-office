@@ -2560,35 +2560,57 @@ export async function startOfficeServer(
       if (!actor || !actor.holdingMop) return;
       const scrubX = Math.round(msg.x);
       const scrubY = Math.round(msg.y);
-      const radiusLayout = msg.radius ?? 34;
+      const radiusLayout = Math.max(4, Math.min(28, msg.radius ?? 11));
       const worldScale = 0.04;
       const wx = scrubX * worldScale;
       const wz = scrubY * worldScale;
       const rWorldSq = (radiusLayout * worldScale) * (radiusLayout * worldScale);
-      let erasedCount = 0;
+      let erasedPoints = 0;
+      let modified = false;
       const remaining: GraffitiStroke[] = [];
       for (const stroke of graffitiStrokes) {
-        const hit = stroke.points.some((pt) => {
+        let strokeTouched = false;
+        const segments: Array<GraffitiStroke["points"][number][]> = [];
+        let current: GraffitiStroke["points"][number][] = [];
+        for (const pt of stroke.points) {
           const dx = pt.x - wx;
           const dz = pt.z - wz;
-          return dx * dx + dz * dz <= rWorldSq;
-        });
-        if (hit) {
-          erasedCount += 1;
-        } else {
+          if (dx * dx + dz * dz <= rWorldSq) {
+            strokeTouched = true;
+            erasedPoints += 1;
+            if (current.length >= 2) {
+              segments.push(current);
+            }
+            current = [];
+          } else {
+            current.push(pt);
+          }
+        }
+        if (current.length >= 2) {
+          segments.push(current);
+        }
+        if (!strokeTouched) {
           remaining.push(stroke);
+        } else {
+          modified = true;
+          if (segments.length === 1) {
+            remaining.push({ ...stroke, points: segments[0]! });
+          } else {
+            for (let si = 0; si < segments.length; si += 1) {
+              remaining.push({
+                ...stroke,
+                id: `${stroke.id.slice(0, 48)}-${si}-${crypto.randomUUID().slice(0, 4)}`,
+                points: segments[si]!,
+              });
+            }
+          }
         }
       }
-      if (erasedCount > 0) {
+      if (modified) {
         graffitiStrokes.length = 0;
         graffitiStrokes.push(...remaining);
         scheduleSaveGraffiti();
         broadcast({ type: "graffiti_sync", strokes: graffitiStrokes });
-        activityTracker.recordActivity({
-          kind: "mop_scrub",
-          actorName: actor.name,
-          summary: `${actor.name} mopped away ${erasedCount} graffiti stroke${erasedCount === 1 ? "" : "s"}`,
-        });
       }
       broadcast({
         type: "mop_scrub_fx",
@@ -2597,7 +2619,7 @@ export async function startOfficeServer(
         avatarName: actor.name,
         x: scrubX,
         y: scrubY,
-        erasedCount,
+        erasedCount: erasedPoints,
         timestamp: Date.now(),
       });
       return;
