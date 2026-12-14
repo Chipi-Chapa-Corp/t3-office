@@ -796,7 +796,7 @@ export async function startOfficeServer(
   const tunnelWss = new WebSocketServer({ noServer: true });
   const socketsByAvatarId = new Map<string, Set<string>>();
   const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  const disconnectGraceMs = options.disconnectCleanupGraceMs ?? 6000;
+  const disconnectGraceMs = options.disconnectCleanupGraceMs ?? 0;
   const publicOrigin = process.env.DISCORD_REDIRECT_URI?.trim() || null;
 
   const evacuateClosingRoom = (

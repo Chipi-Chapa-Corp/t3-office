@@ -1285,12 +1285,14 @@ export function App() {
 
   const isActiveRoomOwner = useMemo(() => {
     if (!activeRoom) return false;
+    if (ownedHostIds.has(activeRoom.hostId)) return true;
     if (activeRoom.ownerUserId) {
-      return activeRoom.ownerUserId === selfId;
+      if (activeRoom.ownerUserId === selfId) return true;
+      if (hasIdMatchedHost) return false;
     }
     const myName = (identity?.displayName || nameInput).trim().toLowerCase();
     return myName.length > 0 && activeRoom.ownerName.trim().toLowerCase() === myName;
-  }, [activeRoom, selfId, identity, nameInput]);
+  }, [activeRoom, ownedHostIds, selfId, hasIdMatchedHost, identity, nameInput]);
 
   const activeRoomUnlocked = activeRoom?.unlocked ?? false;
   const activeRoomOffline = activeRoom ? !activeRoom.hostEnabled : false;

@@ -784,7 +784,15 @@ export function extractThreadStandsData(options: {
       continue;
     }
 
-    if (DEVICE_TOOL_RE.test(toolCue) || (itemType === "command_execution" && rawText.includes("agent-device"))) {
+    const emulatorCmdMatch =
+      itemType === "command_execution"
+        ? /\b(emulator-\d+|Wear_OS_[A-Za-z0-9_-]+)\b/.exec(`${rawTitle}\n${rawText}`)
+        : null;
+
+    if (
+      DEVICE_TOOL_RE.test(toolCue) ||
+      (itemType === "command_execution" && (rawText.includes("agent-device") || emulatorCmdMatch !== null))
+    ) {
       const candidates = collectCandidateRecords(rec, rawText);
       if (DEVICE_CLOSE_RE.test(toolCue)) {
         for (const cand of candidates) {
@@ -815,10 +823,20 @@ export function extractThreadStandsData(options: {
         continue;
       }
 
-      if (itemType === "command_execution" && rawText.includes("agent-device")) {
+      if (itemType === "command_execution" && (rawText.includes("agent-device") || emulatorCmdMatch !== null)) {
         const deviceFlag = /--device(?:=|\s+)["']?([A-Za-z0-9._:-]+)/i.exec(rawText);
-        if (deviceFlag?.[1]) {
-          upsertDevice({ deviceId: deviceFlag[1] }, updatedAt, itemScreenshot);
+        const avdMatch = /\b(Wear_OS_[A-Za-z0-9_-]+|Pixel_[A-Za-z0-9_-]+)\b/.exec(rawText);
+        const targetDevId = deviceFlag?.[1] ?? avdMatch?.[1] ?? emulatorCmdMatch?.[1] ?? null;
+        if (targetDevId) {
+          upsertDevice(
+            {
+              deviceId: targetDevId,
+              ...(avdMatch?.[1] ? { name: avdMatch[1] } : {}),
+              platform: "android",
+            },
+            updatedAt,
+            itemScreenshot,
+          );
         } else if (itemScreenshot && deviceMap.size === 1) {
           const only = Array.from(deviceMap.values())[0]!;
           deviceMap.set(only.id, { ...only, screenshotUrl: itemScreenshot, updatedAt });
@@ -1449,6 +1467,7 @@ export class T3McpClient {
         threadId,
         view: "activity",
         limit: 100,
+        runLimit: 12,
         maxCharsPerItem: 2000,
       }).catch(() => null),
       this.getThreadConfig(threadId),

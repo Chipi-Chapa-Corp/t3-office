@@ -445,9 +445,18 @@ export class HostRegistry {
     if (!adapter) return false;
     const ownerUserId = this.#ownerUserIdByHostId.get(hostId) ?? null;
     if (ownerUserId) {
-      return ownerUserId === avatarId;
+      if (ownerUserId === avatarId) return true;
+      let hasIdMatchedHost = false;
+      for (const uid of this.#ownerUserIdByHostId.values()) {
+        if (uid === avatarId) {
+          hasIdMatchedHost = true;
+          break;
+        }
+      }
+      if (hasIdMatchedHost) return false;
     }
-    return adapter.ownerName.trim().toLowerCase() === avatarName.trim().toLowerCase();
+    const cleanName = avatarName.trim().toLowerCase();
+    return cleanName.length > 0 && adapter.ownerName.trim().toLowerCase() === cleanName;
   }
 
   getOwnedHostIds(avatarId: string, avatarName: string): string[] {
