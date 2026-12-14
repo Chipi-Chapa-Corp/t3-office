@@ -13,9 +13,10 @@ import { VAKHTER_CUSTOM_WORDS, VakhterHotwordAccumulator } from "./hotwords.ts";
 import { synthesizeSpeechWithEspeak } from "./localTts.ts";
 
 const MIN_UTTERANCE_BYTES = 6_400;
-const MIN_UTTERANCE_RMS = 0.008;
+const MIN_UTTERANCE_RMS = 0.004;
 const MAX_PENDING_UTTERANCES = 8;
 const DEFAULT_LISTEN_TIMEOUT_MS = 25_000;
+const DEFAULT_PAYLOAD_SUBMIT_TIMEOUT_MS = 4_500;
 const DEFAULT_POLL_INTERVAL_MS = 600;
 const DEFAULT_TURN_TIMEOUT_MS = 180_000;
 const MAX_TRANSIENT_POLL_ERRORS = 3;
@@ -219,7 +220,8 @@ export class VakhterSession {
     if (this.#allowedUserIds && !this.#allowedUserIds.has(utterance.speakerId)) return;
     if (this.#turnInFlight) return;
     if (utterance.pcm16.byteLength < MIN_UTTERANCE_BYTES) return;
-    if (computePcm16Rms(utterance.pcm16) < MIN_UTTERANCE_RMS) return;
+    const rms = computePcm16Rms(utterance.pcm16);
+    if (rms < MIN_UTTERANCE_RMS) return;
 
     this.#utteranceQueue.push(utterance);
     this.#utteranceQueue.sort((a, b) => a.startedAt - b.startedAt);
@@ -269,7 +271,12 @@ export class VakhterSession {
 
     if (this.#disposed || !this.#status.connected || this.#turnInFlight) return;
     const trimmed = text.trim();
-    if (trimmed.length === 0) return;
+    if (trimmed.length === 0) {
+      process.stdout.write(
+        `[t3-office:vakhter] STT empty (${utterance.speakerName}, ${utterance.pcm16.byteLength}B)\n`,
+      );
+      return;
+    }
 
     const transition = this.#hotwords.ingest({
       speakerId: utterance.speakerId,
@@ -277,11 +284,14 @@ export class VakhterSession {
       text: trimmed,
       timestamp: utterance.startedAt,
     });
+    process.stdout.write(
+      `[t3-office:vakhter] STT (${utterance.speakerName}): "${trimmed.slice(0, 120)}" -> ${transition.action}\n`,
+    );
 
     if (transition.action === "ignore") return;
 
     if (transition.action === "wake") {
-      this.#armListenTimer();
+      this.#armListenTimer(transition.transcript.length > 0);
       this.#updateStatus({
         phase: "listening",
         hostId: adapter.id,
@@ -293,7 +303,7 @@ export class VakhterSession {
     }
 
     if (transition.action === "append") {
-      this.#armListenTimer();
+      this.#armListenTimer(transition.transcript.length > 0);
       this.#updateStatus({
         phase: "listening",
         hostId: adapter.id,
@@ -591,8 +601,11 @@ export class VakhterSession {
     return null;
   }
 
-  #armListenTimer(): void {
+  #armListenTimer(hasPayload: boolean): void {
     this.#clearListenTimer();
+    const timeoutMs = hasPayload
+      ? Math.min(this.#listenTimeoutMs, DEFAULT_PAYLOAD_SUBMIT_TIMEOUT_MS)
+      : this.#listenTimeoutMs;
     this.#listenTimer = setTimeout(() => {
       this.#listenTimer = null;
       if (this.#disposed || !this.#status.connected || this.#turnInFlight) return;
@@ -609,7 +622,7 @@ export class VakhterSession {
         return;
       }
       void this.#executeCommand(adapter, flushed.prompt, flushed.displayCommand);
-    }, this.#listenTimeoutMs);
+    }, timeoutMs);
   }
 
   #clearListenTimer(): void {

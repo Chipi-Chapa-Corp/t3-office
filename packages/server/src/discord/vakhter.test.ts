@@ -10,7 +10,7 @@ import {
 } from "./audioPcm.ts";
 import { VakhterHotwordAccumulator } from "./hotwords.ts";
 import { VakhterSession } from "./vakhterSession.ts";
-import { countHumansInVoiceChannel } from "./voiceBot.ts";
+import { countHumansInVoiceChannel, PerSpeakerDictationRouter } from "./voiceBot.ts";
 
 function makeLoudPcm16(durationMs: number, sampleRate = 16_000): Uint8Array {
   const samples = Math.floor((sampleRate * durationMs) / 1000);
@@ -487,5 +487,61 @@ describe("Discord voice resilience", () => {
       for (const enc of encoders) enc.destroy();
       for (const dec of decoders) dec.destroy();
     }
+  });
+
+  it("isolates simultaneous per-speaker dictation streams without cross-talk or stealing non-dictating speakers", () => {
+    const router = new PerSpeakerDictationRouter();
+    const userAChunks: Uint8Array[] = [];
+    const userBChunks: Uint8Array[] = [];
+    let endedA = 0;
+    let endedB = 0;
+
+    const stopA = router.register("user-a", {
+      onPcm16: (c) => userAChunks.push(c),
+      onEnded: () => {
+        endedA += 1;
+      },
+    });
+    router.register("user-b", {
+      onPcm16: (c) => userBChunks.push(c),
+      onEnded: () => {
+        endedB += 1;
+      },
+    });
+
+    const pcm48A = new Uint8Array(960 * 4);
+    const viewA = new DataView(pcm48A.buffer);
+    for (let i = 0; i < 960; i += 1) {
+      viewA.setInt16(i * 4, 8000, true);
+      viewA.setInt16(i * 4 + 2, 8000, true);
+    }
+    const pcm48B = new Uint8Array(960 * 4);
+    const viewB = new DataView(pcm48B.buffer);
+    for (let i = 0; i < 960; i += 1) {
+      viewB.setInt16(i * 4, -12000, true);
+      viewB.setInt16(i * 4 + 2, -12000, true);
+    }
+
+    expect(router.routePcm48kStereo("user-a", pcm48A)).toBe(true);
+    expect(router.routePcm48kStereo("user-b", pcm48B)).toBe(true);
+    expect(router.routePcm48kStereo("user-c", pcm48A)).toBe(false);
+
+    expect(userAChunks).toHaveLength(1);
+    expect(userBChunks).toHaveLength(1);
+    expect(new DataView(userAChunks[0]!.buffer).getInt16(0, true)).toBe(8000);
+    expect(new DataView(userBChunks[0]!.buffer).getInt16(0, true)).toBe(-12000);
+
+    stopA();
+    expect(router.has("user-a")).toBe(false);
+    expect(router.has("user-b")).toBe(true);
+    expect(router.routePcm48kStereo("user-a", pcm48A)).toBe(false);
+    expect(router.routePcm48kStereo("user-b", pcm48B)).toBe(true);
+    expect(userAChunks).toHaveLength(1);
+    expect(userBChunks).toHaveLength(2);
+
+    router.clearAll();
+    expect(endedA).toBe(0);
+    expect(endedB).toBe(1);
+    expect(router.has("user-b")).toBe(false);
   });
 });

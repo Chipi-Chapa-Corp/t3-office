@@ -20,4 +20,12 @@ export interface DiscordVoiceBridge {
   stop(): Promise<void>;
   playAudioStream(mp3Bytes: Uint8Array): Promise<void>;
   isSpeakerActive(discordUserId: string): boolean;
+  isConnected(): boolean;
+  getChannelName(): string | null;
+  isUserInVoiceChannel(discordUserId: string): boolean;
+  startUserDictation(
+    discordUserId: string,
+    onPcm16: (pcm16: Uint8Array) => void,
+    onEnded?: () => void,
+  ): () => void;
 }

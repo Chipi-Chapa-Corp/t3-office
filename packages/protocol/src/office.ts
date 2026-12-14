@@ -401,6 +401,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("voice_start"),
     zoneId: z.string().nullable(),
     hostId: z.string().nullable().optional(),
+    source: VoiceSourceKindSchema.optional(),
   }),
   z.object({
     type: z.literal("voice_stop"),

@@ -74,7 +74,7 @@ import {
   type FurnitureCategory,
 } from "./lib/furniture3d.ts";
 import { BrowserIdentityProvider } from "./lib/identity.ts";
-import { withBasePath } from "./lib/appUrl.ts";
+import { isDiscordActivity, withBasePath } from "./lib/appUrl.ts";
 import { getDiscordActivity } from "./lib/discordActivity.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { preloadOfficeModels } from "./lib/modelLoader.ts";
@@ -1327,11 +1327,17 @@ export function App() {
     voiceBaseDraftRef.current = draftRef.current;
     setTentativeVoice("");
 
+    const useDiscordVoice = isDiscordActivity() || identity?.voiceSource === "discord";
     clientRef.current?.send({
       type: "voice_start",
       zoneId: activeZone?.id ?? null,
       hostId,
+      source: useDiscordVoice ? "discord" : "browser",
     });
+
+    if (useDiscordVoice) {
+      return;
+    }
 
     void startBrowserMicCapture(
       (pcm16) => {
@@ -1369,9 +1375,19 @@ export function App() {
         setRecording(false);
         stopSpeakingState();
         clientRef.current?.send({ type: "voice_stop" });
-        showError(err instanceof Error ? err.message : "Microphone access denied");
+        const isNotAllowed =
+          err instanceof DOMException
+            ? err.name === "NotAllowedError"
+            : err instanceof Error && /not allowed|permission/i.test(err.message);
+        showError(
+          isNotAllowed
+            ? "Доступ к микрофону заблокирован браузером — разреши микрофон для сайта или диктуй через Discord Activity с Вахтёром."
+            : err instanceof Error
+              ? err.message
+              : "Microphone access denied",
+        );
       });
-  }, [activeZone, selectedQuickHost, hosts, showError, soundEngine, stopSpeakingState, syncExpressingState]);
+  }, [activeZone, selectedQuickHost, hosts, identity?.voiceSource, showError, soundEngine, stopSpeakingState, syncExpressingState]);
 
   const handleSendMessage = useCallback(
     (text: string, mode: T3SendMode, attachments: UploadAttachmentInput[]): boolean => {

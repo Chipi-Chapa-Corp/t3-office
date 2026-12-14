@@ -9,6 +9,11 @@ export const VAKHTER_CUSTOM_WORDS: readonly SpeechCustomWordEntry[] = [
 const WAKE_WORDS = new Set([
   "вахтер",
   "вактер",
+  "бахтер",
+  "фактер",
+  "воктер",
+  "вахтур",
+  "вахтар",
   "вахтера",
   "вахтеру",
   "вахтером",
@@ -17,6 +22,11 @@ const WAKE_WORDS = new Set([
   "вахта",
   "вахтерша",
   "вактера",
+  "вактеру",
+  "вактером",
+  "вактере",
+  "бахтера",
+  "фактера",
 ]);
 
 const SEND_WORDS = new Set([

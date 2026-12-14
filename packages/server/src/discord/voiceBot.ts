@@ -38,6 +38,52 @@ import type { VakhterSession } from "./vakhterSession.ts";
 const MAX_UTTERANCE_PCM48_BYTES = 48_000 * 4 * 45;
 const SILENCE_END_DURATION_MS = 700;
 const PLAYBACK_TIMEOUT_MS = 90_000;
+const SILENCE_OPUS_FRAME = Buffer.from([0xf8, 0xff, 0xfe]);
+
+export interface DictationSinkEntry {
+  readonly onPcm16: (pcm16: Uint8Array) => void;
+  readonly onEnded?: () => void;
+}
+
+export class PerSpeakerDictationRouter {
+  readonly #sinks = new Map<string, DictationSinkEntry>();
+
+  register(discordUserId: string, entry: DictationSinkEntry): () => void {
+    const prev = this.#sinks.get(discordUserId);
+    if (prev) {
+      this.#sinks.delete(discordUserId);
+      prev.onEnded?.();
+    }
+    this.#sinks.set(discordUserId, entry);
+    return () => {
+      if (this.#sinks.get(discordUserId) === entry) {
+        this.#sinks.delete(discordUserId);
+      }
+    };
+  }
+
+  has(discordUserId: string): boolean {
+    return this.#sinks.has(discordUserId);
+  }
+
+  routePcm48kStereo(discordUserId: string, pcm48kStereo: Uint8Array): boolean {
+    const sink = this.#sinks.get(discordUserId);
+    if (!sink) return false;
+    const pcm16 = downsample48kStereoTo16kMono(pcm48kStereo);
+    if (pcm16.byteLength > 0) {
+      sink.onPcm16(pcm16);
+    }
+    return true;
+  }
+
+  clearAll(): void {
+    const entries = Array.from(this.#sinks.values());
+    this.#sinks.clear();
+    for (const entry of entries) {
+      entry.onEnded?.();
+    }
+  }
+}
 
 function concatUint8Arrays(chunks: readonly Uint8Array[]): Uint8Array {
   let total = 0;
@@ -96,9 +142,14 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
   readonly #client: Client;
   readonly #activeSpeakers = new Set<string>();
   readonly #activeSubscriptions = new Set<string>();
+  readonly #activeVakhterCleanups = new Map<string, () => void>();
+  readonly #dictationRouter = new PerSpeakerDictationRouter();
+  readonly #dictationStreamCleanups = new Map<string, () => void>();
   #connection: VoiceConnection | null = null;
   #player: AudioPlayer | null = null;
+  #currentGuildId: string | null = null;
   #currentChannelId: string | null = null;
+  #currentChannelName: string | null = null;
   #playbackChain: Promise<void> = Promise.resolve();
   #started = false;
 
@@ -150,6 +201,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
             (movedChannel.type === ChannelType.GuildVoice ||
               movedChannel.type === ChannelType.GuildStageVoice)
           ) {
+            this.#currentChannelName = movedChannel.name;
             this.#session.updateChannelName(movedChannel.name);
           }
         }
@@ -186,6 +238,145 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
 
   isSpeakerActive(discordUserId: string): boolean {
     return this.#activeSpeakers.has(discordUserId);
+  }
+
+  isConnected(): boolean {
+    return this.#connection !== null && this.#currentChannelId !== null;
+  }
+
+  getChannelName(): string | null {
+    return this.#currentChannelName;
+  }
+
+  isUserInVoiceChannel(discordUserId: string): boolean {
+    if (!this.#currentGuildId || !this.#currentChannelId) return false;
+    const guild = this.#client.guilds.cache.get(this.#currentGuildId);
+    if (!guild) return false;
+    const vs = guild.voiceStates.cache.get(discordUserId);
+    return vs?.channelId === this.#currentChannelId;
+  }
+
+  startUserDictation(
+    discordUserId: string,
+    onPcm16: (pcm16: Uint8Array) => void,
+    onEnded?: () => void,
+  ): () => void {
+    const conn = this.#connection;
+    if (!conn) {
+      onEnded?.();
+      return () => undefined;
+    }
+
+    const existingVakhter = this.#activeVakhterCleanups.get(discordUserId);
+    if (existingVakhter) {
+      existingVakhter();
+    }
+
+    const prevStreamCleanup = this.#dictationStreamCleanups.get(discordUserId);
+    if (prevStreamCleanup) {
+      prevStreamCleanup();
+      this.#dictationStreamCleanups.delete(discordUserId);
+    }
+
+    let stopped = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let activeOpus: ReturnType<typeof conn.receiver.subscribe> | null = null;
+    let activeDecoder: prism.opus.Decoder | null = null;
+
+    const teardownStream = () => {
+      if (retryTimer !== null) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+      if (activeOpus) {
+        try {
+          activeOpus.destroy();
+        } catch {
+          void 0;
+        }
+        activeOpus = null;
+      }
+      if (activeDecoder) {
+        try {
+          activeDecoder.destroy();
+        } catch {
+          void 0;
+        }
+        activeDecoder = null;
+      }
+    };
+
+    const attachDictationStream = () => {
+      if (stopped || this.#connection !== conn || !this.#dictationRouter.has(discordUserId)) {
+        return;
+      }
+      teardownStream();
+      try {
+        const opusStream = conn.receiver.subscribe(discordUserId, {
+          end: { behavior: EndBehaviorType.Manual },
+        });
+        const decoder = new prism.opus.Decoder({
+          rate: 48_000,
+          channels: 2,
+          frameSize: 960,
+        });
+        activeOpus = opusStream;
+        activeDecoder = decoder;
+
+        const scheduleRestart = (source: string, err: Error) => {
+          process.stderr.write(
+            `[t3-office:vakhter] Dictation ${source} error for ${discordUserId}: ${err.message}\n`,
+          );
+          teardownStream();
+          if (!stopped && this.#connection === conn && this.#dictationRouter.has(discordUserId)) {
+            retryTimer = setTimeout(() => {
+              retryTimer = null;
+              attachDictationStream();
+            }, 80);
+          }
+        };
+
+        decoder.on("data", (buf: Buffer) => {
+          if (stopped) return;
+          this.#dictationRouter.routePcm48kStereo(
+            discordUserId,
+            new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength),
+          );
+        });
+        decoder.on("error", (err: Error) => scheduleRestart("decoder", err));
+        opusStream.on("error", (err: Error) => scheduleRestart("opusStream", err));
+        opusStream.pipe(decoder);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        process.stderr.write(
+          `[t3-office:vakhter] Failed to start dictation stream for ${discordUserId}: ${msg}\n`,
+        );
+      }
+    };
+
+    const unregister = this.#dictationRouter.register(discordUserId, {
+      onPcm16,
+      onEnded: () => {
+        stopped = true;
+        teardownStream();
+        this.#dictationStreamCleanups.delete(discordUserId);
+        onEnded?.();
+      },
+    });
+
+    const stopAll = () => {
+      if (stopped) return;
+      stopped = true;
+      unregister();
+      teardownStream();
+      if (this.#dictationStreamCleanups.get(discordUserId) === stopAll) {
+        this.#dictationStreamCleanups.delete(discordUserId);
+      }
+    };
+
+    this.#dictationStreamCleanups.set(discordUserId, stopAll);
+    attachDictationStream();
+    return stopAll;
   }
 
   async #registerCommands(applicationId: string): Promise<void> {
@@ -337,7 +528,9 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
 
     this.#connection = connection;
     this.#player = player;
+    this.#currentGuildId = channel.guild.id;
     this.#currentChannelId = channel.id;
+    this.#currentChannelName = channel.name;
 
     connection.on(VoiceConnectionStatus.Disconnected, async (_oldState, newState) => {
       if (this.#connection !== connection) return;
@@ -387,9 +580,13 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       if (this.#connection === connection) {
         this.#connection = null;
         this.#player = null;
+        this.#currentGuildId = null;
         this.#currentChannelId = null;
+        this.#currentChannelName = null;
+        this.#stopAllDictations();
         this.#activeSpeakers.clear();
         this.#activeSubscriptions.clear();
+        this.#activeVakhterCleanups.clear();
         this.#session.detachChannel();
       }
     });
@@ -401,6 +598,12 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         this.#leaveChannel();
       }
       throw err;
+    }
+
+    try {
+      connection.playOpusPacket(SILENCE_OPUS_FRAME);
+    } catch {
+      void 0;
     }
 
     process.stdout.write(`[t3-office:vakhter] Joined voice channel ${channel.name}\n`);
@@ -428,6 +631,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       this.#activeSpeakers.add(userId);
       this.#session.setSpeakerActive(userId, speakerName, true);
 
+      if (this.#dictationRouter.has(userId)) return;
       if (this.#activeSubscriptions.has(userId)) return;
       this.#activeSubscriptions.add(userId);
 
@@ -463,11 +667,22 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         if (finished) return;
         finished = true;
         this.#activeSubscriptions.delete(userId);
+        if (this.#activeVakhterCleanups.get(userId) === cancelWithoutEmit) {
+          this.#activeVakhterCleanups.delete(userId);
+        }
         this.#activeSpeakers.delete(userId);
         this.#session.setSpeakerActive(userId, speakerName, false);
-        opusStream.destroy();
-        decoder.destroy();
-        if (!emit || totalBytes === 0) return;
+        try {
+          opusStream.destroy();
+        } catch {
+          void 0;
+        }
+        try {
+          decoder.destroy();
+        } catch {
+          void 0;
+        }
+        if (!emit || totalBytes === 0 || this.#dictationRouter.has(userId)) return;
         const pcm16 = downsample48kStereoTo16kMono(concatUint8Arrays(chunks));
         this.#session.enqueueUtterance({
           speakerId: userId,
@@ -476,9 +691,15 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
           startedAt,
         });
       };
+      const cancelWithoutEmit = () => cleanup(false);
+      this.#activeVakhterCleanups.set(userId, cancelWithoutEmit);
 
       decoder.on("data", (buf: Buffer) => {
         if (finished) return;
+        if (this.#dictationRouter.has(userId)) {
+          cleanup(false);
+          return;
+        }
         const nextBytes = totalBytes + buf.byteLength;
         if (nextBytes > MAX_UTTERANCE_PCM48_BYTES) {
           cleanup(true);
@@ -489,8 +710,18 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       });
 
       decoder.on("end", () => cleanup(true));
-      decoder.on("error", () => cleanup(false));
-      opusStream.on("error", () => cleanup(false));
+      decoder.on("error", (err: Error) => {
+        process.stderr.write(
+          `[t3-office:vakhter] Decoder error for ${speakerName}: ${err.message}\n`,
+        );
+        cleanup(totalBytes > 0);
+      });
+      opusStream.on("error", (err: Error) => {
+        process.stderr.write(
+          `[t3-office:vakhter] Opus stream error for ${speakerName}: ${err.message}\n`,
+        );
+        cleanup(totalBytes > 0);
+      });
 
       opusStream.pipe(decoder);
     });
@@ -505,12 +736,27 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     });
   }
 
+  #stopAllDictations(): void {
+    this.#dictationRouter.clearAll();
+    for (const stop of Array.from(this.#dictationStreamCleanups.values())) {
+      stop();
+    }
+    this.#dictationStreamCleanups.clear();
+  }
+
   #leaveChannel(): void {
     const conn = this.#connection;
     const player = this.#player;
     this.#connection = null;
     this.#player = null;
+    this.#currentGuildId = null;
     this.#currentChannelId = null;
+    this.#currentChannelName = null;
+    this.#stopAllDictations();
+    for (const cancel of Array.from(this.#activeVakhterCleanups.values())) {
+      cancel();
+    }
+    this.#activeVakhterCleanups.clear();
     this.#activeSpeakers.clear();
     this.#activeSubscriptions.clear();
     if (player) {

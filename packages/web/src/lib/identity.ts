@@ -11,7 +11,7 @@ export class BrowserIdentityProvider implements IdentityProvider {
       const identity: RoomIdentity = {
         externalUserId: `discord:${discord.userId}`,
         displayName: discord.displayName.slice(0, 32).replace(/[\uD800-\uDBFF]$/, ""),
-        voiceSource: "browser",
+        voiceSource: "discord",
       };
       localStorage.setItem("t3-office:discord-identity", JSON.stringify(identity));
       return identity;

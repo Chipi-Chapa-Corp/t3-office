@@ -202,7 +202,7 @@ it("shares one SDK handshake and forwards only the authenticated speaker", async
   expect(identity).toEqual({
     externalUserId: "discord:42",
     displayName: "Alice",
-    voiceSource: "browser",
+    voiceSource: "discord",
   });
   expect(activity).toMatchObject({ channelId: "c", guildId: "g" });
   expect(commands).toEqual(["AUTHORIZE", "AUTHENTICATE", "SPEAKING_START", "SPEAKING_STOP"]);

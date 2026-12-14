@@ -1161,6 +1161,24 @@ export async function startOfficeServer(
     }
   >();
   const socketOriginById = new Map<string, string>();
+  const discordDictationCleanupBySocket = new Map<string, () => void>();
+  const stopDiscordDictation = (socketId: string): void => {
+    const stop = discordDictationCleanupBySocket.get(socketId);
+    if (!stop) return;
+    discordDictationCleanupBySocket.delete(socketId);
+    stop();
+  };
+  const extractDiscordUserId = (avatarId: string): string | null => {
+    if (avatarId.startsWith("u:discord:")) {
+      const id = avatarId.slice("u:discord:".length).trim();
+      return id.length > 0 ? id : null;
+    }
+    if (avatarId.startsWith("discord:")) {
+      const id = avatarId.slice("discord:".length).trim();
+      return id.length > 0 ? id : null;
+    }
+    return null;
+  };
 
   const evacuateClosingRoom = (
     closingRoom: ReturnType<OfficeState["getLayout"]>["rooms"][number],
@@ -1320,6 +1338,7 @@ export async function startOfficeServer(
     });
 
     ws.on("close", () => {
+      stopDiscordDictation(socketId);
       voiceRouter.abortSession(socketId);
       clients.delete(socketId);
       socketAlive.delete(socketId);
@@ -1500,6 +1519,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "voice_start") {
+      stopDiscordDictation(socketId);
       const avatar = office.getAvatar(avatarId);
       const zone = msg.zoneId ? office.getZoneById(msg.zoneId) : null;
       if (zone && (zone.kind === "main_desk" || zone.kind === "cubicle") && zone.hostId && zone.threadId) {
@@ -1507,6 +1527,45 @@ export async function startOfficeServer(
           sendTo(ws, {
             type: "error",
             message: "This room is locked. Only the owner can talk to agents here.",
+          });
+          return;
+        }
+      }
+      const wantsDiscordVoice = msg.source === "discord" || avatar?.voiceSource === "discord";
+      let discordUserId: string | null = null;
+      if (wantsDiscordVoice) {
+        discordUserId = extractDiscordUserId(avatarId);
+        if (!discordUserId) {
+          sendTo(ws, {
+            type: "voice_transcript",
+            committed: "",
+            tentative: "",
+            final: true,
+            hostId: "",
+            error: "Discord user ID missing — reopen T3 Office in Discord Activity.",
+          });
+          return;
+        }
+        if (!vakhterBot || !vakhterBot.isConnected()) {
+          sendTo(ws, {
+            type: "voice_transcript",
+            committed: "",
+            tentative: "",
+            final: true,
+            hostId: "",
+            error: "Позови Вахтёра в голосовой канал (/vakhter join), чтобы диктовать из Discord Activity.",
+          });
+          return;
+        }
+        if (!vakhterBot.isUserInVoiceChannel(discordUserId)) {
+          const chName = vakhterBot.getChannelName() ?? "Discord";
+          sendTo(ws, {
+            type: "voice_transcript",
+            committed: "",
+            tentative: "",
+            final: true,
+            hostId: "",
+            error: `Зайди в голосовой канал «${chName}» с Вахтёром, чтобы диктовать из Discord Activity.`,
           });
           return;
         }
@@ -1519,9 +1578,15 @@ export async function startOfficeServer(
         zoneId: msg.zoneId,
         emitter: {
           onTranscript: (payload) => {
+            if (payload.final) {
+              stopDiscordDictation(socketId);
+            }
             sendTo(ws, { type: "voice_transcript", ...payload });
           },
           onStateChanged: (active, targetHostId, targetZoneId) => {
+            if (!active) {
+              stopDiscordDictation(socketId);
+            }
             const updated = office.setHoldingPtt(avatarId, active);
             if (updated) {
               broadcast({ type: "avatar_updated", avatar: updated });
@@ -1536,10 +1601,24 @@ export async function startOfficeServer(
           },
         },
       });
+      if (wantsDiscordVoice && discordUserId && vakhterBot) {
+        const stopDictation = vakhterBot.startUserDictation(
+          discordUserId,
+          (pcm16) => {
+            voiceRouter.feedPcm16(socketId, pcm16);
+          },
+          () => {
+            discordDictationCleanupBySocket.delete(socketId);
+            voiceRouter.stopSession(socketId);
+          },
+        );
+        discordDictationCleanupBySocket.set(socketId, stopDictation);
+      }
       return;
     }
 
     if (msg.type === "voice_stop") {
+      stopDiscordDictation(socketId);
       voiceRouter.stopSession(socketId);
       return;
     }
