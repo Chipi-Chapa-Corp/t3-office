@@ -71,6 +71,12 @@ export class OfficeSoundEngine {
   #fireplaceStopTimer: number | null = null;
   #fireplaceCrackleTimer: number | null = null;
   #fireplaceProximity = 0;
+  #windSource: AudioBufferSourceNode | null = null;
+  #windFilter: BiquadFilterNode | null = null;
+  #windGain: GainNode | null = null;
+  #windStopTimer: number | null = null;
+  #natureChirpTimer: number | null = null;
+  #natureState = { day: 1, rain: 0, edge: 99 };
   #noiseBuffer: AudioBuffer | null = null;
   #whiteNoiseBuffer: AudioBuffer | null = null;
   #rainNoiseBuffer: AudioBuffer | null = null;
@@ -316,6 +322,17 @@ export class OfficeSoundEngine {
     this.#fireplaceFlameGain = fireplaceFlameGain;
     this.#fireplaceGain = fireplaceGain;
 
+    const windFilter = ctx.createBiquadFilter();
+    windFilter.type = "bandpass";
+    windFilter.frequency.value = 340;
+    windFilter.Q.value = 1.65;
+    const windGain = ctx.createGain();
+    windGain.gain.value = 0;
+    windFilter.connect(windGain);
+    this.#routeOutput(windGain, true);
+    this.#windFilter = windFilter;
+    this.#windGain = windGain;
+
     const onVisibility = () => {
       if (!this.#ctx) return;
       if (document.hidden) {
@@ -324,6 +341,7 @@ export class OfficeSoundEngine {
         this.#stopVinylSourceImmediately();
         this.#stopRainSourceImmediately();
         this.#stopFireplaceSourceImmediately();
+        this.#stopWindSourceImmediately();
         if (this.#ctx.state === "running") {
           void this.#ctx.suspend();
         }
@@ -852,6 +870,7 @@ export class OfficeSoundEngine {
       this.#stopVinylSourceImmediately();
       this.#stopRainSourceImmediately();
       this.#stopFireplaceSourceImmediately();
+      this.#stopWindSourceImmediately();
       if (this.#ctx && this.#ctx.state === "running") {
         void this.#ctx.suspend();
       }
@@ -2938,6 +2957,147 @@ export class OfficeSoundEngine {
     });
   }
 
+  #clearNatureChirpTimer(): void {
+    if (this.#natureChirpTimer !== null) {
+      window.clearTimeout(this.#natureChirpTimer);
+      this.#natureChirpTimer = null;
+    }
+  }
+
+  #ensureWindSource(): void {
+    if (this.#windStopTimer !== null) {
+      window.clearTimeout(this.#windStopTimer);
+      this.#windStopTimer = null;
+    }
+    if (this.#windSource || !this.#ctx || !this.#rainNoiseBuffer || !this.#windFilter) return;
+    const src = this.#ctx.createBufferSource();
+    src.buffer = this.#rainNoiseBuffer;
+    src.loop = true;
+    src.connect(this.#windFilter);
+    src.start();
+    this.#windSource = src;
+  }
+
+  #stopWindSourceImmediately(): void {
+    if (this.#windStopTimer !== null) {
+      window.clearTimeout(this.#windStopTimer);
+      this.#windStopTimer = null;
+    }
+    this.#clearNatureChirpTimer();
+    if (this.#windGain && this.#ctx) {
+      this.#windGain.gain.cancelScheduledValues(this.#ctx.currentTime);
+      this.#windGain.gain.setValueAtTime(0, this.#ctx.currentTime);
+    }
+    if (this.#windSource) {
+      try {
+        this.#windSource.stop();
+      } catch {
+      }
+      this.#windSource.disconnect();
+      this.#windSource = null;
+    }
+  }
+
+  #scheduleWindStop(): void {
+    if (!this.#windSource || this.#windStopTimer !== null) return;
+    this.#windStopTimer = window.setTimeout(() => {
+      this.#windStopTimer = null;
+      this.#stopWindSourceImmediately();
+    }, 450);
+  }
+
+  #playBirdSong(ctx: AudioContext, gainScale: number): void {
+    const now = ctx.currentTime;
+    const base = 2600 + Math.random() * 1400;
+    const notes = 2 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < notes; i += 1) {
+      const t0 = now + i * (0.11 + Math.random() * 0.05);
+      const up = i % 2 === 0;
+      const f0 = base * (up ? 0.92 : 1.12);
+      const f1 = base * (up ? 1.18 : 0.88);
+      this.#playTone({
+        ctx,
+        type: "sine",
+        start: t0,
+        duration: 0.095,
+        freqStart: f0,
+        freqEnd: f1,
+        peak: 0.011 * gainScale,
+        attack: 0.014,
+        reverb: true,
+      });
+    }
+  }
+
+  #playNightCricket(ctx: AudioContext, gainScale: number): void {
+    const now = ctx.currentTime;
+    const freq = 3980 + Math.random() * 260;
+    for (let p = 0; p < 3; p += 1) {
+      this.#playTone({
+        ctx,
+        type: "sine",
+        start: now + p * 0.055,
+        duration: 0.036,
+        freqStart: freq,
+        freqEnd: freq * 0.992,
+        peak: 0.0042 * gainScale,
+        attack: 0.005,
+        reverb: true,
+      });
+    }
+  }
+
+  #ensureNatureChirpTimer(): void {
+    if (this.#natureChirpTimer !== null) return;
+    const delayMs = Math.round(2600 + Math.random() * 4200);
+    this.#natureChirpTimer = window.setTimeout(() => {
+      this.#natureChirpTimer = null;
+      const ctx = this.#activeContext();
+      if (!ctx) return;
+      const { day, rain, edge } = this.#natureState;
+      const proximity = Math.max(0.22, Math.min(1, 1 - edge / 14));
+      if (day > 0.35 && rain < 0.42) {
+        this.#playBirdSong(ctx, proximity * day);
+      } else if (day < 0.25 && rain < 0.35) {
+        this.#playNightCricket(ctx, proximity * (1 - day));
+      }
+      this.#ensureNatureChirpTimer();
+    }, delayMs);
+  }
+
+  updateNature(dayFactor: number, rainFactor: number, distToOuterEdgeWorld = 99): void {
+    const day = Math.max(0, Math.min(1, Number.isFinite(dayFactor) ? dayFactor : 1));
+    const rain = Math.max(0, Math.min(1, Number.isFinite(rainFactor) ? rainFactor : 0));
+    const edge = Math.max(0, Number.isFinite(distToOuterEdgeWorld) ? distToOuterEdgeWorld : 99);
+    this.#natureState = { day, rain, edge };
+
+    if (!this.#ctx || !this.#windGain || !this.#windFilter) return;
+    if (this.#muted || document.hidden || this.#ctx.state !== "running") {
+      this.#stopWindSourceImmediately();
+      return;
+    }
+
+    const edgeFactor = Math.max(0.18, Math.min(1, 1 - edge / 14));
+    const gust = 0.7 + 0.3 * Math.sin(this.#ctx.currentTime * 0.42);
+    const windLevel = edgeFactor * (0.28 + rain * 0.72) * gust;
+    if (windLevel <= 0.06) {
+      this.#windGain.gain.setTargetAtTime(0, this.#ctx.currentTime, 0.22);
+      this.#scheduleWindStop();
+    } else {
+      this.#ensureWindSource();
+      const targetGain = windLevel * 0.015;
+      const targetFreq = 260 + rain * 220 + gust * 110;
+      this.#windGain.gain.setTargetAtTime(targetGain, this.#ctx.currentTime, 0.35);
+      this.#windFilter.frequency.setTargetAtTime(targetFreq, this.#ctx.currentTime, 0.4);
+    }
+
+    if ((day > 0.35 && rain < 0.42) || (day < 0.25 && rain < 0.35)) {
+      this.#ensureNatureChirpTimer();
+    } else {
+      this.#clearNatureChirpTimer();
+    }
+  }
+
   updateTraffic(closestCarDistWorld: number, distToOuterEdgeWorld = 99): void {
     if (!this.#ctx || !this.#trafficGain || !this.#trafficFilter) return;
     if (
@@ -2995,6 +3155,7 @@ export class OfficeSoundEngine {
     this.#stopVinylSourceImmediately();
     this.#stopRainSourceImmediately();
     this.#stopFireplaceSourceImmediately();
+    this.#stopWindSourceImmediately();
     if (this.#ctx) {
       void this.#ctx.close();
       this.#ctx = null;
@@ -3019,6 +3180,8 @@ export class OfficeSoundEngine {
       this.#fireplaceRumbleGain = null;
       this.#fireplaceFlameFilter = null;
       this.#fireplaceFlameGain = null;
+      this.#windFilter = null;
+      this.#windGain = null;
       this.#noiseBuffer = null;
       this.#whiteNoiseBuffer = null;
       this.#rainNoiseBuffer = null;

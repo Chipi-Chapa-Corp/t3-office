@@ -1670,5 +1670,36 @@ describe("OfficeSoundEngine", () => {
       expect(ctx.suspendCalls).toBe(0);
       expect(ctx.resumeCalls).toBe(0);
     });
+
+    it("plays gentle wind, daytime birds, nighttime crickets, and drink/QTE SFX with full mute silence", () => {
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+
+      engine.updateNature(1, 0, 1.5);
+      expect(ctx.bufferSources.some((src) => src.loop)).toBe(true);
+
+      const beforeBirds = ctx.oscillators.length;
+      vi.advanceTimersByTime(7200);
+      expect(ctx.oscillators.length).toBeGreaterThan(beforeBirds);
+
+      engine.updateNature(0, 0, 1.5);
+      const beforeCrickets = ctx.oscillators.length;
+      vi.advanceTimersByTime(7200);
+      expect(ctx.oscillators.length).toBeGreaterThan(beforeCrickets);
+
+      const beforeSip = ctx.oscillators.length;
+      engine.playDrinkSip("soda");
+      engine.playDrinkSip("coffee");
+      engine.playQteHit(3);
+      engine.playQteMiss();
+      expect(ctx.oscillators.length).toBeGreaterThan(beforeSip + 4);
+
+      engine.setMuted(true);
+      const afterMuteOscs = ctx.oscillators.length;
+      vi.advanceTimersByTime(10000);
+      expect(ctx.oscillators.length).toBe(afterMuteOscs);
+      engine.dispose();
+    });
   });
 });

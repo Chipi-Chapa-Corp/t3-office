@@ -2620,6 +2620,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         );
         const closestCarDist = world.exterior.updateCars(dt, selfWX, selfWZ);
         soundEngine.updateTraffic(closestCarDist, distToOuterEdge);
+        soundEngine.updateNature(dayFactor, rainFactor, distToOuterEdge);
 
         for (const speaker of avatarsList) {
           const isSelf = speaker.id === selfId;
