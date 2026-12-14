@@ -63,7 +63,9 @@ if [[ "$MODE" == "--push" || "$MODE" == "--push-frontend" ]]; then
   fi
 
   tar -C "$APP_DIR" -cf - \
+    packages/protocol/src \
     packages/protocol/dist \
+    packages/t3-bridge/src \
     packages/t3-bridge/dist \
     packages/server/dist \
     packages/web/dist/assets \
@@ -173,6 +175,8 @@ if [[ "$MODE" != "--full" && "$deps_hash" == "$prev_deps_hash" && "$app_running"
     '
   t_build_end=$(date +%s%3N)
 
+  podman cp "$APP_DIR/packages/protocol/src/." t3-office-app:/app/packages/protocol/src/
+  podman cp "$APP_DIR/packages/t3-bridge/src/." t3-office-app:/app/packages/t3-bridge/src/
   podman cp "$tmp_out/protocol/." t3-office-app:/app/packages/protocol/dist/
   podman cp "$tmp_out/t3-bridge/." t3-office-app:/app/packages/t3-bridge/dist/
   podman cp "$tmp_out/server/." t3-office-app:/app/packages/server/dist/
