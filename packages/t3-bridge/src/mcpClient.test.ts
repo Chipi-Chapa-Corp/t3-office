@@ -181,9 +181,11 @@ describe("T3McpClient.listThreads", () => {
     expect(main.subagents[2]?.id).toBe("sub-recent-0");
   });
 
-  it("keeps failed subagents even when updated more than 15 minutes ago", async () => {
-    const thirtyMinAgo = new Date(Date.now() - 30 * 60_000).toISOString();
-    const recent = new Date(Date.now() - 2 * 60_000).toISOString();
+  it("keeps failed subagents for 20 minutes and prunes older failed and finished subagents", async () => {
+    const now = Date.now();
+    const recent = new Date(now - 2 * 60_000).toISOString();
+    const eighteenMinAgo = new Date(now - 18 * 60_000).toISOString();
+    const twentyFiveMinAgo = new Date(now - 25 * 60_000).toISOString();
 
     const { transport } = createMockTransport(() => ({
       threads: [
@@ -195,11 +197,25 @@ describe("T3McpClient.listThreads", () => {
           updatedAt: recent,
         },
         {
-          id: "sub-failed",
+          id: "sub-failed-recent",
           parentThreadId: "main-1",
-          title: "Failed Worker",
+          title: "Recent Failed Worker",
           status: "error",
-          updatedAt: thirtyMinAgo,
+          updatedAt: eighteenMinAgo,
+        },
+        {
+          id: "sub-failed-stale",
+          parentThreadId: "main-1",
+          title: "Stale Failed Worker",
+          status: "error",
+          updatedAt: twentyFiveMinAgo,
+        },
+        {
+          id: "sub-done-stale",
+          parentThreadId: "main-1",
+          title: "Stale Done Worker",
+          status: "done",
+          updatedAt: eighteenMinAgo,
         },
         {
           id: "sub-recent",
@@ -208,26 +224,168 @@ describe("T3McpClient.listThreads", () => {
           status: "done",
           updatedAt: recent,
         },
-        {
-          id: "sub-old-done",
-          parentThreadId: "main-1",
-          title: "Stale Done Worker",
-          status: "done",
-          updatedAt: thirtyMinAgo,
-        },
       ],
     }));
 
     const client = new T3McpClient("host-1", transport);
     const threads = await client.listThreads([]);
     const subIds = threads[0]?.subagents.map((s) => s.id);
-    expect(subIds).toEqual(["sub-recent", "sub-failed"]);
+    expect(subIds).toEqual(["sub-recent", "sub-failed-recent"]);
     expect(threads[0]?.subagents[1]?.status).toBe("failed");
   });
 });
 
+describe("T3McpClient capabilities and configuration", () => {
+  it("filters disabled and empty providers while preserving model options and runtimeModes", async () => {
+    const { transport } = createMockTransport((name) => {
+      if (name === "orchestrator_capabilities") {
+        return {
+          providers: [
+            {
+              providerInstanceId: "claudeAgent",
+              driverKind: "claudeAgent",
+              displayName: "Claude",
+              models: [
+                {
+                  id: "claude-opus-5-5",
+                  label: "Claude Opus 5.5",
+                  favorite: true,
+                  options: [
+                    { id: "effort", values: ["low", "medium", "high"], default: "medium" },
+                    { id: "fastMode", values: [false, true] },
+                  ],
+                },
+              ],
+              runtimeModes: ["approval-required", "full-access"],
+              constraints: [],
+            },
+            {
+              providerInstanceId: "cursor",
+              driverKind: "cursor",
+              displayName: "Cursor",
+              models: [{ id: "default" }],
+              constraints: ["Provider instance is DISABLED."],
+            },
+            {
+              providerInstanceId: "empty-provider",
+              driverKind: "empty",
+              displayName: "Empty",
+              models: [],
+              constraints: [],
+            },
+          ],
+        };
+      }
+      return {};
+    });
+
+    const client = new T3McpClient("host-1", transport);
+    const providers = await client.getCapabilities();
+    expect(providers).toEqual([
+      {
+        providerInstanceId: "claudeAgent",
+        driverKind: "claudeAgent",
+        displayName: "Claude",
+        models: [
+          {
+            id: "claude-opus-5-5",
+            label: "Claude Opus 5.5",
+            favorite: true,
+            options: [
+              { id: "effort", values: ["low", "medium", "high"], default: "medium" },
+              { id: "fastMode", values: [false, true] },
+            ],
+          },
+        ],
+        runtimeModes: ["approval-required", "full-access"],
+      },
+    ]);
+  });
+
+  it("configures threads and forwards modelSelection, runtimeMode, and interactionMode on launch", async () => {
+    const { transport, calls } = createMockTransport((name) => {
+      if (name === "t3_thread_configure") {
+        return {
+          threadId: "thread-1",
+          modelSelection: {
+            instanceId: "codex",
+            model: "gpt-6.3-astra",
+            options: [{ id: "reasoningEffort", value: "high" }],
+          },
+          runtimeMode: "full-access",
+          interactionMode: "plan",
+        };
+      }
+      if (name === "t3_thread_launch") {
+        return { threadId: "thread-new-1" };
+      }
+      return {};
+    });
+
+    const client = new T3McpClient("host-1", transport);
+    const config = await client.getThreadConfig("thread-1");
+    expect(config).toEqual({
+      modelSelection: {
+        instanceId: "codex",
+        model: "gpt-6.3-astra",
+        options: { reasoningEffort: "high" },
+      },
+      runtimeMode: "full-access",
+      interactionMode: "plan",
+    });
+
+    await client.configureThread("thread-1", {
+      provider: "claudeAgent",
+      instanceId: "claudeAgent",
+      model: "claude-opus-5-5",
+      options: { effort: "high", fastMode: true },
+    });
+    expect(calls[1]).toEqual({
+      name: "t3_thread_configure",
+      args: {
+        threadId: "thread-1",
+        modelSelection: {
+          provider: "claudeAgent",
+          instanceId: "claudeAgent",
+          model: "claude-opus-5-5",
+          options: { effort: "high", fastMode: true },
+        },
+      },
+    });
+
+    const launchedId = await client.launchThread({
+      projectId: "proj-1",
+      title: "Configured Room",
+      message: "Start planning",
+      modelSelection: {
+        instanceId: "codex",
+        model: "gpt-6.3-astra",
+        options: { reasoningEffort: "medium" },
+      },
+      runtimeMode: "auto-accept-edits",
+      interactionMode: "plan",
+    });
+    expect(launchedId).toBe("thread-new-1");
+    expect(calls[2]).toEqual({
+      name: "t3_thread_launch",
+      args: {
+        title: "Configured Room",
+        projectId: "proj-1",
+        message: "Start planning",
+        modelSelection: {
+          instanceId: "codex",
+          model: "gpt-6.3-astra",
+          options: { reasoningEffort: "medium" },
+        },
+        runtimeMode: "auto-accept-edits",
+        interactionMode: "plan",
+      },
+    });
+  });
+});
+
 describe("T3McpClient.readThread", () => {
-  it("preserves latestReasoning even when 12 tool steps follow it and filters stale activity subagents", async () => {
+  it("preserves positions, interleaved activity across runs, inline saved attachments, threadConfig, and filters stale activity subagents", async () => {
     const now = Date.now();
     const recentIso = new Date(now - 2 * 60_000).toISOString();
     const staleIso = new Date(now - 30 * 60_000).toISOString();
@@ -235,6 +393,7 @@ describe("T3McpClient.readThread", () => {
 
     const toolItems = Array.from({ length: 12 }, (_, idx) => ({
       itemId: `tool-${idx + 1}`,
+      position: 20 + idx,
       runId: "run-latest",
       type: "mcp_tool",
       status: "completed",
@@ -244,14 +403,27 @@ describe("T3McpClient.readThread", () => {
     }));
 
     const { transport } = createMockTransport((name, args) => {
+      if (name === "t3_thread_configure") {
+        return {
+          threadId: "thread-1",
+          modelSelection: {
+            instanceId: "claudeAgent",
+            model: "claude-opus-5-5",
+            options: { effort: "high" },
+          },
+          runtimeMode: "full-access",
+          interactionMode: "default",
+        };
+      }
       if (name === "t3_thread_read" && args.view === "messages") {
         return {
           thread: { status: "working", latestRunId: "run-latest" },
           items: [
             {
               itemId: "m1",
+              position: 1,
               type: "user_message",
-              text: "Run diagnostics",
+              text: 'Run diagnostics\n[Attached image "shot.png" is saved at: /tmp/shot.png]',
               updatedAt: recentIso,
             },
           ],
@@ -263,14 +435,16 @@ describe("T3McpClient.readThread", () => {
           items: [
             {
               itemId: "old-run-thought",
+              position: 5,
               runId: "run-older",
               type: "thinking",
               status: "completed",
-              text: "Stale reasoning from previous run",
+              text: "Earlier reasoning between steering prompts",
               updatedAt: staleIso,
             },
             {
               itemId: "thought-1",
+              position: 15,
               runId: "run-latest",
               type: "agent_reasoning",
               status: "running",
@@ -295,6 +469,14 @@ describe("T3McpClient.readThread", () => {
               updatedAt: staleIso,
             },
             {
+              itemId: "sub-act-stale-failed",
+              subagentId: "sub-4",
+              childThreadId: "sub-4",
+              title: "Old Failed Sub",
+              status: "failed",
+              updatedAt: staleIso,
+            },
+            {
               itemId: "sub-act-active",
               subagentId: "sub-3",
               childThreadId: "sub-3",
@@ -313,18 +495,41 @@ describe("T3McpClient.readThread", () => {
     const result = await client.readThread("thread-1");
 
     expect(result.threadStatus).toBe("running");
+    expect(result.threadConfig).toEqual({
+      modelSelection: {
+        instanceId: "claudeAgent",
+        model: "claude-opus-5-5",
+        options: { effort: "high" },
+      },
+      runtimeMode: "full-access",
+      interactionMode: "default",
+    });
+    expect(result.messages[0]?.position).toBe(1);
+    expect(result.messages[0]?.text).toBe("Run diagnostics");
+    expect(result.messages[0]?.attachments).toEqual([
+      {
+        id: "0-saved-0",
+        name: "shot.png",
+        mimeType: "image/png",
+        url: "/tmp/shot.png",
+        kind: "image",
+      },
+    ]);
     expect(result.subagents.map((s) => s.id)).toEqual(["sub-3"]);
     expect(result.subagents[0]?.status).toBe("running");
 
-    const reasoning = result.activity.find((item) => item.kind === "reasoning");
-    expect(reasoning).toBeDefined();
-    expect(reasoning?.id).toBe("thought-1");
-    expect(reasoning?.detail?.length).toBe(420);
-    expect(reasoning?.detail?.endsWith("…")).toBe(true);
+    const reasoningSteps = result.activity.filter((item) => item.kind === "reasoning");
+    expect(reasoningSteps.map((r) => r.id)).toEqual(["old-run-thought", "thought-1"]);
+    expect(reasoningSteps[0]?.position).toBe(5);
+    expect(reasoningSteps[1]?.position).toBe(15);
+    expect(reasoningSteps[1]?.detail?.length).toBe(420);
+    expect(reasoningSteps[1]?.detail?.endsWith("…")).toBe(true);
 
     const toolSteps = result.activity.filter((item) => item.kind === "tool");
-    expect(toolSteps).toHaveLength(8);
-    expect(toolSteps[0]?.id).toBe("tool-5");
-    expect(toolSteps[7]?.id).toBe("tool-12");
+    expect(toolSteps).toHaveLength(12);
+    expect(toolSteps[0]?.id).toBe("tool-1");
+    expect(toolSteps[0]?.position).toBe(20);
+    expect(toolSteps[11]?.id).toBe("tool-12");
+    expect(toolSteps[11]?.position).toBe(31);
   });
 });

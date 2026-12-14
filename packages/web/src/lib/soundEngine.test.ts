@@ -94,6 +94,7 @@ interface BufferStartCall {
 class FakeBufferSourceNode extends FakeAudioNode {
   buffer: FakeAudioBuffer | null = null;
   loop = false;
+  onended: (() => void) | null = null;
   readonly playbackRate = new FakeAudioParam(1);
   readonly detune = new FakeAudioParam(0);
   readonly startCalls: BufferStartCall[] = [];
@@ -106,6 +107,10 @@ class FakeBufferSourceNode extends FakeAudioNode {
   stop(when?: number): void {
     this.stopCalls.push(when);
   }
+}
+
+class FakeStereoPannerNode extends FakeAudioNode {
+  readonly pan = new FakeAudioParam(0);
 }
 
 class FakeGainNode extends FakeAudioNode {
@@ -166,10 +171,13 @@ class FakeAudioContext {
   readonly oscillators: FakeOscillatorNode[] = [];
   readonly compressors: FakeDynamicsCompressorNode[] = [];
   readonly convolvers: FakeConvolverNode[] = [];
+  readonly panners: FakeStereoPannerNode[] = [];
 
   suspendCalls = 0;
   resumeCalls = 0;
   closeCalls = 0;
+  decodeCalls = 0;
+  decodeHandler: ((data: ArrayBuffer) => Promise<FakeAudioBuffer>) | null = null;
 
   constructor(options?: AudioContextOptions) {
     this.options = options;
@@ -218,6 +226,20 @@ class FakeAudioContext {
     return node;
   }
 
+  createStereoPanner(): FakeStereoPannerNode {
+    const node = new FakeStereoPannerNode();
+    this.panners.push(node);
+    return node;
+  }
+
+  decodeAudioData(data: ArrayBuffer): Promise<FakeAudioBuffer> {
+    this.decodeCalls += 1;
+    if (this.decodeHandler) {
+      return this.decodeHandler(data);
+    }
+    return Promise.reject(new Error("decodeAudioData disabled in default test stub"));
+  }
+
   suspend(): Promise<void> {
     this.suspendCalls += 1;
     if (this.state !== "closed") {
@@ -247,7 +269,8 @@ class FakeAudioContext {
       this.biquadFilters.length +
       this.oscillators.length +
       this.compressors.length +
-      this.convolvers.length
+      this.convolvers.length +
+      this.panners.length
     );
   }
 }
@@ -372,6 +395,12 @@ class FakeWindow {
     | typeof FakeAudioContext
     | typeof LegacyFakeAudioContext
     | typeof NoOptionsFakeAudioContext = FakeAudioContext;
+  location = {
+    hostname: "localhost",
+    protocol: "http:",
+    host: "localhost:5173",
+    search: "",
+  };
 
   setTimeout(handler: () => void, timeout?: number): ReturnType<typeof globalThis.setTimeout> {
     return globalThis.setTimeout(handler, timeout);
@@ -589,6 +618,79 @@ function getFireplaceGain(ctx: FakeAudioContext): FakeGainNode {
     throw new Error("Expected fireplace GainNode");
   }
   return gain;
+}
+
+function getRainSampleFilter(ctx: FakeAudioContext): FakeBiquadFilterNode {
+  const filter = ctx.biquadFilters[9];
+  if (!filter) {
+    throw new Error("Expected rain sample lowpass BiquadFilterNode");
+  }
+  return filter;
+}
+
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 6; i += 1) {
+    await Promise.resolve();
+  }
+}
+
+function installSampleLoaderMock(
+  options: { readonly failPaths?: ReadonlySet<string> } = {},
+): {
+  readonly requestedUrls: string[];
+  readonly decodedBuffers: Map<string, FakeAudioBuffer>;
+} {
+  const requestedUrls: string[] = [];
+  const decodedBuffers = new Map<string, FakeAudioBuffer>();
+  const urlByBuffer = new Map<ArrayBuffer, string>();
+
+  const mockFetch = vi.fn((input: string | URL | Request) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    requestedUrls.push(url);
+    if (options.failPaths && [...options.failPaths].some((p) => url.endsWith(p))) {
+      return Promise.resolve({
+        ok: false,
+        status: 404,
+        arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+      } as Response);
+    }
+    const raw = new ArrayBuffer(16);
+    urlByBuffer.set(raw, url);
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      arrayBuffer: () => Promise.resolve(raw),
+    } as Response);
+  });
+
+  vi.stubGlobal("fetch", mockFetch);
+
+  const attachDecode = (ctx: FakeAudioContext): void => {
+    ctx.decodeHandler = (data: ArrayBuffer) => {
+      const url = urlByBuffer.get(data) ?? "unknown";
+      const durationSec = url.includes("rain_asmr")
+        ? 10
+        : url.includes("thunder_")
+          ? 6
+          : 0.095;
+      const buf = new FakeAudioBuffer(2, Math.max(1, Math.round(ctx.sampleRate * durationSec)), ctx.sampleRate);
+      decodedBuffers.set(url, buf);
+      return Promise.resolve(buf);
+    };
+  };
+
+  const origCreate = FakeAudioContext.prototype.decodeAudioData;
+  vi.spyOn(FakeAudioContext.prototype, "decodeAudioData").mockImplementation(function (
+    this: FakeAudioContext,
+    data: ArrayBuffer,
+  ) {
+    if (!this.decodeHandler) {
+      attachDecode(this);
+    }
+    return origCreate.call(this, data);
+  });
+
+  return { requestedUrls, decodedBuffers };
 }
 
 describe("OfficeSoundEngine", () => {
@@ -2155,6 +2257,291 @@ describe("OfficeSoundEngine", () => {
       const afterMuteOscs = ctx.oscillators.length;
       vi.advanceTimersByTime(15000);
       expect(ctx.oscillators.length).toBe(afterMuteOscs);
+      engine.dispose();
+    });
+  });
+
+  describe("sample-backed ASMR rain, distant thunder, and creamy PBT key clicks", () => {
+    it("preloads all 10 OGG sample URLs with Discord proxy base path support and handles fetch failures gracefully", async () => {
+      fakeWindow.location.hostname = "123456789.discordsays.com";
+      const { requestedUrls, decodedBuffers } = installSampleLoaderMock();
+
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      await flushMicrotasks();
+
+      expect(requestedUrls).toHaveLength(10);
+      expect(requestedUrls).toContain("/.proxy/sounds/rain_asmr.ogg");
+      expect(requestedUrls).toContain("/.proxy/sounds/thunder_1.ogg");
+      expect(requestedUrls).toContain("/.proxy/sounds/thunder_2.ogg");
+      expect(requestedUrls).toContain("/.proxy/sounds/thunder_3.ogg");
+      for (let i = 1; i <= 6; i += 1) {
+        expect(requestedUrls).toContain(`/.proxy/sounds/key_${String(i)}.ogg`);
+      }
+      expect(decodedBuffers.size).toBe(10);
+      engine.dispose();
+
+      fakeWindow.location.hostname = "localhost";
+      const failingFetch = vi.fn(() => Promise.reject(new Error("offline")));
+      vi.stubGlobal("fetch", failingFetch);
+      const fallbackEngine = new OfficeSoundEngine();
+      fallbackEngine.unlock();
+      await flushMicrotasks();
+      fallbackEngine.updateRain(0.7, 0.5);
+      fallbackEngine.playKeyClick(0.9, "key");
+      const fallbackCtx = FakeAudioContext.instances[1];
+      if (!fallbackCtx) {
+        throw new Error("Expected fallback FakeAudioContext");
+      }
+      expect(fallbackCtx.bufferSources.length).toBeGreaterThanOrEqual(3);
+      fallbackEngine.dispose();
+    });
+
+    it("loops rain_asmr.ogg through indoor lowpass cutoff (6200Hz outdoors -> 1750Hz indoors) with no LFO swoosh and hot-swaps from fallback", async () => {
+      let resolveRainFetch: ((res: Response) => void) | null = null;
+      const rainRaw = new ArrayBuffer(8);
+      const mockFetch = vi.fn((input: string | URL | Request) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url.endsWith("/sounds/rain_asmr.ogg")) {
+          return new Promise<Response>((resolve) => {
+            resolveRainFetch = resolve;
+          });
+        }
+        return Promise.resolve({
+          ok: false,
+          status: 404,
+          arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+        } as Response);
+      });
+      vi.stubGlobal("fetch", mockFetch);
+
+      let decodedRain: FakeAudioBuffer | null = null;
+      vi.spyOn(FakeAudioContext.prototype, "decodeAudioData").mockImplementation(function (
+        this: FakeAudioContext,
+      ) {
+        decodedRain = new FakeAudioBuffer(2, this.sampleRate * 10, this.sampleRate);
+        return Promise.resolve(decodedRain);
+      });
+
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      const ctx = getUnlockedContext();
+      const masterGain = getMasterGain(ctx);
+      const reverbSend = getReverbSendFilter(ctx);
+      const rainSampleFilter = getRainSampleFilter(ctx);
+      const rainGain = getRainGain(ctx);
+
+      engine.updateRain(0.8, 0);
+      expect(ctx.bufferSources).toHaveLength(1);
+      const fallbackRainSrc = ctx.bufferSources[0];
+      if (!fallbackRainSrc) {
+        throw new Error("Expected fallback rain source");
+      }
+      expect(fallbackRainSrc.buffer).toBe(ctx.buffers[3]);
+
+      const triggerResolve = resolveRainFetch as ((res: Response) => void) | null;
+      if (!triggerResolve) {
+        throw new Error("Expected pending rain_asmr fetch");
+      }
+      triggerResolve({
+        ok: true,
+        status: 200,
+        arrayBuffer: () => Promise.resolve(rainRaw),
+      } as Response);
+      await flushMicrotasks();
+
+      expect(fallbackRainSrc.stopCalls).toHaveLength(1);
+      expect(fallbackRainSrc.disconnectCount).toBe(1);
+      expect(ctx.bufferSources).toHaveLength(2);
+      const sampleRainSrc = ctx.bufferSources[1];
+      if (!sampleRainSrc || !decodedRain) {
+        throw new Error("Expected upgraded sample rain source");
+      }
+      expect(sampleRainSrc.buffer).toBe(decodedRain);
+      expect(sampleRainSrc.loop).toBe(true);
+      expect(sampleRainSrc.connections).toContain(rainSampleFilter);
+      expect(reachesTarget(sampleRainSrc, masterGain)).toBe(true);
+      expect(reachesTarget(sampleRainSrc, reverbSend)).toBe(true);
+      expect(ctx.oscillators).toHaveLength(0);
+      expect(rainSampleFilter.type).toBe("lowpass");
+      expect(rainSampleFilter.frequency.value).toBeCloseTo(6200, 1);
+      expect(rainGain.gain.value).toBeGreaterThan(0.15);
+
+      ctx.currentTime = 1.0;
+      engine.updateRain(0.8, 1);
+      expect(rainSampleFilter.frequency.value).toBeCloseTo(1750, 1);
+      expect(ctx.oscillators).toHaveLength(0);
+      assertAllParamsValid(rainSampleFilter.frequency);
+      assertAllParamsValid(rainGain.gain);
+
+      engine.dispose();
+    });
+
+    it("schedules distant rolling thunder above 0.35 (first in 7-14s, then 18-38s), muffles indoors, and stops immediately on mute/hidden/stop/dispose", async () => {
+      const { decodedBuffers } = installSampleLoaderMock();
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      await flushMicrotasks();
+
+      const ctx = getUnlockedContext();
+      const masterGain = getMasterGain(ctx);
+      const reverbSend = getReverbSendFilter(ctx);
+
+      engine.updateRain(0.3, 0.5);
+      const sourcesAtLightRain = ctx.bufferSources.length;
+      vi.advanceTimersByTime(45000);
+      expect(ctx.bufferSources).toHaveLength(sourcesAtLightRain);
+
+      engine.updateRain(0.9, 1);
+      const sourcesBeforeThunder = ctx.bufferSources.length;
+      vi.advanceTimersByTime(6500);
+      expect(ctx.bufferSources).toHaveLength(sourcesBeforeThunder);
+
+      vi.advanceTimersByTime(8000);
+      const firstThunder = ctx.bufferSources[sourcesBeforeThunder];
+      if (!firstThunder) {
+        throw new Error("Expected first distant thunder within 7-14s");
+      }
+      const thunderBufferSet = new Set([
+        decodedBuffers.get("/sounds/thunder_1.ogg"),
+        decodedBuffers.get("/sounds/thunder_2.ogg"),
+        decodedBuffers.get("/sounds/thunder_3.ogg"),
+      ]);
+      expect(thunderBufferSet.has(firstThunder.buffer ?? undefined)).toBe(true);
+      expect(firstThunder.loop).toBe(false);
+      expect(reachesTarget(firstThunder, masterGain)).toBe(true);
+      expect(reachesTarget(firstThunder, reverbSend)).toBe(true);
+
+      const thunderFilter = firstThunder.connections[0];
+      expect(thunderFilter).toBeInstanceOf(FakeBiquadFilterNode);
+      if (thunderFilter instanceof FakeBiquadFilterNode) {
+        expect(thunderFilter.type).toBe("lowpass");
+        expect(thunderFilter.frequency.value).toBeCloseTo(260, 1);
+        const thunderGain = thunderFilter.connections[0];
+        expect(thunderGain).toBeInstanceOf(FakeGainNode);
+        if (thunderGain instanceof FakeGainNode) {
+          expect(thunderGain.gain.value).toBeGreaterThan(0);
+          expect(thunderGain.gain.value).toBeLessThanOrEqual(0.16 * 0.9 + 1e-6);
+        }
+      }
+
+      engine.setMuted(true);
+      expect(firstThunder.stopCalls).toHaveLength(1);
+      expect(firstThunder.disconnectCount).toBe(1);
+      const mutedCount = ctx.totalCreatedNodes();
+      vi.advanceTimersByTime(60000);
+      expect(ctx.totalCreatedNodes()).toBe(mutedCount);
+
+      engine.setMuted(false);
+      const countAfterUnmute = ctx.bufferSources.length;
+      vi.advanceTimersByTime(39000);
+      const secondThunder = ctx.bufferSources[countAfterUnmute];
+      if (!secondThunder) {
+        throw new Error("Expected subsequent distant thunder within 18-38s");
+      }
+      expect(thunderBufferSet.has(secondThunder.buffer ?? undefined)).toBe(true);
+      expect(secondThunder.buffer).not.toBe(firstThunder.buffer);
+
+      fakeDocument.setVisibility(true);
+      expect(secondThunder.stopCalls).toHaveLength(1);
+      expect(secondThunder.disconnectCount).toBe(1);
+      const hiddenCount = ctx.totalCreatedNodes();
+      vi.advanceTimersByTime(60000);
+      expect(ctx.totalCreatedNodes()).toBe(hiddenCount);
+
+      fakeDocument.setVisibility(false);
+      const countBeforeStop = ctx.bufferSources.length;
+      vi.advanceTimersByTime(39000);
+      const thirdThunder = ctx.bufferSources[countBeforeStop];
+      if (!thirdThunder) {
+        throw new Error("Expected thunder after visibility restore");
+      }
+
+      engine.updateRain(0);
+      expect(thirdThunder.stopCalls).toHaveLength(1);
+      expect(thirdThunder.disconnectCount).toBe(1);
+      const stoppedCount = ctx.totalCreatedNodes();
+      vi.advanceTimersByTime(60000);
+      expect(ctx.totalCreatedNodes()).toBe(stoppedCount);
+
+      engine.updateRain(0.85, 0);
+      vi.advanceTimersByTime(14500);
+      const fourthThunder = ctx.bufferSources[ctx.bufferSources.length - 1];
+      if (!fourthThunder || fourthThunder.loop) {
+        throw new Error("Expected thunder before dispose");
+      }
+      engine.dispose();
+      expect(fourthThunder.stopCalls).toHaveLength(1);
+      expect(fourthThunder.disconnectCount).toBe(1);
+      const disposedCount = ctx.totalCreatedNodes();
+      vi.advanceTimersByTime(60000);
+      expect(ctx.totalCreatedNodes()).toBe(disposedCount);
+    });
+
+    it("plays non-repeating creamy key_1..6.ogg samples with playbackRate and stereo pan jitter, reverb send, burst taming, and thocky fallback", async () => {
+      const { decodedBuffers } = installSampleLoaderMock();
+      const engine = new OfficeSoundEngine();
+      engine.unlock();
+      await flushMicrotasks();
+
+      const ctx = getUnlockedContext();
+      const masterGain = getMasterGain(ctx);
+      const reverbSend = getReverbSendFilter(ctx);
+      const keyBuffers = Array.from({ length: 6 }, (_, i) =>
+        decodedBuffers.get(`/sounds/key_${String(i + 1)}.ogg`),
+      );
+      const keyBufferSet = new Set(keyBuffers);
+
+      const usedBuffers: Array<FakeAudioBuffer | null> = [];
+      const burstGains: number[] = [];
+      for (let i = 0; i < 8; i += 1) {
+        ctx.currentTime = i * 0.03;
+        const srcIdx = ctx.bufferSources.length;
+        const gainIdx = ctx.gains.length;
+        const pannerIdx = ctx.panners.length;
+        engine.playKeyClick(1, "key");
+        const src = ctx.bufferSources[srcIdx];
+        const gain = ctx.gains[gainIdx];
+        const panner = ctx.panners[pannerIdx];
+        if (!src || !gain || !panner) {
+          throw new Error("Expected sample key source, gain, and stereo panner");
+        }
+        expect(keyBufferSet.has(src.buffer ?? undefined)).toBe(true);
+        expect(src.playbackRate.value).toBeGreaterThanOrEqual(0.95);
+        expect(src.playbackRate.value).toBeLessThanOrEqual(1.06);
+        expect(Math.abs(panner.pan.value)).toBeLessThanOrEqual(0.28 + 1e-6);
+        expect(reachesTarget(src, masterGain)).toBe(true);
+        expect(reachesTarget(src, reverbSend)).toBe(true);
+        expect(gain.gain.value).toBeLessThanOrEqual(0.22 + 1e-6);
+        assertAllParamsValid(gain.gain);
+        assertAllParamsValid(panner.pan);
+        usedBuffers.push(src.buffer);
+        burstGains.push(gain.gain.value);
+      }
+
+      for (let i = 1; i < usedBuffers.length; i += 1) {
+        expect(usedBuffers[i]).not.toBe(usedBuffers[i - 1]);
+      }
+      expect(burstGains[0] ?? 0).toBeCloseTo(0.22, 4);
+      expect(burstGains[burstGains.length - 1] ?? 1).toBeLessThan(burstGains[0] ?? 0);
+
+      ctx.currentTime = 5.0;
+      const spaceIdx = ctx.bufferSources.length;
+      engine.playKeyClick(0.9, "space");
+      const spaceSrc = ctx.bufferSources[spaceIdx];
+      expect(spaceSrc?.buffer).toBe(decodedBuffers.get("/sounds/key_6.ogg"));
+
+      engine.setMuted(true);
+      const mutedNodes = ctx.totalCreatedNodes();
+      engine.playKeyClick(1, "key");
+      expect(ctx.totalCreatedNodes()).toBe(mutedNodes);
+
+      engine.setMuted(false);
+      fakeDocument.setVisibility(true);
+      const hiddenNodes = ctx.totalCreatedNodes();
+      engine.playKeyClick(1, "key");
+      expect(ctx.totalCreatedNodes()).toBe(hiddenNodes);
+
       engine.dispose();
     });
   });

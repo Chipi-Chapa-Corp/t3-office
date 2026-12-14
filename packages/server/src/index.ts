@@ -8,9 +8,16 @@ import { WebSocketServer, type WebSocket } from "ws";
 import {
   ClientMessageSchema,
   type ClientMessage,
+  type OfficeLayout,
   type ServerMessage,
+  type T3Attachment,
+  type T3AttachmentKind,
 } from "@t3-office/protocol";
-import { parsePairingLink, resolveT3Credentials } from "@t3-office/t3-bridge";
+import {
+  isPrivateOrLocalHostname,
+  parsePairingLink,
+  resolveT3Credentials,
+} from "@t3-office/t3-bridge";
 import { STANDALONE_CONNECTOR_SCRIPT } from "./connectorScript.ts";
 import { HostRegistry } from "./hostRegistry.ts";
 import { HostStore } from "./hostStore.ts";
@@ -36,6 +43,7 @@ export interface OfficeServerOptions {
   readonly disconnectCleanupGraceMs?: number;
   readonly staticWebDir?: string;
   readonly stateFile?: string;
+  readonly allowPrivateHosts?: boolean;
 }
 
 interface TtsClip {
@@ -43,6 +51,22 @@ interface TtsClip {
   readonly bytes: Uint8Array;
   readonly expiresAt: number;
 }
+
+interface StoredOfficeAttachment {
+  readonly id: string;
+  readonly mimeType: string;
+  readonly bytes: Uint8Array;
+}
+
+interface RecordedUserAttachment {
+  readonly text: string;
+  readonly sentAt: number;
+  readonly attachments: T3Attachment[];
+}
+
+const MAX_MEMORY_OFFICE_ATTACHMENTS = 200;
+const MAX_RECORDED_ATTACHMENTS_PER_THREAD = 50;
+const ATTACHMENT_MATCH_WINDOW_MS = 180_000;
 
 const MIME_BY_EXT: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -55,50 +79,48 @@ const MIME_BY_EXT: Record<string, string> = {
   ".json": "application/json",
   ".woff2": "font/woff2",
   ".glb": "model/gltf-binary",
+  ".ogg": "audio/ogg",
+  ".wav": "audio/wav",
+  ".mp3": "audio/mpeg",
 };
 
-const LOOPBACK_REMOTE_ERROR =
-  "localhost / 127.0.0.1 points to the T3 Office server itself, not your machine. Paste a public HTTPS or Tailscale (*.ts.net) T3 pairing link.";
+const PRIVATE_HOST_REJECTED_ERROR =
+  "Localhost and private LAN (192.168/10/172) URLs are not supported. Paste a T3 Connect or Tailscale (*.ts.net) public HTTPS pairing link.";
 
-const PRIVATE_URL_HINT =
-  " — Private LAN / localhost URLs only work when your machine is on the same network as the Office server. Use a public HTTPS or Tailscale (*.ts.net) T3 URL instead.";
-
-function isLoopbackHost(hostname: string): boolean {
-  const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
-  return (
-    normalized === "localhost" ||
-    normalized === "127.0.0.1" ||
-    normalized === "::1" ||
-    normalized === "0.0.0.0" ||
-    normalized.endsWith(".localhost")
-  );
+function classifyOfficeAttachmentKind(mimeType: string, name: string): T3AttachmentKind {
+  const lowerMime = mimeType.toLowerCase();
+  if (lowerMime.startsWith("image/")) return "image";
+  if (lowerMime.startsWith("video/")) return "video";
+  if (lowerMime.startsWith("audio/")) return "audio";
+  const lowerName = name.toLowerCase();
+  if (/\.(png|jpe?g|gif|webp|svg|avif|bmp)$/.test(lowerName)) return "image";
+  if (/\.(mp4|webm|mov|m4v|ogv|mkv)$/.test(lowerName)) return "video";
+  if (/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/.test(lowerName)) return "audio";
+  return "file";
 }
 
-function isLoopbackIp(address: string): boolean {
-  const normalized = address.trim().toLowerCase().replace(/^\[|\]$/g, "");
-  return (
-    normalized === "127.0.0.1" ||
-    normalized === "::1" ||
-    normalized === "::ffff:127.0.0.1"
-  );
-}
-
-function isLocalClientRequest(req: http.IncomingMessage): boolean {
-  const forwardedFor = req.headers["x-forwarded-for"];
-  const forwardedValue = Array.isArray(forwardedFor) ? forwardedFor[0] : forwardedFor;
-  if (typeof forwardedValue === "string" && forwardedValue.trim().length > 0) {
-    const firstHop = forwardedValue.split(",")[0]?.trim() ?? "";
-    if (firstHop.length > 0 && !isLoopbackIp(firstHop)) {
-      return false;
+function isInDoorwayClearance(layout: OfficeLayout, x: number, y: number): boolean {
+  for (const room of layout.rooms) {
+    const dr = room.doorRect;
+    if (x < dr.x - 28 || x > dr.x + dr.w + 28) continue;
+    const doorOnBottom = dr.y > room.rect.y + room.rect.h / 2;
+    const minY = doorOnBottom ? dr.y - 56 : dr.y - 64;
+    const maxY = doorOnBottom ? dr.y + dr.h + 64 : dr.y + dr.h + 56;
+    if (y >= minY && y <= maxY) {
+      return true;
     }
   }
-  const realIp = req.headers["x-real-ip"];
-  const realIpValue = Array.isArray(realIp) ? realIp[0] : realIp;
-  if (typeof realIpValue === "string" && realIpValue.trim().length > 0 && !isLoopbackIp(realIpValue)) {
-    return false;
+  const hallCenterX = layout.hallwayRect.x + layout.hallwayRect.w / 2;
+  const hallBottom = layout.hallwayRect.y + layout.hallwayRect.h;
+  if (
+    x >= hallCenterX - 55 &&
+    x <= hallCenterX + 55 &&
+    y >= hallBottom - 48 &&
+    y <= hallBottom + 40
+  ) {
+    return true;
   }
-  const remoteAddress = req.socket.remoteAddress;
-  return typeof remoteAddress === "string" && isLoopbackIp(remoteAddress);
+  return false;
 }
 
 export interface RunningOfficeServer {
@@ -112,6 +134,8 @@ export async function startOfficeServer(
   options: OfficeServerOptions,
 ): Promise<RunningOfficeServer> {
   const roomName = options.roomName ?? "T3 Office";
+  const allowPrivateHosts =
+    options.allowPrivateHosts ?? process.env.T3_OFFICE_ALLOW_PRIVATE_HOSTS === "1";
   const discord = createDiscordConfig(options.discordClientId, options.discordClientSecret);
   const hosts = new HostRegistry(
     options.stateFile ? new HostStore(options.stateFile) : null,
@@ -121,9 +145,90 @@ export async function startOfficeServer(
   const voiceRouter = new VoiceRouter(hosts);
   const clients = new Map<string, WebSocket>();
   const ttsClips = new Map<string, TtsClip>();
+  const officeAttachments = new Map<string, StoredOfficeAttachment>();
+  const officeAttachmentsDir = options.stateFile
+    ? path.join(path.dirname(options.stateFile), "attachments")
+    : null;
+  const recordedAttachmentsByThread = new Map<string, RecordedUserAttachment[]>();
   const chessMoveById = new Map<string, number>();
   const highScoreById = new Map<string, { score: number; holder: string }>();
   const drinkTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  function cacheOfficeAttachment(item: StoredOfficeAttachment): void {
+    officeAttachments.delete(item.id);
+    officeAttachments.set(item.id, item);
+    if (officeAttachments.size > MAX_MEMORY_OFFICE_ATTACHMENTS) {
+      const oldestKey = officeAttachments.keys().next().value;
+      if (oldestKey) {
+        officeAttachments.delete(oldestKey);
+      }
+    }
+  }
+
+  function storeOfficeAttachment(mimeType: string, bytes: Uint8Array): string {
+    const id = crypto.randomBytes(12).toString("hex");
+    cacheOfficeAttachment({ id, mimeType, bytes });
+    if (officeAttachmentsDir) {
+      try {
+        fs.mkdirSync(officeAttachmentsDir, { recursive: true });
+        fs.writeFileSync(path.join(officeAttachmentsDir, `${id}.bin`), bytes);
+        fs.writeFileSync(
+          path.join(officeAttachmentsDir, `${id}.meta.json`),
+          JSON.stringify({ mimeType }),
+        );
+      } catch {
+        void 0;
+      }
+    }
+    return id;
+  }
+
+  function loadOfficeAttachment(id: string): StoredOfficeAttachment | null {
+    if (!/^[a-f0-9]{8,64}$/i.test(id)) {
+      return null;
+    }
+    const cached = officeAttachments.get(id);
+    if (cached) {
+      cacheOfficeAttachment(cached);
+      return cached;
+    }
+    if (!officeAttachmentsDir) {
+      return null;
+    }
+    const binPath = path.join(officeAttachmentsDir, `${id}.bin`);
+    const metaPath = path.join(officeAttachmentsDir, `${id}.meta.json`);
+    if (!fs.existsSync(binPath) || !fs.existsSync(metaPath)) {
+      return null;
+    }
+    try {
+      const meta = JSON.parse(fs.readFileSync(metaPath, "utf8")) as { mimeType?: unknown };
+      const mimeType =
+        typeof meta.mimeType === "string" && meta.mimeType.length > 0
+          ? meta.mimeType
+          : "application/octet-stream";
+      const bytes = new Uint8Array(fs.readFileSync(binPath));
+      const loaded: StoredOfficeAttachment = { id, mimeType, bytes };
+      cacheOfficeAttachment(loaded);
+      return loaded;
+    } catch {
+      return null;
+    }
+  }
+
+  function recordSentAttachments(
+    hostId: string,
+    threadId: string,
+    text: string,
+    attachments: T3Attachment[],
+  ): void {
+    const key = `${hostId}:${threadId}`;
+    const list = recordedAttachmentsByThread.get(key) ?? [];
+    list.push({ text, sentAt: Date.now(), attachments });
+    if (list.length > MAX_RECORDED_ATTACHMENTS_PER_THREAD) {
+      list.splice(0, list.length - MAX_RECORDED_ATTACHMENTS_PER_THREAD);
+    }
+    recordedAttachmentsByThread.set(key, list);
+  }
 
   if (options.demoMode) {
     hosts.enableDemoHost();
@@ -154,11 +259,14 @@ export async function startOfficeServer(
 
   function proxyThreadMessages(
     hostId: string,
+    threadId: string,
     messages: Awaited<ReturnType<NonNullable<ReturnType<typeof hosts.getAdapter>>["readThread"]>>["messages"],
   ) {
-    return messages.map((m) => ({
-      ...m,
-      attachments: m.attachments.map((att) => {
+    const recorded = recordedAttachmentsByThread.get(`${hostId}:${threadId}`) ?? [];
+    const usedRecordIndices = new Set<number>();
+
+    return messages.map((m) => {
+      const rewrittenAttachments = m.attachments.map((att) => {
         if (att.url.startsWith("t3-attachment://")) {
           const attId = decodeURIComponent(att.url.slice("t3-attachment://".length));
           const params = new URLSearchParams({
@@ -175,16 +283,73 @@ export async function startOfficeServer(
           att.url.startsWith("data:") ||
           att.url.startsWith("http://") ||
           att.url.startsWith("https://") ||
-          att.url.startsWith("/api/hosts/")
+          att.url.startsWith("/api/hosts/") ||
+          att.url.startsWith("/api/office-attachments/")
         ) {
           return att;
+        }
+        if (att.url.startsWith("/") && !att.url.startsWith("/api/") && !att.url.startsWith("/demo/")) {
+          const params = new URLSearchParams({
+            threadId,
+            mediaPath: att.url,
+          });
+          return {
+            ...att,
+            url: `/api/hosts/${encodeURIComponent(hostId)}/asset?${params.toString()}`,
+          };
         }
         return {
           ...att,
           url: `/api/hosts/${encodeURIComponent(hostId)}/asset?path=${encodeURIComponent(att.url)}`,
         };
-      }),
-    }));
+      });
+
+      if (m.role === "user" && rewrittenAttachments.length === 0 && recorded.length > 0) {
+        const msgText = m.text.trim();
+        const msgTimeMs = Date.parse(m.createdAt);
+        const hasValidTime = Number.isFinite(msgTimeMs);
+        let bestIdx = -1;
+        let bestExact = false;
+        let bestDelta = Number.POSITIVE_INFINITY;
+
+        for (let i = 0; i < recorded.length; i += 1) {
+          if (usedRecordIndices.has(i)) continue;
+          const rec = recorded[i]!;
+          const recText = rec.text.trim();
+          const delta = hasValidTime ? Math.abs(msgTimeMs - rec.sentAt) : 0;
+          if (hasValidTime && delta > ATTACHMENT_MATCH_WINDOW_MS) continue;
+          const isExact = msgText === recText;
+          const isPrefix =
+            !isExact &&
+            recText.length > 0 &&
+            msgText.length > 0 &&
+            (msgText.startsWith(recText) || recText.startsWith(msgText));
+          if (!isExact && !isPrefix) continue;
+          if (
+            bestIdx === -1 ||
+            (isExact && !bestExact) ||
+            (isExact === bestExact && delta < bestDelta)
+          ) {
+            bestIdx = i;
+            bestExact = isExact;
+            bestDelta = delta;
+          }
+        }
+
+        if (bestIdx !== -1) {
+          usedRecordIndices.add(bestIdx);
+          return {
+            ...m,
+            attachments: recorded[bestIdx]!.attachments,
+          };
+        }
+      }
+
+      return {
+        ...m,
+        attachments: rewrittenAttachments,
+      };
+    });
   }
 
   function syncAll(): void {
@@ -350,6 +515,23 @@ export async function startOfficeServer(
       return;
     }
 
+    const officeAttMatch = /^\/api\/office-attachments\/([^/]+)$/.exec(url.pathname);
+    if (officeAttMatch && (req.method === "GET" || req.method === "HEAD")) {
+      const stored = loadOfficeAttachment(decodeURIComponent(officeAttMatch[1]!));
+      if (!stored) {
+        res.writeHead(404, { "Content-Type": "text/plain" });
+        res.end("Attachment not found");
+        return;
+      }
+      res.writeHead(200, {
+        "Content-Type": stored.mimeType,
+        "Cache-Control": "public, max-age=86400",
+        "Content-Length": String(stored.bytes.byteLength),
+      });
+      res.end(req.method === "HEAD" ? undefined : Buffer.from(stored.bytes));
+      return;
+    }
+
     const ttsMatch = /^\/api\/tts\/([^/]+)$/.exec(url.pathname);
     if (ttsMatch && req.method === "GET") {
       const clip = ttsClips.get(ttsMatch[1]!);
@@ -461,9 +643,8 @@ export async function startOfficeServer(
     tunnelHub.attachSocket(ws);
   });
 
-  roomWss.on("connection", (ws, req: http.IncomingMessage) => {
+  roomWss.on("connection", (ws) => {
     const socketId = `sock-${crypto.randomBytes(4).toString("hex")}`;
-    const isLocalClient = isLocalClientRequest(req);
     clients.set(socketId, ws);
     let boundAvatarId: string | null = null;
 
@@ -495,7 +676,6 @@ export async function startOfficeServer(
         boundAvatarId ?? socketId,
         ws,
         parsed.data,
-        isLocalClient,
         (nextAvatarId) => {
           if (boundAvatarId && boundAvatarId !== nextAvatarId) {
             const oldSet = socketsByAvatarId.get(boundAvatarId);
@@ -551,7 +731,6 @@ export async function startOfficeServer(
     avatarId: string,
     ws: WebSocket,
     msg: ClientMessage,
-    isLocalClient: boolean,
     bindAvatar: (avatarId: string) => void,
   ): Promise<void> {
     if (msg.type === "join") {
@@ -734,17 +913,18 @@ export async function startOfficeServer(
         return;
       }
       try {
-        const { messages, subagents, activity, threadStatus } = await adapter.readThread(
+        const { messages, subagents, activity, threadStatus, threadConfig } = await adapter.readThread(
           msg.threadId,
         );
         sendTo(ws, {
           type: "thread_messages",
           hostId: msg.hostId,
           threadId: msg.threadId,
-          messages: proxyThreadMessages(msg.hostId, messages),
+          messages: proxyThreadMessages(msg.hostId, msg.threadId, messages),
           subagents,
           activity,
           threadStatus,
+          threadConfig,
         });
       } catch (err) {
         sendTo(ws, {
@@ -779,23 +959,84 @@ export async function startOfficeServer(
       const attributed = avatar ? `[${avatar.name}]: ${msg.text}` : msg.text;
       try {
         await adapter.sendMessage(msg.threadId, attributed, msg.mode, msg.attachments);
-        const { messages, subagents, activity, threadStatus } = await adapter.readThread(
+        if (msg.attachments && msg.attachments.length > 0) {
+          const savedAttachments: T3Attachment[] = msg.attachments.map((att) => {
+            const bytes = new Uint8Array(Buffer.from(att.base64, "base64"));
+            const storedId = storeOfficeAttachment(att.mimeType, bytes);
+            return {
+              id: storedId,
+              name: att.name,
+              mimeType: att.mimeType,
+              url: `/api/office-attachments/${storedId}`,
+              kind: classifyOfficeAttachmentKind(att.mimeType, att.name),
+              sizeBytes: bytes.byteLength,
+            };
+          });
+          recordSentAttachments(msg.hostId, msg.threadId, attributed, savedAttachments);
+        }
+        const { messages, subagents, activity, threadStatus, threadConfig } = await adapter.readThread(
           msg.threadId,
         );
         broadcast({
           type: "thread_messages",
           hostId: msg.hostId,
           threadId: msg.threadId,
-          messages: proxyThreadMessages(msg.hostId, messages),
+          messages: proxyThreadMessages(msg.hostId, msg.threadId, messages),
           subagents,
           activity,
           threadStatus,
+          threadConfig,
         });
         void hosts.refreshHost(msg.hostId);
       } catch (err) {
         sendTo(ws, {
           type: "error",
           message: err instanceof Error ? err.message : "Failed to send message",
+        });
+      }
+      return;
+    }
+
+    if (msg.type === "configure_thread") {
+      if (!hosts.isHostEnabled(msg.hostId)) {
+        sendTo(ws, {
+          type: "error",
+          message: "This room is offline. Turn T3 back on to change settings.",
+        });
+        return;
+      }
+      if (!canWriteThread(msg.hostId, msg.threadId)) {
+        sendTo(ws, {
+          type: "error",
+          message: "This room is locked. Only the owner can configure agents here.",
+        });
+        return;
+      }
+      const adapter = hosts.getAdapter(msg.hostId);
+      if (!adapter) {
+        sendTo(ws, { type: "error", message: "T3 host not found" });
+        return;
+      }
+      try {
+        await adapter.configureThread(msg.threadId, msg.modelSelection);
+        const { messages, subagents, activity, threadStatus, threadConfig } = await adapter.readThread(
+          msg.threadId,
+        );
+        broadcast({
+          type: "thread_messages",
+          hostId: msg.hostId,
+          threadId: msg.threadId,
+          messages: proxyThreadMessages(msg.hostId, msg.threadId, messages),
+          subagents,
+          activity,
+          threadStatus,
+          threadConfig,
+        });
+        void hosts.refreshHost(msg.hostId);
+      } catch (err) {
+        sendTo(ws, {
+          type: "error",
+          message: err instanceof Error ? err.message : "Failed to configure thread",
         });
       }
       return;
@@ -822,6 +1063,9 @@ export async function startOfficeServer(
           message: msg.message,
           scratch: msg.scratch,
           worktree: msg.worktree,
+          modelSelection: msg.modelSelection,
+          runtimeMode: msg.runtimeMode,
+          interactionMode: msg.interactionMode,
         });
         hosts.pinThread(msg.hostId, threadId);
         await hosts.refreshHost(msg.hostId);
@@ -887,9 +1131,9 @@ export async function startOfficeServer(
     if (msg.type === "register_pairing_link") {
       try {
         const parsed = parsePairingLink(msg.pairingInput);
-        const parsedUrl = new URL(parsed.baseUrl);
-        if (publicOrigin && !isLocalClient && isLoopbackHost(parsedUrl.hostname)) {
-          sendTo(ws, { type: "error", message: LOOPBACK_REMOTE_ERROR });
+        const targetUrl = new URL(parsed.baseUrl);
+        if (!allowPrivateHosts && isPrivateOrLocalHostname(targetUrl.hostname)) {
+          sendTo(ws, { type: "error", message: PRIVATE_HOST_REJECTED_ERROR });
           return;
         }
         const creds = await resolveT3Credentials({
@@ -916,13 +1160,9 @@ export async function startOfficeServer(
         }
       } catch (err) {
         const rawMsg = err instanceof Error ? err.message : "Failed to connect T3 pairing link";
-        const isPrivateUrl = /(?:localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(
-          msg.pairingInput,
-        );
-        const hint = isPrivateUrl ? PRIVATE_URL_HINT : "";
         sendTo(ws, {
           type: "error",
-          message: `${rawMsg}${hint}`,
+          message: rawMsg,
         });
       }
       return;
@@ -930,9 +1170,9 @@ export async function startOfficeServer(
 
     if (msg.type === "register_direct_host") {
       try {
-        const parsedUrl = new URL(msg.baseUrl);
-        if (publicOrigin && !isLocalClient && isLoopbackHost(parsedUrl.hostname)) {
-          sendTo(ws, { type: "error", message: LOOPBACK_REMOTE_ERROR });
+        const targetUrl = new URL(msg.baseUrl);
+        if (!allowPrivateHosts && isPrivateOrLocalHostname(targetUrl.hostname)) {
+          sendTo(ws, { type: "error", message: PRIVATE_HOST_REJECTED_ERROR });
           return;
         }
         const creds = await resolveT3Credentials({
@@ -955,13 +1195,9 @@ export async function startOfficeServer(
         }
       } catch (err) {
         const rawMsg = err instanceof Error ? err.message : "Failed to register T3 host";
-        const isPrivateUrl = /(?:localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(
-          msg.baseUrl,
-        );
-        const hint = isPrivateUrl ? PRIVATE_URL_HINT : "";
         sendTo(ws, {
           type: "error",
-          message: `${rawMsg}${hint}`,
+          message: rawMsg,
         });
       }
       return;
@@ -1061,19 +1297,25 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "place_furniture") {
-      if (!isPointInOffice(office.getLayout(), msg.x, msg.y, 12)) {
+      const currentLayout = office.getLayout();
+      if (!isPointInOffice(currentLayout, msg.x, msg.y, 12)) {
+        return;
+      }
+      if (isInDoorwayClearance(currentLayout, msg.x, msg.y)) {
+        sendTo(ws, {
+          type: "error",
+          message: "Can't place furniture in a room doorway.",
+        });
         return;
       }
       if (!canModifyFurnitureAt(msg.x, msg.y)) {
-        const roomAt = office
-          .getLayout()
-          .rooms.find(
-            (r) =>
-              msg.x >= r.rect.x &&
-              msg.x <= r.rect.x + r.rect.w &&
-              msg.y >= r.rect.y &&
-              msg.y <= r.rect.y + r.rect.h,
-          );
+        const roomAt = currentLayout.rooms.find(
+          (r) =>
+            msg.x >= r.rect.x &&
+            msg.x <= r.rect.x + r.rect.w &&
+            msg.y >= r.rect.y &&
+            msg.y <= r.rect.y + r.rect.h,
+        );
         const offline = Boolean(roomAt && !roomAt.hostEnabled);
         sendTo(ws, {
           type: "error",

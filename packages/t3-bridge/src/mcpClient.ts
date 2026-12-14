@@ -2,10 +2,20 @@ import {
   type T3ActivityItem,
   type T3Attachment,
   type T3AttachmentKind,
+  type T3InteractionMode,
+  T3InteractionModeSchema,
   type T3Message,
+  type T3ModelDescriptor,
+  type T3ModelOption,
+  type T3ModelOptionValue,
+  type T3ModelSelection,
   type T3Project,
+  type T3ProviderDescriptor,
+  type T3RuntimeMode,
+  T3RuntimeModeSchema,
   type T3SendMode,
   type T3SubagentNode,
+  type T3ThreadConfig,
   type T3ThreadStatus,
   T3ThreadStatusSchema,
   type T3ThreadSummary,
@@ -25,6 +35,73 @@ function classifyAttachmentKind(mimeType: string, name: string): T3AttachmentKin
   return "file";
 }
 
+function guessMimeTypeFromName(name: string): string {
+  const lower = name.toLowerCase();
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".gif")) return "image/gif";
+  if (lower.endsWith(".svg")) return "image/svg+xml";
+  if (lower.endsWith(".avif")) return "image/avif";
+  if (lower.endsWith(".bmp")) return "image/bmp";
+  if (lower.endsWith(".mp4") || lower.endsWith(".m4v")) return "video/mp4";
+  if (lower.endsWith(".webm")) return "video/webm";
+  if (lower.endsWith(".mov")) return "video/quicktime";
+  if (lower.endsWith(".mp3")) return "audio/mpeg";
+  if (lower.endsWith(".wav")) return "audio/wav";
+  if (lower.endsWith(".ogg") || lower.endsWith(".opus")) return "audio/ogg";
+  if (lower.endsWith(".m4a")) return "audio/mp4";
+  if (lower.endsWith(".flac")) return "audio/flac";
+  if (lower.endsWith(".pdf")) return "application/pdf";
+  return "application/octet-stream";
+}
+
+const ATTACHED_SAVED_LINE_RE =
+  /^\[Attached\s+(?:image|file|video|audio)\s+"([^"]+)"\s+is saved at:\s*(.+?)\]\s*$/i;
+
+function extractInlineSavedAttachments(
+  text: string,
+  msgIndex: number,
+  existingUrls: ReadonlySet<string>,
+): { text: string; attachments: T3Attachment[] } {
+  const lines = text.split(/\r?\n/);
+  const keptLines: string[] = [];
+  const extracted: T3Attachment[] = [];
+  let idx = 0;
+
+  for (const line of lines) {
+    const match = ATTACHED_SAVED_LINE_RE.exec(line.trim());
+    if (match && match[1] && match[2]) {
+      const name = match[1].trim();
+      const savedPath = match[2].trim();
+      if (savedPath.length > 0 && !existingUrls.has(savedPath)) {
+        const mimeType = guessMimeTypeFromName(name);
+        extracted.push({
+          id: `${msgIndex}-saved-${idx++}`,
+          name,
+          mimeType,
+          url: savedPath,
+          kind: classifyAttachmentKind(mimeType, name),
+        });
+      }
+      continue;
+    }
+    keptLines.push(line);
+  }
+
+  if (extracted.length === 0) {
+    return { text, attachments: [] };
+  }
+  return {
+    text: keptLines.join("\n").trim(),
+    attachments: extracted,
+  };
+}
+
+function asIntPosition(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) ? value : undefined;
+}
+
 interface JsonRpcResponse {
   readonly id?: number | string;
   readonly result?: unknown;
@@ -41,21 +118,12 @@ function asString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-const ACTIVE_STATUSES = new Set<T3ThreadStatus>([
+const ACTIVE_SUBAGENT_STATUSES = new Set<T3ThreadStatus>([
   "running",
   "starting",
   "preparing",
   "queued",
   "waiting",
-]);
-
-const ACTIVE_OR_ERROR_SUBAGENT_STATUSES = new Set<T3ThreadStatus>([
-  "running",
-  "starting",
-  "preparing",
-  "queued",
-  "waiting",
-  "failed",
 ]);
 
 const REASONING_ITEM_TYPES = new Set<string>([
@@ -77,11 +145,12 @@ const STATUS_SYNONYMS: Record<string, T3ThreadStatus> = {
   errored: "failed",
 };
 
-const SUBAGENT_RECENT_WINDOW_MS = 15 * 60_000;
+const FINISHED_SUBAGENT_MAX_AGE_MS = 15 * 60_000;
+const FAILED_SUBAGENT_MAX_AGE_MS = 20 * 60_000;
 const MAX_SUBAGENTS_PER_THREAD = 12;
 
 function isActiveStatus(status: T3ThreadStatus | null): boolean {
-  return status !== null && ACTIVE_STATUSES.has(status);
+  return status !== null && ACTIVE_SUBAGENT_STATUSES.has(status);
 }
 
 function parseTimestampMs(value: unknown): number | null {
@@ -100,10 +169,53 @@ function shouldKeepSubagent(
   updatedAtMs: number | null,
   nowMs: number,
 ): boolean {
-  if (ACTIVE_OR_ERROR_SUBAGENT_STATUSES.has(status)) {
+  if (ACTIVE_SUBAGENT_STATUSES.has(status)) {
     return true;
   }
-  return updatedAtMs !== null && nowMs - updatedAtMs <= SUBAGENT_RECENT_WINDOW_MS;
+  if (updatedAtMs === null) {
+    return false;
+  }
+  const maxAgeMs =
+    status === "failed" ? FAILED_SUBAGENT_MAX_AGE_MS : FINISHED_SUBAGENT_MAX_AGE_MS;
+  return nowMs - updatedAtMs <= maxAgeMs;
+}
+
+function isModelOptionValue(value: unknown): value is T3ModelOptionValue {
+  return typeof value === "string" || typeof value === "boolean";
+}
+
+function parseModelOptionsRecord(raw: unknown): Record<string, T3ModelOptionValue> | undefined {
+  const result: Record<string, T3ModelOptionValue> = {};
+  if (Array.isArray(raw)) {
+    for (const entry of raw) {
+      const rec = asRecord(entry);
+      if (!rec) continue;
+      const id = asString(rec.id);
+      if (id && id.length > 0 && isModelOptionValue(rec.value)) {
+        result[id] = rec.value;
+      }
+    }
+  } else {
+    const rec = asRecord(raw);
+    if (rec) {
+      for (const [key, value] of Object.entries(rec)) {
+        if (key.length > 0 && isModelOptionValue(value)) {
+          result[key] = value;
+        }
+      }
+    }
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
+function parseRuntimeMode(value: unknown): T3RuntimeMode | undefined {
+  const parsed = T3RuntimeModeSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+function parseInteractionMode(value: unknown): T3InteractionMode | undefined {
+  const parsed = T3InteractionModeSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
 }
 
 export function parseStatus(value: unknown): T3ThreadStatus {
@@ -264,6 +376,125 @@ export class T3McpClient {
     return projects;
   }
 
+  async getCapabilities(): Promise<T3ProviderDescriptor[]> {
+    try {
+      const data = asRecord(await this.callTool("orchestrator_capabilities", {}));
+      const rawProviders = Array.isArray(data?.providers) ? data.providers : [];
+      const providers: T3ProviderDescriptor[] = [];
+
+      for (const rawProvider of rawProviders) {
+        const rec = asRecord(rawProvider);
+        if (!rec) continue;
+        const constraints = Array.isArray(rec.constraints) ? rec.constraints : [];
+        const isDisabled = constraints.some(
+          (entry) => typeof entry === "string" && entry.toLowerCase().includes("disabled"),
+        );
+        if (isDisabled) continue;
+
+        const providerInstanceId = asString(rec.providerInstanceId)?.trim();
+        const driverKind = asString(rec.driverKind)?.trim();
+        const displayName = asString(rec.displayName)?.trim();
+        if (!providerInstanceId || !driverKind || !displayName) continue;
+
+        const rawModels = Array.isArray(rec.models) ? rec.models : [];
+        const models: T3ModelDescriptor[] = [];
+        for (const rawModel of rawModels) {
+          const modelRec = asRecord(rawModel);
+          if (!modelRec) continue;
+          const modelId = asString(modelRec.id)?.trim();
+          if (!modelId) continue;
+
+          const parsedOptions: T3ModelOption[] = [];
+          if (Array.isArray(modelRec.options)) {
+            for (const rawOpt of modelRec.options) {
+              const optRec = asRecord(rawOpt);
+              if (!optRec) continue;
+              const optId = asString(optRec.id)?.trim();
+              if (!optId) continue;
+              const rawValues = Array.isArray(optRec.values) ? optRec.values : [];
+              const values = rawValues.filter(isModelOptionValue);
+              const opt: T3ModelOption = {
+                id: optId,
+                values,
+                ...(isModelOptionValue(optRec.default) ? { default: optRec.default } : {}),
+              };
+              parsedOptions.push(opt);
+            }
+          }
+
+          const label = asString(modelRec.label)?.trim();
+          models.push({
+            id: modelId,
+            ...(label && label.length > 0 ? { label } : {}),
+            ...(parsedOptions.length > 0 ? { options: parsedOptions } : {}),
+            ...(typeof modelRec.favorite === "boolean" ? { favorite: modelRec.favorite } : {}),
+          });
+        }
+
+        if (models.length === 0) continue;
+
+        const runtimeModes: T3RuntimeMode[] = [];
+        if (Array.isArray(rec.runtimeModes)) {
+          for (const rawMode of rec.runtimeModes) {
+            const parsedMode = parseRuntimeMode(rawMode);
+            if (parsedMode) {
+              runtimeModes.push(parsedMode);
+            }
+          }
+        }
+
+        providers.push({
+          providerInstanceId,
+          driverKind,
+          displayName,
+          models,
+          ...(runtimeModes.length > 0 ? { runtimeModes } : {}),
+        });
+      }
+
+      return providers;
+    } catch {
+      return [];
+    }
+  }
+
+  async getThreadConfig(threadId: string): Promise<T3ThreadConfig | null> {
+    try {
+      const data = asRecord(await this.callTool("t3_thread_configure", { threadId }));
+      if (!data) return null;
+      const modelSelRec = asRecord(data.modelSelection);
+      const model = asString(modelSelRec?.model)?.trim();
+      const runtimeMode = parseRuntimeMode(data.runtimeMode);
+      const interactionMode = parseInteractionMode(data.interactionMode);
+      if (!model || !runtimeMode || !interactionMode) {
+        return null;
+      }
+      const provider = asString(modelSelRec?.provider)?.trim();
+      const instanceId = asString(modelSelRec?.instanceId)?.trim();
+      const options = parseModelOptionsRecord(modelSelRec?.options);
+      const modelSelection: T3ModelSelection = {
+        model,
+        ...(provider && provider.length > 0 ? { provider } : {}),
+        ...(instanceId && instanceId.length > 0 ? { instanceId } : {}),
+        ...(options ? { options } : {}),
+      };
+      return {
+        modelSelection,
+        runtimeMode,
+        interactionMode,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async configureThread(threadId: string, modelSelection: T3ModelSelection): Promise<void> {
+    await this.callTool("t3_thread_configure", {
+      threadId,
+      modelSelection,
+    });
+  }
+
   async listThreads(projects: readonly T3Project[]): Promise<T3ThreadSummary[]> {
     const data = asRecord(
       await this.callTool("t3_thread_list", {
@@ -330,6 +561,9 @@ export class T3McpClient {
       const projectName =
         asString(rec.projectName) ?? projectMap.get(projectId) ?? projectId;
 
+      const runtimeMode = parseRuntimeMode(rec.runtimeMode);
+      const interactionMode = parseInteractionMode(rec.interactionMode);
+
       parentThreads.set(id, {
         id,
         hostId: this.#hostId,
@@ -342,6 +576,8 @@ export class T3McpClient {
         provider,
         branch: asString(rec.branch),
         lastActivity: asString(rec.lastActivity) ?? asString(rec.summary) ?? null,
+        ...(runtimeMode ? { runtimeMode } : {}),
+        ...(interactionMode ? { interactionMode } : {}),
         subagents: [],
       });
     }
@@ -370,15 +606,24 @@ export class T3McpClient {
     subagents: T3SubagentNode[];
     activity: T3ActivityItem[];
     threadStatus: T3ThreadStatus | null;
+    threadConfig: T3ThreadConfig | null;
   }> {
-    const msgData = asRecord(
-      await this.callTool("t3_thread_read", {
+    const [rawMsgData, rawActivityData, threadConfig] = await Promise.all([
+      this.callTool("t3_thread_read", {
         threadId,
         view: "messages",
         limit: 80,
         maxCharsPerItem: 20_000,
       }),
-    );
+      this.callTool("t3_thread_read", {
+        threadId,
+        view: "activity",
+        limit: 100,
+        maxCharsPerItem: 2000,
+      }).catch(() => null),
+      this.getThreadConfig(threadId),
+    ]);
+    const msgData = asRecord(rawMsgData);
 
     const threadMeta = asRecord(msgData?.thread);
     const threadStatus: T3ThreadStatus | null = threadMeta?.status
@@ -409,12 +654,13 @@ export class T3McpClient {
         rawRole === "user" || rawRole === "assistant" || rawRole === "system" || rawRole === "tool"
           ? rawRole
           : "assistant";
-      const text =
+      const rawText =
         asString(rec.text) ??
         asString(rec.content) ??
         asString(rec.message) ??
         "";
       const attachments: T3Attachment[] = [];
+      const existingAttUrls = new Set<string>();
       if (Array.isArray(rec.attachments)) {
         for (let a = 0; a < rec.attachments.length; a += 1) {
           const att = asRecord(rec.attachments[a]);
@@ -423,6 +669,7 @@ export class T3McpClient {
           const name = asString(att.name) ?? "attachment";
           const mimeType = asString(att.mimeType) ?? "application/octet-stream";
           const url = asString(att.url) ?? `t3-attachment://${encodeURIComponent(attId)}`;
+          existingAttUrls.add(url);
           attachments.push({
             id: attId,
             name,
@@ -432,9 +679,18 @@ export class T3McpClient {
           });
         }
       }
+      let text = rawText;
+      if (role === "user" && rawText.includes("[Attached ")) {
+        const parsedInline = extractInlineSavedAttachments(rawText, i, existingAttUrls);
+        text = parsedInline.text;
+        for (const att of parsedInline.attachments) {
+          attachments.push(att);
+        }
+      }
       if (text.trim().length === 0 && attachments.length === 0) {
         continue;
       }
+      const position = asIntPosition(rec.position);
       messages.push({
         id: asString(rec.id) ?? asString(rec.itemId) ?? `msg-${i}`,
         role,
@@ -444,27 +700,21 @@ export class T3McpClient {
         attachments,
         toolName: asString(rec.toolName),
         status: asString(rec.status),
+        ...(position !== undefined ? { position } : {}),
       });
     }
 
     const subagents: T3SubagentNode[] = [];
-    const nonReasoningSteps: T3ActivityItem[] = [];
+    const activitySteps: T3ActivityItem[] = [];
     let latestReasoning: T3ActivityItem | null = null;
-    const activityData = asRecord(
-      await this.callTool("t3_thread_read", {
-        threadId,
-        view: "activity",
-        limit: 40,
-        maxCharsPerItem: 2000,
-      }).catch(() => null),
-    );
+    const activityData = asRecord(rawActivityData);
     const activityThread = asRecord(activityData?.thread);
     const resolvedStatus = activityThread?.status
       ? parseStatus(activityThread.status)
       : threadStatus;
     const activeRunId = asString(activityThread?.activeRunId) ?? asString(threadMeta?.activeRunId);
     const latestRunId = asString(activityThread?.latestRunId) ?? asString(threadMeta?.latestRunId);
-    const targetRunId = activeRunId ?? (isActiveStatus(resolvedStatus) ? latestRunId : null);
+    const mediaRunId = activeRunId ?? latestRunId;
     const activityItems = Array.isArray(activityData?.items) ? activityData.items : [];
     const seenSub = new Set<string>();
     const seenMediaPaths = new Set<string>();
@@ -473,9 +723,21 @@ export class T3McpClient {
     const MEDIA_PATH_RE =
       /(?:file:\/\/)?(\/[^\s"'`<>()[\]{},;\\]+\.(?:png|jpe?g|webp|gif|mp4|webm|mov|m4v|mp3|wav|ogg|m4a|flac|aac|opus))/gi;
 
-    const pushLiveMedia = (rawPath: string, fallbackName: string, updatedAt: string) => {
+    const pushLiveMedia = (
+      rawPath: string,
+      fallbackName: string,
+      updatedAt: string,
+      position: number | undefined,
+    ) => {
       const cleaned = rawPath.replace(/\\+$/, "");
-      if (cleaned.includes("/node_modules/") || cleaned.includes("/public/textures/")) return;
+      if (
+        cleaned.includes("/node_modules/") ||
+        cleaned.includes("/public/textures/") ||
+        /[*?{}$[\]<>]/.test(cleaned) ||
+        cleaned.includes("..")
+      ) {
+        return;
+      }
       if (seenMediaPaths.has(cleaned)) return;
       seenMediaPaths.add(cleaned);
       const name = cleaned.split("/").pop() || fallbackName;
@@ -486,6 +748,7 @@ export class T3McpClient {
         title: name,
         detail: cleaned,
         updatedAt,
+        ...(position !== undefined ? { position } : {}),
       });
     };
     for (let i = 0; i < activityItems.length; i += 1) {
@@ -518,82 +781,95 @@ export class T3McpClient {
       }
 
       const itemRunId = asString(rec.runId);
-      if (targetRunId && itemRunId && itemRunId !== targetRunId) continue;
       const itemType = asString(rec.type) ?? "";
       if (itemType === "user_message" || itemType === "assistant_message") continue;
+      if (subId && itemType === "") continue;
 
       const rawText = (asString(rec.text) ?? "").trim();
       const rawTitle = (asString(rec.title) ?? "").trim();
       const status = asString(rec.status) ?? "running";
       const updatedAt = asString(rec.updatedAt) ?? new Date().toISOString();
       const id = asString(rec.itemId) ?? asString(rec.id) ?? `act-${i}`;
+      const position = asIntPosition(rec.position);
+      const positionField = position !== undefined ? { position } : {};
 
-      if (Array.isArray(rec.attachments)) {
-        for (const rawAtt of rec.attachments) {
-          const att = asRecord(rawAtt);
-          if (!att) continue;
-          const attUrl = asString(att.url);
-          const attName = asString(att.name) ?? "media";
-          if (attUrl) {
-            pushLiveMedia(attUrl, attName, updatedAt);
+      const includeMedia = !mediaRunId || !itemRunId || itemRunId === mediaRunId;
+      if (includeMedia) {
+        if (Array.isArray(rec.attachments)) {
+          for (const rawAtt of rec.attachments) {
+            const att = asRecord(rawAtt);
+            if (!att) continue;
+            const attUrl = asString(att.url);
+            const attName = asString(att.name) ?? "media";
+            if (attUrl) {
+              pushLiveMedia(attUrl, attName, updatedAt, position);
+            }
           }
         }
-      }
-      const mediaHaystack = `${rawTitle}\n${rawText}`;
-      MEDIA_PATH_RE.lastIndex = 0;
-      let match = MEDIA_PATH_RE.exec(mediaHaystack);
-      while (match !== null) {
-        if (match[1]) {
-          pushLiveMedia(match[1], "media", updatedAt);
+        const mediaHaystack = `${rawTitle}\n${rawText}`;
+        MEDIA_PATH_RE.lastIndex = 0;
+        let match = MEDIA_PATH_RE.exec(mediaHaystack);
+        while (match !== null) {
+          if (match[1]) {
+            pushLiveMedia(match[1], "media", updatedAt, position);
+          }
+          match = MEDIA_PATH_RE.exec(mediaHaystack);
         }
-        match = MEDIA_PATH_RE.exec(mediaHaystack);
       }
 
       if (REASONING_ITEM_TYPES.has(itemType)) {
         if (rawText.length > 0) {
-          latestReasoning = {
+          const reasoningItem: T3ActivityItem = {
             id,
             kind: "reasoning",
             status,
             title: "Thinking",
             detail: rawText.length > 420 ? `${rawText.slice(0, 419)}…` : rawText,
             updatedAt,
+            ...positionField,
           };
+          activitySteps.push(reasoningItem);
+          if (includeMedia) {
+            latestReasoning = reasoningItem;
+          }
         }
       } else if (itemType === "file_change") {
         const firstLine = rawText.split(/\r?\n/)[0]?.trim() ?? "";
         const shortFile = firstLine.split("/").slice(-2).join("/") || rawTitle || "Changed files";
-        nonReasoningSteps.push({
+        activitySteps.push({
           id,
           kind: "file",
           status,
           title: shortFile,
           detail: null,
           updatedAt,
+          ...positionField,
         });
       } else if (itemType === "command_execution") {
         const cmdLine = rawText.split(/\r?\n/)[0]?.replace(/^\$\s*/, "").trim() ?? "";
         const label = cmdLine.length > 88 ? `${cmdLine.slice(0, 87)}…` : cmdLine || rawTitle || "Command";
-        nonReasoningSteps.push({
+        activitySteps.push({
           id,
           kind: "command",
           status,
           title: label,
           detail: null,
           updatedAt,
+          ...positionField,
         });
       } else if (itemType === "plan") {
-        nonReasoningSteps.push({
+        activitySteps.push({
           id,
           kind: "plan",
           status,
           title: rawTitle || "Plan",
           detail: rawText ? (rawText.length > 180 ? `${rawText.slice(0, 179)}…` : rawText) : null,
           updatedAt,
+          ...positionField,
         });
       } else if (itemType === "dynamic_tool" || itemType === "mcp_tool" || rawTitle.length > 0) {
         const compactTitle = rawTitle.replace(/\/var\/home\/[^/\s]+\//g, "~/");
-        nonReasoningSteps.push({
+        activitySteps.push({
           id,
           kind: "tool",
           status,
@@ -603,26 +879,34 @@ export class T3McpClient {
               : compactTitle || itemType || "Tool",
           detail: null,
           updatedAt,
+          ...positionField,
         });
       }
     }
 
-    const activeProgress: T3ActivityItem[] = [];
-    if (isActiveStatus(resolvedStatus)) {
-      const candidates = [
-        ...(latestReasoning ? [latestReasoning] : []),
-        ...nonReasoningSteps.slice(-8),
-        ...mediaActivity.slice(-8),
-      ];
-      const seenIds = new Set<string>();
-      for (const item of candidates) {
-        if (seenIds.has(item.id)) continue;
-        seenIds.add(item.id);
-        activeProgress.push(item);
-      }
+    const recentSteps = activitySteps.slice(-60);
+    const hasLatestReasoning =
+      latestReasoning !== null && recentSteps.some((item) => item.id === latestReasoning?.id);
+    const candidates: T3ActivityItem[] = [
+      ...(latestReasoning && !hasLatestReasoning ? [latestReasoning] : []),
+      ...recentSteps,
+      ...mediaActivity.slice(-8),
+    ];
+    const activity: T3ActivityItem[] = [];
+    const seenIds = new Set<string>();
+    for (const item of candidates) {
+      if (seenIds.has(item.id)) continue;
+      seenIds.add(item.id);
+      activity.push(item);
     }
 
-    return { messages, subagents, activity: activeProgress, threadStatus: resolvedStatus };
+    return {
+      messages,
+      subagents,
+      activity,
+      threadStatus: resolvedStatus,
+      threadConfig,
+    };
   }
 
   async sendMessage(
@@ -710,6 +994,9 @@ export class T3McpClient {
     message?: string;
     scratch?: boolean;
     worktree?: boolean;
+    modelSelection?: T3ModelSelection;
+    runtimeMode?: T3RuntimeMode;
+    interactionMode?: T3InteractionMode;
   }): Promise<string> {
     const args: Record<string, unknown> = {
       title: options.title,
@@ -726,6 +1013,15 @@ export class T3McpClient {
     }
     if (options.message && options.message.trim().length > 0) {
       args.message = options.message;
+    }
+    if (options.modelSelection) {
+      args.modelSelection = options.modelSelection;
+    }
+    if (options.runtimeMode) {
+      args.runtimeMode = options.runtimeMode;
+    }
+    if (options.interactionMode) {
+      args.interactionMode = options.interactionMode;
     }
     const result = asRecord(await this.callTool("t3_thread_launch", args));
     const threadId = asString(result?.threadId) ?? asString(result?.id);

@@ -2,9 +2,13 @@ import { z } from "zod";
 import {
   T3ActivityItemSchema,
   T3HostSummarySchema,
+  T3InteractionModeSchema,
   T3MessageSchema,
+  T3ModelSelectionSchema,
+  T3RuntimeModeSchema,
   T3SendModeSchema,
   T3SubagentNodeSchema,
+  T3ThreadConfigSchema,
   T3ThreadStatusSchema,
   T3ThreadSummarySchema,
   UploadAttachmentInputSchema,
@@ -232,6 +236,15 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     message: z.string().optional(),
     scratch: z.boolean().optional(),
     worktree: z.boolean().optional(),
+    modelSelection: T3ModelSelectionSchema.optional(),
+    runtimeMode: T3RuntimeModeSchema.optional(),
+    interactionMode: T3InteractionModeSchema.optional(),
+  }),
+  z.object({
+    type: z.literal("configure_thread"),
+    hostId: z.string().min(1),
+    threadId: z.string().min(1),
+    modelSelection: T3ModelSelectionSchema,
   }),
   z.object({
     type: z.literal("request_thread_messages"),
@@ -388,6 +401,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     subagents: z.array(T3SubagentNodeSchema),
     activity: z.array(T3ActivityItemSchema).default([]),
     threadStatus: T3ThreadStatusSchema.nullable().default(null),
+    threadConfig: T3ThreadConfigSchema.nullable().default(null),
   }),
   z.object({
     type: z.literal("thread_created"),

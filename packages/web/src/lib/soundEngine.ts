@@ -1,3 +1,20 @@
+import { withBasePath } from "./appUrl.ts";
+
+const RAIN_SAMPLE_PATH = "/sounds/rain_asmr.ogg";
+const THUNDER_SAMPLE_PATHS: readonly string[] = [
+  "/sounds/thunder_1.ogg",
+  "/sounds/thunder_2.ogg",
+  "/sounds/thunder_3.ogg",
+];
+const KEY_SAMPLE_PATHS: readonly string[] = [
+  "/sounds/key_1.ogg",
+  "/sounds/key_2.ogg",
+  "/sounds/key_3.ogg",
+  "/sounds/key_4.ogg",
+  "/sounds/key_5.ogg",
+  "/sounds/key_6.ogg",
+];
+
 interface RampPoint {
   readonly value: number;
   readonly timeOffset: number;
@@ -72,13 +89,27 @@ export class OfficeSoundEngine {
   #rainWarmGain: GainNode | null = null;
   #rainDrizzleFilter: BiquadFilterNode | null = null;
   #rainDrizzleGain: GainNode | null = null;
+  #rainSampleFilter: BiquadFilterNode | null = null;
+  #rainUsingSample = false;
   #rainStopTimer: number | null = null;
   #rainPlinkTimer: number | null = null;
+  #thunderTimer: number | null = null;
+  #thunderHasRolled = false;
+  #lastThunderIndex = -1;
+  #activeThunderSources = new Set<AudioBufferSourceNode>();
+  #activeThunderGains = new Set<GainNode>();
   #rainIntensity = 0;
+  #rainIndoorFactor = 0.65;
   #lastRainGain = 0;
   #lastRainWarmFreq = 280;
   #lastRainDrizzleFreq = 1150;
   #lastRainDrizzleLevel = 0.26;
+  #lastRainSampleFreq = 2735;
+  #lastKeySampleIndex = -1;
+  #lastKeyClickTime = -1;
+  #keyClickBurstDensity = 0;
+  #sampleBuffers = new Map<string, AudioBuffer>();
+  #samplesPreloadStarted = false;
   #fireplaceSource: AudioBufferSourceNode | null = null;
   #fireplaceGain: GainNode | null = null;
   #fireplaceRumbleFilter: BiquadFilterNode | null = null;
@@ -109,7 +140,7 @@ export class OfficeSoundEngine {
           this.#ensureVinylSource();
         }
         if (this.#rainIntensity > 0.01) {
-          this.#applyActiveRain(this.#rainIntensity);
+          this.#applyActiveRain(this.#rainIntensity, this.#rainIndoorFactor);
         }
         if (this.#fireplaceProximity > 0.02) {
           this.#applyActiveFireplace(this.#fireplaceProximity);
@@ -369,6 +400,15 @@ export class OfficeSoundEngine {
     this.#fireplaceFlameGain = fireplaceFlameGain;
     this.#fireplaceGain = fireplaceGain;
 
+    const initialSampleCutoff = this.#indoorCutoffForRain(this.#rainIndoorFactor);
+    const rainSampleFilter = ctx.createBiquadFilter();
+    rainSampleFilter.type = "lowpass";
+    rainSampleFilter.frequency.value = initialSampleCutoff;
+    rainSampleFilter.Q.value = 0.6;
+    rainSampleFilter.connect(rainGain);
+    this.#rainSampleFilter = rainSampleFilter;
+    this.#lastRainSampleFreq = initialSampleCutoff;
+
     const onVisibility = () => {
       if (!this.#ctx) return;
       if (document.hidden) {
@@ -391,7 +431,7 @@ export class OfficeSoundEngine {
           this.#ensureVinylSource();
         }
         if (this.#rainIntensity > 0.01) {
-          this.#applyActiveRain(this.#rainIntensity);
+          this.#applyActiveRain(this.#rainIntensity, this.#rainIndoorFactor);
         }
         if (this.#fireplaceProximity > 0.02) {
           this.#applyActiveFireplace(this.#fireplaceProximity);
@@ -407,7 +447,7 @@ export class OfficeSoundEngine {
       void ctx.suspend();
     } else if (!document.hidden && !this.#muted && ctx.state === "running") {
       if (this.#rainIntensity > 0.01) {
-        this.#applyActiveRain(this.#rainIntensity);
+        this.#applyActiveRain(this.#rainIntensity, this.#rainIndoorFactor);
       }
       if (this.#fireplaceProximity > 0.02) {
         this.#applyActiveFireplace(this.#fireplaceProximity);
@@ -415,6 +455,75 @@ export class OfficeSoundEngine {
       if (this.#natureConfigured) {
         this.#syncNatureTimer();
       }
+    }
+    this.#preloadSamples(ctx);
+  }
+
+  #resolveSampleUrl(path: string): string {
+    if (typeof window !== "undefined" && window.location) {
+      return withBasePath(path);
+    }
+    return path;
+  }
+
+  #indoorCutoffForRain(indoorFactor: number): number {
+    const clamped = Number.isFinite(indoorFactor) ? Math.max(0, Math.min(1, indoorFactor)) : 0.65;
+    return 6200 * Math.pow(1750 / 6200, clamped);
+  }
+
+  async #loadSampleBuffer(ctx: AudioContext, path: string): Promise<AudioBuffer | null> {
+    try {
+      const response = await fetch(this.#resolveSampleUrl(path));
+      if (!response.ok) return null;
+      const raw = await response.arrayBuffer();
+      if (this.#ctx !== ctx) return null;
+      const decoded = await ctx.decodeAudioData(raw);
+      const stateAfter: AudioContextState = ctx.state;
+      if (this.#ctx !== ctx || stateAfter === "closed") return null;
+      this.#sampleBuffers.set(path, decoded);
+      return decoded;
+    } catch {
+      return null;
+    }
+  }
+
+  #preloadSamples(ctx: AudioContext): void {
+    if (
+      this.#samplesPreloadStarted ||
+      typeof fetch !== "function" ||
+      typeof ctx.decodeAudioData !== "function"
+    ) {
+      return;
+    }
+    this.#samplesPreloadStarted = true;
+    void this.#loadSampleBuffer(ctx, RAIN_SAMPLE_PATH).then((buf) => {
+      if (
+        !buf ||
+        this.#ctx !== ctx ||
+        ctx.state !== "running" ||
+        this.#muted ||
+        document.hidden ||
+        this.#rainIntensity <= 0.01 ||
+        this.#rainUsingSample
+      ) {
+        return;
+      }
+      if (this.#rainSource) {
+        try {
+          this.#rainSource.stop();
+        } catch {
+        }
+        this.#rainSource.disconnect();
+        this.#rainSource = null;
+      }
+      this.#clearRainPlinkTimer();
+      this.#applyActiveRain(this.#rainIntensity, this.#rainIndoorFactor);
+    });
+    for (const path of THUNDER_SAMPLE_PATHS) {
+      void this.#loadSampleBuffer(ctx, path);
+    }
+    for (const path of KEY_SAMPLE_PATHS) {
+      void this.#loadSampleBuffer(ctx, path);
     }
   }
 
@@ -779,6 +888,7 @@ export class OfficeSoundEngine {
       !this.#rainNoiseBuffer ||
       !this.#rainWarmFilter ||
       !this.#rainDrizzleFilter ||
+      !this.#rainSampleFilter ||
       !this.#rainGain
     ) {
       return;
@@ -793,12 +903,21 @@ export class OfficeSoundEngine {
     this.#rainGain.gain.cancelScheduledValues(now);
     this.#rainGain.gain.setValueAtTime(0, now);
     this.#lastRainGain = 0;
+    const sampleBuf = this.#sampleBuffers.get(RAIN_SAMPLE_PATH);
     const src = this.#ctx.createBufferSource();
-    src.buffer = this.#rainNoiseBuffer;
     src.loop = true;
-    src.connect(this.#rainWarmFilter);
-    src.connect(this.#rainDrizzleFilter);
-    src.start(now, Math.random() * 8);
+    if (sampleBuf) {
+      src.buffer = sampleBuf;
+      src.connect(this.#rainSampleFilter);
+      src.start(now, Math.random() * Math.max(0, sampleBuf.duration - 0.1));
+      this.#rainUsingSample = true;
+    } else {
+      src.buffer = this.#rainNoiseBuffer;
+      src.connect(this.#rainWarmFilter);
+      src.connect(this.#rainDrizzleFilter);
+      src.start(now, Math.random() * 8);
+      this.#rainUsingSample = false;
+    }
     this.#rainSource = src;
   }
 
@@ -830,6 +949,7 @@ export class OfficeSoundEngine {
     if (
       this.#rainPlinkTimer !== null ||
       !this.#rainSource ||
+      this.#rainUsingSample ||
       this.#rainIntensity <= 0.35
     ) {
       return;
@@ -838,7 +958,7 @@ export class OfficeSoundEngine {
     this.#rainPlinkTimer = window.setTimeout(() => {
       this.#rainPlinkTimer = null;
       const ctx = this.#activeContext();
-      if (!ctx || !this.#rainSource || this.#rainIntensity <= 0.35) {
+      if (!ctx || !this.#rainSource || this.#rainUsingSample || this.#rainIntensity <= 0.35) {
         return;
       }
       this.#playRaindropPlink(ctx, this.#rainIntensity);
@@ -846,57 +966,225 @@ export class OfficeSoundEngine {
     }, delayMs);
   }
 
-  #applyActiveRain(intensity: number): void {
+  #clearThunderTimer(): void {
+    if (this.#thunderTimer !== null) {
+      window.clearTimeout(this.#thunderTimer);
+      this.#thunderTimer = null;
+    }
+  }
+
+  #stopThunderImmediately(): void {
+    this.#clearThunderTimer();
+    if (this.#ctx) {
+      const now = this.#ctx.currentTime;
+      for (const gain of this.#activeThunderGains) {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(0, now);
+      }
+    }
+    this.#activeThunderGains.clear();
+    for (const src of this.#activeThunderSources) {
+      try {
+        src.stop();
+      } catch {
+      }
+      src.disconnect();
+    }
+    this.#activeThunderSources.clear();
+  }
+
+  #playDistantThunder(ctx: AudioContext, intensity: number, indoorFactor: number): void {
+    const now = ctx.currentTime;
+    const indoor = Math.max(0, Math.min(1, indoorFactor));
+    const targetGain = (0.08 + Math.random() * 0.08) * intensity * (1 - indoor * 0.25);
+    const cutoff = 900 * Math.pow(260 / 900, indoor);
+
+    const loadedThunder: AudioBuffer[] = [];
+    for (const path of THUNDER_SAMPLE_PATHS) {
+      const buf = this.#sampleBuffers.get(path);
+      if (buf) {
+        loadedThunder.push(buf);
+      }
+    }
+
+    if (loadedThunder.length > 0) {
+      let pick = Math.floor(Math.random() * loadedThunder.length);
+      if (loadedThunder.length > 1 && pick === this.#lastThunderIndex) {
+        pick = (pick + 1 + Math.floor(Math.random() * (loadedThunder.length - 1))) % loadedThunder.length;
+      }
+      this.#lastThunderIndex = pick;
+      const buffer = loadedThunder[pick];
+      if (!buffer) return;
+
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.playbackRate.setValueAtTime(0.94 + Math.random() * 0.12, now);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(cutoff, now);
+      filter.Q.setValueAtTime(0.65, now);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(targetGain, now);
+
+      src.connect(filter);
+      filter.connect(gain);
+      this.#routeOutput(gain, true);
+
+      this.#activeThunderSources.add(src);
+      this.#activeThunderGains.add(gain);
+      src.onended = () => {
+        this.#activeThunderSources.delete(src);
+        this.#activeThunderGains.delete(gain);
+        try {
+          src.disconnect();
+        } catch {
+        }
+      };
+      src.start(now, 0, buffer.duration);
+      return;
+    }
+
+    if (!this.#noiseBuffer) return;
+    const duration = Math.min(4.8, this.#noiseBuffer.duration);
+    const src = ctx.createBufferSource();
+    src.buffer = this.#noiseBuffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(Math.max(70, 145 * (1 - indoor * 0.38)), now);
+    filter.frequency.exponentialRampToValueAtTime(48, now + duration);
+    filter.Q.setValueAtTime(0.7, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(targetGain * 0.45, now + 0.45);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    this.#routeOutput(gain, true);
+
+    this.#activeThunderSources.add(src);
+    this.#activeThunderGains.add(gain);
+    src.onended = () => {
+      this.#activeThunderSources.delete(src);
+      this.#activeThunderGains.delete(gain);
+      try {
+        src.disconnect();
+      } catch {
+      }
+    };
+    src.start(now, 0, duration);
+  }
+
+  #ensureThunderTimer(): void {
+    if (
+      this.#thunderTimer !== null ||
+      !this.#rainSource ||
+      this.#rainIntensity <= 0.35 ||
+      this.#muted ||
+      document.hidden ||
+      !this.#ctx ||
+      this.#ctx.state !== "running"
+    ) {
+      return;
+    }
+    const delayMs = this.#thunderHasRolled
+      ? Math.round(18000 + Math.random() * 20000)
+      : Math.round(7000 + Math.random() * 7000);
+    this.#thunderTimer = window.setTimeout(() => {
+      this.#thunderTimer = null;
+      const ctx = this.#activeContext();
+      if (!ctx || !this.#rainSource || this.#rainIntensity <= 0.35) {
+        return;
+      }
+      this.#thunderHasRolled = true;
+      this.#playDistantThunder(ctx, this.#rainIntensity, this.#rainIndoorFactor);
+      this.#ensureThunderTimer();
+    }, delayMs);
+  }
+
+  #applyActiveRain(intensity: number, indoorFactor: number): void {
     if (
       !this.#ctx ||
       !this.#rainGain ||
       !this.#rainWarmFilter ||
       !this.#rainDrizzleFilter ||
-      !this.#rainDrizzleGain
+      !this.#rainDrizzleGain ||
+      !this.#rainSampleFilter
     ) {
       return;
     }
     this.#ensureRainSource();
     if (!this.#rainSource) return;
     const now = this.#ctx.currentTime;
-    const targetGain = Math.pow(intensity, 0.9) * 0.028;
-    const warmFreq = 240 + intensity * 120;
-    const drizzleFreq = 980 + intensity * 380;
-    const drizzleLevel = 0.2 + intensity * 0.12;
-    this.#lastRainGain = this.#scheduleParam(
-      this.#rainGain.gain,
-      targetGain,
-      this.#lastRainGain,
-      now,
-      0.35,
-    );
-    this.#lastRainWarmFreq = this.#scheduleParam(
-      this.#rainWarmFilter.frequency,
-      warmFreq,
-      this.#lastRainWarmFreq,
-      now,
-      0.38,
-      0.1,
-    );
-    this.#lastRainDrizzleFreq = this.#scheduleParam(
-      this.#rainDrizzleFilter.frequency,
-      drizzleFreq,
-      this.#lastRainDrizzleFreq,
-      now,
-      0.38,
-      0.1,
-    );
-    this.#lastRainDrizzleLevel = this.#scheduleParam(
-      this.#rainDrizzleGain.gain,
-      drizzleLevel,
-      this.#lastRainDrizzleLevel,
-      now,
-      0.38,
-    );
-    if (intensity > 0.35) {
-      this.#ensureRainPlinkTimer();
-    } else {
+    if (this.#rainUsingSample) {
+      const targetGain = Math.pow(intensity, 0.9) * 0.22;
+      const sampleCutoff = this.#indoorCutoffForRain(indoorFactor);
+      this.#lastRainGain = this.#scheduleParam(
+        this.#rainGain.gain,
+        targetGain,
+        this.#lastRainGain,
+        now,
+        0.35,
+      );
+      this.#lastRainSampleFreq = this.#scheduleParam(
+        this.#rainSampleFilter.frequency,
+        sampleCutoff,
+        this.#lastRainSampleFreq,
+        now,
+        0.35,
+        0.5,
+      );
       this.#clearRainPlinkTimer();
+    } else {
+      const targetGain = Math.pow(intensity, 0.9) * 0.028;
+      const warmFreq = 240 + intensity * 120;
+      const drizzleFreq = 980 + intensity * 380;
+      const drizzleLevel = 0.2 + intensity * 0.12;
+      this.#lastRainGain = this.#scheduleParam(
+        this.#rainGain.gain,
+        targetGain,
+        this.#lastRainGain,
+        now,
+        0.35,
+      );
+      this.#lastRainWarmFreq = this.#scheduleParam(
+        this.#rainWarmFilter.frequency,
+        warmFreq,
+        this.#lastRainWarmFreq,
+        now,
+        0.38,
+        0.1,
+      );
+      this.#lastRainDrizzleFreq = this.#scheduleParam(
+        this.#rainDrizzleFilter.frequency,
+        drizzleFreq,
+        this.#lastRainDrizzleFreq,
+        now,
+        0.38,
+        0.1,
+      );
+      this.#lastRainDrizzleLevel = this.#scheduleParam(
+        this.#rainDrizzleGain.gain,
+        drizzleLevel,
+        this.#lastRainDrizzleLevel,
+        now,
+        0.38,
+      );
+      if (intensity > 0.35) {
+        this.#ensureRainPlinkTimer();
+      } else {
+        this.#clearRainPlinkTimer();
+      }
+    }
+    if (intensity > 0.35) {
+      this.#ensureThunderTimer();
+    } else {
+      this.#clearThunderTimer();
+      this.#thunderHasRolled = false;
     }
   }
 
@@ -906,11 +1194,13 @@ export class OfficeSoundEngine {
       this.#rainStopTimer = null;
     }
     this.#clearRainPlinkTimer();
+    this.#stopThunderImmediately();
     if (this.#rainGain && this.#ctx) {
       this.#rainGain.gain.cancelScheduledValues(this.#ctx.currentTime);
       this.#rainGain.gain.setValueAtTime(0, this.#ctx.currentTime);
     }
     this.#lastRainGain = 0;
+    this.#rainUsingSample = false;
     if (this.#rainSource) {
       try {
         this.#rainSource.stop();
@@ -1126,7 +1416,7 @@ export class OfficeSoundEngine {
         this.#ensureVinylSource();
       }
       if (this.#rainIntensity > 0.01) {
-        this.#applyActiveRain(this.#rainIntensity);
+        this.#applyActiveRain(this.#rainIntensity, this.#rainIndoorFactor);
       }
       if (this.#fireplaceProximity > 0.02) {
         this.#applyActiveFireplace(this.#fireplaceProximity);
@@ -1328,11 +1618,75 @@ export class OfficeSoundEngine {
 
   playKeyClick(volume = 1, variant?: "key" | "space" | "enter" | "mouse"): void {
     const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoiseBuffer || !Number.isFinite(volume) || volume <= 0.001) {
+    if (!ctx || !Number.isFinite(volume) || volume <= 0.001) {
       return;
     }
-    const v = Math.min(1.4, volume);
     const now = ctx.currentTime;
+    const v = Math.min(1.2, volume);
+
+    if (variant !== "mouse") {
+      const loadedKeys: Array<{ readonly idx: number; readonly buffer: AudioBuffer }> = [];
+      for (let i = 0; i < KEY_SAMPLE_PATHS.length; i += 1) {
+        const path = KEY_SAMPLE_PATHS[i];
+        if (!path) continue;
+        const buf = this.#sampleBuffers.get(path);
+        if (buf) {
+          loadedKeys.push({ idx: i, buffer: buf });
+        }
+      }
+      if (loadedKeys.length > 0) {
+        let chosen = loadedKeys[0];
+        if (loadedKeys.length > 1) {
+          const preferDeep = variant === "space" || variant === "enter";
+          const deepEntry = preferDeep ? loadedKeys.find((entry) => entry.idx === 5) : undefined;
+          if (deepEntry && deepEntry.idx !== this.#lastKeySampleIndex) {
+            chosen = deepEntry;
+          } else {
+            const candidates = loadedKeys.filter((entry) => entry.idx !== this.#lastKeySampleIndex);
+            const pool = candidates.length > 0 ? candidates : loadedKeys;
+            chosen = pool[Math.floor(Math.random() * pool.length)];
+          }
+        }
+        if (chosen) {
+          this.#lastKeySampleIndex = chosen.idx;
+          if (this.#lastKeyClickTime >= 0) {
+            const dt = Math.max(0, now - this.#lastKeyClickTime);
+            this.#keyClickBurstDensity *= Math.exp(-dt / 0.12);
+          }
+          this.#keyClickBurstDensity = Math.min(4, this.#keyClickBurstDensity + 1);
+          this.#lastKeyClickTime = now;
+          const burstScale = 1 / (1 + Math.max(0, this.#keyClickBurstDensity - 1) * 0.16);
+          const targetGain = Math.min(0.24, 0.22 * v * burstScale);
+          const rate =
+            variant === "space"
+              ? 0.95 + Math.random() * 0.04
+              : 0.95 + Math.random() * 0.11;
+
+          const src = ctx.createBufferSource();
+          src.buffer = chosen.buffer;
+          src.playbackRate.setValueAtTime(rate, now);
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(targetGain, now);
+          src.connect(gain);
+
+          if (typeof ctx.createStereoPanner === "function") {
+            const panner = ctx.createStereoPanner();
+            panner.pan.setValueAtTime((Math.random() * 2 - 1) * 0.28, now);
+            gain.connect(panner);
+            this.#routeOutput(panner, true);
+          } else {
+            this.#routeOutput(gain, true);
+          }
+          src.start(now, 0, chosen.buffer.duration);
+          return;
+        }
+      }
+    }
+
+    if (!this.#whiteNoiseBuffer) {
+      return;
+    }
     const kind =
       variant ??
       (Math.random() < 0.14
@@ -1342,7 +1696,7 @@ export class OfficeSoundEngine {
           : Math.random() < 0.08
             ? "mouse"
             : "key");
-    const pitch = 0.9 + Math.random() * 0.2;
+    const pitch = 0.94 + Math.random() * 0.12;
 
     if (kind === "mouse") {
       this.#playTone({
@@ -1383,16 +1737,16 @@ export class OfficeSoundEngine {
       return;
     }
 
-    const thockStart = kind === "space" ? 195 : kind === "enter" ? 245 : 310;
-    const thockEnd = kind === "space" ? 96 : kind === "enter" ? 124 : 162;
-    const thockDur = kind === "space" ? 0.028 : kind === "enter" ? 0.023 : 0.018;
-    const thockPeak = (kind === "space" ? 0.066 : kind === "enter" ? 0.056 : 0.044) * v;
-    const stemFreq = kind === "space" ? 1480 : kind === "enter" ? 1780 : 2150;
-    const stemPeak = (kind === "space" ? 0.044 : kind === "enter" ? 0.046 : 0.042) * v;
+    const thockStart = kind === "space" ? 158 : kind === "enter" ? 174 : 184;
+    const thockEnd = kind === "space" ? 82 : kind === "enter" ? 92 : 98;
+    const thockDur = kind === "space" ? 0.028 : kind === "enter" ? 0.024 : 0.02;
+    const thockPeak = (kind === "space" ? 0.062 : kind === "enter" ? 0.054 : 0.044) * v;
+    const stemFreq = kind === "space" ? 1900 : kind === "enter" ? 2100 : 2200;
+    const stemPeak = (kind === "space" ? 0.034 : kind === "enter" ? 0.036 : 0.034) * v;
 
     this.#playTone({
       ctx,
-      type: "triangle",
+      type: "sine",
       start: now,
       duration: thockDur,
       freqStart: thockStart * pitch,
@@ -1406,24 +1760,24 @@ export class OfficeSoundEngine {
       buffer: this.#whiteNoiseBuffer,
       filterType: "bandpass",
       start: now,
-      duration: 0.009,
+      duration: 0.008,
       freqStart: stemFreq * pitch,
-      freqEnd: stemFreq * 0.78 * pitch,
-      q: 1.45,
+      freqEnd: stemFreq * 0.8 * pitch,
+      q: 1.5,
       peak: stemPeak,
-      attack: 0.0006,
+      attack: 0.0005,
       reverb: false,
     });
     this.#playFilteredNoise({
       ctx,
       buffer: this.#whiteNoiseBuffer,
       filterType: "bandpass",
-      start: now + 0.026 + Math.random() * 0.01,
+      start: now + 0.024 + Math.random() * 0.008,
       duration: 0.006,
-      freqStart: 2350 * pitch,
-      q: 1.7,
-      peak: 0.014 * v,
-      attack: 0.0005,
+      freqStart: 780 * pitch,
+      q: 1.4,
+      peak: 0.012 * v,
+      attack: 0.0008,
       reverb: false,
     });
   }
@@ -3039,15 +3393,19 @@ export class OfficeSoundEngine {
     }
   }
 
-  updateRain(intensity: number): void {
-    const clamped = Number.isFinite(intensity) ? Math.max(0, Math.min(1, intensity)) : 0;
+  updateRain(rainIntensity: number, indoorFactor?: number): void {
+    const clamped = Number.isFinite(rainIntensity) ? Math.max(0, Math.min(1, rainIntensity)) : 0;
     this.#rainIntensity = clamped > 0.01 ? clamped : 0;
+    if (indoorFactor !== undefined && Number.isFinite(indoorFactor)) {
+      this.#rainIndoorFactor = Math.max(0, Math.min(1, indoorFactor));
+    }
     if (
       !this.#ctx ||
       !this.#rainGain ||
       !this.#rainWarmFilter ||
       !this.#rainDrizzleFilter ||
-      !this.#rainDrizzleGain
+      !this.#rainDrizzleGain ||
+      !this.#rainSampleFilter
     ) {
       return;
     }
@@ -3058,6 +3416,8 @@ export class OfficeSoundEngine {
       this.#rainIntensity <= 0.01
     ) {
       this.#clearRainPlinkTimer();
+      this.#stopThunderImmediately();
+      this.#thunderHasRolled = false;
       this.#lastRainGain = this.#scheduleParam(
         this.#rainGain.gain,
         0,
@@ -3068,7 +3428,7 @@ export class OfficeSoundEngine {
       this.#scheduleRainStop();
       return;
     }
-    this.#applyActiveRain(this.#rainIntensity);
+    this.#applyActiveRain(this.#rainIntensity, this.#rainIndoorFactor);
   }
 
   updateFireplace(proximity: number): void {
@@ -3608,6 +3968,15 @@ export class OfficeSoundEngine {
     }
     this.#vinylPlaying = false;
     this.#rainIntensity = 0;
+    this.#rainIndoorFactor = 0.65;
+    this.#rainUsingSample = false;
+    this.#thunderHasRolled = false;
+    this.#lastThunderIndex = -1;
+    this.#lastKeySampleIndex = -1;
+    this.#lastKeyClickTime = -1;
+    this.#keyClickBurstDensity = 0;
+    this.#samplesPreloadStarted = false;
+    this.#sampleBuffers.clear();
     this.#fireplaceProximity = 0;
     this.#natureConfigured = false;
     this.#natureMode = "none";
@@ -3629,6 +3998,7 @@ export class OfficeSoundEngine {
     this.#lastRainWarmFreq = 280;
     this.#lastRainDrizzleFreq = 1150;
     this.#lastRainDrizzleLevel = 0.26;
+    this.#lastRainSampleFreq = 2735;
     this.#lastFireplaceGain = 0;
     this.#lastFireplaceRumbleFreq = 150;
     this.#lastFireplaceFlameFreq = 340;
@@ -3654,6 +4024,7 @@ export class OfficeSoundEngine {
       this.#rainWarmGain = null;
       this.#rainDrizzleFilter = null;
       this.#rainDrizzleGain = null;
+      this.#rainSampleFilter = null;
       this.#fireplaceGain = null;
       this.#fireplaceRumbleFilter = null;
       this.#fireplaceRumbleGain = null;

@@ -1,6 +1,91 @@
-import { useEffect, useState } from "react";
-import { Check, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Check, Trash2, X } from "lucide-react";
 import type { T3HostSummary } from "@t3-office/protocol";
+
+const DISALLOWED_HOST_WARNING =
+  "Localhost and private LAN (192.168/10/172) URLs are not supported — use T3 Connect or a Tailscale (*.ts.net) public HTTPS link.";
+
+const URL_QUERY_KEYS = ["pairingUrl", "host", "url", "baseUrl", "server", "endpoint"] as const;
+
+function parseUrlLenient(raw: string): URL | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.includes("://")) {
+    try {
+      return new URL(trimmed);
+    } catch {
+      return null;
+    }
+  }
+  try {
+    return new URL(`https://${trimmed}`);
+  } catch {
+    return null;
+  }
+}
+
+function isDisallowedPrivateHost(rawHost: string): boolean {
+  const cleaned = rawHost.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!cleaned) return false;
+  if (cleaned === "localhost" || cleaned.endsWith(".localhost") || cleaned.endsWith(".local")) {
+    return true;
+  }
+  if (cleaned === "::1" || cleaned === "::" || cleaned === "0:0:0:0:0:0:0:1") {
+    return true;
+  }
+  const ipv4 = cleaned.startsWith("::ffff:") ? cleaned.slice(7) : cleaned;
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ipv4);
+  if (match) {
+    const a = Number(match[1]);
+    const b = Number(match[2]);
+    const c = Number(match[3]);
+    const d = Number(match[4]);
+    if (a <= 255 && b <= 255 && c <= 255 && d <= 255) {
+      if (a === 127 || a === 10 || a === 0) return true;
+      if (a === 192 && b === 168) return true;
+      if (a === 172 && b >= 16 && b <= 31) return true;
+      if (a === 169 && b === 254) return true;
+    }
+  }
+  return false;
+}
+
+function containsDisallowedHost(input: string): boolean {
+  const trimmed = input.trim();
+  if (!trimmed) return false;
+  const queue: string[] = [trimmed];
+  const seen = new Set<string>();
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (seen.has(current)) continue;
+    seen.add(current);
+
+    const parsed = parseUrlLenient(current);
+    if (!parsed) continue;
+    if (isDisallowedPrivateHost(parsed.hostname)) {
+      return true;
+    }
+
+    for (const key of URL_QUERY_KEYS) {
+      const val = parsed.searchParams.get(key);
+      if (val && val.trim().length > 0) {
+        queue.push(val.trim());
+      }
+    }
+
+    if (parsed.hash.length > 1) {
+      const hashParams = new URLSearchParams(parsed.hash.slice(1));
+      for (const key of URL_QUERY_KEYS) {
+        const val = hashParams.get(key);
+        if (val && val.trim().length > 0) {
+          queue.push(val.trim());
+        }
+      }
+    }
+  }
+  return false;
+}
 
 export interface HostModalProps {
   readonly defaultOwner: string;
@@ -48,10 +133,12 @@ export function HostModal({
 
   const trimmedPair = pairingInput.trim();
   const ownerArg = defaultOwner;
+  const pairingDisallowed = useMemo(() => containsDisallowedHost(trimmedPair), [trimmedPair]);
+  const directDisallowed = useMemo(() => containsDisallowedHost(baseUrl), [baseUrl]);
 
   const submitQuick = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!trimmedPair) return;
+    if (!trimmedPair || pairingDisallowed) return;
     onRegisterPairing({
       pairingInput: trimmedPair,
       name: name.trim() || undefined,
@@ -62,7 +149,7 @@ export function HostModal({
 
   const submitDirect = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!baseUrl.trim() || !token.trim()) return;
+    if (!baseUrl.trim() || !token.trim() || directDisallowed) return;
     onRegisterDirect({
       name: name.trim() || `${ownerArg}'s T3`,
       baseUrl: baseUrl.trim(),
@@ -72,7 +159,7 @@ export function HostModal({
     onClose();
   };
 
-  const step1Done = trimmedPair.length > 0;
+  const step1Done = trimmedPair.length > 0 && !pairingDisallowed;
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -98,7 +185,7 @@ export function HostModal({
                   <span className="connect-crumb-sep">›</span>
                   <span>Sharing &amp; access</span>
                   <span className="connect-crumb-sep">›</span>
-                  <span>Pair device</span>
+                  <span>T3 Connect / Pair device</span>
                 </div>
               </div>
             </div>
@@ -109,25 +196,31 @@ export function HostModal({
               </div>
               <div className="connect-step-body">
                 <label htmlFor="host-pairing-input" className="connect-step-title">
-                  Paste public or Tailscale link
+                  Paste T3 Connect or Tailscale (*.ts.net) link
                 </label>
                 <div className="connect-input-row">
                   <input
                     id="host-pairing-input"
-                    className="input"
+                    className={`input ${pairingDisallowed ? "is-invalid" : ""}`}
                     value={pairingInput}
                     onChange={(e) => setPairingInput(e.target.value)}
-                    placeholder="https://my-pc.ts.net/pair#token=..."
+                    placeholder="https://...#token=..."
                     autoFocus
                   />
                   <button
                     type="submit"
                     className="btn primary"
-                    disabled={!trimmedPair}
+                    disabled={!trimmedPair || pairingDisallowed}
                   >
                     Connect
                   </button>
                 </div>
+                {pairingDisallowed && (
+                  <div className="host-url-warning" role="alert">
+                    <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                    <span>{DISALLOWED_HOST_WARNING}</span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -157,11 +250,18 @@ export function HostModal({
               <label htmlFor="host-direct-url">Base URL</label>
               <input
                 id="host-direct-url"
-                className="input"
+                className={`input ${directDisallowed ? "is-invalid" : ""}`}
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
+                placeholder="https://... or https://my-pc.ts.net"
                 required
               />
+              {directDisallowed && (
+                <div className="host-url-warning" role="alert">
+                  <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <span>{DISALLOWED_HOST_WARNING}</span>
+                </div>
+              )}
             </div>
             <div className="field">
               <label htmlFor="host-direct-token">Bearer Token</label>
@@ -179,7 +279,11 @@ export function HostModal({
               <button type="button" className="btn" onClick={() => setShowManual(false)}>
                 Back
               </button>
-              <button type="submit" className="btn primary">
+              <button
+                type="submit"
+                className="btn primary"
+                disabled={!baseUrl.trim() || !token.trim() || directDisallowed}
+              >
                 Connect
               </button>
             </div>

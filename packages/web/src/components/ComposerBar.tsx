@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, Film, FileText, Mic, MicOff, Music, Paperclip, X } from "lucide-react";
 import type { T3SendMode, UploadAttachmentInput } from "@t3-office/protocol";
 
@@ -8,6 +8,7 @@ export interface ComposerBarProps {
   readonly tentativeVoice: string;
   readonly recording: boolean;
   readonly disabled: boolean;
+  readonly headerSlot?: React.ReactNode;
   readonly onChangeDraft: (next: string) => void;
   readonly onChangeAttachments: (
     next:
@@ -44,6 +45,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
     tentativeVoice,
     recording,
     disabled,
+    headerSlot,
     onChangeDraft,
     onChangeAttachments,
     onTypingPulse,
@@ -53,6 +55,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
 
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const displayedText =
     tentativeVoice.length > 0
@@ -60,6 +63,15 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
         ? `${draft} ${tentativeVoice}`
         : tentativeVoice
       : draft;
+
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const nextHeight = Math.min(240, Math.max(44, el.scrollHeight));
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = el.scrollHeight > 240 ? "auto" : "hidden";
+  }, [displayedText]);
 
   useEffect(() => {
     const isTyping = (target: EventTarget | null): boolean => {
@@ -127,6 +139,8 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
           void addFiles(Array.from(e.dataTransfer.files));
         }}
       >
+        {headerSlot && <div className="composer-header">{headerSlot}</div>}
+
         {attachments.length > 0 && (
           <div className="composer-attachments">
             {attachments.map((att, idx) => {
@@ -193,6 +207,8 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
         )}
 
         <textarea
+          ref={textareaRef}
+          rows={1}
           className="composer-textarea"
           placeholder={recording ? "Listening… (V or Stop)" : "Message… (Ctrl+Enter to queue)"}
           value={displayedText}

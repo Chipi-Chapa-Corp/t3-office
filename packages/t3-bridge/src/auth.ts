@@ -36,11 +36,53 @@ export interface ParsedPairingInput {
   readonly rawToken: string;
 }
 
+export function isPrivateOrLocalHostname(hostname: string): boolean {
+  const raw = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+  if (raw.length === 0) {
+    return true;
+  }
+  const normalized = raw.startsWith("::ffff:") ? raw.slice(7) : raw;
+  if (
+    normalized === "localhost" ||
+    normalized.endsWith(".localhost") ||
+    normalized.endsWith(".local") ||
+    normalized === "0.0.0.0" ||
+    normalized === "::1"
+  ) {
+    return true;
+  }
+  const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(normalized);
+  if (ipv4Match) {
+    const a = Number(ipv4Match[1]);
+    const b = Number(ipv4Match[2]);
+    const c = Number(ipv4Match[3]);
+    const d = Number(ipv4Match[4]);
+    if (a <= 255 && b <= 255 && c <= 255 && d <= 255) {
+      if (a === 127 || a === 10 || a === 0) return true;
+      if (a === 192 && b === 168) return true;
+      if (a === 169 && b === 254) return true;
+      if (a === 172 && b >= 16 && b <= 31) return true;
+    }
+  }
+  return false;
+}
+
 export function parsePairingLink(
   input: string,
   defaultBaseUrl = "http://127.0.0.1:3773",
 ): ParsedPairingInput {
-  const trimmed = input.trim();
+  let trimmed = input.trim();
+  if (/^t3(?:code|nitro):\/\//i.test(trimmed)) {
+    const deepLink = new URL(trimmed);
+    const unwrapped =
+      deepLink.searchParams.get("pairingUrl")?.trim() ??
+      deepLink.searchParams.get("url")?.trim() ??
+      "";
+    if (unwrapped.length === 0) {
+      throw new Error("Pairing deep link is missing a pairingUrl parameter.");
+    }
+    trimmed = unwrapped;
+  }
   if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
     if (trimmed.length === 0) {
       throw new Error("Paste a T3 pairing link or token.");

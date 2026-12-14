@@ -2,10 +2,15 @@ import type {
   T3ActivityItem,
   T3HostMode,
   T3HostSummary,
+  T3InteractionMode,
   T3Message,
+  T3ModelSelection,
   T3Project,
+  T3ProviderDescriptor,
+  T3RuntimeMode,
   T3SendMode,
   T3SubagentNode,
+  T3ThreadConfig,
   T3ThreadStatus,
   T3ThreadSummary,
   UploadAttachmentInput,
@@ -33,6 +38,7 @@ export interface T3HostAdapter {
     subagents: T3SubagentNode[];
     activity: T3ActivityItem[];
     threadStatus: T3ThreadStatus | null;
+    threadConfig: T3ThreadConfig | null;
   }>;
   sendMessage(
     threadId: string,
@@ -46,7 +52,11 @@ export interface T3HostAdapter {
     message?: string;
     scratch?: boolean;
     worktree?: boolean;
+    modelSelection?: T3ModelSelection;
+    runtimeMode?: T3RuntimeMode;
+    interactionMode?: T3InteractionMode;
   }): Promise<string>;
+  configureThread(threadId: string, modelSelection: T3ModelSelection): Promise<void>;
   settleThread(threadId: string): Promise<void>;
   startVoiceStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream>;
   synthesizeSpeech(text: string): Promise<{ mimeType: string; bytes: Uint8Array }>;
@@ -64,6 +74,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
   readonly #voice: T3VoiceClient;
   readonly #assets: T3AssetClient;
   #projects: T3Project[] = [];
+  #providers: T3ProviderDescriptor[] = [];
   #speechAvailable = false;
   #ttsAvailable = false;
 
@@ -86,11 +97,13 @@ export class LiveT3HostAdapter implements T3HostAdapter {
 
   async refresh(): Promise<{ summary: T3HostSummary; threads: T3ThreadSummary[] }> {
     try {
-      const [projects, voiceCaps] = await Promise.all([
+      const [projects, voiceCaps, providers] = await Promise.all([
         this.#mcp.listProjects(),
         this.#voice.probeCapabilities(),
+        this.#mcp.getCapabilities(),
       ]);
       this.#projects = projects;
+      this.#providers = providers;
       this.#speechAvailable = voiceCaps.speechAvailable;
       this.#ttsAvailable = voiceCaps.ttsAvailable;
       const threads = await this.#mcp.listThreads(projects);
@@ -105,6 +118,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
           speechAvailable: this.#speechAvailable,
           ttsAvailable: this.#ttsAvailable,
           projects,
+          providers,
           threadsCount: threads.length,
           lastError: null,
         },
@@ -123,6 +137,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
           speechAvailable: this.#speechAvailable,
           ttsAvailable: this.#ttsAvailable,
           projects: this.#projects,
+          providers: this.#providers,
           threadsCount: 0,
           lastError: message,
         },
@@ -136,6 +151,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     subagents: T3SubagentNode[];
     activity: T3ActivityItem[];
     threadStatus: T3ThreadStatus | null;
+    threadConfig: T3ThreadConfig | null;
   }> {
     return this.#mcp.readThread(threadId);
   }
@@ -155,8 +171,15 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     message?: string;
     scratch?: boolean;
     worktree?: boolean;
+    modelSelection?: T3ModelSelection;
+    runtimeMode?: T3RuntimeMode;
+    interactionMode?: T3InteractionMode;
   }): Promise<string> {
     return this.#mcp.launchThread(options);
+  }
+
+  configureThread(threadId: string, modelSelection: T3ModelSelection): Promise<void> {
+    return this.#mcp.configureThread(threadId, modelSelection);
   }
 
   settleThread(threadId: string): Promise<void> {

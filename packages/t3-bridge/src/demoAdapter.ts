@@ -1,10 +1,15 @@
 import type {
   T3ActivityItem,
   T3HostSummary,
+  T3InteractionMode,
   T3Message,
+  T3ModelSelection,
   T3Project,
+  T3ProviderDescriptor,
+  T3RuntimeMode,
   T3SendMode,
   T3SubagentNode,
+  T3ThreadConfig,
   T3ThreadStatus,
   T3ThreadSummary,
   UploadAttachmentInput,
@@ -40,8 +45,45 @@ export class DemoT3HostAdapter implements T3HostAdapter {
     { id: "proj-api", name: "voice-gateway", path: "~/Projects/voice-gateway" },
   ];
 
+  readonly #providers: T3ProviderDescriptor[] = [
+    {
+      providerInstanceId: "claudeAgent",
+      driverKind: "claudeAgent",
+      displayName: "Claude",
+      models: [
+        {
+          id: "claude-sonnet-4",
+          label: "Claude Sonnet 4",
+          options: [{ id: "effort", values: ["low", "medium", "high"], default: "medium" }],
+          favorite: true,
+        },
+        {
+          id: "claude-opus-4",
+          label: "Claude Opus 4",
+          options: [{ id: "effort", values: ["low", "medium", "high"], default: "high" }],
+        },
+      ],
+      runtimeModes: ["approval-required", "auto-accept-edits", "auto", "full-access"],
+    },
+    {
+      providerInstanceId: "codex",
+      driverKind: "codex",
+      displayName: "Codex",
+      models: [
+        {
+          id: "gpt-5-codex",
+          label: "GPT-5 Codex",
+          options: [{ id: "reasoningEffort", values: ["low", "medium", "high"], default: "medium" }],
+          favorite: true,
+        },
+      ],
+      runtimeModes: ["approval-required", "auto-accept-edits", "auto", "full-access"],
+    },
+  ];
+
   readonly #threads = new Map<string, T3ThreadSummary>();
   readonly #messages = new Map<string, T3Message[]>();
+  readonly #configs = new Map<string, T3ThreadConfig>();
   #counter = 1;
 
   constructor() {
@@ -80,7 +122,19 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       provider: "claude",
       branch: "feat/spatial-office",
       lastActivity: "Streaming voice pipeline wired to /ws/voice",
+      runtimeMode: "full-access",
+      interactionMode: "default",
       subagents: [t1Sub1, t1Sub2],
+    });
+    this.#configs.set("thread-office-ui", {
+      modelSelection: {
+        provider: "claudeAgent",
+        instanceId: "claudeAgent",
+        model: "claude-sonnet-4",
+        options: { effort: "medium" },
+      },
+      runtimeMode: "full-access",
+      interactionMode: "default",
     });
 
     this.#threads.set("thread-api-perf", {
@@ -95,6 +149,8 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       provider: "codex",
       branch: "perf/pcm16-ringbuffer",
       lastActivity: "Waiting for next instruction",
+      runtimeMode: "auto",
+      interactionMode: "default",
       subagents: [
         {
           id: "sub-bench",
@@ -108,6 +164,16 @@ export class DemoT3HostAdapter implements T3HostAdapter {
           lastActivity: "Measured 0.4ms frame overhead",
         },
       ],
+    });
+    this.#configs.set("thread-api-perf", {
+      modelSelection: {
+        provider: "codex",
+        instanceId: "codex",
+        model: "gpt-5-codex",
+        options: { reasoningEffort: "medium" },
+      },
+      runtimeMode: "auto",
+      interactionMode: "default",
     });
 
     this.#messages.set("thread-office-ui", [
@@ -194,6 +260,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
         speechAvailable: true,
         ttsAvailable: false,
         projects: this.#projects,
+        providers: this.#providers,
         threadsCount: threads.length,
         lastError: null,
       },
@@ -206,6 +273,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
     subagents: T3SubagentNode[];
     activity: T3ActivityItem[];
     threadStatus: T3ThreadStatus | null;
+    threadConfig: T3ThreadConfig | null;
   }> {
     const thread = this.#threads.get(threadId);
     return {
@@ -213,6 +281,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       subagents: thread?.subagents ?? [],
       activity: [],
       threadStatus: thread?.status ?? null,
+      threadConfig: this.#configs.get(threadId) ?? null,
     };
   }
 
@@ -262,11 +331,21 @@ export class DemoT3HostAdapter implements T3HostAdapter {
     message?: string;
     scratch?: boolean;
     worktree?: boolean;
+    modelSelection?: T3ModelSelection;
+    runtimeMode?: T3RuntimeMode;
+    interactionMode?: T3InteractionMode;
   }): Promise<string> {
     const id = `thread-custom-${this.#counter++}`;
     const project =
       this.#projects.find((p) => p.id === options.projectId) ?? this.#projects[0]!;
     const now = new Date().toISOString();
+    const modelSelection: T3ModelSelection = options.modelSelection ?? {
+      provider: "claudeAgent",
+      instanceId: "claudeAgent",
+      model: "claude-sonnet-4",
+    };
+    const runtimeMode: T3RuntimeMode = options.runtimeMode ?? "full-access";
+    const interactionMode: T3InteractionMode = options.interactionMode ?? "default";
     this.#threads.set(id, {
       id,
       hostId: this.id,
@@ -275,11 +354,18 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       title: options.title,
       status: "idle",
       updatedAt: now,
-      model: "claude-sonnet-4",
-      provider: "claude",
+      model: modelSelection.model,
+      provider: modelSelection.instanceId ?? modelSelection.provider ?? "claude",
       branch: options.worktree ? `worktree/${id}` : "main",
       lastActivity: options.message ? `Started: ${options.message.slice(0, 60)}` : "Ready",
+      runtimeMode,
+      interactionMode,
       subagents: [],
+    });
+    this.#configs.set(id, {
+      modelSelection,
+      runtimeMode,
+      interactionMode,
     });
     const initial: T3Message[] = [];
     if (options.message && options.message.trim().length > 0) {
@@ -298,9 +384,28 @@ export class DemoT3HostAdapter implements T3HostAdapter {
     return id;
   }
 
+  async configureThread(threadId: string, modelSelection: T3ModelSelection): Promise<void> {
+    const existing = this.#configs.get(threadId);
+    const nextConfig: T3ThreadConfig = {
+      modelSelection,
+      runtimeMode: existing?.runtimeMode ?? "full-access",
+      interactionMode: existing?.interactionMode ?? "default",
+    };
+    this.#configs.set(threadId, nextConfig);
+    const thread = this.#threads.get(threadId);
+    if (thread) {
+      this.#threads.set(threadId, {
+        ...thread,
+        model: modelSelection.model,
+        provider: modelSelection.instanceId ?? modelSelection.provider ?? thread.provider,
+      });
+    }
+  }
+
   async settleThread(threadId: string): Promise<void> {
     this.#threads.delete(threadId);
     this.#messages.delete(threadId);
+    this.#configs.delete(threadId);
   }
 
   async startVoiceStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream> {
@@ -318,9 +423,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
           `[Demo STT captured ${seconds}s — connect a live T3 host for real local transcription]`,
         );
       },
-      abort() {
-        // noop
-      },
+      abort() {},
     };
   }
 

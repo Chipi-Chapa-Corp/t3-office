@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowUpRight,
@@ -119,6 +119,74 @@ function renderActivityIcon(item: T3ActivityItem) {
   return <Check size={12} style={{ color: "#34d399", flexShrink: 0 }} />;
 }
 
+const WorkSegmentCard = memo(function WorkSegmentCard({
+  items,
+  expanded,
+  onToggle,
+}: {
+  readonly items: readonly T3ActivityItem[];
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
+}) {
+  const reasoningItems = items.filter(
+    (a) => a.kind === "reasoning" && Boolean(a.detail?.trim() || a.title.trim()),
+  );
+  const stepItems = items.filter((a) => a.kind !== "reasoning");
+  const hasError = stepItems.some((s) => s.status === "failed" || s.status === "error");
+  const label =
+    stepItems.length > 0
+      ? `Worked · ${stepItems.length} ${stepItems.length === 1 ? "step" : "steps"}`
+      : reasoningItems.length > 1
+        ? `Thought · ${reasoningItems.length} steps`
+        : "Thought";
+
+  return (
+    <div className={`agent-progress is-segment ${expanded ? "is-expanded" : ""}`}>
+      <button
+        type="button"
+        className="agent-progress-head"
+        onClick={onToggle}
+        aria-expanded={expanded}
+      >
+        <span className="agent-progress-head-left">
+          {stepItems.length > 0 ? (
+            hasError ? (
+              <XCircle size={12} style={{ color: "#f87171", flexShrink: 0 }} />
+            ) : (
+              <Check size={12} style={{ color: "#34d399", flexShrink: 0 }} />
+            )
+          ) : (
+            <Brain size={12} style={{ color: "#8c93a5", flexShrink: 0 }} />
+          )}
+          <span>{label}</span>
+        </span>
+        {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+      </button>
+
+      {expanded && (
+        <div className="agent-progress-body">
+          {reasoningItems.map((thought) => (
+            <div key={thought.id} className="agent-progress-thought">
+              <Brain size={13} style={{ color: "#8c93a5", flexShrink: 0, marginTop: 3 }} />
+              <span>{thought.detail?.trim() || thought.title}</span>
+            </div>
+          ))}
+          {stepItems.length > 0 && (
+            <div className="agent-progress-steps">
+              {stepItems.map((step) => (
+                <div key={step.id} className="agent-progress-step">
+                  {renderActivityIcon(step)}
+                  <span className="agent-progress-step-title">{step.title}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+});
+
 const MessageRow = memo(function MessageRow({
   msg,
   hostId,
@@ -140,6 +208,25 @@ const MessageRow = memo(function MessageRow({
   const renderedText = attributed ? attributed.cleanText : msg.text;
   const authorColor =
     isUser && displayAuthor ? resolveAuthorColor(displayAuthor, userColorByName) : null;
+
+  const isMediaOnly = renderedText.length === 0 && msg.attachments.length > 0;
+
+  if (isMediaOnly) {
+    return (
+      <div className={`bubble-wrap ${isUser ? "is-user" : ""}`}>
+        {isUser && displayAuthor && (
+          <div className="bubble-media-author" style={{ color: authorColor ?? undefined }}>
+            {displayAuthor}
+          </div>
+        )}
+        <div className="attachment-gallery is-standalone">
+          {msg.attachments.map((attachment) => (
+            <MediaCard key={attachment.id} {...attachment} onOpenLightbox={onOpenLightbox} />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`bubble-wrap ${isUser ? "is-user" : ""}`}>
@@ -254,6 +341,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MESSAGES);
   const [activityOpen, setActivityOpen] = useState(true);
+  const [expandedSegments, setExpandedSegments] = useState<ReadonlySet<string>>(() => new Set());
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const isPinnedBottomRef = useRef(true);
   const lastZoneIdRef = useRef<string | null>(null);
@@ -261,10 +349,23 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
     setPreview({ url, caption: caption || "Image" });
   }, []);
 
+  const toggleSegment = useCallback((segmentKey: string) => {
+    setExpandedSegments((prev) => {
+      const next = new Set(prev);
+      if (next.has(segmentKey)) {
+        next.delete(segmentKey);
+      } else {
+        next.add(segmentKey);
+      }
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     setPreview(null);
     setVisibleCount(INITIAL_VISIBLE_MESSAGES);
     setActivityOpen(true);
+    setExpandedSegments(new Set());
   }, [activeZone.id]);
 
   const effectiveStatus = threadStatus ?? activeZone.status;
@@ -277,17 +378,61 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
       ? activeZone.targetThreadId
       : null
     : activeZone.threadId;
-  const liveMedia = activity.filter((a) => a.kind === "media" && a.detail);
-  const latestReasoning = [...activity].reverse().find((a) => a.kind === "reasoning") ?? null;
-  const recentSteps = activity.filter((a) => a.kind !== "reasoning" && a.kind !== "media").slice(-5);
-  const hasActivityDetails = Boolean(latestReasoning?.detail) || recentSteps.length > 0;
-  const nonEmptyMessages = messages.filter(
-    (m) => m.text.trim().length > 0 || m.attachments.length > 0,
+  const nonEmptyMessages = useMemo(
+    () => messages.filter((m) => m.text.trim().length > 0 || m.attachments.length > 0),
+    [messages],
   );
   const hiddenCount = Math.max(0, nonEmptyMessages.length - visibleCount);
-  const visibleMessages = hiddenCount > 0 ? nonEmptyMessages.slice(hiddenCount) : nonEmptyMessages;
+  const visibleMessages = useMemo(
+    () => (hiddenCount > 0 ? nonEmptyMessages.slice(hiddenCount) : nonEmptyMessages),
+    [nonEmptyMessages, hiddenCount],
+  );
+  const [failedMediaIds, setFailedMediaIds] = useState<ReadonlySet<string>>(() => new Set());
+  const markMediaFailed = useCallback((id: string) => {
+    setFailedMediaIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  }, []);
+
+  const liveMedia = useMemo(
+    () => activity.filter((a) => a.kind === "media" && a.detail && !failedMediaIds.has(a.id)),
+    [activity, failedMediaIds],
+  );
+  const workItems = useMemo(() => activity.filter((a) => a.kind !== "media"), [activity]);
+
+  const { segmentsAfterIndex, tailWorkItems } = useMemo(() => {
+    const segMap = new Map<number, T3ActivityItem[]>();
+    for (let i = 0; i < visibleMessages.length - 1; i += 1) {
+      const posA = visibleMessages[i]!.position;
+      const posB = visibleMessages[i + 1]!.position;
+      if (posA === undefined || posB === undefined || posB <= posA) continue;
+      const between = workItems.filter(
+        (item) => item.position !== undefined && item.position > posA && item.position < posB,
+      );
+      if (between.length > 0) {
+        segMap.set(i, between);
+      }
+    }
+    const lastVisible = visibleMessages[visibleMessages.length - 1] ?? null;
+    const lastPos = lastVisible?.position;
+    const tail =
+      lastPos !== undefined
+        ? workItems.filter((item) => item.position === undefined || item.position > lastPos)
+        : workItems;
+    return { segmentsAfterIndex: segMap, tailWorkItems: tail };
+  }, [visibleMessages, workItems]);
+
+  const lastVisibleMessage = visibleMessages[visibleMessages.length - 1] ?? null;
+  const latestReasoning = [...tailWorkItems].reverse().find((a) => a.kind === "reasoning") ?? null;
+  const recentSteps = tailWorkItems.filter((a) => a.kind !== "reasoning").slice(-5);
+  const hasActivityDetails = Boolean(latestReasoning?.detail) || recentSteps.length > 0;
+  const showCompletedTailSegment =
+    !isWorking && lastVisibleMessage?.role === "user" && tailWorkItems.length > 0;
   const activityKey = activity
-    .map((a) => `${a.id}:${a.status}:${a.title}:${a.detail?.length ?? 0}`)
+    .map((a) => `${a.id}:${a.status}:${a.title}:${a.detail?.length ?? 0}:${a.position ?? ""}`)
     .join("|");
   const canInteract = !roomOffline && (isRoomOwner || roomUnlocked);
 
@@ -388,39 +533,57 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
                 Show older messages ({hiddenCount})
               </button>
             )}
-            {visibleMessages.map((msg) => (
-              <MessageRow
-                key={msg.id}
-                msg={msg}
-                hostId={activeZone.hostId}
-                threadId={activeZone.targetThreadId}
-                userColorByName={userColorByName}
-                onReadAloud={onReadAloud}
-                onOpenLightbox={handleOpenLightbox}
+            {visibleMessages.map((msg, idx) => {
+              const gapItems = segmentsAfterIndex.get(idx);
+              const segKey = `seg:${msg.id}`;
+              return (
+                <Fragment key={msg.id}>
+                  <MessageRow
+                    msg={msg}
+                    hostId={activeZone.hostId}
+                    threadId={activeZone.targetThreadId}
+                    userColorByName={userColorByName}
+                    onReadAloud={onReadAloud}
+                    onOpenLightbox={handleOpenLightbox}
+                  />
+                  {gapItems && gapItems.length > 0 && (
+                    <WorkSegmentCard
+                      items={gapItems}
+                      expanded={expandedSegments.has(segKey)}
+                      onToggle={() => toggleSegment(segKey)}
+                    />
+                  )}
+                </Fragment>
+              );
+            })}
+            {showCompletedTailSegment && (
+              <WorkSegmentCard
+                items={tailWorkItems}
+                expanded={expandedSegments.has("seg:tail")}
+                onToggle={() => toggleSegment("seg:tail")}
               />
-            ))}
+            )}
           </>
         )}
 
         {liveMedia.length > 0 && (
           <div className="bubble-wrap">
-            <div className="bubble">
-              <div className="attachment-gallery">
-                {liveMedia.map((item) => {
-                  const src = item.detail!;
-                  const kind = detectMediaKind(src);
-                  const url = resolveMediaSrc(src, activeZone.hostId, activeZone.targetThreadId);
-                  return (
-                    <MediaCard
-                      key={item.id}
-                      kind={kind}
-                      url={url}
-                      name={item.title}
-                      onOpenLightbox={handleOpenLightbox}
-                    />
-                  );
-                })}
-              </div>
+            <div className="attachment-gallery is-standalone">
+              {liveMedia.map((item) => {
+                const src = item.detail!;
+                const kind = detectMediaKind(src);
+                const url = resolveMediaSrc(src, activeZone.hostId, activeZone.targetThreadId);
+                return (
+                  <MediaCard
+                    key={item.id}
+                    kind={kind}
+                    url={url}
+                    name={item.title}
+                    onOpenLightbox={handleOpenLightbox}
+                    onError={() => markMediaFailed(item.id)}
+                  />
+                );
+              })}
             </div>
           </div>
         )}

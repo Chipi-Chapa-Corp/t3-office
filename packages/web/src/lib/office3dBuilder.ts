@@ -123,6 +123,10 @@ export interface AnimatedAgentRig {
   readonly baseChairZ: number;
   readonly baseRotY: number;
   readonly scootDir: 1 | -1;
+  readonly stationGroup: THREE.Group;
+  readonly halfW: number;
+  readonly halfD: number;
+  readonly accentHex: number;
   readonly root: THREE.Group;
   readonly chair: THREE.Object3D | null;
   readonly head: THREE.Object3D | null;
@@ -199,6 +203,18 @@ export interface DissolvingRoomSnapshot {
     readonly baseY: number;
     readonly isMain: boolean;
   }>;
+  beginDissolve(): void;
+  dispose(): void;
+}
+
+export interface DissolvingCubicleSnapshot {
+  readonly root: THREE.Group;
+  readonly materials: readonly { readonly mat: THREE.Material; readonly baseOpacity: number }[];
+  readonly worldX: number;
+  readonly worldZ: number;
+  readonly halfW: number;
+  readonly halfD: number;
+  readonly accentHex: number;
   beginDissolve(): void;
   dispose(): void;
 }
@@ -794,6 +810,10 @@ function buildWorkstation(
       baseChairZ: chairZ,
       baseRotY,
       scootDir: dir,
+      stationGroup: group,
+      halfW: zw / 2,
+      halfD: zd / 2,
+      accentHex: taskStatusColor.hex,
       root: agentRoot,
       chair: chairModel,
       head,
@@ -850,6 +870,7 @@ export function buildOfficeWorld3D(
   layout: OfficeLayout,
   maxAnisotropy = 8,
   extraBoundsRects: readonly Rect[] = [],
+  unbatchedZoneIds?: ReadonlySet<string>,
 ): BuiltOfficeWorld {
   const root = new THREE.Group();
   const agentRigs: AnimatedAgentRig[] = [];
@@ -941,10 +962,10 @@ export function buildOfficeWorld3D(
     const bridgeD = Math.abs(bridgeZ2 - bridgeZ1) + 0.16;
     plinthSpecs.push({
       x: rx + rw / 2,
-      y: -0.042,
+      y: plinthCenterY,
       z: (bridgeZ1 + bridgeZ2) / 2,
       sx: rw + plinthMargin * 2,
-      sy: 0.072,
+      sy: plinthHeight,
       sz: bridgeD,
     });
   }
@@ -953,10 +974,6 @@ export function buildOfficeWorld3D(
     roughness: 0.72,
     metalness: 0.04,
   });
-  const plinthInst = buildInstancedBoxes(plinthSpecs, plinthMat, true, true);
-  if (plinthInst) {
-    root.add(plinthInst);
-  }
 
   const hallGeo = new THREE.BoxGeometry(hallW, 0.08, hallD);
   scaleBoxTopUVs(hallGeo, 3.8, 3.8);
@@ -973,6 +990,26 @@ export function buildOfficeWorld3D(
   hallFloor.position.set(hallCX, -0.04, hallCZ);
   hallFloor.receiveShadow = true;
   root.add(hallFloor);
+
+  for (const room of layout.rooms) {
+    const rw = room.rect.w * WORLD_SCALE;
+    const rd = room.rect.h * WORLD_SCALE;
+    const rx = toWorldX(room.rect.x);
+    const rz = toWorldZ(room.rect.y);
+    const doorOnBottom = room.doorRect.y > room.rect.y + room.rect.h / 2;
+    const bridgeZ1 = doorOnBottom ? rz + rd : hallMaxZ;
+    const bridgeZ2 = doorOnBottom ? hallMinZ : rz;
+    const bridgeSpan = Math.abs(bridgeZ2 - bridgeZ1);
+    if (bridgeSpan > 0.04) {
+      const bridgeD = bridgeSpan + 0.16;
+      const bridgeGeo = new THREE.BoxGeometry(rw, 0.076, bridgeD);
+      scaleBoxTopUVs(bridgeGeo, 3.8, 3.8);
+      const bridgeFloor = new THREE.Mesh(bridgeGeo, hallMat);
+      bridgeFloor.position.set(rx + rw / 2, -0.042, (bridgeZ1 + bridgeZ2) / 2);
+      bridgeFloor.receiveShadow = true;
+      root.add(bridgeFloor);
+    }
+  }
 
   const sharedRoomFloorMat = new THREE.MeshStandardMaterial({
     map: oakPbr.map,
@@ -1045,8 +1082,13 @@ export function buildOfficeWorld3D(
     });
   };
 
-  const northRoomCutouts: Array<readonly [number, number]> = [];
-  const southRoomCutouts: Array<readonly [number, number]> = [];
+  interface RoomCutout {
+    readonly x0: number;
+    readonly x1: number;
+    readonly edgeZ: number;
+  }
+  const northRoomCutouts: RoomCutout[] = [];
+  const southRoomCutouts: RoomCutout[] = [];
 
   for (const room of layout.rooms) {
     const rw = room.rect.w * WORLD_SCALE;
@@ -1109,10 +1151,10 @@ export function buildOfficeWorld3D(
       sz: 0.04,
     });
     if (bottom >= hallMinZ - 1.4 && bottom <= hallMinZ + 0.4) {
-      northRoomCutouts.push([left, right]);
+      northRoomCutouts.push({ x0: left, x1: right, edgeZ: bottom });
     }
     if (top >= hallMaxZ - 0.4 && top <= hallMaxZ + 1.4) {
-      southRoomCutouts.push([left, right]);
+      southRoomCutouts.push({ x0: left, x1: right, edgeZ: top });
     }
 
     for (const [px, pz] of [
@@ -1161,24 +1203,83 @@ export function buildOfficeWorld3D(
     return spans.filter(([a, b]) => b - a > 0.12);
   };
 
-  for (const [x0, x1] of subtractSpans(hallMinX, hallMaxX, northRoomCutouts)) {
+  const returnWallKeys = new Set<string>();
+  const pushReturnWall = (x: number, zA: number, zB: number) => {
+    const zMin = Math.min(zA, zB);
+    const zMax = Math.max(zA, zB);
+    const span = zMax - zMin;
+    if (span <= 0.05) return;
+    const key = `${x.toFixed(2)},${zMin.toFixed(2)},${zMax.toFixed(2)}`;
+    if (returnWallKeys.has(key)) return;
+    returnWallKeys.add(key);
+    pushWallSeg(x, (zMin + zMax) / 2, t, span);
+  };
+
+  const northCutoutRanges: Array<readonly [number, number]> = northRoomCutouts.map((c) => [
+    c.x0,
+    c.x1,
+  ]);
+  for (const [x0, x1] of subtractSpans(hallMinX, hallMaxX, northCutoutRanges)) {
     pushWallSeg((x0 + x1) / 2, hallMinZ, x1 - x0, t);
-    if (x0 > hallMinX + 0.08) {
+    const leftAdj = northRoomCutouts.find((c) => Math.abs(c.x1 - x0) < 0.08);
+    const rightAdj = northRoomCutouts.find((c) => Math.abs(c.x0 - x1) < 0.08);
+    if (leftAdj && hallMinZ - leftAdj.edgeZ > 0.05) {
+      pushReturnWall(x0, leftAdj.edgeZ, hallMinZ);
+      pushCornerColumn(x0, hallMinZ);
+    } else if (x0 > hallMinX + 0.08) {
       mullionSpecs.push({ x: x0, y: (totalH + 0.08) / 2, z: hallMinZ, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
     }
-    if (x1 < hallMaxX - 0.08) {
+    if (rightAdj && hallMinZ - rightAdj.edgeZ > 0.05) {
+      pushReturnWall(x1, rightAdj.edgeZ, hallMinZ);
+      pushCornerColumn(x1, hallMinZ);
+    } else if (x1 < hallMaxX - 0.08) {
       mullionSpecs.push({ x: x1, y: (totalH + 0.08) / 2, z: hallMinZ, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
+    }
+    if (leftAdj && rightAdj && x1 - x0 < 3.5) {
+      const gapZ = Math.min(leftAdj.edgeZ, rightAdj.edgeZ);
+      const gapD = hallMinZ - gapZ;
+      if (gapD > 0.05) {
+        plinthSpecs.push({
+          x: (x0 + x1) / 2,
+          y: -0.042,
+          z: (gapZ + hallMinZ) / 2,
+          sx: x1 - x0 + 0.16,
+          sy: 0.078,
+          sz: gapD + 0.16,
+        });
+        plinthSpecs.push({
+          x: (x0 + x1) / 2,
+          y: plinthCenterY,
+          z: (gapZ + hallMinZ) / 2,
+          sx: x1 - x0 + plinthMargin * 2,
+          sy: plinthHeight,
+          sz: gapD + 0.16,
+        });
+      }
+    }
+  }
+  for (const c of northRoomCutouts) {
+    if (hallMinZ - c.edgeZ <= 0.05) continue;
+    if (Math.abs(c.x0 - hallMinX) < 0.08) {
+      pushReturnWall(c.x0, c.edgeZ, hallMinZ);
+    }
+    if (Math.abs(c.x1 - hallMaxX) < 0.08) {
+      pushReturnWall(c.x1, c.edgeZ, hallMinZ);
     }
   }
 
   const mainDoorW = Math.min(2.8, Math.max(0, hallW - 1.2));
   const mainDoorLeft = hallCX - mainDoorW / 2;
   const mainDoorRight = hallCX + mainDoorW / 2;
+  const southCutoutRanges: Array<readonly [number, number]> = southRoomCutouts.map((c) => [
+    c.x0,
+    c.x1,
+  ]);
   const southEntranceClear =
     mainDoorW >= 1.2 &&
-    !southRoomCutouts.some(([a, b]) => a < mainDoorRight + 0.15 && b > mainDoorLeft - 0.15);
+    !southCutoutRanges.some(([a, b]) => a < mainDoorRight + 0.15 && b > mainDoorLeft - 0.15);
 
-  const allSouthCutouts: Array<readonly [number, number]> = [...southRoomCutouts];
+  const allSouthCutouts: Array<readonly [number, number]> = [...southCutoutRanges];
   if (southEntranceClear) {
     allSouthCutouts.push([mainDoorLeft, mainDoorRight]);
     for (const jx of [mainDoorLeft, mainDoorRight]) {
@@ -1247,11 +1348,50 @@ export function buildOfficeWorld3D(
     pushWallSeg((x0 + x1) / 2, hallMaxZ, x1 - x0, t);
     const isMainLeft = southEntranceClear && Math.abs(x1 - mainDoorLeft) < 0.05;
     const isMainRight = southEntranceClear && Math.abs(x0 - mainDoorRight) < 0.05;
-    if (x0 > hallMinX + 0.08 && !isMainRight) {
+    const leftAdj = isMainRight ? undefined : southRoomCutouts.find((c) => Math.abs(c.x1 - x0) < 0.08);
+    const rightAdj = isMainLeft ? undefined : southRoomCutouts.find((c) => Math.abs(c.x0 - x1) < 0.08);
+    if (leftAdj && leftAdj.edgeZ - hallMaxZ > 0.05) {
+      pushReturnWall(x0, hallMaxZ, leftAdj.edgeZ);
+      pushCornerColumn(x0, hallMaxZ);
+    } else if (x0 > hallMinX + 0.08 && !isMainRight) {
       mullionSpecs.push({ x: x0, y: (totalH + 0.08) / 2, z: hallMaxZ, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
     }
-    if (x1 < hallMaxX - 0.08 && !isMainLeft) {
+    if (rightAdj && rightAdj.edgeZ - hallMaxZ > 0.05) {
+      pushReturnWall(x1, hallMaxZ, rightAdj.edgeZ);
+      pushCornerColumn(x1, hallMaxZ);
+    } else if (x1 < hallMaxX - 0.08 && !isMainLeft) {
       mullionSpecs.push({ x: x1, y: (totalH + 0.08) / 2, z: hallMaxZ, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
+    }
+    if (leftAdj && rightAdj && x1 - x0 < 3.5) {
+      const gapZ = Math.max(leftAdj.edgeZ, rightAdj.edgeZ);
+      const gapD = gapZ - hallMaxZ;
+      if (gapD > 0.05) {
+        plinthSpecs.push({
+          x: (x0 + x1) / 2,
+          y: -0.042,
+          z: (hallMaxZ + gapZ) / 2,
+          sx: x1 - x0 + 0.16,
+          sy: 0.078,
+          sz: gapD + 0.16,
+        });
+        plinthSpecs.push({
+          x: (x0 + x1) / 2,
+          y: plinthCenterY,
+          z: (hallMaxZ + gapZ) / 2,
+          sx: x1 - x0 + plinthMargin * 2,
+          sy: plinthHeight,
+          sz: gapD + 0.16,
+        });
+      }
+    }
+  }
+  for (const c of southRoomCutouts) {
+    if (c.edgeZ - hallMaxZ <= 0.05) continue;
+    if (Math.abs(c.x0 - hallMinX) < 0.08) {
+      pushReturnWall(c.x0, hallMaxZ, c.edgeZ);
+    }
+    if (Math.abs(c.x1 - hallMaxX) < 0.08) {
+      pushReturnWall(c.x1, hallMaxZ, c.edgeZ);
     }
   }
 
@@ -1308,6 +1448,11 @@ export function buildOfficeWorld3D(
     [hallMaxX, hallMaxZ],
   ] as const) {
     pushCornerColumn(cxCorner, czCorner);
+  }
+
+  const plinthInst = buildInstancedBoxes(plinthSpecs, plinthMat, true, true);
+  if (plinthInst) {
+    root.add(plinthInst);
   }
 
   const wallBaseInst = buildInstancedBoxes(
@@ -1388,6 +1533,7 @@ export function buildOfficeWorld3D(
     if (zone.kind !== "main_desk" && zone.kind !== "cubicle") continue;
     const facingSouth = Boolean(zone.roomId && roomFacingSouth.has(zone.roomId));
     const isOffline = Boolean(zone.roomId && roomOffline.has(zone.roomId));
+    const isUnbatched = Boolean(unbatchedZoneIds?.has(zone.id));
     const { group, rig } = buildWorkstation(
       zone,
       zone.kind === "main_desk",
@@ -1395,9 +1541,9 @@ export function buildOfficeWorld3D(
       maxAnisotropy,
       labels,
       sharedStationMats,
-      deskInstances,
+      isUnbatched ? undefined : deskInstances,
       isOffline,
-      cubicleBackSpecs,
+      isUnbatched ? undefined : cubicleBackSpecs,
     );
     root.add(group);
     agentRigs.push(rig);
@@ -1441,30 +1587,180 @@ export function buildOfficeWorld3D(
   const dd = door.rect.h * WORLD_SCALE;
   const dx = toWorldX(door.rect.x + door.rect.w / 2);
   const dz = toWorldZ(door.rect.y + door.rect.h / 2);
+  const patioLeft = dx - dw / 2;
+  const patioRight = dx + dw / 2;
+  const patioTop = dz - dd / 2;
+  const patioBottom = dz + dd / 2;
 
-  const portalPad = new THREE.Mesh(
-    new THREE.BoxGeometry(dw, 0.05, dd),
+  const stonePbr = getPbrTextureSet("stone_paver", maxAnisotropy, true);
+  const patioPlinth = new THREE.Mesh(
+    new THREE.BoxGeometry(dw + 0.34, 0.24, dd + 0.34),
+    plinthMat,
+  );
+  patioPlinth.position.set(dx, -0.155, dz);
+  patioPlinth.castShadow = true;
+  patioPlinth.receiveShadow = true;
+  root.add(patioPlinth);
+
+  const patioDeckGeo = new THREE.BoxGeometry(dw + 0.08, 0.09, dd + 0.08);
+  scaleBoxTopUVs(patioDeckGeo, 2.4, 2.4);
+  const patioDeckMat = new THREE.MeshStandardMaterial({
+    color: 0xd6d2c8,
+    map: stonePbr.map,
+    normalMap: stonePbr.normalMap,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: stonePbr.roughnessMap,
+    roughness: 0.78,
+    metalness: 0.03,
+  });
+  const patioDeck = new THREE.Mesh(patioDeckGeo, patioDeckMat);
+  patioDeck.position.set(dx, -0.02, dz);
+  patioDeck.receiveShadow = true;
+  root.add(patioDeck);
+
+  const bridgeW = Math.max(0.4, patioLeft - hallMaxX + 0.24);
+  const bridgeD = Math.min(dd - 0.6, eastDoorSpan + 0.36);
+  const bridgeGeo = new THREE.BoxGeometry(bridgeW, 0.082, bridgeD);
+  scaleBoxTopUVs(bridgeGeo, 2.4, 2.4);
+  const bridgeMesh = new THREE.Mesh(bridgeGeo, patioDeckMat);
+  bridgeMesh.position.set(hallMaxX + (patioLeft - hallMaxX) / 2, -0.024, dz);
+  bridgeMesh.receiveShadow = true;
+  root.add(bridgeMesh);
+
+  const patioBorderMat = new THREE.MeshStandardMaterial({
+    color: 0x3b3f4a,
+    roughness: 0.62,
+    metalness: 0.08,
+  });
+  const fencePostMat = new THREE.MeshStandardMaterial({
+    color: 0x1b1d24,
+    roughness: 0.36,
+    metalness: 0.62,
+  });
+  const fenceCedarMat = new THREE.MeshStandardMaterial({
+    color: 0x9b663f,
+    roughness: 0.56,
+    metalness: 0.04,
+  });
+  const bollardLampMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xf5b856,
+    emissiveIntensity: 0.45,
+    roughness: 0.2,
+  });
+
+  const postSpecs: WallBoxSpec[] = [];
+  const railSpecs: WallBoxSpec[] = [];
+  const lampCapSpecs: WallBoxSpec[] = [];
+  const fenceH = 0.74;
+  const postW = 0.095;
+  const inset = 0.02;
+  const fx0 = patioLeft - inset;
+  const fx1 = patioRight + inset;
+  const fz0 = patioTop - inset;
+  const fz1 = patioBottom + inset;
+
+  const pushFenceRun = (xA: number, zA: number, xB: number, zB: number, withPosts: boolean) => {
+    const len = Math.hypot(xB - xA, zB - zA);
+    if (len < 0.2) return;
+    const horiz = Math.abs(xB - xA) >= Math.abs(zB - zA);
+    const segs = Math.max(1, Math.round(len / 1.45));
+    if (withPosts) {
+      for (let i = 0; i <= segs; i += 1) {
+        const u = i / segs;
+        const px = xA + (xB - xA) * u;
+        const pz = zA + (zB - zA) * u;
+        postSpecs.push({ x: px, y: fenceH / 2 + 0.02, z: pz, sx: postW, sy: fenceH, sz: postW });
+      }
+    }
+    const cx = (xA + xB) / 2;
+    const cz = (zA + zB) / 2;
+    for (const ry of [0.22, 0.44, 0.64]) {
+      railSpecs.push({
+        x: cx,
+        y: ry,
+        z: cz,
+        sx: horiz ? len : 0.045,
+        sy: 0.085,
+        sz: horiz ? 0.045 : len,
+      });
+    }
+    railSpecs.push({
+      x: cx,
+      y: fenceH + 0.03,
+      z: cz,
+      sx: horiz ? len + 0.06 : 0.11,
+      sy: 0.042,
+      sz: horiz ? 0.11 : len + 0.06,
+    });
+  };
+
+  pushFenceRun(fx0, fz0, fx1, fz0, true);
+  pushFenceRun(fx1, fz0, fx1, fz1, true);
+  pushFenceRun(fx0, fz1, fx1, fz1, true);
+  const openHalf = Math.min(dd * 0.34, bridgeD / 2 + 0.08);
+  const cheekTopLen = Math.max(0, dz - openHalf - fz0);
+  const cheekBotLen = Math.max(0, fz1 - (dz + openHalf));
+  if (cheekTopLen > 0.24) {
+    pushFenceRun(fx0, fz0, fx0, dz - openHalf, true);
+  }
+  if (cheekBotLen > 0.24) {
+    pushFenceRun(fx0, dz + openHalf, fx0, fz1, true);
+  }
+
+  for (const [bx, bz] of [
+    [fx0, fz0],
+    [fx1, fz0],
+    [fx1, fz1],
+    [fx0, fz1],
+    [fx0, dz - openHalf],
+    [fx0, dz + openHalf],
+  ] as const) {
+    lampCapSpecs.push({ x: bx, y: fenceH + 0.095, z: bz, sx: 0.11, sy: 0.075, sz: 0.11 });
+    postSpecs.push({ x: bx, y: fenceH + 0.15, z: bz, sx: 0.145, sy: 0.032, sz: 0.145 });
+  }
+
+  for (const inst of [
+    buildInstancedBoxes(postSpecs, fencePostMat, true, true),
+    buildInstancedBoxes(railSpecs, fenceCedarMat, true, true),
+    buildInstancedBoxes(lampCapSpecs, bollardLampMat, false, false),
+  ]) {
+    if (inst) root.add(inst);
+  }
+
+  const inlayRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.92, 1.06, 36),
     new THREE.MeshStandardMaterial({
-      color: 0x065f46,
+      color: 0x34d399,
       emissive: 0x10b981,
-      emissiveIntensity: 0.38,
-      roughness: 0.3,
+      emissiveIntensity: 0.55,
+      roughness: 0.32,
+      metalness: 0.25,
     }),
   );
-  portalPad.position.set(dx, 0.002, dz);
-  portalPad.receiveShadow = true;
-  root.add(portalPad);
+  inlayRing.rotation.x = -Math.PI / 2;
+  inlayRing.position.set(dx, 0.029, dz);
+  root.add(inlayRing);
+
+  const innerMedallion = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.92, 0.96, 0.04, 32),
+    patioBorderMat,
+  );
+  innerMedallion.position.set(dx, 0.02, dz);
+  innerMedallion.receiveShadow = true;
+  root.add(innerMedallion);
 
   const newRoomSpinner = new THREE.Group();
-  newRoomSpinner.position.set(dx, 1.45, dz);
+  newRoomSpinner.position.set(dx, 1.32, dz);
   const plusMat = new THREE.MeshStandardMaterial({
-    color: 0x34d399,
+    color: 0x6ee7b7,
     emissive: 0x10b981,
-    emissiveIntensity: 0.95,
-    roughness: 0.18,
+    emissiveIntensity: 0.72,
+    roughness: 0.2,
+    metalness: 0.35,
   });
-  const bar1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.68, 6, 12), plusMat);
-  const bar2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.68, 6, 12), plusMat);
+  const bar1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.56, 6, 12), plusMat);
+  const bar2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.56, 6, 12), plusMat);
   bar2.rotation.z = Math.PI / 2;
   newRoomSpinner.add(bar1, bar2);
   root.add(newRoomSpinner);
@@ -1474,7 +1770,7 @@ export function buildOfficeWorld3D(
     kind: "portal",
     text: "+ Connect T3",
     x: dx,
-    y: 2.38,
+    y: 2.26,
     z: dz,
   });
 
@@ -1499,15 +1795,71 @@ export function buildOfficeWorld3D(
       const clamped = Math.max(0, Math.min(1, night));
       const warmBoost = Math.max(clamped, rain * 0.45);
       doorLightMat.emissiveIntensity = 0.32 + warmBoost * 0.95;
+      bollardLampMat.emissiveIntensity = 0.25 + warmBoost * 1.45;
     },
     setNightFactor(night: number): void {
       const clamped = Math.max(0, Math.min(1, night));
       doorLightMat.emissiveIntensity = 0.32 + clamped * 0.95;
+      bollardLampMat.emissiveIntensity = 0.25 + clamped * 1.45;
     },
     dispose() {
       disposeObjectSafe(root);
     },
   };
+}
+
+function createStationSharedMaterials(): {
+  slatFeltMat: THREE.MeshStandardMaterial;
+  slatWoodMat: THREE.MeshStandardMaterial;
+  cubicleBackMat: THREE.MeshStandardMaterial;
+  deskFallbackMat: THREE.MeshStandardMaterial;
+  metalDarkMat: THREE.MeshStandardMaterial;
+} {
+  return {
+    slatFeltMat: new THREE.MeshStandardMaterial({ color: 0x101116, roughness: 0.94 }),
+    slatWoodMat: new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.46 }),
+    cubicleBackMat: new THREE.MeshStandardMaterial({ color: 0x252832, roughness: 0.86 }),
+    deskFallbackMat: new THREE.MeshStandardMaterial({ color: 0x8c5e3a, roughness: 0.4 }),
+    metalDarkMat: new THREE.MeshStandardMaterial({ color: 0x18181c, metalness: 0.7, roughness: 0.28 }),
+  };
+}
+
+function collectDissolvingMaterials(
+  root: THREE.Group,
+  extraCandidates: readonly THREE.Material[] = [],
+): Array<{ readonly mat: THREE.Material; readonly baseOpacity: number }> {
+  const seenMats = new Set<THREE.Material>();
+  const materials: Array<{ readonly mat: THREE.Material; readonly baseOpacity: number }> = [];
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const clonedList = list.map((m) => (obj.userData.sharedMaterial ? m.clone() : m));
+    obj.userData.sharedMaterial = false;
+    obj.material = Array.isArray(obj.material) ? clonedList : clonedList[0]!;
+    for (const mat of clonedList) {
+      if (seenMats.has(mat)) continue;
+      seenMats.add(mat);
+      const baseOpacity = mat.transparent ? mat.opacity : 1;
+      materials.push({ mat, baseOpacity });
+    }
+  });
+  for (const mat of extraCandidates) {
+    if (!seenMats.has(mat)) {
+      mat.dispose();
+    }
+  }
+  return materials;
+}
+
+function enableMaterialsTransparency(
+  materials: readonly { readonly mat: THREE.Material; readonly baseOpacity: number }[],
+): void {
+  for (const item of materials) {
+    if (!item.mat.transparent) {
+      item.mat.transparent = true;
+      item.mat.needsUpdate = true;
+    }
+  }
 }
 
 export function buildDissolvingRoomSnapshot(
@@ -1591,13 +1943,7 @@ export function buildDissolvingRoomSnapshot(
     if (inst) root.add(inst);
   }
 
-  const sharedMats = {
-    slatFeltMat: new THREE.MeshStandardMaterial({ color: 0x101116, roughness: 0.94 }),
-    slatWoodMat: new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.46 }),
-    cubicleBackMat: new THREE.MeshStandardMaterial({ color: 0x252832, roughness: 0.86 }),
-    deskFallbackMat: new THREE.MeshStandardMaterial({ color: 0x8c5e3a, roughness: 0.4 }),
-    metalDarkMat: new THREE.MeshStandardMaterial({ color: 0x18181c, metalness: 0.7, roughness: 0.28 }),
-  };
+  const sharedMats = createStationSharedMaterials();
 
   const agents: DissolvingRoomSnapshot["agents"] = [];
   const unusedLabels: WorldLabelAnchor[] = [];
@@ -1613,6 +1959,7 @@ export function buildDissolvingRoomSnapshot(
       sharedMats,
     );
     group.remove(rig.root);
+    disposeObjectSafe(rig.root);
     root.add(group);
     const agentGroup = createDepartingAgentMesh(rig.brand, isMain);
     agentGroup.position.set(rig.worldX, rig.baseY, rig.worldZ);
@@ -1627,33 +1974,58 @@ export function buildDissolvingRoomSnapshot(
     });
   }
 
-  const seenMats = new Set<THREE.Material>();
-  const materials: Array<{ readonly mat: THREE.Material; readonly baseOpacity: number }> = [];
-  root.traverse((obj) => {
-    if (!(obj instanceof THREE.Mesh)) return;
-    const list = Array.isArray(obj.material) ? obj.material : [obj.material];
-    const clonedList = list.map((m) => (obj.userData.sharedMaterial ? m.clone() : m));
-    obj.userData.sharedMaterial = false;
-    obj.material = Array.isArray(obj.material) ? clonedList : clonedList[0]!;
-    for (const mat of clonedList) {
-      if (seenMats.has(mat)) continue;
-      seenMats.add(mat);
-      const baseOpacity = mat.transparent ? mat.opacity : 1;
-      materials.push({ mat, baseOpacity });
-    }
-  });
+  const materials = collectDissolvingMaterials(root, Object.values(sharedMats));
 
   return {
     root,
     materials,
     agents,
     beginDissolve() {
-      for (const item of materials) {
-        if (!item.mat.transparent) {
-          item.mat.transparent = true;
-          item.mat.needsUpdate = true;
-        }
-      }
+      enableMaterialsTransparency(materials);
+    },
+    dispose() {
+      disposeObjectSafe(root);
+    },
+  };
+}
+
+export function buildDissolvingCubicleSnapshot(
+  zone: OfficeZone,
+  facingSouth: boolean,
+  maxAnisotropy = 8,
+): DissolvingCubicleSnapshot {
+  const root = new THREE.Group();
+  const sharedMats = createStationSharedMaterials();
+  const unusedLabels: WorldLabelAnchor[] = [];
+  const { group, rig } = buildWorkstation(
+    zone,
+    false,
+    facingSouth,
+    maxAnisotropy,
+    unusedLabels,
+    sharedMats,
+  );
+  group.remove(rig.root);
+  disposeObjectSafe(rig.root);
+  root.add(group);
+
+  const materials = collectDissolvingMaterials(root, Object.values(sharedMats));
+  const worldX = toWorldX(zone.rect.x + zone.rect.w / 2);
+  const worldZ = toWorldZ(zone.rect.y + zone.rect.h / 2);
+  const halfW = (zone.rect.w * WORLD_SCALE) / 2;
+  const halfD = (zone.rect.h * WORLD_SCALE) / 2;
+  const accentHex = getTaskStatusColor(zone.status).hex;
+
+  return {
+    root,
+    materials,
+    worldX,
+    worldZ,
+    halfW,
+    halfD,
+    accentHex,
+    beginDissolve() {
+      enableMaterialsTransparency(materials);
     },
     dispose() {
       disposeObjectSafe(root);

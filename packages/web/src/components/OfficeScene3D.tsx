@@ -11,6 +11,7 @@ import type {
 } from "@t3-office/protocol";
 import type { AvatarStore } from "../lib/avatarStore.ts";
 import {
+  FURNITURE_FOOTPRINTS,
   SITTABLE_FURNITURE,
   buildOfficeColliders,
   clampToWalkableOffice,
@@ -30,9 +31,11 @@ import {
 } from "../lib/modelLoader.ts";
 import {
   type BuiltOfficeWorld,
+  type DissolvingCubicleSnapshot,
   type DissolvingRoomSnapshot,
   WORLD_SCALE,
   type WorldLabelAnchor,
+  buildDissolvingCubicleSnapshot,
   buildDissolvingRoomSnapshot,
   buildOfficeWorld3D,
   createDepartingAgentMesh,
@@ -85,6 +88,7 @@ export interface OfficeScene3DProps {
   readonly furnitureInteractions: readonly FurnitureInteractionEvent[];
   readonly atmosphereMode?: AtmosphereMode;
   readonly rainMode?: RainMode;
+  readonly sidebarWidth?: number;
   readonly buildMode: boolean;
   readonly buildTool: FurnitureKind | "delete";
   readonly onPlaceFurniture: (kind: FurnitureKind, x: number, y: number, rotation: number) => void;
@@ -139,6 +143,9 @@ interface Particle {
   readonly vz: number;
   readonly grow: number;
   readonly spin: number;
+  readonly baseScale?: number;
+  readonly windCurl?: number;
+  readonly shrink?: number;
   age: number;
   readonly maxAge: number;
   readonly initialOpacity: number;
@@ -191,6 +198,41 @@ interface DissolvingRoomEntry {
   lastSparkAt: number;
 }
 
+interface DissolvingCubicleEntry {
+  readonly zoneId: string;
+  readonly snapshot: DissolvingCubicleSnapshot;
+  delay: number;
+  dissolving: boolean;
+  age: number;
+  readonly duration: number;
+  lastParticleAt: number;
+}
+
+interface MaterializingZoneEntry {
+  age: number;
+  readonly duration: number;
+  lastSparkAt: number;
+}
+
+interface ArrivingAgent {
+  readonly zoneId: string;
+  readonly mesh: THREE.Group;
+  readonly leftArm: THREE.Object3D | null;
+  readonly rightArm: THREE.Object3D | null;
+  readonly waypoints: Array<{ readonly x: number; readonly z: number }>;
+  readonly doorWaypointIndex: number;
+  waypointIdx: number;
+  enteredRoom: boolean;
+  delay: number;
+  readonly baseY: number;
+  yaw: number;
+  readonly speed: number;
+  stuckTime: number;
+  age: number;
+  readonly bypassSide: 1 | -1;
+  readonly accentHex: number;
+}
+
 interface LabelRenderState {
   visible: boolean;
   x: number;
@@ -230,6 +272,75 @@ function lerpAngle(current: number, target: number, factor: number): number {
   return current + diff * factor;
 }
 
+function isFurnitureInDoorway(
+  x: number,
+  y: number,
+  kind: FurnitureKind,
+  rotation: number,
+  layout: OfficeLayout,
+): boolean {
+  const fp = FURNITURE_FOOTPRINTS[kind];
+  const cos = Math.abs(Math.cos(rotation));
+  const sin = Math.abs(Math.sin(rotation));
+  const halfW = (fp.w * cos + fp.h * sin) / 2;
+  const halfH = (fp.w * sin + fp.h * cos) / 2;
+  const fMinX = x - halfW;
+  const fMaxX = x + halfW;
+  const fMinY = y - halfH;
+  const fMaxY = y + halfH;
+
+  for (const room of layout.rooms) {
+    const d = room.doorRect;
+    const doorOnBottom = d.y > room.rect.y + room.rect.h / 2;
+    const doorLineY = doorOnBottom ? room.rect.y + room.rect.h : room.rect.y;
+    const boxMinX = d.x - 24;
+    const boxMaxX = d.x + d.w + 24;
+    const boxMinY = doorOnBottom ? doorLineY - 56 : doorLineY - 64;
+    const boxMaxY = doorOnBottom ? doorLineY + 64 : doorLineY + 56;
+    if (fMaxX >= boxMinX && fMinX <= boxMaxX && fMaxY >= boxMinY && fMinY <= boxMaxY) {
+      return true;
+    }
+  }
+
+  const hw = layout.hallwayRect;
+  const hallCenterX = hw.x + hw.w / 2;
+  const hallBottomY = hw.y + hw.h;
+  const mainMinX = hallCenterX - 55;
+  const mainMaxX = hallCenterX + 55;
+  const mainMinY = hallBottomY - 48;
+  const mainMaxY = hallBottomY + 40;
+  const southRoomCoversEntrance = layout.rooms.some(
+    (r) =>
+      r.rect.y >= hallBottomY - 12 &&
+      r.rect.y <= hallBottomY + 40 &&
+      r.rect.x < mainMaxX &&
+      r.rect.x + r.rect.w > mainMinX,
+  );
+  if (
+    !southRoomCoversEntrance &&
+    fMaxX >= mainMinX &&
+    fMinX <= mainMaxX &&
+    fMaxY >= mainMinY &&
+    fMinY <= mainMaxY
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function setGhostTint(ghost: THREE.Group, valid: boolean): void {
+  const hex = valid ? 0xffffff : 0xef4444;
+  ghost.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    if (obj.userData.isGhostCompass) return;
+    if (obj.material instanceof THREE.MeshBasicMaterial) {
+      obj.material.color.setHex(hex);
+      obj.material.opacity = valid ? 0.42 : 0.56;
+    }
+  });
+}
+
 function createCigaretteAttach(): {
   group: THREE.Group;
   emberMat: THREE.MeshStandardMaterial;
@@ -237,28 +348,30 @@ function createCigaretteAttach(): {
 } {
   const cig = new THREE.Group();
   const paper = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.014, 0.014, 0.18, 8),
+    new THREE.CylinderGeometry(0.0065, 0.0065, 0.082, 8),
     new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 }),
   );
   paper.rotation.x = Math.PI / 2;
-  paper.position.set(0, 0, 0.09);
+  paper.position.set(0, 0, 0.041);
   const filter = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.015, 0.015, 0.055, 8),
+    new THREE.CylinderGeometry(0.0068, 0.0068, 0.024, 8),
     new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.75 }),
   );
   filter.rotation.x = Math.PI / 2;
-  filter.position.set(0, 0, 0.01);
+  filter.position.set(0, 0, 0.012);
   const emberMat = new THREE.MeshStandardMaterial({
     color: 0xff4500,
     emissive: 0xff5500,
     emissiveIntensity: 2.5,
   });
-  const ember = new THREE.Mesh(new THREE.SphereGeometry(0.017, 6, 6), emberMat);
-  ember.position.set(0, 0, 0.185);
-  const cigLight = new THREE.PointLight(0xff5511, 0, 6.2, 1.65);
-  cigLight.position.set(0, 0.04, 0.22);
+  const ember = new THREE.Mesh(new THREE.CylinderGeometry(0.0068, 0.0062, 0.014, 8), emberMat);
+  ember.rotation.x = Math.PI / 2;
+  ember.position.set(0, 0, 0.086);
+  const cigLight = new THREE.PointLight(0xff5511, 0, 2.6, 1.65);
+  cigLight.position.set(0, 0, 0.098);
   cig.add(paper, filter, ember, cigLight);
-  cig.position.set(0.06, -0.08, 0.25);
+  cig.position.set(0.026, 0.064, 0.102);
+  cig.rotation.set(0.14, 0.24, 0);
   cig.visible = false;
   return { group: cig, emberMat, cigLight };
 }
@@ -327,7 +440,7 @@ function createPlayerRig(
   );
   drinkRim.position.y = 0.056;
   drinkGroup.add(drinkCan, drinkRim);
-  drinkGroup.position.set(0.014, -0.562, 0.068);
+  drinkGroup.position.set(0.012, -0.545, 0.048);
   drinkGroup.visible = false;
 
   const glb = cloneModel("player", { cloneMaterials: true });
@@ -495,6 +608,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const prevRoomOnlineRef = useRef<Map<string, boolean>>(new Map());
   const departingAgentsRef = useRef<DepartingAgent[]>([]);
   const dissolvingRoomsRef = useRef<DissolvingRoomEntry[]>([]);
+  const dissolvingCubiclesRef = useRef<DissolvingCubicleEntry[]>([]);
+  const materializingZonesRef = useRef<Map<string, MaterializingZoneEntry>>(new Map());
+  const arrivingAgentsRef = useRef<ArrivingAgent[]>([]);
+  const arrivingZoneIdsRef = useRef<Set<string>>(new Set());
   const playerRigsRef = useRef<Map<string, PlayerMeshRig>>(new Map());
   const furnitureMeshesRef = useRef<Map<string, THREE.Group>>(new Map());
   const worldLabelElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -542,6 +659,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const smokingLocalRef = useRef<{ active: boolean; startedAt: number }>({
     active: false,
     startedAt: 0,
+  });
+  const drinkingLocalRef = useRef<{ active: boolean; timer: number | null }>({
+    active: false,
+    timer: null,
   });
   const handledPuffsRef = useRef(new Set<number>());
 
@@ -751,12 +872,16 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const removedCubicles = prevLayout.zones.filter(
         (z) => z.roomId === room.id && z.kind === "cubicle" && !nextZoneIds.has(z.id),
       );
+      const facingSouth = !doorOnBottom;
+      const seatDir: 1 | -1 = facingSouth ? -1 : 1;
       for (let i = 0; i < removedCubicles.length; i += 1) {
         const zone = removedCubicles[i]!;
         const brand = detectAgentBrand(zone.provider, zone.subtitle);
         const agentMesh = createDepartingAgentMesh(brand, false);
         const startX = toWorldX(zone.rect.x + zone.rect.w / 2);
-        const startZ = toWorldZ(zone.rect.y + zone.rect.h / 2);
+        const zoneCenterZ = toWorldZ(zone.rect.y + zone.rect.h / 2);
+        const zoneD = zone.rect.h * WORLD_SCALE;
+        const startZ = zoneCenterZ + seatDir * (-zoneD / 2 + 0.84 + 0.92);
         const startYaw = doorOnBottom ? Math.PI : 0;
         agentMesh.position.set(startX, 0.04, startZ);
         agentMesh.rotation.y = startYaw;
@@ -790,6 +915,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           age: 0,
           bypassSide: i % 2 === 0 ? 1 : -1,
         });
+
+        const cubicleSnapshot = buildDissolvingCubicleSnapshot(zone, facingSouth, maxAniso);
+        scene.add(cubicleSnapshot.root);
+        dissolvingCubiclesRef.current.push({
+          zoneId: zone.id,
+          snapshot: cubicleSnapshot,
+          delay: 0.55 + i * 0.3,
+          dissolving: false,
+          age: 0,
+          duration: 1.35,
+          lastParticleAt: 0,
+        });
       }
     }
 
@@ -801,6 +938,119 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         rooms: base.rooms.filter((r) => !dissolvingIds.has(r.id)),
         zones: base.zones.filter((z) => !z.roomId || !dissolvingIds.has(z.roomId)),
       };
+    }
+  };
+
+  const launchNewZoneArrivals = (prevLayout: OfficeLayout, nextLayout: OfficeLayout) => {
+    const scene = sceneRef.current;
+    if (!scene || prevLayout.rooms.length === 0) return;
+
+    const nextZoneIds = new Set(nextLayout.zones.map((z) => z.id));
+    if (arrivingAgentsRef.current.length > 0) {
+      const keptArriving: ArrivingAgent[] = [];
+      for (const ag of arrivingAgentsRef.current) {
+        if (!nextZoneIds.has(ag.zoneId)) {
+          scene.remove(ag.mesh);
+          disposeObjectSafe(ag.mesh);
+          arrivingZoneIdsRef.current.delete(ag.zoneId);
+        } else {
+          keptArriving.push(ag);
+        }
+      }
+      arrivingAgentsRef.current = keptArriving;
+    }
+    for (const zid of Array.from(materializingZonesRef.current.keys())) {
+      if (!nextZoneIds.has(zid)) {
+        materializingZonesRef.current.delete(zid);
+      }
+    }
+
+    const prevZoneIds = new Set(prevLayout.zones.map((z) => z.id));
+    const addedZones = nextLayout.zones.filter(
+      (z) => (z.kind === "main_desk" || z.kind === "cubicle") && !prevZoneIds.has(z.id),
+    );
+    if (addedZones.length === 0) return;
+
+    const roomById = new Map(nextLayout.rooms.map((r) => [r.id, r]));
+    const hallCX = toWorldX(nextLayout.hallwayRect.x + nextLayout.hallwayRect.w / 2);
+    const hallCZ = toWorldZ(nextLayout.hallwayRect.y + nextLayout.hallwayRect.h / 2);
+    const hallLeftX = toWorldX(nextLayout.hallwayRect.x);
+    const parkStartX = hallLeftX - 9.5;
+    const parkThresholdX = hallLeftX - 1.2;
+
+    for (let i = 0; i < addedZones.length; i += 1) {
+      const zone = addedZones[i]!;
+      materializingZonesRef.current.set(zone.id, {
+        age: 0,
+        duration: 0.78,
+        lastSparkAt: 0,
+      });
+
+      const room = zone.roomId ? roomById.get(zone.roomId) ?? null : null;
+      if (
+        !room ||
+        !room.hostEnabled ||
+        arrivingAgentsRef.current.length >= 12 ||
+        arrivingZoneIdsRef.current.has(zone.id)
+      ) {
+        continue;
+      }
+
+      const isMain = zone.kind === "main_desk";
+      const doorOnBottom = room.doorRect.y > room.rect.y + room.rect.h / 2;
+      const facingSouth = !doorOnBottom;
+      const seatDir: 1 | -1 = facingSouth ? -1 : 1;
+      const zoneD = zone.rect.h * WORLD_SCALE;
+      const deskZ = seatDir * (-zoneD / 2 + (isMain ? 1.02 : 0.84));
+      const seatZ = deskZ + seatDir * (isMain ? 1.12 : 0.92);
+      const seatX = toWorldX(zone.rect.x + zone.rect.w / 2);
+      const seatWorldZ = toWorldZ(zone.rect.y + zone.rect.h / 2) + seatZ;
+
+      const doorCenterX = toWorldX(room.doorRect.x + room.doorRect.w / 2);
+      const doorWorldZ = toWorldZ(doorOnBottom ? room.rect.y + room.rect.h : room.rect.y);
+      const roomMinZ = toWorldZ(room.rect.y) + 0.75;
+      const roomMaxZ = toWorldZ(room.rect.y + room.rect.h) - 0.75;
+      const outsideDoorZ = doorOnBottom ? doorWorldZ + 1.25 : doorWorldZ - 1.25;
+      const insideDoorZ = doorOnBottom ? doorWorldZ - 0.9 : doorWorldZ + 0.9;
+      const rawAisleZ = doorOnBottom ? seatWorldZ + 0.85 : seatWorldZ - 0.85;
+      const aisleZ = Math.max(roomMinZ, Math.min(roomMaxZ, rawAisleZ));
+      const laneJitter = ((i % 3) - 1) * 0.5;
+      const startZ = hallCZ + laneJitter;
+
+      const brand = detectAgentBrand(zone.provider, zone.subtitle);
+      const agentMesh = createDepartingAgentMesh(brand, isMain);
+      agentMesh.position.set(parkStartX, 0.04, startZ);
+      agentMesh.rotation.y = Math.PI / 2;
+      scene.add(agentMesh);
+
+      arrivingZoneIdsRef.current.add(zone.id);
+      arrivingAgentsRef.current.push({
+        zoneId: zone.id,
+        mesh: agentMesh,
+        leftArm: agentMesh.getObjectByName("LeftArmPivot") ?? null,
+        rightArm: agentMesh.getObjectByName("RightArmPivot") ?? null,
+        waypoints: [
+          { x: parkThresholdX, z: startZ },
+          { x: Math.min(doorCenterX, hallCX), z: startZ },
+          { x: doorCenterX, z: startZ },
+          { x: doorCenterX, z: outsideDoorZ },
+          { x: doorCenterX, z: insideDoorZ },
+          { x: doorCenterX, z: aisleZ },
+          { x: seatX, z: aisleZ },
+          { x: seatX, z: seatWorldZ },
+        ],
+        doorWaypointIndex: 4,
+        waypointIdx: 0,
+        enteredRoom: false,
+        delay: i * 0.22,
+        baseY: 0.04,
+        yaw: Math.PI / 2,
+        speed: 5.8 + (i % 4) * 0.32,
+        stuckTime: 0,
+        age: 0,
+        bypassSide: i % 2 === 0 ? 1 : -1,
+        accentHex: getTaskStatusColor(zone.status).hex,
+      });
     }
   };
 
@@ -820,7 +1070,28 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         ? frozenLayoutRef.current
         : layout;
     const reservedRects = dissolvingRoomsRef.current.map((d) => d.rect);
-    const built = buildOfficeWorld3D(activeLayout, maxAniso, reservedRects);
+    const unbatchedIds =
+      materializingZonesRef.current.size > 0
+        ? new Set(materializingZonesRef.current.keys())
+        : undefined;
+    const built = buildOfficeWorld3D(activeLayout, maxAniso, reservedRects, unbatchedIds);
+    for (const rig of built.agentRigs) {
+      if (arrivingZoneIdsRef.current.has(rig.zoneId)) {
+        rig.root.visible = false;
+      }
+      const matEntry = materializingZonesRef.current.get(rig.zoneId);
+      if (matEntry) {
+        const p = Math.min(1, matEntry.age / matEntry.duration);
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        const inv = p - 1;
+        const eased = 1 + c3 * inv * inv * inv + c1 * inv * inv;
+        const sxz = 0.85 + 0.15 * eased;
+        const sy = Math.max(0.02, 0.02 + 0.98 * eased);
+        rig.stationGroup.scale.set(sxz, sy, sxz);
+        rig.stationGroup.position.y = -0.14 * (1 - Math.min(1, eased));
+      }
+    }
     const fp = built.exteriorFootprint;
     if (forceExteriorRebuild || !exteriorRef.current || exteriorKeyRef.current !== fp.key) {
       if (exteriorRef.current) {
@@ -999,6 +1270,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       vz: (Math.random() - 0.5) * 0.9,
       grow: -0.5,
       spin: 5,
+      baseScale: 0.75,
       age: 0,
       maxAge: 0.44,
       initialOpacity: 0.9,
@@ -1016,7 +1288,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       depthWrite: false,
     });
     const smoke = new THREE.Mesh(SHARED_SMOKE_GEO, smokeMat);
-    smoke.scale.setScalar(0.75 + Math.random() * 0.45);
+    const smokeScale = 0.75 + Math.random() * 0.45;
+    smoke.scale.setScalar(smokeScale);
     smoke.position.set(
       worldX + (Math.random() - 0.5) * 0.9,
       1.35 + Math.random() * 0.15,
@@ -1031,6 +1304,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       vz: (Math.random() - 0.5) * 0.35,
       grow: 1.8,
       spin: (Math.random() - 0.5) * 1.4,
+      baseScale: smokeScale,
       age: 0,
       maxAge: 1.45,
       initialOpacity: 0.56,
@@ -1068,60 +1342,110 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const spawnSmokeCloud = (worldX: number, worldZ: number, intensity: number) => {
     const scene = sceneRef.current;
     if (!scene) return;
-    const count = Math.round(12 + intensity * 16);
+
+    let yaw = 0;
+    let emitterX = worldX;
+    let emitterZ = worldZ;
+    let seatOffset = 0;
+    let bestDist = 1.6;
+    for (const [id, rig] of playerRigsRef.current) {
+      const d = Math.hypot(rig.root.position.x - worldX, rig.root.position.z - worldZ);
+      if (d < bestDist) {
+        bestDist = d;
+        yaw = rig.currentYaw;
+        emitterX = rig.root.position.x;
+        emitterZ = rig.root.position.z;
+        const isSelf = id === propsRef.current.selfId;
+        const sittingId =
+          isSelf && localPosRef.current
+            ? localPosRef.current.sittingOnId
+            : propsRef.current.avatarStore.get(id)?.sittingOnId ?? null;
+        if (sittingId) {
+          const seatItem = propsRef.current.furniture.find((f) => f.id === sittingId);
+          if (seatItem) {
+            seatOffset = getSeatHeight(seatItem.kind) - 0.76;
+          }
+        }
+      }
+    }
+
+    const fwdX = Math.sin(yaw);
+    const fwdZ = Math.cos(yaw);
+    const rightX = Math.cos(yaw);
+    const rightZ = -Math.sin(yaw);
+    const mouthY = 1.45 + seatOffset;
+
+    const count = Math.round(9 + intensity * 12);
     for (let i = 0; i < count; i += 1) {
+      const opacity = 0.2 + Math.random() * 0.06;
       const mat = new THREE.MeshBasicMaterial({
-        color: i % 3 === 0 ? 0xf1f5f9 : 0xcbd5e1,
+        color: i % 3 === 0 ? 0xf1f5f9 : 0xe2e8f0,
         transparent: true,
-        opacity: 0.4 + Math.random() * 0.2,
+        opacity,
         depthWrite: false,
       });
       const mesh = new THREE.Mesh(SHARED_SMOKE_GEO, mat);
-      mesh.scale.setScalar(0.75 + Math.random() * 0.75);
+      const baseScale = 0.16 + Math.random() * 0.12;
+      mesh.scale.setScalar(baseScale);
+      const fwdDist = 0.24 + Math.random() * 0.14;
+      const sideOffset = (Math.random() - 0.5) * 0.12;
       mesh.position.set(
-        worldX + (Math.random() - 0.5) * 0.3,
-        1.42 + Math.random() * 0.14,
-        worldZ + (Math.random() - 0.5) * 0.3,
+        emitterX + fwdX * fwdDist + rightX * sideOffset,
+        mouthY + (Math.random() - 0.5) * 0.08,
+        emitterZ + fwdZ * fwdDist + rightZ * sideOffset,
       );
       scene.add(mesh);
+      const forwardSpeed = 0.45 + intensity * 0.55 + Math.random() * 0.25;
+      const lateralDrift = (Math.random() - 0.5) * 0.24;
       particlesRef.current.push({
         mesh,
         mat,
-        vx: (Math.random() - 0.5) * (0.85 + intensity * 0.75),
-        vy: 0.8 + Math.random() * (1.1 + intensity * 0.75),
-        vz: (Math.random() - 0.5) * (0.85 + intensity * 0.75),
-        grow: 1.7 + Math.random() * 1.1,
-        spin: (Math.random() - 0.5) * 1.5,
+        vx: fwdX * forwardSpeed + rightX * lateralDrift,
+        vy: 0.48 + Math.random() * (0.42 + intensity * 0.35),
+        vz: fwdZ * forwardSpeed + rightZ * lateralDrift,
+        grow: 1.45 + Math.random() * 0.7,
+        spin: (Math.random() - 0.5) * 1.1,
+        baseScale,
+        windCurl: Math.random() * Math.PI * 2,
         age: 0,
-        maxAge: 1.8 + Math.random() * 0.8,
-        initialOpacity: mat.opacity,
+        maxAge: 1.45 + Math.random() * 0.65,
+        initialOpacity: opacity,
       });
     }
 
     const ringCount = intensity > 0.55 ? 3 : intensity > 0.25 ? 2 : 1;
     for (let r = 0; r < ringCount; r += 1) {
       const mat = new THREE.MeshBasicMaterial({
-        color: 0xf8fafc,
+        color: 0xf1f5f9,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.22,
         depthWrite: false,
       });
       const ring = new THREE.Mesh(SHARED_RING_GEO, mat);
-      ring.scale.setScalar(0.85 + r * 0.25);
-      ring.rotation.x = Math.PI / 2;
-      ring.position.set(worldX, 1.56 + r * 0.18, worldZ);
+      const baseScale = 0.22 + r * 0.08;
+      ring.scale.setScalar(baseScale);
+      ring.rotation.set(-0.35, yaw, 0);
+      const fwdDist = 0.3 + r * 0.08;
+      ring.position.set(
+        emitterX + fwdX * fwdDist,
+        mouthY + 0.04 + r * 0.07,
+        emitterZ + fwdZ * fwdDist,
+      );
       scene.add(ring);
+      const ringSpeed = 0.52 + r * 0.12;
       particlesRef.current.push({
         mesh: ring,
         mat,
-        vx: (Math.random() - 0.5) * 0.2,
-        vy: 1.2 + r * 0.2,
-        vz: (Math.random() - 0.5) * 0.2,
-        grow: 2.5,
-        spin: 0.5,
+        vx: fwdX * ringSpeed,
+        vy: 0.62 + r * 0.14,
+        vz: fwdZ * ringSpeed,
+        grow: 1.5,
+        spin: 0.35,
+        baseScale,
+        windCurl: Math.random() * Math.PI * 2,
         age: 0,
-        maxAge: 2.1 + r * 0.25,
-        initialOpacity: 0.55,
+        maxAge: 1.65 + r * 0.2,
+        initialOpacity: 0.22,
       });
     }
   };
@@ -1193,7 +1517,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         depthWrite: false,
       });
       const mesh = new THREE.Mesh(smokeLike ? SHARED_SMOKE_GEO : SHARED_SPARK_GEO, mat);
-      mesh.scale.setScalar(smokeLike ? 0.42 + Math.random() * 0.25 : 0.72 + Math.random() * 0.45);
+      const baseScale = smokeLike ? 0.42 + Math.random() * 0.25 : 0.72 + Math.random() * 0.45;
+      mesh.scale.setScalar(baseScale);
       mesh.position.set(
         worldX + (Math.random() - 0.5) * 0.55,
         worldY + Math.random() * 0.25,
@@ -1208,9 +1533,60 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         vz: (Math.random() - 0.5) * (smokeLike ? 0.36 : 1.7),
         grow: smokeLike ? 1.55 : -0.42,
         spin: smokeLike ? 0.5 : 5.2,
+        baseScale,
         age: 0,
         maxAge: smokeLike ? 1.15 + Math.random() * 0.35 : 0.6 + Math.random() * 0.35,
         initialOpacity: mat.opacity,
+      });
+    }
+  };
+
+  const spawnWindDissolveBurst = (
+    cx: number,
+    cz: number,
+    halfW: number,
+    halfD: number,
+    minY: number,
+    maxY: number,
+    count: number,
+    palette: readonly number[],
+  ) => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    for (let i = 0; i < count; i += 1) {
+      if (particlesRef.current.length >= 240) break;
+      const colorHex = palette[Math.floor(Math.random() * palette.length)] ?? 0xe2e8f0;
+      const isMist = colorHex === 0xe2e8f0;
+      const opacity = isMist ? 0.32 + Math.random() * 0.16 : 0.72 + Math.random() * 0.22;
+      const mat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(isMist ? SHARED_SMOKE_GEO : SHARED_SPARK_GEO, mat);
+      const baseScale = isMist ? 0.18 + Math.random() * 0.16 : 0.55 + Math.random() * 0.55;
+      mesh.scale.setScalar(baseScale);
+      mesh.position.set(
+        cx + (Math.random() * 2 - 1) * halfW,
+        minY + Math.random() * (maxY - minY),
+        cz + (Math.random() * 2 - 1) * halfD,
+      );
+      scene.add(mesh);
+      particlesRef.current.push({
+        mesh,
+        mat,
+        vx: 1.5 + Math.random() * 1.4,
+        vy: 0.35 + Math.random() * 0.8,
+        vz: -(0.9 + Math.random() * 0.9),
+        grow: 0,
+        shrink: 0.78 + Math.random() * 0.18,
+        windCurl: Math.random() * Math.PI * 2,
+        baseScale,
+        spin: (Math.random() - 0.5) * 6.5,
+        age: 0,
+        maxAge: 0.75 + Math.random() * 0.55,
+        initialOpacity: opacity,
       });
     }
   };
@@ -1469,7 +1845,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       if (offlineChanged) {
         rig.offline = nextOffline;
-        rig.root.visible = !nextOffline;
+        rig.root.visible = !nextOffline && !arrivingZoneIdsRef.current.has(rig.zoneId);
         if (!nextOffline && room && justCameOnline.has(room.id)) {
           spawnTeleportFx(rig.worldX, rig.worldZ, 0x38bdf8);
           if (!playedReturnTeleport) {
@@ -1571,6 +1947,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     if (prevLayoutRef.current) {
       launchSettledRoomDeparture(prevLayoutRef.current, props.layout, maxAniso);
+      launchNewZoneArrivals(prevLayoutRef.current, props.layout);
     }
     rebuildWorldWithReservedBounds(props.layout, maxAniso);
     prevLayoutRef.current = props.layout;
@@ -1652,6 +2029,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.04;
+      ring.userData.isGhostCompass = true;
       const pointerTick = new THREE.Mesh(
         new THREE.ConeGeometry(0.14, 0.34, 8),
         new THREE.MeshBasicMaterial({
@@ -1663,6 +2041,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       );
       pointerTick.rotation.x = Math.PI / 2;
       pointerTick.position.set(0, 0.05, 0.96);
+      pointerTick.userData.isGhostCompass = true;
       compassGroup.add(ring, pointerTick);
       compassGroup.visible = false;
       ghost.add(compassGroup);
@@ -1821,7 +2200,23 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const selfAv = selfId ? propsRef.current.avatarStore.get(selfId) : null;
         if (selfAv?.heldDrink) {
           e.preventDefault();
-          propsRef.current.onSipDrink?.();
+          if (!drinkingLocalRef.current.active) {
+            drinkingLocalRef.current.active = true;
+            propsRef.current.onSipDrink?.();
+            drinkingLocalRef.current.timer = window.setInterval(() => {
+              const sid = propsRef.current.selfId;
+              const av = sid ? propsRef.current.avatarStore.get(sid) : null;
+              if (!av?.heldDrink || !drinkingLocalRef.current.active) {
+                if (drinkingLocalRef.current.timer !== null) {
+                  window.clearInterval(drinkingLocalRef.current.timer);
+                  drinkingLocalRef.current.timer = null;
+                }
+                drinkingLocalRef.current.active = false;
+                return;
+              }
+              propsRef.current.onSipDrink?.();
+            }, 720);
+          }
           return;
         }
       }
@@ -1858,6 +2253,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         );
         return;
       }
+      if (e.code === "KeyF" && drinkingLocalRef.current.active) {
+        e.preventDefault();
+        drinkingLocalRef.current.active = false;
+        if (drinkingLocalRef.current.timer !== null) {
+          window.clearInterval(drinkingLocalRef.current.timer);
+          drinkingLocalRef.current.timer = null;
+        }
+        return;
+      }
       if (e.code === "Space" && smokingLocalRef.current.active) {
         e.preventDefault();
         const heldMs = performance.now() - smokingLocalRef.current.startedAt;
@@ -1868,6 +2272,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     const onBlur = () => {
+      if (drinkingLocalRef.current.timer !== null) {
+        window.clearInterval(drinkingLocalRef.current.timer);
+        drinkingLocalRef.current.timer = null;
+      }
+      drinkingLocalRef.current.active = false;
       keysRef.current.clear();
       if (smokingLocalRef.current.active) {
         smokingLocalRef.current.active = false;
@@ -2153,7 +2562,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (worldX === null || worldZ === null) return;
           const lx = toLayoutX(worldX);
           const ly = toLayoutY(worldZ);
-          if (!isPointWalkable(lx, ly, activeLayout, 14) || !canBuildAt(lx, ly, activeLayout)) {
+          if (
+            !isPointWalkable(lx, ly, activeLayout, 14) ||
+            !canBuildAt(lx, ly, activeLayout) ||
+            isFurnitureInDoorway(
+              lx,
+              ly,
+              propsRef.current.buildTool,
+              ghostRotationRef.current,
+              activeLayout,
+            )
+          ) {
             return;
           }
           propsRef.current.onPlaceFurniture(
@@ -2194,9 +2613,22 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               if (Math.hypot(dx, dz) > 0.08) {
                 ghostRotationRef.current = Math.atan2(dx, dz);
               }
+              const alx = toLayoutX(anchor.x);
+              const aly = toLayoutY(anchor.z);
+              const shiftValid =
+                isPointWalkable(alx, aly, activeLayout, 14) &&
+                canBuildAt(alx, aly, activeLayout) &&
+                !isFurnitureInDoorway(
+                  alx,
+                  aly,
+                  propsRef.current.buildTool,
+                  ghostRotationRef.current,
+                  activeLayout,
+                );
               ghostRef.current.visible = true;
               ghostRef.current.position.set(anchor.x, 0, anchor.z);
               ghostRef.current.rotation.y = ghostRotationRef.current;
+              setGhostTint(ghostRef.current, shiftValid);
               if (ghostCompassRef.current) {
                 ghostCompassRef.current.visible = true;
               }
@@ -2204,17 +2636,24 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             }
             const lx = toLayoutX(hit.x);
             const ly = toLayoutY(hit.z);
-            const valid =
-              isPointWalkable(lx, ly, activeLayout, 14) && canBuildAt(lx, ly, activeLayout);
-            ghostRef.current.visible = valid;
+            const inDoorway = isFurnitureInDoorway(
+              lx,
+              ly,
+              propsRef.current.buildTool,
+              ghostRotationRef.current,
+              activeLayout,
+            );
+            const walkable = isPointWalkable(lx, ly, activeLayout, 14);
+            const allowed = canBuildAt(lx, ly, activeLayout);
+            const valid = walkable && allowed && !inDoorway;
+            ghostRef.current.visible = true;
             if (ghostCompassRef.current) {
               ghostCompassRef.current.visible = false;
             }
-            if (valid) {
-              ghostAnchorRef.current = { x: hit.x, z: hit.z };
-              ghostRef.current.position.set(hit.x, 0, hit.z);
-              ghostRef.current.rotation.y = ghostRotationRef.current;
-            }
+            ghostAnchorRef.current = valid ? { x: hit.x, z: hit.z } : null;
+            ghostRef.current.position.set(hit.x, 0, hit.z);
+            ghostRef.current.rotation.y = ghostRotationRef.current;
+            setGhostTint(ghostRef.current, valid);
           }
         }
         return;
@@ -2307,11 +2746,23 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     let viewW = Math.max(1, container.clientWidth);
     let viewH = Math.max(1, container.clientHeight);
+    let lastAppliedSidebarW = -1;
+    const syncCameraViewport = () => {
+      const sbW = Math.max(0, Math.min(viewW * 0.72, propsRef.current.sidebarWidth ?? 0));
+      lastAppliedSidebarW = sbW;
+      camera.aspect = viewW / viewH;
+      if (sbW > 0) {
+        camera.setViewOffset(viewW, viewH, Math.round(sbW / 2), 0, viewW, viewH);
+      } else {
+        camera.clearViewOffset();
+      }
+      camera.updateProjectionMatrix();
+    };
+    syncCameraViewport();
     const resizeObserver = new ResizeObserver(() => {
       viewW = Math.max(1, container.clientWidth);
       viewH = Math.max(1, container.clientHeight);
-      camera.aspect = viewW / viewH;
-      camera.updateProjectionMatrix();
+      syncCameraViewport();
       renderer.setSize(viewW, viewH);
       atmosphere.resize(viewW, viewH);
     });
@@ -2378,19 +2829,34 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     let lastShadowEl = Number.NaN;
     let lastShadowUpdateAt = 0;
 
+    const rainSlotHash = (slot: number): number => {
+      let x = (slot ^ 0x45d9f3b) >>> 0;
+      x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
+      x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
+      return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+    };
+    const isSlotRainy = (slot: number): boolean =>
+      rainSlotHash(slot) < 0.28 && !(rainSlotHash(slot - 1) < 0.28 && rainSlotHash(slot - 2) < 0.28);
+
     const animate = (now: number) => {
       const dt = Math.min((now - prevTime) / 1000, 0.05);
       prevTime = now;
       const t = now * 0.001;
 
+      const wantedSidebarW = Math.max(0, Math.min(viewW * 0.72, propsRef.current.sidebarWidth ?? 0));
+      if (Math.abs(wantedSidebarW - lastAppliedSidebarW) >= 1) {
+        syncCameraViewport();
+      }
+
+      const epochSec = Date.now() * 0.001;
       const mode = propsRef.current.atmosphereMode ?? "auto";
       const rainMode = propsRef.current.rainMode ?? "auto";
-      const cyclePhase = (t / 480) * Math.PI * 2;
+      const cyclePhase = ((epochSec % 240) / 240) * Math.PI * 2;
       let targetDay = 0.5 + 0.5 * Math.cos(cyclePhase);
       const duskNorm = Math.max(0, 1 - Math.abs(targetDay - 0.48) / 0.26);
       let targetDusk = duskNorm * duskNorm * (3 - 2 * duskNorm);
-      const weatherWave = Math.sin(t / 95 - 0.8) * 0.5 + 0.5;
-      let targetCloud = 0.22 + weatherWave * 0.65;
+      const cloudWave = Math.sin(epochSec / 55) * 0.5 + 0.5;
+      let targetCloud = 0.2 + cloudWave * 0.48;
 
       if (mode === "day") {
         targetDay = 1;
@@ -2406,12 +2872,26 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         targetCloud = 0.15;
       }
 
+      const slotSec = 60;
+      const slotIdx = Math.floor(epochSec / slotSec);
+      const slotElapsed = epochSec - slotIdx * slotSec;
+      const curRain = isSlotRainy(slotIdx);
+      const prevRain = isSlotRainy(slotIdx - 1);
+      const nextRain = isSlotRainy(slotIdx + 1);
+      let autoRain = 0;
+      if (curRain) {
+        const fadeIn = prevRain ? 1 : Math.min(1, slotElapsed / 6);
+        const fadeOut = nextRain ? 1 : Math.min(1, (slotSec - slotElapsed) / 6);
+        const intensity = 0.72 + rainSlotHash(slotIdx + 7919) * 0.28;
+        autoRain = Math.min(fadeIn, fadeOut) * intensity;
+      }
+
       const targetRain =
         rainMode === "on"
           ? 1
           : rainMode === "off"
             ? 0
-            : Math.max(0, (weatherWave - 0.82) / 0.18);
+            : autoRain;
       if (targetRain > 0) {
         targetCloud = Math.max(targetCloud, 0.72 + targetRain * 0.2);
       }
@@ -3066,6 +3546,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.mouth.visible = shouting && !inhaling;
         }
 
+        const attentiveStand = Boolean(listenerTarget && seatItem && !moving);
+        const seatOffset =
+          seatItem && !attentiveStand ? getSeatHeight(seatItem.kind) - 0.76 : 0;
+
         if (shouting && !inhaling) {
           const pulse = Math.abs(Math.sin(t * 18));
           if (rig.mouth) {
@@ -3077,7 +3561,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.lastShoutAt = now;
             spawnShoutWave(
               rig.root.position.x,
-              1.38 + (seatItem ? getSeatHeight(seatItem.kind) - 0.34 : 0),
+              1.38 + seatOffset,
               rig.root.position.z,
               rig.currentYaw,
               rig.color,
@@ -3096,82 +3580,118 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             ? Math.min(1, (now - smokingLocalRef.current.startedAt) / 2000)
             : 0.7;
           if (rig.rightArm) {
-            rig.rightArm.rotation.x = -1.75;
-            rig.rightArm.rotation.z = -0.32;
+            rig.rightArm.scale.y = 0.56;
+            rig.rightArm.rotation.x = -2.14;
+            rig.rightArm.rotation.z = 0.52;
           }
-          rig.bodyPivot.rotation.x = -0.1 - charge * 0.1;
+          rig.bodyPivot.rotation.x = -0.04 - charge * 0.045;
+          rig.headPivot.rotation.x = -0.08 - charge * 0.11;
           rig.emberMat.emissiveIntensity = 3.2 + charge * 6.5 + Math.sin(t * 25) * 1.0;
-          rig.cigLight.intensity = 2.2 + charge * 5.2 + Math.sin(t * 25) * 0.55;
-          if (Math.random() < 0.18 && particlesRef.current.length < 110) {
+          rig.cigLight.intensity = 1.6 + charge * 3.4 + Math.sin(t * 25) * 0.4;
+          if (Math.random() < 0.24 && particlesRef.current.length < 180) {
+            const fwdX = Math.sin(rig.currentYaw);
+            const fwdZ = Math.cos(rig.currentYaw);
+            const rightX = Math.cos(rig.currentYaw);
+            const rightZ = -Math.sin(rig.currentYaw);
+            const baseScale = 0.13 + Math.random() * 0.06;
             const wispMat = new THREE.MeshBasicMaterial({
               color: 0xe2e8f0,
               transparent: true,
-              opacity: 0.28,
+              opacity: 0.16,
               depthWrite: false,
             });
             const wisp = new THREE.Mesh(SHARED_SMOKE_GEO, wispMat);
-            wisp.scale.setScalar(0.32);
+            wisp.scale.setScalar(baseScale);
             wisp.position.set(
-              rig.root.position.x + (Math.random() - 0.5) * 0.1,
-              1.45 + (seatItem ? getSeatHeight(seatItem.kind) - 0.35 : 0),
-              rig.root.position.z + (Math.random() - 0.5) * 0.1,
+              rig.root.position.x + fwdX * 0.2 + rightX * 0.05 + (Math.random() - 0.5) * 0.02,
+              1.44 + seatOffset + (Math.random() - 0.5) * 0.02,
+              rig.root.position.z + fwdZ * 0.2 + rightZ * 0.05 + (Math.random() - 0.5) * 0.02,
             );
             scene.add(wisp);
             particlesRef.current.push({
               mesh: wisp,
               mat: wispMat,
-              vx: (Math.random() - 0.5) * 0.18,
-              vy: 0.72,
-              vz: (Math.random() - 0.5) * 0.18,
-              grow: 1.4,
-              spin: 0,
+              vx: fwdX * 0.08 + (Math.random() - 0.5) * 0.08,
+              vy: 0.42 + Math.random() * 0.2,
+              vz: fwdZ * 0.08 + (Math.random() - 0.5) * 0.08,
+              grow: 1.25,
+              spin: (Math.random() - 0.5) * 0.8,
+              baseScale,
+              windCurl: Math.random() * Math.PI * 2,
               age: 0,
-              maxAge: 0.82,
-              initialOpacity: 0.28,
+              maxAge: 0.85 + Math.random() * 0.25,
+              initialOpacity: 0.16,
             });
           }
         } else {
           rig.cigLight.intensity = 0;
-          if (rig.rightArm) rig.rightArm.rotation.z = 0;
+          if (rig.rightArm) {
+            rig.rightArm.scale.y = 1;
+            rig.rightArm.rotation.z = 0;
+          }
           rig.bodyPivot.rotation.x = moving ? 0.08 : 0;
         }
 
-        const attentiveStand = Boolean(listenerTarget && seatItem && !moving);
         if (seatItem && !attentiveStand) {
-          const seatY = getSeatHeight(seatItem.kind);
-          rig.bodyPivot.position.y = seatY - 0.34;
-          if (rig.leftLeg) rig.leftLeg.rotation.x = -1.42;
-          if (rig.rightLeg) rig.rightLeg.rotation.x = -1.42;
+          rig.bodyPivot.position.y = seatOffset;
+          if (rig.leftLeg) {
+            rig.leftLeg.rotation.x = -0.36;
+            rig.leftLeg.scale.y = 0.56;
+          }
+          if (rig.rightLeg) {
+            rig.rightLeg.rotation.x = -0.36;
+            rig.rightLeg.scale.y = 0.56;
+          }
           if (shouting && !inhaling) {
             if (rig.leftArm) rig.leftArm.rotation.x = -1.45 + Math.sin(t * 16) * 0.45;
             if (rig.rightArm) rig.rightArm.rotation.x = -1.45 - Math.sin(t * 16) * 0.45;
           } else {
-            if (rig.leftArm) rig.leftArm.rotation.x = -0.35;
-            if (rig.rightArm && !inhaling) rig.rightArm.rotation.x = -0.35;
+            if (rig.leftArm) rig.leftArm.rotation.x = -0.32;
+            if (rig.rightArm && !inhaling) rig.rightArm.rotation.x = -0.32;
           }
         } else if (moving) {
           const stride = Math.sin(t * 14) * 0.62;
-          if (rig.leftLeg) rig.leftLeg.rotation.x = stride;
-          if (rig.rightLeg) rig.rightLeg.rotation.x = -stride;
+          if (rig.leftLeg) {
+            rig.leftLeg.rotation.x = stride;
+            rig.leftLeg.scale.y = 1;
+          }
+          if (rig.rightLeg) {
+            rig.rightLeg.rotation.x = -stride;
+            rig.rightLeg.scale.y = 1;
+          }
           if (rig.leftArm) rig.leftArm.rotation.x = -stride * 0.72;
           if (rig.rightArm && !inhaling) rig.rightArm.rotation.x = stride * 0.72;
           rig.bodyPivot.position.y = Math.abs(Math.sin(t * 14)) * 0.065;
         } else if (shouting && !inhaling) {
-          if (rig.leftLeg) rig.leftLeg.rotation.x *= 0.82;
-          if (rig.rightLeg) rig.rightLeg.rotation.x *= 0.82;
+          if (rig.leftLeg) {
+            rig.leftLeg.rotation.x *= 0.82;
+            rig.leftLeg.scale.y = 1;
+          }
+          if (rig.rightLeg) {
+            rig.rightLeg.rotation.x *= 0.82;
+            rig.rightLeg.scale.y = 1;
+          }
           if (rig.leftArm) rig.leftArm.rotation.x = -1.5 + Math.sin(t * 17) * 0.48;
           if (rig.rightArm) rig.rightArm.rotation.x = -1.5 - Math.sin(t * 17) * 0.48;
           rig.bodyPivot.position.y = Math.abs(Math.sin(t * 12)) * 0.05;
         } else {
-          if (rig.leftLeg) rig.leftLeg.rotation.x *= 0.82;
-          if (rig.rightLeg) rig.rightLeg.rotation.x *= 0.82;
+          if (rig.leftLeg) {
+            rig.leftLeg.rotation.x *= 0.82;
+            rig.leftLeg.scale.y = 1;
+          }
+          if (rig.rightLeg) {
+            rig.rightLeg.rotation.x *= 0.82;
+            rig.rightLeg.scale.y = 1;
+          }
           if (rig.leftArm) rig.leftArm.rotation.x *= 0.82;
           if (rig.rightArm && !inhaling) rig.rightArm.rotation.x *= 0.82;
           rig.bodyPivot.position.y = (attentiveStand ? 0.14 : 0) + Math.sin(t * 2.2) * 0.016;
         }
 
         const heldDrink = avatar.heldDrink ?? null;
-        const isDrinking = Boolean(avatar.drinking && heldDrink);
+        const isDrinking = Boolean(
+          heldDrink && (avatar.drinking || (isSelf && drinkingLocalRef.current.active)),
+        );
         if (heldDrink) {
           rig.drinkGroup.visible = true;
           rig.drinkBodyMat.color.set(heldDrink.color);
@@ -3183,28 +3703,63 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         if (isDrinking && !rig.wasDrinking && heldDrink) {
           soundEngine.playDrinkSip(heldDrink.kind);
-          spawnInteractionBurst(
-            rig.root.position.x,
-            1.42,
-            rig.root.position.z,
-            heldDrink.kind === "soda" ? 7 : 5,
-            heldDrink.kind === "soda" ? [0xe0f2fe, 0xfef08a, 0x38bdf8] : [0xf8fafc, 0xd6d3d1],
-            heldDrink.kind === "coffee",
-          );
+          const fwdX = Math.sin(rig.currentYaw);
+          const fwdZ = Math.cos(rig.currentYaw);
+          const sipX = rig.root.position.x + fwdX * 0.16;
+          const sipZ = rig.root.position.z + fwdZ * 0.16;
+          const isCoffee = heldDrink.kind === "coffee";
+          const sipColors = isCoffee
+            ? [0xf8fafc, 0xd6d3d1]
+            : [0xe0f2fe, 0xfef08a, 0x38bdf8];
+          const sipCount = isCoffee ? 4 : 6;
+          for (let si = 0; si < sipCount; si += 1) {
+            if (particlesRef.current.length >= 220) break;
+            const opacity = isCoffee ? 0.22 : 0.62;
+            const mat = new THREE.MeshBasicMaterial({
+              color: sipColors[si % sipColors.length]!,
+              transparent: true,
+              opacity,
+              depthWrite: false,
+            });
+            const mesh = new THREE.Mesh(isCoffee ? SHARED_SMOKE_GEO : SHARED_SPARK_GEO, mat);
+            const baseScale = isCoffee ? 0.08 + Math.random() * 0.04 : 0.07 + Math.random() * 0.03;
+            mesh.scale.setScalar(baseScale);
+            mesh.position.set(
+              sipX + (Math.random() - 0.5) * 0.07,
+              1.44 + seatOffset + (Math.random() - 0.5) * 0.04,
+              sipZ + (Math.random() - 0.5) * 0.07,
+            );
+            scene.add(mesh);
+            particlesRef.current.push({
+              mesh,
+              mat,
+              vx: fwdX * 0.1 + (Math.random() - 0.5) * 0.22,
+              vy: isCoffee ? 0.36 + Math.random() * 0.18 : 0.42 + Math.random() * 0.3,
+              vz: fwdZ * 0.1 + (Math.random() - 0.5) * 0.22,
+              grow: isCoffee ? 1.05 : -0.35,
+              spin: isCoffee ? 0.4 : 4.2,
+              baseScale,
+              windCurl: isCoffee ? Math.random() * Math.PI * 2 : undefined,
+              age: 0,
+              maxAge: isCoffee ? 0.8 + Math.random() * 0.24 : 0.4 + Math.random() * 0.16,
+              initialOpacity: opacity,
+            });
+          }
         }
         rig.wasDrinking = isDrinking;
         if (isDrinking && rig.leftArm) {
-          rig.leftArm.rotation.x = -1.78;
-          rig.leftArm.rotation.z = 0.36;
-          rig.drinkGroup.rotation.x = 1.32;
-          rig.drinkGroup.rotation.z = -0.25;
-          rig.headPivot.rotation.x = -0.2;
+          rig.leftArm.scale.y = 0.56;
+          rig.leftArm.rotation.x = -2.18;
+          rig.leftArm.rotation.z = -0.52;
+          rig.drinkGroup.rotation.set(1.65, 0, 0.35);
+          rig.headPivot.rotation.x = -0.16;
         } else if (heldDrink && rig.leftArm && !shouting) {
-          rig.leftArm.rotation.x = -0.68;
-          rig.leftArm.rotation.z = 0.08;
-          rig.drinkGroup.rotation.x = 0.68;
-          rig.drinkGroup.rotation.z = -0.08;
+          rig.leftArm.scale.y = 1;
+          rig.leftArm.rotation.x = -0.24;
+          rig.leftArm.rotation.z = 0.05;
+          rig.drinkGroup.rotation.set(0.24, 0, -0.05);
         } else if (rig.leftArm) {
+          rig.leftArm.scale.y = 1;
           rig.leftArm.rotation.z = 0;
           rig.drinkGroup.rotation.set(0, 0, 0);
         }
@@ -3218,7 +3773,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
         const labelEl = playerLabelElsRef.current.get(avatar.id);
         if (labelEl) {
-          const labelY = 2.02 + (seatItem && !attentiveStand ? getSeatHeight(seatItem.kind) - 0.34 : 0);
+          const labelY = 2.02 + seatOffset;
           projectLabel(labelEl, rig.root.position.x, labelY, rig.root.position.z);
         }
       }
@@ -3412,12 +3967,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           continue;
         }
         const progress = p.age / p.maxAge;
-        p.mesh.position.x += p.vx * dt;
-        p.mesh.position.y += p.vy * dt;
-        p.mesh.position.z += p.vz * dt;
+        const swirl = p.windCurl !== undefined ? Math.sin(p.age * 5.2 + p.windCurl) * 0.45 : 0;
+        p.mesh.position.x += (p.vx + swirl * 0.5) * dt;
+        p.mesh.position.y += (p.vy + swirl * 0.35) * dt;
+        p.mesh.position.z += (p.vz + swirl) * dt;
         p.mesh.rotation.y += p.spin * dt;
-        const scale = Math.max(0.05, 1 + p.grow * progress);
-        p.mesh.scale.setScalar(scale);
+        if (p.windCurl !== undefined) {
+          p.mesh.rotation.x += p.spin * 0.6 * dt;
+        }
+        const baseScale = p.baseScale ?? 1;
+        const scaleFactor =
+          p.shrink !== undefined
+            ? Math.max(0.05, 1 - p.shrink * progress)
+            : Math.max(0.05, 1 + p.grow * progress);
+        p.mesh.scale.setScalar(Math.max(0.02, baseScale * scaleFactor));
         p.mat.opacity = p.initialOpacity * (1 - progress * progress);
         aliveParticles.push(p);
       }
@@ -3563,34 +4126,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             item.mat.opacity = item.baseOpacity * fade;
           }
           entry.snapshot.root.position.y = -p * 0.22;
-          if (now - entry.lastSparkAt > 90 && particlesRef.current.length < 110) {
+          if (now - entry.lastSparkAt > 65) {
             entry.lastSparkAt = now;
-            const sparkMat = new THREE.MeshBasicMaterial({
-              color: Math.random() < 0.5 ? 0x38bdf8 : 0xfef08a,
-              transparent: true,
-              opacity: 0.72,
-              depthWrite: false,
-            });
-            const spark = new THREE.Mesh(SHARED_SPARK_GEO, sparkMat);
-            spark.scale.setScalar(0.8);
-            spark.position.set(
-              entry.cx + (Math.random() - 0.5) * entry.halfW * 1.9,
-              0.3 + Math.random() * 1.6,
-              entry.cz + (Math.random() - 0.5) * entry.halfD * 1.9,
+            spawnWindDissolveBurst(
+              entry.cx,
+              entry.cz,
+              entry.halfW * 0.95,
+              entry.halfD * 0.95,
+              0.2,
+              1.85,
+              5 + Math.floor(Math.random() * 3),
+              [0x38bdf8, 0xfef08a, 0xc4956a, 0x64748b, 0xe2e8f0],
             );
-            scene.add(spark);
-            particlesRef.current.push({
-              mesh: spark,
-              mat: sparkMat,
-              vx: (Math.random() - 0.5) * 0.4,
-              vy: 1.1 + Math.random() * 0.8,
-              vz: (Math.random() - 0.5) * 0.4,
-              grow: -0.35,
-              spin: 3,
-              age: 0,
-              maxAge: 0.7,
-              initialOpacity: 0.72,
-            });
           }
           if (entry.dissolveAge >= entry.dissolveDuration) {
             scene.remove(entry.snapshot.root);
@@ -3613,6 +4160,246 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
         rebuildWorldWithReservedBounds(propsRef.current.layout, maxAniso);
       }
+
+      const aliveCubicles: DissolvingCubicleEntry[] = [];
+      for (const entry of dissolvingCubiclesRef.current) {
+        if (!entry.dissolving) {
+          entry.delay -= dt;
+          if (entry.delay <= 0) {
+            entry.dissolving = true;
+            entry.snapshot.beginDissolve();
+          } else {
+            aliveCubicles.push(entry);
+            continue;
+          }
+        }
+        entry.age += dt;
+        const p = Math.min(1, entry.age / entry.duration);
+        const fade = Math.max(0, 1 - p * p);
+        for (const item of entry.snapshot.materials) {
+          item.mat.opacity = item.baseOpacity * fade;
+        }
+        entry.snapshot.root.position.y = p * 0.05;
+        if (now - entry.lastParticleAt >= 55 && p < 0.95) {
+          entry.lastParticleAt = now;
+          spawnWindDissolveBurst(
+            entry.snapshot.worldX,
+            entry.snapshot.worldZ,
+            entry.snapshot.halfW,
+            entry.snapshot.halfD,
+            0.1,
+            1.2,
+            4 + Math.floor(Math.random() * 3),
+            [0xc4956a, 0x64748b, 0xe2e8f0, entry.snapshot.accentHex],
+          );
+        }
+        if (p >= 1) {
+          scene.remove(entry.snapshot.root);
+          entry.snapshot.dispose();
+          continue;
+        }
+        aliveCubicles.push(entry);
+      }
+      dissolvingCubiclesRef.current = aliveCubicles;
+
+      if (world && materializingZonesRef.current.size > 0) {
+        for (const [zoneId, entry] of materializingZonesRef.current) {
+          const rig = world.agentRigs.find((r) => r.zoneId === zoneId);
+          if (!rig) {
+            materializingZonesRef.current.delete(zoneId);
+            continue;
+          }
+          entry.age += dt;
+          const p = Math.min(1, entry.age / entry.duration);
+          const c1 = 1.70158;
+          const c3 = c1 + 1;
+          const inv = p - 1;
+          const eased = 1 + c3 * inv * inv * inv + c1 * inv * inv;
+          const sxz = 0.85 + 0.15 * eased;
+          const sy = Math.max(0.02, 0.02 + 0.98 * eased);
+          rig.stationGroup.scale.set(sxz, sy, sxz);
+          rig.stationGroup.position.y = -0.14 * (1 - Math.min(1, eased));
+          if (now - entry.lastSparkAt >= 65 && p < 0.9 && particlesRef.current.length < 220) {
+            entry.lastSparkAt = now;
+            for (let si = 0; si < 3; si += 1) {
+              const angle = Math.random() * Math.PI * 2;
+              const rad = Math.max(rig.halfW, rig.halfD) * (0.85 + Math.random() * 0.45);
+              const startX = rig.stationGroup.position.x + Math.cos(angle) * rad;
+              const startZ = rig.stationGroup.position.z + Math.sin(angle) * rad;
+              const startY = 0.12 + Math.random() * 1.15;
+              const toCenterX = rig.stationGroup.position.x - startX;
+              const toCenterZ = rig.stationGroup.position.z - startZ;
+              const colorHex = si % 2 === 0 ? rig.accentHex : 0xe2e8f0;
+              const opacity = si % 2 === 0 ? 0.82 : 0.54;
+              const mat = new THREE.MeshBasicMaterial({
+                color: colorHex,
+                transparent: true,
+                opacity,
+                depthWrite: false,
+              });
+              const spark = new THREE.Mesh(SHARED_SPARK_GEO, mat);
+              const baseScale = 0.48 + Math.random() * 0.35;
+              spark.scale.setScalar(baseScale);
+              spark.position.set(startX, startY, startZ);
+              scene.add(spark);
+              particlesRef.current.push({
+                mesh: spark,
+                mat,
+                vx: toCenterX * 1.85,
+                vy: 0.45 + Math.random() * 0.4,
+                vz: toCenterZ * 1.85,
+                grow: 0,
+                shrink: 0.72,
+                baseScale,
+                spin: 5.5,
+                age: 0,
+                maxAge: 0.46 + Math.random() * 0.16,
+                initialOpacity: opacity,
+              });
+            }
+          }
+          if (p >= 1) {
+            rig.stationGroup.scale.set(1, 1, 1);
+            rig.stationGroup.position.y = 0;
+            materializingZonesRef.current.delete(zoneId);
+          }
+        }
+      }
+
+      const aliveArriving: ArrivingAgent[] = [];
+      for (const ag of arrivingAgentsRef.current) {
+        if (ag.delay > 0) {
+          ag.delay -= dt;
+          ag.mesh.position.y = ag.baseY + 0.08;
+          aliveArriving.push(ag);
+          continue;
+        }
+        ag.age += dt;
+        const wp = ag.waypoints[ag.waypointIdx];
+        if (!wp || ag.age >= 14) {
+          scene.remove(ag.mesh);
+          disposeObjectSafe(ag.mesh);
+          arrivingZoneIdsRef.current.delete(ag.zoneId);
+          const rig = world?.agentRigs.find((r) => r.zoneId === ag.zoneId) ?? null;
+          if (rig) {
+            rig.root.visible = !rig.offline;
+            for (let si = 0; si < 6; si += 1) {
+              if (particlesRef.current.length >= 220) break;
+              const colorHex = si % 2 === 0 ? ag.accentHex : 0xe2e8f0;
+              const opacity = 0.75;
+              const mat = new THREE.MeshBasicMaterial({
+                color: colorHex,
+                transparent: true,
+                opacity,
+                depthWrite: false,
+              });
+              const spark = new THREE.Mesh(SHARED_SPARK_GEO, mat);
+              const baseScale = 0.36 + Math.random() * 0.22;
+              spark.scale.setScalar(baseScale);
+              const angle = (si / 6) * Math.PI * 2 + Math.random() * 0.4;
+              spark.position.set(
+                rig.worldX + Math.cos(angle) * 0.32,
+                0.65 + Math.random() * 0.65,
+                rig.worldZ + Math.sin(angle) * 0.32,
+              );
+              scene.add(spark);
+              particlesRef.current.push({
+                mesh: spark,
+                mat,
+                vx: Math.cos(angle) * 0.35,
+                vy: 0.75 + Math.random() * 0.4,
+                vz: Math.sin(angle) * 0.35,
+                grow: 0,
+                shrink: 0.82,
+                baseScale,
+                spin: 4.5,
+                age: 0,
+                maxAge: 0.48 + Math.random() * 0.16,
+                initialOpacity: opacity,
+              });
+            }
+          }
+          continue;
+        }
+        const prevX = ag.mesh.position.x;
+        const prevZ = ag.mesh.position.z;
+        const dx = wp.x - prevX;
+        const dz = wp.z - prevZ;
+        const dist = Math.hypot(dx, dz);
+        const step = ag.speed * dt;
+        if (dist <= Math.max(0.22, step)) {
+          ag.mesh.position.x = wp.x;
+          ag.mesh.position.z = wp.z;
+          if (ag.waypointIdx >= ag.doorWaypointIndex) {
+            ag.enteredRoom = true;
+          }
+          ag.waypointIdx += 1;
+          ag.stuckTime = Math.max(0, ag.stuckTime - dt * 2);
+        } else {
+          const dirX = dx / dist;
+          const dirZ = dz / dist;
+          let nextWX = prevX + dirX * step;
+          let nextWZ = prevZ + dirZ * step;
+          const isHallwayNav = !ag.enteredRoom && ag.waypointIdx >= 1;
+          const bypassing = ag.stuckTime > 0.75;
+          if (isHallwayNav && !bypassing) {
+            const resolved = resolveCircleCollisions(
+              toLayoutX(nextWX),
+              toLayoutY(nextWZ),
+              11,
+              collidersRef.current,
+            );
+            nextWX = toWorldX(resolved.x);
+            nextWZ = toWorldZ(resolved.y);
+          }
+          const movedDist = Math.hypot(nextWX - prevX, nextWZ - prevZ);
+          if (isHallwayNav && movedDist < step * 0.35) {
+            ag.stuckTime += dt;
+            if (ag.stuckTime > 0.75) {
+              nextWX = prevX + dirX * step;
+              nextWZ = prevZ + dirZ * step;
+            } else {
+              const perpX = (-dz / dist) * ag.bypassSide;
+              const perpZ = (dx / dist) * ag.bypassSide;
+              const steerX = prevX + (dirX * 0.42 + perpX * 0.91) * step;
+              const steerZ = prevZ + (dirZ * 0.42 + perpZ * 0.91) * step;
+              const resolvedSteer = resolveCircleCollisions(
+                toLayoutX(steerX),
+                toLayoutY(steerZ),
+                11,
+                collidersRef.current,
+              );
+              nextWX = toWorldX(resolvedSteer.x);
+              nextWZ = toWorldZ(resolvedSteer.y);
+            }
+          } else if (movedDist >= step * 0.5) {
+            if (bypassing && isHallwayNav) {
+              const lx = toLayoutX(nextWX);
+              const ly = toLayoutY(nextWZ);
+              const check = resolveCircleCollisions(lx, ly, 11, collidersRef.current);
+              if (Math.hypot(check.x - lx, check.y - ly) < 0.5) {
+                ag.stuckTime = Math.max(0, ag.stuckTime - dt * 2);
+              }
+            } else {
+              ag.stuckTime = Math.max(0, ag.stuckTime - dt * 2);
+            }
+          }
+          const moveDX = nextWX - prevX;
+          const moveDZ = nextWZ - prevZ;
+          if (Math.hypot(moveDX, moveDZ) > 0.0005) {
+            const targetYaw = Math.atan2(moveDX, moveDZ);
+            ag.yaw = lerpAngle(ag.yaw, targetYaw, Math.min(1, dt * 12));
+            ag.mesh.rotation.y = ag.yaw;
+          }
+          ag.mesh.position.x = nextWX;
+          ag.mesh.position.z = nextWZ;
+        }
+        ag.mesh.position.y = ag.baseY + 0.18 + Math.abs(Math.sin(t * 16 + ag.speed)) * 0.14;
+        if (ag.leftArm) ag.leftArm.rotation.x = Math.sin(t * 16) * 0.85;
+        if (ag.rightArm) ag.rightArm.rotation.x = -Math.sin(t * 16) * 0.85;
+        aliveArriving.push(ag);
+      }
+      arrivingAgentsRef.current = aliveArriving;
 
       atmosphere.render();
       frameId = requestAnimationFrame(animate);
@@ -3678,6 +4465,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         entry.snapshot.dispose();
       }
       dissolvingRoomsRef.current = [];
+      for (const entry of dissolvingCubiclesRef.current) {
+        scene.remove(entry.snapshot.root);
+        entry.snapshot.dispose();
+      }
+      dissolvingCubiclesRef.current = [];
+      for (const ag of arrivingAgentsRef.current) {
+        scene.remove(ag.mesh);
+        disposeObjectSafe(ag.mesh);
+      }
+      arrivingAgentsRef.current = [];
+      arrivingZoneIdsRef.current.clear();
+      materializingZonesRef.current.clear();
       frozenLayoutRef.current = null;
       sunRef.current = null;
       rimRef.current = null;

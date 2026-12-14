@@ -1,17 +1,21 @@
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   Armchair,
   Check,
   ChevronRight,
-  CloudRain,
   Home,
   Layers,
-  Moon,
   Plug,
   Search,
   Sparkles,
-  Sun,
-  Sunset,
   Trash2,
   Volume2,
   VolumeX,
@@ -26,8 +30,14 @@ import {
   type RoomIdentity,
   type T3ActivityItem,
   type T3HostSummary,
+  type T3InteractionMode,
   type T3Message,
+  type T3ModelOptionValue,
+  type T3ModelSelection,
+  type T3ProviderDescriptor,
+  type T3RuntimeMode,
   type T3SendMode,
+  type T3ThreadConfig,
   type T3ThreadStatus,
   type T3ThreadSummary,
   type UploadAttachmentInput,
@@ -36,15 +46,17 @@ import { AgentPanel } from "./components/AgentPanel.tsx";
 import { ComposerBar } from "./components/ComposerBar.tsx";
 import { HostModal } from "./components/HostModal.tsx";
 import {
+  ModelSelectorBar,
+  getDefaultModelSelection,
+} from "./components/ModelSelectorBar.tsx";
+import {
   MiniGameQTE,
   isMiniGameFurniture,
   type ActiveMiniGame,
 } from "./components/MiniGameQTE.tsx";
 import {
   OfficeScene3D,
-  type AtmosphereMode,
   type FurnitureInteractionEvent,
-  type RainMode,
   type SmokePuffEvent,
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
@@ -62,15 +74,6 @@ import { RoomClient } from "./lib/roomClient.ts";
 import { OfficeSoundEngine } from "./lib/soundEngine.ts";
 
 type BuildCategoryFilter = "all" | FurnitureCategory;
-
-const ATMOSPHERE_CYCLE: readonly AtmosphereMode[] = ["auto", "day", "dusk", "night"];
-
-const ATMOSPHERE_META: Record<AtmosphereMode, { readonly label: string; readonly title: string }> = {
-  auto: { label: "Auto", title: "Time of Day: Auto (click to cycle)" },
-  day: { label: "Day", title: "Time of Day: Day (click to cycle)" },
-  dusk: { label: "Dusk", title: "Time of Day: Dusk (click to cycle)" },
-  night: { label: "Night", title: "Time of Day: Night (click to cycle)" },
-};
 
 const BUILD_CATEGORIES: readonly { readonly id: BuildCategoryFilter; readonly label: string }[] = [
   { id: "all", label: "All" },
@@ -109,21 +112,74 @@ const identityProvider = new BrowserIdentityProvider();
 const STORAGE_PROJECT_KEY = "t3-office:default-project";
 const STORAGE_DRAWER_WIDTH_KEY = "t3-office:drawer-width";
 const STORAGE_DRAFT_PREFIX = "t3-office:draft:";
+const STORAGE_MODEL_SELECTION_KEY = "t3-office:default-model-selection";
+const STORAGE_RUNTIME_MODE_KEY = "t3-office:default-runtime-mode";
+const STORAGE_INTERACTION_MODE_KEY = "t3-office:default-interaction-mode";
 const EMPTY_MESSAGES: readonly T3Message[] = [];
 const EMPTY_ACTIVITY: readonly T3ActivityItem[] = [];
 const EMPTY_ATTACHMENTS: readonly UploadAttachmentInput[] = [];
+const VALID_RUNTIME_MODES = new Set<T3RuntimeMode>([
+  "approval-required",
+  "auto-accept-edits",
+  "auto",
+  "full-access",
+]);
 
-function renderAtmosphereIcon(mode: AtmosphereMode) {
-  switch (mode) {
-    case "day":
-      return <Sun size={14} />;
-    case "dusk":
-      return <Sunset size={14} />;
-    case "night":
-      return <Moon size={14} />;
-    default:
-      return <Sparkles size={14} />;
+function loadInitialRuntimeMode(): T3RuntimeMode {
+  const raw = localStorage.getItem(STORAGE_RUNTIME_MODE_KEY);
+  if (raw && VALID_RUNTIME_MODES.has(raw as T3RuntimeMode)) {
+    return raw as T3RuntimeMode;
   }
+  return "full-access";
+}
+
+function loadInitialInteractionMode(): T3InteractionMode {
+  const raw = localStorage.getItem(STORAGE_INTERACTION_MODE_KEY);
+  return raw === "plan" ? "plan" : "default";
+}
+
+function loadInitialModelSelection(): T3ModelSelection | null {
+  const raw = localStorage.getItem(STORAGE_MODEL_SELECTION_KEY);
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return null;
+    const obj = parsed as Record<string, unknown>;
+    if (typeof obj.model !== "string" || obj.model.trim().length === 0) return null;
+    const provider = typeof obj.provider === "string" ? obj.provider : undefined;
+    const instanceId = typeof obj.instanceId === "string" ? obj.instanceId : undefined;
+    let options: Record<string, T3ModelOptionValue> | undefined;
+    if (typeof obj.options === "object" && obj.options !== null && !Array.isArray(obj.options)) {
+      const cleaned: Record<string, T3ModelOptionValue> = {};
+      for (const [k, v] of Object.entries(obj.options as Record<string, unknown>)) {
+        if (typeof v === "string" || typeof v === "boolean") {
+          cleaned[k] = v;
+        }
+      }
+      if (Object.keys(cleaned).length > 0) {
+        options = cleaned;
+      }
+    }
+    return { provider, instanceId, model: obj.model, options };
+  } catch {
+    return null;
+  }
+}
+
+function selectionMatchesProviders(
+  selection: T3ModelSelection,
+  providers: readonly T3ProviderDescriptor[],
+): boolean {
+  for (const p of providers) {
+    if (selection.instanceId && p.providerInstanceId !== selection.instanceId) continue;
+    if (selection.provider && p.driverKind.toLowerCase() !== selection.provider.toLowerCase()) {
+      continue;
+    }
+    if (p.models.some((m) => m.id === selection.model)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function deriveRoomTitle(text: string): string {
@@ -197,10 +253,11 @@ export function App() {
   const [threadStatusByKey, setThreadStatusByKey] = useState<
     Record<string, T3ThreadStatus | null>
   >({});
+  const [threadConfigByKey, setThreadConfigByKey] = useState<
+    Record<string, T3ThreadConfig | null>
+  >({});
   const [loadingThreadKey, setLoadingThreadKey] = useState<string | null>(null);
 
-  const [atmosphereMode, setAtmosphereMode] = useState<AtmosphereMode>("auto");
-  const [rainMode, setRainMode] = useState<RainMode>("auto");
   const [draft, setDraft] = useState("");
   const [attachmentsByKey, setAttachmentsByKey] = useState<
     Record<string, UploadAttachmentInput[]>
@@ -233,13 +290,24 @@ export function App() {
     () => localStorage.getItem(STORAGE_PROJECT_KEY) ?? "",
   );
   const [quickWorktree, setQuickWorktree] = useState(false);
+  const [quickModelSelection, setQuickModelSelection] = useState<T3ModelSelection | null>(
+    loadInitialModelSelection,
+  );
+  const [quickRuntimeMode, setQuickRuntimeMode] = useState<T3RuntimeMode>(loadInitialRuntimeMode);
+  const [quickInteractionMode, setQuickInteractionMode] = useState<T3InteractionMode>(
+    loadInitialInteractionMode,
+  );
   const [errorToast, setErrorToast] = useState<string | null>(null);
   const [activeMiniGame, setActiveMiniGame] = useState<ActiveMiniGame | null>(null);
   const [selfDrinkLabel, setSelfDrinkLabel] = useState<{
+    readonly kind: "soda" | "coffee";
     readonly name: string;
     readonly color: string;
     readonly sipsLeft: number;
+    readonly maxSips: number;
   } | null>(null);
+  const [holdingDrinkBtn, setHoldingDrinkBtn] = useState(false);
+  const drinkHoldTimerRef = useRef<number | null>(null);
 
   const clientRef = useRef<RoomClient | null>(null);
   const micRef = useRef<MicCaptureSession | null>(null);
@@ -261,6 +329,8 @@ export function App() {
   const statusKeyRef = useRef("");
   const messagesDigestRef = useRef(new Map<string, string>());
   const activityDigestRef = useRef(new Map<string, string>());
+  const threadConfigDigestRef = useRef(new Map<string, string>());
+  const pendingThreadConfigRef = useRef(new Map<string, { digest: string; at: number }>());
   const avatarColorsDigestRef = useRef("");
   const lastSentDraftRef = useRef<{ text: string; sentAt: number } | null>(null);
 
@@ -371,8 +441,19 @@ export function App() {
       const d = self?.heldDrink ?? null;
       setSelfDrinkLabel((prev) => {
         if (!d && !prev) return prev;
-        if (d && prev && d.name === prev.name && d.sipsLeft === prev.sipsLeft) return prev;
-        return d ? { name: d.name, color: d.color, sipsLeft: d.sipsLeft } : null;
+        if (d && prev && d.name === prev.name && d.kind === prev.kind && d.sipsLeft === prev.sipsLeft) {
+          return prev;
+        }
+        if (!d) {
+          if (drinkHoldTimerRef.current !== null) {
+            window.clearInterval(drinkHoldTimerRef.current);
+            drinkHoldTimerRef.current = null;
+          }
+          setHoldingDrinkBtn(false);
+          return null;
+        }
+        const maxSips = prev && prev.name === d.name ? Math.max(prev.maxSips, d.sipsLeft) : Math.max(4, d.sipsLeft);
+        return { kind: d.kind, name: d.name, color: d.color, sipsLeft: d.sipsLeft, maxSips };
       });
       const colorEntries: [string, string][] = [];
       for (const av of avatarStore.values()) {
@@ -501,6 +582,18 @@ export function App() {
           setThreadStatusByKey((prev) =>
             prev[key] === msg.threadStatus ? prev : { ...prev, [key]: msg.threadStatus },
           );
+          const nextCfg = msg.threadConfig ?? null;
+          const cfgDigest = JSON.stringify(nextCfg);
+          const pendingCfg = pendingThreadConfigRef.current.get(key);
+          if (pendingCfg) {
+            if (cfgDigest === pendingCfg.digest || Date.now() - pendingCfg.at >= 2500) {
+              pendingThreadConfigRef.current.delete(key);
+            }
+          }
+          if (!pendingThreadConfigRef.current.has(key) && threadConfigDigestRef.current.get(key) !== cfgDigest) {
+            threadConfigDigestRef.current.set(key, cfgDigest);
+            setThreadConfigByKey((prev) => ({ ...prev, [key]: nextCfg }));
+          }
           setLoadingThreadKey((curr) => (curr === key ? null : curr));
           return;
         }
@@ -788,17 +881,6 @@ export function App() {
     });
   }, [layout.hallwayRect]);
 
-  const handleCycleAtmosphere = useCallback(() => {
-    setAtmosphereMode((curr) => {
-      const idx = ATMOSPHERE_CYCLE.indexOf(curr);
-      return ATMOSPHERE_CYCLE[(idx + 1) % ATMOSPHERE_CYCLE.length]!;
-    });
-  }, []);
-
-  const handleToggleRain = useCallback(() => {
-    setRainMode((curr) => (curr === "on" ? "off" : "on"));
-  }, []);
-
   const handleSmokeState = useCallback((inhaling: boolean, intensity?: number) => {
     clientRef.current?.send({ type: "smoke_state", inhaling, intensity });
   }, []);
@@ -913,6 +995,55 @@ export function App() {
     const connectedHosts = hosts.filter((h) => h.enabled && h.connected && isOwnedHost(h));
     return connectedHosts.find((h) => h.id === quickHostId) ?? connectedHosts[0] ?? null;
   }, [hosts, quickHostId, isOwnedHost]);
+
+  useEffect(() => {
+    if (!selectedQuickHost || selectedQuickHost.providers.length === 0) return;
+    if (
+      quickModelSelection &&
+      selectionMatchesProviders(quickModelSelection, selectedQuickHost.providers)
+    ) {
+      return;
+    }
+    const fallback = getDefaultModelSelection(selectedQuickHost.providers);
+    if (fallback) {
+      setQuickModelSelection(fallback);
+      localStorage.setItem(STORAGE_MODEL_SELECTION_KEY, JSON.stringify(fallback));
+    }
+  }, [selectedQuickHost, quickModelSelection]);
+
+  const handleChangeQuickModelSelection = useCallback(
+    (next: T3ModelSelection) => {
+      setQuickModelSelection(next);
+      localStorage.setItem(STORAGE_MODEL_SELECTION_KEY, JSON.stringify(next));
+      if (selectedQuickHost && next.instanceId) {
+        const prov = selectedQuickHost.providers.find(
+          (p) => p.providerInstanceId === next.instanceId,
+        );
+        if (
+          prov?.runtimeModes &&
+          prov.runtimeModes.length > 0 &&
+          !prov.runtimeModes.includes(quickRuntimeMode)
+        ) {
+          const nextMode = prov.runtimeModes.includes("full-access")
+            ? "full-access"
+            : prov.runtimeModes[0]!;
+          setQuickRuntimeMode(nextMode);
+          localStorage.setItem(STORAGE_RUNTIME_MODE_KEY, nextMode);
+        }
+      }
+    },
+    [selectedQuickHost, quickRuntimeMode],
+  );
+
+  const handleChangeQuickRuntimeMode = useCallback((next: T3RuntimeMode) => {
+    setQuickRuntimeMode(next);
+    localStorage.setItem(STORAGE_RUNTIME_MODE_KEY, next);
+  }, []);
+
+  const handleChangeQuickInteractionMode = useCallback((next: T3InteractionMode) => {
+    setQuickInteractionMode(next);
+    localStorage.setItem(STORAGE_INTERACTION_MODE_KEY, next);
+  }, []);
 
   const hostColorById = useMemo(() => {
     const map = new Map<string, string>();
@@ -1041,6 +1172,9 @@ export function App() {
         message: text,
         scratch: isScratch,
         worktree: !isScratch && quickWorktree,
+        modelSelection: quickModelSelection ?? undefined,
+        runtimeMode: quickRuntimeMode,
+        interactionMode: quickInteractionMode,
       });
       if (!ok) {
         showError("Connection lost — message kept in draft. Retry in a second.");
@@ -1057,6 +1191,9 @@ export function App() {
       selectedQuickHost,
       quickProjectId,
       quickWorktree,
+      quickModelSelection,
+      quickRuntimeMode,
+      quickInteractionMode,
       draftStorageKey,
       showError,
     ],
@@ -1145,6 +1282,71 @@ export function App() {
   const activeThreadStatus = activeThreadKey
     ? (threadStatusByKey[activeThreadKey] ?? activeZone?.status ?? null)
     : null;
+  const activeZoneHost = useMemo(
+    () => (activeZone?.hostId ? (hosts.find((h) => h.id === activeZone.hostId) ?? null) : null),
+    [hosts, activeZone?.hostId],
+  );
+  const activeThreadSummary = useMemo(() => {
+    if (!activeZone?.hostId || !activeZone.targetThreadId) return null;
+    return (
+      threads.find((t) => t.hostId === activeZone.hostId && t.id === activeZone.targetThreadId) ??
+      availableThreads.find(
+        (t) => t.hostId === activeZone.hostId && t.id === activeZone.targetThreadId,
+      ) ??
+      null
+    );
+  }, [threads, availableThreads, activeZone?.hostId, activeZone?.targetThreadId]);
+  const activeThreadConfig = activeThreadKey ? (threadConfigByKey[activeThreadKey] ?? null) : null;
+  const activeThreadModelSelection = useMemo<T3ModelSelection | null>(() => {
+    if (activeThreadConfig?.modelSelection) {
+      return activeThreadConfig.modelSelection;
+    }
+    if (activeThreadSummary?.model) {
+      return {
+        provider: activeThreadSummary.provider ?? activeZone?.provider ?? undefined,
+        model: activeThreadSummary.model,
+      };
+    }
+    return null;
+  }, [activeThreadConfig, activeThreadSummary, activeZone?.provider]);
+  const activeThreadRuntimeMode: T3RuntimeMode =
+    activeThreadConfig?.runtimeMode ?? activeThreadSummary?.runtimeMode ?? "full-access";
+  const activeThreadInteractionMode: T3InteractionMode =
+    activeThreadConfig?.interactionMode ?? activeThreadSummary?.interactionMode ?? "default";
+
+  const handleConfigureActiveThread = useCallback(
+    (modelSelection: T3ModelSelection) => {
+      if (!activeZone?.hostId || !activeZone.targetThreadId) return;
+      const hostId = activeZone.hostId;
+      const threadId = activeZone.targetThreadId;
+      const key = `${hostId}:${threadId}`;
+      const nextConfig: T3ThreadConfig = {
+        modelSelection,
+        runtimeMode: activeThreadRuntimeMode,
+        interactionMode: activeThreadInteractionMode,
+      };
+      const digest = JSON.stringify(nextConfig);
+      threadConfigDigestRef.current.set(key, digest);
+      pendingThreadConfigRef.current.set(key, { digest, at: Date.now() });
+      setThreadConfigByKey((prev) => ({ ...prev, [key]: nextConfig }));
+      const ok = clientRef.current?.send({
+        type: "configure_thread",
+        hostId,
+        threadId,
+        modelSelection,
+      });
+      if (!ok) {
+        showError("Connection lost — could not update thread model.");
+      }
+    },
+    [
+      activeZone?.hostId,
+      activeZone?.targetThreadId,
+      activeThreadRuntimeMode,
+      activeThreadInteractionMode,
+      showError,
+    ],
+  );
   const mainDeskZones = useMemo(
     () => layout.zones.filter((z) => z.kind === "main_desk"),
     [layout.zones],
@@ -1165,11 +1367,13 @@ export function App() {
     () => ownedHosts.filter((h) => h.enabled && h.connected),
     [ownedHosts],
   );
-  const atmosphereMeta = ATMOSPHERE_META[atmosphereMode];
 
   return (
     <div className="app-shell">
-      <div className="workspace">
+      <div
+        className="workspace"
+        style={{ "--drawer-w": `${drawerWidth}px` } as CSSProperties}
+      >
         <div className="stage-container">
           <OfficeScene3D
             layout={layout}
@@ -1186,8 +1390,7 @@ export function App() {
             furnitureInteractions={furnitureInteractions}
             buildMode={buildMode}
             buildTool={buildTool}
-            atmosphereMode={atmosphereMode}
-            rainMode={rainMode}
+            sidebarWidth={drawerWidth}
             onPlaceFurniture={handlePlaceFurniture}
             onRemoveFurniture={handleRemoveFurniture}
             onInteractFurniture={handleInteractFurniture}
@@ -1203,33 +1406,10 @@ export function App() {
             <button
               type="button"
               className="hud-segment"
-              onClick={handleCycleAtmosphere}
-              title={atmosphereMeta.title}
-            >
-              {renderAtmosphereIcon(atmosphereMode)}
-              <span>{atmosphereMeta.label}</span>
-            </button>
-
-            <button
-              type="button"
-              className={`hud-segment is-icon-only ${rainMode === "on" ? "is-active" : ""}`}
-              onClick={handleToggleRain}
-              title="Toggle Rain (keeps time of day)"
-              aria-label="Toggle Rain (keeps time of day)"
-              aria-pressed={rainMode === "on"}
-            >
-              <CloudRain size={14} />
-            </button>
-
-            <span className="hud-divider" />
-
-            <button
-              type="button"
-              className="hud-segment"
               onClick={handleTeleportHallway}
               title="Teleport to Hallway"
             >
-              <Home size={14} />
+              <Home size={15} />
               <span>Hallway</span>
             </button>
 
@@ -1309,8 +1489,8 @@ export function App() {
               className={`hud-segment ${buildMode ? "is-active" : ""}`}
               onClick={() => setBuildMode((v) => !v)}
             >
-              <Armchair size={14} />
-              <span>{buildMode ? "Done" : "Build"}</span>
+              <Armchair size={15} />
+              <span>Build</span>
             </button>
 
             <span className="hud-divider" />
@@ -1345,13 +1525,168 @@ export function App() {
           {selfDrinkLabel && !buildMode && !activeMiniGame && (
             <button
               type="button"
-              className="drink-pill"
-              onClick={handleSipDrink}
-              title="Press F or click to take a sip"
+              className={`drink-can-hud ${holdingDrinkBtn ? "is-sipping" : ""}`}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                setHoldingDrinkBtn(true);
+                handleSipDrink();
+                if (drinkHoldTimerRef.current !== null) {
+                  window.clearInterval(drinkHoldTimerRef.current);
+                }
+                drinkHoldTimerRef.current = window.setInterval(() => {
+                  handleSipDrink();
+                }, 720);
+              }}
+              onPointerUp={() => {
+                setHoldingDrinkBtn(false);
+                if (drinkHoldTimerRef.current !== null) {
+                  window.clearInterval(drinkHoldTimerRef.current);
+                  drinkHoldTimerRef.current = null;
+                }
+              }}
+              onPointerLeave={() => {
+                setHoldingDrinkBtn(false);
+                if (drinkHoldTimerRef.current !== null) {
+                  window.clearInterval(drinkHoldTimerRef.current);
+                  drinkHoldTimerRef.current = null;
+                }
+              }}
+              onPointerCancel={() => {
+                setHoldingDrinkBtn(false);
+                if (drinkHoldTimerRef.current !== null) {
+                  window.clearInterval(drinkHoldTimerRef.current);
+                  drinkHoldTimerRef.current = null;
+                }
+              }}
+              title={`${selfDrinkLabel.name} (hold F or hold can)`}
+              aria-label={`Drink ${selfDrinkLabel.name}`}
             >
-              <span className="drink-pill-dot" style={{ background: selfDrinkLabel.color }} />
-              <span>{selfDrinkLabel.name}</span>
-              <span className="drink-pill-meta">{selfDrinkLabel.sipsLeft} left · F</span>
+              <svg viewBox="0 0 44 64" width="44" height="64" aria-hidden="true">
+                <defs>
+                  <clipPath id="drink-can-clip">
+                    {selfDrinkLabel.kind === "coffee" ? (
+                      <rect x="6" y="14" width="26" height="42" rx="6" />
+                    ) : (
+                      <rect x="8" y="10" width="28" height="48" rx="7" />
+                    )}
+                  </clipPath>
+                </defs>
+                {selfDrinkLabel.kind === "coffee" ? (
+                  <>
+                    <path
+                      d="M32 22 C40 22 40 40 32 40"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.42)"
+                      strokeWidth="3.2"
+                      strokeLinecap="round"
+                    />
+                    <rect
+                      x="6"
+                      y="14"
+                      width="26"
+                      height="42"
+                      rx="6"
+                      fill="rgba(255,255,255,0.06)"
+                    />
+                    <g clipPath="url(#drink-can-clip)">
+                      <rect
+                        className="drink-can-liquid"
+                        x="5"
+                        y={
+                          14 +
+                          42 *
+                            (1 -
+                              Math.max(
+                                0,
+                                Math.min(1, selfDrinkLabel.sipsLeft / Math.max(1, selfDrinkLabel.maxSips)),
+                              ))
+                        }
+                        width="28"
+                        height={
+                          42 *
+                          Math.max(
+                            0,
+                            Math.min(1, selfDrinkLabel.sipsLeft / Math.max(1, selfDrinkLabel.maxSips)),
+                          )
+                        }
+                        fill={selfDrinkLabel.color}
+                      />
+                    </g>
+                    <rect
+                      x="6"
+                      y="14"
+                      width="26"
+                      height="42"
+                      rx="6"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.45)"
+                      strokeWidth="2.2"
+                    />
+                  </>
+                ) : (
+                  <>
+                    <rect
+                      x="14"
+                      y="5"
+                      width="16"
+                      height="4"
+                      rx="2"
+                      fill="rgba(255,255,255,0.42)"
+                    />
+                    <rect
+                      x="8"
+                      y="10"
+                      width="28"
+                      height="48"
+                      rx="7"
+                      fill="rgba(255,255,255,0.06)"
+                    />
+                    <g clipPath="url(#drink-can-clip)">
+                      <rect
+                        className="drink-can-liquid"
+                        x="7"
+                        y={
+                          10 +
+                          48 *
+                            (1 -
+                              Math.max(
+                                0,
+                                Math.min(1, selfDrinkLabel.sipsLeft / Math.max(1, selfDrinkLabel.maxSips)),
+                              ))
+                        }
+                        width="30"
+                        height={
+                          48 *
+                          Math.max(
+                            0,
+                            Math.min(1, selfDrinkLabel.sipsLeft / Math.max(1, selfDrinkLabel.maxSips)),
+                          )
+                        }
+                        fill={selfDrinkLabel.color}
+                      />
+                    </g>
+                    <rect
+                      x="8"
+                      y="10"
+                      width="28"
+                      height="48"
+                      rx="7"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.45)"
+                      strokeWidth="2.2"
+                    />
+                    <line
+                      x1="13"
+                      y1="16"
+                      x2="13"
+                      y2="50"
+                      stroke="rgba(255,255,255,0.22)"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                  </>
+                )}
+              </svg>
             </button>
           )}
 
@@ -1381,15 +1716,23 @@ export function App() {
                 </div>
 
                 <div className="build-dock-actions">
-                  <span className="build-shortcut-hint">Hold Shift to rotate · RMB remove</span>
+                  <span className="build-shortcut-hint">Shift rotate · RMB remove</span>
                   <button
                     type="button"
                     className={`build-delete-btn ${buildTool === "delete" ? "is-active" : ""}`}
                     onClick={() => setBuildTool((curr) => (curr === "delete" ? "sofa" : "delete"))}
                     title="Click furniture to remove"
                   >
-                    <Trash2 size={12} />
+                    <Trash2 size={14} />
                     <span>Delete</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="build-done-btn"
+                    onClick={() => setBuildMode(false)}
+                  >
+                    <Check size={15} />
+                    <span>Done</span>
                   </button>
                 </div>
               </div>
@@ -1450,6 +1793,22 @@ export function App() {
                 tentativeVoice={tentativeVoice}
                 recording={recording}
                 disabled={!activeZone.hostId || !activeZone.targetThreadId || !canWriteActiveZone}
+                headerSlot={
+                  activeZoneHost &&
+                  (activeZoneHost.providers.length > 0 || activeThreadModelSelection !== null) ? (
+                    <ModelSelectorBar
+                      providers={activeZoneHost.providers}
+                      selection={activeThreadModelSelection}
+                      runtimeMode={activeThreadRuntimeMode}
+                      interactionMode={activeThreadInteractionMode}
+                      canEditModes={false}
+                      disabled={
+                        !activeZone.hostId || !activeZone.targetThreadId || !canWriteActiveZone
+                      }
+                      onChangeSelection={handleConfigureActiveThread}
+                    />
+                  ) : undefined
+                }
                 onChangeDraft={handleChangeDraft}
                 onChangeAttachments={handleChangeDraftAttachments}
                 onTypingPulse={handleTypingPulse}
@@ -1568,6 +1927,21 @@ export function App() {
                 tentativeVoice={tentativeVoice}
                 recording={recording}
                 disabled={!selectedQuickHost}
+                headerSlot={
+                  selectedQuickHost ? (
+                    <ModelSelectorBar
+                      providers={selectedQuickHost.providers}
+                      selection={quickModelSelection}
+                      runtimeMode={quickRuntimeMode}
+                      interactionMode={quickInteractionMode}
+                      canEditModes
+                      disabled={!selectedQuickHost}
+                      onChangeSelection={handleChangeQuickModelSelection}
+                      onChangeRuntimeMode={handleChangeQuickRuntimeMode}
+                      onChangeInteractionMode={handleChangeQuickInteractionMode}
+                    />
+                  ) : undefined
+                }
                 onChangeDraft={handleChangeDraft}
                 onChangeAttachments={handleChangeDraftAttachments}
                 onTypingPulse={handleTypingPulse}

@@ -539,6 +539,7 @@ describe("t3-office end-to-end integration", () => {
 
     const office = await startOfficeServer({
       port: 0,
+      allowPrivateHosts: true,
       initialT3Url: `http://127.0.0.1:${hostA.port}`,
       initialT3Token: "secret-a",
       initialT3Name: "Alpha Direct T3",
@@ -1052,6 +1053,7 @@ describe("t3-office end-to-end integration", () => {
 
     const office = await startOfficeServer({
       port: 0,
+      allowPrivateHosts: true,
       disconnectCleanupGraceMs: 140,
     });
     cleanups.push(() => office.close());
@@ -1107,5 +1109,161 @@ describe("t3-office end-to-end integration", () => {
         m.layout.rooms.some((r) => r.threadId === "graceB-main"),
     );
     expect(afterAliceLeft.layout.rooms.map((r) => r.threadId)).toEqual(["graceB-main"]);
+  });
+
+  it("rejects private/localhost host registration by default and blocks doorway furniture placement", async () => {
+    const office = await startOfficeServer({
+      port: 0,
+      demoMode: true,
+    });
+    cleanups.push(() => office.close());
+
+    const alice = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => alice.close());
+    alice.send({ type: "join", name: "Alice" });
+    const welcome = await alice.waitFor("welcome");
+
+    alice.send({
+      type: "register_pairing_link",
+      pairingInput: "http://192.168.1.5:3773/pair#token=abc",
+      ownerName: "Alice",
+    });
+    const pairingErr = await alice.waitFor("error", (m) =>
+      m.message.includes("Localhost and private LAN"),
+    );
+    expect(pairingErr.message).toContain("Tailscale (*.ts.net)");
+
+    alice.send({
+      type: "register_direct_host",
+      name: "Local",
+      baseUrl: "http://127.0.0.1:3773",
+      token: "tok",
+      ownerName: "Alice",
+    });
+    const directErr = await alice.waitFor("error", (m) =>
+      m.message.includes("Localhost and private LAN"),
+    );
+    expect(directErr.message).toContain("Tailscale (*.ts.net)");
+
+    const firstRoom = welcome.layout.rooms[0]!;
+    alice.send({
+      type: "place_furniture",
+      kind: "plant",
+      x: Math.round(firstRoom.doorRect.x + firstRoom.doorRect.w / 2),
+      y: Math.round(firstRoom.doorRect.y + firstRoom.doorRect.h / 2),
+      rotation: 0,
+    });
+    const doorErr = await alice.waitFor("error", (m) => m.message.includes("room doorway"));
+    expect(doorErr.message).toBe("Can't place furniture in a room doorway.");
+  });
+
+  it("persists and re-attaches user-uploaded attachments and configures thread models", async () => {
+    const office = await startOfficeServer({
+      port: 0,
+      demoMode: true,
+    });
+    cleanups.push(() => office.close());
+
+    const alice = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => alice.close());
+    alice.send({ type: "join", name: "Alice" });
+    await alice.waitFor("welcome");
+
+    const host = await startFakeT3Server("attach", "tok-attach");
+    cleanups.push(() => host.close());
+    const hostId = office.hosts.registerDirectHost({
+      name: "Attach Host",
+      baseUrl: `http://127.0.0.1:${host.port}`,
+      token: "tok-attach",
+      ownerName: "Alice",
+      ownerUserId: undefined,
+    });
+    await office.hosts.refreshHost(hostId);
+
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const adapter = office.hosts.getAdapter(hostId)!;
+    const origSend = adapter.sendMessage.bind(adapter);
+    const sentTexts: Array<{ text: string; createdAt: string }> = [];
+    adapter.sendMessage = async (threadId, text, mode, attachments) => {
+      sentTexts.push({ text, createdAt: new Date().toISOString() });
+      if (!attachments || attachments.length === 0) {
+        await origSend(threadId, text, mode);
+      }
+    };
+    const origRead = adapter.readThread.bind(adapter);
+    let configuredModel = "claude-sonnet-4";
+    adapter.configureThread = async (_threadId, modelSelection) => {
+      configuredModel = modelSelection.model;
+    };
+    adapter.readThread = async (threadId) => {
+      const base = await origRead(threadId);
+      return {
+        ...base,
+        messages: [
+          ...base.messages,
+          ...sentTexts.map((entry, idx) => ({
+            id: `u-echo-${idx}`,
+            role: "user" as const,
+            author: null,
+            text: entry.text,
+            createdAt: entry.createdAt,
+            attachments: [],
+            toolName: null,
+            status: null,
+          })),
+        ],
+        threadConfig: {
+          modelSelection: {
+            instanceId: "claudeAgent",
+            model: configuredModel,
+            options: { effort: "high" },
+          },
+          runtimeMode: "full-access",
+          interactionMode: "default",
+        },
+      };
+    };
+
+    alice.send({
+      type: "send_message",
+      hostId,
+      threadId: "attach-main",
+      text: "Check this screenshot",
+      mode: "auto",
+      attachments: [
+        {
+          name: "bug.png",
+          mimeType: "image/png",
+          base64: pngBytes.toString("base64"),
+        },
+      ],
+    });
+    const afterSend = await alice.waitFor("thread_messages", (m) => m.threadId === "attach-main");
+    const echoed = afterSend.messages.find((m) => m.text === "[Alice]: Check this screenshot");
+    expect(echoed?.attachments).toHaveLength(1);
+    const attUrl = echoed!.attachments[0]!.url;
+    expect(attUrl).toMatch(/^\/api\/office-attachments\/[a-f0-9]+$/);
+
+    const attRes = await fetch(`http://127.0.0.1:${office.port}${attUrl}`);
+    expect(attRes.status).toBe(200);
+    expect(attRes.headers.get("content-type")).toBe("image/png");
+    expect(attRes.headers.get("cache-control")).toBe("public, max-age=86400");
+    expect(Buffer.from(await attRes.arrayBuffer()).equals(pngBytes)).toBe(true);
+
+    alice.send({
+      type: "configure_thread",
+      hostId,
+      threadId: "attach-main",
+      modelSelection: {
+        instanceId: "claudeAgent",
+        model: "claude-opus-5-5",
+        options: { effort: "high" },
+      },
+    });
+    const afterConfig = await alice.waitFor(
+      "thread_messages",
+      (m) => m.threadConfig?.modelSelection.model === "claude-opus-5-5",
+    );
+    expect(afterConfig.threadConfig?.modelSelection.model).toBe("claude-opus-5-5");
   });
 });

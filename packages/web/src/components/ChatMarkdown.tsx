@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useMemo, useState } from "react";
+import { createContext, memo, useContext, useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Check, Copy, Download, FileText, Film, Maximize2, Music } from "lucide-react";
 import type { T3AttachmentKind } from "@t3-office/protocol";
 import Markdown, { type Components } from "react-markdown";
@@ -41,6 +41,7 @@ export function resolveMediaSrc(
     src.startsWith("https://") ||
     src.startsWith("data:") ||
     src.startsWith("/api/hosts/") ||
+    src.startsWith("/api/office-attachments/") ||
     src.startsWith("/.proxy/")
   ) {
     return withBasePath(src);
@@ -93,14 +94,44 @@ export function MediaCard({
   name,
   mimeType,
   onOpenLightbox,
+  onError,
 }: {
   readonly kind: T3AttachmentKind;
   readonly url: string;
   readonly name: string;
   readonly mimeType?: string;
   readonly onOpenLightbox: ChatMarkdownProps["onOpenLightbox"];
+  readonly onError?: () => void;
 }) {
   const url = withBasePath(source);
+  const [failed, setFailed] = useState(false);
+  const [playable, setPlayable] = useState(kind === "file" || kind === "image");
+
+  useEffect(() => {
+    setFailed(false);
+    setPlayable(kind === "file" || kind === "image");
+  }, [url, kind]);
+
+  if (!url || failed) {
+    return null;
+  }
+
+  const handleLoadError = () => {
+    setFailed(true);
+    onError?.();
+  };
+
+  const handleLoadedMetadata = (el: HTMLMediaElement) => {
+    const validDuration = Number.isFinite(el.duration) && el.duration > 0;
+    const validVideo =
+      el instanceof HTMLVideoElement && el.videoWidth > 0 && el.videoHeight > 0;
+    if (validDuration || validVideo) {
+      setPlayable(true);
+    } else {
+      handleLoadError();
+    }
+  };
+
   if (kind === "file") {
     return (
       <a className="media-card media-file-card" href={url} download target="_blank" rel="noreferrer">
@@ -139,7 +170,15 @@ export function MediaCard({
               onOpenLightbox(url, name);
             }}
           >
-            <img src={url} alt={name} loading="lazy" />
+            <img
+              src={url}
+              alt={name}
+              loading="lazy"
+              onError={handleLoadError}
+              onLoad={(e) => {
+                if (e.currentTarget.naturalWidth === 0) handleLoadError();
+              }}
+            />
             <span className="media-action">
               <Maximize2 size={17} /> Expand
             </span>
@@ -154,14 +193,36 @@ export function MediaCard({
   const isVideo = kind === "video";
   const Icon = isVideo ? Film : Music;
   return (
-    <span className={`media-card media-${kind}-card`}>
-      {isVideo && <video src={url} controls playsInline preload="metadata" aria-label={name} />}
+    <span
+      className={`media-card media-${kind}-card`}
+      style={playable ? undefined : { display: "none" }}
+    >
+      {isVideo && (
+        <video
+          src={url}
+          controls
+          playsInline
+          preload="metadata"
+          aria-label={name}
+          onLoadedMetadata={(e) => handleLoadedMetadata(e.currentTarget)}
+          onError={handleLoadError}
+        />
+      )}
       <span className="media-caption">
         <Icon size={18} />
         <span className="media-name">{name}</span>
         {open}
       </span>
-      {!isVideo && <audio src={url} controls preload="metadata" aria-label={name} />}
+      {!isVideo && (
+        <audio
+          src={url}
+          controls
+          preload="metadata"
+          aria-label={name}
+          onLoadedMetadata={(e) => handleLoadedMetadata(e.currentTarget)}
+          onError={handleLoadError}
+        />
+      )}
     </span>
   );
 }

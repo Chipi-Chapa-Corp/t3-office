@@ -21,6 +21,59 @@ export type T3ThreadStatus = z.infer<typeof T3ThreadStatusSchema>;
 export const T3SendModeSchema = z.enum(["auto", "steer", "queue", "restart"]);
 export type T3SendMode = z.infer<typeof T3SendModeSchema>;
 
+export const T3RuntimeModeSchema = z.enum([
+  "approval-required",
+  "auto-accept-edits",
+  "auto",
+  "full-access",
+]);
+export type T3RuntimeMode = z.infer<typeof T3RuntimeModeSchema>;
+
+export const T3InteractionModeSchema = z.enum(["default", "plan"]);
+export type T3InteractionMode = z.infer<typeof T3InteractionModeSchema>;
+
+export const T3ModelOptionValueSchema = z.union([z.string(), z.boolean()]);
+export type T3ModelOptionValue = z.infer<typeof T3ModelOptionValueSchema>;
+
+export const T3ModelOptionSchema = z.object({
+  id: z.string().min(1),
+  values: z.array(T3ModelOptionValueSchema),
+  default: T3ModelOptionValueSchema.optional(),
+});
+export type T3ModelOption = z.infer<typeof T3ModelOptionSchema>;
+
+export const T3ModelDescriptorSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().optional(),
+  options: z.array(T3ModelOptionSchema).optional(),
+  favorite: z.boolean().optional(),
+});
+export type T3ModelDescriptor = z.infer<typeof T3ModelDescriptorSchema>;
+
+export const T3ProviderDescriptorSchema = z.object({
+  providerInstanceId: z.string().min(1),
+  driverKind: z.string().min(1),
+  displayName: z.string().min(1),
+  models: z.array(T3ModelDescriptorSchema).default([]),
+  runtimeModes: z.array(T3RuntimeModeSchema).optional(),
+});
+export type T3ProviderDescriptor = z.infer<typeof T3ProviderDescriptorSchema>;
+
+export const T3ModelSelectionSchema = z.object({
+  provider: z.string().optional(),
+  instanceId: z.string().optional(),
+  model: z.string().min(1),
+  options: z.record(z.string(), T3ModelOptionValueSchema).optional(),
+});
+export type T3ModelSelection = z.infer<typeof T3ModelSelectionSchema>;
+
+export const T3ThreadConfigSchema = z.object({
+  modelSelection: T3ModelSelectionSchema,
+  runtimeMode: T3RuntimeModeSchema,
+  interactionMode: T3InteractionModeSchema,
+});
+export type T3ThreadConfig = z.infer<typeof T3ThreadConfigSchema>;
+
 export const T3ProjectSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -53,6 +106,8 @@ export const T3ThreadSummarySchema = z.object({
   provider: z.string().nullable().default(null),
   branch: z.string().nullable(),
   lastActivity: z.string().nullable(),
+  runtimeMode: T3RuntimeModeSchema.optional(),
+  interactionMode: T3InteractionModeSchema.optional(),
   subagents: z.array(T3SubagentNodeSchema),
 });
 export type T3ThreadSummary = z.infer<typeof T3ThreadSummarySchema>;
@@ -79,6 +134,7 @@ export const T3MessageSchema = z.object({
   attachments: z.array(T3AttachmentSchema),
   toolName: z.string().nullable(),
   status: z.string().nullable(),
+  position: z.number().int().optional(),
 });
 export type T3Message = z.infer<typeof T3MessageSchema>;
 
@@ -100,6 +156,7 @@ export const T3ActivityItemSchema = z.object({
   title: z.string(),
   detail: z.string().nullable(),
   updatedAt: z.string(),
+  position: z.number().int().optional(),
 });
 export type T3ActivityItem = z.infer<typeof T3ActivityItemSchema>;
 
@@ -114,6 +171,7 @@ export const T3HostSummarySchema = z.object({
   speechAvailable: z.boolean(),
   ttsAvailable: z.boolean(),
   projects: z.array(T3ProjectSchema),
+  providers: z.array(T3ProviderDescriptorSchema).default([]),
   threadsCount: z.number().int().nonnegative(),
   lastError: z.string().nullable(),
 });

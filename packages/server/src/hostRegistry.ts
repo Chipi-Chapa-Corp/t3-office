@@ -707,6 +707,7 @@ export class HostRegistry {
               speechAvailable: false,
               ttsAvailable: false,
               projects: [],
+              providers: [],
               threadsCount: 0,
               lastError: null,
             });
