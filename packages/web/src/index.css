@@ -1128,7 +1128,7 @@ textarea {
 
 .chat-stream,
 .hallway-body {
-  padding-bottom: 196px;
+  padding-bottom: calc(var(--composer-h, 190px) + 26px);
 }
 
 .chat-empty {
@@ -3085,7 +3085,7 @@ textarea {
   pointer-events: auto;
   background: transparent;
   margin-top: -34px;
-  padding: 48px 0 190px 26px;
+  padding: 48px 0 calc(var(--composer-h, 190px) + 26px) 26px;
   gap: 10px;
 }
 

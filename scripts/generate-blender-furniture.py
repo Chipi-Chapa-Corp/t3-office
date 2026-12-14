@@ -1164,25 +1164,6 @@ def chess_table():
         piece(gold, hero_x, hero_y, "knight", z0=0.734)
     named_node("ChessPiece", (hero_x, hero_y, 0.731), build_hero_piece)
 
-    for s in sides:
-        cx = s * 0.56
-        for dx, dy in ((-0.13, -0.16), (-0.13, 0.16), (0.11, -0.17), (0.11, 0.17)):
-            lx = cx + s * dx
-            brass_leg((lx + s * 0.015 * (1 if dx > 0 else -1), dy * 1.06, 0.0), (lx, dy, 0.42), 0.014, 0.020, brass_frac=0.22, n=8)
-        box(wood, (cx - s * 0.01, 0.0, 0.425), (0.30, 0.40, 0.032), r=0.010, segments=1)
-        box(cognac, (cx - s * 0.01, 0.0, 0.456), (0.28, 0.37, 0.044), r=0.018, segments=2)
-        for dy in (-0.16, 0.16):
-            rod(wood, (cx + s * 0.11, dy, 0.42), (cx + s * 0.135, dy, 0.74), 0.016, 0.014, n=8)
-        arc_pts = []
-        for k in range(11):
-            u = (k / 10.0) * 2.0 - 1.0
-            px = cx + s * (0.135 - 0.075 * u * u)
-            py = u * 0.21
-            pz = 0.752 - 0.036 * u * u
-            arc_pts.append((px, py, pz))
-        pipe(wood, arc_pts, 0.024, n=8)
-        box(cognac, (cx + s * 0.115, 0.0, 0.635), (0.038, 0.28, 0.15), r=0.014, segments=1)
-
 
 def vending_machine():
     vend_glow = material("VendingGlowMat", "D4F5FF", 0.14, glow=2.4)
@@ -1380,7 +1361,7 @@ furniture_catalog = [
     (ping_pong, 2.35, 1.38, None),
     (aquarium, 1.48, 0.62, 1.42),
     (fireplace, 1.36, 0.62, 1.24),
-    (chess_table, 1.40, 0.96, 0.78),
+    (chess_table, 0.86, 0.96, 0.78),
     (vending_machine, 0.96, 0.80, 1.88),
     (synth_station, 1.22, 0.64, 1.02),
 ]

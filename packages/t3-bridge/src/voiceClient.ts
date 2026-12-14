@@ -99,6 +99,7 @@ function encodeSpeechPcmRequest(pcm16Chunks: readonly Uint8Array[]): Uint8Array 
 
 export class T3VoiceClient {
   readonly #transport: T3Transport;
+  #authRejected = false;
   #caps: VoiceCapabilities = {
     speechAvailable: false,
     ttsAvailable: false,
@@ -117,10 +118,14 @@ export class T3VoiceClient {
     let supportsStreaming = false;
     let supportsStreamPcm16 = false;
     let ttsAvailable = false;
+    let authRejected = false;
     const cloudProviders: CloudProvider[] = [];
 
     try {
       const statusRes = await this.#transport.request("GET", "/api/voice/status", {});
+      if (statusRes.status === 401 || statusRes.status === 403) {
+        authRejected = true;
+      }
       if (statusRes.status >= 200 && statusRes.status < 300) {
         const parsed = JSON.parse(new TextDecoder().decode(statusRes.body)) as Record<
           string,
@@ -144,6 +149,9 @@ export class T3VoiceClient {
 
     try {
       const keysRes = await this.#transport.request("GET", "/api/voice/cloud/keys", {});
+      if (keysRes.status === 401 || keysRes.status === 403) {
+        authRejected = true;
+      }
       if (keysRes.status >= 200 && keysRes.status < 300) {
         const keys = JSON.parse(new TextDecoder().decode(keysRes.body)) as Record<string, unknown>;
         for (const provider of CLOUD_PROVIDERS) {
@@ -170,6 +178,7 @@ export class T3VoiceClient {
       ttsAvailable = ttsAvailable || cloudProviders.length > 0;
     }
 
+    this.#authRejected = authRejected && !localReady && cloudProviders.length === 0;
     this.#caps = {
       speechAvailable: localReady || cloudProviders.length > 0,
       ttsAvailable,
@@ -235,6 +244,11 @@ export class T3VoiceClient {
     await this.probeCapabilities();
 
     if (!this.#caps.speechAvailable) {
+      if (this.#authRejected) {
+        throw new Error(
+          "Voice input requires a T3 pairing link (Settings › Sharing & access › Authorized clients › Create link).",
+        );
+      }
       throw new Error(
         "No STT model or cloud speech key configured in T3 Code (Settings → Voice).",
       );

@@ -966,7 +966,7 @@ export function App() {
       setActiveMiniGame((curr) => {
         if (!curr) return null;
         const target = furniture.find((f) => f.id === curr.furnitureId);
-        if (!target || Math.hypot(x - target.x, y - target.y) > 95) {
+        if (!target || Math.hypot(x - target.x, y - target.y) > 140) {
           return null;
         }
         return curr;

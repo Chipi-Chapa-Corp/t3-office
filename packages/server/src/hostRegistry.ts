@@ -47,7 +47,7 @@ const SERVER_FURNITURE_FOOTPRINTS: Record<
   ping_pong: { w: 94, h: 56 },
   aquarium: { w: 58, h: 26 },
   fireplace: { w: 54, h: 26 },
-  chess_table: { w: 56, h: 40 },
+  chess_table: { w: 30, h: 34 },
   vending_machine: { w: 38, h: 32 },
   synth_station: { w: 48, h: 26 },
 };

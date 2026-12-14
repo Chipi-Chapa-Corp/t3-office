@@ -20,7 +20,7 @@ export const FURNITURE_FOOTPRINTS: Record<FurnitureKind, { readonly w: number; r
   ping_pong: { w: 58, h: 34 },
   aquarium: { w: 36, h: 16 },
   fireplace: { w: 34, h: 16 },
-  chess_table: { w: 35, h: 24 },
+  chess_table: { w: 22, h: 24 },
   vending_machine: { w: 24, h: 20 },
   synth_station: { w: 28, h: 15 },
 };
@@ -45,7 +45,6 @@ export const SITTABLE_FURNITURE: ReadonlySet<FurnitureKind> = new Set([
   "beanbag",
   "lounge_bench",
   "meeting_table",
-  "chess_table",
 ]);
 
 export function getSeatHeight(kind: FurnitureKind): number {
@@ -96,13 +95,6 @@ export function getSeatSlots(item: PlacedFurniture): SeatSlotPlacement[] {
       return { slot, x: p.x, y: p.y, rotation: faceCenterYaw, seatY };
     });
   }
-  if (item.kind === "chess_table") {
-    return [-13.75, 13.75].map((lx, slot) => {
-      const p = toWorldOffset(lx, 0);
-      const faceCenterYaw = Math.atan2(item.x - p.x, item.y - p.y);
-      return { slot, x: p.x, y: p.y, rotation: faceCenterYaw, seatY };
-    });
-  }
   if (item.kind === "armchair") {
     const p = toWorldOffset(0, 3.0);
     return [{ slot: 0, x: p.x, y: p.y, rotation: item.rotation, seatY }];
@@ -122,7 +114,8 @@ export function pickAvailableSeatSlot(
   const slots = getSeatSlots(item);
   if (slots.length === 0) return null;
   const free = slots.filter((s) => !occupiedSlots.has(s.slot));
-  const candidates = free.length > 0 ? free : slots;
+  if (free.length === 0) return null;
+  const candidates = free;
   let best = candidates[0]!;
   let bestDist = Infinity;
   for (const s of candidates) {

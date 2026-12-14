@@ -35,7 +35,7 @@ export const FURNITURE_CATALOG: readonly FurnitureCatalogItem[] = [
   { kind: "sofa", label: "Sofa · 3", category: "seat", seats: 3 },
   { kind: "lounge_bench", label: "Bench · 2", category: "seat", seats: 2 },
   { kind: "meeting_table", label: "Table · 3", category: "seat", seats: 3, interactive: true },
-  { kind: "chess_table", label: "Chess · 2", category: "play", seats: 2, interactive: true },
+  { kind: "chess_table", label: "Chess", category: "play", interactive: true },
   { kind: "armchair", label: "Chair", category: "seat", seats: 1 },
   { kind: "beanbag", label: "Pouf", category: "seat", seats: 1 },
   { kind: "slot_machine", label: "Casino", category: "play", lightSource: true, interactive: true },

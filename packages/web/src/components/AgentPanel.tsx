@@ -608,11 +608,50 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
     .join("|");
   const canInteract = !roomOffline && (isRoomOwner || roomUnlocked);
 
+  const drawerInnerRef = useRef<HTMLDivElement | null>(null);
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
     isPinnedBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 88;
   }, []);
+
+  useEffect(() => {
+    const container = drawerInnerRef.current;
+    if (!container) return;
+    let rafId = 0;
+    const syncComposerInset = () => {
+      const composer = container.querySelector<HTMLElement>(".composer-shell");
+      const height = composer ? Math.ceil(composer.getBoundingClientRect().height) : 0;
+      container.style.setProperty("--composer-h", `${height}px`);
+      if (isPinnedBottomRef.current && scrollRef.current) {
+        scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+      }
+    };
+    const scheduleSync = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(syncComposerInset);
+    };
+    syncComposerInset();
+    const ro = new ResizeObserver(scheduleSync);
+    const composer = container.querySelector<HTMLElement>(".composer-shell");
+    if (composer) {
+      ro.observe(composer);
+    }
+    const mo = new MutationObserver(() => {
+      ro.disconnect();
+      const nextComposer = container.querySelector<HTMLElement>(".composer-shell");
+      if (nextComposer) {
+        ro.observe(nextComposer);
+      }
+      scheduleSync();
+    });
+    mo.observe(container, { childList: true });
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, [activeZone.id, canInteract]);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -626,7 +665,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
   }, [messages.length, activeZone.id, isWorking, activityKey]);
 
   return (
-    <div className="drawer-inner">
+    <div className="drawer-inner" ref={drawerInnerRef}>
       <div className="drawer-header">
         <div className="drawer-title-group">
           <span
