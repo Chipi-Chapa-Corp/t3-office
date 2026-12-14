@@ -436,6 +436,7 @@ export function buildVakhterBooth3D(hallwayRect: Rect): VakhterBoothRig {
 
   const character = new THREE.Group();
   character.position.set(0.02, 0.06, -0.1);
+  character.visible = false;
 
   const uniformMat = trackMat(
     new THREE.MeshStandardMaterial({ color: 0x2c4263, roughness: 0.58, metalness: 0.08 }),
@@ -599,6 +600,7 @@ export function buildVakhterBooth3D(hallwayRect: Rect): VakhterBoothRig {
 
     update(status: VakhterStatus, timeSec: number, dt: number): void {
       const phase = status.phase;
+      character.visible = phase !== "offline";
       const smooth = Math.min(1, dt * 7);
       const targetPhone = phase === "thinking" ? 1 : 0;
       const targetLean = phase === "listening" || phase === "speaking" ? 1 : 0;
