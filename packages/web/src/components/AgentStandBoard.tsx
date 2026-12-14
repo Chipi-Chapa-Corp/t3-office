@@ -46,6 +46,8 @@ export interface AgentStandMediaItem {
   readonly name: string;
   readonly mimeType?: string;
   readonly createdAt?: string;
+  readonly stepGroup?: number;
+  readonly orderKey?: number;
 }
 
 export interface AgentStandBoardProps {
@@ -168,26 +170,39 @@ function fitDeviceStageFrame(
   return { width, height: Math.max(120, Math.floor(width / safeAspect)) };
 }
 
+const MAX_MEDIA_STEPS = 10;
+
 export function collectAgentMediaItems(
   messages: readonly T3Message[],
   activity: readonly T3ActivityItem[],
   hostId: string | null,
   threadId: string | null,
 ): AgentStandMediaItem[] {
-  const items: AgentStandMediaItem[] = [];
-  const seenUrls = new Set<string>();
+  const recentMessages = messages.slice(-MAX_MEDIA_STEPS);
+  const firstPositioned = recentMessages.find((m) => m.position !== undefined)?.position;
+  const maxMessagePos = recentMessages.reduce(
+    (acc, m, idx) => Math.max(acc, m.position ?? idx),
+    -1,
+  );
+  const byUrl = new Map<string, AgentStandMediaItem>();
+  let sequence = 0;
 
   const pushItem = (item: AgentStandMediaItem) => {
     if (!isDisplayableMediaKind(item.kind)) return;
     const key = item.url.trim();
-    if (key.length === 0 || seenUrls.has(key)) return;
-    seenUrls.add(key);
-    items.push(item);
+    if (key.length === 0) return;
+    const existing = byUrl.get(key);
+    if (!existing || (item.orderKey ?? 0) >= (existing.orderKey ?? 0)) {
+      byUrl.set(key, item);
+    }
   };
 
-  for (const msg of messages) {
+  for (let msgIdx = 0; msgIdx < recentMessages.length; msgIdx += 1) {
+    const msg = recentMessages[msgIdx]!;
+    const stepGroup = msg.position ?? msgIdx;
     for (const att of msg.attachments) {
       if (!isDisplayableMediaKind(att.kind)) continue;
+      sequence += 1;
       pushItem({
         id: `att:${msg.id}:${att.id}`,
         kind: att.kind,
@@ -195,6 +210,8 @@ export function collectAgentMediaItems(
         name: att.name || att.kind,
         mimeType: att.mimeType,
         createdAt: msg.createdAt,
+        stepGroup,
+        orderKey: stepGroup * 1000 + sequence,
       });
     }
 
@@ -209,12 +226,15 @@ export function collectAgentMediaItems(
           const kind = detectMediaKind(rawSrc);
           if (isDisplayableMediaKind(kind)) {
             const fileName = rawSrc.split(/[?#]/)[0]?.split("/").pop() || kind;
+            sequence += 1;
             pushItem({
               id: `md:${msg.id}:${idx++}`,
               kind,
               url: normalizeDisplayUrl(resolveMediaSrc(rawSrc, hostId, threadId)),
               name: alt || fileName,
               createdAt: msg.createdAt,
+              stepGroup,
+              orderKey: stepGroup * 1000 + sequence,
             });
           }
         }
@@ -223,20 +243,64 @@ export function collectAgentMediaItems(
     }
   }
 
-  for (const act of activity) {
-    if (act.kind !== "media" || !act.detail) continue;
-    const kind = detectMediaKind(act.detail);
+  const mediaActivities = activity.filter((act) => act.kind === "media" && Boolean(act.detail));
+  const recentMediaActivities =
+    firstPositioned !== undefined
+      ? mediaActivities.filter(
+          (act) => act.position === undefined || act.position >= firstPositioned,
+        )
+      : mediaActivities.slice(-MAX_MEDIA_STEPS);
+
+  const resolveTurnGroup = (pos: number | undefined, fallbackGroup: number): number => {
+    if (pos === undefined) return fallbackGroup;
+    let bucket = fallbackGroup;
+    for (let i = 0; i < recentMessages.length; i += 1) {
+      const mp = recentMessages[i]!.position;
+      if (mp !== undefined && pos > mp) {
+        bucket = mp + 0.5;
+      }
+    }
+    return bucket;
+  };
+
+  for (let actIdx = 0; actIdx < recentMediaActivities.length; actIdx += 1) {
+    const act = recentMediaActivities[actIdx]!;
+    const detail = act.detail!;
+    const kind = detectMediaKind(detail);
     if (!isDisplayableMediaKind(kind)) continue;
+    sequence += 1;
+    const basePos = act.position ?? maxMessagePos + 1 + actIdx;
+    const stepGroup = resolveTurnGroup(act.position, maxMessagePos + 1);
     pushItem({
       id: `act:${act.id}`,
       kind,
-      url: normalizeDisplayUrl(resolveMediaSrc(act.detail, hostId, threadId)),
+      url: normalizeDisplayUrl(resolveMediaSrc(detail, hostId, threadId)),
       name: act.title || kind,
       createdAt: act.updatedAt,
+      stepGroup,
+      orderKey: basePos * 1000 + sequence,
     });
   }
 
-  return items;
+  const sorted = Array.from(byUrl.values()).sort((a, b) => {
+    const orderDiff = (b.orderKey ?? 0) - (a.orderKey ?? 0);
+    if (orderDiff !== 0) return orderDiff;
+    const ta = a.createdAt ? Date.parse(a.createdAt) : 0;
+    const tb = b.createdAt ? Date.parse(b.createdAt) : 0;
+    return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+  });
+
+  const allowedGroups = new Set<number>();
+  const capped: AgentStandMediaItem[] = [];
+  for (const item of sorted) {
+    const group = item.stepGroup ?? 0;
+    if (!allowedGroups.has(group)) {
+      if (allowedGroups.size >= MAX_MEDIA_STEPS) break;
+      allowedGroups.add(group);
+    }
+    capped.push(item);
+  }
+  return capped;
 }
 
 export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBoardProps) {
@@ -245,7 +309,6 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
     activeKind,
     availableKinds,
     agentTitle,
-    agentSubtitle,
     hostId,
     threadId,
     messages,
@@ -643,17 +706,90 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
   const tabsToRender: readonly AgentStandKind[] =
     availableKinds.length > 0 ? availableKinds : [activeKind];
 
-  const countForKind = (kind: AgentStandKind): number => {
-    if (kind === "media") return visibleMedia.length;
-    if (kind === "browser") return browserTabs.length;
-    return devices.length;
-  };
-
   const renderKindIcon = (kind: AgentStandKind) => {
     if (kind === "media") return <Images size={18} />;
     if (kind === "browser") return <Globe size={18} />;
     return <Smartphone size={18} />;
   };
+
+  const renderMediaCard = (item: AgentStandMediaItem, featured: boolean) => (
+    <article
+      key={item.id}
+      className={`stand-media-card ${featured ? "is-featured" : ""} ${
+        item.kind === "image" ? "is-image-only" : ""
+      }`}
+    >
+      {item.kind === "image" && (
+        <button
+          type="button"
+          className="stand-media-preview-btn"
+          onClick={() => setFocusedMediaId(item.id)}
+          aria-label={`View ${item.name}`}
+        >
+          <img
+            src={item.url}
+            alt={item.name}
+            loading="lazy"
+            onError={() => markMediaFailed(item.id)}
+          />
+        </button>
+      )}
+      {item.kind === "video" && (
+        <div className="stand-media-video-wrap">
+          <video
+            src={item.url}
+            controls
+            playsInline
+            preload="metadata"
+            aria-label={item.name}
+            onError={() => markMediaFailed(item.id)}
+          />
+        </div>
+      )}
+      {item.kind === "audio" && (
+        <div className="stand-media-audio-wrap">
+          <span className="stand-media-audio-icon">
+            <Music size={22} />
+          </span>
+          <audio
+            src={item.url}
+            controls
+            preload="metadata"
+            aria-label={item.name}
+            onError={() => markMediaFailed(item.id)}
+          />
+        </div>
+      )}
+      {item.kind !== "image" && (
+        <div className="stand-media-footer">
+          <span className="stand-media-name" title={item.name}>
+            {item.name}
+          </span>
+          <div className="stand-media-footer-actions">
+            {item.kind === "video" && (
+              <button
+                type="button"
+                className="stand-media-link"
+                onClick={() => setFocusedMediaId(item.id)}
+                aria-label={`Expand ${item.name}`}
+              >
+                <Maximize2 size={16} />
+              </button>
+            )}
+            <a
+              className="stand-media-link"
+              href={item.url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ArrowUpRight size={16} />
+              <span>Open</span>
+            </a>
+          </div>
+        </div>
+      )}
+    </article>
+  );
 
   const renderMediaMode = () => {
     if (visibleMedia.length === 0) {
@@ -737,80 +873,30 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
       );
     }
 
-    return (
-      <div className="stand-media-grid">
-        {visibleMedia.map((item) => (
-          <article key={item.id} className="stand-media-card">
-            {item.kind === "image" && (
-              <button
-                type="button"
-                className="stand-media-preview-btn"
-                onClick={() => setFocusedMediaId(item.id)}
-                aria-label={`View ${item.name}`}
-              >
-                <img
-                  src={item.url}
-                  alt={item.name}
-                  loading="lazy"
-                  onError={() => markMediaFailed(item.id)}
-                />
-              </button>
-            )}
-            {item.kind === "video" && (
-              <div className="stand-media-video-wrap">
-                <video
-                  src={item.url}
-                  controls
-                  playsInline
-                  preload="metadata"
-                  aria-label={item.name}
-                  onError={() => markMediaFailed(item.id)}
-                />
-              </div>
-            )}
-            {item.kind === "audio" && (
-              <div className="stand-media-audio-wrap">
-                <span className="stand-media-audio-icon">
-                  <Music size={22} />
-                </span>
-                <audio
-                  src={item.url}
-                  controls
-                  preload="metadata"
-                  aria-label={item.name}
-                  onError={() => markMediaFailed(item.id)}
-                />
-              </div>
-            )}
+    const latestGroup = visibleMedia[0]?.stepGroup;
+    const latestItems =
+      latestGroup !== undefined
+        ? visibleMedia.filter((item) => item.stepGroup === latestGroup)
+        : visibleMedia.slice(0, 1);
+    const earlierItems = visibleMedia.slice(latestItems.length);
 
-            <div className="stand-media-footer">
-              <span className="stand-media-name" title={item.name}>
-                {item.name}
-              </span>
-              <div className="stand-media-footer-actions">
-                {item.kind === "video" && (
-                  <button
-                    type="button"
-                    className="stand-media-link"
-                    onClick={() => setFocusedMediaId(item.id)}
-                    aria-label={`Expand ${item.name}`}
-                  >
-                    <Maximize2 size={16} />
-                  </button>
-                )}
-                <a
-                  className="stand-media-link"
-                  href={item.url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <ArrowUpRight size={16} />
-                  <span>Open</span>
-                </a>
-              </div>
-            </div>
-          </article>
-        ))}
+    return (
+      <div className="stand-media-flow">
+        <section
+          className={`stand-media-latest ${latestItems.length === 1 ? "is-single" : "is-multi"}`}
+          aria-label="Latest media"
+        >
+          {latestItems.map((item) => renderMediaCard(item, true))}
+        </section>
+
+        {earlierItems.length > 0 && (
+          <>
+            <div className="stand-media-divider" aria-hidden="true" />
+            <section className="stand-media-grid" aria-label="Earlier media">
+              {earlierItems.map((item) => renderMediaCard(item, false))}
+            </section>
+          </>
+        )}
       </div>
     );
   };
@@ -1452,13 +1538,8 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
         }
       }}
     >
-      <header className="stand-board-header">
-        <div className="stand-board-identity">
-          <h2 className="stand-board-title">{agentTitle}</h2>
-          {agentSubtitle && <span className="stand-board-subtitle">{agentSubtitle}</span>}
-        </div>
-
-        <nav className="stand-board-tabs" aria-label="Stand mode">
+      {tabsToRender.length > 1 && (
+        <nav className="stand-board-floating-tabs" aria-label="Stand mode">
           {tabsToRender.map((kind) => (
             <button
               key={kind}
@@ -1468,34 +1549,33 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
             >
               {renderKindIcon(kind)}
               <span>{KIND_LABELS[kind]}</span>
-              <span className="stand-board-tab-count">{countForKind(kind)}</span>
             </button>
           ))}
         </nav>
+      )}
 
-        <div className="stand-board-actions">
-          {onRefresh && (
-            <button
-              type="button"
-              className="stand-board-btn is-icon"
-              aria-label="Refresh stand"
-              title="Refresh"
-              onClick={onRefresh}
-            >
-              <RefreshCw size={18} />
-            </button>
-          )}
+      <div className="stand-board-floating-actions">
+        {onRefresh && (
           <button
             type="button"
             className="stand-board-btn is-icon"
-            aria-label="Close canvas board"
-            title="Close (Esc)"
-            onClick={onClose}
+            aria-label="Refresh stand"
+            title="Refresh"
+            onClick={onRefresh}
           >
-            <X size={20} />
+            <RefreshCw size={18} />
           </button>
-        </div>
-      </header>
+        )}
+        <button
+          type="button"
+          className="stand-board-btn is-icon"
+          aria-label="Close canvas board"
+          title="Close (Esc)"
+          onClick={onClose}
+        >
+          <X size={20} />
+        </button>
+      </div>
 
       <main className={`stand-board-body ${activeKind === "device" ? "is-device-mode" : ""}`}>
         {activeKind === "media" && renderMediaMode()}

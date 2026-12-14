@@ -3126,10 +3126,61 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       rainSlotHash(slot, seed) < 0.28 &&
       !(rainSlotHash(slot - 1, seed) < 0.28 && rainSlotHash(slot - 2, seed) < 0.28);
 
+    let qualityTier: 0 | 1 | 2 = 0;
+    let emaFrameMs = 16.6;
+    let slowStreakSec = 0;
+    let fastStreakSec = 0;
+    let frameIndex = 0;
+
+    const qualityDprCap = (tier: 0 | 1 | 2): number =>
+      tier === 0 ? 1.5 : tier === 1 ? 1.1 : 0.85;
+    const qualityLightBudget = (tier: 0 | 1 | 2): number =>
+      tier === 0 ? SCENE_POINT_LIGHT_COUNT : tier === 1 ? 8 : 4;
+
+    const applyQualityTier = (nextTier: 0 | 1 | 2) => {
+      if (nextTier === qualityTier) return;
+      qualityTier = nextTier;
+      const nextDpr = Math.min(window.devicePixelRatio || 1, qualityDprCap(qualityTier));
+      if (Math.abs(renderer.getPixelRatio() - nextDpr) > 0.02) {
+        renderer.setPixelRatio(nextDpr);
+        renderer.setSize(viewW, viewH);
+        atmosphere.resize(viewW, viewH);
+      }
+      if (qualityTier === 0) {
+        renderer.shadowMap.needsUpdate = true;
+      }
+    };
+
     const animate = (now: number) => {
-      const dt = Math.min((now - prevTime) / 1000, 0.05);
+      const rawFrameMs = now - prevTime;
+      const dt = Math.min(rawFrameMs / 1000, 0.05);
       prevTime = now;
       const t = now * 0.001;
+      frameIndex += 1;
+
+      if (!document.hidden && rawFrameMs > 2 && rawFrameMs < 250) {
+        emaFrameMs = emaFrameMs * 0.92 + rawFrameMs * 0.08;
+        const downThreshold = qualityTier === 0 ? 25 : qualityTier === 1 ? 36 : Number.POSITIVE_INFINITY;
+        const upThreshold = qualityTier === 2 ? 20 : qualityTier === 1 ? 15 : 0;
+        if (emaFrameMs > downThreshold) {
+          slowStreakSec += dt;
+          fastStreakSec = 0;
+          if (slowStreakSec >= 1.5) {
+            slowStreakSec = 0;
+            applyQualityTier((qualityTier + 1) as 0 | 1 | 2);
+          }
+        } else if (qualityTier > 0 && emaFrameMs < upThreshold) {
+          fastStreakSec += dt;
+          slowStreakSec = 0;
+          if (fastStreakSec >= 5.0) {
+            fastStreakSec = 0;
+            applyQualityTier((qualityTier - 1) as 0 | 1 | 2);
+          }
+        } else {
+          slowStreakSec = Math.max(0, slowStreakSec - dt * 0.5);
+          fastStreakSec = Math.max(0, fastStreakSec - dt * 0.5);
+        }
+      }
 
       const wantedSidebarW = Math.max(0, Math.min(viewW * 0.72, propsRef.current.sidebarWidth ?? 0));
       if (Math.abs(wantedSidebarW - lastAppliedSidebarW) >= 1) {
@@ -3275,8 +3326,21 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         keysRef.current.size > 0 ||
         departingAgentsRef.current.length > 0 ||
         arrivingAgentsRef.current.length > 0;
-      const shadowIntervalMs = hasMovingActors ? 65 : 140;
-      if (shadowTargetMoved || sunAngleChanged || now - lastShadowUpdateAt >= shadowIntervalMs) {
+      const shadowIntervalMs =
+        qualityTier === 2
+          ? 2000
+          : qualityTier === 1
+            ? hasMovingActors
+              ? 220
+              : 500
+            : hasMovingActors
+              ? 65
+              : 140;
+      const allowShadowRefresh =
+        qualityTier < 2
+          ? shadowTargetMoved || sunAngleChanged || now - lastShadowUpdateAt >= shadowIntervalMs
+          : now - lastShadowUpdateAt >= shadowIntervalMs;
+      if (allowShadowRefresh) {
         renderer.shadowMap.needsUpdate = true;
         lastShadowX = snappedX;
         lastShadowZ = snappedZ;
@@ -4380,7 +4444,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
 
       const poolLights = sceneLightPoolRef.current;
-      const pickCount = Math.min(poolLights.length, lightCandidateCount);
+      const activePoolBudget = Math.min(poolLights.length, qualityLightBudget(qualityTier));
+      const pickCount = Math.min(activePoolBudget, lightCandidateCount);
       for (let slot = 0; slot < pickCount; slot += 1) {
         let bestIdx = slot;
         let bestScore = lightCandidates[slot]!.score;
@@ -4398,8 +4463,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
       }
       let cutoffScore = 0;
-      if (lightCandidateCount > poolLights.length) {
-        for (let j = poolLights.length; j < lightCandidateCount; j += 1) {
+      if (lightCandidateCount > activePoolBudget) {
+        for (let j = activePoolBudget; j < lightCandidateCount; j += 1) {
           if (lightCandidates[j]!.score > cutoffScore) {
             cutoffScore = lightCandidates[j]!.score;
           }
@@ -4426,7 +4491,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         poolLights[slot]!.intensity = 0;
       }
 
-      particlePool.update(dt);
+      if (qualityTier === 0 || frameIndex % (qualityTier === 1 ? 2 : 3) === 0) {
+        particlePool.update(qualityTier === 0 ? dt : dt * (qualityTier === 1 ? 2 : 3));
+      }
 
       const depList = departingAgentsRef.current;
       let depWrite = 0;

@@ -122,7 +122,7 @@ interface RampPoint {
 }
 
 interface ToneSpec {
-  readonly ctx: AudioContext;
+  readonly ctx: BaseAudioContext;
   readonly type: OscillatorType;
   readonly start: number;
   readonly duration: number;
@@ -136,7 +136,7 @@ interface ToneSpec {
 }
 
 interface NoiseSpec {
-  readonly ctx: AudioContext;
+  readonly ctx: BaseAudioContext;
   readonly buffer: AudioBuffer;
   readonly filterType: BiquadFilterType;
   readonly start: number;
@@ -181,6 +181,9 @@ export class OfficeSoundEngine {
   #lastMurmurGain = 0;
   #lastMurmurFreq = 340;
   #vinylSource: AudioBufferSourceNode | null = null;
+  #vinylMusicSource: AudioBufferSourceNode | null = null;
+  #vinylLoopBuffer: AudioBuffer | null = null;
+  #vinylLoopPromise: Promise<AudioBuffer | null> | null = null;
   #vinylGain: GainNode | null = null;
   #vinylFilter: BiquadFilterNode | null = null;
   #vinylCrackleGain: GainNode | null = null;
@@ -590,6 +593,7 @@ export class OfficeSoundEngine {
       }
     }
     this.#preloadSamples(ctx);
+    void this.#ensureVinylLoopBuffer(ctx.sampleRate);
   }
 
   #resolveSampleUrl(path: string): string {
@@ -1031,7 +1035,7 @@ export class OfficeSoundEngine {
   }
 
   #scheduleVinylRhodesChord(
-    ctx: AudioContext,
+    ctx: BaseAudioContext,
     rhodesBus: BiquadFilterNode,
     chord: readonly [number, number, number, number],
     start: number,
@@ -1092,7 +1096,7 @@ export class OfficeSoundEngine {
   }
 
   #scheduleVinylBassNote(
-    ctx: AudioContext,
+    ctx: BaseAudioContext,
     bassBus: BiquadFilterNode,
     freq: number,
     start: number,
@@ -1133,13 +1137,14 @@ export class OfficeSoundEngine {
   }
 
   #scheduleVinylBar(
-    ctx: AudioContext,
+    ctx: BaseAudioContext,
     musicGain: GainNode,
     barIndex: number,
     barStart: number,
+    noiseBuffer: AudioBuffer,
   ): void {
     const bar = VINYL_PROGRESSION[barIndex % VINYL_PROGRESSION.length];
-    if (!bar || !this.#whiteNoiseBuffer) return;
+    if (!bar) return;
 
     const rhodesBus = ctx.createBiquadFilter();
     rhodesBus.type = "lowpass";
@@ -1251,7 +1256,7 @@ export class OfficeSoundEngine {
       const snareStart = barStart + beat * VINYL_BEAT_SECONDS;
       this.#playFilteredNoise({
         ctx,
-        buffer: this.#whiteNoiseBuffer,
+        buffer: noiseBuffer,
         filterType: "bandpass",
         start: snareStart,
         duration: 0.085,
@@ -1282,7 +1287,7 @@ export class OfficeSoundEngine {
         barStart + step * VINYL_BEAT_SECONDS * 0.5 + (isOffbeat ? VINYL_SWING_SECONDS : 0);
       this.#playFilteredNoise({
         ctx,
-        buffer: this.#whiteNoiseBuffer,
+        buffer: noiseBuffer,
         filterType: "bandpass",
         start: hatStart,
         duration: 0.028,
@@ -1299,7 +1304,7 @@ export class OfficeSoundEngine {
     for (const popOffset of popOffsets) {
       this.#playFilteredNoise({
         ctx,
-        buffer: this.#whiteNoiseBuffer,
+        buffer: noiseBuffer,
         filterType: "bandpass",
         start: barStart + popOffset,
         duration: 0.0045,
@@ -1313,6 +1318,103 @@ export class OfficeSoundEngine {
     }
   }
 
+  #ensureVinylLoopBuffer(sampleRate: number): Promise<AudioBuffer | null> {
+    if (this.#vinylLoopBuffer) {
+      return Promise.resolve(this.#vinylLoopBuffer);
+    }
+    if (this.#vinylLoopPromise) {
+      return this.#vinylLoopPromise;
+    }
+    const OfflineCtor =
+      typeof window !== "undefined" ? window.OfflineAudioContext : undefined;
+    if (typeof OfflineCtor !== "function") {
+      return Promise.resolve(null);
+    }
+
+    const totalDuration = VINYL_PROGRESSION.length * VINYL_BAR_SECONDS;
+    const rate = Number.isFinite(sampleRate) && sampleRate >= 8000 ? Math.round(sampleRate) : 44100;
+    const frameCount = Math.ceil(totalDuration * rate);
+
+    this.#vinylLoopPromise = (async () => {
+      try {
+        const offline = new OfflineCtor(2, frameCount, rate);
+        const noiseFrames = Math.ceil(rate * 1.5);
+        const whiteNoise = offline.createBuffer(1, noiseFrames, rate);
+        const noiseData = whiteNoise.getChannelData(0);
+        for (let i = 0; i < noiseFrames; i += 1) {
+          noiseData[i] = Math.random() * 2 - 1;
+        }
+
+        const loopGain = offline.createGain();
+        loopGain.gain.setValueAtTime(0, 0);
+        loopGain.gain.linearRampToValueAtTime(1, 0.012);
+        loopGain.gain.setValueAtTime(1, Math.max(0.02, totalDuration - 0.015));
+        loopGain.gain.linearRampToValueAtTime(0, totalDuration);
+        loopGain.connect(offline.destination);
+
+        for (let barIndex = 0; barIndex < VINYL_PROGRESSION.length; barIndex += 1) {
+          this.#scheduleVinylBar(
+            offline,
+            loopGain,
+            barIndex,
+            barIndex * VINYL_BAR_SECONDS,
+            whiteNoise,
+          );
+        }
+
+        const rendered = await offline.startRendering();
+        if (!this.#ctx) {
+          return null;
+        }
+        this.#vinylLoopBuffer = rendered;
+        if (
+          this.#vinylPlaying &&
+          this.#vinylSource &&
+          !this.#vinylMusicSource &&
+          this.#vinylMusicGain &&
+          !this.#muted &&
+          !document.hidden &&
+          this.#ctx.state !== "closed"
+        ) {
+          this.#switchVinylToPrerenderedLoop(rendered);
+        }
+        return rendered;
+      } catch {
+        this.#vinylLoopPromise = null;
+        return null;
+      }
+    })();
+
+    return this.#vinylLoopPromise;
+  }
+
+  #switchVinylToPrerenderedLoop(buffer: AudioBuffer): void {
+    const ctx = this.#ctx;
+    const vinylGain = this.#vinylGain;
+    if (!ctx || !vinylGain || this.#vinylMusicSource || !this.#vinylPlaying) return;
+    this.#clearVinylMusicTimer();
+    const now = ctx.currentTime;
+    const oldMusicGain = this.#vinylMusicGain;
+    if (oldMusicGain) {
+      oldMusicGain.gain.cancelScheduledValues(now);
+      oldMusicGain.gain.setValueAtTime(oldMusicGain.gain.value, now);
+      oldMusicGain.gain.linearRampToValueAtTime(0, now + 0.18);
+    }
+
+    const nextGain = ctx.createGain();
+    nextGain.gain.setValueAtTime(0, now);
+    nextGain.gain.linearRampToValueAtTime(1, now + 0.18);
+    nextGain.connect(vinylGain);
+    this.#vinylMusicGain = nextGain;
+
+    const musicSrc = ctx.createBufferSource();
+    musicSrc.buffer = buffer;
+    musicSrc.loop = true;
+    musicSrc.connect(nextGain);
+    musicSrc.start(now, (this.#vinylBarIndex * VINYL_BAR_SECONDS) % buffer.duration);
+    this.#vinylMusicSource = musicSrc;
+  }
+
   #pumpVinylMusic(): void {
     this.#clearVinylMusicTimer();
     const ctx = this.#ctx;
@@ -1320,7 +1422,9 @@ export class OfficeSoundEngine {
     if (
       !ctx ||
       !musicGain ||
+      !this.#whiteNoiseBuffer ||
       !this.#vinylPlaying ||
+      this.#vinylMusicSource !== null ||
       this.#muted ||
       document.hidden ||
       ctx.state === "closed"
@@ -1329,7 +1433,13 @@ export class OfficeSoundEngine {
     }
 
     const barStart = Math.max(ctx.currentTime + 0.04, this.#vinylNextBarTime);
-    this.#scheduleVinylBar(ctx, musicGain, this.#vinylBarIndex, barStart);
+    this.#scheduleVinylBar(
+      ctx,
+      musicGain,
+      this.#vinylBarIndex,
+      barStart,
+      this.#whiteNoiseBuffer,
+    );
     this.#vinylBarIndex = (this.#vinylBarIndex + 1) % VINYL_PROGRESSION.length;
     this.#vinylNextBarTime = barStart + VINYL_BAR_SECONDS;
 
@@ -1379,6 +1489,17 @@ export class OfficeSoundEngine {
     this.#vinylGain.gain.setValueAtTime(0, now);
     this.#vinylGain.gain.setTargetAtTime(1, now, 0.22);
 
+    if (this.#vinylLoopBuffer) {
+      const musicSrc = this.#ctx.createBufferSource();
+      musicSrc.buffer = this.#vinylLoopBuffer;
+      musicSrc.loop = true;
+      musicSrc.connect(musicGain);
+      musicSrc.start(now + initialDelay);
+      this.#vinylMusicSource = musicSrc;
+      return;
+    }
+
+    void this.#ensureVinylLoopBuffer(this.#ctx.sampleRate);
     this.#vinylNextBarTime = now + initialDelay;
     this.#pumpVinylMusic();
   }
@@ -1397,6 +1518,14 @@ export class OfficeSoundEngine {
       }
     }
     this.#vinylMusicGain = null;
+    if (this.#vinylMusicSource) {
+      try {
+        this.#vinylMusicSource.stop();
+      } catch {
+      }
+      this.#vinylMusicSource.disconnect();
+      this.#vinylMusicSource = null;
+    }
     if (this.#vinylSource) {
       try {
         this.#vinylSource.stop();
@@ -3247,8 +3376,8 @@ export class OfficeSoundEngine {
   playVinylToggle(playing: boolean): void {
     if (!playing) {
       this.#vinylPlaying = false;
-    this.#vinylBarIndex = 0;
-    this.#vinylNextBarTime = 0;
+      this.#vinylBarIndex = 0;
+      this.#vinylNextBarTime = 0;
       this.#stopVinylSourceImmediately();
       const ctx = this.#activeContext();
       if (!ctx || !this.#whiteNoiseBuffer) return;
@@ -4715,6 +4844,8 @@ export class OfficeSoundEngine {
     this.#vinylPlaying = false;
     this.#vinylBarIndex = 0;
     this.#vinylNextBarTime = 0;
+    this.#vinylLoopBuffer = null;
+    this.#vinylLoopPromise = null;
     this.#rainIntensity = 0;
     this.#rainIndoorFactor = 0.65;
     this.#rainUsingSample = false;

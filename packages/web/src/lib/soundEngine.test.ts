@@ -3123,5 +3123,59 @@ describe("OfficeSoundEngine", () => {
 
       engine.dispose();
     });
+
+    it("pre-renders the 8-bar vinyl loop via OfflineAudioContext and loops without main-thread timers", async () => {
+      let offlineRenderCount = 0;
+      class FakeOfflineAudioContext extends FakeAudioContext {
+        readonly length: number;
+        readonly channels: number;
+
+        constructor(channels: number, length: number, _sampleRate: number) {
+          super();
+          this.channels = channels;
+          this.length = length;
+        }
+
+        async startRendering(): Promise<AudioBuffer> {
+          offlineRenderCount += 1;
+          return this.createBuffer(
+            this.channels,
+            this.length,
+            this.sampleRate,
+          ) as unknown as AudioBuffer;
+        }
+      }
+
+      const prevOffline = (window as unknown as { OfflineAudioContext?: unknown }).OfflineAudioContext;
+      (window as unknown as { OfflineAudioContext?: unknown }).OfflineAudioContext =
+        FakeOfflineAudioContext;
+      try {
+        const engine = new OfficeSoundEngine();
+        engine.unlock();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(offlineRenderCount).toBe(1);
+        const liveCtx = FakeAudioContext.instances.find(
+          (inst) => !(inst instanceof FakeOfflineAudioContext),
+        )!;
+        const oscBefore = liveCtx.oscillators.length;
+        const sourcesBefore = liveCtx.bufferSources.length;
+
+        engine.syncVinylState(true);
+        expect(liveCtx.bufferSources.length).toBeGreaterThanOrEqual(sourcesBefore + 2);
+        const loopingMusicSrc = liveCtx.bufferSources[liveCtx.bufferSources.length - 1]!;
+        expect(loopingMusicSrc.loop).toBe(true);
+        expect(loopingMusicSrc.startCalls).toHaveLength(1);
+        expect(liveCtx.oscillators.length).toBe(oscBefore);
+
+        vi.advanceTimersByTime(30_000);
+        expect(liveCtx.oscillators.length).toBe(oscBefore);
+
+        engine.dispose();
+      } finally {
+        (window as unknown as { OfflineAudioContext?: unknown }).OfflineAudioContext = prevOffline;
+      }
+    });
   });
 });

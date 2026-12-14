@@ -217,15 +217,32 @@ export function HostModal({
                 <span className="connect-step-line" />
               </div>
               <div className="connect-step-body">
-                <div className="connect-step-title">Create pairing link in T3 Code</div>
-                <div className="connect-crumbs">
-                  <span>Settings</span>
-                  <span className="connect-crumb-sep">›</span>
-                  <span>Sharing &amp; access</span>
-                  <span className="connect-crumb-sep">›</span>
-                  <span>Authorized clients</span>
-                  <span className="connect-crumb-sep">›</span>
-                  <span>Create link</span>
+                <div className="connect-step-title">Copy link in T3 Code</div>
+                <div className="connect-options-grid">
+                  <div className="connect-option-col">
+                    <div className="connect-option-label">Pairing link</div>
+                    <div className="connect-crumbs">
+                      <span>Settings</span>
+                      <span className="connect-crumb-sep">›</span>
+                      <span>Sharing &amp; access</span>
+                      <span className="connect-crumb-sep">›</span>
+                      <span>Authorized clients</span>
+                      <span className="connect-crumb-sep">›</span>
+                      <span>Create link</span>
+                    </div>
+                  </div>
+                  <div className="connect-option-col">
+                    <div className="connect-option-label">MCP URL</div>
+                    <div className="connect-crumbs">
+                      <span>Settings</span>
+                      <span className="connect-crumb-sep">›</span>
+                      <span>Sharing &amp; access</span>
+                      <span className="connect-crumb-sep">›</span>
+                      <span>T3 Connect</span>
+                      <span className="connect-crumb-sep">›</span>
+                      <span>MCP URL</span>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
