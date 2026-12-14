@@ -29,7 +29,7 @@ describe("VakhterHotwordAccumulator", () => {
     const res = acc.ingest({
       speakerId: "u1",
       speakerName: "Artem",
-      text: "Вахтёр, посмотри что в чате с wearos, сколько времени осталось? Отправляйся!",
+      text: "Вахтёр, посмотри что в чате с wearos, сколько времени осталось? Приём!",
       timestamp: 1000,
     });
     expect(res).toEqual({
@@ -40,7 +40,7 @@ describe("VakhterHotwordAccumulator", () => {
     expect(acc.isListening).toBe(false);
   });
 
-  it("accumulates multi-speaker utterances until отправляйся", () => {
+  it("accumulates multi-speaker utterances until приём", () => {
     const acc = new VakhterHotwordAccumulator();
     expect(
       acc.ingest({
@@ -78,7 +78,7 @@ describe("VakhterHotwordAccumulator", () => {
     const submit = acc.ingest({
       speakerId: "u1",
       speakerName: "Artem",
-      text: "отправляйся",
+      text: "приём",
       timestamp: 400,
     });
     expect(submit).toEqual({
@@ -101,7 +101,7 @@ describe("VakhterHotwordAccumulator", () => {
       acc.ingest({
         speakerId: "u1",
         speakerName: "Artem",
-        text: "вахтёр отправляйся",
+        text: "вахтёр приём",
         timestamp: 3,
       }),
     ).toEqual({ action: "cancel" });
@@ -145,7 +145,7 @@ describe("VakhterSession end-to-end orchestration", () => {
   it("serializes per-speaker STT, launches T3 thread, and speaks synthesized reply", async () => {
     const transcripts = [
       "вахтер посмотри что в чате с wearos",
-      "сколько времени осталось отправляйся",
+      "сколько времени осталось приём",
     ];
     let sttActive = 0;
     let maxConcurrentStt = 0;
@@ -285,7 +285,7 @@ describe("VakhterSession end-to-end orchestration", () => {
       name: "STT Only",
       ownerName: "Artem",
       mode: "direct",
-      transcribePcm16: vi.fn(async () => "вахтер проверь статус отправляйся"),
+      transcribePcm16: vi.fn(async () => "вахтер проверь статус прием"),
       launchThread: vi.fn(async () => {
         threadStatus = "running";
         setTimeout(() => {

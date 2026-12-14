@@ -1810,7 +1810,7 @@ export function App() {
               </div>
               <div className="vakhter-popover-body">
                 <div className="vakhter-hint">
-                  Скажи в войсе: <code>«вахтёр … отправляйся»</code> (отмена: <code>«отбой»</code>)
+                  Скажи в войсе: <code>«вахтёр … приём»</code> (отмена: <code>«отбой»</code>)
                 </div>
                 {vakhter.activeSpeakers.length > 0 && (
                   <div className="vakhter-row">

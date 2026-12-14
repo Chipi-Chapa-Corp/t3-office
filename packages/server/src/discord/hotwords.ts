@@ -2,7 +2,7 @@ import type { SpeechCustomWordEntry } from "@t3-office/t3-bridge";
 
 export const VAKHTER_CUSTOM_WORDS: readonly SpeechCustomWordEntry[] = [
   { term: "вахтёр", aliases: ["вахтер", "вактер", "вактёр"] },
-  { term: "отправляйся", aliases: ["отправляй", "отправься"] },
+  { term: "приём", aliases: ["прием"] },
   { term: "отбой", aliases: ["отмена"] },
 ];
 
@@ -29,14 +29,7 @@ const WAKE_WORDS = new Set([
   "фактера",
 ]);
 
-const SEND_WORDS = new Set([
-  "отправляйся",
-  "отправляй",
-  "отправься",
-  "отправляйте",
-  "отправляем",
-  "отправляйсяка",
-]);
+const SEND_WORDS = new Set(["прием"]);
 
 const CANCEL_WORDS = new Set(["отбой", "отмена", "отмени", "забудь"]);
 

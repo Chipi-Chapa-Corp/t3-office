@@ -414,7 +414,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       try {
         await this.#joinChannel(voiceChannel);
         await interaction.editReply(
-          `Вахтёр зашёл в **${voiceChannel.name}** (DAVE E2EE). Скажи «вахтёр … отправляйся».`,
+          `Вахтёр зашёл в **${voiceChannel.name}** (DAVE E2EE). Скажи «вахтёр … приём».`,
         );
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
