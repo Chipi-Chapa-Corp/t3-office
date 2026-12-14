@@ -201,6 +201,9 @@ export async function transcribeAzureFastSttPcm16(
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
+    if (res.status === 422 && detail.includes("NoLanguageIdentified")) {
+      return "";
+    }
     throw new Error(`Azure Fast STT HTTP ${res.status}: ${detail.slice(0, 180)}`);
   }
   const data = (await res.json()) as {

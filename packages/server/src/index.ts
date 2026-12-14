@@ -3795,5 +3795,15 @@ if (isEntrypoint) {
     process.stdout.write(
       `[t3-office] server listening on http://0.0.0.0:${running.port}${demoMode ? " (demo host enabled)" : ""}${azureSpeech ? ` (azure speech: ${azureSpeech.region}, voice=${azureSpeech.voice}, stt=${azureSpeech.enableStt ? "on" : "off"})` : ""}\n`,
     );
+    let shuttingDown = false;
+    const shutdown = () => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      const force = setTimeout(() => process.exit(0), 250);
+      force.unref();
+      void running.close().finally(() => process.exit(0));
+    };
+    process.once("SIGTERM", shutdown);
+    process.once("SIGINT", shutdown);
   });
 }
