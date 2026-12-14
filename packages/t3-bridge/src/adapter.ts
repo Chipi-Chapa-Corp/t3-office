@@ -1,17 +1,13 @@
 import type {
-  T3ActivityItem,
   T3HostMode,
   T3HostSummary,
   T3InteractionMode,
-  T3Message,
   T3ModelSelection,
   T3Project,
   T3ProviderDescriptor,
+  T3ReadThreadResult,
   T3RuntimeMode,
   T3SendMode,
-  T3SubagentNode,
-  T3ThreadConfig,
-  T3ThreadStatus,
   T3ThreadSummary,
   UploadAttachmentInput,
 } from "@t3-office/protocol";
@@ -33,13 +29,7 @@ export interface T3HostAdapter {
     summary: T3HostSummary;
     threads: T3ThreadSummary[];
   }>;
-  readThread(threadId: string): Promise<{
-    messages: T3Message[];
-    subagents: T3SubagentNode[];
-    activity: T3ActivityItem[];
-    threadStatus: T3ThreadStatus | null;
-    threadConfig: T3ThreadConfig | null;
-  }>;
+  readThread(threadId: string): Promise<T3ReadThreadResult>;
   sendMessage(
     threadId: string,
     text: string,
@@ -146,13 +136,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     }
   }
 
-  readThread(threadId: string): Promise<{
-    messages: T3Message[];
-    subagents: T3SubagentNode[];
-    activity: T3ActivityItem[];
-    threadStatus: T3ThreadStatus | null;
-    threadConfig: T3ThreadConfig | null;
-  }> {
+  readThread(threadId: string): Promise<T3ReadThreadResult> {
     return this.#mcp.readThread(threadId);
   }
 

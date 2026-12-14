@@ -368,6 +368,17 @@ export function getWalkableRects(layout: OfficeLayout, pad = 12): Rect[] {
 
     const dr = room.doorRect;
     const doorOnBottom = dr.y > r.y + r.h / 2;
+    const apronTop = doorOnBottom ? r.y + r.h + 4 : h.y + h.h - pad - 2;
+    const apronBottom = doorOnBottom ? h.y + pad + 2 : r.y - 4;
+    if (apronBottom > apronTop) {
+      rects.push({
+        x: Math.max(h.x + pad, r.x + pad),
+        y: apronTop,
+        w: Math.max(16, Math.min(h.x + h.w - pad, r.x + r.w - pad) - Math.max(h.x + pad, r.x + pad)),
+        h: apronBottom - apronTop,
+      });
+    }
+
     const bridgeLeft = dr.x + 10;
     const bridgeW = Math.max(20, dr.w - 20);
     const bridgeTop = doorOnBottom ? r.y + r.h - pad - 6 : h.y + h.h - pad - 6;

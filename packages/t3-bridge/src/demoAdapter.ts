@@ -1,18 +1,20 @@
-import type {
-  T3ActivityItem,
-  T3HostSummary,
-  T3InteractionMode,
-  T3Message,
-  T3ModelSelection,
-  T3Project,
-  T3ProviderDescriptor,
-  T3RuntimeMode,
-  T3SendMode,
-  T3SubagentNode,
-  T3ThreadConfig,
-  T3ThreadStatus,
-  T3ThreadSummary,
-  UploadAttachmentInput,
+import {
+  createStandSummary,
+  type T3BrowserTab,
+  type T3DeviceSession,
+  type T3HostSummary,
+  type T3InteractionMode,
+  type T3Message,
+  type T3ModelSelection,
+  type T3Project,
+  type T3ProviderDescriptor,
+  type T3ReadThreadResult,
+  type T3RuntimeMode,
+  type T3SendMode,
+  type T3SubagentNode,
+  type T3ThreadConfig,
+  type T3ThreadSummary,
+  type UploadAttachmentInput,
 } from "@t3-office/protocol";
 import type { T3HostAdapter } from "./adapter.ts";
 import type { T3HttpResponse } from "./transport.ts";
@@ -32,6 +34,54 @@ const DEMO_SVG_PREVIEW = `<svg xmlns="http://www.w3.org/2000/svg" width="520" he
   <text x="298" y="138" fill="#cbd5e1" font-family="monospace" font-size="11">4.8x faster frame sync</text>
   <text x="298" y="162" fill="#cbd5e1" font-family="monospace" font-size="11">0 dropped voice chunks</text>
   <text x="298" y="186" fill="#86efac" font-family="monospace" font-size="11">All 24 tests passing</text>
+</svg>`;
+
+const DEMO_SVG_ARCH = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <rect width="640" height="360" rx="16" fill="#0b0d12"/>
+  <rect x="24" y="24" width="592" height="44" rx="10" fill="#151923" stroke="#272c3a"/>
+  <text x="44" y="51" fill="#e5e7eb" font-family="sans-serif" font-size="16" font-weight="600">Spatial Office Pipeline · 60fps Scene Graph</text>
+  <rect x="36" y="96" width="164" height="216" rx="12" fill="#11151f" stroke="#272c3a"/>
+  <text x="54" y="130" fill="#93c5fd" font-family="sans-serif" font-size="14" font-weight="600">T3 MCP Bridge</text>
+  <rect x="54" y="150" width="128" height="14" rx="4" fill="#1f2937"/>
+  <rect x="54" y="176" width="104" height="14" rx="4" fill="#1f2937"/>
+  <rect x="238" y="96" width="164" height="216" rx="12" fill="#11151f" stroke="#272c3a"/>
+  <text x="256" y="130" fill="#a7f3d0" font-family="sans-serif" font-size="14" font-weight="600">Office Server</text>
+  <rect x="256" y="150" width="128" height="14" rx="4" fill="#1f2937"/>
+  <rect x="256" y="176" width="112" height="14" rx="4" fill="#1f2937"/>
+  <rect x="440" y="96" width="164" height="216" rx="12" fill="#11151f" stroke="#272c3a"/>
+  <text x="458" y="130" fill="#e5e7eb" font-family="sans-serif" font-size="14" font-weight="600">WebGL Canvas</text>
+  <rect x="458" y="150" width="128" height="14" rx="4" fill="#1f2937"/>
+  <rect x="458" y="176" width="96" height="14" rx="4" fill="#1f2937"/>
+</svg>`;
+
+const DEMO_SVG_BROWSER = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600" viewBox="0 0 960 600">
+  <rect width="960" height="600" fill="#0d1017"/>
+  <rect width="960" height="48" fill="#141822"/>
+  <circle cx="24" cy="24" r="6" fill="#475569"/>
+  <circle cx="44" cy="24" r="6" fill="#475569"/>
+  <circle cx="64" cy="24" r="6" fill="#475569"/>
+  <rect x="110" y="11" width="420" height="26" rx="6" fill="#0b0d12" stroke="#252b3b"/>
+  <text x="126" y="29" fill="#9ca3af" font-family="monospace" font-size="13">http://localhost:5173/dashboard</text>
+  <rect x="40" y="80" width="240" height="480" rx="12" fill="#121620" stroke="#1f2533"/>
+  <rect x="304" y="80" width="616" height="210" rx="12" fill="#121620" stroke="#1f2533"/>
+  <text x="332" y="128" fill="#f3f4f6" font-family="sans-serif" font-size="22" font-weight="600">Live Preview Workspace</text>
+  <text x="332" y="160" fill="#9ca3af" font-family="sans-serif" font-size="15">Connected to local dev server · Hot reload active</text>
+  <rect x="304" y="314" width="296" height="246" rx="12" fill="#121620" stroke="#1f2533"/>
+  <rect x="624" y="314" width="296" height="246" rx="12" fill="#121620" stroke="#1f2533"/>
+</svg>`;
+
+const DEMO_SVG_DEVICE = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="860" viewBox="0 0 420 860">
+  <rect width="420" height="860" fill="#0b0d12"/>
+  <rect x="148" y="22" width="124" height="26" rx="13" fill="#161a24"/>
+  <text x="32" y="102" fill="#f8fafc" font-family="sans-serif" font-size="26" font-weight="600">T3 Companion</text>
+  <text x="32" y="132" fill="#94a3b8" font-family="sans-serif" font-size="16">Android 15 · Pixel 9 Pro</text>
+  <rect x="28" y="164" width="364" height="196" rx="18" fill="#141822" stroke="#252b3b"/>
+  <text x="52" y="210" fill="#e2e8f0" font-family="sans-serif" font-size="18" font-weight="600">Voice Bridge Connected</text>
+  <text x="52" y="242" fill="#94a3b8" font-family="sans-serif" font-size="15">Latency 22ms · 48kHz PCM</text>
+  <rect x="52" y="276" width="144" height="44" rx="10" fill="#e5e7eb"/>
+  <text x="82" y="304" fill="#0b0d12" font-family="sans-serif" font-size="15" font-weight="600">Push to Talk</text>
+  <rect x="28" y="384" width="364" height="132" rx="18" fill="#141822" stroke="#252b3b"/>
+  <rect x="28" y="540" width="364" height="132" rx="18" fill="#141822" stroke="#252b3b"/>
 </svg>`;
 
 export class DemoT3HostAdapter implements T3HostAdapter {
@@ -83,6 +133,8 @@ export class DemoT3HostAdapter implements T3HostAdapter {
 
   readonly #threads = new Map<string, T3ThreadSummary>();
   readonly #messages = new Map<string, T3Message[]>();
+  readonly #browserTabs = new Map<string, T3BrowserTab[]>();
+  readonly #devices = new Map<string, T3DeviceSession[]>();
   readonly #configs = new Map<string, T3ThreadConfig>();
   #counter = 1;
 
@@ -124,6 +176,10 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       lastActivity: "Streaming voice pipeline wired to /ws/voice",
       runtimeMode: "full-access",
       interactionMode: "default",
+      mediaCount: 2,
+      browserTabCount: 2,
+      deviceCount: 1,
+      stands: ["media", "browser", "device"],
       subagents: [t1Sub1, t1Sub2],
     });
     this.#configs.set("thread-office-ui", {
@@ -201,9 +257,53 @@ export class DemoT3HostAdapter implements T3HostAdapter {
             url: "/api/hosts/demo-t3/asset?path=%2Fdemo%2Fchart.svg",
             kind: "image",
           },
+          {
+            id: "demo-arch",
+            name: "spatial-architecture.svg",
+            mimeType: "image/svg+xml",
+            url: "/api/hosts/demo-t3/asset?path=%2Fdemo%2Farchitecture.svg",
+            kind: "image",
+          },
         ],
         toolName: null,
         status: "completed",
+      },
+    ]);
+
+    this.#browserTabs.set("thread-office-ui", [
+      {
+        id: "demo-tab-1",
+        title: "T3 Office Live Preview",
+        url: "http://localhost:5173/dashboard",
+        screenshotUrl: "/demo/browser-preview.svg",
+        active: true,
+        loading: false,
+        viewport: { width: 1280, height: 800 },
+        updatedAt: now,
+      },
+      {
+        id: "demo-tab-2",
+        title: "Voice Pipeline Docs",
+        url: "http://localhost:5173/docs/voice",
+        screenshotUrl: "/demo/architecture.svg",
+        active: false,
+        loading: false,
+        viewport: { width: 1280, height: 800 },
+        updatedAt: now,
+      },
+    ]);
+
+    this.#devices.set("thread-office-ui", [
+      {
+        id: "emulator-5554",
+        hostId: "local",
+        name: "Pixel 9 Pro",
+        platform: "android",
+        osVersion: "Android 15.0",
+        status: "booted",
+        physical: false,
+        screenshotUrl: "/demo/device-screen.svg",
+        updatedAt: now,
       },
     ]);
 
@@ -268,18 +368,30 @@ export class DemoT3HostAdapter implements T3HostAdapter {
     };
   }
 
-  async readThread(threadId: string): Promise<{
-    messages: T3Message[];
-    subagents: T3SubagentNode[];
-    activity: T3ActivityItem[];
-    threadStatus: T3ThreadStatus | null;
-    threadConfig: T3ThreadConfig | null;
-  }> {
+  async readThread(threadId: string): Promise<T3ReadThreadResult> {
     const thread = this.#threads.get(threadId);
+    const messages = this.#messages.get(threadId) ?? [];
+    const browserTabs = this.#browserTabs.get(threadId) ?? [];
+    const devices = this.#devices.get(threadId) ?? [];
+    const mediaCount = messages.reduce(
+      (sum, msg) =>
+        sum +
+        msg.attachments.filter(
+          (att) => att.kind === "image" || att.kind === "video" || att.kind === "audio",
+        ).length,
+      0,
+    );
     return {
-      messages: this.#messages.get(threadId) ?? [],
+      messages,
       subagents: thread?.subagents ?? [],
       activity: [],
+      browserTabs,
+      devices,
+      standSummary: createStandSummary({
+        mediaCount,
+        browserTabCount: browserTabs.length,
+        deviceCount: devices.length,
+      }),
       threadStatus: thread?.status ?? null,
       threadConfig: this.#configs.get(threadId) ?? null,
     };
@@ -441,6 +553,27 @@ export class DemoT3HostAdapter implements T3HostAdapter {
         status: 200,
         headers: { "content-type": "image/svg+xml" },
         body: new TextEncoder().encode(DEMO_SVG_PREVIEW),
+      };
+    }
+    if (assetPath.includes("architecture.svg")) {
+      return {
+        status: 200,
+        headers: { "content-type": "image/svg+xml" },
+        body: new TextEncoder().encode(DEMO_SVG_ARCH),
+      };
+    }
+    if (assetPath.includes("browser-preview.svg")) {
+      return {
+        status: 200,
+        headers: { "content-type": "image/svg+xml" },
+        body: new TextEncoder().encode(DEMO_SVG_BROWSER),
+      };
+    }
+    if (assetPath.includes("device-screen.svg")) {
+      return {
+        status: 200,
+        headers: { "content-type": "image/svg+xml" },
+        body: new TextEncoder().encode(DEMO_SVG_DEVICE),
       };
     }
     return {

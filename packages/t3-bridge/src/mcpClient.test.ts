@@ -533,5 +533,241 @@ describe("T3McpClient.readThread", () => {
     expect(toolSteps[0]?.position).toBe(20);
     expect(toolSteps[11]?.id).toBe("tool-12");
     expect(toolSteps[11]?.position).toBe(31);
+    expect(result.browserTabs).toEqual([]);
+    expect(result.devices).toEqual([]);
+    expect(result.standSummary).toEqual({
+      mediaCount: 1,
+      browserTabCount: 0,
+      deviceCount: 0,
+      stands: [],
+    });
+  });
+
+  it("extracts browser tabs, device sessions, closes removed ones, and computes standSummary accurately", async () => {
+    const nowIso = new Date().toISOString();
+    const { transport } = createMockTransport((name, args) => {
+      if (name === "t3_thread_configure") return {};
+      if (name === "t3_thread_read" && args.view === "messages") {
+        return {
+          thread: { status: "running", latestRunId: "run-2" },
+          items: [
+            {
+              itemId: "m-media-1",
+              position: 1,
+              type: "assistant_message",
+              text: "Here are the renders:\n![Chart](/tmp/renders/chart.png)\n![Demo](/tmp/renders/demo.mp4)",
+              attachments: [
+                {
+                  id: "att-1",
+                  name: "chart.png",
+                  mimeType: "image/png",
+                  url: "/tmp/renders/chart.png",
+                },
+              ],
+              updatedAt: nowIso,
+            },
+          ],
+        };
+      }
+      if (name === "t3_thread_read" && args.view === "activity") {
+        return {
+          thread: { status: "running", latestRunId: "run-2" },
+          items: [
+            {
+              itemId: "act-browser-1",
+              position: 2,
+              runId: "run-2",
+              type: "mcp_tool",
+              toolName: "preview_open",
+              title: "preview_open",
+              status: "completed",
+              text: JSON.stringify({
+                tabId: "tab-app",
+                url: "http://localhost:5173",
+                title: "T3 Office",
+                viewport: { width: 1280, height: 800 },
+              }),
+              updatedAt: nowIso,
+            },
+            {
+              itemId: "act-browser-2",
+              position: 3,
+              runId: "run-2",
+              type: "mcp_tool",
+              toolName: "preview_open",
+              title: "preview_open",
+              status: "completed",
+              text: JSON.stringify({
+                tabId: "tab-temp",
+                target: { kind: "environment-port", port: 4173, path: "/preview" },
+              }),
+              updatedAt: nowIso,
+            },
+            {
+              itemId: "act-browser-snap",
+              position: 4,
+              runId: "run-2",
+              type: "mcp_tool",
+              toolName: "preview_snapshot",
+              title: "preview_snapshot",
+              status: "completed",
+              text: JSON.stringify({
+                tabId: "tab-app",
+                title: "T3 Office · Studio",
+                url: "http://localhost:5173/studio",
+                screenshotPath: "/tmp/snaps/studio.png",
+              }),
+              updatedAt: nowIso,
+            },
+            {
+              itemId: "act-browser-close",
+              position: 5,
+              runId: "run-2",
+              type: "mcp_tool",
+              toolName: "t3_preview_close",
+              title: "t3_preview_close",
+              status: "completed",
+              text: JSON.stringify({ tabId: "tab-temp" }),
+              updatedAt: nowIso,
+            },
+            {
+              itemId: "act-dev-list",
+              position: 6,
+              runId: "run-2",
+              type: "mcp_tool",
+              toolName: "device_list",
+              title: "device_list",
+              status: "completed",
+              text: JSON.stringify({
+                devices: [
+                  {
+                    hostId: "local",
+                    id: "emulator-5554",
+                    platform: "android",
+                    name: "Pixel_9_Pro_API_35",
+                    version: "Android 15.0",
+                    booted: true,
+                    physical: false,
+                  },
+                  {
+                    hostId: "local",
+                    id: "unused-sim",
+                    platform: "ios",
+                    name: "iPhone 16",
+                    version: "iOS 18.0",
+                    booted: false,
+                    physical: false,
+                  },
+                ],
+                open: [],
+              }),
+              updatedAt: nowIso,
+            },
+            {
+              itemId: "act-dev-open",
+              position: 7,
+              runId: "run-2",
+              type: "mcp_tool",
+              toolName: "device_open",
+              title: "device_open",
+              status: "completed",
+              text: JSON.stringify({
+                deviceId: "emulator-5554",
+                hostId: "local",
+              }),
+              updatedAt: nowIso,
+            },
+            {
+              itemId: "act-dev-shot",
+              position: 8,
+              runId: "run-2",
+              type: "mcp_tool",
+              toolName: "device_screenshot",
+              title: "device_screenshot",
+              status: "completed",
+              text: JSON.stringify({
+                deviceId: "emulator-5554",
+                screenshotPath: "/tmp/device/pixel-screen.png",
+              }),
+              updatedAt: nowIso,
+            },
+          ],
+        };
+      }
+      return {};
+    });
+
+    const client = new T3McpClient("host-1", transport);
+    const result = await client.readThread("thread-stands");
+
+    expect(result.browserTabs).toHaveLength(1);
+    expect(result.browserTabs[0]).toMatchObject({
+      id: "tab-app",
+      title: "T3 Office · Studio",
+      url: "http://localhost:5173/studio",
+      screenshotUrl: "/tmp/snaps/studio.png",
+      active: true,
+      viewport: { width: 1280, height: 800 },
+    });
+
+    expect(result.devices).toHaveLength(1);
+    expect(result.devices[0]).toMatchObject({
+      id: "emulator-5554",
+      hostId: "local",
+      name: "Pixel_9_Pro_API_35",
+      platform: "android",
+      osVersion: "Android 15.0",
+      status: "booted",
+      screenshotUrl: "/tmp/device/pixel-screen.png",
+    });
+
+    expect(result.standSummary.mediaCount).toBeGreaterThanOrEqual(2);
+    expect(result.standSummary.browserTabCount).toBe(1);
+    expect(result.standSummary.deviceCount).toBe(1);
+    expect(result.standSummary.stands).toEqual(["media", "browser", "device"]);
+  });
+
+  it("extracts stand summary counts from top-level fields in listThreads", async () => {
+    const nowIso = new Date().toISOString();
+    const { transport } = createMockTransport((name) => {
+      if (name === "t3_thread_list") {
+        return {
+          threads: [
+            {
+              id: "t-rich",
+              projectId: "proj-1",
+              title: "Rich Thread",
+              status: "running",
+              updatedAt: nowIso,
+              mediaCount: 3,
+              previewTabs: [{ tabId: "tab-1", url: "http://localhost:3000" }],
+              openDevices: [{ id: "sim-1", name: "iPhone 16 Pro", platform: "ios" }],
+            },
+            {
+              id: "t-one-media",
+              projectId: "proj-1",
+              title: "Single Media Thread",
+              status: "idle",
+              updatedAt: nowIso,
+              mediaCount: 1,
+            },
+          ],
+        };
+      }
+      return {};
+    });
+
+    const client = new T3McpClient("host-1", transport);
+    const threads = await client.listThreads([{ id: "proj-1", name: "Repo", path: "/repo" }]);
+
+    const rich = threads.find((t) => t.id === "t-rich");
+    expect(rich?.mediaCount).toBe(3);
+    expect(rich?.browserTabCount).toBe(1);
+    expect(rich?.deviceCount).toBe(1);
+    expect(rich?.stands).toEqual(["media", "browser", "device"]);
+
+    const single = threads.find((t) => t.id === "t-one-media");
+    expect(single?.mediaCount).toBe(1);
+    expect(single?.stands).toEqual([]);
   });
 });

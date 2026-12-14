@@ -1,7 +1,13 @@
 import {
+  createStandSummary,
   type T3ActivityItem,
   type T3Attachment,
   type T3AttachmentKind,
+  type T3BrowserTab,
+  type T3BrowserTabViewport,
+  type T3DevicePlatform,
+  type T3DeviceSession,
+  type T3DeviceStatus,
   type T3InteractionMode,
   T3InteractionModeSchema,
   type T3Message,
@@ -11,9 +17,11 @@ import {
   type T3ModelSelection,
   type T3Project,
   type T3ProviderDescriptor,
+  type T3ReadThreadResult,
   type T3RuntimeMode,
   T3RuntimeModeSchema,
   type T3SendMode,
+  type T3StandSummary,
   type T3SubagentNode,
   type T3ThreadConfig,
   type T3ThreadStatus,
@@ -118,6 +126,795 @@ function asString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
+function asFiniteNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function asNonNegativeInt(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+}
+
+const IMAGE_PATH_RE =
+  /(?:file:\/\/)?(\/[^\s"'`<>()[\]{},;\\]+\.(?:png|jpe?g|webp|gif|avif|bmp|svg))/gi;
+const MARKDOWN_MEDIA_RE = /!\[[^\]]*\]\(([^)\s]+)\)/g;
+const HTTP_URL_RE = /https?:\/\/[^\s"'`<>()[\]{}]+/gi;
+
+const BROWSER_TOOL_RE =
+  /(?:^|[:/._\-\s])(preview_(?:open|navigate|status|snapshot|screenshot|resize|act|evaluate|dialog|set_appearance|close)|t3_preview_close|chrome_tab|firefox_tab|opera_tab|browser_(?:open|navigate|tab|tabs|status|screenshot|close))(?:$|[:/._\-\s])/i;
+
+const BROWSER_CLOSE_RE = /(?:t3_preview_close|preview_close|browser_close)/i;
+
+const DEVICE_TOOL_RE =
+  /(?:^|[:/._\-\s])(device_(?:open|list|screenshot|close|status|tap|act)|simulator_open|emulator_open|agent-device)(?:$|[:/._\-\s])/i;
+
+const DEVICE_LIST_RE = /(?:^|[:/._\-\s])device_list(?:$|[:/._\-\s])/i;
+const DEVICE_CLOSE_RE = /(?:^|[:/._\-\s])device_close(?:$|[:/._\-\s])/i;
+
+function normalizeMediaDedupKey(raw: string): string {
+  const trimmed = raw.trim();
+  const stripped = trimmed.startsWith("file://")
+    ? decodeURIComponent(trimmed.slice("file://".length))
+    : trimmed;
+  if (stripped.startsWith("/api/hosts/") || stripped.startsWith("/api/office-attachments/")) {
+    return stripped;
+  }
+  const withoutHash = stripped.split("#")[0] ?? stripped;
+  if (withoutHash.startsWith("http://") || withoutHash.startsWith("https://")) {
+    return withoutHash;
+  }
+  return withoutHash.split("?")[0] ?? withoutHash;
+}
+
+function isMediaAttachmentKind(kind: T3AttachmentKind): boolean {
+  return kind === "image" || kind === "video" || kind === "audio";
+}
+
+function isCleanMediaPath(rawPath: string): boolean {
+  const cleaned = rawPath.replace(/\\+$/, "").trim();
+  if (cleaned.length === 0) return false;
+  if (
+    cleaned.includes("/node_modules/") ||
+    cleaned.includes("/public/textures/") ||
+    /[*?{}$[\]<>]/.test(cleaned) ||
+    cleaned.includes("..")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function extractEmbeddedJsonRecords(text: string): Record<string, unknown>[] {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return [];
+  const results: Record<string, unknown>[] = [];
+  const pushParsed = (value: unknown) => {
+    const rec = asRecord(value);
+    if (rec) {
+      results.push(rec);
+    } else if (Array.isArray(value)) {
+      for (const entry of value) {
+        const entryRec = asRecord(entry);
+        if (entryRec) results.push(entryRec);
+      }
+    }
+  };
+  if (
+    (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+    (trimmed.startsWith("[") && trimmed.endsWith("]"))
+  ) {
+    try {
+      pushParsed(JSON.parse(trimmed));
+      return results;
+    } catch {
+      void 0;
+    }
+  }
+  let idx = 0;
+  while (idx < trimmed.length && results.length < 8) {
+    const start = trimmed.indexOf("{", idx);
+    if (start === -1) break;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let end = -1;
+    for (let j = start; j < trimmed.length; j += 1) {
+      const ch = trimmed[j]!;
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === "\\") {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === "{") {
+        depth += 1;
+      } else if (ch === "}") {
+        depth -= 1;
+        if (depth === 0) {
+          end = j;
+          break;
+        }
+      }
+    }
+    if (end === -1) break;
+    const slice = trimmed.slice(start, end + 1);
+    try {
+      pushParsed(JSON.parse(slice));
+    } catch {
+      void 0;
+    }
+    idx = end + 1;
+  }
+  return results;
+}
+
+function collectCandidateRecords(rec: Record<string, unknown>, rawText: string): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  const queue: unknown[] = [
+    rec,
+    rec.input,
+    rec.args,
+    rec.arguments,
+    rec.output,
+    rec.result,
+    rec.structuredContent,
+    rec.data,
+    rec.payload,
+    rec.metadata,
+  ];
+  const seen = new Set<Record<string, unknown>>();
+  while (queue.length > 0) {
+    const next = queue.shift();
+    if (typeof next === "string") {
+      for (const parsed of extractEmbeddedJsonRecords(next)) {
+        if (!seen.has(parsed)) {
+          seen.add(parsed);
+          out.push(parsed);
+        }
+      }
+      continue;
+    }
+    const obj = asRecord(next);
+    if (!obj || seen.has(obj)) continue;
+    seen.add(obj);
+    out.push(obj);
+    if (obj.structuredContent !== undefined) queue.push(obj.structuredContent);
+    if (obj.result !== undefined) queue.push(obj.result);
+    if (obj.output !== undefined) queue.push(obj.output);
+    if (obj.data !== undefined) queue.push(obj.data);
+  }
+  if (rawText.includes("{")) {
+    for (const parsed of extractEmbeddedJsonRecords(rawText)) {
+      if (!seen.has(parsed)) {
+        seen.add(parsed);
+        out.push(parsed);
+      }
+    }
+  }
+  return out;
+}
+
+function normalizeScreenshotRef(value: unknown): string | null {
+  const str = asString(value)?.trim();
+  if (!str) return null;
+  if (str.startsWith("data:image/")) return str;
+  if (str.startsWith("http://") || str.startsWith("https://")) return str;
+  if (str.startsWith("t3-attachment://") || str.startsWith("/api/")) return str;
+  const cleaned = str.startsWith("file://") ? decodeURIComponent(str.slice("file://".length)) : str;
+  if (!isCleanMediaPath(cleaned)) return null;
+  if (classifyAttachmentKind("", cleaned) === "image") return cleaned;
+  return null;
+}
+
+function extractScreenshotFromRecord(rec: Record<string, unknown>): string | null {
+  for (const key of [
+    "screenshotUrl",
+    "screenshotPath",
+    "imagePath",
+    "imageUrl",
+    "previewImage",
+    "thumbnailUrl",
+    "snapshotPath",
+    "filePath",
+    "path",
+  ]) {
+    const candidate = normalizeScreenshotRef(rec[key]);
+    if (candidate) return candidate;
+  }
+  if (Array.isArray(rec.attachments)) {
+    for (const rawAtt of rec.attachments) {
+      const att = asRecord(rawAtt);
+      if (!att) continue;
+      const url = asString(att.url);
+      const mimeType = asString(att.mimeType) ?? "";
+      const name = asString(att.name) ?? "";
+      if (url && classifyAttachmentKind(mimeType, name || url) === "image") {
+        return url;
+      }
+    }
+  }
+  return null;
+}
+
+function extractScreenshotFromText(text: string): string | null {
+  IMAGE_PATH_RE.lastIndex = 0;
+  let lastMatch: string | null = null;
+  let match = IMAGE_PATH_RE.exec(text);
+  while (match !== null) {
+    if (match[1] && isCleanMediaPath(match[1])) {
+      lastMatch = match[1];
+    }
+    match = IMAGE_PATH_RE.exec(text);
+  }
+  return lastMatch;
+}
+
+function resolvePreviewTargetUrl(rec: Record<string, unknown>): string | null {
+  const direct = asString(rec.url)?.trim() ?? asString(rec.href)?.trim() ?? asString(rec.pageUrl)?.trim();
+  if (direct && direct.length > 0) {
+    return direct;
+  }
+  const target = asRecord(rec.target);
+  if (!target) return null;
+  const targetUrl = asString(target.url)?.trim();
+  if (targetUrl) return targetUrl;
+  const port = asFiniteNumber(target.port);
+  if (port !== null && port > 0 && port < 65536) {
+    const protocol = asString(target.protocol) === "https" ? "https" : "http";
+    const rawPath = asString(target.path)?.trim() ?? "";
+    const normalizedPath = rawPath.length === 0 ? "" : rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+    return `${protocol}://localhost:${Math.round(port)}${normalizedPath}`;
+  }
+  return null;
+}
+
+function deriveTabTitle(explicitTitle: string | null, url: string, fallbackId: string): string {
+  const cleanTitle = explicitTitle?.trim();
+  if (cleanTitle && cleanTitle.length > 0 && !BROWSER_TOOL_RE.test(cleanTitle)) {
+    return cleanTitle;
+  }
+  if (url.length > 0) {
+    try {
+      const parsed = new URL(url.includes("://") ? url : `https://${url}`);
+      const pathPart = parsed.pathname === "/" ? "" : parsed.pathname;
+      return `${parsed.host}${pathPart}`.slice(0, 80);
+    } catch {
+      return url.slice(0, 80);
+    }
+  }
+  return fallbackId;
+}
+
+function normalizeBrowserTabKey(tabId: string | null, url: string): string | null {
+  if (tabId && tabId.trim().length > 0) {
+    return `id:${tabId.trim()}`;
+  }
+  const trimmedUrl = url.trim();
+  if (trimmedUrl.length > 0) {
+    return `url:${trimmedUrl.replace(/\/+$/, "")}`;
+  }
+  return null;
+}
+
+function parseViewport(rec: Record<string, unknown>): T3BrowserTabViewport | null {
+  const vp = asRecord(rec.viewport) ?? rec;
+  const width = asNonNegativeInt(vp.width);
+  const height = asNonNegativeInt(vp.height);
+  if (width && height && width >= 100 && height >= 100) {
+    return { width, height };
+  }
+  return null;
+}
+
+function parseDevicePlatform(raw: unknown, nameHint = ""): T3DevicePlatform {
+  const hay = `${asString(raw) ?? ""} ${nameHint}`.toLowerCase();
+  if (
+    hay.includes("ios") ||
+    hay.includes("iphone") ||
+    hay.includes("ipad") ||
+    hay.includes("watchos") ||
+    hay.includes("xcode")
+  ) {
+    return "ios";
+  }
+  if (
+    hay.includes("android") ||
+    hay.includes("pixel") ||
+    hay.includes("emulator") ||
+    hay.includes("wear") ||
+    hay.includes("galaxy")
+  ) {
+    return "android";
+  }
+  return "other";
+}
+
+function parseDeviceStatus(rec: Record<string, unknown>): T3DeviceStatus {
+  if (rec.booted === true) return "booted";
+  const raw = asString(rec.status)?.trim().toLowerCase() ?? asString(rec.state)?.trim().toLowerCase();
+  if (raw === "booted" || raw === "running" || raw === "online" || raw === "ready") return "booted";
+  if (raw === "offline" || raw === "shutdown" || raw === "stopped" || raw === "disconnected") {
+    return "offline";
+  }
+  if (raw === "idle") return "idle";
+  return "open";
+}
+
+function extractSummaryStandCounts(rec: Record<string, unknown>): T3StandSummary | null {
+  const explicitMedia = asNonNegativeInt(rec.mediaCount);
+  const explicitBrowser = asNonNegativeInt(rec.browserTabCount);
+  const explicitDevice = asNonNegativeInt(rec.deviceCount);
+
+  const rawTabs =
+    (Array.isArray(rec.previewTabs) && rec.previewTabs) ||
+    (Array.isArray(rec.browserTabs) && rec.browserTabs) ||
+    (Array.isArray(rec.tabs) && rec.tabs) ||
+    (Array.isArray(rec.openTabs) && rec.openTabs) ||
+    (Array.isArray(asRecord(rec.preview)?.tabs) && (asRecord(rec.preview)?.tabs as unknown[])) ||
+    null;
+  const rawDevices =
+    (Array.isArray(rec.openDevices) && rec.openDevices) ||
+    (Array.isArray(rec.deviceSessions) && rec.deviceSessions) ||
+    (Array.isArray(rec.devices) && rec.devices) ||
+    (Array.isArray(asRecord(rec.devicePanel)?.open) && (asRecord(rec.devicePanel)?.open as unknown[])) ||
+    null;
+  const rawMedia =
+    (Array.isArray(rec.media) && rec.media) ||
+    (Array.isArray(rec.attachments) && rec.attachments) ||
+    null;
+
+  if (
+    explicitMedia === null &&
+    explicitBrowser === null &&
+    explicitDevice === null &&
+    rawTabs === null &&
+    rawDevices === null &&
+    rawMedia === null
+  ) {
+    return null;
+  }
+
+  return createStandSummary({
+    mediaCount: explicitMedia ?? rawMedia?.length ?? 0,
+    browserTabCount: explicitBrowser ?? rawTabs?.length ?? 0,
+    deviceCount: explicitDevice ?? rawDevices?.length ?? 0,
+  });
+}
+
+export function extractThreadStandsData(options: {
+  readonly msgData: Record<string, unknown> | null;
+  readonly activityData: Record<string, unknown> | null;
+  readonly messages: readonly T3Message[];
+  readonly mediaActivity: readonly T3ActivityItem[];
+  readonly activityItems: readonly unknown[];
+}): {
+  readonly browserTabs: T3BrowserTab[];
+  readonly devices: T3DeviceSession[];
+  readonly standSummary: T3StandSummary;
+} {
+  const { msgData, activityData, messages, mediaActivity, activityItems } = options;
+
+  const browserMap = new Map<string, T3BrowserTab>();
+  const deviceCatalog = new Map<string, Partial<T3DeviceSession>>();
+  const deviceMap = new Map<string, T3DeviceSession>();
+  const fallbackIso = new Date().toISOString();
+
+  const upsertBrowserTab = (
+    raw: Record<string, unknown>,
+    updatedAt: string,
+    fallbackScreenshot: string | null = null,
+  ) => {
+    const tabId =
+      asString(raw.tabId)?.trim() ??
+      asString(raw.browserTabId)?.trim() ??
+      asString(raw.previewTabId)?.trim() ??
+      asString(raw.id)?.trim() ??
+      null;
+    const url = resolvePreviewTargetUrl(raw) ?? "";
+    const key = normalizeBrowserTabKey(tabId, url);
+    if (!key) return;
+    if (!tabId && !url) return;
+
+    const existing = browserMap.get(key);
+    const mergedUrl = url || existing?.url || "";
+    const explicitTitle = asString(raw.title) ?? asString(raw.pageTitle) ?? asString(raw.label);
+    const mergedTitle = deriveTabTitle(explicitTitle ?? existing?.title ?? null, mergedUrl, tabId ?? "Tab");
+    const screenshotUrl =
+      extractScreenshotFromRecord(raw) ?? fallbackScreenshot ?? existing?.screenshotUrl ?? null;
+    const viewport = parseViewport(raw) ?? existing?.viewport ?? null;
+    const loading =
+      typeof raw.loading === "boolean" ? raw.loading : (existing?.loading ?? false);
+    const active =
+      typeof raw.active === "boolean"
+        ? raw.active
+        : typeof raw.visible === "boolean"
+          ? raw.visible
+          : typeof raw.focused === "boolean"
+            ? raw.focused
+            : (existing?.active ?? false);
+
+    if (active) {
+      for (const [otherKey, other] of browserMap) {
+        if (otherKey !== key && other.active) {
+          browserMap.set(otherKey, { ...other, active: false });
+        }
+      }
+    }
+
+    browserMap.set(key, {
+      id: tabId ?? existing?.id ?? key,
+      title: mergedTitle,
+      url: mergedUrl,
+      screenshotUrl,
+      active,
+      loading,
+      ...(viewport ? { viewport } : {}),
+      updatedAt,
+    });
+  };
+
+  const closeBrowserTab = (raw: Record<string, unknown>) => {
+    const tabId =
+      asString(raw.tabId)?.trim() ??
+      asString(raw.browserTabId)?.trim() ??
+      asString(raw.id)?.trim() ??
+      null;
+    if (tabId) {
+      browserMap.delete(`id:${tabId}`);
+      for (const [k, v] of browserMap) {
+        if (v.id === tabId) browserMap.delete(k);
+      }
+    }
+  };
+
+  const catalogDevice = (raw: Record<string, unknown>) => {
+    const id = asString(raw.deviceId)?.trim() ?? asString(raw.id)?.trim();
+    if (!id) return;
+    const name = asString(raw.name)?.trim() ?? asString(raw.label)?.trim() ?? id;
+    deviceCatalog.set(id, {
+      id,
+      hostId: asString(raw.hostId)?.trim() ?? null,
+      name,
+      platform: parseDevicePlatform(raw.platform ?? raw.os, name),
+      osVersion:
+        asString(raw.version)?.trim() ??
+        asString(raw.osVersion)?.trim() ??
+        asString(raw.runtime)?.trim() ??
+        null,
+      status: parseDeviceStatus(raw),
+      physical: typeof raw.physical === "boolean" ? raw.physical : false,
+    });
+  };
+
+  const upsertDevice = (
+    raw: Record<string, unknown>,
+    updatedAt: string,
+    fallbackScreenshot: string | null = null,
+  ) => {
+    const id =
+      asString(raw.deviceId)?.trim() ??
+      asString(raw.simulatorId)?.trim() ??
+      asString(raw.emulatorId)?.trim() ??
+      asString(raw.id)?.trim() ??
+      null;
+    const rawName = asString(raw.name)?.trim() ?? asString(raw.deviceName)?.trim() ?? asString(raw.label)?.trim();
+    const resolvedId = id ?? (rawName ? `device:${rawName}` : null);
+    if (!resolvedId) return;
+
+    const existing = deviceMap.get(resolvedId);
+    const cataloged = deviceCatalog.get(resolvedId);
+    const name = rawName ?? existing?.name ?? cataloged?.name ?? resolvedId;
+    const hostId = asString(raw.hostId)?.trim() ?? existing?.hostId ?? cataloged?.hostId ?? null;
+    const explicitPlatform = raw.platform ?? raw.os;
+    const platform =
+      explicitPlatform !== undefined
+        ? parseDevicePlatform(explicitPlatform, name)
+        : (existing?.platform ?? cataloged?.platform ?? parseDevicePlatform(null, name));
+    const osVersion =
+      asString(raw.version)?.trim() ??
+      asString(raw.osVersion)?.trim() ??
+      asString(raw.runtime)?.trim() ??
+      existing?.osVersion ??
+      cataloged?.osVersion ??
+      null;
+    const status =
+      raw.booted !== undefined || raw.status !== undefined || raw.state !== undefined
+        ? parseDeviceStatus(raw)
+        : (existing?.status ?? cataloged?.status ?? "open");
+    const physical =
+      typeof raw.physical === "boolean"
+        ? raw.physical
+        : (existing?.physical ?? cataloged?.physical ?? false);
+    const screenshotUrl =
+      extractScreenshotFromRecord(raw) ?? fallbackScreenshot ?? existing?.screenshotUrl ?? null;
+
+    deviceMap.set(resolvedId, {
+      id: resolvedId,
+      hostId,
+      name,
+      platform,
+      osVersion,
+      status,
+      physical,
+      screenshotUrl,
+      updatedAt,
+    });
+  };
+
+  const closeDevice = (raw: Record<string, unknown>) => {
+    const id =
+      asString(raw.deviceId)?.trim() ??
+      asString(raw.simulatorId)?.trim() ??
+      asString(raw.emulatorId)?.trim() ??
+      asString(raw.id)?.trim() ??
+      null;
+    if (id) {
+      deviceMap.delete(id);
+    }
+  };
+
+  const ingestTopLevelContainer = (container: Record<string, unknown> | null) => {
+    if (!container) return;
+    const updatedAt = asString(container.updatedAt) ?? fallbackIso;
+    for (const key of ["previewTabs", "browserTabs", "tabs", "openTabs"]) {
+      const list = container[key];
+      if (!Array.isArray(list)) continue;
+      for (const entry of list) {
+        const rec = asRecord(entry);
+        if (rec) upsertBrowserTab(rec, asString(rec.updatedAt) ?? updatedAt);
+      }
+    }
+    const previewObj = asRecord(container.preview);
+    if (previewObj) {
+      if (Array.isArray(previewObj.tabs)) {
+        for (const entry of previewObj.tabs) {
+          const rec = asRecord(entry);
+          if (rec) upsertBrowserTab(rec, asString(rec.updatedAt) ?? updatedAt);
+        }
+      } else if (previewObj.tabId || previewObj.url) {
+        upsertBrowserTab(previewObj, asString(previewObj.updatedAt) ?? updatedAt);
+      }
+    }
+
+    const devicePanel = asRecord(container.devicePanel);
+    if (devicePanel) {
+      if (Array.isArray(devicePanel.devices)) {
+        for (const entry of devicePanel.devices) {
+          const rec = asRecord(entry);
+          if (rec) catalogDevice(rec);
+        }
+      }
+      if (Array.isArray(devicePanel.open)) {
+        for (const entry of devicePanel.open) {
+          if (typeof entry === "string") {
+            upsertDevice({ id: entry }, updatedAt);
+          } else {
+            const rec = asRecord(entry);
+            if (rec) upsertDevice(rec, asString(rec.updatedAt) ?? updatedAt);
+          }
+        }
+      }
+    }
+
+    for (const key of ["openDevices", "deviceSessions", "simulators", "emulators", "devices"]) {
+      const list = container[key];
+      if (!Array.isArray(list)) continue;
+      for (const entry of list) {
+        const rec = asRecord(entry);
+        if (rec) upsertDevice(rec, asString(rec.updatedAt) ?? updatedAt);
+      }
+    }
+  };
+
+  ingestTopLevelContainer(msgData);
+  ingestTopLevelContainer(asRecord(msgData?.thread));
+  ingestTopLevelContainer(activityData);
+  ingestTopLevelContainer(asRecord(activityData?.thread));
+
+  for (const rawItem of activityItems) {
+    const rec = asRecord(rawItem);
+    if (!rec) continue;
+    const itemType = asString(rec.type) ?? "";
+    const toolName =
+      asString(rec.toolName) ?? asString(rec.name) ?? asString(rec.tool) ?? "";
+    const rawTitle = asString(rec.title) ?? "";
+    const rawText = asString(rec.text) ?? "";
+    const updatedAt = asString(rec.updatedAt) ?? fallbackIso;
+    const toolCue = `${toolName} ${rawTitle}`;
+    const itemScreenshot = extractScreenshotFromRecord(rec) ?? extractScreenshotFromText(rawText);
+
+    if (BROWSER_TOOL_RE.test(toolCue)) {
+      const candidates = collectCandidateRecords(rec, rawText);
+      if (BROWSER_CLOSE_RE.test(toolCue)) {
+        for (const cand of candidates) {
+          closeBrowserTab(cand);
+        }
+        continue;
+      }
+
+      let matchedStructured = false;
+      for (const cand of candidates) {
+        for (const listKey of ["tabs", "previewTabs", "browserTabs", "openTabs"]) {
+          const list = cand[listKey];
+          if (!Array.isArray(list)) continue;
+          for (const entry of list) {
+            const tabRec = asRecord(entry);
+            if (tabRec) {
+              matchedStructured = true;
+              upsertBrowserTab(tabRec, asString(tabRec.updatedAt) ?? updatedAt, itemScreenshot);
+            }
+          }
+        }
+        const tabId =
+          asString(cand.tabId) ??
+          asString(cand.browserTabId) ??
+          asString(cand.previewTabId) ??
+          (cand !== rec ? asString(cand.id) : null);
+        const url = resolvePreviewTargetUrl(cand);
+        if (tabId || url) {
+          matchedStructured = true;
+          upsertBrowserTab(
+            { ...cand, ...(tabId ? { tabId } : {}), ...(url ? { url } : {}) },
+            updatedAt,
+            itemScreenshot,
+          );
+        }
+      }
+
+      if (!matchedStructured) {
+        HTTP_URL_RE.lastIndex = 0;
+        const urlMatch = HTTP_URL_RE.exec(`${rawTitle}\n${rawText}`);
+        const tabIdMatch = /tabId["']?\s*[:=]\s*["']?([A-Za-z0-9._:-]+)/i.exec(rawText);
+        if (urlMatch?.[0] || tabIdMatch?.[1]) {
+          upsertBrowserTab(
+            {
+              ...(tabIdMatch?.[1] ? { tabId: tabIdMatch[1] } : {}),
+              ...(urlMatch?.[0] ? { url: urlMatch[0] } : {}),
+            },
+            updatedAt,
+            itemScreenshot,
+          );
+        }
+      }
+      continue;
+    }
+
+    if (DEVICE_TOOL_RE.test(toolCue) || (itemType === "command_execution" && rawText.includes("agent-device"))) {
+      const candidates = collectCandidateRecords(rec, rawText);
+      if (DEVICE_CLOSE_RE.test(toolCue)) {
+        for (const cand of candidates) {
+          closeDevice(cand);
+        }
+        continue;
+      }
+
+      if (DEVICE_LIST_RE.test(toolCue)) {
+        for (const cand of candidates) {
+          if (Array.isArray(cand.devices)) {
+            for (const entry of cand.devices) {
+              const devRec = asRecord(entry);
+              if (devRec) catalogDevice(devRec);
+            }
+          }
+          if (Array.isArray(cand.open)) {
+            for (const entry of cand.open) {
+              if (typeof entry === "string") {
+                upsertDevice({ id: entry }, updatedAt, itemScreenshot);
+              } else {
+                const devRec = asRecord(entry);
+                if (devRec) upsertDevice(devRec, asString(devRec.updatedAt) ?? updatedAt, itemScreenshot);
+              }
+            }
+          }
+        }
+        continue;
+      }
+
+      if (itemType === "command_execution" && rawText.includes("agent-device")) {
+        const deviceFlag = /--device(?:=|\s+)["']?([A-Za-z0-9._:-]+)/i.exec(rawText);
+        if (deviceFlag?.[1]) {
+          upsertDevice({ deviceId: deviceFlag[1] }, updatedAt, itemScreenshot);
+        } else if (itemScreenshot && deviceMap.size === 1) {
+          const only = Array.from(deviceMap.values())[0]!;
+          deviceMap.set(only.id, { ...only, screenshotUrl: itemScreenshot, updatedAt });
+        }
+        continue;
+      }
+
+      let matchedDevice = false;
+      for (const cand of candidates) {
+        if (Array.isArray(cand.open)) {
+          for (const entry of cand.open) {
+            if (typeof entry === "string") {
+              matchedDevice = true;
+              upsertDevice({ id: entry }, updatedAt, itemScreenshot);
+            } else {
+              const devRec = asRecord(entry);
+              if (devRec) {
+                matchedDevice = true;
+                upsertDevice(devRec, asString(devRec.updatedAt) ?? updatedAt, itemScreenshot);
+              }
+            }
+          }
+        }
+        const devId =
+          asString(cand.deviceId) ??
+          asString(cand.simulatorId) ??
+          asString(cand.emulatorId) ??
+          (cand !== rec ? asString(cand.id) : null);
+        const devName = asString(cand.name) ?? asString(cand.deviceName);
+        if (devId || devName) {
+          matchedDevice = true;
+          upsertDevice(
+            { ...cand, ...(devId ? { deviceId: devId } : {}), ...(devName ? { name: devName } : {}) },
+            updatedAt,
+            itemScreenshot,
+          );
+        }
+      }
+      if (!matchedDevice && itemScreenshot) {
+        const devIdMatch = /deviceId["']?\s*[:=]\s*["']?([A-Za-z0-9._:-]+)/i.exec(rawText);
+        if (devIdMatch?.[1]) {
+          upsertDevice({ deviceId: devIdMatch[1] }, updatedAt, itemScreenshot);
+        } else if (deviceMap.size === 1) {
+          const only = Array.from(deviceMap.values())[0]!;
+          deviceMap.set(only.id, { ...only, screenshotUrl: itemScreenshot, updatedAt });
+        }
+      }
+    }
+  }
+
+  const browserTabs = Array.from(browserMap.values());
+  if (browserTabs.length > 0 && !browserTabs.some((t) => t.active)) {
+    const last = browserTabs[browserTabs.length - 1]!;
+    browserTabs[browserTabs.length - 1] = { ...last, active: true };
+  }
+
+  const devices = Array.from(deviceMap.values());
+
+  const uniqueMediaKeys = new Set<string>();
+  for (const msg of messages) {
+    for (const att of msg.attachments) {
+      if (isMediaAttachmentKind(att.kind) && att.url.trim().length > 0) {
+        uniqueMediaKeys.add(normalizeMediaDedupKey(att.url));
+      }
+    }
+    if (msg.text.includes("![")) {
+      MARKDOWN_MEDIA_RE.lastIndex = 0;
+      let match = MARKDOWN_MEDIA_RE.exec(msg.text);
+      while (match !== null) {
+        const src = match[1]?.trim();
+        if (src && isMediaAttachmentKind(classifyAttachmentKind("", src))) {
+          uniqueMediaKeys.add(normalizeMediaDedupKey(src));
+        }
+        match = MARKDOWN_MEDIA_RE.exec(msg.text);
+      }
+    }
+  }
+  for (const item of mediaActivity) {
+    if (item.kind === "media" && item.detail && item.detail.trim().length > 0) {
+      uniqueMediaKeys.add(normalizeMediaDedupKey(item.detail));
+    }
+  }
+
+  const standSummary = createStandSummary({
+    mediaCount: uniqueMediaKeys.size,
+    browserTabCount: browserTabs.length,
+    deviceCount: devices.length,
+  });
+
+  return {
+    browserTabs,
+    devices,
+    standSummary,
+  };
+}
+
 const ACTIVE_SUBAGENT_STATUSES = new Set<T3ThreadStatus>([
   "running",
   "starting",
@@ -168,6 +965,9 @@ function shouldKeepSubagent(
   updatedAtMs: number | null,
   nowMs: number,
 ): boolean {
+  if (status === "cancelled") {
+    return false;
+  }
   if (ACTIVE_SUBAGENT_STATUSES.has(status) || status === "failed") {
     return true;
   }
@@ -294,6 +1094,8 @@ function unwrapMcpToolResult(result: unknown): unknown {
 export class T3McpClient {
   readonly #transport: T3Transport;
   readonly #hostId: string;
+  readonly #killAllAtByParent = new Map<string, number>();
+  readonly #killedSubIdsByParent = new Map<string, Set<string>>();
   #sessionId: string | null = null;
   #nextId = 1;
   #initialized = false;
@@ -535,6 +1337,26 @@ export class T3McpClient {
         if (!shouldKeepSubagent(status, updatedAtMs, nowMs)) {
           continue;
         }
+        const isProviderSubagent =
+          id.startsWith("thread:subagent:") || asString(rec.creationSource) === "provider";
+        if (isProviderSubagent && !ACTIVE_SUBAGENT_STATUSES.has(status)) {
+          const killAllAt = this.#killAllAtByParent.get(parentThreadId);
+          if (killAllAt !== undefined && updatedAtMs !== null && updatedAtMs <= killAllAt) {
+            continue;
+          }
+          const killedIds = this.#killedSubIdsByParent.get(parentThreadId);
+          if (killedIds) {
+            let matchedKill = false;
+            for (const kid of killedIds) {
+              if (id === kid || id.endsWith(`:${kid}`) || kid.includes(id)) {
+                matchedKill = true;
+                break;
+              }
+            }
+            if (matchedKill) continue;
+          }
+        }
+        const subStands = extractSummaryStandCounts(rec);
         const bucket = childEntriesByParent.get(parentThreadId) ?? [];
         bucket.push({
           updatedAtMs,
@@ -548,6 +1370,14 @@ export class T3McpClient {
             writable: !id.startsWith("thread:subagent:") && asString(rec.creationSource) !== "provider",
             provider,
             lastActivity: asString(rec.lastActivity) ?? asString(rec.summary) ?? null,
+            ...(subStands
+              ? {
+                  mediaCount: subStands.mediaCount,
+                  browserTabCount: subStands.browserTabCount,
+                  deviceCount: subStands.deviceCount,
+                  stands: subStands.stands,
+                }
+              : {}),
           },
         });
         childEntriesByParent.set(parentThreadId, bucket);
@@ -560,6 +1390,7 @@ export class T3McpClient {
 
       const runtimeMode = parseRuntimeMode(rec.runtimeMode);
       const interactionMode = parseInteractionMode(rec.interactionMode);
+      const threadStands = extractSummaryStandCounts(rec);
 
       parentThreads.set(id, {
         id,
@@ -575,6 +1406,14 @@ export class T3McpClient {
         lastActivity: asString(rec.lastActivity) ?? asString(rec.summary) ?? null,
         ...(runtimeMode ? { runtimeMode } : {}),
         ...(interactionMode ? { interactionMode } : {}),
+        ...(threadStands
+          ? {
+              mediaCount: threadStands.mediaCount,
+              browserTabCount: threadStands.browserTabCount,
+              deviceCount: threadStands.deviceCount,
+              stands: threadStands.stands,
+            }
+          : {}),
         subagents: [],
       });
     }
@@ -598,13 +1437,7 @@ export class T3McpClient {
     return Array.from(parentThreads.values());
   }
 
-  async readThread(threadId: string): Promise<{
-    messages: T3Message[];
-    subagents: T3SubagentNode[];
-    activity: T3ActivityItem[];
-    threadStatus: T3ThreadStatus | null;
-    threadConfig: T3ThreadConfig | null;
-  }> {
+  async readThread(threadId: string): Promise<T3ReadThreadResult> {
     const [rawMsgData, rawActivityData, threadConfig] = await Promise.all([
       this.callTool("t3_thread_read", {
         threadId,
@@ -768,7 +1601,10 @@ export class T3McpClient {
               title: asString(rec.title) ?? asString(rec.role) ?? `Worker ${subagents.length + 1}`,
               role: asString(rec.role) ?? "Subagent",
               status: subStatus,
-              writable: childThreadId !== null,
+              writable:
+                childThreadId !== null &&
+                !childThreadId.startsWith("thread:subagent:") &&
+                asString(rec.creationSource) !== "provider",
               provider:
                 asString(rec.providerInstanceId) ?? asString(rec.provider) ?? asString(rec.model),
               lastActivity: asString(rec.summary) ?? asString(rec.text)?.slice(0, 120) ?? null,
@@ -786,6 +1622,36 @@ export class T3McpClient {
       const rawTitle = (asString(rec.title) ?? "").trim();
       const status = asString(rec.status) ?? "running";
       const updatedAt = asString(rec.updatedAt) ?? new Date().toISOString();
+
+      if (
+        status === "completed" &&
+        (/manage_subagents/i.test(rawTitle) || /manage_subagents/i.test(rawText))
+      ) {
+        const killTs = parseTimestampMs(rec.updatedAt ?? rec.completedAt ?? rec.createdAt);
+        for (const parsedRec of extractEmbeddedJsonRecords(rawText)) {
+          const inputRec = asRecord(parsedRec.input) ?? parsedRec;
+          const action = (asString(inputRec.Action) ?? asString(inputRec.action) ?? "").toLowerCase();
+          if (action === "kill_all" && killTs !== null) {
+            const prev = this.#killAllAtByParent.get(threadId) ?? 0;
+            if (killTs > prev) {
+              this.#killAllAtByParent.set(threadId, killTs);
+            }
+          } else if (action === "kill") {
+            const ids = inputRec.ConversationIds ?? inputRec.conversationIds;
+            if (Array.isArray(ids)) {
+              let killedSet = this.#killedSubIdsByParent.get(threadId);
+              if (!killedSet) {
+                killedSet = new Set<string>();
+                this.#killedSubIdsByParent.set(threadId, killedSet);
+              }
+              for (const rawId of ids) {
+                const cid = asString(rawId)?.trim();
+                if (cid) killedSet.add(cid);
+              }
+            }
+          }
+        }
+      }
       const id = asString(rec.itemId) ?? asString(rec.id) ?? `act-${i}`;
       const position = asIntPosition(rec.position);
       const positionField = position !== undefined ? { position } : {};
@@ -887,7 +1753,7 @@ export class T3McpClient {
     const candidates: T3ActivityItem[] = [
       ...(latestReasoning && !hasLatestReasoning ? [latestReasoning] : []),
       ...recentSteps,
-      ...mediaActivity.slice(-8),
+      ...mediaActivity.slice(-48),
     ];
     const activity: T3ActivityItem[] = [];
     const seenIds = new Set<string>();
@@ -897,10 +1763,21 @@ export class T3McpClient {
       activity.push(item);
     }
 
+    const { browserTabs, devices, standSummary } = extractThreadStandsData({
+      msgData,
+      activityData,
+      messages,
+      mediaActivity,
+      activityItems,
+    });
+
     return {
       messages,
       subagents,
       activity,
+      browserTabs,
+      devices,
+      standSummary,
       threadStatus: resolvedStatus,
       threadConfig,
     };

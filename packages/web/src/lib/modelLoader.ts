@@ -65,11 +65,36 @@ const ALL_MODEL_KEYS: readonly ModelKey[] = [
   "exterior/planter",
 ];
 
+export interface ModelLoadProgress {
+  readonly loaded: number;
+  readonly total: number;
+  readonly done: boolean;
+}
+
 const loader = new GLTFLoader();
 const prototypeCache = new Map<ModelKey, THREE.Group>();
 const listeners = new Set<() => void>();
+const progressListeners = new Set<(progress: ModelLoadProgress) => void>();
 let preloadPromise: Promise<void> | null = null;
 let loadedCount = 0;
+let settledCount = 0;
+let preloadDone = false;
+let progressSnapshot: ModelLoadProgress = {
+  loaded: 0,
+  total: ALL_MODEL_KEYS.length,
+  done: false,
+};
+
+function emitProgress(done: boolean): void {
+  progressSnapshot = {
+    loaded: settledCount,
+    total: ALL_MODEL_KEYS.length,
+    done,
+  };
+  for (const cb of progressListeners) {
+    cb(progressSnapshot);
+  }
+}
 
 function normalizeFoliageMaterial(mat: THREE.Material): void {
   if (!(mat instanceof THREE.MeshStandardMaterial)) return;
@@ -115,9 +140,16 @@ export function preloadOfficeModels(): Promise<void> {
         prototypeCache.set(key, configurePrototype(gltf.scene));
         loadedCount += 1;
       } catch {
+      } finally {
+        settledCount += 1;
+        if (settledCount < ALL_MODEL_KEYS.length) {
+          emitProgress(false);
+        }
       }
     }),
   ).then(() => {
+    preloadDone = true;
+    emitProgress(true);
     for (const cb of listeners) {
       cb();
     }
@@ -125,9 +157,20 @@ export function preloadOfficeModels(): Promise<void> {
   return preloadPromise;
 }
 
+export function getModelLoadProgress(): ModelLoadProgress {
+  return progressSnapshot;
+}
+
+export function onModelLoadProgress(cb: (progress: ModelLoadProgress) => void): () => void {
+  progressListeners.add(cb);
+  return () => {
+    progressListeners.delete(cb);
+  };
+}
+
 export function onModelsReady(cb: () => void): () => void {
   listeners.add(cb);
-  if (loadedCount === ALL_MODEL_KEYS.length) {
+  if (preloadDone) {
     cb();
   }
   return () => {

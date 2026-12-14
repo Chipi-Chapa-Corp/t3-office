@@ -12,6 +12,10 @@ import {
   type ServerMessage,
   type T3Attachment,
   type T3AttachmentKind,
+  type T3BrowserTab,
+  type T3DeviceSession,
+  type T3StandSummary,
+  type T3ThreadSummary,
 } from "@t3-office/protocol";
 import {
   isPrivateOrLocalHostname,
@@ -287,6 +291,186 @@ export async function startOfficeServer(
     }
   }
 
+  function proxyAssetUrl(hostId: string, threadId: string, rawUrl: string | null): string | null {
+    if (!rawUrl || rawUrl.trim().length === 0) return null;
+    const trimmed = rawUrl.trim();
+    if (trimmed.startsWith("t3-attachment://")) {
+      const attId = decodeURIComponent(trimmed.slice("t3-attachment://".length));
+      const params = new URLSearchParams({ attachmentId: attId });
+      return `/api/hosts/${encodeURIComponent(hostId)}/asset?${params.toString()}`;
+    }
+    if (
+      trimmed.startsWith("data:") ||
+      trimmed.startsWith("http://") ||
+      trimmed.startsWith("https://") ||
+      trimmed.startsWith("/api/hosts/") ||
+      trimmed.startsWith("/api/office-attachments/")
+    ) {
+      return trimmed;
+    }
+    const normalized = trimmed.startsWith("file://")
+      ? decodeURIComponent(trimmed.slice("file://".length))
+      : trimmed;
+    if (
+      normalized.startsWith("/") &&
+      !normalized.startsWith("/api/") &&
+      !normalized.startsWith("/demo/")
+    ) {
+      const params = new URLSearchParams({
+        threadId,
+        mediaPath: normalized,
+      });
+      return `/api/hosts/${encodeURIComponent(hostId)}/asset?${params.toString()}`;
+    }
+    return `/api/hosts/${encodeURIComponent(hostId)}/asset?path=${encodeURIComponent(normalized)}`;
+  }
+
+  function proxyBrowserTabs(
+    hostId: string,
+    threadId: string,
+    tabs: readonly T3BrowserTab[],
+  ): T3BrowserTab[] {
+    return tabs.map((tab) => ({
+      ...tab,
+      screenshotUrl: proxyAssetUrl(hostId, threadId, tab.screenshotUrl),
+    }));
+  }
+
+  function proxyDevices(
+    hostId: string,
+    threadId: string,
+    devices: readonly T3DeviceSession[],
+  ): T3DeviceSession[] {
+    return devices.map((dev) => ({
+      ...dev,
+      screenshotUrl: proxyAssetUrl(hostId, threadId, dev.screenshotUrl),
+    }));
+  }
+
+  const standSummaryByThread = new Map<
+    string,
+    { readonly summary: T3StandSummary; readonly probedAt: number }
+  >();
+
+  function standSummaryEqual(a: T3StandSummary | undefined, b: T3StandSummary): boolean {
+    if (!a) return false;
+    return (
+      a.mediaCount === b.mediaCount &&
+      a.browserTabCount === b.browserTabCount &&
+      a.deviceCount === b.deviceCount &&
+      a.stands.length === b.stands.length &&
+      a.stands.every((kind, idx) => kind === b.stands[idx])
+    );
+  }
+
+  function enrichThreadSummaries(threads: readonly T3ThreadSummary[]): T3ThreadSummary[] {
+    return threads.map((thread) => {
+      const cached = standSummaryByThread.get(`${thread.hostId}:${thread.id}`)?.summary;
+      const enrichedSubagents = thread.subagents.map((sub) => {
+        const subThreadKey = `${thread.hostId}:${sub.childThreadId ?? sub.id}`;
+        const subCached = standSummaryByThread.get(subThreadKey)?.summary;
+        if (!subCached) return sub;
+        return {
+          ...sub,
+          mediaCount: subCached.mediaCount,
+          browserTabCount: subCached.browserTabCount,
+          deviceCount: subCached.deviceCount,
+          stands: subCached.stands,
+        };
+      });
+      return {
+        ...thread,
+        ...(cached
+          ? {
+              mediaCount: cached.mediaCount,
+              browserTabCount: cached.browserTabCount,
+              deviceCount: cached.deviceCount,
+              stands: cached.stands,
+            }
+          : {}),
+        subagents: enrichedSubagents,
+      };
+    });
+  }
+
+  function recordThreadStandSummary(
+    hostId: string,
+    threadId: string,
+    summary: T3StandSummary,
+    syncOnChange = true,
+  ): void {
+    const key = `${hostId}:${threadId}`;
+    const prev = standSummaryByThread.get(key)?.summary;
+    standSummaryByThread.set(key, { summary, probedAt: Date.now() });
+    if (standSummaryByThread.size > 400) {
+      const oldest = standSummaryByThread.keys().next().value;
+      if (oldest) standSummaryByThread.delete(oldest);
+    }
+    if (syncOnChange && !standSummaryEqual(prev, summary)) {
+      syncAll();
+    }
+  }
+
+  let standProbeRunning = false;
+  let closed = false;
+
+  async function probeVisibleThreadStands(): Promise<void> {
+    if (closed || standProbeRunning) return;
+    standProbeRunning = true;
+    try {
+      const now = Date.now();
+      const targets: Array<{ readonly hostId: string; readonly threadId: string }> = [];
+      for (const thread of hosts.getVisibleThreads()) {
+        const adapter = hosts.getAdapter(thread.hostId);
+        if (!adapter || adapter.mode === "demo" || !hosts.isHostEnabled(thread.hostId)) continue;
+        const mainCached = standSummaryByThread.get(`${thread.hostId}:${thread.id}`);
+        if (!mainCached || now - mainCached.probedAt >= 15_000) {
+          targets.push({ hostId: thread.hostId, threadId: thread.id });
+        }
+        for (const sub of thread.subagents) {
+          if (!sub.childThreadId) continue;
+          const subCached = standSummaryByThread.get(`${thread.hostId}:${sub.childThreadId}`);
+          if (!subCached || now - subCached.probedAt >= 20_000) {
+            targets.push({ hostId: thread.hostId, threadId: sub.childThreadId });
+          }
+        }
+      }
+      if (targets.length === 0) return;
+
+      let changed = false;
+      const concurrency = 3;
+      for (let i = 0; i < targets.length && !closed; i += concurrency) {
+        const batch = targets.slice(i, i + concurrency);
+        await Promise.all(
+          batch.map(async ({ hostId, threadId }) => {
+            const adapter = hosts.getAdapter(hostId);
+            if (!adapter) return;
+            try {
+              const result = await adapter.readThread(threadId);
+              if (closed) return;
+              const key = `${hostId}:${threadId}`;
+              const prev = standSummaryByThread.get(key)?.summary;
+              standSummaryByThread.set(key, {
+                summary: result.standSummary,
+                probedAt: Date.now(),
+              });
+              if (!standSummaryEqual(prev, result.standSummary)) {
+                changed = true;
+              }
+            } catch {
+              void 0;
+            }
+          }),
+        );
+      }
+      if (changed && !closed) {
+        syncAll();
+      }
+    } finally {
+      standProbeRunning = false;
+    }
+  }
+
   function proxyThreadMessages(
     hostId: string,
     threadId: string,
@@ -400,14 +584,15 @@ export async function startOfficeServer(
       layout,
       avatars: office.getAvatars(),
       hosts: hosts.getHostSummaries(),
-      threads: hosts.getVisibleThreads(),
-      availableThreads: hosts.getAllThreads(),
+      threads: enrichThreadSummaries(hosts.getVisibleThreads()),
+      availableThreads: enrichThreadSummaries(hosts.getAllThreads()),
       furniture: hosts.getFurniture(),
     });
   }
 
   hosts.onChange(() => {
     syncAll();
+    void probeVisibleThreadStands();
   });
 
   const tunnelHub = new TunnelHub({
@@ -429,6 +614,11 @@ export async function startOfficeServer(
 
   await hosts.refreshAll();
   hosts.startPolling(4000);
+  void probeVisibleThreadStands();
+  const standProbeTimer = setInterval(() => {
+    void probeVisibleThreadStands();
+  }, 12_000);
+  standProbeTimer.unref?.();
 
   const defaultStaticDir = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
@@ -830,8 +1020,8 @@ export async function startOfficeServer(
         layout: office.getLayout(),
         avatars: office.getAvatars(),
         hosts: hosts.getHostSummaries(),
-        threads: hosts.getVisibleThreads(),
-        availableThreads: hosts.getAllThreads(),
+        threads: enrichThreadSummaries(hosts.getVisibleThreads()),
+        availableThreads: enrichThreadSummaries(hosts.getAllThreads()),
         furniture: hosts.getFurniture(),
       });
       broadcast({ type: "avatar_updated", avatar });
@@ -987,9 +1177,17 @@ export async function startOfficeServer(
         return;
       }
       try {
-        const { messages, subagents, activity, threadStatus, threadConfig } = await adapter.readThread(
-          msg.threadId,
-        );
+        const {
+          messages,
+          subagents,
+          activity,
+          browserTabs,
+          devices,
+          standSummary,
+          threadStatus,
+          threadConfig,
+        } = await adapter.readThread(msg.threadId);
+        recordThreadStandSummary(msg.hostId, msg.threadId, standSummary);
         sendTo(ws, {
           type: "thread_messages",
           hostId: msg.hostId,
@@ -997,6 +1195,9 @@ export async function startOfficeServer(
           messages: proxyThreadMessages(msg.hostId, msg.threadId, messages),
           subagents,
           activity,
+          browserTabs: proxyBrowserTabs(msg.hostId, msg.threadId, browserTabs),
+          devices: proxyDevices(msg.hostId, msg.threadId, devices),
+          standSummary,
           threadStatus,
           threadConfig,
         });
@@ -1062,9 +1263,17 @@ export async function startOfficeServer(
           });
           recordSentAttachments(msg.hostId, deliverThreadId, attributed, savedAttachments);
         }
-        const { messages, subagents, activity, threadStatus, threadConfig } = await adapter.readThread(
-          deliverThreadId,
-        );
+        const {
+          messages,
+          subagents,
+          activity,
+          browserTabs,
+          devices,
+          standSummary,
+          threadStatus,
+          threadConfig,
+        } = await adapter.readThread(deliverThreadId);
+        recordThreadStandSummary(msg.hostId, deliverThreadId, standSummary);
         broadcast({
           type: "thread_messages",
           hostId: msg.hostId,
@@ -1072,6 +1281,9 @@ export async function startOfficeServer(
           messages: proxyThreadMessages(msg.hostId, deliverThreadId, messages),
           subagents,
           activity,
+          browserTabs: proxyBrowserTabs(msg.hostId, deliverThreadId, browserTabs),
+          devices: proxyDevices(msg.hostId, deliverThreadId, devices),
+          standSummary,
           threadStatus,
           threadConfig,
         });
@@ -1107,9 +1319,17 @@ export async function startOfficeServer(
       }
       try {
         await adapter.configureThread(msg.threadId, msg.modelSelection);
-        const { messages, subagents, activity, threadStatus, threadConfig } = await adapter.readThread(
-          msg.threadId,
-        );
+        const {
+          messages,
+          subagents,
+          activity,
+          browserTabs,
+          devices,
+          standSummary,
+          threadStatus,
+          threadConfig,
+        } = await adapter.readThread(msg.threadId);
+        recordThreadStandSummary(msg.hostId, msg.threadId, standSummary);
         broadcast({
           type: "thread_messages",
           hostId: msg.hostId,
@@ -1117,6 +1337,9 @@ export async function startOfficeServer(
           messages: proxyThreadMessages(msg.hostId, msg.threadId, messages),
           subagents,
           activity,
+          browserTabs: proxyBrowserTabs(msg.hostId, msg.threadId, browserTabs),
+          devices: proxyDevices(msg.hostId, msg.threadId, devices),
+          standSummary,
           threadStatus,
           threadConfig,
         });
@@ -1703,6 +1926,8 @@ export async function startOfficeServer(
     office,
     close: () =>
       new Promise<void>((resolve) => {
+        closed = true;
+        clearInterval(standProbeTimer);
         clearInterval(heartbeatTimer);
         hosts.stopPolling();
         for (const timer of disconnectTimers.values()) {

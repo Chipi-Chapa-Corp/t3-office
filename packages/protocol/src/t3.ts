@@ -81,6 +81,88 @@ export const T3ProjectSchema = z.object({
 });
 export type T3Project = z.infer<typeof T3ProjectSchema>;
 
+export const AgentStandKindSchema = z.enum(["media", "browser", "device"]);
+export type AgentStandKind = z.infer<typeof AgentStandKindSchema>;
+
+export const T3BrowserTabViewportSchema = z.object({
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+});
+export type T3BrowserTabViewport = z.infer<typeof T3BrowserTabViewportSchema>;
+
+export const T3BrowserTabSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  url: z.string(),
+  screenshotUrl: z.string().nullable().default(null),
+  active: z.boolean().default(false),
+  loading: z.boolean().default(false),
+  viewport: T3BrowserTabViewportSchema.nullable().optional(),
+  updatedAt: z.string(),
+});
+export type T3BrowserTab = z.infer<typeof T3BrowserTabSchema>;
+
+export const T3DevicePlatformSchema = z.enum(["ios", "android", "other"]);
+export type T3DevicePlatform = z.infer<typeof T3DevicePlatformSchema>;
+
+export const T3DeviceStatusSchema = z.enum(["booted", "open", "idle", "offline"]);
+export type T3DeviceStatus = z.infer<typeof T3DeviceStatusSchema>;
+
+export const T3DeviceSessionSchema = z.object({
+  id: z.string(),
+  hostId: z.string().nullable().default(null),
+  name: z.string(),
+  platform: T3DevicePlatformSchema.default("other"),
+  osVersion: z.string().nullable().default(null),
+  status: T3DeviceStatusSchema.default("open"),
+  physical: z.boolean().default(false),
+  screenshotUrl: z.string().nullable().default(null),
+  updatedAt: z.string(),
+});
+export type T3DeviceSession = z.infer<typeof T3DeviceSessionSchema>;
+
+export const T3StandSummarySchema = z.object({
+  mediaCount: z.number().int().nonnegative(),
+  browserTabCount: z.number().int().nonnegative(),
+  deviceCount: z.number().int().nonnegative(),
+  stands: z.array(AgentStandKindSchema),
+});
+export type T3StandSummary = z.infer<typeof T3StandSummarySchema>;
+
+export function computeStandKinds(counts: {
+  readonly mediaCount: number;
+  readonly browserTabCount: number;
+  readonly deviceCount: number;
+}): AgentStandKind[] {
+  const stands: AgentStandKind[] = [];
+  if (counts.mediaCount > 1) {
+    stands.push("media");
+  }
+  if (counts.browserTabCount > 0) {
+    stands.push("browser");
+  }
+  if (counts.deviceCount > 0) {
+    stands.push("device");
+  }
+  return stands;
+}
+
+export function createStandSummary(counts: {
+  readonly mediaCount: number;
+  readonly browserTabCount: number;
+  readonly deviceCount: number;
+}): T3StandSummary {
+  const mediaCount = Math.max(0, Math.floor(counts.mediaCount));
+  const browserTabCount = Math.max(0, Math.floor(counts.browserTabCount));
+  const deviceCount = Math.max(0, Math.floor(counts.deviceCount));
+  return {
+    mediaCount,
+    browserTabCount,
+    deviceCount,
+    stands: computeStandKinds({ mediaCount, browserTabCount, deviceCount }),
+  };
+}
+
 export const T3SubagentNodeSchema = z.object({
   id: z.string(),
   parentThreadId: z.string(),
@@ -91,6 +173,10 @@ export const T3SubagentNodeSchema = z.object({
   writable: z.boolean(),
   provider: z.string().nullable().default(null),
   lastActivity: z.string().nullable(),
+  mediaCount: z.number().int().nonnegative().optional(),
+  browserTabCount: z.number().int().nonnegative().optional(),
+  deviceCount: z.number().int().nonnegative().optional(),
+  stands: z.array(AgentStandKindSchema).optional(),
 });
 export type T3SubagentNode = z.infer<typeof T3SubagentNodeSchema>;
 
@@ -109,6 +195,10 @@ export const T3ThreadSummarySchema = z.object({
   runtimeMode: T3RuntimeModeSchema.optional(),
   interactionMode: T3InteractionModeSchema.optional(),
   subagents: z.array(T3SubagentNodeSchema),
+  mediaCount: z.number().int().nonnegative().optional(),
+  browserTabCount: z.number().int().nonnegative().optional(),
+  deviceCount: z.number().int().nonnegative().optional(),
+  stands: z.array(AgentStandKindSchema).optional(),
 });
 export type T3ThreadSummary = z.infer<typeof T3ThreadSummarySchema>;
 
@@ -183,3 +273,14 @@ export const UploadAttachmentInputSchema = z.object({
   base64: z.string().min(1),
 });
 export type UploadAttachmentInput = z.infer<typeof UploadAttachmentInputSchema>;
+
+export interface T3ReadThreadResult {
+  readonly messages: T3Message[];
+  readonly subagents: T3SubagentNode[];
+  readonly activity: T3ActivityItem[];
+  readonly browserTabs: T3BrowserTab[];
+  readonly devices: T3DeviceSession[];
+  readonly standSummary: T3StandSummary;
+  readonly threadStatus: T3ThreadStatus | null;
+  readonly threadConfig: T3ThreadConfig | null;
+}

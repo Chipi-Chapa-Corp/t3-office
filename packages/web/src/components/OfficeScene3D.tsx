@@ -110,6 +110,7 @@ export interface OfficeScene3DProps {
   readonly externalDrinking?: boolean;
   readonly onCancelMiniGame?: () => void;
   readonly onEnterConnectTile: () => void;
+  readonly onSceneReady?: () => void;
 }
 
 interface PlayerMeshRig {
@@ -1532,7 +1533,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
         ? frozenLayoutRef.current
         : props.layout;
-    collidersRef.current = buildOfficeColliders(activeLayout, props.furniture);
+    const nextColliders = buildOfficeColliders(activeLayout, props.furniture);
+    collidersRef.current = nextColliders;
+    const pos = localPosRef.current;
+    if (pos && !pos.sittingOnId) {
+      const resolved = resolveCircleCollisions(pos.x, pos.y, PLAYER_COLLISION_RADIUS, nextColliders);
+      const safe = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 8);
+      if (Math.hypot(safe.x - pos.x, safe.y - pos.y) > 1.5) {
+        pos.x = safe.x;
+        pos.y = safe.y;
+        propsRef.current.onMoveSelf(Math.round(pos.x), Math.round(pos.y), pos.facing);
+      }
+    }
   }, [props.layoutKey, props.furniture]);
 
   const spawnInteractionBurst = (
@@ -2257,8 +2269,22 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         cameraFollowSelfRef.current = true;
         propsRef.current.onCancelMiniGame?.();
         if (localPosRef.current?.sittingOnId) {
+          const activeLayout =
+            (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) &&
+            frozenLayoutRef.current
+              ? frozenLayoutRef.current
+              : propsRef.current.layout;
           localPosRef.current.sittingOnId = null;
           localPosRef.current.seatRotation = null;
+          const resolved = resolveCircleCollisions(
+            localPosRef.current.x,
+            localPosRef.current.y,
+            PLAYER_COLLISION_RADIUS,
+            collidersRef.current,
+          );
+          const safe = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 8);
+          localPosRef.current.x = safe.x;
+          localPosRef.current.y = safe.y;
           propsRef.current.soundEngine.playStandSound();
           propsRef.current.onSitSelf(null, localPosRef.current.x, localPosRef.current.y, null, null);
         }
@@ -2430,11 +2456,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const shadowTex = createSoftShadowTexture();
     shadowTexRef.current = shadowTex;
 
-    rebuildAllWorldAndAssets();
+    let sceneReadyReported = false;
+    let modelsRebuilt = false;
+    let rebuiltDuringMount = false;
     void preloadOfficeModels();
     const unsubModels = onModelsReady(() => {
       rebuildAllWorldAndAssets(true);
+      modelsRebuilt = true;
+      rebuiltDuringMount = true;
     });
+    if (!rebuiltDuringMount) {
+      rebuildAllWorldAndAssets();
+    }
 
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const raycaster = new THREE.Raycaster();
@@ -2591,7 +2624,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const lx = toLayoutX(worldX);
           const ly = toLayoutY(worldZ);
           if (
-            !isPointWalkable(lx, ly, activeLayout, 14) ||
+            !isPointWalkable(lx, ly, activeLayout, 8) ||
             !canBuildAt(lx, ly, activeLayout) ||
             isFurnitureInDoorway(
               lx,
@@ -2671,7 +2704,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               ghostRotationRef.current,
               activeLayout,
             );
-            const walkable = isPointWalkable(lx, ly, activeLayout, 14);
+            const walkable = isPointWalkable(lx, ly, activeLayout, 8);
             const allowed = canBuildAt(lx, ly, activeLayout);
             const valid = walkable && allowed && !inDoorway;
             ghostRef.current.visible = true;
@@ -2762,6 +2795,36 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      if (propsRef.current.buildMode && propsRef.current.buildTool !== "delete" && !e.ctrlKey) {
+        const step = Math.PI / 12;
+        ghostRotationRef.current += (e.deltaY > 0 ? 1 : -1) * step;
+        if (ghostRef.current) {
+          ghostRef.current.rotation.y = ghostRotationRef.current;
+          const activeLayout =
+            (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) &&
+            frozenLayoutRef.current
+              ? frozenLayoutRef.current
+              : propsRef.current.layout;
+          const glx = toLayoutX(ghostRef.current.position.x);
+          const gly = toLayoutY(ghostRef.current.position.z);
+          const valid =
+            isPointWalkable(glx, gly, activeLayout, 8) &&
+            canBuildAt(glx, gly, activeLayout) &&
+            !isFurnitureInDoorway(
+              glx,
+              gly,
+              propsRef.current.buildTool,
+              ghostRotationRef.current,
+              activeLayout,
+            );
+          ghostRef.current.traverse((obj) => {
+            if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+              obj.material.color.setHex(valid ? 0x38bdf8 : 0xef4444);
+            }
+          });
+        }
+        return;
+      }
       zoomRef.current = Math.max(0.55, Math.min(2.4, zoomRef.current + e.deltaY * 0.001));
     };
 
@@ -4492,6 +4555,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       arrivingAgentsRef.current = aliveArriving;
 
       atmosphere.render();
+      if (!sceneReadyReported && worldRef.current && modelsRebuilt) {
+        sceneReadyReported = true;
+        propsRef.current.onSceneReady?.();
+      }
       frameId = requestAnimationFrame(animate);
     };
 

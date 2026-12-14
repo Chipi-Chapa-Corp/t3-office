@@ -3550,67 +3550,82 @@ export class OfficeSoundEngine {
 
   playDrinkSip(kind: "soda" | "coffee"): void {
     const ctx = this.#activeContext();
-    if (!ctx || !this.#whiteNoiseBuffer) return;
+    if (!ctx || !this.#noiseBuffer || !this.#whiteNoiseBuffer) return;
     const now = ctx.currentTime;
+    const jitter = 0.94 + Math.random() * 0.12;
+
+    const scheduleGulp = (offset: number, scale: number) => {
+      const t0 = now + offset;
+      const base = (kind === "soda" ? 185 : 168) * jitter * (0.96 + Math.random() * 0.08);
+      this.#playTone({
+        ctx,
+        type: "sine",
+        start: t0,
+        duration: 0.145,
+        freqStart: base * 1.18,
+        freqMid: { value: base * 0.72, timeOffset: 0.068 },
+        freqEnd: base * 1.28,
+        peak: 0.032 * scale,
+        attack: 0.026,
+        reverb: false,
+      });
+      this.#playTone({
+        ctx,
+        type: "triangle",
+        start: t0 + 0.012,
+        duration: 0.115,
+        freqStart: base * 2.05,
+        freqMid: { value: base * 1.35, timeOffset: 0.055 },
+        freqEnd: base * 1.85,
+        peak: 0.008 * scale,
+        attack: 0.024,
+        reverb: false,
+      });
+      this.#playFilteredNoise({
+        ctx,
+        buffer: this.#noiseBuffer!,
+        filterType: "bandpass",
+        start: t0,
+        duration: 0.16,
+        freqStart: (kind === "soda" ? 520 : 440) * jitter,
+        freqMid: { value: 270 * jitter, timeOffset: 0.085 },
+        freqEnd: 380 * jitter,
+        q: 2.6,
+        peak: 0.036 * scale,
+        attack: 0.034,
+        reverb: false,
+      });
+    };
+
     if (kind === "soda") {
+      scheduleGulp(0, 1.0);
+      scheduleGulp(0.24, 0.86);
       this.#playFilteredNoise({
         ctx,
         buffer: this.#whiteNoiseBuffer,
         filterType: "bandpass",
-        start: now,
-        duration: 0.22,
-        freqStart: 5400,
-        freqEnd: 3200,
-        q: 1.6,
-        peak: 0.032,
-        attack: 0.008,
-        reverb: false,
-      });
-      this.#playTone({
-        ctx,
-        type: "sine",
-        start: now + 0.14,
-        duration: 0.11,
-        freqStart: 280,
-        freqEnd: 420,
-        peak: 0.022,
-        attack: 0.012,
-        reverb: false,
-      });
-      this.#playTone({
-        ctx,
-        type: "sine",
-        start: now + 0.27,
-        duration: 0.09,
-        freqStart: 320,
-        freqEnd: 490,
-        peak: 0.018,
-        attack: 0.01,
+        start: now + 0.02,
+        duration: 0.36,
+        freqStart: 3600,
+        freqEnd: 2800,
+        q: 1.4,
+        peak: 0.0045,
+        attack: 0.06,
         reverb: false,
       });
     } else {
+      scheduleGulp(0, 0.92);
       this.#playFilteredNoise({
         ctx,
-        buffer: this.#whiteNoiseBuffer,
+        buffer: this.#noiseBuffer,
         filterType: "bandpass",
         start: now,
         duration: 0.24,
-        freqStart: 2400,
-        freqEnd: 1500,
-        q: 1.9,
-        peak: 0.024,
-        attack: 0.018,
-        reverb: false,
-      });
-      this.#playTone({
-        ctx,
-        type: "sine",
-        start: now + 0.2,
-        duration: 0.12,
-        freqStart: 240,
-        freqEnd: 170,
-        peak: 0.016,
-        attack: 0.015,
+        freqStart: 780 * jitter,
+        freqEnd: 420 * jitter,
+        q: 2.1,
+        peak: 0.022,
+        attack: 0.045,
         reverb: true,
       });
     }

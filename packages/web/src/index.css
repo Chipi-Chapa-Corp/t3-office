@@ -1672,9 +1672,9 @@ textarea {
 }
 
 .composer:focus-within {
-  background: rgba(18, 20, 27, 0.9);
-  border-color: rgba(255, 255, 255, 0.2);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  background: rgba(12, 13, 17, 0.62);
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .composer-drag {
@@ -3423,11 +3423,11 @@ textarea {
 
 .composer {
   pointer-events: auto;
-  background: rgba(12, 13, 17, 0.78);
+  background: rgba(12, 13, 17, 0.58);
   backdrop-filter: blur(28px) saturate(150%);
   -webkit-backdrop-filter: blur(28px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.095);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 .composer-textarea {

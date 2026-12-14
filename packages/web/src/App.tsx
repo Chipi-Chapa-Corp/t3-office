@@ -51,6 +51,7 @@ import {
   isMiniGameFurniture,
   type ActiveMiniGame,
 } from "./components/MiniGameQTE.tsx";
+import { OfficeLoader } from "./components/OfficeLoader.tsx";
 import {
   OfficeScene3D,
   type FurnitureInteractionEvent,
@@ -230,6 +231,7 @@ export function App() {
   const soundEngine = useMemo(() => new OfficeSoundEngine(), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
+  const [sceneReady, setSceneReady] = useState(false);
   const [identityReady, setIdentityReady] = useState(false);
   const [identityFailed, setIdentityFailed] = useState(false);
   const [identity, setIdentity] = useState<RoomIdentity | null>(null);
@@ -331,6 +333,10 @@ export function App() {
   const pendingThreadConfigRef = useRef(new Map<string, { digest: string; at: number }>());
   const avatarColorsDigestRef = useRef("");
   const lastSentDraftRef = useRef<{ text: string; sentAt: number } | null>(null);
+
+  const handleSceneReady = useCallback(() => {
+    setSceneReady(true);
+  }, []);
 
   const showError = useCallback((message: string) => {
     setErrorToast(message);
@@ -1461,6 +1467,7 @@ export function App() {
             externalDrinking={holdingDrinkBtn}
             onCancelMiniGame={handleCancelMiniGame}
             onEnterConnectTile={handleEnterConnectTile}
+            onSceneReady={handleSceneReady}
           />
 
           <div className="floating-hud">
@@ -1765,7 +1772,7 @@ export function App() {
                 </div>
 
                 <div className="build-dock-actions">
-                  <span className="build-shortcut-hint">Shift rotate · RMB remove</span>
+                  <span className="build-shortcut-hint">Scroll rotate · RMB remove</span>
                   <button
                     type="button"
                     className={`build-delete-btn ${buildTool === "delete" ? "is-active" : ""}`}
@@ -2022,6 +2029,17 @@ export function App() {
           onRemoveHost={handleRemoveHost}
         />
       )}
+
+      <OfficeLoader
+        roomName={roomName}
+        connected={connected}
+        joined={joined}
+        sceneReady={sceneReady}
+        blockedByJoinModal={
+          identityFailed ||
+          (identityReady && !joined && (!identity || identity.displayName.trim().length === 0))
+        }
+      />
 
       {errorToast && <div className="toast-error">{errorToast}</div>}
     </div>
