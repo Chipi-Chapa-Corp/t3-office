@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import {
   colorForUser,
+  computeStandKinds,
+  type AgentStandKind,
   type Facing,
   type FurnitureKind,
   type OfficeLayout,
@@ -26,6 +28,8 @@ import {
   type PlacedFurniture,
   type RoomIdentity,
   type T3ActivityItem,
+  type T3BrowserTab,
+  type T3DeviceSession,
   type T3HostSummary,
   type T3InteractionMode,
   type T3Message,
@@ -34,14 +38,17 @@ import {
   type T3ProviderDescriptor,
   type T3RuntimeMode,
   type T3SendMode,
+  type T3StandSummary,
   type T3ThreadConfig,
   type T3ThreadStatus,
   type T3ThreadSummary,
   type UploadAttachmentInput,
 } from "@t3-office/protocol";
 import { AgentPanel } from "./components/AgentPanel.tsx";
+import { AgentStandBoard } from "./components/AgentStandBoard.tsx";
 import { ComposerBar } from "./components/ComposerBar.tsx";
 import { HostModal } from "./components/HostModal.tsx";
+import type { AgentStandHitData } from "./lib/agentStand3d.ts";
 import {
   ModelSelectorBar,
   getDefaultModelSelection,
@@ -251,6 +258,19 @@ export function App() {
   const [furniture, setFurniture] = useState<PlacedFurniture[]>([]);
   const [messagesByKey, setMessagesByKey] = useState<Record<string, T3Message[]>>({});
   const [activityByKey, setActivityByKey] = useState<Record<string, T3ActivityItem[]>>({});
+  const [browserTabsByKey, setBrowserTabsByKey] = useState<Record<string, T3BrowserTab[]>>({});
+  const [devicesByKey, setDevicesByKey] = useState<Record<string, T3DeviceSession[]>>({});
+  const [standSummaryByKey, setStandSummaryByKey] = useState<ReadonlyMap<string, T3StandSummary>>(
+    () => new Map(),
+  );
+  const [activeStand, setActiveStand] = useState<{
+    readonly zoneId: string;
+    readonly hostId: string;
+    readonly threadId: string;
+    readonly kind: AgentStandKind;
+    readonly agentTitle: string;
+    readonly agentSubtitle: string | null;
+  } | null>(null);
   const [threadStatusByKey, setThreadStatusByKey] = useState<
     Record<string, T3ThreadStatus | null>
   >({});
@@ -282,9 +302,10 @@ export function App() {
   const [buildMode, setBuildMode] = useState(false);
   const [buildTool, setBuildTool] = useState<FurnitureKind | "delete">("sofa");
   const [buildCategory, setBuildCategory] = useState<BuildCategoryFilter>("all");
-  const [furnitureThumbs, setFurnitureThumbs] = useState<Record<FurnitureKind, string> | null>(
+  const [furnitureThumbs, setFurnitureThumbs] = useState<Partial<Record<FurnitureKind, string>> | null>(
     null,
   );
+  const furnitureThumbsDoneRef = useRef(false);
   const [drawerWidth, setDrawerWidth] = useState<number>(loadInitialDrawerWidth);
   const [quickHostId, setQuickHostId] = useState<string>("");
   const [quickProjectId, setQuickProjectId] = useState<string>(
@@ -327,6 +348,19 @@ export function App() {
   const selfZoneRef = useRef<string | null>(null);
   const layoutKeyRef = useRef(layoutKey);
   const statusKeyRef = useRef("");
+  const hostsDigestRef = useRef("");
+  const threadsDigestRef = useRef("");
+  const availThreadsDigestRef = useRef("");
+  const furnitureDigestRef = useRef("");
+  const serverClockOffsetRef = useRef(0);
+  const furnitureRef = useRef(furniture);
+  furnitureRef.current = furniture;
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const identityRef = useRef(identity);
+  identityRef.current = identity;
+  const nameInputRef = useRef(nameInput);
+  nameInputRef.current = nameInput;
   const messagesDigestRef = useRef(new Map<string, string>());
   const activityDigestRef = useRef(new Map<string, string>());
   const threadConfigDigestRef = useRef(new Map<string, string>());
@@ -381,15 +415,18 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!buildMode || furnitureThumbs) return;
+    if (!buildMode || furnitureThumbsDoneRef.current) return;
     let active = true;
-    void getFurnitureThumbnailsAsync().then((thumbs) => {
+    void getFurnitureThumbnailsAsync((partial) => {
+      if (active) setFurnitureThumbs(partial);
+    }).then((thumbs) => {
+      furnitureThumbsDoneRef.current = true;
       if (active) setFurnitureThumbs(thumbs);
     });
     return () => {
       active = false;
     };
-  }, [buildMode, furnitureThumbs]);
+  }, [buildMode]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -496,7 +533,9 @@ export function App() {
           setRoomName(msg.roomName);
           setPublicOrigin(msg.publicOrigin ?? null);
           if (typeof msg.serverTimeMs === "number") {
-            setServerClockOffsetMs(msg.serverTimeMs - Date.now());
+            const nextOffset = msg.serverTimeMs - Date.now();
+            serverClockOffsetRef.current = nextOffset;
+            setServerClockOffsetMs(nextOffset);
           }
           if (typeof msg.weatherSeed === "number") {
             setWeatherSeed(msg.weatherSeed);
@@ -508,6 +547,10 @@ export function App() {
           setLayoutKey(nextKey);
           avatarStore.setAll(msg.avatars);
           syncUiFromAvatarStore();
+          hostsDigestRef.current = JSON.stringify(msg.hosts);
+          threadsDigestRef.current = JSON.stringify(msg.threads);
+          availThreadsDigestRef.current = JSON.stringify(msg.availableThreads);
+          furnitureDigestRef.current = JSON.stringify(msg.furniture);
           setHosts(msg.hosts);
           setThreads(msg.threads);
           setAvailableThreads(msg.availableThreads);
@@ -517,10 +560,14 @@ export function App() {
         }
         if (msg.type === "state_sync") {
           if (typeof msg.serverTimeMs === "number") {
-            setServerClockOffsetMs(msg.serverTimeMs - Date.now());
+            const nextOffset = msg.serverTimeMs - Date.now();
+            if (Math.abs(nextOffset - serverClockOffsetRef.current) > 150) {
+              serverClockOffsetRef.current = nextOffset;
+              setServerClockOffsetMs(nextOffset);
+            }
           }
           if (typeof msg.weatherSeed === "number") {
-            setWeatherSeed(msg.weatherSeed);
+            setWeatherSeed((prev) => (prev === msg.weatherSeed ? prev : msg.weatherSeed!));
           }
           const nextKey = computeLayoutKey(msg.layout);
           const nextStatusKey = computeZoneStatusKey(msg.layout);
@@ -535,14 +582,34 @@ export function App() {
           }
           avatarStore.setAll(msg.avatars);
           syncUiFromAvatarStore();
-          setHosts(msg.hosts);
-          setThreads(msg.threads);
-          setAvailableThreads(msg.availableThreads);
-          setFurniture(msg.furniture);
+          const nextHostsDigest = JSON.stringify(msg.hosts);
+          if (nextHostsDigest !== hostsDigestRef.current) {
+            hostsDigestRef.current = nextHostsDigest;
+            setHosts(msg.hosts);
+          }
+          const nextThreadsDigest = JSON.stringify(msg.threads);
+          if (nextThreadsDigest !== threadsDigestRef.current) {
+            threadsDigestRef.current = nextThreadsDigest;
+            setThreads(msg.threads);
+          }
+          const nextAvailDigest = JSON.stringify(msg.availableThreads);
+          if (nextAvailDigest !== availThreadsDigestRef.current) {
+            availThreadsDigestRef.current = nextAvailDigest;
+            setAvailableThreads(msg.availableThreads);
+          }
+          const nextFurnDigest = JSON.stringify(msg.furniture);
+          if (nextFurnDigest !== furnitureDigestRef.current) {
+            furnitureDigestRef.current = nextFurnDigest;
+            setFurniture(msg.furniture);
+          }
           return;
         }
         if (msg.type === "furniture_sync") {
-          setFurniture(msg.furniture);
+          const nextFurnDigest = JSON.stringify(msg.furniture);
+          if (nextFurnDigest !== furnitureDigestRef.current) {
+            furnitureDigestRef.current = nextFurnDigest;
+            setFurniture(msg.furniture);
+          }
           return;
         }
         if (msg.type === "furniture_interaction") {
@@ -594,6 +661,37 @@ export function App() {
           if (activityDigestRef.current.get(key) !== actDigest) {
             activityDigestRef.current.set(key, actDigest);
             setActivityByKey((prev) => ({ ...prev, [key]: msg.activity }));
+          }
+          if (Array.isArray(msg.browserTabs)) {
+            setBrowserTabsByKey((prev) => {
+              const prevJson = JSON.stringify(prev[key] ?? []);
+              const nextJson = JSON.stringify(msg.browserTabs);
+              return prevJson === nextJson ? prev : { ...prev, [key]: msg.browserTabs! };
+            });
+          }
+          if (Array.isArray(msg.devices)) {
+            setDevicesByKey((prev) => {
+              const prevJson = JSON.stringify(prev[key] ?? []);
+              const nextJson = JSON.stringify(msg.devices);
+              return prevJson === nextJson ? prev : { ...prev, [key]: msg.devices! };
+            });
+          }
+          if (msg.standSummary) {
+            setStandSummaryByKey((prev) => {
+              const curr = prev.get(key);
+              if (
+                curr &&
+                curr.mediaCount === msg.standSummary!.mediaCount &&
+                curr.browserTabCount === msg.standSummary!.browserTabCount &&
+                curr.deviceCount === msg.standSummary!.deviceCount &&
+                curr.stands.join(",") === msg.standSummary!.stands.join(",")
+              ) {
+                return prev;
+              }
+              const next = new Map(prev);
+              next.set(key, msg.standSummary!);
+              return next;
+            });
           }
           setThreadStatusByKey((prev) =>
             prev[key] === msg.threadStatus ? prev : { ...prev, [key]: msg.threadStatus },
@@ -862,7 +960,7 @@ export function App() {
   const handleInteractFurniture = useCallback(
     (furnitureId: string) => {
       clientRef.current?.send({ type: "interact_furniture", furnitureId });
-      const target = furniture.find((f) => f.id === furnitureId);
+      const target = furnitureRef.current.find((f) => f.id === furnitureId);
       if (target && isMiniGameFurniture(target.kind)) {
         const sid = selfIdRef.current;
         const selfAv = sid ? avatarStore.get(sid) : null;
@@ -877,12 +975,12 @@ export function App() {
         setActiveMiniGame({
           furnitureId: target.id,
           kind: target.kind,
-          playerName: selfAv?.name ?? (identity?.displayName || nameInput || "You"),
+          playerName: selfAv?.name ?? (identityRef.current?.displayName || nameInputRef.current || "You"),
           opponents,
         });
       }
     },
-    [avatarStore, furniture, identity, nameInput],
+    [avatarStore],
   );
 
   const handleDrinkState = useCallback(
@@ -918,12 +1016,12 @@ export function App() {
   );
 
   const handleTeleportHallway = useCallback(() => {
-    const h = layout.hallwayRect;
+    const h = layoutRef.current.hallwayRect;
     setWalkTarget({
       x: Math.round(h.x + Math.min(220, h.w / 2)),
       y: Math.round(h.y + h.h / 2),
     });
-  }, [layout.hallwayRect]);
+  }, []);
 
   const handleSmokeState = useCallback((inhaling: boolean, intensity?: number) => {
     clientRef.current?.send({ type: "smoke_state", inhaling, intensity });
@@ -1428,6 +1526,83 @@ export function App() {
     return map;
   }, [avatarColorMap, identity, nameInput]);
 
+  const handleSelectStand = useCallback(
+    (hit: AgentStandHitData) => {
+      const zone = layout.zones.find((z) => z.id === hit.zoneId);
+      setActiveStand({
+        zoneId: hit.zoneId,
+        hostId: hit.hostId,
+        threadId: hit.threadId,
+        kind: hit.kind,
+        agentTitle: zone?.label ?? "Agent",
+        agentSubtitle: zone?.subtitle ?? null,
+      });
+      clientRef.current?.send({
+        type: "request_thread_messages",
+        hostId: hit.hostId,
+        threadId: hit.threadId,
+      });
+    },
+    [layout.zones],
+  );
+
+  const handleCloseStand = useCallback(() => {
+    setActiveStand(null);
+  }, []);
+
+  const handleSelectStandKind = useCallback((kind: AgentStandKind) => {
+    setActiveStand((prev) => (prev ? { ...prev, kind } : null));
+  }, []);
+
+  const handleRefreshStand = useCallback(() => {
+    if (!activeStand) return;
+    clientRef.current?.send({
+      type: "request_thread_messages",
+      hostId: activeStand.hostId,
+      threadId: activeStand.threadId,
+    });
+  }, [activeStand]);
+
+  useEffect(() => {
+    if (!activeStand || !joined) return;
+    const timer = window.setInterval(() => {
+      clientRef.current?.send({
+        type: "request_thread_messages",
+        hostId: activeStand.hostId,
+        threadId: activeStand.threadId,
+      });
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [activeStand, joined]);
+
+  const focusedStand = useMemo(
+    () => (activeStand ? { zoneId: activeStand.zoneId, kind: activeStand.kind } : null),
+    [activeStand],
+  );
+
+  const activeStandKey = activeStand ? `${activeStand.hostId}:${activeStand.threadId}` : null;
+  const activeStandAvailableKinds = useMemo((): readonly AgentStandKind[] => {
+    if (!activeStand || !activeStandKey) return [];
+    const summary = standSummaryByKey.get(activeStandKey);
+    if (summary && summary.stands.length > 0) {
+      return summary.stands.includes(activeStand.kind)
+        ? summary.stands
+        : [...summary.stands, activeStand.kind];
+    }
+    const thread = threads.find(
+      (t) => t.hostId === activeStand.hostId && t.id === activeStand.threadId,
+    );
+    const derived = computeStandKinds({
+      mediaCount: thread?.mediaCount ?? 0,
+      browserTabCount: Math.max(
+        thread?.browserTabCount ?? 0,
+        browserTabsByKey[activeStandKey]?.length ?? 0,
+      ),
+      deviceCount: Math.max(thread?.deviceCount ?? 0, devicesByKey[activeStandKey]?.length ?? 0),
+    });
+    return derived.includes(activeStand.kind) ? derived : [...derived, activeStand.kind];
+  }, [activeStand, activeStandKey, standSummaryByKey, threads, browserTabsByKey, devicesByKey]);
+
   const ownedConnectedHosts = useMemo(
     () => ownedHosts.filter((h) => h.enabled && h.connected),
     [ownedHosts],
@@ -1470,6 +1645,10 @@ export function App() {
             onCancelMiniGame={handleCancelMiniGame}
             onEnterConnectTile={handleEnterConnectTile}
             onSceneReady={handleSceneReady}
+            threads={threads}
+            standSummaryByKey={standSummaryByKey}
+            focusedStand={focusedStand}
+            onSelectStand={handleSelectStand}
           />
 
           <div className="floating-hud">
@@ -2029,6 +2208,25 @@ export function App() {
             });
           }}
           onRemoveHost={handleRemoveHost}
+        />
+      )}
+
+      {activeStand && activeStandKey && (
+        <AgentStandBoard
+          open={true}
+          activeKind={activeStand.kind}
+          availableKinds={activeStandAvailableKinds}
+          agentTitle={activeStand.agentTitle}
+          agentSubtitle={activeStand.agentSubtitle}
+          hostId={activeStand.hostId}
+          threadId={activeStand.threadId}
+          messages={messagesByKey[activeStandKey] ?? EMPTY_MESSAGES}
+          activity={activityByKey[activeStandKey] ?? EMPTY_ACTIVITY}
+          browserTabs={browserTabsByKey[activeStandKey] ?? []}
+          devices={devicesByKey[activeStandKey] ?? []}
+          onSelectKind={handleSelectStandKind}
+          onClose={handleCloseStand}
+          onRefresh={handleRefreshStand}
         />
       )}
 

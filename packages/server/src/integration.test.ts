@@ -1266,4 +1266,59 @@ describe("t3-office end-to-end integration", () => {
     );
     expect(afterConfig.threadConfig?.modelSelection.model).toBe("claude-opus-5-5");
   });
+
+  it("preserves pinned rooms across disconnect/reload by default and allows owner writes from another client session", async () => {
+    const fakeT3 = await startFakeT3Server("persist", "tok-persist");
+    cleanups.push(() => fakeT3.close());
+
+    const office = await startOfficeServer({
+      port: 0,
+      allowPrivateHosts: true,
+    });
+    cleanups.push(() => office.close());
+
+    const browserClient = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => browserClient.close());
+    browserClient.send({ type: "join", name: "Artem", externalUserId: "browser-uuid-1" });
+    await browserClient.waitFor("welcome");
+
+    browserClient.send({
+      type: "register_direct_host",
+      name: "Artem Host",
+      baseUrl: `http://127.0.0.1:${fakeT3.port}`,
+      token: "tok-persist",
+      ownerName: "Artem",
+    });
+    const synced = await browserClient.waitFor("state_sync", (m) =>
+      m.hosts.some((h) => h.name === "Artem Host" && h.connected),
+    );
+    const hostId = synced.hosts.find((h) => h.name === "Artem Host")!.id;
+    browserClient.send({ type: "pin_thread", hostId, threadId: "persist-main" });
+    await browserClient.waitFor("state_sync", (m) =>
+      m.layout.rooms.some((r) => r.threadId === "persist-main"),
+    );
+
+    browserClient.close();
+    await new Promise((r) => setTimeout(r, 120));
+
+    const discordClient = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => discordClient.close());
+    discordClient.send({ type: "join", name: "Artem", externalUserId: "discord:9999" });
+    const discordWelcome = await discordClient.waitFor("welcome");
+    expect(discordWelcome.layout.rooms.map((r) => r.threadId)).toEqual(["persist-main"]);
+
+    discordClient.send({
+      type: "send_message",
+      hostId,
+      threadId: "persist-main",
+      text: "hello from discord",
+      mode: "auto",
+    });
+    const afterSend = await discordClient.waitFor(
+      "thread_messages",
+      (m) => m.threadId === "persist-main",
+    );
+    expect(afterSend.messages.length).toBeGreaterThan(0);
+    expect(fakeT3.receivedMessages.some((m) => m.message === "[Artem]: hello from discord")).toBe(true);
+  });
 });

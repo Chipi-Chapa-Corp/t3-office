@@ -20,7 +20,6 @@ export interface MiniGameQTEProps {
 
 interface GameMeta {
   readonly title: string;
-  readonly actionLabel: string;
   readonly targetScore: number;
   readonly isMatch: boolean;
 }
@@ -29,48 +28,44 @@ interface ImpactPulse {
   readonly id: number;
   readonly tone: "perfect" | "good" | "miss";
   readonly x: number;
+  readonly label: string;
 }
-
-type FeedbackTone = "idle" | "perfect" | "good" | "miss";
 
 const GAME_META: Record<ActiveMiniGame["kind"], GameMeta> = {
   ping_pong: {
     title: "Ping Pong",
-    actionLabel: "Return",
     targetScore: 5,
     isMatch: true,
   },
   arcade: {
     title: "Arcade",
-    actionLabel: "Strike",
     targetScore: 99,
     isMatch: false,
   },
   chess_table: {
     title: "Blitz Chess",
-    actionLabel: "Play Move",
     targetScore: 5,
     isMatch: true,
   },
   synth_station: {
     title: "Synth",
-    actionLabel: "Play Chord",
     targetScore: 99,
     isMatch: false,
   },
   meeting_table: {
     title: "Table Duel",
-    actionLabel: "Tap In",
     targetScore: 6,
     isMatch: true,
   },
 };
 
 const CHESS_FILES: readonly string[] = ["a", "b", "c", "d", "e", "f", "g", "h"];
+const CHESS_RANKS: readonly number[] = [0, 1, 2];
 const SYNTH_WHITE_KEY_INDICES: readonly number[] = Array.from({ length: 14 }, (_, i) => i);
 const SYNTH_BLACK_KEY_PCTS: readonly number[] = [1, 2, 4, 5, 6, 8, 9, 11, 12, 13].map(
   (step) => (step / 14) * 100,
 );
+const SYNTH_KNOB_ANGLES: readonly number[] = [-38, 18, -14, 46];
 const RULER_LABELS: readonly string[] = ["0", "2", "4", "6", "8", "10"];
 const LIFE_SLOTS: readonly number[] = [0, 1, 2];
 
@@ -88,59 +83,88 @@ export function isMiniGameFurniture(
 
 function ChessCrownSvg() {
   return (
-    <svg className="qte-chess-crown" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+    <svg className="qte-chess-crown" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
-        d="M3 14.5L2 6.5L6.5 9.8L10 4.5L13.5 9.8L18 6.5L17 14.5H3Z"
+        d="M3.5 17L2.2 7.5L7.6 11.4L12 5L16.4 11.4L21.8 7.5L20.5 17H3.5Z"
         fill="currentColor"
       />
-      <rect x="3" y="15.5" width="14" height="2" rx="1" fill="currentColor" />
+      <rect x="3.5" y="18.2" width="17" height="2.4" rx="1.2" fill="currentColor" />
     </svg>
   );
 }
 
 function ChessKnightSvg() {
   return (
-    <svg className="qte-chess-knight-svg" viewBox="0 0 36 44" fill="none" aria-hidden="true">
+    <svg className="qte-chess-knight-svg" viewBox="0 0 40 52" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="qteKnightBody" x1="10" y1="6" x2="31" y2="46" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fffdf7" />
+          <stop offset="55%" stopColor="#efe4cf" />
+          <stop offset="100%" stopColor="#cbb592" />
+        </linearGradient>
+      </defs>
       <path
-        d="M10.5 37.5H26.5C27.4 37.5 28 38.1 28 39V40.8C28 41.5 27.4 42 26.7 42H10.3C9.6 42 9 41.5 9 40.8V39C9 38.1 9.6 37.5 10.5 37.5Z"
-        fill="#f2eadc"
-        stroke="#2a1d14"
-        strokeWidth="1.5"
+        d="M9.5 44.5H30.5C31.6 44.5 32.5 45.4 32.5 46.5V48.3C32.5 49.2 31.8 50 30.8 50H9.2C8.2 50 7.5 49.2 7.5 48.3V46.5C7.5 45.4 8.4 44.5 9.5 44.5Z"
+        fill="url(#qteKnightBody)"
+        stroke="#2c1d12"
+        strokeWidth="1.6"
       />
       <path
-        d="M12.2 37.5L13.6 31.8C13.9 29.4 15.8 27.2 17.5 24.8C15.2 24.7 13.4 25.3 11.4 26.6C10.5 27.2 9.4 26.9 8.9 26L7.6 23.6C7.2 22.8 7.5 21.8 8.2 21.3L13.2 17.5C12.7 16.4 12.6 15.2 13 13.9L11.8 11.2C11.5 10.5 12 9.6 12.8 9.6L15.4 9.7C16.7 7.7 18.8 6.4 21.2 6.3C24.8 6.1 27.8 9 28.4 13.2C29.1 18.2 27.7 24.4 24.4 30.8L25.4 37.5H12.2Z"
-        fill="#f2eadc"
-        stroke="#2a1d14"
-        strokeWidth="1.5"
+        d="M12.4 44.5L14.2 37.2C14.6 34.3 16.9 31.6 19.1 28.6C16.2 28.4 13.8 29.2 11.4 30.9C10.3 31.7 8.9 31.3 8.3 30.1L6.7 27.1C6.2 26.1 6.5 24.9 7.5 24.2L13.7 19.6C13.1 18.2 13 16.6 13.5 15.1L12 11.7C11.6 10.8 12.2 9.8 13.2 9.8L16.4 9.9C18 7.4 20.6 5.8 23.6 5.7C28.1 5.5 31.8 9.2 32.6 14.5C33.4 20.7 31.7 28.3 27.7 36.2L28.9 44.5H12.4Z"
+        fill="url(#qteKnightBody)"
+        stroke="#2c1d12"
+        strokeWidth="1.6"
         strokeLinejoin="round"
       />
-      <circle cx="15.3" cy="14.7" r="1.2" fill="#2a1d14" />
+      <circle cx="16.4" cy="16.2" r="1.4" fill="#2c1d12" />
     </svg>
   );
 }
 
 function PingPongPaddleSvg() {
   return (
-    <svg viewBox="0 0 32 42" fill="none" aria-hidden="true">
-      <ellipse cx="16" cy="14" rx="11.5" ry="12" fill="#b83b32" stroke="#f3e6dd" strokeWidth="1.3" />
-      <path
-        d="M12.5 25L19.5 25L18.4 38.5C18.3 39.6 17.4 40.5 16.3 40.5H15.7C14.6 40.5 13.7 39.6 13.6 38.5L12.5 25Z"
-        fill="#d8b98e"
-        stroke="#664728"
-        strokeWidth="1.2"
+    <svg className="qte-pp-paddle-svg" viewBox="0 0 64 84" fill="none" aria-hidden="true">
+      <defs>
+        <radialGradient id="qtePaddleRubber" cx="38%" cy="32%" r="68%">
+          <stop offset="0%" stopColor="#e65347" />
+          <stop offset="68%" stopColor="#be3229" />
+          <stop offset="100%" stopColor="#851d17" />
+        </radialGradient>
+        <linearGradient id="qtePaddleHandle" x1="25" y1="50" x2="39" y2="80" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#e5c79e" />
+          <stop offset="52%" stopColor="#c59966" />
+          <stop offset="100%" stopColor="#8d6237" />
+        </linearGradient>
+      </defs>
+      <ellipse
+        cx="32"
+        cy="30"
+        rx="24"
+        ry="25"
+        fill="url(#qtePaddleRubber)"
+        stroke="#f5ece3"
+        strokeWidth="2.4"
       />
+      <path
+        d="M24.5 52.5H39.5L37.4 77.6C37.2 79.8 35.4 81.5 33.2 81.5H30.8C28.6 81.5 26.8 79.8 26.6 77.6L24.5 52.5Z"
+        fill="url(#qtePaddleHandle)"
+        stroke="#5d3e1f"
+        strokeWidth="1.8"
+      />
+      <rect x="29.5" y="54" width="5" height="24" rx="2.5" fill="rgba(255,255,255,0.22)" />
     </svg>
   );
 }
 
 function ArcadeReticleSvg() {
   return (
-    <svg className="qte-arcade-reticle" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <line x1="12" y1="2" x2="12" y2="7" stroke="#f3f4f6" strokeWidth="1.6" />
-      <line x1="12" y1="17" x2="12" y2="22" stroke="#f3f4f6" strokeWidth="1.6" />
-      <line x1="2" y1="12" x2="7" y2="12" stroke="#f3f4f6" strokeWidth="1.6" />
-      <line x1="17" y1="12" x2="22" y2="12" stroke="#f3f4f6" strokeWidth="1.6" />
-      <circle cx="12" cy="12" r="3.5" stroke="#f3f4f6" strokeWidth="1.6" />
+    <svg className="qte-arcade-reticle" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <line x1="18" y1="2" x2="18" y2="10" stroke="#7ff5d4" strokeWidth="2" strokeLinecap="round" />
+      <line x1="18" y1="26" x2="18" y2="34" stroke="#7ff5d4" strokeWidth="2" strokeLinecap="round" />
+      <line x1="2" y1="18" x2="10" y2="18" stroke="#7ff5d4" strokeWidth="2" strokeLinecap="round" />
+      <line x1="26" y1="18" x2="34" y2="18" stroke="#7ff5d4" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="18" cy="18" r="6" stroke="#eafff8" strokeWidth="2" />
+      <circle cx="18" cy="18" r="1.8" fill="#7ff5d4" />
     </svg>
   );
 }
@@ -150,7 +174,11 @@ function computePingPongBounceHeight(pos: number): number {
   if (distFromNet <= 0.34) {
     return Math.cos((distFromNet / 0.34) * (Math.PI / 2));
   }
-  return Math.sin(((distFromNet - 0.34) / 0.16) * (Math.PI / 2)) * 0.42;
+  return Math.sin(((distFromNet - 0.34) / 0.16) * (Math.PI / 2)) * 0.44;
+}
+
+function clampCalloutPct(x: number): number {
+  return Math.min(86, Math.max(14, x * 100));
 }
 
 export function MiniGameQTE(props: MiniGameQTEProps) {
@@ -162,8 +190,6 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
   const [rivalScore, setRivalScore] = useState(0);
   const [streak, setStreak] = useState(0);
   const [lives, setLives] = useState(meta.isMatch ? 5 : 3);
-  const [feedback, setFeedback] = useState<string>("");
-  const [feedbackTone, setFeedbackTone] = useState<FeedbackTone>("idle");
   const [doneSummary, setDoneSummary] = useState<string | null>(null);
   const [impact, setImpact] = useState<ImpactPulse | null>(null);
   const [isPressed, setIsPressed] = useState(false);
@@ -175,6 +201,7 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
   const cursorRef = useRef<HTMLDivElement | null>(null);
   const pieceInnerRef = useRef<HTMLDivElement | null>(null);
   const shadowRef = useRef<HTMLDivElement | null>(null);
+  const paddleRef = useRef<HTMLDivElement | null>(null);
   const trackWidthRef = useRef(0);
   const posRef = useRef(0.08);
   const dirRef = useRef(1);
@@ -211,8 +238,6 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
     setRivalScore(0);
     setStreak(0);
     setLives(initialLives);
-    setFeedback("");
-    setFeedbackTone("idle");
     setDoneSummary(null);
     setImpact(null);
     setIsPressed(false);
@@ -288,22 +313,27 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
 
       if (game.kind === "ping_pong") {
         const h = computePingPongBounceHeight(p);
+        const arcZ = 14 + h * 54;
         if (pieceInnerRef.current) {
-          pieceInnerRef.current.style.transform = `translate3d(0, ${(-h * 22).toFixed(2)}px, 0) scale(${(0.86 + h * 0.24).toFixed(3)})`;
+          pieceInnerRef.current.style.transform = `translate3d(0, 0, ${arcZ.toFixed(2)}px) rotateX(-26deg) scale(${(0.94 + h * 0.24).toFixed(3)})`;
         }
         if (shadowRef.current) {
-          shadowRef.current.style.transform = `translate3d(0, ${(8 + h * 3).toFixed(2)}px, 0) scale(${(1.06 - h * 0.38).toFixed(3)})`;
-          shadowRef.current.style.opacity = (0.55 - h * 0.28).toFixed(3);
+          shadowRef.current.style.transform = `translate3d(${(h * 10).toFixed(2)}px, ${(h * 12).toFixed(2)}px, 1px) scale(${(1.12 - h * 0.44).toFixed(3)})`;
+          shadowRef.current.style.opacity = (0.58 - h * 0.34).toFixed(3);
+        }
+        if (paddleRef.current) {
+          const tilt = (p - 0.5) * 18 + dirRef.current * 4;
+          paddleRef.current.style.transform = `translate3d(${xPx.toFixed(2)}px, 0, 26px) rotateX(-26deg) rotateZ(${tilt.toFixed(2)}deg)`;
         }
       } else if (game.kind === "chess_table") {
         const sqPhase = (p * 8) % 1;
-        const hop = Math.sin(sqPhase * Math.PI) * 4.5;
+        const hop = Math.sin(sqPhase * Math.PI);
         if (pieceInnerRef.current) {
-          pieceInnerRef.current.style.transform = `translate3d(0, ${(-hop).toFixed(2)}px, 0) rotate(${(dirRef.current * 3).toFixed(2)}deg)`;
+          pieceInnerRef.current.style.transform = `translate3d(0, 0, ${(4 + hop * 18).toFixed(2)}px) rotateX(-24deg) rotateZ(${(dirRef.current * 3.5).toFixed(2)}deg)`;
         }
         if (shadowRef.current) {
-          shadowRef.current.style.transform = `scale(${(1 - hop * 0.04).toFixed(3)})`;
-          shadowRef.current.style.opacity = (0.5 - hop * 0.04).toFixed(3);
+          shadowRef.current.style.transform = `translate3d(${(hop * 3).toFixed(2)}px, ${(hop * 4).toFixed(2)}px, 1px) scale(${(1.04 - hop * 0.26).toFixed(3)})`;
+          shadowRef.current.style.opacity = (0.54 - hop * 0.22).toFixed(3);
         }
       }
 
@@ -324,7 +354,7 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
     pressTimerRef.current = window.setTimeout(() => {
       setIsPressed(false);
       pressTimerRef.current = null;
-    }, 145);
+    }, 155);
   }, []);
 
   const conclude = useCallback(
@@ -356,9 +386,8 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
 
     impactSeqRef.current += 1;
     const pulseTone: "perfect" | "good" | "miss" = hit ? (perfect ? "perfect" : "good") : "miss";
-    setImpact({ id: impactSeqRef.current, tone: pulseTone, x: p });
-
     const st = stateRef.current;
+
     if (hit) {
       const nextStreak = st.streak + 1;
       const nextBest = Math.max(st.bestStreak, nextStreak);
@@ -368,21 +397,21 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
       st.playerScore = nextPlayer;
       setStreak(nextStreak);
       setPlayerScore(nextPlayer);
-      setFeedbackTone(perfect ? "perfect" : "good");
 
+      let label = perfect ? `Perfect · ${nextStreak}x` : `${nextStreak}x`;
       if (game.kind === "synth_station") {
         soundEngine.playSynthChord(nextStreak);
-        setFeedback(perfect ? `Perfect · ${nextStreak}x` : `${nextStreak}x`);
       } else if (game.kind === "ping_pong") {
         soundEngine.playPingPongRally();
-        setFeedback(perfect ? "Winner" : "Return");
+        label = perfect ? "Winner" : "Return";
       } else if (game.kind === "chess_table") {
         soundEngine.playChessMove();
-        setFeedback(perfect ? "Brilliant" : "Good move");
+        label = perfect ? "Brilliant" : "Good";
       } else {
         soundEngine.playQteHit(nextStreak);
-        setFeedback(perfect ? `Perfect · ${nextStreak}x` : `${nextStreak}x`);
       }
+
+      setImpact({ id: impactSeqRef.current, tone: pulseTone, x: p, label });
 
       if (meta.isMatch && nextPlayer >= meta.targetScore) {
         conclude(
@@ -396,14 +425,13 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
     } else {
       st.streak = 0;
       setStreak(0);
-      setFeedbackTone("miss");
       soundEngine.playQteMiss();
 
       if (meta.isMatch) {
         const nextRival = st.rivalScore + 1;
         st.rivalScore = nextRival;
         setRivalScore(nextRival);
-        setFeedback(`${rivalLabel} scores`);
+        setImpact({ id: impactSeqRef.current, tone: "miss", x: p, label: `${rivalLabel} +1` });
         if (nextRival >= meta.targetScore) {
           conclude(
             st.playerScore,
@@ -417,7 +445,7 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
         const nextLives = st.lives - 1;
         st.lives = nextLives;
         setLives(nextLives);
-        setFeedback(nextLives > 0 ? "Missed" : "Finished");
+        setImpact({ id: impactSeqRef.current, tone: "miss", x: p, label: "Miss" });
         if (nextLives <= 0) {
           conclude(
             st.playerScore,
@@ -462,6 +490,7 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
   }, [handleTrigger, onClose]);
 
   const impactClass = impact ? `impact-${impact.tone}-${impact.id % 2}` : "";
+  const matchPips = Array.from({ length: meta.targetScore }, (_, idx) => idx);
 
   const handleStagePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (doneSummary) return;
@@ -469,228 +498,316 @@ export function MiniGameQTE(props: MiniGameQTEProps) {
     handleTrigger();
   };
 
-  const renderHeader = () => (
-    <div className="qte-head">
-      <span className="qte-title">{meta.title}</span>
-      <div className="qte-scoreline">
+  const renderFloatingHud = () => (
+    <div className="qte-hud">
+      <div className="qte-hud-scorebar">
         {meta.isMatch ? (
           <>
-            <span className="qte-side-name">{game.playerName}</span>
-            <span className="qte-score-pair">
+            <span className="qte-hud-name">{game.playerName}</span>
+            <span className="qte-pips" aria-hidden="true">
+              {matchPips.map((pip) => (
+                <span key={pip} className={`qte-pip ${pip < playerScore ? "is-player" : ""}`} />
+              ))}
+            </span>
+            <span className="qte-hud-score">
               {playerScore} – {rivalScore}
             </span>
-            <span className="qte-side-name is-rival">{rivalLabel}</span>
+            <span className="qte-pips" aria-hidden="true">
+              {matchPips.map((pip) => (
+                <span key={pip} className={`qte-pip ${pip < rivalScore ? "is-rival" : ""}`} />
+              ))}
+            </span>
+            <span className="qte-hud-name is-rival">{rivalLabel}</span>
           </>
         ) : (
           <>
-            <span className="qte-score-pair">{playerScore}</span>
-            {streak > 0 && <span className="qte-side-name">{streak}x</span>}
-            <span className="qte-life-dots" aria-label={`${lives} tries left`}>
+            <span className="qte-hud-score">{playerScore}</span>
+            {streak > 1 && <span className="qte-hud-streak">{streak}x</span>}
+            <span className="qte-pips" aria-label={`${lives} tries left`}>
               {LIFE_SLOTS.map((slot) => (
-                <span key={slot} className={`qte-life-dot ${slot < lives ? "is-on" : ""}`} />
+                <span key={slot} className={`qte-pip ${slot < lives ? "is-life" : ""}`} />
               ))}
             </span>
           </>
         )}
       </div>
+
       <button type="button" className="qte-close" onClick={onClose} aria-label="Close">
-        <X size={18} />
+        <X size={20} />
       </button>
     </div>
   );
 
-  const renderStage = () => {
-    if (game.kind === "chess_table") {
+  const renderCallout = () =>
+    impact && !doneSummary ? (
+      <div
+        key={`c-${impact.id}`}
+        className={`qte-float-callout is-${impact.tone}`}
+        style={{ left: `${clampCalloutPct(impact.x)}%` }}
+      >
+        {impact.label}
+      </div>
+    ) : null;
+
+  const renderObjectStage = () => {
+    if (game.kind === "ping_pong") {
       return (
-        <div
-          className={`qte-stage qte-chess-stage ${doneSummary ? "is-done" : ""}`}
-          onPointerDown={handleStagePointerDown}
-        >
-          <div className="qte-track qte-chess-board" ref={trackRef}>
-            <div className="qte-chess-squares">
-              {CHESS_FILES.map((file, idx) => (
-                <div key={file} className={`qte-chess-sq ${idx % 2 === 0 ? "is-light" : "is-dark"}`} />
-              ))}
+        <div className="qte-scene qte-pp-scene">
+          <div className={`qte-pp-table ${impactClass}`}>
+            <div className="qte-pp-apron" aria-hidden="true" />
+            <div className="qte-pp-deck-clip" aria-hidden="true">
+              <div className="qte-pp-sheen" />
+              <div className="qte-pp-border" />
+              <div className="qte-pp-centerline" />
+              <div className="qte-pp-net-shadow" />
             </div>
-            <div
-              className="qte-chess-zone"
-              style={{ left: `${zoneStart * 100}%`, width: `${zoneWidth * 100}%` }}
-            >
-              <ChessCrownSvg />
-            </div>
-            {impact && (
-              <div key={impact.id} className="qte-impact" style={{ left: `${impact.x * 100}%` }}>
-                <span className={`qte-impact-ring is-${impact.tone}`} />
+            <div className="qte-track qte-pp-track" ref={trackRef}>
+              <div
+                className="qte-pp-zone"
+                style={{ left: `${zoneStart * 100}%`, width: `${zoneWidth * 100}%` }}
+              />
+              <div className="qte-pp-net-assembly" aria-hidden="true">
+                <span className="qte-pp-post is-far" />
+                <div className="qte-pp-net-wall">
+                  <span className="qte-pp-net-tape" />
+                </div>
+                <span className="qte-pp-post is-near" />
               </div>
-            )}
-            <div className="qte-cursor" ref={cursorRef}>
-              <div className="qte-chess-shadow" ref={shadowRef} />
-              <div className="qte-chess-knight" ref={pieceInnerRef}>
-                <ChessKnightSvg />
+              {impact && (
+                <div key={`r-${impact.id}`} className="qte-impact" style={{ left: `${impact.x * 100}%` }}>
+                  <span className={`qte-impact-ring is-${impact.tone}`} />
+                </div>
+              )}
+              <div className="qte-cursor" ref={cursorRef}>
+                <div className="qte-pp-shadow" ref={shadowRef} />
+                <div className="qte-pp-ball" ref={pieceInnerRef} />
+              </div>
+              <div className="qte-pp-paddle-anchor" ref={paddleRef} aria-hidden="true">
+                <div
+                  key={impact ? `sw-${impact.id}` : "sw-idle"}
+                  className={`qte-pp-paddle-body ${impact ? "is-swinging" : ""}`}
+                >
+                  <PingPongPaddleSvg />
+                </div>
               </div>
             </div>
           </div>
-          <div className="qte-chess-files" aria-hidden="true">
-            {CHESS_FILES.map((file) => (
-              <span key={file}>{file}</span>
-            ))}
-          </div>
+          <div className="qte-floor-shadow qte-pp-floor-shadow" aria-hidden="true" />
         </div>
       );
     }
 
-    if (game.kind === "ping_pong") {
+    if (game.kind === "chess_table") {
       return (
-        <div
-          className={`qte-stage ${doneSummary ? "is-done" : ""}`}
-          onPointerDown={handleStagePointerDown}
-        >
-          <div className="qte-track qte-pp-court" ref={trackRef}>
-            <div className="qte-pp-line" />
-            <div className="qte-pp-net" />
-            <div
-              className="qte-pp-zone"
-              style={{ left: `${zoneStart * 100}%`, width: `${zoneWidth * 100}%` }}
-            />
-            {impact && (
-              <>
-                <div key={`r-${impact.id}`} className="qte-impact" style={{ left: `${impact.x * 100}%` }}>
-                  <span className={`qte-impact-ring is-${impact.tone}`} />
-                </div>
+        <div className="qte-scene qte-chess-scene">
+          <div className={`qte-chess-slab ${impactClass}`}>
+            <div className="qte-chess-edge" aria-hidden="true" />
+            <div className="qte-chess-inlay">
+              <div className="qte-chess-grid" aria-hidden="true">
+                {CHESS_RANKS.map((rank) =>
+                  CHESS_FILES.map((file, col) => (
+                    <div
+                      key={`${rank}-${file}`}
+                      className={`qte-chess-sq ${(rank + col) % 2 === 0 ? "is-light" : "is-dark"} ${
+                        rank === 1 ? "is-active-rank" : "is-flank-rank"
+                      }`}
+                    />
+                  )),
+                )}
+              </div>
+              <div className="qte-track qte-chess-track" ref={trackRef}>
                 <div
-                  key={`p-${impact.id}`}
-                  className="qte-pp-paddle"
-                  style={{ left: `${impact.x * 100}%` }}
+                  className="qte-chess-zone"
+                  style={{ left: `${zoneStart * 100}%`, width: `${zoneWidth * 100}%` }}
                 >
-                  <PingPongPaddleSvg />
+                  <ChessCrownSvg />
                 </div>
-              </>
-            )}
-            <div className="qte-cursor" ref={cursorRef}>
-              <div className="qte-pp-shadow" ref={shadowRef} />
-              <div className="qte-pp-ball" ref={pieceInnerRef} />
+                {impact && (
+                  <div key={impact.id} className="qte-impact" style={{ left: `${impact.x * 100}%` }}>
+                    <span className={`qte-impact-ring is-${impact.tone}`} />
+                  </div>
+                )}
+                <div className="qte-cursor" ref={cursorRef}>
+                  <div className="qte-chess-shadow" ref={shadowRef} />
+                  <div className="qte-chess-knight" ref={pieceInnerRef}>
+                    <ChessKnightSvg />
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="qte-chess-files" aria-hidden="true">
+              {CHESS_FILES.map((file) => (
+                <span key={file}>{file}</span>
+              ))}
             </div>
           </div>
+          <div className="qte-floor-shadow qte-chess-floor-shadow" aria-hidden="true" />
         </div>
       );
     }
 
     if (game.kind === "synth_station") {
+      const pressedX = impact ? impact.x : -1;
       return (
-        <div
-          className={`qte-stage ${doneSummary ? "is-done" : ""}`}
-          onPointerDown={handleStagePointerDown}
-        >
-          <div className={`qte-track qte-synth-keys ${isPressed ? "is-pressed" : ""}`} ref={trackRef}>
-            <div className="qte-synth-whites">
-              {SYNTH_WHITE_KEY_INDICES.map((keyIdx) => {
-                const keyPos = (keyIdx + 0.5) / SYNTH_WHITE_KEY_INDICES.length;
-                const isLit = keyPos >= zoneStart && keyPos <= zoneStart + zoneWidth;
-                return (
-                  <div key={keyIdx} className={`qte-synth-wkey ${isLit ? "is-lit" : ""}`} />
-                );
-              })}
-            </div>
-            <div className="qte-synth-blacks" aria-hidden="true">
-              {SYNTH_BLACK_KEY_PCTS.map((pct) => (
-                <span key={pct} className="qte-synth-bkey" style={{ left: `${pct}%` }} />
-              ))}
-            </div>
-            <div
-              className="qte-synth-zone"
-              style={{ left: `${zoneStart * 100}%`, width: `${zoneWidth * 100}%` }}
-            />
-            {impact && (
-              <div key={impact.id} className="qte-impact" style={{ left: `${impact.x * 100}%` }}>
-                <span className={`qte-impact-ring is-${impact.tone}`} />
+        <div className="qte-scene qte-synth-scene">
+          <div className={`qte-synth-deck ${impactClass}`}>
+            <div className="qte-synth-cheek is-left" aria-hidden="true" />
+            <div className="qte-synth-cheek is-right" aria-hidden="true" />
+            <div className="qte-synth-front-lip" aria-hidden="true" />
+            <div className="qte-synth-panel" aria-hidden="true">
+              <div className="qte-synth-knobs">
+                {SYNTH_KNOB_ANGLES.map((angle, idx) => (
+                  <span key={idx} className="qte-synth-knob">
+                    <span
+                      className="qte-synth-knob-tick"
+                      style={{ transform: `rotate(${angle}deg)` }}
+                    />
+                  </span>
+                ))}
               </div>
-            )}
-            <div className="qte-cursor" ref={cursorRef}>
-              <div className="qte-synth-bar" />
+              <div className={`qte-synth-oled ${isPressed ? "is-active" : ""}`}>
+                <span className="qte-synth-wave" />
+              </div>
+            </div>
+            <div className="qte-track qte-synth-keybed" ref={trackRef}>
+              <div className="qte-synth-whites">
+                {SYNTH_WHITE_KEY_INDICES.map((keyIdx) => {
+                  const keyPos = (keyIdx + 0.5) / SYNTH_WHITE_KEY_INDICES.length;
+                  const isLit = keyPos >= zoneStart && keyPos <= zoneStart + zoneWidth;
+                  const isDepressed =
+                    isPressed && pressedX >= 0 && Math.abs(keyPos - pressedX) <= 0.095;
+                  return (
+                    <div
+                      key={keyIdx}
+                      className={`qte-synth-wkey ${isLit ? "is-lit" : ""} ${
+                        isDepressed ? "is-depressed" : ""
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+              <div className="qte-synth-blacks" aria-hidden="true">
+                {SYNTH_BLACK_KEY_PCTS.map((pct) => {
+                  const isDepressed =
+                    isPressed && pressedX >= 0 && Math.abs(pct / 100 - pressedX) <= 0.065;
+                  return (
+                    <span
+                      key={pct}
+                      className={`qte-synth-bkey ${isDepressed ? "is-depressed" : ""}`}
+                      style={{ left: `${pct}%` }}
+                    />
+                  );
+                })}
+              </div>
+              <div
+                className="qte-synth-zone"
+                style={{ left: `${zoneStart * 100}%`, width: `${zoneWidth * 100}%` }}
+              />
+              {impact && (
+                <div key={impact.id} className="qte-impact" style={{ left: `${impact.x * 100}%` }}>
+                  <span className={`qte-impact-ring is-${impact.tone}`} />
+                </div>
+              )}
+              <div className="qte-cursor" ref={cursorRef}>
+                <div className="qte-synth-bar" />
+              </div>
             </div>
           </div>
+          <div className="qte-floor-shadow qte-synth-floor-shadow" aria-hidden="true" />
         </div>
       );
     }
 
     if (game.kind === "arcade") {
       return (
-        <div
-          className={`qte-stage ${doneSummary ? "is-done" : ""}`}
-          onPointerDown={handleStagePointerDown}
-        >
-          <div className="qte-track qte-arcade-scope" ref={trackRef}>
-            <div className="qte-arcade-axis" />
-            <div
-              className="qte-arcade-zone"
-              style={{ left: `${zoneStart * 100}%`, width: `${zoneWidth * 100}%` }}
-            />
-            {impact && (
-              <div key={impact.id} className="qte-impact" style={{ left: `${impact.x * 100}%` }}>
-                <span className={`qte-impact-ring is-${impact.tone}`} />
+        <div className="qte-scene qte-arcade-scene">
+          <div className={`qte-arcade-cabinet ${impactClass}`}>
+            <div className="qte-arcade-bezel">
+              <div className={`qte-track qte-arcade-crt ${isPressed ? "is-flash" : ""}`} ref={trackRef}>
+                <div className="qte-arcade-grid" aria-hidden="true" />
+                <div className="qte-arcade-scanlines" aria-hidden="true" />
+                <div className="qte-arcade-glass" aria-hidden="true" />
+                <div className="qte-arcade-axis" aria-hidden="true" />
+                <div
+                  className="qte-arcade-zone"
+                  style={{ left: `${zoneStart * 100}%`, width: `${zoneWidth * 100}%` }}
+                />
+                {impact && (
+                  <div key={impact.id} className="qte-impact" style={{ left: `${impact.x * 100}%` }}>
+                    <span className={`qte-impact-ring is-${impact.tone}`} />
+                  </div>
+                )}
+                <div className="qte-cursor" ref={cursorRef}>
+                  <ArcadeReticleSvg />
+                </div>
               </div>
-            )}
-            <div className="qte-cursor" ref={cursorRef}>
-              <ArcadeReticleSvg />
+            </div>
+            <div className="qte-arcade-console" aria-hidden="true">
+              <div className="qte-arcade-stick">
+                <span className="qte-arcade-stick-base" />
+                <span className="qte-arcade-stick-ball" />
+              </div>
+              <div className={`qte-arcade-fire-btn ${isPressed ? "is-depressed" : ""}`} />
             </div>
           </div>
+          <div className="qte-floor-shadow qte-arcade-floor-shadow" aria-hidden="true" />
         </div>
       );
     }
 
     return (
-      <div
-        className={`qte-stage ${doneSummary ? "is-done" : ""}`}
-        onPointerDown={handleStagePointerDown}
-      >
-        <div className="qte-track qte-duel-scale" ref={trackRef}>
-          <div
-            className="qte-duel-zone"
-            style={{ left: `${zoneStart * 100}%`, width: `${zoneWidth * 100}%` }}
-          />
-          {impact && (
-            <div key={impact.id} className="qte-impact" style={{ left: `${impact.x * 100}%` }}>
-              <span className={`qte-impact-ring is-${impact.tone}`} />
+      <div className="qte-scene qte-duel-scene">
+        <div className={`qte-duel-table ${impactClass}`}>
+          <div className="qte-duel-apron" aria-hidden="true" />
+          <div className="qte-duel-wood-sheen" aria-hidden="true" />
+          <div className="qte-duel-inlay-frame">
+            <div className="qte-track qte-duel-scale" ref={trackRef}>
+              <div
+                className="qte-duel-zone"
+                style={{ left: `${zoneStart * 100}%`, width: `${zoneWidth * 100}%` }}
+              />
+              {impact && (
+                <div key={impact.id} className="qte-impact" style={{ left: `${impact.x * 100}%` }}>
+                  <span className={`qte-impact-ring is-${impact.tone}`} />
+                </div>
+              )}
+              <div className="qte-cursor" ref={cursorRef}>
+                <div className="qte-duel-puck-shadow" />
+                <div className={`qte-duel-puck ${isPressed ? "is-depressed" : ""}`} />
+              </div>
             </div>
-          )}
-          <div className="qte-cursor" ref={cursorRef}>
-            <div className="qte-duel-needle" />
+            <div className="qte-duel-ticks" aria-hidden="true">
+              {RULER_LABELS.map((tick) => (
+                <span key={tick}>{tick}</span>
+              ))}
+            </div>
           </div>
         </div>
-        <div className="qte-duel-ticks" aria-hidden="true">
-          {RULER_LABELS.map((tick) => (
-            <span key={tick}>{tick}</span>
-          ))}
-        </div>
+        <div className="qte-floor-shadow qte-duel-floor-shadow" aria-hidden="true" />
       </div>
     );
   };
 
   return (
     <div className="qte-overlay qte-prop" role="dialog" aria-label={meta.title}>
-      <div className={`qte-card ${impactClass}`}>
-        {renderHeader()}
-        {renderStage()}
-        {(doneSummary || feedback) && (
-          <div className={`qte-status is-${doneSummary ? "done" : feedbackTone}`}>
-            {doneSummary ?? feedback}
-          </div>
-        )}
-        <div className="qte-footer">
-          {doneSummary ? (
-            <button type="button" className="qte-action-btn" onClick={onClose}>
+      {renderFloatingHud()}
+      <div
+        className={`qte-hit-surface ${doneSummary ? "is-done" : ""}`}
+        onPointerDown={handleStagePointerDown}
+      >
+        {renderCallout()}
+        {renderObjectStage()}
+        {doneSummary && (
+          <div
+            className="qte-done-ribbon"
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <span className="qte-done-text">{doneSummary}</span>
+            <button type="button" className="qte-done-btn" onClick={onClose}>
               Done
             </button>
-          ) : (
-            <button
-              type="button"
-              className={`qte-action-btn ${isPressed ? "is-pressed" : ""}`}
-              onClick={handleTrigger}
-            >
-              {meta.actionLabel}
-            </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
