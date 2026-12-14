@@ -29,6 +29,10 @@ import {
   ChatMarkdown,
   MediaCard,
   detectMediaKind,
+  isImageFailed,
+  isImageLoaded,
+  markImageFailed,
+  markImageLoaded,
   resolveMediaSrc,
   type ChatMarkdownProps,
 } from "./ChatMarkdown.tsx";
@@ -205,56 +209,96 @@ function MediaGalleryGrid({
   readonly onOpenLightbox: (url: string, caption?: string, group?: readonly Preview[]) => void;
   readonly onErrorItem?: (id: string) => void;
 }) {
-  const imageItems = useMemo(() => items.filter((it) => it.kind === "image"), [items]);
+  const [, setProbeTick] = useState(0);
+  const candidateImages = useMemo(
+    () => items.filter((it) => it.kind === "image" && !isImageFailed(it.url)),
+    [items],
+  );
+  const loadedImages = candidateImages.filter((it) => isImageLoaded(it.url));
+  const pendingImages = candidateImages.filter((it) => !isImageLoaded(it.url));
   const otherItems = useMemo(() => items.filter((it) => it.kind !== "image"), [items]);
   const imageGroup = useMemo<readonly Preview[]>(
-    () => imageItems.map((it) => ({ url: it.url, caption: it.name || "Image" })),
-    [imageItems],
+    () => loadedImages.map((it) => ({ url: it.url, caption: it.name || "Image" })),
+    [loadedImages],
   );
 
-  if (items.length === 0) return null;
+  if (candidateImages.length === 0 && otherItems.length === 0) return null;
 
   const openWithGroup = (url: string, caption?: string) => {
     onOpenLightbox(url, caption, imageGroup.length > 1 ? imageGroup : undefined);
   };
 
   const gridCols =
-    imageItems.length === 1 ? "is-single" : imageItems.length === 2 ? "is-two" : "is-grid";
+    loadedImages.length === 1 ? "is-single" : loadedImages.length === 2 ? "is-two" : "is-grid";
+
+  const hasVisibleContent = loadedImages.length > 0 || otherItems.length > 0;
 
   return (
-    <div className={`attachment-gallery ${standalone ? "is-standalone" : ""}`}>
-      {imageItems.length > 0 && (
-        <div className={`media-thumb-grid ${gridCols}`}>
-          {imageItems.map((item) => (
-            <button
+    <>
+      {pendingImages.length > 0 && (
+        <span style={{ display: "none" }} aria-hidden="true">
+          {pendingImages.map((item) => (
+            <img
               key={item.id}
-              type="button"
-              className="media-thumb-tile"
-              onClick={() => openWithGroup(item.url, item.name || "Image")}
-              title={item.name || "View image"}
-            >
-              <img
-                src={item.url}
-                alt={item.name || "Image"}
-                loading="lazy"
-                onError={onErrorItem ? () => onErrorItem(item.id) : undefined}
-              />
-            </button>
+              src={item.url}
+              alt=""
+              onLoad={(e) => {
+                if (e.currentTarget.naturalWidth > 0) {
+                  markImageLoaded(item.url);
+                } else {
+                  markImageFailed(item.url);
+                  onErrorItem?.(item.id);
+                }
+                setProbeTick((n) => n + 1);
+              }}
+              onError={() => {
+                markImageFailed(item.url);
+                onErrorItem?.(item.id);
+                setProbeTick((n) => n + 1);
+              }}
+            />
+          ))}
+        </span>
+      )}
+      {hasVisibleContent && (
+        <div className={`attachment-gallery ${standalone ? "is-standalone" : ""}`}>
+          {loadedImages.length > 0 && (
+            <div className={`media-thumb-grid ${gridCols}`}>
+              {loadedImages.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="media-thumb-tile"
+                  onClick={() => openWithGroup(item.url, item.name || "Image")}
+                  title={item.name || "View image"}
+                >
+                  <img
+                    src={item.url}
+                    alt={item.name || "Image"}
+                    onError={() => {
+                      markImageFailed(item.url);
+                      onErrorItem?.(item.id);
+                      setProbeTick((n) => n + 1);
+                    }}
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+          {otherItems.map((item) => (
+            <MediaCard
+              key={item.id}
+              kind={item.kind}
+              url={item.url}
+              name={item.name}
+              mimeType={item.mimeType}
+              onOpenLightbox={openWithGroup}
+              onError={onErrorItem ? () => onErrorItem(item.id) : undefined}
+            />
           ))}
         </div>
       )}
-      {otherItems.map((item) => (
-        <MediaCard
-          key={item.id}
-          kind={item.kind}
-          url={item.url}
-          name={item.name}
-          mimeType={item.mimeType}
-          onOpenLightbox={openWithGroup}
-          onError={onErrorItem ? () => onErrorItem(item.id) : undefined}
-        />
-      ))}
-    </div>
+    </>
   );
 }
 
@@ -548,7 +592,6 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
     () => rawMediaActivity.filter((a) => !failedMediaIds.has(a.id)),
     [rawMediaActivity, failedMediaIds],
   );
-  const allTurnMediaFailed = rawMediaActivity.length > 0 && liveMedia.length === 0;
   const workItems = useMemo(() => activity.filter((a) => a.kind !== "media"), [activity]);
 
   const { segmentsAfterIndex, mediaAfterIndex, tailWorkItems, tailMedia } = useMemo(() => {
@@ -812,16 +855,6 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
               onOpenLightbox={handleOpenLightbox}
               onErrorItem={markMediaFailed}
             />
-          </div>
-        )}
-
-        {allTurnMediaFailed && (
-          <div className="bubble-wrap">
-            <div className="work-segment-pill" style={{ cursor: "default", opacity: 0.78 }}>
-              <span>
-                {rawMediaActivity.length} turn {rawMediaActivity.length === 1 ? "image" : "images"} — connect via T3 pairing link to view
-              </span>
-            </div>
           </div>
         )}
 

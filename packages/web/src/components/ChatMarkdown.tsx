@@ -23,6 +23,36 @@ function useMedia() {
 
 const REMARK_PLUGINS = [remarkGfm];
 
+const IMAGE_CACHE_LIMIT = 600;
+const loadedImageUrls = new Set<string>();
+const failedImageUrls = new Set<string>();
+
+function addBounded(set: Set<string>, key: string): void {
+  if (set.size >= IMAGE_CACHE_LIMIT) {
+    const oldest = set.values().next().value;
+    if (oldest !== undefined) set.delete(oldest);
+  }
+  set.add(key);
+}
+
+export function isImageLoaded(url: string): boolean {
+  return loadedImageUrls.has(url);
+}
+
+export function isImageFailed(url: string): boolean {
+  return failedImageUrls.has(url);
+}
+
+export function markImageLoaded(url: string): void {
+  failedImageUrls.delete(url);
+  addBounded(loadedImageUrls, url);
+}
+
+export function markImageFailed(url: string): void {
+  loadedImageUrls.delete(url);
+  addBounded(failedImageUrls, url);
+}
+
 export function detectMediaKind(src: string): T3AttachmentKind {
   const clean = src.split("?")[0]?.split("#")[0]?.toLowerCase() ?? "";
   if (/\.(mp4|webm|mov|m4v|ogv|mkv)$/.test(clean)) return "video";
@@ -104,12 +134,14 @@ export function MediaCard({
   readonly onError?: () => void;
 }) {
   const url = withBasePath(source);
-  const [failed, setFailed] = useState(false);
-  const [playable, setPlayable] = useState(kind === "file" || kind === "image");
+  const [failed, setFailed] = useState(() => kind === "image" && isImageFailed(url));
+  const [playable, setPlayable] = useState(
+    () => kind === "file" || (kind === "image" && isImageLoaded(url)),
+  );
 
   useEffect(() => {
-    setFailed(false);
-    setPlayable(kind === "file" || kind === "image");
+    setFailed(kind === "image" && isImageFailed(url));
+    setPlayable(kind === "file" || (kind === "image" && isImageLoaded(url)));
   }, [url, kind]);
 
   if (!url || failed) {
@@ -117,6 +149,9 @@ export function MediaCard({
   }
 
   const handleLoadError = () => {
+    if (kind === "image") {
+      markImageFailed(url);
+    }
     setFailed(true);
     onError?.();
   };
@@ -160,7 +195,10 @@ export function MediaCard({
 
   if (kind === "image") {
     return (
-      <span className="media-card media-image-card">
+      <span
+        className="media-card media-image-card"
+        style={playable ? undefined : { display: "none" }}
+      >
         <span className="media-preview">
           <button
             type="button"
@@ -173,10 +211,15 @@ export function MediaCard({
             <img
               src={url}
               alt={name}
-              loading="lazy"
+              loading="eager"
               onError={handleLoadError}
               onLoad={(e) => {
-                if (e.currentTarget.naturalWidth === 0) handleLoadError();
+                if (e.currentTarget.naturalWidth === 0) {
+                  handleLoadError();
+                } else {
+                  markImageLoaded(url);
+                  setPlayable(true);
+                }
               }}
             />
             <span className="media-action">

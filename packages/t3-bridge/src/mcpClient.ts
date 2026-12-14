@@ -1134,6 +1134,7 @@ export class T3McpClient {
   readonly #hostId: string;
   readonly #killAllAtByParent = new Map<string, number>();
   readonly #killedSubIdsByParent = new Map<string, Set<string>>();
+  readonly #lastActivityByThread = new Map<string, unknown>();
   #deviceCatalogCache: {
     readonly fetchedAt: number;
     readonly byId: ReadonlyMap<
@@ -1493,7 +1494,7 @@ export class T3McpClient {
   }
 
   async readThread(threadId: string): Promise<T3ReadThreadResult> {
-    const [rawMsgData, rawActivityData, threadConfig] = await Promise.all([
+    const [rawMsgData, fetchedActivityData, threadConfig] = await Promise.all([
       this.callTool("t3_thread_read", {
         threadId,
         view: "messages",
@@ -1509,6 +1510,10 @@ export class T3McpClient {
       }).catch(() => null),
       this.getThreadConfig(threadId),
     ]);
+    if (fetchedActivityData !== null) {
+      this.#lastActivityByThread.set(threadId, fetchedActivityData);
+    }
+    const rawActivityData = fetchedActivityData ?? this.#lastActivityByThread.get(threadId) ?? null;
     const msgData = asRecord(rawMsgData);
 
     const threadMeta = asRecord(msgData?.thread);
@@ -1626,6 +1631,13 @@ export class T3McpClient {
       ) {
         return;
       }
+      const isAllowedRoot =
+        /^(?:https?:\/\/|data:|t3-attachment:\/\/|\/(?:var|home|tmp|Users|mnt|opt|srv|root|data|private|Volumes|api)\/)/.test(
+          cleaned,
+        );
+      if (!isAllowedRoot) {
+        return;
+      }
       if (seenMediaPaths.has(cleaned)) return;
       seenMediaPaths.add(cleaned);
       const name = cleaned.split("/").pop() || fallbackName;
@@ -1727,14 +1739,16 @@ export class T3McpClient {
             }
           }
         }
-        const mediaHaystack = `${rawTitle}\n${rawText}`;
-        MEDIA_PATH_RE.lastIndex = 0;
-        let match = MEDIA_PATH_RE.exec(mediaHaystack);
-        while (match !== null) {
-          if (match[1]) {
-            pushLiveMedia(match[1], "media", updatedAt, position);
+        if (itemType !== "file_change") {
+          const mediaHaystack = `${rawTitle}\n${rawText}`;
+          MEDIA_PATH_RE.lastIndex = 0;
+          let match = MEDIA_PATH_RE.exec(mediaHaystack);
+          while (match !== null) {
+            if (match[1]) {
+              pushLiveMedia(match[1], "media", updatedAt, position);
+            }
+            match = MEDIA_PATH_RE.exec(mediaHaystack);
           }
-          match = MEDIA_PATH_RE.exec(mediaHaystack);
         }
       }
 
