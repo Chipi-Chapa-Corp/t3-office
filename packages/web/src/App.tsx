@@ -260,7 +260,6 @@ export function App() {
   const [availableThreads, setAvailableThreads] = useState<T3ThreadSummary[]>([]);
   const [furniture, setFurniture] = useState<PlacedFurniture[]>([]);
   const [vakhter, setVakhter] = useState<VakhterStatus>(() => createDefaultVakhterStatus(false));
-  const [showVakhterCard, setShowVakhterCard] = useState(false);
   const [messagesByKey, setMessagesByKey] = useState<Record<string, T3Message[]>>({});
   const [activityByKey, setActivityByKey] = useState<Record<string, T3ActivityItem[]>>({});
   const [browserTabsByKey, setBrowserTabsByKey] = useState<Record<string, T3BrowserTab[]>>({});
@@ -821,18 +820,41 @@ export function App() {
   const activeZone = useMemo(() => {
     if (!selfActiveZoneId) return null;
     if (layout.newRoomDoor.id === selfActiveZoneId) return layout.newRoomDoor;
-    return layout.zones.find((z) => z.id === selfActiveZoneId) ?? null;
-  }, [layout, selfActiveZoneId]);
+    const raw = layout.zones.find((z) => z.id === selfActiveZoneId) ?? null;
+    if (!raw || raw.kind !== "vakhter") return raw;
+    const status: T3ThreadStatus | null =
+      vakhter.phase === "thinking" || vakhter.phase === "listening" || vakhter.phase === "speaking"
+        ? "running"
+        : vakhter.phase === "error"
+          ? "failed"
+          : vakhter.connected
+            ? "idle"
+            : null;
+    return {
+      ...raw,
+      hostId: vakhter.hostId,
+      threadId: vakhter.threadId,
+      targetThreadId: vakhter.threadId,
+      subtitle: vakhter.connected
+        ? vakhter.channelName ?? "Будка Вахтёра"
+        : vakhter.enabled
+          ? "Будка Вахтёра"
+          : "Бот не настроен",
+      status,
+    };
+  }, [layout, selfActiveZoneId, vakhter]);
 
+  const isInVakhterZone = activeZone?.kind === "vakhter";
   const isInAgentZone =
-    activeZone !== null && (activeZone.kind === "main_desk" || activeZone.kind === "cubicle");
+    activeZone !== null &&
+    (activeZone.kind === "main_desk" || activeZone.kind === "cubicle" || activeZone.kind === "vakhter");
 
   const activeThreadKey =
     isInAgentZone && activeZone.hostId && activeZone.targetThreadId
       ? `${activeZone.hostId}:${activeZone.targetThreadId}`
       : null;
 
-  const draftStorageKey = `${STORAGE_DRAFT_PREFIX}${activeThreadKey ?? "hallway"}`;
+  const draftStorageKey = `${STORAGE_DRAFT_PREFIX}${activeThreadKey ?? (isInVakhterZone ? "vakhter" : "hallway")}`;
 
   useEffect(() => {
     const saved = localStorage.getItem(draftStorageKey) ?? "";
@@ -1398,6 +1420,20 @@ export function App() {
         return false;
       }
 
+      if (isInVakhterZone) {
+        const ok = client.send({
+          type: "send_vakhter_message",
+          text,
+        });
+        if (!ok) {
+          showError("Connection lost — message kept in draft. Retry in a second.");
+          return false;
+        }
+        lastSentDraftRef.current = { text, sentAt: Date.now() };
+        localStorage.removeItem(draftStorageKey);
+        return true;
+      }
+
       if (isInAgentZone && activeZone?.hostId && activeZone.targetThreadId) {
         const ok = client.send({
           type: "send_message",
@@ -1446,6 +1482,7 @@ export function App() {
     },
     [
       stopTypingState,
+      isInVakhterZone,
       isInAgentZone,
       activeZone,
       selectedQuickHost,
@@ -1482,8 +1519,9 @@ export function App() {
 
   const activeRoomUnlocked = activeRoom?.unlocked ?? false;
   const activeRoomOffline = activeRoom ? !activeRoom.hostEnabled : false;
-  const canWriteActiveZone =
-    !isInAgentZone || (!activeRoomOffline && (isActiveRoomOwner || activeRoomUnlocked));
+  const canWriteActiveZone = isInVakhterZone
+    ? hosts.some((h) => h.enabled && h.connected)
+    : !isInAgentZone || (!activeRoomOffline && (isActiveRoomOwner || activeRoomUnlocked));
 
   const filteredAvailable = useMemo(() => {
     const ownOnly = availableThreads.filter((t) => ownedHostIds.has(t.hostId));
@@ -1544,7 +1582,7 @@ export function App() {
     : EMPTY_ACTIVITY;
   const activeThreadStatus = activeThreadKey
     ? (threadStatusByKey[activeThreadKey] ?? activeZone?.status ?? null)
-    : null;
+    : (activeZone?.status ?? null);
   const activeZoneHost = useMemo(
     () => (activeZone?.hostId ? (hosts.find((h) => h.id === activeZone.hostId) ?? null) : null),
     [hosts, activeZone?.hostId],
@@ -1775,7 +1813,13 @@ export function App() {
             onSelectStand={handleSelectStand}
             vakhter={vakhter}
             onSelectVakhter={() => {
-              setShowVakhterCard((prev) => !prev);
+              const boothZone = layout.zones.find((z) => z.kind === "vakhter");
+              if (boothZone) {
+                setWalkTarget({
+                  x: Math.round(boothZone.rect.x + boothZone.rect.w / 2),
+                  y: Math.round(boothZone.rect.y + boothZone.rect.h - 14),
+                });
+              }
               if (vakhter.hostId && vakhter.threadId) {
                 clientRef.current?.send({
                   type: "request_thread_messages",
@@ -1785,74 +1829,6 @@ export function App() {
               }
             }}
           />
-
-          {showVakhterCard && (
-            <div className="vakhter-popover">
-              <div className="vakhter-popover-head">
-                <div className="vakhter-popover-title">
-                  <span className={`vakhter-status-dot is-phase-${vakhter.phase}`} />
-                  <strong>Будка Вахтёра</strong>
-                  <span className="vakhter-popover-badge">
-                    {vakhter.connected
-                      ? vakhter.channelName ?? "В звонке"
-                      : vakhter.enabled
-                        ? "Ждёт /vakhter join"
-                        : "Бот не настроен"}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => setShowVakhterCard(false)}
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="vakhter-popover-body">
-                <div className="vakhter-hint">
-                  Скажи в войсе: <code>«вахтёр … приём»</code> (отмена: <code>«отбой»</code>)
-                </div>
-                {vakhter.activeSpeakers.length > 0 && (
-                  <div className="vakhter-row">
-                    <span>В эфире:</span>
-                    <strong>{vakhter.activeSpeakers.join(", ")}</strong>
-                  </div>
-                )}
-                {vakhter.activeTranscript && (
-                  <div className="vakhter-quote is-live">{vakhter.activeTranscript}</div>
-                )}
-                {vakhter.lastCommand && (
-                  <div className="vakhter-row">
-                    <span>Последний запрос:</span>
-                    <span>{vakhter.lastCommand}</span>
-                  </div>
-                )}
-                {vakhter.lastReply && (
-                  <div className="vakhter-quote">{vakhter.lastReply}</div>
-                )}
-                {vakhter.lastError && (
-                  <div className="vakhter-error">{vakhter.lastError}</div>
-                )}
-                {vakhter.hostId && vakhter.threadId && (
-                  <button
-                    type="button"
-                    className="vakhter-open-btn"
-                    onClick={() => {
-                      if (!vakhter.hostId || !vakhter.threadId) return;
-                      clientRef.current?.send({
-                        type: "pin_thread",
-                        hostId: vakhter.hostId,
-                        threadId: vakhter.threadId,
-                      });
-                      setShowVakhterCard(false);
-                    }}
-                  >
-                    Открыть комнату чата Вахтёра
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
 
           <div className="floating-hud">
             <button
@@ -2222,9 +2198,9 @@ export function App() {
               activity={activeActivity}
               threadStatus={activeThreadStatus}
               loadingMessages={activeThreadKey !== null && loadingThreadKey === activeThreadKey}
-              isRoomOwner={isActiveRoomOwner}
-              roomUnlocked={activeRoomUnlocked}
-              roomOffline={activeRoomOffline}
+              isRoomOwner={!isInVakhterZone && isActiveRoomOwner}
+              roomUnlocked={isInVakhterZone || activeRoomUnlocked}
+              roomOffline={!isInVakhterZone && activeRoomOffline}
               roomOwnerName={activeRoom?.ownerName ?? ""}
               userColorByName={userColorByName}
               onReadAloud={handleReadAloud}
@@ -2237,8 +2213,13 @@ export function App() {
                   attachments={activeDraftAttachments}
                   tentativeVoice={tentativeVoice}
                   recording={recording}
-                  disabled={!activeZone.hostId || !activeZone.targetThreadId || !canWriteActiveZone}
+                  disabled={
+                    isInVakhterZone
+                      ? !canWriteActiveZone
+                      : !activeZone.hostId || !activeZone.targetThreadId || !canWriteActiveZone
+                  }
                   headerSlot={
+                    !isInVakhterZone &&
                     activeZoneHost &&
                     (activeZoneHost.providers.length > 0 || activeThreadModelSelection !== null) ? (
                       <ModelSelectorBar

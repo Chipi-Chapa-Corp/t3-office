@@ -1149,6 +1149,7 @@ export class HostRegistry {
     const all: T3ThreadSummary[] = [];
     for (const list of this.#threadsByHost.values()) {
       for (const thread of list) {
+        if (thread.title === "Вахтёр — Discord Call") continue;
         all.push(thread);
       }
     }

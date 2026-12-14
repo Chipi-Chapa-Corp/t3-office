@@ -2213,4 +2213,18 @@ export class T3McpClient {
       action: "settle",
     });
   }
+
+  async archiveThread(threadId: string): Promise<void> {
+    await this.callTool("t3_thread_organize", {
+      threadId,
+      action: "archive",
+    });
+  }
+
+  async unarchiveThread(threadId: string): Promise<void> {
+    await this.callTool("t3_thread_organize", {
+      threadId,
+      action: "unarchive",
+    });
+  }
 }

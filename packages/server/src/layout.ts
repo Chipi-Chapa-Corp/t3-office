@@ -1,9 +1,10 @@
-import type {
-  OfficeLayout,
-  OfficeRoom,
-  OfficeZone,
-  Rect,
-  T3ThreadSummary,
+import {
+  getVakhterBoothRect,
+  type OfficeLayout,
+  type OfficeRoom,
+  type OfficeZone,
+  type Rect,
+  type T3ThreadSummary,
 } from "@t3-office/protocol";
 
 const MIN_ROOM_WIDTH = 420;
@@ -276,6 +277,30 @@ export function buildOfficeLayout(
     h: HALLWAY_HEIGHT,
   };
 
+  const booth = getVakhterBoothRect(hallwayRect);
+  zones.push({
+    id: "vakhter:booth",
+    kind: "vakhter",
+    rect: {
+      x: Math.max(hallwayRect.x, booth.x - 14),
+      y: hallwayRect.y,
+      w: booth.w + 42,
+      h: Math.min(hallwayRect.h, booth.h + 48),
+    },
+    roomId: null,
+    hostId: null,
+    threadId: null,
+    targetThreadId: null,
+    subagentId: null,
+    label: "Вахтёр",
+    subtitle: "Будка Вахтёра",
+    status: null,
+    writable: true,
+    accentColor: "#d4a855",
+    provider: null,
+    agentSeat: null,
+  });
+
   const newRoomDoor: OfficeZone = {
     id: "action:new-room",
     kind: "new_room_door",
@@ -323,6 +348,11 @@ export function findZoneAtPoint(layout: OfficeLayout, x: number, y: number): Off
   for (const room of layout.rooms) {
     if (pointInRect(x, y, room.rect)) {
       return layout.zones.find((z) => z.id === room.mainDeskZoneId) ?? null;
+    }
+  }
+  for (const zone of layout.zones) {
+    if (zone.kind === "vakhter" && pointInRect(x, y, zone.rect)) {
+      return zone;
     }
   }
   if (pointInRect(x, y, layout.newRoomDoor.rect)) {

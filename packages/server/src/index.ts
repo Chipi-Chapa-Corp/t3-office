@@ -1663,6 +1663,39 @@ export async function startOfficeServer(
       return;
     }
 
+    if (msg.type === "send_vakhter_message") {
+      const avatar = office.getAvatar(avatarId);
+      const senderName = avatar?.name ?? "User";
+      try {
+        const { hostId, threadId } = await vakhterSession.sendTextCommand(senderName, msg.text);
+        const adapter = hosts.getAdapter(hostId);
+        if (adapter) {
+          const snapshot = await adapter.readThread(threadId).catch(() => null);
+          if (snapshot) {
+            sendTo(ws, {
+              type: "thread_messages",
+              hostId,
+              threadId,
+              messages: proxyThreadMessages(hostId, threadId, snapshot.messages),
+              subagents: snapshot.subagents,
+              activity: snapshot.activity,
+              browserTabs: proxyBrowserTabs(hostId, threadId, snapshot.browserTabs),
+              devices: proxyDevices(hostId, threadId, snapshot.devices),
+              standSummary: snapshot.standSummary,
+              threadStatus: snapshot.threadStatus,
+              threadConfig: snapshot.threadConfig,
+            });
+          }
+        }
+      } catch (err) {
+        sendTo(ws, {
+          type: "error",
+          message: err instanceof Error ? err.message : "Failed to send message to Вахтёр",
+        });
+      }
+      return;
+    }
+
     if (msg.type === "send_message") {
       if (!hosts.isHostEnabled(msg.hostId)) {
         sendTo(ws, {

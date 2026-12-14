@@ -56,6 +56,8 @@ export interface T3HostAdapter {
   }): Promise<string>;
   configureThread(threadId: string, modelSelection: T3ModelSelection): Promise<void>;
   settleThread(threadId: string): Promise<void>;
+  archiveThread(threadId: string): Promise<void>;
+  unarchiveThread(threadId: string): Promise<void>;
   startVoiceStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream>;
   transcribePcm16(pcm16: Uint8Array, options?: TranscribePcm16Options): Promise<string>;
   synthesizeSpeech(text: string): Promise<{ mimeType: string; bytes: Uint8Array }>;
@@ -188,6 +190,14 @@ export class LiveT3HostAdapter implements T3HostAdapter {
 
   settleThread(threadId: string): Promise<void> {
     return this.#mcp.settleThread(threadId);
+  }
+
+  archiveThread(threadId: string): Promise<void> {
+    return this.#mcp.archiveThread(threadId);
+  }
+
+  unarchiveThread(threadId: string): Promise<void> {
+    return this.#mcp.unarchiveThread(threadId);
   }
 
   startVoiceStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream> {

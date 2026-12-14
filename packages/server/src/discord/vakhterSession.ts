@@ -10,7 +10,7 @@ import type { T3HostAdapter } from "@t3-office/t3-bridge";
 import { cleanTextForSpeech, computePcm16Rms } from "./audioPcm.ts";
 import type { DiscordVoiceOutput } from "./adapter.ts";
 import { VAKHTER_CUSTOM_WORDS, VakhterHotwordAccumulator } from "./hotwords.ts";
-import { synthesizeSpeechWithEspeak } from "./localTts.ts";
+import { synthesizeSpeechLocally } from "./localTts.ts";
 
 const MIN_UTTERANCE_BYTES = 6_400;
 const MIN_UTTERANCE_RMS = 0.004;
@@ -117,6 +117,7 @@ export class VakhterSession {
   #processingQueue = false;
   #turnInFlight = false;
   #listenTimer: ReturnType<typeof setTimeout> | null = null;
+  #archiveGen = 0;
   #disposed = false;
 
   constructor(options: VakhterSessionOptions) {
@@ -131,7 +132,7 @@ export class VakhterSession {
     this.#pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     this.#turnTimeoutMs = options.turnTimeoutMs ?? DEFAULT_TURN_TIMEOUT_MS;
     this.#fallbackSynthesizeSpeech =
-      options.fallbackSynthesizeSpeech ?? synthesizeSpeechWithEspeak;
+      options.fallbackSynthesizeSpeech ?? synthesizeSpeechLocally;
     this.#onStatusChange = options.onStatusChange;
     this.#status = createDefaultVakhterStatus(options.enabled);
   }
@@ -168,17 +169,28 @@ export class VakhterSession {
     this.#updateStatus({ channelName });
   }
 
+  #archiveCurrentThread(): void {
+    const prevThreadId = this.#status.threadId;
+    const prevHostId = this.#status.hostId;
+    if (!prevThreadId || !prevHostId) return;
+    const adapter = this.#hosts.getAdapter(prevHostId);
+    if (!adapter) return;
+    void adapter.archiveThread(prevThreadId).catch(() => undefined);
+  }
+
   detachChannel(): void {
     this.#clearListenTimer();
     this.#hotwords.reset();
     this.#utteranceQueue.length = 0;
     this.#activeSpeakerNames.clear();
     this.#output = null;
+    this.#archiveCurrentThread();
     this.#updateStatus({
       connected: false,
       phase: "offline",
       guildId: null,
       channelName: null,
+      threadId: null,
       activeSpeakers: [],
       activeTranscript: "",
     });
@@ -187,6 +199,7 @@ export class VakhterSession {
   resetThread(): void {
     this.#clearListenTimer();
     this.#hotwords.reset();
+    this.#archiveCurrentThread();
     this.#updateStatus({
       threadId: null,
       activeTranscript: "",
@@ -195,6 +208,68 @@ export class VakhterSession {
       lastError: null,
       phase: this.#status.connected ? "idle" : "offline",
     });
+  }
+
+  async #archiveWhenIdle(adapter: T3HostAdapter, threadId: string, gen: number): Promise<void> {
+    const deadline = Date.now() + this.#turnTimeoutMs;
+    let sawActive = false;
+    while (!this.#disposed && this.#archiveGen === gen && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, this.#pollIntervalMs));
+      if (this.#disposed || this.#archiveGen !== gen) return;
+      try {
+        const snapshot = await adapter.readThread(threadId);
+        const status = snapshot.threadStatus;
+        const isTerminal = status !== null && TERMINAL_THREAD_STATUSES.has(status);
+        if (!isTerminal && status !== null) {
+          sawActive = true;
+          continue;
+        }
+        if (isTerminal && (sawActive || snapshot.messages.some((m) => m.role === "assistant"))) {
+          break;
+        }
+      } catch {
+        break;
+      }
+    }
+    if (!this.#disposed && this.#archiveGen === gen) {
+      void adapter.archiveThread(threadId).catch(() => undefined);
+    }
+  }
+
+  async sendTextCommand(senderName: string, text: string): Promise<{ hostId: string; threadId: string }> {
+    const trimmed = text.trim();
+    if (trimmed.length === 0) {
+      throw new Error("Empty message");
+    }
+    const adapter = this.#resolveAnyConnectedHost();
+    if (!adapter) {
+      throw new Error("No connected T3 Code host available for Вахтёр.");
+    }
+    const gen = ++this.#archiveGen;
+    const formatted = `[${senderName}]: ${trimmed}`;
+    let threadId = this.#status.hostId === adapter.id ? this.#status.threadId : null;
+    if (threadId) {
+      try {
+        await adapter.unarchiveThread(threadId);
+        await adapter.sendMessage(threadId, formatted, "steer");
+      } catch {
+        threadId = null;
+      }
+    }
+    if (!threadId) {
+      threadId = await adapter.launchThread({
+        title: "Вахтёр — Discord Call",
+        scratch: true,
+        message: buildInitialPrompt(formatted, this.#status.channelName),
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      });
+      this.#updateStatus({ hostId: adapter.id, threadId, lastCommand: trimmed, lastError: null });
+    } else {
+      this.#updateStatus({ lastCommand: trimmed, lastError: null });
+    }
+    void this.#archiveWhenIdle(adapter, threadId, gen);
+    return { hostId: adapter.id, threadId };
   }
 
   dispose(): void {
@@ -335,6 +410,7 @@ export class VakhterSession {
     displayCommand: string,
   ): Promise<void> {
     this.#turnInFlight = true;
+    this.#archiveGen += 1;
     this.#utteranceQueue.length = 0;
     this.#updateStatus({
       phase: "thinking",
@@ -345,6 +421,7 @@ export class VakhterSession {
     });
     await this.#playChimeSafe("ack");
 
+    let activeThreadId: string | null = null;
     try {
       let threadId = this.#status.hostId === adapter.id ? this.#status.threadId : null;
       const knownAssistantIds = new Set<string>();
@@ -359,6 +436,7 @@ export class VakhterSession {
               knownAssistantIds.add(msg.id);
             }
           }
+          await adapter.unarchiveThread(threadId);
           await adapter.sendMessage(threadId, prompt, "queue");
         } catch {
           threadId = null;
@@ -375,6 +453,7 @@ export class VakhterSession {
         });
         this.#updateStatus({ hostId: adapter.id, threadId });
       }
+      activeThreadId = threadId;
 
       const replyRaw = await this.#waitForAssistantReply(
         adapter,
@@ -382,6 +461,9 @@ export class VakhterSession {
         knownAssistantIds,
         previousMessageCount,
       );
+
+      void adapter.archiveThread(threadId).catch(() => undefined);
+      activeThreadId = null;
 
       if (this.#disposed || !this.#status.connected) return;
 
@@ -430,6 +512,9 @@ export class VakhterSession {
         }, 3_000);
       }
     } finally {
+      if (activeThreadId) {
+        void adapter.archiveThread(activeThreadId).catch(() => undefined);
+      }
       this.#turnInFlight = false;
       if (!this.#disposed && this.#status.connected && this.#utteranceQueue.length > 0) {
         void this.#drainQueue();
@@ -598,6 +683,27 @@ export class VakhterSession {
       }
     }
 
+    return null;
+  }
+
+  #resolveAnyConnectedHost(): T3HostAdapter | null {
+    const speechHost = this.#resolveHost();
+    if (speechHost) return speechHost;
+    const summaries = this.#hosts.getHostSummaries();
+    const preferredIds = [this.#preferredHostId, this.#status.hostId].filter(
+      (id): id is string => id !== null && id.length > 0,
+    );
+    for (const id of preferredIds) {
+      const summary = summaries.find((s) => s.id === id);
+      if (summary?.connected && summary.enabled) {
+        const adapter = this.#hosts.getAdapter(id);
+        if (adapter) return adapter;
+      }
+    }
+    const anyReady = summaries.find((s) => s.connected && s.enabled);
+    if (anyReady) {
+      return this.#hosts.getAdapter(anyReady.id);
+    }
     return null;
   }
 

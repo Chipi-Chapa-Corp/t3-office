@@ -34,7 +34,7 @@ export type Rect = z.infer<typeof RectSchema>;
 export const FacingSchema = z.enum(["up", "down", "left", "right"]);
 export type Facing = z.infer<typeof FacingSchema>;
 
-export const ZoneKindSchema = z.enum(["hallway", "main_desk", "cubicle", "new_room_door"]);
+export const ZoneKindSchema = z.enum(["hallway", "main_desk", "cubicle", "new_room_door", "vakhter"]);
 export type ZoneKind = z.infer<typeof ZoneKindSchema>;
 
 export const OfficeZoneSchema = z.object({
@@ -413,6 +413,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     text: z.string(),
     mode: T3SendModeSchema,
     attachments: z.array(UploadAttachmentInputSchema).max(8).optional(),
+  }),
+  z.object({
+    type: z.literal("send_vakhter_message"),
+    text: z.string().min(1).max(16_000),
   }),
   z.object({
     type: z.literal("launch_thread"),

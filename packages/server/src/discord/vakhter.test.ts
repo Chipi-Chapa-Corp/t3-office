@@ -9,6 +9,7 @@ import {
   generateIntercomChimePcm48kStereo,
 } from "./audioPcm.ts";
 import { VakhterHotwordAccumulator } from "./hotwords.ts";
+import { wrapPcm16MonoAsWav } from "./localTts.ts";
 import { VakhterSession } from "./vakhterSession.ts";
 import { countHumansInVoiceChannel, PerSpeakerDictationRouter } from "./voiceBot.ts";
 
@@ -182,6 +183,9 @@ describe("VakhterSession end-to-end orchestration", () => {
         return "thread-vakhter-1";
       }),
       sendMessage: vi.fn(async () => {}),
+      settleThread: vi.fn(async () => {}),
+      archiveThread: vi.fn(async () => {}),
+      unarchiveThread: vi.fn(async () => {}),
       readThread: vi.fn(async (): Promise<T3ReadThreadResult> => ({
         messages: [...messages],
         subagents: [],
@@ -272,6 +276,7 @@ describe("VakhterSession end-to-end orchestration", () => {
     expect(phases).toContain("speaking");
     expect(session.getStatus().phase).toBe("idle");
     expect(session.getStatus().threadId).toBe("thread-vakhter-1");
+    expect(fakeAdapter.archiveThread).toHaveBeenCalledWith("thread-vakhter-1");
 
     session.dispose();
   });
@@ -304,6 +309,9 @@ describe("VakhterSession end-to-end orchestration", () => {
         return "thread-1";
       }),
       sendMessage: vi.fn(async () => {}),
+      settleThread: vi.fn(async () => {}),
+      archiveThread: vi.fn(async () => {}),
+      unarchiveThread: vi.fn(async () => {}),
       readThread: vi.fn(async (): Promise<T3ReadThreadResult> => ({
         messages: [...messages],
         subagents: [],
@@ -438,10 +446,125 @@ describe("VakhterSession end-to-end orchestration", () => {
     });
     expect(fallbackSynthesizeSpeech).toHaveBeenCalledWith("Переключился на локальный голос.");
     expect(played[1]?.mimeType).toBe("audio/wav");
+    expect(sttHost.unarchiveThread).toHaveBeenCalledWith("thread-1");
+    expect(sttHost.archiveThread).toHaveBeenCalledWith("thread-1");
 
     session.updateChannelName("Moved Room");
     expect(session.getStatus().connected).toBe(true);
     expect(session.getStatus().channelName).toBe("Moved Room");
+
+    session.dispose();
+  });
+
+  it("wraps raw PCM16 mono into a valid RIFF WAVE header for Piper output", () => {
+    const pcm = new Uint8Array([0x01, 0x02, 0x03, 0x04, 0x05, 0x06]);
+    const wav = wrapPcm16MonoAsWav(pcm, 22_050);
+    expect(wav.byteLength).toBe(44 + pcm.byteLength);
+    expect(Buffer.from(wav.subarray(0, 4)).toString("ascii")).toBe("RIFF");
+    expect(Buffer.from(wav.subarray(8, 12)).toString("ascii")).toBe("WAVE");
+    const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+    expect(view.getUint16(20, true)).toBe(1);
+    expect(view.getUint16(22, true)).toBe(1);
+    expect(view.getUint32(24, true)).toBe(22_050);
+    expect(view.getUint16(34, true)).toBe(16);
+    expect(view.getUint32(40, true)).toBe(pcm.byteLength);
+    expect(Array.from(wav.subarray(44))).toEqual(Array.from(pcm));
+  });
+
+  it("handles transient text chat commands with unarchive-on-reuse and archive-on-idle", async () => {
+    const messages: T3Message[] = [];
+    let threadStatus: T3ThreadStatus = "idle";
+
+    const adapter = {
+      id: "host-1",
+      name: "Local Sele",
+      ownerName: "Artem",
+      mode: "direct",
+      launchThread: vi.fn(async () => {
+        threadStatus = "running";
+        setTimeout(() => {
+          messages.push({
+            id: "a1",
+            role: "assistant",
+            author: "assistant",
+            text: "Готово!",
+            createdAt: new Date().toISOString(),
+            attachments: [],
+            toolName: null,
+            status: "completed",
+          });
+          threadStatus = "idle";
+        }, 15);
+        return "thread-text-1";
+      }),
+      sendMessage: vi.fn(async () => {
+        threadStatus = "running";
+        setTimeout(() => {
+          messages.push({
+            id: "a2",
+            role: "assistant",
+            author: "assistant",
+            text: "Принято.",
+            createdAt: new Date().toISOString(),
+            attachments: [],
+            toolName: null,
+            status: "completed",
+          });
+          threadStatus = "idle";
+        }, 15);
+      }),
+      readThread: vi.fn(async (): Promise<T3ReadThreadResult> => ({
+        messages: [...messages],
+        subagents: [],
+        activity: [],
+        browserTabs: [],
+        devices: [],
+        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
+        threadStatus,
+        threadConfig: null,
+      })),
+      settleThread: vi.fn(async () => {}),
+      archiveThread: vi.fn(async () => {}),
+      unarchiveThread: vi.fn(async () => {}),
+    } as unknown as T3HostAdapter;
+
+    const hostSummary: T3HostSummary = {
+      id: "host-1",
+      name: "Local Sele",
+      ownerName: "Artem",
+      mode: "direct",
+      connected: true,
+      enabled: true,
+      speechAvailable: false,
+      localSpeechReady: false,
+      ttsAvailable: false,
+      projects: [],
+      providers: [],
+      threadsCount: 0,
+      lastError: null,
+    };
+
+    const session = new VakhterSession({
+      enabled: true,
+      hosts: {
+        getHostSummaries: () => [hostSummary],
+        getAdapter: (id) => (id === "host-1" ? adapter : null),
+      },
+      pollIntervalMs: 10,
+    });
+
+    const first = await session.sendTextCommand("Artem", "Что делают агенты?");
+    expect(first).toEqual({ hostId: "host-1", threadId: "thread-text-1" });
+    await vi.waitFor(() => {
+      expect(adapter.archiveThread).toHaveBeenCalledTimes(1);
+    });
+
+    const second = await session.sendTextCommand("Artem", "А по подробнее?");
+    expect(second).toEqual({ hostId: "host-1", threadId: "thread-text-1" });
+    expect(adapter.unarchiveThread).toHaveBeenCalledWith("thread-text-1");
+    await vi.waitFor(() => {
+      expect(adapter.archiveThread).toHaveBeenCalledTimes(2);
+    });
 
     session.dispose();
   });

@@ -14,7 +14,15 @@ RUN pnpm -r build
 
 FROM docker.io/library/node:22-slim AS runner
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng curl ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN mkdir -p /opt/piper/voices \
+ && curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz -C /opt/piper \
+ && curl -fsSL https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx -o /opt/piper/voices/ru_RU-dmitri-medium.onnx \
+ && curl -fsSL https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx.json -o /opt/piper/voices/ru_RU-dmitri-medium.onnx.json \
+ && curl -fsSL https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/medium/en_US-ryan-medium.onnx -o /opt/piper/voices/en_US-ryan-medium.onnx \
+ && curl -fsSL https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/medium/en_US-ryan-medium.onnx.json -o /opt/piper/voices/en_US-ryan-medium.onnx.json
+ENV PIPER_BIN=/opt/piper/piper/piper
+ENV PIPER_VOICES_DIR=/opt/piper/voices
 ENV NODE_ENV=production
 ENV PORT=4100
 ENV T3_OFFICE_STATE_FILE=/data/hosts.json

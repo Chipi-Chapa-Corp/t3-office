@@ -729,7 +729,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
               <Users size={12} /> {occupantCount}
             </span>
           )}
-          {activeZone.hostId && activeZone.threadId && (
+          {activeZone.kind !== "vakhter" && activeZone.hostId && activeZone.threadId && (
             isRoomOwner ? (
               <button
                 type="button"
@@ -753,7 +753,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
               </span>
             )
           )}
-          {isRoomOwner && activeZone.hostId && settleTargetThreadId && (
+          {activeZone.kind !== "vakhter" && isRoomOwner && activeZone.hostId && settleTargetThreadId && (
             <button
               type="button"
               className="header-action-btn"

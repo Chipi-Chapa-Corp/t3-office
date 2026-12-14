@@ -99,6 +99,16 @@ describe("buildOfficeLayout & spatial proximity", () => {
 
     const door = layout.newRoomDoor;
     expect(findZoneAtPoint(layout, door.rect.x + 20, door.rect.y + 20)?.kind).toBe("new_room_door");
+
+    const vakhterZone = layout.zones.find((z) => z.kind === "vakhter");
+    expect(vakhterZone).toBeDefined();
+    expect(
+      findZoneAtPoint(
+        layout,
+        vakhterZone!.rect.x + vakhterZone!.rect.w / 2,
+        vakhterZone!.rect.y + vakhterZone!.rect.h - 14,
+      )?.id,
+    ).toBe("vakhter:booth");
   });
 
   it("never overlaps rooms, desks, or cubicles", () => {

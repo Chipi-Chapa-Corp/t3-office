@@ -3704,8 +3704,7 @@ textarea {
   border-color: rgba(255, 255, 255, 0.2);
 }
 
-.vakhter-label-dot,
-.vakhter-status-dot {
+.vakhter-label-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -3713,39 +3712,24 @@ textarea {
   flex-shrink: 0;
 }
 
-.vakhter-status-dot {
-  width: 8px;
-  height: 8px;
-}
-
-.is-phase-idle .vakhter-label-dot,
-.vakhter-status-dot.is-phase-idle {
+.is-phase-idle .vakhter-label-dot {
   background: #34d399;
-  box-shadow: 0 0 8px rgba(52, 211, 153, 0.7);
 }
 
-.is-phase-listening .vakhter-label-dot,
-.vakhter-status-dot.is-phase-listening {
+.is-phase-listening .vakhter-label-dot {
   background: #22d3ee;
-  box-shadow: 0 0 10px rgba(34, 211, 238, 0.8);
 }
 
-.is-phase-thinking .vakhter-label-dot,
-.vakhter-status-dot.is-phase-thinking {
+.is-phase-thinking .vakhter-label-dot {
   background: #3b82f6;
-  box-shadow: 0 0 10px rgba(59, 130, 246, 0.8);
 }
 
-.is-phase-speaking .vakhter-label-dot,
-.vakhter-status-dot.is-phase-speaking {
+.is-phase-speaking .vakhter-label-dot {
   background: #10b981;
-  box-shadow: 0 0 12px rgba(16, 185, 129, 0.85);
 }
 
-.is-phase-error .vakhter-label-dot,
-.vakhter-status-dot.is-phase-error {
+.is-phase-error .vakhter-label-dot {
   background: #ef4444;
-  box-shadow: 0 0 10px rgba(239, 68, 68, 0.8);
 }
 
 .vakhter-label-phase {
@@ -3763,111 +3747,4 @@ textarea {
   font-weight: 400;
   padding-left: 7px;
   border-left: 1px solid rgba(255, 255, 255, 0.14);
-}
-
-.vakhter-popover {
-  position: absolute;
-  left: 18px;
-  bottom: 76px;
-  width: min(360px, calc(100% - 36px));
-  background: rgba(11, 12, 16, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 14px;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  color: #f3f4f6;
-  z-index: 25;
-  overflow: hidden;
-}
-
-.vakhter-popover-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.vakhter-popover-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-
-.vakhter-popover-badge {
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #cbd5e1;
-}
-
-.vakhter-popover-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  font-size: 12px;
-}
-
-.vakhter-hint {
-  color: #cbd5e1;
-  line-height: 1.45;
-}
-
-.vakhter-hint code {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: rgba(212, 168, 85, 0.16);
-  color: #f8e2b0;
-}
-
-.vakhter-row {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  color: #cbd5e1;
-}
-
-.vakhter-row > span:first-child {
-  font-size: 11px;
-  color: #94a3b8;
-}
-
-.vakhter-quote {
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.06);
-  color: #f8fafc;
-  line-height: 1.4;
-}
-
-.vakhter-quote.is-live {
-  border-left: 2px solid #22d3ee;
-}
-
-.vakhter-error {
-  padding: 6px 8px;
-  border-radius: 8px;
-  background: rgba(239, 68, 68, 0.14);
-  color: #fca5a5;
-}
-
-.vakhter-open-btn {
-  margin-top: 2px;
-  padding: 8px 12px;
-  border-radius: 9px;
-  border: 1px solid rgba(212, 168, 85, 0.45);
-  background: rgba(212, 168, 85, 0.16);
-  color: #f8e2b0;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.vakhter-open-btn:hover {
-  background: rgba(212, 168, 85, 0.28);
 }
