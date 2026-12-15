@@ -415,60 +415,16 @@ interface OfficeSharedMaterials {
 
 let cachedOfficeMaterials: OfficeSharedMaterials | null = null;
 
-function architecturalMaterial(kind: "stone_paver" | "oak_herringbone", color: number, anisotropy: number) {
-  const stone = kind === "stone_paver";
-  const pbr = getPbrTextureSet(kind, anisotropy);
-  const mat = new THREE.MeshStandardMaterial({
-    color,
-    map: pbr.map,
-    normalMap: pbr.normalMap,
-    roughnessMap: pbr.roughnessMap ?? null,
-    normalScale: new THREE.Vector2(0.58, 0.58),
-    roughness: stone ? 0.86 : 0.64,
-    metalness: stone ? 0 : 0.06,
-  });
-  mat.customProgramCacheKey = () => `architecture-${kind}`;
-  mat.onBeforeCompile = (shader) => {
-    if (!stone) {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <map_fragment>",
-        `#include <map_fragment>
-        diffuseColor.rgb = sqrt(diffuseColor.rgb * diffuse);`,
-      );
-    }
-    shader.vertexShader = shader.vertexShader.replace("#include <uv_vertex>", `
-      #include <uv_vertex>
-      vec4 p = vec4(position, 1.0);
-      vec3 n = normal;
-      #ifdef USE_INSTANCING
-        p = instanceMatrix * p;
-        n = mat3(instanceMatrix) * n;
-      #endif
-      vec3 point = (modelMatrix * p).xyz;
-      vec3 axis = abs(mat3(modelMatrix) * n);
-      vec2 tiled = axis.y > max(axis.x, axis.z) ? point.xz : vec2(axis.x > axis.z ? point.z : point.x, point.y);
-      vMapUv = tiled / ${stone ? "3.2" : "2.4"};
-      vNormalMapUv = vMapUv;
-      #ifdef USE_ROUGHNESSMAP
-        vRoughnessMapUv = vMapUv;
-      #endif
-    `);
-  };
-  return mat;
-}
-
 function getOfficeSharedMaterials(maxAnisotropy: number): OfficeSharedMaterials {
   if (cachedOfficeMaterials) return cachedOfficeMaterials;
   const oakPbr = getPbrTextureSet("oak_herringbone", maxAnisotropy, true);
   const terrazzoPbr = getPbrTextureSet("hallway_terrazzo", maxAnisotropy, true);
   const stonePbr = getPbrTextureSet("stone_paver", maxAnisotropy, false);
 
-  const timber = architecturalMaterial("oak_herringbone", 0x5c3e26, maxAnisotropy);
-  const fieldstone = architecturalMaterial("stone_paver", 0xaf967e, maxAnisotropy);
   cachedOfficeMaterials = {
-    plinthMat: fieldstone,
+    plinthMat: new THREE.MeshStandardMaterial({ color: 0x1b1e26, roughness: 0.72, metalness: 0.04 }),
     hallMat: new THREE.MeshStandardMaterial({
-      color: 0xfff3e1,
+      color: 0xd8dde5,
       map: terrazzoPbr.map,
       normalMap: terrazzoPbr.normalMap,
       normalScale: new THREE.Vector2(0.45, 0.45),
@@ -484,33 +440,33 @@ function getOfficeSharedMaterials(maxAnisotropy: number): OfficeSharedMaterials 
       roughness: 0.62,
       metalness: 0.03,
     }),
-    stepMat: architecturalMaterial("stone_paver", 0xf3e7d8, maxAnisotropy),
-    wallBaseMat: fieldstone,
-    wallCapMat: architecturalMaterial("oak_herringbone", 0xc79a6c, maxAnisotropy),
+    stepMat: new THREE.MeshStandardMaterial({ color: 0xc8c4bc, roughness: 0.78, metalness: 0.02 }),
+    wallBaseMat: new THREE.MeshStandardMaterial({ color: 0x1d1f27, roughness: 0.54 }),
+    wallCapMat: new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.42 }),
     wallGlassMat: new THREE.MeshStandardMaterial({
-      color: 0xfff3dc,
+      color: 0xdbeafe,
       transparent: true,
       opacity: 0.16,
       roughness: 0.08,
       metalness: 0.12,
       depthWrite: false,
     }),
-    wallMullionMat: timber,
+    wallMullionMat: new THREE.MeshStandardMaterial({ color: 0x13141a, metalness: 0.7, roughness: 0.28 }),
     doorLightMat: new THREE.MeshStandardMaterial({
       color: 0xfff7e6,
-      emissive: 0xffb44c,
+      emissive: 0xffd28a,
       emissiveIntensity: 1.1,
     }),
-    doorFrameMat: timber,
+    doorFrameMat: new THREE.MeshStandardMaterial({ color: 0x161820, roughness: 0.34, metalness: 0.65 }),
     doorGlassMat: new THREE.MeshPhysicalMaterial({
-      color: 0xf6e6c8,
+      color: 0xcbe3fa,
       transparent: true,
-      opacity: 0.2,
+      opacity: 0.26,
       roughness: 0.08,
       metalness: 0.05,
       depthWrite: false,
     }),
-    doorHandleMat: new THREE.MeshStandardMaterial({ color: 0xc89748, roughness: 0.36, metalness: 0.78 }),
+    doorHandleMat: new THREE.MeshStandardMaterial({ color: 0xd4a855, roughness: 0.24, metalness: 0.85 }),
     patioDeckMat: new THREE.MeshStandardMaterial({
       color: 0xd6d2c8,
       map: stonePbr.map,
@@ -519,12 +475,12 @@ function getOfficeSharedMaterials(maxAnisotropy: number): OfficeSharedMaterials 
       roughness: 0.78,
       metalness: 0.03,
     }),
-    patioBorderMat: fieldstone,
-    fencePostMat: timber,
-    fenceCedarMat: timber,
+    patioBorderMat: new THREE.MeshStandardMaterial({ color: 0x3b3f4a, roughness: 0.62, metalness: 0.08 }),
+    fencePostMat: new THREE.MeshStandardMaterial({ color: 0x1b1d24, roughness: 0.36, metalness: 0.62 }),
+    fenceCedarMat: new THREE.MeshStandardMaterial({ color: 0x9b663f, roughness: 0.56, metalness: 0.04 }),
     bollardLampMat: new THREE.MeshStandardMaterial({
       color: 0xfef3c7,
-      emissive: 0xff9b38,
+      emissive: 0xf5b856,
       emissiveIntensity: 0.45,
       roughness: 0.2,
     }),
@@ -543,8 +499,8 @@ function getOfficeSharedMaterials(maxAnisotropy: number): OfficeSharedMaterials 
       metalness: 0.35,
     }),
     slatFeltMat: new THREE.MeshStandardMaterial({ color: 0x101116, roughness: 0.94 }),
-    slatWoodMat: architecturalMaterial("oak_herringbone", 0xcba078, maxAnisotropy),
-    cubicleBackMat: timber,
+    slatWoodMat: new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.46 }),
+    cubicleBackMat: new THREE.MeshStandardMaterial({ color: 0x252832, roughness: 0.86 }),
     deskFallbackMat: new THREE.MeshStandardMaterial({ color: 0x8c5e3a, roughness: 0.4 }),
     metalDarkMat: new THREE.MeshStandardMaterial({ color: 0x18181c, metalness: 0.7, roughness: 0.28 }),
     batchFloorGlowMat: new THREE.MeshBasicMaterial({
@@ -1466,14 +1422,6 @@ function buildWorkstation(
   const leftArm = agentMesh.getObjectByName("LeftArmPivot") ?? null;
   const rightArm = agentMesh.getObjectByName("RightArmPivot") ?? null;
   const brandEmblem = agentMesh.getObjectByName("EmblemPivot") ?? null;
-  const leftLeg = agentMesh.getObjectByName("LeftLegPivot") ?? null;
-  const rightLeg = agentMesh.getObjectByName("RightLegPivot") ?? null;
-  const leftKnee = agentMesh.getObjectByName("LeftKneePivot") ?? null;
-  const rightKnee = agentMesh.getObjectByName("RightKneePivot") ?? null;
-  if (leftLeg) leftLeg.rotation.x = -1.26;
-  if (rightLeg) rightLeg.rotation.x = -1.26;
-  if (leftKnee) leftKnee.rotation.x = 1.3;
-  if (rightKnee) rightKnee.rotation.x = 1.3;
 
   group.add(agentRoot);
   if (batch) {
@@ -1949,39 +1897,111 @@ export function buildOfficeWorld3D(
     const bedCZ = toWorldZ(janitorRoom.bedRect.y + janitorRoom.bedRect.h / 2);
     bedGroup.position.set(bedCX, 0, bedCZ);
 
-    const glbBed = cloneModel("janitor/bed");
-    if (glbBed) {
-      glbBed.scale.set(bedW / 2.15, 1, bedD / 1.3);
-      bedGroup.add(glbBed);
-    } else {
-      const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4f2b, roughness: 0.65 });
-      const blanketMat = new THREE.MeshStandardMaterial({ color: 0x3f6b47, roughness: 0.85 });
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(bedW, 0.42, bedD), woodMat);
-      frame.position.y = 0.21;
-      frame.castShadow = true;
-      frame.receiveShadow = true;
-      bedGroup.add(frame);
-      const blanket = new THREE.Mesh(new THREE.BoxGeometry(bedW * 0.72, 0.14, bedD - 0.1), blanketMat);
-      blanket.position.set(bedW * 0.1, 0.46, 0);
-      bedGroup.add(blanket);
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4f2b, roughness: 0.65 });
+    const mattressMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 });
+    const blanketMat = new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.82 });
+    const cuffMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.82 });
+    const pillowMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 });
+
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(bedW, 0.24, bedD), woodMat);
+    frame.position.y = 0.22;
+    frame.castShadow = true;
+    frame.receiveShadow = true;
+    bedGroup.add(frame);
+
+    for (const [lx, lz] of [
+      [-bedW / 2 + 0.08, -bedD / 2 + 0.08],
+      [bedW / 2 - 0.08, -bedD / 2 + 0.08],
+      [-bedW / 2 + 0.08, bedD / 2 - 0.08],
+      [bedW / 2 - 0.08, bedD / 2 - 0.08],
+    ] as const) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.1), woodMat);
+      leg.position.set(lx, 0.07, lz);
+      bedGroup.add(leg);
     }
 
-    const glbNightstand = cloneModel("janitor/nightstand");
-    if (glbNightstand) {
-      glbNightstand.position.set(bedW / 2 + 0.44, 0, -bedD / 2 + 0.28);
-      bedGroup.add(glbNightstand);
-    }
+    const headboard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.96, bedD + 0.06), woodMat);
+    headboard.position.set(-bedW / 2 + 0.04, 0.48, 0);
+    headboard.castShadow = true;
+    bedGroup.add(headboard);
+
+    const mattress = new THREE.Mesh(
+      new THREE.BoxGeometry(bedW - 0.16, 0.2, bedD - 0.12),
+      mattressMat,
+    );
+    mattress.position.set(0.04, 0.42, 0);
+    mattress.receiveShadow = true;
+    bedGroup.add(mattress);
+
+    const blanket = new THREE.Mesh(
+      new THREE.BoxGeometry(bedW * 0.66, 0.215, bedD - 0.08),
+      blanketMat,
+    );
+    blanket.position.set(bedW * 0.14, 0.428, 0);
+    blanket.castShadow = true;
+    bedGroup.add(blanket);
+
+    const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.224, bedD - 0.06), cuffMat);
+    cuff.position.set(-bedW * 0.19, 0.432, 0);
+    bedGroup.add(cuff);
+
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.15, bedD * 0.62), pillowMat);
+    pillow.position.set(-bedW / 2 + 0.44, 0.56, 0);
+    pillow.rotation.z = -0.14;
+    pillow.castShadow = true;
+    bedGroup.add(pillow);
+
+    const stand = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.54), woodMat);
+    stand.position.set(bedW / 2 + 0.44, 0.26, -bedD / 2 + 0.28);
+    stand.castShadow = true;
+    bedGroup.add(stand);
+
+    const lampBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.1, 0.18, 10),
+      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.35 }),
+    );
+    lampBase.position.set(bedW / 2 + 0.44, 0.61, -bedD / 2 + 0.28);
+    bedGroup.add(lampBase);
+
+    const lampShade = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.17, 0.22, 12),
+      new THREE.MeshStandardMaterial({
+        color: 0xfef3c7,
+        emissive: 0xfbbf24,
+        emissiveIntensity: 0.72,
+        roughness: 0.5,
+      }),
+    );
+    lampShade.position.set(bedW / 2 + 0.44, 0.78, -bedD / 2 + 0.28);
+    bedGroup.add(lampShade);
 
     const rackGroup = new THREE.Group();
-    rackGroup.position.set(right - 0.46, 0, top + jrd * 0.36);
-    const glbShelf = cloneModel("janitor/supply_shelf");
-    if (glbShelf) {
-      rackGroup.add(glbShelf);
+    rackGroup.position.set(right - 0.55, 0, top + jrd * 0.36);
+    const shelfMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.65, roughness: 0.35 });
+    for (const sz of [-0.62, 0.62] as const) {
+      for (const sx of [-0.22, 0.22] as const) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.56, 0.04), shelfMat);
+        post.position.set(sx, 0.78, sz);
+        rackGroup.add(post);
+      }
+    }
+    for (const sy of [0.24, 0.78, 1.32] as const) {
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.04, 1.28), shelfMat);
+      board.position.set(0, sy, 0);
+      rackGroup.add(board);
+    }
+    const bottleColors = [0x38bdf8, 0x22c55e, 0xfacc15, 0xf472b6];
+    for (let bi = 0; bi < 4; bi += 1) {
+      const bottle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.065, 0.24, 8),
+        new THREE.MeshStandardMaterial({ color: bottleColors[bi]!, roughness: 0.35 }),
+      );
+      bottle.position.set(0, 0.92, -0.4 + bi * 0.25);
+      rackGroup.add(bottle);
     }
     root.add(bedGroup, rackGroup);
 
-    const entryBucket =
-      cloneModel("furniture/mop_bucket", { cloneMaterials: true }) ?? buildMopBucketMesh();
+    const entryBucket = buildMopBucketMesh();
     entryBucket.position.set(toWorldX(janitorRoom.mopSpot.x), 0, toWorldZ(janitorRoom.mopSpot.y));
     entryBucket.rotation.y = Math.PI;
     janitorBucketMop = entryBucket.getObjectByName("BucketMop") ?? null;
@@ -2392,7 +2412,7 @@ export function buildOfficeWorld3D(
 
   for (const inst of [
     buildInstancedBoxes(plinthSpecs, mats.plinthMat, false, true, true),
-    buildInstancedBoxes(stepSpecs, mats.stepMat, true, true, true),
+    buildInstancedBoxes(stepSpecs, mats.stepMat, false, true, true),
     buildInstancedBoxes(baseSpecs, mats.wallBaseMat, true, true, true),
     buildInstancedBoxes(capSpecs, mats.wallCapMat, true, true, true),
     buildInstancedBoxes(glassSpecs, mats.wallGlassMat, false, false, true),
@@ -2941,7 +2961,7 @@ export function buildOfficeWorld3D(
   };
 }
 
-function createStationSharedMaterials(maxAnisotropy: number): {
+function createStationSharedMaterials(): {
   slatFeltMat: THREE.MeshStandardMaterial;
   slatWoodMat: THREE.MeshStandardMaterial;
   cubicleBackMat: THREE.MeshStandardMaterial;
@@ -2950,8 +2970,8 @@ function createStationSharedMaterials(maxAnisotropy: number): {
 } {
   return {
     slatFeltMat: new THREE.MeshStandardMaterial({ color: 0x101116, roughness: 0.94 }),
-    slatWoodMat: architecturalMaterial("oak_herringbone", 0xcba078, maxAnisotropy),
-    cubicleBackMat: architecturalMaterial("oak_herringbone", 0x5c3e26, maxAnisotropy),
+    slatWoodMat: new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.46 }),
+    cubicleBackMat: new THREE.MeshStandardMaterial({ color: 0x252832, roughness: 0.86 }),
     deskFallbackMat: new THREE.MeshStandardMaterial({ color: 0x8c5e3a, roughness: 0.4 }),
     metalDarkMat: new THREE.MeshStandardMaterial({ color: 0x18181c, metalness: 0.7, roughness: 0.28 }),
   };
@@ -3067,17 +3087,16 @@ export function buildDissolvingRoomSnapshot(
     if (s2 > 0.1) pushSeg(doorRight + s2 / 2, top, s2, t);
   }
 
-  const mats = getOfficeSharedMaterials(maxAnisotropy);
   for (const inst of [
-    buildInstancedBoxes(baseSpecs, architecturalMaterial("stone_paver", 0xaf967e, maxAnisotropy), false, false),
-    buildInstancedBoxes(capSpecs, architecturalMaterial("oak_herringbone", 0xc79a6c, maxAnisotropy), false, false),
-    buildInstancedBoxes(glassSpecs, mats.wallGlassMat.clone(), false, false),
-    buildInstancedBoxes(mullionSpecs, architecturalMaterial("oak_herringbone", 0x5c3e26, maxAnisotropy), false, false),
+    buildInstancedBoxes(baseSpecs, new THREE.MeshStandardMaterial({ color: 0x1d1f27, roughness: 0.54 }), false, false),
+    buildInstancedBoxes(capSpecs, new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.42 }), false, false),
+    buildInstancedBoxes(glassSpecs, new THREE.MeshStandardMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.16, depthWrite: false }), false, false),
+    buildInstancedBoxes(mullionSpecs, new THREE.MeshStandardMaterial({ color: 0x13141a, metalness: 0.7, roughness: 0.28 }), false, false),
   ]) {
     if (inst) root.add(inst);
   }
 
-  const sharedMats = createStationSharedMaterials(maxAnisotropy);
+  const sharedMats = createStationSharedMaterials();
 
   const agents: DissolvingRoomSnapshot["agents"] = [];
   const unusedLabels: WorldLabelAnchor[] = [];
@@ -3129,7 +3148,7 @@ export function buildDissolvingCubicleSnapshot(
   maxAnisotropy = 8,
 ): DissolvingCubicleSnapshot {
   const root = new THREE.Group();
-  const sharedMats = createStationSharedMaterials(maxAnisotropy);
+  const sharedMats = createStationSharedMaterials();
   const unusedLabels: WorldLabelAnchor[] = [];
   const { group, rig } = buildWorkstation(
     zone,

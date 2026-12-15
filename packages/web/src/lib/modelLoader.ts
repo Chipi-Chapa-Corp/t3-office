@@ -9,8 +9,6 @@ const ASSET_QUERY = typeof __ASSET_VERSION__ === "string" && __ASSET_VERSION__.l
 
 export type ModelKey =
   | "player"
-  | "janitor"
-  | "vakhter_booth"
   | "agent-claude"
   | "agent-codex"
   | "agent-gemini"
@@ -19,21 +17,6 @@ export type ModelKey =
   | "monitor"
   | "ergo-chair"
   | `furniture/${FurnitureKind}`
-  | "janitor/bed"
-  | "janitor/nightstand"
-  | "janitor/supply_shelf"
-  | "janitor/mop_held"
-  | "vehicles/skateboard"
-  | "vehicles/scooter"
-  | "vehicles/rollerblade_left"
-  | "vehicles/rollerblade_right"
-  | "skatepark/park_arch"
-  | "skatepark/moss_boulder"
-  | "skatepark/grind_rail"
-  | "skatepark/quarter_pipe"
-  | "skatepark/launch_kicker"
-  | "skatepark/funbox"
-  | "skatepark/spine_ramp"
   | "exterior/tree_oak"
   | "exterior/tree_pine"
   | "exterior/bush"
@@ -46,8 +29,6 @@ export type ModelKey =
 
 const ALL_MODEL_KEYS: readonly ModelKey[] = [
   "player",
-  "janitor",
-  "vakhter_booth",
   "agent-claude",
   "agent-codex",
   "agent-gemini",
@@ -77,24 +58,6 @@ const ALL_MODEL_KEYS: readonly ModelKey[] = [
   "furniture/chess_table",
   "furniture/vending_machine",
   "furniture/synth_station",
-  "furniture/spray_rack",
-  "furniture/ride_rack",
-  "furniture/mop_bucket",
-  "janitor/bed",
-  "janitor/nightstand",
-  "janitor/supply_shelf",
-  "janitor/mop_held",
-  "vehicles/skateboard",
-  "vehicles/scooter",
-  "vehicles/rollerblade_left",
-  "vehicles/rollerblade_right",
-  "skatepark/park_arch",
-  "skatepark/moss_boulder",
-  "skatepark/grind_rail",
-  "skatepark/quarter_pipe",
-  "skatepark/launch_kicker",
-  "skatepark/funbox",
-  "skatepark/spine_ramp",
   "exterior/tree_oak",
   "exterior/tree_pine",
   "exterior/bush",
@@ -131,11 +94,6 @@ const PRESERVED_NODE_NAMES: ReadonlySet<string> = new Set([
   "Wheel_FR",
   "Wheel_RL",
   "Wheel_RR",
-  "Wheel_F",
-  "Wheel_R",
-  "LeftGrip",
-  "RightGrip",
-  "BucketMop",
   "LeverPivot",
   "Reel_0",
   "Reel_1",
@@ -433,32 +391,19 @@ function emitProgress(done: boolean): void {
   }
 }
 
-function calibratePbrMaterial(mat: THREE.Material): void {
+function normalizeFoliageMaterial(mat: THREE.Material): void {
   if (!(mat instanceof THREE.MeshStandardMaterial)) return;
   const isFoliageCard = mat.name.includes("FoliageCard") || mat.alphaTest > 0;
-  if (isFoliageCard) {
-    mat.alphaTest = 0.42;
-    mat.transparent = false;
-    mat.depthWrite = true;
-    mat.side = THREE.DoubleSide;
-    mat.roughness = 0.88;
-    mat.metalness = 0;
-  } else {
-    if (mat.normalMap) {
-      mat.normalScale.set(
-        Math.min(0.62, Math.abs(mat.normalScale.x) * 0.62),
-        Math.min(0.62, Math.abs(mat.normalScale.y) * 0.62),
-      );
-    }
-    if (mat.emissiveIntensity <= 0.01) {
-      mat.envMapIntensity = 1.18;
-    }
-  }
-  for (const tex of [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap, mat.aoMap]) {
-    if (tex) {
-      tex.anisotropy = 4;
-      tex.needsUpdate = true;
-    }
+  if (!isFoliageCard) return;
+  mat.alphaTest = 0.42;
+  mat.transparent = false;
+  mat.depthWrite = true;
+  mat.side = THREE.DoubleSide;
+  mat.roughness = 0.88;
+  mat.metalness = 0;
+  if (mat.map) {
+    mat.map.anisotropy = 4;
+    mat.map.needsUpdate = true;
   }
   mat.needsUpdate = true;
 }
@@ -476,10 +421,10 @@ function configurePrototype(key: ModelKey, root: THREE.Group): THREE.Group {
       obj.userData.sharedGeometry = true;
       if (Array.isArray(obj.material)) {
         for (const mat of obj.material) {
-          calibratePbrMaterial(mat);
+          normalizeFoliageMaterial(mat);
         }
       } else if (obj.material) {
-        calibratePbrMaterial(obj.material);
+        normalizeFoliageMaterial(obj.material);
       }
       if (obj.geometry && obj.material) {
         const matName = Array.isArray(obj.material)

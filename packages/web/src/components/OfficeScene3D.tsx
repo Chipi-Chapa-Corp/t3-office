@@ -58,11 +58,10 @@ import {
   resolveSkateparkWallCollision,
   sampleSkateparkSurface,
 } from "../lib/skatepark3d.ts";
-import { type BuiltExteriorWorld, buildExteriorWorld, getLampPoolTexture } from "../lib/exteriorWorld3d.ts";
+import { type BuiltExteriorWorld, buildExteriorWorld } from "../lib/exteriorWorld3d.ts";
 import {
   type FurnitureAnimNodes,
   type FurnitureLightSpec,
-  animateFireplace,
   applyFurnitureLightState,
   createFurnitureMesh,
   freezeStaticFurniture,
@@ -558,7 +557,6 @@ function createPlayerRig(
   avatar: AvatarState,
   isSelf: boolean,
   shadowTex: THREE.CanvasTexture,
-  modelKey: "player" | "janitor" = "player",
 ): PlayerMeshRig {
   const root = new THREE.Group();
 
@@ -624,7 +622,7 @@ function createPlayerRig(
   drinkGroup.rotation.set(Math.PI / 2, 0, 0);
   drinkGroup.visible = false;
 
-  const glb = cloneModel(modelKey, { cloneMaterials: true });
+  const glb = cloneModel("player", { cloneMaterials: true });
   let bodyPivot: THREE.Object3D;
   let headPivot: THREE.Object3D;
   let mouth: THREE.Object3D | null = null;
@@ -3175,9 +3173,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     sun.shadow.camera.right = SHADOW_BOUND;
     sun.shadow.camera.top = SHADOW_BOUND;
     sun.shadow.camera.bottom = -SHADOW_BOUND;
-    sun.shadow.bias = -0.00018;
-    sun.shadow.normalBias = 0.022;
-    sun.shadow.radius = 1.65;
+    sun.shadow.bias = -0.00025;
+    sun.shadow.normalBias = 0.025;
     const totalCX = (propsRef.current.layout.width * WORLD_SCALE) / 2;
     const totalCZ = (propsRef.current.layout.height * WORLD_SCALE) / 2;
     sun.position.set(totalCX - 22, 24, totalCZ + 22);
@@ -3186,10 +3183,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.add(sun.target);
     sunRef.current = sun;
 
-    const rim = new THREE.DirectionalLight(0x8da8f0, 0.78);
-    rim.position.set(totalCX + 22, 14, totalCZ - 24);
-    rim.target.position.set(totalCX, 0, totalCZ);
-    scene.add(rim, rim.target);
+    const rim = new THREE.DirectionalLight(0x93c5fd, 0.42);
+    rim.position.set(totalCX + 22, 16, totalCZ - 24);
+    scene.add(rim);
     rimRef.current = rim;
 
     const sceneLightPool: THREE.PointLight[] = [];
@@ -3200,20 +3196,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       sceneLightPool.push(pt);
     }
     sceneLightPoolRef.current = sceneLightPool;
-
-    const poolGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    const poolMaterial = new THREE.MeshBasicMaterial({
-      map: getLampPoolTexture(),
-      color: 0xffbd71,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const poolMatrix = new THREE.Matrix4();
-    let lampPools = new THREE.InstancedMesh(poolGeometry, poolMaterial, 16);
-    scene.add(lampPools);
-    let poolWorld: BuiltOfficeWorld | null = null;
-    let poolFurniture: typeof props.furniture | null = null;
 
     const particlePool = new ParticlePool3D(scene);
     particlePoolRef.current = particlePool;
@@ -4277,21 +4259,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     let cachedRainLayout: OfficeLayout | null = null;
     let cachedIndoorBoxes: IndoorRainBox[] = [];
 
-    const skyDay = new THREE.Color(0x8192bc);
-    const skyRain = new THREE.Color(0x667897);
-    const skyDusk = new THREE.Color(0x777eac);
-    const skyNight = new THREE.Color(0x303f68);
-    const sunDay = new THREE.Color(0xffd098);
-    const sunRain = new THREE.Color(0xc6ceec);
-    const sunDusk = new THREE.Color(0xffac60);
-    const sunMoon = new THREE.Color(0x99b9ff);
-    const hemiSkyDay = new THREE.Color(0xb4c9ff);
-    const hemiSkyRain = new THREE.Color(0x9caed4);
-    const hemiSkyNight = new THREE.Color(0x7897db);
-    const hemiGroundDay = new THREE.Color(0x736344);
-    const hemiGroundNight = new THREE.Color(0x393653);
+    const skyDay = new THREE.Color(0x3b5870);
+    const skyRain = new THREE.Color(0x202d3a);
+    const skyDusk = new THREE.Color(0x1d2842);
+    const skyNight = new THREE.Color(0x09101f);
+    const sunDay = new THREE.Color(0xfff7e8);
+    const sunRain = new THREE.Color(0xc2d2e4);
+    const sunDusk = new THREE.Color(0xffd09c);
+    const sunMoon = new THREE.Color(0x99bef0);
+    const hemiSkyDay = new THREE.Color(0xeef5ff);
+    const hemiSkyRain = new THREE.Color(0x8ea3b8);
+    const hemiSkyNight = new THREE.Color(0x1a2c4e);
+    const hemiGroundDay = new THREE.Color(0x334031);
+    const hemiGroundNight = new THREE.Color(0x080f1c);
     const tmpColor = new THREE.Color();
-    const hotFlame = new THREE.Color(0xffaa44);
 
     let frameId = 0;
     let prevTime = performance.now();
@@ -4458,6 +4439,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         scene.background.copy(tmpColor);
       }
       fog.color.copy(tmpColor);
+      fog.near = 72 - rainFactor * 26;
+      fog.far = 185 - rainFactor * 55;
 
       sun.color
         .copy(sunMoon)
@@ -4465,7 +4448,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         .lerp(sunDusk, duskFactor * 0.82)
         .lerp(sunRain, rainFactor * (0.2 + 0.38 * dayFactor));
       const moonStrength = nightFactor * nightFactor * 0.72;
-      const sunBase = 2.16 * Math.pow(dayFactor, 0.85) * (1 - rainFactor * 0.52) + duskFactor * 0.75;
+      const sunBase = 2.95 * Math.pow(dayFactor, 0.85) * (1 - rainFactor * 0.62) + duskFactor * 0.55;
       sun.intensity = Math.max(moonStrength, sunBase);
 
       hemi.color
@@ -4473,9 +4456,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         .lerp(hemiSkyDay, dayFactor)
         .lerp(hemiSkyRain, rainFactor * (0.15 + 0.37 * dayFactor));
       hemi.groundColor.copy(hemiGroundNight).lerp(hemiGroundDay, dayFactor);
-      hemi.intensity = 0.56 + dayFactor * 0.24;
-      rim.intensity = 0.58 + dayFactor * 0.2 + duskFactor * 0.21;
-      scene.environmentIntensity = 0.38 + dayFactor * 0.26 + duskFactor * 0.08;
+      hemi.intensity = 0.12 + dayFactor * 0.38 * (1 - rainFactor * 0.18);
+      rim.intensity = 0.18 + dayFactor * 0.24 + duskFactor * 0.18 + nightFactor * 0.22;
+      scene.environmentIntensity = 0.16 + dayFactor * 0.44 * (1 - rainFactor * 0.18) + duskFactor * 0.08;
 
       const rainCenterX = cameraTargetRef.current.x;
       const rainCenterZ = cameraTargetRef.current.z;
@@ -4493,8 +4476,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           : mode === "night"
             ? 20
             : mode === "day"
-              ? 18
-              : 11 + dayFactor * 8 + nightFactor * 6;
+              ? 24
+              : 11 + dayFactor * 14 + nightFactor * 8;
       const sunBlend = Math.min(1, dt * 1.15);
       const sSun = smoothSunRef.current;
       sSun.az = lerpAngle(sSun.az, targetSunAz, sunBlend);
@@ -4830,40 +4813,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (world) {
         world.setWeather(nightFactor, rainFactor, cloudFactor, t);
         const ext = exteriorRef.current;
-        ext?.setWeather(nightFactor, rainFactor, cloudFactor, t, world.vakhterBooth);
+        ext?.setWeather(nightFactor, rainFactor, cloudFactor, t);
         const clampedNight = Math.max(0, Math.min(1, nightFactor));
-        const warmBoost = 0.58 + 0.42 * Math.max(clampedNight, rainFactor * 0.45);
-        poolMaterial.opacity = 0.12 * warmBoost;
-        if (poolWorld !== world || poolFurniture !== furniture) {
-          poolWorld = world;
-          poolFurniture = furniture;
-          const lamps = furniture.filter((item) =>
-            item.lit !== false && (item.kind === "floor_lamp" || item.kind === "table_lamp" || item.kind === "fireplace"),
-          );
-          if (lamps.length + 1 > lampPools.instanceMatrix.count) {
-            scene.remove(lampPools);
-            lampPools.dispose();
-            lampPools = new THREE.InstancedMesh(poolGeometry, poolMaterial, (lamps.length + 1) * 2);
-            scene.add(lampPools);
-          }
-          const booth = world.vakhterBooth;
-          lampPools.setMatrixAt(0, poolMatrix.makeScale(4, 1, 4).setPosition(booth.worldX, 0.025, booth.worldZ + 1));
-          lampPools.count = 1;
-          for (const lamp of lamps) {
-            const mesh = furnitureMeshesRef.current.get(lamp.id);
-            if (!mesh) continue;
-            const size = lamp.kind === "table_lamp" ? 3 : 4.5;
-            const offset = lamp.kind === "fireplace" ? 0.65 : 0.22;
-            poolMatrix.makeScale(size, 1, size).setPosition(
-              mesh.position.x + Math.sin(lamp.rotation) * offset,
-              mesh.position.y + 0.025,
-              mesh.position.z + Math.cos(lamp.rotation) * offset,
-            );
-            lampPools.setMatrixAt(lampPools.count++, poolMatrix);
-          }
-          lampPools.instanceMatrix.needsUpdate = true;
-          lampPools.computeBoundingSphere();
-        }
+        const warmBoost = Math.max(clampedNight, rainFactor * 0.45);
         const vakhterState = propsRef.current.vakhter;
         if (vakhterState) {
           const vakhterOffline = vakhterState.phase === "offline";
@@ -4894,7 +4846,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             world.hallLightPos.x,
             world.hallLightPos.y,
             world.hallLightPos.z,
-            0xffbf73,
+            0xffe7c2,
             22,
             1.5,
             hallInt,
@@ -4907,7 +4859,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           for (let i = 0; i < world.roomLightSpecs.length; i += 1) {
             const spec = world.roomLightSpecs[i]!;
             if (!spec.offline) {
-              pushLightCandidate(spec.x, spec.y, spec.z, 0xffb44c, 19, 1.15, roomInt, camX, camZ);
+              pushLightCandidate(spec.x, spec.y, spec.z, 0xffd296, 19, 1.15, roomInt, camX, camZ);
             }
           }
         }
@@ -6192,34 +6144,24 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         let pulse = pulseByFurnitureId.get(item.id) ?? 0;
         const animNodes = mesh.userData.animNodes as FurnitureAnimNodes | undefined;
 
-        if (item.kind === "fireplace" && animNodes) {
-          const fireTime = t + item.x * 0.37 + item.y * 0.23;
-          pulse = animateFireplace(animNodes.flames, lit, fireTime);
+        if (item.kind === "fireplace") {
+          const flames = animNodes?.flames;
+          if (flames) {
+            for (let fi = 0; fi < flames.length; fi += 1) {
+              const flame = flames[fi]!;
+              flame.visible = lit;
+              if (lit) {
+                const flick = 0.82 + Math.sin(t * (13 + fi * 3.7) + item.x) * 0.24;
+                flame.scale.set(0.92 + Math.sin(t * 9 + fi) * 0.1, flick, 0.92 + Math.cos(t * 11 + fi) * 0.1);
+                flame.updateMatrixWorld();
+              }
+            }
+          }
           if (lit) {
+            pulse += 0.55 + Math.sin(t * 14 + item.x) * 0.35 + Math.sin(t * 23) * 0.2;
             const d = Math.hypot(toWorldX(item.x) - selfWorldX, toWorldZ(item.y) - selfWorldZ);
             if (d < 10) {
               nearestFireplaceProx = Math.max(nearestFireplaceProx, 1 - d / 10);
-            }
-            if (d < 18 && particlePool.totalActive < 180 && Math.random() < dt * (2 + pulse * 4)) {
-              const lateral = (Math.random() - 0.5) * 0.42;
-              const sin = Math.sin(item.rotation);
-              const cos = Math.cos(item.rotation);
-              particlePool.spawn({
-                kind: "spark",
-                x: mesh.position.x + cos * lateral + sin * 0.18,
-                y: mesh.position.y + 0.44,
-                z: mesh.position.z - sin * lateral + cos * 0.18,
-                vx: sin * 0.16 + lateral * 0.4,
-                vy: 0.5 + Math.random() * 0.36,
-                vz: cos * 0.16 - lateral * 0.4,
-                colorHex: 0xffb44c,
-                opacity: 1,
-                baseScale: 0.18 + Math.random() * 0.14,
-                grow: 0,
-                shrink: 0.85,
-                spin: 5,
-                maxAge: 0.46 + Math.random() * 0.25,
-              });
             }
           }
         } else if (item.kind === "aquarium") {
@@ -6254,7 +6196,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               mesh.position.x + Math.sin(item.rotation) * 0.22,
               mesh.position.y + spec.y,
               mesh.position.z + Math.cos(item.rotation) * 0.22,
-              item.kind === "fireplace" ? tmpColor.setHex(spec.color).lerp(hotFlame, pulse).getHex() : spec.color,
+              spec.color,
               spec.distance,
               spec.decay,
               lightIntensity,
@@ -6814,7 +6756,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               voiceSource: "browser",
               personalT3HostId: null,
             };
-            const jRig = createPlayerRig(jAvatar, false, shadowTexRef.current, "janitor");
+            const jRig = createPlayerRig(jAvatar, false, shadowTexRef.current);
+            const capCrown = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.18, 0.2, 0.1, 12),
+              new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45 }),
+            );
+            capCrown.position.set(0, 0.2, 0);
+            const capBrim = new THREE.Mesh(
+              new THREE.BoxGeometry(0.26, 0.025, 0.16),
+              new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.45 }),
+            );
+            capBrim.position.set(0, 0.16, 0.16);
+            jRig.headPivot.add(capCrown, capBrim);
             jRig.selfRing.visible = false;
             jRig.pttRing.visible = false;
             scene.add(jRig.root);
@@ -7040,9 +6993,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         exteriorKeyRef.current = null;
       }
       sceneLightPoolRef.current = [];
-      lampPools.dispose();
-      poolGeometry.dispose();
-      poolMaterial.dispose();
       particlePool.dispose();
       particlePoolRef.current = null;
       for (const rig of playerRigsRef.current.values()) {
