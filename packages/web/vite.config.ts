@@ -1,6 +1,31 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+
+function computePublicAssetsHash(publicDir: string): string {
+  const hash = crypto.createHash("sha256");
+  const walk = (dir: string) => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile()) {
+        const stat = fs.statSync(full);
+        hash.update(path.relative(publicDir, full));
+        hash.update(String(stat.size));
+        hash.update(String(Math.floor(stat.mtimeMs)));
+      }
+    }
+  };
+  walk(path.join(publicDir, "models"));
+  walk(path.join(publicDir, "textures"));
+  return hash.digest("hex").slice(0, 12);
+}
+
+const assetVersion = computePublicAssetsHash(path.resolve(__dirname, "public"));
 
 function emitFrontendBuildManifest(): Plugin {
   return {
@@ -10,6 +35,7 @@ function emitFrontendBuildManifest(): Plugin {
       let entryJs: string | null = null;
       const cssFiles: string[] = [];
       const hash = crypto.createHash("sha256");
+      hash.update(assetVersion);
 
       for (const [fileName, output] of Object.entries(bundle)) {
         if (output.type === "chunk" && output.isEntry) {
@@ -28,13 +54,16 @@ function emitFrontendBuildManifest(): Plugin {
       this.emitFile({
         type: "asset",
         fileName: "build-manifest.json",
-        source: JSON.stringify({ buildId, entryJs, cssFiles }, null, 2),
+        source: JSON.stringify({ buildId, assetVersion, entryJs, cssFiles }, null, 2),
       });
     },
   };
 }
 
 export default defineConfig({
+  define: {
+    __ASSET_VERSION__: JSON.stringify(assetVersion),
+  },
   plugins: [react(), emitFrontendBuildManifest()],
   build: {
     rollupOptions: {

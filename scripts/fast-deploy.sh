@@ -55,9 +55,10 @@ if [[ "$MODE" == "--push" || "$MODE" == "--push-frontend" ]]; then
     tar -C "$APP_DIR" -cf - \
       packages/web/dist/assets \
       packages/web/dist/models \
+      packages/web/dist/textures \
       packages/web/dist/index.html \
       packages/web/dist/build-manifest.json \
-      | ssh "$REMOTE_HOST" "cd '$REMOTE_DIR' && git pull --ff-only -q && podman exec -i t3-office-app sh -lc 'rm -rf /app/packages/web/dist/assets /app/packages/web/dist/models && tar -C /app -xf -' && git rev-parse HEAD > .deploy-commit.sha"
+      | ssh "$REMOTE_HOST" "cd '$REMOTE_DIR' && git pull --ff-only -q && podman exec -i t3-office-app sh -lc 'rm -rf /app/packages/web/dist/assets /app/packages/web/dist/models /app/packages/web/dist/textures && tar -C /app -xf -' && git rev-parse HEAD > .deploy-commit.sha"
     t_sync_end=$(date +%s%3N)
     echo "[fast-deploy] push-frontend total_ms=$((t_sync_end - t_total_start)) build_ms=$((t_build_end - t_build_start)) sync_and_swap_ms=$((t_sync_end - t_sync_start)) (0ms backend downtime)"
     exit 0
@@ -71,11 +72,12 @@ if [[ "$MODE" == "--push" || "$MODE" == "--push-frontend" ]]; then
     packages/server/dist \
     packages/web/dist/assets \
     packages/web/dist/models \
+    packages/web/dist/textures \
     packages/web/dist/index.html \
     packages/web/dist/build-manifest.json \
     | ssh "$REMOTE_HOST" 'set -euo pipefail
 cd /home/kitkat/apps/t3-office
-podman exec -i t3-office-app sh -lc "rm -rf /app/packages/web/dist/assets /app/packages/web/dist/models && tar -C /app -xf -"
+podman exec -i t3-office-app sh -lc "rm -rf /app/packages/web/dist/assets /app/packages/web/dist/models /app/packages/web/dist/textures && tar -C /app -xf -"
 git pull --ff-only -q &
 pid_git=$!
 t0=$(date +%s%3N)
@@ -135,8 +137,10 @@ if [[ "$MODE" != "--full" && "$deps_hash" == "$prev_deps_hash" && "$app_running"
       '
     t_build_end=$(date +%s%3N)
     t_swap_start=$(date +%s%3N)
-    podman exec t3-office-app rm -rf /app/packages/web/dist/assets
+    podman exec t3-office-app rm -rf /app/packages/web/dist/assets /app/packages/web/dist/models /app/packages/web/dist/textures
     podman cp "$tmp_out/assets" t3-office-app:/app/packages/web/dist/
+    podman cp "$tmp_out/models" t3-office-app:/app/packages/web/dist/
+    podman cp "$tmp_out/textures" t3-office-app:/app/packages/web/dist/
     podman cp "$tmp_out/index.html" t3-office-app:/app/packages/web/dist/index.html
     podman cp "$tmp_out/build-manifest.json" t3-office-app:/app/packages/web/dist/build-manifest.json
     t_swap_end=$(date +%s%3N)

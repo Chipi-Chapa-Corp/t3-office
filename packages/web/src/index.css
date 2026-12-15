@@ -4103,12 +4103,11 @@ textarea::selection {
   width: 304px;
   padding: 16px 18px 18px;
   border-radius: 24px;
-  background: var(--glass-strong);
-  box-shadow:
-    0 24px 56px rgba(0, 0, 0, 0.62),
-    inset 0 1px 0 rgba(255, 244, 220, 0.12);
-  backdrop-filter: blur(26px) saturate(140%);
-  -webkit-backdrop-filter: blur(26px) saturate(140%);
+  border: none;
+  background: rgba(16, 17, 15, 0.84);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(28px) saturate(140%);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
   z-index: 40;
 }
 
@@ -4276,10 +4275,9 @@ textarea::selection {
 .ride-popover {
   width: min(352px, calc(100vw - 24px));
   border-radius: 24px;
-  background: var(--glass-strong);
-  box-shadow:
-    0 24px 56px rgba(0, 0, 0, 0.62),
-    inset 0 1px 0 rgba(255, 244, 220, 0.12);
+  border: none;
+  background: rgba(16, 17, 15, 0.84);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58);
 }
 
 .ride-option-list {
@@ -4299,24 +4297,23 @@ textarea::selection {
   padding: 14px 8px 12px;
   border-radius: 16px;
   border: none;
-  background: rgba(245, 232, 206, 0.05);
+  background: rgba(255, 255, 255, 0.05);
   color: var(--text);
   font-size: 13.5px;
   font-weight: 500;
   text-align: center;
   cursor: pointer;
-  transition: background 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+  transition: background 140ms ease, transform 140ms ease;
 }
 
 .ride-option-btn:hover {
-  background: rgba(245, 232, 206, 0.11);
+  background: rgba(255, 255, 255, 0.11);
   transform: translateY(-2px);
 }
 
 .ride-option-btn.is-active {
-  background: rgba(212, 164, 80, 0.18);
-  box-shadow: inset 0 0 0 1.5px rgba(212, 164, 80, 0.55);
-  color: #fffaf0;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
 }
 
 .ride-option-icon {
@@ -4364,12 +4361,10 @@ textarea::selection {
   padding: 9px 15px;
   border-radius: 999px;
   border: none;
-  background: var(--glass-strong);
-  box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 244, 220, 0.12);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  background: rgba(16, 17, 15, 0.8);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
   color: var(--text);
   font-size: 14px;
   font-weight: 500;
@@ -4727,25 +4722,23 @@ textarea::selection {
   left: 0;
   top: 0;
   pointer-events: auto;
-  max-width: min(360px, 78vw);
+  max-width: min(380px, 80vw);
   min-width: 112px;
-  padding: 11px 14px;
+  padding: 11px 16px;
   border-radius: 22px;
-  background: rgba(22, 19, 15, 0.8);
-  backdrop-filter: blur(22px) saturate(145%);
-  -webkit-backdrop-filter: blur(22px) saturate(145%);
-  box-shadow:
-    0 18px 42px rgba(0, 0, 0, 0.52),
-    inset 0 1px 0 rgba(255, 245, 224, 0.16);
+  border: none;
+  background: rgba(15, 16, 15, 0.72);
+  backdrop-filter: blur(26px) saturate(140%);
+  -webkit-backdrop-filter: blur(26px) saturate(140%);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.44);
   color: var(--text);
   will-change: transform;
   margin-top: -14px;
 }
 
 .comic-speech-bubble.is-recording {
-  box-shadow:
-    0 18px 46px rgba(0, 0, 0, 0.56),
-    inset 0 0 0 1.5px rgba(212, 164, 80, 0.55);
+  background: rgba(18, 19, 17, 0.78);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.52);
 }
 
 .comic-speech-body {
@@ -4836,7 +4829,7 @@ textarea::selection {
   width: 16px;
   height: 10px;
   transform: translateX(-50%);
-  background: rgba(22, 19, 15, 0.8);
+  background: rgba(15, 16, 15, 0.72);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
@@ -4845,26 +4838,39 @@ textarea::selection {
   left: 0;
   top: 0;
   pointer-events: auto;
-  width: min(390px, 84vw);
-  max-height: min(360px, 48vh);
   display: flex;
   flex-direction: column;
-  border-radius: 24px;
-  background: rgba(18, 16, 13, 0.82);
-  backdrop-filter: blur(26px) saturate(145%);
-  -webkit-backdrop-filter: blur(26px) saturate(145%);
-  box-shadow:
-    0 24px 56px rgba(0, 0, 0, 0.56),
-    inset 0 1px 0 rgba(255, 245, 224, 0.14);
-  margin-top: -18px;
+  border: none;
+  background: rgba(15, 16, 15, 0.74);
+  backdrop-filter: blur(28px) saturate(145%);
+  -webkit-backdrop-filter: blur(28px) saturate(145%);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.5);
+  margin-top: -16px;
   will-change: transform;
   overflow: hidden;
+  transition: width 180ms ease, border-radius 180ms ease;
+}
+
+.agent-world-bubble.is-collapsed {
+  width: auto;
+  max-width: min(460px, 86vw);
+  border-radius: 999px;
+}
+
+.agent-world-bubble.is-collapsed .agent-world-bubble-head {
+  padding: 7px 9px 7px 14px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.agent-world-bubble.is-expanded {
+  width: min(488px, 88vw);
+  max-height: min(460px, 58vh);
+  border-radius: 22px;
 }
 
 .agent-world-bubble.is-working {
-  box-shadow:
-    0 24px 60px rgba(0, 0, 0, 0.6),
-    inset 0 0 0 1.5px rgba(212, 164, 80, 0.42);
+  background: rgba(16, 18, 16, 0.78);
 }
 
 .agent-world-bubble-head {
@@ -4872,8 +4878,8 @@ textarea::selection {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 14px 10px;
-  background: rgba(245, 232, 206, 0.04);
+  padding: 11px 12px 10px 15px;
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .agent-world-bubble-id {
@@ -4881,23 +4887,35 @@ textarea::selection {
   align-items: center;
   gap: 9px;
   min-width: 0;
+  flex: 1;
 }
 
 .agent-world-bubble-title {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 190px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.agent-world-snippet {
+  font-size: 13px;
+  color: rgba(236, 232, 224, 0.62);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .agent-world-pulse {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--brass);
-  box-shadow: 0 0 10px var(--brass);
+  background: #52c98e;
+  box-shadow: 0 0 10px rgba(82, 201, 142, 0.8);
   flex-shrink: 0;
   animation: pulseSoft 1.4s ease-in-out infinite;
 }
@@ -4910,7 +4928,7 @@ textarea::selection {
 .agent-world-bubble-controls {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
@@ -4918,19 +4936,19 @@ textarea::selection {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   border: none;
-  background: rgba(245, 232, 206, 0.08);
-  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(240, 238, 232, 0.78);
   cursor: pointer;
   transition: background 120ms ease, color 120ms ease, transform 120ms ease;
 }
 
 .bubble-action-icon:hover {
-  background: rgba(245, 232, 206, 0.16);
-  color: var(--text);
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
   transform: scale(1.06);
 }
 
@@ -4939,33 +4957,33 @@ textarea::selection {
 }
 
 .bubble-action-icon.is-expand {
-  background: rgba(212, 164, 80, 0.18);
-  color: #fde68a;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
 }
 
 .agent-world-bubble-scroll {
   flex: 1;
   overflow-y: auto;
-  padding: 10px 14px 14px;
+  padding: 12px 16px 16px;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 10px;
   overscroll-behavior: contain;
 }
 
 .agent-bubble-msg {
-  padding: 9px 12px;
-  border-radius: 15px;
-  font-size: 13.5px;
-  line-height: 1.44;
+  padding: 10px 13px;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.48;
   color: var(--text);
-  background: var(--bubble-agent);
+  background: rgba(255, 255, 255, 0.045);
 }
 
 .agent-bubble-msg.is-user {
-  background: var(--bubble-user);
+  background: rgba(255, 255, 255, 0.1);
   align-self: flex-end;
-  max-width: 88%;
+  max-width: 86%;
 }
 
 .agent-bubble-activity {
@@ -4987,7 +5005,7 @@ textarea::selection {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--brass);
+  background: var(--green);
   flex-shrink: 0;
 }
 
@@ -5003,11 +5021,11 @@ textarea::selection {
 .agent-world-tail {
   position: absolute;
   left: 50%;
-  bottom: -9px;
-  width: 18px;
-  height: 10px;
+  bottom: -8px;
+  width: 16px;
+  height: 9px;
   transform: translateX(-50%);
-  background: rgba(18, 16, 13, 0.82);
+  background: rgba(15, 16, 15, 0.74);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
@@ -5016,7 +5034,7 @@ textarea::selection {
   left: 50%;
   bottom: 20px;
   transform: translateX(-50%);
-  width: min(640px, calc(100vw - 32px));
+  width: min(660px, calc(100vw - 32px));
   display: flex;
   justify-content: center;
   z-index: 22;
@@ -5028,16 +5046,39 @@ textarea::selection {
   pointer-events: auto;
   width: 100%;
   padding: 12px 14px;
-  border-radius: 26px;
-  background: var(--glass-strong);
+  border-radius: 24px;
+  border: none;
+  background: rgba(15, 16, 15, 0.82);
   backdrop-filter: blur(28px) saturate(145%);
   -webkit-backdrop-filter: blur(28px) saturate(145%);
-  box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.64),
-    inset 0 1px 0 rgba(255, 245, 224, 0.14);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.56);
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.floating-agent-composer .composer-shell,
+.quick-launch-sheet .composer-shell {
+  position: relative;
+  inset: auto;
+  padding: 0;
+  background: none;
+  pointer-events: auto;
+  z-index: 1;
+}
+
+.floating-agent-composer .composer,
+.quick-launch-sheet .composer {
+  padding: 8px 10px 6px;
+}
+
+.floating-agent-composer .composer::before,
+.quick-launch-sheet .composer::before {
+  border: none;
+  box-shadow: none;
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .floating-agent-composer-top,
@@ -5046,6 +5087,8 @@ textarea::selection {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  position: relative;
+  z-index: 3;
 }
 
 .floating-agent-name {
@@ -5063,7 +5106,7 @@ textarea::selection {
   height: 32px;
   border-radius: 50%;
   border: none;
-  background: rgba(245, 232, 206, 0.09);
+  background: rgba(255, 255, 255, 0.08);
   color: var(--text);
   cursor: pointer;
   flex-shrink: 0;
@@ -5071,8 +5114,8 @@ textarea::selection {
 }
 
 .floating-expand-btn:hover {
-  background: rgba(212, 164, 80, 0.24);
-  color: #fde68a;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
   transform: scale(1.06);
 }
 
@@ -5090,12 +5133,10 @@ textarea::selection {
   padding: 11px 22px;
   border-radius: 999px;
   border: none;
-  background: var(--glass-strong);
+  background: rgba(15, 16, 15, 0.82);
   backdrop-filter: blur(24px) saturate(140%);
   -webkit-backdrop-filter: blur(24px) saturate(140%);
-  box-shadow:
-    0 16px 40px rgba(0, 0, 0, 0.56),
-    inset 0 1px 0 rgba(255, 245, 224, 0.16);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.52);
   color: var(--text);
   font-size: 14.5px;
   font-weight: 600;
@@ -5104,7 +5145,7 @@ textarea::selection {
 }
 
 .floating-new-task-pill:hover {
-  background: rgba(38, 32, 24, 0.94);
+  background: rgba(28, 30, 27, 0.92);
   transform: translateY(-2px);
 }
 
@@ -5129,7 +5170,7 @@ textarea::selection {
   padding: 6px 13px;
   border-radius: 999px;
   border: none;
-  background: rgba(245, 232, 206, 0.07);
+  background: rgba(255, 255, 255, 0.07);
   color: var(--text-muted);
   font-size: 13px;
   font-weight: 500;
@@ -5140,14 +5181,14 @@ textarea::selection {
 
 .ql-project-pill:hover,
 .ql-worktree-toggle:hover:not(:disabled) {
-  background: rgba(245, 232, 206, 0.14);
+  background: rgba(255, 255, 255, 0.14);
   color: var(--text);
 }
 
 .ql-project-pill.is-active,
 .ql-worktree-toggle.is-on {
-  background: rgba(212, 164, 80, 0.22);
-  color: #fde68a;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
 }
 
 .ql-worktree-toggle:disabled {
@@ -5159,48 +5200,111 @@ textarea::selection {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(9, 8, 6, 0.72);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: #0d0f0d;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
 }
 
 .fullscreen-chat-shell {
-  position: relative;
-  width: min(1040px, 100%);
-  height: min(88vh, 920px);
-  border-radius: 28px;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #0e100e;
   overflow: hidden;
-  background: var(--surface);
-  box-shadow:
-    0 32px 96px rgba(0, 0, 0, 0.75),
-    inset 0 1px 0 rgba(255, 245, 224, 0.14);
+}
+
+.fullscreen-chat-header {
+  flex-shrink: 0;
+  background: rgba(14, 16, 14, 0.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  padding: 14px 24px;
+}
+
+.fullscreen-chat-header-inner {
+  max-width: 880px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.fullscreen-chat-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fullscreen-chat-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fullscreen-chat-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 15px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.fullscreen-chat-close:hover {
+  background: rgba(255, 255, 255, 0.17);
+  color: #ffffff;
+}
+
+.fullscreen-chat-body {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
-.fullscreen-chat-close {
-  position: absolute;
-  top: 14px;
-  right: 16px;
-  z-index: 5;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: none;
-  background: rgba(245, 232, 206, 0.1);
-  color: var(--text);
-  font-size: 13.5px;
-  font-weight: 500;
-  cursor: pointer;
+.fullscreen-chat-body .drawer-inner {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
 }
 
-.fullscreen-chat-close:hover {
-  background: rgba(212, 164, 80, 0.24);
-  color: #fde68a;
+.fullscreen-chat-body .chat-stream {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 16px 24px 28px;
+}
+
+.fullscreen-chat-body .composer-shell {
+  position: relative;
+  inset: auto;
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 8px 24px 20px;
+  background: none;
+  pointer-events: auto;
+}
+
+.fullscreen-chat-body .composer::before {
+  border: none;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.36);
 }

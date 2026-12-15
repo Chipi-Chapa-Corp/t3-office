@@ -1988,12 +1988,14 @@ export async function startOfficeServer(
       if (fs.existsSync(filePath)) {
         const ext = path.extname(filePath);
         const relPath = path.relative(staticDir, filePath).replace(/\\/g, "/");
-        const isImmutableAsset = relPath.startsWith("assets/") && (ext === ".js" || ext === ".css" || ext === ".woff2");
+        const isImmutableAsset =
+          (relPath.startsWith("assets/") && (ext === ".js" || ext === ".css" || ext === ".woff2")) ||
+          ((relPath.startsWith("models/") || relPath.startsWith("textures/")) && url.searchParams.has("v"));
         const cacheControl = isImmutableAsset
           ? "public, max-age=31536000, immutable"
           : ext === ".html" || relPath === "build-manifest.json"
             ? "no-store"
-            : "public, max-age=3600";
+            : "public, max-age=300";
         if (ext === ".html") {
           res.setHeader("Content-Security-Policy", "frame-ancestors 'self' https://discord.com https://*.discordsays.com");
         }

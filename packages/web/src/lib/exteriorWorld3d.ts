@@ -50,8 +50,6 @@ let cachedBeeLeftWingGeo: THREE.BufferGeometry | null = null;
 let cachedBeeRightWingGeo: THREE.BufferGeometry | null = null;
 let cachedRippleGeo: THREE.BufferGeometry | null = null;
 let cachedPoolGeo: THREE.BufferGeometry | null = null;
-let cachedDashGeo: THREE.BufferGeometry | null = null;
-let cachedZebraGeo: THREE.BufferGeometry | null = null;
 let cachedStepGeo: THREE.BufferGeometry | null = null;
 let cachedSoilBedGeo: THREE.BufferGeometry | null = null;
 let cachedHeadlightGeo: THREE.BufferGeometry | null = null;
@@ -62,7 +60,7 @@ interface ExteriorSharedMaterials {
   readonly meadowCenterUniform: { value: THREE.Vector2 };
   readonly sidewalkMat: THREE.MeshStandardMaterial;
   readonly asphaltMat: THREE.MeshStandardMaterial;
-  readonly stripeMat: THREE.MeshStandardMaterial;
+  readonly roadBounds: { value: THREE.Vector3 };
   readonly pathMat: THREE.MeshStandardMaterial;
   readonly curbMat: THREE.MeshStandardMaterial;
   readonly aoStripMat: THREE.MeshStandardMaterial;
@@ -92,7 +90,7 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
   const lawnMat = new THREE.MeshStandardMaterial({
     map: grassPbr.map,
     normalMap: grassPbr.normalMap,
-    normalScale: new THREE.Vector2(0.5, 0.5),
+    normalScale: new THREE.Vector2(0.64, 0.64),
     roughness: 0.9,
   });
   const meadowCenterUniform = { value: new THREE.Vector2(0, 0) };
@@ -146,8 +144,8 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
         float nLarge = meadowFbm(vMeadowWorldPos.xz * 0.042);
         float nMed = meadowFbm(vMeadowWorldPos.xz * 0.13 + vec2(19.4, -11.2));
         float nEarth = meadowNoise(vMeadowWorldPos.xz * 0.08 + vec2(-14.2, 23.1));
-        vec3 mossyShade = vec3(0.84, 0.92, 0.78);
-        vec3 sunlitOlive = vec3(1.12, 1.16, 0.96);
+        vec3 mossyShade = vec3(0.68, 0.78, 0.84);
+        vec3 sunlitOlive = vec3(1.24, 1.1, 0.87);
         vec3 warmEarth = vec3(0.98, 0.93, 0.80);
         vec3 meadowTint = mix(mossyShade, sunlitOlive, smoothstep(0.26, 0.76, nLarge * 0.65 + nMed * 0.35));
         meadowTint = mix(meadowTint, warmEarth, smoothstep(0.62, 0.92, nEarth) * 0.24);
@@ -165,50 +163,61 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
       );
   };
 
+  const roadBounds = { value: new THREE.Vector3() };
+  const asphaltMat = new THREE.MeshStandardMaterial({
+    map: asphaltPbr.map,
+    normalMap: asphaltPbr.normalMap,
+    roughnessMap: asphaltPbr.roughnessMap,
+    normalScale: new THREE.Vector2(0.82, 0.82),
+    roughness: 1,
+  });
+  asphaltMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uRoadBounds = roadBounds;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vRoad;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvRoad = position.xz;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vRoad;\nuniform vec3 uRoadBounds;")
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+        vec2 q = abs(vRoad) - uRoadBounds.xy;
+        float offset = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRoadBounds.z;
+        float track = abs(abs(abs(offset) - 1.35) - 0.51);
+        float wear = (1.0 - smoothstep(0.04, 0.32, track)) * (1.0 - roughnessFactor * 0.65);
+        roughnessFactor *= 1.0 - wear * 0.34;
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(1.23, 1.14, 1.06), wear);`,
+      );
+  };
+
+  const fieldstone = (color: number, roughness: number) => new THREE.MeshStandardMaterial({
+    map: stonePbr.map,
+    normalMap: stonePbr.normalMap,
+    normalScale: new THREE.Vector2(0.78, 0.78),
+    color,
+    roughness,
+  });
+  const pathMat = fieldstone(0xffefd7, 0.86);
+  pathMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <uv_vertex>",
+      `#include <uv_vertex>
+      #ifdef USE_INSTANCING
+        vec2 phase = instanceMatrix[3].xz * 0.37;
+        vMapUv += phase;
+        vNormalMapUv += phase;
+      #endif`,
+    );
+  };
+
   cachedExteriorMaterials = {
     lawnMat,
     meadowCenterUniform,
-    sidewalkMat: new THREE.MeshStandardMaterial({
-      map: stonePbr.map,
-      normalMap: stonePbr.normalMap,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      color: 0xc9c2b2,
-      roughness: 0.88,
-      metalness: 0.03,
-    }),
-    asphaltMat: new THREE.MeshStandardMaterial({
-      map: asphaltPbr.map,
-      normalMap: asphaltPbr.normalMap,
-      roughnessMap: asphaltPbr.roughnessMap,
-      normalScale: new THREE.Vector2(0.5, 0.5),
-      color: 0x9b9488,
-      roughness: 0.9,
-      metalness: 0.04,
-    }),
-    stripeMat: new THREE.MeshStandardMaterial({
-      color: 0xc2c6ce,
-      roughness: 0.86,
-      metalness: 0.02,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    }),
-    pathMat: new THREE.MeshStandardMaterial({
-      map: stonePbr.map,
-      normalMap: stonePbr.normalMap,
-      normalScale: new THREE.Vector2(0.5, 0.5),
-      color: 0xe2ddd4,
-      roughness: 0.86,
-      metalness: 0.03,
-    }),
-    curbMat: new THREE.MeshStandardMaterial({
-      map: stonePbr.map,
-      normalMap: stonePbr.normalMap,
-      normalScale: new THREE.Vector2(0.42, 0.42),
-      color: 0xe5e1d8,
-      roughness: 0.78,
-      metalness: 0.04,
-    }),
+    sidewalkMat: fieldstone(0xeee7d6, 0.88),
+    asphaltMat,
+    roadBounds,
+    pathMat,
+    curbMat: fieldstone(0xc7c898, 0.9),
     aoStripMat: new THREE.MeshStandardMaterial({
       map: getAoStripTexture(),
       roughness: 0.98,
@@ -232,6 +241,9 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
       polygonOffsetUnits: -1,
     }),
     grassTuftMat: new THREE.MeshStandardMaterial({
+      map: grassPbr.map,
+      normalMap: grassPbr.normalMap,
+      normalScale: new THREE.Vector2(0.32, 0.32),
       vertexColors: true,
       roughness: 0.88,
       metalness: 0.0,
@@ -779,80 +791,40 @@ function getGrassTuftGeometry(): THREE.BufferGeometry {
   const colors: number[] = [];
   const indices: number[] = [];
 
-  const baseColor = new THREE.Color(0x2e4f2b);
-  const midColor = new THREE.Color(0x4f7f3f);
-  const tipColor = new THREE.Color(0x6fa34f);
-
-  const bladeConfigs: Array<{
-    angle: number;
-    lean: number;
-    height: number;
-    width: number;
-    offsetX: number;
-    offsetZ: number;
-  }> = [
-    { angle: 0.2, lean: 0.14, height: 0.34, width: 0.074, offsetX: 0.0, offsetZ: 0.0 },
-    { angle: 1.75, lean: 0.16, height: 0.28, width: 0.068, offsetX: 0.052, offsetZ: -0.028 },
-    { angle: 3.3, lean: 0.15, height: 0.23, width: 0.064, offsetX: -0.05, offsetZ: 0.036 },
-    { angle: 4.9, lean: 0.13, height: 0.26, width: 0.066, offsetX: 0.028, offsetZ: 0.052 },
-  ];
-
-  let vOffset = 0;
-  for (const b of bladeConfigs) {
-    const cos = Math.cos(b.angle);
-    const sin = Math.sin(b.angle);
-    const px = -sin;
-    const pz = cos;
-    const hw0 = b.width * 0.5;
-    const hw1 = b.width * 0.34;
-    const l1 = b.lean * 0.42;
-    const y1 = b.height * 0.52;
-    const l2 = b.lean;
-    const y2 = b.height * 0.96;
-
-    const verts: Array<[number, number, number, THREE.Color]> = [
-      [b.offsetX - px * hw0, 0, b.offsetZ - pz * hw0, baseColor],
-      [b.offsetX + px * hw0, 0, b.offsetZ + pz * hw0, baseColor],
-      [b.offsetX + cos * l1 - px * hw1, y1, b.offsetZ + sin * l1 - pz * hw1, midColor],
-      [b.offsetX + cos * l1 + px * hw1, y1, b.offsetZ + sin * l1 + pz * hw1, midColor],
-      [b.offsetX + cos * l2, y2, b.offsetZ + sin * l2, tipColor],
-    ];
-
-    for (const [vx, vy, vz, col] of verts) {
-      positions.push(vx, vy, vz);
-      colors.push(col.r, col.g, col.b);
+  const uvs: number[] = [];
+  for (let leaf = 0; leaf < 4; leaf += 1) {
+    const angle = leaf * 2.4;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const length = 0.21 + seededRand(375 + leaf) * 0.15;
+    const arch = 0.24 + leaf * 0.24;
+    const width = 0.028 + seededRand(508 + leaf) * 0.021;
+    for (let row = 0; row <= 3; row += 1) {
+      const t = row / 3;
+      const reach = 0.018 + length * arch * t * t;
+      const height = length * t * (1.3 - arch * t * 0.68);
+      const spread = width * (0.08 + Math.sin(Math.PI * t) * (1.14 - 0.32 * t));
+      for (let side = -1; side <= 1; side += 1) {
+        const across = side * spread;
+        const fold = Math.abs(across) * (0.24 + t * 0.25);
+        positions.push(cos * reach - sin * across, height + fold, sin * reach + cos * across);
+        const light = (0.42 + t * 0.8) * (side === 0 ? 1.24 : 0.88);
+        colors.push(light, light, light * 0.78);
+        uvs.push(leaf * 0.16 + side * 0.03, t * 0.24);
+        if (row > 0 && side > -1) {
+          const i = positions.length / 3 - 1;
+          indices.push(i - 4, i - 3, i - 1, i - 1, i - 3, i);
+        }
+      }
     }
-
-    indices.push(
-      vOffset,
-      vOffset + 1,
-      vOffset + 2,
-      vOffset + 1,
-      vOffset + 3,
-      vOffset + 2,
-      vOffset + 2,
-      vOffset + 3,
-      vOffset + 4,
-    );
-    vOffset += 5;
   }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  const norm = geo.attributes.normal;
-  if (norm) {
-    const tmp = new THREE.Vector3();
-    const up = new THREE.Vector3(0, 1, 0);
-    for (let i = 0; i < norm.count; i += 1) {
-      tmp.set(norm.getX(i), norm.getY(i), norm.getZ(i));
-      tmp.lerp(up, 0.58).normalize();
-      norm.setXYZ(i, tmp.x, tmp.y, tmp.z);
-    }
-    norm.needsUpdate = true;
-  }
   cachedGrassGeo = geo;
   return geo;
 }
@@ -1047,14 +1019,6 @@ function getSharedSimpleGeos() {
     cachedPoolGeo = new THREE.PlaneGeometry(8.4, 8.4);
     cachedPoolGeo.rotateX(-Math.PI / 2);
   }
-  if (!cachedDashGeo) {
-    cachedDashGeo = new THREE.PlaneGeometry(1.3, 0.13);
-    cachedDashGeo.rotateX(-Math.PI / 2);
-  }
-  if (!cachedZebraGeo) {
-    cachedZebraGeo = new THREE.PlaneGeometry(0.38, 3.3);
-    cachedZebraGeo.rotateX(-Math.PI / 2);
-  }
   if (!cachedStepGeo) {
     cachedStepGeo = createBeveledSlabGeometry(0.68, 0.36, 0.09, 0.075, 1.8);
   }
@@ -1073,8 +1037,6 @@ function getSharedSimpleGeos() {
   return {
     rippleGeo: cachedRippleGeo,
     poolGeo: cachedPoolGeo,
-    dashGeo: cachedDashGeo,
-    zebraGeo: cachedZebraGeo,
     stepGeo: cachedStepGeo,
     soilBedGeo: cachedSoilBedGeo,
     headlightGeo: cachedHeadlightGeo,
@@ -1120,7 +1082,7 @@ function createFallbackFountain(): {
   readonly waterMats: THREE.MeshStandardMaterial[];
 } {
   const group = new THREE.Group();
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8b8e94, roughness: 0.82 });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x938265, roughness: 0.82 });
   const basinOuter = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.5, 0.38, 24), stoneMat);
   basinOuter.position.y = 0.19;
   basinOuter.castShadow = true;
@@ -1272,11 +1234,11 @@ export function buildExteriorWorld(
 
   const extMats = getExteriorSharedMaterials(anisotropy);
   extMats.meadowCenterUniform.value.set(cx, cz);
+  extMats.roadBounds.value.set(centerHalfW - centerCornerR, centerHalfD - centerCornerR, centerCornerR);
   const {
     lawnMat,
     sidewalkMat,
     asphaltMat,
-    stripeMat,
     pathMat,
     curbMat,
     aoStripMat,
@@ -1306,7 +1268,7 @@ export function buildExteriorWorld(
       const vz = lawnPos.getZ(i);
       const wy = sampleTerrainOffset(cx + vx, cz + vz);
       lawnPos.setY(i, wy);
-      lawnUv.setXY(i, (vx + terrainSize * 0.5) / 4.2, (vz + terrainSize * 0.5) / 4.2);
+      lawnUv.setXY(i, (vx + vz * 0.27) / 3.65, (vz - vx * 0.27) / 3.65);
     }
     lawnPos.needsUpdate = true;
     lawnUv.needsUpdate = true;
@@ -1327,7 +1289,7 @@ export function buildExteriorWorld(
     roadInnerHalfD,
     roadInnerCornerR,
     0.085,
-    3.2,
+    3.45,
   );
   const outerSidewalkGeo = createRoundedRingGeometry(
     roadOuterHalfW,
@@ -1337,7 +1299,7 @@ export function buildExteriorWorld(
     roadOuterHalfD + sidewalkW,
     sidewalkOuterCornerR,
     0.085,
-    3.2,
+    3.45,
   );
   const mergedSidewalkGeo = mergeGeometries([innerSidewalkGeo, outerSidewalkGeo], false)!;
   innerSidewalkGeo.dispose();
@@ -1355,7 +1317,7 @@ export function buildExteriorWorld(
     roadOuterHalfD,
     roadOuterCornerR,
     0.045,
-    4.8,
+    4.1,
   );
   const roadMesh = new THREE.Mesh(roadGeo, asphaltMat);
   roadMesh.userData.sharedMaterial = true;
@@ -1364,75 +1326,31 @@ export function buildExteriorWorld(
 
   root.add(sidewalkMesh, roadMesh);
 
-  const dashLen = 1.3;
-  const dashHalfLen = dashLen * 0.5;
-  const cornerClearance = 3.2;
-  const crosswalkHalfSpan = 1.9;
-  const crosswalkClearance = 2.4;
-  const straightHalfX = Math.max(0, centerHalfW - centerCornerR - cornerClearance - dashHalfLen);
-  const straightHalfZ = Math.max(0, centerHalfD - centerCornerR - cornerClearance - dashHalfLen);
-
-  const dashPositions: Array<[number, number, number]> = [];
-  if (straightHalfX > 0.5) {
-    const step = 3.1;
-    const countX = Math.max(1, Math.floor((straightHalfX * 2) / step) + 1);
-    const startX = -((countX - 1) * step) * 0.5;
-    for (let i = 0; i < countX; i += 1) {
-      const ox = startX + i * step;
-      if (Math.abs(ox) > straightHalfX) continue;
-      dashPositions.push([cx + ox, cz - centerHalfD, 0]);
-      if (Math.abs(ox) >= crosswalkHalfSpan + crosswalkClearance + dashHalfLen) {
-        dashPositions.push([cx + ox, cz + centerHalfD, 0]);
-      }
-    }
-  }
-  if (straightHalfZ > 0.5) {
-    const step = 3.1;
-    const countZ = Math.max(1, Math.floor((straightHalfZ * 2) / step) + 1);
-    const startZ = -((countZ - 1) * step) * 0.5;
-    for (let i = 0; i < countZ; i += 1) {
-      const oz = startZ + i * step;
-      if (Math.abs(oz) > straightHalfZ) continue;
-      dashPositions.push([cx - centerHalfW, cz + oz, Math.PI / 2]);
-      dashPositions.push([cx + centerHalfW, cz + oz, Math.PI / 2]);
-    }
-  }
-
   const dummy = new THREE.Object3D();
-  if (dashPositions.length > 0) {
-    const dashInst = new THREE.InstancedMesh(simpleGeos.dashGeo, stripeMat, dashPositions.length);
-    dashInst.userData.sharedGeometry = true;
-    dashInst.userData.sharedMaterial = true;
-    dashInst.receiveShadow = true;
-    dashInst.matrixAutoUpdate = false;
-    for (let i = 0; i < dashPositions.length; i += 1) {
-      const [dx, dz, rot] = dashPositions[i]!;
-      dummy.position.set(dx, groundY + 0.068, dz);
-      dummy.rotation.set(0, rot, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      dashInst.setMatrixAt(i, dummy.matrix);
-    }
-    dashInst.instanceMatrix.needsUpdate = true;
-    dashInst.computeBoundingSphere();
-    root.add(dashInst);
-  }
-
-  const zebraInst = new THREE.InstancedMesh(simpleGeos.zebraGeo, stripeMat, 5);
-  zebraInst.userData.sharedGeometry = true;
-  zebraInst.userData.sharedMaterial = true;
-  zebraInst.receiveShadow = true;
-  zebraInst.matrixAutoUpdate = false;
-  for (let s = -2; s <= 2; s += 1) {
-    dummy.position.set(cx + s * 0.82, groundY + 0.069, cz + centerHalfD);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
+  const crossing = new THREE.InstancedMesh(simpleGeos.stepGeo, pathMat, 14);
+  crossing.userData.sharedGeometry = true;
+  crossing.userData.sharedMaterial = true;
+  crossing.receiveShadow = true;
+  crossing.matrixAutoUpdate = false;
+  const sandstone = new THREE.Color();
+  for (let i = 0; i < crossing.count; i += 1) {
+    const row = Math.floor(i / 2);
+    const side = i % 2 === 0 ? -1 : 1;
+    const seam = (seededRand(415 + row) - 0.5) * 0.36;
+    const width = 1.52 - side * seam;
+    dummy.position.set(
+      cx + seam + side * (width * 0.5 + 0.035),
+      groundY - 0.022,
+      cz + centerHalfD + (row - 3) * (roadW / 7),
+    );
+    dummy.rotation.set(0, (seededRand(4180 + i) - 0.5) * 0.024, 0);
+    dummy.scale.set(width / 1.404, 1, 0.97);
     dummy.updateMatrix();
-    zebraInst.setMatrixAt(s + 2, dummy.matrix);
+    crossing.setMatrixAt(i, dummy.matrix);
+    sandstone.setScalar(0.83 + seededRand(810 + i) * 0.17);
+    crossing.setColorAt(i, sandstone);
   }
-  zebraInst.instanceMatrix.needsUpdate = true;
-  zebraInst.computeBoundingSphere();
-  root.add(zebraInst);
+  root.add(crossing);
 
   const walkInnerHalfW = totalW / 2 + 1.45;
   const walkInnerHalfD = totalD / 2 + 1.45;
@@ -1484,7 +1402,7 @@ export function buildExteriorWorld(
         outerHD,
         outerR,
         curbDepth,
-        2.2,
+        1.85,
         curbBevelThick,
         curbBevelSize,
         1,
@@ -2726,12 +2644,10 @@ export function buildExteriorWorld(
     const clampedRain = Math.max(0, Math.min(1, rain));
     const nightSq = clampedNight * clampedNight;
 
-    asphaltMat.roughness = 0.88 - clampedRain * 0.66;
-    asphaltMat.metalness = 0.06 + clampedRain * 0.34;
-    sidewalkMat.roughness = 0.86 - clampedRain * 0.52;
-    sidewalkMat.metalness = 0.04 + clampedRain * 0.2;
+    asphaltMat.roughness = 1 - clampedRain * 0.59;
+    sidewalkMat.roughness = 0.88 - clampedRain * 0.52;
     pathMat.roughness = 0.86 - clampedRain * 0.48;
-    curbMat.roughness = 0.78 - clampedRain * 0.42;
+    curbMat.roughness = 0.9 - clampedRain * 0.42;
     lawnMat.roughness = 0.9 - clampedRain * 0.26;
     grassTuftMat.roughness = 0.88 - clampedRain * 0.22;
 

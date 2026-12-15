@@ -4,6 +4,9 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { FurnitureKind } from "@t3-office/protocol";
 import { withBasePath } from "./appUrl.ts";
 
+declare const __ASSET_VERSION__: string | undefined;
+const ASSET_QUERY = typeof __ASSET_VERSION__ === "string" && __ASSET_VERSION__.length > 0 ? `?v=${__ASSET_VERSION__}` : "";
+
 export type ModelKey =
   | "player"
   | "janitor"
@@ -479,7 +482,7 @@ export function preloadOfficeModels(): Promise<void> {
   preloadPromise = Promise.all(
     ALL_MODEL_KEYS.map(async (key) => {
       try {
-        const gltf = await loader.loadAsync(withBasePath(`/models/${key}.glb`));
+        const gltf = await loader.loadAsync(withBasePath(`/models/${key}.glb${ASSET_QUERY}`));
         prototypeCache.set(key, configurePrototype(key, gltf.scene));
         loadedCount += 1;
       } catch {
@@ -729,7 +732,7 @@ export function getPbrTextureSet(
   };
 
   const load = (kind: "color" | "normal" | "rough") =>
-    configure(textureLoader.load(withBasePath(`/textures/${name}_${kind}.png`)), kind === "color");
+    configure(textureLoader.load(withBasePath(`/textures/${name}_${kind}.png${ASSET_QUERY}`)), kind === "color");
   const map = load("color");
   const normalMap = load("normal");
   const roughnessMap = hasRoughness ? load("rough") : undefined;

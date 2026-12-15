@@ -1,5 +1,15 @@
-import { memo, useEffect, useRef } from "react";
-import { ArrowUp, Lock, LockOpen, Maximize2, Mic, CheckCheck, Sparkles } from "lucide-react";
+import { memo, useEffect, useRef, useState } from "react";
+import {
+  ArrowUp,
+  CheckCheck,
+  ChevronDown,
+  ChevronUp,
+  Lock,
+  LockOpen,
+  Maximize2,
+  Mic,
+  Sparkles,
+} from "lucide-react";
 import type {
   AvatarState,
   ComposerDraftState,
@@ -22,18 +32,6 @@ export interface WorldSpeechBubbleItem {
   readonly isSelf: boolean;
   readonly canSend: boolean;
   readonly targetLabel: string | null;
-}
-
-export interface WorldAgentBubbleItem {
-  readonly zone: OfficeZone;
-  readonly room: OfficeRoom | null;
-  readonly messages: readonly T3Message[];
-  readonly activity: readonly T3ActivityItem[];
-  readonly status: T3ThreadStatus | null;
-  readonly loading: boolean;
-  readonly isOwner: boolean;
-  readonly unlocked: boolean;
-  readonly offline: boolean;
 }
 
 export interface WorldBubblesOverlayProps {
@@ -91,13 +89,19 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
     expandedChatOpen,
   } = props;
 
+  const [agentBubbleExpanded, setAgentBubbleExpanded] = useState(false);
   const agentScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    setAgentBubbleExpanded(false);
+  }, [activeZone?.id]);
+
+  useEffect(() => {
+    if (!agentBubbleExpanded) return;
     const el = agentScrollRef.current;
     if (!el) return;
     el.scrollTop = el.scrollHeight;
-  }, [activeMessages.length, activeActivity.length, activeZone?.id]);
+  }, [activeMessages.length, activeActivity.length, activeZone?.id, agentBubbleExpanded]);
 
   const registerAnchor = (key: string) => (el: HTMLDivElement | null) => {
     if (el) {
@@ -124,7 +128,9 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
         tentativeVoice: selfTentativeVoice,
         recording: selfRecording,
         isSelf: true,
-        canSend: canSendSelf && (selfDraftText.trim().length > 0 || selfTentativeVoice.trim().length > 0),
+        canSend:
+          canSendSelf &&
+          (selfDraftText.trim().length > 0 || selfTentativeVoice.trim().length > 0),
         targetLabel: activeZone?.label ?? null,
       });
     }
@@ -156,12 +162,30 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
     activeZone !== null &&
     (activeZone.kind === "main_desk" || activeZone.kind === "cubicle");
 
-  const recentMessages = activeMessages.slice(-8);
-  const recentActivity = activeActivity.slice(-4);
+  const recentMessages = activeMessages.slice(-10);
+  const recentActivity = activeActivity
+    .filter((act) => {
+      const t = act.title.trim();
+      if (!t) return false;
+      if (/^mcp-[0-9a-f-]+/i.test(t) || /\.(png|jpe?g|webp|gif|mp4)$/i.test(t)) return false;
+      return true;
+    })
+    .slice(-3);
   const isWorking =
     activeThreadStatus === "running" ||
     activeThreadStatus === "preparing" ||
     activeThreadStatus === "queued";
+
+  const latestSnippet = (() => {
+    if (isWorking && recentActivity.length > 0) {
+      return recentActivity[recentActivity.length - 1]!.title;
+    }
+    if (recentMessages.length > 0) {
+      const last = recentMessages[recentMessages.length - 1]!;
+      return last.text.replace(/\s+/g, " ").trim();
+    }
+    return null;
+  })();
 
   return (
     <div className="world-bubbles-layer" aria-live="polite">
@@ -219,17 +243,28 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
         <div
           key={`agent-${activeZone.id}`}
           ref={registerAnchor(`agent:${activeZone.id}`)}
-          className={`agent-world-bubble ${isWorking ? "is-working" : ""}`}
+          className={`agent-world-bubble ${agentBubbleExpanded ? "is-expanded" : "is-collapsed"} ${isWorking ? "is-working" : ""}`}
           onWheel={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <div className="agent-world-bubble-head">
+          <div
+            className="agent-world-bubble-head"
+            onClick={() => {
+              if (!agentBubbleExpanded) setAgentBubbleExpanded(true);
+            }}
+          >
             <div className="agent-world-bubble-id">
               <ProviderLogo provider={activeZone.provider ?? activeZone.subtitle} size={18} />
               <span className="agent-world-bubble-title">{activeZone.label}</span>
               {isWorking && <span className="agent-world-pulse" />}
+              {!agentBubbleExpanded && latestSnippet && (
+                <span className="agent-world-snippet">{latestSnippet}</span>
+              )}
             </div>
-            <div className="agent-world-bubble-controls">
+            <div
+              className="agent-world-bubble-controls"
+              onClick={(e) => e.stopPropagation()}
+            >
               {isActiveRoomOwner && onToggleRoomLock && (
                 <button
                   type="button"
@@ -252,58 +287,75 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
               )}
               <button
                 type="button"
+                className="bubble-action-icon"
+                onClick={() => setAgentBubbleExpanded((v) => !v)}
+                title={agentBubbleExpanded ? "Collapse bubble" : "Expand bubble"}
+              >
+                {agentBubbleExpanded ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+              </button>
+              <button
+                type="button"
                 className="bubble-action-icon is-expand"
                 onClick={onExpandChat}
-                title="Expand full-screen chat"
+                title="Open full-screen chat"
               >
                 <Maximize2 size={15} />
               </button>
             </div>
           </div>
 
-          <div
-            ref={agentScrollRef}
-            className="agent-world-bubble-scroll"
-            onWheel={(e) => e.stopPropagation()}
-          >
-            {activeRoomOffline && (
-              <div className="agent-world-note">Host offline</div>
-            )}
-            {loadingActiveMessages && recentMessages.length === 0 ? (
-              <div className="agent-world-note">Loading stream…</div>
-            ) : recentMessages.length === 0 && recentActivity.length === 0 ? (
-              <div className="agent-world-note">
-                <Sparkles size={14} />
-                <span>Ready for your task</span>
-              </div>
-            ) : (
-              <>
-                {recentMessages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`agent-bubble-msg is-${msg.role}`}
-                  >
-                    <ChatMarkdown
-                      text={msg.text}
-                      hostId={activeZone.hostId}
-                      threadId={activeZone.targetThreadId ?? activeZone.threadId}
-                      onOpenLightbox={() => onExpandChat()}
-                    />
-                  </div>
-                ))}
-                {isWorking && recentActivity.length > 0 && (
-                  <div className="agent-bubble-activity">
-                    {recentActivity.slice(-2).map((act) => (
-                      <div key={act.id} className="agent-bubble-activity-row">
-                        <span className="agent-bubble-activity-dot" />
-                        <span>{act.title}</span>
+          {agentBubbleExpanded && (
+            <div
+              ref={agentScrollRef}
+              className="agent-world-bubble-scroll"
+              onWheel={(e) => e.stopPropagation()}
+            >
+              {activeRoomOffline && (
+                <div className="agent-world-note">Host offline</div>
+              )}
+              {loadingActiveMessages && recentMessages.length === 0 ? (
+                <div className="agent-world-note">Loading stream…</div>
+              ) : recentMessages.length === 0 && recentActivity.length === 0 ? (
+                <div className="agent-world-note">
+                  <Sparkles size={14} />
+                  <span>Ready for your task</span>
+                </div>
+              ) : (
+                <>
+                  {recentMessages.map((msg) => {
+                    const cleanText = msg.text
+                      .replace(/\[Attached image[^\]]*\]/gi, "")
+                      .replace(/\[Image:[^\]]*\]/gi, "")
+                      .trim();
+                    if (!cleanText) return null;
+                    return (
+                      <div
+                        key={msg.id}
+                        className={`agent-bubble-msg is-${msg.role}`}
+                      >
+                        <ChatMarkdown
+                          text={cleanText}
+                          hostId={activeZone.hostId}
+                          threadId={activeZone.targetThreadId ?? activeZone.threadId}
+                          onOpenLightbox={() => onExpandChat()}
+                        />
                       </div>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
+                    );
+                  })}
+                  {isWorking && recentActivity.length > 0 && (
+                    <div className="agent-bubble-activity">
+                      {recentActivity.slice(-2).map((act) => (
+                        <div key={act.id} className="agent-bubble-activity-row">
+                          <span className="agent-bubble-activity-dot" />
+                          <span>{act.title}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
           <span className="agent-world-tail" aria-hidden="true" />
         </div>
       )}

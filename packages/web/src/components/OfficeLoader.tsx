@@ -14,7 +14,7 @@ type LoaderPhase = "active" | "suspended" | "exiting" | "dismissed";
 
 const MAX_FALLBACK_MS = 6000;
 const READY_SETTLE_MS = 80;
-const FADE_DURATION_MS = 380;
+const FADE_DURATION_MS = 420;
 
 export function OfficeLoader({
   roomName,
@@ -87,10 +87,10 @@ export function OfficeLoader({
 
   const statusText =
     !connected || !joined
-      ? "Connecting…"
+      ? "Entering forest…"
       : !modelProgress.done
-        ? "Loading models…"
-        : "Preparing scene…";
+        ? "Awakening village…"
+        : "Lighting lanterns…";
 
   const isExiting = phase === "exiting";
 
@@ -101,50 +101,50 @@ export function OfficeLoader({
       aria-live="polite"
       aria-busy={!isExiting}
     >
-      <div className="office-loader-card">
-        <div className="office-loader-head">
-          <div className="office-loader-mark" aria-hidden="true">
-            <svg className="office-loader-ring" viewBox="0 0 28 28" fill="none">
-              <circle
-                cx="14"
-                cy="14"
-                r="11.5"
-                stroke="rgba(255, 255, 255, 0.14)"
-                strokeWidth="1.75"
-              />
-            </svg>
-            <svg className="office-loader-spinner" viewBox="0 0 28 28" fill="none">
-              <path
-                d="M14 2.5A11.5 11.5 0 0 1 25.5 14"
-                stroke="#f3f4f6"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-              />
-            </svg>
-          </div>
-          <h1 className="office-loader-title">{roomName}</h1>
+      <div className="office-loader-fireflies" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+        <span />
+        <span />
+        <span />
+      </div>
+
+      <div className="office-loader-stage">
+        <div className="office-loader-lantern" aria-hidden="true">
+          <span className="office-loader-aura" />
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <path
+              d="M18 4.5v3.2M12.5 11.2c0-2 2.4-3.5 5.5-3.5s5.5 1.5 5.5 3.5l1.6 10.6c.3 2-1.2 3.8-3.3 3.8h-7.6c-2.1 0-3.6-1.8-3.3-3.8l1.6-10.6Z"
+              stroke="rgba(243, 224, 180, 0.85)"
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M18 14.5c1.7 2.1 2.4 3.6 2.4 5a2.4 2.4 0 1 1-4.8 0c0-1.4.7-2.9 2.4-5Z"
+              fill="#f4c465"
+            />
+            <path
+              d="M13.5 29.5h9"
+              stroke="rgba(243, 224, 180, 0.5)"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            />
+          </svg>
         </div>
 
-        <div className="office-loader-progress">
-          <div
-            className="office-loader-track"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent}
-            aria-label={statusText}
-          >
-            <div
-              className="office-loader-fill"
-              style={{ transform: `scaleX(${progress})` }}
-            />
-            {!isExiting && <div className="office-loader-sheen" aria-hidden="true" />}
-          </div>
+        <h1 className="office-loader-title">{roomName}</h1>
 
-          <div className="office-loader-status-row">
-            <span className="office-loader-phase">{statusText}</span>
-            <span className="office-loader-percent">{percent}%</span>
-          </div>
+        <div className="office-loader-track" aria-hidden="true">
+          <div
+            className="office-loader-fill"
+            style={{ transform: `scaleX(${progress})` }}
+          />
+        </div>
+
+        <div className="office-loader-meta">
+          <span className="office-loader-phase">{statusText}</span>
+          <span className="office-loader-pct">{percent}%</span>
         </div>
       </div>
     </div>

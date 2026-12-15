@@ -1422,6 +1422,14 @@ function buildWorkstation(
   const leftArm = agentMesh.getObjectByName("LeftArmPivot") ?? null;
   const rightArm = agentMesh.getObjectByName("RightArmPivot") ?? null;
   const brandEmblem = agentMesh.getObjectByName("EmblemPivot") ?? null;
+  const leftLeg = agentMesh.getObjectByName("LeftLegPivot") ?? null;
+  const rightLeg = agentMesh.getObjectByName("RightLegPivot") ?? null;
+  const leftKnee = agentMesh.getObjectByName("LeftKneePivot") ?? null;
+  const rightKnee = agentMesh.getObjectByName("RightKneePivot") ?? null;
+  if (leftLeg) leftLeg.rotation.x = -1.26;
+  if (rightLeg) rightLeg.rotation.x = -1.26;
+  if (leftKnee) leftKnee.rotation.x = 1.3;
+  if (rightKnee) rightKnee.rotation.x = 1.3;
 
   group.add(agentRoot);
   if (batch) {

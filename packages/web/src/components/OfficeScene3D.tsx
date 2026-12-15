@@ -343,6 +343,10 @@ interface DepartingAgent {
   readonly mesh: THREE.Group;
   readonly leftArm: THREE.Object3D | null;
   readonly rightArm: THREE.Object3D | null;
+  readonly leftLeg: THREE.Object3D | null;
+  readonly rightLeg: THREE.Object3D | null;
+  readonly leftKnee: THREE.Object3D | null;
+  readonly rightKnee: THREE.Object3D | null;
   readonly waypoints: Array<{ readonly x: number; readonly z: number }>;
   readonly doorWaypointIndex: number;
   waypointIdx: number;
@@ -391,6 +395,10 @@ interface ArrivingAgent {
   readonly mesh: THREE.Group;
   readonly leftArm: THREE.Object3D | null;
   readonly rightArm: THREE.Object3D | null;
+  readonly leftLeg: THREE.Object3D | null;
+  readonly rightLeg: THREE.Object3D | null;
+  readonly leftKnee: THREE.Object3D | null;
+  readonly rightKnee: THREE.Object3D | null;
   readonly waypoints: Array<{ readonly x: number; readonly z: number }>;
   readonly doorWaypointIndex: number;
   waypointIdx: number;
@@ -867,6 +875,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       readonly zoneId: string;
       readonly mesh: THREE.Group;
       readonly stars: THREE.Group;
+      readonly leftArm: THREE.Object3D | null;
+      readonly rightArm: THREE.Object3D | null;
+      readonly leftLeg: THREE.Object3D | null;
+      readonly rightLeg: THREE.Object3D | null;
+      readonly leftKnee: THREE.Object3D | null;
+      readonly rightKnee: THREE.Object3D | null;
       readonly fromX: number;
       readonly fromZ: number;
       readonly toX: number;
@@ -1206,11 +1220,23 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             { x: parkThresholdX, z: hallCZ + laneJitter },
             { x: parkExitX, z: hallCZ + laneJitter * 2.2 },
           ];
+          const leftLeg = ag.mesh.getObjectByName("LeftLegPivot") ?? null;
+          const rightLeg = ag.mesh.getObjectByName("RightLegPivot") ?? null;
+          const leftKnee = ag.mesh.getObjectByName("LeftKneePivot") ?? null;
+          const rightKnee = ag.mesh.getObjectByName("RightKneePivot") ?? null;
+          if (leftLeg) leftLeg.rotation.x = 0;
+          if (rightLeg) rightLeg.rotation.x = 0;
+          if (leftKnee) leftKnee.rotation.x = 0;
+          if (rightKnee) rightKnee.rotation.x = 0;
           departingAgentsRef.current.push({
             roomId: room.id,
             mesh: ag.mesh,
             leftArm: ag.mesh.getObjectByName("LeftArmPivot") ?? null,
             rightArm: ag.mesh.getObjectByName("RightArmPivot") ?? null,
+            leftLeg,
+            rightLeg,
+            leftKnee,
+            rightKnee,
             waypoints,
             doorWaypointIndex: 3,
             waypointIdx: 0,
@@ -1272,6 +1298,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           mesh: agentMesh,
           leftArm: agentMesh.getObjectByName("LeftArmPivot") ?? null,
           rightArm: agentMesh.getObjectByName("RightArmPivot") ?? null,
+          leftLeg: agentMesh.getObjectByName("LeftLegPivot") ?? null,
+          rightLeg: agentMesh.getObjectByName("RightLegPivot") ?? null,
+          leftKnee: agentMesh.getObjectByName("LeftKneePivot") ?? null,
+          rightKnee: agentMesh.getObjectByName("RightKneePivot") ?? null,
           waypoints: [
             { x: startX, z: aisleZ },
             { x: doorCenterX, z: aisleZ },
@@ -1415,6 +1445,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         mesh: agentMesh,
         leftArm: agentMesh.getObjectByName("LeftArmPivot") ?? null,
         rightArm: agentMesh.getObjectByName("RightArmPivot") ?? null,
+        leftLeg: agentMesh.getObjectByName("LeftLegPivot") ?? null,
+        rightLeg: agentMesh.getObjectByName("RightLegPivot") ?? null,
+        leftKnee: agentMesh.getObjectByName("LeftKneePivot") ?? null,
+        rightKnee: agentMesh.getObjectByName("RightKneePivot") ?? null,
         waypoints: [
           { x: parkThresholdX, z: startZ },
           { x: Math.min(doorCenterX, hallCX), z: startZ },
@@ -1944,6 +1978,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         zoneId: ev.zoneId,
         mesh,
         stars,
+        leftArm: mesh.getObjectByName("LeftArmPivot") ?? null,
+        rightArm: mesh.getObjectByName("RightArmPivot") ?? null,
+        leftLeg: mesh.getObjectByName("LeftLegPivot") ?? null,
+        rightLeg: mesh.getObjectByName("RightLegPivot") ?? null,
+        leftKnee: mesh.getObjectByName("LeftKneePivot") ?? null,
+        rightKnee: mesh.getObjectByName("RightKneePivot") ?? null,
         fromX,
         fromZ,
         toX,
@@ -2344,6 +2384,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             mesh: agentMesh,
             leftArm: agentMesh.getObjectByName("LeftArmPivot") ?? null,
             rightArm: agentMesh.getObjectByName("RightArmPivot") ?? null,
+            leftLeg: agentMesh.getObjectByName("LeftLegPivot") ?? null,
+            rightLeg: agentMesh.getObjectByName("RightLegPivot") ?? null,
+            leftKnee: agentMesh.getObjectByName("LeftKneePivot") ?? null,
+            rightKnee: agentMesh.getObjectByName("RightKneePivot") ?? null,
             waypoints: [
               { x: rig.worldX, z: aisleZ },
               { x: doorCenterX, z: aisleZ },
@@ -5879,8 +5923,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           at.mesh.position.x += (dx / dist) * walkStep;
           at.mesh.position.z += (dz / dist) * walkStep;
-          at.mesh.position.y = Math.abs(Math.sin(t * 12)) * 0.12;
-          at.mesh.rotation.set(0.08, Math.atan2(dx, dz), Math.sin(t * 12) * 0.07);
+          const walkSwing = Math.sin(t * 11);
+          at.mesh.position.y = Math.abs(walkSwing) * 0.04;
+          at.mesh.rotation.set(0.05, Math.atan2(dx, dz), walkSwing * 0.04);
+          if (at.leftLeg) at.leftLeg.rotation.x = walkSwing * 0.58;
+          if (at.rightLeg) at.rightLeg.rotation.x = -walkSwing * 0.58;
+          if (at.leftKnee) at.leftKnee.rotation.x = Math.max(0, -walkSwing) * 0.45;
+          if (at.rightKnee) at.rightKnee.rotation.x = Math.max(0, walkSwing) * 0.45;
+          if (at.leftArm) at.leftArm.rotation.x = -walkSwing * 0.5;
+          if (at.rightArm) at.rightArm.rotation.x = walkSwing * 0.5;
           at.mesh.updateMatrixWorld(true);
         }
         if (isInShadowBounds(at.mesh.position.x, at.mesh.position.z)) {
@@ -6205,7 +6256,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const ag = depList[i]!;
         if (ag.delay > 0) {
           ag.delay -= dt;
-          ag.mesh.position.y = ag.baseY + 0.14 + Math.sin(t * 6) * 0.03;
+          ag.mesh.position.y = ag.baseY + Math.sin(t * 6) * 0.015;
           ag.mesh.updateMatrixWorld();
           depList[depWrite++] = ag;
           continue;
@@ -6297,9 +6348,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           ag.mesh.position.x = nextWX;
           ag.mesh.position.z = nextWZ;
         }
-        ag.mesh.position.y = ag.baseY + 0.2 + Math.abs(Math.sin(t * 10 + ag.speed)) * 0.09;
-        if (ag.leftArm) ag.leftArm.rotation.x = Math.sin(t * 10) * 0.45;
-        if (ag.rightArm) ag.rightArm.rotation.x = -Math.sin(t * 10) * 0.45;
+        const depSwing = Math.sin(t * 10 + ag.speed);
+        ag.mesh.position.y = ag.baseY + Math.abs(depSwing) * 0.04;
+        if (ag.leftLeg) ag.leftLeg.rotation.x = depSwing * 0.55;
+        if (ag.rightLeg) ag.rightLeg.rotation.x = -depSwing * 0.55;
+        if (ag.leftKnee) ag.leftKnee.rotation.x = Math.max(0, -depSwing) * 0.42;
+        if (ag.rightKnee) ag.rightKnee.rotation.x = Math.max(0, depSwing) * 0.42;
+        if (ag.leftArm) ag.leftArm.rotation.x = -depSwing * 0.45;
+        if (ag.rightArm) ag.rightArm.rotation.x = depSwing * 0.45;
         ag.mesh.updateMatrixWorld();
         if (isInShadowBounds(ag.mesh.position.x, ag.mesh.position.z)) {
           shadowCasterMoved = true;
@@ -6494,7 +6550,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const ag = arrList[i]!;
         if (ag.delay > 0) {
           ag.delay -= dt;
-          ag.mesh.position.y = ag.baseY + 0.08;
+          ag.mesh.position.y = ag.baseY;
           ag.mesh.updateMatrixWorld();
           arrList[arrWrite++] = ag;
           continue;
@@ -6607,9 +6663,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           ag.mesh.position.x = nextWX;
           ag.mesh.position.z = nextWZ;
         }
-        ag.mesh.position.y = ag.baseY + 0.18 + Math.abs(Math.sin(t * 16 + ag.speed)) * 0.14;
-        if (ag.leftArm) ag.leftArm.rotation.x = Math.sin(t * 16) * 0.85;
-        if (ag.rightArm) ag.rightArm.rotation.x = -Math.sin(t * 16) * 0.85;
+        const arrSwing = Math.sin(t * 13 + ag.speed);
+        ag.mesh.position.y = ag.baseY + Math.abs(arrSwing) * 0.045;
+        if (ag.leftLeg) ag.leftLeg.rotation.x = arrSwing * 0.62;
+        if (ag.rightLeg) ag.rightLeg.rotation.x = -arrSwing * 0.62;
+        if (ag.leftKnee) ag.leftKnee.rotation.x = Math.max(0, -arrSwing) * 0.48;
+        if (ag.rightKnee) ag.rightKnee.rotation.x = Math.max(0, arrSwing) * 0.48;
+        if (ag.leftArm) ag.leftArm.rotation.x = -arrSwing * 0.65;
+        if (ag.rightArm) ag.rightArm.rotation.x = arrSwing * 0.65;
         ag.mesh.updateMatrixWorld();
         if (isInShadowBounds(ag.mesh.position.x, ag.mesh.position.z)) {
           shadowCasterMoved = true;

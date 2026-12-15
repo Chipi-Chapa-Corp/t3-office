@@ -72,6 +72,7 @@ import {
   type VakhterStatus,
 } from "@t3-office/protocol";
 import { AgentPanel } from "./components/AgentPanel.tsx";
+import { ProviderLogo } from "./components/ProviderLogos.tsx";
 import { WorldBubblesOverlay } from "./components/WorldBubblesOverlay.tsx";
 import { AgentStandBoard, collectAgentMediaItems } from "./components/AgentStandBoard.tsx";
 import { ComposerBar } from "./components/ComposerBar.tsx";
@@ -3503,70 +3504,76 @@ export function App() {
         {expandedChatOpen && isInAgentZone && activeZone && (
           <div
             className="fullscreen-chat-backdrop"
-            onClick={() => setExpandedChatOpen(false)}
             onWheel={(e) => e.stopPropagation()}
           >
-            <div
-              className="fullscreen-chat-shell"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                className="fullscreen-chat-close"
-                onClick={() => setExpandedChatOpen(false)}
-                title="Back to forest"
-              >
-                <Minimize2 size={16} />
-                <span>Forest</span>
-              </button>
-              <AgentPanel
-                activeZone={activeZone}
-                occupantCount={activeZoneOccupants}
-                messages={activeMessages}
-                activity={activeActivity}
-                threadStatus={activeThreadStatus}
-                loadingMessages={activeThreadKey !== null && loadingThreadKey === activeThreadKey}
-                isRoomOwner={!isInVakhterZone && isActiveRoomOwner}
-                roomUnlocked={isInVakhterZone || activeRoomUnlocked}
-                roomOffline={!isInVakhterZone && activeRoomOffline}
-                roomOwnerName={activeRoom?.ownerName ?? ""}
-                userColorByName={userColorByName}
-                onReadAloud={handleReadAloud}
-                onSettleRoom={handleSettleRoom}
-                onToggleRoomLock={handleToggleRoomLock}
-              >
-                {activeZone.writable && !activeZone.targetThreadId?.startsWith("thread:subagent:") ? (
-                  <ComposerBar
-                    draft={displayedAgentDraft}
-                    attachments={activeComposerDisabled ? EMPTY_ATTACHMENTS : activeDraftAttachments}
-                    tentativeVoice={displayedAgentTentativeVoice}
-                    recording={displayedAgentRecording}
-                    disabled={activeComposerDisabled}
-                    lockedReason={activeComposerLockedReason}
-                    liveAuthor={activeComposerLiveAuthor}
-                    headerSlot={
-                      !isInVakhterZone &&
-                      activeZoneHost &&
-                      (activeZoneHost.providers.length > 0 || activeThreadModelSelection !== null) ? (
-                        <ModelSelectorBar
-                          providers={activeZoneHost.providers}
-                          selection={activeThreadModelSelection}
-                          runtimeMode={activeThreadRuntimeMode}
-                          interactionMode={activeThreadInteractionMode}
-                          canEditModes={false}
-                          disabled={activeComposerDisabled}
-                          onChangeSelection={handleConfigureActiveThread}
-                        />
-                      ) : undefined
-                    }
-                    onChangeDraft={handleChangeDraft}
-                    onChangeAttachments={handleChangeDraftAttachments}
-                    onTypingPulse={handleTypingPulse}
-                    onToggleVoice={handleToggleVoice}
-                    onSend={handleSendMessage}
-                  />
-                ) : null}
-              </AgentPanel>
+            <div className="fullscreen-chat-shell">
+              <header className="fullscreen-chat-header">
+                <div className="fullscreen-chat-header-inner">
+                  <div className="fullscreen-chat-title-group">
+                    <ProviderLogo provider={activeZone.provider ?? activeZone.subtitle} size={20} />
+                    <span className="fullscreen-chat-title">{activeZone.label}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="fullscreen-chat-close"
+                    onClick={() => setExpandedChatOpen(false)}
+                    title="Back to forest"
+                  >
+                    <Minimize2 size={16} />
+                    <span>Forest</span>
+                  </button>
+                </div>
+              </header>
+              <div className="fullscreen-chat-body">
+                <AgentPanel
+                  activeZone={activeZone}
+                  occupantCount={activeZoneOccupants}
+                  messages={activeMessages}
+                  activity={activeActivity}
+                  threadStatus={activeThreadStatus}
+                  loadingMessages={activeThreadKey !== null && loadingThreadKey === activeThreadKey}
+                  isRoomOwner={!isInVakhterZone && isActiveRoomOwner}
+                  roomUnlocked={isInVakhterZone || activeRoomUnlocked}
+                  roomOffline={!isInVakhterZone && activeRoomOffline}
+                  roomOwnerName={activeRoom?.ownerName ?? ""}
+                  userColorByName={userColorByName}
+                  onReadAloud={handleReadAloud}
+                  onSettleRoom={handleSettleRoom}
+                  onToggleRoomLock={handleToggleRoomLock}
+                >
+                  {activeZone.writable && !activeZone.targetThreadId?.startsWith("thread:subagent:") ? (
+                    <ComposerBar
+                      draft={displayedAgentDraft}
+                      attachments={activeComposerDisabled ? EMPTY_ATTACHMENTS : activeDraftAttachments}
+                      tentativeVoice={displayedAgentTentativeVoice}
+                      recording={displayedAgentRecording}
+                      disabled={activeComposerDisabled}
+                      lockedReason={activeComposerLockedReason}
+                      liveAuthor={activeComposerLiveAuthor}
+                      headerSlot={
+                        !isInVakhterZone &&
+                        activeZoneHost &&
+                        (activeZoneHost.providers.length > 0 || activeThreadModelSelection !== null) ? (
+                          <ModelSelectorBar
+                            providers={activeZoneHost.providers}
+                            selection={activeThreadModelSelection}
+                            runtimeMode={activeThreadRuntimeMode}
+                            interactionMode={activeThreadInteractionMode}
+                            canEditModes={false}
+                            disabled={activeComposerDisabled}
+                            onChangeSelection={handleConfigureActiveThread}
+                          />
+                        ) : undefined
+                      }
+                      onChangeDraft={handleChangeDraft}
+                      onChangeAttachments={handleChangeDraftAttachments}
+                      onTypingPulse={handleTypingPulse}
+                      onToggleVoice={handleToggleVoice}
+                      onSend={handleSendMessage}
+                    />
+                  ) : null}
+                </AgentPanel>
+              </div>
             </div>
           </div>
         )}
