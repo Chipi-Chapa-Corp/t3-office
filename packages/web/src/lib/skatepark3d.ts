@@ -1,11 +1,17 @@
 import * as THREE from "three";
 import { getSkateparkBounds, type OfficeLayout, type Rect } from "@t3-office/protocol";
 import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
-import { cloneModel } from "./modelLoader.ts";
+import { cloneModel, getModelPrototypeParts, getPbrTextureSet } from "./modelLoader.ts";
 
 const GROUND_Y = -0.36;
 const SLAB_TOP_OFFSET = 0.08;
 const MAX_STEP_UP_HEIGHT = 0.44;
+const RAMP_MODELS = {
+  quarter: ["skatepark/quarter_pipe", 4, 2, 3],
+  kicker: ["skatepark/launch_kicker", 3, 1.35, 3.2],
+  spine: ["skatepark/spine_ramp", 4, 1.8, 4.4],
+  funbox: ["skatepark/funbox", 5, 1.12, 6],
+} as const;
 
 export interface SkateparkSurfaceSample {
   readonly insidePlaza: boolean;
@@ -175,8 +181,17 @@ function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
   ];
 }
 
-function evalCurvedRampHeight(t: number, height: number, power: number): { h: number; dhdt: number } {
+function evalCurvedRampHeight(t: number, height: number, kind: "spine" | "quarter" | "kicker"): { h: number; dhdt: number } {
   const clamped = Math.max(0, Math.min(1, t));
+  const loaded = getModelPrototypeParts(RAMP_MODELS[kind][0]) !== null;
+  if (loaded && kind !== "kicker") {
+    const run = kind === "quarter" ? 2.2 / RAMP_MODELS.quarter[3] : 1;
+    const u = clamped / run;
+    if (u >= 1) return { h: height, dhdt: 0 };
+    const remaining = Math.sqrt(1 - u * u);
+    return { h: height * (1 - remaining), dhdt: height * u / (remaining * run) };
+  }
+  const power = loaded ? 2 : kind === "quarter" ? 2.1 : kind === "spine" ? 1.85 : 1.55;
   const h = height * Math.pow(clamped, power);
   const dhdt = clamped > 0.001 ? height * power * Math.pow(clamped, power - 1) : 0;
   return { h, dhdt };
@@ -234,8 +249,9 @@ export function sampleSkateparkSurface(
     }
 
     if (s.kind === "funbox") {
-      const flatHalfW = s.halfW * 0.44;
-      const flatHalfD = s.halfD * 0.46;
+      const loaded = getModelPrototypeParts(RAMP_MODELS.funbox[0]) !== null;
+      const flatHalfW = s.halfW * (loaded ? 1 / 3 : 0.44);
+      const flatHalfD = s.halfD * (loaded ? 1 : 0.46);
       const rx =
         Math.abs(dx) <= flatHalfW
           ? 1
@@ -266,7 +282,7 @@ export function sampleSkateparkSurface(
 
     if (s.kind === "spine") {
       const u = 1 - Math.abs(dx) / s.halfW;
-      const { h, dhdt } = evalCurvedRampHeight(u, s.height, 1.85);
+      const { h, dhdt } = evalCurvedRampHeight(u, s.height, s.kind);
       if (h > bestY) {
         bestY = h;
         const sideSign = dx >= 0 ? -1 : 1;
@@ -279,7 +295,6 @@ export function sampleSkateparkSurface(
       continue;
     }
 
-    const power = s.kind === "quarter" ? 2.1 : 1.55;
     const span = s.dirX !== 0 ? s.halfW * 2 : s.halfD * 2;
     const u =
       s.dirX === -1
@@ -289,7 +304,7 @@ export function sampleSkateparkSurface(
           : s.dirZ === -1
             ? (s.halfD - dz) / span
             : (dz + s.halfD) / span;
-    const { h, dhdt } = evalCurvedRampHeight(u, s.height, power);
+    const { h, dhdt } = evalCurvedRampHeight(u, s.height, s.kind);
     if (h > bestY) {
       bestY = h;
       const dhds = dhdt / span;
@@ -297,7 +312,7 @@ export function sampleSkateparkSurface(
       bestSlopeZ = s.dirZ * dhds;
       bestLaunch = s.launchFactor;
       isRail = false;
-      isLip = u >= 0.78;
+      isLip = u >= (s.kind === "quarter" && getModelPrototypeParts(RAMP_MODELS.quarter[0]) ? 0.7 : 0.78);
     }
   }
 
@@ -448,6 +463,11 @@ function createFunboxGeometry(width: number, depth: number, height: number): THR
   ]);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  const uv = new THREE.BufferAttribute(new Float32Array(positions.length / 3 * 2), 2);
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, positions[i * 3]! / width + 0.5, positions[i * 3 + 2]! / depth + 0.5);
+  }
+  geo.setAttribute("uv", uv);
   geo.computeVertexNormals();
   return geo;
 }
@@ -460,26 +480,73 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
   const hallMinX = layoutToWorldX(layout.hallwayRect.x);
   const hallCZ = layoutToWorldZ(layout.hallwayRect.y + layout.hallwayRect.h / 2);
 
-  const stonePlazaMat = new THREE.MeshStandardMaterial({
-    color: 0x6f6c61,
-    roughness: 0.9,
-    metalness: 0.04,
-  });
-  const birchDeckMat = new THREE.MeshStandardMaterial({
-    color: 0xb68a5c,
-    roughness: 0.66,
-    metalness: 0.05,
-  });
-  const oakTimberMat = new THREE.MeshStandardMaterial({
-    color: 0x6e4a2e,
-    roughness: 0.78,
-    metalness: 0.06,
-  });
-  const mossTrimMat = new THREE.MeshStandardMaterial({
-    color: 0x4d7743,
-    roughness: 0.92,
-    metalness: 0.02,
-  });
+  const stonePbr = getPbrTextureSet("stone_paver", 4, false);
+  const oakPbr = getPbrTextureSet("oak_herringbone", 4, true);
+  const grassPbr = getPbrTextureSet("park_grass", 4, false);
+
+  const makeWorldTiledMat = (
+    pbr: ReturnType<typeof getPbrTextureSet>,
+    color: number,
+    roughness: number,
+    tileMeters: number,
+    normalStrength: number,
+  ): THREE.MeshStandardMaterial => {
+    const mat = new THREE.MeshStandardMaterial({
+      color,
+      map: pbr.map,
+      normalMap: pbr.normalMap,
+      normalScale: new THREE.Vector2(normalStrength, normalStrength),
+      roughnessMap: pbr.roughnessMap ?? null,
+      roughness,
+      metalness: 0.03,
+    });
+    mat.customProgramCacheKey = () => `skatepark-world-${tileMeters}`;
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nvarying vec3 vSkateWorldPos;",
+        )
+        .replace(
+          "#include <worldpos_vertex>",
+          "#include <worldpos_vertex>\nvSkateWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;",
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          `#include <common>\nvarying vec3 vSkateWorldPos;\nconst float SKATE_TILE_INV = ${(1 / tileMeters).toFixed(5)};`,
+        )
+        .replace(
+          "#include <map_fragment>",
+          `#ifdef USE_MAP
+            vec2 wUv = vSkateWorldPos.xz * SKATE_TILE_INV;
+            diffuseColor *= texture2D(map, wUv);
+          #endif`,
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `#ifdef USE_NORMALMAP_TANGENTSPACE
+            vec2 wNormUv = vSkateWorldPos.xz * SKATE_TILE_INV;
+            vec3 mapN = texture2D(normalMap, wNormUv).xyz * 2.0 - 1.0;
+            mapN.xy *= normalScale;
+            normal = normalize(tbn * mapN);
+          #endif`,
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `float roughnessFactor = roughness;
+          #ifdef USE_ROUGHNESSMAP
+            roughnessFactor *= texture2D(roughnessMap, vSkateWorldPos.xz * SKATE_TILE_INV).g;
+          #endif`,
+        );
+    };
+    return mat;
+  };
+
+  const stonePlazaMat = makeWorldTiledMat(stonePbr, 0xe8dfd0, 0.86, 4.4, 0.42);
+  const birchDeckMat = makeWorldTiledMat(oakPbr, 0xd4b189, 0.72, 3.6, 0.36);
+  const oakTimberMat = makeWorldTiledMat(oakPbr, 0x8a613f, 0.8, 2.8, 0.38);
+  const mossTrimMat = makeWorldTiledMat(grassPbr, 0x9ab984, 0.92, 3.2, 0.35);
   const brassCopingMat = new THREE.MeshStandardMaterial({
     color: 0xd1a354,
     roughness: 0.28,
@@ -507,31 +574,20 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
 
   const innerOakInlay = new THREE.Mesh(
     new THREE.BoxGeometry(park.width - 1.2, 0.02, park.depth - 1.2),
-    new THREE.MeshStandardMaterial({ color: 0x7c7566, roughness: 0.86, metalness: 0.03 }),
+    makeWorldTiledMat(oakPbr, 0xb59572, 0.78, 4.2, 0.32),
   );
   innerOakInlay.position.set(park.cx, GROUND_Y + SLAB_TOP_OFFSET - 0.005, park.cz);
   innerOakInlay.receiveShadow = true;
   group.add(innerOakInlay);
 
-  const runwayLen = Math.max(2.0, hallMinX - park.maxX);
-  const runway = new THREE.Mesh(
-    new THREE.BoxGeometry(runwayLen + 0.8, 0.09, 4.2),
+  const apronLen = Math.min(2.6, Math.max(1.2, hallMinX - park.maxX));
+  const archApron = new THREE.Mesh(
+    new THREE.BoxGeometry(apronLen, 0.08, 3.6),
     stonePlazaMat,
   );
-  runway.position.set(park.maxX + runwayLen / 2, GROUND_Y + 0.035, hallCZ);
-  runway.receiveShadow = true;
-  group.add(runway);
-
-  for (const side of [-1, 1]) {
-    const borderTimber = new THREE.Mesh(
-      new THREE.BoxGeometry(runwayLen, 0.14, 0.24),
-      oakTimberMat,
-    );
-    borderTimber.position.set(park.maxX + runwayLen / 2, GROUND_Y + 0.07, hallCZ + side * 2.15);
-    borderTimber.castShadow = true;
-    borderTimber.receiveShadow = true;
-    group.add(borderTimber);
-  }
+  archApron.position.set(park.maxX + apronLen * 0.5 - 0.2, GROUND_Y + 0.03, hallCZ);
+  archApron.receiveShadow = true;
+  group.add(archApron);
 
   for (const sz of [park.minZ - 0.55, park.maxZ + 0.55]) {
     const curb = new THREE.Mesh(
@@ -582,6 +638,17 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
 
   const specs = buildRampSpecs(layout);
   for (const s of specs) {
+    if (s.kind !== "rail") {
+      const [key, width, height, run] = RAMP_MODELS[s.kind];
+      const ramp = cloneModel(key);
+      if (ramp) {
+        ramp.rotation.y = (s.dirX === -1 ? -1 : 1) * Math.PI / 2;
+        ramp.scale.set(2 * s.halfD / width, s.height / height, 2 * s.halfW / run);
+        ramp.position.set(s.cx, GROUND_Y + SLAB_TOP_OFFSET, s.cz);
+        group.add(ramp);
+        continue;
+      }
+    }
     if (s.kind === "kicker" || s.kind === "quarter") {
       const power = s.kind === "quarter" ? 2.1 : 1.55;
       const dirX: -1 | 1 = s.dirX === 1 ? 1 : -1;
@@ -735,7 +802,7 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
     { kind: "tree_oak", x: park.minX - 4.4, z: park.minZ - 3.6, rot: 0.6, scale: 1.0 },
     { kind: "tree_pine", x: park.minX - 4.6, z: park.maxZ + 3.6, rot: 1.8, scale: 1.0 },
     { kind: "tree_pine", x: park.cx - 3.0, z: park.minZ - 4.5, rot: 2.5, scale: 0.95 },
-    { kind: "tree_oak", x: park.cx + 4.0, z: park.maxZ + 4.4, rot: 0.9, scale: 0.95 },
+    { kind: "boulder", x: park.cx - 1.0, z: park.maxZ + 3.2, rot: 0.9, scale: 0.75 },
   ];
 
   for (const p of surroundProps) {

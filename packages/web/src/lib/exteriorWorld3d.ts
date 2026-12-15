@@ -5,6 +5,7 @@ import {
   buildInstancedGLB,
   cloneModel,
   disposeObjectSafe,
+  getModelPrototypeParts,
   getPbrTextureSet,
   tintNamedMaterial,
 } from "./modelLoader.ts";
@@ -29,10 +30,12 @@ export interface BuiltExteriorWorld {
   sampleGroundY(worldX: number, worldZ: number): number;
   updateCars(dt: number, listenerX: number, listenerZ: number): number;
   hasCarWithin(x: number, z: number, radius: number): boolean;
-  setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
+  setWeather(night: number, rain: number, cloudCover: number, timeSec: number, booth: BoothPosition): void;
   setNightFactor(night: number): void;
   dispose(): void;
 }
+
+type BoothPosition = { readonly worldX: number; readonly worldZ: number };
 
 let cachedLampPoolTexture: THREE.CanvasTexture | null = null;
 let cachedLampHaloTexture: THREE.CanvasTexture | null = null;
@@ -60,7 +63,7 @@ interface ExteriorSharedMaterials {
   readonly meadowCenterUniform: { value: THREE.Vector2 };
   readonly sidewalkMat: THREE.MeshStandardMaterial;
   readonly asphaltMat: THREE.MeshStandardMaterial;
-  readonly roadBounds: { value: THREE.Vector3 };
+  readonly rain: { value: number };
   readonly pathMat: THREE.MeshStandardMaterial;
   readonly curbMat: THREE.MeshStandardMaterial;
   readonly aoStripMat: THREE.MeshStandardMaterial;
@@ -95,6 +98,17 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
   });
   const meadowCenterUniform = { value: new THREE.Vector2(0, 0) };
   lawnMat.customProgramCacheKey = () => "sculpted_meadow_v2";
+  const noise = `
+    float meadowHash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+    float meadowNoise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(mix(meadowHash(i), meadowHash(i + vec2(1, 0)), u.x),
+                 mix(meadowHash(i + vec2(0, 1)), meadowHash(i + vec2(1)), u.x), u.y);
+    }`;
   lawnMat.onBeforeCompile = (shader) => {
     shader.uniforms.uMeadowCenter = meadowCenterUniform;
     shader.vertexShader = shader.vertexShader
@@ -114,19 +128,7 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
         `#include <common>
         uniform vec2 uMeadowCenter;
         varying vec3 vMeadowWorldPos;
-        float meadowHash(vec2 p) {
-          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-        }
-        float meadowNoise(vec2 p) {
-          vec2 i = floor(p);
-          vec2 f = fract(p);
-          vec2 u = f * f * (3.0 - 2.0 * f);
-          float a = meadowHash(i);
-          float b = meadowHash(i + vec2(1.0, 0.0));
-          float c = meadowHash(i + vec2(0.0, 1.0));
-          float d = meadowHash(i + vec2(1.0, 1.0));
-          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-        }
+        ${noise}
         float meadowFbm(vec2 p) {
           float v = 0.0;
           float amp = 0.5;
@@ -145,7 +147,7 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
         float nMed = meadowFbm(vMeadowWorldPos.xz * 0.13 + vec2(19.4, -11.2));
         float nEarth = meadowNoise(vMeadowWorldPos.xz * 0.08 + vec2(-14.2, 23.1));
         vec3 mossyShade = vec3(0.68, 0.78, 0.84);
-        vec3 sunlitOlive = vec3(1.24, 1.1, 0.87);
+        vec3 sunlitOlive = vec3(0.88, 0.96, 0.72);
         vec3 warmEarth = vec3(0.98, 0.93, 0.80);
         vec3 meadowTint = mix(mossyShade, sunlitOlive, smoothstep(0.26, 0.76, nLarge * 0.65 + nMed * 0.35));
         meadowTint = mix(meadowTint, warmEarth, smoothstep(0.62, 0.92, nEarth) * 0.24);
@@ -163,7 +165,7 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
       );
   };
 
-  const roadBounds = { value: new THREE.Vector3() };
+  const rain = { value: 0 };
   const asphaltMat = new THREE.MeshStandardMaterial({
     map: asphaltPbr.map,
     normalMap: asphaltPbr.normalMap,
@@ -171,24 +173,31 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
     normalScale: new THREE.Vector2(0.82, 0.82),
     roughness: 1,
   });
-  asphaltMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uRoadBounds = roadBounds;
+  const wetPaving: THREE.MeshStandardMaterial["onBeforeCompile"] = (shader) => {
+    shader.uniforms.uRain = rain;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vRoad;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvRoad = position.xz;");
+      .replace("#include <project_vertex>", `#include <project_vertex>
+        vec4 pavement = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          pavement = instanceMatrix * pavement;
+        #endif
+        vRoad = (modelMatrix * pavement).xz;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vRoad;\nuniform vec3 uRoadBounds;")
+      .replace("#include <common>", `#include <common>\nvarying vec2 vRoad;\nuniform float uRain;\n${noise}`)
       .replace(
         "#include <roughnessmap_fragment>",
         `#include <roughnessmap_fragment>
-        vec2 q = abs(vRoad) - uRoadBounds.xy;
-        float offset = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRoadBounds.z;
-        float track = abs(abs(abs(offset) - 1.35) - 0.51);
-        float wear = (1.0 - smoothstep(0.04, 0.32, track)) * (1.0 - roughnessFactor * 0.65);
-        roughnessFactor *= 1.0 - wear * 0.34;
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(1.23, 1.14, 1.06), wear);`,
+        float basin = meadowNoise(vRoad * 0.48) * 0.78 + meadowNoise(vRoad * 1.76) * 0.22;
+        float puddle = smoothstep(0.70, 0.77, basin + 0.16 * uRain);
+        roughnessFactor = mix(roughnessFactor, 0.06, puddle);
+        diffuseColor.rgb *= mix(1.0, 0.76, puddle);`,
+      )
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        normal = normalize(mix(normal, nonPerturbedNormal, puddle * 0.96));`
       );
   };
+  asphaltMat.onBeforeCompile = wetPaving;
 
   const fieldstone = (color: number, roughness: number) => new THREE.MeshStandardMaterial({
     map: stonePbr.map,
@@ -197,8 +206,11 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
     color,
     roughness,
   });
+  const sidewalkMat = fieldstone(0xeee7d6, 0.88);
+  sidewalkMat.onBeforeCompile = wetPaving;
   const pathMat = fieldstone(0xffefd7, 0.86);
-  pathMat.onBeforeCompile = (shader) => {
+  pathMat.onBeforeCompile = (shader, renderer) => {
+    wetPaving(shader, renderer);
     shader.vertexShader = shader.vertexShader.replace(
       "#include <uv_vertex>",
       `#include <uv_vertex>
@@ -213,9 +225,9 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
   cachedExteriorMaterials = {
     lawnMat,
     meadowCenterUniform,
-    sidewalkMat: fieldstone(0xeee7d6, 0.88),
+    sidewalkMat,
     asphaltMat,
-    roadBounds,
+    rain,
     pathMat,
     curbMat: fieldstone(0xc7c898, 0.9),
     aoStripMat: new THREE.MeshStandardMaterial({
@@ -257,6 +269,7 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
     }),
     lampPoolMat: new THREE.MeshBasicMaterial({
       map: getLampPoolTexture(),
+      color: 0xffce84,
       transparent: true,
       opacity: 0.0,
       blending: THREE.AdditiveBlending,
@@ -264,8 +277,8 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
     }),
     lampHaloMat: new THREE.PointsMaterial({
       map: getLampHaloTexture(),
-      color: 0xffdea8,
-      size: 1.05,
+      color: 0xffb44c,
+      size: 1.48,
       sizeAttenuation: true,
       transparent: true,
       opacity: 0.0,
@@ -282,7 +295,7 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
     }),
     headlightMat: new THREE.MeshBasicMaterial({
       map: getLampPoolTexture(),
-      color: 0xfff3cc,
+      color: 0xffd69a,
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -297,8 +310,10 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
       depthWrite: false,
     }),
     fireflyMat: new THREE.PointsMaterial({
-      color: 0xfef08a,
-      size: 0.24,
+      map: getLampHaloTexture(),
+      color: 0xffd067,
+      size: 0.56,
+      vertexColors: true,
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
@@ -330,6 +345,12 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
       depthWrite: false,
     }),
   };
+  cachedExteriorMaterials.grassTuftMat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <normal_fragment_maps>",
+      "#include <normal_fragment_maps>\nnormal *= faceDirection;",
+    );
+  };
   return cachedExteriorMaterials;
 }
 
@@ -343,7 +364,7 @@ function seededRand(seed: number): number {
   return s - Math.floor(s);
 }
 
-function getLampPoolTexture(): THREE.CanvasTexture {
+export function getLampPoolTexture(): THREE.CanvasTexture {
   if (cachedLampPoolTexture) return cachedLampPoolTexture;
   const size = 128;
   const canvas = document.createElement("canvas");
@@ -808,7 +829,7 @@ function getGrassTuftGeometry(): THREE.BufferGeometry {
         const across = side * spread;
         const fold = Math.abs(across) * (0.24 + t * 0.25);
         positions.push(cos * reach - sin * across, height + fold, sin * reach + cos * across);
-        const light = (0.42 + t * 0.8) * (side === 0 ? 1.24 : 0.88);
+        const light = 0.72 + t * 0.28 + (side === 0 ? 0.05 : 0);
         colors.push(light, light, light * 0.78);
         uvs.push(leaf * 0.16 + side * 0.03, t * 0.24);
         if (row > 0 && side > -1) {
@@ -825,6 +846,14 @@ function getGrassTuftGeometry(): THREE.BufferGeometry {
   geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  const normals = geo.getAttribute("normal");
+  const blade = new THREE.Vector3();
+  for (let i = 0; i < normals.count; i++) {
+    blade.fromBufferAttribute(normals, i);
+    blade.y += 3;
+    blade.normalize();
+    normals.setXYZ(i, blade.x, blade.y, blade.z);
+  }
   cachedGrassGeo = geo;
   return geo;
 }
@@ -1208,20 +1237,15 @@ export function buildExteriorWorld(
   const centerCornerR = roadInnerCornerR + roadW * 0.5;
 
   const sampleTerrainOffset = (worldX: number, worldZ: number): number => {
-    if (
-      skateparkRect &&
-      worldX >= skateparkRect.minX - 4.0 &&
-      worldX <= skateparkRect.maxX + 6.0 &&
-      worldZ >= skateparkRect.minZ - 4.0 &&
-      worldZ <= skateparkRect.maxZ + 4.0
-    ) {
-      return 0;
-    }
     const dxOut = Math.max(0, Math.abs(worldX - cx) - (roadOuterHalfW + 5.0));
     const dzOut = Math.max(0, Math.abs(worldZ - cz) - (roadOuterHalfD + 5.0));
     const distOut = Math.hypot(dxOut, dzOut);
     if (distOut <= 0.001) return 0;
-    const hillMask = smoothstep(0, 38, distOut);
+    const parkDistance = skateparkRect ? Math.max(
+      skateparkRect.minX - worldX, worldX - skateparkRect.maxX,
+      skateparkRect.minZ - worldZ, worldZ - skateparkRect.maxZ,
+    ) : Infinity;
+    const hillMask = smoothstep(0, 19, distOut) * smoothstep(5, 15, parkDistance);
     const wave1 = Math.sin(worldX * 0.032 + 0.7) * Math.cos(worldZ * 0.029 - 0.4);
     const wave2 = Math.sin((worldX + worldZ) * 0.055) * 0.45;
     const wave3 = Math.cos(worldX * 0.018 - worldZ * 0.021) * 0.65;
@@ -1229,12 +1253,12 @@ export function buildExteriorWorld(
       0,
       (wave1 * 0.5 + 0.5) * 1.45 + (wave2 * 0.5 + 0.5) * 0.65 + (wave3 * 0.5 + 0.5) * 0.5,
     );
-    return Math.min(2.6, rawH) * hillMask;
+    const ridge = Math.sin(worldX * 0.24 + worldZ * 0.13) + Math.cos(worldZ * 0.31);
+    return (2.1 + rawH * 1.65 + ridge * 0.62) * hillMask;
   };
 
   const extMats = getExteriorSharedMaterials(anisotropy);
   extMats.meadowCenterUniform.value.set(cx, cz);
-  extMats.roadBounds.value.set(centerHalfW - centerCornerR, centerHalfD - centerCornerR, centerCornerR);
   const {
     lawnMat,
     sidewalkMat,
@@ -1258,7 +1282,7 @@ export function buildExteriorWorld(
   } = extMats;
 
   const terrainSize = Math.max(460, Math.max(totalW, totalD) + 380);
-  const lawnGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, 40, 40);
+  const lawnGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, 180, 180);
   lawnGeo.rotateX(-Math.PI / 2);
   const lawnPos = lawnGeo.attributes.position;
   const lawnUv = lawnGeo.attributes.uv;
@@ -1581,7 +1605,7 @@ export function buildExteriorWorld(
     x: pondX,
     y: groundY + 0.65,
     z: pondZ,
-    color: 0xffdfa8,
+    color: 0x45e6c6,
     distance: 10,
     decay: 1.45,
     intensity: 0,
@@ -1665,6 +1689,7 @@ export function buildExteriorWorld(
   const pineShadowTransforms: InstanceTransform[] = [];
   const pineNoShadowTransforms: InstanceTransform[] = [];
   const bushTransforms: InstanceTransform[] = [];
+  const boulderTransforms: InstanceTransform[] = [];
   const benchTransforms: InstanceTransform[] = [];
   const lampTransforms: InstanceTransform[] = [];
 
@@ -1705,10 +1730,8 @@ export function buildExteriorWorld(
     registerFootprint(pt.x, pt.z, 1.65, 1.15);
   }
 
-  const PROP_RADIUS: Record<
-    "exterior/tree_oak" | "exterior/tree_pine" | "exterior/bush" | "exterior/bench" | "exterior/lamp_post",
-    number
-  > = {
+  const PROP_RADIUS = {
+    "skatepark/moss_boulder": 0.9,
     "exterior/tree_oak": 2.85,
     "exterior/tree_pine": 2.45,
     "exterior/bush": 0.95,
@@ -1716,35 +1739,25 @@ export function buildExteriorWorld(
     "exterior/lamp_post": 0.72,
   };
 
-  const PROP_GRASS_CLEAR_RADIUS: Record<
-    "exterior/tree_oak" | "exterior/tree_pine" | "exterior/bush" | "exterior/bench" | "exterior/lamp_post",
-    number
-  > = {
-    "exterior/tree_oak": 1.85,
-    "exterior/tree_pine": 1.45,
+  type PropKey = keyof typeof PROP_RADIUS;
+  const PROP_GRASS_CLEAR_RADIUS: Record<PropKey, number> = {
+    "skatepark/moss_boulder": 0.48,
+    "exterior/tree_oak": 0.72,
+    "exterior/tree_pine": 0.64,
     "exterior/bush": 0.52,
     "exterior/bench": 0.84,
     "exterior/lamp_post": 0.34,
   };
 
+  const overlapsSkatepark = (x: number, z: number, pad: number): boolean => {
+    if (!skateparkRect) return false;
+    const { minX, maxX, minZ, maxZ } = skateparkRect;
+    return (x >= minX - pad && x <= maxX + pad && z >= minZ - pad && z <= maxZ + pad) ||
+      (x >= maxX && x <= maxX + 2.4 + pad && Math.abs(z - (minZ + maxZ) / 2) <= 1.8 + pad);
+  };
+
   const isPropPlacementClear = (x: number, z: number, radius: number, allowOnWalkwayEdge = false): boolean => {
-    if (
-      skateparkRect &&
-      x >= skateparkRect.minX - radius - 2.0 &&
-      x <= skateparkRect.maxX + radius + 2.0 &&
-      z >= skateparkRect.minZ - radius - 2.0 &&
-      z <= skateparkRect.maxZ + radius + 2.0
-    ) {
-      return false;
-    }
-    if (
-      skateparkRect &&
-      x >= skateparkRect.maxX - 1.0 &&
-      x <= cx - walkInnerHalfW &&
-      Math.abs(z - (skateparkRect.minZ + skateparkRect.maxZ) * 0.5) < 2.6 + radius
-    ) {
-      return false;
-    }
+    if (overlapsSkatepark(x, z, radius + 2)) return false;
     const dx = Math.abs(x - cx);
     const dz = Math.abs(z - cz);
     const walkPad = allowOnWalkwayEdge ? 0.15 : radius * 0.65;
@@ -1776,7 +1789,7 @@ export function buildExteriorWorld(
   };
 
   const placeProp = (
-    key: "exterior/tree_oak" | "exterior/tree_pine" | "exterior/bush" | "exterior/bench" | "exterior/lamp_post",
+    key: PropKey,
     x: number,
     z: number,
     scale: number,
@@ -1795,6 +1808,8 @@ export function buildExteriorWorld(
       (castShadow ? oakShadowTransforms : oakNoShadowTransforms).push(tr);
     } else if (key === "exterior/tree_pine") {
       (castShadow ? pineShadowTransforms : pineNoShadowTransforms).push(tr);
+    } else if (key === "skatepark/moss_boulder") {
+      boulderTransforms.push(tr);
     } else if (key === "exterior/bush") {
       bushTransforms.push(tr);
     } else if (key === "exterior/bench") {
@@ -1814,7 +1829,9 @@ export function buildExteriorWorld(
       const z = cz + side * innerRingHalfD;
       const isPine = treeIdx % 3 === 1;
       const scale = 0.86 + ((treeIdx * 17) % 10) * 0.032;
-      placeProp(isPine ? "exterior/tree_pine" : "exterior/tree_oak", x, z, scale, treeIdx * 1.1, true);
+      const front = side > 0;
+      const lowProp = treeIdx % 4 === 1 ? "skatepark/moss_boulder" : "exterior/bush";
+      placeProp(front ? lowProp : isPine ? "exterior/tree_pine" : "exterior/tree_oak", x, z, scale, treeIdx * 1.1, true);
       const slot = treeIdx % 3;
       if (slot === 0) {
         placeProp(
@@ -1848,7 +1865,8 @@ export function buildExteriorWorld(
       const x = cx + side * innerRingHalfW;
       const isPine = treeIdx % 2 === 0;
       const scale = 0.86 + ((treeIdx * 13) % 10) * 0.032;
-      placeProp(isPine ? "exterior/tree_pine" : "exterior/tree_oak", x, z, scale, treeIdx * 1.3, true);
+      const nearFront = z > cz + totalD / 2 - 5;
+      placeProp(nearFront ? "exterior/bush" : isPine ? "exterior/tree_pine" : "exterior/tree_oak", x, z, scale, treeIdx * 1.3, true);
       if (treeIdx % 2 === 0) {
         placeProp("exterior/bush", x, z + 3.0, 0.88, treeIdx * 0.7, false);
       } else {
@@ -1866,36 +1884,52 @@ export function buildExteriorWorld(
     }
   }
 
-  const outerHalfW = roadOuterHalfW + 4.4;
-  const outerHalfD = roadOuterHalfD + 4.4;
-  for (let i = 0; i < 28; i += 1) {
-    const a = (i / 28) * Math.PI * 2;
-    const tx = cx + Math.cos(a) * (outerHalfW + 3.4 + (i % 4) * 3.8);
-    const tz = cz + Math.sin(a) * (outerHalfD + 3.4 + ((i + 1) % 4) * 3.8);
-    const isPine = i % 2 === 0;
-    placeProp(
-      isPine ? "exterior/tree_pine" : "exterior/tree_oak",
-      tx,
-      tz,
-      0.95 + (i % 4) * 0.14,
-      i * 0.9,
-      false,
-    );
+  const point = new THREE.Vector3();
+  let forestSeed = 8301;
+  const random = () => seededRand(forestSeed++);
+  for (let ring = 0; ring < 3; ring++) {
+    const count = 30 + ring * 3;
+    for (let i = 0; i < count; i++) {
+      const offset = 5.2 + ring * 7.8 + random() * 2.1;
+      sampleRoundedLoopPoint(cx, cz, roadOuterHalfW + offset, roadOuterHalfD + offset,
+        roadOuterCornerR + offset, (i + ring * 0.45 + random() * 0.32) / count, point);
+      if (skateparkRect && point.z > skateparkRect.maxZ && point.z < skateparkRect.maxZ + 15 &&
+        point.x > skateparkRect.minX && point.x < skateparkRect.maxX + 6) continue;
+      placeProp(random() < 0.54 ? "exterior/tree_pine" : "exterior/tree_oak",
+        point.x, point.z, 0.84 + random() * 0.39, random() * Math.PI * 2, false);
+    }
+  }
+  for (const anchor of [...lampTransforms, ...oakNoShadowTransforms, ...pineNoShadowTransforms]) {
+    const base = random() * Math.PI * 2;
+    for (let j = 0; j < 3; j++) {
+      const a = base + j * 0.7;
+      const distance = anchor.sy * 3.5 + random() * 1.2;
+      placeProp(random() < 0.42 ? "skatepark/moss_boulder" : "exterior/bush",
+        anchor.x + Math.cos(a) * distance, anchor.z + Math.sin(a) * distance, 0.6 + random() * 0.6, a, false);
+    }
   }
 
   const addBatchOrFallback = (
-    key: "exterior/tree_oak" | "exterior/tree_pine" | "exterior/bush" | "exterior/bench" | "exterior/lamp_post",
+    key: PropKey,
     list: readonly InstanceTransform[],
     castShadow: boolean,
   ) => {
     if (list.length === 0) return;
-    const batched = buildInstancedGLB(key, list, { castShadow, receiveShadow: true });
-    if (batched) {
-      root.add(batched);
-      return;
+    const sectors = new Map<number, InstanceTransform[]>();
+    for (const tr of list) {
+      const sector = castShadow ? 0 : Math.floor(Math.atan2(tr.z - cz, tr.x - cx) * 4 / Math.PI);
+      const batch = sectors.get(sector);
+      if (batch) batch.push(tr);
+      else sectors.set(sector, [tr]);
     }
-    if (key === "exterior/tree_oak" || key === "exterior/tree_pine") {
-      for (const tr of list) {
+    for (const transforms of sectors.values()) {
+      const batched = buildInstancedGLB(key, transforms, { castShadow, receiveShadow: true });
+      if (batched) {
+        root.add(batched);
+        continue;
+      }
+      if (key !== "exterior/tree_oak" && key !== "exterior/tree_pine") continue;
+      for (const tr of transforms) {
         const fb = createFallbackTree(key === "exterior/tree_pine");
         fb.position.set(tr.x, tr.y, tr.z);
         fb.scale.set(tr.sx, tr.sy, tr.sz);
@@ -1910,10 +1944,12 @@ export function buildExteriorWorld(
   addBatchOrFallback("exterior/tree_pine", pineShadowTransforms, true);
   addBatchOrFallback("exterior/tree_pine", pineNoShadowTransforms, false);
   addBatchOrFallback("exterior/bush", bushTransforms, false);
+  addBatchOrFallback("skatepark/moss_boulder", boulderTransforms, false);
   addBatchOrFallback("exterior/bench", benchTransforms, true);
   addBatchOrFallback("exterior/lamp_post", lampTransforms, true);
 
   const isGrassSpotClear = (gx: number, gz: number): boolean => {
+    if (overlapsSkatepark(gx, gz, 1.3)) return false;
     const dx = Math.abs(gx - cx);
     const dz = Math.abs(gz - cz);
     const walkCurbDist = sdfRoundedRect(dx, dz, walkOuterCurbOuterW, walkOuterCurbOuterD, walkOuterCurbOuterR);
@@ -1951,7 +1987,7 @@ export function buildExteriorWorld(
     return true;
   };
 
-  const maxGrassTufts = 1750;
+  const maxGrassTufts = 4200;
   const grassTransforms: InstanceTransform[] = [];
   let grassSeed = 1;
   const pushGrassTuft = (gx: number, gz: number, minScale = 0.72, maxScale = 1.28): boolean => {
@@ -1989,7 +2025,10 @@ export function buildExteriorWorld(
       const hd = baseD + dir * offset;
       const cr = Math.max(0.5, baseR + dir * offset);
       sampleRoundedLoopPoint(cx, cz, hw, hd, cr, t, curbSamplePt);
-      pushGrassTuft(curbSamplePt.x, curbSamplePt.z, minScale, maxScale);
+      if (pushGrassTuft(curbSamplePt.x, curbSamplePt.z, minScale, maxScale)) {
+        pushGrassTuft(curbSamplePt.x + seededRand(grassSeed++) * 0.4 - 0.2,
+          curbSamplePt.z + seededRand(grassSeed++) * 0.4 - 0.2, 0.98, 1.32);
+      }
     }
   };
 
@@ -2039,7 +2078,7 @@ export function buildExteriorWorld(
       pushGrassTuft(tr.x + Math.cos(a) * dist, tr.z + Math.sin(a) * dist, 0.8, 1.34);
     }
   }
-  for (const bt of bushTransforms) {
+  for (const bt of [...bushTransforms, ...boulderTransforms]) {
     for (let k = 0; k < 6; k += 1) {
       const a = (k / 6) * Math.PI * 2 + seededRand(grassSeed++) * 0.6;
       const dist = 0.56 + seededRand(grassSeed++) * 0.72;
@@ -2064,10 +2103,10 @@ export function buildExteriorWorld(
     pushGrassTuft(pergolaX + Math.cos(a) * dist, pergolaZ + Math.sin(a) * dist, 0.76, 1.22);
   }
   for (const lt of lampTransforms) {
-    for (let k = 0; k < 4; k += 1) {
+    for (let k = 0; k < 14; k += 1) {
       const a = seededRand(grassSeed++) * Math.PI * 2;
       const dist = 0.38 + seededRand(grassSeed++) * 0.45;
-      pushGrassTuft(lt.x + Math.cos(a) * dist, lt.z + Math.sin(a) * dist, 0.68, 1.06);
+      pushGrassTuft(lt.x + Math.cos(a) * dist, lt.z + Math.sin(a) * dist, 0.88, 1.27);
     }
   }
   for (const bt of benchTransforms) {
@@ -2083,7 +2122,7 @@ export function buildExteriorWorld(
     innerSidewalkCurbInnerW * 2 * (innerSidewalkCurbInnerD * 2) -
       walkOuterCurbOuterW * 2 * (walkOuterCurbOuterD * 2),
   );
-  const targetInnerGridTufts = Math.max(320, 1400 - grassTransforms.length);
+  const targetInnerGridTufts = Math.max(320, maxGrassTufts - 500 - grassTransforms.length);
   const innerGridStep = Math.max(
     0.62,
     Math.min(1.12, Math.sqrt((innerBeltArea * 0.56) / targetInnerGridTufts)),
@@ -2092,8 +2131,8 @@ export function buildExteriorWorld(
   const innerMaxX = cx + innerSidewalkCurbInnerW - 0.25;
   const innerMinZ = cz - innerSidewalkCurbInnerD + 0.25;
   const innerMaxZ = cz + innerSidewalkCurbInnerD - 0.25;
-  for (let gx0 = innerMinX; gx0 <= innerMaxX && grassTransforms.length < 1480; gx0 += innerGridStep) {
-    for (let gz0 = innerMinZ; gz0 <= innerMaxZ && grassTransforms.length < 1480; gz0 += innerGridStep) {
+  for (let gx0 = innerMinX; gx0 <= innerMaxX && grassTransforms.length < maxGrassTufts; gx0 += innerGridStep) {
+    for (let gz0 = innerMinZ; gz0 <= innerMaxZ && grassTransforms.length < maxGrassTufts; gz0 += innerGridStep) {
       const gx = gx0 + (seededRand(grassSeed++) - 0.5) * innerGridStep * 0.92;
       const gz = gz0 + (seededRand(grassSeed++) - 0.5) * innerGridStep * 0.92;
       const drift =
@@ -2297,18 +2336,24 @@ export function buildExteriorWorld(
     poolInst.visible = false;
 
     const haloPositions = new Float32Array(lampTransforms.length * 3);
+    const bulb = getModelPrototypeParts("exterior/lamp_post")?.find((part) =>
+      part.materialNameLower.includes("lanternbulb"),
+    );
+    const center = new THREE.Vector3(0, 2.88, 0.56);
+    if (bulb) {
+      bulb.geo.computeBoundingBox();
+      bulb.geo.boundingBox!.getCenter(center).applyMatrix4(bulb.localMatrix);
+    }
 
     for (let i = 0; i < lampTransforms.length; i += 1) {
       const lt = lampTransforms[i]!;
       const sinY = Math.sin(lt.rotY);
       const cosY = Math.cos(lt.rotY);
-      const bulbForward = 0.56 * lt.sx;
-      const bulbX = lt.x + sinY * bulbForward;
-      const bulbZ = lt.z + cosY * bulbForward;
-      const bulbY = lt.y + 2.88 * lt.sy;
+      const bulbX = lt.x + cosY * center.x * lt.sx + sinY * center.z * lt.sz;
+      const bulbZ = lt.z - sinY * center.x * lt.sx + cosY * center.z * lt.sz;
+      const bulbY = lt.y + center.y * lt.sy;
 
-      const poolForward = 0.48 * lt.sx;
-      dummy.position.set(lt.x + sinY * poolForward, lt.y + 0.115, lt.z + cosY * poolForward);
+      dummy.position.set(bulbX, lt.y + 0.012, bulbZ);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -2322,7 +2367,7 @@ export function buildExteriorWorld(
         x: bulbX,
         y: bulbY - 0.1,
         z: bulbZ,
-        color: 0xffd296,
+        color: 0xffb44c,
         distance: 24,
         decay: 1.15,
         intensity: 0,
@@ -2409,16 +2454,18 @@ export function buildExteriorWorld(
     });
   }
 
-  const fireflyCount = 56;
+  const fireflyCount = 112;
   const fireflyBase = new Float32Array(fireflyCount * 3);
   const fireflyPositions = new Float32Array(fireflyCount * 3);
+  const moteColors = new Float32Array(fireflyCount * 3);
   for (let i = 0; i < fireflyCount; i += 1) {
-    const angle = (i / fireflyCount) * Math.PI * 2 + (i % 5) * 0.37;
-    const radW = innerRingHalfW + 1.2 + (i % 4) * 2.4;
-    const radD = innerRingHalfD + 1.2 + ((i + 2) % 4) * 2.4;
-    const fx = cx + Math.cos(angle) * radW;
-    const fy = groundY + 0.9 + (i % 5) * 0.48;
-    const fz = cz + Math.sin(angle) * radD;
+    const angle = i * 2.4;
+    const tree = i >= 16 && allTrees.length > 0 ? allTrees[i % allTrees.length] : undefined;
+    const radius = 1.2 + (i % 7) * 0.48;
+    const fx = (tree?.x ?? pondX) + Math.cos(angle) * radius;
+    const fy = groundY + 0.9 + (i % 5) * 0.42;
+    const fz = (tree?.z ?? pondZ) + Math.sin(angle) * radius;
+    moteColors.set(i % 4 === 0 ? [0.18, 0.38, 1.8] : [2.4, 2, 1], i * 3);
     fireflyBase[i * 3] = fx;
     fireflyBase[i * 3 + 1] = fy;
     fireflyBase[i * 3 + 2] = fz;
@@ -2430,6 +2477,7 @@ export function buildExteriorWorld(
   const fireflyAttr = new THREE.BufferAttribute(fireflyPositions, 3);
   fireflyAttr.setUsage(THREE.DynamicDrawUsage);
   fireflyGeo.setAttribute("position", fireflyAttr);
+  fireflyGeo.setAttribute("color", new THREE.BufferAttribute(moteColors, 3));
   const fireflies = new THREE.Points(fireflyGeo, fireflyMat);
   fireflies.userData.sharedMaterial = true;
   fireflies.visible = false;
@@ -2639,14 +2687,15 @@ export function buildExteriorWorld(
   const curPos = new THREE.Vector3();
   const aheadPos = new THREE.Vector3();
 
-  const applyWeather = (night: number, rain: number, cloudCover: number, timeSec: number) => {
+  const applyWeather = (night: number, rain: number, cloudCover: number, timeSec: number, booth?: BoothPosition) => {
     const clampedNight = Math.max(0, Math.min(1, night));
     const clampedRain = Math.max(0, Math.min(1, rain));
-    const nightSq = clampedNight * clampedNight;
+    const lampPower = 0.32 + 0.68 * clampedNight;
 
-    asphaltMat.roughness = 1 - clampedRain * 0.59;
-    sidewalkMat.roughness = 0.88 - clampedRain * 0.52;
-    pathMat.roughness = 0.86 - clampedRain * 0.48;
+    extMats.rain.value = clampedRain;
+    asphaltMat.roughness = 0.68 - clampedRain * 0.32;
+    sidewalkMat.roughness = 0.64 - clampedRain * 0.32;
+    pathMat.roughness = 0.62 - clampedRain * 0.3;
     curbMat.roughness = 0.9 - clampedRain * 0.42;
     lawnMat.roughness = 0.9 - clampedRain * 0.26;
     grassTuftMat.roughness = 0.88 - clampedRain * 0.22;
@@ -2657,9 +2706,10 @@ export function buildExteriorWorld(
     cloudPlane.visible = cloudShadowMat.opacity > 0.01;
 
     for (let i = 0; i < fountainWaterMats.length; i += 1) {
-      fountainWaterMats[i]!.emissiveIntensity = 0.08 + clampedNight * 0.36;
+      fountainWaterMats[i]!.emissive.setHex(0x29bca9);
+      fountainWaterMats[i]!.emissiveIntensity = 0.12 + clampedNight * 0.32;
     }
-    pondLightSource.intensity = nightSq * 3.8;
+    pondLightSource.intensity = lampPower * 3.8;
     for (let i = 0; i < pondRipples.length; i += 1) {
       const r = pondRipples[i]!;
       const p = (timeSec * 0.34 + r.phase) % 1;
@@ -2672,17 +2722,17 @@ export function buildExteriorWorld(
     for (let i = 0; i < pergolaBulbMats.length; i += 1) {
       pergolaBulbMats[i]!.emissiveIntensity = 0.22 + clampedNight * 3.8;
     }
-    pergolaLightSource.intensity = nightSq * 5.8;
+    pergolaLightSource.intensity = lampPower * 5.8;
 
-    const poolOp = Math.min(0.48, nightSq * 0.44 + clampedRain * nightSq * 0.04);
+    const poolOp = lampPower * (0.36 + clampedRain * 0.04);
     lampPoolMat.opacity = poolOp;
     if (poolInst) poolInst.visible = poolOp > 0.005;
 
-    const haloOp = Math.min(0.75, nightSq * 0.68 + clampedRain * nightSq * 0.07);
+    const haloOp = lampPower * (0.68 + clampedRain * 0.07);
     lampHaloMat.opacity = haloOp;
     if (haloPoints) haloPoints.visible = haloOp > 0.005;
 
-    const headOp = Math.max(0, (clampedNight - 0.18) * 0.65 + clampedRain * 0.22);
+    const headOp = Math.max(0, (clampedNight - 0.18) * 0.19 + clampedRain * 0.06);
     const tailOp = Math.max(0, (clampedNight - 0.18) * 0.55 + clampedRain * 0.2);
     headlightMat.opacity = headOp;
     tailLightMat.opacity = tailOp;
@@ -2693,15 +2743,16 @@ export function buildExteriorWorld(
       car.tailGlow.visible = showCarLights;
     }
 
-    const ffOpacity = Math.max(0, (clampedNight - 0.42) * 1.4) * (1 - clampedRain * 0.85);
+    const ffOpacity = (0.38 + clampedNight * 0.5) * (1 - clampedRain * 0.78);
     fireflyMat.opacity = ffOpacity;
     const showFireflies = ffOpacity > 0.02;
     fireflies.visible = showFireflies;
     if (showFireflies) {
       for (let i = 0; i < fireflyCount; i += 1) {
-        const bx = fireflyBase[i * 3]!;
+        const byBooth = booth && i < 5;
+        const bx = byBooth ? booth.worldX + Math.cos(i * 2.4) * 1.35 : fireflyBase[i * 3]!;
         const by = fireflyBase[i * 3 + 1]!;
-        const bz = fireflyBase[i * 3 + 2]!;
+        const bz = byBooth ? booth.worldZ + 1.2 : fireflyBase[i * 3 + 2]!;
         fireflyPositions[i * 3] = bx + Math.sin(timeSec * 0.9 + i * 1.7) * 0.55;
         fireflyPositions[i * 3 + 1] = by + Math.sin(timeSec * 1.4 + i * 2.3) * 0.32;
         fireflyPositions[i * 3 + 2] = bz + Math.cos(timeSec * 0.85 + i * 1.3) * 0.55;
@@ -2805,9 +2856,9 @@ export function buildExteriorWorld(
     }
 
     for (let i = 0; i < lampBulbMats.length; i += 1) {
-      lampBulbMats[i]!.emissiveIntensity = 0.2 + clampedNight * 1.35;
+      lampBulbMats[i]!.emissiveIntensity = 1.1 + clampedNight * 1.35;
     }
-    const ptIntensity = nightSq * 8.5;
+    const ptIntensity = lampPower * 8.5;
     for (let i = 0; i < lampLightSources.length; i += 1) {
       lampLightSources[i]!.intensity = ptIntensity;
     }

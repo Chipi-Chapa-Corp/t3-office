@@ -1,7 +1,8 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { getSkateparkBounds, type OfficeLayout } from "@t3-office/protocol";
 import { WORLD_SCALE } from "./office3dBuilder.ts";
+import * as models from "./modelLoader.ts";
 import {
   buildSkateparkMesh,
   getSkateparkWorldRect,
@@ -84,9 +85,53 @@ describe("skatepark3d", () => {
     expect(intoBackWall.hitWall).toBe(true);
     expect(intoBackWall.x).toBe(flatGroundBehindKickerX);
 
+    const loader = vi.spyOn(THREE.TextureLoader.prototype, "load")
+      .mockImplementation(() => new THREE.Texture());
+    onTestFinished(() => loader.mockRestore());
     const meshGroup = buildSkateparkMesh(layout);
-    const slab = meshGroup.children[0] as THREE.Mesh;
+    const [slab, inlay] = meshGroup.children as [
+      THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>,
+      THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>,
+    ];
+    expect(slab.material.customProgramCacheKey()).not.toBe(inlay.material.customProgramCacheKey());
+    const funbox = meshGroup.children.find((child): child is THREE.Mesh =>
+      child instanceof THREE.Mesh && child.geometry.type === "BufferGeometry" &&
+      child.geometry.getAttribute("position").count === 30);
+    expect(funbox?.geometry.getAttribute("uv").count).toBe(30);
     expect(slab.matrixWorld.elements[12]).toBeCloseTo(worldRect.cx, 3);
     expect(slab.matrixWorld.elements[14]).toBeCloseTo(worldRect.cz, 3);
+  });
+
+  it("places the loaded ramp decks at the playable heights with the two kickers facing opposite ways", () => {
+    const layout = makeLayout();
+    const park = getSkateparkWorldRect(layout);
+    const parts = vi.spyOn(models, "getModelPrototypeParts").mockReturnValue([]);
+    onTestFinished(() => parts.mockRestore());
+    const heightAt = (x: number, z: number) =>
+      sampleSkateparkSurface(x / WORLD_SCALE, z / WORLD_SCALE, layout).surfaceY;
+    expect(heightAt(park.cx + 2.8, park.cz)).toBeCloseTo(2.05 / 4);
+    expect(heightAt(park.minX + 1.1, park.cz)).toBeCloseTo(2.9);
+    expect(heightAt(park.cx - 0.4, park.cz + 8.9)).toBeCloseTo(1.12);
+    expect(heightAt(park.cx - 0.6 + 1.4, park.cz - 7.3)).toBeCloseTo(1.68 * (1 - Math.sqrt(0.75)));
+    const loader = vi.spyOn(THREE.TextureLoader.prototype, "load").mockImplementation(() => new THREE.Texture());
+    const clone = vi.spyOn(models, "cloneModel").mockImplementation(key => {
+      const model = new THREE.Group();
+      model.name = key;
+      return model;
+    });
+    onTestFinished(() => {
+      loader.mockRestore();
+      clone.mockRestore();
+    });
+    const group = buildSkateparkMesh(layout);
+    const kickers = group.children.filter(child => child.name === "skatepark/launch_kicker");
+    expect(kickers).toHaveLength(2);
+    expect(kickers[0]!.rotation.y).toBeCloseTo(-Math.PI / 2);
+    expect(kickers[1]!.rotation.y).toBeCloseTo(Math.PI / 2);
+    expect(kickers[0]!.position.x).toBeCloseTo(park.cx + 2.8);
+    expect(kickers[0]!.scale.y * 1.35).toBeCloseTo(2.05);
+    expect(group.getObjectByName("skatepark/spine_ramp")!.scale.y * 1.8).toBeCloseTo(1.68);
+    expect(group.getObjectByName("skatepark/quarter_pipe")!.scale.y * 2).toBeCloseTo(2.9);
+    expect(group.getObjectByName("skatepark/funbox")!.scale.y * 1.12).toBeCloseTo(1.12);
   });
 });

@@ -39,7 +39,7 @@ def stone(name, count, jitter, palette):
     sites = np.stack((col + row % 2 * 0.5, row), axis=-1).reshape(-1, 2)
     sites += rng.uniform(-jitter, jitter, sites.shape)
     tree = cKDTree(sites % count, boxsize=count)
-    warp = 0.4 if hall else 1
+    warp = 0.78 if hall else 1
     points = np.stack([axis + warp * (noise(48) * 3 + noise(9) + noise(3) * 0.46)
                        for axis in (X, Y)], axis=-1)
     distance, index = tree.query(points * (count / N), k=2)
@@ -61,10 +61,15 @@ def stone(name, count, jitter, palette):
     moss = smooth(0.54 + noise(30) + noise(6) * 0.55 + dust * 0.18 - edge / spread)
     turf = np.array([85, 100, 43]) + (noise(4) * 14 + dust * 9)[..., None]
     color = mix(mix(earth, rock, face), turf, moss)
+    if hall:
+        worn = smooth(edge / 36)
+        slab = rock + worn[..., None] * [10, 7, 4]
+        mortar = np.array([93, 82, 66]) + (chip * 5 + dust * 3)[..., None]
+        color = mix(mix(mortar, slab, smooth(edge / 5)), turf, moss * 0.25)
     polish = bevel * (0.75 + 0.12 * noise(55))
     height = bevel * (5 if road else 3.4) + smooth(edge / 22) * 1.3
     height += strata * 0.033 + chip * 0.23 + moss * (2 + dust * 0.24)
-    rough = 234 - polish * (106 if hall else 65) + moss * 18 + strata * 0.65
+    rough = 234 - polish * (78 if hall else 65) + moss * 18 + strata * 0.65
     return color, height, rough
 
 
@@ -174,8 +179,8 @@ if __name__ == "__main__":
     bake("stone_paver", stone("stone_paver", 7, 0.39, [
         [171, 148, 111], [151, 139, 119], [161, 143, 115], [142, 131, 116]]), 1)
     bake("park_grass", forest(), 2)
-    bake("hallway_terrazzo", stone("hallway_terrazzo", 6, 0.07, [
-        [161, 137, 114], [152, 129, 112], [175, 151, 122], [134, 125, 119]]), 3)
+    bake("hallway_terrazzo", stone("hallway_terrazzo", 6, 0.34, [
+        [126, 111, 95], [114, 105, 91], [139, 120, 97], [105, 99, 94]]), 3)
     bake("oak_herringbone", timber(), 4)
     PREVIEW.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(PREVIEW)

@@ -8,12 +8,9 @@ Everything must look like high-end Pixar-level production work and at the same t
 
 # Modeling
 
-- **Mandatory skill**: Read and strictly follow `.agents/skills/blender-pixar-craft/SKILL.md` before creating, modifying, or auditing any 3D model, Blender script, or world texture.
-- Use Blender for all modeling. Render the **re-imported `.glb`** (including tight macro close-ups of every joint, shelf, leaf/foliage cluster, and portrait) and inspect the result yourself; keep iterating until there is no clipping, no intersecting geometry, and nothing that looks odd or out of place.
-- Never build models out of stacked primitive shapes. Always create detailed, well-thought-out, complex forms that look appropriate in the scene.
-- When many random elements are needed, make them genuinely varied. Do NOT duplicate the same element several times at different rotations or scales; make each one actually different.
-- **Everything must be richly, finely textured with tactile, believable physical materials that catch light naturally. NOTHING may look like plastic, clay, or Play-Doh.** Every exported `.glb` MUST contain packed PBR image textures (`images > 0` in glTF — Blender drops procedural shader nodes unless baked/generated into packed `ShaderNodeTexImage` maps) with proper UVs, micro-surface detail, and physically plausible base color + roughness + normal/bump maps (real wood grain and pores, furrowed bark, weathered stone with mortar/lichen, woven wool/linen knit, pebbled stitched leather, brushed/patinated brass & wrought iron, frosted/clear glass, matte stoneware ceramic).
-- **Zero flat low-poly paper leaves or foliage anywhere.** This applies to EVERY leaf, vine, ivy, fern, bush, tree, plant, and mushroom across all models and the world: never use flat untextured 4-vertex green diamonds, sharp cardboard polygons, or flat disc mushrooms. Every leaf must have organic curved/lobed geometry, stem/petiole attachment, rich veined botanical PBR textures (albedo + normal + roughness), genuine variation, and zero clipping.
+- **Mandatory skill**: Read and strictly follow `.agents/skills/blender-pixar-craft/SKILL.md` before creating, modifying, or auditing any 3D model, Blender script, world texture, or lighting setup.
+- Use Blender for all modeling. Re-import the exported `.glb`, render tight macro close-ups of every joint, surface, foliage cluster, and character seam, and interrogate every element ruthlessly (*is it physically logical? what will players roast?*) until zero clipping, zero plastic/clay surfaces, and zero out-of-place parts remain.
+- Never build models out of stacked primitive shapes, flat untextured paper leaves, or 2D clipart FX. Every material must use packed PBR maps (`images > 0`: albedo + normal + roughness) catching light naturally, and repeated elements must be genuinely varied.
 
 # UI & Visual Craft
 

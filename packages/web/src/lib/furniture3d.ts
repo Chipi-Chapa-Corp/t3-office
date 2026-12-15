@@ -105,13 +105,13 @@ export const FURNITURE_CATALOG: readonly FurnitureCatalogItem[] = [
 ];
 
 const LIGHT_CONFIG: Partial<Record<FurnitureKind, FurnitureLightSpec>> = {
-  floor_lamp: { color: 0xffd596, y: 2.15, distance: 22, decay: 1.05, maxIntensity: 6.2 },
-  table_lamp: { color: 0xffce85, y: 1.45, distance: 18, decay: 1.1, maxIntensity: 4.8 },
+  floor_lamp: { color: 0xffb44c, y: 2.15, distance: 22, decay: 1.05, maxIntensity: 6.2 },
+  table_lamp: { color: 0xffac49, y: 1.45, distance: 18, decay: 1.1, maxIntensity: 4.8 },
   neon_sign: { color: 0x38bdf8, y: 1.45, distance: 18, decay: 1.15, maxIntensity: 4.4 },
   slot_machine: { color: 0xfbbf24, y: 1.5, distance: 13, decay: 1.2, maxIntensity: 2.8 },
   arcade: { color: 0x818cf8, y: 1.45, distance: 13, decay: 1.2, maxIntensity: 2.6 },
   jukebox: { color: 0xf59e0b, y: 1.15, distance: 14, decay: 1.2, maxIntensity: 3.1 },
-  fireplace: { color: 0xff8c3b, y: 1.1, distance: 24, decay: 1.05, maxIntensity: 6.8 },
+  fireplace: { color: 0xff7e29, y: 0.64, distance: 12, decay: 1.35, maxIntensity: 5.2 },
   aquarium: { color: 0x38d9f5, y: 1.35, distance: 19, decay: 1.12, maxIntensity: 4.6 },
   vending_machine: { color: 0xe0f2fe, y: 1.5, distance: 15, decay: 1.15, maxIntensity: 3.4 },
   synth_station: { color: 0xa855f7, y: 1.15, distance: 13, decay: 1.2, maxIntensity: 2.6 },
@@ -584,7 +584,7 @@ export function createFurnitureMesh(kind: FurnitureKind, withLight = true): THRE
         const lower = mat.name.toLowerCase();
         if (
           GLOW_MAT_NAMES.some((n) => lower.includes(n)) ||
-          (mat.emissive && mat.emissiveIntensity > 0.25)
+          (mat.emissive.getHex() !== 0 && mat.emissiveIntensity > 0.25)
         ) {
           seen.add(mat);
           glowMats.push(mat);
@@ -599,7 +599,12 @@ export function createFurnitureMesh(kind: FurnitureKind, withLight = true): THRE
   if (kind === "fireplace") {
     for (let i = 0; i < 3; i += 1) {
       const f = group.getObjectByName(`Flame_${i}`);
-      if (f) flames.push(f);
+      if (f) {
+        f.traverse((part) => {
+          part.castShadow = false;
+        });
+        flames.push(f);
+      }
     }
   } else if (kind === "aquarium") {
     for (let i = 0; i < 3; i += 1) {
@@ -635,20 +640,41 @@ export function createFurnitureMesh(kind: FurnitureKind, withLight = true): THRE
   return group;
 }
 
+export function animateFireplace(flames: readonly THREE.Object3D[], lit: boolean, t: number): number {
+  const heat = 0.5 + 0.26 * Math.sin(t * 7) + 0.16 * Math.sin(t * 13.7) + 0.08 * Math.sin(t * 27.1);
+  for (let i = 0; i < flames.length; i += 1) {
+    const flame = flames[i]!;
+    flame.visible = lit;
+    if (!lit) continue;
+    const phase = t * (5.4 + i * 0.7) + i * 2.1;
+    const sway = Math.sin(phase) + 0.35 * Math.sin(phase * 2.3);
+    const height = 0.84 + 0.16 * heat + 0.1 * Math.sin(phase * 1.7) + 0.055 * Math.cos(phase * 3.2);
+    const width = 1.35 - height * 0.4;
+    flame.scale.set(width, height, width);
+    flame.rotation.set(0.08 * Math.cos(phase), 0.24 * Math.sin(phase * 0.73), sway * 0.13);
+    flame.updateMatrixWorld();
+  }
+  return lit ? heat : 0;
+}
+
 export function applyFurnitureLightState(
   group: THREE.Group,
   lit: boolean,
   nightFactor: number,
   pulseBoost = 0,
 ): number {
+  const spec = group.userData.lightSpec as FurnitureLightSpec | undefined;
+  const hearth = spec === LIGHT_CONFIG.fireplace;
   const glowMats = group.userData.glowMats as THREE.MeshStandardMaterial[] | undefined;
   if (glowMats && glowMats.length > 0) {
-    const emissive = lit ? 0.34 + nightFactor * 0.56 + Math.min(0.45, pulseBoost * 0.25) : 0.03;
+    const glow = hearth
+      ? 1.25 + pulseBoost * 0.65
+      : 0.34 + nightFactor * 0.56 + Math.min(0.45, pulseBoost * 0.25);
+    const emissive = lit ? glow : hearth ? 0 : 0.03;
     for (let i = 0; i < glowMats.length; i += 1) {
       glowMats[i]!.emissiveIntensity = emissive;
     }
   }
-  const spec = group.userData.lightSpec as FurnitureLightSpec | undefined;
   const intensity = spec
     ? lit
       ? (0.12 + nightFactor * 0.96) * spec.maxIntensity + pulseBoost * 1.1

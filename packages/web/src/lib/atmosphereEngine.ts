@@ -10,11 +10,11 @@ function generateArchitecturalSkyEnv(pmrem: THREE.PMREMGenerator): THREE.WebGLRe
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      uZenith: { value: new THREE.Color(0x6b93c4) },
-      uHorizon: { value: new THREE.Color(0xe6f0fa) },
-      uGround: { value: new THREE.Color(0x363e47) },
-      uSunColor: { value: new THREE.Color(0xfff9f0) },
-      uSunDir: { value: new THREE.Vector3(-0.48, 0.68, 0.55).normalize() },
+      uZenith: { value: new THREE.Color(0x475698) },
+      uHorizon: { value: new THREE.Color(0xb6b8da) },
+      uGround: { value: new THREE.Color(0x625739) },
+      uSunColor: { value: new THREE.Color(0xffbd70) },
+      uSunDir: { value: new THREE.Vector3(-0.68, 0.38, 0.62).normalize() },
     },
     vertexShader: `
       varying vec3 vDir;
@@ -38,7 +38,7 @@ function generateArchitecturalSkyEnv(pmrem: THREE.PMREMGenerator): THREE.WebGLRe
         col = mix(col, uGround, smoothstep(0.0, 0.36, down));
         float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
         float halo = pow(sunDot, 12.0) * 0.28;
-        float core = smoothstep(0.96, 1.0, sunDot) * 2.1;
+        float core = smoothstep(0.982, 1.0, sunDot) * 3.8;
         col += uSunColor * (halo + core);
         gl_FragColor = vec4(col, 1.0);
       }
@@ -319,13 +319,13 @@ const CrispOutputShader = {
       col = mix(col, col * uShadowTint, shadowMask * 0.26);
       col = mix(col, col * uHighlightTint, highMask * 0.22);
 
-      col = max((col - 0.18) * uContrast + 0.18, vec3(0.0));
+      col *= mix(1.0, uContrast, smoothstep(0.04, 0.36, luma));
 
       float postLuma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(postLuma), col, uSaturation);
 
       vec2 centered = (vUv - 0.5) * vec2(1.12, 1.0);
-      float vig = smoothstep(0.98, 0.42, length(centered));
+      float vig = 1.0 - smoothstep(0.42, 0.98, length(centered));
       col *= mix(1.0 - uVignette, 1.0, vig);
 
       gl_FragColor = vec4(col, tex.a);
@@ -391,12 +391,12 @@ export function createProductionAtmospherePipeline(
   composer.addPass(bloomPass);
   composer.addPass(outputGradePass);
 
-  const dayShadow = new THREE.Color(0xd2e1f5);
+  const dayShadow = new THREE.Color(0x849bc9);
   const duskShadow = new THREE.Color(0x8a97ba);
   const rainShadow = new THREE.Color(0x9cb1c8);
   const nightShadow = new THREE.Color(0x5c75a6);
 
-  const dayHigh = new THREE.Color(0xfffaf0);
+  const dayHigh = new THREE.Color(0xffe3aa);
   const duskHigh = new THREE.Color(0xffe2be);
   const rainHigh = new THREE.Color(0xe6eff8);
   const nightHigh = new THREE.Color(0xd6e6ff);
@@ -408,8 +408,8 @@ export function createProductionAtmospherePipeline(
     composer,
     apply({ dayFactor, nightFactor, duskFactor, rainFactor }) {
       const nightWeight = nightFactor * nightFactor;
-      bloomPass.threshold = 1.26 - nightWeight * 0.12;
-      bloomPass.strength = 0.06 + nightWeight * 0.09;
+      bloomPass.threshold = 1.08 - nightWeight * 0.18;
+      bloomPass.strength = 0.085 + nightWeight * 0.055;
       bloomPass.radius = 0.24 + nightWeight * 0.06;
 
       shadowCol
@@ -426,10 +426,11 @@ export function createProductionAtmospherePipeline(
       const u = outputGradePass.uniforms;
       (u.uShadowTint!.value as THREE.Color).copy(shadowCol);
       (u.uHighlightTint!.value as THREE.Color).copy(highCol);
-      u.uContrast!.value = 1.04 + duskFactor * 0.03 + nightWeight * 0.03 - rainFactor * 0.02;
-      u.uSaturation!.value = 1.04 + duskFactor * 0.06 + nightWeight * 0.02 - rainFactor * 0.08;
+      const sunlight = dayFactor * (1 - duskFactor) * (1 - rainFactor);
+      u.uContrast!.value = 1.04 + sunlight * 0.055 + duskFactor * 0.03 + nightWeight * 0.03 - rainFactor * 0.02;
+      u.uSaturation!.value = 1.04 + sunlight * 0.06 + duskFactor * 0.06 + nightWeight * 0.02 - rainFactor * 0.08;
       u.uVignette!.value = 0.07 + duskFactor * 0.03 + nightWeight * 0.06 + rainFactor * 0.03;
-      u.uExposure!.value = 1.03 + dayFactor * 0.03 + duskFactor * 0.02;
+      u.uExposure!.value = 0.99 - sunlight * 0.045 + nightWeight * 0.09;
     },
     resize(w: number, h: number) {
       const rw = Math.max(1, w);

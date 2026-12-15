@@ -68,7 +68,7 @@ def loft(color, rings, tones=(), loop=False, uv=None, shade=()):
             for i in range(n):
                 intensity = tone * (shade[i] if shade else 1)
                 colors.append([min(1, c * intensity / 255) for c in bytes.fromhex(tint)] + [1])
-        if mat not in (paint, glass, light, mint):
+        if mat not in (light, mint):
             for i, p in enumerate(ring):
                 s, t = uv(row, i, p) if uv else (i / n, row / (len(rings) - 1))
                 coords.append((u + s, v + t))
@@ -219,7 +219,7 @@ def roof_point(a, r, lift):
 
 course_angles = [a + pi for a in angles(48)]
 loft(
-    dark,
+    (wood, "492a24"),
     [
         [roof_point(a, r, h) for a in course_angles]
         for r, h in [
@@ -227,11 +227,15 @@ loft(
             (0.48, -0.115),
             (0.76, -0.105),
             (0.95, -0.09),
-            (0.97, -0.057),
-            (0.89, -0.042),
-            (0.71, -0.028),
-            (0.4, 0),
-            (0.12, 0),
+            (0.985, -0.045),
+            (0.998, 0.008),
+            (0.93, 0.023),
+            (0.82, 0.016),
+            (0.71, 0.012),
+            (0.57, 0.012),
+            (0.4, 0.012),
+            (0.24, 0.012),
+            (0.12, 0.012),
         ]
     ],
 )
@@ -282,7 +286,7 @@ for s in [-1, 1]:
             ],
         )
 
-greens = ["729934", "9cb63b", "557e36", "c0c951", "407130"]
+greens = ["78834c", "919955", "607041", "a7a95e", "52643b"]
 
 
 def blade(origin, tip, width, facing, *, heart=False, sprout=False):
@@ -349,7 +353,7 @@ def carpet(previous, rings):
             a, b = [Vector(r[m]).lerp(Vector(r[m + 1]), u * 2 - m + 1) for r in tile[k : k + 2]]
             p = a.lerp(b, t * 2 - k)
             if i in (1, 2, 3) and j in range(1, 6):
-                p.z += jitter(0.016, 0.029) * sin(pi * i / 4) * sin(pi * j / 6)**0.5
+                p.z += jitter(0.009, 0.019) * sin(pi * i / 4) * sin(pi * j / 6)**0.5
             else:
                 p.z -= 0.009
             section.append(p)
@@ -723,8 +727,16 @@ def surface(kind, size):
         rough = (0.69 if split else 0.43) - 0.48 * level
     elif kind == "Bryophytes":
         height = 0.23 * cloud + 0.27 * noise(56, 56) + 0.24 * fleck
-        albedo = color(0.68 + height) * [0.96, 1, 0.59] + [0.045, 0.08, 0.04]
-        rough = 0.88 + 0.1 * height
+        albedo = color(0.76 + 0.61 * height) * [0.98, 1, 0.88]
+        rough = 0.94 + 0.04 * height
+    elif kind == "SeaGlass":
+        height = 0.04 * noise(9, 3) + 0.008 * fleck
+        albedo = color(0.96 + 0.022 * cloud) * [0.96, 1, 0.99]
+        rough = 0.26 + 0.045 * cloud
+    elif kind == "Botanicals":
+        height = 0.064 * noise(5, 23) + 0.039 * fleck
+        albedo = color(0.92 + height + 0.035 * cloud) * [1, 0.99, 0.96]
+        rough = 0.79 - 0.42 * height
     elif kind == "WoodlandLeaves":
         distance = abs(x - 0.5)
         rib = np.exp(-(distance / (0.006 + 0.011 * (1 - y))) ** 2)
@@ -834,6 +846,8 @@ def pack(doc, source):
         ("AntiqueBrass", 96),
         ("WoodlandLeaves", 160),
         ("Polypores", 128),
+        ("Botanicals", 64),
+        ("SeaGlass", 64),
     ]:
         maps = [texture(p, q) for p, q in zip(surface(kind, size), (83, 80, 68))]
         for material in doc["materials"]:
@@ -883,7 +897,12 @@ bounds = [
     [fn(p[key][i] for p in positions) / precision for i in range(3)] for fn, key in [(min, "min"), (max, "max")]
 ]
 print(bounds, triangles, len(data), flush=True)
-assert len(data) <= 850000
+assert len(data) <= 880000
+for p in primitives:
+    mat = doc["materials"][p["material"]]
+    if not any(mat.get("emissiveFactor", [])):
+        assert "TEXCOORD_0" in p["attributes"] and "normalTexture" in mat
+        assert {"baseColorTexture", "metallicRoughnessTexture"} <= mat["pbrMetallicRoughness"].keys()
 assert bounds[0][1] == 0 and bounds[1][1] <= 2.38
 for side in bounds:
     assert abs(side[0]) <= 1.2 and abs(side[2]) <= 0.98
@@ -918,7 +937,7 @@ if "--preview" in sys.argv:
         ("detail-fern", (2, -5, 1.8), (0.71, -0.81, 0.22), 0.72),
         ("detail-roof-moss", (-2, -5, 4.35), (-0.61, -0.65, 1.81), 1.39),
         ("front", (0, -6, 1.68), (0, 0, 1.19), 2.76),
-        ("quarter", (4, -6, 4.6), (0, 0, 1.2), 3.29),
+        ("quarter-final", (4, -6, 4.6), (0, 0, 1.2), 3.29),
         ("side", (-6, 0, 2.53), (0, 0, 1.19), 2.98),
         ("detail-counter-stone", (1, -5, 2.65), (0, -0.7, 0.79), 1.94),
     ]:

@@ -415,16 +415,60 @@ interface OfficeSharedMaterials {
 
 let cachedOfficeMaterials: OfficeSharedMaterials | null = null;
 
+function architecturalMaterial(kind: "stone_paver" | "oak_herringbone", color: number, anisotropy: number) {
+  const stone = kind === "stone_paver";
+  const pbr = getPbrTextureSet(kind, anisotropy);
+  const mat = new THREE.MeshStandardMaterial({
+    color,
+    map: pbr.map,
+    normalMap: pbr.normalMap,
+    roughnessMap: pbr.roughnessMap ?? null,
+    normalScale: new THREE.Vector2(0.58, 0.58),
+    roughness: stone ? 0.86 : 0.64,
+    metalness: stone ? 0 : 0.06,
+  });
+  mat.customProgramCacheKey = () => `architecture-${kind}`;
+  mat.onBeforeCompile = (shader) => {
+    if (!stone) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+        diffuseColor.rgb = sqrt(diffuseColor.rgb * diffuse);`,
+      );
+    }
+    shader.vertexShader = shader.vertexShader.replace("#include <uv_vertex>", `
+      #include <uv_vertex>
+      vec4 p = vec4(position, 1.0);
+      vec3 n = normal;
+      #ifdef USE_INSTANCING
+        p = instanceMatrix * p;
+        n = mat3(instanceMatrix) * n;
+      #endif
+      vec3 point = (modelMatrix * p).xyz;
+      vec3 axis = abs(mat3(modelMatrix) * n);
+      vec2 tiled = axis.y > max(axis.x, axis.z) ? point.xz : vec2(axis.x > axis.z ? point.z : point.x, point.y);
+      vMapUv = tiled / ${stone ? "3.2" : "2.4"};
+      vNormalMapUv = vMapUv;
+      #ifdef USE_ROUGHNESSMAP
+        vRoughnessMapUv = vMapUv;
+      #endif
+    `);
+  };
+  return mat;
+}
+
 function getOfficeSharedMaterials(maxAnisotropy: number): OfficeSharedMaterials {
   if (cachedOfficeMaterials) return cachedOfficeMaterials;
   const oakPbr = getPbrTextureSet("oak_herringbone", maxAnisotropy, true);
   const terrazzoPbr = getPbrTextureSet("hallway_terrazzo", maxAnisotropy, true);
   const stonePbr = getPbrTextureSet("stone_paver", maxAnisotropy, false);
 
+  const timber = architecturalMaterial("oak_herringbone", 0x5c3e26, maxAnisotropy);
+  const fieldstone = architecturalMaterial("stone_paver", 0xaf967e, maxAnisotropy);
   cachedOfficeMaterials = {
-    plinthMat: new THREE.MeshStandardMaterial({ color: 0x1b1e26, roughness: 0.72, metalness: 0.04 }),
+    plinthMat: fieldstone,
     hallMat: new THREE.MeshStandardMaterial({
-      color: 0xd8dde5,
+      color: 0xfff3e1,
       map: terrazzoPbr.map,
       normalMap: terrazzoPbr.normalMap,
       normalScale: new THREE.Vector2(0.45, 0.45),
@@ -440,33 +484,33 @@ function getOfficeSharedMaterials(maxAnisotropy: number): OfficeSharedMaterials 
       roughness: 0.62,
       metalness: 0.03,
     }),
-    stepMat: new THREE.MeshStandardMaterial({ color: 0xc8c4bc, roughness: 0.78, metalness: 0.02 }),
-    wallBaseMat: new THREE.MeshStandardMaterial({ color: 0x1d1f27, roughness: 0.54 }),
-    wallCapMat: new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.42 }),
+    stepMat: architecturalMaterial("stone_paver", 0xf3e7d8, maxAnisotropy),
+    wallBaseMat: fieldstone,
+    wallCapMat: architecturalMaterial("oak_herringbone", 0xc79a6c, maxAnisotropy),
     wallGlassMat: new THREE.MeshStandardMaterial({
-      color: 0xdbeafe,
+      color: 0xfff3dc,
       transparent: true,
       opacity: 0.16,
       roughness: 0.08,
       metalness: 0.12,
       depthWrite: false,
     }),
-    wallMullionMat: new THREE.MeshStandardMaterial({ color: 0x13141a, metalness: 0.7, roughness: 0.28 }),
+    wallMullionMat: timber,
     doorLightMat: new THREE.MeshStandardMaterial({
       color: 0xfff7e6,
-      emissive: 0xffd28a,
+      emissive: 0xffb44c,
       emissiveIntensity: 1.1,
     }),
-    doorFrameMat: new THREE.MeshStandardMaterial({ color: 0x161820, roughness: 0.34, metalness: 0.65 }),
+    doorFrameMat: timber,
     doorGlassMat: new THREE.MeshPhysicalMaterial({
-      color: 0xcbe3fa,
+      color: 0xf6e6c8,
       transparent: true,
-      opacity: 0.26,
+      opacity: 0.2,
       roughness: 0.08,
       metalness: 0.05,
       depthWrite: false,
     }),
-    doorHandleMat: new THREE.MeshStandardMaterial({ color: 0xd4a855, roughness: 0.24, metalness: 0.85 }),
+    doorHandleMat: new THREE.MeshStandardMaterial({ color: 0xc89748, roughness: 0.36, metalness: 0.78 }),
     patioDeckMat: new THREE.MeshStandardMaterial({
       color: 0xd6d2c8,
       map: stonePbr.map,
@@ -475,12 +519,12 @@ function getOfficeSharedMaterials(maxAnisotropy: number): OfficeSharedMaterials 
       roughness: 0.78,
       metalness: 0.03,
     }),
-    patioBorderMat: new THREE.MeshStandardMaterial({ color: 0x3b3f4a, roughness: 0.62, metalness: 0.08 }),
-    fencePostMat: new THREE.MeshStandardMaterial({ color: 0x1b1d24, roughness: 0.36, metalness: 0.62 }),
-    fenceCedarMat: new THREE.MeshStandardMaterial({ color: 0x9b663f, roughness: 0.56, metalness: 0.04 }),
+    patioBorderMat: fieldstone,
+    fencePostMat: timber,
+    fenceCedarMat: timber,
     bollardLampMat: new THREE.MeshStandardMaterial({
       color: 0xfef3c7,
-      emissive: 0xf5b856,
+      emissive: 0xff9b38,
       emissiveIntensity: 0.45,
       roughness: 0.2,
     }),
@@ -499,8 +543,8 @@ function getOfficeSharedMaterials(maxAnisotropy: number): OfficeSharedMaterials 
       metalness: 0.35,
     }),
     slatFeltMat: new THREE.MeshStandardMaterial({ color: 0x101116, roughness: 0.94 }),
-    slatWoodMat: new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.46 }),
-    cubicleBackMat: new THREE.MeshStandardMaterial({ color: 0x252832, roughness: 0.86 }),
+    slatWoodMat: architecturalMaterial("oak_herringbone", 0xcba078, maxAnisotropy),
+    cubicleBackMat: timber,
     deskFallbackMat: new THREE.MeshStandardMaterial({ color: 0x8c5e3a, roughness: 0.4 }),
     metalDarkMat: new THREE.MeshStandardMaterial({ color: 0x18181c, metalness: 0.7, roughness: 0.28 }),
     batchFloorGlowMat: new THREE.MeshBasicMaterial({
@@ -2348,7 +2392,7 @@ export function buildOfficeWorld3D(
 
   for (const inst of [
     buildInstancedBoxes(plinthSpecs, mats.plinthMat, false, true, true),
-    buildInstancedBoxes(stepSpecs, mats.stepMat, false, true, true),
+    buildInstancedBoxes(stepSpecs, mats.stepMat, true, true, true),
     buildInstancedBoxes(baseSpecs, mats.wallBaseMat, true, true, true),
     buildInstancedBoxes(capSpecs, mats.wallCapMat, true, true, true),
     buildInstancedBoxes(glassSpecs, mats.wallGlassMat, false, false, true),
@@ -2897,7 +2941,7 @@ export function buildOfficeWorld3D(
   };
 }
 
-function createStationSharedMaterials(): {
+function createStationSharedMaterials(maxAnisotropy: number): {
   slatFeltMat: THREE.MeshStandardMaterial;
   slatWoodMat: THREE.MeshStandardMaterial;
   cubicleBackMat: THREE.MeshStandardMaterial;
@@ -2906,8 +2950,8 @@ function createStationSharedMaterials(): {
 } {
   return {
     slatFeltMat: new THREE.MeshStandardMaterial({ color: 0x101116, roughness: 0.94 }),
-    slatWoodMat: new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.46 }),
-    cubicleBackMat: new THREE.MeshStandardMaterial({ color: 0x252832, roughness: 0.86 }),
+    slatWoodMat: architecturalMaterial("oak_herringbone", 0xcba078, maxAnisotropy),
+    cubicleBackMat: architecturalMaterial("oak_herringbone", 0x5c3e26, maxAnisotropy),
     deskFallbackMat: new THREE.MeshStandardMaterial({ color: 0x8c5e3a, roughness: 0.4 }),
     metalDarkMat: new THREE.MeshStandardMaterial({ color: 0x18181c, metalness: 0.7, roughness: 0.28 }),
   };
@@ -3023,16 +3067,17 @@ export function buildDissolvingRoomSnapshot(
     if (s2 > 0.1) pushSeg(doorRight + s2 / 2, top, s2, t);
   }
 
+  const mats = getOfficeSharedMaterials(maxAnisotropy);
   for (const inst of [
-    buildInstancedBoxes(baseSpecs, new THREE.MeshStandardMaterial({ color: 0x1d1f27, roughness: 0.54 }), false, false),
-    buildInstancedBoxes(capSpecs, new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.42 }), false, false),
-    buildInstancedBoxes(glassSpecs, new THREE.MeshStandardMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.16, depthWrite: false }), false, false),
-    buildInstancedBoxes(mullionSpecs, new THREE.MeshStandardMaterial({ color: 0x13141a, metalness: 0.7, roughness: 0.28 }), false, false),
+    buildInstancedBoxes(baseSpecs, architecturalMaterial("stone_paver", 0xaf967e, maxAnisotropy), false, false),
+    buildInstancedBoxes(capSpecs, architecturalMaterial("oak_herringbone", 0xc79a6c, maxAnisotropy), false, false),
+    buildInstancedBoxes(glassSpecs, mats.wallGlassMat.clone(), false, false),
+    buildInstancedBoxes(mullionSpecs, architecturalMaterial("oak_herringbone", 0x5c3e26, maxAnisotropy), false, false),
   ]) {
     if (inst) root.add(inst);
   }
 
-  const sharedMats = createStationSharedMaterials();
+  const sharedMats = createStationSharedMaterials(maxAnisotropy);
 
   const agents: DissolvingRoomSnapshot["agents"] = [];
   const unusedLabels: WorldLabelAnchor[] = [];
@@ -3084,7 +3129,7 @@ export function buildDissolvingCubicleSnapshot(
   maxAnisotropy = 8,
 ): DissolvingCubicleSnapshot {
   const root = new THREE.Group();
-  const sharedMats = createStationSharedMaterials();
+  const sharedMats = createStationSharedMaterials(maxAnisotropy);
   const unusedLabels: WorldLabelAnchor[] = [];
   const { group, rig } = buildWorkstation(
     zone,

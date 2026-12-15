@@ -24,13 +24,13 @@ def packed_image(name, data, color=False):
     return image
 
 
-def finish_maps(name, albedo, relief, roughness, metallic=0):
+def finish_maps(name, albedo, relief, roughness, metallic=0, ao=1):
     dy, dx = np.gradient(relief)
     normal = np.stack((-dx, -dy, np.ones_like(dx)), axis=2)
     normal /= np.linalg.norm(normal, axis=2, keepdims=True)
-    properties = np.stack((np.ones_like(dx), roughness, np.full_like(dx, metallic)), axis=2)
+    properties = np.stack((np.broadcast_to(ao, dx.shape), roughness, np.full_like(dx, metallic)), axis=2)
     return (
-        packed_image(name, albedo[:, :, None], True),
+        packed_image(name, albedo[:, :, None] if albedo.ndim == 2 else albedo, True),
         packed_image(name + " grain", normal * 0.5 + 0.5),
         packed_image(name + " finish", properties),
     )
@@ -43,6 +43,28 @@ def textile():
     grain = rng.normal(0, 0.035, x.shape)
     cloth = 0.90 + grain + 0.055 * thread + 0.023 * np.cos(pi * y / 2)
     return finish_maps("Herringbone", cloth, cloth * 2, 0.87 - grain)
+
+
+def knit():
+    y, x = np.indices((256, 384))
+    row = y / 16
+    column = x / 48 + 0.075 * np.sin(tau * y / 128)
+    rib = (0.5 + 0.5 * np.cos(tau * column)) ** 0.6
+    stitch = row - 0.76 * np.abs(np.sin(tau * column))
+    loop = (0.5 + 0.5 * np.cos(tau * stitch)) ** 0.65
+    fuzz = np.random.default_rng(18).normal(0, 0.025, x.shape)
+    relief = 6 * rib + 2.8 * loop + 0.26 * np.cos(3 * tau * stitch) + 4 * fuzz
+    yarn = 0.67 + 0.24 * rib + 0.15 * loop + fuzz
+    albedo = yarn[:, :, None] * [1, 0.978, 0.94]
+    return finish_maps("Cable knit", albedo, relief, 0.94 - 0.08 * loop, ao=0.69 + 0.24 * rib + 0.07 * loop)
+
+
+def complexion():
+    y, x = np.indices((96, 96)) * tau / 96
+    pores = np.random.default_rng(46).normal(0, 0.018, x.shape)
+    blush = (0.5 + 0.5 * np.sin(3 * x + np.cos(2 * y)) * np.sin(4 * y + x)) ** 2
+    tone = (0.98 + pores)[:, :, None] - blush[:, :, None] * [0, 0.076, 0.059]
+    return finish_maps("Peach", tone, pores, 0.74 + pores + 0.04 * blush)
 
 
 def workwear():
@@ -93,6 +115,11 @@ def material(name, color, roughness=0.72, texture=None):
         link(finish.outputs["Color"], channels.inputs["Color"])
         link(channels.outputs["Green"], shader.inputs["Roughness"])
         link(channels.outputs["Blue"], shader.inputs["Metallic"])
+        if name == "HoodieMat":
+            output = nodes.new("ShaderNodeGroup")
+            output.node_tree = bpy.data.node_groups.new("glTF Material Output", "ShaderNodeTree")
+            output.node_tree.interface.new_socket(name="Occlusion", in_out="INPUT", socket_type="NodeSocketFloat")
+            link(channels.outputs["Red"], output.inputs["Occlusion"])
         multiply = mat.node_tree.nodes.new("ShaderNodeMix")
         multiply.data_type = "RGBA"
         multiply.blend_type = "MULTIPLY"
@@ -548,6 +575,7 @@ def hair_and_cap(head, keeper):
         ],
         28,
         brim,
+        repeat=220,
     )
     bend = -1 if keeper else 1
     profile = [
@@ -648,6 +676,7 @@ def torso(body, keeper):
         ],
         24,
         drape,
+        repeat=220,
     )
     panels = [
         (505, 187, 134, 0.34),
@@ -683,7 +712,7 @@ def torso(body, keeper):
             for a, b in pairwise(edge[3:7]):
                 for i in range(4):
                     seam = [Vector(a).lerp(Vector(b), (i + t) / 4) for t in (0.18, 0.67)]
-                    body.cord(stitch, [(x + s * 2, f + 5.5, z) for x, f, z in seam], 1.5, 3)
+                    body.cord(flax, [(x + s * 2, f + 5.5, z) for x, f, z in seam], 1.5, 3)
     if not keeper:
         for z in (754, 820):
             body.sweep(
@@ -819,7 +848,7 @@ def limbs(body, s, side, keeper):
     f = 21 if keeper else 52
     w = 70 if keeper else 55
     elbow.loft(
-        linen,
+        flax,
         [
             (cuff - 24, s * 240, f, w - 10, w - 8),
             (cuff - 18, s * 240, f, w, w + 2),
@@ -984,7 +1013,12 @@ def render(path):
         ("quarter", 0.67, 0.76, 1.64),
         ("side", pi / 2, 0.76, 1.64),
         ("portrait", -0.28, 1.13, 0.65),
+        ("final", 0.53, 0.76, 1.66),
     ]:
+        if label == "final" and path.stem == "player":
+            nodes = bpy.data.materials["HoodieMat"].node_tree.nodes
+            tint = next(node for node in nodes if node.type == "MIX" and not node.inputs[7].is_linked)
+            tint.inputs[7].default_value = (1, 0.62, 0.012, 1)
         cam.location = (4 * sin(a), -4 * cos(a), z + 0.24)
         cam.rotation_euler = (Vector((0, 0, z)) - cam.location).to_track_quat("-Z", "Y").to_euler()
         cam.data.ortho_scale = scale
@@ -996,18 +1030,18 @@ for keeper in (False, True):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     texture = textile()
     leather, metal, wood = workwear()
-    wool = material("HoodieMat", "427765" if keeper else "AC3732", texture=texture)
-    skin = material("SkinMat", "DE945F" if keeper else "FFB285", 0.57)
+    wool = material("HoodieMat", "427765" if keeper else "AC3732", texture=knit())
+    skin = material("SkinMat", "DE945F" if keeper else "FFB285", texture=complexion())
     hair = material("HairMat", "BEAE99" if keeper else "AF5934", texture=strands())
     hide = material("Hide", "503329" if keeper else "603525", texture=leather)
     saddle = material("Saddle", "A46235", texture=leather)
     canvas = material("Canvas", "B3864F", texture=texture)
     linen = material("Linen", "EDC991", texture=texture)
-    stitch = material("Flax", "CF9755")
+    flax = material("Flax", "E2B777", texture=texture)
     pants = material("Twill", "414443", texture=texture)
     walnut = material("Walnut", "462B20", texture=wood)
     brass = material("Brass", "FBC066", texture=metal)
-    dark = material("Espresso", "25191B", 0.38)
+    dark = material("Espresso", "25191B", texture=texture)
     mouth = material("MouthMat", "652231")
     ivory = material("Ivory", "FFF1D8", 0.44)
     iris = material("Iris", "6F492B" if keeper else "307168", 0.29)

@@ -51,9 +51,12 @@ export function buildVakhterBooth3D(hallwayRect: Rect): VakhterBoothRig {
 
   const hitMeshes: THREE.Object3D[] = [];
   const lanternMats: THREE.MeshStandardMaterial[] = [];
+  const lantern = new THREE.Vector3(0.2, 2.05, bd * 0.45);
 
-  const glbBooth = cloneModel("vakhter_booth");
+  const glbBooth = cloneModel("vakhter_booth", { cloneMaterials: true });
   if (glbBooth) {
+    const glow = glbBooth.getObjectByName("LanternGlow");
+    if (glow) new THREE.Box3().setFromObject(glow).getCenter(lantern);
     glbBooth.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         hitMeshes.push(child);
@@ -95,7 +98,7 @@ export function buildVakhterBooth3D(hallwayRect: Rect): VakhterBoothRig {
   let leftArmPivot: THREE.Object3D | null = null;
   let rightArmPivot: THREE.Object3D | null = null;
 
-  const glbGnome = cloneModel("player");
+  const glbGnome = cloneModel("player", { cloneMaterials: true });
   if (glbGnome) {
     tintNamedMaterial(glbGnome, "HoodieMat", 0x2f6b4e);
     glbGnome.traverse((child) => {
@@ -156,8 +159,13 @@ export function buildVakhterBooth3D(hallwayRect: Rect): VakhterBoothRig {
                   : 2.0 * (0.5 + 0.5 * Math.sin(timeSec * 16));
 
       for (const lm of lanternMats) {
-        lm.emissive.setHex(phase === "offline" || phase === "idle" ? 0xf59e0b : color);
-        lm.emissiveIntensity = glowIntensity;
+        if (lm.name.includes("FireflyGlow")) {
+          lm.emissive.setHex(phase === "offline" || phase === "idle" ? 0x4de5be : color);
+          lm.emissiveIntensity = glowIntensity;
+        } else {
+          lm.emissive.setHex(0xffb44c);
+          lm.emissiveIntensity = 1.8 + 0.12 * Math.sin(timeSec * 4);
+        }
       }
 
       bodyPivot.rotation.x = leanBlend * 0.14 + Math.sin(timeSec * 1.5) * 0.014;
@@ -232,7 +240,6 @@ export function buildVakhterBooth3D(hallwayRect: Rect): VakhterBoothRig {
     },
     getLightSpec(status: VakhterStatus, timeSec: number) {
       const phase = status.phase;
-      const color = phase === "offline" || phase === "idle" ? 0xfbd38d : PHASE_COLORS[phase];
       const baseIntensity =
         phase === "offline"
           ? 1.1
@@ -240,11 +247,11 @@ export function buildVakhterBooth3D(hallwayRect: Rect): VakhterBoothRig {
             ? 1.65
             : 2.15 + Math.sin(timeSec * 8) * 0.35;
       return {
-        x: worldX + 0.2,
-        y: 2.05,
-        z: worldZ + bd * 0.45,
-        color,
-        intensity: baseIntensity,
+        x: worldX + lantern.x,
+        y: lantern.y,
+        z: worldZ + lantern.z,
+        color: 0xffb44c,
+        intensity: 1.7 + baseIntensity,
         distance: 7.2,
       };
     },
