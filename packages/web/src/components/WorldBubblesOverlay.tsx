@@ -1,13 +1,12 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useState } from "react";
+import { useChatScroll } from "./useChatScroll.ts";
 import {
-  ArrowUp,
   CheckCheck,
   ChevronDown,
   ChevronUp,
   Lock,
   LockOpen,
   Maximize2,
-  Mic,
   Sparkles,
 } from "lucide-react";
 import type {
@@ -22,21 +21,9 @@ import type {
 import { ProviderLogo } from "./ProviderLogos.tsx";
 import { ChatMarkdown } from "./ChatMarkdown.tsx";
 
-export interface WorldSpeechBubbleItem {
-  readonly avatarId: string;
-  readonly authorName: string;
-  readonly color: string;
-  readonly text: string;
-  readonly tentativeVoice: string;
-  readonly recording: boolean;
-  readonly isSelf: boolean;
-  readonly canSend: boolean;
-  readonly targetLabel: string | null;
-}
-
 export interface WorldBubblesOverlayProps {
   readonly bubbleAnchorElsRef: { readonly current: Map<string, HTMLElement> };
-  readonly avatars: readonly AvatarState[];
+  readonly avatars: readonly Pick<AvatarState, "id">[];
   readonly selfId: string | null;
   readonly activeZone: OfficeZone | null;
   readonly activeRoom: OfficeRoom | null;
@@ -47,13 +34,7 @@ export interface WorldBubblesOverlayProps {
   readonly isActiveRoomOwner: boolean;
   readonly activeRoomUnlocked: boolean;
   readonly activeRoomOffline: boolean;
-  readonly canSendSelf: boolean;
-  readonly selfDraftText: string;
-  readonly selfTentativeVoice: string;
-  readonly selfRecording: boolean;
-  readonly draftsByChannel: ReadonlyMap<string, ComposerDraftState>;
-  readonly onSendSelf: () => void;
-  readonly onToggleVoice: () => void;
+  readonly draftsByChannel: Readonly<Record<string, ComposerDraftState>>;
   readonly onExpandChat: () => void;
   readonly onToggleRoomLock?: () => void;
   readonly onSettleRoom?: () => void;
@@ -76,13 +57,7 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
     isActiveRoomOwner,
     activeRoomUnlocked,
     activeRoomOffline,
-    canSendSelf,
-    selfDraftText,
-    selfTentativeVoice,
-    selfRecording,
     draftsByChannel,
-    onSendSelf,
-    onToggleVoice,
     onExpandChat,
     onToggleRoomLock,
     onSettleRoom,
@@ -90,18 +65,10 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
   } = props;
 
   const [agentBubbleExpanded, setAgentBubbleExpanded] = useState(false);
-  const agentScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setAgentBubbleExpanded(false);
   }, [activeZone?.id]);
-
-  useEffect(() => {
-    if (!agentBubbleExpanded) return;
-    const el = agentScrollRef.current;
-    if (!el) return;
-    el.scrollTop = el.scrollHeight;
-  }, [activeMessages.length, activeActivity.length, activeZone?.id, agentBubbleExpanded]);
 
   const registerAnchor = (key: string) => (el: HTMLDivElement | null) => {
     if (el) {
@@ -111,57 +78,24 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
     }
   };
 
-  const speechBubbles: WorldSpeechBubbleItem[] = [];
-  const addedAvatarIds = new Set<string>();
-
-  if (selfId) {
-    const selfAvatar = avatars.find((a) => a.id === selfId);
-    const hasSelfSpeech =
-      selfRecording || selfDraftText.trim().length > 0 || selfTentativeVoice.trim().length > 0;
-    if (selfAvatar && hasSelfSpeech) {
-      addedAvatarIds.add(selfId);
-      speechBubbles.push({
-        avatarId: selfId,
-        authorName: selfAvatar.name,
-        color: selfAvatar.color,
-        text: selfDraftText,
-        tentativeVoice: selfTentativeVoice,
-        recording: selfRecording,
-        isSelf: true,
-        canSend:
-          canSendSelf &&
-          (selfDraftText.trim().length > 0 || selfTentativeVoice.trim().length > 0),
-        targetLabel: activeZone?.label ?? null,
-      });
-    }
-  }
-
-  for (const draft of draftsByChannel.values()) {
-    if (!draft.authorId || addedAvatarIds.has(draft.authorId)) continue;
-    const hasContent =
-      draft.recording || draft.text.trim().length > 0 || draft.tentativeVoice.trim().length > 0;
-    if (!hasContent) continue;
-    const av = avatars.find((a) => a.id === draft.authorId);
-    if (!av) continue;
-    addedAvatarIds.add(av.id);
-    speechBubbles.push({
-      avatarId: av.id,
-      authorName: draft.authorName ?? av.name,
-      color: av.color,
-      text: draft.text,
-      tentativeVoice: draft.tentativeVoice,
-      recording: draft.recording,
-      isSelf: false,
-      canSend: false,
-      targetLabel: null,
-    });
+  const speechBubbles = new Map<string, ComposerDraftState>();
+  for (const draft of Object.values(draftsByChannel)) {
+    const id = draft.authorId;
+    if (!id || id === selfId || speechBubbles.has(id)) continue;
+    if (!draft.recording && !draft.text.trim() && !draft.tentativeVoice.trim()) continue;
+    if (avatars.some((avatar) => avatar.id === id)) speechBubbles.set(id, draft);
   }
 
   const showAgentBubble =
     !expandedChatOpen &&
     activeZone !== null &&
-    (activeZone.kind === "main_desk" || activeZone.kind === "cubicle");
+    (activeZone.kind === "main_desk" || activeZone.kind === "cubicle" || activeZone.kind === "vakhter");
 
+  const scroll = useChatScroll(
+    showAgentBubble && agentBubbleExpanded ? activeZone.id : undefined,
+    activeMessages.length,
+    activeActivity.length,
+  );
   const recentMessages = activeMessages.slice(-10);
   const recentActivity = activeActivity
     .filter((act) => {
@@ -189,14 +123,13 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
 
   return (
     <div className="world-bubbles-layer" aria-live="polite">
-      {speechBubbles.map((item) => {
+      {Array.from(speechBubbles, ([id, item]) => {
         const combined = [item.text.trim(), item.tentativeVoice.trim()].filter(Boolean).join(" ");
         return (
           <div
-            key={`speech-${item.avatarId}`}
-            ref={registerAnchor(`avatar:${item.avatarId}`)}
-            className={`comic-speech-bubble ${item.recording ? "is-recording" : ""} ${item.isSelf ? "is-self" : ""}`}
-            style={{ "--bubble-accent": item.color } as React.CSSProperties}
+            key={id}
+            ref={registerAnchor(`avatar:${id}`)}
+            className={`comic-speech-bubble ${item.recording ? "is-recording" : ""}`}
             onWheel={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
           >
@@ -211,30 +144,7 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
               <span className="comic-speech-text">
                 {combined || (item.recording ? "Listening…" : "")}
               </span>
-              {item.isSelf && (
-                <div className="comic-speech-actions">
-                  <button
-                    type="button"
-                    className={`comic-icon-btn ${item.recording ? "is-live" : ""}`}
-                    onClick={onToggleVoice}
-                    title={item.recording ? "Stop voice" : "Voice"}
-                  >
-                    <Mic size={15} />
-                  </button>
-                  {item.canSend && (
-                    <button
-                      type="button"
-                      className="comic-send-btn"
-                      onClick={onSendSelf}
-                      title="Send"
-                    >
-                      <ArrowUp size={16} strokeWidth={2.4} />
-                    </button>
-                  )}
-                </div>
-              )}
             </div>
-            <span className="comic-speech-tail" aria-hidden="true" />
           </div>
         );
       })}
@@ -242,7 +152,7 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
       {showAgentBubble && activeZone && (
         <div
           key={`agent-${activeZone.id}`}
-          ref={registerAnchor(`agent:${activeZone.id}`)}
+          ref={registerAnchor(activeZone.kind === "vakhter" ? "vakhter" : `agent:${activeZone.id}`)}
           className={`agent-world-bubble ${agentBubbleExpanded ? "is-expanded" : "is-collapsed"} ${isWorking ? "is-working" : ""}`}
           onWheel={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
@@ -306,7 +216,7 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
 
           {agentBubbleExpanded && (
             <div
-              ref={agentScrollRef}
+              {...scroll}
               className="agent-world-bubble-scroll"
               onWheel={(e) => e.stopPropagation()}
             >
@@ -356,7 +266,6 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
               )}
             </div>
           )}
-          <span className="agent-world-tail" aria-hidden="true" />
         </div>
       )}
     </div>

@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   Armchair,
+  ArrowRight,
   Check,
   CheckCheck,
   CloudRain,
@@ -17,8 +18,8 @@ import {
   GitBranch,
   Home,
   Layers,
+  LoaderCircle,
   Lock,
-  Maximize2,
   Minimize2,
   Music,
   Paintbrush,
@@ -76,10 +77,12 @@ import {
   type VakhterStatus,
 } from "@t3-office/protocol";
 import { AgentPanel } from "./components/AgentPanel.tsx";
+import { ChoiceDialog, ProjectPicker } from "./components/ChoiceDialog.tsx";
 import { ProviderLogo } from "./components/ProviderLogos.tsx";
 import { WorldBubblesOverlay } from "./components/WorldBubblesOverlay.tsx";
+import { WorldComposer } from "./components/WorldComposer.tsx";
 import { AgentStandBoard, collectAgentMediaItems } from "./components/AgentStandBoard.tsx";
-import { ComposerBar } from "./components/ComposerBar.tsx";
+import { ComposerBar, releaseComposerFocus } from "./components/ComposerBar.tsx";
 import { HostModal } from "./components/HostModal.tsx";
 import type { AgentStandHitData, StandMediaItem } from "./lib/agentStand3d.ts";
 import {
@@ -92,7 +95,7 @@ import {
   type ActiveMiniGame,
   type MiniGameMatchEvent,
 } from "./components/MiniGameQTE.tsx";
-import { OfficeLoader } from "./components/OfficeLoader.tsx";
+import { OfficeLantern, OfficeLoader } from "./components/OfficeLoader.tsx";
 import { MediaLightbox } from "./components/RoomMediaWall.tsx";
 import {
   OfficeScene3D,
@@ -159,7 +162,6 @@ const EMPTY_LAYOUT: OfficeLayout = {
 
 const identityProvider = new BrowserIdentityProvider();
 const STORAGE_PROJECT_KEY = "t3-office:default-project";
-const STORAGE_DRAWER_WIDTH_KEY = "t3-office:drawer-width";
 const STORAGE_DRAFT_PREFIX = "t3-office:draft:";
 const STORAGE_MODEL_SELECTION_KEY = "t3-office:default-model-selection";
 const STORAGE_RUNTIME_MODE_KEY = "t3-office:default-runtime-mode";
@@ -293,14 +295,6 @@ function computeZoneStatusKey(layout: OfficeLayout): string {
   return `${zonesPart}#${roomsPart}`;
 }
 
-function loadInitialDrawerWidth(): number {
-  const raw = Number(localStorage.getItem(STORAGE_DRAWER_WIDTH_KEY));
-  if (Number.isFinite(raw) && raw >= 340 && raw <= 820) {
-    return raw;
-  }
-  return 460;
-}
-
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(), []);
@@ -415,13 +409,9 @@ export function App() {
   }, []);
   const [showAddThreadMenu, setShowAddThreadMenu] = useState(false);
   const [threadFilter, setThreadFilter] = useState("");
-  const [jukeboxMenu, setJukeboxMenu] = useState<{
-    readonly furnitureId: string;
-    readonly x: number;
-    readonly y: number;
-  } | null>(null);
-  const [sprayMenu, setSprayMenu] = useState<{ readonly x: number; readonly y: number } | null>(null);
-  const [rideMenu, setRideMenu] = useState<{ readonly x: number; readonly y: number } | null>(null);
+  const [menuItemId, setMenuItemId] = useState<string | null>(null);
+  const menuItem = menuItemId ? furniture.find((item) => item.id === menuItemId) : null;
+  const closeFurnitureMenu = () => setMenuItemId(null);
   const lastVehicleRef = useRef<VehicleKind | null>(
     (() => {
       try {
@@ -435,22 +425,16 @@ export function App() {
     })(),
   );
   const selfVehicleRef = useRef<VehicleKind | null>(null);
-  const jukeboxPopoverRef = useRef<HTMLDivElement | null>(null);
-  const sprayPopoverRef = useRef<HTMLDivElement | null>(null);
-  const ridePopoverRef = useRef<HTMLDivElement | null>(null);
   const [buildMode, setBuildMode] = useState(false);
   const [buildTool, setBuildTool] = useState<FurnitureKind | "delete">("sofa");
   const [buildCategory, setBuildCategory] = useState<BuildCategoryFilter>("all");
   const [furnitureThumbs, setFurnitureThumbs] = useState<Partial<Record<FurnitureKind, string>> | null>(
     null,
   );
-  const furnitureThumbsDoneRef = useRef(false);
-  const [drawerWidth, setDrawerWidth] = useState<number>(loadInitialDrawerWidth);
   const [expandedChatOpen, setExpandedChatOpen] = useState(false);
   const [showQuickLaunch, setShowQuickLaunch] = useState(false);
   const bubbleAnchorElsRef = useRef<Map<string, HTMLElement>>(new Map());
-  const [quickHostId, setQuickHostId] = useState<string>("");
-  const [quickProjectId, setQuickProjectId] = useState<string>(
+  const [preferredProjectId, setQuickProjectId] = useState<string>(
     () => localStorage.getItem(STORAGE_PROJECT_KEY) ?? "",
   );
   const [quickWorktree, setQuickWorktree] = useState(false);
@@ -556,27 +540,6 @@ export function App() {
   }, [furniture, soundEngine]);
 
   useEffect(() => {
-    if (!jukeboxMenu) return;
-    const onPointerDown = (e: PointerEvent) => {
-      const el = jukeboxPopoverRef.current;
-      if (el && e.target instanceof Node && !el.contains(e.target)) {
-        setJukeboxMenu(null);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setJukeboxMenu(null);
-      }
-    };
-    window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [jukeboxMenu]);
-
-  useEffect(() => {
     void identityProvider
       .resolveIdentity()
       .then((id) => {
@@ -606,12 +569,11 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!buildMode || furnitureThumbsDoneRef.current) return;
+    if (!buildMode) return;
     let active = true;
     void getFurnitureThumbnailsAsync((partial) => {
       if (active) setFurnitureThumbs(partial);
     }).then((thumbs) => {
-      furnitureThumbsDoneRef.current = true;
       if (active) setFurnitureThumbs(thumbs);
     });
     return () => {
@@ -650,21 +612,6 @@ export function App() {
     window.addEventListener("pointerdown", onPointerDown);
     return () => window.removeEventListener("pointerdown", onPointerDown);
   }, [showAddThreadMenu]);
-
-  useEffect(() => {
-    const connectedHosts = hosts.filter((h) => h.enabled && h.connected);
-    if (connectedHosts.length === 0) return;
-    if (!connectedHosts.some((h) => h.id === quickHostId)) {
-      const first = connectedHosts[0]!;
-      setQuickHostId(first.id);
-      if (
-        !quickProjectId ||
-        (quickProjectId !== "__scratch__" && !first.projects.some((p) => p.id === quickProjectId))
-      ) {
-        setQuickProjectId(first.projects[0]?.id ?? "__scratch__");
-      }
-    }
-  }, [hosts, quickHostId, quickProjectId]);
 
   useEffect(() => {
     const syncUiFromAvatarStore = () => {
@@ -1121,6 +1068,7 @@ export function App() {
                 ...activeDraftAttachmentsRef.current,
               ]);
               if (sent) {
+                releaseComposerFocus();
                 setDraft("");
                 handleChangeDraftAttachmentsRef.current([]);
                 voiceBaseDraftRef.current = "";
@@ -1242,7 +1190,7 @@ export function App() {
       : null;
 
   const activeChannelKey = isInVakhterZone ? "vakhter" : activeThreadKey;
-  const draftStorageKey = `${STORAGE_DRAFT_PREFIX}${activeThreadKey ?? (isInVakhterZone ? "vakhter" : "hallway")}`;
+  const draftStorageKey = `${STORAGE_DRAFT_PREFIX}${activeChannelKey ?? "hallway"}`;
 
   activeChannelKeyRef.current = activeChannelKey;
   draftStorageKeyRef.current = draftStorageKey;
@@ -1484,15 +1432,6 @@ export function App() {
     setActiveMiniGame(null);
   }, []);
 
-  const handleOpenJukeboxMenu = useCallback(
-    (furnitureId: string, clientX: number, clientY: number) => {
-      const clampedX = Math.max(12, Math.min(clientX, window.innerWidth - 344));
-      const clampedY = Math.max(12, Math.min(clientY, window.innerHeight - 500));
-      setJukeboxMenu({ furnitureId, x: clampedX, y: clampedY });
-    },
-    [],
-  );
-
   const handleSelectJukeboxTrack = useCallback(
     (furnitureId: string, track: VinylTrackId | null) => {
       clientRef.current?.send({
@@ -1500,7 +1439,7 @@ export function App() {
         furnitureId,
         track,
       });
-      setJukeboxMenu(null);
+      setMenuItemId(null);
     },
     [],
   );
@@ -1599,31 +1538,13 @@ export function App() {
     });
   }, []);
 
-  const handleOpenSprayMenu = useCallback((_furnitureId: string, clientX: number, clientY: number) => {
-    setJukeboxMenu(null);
-    setRideMenu(null);
-    setSprayMenu({
-      x: Math.min(window.innerWidth - 250, Math.max(12, clientX)),
-      y: Math.min(window.innerHeight - 280, Math.max(12, clientY)),
-    });
-  }, []);
-
-  const handleOpenRideMenu = useCallback((_furnitureId: string, clientX: number, clientY: number) => {
-    setJukeboxMenu(null);
-    setSprayMenu(null);
-    setRideMenu({
-      x: Math.min(window.innerWidth - 240, Math.max(12, clientX)),
-      y: Math.min(window.innerHeight - 240, Math.max(12, clientY)),
-    });
-  }, []);
-
   const handleEquipSpray = useCallback((color: string | null) => {
-    setSprayMenu(null);
+    setMenuItemId(null);
     clientRef.current?.send({ type: "equip_spray", color });
   }, []);
 
   const handleClearGraffiti = useCallback(() => {
-    setSprayMenu(null);
+    setMenuItemId(null);
     clientRef.current?.send({ type: "clear_graffiti" });
   }, []);
 
@@ -1652,7 +1573,7 @@ export function App() {
   );
 
   const handleEquipVehicle = useCallback((vehicle: VehicleKind | null) => {
-    setRideMenu(null);
+    setMenuItemId(null);
     if (vehicle) {
       lastVehicleRef.current = vehicle;
       try {
@@ -1873,25 +1794,12 @@ export function App() {
   );
 
   useEffect(() => {
-    if (!showAudioMixer && !sprayMenu && !rideMenu) return;
-    const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as Node | null;
-      if (showAudioMixer && audioMixerRef.current && !audioMixerRef.current.contains(target)) {
-        setShowAudioMixer(false);
-      }
-      if (sprayMenu && sprayPopoverRef.current && !sprayPopoverRef.current.contains(target)) {
-        setSprayMenu(null);
-      }
-      if (rideMenu && ridePopoverRef.current && !ridePopoverRef.current.contains(target)) {
-        setRideMenu(null);
-      }
+    if (!showAudioMixer) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!audioMixerRef.current?.contains(event.target as Node)) setShowAudioMixer(false);
     };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setShowAudioMixer(false);
-        setSprayMenu(null);
-        setRideMenu(null);
-      }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowAudioMixer(false);
     };
     window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("keydown", onKeyDown, true);
@@ -1899,12 +1807,13 @@ export function App() {
       window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("keydown", onKeyDown, true);
     };
-  }, [showAudioMixer, sprayMenu, rideMenu]);
+  }, [showAudioMixer]);
 
-  const selectedQuickHost = useMemo(() => {
-    const connectedHosts = hosts.filter((h) => h.enabled && h.connected && isOwnedHost(h));
-    return connectedHosts.find((h) => h.id === quickHostId) ?? connectedHosts[0] ?? null;
-  }, [hosts, quickHostId, isOwnedHost]);
+  const selectedQuickHost = t3Online ? ownHost : null;
+  const quickProject = preferredProjectId === "__scratch__"
+    ? undefined
+    : selectedQuickHost?.projects.find((project) => project.id === preferredProjectId) ??
+      selectedQuickHost?.projects[0];
 
   useEffect(() => {
     if (!selectedQuickHost || selectedQuickHost.providers.length === 0) return;
@@ -2138,14 +2047,11 @@ export function App() {
         showError("Step onto the green + Connect T3 tile or turn on your T3 host.");
         return false;
       }
-      const isScratch = quickProjectId === "__scratch__" || selectedQuickHost.projects.length === 0;
-      const projectId = isScratch
-        ? null
-        : quickProjectId || selectedQuickHost.projects[0]?.id || null;
+      const isScratch = !quickProject;
       const ok = client.send({
         type: "launch_thread",
         hostId: selectedQuickHost.id,
-        projectId,
+        projectId: quickProject?.id ?? null,
         title: deriveRoomTitle(text),
         message: text,
         scratch: isScratch,
@@ -2170,7 +2076,7 @@ export function App() {
       isInAgentZone,
       activeZone,
       selectedQuickHost,
-      quickProjectId,
+      quickProject,
       quickWorktree,
       quickModelSelection,
       quickRuntimeMode,
@@ -2253,40 +2159,6 @@ export function App() {
     if (buildCategory === "all") return FURNITURE_CATALOG;
     return FURNITURE_CATALOG.filter((item) => item.category === buildCategory);
   }, [buildCategory]);
-
-  const handleStartResize = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      e.preventDefault();
-      const startX = e.clientX;
-      const startW = drawerWidth;
-      let latestW = startW;
-      document.body.style.cursor = "col-resize";
-      document.body.style.userSelect = "none";
-
-      const onMove = (ev: PointerEvent) => {
-        latestW = Math.max(340, Math.min(820, Math.round(startW + (startX - ev.clientX))));
-        setDrawerWidth(latestW);
-      };
-      const finish = (ev?: PointerEvent) => {
-        const finalW = ev
-          ? Math.max(340, Math.min(820, Math.round(startW + (startX - ev.clientX))))
-          : latestW;
-        localStorage.setItem(STORAGE_DRAWER_WIDTH_KEY, String(finalW));
-        document.body.style.cursor = "";
-        document.body.style.userSelect = "";
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", finish);
-        window.removeEventListener("pointercancel", onCancel);
-        window.removeEventListener("blur", onCancel);
-      };
-      const onCancel = () => finish();
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", finish);
-      window.addEventListener("pointercancel", onCancel);
-      window.addEventListener("blur", onCancel);
-    },
-    [drawerWidth],
-  );
 
   const activeMessages = activeThreadKey
     ? (messagesByKey[activeThreadKey] ?? EMPTY_MESSAGES)
@@ -2570,17 +2442,54 @@ export function App() {
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
-  const ownedConnectedHosts = useMemo(
-    () => ownedHosts.filter((h) => h.enabled && h.connected),
-    [ownedHosts],
+  const registerComposer = useCallback((element: HTMLDivElement | null) => {
+    if (!selfId) return;
+    const key = `avatar:${selfId}`;
+    if (element) bubbleAnchorElsRef.current.set(key, element);
+    else bubbleAnchorElsRef.current.delete(key);
+  }, [selfId]);
+
+  const threadComposer = isInAgentZone && activeZone.writable &&
+    !activeZone.targetThreadId?.startsWith("thread:subagent:");
+  const threadSettings = threadComposer && !isInVakhterZone && activeZoneHost &&
+    (activeZoneHost.providers.length > 0 || activeThreadModelSelection !== null) ? (
+      <ModelSelectorBar
+        providers={activeZoneHost.providers}
+        selection={activeThreadModelSelection}
+        runtimeMode={activeThreadRuntimeMode}
+        interactionMode={activeThreadInteractionMode}
+        canEditModes={false}
+        disabled={activeComposerDisabled}
+        onChangeSelection={handleConfigureActiveThread}
+      />
+    ) : null;
+  const quickComposer = showQuickLaunch && selectedQuickHost;
+  const composer = (
+    <ComposerBar
+      autoFocus={!threadComposer}
+      draft={threadComposer ? displayedAgentDraft : draft}
+      attachments={threadComposer && activeComposerDisabled ? EMPTY_ATTACHMENTS : activeDraftAttachments}
+      tentativeVoice={threadComposer ? displayedAgentTentativeVoice : tentativeVoice}
+      recording={threadComposer ? displayedAgentRecording : recording}
+      disabled={threadComposer && activeComposerDisabled}
+      lockedReason={threadComposer ? activeComposerLockedReason : null}
+      liveAuthor={threadComposer ? activeComposerLiveAuthor : null}
+      headerSlot={expandedChatOpen ? threadSettings : null}
+      onChangeDraft={handleChangeDraft}
+      onChangeAttachments={handleChangeDraftAttachments}
+      onTypingPulse={handleTypingPulse}
+      onToggleVoice={handleToggleVoice}
+      onSend={(text, mode, attachments) => {
+        const sent = handleSendMessage(text, mode, attachments);
+        if (sent && !threadComposer) setShowQuickLaunch(false);
+        return sent;
+      }}
+    />
   );
 
   return (
     <div className="app-shell">
-      <div
-        className="workspace"
-        style={{ "--drawer-w": `${drawerWidth}px` } as CSSProperties}
-      >
+      <div className="workspace">
         <div className="stage-container">
           <OfficeScene3D
             layout={layout}
@@ -2608,9 +2517,7 @@ export function App() {
             onPlaceFurniture={handlePlaceFurniture}
             onRemoveFurniture={handleRemoveFurniture}
             onInteractFurniture={handleInteractFurniture}
-            onOpenJukeboxMenu={handleOpenJukeboxMenu}
-            onOpenSprayMenu={handleOpenSprayMenu}
-            onOpenRideMenu={handleOpenRideMenu}
+            onOpenFurnitureMenu={setMenuItemId}
             onClearWalkTarget={handleClearWalkTarget}
             onMoveSelf={handleMoveSelf}
             onSitSelf={handleSitSelf}
@@ -2668,28 +2575,7 @@ export function App() {
             isActiveRoomOwner={!isInVakhterZone && isActiveRoomOwner}
             activeRoomUnlocked={isInVakhterZone || activeRoomUnlocked}
             activeRoomOffline={!isInVakhterZone && activeRoomOffline}
-            canSendSelf={isInAgentZone && !activeComposerDisabled}
-            selfDraftText={isInAgentZone ? displayedAgentDraft : draft}
-            selfTentativeVoice={isInAgentZone ? displayedAgentTentativeVoice : tentativeVoice}
-            selfRecording={isInAgentZone ? displayedAgentRecording : recording}
-            draftsByChannel={new Map(Object.entries(sharedDraftsByKey))}
-            onSendSelf={() => {
-              const combinedText = [
-                isInAgentZone ? displayedAgentDraft : draft,
-                isInAgentZone ? displayedAgentTentativeVoice : tentativeVoice,
-              ]
-                .map((s) => s.trim())
-                .filter(Boolean)
-                .join(" ");
-              if (combinedText.length > 0) {
-                handleSendMessage(
-                  combinedText,
-                  "auto",
-                  activeComposerDisabled ? [] : [...activeDraftAttachments],
-                );
-              }
-            }}
-            onToggleVoice={handleToggleVoice}
+            draftsByChannel={sharedDraftsByKey}
             onExpandChat={() => setExpandedChatOpen(true)}
             onToggleRoomLock={
               activeRoom
@@ -2709,6 +2595,7 @@ export function App() {
               type="button"
               className="hud-segment"
               onClick={handleTeleportHallway}
+              aria-label="Hallway"
               title="Teleport to Hallway"
             >
               <Home size={18} />
@@ -2719,6 +2606,9 @@ export function App() {
               <button
                 type="button"
                 className={`hud-segment ${showAddThreadMenu ? "is-active" : ""}`}
+                aria-label="Threads"
+                aria-expanded={showAddThreadMenu}
+                title="Threads"
                 onClick={() => setShowAddThreadMenu((v) => !v)}
               >
                 <Layers size={18} />
@@ -2789,6 +2679,9 @@ export function App() {
             <button
               type="button"
               className={`hud-segment ${buildMode ? "is-active" : ""}`}
+              aria-label="Build"
+              aria-pressed={buildMode}
+              title="Build"
               onClick={() => setBuildMode((v) => !v)}
             >
               <Armchair size={18} />
@@ -2873,144 +2766,68 @@ export function App() {
             </div>
           </div>
 
-          {jukeboxMenu && (() => {
-            const jukeboxItem = furniture.find((f) => f.id === jukeboxMenu.furnitureId);
-            if (!jukeboxItem) return null;
-            const isPlaying = jukeboxItem.lit ?? true;
-            const currentTrack = jukeboxItem.track ?? DEFAULT_VINYL_TRACK_ID;
-            return (
-              <div
-                ref={jukeboxPopoverRef}
-                className="jukebox-popover"
-                style={{ left: jukeboxMenu.x, top: jukeboxMenu.y }}
-                role="menu"
-                aria-label="Vinyl track picker"
-              >
-                <div className="jukebox-popover-head">
-                  <span className="jukebox-popover-title">
-                    <Disc3 size={19} className={isPlaying ? "spin" : ""} />
-                    <span>Vinyl</span>
-                  </span>
-                  {isPlaying && (
-                    <button
-                      type="button"
-                      className="jukebox-stop-btn"
-                      onClick={() => handleSelectJukeboxTrack(jukeboxMenu.furnitureId, null)}
-                    >
-                      <Pause size={15} />
-                      <span>Pause</span>
-                    </button>
-                  )}
-                </div>
-                <div className="jukebox-track-list">
-                  {VINYL_TRACKS.map((track) => {
-                    const active = isPlaying && currentTrack === track.id;
-                    return (
-                      <button
-                        key={track.id}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={active}
-                        className={`jukebox-track-row ${active ? "is-active" : ""}`}
-                        onClick={() => handleSelectJukeboxTrack(jukeboxMenu.furnitureId, track.id)}
-                      >
-                        {track.id === "new_year" ? (
-                          <Snowflake size={17} style={{ color: active ? "#fde047" : "#7dd3fc", flexShrink: 0 }} />
-                        ) : (
-                          <Music size={17} style={{ color: active ? "#fde047" : "var(--text-subtle)", flexShrink: 0 }} />
-                        )}
-                        <span className="jukebox-track-info">
-                          <span className="jukebox-track-name">{track.title}</span>
-                          <span className="jukebox-track-vibe">{track.vibe}</span>
-                        </span>
-                        {active && <Check size={17} style={{ color: "#fde047", flexShrink: 0 }} />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })()}
-
-          {sprayMenu && (
-            <div
-              ref={sprayPopoverRef}
-              className="jukebox-popover spray-popover"
-              style={{ left: sprayMenu.x, top: sprayMenu.y }}
-              role="menu"
-              aria-label="Spray paint color picker"
-            >
-              <div className="jukebox-popover-head">
-                <span className="jukebox-popover-title">
-                  <Paintbrush size={18} />
-                  <span>Spray Paint</span>
-                </span>
-                {selfSprayColor && (
-                  <button
-                    type="button"
-                    className="jukebox-stop-btn"
-                    onClick={() => handleEquipSpray(null)}
-                  >
-                    <X size={14} />
-                    <span>Put away</span>
-                  </button>
-                )}
-              </div>
-              <div className="spray-color-grid">
-                {SPRAY_PAINT_COLORS.map((c) => {
-                  const active = selfSprayColor?.toLowerCase() === c.hex.toLowerCase();
+          {menuItem?.kind === "jukebox" && (
+            <ChoiceDialog title="Vinyl" icon={<Disc3 />} onClose={closeFurnitureMenu}>
+              <div className="choice-list">
+                {VINYL_TRACKS.map((track) => {
+                  const active = (menuItem.lit ?? true) && (menuItem.track ?? DEFAULT_VINYL_TRACK_ID) === track.id;
                   return (
                     <button
-                      key={c.id}
+                      key={track.id}
                       type="button"
-                      className={`spray-color-btn ${active ? "is-active" : ""}`}
-                      onClick={() => handleEquipSpray(c.hex)}
+                      aria-pressed={active}
+                      onClick={() => handleSelectJukeboxTrack(menuItem.id, track.id)}
                     >
-                      <span className="spray-swatch" style={{ background: c.hex }} />
-                      <span>{c.name}</span>
-                      {active && <Check size={15} style={{ marginLeft: "auto" }} />}
+                      {track.id === "new_year" ? <Snowflake size={20} /> : <Music size={20} />}
+                      <span>{track.title}<small>{track.vibe}</small></span>
+                      {active && <Check size={20} />}
                     </button>
                   );
                 })}
               </div>
-              {graffitiStrokes.length > 0 && (
-                <button
-                  type="button"
-                  className="spray-clear-btn"
-                  onClick={handleClearGraffiti}
-                >
-                  <Trash2 size={14} />
-                  <span>Wipe office graffiti ({graffitiStrokes.length})</span>
+              {(menuItem.lit ?? true) && (
+                <button type="button" className="btn" onClick={() => handleSelectJukeboxTrack(menuItem.id, null)}>
+                  <Pause size={18} /> Pause
                 </button>
               )}
-            </div>
+            </ChoiceDialog>
           )}
 
-          {rideMenu && (
-            <div
-              ref={ridePopoverRef}
-              className="jukebox-popover ride-popover"
-              style={{ left: rideMenu.x, top: rideMenu.y }}
-              role="menu"
-              aria-label="Rides"
-            >
-              <div className="jukebox-popover-head">
-                <span className="jukebox-popover-title">
-                  <Footprints size={18} />
-                  <span>Rides</span>
-                </span>
-                {selfVehicle && (
-                  <button
-                    type="button"
-                    className="jukebox-stop-btn"
-                    onClick={() => handleEquipVehicle(null)}
-                  >
-                    <X size={14} />
-                    <span>Get off</span>
-                  </button>
-                )}
+          {menuItem?.kind === "spray_rack" && (
+            <ChoiceDialog title="Spray paint" icon={<Paintbrush />} onClose={closeFurnitureMenu}>
+              <div className="choice-list">
+                {SPRAY_PAINT_COLORS.map((color) => {
+                  const active = selfSprayColor?.toLowerCase() === color.hex;
+                  return (
+                    <button
+                      key={color.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => handleEquipSpray(color.hex)}
+                    >
+                      <span className="spray-swatch" style={{ background: color.hex }} />
+                      <span>{color.name}</span>
+                      {active && <Check size={20} />}
+                    </button>
+                  );
+                })}
               </div>
-              <div className="ride-option-list">
+              {selfSprayColor && (
+                <button type="button" className="btn" onClick={() => handleEquipSpray(null)}>
+                  Put away
+                </button>
+              )}
+              {graffitiStrokes.length > 0 && (
+                <button type="button" className="btn spray-clear-btn" onClick={handleClearGraffiti}>
+                  <Trash2 size={18} /> Wipe office graffiti ({graffitiStrokes.length})
+                </button>
+              )}
+            </ChoiceDialog>
+          )}
+
+          {menuItem?.kind === "ride_rack" && (
+            <ChoiceDialog title="Rides" icon={<Footprints />} onClose={closeFurnitureMenu}>
+              <div className="choice-list">
                 {(
                   [
                     { id: "rollerblades", label: "Rollerblades" },
@@ -3023,7 +2840,7 @@ export function App() {
                     <button
                       key={ride.id}
                       type="button"
-                      className={`ride-option-btn ${active ? "is-active" : ""}`}
+                      aria-pressed={active}
                       onClick={() => handleEquipVehicle(ride.id)}
                     >
                       <span className="ride-option-icon" aria-hidden="true">
@@ -3050,13 +2867,18 @@ export function App() {
                           </svg>
                         )}
                       </span>
-                      <span className="ride-option-label">{ride.label}</span>
-                      {active && <Check size={16} className="ride-option-check" />}
+                      <span>{ride.label}</span>
+                      {active && <Check size={20} />}
                     </button>
                   );
                 })}
               </div>
-            </div>
+              {selfVehicle && (
+                <button type="button" className="btn" onClick={() => handleEquipVehicle(null)}>
+                  Get off
+                </button>
+              )}
+            </ChoiceDialog>
           )}
 
           {(selfSprayColor || selfHoldingMop || selfVehicle) && !buildMode && !activeMiniGame && (
@@ -3300,6 +3122,7 @@ export function App() {
                       key={cat.id}
                       type="button"
                       className={`build-cat-tab ${buildCategory === cat.id ? "is-active" : ""}`}
+                      aria-pressed={buildCategory === cat.id}
                       onClick={() => setBuildCategory(cat.id)}
                     >
                       {cat.label}
@@ -3335,17 +3158,18 @@ export function App() {
                     key={item.kind}
                     type="button"
                     className={`build-card ${buildTool === item.kind ? "is-active" : ""}`}
+                    aria-pressed={buildTool === item.kind}
                     onClick={() => setBuildTool(item.kind)}
                   >
                     <span className="build-thumb-wrap">
                       {furnitureThumbs?.[item.kind] ? (
                         <img
                           src={furnitureThumbs[item.kind]}
-                          alt={item.label}
+                          alt=""
                           className="build-thumb"
                         />
                       ) : (
-                        <span className="build-thumb-placeholder" />
+                        <LoaderCircle className="build-thumb-placeholder" size={26} />
                       )}
                     </span>
                     <span className="build-card-label">{item.label}</span>
@@ -3355,151 +3179,71 @@ export function App() {
             </div>
           )}
           {!buildMode && !activeMiniGame && !expandedChatOpen && (
-            <div
-              className="floating-bottom-dock"
-              onWheel={(e) => e.stopPropagation()}
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              {isInAgentZone && activeZone && activeZone.writable && !activeZone.targetThreadId?.startsWith("thread:subagent:") ? (
-                <div className="floating-agent-composer">
-                  <div className="floating-agent-composer-top">
-                    {!isInVakhterZone &&
-                    activeZoneHost &&
-                    (activeZoneHost.providers.length > 0 || activeThreadModelSelection !== null) ? (
-                      <ModelSelectorBar
-                        providers={activeZoneHost.providers}
-                        selection={activeThreadModelSelection}
-                        runtimeMode={activeThreadRuntimeMode}
-                        interactionMode={activeThreadInteractionMode}
-                        canEditModes={false}
-                        disabled={activeComposerDisabled}
-                        onChangeSelection={handleConfigureActiveThread}
-                      />
-                    ) : (
-                      <span className="floating-agent-name">{activeZone.label}</span>
-                    )}
-                    <button
-                      type="button"
-                      className="floating-expand-btn"
-                      onClick={() => setExpandedChatOpen(true)}
-                      title="Expand full-screen chat"
-                    >
-                      <Maximize2 size={15} />
-                    </button>
-                  </div>
-                  <ComposerBar
-                    draft={displayedAgentDraft}
-                    attachments={activeComposerDisabled ? EMPTY_ATTACHMENTS : activeDraftAttachments}
-                    tentativeVoice={displayedAgentTentativeVoice}
-                    recording={displayedAgentRecording}
-                    disabled={activeComposerDisabled}
-                    lockedReason={activeComposerLockedReason}
-                    liveAuthor={activeComposerLiveAuthor}
-                    onChangeDraft={handleChangeDraft}
-                    onChangeAttachments={handleChangeDraftAttachments}
-                    onTypingPulse={handleTypingPulse}
-                    onToggleVoice={handleToggleVoice}
-                    onSend={handleSendMessage}
-                  />
-                </div>
-              ) : (
-                <div className="floating-hallway-launcher">
-                  {showQuickLaunch && selectedQuickHost && (
-                    <div className="quick-launch-sheet">
-                      <div className="quick-launch-head">
-                        <div className="quick-launch-pills">
-                          {selectedQuickHost.projects.map((p) => {
-                            const selected = (quickProjectId || selectedQuickHost.projects[0]?.id) === p.id;
-                            return (
-                              <button
-                                key={p.id}
-                                type="button"
-                                className={`ql-project-pill ${selected ? "is-active" : ""}`}
-                                onClick={() => {
-                                  setQuickProjectId(p.id);
-                                  localStorage.setItem(STORAGE_PROJECT_KEY, p.id);
-                                }}
-                              >
-                                {p.name}
-                              </button>
-                            );
-                          })}
-                          <button
-                            type="button"
-                            className={`ql-project-pill ${quickProjectId === "__scratch__" ? "is-active" : ""}`}
-                            onClick={() => {
-                              setQuickProjectId("__scratch__");
-                              localStorage.setItem(STORAGE_PROJECT_KEY, "__scratch__");
-                            }}
-                          >
-                            Scratch
-                          </button>
-                        </div>
-                        <button
-                          type="button"
-                          className={`ql-worktree-toggle ${quickWorktree ? "is-on" : ""}`}
-                          disabled={quickProjectId === "__scratch__"}
-                          onClick={() => setQuickWorktree((v) => !v)}
-                          title="Isolated Git worktree"
-                        >
-                          <GitBranch size={14} />
-                          <span>Worktree</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="floating-expand-btn"
-                          onClick={() => setShowQuickLaunch(false)}
-                          title="Close"
-                        >
-                          <X size={15} />
-                        </button>
-                      </div>
+            <div className={!isInVakhterZone && (threadComposer || quickComposer) ? "world-bubbles-layer composer-layer" : "floating-bottom-dock"}>
+              {threadComposer ? (
+                <WorldComposer
+                  key={activeZone.id}
+                  anchor={isInVakhterZone ? null : registerComposer}
+                  project={isInVakhterZone ? activeZone.label : activeThreadSummary?.projectName || activeZone.label}
+                  model={activeThreadModelSelection?.model}
+                  settings={threadSettings}
+                  onExpand={() => setExpandedChatOpen(true)}
+                >
+                  {composer}
+                </WorldComposer>
+              ) : quickComposer ? (
+                <WorldComposer
+                  anchor={registerComposer}
+                  project={
+                    <ProjectPicker
+                      projects={selectedQuickHost.projects}
+                      selected={quickProject}
+                      onSelect={(id) => {
+                        setQuickProjectId(id);
+                        localStorage.setItem(STORAGE_PROJECT_KEY, id);
+                      }}
+                    />
+                  }
+                  model={quickModelSelection?.model}
+                  onClose={() => setShowQuickLaunch(false)}
+                  settings={
+                    <>
+                      <button
+                        type="button"
+                        className="ql-worktree-toggle"
+                        aria-pressed={quickWorktree && Boolean(quickProject)}
+                        disabled={!quickProject}
+                        onClick={() => setQuickWorktree((value) => !value)}
+                        title="Isolated Git worktree"
+                      >
+                        <GitBranch size={18} />
+                        Worktree
+                      </button>
                       <ModelSelectorBar
                         providers={selectedQuickHost.providers}
                         selection={quickModelSelection}
                         runtimeMode={quickRuntimeMode}
                         interactionMode={quickInteractionMode}
                         canEditModes
-                        disabled={!selectedQuickHost}
                         onChangeSelection={handleChangeQuickModelSelection}
                         onChangeRuntimeMode={handleChangeQuickRuntimeMode}
                         onChangeInteractionMode={handleChangeQuickInteractionMode}
                       />
-                      <ComposerBar
-                        draft={draft}
-                        attachments={activeDraftAttachments}
-                        tentativeVoice={tentativeVoice}
-                        recording={recording}
-                        disabled={!selectedQuickHost}
-                        onChangeDraft={handleChangeDraft}
-                        onChangeAttachments={handleChangeDraftAttachments}
-                        onTypingPulse={handleTypingPulse}
-                        onToggleVoice={handleToggleVoice}
-                        onSend={(text, mode, attachments) => {
-                          const sent = handleSendMessage(text, mode, attachments);
-                          if (sent) setShowQuickLaunch(false);
-                          return sent;
-                        }}
-                      />
-                    </div>
-                  )}
-                  {!showQuickLaunch && (
-                    <button
-                      type="button"
-                      className="floating-new-task-pill"
-                      onClick={() => {
-                        if (selectedQuickHost) {
-                          setShowQuickLaunch(true);
-                        } else {
-                          setShowHostModal(true);
-                        }
-                      }}
-                    >
-                      <Plus size={16} />
-                      <span>{selectedQuickHost ? "New Thread" : "Connect T3"}</span>
-                    </button>
-                  )}
-                </div>
+                    </>
+                  }
+                >
+                  {composer}
+                </WorldComposer>
+              ) : (
+                <button
+                  type="button"
+                  className="floating-new-task-pill"
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={() => selectedQuickHost ? setShowQuickLaunch(true) : setShowHostModal(true)}
+                >
+                  <Plus size={16} />
+                  {selectedQuickHost ? "New Thread" : "Connect T3"}
+                </button>
               )}
             </div>
           )}
@@ -3611,37 +3355,7 @@ export function App() {
                   onToggleRoomLock={handleToggleRoomLock}
                   hideFloatingActions
                 >
-                  {activeZone.writable && !activeZone.targetThreadId?.startsWith("thread:subagent:") ? (
-                    <ComposerBar
-                      draft={displayedAgentDraft}
-                      attachments={activeComposerDisabled ? EMPTY_ATTACHMENTS : activeDraftAttachments}
-                      tentativeVoice={displayedAgentTentativeVoice}
-                      recording={displayedAgentRecording}
-                      disabled={activeComposerDisabled}
-                      lockedReason={activeComposerLockedReason}
-                      liveAuthor={activeComposerLiveAuthor}
-                      headerSlot={
-                        !isInVakhterZone &&
-                        activeZoneHost &&
-                        (activeZoneHost.providers.length > 0 || activeThreadModelSelection !== null) ? (
-                          <ModelSelectorBar
-                            providers={activeZoneHost.providers}
-                            selection={activeThreadModelSelection}
-                            runtimeMode={activeThreadRuntimeMode}
-                            interactionMode={activeThreadInteractionMode}
-                            canEditModes={false}
-                            disabled={activeComposerDisabled}
-                            onChangeSelection={handleConfigureActiveThread}
-                          />
-                        ) : undefined
-                      }
-                      onChangeDraft={handleChangeDraft}
-                      onChangeAttachments={handleChangeDraftAttachments}
-                      onTypingPulse={handleTypingPulse}
-                      onToggleVoice={handleToggleVoice}
-                      onSend={handleSendMessage}
-                    />
-                  ) : null}
+                  {threadComposer && composer}
                 </AgentPanel>
               </div>
             </div>
@@ -3667,12 +3381,12 @@ export function App() {
       {identityReady && !joined && (!identity || identity.displayName.trim().length === 0) && (
         <div className="join-overlay">
           <form className="modal" onSubmit={handleJoin}>
-            <div className="brand" style={{ fontSize: 18 }}>
-              <span className="brand-dot" />
+            <h1 className="brand">
+              <OfficeLantern />
               {roomName}
-            </div>
+            </h1>
             <div className="field">
-              <label htmlFor="join-display-name">Display Name</label>
+              <label htmlFor="join-display-name">Display name</label>
               <input
                 id="join-display-name"
                 className="input"
@@ -3684,7 +3398,7 @@ export function App() {
               />
             </div>
             <button type="submit" className="btn primary" disabled={!connected}>
-              {connected ? "Enter" : "Connecting…"}
+              {connected ? <>Enter office <ArrowRight size={20} /></> : "Connecting…"}
             </button>
           </form>
         </div>

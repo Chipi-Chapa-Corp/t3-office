@@ -10,6 +10,7 @@ export interface ComposerLiveAuthor {
 }
 
 export interface ComposerBarProps {
+  readonly autoFocus?: boolean;
   readonly draft: string;
   readonly attachments: readonly UploadAttachmentInput[];
   readonly tentativeVoice: string;
@@ -47,6 +48,11 @@ async function fileToUpload(file: File): Promise<UploadAttachmentInput> {
   };
 }
 
+export function releaseComposerFocus() {
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && focused.closest(".composer-shell")) focused.blur();
+}
+
 export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
   const {
     draft,
@@ -79,9 +85,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    const nextHeight = Math.min(240, Math.max(44, el.scrollHeight));
-    el.style.height = `${nextHeight}px`;
-    el.style.overflowY = el.scrollHeight > 240 ? "auto" : "hidden";
+    el.style.height = `${el.scrollHeight}px`;
   }, [displayedText]);
 
   useEffect(() => {
@@ -100,6 +104,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
     if (clean.length === 0 && attachments.length === 0) return;
     const sent = onSend(clean, mode, [...attachments]);
     if (sent) {
+      releaseComposerFocus();
       onChangeDraft("");
       onChangeAttachments([]);
     }
@@ -237,6 +242,7 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
         )}
 
         <textarea
+          autoFocus={props.autoFocus}
           ref={textareaRef}
           rows={1}
           className="composer-textarea"

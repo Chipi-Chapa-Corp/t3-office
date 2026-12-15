@@ -1,5 +1,6 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useChatScroll } from "./useChatScroll.ts";
 import { hasShortcutModifier } from "../lib/keyboardShortcuts.ts";
 import {
   ArrowUpRight,
@@ -521,9 +522,6 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_MESSAGES);
   const [activityOpen, setActivityOpen] = useState(true);
   const [expandedSegments, setExpandedSegments] = useState<ReadonlySet<string>>(() => new Set());
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const isPinnedBottomRef = useRef(true);
-  const lastZoneIdRef = useRef<string | null>(null);
   const handleOpenLightbox = useCallback(
     (url: string, caption?: string, group?: readonly Preview[]) => {
       if (group && group.length > 1) {
@@ -654,61 +652,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
     .join("|");
   const canInteract = !roomOffline && (isRoomOwner || roomUnlocked);
 
-  const drawerInnerRef = useRef<HTMLDivElement | null>(null);
-  const handleScroll = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    isPinnedBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 88;
-  }, []);
-
-  useEffect(() => {
-    const container = drawerInnerRef.current;
-    if (!container) return;
-    let rafId = 0;
-    const syncComposerInset = () => {
-      const composer = container.querySelector<HTMLElement>(".composer-shell");
-      const height = composer ? Math.ceil(composer.getBoundingClientRect().height) : 0;
-      container.style.setProperty("--composer-h", `${height}px`);
-      if (isPinnedBottomRef.current && scrollRef.current) {
-        scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-      }
-    };
-    const scheduleSync = () => {
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(syncComposerInset);
-    };
-    syncComposerInset();
-    const ro = new ResizeObserver(scheduleSync);
-    const composer = container.querySelector<HTMLElement>(".composer-shell");
-    if (composer) {
-      ro.observe(composer);
-    }
-    const mo = new MutationObserver(() => {
-      ro.disconnect();
-      const nextComposer = container.querySelector<HTMLElement>(".composer-shell");
-      if (nextComposer) {
-        ro.observe(nextComposer);
-      }
-      scheduleSync();
-    });
-    mo.observe(container, { childList: true });
-    return () => {
-      cancelAnimationFrame(rafId);
-      ro.disconnect();
-      mo.disconnect();
-    };
-  }, [activeZone.id, canInteract]);
-
-  useLayoutEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const zoneChanged = lastZoneIdRef.current !== activeZone.id;
-    lastZoneIdRef.current = activeZone.id;
-    if (zoneChanged || isPinnedBottomRef.current) {
-      el.scrollTop = el.scrollHeight;
-      isPinnedBottomRef.current = true;
-    }
-  }, [messages.length, activeZone.id, isWorking, activityKey]);
+  const scroll = useChatScroll(activeZone.id, messages.length, `${isWorking}:${activityKey}`);
 
   const hasFloatingActions =
     !hideFloatingActions &&
@@ -716,7 +660,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
       (activeZone.kind !== "vakhter" && Boolean(activeZone.hostId && activeZone.threadId)));
 
   return (
-    <div className="drawer-inner" ref={drawerInnerRef}>
+    <div className="drawer-inner">
       {hasFloatingActions && (
         <div className="drawer-float-actions">
           {activeZone.kind !== "vakhter" && activeZone.hostId && activeZone.threadId && (
@@ -769,7 +713,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
         </div>
       )}
 
-      <div className="drawer-body chat-stream" ref={scrollRef} onScroll={handleScroll}>
+      <div className="drawer-body chat-stream" {...scroll}>
         {loadingMessages && nonEmptyMessages.length === 0 ? (
           <div className="chat-empty">Loading…</div>
         ) : nonEmptyMessages.length === 0 ? (

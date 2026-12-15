@@ -735,6 +735,29 @@ describe("OfficeSoundEngine", () => {
     vi.useRealTimers();
   });
 
+  it("keeps mop strokes short and unpitched even during a burst of scrub events", () => {
+    const engine = new OfficeSoundEngine();
+    engine.unlock();
+    const ctx = getUnlockedContext();
+    for (let i = 0; i < 20; i++) {
+      ctx.currentTime = i * 0.06;
+      engine.playMopStroke();
+    }
+    expect(ctx.oscillators).toHaveLength(0);
+    const strokes = ctx.bufferSources.flatMap((source) => source.startCalls);
+    const times = new Set(strokes.map((stroke) => stroke.when));
+    expect(times.size).toBeGreaterThan(1);
+    expect(times.size).toBeLessThanOrEqual(8);
+    for (const stroke of strokes) {
+      expect(stroke.duration).toBeLessThanOrEqual(0.25);
+    }
+    engine.setMuted(true);
+    ctx.currentTime = 2;
+    engine.playMopStroke();
+    expect(ctx.bufferSources).toHaveLength(strokes.length);
+    engine.dispose();
+  });
+
   describe("master mixing bus and room reverb", () => {
     it("wires masterGain -> DynamicsCompressorNode -> destination and stereo 0.38s 2600Hz ConvolverNode wet bus at 0.13", () => {
       const engine = new OfficeSoundEngine();

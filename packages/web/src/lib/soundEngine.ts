@@ -261,6 +261,7 @@ export class OfficeSoundEngine {
   #lastRainSampleFreq = 2735;
   #lastKeySampleIndex = -1;
   #lastKeyClickTime = -1;
+  #lastMopStroke = -1;
   #keyClickBurstDensity = 0;
   #lastUserTypeTime = -1;
   #userTypeNoteIndex = 0;
@@ -2301,6 +2302,38 @@ export class OfficeSoundEngine {
       }
     }
     return next;
+  }
+
+  playMopStroke(volume = 1): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#noiseBuffer || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    if (start - this.#lastMopStroke < 0.16) return;
+    this.#lastMopStroke = start;
+    const duration = 0.19 + Math.random() * 0.05;
+    const stroke = {
+      ctx,
+      start,
+      duration,
+      attack: duration * 0.36,
+      filterType: "bandpass",
+      q: 0.55,
+      reverb: false,
+    } as const;
+    this.#playFilteredNoise({
+      ...stroke,
+      buffer: this.#noiseBuffer,
+      freqStart: 480 + Math.random() * 120,
+      freqEnd: 340,
+      peak: 0.12 * volume,
+    });
+    this.#playFilteredNoise({
+      ...stroke,
+      buffer: this.#whiteNoiseBuffer,
+      freqStart: 1650 + Math.random() * 280,
+      freqEnd: 1050,
+      peak: 0.018 * volume,
+    });
   }
 
   playSprayBurst(): void {
@@ -5210,6 +5243,7 @@ export class OfficeSoundEngine {
     this.#lastThunderIndex = -1;
     this.#lastKeySampleIndex = -1;
     this.#lastKeyClickTime = -1;
+    this.#lastMopStroke = -1;
     this.#keyClickBurstDensity = 0;
     this.#lastUserTypeTime = -1;
     this.#userTypeNoteIndex = 0;

@@ -216,9 +216,7 @@ export interface OfficeScene3DProps {
   readonly onPlaceFurniture: (kind: FurnitureKind, x: number, y: number, rotation: number) => void;
   readonly onRemoveFurniture: (id: string) => void;
   readonly onInteractFurniture: (furnitureId: string) => void;
-  readonly onOpenJukeboxMenu?: (furnitureId: string, clientX: number, clientY: number) => void;
-  readonly onOpenSprayMenu?: (furnitureId: string, clientX: number, clientY: number) => void;
-  readonly onOpenRideMenu?: (furnitureId: string, clientX: number, clientY: number) => void;
+  readonly onOpenFurnitureMenu: (furnitureId: string) => void;
   readonly onClearWalkTarget: () => void;
   readonly onMoveSelf: (x: number, y: number, facing: Facing, elev?: number) => void;
   readonly onSitSelf: (
@@ -2060,11 +2058,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   useEffect(() => {
     const events = props.mopScrubEvents;
     if (!events || events.length === 0) return;
-    const activeLayout =
-      (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) &&
-      frozenLayoutRef.current
-        ? frozenLayoutRef.current
-        : propsRef.current.layout;
     for (const ev of events) {
       if (handledMopScrubsRef.current.has(ev.id)) continue;
       handledMopScrubsRef.current.add(ev.id);
@@ -2072,25 +2065,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const first = handledMopScrubsRef.current.values().next().value;
         if (first) handledMopScrubsRef.current.delete(first);
       }
+      if (ev.avatarId === propsRef.current.selfId) continue;
       const rig = playerRigsRef.current.get(ev.avatarId);
-      const wx = toWorldX(ev.x);
-      const wz = toWorldZ(ev.y);
       if (rig) {
         rig.mopScrubUntil = performance.now() + 360;
-        rig.mopTargetWorldX = wx;
-        rig.mopTargetWorldZ = wz;
+        rig.mopTargetWorldX = toWorldX(ev.x);
+        rig.mopTargetWorldZ = toWorldZ(ev.y);
       }
-      const baseY = getFurnitureBaseY(ev.x, ev.y, activeLayout);
-      spawnInteractionBurst(
-        wx,
-        baseY + 0.1,
-        wz,
-        ev.erasedCount > 0 ? 8 : 4,
-        [0xe0f2fe, 0x7dd3fc, 0xf8fafc, 0x38bdf8],
-        false,
-      );
-      if (ev.erasedCount > 0) {
-        propsRef.current.soundEngine.playAquariumFeed();
+      const listener = localPosRef.current;
+      if (listener && ev.erasedCount > 0) {
+        const distance = Math.hypot(listener.x - ev.x, listener.y - ev.y);
+        if (distance < 180) propsRef.current.soundEngine.playMopStroke(0.5 * (1 - distance / 180));
       }
     }
   }, [props.mopScrubEvents]);
@@ -2245,8 +2230,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           soundEngine.playSynthChord(synthStepRef.current++);
           spawnInteractionBurst(wx, 1.12, wz, 12, [0xc084fc, 0x38bdf8, 0xf472b6]);
         } else if (ev.kind === "mop_bucket") {
-          soundEngine.playAquariumFeed();
-          spawnInteractionBurst(wx, 0.72, wz, 10, [0x7dd3fc, 0xe0f2fe, 0xf8fafc]);
+          soundEngine.playMopStroke(0.65);
         }
 
         const toast = document.createElement("div");
@@ -3480,16 +3464,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           return;
         }
-        if (target.kind === "jukebox" && propsRef.current.onOpenJukeboxMenu) {
-          propsRef.current.onOpenJukeboxMenu(target.id, e.clientX, e.clientY);
-          return;
-        }
-        if (target.kind === "spray_rack" && propsRef.current.onOpenSprayMenu) {
-          propsRef.current.onOpenSprayMenu(target.id, e.clientX, e.clientY);
-          return;
-        }
-        if (target.kind === "ride_rack" && propsRef.current.onOpenRideMenu) {
-          propsRef.current.onOpenRideMenu(target.id, e.clientX, e.clientY);
+        if (target.kind === "jukebox" || target.kind === "spray_rack" || target.kind === "ride_rack") {
+          propsRef.current.onOpenFurnitureMenu(target.id);
           return;
         }
         propsRef.current.onInteractFurniture(target.id);
@@ -3668,6 +3644,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             worldZ: toWorldZ(ly),
           };
           propsRef.current.soundEngine.unlock();
+          propsRef.current.soundEngine.playMopStroke();
           propsRef.current.onMopScrub?.(Math.round(lx), Math.round(ly), 11);
           renderer.domElement.setPointerCapture(e.pointerId);
           return;
@@ -3832,6 +3809,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const nowPerf = performance.now();
             if (nowPerf - activeMopScrubRef.current.lastSentAt >= 60) {
               activeMopScrubRef.current.lastSentAt = nowPerf;
+              propsRef.current.soundEngine.playMopStroke();
               propsRef.current.onMopScrub?.(Math.round(lx), Math.round(ly), 11);
             }
           }
@@ -6004,7 +5982,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const sx = (projVec.x * 0.5 + 0.5) * w;
           const sy = (-projVec.y * 0.5 + 0.5) * h;
           el.style.display = "";
-          el.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`;
+          el.style.setProperty("--anchor-x", `${Math.round(sx)}px`);
+          el.style.setProperty("--anchor-y", `${Math.round(sy)}px`);
         };
         for (const [key, el] of bubbleMap.entries()) {
           if (key.startsWith("avatar:")) {
@@ -6015,6 +5994,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             } else {
               el.style.display = "none";
             }
+          } else if (key === "vakhter" && worldRef.current) {
+            const booth = worldRef.current.vakhterBooth;
+            placeBubble(el, booth.worldX, 2.05, booth.worldZ);
           } else if (key.startsWith("agent:")) {
             const zid = key.slice(6);
             const agentRig = worldRef.current?.agentRigByZoneId.get(zid);

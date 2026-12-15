@@ -16,6 +16,32 @@ const MAX_FALLBACK_MS = 6000;
 const READY_SETTLE_MS = 80;
 const FADE_DURATION_MS = 420;
 
+export function OfficeLantern() {
+  return (
+    <span className="office-loader-lantern" aria-hidden="true">
+      <span className="office-loader-aura" />
+      <svg width="44" height="44" viewBox="0 0 36 36" fill="none">
+        <path
+          d="M18 4.5v3.2M12.5 11.2c0-2 2.4-3.5 5.5-3.5s5.5 1.5 5.5 3.5l1.6 10.6c.3 2-1.2 3.8-3.3 3.8h-7.6c-2.1 0-3.6-1.8-3.3-3.8l1.6-10.6Z"
+          stroke="rgba(243, 224, 180, 0.85)"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M18 14.5c1.7 2.1 2.4 3.6 2.4 5a2.4 2.4 0 1 1-4.8 0c0-1.4.7-2.9 2.4-5Z"
+          fill="#f4c465"
+        />
+        <path
+          d="M13.5 29.5h9"
+          stroke="rgba(243, 224, 180, 0.5)"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
 export function OfficeLoader({
   roomName,
   connected,
@@ -111,27 +137,7 @@ export function OfficeLoader({
       </div>
 
       <div className="office-loader-stage">
-        <div className="office-loader-lantern" aria-hidden="true">
-          <span className="office-loader-aura" />
-          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
-            <path
-              d="M18 4.5v3.2M12.5 11.2c0-2 2.4-3.5 5.5-3.5s5.5 1.5 5.5 3.5l1.6 10.6c.3 2-1.2 3.8-3.3 3.8h-7.6c-2.1 0-3.6-1.8-3.3-3.8l1.6-10.6Z"
-              stroke="rgba(243, 224, 180, 0.85)"
-              strokeWidth="1.6"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M18 14.5c1.7 2.1 2.4 3.6 2.4 5a2.4 2.4 0 1 1-4.8 0c0-1.4.7-2.9 2.4-5Z"
-              fill="#f4c465"
-            />
-            <path
-              d="M13.5 29.5h9"
-              stroke="rgba(243, 224, 180, 0.5)"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-          </svg>
-        </div>
+        <OfficeLantern />
 
         <h1 className="office-loader-title">{roomName}</h1>
 

@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@discord/embedded-app-sdk": "^2.5.0",
+    "@fontsource-variable/nunito-sans": "5.3.1",
     "@t3-office/protocol": "workspace:*",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",

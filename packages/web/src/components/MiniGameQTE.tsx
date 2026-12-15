@@ -9,7 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { Bot, Check, Eye, LogOut, Play, RotateCcw, Trophy, X } from "lucide-react";
+import { Armchair, Bot, Check, Crown, Eye, Gamepad2, LogOut, Play, RotateCcw, Trophy, X } from "lucide-react";
+import { ChoiceDialog } from "./ChoiceDialog.tsx";
 import type { FurnitureKind, LeaderboardEntry, MinigameLeaderboard } from "@t3-office/protocol";
 import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
 import {
@@ -190,12 +191,12 @@ function TableDoneActions(props: {
   return (
     <>
       {!props.isSpectator && (
-        <button type="button" className="qte-done-btn is-primary" onClick={props.onRematch}>
+        <button type="button" className="btn primary" onClick={props.onRematch}>
           <RotateCcw size={18} />
           <span>Rematch</span>
         </button>
       )}
-      <button type="button" className="qte-done-btn" onClick={props.onLobby}>
+      <button type="button" className="btn" onClick={props.onLobby}>
         Lobby
       </button>
     </>
@@ -833,135 +834,93 @@ function SpectatorHudTag() {
   );
 }
 
-function TableLobbyOverlay(props: {
-  readonly slots: readonly TableSlot[];
+function TableLobby({ table, seatLabels, children }: {
+  readonly table: TableMatchState;
   readonly seatLabels: readonly string[];
-  readonly myId: string;
-  readonly filledCount: number;
-  readonly onTakeSlot: (index: number) => void;
-  readonly onLeaveSlot: (index: number) => void;
-  readonly onToggleReady: (index: number) => void;
-  readonly onAddBot: (index: number) => void;
-  readonly onRemoveBot: (index: number) => void;
-  readonly onStart: () => void;
+  readonly children?: ReactNode;
 }) {
-  const {
-    slots,
-    seatLabels,
-    myId,
-    filledCount,
-    onTakeSlot,
-    onLeaveSlot,
-    onToggleReady,
-    onAddBot,
-    onRemoveBot,
-    onStart,
-  } = props;
-
-  const canStart = filledCount >= 2;
+  const opponent = table.mySeatIndex !== null && table.filledCount === 1
+    ? table.slots.find((seat) => seat.kind === "empty")
+    : null;
+  const chess = useContext(LeaderboardContext).currentKind === "chess_table";
+  const waiting = table.slots.some((slot) => slot.kind === "human" && !slot.ready);
 
   return (
-    <div
-      className="qte-lobby-overlay"
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div className="qte-lobby-tray">
-        <div className={`qte-lobby-seats is-count-${slots.length}`}>
-          {slots.map((slot) => {
-            const label = seatLabels[slot.index] ?? `Seat ${slot.index + 1}`;
-            const isSelf = slot.kind === "human" && slot.id === myId;
-
-            if (slot.kind === "empty") {
-              return (
-                <div key={slot.index} className="qte-lobby-seat is-empty">
-                  <button
-                    type="button"
-                    className="qte-lobby-sit-btn"
-                    onClick={() => onTakeSlot(slot.index)}
-                  >
-                    <span className="qte-lobby-seat-tag">{label}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="qte-lobby-bot-add"
-                    onClick={() => onAddBot(slot.index)}
-                    aria-label={`Add bot to ${label}`}
-                  >
-                    <Bot size={18} />
-                    <span>+</span>
-                  </button>
-                </div>
-              );
-            }
-
-            if (slot.kind === "bot") {
-              return (
-                <div key={slot.index} className="qte-lobby-seat is-bot">
-                  <span className="qte-lobby-seat-main">
-                    <Bot size={19} className="qte-lobby-bot-ico" />
-                    <span className="qte-lobby-seat-name">{slot.name}</span>
-                  </span>
-                  <button
-                    type="button"
-                    className="qte-lobby-icon-btn"
-                    onClick={() => onRemoveBot(slot.index)}
-                    aria-label={`Remove ${slot.name}`}
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-              );
-            }
-
-            if (isSelf) {
-              return (
-                <div key={slot.index} className={`qte-lobby-seat is-self ${slot.ready ? "is-ready" : ""}`}>
-                  <button
-                    type="button"
-                    className="qte-lobby-ready-btn"
-                    onClick={() => onToggleReady(slot.index)}
-                    aria-label={slot.ready ? "Set not ready" : "Set ready"}
-                  >
-                    <span className={`qte-lobby-dot ${slot.ready ? "is-ready" : ""}`}>
-                      {slot.ready && <Check size={15} strokeWidth={3} />}
-                    </span>
-                    <span className="qte-lobby-seat-name">{slot.name}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="qte-lobby-icon-btn"
-                    onClick={() => onLeaveSlot(slot.index)}
-                    aria-label="Leave seat"
-                  >
-                    <LogOut size={18} />
-                  </button>
-                </div>
-              );
-            }
-
-            return (
-              <div key={slot.index} className="qte-lobby-seat is-peer">
-                <span className="qte-lobby-seat-main">
-                  <span className={`qte-lobby-live-dot ${slot.ready ? "is-ready" : ""}`} />
-                  <span className="qte-lobby-seat-name">{slot.name}</span>
+    <>
+      {children}
+      {table.slots.map((slot) => {
+        const label = seatLabels[slot.index]!;
+        const isSelf = table.mySeatIndex === slot.index;
+        const isBot = slot.kind === "bot";
+        return (
+          <div className="qte-lobby-seat" key={slot.index}>
+            {slot.kind === "empty" ? (
+              <>
+                <button
+                  type="button"
+                  className="qte-lobby-join"
+                  onClick={() => table.takeSlot(slot.index)}
+                >
+                  {chess ? <Crown size={20} fill={slot.index === 0 ? "currentColor" : "var(--ink)"} /> : <Armchair size={20} />}
+                  {table.mySeatIndex !== null ? "Switch to" : chess ? "Play as" : "Take"} {label}
+                </button>
+                <button
+                  type="button"
+                  className="qte-lobby-bot-add"
+                  onClick={() => table.addBot(slot.index)}
+                  aria-label={`Add bot to ${label}`}
+                >
+                  <Bot size={19} /> Add bot
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="qte-lobby-seat-name">
+                  {isBot ? <Bot size={20} /> : <Armchair size={20} />}
+                  <span>{label}</span>
+                  <strong title={slot.name}>{isSelf ? "You" : slot.name}</strong>
                 </span>
-              </div>
-            );
-          })}
-        </div>
-
+                {isSelf ? (
+                  <button
+                    type="button"
+                    aria-pressed={slot.ready}
+                    onClick={() => table.toggleReady(slot.index)}
+                  >
+                    {slot.ready && <Check size={18} />}
+                    {slot.ready ? "Ready" : "Not ready"}
+                  </button>
+                ) : !isBot && (
+                  <span className="qte-lobby-status">{slot.ready ? "Ready" : "Not ready"}</span>
+                )}
+                {(isSelf || isBot) && (
+                  <button
+                    type="button"
+                    title={isSelf ? "Leave seat" : `Remove ${slot.name}`}
+                    onClick={() => isSelf ? table.leaveSlot(slot.index) : table.removeBot(slot.index)}
+                  >
+                    {isSelf ? <LogOut size={18} /> : <X size={18} />}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })}
+      {(opponent || table.filledCount >= 2) && (
         <button
           type="button"
-          className="qte-lobby-start-btn"
-          disabled={!canStart}
-          onClick={onStart}
+          className="btn primary qte-lobby-start-btn"
+          disabled={waiting}
+          onClick={() => {
+            if (opponent) table.addBot(opponent.index);
+            table.startMatch();
+          }}
         >
-          <Play size={20} fill="currentColor" />
-          <span>Start</span>
+          <Play size={18} fill="currentColor" />
+          {waiting ? "Waiting for players" : opponent ? "Play against bot" : table.mySeatIndex === null ? "Start and watch" : "Start game"}
         </button>
-      </div>
-    </div>
+      )}
+    </>
   );
 }
 
@@ -992,9 +951,19 @@ const LEADERBOARD_GAME_LABELS: ReadonlyArray<{ readonly kind: FurnitureKind; rea
   { kind: "slot_machine", label: "Slots" },
 ];
 
+function listenForGameKeys(onKey: (event: KeyboardEvent) => void) {
+  const handleKey = (event: KeyboardEvent) => {
+    if (event.target instanceof Element && event.target.closest("dialog")) return;
+    onKey(event);
+  };
+  window.addEventListener("keydown", handleKey, true);
+  return () => window.removeEventListener("keydown", handleKey, true);
+}
+
 function GameShell(props: {
   readonly label: string;
   readonly hud: ReactNode;
+  readonly lobby?: ReactNode;
   readonly callout: FloatingCallout | null;
   readonly doneSummary: string | null;
   readonly doneActions?: ReactNode;
@@ -1033,42 +1002,49 @@ function GameShell(props: {
     };
   }, []);
 
+  const party = lbCtx.currentKind === "sofa" || lbCtx.currentKind === "meeting_table";
+  const header = (
+    <div className="qte-hud">
+      <div className="qte-hud-scorebar">
+        {props.lobby ? <><Gamepad2 size={22} /> {party ? "Table games" : label}</> : hud}
+      </div>
+      <div className="qte-hud-controls">
+        <button
+          type="button"
+          className={`qte-lb-btn ${showLeaderboard ? "is-active" : ""}`}
+          onClick={() => setShowLeaderboard((v) => !v)}
+          title="Leaderboard"
+          aria-label="Leaderboard"
+          aria-expanded={showLeaderboard}
+        >
+          <Trophy size={16} />
+          <span>Records</span>
+          {lbCtx.entries.length > 0 && <span className="qte-lb-count">{lbCtx.entries.length}</span>}
+        </button>
+        {onEndGame && !doneSummary && (
+          <button
+            type="button"
+            className="qte-end-game-btn"
+            onClick={onEndGame}
+          >
+            End Game
+          </button>
+        )}
+        <button type="button" className="qte-close" onClick={onClose} aria-label="Close">
+          <X size={20} />
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div
-      className="qte-overlay qte-prop"
+      className={`qte-overlay qte-prop ${props.lobby ? "is-lobby" : ""}`}
       role="dialog"
       aria-label={label}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <div className="qte-hud">
-        <div className="qte-hud-scorebar">{hud}</div>
-        <div className="qte-hud-controls">
-          <button
-            type="button"
-            className={`qte-lb-btn ${showLeaderboard ? "is-active" : ""}`}
-            onClick={() => setShowLeaderboard((v) => !v)}
-            title="Leaderboard"
-            aria-label="Leaderboard"
-            aria-expanded={showLeaderboard}
-          >
-            <Trophy size={16} />
-            <span>Records</span>
-            {lbCtx.entries.length > 0 && <span className="qte-lb-count">{lbCtx.entries.length}</span>}
-          </button>
-          {onEndGame && !doneSummary && (
-            <button
-              type="button"
-              className="qte-end-game-btn"
-              onClick={onEndGame}
-            >
-              End Game
-            </button>
-          )}
-          <button type="button" className="qte-close" onClick={onClose} aria-label="Close">
-            <X size={20} />
-          </button>
-        </div>
-      </div>
+      {!props.lobby && header}
       <div className={`qte-hit-surface ${doneSummary ? "is-done" : ""}`}>
         {callout && !doneSummary && (
           <div
@@ -1079,35 +1055,22 @@ function GameShell(props: {
             {callout.label}
           </div>
         )}
+        {props.lobby && (
+          <div className="qte-lobby-tray" onPointerDown={(event) => event.stopPropagation()}>
+            {header}
+            {props.lobby}
+          </div>
+        )}
         {children}
         {showLeaderboard && (
-          <div
-            className="qte-lb-panel"
-            role="dialog"
-            aria-label={`${label} Leaderboard`}
-            onPointerDown={(e) => e.stopPropagation()}
-            onWheel={(e) => e.stopPropagation()}
-          >
-            <div className="qte-lb-head">
-              <span className="qte-lb-title">
-                <Trophy size={17} />
-                <span>Office Leaderboard</span>
-              </span>
-              <button
-                type="button"
-                className="qte-close"
-                onClick={() => setShowLeaderboard(false)}
-                aria-label="Close leaderboard"
-              >
-                <X size={16} />
-              </button>
-            </div>
+          <ChoiceDialog title="Leaderboard" icon={<Trophy />} onClose={() => setShowLeaderboard(false)}>
             <div className="qte-lb-tabs">
               {LEADERBOARD_GAME_LABELS.map((item) => (
                 <button
                   key={item.kind}
                   type="button"
                   className={`qte-lb-tab ${selectedLbKind === item.kind ? "is-active" : ""}`}
+                  aria-pressed={selectedLbKind === item.kind}
                   onClick={() => setSelectedLbKind(item.kind)}
                 >
                   {item.label}
@@ -1116,7 +1079,7 @@ function GameShell(props: {
             </div>
             <div className="qte-lb-body">
               {activeLbEntries.length === 0 ? (
-                <div className="qte-lb-empty">No records yet — finish a match to claim #1!</div>
+                <div className="qte-lb-empty">Finish a match to set the first record.</div>
               ) : (
                 <table className="qte-lb-table">
                   <thead>
@@ -1144,14 +1107,14 @@ function GameShell(props: {
                 </table>
               )}
             </div>
-          </div>
+          </ChoiceDialog>
         )}
         {doneSummary && (
           <div className="qte-done-ribbon" onPointerDown={(e) => e.stopPropagation()}>
             <span className="qte-done-text">{doneSummary}</span>
             <div className="qte-done-actions">
               {doneActions ?? (
-                <button type="button" className="qte-done-btn" onClick={onClose}>
+                <button type="button" className="btn" onClick={onClose}>
                   Done
                 </button>
               )}
@@ -1822,8 +1785,7 @@ function BlitzChessGame(props: MiniGameQTEProps) {
         onClose();
       }
     };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return listenForGameKeys(onKey);
   }, [onClose]);
 
   const legalMovesForSelected = useMemo(() => {
@@ -1887,6 +1849,9 @@ function BlitzChessGame(props: MiniGameQTEProps) {
   return (
     <GameShell
       label="Chess"
+      lobby={table.phase === "lobby" && (
+        <TableLobby table={table} seatLabels={CHESS_SEAT_LABELS} />
+      )}
       callout={callout}
       doneSummary={doneSummary}
       doneActions={
@@ -1911,7 +1876,7 @@ function BlitzChessGame(props: MiniGameQTEProps) {
         </>
       }
     >
-      <div className="qte-scene qte-chess-scene">
+      <div className="qte-scene qte-chess-scene" inert={table.phase === "lobby"}>
         <div className={`qte-chess-slab qte-chess-board-slab ${impactClass}`}>
           <div className="qte-chess-inlay qte-chess-board-inlay">
             <div className="qte-chess-6x6">
@@ -1954,20 +1919,6 @@ function BlitzChessGame(props: MiniGameQTEProps) {
                 );
               })}
             </div>
-            {table.phase === "lobby" && (
-              <TableLobbyOverlay
-                slots={table.slots}
-                seatLabels={CHESS_SEAT_LABELS}
-                myId={table.myId}
-                filledCount={table.filledCount}
-                onTakeSlot={table.takeSlot}
-                onLeaveSlot={table.leaveSlot}
-                onToggleReady={table.toggleReady}
-                onAddBot={table.addBot}
-                onRemoveBot={table.removeBot}
-                onStart={table.startMatch}
-              />
-            )}
           </div>
           <div className="qte-chess-files qte-chess-files-6" aria-hidden="true">
             {fileLabels.map((file) => (
@@ -2020,7 +1971,7 @@ function PingPongPaddleSvg(props: { readonly tone: "player" | "rival" }) {
 
 const PP_TARGET_POINTS = 5;
 const PP_PADDLE_HALF = 0.13;
-const PP_SEAT_LABELS: readonly string[] = ["Near", "Far"];
+const PP_SEAT_LABELS: readonly string[] = ["Near side", "Far side"];
 const PP_PIPS: readonly number[] = [0, 1, 2, 3, 4];
 
 function PingPongGame(props: MiniGameQTEProps) {
@@ -2651,7 +2602,7 @@ function PingPongGame(props: MiniGameQTEProps) {
     window.addEventListener("selectstart", swallowWhileCaptured, true);
     window.addEventListener("wheel", swallowWhileCaptured, { capture: true, passive: false });
     window.addEventListener("contextmenu", onContextMenu, true);
-    window.addEventListener("keydown", onKeyDown, true);
+    const stopGameKeys = listenForGameKeys(onKeyDown);
     window.addEventListener("keyup", onKeyUp, true);
     document.addEventListener("pointerlockchange", onPointerLockChange);
     return () => {
@@ -2667,7 +2618,7 @@ function PingPongGame(props: MiniGameQTEProps) {
       window.removeEventListener("selectstart", swallowWhileCaptured, true);
       window.removeEventListener("wheel", swallowWhileCaptured, true);
       window.removeEventListener("contextmenu", onContextMenu, true);
-      window.removeEventListener("keydown", onKeyDown, true);
+      stopGameKeys();
       window.removeEventListener("keyup", onKeyUp, true);
     };
   }, [onClose, triggerSmash]);
@@ -2957,6 +2908,9 @@ function PingPongGame(props: MiniGameQTEProps) {
   return (
     <GameShell
       label="Ping Pong"
+      lobby={table.phase === "lobby" && (
+        <TableLobby table={table} seatLabels={PP_SEAT_LABELS} />
+      )}
       callout={callout}
       doneSummary={doneSummary}
       doneActions={
@@ -2997,7 +2951,7 @@ function PingPongGame(props: MiniGameQTEProps) {
       {canControl && trackingActive && (
         <div className="qte-capture-shield" aria-hidden="true" />
       )}
-      <div className={`qte-scene qte-pp-scene ${canControl && trackingActive ? "is-tracking" : ""}`}>
+      <div className={`qte-scene qte-pp-scene ${canControl && trackingActive ? "is-tracking" : ""}`} inert={table.phase === "lobby"}>
         <div className={`qte-pp-table qte-pp-rally-table ${impactClass}`}>
           <div className="qte-pp-deck-clip" aria-hidden="true">
             <div className="qte-pp-sheen" />
@@ -3034,20 +2988,6 @@ function PingPongGame(props: MiniGameQTEProps) {
               </div>
             </div>
           </div>
-          {table.phase === "lobby" && (
-            <TableLobbyOverlay
-              slots={table.slots}
-              seatLabels={PP_SEAT_LABELS}
-              myId={table.myId}
-              filledCount={table.filledCount}
-              onTakeSlot={table.takeSlot}
-              onLeaveSlot={table.leaveSlot}
-              onToggleReady={table.toggleReady}
-              onAddBot={table.addBot}
-              onRemoveBot={table.removeBot}
-              onStart={table.startMatch}
-            />
-          )}
         </div>
         <div className="qte-floor-shadow qte-pp-floor-shadow" aria-hidden="true" />
       </div>
@@ -3293,8 +3233,7 @@ function SynthJamGame(props: MiniGameQTEProps) {
         hitLane(laneIdx);
       }
     };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
+    return listenForGameKeys(onKeyDown);
   }, [hitLane, onClose, resetRun]);
 
   useEffect(() => {
@@ -3460,11 +3399,11 @@ function SynthJamGame(props: MiniGameQTEProps) {
       doneSummary={doneSummary}
       doneActions={
         <>
-          <button type="button" className="qte-done-btn is-primary" onClick={resetRun}>
+          <button type="button" className="btn primary" onClick={resetRun}>
             <RotateCcw size={18} />
             <span>Again</span>
           </button>
-          <button type="button" className="qte-done-btn" onClick={onClose}>
+          <button type="button" className="btn" onClick={onClose}>
             Done
           </button>
         </>
@@ -3994,7 +3933,7 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
     window.addEventListener("selectstart", swallowWhileCaptured, true);
     window.addEventListener("wheel", swallowWhileCaptured, { capture: true, passive: false });
     window.addEventListener("contextmenu", onContextMenu, true);
-    window.addEventListener("keydown", onKeyDown, true);
+    const stopGameKeys = listenForGameKeys(onKeyDown);
     window.addEventListener("keyup", onKeyUp, true);
     document.addEventListener("pointerlockchange", onPointerLockChange);
     return () => {
@@ -4011,7 +3950,7 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
       window.removeEventListener("selectstart", swallowWhileCaptured, true);
       window.removeEventListener("wheel", swallowWhileCaptured, true);
       window.removeEventListener("contextmenu", onContextMenu, true);
-      window.removeEventListener("keydown", onKeyDown, true);
+      stopGameKeys();
       window.removeEventListener("keyup", onKeyUp, true);
     };
   }, [fireLaser, onClose, resetRun]);
@@ -4493,11 +4432,11 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
       doneSummary={doneSummary}
       doneActions={
         <>
-          <button type="button" className="qte-done-btn is-primary" onClick={resetRun}>
+          <button type="button" className="btn primary" onClick={resetRun}>
             <RotateCcw size={18} />
             <span>Again</span>
           </button>
-          <button type="button" className="qte-done-btn" onClick={onClose}>
+          <button type="button" className="btn" onClick={onClose}>
             Done
           </button>
         </>
@@ -5160,8 +5099,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
         }
       }
     };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
+    return listenForGameKeys(onKeyDown);
   }, [handlePlungerStrike, onClose]);
 
   const activeSeats = table.slots.filter((s) => s.kind !== "empty");
@@ -5194,6 +5132,11 @@ function PartyDuelBoard(props: PartyBoardProps) {
   return (
     <GameShell
       label="Quick Draw"
+      lobby={table.phase === "lobby" && (
+        <TableLobby table={table} seatLabels={PARTY_SEAT_LABELS}>
+          {subGameSwitcher}
+        </TableLobby>
+      )}
       callout={callout}
       doneSummary={doneSummary}
       doneActions={
@@ -5222,8 +5165,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
         </>
       }
     >
-      {table.phase === "lobby" && subGameSwitcher}
-      <div className="qte-scene qte-qd-scene">
+      <div className="qte-scene qte-qd-scene" inert={table.phase === "lobby"}>
         <div className={`qte-qd-deck ${impactClass} is-phase-${duelPhase}`}>
           <div className="qte-qd-grain" aria-hidden="true" />
           <div className="qte-qd-brass-inlay" aria-hidden="true" />
@@ -5300,20 +5242,6 @@ function PartyDuelBoard(props: PartyBoardProps) {
             ))}
           </div>
 
-          {table.phase === "lobby" && (
-            <TableLobbyOverlay
-              slots={table.slots}
-              seatLabels={PARTY_SEAT_LABELS}
-              myId={table.myId}
-              filledCount={table.filledCount}
-              onTakeSlot={table.takeSlot}
-              onLeaveSlot={table.leaveSlot}
-              onToggleReady={table.toggleReady}
-              onAddBot={table.addBot}
-              onRemoveBot={table.removeBot}
-              onStart={table.startMatch}
-            />
-          )}
         </div>
         <div className="qte-floor-shadow qte-qd-floor-shadow" aria-hidden="true" />
       </div>
@@ -5930,8 +5858,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
         handleTileClickRef.current(tile);
       }
     };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
+    return listenForGameKeys(onKeyDown);
   }, []);
 
   const activeSeats = table.slots.filter((s) => s.kind !== "empty");
@@ -5943,6 +5870,11 @@ function PartyMemoryBoard(props: PartyBoardProps) {
   return (
     <GameShell
       label="Pattern Race"
+      lobby={table.phase === "lobby" && (
+        <TableLobby table={table} seatLabels={PARTY_SEAT_LABELS}>
+          {subGameSwitcher}
+        </TableLobby>
+      )}
       callout={callout}
       doneSummary={doneSummary}
       doneActions={
@@ -5971,8 +5903,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
         </>
       }
     >
-      {table.phase === "lobby" && subGameSwitcher}
-      <div className="qte-scene qte-pr-scene">
+      <div className="qte-scene qte-pr-scene" inert={table.phase === "lobby"}>
         <div className={`qte-pr-console ${impactClass}`}>
           <div className="qte-pr-grain" aria-hidden="true" />
 
@@ -6092,20 +6023,6 @@ function PartyMemoryBoard(props: PartyBoardProps) {
             })}
           </div>
 
-          {table.phase === "lobby" && (
-            <TableLobbyOverlay
-              slots={table.slots}
-              seatLabels={PARTY_SEAT_LABELS}
-              myId={table.myId}
-              filledCount={table.filledCount}
-              onTakeSlot={table.takeSlot}
-              onLeaveSlot={table.leaveSlot}
-              onToggleReady={table.toggleReady}
-              onAddBot={table.addBot}
-              onRemoveBot={table.removeBot}
-              onStart={table.startMatch}
-            />
-          )}
         </div>
         <div className="qte-floor-shadow qte-pr-floor-shadow" aria-hidden="true" />
       </div>
