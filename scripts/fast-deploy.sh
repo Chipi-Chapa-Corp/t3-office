@@ -54,9 +54,10 @@ if [[ "$MODE" == "--push" || "$MODE" == "--push-frontend" ]]; then
   if [[ "$MODE" == "--push-frontend" ]]; then
     tar -C "$APP_DIR" -cf - \
       packages/web/dist/assets \
+      packages/web/dist/models \
       packages/web/dist/index.html \
       packages/web/dist/build-manifest.json \
-      | ssh "$REMOTE_HOST" "cd '$REMOTE_DIR' && git pull --ff-only -q && podman exec -i t3-office-app sh -lc 'rm -rf /app/packages/web/dist/assets && tar -C /app -xf -' && git rev-parse HEAD > .deploy-commit.sha"
+      | ssh "$REMOTE_HOST" "cd '$REMOTE_DIR' && git pull --ff-only -q && podman exec -i t3-office-app sh -lc 'rm -rf /app/packages/web/dist/assets /app/packages/web/dist/models && tar -C /app -xf -' && git rev-parse HEAD > .deploy-commit.sha"
     t_sync_end=$(date +%s%3N)
     echo "[fast-deploy] push-frontend total_ms=$((t_sync_end - t_total_start)) build_ms=$((t_build_end - t_build_start)) sync_and_swap_ms=$((t_sync_end - t_sync_start)) (0ms backend downtime)"
     exit 0
@@ -69,11 +70,12 @@ if [[ "$MODE" == "--push" || "$MODE" == "--push-frontend" ]]; then
     packages/t3-bridge/dist \
     packages/server/dist \
     packages/web/dist/assets \
+    packages/web/dist/models \
     packages/web/dist/index.html \
     packages/web/dist/build-manifest.json \
     | ssh "$REMOTE_HOST" 'set -euo pipefail
 cd /home/kitkat/apps/t3-office
-podman exec -i t3-office-app sh -lc "rm -rf /app/packages/web/dist/assets && tar -C /app -xf -"
+podman exec -i t3-office-app sh -lc "rm -rf /app/packages/web/dist/assets /app/packages/web/dist/models && tar -C /app -xf -"
 git pull --ff-only -q &
 pid_git=$!
 t0=$(date +%s%3N)
