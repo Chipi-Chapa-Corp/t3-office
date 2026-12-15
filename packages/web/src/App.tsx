@@ -21,12 +21,8 @@ import {
   LoaderCircle,
   Lock,
   Minimize2,
-  Music,
-  Paintbrush,
-  Pause,
   Plus,
   Search,
-  Snowflake,
   Sparkles,
   Trash2,
   Unlock,
@@ -40,8 +36,6 @@ import {
   computeStandKinds,
   createDefaultVakhterStatus,
   DEFAULT_VINYL_TRACK_ID,
-  SPRAY_PAINT_COLORS,
-  VINYL_TRACKS,
   type AgentStandKind,
   type ComposerDraftState,
   type Facing,
@@ -77,7 +71,8 @@ import {
   type VakhterStatus,
 } from "@t3-office/protocol";
 import { AgentPanel } from "./components/AgentPanel.tsx";
-import { ChoiceDialog, ProjectPicker } from "./components/ChoiceDialog.tsx";
+import { ProjectPicker } from "./components/ChoiceDialog.tsx";
+import { RideShop, SprayShop, VinylPlayer } from "./components/FurnitureShop.tsx";
 import { ProviderLogo } from "./components/ProviderLogos.tsx";
 import { WorldBubblesOverlay } from "./components/WorldBubblesOverlay.tsx";
 import { WorldComposer } from "./components/WorldComposer.tsx";
@@ -2767,120 +2762,25 @@ export function App() {
           </div>
 
           {menuItem?.kind === "jukebox" && (
-            <ChoiceDialog title="Vinyl" icon={<Disc3 />} onClose={closeFurnitureMenu}>
-              <div className="choice-list">
-                {VINYL_TRACKS.map((track) => {
-                  const active = (menuItem.lit ?? true) && (menuItem.track ?? DEFAULT_VINYL_TRACK_ID) === track.id;
-                  return (
-                    <button
-                      key={track.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => handleSelectJukeboxTrack(menuItem.id, track.id)}
-                    >
-                      {track.id === "new_year" ? <Snowflake size={20} /> : <Music size={20} />}
-                      <span>{track.title}<small>{track.vibe}</small></span>
-                      {active && <Check size={20} />}
-                    </button>
-                  );
-                })}
-              </div>
-              {(menuItem.lit ?? true) && (
-                <button type="button" className="btn" onClick={() => handleSelectJukeboxTrack(menuItem.id, null)}>
-                  <Pause size={18} /> Pause
-                </button>
-              )}
-            </ChoiceDialog>
+            <VinylPlayer
+              track={menuItem.track ?? DEFAULT_VINYL_TRACK_ID}
+              playing={menuItem.lit ?? true}
+              onPlay={(track) => handleSelectJukeboxTrack(menuItem.id, track)}
+              onClose={closeFurnitureMenu}
+            />
           )}
-
           {menuItem?.kind === "spray_rack" && (
-            <ChoiceDialog title="Spray paint" icon={<Paintbrush />} onClose={closeFurnitureMenu}>
-              <div className="choice-list">
-                {SPRAY_PAINT_COLORS.map((color) => {
-                  const active = selfSprayColor?.toLowerCase() === color.hex;
-                  return (
-                    <button
-                      key={color.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => handleEquipSpray(color.hex)}
-                    >
-                      <span className="spray-swatch" style={{ background: color.hex }} />
-                      <span>{color.name}</span>
-                      {active && <Check size={20} />}
-                    </button>
-                  );
-                })}
-              </div>
-              {selfSprayColor && (
-                <button type="button" className="btn" onClick={() => handleEquipSpray(null)}>
-                  Put away
-                </button>
-              )}
-              {graffitiStrokes.length > 0 && (
-                <button type="button" className="btn spray-clear-btn" onClick={handleClearGraffiti}>
-                  <Trash2 size={18} /> Wipe office graffiti ({graffitiStrokes.length})
-                </button>
-              )}
-            </ChoiceDialog>
+            <SprayShop
+              color={selfSprayColor}
+              graffitiCount={graffitiStrokes.length}
+              onEquip={handleEquipSpray}
+              onClear={handleClearGraffiti}
+              onClose={closeFurnitureMenu}
+            />
           )}
-
           {menuItem?.kind === "ride_rack" && (
-            <ChoiceDialog title="Rides" icon={<Footprints />} onClose={closeFurnitureMenu}>
-              <div className="choice-list">
-                {(
-                  [
-                    { id: "rollerblades", label: "Rollerblades" },
-                    { id: "skateboard", label: "Skateboard" },
-                    { id: "scooter", label: "Scooter" },
-                  ] as const
-                ).map((ride) => {
-                  const active = selfVehicle === ride.id;
-                  return (
-                    <button
-                      key={ride.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => handleEquipVehicle(ride.id)}
-                    >
-                      <span className="ride-option-icon" aria-hidden="true">
-                        {ride.id === "skateboard" ? (
-                          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M3 13c1.5 1.4 3 2 5 2h8c2 0 3.5-.6 5-2" />
-                            <circle cx="7.5" cy="18" r="1.7" />
-                            <circle cx="16.5" cy="18" r="1.7" />
-                            <path d="M7.5 15v1.3M16.5 15v1.3" />
-                          </svg>
-                        ) : ride.id === "scooter" ? (
-                          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M13 5h3.5l1.5 11" />
-                            <path d="M6.5 17.5h9.5" />
-                            <circle cx="6" cy="18" r="2" />
-                            <circle cx="18" cy="18" r="2" />
-                          </svg>
-                        ) : (
-                          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M6 5h5v6l5 1.5c1.2.4 2 1.3 2 2.5v1H6V5z" />
-                            <circle cx="7.5" cy="19" r="1.4" />
-                            <circle cx="12" cy="19" r="1.4" />
-                            <circle cx="16.5" cy="19" r="1.4" />
-                          </svg>
-                        )}
-                      </span>
-                      <span>{ride.label}</span>
-                      {active && <Check size={20} />}
-                    </button>
-                  );
-                })}
-              </div>
-              {selfVehicle && (
-                <button type="button" className="btn" onClick={() => handleEquipVehicle(null)}>
-                  Get off
-                </button>
-              )}
-            </ChoiceDialog>
+            <RideShop vehicle={selfVehicle} onEquip={handleEquipVehicle} onClose={closeFurnitureMenu} />
           )}
-
           {(selfSprayColor || selfHoldingMop || selfVehicle) && !buildMode && !activeMiniGame && (
             <div className="equipped-gear-hud">
               {selfSprayColor && (

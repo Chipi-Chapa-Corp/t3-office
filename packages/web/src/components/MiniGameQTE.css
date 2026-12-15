@@ -65,7 +65,7 @@
   font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: rgba(250, 244, 232, 0.94);
+  color: var(--text);
   max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -73,7 +73,7 @@
 }
 
 .qte-hud-name.is-rival {
-  color: rgba(236, 226, 210, 0.66);
+  color: var(--text-subtle);
 }
 
 .qte-hud-score {
@@ -89,7 +89,7 @@
   font-size: 17px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: #f2c46d;
+  color: var(--text);
 }
 
 .qte-hud-pill.is-capture {
@@ -103,7 +103,7 @@
   gap: 6px;
   font-size: 16px;
   font-weight: 500;
-  color: rgba(235, 224, 206, 0.76);
+  color: var(--text-muted);
   padding-left: 4px;
   white-space: nowrap;
 }
@@ -216,7 +216,7 @@
 }
 
 .qte-float-callout.is-perfect {
-  color: #fde68a;
+  color: var(--text);
 }
 
 .qte-float-callout.is-good {
@@ -574,18 +574,18 @@
 }
 
 .qte-chess-turn-dot.is-white {
-  background: #fbf5e6;
+  background: var(--text);
 }
 
 .qte-chess-turn-dot.is-black {
-  background: #231914;
-  box-shadow: inset 0 0 0 1.5px rgba(229, 203, 160, 0.6);
+  background: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--text-muted);
 }
 
 .qte-chess-turn-dot.is-active {
   opacity: 1;
   transform: scale(1.22);
-  box-shadow: 0 0 12px rgba(242, 198, 108, 0.85);
+  box-shadow: 0 0 0 2px var(--text);
 }
 
 .qte-chess-scene {
@@ -664,13 +664,13 @@
 }
 
 .qte-chess-cell.is-last-move {
-  box-shadow: inset 0 0 0 100px rgba(245, 198, 86, 0.28);
+  box-shadow: inset 0 0 0 100px rgb(172 213 255 / 32%);
 }
 
 .qte-chess-cell.is-selected {
   box-shadow:
-    inset 0 0 0 100px rgba(250, 204, 82, 0.48),
-    inset 0 0 0 3px #fff3c4;
+    inset 0 0 0 100px rgb(172 213 255 / 50%),
+    inset 0 0 0 3px white;
 }
 
 .qte-chess-cell.is-check {
@@ -683,8 +683,8 @@
   width: 28%;
   height: 28%;
   border-radius: 999px;
-  background: rgba(250, 214, 112, 0.9);
-  box-shadow: 0 0 12px rgba(250, 214, 112, 0.85);
+  background: rgb(17 18 22 / 52%);
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 70%);
   pointer-events: none;
 }
 
@@ -717,7 +717,7 @@
   font-size: 16px;
   font-weight: 600;
   line-height: 1.1;
-  color: rgba(244, 224, 189, 0.82);
+  color: var(--text-muted);
   letter-spacing: 0.04em;
   pointer-events: none;
 }
@@ -1612,7 +1612,7 @@
 .qte-qd-plaque-name {
   font-size: 16px;
   font-weight: 600;
-  color: #f3e4c8;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1800,13 +1800,13 @@
   gap: 7px;
   font-size: 16px;
   font-weight: 600;
-  color: rgba(236, 220, 192, 0.78);
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .qte-qd-readout-item.is-winner {
-  color: #f6d586;
+  color: var(--green);
 }
 
 .qte-qd-readout-item.is-fault {
@@ -2085,7 +2085,7 @@
 .qte-pr-plaque-name {
   font-size: 16px;
   font-weight: 600;
-  color: #f3e4c8;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2103,7 +2103,7 @@
   font-size: 16px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: #e9c984;
+  color: var(--text-muted);
 }
 
 .qte-pr-floor-shadow {
@@ -2325,9 +2325,7 @@
 
 }
 
-.qte-lb-table tr.is-top-1 .qte-lb-rank { color: #facc15; }
-.qte-lb-table tr.is-top-2 .qte-lb-rank { color: #e2e8f0; }
-.qte-lb-table tr.is-top-3 .qte-lb-rank { color: #fb923c; }
+.qte-lb-table tr.is-top-1 .qte-lb-rank { font-weight: 900; }
 
 .qte-lb-player {
   font-weight: 600;

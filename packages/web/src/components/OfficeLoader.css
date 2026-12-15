@@ -34,8 +34,8 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #f6ce78;
-  box-shadow: 0 0 14px 4px rgba(244, 196, 101, 0.55);
+  background: var(--text);
+  box-shadow: 0 0 14px 4px rgba(255, 255, 255, 0.55);
   opacity: 0;
   animation: loaderFirefly 5.2s ease-in-out infinite;
 }
@@ -84,7 +84,7 @@
   position: absolute;
   inset: -12px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(244, 196, 101, 0.34) 0%, rgba(244, 196, 101, 0) 70%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 70%);
   animation: loaderBreath 2.6s ease-in-out infinite;
 }
 
@@ -101,7 +101,7 @@
   overflow-wrap: anywhere;
   max-width: 100%;
   letter-spacing: -0.025em;
-  color: #f6efe2;
+  color: var(--text);
 }
 
 .office-loader-track {
@@ -109,7 +109,7 @@
   width: 220px;
   height: 3px;
   border-radius: 999px;
-  background: rgba(246, 239, 226, 0.12);
+  background: var(--hover);
   overflow: hidden;
 }
 
@@ -117,8 +117,8 @@
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  background: linear-gradient(90deg, #b8873c, #f4c465);
-  box-shadow: 0 0 14px rgba(244, 196, 101, 0.6);
+  background: var(--primary);
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.6);
   transform-origin: left center;
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
@@ -133,6 +133,6 @@
 
 .office-loader-pct {
   font-variant-numeric: tabular-nums;
-  color: rgba(244, 196, 101, 0.85);
+  color: rgba(255, 255, 255, 0.85);
   font-weight: 500;
 }
