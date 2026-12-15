@@ -6757,17 +6757,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               personalT3HostId: null,
             };
             const jRig = createPlayerRig(jAvatar, false, shadowTexRef.current);
-            const capCrown = new THREE.Mesh(
-              new THREE.CylinderGeometry(0.18, 0.2, 0.1, 12),
-              new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45 }),
-            );
-            capCrown.position.set(0, 0.2, 0);
-            const capBrim = new THREE.Mesh(
-              new THREE.BoxGeometry(0.26, 0.025, 0.16),
-              new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.45 }),
-            );
-            capBrim.position.set(0, 0.16, 0.16);
-            jRig.headPivot.add(capCrown, capBrim);
+            const janitorCap = cloneModel("janitor/janitor_cap");
+            if (janitorCap) {
+              jRig.headPivot.add(janitorCap);
+            }
             jRig.selfRing.visible = false;
             jRig.pttRing.visible = false;
             scene.add(jRig.root);

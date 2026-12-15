@@ -25,7 +25,12 @@ export type ModelKey =
   | "exterior/lamp_post"
   | "exterior/fountain"
   | "exterior/pergola"
-  | "exterior/planter";
+  | "exterior/planter"
+  | "janitor/bed"
+  | "janitor/nightstand"
+  | "janitor/supply_shelf"
+  | "janitor/mop_held"
+  | "janitor/janitor_cap";
 
 const ALL_MODEL_KEYS: readonly ModelKey[] = [
   "player",
@@ -58,6 +63,7 @@ const ALL_MODEL_KEYS: readonly ModelKey[] = [
   "furniture/chess_table",
   "furniture/vending_machine",
   "furniture/synth_station",
+  "furniture/mop_bucket",
   "exterior/tree_oak",
   "exterior/tree_pine",
   "exterior/bush",
@@ -67,6 +73,11 @@ const ALL_MODEL_KEYS: readonly ModelKey[] = [
   "exterior/fountain",
   "exterior/pergola",
   "exterior/planter",
+  "janitor/bed",
+  "janitor/nightstand",
+  "janitor/supply_shelf",
+  "janitor/mop_held",
+  "janitor/janitor_cap",
 ];
 
 export interface ModelLoadProgress {
@@ -107,6 +118,7 @@ const PRESERVED_NODE_NAMES: ReadonlySet<string> = new Set([
   "VinylDisc",
   "PingPongBall",
   "ChessPiece",
+  "BucketMop",
 ]);
 
 const DYNAMIC_MATERIAL_KEYWORDS: readonly string[] = [
