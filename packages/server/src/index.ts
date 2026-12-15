@@ -431,6 +431,10 @@ export async function startOfficeServer(
     });
   }
 
+  const absentHostIds = new Set<string>();
+  const avatarIdBySocket = new Map<string, string>();
+  let onVoicePresenceRef: ((event: import("./discord/adapter.ts").VoicePresenceEvent) => void) | null = null;
+
   const discordBotToken = options.discordBotToken?.trim() || "";
   const vakhterSession = new VakhterSession({
     enabled: discordBotToken.length > 0,
@@ -456,10 +460,56 @@ export async function startOfficeServer(
             voiceStateFile: options.stateFile
               ? path.join(path.dirname(options.stateFile), "vakhter-voice.json")
               : undefined,
+            onVoicePresenceChange: (event) => {
+              onVoicePresenceRef?.(event);
+            },
           },
           vakhterSession,
         )
       : null;
+
+  function isHostOwnerPresent(hostId: string): boolean {
+    if (hostId === "demo-host") return true;
+    if (absentHostIds.has(hostId)) return false;
+    const summary = hosts.getHostSummaries().find((h) => h.id === hostId) ?? null;
+    const avatars = office.getAvatars();
+    if (vakhterBot?.isConnected()) {
+      const voiceParticipants = vakhterBot.getVoiceParticipants();
+      for (const p of voiceParticipants) {
+        if (hosts.isHostOwner(hostId, `u:discord:${p.userId}`, p.displayName)) {
+          return true;
+        }
+      }
+      for (const av of avatars) {
+        if (
+          av.voiceSource !== "discord" &&
+          !av.id.startsWith("u:discord:") &&
+          hosts.isHostOwner(hostId, av.id, av.name)
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+    if (summary?.ownerUserId) {
+      return avatars.some((av) => hosts.isHostOwner(hostId, av.id, av.name));
+    }
+    return true;
+  }
+
+  hosts.setHostPresenceFilter((hostId) => isHostOwnerPresent(hostId));
+
+  function getAvailableThreadsForSocket(socketId: string): T3ThreadSummary[] {
+    const avatarId = avatarIdBySocket.get(socketId) ?? null;
+    if (!avatarId) return [];
+    const avatar = office.getAvatar(avatarId);
+    if (!avatar) return [];
+    return enrichThreadSummaries(
+      hosts
+        .getAllThreads()
+        .filter((t) => isHostOwnerPresent(t.hostId) && hosts.isHostOwner(t.hostId, avatar.id, avatar.name)),
+    );
+  }
 
   function sendTo(ws: WebSocket, message: ServerMessage): void {
     if (ws.readyState === ws.OPEN) {
@@ -1336,19 +1386,27 @@ export async function startOfficeServer(
         hosts.snapshotCompletedRoomFurniture(`${room.hostId}:${room.threadId}`, room.rect);
       }
     }
-    broadcast({
-      type: "state_sync",
+    const baseSync = {
+      type: "state_sync" as const,
       serverTimeMs: Date.now(),
       weatherSeed,
       layout,
       avatars: office.getAvatars(),
       hosts: hosts.getHostSummaries(),
       threads: enrichThreadSummaries(hosts.getVisibleThreads()),
-      availableThreads: enrichThreadSummaries(hosts.getAllThreads()),
       furniture: hosts.getFurniture(),
       vakhter: vakhterSession.getStatus(),
       janitor: janitor.getState(),
-    });
+    };
+    for (const [sid, ws] of clients.entries()) {
+      if (ws.readyState !== ws.OPEN) continue;
+      ws.send(
+        JSON.stringify({
+          ...baseSync,
+          availableThreads: getAvailableThreadsForSocket(sid),
+        }),
+      );
+    }
   }
 
   const mcpPublicOrigin = (
@@ -1623,8 +1681,10 @@ export async function startOfficeServer(
         getAdapter: (hostId) => hosts.getAdapter(hostId),
         refreshHost: (hostId) => hosts.refreshHost(hostId),
         getVakhterStatus: () => vakhterSession.getStatus(),
+        getVakhterHostId: () => vakhterSession.getStatus().hostId,
         getHighScores: () => highScoreById,
         isHostOwner: (hostId, userId, name) => hosts.isHostOwner(hostId, userId, name),
+        isHostPresent: (hostId) => isHostOwnerPresent(hostId),
         getActiveVakhterSpeaker: () => {
           const sp = vakhterSession.getActiveSpeaker();
           if (!sp) return null;
@@ -2017,7 +2077,7 @@ export async function startOfficeServer(
   const tunnelWss = new WebSocketServer({ noServer: true });
   const socketsByAvatarId = new Map<string, Set<string>>();
   const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  const disconnectGraceMs = options.disconnectCleanupGraceMs ?? 0;
+  const disconnectGraceMs = options.disconnectCleanupGraceMs ?? 5_000;
   let actualBoundPort = options.port;
   const publicOrigin = process.env.DISCORD_REDIRECT_URI?.trim() || null;
   const pendingMcpOAuth = new Map<
@@ -2078,6 +2138,9 @@ export async function startOfficeServer(
   const closeRoomsForDisconnectedUser = (leavingAvatarId: string, leavingName: string) => {
     const ownedHosts = hosts.getOwnedHostIds(leavingAvatarId, leavingName);
     if (ownedHosts.length === 0) return;
+    for (const hostId of ownedHosts) {
+      absentHostIds.add(hostId);
+    }
     const layoutBefore = office.getLayout();
     const closingRooms = layoutBefore.rooms.filter((r) => ownedHosts.includes(r.hostId));
     let archivedAny = false;
@@ -2094,6 +2157,46 @@ export async function startOfficeServer(
     }
     for (const room of closingRooms) {
       evacuateClosingRoom(room);
+    }
+    hosts.notifyPresenceChanged();
+    syncAll();
+  };
+
+  onVoicePresenceRef = (event) => {
+    if (event.type === "left" && event.userId) {
+      closeRoomsForDisconnectedUser(`u:discord:${event.userId}`, event.displayName ?? "");
+      return;
+    }
+    if (event.type === "joined" && event.userId) {
+      const owned = hosts.getOwnedHostIds(`u:discord:${event.userId}`, event.displayName ?? "");
+      for (const hostId of owned) {
+        absentHostIds.delete(hostId);
+      }
+      hosts.notifyPresenceChanged();
+      syncAll();
+      return;
+    }
+    if (event.type === "sync") {
+      if (event.participants.length > 0) {
+        for (const p of event.participants) {
+          for (const hostId of hosts.getOwnedHostIds(`u:discord:${p.userId}`, p.displayName)) {
+            absentHostIds.delete(hostId);
+          }
+        }
+        for (const summary of hosts.getHostSummaries()) {
+          if (!isHostOwnerPresent(summary.id)) {
+            const layoutBefore = office.getLayout();
+            const closingRooms = layoutBefore.rooms.filter((r) => r.hostId === summary.id);
+            for (const room of closingRooms) {
+              hosts.archiveAndClearRoomFurniture(`${room.hostId}:${room.threadId}`, room.rect);
+              evacuateClosingRoom(room);
+            }
+            hosts.unpinThreadsForHost(summary.id);
+          }
+        }
+      }
+      hosts.notifyPresenceChanged();
+      syncAll();
     }
   };
 
@@ -2197,6 +2300,7 @@ export async function startOfficeServer(
             }
           }
           boundAvatarId = nextAvatarId;
+          avatarIdBySocket.set(socketId, nextAvatarId);
           let set = socketsByAvatarId.get(nextAvatarId);
           if (!set) {
             set = new Set();
@@ -2212,6 +2316,7 @@ export async function startOfficeServer(
       voiceBaseBySocket.delete(socketId);
       voiceRouter.abortSession(socketId);
       clients.delete(socketId);
+      avatarIdBySocket.delete(socketId);
       socketAlive.delete(socketId);
       socketOriginById.delete(socketId);
       if (boundAvatarId) {
@@ -2306,6 +2411,24 @@ export async function startOfficeServer(
         externalUserId: msg.externalUserId,
       });
       bindAvatar(targetAvatarId);
+      const canRestorePresence =
+        !vakhterBot?.isConnected() ||
+        avatar.voiceSource !== "discord" ||
+        (() => {
+          const discordUid = extractDiscordUserId(targetAvatarId);
+          return discordUid ? vakhterBot.isUserInVoiceChannel(discordUid) : false;
+        })();
+      if (canRestorePresence) {
+        let restoredAny = false;
+        for (const hostId of hosts.getOwnedHostIds(targetAvatarId, avatar.name)) {
+          if (absentHostIds.delete(hostId)) {
+            restoredAny = true;
+          }
+        }
+        if (restoredAny) {
+          hosts.notifyPresenceChanged();
+        }
+      }
       sendTo(ws, {
         type: "welcome",
         selfId: targetAvatarId,
@@ -2317,7 +2440,7 @@ export async function startOfficeServer(
         avatars: office.getAvatars(),
         hosts: hosts.getHostSummaries(),
         threads: enrichThreadSummaries(hosts.getVisibleThreads()),
-        availableThreads: enrichThreadSummaries(hosts.getAllThreads()),
+        availableThreads: getAvailableThreadsForSocket(socketId),
         furniture: hosts.getFurniture(),
         vakhter: vakhterSession.getStatus(),
         janitor: janitor.getState(),
@@ -2667,7 +2790,13 @@ export async function startOfficeServer(
       if (office.isStunned(avatarId)) return;
       const actor = office.getAvatar(avatarId);
       if (!actor || !actor.holdingMop) return;
-      eraseGraffitiAt(Math.round(msg.x), Math.round(msg.y), msg.radius ?? 11, avatarId, actor.name);
+      const dx = msg.x - actor.x;
+      const dy = msg.y - actor.y;
+      const d = Math.hypot(dx, dy);
+      const maxReach = 36;
+      const sx = d <= maxReach ? msg.x : actor.x + (dx / d) * maxReach;
+      const sy = d <= maxReach ? msg.y : actor.y + (dy / d) * maxReach;
+      eraseGraffitiAt(Math.round(sx), Math.round(sy), msg.radius ?? 11, avatarId, actor.name);
       return;
     }
 

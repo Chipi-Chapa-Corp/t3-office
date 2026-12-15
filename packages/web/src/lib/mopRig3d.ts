@@ -18,7 +18,8 @@ const _quat = new THREE.Quaternion();
 
 const SWIVEL_Y = 0.058;
 export const FIXED_MOP_POLE_LENGTH = 1.35;
-const MAX_HAND_TO_JOINT_DIST = 1.1;
+export const MOP_MAX_REACH_LAYOUT = 34;
+const IDLE_HAND_TO_JOINT_DIST = 1.1;
 
 export function createHeldMopVisuals(): HeldMopVisuals {
   const root = new THREE.Group();
@@ -55,25 +56,12 @@ export function createHeldMopVisuals(): HeldMopVisuals {
           _dir.divideScalar(len);
         }
         const rawT = (SWIVEL_Y - rightHandLocal.y) / _dir.y;
-        const clampedT = Math.max(0.35, Math.min(MAX_HAND_TO_JOINT_DIST, rawT));
+        const clampedT = Math.max(0.35, Math.min(IDLE_HAND_TO_JOINT_DIST, rawT));
         _joint.set(
           rightHandLocal.x + _dir.x * clampedT,
           SWIVEL_Y,
           rightHandLocal.z + _dir.z * clampedT,
         );
-      }
-
-      const dx = _joint.x - rightHandLocal.x;
-      const dz = _joint.z - rightHandLocal.z;
-      const dy = rightHandLocal.y - SWIVEL_Y;
-      const maxHoriz = Math.sqrt(
-        Math.max(0.04, MAX_HAND_TO_JOINT_DIST * MAX_HAND_TO_JOINT_DIST - dy * dy),
-      );
-      const horizDist = Math.hypot(dx, dz);
-      if (horizDist > maxHoriz) {
-        const s = maxHoriz / horizDist;
-        _joint.x = rightHandLocal.x + dx * s;
-        _joint.z = rightHandLocal.z + dz * s;
       }
 
       _dir.subVectors(rightHandLocal, _joint);
@@ -85,7 +73,7 @@ export function createHeldMopVisuals(): HeldMopVisuals {
       }
 
       _quat.setFromUnitVectors(_up, _dir);
-      mopPivot.position.set(_joint.x, 0.02, _joint.z);
+      mopPivot.position.set(_joint.x, 0, _joint.z);
       mopPivot.quaternion.copy(_quat);
       mopPivot.scale.set(1, 1, 1);
     },

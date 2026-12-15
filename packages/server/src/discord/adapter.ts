@@ -2,6 +2,18 @@ import type { Readable } from "node:stream";
 import type { VoiceAudioIngress } from "@t3-office/protocol";
 import type { IntercomChimeKind } from "./audioPcm.ts";
 
+export interface VoiceParticipant {
+  readonly userId: string;
+  readonly displayName: string;
+}
+
+export interface VoicePresenceEvent {
+  readonly type: "joined" | "left" | "sync";
+  readonly userId?: string;
+  readonly displayName?: string;
+  readonly participants: readonly VoiceParticipant[];
+}
+
 export interface DiscordVoiceBridgeConfig {
   readonly botToken: string;
   readonly clientId?: string;
@@ -10,6 +22,7 @@ export interface DiscordVoiceBridgeConfig {
   readonly allowedUserIds?: readonly string[];
   readonly allowCloudStt?: boolean;
   readonly voiceStateFile?: string;
+  readonly onVoicePresenceChange?: (event: VoicePresenceEvent) => void;
 }
 
 export interface DiscordVoiceOutput {
@@ -27,6 +40,7 @@ export interface DiscordVoiceBridge {
   isSpeakerActive(discordUserId: string): boolean;
   isConnected(): boolean;
   getChannelName(): string | null;
+  getVoiceParticipants(): readonly VoiceParticipant[];
   isUserInVoiceChannel(discordUserId: string): boolean;
   startUserDictation(
     discordUserId: string,

@@ -10,12 +10,14 @@ import {
 import {
   Armchair,
   Check,
+  CheckCheck,
   CloudRain,
   Disc3,
   Footprints,
   GitBranch,
   Home,
   Layers,
+  Lock,
   Maximize2,
   Minimize2,
   Music,
@@ -26,6 +28,8 @@ import {
   Snowflake,
   Sparkles,
   Trash2,
+  Unlock,
+  Users,
   Volume2,
   VolumeX,
   X,
@@ -3505,6 +3509,11 @@ export function App() {
           <div
             className="fullscreen-chat-backdrop"
             onWheel={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setExpandedChatOpen(false);
+              }
+            }}
           >
             <div className="fullscreen-chat-shell">
               <header className="fullscreen-chat-header">
@@ -3513,15 +3522,75 @@ export function App() {
                     <ProviderLogo provider={activeZone.provider ?? activeZone.subtitle} size={20} />
                     <span className="fullscreen-chat-title">{activeZone.label}</span>
                   </div>
-                  <button
-                    type="button"
-                    className="fullscreen-chat-close"
-                    onClick={() => setExpandedChatOpen(false)}
-                    title="Back to forest"
-                  >
-                    <Minimize2 size={16} />
-                    <span>Forest</span>
-                  </button>
+                  <div className="fullscreen-chat-header-actions">
+                    {activeZoneOccupants > 1 && (
+                      <span
+                        className="fullscreen-chat-occupants"
+                        title={`${activeZoneOccupants} people in room`}
+                      >
+                        <Users size={15} />
+                        <span>{activeZoneOccupants}</span>
+                      </span>
+                    )}
+                    {!isInVakhterZone && activeZone.hostId && activeZone.threadId && (
+                      <button
+                        type="button"
+                        className={`fullscreen-chat-action-btn ${activeRoomUnlocked ? "is-unlocked" : "is-locked"} ${isActiveRoomOwner ? "" : "is-readonly"}`}
+                        onClick={() => {
+                          if (!isActiveRoomOwner || !activeZone.hostId || !activeZone.threadId) return;
+                          handleToggleRoomLock(
+                            activeZone.hostId,
+                            activeZone.threadId,
+                            !activeRoomUnlocked,
+                          );
+                        }}
+                        aria-label={activeRoomUnlocked ? "Unlocked room" : "Locked room"}
+                        title={
+                          isActiveRoomOwner
+                            ? activeRoomUnlocked
+                              ? "Unlocked — click to lock to owner only"
+                              : "Locked — click to allow everyone to send"
+                            : activeRoomUnlocked
+                              ? "Unlocked — anyone can send"
+                              : `Locked by ${activeRoom?.ownerName || "owner"}`
+                        }
+                      >
+                        {activeRoomUnlocked ? <Unlock size={16} /> : <Lock size={16} />}
+                      </button>
+                    )}
+                    {!isInVakhterZone &&
+                      isActiveRoomOwner &&
+                      activeZone.hostId &&
+                      (activeZone.targetThreadId ?? activeZone.threadId) && (
+                        <button
+                          type="button"
+                          className="fullscreen-chat-action-btn"
+                          onClick={() =>
+                            handleSettleRoom(
+                              activeZone.hostId!,
+                              (activeZone.targetThreadId ?? activeZone.threadId)!,
+                            )
+                          }
+                          aria-label="Settle room"
+                          title={
+                            activeZone.kind === "cubicle"
+                              ? "Settle this subagent in T3"
+                              : "Settle thread in T3 and archive room furniture"
+                          }
+                        >
+                          <CheckCheck size={16} />
+                        </button>
+                      )}
+                    <button
+                      type="button"
+                      className="fullscreen-chat-close"
+                      onClick={() => setExpandedChatOpen(false)}
+                      title="Back to office"
+                    >
+                      <Minimize2 size={15} />
+                      <span>Office</span>
+                    </button>
+                  </div>
                 </div>
               </header>
               <div className="fullscreen-chat-body">
@@ -3540,6 +3609,7 @@ export function App() {
                   onReadAloud={handleReadAloud}
                   onSettleRoom={handleSettleRoom}
                   onToggleRoomLock={handleToggleRoomLock}
+                  hideFloatingActions
                 >
                   {activeZone.writable && !activeZone.targetThreadId?.startsWith("thread:subagent:") ? (
                     <ComposerBar

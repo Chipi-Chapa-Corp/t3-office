@@ -389,6 +389,7 @@ export class HostRegistry {
   readonly #listeners = new Set<() => void>();
   readonly #store: HostStore | null;
   readonly #pinAllByDefault: boolean;
+  #hostPresenceFilter: ((hostId: string) => boolean) | null = null;
   #lastSnapshotDigest = "";
   #refreshTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -1051,6 +1052,20 @@ export class HostRegistry {
     this.#ownerUserIdByHostId.set(cfg.id, cfg.ownerUserId ?? null);
   }
 
+  setHostPresenceFilter(filter: ((hostId: string) => boolean) | null): void {
+    this.#hostPresenceFilter = filter;
+    this.#emitChangeIfNeeded();
+  }
+
+  isHostPresent(hostId: string): boolean {
+    if (!this.#hostPresenceFilter) return true;
+    return this.#hostPresenceFilter(hostId);
+  }
+
+  notifyPresenceChanged(): void {
+    this.#emitChangeIfNeeded();
+  }
+
   onChange(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -1070,10 +1085,14 @@ export class HostRegistry {
         childThreadId: s.childThreadId,
       })),
     }));
+    const presentHostIds = Array.from(this.#adapters.keys())
+      .filter((id) => this.isHostPresent(id))
+      .sort();
     const availableIds = this.getAllThreads().map((t) => `${t.hostId}:${t.id}:${t.title}`);
     const digest = JSON.stringify({
       summaries: this.getHostSummaries(),
       disabled: Array.from(this.#disabledHostIds).sort(),
+      presentHostIds,
       pinned: Array.from(this.#pinnedKeys).sort(),
       unlocked: Array.from(this.#unlockedKeys).sort(),
       visible,
@@ -1273,10 +1292,11 @@ export class HostRegistry {
 
   getVisibleThreads(): T3ThreadSummary[] {
     if (this.#pinAllByDefault) {
-      return this.getAllThreads();
+      return this.getAllThreads().filter((t) => this.isHostPresent(t.hostId));
     }
     const visible: T3ThreadSummary[] = [];
     for (const thread of this.getAllThreads()) {
+      if (!this.isHostPresent(thread.hostId)) continue;
       if (this.#pinnedKeys.has(`${thread.hostId}:${thread.id}`)) {
         visible.push(thread);
       }

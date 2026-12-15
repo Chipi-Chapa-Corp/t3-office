@@ -77,6 +77,8 @@ export interface OfficeMcpContext {
   readonly tracker: OfficeActivityTracker;
   readonly bearerToken?: string;
   readonly isHostOwner?: (hostId: string, userId: string, name: string) => boolean;
+  readonly isHostPresent?: (hostId: string) => boolean;
+  readonly getVakhterHostId?: () => string | null;
   readonly getActiveVakhterSpeaker?: () => {
     readonly userId: string;
     readonly displayName: string;
@@ -126,13 +128,25 @@ function resolveRequester(req: http.IncomingMessage, ctx: OfficeMcpContext): Mcp
   const bearer = authHeader.toLowerCase().startsWith("bearer ") ? authHeader.slice(7).trim() : "";
   const candidateToken =
     ownerHeaderToken || queryOwnerToken || (bearer && bearer !== ctx.bearerToken ? bearer : "");
+  const activeSpeaker = ctx.getActiveVakhterSpeaker?.() ?? null;
   if (candidateToken && ctx.resolveOwnerByToken) {
     const owner = ctx.resolveOwnerByToken(candidateToken);
     if (owner) {
+      const vakhterHostId = ctx.getVakhterHostId?.() ?? null;
+      const isTokenFromVakhterHost =
+        vakhterHostId !== null &&
+        ctx.isHostOwner !== undefined &&
+        ctx.isHostOwner(vakhterHostId, owner.userId, owner.displayName);
+      if (activeSpeaker && isTokenFromVakhterHost) {
+        return {
+          userId: activeSpeaker.userId,
+          displayName: activeSpeaker.displayName,
+          source: "vakhter_speaker",
+        };
+      }
       return { userId: owner.userId, displayName: owner.displayName, source: "owner_token" };
     }
   }
-  const activeSpeaker = ctx.getActiveVakhterSpeaker?.() ?? null;
   if (activeSpeaker) {
     return {
       userId: activeSpeaker.userId,
@@ -141,6 +155,12 @@ function resolveRequester(req: http.IncomingMessage, ctx: OfficeMcpContext): Mcp
     };
   }
   return { userId: null, displayName: null, source: "anonymous" };
+}
+
+function getVisibleHosts(ctx: OfficeMcpContext): readonly T3HostSummary[] {
+  const all = ctx.getHosts();
+  if (!ctx.isHostPresent) return all;
+  return all.filter((h) => ctx.isHostPresent!(h.id));
 }
 
 function isRequesterHostOwner(
@@ -176,6 +196,12 @@ function checkThreadReadAccess(
   host: T3HostSummary,
   threadId: string,
 ): { readonly allowed: true } | { readonly allowed: false; readonly error: string } {
+  if (ctx.isHostPresent && !ctx.isHostPresent(host.id)) {
+    return {
+      allowed: false,
+      error: `Access denied: ${host.ownerName} is not currently in T3 Office.`,
+    };
+  }
   if (isRequesterHostOwner(ctx, requester, host)) {
     return { allowed: true };
   }
@@ -195,6 +221,12 @@ function checkThreadWriteAccess(
   host: T3HostSummary,
   threadId: string,
 ): { readonly allowed: true } | { readonly allowed: false; readonly error: string } {
+  if (ctx.isHostPresent && !ctx.isHostPresent(host.id)) {
+    return {
+      allowed: false,
+      error: `Access denied: ${host.ownerName} is not currently in T3 Office.`,
+    };
+  }
   if (isRequesterHostOwner(ctx, requester, host)) {
     return { allowed: true };
   }
@@ -1295,7 +1327,7 @@ function buildOverviewSnapshot(ctx: OfficeMcpContext) {
     onlineCount: people.length,
     people,
     rooms: map.rooms,
-    connectedHosts: ctx.getHosts().map((h) => ({
+    connectedHosts: getVisibleHosts(ctx).map((h) => ({
       id: h.id,
       name: h.name,
       ownerName: h.ownerName,
@@ -1400,7 +1432,7 @@ function resolveTargetHost(
 ):
   | { readonly ok: true; readonly host: T3HostSummary; readonly adapter: T3HostAdapter }
   | { readonly ok: false; readonly error: string } {
-  const connected = ctx.getHosts().filter((h) => h.enabled && h.connected);
+  const connected = getVisibleHosts(ctx).filter((h) => h.enabled && h.connected);
   const availableLabel = connected
     .map((h) => `"${h.name}" (id=${h.id}, owner=${h.ownerName})`)
     .join(", ");
@@ -1931,7 +1963,7 @@ async function executeTool(
 
   if (name === "office_hosts") {
     const layout = ctx.getLayout();
-    const hosts = ctx.getHosts().map((h) => {
+    const hosts = getVisibleHosts(ctx).map((h) => {
       const owned = isRequesterHostOwner(ctx, requester, h);
       const pinnedRooms = layout.rooms
         .filter((r) => r.hostId === h.id)
@@ -1986,8 +2018,7 @@ async function executeTool(
           const r = resolveTargetHost(ctx, hostQuery);
           return r.ok ? [r] : r;
         })()
-      : ctx
-          .getHosts()
+      : getVisibleHosts(ctx)
           .filter((h) => h.enabled && h.connected)
           .map((host) => ({ host, adapter: ctx.getAdapter(host.id) }))
           .filter((x): x is { host: T3HostSummary; adapter: T3HostAdapter } => x.adapter !== null);
@@ -2059,8 +2090,7 @@ async function executeTool(
           const r = resolveTargetHost(ctx, hostQuery);
           return r.ok ? [r] : r;
         })()
-      : ctx
-          .getHosts()
+      : getVisibleHosts(ctx)
           .filter((h) => h.enabled && h.connected)
           .map((host) => ({ host, adapter: ctx.getAdapter(host.id) }))
           .filter((x): x is { host: T3HostSummary; adapter: T3HostAdapter } => x.adapter !== null);

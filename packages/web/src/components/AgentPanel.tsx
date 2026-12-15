@@ -53,6 +53,7 @@ export interface AgentPanelProps {
   readonly onReadAloud: (hostId: string, text: string) => void;
   readonly onSettleRoom: (hostId: string, threadId: string) => void;
   readonly onToggleRoomLock: (hostId: string, threadId: string, unlocked: boolean) => void;
+  readonly hideFloatingActions?: boolean;
   readonly children: React.ReactNode;
 }
 
@@ -512,6 +513,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
     onReadAloud,
     onSettleRoom,
     onToggleRoomLock,
+    hideFloatingActions = false,
     children,
   } = props;
 
@@ -709,8 +711,9 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
   }, [messages.length, activeZone.id, isWorking, activityKey]);
 
   const hasFloatingActions =
-    occupantCount > 1 ||
-    (activeZone.kind !== "vakhter" && Boolean(activeZone.hostId && activeZone.threadId));
+    !hideFloatingActions &&
+    (occupantCount > 1 ||
+      (activeZone.kind !== "vakhter" && Boolean(activeZone.hostId && activeZone.threadId)));
 
   return (
     <div className="drawer-inner" ref={drawerInnerRef}>

@@ -47,7 +47,7 @@ import {
   sampleColliderSupportY,
 } from "../lib/collisions.ts";
 import { createGraffitiStrokeObject, createHeldSprayCanMesh } from "../lib/graffiti3d.ts";
-import { type HeldMopVisuals, createHeldMopVisuals } from "../lib/mopRig3d.ts";
+import { type HeldMopVisuals, MOP_MAX_REACH_LAYOUT, createHeldMopVisuals } from "../lib/mopRig3d.ts";
 import {
   type AvatarVehicleVisuals,
   VEHICLE_RIDE_LIFT,
@@ -3655,7 +3655,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const glx = toLayoutX(ground.x);
           const gly = toLayoutY(ground.z);
           const d = Math.hypot(glx - selfPos.x, gly - selfPos.y);
-          const maxReach = 62;
+          const maxReach = MOP_MAX_REACH_LAYOUT;
           const lx = d <= maxReach ? glx : selfPos.x + ((glx - selfPos.x) / d) * maxReach;
           const ly = d <= maxReach ? gly : selfPos.y + ((gly - selfPos.y) / d) * maxReach;
           if (d > 2) {
@@ -3821,7 +3821,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const glx = toLayoutX(ground.x);
             const gly = toLayoutY(ground.z);
             const d = Math.hypot(glx - selfPos.x, gly - selfPos.y);
-            const maxReach = 62;
+            const maxReach = MOP_MAX_REACH_LAYOUT;
             const lx = d <= maxReach ? glx : selfPos.x + ((glx - selfPos.x) / d) * maxReach;
             const ly = d <= maxReach ? gly : selfPos.y + ((gly - selfPos.y) / d) * maxReach;
             if (d > 2) {
@@ -5752,19 +5752,37 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           targetLeftArmZ = 0.14;
           targetRightArmZ = -0.14;
         } else if (holdingMop && !inhaling && !activeTrickPose) {
+          let reachT = 0;
+          if (isScrubbingMop) {
+            const targetWX =
+              isSelf && activeMopScrubRef.current.active
+                ? activeMopScrubRef.current.worldX
+                : rig.mopTargetWorldX;
+            const targetWZ =
+              isSelf && activeMopScrubRef.current.active
+                ? activeMopScrubRef.current.worldZ
+                : rig.mopTargetWorldZ;
+            if (targetWX !== null && targetWZ !== null) {
+              const distW = Math.hypot(
+                targetWX - rig.root.position.x,
+                targetWZ - rig.root.position.z,
+              );
+              reachT = Math.max(0, Math.min(1, (distW - 0.55) / 0.8));
+            }
+          }
           const sweep = isScrubbingMop
             ? Math.sin(t * 14)
             : moving
               ? Math.sin(t * 7.5) * 0.25
               : Math.sin(t * 2.1) * 0.05;
-          targetRightArmX = -1.02 + sweep * 0.14;
+          targetRightArmX = -1.02 - reachT * 0.16 + sweep * 0.14;
           targetRightArmY = -0.18 + sweep * 0.26;
-          targetRightArmZ = 0.28;
-          targetRightElbowX = -0.82;
-          targetLeftArmX = -0.58 - sweep * 0.18;
+          targetRightArmZ = 0.28 - reachT * 0.12;
+          targetRightElbowX = -0.82 + reachT * 0.64;
+          targetLeftArmX = -0.58 - reachT * 0.34 - sweep * 0.18;
           targetLeftArmY = 0.28 + sweep * 0.28;
-          targetLeftArmZ = -0.22;
-          targetLeftElbowX = -0.42;
+          targetLeftArmZ = -0.22 + reachT * 0.08;
+          targetLeftElbowX = -0.42 + reachT * 0.27;
         } else if (heldSprayColor && !inhaling && !activeTrickPose) {
           targetRightArmX = -1.05;
           targetRightElbowX = -0.45;
@@ -5837,7 +5855,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.bodyPivot.worldToLocal(SCRATCH_MOP_TARGET);
             floorTarget = SCRATCH_MOP_TARGET;
           }
-          rig.mop.updateFromHands(SCRATCH_MOP_RIGHT, SCRATCH_MOP_LEFT, floorTarget);
+          rig.mop.updateFromHands(
+            SCRATCH_MOP_RIGHT,
+            SCRATCH_MOP_LEFT,
+            floorTarget,
+            !floorTarget && moving,
+          );
           rig.mop.root.updateMatrixWorld(true);
         }
         let yawDelta = Math.abs(rig.currentYaw - prevYaw);

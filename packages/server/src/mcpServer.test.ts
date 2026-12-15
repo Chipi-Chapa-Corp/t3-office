@@ -809,133 +809,134 @@ describe("T3 Office MCP endpoint", () => {
     expect(afterRemoveSync.furniture.some((f) => f.id === sofa.id)).toBe(false);
   });
 
-  it("reads exact room dimensions and furniture via office_read_furniture and federates T3 MCP across multiple hosts", async () => {
-    const startMockT3Host = async (opts: {
-      owner: string;
-      token: string;
-      projectId: string;
-      projectName: string;
-      threadId: string;
-      threadTitle: string;
-    }) => {
-      const receivedCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
-      const server = http.createServer((req, res) => {
-        if (req.headers.authorization !== `Bearer ${opts.token}`) {
-          res.writeHead(401, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ error: "unauthorized" }));
-          return;
-        }
-        if (req.url === "/api/voice/status") {
-          res.writeHead(200, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ supported: false, state: "unavailable" }));
-          return;
-        }
-        if (req.url === "/api/voice/cloud/keys") {
-          res.writeHead(200, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ openai: false }));
-          return;
-        }
-        if (req.url === "/api/voice/synthesis/local/models") {
-          res.writeHead(404);
-          res.end();
-          return;
-        }
-        if (req.url === "/mcp" && req.method === "POST") {
-          const chunks: Buffer[] = [];
-          req.on("data", (c) => chunks.push(c as Buffer));
-          req.on("end", () => {
-            const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
-              id: number;
-              method: string;
-              params?: { name?: string; arguments?: Record<string, unknown> };
-            };
-            const reply = (result: unknown) => {
-              res.writeHead(200, { "Content-Type": "application/json" });
-              res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }));
-            };
-            if (body.method === "initialize") {
-              reply({ protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "t3", version: "1" } });
+  const startMockT3Host = async (opts: {
+    owner: string;
+    token: string;
+    projectId: string;
+    projectName: string;
+    threadId: string;
+    threadTitle: string;
+  }) => {
+    const receivedCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+    const server = http.createServer((req, res) => {
+      if (req.headers.authorization !== `Bearer ${opts.token}`) {
+        res.writeHead(401, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "unauthorized" }));
+        return;
+      }
+      if (req.url === "/api/voice/status") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ supported: false, state: "unavailable" }));
+        return;
+      }
+      if (req.url === "/api/voice/cloud/keys") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ openai: false }));
+        return;
+      }
+      if (req.url === "/api/voice/synthesis/local/models") {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
+      if (req.url === "/mcp" && req.method === "POST") {
+        const chunks: Buffer[] = [];
+        req.on("data", (c) => chunks.push(c as Buffer));
+        req.on("end", () => {
+          const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+            id: number;
+            method: string;
+            params?: { name?: string; arguments?: Record<string, unknown> };
+          };
+          const reply = (result: unknown) => {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }));
+          };
+          if (body.method === "initialize") {
+            reply({ protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "t3", version: "1" } });
+            return;
+          }
+          if (body.method === "tools/list") {
+            reply({
+              tools: [
+                { name: "orchestrator_capabilities", description: "List models" },
+                { name: "t3_thread_list", description: "List threads" },
+                { name: "tool_search", description: "Search deferred tools" },
+              ],
+            });
+            return;
+          }
+          if (body.method === "tools/call") {
+            const tname = body.params?.name ?? "";
+            const targs = body.params?.arguments ?? {};
+            receivedCalls.push({ name: tname, args: targs });
+            const wrap = (obj: unknown) =>
+              reply({ content: [{ type: "text", text: JSON.stringify(obj) }] });
+            if (tname === "t3_project_list") {
+              wrap({ projects: [{ id: opts.projectId, name: opts.projectName, path: `/tmp/${opts.projectName}` }] });
               return;
             }
-            if (body.method === "tools/list") {
-              reply({
-                tools: [
-                  { name: "orchestrator_capabilities", description: "List models" },
-                  { name: "t3_thread_list", description: "List threads" },
-                  { name: "tool_search", description: "Search deferred tools" },
+            if (tname === "orchestrator_capabilities") {
+              wrap({ providers: [] });
+              return;
+            }
+            if (tname === "t3_thread_list") {
+              wrap({
+                threads: [
+                  {
+                    id: opts.threadId,
+                    projectId: opts.projectId,
+                    title: opts.threadTitle,
+                    status: "idle",
+                    updatedAt: new Date().toISOString(),
+                  },
                 ],
               });
               return;
             }
-            if (body.method === "tools/call") {
-              const tname = body.params?.name ?? "";
-              const targs = body.params?.arguments ?? {};
-              receivedCalls.push({ name: tname, args: targs });
-              const wrap = (obj: unknown) =>
-                reply({ content: [{ type: "text", text: JSON.stringify(obj) }] });
-              if (tname === "t3_project_list") {
-                wrap({ projects: [{ id: opts.projectId, name: opts.projectName, path: `/tmp/${opts.projectName}` }] });
-                return;
-              }
-              if (tname === "orchestrator_capabilities") {
-                wrap({ providers: [] });
-                return;
-              }
-              if (tname === "t3_thread_list") {
-                wrap({
-                  threads: [
-                    {
-                      id: opts.threadId,
-                      projectId: opts.projectId,
-                      title: opts.threadTitle,
-                      status: "idle",
-                      updatedAt: new Date().toISOString(),
-                    },
-                  ],
-                });
-                return;
-              }
-              if (tname === "t3_thread_read") {
-                wrap({
-                  threadId: opts.threadId,
-                  messages: [{ id: "m1", role: "assistant", text: `Hello from ${opts.owner}` }],
-                });
-                return;
-              }
-              if (tname === "t3_thread_send") {
-                wrap({ ok: true, threadId: targs.threadId, deliveredTo: opts.owner });
-                return;
-              }
-              if (tname === "tool_search") {
-                wrap({
-                  tools: [
-                    { name: "preview_open", description: "Open browser preview tab", inputSchema: { type: "object" } },
-                  ],
-                });
-                return;
-              }
-              if (tname === "preview_open") {
-                wrap({ tabId: `tab-${opts.owner.toLowerCase()}`, url: targs.url ?? "about:blank" });
-                return;
-              }
-              wrap({ ok: true, tool: tname, owner: opts.owner });
+            if (tname === "t3_thread_read") {
+              wrap({
+                threadId: opts.threadId,
+                messages: [{ id: "m1", role: "assistant", text: `Hello from ${opts.owner}` }],
+              });
               return;
             }
-            reply({});
-          });
-          return;
-        }
-        res.writeHead(404);
-        res.end();
-      });
-      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-      const port = (server.address() as { port: number }).port;
-      return {
-        port,
-        receivedCalls,
-        close: () => new Promise<void>((resolve) => server.close(() => resolve())),
-      };
+            if (tname === "t3_thread_send") {
+              wrap({ ok: true, threadId: targs.threadId, deliveredTo: opts.owner });
+              return;
+            }
+            if (tname === "tool_search") {
+              wrap({
+                tools: [
+                  { name: "preview_open", description: "Open browser preview tab", inputSchema: { type: "object" } },
+                ],
+              });
+              return;
+            }
+            if (tname === "preview_open") {
+              wrap({ tabId: `tab-${opts.owner.toLowerCase()}`, url: targs.url ?? "about:blank" });
+              return;
+            }
+            wrap({ ok: true, tool: tname, owner: opts.owner });
+            return;
+          }
+          reply({});
+        });
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as { port: number }).port;
+    return {
+      port,
+      receivedCalls,
+      close: () => new Promise<void>((resolve) => server.close(() => resolve())),
     };
+  };
+
+  it("reads exact room dimensions and furniture via office_read_furniture and federates T3 MCP across multiple hosts", async () => {
 
     const hostAlice = await startMockT3Host({
       owner: "Alice",
@@ -1215,5 +1216,148 @@ describe("T3 Office MCP endpoint", () => {
     expect(proxyData.ownerName).toBe("Bob");
     expect(proxyData.result.tabId).toBe("tab-bob");
     expect(proxyData.result.url).toBe("https://example.com");
+  });
+
+  it("hides a departed owner's threads and host from clients and Vakhter/MCP even while their T3 stays running", async () => {
+    const hostAlice = await startMockT3Host({
+      owner: "Alice",
+      token: "tok-alice-leave",
+      projectId: "proj-alice-l",
+      projectName: "AliceSecretApp",
+      threadId: "thr-alice-leave",
+      threadTitle: "Alice Private Work",
+    });
+    const hostBob = await startMockT3Host({
+      owner: "Bob",
+      token: "tok-bob-stay",
+      projectId: "proj-bob-s",
+      projectName: "BobPublicApp",
+      threadId: "thr-bob-stay",
+      threadTitle: "Bob Active Work",
+    });
+    cleanups.push(() => hostAlice.close());
+    cleanups.push(() => hostBob.close());
+
+    const office = await startOfficeServer({
+      port: 0,
+      allowPrivateHosts: true,
+      disconnectCleanupGraceMs: 120,
+    });
+    cleanups.push(() => office.close());
+
+    const alice = await TestSocket.connect(office.port);
+    cleanups.push(() => alice.close());
+    alice.send({ type: "join", name: "Alice", externalUserId: "discord:111" });
+    await alice.waitFor("welcome");
+
+    const bob = await TestSocket.connect(office.port);
+    cleanups.push(() => bob.close());
+    bob.send({ type: "join", name: "Bob", externalUserId: "discord:222" });
+    await bob.waitFor("welcome");
+
+    alice.send({
+      type: "register_direct_host",
+      name: "Alice Mac",
+      baseUrl: `http://127.0.0.1:${hostAlice.port}`,
+      token: "tok-alice-leave",
+      ownerName: "Alice",
+    });
+    const syncA = await alice.waitFor("state_sync", (m) =>
+      m.hosts.some((h) => h.ownerName === "Alice" && h.connected),
+    );
+    const aliceHostId = syncA.hosts.find((h) => h.ownerName === "Alice")!.id;
+    alice.send({ type: "pin_thread", hostId: aliceHostId, threadId: "thr-alice-leave" });
+
+    bob.send({
+      type: "register_direct_host",
+      name: "Bob PC",
+      baseUrl: `http://127.0.0.1:${hostBob.port}`,
+      token: "tok-bob-stay",
+      ownerName: "Bob",
+    });
+    const syncB = await bob.waitFor("state_sync", (m) =>
+      m.hosts.some((h) => h.ownerName === "Bob" && h.connected),
+    );
+    const bobHostId = syncB.hosts.find((h) => h.ownerName === "Bob")!.id;
+    bob.send({ type: "pin_thread", hostId: bobHostId, threadId: "thr-bob-stay" });
+
+    await bob.waitFor(
+      "state_sync",
+      (m) =>
+        m.layout.rooms.some((r) => r.threadId === "thr-alice-leave") &&
+        m.layout.rooms.some((r) => r.threadId === "thr-bob-stay"),
+    );
+
+    // Bob's WebSocket state_sync must never receive Alice's unpinned availableThreads either
+    const beforeLeaveHosts = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 201,
+      method: "tools/call",
+      params: { name: "office_hosts", arguments: {} },
+    });
+    expect(
+      (
+        beforeLeaveHosts.json as { result: { structuredContent: { hosts: Array<{ ownerName: string }> } } }
+      ).result.structuredContent.hosts
+        .map((h) => h.ownerName)
+        .sort(),
+    ).toEqual(["Alice", "Bob"]);
+
+    // Alice leaves the office while her T3 Code server keeps running!
+    alice.close();
+    const afterLeaveSync = await bob.waitFor(
+      "state_sync",
+      (m) =>
+        !m.layout.rooms.some((r) => r.threadId === "thr-alice-leave") &&
+        m.layout.rooms.some((r) => r.threadId === "thr-bob-stay"),
+    );
+    expect(afterLeaveSync.threads.some((t) => t.hostId === aliceHostId)).toBe(false);
+    expect(afterLeaveSync.availableThreads.some((t) => t.hostId === aliceHostId)).toBe(false);
+
+    // MCP / Vakhter must NOT see Alice's host, projects, or threads
+    const afterHostsRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 202,
+      method: "tools/call",
+      params: { name: "office_hosts", arguments: {} },
+    });
+    expect(
+      (
+        afterHostsRes.json as { result: { structuredContent: { hosts: Array<{ ownerName: string }> } } }
+      ).result.structuredContent.hosts.map((h) => h.ownerName),
+    ).toEqual(["Bob"]);
+
+    const afterThreadsRes = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 203,
+      method: "tools/call",
+      params: { name: "office_t3_thread_list", arguments: {} },
+    });
+    expect(
+      (
+        afterThreadsRes.json as { result: { structuredContent: { threads: Array<{ threadId: string }> } } }
+      ).result.structuredContent.threads.map((t) => t.threadId),
+    ).toEqual(["thr-bob-stay"]);
+
+    const blockedAliceRead = await callMcp(office.port, {
+      jsonrpc: "2.0",
+      id: 204,
+      method: "tools/call",
+      params: { name: "office_t3_thread_read", arguments: { threadId: "thr-alice-leave" } },
+    });
+    expect((blockedAliceRead.json as { result: { isError?: boolean } }).result.isError).toBe(true);
+
+    // Even with Alice's own token header, absent host stays hidden from MCP until she rejoins
+    const blockedAliceTokenRead = await callMcp(
+      office.port,
+      {
+        jsonrpc: "2.0",
+        id: 205,
+        method: "tools/call",
+        params: { name: "office_t3_thread_read", arguments: { threadId: "thr-alice-leave" } },
+      },
+      { "X-T3-Office-Owner-Token": "tok-alice-leave" },
+    );
+    expect((blockedAliceTokenRead.json as { result: { isError?: boolean } }).result.isError).toBe(true);
   });
 });

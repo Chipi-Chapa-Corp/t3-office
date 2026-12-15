@@ -30,7 +30,7 @@ import {
   type VoiceConnection,
 } from "@discordjs/voice";
 import prism from "prism-media";
-import type { DiscordVoiceBridge, DiscordVoiceBridgeConfig } from "./adapter.ts";
+import type { DiscordVoiceBridge, DiscordVoiceBridgeConfig, VoiceParticipant } from "./adapter.ts";
 import {
   downsample48kStereoTo16kMono,
   generateIntercomChimePcm48kStereo,
@@ -243,8 +243,32 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         return;
       }
 
+      const isHuman = !(botUserId && newState.id === botUserId) && !newState.member?.user?.bot;
       if (oldState.channelId === channelId && newState.channelId !== channelId) {
         this.#disposeSpeakerPipeline(newState.id);
+        if (isHuman) {
+          const displayName =
+            newState.member?.displayName ??
+            newState.member?.user?.username ??
+            this.#resolveSpeakerName(newState.id);
+          this.#config.onVoicePresenceChange?.({
+            type: "left",
+            userId: newState.id,
+            displayName,
+            participants: this.getVoiceParticipants(),
+          });
+        }
+      } else if (oldState.channelId !== channelId && newState.channelId === channelId && isHuman) {
+        const displayName =
+          newState.member?.displayName ??
+          newState.member?.user?.username ??
+          this.#resolveSpeakerName(newState.id);
+        this.#config.onVoicePresenceChange?.({
+          type: "joined",
+          userId: newState.id,
+          displayName,
+          participants: this.getVoiceParticipants(),
+        });
       }
 
       const humans = countHumansInVoiceChannel(
@@ -282,6 +306,23 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
 
   getChannelName(): string | null {
     return this.#currentChannelName;
+  }
+
+  getVoiceParticipants(): readonly VoiceParticipant[] {
+    if (!this.#currentGuildId || !this.#currentChannelId) return [];
+    const guild = this.#client.guilds.cache.get(this.#currentGuildId);
+    if (!guild) return [];
+    const botUserId = this.#client.user?.id ?? null;
+    const out: VoiceParticipant[] = [];
+    for (const vs of guild.voiceStates.cache.values()) {
+      if (vs.channelId !== this.#currentChannelId) continue;
+      if (botUserId && vs.id === botUserId) continue;
+      if (vs.member?.user?.bot) continue;
+      const displayName =
+        vs.member?.displayName ?? vs.member?.user?.username ?? this.#resolveSpeakerName(vs.id);
+      out.push({ userId: vs.id, displayName });
+    }
+    return out;
   }
 
   isUserInVoiceChannel(discordUserId: string): boolean {
@@ -869,6 +910,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         this.#disposeAllSpeakerPipelines();
         this.#activeSpeakers.clear();
         this.#session.detachChannel();
+        this.#config.onVoicePresenceChange?.({ type: "sync", participants: [] });
       }
     });
 
@@ -899,6 +941,10 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         startListeningKeepalive: () => this.#startListeningKeepalive(),
         stopListeningKeepalive: () => this.#stopListeningKeepalive(),
       },
+    });
+    this.#config.onVoicePresenceChange?.({
+      type: "sync",
+      participants: this.getVoiceParticipants(),
     });
   }
 
@@ -957,6 +1003,9 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       }
     }
     this.#session.detachChannel();
+    if (!options?.preservePersisted) {
+      this.#config.onVoicePresenceChange?.({ type: "sync", participants: [] });
+    }
   }
 
   flushSpeakerUtterance(discordUserId: string): void {

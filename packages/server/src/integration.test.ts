@@ -1607,7 +1607,22 @@ describe("t3-office end-to-end integration", () => {
     expect(equipped.avatar.holdingMop).toBe(true);
 
     alice.send({ type: "mop_scrub", x: outdoorX, y: outdoorY, radius: 14 });
-    const scrubFx = await alice.waitFor("mop_scrub_fx", (m) => m.avatarId === welcome.selfId);
+    const farScrubFx = await alice.waitFor("mop_scrub_fx", (m) => m.avatarId === welcome.selfId);
+    expect(farScrubFx.erasedCount).toBe(0);
+
+    alice.send({ type: "move", x: outdoorX - 18, y: outdoorY, facing: "right" });
+    await alice.waitFor(
+      "avatar_updated",
+      (m) =>
+        m.avatar.id === welcome.selfId &&
+        Math.hypot(m.avatar.x - (outdoorX - 18), m.avatar.y - outdoorY) < 4,
+    );
+
+    alice.send({ type: "mop_scrub", x: outdoorX, y: outdoorY, radius: 14 });
+    const scrubFx = await alice.waitFor(
+      "mop_scrub_fx",
+      (m) => m.avatarId === welcome.selfId && m.id !== farScrubFx.id,
+    );
     expect(scrubFx.erasedCount).toBeGreaterThanOrEqual(1);
 
     const cleared = await alice.waitFor(
