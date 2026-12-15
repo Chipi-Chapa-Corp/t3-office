@@ -1897,111 +1897,39 @@ export function buildOfficeWorld3D(
     const bedCZ = toWorldZ(janitorRoom.bedRect.y + janitorRoom.bedRect.h / 2);
     bedGroup.position.set(bedCX, 0, bedCZ);
 
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4f2b, roughness: 0.65 });
-    const mattressMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 });
-    const blanketMat = new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.82 });
-    const cuffMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.82 });
-    const pillowMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 });
-
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(bedW, 0.24, bedD), woodMat);
-    frame.position.y = 0.22;
-    frame.castShadow = true;
-    frame.receiveShadow = true;
-    bedGroup.add(frame);
-
-    for (const [lx, lz] of [
-      [-bedW / 2 + 0.08, -bedD / 2 + 0.08],
-      [bedW / 2 - 0.08, -bedD / 2 + 0.08],
-      [-bedW / 2 + 0.08, bedD / 2 - 0.08],
-      [bedW / 2 - 0.08, bedD / 2 - 0.08],
-    ] as const) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.1), woodMat);
-      leg.position.set(lx, 0.07, lz);
-      bedGroup.add(leg);
+    const glbBed = cloneModel("janitor/bed");
+    if (glbBed) {
+      glbBed.scale.set(bedW / 2.15, 1, bedD / 1.3);
+      bedGroup.add(glbBed);
+    } else {
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4f2b, roughness: 0.65 });
+      const blanketMat = new THREE.MeshStandardMaterial({ color: 0x3f6b47, roughness: 0.85 });
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(bedW, 0.42, bedD), woodMat);
+      frame.position.y = 0.21;
+      frame.castShadow = true;
+      frame.receiveShadow = true;
+      bedGroup.add(frame);
+      const blanket = new THREE.Mesh(new THREE.BoxGeometry(bedW * 0.72, 0.14, bedD - 0.1), blanketMat);
+      blanket.position.set(bedW * 0.1, 0.46, 0);
+      bedGroup.add(blanket);
     }
 
-    const headboard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.96, bedD + 0.06), woodMat);
-    headboard.position.set(-bedW / 2 + 0.04, 0.48, 0);
-    headboard.castShadow = true;
-    bedGroup.add(headboard);
-
-    const mattress = new THREE.Mesh(
-      new THREE.BoxGeometry(bedW - 0.16, 0.2, bedD - 0.12),
-      mattressMat,
-    );
-    mattress.position.set(0.04, 0.42, 0);
-    mattress.receiveShadow = true;
-    bedGroup.add(mattress);
-
-    const blanket = new THREE.Mesh(
-      new THREE.BoxGeometry(bedW * 0.66, 0.215, bedD - 0.08),
-      blanketMat,
-    );
-    blanket.position.set(bedW * 0.14, 0.428, 0);
-    blanket.castShadow = true;
-    bedGroup.add(blanket);
-
-    const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.224, bedD - 0.06), cuffMat);
-    cuff.position.set(-bedW * 0.19, 0.432, 0);
-    bedGroup.add(cuff);
-
-    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.15, bedD * 0.62), pillowMat);
-    pillow.position.set(-bedW / 2 + 0.44, 0.56, 0);
-    pillow.rotation.z = -0.14;
-    pillow.castShadow = true;
-    bedGroup.add(pillow);
-
-    const stand = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.54), woodMat);
-    stand.position.set(bedW / 2 + 0.44, 0.26, -bedD / 2 + 0.28);
-    stand.castShadow = true;
-    bedGroup.add(stand);
-
-    const lampBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.1, 0.18, 10),
-      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.35 }),
-    );
-    lampBase.position.set(bedW / 2 + 0.44, 0.61, -bedD / 2 + 0.28);
-    bedGroup.add(lampBase);
-
-    const lampShade = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.17, 0.22, 12),
-      new THREE.MeshStandardMaterial({
-        color: 0xfef3c7,
-        emissive: 0xfbbf24,
-        emissiveIntensity: 0.72,
-        roughness: 0.5,
-      }),
-    );
-    lampShade.position.set(bedW / 2 + 0.44, 0.78, -bedD / 2 + 0.28);
-    bedGroup.add(lampShade);
+    const glbNightstand = cloneModel("janitor/nightstand");
+    if (glbNightstand) {
+      glbNightstand.position.set(bedW / 2 + 0.44, 0, -bedD / 2 + 0.28);
+      bedGroup.add(glbNightstand);
+    }
 
     const rackGroup = new THREE.Group();
-    rackGroup.position.set(right - 0.55, 0, top + jrd * 0.36);
-    const shelfMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.65, roughness: 0.35 });
-    for (const sz of [-0.62, 0.62] as const) {
-      for (const sx of [-0.22, 0.22] as const) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.56, 0.04), shelfMat);
-        post.position.set(sx, 0.78, sz);
-        rackGroup.add(post);
-      }
-    }
-    for (const sy of [0.24, 0.78, 1.32] as const) {
-      const board = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.04, 1.28), shelfMat);
-      board.position.set(0, sy, 0);
-      rackGroup.add(board);
-    }
-    const bottleColors = [0x38bdf8, 0x22c55e, 0xfacc15, 0xf472b6];
-    for (let bi = 0; bi < 4; bi += 1) {
-      const bottle = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.055, 0.065, 0.24, 8),
-        new THREE.MeshStandardMaterial({ color: bottleColors[bi]!, roughness: 0.35 }),
-      );
-      bottle.position.set(0, 0.92, -0.4 + bi * 0.25);
-      rackGroup.add(bottle);
+    rackGroup.position.set(right - 0.46, 0, top + jrd * 0.36);
+    const glbShelf = cloneModel("janitor/supply_shelf");
+    if (glbShelf) {
+      rackGroup.add(glbShelf);
     }
     root.add(bedGroup, rackGroup);
 
-    const entryBucket = buildMopBucketMesh();
+    const entryBucket =
+      cloneModel("furniture/mop_bucket", { cloneMaterials: true }) ?? buildMopBucketMesh();
     entryBucket.position.set(toWorldX(janitorRoom.mopSpot.x), 0, toWorldZ(janitorRoom.mopSpot.y));
     entryBucket.rotation.y = Math.PI;
     janitorBucketMop = entryBucket.getObjectByName("BucketMop") ?? null;

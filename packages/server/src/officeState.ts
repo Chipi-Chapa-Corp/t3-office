@@ -229,6 +229,7 @@ export class OfficeState {
       color,
       x,
       y,
+      elev: 0,
       facing,
       activeZoneId: zone ? zone.id : null,
       holdingPtt: false,
@@ -266,7 +267,7 @@ export class OfficeState {
     });
   }
 
-  moveAvatar(id: string, x: number, y: number, facing: Facing): AvatarState | null {
+  moveAvatar(id: string, x: number, y: number, facing: Facing, elev = 0): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
     const ext = getOfficeExteriorBounds(this.#layout);
@@ -279,6 +280,7 @@ export class OfficeState {
     const clampedY = Math.max(minY, Math.min(maxY, y));
     avatar.x = clampedX;
     avatar.y = clampedY;
+    avatar.elev = Number.isFinite(elev) ? Math.max(0, Math.min(12, elev)) : 0;
     avatar.facing = facing;
     avatar.sittingOnId = null;
     avatar.seatSlot = null;
@@ -398,6 +400,18 @@ export class OfficeState {
       avatar.seatSlot = null;
       avatar.seatRotation = null;
     }
+    return avatar;
+  }
+
+  crashVehicle(id: string, durationMs = 2200, now = Date.now()): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    avatar.vehicle = null;
+    avatar.elev = 0;
+    avatar.stunnedUntil = now + durationMs;
+    avatar.sittingOnId = null;
+    avatar.seatSlot = null;
+    avatar.seatRotation = null;
     return avatar;
   }
 

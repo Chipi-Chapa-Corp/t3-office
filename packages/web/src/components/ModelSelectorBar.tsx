@@ -21,6 +21,7 @@ import type {
   T3ProviderDescriptor,
   T3RuntimeMode,
 } from "@t3-office/protocol";
+import { ProviderLogo } from "./ProviderLogos.tsx";
 
 export interface ModelSelectorBarProps {
   readonly providers: readonly T3ProviderDescriptor[];
@@ -449,6 +450,11 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
               : "No models reported by host"
         }
       >
+        <ProviderLogo
+          provider={resolvedProvider?.driverKind ?? selection?.provider ?? selection?.model ?? null}
+          size={16}
+          className="model-pill-brand-logo"
+        />
         <span className="model-pill-label">{modelLabel}</span>
         {canPickModel && <ChevronDown size={15} className="model-pill-chevron" />}
       </button>
@@ -470,9 +476,9 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
               return (
                 <div key={provider.providerInstanceId} className="model-group">
                   <div className="model-group-header">
-                    <span
-                      className="model-provider-dot"
-                      style={{ background: groupBadge.color }}
+                    <ProviderLogo
+                      provider={provider.driverKind || provider.displayName}
+                      size={15}
                     />
                     <span>{provider.displayName}</span>
                   </div>

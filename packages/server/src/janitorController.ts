@@ -136,6 +136,7 @@ export class JanitorController {
   #waypoints: Point2D[] = [];
   #patrolQueue: PatrolArea[] = [];
   #activeArea: PatrolArea | null = null;
+  #pendingScrubTarget: Point2D | null = null;
   #phaseTimerMs = 0;
   #scrubCooldownMs = 0;
   #timer: ReturnType<typeof setInterval> | null = null;
@@ -288,6 +289,20 @@ export class JanitorController {
         this.#emitIfChanged(false);
         return;
       }
+      if (this.#pendingScrubTarget) {
+        const target = this.#pendingScrubTarget;
+        this.#pendingScrubTarget = null;
+        this.#scrubCooldownMs = 140;
+        this.#state = {
+          ...this.#state,
+          phase: "scrubbing",
+          angle: Math.atan2(target.x - this.#state.x, target.y - this.#state.y),
+          scrubTargetX: target.x,
+          scrubTargetY: target.y,
+        };
+        this.#emitIfChanged(true);
+        return;
+      }
       const area = this.#activeArea;
       if (!area) {
         this.#startReturnMop(layout, jr);
@@ -313,25 +328,21 @@ export class JanitorController {
     }
 
     if (this.#state.phase === "scrubbing") {
-      const arrived = this.#stepWalk(dtMs);
-      if (!arrived) {
-        this.#emitIfChanged(false);
-        return;
-      }
       const tx = this.#state.scrubTargetX;
       const ty = this.#state.scrubTargetY;
-      if (tx !== null && ty !== null) {
-        this.#state = {
-          ...this.#state,
-          angle: Math.atan2(tx - this.#state.x, ty - this.#state.y),
-        };
+      if (tx === null || ty === null) {
+        this.#state = { ...this.#state, phase: "patrolling" };
+        this.#emitIfChanged(true);
+        return;
       }
+      this.#state = {
+        ...this.#state,
+        angle: Math.atan2(tx - this.#state.x, ty - this.#state.y),
+      };
       this.#scrubCooldownMs -= dtMs;
       if (this.#scrubCooldownMs <= 0) {
         this.#scrubCooldownMs = SCRUB_STEP_MS;
-        if (tx !== null && ty !== null) {
-          this.#eraseGraffitiAt(tx, ty, 18);
-        }
+        this.#eraseGraffitiAt(tx, ty, 18);
         const area = this.#activeArea;
         const nextGraffiti = area
           ? findNextGraffitiInRect(this.#getGraffitiStrokes(), area.rect, {
@@ -406,9 +417,23 @@ export class JanitorController {
   }
 
   #buildPatrolAreas(layout: OfficeLayout): PatrolArea[] {
-    const areas: PatrolArea[] = layout.rooms.map((room: OfficeRoom) => {
+    const areas: PatrolArea[] = [];
+    if (layout.janitorRoom) {
+      const jr = layout.janitorRoom;
+      areas.push({
+        id: jr.id,
+        title: jr.label,
+        rect: jr.rect,
+        doorRect: jr.doorRect,
+        inspectPoint: {
+          x: Math.round(jr.rect.x + jr.rect.w * 0.55),
+          y: Math.round(jr.rect.y + jr.rect.h * 0.65),
+        },
+      });
+    }
+    for (const room of layout.rooms as readonly OfficeRoom[]) {
       const doorOnBottom = room.doorRect.y > room.rect.y + room.rect.h / 2;
-      return {
+      areas.push({
         id: room.id,
         title: room.title,
         rect: room.rect,
@@ -421,8 +446,8 @@ export class JanitorController {
               : room.rect.y + room.rect.h * 0.38,
           ),
         },
-      };
-    });
+      });
+    }
     areas.push({
       id: "hallway",
       title: "Hallway",
@@ -472,26 +497,37 @@ export class JanitorController {
     const dx = this.#state.x - graffitiPt.x;
     const dy = this.#state.y - graffitiPt.y;
     const dist = Math.hypot(dx, dy);
-    const standDist = 20;
-    const standPt: Point2D =
-      dist > standDist
-        ? {
-            x: Math.round(graffitiPt.x + (dx / dist) * standDist),
-            y: Math.round(graffitiPt.y + (dy / dist) * standDist),
-          }
-        : { x: this.#state.x, y: this.#state.y };
+    const standDist = 18;
+    if (dist <= standDist + 4) {
+      this.#waypoints = [];
+      this.#pendingScrubTarget = null;
+      this.#scrubCooldownMs = 140;
+      this.#state = {
+        ...this.#state,
+        phase: "scrubbing",
+        angle: Math.atan2(graffitiPt.x - this.#state.x, graffitiPt.y - this.#state.y),
+        scrubTargetX: graffitiPt.x,
+        scrubTargetY: graffitiPt.y,
+      };
+      return;
+    }
+    const standPt: Point2D = {
+      x: Math.round(graffitiPt.x + (dx / dist) * standDist),
+      y: Math.round(graffitiPt.y + (dy / dist) * standDist),
+    };
     this.#waypoints = buildRoute({ x: this.#state.x, y: this.#state.y }, standPt, layout);
-    this.#scrubCooldownMs = 140;
+    this.#pendingScrubTarget = graffitiPt;
     this.#state = {
       ...this.#state,
-      phase: "scrubbing",
-      scrubTargetX: graffitiPt.x,
-      scrubTargetY: graffitiPt.y,
+      phase: "patrolling",
+      scrubTargetX: null,
+      scrubTargetY: null,
     };
   }
 
   #startReturnMop(layout: OfficeLayout, jr: JanitorRoom): void {
     this.#activeArea = null;
+    this.#pendingScrubTarget = null;
     this.#phaseTimerMs = GRAB_PAUSE_MS;
     this.#state = {
       ...this.#state,

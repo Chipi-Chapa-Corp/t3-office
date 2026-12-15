@@ -26,6 +26,7 @@ export interface BuiltExteriorWorld {
   readonly walkInnerHalfD: number;
   readonly centerX: number;
   readonly centerZ: number;
+  sampleGroundY(worldX: number, worldZ: number): number;
   updateCars(dt: number, listenerX: number, listenerZ: number): number;
   hasCarWithin(x: number, z: number, radius: number): boolean;
   setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
@@ -171,18 +172,18 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
       map: stonePbr.map,
       normalMap: stonePbr.normalMap,
       normalScale: new THREE.Vector2(0.55, 0.55),
-      color: 0xd8dce2,
-      roughness: 0.86,
-      metalness: 0.04,
+      color: 0xc9c2b2,
+      roughness: 0.88,
+      metalness: 0.03,
     }),
     asphaltMat: new THREE.MeshStandardMaterial({
       map: asphaltPbr.map,
       normalMap: asphaltPbr.normalMap,
       roughnessMap: asphaltPbr.roughnessMap,
       normalScale: new THREE.Vector2(0.5, 0.5),
-      color: 0xc8cdd6,
-      roughness: 0.88,
-      metalness: 0.06,
+      color: 0x9b9488,
+      roughness: 0.9,
+      metalness: 0.04,
     }),
     stripeMat: new THREE.MeshStandardMaterial({
       color: 0xc2c6ce,
@@ -1790,8 +1791,8 @@ export function buildExteriorWorld(
     "exterior/tree_oak" | "exterior/tree_pine" | "exterior/bush" | "exterior/bench" | "exterior/lamp_post",
     number
   > = {
-    "exterior/tree_oak": 1.65,
-    "exterior/tree_pine": 1.45,
+    "exterior/tree_oak": 2.85,
+    "exterior/tree_pine": 2.45,
     "exterior/bush": 0.95,
     "exterior/bench": 1.35,
     "exterior/lamp_post": 0.72,
@@ -1801,8 +1802,8 @@ export function buildExteriorWorld(
     "exterior/tree_oak" | "exterior/tree_pine" | "exterior/bush" | "exterior/bench" | "exterior/lamp_post",
     number
   > = {
-    "exterior/tree_oak": 0.42,
-    "exterior/tree_pine": 0.38,
+    "exterior/tree_oak": 1.85,
+    "exterior/tree_pine": 1.45,
     "exterior/bush": 0.52,
     "exterior/bench": 0.84,
     "exterior/lamp_post": 0.34,
@@ -2896,6 +2897,64 @@ export function buildExteriorWorld(
     }
   };
 
+  const isInsideRoundedRect = (
+    dx: number,
+    dz: number,
+    halfW: number,
+    halfD: number,
+    cornerR: number,
+  ): boolean => {
+    const r = Math.min(cornerR, halfW, halfD);
+    const qx = Math.max(0, Math.abs(dx) - (halfW - r));
+    const qz = Math.max(0, Math.abs(dz) - (halfD - r));
+    return qx * qx + qz * qz <= r * r;
+  };
+
+  const sampleGroundY = (worldX: number, worldZ: number): number => {
+    if (
+      skateparkRect &&
+      worldX >= skateparkRect.minX - 0.5 &&
+      worldX <= skateparkRect.maxX + 0.5 &&
+      worldZ >= skateparkRect.minZ - 0.5 &&
+      worldZ <= skateparkRect.maxZ + 0.5
+    ) {
+      return groundY + 0.08;
+    }
+    const dx = worldX - cx;
+    const dz = worldZ - cz;
+    const inWalkOuter = isInsideRoundedRect(dx, dz, walkOuterHalfW, walkOuterHalfD, walkOuterCornerR);
+    const inWalkInner = isInsideRoundedRect(dx, dz, walkInnerHalfW, walkInnerHalfD, walkInnerCornerR);
+    if (inWalkOuter && !inWalkInner) {
+      return groundY + 0.09;
+    }
+    const inOuterSwOuter = isInsideRoundedRect(
+      dx,
+      dz,
+      roadOuterHalfW + sidewalkW,
+      roadOuterHalfD + sidewalkW,
+      sidewalkOuterCornerR,
+    );
+    const inOuterSwInner = isInsideRoundedRect(dx, dz, roadOuterHalfW, roadOuterHalfD, roadOuterCornerR);
+    if (inOuterSwOuter && !inOuterSwInner) {
+      return groundY + 0.085;
+    }
+    const inInnerSwOuter = isInsideRoundedRect(dx, dz, roadInnerHalfW, roadInnerHalfD, roadInnerCornerR);
+    const inInnerSwInner = isInsideRoundedRect(
+      dx,
+      dz,
+      roadInnerHalfW - sidewalkW,
+      roadInnerHalfD - sidewalkW,
+      sidewalkInnerCornerR,
+    );
+    if (inInnerSwOuter && !inInnerSwInner) {
+      return groundY + 0.085;
+    }
+    if (inOuterSwInner && !inInnerSwOuter) {
+      return groundY + 0.045;
+    }
+    return groundY + sampleTerrainOffset(worldX, worldZ);
+  };
+
   return {
     root,
     lightSources,
@@ -2903,6 +2962,7 @@ export function buildExteriorWorld(
     walkInnerHalfD,
     centerX: cx,
     centerZ: cz,
+    sampleGroundY,
     updateCars(dt: number, listenerX: number, listenerZ: number): number {
       let minDist = Infinity;
       const denom = Math.max(10, perimBase);

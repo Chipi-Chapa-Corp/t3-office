@@ -22,6 +22,55 @@ export interface ColliderBox extends Rect {
   readonly boundMaxX?: number;
   readonly boundMinY?: number;
   readonly boundMaxY?: number;
+  readonly topHeight?: number;
+}
+
+export function getFurnitureTopHeight(kind: FurnitureKind): number {
+  switch (kind) {
+    case "beanbag":
+      return 0.44;
+    case "coffee_table":
+      return 0.48;
+    case "armchair":
+    case "lounge_bench":
+      return 0.52;
+    case "sofa":
+      return 0.56;
+    case "mop_bucket":
+      return 0.58;
+    case "chess_table":
+    case "meeting_table":
+    case "ping_pong":
+      return 0.78;
+    case "synth_station":
+      return 0.88;
+    case "espresso_bar":
+      return 0.96;
+    case "plant":
+      return 0.95;
+    case "table_lamp":
+      return 0.72;
+    case "aquarium":
+      return 1.12;
+    case "fireplace":
+      return 1.18;
+    case "spray_rack":
+    case "ride_rack":
+      return 1.25;
+    case "jukebox":
+      return 1.48;
+    case "floor_lamp":
+      return 1.58;
+    case "arcade":
+    case "slot_machine":
+      return 1.65;
+    case "bookshelf":
+    case "whiteboard":
+    case "vending_machine":
+      return 1.85;
+    case "neon_sign":
+      return 1.4;
+  }
 }
 
 export const SITTABLE_FURNITURE: ReadonlySet<FurnitureKind> = new Set([
@@ -308,6 +357,7 @@ export function buildOfficeColliders(
       y: bed.y - 2,
       w: bed.w + 4,
       h: bed.h + 4,
+      topHeight: 0.5,
     });
   }
 
@@ -339,12 +389,14 @@ export function buildOfficeColliders(
         y: deskY,
         w: deskW,
         h: deskH,
+        topHeight: 0.78,
       });
       boxes.push({
         x: zone.rect.x + zone.rect.w / 2 - 12,
         y: seatY,
         w: 24,
         h: 20,
+        topHeight: 0.5,
       });
       const slatW = Math.min(zone.rect.w - 12, 155);
       boxes.push({
@@ -364,12 +416,14 @@ export function buildOfficeColliders(
         y: deskY,
         w: deskW,
         h: deskH,
+        topHeight: 0.78,
       });
       boxes.push({
         x: zone.rect.x + zone.rect.w / 2 - 9,
         y: seatY,
         w: 18,
         h: 16,
+        topHeight: 0.5,
       });
       boxes.push({
         x: zone.rect.x + 14,
@@ -385,6 +439,7 @@ export function buildOfficeColliders(
     const halfW = fp.w / 2;
     const halfH = fp.h / 2;
     const rot = item.rotation;
+    const topHeight = getFurnitureTopHeight(item.kind);
     if (rot !== 0) {
       const cos = Math.cos(rot);
       const sin = Math.sin(rot);
@@ -406,6 +461,7 @@ export function buildOfficeColliders(
         boundMaxX: item.x + extX,
         boundMinY: item.y - extY,
         boundMaxY: item.y + extY,
+        topHeight,
       });
     } else {
       boxes.push({
@@ -413,6 +469,7 @@ export function buildOfficeColliders(
         y: item.y - halfH,
         w: fp.w,
         h: fp.h,
+        topHeight,
       });
     }
   }
@@ -420,11 +477,53 @@ export function buildOfficeColliders(
   return boxes;
 }
 
+export function sampleColliderSupportY(
+  x: number,
+  y: number,
+  radius: number,
+  colliders: readonly ColliderBox[],
+  currentElevY: number,
+): number {
+  const footPad = radius * 0.55;
+  let best = 0;
+  for (let i = 0; i < colliders.length; i += 1) {
+    const box = colliders[i]!;
+    const top = box.topHeight;
+    if (top === undefined || top <= best) continue;
+    if (top > currentElevY + 0.24) continue;
+    const rotation = box.rotation ?? 0;
+    if (rotation !== 0) {
+      const halfW = (box.halfW ?? box.w / 2) + footPad;
+      const halfH = (box.halfH ?? box.h / 2) + footPad;
+      const cx = box.cx ?? box.x + box.w / 2;
+      const cy = box.cy ?? box.y + box.h / 2;
+      const cos = box.cos ?? Math.cos(rotation);
+      const sin = box.sin ?? Math.sin(rotation);
+      const wx = x - cx;
+      const wy = y - cy;
+      const lx = wx * cos - wy * sin;
+      const ly = wx * sin + wy * cos;
+      if (Math.abs(lx) <= halfW && Math.abs(ly) <= halfH) {
+        best = top;
+      }
+    } else if (
+      x >= box.x - footPad &&
+      x <= box.x + box.w + footPad &&
+      y >= box.y - footPad &&
+      y <= box.y + box.h + footPad
+    ) {
+      best = top;
+    }
+  }
+  return best;
+}
+
 export function resolveCircleCollisions(
   x: number,
   y: number,
   radius: number,
   colliders: readonly ColliderBox[],
+  currentElevY = 0,
 ): { x: number; y: number } {
   let px = x;
   let py = y;
@@ -435,6 +534,9 @@ export function resolveCircleCollisions(
     let anyHit = false;
     for (let i = 0; i < count; i += 1) {
       const box = colliders[i]!;
+      if (box.topHeight !== undefined && currentElevY >= box.topHeight - 0.14) {
+        continue;
+      }
       const rotation = box.rotation ?? 0;
       if (rotation !== 0) {
         if (

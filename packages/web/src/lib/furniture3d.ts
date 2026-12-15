@@ -550,13 +550,14 @@ export function buildMopBucketMesh(): THREE.Group {
 
 export function createFurnitureMesh(kind: FurnitureKind, withLight = true): THREE.Group {
   const loaded =
-    kind === "spray_rack"
+    cloneModel(`furniture/${kind}`, { cloneMaterials: true }) ??
+    (kind === "spray_rack"
       ? buildSprayRackMesh()
       : kind === "ride_rack"
         ? buildRideRackMesh()
         : kind === "mop_bucket"
           ? buildMopBucketMesh()
-          : cloneModel(`furniture/${kind}`, { cloneMaterials: true });
+          : null);
   let group: THREE.Group;
   if (loaded) {
     group = loaded;

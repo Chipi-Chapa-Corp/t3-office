@@ -6,6 +6,8 @@ import { withBasePath } from "./appUrl.ts";
 
 export type ModelKey =
   | "player"
+  | "janitor"
+  | "vakhter_booth"
   | "agent-claude"
   | "agent-codex"
   | "agent-gemini"
@@ -14,6 +16,17 @@ export type ModelKey =
   | "monitor"
   | "ergo-chair"
   | `furniture/${FurnitureKind}`
+  | "janitor/bed"
+  | "janitor/nightstand"
+  | "janitor/supply_shelf"
+  | "janitor/mop_held"
+  | "vehicles/skateboard"
+  | "vehicles/scooter"
+  | "vehicles/rollerblade_left"
+  | "vehicles/rollerblade_right"
+  | "skatepark/park_arch"
+  | "skatepark/moss_boulder"
+  | "skatepark/grind_rail"
   | "exterior/tree_oak"
   | "exterior/tree_pine"
   | "exterior/bush"
@@ -26,6 +39,8 @@ export type ModelKey =
 
 const ALL_MODEL_KEYS: readonly ModelKey[] = [
   "player",
+  "janitor",
+  "vakhter_booth",
   "agent-claude",
   "agent-codex",
   "agent-gemini",
@@ -55,6 +70,20 @@ const ALL_MODEL_KEYS: readonly ModelKey[] = [
   "furniture/chess_table",
   "furniture/vending_machine",
   "furniture/synth_station",
+  "furniture/spray_rack",
+  "furniture/ride_rack",
+  "furniture/mop_bucket",
+  "janitor/bed",
+  "janitor/nightstand",
+  "janitor/supply_shelf",
+  "janitor/mop_held",
+  "vehicles/skateboard",
+  "vehicles/scooter",
+  "vehicles/rollerblade_left",
+  "vehicles/rollerblade_right",
+  "skatepark/park_arch",
+  "skatepark/moss_boulder",
+  "skatepark/grind_rail",
   "exterior/tree_oak",
   "exterior/tree_pine",
   "exterior/bush",
@@ -91,6 +120,11 @@ const PRESERVED_NODE_NAMES: ReadonlySet<string> = new Set([
   "Wheel_FR",
   "Wheel_RL",
   "Wheel_RR",
+  "Wheel_F",
+  "Wheel_R",
+  "LeftGrip",
+  "RightGrip",
+  "BucketMop",
   "LeverPivot",
   "Reel_0",
   "Reel_1",

@@ -406,17 +406,32 @@ export function HostModal({
                 const canUnlockVoice = host.mode === "direct" && online && !host.speechAvailable;
                 const isUnlocking = unlockingHostId === host.id;
                 return (
-                  <div key={host.id} className="host-item-card">
+                  <div key={host.id} className={`host-item-card ${online ? "is-online" : "is-muted"}`}>
                     <div className="host-item">
                       <div className="host-item-main">
-                        <span className={`hud-status-dot ${online ? "is-online" : ""}`} />
+                        <span className={`host-presence-ring ${online ? "is-online" : ""}`}>
+                          <span className="host-presence-core" />
+                        </span>
                         <div className="host-item-info">
-                          <div className="host-item-name">{host.name}</div>
-                          <div className="host-item-meta">
-                            {host.ownerName} · {host.mode} · {host.threadsCount}{" "}
-                            {host.threadsCount === 1 ? "thread" : "threads"}
-                            {host.speechAvailable ? " · voice" : ""}
-                            {!host.enabled ? " · paused" : !host.connected ? " · offline" : ""}
+                          <div className="host-item-title-row">
+                            <span className="host-item-name">{host.name}</span>
+                            <span className="host-owner-chip">{host.ownerName}</span>
+                          </div>
+                          <div className="host-item-chips">
+                            <span className="host-stat-chip">
+                              {host.threadsCount} {host.threadsCount === 1 ? "room" : "rooms"}
+                            </span>
+                            {host.speechAvailable && (
+                              <span className="host-stat-chip is-voice">
+                                <Mic size={12} />
+                                <span>Voice</span>
+                              </span>
+                            )}
+                            {!host.enabled ? (
+                              <span className="host-stat-chip is-paused">Paused</span>
+                            ) : !host.connected ? (
+                              <span className="host-stat-chip is-offline">Offline</span>
+                            ) : null}
                           </div>
                         </div>
                       </div>

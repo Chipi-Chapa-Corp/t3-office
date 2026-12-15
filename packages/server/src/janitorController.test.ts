@@ -97,4 +97,61 @@ describe("JanitorController", () => {
     expect(ctrl.getState().holdingMop).toBe(false);
     expect(ctrl.getState().sleepRemainingMs).toBe(10_000);
   });
+
+  it("cleans graffiti in his own janitor room and never scrubs from across the room", () => {
+    const layout = buildOfficeLayout([]);
+    const jr = layout.janitorRoom!;
+    const gx = Math.round(jr.rect.x + jr.rect.w * 0.45);
+    const gy = Math.round(jr.rect.y + jr.rect.h * 0.62);
+    const strokes: GraffitiStroke[] = [
+      {
+        id: "g-own",
+        authorId: "u1",
+        authorName: "Krico",
+        color: "#22c55e",
+        radius: 0.08,
+        surface: "floor",
+        nx: 0,
+        ny: 1,
+        nz: 0,
+        points: [
+          { x: gx * 0.04, y: 0.01, z: gy * 0.04 },
+          { x: (gx + 3) * 0.04, y: 0.01, z: gy * 0.04 },
+        ],
+        timestamp: Date.now(),
+      },
+    ];
+
+    let maxScrubDist = 0;
+    const ctrl = new JanitorController({
+      sleepDurationMs: 1_000,
+      getLayout: () => layout,
+      getGraffitiStrokes: () => strokes,
+      eraseGraffitiAt: (x, y, radius) => {
+        const wx = x * 0.04;
+        const wz = y * 0.04;
+        const rSq = (radius * 0.04) ** 2;
+        let erased = 0;
+        for (let i = strokes.length - 1; i >= 0; i -= 1) {
+          const s = strokes[i]!;
+          const kept = s.points.filter((p) => (p.x - wx) ** 2 + (p.z - wz) ** 2 > rSq);
+          if (kept.length !== s.points.length) {
+            erased += s.points.length - kept.length;
+            if (kept.length < 2) strokes.splice(i, 1);
+            else strokes[i] = { ...s, points: kept };
+          }
+        }
+        return erased;
+      },
+      onStateChange: (s) => {
+        if (s.scrubTargetX !== null && s.scrubTargetY !== null) {
+          maxScrubDist = Math.max(maxScrubDist, Math.hypot(s.scrubTargetX - s.x, s.scrubTargetY - s.y));
+        }
+      },
+    });
+
+    for (let i = 0; i < 200; i += 1) ctrl.tick(100);
+    expect(strokes).toHaveLength(0);
+    expect(maxScrubDist).toBeLessThanOrEqual(24);
+  });
 });

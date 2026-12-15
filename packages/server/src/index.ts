@@ -15,6 +15,7 @@ import {
   SPRAY_PAINT_COLORS,
   VEHICLE_TRICKS,
   VINYL_TRACKS,
+  getSkateparkBounds,
   type ClientMessage,
   type ComposerDraftState,
   type FrontendBuildInfo,
@@ -1310,6 +1311,24 @@ export async function startOfficeServer(
       (prevLayout, nextLayout) => hosts.reanchorFurnitureForLayoutShift(prevLayout, nextLayout),
       hosts.getMinHallwayWidth(),
     );
+    const skateBounds = getSkateparkBounds(layout);
+    const hasSkateRideRack = hosts.getFurniture().some(
+      (item) =>
+        item.kind === "ride_rack" &&
+        item.x >= skateBounds.x - 80 &&
+        item.x <= skateBounds.x + skateBounds.w + 100 &&
+        item.y >= skateBounds.y - 80 &&
+        item.y <= skateBounds.y + skateBounds.h + 80,
+    );
+    if (!hasSkateRideRack) {
+      hosts.placeFurniture(
+        "ride_rack",
+        Math.round(skateBounds.x + skateBounds.w - 32),
+        Math.round(skateBounds.y + skateBounds.h / 2 - 74),
+        Math.PI / 2,
+        layout,
+      );
+    }
     janitor.onLayoutChanged();
     for (const room of layout.rooms) {
       if (room.status === "completed") {
@@ -2318,7 +2337,7 @@ export async function startOfficeServer(
       if (office.isStunned(avatarId)) {
         return;
       }
-      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing);
+      const avatar = office.moveAvatar(avatarId, msg.x, msg.y, msg.facing, msg.elev ?? 0);
       if (avatar) {
         broadcast({ type: "avatar_updated", avatar });
       }
@@ -2682,6 +2701,21 @@ export async function startOfficeServer(
         durationMs,
         timestamp: now,
       });
+      return;
+    }
+
+    if (msg.type === "vehicle_crash") {
+      const actor = office.getAvatar(avatarId);
+      if (!actor || !actor.vehicle) return;
+      const updated = office.crashVehicle(avatarId, 2200);
+      if (updated) {
+        broadcast({ type: "avatar_updated", avatar: updated });
+        activityTracker.recordActivity({
+          kind: "vehicle_crash",
+          actorName: updated.name,
+          summary: `${updated.name} wiped out on their ride!`,
+        });
+      }
       return;
     }
 

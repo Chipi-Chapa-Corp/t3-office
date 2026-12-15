@@ -252,10 +252,10 @@ function computeExteriorRoadFrameWorld(layout: OfficeLayout): {
 
 export function getSkateparkBounds(layout: OfficeLayout): Rect {
   const frame = computeExteriorRoadFrameWorld(layout);
-  const parkW = 440;
-  const parkH = 440;
+  const parkW = 680;
+  const parkH = 600;
   const westSidewalkEdgeWorld = frame.qCX - frame.outerHalfW;
-  const parkRightX = Math.round((westSidewalkEdgeWorld - 1.2) / PROTOCOL_WORLD_SCALE);
+  const parkRightX = Math.round((westSidewalkEdgeWorld - 2.0) / PROTOCOL_WORLD_SCALE);
   const hallCY = layout.hallwayRect.y + layout.hallwayRect.h / 2;
   return {
     x: parkRightX - parkW,
@@ -271,19 +271,19 @@ export function getOfficeExteriorBounds(
 ): Rect {
   const frame = computeExteriorRoadFrameWorld(layout);
   const skate = getSkateparkBounds(layout);
-  const lawnExtraWorld = 8;
+  const lawnExtraWorld = 10;
   const minX = Math.min(
     Math.round((frame.qCX - frame.outerHalfW - lawnExtraWorld) / PROTOCOL_WORLD_SCALE),
-    skate.x - 50,
+    skate.x - 130,
   );
   const maxX = Math.round((frame.qCX + frame.outerHalfW + lawnExtraWorld) / PROTOCOL_WORLD_SCALE);
   const minY = Math.min(
     Math.round((frame.qCZ - frame.outerHalfD - lawnExtraWorld) / PROTOCOL_WORLD_SCALE),
-    skate.y - 50,
+    skate.y - 120,
   );
   const maxY = Math.max(
     Math.round((frame.qCZ + frame.outerHalfD + lawnExtraWorld) / PROTOCOL_WORLD_SCALE),
-    skate.y + skate.h + 50,
+    skate.y + skate.h + 120,
   );
   return {
     x: minX,
@@ -608,6 +608,7 @@ export const AvatarStateSchema = z.object({
   color: z.string(),
   x: z.number(),
   y: z.number(),
+  elev: z.number().default(0),
   facing: FacingSchema,
   activeZoneId: z.string().nullable(),
   holdingPtt: z.boolean(),
@@ -642,6 +643,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     x: z.number(),
     y: z.number(),
     facing: FacingSchema,
+    elev: z.number().min(0).max(12).optional(),
   }),
   z.object({
     type: z.literal("smoke_state"),
@@ -712,6 +714,9 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("perform_trick"),
     trick: z.string().min(1).max(40).optional(),
+  }),
+  z.object({
+    type: z.literal("vehicle_crash"),
   }),
   z.object({
     type: z.literal("vakhter_toggle"),

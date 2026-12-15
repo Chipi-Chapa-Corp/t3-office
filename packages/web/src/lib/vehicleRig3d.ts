@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { VehicleKind } from "@t3-office/protocol";
+import { cloneModel } from "./modelLoader.ts";
 
 export interface AvatarVehicleVisuals {
   readonly root: THREE.Group;
@@ -45,8 +46,8 @@ export interface VehicleTrickPose {
 }
 
 export const VEHICLE_RIDE_LIFT: Record<VehicleKind, number> = {
-  rollerblades: 0.095,
-  skateboard: 0.115,
+  rollerblades: 0.11,
+  skateboard: 0.12,
   scooter: 0.11,
 };
 
@@ -124,46 +125,59 @@ export function createAvatarVehicleVisuals(): AvatarVehicleVisuals {
 
   const skateboardRoot = new THREE.Group();
   const skateboardBoardPivot = new THREE.Group();
-  skateboardBoardPivot.position.set(0, 0.094, 0.04);
-  skateboardRoot.add(skateboardBoardPivot);
-
-  const deckCore = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.028, 0.84), deckWoodMat);
-  deckCore.castShadow = true;
-  deckCore.receiveShadow = true;
-  skateboardBoardPivot.add(deckCore);
-
-  const deckGrip = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.008, 0.8), gripMat);
-  deckGrip.position.y = 0.017;
-  skateboardBoardPivot.add(deckGrip);
-
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.026, 0.16), deckWoodMat);
-  nose.position.set(0, 0.024, 0.46);
-  nose.rotation.x = -0.28;
-  skateboardBoardPivot.add(nose);
-
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.026, 0.16), deckWoodMat);
-  tail.position.set(0, 0.024, -0.46);
-  tail.rotation.x = 0.28;
-  skateboardBoardPivot.add(tail);
-
   const skateboardWheels: THREE.Mesh[] = [];
-  const boardWheelGeo = new THREE.CylinderGeometry(0.044, 0.044, 0.042, 12);
-  for (const tz of [-0.26, 0.26]) {
-    const hanger = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 0.08), alloyMat);
-    hanger.position.set(0, -0.026, tz);
-    skateboardBoardPivot.add(hanger);
+  const glbBoard = cloneModel("vehicles/skateboard");
+  if (glbBoard) {
+    skateboardBoardPivot.position.set(0, 0.088, 0);
+    glbBoard.position.set(0, -0.088, 0);
+    glbBoard.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.name.startsWith("Wheel_")) {
+        skateboardWheels.push(child);
+      }
+    });
+    skateboardBoardPivot.add(glbBoard);
+    skateboardRoot.add(skateboardBoardPivot);
+  } else {
+    skateboardBoardPivot.position.set(0, 0.094, 0.04);
+    skateboardRoot.add(skateboardBoardPivot);
 
-    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.28, 8), alloyMat);
-    axle.rotation.z = Math.PI / 2;
-    axle.position.set(0, -0.044, tz);
-    skateboardBoardPivot.add(axle);
+    const deckCore = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.028, 0.84), deckWoodMat);
+    deckCore.castShadow = true;
+    deckCore.receiveShadow = true;
+    skateboardBoardPivot.add(deckCore);
 
-    for (const wx of [-0.14, 0.14]) {
-      const wheel = new THREE.Mesh(boardWheelGeo, boardWheelMat);
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(wx, -0.044, tz);
-      skateboardBoardPivot.add(wheel);
-      skateboardWheels.push(wheel);
+    const deckGrip = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.008, 0.8), gripMat);
+    deckGrip.position.y = 0.017;
+    skateboardBoardPivot.add(deckGrip);
+
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.026, 0.16), deckWoodMat);
+    nose.position.set(0, 0.024, 0.46);
+    nose.rotation.x = -0.28;
+    skateboardBoardPivot.add(nose);
+
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.026, 0.16), deckWoodMat);
+    tail.position.set(0, 0.024, -0.46);
+    tail.rotation.x = 0.28;
+    skateboardBoardPivot.add(tail);
+
+    const boardWheelGeo = new THREE.CylinderGeometry(0.044, 0.044, 0.042, 12);
+    for (const tz of [-0.26, 0.26]) {
+      const hanger = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 0.08), alloyMat);
+      hanger.position.set(0, -0.026, tz);
+      skateboardBoardPivot.add(hanger);
+
+      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.28, 8), alloyMat);
+      axle.rotation.z = Math.PI / 2;
+      axle.position.set(0, -0.044, tz);
+      skateboardBoardPivot.add(axle);
+
+      for (const wx of [-0.14, 0.14]) {
+        const wheel = new THREE.Mesh(boardWheelGeo, boardWheelMat);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(wx, -0.044, tz);
+        skateboardBoardPivot.add(wheel);
+        skateboardWheels.push(wheel);
+      }
     }
   }
   skateboardRoot.visible = false;
@@ -171,74 +185,106 @@ export function createAvatarVehicleVisuals(): AvatarVehicleVisuals {
 
   const scooterRoot = new THREE.Group();
   const scooterDeckPivot = new THREE.Group();
-  scooterDeckPivot.position.set(0, 0.09, 0.43);
-  scooterRoot.add(scooterDeckPivot);
-
-  const scDeck = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.032, 0.68), scooterDeckMat);
-  scDeck.position.set(0, 0, -0.34);
-  scDeck.castShadow = true;
-  scooterDeckPivot.add(scDeck);
-
-  const scGrip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.008, 0.56), gripMat);
-  scGrip.position.set(0, 0.018, -0.34);
-  scooterDeckPivot.add(scGrip);
-
-  const scooterWheels: THREE.Mesh[] = [];
-  const scWheelGeo = new THREE.CylinderGeometry(0.068, 0.068, 0.036, 14);
-
-  const rearWheel = new THREE.Mesh(scWheelGeo, skateWheelMat);
-  rearWheel.rotation.z = Math.PI / 2;
-  rearWheel.position.set(0, -0.022, -0.68);
-  scooterDeckPivot.add(rearWheel);
-  scooterWheels.push(rearWheel);
-
-  const fender = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.1), darkMetalMat);
-  fender.position.set(0, 0.04, -0.64);
-  scooterDeckPivot.add(fender);
-
   const scooterBarPivot = new THREE.Group();
-  scooterBarPivot.position.set(0, 0.09, 0.43);
-  scooterRoot.add(scooterBarPivot);
+  const scooterWheels: THREE.Mesh[] = [];
+  const glbScooter = cloneModel("vehicles/scooter");
+  if (glbScooter) {
+    scooterDeckPivot.position.set(0, 0, 0);
+    scooterBarPivot.position.set(0, 0, 0);
+    glbScooter.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.name.startsWith("Wheel_")) {
+        scooterWheels.push(child);
+      }
+    });
+    scooterDeckPivot.add(glbScooter);
+    scooterRoot.add(scooterDeckPivot, scooterBarPivot);
+  } else {
+    scooterDeckPivot.position.set(0, 0.09, 0.43);
+    scooterRoot.add(scooterDeckPivot);
 
-  const fork = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.14, 0.056), alloyMat);
-  fork.position.set(0, 0.04, 0.02);
-  scooterBarPivot.add(fork);
+    const scDeck = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.032, 0.68), scooterDeckMat);
+    scDeck.position.set(0, 0, -0.34);
+    scDeck.castShadow = true;
+    scooterDeckPivot.add(scDeck);
 
-  const frontWheel = new THREE.Mesh(scWheelGeo, skateWheelMat);
-  frontWheel.rotation.z = Math.PI / 2;
-  frontWheel.position.set(0, -0.022, 0.04);
-  scooterBarPivot.add(frontWheel);
-  scooterWheels.push(frontWheel);
+    const scGrip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.008, 0.56), gripMat);
+    scGrip.position.set(0, 0.018, -0.34);
+    scooterDeckPivot.add(scGrip);
 
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.025, 0.845, 12), alloyMat);
-  stem.position.set(0, 0.501, -0.0285);
-  stem.rotation.x = -0.068;
-  stem.castShadow = true;
-  scooterBarPivot.add(stem);
+    const scWheelGeo = new THREE.CylinderGeometry(0.068, 0.068, 0.036, 14);
 
-  const clamp = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.08, 10), scooterDeckMat);
-  clamp.position.set(0, 0.14, -0.004);
-  scooterBarPivot.add(clamp);
+    const rearWheel = new THREE.Mesh(scWheelGeo, skateWheelMat);
+    rearWheel.rotation.z = Math.PI / 2;
+    rearWheel.position.set(0, -0.022, -0.68);
+    scooterDeckPivot.add(rearWheel);
+    scooterWheels.push(rearWheel);
 
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.48, 12), darkMetalMat);
-  bar.rotation.z = Math.PI / 2;
-  bar.position.set(0, 0.921, -0.057);
-  scooterBarPivot.add(bar);
+    const fender = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.1), darkMetalMat);
+    fender.position.set(0, 0.04, -0.64);
+    scooterDeckPivot.add(fender);
 
-  for (const gx of [-0.209, 0.209]) {
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.11, 10), gripRedMat);
-    grip.rotation.z = Math.PI / 2;
-    grip.position.set(gx, 0.921, -0.057);
-    scooterBarPivot.add(grip);
+    scooterBarPivot.position.set(0, 0.09, 0.43);
+    scooterRoot.add(scooterBarPivot);
+
+    const fork = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.14, 0.056), alloyMat);
+    fork.position.set(0, 0.04, 0.02);
+    scooterBarPivot.add(fork);
+
+    const frontWheel = new THREE.Mesh(scWheelGeo, skateWheelMat);
+    frontWheel.rotation.z = Math.PI / 2;
+    frontWheel.position.set(0, -0.022, 0.04);
+    scooterBarPivot.add(frontWheel);
+    scooterWheels.push(frontWheel);
+
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.025, 0.845, 12), alloyMat);
+    stem.position.set(0, 0.501, -0.0285);
+    stem.rotation.x = -0.068;
+    stem.castShadow = true;
+    scooterBarPivot.add(stem);
+
+    const clamp = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.08, 10), scooterDeckMat);
+    clamp.position.set(0, 0.14, -0.004);
+    scooterBarPivot.add(clamp);
+
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.48, 12), darkMetalMat);
+    bar.rotation.z = Math.PI / 2;
+    bar.position.set(0, 0.921, -0.057);
+    scooterBarPivot.add(bar);
+
+    for (const gx of [-0.209, 0.209]) {
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.11, 10), gripRedMat);
+      grip.rotation.z = Math.PI / 2;
+      grip.position.set(gx, 0.921, -0.057);
+      scooterBarPivot.add(grip);
+    }
   }
   scooterRoot.visible = false;
   root.add(scooterRoot);
 
   const skateWheels: THREE.Mesh[] = [];
-  const leftSkate = makeInlineSkate(alloyMat, darkMetalMat, skateWheelMat, skateWheels);
-  const rightSkate = makeInlineSkate(alloyMat, darkMetalMat, skateWheelMat, skateWheels);
-  leftSkate.position.set(0, -0.435, 0.036);
-  rightSkate.position.set(0, -0.435, 0.036);
+  const glbLeftSkate = cloneModel("vehicles/rollerblade_left");
+  const glbRightSkate = cloneModel("vehicles/rollerblade_right");
+  const leftSkate = new THREE.Group();
+  const rightSkate = new THREE.Group();
+  if (glbLeftSkate && glbRightSkate) {
+    glbLeftSkate.position.set(0, -0.11, 0);
+    glbRightSkate.position.set(0, -0.11, 0);
+    glbLeftSkate.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.name.startsWith("Wheel_")) skateWheels.push(child);
+    });
+    glbRightSkate.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.name.startsWith("Wheel_")) skateWheels.push(child);
+    });
+    leftSkate.add(glbLeftSkate);
+    rightSkate.add(glbRightSkate);
+    leftSkate.position.set(0, -0.4, 0.03);
+    rightSkate.position.set(0, -0.4, 0.03);
+  } else {
+    leftSkate.add(makeInlineSkate(alloyMat, darkMetalMat, skateWheelMat, skateWheels));
+    rightSkate.add(makeInlineSkate(alloyMat, darkMetalMat, skateWheelMat, skateWheels));
+    leftSkate.position.set(0, -0.435, 0.036);
+    rightSkate.position.set(0, -0.435, 0.036);
+  }
   leftSkate.visible = false;
   rightSkate.visible = false;
 

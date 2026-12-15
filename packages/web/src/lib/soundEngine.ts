@@ -161,12 +161,12 @@ export interface AudioMixerVolumes {
 
 export const DEFAULT_AUDIO_MIXER_VOLUMES: AudioMixerVolumes = {
   master: 1,
-  weather: 0.75,
+  weather: 0.37,
   music: 0.85,
   sfx: 1,
 };
 
-const AUDIO_MIXER_STORAGE_KEY = "t3-office:audio-mixer:v1";
+const AUDIO_MIXER_STORAGE_KEY = "t3-office:audio-mixer:v2";
 
 function clampVolume(v: unknown, fallback: number): number {
   if (typeof v !== "number" || !Number.isFinite(v)) return fallback;
