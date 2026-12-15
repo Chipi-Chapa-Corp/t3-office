@@ -1298,6 +1298,7 @@ export async function startOfficeServer(
   const janitor = new JanitorController({
     sleepDurationMs: 10_000,
     getLayout: () => office.getLayout(),
+    getFurniture: () => hosts.getFurniture(),
     getGraffitiStrokes: () => graffitiStrokes,
     eraseGraffitiAt: (x, y, r) => eraseGraffitiAt(x, y, r, "npc:janitor", "Уборщик"),
     onStateChange: (state) => {

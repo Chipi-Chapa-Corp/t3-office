@@ -2,6 +2,8 @@ import { memo, useEffect, useRef } from "react";
 import * as THREE from "three";
 import { createProductionAtmospherePipeline } from "../lib/atmosphereEngine.ts";
 import {
+  buildOfficeNavGrid,
+  findOfficePath,
   reanchorPointForLayoutShift,
   type AgentStandKind,
   type AvatarState,
@@ -12,6 +14,7 @@ import {
   type GraffitiSurface,
   type JanitorState,
   type OfficeLayout,
+  type OfficeNavGrid,
   type PlacedFurniture,
   type Rect,
   type T3StandSummary,
@@ -1145,21 +1148,24 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (!scene || prevLayout.rooms.length === 0) return;
     const nextRoomIds = new Set(nextLayout.rooms.map((r) => r.id));
     const nextZoneIds = new Set(nextLayout.zones.map((z) => z.id));
-    const hallCX = toWorldX(prevLayout.hallwayRect.x + prevLayout.hallwayRect.w / 2);
     const hallCZ = toWorldZ(prevLayout.hallwayRect.y + prevLayout.hallwayRect.h / 2);
     const hallLeftX = toWorldX(prevLayout.hallwayRect.x);
     let addedDissolving = false;
+    let prevNavGrid: OfficeNavGrid | null = null;
+    const getPrevNavGrid = (): OfficeNavGrid => {
+      if (!prevNavGrid) {
+        prevNavGrid = buildOfficeNavGrid(prevLayout, propsRef.current.furniture, {
+          includeExterior: true,
+        });
+      }
+      return prevNavGrid;
+    };
 
     for (const room of prevLayout.rooms) {
       const doorOnBottom = room.doorRect.y > room.rect.y + room.rect.h / 2;
       const doorCenterX = toWorldX(room.doorRect.x + room.doorRect.w / 2);
       const doorWorldZ = toWorldZ(doorOnBottom ? room.rect.y + room.rect.h : room.rect.y);
-      const roomMinZ = toWorldZ(room.rect.y) + 0.75;
-      const roomMaxZ = toWorldZ(room.rect.y + room.rect.h) - 0.75;
-      const insideDoorZ = doorOnBottom ? doorWorldZ - 0.9 : doorWorldZ + 0.9;
-      const outsideDoorZ = doorOnBottom ? doorWorldZ + 1.25 : doorWorldZ - 1.25;
       const parkExitX = hallLeftX - 24;
-      const parkThresholdX = hallLeftX - 3.6;
 
       if (!nextRoomIds.has(room.id)) {
         const pos = localPosRef.current;
@@ -1217,19 +1223,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const ag = sortedAgents[i]!;
           ag.mesh.updateMatrixWorld(true);
           scene.add(ag.mesh);
-          const rawAisleZ = doorOnBottom ? ag.worldZ + 0.85 : ag.worldZ - 0.85;
-          const aisleZ = Math.max(roomMinZ, Math.min(roomMaxZ, rawAisleZ));
           const laneJitter = ((i % 3) - 1) * 0.55;
-          const waypoints = [
-            { x: ag.worldX, z: aisleZ },
-            { x: doorCenterX, z: aisleZ },
-            { x: doorCenterX, z: insideDoorZ },
-            { x: doorCenterX, z: outsideDoorZ },
-            { x: doorCenterX, z: hallCZ + laneJitter },
-            { x: Math.min(doorCenterX, hallCX), z: hallCZ + laneJitter },
-            { x: parkThresholdX, z: hallCZ + laneJitter },
-            { x: parkExitX, z: hallCZ + laneJitter * 2.2 },
-          ];
+          const exitZ = hallCZ + laneJitter * 2.2;
+          const navPts = findOfficePath(
+            getPrevNavGrid(),
+            { x: toLayoutX(ag.worldX), y: toLayoutY(ag.worldZ) },
+            { x: toLayoutX(parkExitX), y: toLayoutY(exitZ) },
+          );
+          const waypoints = navPts.map((p) => ({ x: toWorldX(p.x), z: toWorldZ(p.y) }));
+          waypoints.push({ x: parkExitX, z: exitZ });
+          const doorIdx = waypoints.findIndex((wp) =>
+            doorOnBottom
+              ? wp.z > toWorldZ(room.rect.y + room.rect.h) + 0.4
+              : wp.z < toWorldZ(room.rect.y) - 0.4,
+          );
           const leftLeg = ag.mesh.getObjectByName("LeftLegPivot") ?? null;
           const rightLeg = ag.mesh.getObjectByName("RightLegPivot") ?? null;
           const leftKnee = ag.mesh.getObjectByName("LeftKneePivot") ?? null;
@@ -1248,7 +1255,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             leftKnee,
             rightKnee,
             waypoints,
-            doorWaypointIndex: 3,
+            doorWaypointIndex: doorIdx >= 0 ? doorIdx : Math.min(2, waypoints.length - 1),
             waypointIdx: 0,
             exitedRoom: false,
             delay: i * 0.42,
@@ -1300,9 +1307,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         agentMesh.rotation.y = startYaw;
         agentMesh.updateMatrixWorld(true);
         scene.add(agentMesh);
-        const rawAisleZ = doorOnBottom ? startZ + 0.85 : startZ - 0.85;
-        const aisleZ = Math.max(roomMinZ, Math.min(roomMaxZ, rawAisleZ));
         const laneJitter = ((i % 3) - 1) * 0.45;
+        const exitZ = hallCZ + laneJitter * 2.0;
+        const navPts = findOfficePath(
+          getPrevNavGrid(),
+          { x: toLayoutX(startX), y: toLayoutY(startZ) },
+          { x: toLayoutX(parkExitX), y: toLayoutY(exitZ) },
+        );
+        const waypoints = navPts.map((p) => ({ x: toWorldX(p.x), z: toWorldZ(p.y) }));
+        waypoints.push({ x: parkExitX, z: exitZ });
+        const doorIdx = waypoints.findIndex((wp) =>
+          doorOnBottom
+            ? wp.z > toWorldZ(room.rect.y + room.rect.h) + 0.4
+            : wp.z < toWorldZ(room.rect.y) - 0.4,
+        );
         departingAgentsRef.current.push({
           roomId: `subagent:${zone.id}`,
           mesh: agentMesh,
@@ -1312,17 +1330,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rightLeg: agentMesh.getObjectByName("RightLegPivot") ?? null,
           leftKnee: agentMesh.getObjectByName("LeftKneePivot") ?? null,
           rightKnee: agentMesh.getObjectByName("RightKneePivot") ?? null,
-          waypoints: [
-            { x: startX, z: aisleZ },
-            { x: doorCenterX, z: aisleZ },
-            { x: doorCenterX, z: insideDoorZ },
-            { x: doorCenterX, z: outsideDoorZ },
-            { x: doorCenterX, z: hallCZ + laneJitter },
-            { x: Math.min(doorCenterX, hallCX), z: hallCZ + laneJitter },
-            { x: parkThresholdX, z: hallCZ + laneJitter },
-            { x: parkExitX, z: hallCZ + laneJitter * 2.0 },
-          ],
-          doorWaypointIndex: 3,
+          waypoints,
+          doorWaypointIndex: doorIdx >= 0 ? doorIdx : Math.min(2, waypoints.length - 1),
           waypointIdx: 0,
           exitedRoom: false,
           delay: i * 0.3,
@@ -1397,11 +1406,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (addedZones.length === 0) return;
 
     const roomById = new Map(nextLayout.rooms.map((r) => [r.id, r]));
-    const hallCX = toWorldX(nextLayout.hallwayRect.x + nextLayout.hallwayRect.w / 2);
     const hallCZ = toWorldZ(nextLayout.hallwayRect.y + nextLayout.hallwayRect.h / 2);
     const hallLeftX = toWorldX(nextLayout.hallwayRect.x);
     const parkStartX = hallLeftX - 9.5;
-    const parkThresholdX = hallLeftX - 1.2;
+    let nextNavGrid: OfficeNavGrid | null = null;
+    const getNextNavGrid = (): OfficeNavGrid => {
+      if (!nextNavGrid) {
+        nextNavGrid = buildOfficeNavGrid(nextLayout, propsRef.current.furniture, {
+          includeExterior: true,
+        });
+      }
+      return nextNavGrid;
+    };
 
     for (let i = 0; i < addedZones.length; i += 1) {
       const zone = addedZones[i]!;
@@ -1431,14 +1447,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const seatX = toWorldX(zone.rect.x + zone.rect.w / 2);
       const seatWorldZ = toWorldZ(zone.rect.y + zone.rect.h / 2) + seatZ;
 
-      const doorCenterX = toWorldX(room.doorRect.x + room.doorRect.w / 2);
-      const doorWorldZ = toWorldZ(doorOnBottom ? room.rect.y + room.rect.h : room.rect.y);
-      const roomMinZ = toWorldZ(room.rect.y) + 0.75;
-      const roomMaxZ = toWorldZ(room.rect.y + room.rect.h) - 0.75;
-      const outsideDoorZ = doorOnBottom ? doorWorldZ + 1.25 : doorWorldZ - 1.25;
-      const insideDoorZ = doorOnBottom ? doorWorldZ - 0.9 : doorWorldZ + 0.9;
-      const rawAisleZ = doorOnBottom ? seatWorldZ + 0.85 : seatWorldZ - 0.85;
-      const aisleZ = Math.max(roomMinZ, Math.min(roomMaxZ, rawAisleZ));
       const laneJitter = ((i % 3) - 1) * 0.5;
       const startZ = hallCZ + laneJitter;
 
@@ -1448,6 +1456,21 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       agentMesh.rotation.y = Math.PI / 2;
       agentMesh.updateMatrixWorld(true);
       scene.add(agentMesh);
+
+      const navPts = findOfficePath(
+        getNextNavGrid(),
+        { x: toLayoutX(parkStartX), y: toLayoutY(startZ) },
+        { x: toLayoutX(seatX), y: toLayoutY(seatWorldZ) },
+      );
+      const waypoints = navPts.map((p) => ({ x: toWorldX(p.x), z: toWorldZ(p.y) }));
+      waypoints.push({ x: seatX, z: seatWorldZ });
+      const roomMinX = toWorldX(room.rect.x);
+      const roomMaxX = toWorldX(room.rect.x + room.rect.w);
+      const roomMinZ = toWorldZ(room.rect.y);
+      const roomMaxZ = toWorldZ(room.rect.y + room.rect.h);
+      const doorIdx = waypoints.findIndex(
+        (wp) => wp.x >= roomMinX && wp.x <= roomMaxX && wp.z >= roomMinZ && wp.z <= roomMaxZ,
+      );
 
       arrivingZoneIdsRef.current.add(zone.id);
       arrivingAgentsRef.current.push({
@@ -1459,17 +1482,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         rightLeg: agentMesh.getObjectByName("RightLegPivot") ?? null,
         leftKnee: agentMesh.getObjectByName("LeftKneePivot") ?? null,
         rightKnee: agentMesh.getObjectByName("RightKneePivot") ?? null,
-        waypoints: [
-          { x: parkThresholdX, z: startZ },
-          { x: Math.min(doorCenterX, hallCX), z: startZ },
-          { x: doorCenterX, z: startZ },
-          { x: doorCenterX, z: outsideDoorZ },
-          { x: doorCenterX, z: insideDoorZ },
-          { x: doorCenterX, z: aisleZ },
-          { x: seatX, z: aisleZ },
-          { x: seatX, z: seatWorldZ },
-        ],
-        doorWaypointIndex: 4,
+        waypoints,
+        doorWaypointIndex: doorIdx >= 0 ? doorIdx : Math.max(0, waypoints.length - 2),
         waypointIdx: 0,
         enteredRoom: false,
         delay: i * 0.22,
@@ -6789,23 +6803,26 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const isWalking = !isSleeping && jSpeed > 0.008;
 
           if (isSleeping) {
-            jRig.root.position.y = 0.5;
+            jRig.root.position.y = 0.69;
             jRig.currentYaw = Math.PI / 2;
-            jRig.bodyPivot.rotation.set(-Math.PI / 2, Math.PI / 2, 0);
-            jRig.bodyPivot.position.set(0, 0.04 + Math.sin(t * 1.9) * 0.012, 0.62);
-            if (jRig.leftLeg) jRig.leftLeg.rotation.set(0, 0, 0);
-            if (jRig.rightLeg) jRig.rightLeg.rotation.set(0, 0, 0);
-            if (jRig.leftKnee) jRig.leftKnee.rotation.set(0, 0, 0);
-            if (jRig.rightKnee) jRig.rightKnee.rotation.set(0, 0, 0);
-            if (jRig.leftArm) jRig.leftArm.rotation.set(-0.2, 0, 0.12);
-            if (jRig.rightArm) jRig.rightArm.rotation.set(-0.2, 0, -0.12);
+            jRig.bodyPivot.rotation.set(-Math.PI / 2, 0.085, Math.PI / 2);
+            jRig.bodyPivot.position.set(0.56, Math.sin(t * 1.9) * 0.01, 0.46);
+            jRig.headPivot.rotation.set(0.1, 0, 0);
+            if (jRig.leftLeg) jRig.leftLeg.rotation.set(0, 0, 0.04);
+            if (jRig.rightLeg) jRig.rightLeg.rotation.set(0, 0, -0.04);
+            if (jRig.leftKnee) jRig.leftKnee.rotation.set(0.08, 0, 0);
+            if (jRig.rightKnee) jRig.rightKnee.rotation.set(0.08, 0, 0);
+            if (jRig.leftArm) jRig.leftArm.rotation.set(0.05, 0, 0.2);
+            if (jRig.rightArm) jRig.rightArm.rotation.set(0.05, 0, -0.2);
+            if (jRig.leftElbow) jRig.leftElbow.rotation.set(-0.22, 0, 0);
+            if (jRig.rightElbow) jRig.rightElbow.rotation.set(-0.22, 0, 0);
             jRig.mop.root.visible = false;
             if (now - jEntry.lastZzzAt > 1100) {
               jEntry.lastZzzAt = now;
               spawnInteractionBurst(
-                jRig.root.position.x - 0.35,
-                0.95,
-                jRig.root.position.z,
+                jRig.root.position.x - 0.92,
+                1.08,
+                jRig.root.position.z + 0.46,
                 2,
                 [0xbae6fd, 0xf8fafc],
                 true,
@@ -6813,6 +6830,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             }
           } else {
             jRig.root.position.y = 0;
+            jRig.headPivot.rotation.set(0, 0, 0);
             jRig.currentYaw = lerpAngle(jRig.currentYaw, jState.angle, Math.min(1, dt * 12));
             jRig.bodyPivot.rotation.set(isWalking ? 0.06 : 0, jRig.currentYaw, 0);
             jRig.bodyPivot.position.set(0, isWalking ? Math.abs(Math.sin(t * 14)) * 0.06 : 0, 0);
