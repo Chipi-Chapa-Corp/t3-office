@@ -4,9 +4,12 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
 import { WebSocketServer, type WebSocket } from "ws";
 import {
   AGENT_DIZZY_DURATION_MS,
+  createStandSummary,
+  type T3ReadThreadResult,
   CHAIR_STUN_DURATION_MS,
   ClientMessageSchema,
   DEFAULT_VINYL_TRACK_ID,
@@ -47,6 +50,7 @@ import {
 } from "@t3-office/t3-bridge";
 import { STANDALONE_CONNECTOR_SCRIPT } from "./connectorScript.ts";
 import { HostRegistry } from "./hostRegistry.ts";
+import { MediaHistory } from "./mediaHistory.ts";
 import { JanitorController } from "./janitorController.ts";
 import { HostStore } from "./hostStore.ts";
 import { isPointInOffice, isPointInWalkableMap } from "./layout.ts";
@@ -107,6 +111,78 @@ interface RecordedUserAttachment {
 const MAX_MEMORY_OFFICE_ATTACHMENTS = 200;
 const MAX_RECORDED_ATTACHMENTS_PER_THREAD = 50;
 const ATTACHMENT_MATCH_WINDOW_MS = 180_000;
+
+const COMPRESSIBLE_STATIC_EXTS = new Set([".html", ".js", ".css", ".svg", ".json", ".glb"]);
+const MAX_CACHED_STATIC_BYTES = 2 * 1024 * 1024;
+const MAX_CACHED_STATIC_ENTRIES = 200;
+
+interface CachedStaticAsset {
+  readonly mtimeMs: number;
+  readonly size: number;
+  readonly etag: string;
+  readonly raw: Buffer;
+  br?: Buffer;
+  gz?: Buffer;
+}
+
+const staticAssetCache = new Map<string, CachedStaticAsset>();
+
+function getCachedStaticAsset(filePath: string, stat: fs.Stats): CachedStaticAsset | null {
+  if (stat.size > MAX_CACHED_STATIC_BYTES) return null;
+  const cached = staticAssetCache.get(filePath);
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+    return cached;
+  }
+  const raw = fs.readFileSync(filePath);
+  const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+  const entry: CachedStaticAsset = {
+    mtimeMs: stat.mtimeMs,
+    size: stat.size,
+    etag,
+    raw,
+  };
+  if (staticAssetCache.size >= MAX_CACHED_STATIC_ENTRIES) {
+    const oldest = staticAssetCache.keys().next().value;
+    if (oldest !== undefined) staticAssetCache.delete(oldest);
+  }
+  staticAssetCache.set(filePath, entry);
+  return entry;
+}
+
+function selectEncodedPayload(
+  entry: CachedStaticAsset,
+  ext: string,
+  acceptEncodingHeader: string | string[] | undefined,
+): { readonly encoding: "br" | "gzip" | null; readonly body: Buffer } {
+  if (!COMPRESSIBLE_STATIC_EXTS.has(ext) || entry.raw.byteLength < 512) {
+    return { encoding: null, body: entry.raw };
+  }
+  const header = Array.isArray(acceptEncodingHeader)
+    ? acceptEncodingHeader.join(",")
+    : (acceptEncodingHeader ?? "");
+  if (/\bbr\b/i.test(header)) {
+    if (!entry.br) {
+      entry.br = zlib.brotliCompressSync(entry.raw, {
+        params: {
+          [zlib.constants.BROTLI_PARAM_QUALITY]: 5,
+          [zlib.constants.BROTLI_PARAM_SIZE_HINT]: entry.raw.byteLength,
+        },
+      });
+    }
+    return entry.br.byteLength < entry.raw.byteLength
+      ? { encoding: "br", body: entry.br }
+      : { encoding: null, body: entry.raw };
+  }
+  if (/\bgzip\b/i.test(header)) {
+    if (!entry.gz) {
+      entry.gz = zlib.gzipSync(entry.raw, { level: 6 });
+    }
+    return entry.gz.byteLength < entry.raw.byteLength
+      ? { encoding: "gzip", body: entry.gz }
+      : { encoding: null, body: entry.raw };
+  }
+  return { encoding: null, body: entry.raw };
+}
 
 const MIME_BY_EXT: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -995,6 +1071,34 @@ export async function startOfficeServer(
     }));
   }
 
+  const mediaHistory = new MediaHistory(options.stateFile);
+
+  function collectThreadMedia(hostId: string, threadId: string, result: T3ReadThreadResult) {
+    const chat = vakhterSession.chatMessages(hostId, threadId, result.messages);
+    const messages = proxyThreadMessages(hostId, threadId, chat);
+    const history = mediaHistory.collect(
+      hostId, threadId, messages, result.activity,
+      (src) => proxyAssetUrl(hostId, threadId, src),
+    );
+    const standSummary = createStandSummary({ ...result.standSummary, mediaCount: history.size });
+    return { messages, history, standSummary };
+  }
+
+  function threadSnapshot(hostId: string, threadId: string, result: T3ReadThreadResult, knownMediaCount = 0) {
+    const { messages, history, standSummary } = collectThreadMedia(hostId, threadId, result);
+    return {
+      ...result,
+      type: "thread_messages" as const,
+      hostId,
+      threadId,
+      messages,
+      media: history.size > knownMediaCount ? [...history.values()].reverse() : undefined,
+      standSummary,
+      browserTabs: proxyBrowserTabs(hostId, threadId, result.browserTabs),
+      devices: proxyDevices(hostId, threadId, result.devices),
+    };
+  }
+
   const standSummaryByThread = new Map<
     string,
     { readonly summary: T3StandSummary; readonly probedAt: number }
@@ -1098,11 +1202,9 @@ export async function startOfficeServer(
               if (closed) return;
               const key = `${hostId}:${threadId}`;
               const prev = standSummaryByThread.get(key)?.summary;
-              standSummaryByThread.set(key, {
-                summary: result.standSummary,
-                probedAt: Date.now(),
-              });
-              if (!standSummaryEqual(prev, result.standSummary)) {
+              const { standSummary } = collectThreadMedia(hostId, threadId, result);
+              recordThreadStandSummary(hostId, threadId, standSummary, false);
+              if (!standSummaryEqual(prev, standSummary)) {
                 changed = true;
               }
             } catch {
@@ -1122,7 +1224,7 @@ export async function startOfficeServer(
   function proxyThreadMessages(
     hostId: string,
     threadId: string,
-    messages: Awaited<ReturnType<NonNullable<ReturnType<typeof hosts.getAdapter>>["readThread"]>>["messages"],
+    messages: Readonly<T3ReadThreadResult["messages"]>,
   ) {
     const recorded = recordedAttachmentsByThread.get(`${hostId}:${threadId}`) ?? [];
     const usedRecordIndices = new Set<number>();
@@ -1362,6 +1464,11 @@ export async function startOfficeServer(
       (prevLayout, nextLayout) => hosts.reanchorFurnitureForLayoutShift(prevLayout, nextLayout),
       hosts.getMinHallwayWidth(),
     );
+    for (const avatar of office.getAvatars()) {
+      if (avatar.sittingOnId && !hosts.getFurnitureById(avatar.sittingOnId)) {
+        office.sitAvatar(avatar.id, null, avatar.x, avatar.y, null);
+      }
+    }
     const skateBounds = getSkateparkBounds(layout);
     const hasSkateRideRack = hosts.getFurniture().some(
       (item) =>
@@ -2042,29 +2149,73 @@ export async function startOfficeServer(
     if (fs.existsSync(staticDir)) {
       const rel = url.pathname === "/" ? "index.html" : url.pathname.replace(/^\/+/, "");
       const candidate = path.resolve(staticDir, rel);
-      const filePath =
-        candidate.startsWith(staticDir) && fs.existsSync(candidate) && fs.statSync(candidate).isFile()
-          ? candidate
-          : path.join(staticDir, "index.html");
-      if (fs.existsSync(filePath)) {
+      let filePath = path.join(staticDir, "index.html");
+      let stat: fs.Stats | null = null;
+      if (candidate.startsWith(staticDir)) {
+        try {
+          const st = fs.statSync(candidate);
+          if (st.isFile()) {
+            filePath = candidate;
+            stat = st;
+          }
+        } catch {}
+      }
+      if (!stat) {
+        try {
+          const st = fs.statSync(filePath);
+          if (st.isFile()) stat = st;
+        } catch {}
+      }
+      if (stat) {
         const ext = path.extname(filePath);
         const relPath = path.relative(staticDir, filePath).replace(/\\/g, "/");
         const isImmutableAsset =
-          (relPath.startsWith("assets/") && (ext === ".js" || ext === ".css" || ext === ".woff2")) ||
+          (relPath.startsWith("assets/") &&
+            (ext === ".js" || ext === ".css" || ext === ".woff2" || ext === ".webp" || ext === ".png")) ||
           ((relPath.startsWith("models/") || relPath.startsWith("textures/")) && url.searchParams.has("v"));
         const cacheControl = isImmutableAsset
           ? "public, max-age=31536000, immutable"
           : ext === ".html" || relPath === "build-manifest.json"
             ? "no-store"
             : "public, max-age=300";
-        if (ext === ".html") {
-          res.setHeader("Content-Security-Policy", "frame-ancestors 'self' https://discord.com https://*.discordsays.com");
+        const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+        if (req.headers["if-none-match"] === etag) {
+          res.writeHead(304, {
+            ETag: etag,
+            "Cache-Control": cacheControl,
+            Vary: "Accept-Encoding",
+          });
+          res.end();
+          return;
         }
-        res.writeHead(200, {
+        const headers: Record<string, string> = {
           "Content-Type": MIME_BY_EXT[ext] ?? "application/octet-stream",
           "Cache-Control": cacheControl,
-        });
-        fs.createReadStream(filePath).pipe(res);
+          ETag: etag,
+          Vary: "Accept-Encoding",
+        };
+        if (ext === ".html") {
+          headers["Content-Security-Policy"] =
+            "frame-ancestors 'self' https://discord.com https://*.discordsays.com";
+        }
+        const cached = getCachedStaticAsset(filePath, stat);
+        if (cached) {
+          const { encoding, body } = selectEncodedPayload(cached, ext, req.headers["accept-encoding"]);
+          if (encoding) {
+            headers["Content-Encoding"] = encoding;
+          }
+          headers["Content-Length"] = String(body.byteLength);
+          res.writeHead(200, headers);
+          res.end(req.method === "HEAD" ? undefined : body);
+          return;
+        }
+        headers["Content-Length"] = String(stat.size);
+        res.writeHead(200, headers);
+        if (req.method === "HEAD") {
+          res.end();
+        } else {
+          fs.createReadStream(filePath).pipe(res);
+        }
         return;
       }
     }
@@ -3268,30 +3419,10 @@ export async function startOfficeServer(
         return;
       }
       try {
-        const {
-          messages,
-          subagents,
-          activity,
-          browserTabs,
-          devices,
-          standSummary,
-          threadStatus,
-          threadConfig,
-        } = await adapter.readThread(msg.threadId);
-        recordThreadStandSummary(msg.hostId, msg.threadId, standSummary);
-        sendTo(ws, {
-          type: "thread_messages",
-          hostId: msg.hostId,
-          threadId: msg.threadId,
-          messages: proxyThreadMessages(msg.hostId, msg.threadId, messages),
-          subagents,
-          activity,
-          browserTabs: proxyBrowserTabs(msg.hostId, msg.threadId, browserTabs),
-          devices: proxyDevices(msg.hostId, msg.threadId, devices),
-          standSummary,
-          threadStatus,
-          threadConfig,
-        });
+        const result = await adapter.readThread(msg.threadId);
+        const snapshot = threadSnapshot(msg.hostId, msg.threadId, result, msg.knownMediaCount);
+        recordThreadStandSummary(msg.hostId, msg.threadId, snapshot.standSummary);
+        sendTo(ws, snapshot);
       } catch (err) {
         const message = err instanceof Error ? err.message : "Failed to read thread";
         if (/thread not found|not found/i.test(message)) {
@@ -3316,19 +3447,7 @@ export async function startOfficeServer(
         if (adapter) {
           const snapshot = await adapter.readThread(threadId).catch(() => null);
           if (snapshot) {
-            sendTo(ws, {
-              type: "thread_messages",
-              hostId,
-              threadId,
-              messages: proxyThreadMessages(hostId, threadId, snapshot.messages),
-              subagents: snapshot.subagents,
-              activity: snapshot.activity,
-              browserTabs: proxyBrowserTabs(hostId, threadId, snapshot.browserTabs),
-              devices: proxyDevices(hostId, threadId, snapshot.devices),
-              standSummary: snapshot.standSummary,
-              threadStatus: snapshot.threadStatus,
-              threadConfig: snapshot.threadConfig,
-            });
+            sendTo(ws, threadSnapshot(hostId, threadId, snapshot));
           }
         }
       } catch (err) {
@@ -3397,30 +3516,10 @@ export async function startOfficeServer(
           });
           recordSentAttachments(msg.hostId, deliverThreadId, attributed, savedAttachments);
         }
-        const {
-          messages,
-          subagents,
-          activity,
-          browserTabs,
-          devices,
-          standSummary,
-          threadStatus,
-          threadConfig,
-        } = await adapter.readThread(deliverThreadId);
-        recordThreadStandSummary(msg.hostId, deliverThreadId, standSummary);
-        broadcast({
-          type: "thread_messages",
-          hostId: msg.hostId,
-          threadId: deliverThreadId,
-          messages: proxyThreadMessages(msg.hostId, deliverThreadId, messages),
-          subagents,
-          activity,
-          browserTabs: proxyBrowserTabs(msg.hostId, deliverThreadId, browserTabs),
-          devices: proxyDevices(msg.hostId, deliverThreadId, devices),
-          standSummary,
-          threadStatus,
-          threadConfig,
-        });
+        const result = await adapter.readThread(deliverThreadId);
+        const snapshot = threadSnapshot(msg.hostId, deliverThreadId, result);
+        recordThreadStandSummary(msg.hostId, deliverThreadId, snapshot.standSummary);
+        broadcast(snapshot);
         void hosts.refreshHost(msg.hostId);
       } catch (err) {
         sendTo(ws, {
@@ -3453,30 +3552,10 @@ export async function startOfficeServer(
       }
       try {
         await adapter.configureThread(msg.threadId, msg.modelSelection);
-        const {
-          messages,
-          subagents,
-          activity,
-          browserTabs,
-          devices,
-          standSummary,
-          threadStatus,
-          threadConfig,
-        } = await adapter.readThread(msg.threadId);
-        recordThreadStandSummary(msg.hostId, msg.threadId, standSummary);
-        broadcast({
-          type: "thread_messages",
-          hostId: msg.hostId,
-          threadId: msg.threadId,
-          messages: proxyThreadMessages(msg.hostId, msg.threadId, messages),
-          subagents,
-          activity,
-          browserTabs: proxyBrowserTabs(msg.hostId, msg.threadId, browserTabs),
-          devices: proxyDevices(msg.hostId, msg.threadId, devices),
-          standSummary,
-          threadStatus,
-          threadConfig,
-        });
+        const result = await adapter.readThread(msg.threadId);
+        const snapshot = threadSnapshot(msg.hostId, msg.threadId, result);
+        recordThreadStandSummary(msg.hostId, msg.threadId, snapshot.standSummary);
+        broadcast(snapshot);
         void hosts.refreshHost(msg.hostId);
       } catch (err) {
         sendTo(ws, {

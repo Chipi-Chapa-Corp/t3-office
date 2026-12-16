@@ -3,9 +3,14 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { FurnitureKind } from "@t3-office/protocol";
 import { withBasePath } from "./appUrl.ts";
+import { attachAutoInkOutlines, getInkOutlineMaterial } from "./stylizedToon.ts";
 
 declare const __ASSET_VERSION__: string | undefined;
 const ASSET_QUERY = typeof __ASSET_VERSION__ === "string" && __ASSET_VERSION__.length > 0 ? `?v=${__ASSET_VERSION__}` : "";
+
+export function getAssetVersionQuery(): string {
+  return ASSET_QUERY;
+}
 
 export type ModelKey =
   | "player"
@@ -32,7 +37,7 @@ export type ModelKey =
   | "janitor/mop_held"
   | "janitor/janitor_cap";
 
-const ALL_MODEL_KEYS: readonly ModelKey[] = [
+const CORE_MODEL_KEYS: readonly ModelKey[] = [
   "player",
   "agent-claude",
   "agent-codex",
@@ -41,6 +46,24 @@ const ALL_MODEL_KEYS: readonly ModelKey[] = [
   "desk",
   "monitor",
   "ergo-chair",
+  "furniture/mop_bucket",
+  "exterior/tree_oak",
+  "exterior/tree_pine",
+  "exterior/bush",
+  "exterior/car",
+  "exterior/bench",
+  "exterior/lamp_post",
+  "exterior/fountain",
+  "exterior/pergola",
+  "exterior/planter",
+  "janitor/bed",
+  "janitor/nightstand",
+  "janitor/supply_shelf",
+  "janitor/mop_held",
+  "janitor/janitor_cap",
+];
+
+const FURNITURE_MODEL_KEYS: readonly `furniture/${FurnitureKind}`[] = [
   "furniture/sofa",
   "furniture/armchair",
   "furniture/beanbag",
@@ -63,22 +86,9 @@ const ALL_MODEL_KEYS: readonly ModelKey[] = [
   "furniture/chess_table",
   "furniture/vending_machine",
   "furniture/synth_station",
-  "furniture/mop_bucket",
-  "exterior/tree_oak",
-  "exterior/tree_pine",
-  "exterior/bush",
-  "exterior/car",
-  "exterior/bench",
-  "exterior/lamp_post",
-  "exterior/fountain",
-  "exterior/pergola",
-  "exterior/planter",
-  "janitor/bed",
-  "janitor/nightstand",
-  "janitor/supply_shelf",
-  "janitor/mop_held",
-  "janitor/janitor_cap",
 ];
+
+const FURNITURE_MODEL_KEY_SET: ReadonlySet<string> = new Set(FURNITURE_MODEL_KEYS);
 
 export interface ModelLoadProgress {
   readonly loaded: number;
@@ -139,6 +149,8 @@ const DYNAMIC_MATERIAL_KEYWORDS: readonly string[] = [
   "vendingglowmat",
   "synthglowmat",
   "foliagecard",
+  "inkoutline",
+  "robotlogo",
 ];
 
 class MergedPbrMaterial extends THREE.MeshStandardMaterial {
@@ -380,22 +392,25 @@ export interface PrototypePart {
 const loader = new GLTFLoader();
 const prototypeCache = new Map<ModelKey, THREE.Group>();
 const prototypePartsCache = new Map<ModelKey, readonly PrototypePart[]>();
+const inFlightLoads = new Map<ModelKey, Promise<void>>();
 const listeners = new Set<() => void>();
+const furnitureModelListeners = new Set<(kind: FurnitureKind) => void>();
 const progressListeners = new Set<(progress: ModelLoadProgress) => void>();
 let preloadPromise: Promise<void> | null = null;
+let backgroundFurnitureStarted = false;
 let loadedCount = 0;
 let settledCount = 0;
 let preloadDone = false;
 let progressSnapshot: ModelLoadProgress = {
   loaded: 0,
-  total: ALL_MODEL_KEYS.length,
+  total: CORE_MODEL_KEYS.length,
   done: false,
 };
 
 function emitProgress(done: boolean): void {
   progressSnapshot = {
     loaded: settledCount,
-    total: ALL_MODEL_KEYS.length,
+    total: CORE_MODEL_KEYS.length,
     done,
   };
   for (const cb of progressListeners) {
@@ -403,8 +418,18 @@ function emitProgress(done: boolean): void {
   }
 }
 
-function normalizeFoliageMaterial(mat: THREE.Material): void {
+function optimizeMaterial(mat: THREE.Material): void {
   if (!(mat instanceof THREE.MeshStandardMaterial)) return;
+  if (mat instanceof THREE.MeshPhysicalMaterial && mat.transmission > 0) {
+    const trans = mat.transmission;
+    mat.transmission = 0;
+    mat.thickness = 0;
+    mat.transparent = true;
+    mat.opacity = Math.max(0.18, Math.min(0.42, 1 - trans * 0.72));
+    mat.roughness = Math.min(mat.roughness, 0.12);
+    mat.depthWrite = false;
+    mat.needsUpdate = true;
+  }
   const isFoliageCard = mat.name.includes("FoliageCard") || mat.alphaTest > 0;
   if (!isFoliageCard) return;
   mat.alphaTest = 0.42;
@@ -420,28 +445,61 @@ function normalizeFoliageMaterial(mat: THREE.Material): void {
   mat.needsUpdate = true;
 }
 
+function isInkOutlineMaterial(mat: THREE.Material | THREE.Material[]): boolean {
+  const mats = Array.isArray(mat) ? mat : [mat];
+  return mats.some((m) => m.name.toLowerCase().includes("inkoutline"));
+}
+
+function getAutoOutlineThickness(key: ModelKey): number {
+  if (key === "player") return 0.008;
+  if (key.startsWith("janitor/")) return 0.009;
+  if (key.startsWith("furniture/")) return 0.009;
+  if (key.startsWith("exterior/")) return 0.016;
+  return 0;
+}
+
 function configurePrototype(key: ModelKey, root: THREE.Group): THREE.Group {
   root.updateMatrixWorld(true);
+  const autoThickness = getAutoOutlineThickness(key);
+  if (autoThickness > 0) {
+    attachAutoInkOutlines(root, autoThickness);
+  }
   mergeSubtreeStaticMeshes(root);
   root.updateMatrixWorld(true);
 
+  const inkMat = getInkOutlineMaterial();
   const parts: PrototypePart[] = [];
   root.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
-      obj.castShadow = true;
-      obj.receiveShadow = true;
-      obj.userData.sharedGeometry = true;
-      if (Array.isArray(obj.material)) {
-        for (const mat of obj.material) {
-          normalizeFoliageMaterial(mat);
+      const isInk = obj.userData.isInkOutline === true || isInkOutlineMaterial(obj.material);
+      if (isInk) {
+        if (!obj.userData.isInkOutline) {
+          obj.material = inkMat;
+          obj.userData.isInkOutline = true;
         }
-      } else if (obj.material) {
-        normalizeFoliageMaterial(obj.material);
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+        obj.userData.sharedMaterial = true;
+      } else {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+      obj.userData.sharedGeometry = true;
+      if (!isInk) {
+        if (Array.isArray(obj.material)) {
+          for (const mat of obj.material) {
+            optimizeMaterial(mat);
+          }
+        } else if (obj.material) {
+          optimizeMaterial(obj.material);
+        }
       }
       if (obj.geometry && obj.material) {
-        const matName = Array.isArray(obj.material)
-          ? obj.material.map((m) => m.name).join(" ").toLowerCase()
-          : obj.material.name.toLowerCase();
+        const matName = isInk
+          ? "inkoutline"
+          : Array.isArray(obj.material)
+            ? obj.material.map((m) => m.name).join(" ").toLowerCase()
+            : obj.material.name.toLowerCase();
         parts.push({
           geo: obj.geometry,
           mat: obj.material,
@@ -455,18 +513,96 @@ function configurePrototype(key: ModelKey, root: THREE.Group): THREE.Group {
   return root;
 }
 
+function loadSingleModel(key: ModelKey): Promise<void> {
+  if (prototypeCache.has(key)) return Promise.resolve();
+  const existing = inFlightLoads.get(key);
+  if (existing) return existing;
+
+  const task = loader
+    .loadAsync(withBasePath(`/models/${key}.glb${ASSET_QUERY}`))
+    .then((gltf) => {
+      prototypeCache.set(key, configurePrototype(key, gltf.scene));
+      loadedCount += 1;
+      if (key.startsWith("furniture/")) {
+        const kind = key.slice("furniture/".length) as FurnitureKind;
+        for (const cb of furnitureModelListeners) {
+          cb(kind);
+        }
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      inFlightLoads.delete(key);
+    });
+
+  inFlightLoads.set(key, task);
+  return task;
+}
+
+function yieldIdleFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => resolve());
+    } else {
+      setTimeout(resolve, 0);
+    }
+  });
+}
+
+function startBackgroundFurniturePreload(): void {
+  if (backgroundFurnitureStarted) return;
+  backgroundFurnitureStarted = true;
+  void (async () => {
+    const batchSize = 3;
+    for (let i = 0; i < FURNITURE_MODEL_KEYS.length; i += batchSize) {
+      const batch = FURNITURE_MODEL_KEYS.slice(i, i + batchSize).filter(
+        (key) => !prototypeCache.has(key) && !inFlightLoads.has(key),
+      );
+      if (batch.length > 0) {
+        await Promise.all(batch.map((key) => loadSingleModel(key)));
+        await yieldIdleFrame();
+      }
+    }
+  })();
+}
+
+export function ensureFurnitureModel(kind: FurnitureKind): Promise<void> {
+  const key = `furniture/${kind}` as ModelKey;
+  if (!FURNITURE_MODEL_KEY_SET.has(key) && kind !== "mop_bucket") {
+    return Promise.resolve();
+  }
+  return loadSingleModel(key);
+}
+
+export function prioritizeFurnitureModels(kinds: Iterable<FurnitureKind>): void {
+  const unique = new Set<FurnitureKind>();
+  for (const kind of kinds) {
+    const key = `furniture/${kind}`;
+    if (FURNITURE_MODEL_KEY_SET.has(key) && !prototypeCache.has(key as ModelKey)) {
+      unique.add(kind);
+    }
+  }
+  for (const kind of unique) {
+    void loadSingleModel(`furniture/${kind}`);
+  }
+}
+
+export function onFurnitureModelReady(cb: (kind: FurnitureKind) => void): () => void {
+  furnitureModelListeners.add(cb);
+  return () => {
+    furnitureModelListeners.delete(cb);
+  };
+}
+
 export function preloadOfficeModels(): Promise<void> {
   if (preloadPromise) return preloadPromise;
   preloadPromise = Promise.all(
-    ALL_MODEL_KEYS.map(async (key) => {
+    CORE_MODEL_KEYS.map(async (key) => {
       try {
-        const gltf = await loader.loadAsync(withBasePath(`/models/${key}.glb${ASSET_QUERY}`));
-        prototypeCache.set(key, configurePrototype(key, gltf.scene));
-        loadedCount += 1;
-      } catch {
+        await loadSingleModel(key);
       } finally {
         settledCount += 1;
-        if (settledCount < ALL_MODEL_KEYS.length) {
+        if (settledCount < CORE_MODEL_KEYS.length) {
           emitProgress(false);
         }
       }
@@ -477,6 +613,7 @@ export function preloadOfficeModels(): Promise<void> {
     for (const cb of listeners) {
       cb();
     }
+    startBackgroundFurniturePreload();
   });
   return preloadPromise;
 }
@@ -520,10 +657,11 @@ export function cloneModel(key: ModelKey, options?: { cloneMaterials?: boolean }
   const clone = proto.clone(true);
   clone.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
-      obj.castShadow = true;
-      obj.receiveShadow = true;
+      const isInk = obj.userData.isInkOutline === true;
+      obj.castShadow = !isInk;
+      obj.receiveShadow = !isInk;
       obj.userData.sharedGeometry = true;
-      if (options?.cloneMaterials) {
+      if (options?.cloneMaterials && !isInk) {
         if (Array.isArray(obj.material)) {
           obj.material = obj.material.map((m) => m.clone());
         } else if (obj.material) {
@@ -574,9 +712,10 @@ export function buildInstancedGLB(
   for (let p = 0; p < parts.length; p += 1) {
     const part = parts[p]!;
     if (excludeKey && part.materialNameLower.includes(excludeKey)) continue;
+    const isInk = part.materialNameLower.includes("inkoutline");
     const inst = new THREE.InstancedMesh(part.geo, part.mat, transforms.length);
-    inst.castShadow = options?.castShadow ?? false;
-    inst.receiveShadow = options?.receiveShadow ?? false;
+    inst.castShadow = isInk ? false : (options?.castShadow ?? false);
+    inst.receiveShadow = isInk ? false : (options?.receiveShadow ?? false);
     inst.userData.sharedGeometry = true;
     inst.userData.sharedMaterial = true;
     inst.matrixAutoUpdate = false;
@@ -702,7 +841,7 @@ export function getPbrTextureSet(
   const configure = (tex: THREE.Texture, isColor: boolean): THREE.Texture => {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = Math.min(4, anisotropy);
+    tex.anisotropy = Math.min(8, anisotropy);
     if (isColor) {
       tex.colorSpace = THREE.SRGBColorSpace;
     }
@@ -710,7 +849,7 @@ export function getPbrTextureSet(
   };
 
   const load = (kind: "color" | "normal" | "rough") =>
-    configure(textureLoader.load(withBasePath(`/textures/${name}_${kind}.png${ASSET_QUERY}`)), kind === "color");
+    configure(textureLoader.load(withBasePath(`/textures/${name}_${kind}.webp${ASSET_QUERY}`)), kind === "color");
   const map = load("color");
   const normalMap = load("normal");
   const roughnessMap = hasRoughness ? load("rough") : undefined;

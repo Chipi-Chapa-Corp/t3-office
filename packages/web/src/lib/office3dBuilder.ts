@@ -421,42 +421,40 @@ function getOfficeSharedMaterials(maxAnisotropy: number): OfficeSharedMaterials 
   const stonePbr = getPbrTextureSet("stone_paver", maxAnisotropy, false);
 
   cachedOfficeMaterials = {
-    plinthMat: new THREE.MeshStandardMaterial({ color: 0x1b1e26, roughness: 0.72, metalness: 0.04 }),
+    plinthMat: new THREE.MeshStandardMaterial({ color: 0x3b4658, roughness: 0.72, metalness: 0.04 }),
     hallMat: new THREE.MeshStandardMaterial({
-      color: 0xd8dde5,
-      map: terrazzoPbr.map,
+      color: 0xf7ead6,
       normalMap: terrazzoPbr.normalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      roughnessMap: terrazzoPbr.roughnessMap,
-      roughness: 0.72,
-      metalness: 0.05,
+      normalScale: new THREE.Vector2(0.1, 0.1),
+      roughness: 0.88,
+      metalness: 0.0,
     }),
     roomFloorMat: new THREE.MeshStandardMaterial({
+      color: 0xf7d8ad,
       map: oakPbr.map,
       normalMap: oakPbr.normalMap,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughnessMap: oakPbr.roughnessMap,
-      roughness: 0.62,
-      metalness: 0.03,
+      normalScale: new THREE.Vector2(0.18, 0.18),
+      roughness: 0.68,
+      metalness: 0.02,
     }),
-    stepMat: new THREE.MeshStandardMaterial({ color: 0xc8c4bc, roughness: 0.78, metalness: 0.02 }),
-    wallBaseMat: new THREE.MeshStandardMaterial({ color: 0x1d1f27, roughness: 0.54 }),
-    wallCapMat: new THREE.MeshStandardMaterial({ color: 0x855836, roughness: 0.42 }),
+    stepMat: new THREE.MeshStandardMaterial({ color: 0xe6dfd3, roughness: 0.74, metalness: 0.02 }),
+    wallBaseMat: new THREE.MeshStandardMaterial({ color: 0xebe4d8, roughness: 0.68, metalness: 0.02 }),
+    wallCapMat: new THREE.MeshStandardMaterial({ color: 0xd9873e, roughness: 0.46, metalness: 0.02 }),
     wallGlassMat: new THREE.MeshStandardMaterial({
-      color: 0xdbeafe,
+      color: 0xdcf2ff,
       transparent: true,
-      opacity: 0.16,
-      roughness: 0.08,
-      metalness: 0.12,
+      opacity: 0.12,
+      roughness: 0.12,
+      metalness: 0.06,
       depthWrite: false,
     }),
-    wallMullionMat: new THREE.MeshStandardMaterial({ color: 0x13141a, metalness: 0.7, roughness: 0.28 }),
+    wallMullionMat: new THREE.MeshStandardMaterial({ color: 0x455166, metalness: 0.1, roughness: 0.54 }),
     doorLightMat: new THREE.MeshStandardMaterial({
       color: 0xfff7e6,
       emissive: 0xffd28a,
       emissiveIntensity: 1.1,
     }),
-    doorFrameMat: new THREE.MeshStandardMaterial({ color: 0x161820, roughness: 0.34, metalness: 0.65 }),
+    doorFrameMat: new THREE.MeshStandardMaterial({ color: 0x455166, roughness: 0.5, metalness: 0.1 }),
     doorGlassMat: new THREE.MeshPhysicalMaterial({
       color: 0xcbe3fa,
       transparent: true,
@@ -1669,39 +1667,60 @@ export function buildOfficeWorld3D(
   const lowH = 0.46;
   const glassH = 1.54;
   const totalH = lowH + glassH;
+  const postDepth = 0.19;
+  const jambWidth = 0.12;
+  const wallSegKeys = new Set<string>();
 
   const pushWallSeg = (cx: number, cz: number, sx: number, sz: number) => {
     if (sx <= 0.05 && sz <= 0.05) return;
     const isHorizontal = sx > sz;
-    baseSpecs.push({ x: cx, y: lowH / 2, z: cz, sx, sy: lowH, sz });
-    capSpecs.push({ x: cx, y: lowH + 0.022, z: cz, sx: sx + 0.03, sy: 0.044, sz: sz + 0.03 });
+    const segKey = `${isHorizontal ? "H" : "V"}:${cx.toFixed(2)},${cz.toFixed(2)},${sx.toFixed(2)},${sz.toFixed(2)}`;
+    if (wallSegKeys.has(segKey)) return;
+    wallSegKeys.add(segKey);
+
+    const span = isHorizontal ? sx : sz;
+    const trimSpan = span > 0.22 ? span - 0.08 : span;
+    const baseSX = isHorizontal ? trimSpan : sx;
+    const baseSZ = isHorizontal ? sz : trimSpan;
+    const capH = 0.048;
+    const paneH = glassH - capH;
+    const capOverhang = 0.026;
+
+    baseSpecs.push({ x: cx, y: lowH / 2, z: cz, sx: baseSX, sy: lowH, sz: baseSZ });
+    capSpecs.push({
+      x: cx,
+      y: lowH + capH / 2,
+      z: cz,
+      sx: isHorizontal ? trimSpan : sx + capOverhang,
+      sy: capH,
+      sz: isHorizontal ? sz + capOverhang : trimSpan,
+    });
     glassSpecs.push({
       x: cx,
-      y: lowH + glassH / 2,
+      y: lowH + capH + paneH / 2,
       z: cz,
-      sx: isHorizontal ? sx : Math.max(0.03, sx * 0.36),
-      sy: glassH,
-      sz: isHorizontal ? Math.max(0.03, sz * 0.36) : sz,
+      sx: isHorizontal ? Math.max(0.02, trimSpan) : Math.max(0.025, sx * 0.26),
+      sy: paneH - 0.012,
+      sz: isHorizontal ? Math.max(0.025, sz * 0.26) : Math.max(0.02, trimSpan),
     });
     mullionSpecs.push({
       x: cx,
-      y: totalH + 0.04,
+      y: totalH + 0.036,
       z: cz,
-      sx: sx + 0.02,
-      sy: 0.08,
-      sz: sz + 0.02,
+      sx: isHorizontal ? trimSpan : sx + 0.016,
+      sy: 0.072,
+      sz: isHorizontal ? sz + 0.016 : trimSpan,
     });
-    const span = isHorizontal ? sx : sz;
     const divs = Math.floor(span / 2.8);
     for (let i = 1; i < divs; i += 1) {
       const offset = -span / 2 + (i * span) / divs;
       mullionSpecs.push({
         x: isHorizontal ? cx + offset : cx,
-        y: lowH + glassH / 2,
+        y: lowH + capH + paneH / 2,
         z: isHorizontal ? cz : cz + offset,
-        sx: 0.055,
-        sy: glassH,
-        sz: 0.055,
+        sx: 0.052,
+        sy: paneH,
+        sz: 0.052,
       });
     }
   };
@@ -1713,11 +1732,25 @@ export function buildOfficeWorld3D(
     cornerKeys.add(key);
     mullionSpecs.push({
       x: px,
+      y: (totalH + 0.11) / 2,
+      z: pz,
+      sx: postDepth,
+      sy: totalH + 0.11,
+      sz: postDepth,
+    });
+  };
+
+  const pushDoorJamb = (px: number, pz: number, horizontalWall: boolean) => {
+    const key = `${px.toFixed(2)},${pz.toFixed(2)}`;
+    if (cornerKeys.has(key)) return;
+    cornerKeys.add(key);
+    mullionSpecs.push({
+      x: px,
       y: (totalH + 0.1) / 2,
       z: pz,
-      sx: 0.18,
+      sx: horizontalWall ? jambWidth : postDepth,
       sy: totalH + 0.1,
-      sz: 0.18,
+      sz: horizontalWall ? postDepth : jambWidth,
     });
   };
 
@@ -1770,15 +1803,15 @@ export function buildOfficeWorld3D(
     }
 
     for (const jx of [doorLeft, doorRight]) {
-      mullionSpecs.push({ x: jx, y: (totalH + 0.08) / 2, z: doorZ, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
+      pushDoorJamb(jx, doorZ, true);
     }
     mullionSpecs.push({
       x: doorLeft + doorW / 2,
-      y: totalH + 0.04,
+      y: totalH + 0.038,
       z: doorZ,
-      sx: doorW + 0.12,
-      sy: 0.09,
-      sz: 0.17,
+      sx: Math.max(0.1, doorW - jambWidth + 0.02),
+      sy: 0.084,
+      sz: 0.172,
     });
     doorLightSpecs.push({
       x: doorLeft + doorW / 2,
@@ -1848,15 +1881,15 @@ export function buildOfficeWorld3D(
     if (seg2W > 0.1) pushWallSeg(doorRight + seg2W / 2, bottom, seg2W, t);
 
     for (const jx of [doorLeft, doorRight]) {
-      mullionSpecs.push({ x: jx, y: (totalH + 0.08) / 2, z: bottom, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
+      pushDoorJamb(jx, bottom, true);
     }
     mullionSpecs.push({
       x: doorLeft + doorW / 2,
-      y: totalH + 0.04,
+      y: totalH + 0.038,
       z: bottom,
-      sx: doorW + 0.12,
-      sy: 0.09,
-      sz: 0.17,
+      sx: Math.max(0.1, doorW - jambWidth + 0.02),
+      sy: 0.084,
+      sz: 0.172,
     });
     doorLightSpecs.push({
       x: doorLeft + doorW / 2,
@@ -1980,13 +2013,13 @@ export function buildOfficeWorld3D(
       pushReturnWall(x0, leftAdj.edgeZ, hallMinZ);
       pushCornerColumn(x0, hallMinZ);
     } else if (x0 > hallMinX + 0.08) {
-      mullionSpecs.push({ x: x0, y: (totalH + 0.08) / 2, z: hallMinZ, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
+      pushDoorJamb(x0, hallMinZ, true);
     }
     if (rightAdj && hallMinZ - rightAdj.edgeZ > 0.05) {
       pushReturnWall(x1, rightAdj.edgeZ, hallMinZ);
       pushCornerColumn(x1, hallMinZ);
     } else if (x1 < hallMaxX - 0.08) {
-      mullionSpecs.push({ x: x1, y: (totalH + 0.08) / 2, z: hallMinZ, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
+      pushDoorJamb(x1, hallMinZ, true);
     }
     if (leftAdj && rightAdj && x1 - x0 < 3.5) {
       const gapZ = Math.min(leftAdj.edgeZ, rightAdj.edgeZ);
@@ -2036,15 +2069,15 @@ export function buildOfficeWorld3D(
   if (southEntranceClear) {
     allSouthCutouts.push([mainDoorLeft, mainDoorRight]);
     for (const jx of [mainDoorLeft, mainDoorRight]) {
-      mullionSpecs.push({ x: jx, y: (totalH + 0.08) / 2, z: hallMaxZ, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
+      pushDoorJamb(jx, hallMaxZ, true);
     }
     mullionSpecs.push({
       x: hallCX,
-      y: totalH + 0.04,
+      y: totalH + 0.038,
       z: hallMaxZ,
-      sx: mainDoorW + 0.12,
-      sy: 0.09,
-      sz: 0.17,
+      sx: Math.max(0.1, mainDoorW - jambWidth + 0.02),
+      sy: 0.084,
+      sz: 0.172,
     });
     doorLightSpecs.push({
       x: hallCX,
@@ -2105,13 +2138,13 @@ export function buildOfficeWorld3D(
       pushReturnWall(x0, hallMaxZ, leftAdj.edgeZ);
       pushCornerColumn(x0, hallMaxZ);
     } else if (x0 > hallMinX + 0.08 && !isMainRight) {
-      mullionSpecs.push({ x: x0, y: (totalH + 0.08) / 2, z: hallMaxZ, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
+      pushDoorJamb(x0, hallMaxZ, true);
     }
     if (rightAdj && rightAdj.edgeZ - hallMaxZ > 0.05) {
       pushReturnWall(x1, hallMaxZ, rightAdj.edgeZ);
       pushCornerColumn(x1, hallMaxZ);
     } else if (x1 < hallMaxX - 0.08 && !isMainLeft) {
-      mullionSpecs.push({ x: x1, y: (totalH + 0.08) / 2, z: hallMaxZ, sx: 0.11, sy: totalH + 0.08, sz: 0.16 });
+      pushDoorJamb(x1, hallMaxZ, true);
     }
     if (leftAdj && rightAdj && x1 - x0 < 3.5) {
       const gapZ = Math.max(leftAdj.edgeZ, rightAdj.edgeZ);
@@ -2251,15 +2284,15 @@ export function buildOfficeWorld3D(
   }
   if (westDoorW >= 1.0) {
     for (const jz of [westDoorTop, westDoorBottom]) {
-      mullionSpecs.push({ x: hallMinX, y: (totalH + 0.08) / 2, z: jz, sx: 0.16, sy: totalH + 0.08, sz: 0.11 });
+      pushDoorJamb(hallMinX, jz, false);
     }
     mullionSpecs.push({
       x: hallMinX,
-      y: totalH + 0.04,
+      y: totalH + 0.038,
       z: hallCZ,
-      sx: 0.17,
-      sy: 0.09,
-      sz: westDoorW + 0.12,
+      sx: 0.172,
+      sy: 0.084,
+      sz: Math.max(0.1, westDoorW - jambWidth + 0.02),
     });
     pushDoubleGlassDoor("west-park-door", hallMinX, hallCZ, westDoorW, Math.PI / 2);
     plinthSpecs.push({
@@ -2284,15 +2317,15 @@ export function buildOfficeWorld3D(
   }
   if (eastDoorSpan >= 1.0) {
     for (const jz of [eastDoorTop, eastDoorBottom]) {
-      mullionSpecs.push({ x: hallMaxX, y: (totalH + 0.08) / 2, z: jz, sx: 0.16, sy: totalH + 0.08, sz: 0.11 });
+      pushDoorJamb(hallMaxX, jz, false);
     }
     mullionSpecs.push({
       x: hallMaxX,
-      y: totalH + 0.04,
+      y: totalH + 0.038,
       z: (eastDoorTop + eastDoorBottom) / 2,
-      sx: 0.17,
-      sy: 0.09,
-      sz: eastDoorSpan + 0.12,
+      sx: 0.172,
+      sy: 0.084,
+      sz: Math.max(0.1, eastDoorSpan - jambWidth + 0.02),
     });
   }
 
@@ -2330,7 +2363,7 @@ export function buildOfficeWorld3D(
     buildInstancedBoxes(baseSpecs, mats.wallBaseMat, true, true, true),
     buildInstancedBoxes(capSpecs, mats.wallCapMat, true, true, true),
     buildInstancedBoxes(glassSpecs, mats.wallGlassMat, false, false, true),
-    buildInstancedBoxes(mullionSpecs, mats.wallMullionMat, true, true, true),
+    buildInstancedBoxes(mullionSpecs, mats.wallMullionMat, false, true, true),
     buildInstancedBoxes(doorLightSpecs, mats.doorLightMat, false, false, true),
   ]) {
     if (inst) root.add(inst);

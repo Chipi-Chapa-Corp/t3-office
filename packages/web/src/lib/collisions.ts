@@ -231,6 +231,11 @@ function getExteriorDoorOpenings(layout: OfficeLayout) {
   };
 }
 
+export function furnitureForLayout(layout: OfficeLayout, furniture: readonly PlacedFurniture[]) {
+  const rooms = new Set(layout.rooms.map((room) => room.id));
+  return furniture.filter(({ anchor }) => anchor?.area !== "room" || rooms.has(anchor.roomId));
+}
+
 export function buildOfficeColliders(
   layout: OfficeLayout,
   furniture: readonly PlacedFurniture[],

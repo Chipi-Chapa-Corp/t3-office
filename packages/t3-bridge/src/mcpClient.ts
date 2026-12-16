@@ -1757,7 +1757,7 @@ export class T3McpClient {
       : threadStatus;
     const activeRunId = asString(activityThread?.activeRunId) ?? asString(threadMeta?.activeRunId);
     const latestRunId = asString(activityThread?.latestRunId) ?? asString(threadMeta?.latestRunId);
-    const mediaRunId = activeRunId ?? latestRunId;
+    const reasoningRunId = activeRunId ?? latestRunId;
     const activityItems = Array.isArray(activityData?.items) ? activityData.items : [];
     const seenSub = new Set<string>();
     const seenMediaPaths = new Set<string>();
@@ -1833,7 +1833,6 @@ export class T3McpClient {
         }
       }
 
-      const itemRunId = asString(rec.runId);
       const itemType = asString(rec.type) ?? "";
       if (itemType === "user_message" || itemType === "assistant_message") continue;
       if (subId && itemType === "") continue;
@@ -1936,29 +1935,26 @@ export class T3McpClient {
       const position = asIntPosition(rec.position);
       const positionField = position !== undefined ? { position } : {};
 
-      const includeMedia = !mediaRunId || !itemRunId || itemRunId === mediaRunId;
-      if (includeMedia) {
-        if (Array.isArray(rec.attachments)) {
-          for (const rawAtt of rec.attachments) {
-            const att = asRecord(rawAtt);
-            if (!att) continue;
-            const attUrl = asString(att.url);
-            const attName = asString(att.name) ?? "media";
-            if (attUrl) {
-              pushLiveMedia(attUrl, attName, updatedAt, position);
-            }
+      if (Array.isArray(rec.attachments)) {
+        for (const rawAtt of rec.attachments) {
+          const att = asRecord(rawAtt);
+          if (!att) continue;
+          const attUrl = asString(att.url);
+          const attName = asString(att.name) ?? "media";
+          if (attUrl) {
+            pushLiveMedia(attUrl, attName, updatedAt, position);
           }
         }
-        if (itemType !== "file_change") {
-          const mediaHaystack = `${rawTitle}\n${rawText}`;
-          MEDIA_PATH_RE.lastIndex = 0;
-          let match = MEDIA_PATH_RE.exec(mediaHaystack);
-          while (match !== null) {
-            if (match[1]) {
-              pushLiveMedia(match[1], "media", updatedAt, position);
-            }
-            match = MEDIA_PATH_RE.exec(mediaHaystack);
+      }
+      if (itemType !== "file_change") {
+        const mediaHaystack = `${rawTitle}\n${rawText}`;
+        MEDIA_PATH_RE.lastIndex = 0;
+        let match = MEDIA_PATH_RE.exec(mediaHaystack);
+        while (match !== null) {
+          if (match[1]) {
+            pushLiveMedia(match[1], "media", updatedAt, position);
           }
+          match = MEDIA_PATH_RE.exec(mediaHaystack);
         }
       }
 
@@ -1974,7 +1970,8 @@ export class T3McpClient {
             ...positionField,
           };
           activitySteps.push(reasoningItem);
-          if (includeMedia) {
+          const itemRunId = asString(rec.runId);
+          if (!reasoningRunId || !itemRunId || itemRunId === reasoningRunId) {
             latestReasoning = reasoningItem;
           }
         }
@@ -2035,7 +2032,7 @@ export class T3McpClient {
     const candidates: T3ActivityItem[] = [
       ...(latestReasoning && !hasLatestReasoning ? [latestReasoning] : []),
       ...recentSteps,
-      ...mediaActivity.slice(-48),
+      ...mediaActivity,
     ];
     const activity: T3ActivityItem[] = [];
     const seenIds = new Set<string>();

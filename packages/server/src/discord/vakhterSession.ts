@@ -83,6 +83,8 @@ function buildOwnerGuardLine(ownerName: string): string {
   ].join("\n");
 }
 
+const commandHeader = "Запрос из голосового звонка:";
+
 function buildInitialPrompt(
   commandPrompt: string,
   channelName: string | null,
@@ -94,7 +96,7 @@ function buildInitialPrompt(
     buildOwnerGuardLine(ownerName),
     channelLine,
     "",
-    "Запрос из голосового звонка:",
+    commandHeader,
     commandPrompt,
   ]
     .filter((line) => line !== undefined && line.length > 0)
@@ -179,6 +181,20 @@ export class VakhterSession {
 
   getStatus(): VakhterStatus {
     return this.#status;
+  }
+
+  chatMessages(hostId: string, threadId: string, messages: readonly T3Message[]): readonly T3Message[] {
+    if (this.#threadIdByHostId.get(hostId) !== threadId) return messages;
+    return messages.map((message) => {
+      if (message.role !== "user") return message;
+      const { text } = message;
+      if (text.startsWith(VAKHTER_SYSTEM_INSTRUCTIONS)) {
+        const marker = `\n${commandHeader}\n`;
+        const index = text.indexOf(marker);
+        if (index >= 0) return { ...message, text: text.slice(index + marker.length) };
+      }
+      return { ...message, text: text.replace(/^\[Владелец: .*\]\n/, "") };
+    });
   }
 
   getActiveSpeaker(): { readonly userId: string; readonly displayName: string } | null {
@@ -399,7 +415,7 @@ export class VakhterSession {
         await adapter.unarchiveThread(threadId);
         await adapter.sendMessage(
           threadId,
-          buildFollowupPrompt(formatted, ownerName, senderName),
+          adapter.mode === "demo" ? formatted : buildFollowupPrompt(formatted, ownerName, senderName),
           "steer",
         );
       } catch {
@@ -411,15 +427,13 @@ export class VakhterSession {
       threadId = await adapter.launchThread({
         title: `Вахтёр (${ownerName})`,
         scratch: true,
-        message: buildInitialPrompt(formatted, this.#status.channelName, ownerName),
+        message: adapter.mode === "demo" ? formatted : buildInitialPrompt(formatted, this.#status.channelName, ownerName),
         runtimeMode: "full-access",
         interactionMode: "default",
       });
       this.#threadIdByHostId.set(adapter.id, threadId);
-      this.#updateStatus({ hostId: adapter.id, threadId, lastCommand: trimmed, lastError: null });
-    } else {
-      this.#updateStatus({ hostId: adapter.id, threadId, lastCommand: trimmed, lastError: null });
     }
+    this.#updateStatus({ hostId: adapter.id, threadId, lastCommand: trimmed, lastError: null });
     void this.#archiveWhenIdle(adapter, threadId, gen);
     return { hostId: adapter.id, threadId };
   }

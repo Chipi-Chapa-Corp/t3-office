@@ -30,7 +30,7 @@ export function getShadowMapSizeForTier(tier: ShadowQualityTier): number {
 }
 
 export function getIdleShadowIntervalMs(tier: ShadowQualityTier): number {
-  return tier === 0 ? 120 : tier === 1 ? 220 : 400;
+  return tier === 0 ? 1000 : tier === 1 ? 1800 : 3000;
 }
 
 export function invalidateShadowSyncState(state: ShadowSyncState): void {

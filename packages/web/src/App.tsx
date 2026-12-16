@@ -1,4 +1,6 @@
 import {
+  Suspense,
+  lazy,
   startTransition,
   useCallback,
   useEffect,
@@ -18,7 +20,6 @@ import {
   GitBranch,
   Home,
   Layers,
-  LoaderCircle,
   Lock,
   Minimize2,
   Plus,
@@ -70,28 +71,24 @@ import {
   type UploadAttachmentInput,
   type VakhterStatus,
 } from "@t3-office/protocol";
-import { AgentPanel } from "./components/AgentPanel.tsx";
+import { BuildDock } from "./components/BuildDock.tsx";
 import { ProjectPicker } from "./components/ChoiceDialog.tsx";
-import { RideShop, SprayShop, VinylPlayer } from "./components/FurnitureShop.tsx";
 import { ProviderLogo } from "./components/ProviderLogos.tsx";
 import { WorldBubblesOverlay } from "./components/WorldBubblesOverlay.tsx";
 import { WorldComposer } from "./components/WorldComposer.tsx";
-import { AgentStandBoard, collectAgentMediaItems } from "./components/AgentStandBoard.tsx";
+import type { AgentStandMediaItem } from "./components/AgentStandBoard.tsx";
 import { ComposerBar, releaseComposerFocus } from "./components/ComposerBar.tsx";
-import { HostModal } from "./components/HostModal.tsx";
 import type { AgentStandHitData, StandMediaItem } from "./lib/agentStand3d.ts";
 import {
   ModelSelectorBar,
   getDefaultModelSelection,
 } from "./components/ModelSelectorBar.tsx";
 import {
-  MiniGameQTE,
   isMiniGameFurniture,
   type ActiveMiniGame,
   type MiniGameMatchEvent,
-} from "./components/MiniGameQTE.tsx";
+} from "./lib/miniGameTypes.ts";
 import { OfficeLantern, OfficeLoader } from "./components/OfficeLoader.tsx";
-import { MediaLightbox } from "./components/RoomMediaWall.tsx";
 import {
   OfficeScene3D,
   type FurnitureInteractionEvent,
@@ -101,11 +98,7 @@ import {
   type VehicleTrickEvent,
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
-import {
-  FURNITURE_CATALOG,
-  getFurnitureThumbnailsAsync,
-  type FurnitureCategory,
-} from "./lib/furniture3d.ts";
+import { preloadFurnitureThumbAtlas } from "./lib/furniture3d.ts";
 import { BrowserIdentityProvider } from "./lib/identity.ts";
 import { isDiscordActivity, withBasePath } from "./lib/appUrl.ts";
 import {
@@ -120,15 +113,30 @@ import { preloadOfficeModels } from "./lib/modelLoader.ts";
 import { RoomClient } from "./lib/roomClient.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
 
-type BuildCategoryFilter = "all" | FurnitureCategory;
-
-const BUILD_CATEGORIES: readonly { readonly id: BuildCategoryFilter; readonly label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "seat", label: "Seat" },
-  { id: "light", label: "Light" },
-  { id: "play", label: "Play" },
-  { id: "studio", label: "Studio" },
-];
+const AgentPanel = lazy(() =>
+  import("./components/AgentPanel.tsx").then((m) => ({ default: m.AgentPanel })),
+);
+const AgentStandBoard = lazy(() =>
+  import("./components/AgentStandBoard.tsx").then((m) => ({ default: m.AgentStandBoard })),
+);
+const HostModal = lazy(() =>
+  import("./components/HostModal.tsx").then((m) => ({ default: m.HostModal })),
+);
+const MiniGameQTE = lazy(() =>
+  import("./components/MiniGameQTE.tsx").then((m) => ({ default: m.MiniGameQTE })),
+);
+const MediaLightbox = lazy(() =>
+  import("./components/RoomMediaWall.tsx").then((m) => ({ default: m.MediaLightbox })),
+);
+const RideShop = lazy(() =>
+  import("./components/FurnitureShop.tsx").then((m) => ({ default: m.RideShop })),
+);
+const SprayShop = lazy(() =>
+  import("./components/FurnitureShop.tsx").then((m) => ({ default: m.SprayShop })),
+);
+const VinylPlayer = lazy(() =>
+  import("./components/FurnitureShop.tsx").then((m) => ({ default: m.VinylPlayer })),
+);
 
 const EMPTY_LAYOUT: OfficeLayout = {
   width: 1240,
@@ -335,6 +343,8 @@ export function App() {
     readonly index: number;
   } | null>(null);
   const mediaFetchedCountRef = useRef<Map<string, number>>(new Map());
+  const mediaRequestedCountRef = useRef<Map<string, number>>(new Map());
+  const [mediaItemsByKey, setMediaItemsByKey] = useState<ReadonlyMap<string, readonly AgentStandMediaItem[]>>(new Map());
   const [threadStatusByKey, setThreadStatusByKey] = useState<
     Record<string, T3ThreadStatus | null>
   >({});
@@ -422,10 +432,11 @@ export function App() {
   const selfVehicleRef = useRef<VehicleKind | null>(null);
   const [buildMode, setBuildMode] = useState(false);
   const [buildTool, setBuildTool] = useState<FurnitureKind | "delete">("sofa");
-  const [buildCategory, setBuildCategory] = useState<BuildCategoryFilter>("all");
-  const [furnitureThumbs, setFurnitureThumbs] = useState<Partial<Record<FurnitureKind, string>> | null>(
-    null,
+  const handleToggleBuildDelete = useCallback(
+    () => setBuildTool((curr) => (curr === "delete" ? "sofa" : "delete")),
+    [],
   );
+  const handleCloseBuildMode = useCallback(() => setBuildMode(false), []);
   const [expandedChatOpen, setExpandedChatOpen] = useState(false);
   const [showQuickLaunch, setShowQuickLaunch] = useState(false);
   const bubbleAnchorElsRef = useRef<Map<string, HTMLElement>>(new Map());
@@ -564,17 +575,9 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!buildMode) return;
-    let active = true;
-    void getFurnitureThumbnailsAsync((partial) => {
-      if (active) setFurnitureThumbs(partial);
-    }).then((thumbs) => {
-      if (active) setFurnitureThumbs(thumbs);
-    });
-    return () => {
-      active = false;
-    };
-  }, [buildMode]);
+    if (!sceneReady) return;
+    preloadFurnitureThumbAtlas();
+  }, [sceneReady]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -944,6 +947,11 @@ export function App() {
         if (msg.type === "thread_messages") {
           lastSentDraftRef.current = null;
           const key = `${msg.hostId}:${msg.threadId}`;
+          if (msg.media && msg.media.length > (mediaFetchedCountRef.current.get(key) ?? 0)) {
+            const items = msg.media.map((item) => ({ ...item, id: item.url, url: withBasePath(item.url) }));
+            mediaFetchedCountRef.current.set(key, items.length);
+            setMediaItemsByKey((prev) => new Map(prev).set(key, items));
+          }
           const msgDigest = JSON.stringify(msg.messages);
           if (messagesDigestRef.current.get(key) !== msgDigest) {
             messagesDigestRef.current.set(key, msgDigest);
@@ -1366,6 +1374,7 @@ export function App() {
         type: "request_thread_messages",
         hostId,
         threadId,
+        knownMediaCount: mediaFetchedCountRef.current.get(key),
       });
     };
     fetchThread();
@@ -2105,10 +2114,22 @@ export function App() {
     return myName.length > 0 && activeRoom.ownerName.trim().toLowerCase() === myName;
   }, [activeRoom, ownedHostIds, selfId, hasIdMatchedHost, identity, nameInput]);
 
+  const vakhterReady = useMemo(
+    () => hosts.some((h) => h.enabled && h.connected),
+    [hosts],
+  );
+  const sceneVakhter = useMemo<VakhterStatus>(
+    () =>
+      vakhter.phase === "offline" && vakhterReady
+        ? { ...vakhter, phase: "idle" }
+        : vakhter,
+    [vakhter, vakhterReady],
+  );
+
   const activeRoomUnlocked = activeRoom?.unlocked ?? false;
   const activeRoomOffline = activeRoom ? !activeRoom.hostEnabled : false;
   const canWriteActiveZone = isInVakhterZone
-    ? hosts.some((h) => h.enabled && h.connected)
+    ? vakhterReady
     : !isInAgentZone || (!activeRoomOffline && (isActiveRoomOwner || activeRoomUnlocked));
   canWriteActiveZoneRef.current = canWriteActiveZone;
 
@@ -2149,11 +2170,6 @@ export function App() {
         (t.branch?.toLowerCase().includes(q) ?? false),
     );
   }, [availableThreads, threadFilter, ownedHostIds]);
-
-  const filteredFurniture = useMemo(() => {
-    if (buildCategory === "all") return FURNITURE_CATALOG;
-    return FURNITURE_CATALOG.filter((item) => item.category === buildCategory);
-  }, [buildCategory]);
 
   const activeMessages = activeThreadKey
     ? (messagesByKey[activeThreadKey] ?? EMPTY_MESSAGES)
@@ -2286,29 +2302,6 @@ export function App() {
     [],
   );
 
-  const mediaItemsByKey = useMemo(() => {
-    const out = new Map<string, readonly StandMediaItem[]>();
-    const keys = new Set<string>([
-      ...Object.keys(messagesByKey),
-      ...Object.keys(activityByKey),
-    ]);
-    for (const key of keys) {
-      const sep = key.indexOf(":");
-      if (sep <= 0) continue;
-      const hostId = key.slice(0, sep);
-      const threadId = key.slice(sep + 1);
-      const msgs = messagesByKey[key] ?? [];
-      const acts = activityByKey[key] ?? [];
-      const items = collectAgentMediaItems(msgs, acts, hostId, threadId).filter(
-        (it): it is typeof it & { readonly kind: StandMediaItem["kind"] } => it.kind !== "file",
-      );
-      if (items.length > 0) {
-        out.set(key, items);
-      }
-    }
-    return out;
-  }, [messagesByKey, activityByKey]);
-
   useEffect(() => {
     if (!joined) return;
     for (const zone of layout.zones) {
@@ -2317,27 +2310,20 @@ export function App() {
       const targetThreadId = zone.targetThreadId ?? zone.threadId;
       const key = `${zone.hostId}:${targetThreadId}`;
       const summaryCount = standSummaryByKey.get(key)?.mediaCount;
-      let threadCount = 0;
-      if (summaryCount !== undefined) {
-        threadCount = summaryCount;
-      } else {
-        const parent = threads.find((t) => t.hostId === zone.hostId && t.id === zone.threadId);
-        if (zone.kind === "cubicle" && zone.subagentId) {
-          threadCount =
-            parent?.subagents.find((s) => s.id === zone.subagentId)?.mediaCount ?? 0;
-        } else {
-          threadCount = parent?.mediaCount ?? 0;
-        }
-      }
-      if (threadCount <= 0) continue;
-      const prevFetched = mediaFetchedCountRef.current.get(key) ?? -1;
-      if (prevFetched < threadCount) {
-        mediaFetchedCountRef.current.set(key, threadCount);
-        clientRef.current?.send({
+      const parent = threads.find((t) => t.hostId === zone.hostId && t.id === zone.threadId);
+      const threadCount = zone.kind === "cubicle" && zone.subagentId
+        ? parent?.subagents.find((s) => s.id === zone.subagentId)?.mediaCount
+        : parent?.mediaCount;
+      const count = Math.max(summaryCount ?? 0, threadCount ?? 0);
+      const loaded = mediaFetchedCountRef.current.get(key) ?? 0;
+      if (count > loaded && count !== mediaRequestedCountRef.current.get(key)) {
+        const sent = clientRef.current?.send({
           type: "request_thread_messages",
           hostId: zone.hostId,
           threadId: targetThreadId,
+          knownMediaCount: loaded,
         });
+        if (sent) mediaRequestedCountRef.current.set(key, count);
       }
     }
   }, [joined, layout.zones, threads, standSummaryByKey]);
@@ -2376,6 +2362,7 @@ export function App() {
         type: "request_thread_messages",
         hostId: activeStand.hostId,
         threadId: activeStand.threadId,
+        knownMediaCount: mediaFetchedCountRef.current.get(`${activeStand.hostId}:${activeStand.threadId}`),
       });
     }, 3000);
     return () => window.clearInterval(timer);
@@ -2536,7 +2523,7 @@ export function App() {
             focusedStand={focusedStand}
             onSelectStand={handleSelectStand}
             onOpenMediaLightbox={handleOpenMediaLightbox}
-            vakhter={vakhter}
+            vakhter={sceneVakhter}
             janitorRef={janitorStateRef}
             bubbleAnchorElsRef={bubbleAnchorElsRef}
             onSelectVakhter={() => {
@@ -2677,7 +2664,11 @@ export function App() {
               aria-label="Build"
               aria-pressed={buildMode}
               title="Build"
-              onClick={() => setBuildMode((v) => !v)}
+              onMouseEnter={preloadFurnitureThumbAtlas}
+              onClick={() => {
+                preloadFurnitureThumbAtlas();
+                setBuildMode((v) => !v);
+              }}
             >
               <Armchair size={18} />
               <span>Build</span>
@@ -2761,26 +2752,28 @@ export function App() {
             </div>
           </div>
 
-          {menuItem?.kind === "jukebox" && (
-            <VinylPlayer
-              track={menuItem.track ?? DEFAULT_VINYL_TRACK_ID}
-              playing={menuItem.lit ?? true}
-              onPlay={(track) => handleSelectJukeboxTrack(menuItem.id, track)}
-              onClose={closeFurnitureMenu}
-            />
-          )}
-          {menuItem?.kind === "spray_rack" && (
-            <SprayShop
-              color={selfSprayColor}
-              graffitiCount={graffitiStrokes.length}
-              onEquip={handleEquipSpray}
-              onClear={handleClearGraffiti}
-              onClose={closeFurnitureMenu}
-            />
-          )}
-          {menuItem?.kind === "ride_rack" && (
-            <RideShop vehicle={selfVehicle} onEquip={handleEquipVehicle} onClose={closeFurnitureMenu} />
-          )}
+          <Suspense fallback={null}>
+            {menuItem?.kind === "jukebox" && (
+              <VinylPlayer
+                track={menuItem.track ?? DEFAULT_VINYL_TRACK_ID}
+                playing={menuItem.lit ?? true}
+                onPlay={(track) => handleSelectJukeboxTrack(menuItem.id, track)}
+                onClose={closeFurnitureMenu}
+              />
+            )}
+            {menuItem?.kind === "spray_rack" && (
+              <SprayShop
+                color={selfSprayColor}
+                graffitiCount={graffitiStrokes.length}
+                onEquip={handleEquipSpray}
+                onClear={handleClearGraffiti}
+                onClose={closeFurnitureMenu}
+              />
+            )}
+            {menuItem?.kind === "ride_rack" && (
+              <RideShop vehicle={selfVehicle} onEquip={handleEquipVehicle} onClose={closeFurnitureMenu} />
+            )}
+          </Suspense>
           {(selfSprayColor || selfHoldingMop || selfVehicle) && !buildMode && !activeMiniGame && (
             <div className="equipped-gear-hud">
               {selfSprayColor && (
@@ -2831,14 +2824,16 @@ export function App() {
           )}
 
           {mediaLightbox && (
-            <MediaLightbox
-              items={mediaLightbox.items}
-              index={mediaLightbox.index}
-              onChangeIndex={(nextIdx) =>
-                setMediaLightbox((prev) => (prev ? { ...prev, index: nextIdx } : null))
-              }
-              onClose={() => setMediaLightbox(null)}
-            />
+            <Suspense fallback={null}>
+              <MediaLightbox
+                items={mediaLightbox.items}
+                index={mediaLightbox.index}
+                onChangeIndex={(nextIdx) =>
+                  setMediaLightbox((prev) => (prev ? { ...prev, index: nextIdx } : null))
+                }
+                onClose={() => setMediaLightbox(null)}
+              />
+            </Suspense>
           )}
 
           {selfDrinkLabel && selfDrinkLabel.sipsLeft > 0 && !buildMode && !activeMiniGame && (
@@ -2998,85 +2993,30 @@ export function App() {
           )}
 
           {activeMiniGame && (
-            <MiniGameQTE
-              game={activeMiniGame}
-              soundEngine={soundEngine}
-              selfId={selfId}
-              seatSlot={selfId ? (avatarStore.get(selfId)?.seatSlot ?? null) : null}
-              matchEvents={matchEvents}
-              subscribeRealtimeMatchEvent={subscribeRealtimeMatchEvent}
-              leaderboard={leaderboard[activeMiniGame.kind] ?? []}
-              allLeaderboards={leaderboard}
-              onSendMatchEvent={handleSendMatchEvent}
-              onFinish={handleFinishMiniGame}
-              onClose={handleCancelMiniGame}
-            />
+            <Suspense fallback={null}>
+              <MiniGameQTE
+                game={activeMiniGame}
+                soundEngine={soundEngine}
+                selfId={selfId}
+                seatSlot={selfId ? (avatarStore.get(selfId)?.seatSlot ?? null) : null}
+                matchEvents={matchEvents}
+                subscribeRealtimeMatchEvent={subscribeRealtimeMatchEvent}
+                leaderboard={leaderboard[activeMiniGame.kind] ?? []}
+                allLeaderboards={leaderboard}
+                onSendMatchEvent={handleSendMatchEvent}
+                onFinish={handleFinishMiniGame}
+                onClose={handleCancelMiniGame}
+              />
+            </Suspense>
           )}
 
           {buildMode && (
-            <div className="build-dock">
-              <div className="build-dock-header">
-                <div className="build-cats">
-                  {BUILD_CATEGORIES.map((cat) => (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      className={`build-cat-tab ${buildCategory === cat.id ? "is-active" : ""}`}
-                      aria-pressed={buildCategory === cat.id}
-                      onClick={() => setBuildCategory(cat.id)}
-                    >
-                      {cat.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="build-dock-actions">
-                  <span className="build-shortcut-hint">Scroll rotate · RMB remove</span>
-                  <button
-                    type="button"
-                    className={`build-delete-btn ${buildTool === "delete" ? "is-active" : ""}`}
-                    onClick={() => setBuildTool((curr) => (curr === "delete" ? "sofa" : "delete"))}
-                    title="Click furniture to remove"
-                  >
-                    <Trash2 size={17} />
-                    <span>Delete</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="build-done-btn"
-                    onClick={() => setBuildMode(false)}
-                  >
-                    <Check size={18} />
-                    <span>Done</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="build-items">
-                {filteredFurniture.map((item) => (
-                  <button
-                    key={item.kind}
-                    type="button"
-                    className={`build-card ${buildTool === item.kind ? "is-active" : ""}`}
-                    aria-pressed={buildTool === item.kind}
-                    onClick={() => setBuildTool(item.kind)}
-                  >
-                    <span className="build-thumb-wrap">
-                      {furnitureThumbs?.[item.kind] ? (
-                        <img
-                          src={furnitureThumbs[item.kind]}
-                          alt=""
-                          className="build-thumb"
-                        />
-                      ) : (
-                        <LoaderCircle className="build-thumb-placeholder" size={26} />
-                      )}
-                    </span>
-                    <span className="build-card-label">{item.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            <BuildDock
+              buildTool={buildTool}
+              onSelectTool={setBuildTool}
+              onToggleDelete={handleToggleBuildDelete}
+              onDone={handleCloseBuildMode}
+            />
           )}
           {!buildMode && !activeMiniGame && !expandedChatOpen && (
             <div className={!isInVakhterZone && (threadComposer || quickComposer) ? "world-bubbles-layer composer-layer" : "floating-bottom-dock"}>
@@ -3238,25 +3178,27 @@ export function App() {
                 </div>
               </header>
               <div className="fullscreen-chat-body">
-                <AgentPanel
-                  activeZone={activeZone}
-                  occupantCount={activeZoneOccupants}
-                  messages={activeMessages}
-                  activity={activeActivity}
-                  threadStatus={activeThreadStatus}
-                  loadingMessages={activeThreadKey !== null && loadingThreadKey === activeThreadKey}
-                  isRoomOwner={!isInVakhterZone && isActiveRoomOwner}
-                  roomUnlocked={isInVakhterZone || activeRoomUnlocked}
-                  roomOffline={!isInVakhterZone && activeRoomOffline}
-                  roomOwnerName={activeRoom?.ownerName ?? ""}
-                  userColorByName={userColorByName}
-                  onReadAloud={handleReadAloud}
-                  onSettleRoom={handleSettleRoom}
-                  onToggleRoomLock={handleToggleRoomLock}
-                  hideFloatingActions
-                >
-                  {threadComposer && composer}
-                </AgentPanel>
+                <Suspense fallback={null}>
+                  <AgentPanel
+                    activeZone={activeZone}
+                    occupantCount={activeZoneOccupants}
+                    messages={activeMessages}
+                    activity={activeActivity}
+                    threadStatus={activeThreadStatus}
+                    loadingMessages={activeThreadKey !== null && loadingThreadKey === activeThreadKey}
+                    isRoomOwner={!isInVakhterZone && isActiveRoomOwner}
+                    roomUnlocked={isInVakhterZone || activeRoomUnlocked}
+                    roomOffline={!isInVakhterZone && activeRoomOffline}
+                    roomOwnerName={activeRoom?.ownerName ?? ""}
+                    userColorByName={userColorByName}
+                    onReadAloud={handleReadAloud}
+                    onSettleRoom={handleSettleRoom}
+                    onToggleRoomLock={handleToggleRoomLock}
+                    hideFloatingActions
+                  >
+                    {threadComposer && composer}
+                  </AgentPanel>
+                </Suspense>
               </div>
             </div>
           </div>
@@ -3305,57 +3247,60 @@ export function App() {
       )}
 
       {showHostModal && (
-        <HostModal
-          defaultOwner={nameInput || "Guest"}
-          selfId={selfId}
-          publicOrigin={publicOrigin}
-          hosts={hosts}
-          oauthAuthorizeUrl={oauthAuthorizeUrl}
-          onClose={() => {
-            setShowHostModal(false);
-            setOauthAuthorizeUrl(null);
-          }}
-          onStartMcpOAuth={(payload) => {
-            setOauthAuthorizeUrl(null);
-            clientRef.current?.send({
-              type: "start_mcp_oauth",
-              ...payload,
-            });
-          }}
-          onRegisterPairing={(payload) => {
-            clientRef.current?.send({
-              type: "register_pairing_link",
-              ...payload,
-            });
-          }}
-          onRegisterDirect={(payload) => {
-            clientRef.current?.send({
-              type: "register_direct_host",
-              ...payload,
-            });
-          }}
-          onToggleHost={handleToggleHost}
-          onRemoveHost={handleRemoveHost}
-        />
+        <Suspense fallback={null}>
+          <HostModal
+            defaultOwner={nameInput || "Guest"}
+            selfId={selfId}
+            publicOrigin={publicOrigin}
+            hosts={hosts}
+            oauthAuthorizeUrl={oauthAuthorizeUrl}
+            onClose={() => {
+              setShowHostModal(false);
+              setOauthAuthorizeUrl(null);
+            }}
+            onStartMcpOAuth={(payload) => {
+              setOauthAuthorizeUrl(null);
+              clientRef.current?.send({
+                type: "start_mcp_oauth",
+                ...payload,
+              });
+            }}
+            onRegisterPairing={(payload) => {
+              clientRef.current?.send({
+                type: "register_pairing_link",
+                ...payload,
+              });
+            }}
+            onRegisterDirect={(payload) => {
+              clientRef.current?.send({
+                type: "register_direct_host",
+                ...payload,
+              });
+            }}
+            onToggleHost={handleToggleHost}
+            onRemoveHost={handleRemoveHost}
+          />
+        </Suspense>
       )}
 
       {activeStand && activeStandKey && (
-        <AgentStandBoard
-          open={true}
-          activeKind={activeStand.kind}
-          availableKinds={activeStandAvailableKinds}
-          agentTitle={activeStand.agentTitle}
-          agentSubtitle={activeStand.agentSubtitle}
-          hostId={activeStand.hostId}
-          threadId={activeStand.threadId}
-          messages={messagesByKey[activeStandKey] ?? EMPTY_MESSAGES}
-          activity={activityByKey[activeStandKey] ?? EMPTY_ACTIVITY}
-          browserTabs={browserTabsByKey[activeStandKey] ?? []}
-          devices={devicesByKey[activeStandKey] ?? []}
-          onSelectKind={handleSelectStandKind}
-          onClose={handleCloseStand}
-          onRefresh={handleRefreshStand}
-        />
+        <Suspense fallback={null}>
+          <AgentStandBoard
+            open={true}
+            activeKind={activeStand.kind}
+            availableKinds={activeStandAvailableKinds}
+            agentTitle={activeStand.agentTitle}
+            agentSubtitle={activeStand.agentSubtitle}
+            hostId={activeStand.hostId}
+            threadId={activeStand.threadId}
+            media={mediaItemsByKey.get(activeStandKey) ?? []}
+            browserTabs={browserTabsByKey[activeStandKey] ?? []}
+            devices={devicesByKey[activeStandKey] ?? []}
+            onSelectKind={handleSelectStandKind}
+            onClose={handleCloseStand}
+            onRefresh={handleRefreshStand}
+          />
+        </Suspense>
       )}
 
       <OfficeLoader

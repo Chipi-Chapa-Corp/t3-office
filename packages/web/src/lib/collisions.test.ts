@@ -10,13 +10,14 @@ import {
 import {
   buildOfficeColliders,
   clampToWalkableOffice,
+  furnitureForLayout,
   getSeatSlots,
   isPointInsideBuilding,
   isPointWalkable,
   pickAvailableSeatSlot,
   resolveCircleCollisions,
 } from "./collisions.ts";
-import { freezeStaticFurniture, syncFurnitureMeshTransform } from "./furniture3d.ts";
+import { freezeStaticFurniture, getFurnitureBaseY, syncFurnitureMeshTransform } from "./furniture3d.ts";
 import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
 function createTestLayout(): OfficeLayout {
@@ -84,6 +85,25 @@ function createTestLayout(): OfficeLayout {
 }
 
 describe("office collisions", () => {
+  it("waits for the room floor before restoring furniture during a rapid reopen", () => {
+    const layout = createTestLayout();
+    const dissolving = { ...layout, rooms: [], zones: [] };
+    const sofa: PlacedFurniture = {
+      id: "sofa", kind: "sofa", x: 260, y: 290, rotation: 0, lit: true,
+      anchor: { area: "room", roomId: "room-1", rx: 0.5, ry: 0.75 },
+    };
+    const furniture = [sofa];
+    expect(furnitureForLayout(dissolving, furniture)).toEqual([]);
+    const restored = furnitureForLayout(layout, furniture);
+    expect(restored).toEqual([sofa]);
+    const mesh = new THREE.Group();
+    mesh.position.set(toWorldX(sofa.x), getFurnitureBaseY(sofa.x, sofa.y, dissolving), toWorldZ(sofa.y));
+    freezeStaticFurniture(mesh, sofa.kind);
+    expect(mesh.matrixWorld.elements[13]).toBe(-0.36);
+    syncFurnitureMeshTransform(mesh, restored[0]!, getFurnitureBaseY(sofa.x, sofa.y, layout));
+    expect(mesh.matrixWorld.elements[13]).toBe(0);
+  });
+
   it("blocks walking through room walls while letting avatars walk cleanly through open doorways", () => {
     const layout = createTestLayout();
     const colliders = buildOfficeColliders(layout, []);

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   getFurnitureHalfExtents,
@@ -5,6 +8,7 @@ import {
   type T3ThreadSummary,
 } from "@t3-office/protocol";
 import { HostRegistry } from "./hostRegistry.ts";
+import { HostStore } from "./hostStore.ts";
 import { buildOfficeLayout, findZoneAtPoint, isPointInOffice } from "./layout.ts";
 import { OfficeState } from "./officeState.ts";
 
@@ -415,6 +419,32 @@ describe("buildOfficeLayout & spatial proximity", () => {
     expect(recycled[0]!.x).toBeLessThan(smallRoom.rect.x + smallRoom.rect.w);
     expect(recycled[0]!.y).toBeGreaterThan(smallRoom.rect.y);
     expect(recycled[0]!.y).toBeLessThan(smallRoom.rect.y + smallRoom.rect.h);
+  });
+
+  it("keeps missing rooms' furniture out of reused slots across restarts", ({ onTestFinished }) => {
+    const dir = mkdtempSync(join(tmpdir(), "office-layout-"));
+    onTestFinished(() => rmSync(dir, { recursive: true }));
+    const store = new HostStore(join(dir, "hosts.json"));
+    const registry = new HostRegistry(store);
+    const thread = { ...sampleThreads[0]!, subagents: [] };
+    const initial = buildOfficeLayout([thread]);
+    const replacement = buildOfficeLayout([{ ...thread, id: "replacement" }]);
+    const { x, y } = initial.rooms[0]!.rect;
+    const lamp = registry.placeFurniture("floor_lamp", x + 36, y + 36, 1, initial);
+    registry.setFurnitureLit(lamp.id, false);
+    registry.reanchorFurnitureForLayoutShift(initial, replacement);
+    expect(registry.getFurniture()).toEqual([]);
+    expect(registry.getFurnitureById(lamp.id)).toBeNull();
+    expect(registry.archiveAndClearRoomFurniture("replacement", replacement.rooms[0]!.rect)).toBe(false);
+    const hall = replacement.hallwayRect;
+    const plant = registry.placeFurniture("plant", hall.x + 60, hall.y + 40, 0, replacement);
+    const restarted = new HostRegistry(store);
+    expect(restarted.getFurnitureById(lamp.id)).toBeNull();
+    const empty = buildOfficeLayout([]);
+    restarted.reanchorFurnitureForLayoutShift(empty, empty);
+    expect(restarted.getFurniture().map((item) => item.id)).toEqual([plant.id]);
+    restarted.reanchorFurnitureForLayoutShift(empty, initial);
+    expect(restarted.getFurnitureById(lamp.id)).toEqual({ ...lamp, lit: false });
   });
 
   it("reanchors room furniture, patio furniture, and seated/standing avatars without nudging untouched rooms on expansion", () => {
@@ -886,6 +916,9 @@ describe("buildOfficeLayout & spatial proximity", () => {
         );
       }
       const curLayout = rebuild();
+      expect(registry.getFurniture().some((item) => item.id === wallShelf.id)).toBe(
+        curLayout.rooms.some((room) => room.id === r1.id),
+      );
       const sofaNow = registry.getFurnitureById(farSofa.id)!;
       expect(sofaNow.x).toBeGreaterThan(1000);
       expect(curLayout.hallwayRect.x + curLayout.hallwayRect.w).toBeGreaterThan(sofaNow.x);

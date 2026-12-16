@@ -481,20 +481,10 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       runtimeMode,
       interactionMode,
     });
-    const initial: T3Message[] = [];
+    this.#messages.set(id, []);
     if (options.message && options.message.trim().length > 0) {
-      initial.push({
-        id: `init-${Date.now()}`,
-        role: "user",
-        author: null,
-        text: options.message,
-        createdAt: now,
-        attachments: [],
-        toolName: null,
-        status: null,
-      });
+      await this.sendMessage(id, options.message, "auto");
     }
-    this.#messages.set(id, initial);
     return id;
   }
 

@@ -1,6 +1,9 @@
 import * as THREE from "three";
-import { SPRAY_PAINT_COLORS, type FurnitureKind, type PlacedFurniture } from "@t3-office/protocol";
-import { cloneModel, disposeObjectSafe, preloadOfficeModels } from "./modelLoader.ts";
+import { SPRAY_PAINT_COLORS, type FurnitureKind, type OfficeLayout, type PlacedFurniture } from "@t3-office/protocol";
+import { withBasePath } from "./appUrl.ts";
+import { isPointInsideBuilding } from "./collisions.ts";
+import { sampleSkateparkSurface } from "./skatepark3d.ts";
+import { cloneModel, getAssetVersionQuery } from "./modelLoader.ts";
 import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
 export const ANIMATED_FURNITURE_KINDS: ReadonlySet<FurnitureKind> = new Set([
@@ -22,6 +25,12 @@ export function freezeStaticFurniture(mesh: THREE.Object3D, kind: FurnitureKind)
   mesh.traverse((obj) => {
     obj.matrixAutoUpdate = false;
   });
+}
+
+export function getFurnitureBaseY(x: number, y: number, layout: OfficeLayout): number {
+  if (isPointInsideBuilding(x, y, layout, 0)) return 0;
+  const surface = sampleSkateparkSurface(x, y, layout);
+  return -0.36 + (surface ? surface.surfaceY : 0);
 }
 
 export function syncFurnitureMeshTransform(
@@ -338,18 +347,23 @@ function buildRideRackMesh(): THREE.Group {
   return group;
 }
 
-export function createFurnitureMesh(kind: FurnitureKind, withLight = true): THREE.Group {
+export function createFurnitureMesh(
+  kind: FurnitureKind,
+  withLight = true,
+  cloneMaterials = true,
+): THREE.Group {
   const loaded =
     kind === "spray_rack"
       ? buildSprayRackMesh()
       : kind === "ride_rack"
         ? buildRideRackMesh()
-        : cloneModel(`furniture/${kind}`, { cloneMaterials: true });
+        : cloneModel(`furniture/${kind}`, { cloneMaterials });
   let group: THREE.Group;
   if (loaded) {
     group = loaded;
   } else {
     group = new THREE.Group();
+    group.userData.isFallback = true;
     const box = new THREE.Mesh(
       FALLBACK_FURNITURE_BOX_GEO,
       new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.7 }),
@@ -445,119 +459,37 @@ export function applyFurnitureLightState(
   return intensity;
 }
 
-let cachedThumbnails: Record<FurnitureKind, string> | null = null;
-let thumbnailsInFlight: Promise<Record<FurnitureKind, string>> | null = null;
-const thumbnailProgressListeners = new Set<(partial: Partial<Record<FurnitureKind, string>>) => void>();
+export const FURNITURE_THUMB_ATLAS_COLS = 5;
+export const FURNITURE_THUMB_ATLAS_ROWS = Math.ceil(
+  FURNITURE_CATALOG.length / FURNITURE_THUMB_ATLAS_COLS,
+);
 
-function encodeCanvasThumb(canvas: HTMLCanvasElement): Promise<string> {
-  return new Promise((resolve) => {
-    canvas.toBlob(
-      (blob) => {
-        if (blob) {
-          resolve(URL.createObjectURL(blob));
-        } else {
-          resolve(canvas.toDataURL("image/png"));
-        }
-      },
-      "image/webp",
-      0.86,
-    );
-  });
+const FURNITURE_THUMB_INDEX: ReadonlyMap<FurnitureKind, number> = new Map(
+  FURNITURE_CATALOG.map((item, idx) => [item.kind, idx]),
+);
+
+let thumbAtlasPreloaded = false;
+
+export function getFurnitureThumbAtlasUrl(): string {
+  return withBasePath(`/textures/furniture-thumbs.webp${getAssetVersionQuery()}`);
 }
 
-function nextFrameYield(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => resolve());
-  });
+export function getFurnitureThumbPosition(kind: FurnitureKind): { readonly xPct: number; readonly yPct: number } {
+  const idx = FURNITURE_THUMB_INDEX.get(kind) ?? 0;
+  const col = idx % FURNITURE_THUMB_ATLAS_COLS;
+  const row = Math.floor(idx / FURNITURE_THUMB_ATLAS_COLS);
+  const xPct = FURNITURE_THUMB_ATLAS_COLS > 1 ? (col / (FURNITURE_THUMB_ATLAS_COLS - 1)) * 100 : 0;
+  const yPct = FURNITURE_THUMB_ATLAS_ROWS > 1 ? (row / (FURNITURE_THUMB_ATLAS_ROWS - 1)) * 100 : 0;
+  return { xPct, yPct };
 }
 
-export async function getFurnitureThumbnailsAsync(
-  onProgress?: (partial: Partial<Record<FurnitureKind, string>>) => void,
-): Promise<Record<FurnitureKind, string>> {
-  if (cachedThumbnails) return cachedThumbnails;
-  if (onProgress) thumbnailProgressListeners.add(onProgress);
-  if (thumbnailsInFlight) {
-    try {
-      return await thumbnailsInFlight;
-    } finally {
-      if (onProgress) thumbnailProgressListeners.delete(onProgress);
-    }
-  }
-
-  thumbnailsInFlight = (async () => {
-    await preloadOfficeModels();
-
-    const size = 96;
-    const renderer = new THREE.WebGLRenderer({
-      alpha: true,
-      antialias: true,
-      powerPreference: "high-performance",
-    });
-    renderer.debug.checkShaderErrors = false;
-    renderer.setSize(size, size);
-    renderer.setPixelRatio(1);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
-
-    const scene = new THREE.Scene();
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x3b3530, 1.25);
-    scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xfff5e6, 1.75);
-    key.position.set(4, 7, 5);
-    scene.add(key);
-    const rim = new THREE.DirectionalLight(0x93c5fd, 0.65);
-    rim.position.set(-4, 4, -5);
-    scene.add(rim);
-
-    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 40);
-    const result = {} as Record<FurnitureKind, string>;
-    const box = new THREE.Box3();
-    const center = new THREE.Vector3();
-    const dim = new THREE.Vector3();
-
-    await nextFrameYield();
-
-    for (let i = 0; i < FURNITURE_CATALOG.length; i += 1) {
-      const item = FURNITURE_CATALOG[i]!;
-      const mesh = createFurnitureMesh(item.kind, false);
-      scene.add(mesh);
-
-      box.setFromObject(mesh);
-      box.getCenter(center);
-      box.getSize(dim);
-      const radius = Math.max(0.6, Math.max(dim.x, dim.y, dim.z) * 0.72);
-      const dist = radius / Math.sin((camera.fov * Math.PI) / 360);
-
-      camera.position.set(center.x + dist * 0.58, center.y + dist * 0.48, center.z + dist * 0.74);
-      camera.lookAt(center);
-      renderer.render(scene, camera);
-      result[item.kind] = await encodeCanvasThumb(renderer.domElement);
-
-      scene.remove(mesh);
-      disposeObjectSafe(mesh);
-
-      if ((i + 1) % 2 === 0 || i === FURNITURE_CATALOG.length - 1) {
-        if (thumbnailProgressListeners.size > 0) {
-          const snapshot = { ...result };
-          for (const listener of thumbnailProgressListeners) {
-            listener(snapshot);
-          }
-        }
-        if (i < FURNITURE_CATALOG.length - 1) {
-          await nextFrameYield();
-        }
-      }
-    }
-
-    renderer.dispose();
-    cachedThumbnails = result;
-    thumbnailsInFlight = null;
-    return result;
-  })();
-
-  try {
-    return await thumbnailsInFlight;
-  } finally {
-    if (onProgress) thumbnailProgressListeners.delete(onProgress);
+export function preloadFurnitureThumbAtlas(): void {
+  if (thumbAtlasPreloaded || typeof Image === "undefined") return;
+  thumbAtlasPreloaded = true;
+  const img = new Image();
+  img.decoding = "async";
+  img.src = getFurnitureThumbAtlasUrl();
+  if (typeof img.decode === "function") {
+    void img.decode().catch(() => {});
   }
 }

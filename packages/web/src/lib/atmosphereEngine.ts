@@ -10,10 +10,10 @@ function generateArchitecturalSkyEnv(pmrem: THREE.PMREMGenerator): THREE.WebGLRe
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      uZenith: { value: new THREE.Color(0x6b93c4) },
-      uHorizon: { value: new THREE.Color(0xe6f0fa) },
-      uGround: { value: new THREE.Color(0x363e47) },
-      uSunColor: { value: new THREE.Color(0xfff9f0) },
+      uZenith: { value: new THREE.Color(0x52b2fa) },
+      uHorizon: { value: new THREE.Color(0xd2f0ff) },
+      uGround: { value: new THREE.Color(0x889984) },
+      uSunColor: { value: new THREE.Color(0xfffaf0) },
       uSunDir: { value: new THREE.Vector3(-0.48, 0.68, 0.55).normalize() },
     },
     vertexShader: `
@@ -57,7 +57,7 @@ class FastBloomPass extends Pass {
   strength: number;
   radius: number;
 
-  readonly #nMips = 3;
+  readonly #nMips = 2;
   readonly #brightRT: THREE.WebGLRenderTarget;
   readonly #hRTs: THREE.WebGLRenderTarget[] = [];
   readonly #vRTs: THREE.WebGLRenderTarget[] = [];
@@ -81,11 +81,11 @@ class FastBloomPass extends Pass {
       stencilBuffer: false,
     };
 
-    let resX = Math.max(1, Math.floor(width * 0.5));
-    let resY = Math.max(1, Math.floor(height * 0.5));
+    let resX = Math.max(1, Math.floor(width * 0.25));
+    let resY = Math.max(1, Math.floor(height * 0.25));
     this.#brightRT = new THREE.WebGLRenderTarget(resX, resY, rtOpts);
 
-    const kernelRadii = [3, 5, 7];
+    const kernelRadii = [3, 5];
     for (let i = 0; i < this.#nMips; i += 1) {
       const rth = new THREE.WebGLRenderTarget(resX, resY, rtOpts);
       const rtv = new THREE.WebGLRenderTarget(resX, resY, rtOpts);
@@ -127,7 +127,6 @@ class FastBloomPass extends Pass {
       uniforms: {
         tBlur0: { value: this.#vRTs[0]!.texture },
         tBlur1: { value: this.#vRTs[1]!.texture },
-        tBlur2: { value: this.#vRTs[2]!.texture },
         uStrength: { value: strength },
         uRadius: { value: radius },
       },
@@ -141,17 +140,14 @@ class FastBloomPass extends Pass {
       fragmentShader: `
         uniform sampler2D tBlur0;
         uniform sampler2D tBlur1;
-        uniform sampler2D tBlur2;
         uniform float uStrength;
         uniform float uRadius;
         varying vec2 vUv;
         void main() {
-          float f0 = mix(1.0, 0.35, uRadius);
-          float f1 = mix(0.65, 0.72, uRadius);
-          float f2 = mix(0.35, 1.0, uRadius);
+          float f0 = mix(1.0, 0.48, uRadius);
+          float f1 = mix(0.55, 1.0, uRadius);
           vec3 bloom = texture2D(tBlur0, vUv).rgb * f0
-                     + texture2D(tBlur1, vUv).rgb * f1
-                     + texture2D(tBlur2, vUv).rgb * f2;
+                     + texture2D(tBlur1, vUv).rgb * f1;
           gl_FragColor = vec4(bloom * uStrength, 1.0);
         }
       `,
@@ -212,8 +208,8 @@ class FastBloomPass extends Pass {
   }
 
   override setSize(width: number, height: number): void {
-    let resX = Math.max(1, Math.floor(width * 0.5));
-    let resY = Math.max(1, Math.floor(height * 0.5));
+    let resX = Math.max(1, Math.floor(width * 0.25));
+    let resY = Math.max(1, Math.floor(height * 0.25));
     this.#brightRT.setSize(resX, resY);
     for (let i = 0; i < this.#nMips; i += 1) {
       this.#hRTs[i]!.setSize(resX, resY);
@@ -229,6 +225,7 @@ class FastBloomPass extends Pass {
     _writeBuffer: THREE.WebGLRenderTarget,
     readBuffer: THREE.WebGLRenderTarget,
   ): void {
+    if (this.strength < 0.015) return;
     const oldAutoClear = renderer.autoClear;
     renderer.autoClear = false;
 
@@ -284,6 +281,7 @@ class FastBloomPass extends Pass {
 const CrispOutputShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
+    uInvResolution: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
     uShadowTint: { value: new THREE.Color(0xd2e1f5) },
     uHighlightTint: { value: new THREE.Color(0xfffaf0) },
     uContrast: { value: 1.04 },
@@ -300,6 +298,7 @@ const CrispOutputShader = {
   `,
   fragmentShader: `
     uniform sampler2D tDiffuse;
+    uniform vec2 uInvResolution;
     uniform vec3 uShadowTint;
     uniform vec3 uHighlightTint;
     uniform float uContrast;
@@ -308,9 +307,53 @@ const CrispOutputShader = {
     uniform float uExposure;
     varying vec2 vUv;
 
+    float perceptualLuma(vec3 rgb) {
+      return sqrt(max(dot(rgb, vec3(0.299, 0.587, 0.114)), 0.0));
+    }
+
+    vec3 sampleFxaa(vec2 uv) {
+      vec3 rgbM = texture2D(tDiffuse, uv).rgb;
+      vec2 off = uInvResolution;
+      vec3 rgbNW = texture2D(tDiffuse, uv + vec2(-off.x, -off.y)).rgb;
+      vec3 rgbNE = texture2D(tDiffuse, uv + vec2(off.x, -off.y)).rgb;
+      vec3 rgbSW = texture2D(tDiffuse, uv + vec2(-off.x, off.y)).rgb;
+      vec3 rgbSE = texture2D(tDiffuse, uv + vec2(off.x, off.y)).rgb;
+
+      float lumaNW = perceptualLuma(rgbNW);
+      float lumaNE = perceptualLuma(rgbNE);
+      float lumaSW = perceptualLuma(rgbSW);
+      float lumaSE = perceptualLuma(rgbSE);
+      float lumaM = perceptualLuma(rgbM);
+
+      float lumaMin = min(lumaM, min(min(lumaNW, lumaNE), min(lumaSW, lumaSE)));
+      float lumaMax = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));
+      float range = lumaMax - lumaMin;
+      if (range < max(0.035, lumaMax * 0.09)) {
+        return rgbM;
+      }
+
+      vec2 dir;
+      dir.x = -((lumaNW + lumaNE) - (lumaSW + lumaSE));
+      dir.y = ((lumaNW + lumaSW) - (lumaNE + lumaSE));
+      float dirReduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * 0.03125, 0.0078125);
+      float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+      dir = clamp(dir * rcpDirMin, vec2(-4.0), vec2(4.0)) * off;
+
+      vec3 rgbA = 0.5 * (
+        texture2D(tDiffuse, uv + dir * (1.0 / 3.0 - 0.5)).rgb +
+        texture2D(tDiffuse, uv + dir * (2.0 / 3.0 - 0.5)).rgb
+      );
+      vec3 rgbB = rgbA * 0.5 + 0.25 * (
+        texture2D(tDiffuse, uv + dir * -0.5).rgb +
+        texture2D(tDiffuse, uv + dir * 0.5).rgb
+      );
+      float lumaB = perceptualLuma(rgbB);
+      return (lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB;
+    }
+
     void main() {
       vec4 tex = texture2D(tDiffuse, vUv);
-      vec3 col = tex.rgb * uExposure;
+      vec3 col = sampleFxaa(vUv) * uExposure;
 
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       float shadowMask = 1.0 - smoothstep(0.02, 0.38, luma);
@@ -345,9 +388,28 @@ export interface AtmosphereStateInput {
 export interface ProductionAtmospherePipeline {
   readonly composer: EffectComposer;
   apply(state: AtmosphereStateInput): void;
+  setQualityTier(tier: 0 | 1 | 2): void;
   resize(width: number, height: number): void;
   render(): void;
   dispose(): void;
+}
+
+export function detectSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
+  try {
+    const gl = renderer.getContext();
+    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    const name = String(
+      ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+    ).toLowerCase();
+    return (
+      name.includes("swiftshader") ||
+      name.includes("llvmpipe") ||
+      name.includes("software") ||
+      name.includes("basic render")
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function createProductionAtmospherePipeline(
@@ -366,10 +428,11 @@ export function createProductionAtmospherePipeline(
   const pr = renderer.getPixelRatio();
   const rtW = Math.max(1, Math.floor(initW * pr));
   const rtH = Math.max(1, Math.floor(initH * pr));
+  const isSoftwareGpu = detectSoftwareWebGL(renderer);
 
   const rt = new THREE.WebGLRenderTarget(rtW, rtH, {
-    type: THREE.HalfFloatType,
-    samples: 2,
+    type: isSoftwareGpu ? THREE.UnsignedByteType : THREE.HalfFloatType,
+    samples: isSoftwareGpu ? 0 : 4,
   });
   const composer = new EffectComposer(renderer, rt);
   composer.setPixelRatio(pr);
@@ -383,26 +446,32 @@ export function createProductionAtmospherePipeline(
     0.24,
     1.26,
   );
+  bloomPass.enabled = !isSoftwareGpu;
 
   const outputGradePass = new ShaderPass(CrispOutputShader);
   outputGradePass.material.toneMapped = true;
+  (outputGradePass.uniforms.uInvResolution!.value as THREE.Vector2).set(
+    1 / Math.max(1, rtW),
+    1 / Math.max(1, rtH),
+  );
 
   composer.addPass(renderPass);
   composer.addPass(bloomPass);
   composer.addPass(outputGradePass);
 
-  const dayShadow = new THREE.Color(0xd2e1f5);
+  const dayShadow = new THREE.Color(0xe5ebf5);
   const duskShadow = new THREE.Color(0x8a97ba);
   const rainShadow = new THREE.Color(0x9cb1c8);
   const nightShadow = new THREE.Color(0x5c75a6);
 
-  const dayHigh = new THREE.Color(0xfffaf0);
+  const dayHigh = new THREE.Color(0xfffbf0);
   const duskHigh = new THREE.Color(0xffe2be);
   const rainHigh = new THREE.Color(0xe6eff8);
   const nightHigh = new THREE.Color(0xd6e6ff);
 
   const shadowCol = new THREE.Color();
   const highCol = new THREE.Color();
+  const directRenderMode = isSoftwareGpu;
 
   return {
     composer,
@@ -426,10 +495,13 @@ export function createProductionAtmospherePipeline(
       const u = outputGradePass.uniforms;
       (u.uShadowTint!.value as THREE.Color).copy(shadowCol);
       (u.uHighlightTint!.value as THREE.Color).copy(highCol);
-      u.uContrast!.value = 1.04 + duskFactor * 0.03 + nightWeight * 0.03 - rainFactor * 0.02;
-      u.uSaturation!.value = 1.04 + duskFactor * 0.06 + nightWeight * 0.02 - rainFactor * 0.08;
-      u.uVignette!.value = 0.07 + duskFactor * 0.03 + nightWeight * 0.06 + rainFactor * 0.03;
-      u.uExposure!.value = 1.03 + dayFactor * 0.03 + duskFactor * 0.02;
+      u.uContrast!.value = 1.06 + duskFactor * 0.03 + nightWeight * 0.03 - rainFactor * 0.02;
+      u.uSaturation!.value = 1.14 + duskFactor * 0.05 + nightWeight * 0.02 - rainFactor * 0.10;
+      u.uVignette!.value = 0.035 + duskFactor * 0.03 + nightWeight * 0.06 + rainFactor * 0.03;
+      u.uExposure!.value = 1.05 + dayFactor * 0.04 + duskFactor * 0.02;
+    },
+    setQualityTier(tier) {
+      bloomPass.enabled = !isSoftwareGpu && tier === 0;
     },
     resize(w: number, h: number) {
       const rw = Math.max(1, w);
@@ -437,12 +509,23 @@ export function createProductionAtmospherePipeline(
       const nextPr = renderer.getPixelRatio();
       composer.setPixelRatio(nextPr);
       composer.setSize(rw, rh);
-      bloomPass.setSize(
-        Math.max(1, Math.floor(rw * nextPr * 0.5)),
-        Math.max(1, Math.floor(rh * nextPr * 0.5)),
+      (outputGradePass.uniforms.uInvResolution!.value as THREE.Vector2).set(
+        1 / Math.max(1, Math.floor(rw * nextPr)),
+        1 / Math.max(1, Math.floor(rh * nextPr)),
       );
+      if (bloomPass.enabled) {
+        bloomPass.setSize(
+          Math.max(1, Math.floor(rw * nextPr)),
+          Math.max(1, Math.floor(rh * nextPr)),
+        );
+      }
     },
     render() {
+      if (directRenderMode) {
+        renderer.setRenderTarget(null);
+        renderer.render(scene, camera);
+        return;
+      }
       composer.render();
     },
     dispose() {

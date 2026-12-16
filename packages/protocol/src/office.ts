@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   T3ActivityItemSchema,
+  StandMediaSchema,
   T3BrowserTabSchema,
   T3DeviceSessionSchema,
   T3HostSummarySchema,
@@ -779,6 +780,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("request_thread_messages"),
+    knownMediaCount: z.number().int().nonnegative().optional(),
     hostId: z.string(),
     threadId: z.string(),
   }),
@@ -970,6 +972,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("thread_messages"),
+    media: z.array(StandMediaSchema).optional(),
     hostId: z.string(),
     threadId: z.string(),
     messages: z.array(T3MessageSchema),

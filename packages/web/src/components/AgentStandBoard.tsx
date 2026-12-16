@@ -30,26 +30,15 @@ import {
 } from "lucide-react";
 import type {
   AgentStandKind,
-  T3ActivityItem,
+  StandMedia,
   T3AttachmentKind,
   T3BrowserTab,
   T3DeviceSession,
-  T3Message,
 } from "@t3-office/protocol";
 import { withBasePath } from "../lib/appUrl.ts";
-import { detectMediaKind, resolveMediaSrc } from "./ChatMarkdown.tsx";
 import "./AgentStandBoard.css";
 
-export interface AgentStandMediaItem {
-  readonly id: string;
-  readonly kind: T3AttachmentKind;
-  readonly url: string;
-  readonly name: string;
-  readonly mimeType?: string;
-  readonly createdAt?: string;
-  readonly stepGroup?: number;
-  readonly orderKey?: number;
-}
+export type AgentStandMediaItem = StandMedia & { readonly id: string };
 
 export interface AgentStandBoardProps {
   readonly open: boolean;
@@ -59,8 +48,7 @@ export interface AgentStandBoardProps {
   readonly agentSubtitle?: string | null;
   readonly hostId: string | null;
   readonly threadId: string | null;
-  readonly messages: readonly T3Message[];
-  readonly activity: readonly T3ActivityItem[];
+  readonly media: readonly AgentStandMediaItem[];
   readonly browserTabs: readonly T3BrowserTab[];
   readonly devices: readonly T3DeviceSession[];
   readonly onSelectKind: (kind: AgentStandKind) => void;
@@ -107,7 +95,6 @@ interface TouchRipple {
   readonly y: number;
 }
 
-const MARKDOWN_MEDIA_RE = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
 const PAIRING_REQUIRED_MESSAGE =
   "Pair via Settings › Sharing & access › Authorized clients › Create link for live video & touch";
 const DEVICE_RAIL_INSET_PX = 84;
@@ -119,10 +106,6 @@ const KIND_LABELS: Record<AgentStandKind, string> = {
   browser: "Browser",
   device: "Device",
 };
-
-function isDisplayableMediaKind(kind: T3AttachmentKind): boolean {
-  return kind === "image" || kind === "video" || kind === "audio";
-}
 
 function normalizeDisplayUrl(rawUrl: string): string {
   return withBasePath(rawUrl);
@@ -171,139 +154,6 @@ function fitDeviceStageFrame(
   return { width, height: Math.max(120, Math.floor(width / safeAspect)) };
 }
 
-const MAX_MEDIA_STEPS = 10;
-
-export function collectAgentMediaItems(
-  messages: readonly T3Message[],
-  activity: readonly T3ActivityItem[],
-  hostId: string | null,
-  threadId: string | null,
-): AgentStandMediaItem[] {
-  const recentMessages = messages.slice(-MAX_MEDIA_STEPS);
-  const firstPositioned = recentMessages.find((m) => m.position !== undefined)?.position;
-  const maxMessagePos = recentMessages.reduce(
-    (acc, m, idx) => Math.max(acc, m.position ?? idx),
-    -1,
-  );
-  const byUrl = new Map<string, AgentStandMediaItem>();
-  let sequence = 0;
-
-  const pushItem = (item: AgentStandMediaItem) => {
-    if (!isDisplayableMediaKind(item.kind)) return;
-    const key = item.url.trim();
-    if (key.length === 0) return;
-    const existing = byUrl.get(key);
-    if (!existing || (item.orderKey ?? 0) >= (existing.orderKey ?? 0)) {
-      byUrl.set(key, item);
-    }
-  };
-
-  for (let msgIdx = 0; msgIdx < recentMessages.length; msgIdx += 1) {
-    const msg = recentMessages[msgIdx]!;
-    const stepGroup = msg.position ?? msgIdx;
-    for (const att of msg.attachments) {
-      if (!isDisplayableMediaKind(att.kind)) continue;
-      sequence += 1;
-      pushItem({
-        id: `att:${msg.id}:${att.id}`,
-        kind: att.kind,
-        url: normalizeDisplayUrl(resolveMediaSrc(att.url, hostId, threadId)),
-        name: att.name || att.kind,
-        mimeType: att.mimeType,
-        createdAt: msg.createdAt,
-        stepGroup,
-        orderKey: stepGroup * 1000 + sequence,
-      });
-    }
-
-    if (msg.text.includes("![")) {
-      MARKDOWN_MEDIA_RE.lastIndex = 0;
-      let match = MARKDOWN_MEDIA_RE.exec(msg.text);
-      let idx = 0;
-      while (match !== null) {
-        const alt = match[1]?.trim() ?? "";
-        const rawSrc = match[2]?.trim() ?? "";
-        if (rawSrc.length > 0) {
-          const kind = detectMediaKind(rawSrc);
-          if (isDisplayableMediaKind(kind)) {
-            const fileName = rawSrc.split(/[?#]/)[0]?.split("/").pop() || kind;
-            sequence += 1;
-            pushItem({
-              id: `md:${msg.id}:${idx++}`,
-              kind,
-              url: normalizeDisplayUrl(resolveMediaSrc(rawSrc, hostId, threadId)),
-              name: alt || fileName,
-              createdAt: msg.createdAt,
-              stepGroup,
-              orderKey: stepGroup * 1000 + sequence,
-            });
-          }
-        }
-        match = MARKDOWN_MEDIA_RE.exec(msg.text);
-      }
-    }
-  }
-
-  const mediaActivities = activity.filter((act) => act.kind === "media" && Boolean(act.detail));
-  const recentMediaActivities =
-    firstPositioned !== undefined
-      ? mediaActivities.filter(
-          (act) => act.position === undefined || act.position >= firstPositioned,
-        )
-      : mediaActivities.slice(-MAX_MEDIA_STEPS);
-
-  const resolveTurnGroup = (pos: number | undefined, fallbackGroup: number): number => {
-    if (pos === undefined) return fallbackGroup;
-    let bucket = fallbackGroup;
-    for (let i = 0; i < recentMessages.length; i += 1) {
-      const mp = recentMessages[i]!.position;
-      if (mp !== undefined && pos > mp) {
-        bucket = mp + 0.5;
-      }
-    }
-    return bucket;
-  };
-
-  for (let actIdx = 0; actIdx < recentMediaActivities.length; actIdx += 1) {
-    const act = recentMediaActivities[actIdx]!;
-    const detail = act.detail!;
-    const kind = detectMediaKind(detail);
-    if (!isDisplayableMediaKind(kind)) continue;
-    sequence += 1;
-    const basePos = act.position ?? maxMessagePos + 1 + actIdx;
-    const stepGroup = resolveTurnGroup(act.position, maxMessagePos + 1);
-    pushItem({
-      id: `act:${act.id}`,
-      kind,
-      url: normalizeDisplayUrl(resolveMediaSrc(detail, hostId, threadId)),
-      name: act.title || kind,
-      createdAt: act.updatedAt,
-      stepGroup,
-      orderKey: basePos * 1000 + sequence,
-    });
-  }
-
-  const sorted = Array.from(byUrl.values()).sort((a, b) => {
-    const orderDiff = (b.orderKey ?? 0) - (a.orderKey ?? 0);
-    if (orderDiff !== 0) return orderDiff;
-    const ta = a.createdAt ? Date.parse(a.createdAt) : 0;
-    const tb = b.createdAt ? Date.parse(b.createdAt) : 0;
-    return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
-  });
-
-  const allowedGroups = new Set<number>();
-  const capped: AgentStandMediaItem[] = [];
-  for (const item of sorted) {
-    const group = item.stepGroup ?? 0;
-    if (!allowedGroups.has(group)) {
-      if (allowedGroups.size >= MAX_MEDIA_STEPS) break;
-      allowedGroups.add(group);
-    }
-    capped.push(item);
-  }
-  return capped;
-}
-
 export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBoardProps) {
   const {
     open,
@@ -312,8 +162,7 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
     agentTitle,
     hostId,
     threadId,
-    messages,
-    activity,
+    media: visibleMedia,
     browserTabs,
     devices,
     onSelectKind,
@@ -321,7 +170,6 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
     onRefresh,
   } = props;
 
-  const [failedMediaIds, setFailedMediaIds] = useState<ReadonlySet<string>>(() => new Set());
   const [focusedMediaId, setFocusedMediaId] = useState<string | null>(null);
   const [focusedTabId, setFocusedTabId] = useState<string | null>(null);
   const [browserViewMode, setBrowserViewMode] = useState<"snapshot" | "live">("snapshot");
@@ -350,16 +198,6 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
   const urlInputRef = useRef<HTMLInputElement | null>(null);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rippleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const allMedia = useMemo(
-    () => collectAgentMediaItems(messages, activity, hostId, threadId),
-    [messages, activity, hostId, threadId],
-  );
-
-  const visibleMedia = useMemo(
-    () => allMedia.filter((item) => !failedMediaIds.has(item.id)),
-    [allMedia, failedMediaIds],
-  );
 
   const visualMedia = useMemo(
     () => visibleMedia.filter((item) => item.kind === "image" || item.kind === "video"),
@@ -495,15 +333,6 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
       urlInputRef.current?.focus();
     }
   }, [openPopover]);
-
-  const markMediaFailed = useCallback((id: string) => {
-    setFailedMediaIds((prev) => {
-      if (prev.has(id)) return prev;
-      const next = new Set(prev);
-      next.add(id);
-      return next;
-    });
-  }, []);
 
   const stepMedia = useCallback(
     (delta: number) => {
@@ -731,7 +560,6 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
             src={item.url}
             alt={item.name}
             loading="lazy"
-            onError={() => markMediaFailed(item.id)}
           />
         </button>
       )}
@@ -741,9 +569,8 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
             src={item.url}
             controls
             playsInline
-            preload="metadata"
+            preload={featured ? "metadata" : "none"}
             aria-label={item.name}
-            onError={() => markMediaFailed(item.id)}
           />
         </div>
       )}
@@ -755,9 +582,8 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
           <audio
             src={item.url}
             controls
-            preload="metadata"
+            preload={featured ? "metadata" : "none"}
             aria-label={item.name}
-            onError={() => markMediaFailed(item.id)}
           />
         </div>
       )}
@@ -874,12 +700,9 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
       );
     }
 
-    const latestGroup = visibleMedia[0]?.stepGroup;
-    const latestItems =
-      latestGroup !== undefined
-        ? visibleMedia.filter((item) => item.stepGroup === latestGroup)
-        : visibleMedia.slice(0, 1);
-    const earlierItems = visibleMedia.slice(latestItems.length);
+    const latestGroup = visibleMedia[0]!.group;
+    const latestItems = visibleMedia.filter((item) => item.group === latestGroup);
+    const earlierItems = visibleMedia.filter((item) => item.group !== latestGroup);
 
     return (
       <div className="stand-media-flow">

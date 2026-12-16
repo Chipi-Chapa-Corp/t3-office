@@ -24,22 +24,13 @@ import {
 } from "../lib/partyMemory.ts";
 import "./MiniGameQTE.css";
 
-export interface MiniGameMatchEvent {
-  readonly id: number;
-  readonly furnitureId: string;
-  readonly kind: FurnitureKind;
-  readonly actorId: string;
-  readonly actorName: string;
-  readonly payload: Readonly<Record<string, unknown>>;
-  readonly timestamp: number;
-}
+import {
+  isMiniGameFurniture,
+  type ActiveMiniGame,
+  type MiniGameMatchEvent,
+} from "../lib/miniGameTypes.ts";
 
-export interface ActiveMiniGame {
-  readonly furnitureId: string;
-  readonly kind: "ping_pong" | "arcade" | "chess_table" | "synth_station" | "meeting_table" | "sofa";
-  readonly playerName: string;
-  readonly opponents: readonly string[];
-}
+export { isMiniGameFurniture, type ActiveMiniGame, type MiniGameMatchEvent };
 
 export interface MiniGameQTEProps {
   readonly game: ActiveMiniGame;
@@ -59,19 +50,6 @@ export interface MiniGameQTEProps {
   ) => void;
   readonly onFinish: (furnitureId: string, score: number, won: boolean, summary: string) => void;
   readonly onClose: () => void;
-}
-
-export function isMiniGameFurniture(
-  kind: FurnitureKind,
-): kind is ActiveMiniGame["kind"] {
-  return (
-    kind === "ping_pong" ||
-    kind === "arcade" ||
-    kind === "chess_table" ||
-    kind === "synth_station" ||
-    kind === "meeting_table" ||
-    kind === "sofa"
-  );
 }
 
 function readString(payload: Readonly<Record<string, unknown>>, key: string): string | null {

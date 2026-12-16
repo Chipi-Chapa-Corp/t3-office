@@ -108,32 +108,32 @@ export function buildVakhterBooth3D(hallwayRect: Rect): VakhterBoothRig {
   };
 
   const oakMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xa67c52, roughness: 0.52, metalness: 0.04 }),
+    new THREE.MeshStandardMaterial({ color: 0xd49658, roughness: 0.54, metalness: 0.02 }),
   );
   const walnutMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x6b472f, roughness: 0.56, metalness: 0.05 }),
+    new THREE.MeshStandardMaterial({ color: 0x9b663a, roughness: 0.58, metalness: 0.02 }),
   );
   const slateMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x232836, roughness: 0.44, metalness: 0.45 }),
+    new THREE.MeshStandardMaterial({ color: 0x3b475c, roughness: 0.48, metalness: 0.12 }),
   );
   const darkMetalMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x151923, roughness: 0.36, metalness: 0.68 }),
+    new THREE.MeshStandardMaterial({ color: 0x343f52, roughness: 0.48, metalness: 0.12 }),
   );
   const brassMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xd9b36c, roughness: 0.28, metalness: 0.8 }),
+    new THREE.MeshStandardMaterial({ color: 0xe2ba68, roughness: 0.32, metalness: 0.45 }),
   );
   const glassMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0xdbeafe,
+      color: 0xdcf2ff,
       transparent: true,
-      opacity: 0.2,
-      roughness: 0.08,
-      metalness: 0.06,
+      opacity: 0.16,
+      roughness: 0.1,
+      metalness: 0.04,
       depthWrite: false,
     }),
   );
   const matCarpet = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x2b3140, roughness: 0.92, metalness: 0.02 }),
+    new THREE.MeshStandardMaterial({ color: 0x394354, roughness: 0.9, metalness: 0.02 }),
   );
   const underglowMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -190,6 +190,10 @@ export function buildVakhterBooth3D(hallwayRect: Rect): VakhterBoothRig {
   const counterH = 0.96;
   const partitionH = 1.48;
   const beaconPostH = 1.72;
+  const postW = 0.068;
+  const postX = bw / 2 - 0.04;
+  const postZFront = bd / 2 - 0.04;
+  const postZBack = -bd / 2 + 0.04;
 
   const platform = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(bw + 0.14, 0.04, bd + 0.14)),
@@ -200,10 +204,10 @@ export function buildVakhterBooth3D(hallwayRect: Rect): VakhterBoothRig {
   root.add(platform);
 
   const frontCounter = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(bw, counterH, 0.14)),
+    trackGeo(new THREE.BoxGeometry(bw - 0.08, counterH, 0.12)),
     oakMat,
   );
-  frontCounter.position.set(0, counterH / 2 + 0.04, bd / 2 - 0.07);
+  frontCounter.position.set(0, counterH / 2 + 0.04, bd / 2 - 0.08);
   frontCounter.castShadow = true;
   frontCounter.receiveShadow = true;
   frontCounter.userData.vakhterBooth = true;
@@ -211,31 +215,40 @@ export function buildVakhterBooth3D(hallwayRect: Rect): VakhterBoothRig {
   root.add(frontCounter);
 
   const frontKickplate = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(bw + 0.02, 0.12, 0.16)),
+    trackGeo(new THREE.BoxGeometry(bw + 0.02, 0.12, 0.15)),
     darkMetalMat,
   );
-  frontKickplate.position.set(0, 0.1, bd / 2 - 0.07);
+  frontKickplate.position.set(0, 0.1, bd / 2 - 0.075);
   root.add(frontKickplate);
 
   const underglowStrip = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(bw - 0.16, 0.022, 0.03)),
+    trackGeo(new THREE.BoxGeometry(bw - 0.16, 0.022, 0.024)),
     underglowMat,
   );
-  underglowStrip.position.set(0, 0.17, bd / 2 + 0.005);
+  underglowStrip.position.set(0, 0.17, bd / 2 - 0.008);
   root.add(underglowStrip);
 
   const frontSign = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.92, 0.2)), frontSignMat);
-  frontSign.position.set(0, 0.64, bd / 2 + 0.005);
+  frontSign.position.set(0, 0.64, bd / 2 - 0.014);
   frontSign.userData.vakhterBooth = true;
   hitMeshes.push(frontSign);
   root.add(frontSign);
 
+  const sideSpanZ = Math.max(0.2, postZFront - postZBack);
+  const sideCounterZ0 = postZBack + 0.04;
+  const sideCounterZ1 = bd / 2 - 0.14;
+  const sideCounterLen = Math.max(0.16, sideCounterZ1 - sideCounterZ0);
+  const sideCounterMidZ = (sideCounterZ0 + sideCounterZ1) / 2;
+  const glassBottomY = counterH + 0.088;
+  const glassTopY = partitionH + 0.024;
+  const glassH = Math.max(0.1, glassTopY - glassBottomY);
+
   for (const side of [-1, 1] as const) {
     const sideCounter = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.12, counterH, bd - 0.14)),
+      trackGeo(new THREE.BoxGeometry(0.11, counterH, sideCounterLen)),
       oakMat,
     );
-    sideCounter.position.set(side * (bw / 2 - 0.06), counterH / 2 + 0.04, -0.02);
+    sideCounter.position.set(side * postX, counterH / 2 + 0.04, sideCounterMidZ);
     sideCounter.castShadow = true;
     sideCounter.receiveShadow = true;
     sideCounter.userData.vakhterBooth = true;
@@ -243,46 +256,43 @@ export function buildVakhterBooth3D(hallwayRect: Rect): VakhterBoothRig {
     root.add(sideCounter);
 
     const sideGlass = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.03, partitionH - counterH, bd - 0.24)),
+      trackGeo(new THREE.BoxGeometry(0.024, glassH, Math.max(0.12, sideSpanZ - postW))),
       glassMat,
     );
-    sideGlass.position.set(
-      side * (bw / 2 - 0.06),
-      counterH + 0.04 + (partitionH - counterH) / 2,
-      -0.02,
-    );
+    sideGlass.position.set(side * postX, glassBottomY + glassH / 2, 0);
     root.add(sideGlass);
 
     const sideRail = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.045, 0.04, bd - 0.16)),
+      trackGeo(new THREE.BoxGeometry(0.048, 0.044, sideSpanZ)),
       darkMetalMat,
     );
-    sideRail.position.set(side * (bw / 2 - 0.06), partitionH + 0.04, -0.02);
+    sideRail.position.set(side * postX, partitionH + 0.04, 0);
     root.add(sideRail);
   }
 
   const backPanel = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(bw, partitionH, 0.08)),
+    trackGeo(new THREE.BoxGeometry(Math.max(0.2, bw - 0.08 - postW), partitionH, 0.075)),
     walnutMat,
   );
-  backPanel.position.set(0, partitionH / 2 + 0.04, -bd / 2 + 0.04);
+  backPanel.position.set(0, partitionH / 2 + 0.04, postZBack);
   backPanel.castShadow = true;
   backPanel.receiveShadow = true;
   root.add(backPanel);
 
   const backCap = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(bw + 0.04, 0.045, 0.1)),
+    trackGeo(new THREE.BoxGeometry(Math.max(0.2, bw - 0.08), 0.044, 0.056)),
     darkMetalMat,
   );
-  backCap.position.set(0, partitionH + 0.04, -bd / 2 + 0.04);
+  backCap.position.set(0, partitionH + 0.04, postZBack);
   root.add(backCap);
 
   for (const sx of [-1, 1] as const) {
     for (const sz of [-1, 1] as const) {
-      const h = sx === 1 && sz === -1 ? beaconPostH : partitionH;
-      const post = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, h, 0.06)), darkMetalMat);
-      post.position.set(sx * (bw / 2 - 0.04), h / 2 + 0.04, sz * (bd / 2 - 0.04));
-      post.castShadow = true;
+      const isBeaconCorner = sx === 1 && sz === -1;
+      const h = isBeaconCorner ? beaconPostH + 0.02 : partitionH + 0.026;
+      const post = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(postW, h, postW)), darkMetalMat);
+      post.position.set(sx * postX, h / 2 + 0.04, sz === 1 ? postZFront : postZBack);
+      post.castShadow = false;
       root.add(post);
     }
   }
@@ -321,7 +331,11 @@ export function buildVakhterBooth3D(hallwayRect: Rect): VakhterBoothRig {
   root.add(monitorFrame);
 
   const monitorScreen = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.5, 0.28)), screenMat);
-  monitorScreen.position.set(-0.55, counterH + 0.25, bd / 2 - 0.398);
+  monitorScreen.position.set(
+    -0.56 + Math.sin(0.42) * 0.023,
+    counterH + 0.25,
+    bd / 2 - 0.42 + Math.cos(0.42) * 0.023,
+  );
   monitorScreen.rotation.y = 0.42;
   root.add(monitorScreen);
 
@@ -739,13 +753,14 @@ export function buildVakhterBooth3D(hallwayRect: Rect): VakhterBoothRig {
 
     getLightSpec(status: VakhterStatus, timeSec: number) {
       const phase = status.phase;
-      const color = phase === "offline" ? 0xffd79e : PHASE_COLORS[phase];
+      const color =
+        phase === "offline" || phase === "idle" ? 0xffdfb2 : PHASE_COLORS[phase];
       const baseIntensity =
         phase === "offline"
-          ? 1.25
+          ? 1.15
           : phase === "idle"
-            ? 1.6
-            : 2.1 + Math.sin(timeSec * 8) * 0.35;
+            ? 1.45
+            : 2.0 + Math.sin(timeSec * 8) * 0.35;
       return {
         x: worldX + 0.2,
         y: 2.05,

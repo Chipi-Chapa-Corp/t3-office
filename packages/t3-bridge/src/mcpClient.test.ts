@@ -543,6 +543,22 @@ describe("T3McpClient.readThread", () => {
     });
   });
 
+  it("keeps media across runs and beyond 48 activity entries", async () => {
+    const items = Array.from({ length: 55 }, (_, position) => ({
+      itemId: String(position),
+      position,
+      runId: position < 20 ? "previous" : "latest",
+      type: "tool_call",
+      text: `/tmp/frame-${position}.png`,
+    }));
+    const { transport } = createMockTransport((_, args) =>
+      args.view === "activity" ? { thread: { latestRunId: "latest" }, items } : {},
+    );
+    const result = await new T3McpClient("host", transport).readThread("thread");
+    expect(result.activity.filter((item) => item.kind === "media").map((item) => item.detail))
+      .toEqual(items.map((item) => item.text));
+  });
+
   it("extracts browser tabs, device sessions, closes removed ones, and computes standSummary accurately", async () => {
     const nowIso = new Date().toISOString();
     const { transport } = createMockTransport((name, args) => {

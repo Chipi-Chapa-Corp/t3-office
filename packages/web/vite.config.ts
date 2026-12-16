@@ -38,10 +38,12 @@ function emitFrontendBuildManifest(): Plugin {
       hash.update(assetVersion);
 
       for (const [fileName, output] of Object.entries(bundle)) {
-        if (output.type === "chunk" && output.isEntry) {
-          entryJs = `/${fileName.replace(/^\/+/, "")}`;
+        if (output.type === "chunk") {
           hash.update(fileName);
-          hash.update(output.code);
+          if (output.isEntry) {
+            entryJs = `/${fileName.replace(/^\/+/, "")}`;
+            hash.update(output.code);
+          }
         } else if (output.type === "asset" && fileName.endsWith(".css")) {
           cssFiles.push(`/${fileName.replace(/^\/+/, "")}`);
           hash.update(fileName);
@@ -68,6 +70,24 @@ export default defineConfig({
   build: {
     rollupOptions: {
       preserveEntrySignatures: "exports-only",
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/three/")) return "vendor-three";
+          if (id.includes("node_modules/react/") || id.includes("node_modules/react-dom/")) {
+            return "vendor-react";
+          }
+          if (
+            id.includes("node_modules/react-markdown/") ||
+            id.includes("node_modules/remark-") ||
+            id.includes("node_modules/unified/") ||
+            id.includes("node_modules/mdast-") ||
+            id.includes("node_modules/micromark")
+          ) {
+            return "vendor-markdown";
+          }
+          return undefined;
+        },
+      },
     },
   },
   server: {

@@ -592,6 +592,16 @@ describe("VakhterSession end-to-end orchestration", () => {
       expect(adapter.archiveThread).toHaveBeenCalledTimes(2);
     });
 
+    const prompts = [
+      vi.mocked(adapter.launchThread).mock.calls[0]![0].message!,
+      vi.mocked(adapter.sendMessage).mock.calls[0]![1],
+    ].map((text, index) => ({ ...messages[index]!, role: "user" as const, text }));
+    expect(session.chatMessages(first.hostId, first.threadId, prompts).map((m) => m.text)).toEqual([
+      "[Artem]: Что делают агенты?",
+      "[Artem]: А по подробнее?",
+    ]);
+    expect(session.chatMessages(first.hostId, "another-thread", prompts)).toEqual(prompts);
+
     session.dispose();
   });
 });

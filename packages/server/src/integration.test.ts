@@ -773,6 +773,27 @@ describe("t3-office end-to-end integration", () => {
       m.furniture.some((f) => f.kind === "armchair"),
     );
     const aliceChairId = placedInRoom.furniture.find((f) => f.kind === "armchair")!.id;
+    const chairX = alphaRoom.rect.x + 80;
+    alice.send({
+      type: "sit",
+      furnitureId: aliceChairId,
+      x: chairX,
+      y: alphaRoom.rect.y + 80,
+      rotation: Math.PI / 2,
+    });
+    await alice.waitFor("avatar_updated", (m) => m.avatar.sittingOnId === aliceChairId);
+    office.hosts.unpinThread(alphaHostId, "alpha-main");
+    const hidden = await alice.waitFor("state_sync", (m) =>
+      !m.layout.rooms.some((room) => room.id === alphaRoom.id) &&
+      m.avatars.some((avatar) => avatar.id === welcomeA.selfId && avatar.x === chairX),
+    );
+    expect(hidden.furniture.some((item) => item.id === aliceChairId)).toBe(false);
+    expect(hidden.avatars.find((avatar) => avatar.id === welcomeA.selfId)!.sittingOnId).toBeNull();
+    office.hosts.pinThread(alphaHostId, "alpha-main");
+    const reopened = await alice.waitFor("state_sync", (m) =>
+      m.furniture.some((item) => item.id === aliceChairId),
+    );
+    expect(reopened.layout.rooms.some((room) => room.id === alphaRoom.id)).toBe(true);
 
     bob.send({
       type: "send_message",
@@ -1159,6 +1180,28 @@ describe("t3-office end-to-end integration", () => {
     expect(afterAliceLeft.layout.rooms.map((r) => r.threadId)).toEqual(["graceB-main"]);
   });
 
+  it("shows both the first booth reply and follow-ups without Discord", async () => {
+    const office = await startOfficeServer({ port: 0, demoMode: true });
+    cleanups.push(() => office.close());
+    const alice = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => alice.close());
+    alice.send({ type: "join", name: "Alice" });
+    await alice.waitFor("welcome");
+
+    alice.send({ type: "send_vakhter_message", text: "Привет" });
+    const { state } = await alice.waitFor("vakhter_state");
+    const first = await alice.waitFor("thread_messages");
+    expect(first.threadId).toBe(state.threadId);
+    expect(first.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(first.messages[0]!.text).toBe("[Alice]: Привет");
+
+    alice.send({ type: "send_vakhter_message", text: "Как дела?" });
+    const next = await alice.waitFor("thread_messages");
+    expect(next.threadId).toBe(first.threadId);
+    expect(next.messages.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
+    expect(next.messages[2]!.text).toBe("[Alice]: Как дела?");
+  });
+
   it("rejects private/localhost host registration by default and allows doorway furniture placement", async () => {
     const office = await startOfficeServer({
       port: 0,
@@ -1323,6 +1366,16 @@ describe("t3-office end-to-end integration", () => {
     expect(echoed?.attachments).toHaveLength(1);
     const attUrl = echoed!.attachments[0]!.url;
     expect(attUrl).toMatch(/^\/api\/office-attachments\/[a-f0-9]+$/);
+    expect(afterSend.media).toContainEqual(expect.objectContaining({ url: attUrl, kind: "image" }));
+    alice.send({
+      type: "request_thread_messages",
+      hostId,
+      threadId: "attach-main",
+      knownMediaCount: afterSend.media!.length,
+    });
+    const unchanged = await alice.waitFor("thread_messages", (m) => m.threadId === "attach-main");
+    expect(unchanged.media).toBeUndefined();
+    expect(unchanged.standSummary?.mediaCount).toBe(afterSend.media!.length);
 
     const attRes = await fetch(`http://127.0.0.1:${office.port}${attUrl}`);
     expect(attRes.status).toBe(200);

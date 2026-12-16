@@ -6,9 +6,9 @@
   --surface: #17181c;
   --surface-2: #222328;
   --surface-3: #303136;
-  --glass: rgb(15 16 20 / 72%);
-  --glass-strong: rgb(17 18 22 / 91%);
-  --frost: blur(28px) saturate(90%);
+  --glass: rgb(15 16 20 / 78%);
+  --glass-strong: rgb(17 18 22 / 92%);
+  --frost: blur(14px) saturate(110%);
   --shadow: 0 8px 32px rgb(0 0 0 / 18%);
   --control: rgb(255 255 255 / 7%);
   --hover: rgb(255 255 255 / 12%);
@@ -798,6 +798,7 @@ input[type="range"]:focus-visible {
   flex-direction: column;
   padding: 12px;
   gap: 10px;
+  contain: layout style;
   z-index: 15;
 }
 
@@ -861,6 +862,9 @@ input[type="range"]:focus-visible {
   gap: 6px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  contain: layout paint;
+  will-change: scroll-position;
+  transform: translateZ(0);
 }
 
 .build-card {
@@ -875,6 +879,7 @@ input[type="range"]:focus-visible {
   color: var(--text);
   font-weight: 650;
   cursor: pointer;
+  contain: layout style paint;
   transition: background 140ms ease;
 }
 
@@ -901,14 +906,12 @@ input[type="range"]:focus-visible {
 }
 
 .build-thumb {
-  width: 100%;
+  display: block;
+  width: 68px;
   height: 68px;
-  object-fit: contain;
-}
-
-.build-thumb-placeholder {
-  color: var(--text-muted);
-  animation: spin 1.2s linear infinite;
+  background-image: var(--thumb-atlas);
+  background-size: var(--thumb-atlas-size, 500% 500%);
+  background-repeat: no-repeat;
 }
 
 @media (max-width: 900px) {

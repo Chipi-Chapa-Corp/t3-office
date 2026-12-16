@@ -1,6 +1,7 @@
 import { createContext, memo, useContext, useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Check, Copy, Download, FileText, Film, Maximize2, Music } from "lucide-react";
-import type { T3AttachmentKind } from "@t3-office/protocol";
+import { detectMediaKind, type T3AttachmentKind } from "@t3-office/protocol";
+export { detectMediaKind };
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { withBasePath } from "../lib/appUrl.ts";
@@ -51,14 +52,6 @@ export function markImageLoaded(url: string): void {
 export function markImageFailed(url: string): void {
   loadedImageUrls.delete(url);
   addBounded(failedImageUrls, url);
-}
-
-export function detectMediaKind(src: string): T3AttachmentKind {
-  const clean = src.split("?")[0]?.split("#")[0]?.toLowerCase() ?? "";
-  if (/\.(mp4|webm|mov|m4v|ogv|mkv)$/.test(clean)) return "video";
-  if (/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/.test(clean)) return "audio";
-  if (/\.(pdf|zip|tar|gz|dmg|apk)$/.test(clean)) return "file";
-  return "image";
 }
 
 export function resolveMediaSrc(

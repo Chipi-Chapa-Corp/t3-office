@@ -374,6 +374,12 @@ function findNearestFreeSpot(
   };
 }
 
+function addRoomItem(rooms: Map<string, PlacedFurniture[]>, roomId: string, item: PlacedFurniture) {
+  const items = rooms.get(roomId);
+  if (items) items.push(item);
+  else rooms.set(roomId, [item]);
+}
+
 export class HostRegistry {
   readonly #adapters = new Map<string, T3HostAdapter>();
   readonly #directConfigs = new Map<string, PersistedDirectHost>();
@@ -382,6 +388,7 @@ export class HostRegistry {
   readonly #unlockedKeys = new Set<string>();
   readonly #ownerUserIdByHostId = new Map<string, string | null>();
   readonly #furniture = new Map<string, PlacedFurniture>();
+  readonly #inactiveRoomFurniture = new Map<string, PlacedFurniture[]>();
   readonly #archivedRooms: ArchivedRoomTemplate[] = [];
   readonly #roomSlots = new Map<string, number>();
   readonly #summaries = new Map<string, T3HostSummary>();
@@ -411,7 +418,11 @@ export class HostRegistry {
         this.#unlockedKeys.add(`${unlocked.hostId}:${unlocked.threadId}`);
       }
       for (const item of data.furniture) {
-        this.#furniture.set(item.id, item);
+        if (item.anchor?.area === "room") {
+          addRoomItem(this.#inactiveRoomFurniture, item.anchor.roomId, item);
+        } else {
+          this.#furniture.set(item.id, item);
+        }
       }
       for (const tmpl of data.archivedRooms) {
         if (tmpl.items.length > 0) {
@@ -459,7 +470,7 @@ export class HostRegistry {
       })),
       pinnedThreads,
       unlockedThreads,
-      furniture: Array.from(this.#furniture.values()),
+      furniture: [...this.#furniture.values(), ...Array.from(this.#inactiveRoomFurniture.values()).flat()],
       archivedRooms: this.#archivedRooms,
       roomSlots,
     });
@@ -737,6 +748,12 @@ export class HostRegistry {
     nextLayout: OfficeLayout,
   ): Map<string, { readonly dx: number; readonly dy: number }> {
     const shifts = new Map<string, { readonly dx: number; readonly dy: number }>();
+    for (const room of nextLayout.rooms) {
+      const returning = this.#inactiveRoomFurniture.get(room.id);
+      if (!returning) continue;
+      for (const item of returning) this.#furniture.set(item.id, item);
+      this.#inactiveRoomFurniture.delete(room.id);
+    }
     if (this.#furniture.size === 0) return shifts;
 
     let anchorsChanged = false;
@@ -755,7 +772,7 @@ export class HostRegistry {
       }
     }
 
-    const nextRoomById = new Map(nextLayout.rooms.map((r) => [r.id, r]));
+    const nextRoomIds = new Set(nextLayout.rooms.map((room) => room.id));
     const nextZonesByRoomId = new Map<string, OfficeZone[]>();
     for (const z of nextLayout.zones) {
       if (!z.roomId) continue;
@@ -774,12 +791,13 @@ export class HostRegistry {
     for (const item of this.#furniture.values()) {
       if (!item.anchor) continue;
       if (item.anchor.area === "room") {
-        let list = roomItemsById.get(item.anchor.roomId);
-        if (!list) {
-          list = [];
-          roomItemsById.set(item.anchor.roomId, list);
+        const { roomId } = item.anchor;
+        if (nextRoomIds.has(roomId)) {
+          addRoomItem(roomItemsById, roomId, item);
+        } else {
+          this.#furniture.delete(item.id);
+          addRoomItem(this.#inactiveRoomFurniture, roomId, item);
         }
-        list.push(item);
       } else if (item.anchor.area === "hallway") {
         hallwayItems.push(item);
       } else {

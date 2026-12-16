@@ -1,4 +1,3 @@
-import { useId } from "react";
 import { Check, Disc3, Footprints, Paintbrush, Pause, Play, Trash2 } from "lucide-react";
 import { SPRAY_PAINT_COLORS, VINYL_TRACKS, type VehicleKind, type VinylTrackId } from "@t3-office/protocol";
 import { ChoiceDialog } from "./ChoiceDialog.tsx";
@@ -16,17 +15,9 @@ const canCenters = {
 };
 
 function Product({ crop }: { readonly crop: string }) {
-  const mask = useId();
   return (
     <span className="shop-product">
-      <svg viewBox={crop} aria-hidden="true" style={{ filter: `url(#${mask})` }}>
-        <defs>
-          <filter id={mask}>
-            <feComponentTransfer>
-              <feFuncA type="linear" slope="1.5" intercept="-0.3" />
-            </feComponentTransfer>
-          </filter>
-        </defs>
+      <svg viewBox={crop} aria-hidden="true">
         <image href={atlas} width="1536" height="1024" />
       </svg>
     </span>

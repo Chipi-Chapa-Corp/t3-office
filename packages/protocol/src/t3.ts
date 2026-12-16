@@ -206,6 +206,22 @@ export type T3ThreadSummary = z.infer<typeof T3ThreadSummarySchema>;
 export const T3AttachmentKindSchema = z.enum(["image", "video", "audio", "file"]);
 export type T3AttachmentKind = z.infer<typeof T3AttachmentKindSchema>;
 
+export function detectMediaKind(src: string): T3AttachmentKind {
+  const clean = src.split("?")[0]?.split("#")[0]?.toLowerCase() ?? "";
+  if (/\.(mp4|webm|mov|m4v|ogv|mkv)$/.test(clean)) return "video";
+  if (/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/.test(clean)) return "audio";
+  if (/\.(pdf|zip|tar|gz|dmg|apk)$/.test(clean)) return "file";
+  return "image";
+}
+
+export const StandMediaSchema = z.object({
+  url: z.string(),
+  name: z.string(),
+  kind: z.enum(["image", "video", "audio"]),
+  group: z.string(),
+});
+export type StandMedia = z.infer<typeof StandMediaSchema>;
+
 export const T3AttachmentSchema = z.object({
   id: z.string(),
   name: z.string(),

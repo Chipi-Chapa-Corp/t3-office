@@ -421,6 +421,13 @@ function computeMediaBoardMetrics(
   return { viewX, viewY, viewW, viewH, cols, gap, tileW, tileH, totalContentH, maxScrollY };
 }
 
+function visibleMediaRange(metrics: MediaBoardLayoutMetrics, scrollY: number, count: number) {
+  const stride = metrics.tileH + metrics.gap;
+  const start = Math.floor(scrollY / stride) * metrics.cols;
+  const end = Math.ceil((scrollY + metrics.viewH) / stride) * metrics.cols;
+  return { start, end: Math.min(count, end) };
+}
+
 function drawCoverSource(
   ctx: CanvasRenderingContext2D,
   source: HTMLImageElement | HTMLCanvasElement,
@@ -526,15 +533,13 @@ function paintMediaWallCanvas(
   ctx.rect(metrics.viewX, metrics.viewY, metrics.viewW, metrics.viewH);
   ctx.clip();
 
-  for (let i = 0; i < items.length; i += 1) {
+  const { start, end } = visibleMediaRange(metrics, scrollY, items.length);
+  for (let i = start; i < end; i += 1) {
     const item = items[i]!;
     const col = i % metrics.cols;
     const row = Math.floor(i / metrics.cols);
     const tx = metrics.viewX + col * (metrics.tileW + metrics.gap);
     const ty = metrics.viewY + row * (metrics.tileH + metrics.gap) - scrollY;
-    if (ty + metrics.tileH < metrics.viewY - 10 || ty > metrics.viewY + metrics.viewH + 10) {
-      continue;
-    }
 
     const isHover = hoveredIndex === i;
     drawRoundedRect(ctx, tx, ty, metrics.tileW, metrics.tileH, 16);
@@ -717,6 +722,8 @@ export function createAgentStandMesh(
     if (isMediaWall) {
       const metrics = computeMediaBoardMetrics(canvas.width, canvas.height, currentMediaItems.length);
       mediaScrollY = Math.max(0, Math.min(metrics.maxScrollY, mediaScrollY));
+      const { start, end } = visibleMediaRange(metrics, mediaScrollY, currentMediaItems.length);
+      ensureMediaThumbs(currentMediaItems.slice(start, end));
       paintMediaWallCanvas(
         canvas,
         currentMediaItems,
@@ -811,7 +818,6 @@ export function createAgentStandMesh(
     }
   };
 
-  ensureMediaThumbs(currentMediaItems);
   repaint();
 
   const screenMat = trackMat(
@@ -995,7 +1001,6 @@ export function createAgentStandMesh(
         if (hoveredTileIndex !== null && hoveredTileIndex >= currentMediaItems.length) {
           hoveredTileIndex = null;
         }
-        ensureMediaThumbs(currentMediaItems);
       }
       accentMat.color.setHex(currentAccentHex);
       accentMat.emissive.setHex(currentAccentHex);

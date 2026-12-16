@@ -92,11 +92,12 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
   const lawnMat = new THREE.MeshStandardMaterial({
     map: grassPbr.map,
     normalMap: grassPbr.normalMap,
-    normalScale: new THREE.Vector2(0.5, 0.5),
-    roughness: 0.9,
+    normalScale: new THREE.Vector2(0.12, 0.12),
+    color: 0x7be04c,
+    roughness: 0.88,
   });
   const meadowCenterUniform = { value: new THREE.Vector2(0, 0) };
-  lawnMat.customProgramCacheKey = () => "sculpted_meadow_v2";
+  lawnMat.customProgramCacheKey = () => "sculpted_meadow_toon_v4";
   lawnMat.onBeforeCompile = (shader) => {
     shader.uniforms.uMeadowCenter = meadowCenterUniform;
     shader.vertexShader = shader.vertexShader
@@ -146,13 +147,14 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
         float nLarge = meadowFbm(vMeadowWorldPos.xz * 0.042);
         float nMed = meadowFbm(vMeadowWorldPos.xz * 0.13 + vec2(19.4, -11.2));
         float nEarth = meadowNoise(vMeadowWorldPos.xz * 0.08 + vec2(-14.2, 23.1));
-        vec3 mossyShade = vec3(0.84, 0.92, 0.78);
-        vec3 sunlitOlive = vec3(1.12, 1.16, 0.96);
-        vec3 warmEarth = vec3(0.98, 0.93, 0.80);
-        vec3 meadowTint = mix(mossyShade, sunlitOlive, smoothstep(0.26, 0.76, nLarge * 0.65 + nMed * 0.35));
-        meadowTint = mix(meadowTint, warmEarth, smoothstep(0.62, 0.92, nEarth) * 0.24);
+        vec3 mossyShade = vec3(0.80, 1.02, 0.62);
+        vec3 sunlitOlive = vec3(1.12, 1.24, 0.68);
+        vec3 warmEarth = vec3(1.02, 1.18, 0.64);
+        float grassBand = smoothstep(0.36, 0.50, nLarge * 0.68 + nMed * 0.32);
+        vec3 meadowTint = mix(mossyShade, sunlitOlive, grassBand);
+        meadowTint = mix(meadowTint, warmEarth, smoothstep(0.64, 0.78, nEarth) * 0.24);
         float crestLift = smoothstep(0.15, 2.35, vMeadowWorldPos.y + 0.36) * 0.08;
-        diffuseColor.rgb *= meadowTint + vec3(crestLift, crestLift * 1.05, crestLift * 0.7);`,
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.46, 0.82, 0.28), 0.64) * (meadowTint + vec3(crestLift, crestLift * 1.04, crestLift * 0.62));`,
       )
       .replace(
         "#include <fog_fragment>",
@@ -171,19 +173,19 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
     sidewalkMat: new THREE.MeshStandardMaterial({
       map: stonePbr.map,
       normalMap: stonePbr.normalMap,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      color: 0xd8dce2,
+      normalScale: new THREE.Vector2(0.24, 0.24),
+      color: 0xe9e4db,
       roughness: 0.86,
-      metalness: 0.04,
+      metalness: 0.02,
     }),
     asphaltMat: new THREE.MeshStandardMaterial({
       map: asphaltPbr.map,
       normalMap: asphaltPbr.normalMap,
       roughnessMap: asphaltPbr.roughnessMap,
-      normalScale: new THREE.Vector2(0.5, 0.5),
-      color: 0xc8cdd6,
+      normalScale: new THREE.Vector2(0.18, 0.18),
+      color: 0xe2e8f0,
       roughness: 0.88,
-      metalness: 0.06,
+      metalness: 0.02,
     }),
     stripeMat: new THREE.MeshStandardMaterial({
       color: 0xc2c6ce,
@@ -232,8 +234,9 @@ function getExteriorSharedMaterials(anisotropy: number): ExteriorSharedMaterials
       polygonOffsetUnits: -1,
     }),
     grassTuftMat: new THREE.MeshStandardMaterial({
+      color: 0xbef584,
       vertexColors: true,
-      roughness: 0.88,
+      roughness: 0.9,
       metalness: 0.0,
       side: THREE.DoubleSide,
     }),
