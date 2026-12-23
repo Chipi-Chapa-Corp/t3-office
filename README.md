@@ -61,20 +61,37 @@ The server serves the built frontend, `/ws/room`, `/ws/tunnel`, `/api/hosts/:hos
 
 ### 5. Automatic deploys
 
-Every push to `main` runs CI. When it is green, CI moves the `production` branch to that commit, and a systemd user timer on the server deploys it within about a minute: build, trial start next to the live container, switch, health check, rollback if the check fails.
+CI verifies the exact content that `main` will have and publishes its build as the git ref `refs/builds/<tree hash>`. It does so for every pull request, again for every open pull request after each push to `main`, and for direct pushes. The server watches `main`, downloads builds in advance, and switches as soon as `main` has content with a published build. Content without a build never goes live.
 
-Set it up once, on the server, in the deployed checkout and as the user that owns the `t3-office-app` container:
+Merging a pull request whose checks ran on the current `main` is live in seconds. Everything else is live as soon as its own checks pass.
+
+Set it up once, on the server, in the deployed checkout and as the user that runs the office:
 
 ```bash
 git pull --ff-only && ./scripts/install-auto-deploy.sh
 ```
 
-- Result of the last deploy: `https://<your-server>/deploy.json` (`commit`, and `failedCommit` with `failedStage` if the newest commit was rejected)
+- Result of the last deploy: `https://<your-server>/deploy.json` (`commit`, and `failedCommit` if the newest commit was rejected)
 - Log: `journalctl --user -u t3-office-deploy`
-- Pause: `systemctl --user stop t3-office-deploy.timer`, resume with `start`
+- Pause: `systemctl --user stop t3-office-deploy`, resume with `start`
 - Remove: `./scripts/install-auto-deploy.sh --uninstall`
 
-Commits that only touch the web client are swapped in without a restart. Other commits restart the server, once Vakhter is not listening, thinking or speaking (it waits up to 10 minutes). A rejected commit is not retried: merge a fix or a revert.
+What changed decides how the switch happens:
+
+- Web client: changed files are swapped, the server keeps running.
+- Server: a new process boots next to the old one and takes over the port and the voice channel, once Vakhter is not listening, thinking or speaking (it waits up to 10 minutes).
+- `Containerfile`, `compose.yml` or the supervisor: the container is replaced, which drops the voice call.
+
+If the new version does not start or dies within 5 seconds, the previous one comes back. A rejected commit is not retried: merge a fix or a revert. Reverts reuse the old build and are live in seconds.
+
+## Agent voices (experimental)
+
+Agents can say short phrases in the call with the `office_speak` MCP tool. It is off until a T3 host owner turns it on for their own agents: **Sound mixer → Let my agents speak in the call**. Only agents from unlocked rooms can speak.
+
+- One shared queue: agents speak one at a time, in quiet moments, and stop when a person or Vakhter speaks.
+- **Pause** in the top bar, or asking Vakhter, silences all agents at once. A phrase cut off by the pause continues after it; phrases older than 30 seconds are dropped then.
+- Limits per phrase: 200 characters, one per agent per minute, at most 6 waiting, dropped after 2 minutes.
+- Agent sessions started before the switch was turned on may not see the tool until they restart.
 
 ## Discord Activity Setup
 

@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import {
   ChannelType,
@@ -36,6 +35,7 @@ import {
   generateIntercomChimePcm48kStereo,
   type IntercomChimeKind,
 } from "./audioPcm.ts";
+import { spawnPcm48kStereoDecoder } from "./pcmDecoder.ts";
 import type { VakhterSession } from "./vakhterSession.ts";
 
 const MAX_UTTERANCE_PCM48_BYTES = 48_000 * 4 * 45;
@@ -44,6 +44,7 @@ const SPEAKING_END_FLUSH_MS = 300;
 const SPEAKING_END_FLUSH_BARGE_IN_MS = 180;
 const EARLY_BARGE_IN_PROBE_MS = 650;
 const EARLY_BARGE_IN_MIN_AUDIBLE_FRAMES = 10;
+const PCM48_FRAME_BYTES = 960 * 4;
 const PLAYBACK_TIMEOUT_MS = 90_000;
 const SILENCE_OPUS_FRAME = Buffer.from([0xf8, 0xff, 0xfe]);
 const AUDIBLE_PCM16_PEAK_THRESHOLD = 320;
@@ -119,6 +120,12 @@ function concatUint8Arrays(chunks: readonly Uint8Array[]): Uint8Array {
     offset += c.byteLength;
   }
   return out;
+}
+
+function* splitPcm48kStereoFrames(pcm: Uint8Array): Generator<Uint8Array> {
+  for (let offset = 0; offset < pcm.byteLength; offset += PCM48_FRAME_BYTES) {
+    yield pcm.subarray(offset, offset + PCM48_FRAME_BYTES);
+  }
 }
 
 export interface VoiceStateParticipantLike {
@@ -307,6 +314,14 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
 
   isSpeakerActive(discordUserId: string): boolean {
     return this.#activeSpeakers.has(discordUserId);
+  }
+
+  isAnyoneTalking(): boolean {
+    return [...this.#speakerPipelines.values()].some(
+      (pipeline) =>
+        (pipeline.vakhterBuffering && pipeline.vakhterAudibleFrames >= MIN_AUDIBLE_FRAMES) ||
+        (this.#dictationRouter.has(pipeline.userId) && this.#activeSpeakers.has(pipeline.userId)),
+    );
   }
 
   isConnected(): boolean {
@@ -1174,6 +1189,27 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     });
   }
 
+  async playInterruptiblePcm48kStereo(pcm: Uint8Array, signal: AbortSignal): Promise<number> {
+    let playedMs = 0;
+    await this.#enqueuePlayback(async () => {
+      const player = this.#player;
+      if (!player || !this.#connection || signal.aborted) return;
+      const resource = createAudioResource(
+        Readable.from(splitPcm48kStereoFrames(pcm), { objectMode: false }),
+        { inputType: StreamType.Raw },
+      );
+      const stop = () => player.stop(true);
+      signal.addEventListener("abort", stop);
+      try {
+        await this.#playResource(player, resource);
+      } finally {
+        signal.removeEventListener("abort", stop);
+        playedMs = resource.playbackDuration;
+      }
+    });
+    return playedMs;
+  }
+
   #playPcm48kStereoStream(stream: Readable): Promise<void> {
     return this.#enqueuePlayback(async () => {
       const player = this.#player;
@@ -1201,36 +1237,11 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       const player = this.#player;
       if (!player || !this.#connection || bytes.byteLength === 0) return;
       const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      const ff = spawn(
-        "ffmpeg",
-        [
-          "-hide_banner",
-          "-loglevel",
-          "error",
-          "-probesize",
-          "32768",
-          "-analyzeduration",
-          "0",
-          "-fflags",
-          "nobuffer",
-          "-i",
-          "pipe:0",
-          "-f",
-          "s16le",
-          "-ar",
-          "48000",
-          "-ac",
-          "2",
-          "pipe:1",
-        ],
-        { stdio: ["pipe", "pipe", "ignore"] },
-      );
+      const ff = spawnPcm48kStereoDecoder(buf);
       let spawnFailed = false;
       ff.on("error", () => {
         spawnFailed = true;
       });
-      ff.stdin.on("error", () => undefined);
-      ff.stdin.end(buf);
       try {
         const resource = createAudioResource(ff.stdout, { inputType: StreamType.Raw });
         await this.#playResource(player, resource, () => {

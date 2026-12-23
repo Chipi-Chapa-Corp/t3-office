@@ -17,6 +17,7 @@ import {
 } from "./hotwords.ts";
 import { wrapPcm16MonoAsWav } from "./localTts.ts";
 import { VakhterSession } from "./vakhterSession.ts";
+import { OFFICE_BRIEFING } from "../officeBriefing.ts";
 import { VoiceRouter } from "../voiceRouter.ts";
 import { countHumansInVoiceChannel, PerSpeakerDictationRouter } from "./voiceBot.ts";
 
@@ -621,6 +622,7 @@ describe("VakhterSession end-to-end orchestration", () => {
     const first = await session.sendTextCommand("Artem", "Что делают агенты?");
     expect(first).toEqual({ hostId: "host-1", threadId: "thread-text-1" });
     expect(vi.mocked(adapter.launchThread).mock.calls[0]![0].title).toBe("Вахтёр — Artem");
+    expect(vi.mocked(adapter.launchThread).mock.calls[0]![0].message).not.toContain(OFFICE_BRIEFING);
 
     const second = await session.sendTextCommand("Artem", "А по подробнее?");
     expect(second).toEqual({ hostId: "host-1", threadId: "thread-text-1" });

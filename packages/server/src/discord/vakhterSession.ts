@@ -1,3 +1,4 @@
+import { buffer } from "node:stream/consumers";
 import {
   createDefaultVakhterStatus,
   type T3HostSummary,
@@ -25,6 +26,7 @@ import {
   vakhterThreadTitle,
 } from "./hotwords.ts";
 import { synthesizeSpeechLocally } from "./localTts.ts";
+import { decodeToPcm48kStereo } from "./pcmDecoder.ts";
 import {
   openPollyTtsPcm48kStereoStream,
   warmPollyConnection,
@@ -103,6 +105,7 @@ export interface VakhterSessionOptions {
   ) => Promise<{ mimeType: string; bytes: Uint8Array } | null>;
   readonly pollyTts?: PollyTtsConfig | null;
   readonly azureSpeech?: AzureSpeechConfig | null;
+  readonly isAgentVoice?: (heardAt: number, text: string) => boolean;
   readonly onStatusChange?: (status: VakhterStatus) => void;
 }
 
@@ -212,6 +215,7 @@ export class VakhterSession {
   ) => Promise<{ mimeType: string; bytes: Uint8Array } | null>;
   readonly #pollyTts: PollyTtsConfig | null;
   readonly #azureSpeech: AzureSpeechConfig | null;
+  readonly #isAgentVoice: (heardAt: number, text: string) => boolean;
   readonly #onStatusChange?: (status: VakhterStatus) => void;
   readonly #speakerLanes = new Map<string, SpeakerLane>();
   readonly #hostLanes = new Map<string, HostLane>();
@@ -248,6 +252,7 @@ export class VakhterSession {
       options.fallbackSynthesizeSpeech ?? synthesizeSpeechLocally;
     this.#pollyTts = options.pollyTts ?? null;
     this.#azureSpeech = options.azureSpeech ?? null;
+    this.#isAgentVoice = options.isAgentVoice ?? (() => false);
     this.#onStatusChange = options.onStatusChange;
     this.#status = createDefaultVakhterStatus(options.enabled);
   }
@@ -991,6 +996,7 @@ export class VakhterSession {
     const trimmed = await this.#transcribeUtterance(utterance);
     if (trimmed === null || trimmed.length === 0) return;
     if (this.#disposed || !this.#status.connected) return;
+    if (this.#isAgentVoice(utterance.startedAt, trimmed)) return;
 
     if (!lane.hotwords.isListening && isBargeInCancel(trimmed)) {
       if (this.#tryBargeInInterrupt(utterance.speakerId, utterance.speakerName)) {
@@ -1556,6 +1562,26 @@ export class VakhterSession {
       }
     }
     return false;
+  }
+
+  async synthesizeAgentSpeech(hostId: string, text: string): Promise<Uint8Array> {
+    const polly = this.#pollyTts;
+    const azure = this.#azureSpeech;
+    const cloudVoices = [
+      ...(polly ? [() => openPollyTtsPcm48kStereoStream(text, polly)] : []),
+      ...(azure ? [() => openAzureNeuralTtsPcm48kStereoStream(text, azure)] : []),
+    ];
+    for (const openVoice of cloudVoices) {
+      try {
+        const { stream } = await openVoice();
+        return await buffer(stream);
+      } catch (cloudErr) {
+        const msg = cloudErr instanceof Error ? cloudErr.message : String(cloudErr);
+        process.stderr.write(`[t3-office:vakhter] Cloud TTS failed for an agent (${msg})\n`);
+      }
+    }
+    const { bytes } = await this.#synthesizeSpeechWithFallback(this.#hosts.getAdapter(hostId), text);
+    return decodeToPcm48kStereo(bytes);
   }
 
   async #synthesizeSpeechWithFallback(

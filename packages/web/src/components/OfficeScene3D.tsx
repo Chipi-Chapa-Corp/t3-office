@@ -4168,7 +4168,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         }
       }
-      zoomRef.current = Math.max(0.55, Math.min(2.4, zoomRef.current + e.deltaY * 0.001));
+      zoomRef.current = Math.max(0.55, Math.min(3.3, zoomRef.current + e.deltaY * 0.001));
     };
 
     renderer.domElement.addEventListener("pointerdown", onPointerDown);

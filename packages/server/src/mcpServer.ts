@@ -19,8 +19,16 @@ import {
   type VinylTrackId,
 } from "@t3-office/protocol";
 import type { T3HostAdapter } from "@t3-office/t3-bridge";
+import {
+  MAX_PHRASE_LENGTH,
+  MAX_WAITING_PHRASES,
+  MIN_PHRASE_INTERVAL_MS,
+  type AgentSpeechQueue,
+  type SayResult,
+} from "./discord/agentSpeechQueue.ts";
 import { timingSafeEqualString } from "./discord/auth.ts";
 import { findZoneAtPoint, isPointInOffice, isPointInWalkableMap } from "./layout.ts";
+import type { OfficeBriefings } from "./officeBriefing.ts";
 import {
   formatChessBoardAscii,
   GAME_FURNITURE_KINDS,
@@ -48,6 +56,7 @@ export interface OfficeMcpContext {
   readonly getAllThreads: () => readonly T3ThreadSummary[];
   readonly getAdapter: (hostId: string) => T3HostAdapter | null;
   readonly refreshHost: (hostId: string) => Promise<void>;
+  readonly briefings: OfficeBriefings;
   readonly getVakhterStatus: () => VakhterStatus;
   readonly getHighScores: () => ReadonlyMap<string, { readonly score: number; readonly holder: string }>;
   readonly placeFurniture: (params: {
@@ -76,6 +85,7 @@ export interface OfficeMcpContext {
     readonly actorName: string;
   }) => McpFurnitureInteractionResult | null;
   readonly tracker: OfficeActivityTracker;
+  readonly agentSpeech: AgentSpeechQueue;
   readonly bearerToken?: string;
   readonly requireAuth?: boolean;
   readonly isHostOwner?: (hostId: string, userId: string, name: string) => boolean;
@@ -101,6 +111,7 @@ export interface McpRequester {
   readonly userId: string | null;
   readonly displayName: string | null;
   readonly source: "owner_token" | "vakhter_speaker" | "anonymous";
+  readonly hostId: string | null;
 }
 
 const OWNER_ONLY_T3_TOOL_PREFIXES = [
@@ -157,6 +168,7 @@ function resolveRequester(req: http.IncomingMessage, ctx: OfficeMcpContext): Mcp
           userId: hostActiveSpeaker.userId,
           displayName: hostActiveSpeaker.displayName,
           source: "vakhter_speaker",
+          hostId: owner.hostId ?? null,
         };
       }
       const activeSpeaker = ctx.getActiveVakhterSpeaker?.() ?? null;
@@ -170,12 +182,18 @@ function resolveRequester(req: http.IncomingMessage, ctx: OfficeMcpContext): Mcp
           userId: activeSpeaker.userId,
           displayName: activeSpeaker.displayName,
           source: "vakhter_speaker",
+          hostId: owner.hostId ?? null,
         };
       }
-      return { userId: owner.userId, displayName: owner.displayName, source: "owner_token" };
+      return {
+        userId: owner.userId,
+        displayName: owner.displayName,
+        source: "owner_token",
+        hostId: owner.hostId ?? null,
+      };
     }
   }
-  return { userId: null, displayName: null, source: "anonymous" };
+  return { userId: null, displayName: null, source: "anonymous", hostId: null };
 }
 
 function getVisibleHosts(ctx: OfficeMcpContext): readonly T3HostSummary[] {
@@ -197,7 +215,7 @@ function isRequesterHostOwner(
   return host.ownerName.trim().toLowerCase() === requester.displayName.trim().toLowerCase();
 }
 
-function findSharedOfficeRoom(
+export function findSharedOfficeRoom(
   layout: OfficeLayout,
   hostId: string,
   threadId: string,
@@ -669,7 +687,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: "office_t3_thread_send",
     description:
-      "Federated replacement for t3_thread_send across ALL participants' T3 Code hosts. Sends a message/instruction to any participant's thread. Auto-resolves hostId from threadId when omitted.",
+      "Federated replacement for t3_thread_send across ALL participants' T3 Code hosts. Sends a message/instruction to any participant's thread: a working agent sees it inside its current turn, an idle one starts a turn, and nothing waits in a queue. Auto-resolves hostId from threadId when omitted.",
     inputSchema: {
       type: "object",
       properties: {
@@ -679,7 +697,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
         },
         threadId: { type: "string" },
         message: { type: "string" },
-        mode: { type: "string", enum: ["auto", "queue", "steer", "restart"] },
+        mode: { type: "string", enum: ["steer", "restart"], default: "steer" },
         freshContext: { type: "boolean" },
         clientRequestId: { type: "string" },
       },
@@ -850,6 +868,72 @@ const MCP_TOOLS: readonly McpToolDef[] = [
     },
   },
 ];
+
+const SPEECH_QUEUE_TOOL: McpToolDef = {
+  name: "office_speech_queue",
+  description:
+    "See how busy the voice call is before you use office_speak: how many agent phrases are waiting, about how many seconds of speech that is, which agent is speaking now, and whether people paused agent speech. Read-only: it never adds anything to the queue.",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+};
+
+const SPEECH_PAUSE_TOOL: McpToolDef = {
+  name: "office_speech_pause",
+  description:
+    "Pause or resume the voices of ALL agents in the call (not Вахтёр's own replies). Call it with paused=true when a person asks agents to be quiet, stop talking or pause («пусть агенты помолчат», «поставь очередь на паузу»): speech stops at once, even mid-phrase. Call it with paused=false only when a person asks to let agents talk again; that works only for Вахтёр acting on a spoken request.",
+  inputSchema: {
+    type: "object",
+    properties: { paused: { type: "boolean" } },
+    required: ["paused"],
+    additionalProperties: false,
+  },
+};
+
+const SPEAK_TOOL: McpToolDef = {
+  name: "office_speak",
+  description: [
+    "Experimental. Say one short phrase out loud to the people in the office voice call. It interrupts people who are busy, so speak only when they would want to hear it right now: you need a person's decision, something is broken, or a large task is finished. Progress updates, small fixes and greetings belong in your chat, not in the call.",
+    "Call office_speech_queue first. The longer the queue, the more important your reason must be: with an empty queue any useful result is fine; when several phrases are already waiting, stay silent unless a person must act or something is broken.",
+    `The phrase joins a shared queue and is spoken in a quiet moment, after your room's name, so do not introduce yourself. Use the language of the people in the call, plain words, no links, paths or code, at most ${MAX_PHRASE_LENGTH} characters, at most one phrase per ${MIN_PHRASE_INTERVAL_MS / 1_000} seconds. A newer phrase replaces your older one that is still waiting.`,
+    "Returns at once with a status; do not wait for the speech. Nobody is guaranteed to hear it: phrases that could not be spoken within two minutes are dropped, so always write the same information in your chat too.",
+  ].join("\n"),
+  inputSchema: {
+    type: "object",
+    properties: {
+      threadId: {
+        type: "string",
+        description: "Your own T3 thread id: the value of the T3CODE_THREAD_ID environment variable.",
+      },
+      text: { type: "string", description: `What to say, up to ${MAX_PHRASE_LENGTH} characters.` },
+    },
+    required: ["threadId", "text"],
+    additionalProperties: false,
+  },
+};
+
+const SPEECH_STATUS_NOTES: Record<SayResult["status"], string> = {
+  queued: "The phrase is in the queue and will be spoken in a quiet moment.",
+  paused:
+    "People paused agent speech. The phrase waits, and is dropped if they do not resume soon. Do not retry.",
+  disabled: "The owner of this T3 has not let their agents speak. Nothing was queued.",
+  private_room:
+    "Only agents from unlocked rooms may speak, and this thread has no unlocked room in the office. Only its owner can unlock it. Nothing was queued.",
+  no_call: "There is no voice call right now. Nothing was queued.",
+  empty: "Nothing is left to say after removing links, paths and code. Nothing was queued.",
+  too_long: `The phrase is longer than ${MAX_PHRASE_LENGTH} characters. Nothing was queued.`,
+  too_often: "You spoke very recently. Nothing was queued.",
+  queue_full: `Already ${MAX_WAITING_PHRASES} phrases are waiting. Nothing was queued; write it in your chat instead.`,
+};
+
+function listTools(ctx: OfficeMcpContext, requester: McpRequester): readonly McpToolDef[] {
+  if (!ctx.agentSpeech.isEnabled) return MCP_TOOLS;
+  const canSpeak = requester.hostId !== null && ctx.agentSpeech.isAllowed(requester.hostId);
+  return [...MCP_TOOLS, SPEECH_QUEUE_TOOL, SPEECH_PAUSE_TOOL, ...(canSpeak ? [SPEAK_TOOL] : [])];
+}
+
+function describeSpeechQueue({ agentSpeech }: OfficeMcpContext) {
+  const { paused, speaker, waiting, waitingSeconds } = agentSpeech.getState();
+  return { paused, speakingNow: speaker?.name ?? null, waitingPhrases: waiting, waitingSeconds };
+}
 
 function normalizeDeg(rad: number): number {
   const deg = Math.round(((rad * 180) / Math.PI) % 360);
@@ -1461,6 +1545,10 @@ function buildAreaFurnitureSnapshot(
   };
 }
 
+function toT3SendMode(mode: unknown): "auto" | "restart" {
+  return mode === "restart" ? "restart" : "auto";
+}
+
 function resolveTargetHost(
   ctx: OfficeMcpContext,
   hostQuery: string | undefined,
@@ -1595,6 +1683,42 @@ async function executeTool(
     const limit = typeof args.limit === "number" && Number.isFinite(args.limit) ? args.limit : 25;
     const events = ctx.tracker.getRecentActivity(limit);
     return { ok: true, data: { count: events.length, events } };
+  }
+
+  if (name === SPEECH_QUEUE_TOOL.name) {
+    return { ok: true, data: describeSpeechQueue(ctx) };
+  }
+
+  if (name === SPEECH_PAUSE_TOOL.name) {
+    if (typeof args.paused !== "boolean") {
+      return { ok: false, errorMessage: "paused must be true or false." };
+    }
+    if (!args.paused && requester.source !== "vakhter_speaker") {
+      return {
+        ok: false,
+        errorMessage: "Access denied: only a person can resume agent speech, by asking Вахтёр or with the button in T3 Office.",
+      };
+    }
+    const { droppedAsStale } = ctx.agentSpeech.setPaused(args.paused);
+    return { ok: true, data: { ...describeSpeechQueue(ctx), droppedAsStale } };
+  }
+
+  if (name === SPEAK_TOOL.name) {
+    const threadId = typeof args.threadId === "string" ? args.threadId.trim() : "";
+    if (!threadId || typeof args.text !== "string") {
+      return { ok: false, errorMessage: "threadId and text are required." };
+    }
+    if (requester.hostId === null) {
+      return { ok: false, errorMessage: "Access denied: only agents of a connected T3 host can speak." };
+    }
+    if (isVakhterThread(ctx, requester.hostId, threadId)) {
+      return { ok: false, errorMessage: "Вахтёр's replies are already spoken in the call." };
+    }
+    const result = ctx.agentSpeech.say(requester.hostId, threadId, args.text);
+    return {
+      ok: true,
+      data: { ...result, note: SPEECH_STATUS_NOTES[result.status], queue: describeSpeechQueue(ctx) },
+    };
   }
 
   if (name === "office_read_furniture") {
@@ -2335,11 +2459,14 @@ async function executeTool(
     const access = checkThreadWriteAccess(ctx, requester, host, threadId);
     if (!access.allowed) return { ok: false, errorMessage: access.error };
     const { hostId: _ignored, ...rest } = args;
+    const mode = toT3SendMode(args.mode);
     try {
-      const result = adapter.callMcpTool
-        ? await adapter.callMcpTool("t3_thread_send", rest)
-        : (await adapter.sendMessage(threadId, message, (args.mode as "auto" | "queue" | "steer" | "restart") ?? "auto"),
-          { ok: true, threadId });
+      const result = await ctx.briefings.deliver(host.id, threadId, message, async (text) =>
+        adapter.callMcpTool
+          ? adapter.callMcpTool("t3_thread_send", { ...rest, message: text, mode })
+          : (await adapter.sendMessage(threadId, text, mode),
+            { ok: true, threadId }),
+      );
       void ctx.refreshHost(host.id).catch(() => undefined);
       return {
         ok: true,
@@ -2375,16 +2502,18 @@ async function executeTool(
     }
     const { hostId: _ignored, ...rest } = args;
     try {
-      const result = adapter.callMcpTool
-        ? await adapter.callMcpTool("t3_thread_launch", rest)
-        : {
-            threadId: await adapter.launchThread({
-              title,
-              projectId: typeof args.projectId === "string" ? args.projectId : null,
-              scratch: args.scratch === true,
-              message: typeof args.message === "string" ? args.message : undefined,
-            }),
-          };
+      const result = await ctx.briefings.callT3Tool(host.id, "t3_thread_launch", rest, async (launchArgs) =>
+        adapter.callMcpTool
+          ? adapter.callMcpTool("t3_thread_launch", launchArgs)
+          : {
+              threadId: await adapter.launchThread({
+                title,
+                projectId: typeof args.projectId === "string" ? args.projectId : null,
+                scratch: args.scratch === true,
+                message: typeof launchArgs.message === "string" ? launchArgs.message : undefined,
+              }),
+            },
+      );
       void ctx.refreshHost(host.id).catch(() => undefined);
       return {
         ok: true,
@@ -2595,7 +2724,9 @@ async function executeTool(
   if (name === "office_t3_tool_call") {
     const toolName = typeof args.name === "string" ? args.name.trim() : "";
     if (!toolName) return { ok: false, errorMessage: "name is required." };
-    const toolArgs = asObj(args.arguments) ?? {};
+    const givenArgs = asObj(args.arguments) ?? {};
+    const toolArgs =
+      toolName === "t3_thread_send" ? { ...givenArgs, mode: toT3SendMode(givenArgs.mode) } : givenArgs;
     const threadHint = typeof toolArgs.threadId === "string" ? toolArgs.threadId : undefined;
     const resolved = resolveTargetHost(
       ctx,
@@ -2659,14 +2790,17 @@ async function executeTool(
       }
     }
 
-    if (!adapter.callMcpTool) {
+    const callMcpTool = adapter.callMcpTool?.bind(adapter);
+    if (!callMcpTool) {
       return {
         ok: false,
         errorMessage: `Host "${host.name}" does not support proxying raw T3 MCP tools.`,
       };
     }
     try {
-      const result = await adapter.callMcpTool(toolName, toolArgs);
+      const result = await ctx.briefings.callT3Tool(host.id, toolName, toolArgs, (briefedArgs) =>
+        callMcpTool(toolName, briefedArgs),
+      );
       if (
         toolName.startsWith("t3_thread_") ||
         toolName.startsWith("t3_project_") ||
@@ -2754,7 +2888,7 @@ async function handleSingleJsonRpc(
       jsonrpc: "2.0",
       id,
       result: {
-        tools: MCP_TOOLS,
+        tools: listTools(ctx, requester),
       },
     };
   }

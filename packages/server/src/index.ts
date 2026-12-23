@@ -61,7 +61,12 @@ import { MediaHistory } from "./mediaHistory.ts";
 import { JanitorController } from "./janitorController.ts";
 import { HostStore } from "./hostStore.ts";
 import { isPointInOffice, isPointInWalkableMap } from "./layout.ts";
-import { handleOfficeMcpHttp, type McpFurnitureInteractionResult } from "./mcpServer.ts";
+import {
+  findSharedOfficeRoom,
+  handleOfficeMcpHttp,
+  type McpFurnitureInteractionResult,
+} from "./mcpServer.ts";
+import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { TunnelHub } from "./tunnelHub.ts";
@@ -81,8 +86,10 @@ import {
   type VerifiedDiscordSession,
 } from "./discord/auth.ts";
 import { type AzureSpeechConfig } from "./discord/azureSpeech.ts";
+import { AgentSpeechQueue } from "./discord/agentSpeechQueue.ts";
 import { type PollyTtsConfig } from "./discord/pollyTts.ts";
 import { VakhterSession } from "./discord/vakhterSession.ts";
+import { announceStarted, isStandby, waitForPreviousVersion } from "./handover.ts";
 import { DiscordVakhterBot } from "./discord/voiceBot.ts";
 import {
   DEFAULT_ALLOWED_CHAT_IDS,
@@ -294,7 +301,7 @@ export interface RunningOfficeServer {
   readonly port: number;
   readonly hosts: HostRegistry;
   readonly office: OfficeState;
-  close(): Promise<void>;
+  close(options?: { readonly stayInVoiceChannel: boolean }): Promise<void>;
 }
 
 export async function startOfficeServer(
@@ -455,18 +462,19 @@ export async function startOfficeServer(
     }
   }
   let graffitiSaveTimer: ReturnType<typeof setTimeout> | null = null;
-  const scheduleSaveGraffiti = (): void => {
+  const saveGraffiti = (): void => {
+    graffitiSaveTimer = null;
     if (!graffitiFilePath) return;
+    try {
+      fs.mkdirSync(path.dirname(graffitiFilePath), { recursive: true });
+      fs.writeFileSync(graffitiFilePath, JSON.stringify(graffitiStrokes));
+    } catch {
+      void 0;
+    }
+  };
+  const scheduleSaveGraffiti = (): void => {
     if (graffitiSaveTimer) clearTimeout(graffitiSaveTimer);
-    graffitiSaveTimer = setTimeout(() => {
-      graffitiSaveTimer = null;
-      try {
-        fs.mkdirSync(path.dirname(graffitiFilePath), { recursive: true });
-        fs.writeFileSync(graffitiFilePath, JSON.stringify(graffitiStrokes));
-      } catch {
-        void 0;
-      }
-    }, 800);
+    graffitiSaveTimer = setTimeout(saveGraffiti, 800);
     graffitiSaveTimer.unref?.();
   };
 
@@ -599,6 +607,7 @@ export async function startOfficeServer(
     allowCloudStt: options.vakhterAllowCloudStt ?? false,
     pollyTts: options.pollyTts ?? null,
     azureSpeech: options.azureSpeech ?? null,
+    isAgentVoice: (heardAt, text) => agentSpeech.isOwnVoice(heardAt, text),
     onStatusChange: (state) => {
       broadcast({ type: "vakhter_state", state });
       options.onVakhterPhase?.(state.phase);
@@ -637,6 +646,37 @@ export async function startOfficeServer(
           vakhterSession,
         )
       : null;
+
+  const agentSpeech: AgentSpeechQueue = new AgentSpeechQueue({
+    settingsFile: options.stateFile
+      ? path.join(path.dirname(options.stateFile), "agent-speech.json")
+      : null,
+    call: {
+      isConnected: () => vakhterBot?.isConnected() ?? false,
+      isFloorFree: () =>
+        !vakhterBot?.isAnyoneTalking() &&
+        ["idle", "error"].includes(vakhterSession.getStatus().phase),
+      play: async (pcm, signal) => vakhterBot?.playInterruptiblePcm48kStereo(pcm, signal) ?? 0,
+    },
+    findSpeakingAgent: (hostId, threadId) => {
+      const layout = office.getLayout();
+      const room = isHostOwnerPresent(hostId)
+        ? findSharedOfficeRoom(layout, hostId, threadId)
+        : null;
+      if (!room?.unlocked) return null;
+      const subagentDesk = layout.zones.find(
+        (zone) =>
+          zone.hostId === hostId &&
+          zone.targetThreadId === threadId &&
+          zone.threadId !== threadId,
+      );
+      return subagentDesk
+        ? { name: subagentDesk.label, zoneId: subagentDesk.id }
+        : { name: room.title, zoneId: room.mainDeskZoneId };
+    },
+    synthesize: (hostId, text) => vakhterSession.synthesizeAgentSpeech(hostId, text),
+    onChange: (state) => broadcast({ type: "agent_speech_state", state }),
+  });
 
   const guildAccessGuard = discordAuthRequired
     ? new DiscordGuildAccessGuard({
@@ -1129,10 +1169,11 @@ export async function startOfficeServer(
   }
 
   const mediaHistory = new MediaHistory(options.stateFile);
+  const briefings = new OfficeBriefings((hostId) => agentSpeech.isAllowed(hostId));
 
   function collectThreadMedia(hostId: string, threadId: string, result: T3ReadThreadResult) {
     const chat = vakhterSession.chatMessages(hostId, threadId, result.messages);
-    const messages = proxyThreadMessages(hostId, threadId, chat);
+    const messages = proxyThreadMessages(hostId, threadId, hideOfficeBriefing(chat));
     const history = mediaHistory.collect(
       hostId, threadId, messages, result.activity,
       (src) => proxyAssetUrl(hostId, threadId, src),
@@ -2055,6 +2096,7 @@ export async function startOfficeServer(
         getAllThreads: () => enrichThreadSummaries(hosts.getAllThreads()),
         getAdapter: (hostId) => hosts.getAdapter(hostId),
         refreshHost: (hostId) => hosts.refreshHost(hostId),
+        briefings,
         getVakhterStatus: () => vakhterSession.getStatus(),
         getVakhterHostId: () => vakhterSession.getStatus().hostId,
         getVakhterThreads: () => vakhterSession.getVakhterThreads(),
@@ -2133,6 +2175,7 @@ export async function startOfficeServer(
             targetAvatarId,
           }),
         tracker: activityTracker,
+        agentSpeech,
         bearerToken: effectiveMcpToken,
         requireAuth: discordAuthRequired,
       });
@@ -2927,6 +2970,7 @@ export async function startOfficeServer(
         availableThreads: getAvailableThreadsForSocket(socketId),
         furniture: hosts.getFurniture(),
         vakhter: vakhterSession.getStatus(),
+        agentSpeech: agentSpeech.getState(),
         janitor: janitor.getState(),
         composerDrafts: [],
         graffiti: graffitiStrokes,
@@ -3338,6 +3382,20 @@ export async function startOfficeServer(
           message: "Вахтёр сейчас не подключён к голосовому каналу Discord.",
         });
       }
+      return;
+    }
+
+    if (msg.type === "set_agent_speech_allowed") {
+      if (!isHostOwner(msg.hostId)) {
+        sendTo(ws, { type: "error", message: "Only the host owner can let their agents speak." });
+        return;
+      }
+      agentSpeech.setAllowed(msg.hostId, msg.allowed);
+      return;
+    }
+
+    if (msg.type === "set_agent_speech_paused") {
+      agentSpeech.setPaused(msg.paused);
       return;
     }
 
@@ -3769,7 +3827,9 @@ export async function startOfficeServer(
         if (clearedPtt) {
           broadcast({ type: "avatar_updated", avatar: clearedPtt });
         }
-        await adapter.sendMessage(deliverThreadId, attributed, msg.mode, msg.attachments);
+        await briefings.deliver(msg.hostId, deliverThreadId, attributed, (text) =>
+          adapter.sendMessage(deliverThreadId, text, msg.mode, msg.attachments),
+        );
         if (msg.attachments && msg.attachments.length > 0) {
           const savedAttachments: T3Attachment[] = msg.attachments.map((att) => {
             const bytes = new Uint8Array(Buffer.from(att.base64, "base64"));
@@ -3856,16 +3916,18 @@ export async function startOfficeServer(
         if (clearedPtt) {
           broadcast({ type: "avatar_updated", avatar: clearedPtt });
         }
+        const message = msg.message?.trim() ? briefings.brief(msg.hostId, msg.message) : undefined;
         const threadId = await adapter.launchThread({
           projectId: msg.projectId,
           title: msg.title,
-          message: msg.message,
+          message,
           scratch: msg.scratch,
           worktree: msg.worktree,
           modelSelection: msg.modelSelection,
           runtimeMode: msg.runtimeMode,
           interactionMode: msg.interactionMode,
         });
+        if (message === undefined) briefings.expectFirstMessage(msg.hostId, threadId);
         hosts.pinThread(msg.hostId, threadId);
         await hosts.refreshHost(msg.hostId);
         const currentLayout = office.getLayout();
@@ -4410,18 +4472,22 @@ export async function startOfficeServer(
     port: boundPort,
     hosts,
     office,
-    close: () =>
+    close: (closeOptions) =>
       new Promise<void>((resolve) => {
         closed = true;
         janitor.stop();
         clearInterval(standProbeTimer);
         clearInterval(heartbeatTimer);
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
-        if (graffitiSaveTimer) clearTimeout(graffitiSaveTimer);
+        if (graffitiSaveTimer) {
+          clearTimeout(graffitiSaveTimer);
+          saveGraffiti();
+        }
         frontendWatcher?.close();
         hosts.stopPolling();
+        agentSpeech.dispose();
         vakhterSession.dispose();
-        if (vakhterBot) {
+        if (vakhterBot && !closeOptions?.stayInVoiceChannel) {
           void vakhterBot.stop().catch(() => undefined);
         }
         if (telegramBot) {
@@ -4493,6 +4559,8 @@ if (isEntrypoint) {
   const vakhterPhaseFile = path.join(os.tmpdir(), "vakhter-phase");
   let writtenVakhterPhase: VakhterPhase | null = null;
 
+  if (isStandby) await waitForPreviousVersion();
+
   void startOfficeServer({
     port,
     demoMode,
@@ -4522,14 +4590,17 @@ if (isEntrypoint) {
       `[t3-office] server listening on http://0.0.0.0:${running.port}${demoMode ? " (demo host enabled)" : ""}${pollyTts ? ` (polly tts: ${pollyTts.region}, voice=${pollyTts.voice}, engine=${pollyTts.engine})` : ""}${azureSpeech ? ` (azure speech: ${azureSpeech.region}, voice=${azureSpeech.voice}, stt=${azureSpeech.enableStt ? "on" : "off"})` : ""}\n`,
     );
     let shuttingDown = false;
-    const shutdown = () => {
+    const shutdown = (stayInVoiceChannel: boolean) => {
       if (shuttingDown) return;
       shuttingDown = true;
       const force = setTimeout(() => process.exit(0), 250);
       force.unref();
-      void running.close().finally(() => process.exit(0));
+      void running.close({ stayInVoiceChannel }).finally(() => process.exit(0));
     };
-    process.once("SIGTERM", shutdown);
-    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", () => shutdown(false));
+    process.once("SIGINT", () => shutdown(false));
+    if (isStandby) {
+      announceStarted(() => shutdown(true));
+    }
   });
 }

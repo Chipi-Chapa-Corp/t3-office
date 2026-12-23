@@ -10,12 +10,14 @@ import {
   Sparkles,
 } from "lucide-react";
 import type {
+  AgentSpeaker,
   OfficeRoom,
   OfficeZone,
   T3ActivityItem,
   T3Message,
   T3ThreadStatus,
 } from "@t3-office/protocol";
+import { VoiceWave } from "./AgentSpeechControl.tsx";
 import { ProviderLogo } from "./ProviderLogos.tsx";
 import { ChatMarkdown } from "./ChatMarkdown.tsx";
 
@@ -34,6 +36,8 @@ export interface WorldBubblesOverlayProps {
   readonly onToggleRoomLock?: () => void;
   readonly onSettleRoom?: () => void;
   readonly expandedChatOpen: boolean;
+  readonly speaker: AgentSpeaker | null;
+  readonly onVisitSpeaker: (speaker: AgentSpeaker) => void;
 }
 
 export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
@@ -54,6 +58,8 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
     onToggleRoomLock,
     onSettleRoom,
     expandedChatOpen,
+    speaker,
+    onVisitSpeaker,
   } = props;
 
   const [agentBubbleExpanded, setAgentBubbleExpanded] = useState(false);
@@ -62,7 +68,7 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
     setAgentBubbleExpanded(false);
   }, [activeZone?.id]);
 
-  const registerAnchor = (key: string) => (el: HTMLDivElement | null) => {
+  const registerAnchor = (key: string) => (el: HTMLElement | null) => {
     if (el) {
       bubbleAnchorElsRef.current.set(key, el);
     } else {
@@ -107,6 +113,23 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
 
   return (
     <div className="world-bubbles-layer" aria-live="polite">
+      {speaker && speaker.zoneId !== activeZone?.id && (
+        <button
+          key={`speaker-${speaker.zoneId}`}
+          ref={registerAnchor(`agent:${speaker.zoneId}`)}
+          type="button"
+          className="comic-speech-bubble"
+          style={{ border: "none", cursor: "pointer" }}
+          onClick={() => onVisitSpeaker(speaker)}
+          onPointerDown={(e) => e.stopPropagation()}
+          title={`Teleport to ${speaker.name}`}
+        >
+          <span className="comic-speech-body">
+            <VoiceWave />
+            <span className="comic-speech-text">{speaker.name}</span>
+          </span>
+        </button>
+      )}
       {showAgentBubble && activeZone && (
         <div
           key={`agent-${activeZone.id}`}
@@ -124,6 +147,7 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
             <div className="agent-world-bubble-id">
               <ProviderLogo provider={activeZone.provider ?? activeZone.subtitle} size={18} />
               <span className="agent-world-bubble-title">{activeZone.label}</span>
+              {speaker?.zoneId === activeZone.id && <VoiceWave />}
               {isWorking && <span className="agent-world-pulse" />}
               {!agentBubbleExpanded && latestSnippet && (
                 <span className="agent-world-snippet">{latestSnippet}</span>

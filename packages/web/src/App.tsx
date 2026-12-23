@@ -37,6 +37,8 @@ import {
   computeStandKinds,
   createDefaultVakhterStatus,
   DEFAULT_VINYL_TRACK_ID,
+  type AgentSpeaker,
+  type AgentSpeechState,
   type AgentStandKind,
   type Facing,
   type FrontendBuildInfo,
@@ -70,6 +72,7 @@ import {
   type UploadAttachmentInput,
   type VakhterStatus,
 } from "@t3-office/protocol";
+import { AgentSpeechConsent, AgentSpeechControl } from "./components/AgentSpeechControl.tsx";
 import { BuildDock } from "./components/BuildDock.tsx";
 import { ProjectPicker } from "./components/ChoiceDialog.tsx";
 import { ProviderLogo } from "./components/ProviderLogos.tsx";
@@ -327,6 +330,7 @@ export function App() {
   const [availableThreads, setAvailableThreads] = useState<T3ThreadSummary[]>([]);
   const [furniture, setFurniture] = useState<PlacedFurniture[]>([]);
   const [vakhter, setVakhter] = useState<VakhterStatus>(() => createDefaultVakhterStatus(false));
+  const [agentSpeech, setAgentSpeech] = useState<AgentSpeechState | null>(null);
   const janitorStateRef = useRef<JanitorState | null>(null);
   const [messagesByKey, setMessagesByKey] = useState<Record<string, T3Message[]>>({});
   const [activityByKey, setActivityByKey] = useState<Record<string, T3ActivityItem[]>>({});
@@ -371,7 +375,7 @@ export function App() {
   const [recording, setRecording] = useState(false);
   const [isSelfTyping, setIsSelfTyping] = useState(false);
   const [isSelfSpeaking, setIsSelfSpeaking] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(() => soundEngine.isMuted());
   const [showAudioMixer, setShowAudioMixer] = useState(false);
   const [mixerVolumes, setMixerVolumes] = useState<AudioMixerVolumes>(() =>
     soundEngine.getMixerVolumes(),
@@ -749,6 +753,7 @@ export function App() {
           if (msg.janitor) {
             janitorStateRef.current = msg.janitor;
           }
+          setAgentSpeech(msg.agentSpeech);
           if (msg.graffiti) {
             setGraffitiStrokes(msg.graffiti);
           }
@@ -892,6 +897,10 @@ export function App() {
         }
         if (msg.type === "vakhter_state") {
           setVakhter(msg.state);
+          return;
+        }
+        if (msg.type === "agent_speech_state") {
+          setAgentSpeech(msg.state);
           return;
         }
         if (msg.type === "furniture_sync") {
@@ -1092,6 +1101,11 @@ export function App() {
         }
         if (msg.type === "tts_ready") {
           const audio = new Audio(withBasePath(msg.audioUrl));
+          const stopFollowing = soundEngine.followMasterVolume((volume) => {
+            audio.volume = volume;
+          });
+          audio.addEventListener("ended", stopFollowing);
+          audio.addEventListener("error", stopFollowing);
           void audio.play();
           return;
         }
@@ -1512,6 +1526,16 @@ export function App() {
     });
   }, []);
 
+  const handleVisitSpeaker = useCallback(({ zoneId }: AgentSpeaker) => {
+    const desk = layoutRef.current.zones.find((zone) => zone.id === zoneId);
+    if (!desk?.agentSeat) return;
+    const { rect, agentSeat } = desk;
+    setWalkTarget({
+      x: Math.round(agentSeat.x),
+      y: Math.round(2 * rect.y + rect.h - agentSeat.y),
+    });
+  }, []);
+
   const handleSmokeState = useCallback((inhaling: boolean, intensity?: number) => {
     clientRef.current?.send({ type: "smoke_state", inhaling, intensity });
   }, []);
@@ -1646,9 +1670,15 @@ export function App() {
       utter.lang = /[а-яёА-ЯЁ]/.test(cleaned) ? "ru-RU" : "en-US";
       utter.rate = 1.04;
       synth.cancel();
+      const stopFollowing = soundEngine.followMasterVolume((volume) => {
+        utter.volume = volume;
+        if (volume === 0) synth.cancel();
+      });
+      utter.addEventListener("end", stopFollowing);
+      utter.addEventListener("error", stopFollowing);
       synth.speak(utter);
     },
-    [hosts, showError],
+    [hosts, showError, soundEngine],
   );
 
   const handleSettleRoom = useCallback((hostId: string, threadId: string) => {
@@ -2489,6 +2519,8 @@ export function App() {
                 : undefined
             }
             expandedChatOpen={expandedChatOpen}
+            speaker={agentSpeech?.speaker ?? null}
+            onVisitSpeaker={handleVisitSpeaker}
           />
 
           <div className="floating-hud">
@@ -2611,6 +2643,16 @@ export function App() {
               <span>T3</span>
             </button>
 
+            {agentSpeech && agentSpeech.allowedHostIds.length > 0 && vakhter.connected && (
+              <AgentSpeechControl
+                state={agentSpeech}
+                onSetPaused={(paused) =>
+                  clientRef.current?.send({ type: "set_agent_speech_paused", paused })
+                }
+                onVisitSpeaker={handleVisitSpeaker}
+              />
+            )}
+
             <div className="hud-dropdown-wrap" ref={audioMixerRef}>
               <button
                 type="button"
@@ -2666,6 +2708,18 @@ export function App() {
                       </label>
                     ))}
                   </div>
+                  {agentSpeech && ownHost && vakhter.enabled && (
+                    <AgentSpeechConsent
+                      allowed={agentSpeech.allowedHostIds.includes(ownHost.id)}
+                      onChange={(allowed) =>
+                        clientRef.current?.send({
+                          type: "set_agent_speech_allowed",
+                          hostId: ownHost.id,
+                          allowed,
+                        })
+                      }
+                    />
+                  )}
                 </div>
               )}
             </div>
