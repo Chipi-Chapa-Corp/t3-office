@@ -59,6 +59,23 @@ PORT=4100 pnpm --filter @t3-office/server start
 
 The server serves the built frontend, `/ws/room`, `/ws/tunnel`, `/api/hosts/:hostId/asset`, and `/api/tts/:clipId` on one port.
 
+### 5. Automatic deploys
+
+Every push to `main` runs CI. When it is green, CI moves the `production` branch to that commit, and a systemd user timer on the server deploys it within about a minute: build, trial start next to the live container, switch, health check, rollback if the check fails.
+
+Set it up once, on the server, in the deployed checkout and as the user that owns the `t3-office-app` container:
+
+```bash
+git pull --ff-only && ./scripts/install-auto-deploy.sh
+```
+
+- Result of the last deploy: `https://<your-server>/deploy.json` (`commit`, and `failedCommit` with `failedStage` if the newest commit was rejected)
+- Log: `journalctl --user -u t3-office-deploy`
+- Pause: `systemctl --user stop t3-office-deploy.timer`, resume with `start`
+- Remove: `./scripts/install-auto-deploy.sh --uninstall`
+
+Commits that only touch the web client are swapped in without a restart. Other commits restart the server, once Vakhter is not listening, thinking or speaking (it waits up to 10 minutes). A rejected commit is not retried: merge a fix or a revert.
+
 ## Discord Activity Setup
 
 1. Enable Activities for your app in the [Discord Developer Portal](https://discord.com/developers/applications) and set the office server's `DISCORD_CLIENT_ID` to its application ID.

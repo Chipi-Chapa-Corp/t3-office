@@ -7,3 +7,6 @@ __pycache__/
 .env
 .env.local
 coverage
+.deploy-*
+.deploy.lock
+*.tsbuildinfo

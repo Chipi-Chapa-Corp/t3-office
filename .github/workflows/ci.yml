@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [build, typecheck, test]
+    name: ${{ matrix.task }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm ${{ matrix.task }}
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: podman build -t localhost/t3-office:ci -f Containerfile .
+      - name: Start the image and wait for /api/health
+        run: |
+          podman run -d --name app -p 127.0.0.1:4100:4100 localhost/t3-office:ci
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:4100/api/health || { podman logs app; exit 1; }
+
+  deploy-script:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck -S warning scripts/*.sh
+      - run: pipx install podman-compose
+      - run: ./scripts/auto-deploy.test.sh
+        env:
+          PODMAN_COMPOSE_PROVIDER: podman-compose
+
+  release:
+    name: Mark commit as ready for production
+    if: github.event_name == 'push'
+    needs: [check, image, deploy-script]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - run: git push origin "$GITHUB_SHA:refs/heads/production"
