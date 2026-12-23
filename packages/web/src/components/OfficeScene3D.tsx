@@ -132,7 +132,9 @@ import {
   detectAgentBrand,
   getMonitorScreenMaterial,
   getTaskStatusColor,
+  roomLabelText,
   stepAnimatedDoubleDoor,
+  subagentLabelText,
   toLayoutX,
   toLayoutY,
   toWorldX,
@@ -2495,8 +2497,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     for (const room of props.layout.rooms) {
       const el = worldLabelElsRef.current.get(`room:${room.id}`);
       if (!el) continue;
-      const doorTitle = room.title.length > 34 ? `${room.title.slice(0, 33)}…` : room.title;
-      setRoomLabelContent(el, doorTitle, !room.unlocked);
+      setRoomLabelContent(el, roomLabelText(room), !room.unlocked);
+    }
+    for (const zone of props.layout.zones) {
+      const el = worldLabelElsRef.current.get(`sub:${zone.id}`);
+      if (el) el.textContent = subagentLabelText(zone);
     }
   }, [props.layout]);
 

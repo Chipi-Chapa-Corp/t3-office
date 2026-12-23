@@ -104,6 +104,7 @@ import {
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
+import { layoutLookKey, layoutShapeKey } from "./lib/layoutKeys.ts";
 import { reuseUnchanged } from "./lib/reuseUnchanged.ts";
 import { preloadFurnitureThumbAtlas } from "./lib/furniture3d.ts";
 import { AuthRequiredError, BrowserIdentityProvider } from "./lib/identity.ts";
@@ -272,63 +273,6 @@ function deriveRoomTitle(text: string): string {
   return firstLine.length > 52 ? `${firstLine.slice(0, 51)}…` : firstLine;
 }
 
-function computeLayoutKey(layout: OfficeLayout): string {
-  return JSON.stringify({
-    w: layout.width,
-    h: layout.height,
-    hall: [
-      layout.hallwayRect.x,
-      layout.hallwayRect.y,
-      layout.hallwayRect.w,
-      layout.hallwayRect.h,
-    ],
-    door: [
-      layout.newRoomDoor.rect.x,
-      layout.newRoomDoor.rect.y,
-      layout.newRoomDoor.rect.w,
-      layout.newRoomDoor.rect.h,
-    ],
-    janitor: layout.janitorRoom
-      ? [
-          layout.janitorRoom.rect.x,
-          layout.janitorRoom.rect.y,
-          layout.janitorRoom.rect.w,
-          layout.janitorRoom.rect.h,
-        ]
-      : null,
-    rooms: layout.rooms.map((r) => [
-      r.id,
-      r.title,
-      r.ownerColor,
-      r.rect.x,
-      r.rect.y,
-      r.rect.w,
-      r.rect.h,
-      r.doorRect.x,
-      r.doorRect.y,
-      r.doorRect.w,
-      r.doorRect.h,
-    ]),
-    zones: layout.zones.map((z) => [
-      z.id,
-      z.label,
-      z.provider,
-      z.rect.x,
-      z.rect.y,
-      z.rect.w,
-      z.rect.h,
-    ]),
-  });
-}
-
-function computeZoneStatusKey(layout: OfficeLayout): string {
-  const zonesPart = layout.zones.map((z) => `${z.id}:${z.status ?? ""}`).join("|");
-  const roomsPart = layout.rooms
-    .map((r) => `${r.id}:${r.unlocked ? 1 : 0}:${r.isPrivate ? 1 : 0}:${r.hostEnabled ? 1 : 0}`)
-    .join(",");
-  return `${zonesPart}#${roomsPart}`;
-}
-
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(), []);
@@ -351,7 +295,7 @@ export function App() {
   const [serverClockOffsetMs, setServerClockOffsetMs] = useState(0);
   const [weatherSeed, setWeatherSeed] = useState(1);
   const [layout, setLayout] = useState<OfficeLayout>(EMPTY_LAYOUT);
-  const [layoutKey, setLayoutKey] = useState(() => computeLayoutKey(EMPTY_LAYOUT));
+  const [layoutKey, setLayoutKey] = useState(() => layoutShapeKey(EMPTY_LAYOUT));
   const [hosts, setHosts] = useState<T3HostSummary[]>([]);
   const [threads, setThreads] = useState<T3ThreadSummary[]>([]);
   const [availableThreads, setAvailableThreads] = useState<T3ThreadSummary[]>([]);
@@ -788,9 +732,9 @@ export function App() {
           if (typeof msg.weatherSeed === "number") {
             setWeatherSeed(msg.weatherSeed);
           }
-          const nextKey = computeLayoutKey(msg.layout);
+          const nextKey = layoutShapeKey(msg.layout);
           layoutKeyRef.current = nextKey;
-          statusKeyRef.current = computeZoneStatusKey(msg.layout);
+          statusKeyRef.current = layoutLookKey(msg.layout);
           setLayout(msg.layout);
           setLayoutKey(nextKey);
           avatarStore.setAll(msg.avatars);
@@ -904,8 +848,8 @@ export function App() {
           if (typeof msg.weatherSeed === "number") {
             setWeatherSeed((prev) => (prev === msg.weatherSeed ? prev : msg.weatherSeed!));
           }
-          const nextKey = computeLayoutKey(msg.layout);
-          const nextStatusKey = computeZoneStatusKey(msg.layout);
+          const nextKey = layoutShapeKey(msg.layout);
+          const nextStatusKey = layoutLookKey(msg.layout);
           if (nextKey !== layoutKeyRef.current) {
             layoutKeyRef.current = nextKey;
             statusKeyRef.current = nextStatusKey;

@@ -114,6 +114,14 @@ export interface WorldLabelAnchor {
   readonly z: number;
 }
 
+export function roomLabelText({ title }: OfficeRoom): string {
+  return title.length > 34 ? `${title.slice(0, 33)}…` : title;
+}
+
+export function subagentLabelText({ label }: OfficeZone): string {
+  return label.length > 20 ? `${label.slice(0, 19)}…` : label;
+}
+
 export interface MonitorScreenTarget {
   readonly mesh: THREE.Mesh;
   readonly materialIndex: number | null;
@@ -1429,11 +1437,10 @@ function buildWorkstation(
   }
 
   if (!isMain) {
-    const shortTitle = zone.label.length > 20 ? `${zone.label.slice(0, 19)}…` : zone.label;
     labels.push({
       id: `sub:${zone.id}`,
       kind: "subagent",
-      text: shortTitle,
+      text: subagentLabelText(zone),
       color: taskStatusColor.css,
       statusClass: taskStatusColor.statusClass,
       x: cx,
@@ -1839,11 +1846,10 @@ export function buildOfficeWorld3D(
       pushCornerColumn(px, pz);
     }
 
-    const doorTitle = room.title.length > 34 ? `${room.title.slice(0, 33)}…` : room.title;
     labels.push({
       id: `room:${room.id}`,
       kind: "room",
-      text: doorTitle,
+      text: roomLabelText(room),
       locked: !room.unlocked,
       color: room.ownerColor,
       x: toWorldX(room.doorRect.x + room.doorRect.w / 2),
