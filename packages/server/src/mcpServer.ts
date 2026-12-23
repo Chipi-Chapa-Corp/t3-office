@@ -19,6 +19,7 @@ import {
   type VinylTrackId,
 } from "@t3-office/protocol";
 import type { T3HostAdapter } from "@t3-office/t3-bridge";
+import { timingSafeEqualString } from "./discord/auth.ts";
 import { findZoneAtPoint, isPointInOffice, isPointInWalkableMap } from "./layout.ts";
 import {
   formatChessBoardAscii,
@@ -76,6 +77,7 @@ export interface OfficeMcpContext {
   }) => McpFurnitureInteractionResult | null;
   readonly tracker: OfficeActivityTracker;
   readonly bearerToken?: string;
+  readonly requireAuth?: boolean;
   readonly isHostOwner?: (hostId: string, userId: string, name: string) => boolean;
   readonly isHostPresent?: (hostId: string) => boolean;
   readonly getVakhterHostId?: () => string | null;
@@ -125,11 +127,21 @@ const THREAD_MUTATING_T3_TOOLS = new Set([
 
 const SAFE_READONLY_T3_TOOLS = new Set(["orchestrator_capabilities", "tool_search"]);
 
+function safeQueryOwnerToken(req: http.IncomingMessage): string {
+  try {
+    const rawUrl = req.url ?? "/mcp";
+    if (rawUrl.startsWith("//")) return "";
+    const url = new URL(rawUrl, "http://office.local");
+    return (url.searchParams.get("ownerToken") ?? "").trim();
+  } catch {
+    return "";
+  }
+}
+
 function resolveRequester(req: http.IncomingMessage, ctx: OfficeMcpContext): McpRequester {
   const explicitHeader = req.headers["x-t3-office-owner-token"];
   const ownerHeaderToken = typeof explicitHeader === "string" ? explicitHeader.trim() : "";
-  const url = new URL(req.url ?? "/mcp", `http://${req.headers.host ?? "localhost"}`);
-  const queryOwnerToken = (url.searchParams.get("ownerToken") ?? "").trim();
+  const queryOwnerToken = safeQueryOwnerToken(req);
   const authHeader = typeof req.headers.authorization === "string" ? req.headers.authorization.trim() : "";
   const bearer = authHeader.toLowerCase().startsWith("bearer ") ? authHeader.slice(7).trim() : "";
   const candidateToken =
@@ -162,14 +174,6 @@ function resolveRequester(req: http.IncomingMessage, ctx: OfficeMcpContext): Mcp
       }
       return { userId: owner.userId, displayName: owner.displayName, source: "owner_token" };
     }
-  }
-  const activeSpeaker = ctx.getActiveVakhterSpeaker?.() ?? null;
-  if (activeSpeaker) {
-    return {
-      userId: activeSpeaker.userId,
-      displayName: activeSpeaker.displayName,
-      source: "vakhter_speaker",
-    };
   }
   return { userId: null, displayName: null, source: "anonymous" };
 }
@@ -2831,9 +2835,14 @@ export async function handleOfficeMcpHttp(
     return;
   }
 
-  if (ctx.bearerToken) {
-    const auth = req.headers.authorization ?? "";
-    if (auth !== `Bearer ${ctx.bearerToken}`) {
+  if (ctx.requireAuth || ctx.bearerToken) {
+    const auth = typeof req.headers.authorization === "string" ? req.headers.authorization.trim() : "";
+    const bearer = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
+    const bearerValid =
+      Boolean(ctx.bearerToken) &&
+      bearer.length > 0 &&
+      timingSafeEqualString(bearer, ctx.bearerToken!);
+    if (!bearerValid) {
       res.writeHead(401, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: "Unauthorized" }));
       return;

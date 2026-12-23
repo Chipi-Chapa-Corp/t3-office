@@ -1,4 +1,4 @@
-import { isDiscordActivity, withBasePath } from "./appUrl.ts";
+import { isDiscordActivity, setSessionToken, withBasePath } from "./appUrl.ts";
 
 type SpeakingListener = (speaking: boolean) => void;
 
@@ -7,8 +7,19 @@ async function request(path: string, init?: RequestInit): Promise<Record<string,
     ...init,
     signal: AbortSignal.timeout(15_000),
   });
-  if (!response.ok) throw new Error("Discord sign-in request failed");
-  const data: unknown = await response.json();
+  let data: unknown = null;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+  if (!response.ok) {
+    const errMsg =
+      data && typeof data === "object" && !Array.isArray(data) && typeof (data as { error?: unknown }).error === "string"
+        ? (data as { error: string }).error
+        : "Discord sign-in request failed";
+    throw new Error(errMsg);
+  }
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new Error("Invalid Discord sign-in response");
   }
@@ -40,11 +51,14 @@ async function connect() {
   const { code } = sdk.channelId
     ? await authorize(true).catch(() => authorize(false))
     : await authorize(false);
-  const { access_token } = await request("/api/discord/token", {
+  const { access_token, sessionToken } = await request("/api/discord/token", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ code }),
   });
+  if (typeof sessionToken === "string" && sessionToken.length > 0) {
+    setSessionToken(sessionToken);
+  }
   if (typeof access_token !== "string" || !access_token) throw new Error("Missing Discord token");
   const { user } = await sdk.commands.authenticate({ access_token });
   const listeners = new Set<SpeakingListener>();

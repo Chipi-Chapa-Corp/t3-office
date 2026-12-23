@@ -312,6 +312,19 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     return this.#currentChannelName;
   }
 
+  getGuildIds(): string[] {
+    return Array.from(this.#client.guilds.cache.keys());
+  }
+
+  isUserInAnyBotGuild(discordUserId: string): boolean {
+    for (const guild of this.#client.guilds.cache.values()) {
+      if (guild.members.cache.has(discordUserId) || guild.voiceStates.cache.has(discordUserId)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   getVoiceParticipants(): readonly VoiceParticipant[] {
     if (!this.#currentGuildId || !this.#currentChannelId) return [];
     const guild = this.#client.guilds.cache.get(this.#currentGuildId);

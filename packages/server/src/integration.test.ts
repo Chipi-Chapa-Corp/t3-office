@@ -1380,7 +1380,7 @@ describe("t3-office end-to-end integration", () => {
     const attRes = await fetch(`http://127.0.0.1:${office.port}${attUrl}`);
     expect(attRes.status).toBe(200);
     expect(attRes.headers.get("content-type")).toBe("image/png");
-    expect(attRes.headers.get("cache-control")).toBe("public, max-age=86400");
+    expect(attRes.headers.get("cache-control")).toBe("private, max-age=86400");
     expect(Buffer.from(await attRes.arrayBuffer()).equals(pngBytes)).toBe(true);
 
     alice.send({
@@ -1409,7 +1409,7 @@ describe("t3-office end-to-end integration", () => {
     expect(afterConfig.threadConfig?.modelSelection.model).toBe("claude-opus-5-5");
   });
 
-  it("preserves pinned rooms across disconnect/reload by default and allows owner writes from another client session", async () => {
+  it("preserves pinned rooms across disconnect/reload and rejects same-name imposters with different user IDs", async () => {
     const fakeT3 = await startFakeT3Server("persist", "tok-persist");
     cleanups.push(() => fakeT3.close());
 
@@ -1419,49 +1419,63 @@ describe("t3-office end-to-end integration", () => {
     });
     cleanups.push(() => office.close());
 
-    const browserClient = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => browserClient.close());
-    browserClient.send({ type: "join", name: "Artem", externalUserId: "browser-uuid-1" });
-    await browserClient.waitFor("welcome");
+    const ownerFirst = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => ownerFirst.close());
+    ownerFirst.send({ type: "join", name: "Artem", externalUserId: "discord:9999" });
+    await ownerFirst.waitFor("welcome");
 
-    browserClient.send({
+    ownerFirst.send({
       type: "register_direct_host",
       name: "Artem Host",
       baseUrl: `http://127.0.0.1:${fakeT3.port}`,
       token: "tok-persist",
       ownerName: "Artem",
     });
-    const synced = await browserClient.waitFor("state_sync", (m) =>
+    const synced = await ownerFirst.waitFor("state_sync", (m) =>
       m.hosts.some((h) => h.name === "Artem Host" && h.connected),
     );
     const hostId = synced.hosts.find((h) => h.name === "Artem Host")!.id;
-    browserClient.send({ type: "pin_thread", hostId, threadId: "persist-main" });
-    await browserClient.waitFor("state_sync", (m) =>
+    ownerFirst.send({ type: "pin_thread", hostId, threadId: "persist-main" });
+    await ownerFirst.waitFor("state_sync", (m) =>
       m.layout.rooms.some((r) => r.threadId === "persist-main"),
     );
 
-    browserClient.close();
+    ownerFirst.close();
     await new Promise((r) => setTimeout(r, 120));
 
-    const discordClient = await TestRoomSocket.connect(office.port);
-    cleanups.push(() => discordClient.close());
-    discordClient.send({ type: "join", name: "Artem", externalUserId: "discord:9999" });
-    const discordWelcome = await discordClient.waitFor("welcome");
-    expect(discordWelcome.layout.rooms.map((r) => r.threadId)).toEqual(["persist-main"]);
-
-    discordClient.send({
+    const imposter = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => imposter.close());
+    imposter.send({ type: "join", name: "Artem", externalUserId: "discord:1111" });
+    await imposter.waitFor("welcome");
+    imposter.send({
       type: "send_message",
       hostId,
       threadId: "persist-main",
-      text: "hello from discord",
+      text: "imposter attack",
       mode: "auto",
     });
-    const afterSend = await discordClient.waitFor(
+    const imposterErr = await imposter.waitFor("error");
+    expect(imposterErr.message).toMatch(/locked|owner/i);
+
+    const ownerReloaded = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => ownerReloaded.close());
+    ownerReloaded.send({ type: "join", name: "Artem", externalUserId: "discord:9999" });
+    const ownerWelcome = await ownerReloaded.waitFor("welcome");
+    expect(ownerWelcome.layout.rooms.map((r) => r.threadId)).toEqual(["persist-main"]);
+
+    ownerReloaded.send({
+      type: "send_message",
+      hostId,
+      threadId: "persist-main",
+      text: "hello from reloaded owner",
+      mode: "auto",
+    });
+    const afterSend = await ownerReloaded.waitFor(
       "thread_messages",
       (m) => m.threadId === "persist-main",
     );
     expect(afterSend.messages.length).toBeGreaterThan(0);
-    expect(fakeT3.receivedMessages.some((m) => m.message === "[Artem]: hello from discord")).toBe(true);
+    expect(fakeT3.receivedMessages.some((m) => m.message === "[Artem]: hello from reloaded owner")).toBe(true);
   });
 
   it("keeps composer drafts private and clears holdingPtt immediately on voice_stop or send_message", async () => {

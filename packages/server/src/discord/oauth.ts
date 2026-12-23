@@ -39,16 +39,23 @@ export async function exchangeDiscordCode({
   clientId,
   clientSecret,
   code,
-}: DiscordCredentials & { readonly code: string }): Promise<{ access_token: string }> {
+  redirectUri,
+}: DiscordCredentials & { readonly code: string; readonly redirectUri?: string }): Promise<{
+  access_token: string;
+}> {
+  const params = new URLSearchParams({
+    client_id: clientId,
+    client_secret: clientSecret,
+    grant_type: "authorization_code",
+    code,
+  });
+  if (redirectUri) {
+    params.set("redirect_uri", redirectUri);
+  }
   const response = await fetch("https://discord.com/api/oauth2/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      grant_type: "authorization_code",
-      code,
-    }),
+    body: params,
     signal: AbortSignal.timeout(10_000),
     redirect: "error",
   });

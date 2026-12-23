@@ -98,7 +98,7 @@ import {
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
 import { preloadFurnitureThumbAtlas } from "./lib/furniture3d.ts";
-import { BrowserIdentityProvider } from "./lib/identity.ts";
+import { AuthRequiredError, BrowserIdentityProvider } from "./lib/identity.ts";
 import { isDiscordActivity, withBasePath } from "./lib/appUrl.ts";
 import {
   applyEditableSelectionShortcut,
@@ -305,7 +305,11 @@ export function App() {
   const [joined, setJoined] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [identityReady, setIdentityReady] = useState(false);
-  const [identityFailed, setIdentityFailed] = useState(false);
+  const [identityFailed, setIdentityFailed] = useState<string | null>(null);
+  const [authLoginPrompt, setAuthLoginPrompt] = useState<{
+    readonly loginUrl: string;
+    readonly errorMessage: string | null;
+  } | null>(null);
   const [identity, setIdentity] = useState<RoomIdentity | null>(null);
   const [nameInput, setNameInput] = useState("");
   const [selfId, setSelfId] = useState<string | null>(null);
@@ -552,7 +556,24 @@ export function App() {
         }
         setIdentityReady(true);
       })
-      .catch(() => setIdentityFailed(true));
+      .catch((err: unknown) => {
+        if (err instanceof AuthRequiredError) {
+          setAuthLoginPrompt({
+            loginUrl: err.loginUrl,
+            errorMessage: err.reason === "not_in_guild"
+              ? "Доступ только для участников Discord-сервера с ботом T3 Office."
+              : err.reason
+                ? "Не удалось войти через Discord. Попробуй ещё раз."
+                : null,
+          });
+          return;
+        }
+        setIdentityFailed(
+          err instanceof Error && err.message.trim().length > 0
+            ? err.message
+            : "Sign-in failed. Check the office configuration and try again.",
+        );
+      });
   }, []);
 
   useEffect(() => {
@@ -611,6 +632,7 @@ export function App() {
   }, [showAddThreadMenu]);
 
   useEffect(() => {
+    if (!identityReady) return;
     const syncUiFromAvatarStore = () => {
       const sid = selfIdRef.current;
       const self = sid ? avatarStore.get(sid) : null;
@@ -1119,7 +1141,7 @@ export function App() {
       micRef.current?.stop();
       client.close();
     };
-  }, [avatarStore, showError]);
+  }, [avatarStore, showError, identityReady]);
 
   const myNameLower = (identity?.displayName || nameInput).trim().toLowerCase();
 
@@ -1130,15 +1152,12 @@ export function App() {
 
   const isOwnedHost = useCallback(
     (host: T3HostSummary): boolean => {
-      if (selfId !== null && host.ownerUserId === selfId) {
-        return true;
+      if (host.ownerUserId) {
+        return selfId !== null && host.ownerUserId === selfId;
       }
-      if (!hasIdMatchedHost || !host.ownerUserId) {
-        return myNameLower.length > 0 && host.ownerName.trim().toLowerCase() === myNameLower;
-      }
-      return false;
+      return myNameLower.length > 0 && host.ownerName.trim().toLowerCase() === myNameLower;
     },
-    [selfId, hasIdMatchedHost, myNameLower],
+    [selfId, myNameLower],
   );
 
   const ownedHosts = useMemo(() => hosts.filter(isOwnedHost), [hosts, isOwnedHost]);
@@ -3100,12 +3119,30 @@ export function App() {
         )}
       </div>
 
+      {authLoginPrompt && (
+        <div className="join-overlay">
+          <div className="modal" role="dialog" aria-label="Discord sign-in">
+            <h1 className="brand">
+              <OfficeLantern />
+              {roomName}
+            </h1>
+            <p className="modal-subtitle">
+              {authLoginPrompt.errorMessage ??
+                "Вход только для участников Discord-сервера с ботом T3 Office."}
+            </p>
+            <div className="modal-footer">
+              <a className="btn primary" href={withBasePath(authLoginPrompt.loginUrl)}>
+                Войти через Discord
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
       {identityFailed && (
         <div className="join-overlay">
           <div className="modal" role="alert">
-            <p className="modal-subtitle">
-              Sign-in failed. Check the office configuration and try again.
-            </p>
+            <p className="modal-subtitle">{identityFailed}</p>
             <div className="modal-footer">
               <button type="button" className="btn primary" onClick={() => window.location.reload()}>
                 Retry
@@ -3204,7 +3241,8 @@ export function App() {
         joined={joined}
         sceneReady={sceneReady}
         blockedByJoinModal={
-          identityFailed ||
+          Boolean(authLoginPrompt) ||
+          Boolean(identityFailed) ||
           (identityReady && !joined && (!identity || identity.displayName.trim().length === 0))
         }
       />

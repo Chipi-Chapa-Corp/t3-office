@@ -28,11 +28,13 @@ export interface T3Transport {
 
 export class DirectT3Transport implements T3Transport {
   readonly #baseUrl: string;
+  readonly #baseOrigin: string;
   readonly #token: string;
   readonly #mcpToken: string | null;
 
   constructor(baseUrl: string, token: string, mcpToken: string | null = null) {
     this.#baseUrl = baseUrl.replace(/\/+$/, "");
+    this.#baseOrigin = new URL(this.#baseUrl).origin;
     this.#token = token;
     this.#mcpToken = mcpToken;
   }
@@ -42,11 +44,18 @@ export class DirectT3Transport implements T3Transport {
   }
 
   #resolveHttpUrl(path: string): string {
-    if (path.startsWith("http://") || path.startsWith("https://")) {
-      return path;
+    const trimmed = path.trim();
+    if (trimmed.length === 0 || trimmed.startsWith("//") || trimmed.includes("\\")) {
+      throw new Error("Invalid T3 request path");
     }
-    const normalized = path.startsWith("/") ? path : `/${path}`;
-    return `${this.#baseUrl}${normalized}`;
+    const resolved =
+      trimmed.startsWith("http://") || trimmed.startsWith("https://")
+        ? new URL(trimmed)
+        : new URL(trimmed.startsWith("/") ? trimmed : `/${trimmed}`, `${this.#baseUrl}/`);
+    if (resolved.origin !== this.#baseOrigin) {
+      throw new Error("Cross-origin T3 request rejected");
+    }
+    return resolved.toString();
   }
 
   #resolveWsUrl(path: string): string {
@@ -84,6 +93,7 @@ export class DirectT3Transport implements T3Transport {
       method,
       headers: this.#authHeaders(path, headers),
       body: body ? Buffer.from(body) : undefined,
+      redirect: "error",
     });
     const arrayBuffer = await response.arrayBuffer();
     const outHeaders: Record<string, string> = {};

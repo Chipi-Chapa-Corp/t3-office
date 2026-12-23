@@ -1012,15 +1012,7 @@ export class HostRegistry {
     if (!adapter) return false;
     const ownerUserId = this.#ownerUserIdByHostId.get(hostId) ?? null;
     if (ownerUserId) {
-      if (ownerUserId === avatarId) return true;
-      let hasIdMatchedHost = false;
-      for (const uid of this.#ownerUserIdByHostId.values()) {
-        if (uid === avatarId) {
-          hasIdMatchedHost = true;
-          break;
-        }
-      }
-      if (hasIdMatchedHost) return false;
+      return ownerUserId === avatarId;
     }
     const cleanName = avatarName.trim().toLowerCase();
     return cleanName.length > 0 && adapter.ownerName.trim().toLowerCase() === cleanName;

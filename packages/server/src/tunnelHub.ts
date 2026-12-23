@@ -226,7 +226,13 @@ export class TunnelHub {
     let registeredHostId: string | null = null;
 
     ws.on("message", (raw) => {
-      const parsed = TunnelToServerMessageSchema.safeParse(JSON.parse(raw.toString()));
+      let decoded: unknown;
+      try {
+        decoded = JSON.parse(raw.toString());
+      } catch {
+        return;
+      }
+      const parsed = TunnelToServerMessageSchema.safeParse(decoded);
       if (!parsed.success) return;
       const msg = parsed.data;
       if (msg.type === "tunnel_hello") {

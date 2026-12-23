@@ -54,60 +54,109 @@ export interface PersistedOfficeData {
   readonly roomSlots: Record<string, number>;
 }
 
+const EMPTY_STATE: PersistedOfficeData = {
+  hosts: [],
+  pinnedThreads: [],
+  unlockedThreads: [],
+  furniture: [],
+  archivedRooms: [],
+  roomSlots: {},
+};
+
+function parseStateFile(filePath: string): PersistedOfficeData | null {
+  try {
+    const raw = JSON.parse(fs.readFileSync(filePath, "utf8")) as unknown;
+    const parsed = PersistedStateSchema.safeParse(raw);
+    if (!parsed.success) return null;
+    return {
+      hosts: parsed.data.hosts,
+      pinnedThreads: parsed.data.pinnedThreads ?? [],
+      unlockedThreads: parsed.data.unlockedThreads ?? [],
+      furniture: parsed.data.furniture ?? [],
+      archivedRooms: parsed.data.archivedRooms ?? [],
+      roomSlots: parsed.data.roomSlots ?? {},
+    };
+  } catch {
+    return null;
+  }
+}
+
 export class HostStore {
   readonly #filePath: string;
+  readonly #backupPath: string;
+  #corruptLoadBlocked = false;
 
   constructor(filePath: string) {
     this.#filePath = filePath;
+    this.#backupPath = `${filePath}.bak`;
   }
 
   load(): PersistedOfficeData {
     if (!fs.existsSync(this.#filePath)) {
-      return {
-        hosts: [],
-        pinnedThreads: [],
-        unlockedThreads: [],
-        furniture: [],
-        archivedRooms: [],
-        roomSlots: {},
-      };
-    }
-    try {
-      const raw = JSON.parse(fs.readFileSync(this.#filePath, "utf8")) as unknown;
-      const parsed = PersistedStateSchema.safeParse(raw);
-      if (!parsed.success) {
-        return {
-          hosts: [],
-          pinnedThreads: [],
-          unlockedThreads: [],
-          furniture: [],
-          archivedRooms: [],
-          roomSlots: {},
-        };
+      if (fs.existsSync(this.#backupPath)) {
+        const recovered = parseStateFile(this.#backupPath);
+        if (recovered) {
+          process.stderr.write(`[t3-office] Recovered state from backup ${this.#backupPath}\n`);
+          return recovered;
+        }
       }
-      return {
-        hosts: parsed.data.hosts,
-        pinnedThreads: parsed.data.pinnedThreads ?? [],
-        unlockedThreads: parsed.data.unlockedThreads ?? [],
-        furniture: parsed.data.furniture ?? [],
-        archivedRooms: parsed.data.archivedRooms ?? [],
-        roomSlots: parsed.data.roomSlots ?? {},
-      };
-    } catch {
-      return {
-        hosts: [],
-        pinnedThreads: [],
-        unlockedThreads: [],
-        furniture: [],
-        archivedRooms: [],
-        roomSlots: {},
-      };
+      return { ...EMPTY_STATE };
     }
+
+    const primary = parseStateFile(this.#filePath);
+    if (primary) {
+      this.#corruptLoadBlocked = false;
+      return primary;
+    }
+
+    const corruptBackup = `${this.#filePath}.corrupt-${Date.now()}.bak`;
+    try {
+      fs.copyFileSync(this.#filePath, corruptBackup);
+      process.stderr.write(
+        `[t3-office] Corrupt state file backed up to ${corruptBackup}\n`,
+      );
+    } catch {
+      void 0;
+    }
+
+    if (fs.existsSync(this.#backupPath)) {
+      const recovered = parseStateFile(this.#backupPath);
+      if (recovered) {
+        process.stderr.write(
+          `[t3-office] Recovered state from ${this.#backupPath} after corrupt primary file\n`,
+        );
+        this.#corruptLoadBlocked = false;
+        return recovered;
+      }
+    }
+
+    process.stderr.write(
+      `[t3-office] Refusing to overwrite corrupt ${this.#filePath} with empty state\n`,
+    );
+    this.#corruptLoadBlocked = true;
+    return { ...EMPTY_STATE };
   }
 
   save(data: PersistedOfficeData): void {
+    if (this.#corruptLoadBlocked) {
+      const hasMeaningfulData =
+        data.hosts.length > 0 || data.pinnedThreads.length > 0 || data.furniture.length > 0;
+      if (!hasMeaningfulData) {
+        return;
+      }
+      this.#corruptLoadBlocked = false;
+    }
     const dir = path.dirname(this.#filePath);
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (fs.existsSync(this.#filePath)) {
+      try {
+        if (parseStateFile(this.#filePath)) {
+          fs.copyFileSync(this.#filePath, this.#backupPath);
+        }
+      } catch {
+        void 0;
+      }
+    }
     const tmp = `${this.#filePath}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
     fs.renameSync(tmp, this.#filePath);

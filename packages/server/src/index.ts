@@ -59,6 +59,19 @@ import { OfficeActivityTracker } from "./officeTracker.ts";
 import { TunnelHub } from "./tunnelHub.ts";
 import { VoiceRouter } from "./voiceRouter.ts";
 import { createDiscordConfig, exchangeDiscordCode, readDiscordCode } from "./discord/oauth.ts";
+import {
+  DiscordGuildAccessGuard,
+  buildClearSessionCookieHeader,
+  buildSessionCookieHeader,
+  createOAuthState,
+  deriveAppSecret,
+  extractSessionTokenFromRequest,
+  isSecureRequest,
+  signDiscordSession,
+  verifyDiscordSessionToken,
+  verifyOAuthState,
+  type VerifiedDiscordSession,
+} from "./discord/auth.ts";
 import { type AzureSpeechConfig } from "./discord/azureSpeech.ts";
 import { VakhterSession } from "./discord/vakhterSession.ts";
 import { DiscordVakhterBot } from "./discord/voiceBot.ts";
@@ -87,6 +100,8 @@ export interface OfficeServerOptions {
   readonly stateFile?: string;
   readonly allowPrivateHosts?: boolean;
   readonly mcpToken?: string;
+  readonly requireDiscordAuth?: boolean;
+  readonly publicOrigin?: string;
 }
 
 interface TtsClip {
@@ -212,6 +227,40 @@ function classifyOfficeAttachmentKind(mimeType: string, name: string): T3Attachm
   if (/\.(mp4|webm|mov|m4v|ogv|mkv)$/.test(lowerName)) return "video";
   if (/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/.test(lowerName)) return "audio";
   return "file";
+}
+
+function safeParseRequestUrl(req: http.IncomingMessage): URL | null {
+  const raw = req.url ?? "/";
+  if (raw.startsWith("//") || raw.includes("\\")) return null;
+  try {
+    return new URL(raw, "http://office.local");
+  } catch {
+    return null;
+  }
+}
+
+function safeDecodeURIComponent(value: string): string | null {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
+
+const ALLOWED_DIRECT_ASSET_PREFIXES = [
+  "/api/assets/",
+  "/assets/",
+  "/api/attachments/",
+  "/api/media/",
+  "/api/files/",
+];
+
+function isSafeDirectAssetPath(targetPath: string): boolean {
+  const trimmed = targetPath.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.includes("\\")) return false;
+  if (trimmed.includes("..")) return false;
+  const pathname = trimmed.split("?")[0] ?? "";
+  return ALLOWED_DIRECT_ASSET_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
 export interface RunningOfficeServer {
@@ -495,6 +544,22 @@ export async function startOfficeServer(
   let onVoicePresenceRef: ((event: import("./discord/adapter.ts").VoicePresenceEvent) => void) | null = null;
 
   const discordBotToken = options.discordBotToken?.trim() || "";
+  const discordAuthRequired = Boolean(
+    options.requireDiscordAuth ||
+      (discord && (discordBotToken.length > 0 || Boolean(options.discordGuildId?.trim()))),
+  );
+  const sessionSigningSecret = deriveAppSecret(
+    "session",
+    discord?.clientSecret,
+    discordBotToken,
+    options.mcpToken,
+  );
+  const effectiveMcpToken =
+    options.mcpToken?.trim() ||
+    (discordAuthRequired
+      ? deriveAppSecret("mcp", discordBotToken, discord?.clientSecret)
+      : undefined);
+
   const vakhterSession = new VakhterSession({
     enabled: discordBotToken.length > 0,
     hosts,
@@ -526,6 +591,15 @@ export async function startOfficeServer(
           vakhterSession,
         )
       : null;
+
+  const guildAccessGuard = discordAuthRequired
+    ? new DiscordGuildAccessGuard({
+        botToken: discordBotToken,
+        fallbackGuildId: options.discordGuildId ?? null,
+        getLiveBotGuildIds: () => vakhterBot?.getGuildIds() ?? [],
+        isLiveBotMember: (uid) => vakhterBot?.isUserInAnyBotGuild(uid) ?? false,
+      })
+    : null;
 
   function isHostOwnerPresent(hostId: string): boolean {
     if (hostId === "demo-host") return true;
@@ -1481,14 +1555,14 @@ export async function startOfficeServer(
     if (!adapter?.callMcpTool) return;
     const ownerToken = resolveHostMcpOwnerToken(hostId);
     if (!ownerToken) return;
-    const key = `${mcpPublicOrigin}:${ownerToken}:${options.mcpToken ?? ""}`;
+    const key = `${mcpPublicOrigin}:${ownerToken}:${effectiveMcpToken ?? ""}`;
     if (provisionedMcpHostTokens.get(hostId) === key) return;
     provisionedMcpHostTokens.set(hostId, key);
     const headers: Record<string, string> = {
       "X-T3-Office-Owner-Token": ownerToken,
     };
-    if (options.mcpToken) {
-      headers.Authorization = `Bearer ${options.mcpToken}`;
+    if (effectiveMcpToken) {
+      headers.Authorization = `Bearer ${effectiveMcpToken}`;
     }
     try {
       await adapter.callMcpTool("t3_mcp_server_update", {
@@ -1603,13 +1677,181 @@ export async function startOfficeServer(
   }
 
   const server = http.createServer((req, res) => {
-    void handleHttp(req, res);
+    void handleHttp(req, res).catch((err) => {
+      process.stderr.write(
+        `[t3-office] HTTP handler error: ${err instanceof Error ? err.message : String(err)}\n`,
+      );
+      if (!res.headersSent) {
+        res.writeHead(500, { "Content-Type": "text/plain" });
+      }
+      if (!res.writableEnded) {
+        res.end("Internal Server Error");
+      }
+    });
   });
 
+  async function resolveVerifiedSessionForRequest(
+    req: http.IncomingMessage,
+    url: URL,
+  ): Promise<VerifiedDiscordSession | null> {
+    if (!discordAuthRequired || !sessionSigningSecret || !guildAccessGuard) {
+      return null;
+    }
+    const token = extractSessionTokenFromRequest(req, url);
+    const session = verifyDiscordSessionToken(token, sessionSigningSecret);
+    if (!session) return null;
+    const stillAllowed = await guildAccessGuard.isUserAllowed(session.userId);
+    return stillAllowed ? session : null;
+  }
+
+  async function requireHttpDiscordSession(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    url: URL,
+  ): Promise<{ readonly ok: true; readonly session: VerifiedDiscordSession | null } | { readonly ok: false }> {
+    if (!discordAuthRequired) {
+      return { ok: true, session: null };
+    }
+    const session = await resolveVerifiedSessionForRequest(req, url);
+    if (!session) {
+      res.writeHead(401, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      });
+      res.end(JSON.stringify({ error: "Discord authentication required" }));
+      return { ok: false };
+    }
+    return { ok: true, session };
+  }
+
   async function handleHttp(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+    const url = safeParseRequestUrl(req);
+    if (!url) {
+      res.writeHead(400, { "Content-Type": "text/plain" });
+      res.end("Bad Request");
+      return;
+    }
+
+    const sendJson = (status: number, body: object, extraHeaders?: Record<string, string>) => {
+      res.writeHead(status, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+        ...extraHeaders,
+      });
+      res.end(JSON.stringify(body));
+    };
+
+    const resolveBrowserRedirectUri = (): string | null => {
+      const configured = (options.publicOrigin ?? process.env.DISCORD_REDIRECT_URI ?? "").trim();
+      if (configured.length > 0) return configured.replace(/\/+$/, "");
+      const host = typeof req.headers.host === "string" ? req.headers.host.trim() : "";
+      if (!host) return null;
+      const proto = isSecureRequest(req, publicOrigin) ? "https" : "http";
+      return `${proto}://${host}`;
+    };
+
+    if (
+      url.pathname === "/" &&
+      req.method === "GET" &&
+      discordAuthRequired &&
+      discord &&
+      guildAccessGuard &&
+      url.searchParams.has("code") &&
+      url.searchParams.has("state")
+    ) {
+      const state = url.searchParams.get("state");
+      const code = url.searchParams.get("code")?.trim() ?? "";
+      const redirectUri = resolveBrowserRedirectUri();
+      if (!redirectUri || !code || !verifyOAuthState(state, sessionSigningSecret)) {
+        res.writeHead(302, { Location: "/?auth_error=invalid_state", "Cache-Control": "no-store" });
+        res.end();
+        return;
+      }
+      try {
+        const { access_token } = await exchangeDiscordCode({ ...discord, code, redirectUri });
+        const verified = await guildAccessGuard.verifyUserFromAccessToken(access_token);
+        if (!verified.ok) {
+          res.writeHead(302, {
+            Location: `/?auth_error=${encodeURIComponent(verified.code)}`,
+            "Cache-Control": "no-store",
+          });
+          res.end();
+          return;
+        }
+        const sessionToken = signDiscordSession(
+          {
+            userId: verified.userId,
+            displayName: verified.displayName,
+            voiceSource: "browser",
+          },
+          sessionSigningSecret,
+        );
+        res.writeHead(302, {
+          Location: "/",
+          "Set-Cookie": buildSessionCookieHeader(
+            sessionToken,
+            isSecureRequest(req, publicOrigin),
+          ),
+          "Cache-Control": "no-store",
+        });
+        res.end();
+      } catch {
+        res.writeHead(302, { Location: "/?auth_error=discord_error", "Cache-Control": "no-store" });
+        res.end();
+      }
+      return;
+    }
+
+    if (url.pathname === "/api/auth/discord/login" && req.method === "GET") {
+      if (!discord || !discordAuthRequired) {
+        return sendJson(503, { error: "Discord authentication is not configured" });
+      }
+      const redirectUri = resolveBrowserRedirectUri();
+      if (!redirectUri) {
+        return sendJson(500, { error: "Missing redirect URI" });
+      }
+      const state = createOAuthState(sessionSigningSecret);
+      const authUrl = new URL("https://discord.com/oauth2/authorize");
+      authUrl.searchParams.set("client_id", discord.clientId);
+      authUrl.searchParams.set("redirect_uri", redirectUri);
+      authUrl.searchParams.set("response_type", "code");
+      authUrl.searchParams.set("scope", "identify guilds");
+      authUrl.searchParams.set("state", state);
+      res.writeHead(302, { Location: authUrl.toString(), "Cache-Control": "no-store" });
+      res.end();
+      return;
+    }
+
+    if (url.pathname === "/api/auth/me" && req.method === "GET") {
+      if (!discordAuthRequired) {
+        return sendJson(200, { authenticated: true, authRequired: false, user: null });
+      }
+      const session = await resolveVerifiedSessionForRequest(req, url);
+      return sendJson(200, {
+        authenticated: Boolean(session),
+        authRequired: true,
+        user: session
+          ? {
+              userId: session.userId,
+              displayName: session.displayName,
+              voiceSource: session.voiceSource,
+            }
+          : null,
+        loginUrl: "/api/auth/discord/login",
+      });
+    }
+
+    if (url.pathname === "/api/auth/logout" && req.method === "POST") {
+      return sendJson(
+        200,
+        { ok: true },
+        { "Set-Cookie": buildClearSessionCookieHeader(isSecureRequest(req, publicOrigin)) },
+      );
+    }
 
     if (url.pathname === "/api/connector.mjs" && req.method === "GET") {
+      const auth = await requireHttpDiscordSession(req, res, url);
+      if (!auth.ok) return;
       res.writeHead(200, {
         "Content-Type": "text/javascript; charset=utf-8",
         "Cache-Control": "no-store",
@@ -1619,22 +1861,58 @@ export async function startOfficeServer(
     }
 
     if (url.pathname === "/api/discord/config" || url.pathname === "/api/discord/token") {
-      const sendJson = (status: number, body: object) => {
-        res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-        res.end(JSON.stringify(body));
-      };
       const config = url.pathname === "/api/discord/config";
       const method = config ? "GET" : "POST";
       if (req.method !== method) {
         res.setHeader("Allow", method);
         return sendJson(405, { error: "Method not allowed" });
       }
-      if (config) return sendJson(200, { enabled: Boolean(discord), clientId: discord?.clientId ?? null });
+      if (config) {
+        return sendJson(
+          200,
+          discordAuthRequired
+            ? { enabled: Boolean(discord), clientId: discord?.clientId ?? null, authRequired: true }
+            : { enabled: Boolean(discord), clientId: discord?.clientId ?? null },
+        );
+      }
       if (!discord) return sendJson(503, { error: "Discord is not configured" });
       const code = await readDiscordCode(req);
       if (!code) return sendJson(400, { error: "Missing or invalid authorization code" });
       try {
-        return sendJson(200, await exchangeDiscordCode({ ...discord, code }));
+        const exchanged = await exchangeDiscordCode({ ...discord, code });
+        if (!guildAccessGuard) {
+          return sendJson(200, exchanged);
+        }
+        const verified = await guildAccessGuard.verifyUserFromAccessToken(exchanged.access_token);
+        if (!verified.ok) {
+          return sendJson(verified.status, { error: verified.message, code: verified.code });
+        }
+        const sessionToken = signDiscordSession(
+          {
+            userId: verified.userId,
+            displayName: verified.displayName,
+            voiceSource: "discord",
+          },
+          sessionSigningSecret,
+        );
+        return sendJson(
+          200,
+          {
+            access_token: exchanged.access_token,
+            sessionToken,
+            user: {
+              userId: verified.userId,
+              displayName: verified.displayName,
+              voiceSource: "discord",
+            },
+          },
+          {
+            "Set-Cookie": buildSessionCookieHeader(
+              sessionToken,
+              isSecureRequest(req, publicOrigin),
+            ),
+          },
+        );
       } catch {
         return sendJson(502, { error: "Discord token exchange failed" });
       }
@@ -1802,7 +2080,8 @@ export async function startOfficeServer(
             targetAvatarId,
           }),
         tracker: activityTracker,
-        bearerToken: options.mcpToken,
+        bearerToken: effectiveMcpToken,
+        requireAuth: discordAuthRequired,
       });
       return;
     }
@@ -1810,20 +2089,31 @@ export async function startOfficeServer(
     if (url.pathname === "/api/health") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(
-        JSON.stringify({
-          ok: true,
-          roomName,
-          hosts: hosts.getHostSummaries().length,
-          threads: hosts.getAllThreads().length,
-          avatars: office.getAvatars().length,
-        }),
+        JSON.stringify(
+          discordAuthRequired
+            ? { ok: true }
+            : {
+                ok: true,
+                roomName,
+                hosts: hosts.getHostSummaries().length,
+                threads: hosts.getAllThreads().length,
+                avatars: office.getAvatars().length,
+              },
+        ),
       );
       return;
     }
 
     const deviceStreamMatch = /^\/api\/hosts\/([^/]+)\/device-stream$/.exec(url.pathname);
     if (deviceStreamMatch && req.method === "GET") {
-      const hostId = decodeURIComponent(deviceStreamMatch[1]!);
+      const auth = await requireHttpDiscordSession(req, res, url);
+      if (!auth.ok) return;
+      const hostId = safeDecodeURIComponent(deviceStreamMatch[1]!);
+      if (!hostId) {
+        res.writeHead(400, { "Content-Type": "text/plain" });
+        res.end("Bad Request");
+        return;
+      }
       const adapter = hosts.getAdapter(hostId);
       if (!adapter) {
         res.writeHead(404, { "Content-Type": "text/plain" });
@@ -1887,7 +2177,14 @@ export async function startOfficeServer(
 
     const deviceScreenshotMatch = /^\/api\/hosts\/([^/]+)\/device-screenshot$/.exec(url.pathname);
     if (deviceScreenshotMatch && req.method === "GET") {
-      const hostId = decodeURIComponent(deviceScreenshotMatch[1]!);
+      const auth = await requireHttpDiscordSession(req, res, url);
+      if (!auth.ok) return;
+      const hostId = safeDecodeURIComponent(deviceScreenshotMatch[1]!);
+      if (!hostId) {
+        res.writeHead(400, { "Content-Type": "text/plain" });
+        res.end("Bad Request");
+        return;
+      }
       const adapter = hosts.getAdapter(hostId);
       if (!adapter) {
         res.writeHead(404, { "Content-Type": "text/plain" });
@@ -1924,7 +2221,23 @@ export async function startOfficeServer(
 
     const deviceActionMatch = /^\/api\/hosts\/([^/]+)\/device-action$/.exec(url.pathname);
     if (deviceActionMatch && req.method === "POST") {
-      const hostId = decodeURIComponent(deviceActionMatch[1]!);
+      const auth = await requireHttpDiscordSession(req, res, url);
+      if (!auth.ok) return;
+      const hostId = safeDecodeURIComponent(deviceActionMatch[1]!);
+      if (!hostId) {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: false, detail: "Bad Request" }));
+        return;
+      }
+      if (auth.session) {
+        const verifiedAvatarId = `u:discord:${auth.session.userId}`;
+        const ownsHost = hosts.isHostOwner(hostId, verifiedAvatarId, auth.session.displayName);
+        if (!ownsHost) {
+          res.writeHead(403, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: false, detail: "Only the host owner can control this device" }));
+          return;
+        }
+      }
       const adapter = hosts.getAdapter(hostId);
       if (!adapter) {
         res.writeHead(404, { "Content-Type": "application/json" });
@@ -1988,7 +2301,14 @@ export async function startOfficeServer(
 
     const assetMatch = /^\/api\/hosts\/([^/]+)\/asset$/.exec(url.pathname);
     if (assetMatch && (req.method === "GET" || req.method === "HEAD")) {
-      const hostId = decodeURIComponent(assetMatch[1]!);
+      const auth = await requireHttpDiscordSession(req, res, url);
+      if (!auth.ok) return;
+      const hostId = safeDecodeURIComponent(assetMatch[1]!);
+      if (!hostId) {
+        res.writeHead(400, { "Content-Type": "text/plain" });
+        res.end("Bad Request");
+        return;
+      }
       const adapter = hosts.getAdapter(hostId);
       if (!adapter) {
         res.writeHead(404, { "Content-Type": "text/plain" });
@@ -2000,6 +2320,12 @@ export async function startOfficeServer(
       const threadId = url.searchParams.get("threadId");
       const attachmentId = url.searchParams.get("attachmentId");
       const rangeHeader = typeof req.headers.range === "string" ? req.headers.range : undefined;
+
+      if (directPath && !isSafeDirectAssetPath(directPath)) {
+        res.writeHead(400, { "Content-Type": "text/plain" });
+        res.end("Invalid asset path");
+        return;
+      }
 
       try {
         let targetPath = directPath;
@@ -2049,7 +2375,10 @@ export async function startOfficeServer(
 
     const officeAttMatch = /^\/api\/office-attachments\/([^/]+)$/.exec(url.pathname);
     if (officeAttMatch && (req.method === "GET" || req.method === "HEAD")) {
-      const stored = loadOfficeAttachment(decodeURIComponent(officeAttMatch[1]!));
+      const auth = await requireHttpDiscordSession(req, res, url);
+      if (!auth.ok) return;
+      const attId = safeDecodeURIComponent(officeAttMatch[1]!);
+      const stored = attId ? loadOfficeAttachment(attId) : null;
       if (!stored) {
         res.writeHead(404, { "Content-Type": "text/plain" });
         res.end("Attachment not found");
@@ -2057,7 +2386,7 @@ export async function startOfficeServer(
       }
       res.writeHead(200, {
         "Content-Type": stored.mimeType,
-        "Cache-Control": "public, max-age=86400",
+        "Cache-Control": "private, max-age=86400",
         "Content-Length": String(stored.bytes.byteLength),
       });
       res.end(req.method === "HEAD" ? undefined : Buffer.from(stored.bytes));
@@ -2065,6 +2394,8 @@ export async function startOfficeServer(
     }
 
     if (url.pathname === "/api/vakhter/status" && req.method === "GET") {
+      const auth = await requireHttpDiscordSession(req, res, url);
+      if (!auth.ok) return;
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify(vakhterSession.getStatus()));
       return;
@@ -2072,6 +2403,8 @@ export async function startOfficeServer(
 
     const ttsMatch = /^\/api\/tts\/([^/]+)$/.exec(url.pathname);
     if (ttsMatch && req.method === "GET") {
+      const auth = await requireHttpDiscordSession(req, res, url);
+      if (!auth.ok) return;
       const clip = ttsClips.get(ttsMatch[1]!);
       if (!clip || clip.expiresAt < Date.now()) {
         ttsClips.delete(ttsMatch[1]!);
@@ -2166,9 +2499,9 @@ export async function startOfficeServer(
   const tunnelWss = new WebSocketServer({ noServer: true });
   const socketsByAvatarId = new Map<string, Set<string>>();
   const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  const disconnectGraceMs = options.disconnectCleanupGraceMs ?? 5_000;
+  const disconnectGraceMs = options.disconnectCleanupGraceMs ?? 45_000;
   let actualBoundPort = options.port;
-  const publicOrigin = process.env.DISCORD_REDIRECT_URI?.trim() || null;
+  const publicOrigin = (options.publicOrigin ?? process.env.DISCORD_REDIRECT_URI)?.trim() || null;
   const pendingMcpOAuth = new Map<
     string,
     {
@@ -2227,22 +2560,10 @@ export async function startOfficeServer(
   const closeRoomsForDisconnectedUser = (leavingAvatarId: string, leavingName: string) => {
     const ownedHosts = hosts.getOwnedHostIds(leavingAvatarId, leavingName);
     if (ownedHosts.length === 0) return;
-    for (const hostId of ownedHosts) {
-      absentHostIds.add(hostId);
-    }
     const layoutBefore = office.getLayout();
     const closingRooms = layoutBefore.rooms.filter((r) => ownedHosts.includes(r.hostId));
-    let archivedAny = false;
-    for (const room of closingRooms) {
-      if (hosts.archiveAndClearRoomFurniture(`${room.hostId}:${room.threadId}`, room.rect)) {
-        archivedAny = true;
-      }
-    }
-    if (archivedAny) {
-      broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
-    }
     for (const hostId of ownedHosts) {
-      hosts.unpinThreadsForHost(hostId);
+      absentHostIds.add(hostId);
     }
     for (const room of closingRooms) {
       evacuateClosingRoom(room);
@@ -2289,15 +2610,46 @@ export async function startOfficeServer(
     }
   };
 
+  const verifiedSessionByWs = new WeakMap<WebSocket, VerifiedDiscordSession>();
+
   server.on("upgrade", (req, socket, head) => {
-    const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+    const url = safeParseRequestUrl(req);
+    if (!url) {
+      socket.write("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
     if (url.pathname === "/ws/room") {
+      if (discordAuthRequired) {
+        void resolveVerifiedSessionForRequest(req, url)
+          .then((session) => {
+            if (!session) {
+              socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+              socket.destroy();
+              return;
+            }
+            roomWss.handleUpgrade(req, socket, head, (ws) => {
+              verifiedSessionByWs.set(ws, session);
+              roomWss.emit("connection", ws, req);
+            });
+          })
+          .catch(() => {
+            socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+            socket.destroy();
+          });
+        return;
+      }
       roomWss.handleUpgrade(req, socket, head, (ws) => {
         roomWss.emit("connection", ws, req);
       });
       return;
     }
     if (url.pathname === "/ws/tunnel") {
+      if (discordAuthRequired && !options.tunnelSecret) {
+        socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+        socket.destroy();
+        return;
+      }
       tunnelWss.handleUpgrade(req, socket, head, (ws) => {
         tunnelWss.emit("connection", ws);
       });
@@ -2458,7 +2810,13 @@ export async function startOfficeServer(
     bindAvatar: (avatarId: string) => void,
   ): Promise<void> {
     if (msg.type === "join") {
-      const targetAvatarId = msg.externalUserId ? `u:${msg.externalUserId}` : socketId;
+      const verifiedSession = verifiedSessionByWs.get(ws) ?? null;
+      const effectiveExternalUserId = verifiedSession
+        ? `discord:${verifiedSession.userId}`
+        : msg.externalUserId;
+      const effectiveName = verifiedSession ? verifiedSession.displayName : msg.name;
+      const effectiveVoiceSource = verifiedSession ? verifiedSession.voiceSource : msg.voiceSource;
+      const targetAvatarId = effectiveExternalUserId ? `u:${effectiveExternalUserId}` : socketId;
       const pendingLeave = disconnectTimers.get(targetAvatarId);
       if (pendingLeave) {
         clearTimeout(pendingLeave);
@@ -2478,10 +2836,10 @@ export async function startOfficeServer(
       }
       const avatar = office.addAvatar({
         id: targetAvatarId,
-        name: msg.name,
+        name: effectiveName,
         color: msg.color,
-        voiceSource: msg.voiceSource,
-        externalUserId: msg.externalUserId,
+        voiceSource: effectiveVoiceSource,
+        externalUserId: effectiveExternalUserId,
       });
       bindAvatar(targetAvatarId);
       const canRestorePresence =
@@ -3496,6 +3854,8 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "start_mcp_oauth") {
+      const verifiedSession = verifiedSessionByWs.get(ws) ?? null;
+      const effectiveOwnerName = verifiedSession ? verifiedSession.displayName : msg.ownerName;
       try {
         const parsedTarget = new URL(msg.mcpUrl.trim());
         if (!allowPrivateHosts && isPrivateOrLocalHostname(parsedTarget.hostname)) {
@@ -3511,7 +3871,7 @@ export async function startOfficeServer(
         const flow = await startMcpOAuthAuthorization({
           mcpUrl: msg.mcpUrl,
           redirectUri,
-          clientLabel: `T3 Office (${msg.ownerName})`,
+          clientLabel: `T3 Office (${effectiveOwnerName})`,
         });
         for (const [k, v] of pendingMcpOAuth) {
           if (Date.now() - v.createdAt > 10 * 60_000) {
@@ -3520,7 +3880,7 @@ export async function startOfficeServer(
         }
         pendingMcpOAuth.set(flow.state, {
           flow,
-          ownerName: msg.ownerName,
+          ownerName: effectiveOwnerName,
           ownerUserId: avatarId,
           customName: msg.name,
           createdAt: Date.now(),
@@ -3540,16 +3900,23 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "register_pairing_link") {
+      const verifiedSession = verifiedSessionByWs.get(ws) ?? null;
+      const effectiveOwnerName = verifiedSession ? verifiedSession.displayName : msg.ownerName;
       try {
         const parsed = parsePairingLink(msg.pairingInput);
         const parsedUrl = new URL(parsed.baseUrl);
         const parsedIsPrivate = isPrivateOrLocalHostname(parsedUrl.hostname);
 
+        if (msg.targetHostId && !isHostOwner(msg.targetHostId)) {
+          sendTo(ws, { type: "error", message: "Only the host owner can update credentials for this host." });
+          return;
+        }
+
         let upgradeTarget = msg.targetHostId
           ? hosts.getDirectHostConfig(msg.targetHostId)
           : null;
         if (!upgradeTarget && parsedIsPrivate && !allowPrivateHosts) {
-          const candidate = hosts.findDirectHostForOwner(avatarId, msg.ownerName);
+          const candidate = hosts.findDirectHostForOwner(avatarId, effectiveOwnerName);
           if (candidate && !isPrivateOrLocalHostname(new URL(candidate.baseUrl).hostname)) {
             upgradeTarget = candidate;
           }
@@ -3564,7 +3931,7 @@ export async function startOfficeServer(
           const creds = await resolveT3Credentials({
             baseUrl: upgradeTarget.baseUrl,
             rawToken: parsed.rawToken,
-            clientLabel: `T3 Office (${msg.ownerName})`,
+            clientLabel: `T3 Office (${effectiveOwnerName})`,
             requireExchange: true,
           });
           hosts.upgradeDirectHostCredentials(upgradeTarget.id, {
@@ -3586,18 +3953,18 @@ export async function startOfficeServer(
         const creds = await resolveT3Credentials({
           baseUrl: parsed.baseUrl,
           rawToken: parsed.rawToken,
-          clientLabel: `T3 Office (${msg.ownerName})`,
+          clientLabel: `T3 Office (${effectiveOwnerName})`,
         });
         const label =
           msg.name && msg.name.trim().length > 0
             ? msg.name.trim()
-            : (creds.suggestedName ?? `${msg.ownerName}'s T3`);
+            : (creds.suggestedName ?? `${effectiveOwnerName}'s T3`);
         const hostId = hosts.registerDirectHost({
           name: label,
           baseUrl: creds.baseUrl,
           token: creds.accessToken,
           mcpToken: creds.mcpToken,
-          ownerName: msg.ownerName,
+          ownerName: effectiveOwnerName,
           ownerUserId: avatarId,
         });
         await hosts.refreshHost(hostId);
@@ -3616,6 +3983,8 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "register_direct_host") {
+      const verifiedSession = verifiedSessionByWs.get(ws) ?? null;
+      const effectiveOwnerName = verifiedSession ? verifiedSession.displayName : msg.ownerName;
       try {
         const targetUrl = new URL(msg.baseUrl);
         if (!allowPrivateHosts && isPrivateOrLocalHostname(targetUrl.hostname)) {
@@ -3625,14 +3994,14 @@ export async function startOfficeServer(
         const creds = await resolveT3Credentials({
           baseUrl: msg.baseUrl,
           rawToken: msg.token,
-          clientLabel: `T3 Office (${msg.ownerName})`,
+          clientLabel: `T3 Office (${effectiveOwnerName})`,
         });
         const hostId = hosts.registerDirectHost({
           name: msg.name,
           baseUrl: creds.baseUrl,
           token: creds.accessToken,
           mcpToken: creds.mcpToken,
-          ownerName: msg.ownerName,
+          ownerName: effectiveOwnerName,
           ownerUserId: avatarId,
         });
         await hosts.refreshHost(hostId);
