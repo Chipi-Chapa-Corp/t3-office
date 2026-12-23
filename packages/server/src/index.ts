@@ -99,7 +99,6 @@ import { CALL_RECORDINGS_DIRECTORY, CallRecorder, type CallRecorderOptions } fro
 import { VakhterSession } from "./discord/vakhterSession.ts";
 import { announceStarted, isStandby, waitForPreviousVersion } from "./handover.ts";
 import { LaunchPermissions } from "./launchPermissions.ts";
-import { cleanupReport } from "./discord/oneOffCleanup.ts";
 import { DiscordVakhterBot } from "./discord/voiceBot.ts";
 import {
   DEFAULT_ALLOWED_CHAT_IDS,
@@ -2276,12 +2275,6 @@ export async function startOfficeServer(
         bearerToken: effectiveMcpToken,
         requireAuth: discordAuthRequired,
       });
-      return;
-    }
-
-    if (url.pathname === "/api/recording-marks-cleanup") {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify(cleanupReport));
       return;
     }
 
