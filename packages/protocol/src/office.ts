@@ -188,6 +188,7 @@ export const VakhterStatusSchema = z.object({
   lastCommand: z.string().nullable(),
   lastReply: z.string().nullable(),
   lastError: z.string().nullable(),
+  recording: z.boolean(),
   updatedAt: z.number(),
 });
 export type VakhterStatus = z.infer<typeof VakhterStatusSchema>;
@@ -206,6 +207,7 @@ export function createDefaultVakhterStatus(enabled = false): VakhterStatus {
     lastCommand: null,
     lastReply: null,
     lastError: null,
+    recording: false,
     updatedAt: Date.now(),
   };
 }

@@ -89,6 +89,7 @@ import {
 import { type AzureSpeechConfig } from "./discord/azureSpeech.ts";
 import { AgentSpeechQueue } from "./discord/agentSpeechQueue.ts";
 import { type PollyTtsConfig } from "./discord/pollyTts.ts";
+import { CALL_RECORDINGS_DIRECTORY, CallRecorder, type CallRecorderOptions } from "./discord/callRecorder.ts";
 import { VakhterSession } from "./discord/vakhterSession.ts";
 import { announceStarted, isStandby, waitForPreviousVersion } from "./handover.ts";
 import { LaunchPermissions } from "./launchPermissions.ts";
@@ -110,6 +111,7 @@ export interface OfficeServerOptions {
   readonly vakhterAllowedUsers?: readonly string[];
   readonly vakhterAllowCloudStt?: boolean;
   readonly pollyTts?: PollyTtsConfig | null;
+  readonly callRecording?: CallRecorderOptions | null;
   readonly azureSpeech?: AzureSpeechConfig | null;
   readonly port: number;
   readonly host?: string;
@@ -604,6 +606,7 @@ export async function startOfficeServer(
       : undefined);
 
   const launchPermissions = new LaunchPermissions();
+  const callRecorder = options.callRecording ? new CallRecorder(options.callRecording) : null;
   const vakhterSession = new VakhterSession({
     enabled: discordBotToken.length > 0,
     hosts,
@@ -613,6 +616,7 @@ export async function startOfficeServer(
     pollyTts: options.pollyTts ?? null,
     azureSpeech: options.azureSpeech ?? null,
     isAgentVoice: (heardAt, text) => agentSpeech.isOwnVoice(heardAt, text),
+    recorder: callRecorder,
     onStatusChange: (state) => {
       broadcast({ type: "vakhter_state", state });
     },
@@ -630,6 +634,7 @@ export async function startOfficeServer(
             voiceStateFile: options.stateFile
               ? path.join(path.dirname(options.stateFile), "vakhter-voice.json")
               : undefined,
+            recorder: callRecorder,
             onVoicePresenceChange: (event) => {
               onVoicePresenceRef?.(event);
             },
@@ -4531,6 +4536,7 @@ export async function startOfficeServer(
         if (telegramBot) {
           void telegramBot.stop().catch(() => undefined);
         }
+        void callRecorder?.dispose();
         for (const timer of disconnectTimers.values()) {
           clearTimeout(timer);
         }
@@ -4595,12 +4601,21 @@ if (isEntrypoint) {
       : null;
 
   const vakhterPhaseFile = path.join(os.tmpdir(), "vakhter-phase");
+  const callRecording: CallRecorderOptions | null =
+    process.env.VAKHTER_RECORDING === "1"
+      ? {
+          directory: path.join(path.dirname(stateFile), CALL_RECORDINGS_DIRECTORY),
+          retentionDays: Number(process.env.VAKHTER_RECORDING_DAYS ?? "30"),
+          maxBytes: Number(process.env.VAKHTER_RECORDING_MAX_GB ?? "5") * 1024 ** 3,
+        }
+      : null;
 
   if (isStandby) await waitForPreviousVersion();
 
   void startOfficeServer({
     port,
     demoMode,
+    callRecording,
     discordBotToken: process.env.DISCORD_BOT_TOKEN,
     discordGuildId: process.env.DISCORD_GUILD_ID,
     telegramBotToken: process.env.TELEGRAM_BOT_TOKEN,

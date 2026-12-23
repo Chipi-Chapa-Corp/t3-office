@@ -751,6 +751,7 @@ describe("T3 Office MCP endpoint", () => {
   }) => {
     const receivedCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
     const launchedThreads: Array<{ readonly id: string; readonly title: string }> = [];
+    const answers: string[] = [];
     const server = http.createServer((req, res) => {
       if (req.headers.authorization !== `Bearer ${opts.token}`) {
         res.writeHead(401, { "Content-Type": "application/json" });
@@ -842,7 +843,11 @@ describe("T3 Office MCP endpoint", () => {
             if (tname === "t3_thread_read") {
               wrap({
                 threadId: opts.threadId,
-                messages: [{ id: "m1", role: "assistant", text: `Hello from ${opts.owner}` }],
+                messages: [`Hello from ${opts.owner}`, ...answers].map((text, index) => ({
+                  id: `m${index + 1}`,
+                  role: "assistant",
+                  text,
+                })),
               });
               return;
             }
@@ -877,6 +882,7 @@ describe("T3 Office MCP endpoint", () => {
     return {
       port,
       receivedCalls,
+      answers,
       close: () => new Promise<void>((resolve) => server.close(() => resolve())),
     };
   };
@@ -1526,6 +1532,7 @@ describe("T3 Office MCP endpoint", () => {
     const tellVakhter = async (socket: TestSocket, text: string) => {
       const heard = () => laptop.receivedCalls.filter(({ name }) => name === "t3_thread_send").length;
       const before = heard();
+      laptop.answers.push("Готово.");
       socket.send({ type: "send_vakhter_message", text });
       await vi.waitFor(() => expect(heard()).toBe(before + 1), 5_000);
     };
