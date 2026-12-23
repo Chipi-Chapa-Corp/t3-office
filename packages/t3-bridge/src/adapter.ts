@@ -52,6 +52,7 @@ export interface T3HostAdapter {
     projectId?: string | null;
     title: string;
     message?: string;
+    attachments?: readonly UploadAttachmentInput[];
     scratch?: boolean;
     worktree?: boolean;
     modelSelection?: T3ModelSelection;
@@ -194,6 +195,7 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     projectId?: string | null;
     title: string;
     message?: string;
+    attachments?: readonly UploadAttachmentInput[];
     scratch?: boolean;
     worktree?: boolean;
     modelSelection?: T3ModelSelection;

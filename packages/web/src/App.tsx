@@ -1946,6 +1946,7 @@ export function App() {
         const ok = client.send({
           type: "send_vakhter_message",
           text,
+          attachments,
         });
         if (!ok) {
           showError("Connection lost — message kept in draft. Retry in a second.");
@@ -1964,7 +1965,7 @@ export function App() {
           threadId: activeZone.targetThreadId,
           text,
           mode,
-          attachments: attachments.length > 0 ? attachments : undefined,
+          attachments,
         });
         if (!ok) {
           showError("Connection lost — message kept in draft. Retry in a second.");
@@ -1987,6 +1988,7 @@ export function App() {
         projectId: quickProject?.id ?? null,
         title: deriveRoomTitle(text),
         message: text,
+        attachments,
         scratch: isScratch,
         worktree: !isScratch && quickWorktree,
         modelSelection: quickModelSelection ?? undefined,
