@@ -671,7 +671,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: "office_t3_thread_send",
     description:
-      "Federated replacement for t3_thread_send across ALL participants' T3 Code hosts. Sends a message/instruction to any participant's thread. Auto-resolves hostId from threadId when omitted.",
+      "Federated replacement for t3_thread_send across ALL participants' T3 Code hosts. Sends a message/instruction to any participant's thread: a working agent sees it inside its current turn, an idle one starts a turn, and nothing waits in a queue. Auto-resolves hostId from threadId when omitted.",
     inputSchema: {
       type: "object",
       properties: {
@@ -681,7 +681,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
         },
         threadId: { type: "string" },
         message: { type: "string" },
-        mode: { type: "string", enum: ["auto", "queue", "steer", "restart"] },
+        mode: { type: "string", enum: ["steer", "restart"], default: "steer" },
         freshContext: { type: "boolean" },
         clientRequestId: { type: "string" },
       },
@@ -1461,6 +1461,10 @@ function buildAreaFurnitureSnapshot(
     furnitureCount: items.length,
     furniture: items,
   };
+}
+
+function toT3SendMode(mode: unknown): "auto" | "restart" {
+  return mode === "restart" ? "restart" : "auto";
 }
 
 function resolveTargetHost(
@@ -2337,11 +2341,12 @@ async function executeTool(
     const access = checkThreadWriteAccess(ctx, requester, host, threadId);
     if (!access.allowed) return { ok: false, errorMessage: access.error };
     const { hostId: _ignored, ...rest } = args;
+    const mode = toT3SendMode(args.mode);
     try {
       const result = await ctx.briefings.deliver(host.id, threadId, message, async (text) =>
         adapter.callMcpTool
-          ? adapter.callMcpTool("t3_thread_send", { ...rest, message: text })
-          : (await adapter.sendMessage(threadId, text, (args.mode as "auto" | "queue" | "steer" | "restart") ?? "auto"),
+          ? adapter.callMcpTool("t3_thread_send", { ...rest, message: text, mode })
+          : (await adapter.sendMessage(threadId, text, mode),
             { ok: true, threadId }),
       );
       void ctx.refreshHost(host.id).catch(() => undefined);
@@ -2601,7 +2606,9 @@ async function executeTool(
   if (name === "office_t3_tool_call") {
     const toolName = typeof args.name === "string" ? args.name.trim() : "";
     if (!toolName) return { ok: false, errorMessage: "name is required." };
-    const toolArgs = asObj(args.arguments) ?? {};
+    const givenArgs = asObj(args.arguments) ?? {};
+    const toolArgs =
+      toolName === "t3_thread_send" ? { ...givenArgs, mode: toT3SendMode(givenArgs.mode) } : givenArgs;
     const threadHint = typeof toolArgs.threadId === "string" ? toolArgs.threadId : undefined;
     const resolved = resolveTargetHost(
       ctx,

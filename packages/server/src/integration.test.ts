@@ -311,7 +311,9 @@ async function startFakeT3Server(
               };
             }
           } else if (tool === "t3_thread_send") {
-            if (args.mode === "steer" && args.message === "[Alice]: Steer idle fallback") {
+            const isWorking = threads.find((t) => t.id === args.threadId)?.status === "running";
+            const turnJustEnded = args.message === "[Alice]: Steer idle fallback";
+            if (args.mode === "steer" && (!isWorking || turnJustEnded)) {
               result = {
                 isError: true,
                 content: [{ type: "text", text: "Cannot steer idle thread" }],
@@ -322,7 +324,8 @@ async function startFakeT3Server(
                 message: String(args.message),
                 mode: String(args.mode),
               });
-              result = { structuredContent: { ok: true } };
+              const delivery = !isWorking ? "started" : args.mode === "queue" ? "queued" : "steered";
+              result = { structuredContent: { ok: true, delivery } };
             }
           } else if (tool === "t3_thread_launch") {
             const newId = `${label}-launched-${launches.length + 1}`;
@@ -1648,7 +1651,7 @@ describe("t3-office end-to-end integration", () => {
     expect(cleared.strokes.some((s) => s.id === "stroke-mop-1")).toBe(false);
   });
 
-  it("briefs every agent launched from the office exactly once and hides the briefing in its room", async () => {
+  const startOfficeWithHost = async () => {
     const fakeT3 = await startFakeT3Server("brief", "tok-brief");
     cleanups.push(() => fakeT3.close());
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
@@ -1677,9 +1680,17 @@ describe("t3-office end-to-end integration", () => {
           params: { name, arguments: { hostId, ...args } },
         }),
       });
-      const { result } = (await response.json()) as { result: { isError?: boolean } };
+      const { result } = (await response.json()) as {
+        result: { isError?: boolean; structuredContent: { result: { delivery?: string } } };
+      };
       expect(result.isError ?? false).toBe(false);
+      return result.structuredContent.result;
     };
+    return { fakeT3, owner, hostId, callOffice };
+  };
+
+  it("briefs every agent launched from the office exactly once and hides the briefing in its room", async () => {
+    const { fakeT3, owner, hostId, callOffice } = await startOfficeWithHost();
     const briefed = (task: string) => `${task}\n\n${OFFICE_BRIEFING}`;
 
     owner.send({ type: "launch_thread", hostId, title: "Map", message: "Task from the map", scratch: true });
@@ -1717,5 +1728,23 @@ describe("t3-office end-to-end integration", () => {
       "Second",
       "Follow-up",
     ]);
+  });
+
+  it("steers agent messages into a running turn, starts idle threads and never queues", async () => {
+    const { callOffice } = await startOfficeWithHost();
+    const deliveries = async (threadId: string) => {
+      const seen: Array<string | undefined> = [];
+      for (const mode of [undefined, "steer", "auto", "queue"]) {
+        const message = { threadId, message: "Heads-up", ...(mode ? { mode } : {}) };
+        seen.push((await callOffice("office_t3_thread_send", message)).delivery);
+        seen.push(
+          (await callOffice("office_t3_tool_call", { name: "t3_thread_send", arguments: message })).delivery,
+        );
+      }
+      return new Set(seen);
+    };
+    await callOffice("office_t3_thread_launch", { title: "Idle" });
+    expect(await deliveries("brief-main")).toEqual(new Set(["steered"]));
+    expect(await deliveries("brief-launched-1")).toEqual(new Set(["started"]));
   });
 });
