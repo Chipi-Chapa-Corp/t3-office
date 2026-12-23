@@ -2573,7 +2573,7 @@ export async function startOfficeServer(
           }
         } catch {}
       }
-      if (!stat) {
+      if (!stat && !rel.startsWith("assets/")) {
         try {
           const st = fs.statSync(filePath);
           if (st.isFile()) stat = st;
