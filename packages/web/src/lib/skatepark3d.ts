@@ -550,6 +550,16 @@ interface Slab {
 
 const CURB_LIP = 0.02;
 
+const slabsByLayout = new WeakMap<OfficeLayout, readonly Slab[]>();
+
+function getSlabs(layout: OfficeLayout): readonly Slab[] {
+  const known = slabsByLayout.get(layout);
+  if (known) return known;
+  const slabs = planSlabs(layout);
+  slabsByLayout.set(layout, slabs);
+  return slabs;
+}
+
 function planSlabs(layout: OfficeLayout): readonly Slab[] {
   const park = getSkateparkWorldRect(layout);
   const { hallwayRect } = layout;
@@ -572,7 +582,7 @@ function planSlabs(layout: OfficeLayout): readonly Slab[] {
 }
 
 export function sampleSkateparkGround(worldX: number, worldZ: number, layout: OfficeLayout): number | null {
-  const isInside = planSlabs(layout).some(
+  const isInside = getSlabs(layout).some(
     ({ x, z, width, depth }) => Math.abs(worldX - x) <= width / 2 && Math.abs(worldZ - z) <= depth / 2,
   );
   return isInside ? GROUND_Y + SLAB_TOP_OFFSET : null;
@@ -628,7 +638,7 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
     metalness: 0.65,
   });
 
-  for (const { x, z, width, depth, height, isCurb } of planSlabs(layout)) {
+  for (const { x, z, width, depth, height, isCurb } of getSlabs(layout)) {
     const slab = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), isCurb ? hazardYellowMat : concreteMat);
     slab.position.set(x, GROUND_Y + SLAB_TOP_OFFSET - height / 2 + (isCurb ? CURB_LIP : 0), z);
     slab.castShadow = isCurb;

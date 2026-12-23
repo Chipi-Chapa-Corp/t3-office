@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   BODY_SLAB,
   getOfficeExteriorBounds,
+  type Collider,
   type FurnitureKind,
   type OfficeLayout,
   type PlacedFurniture,
@@ -9,14 +10,16 @@ import {
 import { FURNITURE_CATALOG } from "../furniture3d.ts";
 import { loadModel } from "../modelLoader.ts";
 import { toWorldX, toWorldZ } from "../office3dBuilder.ts";
-import { PLAYER_COLLISION_RADIUS, movePlayer } from "../playerMotion.ts";
+import { type MapPoint, PLAYER_COLLISION_RADIUS, movePlayer } from "../playerMotion.ts";
 import { sampleSkateparkSurface } from "../skatepark3d.ts";
 import { createMap } from "./testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "./testing/realModels.ts";
 import { CEILING_SLACK, buildVisibleWorld, rasterizeVisible, toWorldDistance } from "./testing/visibleWorld.ts";
 
 const STEP = 10;
-const CELL = 0.08;
+const CELL = 0.1;
+const TILE = 200;
+const TILE_MARGIN = 40;
 const TOUCH_GAP = 0.25;
 const BODY_OVERLAP = 0.12;
 const MAX_OFF_GROUND = 0.05;
@@ -108,6 +111,23 @@ function walkEverywhere(layout: OfficeLayout, furniture: readonly PlacedFurnitur
     return inTheWay === undefined ? null : names[grid.owner[inTheWay]!]!;
   };
 
+  const tiles = new Map<string, readonly Collider[]>();
+  const collidersNear = ({ x, y }: MapPoint): readonly Collider[] => {
+    const col = Math.floor(x / TILE);
+    const row = Math.floor(y / TILE);
+    const key = `${col}:${row}`;
+    const known = tiles.get(key);
+    if (known) return known;
+    const half = TILE / 2 + TILE_MARGIN;
+    const near = world.colliders.filter(
+      (collider) =>
+        Math.abs(collider.x - (col + 0.5) * TILE) < half + collider.reachX &&
+        Math.abs(collider.y - (row + 0.5) * TILE) < half + collider.reachY,
+    );
+    tiles.set(key, near);
+    return near;
+  };
+
   const invisibleWalls: Finding[] = [];
   const walkedThrough: Finding[] = [];
   const offTheGround: Finding[] = [];
@@ -124,12 +144,13 @@ function walkEverywhere(layout: OfficeLayout, furniture: readonly PlacedFurnitur
       offTheGround.push({ x: toWorldX(from.x), z: toWorldZ(from.y), what: `feet ${offGround.toFixed(2)} m above ${names[grid.underfootOwner[at]!]}` });
     }
     if (overlap) walkedThrough.push({ x: toWorldX(from.x), z: toWorldZ(from.y), what: overlap });
+    const colliders = collidersNear(from);
     const elevation = sampleSkateparkSurface(from.x, from.y, layout).surfaceY;
     for (const [dx, dy] of [[STEP, 0], [-STEP, 0], [0, STEP], [0, -STEP]] as const) {
       const target = { x: from.x + dx, y: from.y + dy };
-      const moved = movePlayer(from, target, world.colliders, layout, elevation);
+      const moved = movePlayer(from, target, colliders, layout, elevation);
       const landing = sampleSkateparkSurface(moved.x, moved.y, layout).surfaceY;
-      const to = landing < elevation ? movePlayer(moved, moved, world.colliders, layout, landing) : moved;
+      const to = landing < elevation ? movePlayer(moved, moved, colliders, layout, landing) : moved;
       const missedBy = Math.hypot(to.x - target.x, to.y - target.y);
       if (missedBy > 2) {
         if (gapAt(target.x, target.y) > radius + TOUCH_GAP && !moved.hitWall && !to.hitWall) {
