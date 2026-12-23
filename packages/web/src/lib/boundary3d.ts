@@ -8,7 +8,7 @@ import {
   type Collider,
   type OfficeLayout,
 } from "@t3-office/protocol";
-import type { VehiclePose } from "./departureRide.ts";
+import type { VehiclePose } from "./vehicleRide.ts";
 import type { BuiltExteriorWorld } from "./exteriorWorld3d.ts";
 import { type InstanceTransform, buildInstancedGLB } from "./modelLoader.ts";
 
@@ -29,7 +29,8 @@ const BAR_HEIGHT = 0.95;
 const BAR_STRIPES = 9;
 const POST_HALF = 0.14;
 
-export function buildBoundary(layout: OfficeLayout, exterior: BuiltExteriorWorld): Boundary {
+export function buildBoundary(layout: OfficeLayout, exterior: BuiltExteriorWorld): Boundary | null {
+  if (!exterior.throughRoad) return null;
   const bounds = getOfficeExteriorBounds(layout);
   const minX = bounds.x * WORLD_SCALE;
   const maxX = (bounds.x + bounds.w) * WORLD_SCALE;

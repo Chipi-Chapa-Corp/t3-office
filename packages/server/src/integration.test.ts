@@ -10,6 +10,7 @@ interface FakeT3Server {
   readonly port: number;
   readonly receivedMessages: Array<{ threadId: string; message: string; mode: string }>;
   readonly launches: Array<Record<string, unknown>>;
+  readonly deliveredFiles: ReadonlyArray<{ threadId: string; name: string; content: string }>;
   readonly settledThreads: string[];
   readonly receivedVoiceBytes: () => number;
   close(): Promise<void>;
@@ -25,6 +26,13 @@ async function startFakeT3Server(
   const settledThreads: string[] = [];
   let voiceBytes = 0;
   const launches: Array<Record<string, unknown>> = [];
+  const uploads = new Map<string, string>();
+  const deliveredFiles: Array<{ threadId: string; name: string; content: string }> = [];
+  const recordDeliveredFiles = (threadId: string, attachments: unknown) => {
+    for (const { id, name } of (attachments ?? []) as Array<{ id: string; name: string }>) {
+      deliveredFiles.push({ threadId, name, content: uploads.get(id)! });
+    }
+  };
   const threads: Array<Record<string, unknown>> = [
     {
       id: `${label}-main`,
@@ -193,6 +201,17 @@ async function startFakeT3Server(
       return;
     }
 
+    if (url.pathname.startsWith("/api/uploads/") && req.method === "POST") {
+      const chunks: Buffer[] = [];
+      req.on("data", (c) => chunks.push(c as Buffer));
+      req.on("end", () => {
+        uploads.set(url.pathname.slice("/api/uploads/".length), Buffer.concat(chunks).toString());
+        res.writeHead(200);
+        res.end();
+      });
+      return;
+    }
+
     if (url.pathname === "/api/attachments/img-1") {
       res.writeHead(200, { "Content-Type": "image/png" });
       res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
@@ -289,7 +308,7 @@ async function startFakeT3Server(
                       itemId: "msg-0",
                       type: "user_message",
                       text: launches.find((l) => l.threadId === args.threadId)?.message ?? "Check auth",
-                      updatedAt: "2026-12-13T17:59:59Z",
+                      updatedAt: new Date().toISOString(),
                     },
                     {
                       itemId: "msg-1",
@@ -327,9 +346,16 @@ async function startFakeT3Server(
               const delivery = !isWorking ? "started" : args.mode === "queue" ? "queued" : "steered";
               result = { structuredContent: { ok: true, delivery } };
             }
+          } else if (tool === "t3_attachment_prepare_upload") {
+            const attachmentId = `upload-${uploads.size + 1}`;
+            result = { structuredContent: { attachmentId, uploadUrl: `/api/uploads/${attachmentId}` } };
+          } else if (tool === "t3_thread_send_attachments") {
+            recordDeliveredFiles(String(args.threadId), args.attachments);
+            result = { structuredContent: { ok: true } };
           } else if (tool === "t3_thread_launch") {
             const newId = `${label}-launched-${launches.length + 1}`;
             launches.push({ ...args, threadId: newId });
+            recordDeliveredFiles(newId, args.attachments);
             threads.push({
               id: newId,
               projectId: `${label}-proj`,
@@ -449,6 +475,7 @@ async function startFakeT3Server(
     port,
     receivedMessages,
     launches,
+    deliveredFiles,
     settledThreads,
     receivedVoiceBytes: () => voiceBytes,
     close: () =>
@@ -1263,6 +1290,50 @@ describe("t3-office end-to-end integration", () => {
     expect(synced.furniture.some((f) => f.kind === "plant" && f.x === doorX && f.y === doorY)).toBe(
       true,
     );
+  });
+
+  it("delivers files from every office composer to the agent, in new and existing threads", async () => {
+    const office = await startOfficeServer({ port: 0, demoMode: false });
+    cleanups.push(() => office.close());
+    const alice = await TestRoomSocket.connect(office.port);
+    cleanups.push(() => alice.close());
+    alice.send({ type: "join", name: "Alice" });
+    await alice.waitFor("welcome");
+    const host = await startFakeT3Server("files", "tok-files");
+    cleanups.push(() => host.close());
+    const hostId = office.hosts.registerDirectHost({
+      name: "Files Host",
+      baseUrl: `http://127.0.0.1:${host.port}`,
+      token: "tok-files",
+      ownerName: "Alice",
+      ownerUserId: undefined,
+    });
+    await office.hosts.refreshHost(hostId);
+    const file = (content: string) => [
+      { name: `${content}.txt`, mimeType: "text/plain", base64: Buffer.from(content).toString("base64") },
+    ];
+
+    alice.send({ type: "send_vakhter_message", text: "Look at this", attachments: file("first") });
+    const vakhterChat = await alice.waitFor("thread_messages");
+    expect(vakhterChat.messages.find((m) => m.role === "user")?.attachments[0]?.name).toBe("first.txt");
+    alice.send({ type: "send_vakhter_message", text: "", attachments: file("second") });
+    await alice.waitFor("thread_messages");
+    alice.send({ type: "launch_thread", hostId, title: "Room", message: "Fix it", attachments: file("third") });
+    const room = await alice.waitFor("thread_created");
+    alice.send({
+      type: "send_message",
+      hostId,
+      threadId: room.threadId,
+      text: "And this",
+      mode: "auto",
+      attachments: file("fourth"),
+    });
+    await expect.poll(() => host.deliveredFiles).toEqual([
+      { threadId: vakhterChat.threadId, name: "first.txt", content: "first" },
+      { threadId: vakhterChat.threadId, name: "second.txt", content: "second" },
+      { threadId: room.threadId, name: "third.txt", content: "third" },
+      { threadId: room.threadId, name: "fourth.txt", content: "fourth" },
+    ]);
   });
 
   it("persists and re-attaches user-uploaded attachments and configures thread models", async () => {

@@ -110,6 +110,7 @@ export class OfficeState {
       hostMetaById,
       this.#hosts.getUnlockedKeys(),
       minHallwayWidth,
+      this.#hosts.getPrivateKeys(),
     );
     const furnitureShifts = reanchorFurniture
       ? reanchorFurniture(prevLayout, this.#layout)
@@ -259,6 +260,27 @@ export class OfficeState {
       this.#externalIdByAvatar.set(avatar.id, options.externalUserId);
     }
     return avatar;
+  }
+
+  getSignedInAvatars(): { externalUserId: string; avatar: AvatarState }[] {
+    return Array.from(this.#externalIdByAvatar, ([id, externalUserId]) => ({
+      externalUserId,
+      avatar: this.#avatars.get(id)!,
+    }));
+  }
+
+  restoreAvatar(externalUserId: string, saved: AvatarState): void {
+    const avatar: AvatarState = {
+      ...saved,
+      holdingPtt: false,
+      typing: false,
+      drinking: false,
+      carriedFurnitureKind: null,
+      carriedAgentZoneId: null,
+    };
+    this.#avatars.set(avatar.id, avatar);
+    this.#externalIdByAvatar.set(avatar.id, externalUserId);
+    this.#remember(avatar.id, avatar);
   }
 
   #remember(id: string, avatar: AvatarState): void {

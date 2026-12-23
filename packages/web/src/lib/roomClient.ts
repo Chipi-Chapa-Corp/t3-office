@@ -24,7 +24,14 @@ export class RoomClient {
 
   connect(): void {
     this.#closedManually = false;
+    if (this.#ws && this.#ws.readyState <= WebSocket.OPEN) return;
+    if (this.#reconnectTimer !== null) window.clearTimeout(this.#reconnectTimer);
+    this.#reconnectTimer = null;
     this.#open();
+  }
+
+  get connected(): boolean {
+    return this.#ws?.readyState === WebSocket.OPEN;
   }
 
   #open(): void {
@@ -48,7 +55,7 @@ export class RoomClient {
     ws.addEventListener("close", (event) => {
       this.#callbacks.onClose();
       if (!this.#closedManually && event.code !== 4000) {
-        const delays = [200, 350, 600, 1000, 1500] as const;
+        const delays = [50, 200, 350, 600, 1000, 1500] as const;
         const delay = delays[Math.min(this.#reconnectAttempts, delays.length - 1)]!;
         this.#reconnectAttempts += 1;
         this.#reconnectTimer = window.setTimeout(() => this.#open(), delay);

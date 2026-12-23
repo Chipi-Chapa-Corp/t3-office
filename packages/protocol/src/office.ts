@@ -90,6 +90,7 @@ export const OfficeRoomSchema = z.object({
   ownerUserId: z.string().nullable().default(null),
   ownerColor: z.string().default("#38bdf8"),
   unlocked: z.boolean().default(false),
+  isPrivate: z.boolean().default(false),
   hostEnabled: z.boolean().default(true),
   rect: RectSchema,
   doorRect: RectSchema,
@@ -187,6 +188,7 @@ export const VakhterStatusSchema = z.object({
   lastCommand: z.string().nullable(),
   lastReply: z.string().nullable(),
   lastError: z.string().nullable(),
+  recording: z.boolean(),
   updatedAt: z.number(),
 });
 export type VakhterStatus = z.infer<typeof VakhterStatusSchema>;
@@ -205,6 +207,7 @@ export function createDefaultVakhterStatus(enabled = false): VakhterStatus {
     lastCommand: null,
     lastReply: null,
     lastError: null,
+    recording: false,
     updatedAt: Date.now(),
   };
 }
@@ -664,13 +667,41 @@ export const AvatarStateSchema = z.object({
 });
 export type AvatarState = z.infer<typeof AvatarStateSchema>;
 
+export const LaunchTimingsSchema = z.object({
+  activity: z.boolean(),
+  platform: z.string().max(32).nullable(),
+  sinceLaunchIdMs: z.number().int().nullable(),
+  sinceInstanceIdMs: z.number().int().nullable(),
+  cachedScripts: z.boolean(),
+  renderer: z.string().max(160),
+  cores: z.number().int(),
+  pageMs: z.number().int(),
+  stages: z
+    .object({
+      script: z.number().int(),
+      identity: z.number().int(),
+      connected: z.number().int(),
+      joined: z.number().int(),
+      models: z.number().int(),
+      firstFrame: z.number().int(),
+      playable: z.number().int(),
+    })
+    .partial(),
+});
+export type LaunchTimings = z.infer<typeof LaunchTimingsSchema>;
+
 export const ClientMessageSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("launch_timings"),
+    timings: LaunchTimingsSchema,
+  }),
   z.object({
     type: z.literal("join"),
     name: z.string().min(1).max(32),
     color: z.string().optional(),
     voiceSource: VoiceSourceKindSchema.optional(),
     externalUserId: z.string().optional(),
+    resumeMinigamesFrom: z.number().optional(),
   }),
   z.object({
     type: z.literal("move"),
@@ -801,7 +832,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("send_vakhter_message"),
-    text: z.string().min(1).max(16_000),
+    text: z.string().max(16_000),
+    attachments: z.array(UploadAttachmentInputSchema).max(8).optional(),
   }),
   z.object({
     type: z.literal("launch_thread"),
@@ -809,6 +841,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     projectId: z.string().nullable().optional(),
     title: z.string().min(1).max(160),
     message: z.string().optional(),
+    attachments: z.array(UploadAttachmentInputSchema).max(8).optional(),
     scratch: z.boolean().optional(),
     worktree: z.boolean().optional(),
     modelSelection: T3ModelSelectionSchema.optional(),
@@ -826,11 +859,6 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     knownMediaCount: z.number().int().nonnegative().optional(),
     hostId: z.string(),
     threadId: z.string(),
-  }),
-  z.object({
-    type: z.literal("request_tts"),
-    hostId: z.string(),
-    text: z.string().min(1).max(4000),
   }),
   z.object({
     type: z.literal("start_mcp_oauth"),
@@ -910,15 +938,29 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     score: z.number().int().nonnegative(),
     won: z.boolean(),
     summary: z.string().min(1).max(120),
+    deliveryId: z.string().min(1).max(64).optional(),
   }),
   z.object({
     type: z.literal("minigame_event"),
     furnitureId: z.string().min(1),
     kind: FurnitureKindSchema,
     payload: z.record(z.unknown()),
+    deliveryId: z.string().min(1).max(64).optional(),
   }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
+
+export const MinigameEventMessageSchema = z.object({
+  type: z.literal("minigame_event"),
+  furnitureId: z.string(),
+  kind: FurnitureKindSchema,
+  actorId: z.string(),
+  actorName: z.string(),
+  payload: z.record(z.unknown()),
+  timestamp: z.number(),
+  deliveryId: z.string().optional(),
+});
+export type MinigameEventMessage = z.infer<typeof MinigameEventMessageSchema>;
 
 export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({
@@ -1040,22 +1082,14 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     roomId: z.string(),
   }),
   z.object({
-    type: z.literal("tts_ready"),
-    audioUrl: z.string(),
-  }),
-  z.object({
     type: z.literal("mcp_oauth_ready"),
     authorizeUrl: z.string().url(),
     state: z.string().min(1),
   }),
+  MinigameEventMessageSchema,
   z.object({
-    type: z.literal("minigame_event"),
-    furnitureId: z.string(),
-    kind: FurnitureKindSchema,
-    actorId: z.string(),
-    actorName: z.string(),
-    payload: z.record(z.unknown()),
-    timestamp: z.number(),
+    type: z.literal("minigame_delivered"),
+    deliveryId: z.string(),
   }),
   z.object({
     type: z.literal("furniture_thrown"),

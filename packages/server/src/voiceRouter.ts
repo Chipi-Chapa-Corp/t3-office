@@ -34,6 +34,10 @@ export class VoiceRouter {
     this.#hosts = hosts;
   }
 
+  hasActiveSessions(): boolean {
+    return this.#sessions.size > 0;
+  }
+
   createIngress(kind: VoiceSourceKind): VoiceAudioIngress {
     return {
       kind,

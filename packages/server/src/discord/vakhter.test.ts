@@ -320,12 +320,14 @@ describe("VakhterSession end-to-end orchestration", () => {
       speakerName: "Artem",
       pcm16: makeLoudPcm16(400),
       startedAt: 100,
+      speechEndedAt: Date.now(),
     });
     session.enqueueUtterance({
       speakerId: "u1",
       speakerName: "Artem",
       pcm16: makeLoudPcm16(400),
       startedAt: 150,
+      speechEndedAt: Date.now(),
     });
 
     await vi.waitFor(() => {
@@ -470,6 +472,7 @@ describe("VakhterSession end-to-end orchestration", () => {
       speakerName: "Artem",
       pcm16: makeLoudPcm16(400),
       startedAt: 100,
+      speechEndedAt: Date.now(),
     });
 
     await vi.waitFor(() => {
@@ -505,6 +508,7 @@ describe("VakhterSession end-to-end orchestration", () => {
       speakerName: "Artem",
       pcm16: makeLoudPcm16(400),
       startedAt: 200,
+      speechEndedAt: Date.now(),
     });
 
     await vi.waitFor(() => {
@@ -897,12 +901,13 @@ describe("Discord voice resilience", () => {
       },
     });
 
-    session.setSpeakerActive("u1", "Artem", true);
+    session.setAudioBuffering("u1", "Artem", true);
     session.enqueueUtterance({
       speakerId: "u1",
       speakerName: "Artem",
       pcm16: makeLoudPcm16(400),
       startedAt: 100,
+      speechEndedAt: Date.now(),
     });
 
     await new Promise((r) => setTimeout(r, 120));
@@ -913,8 +918,9 @@ describe("Discord voice resilience", () => {
       speakerName: "Artem",
       pcm16: makeLoudPcm16(400),
       startedAt: 220,
+      speechEndedAt: Date.now(),
     });
-    session.setSpeakerActive("u1", "Artem", false);
+    session.setAudioBuffering("u1", "Artem", false);
 
     await vi.waitFor(() => {
       expect(played.length).toBe(1);
@@ -1011,6 +1017,7 @@ describe("Discord voice resilience", () => {
       speakerName: "Artem",
       pcm16: makeLoudPcm16(400),
       startedAt: 100,
+      speechEndedAt: Date.now(),
     });
     session.setSpeakerActive("u1", "Artem", false);
 
@@ -1022,6 +1029,7 @@ describe("Discord voice resilience", () => {
       speakerName: "Artem",
       pcm16: makeLoudPcm16(400),
       startedAt: 220,
+      speechEndedAt: Date.now(),
     });
     session.setAudioBuffering("u1", "Artem", false);
 
@@ -1176,12 +1184,14 @@ describe("Discord voice resilience", () => {
       speakerName: "Alice",
       pcm16: taggedPcm(1),
       startedAt: 100,
+      speechEndedAt: Date.now(),
     });
     session.enqueueUtterance({
       speakerId: "u-bob",
       speakerName: "Bob",
       pcm16: taggedPcm(2),
       startedAt: 105,
+      speechEndedAt: Date.now(),
     });
 
     await vi.waitFor(() => {
@@ -1205,6 +1215,7 @@ describe("Discord voice resilience", () => {
       speakerName: "Charlie",
       pcm16: taggedPcm(3),
       startedAt: 300,
+      speechEndedAt: Date.now(),
     });
 
     await vi.waitFor(() => {
@@ -1313,6 +1324,7 @@ describe("Discord voice resilience", () => {
       speakerName: "Krico",
       pcm16: makeLoudPcm16(400),
       startedAt: 100,
+      speechEndedAt: Date.now(),
     });
 
     await vi.waitFor(() => {
@@ -1419,6 +1431,7 @@ describe("Discord voice resilience", () => {
       speakerName: "Artem",
       pcm16: makeLoudPcm16(400),
       startedAt: 100,
+      speechEndedAt: Date.now(),
     });
 
     await new Promise((r) => setTimeout(r, 150));
@@ -1538,6 +1551,7 @@ describe("Discord voice resilience", () => {
       speakerName: "Artem",
       pcm16: makeLoudPcm16(400),
       startedAt: 100,
+      speechEndedAt: Date.now(),
     });
     await vi.waitFor(() => {
       expect(session.isSpeaking()).toBe(true);
@@ -1558,6 +1572,7 @@ describe("Discord voice resilience", () => {
       speakerName: "Artem",
       pcm16: makeLoudPcm16(400),
       startedAt: 200,
+      speechEndedAt: Date.now(),
     });
     await vi.waitFor(() => {
       expect(session.isSpeaking()).toBe(true);
@@ -1705,6 +1720,7 @@ describe("Discord voice resilience", () => {
       speakerName: "Artem",
       pcm16: makeLoudPcm16(400),
       startedAt: 100,
+      speechEndedAt: Date.now(),
     });
 
     await vi.waitFor(() => {
@@ -1716,6 +1732,93 @@ describe("Discord voice resilience", () => {
     expect(adapter.synthesizeSpeech).not.toHaveBeenCalled();
 
     fetchSpy.mockRestore();
+    session.dispose();
+  });
+
+  it("runs requests of different people queued behind a busy turn separately, each as its author", async () => {
+    const messages: T3Message[] = [];
+    const turns: { readonly text: string; readonly speaker: string | undefined }[] = [];
+    let status: T3ThreadStatus = "idle";
+    let phrase = "";
+    const summary: T3HostSummary = {
+      id: "host-olga",
+      name: "Olga laptop",
+      ownerName: "Olga",
+      mode: "direct",
+      connected: true,
+      enabled: true,
+      speechAvailable: true,
+      localSpeechReady: true,
+      ttsAvailable: true,
+      projects: [],
+      providers: [],
+      threadsCount: 0,
+      lastError: null,
+    };
+    const startTurn = (text: string) => {
+      turns.push({ text, speaker: session.getActiveSpeaker(summary.id)?.displayName });
+      status = "running";
+    };
+    const finishTurn = () => {
+      messages.push({
+        id: `answer-${messages.length}`,
+        role: "assistant",
+        author: "assistant",
+        text: "Готово.",
+        createdAt: new Date().toISOString(),
+        attachments: [],
+        toolName: null,
+        status: "completed",
+      });
+      status = "completed";
+    };
+    const adapter = {
+      ...summary,
+      transcribePcm16: async () => phrase,
+      launchThread: async ({ message }: { message: string }) => {
+        startTurn(message);
+        return "thr-olga";
+      },
+      sendMessage: async (_threadId: string, text: string) => startTurn(text),
+      archiveThread: async () => undefined,
+      unarchiveThread: async () => undefined,
+      readThread: async () => ({ messages: [...messages], threadStatus: status }),
+      synthesizeSpeech: async () => ({ mimeType: "audio/mpeg", bytes: new Uint8Array([1]) }),
+    } as unknown as T3HostAdapter;
+    const session: VakhterSession = new VakhterSession({
+      enabled: true,
+      hosts: { getHostSummaries: () => [summary], getAdapter: () => adapter },
+      pollIntervalMs: 10,
+      quietWindowMs: 10,
+    });
+    session.attachChannel({
+      guildId: "g1",
+      channelName: "Dev",
+      output: { playEncodedAudio: async () => undefined, playChime: async () => undefined },
+    });
+    const say = async (speaker: string, text: string) => {
+      phrase = text;
+      session.enqueueUtterance({
+        speakerId: speaker,
+        speakerName: speaker,
+        pcm16: makeLoudPcm16(400),
+        startedAt: Date.now(),
+        speechEndedAt: Date.now(),
+      });
+      await vi.waitFor(() => expect(session.getStatus().lastCommand).toBe(text.split(" ").slice(1, -1).join(" ")));
+    };
+
+    await say("Olga", "офис проверь статус приём");
+    await vi.waitFor(() => expect(turns).toHaveLength(1));
+    await say("Olga", "офис Глеб опишет задачу приём");
+    await say("Gleb", "офис почини стены приём");
+    finishTurn();
+    await vi.waitFor(() => expect(turns).toHaveLength(2));
+    finishTurn();
+    await vi.waitFor(() => expect(turns).toHaveLength(3));
+
+    expect(turns.map(({ speaker }) => speaker)).toEqual(["Olga", "Olga", "Gleb"]);
+    expect(turns[1]!.text).not.toContain("почини стены");
     session.dispose();
   });
 });

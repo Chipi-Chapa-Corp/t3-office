@@ -20,85 +20,90 @@ export function enableStylizedCelShading(): void {
   celPatched = true;
 }
 
+const INK_TRANSFORM = `
+#ifdef USE_BATCHING
+  mvPosition = batchingMatrix * mvPosition;
+  mat3 inkMatrix = mat3( batchingMatrix );
+  inkNorm /= vec3( dot( inkMatrix[ 0 ], inkMatrix[ 0 ] ), dot( inkMatrix[ 1 ], inkMatrix[ 1 ] ), dot( inkMatrix[ 2 ], inkMatrix[ 2 ] ) );
+  inkNorm = inkMatrix * inkNorm;
+#endif
+#ifdef USE_INSTANCING
+  mvPosition = instanceMatrix * mvPosition;
+  inkNorm = mat3( instanceMatrix ) * inkNorm;
+#endif
+mvPosition = modelViewMatrix * mvPosition;`;
+
 let cachedFrontInkMat: THREE.MeshBasicMaterial | null = null;
 let cachedBackInkMat: THREE.MeshBasicMaterial | null = null;
 
+export function createInkOutlineMaterial(): THREE.MeshBasicMaterial {
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0x222a3a,
+    side: THREE.FrontSide,
+  });
+  mat.customProgramCacheKey = () => "stylized_front_ink_v2";
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <project_vertex>",
+      `vec4 mvPosition = vec4( transformed, 1.0 );
+      vec3 inkNorm = -normal;
+      ${INK_TRANSFORM}
+      vec3 viewInkNorm = normalMatrix * inkNorm;
+      float vnLen = length( viewInkNorm );
+      if ( vnLen > 0.0001 ) {
+        float camDist = max( 1.0, -mvPosition.z );
+        float distBoost = clamp( ( camDist - 15.0 ) * 0.00045, 0.0, 0.015 );
+        mvPosition.xyz += ( viewInkNorm / vnLen ) * distBoost;
+      }
+      gl_Position = projectionMatrix * mvPosition;`,
+    );
+  };
+  return mat;
+}
+
 export function getInkOutlineMaterial(): THREE.MeshBasicMaterial {
-  if (!cachedFrontInkMat) {
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0x222a3a,
-      side: THREE.FrontSide,
-    });
-    mat.customProgramCacheKey = () => "stylized_front_ink_v2";
-    mat.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace(
+  cachedFrontInkMat ??= createInkOutlineMaterial();
+  return cachedFrontInkMat;
+}
+
+export function createBacksideInkOutlineMaterial(): THREE.MeshBasicMaterial {
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0x222a3a,
+    side: THREE.BackSide,
+  });
+  mat.customProgramCacheKey = () => "stylized_back_ink_v2";
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        attribute float aOutlineThickness;`,
+      )
+      .replace(
         "#include <project_vertex>",
         `vec4 mvPosition = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          mvPosition = instanceMatrix * mvPosition;
-        #endif
-        mvPosition = modelViewMatrix * mvPosition;
-        vec3 inkNorm = -normal;
-        #ifdef USE_INSTANCING
-          inkNorm = mat3( instanceMatrix ) * inkNorm;
-        #endif
+        vec3 inkNorm = normal;
+        ${INK_TRANSFORM}
         vec3 viewInkNorm = normalMatrix * inkNorm;
         float vnLen = length( viewInkNorm );
         if ( vnLen > 0.0001 ) {
           float camDist = max( 1.0, -mvPosition.z );
-          float distBoost = clamp( ( camDist - 15.0 ) * 0.00045, 0.0, 0.015 );
-          mvPosition.xyz += ( viewInkNorm / vnLen ) * distBoost;
+          float adaptiveThick = clamp(
+            aOutlineThickness * ( 0.72 + camDist * 0.032 ),
+            aOutlineThickness,
+            aOutlineThickness * 2.1
+          );
+          mvPosition.xyz += ( viewInkNorm / vnLen ) * adaptiveThick;
+          mvPosition.z -= 0.003;
         }
         gl_Position = projectionMatrix * mvPosition;`,
       );
-    };
-    cachedFrontInkMat = mat;
-  }
-  return cachedFrontInkMat;
+  };
+  return mat;
 }
 
 export function getBacksideInkOutlineMaterial(): THREE.MeshBasicMaterial {
-  if (!cachedBackInkMat) {
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0x222a3a,
-      side: THREE.BackSide,
-    });
-    mat.customProgramCacheKey = () => "stylized_back_ink_v2";
-    mat.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          "#include <common>",
-          `#include <common>
-          attribute float aOutlineThickness;`,
-        )
-        .replace(
-          "#include <project_vertex>",
-          `vec4 mvPosition = vec4( transformed, 1.0 );
-          #ifdef USE_INSTANCING
-            mvPosition = instanceMatrix * mvPosition;
-          #endif
-          mvPosition = modelViewMatrix * mvPosition;
-          vec3 inkNorm = normal;
-          #ifdef USE_INSTANCING
-            inkNorm = mat3( instanceMatrix ) * inkNorm;
-          #endif
-          vec3 viewInkNorm = normalMatrix * inkNorm;
-          float vnLen = length( viewInkNorm );
-          if ( vnLen > 0.0001 ) {
-            float camDist = max( 1.0, -mvPosition.z );
-            float adaptiveThick = clamp(
-              aOutlineThickness * ( 0.72 + camDist * 0.032 ),
-              aOutlineThickness,
-              aOutlineThickness * 2.1
-            );
-            mvPosition.xyz += ( viewInkNorm / vnLen ) * adaptiveThick;
-            mvPosition.z -= 0.003;
-          }
-          gl_Position = projectionMatrix * mvPosition;`,
-        );
-    };
-    cachedBackInkMat = mat;
-  }
+  cachedBackInkMat ??= createBacksideInkOutlineMaterial();
   return cachedBackInkMat;
 }
 

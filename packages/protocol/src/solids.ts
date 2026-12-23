@@ -300,8 +300,8 @@ function buildHallwayWalls(layout: OfficeLayout): Collider[] {
     ...(portal.x > right
       ? [wallAlongX(right, portal.x, gate.gateTop), wallAlongX(right, portal.x, gate.gateBottom)]
       : []),
-    wallAlongX(portal.x, portalRight, portal.y),
-    wallAlongX(portal.x, portalRight, portal.y + portal.h),
+    wallAlongX(portal.x - WALL_THICKNESS / 2, portalRight + WALL_THICKNESS / 2, portal.y),
+    wallAlongX(portal.x - WALL_THICKNESS / 2, portalRight + WALL_THICKNESS / 2, portal.y + portal.h),
     wallAlongY(portalRight, portal.y, portal.y + portal.h),
   ];
 }

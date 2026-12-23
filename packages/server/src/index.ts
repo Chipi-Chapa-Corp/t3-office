@@ -31,11 +31,14 @@ import {
   type FurnitureKind,
   type GraffitiStroke,
   type LeaderboardEntry,
+  type MinigameEventMessage,
   type MinigameLeaderboard,
   type OfficeLayout,
+  type OfficeRoom,
   type OfficeZone,
   type ServerMessage,
   type T3Attachment,
+  type UploadAttachmentInput,
   type T3AttachmentKind,
   type T3BrowserTab,
   type T3DeviceSession,
@@ -68,7 +71,10 @@ import {
 } from "./mcpServer.ts";
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
+import { LaunchLog } from "./launchLog.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
+import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
+import { handleReadAloud } from "./readAloud.ts";
 import { TunnelHub } from "./tunnelHub.ts";
 import { VoiceRouter } from "./voiceRouter.ts";
 import { createDiscordConfig, exchangeDiscordCode, readDiscordCode } from "./discord/oauth.ts";
@@ -87,9 +93,12 @@ import {
 } from "./discord/auth.ts";
 import { type AzureSpeechConfig } from "./discord/azureSpeech.ts";
 import { AgentSpeechQueue } from "./discord/agentSpeechQueue.ts";
+import { warmUpLocalSpeech } from "./discord/localTts.ts";
 import { type PollyTtsConfig } from "./discord/pollyTts.ts";
+import { CALL_RECORDINGS_DIRECTORY, CallRecorder, type CallRecorderOptions } from "./discord/callRecorder.ts";
 import { VakhterSession } from "./discord/vakhterSession.ts";
 import { announceStarted, isStandby, waitForPreviousVersion } from "./handover.ts";
+import { LaunchPermissions } from "./launchPermissions.ts";
 import { DiscordVakhterBot } from "./discord/voiceBot.ts";
 import {
   DEFAULT_ALLOWED_CHAT_IDS,
@@ -108,6 +117,7 @@ export interface OfficeServerOptions {
   readonly vakhterAllowedUsers?: readonly string[];
   readonly vakhterAllowCloudStt?: boolean;
   readonly pollyTts?: PollyTtsConfig | null;
+  readonly callRecording?: CallRecorderOptions | null;
   readonly azureSpeech?: AzureSpeechConfig | null;
   readonly port: number;
   readonly host?: string;
@@ -126,13 +136,6 @@ export interface OfficeServerOptions {
   readonly mcpToken?: string;
   readonly requireDiscordAuth?: boolean;
   readonly publicOrigin?: string;
-  readonly onVakhterPhase?: (phase: VakhterPhase) => void;
-}
-
-interface TtsClip {
-  readonly mimeType: string;
-  readonly bytes: Uint8Array;
-  readonly expiresAt: number;
 }
 
 interface StoredOfficeAttachment {
@@ -156,6 +159,8 @@ const FACING_ANGLE: Record<Facing, number> = {
   right: Math.PI / 2,
 };
 
+const ACTIVITY_PUBLISH_INTERVAL_MS = 100;
+const MAX_REQUEST_HOLD_MS = 30_000;
 const MAX_MEMORY_OFFICE_ATTACHMENTS = 200;
 const MAX_RECORDED_ATTACHMENTS_PER_THREAD = 50;
 const ATTACHMENT_MATCH_WINDOW_MS = 180_000;
@@ -301,6 +306,7 @@ export interface RunningOfficeServer {
   readonly port: number;
   readonly hosts: HostRegistry;
   readonly office: OfficeState;
+  getActivityPhase(): VakhterPhase;
   close(options?: { readonly stayInVoiceChannel: boolean }): Promise<void>;
 }
 
@@ -322,7 +328,6 @@ export async function startOfficeServer(
   });
   const voiceRouter = new VoiceRouter(hosts);
   const clients = new Map<string, WebSocket>();
-  const ttsClips = new Map<string, TtsClip>();
   const officeAttachments = new Map<string, StoredOfficeAttachment>();
   const officeAttachmentsDir = options.stateFile
     ? path.join(path.dirname(options.stateFile), "attachments")
@@ -358,6 +363,26 @@ export async function startOfficeServer(
       readonly updatedAt: number;
     }
   >();
+  const deliveredGameMessages = new Map<
+    string,
+    { readonly deliveredAt: number; readonly event: MinigameEventMessage | null }
+  >();
+  const recordGameMessageDelivery = (
+    ws: WebSocket,
+    deliveryId: string,
+    event: MinigameEventMessage | null,
+  ): void => {
+    const now = Date.now();
+    for (const [id, { deliveredAt }] of deliveredGameMessages) {
+      if (now - deliveredAt < LIVE_SESSION_TTL_MS) break;
+      deliveredGameMessages.delete(id);
+    }
+    deliveredGameMessages.set(deliveryId, { deliveredAt: now, event });
+    sendTo(ws, { type: "minigame_delivered", deliveryId });
+  };
+  const liveSessionFilePath = options.stateFile
+    ? path.join(path.dirname(options.stateFile), "live-session.json")
+    : null;
   const activityTracker = new OfficeActivityTracker();
   const drinkTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const throwTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -367,6 +392,9 @@ export async function startOfficeServer(
   const graffitiFilePath = options.stateFile
     ? path.join(path.dirname(options.stateFile), "graffiti.json")
     : null;
+  const launchLog = new LaunchLog(
+    options.stateFile ? path.join(path.dirname(options.stateFile), "launches.json") : null,
+  );
   const leaderboardFilePath = options.stateFile
     ? path.join(path.dirname(options.stateFile), "leaderboard.json")
     : null;
@@ -543,8 +571,21 @@ export async function startOfficeServer(
     hostId: string,
     threadId: string,
     text: string,
-    attachments: T3Attachment[],
+    uploads: readonly UploadAttachmentInput[] = [],
   ): void {
+    if (uploads.length === 0) return;
+    const attachments = uploads.map((upload): T3Attachment => {
+      const bytes = new Uint8Array(Buffer.from(upload.base64, "base64"));
+      const id = storeOfficeAttachment(upload.mimeType, bytes);
+      return {
+        id,
+        name: upload.name,
+        mimeType: upload.mimeType,
+        url: `/api/office-attachments/${id}`,
+        kind: classifyOfficeAttachmentKind(upload.mimeType, upload.name),
+        sizeBytes: bytes.byteLength,
+      };
+    });
     const key = `${hostId}:${threadId}`;
     const list = recordedAttachmentsByThread.get(key) ?? [];
     list.push({ text, sentAt: Date.now(), attachments });
@@ -599,6 +640,8 @@ export async function startOfficeServer(
       ? deriveAppSecret("mcp", discordBotToken, discord?.clientSecret)
       : undefined);
 
+  const launchPermissions = new LaunchPermissions();
+  const callRecorder = options.callRecording ? new CallRecorder(options.callRecording) : null;
   const vakhterSession = new VakhterSession({
     enabled: discordBotToken.length > 0,
     hosts,
@@ -608,12 +651,11 @@ export async function startOfficeServer(
     pollyTts: options.pollyTts ?? null,
     azureSpeech: options.azureSpeech ?? null,
     isAgentVoice: (heardAt, text) => agentSpeech.isOwnVoice(heardAt, text),
+    recorder: callRecorder,
     onStatusChange: (state) => {
       broadcast({ type: "vakhter_state", state });
-      options.onVakhterPhase?.(state.phase);
     },
   });
-  options.onVakhterPhase?.(vakhterSession.getStatus().phase);
   const vakhterBot =
     discordBotToken.length > 0
       ? new DiscordVakhterBot(
@@ -627,6 +669,7 @@ export async function startOfficeServer(
             voiceStateFile: options.stateFile
               ? path.join(path.dirname(options.stateFile), "vakhter-voice.json")
               : undefined,
+            recorder: callRecorder,
             onVoicePresenceChange: (event) => {
               onVoicePresenceRef?.(event);
             },
@@ -663,7 +706,7 @@ export async function startOfficeServer(
       const room = isHostOwnerPresent(hostId)
         ? findSharedOfficeRoom(layout, hostId, threadId)
         : null;
-      if (!room?.unlocked) return null;
+      if (!room) return null;
       const subagentDesk = layout.zones.find(
         (zone) =>
           zone.hostId === hostId &&
@@ -745,14 +788,43 @@ export async function startOfficeServer(
     }
   }
 
-  function broadcastExcept(excludeSocketId: string | null, message: ServerMessage): void {
-    const serialized = JSON.stringify(message);
-    for (const [sid, ws] of clients.entries()) {
-      if (excludeSocketId !== null && sid === excludeSocketId) continue;
-      if (ws.readyState === ws.OPEN) {
-        ws.send(serialized);
-      }
+  function resolveRoomForThread(hostId: string, threadId: string): OfficeRoom | null {
+    const layout = office.getLayout();
+    const direct = layout.rooms.find((r) => r.hostId === hostId && r.threadId === threadId);
+    if (direct) return direct;
+    const zone = layout.zones.find((z) => z.hostId === hostId && z.targetThreadId === threadId);
+    if (!zone?.roomId) return null;
+    return layout.rooms.find((r) => r.id === zone.roomId) ?? null;
+  }
+
+  function canReadThread(socketId: string, hostId: string, threadId: string): boolean {
+    const isVakhter = vakhterSession
+      .getVakhterThreads()
+      .some((thread) => thread.hostId === hostId && thread.threadId === threadId);
+    if (isVakhter) return true;
+    const avatar = office.getAvatar(avatarIdBySocket.get(socketId) ?? "");
+    if (avatar && hosts.isHostOwner(hostId, avatar.id, avatar.name)) return true;
+    const room = resolveRoomForThread(hostId, threadId);
+    return room !== null && !room.isPrivate;
+  }
+
+  function broadcastToThreadReaders(hostId: string, threadId: string, message: ServerMessage): void {
+    for (const [socketId, ws] of clients) {
+      if (canReadThread(socketId, hostId, threadId)) sendTo(ws, message);
     }
+  }
+
+  function getSharedThreads(): T3ThreadSummary[] {
+    const privateKeys = hosts.getPrivateKeys();
+    return enrichThreadSummaries(hosts.getVisibleThreads()).map((thread) =>
+      privateKeys.has(`${thread.hostId}:${thread.id}`)
+        ? {
+            ...thread,
+            lastActivity: null,
+            subagents: thread.subagents.map((sub) => ({ ...sub, lastActivity: null })),
+          }
+        : thread,
+    );
   }
 
   function unseatAvatarsFromFurniture(furnitureId: string): void {
@@ -1605,7 +1677,7 @@ export async function startOfficeServer(
       layout,
       avatars: office.getAvatars(),
       hosts: hosts.getHostSummaries(),
-      threads: enrichThreadSummaries(hosts.getVisibleThreads()),
+      threads: getSharedThreads(),
       furniture: hosts.getFurniture(),
       vakhter: vakhterSession.getStatus(),
       janitor: janitor.getState(),
@@ -1770,7 +1842,22 @@ export async function startOfficeServer(
     }
   }
 
+  const requestsInProgress = new Map<http.ServerResponse, number>();
+  const getActivityPhase = (): VakhterPhase => {
+    const { phase } = vakhterSession.getStatus();
+    if (phase === "listening" || phase === "thinking" || phase === "speaking") return phase;
+    if (agentSpeech.getState().speaker) return "speaking";
+    if (voiceRouter.hasActiveSessions() || vakhterBot?.isAnyoneTalking()) return "listening";
+    const oldestThatHoldsDeploy = Date.now() - MAX_REQUEST_HOLD_MS;
+    const isAnswering = [...requestsInProgress.values()].some(
+      (startedAt) => startedAt > oldestThatHoldsDeploy,
+    );
+    return isAnswering ? "thinking" : phase;
+  };
+
   const server = http.createServer((req, res) => {
+    requestsInProgress.set(res, Date.now());
+    res.once("close", () => requestsInProgress.delete(res));
     void handleHttp(req, res).catch((err) => {
       process.stderr.write(
         `[t3-office] HTTP handler error: ${err instanceof Error ? err.message : String(err)}\n`,
@@ -2092,11 +2179,19 @@ export async function startOfficeServer(
         getAvatars: () => office.getAvatars(),
         getFurniture: () => hosts.getFurniture(),
         getHosts: () => hosts.getHostSummaries(),
-        getThreads: () => enrichThreadSummaries(hosts.getVisibleThreads()),
+        getThreads: () => getSharedThreads(),
         getAllThreads: () => enrichThreadSummaries(hosts.getAllThreads()),
         getAdapter: (hostId) => hosts.getAdapter(hostId),
         refreshHost: (hostId) => hosts.refreshHost(hostId),
         briefings,
+        launchPermissions,
+        getVoiceParticipants: () =>
+          (vakhterBot?.getVoiceParticipants() ?? []).map(({ userId, displayName }) => ({
+            id: `u:discord:${userId}`,
+            name: displayName,
+          })),
+        openPrivateRoom: (hostId, threadId) => hosts.pinPrivateThread(hostId, threadId),
+        closeRoom: (hostId, threadId) => closeRoom(hostId, threadId),
         getVakhterStatus: () => vakhterSession.getStatus(),
         getVakhterHostId: () => vakhterSession.getStatus().hostId,
         getVakhterThreads: () => vakhterSession.getVakhterThreads(),
@@ -2175,6 +2270,7 @@ export async function startOfficeServer(
             targetAvatarId,
           }),
         tracker: activityTracker,
+        getRecentLaunches: () => launchLog.recent(),
         agentSpeech,
         bearerToken: effectiveMcpToken,
         requireAuth: discordAuthRequired,
@@ -2497,19 +2593,10 @@ export async function startOfficeServer(
       return;
     }
 
-    const ttsMatch = /^\/api\/tts\/([^/]+)$/.exec(url.pathname);
-    if (ttsMatch && req.method === "GET") {
+    if (url.pathname === "/api/read-aloud" && req.method === "POST") {
       const auth = await requireHttpDiscordSession(req, res, url);
       if (!auth.ok) return;
-      const clip = ttsClips.get(ttsMatch[1]!);
-      if (!clip || clip.expiresAt < Date.now()) {
-        ttsClips.delete(ttsMatch[1]!);
-        res.writeHead(404, { "Content-Type": "text/plain" });
-        res.end("Audio clip expired");
-        return;
-      }
-      res.writeHead(200, { "Content-Type": clip.mimeType });
-      res.end(Buffer.from(clip.bytes));
+      await handleReadAloud(req, res);
       return;
     }
 
@@ -2527,7 +2614,7 @@ export async function startOfficeServer(
           }
         } catch {}
       }
-      if (!stat) {
+      if (!stat && !rel.startsWith("assets/")) {
         try {
           const st = fs.statSync(filePath);
           if (st.isFile()) stat = st;
@@ -2653,6 +2740,19 @@ export async function startOfficeServer(
     }
   };
 
+  const closeRoom = (hostId: string, threadId: string, triggerAvatarId?: string) => {
+    const closingRoom = office
+      .getLayout()
+      .rooms.find((r) => r.hostId === hostId && r.threadId === threadId);
+    if (closingRoom && hosts.archiveAndClearRoomFurniture(`${hostId}:${threadId}`, closingRoom.rect)) {
+      broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+    }
+    hosts.unpinThread(hostId, threadId);
+    if (closingRoom) {
+      evacuateClosingRoom(closingRoom, triggerAvatarId);
+    }
+  };
+
   const closeRoomsForDisconnectedUser = (leavingAvatarId: string, leavingName: string) => {
     const ownedHosts = hosts.getOwnedHostIds(leavingAvatarId, leavingName);
     if (ownedHosts.length === 0) return;
@@ -2667,6 +2767,47 @@ export async function startOfficeServer(
     hosts.notifyPresenceChanged();
     syncAll();
   };
+
+  const liveSession = liveSessionFilePath ? takeLiveSession(liveSessionFilePath) : null;
+  if (liveSession) {
+    const placeAvatars = (): void => {
+      for (const { externalUserId, avatar } of liveSession.avatars) {
+        office.restoreAvatar(externalUserId, avatar);
+      }
+    };
+    for (const hostId of liveSession.absentHostIds) {
+      absentHostIds.add(hostId);
+    }
+    placeAvatars();
+    hosts.restoreHosts(liveSession.hosts);
+    placeAvatars();
+    for (const { avatar } of liveSession.avatars) {
+      disconnectTimers.set(
+        avatar.id,
+        setTimeout(() => {
+          disconnectTimers.delete(avatar.id);
+          office.removeAvatar(avatar.id);
+          broadcast({ type: "avatar_left", avatarId: avatar.id });
+          closeRoomsForDisconnectedUser(avatar.id, avatar.name);
+        }, disconnectGraceMs),
+      );
+    }
+    for (const { furnitureId, ...snapshot } of liveSession.minigameSnapshots) {
+      const item = hosts.getFurnitureById(furnitureId);
+      if (!item) continue;
+      savedMinigameSnapshots.set(furnitureId, snapshot);
+      activityTracker.recordMinigameEvent(
+        item,
+        snapshot.actorId,
+        snapshot.actorName,
+        snapshot.payload,
+        snapshot.updatedAt,
+      );
+    }
+    for (const { deliveryId, ...delivery } of liveSession.deliveredGameMessages) {
+      deliveredGameMessages.set(deliveryId, delivery);
+    }
+  }
 
   onVoicePresenceRef = (event) => {
     if (event.type === "left" && event.userId) {
@@ -2797,6 +2938,7 @@ export async function startOfficeServer(
     });
 
     ws.on("message", (raw, isBinary) => {
+      if (closed) return;
       socketAlive.set(socketId, true);
       if (isBinary) {
         const bytes = new Uint8Array(
@@ -2966,7 +3108,7 @@ export async function startOfficeServer(
         layout: office.getLayout(),
         avatars: office.getAvatars(),
         hosts: hosts.getHostSummaries(),
-        threads: enrichThreadSummaries(hosts.getVisibleThreads()),
+        threads: getSharedThreads(),
         availableThreads: getAvailableThreadsForSocket(socketId),
         furniture: hosts.getFurniture(),
         vakhter: vakhterSession.getStatus(),
@@ -2977,6 +3119,11 @@ export async function startOfficeServer(
         leaderboard: getLeaderboardSnapshot(),
         frontendBuild: currentFrontendBuild,
       });
+      if (msg.resumeMinigamesFrom !== undefined) {
+        for (const { event } of deliveredGameMessages.values()) {
+          if (event && event.timestamp >= msg.resumeMinigamesFrom) sendTo(ws, event);
+        }
+      }
       broadcast({ type: "avatar_updated", avatar });
       activityTracker.recordActivity({
         kind: "join",
@@ -2984,6 +3131,11 @@ export async function startOfficeServer(
         summary: `${avatar.name} joined the office`,
         zoneId: avatar.activeZoneId,
       });
+      return;
+    }
+
+    if (msg.type === "launch_timings") {
+      launchLog.record(msg.timings);
       return;
     }
 
@@ -3026,15 +3178,6 @@ export async function startOfficeServer(
     const isHostOwner = (hostId: string): boolean => {
       const avatar = office.getAvatar(avatarId);
       return hosts.isHostOwner(hostId, avatarId, avatar?.name ?? "");
-    };
-
-    const resolveRoomForThread = (hostId: string, threadId: string) => {
-      const layout = office.getLayout();
-      const direct = layout.rooms.find((r) => r.hostId === hostId && r.threadId === threadId);
-      if (direct) return direct;
-      const zone = layout.zones.find((z) => z.hostId === hostId && z.targetThreadId === threadId);
-      if (!zone?.roomId) return null;
-      return layout.rooms.find((r) => r.id === zone.roomId) ?? null;
     };
 
     const canWriteThread = (hostId: string, threadId: string): boolean => {
@@ -3729,6 +3872,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "request_thread_messages") {
+      if (!canReadThread(socketId, msg.hostId, msg.threadId)) return;
       const adapter = hosts.getAdapter(msg.hostId);
       if (!adapter) {
         sendTo(ws, { type: "error", message: "T3 host not found" });
@@ -3767,7 +3911,9 @@ export async function startOfficeServer(
           senderName,
           msg.text,
           avatarId,
+          msg.attachments,
         );
+        recordSentAttachments(hostId, threadId, `[${senderName}]: ${msg.text.trim()}`, msg.attachments);
         const adapter = hosts.getAdapter(hostId);
         if (adapter) {
           const snapshot = await adapter.readThread(threadId).catch(() => null);
@@ -3830,25 +3976,11 @@ export async function startOfficeServer(
         await briefings.deliver(msg.hostId, deliverThreadId, attributed, (text) =>
           adapter.sendMessage(deliverThreadId, text, msg.mode, msg.attachments),
         );
-        if (msg.attachments && msg.attachments.length > 0) {
-          const savedAttachments: T3Attachment[] = msg.attachments.map((att) => {
-            const bytes = new Uint8Array(Buffer.from(att.base64, "base64"));
-            const storedId = storeOfficeAttachment(att.mimeType, bytes);
-            return {
-              id: storedId,
-              name: att.name,
-              mimeType: att.mimeType,
-              url: `/api/office-attachments/${storedId}`,
-              kind: classifyOfficeAttachmentKind(att.mimeType, att.name),
-              sizeBytes: bytes.byteLength,
-            };
-          });
-          recordSentAttachments(msg.hostId, deliverThreadId, attributed, savedAttachments);
-        }
+        recordSentAttachments(msg.hostId, deliverThreadId, attributed, msg.attachments);
         const result = await adapter.readThread(deliverThreadId);
         const snapshot = threadSnapshot(msg.hostId, deliverThreadId, result);
         recordThreadStandSummary(msg.hostId, deliverThreadId, snapshot.standSummary);
-        broadcast(snapshot);
+        broadcastToThreadReaders(msg.hostId, deliverThreadId, snapshot);
         void hosts.refreshHost(msg.hostId);
       } catch (err) {
         sendTo(ws, {
@@ -3884,7 +4016,7 @@ export async function startOfficeServer(
         const result = await adapter.readThread(msg.threadId);
         const snapshot = threadSnapshot(msg.hostId, msg.threadId, result);
         recordThreadStandSummary(msg.hostId, msg.threadId, snapshot.standSummary);
-        broadcast(snapshot);
+        broadcastToThreadReaders(msg.hostId, msg.threadId, snapshot);
         void hosts.refreshHost(msg.hostId);
       } catch (err) {
         sendTo(ws, {
@@ -3916,11 +4048,15 @@ export async function startOfficeServer(
         if (clearedPtt) {
           broadcast({ type: "avatar_updated", avatar: clearedPtt });
         }
-        const message = msg.message?.trim() ? briefings.brief(msg.hostId, msg.message) : undefined;
+        const message =
+          msg.message?.trim() || msg.attachments?.length
+            ? briefings.brief(msg.hostId, msg.message ?? "")
+            : undefined;
         const threadId = await adapter.launchThread({
           projectId: msg.projectId,
           title: msg.title,
           message,
+          attachments: msg.attachments,
           scratch: msg.scratch,
           worktree: msg.worktree,
           modelSelection: msg.modelSelection,
@@ -3928,6 +4064,7 @@ export async function startOfficeServer(
           interactionMode: msg.interactionMode,
         });
         if (message === undefined) briefings.expectFirstMessage(msg.hostId, threadId);
+        recordSentAttachments(msg.hostId, threadId, msg.message ?? "", msg.attachments);
         hosts.pinThread(msg.hostId, threadId);
         await hosts.refreshHost(msg.hostId);
         const currentLayout = office.getLayout();
@@ -3960,30 +4097,6 @@ export async function startOfficeServer(
         sendTo(ws, {
           type: "error",
           message: err instanceof Error ? err.message : "Failed to launch thread",
-        });
-      }
-      return;
-    }
-
-    if (msg.type === "request_tts") {
-      const adapter = hosts.getAdapter(msg.hostId);
-      if (!adapter) {
-        sendTo(ws, { type: "error", message: "T3 host not found" });
-        return;
-      }
-      try {
-        const audio = await adapter.synthesizeSpeech(msg.text);
-        const clipId = crypto.randomBytes(6).toString("hex");
-        ttsClips.set(clipId, {
-          mimeType: audio.mimeType,
-          bytes: audio.bytes,
-          expiresAt: Date.now() + 5 * 60_000,
-        });
-        sendTo(ws, { type: "tts_ready", audioUrl: `/api/tts/${clipId}` });
-      } catch (err) {
-        sendTo(ws, {
-          type: "error",
-          message: err instanceof Error ? err.message : "TTS synthesis failed",
         });
       }
       return;
@@ -4183,22 +4296,7 @@ export async function startOfficeServer(
         sendTo(ws, { type: "error", message: "Only the host owner can close this room." });
         return;
       }
-      const closingRoom = office
-        .getLayout()
-        .rooms.find((r) => r.hostId === msg.hostId && r.threadId === msg.threadId);
-      if (closingRoom) {
-        const archived = hosts.archiveAndClearRoomFurniture(
-          `${msg.hostId}:${msg.threadId}`,
-          closingRoom.rect,
-        );
-        if (archived) {
-          broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
-        }
-      }
-      hosts.unpinThread(msg.hostId, msg.threadId);
-      if (closingRoom) {
-        evacuateClosingRoom(closingRoom);
-      }
+      closeRoom(msg.hostId, msg.threadId);
       return;
     }
 
@@ -4230,20 +4328,7 @@ export async function startOfficeServer(
         });
         return;
       }
-      const closingRoom = office
-        .getLayout()
-        .rooms.find((r) => r.hostId === msg.hostId && r.threadId === msg.threadId);
-      if (closingRoom) {
-        const archived = hosts.archiveAndClearRoomFurniture(
-          `${msg.hostId}:${msg.threadId}`,
-          closingRoom.rect,
-        );
-        if (archived) {
-          broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
-        }
-        hosts.unpinThread(msg.hostId, msg.threadId);
-        evacuateClosingRoom(closingRoom, avatarId);
-      }
+      closeRoom(msg.hostId, msg.threadId, avatarId);
       await hosts.refreshHost(msg.hostId);
       return;
     }
@@ -4354,7 +4439,17 @@ export async function startOfficeServer(
       return;
     }
 
+    if (
+      (msg.type === "report_game_result" || msg.type === "minigame_event") &&
+      msg.deliveryId !== undefined &&
+      deliveredGameMessages.has(msg.deliveryId)
+    ) {
+      sendTo(ws, { type: "minigame_delivered", deliveryId: msg.deliveryId });
+      return;
+    }
+
     if (msg.type === "report_game_result") {
+      if (msg.deliveryId !== undefined) recordGameMessageDelivery(ws, msg.deliveryId, null);
       const item = hosts.getFurnitureById(msg.furnitureId);
       if (!item) return;
       savedMinigameSnapshots.delete(item.id);
@@ -4428,7 +4523,7 @@ export async function startOfficeServer(
         }
       }
       activityTracker.recordMinigameEvent(item, avatarId, actorName, msg.payload, now);
-      broadcast({
+      const event: MinigameEventMessage = {
         type: "minigame_event",
         furnitureId: item.id,
         kind: msg.kind,
@@ -4436,7 +4531,10 @@ export async function startOfficeServer(
         actorName,
         payload: msg.payload,
         timestamp: now,
-      });
+        deliveryId: msg.deliveryId,
+      };
+      if (msg.deliveryId !== undefined) recordGameMessageDelivery(ws, msg.deliveryId, event);
+      broadcast(event);
     }
   }
 
@@ -4472,9 +4570,26 @@ export async function startOfficeServer(
     port: boundPort,
     hosts,
     office,
+    getActivityPhase,
     close: (closeOptions) =>
       new Promise<void>((resolve) => {
         closed = true;
+        if (liveSessionFilePath) {
+          saveLiveSession(liveSessionFilePath, {
+            savedAt: Date.now(),
+            avatars: office.getSignedInAvatars(),
+            hosts: hosts.getHostsWithThreads(),
+            absentHostIds: Array.from(absentHostIds),
+            minigameSnapshots: Array.from(savedMinigameSnapshots, ([furnitureId, snapshot]) => ({
+              furnitureId,
+              ...snapshot,
+            })),
+            deliveredGameMessages: Array.from(deliveredGameMessages, ([deliveryId, delivery]) => ({
+              deliveryId,
+              ...delivery,
+            })),
+          });
+        }
         janitor.stop();
         clearInterval(standProbeTimer);
         clearInterval(heartbeatTimer);
@@ -4493,6 +4608,7 @@ export async function startOfficeServer(
         if (telegramBot) {
           void telegramBot.stop().catch(() => undefined);
         }
+        void callRecorder?.dispose();
         for (const timer of disconnectTimers.values()) {
           clearTimeout(timer);
         }
@@ -4557,18 +4673,22 @@ if (isEntrypoint) {
       : null;
 
   const vakhterPhaseFile = path.join(os.tmpdir(), "vakhter-phase");
-  let writtenVakhterPhase: VakhterPhase | null = null;
+  const callRecording: CallRecorderOptions | null =
+    process.env.VAKHTER_RECORDING === "1"
+      ? {
+          directory: path.join(path.dirname(stateFile), CALL_RECORDINGS_DIRECTORY),
+          retentionDays: Number(process.env.VAKHTER_RECORDING_DAYS ?? "30"),
+          maxBytes: Number(process.env.VAKHTER_RECORDING_MAX_GB ?? "5") * 1024 ** 3,
+        }
+      : null;
 
   if (isStandby) await waitForPreviousVersion();
 
+  warmUpLocalSpeech();
   void startOfficeServer({
     port,
     demoMode,
-    onVakhterPhase: (phase) => {
-      if (phase === writtenVakhterPhase) return;
-      writtenVakhterPhase = phase;
-      fs.writeFileSync(vakhterPhaseFile, phase);
-    },
+    callRecording,
     discordBotToken: process.env.DISCORD_BOT_TOKEN,
     discordGuildId: process.env.DISCORD_GUILD_ID,
     telegramBotToken: process.env.TELEGRAM_BOT_TOKEN,
@@ -4589,11 +4709,22 @@ if (isEntrypoint) {
     process.stdout.write(
       `[t3-office] server listening on http://0.0.0.0:${running.port}${demoMode ? " (demo host enabled)" : ""}${pollyTts ? ` (polly tts: ${pollyTts.region}, voice=${pollyTts.voice}, engine=${pollyTts.engine})` : ""}${azureSpeech ? ` (azure speech: ${azureSpeech.region}, voice=${azureSpeech.voice}, stt=${azureSpeech.enableStt ? "on" : "off"})` : ""}\n`,
     );
+    let publishedPhase: VakhterPhase | null = null;
+    const publishActivity = () => {
+      const phase = running.getActivityPhase();
+      if (phase === publishedPhase) return;
+      publishedPhase = phase;
+      fs.writeFileSync(vakhterPhaseFile, phase);
+    };
+    publishActivity();
+    const activityTimer = setInterval(publishActivity, ACTIVITY_PUBLISH_INTERVAL_MS);
+
     let shuttingDown = false;
     const shutdown = (stayInVoiceChannel: boolean) => {
       if (shuttingDown) return;
       shuttingDown = true;
-      const force = setTimeout(() => process.exit(0), 250);
+      clearInterval(activityTimer);
+      const force = setTimeout(() => process.exit(0), 500);
       force.unref();
       void running.close({ stayInVoiceChannel }).finally(() => process.exit(0));
     };

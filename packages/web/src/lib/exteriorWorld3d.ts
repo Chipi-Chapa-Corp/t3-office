@@ -2,17 +2,16 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MODEL_SOLIDS, placeSolids, type Collider, type PlacedObject } from "@t3-office/protocol";
 import {
-  CAB_HALF_LENGTH,
-  CAB_HALF_WIDTH,
   PICKUP_BAY,
   type PickupRoad,
   type TrafficCar,
   type VehiclePose,
+  type VehicleSpec,
   approachSpeed,
   gapAhead,
   getPickupBayHalfLength,
   layoutPickupSlots,
-} from "./departureRide.ts";
+} from "./vehicleRide.ts";
 import {
   type InstanceTransform,
   buildInstancedGLB,
@@ -52,8 +51,8 @@ export interface BuiltExteriorWorld {
   readonly pickupRoad: PickupRoad;
   readonly traffic: readonly TrafficCar[];
   readonly colliders: readonly Collider[];
-  readonly throughRoad: { readonly x: number; readonly halfWidth: number };
-  createCabRig(): CarRig;
+  readonly throughRoad: { readonly x: number; readonly halfWidth: number } | null;
+  createVehicleRig(vehicle: VehicleSpec): CarRig;
   placeCar(rig: CarRig, pose: VehiclePose, travelled: number): void;
   updateCars(dt: number, listenerX: number, listenerZ: number, obstacles: readonly VehiclePose[]): number;
   hasCarWithin(x: number, z: number, radius: number): boolean;
@@ -1329,7 +1328,6 @@ export function buildExteriorWorld(
   const pickupKerbX = cx - roadInnerHalfW + pickupBay.depth;
   const pickupRoad: PickupRoad = {
     laneX: throughRoadX + PICKUP_LANE_OFFSET,
-    bayX: pickupKerbX - CAB_HALF_WIDTH - 0.3,
     kerbX: pickupKerbX,
     entryZ: cz + throughRoadHalfLength - 2,
     exitZ: cz - throughRoadHalfLength + 2,
@@ -2579,6 +2577,7 @@ export function buildExteriorWorld(
       x: 0,
       z: 0,
       yaw: 0,
+      halfLength: 1.38,
       sharesPickupLane: cfg.lane === -PICKUP_LANE_OFFSET,
     });
   }
@@ -2999,12 +2998,12 @@ export function buildExteriorWorld(
     traffic: cars,
     colliders: placeSolids(placedObjects, MODEL_SOLIDS),
     throughRoad: { x: throughRoadX, halfWidth: roadW / 2 },
-    createCabRig(): CarRig {
+    createVehicleRig(vehicle: VehicleSpec): CarRig {
       const model =
-        cloneModel("exterior/robot_cab") ??
+        cloneModel(vehicle.model) ??
         cloneModel("exterior/car", { cloneMaterials: true }) ??
         createFallbackCar(0xffc53d);
-      return createCarRig(model, CAB_HALF_LENGTH + 2, -CAB_HALF_LENGTH - 0.2);
+      return createCarRig(model, vehicle.halfLength + 2, -vehicle.halfLength - 0.2);
     },
     placeCar,
     updateCars(dt: number, listenerX: number, listenerZ: number, obstacles: readonly VehiclePose[]): number {

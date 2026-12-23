@@ -27,6 +27,8 @@ import {
   type SayResult,
 } from "./discord/agentSpeechQueue.ts";
 import { timingSafeEqualString } from "./discord/auth.ts";
+import type { LaunchPermission, LaunchPermissions, Person } from "./launchPermissions.ts";
+import type { RecordedLaunch } from "./launchLog.ts";
 import { findZoneAtPoint, isPointInOffice, isPointInWalkableMap } from "./layout.ts";
 import type { OfficeBriefings } from "./officeBriefing.ts";
 import {
@@ -57,6 +59,10 @@ export interface OfficeMcpContext {
   readonly getAdapter: (hostId: string) => T3HostAdapter | null;
   readonly refreshHost: (hostId: string) => Promise<void>;
   readonly briefings: OfficeBriefings;
+  readonly launchPermissions: LaunchPermissions;
+  readonly getVoiceParticipants: () => readonly Person[];
+  readonly openPrivateRoom: (hostId: string, threadId: string) => void;
+  readonly closeRoom: (hostId: string, threadId: string) => void;
   readonly getVakhterStatus: () => VakhterStatus;
   readonly getHighScores: () => ReadonlyMap<string, { readonly score: number; readonly holder: string }>;
   readonly placeFurniture: (params: {
@@ -85,6 +91,7 @@ export interface OfficeMcpContext {
     readonly actorName: string;
   }) => McpFurnitureInteractionResult | null;
   readonly tracker: OfficeActivityTracker;
+  readonly getRecentLaunches: () => readonly RecordedLaunch[];
   readonly agentSpeech: AgentSpeechQueue;
   readonly bearerToken?: string;
   readonly requireAuth?: boolean;
@@ -215,6 +222,45 @@ function isRequesterHostOwner(
   return host.ownerName.trim().toLowerCase() === requester.displayName.trim().toLowerCase();
 }
 
+function listPeople(ctx: OfficeMcpContext): readonly Person[] {
+  const byId = new Map<string, Person>();
+  for (const { id, name } of [...ctx.getAvatars(), ...ctx.getVoiceParticipants()]) {
+    byId.set(id, { id, name });
+  }
+  return [...byId.values()];
+}
+
+function checkLaunchAccess(
+  ctx: OfficeMcpContext,
+  requester: McpRequester,
+  host: T3HostSummary,
+):
+  | { readonly allowed: true; readonly permission: LaunchPermission | null }
+  | { readonly allowed: false; readonly error: string } {
+  if (isRequesterHostOwner(ctx, requester, host)) return { allowed: true, permission: null };
+  const permission = ctx.launchPermissions.find(host.id, requester.userId);
+  if (permission) return { allowed: true, permission };
+  const permitted = ctx.launchPermissions.activeOn(host.id).map(({ person }) => `"${person.name}"`);
+  return {
+    allowed: false,
+    error: [
+      `Access denied: only ${host.ownerName} can launch new threads on host "${host.name}".`,
+      `The current request comes from "${requester.displayName ?? "unknown"}".`,
+      permitted.length > 0
+        ? `${host.ownerName} has permitted one launch to ${permitted.join(", ")}. If that was meant to be the current person, ask ${host.ownerName} to confirm.`
+        : `${host.ownerName} can permit one launch in advance: ask them to say so, then call office_t3_launch_permission in their turn.`,
+    ].join(" "),
+  };
+}
+
+function launchWith<T>(
+  ctx: OfficeMcpContext,
+  permission: LaunchPermission | null,
+  launch: () => Promise<T>,
+): Promise<T> {
+  return permission ? ctx.launchPermissions.use(permission, launch) : launch();
+}
+
 export function findSharedOfficeRoom(
   layout: OfficeLayout,
   hostId: string,
@@ -238,6 +284,15 @@ function isVakhterThread(
   return list.some((t) => t.hostId === hostId && t.threadId === threadId);
 }
 
+function openRoomsForLaunchedThreads(ctx: OfficeMcpContext, hostId: string, result: unknown): void {
+  const launched = asObj(result);
+  const entries = Array.isArray(launched?.threads) ? launched.threads : [launched];
+  for (const entry of entries) {
+    const threadId = asObj(entry)?.threadId;
+    if (typeof threadId === "string") ctx.openPrivateRoom(hostId, threadId);
+  }
+}
+
 function checkThreadReadAccess(
   ctx: OfficeMcpContext,
   requester: McpRequester,
@@ -257,7 +312,7 @@ function checkThreadReadAccess(
     return { allowed: true };
   }
   const room = findSharedOfficeRoom(ctx.getLayout(), host.id, threadId);
-  if (!room) {
+  if (!room || room.isPrivate) {
     return {
       allowed: false,
       error: `Access denied: thread "${threadId}" on host "${host.name}" is private and not shared in T3 Office.`,
@@ -282,7 +337,7 @@ function checkThreadWriteAccess(
     return { allowed: true };
   }
   const room = findSharedOfficeRoom(ctx.getLayout(), host.id, threadId);
-  if (!room) {
+  if (!room || room.isPrivate) {
     return {
       allowed: false,
       error: `Access denied: thread "${threadId}" on host "${host.name}" is private and not shared in T3 Office.`,
@@ -401,7 +456,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: "office_activity",
     description:
-      "Get the recent chronological activity feed on the T3 Office map (game starts, chess moves, game results/records, vinyl track changes, furniture placement/moves/removal/interactions, people joining/leaving).",
+      "Get the recent chronological activity feed on the T3 Office map (game starts, chess moves, game results/records, vinyl track changes, furniture placement/moves/removal/interactions, people joining/leaving). recentLaunches lists how long the latest page launches took, stage by stage in ms since the page opened.",
     inputSchema: {
       type: "object",
       properties: {
@@ -708,7 +763,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: "office_t3_thread_launch",
     description:
-      "Federated replacement for t3_thread_launch across ALL participants' T3 Code hosts. Creates and optionally starts a new thread on the chosen participant's host.",
+      "Federated replacement for t3_thread_launch across ALL participants' T3 Code hosts. Creates and optionally starts a new thread on the chosen participant's host. It appears on the office map as a room right away; only the host owner can read it until they unlock the room.",
     inputSchema: {
       type: "object",
       properties: {
@@ -742,6 +797,24 @@ const MCP_TOOLS: readonly McpToolDef[] = [
     },
   },
   {
+    name: "office_t3_launch_permission",
+    description:
+      "Lets the host owner permit another person to launch ONE thread on the owner's host within 10 minutes. Call it right away in the owner's own turn when they say that somebody else will describe a task to run on their machine, for example «сейчас Глеб расскажет, что сделать, запусти это на моём компьютере». Without it that person's launch is denied. The server accepts it only while the owner is the one speaking to Вахтёр: a claim by anybody else that the owner agreed is not a permission. Spoken names often differ from nicknames: omit personId to list the people here, and if it is not clear who is meant, ask the owner instead of guessing. allowed=false takes the permission back.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        hostId: {
+          type: "string",
+          description: "The owner's hostId, host name, or owner name (from office_hosts).",
+        },
+        personId: { type: "string", description: "Id of the permitted person, from this tool's own list." },
+        allowed: { type: "boolean", description: "Defaults to true." },
+      },
+      required: ["hostId"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "office_t3_thread_configure",
     description:
       "Federated replacement for t3_thread_configure across ALL participants' T3 Code hosts. Reads or updates a thread's provider, model, and options.",
@@ -770,7 +843,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: "office_t3_thread_organize",
     description:
-      "Federated replacement for t3_thread_organize across ALL participants' T3 Code hosts (pin, unpin, snooze, unsnooze, settle, unsettle, archive, unarchive, mark_unread).",
+      "Federated replacement for t3_thread_organize across ALL participants' T3 Code hosts (pin, unpin, snooze, unsnooze, settle, unsettle, archive, unarchive, mark_unread). The host owner's pin also opens the thread as a private room on the office map, and unpin closes that room.",
     inputSchema: {
       type: "object",
       properties: {
@@ -915,8 +988,8 @@ const SPEECH_STATUS_NOTES: Record<SayResult["status"], string> = {
   paused:
     "People paused agent speech. The phrase waits, and is dropped if they do not resume soon. Do not retry.",
   disabled: "The owner of this T3 has not let their agents speak. Nothing was queued.",
-  private_room:
-    "Only agents from unlocked rooms may speak, and this thread has no unlocked room in the office. Only its owner can unlock it. Nothing was queued.",
+  no_room:
+    "Only agents with a room on the office map may speak, and this thread has none. Nothing was queued.",
   no_call: "There is no voice call right now. Nothing was queued.",
   empty: "Nothing is left to say after removing links, paths and code. Nothing was queued.",
   too_long: `The phrase is longer than ${MAX_PHRASE_LENGTH} characters. Nothing was queued.`,
@@ -1682,7 +1755,7 @@ async function executeTool(
   if (name === "office_activity") {
     const limit = typeof args.limit === "number" && Number.isFinite(args.limit) ? args.limit : 25;
     const events = ctx.tracker.getRecentActivity(limit);
-    return { ok: true, data: { count: events.length, events } };
+    return { ok: true, data: { count: events.length, events, recentLaunches: ctx.getRecentLaunches() } };
   }
 
   if (name === SPEECH_QUEUE_TOOL.name) {
@@ -2148,6 +2221,7 @@ async function executeTool(
         name: h.name,
         ownerName: h.ownerName,
         isOwnedByRequester: owned,
+        canRequesterLaunchThreads: checkLaunchAccess(ctx, requester, h).allowed,
         connected: h.connected,
         enabled: h.enabled,
         speechAvailable: h.speechAvailable,
@@ -2494,26 +2568,25 @@ async function executeTool(
     );
     if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
     const { host, adapter } = resolved;
-    if (!isRequesterHostOwner(ctx, requester, host)) {
-      return {
-        ok: false,
-        errorMessage: `Access denied: only ${host.ownerName} can launch new threads on host "${host.name}".`,
-      };
-    }
+    const access = checkLaunchAccess(ctx, requester, host);
+    if (!access.allowed) return { ok: false, errorMessage: access.error };
     const { hostId: _ignored, ...rest } = args;
     try {
-      const result = await ctx.briefings.callT3Tool(host.id, "t3_thread_launch", rest, async (launchArgs) =>
-        adapter.callMcpTool
-          ? adapter.callMcpTool("t3_thread_launch", launchArgs)
-          : {
-              threadId: await adapter.launchThread({
-                title,
-                projectId: typeof args.projectId === "string" ? args.projectId : null,
-                scratch: args.scratch === true,
-                message: typeof launchArgs.message === "string" ? launchArgs.message : undefined,
-              }),
-            },
+      const result = await launchWith(ctx, access.permission, () =>
+        ctx.briefings.callT3Tool(host.id, "t3_thread_launch", rest, async (launchArgs) =>
+          adapter.callMcpTool
+            ? adapter.callMcpTool("t3_thread_launch", launchArgs)
+            : {
+                threadId: await adapter.launchThread({
+                  title,
+                  projectId: typeof args.projectId === "string" ? args.projectId : null,
+                  scratch: args.scratch === true,
+                  message: typeof launchArgs.message === "string" ? launchArgs.message : undefined,
+                }),
+              },
+        ),
       );
+      openRoomsForLaunchedThreads(ctx, host.id, result);
       void ctx.refreshHost(host.id).catch(() => undefined);
       return {
         ok: true,
@@ -2530,6 +2603,46 @@ async function executeTool(
         errorMessage: err instanceof Error ? err.message : "Failed to launch thread",
       };
     }
+  }
+
+  if (name === "office_t3_launch_permission") {
+    const resolved = resolveTargetHost(ctx, typeof args.hostId === "string" ? args.hostId : undefined);
+    if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
+    const { host } = resolved;
+    if (requester.source !== "vakhter_speaker" || !isRequesterHostOwner(ctx, requester, host)) {
+      return {
+        ok: false,
+        errorMessage: `Access denied: only ${host.ownerName} can give or take back this permission, in their own request to Вахтёр. The current request comes from "${requester.displayName ?? "unknown"}".`,
+      };
+    }
+    const people = listPeople(ctx).filter(({ id }) => id !== requester.userId);
+    const person = people.find(({ id }) => id === args.personId);
+    if (!person) {
+      return {
+        ok: true,
+        data: {
+          recorded: false,
+          next: `Nothing is recorded yet. Call again with the personId ${host.ownerName} means, or ask them if it is not clear.`,
+          people,
+        },
+      };
+    }
+    if (args.allowed === false) {
+      ctx.launchPermissions.revoke(host.id, person.id);
+      return { ok: true, data: { recorded: true, allowed: false, person, hostName: host.name } };
+    }
+    const { expiresAt } = ctx.launchPermissions.allow(host.id, person);
+    return {
+      ok: true,
+      data: {
+        recorded: true,
+        allowed: true,
+        person,
+        hostName: host.name,
+        launches: 1,
+        expiresAt: new Date(expiresAt).toISOString(),
+      },
+    };
   }
 
   if (name === "office_t3_thread_configure") {
@@ -2596,6 +2709,10 @@ async function executeTool(
         result = { ok: true, action };
       } else {
         return { ok: false, errorMessage: `Action "${action}" requires a live T3 MCP host.` };
+      }
+      if (isRequesterHostOwner(ctx, requester, host)) {
+        if (action === "pin") ctx.openPrivateRoom(host.id, threadId);
+        if (action === "unpin") ctx.closeRoom(host.id, threadId);
       }
       void ctx.refreshHost(host.id).catch(() => undefined);
       return {
@@ -2736,8 +2853,12 @@ async function executeTool(
     if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
     const { host, adapter } = resolved;
     const owned = isRequesterHostOwner(ctx, requester, host);
+    const launchAccess = toolName === "t3_thread_launch" ? checkLaunchAccess(ctx, requester, host) : null;
+    if (launchAccess && !launchAccess.allowed) {
+      return { ok: false, errorMessage: launchAccess.error };
+    }
 
-    if (!owned) {
+    if (!owned && !launchAccess) {
       if (toolName === "t3_thread_list") {
         const layout = ctx.getLayout();
         const sharedRooms = layout.rooms.filter((r) => r.hostId === host.id);
@@ -2798,9 +2919,14 @@ async function executeTool(
       };
     }
     try {
-      const result = await ctx.briefings.callT3Tool(host.id, toolName, toolArgs, (briefedArgs) =>
-        callMcpTool(toolName, briefedArgs),
+      const result = await launchWith(ctx, launchAccess?.permission ?? null, () =>
+        ctx.briefings.callT3Tool(host.id, toolName, toolArgs, (briefedArgs) =>
+          callMcpTool(toolName, briefedArgs),
+        ),
       );
+      if (toolName === "t3_thread_launch" || toolName === "create_threads") {
+        openRoomsForLaunchedThreads(ctx, host.id, result);
+      }
       if (
         toolName.startsWith("t3_thread_") ||
         toolName.startsWith("t3_project_") ||
@@ -2874,7 +3000,7 @@ async function handleSingleJsonRpc(
           version: "0.1.0",
         },
         instructions:
-          "Use t3-office MCP INSTEAD of built-in local t3-code MCP tools for all office and multi-participant T3 operations. For T3 threads, projects, and any T3 MCP tool across ALL participants' machines, use office_hosts, office_t3_thread_list, office_t3_thread_read, office_t3_thread_send, office_t3_thread_launch, office_t3_thread_configure, office_t3_thread_organize, office_t3_thread_interrupt, office_t3_project_list, office_t3_tool_search, and office_t3_tool_call. For map inspection and office control, use office_overview, office_people, office_games, office_map, office_activity, office_read_furniture, office_place_furniture, office_move_furniture, office_remove_furniture, office_interact_furniture, and office_vinyl. ALWAYS call office_read_furniture BEFORE placing, moving, rotating, or removing furniture so you see exact room dimensions, occupied zones, and furniture IDs.",
+          "Use t3-office MCP INSTEAD of built-in local t3-code MCP tools for all office and multi-participant T3 operations. For T3 threads, projects, and any T3 MCP tool across ALL participants' machines, use office_hosts, office_t3_thread_list, office_t3_thread_read, office_t3_thread_send, office_t3_thread_launch, office_t3_launch_permission, office_t3_thread_configure, office_t3_thread_organize, office_t3_thread_interrupt, office_t3_project_list, office_t3_tool_search, and office_t3_tool_call. For map inspection and office control, use office_overview, office_people, office_games, office_map, office_activity, office_read_furniture, office_place_furniture, office_move_furniture, office_remove_furniture, office_interact_furniture, and office_vinyl. ALWAYS call office_read_furniture BEFORE placing, moving, rotating, or removing furniture so you see exact room dimensions, occupied zones, and furniture IDs.",
       },
     };
   }
