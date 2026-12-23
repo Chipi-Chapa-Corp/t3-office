@@ -111,6 +111,7 @@ import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture
 import { preloadOfficeModels } from "./lib/modelLoader.ts";
 import { RoomClient } from "./lib/roomClient.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
+import { useBackdropDismiss } from "./lib/useBackdropDismiss.ts";
 
 const AgentPanel = lazy(() =>
   import("./components/AgentPanel.tsx").then((m) => ({ default: m.AgentPanel })),
@@ -431,6 +432,7 @@ export function App() {
   );
   const handleCloseBuildMode = useCallback(() => setBuildMode(false), []);
   const [expandedChatOpen, setExpandedChatOpen] = useState(false);
+  const expandedChatBackdropDismiss = useBackdropDismiss(() => setExpandedChatOpen(false));
   const [showQuickLaunch, setShowQuickLaunch] = useState(false);
   const [showThreadComposer, setShowThreadComposer] = useState(false);
   const bubbleAnchorElsRef = useRef<Map<string, HTMLElement>>(new Map());
@@ -2990,11 +2992,7 @@ export function App() {
           <div
             className="fullscreen-chat-backdrop"
             onWheel={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                setExpandedChatOpen(false);
-              }
-            }}
+            {...expandedChatBackdropDismiss}
           >
             <div className="fullscreen-chat-shell">
               <header className="fullscreen-chat-header">
