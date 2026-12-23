@@ -130,11 +130,25 @@ export function furnitureObject(item: Pick<PlacedFurniture, "kind" | "x" | "y" |
 }
 
 export interface WorkstationPlan {
-  readonly desk: PlacedObject;
-  readonly chair: PlacedObject;
+  readonly desk: PlacedObject<"desk">;
+  readonly chair: PlacedObject<"ergo-chair">;
   readonly back: { readonly z: number; readonly width: number; readonly top: number };
-  readonly seatZ: number;
+  readonly seat: SeatPlan;
 }
+
+export interface SeatPlan {
+  readonly x: number;
+  readonly z: number;
+  readonly top: number;
+  readonly yaw: number;
+  readonly standX: number;
+}
+
+const CHAIR_SEAT_HEIGHT = 0.475;
+const DESK_DEPTH = 1.3;
+const DESK_TO_SEAT = 0.2;
+const STAND_BESIDE_SEAT = 0.85;
+export const CHAIR_BEHIND_SEAT = 0.11;
 
 export function isRoomFacingSouth(room: { readonly rect: Rect; readonly doorRect: Rect }): boolean {
   return room.doorRect.y < room.rect.y + room.rect.h / 2;
@@ -148,8 +162,10 @@ export function planWorkstation(zone: OfficeZone, isFacingSouth: boolean): Works
   const x = (zone.rect.x + zone.rect.w / 2) * WORLD_SCALE;
   const centerZ = (zone.rect.y + zone.rect.h / 2) * WORLD_SCALE;
   const deskZ = centerZ + dir * (-depth / 2 + (isMain ? 1.02 : 0.84));
-  const seatZ = deskZ + dir * (isMain ? 1.12 : 0.92);
-  const chairScale = isMain ? 0.95 : 0.82;
+  const deskScaleZ = isMain ? 0.96 : 0.8;
+  const seatZ = deskZ + dir * ((DESK_DEPTH * deskScaleZ) / 2 + DESK_TO_SEAT);
+  const chairScale = isMain ? { width: 1, height: 1.05 } : { width: 0.9, height: 1.11 };
+  const yaw = isFacingSouth ? 0 : Math.PI;
   return {
     desk: {
       model: "desk",
@@ -158,25 +174,25 @@ export function planWorkstation(zone: OfficeZone, isFacingSouth: boolean): Works
       z: deskZ,
       sx: (isMain ? Math.min(width - 1.4, 4.3) : Math.min(width - 1.3, 2.75)) / 3.8,
       sy: 1,
-      sz: isMain ? 0.96 : 0.8,
+      sz: deskScaleZ,
       rotY: isFacingSouth ? Math.PI : 0,
     },
     chair: {
       model: "ergo-chair",
       x,
       y: 0,
-      z: seatZ + dir * 0.18,
-      sx: chairScale,
-      sy: chairScale,
-      sz: chairScale,
-      rotY: isFacingSouth ? 0 : Math.PI,
+      z: seatZ + dir * CHAIR_BEHIND_SEAT,
+      sx: chairScale.width,
+      sy: chairScale.height,
+      sz: chairScale.width,
+      rotY: yaw,
     },
     back: {
       z: centerZ + dir * (-depth / 2 + 0.08),
       width: isMain ? Math.min(width - 0.5, 5.2) + 0.16 : Math.max(1.2, width - 0.7),
       top: isMain ? 1.72 : 1.18,
     },
-    seatZ,
+    seat: { x, z: seatZ, top: CHAIR_SEAT_HEIGHT * chairScale.height, yaw, standX: x + STAND_BESIDE_SEAT },
   };
 }
 

@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import type { SeatPlan } from "@t3-office/protocol";
 import {
   CAB_SEATS,
   CAB_SEAT_HEIGHT,
@@ -21,7 +22,6 @@ export interface WalkerLimbs {
   readonly gait: Gait | null;
 }
 
-export const INDOOR_FLOOR_Y = 0.005;
 
 export function getWalkerLimbs(mesh: THREE.Object3D): WalkerLimbs {
   const find = (name: string) => mesh.getObjectByName(name) ?? null;
@@ -75,7 +75,8 @@ export interface DepartingAgent extends WalkerLimbs {
   waypointIdx: number;
   exitedRoom: boolean;
   delay: number;
-  readonly baseY: number;
+  readonly desk: SeatPlan;
+  seatedShare: number;
   yaw: number;
   readonly speed: number;
   stuckTime: number;

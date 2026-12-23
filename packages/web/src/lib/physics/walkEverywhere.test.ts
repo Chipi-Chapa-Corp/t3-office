@@ -20,6 +20,7 @@ const CELL = 0.08;
 const TOUCH_GAP = 0.25;
 const BODY_OVERLAP = 0.12;
 const MAX_OFF_GROUND = 0.05;
+const LEDGE_TOLERANCE = 0.15;
 const FOOT_REACH = 0.16;
 const HIGHEST_STEP = 0.44;
 
@@ -90,18 +91,18 @@ function walkEverywhere(layout: OfficeLayout, furniture: readonly PlacedFurnitur
     return cells;
   };
   const isLedge = (cell: number) =>
-    cellsAround(cell, grid.cell * 1.5).some((near) => grid.floor[near]! > grid.top[cell]! - MAX_OFF_GROUND);
-  const measureOffGround = (at: number): number => {
-    const support = Math.max(...cellsAround(at, FOOT_REACH).map((cell) => grid.underfoot[cell]!));
-    return Math.min(grid.floor[at]! - grid.underfoot[at]!, Math.max(0, grid.floor[at]! - support));
+    cellsAround(cell, grid.cell * 1.5).some((near) => grid.floor[near]! > grid.top[cell]! - LEDGE_TOLERANCE);
+  const measureOffGround = (at: number, floorY: number): number => {
+    const sunk = grid.underfoot[at]! - grid.floor[at]!;
+    if (sunk > MAX_OFF_GROUND) return -sunk;
+    return Math.max(0, floorY - Math.max(...cellsAround(at, FOOT_REACH).map((cell) => grid.underfoot[cell]!)));
   };
-  const findOverlap = (x: number, y: number): string | null => {
-    const at = grid.indexAt(toWorldX(x), toWorldZ(y));
+  const findOverlap = (at: number, floorY: number): string | null => {
     const depth = radius - BODY_OVERLAP;
     if (distance[at]! >= depth) return null;
     const inTheWay = cellsAround(at, depth).find((cell) => {
-      if (grid.bottom[cell]! > grid.floor[at]! + BODY_SLAB.to - CEILING_SLACK) return false;
-      const rise = grid.top[cell]! - grid.floor[at]!;
+      if (grid.bottom[cell]! > floorY + BODY_SLAB.to - CEILING_SLACK) return false;
+      const rise = grid.top[cell]! - floorY;
       return rise > HIGHEST_STEP || (rise > BODY_SLAB.from && !isLedge(cell));
     });
     return inTheWay === undefined ? null : names[grid.owner[inTheWay]!]!;
@@ -115,9 +116,10 @@ function walkEverywhere(layout: OfficeLayout, furniture: readonly PlacedFurnitur
   const queue = [start];
   reached.add(keyOf(start.x, start.y));
   for (let from = queue.pop(); from; from = queue.pop()) {
-    const overlap = findOverlap(from.x, from.y);
     const at = grid.indexAt(toWorldX(from.x), toWorldZ(from.y));
-    const offGround = measureOffGround(at);
+    const floorY = world.floorYAt(toWorldX(from.x), toWorldZ(from.y));
+    const overlap = findOverlap(at, floorY);
+    const offGround = measureOffGround(at, floorY);
     if (Math.abs(offGround) > MAX_OFF_GROUND) {
       offTheGround.push({ x: toWorldX(from.x), z: toWorldZ(from.y), what: `feet ${offGround.toFixed(2)} m above ${names[grid.underfootOwner[at]!]}` });
     }
@@ -125,10 +127,12 @@ function walkEverywhere(layout: OfficeLayout, furniture: readonly PlacedFurnitur
     const elevation = sampleSkateparkSurface(from.x, from.y, layout).surfaceY;
     for (const [dx, dy] of [[STEP, 0], [-STEP, 0], [0, STEP], [0, -STEP]] as const) {
       const target = { x: from.x + dx, y: from.y + dy };
-      const to = movePlayer(from, target, world.colliders, layout, elevation);
+      const moved = movePlayer(from, target, world.colliders, layout, elevation);
+      const landing = sampleSkateparkSurface(moved.x, moved.y, layout).surfaceY;
+      const to = landing < elevation ? movePlayer(moved, moved, world.colliders, layout, landing) : moved;
       const missedBy = Math.hypot(to.x - target.x, to.y - target.y);
       if (missedBy > 2) {
-        if (gapAt(target.x, target.y) > radius + TOUCH_GAP && !to.hitWall) {
+        if (gapAt(target.x, target.y) > radius + TOUCH_GAP && !moved.hitWall && !to.hitWall) {
           invisibleWalls.push({ x: toWorldX(target.x), z: toWorldZ(target.y), what: "nothing visible" });
         }
         continue;

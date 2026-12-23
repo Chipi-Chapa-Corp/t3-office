@@ -104,7 +104,7 @@ function mix(a: number, b: number, share: number): number {
   return a + (b - a) * share;
 }
 
-function turnBetween(from: number, to: number): number {
+export function turnBetween(from: number, to: number): number {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
 }
 

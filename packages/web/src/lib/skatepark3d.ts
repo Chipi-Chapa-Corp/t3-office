@@ -12,11 +12,12 @@ import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
 const GROUND_Y = -0.36;
 const SLAB_TOP_OFFSET = 0.06;
 const MAX_STEP_UP_HEIGHT = 0.44;
-const BODY_REACH = 9;
+const BODY_REACH = 10;
 const BODY_DIRECTIONS = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8)] as const);
 const PUSH_STEP = 2;
-const MAX_PUSHES = 5;
+const MAX_PUSHES = 9;
 const DECK_DEPTH = 0.95;
+const COPING_SUNK = 0.06;
 
 export interface SkateparkSurfaceSample {
   readonly insidePlaza: boolean;
@@ -371,6 +372,10 @@ export function resolveSkateparkWallCollision(
   if (nextSample.surfaceY - climbBase <= MAX_STEP_UP_HEIGHT) {
     return keepBodyBesideRamps(nextLayoutX, nextLayoutY, currentElevY, layout);
   }
+  const slideTo = (x: number, y: number): SkateparkWallResolution => ({
+    ...keepBodyBesideRamps(x, y, currentElevY, layout),
+    hitWall: true,
+  });
 
   const tryX = sampleSkateparkSurface(nextLayoutX, prevLayoutY, layout);
   const canX = tryX.surfaceY - climbBase <= MAX_STEP_UP_HEIGHT;
@@ -378,19 +383,17 @@ export function resolveSkateparkWallCollision(
   const canY = tryY.surfaceY - climbBase <= MAX_STEP_UP_HEIGHT;
 
   if (canX && !canY) {
-    return { x: nextLayoutX, y: prevLayoutY, hitWall: true };
+    return slideTo(nextLayoutX, prevLayoutY);
   }
   if (canY && !canX) {
-    return { x: prevLayoutX, y: nextLayoutY, hitWall: true };
+    return slideTo(prevLayoutX, nextLayoutY);
   }
   if (canX && canY) {
     const moveX = Math.abs(nextLayoutX - prevLayoutX);
     const moveY = Math.abs(nextLayoutY - prevLayoutY);
-    return moveX >= moveY
-      ? { x: nextLayoutX, y: prevLayoutY, hitWall: true }
-      : { x: prevLayoutX, y: nextLayoutY, hitWall: true };
+    return moveX >= moveY ? slideTo(nextLayoutX, prevLayoutY) : slideTo(prevLayoutX, nextLayoutY);
   }
-  return { x: prevLayoutX, y: prevLayoutY, hitWall: true };
+  return slideTo(prevLayoutX, prevLayoutY);
 }
 
 function createCurvedRampGeometry(
@@ -647,19 +650,19 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
 
       const lipX = s.cx + dirX * s.halfW;
       const coping = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.065, 0.065, s.halfD * 2 + 0.08, 10),
+        new THREE.CylinderGeometry(0.065, 0.065, s.halfD * 2, 10),
         copingMat,
       );
       coping.rotation.x = Math.PI / 2;
-      coping.position.set(lipX, GROUND_Y + SLAB_TOP_OFFSET + s.height, s.cz);
+      coping.position.set(lipX, GROUND_Y + SLAB_TOP_OFFSET + s.height - COPING_SUNK, s.cz);
       coping.castShadow = true;
       group.add(coping);
 
       const accentMat =
         s.id === "center-mega-kicker" || s.id === "west-mega-quarter" ? neonPinkMat : neonCyanMat;
       for (const side of [-1, 1]) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.14, s.height, 0.12), accentMat);
-        bar.position.set(lipX, GROUND_Y + SLAB_TOP_OFFSET + s.height / 2, s.cz + side * (s.halfD + 0.04));
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.14, s.height - 0.1, 0.12), accentMat);
+        bar.position.set(lipX, GROUND_Y + SLAB_TOP_OFFSET + s.height / 2 - 0.05, s.cz + side * (s.halfD + 0.04));
         group.add(bar);
       }
 
@@ -702,11 +705,11 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
       group.add(mesh);
 
       const apexCoping = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.07, 0.07, s.halfD * 2 + 0.1, 10),
+        new THREE.CylinderGeometry(0.07, 0.07, s.halfD * 2, 10),
         copingMat,
       );
       apexCoping.rotation.x = Math.PI / 2;
-      apexCoping.position.set(s.cx, GROUND_Y + SLAB_TOP_OFFSET + s.height, s.cz);
+      apexCoping.position.set(s.cx, GROUND_Y + SLAB_TOP_OFFSET + s.height - COPING_SUNK, s.cz);
       apexCoping.castShadow = true;
       group.add(apexCoping);
       continue;

@@ -12,11 +12,10 @@ export interface GroundWorld {
 const LAWN_Y = -0.36;
 
 export function sampleGroundUnderRamps({ office, exterior, layout }: GroundWorld, x: number, z: number): number {
-  return (
-    office?.sampleFloorY(x, z) ??
-    sampleSkateparkGround(x, z, layout) ??
-    exterior?.sampleGroundY(x, z) ??
-    LAWN_Y
+  return Math.max(
+    office?.sampleFloorY(x, z) ?? LAWN_Y,
+    sampleSkateparkGround(x, z, layout) ?? LAWN_Y,
+    exterior?.sampleGroundY(x, z) ?? LAWN_Y,
   );
 }
 
