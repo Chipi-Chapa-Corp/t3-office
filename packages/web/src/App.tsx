@@ -552,14 +552,24 @@ export function App() {
   }, [furniture, soundEngine]);
 
   useEffect(() => {
+    const enterAs = (id: RoomIdentity) => {
+      setIdentity(id);
+      if (id.displayName.length > 0) {
+        setNameInput(id.displayName);
+      }
+      setIdentityReady(true);
+    };
+    const remembered = identityProvider.rememberedIdentity();
+    if (remembered) enterAs(remembered);
     void identityProvider
       .resolveIdentity()
       .then((id) => {
-        setIdentity(id);
-        if (id.displayName.length > 0) {
-          setNameInput(id.displayName);
+        if (remembered && remembered.externalUserId !== id.externalUserId) {
+          window.location.reload();
+          return;
         }
-        setIdentityReady(true);
+        if (!remembered) enterAs(id);
+        clientRef.current?.connect();
       })
       .catch((err: unknown) => {
         if (err instanceof AuthRequiredError) {
@@ -573,11 +583,12 @@ export function App() {
           });
           return;
         }
-        setIdentityFailed(
+        const message =
           err instanceof Error && err.message.trim().length > 0
             ? err.message
-            : "Sign-in failed. Check the office configuration and try again.",
-        );
+            : "Sign-in failed. Check the office configuration and try again.";
+        if (clientRef.current?.connected) showError(message);
+        else setIdentityFailed(message);
       });
   }, []);
 
@@ -1154,7 +1165,7 @@ export function App() {
       },
     });
     clientRef.current = client;
-    client.connect();
+    if (!isDiscordActivity() || identityProvider.rememberedIdentity()) client.connect();
     return () => {
       micRef.current?.stop();
       client.close();
