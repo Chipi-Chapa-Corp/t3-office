@@ -117,6 +117,7 @@ import {
 import { getDiscordActivity } from "./lib/discordActivity.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { preloadOfficeModels } from "./lib/modelLoader.ts";
+import { toggleReadAloud } from "./lib/readAloud.ts";
 import { RoomClient } from "./lib/roomClient.ts";
 import { refineClockOffset } from "./lib/serverClock.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
@@ -321,7 +322,7 @@ function computeLayoutKey(layout: OfficeLayout): string {
 function computeZoneStatusKey(layout: OfficeLayout): string {
   const zonesPart = layout.zones.map((z) => `${z.id}:${z.status ?? ""}`).join("|");
   const roomsPart = layout.rooms
-    .map((r) => `${r.id}:${r.unlocked ? 1 : 0}:${r.hostEnabled ? 1 : 0}`)
+    .map((r) => `${r.id}:${r.unlocked ? 1 : 0}:${r.isPrivate ? 1 : 0}:${r.hostEnabled ? 1 : 0}`)
     .join(",");
   return `${zonesPart}#${roomsPart}`;
 }
@@ -578,14 +579,24 @@ export function App() {
   }, [furniture, soundEngine]);
 
   useEffect(() => {
+    const enterAs = (id: RoomIdentity) => {
+      setIdentity(id);
+      if (id.displayName.length > 0) {
+        setNameInput(id.displayName);
+      }
+      setIdentityReady(true);
+    };
+    const remembered = identityProvider.rememberedIdentity();
+    if (remembered) enterAs(remembered);
     void identityProvider
       .resolveIdentity()
       .then((id) => {
-        setIdentity(id);
-        if (id.displayName.length > 0) {
-          setNameInput(id.displayName);
+        if (remembered && remembered.externalUserId !== id.externalUserId) {
+          window.location.reload();
+          return;
         }
-        setIdentityReady(true);
+        if (!remembered) enterAs(id);
+        clientRef.current?.connect();
       })
       .catch((err: unknown) => {
         if (err instanceof AuthRequiredError) {
@@ -599,11 +610,12 @@ export function App() {
           });
           return;
         }
-        setIdentityFailed(
+        const message =
           err instanceof Error && err.message.trim().length > 0
             ? err.message
-            : "Sign-in failed. Check the office configuration and try again.",
-        );
+            : "Sign-in failed. Check the office configuration and try again.";
+        if (clientRef.current?.connected) showError(message);
+        else setIdentityFailed(message);
       });
   }, []);
 
@@ -1085,16 +1097,6 @@ export function App() {
           }
           return;
         }
-        if (msg.type === "tts_ready") {
-          const audio = new Audio(withBasePath(msg.audioUrl));
-          const stopFollowing = soundEngine.followMasterVolume((volume) => {
-            audio.volume = volume;
-          });
-          audio.addEventListener("ended", stopFollowing);
-          audio.addEventListener("error", stopFollowing);
-          void audio.play();
-          return;
-        }
         if (msg.type === "mcp_oauth_ready") {
           setOauthAuthorizeUrl(msg.authorizeUrl);
           void getDiscordActivity().then((act) => {
@@ -1140,7 +1142,7 @@ export function App() {
       },
     });
     clientRef.current = client;
-    client.connect();
+    if (!isDiscordActivity() || identityProvider.rememberedIdentity()) client.connect();
     return () => {
       micRef.current?.stop();
       client.close();
@@ -1219,7 +1221,7 @@ export function App() {
       threadId: resolvedVakhterTarget.threadId,
       targetThreadId: resolvedVakhterTarget.threadId,
       subtitle: vakhter.connected
-        ? vakhter.channelName ?? "Будка Вахтёра"
+        ? `${vakhter.recording ? "🔴 запись · " : ""}${vakhter.channelName ?? "Будка Вахтёра"}`
         : vakhter.enabled
           ? "Будка Вахтёра"
           : "Бот не настроен",
@@ -1628,43 +1630,12 @@ export function App() {
   const handleEnterConnectTile = useCallback(() => setShowHostModal(true), []);
 
   const handleReadAloud = useCallback(
-    (hostId: string, text: string) => {
-      const host = hosts.find((h) => h.id === hostId);
-      if (host?.ttsAvailable) {
-        clientRef.current?.send({ type: "request_tts", hostId, text });
-        return;
-      }
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        showError("Speech playback is not supported in this browser.");
-        return;
-      }
-      const synth = window.speechSynthesis;
-      if (synth.speaking) {
-        synth.cancel();
-        return;
-      }
-      const cleaned = text
-        .replace(/```[\s\S]*?```/g, " ")
-        .replace(/`([^`]+)`/g, "$1")
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-        .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-        .replace(/[*_~#>]+/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-      if (cleaned.length === 0) return;
-      const utter = new SpeechSynthesisUtterance(cleaned.slice(0, 1200));
-      utter.lang = /[а-яёА-ЯЁ]/.test(cleaned) ? "ru-RU" : "en-US";
-      utter.rate = 1.04;
-      synth.cancel();
-      const stopFollowing = soundEngine.followMasterVolume((volume) => {
-        utter.volume = volume;
-        if (volume === 0) synth.cancel();
-      });
-      utter.addEventListener("end", stopFollowing);
-      utter.addEventListener("error", stopFollowing);
-      synth.speak(utter);
-    },
-    [hosts, showError, soundEngine],
+    (messageId: string, text: string) =>
+      toggleReadAloud(messageId, text, {
+        followVolume: (follower) => soundEngine.followMasterVolume(follower),
+        onError: showError,
+      }),
+    [showError, soundEngine],
   );
 
   const handleSettleRoom = useCallback((hostId: string, threadId: string) => {
@@ -2092,6 +2063,10 @@ export function App() {
     ? vakhterReady
     : !isInAgentZone || (!activeRoomOffline && (isActiveRoomOwner || activeRoomUnlocked));
   canWriteActiveZoneRef.current = canWriteActiveZone;
+  const isLoadingActiveMessages =
+    activeThreadKey !== null &&
+    loadingThreadKey === activeThreadKey &&
+    (isActiveRoomOwner || !activeRoom?.isPrivate);
 
   const activeComposerDisabled = isInVakhterZone
     ? !canWriteActiveZone
@@ -2101,7 +2076,9 @@ export function App() {
       ? `${activeRoom?.ownerName || "Owner"}'s T3 is turned off`
       : isInVakhterZone
         ? "No connected T3 host available"
-        : `Locked by ${activeRoom?.ownerName || "owner"} — view only`
+        : activeRoom?.isPrivate
+          ? `Private room — only ${activeRoom.ownerName || "the owner"} can read it`
+          : `Locked by ${activeRoom?.ownerName || "owner"} — view only`
     : null;
 
   const filteredAvailable = useMemo(() => {
@@ -2492,7 +2469,7 @@ export function App() {
             activeMessages={activeMessages}
             activeActivity={activeActivity}
             activeThreadStatus={activeThreadStatus}
-            loadingActiveMessages={activeThreadKey !== null && loadingThreadKey === activeThreadKey}
+            loadingActiveMessages={isLoadingActiveMessages}
             isActiveRoomOwner={!isInVakhterZone && isActiveRoomOwner}
             activeRoomUnlocked={isInVakhterZone || activeRoomUnlocked}
             activeRoomOffline={!isInVakhterZone && activeRoomOffline}
@@ -3102,7 +3079,9 @@ export function App() {
                           isActiveRoomOwner
                             ? activeRoomUnlocked
                               ? "Unlocked — click to lock to owner only"
-                              : "Locked — click to allow everyone to send"
+                              : activeRoom?.isPrivate
+                                ? "Private: only you can read it. Click to open it to everyone"
+                                : "Locked — click to allow everyone to send"
                             : activeRoomUnlocked
                               ? "Unlocked — anyone can send"
                               : `Locked by ${activeRoom?.ownerName || "owner"}`
@@ -3154,9 +3133,10 @@ export function App() {
                     messages={activeMessages}
                     activity={activeActivity}
                     threadStatus={activeThreadStatus}
-                    loadingMessages={activeThreadKey !== null && loadingThreadKey === activeThreadKey}
+                    loadingMessages={isLoadingActiveMessages}
                     isRoomOwner={!isInVakhterZone && isActiveRoomOwner}
                     roomUnlocked={isInVakhterZone || activeRoomUnlocked}
+                    roomPrivate={activeRoom?.isPrivate ?? false}
                     roomOffline={!isInVakhterZone && activeRoomOffline}
                     roomOwnerName={activeRoom?.ownerName ?? ""}
                     userColorByName={userColorByName}

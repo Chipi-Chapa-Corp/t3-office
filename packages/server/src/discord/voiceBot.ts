@@ -7,6 +7,7 @@ import {
   Events,
   GatewayIntentBits,
   GuildMember,
+  type Guild,
   MessageFlags,
   REST,
   Routes,
@@ -36,6 +37,8 @@ import {
   type IntercomChimeKind,
 } from "./audioPcm.ts";
 import { spawnPcm48kStereoDecoder } from "./pcmDecoder.ts";
+import type { CallRecorder } from "./callRecorder.ts";
+import { SpeechGate } from "./speechGate.ts";
 import type { VakhterSession } from "./vakhterSession.ts";
 
 const MAX_UTTERANCE_PCM48_BYTES = 48_000 * 4 * 45;
@@ -47,21 +50,9 @@ const EARLY_BARGE_IN_MIN_AUDIBLE_FRAMES = 10;
 const PCM48_FRAME_BYTES = 960 * 4;
 const PLAYBACK_TIMEOUT_MS = 90_000;
 const SILENCE_OPUS_FRAME = Buffer.from([0xf8, 0xff, 0xfe]);
-const AUDIBLE_PCM16_PEAK_THRESHOLD = 320;
 const MIN_AUDIBLE_FRAMES = 5;
-
-function isAudiblePcm48kStereo(pcm: Uint8Array): boolean {
-  const len = pcm.byteLength - (pcm.byteLength % 2);
-  if (len < 2) return false;
-  const view = new DataView(pcm.buffer, pcm.byteOffset, len);
-  for (let offset = 0; offset < len; offset += 16) {
-    const sample = view.getInt16(offset, true);
-    if (sample >= AUDIBLE_PCM16_PEAK_THRESHOLD || sample <= -AUDIBLE_PCM16_PEAK_THRESHOLD) {
-      return true;
-    }
-  }
-  return false;
-}
+const RECORDING_NICKNAME_PREFIX = "🔴 запись · ";
+const MAX_NICKNAME_LENGTH = 32;
 
 export interface DictationSinkEntry {
   readonly onPcm16: (pcm16: Uint8Array) => void;
@@ -163,6 +154,23 @@ const VAKHTER_COMMAND = new SlashCommandBuilder()
   )
   .addSubcommand((sub) =>
     sub.setName("status").setDescription("Показать статус Вахтёра и подключённого T3"),
+  )
+  .addSubcommand((sub) =>
+    sub
+      .setName("record")
+      .setDescription("Запись звонка для разбора промахов Вахтёра")
+      .addStringOption((option) =>
+        option
+          .setName("action")
+          .setDescription("Что сделать")
+          .setRequired(true)
+          .addChoices(
+            { name: "включить запись", value: "on" },
+            { name: "выключить запись", value: "off" },
+            { name: "не записывать меня и удалить мои записи", value: "skip-me" },
+            { name: "снова записывать меня", value: "include-me" },
+          ),
+      ),
   );
 
 interface SpeakerAudioPipeline {
@@ -175,6 +183,8 @@ interface SpeakerAudioPipeline {
   vakhterBytes: number;
   vakhterAudibleFrames: number;
   vakhterStartedAt: number;
+  vakhterSpeechEndedAt: number;
+  readonly speechGate: SpeechGate;
   vakhterBuffering: boolean;
   vakhterSilenceTimer: ReturnType<typeof setTimeout> | null;
   earlyProbeSent: boolean;
@@ -285,6 +295,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
           displayName,
           participants: this.getVoiceParticipants(),
         });
+        void this.#showRecordingState();
       }
 
       const humans = countHumansInVoiceChannel(
@@ -428,6 +439,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     pipeline.vakhterAudibleFrames = 0;
     pipeline.vakhterStartedAt = 0;
     pipeline.earlyProbeSent = false;
+    pipeline.speechGate.reset();
     if (wasBuffering) {
       this.#session.setAudioBuffering(pipeline.userId, pipeline.speakerName, false);
     }
@@ -449,13 +461,15 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     pipeline.vakhterAudibleFrames = 0;
     pipeline.vakhterStartedAt = 0;
     pipeline.earlyProbeSent = false;
+    pipeline.speechGate.reset();
     if (totalBytes > 0 && audibleFrames >= MIN_AUDIBLE_FRAMES && !this.#dictationRouter.has(pipeline.userId)) {
       const pcm16 = downsample48kStereoTo16kMono(concatUint8Arrays(chunks));
       this.#session.enqueueUtterance({
         speakerId: pipeline.userId,
         speakerName: pipeline.speakerName,
         pcm16,
-        startedAt: startedAt || Date.now(),
+        startedAt,
+        speechEndedAt: pipeline.vakhterSpeechEndedAt,
       });
     }
     if (wasBuffering) {
@@ -566,7 +580,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
           this.#dictationRouter.routePcm48kStereo(pipeline.userId, view);
           return;
         }
-        const audible = isAudiblePcm48kStereo(view);
+        const audible = pipeline.speechGate.isSpeech(view);
         if (pipeline.vakhterBytes === 0 && !audible) {
           return;
         }
@@ -578,6 +592,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         pipeline.vakhterBytes = nextBytes;
         if (audible) {
           pipeline.vakhterAudibleFrames += 1;
+          pipeline.vakhterSpeechEndedAt = Date.now();
           if (!pipeline.vakhterBuffering) {
             pipeline.vakhterBuffering = true;
             this.#session.setAudioBuffering(pipeline.userId, pipeline.speakerName, true);
@@ -665,6 +680,8 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       vakhterBytes: 0,
       vakhterAudibleFrames: 0,
       vakhterStartedAt: 0,
+      vakhterSpeechEndedAt: 0,
+      speechGate: new SpeechGate(),
       vakhterBuffering: false,
       vakhterSilenceTimer: null,
       earlyProbeSent: false,
@@ -737,6 +754,13 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       return;
     }
 
+    if (sub === "record") {
+      const isPrivate = /-me$/.test(interaction.options.getString("action", true));
+      await interaction.deferReply(isPrivate ? { flags: MessageFlags.Ephemeral } : {});
+      await interaction.editReply(await this.#handleRecordCommand(interaction));
+      return;
+    }
+
     if (sub === "status") {
       const st = this.#session.getStatus();
       const lines = [
@@ -744,6 +768,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         `Канал: ${st.channelName ?? "не в звонке"}`,
         `T3 хост: ${st.hostId ?? "не найден"}`,
         `Тред: ${st.threadId ?? "ещё не создан"}`,
+        `Запись звонка: ${st.recording ? "идёт" : "выключена"}`,
         ...(st.lastError ? [`Ошибка: ${st.lastError}`] : []),
       ];
       await interaction.reply({
@@ -999,8 +1024,9 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       guildId: channel.guild.id,
       channelName: channel.name,
       output: {
-        playEncodedAudio: (bytes, mimeType) => this.#playEncodedAudio(bytes, mimeType),
-        playPcm48kStereoStream: (stream) => this.#playPcm48kStereoStream(stream),
+        playEncodedAudio: (bytes, mimeType, onStart) =>
+          this.#playEncodedAudio(bytes, mimeType, onStart),
+        playPcm48kStereoStream: (stream, onStart) => this.#playPcm48kStereoStream(stream, onStart),
         playChime: (kind) => this.#playChime(kind),
         stopPlayback: () => this.#stopPlayback(),
         startListeningKeepalive: () => this.#startListeningKeepalive(),
@@ -1011,6 +1037,82 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       type: "sync",
       participants: this.getVoiceParticipants(),
     });
+    await this.#showRecordingState();
+  }
+
+  async #showRecordingState(): Promise<void> {
+    const { recorder } = this.#config;
+    const guildId = this.#currentGuildId;
+    const channelId = this.#currentChannelId;
+    if (!recorder || !guildId || !channelId) return;
+    const guild = this.#client.guilds.cache.get(guildId);
+    const channel = guild?.channels.cache.get(channelId);
+    if (!guild || !channel?.isVoiceBased()) return;
+    if (!recorder.isEnabled) {
+      this.#restoreNickname(guild);
+      this.#setRecordingAnnounced(recorder, false);
+      return;
+    }
+    const isShownInNickname = await this.#showRecordingInNickname(guild);
+    const isAnnouncedInChat =
+      (recorder.isRecording && isShownInNickname) ||
+      (await channel
+        .send(
+          `🔴 Вахтёр записывает разговор, чтобы находить случаи, когда он не услышал. Записи лежат только на сервере офиса и удаляются через ${recorder.retentionDays} дн. Выключить для всех: /vakhter record → «выключить запись». Не записывать себя: /vakhter record → «не записывать меня».`,
+        )
+        .then(
+          () => true,
+          () => false,
+        ));
+    this.#setRecordingAnnounced(recorder, isShownInNickname || isAnnouncedInChat);
+  }
+
+  #setRecordingAnnounced(recorder: CallRecorder, announced: boolean): void {
+    recorder.setAnnounced(announced);
+    this.#session.setRecording(recorder.isRecording);
+  }
+
+  async #showRecordingInNickname(guild: Guild): Promise<boolean> {
+    const bot = guild.members.me;
+    if (!bot) return false;
+    if (bot.displayName.startsWith(RECORDING_NICKNAME_PREFIX)) return true;
+    return bot
+      .setNickname(`${RECORDING_NICKNAME_PREFIX}${bot.displayName}`.slice(0, MAX_NICKNAME_LENGTH))
+      .then(
+        () => true,
+        () => false,
+      );
+  }
+
+  #restoreNickname(guild: Guild): void {
+    const bot = guild.members.me;
+    if (!bot?.nickname?.startsWith(RECORDING_NICKNAME_PREFIX)) return;
+    void bot
+      .setNickname(bot.nickname.slice(RECORDING_NICKNAME_PREFIX.length))
+      .catch(() => undefined);
+  }
+
+  async #handleRecordCommand(interaction: ChatInputCommandInteraction): Promise<string> {
+    const { recorder } = this.#config;
+    if (!recorder) return "Запись звонков отключена в настройках сервера.";
+    switch (interaction.options.getString("action", true)) {
+      case "on":
+        recorder.setEnabled(true);
+        await this.#showRecordingState();
+        return this.isConnected() && !recorder.isRecording
+          ? "Не могу показать участникам, что идёт запись, поэтому не записываю. Дай мне право менять свой ник или писать в чат канала."
+          : "🔴 Запись звонка включена.";
+      case "off":
+        recorder.setEnabled(false);
+        await this.#showRecordingState();
+        return "Запись звонка выключена.";
+      case "skip-me":
+        await recorder.skipSpeaker(interaction.user.id);
+        return "Больше не записываю тебя, прошлые записи твоего голоса удалены.";
+      default:
+        recorder.includeSpeaker(interaction.user.id);
+        return "Снова записываю тебя, пока включена запись звонка.";
+    }
   }
 
   #attachReceiver(connection: VoiceConnection, channel: VoiceBasedChannel): void {
@@ -1060,6 +1162,9 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       this.#clearPersistedChannel();
     }
     this.#stopPlayback();
+    const guild = this.#client.guilds.cache.get(this.#currentGuildId ?? "");
+    if (guild) this.#restoreNickname(guild);
+    if (this.#config.recorder) this.#setRecordingAnnounced(this.#config.recorder, false);
     const conn = this.#connection;
     const player = this.#player;
     this.#connection = null;
@@ -1210,7 +1315,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     return playedMs;
   }
 
-  #playPcm48kStereoStream(stream: Readable): Promise<void> {
+  #playPcm48kStereoStream(stream: Readable, onStart?: () => void): Promise<void> {
     return this.#enqueuePlayback(async () => {
       const player = this.#player;
       if (!player || !this.#connection) {
@@ -1219,7 +1324,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       }
       const resource = createAudioResource(stream, { inputType: StreamType.Raw });
       try {
-        await this.#playResource(player, resource, () => {
+        await this.#playResource(player, resource, onStart, () => {
           if (!stream.destroyed) {
             stream.destroy();
           }
@@ -1232,7 +1337,11 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     });
   }
 
-  #playEncodedAudio(bytes: Uint8Array, _mimeType: string): Promise<void> {
+  #playEncodedAudio(
+    bytes: Uint8Array,
+    _mimeType: string,
+    onStart?: () => void,
+  ): Promise<void> {
     return this.#enqueuePlayback(async () => {
       const player = this.#player;
       if (!player || !this.#connection || bytes.byteLength === 0) return;
@@ -1244,7 +1353,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       });
       try {
         const resource = createAudioResource(ff.stdout, { inputType: StreamType.Raw });
-        await this.#playResource(player, resource, () => {
+        await this.#playResource(player, resource, onStart, () => {
           if (!ff.killed && ff.exitCode === null) {
             ff.kill("SIGKILL");
           }
@@ -1255,7 +1364,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
           const fallbackResource = createAudioResource(fallbackStream, {
             inputType: StreamType.Arbitrary,
           });
-          await this.#playResource(player, fallbackResource);
+          await this.#playResource(player, fallbackResource, onStart);
           return;
         }
         throw err;
@@ -1270,6 +1379,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
   async #playResource(
     player: AudioPlayer,
     resource: ReturnType<typeof createAudioResource>,
+    onStart: () => void = () => undefined,
     onAbort?: () => void,
   ): Promise<void> {
     return new Promise<void>((resolve, reject) => {
@@ -1311,11 +1421,13 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         if (this.#activePlaybackAbort === abortHandler) {
           this.#activePlaybackAbort = null;
         }
+        player.off(AudioPlayerStatus.Playing, onStart);
         player.off(AudioPlayerStatus.Idle, onIdle);
         player.off("error", onError);
       };
 
       this.#activePlaybackAbort = abortHandler;
+      player.on(AudioPlayerStatus.Playing, onStart);
       player.on(AudioPlayerStatus.Idle, onIdle);
       player.on("error", onError);
       try {

@@ -1,9 +1,10 @@
 import type { IdentityProvider, RoomIdentity } from "@t3-office/protocol";
-import { withBasePath } from "./appUrl.ts";
-import { getDiscordActivity } from "./discordActivity.ts";
+import { isDiscordActivity, withBasePath } from "./appUrl.ts";
+import { getDiscordUser } from "./discordActivity.ts";
 
 const STORAGE_NAME_KEY = "t3-office:display-name";
 const STORAGE_ID_KEY = "t3-office:external-id";
+const STORAGE_DISCORD_KEY = "t3-office:discord-identity";
 
 export class AuthRequiredError extends Error {
   readonly loginUrl: string;
@@ -22,15 +23,20 @@ export class AuthRequiredError extends Error {
 }
 
 export class BrowserIdentityProvider implements IdentityProvider {
+  rememberedIdentity(): RoomIdentity | null {
+    const saved = isDiscordActivity() ? localStorage.getItem(STORAGE_DISCORD_KEY) : null;
+    return saved ? (JSON.parse(saved) as RoomIdentity) : null;
+  }
+
   async resolveIdentity(): Promise<RoomIdentity> {
-    const discord = await getDiscordActivity();
+    const discord = await getDiscordUser();
     if (discord) {
       const identity: RoomIdentity = {
         externalUserId: `discord:${discord.userId}`,
         displayName: discord.displayName.slice(0, 32).replace(/[\uD800-\uDBFF]$/, ""),
         voiceSource: "discord",
       };
-      localStorage.setItem("t3-office:discord-identity", JSON.stringify(identity));
+      localStorage.setItem(STORAGE_DISCORD_KEY, JSON.stringify(identity));
       return identity;
     }
 

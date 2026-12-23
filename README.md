@@ -99,6 +99,21 @@ Agents can say short phrases in the call with the `office_speak` MCP tool. It is
 2. Set `DISCORD_CLIENT_SECRET` on the server only, then build and start the single-port deployment above. Use an isolated demo office for public tests. Discord sign-in supplies an avatar identity and does not restrict access to the room or connected T3 hosts.
 3. Under **Activities → URL Mappings**, map `/` to your public HTTPS host or tunnel with WebSocket support. Launch the Activity in a voice channel. Speaking indicators require [`rpc.voice.read`](https://docs.discord.com/developers/developer-tools/embedded-app-sdk#speaking_start).
 
+## Вахтёр call recordings
+
+Вахтёр can keep every phrase he heard in the call together with what he decided and how long each stage took, so that missed calls can be found and turned into tests.
+
+- `VAKHTER_RECORDING=1` turns it on (`compose.yml` does), `VAKHTER_RECORDING_DAYS` (30) and `VAKHTER_RECORDING_MAX_GB` (5) limit what is kept. Files stay in `vakhter-recordings` next to `T3_OFFICE_STATE_FILE`.
+- Nothing is recorded until people can see it: a 🔴 in the bot's nickname (needs the Change Nickname permission) or a message in the voice channel chat.
+- `/vakhter record` switches recording on and off for the call, or stops recording you and deletes what was stored.
+
+```bash
+podman exec t3-office-app node packages/server/dist/discord/recordingReport.js --days 1
+podman exec t3-office-app node packages/server/dist/discord/recordingReport.js --export <phrase id>
+```
+
+The first command lists outcomes, latency per stage and suspected misses. The second prints a phrase with its surroundings as a test case without names or conversation content: set the outcomes that should have happened and save it to `packages/server/src/discord/replayCases`.
+
 ## Packages
 
 - `packages/protocol` — Zod-validated schemas for office state, T3 entities, tunnel frames, and transport-agnostic voice/identity interfaces

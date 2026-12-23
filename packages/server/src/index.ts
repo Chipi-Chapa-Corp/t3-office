@@ -33,6 +33,7 @@ import {
   type LeaderboardEntry,
   type MinigameLeaderboard,
   type OfficeLayout,
+  type OfficeRoom,
   type OfficeZone,
   type ServerMessage,
   type T3Attachment,
@@ -70,6 +71,7 @@ import {
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
+import { handleReadAloud } from "./readAloud.ts";
 import { TunnelHub } from "./tunnelHub.ts";
 import { VoiceRouter } from "./voiceRouter.ts";
 import { createDiscordConfig, exchangeDiscordCode, readDiscordCode } from "./discord/oauth.ts";
@@ -88,7 +90,9 @@ import {
 } from "./discord/auth.ts";
 import { type AzureSpeechConfig } from "./discord/azureSpeech.ts";
 import { AgentSpeechQueue } from "./discord/agentSpeechQueue.ts";
+import { warmUpLocalSpeech } from "./discord/localTts.ts";
 import { type PollyTtsConfig } from "./discord/pollyTts.ts";
+import { CALL_RECORDINGS_DIRECTORY, CallRecorder, type CallRecorderOptions } from "./discord/callRecorder.ts";
 import { VakhterSession } from "./discord/vakhterSession.ts";
 import { announceStarted, isStandby, waitForPreviousVersion } from "./handover.ts";
 import { LaunchPermissions } from "./launchPermissions.ts";
@@ -110,6 +114,7 @@ export interface OfficeServerOptions {
   readonly vakhterAllowedUsers?: readonly string[];
   readonly vakhterAllowCloudStt?: boolean;
   readonly pollyTts?: PollyTtsConfig | null;
+  readonly callRecording?: CallRecorderOptions | null;
   readonly azureSpeech?: AzureSpeechConfig | null;
   readonly port: number;
   readonly host?: string;
@@ -128,12 +133,6 @@ export interface OfficeServerOptions {
   readonly mcpToken?: string;
   readonly requireDiscordAuth?: boolean;
   readonly publicOrigin?: string;
-}
-
-interface TtsClip {
-  readonly mimeType: string;
-  readonly bytes: Uint8Array;
-  readonly expiresAt: number;
 }
 
 interface StoredOfficeAttachment {
@@ -326,7 +325,6 @@ export async function startOfficeServer(
   });
   const voiceRouter = new VoiceRouter(hosts);
   const clients = new Map<string, WebSocket>();
-  const ttsClips = new Map<string, TtsClip>();
   const officeAttachments = new Map<string, StoredOfficeAttachment>();
   const officeAttachmentsDir = options.stateFile
     ? path.join(path.dirname(options.stateFile), "attachments")
@@ -617,6 +615,7 @@ export async function startOfficeServer(
       : undefined);
 
   const launchPermissions = new LaunchPermissions();
+  const callRecorder = options.callRecording ? new CallRecorder(options.callRecording) : null;
   const vakhterSession = new VakhterSession({
     enabled: discordBotToken.length > 0,
     hosts,
@@ -626,6 +625,7 @@ export async function startOfficeServer(
     pollyTts: options.pollyTts ?? null,
     azureSpeech: options.azureSpeech ?? null,
     isAgentVoice: (heardAt, text) => agentSpeech.isOwnVoice(heardAt, text),
+    recorder: callRecorder,
     onStatusChange: (state) => {
       broadcast({ type: "vakhter_state", state });
     },
@@ -643,6 +643,7 @@ export async function startOfficeServer(
             voiceStateFile: options.stateFile
               ? path.join(path.dirname(options.stateFile), "vakhter-voice.json")
               : undefined,
+            recorder: callRecorder,
             onVoicePresenceChange: (event) => {
               onVoicePresenceRef?.(event);
             },
@@ -761,14 +762,43 @@ export async function startOfficeServer(
     }
   }
 
-  function broadcastExcept(excludeSocketId: string | null, message: ServerMessage): void {
-    const serialized = JSON.stringify(message);
-    for (const [sid, ws] of clients.entries()) {
-      if (excludeSocketId !== null && sid === excludeSocketId) continue;
-      if (ws.readyState === ws.OPEN) {
-        ws.send(serialized);
-      }
+  function resolveRoomForThread(hostId: string, threadId: string): OfficeRoom | null {
+    const layout = office.getLayout();
+    const direct = layout.rooms.find((r) => r.hostId === hostId && r.threadId === threadId);
+    if (direct) return direct;
+    const zone = layout.zones.find((z) => z.hostId === hostId && z.targetThreadId === threadId);
+    if (!zone?.roomId) return null;
+    return layout.rooms.find((r) => r.id === zone.roomId) ?? null;
+  }
+
+  function canReadThread(socketId: string, hostId: string, threadId: string): boolean {
+    const isVakhter = vakhterSession
+      .getVakhterThreads()
+      .some((thread) => thread.hostId === hostId && thread.threadId === threadId);
+    if (isVakhter) return true;
+    const avatar = office.getAvatar(avatarIdBySocket.get(socketId) ?? "");
+    if (avatar && hosts.isHostOwner(hostId, avatar.id, avatar.name)) return true;
+    const room = resolveRoomForThread(hostId, threadId);
+    return room !== null && !room.isPrivate;
+  }
+
+  function broadcastToThreadReaders(hostId: string, threadId: string, message: ServerMessage): void {
+    for (const [socketId, ws] of clients) {
+      if (canReadThread(socketId, hostId, threadId)) sendTo(ws, message);
     }
+  }
+
+  function getSharedThreads(): T3ThreadSummary[] {
+    const privateKeys = hosts.getPrivateKeys();
+    return enrichThreadSummaries(hosts.getVisibleThreads()).map((thread) =>
+      privateKeys.has(`${thread.hostId}:${thread.id}`)
+        ? {
+            ...thread,
+            lastActivity: null,
+            subagents: thread.subagents.map((sub) => ({ ...sub, lastActivity: null })),
+          }
+        : thread,
+    );
   }
 
   function unseatAvatarsFromFurniture(furnitureId: string): void {
@@ -1621,7 +1651,7 @@ export async function startOfficeServer(
       layout,
       avatars: office.getAvatars(),
       hosts: hosts.getHostSummaries(),
-      threads: enrichThreadSummaries(hosts.getVisibleThreads()),
+      threads: getSharedThreads(),
       furniture: hosts.getFurniture(),
       vakhter: vakhterSession.getStatus(),
       janitor: janitor.getState(),
@@ -2123,7 +2153,7 @@ export async function startOfficeServer(
         getAvatars: () => office.getAvatars(),
         getFurniture: () => hosts.getFurniture(),
         getHosts: () => hosts.getHostSummaries(),
-        getThreads: () => enrichThreadSummaries(hosts.getVisibleThreads()),
+        getThreads: () => getSharedThreads(),
         getAllThreads: () => enrichThreadSummaries(hosts.getAllThreads()),
         getAdapter: (hostId) => hosts.getAdapter(hostId),
         refreshHost: (hostId) => hosts.refreshHost(hostId),
@@ -2134,6 +2164,8 @@ export async function startOfficeServer(
             id: `u:discord:${userId}`,
             name: displayName,
           })),
+        openPrivateRoom: (hostId, threadId) => hosts.pinPrivateThread(hostId, threadId),
+        closeRoom: (hostId, threadId) => closeRoom(hostId, threadId),
         getVakhterStatus: () => vakhterSession.getStatus(),
         getVakhterHostId: () => vakhterSession.getStatus().hostId,
         getVakhterThreads: () => vakhterSession.getVakhterThreads(),
@@ -2534,19 +2566,10 @@ export async function startOfficeServer(
       return;
     }
 
-    const ttsMatch = /^\/api\/tts\/([^/]+)$/.exec(url.pathname);
-    if (ttsMatch && req.method === "GET") {
+    if (url.pathname === "/api/read-aloud" && req.method === "POST") {
       const auth = await requireHttpDiscordSession(req, res, url);
       if (!auth.ok) return;
-      const clip = ttsClips.get(ttsMatch[1]!);
-      if (!clip || clip.expiresAt < Date.now()) {
-        ttsClips.delete(ttsMatch[1]!);
-        res.writeHead(404, { "Content-Type": "text/plain" });
-        res.end("Audio clip expired");
-        return;
-      }
-      res.writeHead(200, { "Content-Type": clip.mimeType });
-      res.end(Buffer.from(clip.bytes));
+      await handleReadAloud(req, res);
       return;
     }
 
@@ -2687,6 +2710,19 @@ export async function startOfficeServer(
           broadcast({ type: "avatar_updated", avatar: moved });
         }
       }
+    }
+  };
+
+  const closeRoom = (hostId: string, threadId: string, triggerAvatarId?: string) => {
+    const closingRoom = office
+      .getLayout()
+      .rooms.find((r) => r.hostId === hostId && r.threadId === threadId);
+    if (closingRoom && hosts.archiveAndClearRoomFurniture(`${hostId}:${threadId}`, closingRoom.rect)) {
+      broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+    }
+    hosts.unpinThread(hostId, threadId);
+    if (closingRoom) {
+      evacuateClosingRoom(closingRoom, triggerAvatarId);
     }
   };
 
@@ -3003,7 +3039,7 @@ export async function startOfficeServer(
         layout: office.getLayout(),
         avatars: office.getAvatars(),
         hosts: hosts.getHostSummaries(),
-        threads: enrichThreadSummaries(hosts.getVisibleThreads()),
+        threads: getSharedThreads(),
         availableThreads: getAvailableThreadsForSocket(socketId),
         furniture: hosts.getFurniture(),
         vakhter: vakhterSession.getStatus(),
@@ -3063,15 +3099,6 @@ export async function startOfficeServer(
     const isHostOwner = (hostId: string): boolean => {
       const avatar = office.getAvatar(avatarId);
       return hosts.isHostOwner(hostId, avatarId, avatar?.name ?? "");
-    };
-
-    const resolveRoomForThread = (hostId: string, threadId: string) => {
-      const layout = office.getLayout();
-      const direct = layout.rooms.find((r) => r.hostId === hostId && r.threadId === threadId);
-      if (direct) return direct;
-      const zone = layout.zones.find((z) => z.hostId === hostId && z.targetThreadId === threadId);
-      if (!zone?.roomId) return null;
-      return layout.rooms.find((r) => r.id === zone.roomId) ?? null;
     };
 
     const canWriteThread = (hostId: string, threadId: string): boolean => {
@@ -3771,6 +3798,7 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "request_thread_messages") {
+      if (!canReadThread(socketId, msg.hostId, msg.threadId)) return;
       const adapter = hosts.getAdapter(msg.hostId);
       if (!adapter) {
         sendTo(ws, { type: "error", message: "T3 host not found" });
@@ -3878,7 +3906,7 @@ export async function startOfficeServer(
         const result = await adapter.readThread(deliverThreadId);
         const snapshot = threadSnapshot(msg.hostId, deliverThreadId, result);
         recordThreadStandSummary(msg.hostId, deliverThreadId, snapshot.standSummary);
-        broadcast(snapshot);
+        broadcastToThreadReaders(msg.hostId, deliverThreadId, snapshot);
         void hosts.refreshHost(msg.hostId);
       } catch (err) {
         sendTo(ws, {
@@ -3914,7 +3942,7 @@ export async function startOfficeServer(
         const result = await adapter.readThread(msg.threadId);
         const snapshot = threadSnapshot(msg.hostId, msg.threadId, result);
         recordThreadStandSummary(msg.hostId, msg.threadId, snapshot.standSummary);
-        broadcast(snapshot);
+        broadcastToThreadReaders(msg.hostId, msg.threadId, snapshot);
         void hosts.refreshHost(msg.hostId);
       } catch (err) {
         sendTo(ws, {
@@ -3995,30 +4023,6 @@ export async function startOfficeServer(
         sendTo(ws, {
           type: "error",
           message: err instanceof Error ? err.message : "Failed to launch thread",
-        });
-      }
-      return;
-    }
-
-    if (msg.type === "request_tts") {
-      const adapter = hosts.getAdapter(msg.hostId);
-      if (!adapter) {
-        sendTo(ws, { type: "error", message: "T3 host not found" });
-        return;
-      }
-      try {
-        const audio = await adapter.synthesizeSpeech(msg.text);
-        const clipId = crypto.randomBytes(6).toString("hex");
-        ttsClips.set(clipId, {
-          mimeType: audio.mimeType,
-          bytes: audio.bytes,
-          expiresAt: Date.now() + 5 * 60_000,
-        });
-        sendTo(ws, { type: "tts_ready", audioUrl: `/api/tts/${clipId}` });
-      } catch (err) {
-        sendTo(ws, {
-          type: "error",
-          message: err instanceof Error ? err.message : "TTS synthesis failed",
         });
       }
       return;
@@ -4218,22 +4222,7 @@ export async function startOfficeServer(
         sendTo(ws, { type: "error", message: "Only the host owner can close this room." });
         return;
       }
-      const closingRoom = office
-        .getLayout()
-        .rooms.find((r) => r.hostId === msg.hostId && r.threadId === msg.threadId);
-      if (closingRoom) {
-        const archived = hosts.archiveAndClearRoomFurniture(
-          `${msg.hostId}:${msg.threadId}`,
-          closingRoom.rect,
-        );
-        if (archived) {
-          broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
-        }
-      }
-      hosts.unpinThread(msg.hostId, msg.threadId);
-      if (closingRoom) {
-        evacuateClosingRoom(closingRoom);
-      }
+      closeRoom(msg.hostId, msg.threadId);
       return;
     }
 
@@ -4265,20 +4254,7 @@ export async function startOfficeServer(
         });
         return;
       }
-      const closingRoom = office
-        .getLayout()
-        .rooms.find((r) => r.hostId === msg.hostId && r.threadId === msg.threadId);
-      if (closingRoom) {
-        const archived = hosts.archiveAndClearRoomFurniture(
-          `${msg.hostId}:${msg.threadId}`,
-          closingRoom.rect,
-        );
-        if (archived) {
-          broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
-        }
-        hosts.unpinThread(msg.hostId, msg.threadId);
-        evacuateClosingRoom(closingRoom, avatarId);
-      }
+      closeRoom(msg.hostId, msg.threadId, avatarId);
       await hosts.refreshHost(msg.hostId);
       return;
     }
@@ -4529,6 +4505,7 @@ export async function startOfficeServer(
         if (telegramBot) {
           void telegramBot.stop().catch(() => undefined);
         }
+        void callRecorder?.dispose();
         for (const timer of disconnectTimers.values()) {
           clearTimeout(timer);
         }
@@ -4593,12 +4570,22 @@ if (isEntrypoint) {
       : null;
 
   const vakhterPhaseFile = path.join(os.tmpdir(), "vakhter-phase");
+  const callRecording: CallRecorderOptions | null =
+    process.env.VAKHTER_RECORDING === "1"
+      ? {
+          directory: path.join(path.dirname(stateFile), CALL_RECORDINGS_DIRECTORY),
+          retentionDays: Number(process.env.VAKHTER_RECORDING_DAYS ?? "30"),
+          maxBytes: Number(process.env.VAKHTER_RECORDING_MAX_GB ?? "5") * 1024 ** 3,
+        }
+      : null;
 
   if (isStandby) await waitForPreviousVersion();
 
+  warmUpLocalSpeech();
   void startOfficeServer({
     port,
     demoMode,
+    callRecording,
     discordBotToken: process.env.DISCORD_BOT_TOKEN,
     discordGuildId: process.env.DISCORD_GUILD_ID,
     telegramBotToken: process.env.TELEGRAM_BOT_TOKEN,

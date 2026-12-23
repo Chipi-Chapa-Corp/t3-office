@@ -35,6 +35,7 @@ const PersistedStateSchema = z.object({
   hosts: z.array(PersistedHostSchema),
   pinnedThreads: z.array(PersistedPinSchema).optional(),
   unlockedThreads: z.array(PersistedPinSchema).optional(),
+  privateThreads: z.array(PersistedPinSchema).optional(),
   furniture: z.array(PlacedFurnitureSchema).optional(),
   archivedRooms: z.array(ArchivedRoomTemplateSchema).optional(),
   roomSlots: z.record(z.string(), z.number().int().nonnegative()).optional(),
@@ -49,6 +50,7 @@ export interface PersistedOfficeData {
   readonly hosts: PersistedDirectHost[];
   readonly pinnedThreads: PersistedPinnedThread[];
   readonly unlockedThreads: PersistedPinnedThread[];
+  readonly privateThreads: PersistedPinnedThread[];
   readonly furniture: PlacedFurniture[];
   readonly archivedRooms: ArchivedRoomTemplate[];
   readonly roomSlots: Record<string, number>;
@@ -58,6 +60,7 @@ const EMPTY_STATE: PersistedOfficeData = {
   hosts: [],
   pinnedThreads: [],
   unlockedThreads: [],
+  privateThreads: [],
   furniture: [],
   archivedRooms: [],
   roomSlots: {},
@@ -72,6 +75,7 @@ function parseStateFile(filePath: string): PersistedOfficeData | null {
       hosts: parsed.data.hosts,
       pinnedThreads: parsed.data.pinnedThreads ?? [],
       unlockedThreads: parsed.data.unlockedThreads ?? [],
+      privateThreads: parsed.data.privateThreads ?? [],
       furniture: parsed.data.furniture ?? [],
       archivedRooms: parsed.data.archivedRooms ?? [],
       roomSlots: parsed.data.roomSlots ?? {},

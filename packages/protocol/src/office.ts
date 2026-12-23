@@ -90,6 +90,7 @@ export const OfficeRoomSchema = z.object({
   ownerUserId: z.string().nullable().default(null),
   ownerColor: z.string().default("#38bdf8"),
   unlocked: z.boolean().default(false),
+  isPrivate: z.boolean().default(false),
   hostEnabled: z.boolean().default(true),
   rect: RectSchema,
   doorRect: RectSchema,
@@ -187,6 +188,7 @@ export const VakhterStatusSchema = z.object({
   lastCommand: z.string().nullable(),
   lastReply: z.string().nullable(),
   lastError: z.string().nullable(),
+  recording: z.boolean(),
   updatedAt: z.number(),
 });
 export type VakhterStatus = z.infer<typeof VakhterStatusSchema>;
@@ -205,6 +207,7 @@ export function createDefaultVakhterStatus(enabled = false): VakhterStatus {
     lastCommand: null,
     lastReply: null,
     lastError: null,
+    recording: false,
     updatedAt: Date.now(),
   };
 }
@@ -830,11 +833,6 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     threadId: z.string(),
   }),
   z.object({
-    type: z.literal("request_tts"),
-    hostId: z.string(),
-    text: z.string().min(1).max(4000),
-  }),
-  z.object({
     type: z.literal("start_mcp_oauth"),
     mcpUrl: z.string().min(1).max(512),
     name: z.string().max(64).optional(),
@@ -1040,10 +1038,6 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     hostId: z.string(),
     threadId: z.string(),
     roomId: z.string(),
-  }),
-  z.object({
-    type: z.literal("tts_ready"),
-    audioUrl: z.string(),
   }),
   z.object({
     type: z.literal("mcp_oauth_ready"),
