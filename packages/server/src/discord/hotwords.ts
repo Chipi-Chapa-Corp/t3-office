@@ -84,8 +84,42 @@ const BARGE_IN_CANCEL_WORDS = new Set([
   "хватит",
   "заткнись",
   "молчи",
+  "тихо",
+  "замолчи",
   "stop",
 ]);
+
+const TRIVIAL_NOISE_WORDS = new Set([
+  ...WAKE_LEADING_FILLERS,
+  "угу",
+  "ага",
+  "нет",
+  "не",
+  "ну",
+  "вот",
+  "типа",
+  "короче",
+  "дело",
+  "сука",
+  "пиздец",
+  "нахуй",
+  "хуй",
+  "хуйня",
+  "ебать",
+  "yes",
+  "no",
+  "yeah",
+  "uh",
+  "um",
+  "hmm",
+]);
+
+export function isTrivialFillerPayload(text: string): boolean {
+  const tokens = tokenizeSpans(text);
+  if (tokens.length === 0) return true;
+  if (tokens.length > 3) return false;
+  return tokens.every((t) => TRIVIAL_NOISE_WORDS.has(t.normalized));
+}
 
 interface TokenSpan {
   readonly normalized: string;

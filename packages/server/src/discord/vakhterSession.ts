@@ -19,6 +19,7 @@ import {
   VAKHTER_CUSTOM_WORDS,
   VakhterHotwordAccumulator,
   isBargeInCancel,
+  isTrivialFillerPayload,
   isVakhterThreadTitle,
   vakhterThreadTitle,
 } from "./hotwords.ts";
@@ -28,7 +29,7 @@ const MIN_UTTERANCE_BYTES = 6_400;
 const MIN_UTTERANCE_RMS = 0.007;
 const MAX_PENDING_UTTERANCES_PER_SPEAKER = 4;
 const DEFAULT_LISTEN_TIMEOUT_MS = 10_000;
-const DEFAULT_PAYLOAD_SUBMIT_TIMEOUT_MS = 1_800;
+const DEFAULT_PAYLOAD_SUBMIT_TIMEOUT_MS = 4_500;
 const DEFAULT_POLL_INTERVAL_MS = 80;
 const DEFAULT_TURN_TIMEOUT_MS = 180_000;
 const MAX_TRANSIENT_POLL_ERRORS = 3;
@@ -816,6 +817,9 @@ export class VakhterSession {
     if (transition.action === "ignore") return;
 
     if (transition.action === "wake") {
+      if (this.#speakingCount > 0) {
+        this.#output?.stopPlayback?.();
+      }
       if (!this.#hasLaneVoiceActivity(lane)) {
         this.#armLaneListenTimer(lane, transition.transcript.length > 0);
       } else {
@@ -895,13 +899,16 @@ export class VakhterSession {
     hostLane.draining = true;
     try {
       while (!this.#disposed && this.#status.connected && hostLane.queue.length > 0) {
-        const next = hostLane.queue.shift()!;
+        const batch = hostLane.queue.splice(0, hostLane.queue.length);
+        const last = batch[batch.length - 1]!;
+        const mergedPrompt = batch.map((t) => t.prompt).join("\n");
+        const mergedDisplay = batch.map((t) => t.displayCommand).join(" ");
         await this.#executeCommand(
           hostLane,
-          next.adapter,
-          next.prompt,
-          next.displayCommand,
-          next.speaker,
+          last.adapter,
+          mergedPrompt,
+          mergedDisplay,
+          last.speaker,
         );
       }
     } finally {
@@ -1152,6 +1159,9 @@ export class VakhterSession {
       }
 
       this.#speakingCount += 1;
+      for (const lane of this.#speakerLanes.values()) {
+        this.#clearLaneListenTimer(lane);
+      }
       this.#output?.stopListeningKeepalive?.();
       this.#syncStatus({ lastReply: spokenText });
 
@@ -1221,6 +1231,13 @@ export class VakhterSession {
         await this.#playChimeSafe("error");
       } finally {
         this.#speakingCount = Math.max(0, this.#speakingCount - 1);
+        if (this.#speakingCount === 0 && !this.#disposed && this.#status.connected) {
+          for (const lane of this.#speakerLanes.values()) {
+            if (lane.hotwords.isListening && !this.#hasLaneVoiceActivity(lane) && !lane.listenTimer) {
+              this.#armLaneListenTimer(lane, lane.hotwords.activeTranscript.length > 0);
+            }
+          }
+        }
       }
     } catch (err) {
       if (hostLane.cancelToken !== myCancelToken) return;
@@ -1477,7 +1494,7 @@ export class VakhterSession {
 
   #armLaneListenTimer(lane: SpeakerLane, hasPayload: boolean): void {
     this.#clearLaneListenTimer(lane);
-    if (this.#hasLaneVoiceActivity(lane)) {
+    if (this.#hasLaneVoiceActivity(lane) || this.#speakingCount > 0) {
       return;
     }
     const timeoutMs = hasPayload
@@ -1486,14 +1503,16 @@ export class VakhterSession {
     lane.listenTimer = setTimeout(() => {
       lane.listenTimer = null;
       if (this.#disposed || !this.#status.connected) return;
-      if (this.#hasLaneVoiceActivity(lane)) {
+      if (this.#hasLaneVoiceActivity(lane) || this.#speakingCount > 0) {
         return;
       }
       const flushed = lane.hotwords.forceSubmit();
-      if (!flushed) {
+      if (!flushed || isTrivialFillerPayload(flushed.displayCommand)) {
         this.#syncStatus();
         this.#syncKeepalive();
-        void this.#playChimeSafe("cancel");
+        if (!flushed) {
+          void this.#playChimeSafe("cancel");
+        }
         return;
       }
       const adapter = this.#resolveHostForSpeaker(lane.speakerId, lane.speakerName);

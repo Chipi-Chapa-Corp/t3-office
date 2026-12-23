@@ -11,6 +11,7 @@ import {
 import {
   VakhterHotwordAccumulator,
   isBargeInCancel,
+  isTrivialFillerPayload,
   isVakhterThreadTitle,
   vakhterThreadTitle,
 } from "./hotwords.ts";
@@ -160,7 +161,11 @@ describe("VakhterHotwordAccumulator", () => {
 
     expect(isBargeInCancel("стоп")).toBe(true);
     expect(isBargeInCancel("офис отбой")).toBe(true);
+    expect(isBargeInCancel("тихо")).toBe(true);
     expect(isBargeInCancel("я хочу стоп кран нажать в поезде")).toBe(false);
+    expect(isTrivialFillerPayload("Блядь.")).toBe(true);
+    expect(isTrivialFillerPayload("дело, блядь")).toBe(true);
+    expect(isTrivialFillerPayload("проверь статус")).toBe(false);
     expect(vakhterThreadTitle("Artem")).toBe("Вахтёр — Artem");
     expect(isVakhterThreadTitle("Вахтёр — Artem")).toBe(true);
     expect(isVakhterThreadTitle("Вахтёр (Artem)")).toBe(true);
