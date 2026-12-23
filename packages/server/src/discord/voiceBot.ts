@@ -228,13 +228,6 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
   async start(): Promise<void> {
     if (this.#started) return;
     this.#started = true;
-    if (!process.env[VOICE_LINE_SOCKET_ENV]) {
-      this.#ownLine = await startVoiceLine({
-        botToken: this.#config.botToken,
-        socketPath: this.#lineSocketPath,
-      });
-    }
-    this.#lineClient.connect();
 
     this.#client.once(Events.ClientReady, (readyClient) => {
       process.stdout.write(
@@ -322,6 +315,13 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       }
     });
 
+    if (!process.env[VOICE_LINE_SOCKET_ENV]) {
+      this.#ownLine = await startVoiceLine({
+        botToken: this.#config.botToken,
+        socketPath: this.#lineSocketPath,
+      });
+    }
+    this.#lineClient.connect();
     await this.#client.login(this.#config.botToken);
   }
 
