@@ -204,7 +204,7 @@ deploy() {
 newest_builds() { git for-each-ref --sort=-creatordate --count="$1" --format='%(refname:lstrip=2)' refs/builds; }
 
 prepare_one_build_in_advance() {
-  local tree
+  local tree needed
   for tree in $(newest_builds 20); do
     [[ ! -e "$releases/$tree/.installed" && ! -e "$releases/$tree/.not-prepared" ]] || continue
     prepare "$tree" &
@@ -213,9 +213,9 @@ prepare_one_build_in_advance() {
   done
 
   write_file .deploy-seen "$refs"
-  running=$(read_file "$releases/running")
+  needed=$(newest_builds 20; read_file "$releases/running"; read_file "$releases/current")
   for tree in $(cd "$releases" && ls -d -- */ | tr -d /); do
-    grep -qxF "$tree" <(newest_builds 20; echo "$running"; read_file "$releases/current") || rm -rf "${releases:?}/$tree"
+    grep -qxF "$tree" <<<"$needed" || rm -rf "${releases:?}/$tree"
   done
   podman image prune -f --filter "label=$BUILD_LABEL" >/dev/null
 }

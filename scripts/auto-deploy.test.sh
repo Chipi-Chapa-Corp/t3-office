@@ -129,7 +129,8 @@ expect "server process while Vakhter is speaking" "$(server_process)" "$running_
 podman exec "$CONTAINER" sh -c "printf idle > /tmp/vakhter-phase"
 wait "$deploy_pid" || fail "server commit"
 expect "health" "$(health)" '"version":2'
-expect "page after the server commit" "$(page)" "<title>Web B</title>"expect "container after the server commit" "$(container)" "$running_container"
+expect "page after the server commit" "$(page)" "<title>Web B</title>"
+expect "container after the server commit" "$(container)" "$running_container"
 expect_deployed "$sha"
 pass "server commit: waited for Vakhter, handed over inside the same container"
 
