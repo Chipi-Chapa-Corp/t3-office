@@ -16,9 +16,8 @@ AUTHOR="$WORK_DIR/author"
 APP="$WORK_DIR/t3-office-deploy-test"
 
 cleanup() {
-  podman rm -f -t 1 "$CONTAINER" t3-office-preflight >/dev/null 2>&1 || true
-  podman volume rm t3-office-deploy-test_t3-office-data >/dev/null 2>&1 || true
-  podman network rm t3-office-deploy-test_default >/dev/null 2>&1 || true
+  podman rm -f -t 1 t3-office-preflight >/dev/null 2>&1 || true
+  (cd "$APP" && podman compose down -v) >/dev/null 2>&1 || true
   podman rmi -f localhost/t3-office:{latest,next,rollback} localhost/t3-office-deps:latest >/dev/null 2>&1 || true
   rm -rf "$WORK_DIR"
 }
