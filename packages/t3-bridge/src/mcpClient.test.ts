@@ -237,7 +237,7 @@ describe("T3McpClient.listThreads", () => {
 });
 
 describe("T3McpClient capabilities and configuration", () => {
-  it("filters disabled and empty providers while preserving model options and runtimeModes", async () => {
+  it("filters unavailable, unauthenticated, disabled, and empty providers while preserving model options and runtimeModes", async () => {
     const { transport } = createMockTransport((name) => {
       if (name === "orchestrator_capabilities") {
         return {
@@ -258,7 +258,34 @@ describe("T3McpClient capabilities and configuration", () => {
                 },
               ],
               runtimeModes: ["approval-required", "full-access"],
+              canRunChildTask: true,
               constraints: [],
+            },
+            {
+              providerInstanceId: "claude-signed-out",
+              driverKind: "claudeAgent",
+              displayName: "Claude Signed Out",
+              models: [{ id: "claude-opus-5-6", label: "Claude Opus 5.6" }],
+              canRunChildTask: false,
+              constraints: [
+                "Claude Code is not signed in. Sign in to Claude Code in this provider's settings, or run `claude auth login`, then try again.",
+                "Provider is not authenticated.",
+              ],
+            },
+            {
+              providerInstanceId: "blocked-by-flag",
+              driverKind: "codex",
+              displayName: "Blocked Codex",
+              models: [{ id: "gpt-6.3-astra" }],
+              canRunChildTask: false,
+              constraints: [],
+            },
+            {
+              providerInstanceId: "missing-binary",
+              driverKind: "opencode",
+              displayName: "Missing Binary",
+              models: [{ id: "opencode/big-pickle" }],
+              constraints: ["Provider executable is not installed."],
             },
             {
               providerInstanceId: "cursor",

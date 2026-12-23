@@ -1340,11 +1340,12 @@ export class T3McpClient {
       for (const rawProvider of rawProviders) {
         const rec = asRecord(rawProvider);
         if (!rec) continue;
+        if (rec.canRunChildTask === false) continue;
         const constraints = Array.isArray(rec.constraints) ? rec.constraints : [];
-        const isDisabled = constraints.some(
-          (entry) => typeof entry === "string" && entry.toLowerCase().includes("disabled"),
+        const hasConstraints = constraints.some(
+          (entry) => typeof entry === "string" && entry.trim().length > 0,
         );
-        if (isDisabled) continue;
+        if (hasConstraints) continue;
 
         const providerInstanceId = asString(rec.providerInstanceId)?.trim();
         const driverKind = asString(rec.driverKind)?.trim();
