@@ -1,5 +1,5 @@
 import { gapAhead, type TrafficCar, type VehiclePose } from "../vehicleRide.ts";
-import { CAR_PAINTS, type CityPlan, type Lane, ROAD_Y, VEHICLES } from "./cityPlan.ts";
+import { CAR_PAINTS, type CityPlan, type Lane, ROAD_Y, type RoadGate, VEHICLES } from "./cityPlan.ts";
 import type { Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { type Kit, KitBatch } from "./kitBatch.ts";
@@ -8,6 +8,9 @@ const PHASE_SECONDS = 9;
 const CLEAR_SECONDS = 2.2;
 const CARS_PER_LANE = 5;
 const FOLLOW_GAP = 1.8;
+const GATE_REACH = 7;
+const BOLLARD_SINK = 0.95;
+const BOLLARD_SPEED = 1.6;
 
 interface Vehicle {
   readonly lane: Lane;
@@ -17,6 +20,17 @@ interface Vehicle {
   readonly pose: { x: number; z: number; yaw: number; readonly halfLength: number; readonly sharesPickupLane: boolean };
   at: number;
   speed: number;
+}
+
+interface Gate extends RoadGate {
+  readonly firstIndex: number;
+  sunk: number;
+}
+
+function isApproaching(gate: RoadGate, pose: VehiclePose): boolean {
+  const along = gate.axis === "x" ? pose.x : pose.z;
+  const across = gate.axis === "x" ? pose.z : pose.x;
+  return across > gate.from && across < gate.to && Math.abs(along - gate.at) < pose.halfLength + GATE_REACH;
 }
 
 export function isGreen(axis: Lane["axis"], timeSec: number): boolean {
@@ -34,6 +48,7 @@ export function stepSpeed(vehicle: { readonly speed: number; readonly cruise: nu
 export class Traffic {
   readonly #lanes: readonly (readonly Vehicle[])[];
   readonly #cars: readonly TrafficCar[];
+  readonly #gates: readonly Gate[];
   #batch: KitBatch | null = null;
   #clock = 0;
 
@@ -51,10 +66,16 @@ export class Traffic {
       });
     });
     this.#cars = this.#lanes.flatMap((vehicles) => vehicles.map((vehicle) => vehicle.pose));
+    let firstIndex = this.#cars.length;
+    this.#gates = plan.gates.map((gate) => {
+      const placed = { ...gate, firstIndex, sunk: 0 };
+      firstIndex += gate.bollards.length;
+      return placed;
+    });
   }
 
   attach(kit: Kit): KitBatch {
-    this.#batch = new KitBatch(kit, this.#lanes.flat().map((item) => item.placement), true);
+    this.#batch = new KitBatch(kit, [...this.#lanes.flat().map((item) => item.placement), ...this.#gates.flatMap((gate) => gate.bollards)], true);
     return this.#batch;
   }
 
@@ -98,6 +119,19 @@ export class Traffic {
         index += 1;
       }
     }
+    this.#moveGates(dt, cabs);
     return nearest;
+  }
+
+  #moveGates(dt: number, cabs: readonly VehiclePose[]): void {
+    const batch = this.#batch;
+    if (!batch) return;
+    for (const gate of this.#gates) {
+      const isOpen = this.#cars.some((car) => isApproaching(gate, car)) || cabs.some((cab) => isApproaching(gate, cab));
+      const turn = Math.max(-BOLLARD_SPEED * dt, Math.min(BOLLARD_SPEED * dt, (isOpen ? BOLLARD_SINK : 0) - gate.sunk));
+      if (turn === 0) continue;
+      gate.sunk += turn;
+      gate.bollards.forEach((bollard, i) => batch.move(gate.firstIndex + i, { ...bollard, y: bollard.y - gate.sunk }));
+    }
   }
 }

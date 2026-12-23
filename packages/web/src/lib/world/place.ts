@@ -1,9 +1,9 @@
-import type { OfficeLayout } from "@t3-office/protocol";
+import { getOfficeExteriorBounds, type OfficeLayout } from "@t3-office/protocol";
 import type { PickupRoad } from "../vehicleRide.ts";
 import { WORLD_SCALE } from "../office3dBuilder.ts";
 import { getSkateparkWorldRect } from "../skatepark3d.ts";
 import { BLOCK_Y, type CityPlan, GROUND_Y, planCity, ROAD_Y, WALK_Y } from "./cityPlan.ts";
-import type { OfficePlan } from "./officePlan.ts";
+import { type OfficePlan, toQuad } from "./officePlan.ts";
 import { type GroundPainter, inQuad, type Quad, UNPAINTED } from "./plan.ts";
 
 export interface Footprint {
@@ -27,6 +27,7 @@ export class Place {
         halfW: footprint.width / 2,
         halfD: footprint.depth / 2,
         skatepark: this.skatepark,
+        walkable: toQuad(getOfficeExteriorBounds(layout)),
         hallZ: (layout.hallwayRect.y + layout.hallwayRect.h / 2) * WORLD_SCALE,
       },
       ground,

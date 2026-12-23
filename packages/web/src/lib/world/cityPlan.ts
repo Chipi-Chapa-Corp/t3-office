@@ -10,6 +10,9 @@ const WALK_WIDTH = 1.55;
 const STREET_REACH = 128;
 const CITY_EAST = 30;
 const LANE_INSET = 1.4;
+const FENCE_PANEL = 3;
+const BOLLARD_STEP = 0.9;
+const GAP_WIDTH = 3.2;
 export const ROAD_Y = GROUND_Y + 0.045;
 export const WALK_Y = GROUND_Y + 0.085;
 export const BLOCK_Y = GROUND_Y + 0.06;
@@ -28,6 +31,7 @@ export interface CityFrame {
   readonly halfW: number;
   readonly halfD: number;
   readonly skatepark: Quad;
+  readonly walkable: Quad;
   readonly hallZ: number;
 }
 
@@ -40,6 +44,14 @@ export interface Lane {
   readonly stops: readonly number[];
 }
 
+export interface RoadGate {
+  readonly axis: Lane["axis"];
+  readonly at: number;
+  readonly from: number;
+  readonly to: number;
+  readonly bollards: readonly Placement[];
+}
+
 export interface CityPlan {
   readonly garden: Quad;
   readonly blocks: readonly Quad[];
@@ -50,6 +62,7 @@ export interface CityPlan {
   readonly buildings: readonly Building[];
   readonly glows: readonly Glow[];
   readonly lanes: readonly Lane[];
+  readonly gates: readonly RoadGate[];
   readonly pickupRoad: PickupRoad;
   heightAt(x: number, z: number): number;
 }
@@ -72,7 +85,7 @@ export const VEHICLES = [
 export { CARS as CAR_PAINTS };
 
 export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
-  const { centerX, centerZ, halfW, halfD, skatepark, hallZ } = frame;
+  const { centerX, centerZ, halfW, halfD, skatepark, walkable, hallZ } = frame;
   const rnd = seeded(2027);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)]!;
   const wi = centerX - halfW - ROAD_GAP;
@@ -188,6 +201,28 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     for (const [x, z, rotY] of [[wo - 0.4, a - 0.4, 0], [wi + 0.4, b + 0.4, Math.PI], [wo - 0.4, b + 0.4, Math.PI / 2], [wi + 0.4, a - 0.4, -Math.PI / 2]] as const) put("traffic_light", x, z, rotY);
   }
 
+  const fence = (x0: number, z0: number, x1: number, z1: number) => {
+    const length = Math.hypot(x1 - x0, z1 - z0);
+    const panels = Math.ceil(length / FENCE_PANEL);
+    const rotY = Math.atan2(z0 - z1, x1 - x0);
+    for (let i = 0; i < panels; i += 1) {
+      const t = (i + 0.5) / panels;
+      put("fence", x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, rotY, [length / panels / FENCE_PANEL, 1, 1]);
+    }
+  };
+  const gates: RoadGate[] = [];
+  const closeStreet = (axis: Lane["axis"], at: number, from: number, to: number, road: readonly [number, number]) => {
+    const count = Math.ceil((to - from) / BOLLARD_STEP);
+    const bollards = Array.from({ length: count + 1 }, (_, i): Placement => {
+      const side = from + ((to - from) * i) / count;
+      const isOnRoad = side > road[0] && side < road[1];
+      return { asset: "bollard", x: axis === "x" ? at : side, y: isOnRoad ? ROAD_Y : WALK_Y, z: axis === "x" ? side : at, rotY: 0, scale: 1, isShadowless: true };
+    });
+    const isInTraffic = (p: Placement) => p.y === ROAD_Y;
+    placements.push(...bollards.filter((p) => !isInTraffic(p)));
+    gates.push({ axis, at, from: road[0], to: road[1], bollards: bollards.filter(isInTraffic) });
+  };
+
   let nextSign = 1;
   const design = (kind: BuildingKind): Omit<Building, "x" | "z" | "rotY"> => {
     const seed = 1 + Math.floor(rnd() * 99991);
@@ -207,18 +242,26 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     if (isShop) nextSign = nextSign === SIGNS.length - 1 ? 1 : nextSign + 1;
     return { ...plain, w, d: 6.6, floors, roof, balconies: rnd() < 0.45 ? 0.55 : 0, sign: isShop ? nextSign : -1 };
   };
-  const row = (start: Heading, kinds: readonly (BuildingKind | "gap")[], limit: number) => {
+  const row = (start: Heading, kinds: readonly (BuildingKind | "gap")[], limit: number, isStreetfront = false) => {
     let along = 0;
+    const closeFront = (from: number, to: number) => {
+      const back = (t: number) => [start.x + start.dx * t - Math.sin(start.rotY) * 0.3, start.z + start.dz * t - Math.cos(start.rotY) * 0.3] as const;
+      if (isStreetfront) fence(...back(from), ...back(to));
+    };
     for (let i = 0; along < limit; i += 1) {
       const kind = kinds[i % kinds.length]!;
       if (kind === "gap") {
         const at = along + 1.6;
         put(pick(["oak_a", "poplar", "birch", "cherry"]), start.x + start.dx * at - Math.sin(start.rotY) * 1.8, start.z + start.dz * at - Math.cos(start.rotY) * 1.8, rnd() * 6, 0.86);
-        along += 3.2;
+        closeFront(along, along + GAP_WIDTH);
+        along += GAP_WIDTH;
         continue;
       }
       const shape = design(kind);
-      if (along + shape.w > limit) break;
+      if (along + shape.w > limit) {
+        closeFront(along, limit);
+        break;
+      }
       const at = along + shape.w / 2;
       const x = start.x + start.dx * at;
       const z = start.z + start.dz * at;
@@ -236,11 +279,22 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   const cornerW = wo - WALK_WIDTH - 0.4;
   const cornerE = wi + WALK_WIDTH + 0.4;
   const street = ["shop", "shop", "shop", "gap"] as const;
-  row({ x: cornerE, z: front.n, dx: 1, dz: 0, rotY: 0 }, ["shop", "shop", "gap", "cinema", "shop", "shop", "shop", "gap", "shop", "shop", "shop", "gap"], eastSpan);
-  row({ x: cornerW, z: front.n, dx: -1, dz: 0, rotY: 0 }, street, westSpan);
-  row({ x: cornerE, z: front.s, dx: 1, dz: 0, rotY: Math.PI }, street, eastSpan);
-  row({ x: cornerW, z: front.s, dx: -1, dz: 0, rotY: Math.PI }, street, westSpan);
-  row({ x: squareWest - 0.5, z: square.z0 + 1.2, dx: 0, dz: 1, rotY: Math.PI / 2 }, ["civic", "gap", "shop", "shop", "shop", "gap", "shop", "shop", "shop"], si - WALK_WIDTH - square.z0 - 1.6);
+  row({ x: cornerE, z: front.n, dx: 1, dz: 0, rotY: 0 }, ["shop", "shop", "gap", "cinema", "shop", "shop", "shop", "gap", "shop", "shop", "shop", "gap"], eastSpan, true);
+  row({ x: cornerW, z: front.n, dx: -1, dz: 0, rotY: 0 }, street, westSpan, true);
+  row({ x: cornerE, z: front.s, dx: 1, dz: 0, rotY: Math.PI }, street, eastSpan, true);
+  row({ x: cornerW, z: front.s, dx: -1, dz: 0, rotY: Math.PI }, street, westSpan, true);
+  const westFront = squareWest - 0.5;
+  const westRow = { from: square.z0 + 1.2, to: si - WALK_WIDTH - 0.4 };
+  row({ x: westFront, z: westRow.from, dx: 0, dz: 1, rotY: Math.PI / 2 }, ["civic", "gap", "shop", "shop", "shop", "gap", "shop", "shop", "shop"], westRow.to - westRow.from, true);
+
+  const eastEdge = walkable.x1 - 0.5;
+  fence(eastEdge, ni + WALK_WIDTH, eastEdge, si - WALK_WIDTH);
+  closeStreet("z", front.n, cornerW, cornerE, [wo, wi]);
+  closeStreet("z", front.s, cornerW, cornerE, [wo, wi]);
+  closeStreet("x", eastEdge, front.n, ni + WALK_WIDTH, [no, ni]);
+  closeStreet("x", eastEdge, si - WALK_WIDTH, front.s, [si, so]);
+  closeStreet("x", westFront - 0.3, front.n, westRow.from, [no, ni]);
+  closeStreet("x", westFront - 0.3, westRow.to, front.s, [si, so]);
 
   row({ x: cornerE + 1, z: front.n - 12, dx: 1, dz: 0, rotY: 0 }, ["tower"], eastSpan - 8);
   row({ x: cornerW - 1, z: front.n - 12, dx: -1, dz: 0, rotY: 0 }, ["tower"], westSpan);
@@ -371,6 +425,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     buildings,
     glows,
     lanes,
+    gates,
     pickupRoad,
     heightAt,
   };
