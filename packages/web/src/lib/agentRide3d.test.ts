@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   type Passenger,
   bookSeat,
-  getRouteLength,
+  getDeskSeatPose,
   getWaitingSpot,
-  getWalkBudgetSec,
-  getWalkerLimbs,
   shareQueuedVehicles,
   stepAlighting,
   stepBoarding,
+  stepDeskHop,
 } from "./agentRide3d.ts";
+import { getWalkerLimbs } from "./agentWalk3d.ts";
 import { BUS, CAB, type PickupRoad, type VehicleRide, getRidePose, layoutPickupSlots } from "./vehicleRide.ts";
 
 const DT = 1 / 60;
@@ -33,6 +33,11 @@ function book(rides: VehicleRide[], count: number, phase: "walking" | "seated"):
       mesh,
       boarding: { phase },
       yaw: 0,
+      waypoints: [],
+      waypointIdx: 0,
+      speed: 4,
+      pace: 0,
+      stride: 0,
     };
   });
 }
@@ -162,10 +167,21 @@ describe("getting in and out", () => {
     }
   });
 
-  it("gives a long walk proportionally more time before the agent stops minding obstacles", () => {
-    const start = { x: 0, z: 0 };
-    const walk = (length: number) => getWalkBudgetSec(getRouteLength(start, [{ x: length / 2, z: 0 }, { x: length, z: 0 }]), 3.6);
-    expect(walk(200)).toBeGreaterThan(200 / 3.6);
-    expect(walk(200)).toBeGreaterThan(walk(20) * 2);
+  it("hops off the chair and back onto it without passing through the seat", () => {
+    const [agent] = book([], 1, "walking") as [Passenger];
+    const desk = getDeskSeatPose(new THREE.Vector3(0, 0.04, 0), Math.PI);
+    const ground = new THREE.Vector3(1.2, 0.04, 0.4);
+    agent.mesh.position.copy(desk.position);
+    const expectSmoothStep = trackSteps([agent]);
+    for (const phase of ["standingUp", "sittingDown"] as const) {
+      agent.boarding = { phase, ground, groundYaw: 1, progress: 0 };
+      let highest = 0;
+      while (!stepDeskHop(agent, desk, DT)) {
+        expectSmoothStep();
+        highest = Math.max(highest, agent.mesh.position.y);
+      }
+      expect(highest).toBeGreaterThan(0.5);
+      expect(agent.mesh.position.distanceTo(phase === "standingUp" ? ground : desk.position)).toBeLessThan(1e-6);
+    }
   });
 });

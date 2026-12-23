@@ -1,0 +1,77 @@
+import * as THREE from "three";
+import { describe, expect, it } from "vitest";
+import { type WalkPoint, type Walker, getWalkerLimbs, stepWalk } from "./agentWalk3d.ts";
+
+const DT = 1 / 60;
+
+function createWalker(start: WalkPoint, waypoints: readonly WalkPoint[], speed = 4.4): Walker {
+  const mesh = new THREE.Group();
+  mesh.position.set(start.x, 0, start.z);
+  return { ...getWalkerLimbs(mesh), mesh, waypoints, waypointIdx: 0, speed, pace: 0, stride: 0, yaw: 0 };
+}
+
+function walkAll(walkers: readonly Walker[], onStep: () => void = () => {}): number {
+  const arrived = new Set<Walker>();
+  for (let time = 0; time < 120; time += DT) {
+    for (const walker of walkers) {
+      if (!arrived.has(walker) && stepWalk(walker, walker.waypoints.at(-1)!, walkers, DT)) arrived.add(walker);
+    }
+    onStep();
+    if (arrived.size === walkers.length) return time;
+  }
+  throw new Error("somebody never arrived");
+}
+
+describe("walking agents", () => {
+  it("speed up, slow down and turn gradually, never faster than they should", () => {
+    const route = [
+      { x: 6, z: 0 },
+      { x: 6.1, z: 0.1 },
+      { x: 6, z: 8 },
+      { x: -4, z: 8 },
+    ];
+    const walker = createWalker({ x: 0, z: 0 }, route);
+    const previous = walker.mesh.position.clone();
+    let previousPace = 0;
+    let previousYaw = 0;
+    walkAll([walker], () => {
+      const pace = previous.distanceTo(walker.mesh.position) / DT;
+      expect(pace).toBeLessThan(walker.speed + 0.01);
+      expect(walker.pace - previousPace).toBeLessThan(0.2);
+      expect(Math.abs(walker.yaw - previousYaw)).toBeLessThan(0.13);
+      previous.copy(walker.mesh.position);
+      previousPace = walker.pace;
+      previousYaw = walker.yaw;
+    });
+    expect(walker.mesh.position).toMatchObject({ x: -4, z: 8 });
+  });
+
+  it("stay exactly on the planned route, which already avoids walls and furniture", () => {
+    const walker = createWalker({ x: 0, z: 0 }, [{ x: 5, z: 0 }, { x: 5, z: 5 }]);
+    walkAll([walker], () => {
+      const { x, z } = walker.mesh.position;
+      expect(Math.min(Math.abs(z), Math.abs(x - 5))).toBeLessThan(1e-6);
+    });
+  });
+
+  it("queue behind each other through the same door instead of merging into one", () => {
+    const door = { x: 0, z: 10 };
+    const walkers = Array.from({ length: 8 }, (_, i) =>
+      createWalker({ x: (i % 4) * 1.1 - 1.6, z: Math.floor(i / 4) * -1.1 }, [door, { x: 0, z: 22 + i * 1.3 }], 4 + (i % 3) * 0.4),
+    );
+    let closest = Infinity;
+    walkAll(walkers, () => {
+      const moving = walkers.filter(({ pace, mesh }) => pace > 0 && mesh.position.z > 10);
+      for (const [i, a] of moving.entries()) {
+        for (const b of moving.slice(i + 1)) closest = Math.min(closest, a.mesh.position.distanceTo(b.mesh.position));
+      }
+    });
+    expect(closest).toBeGreaterThan(0.6);
+  });
+
+  it("pass each other when they walk in opposite directions and never block one another", () => {
+    const there = createWalker({ x: 0, z: 0 }, [{ x: 0, z: 12 }]);
+    const back = createWalker({ x: 0, z: 12 }, [{ x: 0, z: 0 }]);
+    expect(walkAll([there, back])).toBeLessThan(12 / 4.4 + 1.5);
+  });
+});
