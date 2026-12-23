@@ -18,11 +18,13 @@ podman() { command podman "$@" 9>&-; }
 log() { echo "[auto-deploy] $*"; }
 
 wait_healthy() {
-  for _ in {1..60}; do
-    curl -fsS --max-time 2 -o /dev/null "$1/api/health" 2>/dev/null && return
-    sleep 0.25
+  local container=$1 url=$2 deadline=$((SECONDS + 60))
+  while ((SECONDS < deadline)); do
+    curl -fsS --max-time 2 -o /dev/null "$url/api/health" 2>/dev/null && return
+    [[ "$(podman inspect -f '{{.State.Running}}' "$container")" == true ]] || { log "$container exited"; return 1; }
+    sleep 0.1
   done
-  log "no healthy answer from $1/api/health"
+  log "no healthy answer from $url/api/health"
   return 1
 }
 
@@ -30,10 +32,10 @@ started_at() { podman inspect -f '{{.State.StartedAt}}' "$CONTAINER"; }
 
 wait_stable() {
   local started
-  wait_healthy "$APP_URL" || return 1
+  wait_healthy "$CONTAINER" "$APP_URL" || return 1
   started=$(started_at)
   sleep 10
-  wait_healthy "$APP_URL" || return 1
+  wait_healthy "$CONTAINER" "$APP_URL" || return 1
   [[ "$(started_at)" == "$started" ]] || { log "$CONTAINER restarted by itself"; return 1; }
 }
 
@@ -126,7 +128,7 @@ build -t "$IMAGE:next"
 
 stage="preflight"
 podman run -d --replace --name "$PREFLIGHT_CONTAINER" -p 127.0.0.1::4100 "$IMAGE:next" >/dev/null
-wait_healthy "http://$(podman port "$PREFLIGHT_CONTAINER" 4100/tcp)"
+wait_healthy "$PREFLIGHT_CONTAINER" "http://$(podman port "$PREFLIGHT_CONTAINER" 4100/tcp)"
 podman rm -f -t 1 "$PREFLIGHT_CONTAINER" >/dev/null
 
 needs_restart=true
@@ -146,7 +148,7 @@ git reset -q --keep "$target"
 stage="activate"
 switch_start=$(date +%s%3N)
 activate "$IMAGE:next"
-wait_healthy "$APP_URL"
+wait_healthy "$CONTAINER" "$APP_URL"
 switch_ms=$(($(date +%s%3N) - switch_start))
 wait_stable
 
