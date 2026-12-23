@@ -213,7 +213,12 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 const initial = await boot(readRelease("current"));
 adopt(initial);
 if (process.env.DISCORD_BOT_TOKEN) voiceLine = new VoiceLineKeeper();
-await activate(initial);
+try {
+  await activate(initial);
+} catch (error) {
+  if (!stopping) throw error;
+  process.exit(0);
+}
 if (fs.existsSync(releasesDir)) {
   fs.watch(releasesDir, (_event, filename) => {
     if (filename === "next") void followNext();
