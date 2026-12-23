@@ -1,10 +1,18 @@
 import * as THREE from "three";
-import { getSkateparkBounds, type OfficeLayout, type Rect } from "@t3-office/protocol";
+import {
+  WORLD_SCALE,
+  createCollider,
+  getSkateparkBounds,
+  type Collider,
+  type OfficeLayout,
+  type Rect,
+} from "@t3-office/protocol";
 import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
 const GROUND_Y = -0.36;
 const SLAB_TOP_OFFSET = 0.06;
 const MAX_STEP_UP_HEIGHT = 0.44;
+const DECK_DEPTH = 0.95;
 
 export interface SkateparkSurfaceSample {
   readonly insidePlaza: boolean;
@@ -219,6 +227,15 @@ export function sampleSkateparkSurface(
   for (const s of specs) {
     const dx = wx - s.cx;
     const dz = wz - s.cz;
+    const pastLip = dx * s.dirX - s.halfW;
+    if (s.kind === "quarter" && pastLip > 0 && pastLip <= DECK_DEPTH && Math.abs(dz) <= s.halfD && s.height > bestY) {
+      bestY = s.height;
+      bestSlopeX = 0;
+      bestSlopeZ = 0;
+      bestLaunch = 0;
+      isRail = false;
+      isLip = false;
+    }
     if (Math.abs(dx) > s.halfW || Math.abs(dz) > s.halfD) continue;
 
     if (s.kind === "rail") {
@@ -610,7 +627,7 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
 
       if (s.kind === "quarter") {
         const deck = new THREE.Mesh(
-          new THREE.BoxGeometry(0.95, s.height, s.halfD * 2),
+          new THREE.BoxGeometry(DECK_DEPTH, s.height, s.halfD * 2),
           rampDeckMat,
         );
         deck.position.set(lipX + dirX * 0.47, GROUND_Y + SLAB_TOP_OFFSET + s.height / 2, s.cz);

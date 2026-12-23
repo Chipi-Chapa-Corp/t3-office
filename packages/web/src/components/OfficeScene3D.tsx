@@ -23,6 +23,7 @@ import {
   type OfficeLayout,
   type OfficeNavGrid,
   type PlacedFurniture,
+  type PlacedObject,
   type Rect,
   type T3StandSummary,
   type T3ThreadSummary,
@@ -48,7 +49,6 @@ import {
   getSeatHeight,
   isPointInsideBuilding,
   isPointWalkable,
-  moveCircleThroughOffice,
   pickAvailableSeatSlot,
   resolveCircleCollisions,
   sampleColliderSupportY,
@@ -71,9 +71,9 @@ import {
   createAvatarVehicleVisuals,
 } from "../lib/vehicleRig3d.ts";
 import {
+  buildSkateparkColliders,
   buildSkateparkMesh,
   getSkateparkWorldRect,
-  resolveSkateparkWallCollision,
   sampleSkateparkSurface,
 } from "../lib/skatepark3d.ts";
 import {
@@ -95,6 +95,7 @@ import {
   getRidePose,
   stepDepartureRides,
 } from "../lib/departureRide.ts";
+import { type Boundary, buildBoundary } from "../lib/boundary3d.ts";
 import { type Gait, createGait, findGaitBody } from "../lib/gait3d.ts";
 import { type BuiltExteriorWorld, type CarRig, buildExteriorWorld } from "../lib/exteriorWorld3d.ts";
 import {
@@ -106,6 +107,7 @@ import {
   getFurnitureBaseY,
   syncFurnitureMeshTransform,
 } from "../lib/furniture3d.ts";
+import { PLAYER_COLLISION_RADIUS, characterCollider, movePlayer } from "../lib/playerMotion.ts";
 import { ParticlePool3D } from "../lib/particlePool3d.ts";
 import { isEditableKeyboardEvent, shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
 import {
@@ -454,7 +456,6 @@ interface ActiveFurnitureFx {
 
 const SLOT_SYMBOLS = ["🍒", "🍋", "🔔", "⭐", "💎", "7️⃣"] as const;
 const SCENE_POINT_LIGHT_COUNT = 8;
-const PLAYER_COLLISION_RADIUS = 9;
 const PLAYER_SHADOW_GEO = new THREE.PlaneGeometry(1.18, 1.18);
 const PLAYER_PTT_RING_GEO = new THREE.RingGeometry(0.56, 0.68, 24);
 const PLAYER_SELF_RING_COLOR = 0xf5c86b;
@@ -923,6 +924,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }>
   >([]);
   const handledAgentThrowsRef = useRef(new Set<string>());
+  const boundaryRef = useRef<Boundary | null>(null);
   const activeTricksRef = useRef<
     Map<
       string,
@@ -1172,9 +1174,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     departureRidesRef.current = [];
   };
 
+  const outdoorColliders = (layout: OfficeLayout): Collider[] => [
+    ...buildSkateparkColliders(layout),
+    ...(exteriorRef.current?.colliders ?? []),
+    ...(boundaryRef.current?.colliders ?? []),
+  ];
+
   const outdoorNavOptions = () => ({
     includeExterior: true,
-    outdoorColliders: exteriorRef.current?.colliders,
+    outdoorColliders: outdoorColliders(propsRef.current.layout),
   });
 
   const findWalkRoute = (navGrid: OfficeNavGrid, from: WalkPoint, to: WalkPoint): WalkPoint[] =>
@@ -1611,6 +1619,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const skateparkMesh = buildSkateparkMesh(activeLayout);
     built.root.add(skateparkMesh);
     skateparkMesh.updateMatrixWorld(true);
+    boundaryRef.current?.dispose();
+    boundaryRef.current = exteriorRef.current && buildBoundary(activeLayout, exteriorRef.current);
+    if (boundaryRef.current) {
+      built.root.add(boundaryRef.current.root);
+      boundaryRef.current.root.updateMatrixWorld(true);
+    }
     syncSceneFurniture(activeLayout);
     worldRef.current = built;
     scene.add(built.root);
@@ -2450,7 +2464,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     prioritizeFurnitureModels(furniture.map((item) => item.kind));
     collidersRef.current = [
       ...buildOfficeColliders(activeLayout, furniture),
-      ...(exteriorRef.current?.colliders ?? []),
+      ...outdoorColliders(activeLayout),
     ];
     const byId = furnitureByIdRef.current;
     const pos = localPosRef.current;
@@ -4398,13 +4412,51 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         ? indoorY
         : exteriorRef.current?.sampleGroundY(position.x, position.z) ?? indoorY;
 
-    const stepCabs = (exterior: BuiltExteriorWorld, dt: number): VehiclePose[] => {
+    let visibleVehicles: PlacedObject<"exterior/car" | "exterior/robot_cab">[] = [];
+    const placeVehicle = <Model extends string>(model: Model, { x, z, yaw }: VehiclePose): PlacedObject<Model> => ({
+      model,
+      x,
+      y: 0,
+      z,
+      sx: 1,
+      sy: 1,
+      sz: 1,
+      rotY: yaw,
+    });
+
+    const collectPedestrians = (): WalkPoint[] => {
+      const { avatarStore, selfId, janitorRef } = propsRef.current;
+      const points: WalkPoint[] = [];
+      for (const [id, rig] of playerRigsRef.current) {
+        if (id !== selfId && !avatarStore.get(id)?.sittingOnId) points.push(rig.root.position);
+      }
+      if (janitorRef?.current && !janitorRef.current.knockout && janitorRigRef.current) {
+        points.push(janitorRigRef.current.rig.root.position);
+      }
+      for (const agent of departingAgentsRef.current) {
+        if (agent.exitedRoom && agent.boarding.phase === "walking") points.push(agent.mesh.position);
+      }
+      for (const agent of arrivingAgentsRef.current) {
+        if (!agent.enteredRoom && agent.delay <= 0) points.push(agent.mesh.position);
+      }
+      return points;
+    };
+
+    const stepCabs = (
+      exterior: BuiltExteriorWorld,
+      walkersOnRoad: readonly VehiclePose[],
+      dt: number,
+    ): VehiclePose[] => {
       const rides = departureRidesRef.current;
       const pendingRides = new Set(
         departingAgentsRef.current.filter((agent) => agent.boarding.phase !== "seated").map((agent) => agent.ride),
       );
       const { pickupRoad } = exterior;
-      stepDepartureRides(rides, pickupRoad, exterior.traffic, (ride) => pendingRides.has(ride), dt);
+      const traffic = [
+        ...exterior.traffic,
+        ...walkersOnRoad.map((walker) => ({ ...walker, sharesPickupLane: true })),
+      ];
+      stepDepartureRides(rides, pickupRoad, traffic, (ride) => pendingRides.has(ride), dt);
       const poses: VehiclePose[] = [];
       for (const ride of rides) {
         if (ride.phase === "gone") {
@@ -4681,6 +4733,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       } = propsRef.current;
 
       const pos = localPosRef.current;
+      const pedestrians = collectPedestrians();
+      const movingColliders = [
+        ...pedestrians.map(({ x, z }) => characterCollider({ x: toLayoutX(x), y: toLayoutY(z) })),
+        ...placeSolids(visibleVehicles, MODEL_SOLIDS),
+      ];
       let selfMoving = false;
       if (pos && selfId && !pos.sittingOnId) {
         let dx = 0;
@@ -4740,23 +4797,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const prevY = pos.y;
           const intendedX = prevX + pos.vx * dt;
           const intendedY = prevY + pos.vy * dt;
-          const resolved = moveCircleThroughOffice(
+          const finalPos = movePlayer(
             pos,
             { x: intendedX, y: intendedY },
-            PLAYER_COLLISION_RADIUS,
-            collidersRef.current,
+            [...collidersRef.current, ...movingColliders],
             moveLayout,
             airState.airY,
           );
-          const skateWall = resolveSkateparkWallCollision(
-            prevX,
-            prevY,
-            resolved.x,
-            resolved.y,
-            airState.airY,
-            moveLayout,
-          );
-          const finalPos = clampToWalkableOffice(skateWall.x, skateWall.y, moveLayout, 8);
           const pushX = finalPos.x - intendedX;
           const pushY = finalPos.y - intendedY;
           const pushLen = Math.hypot(pushX, pushY);
@@ -4767,7 +4814,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (
             selfAv?.vehicle &&
             currentSpeed > 335 &&
-            (skateWall.hitWall || (pushLen > 2.2 && headOnRatio > 0.56))
+            (finalPos.hitWall || (pushLen > 2.2 && headOnRatio > 0.56))
           ) {
             crashStunUntilRef.current = performance.now() + 2200;
             pos.x = prevX - (pos.vx / currentSpeed) * 6;
@@ -4808,6 +4855,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         } else {
           pos.vx = 0;
           pos.vy = 0;
+          const airY = skateparkAirRef.current.airY;
+          const pushed = resolveCircleCollisions(pos.x, pos.y, PLAYER_COLLISION_RADIUS, movingColliders, airY);
+          if (Math.hypot(pushed.x - pos.x, pushed.y - pos.y) > 0.5) {
+            const { x, y } = movePlayer(pos, pushed, [...collidersRef.current, ...movingColliders], layout, airY);
+            pos.x = x;
+            pos.y = y;
+            onMoveSelf(Math.round(x), Math.round(y), pos.facing);
+          }
         }
       }
 
@@ -4970,8 +5025,16 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         const selfWX = pos ? toWorldX(pos.x) : camX;
         const selfWZ = pos ? toWorldZ(pos.y) : camZ;
-        const cabPoses = ext ? stepCabs(ext, dt) : [];
-        const closestCarDist = ext ? ext.updateCars(dt, selfWX, selfWZ, cabPoses) : Infinity;
+        const walkersOnRoad = [...pedestrians, { x: selfWX, z: selfWZ }].map(({ x, z }) => ({ x, z, yaw: 0 }));
+        const cabPoses = ext ? stepCabs(ext, walkersOnRoad, dt) : [];
+        const closestCarDist = ext ? ext.updateCars(dt, selfWX, selfWZ, [...cabPoses, ...walkersOnRoad]) : Infinity;
+        if (ext) {
+          visibleVehicles = [
+            ...ext.traffic.map((car) => placeVehicle("exterior/car", car)),
+            ...cabPoses.map((cab) => placeVehicle("exterior/robot_cab", cab)),
+          ];
+          if (boundaryRef.current?.step([...ext.traffic, ...cabPoses], dt)) shadowCasterMoved = true;
+        }
         if (ext && (ext.hasCarWithin(camX, camZ, 17) || cabPoses.some((cab) => isInShadowBounds(cab.x, cab.z)))) {
           shadowCasterMoved = true;
         }

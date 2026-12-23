@@ -6,13 +6,13 @@ import {
   buildOfficeNavGrid,
   findOfficePath,
   type OfficeLayout,
-  type T3ThreadSummary,
 } from "@t3-office/protocol";
-import { buildOfficeLayout } from "../../../server/src/layout.ts";
 import {
   moveCircleThroughOffice,
   resolveCircleCollisions,
 } from "./collisions.ts";
+import { createMap } from "./physics/testing/officeMap.ts";
+import { stubBrowser } from "./physics/testing/realModels.ts";
 import { buildOfficeWorld3D, toLayoutX, toLayoutY } from "./office3dBuilder.ts";
 
 const PLAYER_RADIUS = 9;
@@ -25,52 +25,6 @@ interface VisibleWall {
   readonly y: number;
   readonly w: number;
   readonly h: number;
-}
-
-function createCanvasStub(): unknown {
-  const context: Record<PropertyKey, unknown> = new Proxy(
-    {},
-    {
-      get: (_target, key) => {
-        if (key === "measureText") return () => ({ width: 10 });
-        if (String(key).endsWith("Gradient")) return () => ({ addColorStop: () => undefined });
-        return () => undefined;
-      },
-      set: () => true,
-    },
-  );
-  return { width: 1, height: 1, style: {}, getContext: () => context, addEventListener: () => undefined };
-}
-
-function createMap(roomCount: number, subagentsPerRoom: number): OfficeLayout {
-  const threads = Array.from(
-    { length: roomCount },
-    (_, room): T3ThreadSummary => ({
-      id: `t-${room}`,
-      hostId: "host",
-      projectId: "project",
-      projectName: "project",
-      title: `Room ${room}`,
-      status: "running",
-      updatedAt: "2026-12-23T18:00:00Z",
-      model: "model",
-      provider: "claude",
-      branch: null,
-      lastActivity: null,
-      subagents: Array.from({ length: (room * subagentsPerRoom) % 8 }, (_, sub) => ({
-        id: `s-${room}-${sub}`,
-        parentThreadId: `t-${room}`,
-        childThreadId: null,
-        title: "Subagent",
-        role: "Worker",
-        status: "running",
-        provider: "claude",
-        writable: true,
-        lastActivity: null,
-      })),
-    }),
-  );
-  return buildOfficeLayout(threads);
 }
 
 function renderedWalls(layout: OfficeLayout): VisibleWall[] {
@@ -99,7 +53,7 @@ function renderedWalls(layout: OfficeLayout): VisibleWall[] {
 
 describe("walls the player sees are walls the player cannot cross", () => {
   beforeAll(() => {
-    vi.stubGlobal("document", { createElement: createCanvasStub, createElementNS: createCanvasStub });
+    stubBrowser();
   });
   afterAll(() => {
     vi.unstubAllGlobals();
