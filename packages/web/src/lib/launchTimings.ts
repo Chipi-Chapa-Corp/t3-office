@@ -1,0 +1,48 @@
+import type { LaunchTimings } from "@t3-office/protocol";
+
+type LaunchStage = keyof LaunchTimings["stages"];
+
+const DISCORD_EPOCH_MS = 1_420_070_400_000n;
+const reachedAt = new Map<LaunchStage, number>();
+let reported = false;
+
+export function reachLaunchStage(stage: LaunchStage): void {
+  if (!reachedAt.has(stage)) reachedAt.set(stage, Math.round(performance.now()));
+}
+
+function snowflakeTime(id: string | null): number | null {
+  const digits = id?.match(/\d{17,20}/)?.[0];
+  return digits ? Number((BigInt(digits) >> 22n) + DISCORD_EPOCH_MS) : null;
+}
+
+function describeRenderer(): string {
+  const gl = document.querySelector("canvas")?.getContext("webgl2");
+  const info = gl?.getExtension("WEBGL_debug_renderer_info");
+  return gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "unknown";
+}
+
+export function takeLaunchTimings(serverClockOffsetMs: number): LaunchTimings | null {
+  if (reported) return null;
+  reported = true;
+  const params = new URLSearchParams(window.location.search);
+  const openedAt = performance.timeOrigin + serverClockOffsetMs;
+  const sinceSnowflake = (id: string | null): number | null => {
+    const createdAt = snowflakeTime(id);
+    return createdAt === null ? null : Math.round(openedAt - createdAt);
+  };
+  const [page] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+  const scripts = (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).filter((entry) =>
+    entry.name.endsWith(".js"),
+  );
+  return {
+    activity: params.has("frame_id"),
+    platform: params.get("platform"),
+    sinceLaunchIdMs: sinceSnowflake(params.get("launch_id")),
+    sinceInstanceIdMs: sinceSnowflake(params.get("instance_id")),
+    cachedScripts: scripts.length > 0 && scripts.every((entry) => entry.transferSize === 0),
+    renderer: describeRenderer().slice(0, 160),
+    cores: navigator.hardwareConcurrency,
+    pageMs: Math.round(page?.responseEnd ?? 0),
+    stages: Object.fromEntries(reachedAt),
+  };
+}

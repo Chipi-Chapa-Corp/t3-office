@@ -4,6 +4,7 @@ import type { FrontendBuildInfo } from "@t3-office/protocol";
 import { App } from "./App.tsx";
 import { withBasePath } from "./lib/appUrl.ts";
 import { getDiscordUser } from "./lib/discordActivity.ts";
+import { reachLaunchStage } from "./lib/launchTimings.ts";
 import "./index.css";
 
 export { App };
@@ -121,6 +122,7 @@ function initHotRoot(): void {
     },
   };
 
+  reachLaunchStage("script");
   window.__T3_OFFICE_HOT__ = state;
   getDiscordUser().catch(() => undefined);
   root.render(
