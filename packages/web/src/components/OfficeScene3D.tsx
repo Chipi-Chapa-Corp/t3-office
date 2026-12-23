@@ -149,6 +149,7 @@ import {
 } from "../lib/shadowSync.ts";
 import { CameraView } from "../lib/render/cameraView.ts";
 import { skipUnreachedLights } from "../lib/render/lightReach.ts";
+import { QualityGovernor } from "../lib/render/qualityGovernor.ts";
 import { updateShownMatrices } from "../lib/render/nodeObserver.ts";
 import { RenderGraph } from "../lib/render/renderGraph.ts";
 import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
@@ -4414,9 +4415,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       atmosphere.resize(viewW, viewH);
       sun.shadow.mapSize.set(getShadowMapSizeForTier(2), getShadowMapSizeForTier(2));
     }
-    let emaFrameMs = 16.6;
-    let slowStreakSec = 0;
-    let fastStreakSec = 0;
+    const qualityGovernor = new QualityGovernor(qualityTier);
     let frameIndex = 0;
 
     const qualityDprCap = (tier: ShadowQualityTier): number =>
@@ -4520,6 +4519,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     const animate = (now: number) => {
+      frameId = requestAnimationFrame(animate);
       const rawFrameMs = now - prevTime;
       const dt = Math.min(rawFrameMs / 1000, 0.05);
       prevTime = now;
@@ -4529,32 +4529,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       pendingAvatarSyncRef.current?.();
       pendingAvatarSyncRef.current = null;
 
-      if (!document.hidden && rawFrameMs > 2 && rawFrameMs < 2000) {
-        const sampleMs = Math.min(rawFrameMs, 500);
-        const emaAlpha = 1 - Math.exp(-sampleMs / 350);
-        emaFrameMs = emaFrameMs + (sampleMs - emaFrameMs) * emaAlpha;
-        const stepSec = Math.min(rawFrameMs / 1000, 0.5);
-        const downThreshold = qualityTier === 0 ? 25 : qualityTier === 1 ? 36 : Number.POSITIVE_INFINITY;
-        const upThreshold = qualityTier === 2 ? 20 : qualityTier === 1 ? 15 : 0;
-        if (emaFrameMs > downThreshold) {
-          slowStreakSec += stepSec;
-          fastStreakSec = 0;
-          const downDelay = emaFrameMs > 60 ? 0.35 : 1.2;
-          if (slowStreakSec >= downDelay) {
-            slowStreakSec = 0;
-            applyQualityTier((qualityTier + 1) as 0 | 1 | 2);
-          }
-        } else if (qualityTier > 0 && emaFrameMs < upThreshold) {
-          fastStreakSec += stepSec;
-          slowStreakSec = 0;
-          if (fastStreakSec >= 5.0) {
-            fastStreakSec = 0;
-            applyQualityTier((qualityTier - 1) as 0 | 1 | 2);
-          }
-        } else {
-          slowStreakSec = Math.max(0, slowStreakSec - stepSec * 0.5);
-          fastStreakSec = Math.max(0, fastStreakSec - stepSec * 0.5);
-        }
+      if (!document.hidden) {
+        qualityGovernor.observe(rawFrameMs);
+        applyQualityTier(qualityGovernor.tier);
       }
 
       if (behindBlur !== propsRef.current.behindBlur) {
@@ -7227,7 +7204,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         sceneReadyReported = true;
         propsRef.current.onSceneReady?.();
       }
-      frameId = requestAnimationFrame(animate);
     };
 
     frameId = requestAnimationFrame(animate);
