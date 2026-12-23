@@ -17,6 +17,7 @@ export interface BatchRecipe {
   readonly attributes: ArenaAttributes;
   readonly castsShadow: boolean;
   readonly surface: SurfaceMaterial | null;
+  readonly renderOrder: number;
   createMaterial(surfaces: { value: THREE.DataTexture }): THREE.Material;
 }
 
@@ -167,6 +168,7 @@ function describeStandardMaterial(
     attributes,
     castsShadow: false,
     surface: material,
+    renderOrder: 0,
     createMaterial(surfaces) {
       const batched = layers === "" ? new THREE.MeshStandardMaterial().copy(material) : material.clone();
       batched.color.set(0xffffff);
@@ -229,6 +231,7 @@ function describeBasicMaterial(material: THREE.MeshBasicMaterial): BatchRecipe |
     attributes: { position: 3 },
     castsShadow: false,
     surface: material,
+    renderOrder: 0,
     createMaterial(surfaces) {
       const batched = new THREE.MeshBasicMaterial({ side: material.side });
       batched.customProgramCacheKey = () => "batched_basic";
@@ -243,11 +246,44 @@ function describeBasicMaterial(material: THREE.MeshBasicMaterial): BatchRecipe |
   };
 }
 
+function describeFloorDecal(material: THREE.MeshBasicMaterial, shelves: TextureShelves): BatchRecipe | null {
+  const array = material.map && shelves.shelfFor(material.map)?.array;
+  if (array === undefined) return null;
+  return {
+    key: `decal|${array?.id}`,
+    attributes: array ? { position: 3, uv: 2, color: 4 } : { position: 3, color: 4 },
+    castsShadow: false,
+    surface: material,
+    renderOrder: array ? -2 : -1,
+    createMaterial(surfaces) {
+      const batched = new THREE.MeshBasicMaterial({
+        map: array,
+        transparent: true,
+        depthWrite: false,
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        forceSinglePass: true,
+      });
+      batched.customProgramCacheKey = () => "batched_decal";
+      batched.onBeforeCompile = (shader) => {
+        readSurfaceInVertexShader(shader, surfaces);
+        shader.fragmentShader = sampleShelves(
+          shader.fragmentShader
+            .replace("#include <common>", `#include <common>${SURFACE_VARYINGS}`)
+            .replace(PLAIN_COLOR, "vec4 diffuseColor = vSurfaceColor;"),
+        );
+      };
+      return batched;
+    },
+  };
+}
+
 const FRONT_INK_RECIPE: BatchRecipe = {
   key: "front-ink",
   attributes: { position: 3, normal: 3 },
   castsShadow: false,
   surface: null,
+  renderOrder: 0,
   createMaterial: () => createInkOutlineMaterial(),
 };
 
@@ -256,6 +292,7 @@ const BACK_INK_RECIPE: BatchRecipe = {
   attributes: { position: 3, normal: 3, aOutlineThickness: 1 },
   castsShadow: false,
   surface: null,
+  renderOrder: 0,
   createMaterial: () => createBacksideInkOutlineMaterial(),
 };
 
@@ -272,12 +309,14 @@ export function describeShadow({ side, shadowSide }: THREE.Material): BatchRecip
     attributes: { position: 3 },
     castsShadow: true,
     surface: null,
+    renderOrder: 0,
     createMaterial: () => new THREE.MeshBasicMaterial({ shadowSide: drawnSide }),
   };
 }
 
 export function describeBatch(mesh: THREE.Mesh, shelves: TextureShelves): BatchRecipe | null {
   const { material } = mesh;
+  if (mesh.userData.floorDecal === true) return describeFloorDecal(material as THREE.MeshBasicMaterial, shelves);
   if (Array.isArray(material) || !hasPlainState(material) || !hasDrawableShape(mesh)) return null;
   if (material === getInkOutlineMaterial()) return FRONT_INK_RECIPE;
   if (material === getBacksideInkOutlineMaterial()) return BACK_INK_RECIPE;

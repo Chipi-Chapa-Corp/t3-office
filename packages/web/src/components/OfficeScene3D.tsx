@@ -586,6 +586,7 @@ function createPlayerRig(
     new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }),
   );
   shadowDisc.userData.sharedGeometry = true;
+  shadowDisc.userData.floorDecal = true;
   shadowDisc.rotation.x = -Math.PI / 2;
   shadowDisc.position.y = 0.014;
   shadowDisc.userData.sharedMaterial = false;
@@ -603,6 +604,7 @@ function createPlayerRig(
     }),
   );
   pttRing.userData.sharedGeometry = true;
+  pttRing.userData.floorDecal = true;
   pttRing.rotation.x = -Math.PI / 2;
   pttRing.position.y = 0.026;
   pttRing.visible = avatar.holdingPtt;
@@ -620,6 +622,7 @@ function createPlayerRig(
     }),
   );
   selfRing.userData.sharedGeometry = true;
+  selfRing.userData.floorDecal = true;
   selfRing.rotation.x = -Math.PI / 2;
   selfRing.position.y = 0.022;
   root.add(selfRing);
@@ -896,6 +899,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   } | null>(null);
   const furnitureMeshesRef = useRef<Map<string, THREE.Group>>(new Map());
   const worldLabelElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const pendingAvatarSyncRef = useRef<(() => void) | null>(null);
   const playerLabelElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const labelStateMapRef = useRef<WeakMap<HTMLDivElement, LabelRenderState>>(new WeakMap());
   const ghostRef = useRef<THREE.Group | null>(null);
@@ -2871,7 +2875,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     syncAvatarsFromStore();
-    return props.avatarStore.subscribe(syncAvatarsFromStore);
+    const syncNextFrame = () => {
+      pendingAvatarSyncRef.current = syncAvatarsFromStore;
+    };
+    const unsubscribe = props.avatarStore.subscribe(syncNextFrame);
+    return () => {
+      unsubscribe();
+      pendingAvatarSyncRef.current = null;
+    };
   }, [props.avatarStore, props.selfId]);
 
   useEffect(() => {
@@ -4512,6 +4523,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const t = now * 0.001;
       if (rawFrameMs > 5000) clearRides();
       frameIndex += 1;
+      pendingAvatarSyncRef.current?.();
+      pendingAvatarSyncRef.current = null;
 
       if (!document.hidden && rawFrameMs > 2 && rawFrameMs < 2000) {
         const sampleMs = Math.min(rawFrameMs, 500);

@@ -18,6 +18,7 @@ const { values: options } = parseArgs({
     chrome: { type: "string" },
     out: { type: "string" },
     profile: { type: "string" },
+    trace: { type: "string" },
     instructions: { type: "boolean", default: false },
     screenshot: { type: "string" },
   },
@@ -225,6 +226,7 @@ async function record(
   await cdp.send("Tracing.end");
   await finished;
   cdp.off("Tracing.dataCollected", collect);
+  if (options.trace) fs.writeFileSync(options.trace, JSON.stringify(events));
   const [counted] = await Promise.all([
     page.evaluate(countGlCalls).then(() => page.evaluate(() => window.perfProbe)),
     drive(),

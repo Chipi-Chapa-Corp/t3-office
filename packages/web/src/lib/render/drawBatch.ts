@@ -72,6 +72,7 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
     this.name = `batch:${recipe.key}`;
     this.#castsShadow = recipe.castsShadow;
     this.castShadow = recipe.castsShadow;
+    this.renderOrder = recipe.renderOrder;
     this.receiveShadow = true;
     if (recipe.castsShadow) this.layers.set(SHADOW_ONLY_LAYER);
     this.frustumCulled = false;

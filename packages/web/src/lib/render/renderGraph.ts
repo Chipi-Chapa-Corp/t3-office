@@ -143,7 +143,7 @@ class Unit implements NodeListener {
 
 const CLEARCOAT = 10;
 const CLEARCOAT_ROUGHNESS = 11;
-const UNLIT = { emissive: new THREE.Color(0), emissiveIntensity: 0, roughness: 1, metalness: 0 };
+const DARK = new THREE.Color(0);
 
 class Surface {
   readonly values = new Float32Array(SURFACE_TEXELS * 4).fill(Number.NaN);
@@ -180,8 +180,11 @@ class Surface {
       for (const leaf of this.users) leaf.unit.dirty = true;
     }
     const { color } = material;
-    const { emissive, emissiveIntensity, roughness, metalness } =
-      material instanceof THREE.MeshStandardMaterial ? material : UNLIT;
+    const lit = material instanceof THREE.MeshStandardMaterial ? material : null;
+    const emissive = lit ? lit.emissive : DARK;
+    const emissiveIntensity = lit ? lit.emissiveIntensity : 0;
+    const roughnessOrOpacity = lit ? lit.roughness : material.opacity;
+    const metalness = lit ? lit.metalness : 0;
     const red = Math.fround(emissive.r * emissiveIntensity);
     const green = Math.fround(emissive.g * emissiveIntensity);
     const blue = Math.fround(emissive.b * emissiveIntensity);
@@ -189,7 +192,7 @@ class Surface {
       values[0] === Math.fround(color.r) &&
       values[1] === Math.fround(color.g) &&
       values[2] === Math.fround(color.b) &&
-      values[3] === Math.fround(roughness) &&
+      values[3] === Math.fround(roughnessOrOpacity) &&
       values[4] === red &&
       values[5] === green &&
       values[6] === blue &&
@@ -200,7 +203,7 @@ class Surface {
     values[0] = color.r;
     values[1] = color.g;
     values[2] = color.b;
-    values[3] = roughness;
+    values[3] = roughnessOrOpacity;
     values[4] = red;
     values[5] = green;
     values[6] = blue;

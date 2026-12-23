@@ -183,6 +183,18 @@ describe("RenderGraph", () => {
     expect(material.version).toBe(0);
   });
 
+  it("draws floor decals together, under everything else that is see-through", () => {
+    for (let i = 0; i < 10; i += 1) {
+      const decal = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.2 }));
+      decal.userData.floorDecal = true;
+      add(source, decal, i - 5);
+    }
+    expect(draw()).toBe(10);
+    expect(batches()).toHaveLength(1);
+    expect(batches()[0]!.renderOrder).toBeLessThan(0);
+    expect(batches()[0]!.material.transparent).toBe(true);
+  });
+
   it("leaves a static world as its owner built it", () => {
     const world = new THREE.Group();
     world.userData.staticWorld = true;
