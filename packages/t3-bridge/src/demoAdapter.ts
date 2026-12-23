@@ -443,6 +443,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
     projectId?: string | null;
     title: string;
     message?: string;
+    attachments?: readonly UploadAttachmentInput[];
     scratch?: boolean;
     worktree?: boolean;
     modelSelection?: T3ModelSelection;
@@ -482,8 +483,8 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       interactionMode,
     });
     this.#messages.set(id, []);
-    if (options.message && options.message.trim().length > 0) {
-      await this.sendMessage(id, options.message, "auto");
+    if (options.message?.trim() || options.attachments?.length) {
+      await this.sendMessage(id, options.message ?? "", "auto", options.attachments);
     }
     return id;
   }
