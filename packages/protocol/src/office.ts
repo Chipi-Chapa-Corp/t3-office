@@ -831,11 +831,6 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     threadId: z.string(),
   }),
   z.object({
-    type: z.literal("request_tts"),
-    hostId: z.string(),
-    text: z.string().min(1).max(4000),
-  }),
-  z.object({
     type: z.literal("start_mcp_oauth"),
     mcpUrl: z.string().min(1).max(512),
     name: z.string().max(64).optional(),
@@ -1041,10 +1036,6 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     hostId: z.string(),
     threadId: z.string(),
     roomId: z.string(),
-  }),
-  z.object({
-    type: z.literal("tts_ready"),
-    audioUrl: z.string(),
   }),
   z.object({
     type: z.literal("mcp_oauth_ready"),

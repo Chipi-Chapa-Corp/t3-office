@@ -70,6 +70,7 @@ import {
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
+import { handleReadAloud } from "./readAloud.ts";
 import { TunnelHub } from "./tunnelHub.ts";
 import { VoiceRouter } from "./voiceRouter.ts";
 import { createDiscordConfig, exchangeDiscordCode, readDiscordCode } from "./discord/oauth.ts";
@@ -88,6 +89,7 @@ import {
 } from "./discord/auth.ts";
 import { type AzureSpeechConfig } from "./discord/azureSpeech.ts";
 import { AgentSpeechQueue } from "./discord/agentSpeechQueue.ts";
+import { warmUpLocalSpeech } from "./discord/localTts.ts";
 import { type PollyTtsConfig } from "./discord/pollyTts.ts";
 import { CALL_RECORDINGS_DIRECTORY, CallRecorder, type CallRecorderOptions } from "./discord/callRecorder.ts";
 import { VakhterSession } from "./discord/vakhterSession.ts";
@@ -130,12 +132,6 @@ export interface OfficeServerOptions {
   readonly mcpToken?: string;
   readonly requireDiscordAuth?: boolean;
   readonly publicOrigin?: string;
-}
-
-interface TtsClip {
-  readonly mimeType: string;
-  readonly bytes: Uint8Array;
-  readonly expiresAt: number;
 }
 
 interface StoredOfficeAttachment {
@@ -328,7 +324,6 @@ export async function startOfficeServer(
   });
   const voiceRouter = new VoiceRouter(hosts);
   const clients = new Map<string, WebSocket>();
-  const ttsClips = new Map<string, TtsClip>();
   const officeAttachments = new Map<string, StoredOfficeAttachment>();
   const officeAttachmentsDir = options.stateFile
     ? path.join(path.dirname(options.stateFile), "attachments")
@@ -2557,19 +2552,10 @@ export async function startOfficeServer(
       return;
     }
 
-    const ttsMatch = /^\/api\/tts\/([^/]+)$/.exec(url.pathname);
-    if (ttsMatch && req.method === "GET") {
+    if (url.pathname === "/api/read-aloud" && req.method === "POST") {
       const auth = await requireHttpDiscordSession(req, res, url);
       if (!auth.ok) return;
-      const clip = ttsClips.get(ttsMatch[1]!);
-      if (!clip || clip.expiresAt < Date.now()) {
-        ttsClips.delete(ttsMatch[1]!);
-        res.writeHead(404, { "Content-Type": "text/plain" });
-        res.end("Audio clip expired");
-        return;
-      }
-      res.writeHead(200, { "Content-Type": clip.mimeType });
-      res.end(Buffer.from(clip.bytes));
+      await handleReadAloud(req, res);
       return;
     }
 
@@ -4035,30 +4021,6 @@ export async function startOfficeServer(
       return;
     }
 
-    if (msg.type === "request_tts") {
-      const adapter = hosts.getAdapter(msg.hostId);
-      if (!adapter) {
-        sendTo(ws, { type: "error", message: "T3 host not found" });
-        return;
-      }
-      try {
-        const audio = await adapter.synthesizeSpeech(msg.text);
-        const clipId = crypto.randomBytes(6).toString("hex");
-        ttsClips.set(clipId, {
-          mimeType: audio.mimeType,
-          bytes: audio.bytes,
-          expiresAt: Date.now() + 5 * 60_000,
-        });
-        sendTo(ws, { type: "tts_ready", audioUrl: `/api/tts/${clipId}` });
-      } catch (err) {
-        sendTo(ws, {
-          type: "error",
-          message: err instanceof Error ? err.message : "TTS synthesis failed",
-        });
-      }
-      return;
-    }
-
     if (msg.type === "start_mcp_oauth") {
       const verifiedSession = verifiedSessionByWs.get(ws) ?? null;
       const effectiveOwnerName = verifiedSession ? verifiedSession.displayName : msg.ownerName;
@@ -4612,6 +4574,7 @@ if (isEntrypoint) {
 
   if (isStandby) await waitForPreviousVersion();
 
+  warmUpLocalSpeech();
   void startOfficeServer({
     port,
     demoMode,

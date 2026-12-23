@@ -117,6 +117,7 @@ import {
 import { getDiscordActivity } from "./lib/discordActivity.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { preloadOfficeModels } from "./lib/modelLoader.ts";
+import { toggleReadAloud } from "./lib/readAloud.ts";
 import { RoomClient } from "./lib/roomClient.ts";
 import { refineClockOffset } from "./lib/serverClock.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
@@ -1085,16 +1086,6 @@ export function App() {
           }
           return;
         }
-        if (msg.type === "tts_ready") {
-          const audio = new Audio(withBasePath(msg.audioUrl));
-          const stopFollowing = soundEngine.followMasterVolume((volume) => {
-            audio.volume = volume;
-          });
-          audio.addEventListener("ended", stopFollowing);
-          audio.addEventListener("error", stopFollowing);
-          void audio.play();
-          return;
-        }
         if (msg.type === "mcp_oauth_ready") {
           setOauthAuthorizeUrl(msg.authorizeUrl);
           void getDiscordActivity().then((act) => {
@@ -1628,43 +1619,12 @@ export function App() {
   const handleEnterConnectTile = useCallback(() => setShowHostModal(true), []);
 
   const handleReadAloud = useCallback(
-    (hostId: string, text: string) => {
-      const host = hosts.find((h) => h.id === hostId);
-      if (host?.ttsAvailable) {
-        clientRef.current?.send({ type: "request_tts", hostId, text });
-        return;
-      }
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        showError("Speech playback is not supported in this browser.");
-        return;
-      }
-      const synth = window.speechSynthesis;
-      if (synth.speaking) {
-        synth.cancel();
-        return;
-      }
-      const cleaned = text
-        .replace(/```[\s\S]*?```/g, " ")
-        .replace(/`([^`]+)`/g, "$1")
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-        .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-        .replace(/[*_~#>]+/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-      if (cleaned.length === 0) return;
-      const utter = new SpeechSynthesisUtterance(cleaned.slice(0, 1200));
-      utter.lang = /[а-яёА-ЯЁ]/.test(cleaned) ? "ru-RU" : "en-US";
-      utter.rate = 1.04;
-      synth.cancel();
-      const stopFollowing = soundEngine.followMasterVolume((volume) => {
-        utter.volume = volume;
-        if (volume === 0) synth.cancel();
-      });
-      utter.addEventListener("end", stopFollowing);
-      utter.addEventListener("error", stopFollowing);
-      synth.speak(utter);
-    },
-    [hosts, showError, soundEngine],
+    (messageId: string, text: string) =>
+      toggleReadAloud(messageId, text, {
+        followVolume: (follower) => soundEngine.followMasterVolume(follower),
+        onError: showError,
+      }),
+    [showError, soundEngine],
   );
 
   const handleSettleRoom = useCallback((hostId: string, threadId: string) => {
