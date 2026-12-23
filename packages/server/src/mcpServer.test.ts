@@ -750,6 +750,7 @@ describe("T3 Office MCP endpoint", () => {
     threadTitle: string;
   }) => {
     const receivedCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+    const launchedThreads: Array<{ readonly id: string; readonly title: string }> = [];
     const server = http.createServer((req, res) => {
       if (req.headers.authorization !== `Bearer ${opts.token}`) {
         res.writeHead(401, { "Content-Type": "application/json" });
@@ -812,9 +813,21 @@ describe("T3 Office MCP endpoint", () => {
               wrap({ providers: [] });
               return;
             }
+            if (tname === "t3_thread_launch") {
+              const launched = { id: `thr-launched-${launchedThreads.length + 1}`, title: String(targs.title) };
+              launchedThreads.push(launched);
+              wrap({ threadId: launched.id, resumed: false });
+              return;
+            }
             if (tname === "t3_thread_list") {
               wrap({
                 threads: [
+                  ...launchedThreads.map((launched) => ({
+                    ...launched,
+                    projectId: opts.projectId,
+                    status: "running",
+                    updatedAt: new Date().toISOString(),
+                  })),
                   {
                     id: opts.threadId,
                     projectId: opts.projectId,
@@ -867,6 +880,94 @@ describe("T3 Office MCP endpoint", () => {
       close: () => new Promise<void>((resolve) => server.close(() => resolve())),
     };
   };
+
+  it("opens a room for every thread launched from the office without exposing its content", async () => {
+    const hostAlice = await startMockT3Host({
+      owner: "Alice",
+      token: "tok-alice-rooms",
+      projectId: "proj-alice",
+      projectName: "AliceApp",
+      threadId: "thr-alice-old",
+      threadTitle: "Alice Old Thread",
+    });
+    cleanups.push(() => hostAlice.close());
+    const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
+    cleanups.push(() => office.close());
+
+    const alice = await TestSocket.connect(office.port);
+    cleanups.push(() => alice.close());
+    alice.send({ type: "join", name: "Alice", externalUserId: "discord:111" });
+    await alice.waitFor("welcome");
+    const bob = await TestSocket.connect(office.port);
+    cleanups.push(() => bob.close());
+    bob.send({ type: "join", name: "Bob", externalUserId: "discord:222" });
+    await bob.waitFor("welcome");
+    alice.send({
+      type: "register_direct_host",
+      name: "Alice Mac",
+      baseUrl: `http://127.0.0.1:${hostAlice.port}`,
+      token: "tok-alice-rooms",
+      ownerName: "Alice",
+    });
+    const synced = await alice.waitFor("state_sync", (m) => m.hosts.some((h) => h.connected));
+    const hostId = synced.hosts[0]!.id;
+
+    const callTool = async (name: string, args: Record<string, unknown>, asOwner: boolean) => {
+      const res = await callMcp(
+        office.port,
+        { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
+        asOwner ? { "x-t3-office-owner-token": "tok-alice-rooms" } : {},
+      );
+      return (res.json as { result: { isError?: boolean; structuredContent?: unknown } }).result;
+    };
+    const waitForRoom = async (threadId: string, isPrivate: boolean) => {
+      const sync = await bob.waitFor("state_sync", (m) =>
+        m.layout.rooms.some((r) => r.threadId === threadId && r.isPrivate === isPrivate),
+      );
+      return sync.layout.rooms.find((r) => r.threadId === threadId)!;
+    };
+    const canBobReadOverSocket = async (threadId: string, timeoutMs = 400) => {
+      bob.send({ type: "request_thread_messages", hostId, threadId });
+      return bob
+        .waitFor("thread_messages", (m) => m.threadId === threadId, timeoutMs)
+        .then(() => true, () => false);
+    };
+
+    const launch = await callTool("office_t3_thread_launch", { hostId, title: "Fix walls" }, true);
+    expect(launch.isError).toBeFalsy();
+    const room = await waitForRoom("thr-launched-1", true);
+    expect(room.title).toBe("Fix walls");
+    expect(room.unlocked).toBe(false);
+
+    expect((await callTool("office_t3_thread_read", { hostId, threadId: "thr-launched-1" }, true)).isError).toBeFalsy();
+    expect((await callTool("office_t3_thread_read", { hostId, threadId: "thr-launched-1" }, false)).isError).toBe(true);
+    expect(await canBobReadOverSocket("thr-launched-1")).toBe(false);
+    expect(await canBobReadOverSocket("thr-alice-old")).toBe(false);
+
+    alice.send({ type: "send_message", hostId, threadId: "thr-launched-1", text: "secret plan", mode: "auto" });
+    await alice.waitFor("thread_messages", (m) => m.threadId === "thr-launched-1");
+    await expect(bob.waitFor("thread_messages", () => true, 300)).rejects.toThrow();
+
+    alice.send({ type: "set_room_lock", hostId, threadId: "thr-launched-1", unlocked: true });
+    await waitForRoom("thr-launched-1", false);
+    expect(await canBobReadOverSocket("thr-launched-1", 5_000)).toBe(true);
+
+    await callTool(
+      "office_t3_tool_call",
+      { hostId, name: "t3_thread_launch", arguments: { title: "Second" } },
+      true,
+    );
+    await waitForRoom("thr-launched-2", true);
+
+    await callTool("office_t3_thread_organize", { hostId, threadId: "thr-alice-old", action: "pin" }, true);
+    await waitForRoom("thr-alice-old", true);
+    await callTool("office_t3_thread_organize", { hostId, threadId: "thr-alice-old", action: "unpin" }, true);
+    const listed = (await callTool("office_t3_thread_list", { hostId }, true)).structuredContent as {
+      threads: Array<{ threadId: string; pinnedInOffice: boolean }>;
+    };
+    expect(listed.threads.find((t) => t.threadId === "thr-alice-old")?.pinnedInOffice).toBe(false);
+    expect(listed.threads.find((t) => t.threadId === "thr-launched-1")?.pinnedInOffice).toBe(true);
+  });
 
   it("reads exact room dimensions and furniture via office_read_furniture and federates T3 MCP across multiple hosts", async () => {
 
