@@ -42,6 +42,9 @@ jobs:
     name: Merge of #${{ matrix.number }} into this commit
     needs: open-pull-requests
     if: needs.open-pull-requests.outputs.numbers != '[]'
+    concurrency:
+      group: next-merge-${{ matrix.number }}
+      cancel-in-progress: true
     permissions:
       contents: write
     strategy:
