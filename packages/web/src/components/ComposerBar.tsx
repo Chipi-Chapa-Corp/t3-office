@@ -1,6 +1,7 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowUp, Film, FileText, Lock, Mic, MicOff, Music, Paperclip, X } from "lucide-react";
 import type { T3SendMode, UploadAttachmentInput } from "@t3-office/protocol";
+import type { ComposerDraft } from "../lib/composerDraft.ts";
 import { shouldIgnoreGlobalVoiceShortcut } from "../lib/keyboardShortcuts.ts";
 
 export interface ComposerLiveAuthor {
@@ -11,9 +12,8 @@ export interface ComposerLiveAuthor {
 
 export interface ComposerBarProps {
   readonly autoFocus?: boolean;
-  readonly draft: string;
+  readonly draft: ComposerDraft;
   readonly attachments: readonly UploadAttachmentInput[];
-  readonly tentativeVoice: string;
   readonly recording: boolean;
   readonly disabled: boolean;
   readonly lockedReason?: string | null;
@@ -57,7 +57,6 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
   const {
     draft,
     attachments,
-    tentativeVoice,
     recording,
     disabled,
     lockedReason,
@@ -74,12 +73,9 @@ export const ComposerBar = memo(function ComposerBar(props: ComposerBarProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const { text, tentativeVoice } = useSyncExternalStore(draft.subscribe, draft.read);
   const displayedText =
-    tentativeVoice.length > 0
-      ? draft.length > 0
-        ? `${draft} ${tentativeVoice}`
-        : tentativeVoice
-      : draft;
+    tentativeVoice.length > 0 ? (text.length > 0 ? `${text} ${tentativeVoice}` : tentativeVoice) : text;
 
   useLayoutEffect(() => {
     const el = textareaRef.current;
