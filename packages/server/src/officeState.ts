@@ -28,6 +28,7 @@ interface RememberedUserState {
 
 export class OfficeState {
   readonly #hosts: HostRegistry;
+  readonly #onAgentDropped: (carrier: AvatarState, zoneId: string) => void;
   readonly #avatars = new Map<string, AvatarState>();
   readonly #externalIdByAvatar = new Map<string, string>();
   readonly #rememberedByExternalId = new Map<string, RememberedUserState>();
@@ -35,8 +36,12 @@ export class OfficeState {
   #nextSlot = 0;
   #layout: OfficeLayout;
 
-  constructor(hosts: HostRegistry) {
+  constructor(
+    hosts: HostRegistry,
+    onAgentDropped: (carrier: AvatarState, zoneId: string) => void = () => {},
+  ) {
     this.#hosts = hosts;
+    this.#onAgentDropped = onAgentDropped;
     let maxSlot = -1;
     for (const [key, slot] of hosts.getRoomSlots()) {
       this.#slotByThreadKey.set(key, slot);
@@ -350,6 +355,12 @@ export class OfficeState {
     return avatar;
   }
 
+  #dropCarriedAgent(avatar: AvatarState): void {
+    if (avatar.carriedAgentZoneId !== null) {
+      this.#onAgentDropped(avatar, avatar.carriedAgentZoneId);
+    }
+  }
+
   setCarriedAgent(id: string, zoneId: string | null): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
@@ -382,6 +393,7 @@ export class OfficeState {
     if (!avatar) return null;
     avatar.holdingMop = active;
     if (active) {
+      this.#dropCarriedAgent(avatar);
       avatar.heldSprayColor = null;
       avatar.heldDrink = null;
       avatar.drinking = false;
@@ -433,6 +445,7 @@ export class OfficeState {
     if (!avatar) return null;
     const droppedKind = avatar.carriedFurnitureKind;
     const droppedAgentZoneId = avatar.carriedAgentZoneId;
+    this.#dropCarriedAgent(avatar);
     avatar.stunnedUntil = untilMs;
     avatar.carriedFurnitureKind = null;
     avatar.carriedAgentZoneId = null;
@@ -508,6 +521,8 @@ export class OfficeState {
   }
 
   removeAvatar(id: string): boolean {
+    const avatar = this.#avatars.get(id);
+    if (avatar) this.#dropCarriedAgent(avatar);
     this.#externalIdByAvatar.delete(id);
     return this.#avatars.delete(id);
   }

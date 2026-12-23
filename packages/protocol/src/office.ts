@@ -116,8 +116,23 @@ export const JanitorPhaseSchema = z.enum([
   "scrubbing",
   "returning_mop",
   "returning_bed",
+  "unconscious",
+  "recovering",
 ]);
 export type JanitorPhase = z.infer<typeof JanitorPhaseSchema>;
+
+export const JANITOR_ID = "npc:janitor";
+export const JANITOR_KNOCKOUT_MS = 60_000;
+export const JANITOR_FALL_MS = 700;
+export const JANITOR_RECOVER_MS = 2_600;
+
+export const JanitorKnockoutSchema = z.object({
+  angle: z.number(),
+  impactAt: z.number(),
+  settledAt: z.number(),
+  wakeAt: z.number(),
+});
+export type JanitorKnockout = z.infer<typeof JanitorKnockoutSchema>;
 
 export const JanitorStateSchema = z.object({
   x: z.number(),
@@ -129,6 +144,8 @@ export const JanitorStateSchema = z.object({
   scrubTargetY: z.number().nullable(),
   sleepRemainingMs: z.number(),
   targetRoomTitle: z.string().nullable(),
+  knockout: JanitorKnockoutSchema.nullable(),
+  droppedMop: z.object({ x: z.number(), y: z.number(), angle: z.number() }).nullable(),
 });
 export type JanitorState = z.infer<typeof JanitorStateSchema>;
 
@@ -919,6 +936,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("janitor_updated"),
+    serverTimeMs: z.number(),
     janitor: JanitorStateSchema,
   }),
   z.object({

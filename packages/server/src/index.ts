@@ -10,16 +10,23 @@ import {
   AGENT_DIZZY_DURATION_MS,
   createStandSummary,
   type T3ReadThreadResult,
+  buildOfficeNavGrid,
   CHAIR_STUN_DURATION_MS,
   ClientMessageSchema,
   DEFAULT_VINYL_TRACK_ID,
+  findNearestWalkablePoint,
   FrontendBuildInfoSchema,
+  isNavPointWalkable,
+  JANITOR_ID,
+  JANITOR_KNOCKOUT_MS,
   getOfficeExteriorBounds,
   SPRAY_PAINT_COLORS,
   VEHICLE_TRICKS,
   VINYL_TRACKS,
   getSkateparkBounds,
+  type AvatarState,
   type ClientMessage,
+  type Facing,
   type FrontendBuildInfo,
   type FurnitureKind,
   type GraffitiStroke,
@@ -123,6 +130,15 @@ interface RecordedUserAttachment {
   readonly sentAt: number;
   readonly attachments: T3Attachment[];
 }
+
+const JANITOR_NAME = "Уборщик";
+const JANITOR_DROP_MS = 350;
+const FACING_ANGLE: Record<Facing, number> = {
+  up: Math.PI,
+  down: 0,
+  left: -Math.PI / 2,
+  right: Math.PI / 2,
+};
 
 const MAX_MEMORY_OFFICE_ATTACHMENTS = 200;
 const MAX_RECORDED_ATTACHMENTS_PER_THREAD = 50;
@@ -283,7 +299,11 @@ export async function startOfficeServer(
     options.stateFile ? new HostStore(options.stateFile) : null,
     { pinAllByDefault: options.pinAllByDefault ?? Boolean(options.demoMode) },
   );
-  const office = new OfficeState(hosts);
+  const office = new OfficeState(hosts, (carrier, zoneId) => {
+    if (zoneId === JANITOR_ID) {
+      janitor.putDown(carrier, FACING_ANGLE[carrier.facing], JANITOR_DROP_MS);
+    }
+  });
   const voiceRouter = new VoiceRouter(hosts);
   const clients = new Map<string, WebSocket>();
   const ttsClips = new Map<string, TtsClip>();
@@ -1467,9 +1487,16 @@ export async function startOfficeServer(
     getLayout: () => office.getLayout(),
     getFurniture: () => hosts.getFurniture(),
     getGraffitiStrokes: () => graffitiStrokes,
-    eraseGraffitiAt: (x, y, r) => eraseGraffitiAt(x, y, r, "npc:janitor", "Уборщик"),
+    eraseGraffitiAt: (x, y, r) => eraseGraffitiAt(x, y, r, JANITOR_ID, JANITOR_NAME),
     onStateChange: (state) => {
-      broadcast({ type: "janitor_updated", janitor: state });
+      broadcast({ type: "janitor_updated", serverTimeMs: Date.now(), janitor: state });
+    },
+    releaseFromCarrier: () => {
+      const carrier = office.getAvatars().find((a) => a.carriedAgentZoneId === JANITOR_ID);
+      if (!carrier) return null;
+      office.setCarriedAgent(carrier.id, null);
+      broadcast({ type: "avatar_updated", avatar: carrier });
+      return { x: carrier.x, y: carrier.y };
     },
   });
   janitor.start();
@@ -3000,20 +3027,23 @@ export async function startOfficeServer(
       if (office.isStunned(avatarId)) return;
       const actor = office.getAvatar(avatarId);
       if (!actor || actor.carriedFurnitureKind || actor.carriedAgentZoneId) return;
-      const layout = office.getLayout();
-      const zone = layout.zones.find(
-        (z) =>
-          z.id === msg.zoneId &&
-          (z.kind === "main_desk" || z.kind === "cubicle") &&
-          Boolean(z.agentSeat),
-      );
-      if (!zone?.agentSeat) return;
-      if (Math.hypot(actor.x - zone.agentSeat.x, actor.y - zone.agentSeat.y) > 130) {
+      const agentSpot =
+        msg.zoneId === JANITOR_ID
+          ? janitor.canBePickedUp()
+            ? janitor.getState()
+            : null
+          : (office
+              .getLayout()
+              .zones.find(
+                (z) => z.id === msg.zoneId && (z.kind === "main_desk" || z.kind === "cubicle"),
+              )?.agentSeat ?? null);
+      if (!agentSpot) return;
+      if (Math.hypot(actor.x - agentSpot.x, actor.y - agentSpot.y) > 130) {
         return;
       }
-      const alreadyCarried = office.getAvatars().some((a) => a.carriedAgentZoneId === zone.id);
+      const alreadyCarried = office.getAvatars().some((a) => a.carriedAgentZoneId === msg.zoneId);
       if (alreadyCarried) return;
-      const updated = office.setCarriedAgent(avatarId, zone.id);
+      const updated = office.setCarriedAgent(avatarId, msg.zoneId);
       if (updated) {
         broadcast({ type: "avatar_updated", avatar: updated });
       }
@@ -3027,8 +3057,13 @@ export async function startOfficeServer(
       const zoneId = actor.carriedAgentZoneId;
       const layout = office.getLayout();
       const zone = layout.zones.find((z) => z.id === zoneId) ?? null;
-      const fromX = actor.x;
-      const fromY = actor.y;
+      const bodyGrid =
+        zoneId === JANITOR_ID
+          ? buildOfficeNavGrid(layout, hosts.getFurniture(), { includeExterior: true })
+          : null;
+      const { x: fromX, y: fromY } = bodyGrid
+        ? findNearestWalkablePoint(bodyGrid, actor.x, actor.y)
+        : actor;
       let dx = msg.targetX - fromX;
       let dy = msg.targetY - fromY;
       let dist = Math.hypot(dx, dy);
@@ -3057,6 +3092,9 @@ export async function startOfficeServer(
         const px = fromX + nx * s;
         const py = fromY + ny * s;
         if (px < ext.x + 12 || px > ext.x + ext.w - 12 || py < ext.y + 12 || py > ext.y + ext.h - 12) {
+          break;
+        }
+        if (bodyGrid && !isNavPointWalkable(bodyGrid, px, py)) {
           break;
         }
         toX = px;
@@ -3094,12 +3132,16 @@ export async function startOfficeServer(
         dizzyMs: AGENT_DIZZY_DURATION_MS,
         timestamp: now,
       });
+      if (zoneId === JANITOR_ID) {
+        janitor.putDown({ x: toX, y: toY }, Math.atan2(nx, ny), flightMs);
+      }
+      const cargo = zoneId === JANITOR_ID ? "the janitor" : `agent ${zone?.label ?? zoneId}`;
       activityTracker.recordActivity({
         kind: "agent_throw",
         actorName: actor.name,
         summary: hitAvatar
-          ? `${actor.name} yeeted agent ${zone?.label ?? zoneId} into ${hitAvatar.name}`
-          : `${actor.name} yeeted agent ${zone?.label ?? zoneId}`,
+          ? `${actor.name} yeeted ${cargo} into ${hitAvatar.name}`
+          : `${actor.name} yeeted ${cargo}`,
         zoneId,
         timestamp: now,
       });
@@ -3321,8 +3363,14 @@ export async function startOfficeServer(
 
       let toX = fromX;
       let toY = fromY;
-      let hitAvatar: ReturnType<OfficeState["getAvatars"]>[number] | null = null;
-      const others = office.getAvatars().filter((a) => a.id !== avatarId);
+      let hitAvatar: Pick<AvatarState, "id" | "name" | "x" | "y"> | null = null;
+      const others: Array<Pick<AvatarState, "id" | "name" | "x" | "y">> = office
+        .getAvatars()
+        .filter((a) => a.id !== avatarId);
+      if (janitor.canBeKnockedOut()) {
+        const { x, y } = janitor.getState();
+        others.push({ id: JANITOR_ID, name: JANITOR_NAME, x, y });
+      }
       const step = 6;
       for (let s = step; s <= clampedDist; s += step) {
         const px = fromX + nx * s;
@@ -3360,6 +3408,8 @@ export async function startOfficeServer(
       }
 
       const now = Date.now();
+      const hitJanitor = hitAvatar?.id === JANITOR_ID;
+      const stunDurationMs = hitJanitor ? JANITOR_KNOCKOUT_MS : CHAIR_STUN_DURATION_MS;
       const throwId = crypto.randomBytes(6).toString("hex");
       broadcast({
         type: "furniture_thrown",
@@ -3373,16 +3423,19 @@ export async function startOfficeServer(
         toY: Math.round(toY),
         hitAvatarId: hitAvatar?.id ?? null,
         hitAvatarName: hitAvatar?.name ?? null,
-        stunDurationMs: hitAvatar ? CHAIR_STUN_DURATION_MS : 0,
+        stunDurationMs: hitAvatar ? stunDurationMs : 0,
         flightMs,
         timestamp: now,
       });
+      if (hitJanitor) {
+        janitor.knockOut(Math.atan2(nx, ny), flightMs);
+      }
 
       activityTracker.recordActivity({
         kind: "chair_throw",
         actorName: actor.name,
         summary: hitAvatar
-          ? `${actor.name} threw a ${kind} and stunned ${hitAvatar.name} for 2s`
+          ? `${actor.name} threw a ${kind} and stunned ${hitAvatar.name} for ${stunDurationMs / 1000}s`
           : `${actor.name} threw a ${kind}`,
         timestamp: now,
       });
