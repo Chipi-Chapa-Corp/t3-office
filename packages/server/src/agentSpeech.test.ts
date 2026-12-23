@@ -72,6 +72,12 @@ async function startT3Host(threadIds: readonly string[]): Promise<http.Server> {
   return server;
 }
 
+interface McpResult {
+  readonly isError?: boolean;
+  readonly structuredContent: Record<string, unknown>;
+  readonly tools: ReadonlyArray<{ readonly name: string }>;
+}
+
 describe("agent speech in a voice call", () => {
   let call: FakeVoiceCall;
   let t3: http.Server;
@@ -96,7 +102,7 @@ describe("agent speech in a voice call", () => {
       headers: { "Content-Type": "application/json", "X-T3-Office-Owner-Token": token },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     });
-    return (await res.json()).result;
+    return ((await res.json()) as { result: McpResult }).result;
   }
 
   const useTool = (name: string, args: object, token?: string) =>
@@ -104,7 +110,7 @@ describe("agent speech in a voice call", () => {
   const speak = async (threadId: string, text = "Тесты готовы") =>
     (await useTool("office_speak", { threadId, text })).structuredContent;
   const toolNames = async (token?: string) =>
-    (await mcp("tools/list", {}, token)).tools.map((tool: { name: string }) => tool.name);
+    (await mcp("tools/list", {}, token)).tools.map((tool) => tool.name);
   const isAudible = () => call.audibleSince(Date.now() - 100).length > 0;
 
   beforeEach(async () => {
@@ -153,7 +159,7 @@ describe("agent speech in a voice call", () => {
   };
 
   it("stays invisible and silent until the host owner turns it on", async () => {
-    expect((await toolNames()).filter((name: string) => /spe(ak|ech)/.test(name))).toEqual([]);
+    expect((await toolNames()).filter((name) => /spe(ak|ech)/.test(name))).toEqual([]);
     expect(await speak("open-1")).toMatchObject({ status: "disabled" });
     await pause(2_000);
     expect(call.heard).toEqual([]);
@@ -184,7 +190,7 @@ describe("agent speech in a voice call", () => {
     await waitFor(isAudible);
 
     send({ type: "set_agent_speech_paused", paused: true });
-    await waitFor(() => office && messages.some((m) => m.type === "agent_speech_state" && m.state.paused));
+    await waitFor(() => messages.some((m) => m.type === "agent_speech_state" && m.state.paused));
     const pausedAt = Date.now();
     await pause(2_500);
     expect(call.audibleSince(pausedAt + 60)).toEqual([]);

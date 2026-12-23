@@ -89,7 +89,7 @@ export class FakeVoiceCall extends EventEmitter {
 export function fakeDiscordClient(
   { ChannelType, Events }: typeof DiscordJs,
   people: ReadonlyMap<string, string>,
-) {
+): new () => EventEmitter {
   const members = new Map(
     [...people].map(([id, displayName]) => [id, { id, displayName, user: { username: displayName, bot: false } }]),
   );
