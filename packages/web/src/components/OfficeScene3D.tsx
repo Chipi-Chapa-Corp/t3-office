@@ -146,6 +146,7 @@ import {
   invalidateShadowSyncState,
   stepShadowSync,
 } from "../lib/shadowSync.ts";
+import { RenderGraph } from "../lib/render/renderGraph.ts";
 import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
 
 export interface SmokePuffEvent {
@@ -3204,9 +3205,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
+    const renderGraph = new RenderGraph(scene);
     const atmosphere = createProductionAtmospherePipeline(
       renderer,
       scene,
+      renderGraph.scene,
       camera,
       container.clientWidth,
       container.clientHeight,
@@ -7186,6 +7189,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         renderer.shadowMap.needsUpdate = true;
       }
 
+      renderGraph.update(camera);
       atmosphere.render();
       if (!sceneReadyReported && worldRef.current && modelsRebuilt) {
         sceneReadyReported = true;
@@ -7276,6 +7280,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       shadowTex.dispose();
       rainGeo.dispose();
       rainMat.dispose();
+      renderGraph.dispose();
       atmosphere.dispose();
       renderer.dispose();
       renderer.domElement.remove();

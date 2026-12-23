@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import { parseArgs } from "node:util";
 import { chromium, type CDPSession, type Page } from "playwright-core";
@@ -16,6 +18,7 @@ const { values: options } = parseArgs({
     chrome: { type: "string" },
     out: { type: "string" },
     profile: { type: "string" },
+    instructions: { type: "boolean", default: false },
     screenshot: { type: "string" },
   },
 });
@@ -34,6 +37,7 @@ interface PageProbe {
   triangles: number;
   glCalls: number;
   uniformCalls: number;
+  countedFrames: number;
 }
 
 declare global {
@@ -43,7 +47,7 @@ declare global {
 }
 
 function installProbe(): void {
-  const probe: PageProbe = { frameTimes: [], gpuMs: [], inputMs: [], draws: 0, triangles: 0, glCalls: 0, uniformCalls: 0 };
+  const probe: PageProbe = { frameTimes: [], gpuMs: [], inputMs: [], draws: 0, triangles: 0, glCalls: 0, uniformCalls: 0, countedFrames: 0 };
   window.perfProbe = probe;
   localStorage.setItem("t3-office:display-name", "Perf");
   let gl: WebGL2RenderingContext | null = null;
@@ -59,25 +63,6 @@ function installProbe(): void {
     return context;
   } as typeof getContext;
 
-  const prototype = WebGL2RenderingContext.prototype as unknown as Record<string, (...args: number[]) => unknown>;
-  for (const name of Object.getOwnPropertyNames(prototype)) {
-    const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
-    if (typeof descriptor?.value !== "function" || name === "constructor") continue;
-    const original = descriptor.value as (...args: number[]) => unknown;
-    const isUniform = name.startsWith("uniform");
-    const countIndex = name.startsWith("drawElements") ? 1 : name.startsWith("drawArrays") ? 2 : -1;
-    const instanceIndex = name === "drawElementsInstanced" ? 4 : name === "drawArraysInstanced" ? 3 : -1;
-    prototype[name] = function counted(this: unknown, ...args: number[]) {
-      probe.glCalls += 1;
-      if (isUniform) probe.uniformCalls += 1;
-      if (countIndex >= 0) {
-        probe.draws += 1;
-        probe.triangles += (args[countIndex]! / 3) * (instanceIndex >= 0 ? args[instanceIndex]! : 1);
-      }
-      return original.apply(this, args);
-    };
-  }
-
   const requestFrame = window.requestAnimationFrame.bind(window);
   let lastNow = -1;
   window.requestAnimationFrame = (callback) =>
@@ -86,13 +71,12 @@ function installProbe(): void {
         lastNow = now;
         probe.frameTimes.push(now);
       }
-      const drawsBefore = probe.draws;
       const query = gl && timer ? gl.createQuery() : null;
       if (gl && timer && query) gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
       callback(now);
       if (gl && timer && query) {
         gl.endQuery(timer.TIME_ELAPSED_EXT);
-        if (probe.draws > drawsBefore) pending.push(query);
+        pending.push(query);
         while (pending.length > 0 && gl.getQueryParameter(pending[0]!, gl.QUERY_RESULT_AVAILABLE)) {
           const done = pending.shift()!;
           if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) probe.gpuMs.push(gl.getQueryParameter(done, gl.QUERY_RESULT) / 1e6);
@@ -107,12 +91,57 @@ function installProbe(): void {
   }).observe({ type: "event", buffered: true, durationThreshold: 16 } as PerformanceObserverInit);
 }
 
+function countGlCalls(): Promise<void> {
+  const probe = window.perfProbe;
+  const prototype = WebGL2RenderingContext.prototype as unknown as Record<string, (...args: number[]) => unknown>;
+  const originals = new Map<string, (...args: number[]) => unknown>();
+  for (const name of Object.getOwnPropertyNames(prototype)) {
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
+    if (typeof descriptor?.value !== "function" || name === "constructor") continue;
+    const original = descriptor.value as (...args: number[]) => unknown;
+    const isUniform = name.startsWith("uniform");
+    const countIndex = name.startsWith("drawElements") ? 1 : name.startsWith("drawArrays") ? 2 : -1;
+    const instanceIndex = name === "drawElementsInstanced" ? 4 : name === "drawArraysInstanced" ? 3 : -1;
+    originals.set(name, original);
+    prototype[name] = function counted(this: unknown, ...args: number[]) {
+      probe.glCalls += 1;
+      if (isUniform) probe.uniformCalls += 1;
+      if (countIndex >= 0) {
+        probe.draws += 1;
+        probe.triangles += (args[countIndex]! / 3) * (instanceIndex >= 0 ? args[instanceIndex]! : 1);
+      }
+      return original.apply(this, args);
+    };
+  }
+  const multiDraw = document
+    .querySelector("canvas")!
+    .getContext("webgl2")!
+    .getExtension("WEBGL_multi_draw") as unknown as Record<string, (...args: [number, Int32Array, ...unknown[]]) => unknown>;
+  const drawMany = multiDraw.multiDrawElementsWEBGL!;
+  multiDraw.multiDrawElementsWEBGL = function counted(this: unknown, ...args) {
+    const drawCount = args[6] as number;
+    probe.glCalls += 1;
+    probe.draws += 1;
+    for (let i = 0; i < drawCount; i += 1) probe.triangles += args[1][i]! / 3;
+    return drawMany.apply(this, args);
+  };
+  const framesBefore = probe.frameTimes.length;
+  return new Promise((resolve) =>
+    setTimeout(() => {
+      for (const [name, original] of originals) prototype[name] = original;
+      multiDraw.multiDrawElementsWEBGL = drawMany;
+      probe.countedFrames = probe.frameTimes.length - framesBefore;
+      resolve();
+    }, 1000),
+  );
+}
+
 function resetProbe(): void {
   const probe = window.perfProbe;
   probe.frameTimes.length = 0;
   probe.gpuMs.length = 0;
   probe.inputMs.length = 0;
-  probe.draws = probe.triangles = probe.glCalls = probe.uniformCalls = 0;
+  probe.draws = probe.triangles = probe.glCalls = probe.uniformCalls = probe.countedFrames = 0;
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -139,7 +168,24 @@ async function teleport(page: Page, spectator: Spectator, target: { readonly x: 
   }
 }
 
-async function record(page: Page, cdp: CDPSession, seconds: number, drive: () => Promise<void>) {
+async function rendererPid(cdp: CDPSession): Promise<number> {
+  const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");
+  const renderers = processInfo.filter((process) => process.type === "renderer");
+  return renderers.sort((a, b) => b.cpuTime - a.cpuTime)[0]!.id;
+}
+
+function countInstructions(threadId: number): () => Promise<number> {
+  const perf = spawn("perf", ["stat", "-x,", "-e", "instructions:u", "-t", String(threadId)], { stdio: ["ignore", "ignore", "pipe"] });
+  let output = "";
+  perf.stderr.on("data", (chunk) => (output += String(chunk)));
+  return async () => {
+    perf.kill("SIGINT");
+    await once(perf, "close");
+    return Number(output.split(",")[0]);
+  };
+}
+
+async function record(page: Page, cdp: CDPSession, seconds: number, mainThread: number | null, drive: () => Promise<void>) {
   const events: TraceEvent[] = [];
   const collect = ({ value }: { value: unknown[] }) => void events.push(...(value as TraceEvent[]));
   cdp.on("Tracing.dataCollected", collect);
@@ -148,23 +194,30 @@ async function record(page: Page, cdp: CDPSession, seconds: number, drive: () =>
     transferMode: "ReportEvents",
     traceConfig: { includedCategories: ["toplevel", "devtools.timeline", "v8", "disabled-by-default-v8.gc"] },
   } as never);
+  const stopCounting = mainThread === null ? null : countInstructions(mainThread);
   const deadline = Date.now() + seconds * 1000;
   while (Date.now() < deadline) await drive();
+  const instructions = stopCounting ? await stopCounting() : null;
   const probe = await page.evaluate(() => window.perfProbe);
   const finished = new Promise((resolve) => cdp.once("Tracing.tracingComplete", resolve));
   await cdp.send("Tracing.end");
   await finished;
   cdp.off("Tracing.dataCollected", collect);
-  const frames = Math.max(1, probe.frameTimes.length);
+  const [counted] = await Promise.all([
+    page.evaluate(countGlCalls).then(() => page.evaluate(() => window.perfProbe)),
+    drive(),
+  ]);
+  const frames = Math.max(1, counted.countedFrames);
   return {
     ...summarizeTrace(events),
     frameIntervalMs: distribution(probe.frameTimes.slice(1).map((time, index) => time - probe.frameTimes[index]!)),
     gpuMs: distribution(probe.gpuMs),
     inputToPaintMs: distribution(probe.inputMs),
-    drawsPerFrame: probe.draws / frames,
-    trianglesPerFrame: probe.triangles / frames,
-    glCallsPerFrame: probe.glCalls / frames,
-    uniformCallsPerFrame: probe.uniformCalls / frames,
+    instructionsPerFrame: instructions === null ? null : instructions / Math.max(1, probe.frameTimes.length),
+    drawsPerFrame: counted.draws / frames,
+    trianglesPerFrame: counted.triangles / frames,
+    glCallsPerFrame: counted.glCalls / frames,
+    uniformCallsPerFrame: counted.uniformCalls / frames,
   };
 }
 
@@ -176,6 +229,7 @@ function formatResult(scenario: string, result: Awaited<ReturnType<typeof record
     `  main ${spread(result.mainThreadMs)} | raf ${spread(result.animationFrameMs)} | gpu ${spread(result.gpuMs)} | input ${spread(result.inputToPaintMs)}`,
     `  gpu process ${result.gpuProcessMsPerFrame.toFixed(2)}, compositor ${result.compositorMsPerFrame.toFixed(2)} | per frame: ${phases.join(", ")}`,
     `  draws ${result.drawsPerFrame.toFixed(0)}, triangles ${(result.trianglesPerFrame / 1000).toFixed(0)}k, gl calls ${result.glCallsPerFrame.toFixed(0)}, uniforms ${result.uniformCallsPerFrame.toFixed(0)}`,
+    ...(result.instructionsPerFrame === null ? [] : [`  main thread ${(result.instructionsPerFrame / 1e6).toFixed(2)}M instructions per frame`]),
   ].join("\n");
 }
 
@@ -208,6 +262,7 @@ async function main(): Promise<void> {
   await page.waitForFunction(() => !document.querySelector(".office-loader"), null, { timeout: 60_000 });
   await sleep(3000);
   const cdp = await page.context().newCDPSession(page);
+  const mainThread = options.instructions ? await rendererPid(await browser.newBrowserCDPSession()) : null;
   if (options.throttle !== "1") await cdp.send("Emulation.setCPUThrottlingRate", { rate: Number(options.throttle) });
   const renderer = await page.evaluate(() => {
     const gl = document.createElement("canvas").getContext("webgl2")!;
@@ -242,7 +297,7 @@ async function main(): Promise<void> {
       await cdp.send("Profiler.setSamplingInterval", { interval: 200 });
       await cdp.send("Profiler.start");
     }
-    results[scenario] = await record(page, cdp, seconds, drives[scenario]!);
+    results[scenario] = await record(page, cdp, seconds, mainThread, drives[scenario]!);
     if (options.profile) {
       const { profile } = await cdp.send("Profiler.stop");
       fs.writeFileSync(`${options.profile}-${scenario}.cpuprofile`, JSON.stringify(profile));
