@@ -1,11 +1,13 @@
-let activeSessionToken: string | null = null;
+import { pageValue, setPageValue } from "./pageState.ts";
+
+const SESSION_TOKEN_KEY = "session-token";
 
 export function setSessionToken(token: string | null): void {
-  activeSessionToken = token && token.trim().length > 0 ? token.trim() : null;
+  setPageValue(SESSION_TOKEN_KEY, token && token.trim().length > 0 ? token.trim() : null);
 }
 
 export function getSessionToken(): string | null {
-  return activeSessionToken;
+  return pageValue<string | null>(SESSION_TOKEN_KEY, () => null);
 }
 
 export function isDiscordActivity(): boolean {
@@ -19,6 +21,7 @@ export function isDiscordProxyHost(): boolean {
 }
 
 function appendSessionToken(path: string): string {
+  const activeSessionToken = getSessionToken();
   if (!activeSessionToken) return path;
   const needsAuth =
     path.startsWith("/api/") ||
