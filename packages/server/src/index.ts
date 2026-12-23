@@ -31,6 +31,7 @@ import {
   type FurnitureKind,
   type GraffitiStroke,
   type LeaderboardEntry,
+  type MinigameEventMessage,
   type MinigameLeaderboard,
   type OfficeLayout,
   type OfficeZone,
@@ -69,6 +70,7 @@ import {
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
+import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
 import { TunnelHub } from "./tunnelHub.ts";
 import { VoiceRouter } from "./voiceRouter.ts";
 import { createDiscordConfig, exchangeDiscordCode, readDiscordCode } from "./discord/oauth.ts";
@@ -361,6 +363,26 @@ export async function startOfficeServer(
       readonly updatedAt: number;
     }
   >();
+  const deliveredGameMessages = new Map<
+    string,
+    { readonly deliveredAt: number; readonly event: MinigameEventMessage | null }
+  >();
+  const recordGameMessageDelivery = (
+    ws: WebSocket,
+    deliveryId: string,
+    event: MinigameEventMessage | null,
+  ): void => {
+    const now = Date.now();
+    for (const [id, { deliveredAt }] of deliveredGameMessages) {
+      if (now - deliveredAt < LIVE_SESSION_TTL_MS) break;
+      deliveredGameMessages.delete(id);
+    }
+    deliveredGameMessages.set(deliveryId, { deliveredAt: now, event });
+    sendTo(ws, { type: "minigame_delivered", deliveryId });
+  };
+  const liveSessionFilePath = options.stateFile
+    ? path.join(path.dirname(options.stateFile), "live-session.json")
+    : null;
   const activityTracker = new OfficeActivityTracker();
   const drinkTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const throwTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -2691,6 +2713,47 @@ export async function startOfficeServer(
     syncAll();
   };
 
+  const liveSession = liveSessionFilePath ? takeLiveSession(liveSessionFilePath) : null;
+  if (liveSession) {
+    const placeAvatars = (): void => {
+      for (const { externalUserId, avatar } of liveSession.avatars) {
+        office.restoreAvatar(externalUserId, avatar);
+      }
+    };
+    for (const hostId of liveSession.absentHostIds) {
+      absentHostIds.add(hostId);
+    }
+    placeAvatars();
+    hosts.restoreHosts(liveSession.hosts);
+    placeAvatars();
+    for (const { avatar } of liveSession.avatars) {
+      disconnectTimers.set(
+        avatar.id,
+        setTimeout(() => {
+          disconnectTimers.delete(avatar.id);
+          office.removeAvatar(avatar.id);
+          broadcast({ type: "avatar_left", avatarId: avatar.id });
+          closeRoomsForDisconnectedUser(avatar.id, avatar.name);
+        }, disconnectGraceMs),
+      );
+    }
+    for (const { furnitureId, ...snapshot } of liveSession.minigameSnapshots) {
+      const item = hosts.getFurnitureById(furnitureId);
+      if (!item) continue;
+      savedMinigameSnapshots.set(furnitureId, snapshot);
+      activityTracker.recordMinigameEvent(
+        item,
+        snapshot.actorId,
+        snapshot.actorName,
+        snapshot.payload,
+        snapshot.updatedAt,
+      );
+    }
+    for (const { deliveryId, ...delivery } of liveSession.deliveredGameMessages) {
+      deliveredGameMessages.set(deliveryId, delivery);
+    }
+  }
+
   onVoicePresenceRef = (event) => {
     if (event.type === "left" && event.userId) {
       closeRoomsForDisconnectedUser(`u:discord:${event.userId}`, event.displayName ?? "");
@@ -2820,6 +2883,7 @@ export async function startOfficeServer(
     });
 
     ws.on("message", (raw, isBinary) => {
+      if (closed) return;
       socketAlive.set(socketId, true);
       if (isBinary) {
         const bytes = new Uint8Array(
@@ -3000,6 +3064,11 @@ export async function startOfficeServer(
         leaderboard: getLeaderboardSnapshot(),
         frontendBuild: currentFrontendBuild,
       });
+      if (msg.resumeMinigamesFrom !== undefined) {
+        for (const { event } of deliveredGameMessages.values()) {
+          if (event && event.timestamp >= msg.resumeMinigamesFrom) sendTo(ws, event);
+        }
+      }
       broadcast({ type: "avatar_updated", avatar });
       activityTracker.recordActivity({
         kind: "join",
@@ -4382,7 +4451,17 @@ export async function startOfficeServer(
       return;
     }
 
+    if (
+      (msg.type === "report_game_result" || msg.type === "minigame_event") &&
+      msg.deliveryId !== undefined &&
+      deliveredGameMessages.has(msg.deliveryId)
+    ) {
+      sendTo(ws, { type: "minigame_delivered", deliveryId: msg.deliveryId });
+      return;
+    }
+
     if (msg.type === "report_game_result") {
+      if (msg.deliveryId !== undefined) recordGameMessageDelivery(ws, msg.deliveryId, null);
       const item = hosts.getFurnitureById(msg.furnitureId);
       if (!item) return;
       savedMinigameSnapshots.delete(item.id);
@@ -4456,7 +4535,7 @@ export async function startOfficeServer(
         }
       }
       activityTracker.recordMinigameEvent(item, avatarId, actorName, msg.payload, now);
-      broadcast({
+      const event: MinigameEventMessage = {
         type: "minigame_event",
         furnitureId: item.id,
         kind: msg.kind,
@@ -4464,7 +4543,10 @@ export async function startOfficeServer(
         actorName,
         payload: msg.payload,
         timestamp: now,
-      });
+        deliveryId: msg.deliveryId,
+      };
+      if (msg.deliveryId !== undefined) recordGameMessageDelivery(ws, msg.deliveryId, event);
+      broadcast(event);
     }
   }
 
@@ -4504,6 +4586,22 @@ export async function startOfficeServer(
     close: (closeOptions) =>
       new Promise<void>((resolve) => {
         closed = true;
+        if (liveSessionFilePath) {
+          saveLiveSession(liveSessionFilePath, {
+            savedAt: Date.now(),
+            avatars: office.getSignedInAvatars(),
+            hosts: hosts.getHostsWithThreads(),
+            absentHostIds: Array.from(absentHostIds),
+            minigameSnapshots: Array.from(savedMinigameSnapshots, ([furnitureId, snapshot]) => ({
+              furnitureId,
+              ...snapshot,
+            })),
+            deliveredGameMessages: Array.from(deliveredGameMessages, ([deliveryId, delivery]) => ({
+              deliveryId,
+              ...delivery,
+            })),
+          });
+        }
         janitor.stop();
         clearInterval(standProbeTimer);
         clearInterval(heartbeatTimer);
