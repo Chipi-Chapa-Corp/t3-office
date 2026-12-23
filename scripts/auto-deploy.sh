@@ -188,10 +188,10 @@ replace_container() {
   fi
 
   podman logs --tail 50 "$CONTAINER"
+  if [[ -n "$deployed" ]]; then write_file "$releases/current" "$deployed"; else rm "$releases/current"; fi
   podman image exists "$IMAGE:rollback" || return 1
   log "rolling the container back"
   git reset -q --keep "$previous_head"
-  if [[ -n "$deployed" ]]; then write_file "$releases/current" "$deployed"; else rm "$releases/current"; fi
   restart_with "$IMAGE:rollback"
   if wait_stable; then log "rolled back"; else log "ROLLBACK FAILED, the office is down"; fi
   return 1
