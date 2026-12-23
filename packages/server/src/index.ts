@@ -61,7 +61,11 @@ import { MediaHistory } from "./mediaHistory.ts";
 import { JanitorController } from "./janitorController.ts";
 import { HostStore } from "./hostStore.ts";
 import { isPointInOffice, isPointInWalkableMap } from "./layout.ts";
-import { handleOfficeMcpHttp, type McpFurnitureInteractionResult } from "./mcpServer.ts";
+import {
+  findSharedOfficeRoom,
+  handleOfficeMcpHttp,
+  type McpFurnitureInteractionResult,
+} from "./mcpServer.ts";
 import { hideOfficeBriefing, OfficeBriefings, withOfficeBriefing } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
@@ -82,6 +86,7 @@ import {
   type VerifiedDiscordSession,
 } from "./discord/auth.ts";
 import { type AzureSpeechConfig } from "./discord/azureSpeech.ts";
+import { AgentSpeechQueue } from "./discord/agentSpeechQueue.ts";
 import { type PollyTtsConfig } from "./discord/pollyTts.ts";
 import { VakhterSession } from "./discord/vakhterSession.ts";
 import { DiscordVakhterBot } from "./discord/voiceBot.ts";
@@ -600,6 +605,7 @@ export async function startOfficeServer(
     allowCloudStt: options.vakhterAllowCloudStt ?? false,
     pollyTts: options.pollyTts ?? null,
     azureSpeech: options.azureSpeech ?? null,
+    isAgentVoice: (heardAt, text) => agentSpeech.isOwnVoice(heardAt, text),
     onStatusChange: (state) => {
       broadcast({ type: "vakhter_state", state });
       options.onVakhterPhase?.(state.phase);
@@ -638,6 +644,35 @@ export async function startOfficeServer(
           vakhterSession,
         )
       : null;
+
+  const agentSpeech: AgentSpeechQueue = new AgentSpeechQueue({
+    settingsFile: options.stateFile
+      ? path.join(path.dirname(options.stateFile), "agent-speech.json")
+      : null,
+    call: {
+      isConnected: () => vakhterBot?.isConnected() ?? false,
+      isFloorFree: () =>
+        !vakhterBot?.isAnyoneTalking() &&
+        ["idle", "error"].includes(vakhterSession.getStatus().phase),
+      play: async (pcm, signal) => vakhterBot?.playInterruptiblePcm48kStereo(pcm, signal) ?? 0,
+    },
+    findSpeakingAgent: (hostId, threadId) => {
+      const layout = office.getLayout();
+      const room = isHostOwnerPresent(hostId)
+        ? findSharedOfficeRoom(layout, hostId, threadId)
+        : null;
+      if (!room?.unlocked) return null;
+      const subagentDesk = layout.zones.find(
+        (zone) =>
+          zone.hostId === hostId &&
+          zone.targetThreadId === threadId &&
+          zone.threadId !== threadId,
+      );
+      return subagentDesk?.label ?? room.title;
+    },
+    synthesize: (hostId, text) => vakhterSession.synthesizeAgentSpeech(hostId, text),
+    onChange: (state) => broadcast({ type: "agent_speech_state", state }),
+  });
 
   const guildAccessGuard = discordAuthRequired
     ? new DiscordGuildAccessGuard({
@@ -2136,6 +2171,7 @@ export async function startOfficeServer(
             targetAvatarId,
           }),
         tracker: activityTracker,
+        agentSpeech,
         bearerToken: effectiveMcpToken,
         requireAuth: discordAuthRequired,
       });
@@ -2930,6 +2966,7 @@ export async function startOfficeServer(
         availableThreads: getAvailableThreadsForSocket(socketId),
         furniture: hosts.getFurniture(),
         vakhter: vakhterSession.getStatus(),
+        agentSpeech: agentSpeech.getState(),
         janitor: janitor.getState(),
         composerDrafts: [],
         graffiti: graffitiStrokes,
@@ -3346,6 +3383,20 @@ export async function startOfficeServer(
           message: "Вахтёр сейчас не подключён к голосовому каналу Discord.",
         });
       }
+      return;
+    }
+
+    if (msg.type === "set_agent_speech_allowed") {
+      if (!isHostOwner(msg.hostId)) {
+        sendTo(ws, { type: "error", message: "Only the host owner can let their agents speak." });
+        return;
+      }
+      agentSpeech.setAllowed(msg.hostId, msg.allowed);
+      return;
+    }
+
+    if (msg.type === "set_agent_speech_paused") {
+      agentSpeech.setPaused(msg.paused);
       return;
     }
 
@@ -4432,6 +4483,7 @@ export async function startOfficeServer(
         if (graffitiSaveTimer) clearTimeout(graffitiSaveTimer);
         frontendWatcher?.close();
         hosts.stopPolling();
+        agentSpeech.dispose();
         vakhterSession.dispose();
         if (vakhterBot) {
           void vakhterBot.stop().catch(() => undefined);

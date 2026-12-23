@@ -209,6 +209,15 @@ export function createDefaultVakhterStatus(enabled = false): VakhterStatus {
   };
 }
 
+export const AgentSpeechStateSchema = z.object({
+  allowedHostIds: z.array(z.string()),
+  paused: z.boolean(),
+  speaker: z.string().nullable(),
+  waiting: z.number().int().nonnegative(),
+  waitingSeconds: z.number().nonnegative(),
+});
+export type AgentSpeechState = z.infer<typeof AgentSpeechStateSchema>;
+
 export function getVakhterBoothRect(hallwayRect: Rect): Rect {
   return {
     x: hallwayRect.x + 14,
@@ -741,6 +750,15 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("vakhter_toggle"),
   }),
   z.object({
+    type: z.literal("set_agent_speech_allowed"),
+    hostId: z.string().min(1),
+    allowed: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("set_agent_speech_paused"),
+    paused: z.boolean(),
+  }),
+  z.object({
     type: z.literal("toggle_host"),
     hostId: z.string().min(1),
     enabled: z.boolean(),
@@ -911,6 +929,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     availableThreads: z.array(T3ThreadSummarySchema),
     furniture: z.array(PlacedFurnitureSchema),
     vakhter: VakhterStatusSchema.optional(),
+    agentSpeech: AgentSpeechStateSchema,
     janitor: JanitorStateSchema.optional(),
     composerDrafts: z.array(ComposerDraftStateSchema).optional(),
     graffiti: z.array(GraffitiStrokeSchema).optional(),
@@ -933,6 +952,10 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("vakhter_state"),
     state: VakhterStatusSchema,
+  }),
+  z.object({
+    type: z.literal("agent_speech_state"),
+    state: AgentSpeechStateSchema,
   }),
   z.object({
     type: z.literal("janitor_updated"),
