@@ -69,7 +69,7 @@ const ROBOT = { shoulderY: 0.615, hipY: 0.355, chestDepth: 0.135, thighRadius: 0
 const CHAIR = { cushionTop: 0.48, armrestFront: 0.183 } as const;
 
 const SHOULDER_HEIGHT = 0.99;
-const CHEST_CLEARANCE = 0.055;
+const CHEST_CLEARANCE = 0.085;
 const ARMREST_CLEARANCE = 0.09;
 const ROLL_BACK = 0.36;
 const THIGH_PITCH = -1.2;
@@ -81,10 +81,10 @@ const KEYS = 1;
 const HOME_SPREAD = 0.122;
 const CLOSEST_TO_MIDDLE = 0.088;
 const KEY_HOVER = 0.015;
-const FINGER_PRESS = 0.27;
-const HAND_PRESS = 0.003;
-const MOUSE_ARC = 0.05;
-const KEYS_ARC = 0.05;
+const FINGER_PRESS = 0.29;
+const HAND_PRESS = 0.011;
+const MOUSE_ARC = 0.045;
+const KEYS_ARC = 0.02;
 const LONGEST_REACH = 0.985;
 
 const FINGERTIP = new THREE.Vector3(0, -0.128, -0.024);
@@ -181,12 +181,12 @@ function findArm(root: THREE.Object3D, side: HandSide): Arm | null {
     keyZ: spring(),
     indexPress: spring(),
     fingersPress: spring(),
-    lap: new THREE.Vector3(sign * 0.128, 0.43, 0.15),
-    ready: new THREE.Vector3(sign * 0.165, 0.675, 0.215),
+    lap: new THREE.Vector3(sign * 0.165, 0.435, 0.195),
+    ready: new THREE.Vector3(sign * 0.2, 0.655, 0.25),
     temple: new THREE.Vector3(sign * 0.355, 0.1, 0.035),
-    elbowOut: new THREE.Vector3(sign * 0.72, -0.62, -0.3).normalize(),
+    elbowOut: new THREE.Vector3(sign * 0.86, -0.45, -0.24).normalize(),
     lapTurn: handTurn(0.42, sign * -0.1, 0),
-    keysTurn: handTurn(0.42, sign * -0.12, sign * -0.06),
+    keysTurn: handTurn(0.42, sign * -0.12, 0),
     mouseTurn: handTurn(0.25, sign * 0.12, 0),
     templeTurn: new THREE.Quaternion().setFromEuler(
       new THREE.Euler(0.1, sign * (Math.PI / 2 - 0.15), Math.PI - sign * 0.12, HAND_ORDER),
@@ -331,7 +331,7 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
     if (activity === "typing") {
       leanTarget = 0.1 + rhythm.focus * 0.05;
       lookYaw = rhythm.isLookingDown ? 0 : rhythm.gaze * side;
-      lookPitch = rhythm.isLookingDown ? 0.3 : 0.05;
+      lookPitch = rhythm.isLookingDown ? 0.2 : 0.03;
       lookRoll = rhythm.gaze * 0.03;
       neckSpeed = 7;
     } else if (activity === "waiting") {
@@ -427,9 +427,10 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
       deskPoint.copy(arm.temple).applyQuaternion(headTurn);
       deskPoint.add(mousePoint.copy(head.position).applyQuaternion(pivot.quaternion)).add(pivot.position);
       wrist.lerp(deskPoint, grip);
-      wrist.x += arm.sign * Math.sin(grip * Math.PI) * 0.1;
+      wrist.x += arm.sign * Math.sin(grip * Math.PI) * 0.14;
+      wrist.y -= Math.sin(grip * Math.PI) * 0.05;
       headTurn.multiply(arm.templeTurn);
-      wristTurn.slerp(headTurn, grip);
+      wristTurn.slerp(headTurn, grip * grip);
     }
 
     arm.index.quaternion.setFromAxisAngle(X_AXIS, arm.indexPress.at * FINGER_PRESS - arm.fingersPress.at * 0.05);
