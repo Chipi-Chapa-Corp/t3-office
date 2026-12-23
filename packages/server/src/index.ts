@@ -127,7 +127,6 @@ export interface OfficeServerOptions {
   readonly mcpToken?: string;
   readonly requireDiscordAuth?: boolean;
   readonly publicOrigin?: string;
-  readonly onVakhterPhase?: (phase: VakhterPhase) => void;
 }
 
 interface TtsClip {
@@ -157,6 +156,8 @@ const FACING_ANGLE: Record<Facing, number> = {
   right: Math.PI / 2,
 };
 
+const ACTIVITY_PUBLISH_INTERVAL_MS = 100;
+const MAX_REQUEST_HOLD_MS = 30_000;
 const MAX_MEMORY_OFFICE_ATTACHMENTS = 200;
 const MAX_RECORDED_ATTACHMENTS_PER_THREAD = 50;
 const ATTACHMENT_MATCH_WINDOW_MS = 180_000;
@@ -302,6 +303,7 @@ export interface RunningOfficeServer {
   readonly port: number;
   readonly hosts: HostRegistry;
   readonly office: OfficeState;
+  getActivityPhase(): VakhterPhase;
   close(options?: { readonly stayInVoiceChannel: boolean }): Promise<void>;
 }
 
@@ -612,10 +614,8 @@ export async function startOfficeServer(
     isAgentVoice: (heardAt, text) => agentSpeech.isOwnVoice(heardAt, text),
     onStatusChange: (state) => {
       broadcast({ type: "vakhter_state", state });
-      options.onVakhterPhase?.(state.phase);
     },
   });
-  options.onVakhterPhase?.(vakhterSession.getStatus().phase);
   const vakhterBot =
     discordBotToken.length > 0
       ? new DiscordVakhterBot(
@@ -1772,7 +1772,22 @@ export async function startOfficeServer(
     }
   }
 
+  const requestsInProgress = new Map<http.ServerResponse, number>();
+  const getActivityPhase = (): VakhterPhase => {
+    const { phase } = vakhterSession.getStatus();
+    if (phase === "listening" || phase === "thinking" || phase === "speaking") return phase;
+    if (agentSpeech.getState().speaker) return "speaking";
+    if (voiceRouter.hasActiveSessions() || vakhterBot?.isAnyoneTalking()) return "listening";
+    const oldestThatHoldsDeploy = Date.now() - MAX_REQUEST_HOLD_MS;
+    const isAnswering = [...requestsInProgress.values()].some(
+      (startedAt) => startedAt > oldestThatHoldsDeploy,
+    );
+    return isAnswering ? "thinking" : phase;
+  };
+
   const server = http.createServer((req, res) => {
+    requestsInProgress.set(res, Date.now());
+    res.once("close", () => requestsInProgress.delete(res));
     void handleHttp(req, res).catch((err) => {
       process.stderr.write(
         `[t3-office] HTTP handler error: ${err instanceof Error ? err.message : String(err)}\n`,
@@ -4485,6 +4500,7 @@ export async function startOfficeServer(
     port: boundPort,
     hosts,
     office,
+    getActivityPhase,
     close: (closeOptions) =>
       new Promise<void>((resolve) => {
         closed = true;
@@ -4570,18 +4586,12 @@ if (isEntrypoint) {
       : null;
 
   const vakhterPhaseFile = path.join(os.tmpdir(), "vakhter-phase");
-  let writtenVakhterPhase: VakhterPhase | null = null;
 
   if (isStandby) await waitForPreviousVersion();
 
   void startOfficeServer({
     port,
     demoMode,
-    onVakhterPhase: (phase) => {
-      if (phase === writtenVakhterPhase) return;
-      writtenVakhterPhase = phase;
-      fs.writeFileSync(vakhterPhaseFile, phase);
-    },
     discordBotToken: process.env.DISCORD_BOT_TOKEN,
     discordGuildId: process.env.DISCORD_GUILD_ID,
     telegramBotToken: process.env.TELEGRAM_BOT_TOKEN,
@@ -4602,11 +4612,22 @@ if (isEntrypoint) {
     process.stdout.write(
       `[t3-office] server listening on http://0.0.0.0:${running.port}${demoMode ? " (demo host enabled)" : ""}${pollyTts ? ` (polly tts: ${pollyTts.region}, voice=${pollyTts.voice}, engine=${pollyTts.engine})` : ""}${azureSpeech ? ` (azure speech: ${azureSpeech.region}, voice=${azureSpeech.voice}, stt=${azureSpeech.enableStt ? "on" : "off"})` : ""}\n`,
     );
+    let publishedPhase: VakhterPhase | null = null;
+    const publishActivity = () => {
+      const phase = running.getActivityPhase();
+      if (phase === publishedPhase) return;
+      publishedPhase = phase;
+      fs.writeFileSync(vakhterPhaseFile, phase);
+    };
+    publishActivity();
+    const activityTimer = setInterval(publishActivity, ACTIVITY_PUBLISH_INTERVAL_MS);
+
     let shuttingDown = false;
     const shutdown = (stayInVoiceChannel: boolean) => {
       if (shuttingDown) return;
       shuttingDown = true;
-      const force = setTimeout(() => process.exit(0), 250);
+      clearInterval(activityTimer);
+      const force = setTimeout(() => process.exit(0), 500);
       force.unref();
       void running.close({ stayInVoiceChannel }).finally(() => process.exit(0));
     };
