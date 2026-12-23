@@ -444,6 +444,20 @@ function assertAllParamsValid(param: FakeAudioParam): void {
   }
 }
 
+function settledValue(param: FakeAudioParam): number {
+  let timeline: Array<{ time: number; value: number }> = [];
+  for (const event of param.events) {
+    if (event.kind === "cancelScheduledValues") {
+      timeline = timeline.filter((scheduled) => scheduled.time < event.startTime);
+    } else if (event.kind === "setTargetAtTime") {
+      timeline.push({ time: event.startTime, value: event.target });
+    } else {
+      timeline.push({ time: event.time, value: event.value });
+    }
+  }
+  return timeline.reduce((last, next) => (next.time >= last.time ? next : last)).value;
+}
+
 function reachesTarget(
   start: FakeAudioNode,
   target: FakeAudioNode,
@@ -800,6 +814,7 @@ describe("OfficeSoundEngine", () => {
       expect(reverbWetGain.connections).toContain(masterGain);
 
       expect(masterGain.gain.events).toEqual([
+        { kind: "cancelScheduledValues", startTime: 0 },
         { kind: "setValueAtTime", value: 0.0001, time: 0 },
         { kind: "linearRampToValueAtTime", value: 0.85, time: 0.65 },
       ]);
@@ -903,6 +918,57 @@ describe("OfficeSoundEngine", () => {
       expect(tireGain.gain.events).toHaveLength(tireEvents);
 
       engine.dispose();
+    });
+
+    describe("saved master volume", () => {
+      const reopenOfficeWithMaster = (master: number): OfficeSoundEngine => {
+        const saved = new Map<string, string>();
+        vi.stubGlobal("localStorage", {
+          getItem: (key: string) => saved.get(key) ?? null,
+          setItem: (key: string, value: string) => saved.set(key, value),
+        });
+        new OfficeSoundEngine().setMixerVolumes({ master });
+        return new OfficeSoundEngine();
+      };
+
+      it.each([
+        { master: 0.08, gain: 0.068 },
+        { master: 0, gain: 0.0001 },
+        { master: 1, gain: 0.85 },
+      ])("plays at saved master $master from the first sound after reopening the office", ({ master, gain }) => {
+        const engine = reopenOfficeWithMaster(master);
+        engine.unlock();
+        expect(engine.getMixerVolumes().master).toBe(master);
+        expect(settledValue(getMasterGain(getUnlockedContext()).gain)).toBeCloseTo(gain, 6);
+      });
+
+      it("keeps the saved volume when the office opens muted or in a background tab", () => {
+        const engine = reopenOfficeWithMaster(0.08);
+        engine.setMuted(true);
+        fakeDocument.setVisibility(true);
+        engine.unlock();
+        const { gain } = getMasterGain(getUnlockedContext());
+        expect(settledValue(gain)).toBeCloseTo(0.0001, 6);
+
+        fakeDocument.setVisibility(false);
+        expect(settledValue(gain)).toBeCloseTo(0.0001, 6);
+        engine.setMuted(false);
+        expect(settledValue(gain)).toBeCloseTo(0.068, 6);
+
+        fakeDocument.setVisibility(true);
+        expect(settledValue(gain)).toBeCloseTo(0.0001, 6);
+        fakeDocument.setVisibility(false);
+        expect(settledValue(gain)).toBeCloseTo(0.068, 6);
+      });
+
+      it("settles on the slider value when it moves during the fade-in", () => {
+        const engine = reopenOfficeWithMaster(0.08);
+        engine.unlock();
+        const ctx = getUnlockedContext();
+        ctx.currentTime = 0.2;
+        engine.setMixerVolumes({ master: 0.5 });
+        expect(settledValue(getMasterGain(ctx).gain)).toBeCloseTo(0.425, 6);
+      });
     });
 
     it("ramps masterGain smoothly on unmute, visibility resume, and suspended unlock without instant pops", () => {

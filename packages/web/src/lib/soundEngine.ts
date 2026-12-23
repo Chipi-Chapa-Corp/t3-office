@@ -385,12 +385,11 @@ export class OfficeSoundEngine {
     this.#whiteNoiseBuffer = wBuf;
 
     const masterGain = ctx.createGain();
-    masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    this.#masterGain = masterGain;
     if (!document.hidden && !this.#muted) {
-      masterGain.gain.linearRampToValueAtTime(0.85, ctx.currentTime + 0.65);
-      this.#masterFadedIn = true;
+      this.#fadeMasterIn(0.65);
     } else {
-      this.#masterFadedIn = false;
+      this.#silenceMasterImmediately();
     }
     if (typeof ctx.createDynamicsCompressor === "function") {
       const compressor = ctx.createDynamicsCompressor();
@@ -405,7 +404,6 @@ export class OfficeSoundEngine {
     } else {
       masterGain.connect(ctx.destination);
     }
-    this.#masterGain = masterGain;
 
     if (typeof ctx.createConvolver === "function") {
       const irLen = Math.max(1, Math.floor(ctx.sampleRate * 0.38));
@@ -2289,6 +2287,7 @@ export class OfficeSoundEngine {
     if (this.#ctx) {
       const now = this.#ctx.currentTime;
       if (this.#masterGain && !this.#muted && this.#masterFadedIn) {
+        this.#masterGain.gain.cancelScheduledValues(now);
         this.#masterGain.gain.setTargetAtTime(Math.max(0.0001, 0.85 * next.master), now, 0.04);
       }
       if (this.#weatherBus) {
