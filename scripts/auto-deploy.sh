@@ -82,6 +82,15 @@ wait_stable() {
   [[ "$(started_at)" == "$started" ]] || { log "$CONTAINER restarted by itself"; return 1; }
 }
 
+wait_running() {
+  for _ in {1..100}; do
+    [[ "$(read_file "$releases/running")" != "$target" ]] || return 0
+    sleep 0.1
+  done
+  log "the supervisor did not start $target"
+  return 1
+}
+
 wait_for_voice_pause() {
   local phase quiet_checks=0 deadline=$((SECONDS + 600))
   while ((SECONDS < deadline)); do
@@ -170,9 +179,10 @@ replace_container() {
   fi
   git reset -q --keep refs/deploy/main
   write_file "$releases/current" "$target"
+  rm -f "$releases/running"
   switch_at=$(now_ms)
   restart_with "$IMAGE:$(runtime_key "$target")"
-  if wait_healthy && publish_status "$commit" && log_live "replacing the container" && wait_stable; then
+  if wait_healthy && wait_running && publish_status "$commit" && log_live "replacing the container" && wait_stable; then
     runtime_key "$target" >.deploy-runtime
     return
   fi
