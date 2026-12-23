@@ -24,7 +24,14 @@ export class RoomClient {
 
   connect(): void {
     this.#closedManually = false;
+    if (this.#ws && this.#ws.readyState <= WebSocket.OPEN) return;
+    if (this.#reconnectTimer !== null) window.clearTimeout(this.#reconnectTimer);
+    this.#reconnectTimer = null;
     this.#open();
+  }
+
+  get connected(): boolean {
+    return this.#ws?.readyState === WebSocket.OPEN;
   }
 
   #open(): void {
