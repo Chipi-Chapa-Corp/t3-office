@@ -168,10 +168,23 @@ async function teleport(page: Page, spectator: Spectator, target: { readonly x: 
   }
 }
 
-async function rendererPid(cdp: CDPSession): Promise<number> {
+async function busiestProcess(cdp: CDPSession, type: "renderer" | "GPU"): Promise<number> {
   const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");
-  const renderers = processInfo.filter((process) => process.type === "renderer");
-  return renderers.sort((a, b) => b.cpuTime - a.cpuTime)[0]!.id;
+  const candidates = processInfo.filter((process) => process.type === type);
+  return candidates.sort((a, b) => b.cpuTime - a.cpuTime)[0]!.id;
+}
+
+function gpuBusyMs(gpuProcess: number): number {
+  const directory = `/proc/${gpuProcess}/fdinfo`;
+  const busyByClient = new Map<string, number>();
+  for (const descriptor of fs.readdirSync(directory)) {
+    const info = fs.readFileSync(`${directory}/${descriptor}`, "utf8");
+    const client = /^drm-client-id:\s*(\d+)/m.exec(info);
+    if (!client) continue;
+    const engines = [...info.matchAll(/^drm-engine-(?:gfx|compute|render):\s*(\d+) ns/gm)];
+    busyByClient.set(client[1]!, engines.reduce((total, engine) => total + Number(engine[1]), 0));
+  }
+  return [...busyByClient.values()].reduce((total, busy) => total + busy, 0) / 1e6;
 }
 
 function countInstructions(threadId: number): () => Promise<number> {
@@ -185,7 +198,14 @@ function countInstructions(threadId: number): () => Promise<number> {
   };
 }
 
-async function record(page: Page, cdp: CDPSession, seconds: number, mainThread: number | null, drive: () => Promise<void>) {
+async function record(
+  page: Page,
+  cdp: CDPSession,
+  seconds: number,
+  gpuProcess: number,
+  mainThread: number | null,
+  drive: () => Promise<void>,
+) {
   const events: TraceEvent[] = [];
   const collect = ({ value }: { value: unknown[] }) => void events.push(...(value as TraceEvent[]));
   cdp.on("Tracing.dataCollected", collect);
@@ -195,8 +215,10 @@ async function record(page: Page, cdp: CDPSession, seconds: number, mainThread: 
     traceConfig: { includedCategories: ["toplevel", "devtools.timeline", "v8", "disabled-by-default-v8.gc"] },
   } as never);
   const stopCounting = mainThread === null ? null : countInstructions(mainThread);
+  const gpuBusyBefore = gpuBusyMs(gpuProcess);
   const deadline = Date.now() + seconds * 1000;
   while (Date.now() < deadline) await drive();
+  const gpuBusy = gpuBusyMs(gpuProcess) - gpuBusyBefore;
   const instructions = stopCounting ? await stopCounting() : null;
   const probe = await page.evaluate(() => window.perfProbe);
   const finished = new Promise((resolve) => cdp.once("Tracing.tracingComplete", resolve));
@@ -211,7 +233,8 @@ async function record(page: Page, cdp: CDPSession, seconds: number, mainThread: 
   return {
     ...summarizeTrace(events),
     frameIntervalMs: distribution(probe.frameTimes.slice(1).map((time, index) => time - probe.frameTimes[index]!)),
-    gpuMs: distribution(probe.gpuMs),
+    sceneGpuMs: distribution(probe.gpuMs),
+    totalGpuMsPerFrame: gpuBusy / Math.max(1, probe.frameTimes.length),
     inputToPaintMs: distribution(probe.inputMs),
     instructionsPerFrame: instructions === null ? null : instructions / Math.max(1, probe.frameTimes.length),
     drawsPerFrame: counted.draws / frames,
@@ -226,7 +249,8 @@ function formatResult(scenario: string, result: Awaited<ReturnType<typeof record
   const phases = Object.entries(result.perFrameMs).map(([phase, ms]) => `${phase} ${ms.toFixed(2)}`);
   return [
     `${scenario}: ${(1000 / result.frameIntervalMs.mean).toFixed(1)} fps, interval ${spread(result.frameIntervalMs)}`,
-    `  main ${spread(result.mainThreadMs)} | raf ${spread(result.animationFrameMs)} | gpu ${spread(result.gpuMs)} | input ${spread(result.inputToPaintMs)}`,
+    `  main ${spread(result.mainThreadMs)} | raf ${spread(result.animationFrameMs)} | input ${spread(result.inputToPaintMs)}`,
+    `  gpu: scene ${spread(result.sceneGpuMs)}, scene and page ${result.totalGpuMsPerFrame.toFixed(2)} per frame`,
     `  gpu process ${result.gpuProcessMsPerFrame.toFixed(2)}, compositor ${result.compositorMsPerFrame.toFixed(2)} | per frame: ${phases.join(", ")}`,
     `  draws ${result.drawsPerFrame.toFixed(0)}, triangles ${(result.trianglesPerFrame / 1000).toFixed(0)}k, gl calls ${result.glCallsPerFrame.toFixed(0)}, uniforms ${result.uniformCallsPerFrame.toFixed(0)}`,
     ...(result.instructionsPerFrame === null ? [] : [`  main thread ${(result.instructionsPerFrame / 1e6).toFixed(2)}M instructions per frame`]),
@@ -263,7 +287,9 @@ async function main(): Promise<void> {
   await page.waitForFunction(() => !document.querySelector(".office-loader"), null, { timeout: 60_000 });
   await sleep(3000);
   const cdp = await page.context().newCDPSession(page);
-  const mainThread = options.instructions ? await rendererPid(await browser.newBrowserCDPSession()) : null;
+  const processes = await browser.newBrowserCDPSession();
+  const gpuProcess = await busiestProcess(processes, "GPU");
+  const mainThread = options.instructions ? await busiestProcess(processes, "renderer") : null;
   if (options.throttle !== "1") await cdp.send("Emulation.setCPUThrottlingRate", { rate: Number(options.throttle) });
   const renderer = await page.evaluate(() => {
     const gl = document.createElement("canvas").getContext("webgl2")!;
@@ -301,7 +327,7 @@ async function main(): Promise<void> {
       await cdp.send("Profiler.setSamplingInterval", { interval: 200 });
       await cdp.send("Profiler.start");
     }
-    results[scenario] = await record(page, cdp, seconds, mainThread, drives[scenario]!);
+    results[scenario] = await record(page, cdp, seconds, gpuProcess, mainThread, drives[scenario]!);
     if (options.profile) {
       const { profile } = await cdp.send("Profiler.stop");
       fs.writeFileSync(`${options.profile}-${scenario}.cpuprofile`, JSON.stringify(profile));

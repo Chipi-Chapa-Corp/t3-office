@@ -180,7 +180,6 @@ export class Spectator {
   readonly #ws: WebSocket;
   readonly #avatars = new Map<string, { readonly name: string; readonly x: number; readonly y: number }>();
   #zones: Extract<ServerMessage, { type: "welcome" }>["layout"]["zones"] = [];
-  #messages = 0;
 
   constructor(port: number) {
     this.#ws = new WebSocket(`ws://127.0.0.1:${port}/ws/room`);
@@ -188,7 +187,6 @@ export class Spectator {
       this.#ws.send(JSON.stringify({ type: "join", name: "Spectator", externalUserId: "perf-spectator" })),
     );
     this.#ws.on("message", (data) => {
-      this.#messages += 1;
       const message = JSON.parse(String(data)) as ServerMessage;
       if (message.type === "welcome" || message.type === "state_sync") {
         this.#zones = message.layout.zones;
@@ -197,10 +195,6 @@ export class Spectator {
         this.#avatars.set(message.avatar.id, message.avatar);
       }
     });
-  }
-
-  get messages(): number {
-    return this.#messages;
   }
 
   position(name: string): { readonly x: number; readonly y: number } {
@@ -213,10 +207,6 @@ export class Spectator {
     const zone = this.#zones.find((candidate) => candidate.kind === "main_desk" && candidate.targetThreadId === threadId);
     if (!zone) throw new Error(`No desk for ${threadId}`);
     return zone;
-  }
-
-  room(threadId: string) {
-    return this.desk(threadId);
   }
 
   close(): void {
