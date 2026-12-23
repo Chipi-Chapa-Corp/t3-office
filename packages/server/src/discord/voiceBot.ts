@@ -36,6 +36,7 @@ import {
   type IntercomChimeKind,
 } from "./audioPcm.ts";
 import { spawnPcm48kStereoDecoder } from "./pcmDecoder.ts";
+import { cleanUpRecordingMarks, cleanupReport } from "./oneOffCleanup.ts";
 import { SpeechGate } from "./speechGate.ts";
 import type { VakhterSession } from "./vakhterSession.ts";
 
@@ -224,6 +225,9 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       );
       void this.#registerCommands(readyClient.application.id);
       void this.#reconcileExistingVoicePresence(readyClient.user.id);
+      void cleanUpRecordingMarks(readyClient).catch((err: unknown) => {
+        cleanupReport.failures.push(String(err));
+      });
     });
 
     this.#client.on(Events.InteractionCreate, (interaction) => {
