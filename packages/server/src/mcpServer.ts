@@ -79,13 +79,19 @@ export interface OfficeMcpContext {
   readonly isHostOwner?: (hostId: string, userId: string, name: string) => boolean;
   readonly isHostPresent?: (hostId: string) => boolean;
   readonly getVakhterHostId?: () => string | null;
-  readonly getActiveVakhterSpeaker?: () => {
+  readonly getVakhterThreads?: () => ReadonlyArray<{
+    readonly hostId: string;
+    readonly threadId: string;
+    readonly ownerName: string;
+  }>;
+  readonly getActiveVakhterSpeaker?: (hostId?: string) => {
     readonly userId: string;
     readonly displayName: string;
   } | null;
   readonly resolveOwnerByToken?: (token: string) => {
     readonly userId: string;
     readonly displayName: string;
+    readonly hostId?: string;
   } | null;
 }
 
@@ -128,16 +134,26 @@ function resolveRequester(req: http.IncomingMessage, ctx: OfficeMcpContext): Mcp
   const bearer = authHeader.toLowerCase().startsWith("bearer ") ? authHeader.slice(7).trim() : "";
   const candidateToken =
     ownerHeaderToken || queryOwnerToken || (bearer && bearer !== ctx.bearerToken ? bearer : "");
-  const activeSpeaker = ctx.getActiveVakhterSpeaker?.() ?? null;
   if (candidateToken && ctx.resolveOwnerByToken) {
     const owner = ctx.resolveOwnerByToken(candidateToken);
     if (owner) {
+      const hostActiveSpeaker = owner.hostId
+        ? (ctx.getActiveVakhterSpeaker?.(owner.hostId) ?? null)
+        : null;
+      if (hostActiveSpeaker) {
+        return {
+          userId: hostActiveSpeaker.userId,
+          displayName: hostActiveSpeaker.displayName,
+          source: "vakhter_speaker",
+        };
+      }
+      const activeSpeaker = ctx.getActiveVakhterSpeaker?.() ?? null;
       const vakhterHostId = ctx.getVakhterHostId?.() ?? null;
       const isTokenFromVakhterHost =
         vakhterHostId !== null &&
         ctx.isHostOwner !== undefined &&
         ctx.isHostOwner(vakhterHostId, owner.userId, owner.displayName);
-      if (activeSpeaker && isTokenFromVakhterHost) {
+      if (activeSpeaker && isTokenFromVakhterHost && !owner.hostId) {
         return {
           userId: activeSpeaker.userId,
           displayName: activeSpeaker.displayName,
@@ -147,6 +163,7 @@ function resolveRequester(req: http.IncomingMessage, ctx: OfficeMcpContext): Mcp
       return { userId: owner.userId, displayName: owner.displayName, source: "owner_token" };
     }
   }
+  const activeSpeaker = ctx.getActiveVakhterSpeaker?.() ?? null;
   if (activeSpeaker) {
     return {
       userId: activeSpeaker.userId,
@@ -190,6 +207,15 @@ function findSharedOfficeRoom(
   return layout.rooms.find((r) => r.id === zone.roomId) ?? null;
 }
 
+function isVakhterThread(
+  ctx: OfficeMcpContext,
+  hostId: string,
+  threadId: string,
+): boolean {
+  const list = ctx.getVakhterThreads?.() ?? [];
+  return list.some((t) => t.hostId === hostId && t.threadId === threadId);
+}
+
 function checkThreadReadAccess(
   ctx: OfficeMcpContext,
   requester: McpRequester,
@@ -203,6 +229,9 @@ function checkThreadReadAccess(
     };
   }
   if (isRequesterHostOwner(ctx, requester, host)) {
+    return { allowed: true };
+  }
+  if (isVakhterThread(ctx, host.id, threadId)) {
     return { allowed: true };
   }
   const room = findSharedOfficeRoom(ctx.getLayout(), host.id, threadId);
@@ -1347,6 +1376,9 @@ function buildOverviewSnapshot(ctx: OfficeMcpContext) {
       connected: vakhter.connected,
       channelName: vakhter.channelName,
       phase: vakhter.phase,
+      threads: (ctx.getVakhterThreads?.() ?? []).filter(
+        (t) => !ctx.isHostPresent || ctx.isHostPresent(t.hostId),
+      ),
     },
     gamesSummary: {
       totalStations: allGames.totalStations,
@@ -1488,6 +1520,11 @@ function resolveTargetHost(
     for (const z of ctx.getLayout().zones) {
       if (z.hostId && (z.threadId === threadIdHint || z.targetThreadId === threadIdHint)) {
         matchingHostIds.add(z.hostId);
+      }
+    }
+    for (const vt of ctx.getVakhterThreads?.() ?? []) {
+      if (vt.threadId === threadIdHint) {
+        matchingHostIds.add(vt.hostId);
       }
     }
     const matchingConnected = connected.filter((h) => matchingHostIds.has(h.id));
@@ -2108,16 +2145,53 @@ async function executeTool(
       limit,
     };
 
+    const vakhterThreadsByHost = new Map<string, Array<{ readonly threadId: string; readonly ownerName: string }>>();
+    for (const vt of ctx.getVakhterThreads?.() ?? []) {
+      let arr = vakhterThreadsByHost.get(vt.hostId);
+      if (!arr) {
+        arr = [];
+        vakhterThreadsByHost.set(vt.hostId, arr);
+      }
+      arr.push({ threadId: vt.threadId, ownerName: vt.ownerName });
+    }
+
     const perHost = await Promise.all(
       targetHosts.map(async ({ host, adapter }) => {
         const owned = isRequesterHostOwner(ctx, requester, host);
         const mustRestrictToOffice = !owned || pinnedOnly;
+        const hostVakhterThreads = vakhterThreadsByHost.get(host.id) ?? [];
+        const vakhterIdSet = new Set(hostVakhterThreads.map((v) => v.threadId));
+        const appendMissingVakhterThreads = (items: Array<Record<string, unknown>>) => {
+          if (pinnedOnly) return items;
+          const seen = new Set(items.map((item) => String(item.threadId ?? "")));
+          for (const vt of hostVakhterThreads) {
+            if (seen.has(vt.threadId)) continue;
+            const title = `Вахтёр — ${vt.ownerName}`;
+            if (titleNeedle && !title.toLowerCase().includes(titleNeedle)) continue;
+            items.push({
+              threadId: vt.threadId,
+              title,
+              projectId: null,
+              projectName: "Вахтёр",
+              status: "idle",
+              hostId: host.id,
+              hostName: host.name,
+              ownerName: host.ownerName,
+              pinnedInOffice: false,
+              isVakhter: true,
+              roomId: null,
+              unlocked: null,
+            });
+          }
+          return items;
+        };
+
         if (!mustRestrictToOffice && adapter.callMcpTool) {
           try {
             const raw = asObj(await adapter.callMcpTool("t3_thread_list", forwardArgs));
             const list = Array.isArray(raw?.threads) ? raw.threads : [];
-            return list
-              .map((entry) => {
+            const mapped = list
+              .map((entry): Record<string, unknown> | null => {
                 const rec = asObj(entry);
                 if (!rec) return null;
                 const tid = typeof rec.id === "string" ? rec.id : typeof rec.threadId === "string" ? rec.threadId : null;
@@ -2130,11 +2204,13 @@ async function executeTool(
                   hostName: host.name,
                   ownerName: host.ownerName,
                   pinnedInOffice: room !== null,
+                  ...(vakhterIdSet.has(tid) ? { isVakhter: true } : {}),
                   roomId: room?.id ?? null,
                   unlocked: room?.unlocked ?? null,
                 };
               })
-              .filter((x): x is NonNullable<typeof x> => x !== null);
+              .filter((x): x is Record<string, unknown> => x !== null);
+            return appendMissingVakhterThreads(mapped).slice(0, limit);
           } catch {
             // Fall through to cached threads
           }
@@ -2185,7 +2261,7 @@ async function executeTool(
           }
           if (items.length >= limit) break;
         }
-        return items.slice(0, limit);
+        return appendMissingVakhterThreads(items).slice(0, limit);
       }),
     );
 

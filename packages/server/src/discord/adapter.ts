@@ -29,6 +29,7 @@ export interface DiscordVoiceOutput {
   playEncodedAudio(bytes: Uint8Array, mimeType: string): Promise<void>;
   playPcm48kStereoStream?(stream: Readable): Promise<void>;
   playChime(kind: IntercomChimeKind): Promise<void>;
+  stopPlayback?(): void;
   startListeningKeepalive?(): void;
   stopListeningKeepalive?(): void;
 }

@@ -4,10 +4,21 @@ export const VAKHTER_CUSTOM_WORDS: readonly SpeechCustomWordEntry[] = [
   { term: "вахтёр", aliases: ["вахтер", "вактер", "вактёр"] },
   { term: "офис", aliases: ["office"] },
   { term: "приём", aliases: ["прием"] },
-  { term: "отбой", aliases: ["отмена"] },
+  { term: "отбой", aliases: ["отмена", "стоп"] },
 ];
 
-const WAKE_WORDS = new Set([
+export function vakhterThreadTitle(ownerName: string): string {
+  const clean = ownerName.trim() || "Офис";
+  return `Вахтёр — ${clean}`;
+}
+
+export function isVakhterThreadTitle(title: string): boolean {
+  const trimmed = title.trim();
+  if (trimmed === "Вахтёр — Discord Call") return true;
+  return /^вахт[её]р(?:\s*[—–-]\s*|\s*\()/i.test(trimmed);
+}
+
+const STRONG_WAKE_WORDS = new Set([
   "вахтер",
   "вактер",
   "бахтер",
@@ -28,13 +39,53 @@ const WAKE_WORDS = new Set([
   "вактере",
   "бахтера",
   "фактера",
-  "офис",
-  "office",
+]);
+
+const OFFICE_WAKE_WORDS = new Set(["офис", "office"]);
+
+const WAKE_LEADING_FILLERS = new Set([
+  "эй",
+  "ей",
+  "алло",
+  "але",
+  "ало",
+  "слушай",
+  "короче",
+  "ну",
+  "так",
+  "да",
+  "о",
+  "а",
+  "э",
+  "эм",
+  "блин",
+  "бля",
+  "блять",
+  "блядь",
+  "подожди",
+  "кстати",
+  "hey",
+  "yo",
+  "ok",
+  "okay",
+  "окей",
+  "ладно",
 ]);
 
 const SEND_WORDS = new Set(["прием"]);
 
 const CANCEL_WORDS = new Set(["отбой", "отмена", "отмени", "забудь"]);
+
+const BARGE_IN_CANCEL_WORDS = new Set([
+  "отбой",
+  "отмена",
+  "отмени",
+  "стоп",
+  "хватит",
+  "заткнись",
+  "молчи",
+  "stop",
+]);
 
 interface TokenSpan {
   readonly normalized: string;
@@ -65,6 +116,76 @@ function tokenizeSpans(text: string): TokenSpan[] {
     match = regex.exec(text);
   }
   return spans;
+}
+
+function isMultiWordWakeAt(tokens: readonly TokenSpan[], idx: number): boolean {
+  const first = tokens[idx]?.normalized;
+  const second = tokens[idx + 1]?.normalized;
+  if (!first || !second) return false;
+  if ((first === "в" || first === "во") && (second === "актер" || second === "актера" || second === "актеру")) {
+    return true;
+  }
+  if (first === "вах" && (second === "тер" || second === "тера")) {
+    return true;
+  }
+  return false;
+}
+
+function findWakeMatch(tokens: readonly TokenSpan[]): { readonly endTokenIdx: number; readonly endChar: number } | null {
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i]!;
+    if (STRONG_WAKE_WORDS.has(tok.normalized)) {
+      return { endTokenIdx: i, endChar: tok.end };
+    }
+    if (isMultiWordWakeAt(tokens, i)) {
+      return { endTokenIdx: i + 1, endChar: tokens[i + 1]!.end };
+    }
+  }
+
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i]!;
+    if (OFFICE_WAKE_WORDS.has(tok.normalized)) {
+      let onlyFillersBefore = true;
+      for (let j = 0; j < i; j += 1) {
+        if (!WAKE_LEADING_FILLERS.has(tokens[j]!.normalized)) {
+          onlyFillersBefore = false;
+          break;
+        }
+      }
+      if (onlyFillersBefore) {
+        return { endTokenIdx: i, endChar: tok.end };
+      }
+    }
+  }
+
+  return null;
+}
+
+function isWakePrefixToken(tokens: readonly TokenSpan[]): number {
+  if (tokens.length === 0) return 0;
+  if (isMultiWordWakeAt(tokens, 0)) {
+    return tokens[1]!.end;
+  }
+  const first = tokens[0]!.normalized;
+  if (STRONG_WAKE_WORDS.has(first) || OFFICE_WAKE_WORDS.has(first)) {
+    return tokens[0]!.end;
+  }
+  return 0;
+}
+
+export function isBargeInCancel(text: string): boolean {
+  const tokens = tokenizeSpans(text);
+  if (tokens.length === 0 || tokens.length > 4) return false;
+  let start = 0;
+  const wake = findWakeMatch(tokens);
+  if (wake && wake.endTokenIdx <= 2) {
+    start = wake.endTokenIdx + 1;
+  }
+  if (start >= tokens.length) return false;
+  const rest = tokens.slice(start);
+  if (rest.length === 0 || rest.length > 2) return false;
+  return rest.every((t) => BARGE_IN_CANCEL_WORDS.has(t.normalized) || WAKE_LEADING_FILLERS.has(t.normalized)) &&
+    rest.some((t) => BARGE_IN_CANCEL_WORDS.has(t.normalized));
 }
 
 function cleanFragment(raw: string): string {
@@ -136,17 +257,17 @@ export class VakhterHotwordAccumulator {
     if (tokens.length === 0) return { action: "ignore" };
 
     if (!this.#listening) {
-      const wakeIdx = tokens.findIndex((t) => WAKE_WORDS.has(t.normalized));
-      if (wakeIdx === -1) {
+      const wake = findWakeMatch(tokens);
+      if (!wake) {
         return { action: "ignore" };
       }
 
-      const afterWakeStart = tokens[wakeIdx]!.end;
+      const afterWakeStart = wake.endChar;
       const sendAfterWakeIdx = tokens.findIndex(
-        (t, idx) => idx > wakeIdx && SEND_WORDS.has(t.normalized),
+        (t, idx) => idx > wake.endTokenIdx && SEND_WORDS.has(t.normalized),
       );
       const cancelAfterWakeIdx = tokens.findIndex(
-        (t, idx) => idx > wakeIdx && CANCEL_WORDS.has(t.normalized),
+        (t, idx) => idx > wake.endTokenIdx && CANCEL_WORDS.has(t.normalized),
       );
 
       if (
@@ -202,10 +323,7 @@ export class VakhterHotwordAccumulator {
       return { action: "cancel" };
     }
 
-    let sliceStart = 0;
-    if (tokens.length > 0 && WAKE_WORDS.has(tokens[0]!.normalized)) {
-      sliceStart = tokens[0]!.end;
-    }
+    const sliceStart = isWakePrefixToken(tokens);
 
     if (sendIdx !== -1) {
       const payload = cleanFragment(raw.slice(sliceStart, tokens[sendIdx]!.start));

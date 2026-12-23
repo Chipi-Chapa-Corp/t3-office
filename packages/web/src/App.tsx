@@ -38,7 +38,6 @@ import {
   createDefaultVakhterStatus,
   DEFAULT_VINYL_TRACK_ID,
   type AgentStandKind,
-  type ComposerDraftState,
   type Facing,
   type FrontendBuildInfo,
   type FurnitureKind,
@@ -354,14 +353,8 @@ export function App() {
   const [loadingThreadKey, setLoadingThreadKey] = useState<string | null>(null);
 
   const [draft, setDraft] = useState("");
-  const [sharedDraftsByKey, setSharedDraftsByKey] = useState<Record<string, ComposerDraftState>>({});
-  const sharedDraftsRef = useRef<Record<string, ComposerDraftState>>({});
-  sharedDraftsRef.current = sharedDraftsByKey;
-  const activeChannelKeyRef = useRef<string | null>(null);
   const draftStorageKeyRef = useRef<string>("");
   const canWriteActiveZoneRef = useRef<boolean>(false);
-  const draftSyncTimerRef = useRef<number | null>(null);
-  const pendingDraftSyncRef = useRef<{ channelKey: string; text: string } | null>(null);
   const [attachmentsByKey, setAttachmentsByKey] = useState<
     Record<string, UploadAttachmentInput[]>
   >({});
@@ -468,6 +461,7 @@ export function App() {
   const micRef = useRef<MicCaptureSession | null>(null);
   const threadPopoverRef = useRef<HTMLDivElement | null>(null);
   const recordingRef = useRef(false);
+  const voiceFinalizingRef = useRef(false);
   const ignoreVoiceTranscriptsRef = useRef(false);
   const autoSendVoiceOnFinalRef = useRef(false);
   const handleSendMessageRef = useRef<
@@ -723,14 +717,6 @@ export function App() {
           }
           if (msg.janitor) {
             janitorStateRef.current = msg.janitor;
-          }
-          if (msg.composerDrafts) {
-            const initialDrafts: Record<string, ComposerDraftState> = {};
-            for (const entry of msg.composerDrafts) {
-              initialDrafts[entry.channelKey] = entry;
-            }
-            sharedDraftsRef.current = initialDrafts;
-            setSharedDraftsByKey(initialDrafts);
           }
           if (msg.graffiti) {
             setGraffitiStrokes(msg.graffiti);
@@ -1015,33 +1001,6 @@ export function App() {
           return;
         }
         if (msg.type === "composer_draft") {
-          const incoming = msg.draft;
-          const isEmpty =
-            incoming.text.length === 0 &&
-            incoming.tentativeVoice.length === 0 &&
-            !incoming.recording;
-          setSharedDraftsByKey((prev) => {
-            if (isEmpty) {
-              if (!(incoming.channelKey in prev)) return prev;
-              const next = { ...prev };
-              delete next[incoming.channelKey];
-              sharedDraftsRef.current = next;
-              return next;
-            }
-            const next = { ...prev, [incoming.channelKey]: incoming };
-            sharedDraftsRef.current = next;
-            return next;
-          });
-          if (incoming.channelKey === activeChannelKeyRef.current && !recordingRef.current) {
-            setDraft(incoming.text);
-            if (canWriteActiveZoneRef.current && draftStorageKeyRef.current) {
-              if (incoming.text.length > 0) {
-                localStorage.setItem(draftStorageKeyRef.current, incoming.text);
-              } else {
-                localStorage.removeItem(draftStorageKeyRef.current);
-              }
-            }
-          }
           return;
         }
         if (msg.type === "voice_transcript") {
@@ -1054,12 +1013,14 @@ export function App() {
           if (msg.error) {
             showError(msg.error);
             autoSendVoiceOnFinalRef.current = false;
+            voiceFinalizingRef.current = false;
             recordingRef.current = false;
             setRecording(false);
             setTentativeVoice("");
             return;
           }
           if (msg.final) {
+            voiceFinalizingRef.current = false;
             const base = voiceBaseDraftRef.current.trim();
             const added = msg.committed.trim();
             const finalText =
@@ -1158,6 +1119,62 @@ export function App() {
     };
   }, [avatarStore, showError]);
 
+  const myNameLower = (identity?.displayName || nameInput).trim().toLowerCase();
+
+  const hasIdMatchedHost = useMemo(
+    () => selfId !== null && hosts.some((h) => h.ownerUserId === selfId),
+    [hosts, selfId],
+  );
+
+  const isOwnedHost = useCallback(
+    (host: T3HostSummary): boolean => {
+      if (selfId !== null && host.ownerUserId === selfId) {
+        return true;
+      }
+      if (!hasIdMatchedHost || !host.ownerUserId) {
+        return myNameLower.length > 0 && host.ownerName.trim().toLowerCase() === myNameLower;
+      }
+      return false;
+    },
+    [selfId, hasIdMatchedHost, myNameLower],
+  );
+
+  const ownedHosts = useMemo(() => hosts.filter(isOwnedHost), [hosts, isOwnedHost]);
+
+  const ownedHostIds = useMemo(
+    () => new Set(ownedHosts.map((h) => h.id)),
+    [ownedHosts],
+  );
+
+  const ownHost = useMemo(
+    () =>
+      ownedHosts.find((h) => h.enabled && h.connected) ??
+      ownedHosts.find((h) => h.enabled) ??
+      ownedHosts[0] ??
+      null,
+    [ownedHosts],
+  );
+
+  const t3Online = useMemo(
+    () => ownedHosts.some((h) => h.enabled && h.connected),
+    [ownedHosts],
+  );
+
+  const resolvedVakhterTarget = useMemo(() => {
+    const byHost = vakhter.threadsByHost ?? {};
+    if (ownHost && byHost[ownHost.id]) {
+      return { hostId: ownHost.id, threadId: byHost[ownHost.id]! };
+    }
+    if (vakhter.hostId && vakhter.threadId) {
+      return { hostId: vakhter.hostId, threadId: vakhter.threadId };
+    }
+    const firstEntry = Object.entries(byHost)[0];
+    if (firstEntry) {
+      return { hostId: firstEntry[0], threadId: firstEntry[1] };
+    }
+    return { hostId: ownHost?.id ?? vakhter.hostId, threadId: vakhter.threadId };
+  }, [ownHost, vakhter.hostId, vakhter.threadId, vakhter.threadsByHost]);
+
   const activeZone = useMemo(() => {
     if (!selfActiveZoneId) return null;
     if (layout.newRoomDoor.id === selfActiveZoneId) return layout.newRoomDoor;
@@ -1173,9 +1190,9 @@ export function App() {
             : null;
     return {
       ...raw,
-      hostId: vakhter.hostId,
-      threadId: vakhter.threadId,
-      targetThreadId: vakhter.threadId,
+      hostId: resolvedVakhterTarget.hostId,
+      threadId: resolvedVakhterTarget.threadId,
+      targetThreadId: resolvedVakhterTarget.threadId,
       subtitle: vakhter.connected
         ? vakhter.channelName ?? "Будка Вахтёра"
         : vakhter.enabled
@@ -1183,7 +1200,7 @@ export function App() {
           : "Бот не настроен",
       status,
     };
-  }, [layout, selfActiveZoneId, vakhter]);
+  }, [layout, selfActiveZoneId, vakhter, resolvedVakhterTarget]);
 
   const isInVakhterZone = activeZone?.kind === "vakhter";
   const isInAgentZone =
@@ -1198,63 +1215,12 @@ export function App() {
   const activeChannelKey = isInVakhterZone ? "vakhter" : activeThreadKey;
   const draftStorageKey = `${STORAGE_DRAFT_PREFIX}${activeChannelKey ?? "hallway"}`;
 
-  activeChannelKeyRef.current = activeChannelKey;
   draftStorageKeyRef.current = draftStorageKey;
 
-  const flushPendingDraftSync = useCallback(() => {
-    if (draftSyncTimerRef.current !== null) {
-      window.clearTimeout(draftSyncTimerRef.current);
-      draftSyncTimerRef.current = null;
-    }
-    const pending = pendingDraftSyncRef.current;
-    if (!pending) return;
-    pendingDraftSyncRef.current = null;
-    clientRef.current?.send({
-      type: "composer_draft",
-      channelKey: pending.channelKey,
-      text: pending.text,
-      tentativeVoice: "",
-      recording: false,
-    });
-  }, []);
-
-  const syncDraftToServer = useCallback(
-    (channelKey: string, text: string, immediate = false) => {
-      pendingDraftSyncRef.current = { channelKey, text };
-      if (immediate || text.length === 0) {
-        flushPendingDraftSync();
-        return;
-      }
-      if (draftSyncTimerRef.current !== null) return;
-      draftSyncTimerRef.current = window.setTimeout(() => {
-        flushPendingDraftSync();
-      }, 45);
-    },
-    [flushPendingDraftSync],
-  );
-
   useEffect(() => {
-    return () => {
-      if (draftSyncTimerRef.current !== null) {
-        window.clearTimeout(draftSyncTimerRef.current);
-        draftSyncTimerRef.current = null;
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    flushPendingDraftSync();
-    const remote = activeChannelKey ? sharedDraftsRef.current[activeChannelKey] : undefined;
-    if (remote && (remote.text.length > 0 || remote.recording)) {
-      setDraft(remote.text);
-      return;
-    }
     const saved = localStorage.getItem(draftStorageKey) ?? "";
     setDraft(saved);
-    if (saved.length > 0 && activeChannelKey && canWriteActiveZoneRef.current) {
-      syncDraftToServer(activeChannelKey, saved, true);
-    }
-  }, [draftStorageKey, activeChannelKey, flushPendingDraftSync, syncDraftToServer]);
+  }, [draftStorageKey]);
 
   const handleChangeDraft = useCallback(
     (next: string) => {
@@ -1264,12 +1230,8 @@ export function App() {
       } else {
         localStorage.removeItem(draftStorageKey);
       }
-      const ch = activeChannelKeyRef.current;
-      if (ch && canWriteActiveZoneRef.current) {
-        syncDraftToServer(ch, next);
-      }
     },
-    [draftStorageKey, syncDraftToServer],
+    [draftStorageKey],
   );
 
   const activeDraftAttachments = attachmentsByKey[draftStorageKey] ?? EMPTY_ATTACHMENTS;
@@ -1671,47 +1633,6 @@ export function App() {
     clientRef.current?.send({ type: "remove_host", hostId });
   }, []);
 
-  const myNameLower = (identity?.displayName || nameInput).trim().toLowerCase();
-
-  const hasIdMatchedHost = useMemo(
-    () => selfId !== null && hosts.some((h) => h.ownerUserId === selfId),
-    [hosts, selfId],
-  );
-
-  const isOwnedHost = useCallback(
-    (host: T3HostSummary): boolean => {
-      if (selfId !== null && host.ownerUserId === selfId) {
-        return true;
-      }
-      if (!hasIdMatchedHost || !host.ownerUserId) {
-        return myNameLower.length > 0 && host.ownerName.trim().toLowerCase() === myNameLower;
-      }
-      return false;
-    },
-    [selfId, hasIdMatchedHost, myNameLower],
-  );
-
-  const ownedHosts = useMemo(() => hosts.filter(isOwnedHost), [hosts, isOwnedHost]);
-
-  const ownedHostIds = useMemo(
-    () => new Set(ownedHosts.map((h) => h.id)),
-    [ownedHosts],
-  );
-
-  const ownHost = useMemo(
-    () =>
-      ownedHosts.find((h) => h.enabled && h.connected) ??
-      ownedHosts.find((h) => h.enabled) ??
-      ownedHosts[0] ??
-      null,
-    [ownedHosts],
-  );
-
-  const t3Online = useMemo(
-    () => ownedHosts.some((h) => h.enabled && h.connected),
-    [ownedHosts],
-  );
-
   const handleToggleHost = useCallback((hostId: string, enabled: boolean) => {
     clientRef.current?.send({
       type: "toggle_host",
@@ -1886,6 +1807,7 @@ export function App() {
     soundEngine.unlock();
     if (recordingRef.current) {
       autoSendVoiceOnFinalRef.current = autoSendOnStop;
+      voiceFinalizingRef.current = true;
       recordingRef.current = false;
       setRecording(false);
       stopSpeakingState();
@@ -1911,21 +1833,6 @@ export function App() {
     setRecording(true);
     voiceBaseDraftRef.current = draftRef.current;
     setTentativeVoice("");
-
-    if (activeChannelKeyRef.current && canWriteActiveZoneRef.current) {
-      if (draftSyncTimerRef.current !== null) {
-        window.clearTimeout(draftSyncTimerRef.current);
-        draftSyncTimerRef.current = null;
-      }
-      pendingDraftSyncRef.current = null;
-      clientRef.current?.send({
-        type: "composer_draft",
-        channelKey: activeChannelKeyRef.current,
-        text: draftRef.current,
-        tentativeVoice: "",
-        recording: true,
-      });
-    }
 
     const useDiscordVoice = isDiscordActivity() || identity?.voiceSource === "discord";
     clientRef.current?.send({
@@ -1992,14 +1899,16 @@ export function App() {
   const stopVoiceForSend = useCallback(
     (client: RoomClient) => {
       autoSendVoiceOnFinalRef.current = false;
-      if (recordingRef.current || micRef.current) {
+      const hadVoice = recordingRef.current || voiceFinalizingRef.current || Boolean(micRef.current);
+      if (hadVoice) {
         ignoreVoiceTranscriptsRef.current = true;
+        voiceFinalizingRef.current = false;
         recordingRef.current = false;
         setRecording(false);
         stopSpeakingState();
         micRef.current?.stop();
         micRef.current = null;
-        client.send({ type: "voice_stop" });
+        client.send({ type: "voice_stop", abort: true });
       }
       voiceBaseDraftRef.current = "";
       setTentativeVoice("");
@@ -2136,7 +2045,6 @@ export function App() {
     : !isInAgentZone || (!activeRoomOffline && (isActiveRoomOwner || activeRoomUnlocked));
   canWriteActiveZoneRef.current = canWriteActiveZone;
 
-  const activeSharedDraft = activeChannelKey ? (sharedDraftsByKey[activeChannelKey] ?? null) : null;
   const activeComposerDisabled = isInVakhterZone
     ? !canWriteActiveZone
     : !activeZone?.hostId || !activeZone.targetThreadId || !canWriteActiveZone;
@@ -2147,20 +2055,6 @@ export function App() {
         ? "No connected T3 host available"
         : `Locked by ${activeRoom?.ownerName || "owner"} — view only`
     : null;
-  const remoteIsRecordingActive = Boolean(activeSharedDraft?.recording && !recording);
-  const displayedAgentDraft = activeComposerDisabled
-    ? (activeSharedDraft?.text ?? "")
-    : remoteIsRecordingActive
-      ? (activeSharedDraft?.text ?? draft)
-      : draft;
-  const displayedAgentTentativeVoice = activeComposerDisabled
-    ? (activeSharedDraft?.tentativeVoice ?? "")
-    : recording
-      ? tentativeVoice
-      : (activeSharedDraft?.tentativeVoice ?? "");
-  const displayedAgentRecording = activeComposerDisabled
-    ? Boolean(activeSharedDraft?.recording)
-    : recording || Boolean(activeSharedDraft?.recording);
 
   const filteredAvailable = useMemo(() => {
     const ownOnly = availableThreads.filter((t) => ownedHostIds.has(t.hostId));
@@ -2259,22 +2153,6 @@ export function App() {
     }
     return map;
   }, [avatarColorMap, identity, nameInput]);
-
-  const activeComposerLiveAuthor =
-    activeSharedDraft &&
-    activeSharedDraft.authorName &&
-    (activeSharedDraft.text.length > 0 ||
-      activeSharedDraft.tentativeVoice.length > 0 ||
-      activeSharedDraft.recording) &&
-    (activeComposerDisabled || activeSharedDraft.authorId !== selfId)
-      ? {
-          name: activeSharedDraft.authorName,
-          color:
-            userColorByName.get(activeSharedDraft.authorName.toLowerCase()) ??
-            colorForUser(activeSharedDraft.authorName),
-          recording: activeSharedDraft.recording,
-        }
-      : null;
 
   const handleSelectStand = useCallback(
     (hit: AgentStandHitData) => {
@@ -2458,13 +2336,12 @@ export function App() {
   const composer = (
     <ComposerBar
       autoFocus={threadComposerOpen || Boolean(quickComposer)}
-      draft={threadComposer ? displayedAgentDraft : draft}
+      draft={draft}
       attachments={threadComposer && activeComposerDisabled ? EMPTY_ATTACHMENTS : activeDraftAttachments}
-      tentativeVoice={threadComposer ? displayedAgentTentativeVoice : tentativeVoice}
-      recording={threadComposer ? displayedAgentRecording : recording}
+      tentativeVoice={tentativeVoice}
+      recording={recording}
       disabled={threadComposer && activeComposerDisabled}
       lockedReason={threadComposer ? activeComposerLockedReason : null}
-      liveAuthor={threadComposer ? activeComposerLiveAuthor : null}
       headerSlot={expandedChatOpen ? threadSettings : null}
       onChangeDraft={handleChangeDraft}
       onChangeAttachments={handleChangeDraftAttachments}
@@ -2546,11 +2423,11 @@ export function App() {
                   y: Math.round(boothZone.rect.y + boothZone.rect.h - 14),
                 });
               }
-              if (vakhter.hostId && vakhter.threadId) {
+              if (resolvedVakhterTarget.hostId && resolvedVakhterTarget.threadId) {
                 clientRef.current?.send({
                   type: "request_thread_messages",
-                  hostId: vakhter.hostId,
-                  threadId: vakhter.threadId,
+                  hostId: resolvedVakhterTarget.hostId,
+                  threadId: resolvedVakhterTarget.threadId,
                 });
               }
             }}
@@ -2558,8 +2435,6 @@ export function App() {
 
           <WorldBubblesOverlay
             bubbleAnchorElsRef={bubbleAnchorElsRef}
-            avatars={Array.from(avatarStore.values())}
-            selfId={selfId}
             activeZone={activeZone}
             activeRoom={activeRoom}
             activeMessages={activeMessages}
@@ -2569,7 +2444,6 @@ export function App() {
             isActiveRoomOwner={!isInVakhterZone && isActiveRoomOwner}
             activeRoomUnlocked={isInVakhterZone || activeRoomUnlocked}
             activeRoomOffline={!isInVakhterZone && activeRoomOffline}
-            draftsByChannel={sharedDraftsByKey}
             onExpandChat={() => setExpandedChatOpen(true)}
             onToggleRoomLock={
               activeRoom

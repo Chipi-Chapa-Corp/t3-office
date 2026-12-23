@@ -13,6 +13,8 @@ export interface VoiceSessionEmitter {
   onStateChanged(active: boolean, targetHostId: string | null, targetZoneId: string | null): void;
 }
 
+const FINISH_TIMEOUT_MS = 10_000;
+
 interface ActiveSpeakerSession {
   readonly hostId: string;
   readonly zoneId: string | null;
@@ -20,6 +22,7 @@ interface ActiveSpeakerSession {
   readonly emitter: VoiceSessionEmitter;
   readonly pendingChunks: Uint8Array[];
   pendingFinish: boolean;
+  finishTimer: ReturnType<typeof setTimeout> | null;
   aborted: boolean;
 }
 
@@ -69,6 +72,7 @@ export class VoiceRouter {
       emitter: options.emitter,
       pendingChunks: [],
       pendingFinish: false,
+      finishTimer: null,
       aborted: false,
     };
     this.#sessions.set(options.speakerId, session);
@@ -90,6 +94,10 @@ export class VoiceRouter {
           });
         },
         onFinished: (text) => {
+          if (session.finishTimer) {
+            clearTimeout(session.finishTimer);
+            session.finishTimer = null;
+          }
           if (this.#sessions.get(options.speakerId) === session) {
             this.#sessions.delete(options.speakerId);
           }
@@ -104,6 +112,10 @@ export class VoiceRouter {
           options.emitter.onStateChanged(false, null, options.zoneId);
         },
         onError: (message) => {
+          if (session.finishTimer) {
+            clearTimeout(session.finishTimer);
+            session.finishTimer = null;
+          }
           if (this.#sessions.get(options.speakerId) === session) {
             this.#sessions.delete(options.speakerId);
           }
@@ -167,6 +179,23 @@ export class VoiceRouter {
   stopSession(speakerId: string): void {
     const session = this.#sessions.get(speakerId);
     if (!session || session.aborted) return;
+    if (session.finishTimer === null) {
+      session.finishTimer = setTimeout(() => {
+        session.finishTimer = null;
+        if (session.aborted || this.#sessions.get(speakerId) !== session) return;
+        session.aborted = true;
+        this.#sessions.delete(speakerId);
+        session.stream?.abort();
+        session.emitter.onTranscript({
+          committed: "",
+          tentative: "",
+          final: true,
+          hostId: session.hostId,
+          error: "Voice transcription timed out.",
+        });
+        session.emitter.onStateChanged(false, null, session.zoneId);
+      }, FINISH_TIMEOUT_MS);
+    }
     if (!session.stream) {
       session.pendingFinish = true;
       return;
@@ -177,6 +206,10 @@ export class VoiceRouter {
   abortSession(speakerId: string): void {
     const session = this.#sessions.get(speakerId);
     if (!session) return;
+    if (session.finishTimer) {
+      clearTimeout(session.finishTimer);
+      session.finishTimer = null;
+    }
     session.aborted = true;
     session.pendingChunks.length = 0;
     this.#sessions.delete(speakerId);

@@ -8,7 +8,12 @@ import {
   downsample48kStereoTo16kMono,
   generateIntercomChimePcm48kStereo,
 } from "./audioPcm.ts";
-import { VakhterHotwordAccumulator } from "./hotwords.ts";
+import {
+  VakhterHotwordAccumulator,
+  isBargeInCancel,
+  isVakhterThreadTitle,
+  vakhterThreadTitle,
+} from "./hotwords.ts";
 import { wrapPcm16MonoAsWav } from "./localTts.ts";
 import { VakhterSession } from "./vakhterSession.ts";
 import { VoiceRouter } from "../voiceRouter.ts";
@@ -109,22 +114,42 @@ describe("VakhterHotwordAccumulator", () => {
     ).toEqual({ action: "cancel" });
   });
 
-  it("wakes on офис without false-triggering on oblique forms like в офисе", () => {
+  it("wakes on офис without false-triggering on oblique forms or casual office mentions", () => {
     const acc = new VakhterHotwordAccumulator();
-    expect(
-      acc.ingest({
-        speakerId: "u1",
-        speakerName: "Artem",
-        text: "мы сегодня сидим в офисе и пишем код",
-        timestamp: 100,
-      }),
-    ).toEqual({ action: "ignore" });
+    for (const casual of [
+      "мы сегодня сидим в офисе и пишем код",
+      "Ребята, как вам этот офис приём?",
+      "Кто куда он ушел, подожди, а это что за новый офис?",
+      "я почти в офис запрыгнул",
+    ]) {
+      expect(
+        acc.ingest({
+          speakerId: "u1",
+          speakerName: "Artem",
+          text: casual,
+          timestamp: 100,
+        }),
+      ).toEqual({ action: "ignore" });
+    }
 
     expect(
       acc.ingest({
         speakerId: "u1",
         speakerName: "Artem",
-        text: "Офис, проверь статус агентов, приём",
+        text: "В актёр проверь статус, приём",
+        timestamp: 150,
+      }),
+    ).toEqual({
+      action: "submit",
+      prompt: "[Artem]: проверь статус",
+      displayCommand: "проверь статус",
+    });
+
+    expect(
+      acc.ingest({
+        speakerId: "u1",
+        speakerName: "Artem",
+        text: "Эй, офис, проверь статус агентов, приём",
         timestamp: 200,
       }),
     ).toEqual({
@@ -132,6 +157,14 @@ describe("VakhterHotwordAccumulator", () => {
       prompt: "[Artem]: проверь статус агентов",
       displayCommand: "проверь статус агентов",
     });
+
+    expect(isBargeInCancel("стоп")).toBe(true);
+    expect(isBargeInCancel("офис отбой")).toBe(true);
+    expect(isBargeInCancel("я хочу стоп кран нажать в поезде")).toBe(false);
+    expect(vakhterThreadTitle("Artem")).toBe("Вахтёр — Artem");
+    expect(isVakhterThreadTitle("Вахтёр — Artem")).toBe(true);
+    expect(isVakhterThreadTitle("Вахтёр (Artem)")).toBe(true);
+    expect(isVakhterThreadTitle("Обычный чат")).toBe(false);
   });
 });
 
@@ -281,8 +314,8 @@ describe("VakhterSession end-to-end orchestration", () => {
       startedAt: 100,
     });
     session.enqueueUtterance({
-      speakerId: "u2",
-      speakerName: "Vasya",
+      speakerId: "u1",
+      speakerName: "Artem",
       pcm16: makeLoudPcm16(400),
       startedAt: 150,
     });
@@ -302,7 +335,7 @@ describe("VakhterSession end-to-end orchestration", () => {
     expect(phases).toContain("speaking");
     expect(session.getStatus().phase).toBe("idle");
     expect(session.getStatus().threadId).toBe("thread-vakhter-1");
-    expect(fakeAdapter.archiveThread).toHaveBeenCalledWith("thread-vakhter-1");
+    expect(fakeAdapter.archiveThread).not.toHaveBeenCalled();
 
     session.dispose();
   });
@@ -472,8 +505,7 @@ describe("VakhterSession end-to-end orchestration", () => {
     });
     expect(fallbackSynthesizeSpeech).toHaveBeenCalledWith("Переключился на локальный голос.");
     expect(played[1]?.mimeType).toBe("audio/wav");
-    expect(sttHost.unarchiveThread).toHaveBeenCalledWith("thread-1");
-    expect(sttHost.archiveThread).toHaveBeenCalledWith("thread-1");
+    expect(sttHost.archiveThread).not.toHaveBeenCalled();
 
     session.updateChannelName("Moved Room");
     expect(session.getStatus().connected).toBe(true);
@@ -497,7 +529,7 @@ describe("VakhterSession end-to-end orchestration", () => {
     expect(Array.from(wav.subarray(44))).toEqual(Array.from(pcm));
   });
 
-  it("handles transient text chat commands with unarchive-on-reuse and archive-on-idle", async () => {
+  it("reuses one canonical Vakhter thread across text and voice commands without duplicate titles or archive churn", async () => {
     const messages: T3Message[] = [];
     let threadStatus: T3ThreadStatus = "idle";
 
@@ -581,16 +613,12 @@ describe("VakhterSession end-to-end orchestration", () => {
 
     const first = await session.sendTextCommand("Artem", "Что делают агенты?");
     expect(first).toEqual({ hostId: "host-1", threadId: "thread-text-1" });
-    await vi.waitFor(() => {
-      expect(adapter.archiveThread).toHaveBeenCalledTimes(1);
-    });
+    expect(vi.mocked(adapter.launchThread).mock.calls[0]![0].title).toBe("Вахтёр — Artem");
 
     const second = await session.sendTextCommand("Artem", "А по подробнее?");
     expect(second).toEqual({ hostId: "host-1", threadId: "thread-text-1" });
-    expect(adapter.unarchiveThread).toHaveBeenCalledWith("thread-text-1");
-    await vi.waitFor(() => {
-      expect(adapter.archiveThread).toHaveBeenCalledTimes(2);
-    });
+    expect(adapter.launchThread).toHaveBeenCalledTimes(1);
+    expect(adapter.archiveThread).not.toHaveBeenCalled();
 
     const prompts = [
       vi.mocked(adapter.launchThread).mock.calls[0]![0].message!,
@@ -999,40 +1027,64 @@ describe("Discord voice resilience", () => {
     session.dispose();
   });
 
-  it("routes each initiator to their own host personal Vakhter thread while keeping multi-speaker context", async () => {
-    const makeHostAdapter = (id: string, ownerName: string, replyText: string) => {
-      const transcripts: string[] = [];
+  it("runs per-speaker Vakhters in parallel on each owner's host and routes hostless users to the first available host", async () => {
+    let activeParallelTurns = 0;
+    let maxParallelTurns = 0;
+
+    const makeHostAdapter = (id: string, ownerName: string, replyText: string, delayMs = 40) => {
+      const messages: T3Message[] = [];
+      let status: T3ThreadStatus = "idle";
+      let msgSeq = 0;
+      const scheduleReply = () => {
+        status = "running";
+        activeParallelTurns += 1;
+        maxParallelTurns = Math.max(maxParallelTurns, activeParallelTurns);
+        setTimeout(() => {
+          activeParallelTurns -= 1;
+          msgSeq += 1;
+          messages.push({
+            id: `a-${id}-${msgSeq}`,
+            role: "assistant" as const,
+            author: "assistant",
+            text: `${replyText} ${msgSeq}`,
+            createdAt: new Date().toISOString(),
+            attachments: [],
+            toolName: null,
+            status: "completed",
+          });
+          status = "completed";
+        }, delayMs);
+      };
       return {
-        transcripts,
         adapter: {
           id,
           name: `${ownerName} Sele`,
           ownerName,
           mode: "direct",
-          transcribePcm16: vi.fn(async () => transcripts.shift() ?? ""),
-          launchThread: vi.fn(async () => `thr-${id}`),
-          sendMessage: vi.fn(async () => undefined),
+          transcribePcm16: vi.fn(async (pcm16: Uint8Array) => {
+            const tag = pcm16[0]!;
+            if (tag === 1) return "офис проверь статус моих тредов приём";
+            if (tag === 2) return "офис открой мой проект приём";
+            if (tag === 3) return "офис какая обстановка в офисе приём";
+            return "";
+          }),
+          launchThread: vi.fn(async () => {
+            scheduleReply();
+            return `thr-${id}`;
+          }),
+          sendMessage: vi.fn(async () => {
+            scheduleReply();
+          }),
           archiveThread: vi.fn(async () => undefined),
           unarchiveThread: vi.fn(async () => undefined),
           readThread: vi.fn(async () => ({
-            messages: [
-              {
-                id: `a-${id}`,
-                role: "assistant" as const,
-                author: "assistant",
-                text: replyText,
-                createdAt: new Date().toISOString(),
-                attachments: [],
-                toolName: null,
-                status: "completed",
-              },
-            ],
+            messages: [...messages],
             subagents: [],
             activity: [],
             browserTabs: [],
             devices: [],
             standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
-            threadStatus: "completed" as T3ThreadStatus,
+            threadStatus: status,
             threadConfig: null,
           })),
           synthesizeSpeech: vi.fn(async () => ({
@@ -1043,13 +1095,8 @@ describe("Discord voice resilience", () => {
       };
     };
 
-    const aliceHost = makeHostAdapter("host-alice", "Alice", "Ок, Алиса.");
-    const bobHost = makeHostAdapter("host-bob", "Bob", "Ок, Боб.");
-    aliceHost.transcripts.push(
-      "вахтер проверь статус моих тредов",
-      "и посмотри ещё тесты приём",
-      "вахтер открой мой проект приём",
-    );
+    const aliceHost = makeHostAdapter("host-alice", "Alice", "Ок, Алиса.", 50);
+    const bobHost = makeHostAdapter("host-bob", "Bob", "Ок, Боб.", 50);
 
     const summaries: T3HostSummary[] = [
       {
@@ -1109,47 +1156,58 @@ describe("Discord voice resilience", () => {
       },
     });
 
+    const taggedPcm = (tag: number) => {
+      const pcm = makeLoudPcm16(400);
+      pcm[0] = tag;
+      return pcm;
+    };
+
     session.enqueueUtterance({
       speakerId: "u-alice",
       speakerName: "Alice",
-      pcm16: makeLoudPcm16(400),
+      pcm16: taggedPcm(1),
       startedAt: 100,
     });
     session.enqueueUtterance({
       speakerId: "u-bob",
       speakerName: "Bob",
-      pcm16: makeLoudPcm16(400),
-      startedAt: 200,
+      pcm16: taggedPcm(2),
+      startedAt: 105,
     });
 
     await vi.waitFor(() => {
       expect(aliceHost.adapter.launchThread).toHaveBeenCalledTimes(1);
+      expect(bobHost.adapter.launchThread).toHaveBeenCalledTimes(1);
     });
-    expect(bobHost.adapter.launchThread).not.toHaveBeenCalled();
-    const alicePrompt = (aliceHost.adapter.launchThread as ReturnType<typeof vi.fn>).mock
-      .calls[0]![0].message as string;
-    expect(alicePrompt).toContain("Твой владелец: Alice.");
-    expect(alicePrompt).toContain("[Alice]: проверь статус моих тредов");
-    expect(alicePrompt).toContain("[Bob]: и посмотри ещё тесты");
+    expect(maxParallelTurns).toBe(2);
+    expect(
+      (aliceHost.adapter.launchThread as ReturnType<typeof vi.fn>).mock.calls[0]![0].title,
+    ).toBe("Вахтёр — Alice");
+    expect(
+      (bobHost.adapter.launchThread as ReturnType<typeof vi.fn>).mock.calls[0]![0].title,
+    ).toBe("Вахтёр — Bob");
 
     await vi.waitFor(() => {
       expect(session.getStatus().phase).toBe("idle");
     });
 
     session.enqueueUtterance({
-      speakerId: "u-bob",
-      speakerName: "Bob",
-      pcm16: makeLoudPcm16(400),
-      startedAt: 400,
+      speakerId: "u-charlie",
+      speakerName: "Charlie",
+      pcm16: taggedPcm(3),
+      startedAt: 300,
     });
 
     await vi.waitFor(() => {
-      expect(bobHost.adapter.launchThread).toHaveBeenCalledTimes(1);
+      expect(aliceHost.adapter.sendMessage).toHaveBeenCalledTimes(1);
     });
-    const bobPrompt = (bobHost.adapter.launchThread as ReturnType<typeof vi.fn>).mock
-      .calls[0]![0].message as string;
-    expect(bobPrompt).toContain("Твой владелец: Bob.");
-    expect(bobPrompt).toContain("[Bob]: открой мой проект");
+    const charliePrompt = (aliceHost.adapter.sendMessage as ReturnType<typeof vi.fn>).mock
+      .calls[0]![1] as string;
+    expect(charliePrompt).toContain("[Charlie]: какая обстановка в офисе");
+    expect(session.getVakhterThreads()).toEqual([
+      { hostId: "host-alice", threadId: "thr-host-alice", ownerName: "Alice" },
+      { hostId: "host-bob", threadId: "thr-host-bob", ownerName: "Bob" },
+    ]);
 
     session.dispose();
   });

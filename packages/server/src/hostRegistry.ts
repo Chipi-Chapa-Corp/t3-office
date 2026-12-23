@@ -26,6 +26,7 @@ import type {
   PersistedDirectHost,
   PersistedPinnedThread,
 } from "./hostStore.ts";
+import { isVakhterThreadTitle } from "./discord/hotwords.ts";
 import {
   HALLWAY_BAND_HEIGHT,
   HALLWAY_ORIGIN_X,
@@ -1297,11 +1298,21 @@ export class HostRegistry {
     }));
   }
 
+  getAllRawThreads(): T3ThreadSummary[] {
+    const all: T3ThreadSummary[] = [];
+    for (const list of this.#threadsByHost.values()) {
+      for (const thread of list) {
+        all.push(thread);
+      }
+    }
+    return all;
+  }
+
   getAllThreads(): T3ThreadSummary[] {
     const all: T3ThreadSummary[] = [];
     for (const list of this.#threadsByHost.values()) {
       for (const thread of list) {
-        if (thread.title === "Вахтёр — Discord Call") continue;
+        if (isVakhterThreadTitle(thread.title)) continue;
         all.push(thread);
       }
     }

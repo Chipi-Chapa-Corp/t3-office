@@ -10,8 +10,6 @@ import {
   Sparkles,
 } from "lucide-react";
 import type {
-  AvatarState,
-  ComposerDraftState,
   OfficeRoom,
   OfficeZone,
   T3ActivityItem,
@@ -23,8 +21,6 @@ import { ChatMarkdown } from "./ChatMarkdown.tsx";
 
 export interface WorldBubblesOverlayProps {
   readonly bubbleAnchorElsRef: { readonly current: Map<string, HTMLElement> };
-  readonly avatars: readonly Pick<AvatarState, "id">[];
-  readonly selfId: string | null;
   readonly activeZone: OfficeZone | null;
   readonly activeRoom: OfficeRoom | null;
   readonly activeMessages: readonly T3Message[];
@@ -34,7 +30,6 @@ export interface WorldBubblesOverlayProps {
   readonly isActiveRoomOwner: boolean;
   readonly activeRoomUnlocked: boolean;
   readonly activeRoomOffline: boolean;
-  readonly draftsByChannel: Readonly<Record<string, ComposerDraftState>>;
   readonly onExpandChat: () => void;
   readonly onToggleRoomLock?: () => void;
   readonly onSettleRoom?: () => void;
@@ -46,8 +41,6 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
 ) {
   const {
     bubbleAnchorElsRef,
-    avatars,
-    selfId,
     activeZone,
     activeRoom,
     activeMessages,
@@ -57,7 +50,6 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
     isActiveRoomOwner,
     activeRoomUnlocked,
     activeRoomOffline,
-    draftsByChannel,
     onExpandChat,
     onToggleRoomLock,
     onSettleRoom,
@@ -77,14 +69,6 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
       bubbleAnchorElsRef.current.delete(key);
     }
   };
-
-  const speechBubbles = new Map<string, ComposerDraftState>();
-  for (const draft of Object.values(draftsByChannel)) {
-    const id = draft.authorId;
-    if (!id || id === selfId || speechBubbles.has(id)) continue;
-    if (!draft.recording && !draft.text.trim() && !draft.tentativeVoice.trim()) continue;
-    if (avatars.some((avatar) => avatar.id === id)) speechBubbles.set(id, draft);
-  }
 
   const showAgentBubble =
     !expandedChatOpen &&
@@ -123,32 +107,6 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
 
   return (
     <div className="world-bubbles-layer" aria-live="polite">
-      {Array.from(speechBubbles, ([id, item]) => {
-        const combined = [item.text.trim(), item.tentativeVoice.trim()].filter(Boolean).join(" ");
-        return (
-          <div
-            key={id}
-            ref={registerAnchor(`avatar:${id}`)}
-            className={`comic-speech-bubble ${item.recording ? "is-recording" : ""}`}
-            onWheel={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-          >
-            <div className="comic-speech-body">
-              {item.recording && (
-                <span className="comic-voice-wave" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-              )}
-              <span className="comic-speech-text">
-                {combined || (item.recording ? "Listening…" : "")}
-              </span>
-            </div>
-          </div>
-        );
-      })}
-
       {showAgentBubble && activeZone && (
         <div
           key={`agent-${activeZone.id}`}

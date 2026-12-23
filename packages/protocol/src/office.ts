@@ -164,6 +164,7 @@ export const VakhterStatusSchema = z.object({
   guildId: z.string().nullable(),
   hostId: z.string().nullable(),
   threadId: z.string().nullable(),
+  threadsByHost: z.record(z.string(), z.string()).optional(),
   activeSpeakers: z.array(z.string()),
   activeTranscript: z.string(),
   lastCommand: z.string().nullable(),
@@ -747,6 +748,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("voice_stop"),
+    abort: z.boolean().optional(),
   }),
   z.object({
     type: z.literal("send_message"),

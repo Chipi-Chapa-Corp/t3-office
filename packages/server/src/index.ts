@@ -20,7 +20,6 @@ import {
   VINYL_TRACKS,
   getSkateparkBounds,
   type ClientMessage,
-  type ComposerDraftState,
   type FrontendBuildInfo,
   type FurnitureKind,
   type GraffitiStroke,
@@ -213,22 +212,6 @@ function classifyOfficeAttachmentKind(mimeType: string, name: string): T3Attachm
   if (/\.(mp4|webm|mov|m4v|ogv|mkv)$/.test(lowerName)) return "video";
   if (/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/.test(lowerName)) return "audio";
   return "file";
-}
-
-function channelKeyForZone(zone: OfficeZone | null): string | null {
-  if (!zone) return null;
-  if (zone.kind === "vakhter") return "vakhter";
-  if ((zone.kind === "main_desk" || zone.kind === "cubicle") && zone.hostId && zone.targetThreadId) {
-    return `${zone.hostId}:${zone.targetThreadId}`;
-  }
-  return null;
-}
-
-function combineVoiceDraft(base: string, added: string): string {
-  const b = base.trim();
-  const a = added.trim();
-  if (b.length > 0 && a.length > 0) return `${b} ${a}`;
-  return b || a;
 }
 
 export interface RunningOfficeServer {
@@ -610,52 +593,6 @@ export async function startOfficeServer(
         ws.send(serialized);
       }
     }
-  }
-
-  const composerDrafts = new Map<string, ComposerDraftState>();
-  const voiceBaseBySocket = new Map<string, { readonly channelKey: string; readonly baseText: string }>();
-
-  function updateComposerDraft(
-    channelKey: string,
-    draft: Omit<ComposerDraftState, "channelKey" | "updatedAt">,
-    excludeSocketId: string | null,
-  ): void {
-    const isEmpty =
-      draft.text.length === 0 && draft.tentativeVoice.length === 0 && !draft.recording;
-    const state: ComposerDraftState = isEmpty
-      ? {
-          channelKey,
-          authorId: null,
-          authorName: null,
-          text: "",
-          tentativeVoice: "",
-          recording: false,
-          updatedAt: Date.now(),
-        }
-      : {
-          channelKey,
-          authorId: draft.authorId,
-          authorName: draft.authorName,
-          text: draft.text,
-          tentativeVoice: draft.tentativeVoice,
-          recording: draft.recording,
-          updatedAt: Date.now(),
-        };
-    if (isEmpty) {
-      composerDrafts.delete(channelKey);
-    } else {
-      composerDrafts.set(channelKey, state);
-    }
-    broadcastExcept(excludeSocketId, { type: "composer_draft", draft: state });
-  }
-
-  function clearComposerDraft(channelKey: string, excludeSocketId: string | null): void {
-    if (!composerDrafts.has(channelKey)) return;
-    updateComposerDraft(
-      channelKey,
-      { authorId: null, authorName: null, text: "", tentativeVoice: "", recording: false },
-      excludeSocketId,
-    );
   }
 
   function unseatAvatarsFromFurniture(furnitureId: string): void {
@@ -1789,11 +1726,12 @@ export async function startOfficeServer(
         refreshHost: (hostId) => hosts.refreshHost(hostId),
         getVakhterStatus: () => vakhterSession.getStatus(),
         getVakhterHostId: () => vakhterSession.getStatus().hostId,
+        getVakhterThreads: () => vakhterSession.getVakhterThreads(),
         getHighScores: () => highScoreById,
         isHostOwner: (hostId, userId, name) => hosts.isHostOwner(hostId, userId, name),
         isHostPresent: (hostId) => isHostOwnerPresent(hostId),
-        getActiveVakhterSpeaker: () => {
-          const sp = vakhterSession.getActiveSpeaker();
+        getActiveVakhterSpeaker: (hostId?: string) => {
+          const sp = vakhterSession.getActiveSpeaker(hostId);
           if (!sp) return null;
           return {
             userId: sp.userId.startsWith("u:discord:") ? sp.userId : `u:discord:${sp.userId}`,
@@ -1804,13 +1742,13 @@ export async function startOfficeServer(
           for (const summary of hosts.getHostSummaries()) {
             const cfg = hosts.getDirectHostConfig(summary.id);
             if (cfg && (cfg.token === token || deriveHostMcpOwnerToken(cfg.token) === token)) {
-              return { userId: cfg.ownerUserId ?? "", displayName: summary.ownerName };
+              return { userId: cfg.ownerUserId ?? "", displayName: summary.ownerName, hostId: summary.id };
             }
             if (
               options.tunnelSecret &&
               deriveHostMcpOwnerToken(`${options.tunnelSecret}:${summary.id}`) === token
             ) {
-              return { userId: "", displayName: summary.ownerName };
+              return { userId: "", displayName: summary.ownerName, hostId: summary.id };
             }
           }
           return null;
@@ -2464,7 +2402,6 @@ export async function startOfficeServer(
 
     ws.on("close", () => {
       stopDiscordDictation(socketId);
-      voiceBaseBySocket.delete(socketId);
       voiceRouter.abortSession(socketId);
       clients.delete(socketId);
       avatarIdBySocket.delete(socketId);
@@ -2476,21 +2413,6 @@ export async function startOfficeServer(
         set?.delete(socketId);
         if (!set || set.size === 0) {
           socketsByAvatarId.delete(leavingId);
-          for (const [channelKey, draft] of composerDrafts.entries()) {
-            if (draft.authorId === leavingId && draft.recording) {
-              updateComposerDraft(
-                channelKey,
-                {
-                  authorId: draft.authorId,
-                  authorName: draft.authorName,
-                  text: draft.text,
-                  tentativeVoice: "",
-                  recording: false,
-                },
-                null,
-              );
-            }
-          }
           const leavingAvatar = office.getAvatar(leavingId);
           const leavingName = leavingAvatar?.name ?? "";
           if (leavingAvatar?.carriedFurnitureKind) {
@@ -2595,7 +2517,7 @@ export async function startOfficeServer(
         furniture: hosts.getFurniture(),
         vakhter: vakhterSession.getStatus(),
         janitor: janitor.getState(),
-        composerDrafts: Array.from(composerDrafts.values()),
+        composerDrafts: [],
         graffiti: graffitiStrokes,
         leaderboard: getLeaderboardSnapshot(),
         frontendBuild: currentFrontendBuild,
@@ -2667,33 +2589,7 @@ export async function startOfficeServer(
       return room !== null && hosts.isRoomUnlocked(hostId, room.threadId);
     };
 
-    const canWriteChannelKey = (channelKey: string): boolean => {
-      if (channelKey === "vakhter") return true;
-      const sep = channelKey.indexOf(":");
-      if (sep <= 0) return false;
-      return canWriteThread(channelKey.slice(0, sep), channelKey.slice(sep + 1));
-    };
-
     if (msg.type === "composer_draft") {
-      if (!canWriteChannelKey(msg.channelKey)) {
-        return;
-      }
-      const actor = office.getAvatar(avatarId);
-      const recording = msg.recording ?? false;
-      updateComposerDraft(
-        msg.channelKey,
-        {
-          authorId: avatarId,
-          authorName: actor?.name ?? null,
-          text: msg.text,
-          tentativeVoice: msg.tentativeVoice ?? "",
-          recording,
-        },
-        socketId,
-      );
-      if (recording) {
-        voiceBaseBySocket.set(socketId, { channelKey: msg.channelKey, baseText: msg.text });
-      }
       return;
     }
 
@@ -3271,18 +3167,6 @@ export async function startOfficeServer(
         null;
       const personalHostId = avatar?.personalT3HostId ?? ownedHostId;
       const zoneHostId = msg.hostId ?? zone?.hostId ?? null;
-      const voiceChannelKey = channelKeyForZone(zone);
-      const existingVoiceBase = voiceBaseBySocket.get(socketId);
-      const initialVoiceBase =
-        voiceChannelKey !== null
-          ? existingVoiceBase?.channelKey === voiceChannelKey
-            ? existingVoiceBase.baseText
-            : (composerDrafts.get(voiceChannelKey)?.text ?? "")
-          : "";
-      if (voiceChannelKey !== null) {
-        voiceBaseBySocket.set(socketId, { channelKey: voiceChannelKey, baseText: initialVoiceBase });
-      }
-      const speakerName = avatar?.name ?? null;
       const startPromise = voiceRouter.startSession({
         speakerId: socketId,
         personalHostId,
@@ -3294,83 +3178,10 @@ export async function startOfficeServer(
               stopDiscordDictation(socketId);
             }
             sendTo(ws, { type: "voice_transcript", ...payload });
-            if (voiceChannelKey !== null) {
-              const baseText = voiceBaseBySocket.get(socketId)?.baseText ?? initialVoiceBase;
-              if (payload.error) {
-                voiceBaseBySocket.delete(socketId);
-                updateComposerDraft(
-                  voiceChannelKey,
-                  {
-                    authorId: avatarId,
-                    authorName: speakerName,
-                    text: baseText,
-                    tentativeVoice: "",
-                    recording: false,
-                  },
-                  socketId,
-                );
-              } else if (payload.final) {
-                voiceBaseBySocket.delete(socketId);
-                const finalText = combineVoiceDraft(baseText, payload.committed);
-                updateComposerDraft(
-                  voiceChannelKey,
-                  {
-                    authorId: avatarId,
-                    authorName: speakerName,
-                    text: finalText,
-                    tentativeVoice: "",
-                    recording: false,
-                  },
-                  socketId,
-                );
-              } else {
-                const combined = combineVoiceDraft(baseText, payload.committed);
-                updateComposerDraft(
-                  voiceChannelKey,
-                  {
-                    authorId: avatarId,
-                    authorName: speakerName,
-                    text: combined,
-                    tentativeVoice: payload.tentative,
-                    recording: true,
-                  },
-                  socketId,
-                );
-              }
-            }
           },
           onStateChanged: (active, targetHostId, targetZoneId) => {
             if (!active) {
               stopDiscordDictation(socketId);
-            }
-            if (voiceChannelKey !== null) {
-              const currentDraft = composerDrafts.get(voiceChannelKey);
-              if (active) {
-                const baseText = voiceBaseBySocket.get(socketId)?.baseText ?? initialVoiceBase;
-                updateComposerDraft(
-                  voiceChannelKey,
-                  {
-                    authorId: avatarId,
-                    authorName: speakerName,
-                    text: baseText,
-                    tentativeVoice: currentDraft?.tentativeVoice ?? "",
-                    recording: true,
-                  },
-                  socketId,
-                );
-              } else if (currentDraft && currentDraft.authorId === avatarId && currentDraft.recording) {
-                updateComposerDraft(
-                  voiceChannelKey,
-                  {
-                    authorId: avatarId,
-                    authorName: speakerName,
-                    text: currentDraft.text,
-                    tentativeVoice: "",
-                    recording: false,
-                  },
-                  socketId,
-                );
-              }
             }
             const updated = office.setHoldingPtt(avatarId, active);
             if (updated) {
@@ -3408,7 +3219,22 @@ export async function startOfficeServer(
 
     if (msg.type === "voice_stop") {
       stopDiscordDictation(socketId);
-      voiceRouter.stopSession(socketId);
+      const cleared = office.setHoldingPtt(avatarId, false);
+      if (cleared) {
+        broadcast({ type: "avatar_updated", avatar: cleared });
+      }
+      broadcast({
+        type: "voice_status",
+        speakerId: avatarId,
+        active: false,
+        targetHostId: null,
+        targetZoneId: null,
+      });
+      if (msg.abort) {
+        voiceRouter.abortSession(socketId);
+      } else {
+        voiceRouter.stopSession(socketId);
+      }
       return;
     }
 
@@ -3438,16 +3264,25 @@ export async function startOfficeServer(
     }
 
     if (msg.type === "send_vakhter_message") {
+      stopDiscordDictation(socketId);
+      voiceRouter.abortSession(socketId);
+      const clearedPtt = office.setHoldingPtt(avatarId, false);
+      if (clearedPtt) {
+        broadcast({ type: "avatar_updated", avatar: clearedPtt });
+      }
       const avatar = office.getAvatar(avatarId);
       const senderName = avatar?.name ?? "User";
       try {
-        const { hostId, threadId } = await vakhterSession.sendTextCommand(senderName, msg.text);
-        clearComposerDraft("vakhter", socketId);
+        const { hostId, threadId } = await vakhterSession.sendTextCommand(
+          senderName,
+          msg.text,
+          avatarId,
+        );
         const adapter = hosts.getAdapter(hostId);
         if (adapter) {
           const snapshot = await adapter.readThread(threadId).catch(() => null);
           if (snapshot) {
-            sendTo(ws, threadSnapshot(hostId, threadId, snapshot));
+            broadcast(threadSnapshot(hostId, threadId, snapshot));
           }
         }
       } catch (err) {
@@ -3496,11 +3331,13 @@ export async function startOfficeServer(
           : `[${avatar.name}]: ${msg.text}`
         : msg.text;
       try {
-        await adapter.sendMessage(deliverThreadId, attributed, msg.mode, msg.attachments);
-        clearComposerDraft(`${msg.hostId}:${msg.threadId}`, socketId);
-        if (deliverThreadId !== msg.threadId) {
-          clearComposerDraft(`${msg.hostId}:${deliverThreadId}`, socketId);
+        stopDiscordDictation(socketId);
+        voiceRouter.abortSession(socketId);
+        const clearedPtt = office.setHoldingPtt(avatarId, false);
+        if (clearedPtt) {
+          broadcast({ type: "avatar_updated", avatar: clearedPtt });
         }
+        await adapter.sendMessage(deliverThreadId, attributed, msg.mode, msg.attachments);
         if (msg.attachments && msg.attachments.length > 0) {
           const savedAttachments: T3Attachment[] = msg.attachments.map((att) => {
             const bytes = new Uint8Array(Buffer.from(att.base64, "base64"));
@@ -3581,6 +3418,12 @@ export async function startOfficeServer(
         return;
       }
       try {
+        stopDiscordDictation(socketId);
+        voiceRouter.abortSession(socketId);
+        const clearedPtt = office.setHoldingPtt(avatarId, false);
+        if (clearedPtt) {
+          broadcast({ type: "avatar_updated", avatar: clearedPtt });
+        }
         const threadId = await adapter.launchThread({
           projectId: msg.projectId,
           title: msg.title,

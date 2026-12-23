@@ -82,6 +82,7 @@ export async function openAzureNeuralTtsPcm48kStereoStream(
       "User-Agent": "t3-office-vakhter",
     },
     body: ssml,
+    signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok || !res.body) {
     const detail = await res.text().catch(() => "");
@@ -166,16 +167,28 @@ export async function openAzureNeuralTtsPcm48kStereoStream(
   return { stream, ttfbMs };
 }
 
-export async function transcribeAzureFastSttPcm16(
-  pcm16: Uint8Array,
+const regionsWithoutPhraseList = new Set<string>();
+
+async function postAzureFastStt(
+  wav: Buffer,
   config: AzureSpeechConfig,
-): Promise<string> {
-  const wav = encodePcm16MonoToWav(pcm16, 16_000);
+  usePhraseList: boolean,
+): Promise<Response> {
   const boundary = `----t3officeAzureStt${Date.now().toString(36)}`;
-  const definition = JSON.stringify({
-    locales: ["ru-RU"],
-    profanityFilterMode: "None",
-  });
+  const definition = JSON.stringify(
+    usePhraseList
+      ? {
+          locales: ["ru-RU"],
+          profanityFilterMode: "None",
+          phraseList: {
+            phrases: ["вахтёр", "офис", "приём", "отбой", "стоп"],
+          },
+        }
+      : {
+          locales: ["ru-RU"],
+          profanityFilterMode: "None",
+        },
+  );
   const head = Buffer.from(
     `--${boundary}\r\n` +
       `Content-Disposition: form-data; name="audio"; filename="speech.wav"\r\n` +
@@ -191,15 +204,30 @@ export async function transcribeAzureFastSttPcm16(
     "utf8",
   );
   const body = Buffer.concat([head, wav, tail]);
-  const url = `https://${config.region}.api.cognitive.microsoft.com/speechtotext/transcriptions:transcribe?api-version=2024-11-15`;
-  const res = await fetch(url, {
+  const apiVersion = usePhraseList ? "2025-10-15" : "2024-11-15";
+  const url = `https://${config.region}.api.cognitive.microsoft.com/speechtotext/transcriptions:transcribe?api-version=${apiVersion}`;
+  return fetch(url, {
     method: "POST",
     headers: {
       "Ocp-Apim-Subscription-Key": config.key,
       "Content-Type": `multipart/form-data; boundary=${boundary}`,
     },
     body,
+    signal: AbortSignal.timeout(12_000),
   });
+}
+
+export async function transcribeAzureFastSttPcm16(
+  pcm16: Uint8Array,
+  config: AzureSpeechConfig,
+): Promise<string> {
+  const wav = encodePcm16MonoToWav(pcm16, 16_000);
+  const tryPhraseList = !regionsWithoutPhraseList.has(config.region);
+  let res = await postAzureFastStt(wav, config, tryPhraseList);
+  if (tryPhraseList && (res.status === 400 || res.status === 404)) {
+    regionsWithoutPhraseList.add(config.region);
+    res = await postAzureFastStt(wav, config, false);
+  }
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     if (res.status === 422 && detail.includes("NoLanguageIdentified")) {

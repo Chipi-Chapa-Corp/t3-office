@@ -39,10 +39,12 @@ import {
 import type { VakhterSession } from "./vakhterSession.ts";
 
 const MAX_UTTERANCE_PCM48_BYTES = 48_000 * 4 * 45;
-const SILENCE_END_DURATION_MS = 1_000;
+const SILENCE_END_DURATION_MS = 650;
+const SPEAKING_END_FLUSH_MS = 300;
 const PLAYBACK_TIMEOUT_MS = 90_000;
 const SILENCE_OPUS_FRAME = Buffer.from([0xf8, 0xff, 0xfe]);
-const AUDIBLE_PCM16_PEAK_THRESHOLD = 180;
+const AUDIBLE_PCM16_PEAK_THRESHOLD = 320;
+const MIN_AUDIBLE_FRAMES = 5;
 
 function isAudiblePcm48kStereo(pcm: Uint8Array): boolean {
   const len = pcm.byteLength - (pcm.byteLength % 2);
@@ -161,6 +163,7 @@ interface SpeakerAudioPipeline {
   retryTimer: ReturnType<typeof setTimeout> | null;
   vakhterChunks: Uint8Array[];
   vakhterBytes: number;
+  vakhterAudibleFrames: number;
   vakhterStartedAt: number;
   vakhterBuffering: boolean;
   vakhterSilenceTimer: ReturnType<typeof setTimeout> | null;
@@ -180,6 +183,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
   #currentChannelId: string | null = null;
   #currentChannelName: string | null = null;
   #playbackChain: Promise<void> = Promise.resolve();
+  #playbackGen = 0;
   #listeningKeepaliveActive = false;
   #listeningKeepaliveStream: Readable | null = null;
   #started = false;
@@ -388,6 +392,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     pipeline.vakhterBuffering = false;
     pipeline.vakhterChunks = [];
     pipeline.vakhterBytes = 0;
+    pipeline.vakhterAudibleFrames = 0;
     pipeline.vakhterStartedAt = 0;
     if (wasBuffering) {
       this.#session.setAudioBuffering(pipeline.userId, pipeline.speakerName, false);
@@ -401,13 +406,15 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     }
     const chunks = pipeline.vakhterChunks;
     const totalBytes = pipeline.vakhterBytes;
+    const audibleFrames = pipeline.vakhterAudibleFrames;
     const startedAt = pipeline.vakhterStartedAt;
     const wasBuffering = pipeline.vakhterBuffering;
     pipeline.vakhterBuffering = false;
     pipeline.vakhterChunks = [];
     pipeline.vakhterBytes = 0;
+    pipeline.vakhterAudibleFrames = 0;
     pipeline.vakhterStartedAt = 0;
-    if (totalBytes > 0 && !this.#dictationRouter.has(pipeline.userId)) {
+    if (totalBytes > 0 && audibleFrames >= MIN_AUDIBLE_FRAMES && !this.#dictationRouter.has(pipeline.userId)) {
       const pcm16 = downsample48kStereoTo16kMono(concatUint8Arrays(chunks));
       this.#session.enqueueUtterance({
         speakerId: pipeline.userId,
@@ -535,6 +542,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         pipeline.vakhterChunks.push(Uint8Array.from(view));
         pipeline.vakhterBytes = nextBytes;
         if (audible) {
+          pipeline.vakhterAudibleFrames += 1;
           if (!pipeline.vakhterBuffering) {
             pipeline.vakhterBuffering = true;
             this.#session.setAudioBuffering(pipeline.userId, pipeline.speakerName, true);
@@ -604,6 +612,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       retryTimer: null,
       vakhterChunks: [],
       vakhterBytes: 0,
+      vakhterAudibleFrames: 0,
       vakhterStartedAt: 0,
       vakhterBuffering: false,
       vakhterSilenceTimer: null,
@@ -931,6 +940,9 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
 
     process.stdout.write(`[t3-office:vakhter] Joined voice channel ${channel.name}\n`);
     this.#attachReceiver(connection, channel);
+    for (const participant of this.getVoiceParticipants()) {
+      this.#ensureSpeakerPipeline(connection, participant.userId, participant.displayName);
+    }
     this.#session.attachChannel({
       guildId: channel.guild.id,
       channelName: channel.name,
@@ -938,6 +950,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         playEncodedAudio: (bytes, mimeType) => this.#playEncodedAudio(bytes, mimeType),
         playPcm48kStereoStream: (stream) => this.#playPcm48kStereoStream(stream),
         playChime: (kind) => this.#playChime(kind),
+        stopPlayback: () => this.#stopPlayback(),
         startListeningKeepalive: () => this.#startListeningKeepalive(),
         stopListeningKeepalive: () => this.#stopListeningKeepalive(),
       },
@@ -970,6 +983,16 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       const speakerName =
         member?.displayName ?? member?.user.username ?? `User-${userId.slice(-4)}`;
       this.#session.setSpeakerActive(userId, speakerName, false);
+      const pipeline = this.#speakerPipelines.get(userId);
+      if (pipeline && !pipeline.disposed && pipeline.vakhterBytes > 0 && !this.#dictationRouter.has(userId)) {
+        if (pipeline.vakhterSilenceTimer !== null) {
+          clearTimeout(pipeline.vakhterSilenceTimer);
+        }
+        pipeline.vakhterSilenceTimer = setTimeout(() => {
+          pipeline.vakhterSilenceTimer = null;
+          this.#flushVakhterBuffer(pipeline);
+        }, SPEAKING_END_FLUSH_MS);
+      }
     });
   }
 
@@ -1013,6 +1036,12 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     if (pipeline) {
       this.#flushVakhterBuffer(pipeline);
     }
+  }
+
+  #stopPlayback(): void {
+    this.#playbackGen += 1;
+    this.#stopListeningKeepalive();
+    this.#player?.stop(true);
   }
 
   #stopListeningKeepalive(): void {
@@ -1076,7 +1105,12 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
 
   #enqueuePlayback(task: () => Promise<void>): Promise<void> {
     this.#stopListeningKeepalive();
-    const run = this.#playbackChain.then(task, task);
+    const myGen = this.#playbackGen;
+    const guarded = async () => {
+      if (this.#playbackGen !== myGen) return;
+      await task();
+    };
+    const run = this.#playbackChain.then(guarded, guarded);
     this.#playbackChain = run.catch(() => undefined);
     return run;
   }

@@ -1360,4 +1360,98 @@ describe("T3 Office MCP endpoint", () => {
     );
     expect((blockedAliceTokenRead.json as { result: { isError?: boolean } }).result.isError).toBe(true);
   });
+
+  it("lets Vakhters discover and read each other's canonical Vakhter chats across hosts", async () => {
+    const hostAlice = await startMockT3Host({
+      owner: "Alice",
+      token: "tok-alice-vk",
+      projectId: "proj-alice-vk",
+      projectName: "Scratch",
+      threadId: "thr-vk-alice",
+      threadTitle: "Вахтёр — Alice",
+    });
+    const hostBob = await startMockT3Host({
+      owner: "Bob",
+      token: "tok-bob-vk",
+      projectId: "proj-bob-vk",
+      projectName: "Scratch",
+      threadId: "thr-vk-bob",
+      threadTitle: "Вахтёр — Bob",
+    });
+    cleanups.push(() => hostAlice.close(), () => hostBob.close());
+
+    const office = await startOfficeServer({
+      port: 0,
+      allowPrivateHosts: true,
+    });
+    cleanups.push(() => office.close());
+
+    const alice = await TestSocket.connect(office.port);
+    const bob = await TestSocket.connect(office.port);
+    cleanups.push(() => alice.close(), () => bob.close());
+    alice.send({ type: "join", name: "Alice", externalUserId: "discord:333" });
+    bob.send({ type: "join", name: "Bob", externalUserId: "discord:444" });
+    await alice.waitFor("welcome");
+    await bob.waitFor("welcome");
+
+    alice.send({
+      type: "register_direct_host",
+      name: "Alice Host",
+      baseUrl: `http://127.0.0.1:${hostAlice.port}`,
+      token: "tok-alice-vk",
+      ownerName: "Alice",
+    });
+    bob.send({
+      type: "register_direct_host",
+      name: "Bob Host",
+      baseUrl: `http://127.0.0.1:${hostBob.port}`,
+      token: "tok-bob-vk",
+      ownerName: "Bob",
+    });
+    await alice.waitFor(
+      "state_sync",
+      (m) =>
+        m.hosts.some((h) => h.ownerName === "Alice" && h.connected) &&
+        m.hosts.some((h) => h.ownerName === "Bob" && h.connected),
+    );
+
+    const overviewRes = await callMcp(
+      office.port,
+      { jsonrpc: "2.0", id: 301, method: "tools/call", params: { name: "office_overview", arguments: {} } },
+      { "X-T3-Office-Owner-Token": "tok-alice-vk" },
+    );
+    const overviewData = (
+      overviewRes.json as {
+        result: { structuredContent: { vakhter: { threads: Array<{ threadId: string; ownerName: string }> } } };
+      }
+    ).result.structuredContent;
+    expect(overviewData.vakhter.threads.map((t) => t.threadId).sort()).toEqual([
+      "thr-vk-alice",
+      "thr-vk-bob",
+    ]);
+
+    const listRes = await callMcp(
+      office.port,
+      { jsonrpc: "2.0", id: 302, method: "tools/call", params: { name: "office_t3_thread_list", arguments: {} } },
+      { "X-T3-Office-Owner-Token": "tok-alice-vk" },
+    );
+    const listed = (
+      listRes.json as {
+        result: { structuredContent: { threads: Array<{ threadId: string; isVakhter?: boolean }> } };
+      }
+    ).result.structuredContent.threads;
+    expect(listed.some((t) => t.threadId === "thr-vk-bob" && t.isVakhter === true)).toBe(true);
+
+    const readBobVk = await callMcp(
+      office.port,
+      {
+        jsonrpc: "2.0",
+        id: 303,
+        method: "tools/call",
+        params: { name: "office_t3_thread_read", arguments: { threadId: "thr-vk-bob" } },
+      },
+      { "X-T3-Office-Owner-Token": "tok-alice-vk" },
+    );
+    expect((readBobVk.json as { result: { isError?: boolean } }).result.isError).not.toBe(true);
+  });
 });

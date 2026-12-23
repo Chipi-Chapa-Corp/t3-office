@@ -1464,7 +1464,7 @@ describe("t3-office end-to-end integration", () => {
     expect(fakeT3.receivedMessages.some((m) => m.message === "[Artem]: hello from discord")).toBe(true);
   });
 
-  it("syncs composer drafts and live voice transcription to all viewers including locked rooms", async () => {
+  it("keeps composer drafts private and clears holdingPtt immediately on voice_stop or send_message", async () => {
     const fakeT3 = await startFakeT3Server("draftsync", "tok-draftsync");
     cleanups.push(() => fakeT3.close());
 
@@ -1494,110 +1494,55 @@ describe("t3-office end-to-end integration", () => {
       m.layout.rooms.some((r) => r.threadId === "draftsync-main"),
     );
     const room = synced.layout.rooms.find((r) => r.threadId === "draftsync-main")!;
-    expect(room.unlocked).toBe(false);
-    const channelKey = `${hostId}:draftsync-main`;
 
     alice.send({
       type: "composer_draft",
-      channelKey,
-      text: "working on sync",
+      channelKey: `${hostId}:draftsync-main`,
+      text: "private prompt",
       tentativeVoice: "",
       recording: false,
     });
-    const bobSawTyping = await bob.waitFor(
-      "composer_draft",
-      (m) => m.draft.channelKey === channelKey && m.draft.text === "working on sync",
-    );
-    expect(bobSawTyping.draft.authorName).toBe("Alice");
-    expect(bobSawTyping.draft.recording).toBe(false);
-
     const charlie = await TestRoomSocket.connect(office.port);
     cleanups.push(() => charlie.close());
     charlie.send({ type: "join", name: "Charlie" });
     const charlieWelcome = await charlie.waitFor("welcome");
-    expect(
-      charlieWelcome.composerDrafts?.find((d) => d.channelKey === channelKey)?.text,
-    ).toBe("working on sync");
+    expect(charlieWelcome.composerDrafts).toEqual([]);
 
-    bob.send({
-      type: "composer_draft",
-      channelKey,
-      text: "hijack attempt",
-      tentativeVoice: "",
-      recording: false,
-    });
-    await new Promise((r) => setTimeout(r, 80));
-
-    alice.send({
-      type: "composer_draft",
-      channelKey,
-      text: "working on sync",
-      tentativeVoice: "",
-      recording: true,
-    });
     alice.send({
       type: "voice_start",
       zoneId: room.mainDeskZoneId,
       hostId,
       source: "browser",
     });
-    const bobSawRecording = await bob.waitFor(
-      "composer_draft",
-      (m) => m.draft.channelKey === channelKey && m.draft.recording === true,
-    );
-    expect(bobSawRecording.draft.text).toBe("working on sync");
+    await bob.waitFor("avatar_updated", (m) => m.avatar.name === "Alice" && m.avatar.holdingPtt);
 
     alice.sendBinary(new Uint8Array(640));
-    const bobSawLiveVoice = await bob.waitFor(
-      "composer_draft",
-      (m) =>
-        m.draft.channelKey === channelKey &&
-        m.draft.recording === true &&
-        m.draft.tentativeVoice.length > 0,
-    );
-    expect(bobSawLiveVoice.draft.text).toBe("working on sync");
-    expect(bobSawLiveVoice.draft.tentativeVoice).toBe("draftsync heard 640 bytes");
-
     alice.send({ type: "voice_stop" });
-    const bobSawFinalVoice = await bob.waitFor(
-      "composer_draft",
-      (m) =>
-        m.draft.channelKey === channelKey &&
-        m.draft.recording === false &&
-        m.draft.tentativeVoice === "" &&
-        m.draft.text.includes("draftsync transcript (640B)"),
+    const clearedOnStop = await bob.waitFor(
+      "avatar_updated",
+      (m) => m.avatar.name === "Alice" && !m.avatar.holdingPtt,
     );
-    expect(bobSawFinalVoice.draft.text).toBe("working on sync draftsync transcript (640B)");
+    expect(clearedOnStop.avatar.holdingPtt).toBe(false);
 
+    alice.send({
+      type: "voice_start",
+      zoneId: room.mainDeskZoneId,
+      hostId,
+      source: "browser",
+    });
+    await bob.waitFor("avatar_updated", (m) => m.avatar.name === "Alice" && m.avatar.holdingPtt);
     alice.send({
       type: "send_message",
       hostId,
       threadId: "draftsync-main",
-      text: bobSawFinalVoice.draft.text,
+      text: "sent while dictating",
       mode: "auto",
     });
-    const bobSawCleared = await bob.waitFor(
-      "composer_draft",
-      (m) => m.draft.channelKey === channelKey && m.draft.text === "" && !m.draft.recording,
+    const clearedOnSend = await bob.waitFor(
+      "avatar_updated",
+      (m) => m.avatar.name === "Alice" && !m.avatar.holdingPtt,
     );
-    expect(bobSawCleared.draft.authorId).toBeNull();
-
-    alice.send({ type: "set_room_lock", hostId, threadId: "draftsync-main", unlocked: true });
-    await bob.waitFor("state_sync", (m) =>
-      m.layout.rooms.some((r) => r.threadId === "draftsync-main" && r.unlocked),
-    );
-    bob.send({
-      type: "composer_draft",
-      channelKey,
-      text: "bob collaborating",
-      tentativeVoice: "",
-      recording: false,
-    });
-    const aliceSawBob = await alice.waitFor(
-      "composer_draft",
-      (m) => m.draft.channelKey === channelKey && m.draft.text === "bob collaborating",
-    );
-    expect(aliceSawBob.draft.authorName).toBe("Bob");
+    expect(clearedOnSend.avatar.holdingPtt).toBe(false);
   });
 
   it("allows outdoor furniture placement and erasing graffiti with mop_bucket & mop_scrub", async () => {
