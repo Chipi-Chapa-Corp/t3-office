@@ -70,6 +70,7 @@ import {
 } from "./mcpServer.ts";
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
+import { LaunchLog } from "./launchLog.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { handleReadAloud } from "./readAloud.ts";
 import { TunnelHub } from "./tunnelHub.ts";
@@ -369,6 +370,9 @@ export async function startOfficeServer(
   const graffitiFilePath = options.stateFile
     ? path.join(path.dirname(options.stateFile), "graffiti.json")
     : null;
+  const launchLog = new LaunchLog(
+    options.stateFile ? path.join(path.dirname(options.stateFile), "launches.json") : null,
+  );
   const leaderboardFilePath = options.stateFile
     ? path.join(path.dirname(options.stateFile), "leaderboard.json")
     : null;
@@ -2244,6 +2248,7 @@ export async function startOfficeServer(
             targetAvatarId,
           }),
         tracker: activityTracker,
+        getRecentLaunches: () => launchLog.recent(),
         agentSpeech,
         bearerToken: effectiveMcpToken,
         requireAuth: discordAuthRequired,
@@ -3057,6 +3062,11 @@ export async function startOfficeServer(
         summary: `${avatar.name} joined the office`,
         zoneId: avatar.activeZoneId,
       });
+      return;
+    }
+
+    if (msg.type === "launch_timings") {
+      launchLog.record(msg.timings);
       return;
     }
 
