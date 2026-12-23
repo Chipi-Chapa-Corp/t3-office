@@ -76,6 +76,15 @@ git pull --ff-only && ./scripts/install-auto-deploy.sh
 
 Commits that only touch the web client are swapped in without a restart. Other commits restart the server, once Vakhter is not listening, thinking or speaking (it waits up to 10 minutes). A rejected commit is not retried: merge a fix or a revert.
 
+## Agent voices (experimental)
+
+Agents can say short phrases in the call with the `office_speak` MCP tool. It is off until a T3 host owner turns it on for their own agents: **Sound mixer → Let my agents speak in the call**. Only agents from unlocked rooms can speak.
+
+- One shared queue: agents speak one at a time, in quiet moments, and stop when a person or Vakhter speaks.
+- **Pause** in the top bar, or asking Vakhter, silences all agents at once. A phrase cut off by the pause continues after it; phrases older than 30 seconds are dropped then.
+- Limits per phrase: 200 characters, one per agent per minute, at most 6 waiting, dropped after 2 minutes.
+- Agent sessions started before the switch was turned on may not see the tool until they restart.
+
 ## Discord Activity Setup
 
 1. Enable Activities for your app in the [Discord Developer Portal](https://discord.com/developers/applications) and set the office server's `DISCORD_CLIENT_ID` to its application ID.
