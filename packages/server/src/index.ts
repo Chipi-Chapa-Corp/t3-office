@@ -62,6 +62,7 @@ import { JanitorController } from "./janitorController.ts";
 import { HostStore } from "./hostStore.ts";
 import { isPointInOffice, isPointInWalkableMap } from "./layout.ts";
 import { handleOfficeMcpHttp, type McpFurnitureInteractionResult } from "./mcpServer.ts";
+import { hideOfficeBriefing, OfficeBriefings, withOfficeBriefing } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { TunnelHub } from "./tunnelHub.ts";
@@ -1129,10 +1130,11 @@ export async function startOfficeServer(
   }
 
   const mediaHistory = new MediaHistory(options.stateFile);
+  const briefings = new OfficeBriefings();
 
   function collectThreadMedia(hostId: string, threadId: string, result: T3ReadThreadResult) {
     const chat = vakhterSession.chatMessages(hostId, threadId, result.messages);
-    const messages = proxyThreadMessages(hostId, threadId, chat);
+    const messages = proxyThreadMessages(hostId, threadId, hideOfficeBriefing(chat));
     const history = mediaHistory.collect(
       hostId, threadId, messages, result.activity,
       (src) => proxyAssetUrl(hostId, threadId, src),
@@ -2055,6 +2057,7 @@ export async function startOfficeServer(
         getAllThreads: () => enrichThreadSummaries(hosts.getAllThreads()),
         getAdapter: (hostId) => hosts.getAdapter(hostId),
         refreshHost: (hostId) => hosts.refreshHost(hostId),
+        briefings,
         getVakhterStatus: () => vakhterSession.getStatus(),
         getVakhterHostId: () => vakhterSession.getStatus().hostId,
         getVakhterThreads: () => vakhterSession.getVakhterThreads(),
@@ -3774,7 +3777,9 @@ export async function startOfficeServer(
         if (clearedPtt) {
           broadcast({ type: "avatar_updated", avatar: clearedPtt });
         }
-        await adapter.sendMessage(deliverThreadId, attributed, msg.mode, msg.attachments);
+        await briefings.deliver(msg.hostId, deliverThreadId, attributed, (text) =>
+          adapter.sendMessage(deliverThreadId, text, msg.mode, msg.attachments),
+        );
         if (msg.attachments && msg.attachments.length > 0) {
           const savedAttachments: T3Attachment[] = msg.attachments.map((att) => {
             const bytes = new Uint8Array(Buffer.from(att.base64, "base64"));
@@ -3861,16 +3866,18 @@ export async function startOfficeServer(
         if (clearedPtt) {
           broadcast({ type: "avatar_updated", avatar: clearedPtt });
         }
+        const message = msg.message?.trim() ? withOfficeBriefing(msg.message) : undefined;
         const threadId = await adapter.launchThread({
           projectId: msg.projectId,
           title: msg.title,
-          message: msg.message,
+          message,
           scratch: msg.scratch,
           worktree: msg.worktree,
           modelSelection: msg.modelSelection,
           runtimeMode: msg.runtimeMode,
           interactionMode: msg.interactionMode,
         });
+        if (message === undefined) briefings.expectFirstMessage(msg.hostId, threadId);
         hosts.pinThread(msg.hostId, threadId);
         await hosts.refreshHost(msg.hostId);
         const currentLayout = office.getLayout();

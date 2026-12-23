@@ -21,6 +21,7 @@ import {
 import type { T3HostAdapter } from "@t3-office/t3-bridge";
 import { timingSafeEqualString } from "./discord/auth.ts";
 import { findZoneAtPoint, isPointInOffice, isPointInWalkableMap } from "./layout.ts";
+import type { OfficeBriefings } from "./officeBriefing.ts";
 import {
   formatChessBoardAscii,
   GAME_FURNITURE_KINDS,
@@ -48,6 +49,7 @@ export interface OfficeMcpContext {
   readonly getAllThreads: () => readonly T3ThreadSummary[];
   readonly getAdapter: (hostId: string) => T3HostAdapter | null;
   readonly refreshHost: (hostId: string) => Promise<void>;
+  readonly briefings: OfficeBriefings;
   readonly getVakhterStatus: () => VakhterStatus;
   readonly getHighScores: () => ReadonlyMap<string, { readonly score: number; readonly holder: string }>;
   readonly placeFurniture: (params: {
@@ -2336,10 +2338,12 @@ async function executeTool(
     if (!access.allowed) return { ok: false, errorMessage: access.error };
     const { hostId: _ignored, ...rest } = args;
     try {
-      const result = adapter.callMcpTool
-        ? await adapter.callMcpTool("t3_thread_send", rest)
-        : (await adapter.sendMessage(threadId, message, (args.mode as "auto" | "queue" | "steer" | "restart") ?? "auto"),
-          { ok: true, threadId });
+      const result = await ctx.briefings.deliver(host.id, threadId, message, async (text) =>
+        adapter.callMcpTool
+          ? adapter.callMcpTool("t3_thread_send", { ...rest, message: text })
+          : (await adapter.sendMessage(threadId, text, (args.mode as "auto" | "queue" | "steer" | "restart") ?? "auto"),
+            { ok: true, threadId }),
+      );
       void ctx.refreshHost(host.id).catch(() => undefined);
       return {
         ok: true,
@@ -2375,16 +2379,18 @@ async function executeTool(
     }
     const { hostId: _ignored, ...rest } = args;
     try {
-      const result = adapter.callMcpTool
-        ? await adapter.callMcpTool("t3_thread_launch", rest)
-        : {
-            threadId: await adapter.launchThread({
-              title,
-              projectId: typeof args.projectId === "string" ? args.projectId : null,
-              scratch: args.scratch === true,
-              message: typeof args.message === "string" ? args.message : undefined,
-            }),
-          };
+      const result = await ctx.briefings.callT3Tool(host.id, "t3_thread_launch", rest, async (launchArgs) =>
+        adapter.callMcpTool
+          ? adapter.callMcpTool("t3_thread_launch", launchArgs)
+          : {
+              threadId: await adapter.launchThread({
+                title,
+                projectId: typeof args.projectId === "string" ? args.projectId : null,
+                scratch: args.scratch === true,
+                message: typeof launchArgs.message === "string" ? launchArgs.message : undefined,
+              }),
+            },
+      );
       void ctx.refreshHost(host.id).catch(() => undefined);
       return {
         ok: true,
@@ -2659,14 +2665,17 @@ async function executeTool(
       }
     }
 
-    if (!adapter.callMcpTool) {
+    const callMcpTool = adapter.callMcpTool?.bind(adapter);
+    if (!callMcpTool) {
       return {
         ok: false,
         errorMessage: `Host "${host.name}" does not support proxying raw T3 MCP tools.`,
       };
     }
     try {
-      const result = await adapter.callMcpTool(toolName, toolArgs);
+      const result = await ctx.briefings.callT3Tool(host.id, toolName, toolArgs, (briefedArgs) =>
+        callMcpTool(toolName, briefedArgs),
+      );
       if (
         toolName.startsWith("t3_thread_") ||
         toolName.startsWith("t3_project_") ||
