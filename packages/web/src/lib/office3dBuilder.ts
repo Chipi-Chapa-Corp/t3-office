@@ -21,6 +21,7 @@ import {
   getModelPrototypeParts,
   getPbrTextureSet,
 } from "./modelLoader.ts";
+import { markPassable } from "./physics/passable.ts";
 import { type VakhterBoothRig, buildVakhterBooth3D } from "./vakhterBooth3d.ts";
 
 export { WORLD_SCALE };
@@ -1409,7 +1410,7 @@ function buildWorkstation(
   const rightArm = agentMesh.getObjectByName("RightArmPivot") ?? null;
   const brandEmblem = agentMesh.getObjectByName("EmblemPivot") ?? null;
 
-  group.add(agentRoot);
+  group.add(markPassable(agentRoot, "character"));
   if (batch) {
     group.updateMatrix();
     group.matrixAutoUpdate = false;
@@ -2210,7 +2211,7 @@ export function buildOfficeWorld3D(
       }
 
       pivot.updateMatrixWorld(true);
-      root.add(pivot);
+      root.add(markPassable(pivot, "door"));
       return pivot;
     };
 

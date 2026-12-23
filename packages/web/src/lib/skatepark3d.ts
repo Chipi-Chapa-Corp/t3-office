@@ -456,6 +456,48 @@ function createFunboxGeometry(width: number, depth: number, height: number): THR
   return geo;
 }
 
+const LAMP_INSET = 0.5;
+const LAMP_RADIUS = 0.12;
+const BACK_RAIL_OFFSET = 0.88;
+const BACK_RAIL_HALF_THICKNESS = 0.06;
+
+function lampSpots(park: ReturnType<typeof getSkateparkWorldRect>): ReadonlyArray<readonly [number, number]> {
+  return [
+    [park.minX + LAMP_INSET, park.minZ + LAMP_INSET],
+    [park.maxX - LAMP_INSET, park.minZ + LAMP_INSET],
+    [park.minX + LAMP_INSET, park.maxZ - LAMP_INSET],
+    [park.maxX - LAMP_INSET, park.maxZ - LAMP_INSET],
+  ];
+}
+
+export function buildSkateparkColliders(layout: OfficeLayout): Collider[] {
+  const place = (x: number, z: number, halfW: number, halfD: number, round: number, top: number) =>
+    createCollider(
+      x / WORLD_SCALE,
+      z / WORLD_SCALE,
+      halfW / WORLD_SCALE,
+      halfD / WORLD_SCALE,
+      top,
+      0,
+      round / WORLD_SCALE,
+    );
+  return [
+    ...lampSpots(getSkateparkWorldRect(layout)).map(([x, z]) => place(x, z, 0, 0, LAMP_RADIUS, 5.4)),
+    ...buildRampSpecs(layout)
+      .filter((ramp) => ramp.kind === "quarter")
+      .map((ramp) =>
+        place(
+          ramp.cx + ramp.dirX * (ramp.halfW + BACK_RAIL_OFFSET),
+          ramp.cz,
+          BACK_RAIL_HALF_THICKNESS,
+          ramp.halfD,
+          0,
+          ramp.height + 1,
+        ),
+      ),
+  ];
+}
+
 export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
   const group = new THREE.Group();
   group.name = "Skatepark";
@@ -582,14 +624,14 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
           copingMat,
         );
         backRail.rotation.x = Math.PI / 2;
-        backRail.position.set(lipX + dirX * 0.88, GROUND_Y + SLAB_TOP_OFFSET + s.height + railPostH, s.cz);
+        backRail.position.set(lipX + dirX * BACK_RAIL_OFFSET, GROUND_Y + SLAB_TOP_OFFSET + s.height + railPostH, s.cz);
         group.add(backRail);
 
         const postCount = Math.max(3, Math.round(s.halfD));
         for (let pi = 0; pi <= postCount; pi += 1) {
           const pz = s.cz - s.halfD + (pi / postCount) * s.halfD * 2;
           const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, railPostH, 8), poleMat);
-          post.position.set(lipX + dirX * 0.88, GROUND_Y + SLAB_TOP_OFFSET + s.height + railPostH / 2, pz);
+          post.position.set(lipX + dirX * BACK_RAIL_OFFSET, GROUND_Y + SLAB_TOP_OFFSET + s.height + railPostH / 2, pz);
           group.add(post);
         }
       }
@@ -642,15 +684,10 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
     }
   }
 
-  const corners: ReadonlyArray<readonly [number, number]> = [
-    [park.minX + 0.5, park.minZ + 0.5],
-    [park.maxX - 0.5, park.minZ + 0.5],
-    [park.minX + 0.5, park.maxZ - 0.5],
-    [park.maxX - 0.5, park.maxZ - 0.5],
-  ];
+  const corners = lampSpots(park);
   for (let i = 0; i < corners.length; i += 1) {
     const [tx, tz] = corners[i]!;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 5.2, 10), poleMat);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, LAMP_RADIUS, 5.2, 10), poleMat);
     pole.position.set(tx, GROUND_Y + 2.6, tz);
     pole.castShadow = true;
     group.add(pole);

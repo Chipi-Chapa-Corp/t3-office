@@ -52,7 +52,7 @@ const WALL_THICKNESS = 6;
 const WALL_TOP = 2.11;
 const DOOR_SIDE_CLEARANCE = 0.4 / WORLD_SCALE;
 
-function createCollider(
+export function createCollider(
   x: number,
   y: number,
   halfW: number,

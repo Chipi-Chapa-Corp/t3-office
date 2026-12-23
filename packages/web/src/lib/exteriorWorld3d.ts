@@ -21,6 +21,7 @@ import {
   getPbrTextureSet,
   tintNamedMaterial,
 } from "./modelLoader.ts";
+import { markPassable } from "./physics/passable.ts";
 
 export interface ExteriorLightSource {
   readonly x: number;
@@ -50,9 +51,10 @@ export interface BuiltExteriorWorld {
   readonly pickupRoad: PickupRoad;
   readonly traffic: readonly TrafficCar[];
   readonly colliders: readonly Collider[];
+  readonly throughRoad: { readonly x: number; readonly halfWidth: number };
   createCabRig(): CarRig;
   placeCar(rig: CarRig, pose: VehiclePose, travelled: number): void;
-  updateCars(dt: number, listenerX: number, listenerZ: number, cabs: readonly VehiclePose[]): number;
+  updateCars(dt: number, listenerX: number, listenerZ: number, obstacles: readonly VehiclePose[]): number;
   hasCarWithin(x: number, z: number, radius: number): boolean;
   setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
   setNightFactor(night: number): void;
@@ -2284,7 +2286,7 @@ export function buildExteriorWorld(
     grassInst.instanceMatrix.needsUpdate = true;
     if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
     grassInst.computeBoundingSphere();
-    root.add(grassInst);
+    root.add(markPassable(grassInst, "grass"));
   }
 
   const maxWildflowers = 220;
@@ -2398,7 +2400,7 @@ export function buildExteriorWorld(
     wildflowerInst.instanceMatrix.needsUpdate = true;
     if (wildflowerInst.instanceColor) wildflowerInst.instanceColor.needsUpdate = true;
     wildflowerInst.computeBoundingSphere();
-    root.add(wildflowerInst);
+    root.add(markPassable(wildflowerInst, "flowers"));
   }
 
   const lampBulbMats: THREE.MeshStandardMaterial[] = [];
@@ -2465,7 +2467,7 @@ export function buildExteriorWorld(
     }
     poolInst.instanceMatrix.needsUpdate = true;
     poolInst.computeBoundingSphere();
-    root.add(poolInst);
+    root.add(markPassable(poolInst, "light"));
 
     const haloGeo = new THREE.BufferGeometry();
     haloGeo.setAttribute("position", new THREE.BufferAttribute(haloPositions, 3));
@@ -2491,7 +2493,7 @@ export function buildExteriorWorld(
   cloudPlane.userData.sharedMaterial = true;
   cloudPlane.position.set(cx, groundY, cz);
   cloudPlane.renderOrder = 2;
-  root.add(cloudPlane);
+  root.add(markPassable(cloudPlane, "light"));
 
   const carConfigs: Array<{
     color: number;
@@ -2540,7 +2542,7 @@ export function buildExteriorWorld(
   for (const cfg of carConfigs) {
     const carModel = cloneModel("exterior/car", { cloneMaterials: true }) ?? createFallbackCar(cfg.color);
     tintNamedMaterial(carModel, "CarPaintMat", cfg.color);
-    root.add(carModel);
+    root.add(markPassable(carModel, "vehicle"));
     cars.push({
       rig: createCarRig(carModel, 3.3, -1.65),
       laneOffset: cfg.lane,
@@ -2688,7 +2690,7 @@ export function buildExteriorWorld(
   const butterflyGroup = new THREE.Group();
   butterflyGroup.visible = false;
   butterflyGroup.add(bfThoraxInst, bfLeftWingInst, bfRightWingInst);
-  root.add(butterflyGroup);
+  root.add(markPassable(butterflyGroup, "insects"));
 
   const beeCount = 18;
   const beeAnchors: Array<{ readonly x: number; readonly z: number; readonly heightOffset: number }> = [];
@@ -2756,7 +2758,7 @@ export function buildExteriorWorld(
   const beeGroup = new THREE.Group();
   beeGroup.visible = false;
   beeGroup.add(beeBodyInst, beeLeftWingInst, beeRightWingInst);
-  root.add(beeGroup);
+  root.add(markPassable(beeGroup, "insects"));
 
   const freezeStatic = (obj: THREE.Object3D) => {
     obj.traverse((child) => {
@@ -3017,6 +3019,7 @@ export function buildExteriorWorld(
     pickupRoad,
     traffic: cars,
     colliders: placeSolids(placedObjects, MODEL_SOLIDS),
+    throughRoad: { x: throughRoadX, halfWidth: roadW / 2 },
     createCabRig(): CarRig {
       const model =
         cloneModel("exterior/robot_cab") ??
@@ -3025,16 +3028,13 @@ export function buildExteriorWorld(
       return createCarRig(model, CAB_HALF_LENGTH + 2, -CAB_HALF_LENGTH - 0.2);
     },
     placeCar,
-    updateCars(dt: number, listenerX: number, listenerZ: number, cabs: readonly VehiclePose[]): number {
+    updateCars(dt: number, listenerX: number, listenerZ: number, obstacles: readonly VehiclePose[]): number {
       let minDist = Infinity;
-      for (const cab of cabs) {
-        minDist = Math.min(minDist, Math.hypot(cab.x - listenerX, cab.z - listenerZ));
-      }
       const denom = Math.max(10, perimBase);
       for (let i = 0; i < cars.length; i += 1) {
         const car = cars[i]!;
         const sameLane = cars.filter((other) => other !== car && other.direction === car.direction);
-        const targetSpeed = Math.min(car.cruiseSpeed, approachSpeed(gapAhead(car, [...sameLane, ...cabs])));
+        const targetSpeed = Math.min(car.cruiseSpeed, approachSpeed(gapAhead(car, [...sameLane, ...obstacles])));
         car.speed = targetSpeed < car.speed ? targetSpeed : Math.min(targetSpeed, car.speed + 4 * dt);
         car.progress = (car.progress + (car.direction * car.speed * dt) / denom + 1) % 1;
         const hw = centerHalfW + car.laneOffset;
