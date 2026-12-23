@@ -52,6 +52,9 @@ const LAYOUT: OfficeLayout = {
     subtitle: null,
     status: null,
     provider: null,
+    writable: false,
+    accentColor: "#38bdf8",
+    agentSeat: null,
     rect: { x: 992, y: 1986, w: 220, h: 180 },
   },
 };
