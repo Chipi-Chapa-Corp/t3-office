@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { MODEL_SOLIDS, placeSolids, type Collider, type PlacedObject } from "@t3-office/protocol";
 import {
   CAB_HALF_LENGTH,
   CAB_HALF_WIDTH,
@@ -48,6 +49,7 @@ export interface BuiltExteriorWorld {
   sampleGroundY(worldX: number, worldZ: number): number;
   readonly pickupRoad: PickupRoad;
   readonly traffic: readonly TrafficCar[];
+  readonly colliders: readonly Collider[];
   createCabRig(): CarRig;
   placeCar(rig: CarRig, pose: VehiclePose, travelled: number): void;
   updateCars(dt: number, listenerX: number, listenerZ: number, cabs: readonly VehiclePose[]): number;
@@ -2021,6 +2023,20 @@ export function buildExteriorWorld(
     }
   };
 
+  const upright = (x: number, z: number): InstanceTransform => ({ x, y: groundY, z, sx: 1, sy: 1, sz: 1, rotY: 0 });
+  const placedObjects: PlacedObject[] = (
+    [
+      ["exterior/fountain", [upright(pondX, pondZ)]],
+      ["exterior/pergola", [upright(pergolaX, pergolaZ)]],
+      ["exterior/planter", planterTransforms],
+      ["exterior/tree_oak", [...oakShadowTransforms, ...oakNoShadowTransforms]],
+      ["exterior/tree_pine", [...pineShadowTransforms, ...pineNoShadowTransforms]],
+      ["exterior/bush", bushTransforms],
+      ["exterior/bench", benchTransforms],
+      ["exterior/lamp_post", lampTransforms],
+    ] as const
+  ).flatMap(([model, transforms]) => transforms.map((transform) => ({ model, ...transform })));
+
   addBatchOrFallback("exterior/tree_oak", oakShadowTransforms, true);
   addBatchOrFallback("exterior/tree_oak", oakNoShadowTransforms, false);
   addBatchOrFallback("exterior/tree_pine", pineShadowTransforms, true);
@@ -3000,6 +3016,7 @@ export function buildExteriorWorld(
     sampleGroundY,
     pickupRoad,
     traffic: cars,
+    colliders: placeSolids(placedObjects, MODEL_SOLIDS),
     createCabRig(): CarRig {
       const model =
         cloneModel("exterior/robot_cab") ??

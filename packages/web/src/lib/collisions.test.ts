@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import {
+  buildOfficeColliders,
   getOfficeExteriorBounds,
   getSkateparkBounds,
   reanchorPointForLayoutShift,
@@ -8,7 +9,6 @@ import {
   type PlacedFurniture,
 } from "@t3-office/protocol";
 import {
-  buildOfficeColliders,
   clampToWalkableOffice,
   furnitureForLayout,
   getSeatSlots,

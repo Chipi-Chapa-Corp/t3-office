@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   WORLD_SCALE,
+  buildOfficeColliders,
   buildOfficeNavGrid,
   findOfficePath,
   type OfficeLayout,
@@ -9,7 +10,6 @@ import {
 } from "@t3-office/protocol";
 import { buildOfficeLayout } from "../../../server/src/layout.ts";
 import {
-  buildOfficeColliders,
   moveCircleThroughOffice,
   resolveCircleCollisions,
 } from "./collisions.ts";

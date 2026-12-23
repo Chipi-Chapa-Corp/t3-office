@@ -70,7 +70,7 @@ describe("agent boarding", () => {
     const spot = getBoardingSpot(agent, road, rides);
     mesh.position.set(spot.x, 0, spot.z);
     const cab = { group: new THREE.Group(), wheels: [], beam: new THREE.Mesh(), tailGlow: new THREE.Mesh() };
-    const step = () => stepBoarding(agent, spot, cab, true, 0, 0, 1 / 60);
+    const step = () => stepBoarding(agent, spot, cab, true, 0, 1 / 60);
 
     ride.phase = "arriving";
     for (let i = 0; i < 120; i += 1) step();

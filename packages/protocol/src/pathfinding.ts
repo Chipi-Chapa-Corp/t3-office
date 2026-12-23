@@ -1,12 +1,5 @@
-import {
-  FURNITURE_FOOTPRINTS,
-  WORLD_SCALE,
-  getOfficeExteriorBounds,
-  getVakhterBoothRect,
-  type OfficeLayout,
-  type PlacedFurniture,
-  type Rect,
-} from "./office.ts";
+import { getOfficeExteriorBounds, type OfficeLayout, type PlacedFurniture, type Rect } from "./office.ts";
+import { buildOfficeColliders, distanceToCollider, type Collider } from "./solids.ts";
 
 export interface Point2D {
   readonly x: number;
@@ -17,6 +10,7 @@ export interface NavGridOptions {
   readonly cellSize?: number;
   readonly agentRadius?: number;
   readonly includeExterior?: boolean;
+  readonly outdoorColliders?: readonly Collider[];
 }
 
 export interface OfficeNavGrid {
@@ -28,91 +22,10 @@ export interface OfficeNavGrid {
   readonly cells: Uint8Array;
 }
 
-interface ObbObstacle {
-  readonly cx: number;
-  readonly cy: number;
-  readonly halfW: number;
-  readonly halfH: number;
-  readonly cos: number;
-  readonly sin: number;
-  readonly boundMinX: number;
-  readonly boundMaxX: number;
-  readonly boundMinY: number;
-  readonly boundMaxY: number;
-}
-
 const DEFAULT_CELL_SIZE = 14;
 const DEFAULT_AGENT_RADIUS = 11;
 const WALKABLE_FREE = 1;
 const WALKABLE_TIGHT = 2;
-
-function subtractSegments(
-  start: number,
-  end: number,
-  cutouts: ReadonlyArray<readonly [number, number]>,
-): Array<readonly [number, number]> {
-  let segs: Array<readonly [number, number]> = [[start, end]];
-  for (const [c0, c1] of cutouts) {
-    const next: Array<readonly [number, number]> = [];
-    for (const [s0, s1] of segs) {
-      if (c1 <= s0 || c0 >= s1) {
-        next.push([s0, s1]);
-        continue;
-      }
-      if (c0 > s0) next.push([s0, c0]);
-      if (c1 < s1) next.push([c1, s1]);
-    }
-    segs = next;
-  }
-  return segs.filter(([a, b]) => b - a > 2);
-}
-
-function getExteriorDoorOpenings(layout: OfficeLayout) {
-  const h = layout.hallwayRect;
-  const ws = WORLD_SCALE;
-  const westDoorSpan = Math.min(2.2 / ws, Math.max(0, h.h - 1.0 / ws));
-  const westDoorClear = westDoorSpan >= 1.0 / ws;
-  const hallCY = h.y + h.h / 2;
-  const westDoorTop = hallCY - westDoorSpan / 2;
-  const westDoorBottom = hallCY + westDoorSpan / 2;
-
-  const northRoomCutouts: Array<readonly [number, number]> = [];
-  const southRoomCutouts: Array<readonly [number, number]> = [];
-  for (const room of layout.rooms) {
-    const r = room.rect;
-    const doorOnBottom = room.doorRect.y > r.y + r.h / 2;
-    if (doorOnBottom) {
-      northRoomCutouts.push([r.x, r.x + r.w]);
-    } else {
-      southRoomCutouts.push([r.x, r.x + r.w]);
-    }
-  }
-  if (layout.janitorRoom) {
-    const jr = layout.janitorRoom.rect;
-    northRoomCutouts.push([jr.x, jr.x + jr.w]);
-  }
-
-  const hallCX = h.x + h.w / 2;
-  const mainDoorW = Math.min(2.8 / ws, Math.max(0, h.w - 1.2 / ws));
-  const mainDoorLeft = hallCX - mainDoorW / 2;
-  const mainDoorRight = hallCX + mainDoorW / 2;
-  const southEntranceClear =
-    mainDoorW >= 1.2 / ws &&
-    !southRoomCutouts.some(
-      ([a, b]) => a < mainDoorRight + 0.15 / ws && b > mainDoorLeft - 0.15 / ws,
-    );
-
-  return {
-    westDoorClear,
-    westDoorTop,
-    westDoorBottom,
-    northRoomCutouts,
-    southRoomCutouts,
-    southEntranceClear,
-    mainDoorLeft,
-    mainDoorRight,
-  };
-}
 
 function collectWalkableRects(layout: OfficeLayout, includeExterior: boolean): Rect[] {
   const h = layout.hallwayRect;
@@ -140,233 +53,6 @@ function collectWalkableRects(layout: OfficeLayout, includeExterior: boolean): R
     rects.push(getOfficeExteriorBounds(layout));
   }
   return rects;
-}
-
-function collectObstacleBoxes(
-  layout: OfficeLayout,
-  furniture: readonly PlacedFurniture[],
-): { readonly aabbs: Rect[]; readonly obbs: ObbObstacle[] } {
-  const aabbs: Rect[] = [];
-  const obbs: ObbObstacle[] = [];
-  const wallT = 6;
-  const h = layout.hallwayRect;
-
-  const roomShells: Array<{ rect: Rect; doorRect: Rect }> = [...layout.rooms];
-  if (layout.janitorRoom) {
-    roomShells.push({ rect: layout.janitorRoom.rect, doorRect: layout.janitorRoom.doorRect });
-  }
-  for (const room of roomShells) {
-    const r = room.rect;
-    const d = room.doorRect;
-    const doorOnBottom = d.y > r.y + r.h / 2;
-
-    aabbs.push({ x: r.x - wallT / 2, y: r.y, w: wallT, h: r.h });
-    aabbs.push({ x: r.x + r.w - wallT / 2, y: r.y, w: wallT, h: r.h });
-
-    if (doorOnBottom && h.y > r.y + r.h + 1) {
-      const gapH = h.y - (r.y + r.h);
-      aabbs.push({ x: r.x - wallT / 2, y: r.y + r.h, w: wallT, h: gapH });
-      aabbs.push({ x: r.x + r.w - wallT / 2, y: r.y + r.h, w: wallT, h: gapH });
-    } else if (!doorOnBottom && r.y > h.y + h.h + 1) {
-      const gapH = r.y - (h.y + h.h);
-      aabbs.push({ x: r.x - wallT / 2, y: h.y + h.h, w: wallT, h: gapH });
-      aabbs.push({ x: r.x + r.w - wallT / 2, y: h.y + h.h, w: wallT, h: gapH });
-    }
-
-    const doorLeft = d.x;
-    const doorRight = d.x + d.w;
-
-    if (doorOnBottom) {
-      aabbs.push({ x: r.x, y: r.y - wallT / 2, w: r.w, h: wallT });
-      if (doorLeft > r.x + 4) {
-        aabbs.push({ x: r.x, y: r.y + r.h - wallT / 2, w: doorLeft - r.x, h: wallT });
-      }
-      if (r.x + r.w > doorRight + 4) {
-        aabbs.push({
-          x: doorRight,
-          y: r.y + r.h - wallT / 2,
-          w: r.x + r.w - doorRight,
-          h: wallT,
-        });
-      }
-    } else {
-      aabbs.push({ x: r.x, y: r.y + r.h - wallT / 2, w: r.w, h: wallT });
-      if (doorLeft > r.x + 4) {
-        aabbs.push({ x: r.x, y: r.y - wallT / 2, w: doorLeft - r.x, h: wallT });
-      }
-      if (r.x + r.w > doorRight + 4) {
-        aabbs.push({
-          x: doorRight,
-          y: r.y - wallT / 2,
-          w: r.x + r.w - doorRight,
-          h: wallT,
-        });
-      }
-    }
-  }
-
-  const openings = getExteriorDoorOpenings(layout);
-  const westCutouts: Array<readonly [number, number]> = openings.westDoorClear
-    ? [[openings.westDoorTop, openings.westDoorBottom]]
-    : [];
-  for (const [y0, y1] of subtractSegments(h.y, h.y + h.h, westCutouts)) {
-    aabbs.push({ x: h.x - wallT / 2, y: y0, w: wallT, h: y1 - y0 });
-  }
-  for (const [x0, x1] of subtractSegments(h.x, h.x + h.w, openings.northRoomCutouts)) {
-    aabbs.push({ x: x0, y: h.y - wallT / 2, w: x1 - x0, h: wallT });
-  }
-  const allSouthCutouts: Array<readonly [number, number]> = [...openings.southRoomCutouts];
-  if (openings.southEntranceClear) {
-    allSouthCutouts.push([openings.mainDoorLeft, openings.mainDoorRight]);
-  }
-  for (const [x0, x1] of subtractSegments(h.x, h.x + h.w, allSouthCutouts)) {
-    aabbs.push({ x: x0, y: h.y + h.h - wallT / 2, w: x1 - x0, h: wallT });
-  }
-
-  const nd = layout.newRoomDoor.rect;
-  const ws = WORLD_SCALE;
-  const portalCenterY = nd.y + nd.h / 2;
-  const eastDoorSpan = Math.min(2.2 / ws, Math.max(0, h.h - 1.0 / ws));
-  const eastDoorTop = Math.max(h.y + 0.4 / ws, portalCenterY - eastDoorSpan / 2);
-  const eastDoorBottom = Math.min(h.y + h.h - 0.4 / ws, portalCenterY + eastDoorSpan / 2);
-  const actualEastSpan = Math.max(0, eastDoorBottom - eastDoorTop);
-  const bridgeD = Math.min(nd.h - 0.6 / ws, actualEastSpan + 0.36 / ws);
-  const openHalf = Math.min(nd.h * 0.34, bridgeD / 2 + 0.04 / ws);
-  const gateTop = portalCenterY - openHalf;
-  const gateBot = portalCenterY + openHalf;
-
-  if (eastDoorTop > h.y + 2) {
-    aabbs.push({ x: h.x + h.w - wallT / 2, y: h.y, w: wallT, h: eastDoorTop - h.y });
-  }
-  if (h.y + h.h > eastDoorBottom + 2) {
-    aabbs.push({
-      x: h.x + h.w - wallT / 2,
-      y: eastDoorBottom,
-      w: wallT,
-      h: h.y + h.h - eastDoorBottom,
-    });
-  }
-  if (gateTop > nd.y + 2) {
-    aabbs.push({ x: nd.x - wallT / 2, y: nd.y, w: wallT, h: gateTop - nd.y });
-  }
-  if (nd.y + nd.h > gateBot + 2) {
-    aabbs.push({ x: nd.x - wallT / 2, y: gateBot, w: wallT, h: nd.y + nd.h - gateBot });
-  }
-  if (nd.x > h.x + h.w + 2) {
-    const railW = nd.x - (h.x + h.w);
-    aabbs.push({ x: h.x + h.w, y: gateTop - wallT / 2, w: railW, h: wallT });
-    aabbs.push({ x: h.x + h.w, y: gateBot - wallT / 2, w: railW, h: wallT });
-  }
-  aabbs.push({ x: nd.x, y: nd.y - wallT / 2, w: nd.w, h: wallT });
-  aabbs.push({ x: nd.x, y: nd.y + nd.h - wallT / 2, w: nd.w, h: wallT });
-  aabbs.push({ x: nd.x + nd.w - wallT / 2, y: nd.y, w: wallT, h: nd.h });
-
-  if (layout.janitorRoom) {
-    const jr = layout.janitorRoom;
-    const bed = jr.bedRect;
-    aabbs.push({ x: bed.x - 2, y: bed.y - 2, w: bed.w + 4, h: bed.h + 4 });
-    aabbs.push({ x: bed.x + bed.w + 3, y: bed.y, w: 16, h: 15 });
-    const shelfCenterY = jr.rect.y + jr.rect.h * 0.36;
-    aabbs.push({
-      x: jr.rect.x + jr.rect.w - 22,
-      y: shelfCenterY - 18,
-      w: 16,
-      h: 36,
-    });
-    aabbs.push({
-      x: jr.mopSpot.x - 8,
-      y: jr.mopSpot.y - 6,
-      w: 16,
-      h: 12,
-    });
-  }
-
-  const vakhterBooth = getVakhterBoothRect(h);
-  aabbs.push({
-    x: vakhterBooth.x - 2,
-    y: vakhterBooth.y - 2,
-    w: vakhterBooth.w + 4,
-    h: vakhterBooth.h + 6,
-  });
-
-  const roomFacingSouth = new Set<string>();
-  for (const room of layout.rooms) {
-    if (room.doorRect.y < room.rect.y + room.rect.h / 2) {
-      roomFacingSouth.add(room.id);
-    }
-  }
-
-  for (const zone of layout.zones) {
-    const facingSouth = Boolean(zone.roomId && roomFacingSouth.has(zone.roomId));
-    if (zone.kind === "main_desk") {
-      const deskW = Math.min(zone.rect.w - 36, 118);
-      const deskH = 34;
-      const deskY = facingSouth ? zone.rect.y + zone.rect.h - 10 - deskH : zone.rect.y + 10;
-      const seatY = facingSouth ? zone.rect.y + zone.rect.h - 46 - 20 : zone.rect.y + 46;
-      const slatY = facingSouth ? zone.rect.y + zone.rect.h - 6 : zone.rect.y;
-      aabbs.push({ x: zone.rect.x + (zone.rect.w - deskW) / 2, y: deskY, w: deskW, h: deskH });
-      aabbs.push({ x: zone.rect.x + zone.rect.w / 2 - 12, y: seatY, w: 24, h: 20 });
-      const slatW = Math.min(zone.rect.w - 12, 155);
-      aabbs.push({ x: zone.rect.x + (zone.rect.w - slatW) / 2, y: slatY, w: slatW, h: 6 });
-    } else if (zone.kind === "cubicle") {
-      const deskW = Math.min(zone.rect.w - 36, 72);
-      const deskH = 26;
-      const deskY = facingSouth ? zone.rect.y + zone.rect.h - 8 - deskH : zone.rect.y + 8;
-      const seatY = facingSouth ? zone.rect.y + zone.rect.h - 36 - 16 : zone.rect.y + 36;
-      const backY = facingSouth ? zone.rect.y + zone.rect.h - 6 : zone.rect.y;
-      aabbs.push({ x: zone.rect.x + (zone.rect.w - deskW) / 2, y: deskY, w: deskW, h: deskH });
-      aabbs.push({ x: zone.rect.x + zone.rect.w / 2 - 9, y: seatY, w: 18, h: 16 });
-      aabbs.push({ x: zone.rect.x + 14, y: backY, w: Math.max(20, zone.rect.w - 28), h: 6 });
-    }
-  }
-
-  for (const item of furniture) {
-    const fp = FURNITURE_FOOTPRINTS[item.kind];
-    const halfW = fp.w / 2;
-    const halfH = fp.h / 2;
-    if (item.rotation !== 0) {
-      const cos = Math.cos(item.rotation);
-      const sin = Math.sin(item.rotation);
-      const extX = Math.abs(halfW * cos) + Math.abs(halfH * sin);
-      const extY = Math.abs(halfW * sin) + Math.abs(halfH * cos);
-      obbs.push({
-        cx: item.x,
-        cy: item.y,
-        halfW,
-        halfH,
-        cos,
-        sin,
-        boundMinX: item.x - extX,
-        boundMaxX: item.x + extX,
-        boundMinY: item.y - extY,
-        boundMaxY: item.y + extY,
-      });
-    } else {
-      aabbs.push({ x: item.x - halfW, y: item.y - halfH, w: fp.w, h: fp.h });
-    }
-  }
-
-  return { aabbs, obbs };
-}
-
-function pointHitsObb(x: number, y: number, obb: ObbObstacle, radius: number): boolean {
-  if (
-    x < obb.boundMinX - radius ||
-    x > obb.boundMaxX + radius ||
-    y < obb.boundMinY - radius ||
-    y > obb.boundMaxY + radius
-  ) {
-    return false;
-  }
-  const dx = x - obb.cx;
-  const dy = y - obb.cy;
-  const localX = dx * obb.cos - dy * obb.sin;
-  const localY = dx * obb.sin + dy * obb.cos;
-  const nearX = Math.max(-obb.halfW, Math.min(obb.halfW, localX));
-  const nearY = Math.max(-obb.halfH, Math.min(obb.halfH, localY));
-  const ox = localX - nearX;
-  const oy = localY - nearY;
-  return ox * ox + oy * oy < radius * radius;
 }
 
 export function buildOfficeNavGrid(
@@ -416,44 +102,19 @@ export function buildOfficeNavGrid(
     }
   }
 
-  const { aabbs, obbs } = collectObstacleBoxes(layout, furniture);
-
-  for (const box of aabbs) {
-    const x0 = box.x - agentRadius;
-    const y0 = box.y - agentRadius;
-    const x1 = box.x + box.w + agentRadius;
-    const y1 = box.y + box.h + agentRadius;
-    const c0 = Math.max(0, Math.floor((x0 - minX) / cellSize));
-    const c1 = Math.min(cols - 1, Math.floor((x1 - minX) / cellSize));
-    const r0 = Math.max(0, Math.floor((y0 - minY) / cellSize));
-    const r1 = Math.min(rows - 1, Math.floor((y1 - minY) / cellSize));
+  const colliders = [...buildOfficeColliders(layout, furniture), ...(options.outdoorColliders ?? [])];
+  for (const collider of colliders) {
+    const reachX = collider.reachX + agentRadius;
+    const reachY = collider.reachY + agentRadius;
+    const c0 = Math.max(0, Math.floor((collider.x - reachX - minX) / cellSize));
+    const c1 = Math.min(cols - 1, Math.floor((collider.x + reachX - minX) / cellSize));
+    const r0 = Math.max(0, Math.floor((collider.y - reachY - minY) / cellSize));
+    const r1 = Math.min(rows - 1, Math.floor((collider.y + reachY - minY) / cellSize));
     for (let gy = r0; gy <= r1; gy += 1) {
       const cy = minY + (gy + 0.5) * cellSize;
-      if (cy < y0 || cy > y1) continue;
-      const rowOff = gy * cols;
       for (let gx = c0; gx <= c1; gx += 1) {
         const cx = minX + (gx + 0.5) * cellSize;
-        if (cx >= x0 && cx <= x1) {
-          cells[rowOff + gx] = 0;
-        }
-      }
-    }
-  }
-
-  for (const obb of obbs) {
-    const c0 = Math.max(0, Math.floor((obb.boundMinX - agentRadius - minX) / cellSize));
-    const c1 = Math.min(cols - 1, Math.floor((obb.boundMaxX + agentRadius - minX) / cellSize));
-    const r0 = Math.max(0, Math.floor((obb.boundMinY - agentRadius - minY) / cellSize));
-    const r1 = Math.min(rows - 1, Math.floor((obb.boundMaxY + agentRadius - minY) / cellSize));
-    for (let gy = r0; gy <= r1; gy += 1) {
-      const cy = minY + (gy + 0.5) * cellSize;
-      const rowOff = gy * cols;
-      for (let gx = c0; gx <= c1; gx += 1) {
-        if (cells[rowOff + gx] === 0) continue;
-        const cx = minX + (gx + 0.5) * cellSize;
-        if (pointHitsObb(cx, cy, obb, agentRadius)) {
-          cells[rowOff + gx] = 0;
-        }
+        if (distanceToCollider(collider, cx, cy) < agentRadius) cells[gy * cols + gx] = 0;
       }
     }
   }

@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
   WORLD_SCALE,
+  planJanitorRoom,
+  planWorkstation,
   type JanitorRoom,
   type OfficeLayout,
   type OfficeRoom,
@@ -1031,6 +1033,7 @@ function buildWorkstation(
   const cz = toWorldZ(zone.rect.y + zone.rect.h / 2);
   group.position.set(cx, 0, cz);
   const dir: 1 | -1 = facingSouth ? -1 : 1;
+  const plan = planWorkstation(zone, facingSouth);
 
   const brand = detectAgentBrand(zone.provider, zone.subtitle);
   const taskStatusColor = getTaskStatusColor(zone.status);
@@ -1096,8 +1099,8 @@ function buildWorkstation(
   }
 
   if (isMain) {
-    const slatW = Math.min(zw - 0.5, 5.2);
-    const feltLocalZ = dir * (-zd / 2 + 0.08);
+    const slatW = plan.back.width - 0.16;
+    const feltLocalZ = plan.back.z - cz;
     const slatLocalZ = dir * (-zd / 2 + 0.13);
     const count = Math.max(4, Math.floor(slatW / 0.24));
     if (batch) {
@@ -1141,9 +1144,9 @@ function buildWorkstation(
       group.add(inst);
     }
   } else {
-    const backW = Math.max(1.2, zw - 0.7);
-    const backH = 1.18;
-    const backLocalZ = dir * (-zd / 2 + 0.08);
+    const backW = plan.back.width;
+    const backH = plan.back.top;
+    const backLocalZ = plan.back.z - cz;
     if (batch) {
       batch.cubicleBackSpecs.push({
         x: cx,
@@ -1193,23 +1196,15 @@ function buildWorkstation(
     }
   }
 
-  const deskZ = dir * (-zd / 2 + (isMain ? 1.02 : 0.84));
-  const deskTargetW = isMain ? Math.min(zw - 1.4, 4.3) : Math.min(zw - 1.3, 2.75);
-  const deskScaleX = deskTargetW / 3.8;
-  const deskScaleZ = isMain ? 0.96 : 0.8;
+  const deskZ = plan.desk.z - cz;
+  const deskScaleX = plan.desk.sx;
+  const deskScaleZ = plan.desk.sz;
+  const deskTargetW = deskScaleX * 3.8;
   const deskTopY = 0.84;
-  const deskRotY = facingSouth ? Math.PI : 0;
+  const deskRotY = plan.desk.rotY;
 
   if (batch) {
-    batch.deskInstances.push({
-      x: cx,
-      y: 0,
-      z: cz + deskZ,
-      sx: deskScaleX,
-      sy: 1,
-      sz: deskScaleZ,
-      rotY: deskRotY,
-    });
+    batch.deskInstances.push(plan.desk);
   } else {
     const deskModel = cloneModel("desk");
     if (deskModel) {
@@ -1370,24 +1365,16 @@ function buildWorkstation(
     }
   }
 
-  const seatZ = deskZ + dir * (isMain ? 1.12 : 0.92);
-  const chairZ = seatZ + dir * 0.18;
-  const baseRotY = facingSouth ? 0 : Math.PI;
-  const chairScale = isMain ? 0.95 : 0.82;
+  const seatZ = plan.seatZ - cz;
+  const chairZ = plan.chair.z - cz;
+  const baseRotY = plan.chair.rotY;
+  const chairScale = plan.chair.sx;
   let chairModel: THREE.Object3D | null = null;
   let chairBatchIdx = -1;
 
   if (batch && batch.hasChairProto) {
     chairBatchIdx = batch.chairInstances.length;
-    batch.chairInstances.push({
-      x: cx,
-      y: 0,
-      z: cz + chairZ,
-      sx: chairScale,
-      sy: chairScale,
-      sz: chairScale,
-      rotY: baseRotY,
-    });
+    batch.chairInstances.push(plan.chair);
   } else {
     chairModel = cloneModel("ergo-chair");
     if (chairModel) {
@@ -1924,36 +1911,14 @@ export function buildOfficeWorld3D(
       z: bottom,
     });
 
-    const bedW = janitorRoom.bedRect.w * WORLD_SCALE;
-    const bedD = janitorRoom.bedRect.h * WORLD_SCALE;
-    const bedCX = toWorldX(janitorRoom.bedRect.x + janitorRoom.bedRect.w / 2);
-    const bedCZ = toWorldZ(janitorRoom.bedRect.y + janitorRoom.bedRect.h / 2);
-
-    const bedModel = cloneModel("janitor/bed");
-    if (bedModel) {
-      bedModel.position.set(bedCX, 0, bedCZ);
-      bedModel.scale.set(bedW / 3.76, 1, bedD / 2.16);
-      root.add(bedModel);
-    }
-
-    const standModel = cloneModel("janitor/nightstand");
-    if (standModel) {
-      standModel.position.set(bedCX + bedW / 2 + 0.44, 0, bedCZ - bedD / 2 + 0.28);
-      root.add(standModel);
-    }
-
-    const shelfModel = cloneModel("janitor/supply_shelf");
-    if (shelfModel) {
-      shelfModel.position.set(right - 0.55, 0, top + jrd * 0.36);
-      root.add(shelfModel);
-    }
-
-    const entryBucket = cloneModel("furniture/mop_bucket", { cloneMaterials: true });
-    if (entryBucket) {
-      entryBucket.position.set(toWorldX(janitorRoom.mopSpot.x), 0, toWorldZ(janitorRoom.mopSpot.y));
-      entryBucket.rotation.y = Math.PI;
-      janitorBucketMop = entryBucket.getObjectByName("BucketMop") ?? null;
-      root.add(entryBucket);
+    for (const object of planJanitorRoom(layout)) {
+      const mesh = cloneModel(object.model, { cloneMaterials: object.model === "furniture/mop_bucket" });
+      if (!mesh) continue;
+      mesh.position.set(object.x, object.y, object.z);
+      mesh.scale.set(object.sx, object.sy, object.sz);
+      mesh.rotation.y = object.rotY;
+      janitorBucketMop ??= mesh.getObjectByName("BucketMop") ?? null;
+      root.add(mesh);
     }
   }
 

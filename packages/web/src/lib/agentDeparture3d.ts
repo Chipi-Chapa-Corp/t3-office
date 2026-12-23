@@ -11,26 +11,35 @@ import {
   getKerbSpot,
 } from "./departureRide.ts";
 import type { CarRig } from "./exteriorWorld3d.ts";
+import { type Gait, createGait, findGaitBody } from "./gait3d.ts";
 
 export interface WalkerLimbs {
   readonly leftArm: THREE.Object3D | null;
   readonly rightArm: THREE.Object3D | null;
   readonly leftLeg: THREE.Object3D | null;
   readonly rightLeg: THREE.Object3D | null;
-  readonly leftKnee: THREE.Object3D | null;
-  readonly rightKnee: THREE.Object3D | null;
+  readonly gait: Gait | null;
 }
+
+export const INDOOR_FLOOR_Y = 0.005;
 
 export function getWalkerLimbs(mesh: THREE.Object3D): WalkerLimbs {
   const find = (name: string) => mesh.getObjectByName(name) ?? null;
+  const body = findGaitBody(mesh);
   return {
     leftArm: find("LeftArmPivot"),
     rightArm: find("RightArmPivot"),
     leftLeg: find("LeftLegPivot"),
     rightLeg: find("RightLegPivot"),
-    leftKnee: find("LeftKneePivot"),
-    rightKnee: find("RightKneePivot"),
+    gait: body && createGait(body),
   };
+}
+
+export function stepWalker(walker: WalkerLimbs, dt: number): void {
+  if (!walker.gait) return;
+  const armPitch = walker.gait.step(dt, true).leftLead * 0.55;
+  if (walker.leftArm) walker.leftArm.rotation.x = armPitch;
+  if (walker.rightArm) walker.rightArm.rotation.x = -armPitch;
 }
 
 export interface WalkPoint {
@@ -116,7 +125,6 @@ export function stepBoarding(
   cab: CarRig | null,
   isDoorwayFree: boolean,
   groundY: number,
-  timeSec: number,
   dt: number,
 ): void {
   const { mesh } = agent;
@@ -124,9 +132,10 @@ export function stepBoarding(
     const turn = Math.atan2(Math.sin(spot.yaw - agent.yaw), Math.cos(spot.yaw - agent.yaw));
     agent.yaw += turn * Math.min(1, dt * 8);
     mesh.rotation.y = agent.yaw;
-    mesh.position.y = groundY + Math.abs(Math.sin(timeSec * 3 + agent.speed * 9)) * 0.025;
-    setPose(agent, 0, 0);
+    mesh.position.y = groundY;
+    stepWalker(agent, dt);
     if (cab && isDoorwayFree && agent.ride.phase === "boarding") {
+      agent.gait?.release();
       agent.boarding = { phase: "hopping", from: mesh.position.clone(), fromYaw: agent.yaw, progress: 0 };
     }
     return;
