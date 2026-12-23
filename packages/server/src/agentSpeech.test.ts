@@ -15,9 +15,10 @@ vi.mock("@discordjs/voice", async (importOriginal) => ({
 
 vi.mock("discord.js", async (importOriginal) => {
   const { fakeDiscordClient } = await import("./discord/fakeVoiceCall.ts");
+  const original = await importOriginal<typeof import("discord.js")>();
   return {
-    ...(await importOriginal<object>()),
-    Client: fakeDiscordClient(new Map([["1", "Alice"]])),
+    ...original,
+    Client: fakeDiscordClient(original, new Map([["1", "Alice"]])),
     REST: class {
       setToken() {
         return this;

@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
 import { VoiceConnectionStatus, type AudioPlayer } from "@discordjs/voice";
-import { ChannelType, Events } from "discord.js";
+import type * as DiscordJs from "discord.js";
 import prism from "prism-media";
 
 const FRAME_MS = 20;
@@ -59,7 +59,10 @@ export class FakeVoiceCall extends EventEmitter {
   audibleSince(since: number): readonly HeardFrame[] {
     return this.heard.filter(
       ({ at, pcm }) =>
-        at >= since && new Int16Array(pcm.buffer, pcm.byteOffset, pcm.byteLength / 2).some((sample) => Math.abs(sample) > AUDIBLE_PEAK),
+        at >= since &&
+        new Int16Array(pcm.buffer, pcm.byteOffset, pcm.byteLength / 2).some(
+          (sample) => Math.abs(sample) > AUDIBLE_PEAK,
+        ),
     );
   }
 
@@ -83,7 +86,10 @@ export class FakeVoiceCall extends EventEmitter {
   }
 }
 
-export function fakeDiscordClient(people: ReadonlyMap<string, string>) {
+export function fakeDiscordClient(
+  { ChannelType, Events }: typeof DiscordJs,
+  people: ReadonlyMap<string, string>,
+) {
   const members = new Map(
     [...people].map(([id, displayName]) => [id, { id, displayName, user: { username: displayName, bot: false } }]),
   );
