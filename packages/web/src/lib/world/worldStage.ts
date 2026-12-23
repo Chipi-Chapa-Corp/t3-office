@@ -23,6 +23,7 @@ import { windUniforms } from "./wind.ts";
 
 const MAX_ANISOTROPY = 8;
 const MODULE_WIDTH = 1.6;
+const HALL_WALL_TOP = 0.965;
 const PARK_PAINT = new Map([
   [0x334155, 0xc9c4bb],
   [0x1e293b, 0xc7a27a],
@@ -276,6 +277,7 @@ export class WorldStage {
     if (this.#interior?.world === world && this.#interior.furnitureKey === furnitureKey) return false;
     this.#clearInterior();
     world.shell.visible = false;
+    world.flapBoards.standHangingBoardsOn(HALL_WALL_TOP);
     this.#paintPark(world);
     const plan = new OfficePlan(layout);
     const zones = findZones(plan, placed);
