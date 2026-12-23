@@ -1239,12 +1239,20 @@ export function App() {
   draftStorageKeyRef.current = draftStorageKey;
 
   useEffect(() => {
+    setTentativeVoice("");
     const saved = localStorage.getItem(draftStorageKey) ?? "";
     setDraft(saved);
   }, [draftStorageKey]);
 
   const handleChangeDraft = useCallback(
     (next: string) => {
+      setTentativeVoice("");
+      voiceBaseDraftRef.current = next;
+      if (voiceFinalizingRef.current) {
+        ignoreVoiceTranscriptsRef.current = true;
+        voiceFinalizingRef.current = false;
+        clientRef.current?.send({ type: "voice_stop", abort: true });
+      }
       setDraft(next);
       if (next.length > 0) {
         localStorage.setItem(draftStorageKey, next);
