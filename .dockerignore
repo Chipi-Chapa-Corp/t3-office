@@ -5,6 +5,5 @@ node_modules
 scripts
 assets
 .deploy-*
-.live-sync
 *.log
 .env

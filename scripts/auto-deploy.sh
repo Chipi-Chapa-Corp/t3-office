@@ -256,10 +256,6 @@ target=$(git rev-parse 'refs/deploy/main^{tree}')
 deployed=$(read_file "$releases/current")
 running=$(read_file "$releases/running")
 
-if [[ ! -e .deploy-runtime && -e .deploy-commit.sha ]]; then
-  runtime_key "$(cat .deploy-commit.sha)" >.deploy-runtime
-fi
-
 if [[ "$target" == "$deployed" && "$commit" != "$(read_file .deploy-commit)" ]]; then
   echo "$commit" >.deploy-commit
   publish_status "$commit"
