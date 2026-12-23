@@ -115,6 +115,14 @@ export interface WorldLabelAnchor {
   readonly z: number;
 }
 
+export function roomLabelText({ title }: OfficeRoom): string {
+  return title.length > 34 ? `${title.slice(0, 33)}…` : title;
+}
+
+export function subagentLabelText({ label }: OfficeZone): string {
+  return label.length > 20 ? `${label.slice(0, 19)}…` : label;
+}
+
 export interface MonitorScreenTarget {
   readonly mesh: THREE.Mesh;
   readonly materialIndex: number | null;
@@ -281,8 +289,17 @@ export function stepAnimatedDoubleDoor(
   return true;
 }
 
+export interface WallSegment {
+  readonly x: number;
+  readonly z: number;
+  readonly length: number;
+  readonly isHorizontal: boolean;
+}
+
 export interface BuiltOfficeWorld {
   readonly root: THREE.Group;
+  readonly shell: THREE.Group;
+  readonly wallSegments: readonly WallSegment[];
   readonly bounds: WorldBounds;
   readonly exteriorFootprint: ExteriorFootprint;
   readonly agentRigs: AnimatedAgentRig[];
@@ -413,7 +430,7 @@ interface OfficeSharedMaterials {
 
 let cachedOfficeMaterials: OfficeSharedMaterials | null = null;
 
-function getOfficeSharedMaterials(maxAnisotropy: number): OfficeSharedMaterials {
+export function getOfficeSharedMaterials(maxAnisotropy: number): OfficeSharedMaterials {
   if (cachedOfficeMaterials) return cachedOfficeMaterials;
   const oakPbr = getPbrTextureSet("oak_herringbone", maxAnisotropy, true);
   const terrazzoPbr = getPbrTextureSet("hallway_terrazzo", maxAnisotropy, true);
@@ -1462,11 +1479,10 @@ function buildWorkstation(
   }
 
   if (!isMain) {
-    const shortTitle = zone.label.length > 20 ? `${zone.label.slice(0, 19)}…` : zone.label;
     labels.push({
       id: `sub:${zone.id}`,
       kind: "subagent",
-      text: shortTitle,
+      text: subagentLabelText(zone),
       color: taskStatusColor.css,
       statusClass: taskStatusColor.statusClass,
       x: cx,
@@ -1527,6 +1543,8 @@ export function buildOfficeWorld3D(
   exteriorWalkMaxZ?: number,
 ): BuiltOfficeWorld {
   const root = new THREE.Group();
+  const shell = new THREE.Group();
+  root.add(shell);
   const agentRigs: AnimatedAgentRig[] = [];
   const agentRigByZoneId = new Map<string, AnimatedAgentRig>();
   const zoneHighlights = new Map<string, ZoneHighlightMats>();
@@ -1685,7 +1703,7 @@ export function buildOfficeWorld3D(
   hallFloor.userData.sharedMaterial = true;
   hallFloor.receiveShadow = true;
   hallFloor.matrixAutoUpdate = false;
-  root.add(hallFloor);
+  shell.add(hallFloor);
 
   const baseSpecs: WallBoxSpec[] = [];
   const capSpecs: WallBoxSpec[] = [];
@@ -1702,12 +1720,14 @@ export function buildOfficeWorld3D(
   const jambWidth = 0.12;
   const wallSegKeys = new Set<string>();
 
+  const wallSegments: WallSegment[] = [];
   const pushWallSeg = (cx: number, cz: number, sx: number, sz: number) => {
     if (sx <= 0.05 && sz <= 0.05) return;
     const isHorizontal = sx > sz;
     const segKey = `${isHorizontal ? "H" : "V"}:${cx.toFixed(2)},${cz.toFixed(2)},${sx.toFixed(2)},${sz.toFixed(2)}`;
     if (wallSegKeys.has(segKey)) return;
     wallSegKeys.add(segKey);
+    wallSegments.push({ x: cx, z: cz, length: isHorizontal ? sx : sz, isHorizontal });
 
     const span = isHorizontal ? sx : sz;
     const trimSpan = span > 0.22 ? span - 0.08 : span;
@@ -1868,11 +1888,10 @@ export function buildOfficeWorld3D(
       pushCornerColumn(px, pz);
     }
 
-    const doorTitle = room.title.length > 34 ? `${room.title.slice(0, 33)}…` : room.title;
     labels.push({
       id: `room:${room.id}`,
       kind: "room",
-      text: doorTitle,
+      text: roomLabelText(room),
       locked: !room.unlocked,
       color: room.ownerColor,
       x: toWorldX(room.doorRect.x + room.doorRect.w / 2),
@@ -1993,7 +2012,7 @@ export function buildOfficeWorld3D(
     roomFloorsMesh.userData.sharedMaterial = true;
     roomFloorsMesh.receiveShadow = true;
     roomFloorsMesh.matrixAutoUpdate = false;
-    root.add(roomFloorsMesh);
+    shell.add(roomFloorsMesh);
   }
 
   const subtractSpans = (
@@ -2391,13 +2410,17 @@ export function buildOfficeWorld3D(
   for (const inst of [
     buildInstancedBoxes(plinthSpecs, mats.plinthMat, false, true, true),
     buildInstancedBoxes(stepSpecs, mats.stepMat, false, true, true),
+    buildInstancedBoxes(doorLightSpecs, mats.doorLightMat, false, false, true),
+  ]) {
+    if (inst) root.add(inst);
+  }
+  for (const inst of [
     buildInstancedBoxes(baseSpecs, mats.wallBaseMat, true, true, true),
     buildInstancedBoxes(capSpecs, mats.wallCapMat, true, true, true),
     buildInstancedBoxes(glassSpecs, mats.wallGlassMat, false, false, true),
     buildInstancedBoxes(mullionSpecs, mats.wallMullionMat, false, true, true),
-    buildInstancedBoxes(doorLightSpecs, mats.doorLightMat, false, false, true),
   ]) {
-    if (inst) root.add(inst);
+    if (inst) shell.add(inst);
   }
 
   const roomFacingSouth = new Set<string>();
@@ -2591,7 +2614,7 @@ export function buildOfficeWorld3D(
   patioDeck.userData.sharedMaterial = true;
   patioDeck.receiveShadow = true;
   patioDeck.matrixAutoUpdate = false;
-  root.add(patioDeck);
+  shell.add(patioDeck);
 
   const postSpecs: WallBoxSpec[] = [];
   const railSpecs: WallBoxSpec[] = [];
@@ -2675,7 +2698,7 @@ export function buildOfficeWorld3D(
     buildInstancedBoxes(railSpecs, mats.fenceCedarMat, true, true, true),
     buildInstancedBoxes(lampCapSpecs, mats.bollardLampMat, false, false, true),
   ]) {
-    if (inst) root.add(inst);
+    if (inst) shell.add(inst);
   }
 
   const inlayRing = new THREE.Mesh(SHARED_INLAY_RING_GEO, mats.inlayRingMat);
@@ -2685,7 +2708,7 @@ export function buildOfficeWorld3D(
   inlayRing.position.set(dx, 0.029, dz);
   inlayRing.updateMatrix();
   inlayRing.matrixAutoUpdate = false;
-  root.add(inlayRing);
+  shell.add(inlayRing);
 
   const innerMedallion = new THREE.Mesh(SHARED_MEDALLION_GEO, mats.patioBorderMat);
   innerMedallion.userData.sharedGeometry = true;
@@ -2694,7 +2717,7 @@ export function buildOfficeWorld3D(
   innerMedallion.receiveShadow = true;
   innerMedallion.updateMatrix();
   innerMedallion.matrixAutoUpdate = false;
-  root.add(innerMedallion);
+  shell.add(innerMedallion);
 
   const newRoomSpinner = new THREE.Group();
   newRoomSpinner.position.set(dx, 1.32, dz);
@@ -2775,6 +2798,8 @@ export function buildOfficeWorld3D(
 
   return {
     root,
+    shell,
+    wallSegments,
     bounds: {
       minX: bMinX,
       maxX: bMaxX,

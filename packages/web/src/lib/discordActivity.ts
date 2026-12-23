@@ -1,6 +1,17 @@
-import { isDiscordActivity, setSessionToken, withBasePath } from "./appUrl.ts";
+import { isDiscordActivity, isDiscordProxyHost, setSessionToken, withBasePath } from "./appUrl.ts";
 
 type SpeakingListener = (speaking: boolean) => void;
+
+interface DiscordUserProfile {
+  readonly userId: string;
+  readonly displayName: string;
+}
+
+function parseUserProfile(user: unknown): DiscordUserProfile | null {
+  if (!user || typeof user !== "object") return null;
+  const { userId, displayName } = user as Record<string, unknown>;
+  return typeof userId === "string" && typeof displayName === "string" ? { userId, displayName } : null;
+}
 
 async function request(path: string, init?: RequestInit): Promise<Record<string, unknown>> {
   const response = await fetch(withBasePath(path), {
@@ -26,12 +37,20 @@ async function request(path: string, init?: RequestInit): Promise<Record<string,
   return data as Record<string, unknown>;
 }
 
-async function connect() {
+async function resolveClientId(): Promise<string> {
+  if (isDiscordProxyHost()) return window.location.hostname.split(".")[0]!;
   const { enabled, clientId } = await request("/api/discord/config");
   if (enabled !== true || typeof clientId !== "string") {
     throw new Error("Discord Activity is not configured");
   }
-  const { DiscordSDK, Events } = await import("@discord/embedded-app-sdk");
+  return clientId;
+}
+
+async function signIn() {
+  const [clientId, { DiscordSDK, Events }] = await Promise.all([
+    resolveClientId(),
+    import("@discord/embedded-app-sdk"),
+  ]);
   const sdk = new DiscordSDK(clientId, { disableConsoleLogOverride: true });
   const timeout = AbortSignal.timeout(15_000);
   await Promise.race([
@@ -51,7 +70,7 @@ async function connect() {
   const { code } = sdk.channelId
     ? await authorize(true).catch(() => authorize(false))
     : await authorize(false);
-  const { access_token, sessionToken } = await request("/api/discord/token", {
+  const { access_token, sessionToken, user } = await request("/api/discord/token", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ code }),
@@ -60,7 +79,12 @@ async function connect() {
     setSessionToken(sessionToken);
   }
   if (typeof access_token !== "string" || !access_token) throw new Error("Missing Discord token");
-  const { user } = await sdk.commands.authenticate({ access_token });
+  return { sdk, Events, accessToken: access_token, user: parseUserProfile(user) };
+}
+
+async function connect() {
+  const { sdk, Events, accessToken } = await startSignIn();
+  const { user } = await sdk.commands.authenticate({ access_token: accessToken });
   const listeners = new Set<SpeakingListener>();
   let speaking = false;
   const update =
@@ -109,10 +133,24 @@ async function connect() {
   };
 }
 
+let signedIn: ReturnType<typeof signIn> | undefined;
 let activity: ReturnType<typeof connect> | undefined;
+
+function startSignIn(): ReturnType<typeof signIn> {
+  signedIn ??= signIn();
+  return signedIn;
+}
 
 export async function getDiscordActivity() {
   if (!isDiscordActivity()) return null;
   activity ??= connect();
   return activity;
+}
+
+export async function getDiscordUser(): Promise<DiscordUserProfile | null> {
+  if (!isDiscordActivity()) return null;
+  const connected = getDiscordActivity();
+  connected.catch(() => undefined);
+  const { user } = await startSignIn();
+  return user ?? connected;
 }

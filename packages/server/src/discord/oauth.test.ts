@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import type { IdentityProvider } from "@t3-office/protocol";
+import type { IdentityProvider, RoomIdentity } from "@t3-office/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startOfficeServer, type OfficeServerOptions, type RunningOfficeServer } from "../index.ts";
 
@@ -135,6 +135,11 @@ it("shares one SDK handshake and forwards only the authenticated speaker", async
     );
   const dispatch = (evt: string, data: object) => send({ cmd: "DISPATCH", evt, nonce: null, data });
   const commands: string[] = [];
+  let authenticated = false;
+  let releaseAuthenticate = () => {};
+  const authenticateAllowed = new Promise<void>((resolve) => {
+    releaseAuthenticate = resolve;
+  });
   interface Command {
     cmd: string;
     nonce: string;
@@ -168,7 +173,14 @@ it("shares one SDK handshake and forwards only the authenticated speaker", async
         },
         SUBSCRIBE: { evt },
       };
-      send({ cmd, nonce, evt: null, data: replies[cmd] });
+      if (cmd !== "AUTHENTICATE") {
+        send({ cmd, nonce, evt: null, data: replies[cmd] });
+        return;
+      }
+      void authenticateAllowed.then(() => {
+        authenticated = true;
+        send({ cmd, nonce, evt: null, data: replies[cmd] });
+      });
     });
   vi.stubGlobal("window", {
     location,
@@ -183,11 +195,12 @@ it("shares one SDK handshake and forwards only the authenticated speaker", async
   });
   const http = vi
     .fn<typeof fetch>()
-    .mockResolvedValueOnce(Response.json({ enabled: true, clientId: "123" }))
-    .mockResolvedValueOnce(Response.json({ access_token: "access" }));
+    .mockResolvedValueOnce(
+      Response.json({ access_token: "access", user: { userId: "42", displayName: "Alice", voiceSource: "discord" } }),
+    );
   vi.stubGlobal("fetch", http);
   const { BrowserIdentityProvider } = await vi.importActual<{
-    BrowserIdentityProvider: new () => IdentityProvider;
+    BrowserIdentityProvider: new () => IdentityProvider & { rememberedIdentity(): RoomIdentity | null };
   }>("../../../web/src/lib/identity.ts");
   const { getDiscordActivity } = await vi.importActual<{
     getDiscordActivity(): Promise<{
@@ -195,22 +208,17 @@ it("shares one SDK handshake and forwards only the authenticated speaker", async
     }>;
   }>("../../../web/src/lib/discordActivity.ts");
   const provider = new BrowserIdentityProvider();
-  const [identity, activity] = await Promise.all([
-    provider.resolveIdentity(),
-    getDiscordActivity(),
-  ]);
-  expect(identity).toEqual({
-    externalUserId: "discord:42",
-    displayName: "Alice",
-    voiceSource: "discord",
-  });
+  expect(provider.rememberedIdentity()).toBeNull();
+  const alice = { externalUserId: "discord:42", displayName: "Alice", voiceSource: "discord" };
+  expect(await provider.resolveIdentity()).toEqual(alice);
+  expect(provider.rememberedIdentity()).toEqual(alice);
+  expect(authenticated).toBe(false);
+  releaseAuthenticate();
+  const activity = await getDiscordActivity();
   expect(activity).toMatchObject({ channelId: "c", guildId: "g" });
   expect(commands).toEqual(["AUTHORIZE", "AUTHENTICATE", "SPEAKING_START", "SPEAKING_STOP"]);
-  expect(http.mock.calls.map(([url]) => url)).toEqual([
-    "/.proxy/api/discord/config",
-    "/.proxy/api/discord/token",
-  ]);
-  expect(http.mock.calls[1]?.[1]?.body).toBe('{"code":"code"}');
+  expect(http.mock.calls.map(([url]) => url)).toEqual(["/.proxy/api/discord/token"]);
+  expect(http.mock.calls[0]?.[1]?.body).toBe('{"code":"code"}');
   const states: boolean[] = [];
   const unsubscribe = activity.onSelfSpeakingChange((active) => states.push(active));
   dispatch("SPEAKING_START", { user_id: "other" });

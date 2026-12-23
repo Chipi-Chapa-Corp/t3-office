@@ -104,6 +104,7 @@ import {
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
+import { layoutLookKey, layoutShapeKey } from "./lib/layoutKeys.ts";
 import { reuseUnchanged } from "./lib/reuseUnchanged.ts";
 import { preloadFurnitureThumbAtlas } from "./lib/furniture3d.ts";
 import { AuthRequiredError, BrowserIdentityProvider } from "./lib/identity.ts";
@@ -117,10 +118,14 @@ import {
 import { getDiscordActivity } from "./lib/discordActivity.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { preloadOfficeModels } from "./lib/modelLoader.ts";
+import { isRealtimeMatchPayload, MatchLink } from "./lib/matchLink.ts";
+import { toggleReadAloud } from "./lib/readAloud.ts";
+import { reachLaunchStage, takeLaunchTimings } from "./lib/launchTimings.ts";
 import { RoomClient } from "./lib/roomClient.ts";
 import { refineClockOffset } from "./lib/serverClock.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
 import { useBackdropDismiss } from "./lib/useBackdropDismiss.ts";
+import { ArtstyleSwitch, useArtstyleExperiment } from "./components/ArtstyleExperiment.tsx";
 
 const AgentPanel = lazy(() =>
   import("./components/AgentPanel.tsx").then((m) => ({ default: m.AgentPanel })),
@@ -269,69 +274,13 @@ function deriveRoomTitle(text: string): string {
   return firstLine.length > 52 ? `${firstLine.slice(0, 51)}…` : firstLine;
 }
 
-function computeLayoutKey(layout: OfficeLayout): string {
-  return JSON.stringify({
-    w: layout.width,
-    h: layout.height,
-    hall: [
-      layout.hallwayRect.x,
-      layout.hallwayRect.y,
-      layout.hallwayRect.w,
-      layout.hallwayRect.h,
-    ],
-    door: [
-      layout.newRoomDoor.rect.x,
-      layout.newRoomDoor.rect.y,
-      layout.newRoomDoor.rect.w,
-      layout.newRoomDoor.rect.h,
-    ],
-    janitor: layout.janitorRoom
-      ? [
-          layout.janitorRoom.rect.x,
-          layout.janitorRoom.rect.y,
-          layout.janitorRoom.rect.w,
-          layout.janitorRoom.rect.h,
-        ]
-      : null,
-    rooms: layout.rooms.map((r) => [
-      r.id,
-      r.title,
-      r.ownerColor,
-      r.rect.x,
-      r.rect.y,
-      r.rect.w,
-      r.rect.h,
-      r.doorRect.x,
-      r.doorRect.y,
-      r.doorRect.w,
-      r.doorRect.h,
-    ]),
-    zones: layout.zones.map((z) => [
-      z.id,
-      z.label,
-      z.provider,
-      z.rect.x,
-      z.rect.y,
-      z.rect.w,
-      z.rect.h,
-    ]),
-  });
-}
-
-function computeZoneStatusKey(layout: OfficeLayout): string {
-  const zonesPart = layout.zones.map((z) => `${z.id}:${z.status ?? ""}`).join("|");
-  const roomsPart = layout.rooms
-    .map((r) => `${r.id}:${r.unlocked ? 1 : 0}:${r.isPrivate ? 1 : 0}:${r.hostEnabled ? 1 : 0}`)
-    .join(",");
-  return `${zonesPart}#${roomsPart}`;
-}
-
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const artstyle = useArtstyleExperiment();
   const [identityReady, setIdentityReady] = useState(false);
   const [identityFailed, setIdentityFailed] = useState<string | null>(null);
   const [authLoginPrompt, setAuthLoginPrompt] = useState<{
@@ -348,7 +297,7 @@ export function App() {
   const [serverClockOffsetMs, setServerClockOffsetMs] = useState(0);
   const [weatherSeed, setWeatherSeed] = useState(1);
   const [layout, setLayout] = useState<OfficeLayout>(EMPTY_LAYOUT);
-  const [layoutKey, setLayoutKey] = useState(() => computeLayoutKey(EMPTY_LAYOUT));
+  const [layoutKey, setLayoutKey] = useState(() => layoutShapeKey(EMPTY_LAYOUT));
   const [hosts, setHosts] = useState<T3HostSummary[]>([]);
   const [threads, setThreads] = useState<T3ThreadSummary[]>([]);
   const [availableThreads, setAvailableThreads] = useState<T3ThreadSummary[]>([]);
@@ -492,6 +441,14 @@ export function App() {
   const drinkHoldTimerRef = useRef<number | null>(null);
 
   const clientRef = useRef<RoomClient | null>(null);
+  const [matchLink] = useState(() => new MatchLink((message) => clientRef.current?.send(message)));
+  const [frontendBuild, setFrontendBuild] = useState<FrontendBuildInfo | null>(null);
+
+  useEffect(() => {
+    if (frontendBuild && !activeMiniGame) {
+      window.__T3_OFFICE_HOT__?.applyUpdate(frontendBuild);
+    }
+  }, [activeMiniGame, frontendBuild]);
   const micRef = useRef<MicCaptureSession | null>(null);
   const threadPopoverRef = useRef<HTMLDivElement | null>(null);
   const recordingRef = useRef(false);
@@ -549,6 +506,11 @@ export function App() {
     setSceneReady(true);
   }, []);
 
+  const reportLaunch = useCallback(() => {
+    const timings = takeLaunchTimings(serverClockOffsetRef.current);
+    if (timings) clientRef.current?.send({ type: "launch_timings", timings });
+  }, []);
+
   const showError = useCallback((message: string) => {
     setErrorToast(message);
     window.setTimeout(() => {
@@ -578,14 +540,25 @@ export function App() {
   }, [furniture, soundEngine]);
 
   useEffect(() => {
+    const enterAs = (id: RoomIdentity) => {
+      reachLaunchStage("identity");
+      setIdentity(id);
+      if (id.displayName.length > 0) {
+        setNameInput(id.displayName);
+      }
+      setIdentityReady(true);
+    };
+    const remembered = identityProvider.rememberedIdentity();
+    if (remembered) enterAs(remembered);
     void identityProvider
       .resolveIdentity()
       .then((id) => {
-        setIdentity(id);
-        if (id.displayName.length > 0) {
-          setNameInput(id.displayName);
+        if (remembered && remembered.externalUserId !== id.externalUserId) {
+          window.location.reload();
+          return;
         }
-        setIdentityReady(true);
+        if (!remembered) enterAs(id);
+        clientRef.current?.connect();
       })
       .catch((err: unknown) => {
         if (err instanceof AuthRequiredError) {
@@ -599,11 +572,12 @@ export function App() {
           });
           return;
         }
-        setIdentityFailed(
+        const message =
           err instanceof Error && err.message.trim().length > 0
             ? err.message
-            : "Sign-in failed. Check the office configuration and try again.",
-        );
+            : "Sign-in failed. Check the office configuration and try again.";
+        if (clientRef.current?.connected) showError(message);
+        else setIdentityFailed(message);
       });
   }, []);
 
@@ -616,8 +590,9 @@ export function App() {
       name: savedName,
       externalUserId: identity.externalUserId,
       voiceSource: identity.voiceSource,
+      resumeMinigamesFrom: matchLink.resumeFrom,
     });
-  }, [connected, joined, identityReady, identity]);
+  }, [connected, joined, identityReady, identity, matchLink]);
 
   useEffect(() => {
     void preloadOfficeModels();
@@ -732,6 +707,7 @@ export function App() {
     const client = new RoomClient({
       onOpen: () => setConnected(true),
       onClose: () => {
+        matchLink.onDisconnected();
         setConnected(false);
         setJoined(false);
         recordingRef.current = false;
@@ -758,9 +734,9 @@ export function App() {
           if (typeof msg.weatherSeed === "number") {
             setWeatherSeed(msg.weatherSeed);
           }
-          const nextKey = computeLayoutKey(msg.layout);
+          const nextKey = layoutShapeKey(msg.layout);
           layoutKeyRef.current = nextKey;
-          statusKeyRef.current = computeZoneStatusKey(msg.layout);
+          statusKeyRef.current = layoutLookKey(msg.layout);
           setLayout(msg.layout);
           setLayoutKey(nextKey);
           avatarStore.setAll(msg.avatars);
@@ -781,8 +757,9 @@ export function App() {
             setLeaderboard(msg.leaderboard);
           }
           if (msg.frontendBuild) {
-            window.__T3_OFFICE_HOT__?.applyUpdate(msg.frontendBuild);
+            setFrontendBuild(msg.frontendBuild);
           }
+          matchLink.onJoined(msg.serverTimeMs);
           setJoined(true);
           return;
         }
@@ -791,7 +768,11 @@ export function App() {
           return;
         }
         if (msg.type === "frontend_update") {
-          window.__T3_OFFICE_HOT__?.applyUpdate(msg.build);
+          setFrontendBuild(msg.build);
+          return;
+        }
+        if (msg.type === "minigame_delivered") {
+          matchLink.onDelivered(msg.deliveryId);
           return;
         }
         if (msg.type === "graffiti_stroke") {
@@ -869,8 +850,8 @@ export function App() {
           if (typeof msg.weatherSeed === "number") {
             setWeatherSeed((prev) => (prev === msg.weatherSeed ? prev : msg.weatherSeed!));
           }
-          const nextKey = computeLayoutKey(msg.layout);
-          const nextStatusKey = computeZoneStatusKey(msg.layout);
+          const nextKey = layoutShapeKey(msg.layout);
+          const nextStatusKey = layoutLookKey(msg.layout);
           if (nextKey !== layoutKeyRef.current) {
             layoutKeyRef.current = nextKey;
             statusKeyRef.current = nextStatusKey;
@@ -1085,16 +1066,6 @@ export function App() {
           }
           return;
         }
-        if (msg.type === "tts_ready") {
-          const audio = new Audio(withBasePath(msg.audioUrl));
-          const stopFollowing = soundEngine.followMasterVolume((volume) => {
-            audio.volume = volume;
-          });
-          audio.addEventListener("ended", stopFollowing);
-          audio.addEventListener("error", stopFollowing);
-          void audio.play();
-          return;
-        }
         if (msg.type === "mcp_oauth_ready") {
           setOauthAuthorizeUrl(msg.authorizeUrl);
           void getDiscordActivity().then((act) => {
@@ -1109,6 +1080,7 @@ export function App() {
           return;
         }
         if (msg.type === "minigame_event") {
+          if (!matchLink.accept(msg)) return;
           const evId = matchEventSeqRef.current++;
           const ev: MiniGameMatchEvent = {
             id: evId,
@@ -1119,8 +1091,7 @@ export function App() {
             payload: msg.payload,
             timestamp: msg.timestamp,
           };
-          const evType = typeof msg.payload.type === "string" ? msg.payload.type : "";
-          if (evType === "pp_paddle" || evType === "pp_spectate") {
+          if (isRealtimeMatchPayload(msg.payload)) {
             for (const listener of realtimeMatchListenersRef.current) {
               listener(ev);
             }
@@ -1140,12 +1111,12 @@ export function App() {
       },
     });
     clientRef.current = client;
-    client.connect();
+    if (!isDiscordActivity() || identityProvider.rememberedIdentity()) client.connect();
     return () => {
       micRef.current?.stop();
       client.close();
     };
-  }, [avatarStore, showError, identityReady]);
+  }, [avatarStore, showError, identityReady, matchLink]);
 
   const myNameLower = (identity?.displayName || nameInput).trim().toLowerCase();
 
@@ -1493,7 +1464,7 @@ export function App() {
 
   const handleFinishMiniGame = useCallback(
     (furnitureId: string, score: number, won: boolean, summary: string) => {
-      clientRef.current?.send({
+      matchLink.send({
         type: "report_game_result",
         furnitureId,
         score,
@@ -1501,7 +1472,7 @@ export function App() {
         summary,
       });
     },
-    [],
+    [matchLink],
   );
 
   const handleTeleportHallway = useCallback(() => {
@@ -1628,43 +1599,12 @@ export function App() {
   const handleEnterConnectTile = useCallback(() => setShowHostModal(true), []);
 
   const handleReadAloud = useCallback(
-    (hostId: string, text: string) => {
-      const host = hosts.find((h) => h.id === hostId);
-      if (host?.ttsAvailable) {
-        clientRef.current?.send({ type: "request_tts", hostId, text });
-        return;
-      }
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        showError("Speech playback is not supported in this browser.");
-        return;
-      }
-      const synth = window.speechSynthesis;
-      if (synth.speaking) {
-        synth.cancel();
-        return;
-      }
-      const cleaned = text
-        .replace(/```[\s\S]*?```/g, " ")
-        .replace(/`([^`]+)`/g, "$1")
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-        .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-        .replace(/[*_~#>]+/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-      if (cleaned.length === 0) return;
-      const utter = new SpeechSynthesisUtterance(cleaned.slice(0, 1200));
-      utter.lang = /[а-яёА-ЯЁ]/.test(cleaned) ? "ru-RU" : "en-US";
-      utter.rate = 1.04;
-      synth.cancel();
-      const stopFollowing = soundEngine.followMasterVolume((volume) => {
-        utter.volume = volume;
-        if (volume === 0) synth.cancel();
-      });
-      utter.addEventListener("end", stopFollowing);
-      utter.addEventListener("error", stopFollowing);
-      synth.speak(utter);
-    },
-    [hosts, showError, soundEngine],
+    (messageId: string, text: string) =>
+      toggleReadAloud(messageId, text, {
+        followVolume: (follower) => soundEngine.followMasterVolume(follower),
+        onError: showError,
+      }),
+    [showError, soundEngine],
   );
 
   const handleSettleRoom = useCallback((hostId: string, threadId: string) => {
@@ -1975,6 +1915,7 @@ export function App() {
         const ok = client.send({
           type: "send_vakhter_message",
           text,
+          attachments,
         });
         if (!ok) {
           showError("Connection lost — message kept in draft. Retry in a second.");
@@ -1993,7 +1934,7 @@ export function App() {
           threadId: activeZone.targetThreadId,
           text,
           mode,
-          attachments: attachments.length > 0 ? attachments : undefined,
+          attachments,
         });
         if (!ok) {
           showError("Connection lost — message kept in draft. Retry in a second.");
@@ -2016,6 +1957,7 @@ export function App() {
         projectId: quickProject?.id ?? null,
         title: deriveRoomTitle(text),
         message: text,
+        attachments,
         scratch: isScratch,
         worktree: !isScratch && quickWorktree,
         modelSelection: quickModelSelection ?? undefined,
@@ -2354,14 +2296,14 @@ export function App() {
       kind: ActiveMiniGame["kind"],
       payload: Record<string, unknown>,
     ) => {
-      clientRef.current?.send({
+      matchLink.send({
         type: "minigame_event",
         furnitureId,
         kind,
         payload,
       });
     },
-    [],
+    [matchLink],
   );
 
   useEffect(() => {
@@ -2432,62 +2374,67 @@ export function App() {
     <div className="app-shell">
       <div className="workspace">
         <div className="stage-container">
-          <OfficeScene3D
-            layout={layout}
-            layoutKey={layoutKey}
-            avatarStore={avatarStore}
-            soundEngine={soundEngine}
-            selfId={selfId}
-            activeZoneId={selfActiveZoneId}
-            isSelfTyping={isSelfTyping}
-            isSelfTalking={isSelfSpeaking}
-            walkTarget={walkTarget}
-            smokePuffs={smokePuffs}
-            furniture={furniture}
-            furnitureInteractions={furnitureInteractions}
-            thrownFurnitureEvents={thrownFurnitureEvents}
-            thrownAgentEvents={thrownAgentEvents}
-            vehicleTrickEvents={vehicleTrickEvents}
-            mopScrubEvents={mopScrubEvents}
-            graffitiStrokes={graffitiStrokes}
-            buildMode={buildMode}
-            buildTool={buildTool}
-            sidebarWidth={0}
-            behindBlur={expandedChatOpen && isInAgentZone}
-            serverClockOffsetMs={serverClockOffsetMs}
-            weatherSeed={weatherSeed}
-            onPlaceFurniture={handlePlaceFurniture}
-            onRemoveFurniture={handleRemoveFurniture}
-            onInteractFurniture={handleInteractFurniture}
-            onOpenFurnitureMenu={setMenuItemId}
-            onClearWalkTarget={handleClearWalkTarget}
-            onMoveSelf={handleMoveSelf}
-            onSitSelf={handleSitSelf}
-            onSmokeState={handleSmokeState}
-            onPickupFurniture={handlePickupFurniture}
-            onThrowFurniture={handleThrowFurniture}
-            onPickupAgent={handlePickupAgent}
-            onThrowAgent={handleThrowAgent}
-            onPaintGraffiti={handlePaintGraffiti}
-            onMopScrub={handleMopScrub}
-            onPerformTrick={handlePerformTrick}
-            onVehicleCrash={handleVehicleCrash}
-            onDrinkState={handleDrinkState}
-            externalDrinking={holdingDrinkBtn}
-            onCancelMiniGame={handleCancelMiniGame}
-            onEnterConnectTile={handleEnterConnectTile}
-            onSceneReady={handleSceneReady}
-            threads={threads}
-            standSummaryByKey={standSummaryByKey}
-            mediaItemsByKey={mediaItemsByKey}
-            focusedStand={focusedStand}
-            onSelectStand={handleSelectStand}
-            onOpenMediaLightbox={handleOpenMediaLightbox}
-            vakhter={sceneVakhter}
-            janitorRef={janitorStateRef}
-            bubbleAnchorElsRef={bubbleAnchorElsRef}
-            onSelectVakhter={handleSelectVakhter}
-          />
+          {!artstyle.isPending && (
+            <OfficeScene3D
+              key={artstyle.isChosen ? "experimental" : "classic"}
+              experiment={artstyle.experiment}
+              layout={layout}
+              layoutKey={layoutKey}
+              avatarStore={avatarStore}
+              soundEngine={soundEngine}
+              selfId={selfId}
+              activeZoneId={selfActiveZoneId}
+              isSelfTyping={isSelfTyping}
+              isSelfTalking={isSelfSpeaking}
+              walkTarget={walkTarget}
+              smokePuffs={smokePuffs}
+              furniture={furniture}
+              furnitureInteractions={furnitureInteractions}
+              thrownFurnitureEvents={thrownFurnitureEvents}
+              thrownAgentEvents={thrownAgentEvents}
+              vehicleTrickEvents={vehicleTrickEvents}
+              mopScrubEvents={mopScrubEvents}
+              graffitiStrokes={graffitiStrokes}
+              buildMode={buildMode}
+              buildTool={buildTool}
+              sidebarWidth={0}
+              behindBlur={expandedChatOpen && isInAgentZone}
+              serverClockOffsetMs={serverClockOffsetMs}
+              weatherSeed={weatherSeed}
+              onPlaceFurniture={handlePlaceFurniture}
+              onRemoveFurniture={handleRemoveFurniture}
+              onInteractFurniture={handleInteractFurniture}
+              onOpenFurnitureMenu={setMenuItemId}
+              onClearWalkTarget={handleClearWalkTarget}
+              onMoveSelf={handleMoveSelf}
+              onSitSelf={handleSitSelf}
+              onSmokeState={handleSmokeState}
+              onPickupFurniture={handlePickupFurniture}
+              onThrowFurniture={handleThrowFurniture}
+              onPickupAgent={handlePickupAgent}
+              onThrowAgent={handleThrowAgent}
+              onPaintGraffiti={handlePaintGraffiti}
+              onMopScrub={handleMopScrub}
+              onPerformTrick={handlePerformTrick}
+              onVehicleCrash={handleVehicleCrash}
+              onDrinkState={handleDrinkState}
+              externalDrinking={holdingDrinkBtn}
+              onCancelMiniGame={handleCancelMiniGame}
+              onEnterConnectTile={handleEnterConnectTile}
+              onSceneReady={handleSceneReady}
+              threads={threads}
+              standSummaryByKey={standSummaryByKey}
+              mediaItemsByKey={mediaItemsByKey}
+              focusedStand={focusedStand}
+              onSelectStand={handleSelectStand}
+              onOpenMediaLightbox={handleOpenMediaLightbox}
+              vakhter={sceneVakhter}
+              janitorRef={janitorStateRef}
+              bubbleAnchorElsRef={bubbleAnchorElsRef}
+              onSelectVakhter={handleSelectVakhter}
+            />
+          )}
+          <ArtstyleSwitch choice={artstyle} />
 
           <WorldBubblesOverlay
             bubbleAnchorElsRef={bubbleAnchorElsRef}
@@ -3302,6 +3249,7 @@ export function App() {
         connected={connected}
         joined={joined}
         sceneReady={sceneReady}
+        onFinished={reportLaunch}
         blockedByJoinModal={
           Boolean(authLoginPrompt) ||
           Boolean(identityFailed) ||

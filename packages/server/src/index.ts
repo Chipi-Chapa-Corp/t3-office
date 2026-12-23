@@ -31,12 +31,14 @@ import {
   type FurnitureKind,
   type GraffitiStroke,
   type LeaderboardEntry,
+  type MinigameEventMessage,
   type MinigameLeaderboard,
   type OfficeLayout,
   type OfficeRoom,
   type OfficeZone,
   type ServerMessage,
   type T3Attachment,
+  type UploadAttachmentInput,
   type T3AttachmentKind,
   type T3BrowserTab,
   type T3DeviceSession,
@@ -69,7 +71,10 @@ import {
 } from "./mcpServer.ts";
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
+import { LaunchLog } from "./launchLog.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
+import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
+import { handleReadAloud } from "./readAloud.ts";
 import { TunnelHub } from "./tunnelHub.ts";
 import { VoiceRouter } from "./voiceRouter.ts";
 import { createDiscordConfig, exchangeDiscordCode, readDiscordCode } from "./discord/oauth.ts";
@@ -88,6 +93,7 @@ import {
 } from "./discord/auth.ts";
 import { type AzureSpeechConfig } from "./discord/azureSpeech.ts";
 import { AgentSpeechQueue } from "./discord/agentSpeechQueue.ts";
+import { warmUpLocalSpeech } from "./discord/localTts.ts";
 import { type PollyTtsConfig } from "./discord/pollyTts.ts";
 import { CALL_RECORDINGS_DIRECTORY, CallRecorder, type CallRecorderOptions } from "./discord/callRecorder.ts";
 import { VakhterSession } from "./discord/vakhterSession.ts";
@@ -130,12 +136,6 @@ export interface OfficeServerOptions {
   readonly mcpToken?: string;
   readonly requireDiscordAuth?: boolean;
   readonly publicOrigin?: string;
-}
-
-interface TtsClip {
-  readonly mimeType: string;
-  readonly bytes: Uint8Array;
-  readonly expiresAt: number;
 }
 
 interface StoredOfficeAttachment {
@@ -328,7 +328,6 @@ export async function startOfficeServer(
   });
   const voiceRouter = new VoiceRouter(hosts);
   const clients = new Map<string, WebSocket>();
-  const ttsClips = new Map<string, TtsClip>();
   const officeAttachments = new Map<string, StoredOfficeAttachment>();
   const officeAttachmentsDir = options.stateFile
     ? path.join(path.dirname(options.stateFile), "attachments")
@@ -364,6 +363,26 @@ export async function startOfficeServer(
       readonly updatedAt: number;
     }
   >();
+  const deliveredGameMessages = new Map<
+    string,
+    { readonly deliveredAt: number; readonly event: MinigameEventMessage | null }
+  >();
+  const recordGameMessageDelivery = (
+    ws: WebSocket,
+    deliveryId: string,
+    event: MinigameEventMessage | null,
+  ): void => {
+    const now = Date.now();
+    for (const [id, { deliveredAt }] of deliveredGameMessages) {
+      if (now - deliveredAt < LIVE_SESSION_TTL_MS) break;
+      deliveredGameMessages.delete(id);
+    }
+    deliveredGameMessages.set(deliveryId, { deliveredAt: now, event });
+    sendTo(ws, { type: "minigame_delivered", deliveryId });
+  };
+  const liveSessionFilePath = options.stateFile
+    ? path.join(path.dirname(options.stateFile), "live-session.json")
+    : null;
   const activityTracker = new OfficeActivityTracker();
   const drinkTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const throwTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -373,6 +392,9 @@ export async function startOfficeServer(
   const graffitiFilePath = options.stateFile
     ? path.join(path.dirname(options.stateFile), "graffiti.json")
     : null;
+  const launchLog = new LaunchLog(
+    options.stateFile ? path.join(path.dirname(options.stateFile), "launches.json") : null,
+  );
   const leaderboardFilePath = options.stateFile
     ? path.join(path.dirname(options.stateFile), "leaderboard.json")
     : null;
@@ -549,8 +571,21 @@ export async function startOfficeServer(
     hostId: string,
     threadId: string,
     text: string,
-    attachments: T3Attachment[],
+    uploads: readonly UploadAttachmentInput[] = [],
   ): void {
+    if (uploads.length === 0) return;
+    const attachments = uploads.map((upload): T3Attachment => {
+      const bytes = new Uint8Array(Buffer.from(upload.base64, "base64"));
+      const id = storeOfficeAttachment(upload.mimeType, bytes);
+      return {
+        id,
+        name: upload.name,
+        mimeType: upload.mimeType,
+        url: `/api/office-attachments/${id}`,
+        kind: classifyOfficeAttachmentKind(upload.mimeType, upload.name),
+        sizeBytes: bytes.byteLength,
+      };
+    });
     const key = `${hostId}:${threadId}`;
     const list = recordedAttachmentsByThread.get(key) ?? [];
     list.push({ text, sentAt: Date.now(), attachments });
@@ -2235,6 +2270,7 @@ export async function startOfficeServer(
             targetAvatarId,
           }),
         tracker: activityTracker,
+        getRecentLaunches: () => launchLog.recent(),
         agentSpeech,
         bearerToken: effectiveMcpToken,
         requireAuth: discordAuthRequired,
@@ -2557,19 +2593,10 @@ export async function startOfficeServer(
       return;
     }
 
-    const ttsMatch = /^\/api\/tts\/([^/]+)$/.exec(url.pathname);
-    if (ttsMatch && req.method === "GET") {
+    if (url.pathname === "/api/read-aloud" && req.method === "POST") {
       const auth = await requireHttpDiscordSession(req, res, url);
       if (!auth.ok) return;
-      const clip = ttsClips.get(ttsMatch[1]!);
-      if (!clip || clip.expiresAt < Date.now()) {
-        ttsClips.delete(ttsMatch[1]!);
-        res.writeHead(404, { "Content-Type": "text/plain" });
-        res.end("Audio clip expired");
-        return;
-      }
-      res.writeHead(200, { "Content-Type": clip.mimeType });
-      res.end(Buffer.from(clip.bytes));
+      await handleReadAloud(req, res);
       return;
     }
 
@@ -2587,7 +2614,7 @@ export async function startOfficeServer(
           }
         } catch {}
       }
-      if (!stat) {
+      if (!stat && !rel.startsWith("assets/")) {
         try {
           const st = fs.statSync(filePath);
           if (st.isFile()) stat = st;
@@ -2741,6 +2768,47 @@ export async function startOfficeServer(
     syncAll();
   };
 
+  const liveSession = liveSessionFilePath ? takeLiveSession(liveSessionFilePath) : null;
+  if (liveSession) {
+    const placeAvatars = (): void => {
+      for (const { externalUserId, avatar } of liveSession.avatars) {
+        office.restoreAvatar(externalUserId, avatar);
+      }
+    };
+    for (const hostId of liveSession.absentHostIds) {
+      absentHostIds.add(hostId);
+    }
+    placeAvatars();
+    hosts.restoreHosts(liveSession.hosts);
+    placeAvatars();
+    for (const { avatar } of liveSession.avatars) {
+      disconnectTimers.set(
+        avatar.id,
+        setTimeout(() => {
+          disconnectTimers.delete(avatar.id);
+          office.removeAvatar(avatar.id);
+          broadcast({ type: "avatar_left", avatarId: avatar.id });
+          closeRoomsForDisconnectedUser(avatar.id, avatar.name);
+        }, disconnectGraceMs),
+      );
+    }
+    for (const { furnitureId, ...snapshot } of liveSession.minigameSnapshots) {
+      const item = hosts.getFurnitureById(furnitureId);
+      if (!item) continue;
+      savedMinigameSnapshots.set(furnitureId, snapshot);
+      activityTracker.recordMinigameEvent(
+        item,
+        snapshot.actorId,
+        snapshot.actorName,
+        snapshot.payload,
+        snapshot.updatedAt,
+      );
+    }
+    for (const { deliveryId, ...delivery } of liveSession.deliveredGameMessages) {
+      deliveredGameMessages.set(deliveryId, delivery);
+    }
+  }
+
   onVoicePresenceRef = (event) => {
     if (event.type === "left" && event.userId) {
       closeRoomsForDisconnectedUser(`u:discord:${event.userId}`, event.displayName ?? "");
@@ -2870,6 +2938,7 @@ export async function startOfficeServer(
     });
 
     ws.on("message", (raw, isBinary) => {
+      if (closed) return;
       socketAlive.set(socketId, true);
       if (isBinary) {
         const bytes = new Uint8Array(
@@ -3050,6 +3119,11 @@ export async function startOfficeServer(
         leaderboard: getLeaderboardSnapshot(),
         frontendBuild: currentFrontendBuild,
       });
+      if (msg.resumeMinigamesFrom !== undefined) {
+        for (const { event } of deliveredGameMessages.values()) {
+          if (event && event.timestamp >= msg.resumeMinigamesFrom) sendTo(ws, event);
+        }
+      }
       broadcast({ type: "avatar_updated", avatar });
       activityTracker.recordActivity({
         kind: "join",
@@ -3057,6 +3131,11 @@ export async function startOfficeServer(
         summary: `${avatar.name} joined the office`,
         zoneId: avatar.activeZoneId,
       });
+      return;
+    }
+
+    if (msg.type === "launch_timings") {
+      launchLog.record(msg.timings);
       return;
     }
 
@@ -3837,7 +3916,9 @@ export async function startOfficeServer(
           senderName,
           msg.text,
           avatarId,
+          msg.attachments,
         );
+        recordSentAttachments(hostId, threadId, `[${senderName}]: ${msg.text.trim()}`, msg.attachments);
         const adapter = hosts.getAdapter(hostId);
         if (adapter) {
           const snapshot = await adapter.readThread(threadId).catch(() => null);
@@ -3900,21 +3981,7 @@ export async function startOfficeServer(
         await briefings.deliver(msg.hostId, deliverThreadId, attributed, (text) =>
           adapter.sendMessage(deliverThreadId, text, msg.mode, msg.attachments),
         );
-        if (msg.attachments && msg.attachments.length > 0) {
-          const savedAttachments: T3Attachment[] = msg.attachments.map((att) => {
-            const bytes = new Uint8Array(Buffer.from(att.base64, "base64"));
-            const storedId = storeOfficeAttachment(att.mimeType, bytes);
-            return {
-              id: storedId,
-              name: att.name,
-              mimeType: att.mimeType,
-              url: `/api/office-attachments/${storedId}`,
-              kind: classifyOfficeAttachmentKind(att.mimeType, att.name),
-              sizeBytes: bytes.byteLength,
-            };
-          });
-          recordSentAttachments(msg.hostId, deliverThreadId, attributed, savedAttachments);
-        }
+        recordSentAttachments(msg.hostId, deliverThreadId, attributed, msg.attachments);
         const result = await adapter.readThread(deliverThreadId);
         const snapshot = threadSnapshot(msg.hostId, deliverThreadId, result);
         recordThreadStandSummary(msg.hostId, deliverThreadId, snapshot.standSummary);
@@ -3986,11 +4053,15 @@ export async function startOfficeServer(
         if (clearedPtt) {
           broadcast({ type: "avatar_updated", avatar: clearedPtt });
         }
-        const message = msg.message?.trim() ? briefings.brief(msg.hostId, msg.message) : undefined;
+        const message =
+          msg.message?.trim() || msg.attachments?.length
+            ? briefings.brief(msg.hostId, msg.message ?? "")
+            : undefined;
         const threadId = await adapter.launchThread({
           projectId: msg.projectId,
           title: msg.title,
           message,
+          attachments: msg.attachments,
           scratch: msg.scratch,
           worktree: msg.worktree,
           modelSelection: msg.modelSelection,
@@ -3998,6 +4069,7 @@ export async function startOfficeServer(
           interactionMode: msg.interactionMode,
         });
         if (message === undefined) briefings.expectFirstMessage(msg.hostId, threadId);
+        recordSentAttachments(msg.hostId, threadId, msg.message ?? "", msg.attachments);
         hosts.pinThread(msg.hostId, threadId);
         await hosts.refreshHost(msg.hostId);
         const currentLayout = office.getLayout();
@@ -4030,30 +4102,6 @@ export async function startOfficeServer(
         sendTo(ws, {
           type: "error",
           message: err instanceof Error ? err.message : "Failed to launch thread",
-        });
-      }
-      return;
-    }
-
-    if (msg.type === "request_tts") {
-      const adapter = hosts.getAdapter(msg.hostId);
-      if (!adapter) {
-        sendTo(ws, { type: "error", message: "T3 host not found" });
-        return;
-      }
-      try {
-        const audio = await adapter.synthesizeSpeech(msg.text);
-        const clipId = crypto.randomBytes(6).toString("hex");
-        ttsClips.set(clipId, {
-          mimeType: audio.mimeType,
-          bytes: audio.bytes,
-          expiresAt: Date.now() + 5 * 60_000,
-        });
-        sendTo(ws, { type: "tts_ready", audioUrl: `/api/tts/${clipId}` });
-      } catch (err) {
-        sendTo(ws, {
-          type: "error",
-          message: err instanceof Error ? err.message : "TTS synthesis failed",
         });
       }
       return;
@@ -4396,7 +4444,17 @@ export async function startOfficeServer(
       return;
     }
 
+    if (
+      (msg.type === "report_game_result" || msg.type === "minigame_event") &&
+      msg.deliveryId !== undefined &&
+      deliveredGameMessages.has(msg.deliveryId)
+    ) {
+      sendTo(ws, { type: "minigame_delivered", deliveryId: msg.deliveryId });
+      return;
+    }
+
     if (msg.type === "report_game_result") {
+      if (msg.deliveryId !== undefined) recordGameMessageDelivery(ws, msg.deliveryId, null);
       const item = hosts.getFurnitureById(msg.furnitureId);
       if (!item) return;
       savedMinigameSnapshots.delete(item.id);
@@ -4470,7 +4528,7 @@ export async function startOfficeServer(
         }
       }
       activityTracker.recordMinigameEvent(item, avatarId, actorName, msg.payload, now);
-      broadcast({
+      const event: MinigameEventMessage = {
         type: "minigame_event",
         furnitureId: item.id,
         kind: msg.kind,
@@ -4478,7 +4536,10 @@ export async function startOfficeServer(
         actorName,
         payload: msg.payload,
         timestamp: now,
-      });
+        deliveryId: msg.deliveryId,
+      };
+      if (msg.deliveryId !== undefined) recordGameMessageDelivery(ws, msg.deliveryId, event);
+      broadcast(event);
     }
   }
 
@@ -4518,6 +4579,22 @@ export async function startOfficeServer(
     close: (closeOptions) =>
       new Promise<void>((resolve) => {
         closed = true;
+        if (liveSessionFilePath) {
+          saveLiveSession(liveSessionFilePath, {
+            savedAt: Date.now(),
+            avatars: office.getSignedInAvatars(),
+            hosts: hosts.getHostsWithThreads(),
+            absentHostIds: Array.from(absentHostIds),
+            minigameSnapshots: Array.from(savedMinigameSnapshots, ([furnitureId, snapshot]) => ({
+              furnitureId,
+              ...snapshot,
+            })),
+            deliveredGameMessages: Array.from(deliveredGameMessages, ([deliveryId, delivery]) => ({
+              deliveryId,
+              ...delivery,
+            })),
+          });
+        }
         janitor.stop();
         clearInterval(standProbeTimer);
         clearInterval(heartbeatTimer);
@@ -4612,6 +4689,7 @@ if (isEntrypoint) {
 
   if (isStandby) await waitForPreviousVersion();
 
+  warmUpLocalSpeech();
   void startOfficeServer({
     port,
     demoMode,

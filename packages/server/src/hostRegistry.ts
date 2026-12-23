@@ -1368,6 +1368,24 @@ export class HostRegistry {
     return null;
   }
 
+  getHostsWithThreads(): { summary: T3HostSummary; threads: T3ThreadSummary[] }[] {
+    return Array.from(this.#threadsByHost, ([id, threads]) => ({
+      summary: this.#summaries.get(id)!,
+      threads,
+    }));
+  }
+
+  restoreHosts(
+    saved: readonly { readonly summary: T3HostSummary; readonly threads: T3ThreadSummary[] }[],
+  ): void {
+    for (const { summary, threads } of saved) {
+      if (!this.#adapters.has(summary.id) || this.#threadsByHost.has(summary.id)) continue;
+      this.#summaries.set(summary.id, summary);
+      this.#threadsByHost.set(summary.id, threads);
+    }
+    this.#emitChangeIfNeeded();
+  }
+
   async refreshHost(hostId: string): Promise<void> {
     const adapter = this.#adapters.get(hostId);
     if (!adapter || this.#disabledHostIds.has(hostId)) return;

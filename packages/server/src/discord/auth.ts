@@ -137,10 +137,10 @@ export function extractSessionTokenFromRequest(
   req: http.IncomingMessage,
   url: URL,
 ): string | null {
-  const fromCookie = parseCookieValue(req, SESSION_COOKIE_NAME);
-  if (fromCookie) return fromCookie;
   const fromQuery = url.searchParams.get("token")?.trim();
   if (fromQuery) return fromQuery;
+  const fromCookie = parseCookieValue(req, SESSION_COOKIE_NAME);
+  if (fromCookie) return fromCookie;
   const auth = typeof req.headers.authorization === "string" ? req.headers.authorization.trim() : "";
   if (auth.toLowerCase().startsWith("bearer ")) {
     const bearer = auth.slice(7).trim();
@@ -160,13 +160,13 @@ export function buildSessionCookieHeader(token: string, secure: boolean): string
   const encoded = encodeURIComponent(token);
   const maxAge = Math.floor(SESSION_TTL_MS / 1000);
   return secure
-    ? `${SESSION_COOKIE_NAME}=${encoded}; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=${maxAge}`
+    ? `${SESSION_COOKIE_NAME}=${encoded}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${maxAge}`
     : `${SESSION_COOKIE_NAME}=${encoded}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
 }
 
 export function buildClearSessionCookieHeader(secure: boolean): string {
   return secure
-    ? `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=0`
+    ? `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`
     : `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
 

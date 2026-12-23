@@ -914,6 +914,16 @@ input[type="range"]:focus-visible {
   background-repeat: no-repeat;
 }
 
+.artstyle-switch {
+  top: var(--edge);
+}
+
+@media (max-width: 960px) {
+  .artstyle-switch {
+    top: var(--world-top);
+  }
+}
+
 @media (max-width: 900px) {
   .build-shortcut-hint {
     display: none;
@@ -1045,7 +1055,9 @@ input[type="range"]:focus-visible {
   transition: opacity 120ms ease;
 }
 
-.bubble:hover .bubble-tts {
+.bubble:hover .bubble-tts,
+.bubble-tts:focus-visible,
+.bubble-tts.is-active {
   opacity: 1;
 }
 
