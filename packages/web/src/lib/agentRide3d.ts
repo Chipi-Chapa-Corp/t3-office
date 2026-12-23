@@ -1,4 +1,4 @@
-import { type OfficeRoom, type OfficeZone, WORLD_SCALE } from "@t3-office/protocol";
+import { type OfficeLayout, type OfficeZone, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import {
   CAB,
@@ -93,7 +93,7 @@ export function shareQueuedVehicles(
     : [...others, ...shared];
 }
 
-export function findDeskSeatPose(room: OfficeRoom, zone: OfficeZone, floorY: number): SeatPose {
+export function findDeskSeatPose(room: OfficeLayout["rooms"][number], zone: OfficeZone, floorY: number): SeatPose {
   const facesNorth = room.doorRect.y > room.rect.y + room.rect.h / 2;
   const fromBackEdge = (zone.rect.h * WORLD_SCALE) / 2 - (zone.kind === "main_desk" ? 2.14 : 1.76);
   const position = new THREE.Vector3(

@@ -4,7 +4,6 @@ import { createProductionAtmospherePipeline, detectSoftwareWebGL } from "../lib/
 import { enableStylizedCelShading } from "../lib/stylizedToon.ts";
 import {
   buildOfficeNavGrid,
-  findOfficePath,
   reanchorPointForLayoutShift,
   JANITOR_ID,
   type AgentStandKind,
