@@ -921,15 +921,46 @@ describe("OfficeSoundEngine", () => {
     });
 
     describe("saved master volume", () => {
-      const reopenOfficeWithMaster = (master: number): OfficeSoundEngine => {
+      beforeEach(() => {
         const saved = new Map<string, string>();
         vi.stubGlobal("localStorage", {
           getItem: (key: string) => saved.get(key) ?? null,
           setItem: (key: string, value: string) => saved.set(key, value),
         });
+      });
+
+      const reopenOfficeWithMaster = (master: number): OfficeSoundEngine => {
         new OfficeSoundEngine().setMixerVolumes({ master });
         return new OfficeSoundEngine();
       };
+
+      it("stays muted after reopening the office until unmuted, then plays at the saved volume", () => {
+        reopenOfficeWithMaster(0.08).setMuted(true);
+        const engine = new OfficeSoundEngine();
+        expect(engine.isMuted()).toBe(true);
+        engine.unlock();
+        const ctx = getUnlockedContext();
+        expect(ctx.state).toBe("suspended");
+        expect(settledValue(getMasterGain(ctx).gain)).toBeCloseTo(0.0001, 6);
+
+        engine.setMuted(false);
+        expect(ctx.state).toBe("running");
+        expect(settledValue(getMasterGain(ctx).gain)).toBeCloseTo(0.068, 6);
+        expect(new OfficeSoundEngine().isMuted()).toBe(false);
+      });
+
+      it("keeps speech played outside the mixer at the master volume and silent while muted", () => {
+        const engine = reopenOfficeWithMaster(0.08);
+        const heard: number[] = [];
+        const stopFollowing = engine.followMasterVolume((volume) => heard.push(volume));
+        engine.setMixerVolumes({ master: 0.5 });
+        engine.setMuted(true);
+        engine.setMixerVolumes({ master: 0.3 });
+        engine.setMuted(false);
+        stopFollowing();
+        engine.setMixerVolumes({ master: 1 });
+        expect(heard).toEqual([0.08, 0.5, 0, 0, 0.3]);
+      });
 
       it.each([
         { master: 0.08, gain: 0.068 },

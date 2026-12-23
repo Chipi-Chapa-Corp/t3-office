@@ -167,6 +167,25 @@ export const DEFAULT_AUDIO_MIXER_VOLUMES: AudioMixerVolumes = {
 };
 
 const AUDIO_MIXER_STORAGE_KEY = "t3-office:audio-mixer:v2";
+const AUDIO_MUTED_STORAGE_KEY = "t3-office:audio-muted:v1";
+
+function saveAudioSetting(key: string, value: AudioMixerVolumes | boolean): void {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(key, JSON.stringify(value));
+    }
+  } catch {
+    void 0;
+  }
+}
+
+function loadAudioMuted(): boolean {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(AUDIO_MUTED_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
 
 function clampVolume(v: unknown, fallback: number): number {
   if (typeof v !== "number" || !Number.isFinite(v)) return fallback;
@@ -191,7 +210,8 @@ export function loadAudioMixerVolumes(): AudioMixerVolumes {
 
 export class OfficeSoundEngine {
   #ctx: AudioContext | null = null;
-  #muted = false;
+  #muted = loadAudioMuted();
+  readonly #masterVolumeFollowers = new Set<(volume: number) => void>();
   #volumes: AudioMixerVolumes = loadAudioMixerVolumes();
   #masterGain: GainNode | null = null;
   #weatherBus: GainNode | null = null;
@@ -678,7 +698,7 @@ export class OfficeSoundEngine {
       ctx.addEventListener("statechange", onStateChange);
     }
 
-    if (document.hidden && ctx.state === "running") {
+    if ((document.hidden || this.#muted) && ctx.state === "running") {
       void ctx.suspend();
     } else if (!document.hidden && !this.#muted && ctx.state === "running") {
       this.#startActiveLoops();
@@ -2244,6 +2264,8 @@ export class OfficeSoundEngine {
 
   setMuted(muted: boolean): void {
     this.#muted = muted;
+    saveAudioSetting(AUDIO_MUTED_STORAGE_KEY, muted);
+    this.#notifyMasterVolumeFollowers();
     if (muted) {
       this.#stopTrafficSourceImmediately();
       this.#stopMurmurSourceImmediately();
@@ -2265,6 +2287,24 @@ export class OfficeSoundEngine {
     return this.#muted;
   }
 
+  followMasterVolume(follower: (volume: number) => void): () => void {
+    this.#masterVolumeFollowers.add(follower);
+    follower(this.#audibleMasterVolume());
+    return () => {
+      this.#masterVolumeFollowers.delete(follower);
+    };
+  }
+
+  #audibleMasterVolume(): number {
+    return this.#muted ? 0 : this.#volumes.master;
+  }
+
+  #notifyMasterVolumeFollowers(): void {
+    for (const follower of this.#masterVolumeFollowers) {
+      follower(this.#audibleMasterVolume());
+    }
+  }
+
   getMixerVolumes(): AudioMixerVolumes {
     return this.#volumes;
   }
@@ -2277,13 +2317,8 @@ export class OfficeSoundEngine {
       sfx: clampVolume(partial.sfx ?? this.#volumes.sfx, this.#volumes.sfx),
     };
     this.#volumes = next;
-    try {
-      if (typeof localStorage !== "undefined") {
-        localStorage.setItem(AUDIO_MIXER_STORAGE_KEY, JSON.stringify(next));
-      }
-    } catch {
-      void 0;
-    }
+    saveAudioSetting(AUDIO_MIXER_STORAGE_KEY, next);
+    this.#notifyMasterVolumeFollowers();
     if (this.#ctx) {
       const now = this.#ctx.currentTime;
       if (this.#masterGain && !this.#muted && this.#masterFadedIn) {

@@ -371,7 +371,7 @@ export function App() {
   const [recording, setRecording] = useState(false);
   const [isSelfTyping, setIsSelfTyping] = useState(false);
   const [isSelfSpeaking, setIsSelfSpeaking] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(() => soundEngine.isMuted());
   const [showAudioMixer, setShowAudioMixer] = useState(false);
   const [mixerVolumes, setMixerVolumes] = useState<AudioMixerVolumes>(() =>
     soundEngine.getMixerVolumes(),
@@ -1092,6 +1092,11 @@ export function App() {
         }
         if (msg.type === "tts_ready") {
           const audio = new Audio(withBasePath(msg.audioUrl));
+          const stopFollowing = soundEngine.followMasterVolume((volume) => {
+            audio.volume = volume;
+          });
+          audio.addEventListener("ended", stopFollowing);
+          audio.addEventListener("error", stopFollowing);
           void audio.play();
           return;
         }
@@ -1646,9 +1651,15 @@ export function App() {
       utter.lang = /[а-яёА-ЯЁ]/.test(cleaned) ? "ru-RU" : "en-US";
       utter.rate = 1.04;
       synth.cancel();
+      const stopFollowing = soundEngine.followMasterVolume((volume) => {
+        utter.volume = volume;
+        if (volume === 0) synth.cancel();
+      });
+      utter.addEventListener("end", stopFollowing);
+      utter.addEventListener("error", stopFollowing);
       synth.speak(utter);
     },
-    [hosts, showError],
+    [hosts, showError, soundEngine],
   );
 
   const handleSettleRoom = useCallback((hostId: string, threadId: string) => {
