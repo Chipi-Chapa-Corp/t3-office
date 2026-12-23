@@ -4,6 +4,7 @@ const TOUCHING_HEIGHT = 0.015;
 
 export interface FootReport {
   readonly worstSlip: number;
+  readonly worstAtSec: number;
   readonly slidPerMetre: number;
   readonly deepest: number;
   readonly restingGap: number;
@@ -23,6 +24,7 @@ export function createFootProbe(root: THREE.Object3D, footNames: readonly string
   });
   const point = new THREE.Vector3();
   let worstSlip = 0;
+  let worstAtSec = 0;
   let slid = 0;
   let walked = 0;
   let deepest = 0;
@@ -30,7 +32,7 @@ export function createFootProbe(root: THREE.Object3D, footNames: readonly string
   const lastRoot = root.position.clone();
 
   return {
-    sample(isStanding: boolean) {
+    sample(timeSec: number, isStanding: boolean) {
       root.updateMatrixWorld(true);
       walked += Math.hypot(root.position.x - lastRoot.x, root.position.z - lastRoot.z);
       lastRoot.copy(root.position);
@@ -51,12 +53,15 @@ export function createFootProbe(root: THREE.Object3D, footNames: readonly string
         deepest = Math.min(deepest, lowest);
         if (isStanding) restingGap = Math.max(restingGap, lowest);
         if (touching === 0) continue;
-        worstSlip = Math.max(worstSlip, moved / touching);
+        if (moved / touching > worstSlip) {
+          worstSlip = moved / touching;
+          worstAtSec = timeSec;
+        }
         slid += moved / touching;
       }
     },
     report(): FootReport {
-      return { worstSlip, slidPerMetre: slid / walked, deepest, restingGap };
+      return { worstSlip, worstAtSec, slidPerMetre: slid / walked, deepest, restingGap };
     },
   };
 }

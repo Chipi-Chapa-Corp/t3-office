@@ -200,11 +200,12 @@ export function createGait({ root, bodyPivot, leftLeg, rightLeg, leftKnee, right
   };
 
   const rigidTarget = (foot: Foot) => {
-    const target = bodyPivot.worldToLocal(scratchPoint.copy(foot.contact)).sub(foot.leg.hipRest);
+    const turn = turnBetween(yaw, foot.yaw);
+    const target = bodyPivot.worldToLocal(scratchPoint.copy(foot.contact)).sub(foot.leg.hipRest).applyAxisAngle(UP, -turn);
     const pivot = target.z > 0 ? foot.leg.heel : foot.leg.toe;
     const reach = Math.hypot(foot.leg.soleHeight, pivot);
     const forward = Math.max(-reach, Math.min(reach, target.z + pivot));
-    return { target, pivot, reach, forward, drop: Math.sqrt(reach * reach - forward * forward) };
+    return { target, turn, pivot, reach, forward, drop: Math.sqrt(reach * reach - forward * forward) };
   };
 
   const highestHips = (foot: Foot, reachBehind: number): number => {
@@ -219,9 +220,9 @@ export function createGait({ root, bodyPivot, leftLeg, rightLeg, leftKnee, right
 
   const poseRigidLeg = (foot: Foot) => {
     const { hip, hipRest, soleHeight } = foot.leg;
-    const { target, pivot, reach, forward, drop } = rigidTarget(foot);
+    const { target, turn, pivot, reach, forward, drop } = rigidTarget(foot);
     const roll = Math.atan2(target.x, -target.y);
-    hip.rotation.set(Math.atan2(pivot, soleHeight) - Math.asin(forward / reach), turnBetween(yaw, foot.yaw), roll, "YZX");
+    hip.rotation.set(Math.atan2(pivot, soleHeight) - Math.asin(forward / reach), turn, roll, "YZX");
     hip.position.y = hipRest.y + Math.max(0, drop + target.y);
   };
 
@@ -295,6 +296,7 @@ export function createGait({ root, bodyPivot, leftLeg, rightLeg, leftKnee, right
       const duty = mix(WALK_DUTY, RUN_DUTY, running);
       const swingDistance = (ahead + behind) * (1 / duty - 1);
       const swingHeight = mix(0.1, knee ? 0.32 : 0.16, running) * legLength;
+      const standstill = mix(0.15, 0.02, running);
       const crouch = knee ? mix(0.01, 0.06, running) : 0;
       let landed = false;
 
@@ -322,7 +324,7 @@ export function createGait({ root, bodyPivot, leftLeg, rightLeg, leftKnee, right
         placeAtRest(foot, scratchRest);
         if (foot.isPlanted) {
           const drift = Math.hypot(scratchRest.x - foot.contact.x, scratchRest.z - foot.contact.z);
-          if (isMoving && (foot.behind > behind || drift > ahead + behind)) {
+          if (isMoving && (foot.behind > behind || drift > behind * 1.15)) {
             lift(foot, Math.min(0.5, Math.max(0, foot.behind - behind) / swingDistance));
           } else if (
             !isMoving &&
@@ -347,9 +349,9 @@ export function createGait({ root, bodyPivot, leftLeg, rightLeg, leftKnee, right
           landed = true;
           continue;
         }
-        const share = smooth(foot.swing);
+        const share = smooth((foot.swing - standstill) / (1 - 2 * standstill));
         foot.contact.lerpVectors(foot.liftedFrom, scratchRest, share);
-        foot.contact.y += Math.sin(Math.PI * foot.swing) * (isMoving ? swingHeight : 0.08 * legLength);
+        foot.contact.y += Math.sqrt(Math.sin(Math.PI * foot.swing)) * (isMoving ? swingHeight : 0.08 * legLength);
         foot.yaw = foot.liftedYaw + turnBetween(foot.liftedYaw, yaw) * share;
         foot.behind = measureBehind(foot);
       }

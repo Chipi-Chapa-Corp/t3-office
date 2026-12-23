@@ -106,10 +106,10 @@ describe("a foot on the ground stays where it stands", () => {
       body.bodyPivot.rotation.y = yaw;
       root.updateMatrixWorld(true);
       gait.step(dt, true);
-      probe.sample(timeSec > COURSE.at(-1)![0] - STAND_SECONDS / 2);
+      probe.sample(timeSec, timeSec > COURSE.at(-1)![0] - STAND_SECONDS / 2);
     }
     const report = probe.report();
-    expect(report.worstSlip).toBeLessThan(MAX_SLIP_PER_FRAME);
+    expect(report.worstSlip, `slip at ${report.worstAtSec.toFixed(2)} s`).toBeLessThan(MAX_SLIP_PER_FRAME);
     expect(report.deepest).toBeGreaterThan(-MAX_PENETRATION);
     expect(report.restingGap).toBeLessThan(0.01);
   });

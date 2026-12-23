@@ -286,14 +286,16 @@ function buildHallwayWalls(layout: OfficeLayout): Collider[] {
   ];
 }
 
-export function planJanitorRoom(layout: OfficeLayout): readonly PlacedObject[] {
+type JanitorProp = "janitor/bed" | "janitor/nightstand" | "janitor/supply_shelf" | "furniture/mop_bucket";
+
+export function planJanitorRoom(layout: OfficeLayout): readonly PlacedObject<JanitorProp>[] {
   const room = layout.janitorRoom;
   if (!room) return [];
   const bedX = (room.bedRect.x + room.bedRect.w / 2) * WORLD_SCALE;
   const bedZ = (room.bedRect.y + room.bedRect.h / 2) * WORLD_SCALE;
   const bedW = room.bedRect.w * WORLD_SCALE;
   const bedD = room.bedRect.h * WORLD_SCALE;
-  const place = (model: SolidModel, x: number, z: number, rotY = 0, sx = 1, sz = 1): PlacedObject => ({
+  const place = (model: JanitorProp, x: number, z: number, rotY = 0, sx = 1, sz = 1): PlacedObject<JanitorProp> => ({
     model,
     x,
     y: 0,
