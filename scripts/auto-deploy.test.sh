@@ -65,9 +65,6 @@ const fs = require("node:fs");
 const dist = "/app/packages/web/dist";
 require("node:http").createServer((req, res) => {
   if (req.url === "/api/health") return res.end("{\"ok\":true}");
-  if (req.url === "/api/vakhter/status") {
-    return res.end(JSON.stringify({ phase: fs.existsSync("/tmp/speaking") ? "speaking" : "idle" }));
-  }
   if (req.url === "/server-version") return res.end("v1");
   res.end(fs.readFileSync(dist + (req.url === "/" ? "/index.html" : req.url)));
 }).listen(4100);
@@ -101,7 +98,7 @@ pass "web-only commit: swapped without a restart"
 
 sed -i 's/"v1"/"v2"/' "$AUTHOR/packages/server/index.js"
 sha_server=$(commit "server change")
-podman exec "$CONTAINER" touch /tmp/speaking
+podman exec "$CONTAINER" sh -c "printf speaking > /tmp/vakhter-phase"
 deploy &
 deploy_pid=$!
 for _ in {1..60}; do
@@ -111,7 +108,7 @@ done
 sleep 12
 expect "container while Vakhter is speaking" "$(instance)" "$before"
 "$APP/scripts/auto-deploy.sh" | grep -q "another deploy is running" || fail "parallel deploy was not refused"
-podman exec "$CONTAINER" rm /tmp/speaking
+podman exec "$CONTAINER" sh -c "printf idle > /tmp/vakhter-phase"
 wait "$deploy_pid" || fail "server deploy"
 expect "server version" "$(curl -fsS "$APP_URL/server-version")" v2
 expect "deployed commit" "$(cat "$APP/.deploy-commit.sha")" "$sha_server"

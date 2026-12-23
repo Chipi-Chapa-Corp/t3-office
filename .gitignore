@@ -9,4 +9,3 @@ __pycache__/
 coverage
 .deploy-*
 .deploy.lock
-*.tsbuildinfo

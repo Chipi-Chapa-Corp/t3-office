@@ -40,13 +40,16 @@ wait_stable() {
 }
 
 wait_for_voice_pause() {
-  local quiet_checks=0
+  local phase quiet_checks=0
   for _ in {1..300}; do
-    if [[ "$(curl -fsS --max-time 2 "$APP_URL/api/vakhter/status" 2>/dev/null)" =~ \"phase\":\"(listening|thinking|speaking)\" ]]; then
-      quiet_checks=0
-    else
-      quiet_checks=$((quiet_checks + 1))
+    if ! phase=$(podman exec "$CONTAINER" cat /tmp/vakhter-phase 2>/dev/null); then
+      log "Vakhter's phase is unknown, restarting without waiting for a pause"
+      return
     fi
+    case "$phase" in
+      listening | thinking | speaking) quiet_checks=0 ;;
+      *) quiet_checks=$((quiet_checks + 1)) ;;
+    esac
     ((quiet_checks < 3)) || return 0
     sleep 2
   done

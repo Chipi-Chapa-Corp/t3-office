@@ -41,6 +41,8 @@ jobs:
         run: |
           podman run -d --name app -p 127.0.0.1:4100:4100 localhost/t3-office:ci
           curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:4100/api/health || { podman logs app; exit 1; }
+      - name: Check that auto-deploy.sh can read Vakhter's phase
+        run: test "$(podman exec app cat /tmp/vakhter-phase)" = offline
 
   deploy-script:
     runs-on: ubuntu-latest

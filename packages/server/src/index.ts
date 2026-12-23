@@ -34,6 +34,7 @@ import {
   type T3DeviceSession,
   type T3StandSummary,
   type T3ThreadSummary,
+  type VakhterPhase,
   type VinylTrackId,
 } from "@t3-office/protocol";
 import {
@@ -102,6 +103,7 @@ export interface OfficeServerOptions {
   readonly mcpToken?: string;
   readonly requireDiscordAuth?: boolean;
   readonly publicOrigin?: string;
+  readonly onVakhterPhase?: (phase: VakhterPhase) => void;
 }
 
 interface TtsClip {
@@ -569,8 +571,10 @@ export async function startOfficeServer(
     azureSpeech: options.azureSpeech ?? null,
     onStatusChange: (state) => {
       broadcast({ type: "vakhter_state", state });
+      options.onVakhterPhase?.(state.phase);
     },
   });
+  options.onVakhterPhase?.(vakhterSession.getStatus().phase);
   const vakhterBot =
     discordBotToken.length > 0
       ? new DiscordVakhterBot(
@@ -4389,9 +4393,17 @@ if (isEntrypoint) {
         }
       : null;
 
+  const vakhterPhaseFile = path.join(os.tmpdir(), "vakhter-phase");
+  let writtenVakhterPhase: VakhterPhase | null = null;
+
   void startOfficeServer({
     port,
     demoMode,
+    onVakhterPhase: (phase) => {
+      if (phase === writtenVakhterPhase) return;
+      writtenVakhterPhase = phase;
+      fs.writeFileSync(vakhterPhaseFile, phase);
+    },
     discordBotToken: process.env.DISCORD_BOT_TOKEN,
     discordGuildId: process.env.DISCORD_GUILD_ID,
     vakhterHostId: process.env.VAKHTER_HOST_ID,
