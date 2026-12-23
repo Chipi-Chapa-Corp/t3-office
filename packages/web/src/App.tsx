@@ -119,6 +119,7 @@ import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture
 import { preloadOfficeModels } from "./lib/modelLoader.ts";
 import { isRealtimeMatchPayload, MatchLink } from "./lib/matchLink.ts";
 import { toggleReadAloud } from "./lib/readAloud.ts";
+import { reachLaunchStage, takeLaunchTimings } from "./lib/launchTimings.ts";
 import { RoomClient } from "./lib/roomClient.ts";
 import { refineClockOffset } from "./lib/serverClock.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
@@ -559,6 +560,11 @@ export function App() {
     setSceneReady(true);
   }, []);
 
+  const reportLaunch = useCallback(() => {
+    const timings = takeLaunchTimings(serverClockOffsetRef.current);
+    if (timings) clientRef.current?.send({ type: "launch_timings", timings });
+  }, []);
+
   const showError = useCallback((message: string) => {
     setErrorToast(message);
     window.setTimeout(() => {
@@ -589,6 +595,7 @@ export function App() {
 
   useEffect(() => {
     const enterAs = (id: RoomIdentity) => {
+      reachLaunchStage("identity");
       setIdentity(id);
       if (id.displayName.length > 0) {
         setNameInput(id.displayName);
@@ -1962,6 +1969,7 @@ export function App() {
         const ok = client.send({
           type: "send_vakhter_message",
           text,
+          attachments,
         });
         if (!ok) {
           showError("Connection lost — message kept in draft. Retry in a second.");
@@ -1980,7 +1988,7 @@ export function App() {
           threadId: activeZone.targetThreadId,
           text,
           mode,
-          attachments: attachments.length > 0 ? attachments : undefined,
+          attachments,
         });
         if (!ok) {
           showError("Connection lost — message kept in draft. Retry in a second.");
@@ -2003,6 +2011,7 @@ export function App() {
         projectId: quickProject?.id ?? null,
         title: deriveRoomTitle(text),
         message: text,
+        attachments,
         scratch: isScratch,
         worktree: !isScratch && quickWorktree,
         modelSelection: quickModelSelection ?? undefined,
@@ -3289,6 +3298,7 @@ export function App() {
         connected={connected}
         joined={joined}
         sceneReady={sceneReady}
+        onFinished={reportLaunch}
         blockedByJoinModal={
           Boolean(authLoginPrompt) ||
           Boolean(identityFailed) ||

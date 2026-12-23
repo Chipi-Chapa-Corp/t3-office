@@ -38,6 +38,7 @@ import {
   type OfficeZone,
   type ServerMessage,
   type T3Attachment,
+  type UploadAttachmentInput,
   type T3AttachmentKind,
   type T3BrowserTab,
   type T3DeviceSession,
@@ -70,6 +71,7 @@ import {
 } from "./mcpServer.ts";
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
+import { LaunchLog } from "./launchLog.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
 import { handleReadAloud } from "./readAloud.ts";
@@ -390,6 +392,9 @@ export async function startOfficeServer(
   const graffitiFilePath = options.stateFile
     ? path.join(path.dirname(options.stateFile), "graffiti.json")
     : null;
+  const launchLog = new LaunchLog(
+    options.stateFile ? path.join(path.dirname(options.stateFile), "launches.json") : null,
+  );
   const leaderboardFilePath = options.stateFile
     ? path.join(path.dirname(options.stateFile), "leaderboard.json")
     : null;
@@ -566,8 +571,21 @@ export async function startOfficeServer(
     hostId: string,
     threadId: string,
     text: string,
-    attachments: T3Attachment[],
+    uploads: readonly UploadAttachmentInput[] = [],
   ): void {
+    if (uploads.length === 0) return;
+    const attachments = uploads.map((upload): T3Attachment => {
+      const bytes = new Uint8Array(Buffer.from(upload.base64, "base64"));
+      const id = storeOfficeAttachment(upload.mimeType, bytes);
+      return {
+        id,
+        name: upload.name,
+        mimeType: upload.mimeType,
+        url: `/api/office-attachments/${id}`,
+        kind: classifyOfficeAttachmentKind(upload.mimeType, upload.name),
+        sizeBytes: bytes.byteLength,
+      };
+    });
     const key = `${hostId}:${threadId}`;
     const list = recordedAttachmentsByThread.get(key) ?? [];
     list.push({ text, sentAt: Date.now(), attachments });
@@ -2252,6 +2270,7 @@ export async function startOfficeServer(
             targetAvatarId,
           }),
         tracker: activityTracker,
+        getRecentLaunches: () => launchLog.recent(),
         agentSpeech,
         bearerToken: effectiveMcpToken,
         requireAuth: discordAuthRequired,
@@ -3115,6 +3134,11 @@ export async function startOfficeServer(
       return;
     }
 
+    if (msg.type === "launch_timings") {
+      launchLog.record(msg.timings);
+      return;
+    }
+
     if (msg.type === "move") {
       if (office.isStunned(avatarId)) {
         return;
@@ -3892,7 +3916,9 @@ export async function startOfficeServer(
           senderName,
           msg.text,
           avatarId,
+          msg.attachments,
         );
+        recordSentAttachments(hostId, threadId, `[${senderName}]: ${msg.text.trim()}`, msg.attachments);
         const adapter = hosts.getAdapter(hostId);
         if (adapter) {
           const snapshot = await adapter.readThread(threadId).catch(() => null);
@@ -3955,21 +3981,7 @@ export async function startOfficeServer(
         await briefings.deliver(msg.hostId, deliverThreadId, attributed, (text) =>
           adapter.sendMessage(deliverThreadId, text, msg.mode, msg.attachments),
         );
-        if (msg.attachments && msg.attachments.length > 0) {
-          const savedAttachments: T3Attachment[] = msg.attachments.map((att) => {
-            const bytes = new Uint8Array(Buffer.from(att.base64, "base64"));
-            const storedId = storeOfficeAttachment(att.mimeType, bytes);
-            return {
-              id: storedId,
-              name: att.name,
-              mimeType: att.mimeType,
-              url: `/api/office-attachments/${storedId}`,
-              kind: classifyOfficeAttachmentKind(att.mimeType, att.name),
-              sizeBytes: bytes.byteLength,
-            };
-          });
-          recordSentAttachments(msg.hostId, deliverThreadId, attributed, savedAttachments);
-        }
+        recordSentAttachments(msg.hostId, deliverThreadId, attributed, msg.attachments);
         const result = await adapter.readThread(deliverThreadId);
         const snapshot = threadSnapshot(msg.hostId, deliverThreadId, result);
         recordThreadStandSummary(msg.hostId, deliverThreadId, snapshot.standSummary);
@@ -4041,11 +4053,15 @@ export async function startOfficeServer(
         if (clearedPtt) {
           broadcast({ type: "avatar_updated", avatar: clearedPtt });
         }
-        const message = msg.message?.trim() ? briefings.brief(msg.hostId, msg.message) : undefined;
+        const message =
+          msg.message?.trim() || msg.attachments?.length
+            ? briefings.brief(msg.hostId, msg.message ?? "")
+            : undefined;
         const threadId = await adapter.launchThread({
           projectId: msg.projectId,
           title: msg.title,
           message,
+          attachments: msg.attachments,
           scratch: msg.scratch,
           worktree: msg.worktree,
           modelSelection: msg.modelSelection,
@@ -4053,6 +4069,7 @@ export async function startOfficeServer(
           interactionMode: msg.interactionMode,
         });
         if (message === undefined) briefings.expectFirstMessage(msg.hostId, threadId);
+        recordSentAttachments(msg.hostId, threadId, msg.message ?? "", msg.attachments);
         hosts.pinThread(msg.hostId, threadId);
         await hosts.refreshHost(msg.hostId);
         const currentLayout = office.getLayout();

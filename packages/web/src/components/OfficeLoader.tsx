@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { getModelLoadProgress, onModelLoadProgress } from "../lib/modelLoader.ts";
+import { reachLaunchStage } from "../lib/launchTimings.ts";
 import "./OfficeLoader.css";
 
 export interface OfficeLoaderProps {
@@ -8,6 +9,7 @@ export interface OfficeLoaderProps {
   readonly joined: boolean;
   readonly sceneReady: boolean;
   readonly blockedByJoinModal: boolean;
+  readonly onFinished: () => void;
 }
 
 type LoaderPhase = "active" | "suspended" | "exiting" | "dismissed";
@@ -48,6 +50,7 @@ export function OfficeLoader({
   joined,
   sceneReady,
   blockedByJoinModal,
+  onFinished,
 }: OfficeLoaderProps) {
   const modelProgress = useSyncExternalStore(onModelLoadProgress, getModelLoadProgress);
   const [timedOut, setTimedOut] = useState(false);
@@ -83,6 +86,16 @@ export function OfficeLoader({
     }, READY_SETTLE_MS);
     return () => window.clearTimeout(timer);
   }, [phase, blockedByJoinModal, allReady]);
+
+  useEffect(() => {
+    if (connected) reachLaunchStage("connected");
+    if (joined) reachLaunchStage("joined");
+    if (modelProgress.done) reachLaunchStage("models");
+    if (sceneReady) reachLaunchStage("firstFrame");
+    if (phase !== "dismissed") return;
+    reachLaunchStage("playable");
+    onFinished();
+  }, [connected, joined, modelProgress.done, sceneReady, phase, onFinished]);
 
   useEffect(() => {
     if (phase !== "exiting") return;

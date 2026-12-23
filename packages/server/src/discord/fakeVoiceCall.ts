@@ -89,15 +89,28 @@ export class FakeVoiceCall extends EventEmitter {
 export function fakeDiscordClient(
   { ChannelType, Events }: typeof DiscordJs,
   people: ReadonlyMap<string, string>,
+  onGuildWrite: (write: string) => void = () => undefined,
 ): new () => EventEmitter {
   const members = new Map(
     [...people].map(([id, displayName]) => [id, { id, displayName, user: { username: displayName, bot: false } }]),
   );
-  const channel = { id: "channel", name: "Office", type: ChannelType.GuildVoice };
+  const channel = {
+    id: "channel",
+    name: "Office",
+    type: ChannelType.GuildVoice,
+    isVoiceBased: () => true,
+    send: async (text: string) => onGuildWrite(text),
+  };
+  const bot = {
+    id: "bot",
+    displayName: "T3 Office",
+    nickname: null,
+    setNickname: async (nickname: string) => onGuildWrite(nickname),
+  };
   const guild = {
     id: "guild",
     channels: { cache: new Map([[channel.id, channel]]) },
-    members: { cache: members, me: null },
+    members: { cache: members, me: bot },
     voiceStates: {
       cache: new Map<string, unknown>([
         ["bot", { id: "bot", channelId: channel.id, channel }],

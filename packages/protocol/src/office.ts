@@ -667,7 +667,34 @@ export const AvatarStateSchema = z.object({
 });
 export type AvatarState = z.infer<typeof AvatarStateSchema>;
 
+export const LaunchTimingsSchema = z.object({
+  activity: z.boolean(),
+  platform: z.string().max(32).nullable(),
+  sinceLaunchIdMs: z.number().int().nullable(),
+  sinceInstanceIdMs: z.number().int().nullable(),
+  cachedScripts: z.boolean(),
+  renderer: z.string().max(160),
+  cores: z.number().int(),
+  pageMs: z.number().int(),
+  stages: z
+    .object({
+      script: z.number().int(),
+      identity: z.number().int(),
+      connected: z.number().int(),
+      joined: z.number().int(),
+      models: z.number().int(),
+      firstFrame: z.number().int(),
+      playable: z.number().int(),
+    })
+    .partial(),
+});
+export type LaunchTimings = z.infer<typeof LaunchTimingsSchema>;
+
 export const ClientMessageSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("launch_timings"),
+    timings: LaunchTimingsSchema,
+  }),
   z.object({
     type: z.literal("join"),
     name: z.string().min(1).max(32),
@@ -805,7 +832,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("send_vakhter_message"),
-    text: z.string().min(1).max(16_000),
+    text: z.string().max(16_000),
+    attachments: z.array(UploadAttachmentInputSchema).max(8).optional(),
   }),
   z.object({
     type: z.literal("launch_thread"),
@@ -813,6 +841,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     projectId: z.string().nullable().optional(),
     title: z.string().min(1).max(160),
     message: z.string().optional(),
+    attachments: z.array(UploadAttachmentInputSchema).max(8).optional(),
     scratch: z.boolean().optional(),
     worktree: z.boolean().optional(),
     modelSelection: T3ModelSelectionSchema.optional(),

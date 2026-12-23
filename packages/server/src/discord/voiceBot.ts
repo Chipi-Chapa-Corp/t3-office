@@ -7,7 +7,6 @@ import {
   Events,
   GatewayIntentBits,
   GuildMember,
-  type Guild,
   MessageFlags,
   REST,
   Routes,
@@ -37,7 +36,6 @@ import {
   type IntercomChimeKind,
 } from "./audioPcm.ts";
 import { spawnPcm48kStereoDecoder } from "./pcmDecoder.ts";
-import type { CallRecorder } from "./callRecorder.ts";
 import { SpeechGate } from "./speechGate.ts";
 import type { VakhterSession } from "./vakhterSession.ts";
 
@@ -51,8 +49,6 @@ const PCM48_FRAME_BYTES = 960 * 4;
 const PLAYBACK_TIMEOUT_MS = 90_000;
 const SILENCE_OPUS_FRAME = Buffer.from([0xf8, 0xff, 0xfe]);
 const MIN_AUDIBLE_FRAMES = 5;
-const RECORDING_NICKNAME_PREFIX = "🔴 запись · ";
-const MAX_NICKNAME_LENGTH = 32;
 
 export interface DictationSinkEntry {
   readonly onPcm16: (pcm16: Uint8Array) => void;
@@ -295,7 +291,6 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
           displayName,
           participants: this.getVoiceParticipants(),
         });
-        void this.#showRecordingState();
       }
 
       const humans = countHumansInVoiceChannel(
@@ -1037,59 +1032,11 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       type: "sync",
       participants: this.getVoiceParticipants(),
     });
-    await this.#showRecordingState();
+    this.#showRecordingState();
   }
 
-  async #showRecordingState(): Promise<void> {
-    const { recorder } = this.#config;
-    const guildId = this.#currentGuildId;
-    const channelId = this.#currentChannelId;
-    if (!recorder || !guildId || !channelId) return;
-    const guild = this.#client.guilds.cache.get(guildId);
-    const channel = guild?.channels.cache.get(channelId);
-    if (!guild || !channel?.isVoiceBased()) return;
-    if (!recorder.isEnabled) {
-      this.#restoreNickname(guild);
-      this.#setRecordingAnnounced(recorder, false);
-      return;
-    }
-    const isShownInNickname = await this.#showRecordingInNickname(guild);
-    const isAnnouncedInChat =
-      (recorder.isRecording && isShownInNickname) ||
-      (await channel
-        .send(
-          `🔴 Вахтёр записывает разговор, чтобы находить случаи, когда он не услышал. Записи лежат только на сервере офиса и удаляются через ${recorder.retentionDays} дн. Выключить для всех: /vakhter record → «выключить запись». Не записывать себя: /vakhter record → «не записывать меня».`,
-        )
-        .then(
-          () => true,
-          () => false,
-        ));
-    this.#setRecordingAnnounced(recorder, isShownInNickname || isAnnouncedInChat);
-  }
-
-  #setRecordingAnnounced(recorder: CallRecorder, announced: boolean): void {
-    recorder.setAnnounced(announced);
-    this.#session.setRecording(recorder.isRecording);
-  }
-
-  async #showRecordingInNickname(guild: Guild): Promise<boolean> {
-    const bot = guild.members.me;
-    if (!bot) return false;
-    if (bot.displayName.startsWith(RECORDING_NICKNAME_PREFIX)) return true;
-    return bot
-      .setNickname(`${RECORDING_NICKNAME_PREFIX}${bot.displayName}`.slice(0, MAX_NICKNAME_LENGTH))
-      .then(
-        () => true,
-        () => false,
-      );
-  }
-
-  #restoreNickname(guild: Guild): void {
-    const bot = guild.members.me;
-    if (!bot?.nickname?.startsWith(RECORDING_NICKNAME_PREFIX)) return;
-    void bot
-      .setNickname(bot.nickname.slice(RECORDING_NICKNAME_PREFIX.length))
-      .catch(() => undefined);
+  #showRecordingState(): void {
+    this.#session.setRecording(this.isConnected() && this.#config.recorder?.isEnabled === true);
   }
 
   async #handleRecordCommand(interaction: ChatInputCommandInteraction): Promise<string> {
@@ -1098,13 +1045,11 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     switch (interaction.options.getString("action", true)) {
       case "on":
         recorder.setEnabled(true);
-        await this.#showRecordingState();
-        return this.isConnected() && !recorder.isRecording
-          ? "Не могу показать участникам, что идёт запись, поэтому не записываю. Дай мне право менять свой ник или писать в чат канала."
-          : "🔴 Запись звонка включена.";
+        this.#showRecordingState();
+        return "🔴 Запись звонка включена.";
       case "off":
         recorder.setEnabled(false);
-        await this.#showRecordingState();
+        this.#showRecordingState();
         return "Запись звонка выключена.";
       case "skip-me":
         await recorder.skipSpeaker(interaction.user.id);
@@ -1162,9 +1107,6 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       this.#clearPersistedChannel();
     }
     this.#stopPlayback();
-    const guild = this.#client.guilds.cache.get(this.#currentGuildId ?? "");
-    if (guild) this.#restoreNickname(guild);
-    if (this.#config.recorder) this.#setRecordingAnnounced(this.#config.recorder, false);
     const conn = this.#connection;
     const player = this.#player;
     this.#connection = null;

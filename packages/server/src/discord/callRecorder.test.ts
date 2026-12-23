@@ -38,13 +38,8 @@ describe("call recording", () => {
       .readdirSync(directory, { recursive: true, encoding: "utf8" })
       .filter((file) => /wav|utterances/.test(file));
 
-  it("stores nothing until people are told about it, and stops when switched off", async () => {
+  it("stops storing when switched off and stays off after a restart", async () => {
     const recorder = open();
-    recorder.recordUtterance(audio("ann"), decision);
-    await recorder.flush();
-    expect(storedFiles()).toEqual([]);
-
-    recorder.setAnnounced(true);
     recorder.recordUtterance(audio("ann"), decision);
     recorder.setEnabled(false);
     recorder.recordUtterance(audio("ann"), decision);
@@ -57,7 +52,6 @@ describe("call recording", () => {
 
   it("forgets a person who opted out and leaves the others", async () => {
     const recorder = open();
-    recorder.setAnnounced(true);
     recorder.recordUtterance(audio("ann"), decision);
     recorder.recordUtterance(audio("bob"), decision);
     await recorder.skipSpeaker("ann");
@@ -75,7 +69,6 @@ describe("call recording", () => {
 
   it("deletes expired days and the oldest audio above the size limit", async () => {
     const recorder = open();
-    recorder.setAnnounced(true);
     const day = 24 * 60 * 60_000;
     for (const daysAgo of [40, 2, 0]) recorder.recordUtterance(audio("ann", Date.now() - daysAgo * day), decision);
     await recorder.dispose();
