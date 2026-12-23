@@ -310,6 +310,7 @@ export interface DissolvingRoomSnapshot {
   readonly root: THREE.Group;
   readonly materials: Array<{ readonly mat: THREE.Material; readonly baseOpacity: number }>;
   readonly agents: Array<{
+    readonly zoneId: string;
     readonly mesh: THREE.Group;
     readonly brand: AgentBrand;
     readonly worldX: number;
@@ -3065,6 +3066,7 @@ export function buildDissolvingRoomSnapshot(
     agentGroup.position.set(rig.worldX, rig.baseY, rig.worldZ);
     agentGroup.rotation.y = rig.baseRotY;
     agents.push({
+      zoneId: zone.id,
       mesh: agentGroup,
       brand: rig.brand,
       worldX: rig.worldX,

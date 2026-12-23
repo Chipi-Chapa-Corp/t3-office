@@ -1,6 +1,18 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
+  CAB_HALF_LENGTH,
+  CAB_HALF_WIDTH,
+  PICKUP_BAY,
+  type PickupRoad,
+  type TrafficCar,
+  type VehiclePose,
+  approachSpeed,
+  gapAhead,
+  getPickupBayHalfLength,
+  layoutPickupSlots,
+} from "./departureRide.ts";
+import {
   type InstanceTransform,
   buildInstancedGLB,
   cloneModel,
@@ -19,6 +31,13 @@ export interface ExteriorLightSource {
   intensity: number;
 }
 
+export interface CarRig {
+  readonly group: THREE.Group;
+  readonly wheels: readonly THREE.Object3D[];
+  readonly beam: THREE.Mesh;
+  readonly tailGlow: THREE.Mesh;
+}
+
 export interface BuiltExteriorWorld {
   readonly root: THREE.Group;
   readonly lightSources: readonly ExteriorLightSource[];
@@ -27,7 +46,11 @@ export interface BuiltExteriorWorld {
   readonly centerX: number;
   readonly centerZ: number;
   sampleGroundY(worldX: number, worldZ: number): number;
-  updateCars(dt: number, listenerX: number, listenerZ: number): number;
+  readonly pickupRoad: PickupRoad;
+  readonly traffic: readonly TrafficCar[];
+  createCabRig(): CarRig;
+  placeCar(rig: CarRig, pose: VehiclePose, travelled: number): void;
+  updateCars(dt: number, listenerX: number, listenerZ: number, cabs: readonly VehiclePose[]): number;
   hasCarWithin(x: number, z: number, radius: number): boolean;
   setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
   setNightFactor(night: number): void;
@@ -518,15 +541,18 @@ function sdfRoundedRect(dx: number, dz: number, halfW: number, halfD: number, ra
   return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r;
 }
 
-interface DrivingCar {
-  readonly group: THREE.Group;
-  readonly wheels: THREE.Object3D[];
-  readonly beam: THREE.Mesh;
-  readonly tailGlow: THREE.Mesh;
+const PICKUP_LANE_OFFSET = 1.35;
+
+interface DrivingCar extends TrafficCar {
+  readonly rig: CarRig;
   readonly laneOffset: number;
   readonly direction: 1 | -1;
-  readonly speed: number;
+  readonly cruiseSpeed: number;
+  speed: number;
   progress: number;
+  x: number;
+  z: number;
+  yaw: number;
 }
 
 function sampleRoundedLoopPoint(
@@ -587,7 +613,24 @@ function sampleRoundedLoopPoint(
   outPos.set(cx - (halfW - r) + Math.cos(a) * r, 0, cz - (halfD - r) + Math.sin(a) * r);
 }
 
-function createRoundedRectShape(halfW: number, halfD: number, radius: number): THREE.Shape {
+interface KerbBayOutline {
+  readonly centerY: number;
+  readonly halfLength: number;
+  readonly depth: number;
+  readonly taper: number;
+}
+
+function insetKerbBay(bay: KerbBayOutline, inset: number): KerbBayOutline {
+  const mitre = inset * Math.tan(Math.atan2(bay.depth, bay.taper) / 2);
+  return { ...bay, halfLength: bay.halfLength + mitre };
+}
+
+function createRoundedRectShape(
+  halfW: number,
+  halfD: number,
+  radius: number,
+  westBay?: KerbBayOutline,
+): THREE.Shape {
   const r = Math.min(radius, halfW - 0.1, halfD - 0.1);
   const shape = new THREE.Shape();
   shape.moveTo(-halfW + r, -halfD);
@@ -597,43 +640,62 @@ function createRoundedRectShape(halfW: number, halfD: number, radius: number): T
   shape.absarc(halfW - r, halfD - r, r, 0, Math.PI * 0.5, false);
   shape.lineTo(-halfW + r, halfD);
   shape.absarc(-halfW + r, halfD - r, r, Math.PI * 0.5, Math.PI, false);
+  if (westBay) {
+    const { centerY, halfLength, depth, taper } = westBay;
+    shape.lineTo(-halfW, centerY + halfLength + taper);
+    shape.lineTo(-halfW + depth, centerY + halfLength);
+    shape.lineTo(-halfW + depth, centerY - halfLength);
+    shape.lineTo(-halfW, centerY - halfLength - taper);
+  }
   shape.lineTo(-halfW, -halfD + r);
   shape.absarc(-halfW + r, -halfD + r, r, Math.PI, Math.PI * 1.5, false);
   shape.closePath();
   return shape;
 }
 
-function createRoundedRectHole(halfW: number, halfD: number, radius: number): THREE.Path {
-  const r = Math.min(radius, halfW - 0.1, halfD - 0.1);
-  const hole = new THREE.Path();
-  hole.moveTo(-halfW + r, -halfD);
-  hole.absarc(-halfW + r, -halfD + r, r, -Math.PI * 0.5, -Math.PI, true);
-  hole.lineTo(-halfW, halfD - r);
-  hole.absarc(-halfW + r, halfD - r, r, Math.PI, Math.PI * 0.5, true);
-  hole.lineTo(halfW - r, halfD);
-  hole.absarc(halfW - r, halfD - r, r, Math.PI * 0.5, 0, true);
-  hole.lineTo(halfW, -halfD + r);
-  hole.absarc(halfW - r, -halfD + r, r, 0, -Math.PI * 0.5, true);
-  hole.closePath();
-  return hole;
+interface ThroughRoadOutline {
+  readonly eastEdgeX: number;
+  readonly halfLength: number;
+  readonly filletR: number;
 }
 
-function createRoundedRingGeometry(
-  innerHalfW: number,
-  innerHalfD: number,
-  innerR: number,
-  outerHalfW: number,
-  outerHalfD: number,
-  outerR: number,
+function createRingWithThroughRoadShape(
+  halfW: number,
+  halfD: number,
+  radius: number,
+  through: ThroughRoadOutline,
+): THREE.Shape {
+  const { eastEdgeX, halfLength, filletR } = through;
+  const filletX = eastEdgeX + filletR;
+  const shape = new THREE.Shape();
+  shape.moveTo(filletX, -halfD);
+  shape.lineTo(halfW - radius, -halfD);
+  shape.absarc(halfW - radius, -halfD + radius, radius, -Math.PI * 0.5, 0, false);
+  shape.lineTo(halfW, halfD - radius);
+  shape.absarc(halfW - radius, halfD - radius, radius, 0, Math.PI * 0.5, false);
+  shape.lineTo(filletX, halfD);
+  shape.absarc(filletX, halfD + filletR, filletR, Math.PI * 1.5, Math.PI, true);
+  shape.lineTo(eastEdgeX, halfLength);
+  shape.lineTo(-halfW, halfLength);
+  shape.lineTo(-halfW, -halfLength);
+  shape.lineTo(eastEdgeX, -halfLength);
+  shape.lineTo(eastEdgeX, -halfD - filletR);
+  shape.absarc(filletX, -halfD - filletR, filletR, Math.PI, Math.PI * 0.5, true);
+  shape.closePath();
+  return shape;
+}
+
+function createRingGeometry(
+  inner: THREE.Shape,
+  outer: THREE.Shape,
   height: number,
   uvTileMeters: number,
   bevelThickness = 0.018,
   bevelSize = 0.022,
   bevelSegments = 1,
 ): THREE.BufferGeometry {
-  const shape = createRoundedRectShape(outerHalfW, outerHalfD, outerR);
-  shape.holes.push(createRoundedRectHole(innerHalfW, innerHalfD, innerR));
-  const geo = new THREE.ExtrudeGeometry(shape, {
+  outer.holes.push(inner);
+  const geo = new THREE.ExtrudeGeometry(outer, {
     depth: height,
     bevelEnabled: true,
     bevelThickness,
@@ -700,37 +762,32 @@ function createBeveledSlabGeometry(
 }
 
 function createAoShadowRingGeometry(
-  halfW: number,
-  halfD: number,
-  radius: number,
+  outline: THREE.Shape,
   stripWidth: number,
   side: "inner" | "outer",
   tuck = 0.03,
 ): THREE.BufferGeometry {
-  const r = Math.min(radius, halfW - 0.1, halfD - 0.1);
-  const cornerSteps = 10;
+  const points = outline.extractPoints(10).shape;
+  const ring = points.filter((point, i) => point.distanceTo(points.at(i - 1)!) > 1e-4);
+  const count = ring.length;
+  const edgeNormals = ring.map((point, i) => {
+    const next = ring[(i + 1) % count]!;
+    const length = Math.hypot(next.x - point.x, next.y - point.y);
+    return { x: (next.y - point.y) / length, y: (point.x - next.x) / length };
+  });
   const loopPts: Array<{ x: number; z: number; nx: number; nz: number }> = [];
-
-  const pushArc = (arcCx: number, arcCz: number, startAngle: number, endAngle: number) => {
-    for (let i = 0; i <= cornerSteps; i += 1) {
-      const a = startAngle + (i / cornerSteps) * (endAngle - startAngle);
-      const cos = Math.cos(a);
-      const sin = Math.sin(a);
-      loopPts.push({
-        x: arcCx + cos * r,
-        z: arcCz + sin * r,
-        nx: cos,
-        nz: sin,
-      });
-    }
-  };
-
-  pushArc(halfW - r, -halfD + r, -Math.PI * 0.5, 0);
-  pushArc(halfW - r, halfD - r, 0, Math.PI * 0.5);
-  pushArc(-halfW + r, halfD - r, Math.PI * 0.5, Math.PI);
-  pushArc(-halfW + r, -halfD + r, Math.PI, Math.PI * 1.5);
-  const first = loopPts[0]!;
-  loopPts.push({ x: first.x, z: first.z, nx: first.nx, nz: first.nz });
+  for (let i = 0; i <= count; i += 1) {
+    const point = ring[i % count]!;
+    const before = edgeNormals[(i + count - 1) % count]!;
+    const after = edgeNormals[i % count]!;
+    const mitre = 1 + before.x * after.x + before.y * after.y;
+    loopPts.push({
+      x: point.x,
+      z: -point.y,
+      nx: (before.x + after.x) / mitre,
+      nz: -(before.y + after.y) / mitre,
+    });
+  }
 
   const positions: number[] = [];
   const normals: number[] = [];
@@ -762,9 +819,9 @@ function createAoShadowRingGeometry(
     const c1 = c0 + 2;
     const g1 = c0 + 3;
     if (side === "outer") {
-      indices.push(c0, c1, g1, c0, g1, g0);
-    } else {
       indices.push(c0, g1, c1, c0, g0, g1);
+    } else {
+      indices.push(c0, c1, g1, c0, g1, g0);
     }
   }
 
@@ -1225,7 +1282,8 @@ export function buildExteriorWorld(
   anisotropy: number,
   centerX = totalW / 2,
   centerZ = totalD / 2,
-  skateparkRect?: ExteriorExclusionRect | null,
+  skateparkRect: ExteriorExclusionRect | null,
+  hallwayCenterZ: number,
 ): BuiltExteriorWorld {
   const root = new THREE.Group();
   const cx = centerX;
@@ -1247,6 +1305,61 @@ export function buildExteriorWorld(
   const centerHalfW = roadInnerHalfW + roadW * 0.5;
   const centerHalfD = roadInnerHalfD + roadW * 0.5;
   const centerCornerR = roadInnerCornerR + roadW * 0.5;
+  const terrainSize = Math.max(460, Math.max(totalW, totalD) + 380);
+
+  const throughRoadX = cx - centerHalfW;
+  const throughRoadHalfLength = terrainSize / 2 - 4;
+  const throughRoadFilletR = 3.2;
+  const bayStraightHalf = roadInnerHalfD - roadInnerCornerR - Math.abs(hallwayCenterZ - cz) - 1;
+  const pickupSlotCount = getPickupBayHalfLength(3) + PICKUP_BAY.taper < bayStraightHalf ? 3 : 1;
+  const entrancePathHalfD = 1.5;
+  const pickupBay: KerbBayOutline = {
+    centerY: cz - hallwayCenterZ,
+    halfLength: getPickupBayHalfLength(pickupSlotCount),
+    depth: PICKUP_BAY.depth,
+    taper: PICKUP_BAY.taper,
+  };
+  const pickupKerbX = cx - roadInnerHalfW + pickupBay.depth;
+  const pickupRoad: PickupRoad = {
+    laneX: throughRoadX + PICKUP_LANE_OFFSET,
+    bayX: pickupKerbX - CAB_HALF_WIDTH - 0.3,
+    kerbX: pickupKerbX,
+    entryZ: cz + throughRoadHalfLength - 2,
+    exitZ: cz - throughRoadHalfLength + 2,
+    ringSouthZ: cz + roadOuterHalfD,
+    ringNorthZ: cz - roadOuterHalfD,
+    slotZ: layoutPickupSlots(hallwayCenterZ, pickupSlotCount),
+  };
+  const createOuterRoadShape = (offset: number): THREE.Shape =>
+    createRingWithThroughRoadShape(
+      roadOuterHalfW + offset,
+      roadOuterHalfD + offset,
+      roadOuterCornerR + offset,
+      {
+        eastEdgeX: -roadInnerHalfW + offset,
+        halfLength: throughRoadHalfLength + offset,
+        filletR: throughRoadFilletR - offset,
+      },
+    );
+  const createInnerRoadShape = (inset: number): THREE.Shape =>
+    createRoundedRectShape(
+      roadInnerHalfW - inset,
+      roadInnerHalfD - inset,
+      roadInnerCornerR - inset,
+      insetKerbBay(pickupBay, inset),
+    );
+  const isOnPickupApron = (x: number, z: number, margin: number): boolean => {
+    const fromBayCenter = Math.abs(z - hallwayCenterZ);
+    const isBesideBay =
+      fromBayCenter < pickupBay.halfLength + pickupBay.taper + sidewalkW + margin &&
+      x > cx - roadInnerHalfW &&
+      x < pickupKerbX + sidewalkW + margin;
+    const isOnEntrancePath =
+      fromBayCenter < entrancePathHalfD + margin && x > cx - roadInnerHalfW && x < cx - walkOuterHalfW + margin;
+    return isBesideBay || isOnEntrancePath;
+  };
+  const isOnThroughRoad = (x: number, margin: number): boolean =>
+    Math.abs(x - throughRoadX) < roadW / 2 + sidewalkW + margin;
 
   const sampleTerrainOffset = (worldX: number, worldZ: number): number => {
     if (
@@ -1262,7 +1375,7 @@ export function buildExteriorWorld(
     const dzOut = Math.max(0, Math.abs(worldZ - cz) - (roadOuterHalfD + 5.0));
     const distOut = Math.hypot(dxOut, dzOut);
     if (distOut <= 0.001) return 0;
-    const hillMask = smoothstep(0, 38, distOut);
+    const hillMask = smoothstep(0, 38, distOut) * smoothstep(17, 44, Math.abs(worldX - throughRoadX));
     const wave1 = Math.sin(worldX * 0.032 + 0.7) * Math.cos(worldZ * 0.029 - 0.4);
     const wave2 = Math.sin((worldX + worldZ) * 0.055) * 0.45;
     const wave3 = Math.cos(worldX * 0.018 - worldZ * 0.021) * 0.65;
@@ -1298,7 +1411,6 @@ export function buildExteriorWorld(
     beeWingMat,
   } = extMats;
 
-  const terrainSize = Math.max(460, Math.max(totalW, totalD) + 380);
   const lawnGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, 40, 40);
   lawnGeo.rotateX(-Math.PI / 2);
   const lawnPos = lawnGeo.attributes.position;
@@ -1322,26 +1434,8 @@ export function buildExteriorWorld(
   lawn.receiveShadow = true;
   root.add(lawn);
 
-  const innerSidewalkGeo = createRoundedRingGeometry(
-    roadInnerHalfW - sidewalkW,
-    roadInnerHalfD - sidewalkW,
-    sidewalkInnerCornerR,
-    roadInnerHalfW,
-    roadInnerHalfD,
-    roadInnerCornerR,
-    0.085,
-    3.2,
-  );
-  const outerSidewalkGeo = createRoundedRingGeometry(
-    roadOuterHalfW,
-    roadOuterHalfD,
-    roadOuterCornerR,
-    roadOuterHalfW + sidewalkW,
-    roadOuterHalfD + sidewalkW,
-    sidewalkOuterCornerR,
-    0.085,
-    3.2,
-  );
+  const innerSidewalkGeo = createRingGeometry(createInnerRoadShape(sidewalkW), createInnerRoadShape(0), 0.085, 3.2);
+  const outerSidewalkGeo = createRingGeometry(createOuterRoadShape(0), createOuterRoadShape(sidewalkW), 0.085, 3.2);
   const mergedSidewalkGeo = mergeGeometries([innerSidewalkGeo, outerSidewalkGeo], false)!;
   innerSidewalkGeo.dispose();
   outerSidewalkGeo.dispose();
@@ -1350,16 +1444,7 @@ export function buildExteriorWorld(
   sidewalkMesh.position.set(cx, groundY, cz);
   sidewalkMesh.receiveShadow = true;
 
-  const roadGeo = createRoundedRingGeometry(
-    roadInnerHalfW,
-    roadInnerHalfD,
-    roadInnerCornerR,
-    roadOuterHalfW,
-    roadOuterHalfD,
-    roadOuterCornerR,
-    0.045,
-    4.8,
-  );
+  const roadGeo = createRingGeometry(createInnerRoadShape(0), createOuterRoadShape(0), 0.045, 4.8);
   const roadMesh = new THREE.Mesh(roadGeo, asphaltMat);
   roadMesh.userData.sharedMaterial = true;
   roadMesh.position.set(cx, groundY, cz);
@@ -1399,6 +1484,10 @@ export function buildExteriorWorld(
       dashPositions.push([cx - centerHalfW, cz + oz, Math.PI / 2]);
       dashPositions.push([cx + centerHalfW, cz + oz, Math.PI / 2]);
     }
+  }
+
+  for (let oz = roadOuterHalfD + 2; oz < throughRoadHalfLength; oz += 3.1) {
+    dashPositions.push([throughRoadX, cz + oz, Math.PI / 2], [throughRoadX, cz - oz, Math.PI / 2]);
   }
 
   const dummy = new THREE.Object3D();
@@ -1445,16 +1534,25 @@ export function buildExteriorWorld(
   const walkOuterHalfD = walkInnerHalfD + walkW;
   const walkOuterCornerR = 2.65;
 
-  const walkGeo = createRoundedRingGeometry(
-    walkInnerHalfW,
-    walkInnerHalfD,
-    walkInnerCornerR,
-    walkOuterHalfW,
-    walkOuterHalfD,
-    walkOuterCornerR,
+  const walkRingGeo = createRingGeometry(
+    createRoundedRectShape(walkInnerHalfW, walkInnerHalfD, walkInnerCornerR),
+    createRoundedRectShape(walkOuterHalfW, walkOuterHalfD, walkOuterCornerR),
     0.09,
     2.8,
   );
+  const entrancePathEastX = cx - walkOuterHalfW + 0.1;
+  const entrancePathWestX = pickupKerbX + sidewalkW - 0.1;
+  const entrancePathGeo = createBeveledSlabGeometry(
+    (entrancePathEastX - entrancePathWestX) / 2,
+    entrancePathHalfD,
+    0.12,
+    0.085,
+    2.8,
+  );
+  entrancePathGeo.translate((entrancePathEastX + entrancePathWestX) / 2 - cx, 0, hallwayCenterZ - cz);
+  const walkGeo = mergeGeometries([walkRingGeo, entrancePathGeo], false)!;
+  walkRingGeo.dispose();
+  entrancePathGeo.dispose();
   const walkMesh = new THREE.Mesh(walkGeo, pathMat);
   walkMesh.userData.sharedMaterial = true;
   walkMesh.position.set(cx, groundY, cz);
@@ -1470,113 +1568,42 @@ export function buildExteriorWorld(
   const curbGeos: THREE.BufferGeometry[] = [];
   const aoGeos: THREE.BufferGeometry[] = [];
 
-  const pushGraniteCurb = (
-    innerHW: number,
-    innerHD: number,
-    innerR: number,
-    outerHW: number,
-    outerHD: number,
-    outerR: number,
-  ) => {
-    curbGeos.push(
-      createRoundedRingGeometry(
-        innerHW,
-        innerHD,
-        innerR,
-        outerHW,
-        outerHD,
-        outerR,
-        curbDepth,
-        2.2,
-        curbBevelThick,
-        curbBevelSize,
-        1,
-      ),
-    );
+  const pushGraniteCurb = (inner: THREE.Shape, outer: THREE.Shape) => {
+    curbGeos.push(createRingGeometry(inner, outer, curbDepth, 2.2, curbBevelThick, curbBevelSize, 1));
   };
 
-  const pushAoShadowRing = (
-    halfW: number,
-    halfD: number,
-    radius: number,
-    stripWidth: number,
-    side: "inner" | "outer",
-  ) => {
-    aoGeos.push(createAoShadowRingGeometry(halfW, halfD, radius, stripWidth, side, 0.03));
+  const pushAoShadowRing = (outline: THREE.Shape, stripWidth: number, side: "inner" | "outer") => {
+    aoGeos.push(createAoShadowRingGeometry(outline, stripWidth, side, 0.03));
   };
 
-  const walkInnerCurbInnerW = walkInnerHalfW - 0.12;
-  const walkInnerCurbInnerD = walkInnerHalfD - 0.12;
-  const walkInnerCurbInnerR = walkInnerCornerR - 0.12;
-  pushGraniteCurb(
-    walkInnerCurbInnerW,
-    walkInnerCurbInnerD,
-    walkInnerCurbInnerR,
-    walkInnerCurbInnerW + curbW,
-    walkInnerCurbInnerD + curbW,
-    walkInnerCurbInnerR + curbW,
-  );
-  pushAoShadowRing(walkInnerCurbInnerW, walkInnerCurbInnerD, walkInnerCurbInnerR, 0.22, "inner");
+  const createWalkShape = (offset: number): THREE.Shape =>
+    createRoundedRectShape(walkInnerHalfW + offset, walkInnerHalfD + offset, walkInnerCornerR + offset);
+  pushGraniteCurb(createWalkShape(-0.12), createWalkShape(-0.12 + curbW));
+  pushAoShadowRing(createWalkShape(-0.12), 0.22, "inner");
 
-  const walkOuterCurbInnerW = walkOuterHalfW - 0.02;
-  const walkOuterCurbInnerD = walkOuterHalfD - 0.02;
-  const walkOuterCurbInnerR = walkOuterCornerR - 0.02;
-  const walkOuterCurbOuterW = walkOuterCurbInnerW + curbW;
-  const walkOuterCurbOuterD = walkOuterCurbInnerD + curbW;
-  const walkOuterCurbOuterR = walkOuterCurbInnerR + curbW;
+  const walkOuterCurbOuterW = walkOuterHalfW - 0.02 + curbW;
+  const walkOuterCurbOuterD = walkOuterHalfD - 0.02 + curbW;
+  const walkOuterCurbOuterR = walkOuterCornerR - 0.02 + curbW;
+  const walkOuterCurbShape = createRoundedRectShape(walkOuterCurbOuterW, walkOuterCurbOuterD, walkOuterCurbOuterR);
   pushGraniteCurb(
-    walkOuterCurbInnerW,
-    walkOuterCurbInnerD,
-    walkOuterCurbInnerR,
-    walkOuterCurbOuterW,
-    walkOuterCurbOuterD,
-    walkOuterCurbOuterR,
+    createRoundedRectShape(walkOuterHalfW - 0.02, walkOuterHalfD - 0.02, walkOuterCornerR - 0.02),
+    walkOuterCurbShape,
   );
-  pushAoShadowRing(walkOuterCurbOuterW, walkOuterCurbOuterD, walkOuterCurbOuterR, aoWidth, "outer");
+  pushAoShadowRing(walkOuterCurbShape, aoWidth, "outer");
 
-  const innerSidewalkCurbOuterW = roadInnerHalfW - sidewalkW + 0.02;
-  const innerSidewalkCurbOuterD = roadInnerHalfD - sidewalkW + 0.02;
-  const innerSidewalkCurbOuterR = sidewalkInnerCornerR + 0.02;
-  const innerSidewalkCurbInnerW = innerSidewalkCurbOuterW - curbW;
-  const innerSidewalkCurbInnerD = innerSidewalkCurbOuterD - curbW;
-  const innerSidewalkCurbInnerR = innerSidewalkCurbOuterR - curbW;
-  pushGraniteCurb(
-    innerSidewalkCurbInnerW,
-    innerSidewalkCurbInnerD,
-    innerSidewalkCurbInnerR,
-    innerSidewalkCurbOuterW,
-    innerSidewalkCurbOuterD,
-    innerSidewalkCurbOuterR,
-  );
-  pushAoShadowRing(
-    innerSidewalkCurbInnerW,
-    innerSidewalkCurbInnerD,
-    innerSidewalkCurbInnerR,
-    aoWidth,
-    "inner",
-  );
+  const innerSidewalkCurbInset = sidewalkW - 0.02 + curbW;
+  const innerSidewalkCurbInnerW = roadInnerHalfW - innerSidewalkCurbInset;
+  const innerSidewalkCurbInnerD = roadInnerHalfD - innerSidewalkCurbInset;
+  const innerSidewalkCurbInnerR = roadInnerCornerR - innerSidewalkCurbInset;
+  pushGraniteCurb(createInnerRoadShape(innerSidewalkCurbInset), createInnerRoadShape(sidewalkW - 0.02));
+  pushAoShadowRing(createInnerRoadShape(innerSidewalkCurbInset), aoWidth, "inner");
 
-  const outerSidewalkCurbInnerW = roadOuterHalfW + sidewalkW - 0.02;
-  const outerSidewalkCurbInnerD = roadOuterHalfD + sidewalkW - 0.02;
-  const outerSidewalkCurbInnerR = sidewalkOuterCornerR - 0.02;
-  const outerSidewalkCurbOuterW = outerSidewalkCurbInnerW + curbW;
-  const outerSidewalkCurbOuterD = outerSidewalkCurbInnerD + curbW;
-  const outerSidewalkCurbOuterR = outerSidewalkCurbInnerR + curbW;
-  pushGraniteCurb(
-    outerSidewalkCurbInnerW,
-    outerSidewalkCurbInnerD,
-    outerSidewalkCurbInnerR,
-    outerSidewalkCurbOuterW,
-    outerSidewalkCurbOuterD,
-    outerSidewalkCurbOuterR,
-  );
-  pushAoShadowRing(
-    outerSidewalkCurbOuterW,
-    outerSidewalkCurbOuterD,
-    outerSidewalkCurbOuterR,
-    aoWidth,
-    "outer",
-  );
+  const outerSidewalkCurbOffset = sidewalkW - 0.02 + curbW;
+  const outerSidewalkCurbOuterW = roadOuterHalfW + outerSidewalkCurbOffset;
+  const outerSidewalkCurbOuterD = roadOuterHalfD + outerSidewalkCurbOffset;
+  const outerSidewalkCurbOuterR = roadOuterCornerR + outerSidewalkCurbOffset;
+  pushGraniteCurb(createOuterRoadShape(sidewalkW - 0.02), createOuterRoadShape(outerSidewalkCurbOffset));
+  pushAoShadowRing(createOuterRoadShape(outerSidewalkCurbOffset), aoWidth, "outer");
 
   const mergedCurbGeo = mergeGeometries(curbGeos, false)!;
   for (const g of curbGeos) g.dispose();
@@ -1690,7 +1717,10 @@ export function buildExteriorWorld(
   }
 
   const pergolaX = cx - walkOuterHalfW - 2.45;
-  const pergolaZ = cz + Math.max(0, totalD / 2 - 3.6);
+  const pergolaBayClearance = pickupBay.halfLength + pickupBay.taper + sidewalkW + 1.7;
+  const pergolaSouthZ = Math.max(cz + totalD / 2 - 3.6, hallwayCenterZ + pergolaBayClearance);
+  const pergolaZ =
+    pergolaSouthZ < cz + roadInnerHalfD - sidewalkW - 2 ? pergolaSouthZ : hallwayCenterZ - pergolaBayClearance;
   const pergolaBulbMats: THREE.MeshStandardMaterial[] = [];
   const pergolaModel = cloneModel("exterior/pergola", { cloneMaterials: true });
   if (pergolaModel) {
@@ -1830,6 +1860,7 @@ export function buildExteriorWorld(
     ) {
       return false;
     }
+    if (isOnPickupApron(x, z, radius) || isOnThroughRoad(x, radius)) return false;
     const dx = Math.abs(x - cx);
     const dz = Math.abs(z - cz);
     const walkPad = allowOnWalkwayEdge ? 0.15 : radius * 0.65;
@@ -1999,6 +2030,7 @@ export function buildExteriorWorld(
   addBatchOrFallback("exterior/lamp_post", lampTransforms, true);
 
   const isGrassSpotClear = (gx: number, gz: number): boolean => {
+    if (isOnPickupApron(gx, gz, 0.24) || isOnThroughRoad(gx, 0.24)) return false;
     const dx = Math.abs(gx - cx);
     const dz = Math.abs(gz - cz);
     const walkCurbDist = sdfRoundedRect(dx, dz, walkOuterCurbOuterW, walkOuterCurbOuterD, walkOuterCurbOuterR);
@@ -2452,45 +2484,58 @@ export function buildExteriorWorld(
     speed: number;
     start: number;
   }> = [
-    { color: 0xef4444, lane: -1.35, dir: 1, speed: 6.2, start: 0.04 },
-    { color: 0xf8fafc, lane: -1.35, dir: 1, speed: 5.5, start: 0.38 },
-    { color: 0x3b82f6, lane: -1.35, dir: 1, speed: 6.8, start: 0.72 },
-    { color: 0xf59e0b, lane: 1.35, dir: -1, speed: 5.9, start: 0.16 },
-    { color: 0x10b981, lane: 1.35, dir: -1, speed: 6.4, start: 0.52 },
-    { color: 0xa1a1aa, lane: 1.35, dir: -1, speed: 5.3, start: 0.86 },
+    { color: 0xef4444, lane: -PICKUP_LANE_OFFSET, dir: 1, speed: 6.2, start: 0.04 },
+    { color: 0xf8fafc, lane: -PICKUP_LANE_OFFSET, dir: 1, speed: 5.5, start: 0.38 },
+    { color: 0x3b82f6, lane: -PICKUP_LANE_OFFSET, dir: 1, speed: 6.8, start: 0.72 },
+    { color: 0xf59e0b, lane: PICKUP_LANE_OFFSET, dir: -1, speed: 5.9, start: 0.16 },
+    { color: 0x10b981, lane: PICKUP_LANE_OFFSET, dir: -1, speed: 6.4, start: 0.52 },
+    { color: 0xa1a1aa, lane: PICKUP_LANE_OFFSET, dir: -1, speed: 5.3, start: 0.86 },
   ];
+
+  const createCarRig = (group: THREE.Group, beamZ: number, tailZ: number): CarRig => {
+    const beam = new THREE.Mesh(simpleGeos.headlightGeo, headlightMat);
+    const tailGlow = new THREE.Mesh(simpleGeos.taillightGeo, tailLightMat);
+    beam.position.set(0, 0.09, beamZ);
+    tailGlow.position.set(0, 0.09, tailZ);
+    for (const light of [beam, tailGlow]) {
+      light.userData.sharedGeometry = true;
+      light.userData.sharedMaterial = true;
+      group.add(light);
+    }
+    const wheels: THREE.Object3D[] = [];
+    for (const wName of ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"]) {
+      const w = group.getObjectByName(wName);
+      if (w) wheels.push(w);
+    }
+    return { group, wheels, beam, tailGlow };
+  };
+  const placeCar = (rig: CarRig, pose: VehiclePose, travelled: number): void => {
+    rig.group.position.set(pose.x, groundY + 0.065, pose.z);
+    rig.group.rotation.y = pose.yaw;
+    for (let wi = 0; wi < rig.wheels.length; wi += 1) {
+      rig.wheels[wi]!.rotation.x += travelled * 2.4;
+    }
+    rig.beam.visible = headlightMat.opacity > 0.005;
+    rig.tailGlow.visible = tailLightMat.opacity > 0.005;
+    rig.group.updateMatrixWorld();
+  };
 
   const cars: DrivingCar[] = [];
   for (const cfg of carConfigs) {
     const carModel = cloneModel("exterior/car", { cloneMaterials: true }) ?? createFallbackCar(cfg.color);
     tintNamedMaterial(carModel, "CarPaintMat", cfg.color);
-    const wheels: THREE.Object3D[] = [];
-    for (const wName of ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"]) {
-      const w = carModel.getObjectByName(wName);
-      if (w) wheels.push(w);
-    }
-    const beam = new THREE.Mesh(simpleGeos.headlightGeo, headlightMat);
-    beam.userData.sharedGeometry = true;
-    beam.userData.sharedMaterial = true;
-    beam.position.set(0, 0.09, 3.3);
-    beam.visible = false;
-    carModel.add(beam);
-    const tailGlow = new THREE.Mesh(simpleGeos.taillightGeo, tailLightMat);
-    tailGlow.userData.sharedGeometry = true;
-    tailGlow.userData.sharedMaterial = true;
-    tailGlow.position.set(0, 0.09, -1.65);
-    tailGlow.visible = false;
-    carModel.add(tailGlow);
     root.add(carModel);
     cars.push({
-      group: carModel,
-      wheels,
-      beam,
-      tailGlow,
+      rig: createCarRig(carModel, 3.3, -1.65),
       laneOffset: cfg.lane,
       direction: cfg.dir,
+      cruiseSpeed: cfg.speed,
       speed: cfg.speed,
       progress: cfg.start,
+      x: 0,
+      z: 0,
+      yaw: 0,
+      sharesPickupLane: cfg.lane === -PICKUP_LANE_OFFSET,
     });
   }
 
@@ -2709,7 +2754,7 @@ export function buildExteriorWorld(
       child === butterflyGroup ||
       child === beeGroup ||
       child === fireflies ||
-      cars.some((c) => c.group === child) ||
+      cars.some((c) => c.rig.group === child) ||
       pondRipples.some((r) => r.mesh === child)
     ) {
       continue;
@@ -2773,12 +2818,6 @@ export function buildExteriorWorld(
     const tailOp = Math.max(0, (clampedNight - 0.18) * 0.55 + clampedRain * 0.2);
     headlightMat.opacity = headOp;
     tailLightMat.opacity = tailOp;
-    const showCarLights = headOp > 0.005 || tailOp > 0.005;
-    for (let i = 0; i < cars.length; i += 1) {
-      const car = cars[i]!;
-      car.beam.visible = showCarLights;
-      car.tailGlow.visible = showCarLights;
-    }
 
     const ffOpacity = Math.max(0, (clampedNight - 0.42) * 1.4) * (1 - clampedRain * 0.85);
     fireflyMat.opacity = ffOpacity;
@@ -2923,6 +2962,11 @@ export function buildExteriorWorld(
     ) {
       return groundY + 0.08;
     }
+    if (isOnPickupApron(worldX, worldZ, 0)) {
+      return groundY + (worldX < pickupKerbX ? 0.045 : 0.085);
+    }
+    if (Math.abs(worldX - throughRoadX) < roadW / 2) return groundY + 0.045;
+    if (isOnThroughRoad(worldX, 0)) return groundY + 0.085;
     const dx = worldX - cx;
     const dz = worldZ - cz;
     const onInnerWalk =
@@ -2954,11 +2998,27 @@ export function buildExteriorWorld(
     centerX: cx,
     centerZ: cz,
     sampleGroundY,
-    updateCars(dt: number, listenerX: number, listenerZ: number): number {
+    pickupRoad,
+    traffic: cars,
+    createCabRig(): CarRig {
+      const model =
+        cloneModel("exterior/robot_cab") ??
+        cloneModel("exterior/car", { cloneMaterials: true }) ??
+        createFallbackCar(0xffc53d);
+      return createCarRig(model, CAB_HALF_LENGTH + 2, -CAB_HALF_LENGTH - 0.2);
+    },
+    placeCar,
+    updateCars(dt: number, listenerX: number, listenerZ: number, cabs: readonly VehiclePose[]): number {
       let minDist = Infinity;
+      for (const cab of cabs) {
+        minDist = Math.min(minDist, Math.hypot(cab.x - listenerX, cab.z - listenerZ));
+      }
       const denom = Math.max(10, perimBase);
       for (let i = 0; i < cars.length; i += 1) {
         const car = cars[i]!;
+        const sameLane = cars.filter((other) => other !== car && other.direction === car.direction);
+        const targetSpeed = Math.min(car.cruiseSpeed, approachSpeed(gapAhead(car, [...sameLane, ...cabs])));
+        car.speed = targetSpeed < car.speed ? targetSpeed : Math.min(targetSpeed, car.speed + 4 * dt);
         car.progress = (car.progress + (car.direction * car.speed * dt) / denom + 1) % 1;
         const hw = centerHalfW + car.laneOffset;
         const hd = centerHalfD + car.laneOffset;
@@ -2973,13 +3033,10 @@ export function buildExteriorWorld(
           car.progress + car.direction * 0.0025,
           aheadPos,
         );
-        car.group.position.set(curPos.x, groundY + 0.065, curPos.z);
-        car.group.rotation.y = Math.atan2(aheadPos.x - curPos.x, aheadPos.z - curPos.z);
-        const wRot = car.speed * dt * 2.4;
-        for (let wi = 0; wi < car.wheels.length; wi += 1) {
-          car.wheels[wi]!.rotation.x += wRot;
-        }
-        car.group.updateMatrixWorld();
+        car.x = curPos.x;
+        car.z = curPos.z;
+        car.yaw = Math.atan2(aheadPos.x - curPos.x, aheadPos.z - curPos.z);
+        placeCar(car.rig, car, car.speed * dt);
         const d = Math.hypot(curPos.x - listenerX, curPos.z - listenerZ);
         if (d < minDist) minDist = d;
       }
@@ -2988,7 +3045,7 @@ export function buildExteriorWorld(
     hasCarWithin(x: number, z: number, radius: number): boolean {
       const rSq = radius * radius;
       for (let i = 0; i < cars.length; i += 1) {
-        const p = cars[i]!.group.position;
+        const p = cars[i]!;
         const dx = p.x - x;
         const dz = p.z - z;
         if (dx * dx + dz * dz <= rSq) return true;
