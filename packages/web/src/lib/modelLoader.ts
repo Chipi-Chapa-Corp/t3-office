@@ -27,6 +27,7 @@ export type ModelKey =
   | "exterior/bush"
   | "exterior/car"
   | "exterior/robot_cab"
+  | "exterior/robot_bus"
   | "exterior/bench"
   | "exterior/lamp_post"
   | "exterior/fountain"
@@ -554,7 +555,7 @@ function startBackgroundFurniturePreload(): void {
   if (backgroundFurnitureStarted) return;
   backgroundFurnitureStarted = true;
   void (async () => {
-    await loadSingleModel("exterior/robot_cab");
+    await Promise.all([loadSingleModel("exterior/robot_cab"), loadSingleModel("exterior/robot_bus")]);
     const batchSize = 3;
     for (let i = 0; i < FURNITURE_MODEL_KEYS.length; i += batchSize) {
       const batch = FURNITURE_MODEL_KEYS.slice(i, i + batchSize).filter(

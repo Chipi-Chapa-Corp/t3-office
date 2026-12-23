@@ -74,21 +74,26 @@ import {
 } from "../lib/skatepark3d.ts";
 import {
   type DepartingAgent,
+  type Passenger,
   type WalkPoint,
-  type WalkerLimbs,
-  getBoardingSpot,
+  bookSeat,
+  getRouteLength,
+  getWaitingSpot,
   getWalkBudgetSec,
   getWalkerLimbs,
+  shareQueuedVehicles,
+  stepAlighting,
   stepBoarding,
-  takeCabSeat,
-} from "../lib/agentDeparture3d.ts";
+} from "../lib/agentRide3d.ts";
 import {
-  type DepartureRide,
+  BUS,
   type VehiclePose,
+  type VehicleRide,
+  findHiddenEntryZ,
   getKerbSpot,
   getRidePose,
-  stepDepartureRides,
-} from "../lib/departureRide.ts";
+  stepVehicleRides,
+} from "../lib/vehicleRide.ts";
 import { type BuiltExteriorWorld, type CarRig, buildExteriorWorld } from "../lib/exteriorWorld3d.ts";
 import {
   type FurnitureAnimNodes,
@@ -401,19 +406,16 @@ interface MaterializingZoneEntry {
   lastSparkAt: number;
 }
 
-interface ArrivingAgent extends WalkerLimbs {
+interface ArrivingAgent extends Passenger {
   readonly zoneId: string;
-  readonly mesh: THREE.Group;
-  readonly waypoints: Array<{ readonly x: number; readonly z: number }>;
-  readonly doorWaypointIndex: number;
+  waypoints: readonly WalkPoint[];
+  doorWaypointIndex: number;
   waypointIdx: number;
+  walkBudgetSec: number;
   enteredRoom: boolean;
-  delay: number;
   readonly baseY: number;
-  yaw: number;
-  readonly speed: number;
+  speed: number;
   stuckTime: number;
-  age: number;
   readonly bypassSide: 1 | -1;
   readonly accentHex: number;
 }
@@ -516,9 +518,18 @@ const SHARED_GHOST_CONE_MAT = new THREE.MeshBasicMaterial({
   depthWrite: false,
 });
 const BASE_CAM_DIST = Math.hypot(12.2, 15.8, 14.8);
+const MAX_ARRIVING_AGENTS = BUS.seats.length * 2;
+const MAX_ARRIVAL_SPEED = 11;
+const UNHURRIED_ARRIVAL_SEC = 6;
 const DEFAULT_CAM_YAW = Math.atan2(12.2, 14.8);
 const DEFAULT_CAM_PITCH = Math.atan2(15.8, Math.hypot(12.2, 14.8));
 let lastGhostTintValid: boolean | null = null;
+
+function isInRoomRect({ rect }: OfficeLayout["rooms"][number], point: WalkPoint): boolean {
+  const x = toLayoutX(point.x);
+  const y = toLayoutY(point.z);
+  return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+}
 
 function setGhostTint(_ghost: THREE.Group, valid: boolean): void {
   if (lastGhostTintValid === valid) return;
@@ -863,8 +874,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const frozenLayoutRef = useRef<OfficeLayout | null>(null);
   const prevRoomOnlineRef = useRef<Map<string, boolean>>(new Map());
   const departingAgentsRef = useRef<DepartingAgent[]>([]);
-  const departureRidesRef = useRef<DepartureRide[]>([]);
-  const cabRigByRideRef = useRef<Map<DepartureRide, CarRig>>(new Map());
+  const vehicleRidesRef = useRef<VehicleRide[]>([]);
+  const vehicleRigByRideRef = useRef<Map<VehicleRide, CarRig>>(new Map());
   const dissolvingRoomsRef = useRef<DissolvingRoomEntry[]>([]);
   const dissolvingCubiclesRef = useRef<DissolvingCubicleEntry[]>([]);
   const materializingZonesRef = useRef<Map<string, MaterializingZoneEntry>>(new Map());
@@ -1153,18 +1164,39 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
   };
 
-  const removeCab = (ride: DepartureRide) => {
+  const removeVehicle = (ride: VehicleRide) => {
     removeDepartingAgents((agent) => agent.ride === ride);
-    const cab = cabRigByRideRef.current.get(ride);
+    const cab = vehicleRigByRideRef.current.get(ride);
     if (!cab) return;
     cab.group.removeFromParent();
     disposeObjectSafe(cab.group);
-    cabRigByRideRef.current.delete(ride);
+    vehicleRigByRideRef.current.delete(ride);
   };
 
-  const clearDepartures = () => {
-    for (const ride of departureRidesRef.current) removeCab(ride);
-    departureRidesRef.current = [];
+  const settleArrivingAgent = ({ mesh, zoneId }: ArrivingAgent) => {
+    mesh.removeFromParent();
+    disposeObjectSafe(mesh);
+    arrivingZoneIdsRef.current.delete(zoneId);
+    const rig = worldRef.current?.agentRigByZoneId.get(zoneId);
+    if (rig) rig.root.visible = !rig.offline;
+    return rig;
+  };
+
+  const abandonArrivals = (shouldAbandon: (agent: ArrivingAgent) => boolean) => {
+    const abandoned = arrivingAgentsRef.current.filter(shouldAbandon);
+    arrivingAgentsRef.current = arrivingAgentsRef.current.filter((agent) => !abandoned.includes(agent));
+    for (const agent of abandoned) {
+      const ridesOn = agent.boarding.phase === "seated" && agent.mesh.parent !== null;
+      if (ridesOn) arrivingZoneIdsRef.current.delete(agent.zoneId);
+      else settleArrivingAgent(agent);
+    }
+  };
+
+  const clearRides = () => {
+    for (const ride of vehicleRidesRef.current) removeVehicle(ride);
+    vehicleRidesRef.current = [];
+    for (const agent of arrivingAgentsRef.current) settleArrivingAgent(agent);
+    arrivingAgentsRef.current = [];
   };
 
   const findWalkRoute = (navGrid: OfficeNavGrid, from: WalkPoint, to: WalkPoint): WalkPoint[] =>
@@ -1174,24 +1206,56 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       { x: toLayoutX(to.x), y: toLayoutY(to.z) },
     ).map((point) => ({ x: toWorldX(point.x), z: toWorldZ(point.y) }));
 
-  const rerouteDepartingAgents = (layout: OfficeLayout) => {
+  const routeDepartingAgents = (navGrid: OfficeNavGrid, agents: readonly DepartingAgent[]) => {
     const road = exteriorRef.current?.pickupRoad;
-    const walkers = departingAgentsRef.current.filter(
-      (agent) => agent.exitedRoom && agent.boarding.phase === "walking",
-    );
-    if (!road || walkers.length === 0) return;
-    const navGrid = buildOfficeNavGrid(layout, propsRef.current.furniture, { includeExterior: true });
-    for (const agent of walkers) {
+    if (!road) return;
+    for (const agent of agents) {
       agent.waypoints = findWalkRoute(navGrid, agent.mesh.position, getKerbSpot(road, agent.ride, agent.seat, 0));
       agent.waypointIdx = 0;
-      agent.walkBudgetSec = getWalkBudgetSec(agent.mesh.position, agent.waypoints, agent.speed);
+      agent.walkBudgetSec = getWalkBudgetSec(getRouteLength(agent.mesh.position, agent.waypoints), agent.speed);
     }
   };
 
+  const routeArrivingAgents = (navGrid: OfficeNavGrid, layout: OfficeLayout) => {
+    const road = exteriorRef.current?.pickupRoad;
+    if (!road) return;
+    for (const agent of arrivingAgentsRef.current) {
+      const zone = layout.zones.find((candidate) => candidate.id === agent.zoneId);
+      const room = layout.rooms.find((candidate) => candidate.id === zone?.roomId);
+      if (!zone || !room) continue;
+      const isMain = zone.kind === "main_desk";
+      const seatDir = room.doorRect.y > room.rect.y + room.rect.h / 2 ? 1 : -1;
+      const seat: WalkPoint = {
+        x: toWorldX(zone.rect.x + zone.rect.w / 2),
+        z:
+          toWorldZ(zone.rect.y + zone.rect.h / 2) +
+          seatDir * ((-zone.rect.h * WORLD_SCALE) / 2 + (isMain ? 2.14 : 1.76)),
+      };
+      const start =
+        agent.boarding.phase === "walking" ? agent.mesh.position : getKerbSpot(road, agent.ride, agent.seat, 0);
+      agent.waypoints = [...findWalkRoute(navGrid, start, seat), seat];
+      const doorIdx = agent.waypoints.findIndex((point) => isInRoomRect(room, point));
+      agent.doorWaypointIndex = doorIdx >= 0 ? doorIdx : Math.max(0, agent.waypoints.length - 2);
+      agent.waypointIdx = 0;
+      const routeLength = getRouteLength(start, agent.waypoints);
+      agent.speed = Math.max(agent.speed, Math.min(MAX_ARRIVAL_SPEED, routeLength / UNHURRIED_ARRIVAL_SEC));
+      agent.walkBudgetSec = getWalkBudgetSec(routeLength, agent.speed);
+    }
+  };
+
+  const rerouteWalkers = (layout: OfficeLayout) => {
+    const leavers = departingAgentsRef.current.filter(
+      (agent) => agent.exitedRoom && agent.boarding.phase === "walking",
+    );
+    if (leavers.length === 0 && arrivingAgentsRef.current.length === 0) return;
+    const navGrid = buildOfficeNavGrid(layout, propsRef.current.furniture, { includeExterior: true });
+    routeDepartingAgents(navGrid, leavers);
+    routeArrivingAgents(navGrid, layout);
+  };
+
   const createDepartureParty = (layout: OfficeLayout) => {
-    const party = new Set<DepartureRide>();
-    let navGrid: OfficeNavGrid | null = null;
-    return (
+    const roomByAgent = new Map<DepartingAgent, OfficeLayout["rooms"][number]>();
+    const depart = (
       room: OfficeLayout["rooms"][number],
       agent: Pick<DepartingAgent, "groupId" | "zoneId" | "mesh" | "baseY" | "delay" | "speed">,
       index: number,
@@ -1199,44 +1263,56 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const scene = sceneRef.current;
       const road = exteriorRef.current?.pickupRoad;
       if (!scene || !road) return;
-      navGrid ??= buildOfficeNavGrid(layout, propsRef.current.furniture, { includeExterior: true });
-      const { mesh } = agent;
-      const arriving = arrivingAgentsRef.current.find((walker) => walker.zoneId === agent.zoneId);
+      const { mesh, zoneId } = agent;
+      const arriving = arrivingAgentsRef.current.find((walker) => walker.zoneId === zoneId);
       if (arriving) {
         mesh.position.copy(arriving.mesh.position);
         mesh.rotation.y = arriving.yaw;
+        abandonArrivals((walker) => walker === arriving);
+      }
+      if (arriving?.boarding.phase === "seated") {
+        mesh.removeFromParent();
+        disposeObjectSafe(mesh);
+        return;
       }
       mesh.updateMatrixWorld(true);
       scene.add(mesh);
-      const { ride, seat } = takeCabSeat(departureRidesRef.current, party, road.slotZ.length);
-      const waypoints = findWalkRoute(navGrid, mesh.position, getKerbSpot(road, ride, seat, 0));
-      const { rect } = room;
-      const isInRoom = (point: WalkPoint) => {
-        const x = toLayoutX(point.x);
-        const y = toLayoutY(point.z);
-        return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
-      };
-      const doorIdx = waypoints.findIndex((point) => !isInRoom(point));
       const limbs = getWalkerLimbs(mesh);
       for (const joint of [limbs.leftLeg, limbs.rightLeg, limbs.leftKnee, limbs.rightKnee]) {
         if (joint) joint.rotation.x = 0;
       }
-      departingAgentsRef.current.push({
+      const departing: DepartingAgent = {
         ...agent,
         ...limbs,
-        ride,
-        seat,
+        ...bookSeat(vehicleRidesRef.current, road.slotZ.length),
         boarding: { phase: "walking" },
-        waypoints,
-        doorWaypointIndex: doorIdx >= 0 ? doorIdx : waypoints.length - 1,
+        waypoints: [],
+        doorWaypointIndex: 0,
         waypointIdx: 0,
-        walkBudgetSec: getWalkBudgetSec(mesh.position, waypoints, agent.speed),
-        exitedRoom: !isInRoom(mesh.position),
+        walkBudgetSec: 0,
+        exitedRoom: !isInRoomRect(room, mesh.position),
         yaw: mesh.rotation.y,
         stuckTime: 0,
         bypassSide: index % 2 === 0 ? 1 : -1,
-      });
+      };
+      departingAgentsRef.current.push(departing);
+      roomByAgent.set(departing, room);
     };
+    const dispatch = () => {
+      const road = exteriorRef.current?.pickupRoad;
+      if (!road || roomByAgent.size === 0) return;
+      const agents = departingAgentsRef.current;
+      vehicleRidesRef.current = shareQueuedVehicles(vehicleRidesRef.current, agents, road.slotZ.length, false);
+      routeDepartingAgents(
+        buildOfficeNavGrid(layout, propsRef.current.furniture, { includeExterior: true }),
+        agents.filter((agent) => roomByAgent.has(agent) || (agent.exitedRoom && agent.ride.phase === "queued")),
+      );
+      for (const [agent, room] of roomByAgent) {
+        const doorIdx = agent.waypoints.findIndex((point) => !isInRoomRect(room, point));
+        agent.doorWaypointIndex = doorIdx >= 0 ? doorIdx : agent.waypoints.length - 1;
+      }
+    };
+    return { depart, dispatch };
   };
 
   const launchSettledRoomDeparture = (
@@ -1248,7 +1324,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (!scene || prevLayout.rooms.length === 0) return;
     const nextRoomIds = new Set(nextLayout.rooms.map((r) => r.id));
     const nextZoneIds = new Set(nextLayout.zones.map((z) => z.id));
-    const depart = createDepartureParty(prevLayout);
+    const { depart, dispatch } = createDepartureParty(prevLayout);
     let addedDissolving = false;
 
     for (const room of prevLayout.rooms) {
@@ -1385,6 +1461,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     }
 
+    dispatch();
+
     if (addedDissolving) {
       const base = frozenLayoutRef.current ?? prevLayout;
       const dissolvingRoomIds = new Set(dissolvingRoomsRef.current.map((d) => d.roomId));
@@ -1406,19 +1484,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (!scene || prevLayout.rooms.length === 0) return;
 
     const nextZoneIds = new Set(nextLayout.zones.map((z) => z.id));
-    if (arrivingAgentsRef.current.length > 0) {
-      const keptArriving: ArrivingAgent[] = [];
-      for (const ag of arrivingAgentsRef.current) {
-        if (!nextZoneIds.has(ag.zoneId)) {
-          scene.remove(ag.mesh);
-          disposeObjectSafe(ag.mesh);
-          arrivingZoneIdsRef.current.delete(ag.zoneId);
-        } else {
-          keptArriving.push(ag);
-        }
-      }
-      arrivingAgentsRef.current = keptArriving;
-    }
+    abandonArrivals((agent) => !nextZoneIds.has(agent.zoneId));
     for (const zid of Array.from(materializingZonesRef.current.keys())) {
       if (!nextZoneIds.has(zid)) {
         materializingZonesRef.current.delete(zid);
@@ -1432,19 +1498,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (addedZones.length === 0) return;
 
     const roomById = new Map(nextLayout.rooms.map((r) => [r.id, r]));
-    const hallCZ = toWorldZ(nextLayout.hallwayRect.y + nextLayout.hallwayRect.h / 2);
-    const hallLeftX = toWorldX(nextLayout.hallwayRect.x);
-    const parkStartX = hallLeftX - 9.5;
-    let nextNavGrid: OfficeNavGrid | null = null;
-    const getNextNavGrid = (): OfficeNavGrid => {
-      if (!nextNavGrid) {
-        nextNavGrid = buildOfficeNavGrid(nextLayout, propsRef.current.furniture, {
-          includeExterior: true,
-        });
-      }
-      return nextNavGrid;
-    };
-
+    const road = exteriorRef.current?.pickupRoad;
     for (let i = 0; i < addedZones.length; i += 1) {
       const zone = addedZones[i]!;
       materializingZonesRef.current.set(zone.id, {
@@ -1453,79 +1507,67 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         lastSparkAt: 0,
       });
 
-      const leaver = departingAgentsRef.current.find((agent) => agent.zoneId === zone.id);
-      const turnsBack = leaver !== undefined && leaver.ride.phase !== "leaving";
+      const leaver = departingAgentsRef.current.find(
+        (agent) => agent.zoneId === zone.id && agent.ride.phase !== "leaving",
+      );
       const leaverPosition = leaver?.mesh.getWorldPosition(new THREE.Vector3());
-      if (leaver && leaverPosition) {
-        if (!turnsBack) spawnTeleportFx(leaverPosition.x, leaverPosition.z, 0x38bdf8);
-        removeDepartingAgents((agent) => agent === leaver);
-      }
+      if (leaver) removeDepartingAgents((agent) => agent === leaver);
 
       const room = zone.roomId ? roomById.get(zone.roomId) ?? null : null;
       if (
-        !room ||
-        !room.hostEnabled ||
-        arrivingAgentsRef.current.length >= 12 ||
+        !road ||
+        !room?.hostEnabled ||
+        arrivingAgentsRef.current.length >= MAX_ARRIVING_AGENTS ||
         arrivingZoneIdsRef.current.has(zone.id)
       ) {
         continue;
       }
 
-      const isMain = zone.kind === "main_desk";
-      const doorOnBottom = room.doorRect.y > room.rect.y + room.rect.h / 2;
-      const facingSouth = !doorOnBottom;
-      const seatDir: 1 | -1 = facingSouth ? -1 : 1;
-      const zoneD = zone.rect.h * WORLD_SCALE;
-      const deskZ = seatDir * (-zoneD / 2 + (isMain ? 1.02 : 0.84));
-      const seatZ = deskZ + seatDir * (isMain ? 1.12 : 0.92);
-      const seatX = toWorldX(zone.rect.x + zone.rect.w / 2);
-      const seatWorldZ = toWorldZ(zone.rect.y + zone.rect.h / 2) + seatZ;
-
-      const laneJitter = ((i % 3) - 1) * 0.5;
-      const startX = turnsBack && leaverPosition ? leaverPosition.x : parkStartX;
-      const startZ = turnsBack && leaverPosition ? leaverPosition.z : hallCZ + laneJitter;
-
-      const brand = detectAgentBrand(zone.provider, zone.subtitle);
-      const agentMesh = createDepartingAgentMesh(brand, isMain);
-      agentMesh.position.set(startX, 0.04, startZ);
-      agentMesh.rotation.y = Math.PI / 2;
-      agentMesh.updateMatrixWorld(true);
-      scene.add(agentMesh);
-
-      const navPts = findOfficePath(
-        getNextNavGrid(),
-        { x: toLayoutX(startX), y: toLayoutY(startZ) },
-        { x: toLayoutX(seatX), y: toLayoutY(seatWorldZ) },
+      const agentMesh = createDepartingAgentMesh(
+        detectAgentBrand(zone.provider, zone.subtitle),
+        zone.kind === "main_desk",
       );
-      const waypoints = navPts.map((p) => ({ x: toWorldX(p.x), z: toWorldZ(p.y) }));
-      waypoints.push({ x: seatX, z: seatWorldZ });
-      const roomMinX = toWorldX(room.rect.x);
-      const roomMaxX = toWorldX(room.rect.x + room.rect.w);
-      const roomMinZ = toWorldZ(room.rect.y);
-      const roomMaxZ = toWorldZ(room.rect.y + room.rect.h);
-      const doorIdx = waypoints.findIndex(
-        (wp) => wp.x >= roomMinX && wp.x <= roomMaxX && wp.z >= roomMinZ && wp.z <= roomMaxZ,
-      );
+      const turnsBackOnFoot = leaverPosition !== undefined && leaver?.boarding.phase !== "seated";
+      if (turnsBackOnFoot) {
+        agentMesh.position.copy(leaverPosition);
+        agentMesh.rotation.y = Math.PI / 2;
+        scene.add(agentMesh);
+      }
+      const { ride, seat } = leaver ?? bookSeat(vehicleRidesRef.current, road.slotZ.length);
 
       arrivingZoneIdsRef.current.add(zone.id);
       arrivingAgentsRef.current.push({
         zoneId: zone.id,
         mesh: agentMesh,
         ...getWalkerLimbs(agentMesh),
-        waypoints,
-        doorWaypointIndex: doorIdx >= 0 ? doorIdx : Math.max(0, waypoints.length - 2),
+        ride,
+        seat,
+        boarding: { phase: turnsBackOnFoot ? "walking" : "seated" },
+        waypoints: [],
+        doorWaypointIndex: 0,
         waypointIdx: 0,
+        walkBudgetSec: 0,
         enteredRoom: false,
-        delay: i * 0.22,
         baseY: 0.04,
         yaw: Math.PI / 2,
         speed: 5.8 + (i % 4) * 0.32,
         stuckTime: 0,
-        age: 0,
         bypassSide: i % 2 === 0 ? 1 : -1,
         accentHex: getTaskStatusColor(zone.status).hex,
       });
     }
+
+    if (!road) return;
+    vehicleRidesRef.current = shareQueuedVehicles(
+      vehicleRidesRef.current,
+      arrivingAgentsRef.current.filter((agent) => agent.boarding.phase === "seated"),
+      road.slotZ.length,
+      true,
+    );
+    routeArrivingAgents(
+      buildOfficeNavGrid(nextLayout, propsRef.current.furniture, { includeExterior: true }),
+      nextLayout,
+    );
   };
 
   const rebuildWorldWithReservedBounds = (
@@ -1611,7 +1653,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.add(built.root);
     updateLightsToBounds(built);
     rebuildWorldLabels(built);
-    rerouteDepartingAgents(activeLayout);
+    const slotCount = exteriorRef.current?.pickupRoad.slotZ.length ?? 0;
+    if (vehicleRidesRef.current.some((ride) => ride.slot >= slotCount)) clearRides();
+    rerouteWalkers(activeLayout);
     if (rendererRef.current) {
       rendererRef.current.shadowMap.needsUpdate = true;
     }
@@ -2343,7 +2387,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const statusByZoneId = new Map(props.layout.zones.map((z) => [z.id, z.status]));
     const roomById = new Map(props.layout.rooms.map((r) => [r.id, r]));
-    const depart = createDepartureParty(props.layout);
+    const { depart, dispatch } = createDepartureParty(props.layout);
 
     const justWentOffline = new Set<string>();
     const justCameOnline = new Set<string>();
@@ -2436,6 +2480,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
       }
     }
+    dispatch();
     for (const room of props.layout.rooms) {
       const el = worldLabelElsRef.current.get(`room:${room.id}`);
       if (!el) continue;
@@ -4395,31 +4440,55 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         ? indoorY
         : exteriorRef.current?.sampleGroundY(position.x, position.z) ?? indoorY;
 
-    const stepCabs = (exterior: BuiltExteriorWorld, dt: number): VehiclePose[] => {
-      const rides = departureRidesRef.current;
+    const createRoadVisibilityCheck = () => {
+      const frustum = new THREE.Frustum().setFromProjectionMatrix(
+        new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      );
+      const vehicle = new THREE.Sphere(new THREE.Vector3(), BUS.halfLength + 1);
+      return (x: number, z: number): boolean => {
+        vehicle.center.set(x, 0, z);
+        if (!frustum.intersectsSphere(vehicle)) return false;
+        return -vehicle.center.applyMatrix4(camera.matrixWorldInverse).z - vehicle.radius < fog.far;
+      };
+    };
+
+    const stepVehicles = (exterior: BuiltExteriorWorld, dt: number): VehiclePose[] => {
+      const rides = vehicleRidesRef.current;
       const pendingRides = new Set(
-        departingAgentsRef.current.filter((agent) => agent.boarding.phase !== "seated").map((agent) => agent.ride),
+        [
+          ...departingAgentsRef.current.filter((agent) => agent.boarding.phase !== "seated"),
+          ...arrivingAgentsRef.current.filter((agent) => agent.boarding.phase !== "walking"),
+        ].map((agent) => agent.ride),
       );
       const { pickupRoad } = exterior;
-      stepDepartureRides(rides, pickupRoad, exterior.traffic, (ride) => pendingRides.has(ride), dt);
+      stepVehicleRides(
+        rides,
+        {
+          road: pickupRoad,
+          traffic: exterior.traffic,
+          hasPendingPassengers: (ride) => pendingRides.has(ride),
+          findEntryZ: () => findHiddenEntryZ(pickupRoad, createRoadVisibilityCheck()),
+        },
+        dt,
+      );
       const poses: VehiclePose[] = [];
       for (const ride of rides) {
         if (ride.phase === "gone") {
-          removeCab(ride);
+          removeVehicle(ride);
           continue;
         }
         if (ride.phase === "queued") continue;
-        let cab = cabRigByRideRef.current.get(ride);
+        let cab = vehicleRigByRideRef.current.get(ride);
         if (!cab) {
-          cab = exterior.createCabRig();
-          cabRigByRideRef.current.set(ride, cab);
+          cab = exterior.createVehicleRig(ride.vehicle);
+          vehicleRigByRideRef.current.set(ride, cab);
           scene.add(cab.group);
         }
         const pose = getRidePose(ride, pickupRoad);
         exterior.placeCar(cab, pose, ride.speed * dt);
         poses.push(pose);
       }
-      departureRidesRef.current = rides.filter((ride) => ride.phase !== "gone");
+      vehicleRidesRef.current = rides.filter((ride) => ride.phase !== "gone");
       return poses;
     };
 
@@ -4428,7 +4497,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const dt = Math.min(rawFrameMs / 1000, 0.05);
       prevTime = now;
       const t = now * 0.001;
-      if (rawFrameMs > 5000) clearDepartures();
+      if (rawFrameMs > 5000) clearRides();
       frameIndex += 1;
 
       if (!document.hidden && rawFrameMs > 2 && rawFrameMs < 2000) {
@@ -4980,9 +5049,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         const selfWX = pos ? toWorldX(pos.x) : camX;
         const selfWZ = pos ? toWorldZ(pos.y) : camZ;
-        const cabPoses = ext ? stepCabs(ext, dt) : [];
-        const closestCarDist = ext ? ext.updateCars(dt, selfWX, selfWZ, cabPoses) : Infinity;
-        if (ext && (ext.hasCarWithin(camX, camZ, 17) || cabPoses.some((cab) => isInShadowBounds(cab.x, cab.z)))) {
+        const vehiclePoses = ext ? stepVehicles(ext, dt) : [];
+        const closestCarDist = ext ? ext.updateCars(dt, selfWX, selfWZ, vehiclePoses) : Infinity;
+        if (ext && (ext.hasCarWithin(camX, camZ, 17) || vehiclePoses.some((cab) => isInShadowBounds(cab.x, cab.z)))) {
           shadowCasterMoved = true;
         }
         if (shouldUpdateAudio) {
@@ -5048,7 +5117,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (rig.offline) {
             continue;
           }
-          const displaced = carriedAgentZones.has(rig.zoneId);
+          const displaced = carriedAgentZones.has(rig.zoneId) || arrivingZoneIdsRef.current.has(rig.zoneId);
           rig.root.visible = !displaced;
           if (displaced) {
             continue;
@@ -6405,15 +6474,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           depList[depWrite++] = ag;
           continue;
         }
-        const kerb = getBoardingSpot(ag, road, departureRidesRef.current);
+        const kerb = getWaitingSpot(ag, road, vehicleRidesRef.current);
         const isAtSpot = Math.hypot(kerb.x - agentX, kerb.z - agentZ) < 0.2;
-        if (ag.boarding.phase === "hopping" || (isAtKerb && isAtSpot)) {
-          const isDoorwayFree = !depList.some(
-            (other) => other.ride === ag.ride && other.boarding.phase === "hopping" && other.boarding.progress < 0.6,
-          );
+        if (ag.boarding.phase !== "walking" || (isAtKerb && isAtSpot)) {
           const groundY = getWalkerFloorY(ag.mesh, ag.baseY);
-          const cab = cabRigByRideRef.current.get(ag.ride) ?? null;
-          stepBoarding(ag, kerb, cab, isDoorwayFree, groundY, t, dt);
+          stepBoarding(ag, kerb, vehicleRigByRideRef.current.get(ag.ride), depList, groundY, t, dt);
           ag.mesh.updateMatrixWorld();
           depList[depWrite++] = ag;
           continue;
@@ -6687,23 +6752,23 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       let arrWrite = 0;
       for (let i = 0; i < arrList.length; i += 1) {
         const ag = arrList[i]!;
-        if (ag.delay > 0) {
-          ag.delay -= dt;
-          ag.mesh.position.y = ag.baseY;
-          ag.mesh.updateMatrixWorld();
+        if (ag.boarding.phase !== "walking") {
+          const vehicle = vehicleRigByRideRef.current.get(ag.ride);
+          const exterior = exteriorRef.current;
+          if (vehicle && exterior) {
+            const { x, z } = getKerbSpot(exterior.pickupRoad, ag.ride, ag.seat, 0);
+            stepAlighting(ag, new THREE.Vector3(x, exterior.sampleGroundY(x, z), z), vehicle, arrList, dt);
+            ag.mesh.updateMatrixWorld();
+          }
           arrList[arrWrite++] = ag;
           continue;
         }
-        ag.age += dt;
+        ag.walkBudgetSec -= dt;
         const wp = ag.waypoints[ag.waypointIdx];
-        if (!wp || ag.age >= 14) {
+        if (!wp || ag.walkBudgetSec <= 0) {
           if (isInShadowBounds(ag.mesh.position.x, ag.mesh.position.z)) shadowCasterMoved = true;
-          scene.remove(ag.mesh);
-          disposeObjectSafe(ag.mesh);
-          arrivingZoneIdsRef.current.delete(ag.zoneId);
-          const rig = world?.agentRigByZoneId.get(ag.zoneId) ?? null;
+          const rig = settleArrivingAgent(ag);
           if (rig) {
-            rig.root.visible = !rig.offline;
             if (isInShadowBounds(rig.worldX, rig.worldZ)) shadowCasterMoved = true;
             for (let si = 0; si < 6; si += 1) {
               if (particlePool.totalActive >= 220) break;
@@ -6834,7 +6899,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         for (let i = 0; i < arrList.length; i += 1) {
           const ag = arrList[i]!;
-          if (ag.delay > 0) continue;
+          if (ag.boarding.phase !== "walking") continue;
           doorActors.push({
             x: ag.mesh.position.x,
             z: ag.mesh.position.z,
@@ -7193,7 +7258,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         disposeObjectSafe(ghostRef.current);
         ghostRef.current = null;
       }
-      clearDepartures();
+      clearRides();
       for (const entry of dissolvingRoomsRef.current) {
         scene.remove(entry.snapshot.root);
         entry.snapshot.dispose();
@@ -7204,12 +7269,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         entry.snapshot.dispose();
       }
       dissolvingCubiclesRef.current = [];
-      for (const ag of arrivingAgentsRef.current) {
-        scene.remove(ag.mesh);
-        disposeObjectSafe(ag.mesh);
-      }
-      arrivingAgentsRef.current = [];
-      arrivingZoneIdsRef.current.clear();
       materializingZonesRef.current.clear();
       frozenLayoutRef.current = null;
       sunRef.current = null;
