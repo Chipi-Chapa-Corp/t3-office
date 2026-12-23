@@ -2,69 +2,12 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { FurnitureKind, ObjectTransform } from "@t3-office/protocol";
+import { CORE_MODEL_KEYS, fetchModel, getAssetVersionQuery, type ModelKey } from "./assetFiles.ts";
 import { withBasePath } from "./appUrl.ts";
 import { loadFlapFont } from "./flapBoards3d.ts";
 import { attachAutoInkOutlines, getInkOutlineMaterial } from "./stylizedToon.ts";
 
-declare const __ASSET_VERSION__: string | undefined;
-const ASSET_QUERY = typeof __ASSET_VERSION__ === "string" && __ASSET_VERSION__.length > 0 ? `?v=${__ASSET_VERSION__}` : "";
-
-export function getAssetVersionQuery(): string {
-  return ASSET_QUERY;
-}
-
-export type ModelKey =
-  | "player"
-  | "agent-claude"
-  | "agent-codex"
-  | "agent-gemini"
-  | "agent-generic"
-  | "desk"
-  | "monitor"
-  | "ergo-chair"
-  | `furniture/${FurnitureKind}`
-  | "exterior/tree_oak"
-  | "exterior/tree_pine"
-  | "exterior/bush"
-  | "exterior/car"
-  | "exterior/robot_cab"
-  | "exterior/robot_bus"
-  | "exterior/bench"
-  | "exterior/lamp_post"
-  | "exterior/fountain"
-  | "exterior/pergola"
-  | "exterior/planter"
-  | "janitor/bed"
-  | "janitor/nightstand"
-  | "janitor/supply_shelf"
-  | "janitor/mop_held"
-  | "janitor/janitor_cap";
-
-const CORE_MODEL_KEYS: readonly ModelKey[] = [
-  "player",
-  "agent-claude",
-  "agent-codex",
-  "agent-gemini",
-  "agent-generic",
-  "desk",
-  "monitor",
-  "ergo-chair",
-  "furniture/mop_bucket",
-  "exterior/tree_oak",
-  "exterior/tree_pine",
-  "exterior/bush",
-  "exterior/car",
-  "exterior/bench",
-  "exterior/lamp_post",
-  "exterior/fountain",
-  "exterior/pergola",
-  "exterior/planter",
-  "janitor/bed",
-  "janitor/nightstand",
-  "janitor/supply_shelf",
-  "janitor/mop_held",
-  "janitor/janitor_cap",
-];
+export type { ModelKey };
 
 const FURNITURE_MODEL_KEYS: readonly `furniture/${FurnitureKind}`[] = [
   "furniture/sofa",
@@ -532,8 +475,8 @@ export function loadModel(key: ModelKey): Promise<void> {
   const existing = inFlightLoads.get(key);
   if (existing) return existing;
 
-  const task = loader
-    .loadAsync(withBasePath(`/models/${key}.glb${ASSET_QUERY}`))
+  const task = fetchModel(key)
+    .then((file) => loader.parseAsync(file, ""))
     .then((gltf) => {
       prototypeCache.set(key, configurePrototype(key, gltf.scene));
       loadedCount += 1;
@@ -857,7 +800,7 @@ export function getPbrTextureSet(
   };
 
   const load = (kind: "color" | "normal" | "rough") =>
-    configure(textureLoader.load(withBasePath(`/textures/${name}_${kind}.webp${ASSET_QUERY}`)), kind === "color");
+    configure(textureLoader.load(withBasePath(`/textures/${name}_${kind}.webp${getAssetVersionQuery()}`)), kind === "color");
   const map = load("color");
   const normalMap = load("normal");
   const roughnessMap = hasRoughness ? load("rough") : undefined;

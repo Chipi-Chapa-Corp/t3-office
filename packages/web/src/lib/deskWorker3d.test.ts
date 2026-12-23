@@ -42,16 +42,10 @@ function stubBrowser(): void {
   vi.stubGlobal("self", globalThis);
   vi.stubGlobal("document", { createElement, createElementNS: createElement });
   vi.stubGlobal(
-    "Request",
-    class {
-      constructor(readonly url: string) {}
-    },
+    "fetch",
+    async (url: string) =>
+      new Response(new Uint8Array(readFileSync(path.join(MODELS_DIR, url.split("/models/")[1]!.split("?")[0]!)))),
   );
-  vi.stubGlobal("fetch", async ({ url }: { readonly url: string }) => {
-    const file = readFileSync(path.join(MODELS_DIR, url.split("/models/")[1]!.split("?")[0]!));
-    const arrayBuffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
-    return { status: 200, url, arrayBuffer: async () => arrayBuffer };
-  });
 }
 
 function createOffice(): OfficeLayout {

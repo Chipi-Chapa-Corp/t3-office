@@ -48,16 +48,16 @@ const FAKE_DISCORD = (officeUrl: string) => `<body style="margin:0"><script>
 function deployNextFrontend(): void {
   const manifestFile = path.join(live, "build-manifest.json");
   const manifest = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
-  const entry = path.basename(manifest.entryJs);
-  const nextEntry = "index-next.js";
   const assets = path.join(live, "assets");
-  for (const name of fs.readdirSync(assets).filter((file) => file.endsWith(".js"))) {
-    const code = fs.readFileSync(path.join(assets, name), "utf8").replaceAll(entry, nextEntry);
-    fs.writeFileSync(path.join(assets, name === entry ? nextEntry : name), code);
+  const scripts = fs.readdirSync(assets).filter((file) => file.endsWith(".js"));
+  const changed = [path.basename(manifest.entryJs), scripts.find((name) => name.startsWith("office-"))!];
+  const toNext = (text: string) => changed.reduce((renamed, name) => renamed.replaceAll(name, `next-${name}`), text);
+  for (const name of scripts) {
+    fs.writeFileSync(path.join(assets, toNext(name)), toNext(fs.readFileSync(path.join(assets, name), "utf8")));
   }
   fs.writeFileSync(
     `${manifestFile}.next`,
-    JSON.stringify({ ...manifest, buildId: "next", entryJs: `/assets/${nextEntry}` }),
+    JSON.stringify({ ...manifest, buildId: "next", entryJs: toNext(manifest.entryJs) }),
   );
   fs.renameSync(`${manifestFile}.next`, manifestFile);
 }

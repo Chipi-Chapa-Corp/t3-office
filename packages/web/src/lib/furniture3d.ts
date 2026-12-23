@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { SPRAY_PAINT_COLORS, type FurnitureKind, type PlacedFurniture } from "@t3-office/protocol";
 import { withBasePath } from "./appUrl.ts";
 import { type GroundWorld, sampleGroundHeight } from "./physics/groundHeight.ts";
-import { cloneModel, getAssetVersionQuery } from "./modelLoader.ts";
+import { getAssetVersionQuery } from "./assetFiles.ts";
+import { cloneModel } from "./modelLoader.ts";
 import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
 export const ANIMATED_FURNITURE_KINDS: ReadonlySet<FurnitureKind> = new Set([
