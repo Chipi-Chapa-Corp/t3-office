@@ -1,4 +1,5 @@
 import {
+  WORLD_SCALE,
   buildOfficeNavGrid,
   findNearestWalkablePoint,
   findOfficePath,
@@ -20,7 +21,6 @@ import {
 } from "@t3-office/protocol";
 import { isPointInOffice } from "./layout.ts";
 
-const WORLD_SCALE = 0.04;
 const WALK_SPEED = 148;
 const SCRUB_STEP_MS = 260;
 const INSPECT_PAUSE_MS = 550;
