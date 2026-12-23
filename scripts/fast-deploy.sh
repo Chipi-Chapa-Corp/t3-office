@@ -97,6 +97,10 @@ echo "remote_restart_downtime_ms=$((t1 - t0))"'
   exit 0
 fi
 
+exec 9>.deploy.lock
+flock 9
+podman() { command podman "$@" 9>&-; }
+
 t_total_start=$(date +%s%3N)
 prev_sha=$(cat .deploy-commit.sha 2>/dev/null || git rev-parse HEAD)
 git pull --ff-only
