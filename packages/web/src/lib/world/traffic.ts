@@ -1,0 +1,103 @@
+import { gapAhead, type TrafficCar, type VehiclePose } from "../vehicleRide.ts";
+import { CAR_PAINTS, type CityPlan, type Lane, ROAD_Y, VEHICLES } from "./cityPlan.ts";
+import type { Placement } from "./plan.ts";
+import { seeded } from "./random.ts";
+import { type Kit, KitBatch } from "./kitBatch.ts";
+
+const PHASE_SECONDS = 9;
+const CLEAR_SECONDS = 2.2;
+const CARS_PER_LANE = 5;
+const FOLLOW_GAP = 1.8;
+
+interface Vehicle {
+  readonly lane: Lane;
+  readonly length: number;
+  readonly cruise: number;
+  readonly placement: Placement;
+  readonly pose: { x: number; z: number; yaw: number; readonly halfLength: number; readonly sharesPickupLane: boolean };
+  at: number;
+  speed: number;
+}
+
+export function isGreen(axis: Lane["axis"], timeSec: number): boolean {
+  const cycle = timeSec % (PHASE_SECONDS * 2);
+  const isAvenueTurn = cycle < PHASE_SECONDS;
+  return isAvenueTurn === (axis === "z") && cycle % PHASE_SECONDS < PHASE_SECONDS - CLEAR_SECONDS;
+}
+
+export function stepSpeed(vehicle: { readonly speed: number; readonly cruise: number }, room: number, dt: number): number {
+  const wanted = Math.min(vehicle.cruise, Math.sqrt(Math.max(0, room) * 6));
+  const change = wanted > vehicle.speed ? 2.6 : 9;
+  return vehicle.speed + Math.max(-change * dt, Math.min(change * dt, wanted - vehicle.speed));
+}
+
+export class Traffic {
+  readonly #lanes: readonly (readonly Vehicle[])[];
+  readonly #cars: readonly TrafficCar[];
+  #batch: KitBatch | null = null;
+  #clock = 0;
+
+  constructor(plan: CityPlan) {
+    const rnd = seeded(515);
+    this.#lanes = plan.lanes.map((lane, laneIndex) => {
+      const span = Math.abs(lane.to - lane.from);
+      return Array.from({ length: CARS_PER_LANE }, (_, i): Vehicle => {
+        const kind = lane.axis === "z" && i === 0 ? VEHICLES[0] : VEHICLES[1 + Math.floor(rnd() * (VEHICLES.length - 1))]!;
+        const at = ((i + 0.2 + rnd() * 0.6) / CARS_PER_LANE) * span;
+        const tint = CAR_PAINTS[(laneIndex * 3 + i * 2) % CAR_PAINTS.length]!;
+        const sharesPickupLane = lane.axis === "z" && lane.direction === -1;
+        const pose = { x: 0, z: 0, yaw: 0, halfLength: kind.length / 2, sharesPickupLane };
+        return { lane, pose, length: kind.length, cruise: kind.speed, at, speed: kind.speed, placement: { asset: kind.asset, x: 0, y: ROAD_Y, z: 0, rotY: 0, scale: 1, tint, isShadowless: true } };
+      });
+    });
+    this.#cars = this.#lanes.flatMap((vehicles) => vehicles.map((vehicle) => vehicle.pose));
+  }
+
+  attach(kit: Kit): KitBatch {
+    this.#batch = new KitBatch(kit, this.#lanes.flat().map((item) => item.placement), true);
+    return this.#batch;
+  }
+
+  get cars(): readonly TrafficCar[] {
+    return this.#cars;
+  }
+
+  step(dt: number, listenerX: number, listenerZ: number, cabs: readonly VehiclePose[]): number {
+    this.#clock += dt;
+    let nearest = cabs.reduce((least, cab) => Math.min(least, Math.hypot(cab.x - listenerX, cab.z - listenerZ)), Infinity);
+    let index = 0;
+    for (const vehicles of this.#lanes) {
+      for (const vehicle of vehicles) {
+        const { lane } = vehicle;
+        const span = Math.abs(lane.to - lane.from);
+        const nose = vehicle.at + vehicle.length / 2;
+        let room = Infinity;
+        for (const other of vehicles) {
+          if (other === vehicle) continue;
+          const ahead = (other.at - vehicle.at + span) % span;
+          room = Math.min(room, ahead - (other.length + vehicle.length) / 2 - FOLLOW_GAP);
+        }
+        if (vehicle.pose.sharesPickupLane) room = Math.min(room, gapAhead(vehicle.pose, cabs));
+        if (!isGreen(lane.axis, this.#clock)) {
+          for (const stop of lane.stops) {
+            const ahead = Math.abs(stop - lane.from) - nose;
+            if (ahead > -0.4) room = Math.min(room, ahead);
+          }
+        }
+        vehicle.speed = stepSpeed(vehicle, room, dt);
+        vehicle.at = (vehicle.at + vehicle.speed * dt) % span;
+        const along = lane.from + lane.direction * vehicle.at;
+        const x = lane.axis === "x" ? along : lane.fixed;
+        const z = lane.axis === "x" ? lane.fixed : along;
+        const rotY = lane.axis === "x" ? (lane.direction * Math.PI) / 2 : lane.direction === 1 ? 0 : Math.PI;
+        this.#batch?.move(index, { ...vehicle.placement, x, z, rotY });
+        vehicle.pose.x = x;
+        vehicle.pose.z = z;
+        vehicle.pose.yaw = rotY;
+        nearest = Math.min(nearest, Math.hypot(x - listenerX, z - listenerZ));
+        index += 1;
+      }
+    }
+    return nearest;
+  }
+}
