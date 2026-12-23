@@ -3,6 +3,7 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import { whenProgramsReady } from "./shaderPrograms.ts";
 
 function generateArchitecturalSkyEnv(pmrem: THREE.PMREMGenerator): THREE.WebGLRenderTarget {
   const skyScene = new THREE.Scene();
@@ -231,6 +232,10 @@ class FastBloomPass extends Pass {
     });
   }
 
+  get materials(): readonly THREE.ShaderMaterial[] {
+    return [this.#highPassMat, ...this.#blurMats, this.#compositeMat];
+  }
+
   override setSize(width: number, height: number): void {
     (this.#highPassMat.uniforms.uInvSrcSize!.value as THREE.Vector2).set(
       1 / Math.max(1, width),
@@ -306,6 +311,8 @@ class FastBloomPass extends Pass {
   }
 }
 
+const SCREEN_TRIANGLE = new THREE.BufferGeometry();
+
 const CrispOutputShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
@@ -373,6 +380,7 @@ export interface ProductionAtmospherePipeline {
   setQualityTier(tier: 0 | 1 | 2): void;
   resize(width: number, height: number): void;
   render(): void;
+  compile(drawables: THREE.Object3D): Promise<void>;
   dispose(): void;
 }
 
@@ -502,6 +510,18 @@ export function createProductionAtmospherePipeline(
         return;
       }
       composer.render();
+    },
+    compile(drawables) {
+      renderer.setRenderTarget(directRenderMode ? null : composer.readBuffer);
+      renderer.compile(drawables, camera, scene);
+      if (!directRenderMode) {
+        for (const material of bloomPass.materials) {
+          renderer.compile(new THREE.Mesh(SCREEN_TRIANGLE, material), camera);
+        }
+        renderer.setRenderTarget(null);
+        renderer.compile(new THREE.Mesh(SCREEN_TRIANGLE, outputGradePass.material), camera);
+      }
+      return whenProgramsReady(renderer);
     },
     dispose() {
       composer.dispose();

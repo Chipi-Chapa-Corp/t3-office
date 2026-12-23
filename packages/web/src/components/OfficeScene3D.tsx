@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef } from "react";
 import * as THREE from "three";
 import { createProductionAtmospherePipeline, detectSoftwareWebGL } from "../lib/atmosphereEngine.ts";
+import { whenGpuFinishes } from "../lib/shaderPrograms.ts";
 import { enableStylizedCelShading } from "../lib/stylizedToon.ts";
 import {
   buildOfficeNavGrid,
@@ -3301,6 +3302,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     let sceneReadyReported = false;
     let modelsRebuilt = false;
+    let compiledWorld: BuiltOfficeWorld | null = null;
+    let shadersReady = false;
+    const compileWorldShaders = (world: BuiltOfficeWorld) => {
+      compiledWorld = world;
+      shadersReady = false;
+      void atmosphere.compile(renderGraph.collectDrawables()).then(() => {
+        if (compiledWorld === world) shadersReady = true;
+      });
+    };
     let rebuiltDuringMount = false;
     scene.updateMatrixWorld(true);
     void preloadOfficeModels();
@@ -7220,10 +7230,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
 
       renderGraph.update(camera);
-      atmosphere.render();
-      if (!sceneReadyReported && worldRef.current && modelsRebuilt) {
+      if (worldRef.current && worldRef.current !== compiledWorld) compileWorldShaders(worldRef.current);
+      if (shadersReady) atmosphere.render();
+      if (shadersReady && !sceneReadyReported && modelsRebuilt) {
         sceneReadyReported = true;
-        propsRef.current.onSceneReady?.();
+        void whenGpuFinishes(renderer).then(() => propsRef.current.onSceneReady?.());
       }
       frameId = requestAnimationFrame(animate);
     };

@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { getModelLoadProgress, onModelLoadProgress } from "../lib/modelLoader.ts";
+import { getShaderProgress, onShaderProgress } from "../lib/shaderPrograms.ts";
 import "./OfficeLoader.css";
 
 export interface OfficeLoaderProps {
@@ -12,7 +13,6 @@ export interface OfficeLoaderProps {
 
 type LoaderPhase = "active" | "suspended" | "exiting" | "dismissed";
 
-const MAX_FALLBACK_MS = 6000;
 const READY_SETTLE_MS = 80;
 const FADE_DURATION_MS = 420;
 
@@ -50,10 +50,10 @@ export function OfficeLoader({
   blockedByJoinModal,
 }: OfficeLoaderProps) {
   const modelProgress = useSyncExternalStore(onModelLoadProgress, getModelLoadProgress);
-  const [timedOut, setTimedOut] = useState(false);
+  const shaderProgress = useSyncExternalStore(onShaderProgress, getShaderProgress);
   const [phase, setPhase] = useState<LoaderPhase>("active");
 
-  const allReady = (connected && joined && modelProgress.done && sceneReady) || timedOut;
+  const allReady = connected && joined && modelProgress.done && sceneReady;
 
   useEffect(() => {
     if (phase === "dismissed" || phase === "exiting") return;
@@ -67,14 +67,6 @@ export function OfficeLoader({
       setPhase(allReady ? "dismissed" : "active");
     }
   }, [blockedByJoinModal, phase, allReady]);
-
-  useEffect(() => {
-    if (phase !== "active" || blockedByJoinModal || timedOut) return;
-    const timer = window.setTimeout(() => {
-      setTimedOut(true);
-    }, MAX_FALLBACK_MS);
-    return () => window.clearTimeout(timer);
-  }, [phase, blockedByJoinModal, timedOut]);
 
   useEffect(() => {
     if (phase !== "active" || blockedByJoinModal || !allReady) return;
@@ -103,8 +95,9 @@ export function OfficeLoader({
       : modelProgress.done
         ? 1
         : 0;
-  const modelWeight = modelRatio * 0.7;
-  const sceneWeight = sceneReady ? 0.1 : 0;
+  const modelWeight = modelRatio * 0.4;
+  const shaderRatio = shaderProgress.total > 0 ? shaderProgress.ready / shaderProgress.total : 0;
+  const sceneWeight = sceneReady ? 0.4 : modelProgress.done ? shaderRatio * 0.4 : 0;
   const progress =
     allReady || phase === "exiting"
       ? 1

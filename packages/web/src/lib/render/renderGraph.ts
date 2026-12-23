@@ -254,6 +254,17 @@ export class RenderGraph {
     }
   }
 
+  collectDrawables(): THREE.Object3D {
+    const drawables = new THREE.Object3D();
+    drawables.children = [...this.#batches.values()].filter((batch) => !batch.castShadow);
+    for (const unit of this.#units.values()) {
+      for (const leaf of unit.direct) {
+        if (!(leaf.object instanceof THREE.Light)) drawables.children.push(...leaf.drawables);
+      }
+    }
+    return drawables;
+  }
+
   dispose(): void {
     this.#source.removeEventListener("childadded", this.#markSourceChanged);
     this.#source.removeEventListener("childremoved", this.#markSourceChanged);
