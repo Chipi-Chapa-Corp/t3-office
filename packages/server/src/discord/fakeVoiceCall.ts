@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
-import { VoiceConnectionStatus, type AudioPlayer } from "@discordjs/voice";
+import { VoiceConnectionStatus } from "@discordjs/voice";
 import type * as DiscordJs from "discord.js";
 import prism from "prism-media";
 
@@ -19,7 +19,7 @@ export class FakeVoiceCall extends EventEmitter {
   readonly joinConfig = { guildId: "guild", channelId: "channel" };
   readonly rejoinAttempts = 0;
   readonly receiver = {
-    speaking: new EventEmitter(),
+    speaking: Object.assign(new EventEmitter(), { users: new Map<string, number>() }),
     subscriptions: new Map<string, Readable>(),
     subscribe: (userId: string) => {
       const packets = new Readable({ objectMode: true, read: () => undefined });
@@ -28,32 +28,17 @@ export class FakeVoiceCall extends EventEmitter {
     },
   };
   readonly #decoder = new prism.opus.Decoder({ rate: 48_000, channels: 2, frameSize: 960 });
-  #packet: Buffer | null = null;
 
   constructor() {
     super();
     this.#decoder.on("data", (pcm: Buffer) => this.heard.push({ at: Date.now(), pcm }));
   }
 
-  subscribe(player: AudioPlayer): unknown {
-    return player["subscribe"](this as never);
+  playOpusPacket(packet: Buffer): void {
+    this.#decoder.write(packet);
   }
 
-  prepareAudioPacket(packet: Buffer): Buffer {
-    this.#packet = packet;
-    return packet;
-  }
-
-  dispatchAudio(): boolean {
-    if (!this.#packet) return false;
-    this.#decoder.write(this.#packet);
-    this.#packet = null;
-    return true;
-  }
-
-  playOpusPacket(): void {}
   setSpeaking(): void {}
-  onSubscriptionRemoved(): void {}
   destroy(): void {}
 
   audibleSince(since: number): readonly HeardFrame[] {
