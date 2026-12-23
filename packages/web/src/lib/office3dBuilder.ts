@@ -19,6 +19,7 @@ import {
   getModelPrototypeParts,
   getPbrTextureSet,
 } from "./modelLoader.ts";
+import { type DeskWorker, createDeskWorker, planDeskSeating } from "./deskWorker3d.ts";
 import { type VakhterBoothRig, buildVakhterBooth3D } from "./vakhterBooth3d.ts";
 
 export { WORLD_SCALE };
@@ -139,7 +140,6 @@ export interface AnimatedAgentRig {
   readonly deskWorldX: number;
   readonly deskWorldZ: number;
   readonly baseY: number;
-  readonly baseSeatZ: number;
   readonly baseChairZ: number;
   readonly baseRotY: number;
   readonly scootDir: 1 | -1;
@@ -149,15 +149,15 @@ export interface AnimatedAgentRig {
   accentHex: number;
   readonly root: THREE.Group;
   readonly chair: THREE.Object3D | null;
+  readonly chairSeat: THREE.Object3D | null;
   readonly chairBatchIdx: number;
   readonly chairScale: number;
   readonly chairWorldX: number;
   readonly chairBaseWorldZ: number;
+  readonly seatLift: number;
   lastChairScootZ: number;
   lastChairRotY: number;
-  readonly head: THREE.Object3D | null;
-  readonly leftArm: THREE.Object3D | null;
-  readonly rightArm: THREE.Object3D | null;
+  readonly worker: DeskWorker | null;
   readonly brandEmblem: THREE.Object3D | null;
   monitorMaterials: THREE.MeshStandardMaterial[];
   readonly monitorScreenMeshes: MonitorScreenTarget[];
@@ -165,9 +165,6 @@ export interface AnimatedAgentRig {
   readonly borderGlowMat: THREE.MeshBasicMaterial | null;
   readonly trimGlowMat: THREE.MeshStandardMaterial | null;
   readonly deskAccentMat: THREE.MeshStandardMaterial | null;
-  currentRotY: number;
-  currentLiftY: number;
-  currentScootZ: number;
   lastErrorSmokeAt: number;
 }
 
@@ -921,9 +918,22 @@ interface BatchedZoneHighlightEntry {
   colorHex: number;
 }
 
+interface ChairPlacement {
+  readonly x: number;
+  readonly z: number;
+  readonly scale: number;
+  readonly rotY: number;
+  readonly seatLift: number;
+}
+
+interface ChairInstances {
+  readonly mesh: THREE.InstancedMesh;
+  readonly part: PrototypePart;
+}
+
 interface WorkstationBatchCollectors {
   readonly deskInstances: InstanceTransform[];
-  readonly chairInstances: InstanceTransform[];
+  readonly chairInstances: ChairPlacement[];
   readonly monitorChassisInstances: InstanceTransform[];
   readonly cubicleBackSpecs: WallBoxSpec[];
   readonly slatFeltSpecs: WallBoxSpec[];
@@ -944,6 +954,23 @@ const chairPos = new THREE.Vector3();
 const chairQuat = new THREE.Quaternion();
 const chairScl = new THREE.Vector3();
 const chairEuler = new THREE.Euler();
+
+function setChairMatrix(
+  { mesh, part }: ChairInstances,
+  index: number,
+  x: number,
+  z: number,
+  scale: number,
+  seatLift: number,
+  baseRotY: number,
+  seatRotY: number,
+): void {
+  const isSeat = part.pivotName === "SeatPivot";
+  chairPos.set(x, isSeat ? seatLift * scale : 0, z);
+  chairQuat.setFromEuler(chairEuler.set(0, isSeat ? seatRotY : baseRotY, 0));
+  chairBaseMat.compose(chairPos, chairQuat, chairScl.setScalar(scale));
+  mesh.setMatrixAt(index, chairFinalMat.multiplyMatrices(chairBaseMat, part.localMatrix));
+}
 
 function buildInstancedBoxes(
   specs: readonly WallBoxSpec[],
@@ -1387,23 +1414,30 @@ function buildWorkstation(
     }
   }
 
-  const seatZ = deskZ + dir * (isMain ? 1.12 : 0.92);
-  const chairZ = seatZ + dir * 0.18;
-  const baseRotY = facingSouth ? 0 : Math.PI;
+  const agentScale = isMain ? 1.12 : 0.96;
   const chairScale = isMain ? 0.95 : 0.82;
+  const seating = planDeskSeating({
+    deskScaleX,
+    deskScaleZ,
+    robotScale: agentScale,
+    chairScale,
+    hasSideMonitors: isMain,
+  });
+  const seatZ = deskZ + dir * seating.seatToDesk;
+  const chairZ = seatZ + dir * seating.chairBehindSeat;
+  const baseRotY = facingSouth ? 0 : Math.PI;
   let chairModel: THREE.Object3D | null = null;
+  let chairSeat: THREE.Object3D | null = null;
   let chairBatchIdx = -1;
 
   if (batch && batch.hasChairProto) {
     chairBatchIdx = batch.chairInstances.length;
     batch.chairInstances.push({
       x: cx,
-      y: 0,
       z: cz + chairZ,
-      sx: chairScale,
-      sy: chairScale,
-      sz: chairScale,
+      scale: chairScale,
       rotY: baseRotY,
+      seatLift: seating.seatLift,
     });
   } else {
     chairModel = cloneModel("ergo-chair");
@@ -1418,12 +1452,13 @@ function buildWorkstation(
       chairModel.scale.setScalar(chairScale);
       chairModel.position.set(0, 0, chairZ);
       chairModel.rotation.y = baseRotY;
+      chairSeat = chairModel.getObjectByName("SeatPivot")!;
+      chairSeat.position.y = seating.seatLift;
       group.add(chairModel);
     }
   }
 
   const agentRoot = new THREE.Group();
-  const agentScale = isMain ? 1.12 : 0.96;
   const baseY = 0.04;
   agentRoot.scale.setScalar(agentScale);
   agentRoot.position.set(0, baseY, seatZ);
@@ -1434,9 +1469,7 @@ function buildWorkstation(
   const agentMesh = cloneModel(modelKey) ?? createFallbackAgentMesh(brand);
   agentRoot.add(agentMesh);
 
-  const head = agentMesh.getObjectByName("HeadPivot") ?? null;
-  const leftArm = agentMesh.getObjectByName("LeftArmPivot") ?? null;
-  const rightArm = agentMesh.getObjectByName("RightArmPivot") ?? null;
+  const worker = createDeskWorker(agentRoot, seating, Math.abs(Math.sin(cx * 12.9898 + cz * 78.233) * 43758.5453) % 1);
   const brandEmblem = agentMesh.getObjectByName("EmblemPivot") ?? null;
 
   group.add(agentRoot);
@@ -1472,7 +1505,6 @@ function buildWorkstation(
       deskWorldX: cx,
       deskWorldZ: cz + monZ,
       baseY,
-      baseSeatZ: seatZ,
       baseChairZ: chairZ,
       baseRotY,
       scootDir: dir,
@@ -1482,15 +1514,15 @@ function buildWorkstation(
       accentHex: taskStatusColor.hex,
       root: agentRoot,
       chair: chairModel,
+      chairSeat,
       chairBatchIdx,
       chairScale,
       chairWorldX: cx,
       chairBaseWorldZ: cz + chairZ,
+      seatLift: seating.seatLift,
       lastChairScootZ: 0,
       lastChairRotY: baseRotY,
-      head,
-      leftArm,
-      rightArm,
+      worker,
       brandEmblem,
       monitorMaterials,
       monitorScreenMeshes,
@@ -1498,9 +1530,6 @@ function buildWorkstation(
       borderGlowMat,
       trimGlowMat,
       deskAccentMat,
-      currentRotY: baseRotY,
-      currentLiftY: 0,
-      currentScootZ: 0,
       lastErrorSmokeAt: 0,
     },
   };
@@ -2543,7 +2572,7 @@ export function buildOfficeWorld3D(
     root.add(batchedMonitorChassis);
   }
 
-  const chairInstMeshes: Array<{ readonly mesh: THREE.InstancedMesh; readonly localMatrix: THREE.Matrix4 }> = [];
+  const chairInstMeshes: ChairInstances[] = [];
   if (batch.chairInstances.length > 0 && chairProtoParts && chairProtoParts.length > 0) {
     const chairGroup = new THREE.Group();
     chairGroup.matrixAutoUpdate = false;
@@ -2556,20 +2585,14 @@ export function buildOfficeWorld3D(
       inst.userData.sharedMaterial = true;
       inst.matrixAutoUpdate = false;
       inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      for (let i = 0; i < batch.chairInstances.length; i += 1) {
-        const tr = batch.chairInstances[i]!;
-        chairPos.set(tr.x, tr.y, tr.z);
-        chairEuler.set(0, tr.rotY, 0);
-        chairQuat.setFromEuler(chairEuler);
-        chairScl.set(tr.sx, tr.sy, tr.sz);
-        chairBaseMat.compose(chairPos, chairQuat, chairScl);
-        chairFinalMat.multiplyMatrices(chairBaseMat, part.localMatrix);
-        inst.setMatrixAt(i, chairFinalMat);
+      const instances = { mesh: inst, part };
+      for (const [i, { x, z, scale, rotY, seatLift }] of batch.chairInstances.entries()) {
+        setChairMatrix(instances, i, x, z, scale, seatLift, rotY, rotY);
       }
       inst.instanceMatrix.needsUpdate = true;
       inst.computeBoundingSphere();
       chairGroup.add(inst);
-      chairInstMeshes.push({ mesh: inst, localMatrix: part.localMatrix });
+      chairInstMeshes.push(instances);
     }
     root.add(chairGroup);
   }
@@ -2886,7 +2909,7 @@ export function buildOfficeWorld3D(
     updateRigChair(rig: AnimatedAgentRig, scootZ: number, rotY: number): void {
       if (rig.chair) {
         rig.chair.position.z = rig.baseChairZ + scootZ;
-        rig.chair.rotation.y = rotY;
+        rig.chairSeat!.rotation.y = rotY - rig.baseRotY;
         return;
       }
       if (rig.chairBatchIdx < 0 || chairInstMeshes.length === 0) return;
@@ -2898,15 +2921,18 @@ export function buildOfficeWorld3D(
       }
       rig.lastChairScootZ = scootZ;
       rig.lastChairRotY = rotY;
-      chairPos.set(rig.chairWorldX, 0, rig.chairBaseWorldZ + scootZ);
-      chairEuler.set(0, rotY, 0);
-      chairQuat.setFromEuler(chairEuler);
-      chairScl.setScalar(rig.chairScale);
-      chairBaseMat.compose(chairPos, chairQuat, chairScl);
-      for (let i = 0; i < chairInstMeshes.length; i += 1) {
-        const entry = chairInstMeshes[i]!;
-        chairFinalMat.multiplyMatrices(chairBaseMat, entry.localMatrix);
-        entry.mesh.setMatrixAt(rig.chairBatchIdx, chairFinalMat);
+      const { chairBatchIdx, chairWorldX, chairBaseWorldZ, chairScale, seatLift, baseRotY } = rig;
+      for (const instances of chairInstMeshes) {
+        setChairMatrix(
+          instances,
+          chairBatchIdx,
+          chairWorldX,
+          chairBaseWorldZ + scootZ,
+          chairScale,
+          seatLift,
+          baseRotY,
+          rotY,
+        );
       }
       chairsDirty = true;
     },
