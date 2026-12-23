@@ -7,6 +7,7 @@ import {
   type T3Message,
   type T3ThreadStatus,
   type T3ThreadSummary,
+  type UploadAttachmentInput,
   type VakhterPhase,
   type VakhterStatus,
 } from "@t3-office/protocol";
@@ -157,6 +158,7 @@ interface HostTurn {
   readonly id: string;
   readonly adapter: T3HostAdapter;
   readonly prompt: string;
+  readonly attachments: readonly UploadAttachmentInput[];
   readonly displayCommand: string;
   readonly speaker: Speaker;
   readonly isSpoken: boolean;
@@ -665,9 +667,10 @@ export class VakhterSession {
     senderName: string,
     text: string,
     senderUserId = "",
+    attachments: readonly UploadAttachmentInput[] = [],
   ): Promise<{ hostId: string; threadId: string }> {
     const trimmed = text.trim();
-    if (trimmed.length === 0) {
+    if (trimmed.length === 0 && attachments.length === 0) {
       throw new Error("Empty message");
     }
     const adapter = this.#resolveHostForSpeaker(senderUserId, senderName);
@@ -680,6 +683,7 @@ export class VakhterSession {
       this.#enqueueHostTurn({
         adapter,
         prompt: `[${senderName}]: ${trimmed}`,
+        attachments,
         displayCommand: trimmed,
         speaker,
         isSpoken: false,
@@ -1010,6 +1014,7 @@ export class VakhterSession {
     return this.#enqueueHostTurn({
       adapter,
       prompt: command.prompt,
+      attachments: [],
       displayCommand: command.displayCommand,
       speaker: { userId: lane.speakerId, displayName: lane.speakerName },
       isSpoken: true,
@@ -1024,6 +1029,7 @@ export class VakhterSession {
       HostTurn,
       | "adapter"
       | "prompt"
+      | "attachments"
       | "displayCommand"
       | "speaker"
       | "isSpoken"
@@ -1188,7 +1194,7 @@ export class VakhterSession {
   ): Promise<void> {
     turn.steersInFlight += 1;
     try {
-      await request.adapter.sendMessage(threadId, this.#followupFor(request), "steer");
+      await request.adapter.sendMessage(threadId, this.#followupFor(request), "steer", request.attachments);
       turn.steeredAt = Date.now();
       request.onDelivered(threadId);
       if (request.isSpoken) {
@@ -1221,10 +1227,10 @@ export class VakhterSession {
         const snapshot = await this.#readLatest(adapter, existing);
         const followup = this.#followupFor(turn);
         try {
-          await adapter.sendMessage(existing, followup, "steer");
+          await adapter.sendMessage(existing, followup, "steer", turn.attachments);
         } catch {
           await adapter.unarchiveThread(existing);
-          await adapter.sendMessage(existing, followup, "steer");
+          await adapter.sendMessage(existing, followup, "steer", turn.attachments);
         }
         turn.threadId = existing;
         return new Set(snapshot.messages.map((message) => message.id));
@@ -1239,6 +1245,7 @@ export class VakhterSession {
         adapter.mode === "demo"
           ? prompt
           : buildInitialPrompt(prompt, this.#status.channelName, ownerName),
+      attachments: turn.attachments,
       runtimeMode: "full-access",
       interactionMode: "default",
     });

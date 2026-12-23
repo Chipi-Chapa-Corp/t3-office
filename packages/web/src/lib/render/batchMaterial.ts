@@ -302,7 +302,10 @@ const SHADOW_SIDES: Record<THREE.Side, THREE.Side> = {
   [THREE.DoubleSide]: THREE.DoubleSide,
 };
 
-export function describeShadow({ side, shadowSide }: THREE.Material): BatchRecipe {
+export function describeShadow(mesh: THREE.Mesh): BatchRecipe | null {
+  if (!mesh.castShadow || Array.isArray(mesh.material) || !hasDrawableShape(mesh)) return null;
+  const { side, shadowSide, visible, alphaTest, alphaHash } = mesh.material;
+  if (!visible || alphaTest > 0 || alphaHash) return null;
   const drawnSide = shadowSide ?? SHADOW_SIDES[side];
   return {
     key: `shadow|${drawnSide}`,

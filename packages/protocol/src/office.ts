@@ -804,7 +804,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("send_vakhter_message"),
-    text: z.string().min(1).max(16_000),
+    text: z.string().max(16_000),
+    attachments: z.array(UploadAttachmentInputSchema).max(8).optional(),
   }),
   z.object({
     type: z.literal("launch_thread"),
@@ -812,6 +813,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     projectId: z.string().nullable().optional(),
     title: z.string().min(1).max(160),
     message: z.string().optional(),
+    attachments: z.array(UploadAttachmentInputSchema).max(8).optional(),
     scratch: z.boolean().optional(),
     worktree: z.boolean().optional(),
     modelSelection: T3ModelSelectionSchema.optional(),

@@ -87,6 +87,49 @@ export function forgetMotion(mesh: THREE.Mesh): void {
   delete moving.updateMatrixWorld;
 }
 
+const FIELDS = Symbol("fields");
+
+type FieldValues = Record<PropertyKey, unknown>;
+type Fielded = { [FIELDS]: { readonly values: FieldValues; readonly report: () => void } };
+
+const fieldAccessors = new Map<string, PropertyDescriptor>();
+
+function fieldAccessor(field: string): PropertyDescriptor {
+  let accessor = fieldAccessors.get(field);
+  if (!accessor) {
+    accessor = {
+      configurable: true,
+      enumerable: true,
+      get(this: Fielded) {
+        return this[FIELDS].values[field];
+      },
+      set(this: Fielded, next: unknown) {
+        const { values, report } = this[FIELDS];
+        if (values[field] === next) return;
+        values[field] = next;
+        report();
+      },
+    };
+    fieldAccessors.set(field, accessor);
+  }
+  return accessor;
+}
+
+export function observeFields<T extends object>(target: T, fields: readonly (keyof T & string)[], report: () => void): void {
+  const values: FieldValues = {};
+  for (const field of fields) values[field] = target[field];
+  Object.defineProperty(target, FIELDS, { value: { values, report }, configurable: true });
+  for (const field of fields) Object.defineProperty(target, field, fieldAccessor(field));
+}
+
+export function forgetFields(target: object): void {
+  const { values } = (target as Fielded)[FIELDS];
+  for (const [field, value] of Object.entries(values)) {
+    Object.defineProperty(target, field, { value, configurable: true, enumerable: true, writable: true });
+  }
+  delete (target as Partial<Fielded>)[FIELDS];
+}
+
 export function updateShownMatrices(node: THREE.Object3D): void {
   if (!node.visible) return;
   if (node.matrixAutoUpdate) node.updateMatrix();
