@@ -76,6 +76,7 @@ import {
   getSkateparkWorldRect,
   sampleSkateparkSurface,
 } from "../lib/skatepark3d.ts";
+import { type GroundWorld, sampleGroundUnderRamps } from "../lib/physics/groundHeight.ts";
 import {
   type DepartingAgent,
   type WalkPoint,
@@ -868,6 +869,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const worldRef = useRef<BuiltOfficeWorld | null>(null);
   const exteriorRef = useRef<BuiltExteriorWorld | null>(null);
   const exteriorKeyRef = useRef<string | null>(null);
+  const getGroundWorld = (): GroundWorld => ({
+    office: worldRef.current,
+    exterior: exteriorRef.current,
+    layout: propsRef.current.layout,
+  });
   const sceneLightPoolRef = useRef<THREE.PointLight[]>([]);
   const particlePoolRef = useRef<ParticlePool3D | null>(null);
   const furnitureByIdRef = useRef<Map<string, PlacedFurniture>>(new Map());
@@ -1079,12 +1085,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
     const fp = FURNITURE_FOOTPRINTS[item.kind];
     const radius = Math.max(0.65, (Math.max(fp.w, fp.h) * WORLD_SCALE) * 0.68);
-    const activeLayout =
-      (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) &&
-      frozenLayoutRef.current
-        ? frozenLayoutRef.current
-        : propsRef.current.layout;
-    const baseY = getFurnitureBaseY(item.x, item.y, activeLayout);
+    const baseY = getFurnitureBaseY(item.x, item.y, getGroundWorld());
     ring.position.set(toWorldX(item.x), baseY + 0.048, toWorldZ(item.y));
     ring.scale.set(radius * 2, radius * 2, 1);
     ring.visible = true;
@@ -2500,7 +2501,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
 
     for (const item of furniture) {
-      const baseY = getFurnitureBaseY(item.x, item.y, activeLayout);
+      const baseY = getFurnitureBaseY(item.x, item.y, getGroundWorld());
       const existing = map.get(item.id);
       if (!existing) {
         const mesh = createFurnitureMesh(item.kind);
@@ -2518,7 +2519,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (hoveredDeleteIdRef.current && deleteRingRef.current?.visible) {
       const hoveredItem = byId.get(hoveredDeleteIdRef.current);
       if (hoveredItem) {
-        const hoverBaseY = getFurnitureBaseY(hoveredItem.x, hoveredItem.y, activeLayout);
+        const hoverBaseY = getFurnitureBaseY(hoveredItem.x, hoveredItem.y, getGroundWorld());
         deleteRingRef.current.position.set(
           toWorldX(hoveredItem.x),
           hoverBaseY + 0.048,
@@ -3279,7 +3280,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           disposeObjectSafe(replacement);
           continue;
         }
-        const baseY = getFurnitureBaseY(item.x, item.y, activeLayout);
+        const baseY = getFurnitureBaseY(item.x, item.y, getGroundWorld());
         replacement.position.set(toWorldX(item.x), baseY, toWorldZ(item.y));
         replacement.rotation.y = item.rotation;
         replacement.updateMatrix();
@@ -3834,7 +3835,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               const shiftValid =
                 isPointWalkable(alx, aly, activeLayout, 8) &&
                 canBuildAt(alx, aly, activeLayout);
-              const shiftBaseY = getFurnitureBaseY(alx, aly, activeLayout);
+              const shiftBaseY = getFurnitureBaseY(alx, aly, getGroundWorld());
               ghostRef.current.visible = true;
               ghostRef.current.position.set(anchor.x, shiftBaseY, anchor.z);
               ghostRef.current.rotation.y = ghostRotationRef.current;
@@ -3850,7 +3851,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const walkable = isPointWalkable(lx, ly, activeLayout, 8);
             const allowed = canBuildAt(lx, ly, activeLayout);
             const valid = walkable && allowed;
-            const ghostBaseY = getFurnitureBaseY(lx, ly, activeLayout);
+            const ghostBaseY = getFurnitureBaseY(lx, ly, getGroundWorld());
             ghostRef.current.visible = true;
             if (ghostCompassRef.current) {
               ghostCompassRef.current.visible = true;
@@ -4408,9 +4409,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     const getWalkerFloorY = ({ position }: THREE.Object3D): number =>
-      worldRef.current?.sampleFloorY(position.x, position.z) ??
-      exteriorRef.current?.sampleGroundY(position.x, position.z) ??
-      0;
+      sampleGroundUnderRamps(getGroundWorld(), position.x, position.z);
 
     let visibleVehicles: PlacedObject<"exterior/car" | "exterior/robot_cab">[] = [];
     const placeVehicle = <Model extends string>(model: Model, { x, z, yaw }: VehiclePose): PlacedObject<Model> => ({
@@ -6188,7 +6187,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const mesh = furnitureMeshesRef.current.get(fx.furnitureId);
         if (!item || !mesh || fx.age >= fx.duration) {
           if (mesh) {
-            const resetBaseY = item ? getFurnitureBaseY(item.x, item.y, layout) : 0;
+            const resetBaseY = item ? getFurnitureBaseY(item.x, item.y, getGroundWorld()) : 0;
             mesh.position.y = resetBaseY;
             mesh.rotation.z = 0;
             mesh.updateMatrixWorld();

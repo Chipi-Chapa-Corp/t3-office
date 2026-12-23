@@ -92,15 +92,16 @@ describe("office collisions", () => {
       id: "sofa", kind: "sofa", x: 260, y: 290, rotation: 0, lit: true,
       anchor: { area: "room", roomId: "room-1", rx: 0.5, ry: 0.75 },
     };
+    const groundWith = (floorY: number | null) => ({ office: { sampleFloorY: () => floorY }, exterior: null, layout });
     const furniture = [sofa];
     expect(furnitureForLayout(dissolving, furniture)).toEqual([]);
     const restored = furnitureForLayout(layout, furniture);
     expect(restored).toEqual([sofa]);
     const mesh = new THREE.Group();
-    mesh.position.set(toWorldX(sofa.x), getFurnitureBaseY(sofa.x, sofa.y, dissolving), toWorldZ(sofa.y));
+    mesh.position.set(toWorldX(sofa.x), getFurnitureBaseY(sofa.x, sofa.y, groundWith(null)), toWorldZ(sofa.y));
     freezeStaticFurniture(mesh, sofa.kind);
     expect(mesh.matrixWorld.elements[13]).toBe(-0.36);
-    syncFurnitureMeshTransform(mesh, restored[0]!, getFurnitureBaseY(sofa.x, sofa.y, layout));
+    syncFurnitureMeshTransform(mesh, restored[0]!, getFurnitureBaseY(sofa.x, sofa.y, groundWith(0)));
     expect(mesh.matrixWorld.elements[13]).toBe(0);
   });
 

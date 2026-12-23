@@ -536,13 +536,50 @@ export function buildSkateparkColliders(layout: OfficeLayout): Collider[] {
   ];
 }
 
+interface Slab {
+  readonly x: number;
+  readonly z: number;
+  readonly width: number;
+  readonly depth: number;
+  readonly height: number;
+  readonly isCurb: boolean;
+}
+
+const CURB_LIP = 0.02;
+
+function planSlabs(layout: OfficeLayout): readonly Slab[] {
+  const park = getSkateparkWorldRect(layout);
+  const { hallwayRect } = layout;
+  const width = park.width + 0.8;
+  const apronWidth = Math.min(2.6, Math.max(1.2, layoutToWorldX(hallwayRect.x) - park.maxX));
+  const curb = { x: park.cx, width, depth: 0.22, height: 0.16, isCurb: true };
+  return [
+    { x: park.cx, z: park.cz, width, depth: park.depth + 0.8, height: 0.12, isCurb: false },
+    {
+      x: park.maxX + apronWidth / 2 - 0.2,
+      z: layoutToWorldZ(hallwayRect.y + hallwayRect.h / 2),
+      width: apronWidth,
+      depth: 3.6,
+      height: 0.08,
+      isCurb: false,
+    },
+    { ...curb, z: park.minZ - 0.24 },
+    { ...curb, z: park.maxZ + 0.24 },
+  ];
+}
+
+export function sampleSkateparkGround(worldX: number, worldZ: number, layout: OfficeLayout): number | null {
+  const isInside = planSlabs(layout).some(
+    ({ x, z, width, depth }) => Math.abs(worldX - x) <= width / 2 && Math.abs(worldZ - z) <= depth / 2,
+  );
+  return isInside ? GROUND_Y + SLAB_TOP_OFFSET : null;
+}
+
 export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
   const group = new THREE.Group();
   group.name = "Skatepark";
 
   const park = getSkateparkWorldRect(layout);
-  const hallMinX = layoutToWorldX(layout.hallwayRect.x);
-  const hallCZ = layoutToWorldZ(layout.hallwayRect.y + layout.hallwayRect.h / 2);
 
   const concreteMat = new THREE.MeshStandardMaterial({
     color: 0x334155,
@@ -588,32 +625,12 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
     metalness: 0.65,
   });
 
-  const slab = new THREE.Mesh(
-    new THREE.BoxGeometry(park.width + 0.8, 0.12, park.depth + 0.8),
-    concreteMat,
-  );
-  slab.position.set(park.cx, GROUND_Y, park.cz);
-  slab.receiveShadow = true;
-  group.add(slab);
-
-  const apronLen = Math.min(2.6, Math.max(1.2, hallMinX - park.maxX));
-  const apron = new THREE.Mesh(
-    new THREE.BoxGeometry(apronLen, 0.08, 3.6),
-    concreteMat,
-  );
-  apron.position.set(park.maxX + apronLen * 0.5 - 0.2, GROUND_Y + 0.02, hallCZ);
-  apron.receiveShadow = true;
-  group.add(apron);
-
-  for (const sz of [park.minZ - 0.24, park.maxZ + 0.24]) {
-    const curb = new THREE.Mesh(
-      new THREE.BoxGeometry(park.width + 0.8, 0.16, 0.22),
-      hazardYellowMat,
-    );
-    curb.position.set(park.cx, GROUND_Y, sz);
-    curb.castShadow = true;
-    curb.receiveShadow = true;
-    group.add(curb);
+  for (const { x, z, width, depth, height, isCurb } of planSlabs(layout)) {
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), isCurb ? hazardYellowMat : concreteMat);
+    slab.position.set(x, GROUND_Y + SLAB_TOP_OFFSET - height / 2 + (isCurb ? CURB_LIP : 0), z);
+    slab.castShadow = isCurb;
+    slab.receiveShadow = true;
+    group.add(slab);
   }
 
   const specs = buildRampSpecs(layout);

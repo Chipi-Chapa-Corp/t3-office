@@ -21,6 +21,7 @@ import {
   getPbrTextureSet,
   tintNamedMaterial,
 } from "./modelLoader.ts";
+import { createGroundSampler } from "./physics/drawnGround.ts";
 import { markPassable } from "./physics/passable.ts";
 
 export interface ExteriorLightSource {
@@ -2982,56 +2983,9 @@ export function buildExteriorWorld(
     }
   };
 
-  const isInsideRoundedRect = (
-    dx: number,
-    dz: number,
-    halfW: number,
-    halfD: number,
-    cornerR: number,
-  ): boolean => {
-    const r = Math.min(cornerR, halfW, halfD);
-    const qx = Math.max(0, Math.abs(dx) - (halfW - r));
-    const qz = Math.max(0, Math.abs(dz) - (halfD - r));
-    return qx * qx + qz * qz <= r * r;
-  };
-
-  const sampleGroundY = (worldX: number, worldZ: number): number => {
-    if (
-      skateparkRect &&
-      worldX >= skateparkRect.minX - 0.4 &&
-      worldX <= skateparkRect.maxX + 0.4 &&
-      worldZ >= skateparkRect.minZ - 0.4 &&
-      worldZ <= skateparkRect.maxZ + 0.4
-    ) {
-      return groundY + 0.08;
-    }
-    if (isOnPickupApron(worldX, worldZ, 0)) {
-      return groundY + (worldX < pickupKerbX ? 0.045 : 0.085);
-    }
-    if (Math.abs(worldX - throughRoadX) < roadW / 2) return groundY + 0.045;
-    if (isOnThroughRoad(worldX, 0)) return groundY + 0.085;
-    const dx = worldX - cx;
-    const dz = worldZ - cz;
-    const onInnerWalk =
-      isInsideRoundedRect(dx, dz, walkOuterHalfW, walkOuterHalfD, walkOuterCornerR) &&
-      !isInsideRoundedRect(dx, dz, walkInnerHalfW, walkInnerHalfD, walkInnerCornerR);
-    if (onInnerWalk) return groundY + 0.09;
-
-    const onInnerSidewalk =
-      isInsideRoundedRect(dx, dz, roadInnerHalfW, roadInnerHalfD, roadInnerCornerR) &&
-      !isInsideRoundedRect(dx, dz, roadInnerHalfW - sidewalkW, roadInnerHalfD - sidewalkW, sidewalkInnerCornerR);
-    const onOuterSidewalk =
-      isInsideRoundedRect(dx, dz, roadOuterHalfW + sidewalkW, roadOuterHalfD + sidewalkW, sidewalkOuterCornerR) &&
-      !isInsideRoundedRect(dx, dz, roadOuterHalfW, roadOuterHalfD, roadOuterCornerR);
-    if (onInnerSidewalk || onOuterSidewalk) return groundY + 0.085;
-
-    const onRoad =
-      isInsideRoundedRect(dx, dz, roadOuterHalfW, roadOuterHalfD, roadOuterCornerR) &&
-      !isInsideRoundedRect(dx, dz, roadInnerHalfW, roadInnerHalfD, roadInnerCornerR);
-    if (onRoad) return groundY + 0.045;
-
-    return groundY + sampleTerrainOffset(worldX, worldZ);
-  };
+  const samplePaving = createGroundSampler([sidewalkMesh, roadMesh, walkMesh, curbMesh, stepInst]);
+  const sampleGroundY = (worldX: number, worldZ: number): number =>
+    samplePaving(worldX, worldZ) ?? groundY + sampleTerrainOffset(worldX, worldZ);
 
   return {
     root,

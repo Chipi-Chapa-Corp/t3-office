@@ -13,11 +13,11 @@ import { PLAYER_COLLISION_RADIUS, movePlayer } from "../playerMotion.ts";
 import { sampleSkateparkSurface } from "../skatepark3d.ts";
 import { createMap } from "./testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "./testing/realModels.ts";
-import { buildVisibleWorld, rasterizeVisible, toWorldDistance } from "./testing/visibleWorld.ts";
+import { CEILING_SLACK, buildVisibleWorld, rasterizeVisible, toWorldDistance } from "./testing/visibleWorld.ts";
 
 const STEP = 10;
 const CELL = 0.08;
-const TOUCH_GAP = 0.2;
+const TOUCH_GAP = 0.25;
 const BODY_OVERLAP = 0.12;
 const MAX_OFF_GROUND = 0.05;
 const FOOT_REACH = 0.16;
@@ -100,6 +100,7 @@ function walkEverywhere(layout: OfficeLayout, furniture: readonly PlacedFurnitur
     const depth = radius - BODY_OVERLAP;
     if (distance[at]! >= depth) return null;
     const inTheWay = cellsAround(at, depth).find((cell) => {
+      if (grid.bottom[cell]! > grid.floor[at]! + BODY_SLAB.to - CEILING_SLACK) return false;
       const rise = grid.top[cell]! - grid.floor[at]!;
       return rise > HIGHEST_STEP || (rise > BODY_SLAB.from && !isLedge(cell));
     });

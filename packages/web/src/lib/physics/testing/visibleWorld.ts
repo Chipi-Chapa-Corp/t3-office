@@ -11,15 +11,15 @@ import {
 import { buildBoundary } from "../../boundary3d.ts";
 import { buildExteriorWorld } from "../../exteriorWorld3d.ts";
 import { createFurnitureMesh, getFurnitureBaseY, syncFurnitureMeshTransform } from "../../furniture3d.ts";
-import { buildOfficeWorld3D, toLayoutX, toLayoutY, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
+import { buildOfficeWorld3D, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
 import {
   buildSkateparkColliders,
   buildSkateparkMesh,
   getSkateparkWorldRect,
-  sampleSkateparkSurface,
 } from "../../skatepark3d.ts";
 import { getInkOutlineMaterial } from "../../stylizedToon.ts";
 import { HeightGrid } from "../heightGrid.ts";
+import { sampleGroundHeight } from "../groundHeight.ts";
 import { isPassable } from "../passable.ts";
 
 export interface VisibleWorld {
@@ -42,11 +42,12 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
     getSkateparkWorldRect(layout),
     toWorldZ(hall.y + hall.h / 2),
   );
+  const world = { office, exterior, layout };
   const boundary = buildBoundary(layout, exterior);
   root.add(office.root, exterior.root, buildSkateparkMesh(layout), boundary.root);
   for (const item of furniture) {
     const mesh = createFurnitureMesh(item.kind);
-    syncFurnitureMeshTransform(mesh, item, getFurnitureBaseY(item.x, item.y, layout));
+    syncFurnitureMeshTransform(mesh, item, getFurnitureBaseY(item.x, item.y, world));
     root.add(mesh);
   }
   root.updateMatrixWorld(true);
@@ -58,16 +59,13 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
       ...exterior.colliders,
       ...boundary.colliders,
     ],
-    floorYAt: (x, z) => {
-      const indoorY = office.sampleFloorY(x, z);
-      if (indoorY !== null) return indoorY;
-      return exterior.sampleGroundY(x, z) + sampleSkateparkSurface(toLayoutX(x), toLayoutY(z), layout).surfaceY;
-    },
+    floorYAt: (x, z) => sampleGroundHeight(world, x, z),
   };
 }
 
 const LOWEST_FLOOR = -0.36;
 const HIGHEST_FLOOR = 4;
+export const CEILING_SLACK = 0.15;
 
 export interface VisibleSolids {
   readonly grid: HeightGrid;
@@ -101,6 +99,7 @@ export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell
     toWorldZ(bounds.y + bounds.h) + margin,
     cell,
     world.floorYAt,
+    BODY_SLAB.to + CEILING_SLACK,
   );
   const names: string[] = [];
   const instance = new THREE.Matrix4();
@@ -121,7 +120,7 @@ export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell
         matrix.multiply(instance);
       }
       box.copy(object.geometry.boundingBox!).applyMatrix4(matrix);
-      if (box.max.y < LOWEST_FLOOR - 0.1 || box.min.y > HIGHEST_FLOOR + BODY_SLAB.to) continue;
+      if (box.max.y < LOWEST_FLOOR - 0.1 || box.min.y > HIGHEST_FLOOR + BODY_SLAB.to + CEILING_SLACK) continue;
       const positions = new Float32Array(position.count * 3);
       for (let v = 0; v < position.count; v += 1) {
         vertex.fromBufferAttribute(position, v).applyMatrix4(matrix).toArray(positions, v * 3);
