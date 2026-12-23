@@ -668,7 +668,9 @@ export async function startOfficeServer(
           zone.targetThreadId === threadId &&
           zone.threadId !== threadId,
       );
-      return subagentDesk?.label ?? room.title;
+      return subagentDesk
+        ? { name: subagentDesk.label, zoneId: subagentDesk.id }
+        : { name: room.title, zoneId: room.mainDeskZoneId };
     },
     synthesize: (hostId, text) => vakhterSession.synthesizeAgentSpeech(hostId, text),
     onChange: (state) => broadcast({ type: "agent_speech_state", state }),

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { AgentSpeechState } from "@t3-office/protocol";
+import type { AgentSpeaker, AgentSpeechState } from "@t3-office/protocol";
 import { z } from "zod";
 import { cleanTextForSpeech } from "./audioPcm.ts";
 
@@ -37,7 +37,7 @@ export interface SpeechCall {
 export interface AgentSpeechQueueOptions {
   readonly settingsFile: string | null;
   readonly call: SpeechCall;
-  readonly findSpeakingAgent: (hostId: string, threadId: string) => string | null;
+  readonly findSpeakingAgent: (hostId: string, threadId: string) => AgentSpeaker | null;
   readonly synthesize: (hostId: string, text: string) => Promise<Uint8Array>;
   readonly onChange: (state: AgentSpeechState) => void;
 }
@@ -58,7 +58,7 @@ export type SayResult =
 interface Phrase {
   readonly hostId: string;
   readonly threadId: string;
-  readonly agentName: string;
+  readonly speaker: AgentSpeaker;
   readonly spoken: string;
   readonly requestedAt: number;
   pcm: Uint8Array | null;
@@ -137,7 +137,7 @@ export class AgentSpeechQueue {
     return {
       allowedHostIds: [...this.#allowedHostIds],
       paused: this.#paused,
-      speaker: this.#speaking?.phrase.agentName ?? null,
+      speaker: this.#speaking?.phrase.speaker ?? null,
       waiting: waiting.length,
       waitingSeconds: Math.round(
         waiting.reduce((total, phrase) => total + this.#remainingMs(phrase), 0) / 1_000,
@@ -180,8 +180,8 @@ export class AgentSpeechQueue {
 
   say(hostId: string, threadId: string, rawText: string): SayResult {
     if (!this.isAllowed(hostId)) return { status: "disabled" };
-    const title = this.#options.findSpeakingAgent(hostId, threadId);
-    if (title === null) return { status: "private_room" };
+    const agent = this.#options.findSpeakingAgent(hostId, threadId);
+    if (agent === null) return { status: "private_room" };
     if (!this.#options.call.isConnected()) return { status: "no_call" };
     const text = cleanTextForSpeech(rawText);
     if (text.length === 0) return { status: "empty" };
@@ -192,12 +192,12 @@ export class AgentSpeechQueue {
     const waitMs = (this.#acceptedAtByAgent.get(agentKey) ?? -Infinity) + MIN_PHRASE_INTERVAL_MS - now;
     if (waitMs > 0) return { status: "too_often", retryAfterSeconds: Math.ceil(waitMs / 1_000) };
 
-    const agentName = shortenName(title);
+    const speaker = { ...agent, name: shortenName(agent.name) };
     const phrase: Phrase = {
       hostId,
       threadId,
-      agentName,
-      spoken: introduce(agentName, text),
+      speaker,
+      spoken: introduce(speaker.name, text),
       requestedAt: now,
       pcm: null,
       isSynthesizing: false,

@@ -184,6 +184,9 @@ describe("agent speech in a voice call", () => {
     await speak("open-1");
     await speak("open-2");
     await waitFor(isAudible);
+    const speaking = messages.findLast((m) => m.type === "agent_speech_state");
+    const desk = office.office.getLayout().zones.find((zone) => zone.id === speaking?.state.speaker?.zoneId);
+    expect(desk).toMatchObject({ kind: "main_desk", threadId: "open-1" });
 
     await call.talk("1", tone(400, 2));
     expect(isAudible()).toBe(false);

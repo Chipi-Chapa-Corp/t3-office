@@ -37,6 +37,7 @@ import {
   computeStandKinds,
   createDefaultVakhterStatus,
   DEFAULT_VINYL_TRACK_ID,
+  type AgentSpeaker,
   type AgentSpeechState,
   type AgentStandKind,
   type Facing,
@@ -1520,6 +1521,16 @@ export function App() {
     });
   }, []);
 
+  const handleVisitSpeaker = useCallback(({ zoneId }: AgentSpeaker) => {
+    const desk = layoutRef.current.zones.find((zone) => zone.id === zoneId);
+    if (!desk?.agentSeat) return;
+    const { rect, agentSeat } = desk;
+    setWalkTarget({
+      x: Math.round(agentSeat.x),
+      y: Math.round(2 * rect.y + rect.h - agentSeat.y),
+    });
+  }, []);
+
   const handleSmokeState = useCallback((inhaling: boolean, intensity?: number) => {
     clientRef.current?.send({ type: "smoke_state", inhaling, intensity });
   }, []);
@@ -2497,6 +2508,8 @@ export function App() {
                 : undefined
             }
             expandedChatOpen={expandedChatOpen}
+            speaker={agentSpeech?.speaker ?? null}
+            onVisitSpeaker={handleVisitSpeaker}
           />
 
           <div className="floating-hud">
@@ -2625,6 +2638,7 @@ export function App() {
                 onSetPaused={(paused) =>
                   clientRef.current?.send({ type: "set_agent_speech_paused", paused })
                 }
+                onVisitSpeaker={handleVisitSpeaker}
               />
             )}
 

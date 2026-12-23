@@ -83,7 +83,8 @@ describe("AgentSpeechQueue", () => {
     new AgentSpeechQueue({
       settingsFile,
       call,
-      findSpeakingAgent: (_hostId, threadId) => (call.privateThreads.has(threadId) ? null : threadId),
+      findSpeakingAgent: (_hostId, threadId) => 
+        call.privateThreads.has(threadId) ? null : { name: threadId, zoneId: `desk-${threadId}` },
       synthesize: (_hostId, text) => call.synthesize(text),
       onChange: () => undefined,
     });
@@ -120,7 +121,7 @@ describe("AgentSpeechQueue", () => {
   it("shows how much speech is waiting", async () => {
     for (const agent of ["a", "b", "c"]) say(agent, "x".repeat(130));
     await pass(1.5 * SECOND);
-    expect(queue.getState()).toMatchObject({ speaker: "a", waiting: 2, waitingSeconds: 20 });
+    expect(queue.getState()).toMatchObject({ speaker: { name: "a", zoneId: "desk-a" }, waiting: 2, waitingSeconds: 20 });
   });
 
   it("goes silent at once when paused mid-phrase and continues only after resuming", async () => {

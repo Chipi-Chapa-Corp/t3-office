@@ -932,7 +932,7 @@ function listTools(ctx: OfficeMcpContext, requester: McpRequester): readonly Mcp
 
 function describeSpeechQueue({ agentSpeech }: OfficeMcpContext) {
   const { paused, speaker, waiting, waitingSeconds } = agentSpeech.getState();
-  return { paused, speakingNow: speaker, waitingPhrases: waiting, waitingSeconds };
+  return { paused, speakingNow: speaker?.name ?? null, waitingPhrases: waiting, waitingSeconds };
 }
 
 function normalizeDeg(rad: number): number {

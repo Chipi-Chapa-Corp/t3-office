@@ -209,10 +209,16 @@ export function createDefaultVakhterStatus(enabled = false): VakhterStatus {
   };
 }
 
+export const AgentSpeakerSchema = z.object({
+  name: z.string(),
+  zoneId: z.string(),
+});
+export type AgentSpeaker = z.infer<typeof AgentSpeakerSchema>;
+
 export const AgentSpeechStateSchema = z.object({
   allowedHostIds: z.array(z.string()),
   paused: z.boolean(),
-  speaker: z.string().nullable(),
+  speaker: AgentSpeakerSchema.nullable(),
   waiting: z.number().int().nonnegative(),
   waitingSeconds: z.number().nonnegative(),
 });

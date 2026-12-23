@@ -1,31 +1,56 @@
 import { Pause, Play } from "lucide-react";
-import type { AgentSpeechState } from "@t3-office/protocol";
+import type { AgentSpeaker, AgentSpeechState } from "@t3-office/protocol";
 
 export function AgentSpeechControl({
   state,
   onSetPaused,
+  onVisitSpeaker,
 }: {
   readonly state: AgentSpeechState;
   readonly onSetPaused: (paused: boolean) => void;
+  readonly onVisitSpeaker: (speaker: AgentSpeaker) => void;
 }) {
   const { paused, speaker, waiting, waitingSeconds } = state;
   const action = paused ? "Let agents speak" : "Pause agent voices";
-  const status = paused ? "Agents paused" : (speaker ?? "Agents");
   const queue = waiting > 0 ? `${waiting} waiting, about ${waitingSeconds} s` : "nobody waiting";
   return (
-    <button
-      type="button"
-      className={`hud-segment ${paused ? "is-active" : ""}`}
-      onClick={() => onSetPaused(!paused)}
-      aria-label={`${action}. ${status}, ${queue}`}
-      aria-pressed={paused}
-      title={`${action} (${queue})`}
-    >
-      {paused ? <Play size={18} /> : <Pause size={18} />}
-      {speaker !== null && <span className="hud-vakhter-dot" />}
-      <span style={{ maxWidth: "11rem", overflow: "hidden", textOverflow: "ellipsis" }}>{status}</span>
-      {waiting > 0 && <span className="hud-count">+{waiting}</span>}
-    </button>
+    <>
+      <button
+        type="button"
+        className={`hud-segment ${paused ? "is-active" : ""}`}
+        onClick={() => onSetPaused(!paused)}
+        aria-label={`${action}, ${queue}`}
+        aria-pressed={paused}
+        title={`${action} (${queue})`}
+      >
+        {paused ? <Play size={18} /> : <Pause size={18} />}
+        {!speaker && <span>{paused ? "Agents paused" : "Agents"}</span>}
+        {waiting > 0 && <span className="hud-count">+{waiting}</span>}
+      </button>
+      {speaker && (
+        <button
+          type="button"
+          className="hud-segment"
+          onClick={() => onVisitSpeaker(speaker)}
+          title={`Teleport to ${speaker.name}`}
+        >
+          <VoiceWave />
+          <span style={{ maxWidth: "11rem", overflow: "hidden", textOverflow: "ellipsis" }}>
+            {speaker.name}
+          </span>
+        </button>
+      )}
+    </>
+  );
+}
+
+export function VoiceWave() {
+  return (
+    <i className="comic-voice-wave" aria-hidden="true">
+      <span />
+      <span />
+      <span />
+    </i>
   );
 }
 
