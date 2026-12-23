@@ -54,4 +54,4 @@ COPY --from=server-builder /app/packages/t3-bridge/dist ./packages/t3-bridge/dis
 COPY --from=server-builder /app/packages/server/dist ./packages/server/dist
 COPY --from=web-builder /app/packages/web/dist ./packages/web/dist
 EXPOSE 4100
-CMD ["node", "packages/server/dist/index.js"]
+CMD ["node", "packages/server/dist/supervisor.js"]

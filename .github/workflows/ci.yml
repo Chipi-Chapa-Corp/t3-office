@@ -9,63 +9,60 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
 
 jobs:
-  check:
+  verify:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/verify.yml
+    with:
+      ref: ${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+      publish: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+
+  open-pull-requests:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      numbers: ${{ steps.list.outputs.numbers }}
+    steps:
+      - id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          numbers=$(gh pr list -R "$GITHUB_REPOSITORY" --base main --limit 20 --json number,isDraft,isCrossRepository,mergeable \
+            --jq '[.[] | select((.isDraft or .isCrossRepository or .mergeable == "CONFLICTING") | not) | .number]')
+          echo "numbers=$numbers" >>"$GITHUB_OUTPUT"
+
+  verify-next-merge:
+    name: Merge of #${{ matrix.number }} into this commit
+    needs: open-pull-requests
+    if: needs.open-pull-requests.outputs.numbers != '[]'
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
-        task: [build, typecheck, test]
-    name: ${{ matrix.task }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm ${{ matrix.task }}
+        number: ${{ fromJSON(needs.open-pull-requests.outputs.numbers) }}
+    uses: ./.github/workflows/verify.yml
+    with:
+      ref: ${{ github.sha }}
+      merge-pull-request: ${{ matrix.number }}
+      publish: true
 
-  image:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - run: podman build -t localhost/t3-office:ci -f Containerfile .
-      - name: Start the image and wait for /api/health
-        run: |
-          podman run -d --name app -p 127.0.0.1:4100:4100 localhost/t3-office:ci
-          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:4100/api/health || { podman logs app; exit 1; }
-      - name: Check that auto-deploy.sh can read Vakhter's phase
-        run: test "$(podman exec app cat /tmp/vakhter-phase)" = offline
-
-  deploy-script:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - run: shellcheck -S warning scripts/*.sh
-      - run: pipx install podman-compose
-      - run: ./scripts/auto-deploy.test.sh
-        env:
-          PODMAN_COMPOSE_PROVIDER: podman-compose
-
-  release:
-    name: Mark commit as ready for production
+  forget-old-builds:
+    needs: verify
     if: github.event_name == 'push'
-    needs: [check, image, deploy-script]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          filter: blob:none
-      - run: git push origin "$GITHUB_SHA:refs/heads/production"
+      - run: |
+          git fetch -q --depth=1 --filter=tree:0 origin '+refs/builds/*:refs/builds/*'
+          git for-each-ref --sort=-creatordate --format=':%(refname)' refs/builds | tail -n +101 | xargs -r git push -q origin

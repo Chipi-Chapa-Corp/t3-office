@@ -35,6 +35,7 @@ services:
       - "127.0.0.1:4100:4100"
     volumes:
       - t3-office-data:/data
+      - t3-office-releases:/releases
     healthcheck:
       test:
         - CMD
@@ -66,6 +67,8 @@ services:
 
 volumes:
   t3-office-data:
+  t3-office-releases:
+    name: t3-office-releases
   t3-office-tailscale-state:
 
 x-pm3:

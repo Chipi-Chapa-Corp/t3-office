@@ -4,21 +4,26 @@ set -euo pipefail
 SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_URL="http://127.0.0.1:4100"
 CONTAINER="t3-office-app"
+VOLUME="t3-office-releases"
+SERVER_JS="packages/server/dist/index.js"
+INDEX_HTML="packages/web/dist/index.html"
 
-if podman container exists "$CONTAINER"; then
-  echo "$CONTAINER already exists on this machine, refusing to touch it" >&2
+if podman container exists "$CONTAINER" || podman volume exists "$VOLUME"; then
+  echo "$CONTAINER or $VOLUME already exists on this machine, refusing to touch it" >&2
   exit 1
 fi
+[[ -f "$SOURCE_DIR/$SERVER_JS" && -f "$SOURCE_DIR/$INDEX_HTML" ]] || { echo "run 'pnpm build' first" >&2; exit 1; }
 
 WORK_DIR=$(mktemp -d)
 ORIGIN="$WORK_DIR/origin.git"
 AUTHOR="$WORK_DIR/author"
 APP="$WORK_DIR/t3-office-deploy-test"
+LOG="$WORK_DIR/deploy.log"
 
 cleanup() {
-  podman rm -f -t 1 t3-office-preflight >/dev/null 2>&1 || true
   (cd "$APP" && podman compose down -v) >/dev/null 2>&1 || true
-  podman rmi -f localhost/t3-office:{latest,next,rollback} localhost/t3-office-deps:latest >/dev/null 2>&1 || true
+  podman volume rm -f "$VOLUME" >/dev/null 2>&1 || true
+  podman images --format '{{.Repository}}:{{.Tag}}' | grep -E '^localhost/t3-office(-deps)?:' | xargs -r podman rmi -f >/dev/null 2>&1 || true
   rm -rf "$WORK_DIR"
 }
 trap cleanup EXIT
@@ -29,116 +34,146 @@ git config --global user.email test@example.com
 git config --global init.defaultBranch main
 git config --global "url.$ORIGIN.insteadOf" "https://github.com/Chipi-Chapa-Corp/t3-office.git"
 
-pass() { echo "PASS: $*"; }
+pass() { echo "PASS: $* ($(grep -o 'live: .*' "$LOG" | sed 's/^live: [0-9a-f]* //' || true))"; }
 fail() {
   echo "FAIL: $*" >&2
-  cat "$WORK_DIR/deploy.log" >&2
+  cat "$LOG" >&2
+  podman logs --tail 30 "$CONTAINER" >&2
   exit 1
 }
 expect() { [[ "$2" == "$3" ]] || fail "$1: expected '$3', got '$2'"; }
-expect_log() { grep -q "$1" "$WORK_DIR/deploy.log" || fail "log has no '$1'"; }
-instance() { podman inspect -f '{{.Id}} {{.State.StartedAt}}' "$CONTAINER"; }
-deploy() { "$APP/scripts/auto-deploy.sh" >"$WORK_DIR/deploy.log" 2>&1; }
+expect_log() { grep -q "$1" "$LOG" || fail "log has no '$1'"; }
+page() { curl -fsS "$APP_URL/" | grep -o '<title>.*</title>'; }
+health() { curl -fsS "$APP_URL/api/health" | grep -o '"version":[0-9]*' || true; }
+container() { podman inspect -f '{{.Id}} {{.State.StartedAt}}' "$CONTAINER"; }
+server_process() { podman top "$CONTAINER" hpid args | grep "$SERVER_JS" | awk '{print $1}'; }
+deploy() { "$APP/scripts/auto-deploy.sh" >"$LOG" 2>&1 || fail "auto-deploy.sh exited with an error"; }
+expect_deployed() { [[ "$(curl -fsS "$APP_URL/deploy.json")" == *"\"commit\":\"$1\""*'"failedCommit":null'* ]] || fail "deploy.json does not say $1 is deployed"; }
+expect_rejected() { [[ "$(curl -fsS "$APP_URL/deploy.json")" == *"\"failedCommit\":\"$1\""* ]] || fail "deploy.json does not say $1 is rejected"; }
+
 commit() {
+  echo "$1" >"$AUTHOR/change.txt"
   git -C "$AUTHOR" add -A
   git -C "$AUTHOR" commit -qm "$1"
-  git -C "$AUTHOR" push -q origin main main:production
+  git -C "$AUTHOR" push -q origin main
   git -C "$AUTHOR" rev-parse HEAD
 }
+publish_build() {
+  local tree build
+  tree=$(git -C "$AUTHOR" rev-parse 'HEAD^{tree}')
+  git -C "$AUTHOR" add -f packages/server/dist packages/web/dist
+  build=$(git -C "$AUTHOR" commit-tree "$(git -C "$AUTHOR" write-tree)" -m "Build of $tree")
+  git -C "$AUTHOR" push -q origin "$build:refs/builds/$tree"
+  git -C "$AUTHOR" reset -q
+}
+verified_commit() {
+  commit "$1"
+  publish_build
+}
+revert_last() {
+  git -C "$AUTHOR" revert --no-edit "HEAD~$1..HEAD" >/dev/null
+  git -C "$AUTHOR" push -q origin main
+  git -C "$AUTHOR" rev-parse HEAD
+}
+set_server_version() { sed -i -E "s/ok: true(, version: [0-9]+)?/ok: true, version: $1/" "$AUTHOR/$SERVER_JS"; }
 
 git init -q --bare "$ORIGIN"
-git clone -q "$ORIGIN" "$AUTHOR" 2>/dev/null
-mkdir -p "$AUTHOR/scripts" "$AUTHOR/packages/server" "$AUTHOR/packages/web/dist"
-cp "$SOURCE_DIR/compose.yml" "$SOURCE_DIR/.gitignore" "$SOURCE_DIR/.dockerignore" "$AUTHOR/"
-cp "$SOURCE_DIR/scripts/auto-deploy.sh" "$AUTHOR/scripts/"
-sed -i '/^dist$/d' "$AUTHOR/.gitignore"
-sed -i '/dist$/d' "$AUTHOR/.dockerignore"
-cat >"$AUTHOR/Containerfile" <<'FILE'
-FROM docker.io/library/node:22-slim AS deps
-WORKDIR /app
-FROM deps
-COPY packages ./packages
-CMD ["node", "packages/server/index.js"]
-FILE
-cat >"$AUTHOR/packages/server/index.js" <<'FILE'
-const fs = require("node:fs");
-const dist = "/app/packages/web/dist";
-require("node:http").createServer((req, res) => {
-  if (req.url === "/api/health") return res.end("{\"ok\":true}");
-  if (req.url === "/server-version") return res.end("v1");
-  res.end(fs.readFileSync(dist + (req.url === "/" ? "/index.html" : req.url)));
-}).listen(4100);
-process.on("SIGTERM", () => process.exit(0));
-FILE
-echo web-v1 >"$AUTHOR/packages/web/dist/index.html"
-echo '{"buildId":"1"}' >"$AUTHOR/packages/web/dist/build-manifest.json"
-sha_initial=$(commit "initial")
+git init -q "$AUTHOR"
+git -C "$AUTHOR" remote add origin "$ORIGIN"
+git -C "$SOURCE_DIR" archive HEAD | tar -x -C "$AUTHOR"
+for package in server web; do cp -r "$SOURCE_DIR/packages/$package/dist" "$AUTHOR/packages/$package/dist"; done
+set_server_version 1
+sha=$(verified_commit "initial")
 
 git clone -q "$ORIGIN" "$APP"
 touch "$APP/.env"
-echo "$sha_initial" >"$APP/.deploy-commit.sha"
-(cd "$APP" && podman build -q -t localhost/t3-office:latest -f Containerfile . && podman compose up -d --no-build --no-deps app) >/dev/null
-curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null "$APP_URL/api/health"
-
-before=$(instance)
 deploy
-expect "container without new commits" "$(instance)" "$before"
-expect "log without new commits" "$(cat "$WORK_DIR/deploy.log")" ""
-pass "no new commits: nothing happens"
+expect "health" "$(health)" '"version":1'
+expect_deployed "$sha"
+pass "empty machine: container built and started"
 
-echo web-v2 >"$AUTHOR/packages/web/dist/index.html"
-head -c 30M /dev/urandom >"$AUTHOR/packages/web/dist/model.bin"
-sha_web=$(commit "web only")
-deploy || fail "web-only deploy"
-expect "page" "$(curl -fsS "$APP_URL/")" web-v2
-curl -fsS "$APP_URL/model.bin" | cmp - "$AUTHOR/packages/web/dist/model.bin" || fail "large file was damaged"
-expect "container after web-only deploy" "$(instance)" "$before"
-[[ "$(curl -fsS "$APP_URL/deploy.json")" == *"\"commit\":\"$sha_web\""* ]] || fail "deploy.json has no $sha_web"
-pass "web-only commit: swapped without a restart"
+running_container=$(container)
+running_server=$(server_process)
+deploy
+expect "log without new commits" "$(cat "$LOG")" ""
+sha=$(commit "not verified yet")
+deploy
+expect "server process" "$(server_process)" "$running_server"
+[[ "$(curl -fsS "$APP_URL/deploy.json")" != *"$sha"* ]] || fail "an unverified commit was deployed"
+pass "no commits or an unverified commit: nothing happens"
 
-sed -i 's/"v1"/"v2"/' "$AUTHOR/packages/server/index.js"
-sha_server=$(commit "server change")
+for title in "Web A" "Web B"; do
+  sed -i -E "s|<title>.*</title>|<title>$title</title>|" "$AUTHOR/$INDEX_HTML"
+  sha=$(verified_commit "$title")
+  deploy
+  expect "page" "$(page)" "<title>$title</title>"
+  expect_deployed "$sha"
+done
+expect "server process after web commits" "$(server_process)" "$running_server"
+pass "web commit: swapped without touching the server process"
+
+sha=$(revert_last 1)
+deploy
+expect "page" "$(page)" "<title>Web A</title>"
+expect_deployed "$sha"
+pass "revert: the old build is reused"
+
+set_server_version 2
+sha=$(verified_commit "server 2")
 podman exec "$CONTAINER" sh -c "printf speaking > /tmp/vakhter-phase"
 deploy &
 deploy_pid=$!
-for _ in {1..60}; do
-  podman container exists t3-office-preflight && break
-  sleep 0.5
-done
-sleep 12
-expect "container while Vakhter is speaking" "$(instance)" "$before"
-"$APP/scripts/auto-deploy.sh" | grep -q "another deploy is running" || fail "parallel deploy was not refused"
+sleep 8
+expect "server process while Vakhter is speaking" "$(server_process)" "$running_server"
+"$APP/scripts/auto-deploy.sh" | grep -q "another deploy is running" || fail "a parallel deploy was not refused"
 podman exec "$CONTAINER" sh -c "printf idle > /tmp/vakhter-phase"
-wait "$deploy_pid" || fail "server deploy"
-expect "server version" "$(curl -fsS "$APP_URL/server-version")" v2
-expect "deployed commit" "$(cat "$APP/.deploy-commit.sha")" "$sha_server"
-pass "server commit: waited for Vakhter, refused a parallel run, restarted"
+wait "$deploy_pid" || fail "server commit"
+expect "health" "$(health)" '"version":2'
+expect "page after the server commit" "$(page)" "<title>Web B</title>"expect "container after the server commit" "$(container)" "$running_container"
+expect_deployed "$sha"
+pass "server commit: waited for Vakhter, handed over inside the same container"
 
-before=$(instance)
-sed -i '1i process.exit(1);' "$AUTHOR/packages/server/index.js"
-sha_crash=$(commit "crash on start")
-if deploy; then fail "crashing commit was accepted"; fi
-expect_log "FAILED at stage 'preflight'"
-expect "container after failed preflight" "$(instance)" "$before"
-[[ "$(curl -fsS "$APP_URL/deploy.json")" == *"\"failedCommit\":\"$sha_crash\""* ]] || fail "deploy.json has no failed commit"
-deploy || fail "failed commit was retried"
-expect "log of the skipped retry" "$(cat "$WORK_DIR/deploy.log")" ""
-pass "crash on start: rejected before the switch, not retried"
+running_server=$(server_process)
+cp "$AUTHOR/$SERVER_JS" "$WORK_DIR/good.js"
+sed -i '1i process.exit(1);' "$AUTHOR/$SERVER_JS"
+sha=$(verified_commit "crash on start")
+deploy
+expect "server process after a crash on start" "$(server_process)" "$running_server"
+expect_rejected "$sha"
+deploy
+expect "log of the skipped retry" "$(cat "$LOG")" ""
+pass "crash on start: the running server was never stopped"
 
-sed -i '1s/.*/if (process.env.T3_OFFICE_ROOM) setTimeout(() => process.exit(1), 3000);/' "$AUTHOR/packages/server/index.js"
-sed -i 's/"v2"/"v3"/' "$AUTHOR/packages/server/index.js"
-commit "crash with production settings" >/dev/null
-if deploy; then fail "commit unhealthy in production was accepted"; fi
-expect_log "rolled back, $sha_server is healthy"
-expect "server version after rollback" "$(curl -fsS "$APP_URL/server-version")" v2
-expect "page after rollback" "$(curl -fsS "$APP_URL/")" web-v2
-expect "checkout after rollback" "$(git -C "$APP" rev-parse HEAD)" "$sha_server"
-pass "unhealthy after the switch: rolled back to the previous version"
+cp "$WORK_DIR/good.js" "$AUTHOR/$SERVER_JS"
+echo 'setTimeout(() => process.exit(1), 2500);' >>"$AUTHOR/$SERVER_JS"
+sed -i -E 's/version: 2/version: 3/' "$AUTHOR/$SERVER_JS"
+sha=$(verified_commit "crash after start")
+deploy
+expect "health after rollback" "$(health)" '"version":2'
+expect "container after rollback" "$(container)" "$running_container"
+expect_rejected "$sha"
+pass "crash after start: rolled back"
 
-sed -i '1d' "$AUTHOR/packages/server/index.js"
-sha_fix=$(commit "fix")
-deploy || fail "deploy after a failure"
-expect "server version after the fix" "$(curl -fsS "$APP_URL/server-version")" v3
-expect "deployed commit after the fix" "$(cat "$APP/.deploy-commit.sha")" "$sha_fix"
-[[ ! -e "$APP/.deploy-failed.sha" ]] || fail "failure mark was not cleared"
-pass "next good commit: deployed"
+running_server=$(server_process)
+sha=$(revert_last 2)
+deploy
+expect "server process after reverting rejected commits" "$(server_process)" "$running_server"
+expect_deployed "$sha"
+pass "rejected commits reverted: status is clean, nothing restarts"
+
+sed -i '1a LABEL deploy-test=1' "$AUTHOR/Containerfile"
+cp "$WORK_DIR/good.js" "$AUTHOR/$SERVER_JS"
+sha=$(verified_commit "new image")
+deploy
+[[ "$(container)" != "$running_container" ]] || fail "the container was not replaced"
+expect "health" "$(health)" '"version":2'
+expect_deployed "$sha"
+pass "changed Containerfile: container replaced"
+
+running_container=$(container)
+echo 'CMD ["false"]' >>"$AUTHOR/Containerfile"
+sha=$(verified_commit "broken image")
+deploy
+expect "health after the container rollback" "$(health)" '"version":2'
+expect_rejected "$sha"
+pass "broken image: container rolled back"

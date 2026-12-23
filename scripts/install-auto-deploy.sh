@@ -7,8 +7,8 @@ UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 UNIT="t3-office-deploy"
 
 if [[ "${1:-}" == "--uninstall" ]]; then
-  systemctl --user disable --now "$UNIT.timer"
-  rm -f "$UNIT_DIR/$UNIT.timer" "$UNIT_DIR/$UNIT.service"
+  systemctl --user disable --now "$UNIT.service"
+  rm -f "$UNIT_DIR/$UNIT.service"
   systemctl --user daemon-reload
   echo "Auto-deploy removed. The office keeps running."
   exit 0
@@ -20,11 +20,9 @@ for tool in podman git curl flock systemctl; do
   command -v "$tool" >/dev/null || fail "$tool is missing"
 done
 podman compose version >/dev/null 2>&1 || fail "'podman compose' does not work for $USER"
-podman container exists t3-office-app || fail "container t3-office-app does not exist for $USER; run ./scripts/fast-deploy.sh --full first"
 [[ -f .env ]] || fail "$APP_DIR/.env is missing"
 [[ "$(git branch --show-current)" == main ]] || fail "$APP_DIR is not on branch main"
 git diff --quiet HEAD || fail "$APP_DIR has uncommitted changes, see 'git status'"
-[[ -f .deploy-commit.sha ]] || fail "$APP_DIR/.deploy-commit.sha is missing; run ./scripts/fast-deploy.sh first"
 [[ "$(loginctl show-user "$USER" -p Linger --value)" == yes ]] || loginctl enable-linger "$USER" ||
   fail "run 'sudo loginctl enable-linger $USER' and repeat"
 
@@ -34,32 +32,20 @@ cat >"$UNIT_DIR/$UNIT.service" <<UNIT_FILE
 Description=Deploy T3 Office commits that passed CI
 
 [Service]
-Type=oneshot
 WorkingDirectory=$APP_DIR
-ExecStart=$APP_DIR/scripts/auto-deploy.sh
+ExecStart=/usr/bin/env bash -c 'while :; do ./scripts/auto-deploy.sh && sleep 2 || sleep 20; done'
 Environment="PATH=$PATH"
 KillMode=process
-TimeoutStartSec=1h
-UNIT_FILE
-cat >"$UNIT_DIR/$UNIT.timer" <<UNIT_FILE
-[Unit]
-Description=Check for new T3 Office commits every minute
-
-[Timer]
-OnActiveSec=1min
-OnUnitInactiveSec=1min
-AccuracySec=5s
+Restart=always
 
 [Install]
-WantedBy=timers.target
+WantedBy=default.target
 UNIT_FILE
 systemctl --user daemon-reload
 
-echo "Running the first check..."
-systemctl --user start "$UNIT.service" || {
-  journalctl --user -u "$UNIT" -n 30 --no-pager
-  fail "the first check failed, the timer is not enabled"
-}
-systemctl --user enable --now "$UNIT.timer"
+echo "Deploying the newest verified main. The first run builds the container and takes a few minutes..."
+./scripts/auto-deploy.sh
+[[ ! -e .deploy-failed ]] || fail "the newest main was rejected, see the log above; the previous version is running"
+systemctl --user enable --now "$UNIT.service"
 echo "Auto-deploy is on. Log: journalctl --user -u $UNIT -f"
 echo "Turn off: ./scripts/install-auto-deploy.sh --uninstall"

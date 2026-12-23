@@ -4,10 +4,15 @@ set -euo pipefail
 REPOSITORY="https://github.com/Chipi-Chapa-Corp/t3-office.git"
 IMAGE="localhost/t3-office"
 CONTAINER="t3-office-app"
-PREFLIGHT_CONTAINER="t3-office-preflight"
+VOLUME="t3-office-releases"
 APP_URL="http://127.0.0.1:4100"
-WEB_DIST="/app/packages/web/dist"
 BUILD_LABEL="t3-office.auto-deploy=1"
+WEB_DIST="packages/web/dist"
+
+RUNTIME_FILES=(Containerfile compose.yml packages/server/src/supervisor.ts packages/server/src/handover.ts)
+SERVER_FILES=(packages/server/dist packages/server/package.json packages/protocol packages/t3-bridge
+  package.json pnpm-lock.yaml pnpm-workspace.yaml patches ':!*.test.*' ':!*.d.ts')
+NOT_SHIPPED=(':!packages/web/public' ':!packages/web/src' ':!assets' ':!.agents')
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -16,15 +21,53 @@ flock -n 9 || { echo "[auto-deploy] another deploy is running"; exit 0; }
 podman() { command podman "$@" 9>&-; }
 
 log() { echo "[auto-deploy] $*"; }
+now_ms() { date +%s%3N; }
+read_file() { cat "$1" 2>/dev/null || true; }
+write_file() {
+  echo "$2" >"$1.tmp"
+  mv "$1.tmp" "$1"
+}
+has_build() { git rev-parse -q --verify "refs/builds/$1" >/dev/null; }
+runtime_key() { git ls-tree "refs/builds/$1" "${RUNTIME_FILES[@]}" | sha256sum | cut -c1-16; }
+
+extract_release() {
+  mkdir -p "$releases/$1"
+  git archive "refs/builds/$1" -- . "${NOT_SHIPPED[@]}" | tar -xm -C "$releases/$1"
+}
+
+install_dependencies() {
+  [[ ! -e "$releases/$1/.installed" ]] || return 0
+  podman run --rm -v "$VOLUME:/releases" -w "/releases/$1" "$IMAGE-deps:latest" \
+    pnpm install --prod --frozen-lockfile --silent --filter '@t3-office/server...' --store-dir /releases/.pnpm-store
+  touch "$releases/$1/.installed"
+}
+
+build_runtime() {
+  local key context
+  key=$(runtime_key "$1")
+  ! podman image exists "$IMAGE:$key" || return 0
+  context=$(mktemp -d)
+  git archive "refs/builds/$1" | tar -x -C "$context"
+  build() { nice podman build --layers=true --label "$BUILD_LABEL" --layer-label "$BUILD_LABEL" -f "$context/Containerfile" "$@" "$context" 9>&-; }
+  build --target deps -t "$IMAGE-deps:latest"
+  build -t "$IMAGE:$key"
+  rm -rf "$context"
+}
+
+prepare() {
+  build_runtime "$1"
+  extract_release "$1"
+  install_dependencies "$1"
+}
 
 wait_healthy() {
-  local container=$1 url=$2 deadline=$((SECONDS + 60))
+  local deadline=$((SECONDS + 60))
   while ((SECONDS < deadline)); do
-    curl -fsS --max-time 2 -o /dev/null "$url/api/health" 2>/dev/null && return
-    [[ "$(podman inspect -f '{{.State.Running}}' "$container")" == true ]] || { log "$container exited"; return 1; }
+    curl -fsS --max-time 2 -o /dev/null "$APP_URL/api/health" 2>/dev/null && return
+    [[ "$(podman inspect -f '{{.State.Running}}' "$CONTAINER")" == true ]] || { log "$CONTAINER exited"; return 1; }
     sleep 0.1
   done
-  log "no healthy answer from $url/api/health"
+  log "no healthy answer from $APP_URL/api/health"
   return 1
 }
 
@@ -32,28 +75,85 @@ started_at() { podman inspect -f '{{.State.StartedAt}}' "$CONTAINER"; }
 
 wait_stable() {
   local started
-  wait_healthy "$CONTAINER" "$APP_URL" || return 1
+  wait_healthy || return 1
   started=$(started_at)
-  sleep 10
-  wait_healthy "$CONTAINER" "$APP_URL" || return 1
+  sleep 5
+  wait_healthy || return 1
   [[ "$(started_at)" == "$started" ]] || { log "$CONTAINER restarted by itself"; return 1; }
 }
 
 wait_for_voice_pause() {
-  local phase quiet_checks=0
-  for _ in {1..300}; do
+  local phase quiet_checks=0 deadline=$((SECONDS + 600))
+  while ((SECONDS < deadline)); do
     if ! phase=$(podman exec "$CONTAINER" cat /tmp/vakhter-phase 2>/dev/null); then
-      log "Vakhter's phase is unknown, restarting without waiting for a pause"
+      log "Vakhter's phase is unknown, not waiting for a pause"
       return
     fi
     case "$phase" in
       listening | thinking | speaking) quiet_checks=0 ;;
+      offline) return ;;
       *) quiet_checks=$((quiet_checks + 1)) ;;
     esac
     ((quiet_checks < 3)) || return 0
-    sleep 2
+    sleep 0.3
   done
-  log "Vakhter is still busy after 10 minutes, restarting anyway"
+  log "Vakhter is still busy after 10 minutes, switching anyway"
+}
+
+wait_result() {
+  local deadline=$((SECONDS + 60)) result
+  while ((SECONDS < deadline)); do
+    result=$(read_file "$releases/result")
+    case "$result" in
+      "failed $target") return 1 ;;
+      "$1 $target" | "ok $target") return 0 ;;
+    esac
+    sleep 0.05
+  done
+  log "no '$1' from the supervisor in 60 s"
+  return 1
+}
+
+publish_status() {
+  local directory
+  directory="$releases/$(read_file "$releases/running")/$WEB_DIST"
+  [[ -d "$directory" ]] || return 0
+  write_file "$directory/deploy.json" \
+    "$(printf '{"commit":"%s","updatedAt":"%s","failedCommit":%s}' "$1" "$(date -u +%FT%TZ)" "${2:-null}")"
+}
+
+log_live() {
+  log "live: $commit by $1, $(($(now_ms) - detected_at)) ms after it was seen, last step took $(($(now_ms) - switch_at)) ms"
+}
+
+swap_web() {
+  local staging="$releases/.web" live="$releases/$running" file
+  local files=()
+  mapfile -t files < <(git diff --name-only --diff-filter=d "refs/builds/$deployed" "refs/builds/$target" -- "$WEB_DIST" |
+    grep -vE '/(index\.html|build-manifest\.json)$' || true)
+  files+=("$WEB_DIST/index.html" "$WEB_DIST/build-manifest.json")
+  rm -rf "$staging"
+  mkdir "$staging"
+  git archive "refs/builds/$target" -- "${files[@]}" | tar -xm -C "$staging"
+  for file in "${files[@]}"; do
+    mkdir -p "$(dirname "$live/$file")"
+    mv "$staging/$file" "$live/$file"
+  done
+  rm -rf "$staging"
+  write_file "$releases/current" "$target"
+  publish_status "$commit"
+  log_live "swapping ${#files[@]} web files"
+}
+
+hand_over() {
+  wait_for_voice_pause
+  rm -f "$releases/result"
+  switch_at=$(now_ms)
+  write_file "$releases/next" "$target"
+  wait_result live
+  publish_status "$commit"
+  log_live "handing over to a new server process"
+  wait_result ok
 }
 
 restart_with() {
@@ -61,106 +161,93 @@ restart_with() {
   podman compose up -d --no-build --force-recreate --no-deps app
 }
 
-swap_web() {
-  podman tag "$IMAGE:next" "$IMAGE:latest"
-  podman exec "$CONTAINER" rm -rf /tmp/web
-  podman cp "$context/web" "$CONTAINER:/tmp/web"
-  podman exec "$CONTAINER" sh -ec "
-    mv /tmp/web/build-manifest.json /tmp/build-manifest.json
-    cp -a /tmp/web/. $WEB_DIST/
-    mv /tmp/build-manifest.json $WEB_DIST/build-manifest.json
-    rm -rf /tmp/web"
-}
-
-publish_status() {
-  printf '{"commit":"%s","updatedAt":"%s","failedCommit":%s,"failedStage":%s}\n' \
-    "$1" "$(date -u +%FT%TZ)" "${2:-null}" "${3:-null}" |
-    podman exec -i "$CONTAINER" sh -c "cat > $WEB_DIST/deploy.json"
-}
-
-on_exit() {
-  local code=$?
-  trap - EXIT TERM INT
-  set +e
-  [[ -z "$context" ]] || rm -rf "$context"
-  [[ "$stage" != "done" ]] || exit 0
-  log "FAILED at stage '$stage' (exit code $code), commit ${target:-unknown}"
-  [[ "$stage" != "fetch" ]] || exit "$code"
-
-  if [[ "$stage" == "preflight" ]]; then
-    podman logs --tail 50 "$PREFLIGHT_CONTAINER"
+replace_container() {
+  local previous_head
+  previous_head=$(git rev-parse HEAD)
+  if podman container exists "$CONTAINER"; then
+    wait_for_voice_pause
+    podman commit -q "$CONTAINER" "$IMAGE:rollback" >/dev/null
   fi
-  podman rm -f -t 1 "$PREFLIGHT_CONTAINER" >/dev/null 2>&1
-
-  if [[ "$stage" == "activate" ]]; then
-    podman logs --tail 50 "$CONTAINER"
-    log "rolling back to $deployed"
-    git reset -q --keep "$previous_head"
-    restart_with "$IMAGE:rollback"
-    if wait_stable; then log "rolled back, $deployed is healthy"; else log "ROLLBACK FAILED, the office is down"; fi
+  git reset -q --keep refs/deploy/main
+  write_file "$releases/current" "$target"
+  switch_at=$(now_ms)
+  restart_with "$IMAGE:$(runtime_key "$target")"
+  if wait_healthy && publish_status "$commit" && log_live "replacing the container" && wait_stable; then
+    runtime_key "$target" >.deploy-runtime
+    return
   fi
 
-  if [[ "$interrupted" == false ]]; then
-    echo "$target" >.deploy-failed.sha
-    publish_status "$deployed" "\"$target\"" "\"$stage\""
-    log "$target will not be retried, the next commit will be"
-  fi
-  exit 1
+  podman logs --tail 50 "$CONTAINER"
+  podman image exists "$IMAGE:rollback" || return 1
+  log "rolling the container back"
+  git reset -q --keep "$previous_head"
+  if [[ -n "$deployed" ]]; then write_file "$releases/current" "$deployed"; else rm "$releases/current"; fi
+  restart_with "$IMAGE:rollback"
+  if wait_stable; then log "rolled back"; else log "ROLLBACK FAILED, the office is down"; fi
+  return 1
 }
 
-stage="fetch"
-context=""
-interrupted=false
-trap on_exit EXIT
-trap 'interrupted=true; exit 143' TERM INT
+deploy() {
+  if [[ "$(runtime_key "$target")" != "$(read_file .deploy-runtime)" ]]; then
+    prepare "$target"
+    replace_container
+  elif [[ -n "$running" ]] && git diff --quiet "refs/builds/$deployed" "refs/builds/$target" -- "${SERVER_FILES[@]}" 2>/dev/null; then
+    swap_web
+    prepare "$target"
+  else
+    prepare "$target"
+    hand_over
+  fi
+  git reset -q --keep refs/deploy/main
+}
 
-git fetch -q "$REPOSITORY" production
-target=$(git rev-parse FETCH_HEAD)
-deployed=$(cat .deploy-commit.sha)
-failed=$(cat .deploy-failed.sha 2>/dev/null || true)
-if [[ "$target" == "$failed" ]] || git merge-base --is-ancestor "$target" "$deployed"; then
-  stage="done"
-  exit 0
+newest_builds() { git for-each-ref --sort=-creatordate --count="$1" --format='%(refname:lstrip=2)' refs/builds; }
+
+prepare_one_build_in_advance() {
+  local tree
+  for tree in $(newest_builds 20); do
+    [[ ! -e "$releases/$tree/.installed" && ! -e "$releases/$tree/.not-prepared" ]] || continue
+    prepare "$tree" &
+    wait $! || { log "could not prepare $tree in advance"; touch "$releases/$tree/.not-prepared"; }
+    return
+  done
+
+  write_file .deploy-seen "$refs"
+  running=$(read_file "$releases/running")
+  for tree in $(cd "$releases" && ls -d -- */ | tr -d /); do
+    grep -qxF "$tree" <(newest_builds 20; echo "$running"; read_file "$releases/current") || rm -rf "${releases:?}/$tree"
+  done
+  podman image prune -f --filter "label=$BUILD_LABEL" >/dev/null
+}
+
+refs=$(git ls-remote "$REPOSITORY" refs/heads/main 'refs/builds/*')
+[[ "$refs" != "$(read_file .deploy-seen)" ]] || exit 0
+detected_at=$(now_ms)
+switch_at=$detected_at
+git fetch -q --prune --no-write-fetch-head "$REPOSITORY" '+refs/heads/main:refs/deploy/main' '+refs/builds/*:refs/builds/*'
+
+podman volume exists "$VOLUME" || podman volume create "$VOLUME" >/dev/null
+releases=$(podman volume inspect -f '{{.Mountpoint}}' "$VOLUME")
+commit=$(git rev-parse refs/deploy/main)
+target=$(git rev-parse 'refs/deploy/main^{tree}')
+deployed=$(read_file "$releases/current")
+running=$(read_file "$releases/running")
+
+if [[ "$target" == "$deployed" && "$commit" != "$(read_file .deploy-commit)" ]]; then
+  echo "$commit" >.deploy-commit
+  publish_status "$commit"
+  log "$commit has the content that is already live"
+elif has_build "$target" && [[ "$target" != "$deployed" && "$target" != "$(read_file .deploy-failed)" ]]; then
+  log "deploying $commit: $(git log -1 --format=%s "$commit")"
+  deploy &
+  if wait $!; then
+    rm -f .deploy-failed
+    echo "$commit" >.deploy-commit
+  else
+    echo "$target" >.deploy-failed
+    publish_status "$(read_file .deploy-commit)" "\"$commit\""
+    log "FAILED: $commit was rejected and will not be retried, the next commit will be"
+  fi
 fi
-log "deploying $deployed -> $target: $(git log -1 --format=%s "$target")"
 
-stage="build"
-context=$(mktemp -d)
-git archive "$target" | tar -x -C "$context"
-build() { nice podman build --layers=true --label "$BUILD_LABEL" --layer-label "$BUILD_LABEL" -f "$context/Containerfile" "$@" "$context" 9>&-; }
-build --target deps -t "$IMAGE-deps:latest"
-build -t "$IMAGE:next"
-
-stage="preflight"
-podman run -d --replace --name "$PREFLIGHT_CONTAINER" -p 127.0.0.1::4100 "$IMAGE:next" >/dev/null
-wait_healthy "$PREFLIGHT_CONTAINER" "http://$(podman port "$PREFLIGHT_CONTAINER" 4100/tcp)"
-podman cp "$PREFLIGHT_CONTAINER:$WEB_DIST" "$context/web"
-podman rm -f -t 1 "$PREFLIGHT_CONTAINER" >/dev/null
-
-needs_restart=true
-if [[ "$(podman inspect -f '{{.State.Running}}' "$CONTAINER")" == true ]] &&
-  git diff --quiet "$deployed" "$target" -- . \
-    ':!packages/web' ':!packages/connector' ':!scripts' ':!assets' ':!.github' ':!.agents' ':!*.md' ':!*.test.ts'; then
-  needs_restart=false
-else
-  wait_for_voice_pause
-fi
-
-stage="prepare"
-podman commit -q "$CONTAINER" "$IMAGE:rollback" >/dev/null
-previous_head=$(git rev-parse HEAD)
-git reset -q --keep "$target"
-
-stage="activate"
-switch_start=$(date +%s%3N)
-if [[ "$needs_restart" == true ]]; then restart_with "$IMAGE:next"; else swap_web; fi
-wait_healthy "$CONTAINER" "$APP_URL"
-switch_ms=$(($(date +%s%3N) - switch_start))
-wait_stable
-
-echo "$target" >.deploy-commit.sha
-rm -f .deploy-failed.sha
-stage="done"
-publish_status "$target"
-podman image prune -f --filter "label=$BUILD_LABEL" >/dev/null
-log "deployed $target, restart=$needs_restart, switch_ms=$switch_ms"
+prepare_one_build_in_advance
