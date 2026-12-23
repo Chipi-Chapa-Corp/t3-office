@@ -2,6 +2,7 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { createPortal } from "react-dom";
 import { useChatScroll } from "./useChatScroll.ts";
 import { hasShortcutModifier } from "../lib/keyboardShortcuts.ts";
+import { useReadAloudPhase, type ReadAloudPhase } from "../lib/readAloud.ts";
 import { useBackdropDismiss } from "../lib/useBackdropDismiss.ts";
 import {
   ArrowUpRight,
@@ -14,6 +15,7 @@ import {
   FileEdit,
   Loader2,
   Lock,
+  Square,
   Terminal,
   Unlock,
   Users,
@@ -49,10 +51,11 @@ export interface AgentPanelProps {
   readonly loadingMessages: boolean;
   readonly isRoomOwner: boolean;
   readonly roomUnlocked: boolean;
+  readonly roomPrivate: boolean;
   readonly roomOffline: boolean;
   readonly roomOwnerName: string;
   readonly userColorByName: ReadonlyMap<string, string>;
-  readonly onReadAloud: (hostId: string, text: string) => void;
+  readonly onReadAloud: (messageId: string, text: string) => void;
   readonly onSettleRoom: (hostId: string, threadId: string) => void;
   readonly onToggleRoomLock: (hostId: string, threadId: string, unlocked: boolean) => void;
   readonly hideFloatingActions?: boolean;
@@ -306,6 +309,37 @@ function MediaGalleryGrid({
   );
 }
 
+const READ_ALOUD_LABELS: Record<ReadAloudPhase, string> = {
+  idle: "Read aloud",
+  preparing: "Preparing speech, click to cancel",
+  speaking: "Stop reading",
+};
+
+function ReadAloudButton({
+  messageId,
+  text,
+  onReadAloud,
+}: {
+  readonly messageId: string;
+  readonly text: string;
+  readonly onReadAloud: (messageId: string, text: string) => void;
+}) {
+  const phase = useReadAloudPhase(messageId);
+  return (
+    <button
+      type="button"
+      className={`icon-btn bubble-tts ${phase === "idle" ? "" : "is-active"}`}
+      onClick={() => onReadAloud(messageId, text)}
+      title={READ_ALOUD_LABELS[phase]}
+      aria-label={READ_ALOUD_LABELS[phase]}
+    >
+      {phase === "idle" && <Volume2 size={16} />}
+      {phase === "preparing" && <Loader2 size={16} className="spin" />}
+      {phase === "speaking" && <Square size={16} fill="currentColor" />}
+    </button>
+  );
+}
+
 const MessageRow = memo(function MessageRow({
   msg,
   hostId,
@@ -318,7 +352,7 @@ const MessageRow = memo(function MessageRow({
   readonly hostId: string | null;
   readonly threadId: string | null;
   readonly userColorByName: ReadonlyMap<string, string>;
-  readonly onReadAloud: (hostId: string, text: string) => void;
+  readonly onReadAloud: (messageId: string, text: string) => void;
   readonly onOpenLightbox: (url: string, caption?: string, group?: readonly Preview[]) => void;
 }) {
   const isUser = msg.role === "user";
@@ -364,15 +398,12 @@ const MessageRow = memo(function MessageRow({
               {msg.author ?? "Agent"}
               {msg.toolName ? ` · ${msg.toolName}` : ""}
             </span>
-            {hostId && renderedText.length > 0 && (
-              <button
-                type="button"
-                className="icon-btn bubble-tts"
-                onClick={() => onReadAloud(hostId, renderedText)}
-                title="Read aloud"
-              >
-                <Volume2 size={16} />
-              </button>
+            {renderedText.length > 0 && (
+              <ReadAloudButton
+                messageId={msg.id}
+                text={renderedText}
+                onReadAloud={onReadAloud}
+              />
             )}
           </div>
         )}
@@ -509,6 +540,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
     loadingMessages,
     isRoomOwner,
     roomUnlocked,
+    roomPrivate,
     roomOffline,
     userColorByName,
     onReadAloud,
@@ -675,7 +707,9 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
                 title={
                   roomUnlocked
                     ? "Unlocked: guests can write & build here (click to lock)"
-                    : "Locked: view-only for guests (click to unlock)"
+                    : roomPrivate
+                      ? "Private: only you can read it (click to open it to guests)"
+                      : "Locked: view-only for guests (click to unlock)"
                 }
               >
                 {roomUnlocked ? <Unlock size={19} /> : <Lock size={19} />}
@@ -683,7 +717,7 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
             ) : (
               <span
                 className={`drawer-float-btn is-readonly ${roomUnlocked ? "is-unlocked" : "is-locked"}`}
-                title={roomUnlocked ? "Unlocked by owner" : "Locked by owner"}
+                title={roomUnlocked ? "Unlocked by owner" : roomPrivate ? "Private room" : "Locked by owner"}
               >
                 {roomUnlocked ? <Unlock size={19} /> : <Lock size={19} />}
               </span>
@@ -718,7 +752,11 @@ export const AgentPanel = memo(function AgentPanel(props: AgentPanelProps) {
           <div className="chat-empty">Loading…</div>
         ) : nonEmptyMessages.length === 0 ? (
           <div className="chat-empty">
-            {canInteract ? "Press V to talk or type below to start." : "No messages yet."}
+            {canInteract
+              ? "Press V to talk or type below to start."
+              : roomPrivate
+                ? "This room is private."
+                : "No messages yet."}
           </div>
         ) : (
           <>

@@ -90,6 +90,7 @@ export const OfficeRoomSchema = z.object({
   ownerUserId: z.string().nullable().default(null),
   ownerColor: z.string().default("#38bdf8"),
   unlocked: z.boolean().default(false),
+  isPrivate: z.boolean().default(false),
   hostEnabled: z.boolean().default(true),
   rect: RectSchema,
   doorRect: RectSchema,
@@ -187,6 +188,7 @@ export const VakhterStatusSchema = z.object({
   lastCommand: z.string().nullable(),
   lastReply: z.string().nullable(),
   lastError: z.string().nullable(),
+  recording: z.boolean(),
   updatedAt: z.number(),
 });
 export type VakhterStatus = z.infer<typeof VakhterStatusSchema>;
@@ -205,6 +207,7 @@ export function createDefaultVakhterStatus(enabled = false): VakhterStatus {
     lastCommand: null,
     lastReply: null,
     lastError: null,
+    recording: false,
     updatedAt: Date.now(),
   };
 }
@@ -235,7 +238,7 @@ export function getVakhterBoothRect(hallwayRect: Rect): Rect {
 
 export const EXTERIOR_WALK_MARGIN = 460;
 
-const PROTOCOL_WORLD_SCALE = 0.04;
+export const WORLD_SCALE = 0.04;
 const ROAD_OUTER_SIDEWALK_OFFSET_WORLD = 9.4 + 5.6 + 1.55;
 
 function computeExteriorRoadFrameWorld(layout: OfficeLayout): {
@@ -248,23 +251,23 @@ function computeExteriorRoadFrameWorld(layout: OfficeLayout): {
 } {
   const h = layout.hallwayRect;
   const d = layout.newRoomDoor.rect;
-  let bMinX = h.x * PROTOCOL_WORLD_SCALE;
-  let bMaxX = Math.max(h.x + h.w, d.x + d.w) * PROTOCOL_WORLD_SCALE;
-  let bMinZ = h.y * PROTOCOL_WORLD_SCALE;
-  let bMaxZ = (h.y + h.h) * PROTOCOL_WORLD_SCALE;
+  let bMinX = h.x * WORLD_SCALE;
+  let bMaxX = Math.max(h.x + h.w, d.x + d.w) * WORLD_SCALE;
+  let bMinZ = h.y * WORLD_SCALE;
+  let bMaxZ = (h.y + h.h) * WORLD_SCALE;
   for (const room of layout.rooms) {
     const r = room.rect;
-    bMinX = Math.min(bMinX, r.x * PROTOCOL_WORLD_SCALE);
-    bMaxX = Math.max(bMaxX, (r.x + r.w) * PROTOCOL_WORLD_SCALE);
-    bMinZ = Math.min(bMinZ, r.y * PROTOCOL_WORLD_SCALE);
-    bMaxZ = Math.max(bMaxZ, (r.y + r.h) * PROTOCOL_WORLD_SCALE);
+    bMinX = Math.min(bMinX, r.x * WORLD_SCALE);
+    bMaxX = Math.max(bMaxX, (r.x + r.w) * WORLD_SCALE);
+    bMinZ = Math.min(bMinZ, r.y * WORLD_SCALE);
+    bMaxZ = Math.max(bMaxZ, (r.y + r.h) * WORLD_SCALE);
   }
   if (layout.janitorRoom) {
     const r = layout.janitorRoom.rect;
-    bMinX = Math.min(bMinX, r.x * PROTOCOL_WORLD_SCALE);
-    bMaxX = Math.max(bMaxX, (r.x + r.w) * PROTOCOL_WORLD_SCALE);
-    bMinZ = Math.min(bMinZ, r.y * PROTOCOL_WORLD_SCALE);
-    bMaxZ = Math.max(bMaxZ, (r.y + r.h) * PROTOCOL_WORLD_SCALE);
+    bMinX = Math.min(bMinX, r.x * WORLD_SCALE);
+    bMaxX = Math.max(bMaxX, (r.x + r.w) * WORLD_SCALE);
+    bMinZ = Math.min(bMinZ, r.y * WORLD_SCALE);
+    bMaxZ = Math.max(bMaxZ, (r.y + r.h) * WORLD_SCALE);
   }
   const occW = Math.max(8, Math.max(4, bMaxX - bMinX));
   const occD = Math.max(8, Math.max(4, bMaxZ - bMinZ));
@@ -289,7 +292,7 @@ export function getSkateparkBounds(layout: OfficeLayout): Rect {
   const parkW = 680;
   const parkH = 600;
   const westSidewalkEdgeWorld = frame.qCX - frame.outerHalfW;
-  const parkRightX = Math.round((westSidewalkEdgeWorld - 2.0) / PROTOCOL_WORLD_SCALE);
+  const parkRightX = Math.round((westSidewalkEdgeWorld - 2.0) / WORLD_SCALE);
   const hallCY = layout.hallwayRect.y + layout.hallwayRect.h / 2;
   return {
     x: parkRightX - parkW,
@@ -307,16 +310,16 @@ export function getOfficeExteriorBounds(
   const skate = getSkateparkBounds(layout);
   const lawnExtraWorld = 10;
   const minX = Math.min(
-    Math.round((frame.qCX - frame.outerHalfW - lawnExtraWorld) / PROTOCOL_WORLD_SCALE),
+    Math.round((frame.qCX - frame.outerHalfW - lawnExtraWorld) / WORLD_SCALE),
     skate.x - 130,
   );
-  const maxX = Math.round((frame.qCX + frame.outerHalfW + lawnExtraWorld) / PROTOCOL_WORLD_SCALE);
+  const maxX = Math.round((frame.qCX + frame.outerHalfW + lawnExtraWorld) / WORLD_SCALE);
   const minY = Math.min(
-    Math.round((frame.qCZ - frame.outerHalfD - lawnExtraWorld) / PROTOCOL_WORLD_SCALE),
+    Math.round((frame.qCZ - frame.outerHalfD - lawnExtraWorld) / WORLD_SCALE),
     skate.y - 120,
   );
   const maxY = Math.max(
-    Math.round((frame.qCZ + frame.outerHalfD + lawnExtraWorld) / PROTOCOL_WORLD_SCALE),
+    Math.round((frame.qCZ + frame.outerHalfD + lawnExtraWorld) / WORLD_SCALE),
     skate.y + skate.h + 120,
   );
   return {
@@ -829,11 +832,6 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     threadId: z.string(),
   }),
   z.object({
-    type: z.literal("request_tts"),
-    hostId: z.string(),
-    text: z.string().min(1).max(4000),
-  }),
-  z.object({
     type: z.literal("start_mcp_oauth"),
     mcpUrl: z.string().min(1).max(512),
     name: z.string().max(64).optional(),
@@ -1053,10 +1051,6 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     hostId: z.string(),
     threadId: z.string(),
     roomId: z.string(),
-  }),
-  z.object({
-    type: z.literal("tts_ready"),
-    audioUrl: z.string(),
   }),
   z.object({
     type: z.literal("mcp_oauth_ready"),

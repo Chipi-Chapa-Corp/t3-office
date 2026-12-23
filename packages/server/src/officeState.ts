@@ -110,6 +110,7 @@ export class OfficeState {
       hostMetaById,
       this.#hosts.getUnlockedKeys(),
       minHallwayWidth,
+      this.#hosts.getPrivateKeys(),
     );
     const furnitureShifts = reanchorFurniture
       ? reanchorFurniture(prevLayout, this.#layout)

@@ -397,6 +397,7 @@ export function detectSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
 export function createProductionAtmospherePipeline(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
+  renderScene: THREE.Scene,
   camera: THREE.Camera,
   width: number,
   height: number,
@@ -420,7 +421,7 @@ export function createProductionAtmospherePipeline(
   composer.setPixelRatio(pr);
   composer.setSize(initW, initH);
 
-  const renderPass = new RenderPass(scene, camera);
+  const renderPass = new RenderPass(renderScene, camera);
   const bloomPass = new FastBloomPass(
     rtW,
     rtH,
@@ -497,7 +498,7 @@ export function createProductionAtmospherePipeline(
     render() {
       if (directRenderMode) {
         renderer.setRenderTarget(null);
-        renderer.render(scene, camera);
+        renderer.render(renderScene, camera);
         return;
       }
       composer.render();

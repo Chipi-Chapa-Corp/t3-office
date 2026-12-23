@@ -34,6 +34,7 @@ function makeTestLayout(): OfficeLayout {
         ownerUserId: null,
         ownerColor: "#38bdf8",
         unlocked: true,
+        isPrivate: false,
         hostEnabled: true,
         rect: room1Rect,
         doorRect: room1Door,

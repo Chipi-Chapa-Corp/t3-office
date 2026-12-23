@@ -5,6 +5,7 @@ import path from "node:path";
 import WebSocket from "ws";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DirectT3Transport } from "@t3-office/t3-bridge";
+import { buildSessionCookieHeader, extractSessionTokenFromRequest } from "./discord/auth.ts";
 import { HostStore } from "./hostStore.ts";
 import { startOfficeServer, type RunningOfficeServer } from "./index.ts";
 
@@ -138,6 +139,25 @@ describe("T3 Office security lockdown & durability", () => {
     expect(welcome.avatars.find((a) => a.id === "u:discord:777")?.name).toBe("RealMember");
   });
 
+  it("keeps the session inside Discord's iframe and prefers the token of the current sign-in", () => {
+    expect(buildSessionCookieHeader("fresh", true)).toMatch(/SameSite=None; Partitioned/);
+    expect(buildSessionCookieHeader("fresh", false)).not.toContain("Partitioned");
+    const req = { headers: { cookie: "t3_office_session=previous-account" } } as http.IncomingMessage;
+    expect(extractSessionTokenFromRequest(req, new URL("http://office/ws/room?token=fresh"))).toBe("fresh");
+    expect(extractSessionTokenFromRequest(req, new URL("http://office/ws/room"))).toBe("previous-account");
+  });
+
+  it("answers 404 for a chunk that a newer build replaced instead of caching the page under its name", async () => {
+    const staticWebDir = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-web-"));
+    cleanups.push(() => fs.rmSync(staticWebDir, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(staticWebDir, "index.html"), "<!doctype html>");
+    const office = await startOfficeServer({ port: 0, host: "127.0.0.1", staticWebDir });
+    cleanups.push(() => office.close());
+    const base = `http://127.0.0.1:${office.port}`;
+    expect((await nativeFetch(`${base}/assets/index-old.js`)).status).toBe(404);
+    expect((await nativeFetch(`${base}/some/room`)).status).toBe(200);
+  });
+
   it("prevents T3 token SSRF theft in DirectT3Transport and survives malformed GET // requests", async () => {
     const transport = new DirectT3Transport("https://t3-owner.example.com", "super-secret-token");
     await expect(
@@ -187,6 +207,7 @@ describe("T3 Office security lockdown & durability", () => {
       ],
       pinnedThreads: [{ hostId: "h1", threadId: "t1" }],
       unlockedThreads: [],
+      privateThreads: [],
       furniture: [],
       archivedRooms: [],
       roomSlots: {},
@@ -208,6 +229,7 @@ describe("T3 Office security lockdown & durability", () => {
       hosts: [],
       pinnedThreads: [],
       unlockedThreads: [],
+      privateThreads: [],
       furniture: [],
       archivedRooms: [],
       roomSlots: {},

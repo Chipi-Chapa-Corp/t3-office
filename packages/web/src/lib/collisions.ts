@@ -1,5 +1,6 @@
 import {
   FURNITURE_FOOTPRINTS,
+  WORLD_SCALE,
   getOfficeExteriorBounds,
   getVakhterBoothRect,
   type FurnitureKind,
@@ -185,10 +186,9 @@ function subtractSegments(
 
 function getExteriorDoorOpenings(layout: OfficeLayout) {
   const h = layout.hallwayRect;
-  const worldScale = 0.054;
 
-  const westDoorSpan = Math.min(2.2 / worldScale, Math.max(0, h.h - 1.0 / worldScale));
-  const westDoorClear = westDoorSpan >= 1.0 / worldScale;
+  const westDoorSpan = Math.min(2.2 / WORLD_SCALE, Math.max(0, h.h - 1.0 / WORLD_SCALE));
+  const westDoorClear = westDoorSpan >= 1.0 / WORLD_SCALE;
   const hallCY = h.y + h.h / 2;
   const westDoorTop = hallCY - westDoorSpan / 2;
   const westDoorBottom = hallCY + westDoorSpan / 2;
@@ -210,13 +210,13 @@ function getExteriorDoorOpenings(layout: OfficeLayout) {
   }
 
   const hallCX = h.x + h.w / 2;
-  const mainDoorW = Math.min(2.8 / worldScale, Math.max(0, h.w - 1.2 / worldScale));
+  const mainDoorW = Math.min(2.8 / WORLD_SCALE, Math.max(0, h.w - 1.2 / WORLD_SCALE));
   const mainDoorLeft = hallCX - mainDoorW / 2;
   const mainDoorRight = hallCX + mainDoorW / 2;
   const southEntranceClear =
-    mainDoorW >= 1.2 / worldScale &&
+    mainDoorW >= 1.2 / WORLD_SCALE &&
     !southRoomCutouts.some(
-      ([a, b]) => a < mainDoorRight + 0.15 / worldScale && b > mainDoorLeft - 0.15 / worldScale,
+      ([a, b]) => a < mainDoorRight + 0.15 / WORLD_SCALE && b > mainDoorLeft - 0.15 / WORLD_SCALE,
     );
 
   return {
@@ -266,9 +266,8 @@ export function buildOfficeColliders(
       boxes.push({ x: r.x + r.w - wallT / 2, y: h.y + h.h, w: wallT, h: gapH });
     }
 
-    const doorPad = 8;
-    const doorLeft = d.x - doorPad;
-    const doorRight = d.x + d.w + doorPad;
+    const doorLeft = d.x;
+    const doorRight = d.x + d.w;
 
     if (doorOnBottom) {
       boxes.push({ x: r.x, y: r.y - wallT / 2, w: r.w, h: wallT });
@@ -318,14 +317,13 @@ export function buildOfficeColliders(
   }
 
   const d = layout.newRoomDoor.rect;
-  const worldScale = 0.054;
   const portalCenterY = d.y + d.h / 2;
-  const eastDoorSpan = Math.min(2.2 / worldScale, Math.max(0, h.h - 1.0 / worldScale));
-  const eastDoorTop = Math.max(h.y + 0.4 / worldScale, portalCenterY - eastDoorSpan / 2);
-  const eastDoorBottom = Math.min(h.y + h.h - 0.4 / worldScale, portalCenterY + eastDoorSpan / 2);
+  const eastDoorSpan = Math.min(2.2 / WORLD_SCALE, Math.max(0, h.h - 1.0 / WORLD_SCALE));
+  const eastDoorTop = Math.max(h.y + 0.4 / WORLD_SCALE, portalCenterY - eastDoorSpan / 2);
+  const eastDoorBottom = Math.min(h.y + h.h - 0.4 / WORLD_SCALE, portalCenterY + eastDoorSpan / 2);
   const actualEastSpan = Math.max(0, eastDoorBottom - eastDoorTop);
-  const bridgeD = Math.min(d.h - 0.6 / worldScale, actualEastSpan + 0.36 / worldScale);
-  const openHalf = Math.min(d.h * 0.34, bridgeD / 2 + 0.04 / worldScale);
+  const bridgeD = Math.min(d.h - 0.6 / WORLD_SCALE, actualEastSpan + 0.36 / WORLD_SCALE);
+  const openHalf = Math.min(d.h * 0.34, bridgeD / 2 + 0.04 / WORLD_SCALE);
   const gateTop = portalCenterY - openHalf;
   const gateBot = portalCenterY + openHalf;
 
@@ -658,14 +656,13 @@ export function getBuildingRects(layout: OfficeLayout, pad = 12): Rect[] {
     h: Math.max(16, h.h - pad * 2),
   });
 
-  const worldScale = 0.054;
   const portalCenterY = d.y + d.h / 2;
-  const eastDoorSpan = Math.min(2.2 / worldScale, Math.max(0, h.h - 1.0 / worldScale));
-  const eastDoorTop = Math.max(h.y + 0.4 / worldScale, portalCenterY - eastDoorSpan / 2);
-  const eastDoorBottom = Math.min(h.y + h.h - 0.4 / worldScale, portalCenterY + eastDoorSpan / 2);
+  const eastDoorSpan = Math.min(2.2 / WORLD_SCALE, Math.max(0, h.h - 1.0 / WORLD_SCALE));
+  const eastDoorTop = Math.max(h.y + 0.4 / WORLD_SCALE, portalCenterY - eastDoorSpan / 2);
+  const eastDoorBottom = Math.min(h.y + h.h - 0.4 / WORLD_SCALE, portalCenterY + eastDoorSpan / 2);
   const actualEastSpan = Math.max(0, eastDoorBottom - eastDoorTop);
-  const bridgeD = Math.min(d.h - 0.6 / worldScale, actualEastSpan + 0.36 / worldScale);
-  const openHalf = Math.min(d.h * 0.34, bridgeD / 2 + 0.04 / worldScale);
+  const bridgeD = Math.min(d.h - 0.6 / WORLD_SCALE, actualEastSpan + 0.36 / WORLD_SCALE);
+  const openHalf = Math.min(d.h * 0.34, bridgeD / 2 + 0.04 / WORLD_SCALE);
   const gateTop = Math.max(eastDoorTop, portalCenterY - openHalf);
   const gateBot = Math.min(eastDoorBottom, portalCenterY + openHalf);
 
@@ -815,4 +812,23 @@ export function clampToWalkableOffice(
   }
 
   return { x: bestX, y: bestY };
+}
+
+export function moveCircleThroughOffice(
+  from: { readonly x: number; readonly y: number },
+  to: { readonly x: number; readonly y: number },
+  radius: number,
+  colliders: readonly ColliderBox[],
+  layout: OfficeLayout,
+  currentElevY = 0,
+): { x: number; y: number } {
+  const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (radius / 2)));
+  const stepX = (to.x - from.x) / steps;
+  const stepY = (to.y - from.y) / steps;
+  let pos = { x: from.x, y: from.y };
+  for (let i = 0; i < steps; i += 1) {
+    const inside = clampToWalkableOffice(pos.x + stepX, pos.y + stepY, layout, 8);
+    pos = resolveCircleCollisions(inside.x, inside.y, radius, colliders, currentElevY);
+  }
+  return pos;
 }

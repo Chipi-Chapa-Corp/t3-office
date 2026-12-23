@@ -47,11 +47,15 @@ export class TestSocket {
       const remaining = deadline - Date.now();
       if (remaining <= 0) break;
       const next = await new Promise<ServerMessage | null>((resolve) => {
-        const timer = setTimeout(() => resolve(null), remaining);
-        this.#waiters.push((m) => {
+        const waiter = (m: ServerMessage) => {
           clearTimeout(timer);
           resolve(m);
-        });
+        };
+        const timer = setTimeout(() => {
+          this.#waiters.splice(this.#waiters.indexOf(waiter), 1);
+          resolve(null);
+        }, remaining);
+        this.#waiters.push(waiter);
       });
       if (!next) break;
       if (

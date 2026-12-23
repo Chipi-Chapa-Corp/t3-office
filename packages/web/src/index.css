@@ -1045,7 +1045,9 @@ input[type="range"]:focus-visible {
   transition: opacity 120ms ease;
 }
 
-.bubble:hover .bubble-tts {
+.bubble:hover .bubble-tts,
+.bubble-tts:focus-visible,
+.bubble-tts.is-active {
   opacity: 1;
 }
 

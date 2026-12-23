@@ -45,6 +45,7 @@ import {
   getSeatHeight,
   isPointInsideBuilding,
   isPointWalkable,
+  moveCircleThroughOffice,
   pickAvailableSeatSlot,
   resolveCircleCollisions,
   sampleColliderSupportY,
@@ -146,6 +147,9 @@ import {
   invalidateShadowSyncState,
   stepShadowSync,
 } from "../lib/shadowSync.ts";
+import { CameraView } from "../lib/render/cameraView.ts";
+import { updateShownMatrices } from "../lib/render/nodeObserver.ts";
+import { RenderGraph } from "../lib/render/renderGraph.ts";
 import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
 
 export interface SmokePuffEvent {
@@ -247,6 +251,7 @@ export interface OfficeScene3DProps {
   readonly rainMode?: RainMode;
   readonly sidebarWidth?: number;
   readonly serverClockOffsetMs?: number;
+  readonly behindBlur: boolean;
   readonly weatherSeed?: number;
   readonly buildMode: boolean;
   readonly buildTool: FurnitureKind | "delete";
@@ -447,6 +452,7 @@ interface ActiveFurnitureFx {
 
 const SLOT_SYMBOLS = ["🍒", "🍋", "🔔", "⭐", "💎", "7️⃣"] as const;
 const SCENE_POINT_LIGHT_COUNT = 8;
+const BLURRED_RESOLUTION = 0.5;
 const PLAYER_COLLISION_RADIUS = 9;
 const PLAYER_SHADOW_GEO = new THREE.PlaneGeometry(1.18, 1.18);
 const PLAYER_PTT_RING_GEO = new THREE.RingGeometry(0.56, 0.68, 24);
@@ -581,6 +587,7 @@ function createPlayerRig(
     new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }),
   );
   shadowDisc.userData.sharedGeometry = true;
+  shadowDisc.userData.floorDecal = true;
   shadowDisc.rotation.x = -Math.PI / 2;
   shadowDisc.position.y = 0.014;
   shadowDisc.userData.sharedMaterial = false;
@@ -598,6 +605,7 @@ function createPlayerRig(
     }),
   );
   pttRing.userData.sharedGeometry = true;
+  pttRing.userData.floorDecal = true;
   pttRing.rotation.x = -Math.PI / 2;
   pttRing.position.y = 0.026;
   pttRing.visible = avatar.holdingPtt;
@@ -615,6 +623,7 @@ function createPlayerRig(
     }),
   );
   selfRing.userData.sharedGeometry = true;
+  selfRing.userData.floorDecal = true;
   selfRing.rotation.x = -Math.PI / 2;
   selfRing.position.y = 0.022;
   root.add(selfRing);
@@ -891,6 +900,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   } | null>(null);
   const furnitureMeshesRef = useRef<Map<string, THREE.Group>>(new Map());
   const worldLabelElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
+  const pendingAvatarSyncRef = useRef<(() => void) | null>(null);
   const playerLabelElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const labelStateMapRef = useRef<WeakMap<HTMLDivElement, LabelRenderState>>(new WeakMap());
   const ghostRef = useRef<THREE.Group | null>(null);
@@ -2866,7 +2876,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     syncAvatarsFromStore();
-    return props.avatarStore.subscribe(syncAvatarsFromStore);
+    const syncNextFrame = () => {
+      pendingAvatarSyncRef.current = syncAvatarsFromStore;
+    };
+    const unsubscribe = props.avatarStore.subscribe(syncNextFrame);
+    return () => {
+      unsubscribe();
+      pendingAvatarSyncRef.current = null;
+    };
   }, [props.avatarStore, props.selfId]);
 
   useEffect(() => {
@@ -3189,7 +3206,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     );
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: false,
       powerPreference: "high-performance",
     });
     renderer.debug.checkShaderErrors = false;
@@ -3204,9 +3221,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
+    const renderGraph = new RenderGraph(scene);
+    const cameraView = new CameraView();
     const atmosphere = createProductionAtmospherePipeline(
       renderer,
       scene,
+      renderGraph.scene,
       camera,
       container.clientWidth,
       container.clientHeight,
@@ -4402,16 +4422,21 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const qualityLightBudget = (tier: ShadowQualityTier): number =>
       tier === 0 ? SCENE_POINT_LIGHT_COUNT : tier === 1 ? 5 : 3;
 
+    let behindBlur = false;
+    const syncPixelRatio = () => {
+      const nextDpr =
+        Math.min(window.devicePixelRatio || 1, qualityDprCap(qualityTier)) * (behindBlur ? BLURRED_RESOLUTION : 1);
+      if (Math.abs(renderer.getPixelRatio() - nextDpr) <= 0.02) return;
+      renderer.setPixelRatio(nextDpr);
+      renderer.setSize(viewW, viewH);
+      atmosphere.resize(viewW, viewH);
+    };
+
     const applyQualityTier = (nextTier: ShadowQualityTier) => {
       if (nextTier === qualityTier) return;
       qualityTier = nextTier;
       atmosphere.setQualityTier(qualityTier);
-      const nextDpr = Math.min(window.devicePixelRatio || 1, qualityDprCap(qualityTier));
-      if (Math.abs(renderer.getPixelRatio() - nextDpr) > 0.02) {
-        renderer.setPixelRatio(nextDpr);
-        renderer.setSize(viewW, viewH);
-        atmosphere.resize(viewW, viewH);
-      }
+      syncPixelRatio();
       const nextShadowSize = getShadowMapSizeForTier(qualityTier);
       if (
         sun.shadow.mapSize.width !== nextShadowSize ||
@@ -4499,6 +4524,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const t = now * 0.001;
       if (rawFrameMs > 5000) clearRides();
       frameIndex += 1;
+      pendingAvatarSyncRef.current?.();
+      pendingAvatarSyncRef.current = null;
 
       if (!document.hidden && rawFrameMs > 2 && rawFrameMs < 2000) {
         const sampleMs = Math.min(rawFrameMs, 500);
@@ -4526,6 +4553,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           slowStreakSec = Math.max(0, slowStreakSec - stepSec * 0.5);
           fastStreakSec = Math.max(0, fastStreakSec - stepSec * 0.5);
         }
+      }
+
+      if (behindBlur !== propsRef.current.behindBlur) {
+        behindBlur = propsRef.current.behindBlur;
+        syncPixelRatio();
       }
 
       const wantedSidebarW = Math.max(0, Math.min(viewW * 0.72, propsRef.current.sidebarWidth ?? 0));
@@ -4806,12 +4838,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const prevY = pos.y;
           const intendedX = prevX + pos.vx * dt;
           const intendedY = prevY + pos.vy * dt;
-          const inside = clampToWalkableOffice(intendedX, intendedY, moveLayout, 8);
-          const resolved = resolveCircleCollisions(
-            inside.x,
-            inside.y,
+          const resolved = moveCircleThroughOffice(
+            pos,
+            { x: intendedX, y: intendedY },
             PLAYER_COLLISION_RADIUS,
             collidersRef.current,
+            moveLayout,
             airState.airY,
           );
           const skateWall = resolveSkateparkWallCollision(
@@ -4958,6 +4990,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         camera.lookAt(cameraTargetRef.current);
       }
       camera.updateMatrixWorld();
+      cameraView.update(camera);
 
       const world = worldRef.current;
       const camX = cameraTargetRef.current.x;
@@ -5135,7 +5168,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             if (dist < 15.5) workingAgentsNearby += 1;
           }
 
-          if (!speakerPos && (Math.abs(rig.worldX - camX) > 34 || Math.abs(rig.worldZ - camZ) > 34)) {
+          if (!speakerPos && !cameraView.seesActorAt(rig.worldX, rig.worldZ)) {
             continue;
           }
 
@@ -5282,7 +5315,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               rig.head.rotation.z = 0;
             }
           }
-            rig.root.updateMatrixWorld();
+          updateShownMatrices(rig.root);
           if (rig.chair) rig.chair.updateMatrixWorld();
         }
         world.flushDynamicInstances();
@@ -5983,7 +6016,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         } else {
           rig.pttRing.visible = false;
         }
-        rig.root.updateMatrixWorld(true);
+        if (cameraView.seesActor(rig.root)) updateShownMatrices(rig.root);
         if (holdingMop) {
           rig.rightHandAttach.getWorldPosition(SCRATCH_MOP_RIGHT);
           rig.leftHandAttach.getWorldPosition(SCRATCH_MOP_LEFT);
@@ -7186,6 +7219,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         renderer.shadowMap.needsUpdate = true;
       }
 
+      renderGraph.update(camera);
       atmosphere.render();
       if (!sceneReadyReported && worldRef.current && modelsRebuilt) {
         sceneReadyReported = true;
@@ -7276,6 +7310,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       shadowTex.dispose();
       rainGeo.dispose();
       rainMat.dispose();
+      renderGraph.dispose();
       atmosphere.dispose();
       renderer.dispose();
       renderer.domElement.remove();

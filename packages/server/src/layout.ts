@@ -172,6 +172,7 @@ export function buildOfficeLayout(
   hostMetaById?: ReadonlyMap<string, HostRoomMeta>,
   unlockedThreadKeys?: ReadonlySet<string>,
   minHallwayWidth?: number,
+  privateThreadKeys?: ReadonlySet<string>,
 ): OfficeLayout {
   const plans = threads.map((thread, index) =>
     sizeRoom(thread, index, slotByThreadKey?.get(`${thread.hostId}:${thread.id}`)),
@@ -301,6 +302,7 @@ export function buildOfficeLayout(
       ownerUserId: hostMeta?.ownerUserId ?? null,
       ownerColor: accent,
       unlocked: unlockedThreadKeys?.has(`${thread.hostId}:${thread.id}`) ?? false,
+      isPrivate: privateThreadKeys?.has(`${thread.hostId}:${thread.id}`) ?? false,
       hostEnabled: hostMeta?.hostEnabled ?? true,
       rect: { x: roomX, y: roomY, w: roomW, h: roomH },
       doorRect,
