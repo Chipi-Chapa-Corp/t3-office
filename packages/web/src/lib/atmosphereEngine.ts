@@ -309,7 +309,6 @@ class FastBloomPass extends Pass {
 const CrispOutputShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
-    uInvResolution: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
     uShadowTint: { value: new THREE.Color(0xd2e1f5) },
     uHighlightTint: { value: new THREE.Color(0xfffaf0) },
     uContrast: { value: 1.04 },
@@ -326,7 +325,6 @@ const CrispOutputShader = {
   `,
   fragmentShader: `
     uniform sampler2D tDiffuse;
-    uniform vec2 uInvResolution;
     uniform vec3 uShadowTint;
     uniform vec3 uHighlightTint;
     uniform float uContrast;
@@ -335,53 +333,9 @@ const CrispOutputShader = {
     uniform float uExposure;
     varying vec2 vUv;
 
-    float perceptualLuma(vec3 rgb) {
-      return sqrt(max(dot(rgb, vec3(0.299, 0.587, 0.114)), 0.0));
-    }
-
-    vec3 sampleFxaa(vec2 uv) {
-      vec3 rgbM = texture2D(tDiffuse, uv).rgb;
-      vec2 off = uInvResolution;
-      vec3 rgbNW = texture2D(tDiffuse, uv + vec2(-off.x, -off.y)).rgb;
-      vec3 rgbNE = texture2D(tDiffuse, uv + vec2(off.x, -off.y)).rgb;
-      vec3 rgbSW = texture2D(tDiffuse, uv + vec2(-off.x, off.y)).rgb;
-      vec3 rgbSE = texture2D(tDiffuse, uv + vec2(off.x, off.y)).rgb;
-
-      float lumaNW = perceptualLuma(rgbNW);
-      float lumaNE = perceptualLuma(rgbNE);
-      float lumaSW = perceptualLuma(rgbSW);
-      float lumaSE = perceptualLuma(rgbSE);
-      float lumaM = perceptualLuma(rgbM);
-
-      float lumaMin = min(lumaM, min(min(lumaNW, lumaNE), min(lumaSW, lumaSE)));
-      float lumaMax = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));
-      float range = lumaMax - lumaMin;
-      if (range < max(0.035, lumaMax * 0.09)) {
-        return rgbM;
-      }
-
-      vec2 dir;
-      dir.x = -((lumaNW + lumaNE) - (lumaSW + lumaSE));
-      dir.y = ((lumaNW + lumaSW) - (lumaNE + lumaSE));
-      float dirReduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * 0.03125, 0.0078125);
-      float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
-      dir = clamp(dir * rcpDirMin, vec2(-4.0), vec2(4.0)) * off;
-
-      vec3 rgbA = 0.5 * (
-        texture2D(tDiffuse, uv + dir * (1.0 / 3.0 - 0.5)).rgb +
-        texture2D(tDiffuse, uv + dir * (2.0 / 3.0 - 0.5)).rgb
-      );
-      vec3 rgbB = rgbA * 0.5 + 0.25 * (
-        texture2D(tDiffuse, uv + dir * -0.5).rgb +
-        texture2D(tDiffuse, uv + dir * 0.5).rgb
-      );
-      float lumaB = perceptualLuma(rgbB);
-      return (lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB;
-    }
-
     void main() {
       vec4 tex = texture2D(tDiffuse, vUv);
-      vec3 col = sampleFxaa(vUv) * uExposure;
+      vec3 col = tex.rgb * uExposure;
 
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       float shadowMask = 1.0 - smoothstep(0.02, 0.38, luma);
@@ -478,10 +432,6 @@ export function createProductionAtmospherePipeline(
 
   const outputGradePass = new ShaderPass(CrispOutputShader);
   outputGradePass.material.toneMapped = true;
-  (outputGradePass.uniforms.uInvResolution!.value as THREE.Vector2).set(
-    1 / Math.max(1, rtW),
-    1 / Math.max(1, rtH),
-  );
 
   composer.addPass(renderPass);
   composer.addPass(bloomPass);
@@ -537,10 +487,6 @@ export function createProductionAtmospherePipeline(
       const nextPr = renderer.getPixelRatio();
       composer.setPixelRatio(nextPr);
       composer.setSize(rw, rh);
-      (outputGradePass.uniforms.uInvResolution!.value as THREE.Vector2).set(
-        1 / Math.max(1, Math.floor(rw * nextPr)),
-        1 / Math.max(1, Math.floor(rh * nextPr)),
-      );
       if (bloomPass.enabled) {
         bloomPass.setSize(
           Math.max(1, Math.floor(rw * nextPr)),

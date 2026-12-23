@@ -15,6 +15,7 @@ export function WorldComposer({
   anchor, project, model, settings, onClose, onExpand, children,
 }: WorldComposerProps) {
   const [expanded, setExpanded] = useState(false);
+  const projectIsCustom = typeof project !== "string";
   return (
     <div
       className="world-composer"
@@ -23,7 +24,7 @@ export function WorldComposer({
       onPointerDown={(event) => event.stopPropagation()}
     >
       <div className="world-composer-head">
-        {onClose && project}
+        {projectIsCustom && project}
         {settings ? (
           <button
             type="button"
@@ -31,19 +32,33 @@ export function WorldComposer({
             aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
           >
-            {!onClose && <><Folder size={16} /><span>{project}</span></>}
+            {!projectIsCustom && <><Folder size={16} /><span>{project}</span></>}
             <span title={model}>{model || "Default model"}</span>
             <ChevronDown size={16} />
           </button>
-        ) : <span className="floating-agent-name">{project}</span>}
-        <button
-          type="button"
-          className="floating-expand-btn"
-          onClick={onClose ?? onExpand}
-          title={onClose ? "Close" : "Expand full-screen chat"}
-        >
-          {onClose ? <X size={16} /> : <Maximize2 size={16} />}
-        </button>
+        ) : !projectIsCustom && <span className="floating-agent-name">{project}</span>}
+        <div className="world-composer-actions">
+          {onExpand && (
+            <button
+              type="button"
+              className="floating-expand-btn"
+              onClick={onExpand}
+              title="Expand full-screen chat"
+            >
+              <Maximize2 size={16} />
+            </button>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              className="floating-expand-btn"
+              onClick={onClose}
+              title="Close"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
       </div>
       {expanded && settings && <div className="world-composer-settings">{settings}</div>}
       {children}

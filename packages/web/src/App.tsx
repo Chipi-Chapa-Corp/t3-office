@@ -439,6 +439,7 @@ export function App() {
   const handleCloseBuildMode = useCallback(() => setBuildMode(false), []);
   const [expandedChatOpen, setExpandedChatOpen] = useState(false);
   const [showQuickLaunch, setShowQuickLaunch] = useState(false);
+  const [showThreadComposer, setShowThreadComposer] = useState(false);
   const bubbleAnchorElsRef = useRef<Map<string, HTMLElement>>(new Map());
   const [preferredProjectId, setQuickProjectId] = useState<string>(
     () => localStorage.getItem(STORAGE_PROJECT_KEY) ?? "",
@@ -584,6 +585,8 @@ export function App() {
       if (e.key === "Escape") {
         setBuildMode(false);
         setShowAddThreadMenu(false);
+        setShowQuickLaunch(false);
+        setShowThreadComposer(false);
       }
     };
     const onCaptureKeyDown = (e: KeyboardEvent) => {
@@ -2431,8 +2434,14 @@ export function App() {
     else bubbleAnchorElsRef.current.delete(key);
   }, [selfId]);
 
+  const activeZoneId = activeZone?.id ?? null;
+  useEffect(() => {
+    setShowThreadComposer(false);
+  }, [activeZoneId]);
+
   const threadComposer = isInAgentZone && activeZone.writable &&
     !activeZone.targetThreadId?.startsWith("thread:subagent:");
+  const threadComposerOpen = threadComposer && showThreadComposer;
   const threadSettings = threadComposer && !isInVakhterZone && activeZoneHost &&
     (activeZoneHost.providers.length > 0 || activeThreadModelSelection !== null) ? (
       <ModelSelectorBar
@@ -2445,10 +2454,10 @@ export function App() {
         onChangeSelection={handleConfigureActiveThread}
       />
     ) : null;
-  const quickComposer = showQuickLaunch && selectedQuickHost;
+  const quickComposer = !threadComposer && showQuickLaunch && selectedQuickHost;
   const composer = (
     <ComposerBar
-      autoFocus={!threadComposer}
+      autoFocus={threadComposerOpen || Boolean(quickComposer)}
       draft={threadComposer ? displayedAgentDraft : draft}
       attachments={threadComposer && activeComposerDisabled ? EMPTY_ATTACHMENTS : activeDraftAttachments}
       tentativeVoice={threadComposer ? displayedAgentTentativeVoice : tentativeVoice}
@@ -2463,7 +2472,10 @@ export function App() {
       onToggleVoice={handleToggleVoice}
       onSend={(text, mode, attachments) => {
         const sent = handleSendMessage(text, mode, attachments);
-        if (sent && !threadComposer) setShowQuickLaunch(false);
+        if (sent) {
+          setShowQuickLaunch(false);
+          if (!expandedChatOpen) setShowThreadComposer(false);
+        }
         return sent;
       }}
     />
@@ -3019,15 +3031,16 @@ export function App() {
             />
           )}
           {!buildMode && !activeMiniGame && !expandedChatOpen && (
-            <div className={!isInVakhterZone && (threadComposer || quickComposer) ? "world-bubbles-layer composer-layer" : "floating-bottom-dock"}>
-              {threadComposer ? (
+            <div className={threadComposerOpen || quickComposer ? "world-bubbles-layer composer-layer" : "floating-bottom-dock"}>
+              {threadComposerOpen ? (
                 <WorldComposer
                   key={activeZone.id}
-                  anchor={isInVakhterZone ? null : registerComposer}
+                  anchor={registerComposer}
                   project={isInVakhterZone ? activeZone.label : activeThreadSummary?.projectName || activeZone.label}
                   model={activeThreadModelSelection?.model}
                   settings={threadSettings}
                   onExpand={() => setExpandedChatOpen(true)}
+                  onClose={() => setShowThreadComposer(false)}
                 >
                   {composer}
                 </WorldComposer>
@@ -3074,6 +3087,16 @@ export function App() {
                 >
                   {composer}
                 </WorldComposer>
+              ) : threadComposer ? (
+                <button
+                  type="button"
+                  className="floating-new-task-pill"
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={() => setShowThreadComposer(true)}
+                >
+                  <Plus size={16} />
+                  New Message
+                </button>
               ) : (
                 <button
                   type="button"

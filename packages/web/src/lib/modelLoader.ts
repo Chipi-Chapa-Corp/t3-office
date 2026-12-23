@@ -451,7 +451,7 @@ function isInkOutlineMaterial(mat: THREE.Material | THREE.Material[]): boolean {
 }
 
 function getAutoOutlineThickness(key: ModelKey): number {
-  if (key === "player") return 0.008;
+  if (key === "player") return 0.0055;
   if (key.startsWith("janitor/")) return 0.009;
   if (key.startsWith("furniture/")) return 0.009;
   if (key.startsWith("exterior/")) return 0.016;
