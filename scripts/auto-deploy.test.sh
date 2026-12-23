@@ -91,9 +91,11 @@ expect "log without new commits" "$(cat "$WORK_DIR/deploy.log")" ""
 pass "no new commits: nothing happens"
 
 echo web-v2 >"$AUTHOR/packages/web/dist/index.html"
+head -c 30M /dev/urandom >"$AUTHOR/packages/web/dist/model.bin"
 sha_web=$(commit "web only")
 deploy || fail "web-only deploy"
 expect "page" "$(curl -fsS "$APP_URL/")" web-v2
+curl -fsS "$APP_URL/model.bin" | cmp - "$AUTHOR/packages/web/dist/model.bin" || fail "large file was damaged"
 expect "container after web-only deploy" "$(instance)" "$before"
 [[ "$(curl -fsS "$APP_URL/deploy.json")" == *"\"commit\":\"$sha_web\""* ]] || fail "deploy.json has no $sha_web"
 pass "web-only commit: swapped without a restart"

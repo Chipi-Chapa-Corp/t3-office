@@ -53,14 +53,16 @@ wait_for_voice_pause() {
   log "Vakhter is still busy after 10 minutes, restarting anyway"
 }
 
-activate() {
+restart_with() {
   podman tag "$1" "$IMAGE:latest"
-  if [[ "$needs_restart" == true ]]; then
-    podman compose up -d --no-build --force-recreate --no-deps app
-    return
-  fi
-  podman run --rm --entrypoint tar "$1" -C "$WEB_DIST" -cf - . | podman exec -i "$CONTAINER" sh -ec "
-    rm -rf /tmp/web && mkdir /tmp/web && tar -C /tmp/web -xf -
+  podman compose up -d --no-build --force-recreate --no-deps app
+}
+
+swap_web() {
+  podman tag "$IMAGE:next" "$IMAGE:latest"
+  podman exec "$CONTAINER" rm -rf /tmp/web
+  podman cp "$context/web" "$CONTAINER:/tmp/web"
+  podman exec "$CONTAINER" sh -ec "
     mv /tmp/web/build-manifest.json /tmp/build-manifest.json
     cp -a /tmp/web/. $WEB_DIST/
     mv /tmp/build-manifest.json $WEB_DIST/build-manifest.json
@@ -91,7 +93,7 @@ on_exit() {
     podman logs --tail 50 "$CONTAINER"
     log "rolling back to $deployed"
     git reset -q --keep "$previous_head"
-    activate "$IMAGE:rollback"
+    restart_with "$IMAGE:rollback"
     if wait_stable; then log "rolled back, $deployed is healthy"; else log "ROLLBACK FAILED, the office is down"; fi
   fi
 
@@ -129,6 +131,7 @@ build -t "$IMAGE:next"
 stage="preflight"
 podman run -d --replace --name "$PREFLIGHT_CONTAINER" -p 127.0.0.1::4100 "$IMAGE:next" >/dev/null
 wait_healthy "$PREFLIGHT_CONTAINER" "http://$(podman port "$PREFLIGHT_CONTAINER" 4100/tcp)"
+podman cp "$PREFLIGHT_CONTAINER:$WEB_DIST" "$context/web"
 podman rm -f -t 1 "$PREFLIGHT_CONTAINER" >/dev/null
 
 needs_restart=true
@@ -147,7 +150,7 @@ git reset -q --keep "$target"
 
 stage="activate"
 switch_start=$(date +%s%3N)
-activate "$IMAGE:next"
+if [[ "$needs_restart" == true ]]; then restart_with "$IMAGE:next"; else swap_web; fi
 wait_healthy "$CONTAINER" "$APP_URL"
 switch_ms=$(($(date +%s%3N) - switch_start))
 wait_stable
