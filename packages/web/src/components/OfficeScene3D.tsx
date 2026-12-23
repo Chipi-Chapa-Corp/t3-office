@@ -250,6 +250,7 @@ export interface OfficeScene3DProps {
   readonly rainMode?: RainMode;
   readonly sidebarWidth?: number;
   readonly serverClockOffsetMs?: number;
+  readonly behindBlur: boolean;
   readonly weatherSeed?: number;
   readonly buildMode: boolean;
   readonly buildTool: FurnitureKind | "delete";
@@ -450,6 +451,7 @@ interface ActiveFurnitureFx {
 
 const SLOT_SYMBOLS = ["🍒", "🍋", "🔔", "⭐", "💎", "7️⃣"] as const;
 const SCENE_POINT_LIGHT_COUNT = 8;
+const BLURRED_RESOLUTION = 0.5;
 const PLAYER_COLLISION_RADIUS = 9;
 const PLAYER_SHADOW_GEO = new THREE.PlaneGeometry(1.18, 1.18);
 const PLAYER_PTT_RING_GEO = new THREE.RingGeometry(0.56, 0.68, 24);
@@ -3192,7 +3194,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     );
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: false,
       powerPreference: "high-performance",
     });
     renderer.debug.checkShaderErrors = false;
@@ -4408,16 +4410,21 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const qualityLightBudget = (tier: ShadowQualityTier): number =>
       tier === 0 ? SCENE_POINT_LIGHT_COUNT : tier === 1 ? 5 : 3;
 
+    let behindBlur = false;
+    const syncPixelRatio = () => {
+      const nextDpr =
+        Math.min(window.devicePixelRatio || 1, qualityDprCap(qualityTier)) * (behindBlur ? BLURRED_RESOLUTION : 1);
+      if (Math.abs(renderer.getPixelRatio() - nextDpr) <= 0.02) return;
+      renderer.setPixelRatio(nextDpr);
+      renderer.setSize(viewW, viewH);
+      atmosphere.resize(viewW, viewH);
+    };
+
     const applyQualityTier = (nextTier: ShadowQualityTier) => {
       if (nextTier === qualityTier) return;
       qualityTier = nextTier;
       atmosphere.setQualityTier(qualityTier);
-      const nextDpr = Math.min(window.devicePixelRatio || 1, qualityDprCap(qualityTier));
-      if (Math.abs(renderer.getPixelRatio() - nextDpr) > 0.02) {
-        renderer.setPixelRatio(nextDpr);
-        renderer.setSize(viewW, viewH);
-        atmosphere.resize(viewW, viewH);
-      }
+      syncPixelRatio();
       const nextShadowSize = getShadowMapSizeForTier(qualityTier);
       if (
         sun.shadow.mapSize.width !== nextShadowSize ||
@@ -4532,6 +4539,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           slowStreakSec = Math.max(0, slowStreakSec - stepSec * 0.5);
           fastStreakSec = Math.max(0, fastStreakSec - stepSec * 0.5);
         }
+      }
+
+      if (behindBlur !== propsRef.current.behindBlur) {
+        behindBlur = propsRef.current.behindBlur;
+        syncPixelRatio();
       }
 
       const wantedSidebarW = Math.max(0, Math.min(viewW * 0.72, propsRef.current.sidebarWidth ?? 0));
