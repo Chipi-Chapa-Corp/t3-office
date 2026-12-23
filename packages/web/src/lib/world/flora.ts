@@ -1,4 +1,4 @@
-import type * as THREE from "three";
+import type { Recipes } from "./workshop.ts";
 import { seeded } from "./random.ts";
 import { along, blend, cross, mix, Sculptor, unit, type Vec } from "./sculptor.ts";
 
@@ -458,18 +458,19 @@ const PLANTS: Record<string, () => Sculptor> = {
   log_seat: logSeat,
 };
 
-export function growFlora(): Map<string, THREE.BufferGeometry> {
-  const kit = new Map<string, THREE.BufferGeometry>();
-  for (const [name, grow] of Object.entries(TREES)) {
-    kit.set(name, grow(1).build());
-    kit.set(`${name}#far`, grow(0.5).build());
-    kit.set(`${name}#shadow`, grow(0.42).build());
-  }
-  for (const [name, grow] of Object.entries(PLANTS)) kit.set(name, grow().build());
-  for (const name of ["bush_a", "bush_b", "hedge", "topiary"]) {
-    const shades = GREENS.moss;
-    const shadow = name === "hedge" ? hedge(0.4) : name === "topiary" ? topiary(0.4) : bush(11, shades, 0.4);
-    kit.set(`${name}#shadow`, shadow.build());
-  }
-  return kit;
-}
+const SHADOWS: Record<string, () => Sculptor> = {
+  bush_a: () => bush(11, GREENS.moss, 0.4),
+  bush_b: () => bush(17, GREENS.moss, 0.4),
+  hedge: () => hedge(0.4),
+  topiary: () => topiary(0.4),
+};
+
+export const FLORA_RECIPES: Recipes = Object.fromEntries([
+  ...Object.entries(TREES).flatMap(([name, grow]) => [
+    [name, () => grow(1).build()],
+    [`${name}#far`, () => grow(0.5).build()],
+    [`${name}#shadow`, () => grow(0.42).build()],
+  ]),
+  ...Object.entries(PLANTS).map(([name, grow]) => [name, () => grow().build()]),
+  ...Object.entries(SHADOWS).map(([name, grow]) => [`${name}#shadow`, () => grow().build()]),
+]);

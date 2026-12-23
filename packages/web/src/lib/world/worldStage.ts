@@ -10,16 +10,15 @@ import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import { type BuiltOfficeWorld, getOfficeSharedMaterials } from "../office3dBuilder.ts";
 import { getBacksideInkOutlineMaterial, getInkOutlineMaterial } from "../stylizedToon.ts";
 import { type Architecture, raiseBuildings } from "./architecture.ts";
-import { growFlora } from "./flora.ts";
 import { Grass } from "./grass.ts";
-import { type Kit, KitBatch, kitUniforms, loadKits } from "./kitBatch.ts";
-import { buildStreetFurniture } from "./street.ts";
+import { type Kit, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
 import { enableLitChannel, PaintPass } from "./paintPass.ts";
 import { PaletteSnap } from "./paletteSnap.ts";
 import { SurfaceBuilder, surfaceUniforms } from "./surfaces.ts";
 import { windUniforms } from "./wind.ts";
+import { makeOfficeKit, makeOutdoorKit } from "./workshop.ts";
 
 const MAX_ANISOTROPY = 8;
 const MODULE_WIDTH = 1.6;
@@ -99,7 +98,7 @@ export class WorldStage {
   readonly #fixtures = new Set<THREE.Material>(Object.values(getOfficeSharedMaterials(MAX_ANISOTROPY)).filter((m) => m instanceof THREE.Material));
   #snapQueue: THREE.Object3D[] = [];
   readonly #direction = new THREE.Vector3();
-  #officeKit: Kit | null = null;
+  readonly #officeKit = makeOfficeKit();
   #outdoorKit: Kit | null = null;
   #interior: Interior | null = null;
   #exterior: Exterior | null = null;
@@ -123,20 +122,16 @@ export class WorldStage {
       });
     }
     this.#paintFixtures();
-    void this.#loadKits();
+    void makeOutdoorKit(this.#officeKit).then((kit) => {
+      this.#outdoorKit = kit;
+    });
   }
 
   get isReady(): boolean {
     return this.#interior !== null;
   }
 
-  async #loadKits(): Promise<void> {
-    this.#officeKit = await loadKits(["office"]);
-    this.#outdoorKit = new Map([...this.#officeKit, ...(await loadKits(["city"])), ...growFlora(), ...buildStreetFurniture()]);
-  }
-
   sync(frame: StageFrame): void {
-    if (!this.#officeKit) return;
     const isInteriorStale = this.#refreshInterior(this.#officeKit, frame);
     const isExteriorStale = this.#refreshExterior(frame);
     if (isInteriorStale || isExteriorStale) {
