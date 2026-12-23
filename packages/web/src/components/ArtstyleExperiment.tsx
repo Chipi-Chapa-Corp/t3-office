@@ -30,11 +30,11 @@ export function useArtstyleExperiment(): ArtstyleChoice {
 export function ArtstyleSwitch({ choice }: { readonly choice: ArtstyleChoice }) {
   return (
     <label
+      className="artstyle-switch"
       style={{
         position: "absolute",
-        top: "var(--edge)",
         right: "var(--edge)",
-        zIndex: 24,
+        zIndex: 11,
         display: "inline-flex",
         alignItems: "center",
         gap: "0.5rem",
