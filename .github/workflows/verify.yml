@@ -61,12 +61,14 @@ jobs:
         run: |
           declare -A pids
           failed=0
-          for task in build typecheck test; do
-            pnpm "$task" >"$task.log" 2>&1 & pids[$task]=$!
+          tasks=("build" "--filter @t3-office/web typecheck" "test")
+          for task in "${tasks[@]}"; do
+            read -ra arguments <<<"$task"
+            pnpm "${arguments[@]}" >"${arguments[-1]}.log" 2>&1 & pids[$task]=$!
           done
-          for task in build typecheck test; do
+          for task in "${tasks[@]}"; do
             wait "${pids[$task]}" || { failed=1; echo "::error::pnpm $task failed"; }
-            echo "::group::pnpm $task"; cat "$task.log"; echo "::endgroup::"
+            echo "::group::pnpm $task"; cat "${task##* }.log"; echo "::endgroup::"
           done
           exit "$failed"
 

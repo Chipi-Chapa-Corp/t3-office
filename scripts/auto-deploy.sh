@@ -16,6 +16,13 @@ NOT_SHIPPED=(':!packages/web/public' ':!packages/web/src' ':!assets' ':!.agents'
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+if [[ "${1:-}" != "--once" ]]; then
+  while ((SECONDS < 3000)); do
+    if ./scripts/auto-deploy.sh --once; then sleep 2; else sleep 20; fi
+  done
+  exit 0
+fi
+
 exec 9>.deploy.lock
 flock -n 9 || { echo "[auto-deploy] another deploy is running"; exit 0; }
 podman() { command podman "$@" 9>&-; }
@@ -28,7 +35,7 @@ write_file() {
   mv "$1.tmp" "$1"
 }
 has_build() { git rev-parse -q --verify "refs/builds/$1" >/dev/null; }
-runtime_key() { git ls-tree "refs/builds/$1" "${RUNTIME_FILES[@]}" | sha256sum | cut -c1-16; }
+runtime_key() { git ls-tree "$1" "${RUNTIME_FILES[@]}" | sha256sum | cut -c1-16; }
 
 extract_release() {
   mkdir -p "$releases/$1"
@@ -44,7 +51,7 @@ install_dependencies() {
 
 build_runtime() {
   local key context
-  key=$(runtime_key "$1")
+  key=$(runtime_key "refs/builds/$1")
   ! podman image exists "$IMAGE:$key" || return 0
   context=$(mktemp -d)
   git archive "refs/builds/$1" | tar -x -C "$context"
@@ -154,7 +161,13 @@ swap_web() {
   log_live "swapping ${#files[@]} web files"
 }
 
+keep_chunks_for_open_tabs() {
+  [[ -d "$releases/$running/$WEB_DIST/assets" && "$running" != "$target" ]] || return 0
+  find "$releases/$running/$WEB_DIST/assets" -type f -mtime -2 -exec cp -pn -t "$releases/$target/$WEB_DIST/assets" {} +
+}
+
 hand_over() {
+  [[ -z "$running" ]] || keep_chunks_for_open_tabs
   wait_for_voice_pause
   rm -f "$releases/result"
   switch_at=$(now_ms)
@@ -181,9 +194,9 @@ replace_container() {
   write_file "$releases/current" "$target"
   rm -f "$releases/running"
   switch_at=$(now_ms)
-  restart_with "$IMAGE:$(runtime_key "$target")"
+  restart_with "$IMAGE:$(runtime_key "refs/builds/$target")"
   if wait_healthy && wait_running && publish_status "$commit" && log_live "replacing the container" && wait_stable; then
-    runtime_key "$target" >.deploy-runtime
+    runtime_key "refs/builds/$target" >.deploy-runtime
     return
   fi
 
@@ -198,7 +211,7 @@ replace_container() {
 }
 
 deploy() {
-  if [[ "$(runtime_key "$target")" != "$(read_file .deploy-runtime)" ]]; then
+  if [[ "$(runtime_key "refs/builds/$target")" != "$(read_file .deploy-runtime)" ]]; then
     prepare "$target"
     replace_container
   elif [[ -n "$running" ]] && git diff --quiet "refs/builds/$deployed" "refs/builds/$target" -- "${SERVER_FILES[@]}" 2>/dev/null; then
@@ -242,6 +255,10 @@ commit=$(git rev-parse refs/deploy/main)
 target=$(git rev-parse 'refs/deploy/main^{tree}')
 deployed=$(read_file "$releases/current")
 running=$(read_file "$releases/running")
+
+if [[ ! -e .deploy-runtime && -e .deploy-commit.sha ]]; then
+  runtime_key "$(cat .deploy-commit.sha)" >.deploy-runtime
+fi
 
 if [[ "$target" == "$deployed" && "$commit" != "$(read_file .deploy-commit)" ]]; then
   echo "$commit" >.deploy-commit

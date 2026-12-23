@@ -47,7 +47,7 @@ page() { curl -fsS "$APP_URL/" | grep -o '<title>.*</title>'; }
 health() { curl -fsS "$APP_URL/api/health" | grep -o '"version":[0-9]*' || true; }
 container() { podman inspect -f '{{.Id}} {{.State.StartedAt}}' "$CONTAINER"; }
 server_process() { podman top "$CONTAINER" hpid args | grep "$SERVER_JS" | awk '{print $1}'; }
-deploy() { "$APP/scripts/auto-deploy.sh" >"$LOG" 2>&1 || fail "auto-deploy.sh exited with an error"; }
+deploy() { "$APP/scripts/auto-deploy.sh" --once >"$LOG" 2>&1 || fail "auto-deploy.sh exited with an error"; }
 expect_deployed() { [[ "$(curl -fsS "$APP_URL/deploy.json")" == *"\"commit\":\"$1\""*'"failedCommit":null'* ]] || fail "deploy.json does not say $1 is deployed"; }
 expect_rejected() { [[ "$(curl -fsS "$APP_URL/deploy.json")" == *"\"failedCommit\":\"$1\""* ]] || fail "deploy.json does not say $1 is rejected"; }
 
@@ -125,7 +125,7 @@ deploy &
 deploy_pid=$!
 sleep 8
 expect "server process while Vakhter is speaking" "$(server_process)" "$running_server"
-"$APP/scripts/auto-deploy.sh" | grep -q "another deploy is running" || fail "a parallel deploy was not refused"
+"$APP/scripts/auto-deploy.sh" --once | grep -q "another deploy is running" || fail "a parallel deploy was not refused"
 podman exec "$CONTAINER" sh -c "printf idle > /tmp/vakhter-phase"
 wait "$deploy_pid" || fail "server commit"
 expect "health" "$(health)" '"version":2'

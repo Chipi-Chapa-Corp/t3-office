@@ -33,7 +33,7 @@ Description=Deploy T3 Office commits that passed CI
 
 [Service]
 WorkingDirectory=$APP_DIR
-ExecStart=/usr/bin/env bash -c 'while :; do ./scripts/auto-deploy.sh && sleep 2 || sleep 20; done'
+ExecStart=$APP_DIR/scripts/auto-deploy.sh
 Environment="PATH=$PATH"
 KillMode=process
 Restart=always
@@ -44,7 +44,7 @@ UNIT_FILE
 systemctl --user daemon-reload
 
 echo "Deploying the newest verified main. The first run builds the container and takes a few minutes..."
-./scripts/auto-deploy.sh
+./scripts/auto-deploy.sh --once
 [[ ! -e .deploy-failed ]] || fail "the newest main was rejected, see the log above; the previous version is running"
 systemctl --user enable --now "$UNIT.service"
 echo "Auto-deploy is on. Log: journalctl --user -u $UNIT -f"

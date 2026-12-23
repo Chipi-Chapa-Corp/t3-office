@@ -54,6 +54,20 @@ jobs:
       merge-pull-request: ${{ matrix.number }}
       publish: true
 
+  update-production-branch:
+    needs: verify
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - run: git push origin "$GITHUB_SHA:refs/heads/production"
+
   forget-old-builds:
     needs: verify
     if: github.event_name == 'push'
