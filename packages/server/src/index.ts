@@ -76,12 +76,19 @@ import {
 import { type AzureSpeechConfig } from "./discord/azureSpeech.ts";
 import { VakhterSession } from "./discord/vakhterSession.ts";
 import { DiscordVakhterBot } from "./discord/voiceBot.ts";
+import {
+  DEFAULT_ALLOWED_CHAT_IDS,
+  TelegramVakhterBot,
+  parseAllowedChatIds,
+} from "./telegram/bot.ts";
 
 export interface OfficeServerOptions {
   readonly discordClientId?: string;
   readonly discordClientSecret?: string;
   readonly discordBotToken?: string;
   readonly discordGuildId?: string;
+  readonly telegramBotToken?: string;
+  readonly telegramAllowedChatIds?: readonly string[];
   readonly vakhterHostId?: string;
   readonly vakhterAllowedUsers?: readonly string[];
   readonly vakhterAllowCloudStt?: boolean;
@@ -591,6 +598,18 @@ export async function startOfficeServer(
             onVoicePresenceChange: (event) => {
               onVoicePresenceRef?.(event);
             },
+          },
+          vakhterSession,
+        )
+      : null;
+
+  const telegramBotToken = options.telegramBotToken?.trim() || "";
+  const telegramBot =
+    telegramBotToken.length > 0
+      ? new TelegramVakhterBot(
+          {
+            botToken: telegramBotToken,
+            allowedChatIds: options.telegramAllowedChatIds ?? DEFAULT_ALLOWED_CHAT_IDS,
           },
           vakhterSession,
         )
@@ -4329,6 +4348,13 @@ export async function startOfficeServer(
     });
   }
 
+  if (telegramBot) {
+    void telegramBot.start().catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`[t3-office:telegram] Failed to start Telegram bot: ${msg}\n`);
+    });
+  }
+
   return {
     port: boundPort,
     hosts,
@@ -4346,6 +4372,9 @@ export async function startOfficeServer(
         vakhterSession.dispose();
         if (vakhterBot) {
           void vakhterBot.stop().catch(() => undefined);
+        }
+        if (telegramBot) {
+          void telegramBot.stop().catch(() => undefined);
         }
         for (const timer of disconnectTimers.values()) {
           clearTimeout(timer);
@@ -4406,6 +4435,8 @@ if (isEntrypoint) {
     },
     discordBotToken: process.env.DISCORD_BOT_TOKEN,
     discordGuildId: process.env.DISCORD_GUILD_ID,
+    telegramBotToken: process.env.TELEGRAM_BOT_TOKEN,
+    telegramAllowedChatIds: parseAllowedChatIds(process.env.ALLOWED_CHAT_IDS),
     vakhterHostId: process.env.VAKHTER_HOST_ID,
     vakhterAllowedUsers: vakhterAllowedUsers.length > 0 ? vakhterAllowedUsers : undefined,
     vakhterAllowCloudStt: process.env.VAKHTER_ALLOW_CLOUD_STT === "1",

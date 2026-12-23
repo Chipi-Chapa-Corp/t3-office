@@ -24,6 +24,8 @@ services:
       AZURE_SPEECH_REGION: "${AZURE_SPEECH_REGION:-swedencentral}"
       AZURE_SPEECH_VOICE: "${AZURE_SPEECH_VOICE:-en-US-BrianMultilingualNeural}"
       AZURE_SPEECH_STT: "${AZURE_SPEECH_STT:-0}"
+      TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
+      ALLOWED_CHAT_IDS: "${ALLOWED_CHAT_IDS:--1001756869879}"
     ports:
       - "127.0.0.1:4100:4100"
     volumes:

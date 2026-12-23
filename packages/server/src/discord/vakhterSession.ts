@@ -63,6 +63,14 @@ export interface VakhterThreadRef {
   readonly ownerName: string;
 }
 
+export type VakhterSpeakResult =
+  | { readonly ok: true; readonly channelName: string | null; readonly spokenText: string }
+  | {
+      readonly ok: false;
+      readonly reason: "not_in_call" | "empty_text" | "tts_error";
+      readonly error?: string;
+    };
+
 export interface VakhterHostProvider {
   getHostSummaries(): T3HostSummary[];
   getAdapter(hostId: string): T3HostAdapter | null;
@@ -232,6 +240,40 @@ export class VakhterSession {
       threadId: this.#status.threadId ?? firstEntry?.[1] ?? null,
       threadsByHost,
     };
+  }
+
+  isConnected(): boolean {
+    return !this.#disposed && this.#status.connected && this.#output !== null;
+  }
+
+  async speakText(rawText: string): Promise<VakhterSpeakResult> {
+    if (!this.isConnected()) {
+      return { ok: false, reason: "not_in_call" };
+    }
+    const spokenText = cleanTextForSpeech(rawText);
+    if (spokenText.length === 0) {
+      return { ok: false, reason: "empty_text" };
+    }
+    const channelName = this.#status.channelName;
+    try {
+      const played = await this.#speakCleanedText(spokenText, {
+        primaryAdapter: this.#resolveFirstAvailableHost(),
+        logLabel: "telegram",
+      });
+      if (!played) {
+        return { ok: false, reason: "not_in_call" };
+      }
+      return { ok: true, channelName, spokenText };
+    } catch (ttsErr) {
+      const msg = ttsErr instanceof Error ? ttsErr.message : String(ttsErr);
+      process.stderr.write(`[t3-office:vakhter] Telegram TTS playback failed: ${msg}\n`);
+      this.#syncStatus({ lastError: `TTS: ${msg}` });
+      await this.#playChimeSafe("error");
+      return { ok: false, reason: "tts_error", error: msg };
+    } finally {
+      this.#syncStatus();
+      this.#syncKeepalive();
+    }
   }
 
   getVakhterThreads(): readonly VakhterThreadRef[] {
@@ -1158,86 +1200,19 @@ export class VakhterSession {
         return;
       }
 
-      this.#speakingCount += 1;
-      for (const lane of this.#speakerLanes.values()) {
-        this.#clearLaneListenTimer(lane);
-      }
-      this.#output?.stopListeningKeepalive?.();
-      this.#syncStatus({ lastReply: spokenText });
-
       try {
-        let streamedViaAzure = false;
-        if (this.#azureSpeech && this.#output?.playPcm48kStereoStream) {
-          try {
-            const { stream, ttfbMs } = await openAzureNeuralTtsPcm48kStereoStream(
-              spokenText,
-              this.#azureSpeech,
-            );
-            if (
-              hostLane.cancelToken === myCancelToken &&
-              !this.#disposed &&
-              this.#status.connected &&
-              this.#output?.playPcm48kStereoStream
-            ) {
-              const playStartedAt = Date.now();
-              await this.#output.playPcm48kStereoStream(stream);
-              const playMs = Date.now() - playStartedAt;
-              process.stdout.write(
-                `[t3-office:vakhter] Turn timing (${ownerName}): wait=${waitMs}ms azure_ttfb=${ttfbMs}ms play=${playMs}ms\n`,
-              );
-              streamedViaAzure = true;
-            } else {
-              stream.destroy();
-              streamedViaAzure = true;
-            }
-          } catch (azureErr) {
-            const msg = azureErr instanceof Error ? azureErr.message : String(azureErr);
-            process.stderr.write(
-              `[t3-office:vakhter] Azure Neural TTS failed (${msg}); falling back to T3/local TTS\n`,
-            );
-          }
-        }
-
-        if (!streamedViaAzure && hostLane.cancelToken === myCancelToken) {
-          const ttsStartedAt = Date.now();
-          let synthesized: { mimeType: string; bytes: Uint8Array } | null = null;
-          let prewarmed = false;
-          if (speculativeText === spokenText && speculativePromise) {
-            synthesized = await speculativePromise;
-            prewarmed = synthesized !== null;
-          }
-          if (!synthesized) {
-            synthesized = await this.#synthesizeSpeechWithFallback(adapter, spokenText);
-          }
-          const ttsMs = Date.now() - ttsStartedAt;
-          if (
-            hostLane.cancelToken === myCancelToken &&
-            !this.#disposed &&
-            this.#status.connected &&
-            this.#output
-          ) {
-            const playStartedAt = Date.now();
-            await this.#output.playEncodedAudio(synthesized.bytes, synthesized.mimeType);
-            const playMs = Date.now() - playStartedAt;
-            process.stdout.write(
-              `[t3-office:vakhter] Turn timing (${ownerName}): wait=${waitMs}ms tts=${ttsMs}ms${prewarmed ? " (prewarmed)" : ""} play=${playMs}ms\n`,
-            );
-          }
-        }
+        await this.#speakCleanedText(spokenText, {
+          primaryAdapter: adapter,
+          isCancelled: () => hostLane.cancelToken !== myCancelToken,
+          speculativePromise: speculativeText === spokenText ? speculativePromise : null,
+          waitMs,
+          logLabel: ownerName,
+        });
       } catch (ttsErr) {
         const msg = ttsErr instanceof Error ? ttsErr.message : String(ttsErr);
         process.stderr.write(`[t3-office:vakhter] TTS playback failed: ${msg}\n`);
         this.#syncStatus({ lastError: `TTS: ${msg}` });
         await this.#playChimeSafe("error");
-      } finally {
-        this.#speakingCount = Math.max(0, this.#speakingCount - 1);
-        if (this.#speakingCount === 0 && !this.#disposed && this.#status.connected) {
-          for (const lane of this.#speakerLanes.values()) {
-            if (lane.hotwords.isListening && !this.#hasLaneVoiceActivity(lane) && !lane.listenTimer) {
-              this.#armLaneListenTimer(lane, lane.hotwords.activeTranscript.length > 0);
-            }
-          }
-        }
       }
     } catch (err) {
       if (hostLane.cancelToken !== myCancelToken) return;
@@ -1260,8 +1235,94 @@ export class VakhterSession {
     }
   }
 
+  async #speakCleanedText(
+    spokenText: string,
+    opts: {
+      readonly primaryAdapter: T3HostAdapter | null;
+      readonly isCancelled?: () => boolean;
+      readonly speculativePromise?: Promise<{ mimeType: string; bytes: Uint8Array } | null> | null;
+      readonly waitMs?: number;
+      readonly logLabel: string;
+    },
+  ): Promise<boolean> {
+    const isActive = () =>
+      !this.#disposed &&
+      this.#status.connected &&
+      this.#output !== null &&
+      !(opts.isCancelled?.() ?? false);
+
+    this.#speakingCount += 1;
+    for (const lane of this.#speakerLanes.values()) {
+      this.#clearLaneListenTimer(lane);
+    }
+    this.#output?.stopListeningKeepalive?.();
+    this.#syncStatus({ lastReply: spokenText, lastError: null });
+
+    try {
+      if (this.#azureSpeech && this.#output?.playPcm48kStereoStream) {
+        try {
+          const { stream, ttfbMs } = await openAzureNeuralTtsPcm48kStereoStream(
+            spokenText,
+            this.#azureSpeech,
+          );
+          if (isActive() && this.#output?.playPcm48kStereoStream) {
+            const playStartedAt = Date.now();
+            await this.#output.playPcm48kStereoStream(stream);
+            const playMs = Date.now() - playStartedAt;
+            const waitPart = opts.waitMs !== undefined ? `wait=${opts.waitMs}ms ` : "";
+            process.stdout.write(
+              `[t3-office:vakhter] Turn timing (${opts.logLabel}): ${waitPart}azure_ttfb=${ttfbMs}ms play=${playMs}ms\n`,
+            );
+            return true;
+          }
+          stream.destroy();
+          return false;
+        } catch (azureErr) {
+          const msg = azureErr instanceof Error ? azureErr.message : String(azureErr);
+          process.stderr.write(
+            `[t3-office:vakhter] Azure Neural TTS failed (${msg}); falling back to T3/local TTS\n`,
+          );
+        }
+      }
+
+      if (isActive()) {
+        const ttsStartedAt = Date.now();
+        let synthesized: { mimeType: string; bytes: Uint8Array } | null = null;
+        let prewarmed = false;
+        if (opts.speculativePromise) {
+          synthesized = await opts.speculativePromise;
+          prewarmed = synthesized !== null;
+        }
+        if (!synthesized) {
+          synthesized = await this.#synthesizeSpeechWithFallback(opts.primaryAdapter, spokenText);
+        }
+        const ttsMs = Date.now() - ttsStartedAt;
+        if (isActive() && this.#output) {
+          const playStartedAt = Date.now();
+          await this.#output.playEncodedAudio(synthesized.bytes, synthesized.mimeType);
+          const playMs = Date.now() - playStartedAt;
+          const waitPart = opts.waitMs !== undefined ? `wait=${opts.waitMs}ms ` : "";
+          process.stdout.write(
+            `[t3-office:vakhter] Turn timing (${opts.logLabel}): ${waitPart}tts=${ttsMs}ms${prewarmed ? " (prewarmed)" : ""} play=${playMs}ms\n`,
+          );
+          return true;
+        }
+      }
+      return false;
+    } finally {
+      this.#speakingCount = Math.max(0, this.#speakingCount - 1);
+      if (this.#speakingCount === 0 && !this.#disposed && this.#status.connected) {
+        for (const lane of this.#speakerLanes.values()) {
+          if (lane.hotwords.isListening && !this.#hasLaneVoiceActivity(lane) && !lane.listenTimer) {
+            this.#armLaneListenTimer(lane, lane.hotwords.activeTranscript.length > 0);
+          }
+        }
+      }
+    }
+  }
+
   async #synthesizeSpeechWithFallback(
-    primaryAdapter: T3HostAdapter,
+    primaryAdapter: T3HostAdapter | null,
     text: string,
   ): Promise<{ mimeType: string; bytes: Uint8Array }> {
     const summaries = this.#hosts.getHostSummaries();
@@ -1274,15 +1335,19 @@ export class VakhterSession {
       candidates.push(host);
     };
 
-    const primarySummary = summaries.find((s) => s.id === primaryAdapter.id);
-    if (primarySummary?.ttsAvailable) {
-      addCandidate(primaryAdapter);
+    if (primaryAdapter) {
+      const primarySummary = summaries.find((s) => s.id === primaryAdapter.id);
+      if (primarySummary?.ttsAvailable) {
+        addCandidate(primaryAdapter);
+      }
     }
     for (const summary of summaries) {
       if (!summary.connected || !summary.enabled || !summary.ttsAvailable) continue;
       addCandidate(this.#hosts.getAdapter(summary.id));
     }
-    addCandidate(primaryAdapter);
+    if (primaryAdapter) {
+      addCandidate(primaryAdapter);
+    }
 
     let lastT3Error: string | null = null;
     for (const candidate of candidates) {
