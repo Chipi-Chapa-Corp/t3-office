@@ -1156,6 +1156,14 @@ function isStaleSessionError(err: unknown): boolean {
   return false;
 }
 
+interface UploadedAttachment {
+  readonly type: "image" | "file";
+  readonly id: string;
+  readonly name: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+}
+
 export class T3McpClient {
   readonly #transport: T3Transport;
   readonly #hostId: string;
@@ -2229,6 +2237,50 @@ export class T3McpClient {
     return Array.from(merged.values());
   }
 
+  async #uploadAttachments(
+    attachments: readonly UploadAttachmentInput[],
+  ): Promise<UploadedAttachment[]> {
+    const uploaded: UploadedAttachment[] = [];
+
+    for (const att of attachments) {
+      const bytes = Buffer.from(att.base64, "base64");
+      const kind = att.mimeType.startsWith("image/") ? "image" : "file";
+      const prepared = asRecord(
+        await this.callTool("t3_attachment_prepare_upload", {
+          upload: {
+            type: kind,
+            name: att.name,
+            mimeType: att.mimeType,
+            sizeBytes: bytes.byteLength,
+          },
+        }),
+      );
+      const uploadPath =
+        asString(prepared?.uploadUrl) ?? asString(prepared?.relativeUrl);
+      const attachmentId = asString(prepared?.attachmentId) ?? asString(prepared?.id);
+      if (!uploadPath || !attachmentId) {
+        throw new Error("T3 attachment upload preparation failed");
+      }
+      const uploadRes = await this.#transport.request(
+        "POST",
+        uploadPath,
+        { "Content-Type": att.mimeType },
+        new Uint8Array(bytes),
+      );
+      if (uploadRes.status < 200 || uploadRes.status >= 300) {
+        throw new Error(`T3 attachment upload failed (${uploadRes.status})`);
+      }
+      uploaded.push({
+        type: kind,
+        id: attachmentId,
+        name: att.name,
+        mimeType: att.mimeType,
+        sizeBytes: bytes.byteLength,
+      });
+    }
+    return uploaded;
+  }
+
   async sendMessage(
     threadId: string,
     message: string,
@@ -2236,55 +2288,10 @@ export class T3McpClient {
     attachments?: readonly UploadAttachmentInput[],
   ): Promise<void> {
     if (attachments && attachments.length > 0) {
-      const uploaded: Array<{
-        type: "image" | "file";
-        id: string;
-        name: string;
-        mimeType: string;
-        sizeBytes: number;
-      }> = [];
-
-      for (const att of attachments) {
-        const bytes = Buffer.from(att.base64, "base64");
-        const kind = att.mimeType.startsWith("image/") ? "image" : "file";
-        const prepared = asRecord(
-          await this.callTool("t3_attachment_prepare_upload", {
-            upload: {
-              type: kind,
-              name: att.name,
-              mimeType: att.mimeType,
-              sizeBytes: bytes.byteLength,
-            },
-          }),
-        );
-        const uploadPath =
-          asString(prepared?.uploadUrl) ?? asString(prepared?.relativeUrl);
-        const attachmentId = asString(prepared?.attachmentId) ?? asString(prepared?.id);
-        if (!uploadPath || !attachmentId) {
-          throw new Error("T3 attachment upload preparation failed");
-        }
-        const uploadRes = await this.#transport.request(
-          "POST",
-          uploadPath,
-          { "Content-Type": att.mimeType },
-          new Uint8Array(bytes),
-        );
-        if (uploadRes.status < 200 || uploadRes.status >= 300) {
-          throw new Error(`T3 attachment upload failed (${uploadRes.status})`);
-        }
-        uploaded.push({
-          type: kind,
-          id: attachmentId,
-          name: att.name,
-          mimeType: att.mimeType,
-          sizeBytes: bytes.byteLength,
-        });
-      }
-
       await this.callTool("t3_thread_send_attachments", {
         threadId,
         message,
-        attachments: uploaded,
+        attachments: await this.#uploadAttachments(attachments),
       });
       return;
     }
@@ -2312,6 +2319,7 @@ export class T3McpClient {
     projectId?: string | null;
     title: string;
     message?: string;
+    attachments?: readonly UploadAttachmentInput[];
     scratch?: boolean;
     worktree?: boolean;
     modelSelection?: T3ModelSelection;
@@ -2333,6 +2341,9 @@ export class T3McpClient {
     }
     if (options.message && options.message.trim().length > 0) {
       args.message = options.message;
+    }
+    if (options.attachments && options.attachments.length > 0) {
+      args.attachments = await this.#uploadAttachments(options.attachments);
     }
     if (options.modelSelection) {
       args.modelSelection = options.modelSelection;

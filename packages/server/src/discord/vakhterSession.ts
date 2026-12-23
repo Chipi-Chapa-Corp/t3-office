@@ -5,6 +5,7 @@ import {
   type T3Message,
   type T3ThreadStatus,
   type T3ThreadSummary,
+  type UploadAttachmentInput,
   type VakhterPhase,
   type VakhterStatus,
 } from "@t3-office/protocol";
@@ -774,9 +775,10 @@ export class VakhterSession {
     senderName: string,
     text: string,
     senderUserId = "",
+    attachments: readonly UploadAttachmentInput[] = [],
   ): Promise<{ hostId: string; threadId: string }> {
     const trimmed = text.trim();
-    if (trimmed.length === 0) {
+    if (trimmed.length === 0 && attachments.length === 0) {
       throw new Error("Empty message");
     }
     this.#silenceNow();
@@ -806,6 +808,7 @@ export class VakhterSession {
       formatted,
       senderName,
       adapter.mode === "demo",
+      attachments,
     );
     this.#syncStatus({
       hostId: adapter.id,
@@ -1231,17 +1234,18 @@ export class VakhterSession {
     prompt: string,
     initiatorName: string | null,
     isDemo: boolean,
+    attachments: readonly UploadAttachmentInput[],
   ): Promise<string> {
     let threadId = await this.#discoverExistingThreadForHost(adapter, ownerName);
     if (threadId) {
       const followup = isDemo ? prompt : buildFollowupPrompt(prompt, ownerName, initiatorName);
       try {
-        await adapter.sendMessage(threadId, followup, "steer");
+        await adapter.sendMessage(threadId, followup, "steer", attachments);
         return threadId;
       } catch {
         try {
           await adapter.unarchiveThread(threadId);
-          await adapter.sendMessage(threadId, followup, "steer");
+          await adapter.sendMessage(threadId, followup, "steer", attachments);
           return threadId;
         } catch {
           this.#threadIdByHostId.delete(adapter.id);
@@ -1254,6 +1258,7 @@ export class VakhterSession {
       title: vakhterThreadTitle(ownerName),
       scratch: true,
       message: isDemo ? prompt : buildInitialPrompt(prompt, this.#status.channelName, ownerName),
+      attachments,
       runtimeMode: "full-access",
       interactionMode: "default",
     });
