@@ -52,10 +52,8 @@ const LAYOUT: OfficeLayout = {
     subtitle: null,
     status: null,
     provider: null,
-    unlocked: false,
     rect: { x: 992, y: 1986, w: 220, h: 180 },
   },
-  janitorRoom: null,
 };
 const FURNITURE: PlacedFurniture[] = [
   { id: "a", kind: "arcade", x: 700, y: 2050, rotation: 0, lit: false },
