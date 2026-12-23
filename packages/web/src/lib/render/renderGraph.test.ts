@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SURFACE_TEXELS } from "./batchMaterial.ts";
 import { DrawBatch } from "./drawBatch.ts";
 import { updateShownMatrices } from "./nodeObserver.ts";
@@ -193,6 +193,27 @@ describe("RenderGraph", () => {
     expect(batches()).toHaveLength(1);
     expect(batches()[0]!.renderOrder).toBeLessThan(0);
     expect(batches()[0]!.material.transparent).toBe(true);
+  });
+
+  it("puts the picture of a floor decal on the shelf its batch samples", () => {
+    vi.stubGlobal("document", {
+      createElement: () => ({
+        getContext: () => ({
+          translate() {},
+          scale() {},
+          drawImage() {},
+          getImageData: () => ({ data: new Uint8ClampedArray(2 * 2 * 4).fill(77) }),
+        }),
+      }),
+    });
+    const map = new THREE.Texture({ width: 2, height: 2 });
+    const decal = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ transparent: true, map }));
+    decal.userData.floorDecal = true;
+    add(source, decal);
+    draw();
+    vi.unstubAllGlobals();
+    const shelf = (batches()[0]!.material as THREE.MeshBasicMaterial).map as THREE.DataArrayTexture;
+    expect([...shelf.image.data!.slice(0, 16)]).toEqual(new Array(16).fill(77));
   });
 
   it("leaves a static world as its owner built it", () => {

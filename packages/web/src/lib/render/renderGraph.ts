@@ -157,9 +157,8 @@ class Surface {
     shelves: TextureShelves,
   ) {
     this.#version = material.version;
-    if (!(material instanceof THREE.MeshStandardMaterial)) return;
     this.#textures = TEXTURE_SLOTS.flatMap(({ name, value }) => {
-      const texture = material[name];
+      const texture = material instanceof THREE.MeshStandardMaterial ? material[name] : name === "map" && material.map;
       if (!texture) return [];
       const shelf = shelves.shelfFor(texture)!;
       this.values[value] = shelf.acquire(texture);
