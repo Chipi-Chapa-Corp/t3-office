@@ -23,12 +23,18 @@ describe("quality governor", () => {
     expect(governor.tier).toBe(0);
   });
 
-  it("keeps full quality through a single long frame", () => {
+  it.each([200, 400, 1500])("keeps full quality through a single frame of %i ms", (hitchMs) => {
     const governor = new QualityGovernor(0);
     run(governor, 5, () => 1000 / 60);
-    governor.observe(400);
-    run(governor, 5, () => 1000 / 60);
+    governor.observe(hitchMs);
+    expect(run(governor, 5, () => 1000 / 60)).toBe(0);
     expect(governor.tier).toBe(0);
+  });
+
+  it.each([30, 100, 500])("lowers quality within seconds when every frame takes %i ms", (frameMs) => {
+    const governor = new QualityGovernor(0);
+    run(governor, 2.5, () => frameMs);
+    expect(governor.tier).toBeGreaterThan(0);
   });
 
   it("settles on the quality the hardware can hold instead of flickering", () => {

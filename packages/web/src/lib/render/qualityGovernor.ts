@@ -1,6 +1,7 @@
 import type { ShadowQualityTier } from "../shadowSync.ts";
 
 const SMOOTHING_MS = 350;
+const LONGEST_SAMPLE_MS = 100;
 const TOO_SLOW_MS = [25, 36, Number.POSITIVE_INFINITY] as const;
 const SMOOTH_MS = 21;
 const LOWER_AFTER_SEC = 1.2;
@@ -25,7 +26,7 @@ export class QualityGovernor {
 
   observe(frameMs: number): void {
     if (frameMs <= 2 || frameMs >= 2000) return;
-    const sampleMs = Math.min(frameMs, 500);
+    const sampleMs = Math.min(frameMs, LONGEST_SAMPLE_MS);
     const stepSec = sampleMs / 1000;
     this.#averageMs += (sampleMs - this.#averageMs) * (1 - Math.exp(-sampleMs / SMOOTHING_MS));
     this.#sinceRaiseSec += stepSec;
