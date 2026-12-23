@@ -60,6 +60,8 @@ export interface OfficeMcpContext {
   readonly briefings: OfficeBriefings;
   readonly launchPermissions: LaunchPermissions;
   readonly getVoiceParticipants: () => readonly Person[];
+  readonly openPrivateRoom: (hostId: string, threadId: string) => void;
+  readonly closeRoom: (hostId: string, threadId: string) => void;
   readonly getVakhterStatus: () => VakhterStatus;
   readonly getHighScores: () => ReadonlyMap<string, { readonly score: number; readonly holder: string }>;
   readonly placeFurniture: (params: {
@@ -280,6 +282,15 @@ function isVakhterThread(
   return list.some((t) => t.hostId === hostId && t.threadId === threadId);
 }
 
+function openRoomsForLaunchedThreads(ctx: OfficeMcpContext, hostId: string, result: unknown): void {
+  const launched = asObj(result);
+  const entries = Array.isArray(launched?.threads) ? launched.threads : [launched];
+  for (const entry of entries) {
+    const threadId = asObj(entry)?.threadId;
+    if (typeof threadId === "string") ctx.openPrivateRoom(hostId, threadId);
+  }
+}
+
 function checkThreadReadAccess(
   ctx: OfficeMcpContext,
   requester: McpRequester,
@@ -299,7 +310,7 @@ function checkThreadReadAccess(
     return { allowed: true };
   }
   const room = findSharedOfficeRoom(ctx.getLayout(), host.id, threadId);
-  if (!room) {
+  if (!room || room.isPrivate) {
     return {
       allowed: false,
       error: `Access denied: thread "${threadId}" on host "${host.name}" is private and not shared in T3 Office.`,
@@ -324,7 +335,7 @@ function checkThreadWriteAccess(
     return { allowed: true };
   }
   const room = findSharedOfficeRoom(ctx.getLayout(), host.id, threadId);
-  if (!room) {
+  if (!room || room.isPrivate) {
     return {
       allowed: false,
       error: `Access denied: thread "${threadId}" on host "${host.name}" is private and not shared in T3 Office.`,
@@ -750,7 +761,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: "office_t3_thread_launch",
     description:
-      "Federated replacement for t3_thread_launch across ALL participants' T3 Code hosts. Creates and optionally starts a new thread on the chosen participant's host.",
+      "Federated replacement for t3_thread_launch across ALL participants' T3 Code hosts. Creates and optionally starts a new thread on the chosen participant's host. It appears on the office map as a room right away; only the host owner can read it until they unlock the room.",
     inputSchema: {
       type: "object",
       properties: {
@@ -830,7 +841,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: "office_t3_thread_organize",
     description:
-      "Federated replacement for t3_thread_organize across ALL participants' T3 Code hosts (pin, unpin, snooze, unsnooze, settle, unsettle, archive, unarchive, mark_unread).",
+      "Federated replacement for t3_thread_organize across ALL participants' T3 Code hosts (pin, unpin, snooze, unsnooze, settle, unsettle, archive, unarchive, mark_unread). The host owner's pin also opens the thread as a private room on the office map, and unpin closes that room.",
     inputSchema: {
       type: "object",
       properties: {
@@ -2573,6 +2584,7 @@ async function executeTool(
               },
         ),
       );
+      openRoomsForLaunchedThreads(ctx, host.id, result);
       void ctx.refreshHost(host.id).catch(() => undefined);
       return {
         ok: true,
@@ -2695,6 +2707,10 @@ async function executeTool(
         result = { ok: true, action };
       } else {
         return { ok: false, errorMessage: `Action "${action}" requires a live T3 MCP host.` };
+      }
+      if (isRequesterHostOwner(ctx, requester, host)) {
+        if (action === "pin") ctx.openPrivateRoom(host.id, threadId);
+        if (action === "unpin") ctx.closeRoom(host.id, threadId);
       }
       void ctx.refreshHost(host.id).catch(() => undefined);
       return {
@@ -2906,6 +2922,9 @@ async function executeTool(
           callMcpTool(toolName, briefedArgs),
         ),
       );
+      if (toolName === "t3_thread_launch" || toolName === "create_threads") {
+        openRoomsForLaunchedThreads(ctx, host.id, result);
+      }
       if (
         toolName.startsWith("t3_thread_") ||
         toolName.startsWith("t3_project_") ||

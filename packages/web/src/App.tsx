@@ -321,7 +321,7 @@ function computeLayoutKey(layout: OfficeLayout): string {
 function computeZoneStatusKey(layout: OfficeLayout): string {
   const zonesPart = layout.zones.map((z) => `${z.id}:${z.status ?? ""}`).join("|");
   const roomsPart = layout.rooms
-    .map((r) => `${r.id}:${r.unlocked ? 1 : 0}:${r.hostEnabled ? 1 : 0}`)
+    .map((r) => `${r.id}:${r.unlocked ? 1 : 0}:${r.isPrivate ? 1 : 0}:${r.hostEnabled ? 1 : 0}`)
     .join(",");
   return `${zonesPart}#${roomsPart}`;
 }
@@ -2090,6 +2090,10 @@ export function App() {
     ? vakhterReady
     : !isInAgentZone || (!activeRoomOffline && (isActiveRoomOwner || activeRoomUnlocked));
   canWriteActiveZoneRef.current = canWriteActiveZone;
+  const isLoadingActiveMessages =
+    activeThreadKey !== null &&
+    loadingThreadKey === activeThreadKey &&
+    (isActiveRoomOwner || !activeRoom?.isPrivate);
 
   const activeComposerDisabled = isInVakhterZone
     ? !canWriteActiveZone
@@ -2099,7 +2103,9 @@ export function App() {
       ? `${activeRoom?.ownerName || "Owner"}'s T3 is turned off`
       : isInVakhterZone
         ? "No connected T3 host available"
-        : `Locked by ${activeRoom?.ownerName || "owner"} — view only`
+        : activeRoom?.isPrivate
+          ? `Private room — only ${activeRoom.ownerName || "the owner"} can read it`
+          : `Locked by ${activeRoom?.ownerName || "owner"} — view only`
     : null;
 
   const filteredAvailable = useMemo(() => {
@@ -2490,7 +2496,7 @@ export function App() {
             activeMessages={activeMessages}
             activeActivity={activeActivity}
             activeThreadStatus={activeThreadStatus}
-            loadingActiveMessages={activeThreadKey !== null && loadingThreadKey === activeThreadKey}
+            loadingActiveMessages={isLoadingActiveMessages}
             isActiveRoomOwner={!isInVakhterZone && isActiveRoomOwner}
             activeRoomUnlocked={isInVakhterZone || activeRoomUnlocked}
             activeRoomOffline={!isInVakhterZone && activeRoomOffline}
@@ -3100,7 +3106,9 @@ export function App() {
                           isActiveRoomOwner
                             ? activeRoomUnlocked
                               ? "Unlocked — click to lock to owner only"
-                              : "Locked — click to allow everyone to send"
+                              : activeRoom?.isPrivate
+                                ? "Private: only you can read it. Click to open it to everyone"
+                                : "Locked — click to allow everyone to send"
                             : activeRoomUnlocked
                               ? "Unlocked — anyone can send"
                               : `Locked by ${activeRoom?.ownerName || "owner"}`
@@ -3152,9 +3160,10 @@ export function App() {
                     messages={activeMessages}
                     activity={activeActivity}
                     threadStatus={activeThreadStatus}
-                    loadingMessages={activeThreadKey !== null && loadingThreadKey === activeThreadKey}
+                    loadingMessages={isLoadingActiveMessages}
                     isRoomOwner={!isInVakhterZone && isActiveRoomOwner}
                     roomUnlocked={isInVakhterZone || activeRoomUnlocked}
+                    roomPrivate={activeRoom?.isPrivate ?? false}
                     roomOffline={!isInVakhterZone && activeRoomOffline}
                     roomOwnerName={activeRoom?.ownerName ?? ""}
                     userColorByName={userColorByName}

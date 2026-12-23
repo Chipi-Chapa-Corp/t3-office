@@ -53,6 +53,7 @@ function openImageLightbox(onClose: () => void) {
       agentSeat: null,
     },
     occupantCount: 1,
+    roomPrivate: false,
     messages: [{
       id: "message",
       role: "assistant",

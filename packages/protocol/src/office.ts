@@ -90,6 +90,7 @@ export const OfficeRoomSchema = z.object({
   ownerUserId: z.string().nullable().default(null),
   ownerColor: z.string().default("#38bdf8"),
   unlocked: z.boolean().default(false),
+  isPrivate: z.boolean().default(false),
   hostEnabled: z.boolean().default(true),
   rect: RectSchema,
   doorRect: RectSchema,

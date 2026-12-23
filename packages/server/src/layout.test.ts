@@ -136,6 +136,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       getVisibleThreads: () => order,
       getHostSummaries: () => [],
       getUnlockedKeys: () => new Set<string>(),
+      getPrivateKeys: () => new Set<string>(),
       getRoomSlots: () => slots,
       setRoomSlot: (key: string, slot: number) => {
         slots.set(key, slot);
@@ -283,6 +284,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
         },
       ],
       getUnlockedKeys: () => new Set<string>(),
+      getPrivateKeys: () => new Set<string>(),
       getRoomSlots: () => new Map<string, number>(),
       setRoomSlot: () => {},
     } as unknown as HostRegistry;
@@ -459,6 +461,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       getVisibleThreads: () => visibleThreads,
       getHostSummaries: () => [],
       getUnlockedKeys: () => new Set<string>(),
+      getPrivateKeys: () => new Set<string>(),
       getRoomSlots: () => slots,
       setRoomSlot: (key: string, slot: number) => {
         slots.set(key, slot);
@@ -621,6 +624,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       getVisibleThreads: () => visibleThreads,
       getHostSummaries: () => [],
       getUnlockedKeys: () => new Set<string>(),
+      getPrivateKeys: () => new Set<string>(),
       getRoomSlots: () => slots,
       setRoomSlot: (key: string, slot: number) => {
         slots.set(key, slot);
@@ -778,6 +782,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       getVisibleThreads: () => visibleThreads,
       getHostSummaries: () => [],
       getUnlockedKeys: () => new Set<string>(),
+      getPrivateKeys: () => new Set<string>(),
       getRoomSlots: () => slots,
       setRoomSlot: (key: string, slot: number) => {
         slots.set(key, slot);
@@ -875,6 +880,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       getVisibleThreads: () => visibleThreads,
       getHostSummaries: () => [],
       getUnlockedKeys: () => new Set<string>(),
+      getPrivateKeys: () => new Set<string>(),
       getRoomSlots: () => slots,
       setRoomSlot: (key: string, slot: number) => {
         slots.set(key, slot);

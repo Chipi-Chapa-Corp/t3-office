@@ -381,12 +381,20 @@ function addRoomItem(rooms: Map<string, PlacedFurniture[]>, roomId: string, item
   else rooms.set(roomId, [item]);
 }
 
+function toPersistedThreads(keys: ReadonlySet<string>): PersistedPinnedThread[] {
+  return Array.from(keys, (key) => {
+    const sep = key.indexOf(":");
+    return { hostId: key.slice(0, sep), threadId: key.slice(sep + 1) };
+  });
+}
+
 export class HostRegistry {
   readonly #adapters = new Map<string, T3HostAdapter>();
   readonly #directConfigs = new Map<string, PersistedDirectHost>();
   readonly #disabledHostIds = new Set<string>();
   readonly #pinnedKeys = new Set<string>();
   readonly #unlockedKeys = new Set<string>();
+  readonly #privateKeys = new Set<string>();
   readonly #ownerUserIdByHostId = new Map<string, string | null>();
   readonly #furniture = new Map<string, PlacedFurniture>();
   readonly #inactiveRoomFurniture = new Map<string, PlacedFurniture[]>();
@@ -418,6 +426,9 @@ export class HostRegistry {
       for (const unlocked of data.unlockedThreads) {
         this.#unlockedKeys.add(`${unlocked.hostId}:${unlocked.threadId}`);
       }
+      for (const closed of data.privateThreads) {
+        this.#privateKeys.add(`${closed.hostId}:${closed.threadId}`);
+      }
       for (const item of data.furniture) {
         if (item.anchor?.area === "room") {
           addRoomItem(this.#inactiveRoomFurniture, item.anchor.roomId, item);
@@ -440,26 +451,6 @@ export class HostRegistry {
 
   #persist(): void {
     if (!this.#store) return;
-    const pinnedThreads: PersistedPinnedThread[] = [];
-    for (const key of this.#pinnedKeys) {
-      const sep = key.indexOf(":");
-      if (sep !== -1) {
-        pinnedThreads.push({
-          hostId: key.slice(0, sep),
-          threadId: key.slice(sep + 1),
-        });
-      }
-    }
-    const unlockedThreads: PersistedPinnedThread[] = [];
-    for (const key of this.#unlockedKeys) {
-      const sep = key.indexOf(":");
-      if (sep !== -1) {
-        unlockedThreads.push({
-          hostId: key.slice(0, sep),
-          threadId: key.slice(sep + 1),
-        });
-      }
-    }
     const roomSlots: Record<string, number> = {};
     for (const [k, slot] of this.#roomSlots) {
       roomSlots[k] = slot;
@@ -469,8 +460,9 @@ export class HostRegistry {
         ...h,
         enabled: !this.#disabledHostIds.has(h.id),
       })),
-      pinnedThreads,
-      unlockedThreads,
+      pinnedThreads: toPersistedThreads(this.#pinnedKeys),
+      unlockedThreads: toPersistedThreads(this.#unlockedKeys),
+      privateThreads: toPersistedThreads(this.#privateKeys),
       furniture: [...this.#furniture.values(), ...Array.from(this.#inactiveRoomFurniture.values()).flat()],
       archivedRooms: this.#archivedRooms,
       roomSlots,
@@ -972,7 +964,17 @@ export class HostRegistry {
 
   pinThread(hostId: string, threadId: string): void {
     const key = `${hostId}:${threadId}`;
+    const wasPrivate = this.#privateKeys.delete(key);
+    if (this.#pinnedKeys.has(key) && !wasPrivate) return;
+    this.#pinnedKeys.add(key);
+    this.#persist();
+    this.#emitChangeIfNeeded();
+  }
+
+  pinPrivateThread(hostId: string, threadId: string): void {
+    const key = `${hostId}:${threadId}`;
     if (this.#pinnedKeys.has(key)) return;
+    this.#privateKeys.add(key);
     this.#pinnedKeys.add(key);
     this.#persist();
     this.#emitChangeIfNeeded();
@@ -981,6 +983,7 @@ export class HostRegistry {
   unpinThread(hostId: string, threadId: string): void {
     const key = `${hostId}:${threadId}`;
     this.#unlockedKeys.delete(key);
+    this.#privateKeys.delete(key);
     if (!this.#pinnedKeys.delete(key)) return;
     this.#persist();
     this.#emitChangeIfNeeded();
@@ -996,6 +999,7 @@ export class HostRegistry {
     if (!changed) return;
     if (unlocked) {
       this.#unlockedKeys.add(key);
+      this.#privateKeys.delete(key);
     } else {
       this.#unlockedKeys.delete(key);
     }
@@ -1005,6 +1009,10 @@ export class HostRegistry {
 
   getUnlockedKeys(): ReadonlySet<string> {
     return this.#unlockedKeys;
+  }
+
+  getPrivateKeys(): ReadonlySet<string> {
+    return this.#privateKeys;
   }
 
   isHostOwner(hostId: string, avatarId: string, avatarName: string): boolean {
@@ -1035,6 +1043,7 @@ export class HostRegistry {
       if (key.startsWith(prefix)) {
         this.#pinnedKeys.delete(key);
         this.#unlockedKeys.delete(key);
+        this.#privateKeys.delete(key);
         removed.push(key.slice(prefix.length));
       }
     }
@@ -1106,6 +1115,7 @@ export class HostRegistry {
       presentHostIds,
       pinned: Array.from(this.#pinnedKeys).sort(),
       unlocked: Array.from(this.#unlockedKeys).sort(),
+      private: Array.from(this.#privateKeys).sort(),
       visible,
       availableIds,
     });
