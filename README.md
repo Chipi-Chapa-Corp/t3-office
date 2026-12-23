@@ -104,7 +104,7 @@ Agents can say short phrases in the call with the `office_speak` MCP tool. It is
 Вахтёр can keep every phrase he heard in the call together with what he decided and how long each stage took, so that missed calls can be found and turned into tests.
 
 - `VAKHTER_RECORDING=1` turns it on (`compose.yml` does), `VAKHTER_RECORDING_DAYS` (30) and `VAKHTER_RECORDING_MAX_GB` (5) limit what is kept. Files stay in `vakhter-recordings` next to `T3_OFFICE_STATE_FILE`.
-- Nothing is recorded until people can see it: a 🔴 in the bot's nickname (needs the Change Nickname permission) or a message in the voice channel chat.
+- While it is on, every call is recorded. The bot keeps its usual name and posts nothing about it: `/vakhter status` shows whether a recording is running.
 - `/vakhter record` switches recording on and off for the call, or stops recording you and deletes what was stored.
 
 ```bash

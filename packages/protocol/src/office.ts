@@ -667,13 +667,41 @@ export const AvatarStateSchema = z.object({
 });
 export type AvatarState = z.infer<typeof AvatarStateSchema>;
 
+export const LaunchTimingsSchema = z.object({
+  activity: z.boolean(),
+  platform: z.string().max(32).nullable(),
+  sinceLaunchIdMs: z.number().int().nullable(),
+  sinceInstanceIdMs: z.number().int().nullable(),
+  cachedScripts: z.boolean(),
+  renderer: z.string().max(160),
+  cores: z.number().int(),
+  pageMs: z.number().int(),
+  stages: z
+    .object({
+      script: z.number().int(),
+      identity: z.number().int(),
+      connected: z.number().int(),
+      joined: z.number().int(),
+      models: z.number().int(),
+      firstFrame: z.number().int(),
+      playable: z.number().int(),
+    })
+    .partial(),
+});
+export type LaunchTimings = z.infer<typeof LaunchTimingsSchema>;
+
 export const ClientMessageSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("launch_timings"),
+    timings: LaunchTimingsSchema,
+  }),
   z.object({
     type: z.literal("join"),
     name: z.string().min(1).max(32),
     color: z.string().optional(),
     voiceSource: VoiceSourceKindSchema.optional(),
     externalUserId: z.string().optional(),
+    resumeMinigamesFrom: z.number().optional(),
   }),
   z.object({
     type: z.literal("move"),
@@ -910,15 +938,29 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     score: z.number().int().nonnegative(),
     won: z.boolean(),
     summary: z.string().min(1).max(120),
+    deliveryId: z.string().min(1).max(64).optional(),
   }),
   z.object({
     type: z.literal("minigame_event"),
     furnitureId: z.string().min(1),
     kind: FurnitureKindSchema,
     payload: z.record(z.unknown()),
+    deliveryId: z.string().min(1).max(64).optional(),
   }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
+
+export const MinigameEventMessageSchema = z.object({
+  type: z.literal("minigame_event"),
+  furnitureId: z.string(),
+  kind: FurnitureKindSchema,
+  actorId: z.string(),
+  actorName: z.string(),
+  payload: z.record(z.unknown()),
+  timestamp: z.number(),
+  deliveryId: z.string().optional(),
+});
+export type MinigameEventMessage = z.infer<typeof MinigameEventMessageSchema>;
 
 export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({
@@ -1044,14 +1086,10 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     authorizeUrl: z.string().url(),
     state: z.string().min(1),
   }),
+  MinigameEventMessageSchema,
   z.object({
-    type: z.literal("minigame_event"),
-    furnitureId: z.string(),
-    kind: FurnitureKindSchema,
-    actorId: z.string(),
-    actorName: z.string(),
-    payload: z.record(z.unknown()),
-    timestamp: z.number(),
+    type: z.literal("minigame_delivered"),
+    deliveryId: z.string(),
   }),
   z.object({
     type: z.literal("furniture_thrown"),

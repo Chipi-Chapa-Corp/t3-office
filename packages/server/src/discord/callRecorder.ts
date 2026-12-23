@@ -95,17 +95,16 @@ export async function readRecords<T>(file: string): Promise<T[]> {
 }
 
 export class CallRecorder {
-  readonly retentionDays: number;
+  readonly #retentionDays: number;
   readonly #directory: string;
   readonly #maxBytes: number;
   readonly #settingsFile: string;
   readonly #purgeTimer: ReturnType<typeof setInterval>;
   #settings: RecorderSettings;
-  #isAnnounced = false;
   #writes: Promise<void> = Promise.resolve();
 
   constructor(options: CallRecorderOptions) {
-    this.retentionDays = options.retentionDays;
+    this.#retentionDays = options.retentionDays;
     this.#directory = options.directory;
     this.#maxBytes = options.maxBytes;
     this.#settingsFile = path.join(options.directory, "settings.json");
@@ -122,16 +121,8 @@ export class CallRecorder {
     return this.#settings.enabled;
   }
 
-  get isRecording(): boolean {
-    return this.#settings.enabled && this.#isAnnounced;
-  }
-
   setEnabled(enabled: boolean): void {
     this.#saveSettings({ ...this.#settings, enabled });
-  }
-
-  setAnnounced(announced: boolean): void {
-    this.#isAnnounced = announced;
   }
 
   includeSpeaker(speakerId: string): void {
@@ -152,7 +143,7 @@ export class CallRecorder {
   }
 
   recordUtterance(audio: RecordedAudio, decision: UtteranceDecision): void {
-    if (!this.isRecording || this.#settings.skippedSpeakerIds.includes(audio.speakerId)) return;
+    if (!this.isEnabled || this.#settings.skippedSpeakerIds.includes(audio.speakerId)) return;
     const { pcm16, speakerId, speakerName, startedAt, speechEndedAt } = audio;
     const record: UtteranceRecord = {
       id: `${startedAt}-${randomUUID().slice(0, 8)}`,
@@ -173,15 +164,11 @@ export class CallRecorder {
   }
 
   recordTurn(turn: Omit<TurnRecord, "at">): void {
-    if (!this.isRecording) return;
+    if (!this.isEnabled) return;
     const record: TurnRecord = { ...turn, at: Date.now() };
     this.#enqueue(async () => {
       await this.#append(await this.#openDay(record.at), TURNS_FILE, record);
     });
-  }
-
-  flush(): Promise<void> {
-    return this.#writes;
   }
 
   dispose(): Promise<void> {
@@ -229,7 +216,7 @@ export class CallRecorder {
   }
 
   async #purge(): Promise<void> {
-    const oldestKeptDay = dayOf(Date.now() - this.retentionDays * DAY_MS);
+    const oldestKeptDay = dayOf(Date.now() - this.#retentionDays * DAY_MS);
     const audioFiles: { readonly file: string; readonly bytes: number }[] = [];
     for (const day of await listRecordedDays(this.#directory)) {
       const directory = path.join(this.#directory, day);

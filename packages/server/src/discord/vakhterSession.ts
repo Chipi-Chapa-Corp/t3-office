@@ -634,6 +634,7 @@ export class VakhterSession {
     this.#output = null;
     this.#updateStatus({
       connected: false,
+      recording: false,
       phase: "offline",
       guildId: null,
       channelName: null,
