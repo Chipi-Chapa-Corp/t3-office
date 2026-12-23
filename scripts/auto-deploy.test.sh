@@ -165,11 +165,21 @@ pass "rejected commits reverted: status is clean, nothing restarts"
 sed -i '1a LABEL deploy-test=1' "$AUTHOR/Containerfile"
 cp "$WORK_DIR/good.js" "$AUTHOR/$SERVER_JS"
 sha=$(verified_commit "new image")
-deploy
+podman exec "$CONTAINER" sh -c "printf idle > /tmp/vakhter-phase"
+deploy &
+deploy_pid=$!
+for _ in {1..60}; do
+  [[ "$(curl -fsS "$APP_URL/deploy.json")" != *"\"waitingForCallEnd\":\"$sha\""* ]] || break
+  sleep 1
+done
+[[ "$(curl -fsS "$APP_URL/deploy.json")" == *"\"waitingForCallEnd\":\"$sha\""* ]] || fail "deploy.json does not say $sha waits for the call to end"
+expect "container during a call" "$(container)" "$running_container"
+podman exec "$CONTAINER" sh -c "printf offline > /tmp/vakhter-phase"
+wait "$deploy_pid" || fail "new image"
 [[ "$(container)" != "$running_container" ]] || fail "the container was not replaced"
 expect "health" "$(health)" '"version":2'
 expect_deployed "$sha"
-pass "changed Containerfile: container replaced"
+pass "changed Containerfile: container replaced after the call"
 
 running_container=$(container)
 echo 'CMD ["false"]' >>"$AUTHOR/Containerfile"
