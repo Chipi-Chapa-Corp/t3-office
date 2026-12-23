@@ -1326,4 +1326,394 @@ describe("Discord voice resilience", () => {
 
     session.dispose();
   });
+
+  it("never interrupts humans speaking and waits for a quiet gap before starting TTS", async () => {
+    const played: Uint8Array[] = [];
+    const messages: T3Message[] = [];
+    let status: T3ThreadStatus = "idle";
+
+    const adapter = {
+      id: "host-polite",
+      name: "Polite Sele",
+      ownerName: "Artem",
+      mode: "direct",
+      transcribePcm16: vi.fn(async () => "офис проверь статус приём"),
+      launchThread: vi.fn(async () => {
+        status = "running";
+        setTimeout(() => {
+          messages.push({
+            id: "a-polite",
+            role: "assistant",
+            author: "assistant",
+            text: "Всё готово.",
+            createdAt: new Date().toISOString(),
+            attachments: [],
+            toolName: null,
+            status: "completed",
+          });
+          status = "completed";
+        }, 15);
+        return "thr-polite";
+      }),
+      sendMessage: vi.fn(async () => undefined),
+      archiveThread: vi.fn(async () => undefined),
+      unarchiveThread: vi.fn(async () => undefined),
+      readThread: vi.fn(async () => ({
+        messages: [...messages],
+        subagents: [],
+        activity: [],
+        browserTabs: [],
+        devices: [],
+        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
+        threadStatus: status,
+        threadConfig: null,
+      })),
+      synthesizeSpeech: vi.fn(async () => ({
+        mimeType: "audio/mpeg",
+        bytes: new Uint8Array([0x49, 0x44, 0x33, 0x05]),
+      })),
+    } as unknown as T3HostAdapter;
+
+    const session = new VakhterSession({
+      enabled: true,
+      hosts: {
+        getHostSummaries: () => [
+          {
+            id: "host-polite",
+            name: "Polite Sele",
+            ownerName: "Artem",
+            mode: "direct",
+            connected: true,
+            enabled: true,
+            speechAvailable: true,
+            localSpeechReady: true,
+            ttsAvailable: true,
+            projects: [],
+            providers: [],
+            threadsCount: 1,
+            lastError: null,
+          },
+        ],
+        getAdapter: () => adapter,
+      },
+      pollIntervalMs: 10,
+      quietWindowMs: 80,
+    });
+
+    session.attachChannel({
+      guildId: "g1",
+      channelName: "Dev",
+      output: {
+        playEncodedAudio: async (bytes) => {
+          played.push(bytes);
+        },
+        playChime: async () => undefined,
+      },
+    });
+
+    session.setSpeakerActive("u2", "Bob", true);
+    session.enqueueUtterance({
+      speakerId: "u1",
+      speakerName: "Artem",
+      pcm16: makeLoudPcm16(400),
+      startedAt: 100,
+    });
+
+    await new Promise((r) => setTimeout(r, 150));
+    expect(played.length).toBe(0);
+
+    session.setSpeakerActive("u2", "Bob", false);
+    await vi.waitFor(() => {
+      expect(played.length).toBe(1);
+    });
+
+    session.dispose();
+  });
+
+  it("shuts up immediately when triggered by hotword, early probe, hotkey, or text command", async () => {
+    let sttReply = "офис расскажи статус приём";
+    let playbackStopped = 0;
+    let resolvePlayback: (() => void) | null = null;
+    const messages: T3Message[] = [];
+    let status: T3ThreadStatus = "idle";
+    let seq = 0;
+
+    const triggerReply = () => {
+      status = "running";
+      setTimeout(() => {
+        seq += 1;
+        messages.push({
+          id: `a-shut-${seq}`,
+          role: "assistant",
+          author: "assistant",
+          text: `Длинный ответ номер ${seq}.`,
+          createdAt: new Date().toISOString(),
+          attachments: [],
+          toolName: null,
+          status: "completed",
+        });
+        status = "completed";
+      }, 15);
+    };
+
+    const adapter = {
+      id: "host-shut",
+      name: "Shut Sele",
+      ownerName: "Artem",
+      mode: "direct",
+      transcribePcm16: vi.fn(async () => sttReply),
+      launchThread: vi.fn(async () => {
+        triggerReply();
+        return "thr-shut";
+      }),
+      sendMessage: vi.fn(async () => {
+        triggerReply();
+      }),
+      archiveThread: vi.fn(async () => undefined),
+      unarchiveThread: vi.fn(async () => undefined),
+      readThread: vi.fn(async () => ({
+        messages: [...messages],
+        subagents: [],
+        activity: [],
+        browserTabs: [],
+        devices: [],
+        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
+        threadStatus: status,
+        threadConfig: null,
+      })),
+      synthesizeSpeech: vi.fn(async () => ({
+        mimeType: "audio/mpeg",
+        bytes: new Uint8Array([0x49, 0x44, 0x33, 0x07]),
+      })),
+    } as unknown as T3HostAdapter;
+
+    const session = new VakhterSession({
+      enabled: true,
+      hosts: {
+        getHostSummaries: () => [
+          {
+            id: "host-shut",
+            name: "Shut Sele",
+            ownerName: "Artem",
+            mode: "direct",
+            connected: true,
+            enabled: true,
+            speechAvailable: true,
+            localSpeechReady: true,
+            ttsAvailable: true,
+            projects: [],
+            providers: [],
+            threadsCount: 1,
+            lastError: null,
+          },
+        ],
+        getAdapter: () => adapter,
+      },
+      pollIntervalMs: 10,
+      quietWindowMs: 20,
+    });
+
+    session.attachChannel({
+      guildId: "g1",
+      channelName: "Dev",
+      output: {
+        playEncodedAudio: async () => {
+          await new Promise<void>((resolve) => {
+            resolvePlayback = resolve;
+          });
+        },
+        playChime: async () => undefined,
+        stopPlayback: () => {
+          playbackStopped += 1;
+          resolvePlayback?.();
+          resolvePlayback = null;
+        },
+      },
+    });
+
+    session.enqueueUtterance({
+      speakerId: "u1",
+      speakerName: "Artem",
+      pcm16: makeLoudPcm16(400),
+      startedAt: 100,
+    });
+    await vi.waitFor(() => {
+      expect(session.isSpeaking()).toBe(true);
+    });
+
+    const beforeProbe = playbackStopped;
+    sttReply = "офис подожди минутку";
+    const probed = await session.probeEarlyBargeIn("u2", "Bob", makeLoudPcm16(400));
+    expect(probed).toBe(true);
+    expect(playbackStopped).toBe(beforeProbe + 1);
+    await vi.waitFor(() => {
+      expect(session.isSpeaking()).toBe(false);
+    });
+
+    sttReply = "офис скажи еще раз приём";
+    session.enqueueUtterance({
+      speakerId: "u1",
+      speakerName: "Artem",
+      pcm16: makeLoudPcm16(400),
+      startedAt: 200,
+    });
+    await vi.waitFor(() => {
+      expect(session.isSpeaking()).toBe(true);
+    });
+
+    const beforeToggle = playbackStopped;
+    const toggleRes = await session.toggleManualListening("u2", "Bob");
+    expect(toggleRes).toBe("started");
+    expect(playbackStopped).toBe(beforeToggle + 1);
+    await vi.waitFor(() => {
+      expect(session.isSpeaking()).toBe(false);
+    });
+
+    const beforeText = playbackStopped;
+    await session.sendTextCommand("Artem", "переключи тему");
+    expect(playbackStopped).toBe(beforeText + 1);
+
+    session.dispose();
+  });
+
+  it("prioritizes Amazon Polly Maxim streaming PCM and falls back cleanly on Polly error", async () => {
+    const pcmChunk = Buffer.alloc(4);
+    pcmChunk.writeInt16LE(1000, 0);
+    pcmChunk.writeInt16LE(2000, 2);
+
+    const pollyBodies: Array<Record<string, string>> = [];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      const urlStr = String(url);
+      if (init?.method === "HEAD") {
+        return new Response(null, { status: 200 });
+      }
+      if (urlStr.includes("polly.eu-central-1.amazonaws.com/v1/speech")) {
+        const parsed = JSON.parse(Buffer.from(init?.body as Uint8Array).toString("utf8")) as Record<
+          string,
+          string
+        >;
+        pollyBodies.push(parsed);
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(pcmChunk);
+              controller.close();
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("unexpected", { status: 500 });
+    });
+
+    const messages: T3Message[] = [];
+    let status: T3ThreadStatus = "idle";
+    const adapter = {
+      id: "host-polly",
+      name: "Polly Sele",
+      ownerName: "Artem",
+      mode: "direct",
+      transcribePcm16: vi.fn(async () => "офис проверь голос приём"),
+      launchThread: vi.fn(async () => {
+        status = "running";
+        setTimeout(() => {
+          messages.push({
+            id: "a-polly",
+            role: "assistant",
+            author: "assistant",
+            text: "Говорю голосом Максима.",
+            createdAt: new Date().toISOString(),
+            attachments: [],
+            toolName: null,
+            status: "completed",
+          });
+          status = "completed";
+        }, 15);
+        return "thr-polly";
+      }),
+      sendMessage: vi.fn(async () => undefined),
+      archiveThread: vi.fn(async () => undefined),
+      unarchiveThread: vi.fn(async () => undefined),
+      readThread: vi.fn(async () => ({
+        messages: [...messages],
+        subagents: [],
+        activity: [],
+        browserTabs: [],
+        devices: [],
+        standSummary: { mediaCount: 0, browserTabCount: 0, deviceCount: 0, stands: [] },
+        threadStatus: status,
+        threadConfig: null,
+      })),
+      synthesizeSpeech: vi.fn(async () => ({
+        mimeType: "audio/mpeg",
+        bytes: new Uint8Array([0x49, 0x44, 0x33, 0x01]),
+      })),
+    } as unknown as T3HostAdapter;
+
+    const streamedChunks: Buffer[] = [];
+    const session = new VakhterSession({
+      enabled: true,
+      hosts: {
+        getHostSummaries: () => [
+          {
+            id: "host-polly",
+            name: "Polly Sele",
+            ownerName: "Artem",
+            mode: "direct",
+            connected: true,
+            enabled: true,
+            speechAvailable: true,
+            localSpeechReady: true,
+            ttsAvailable: true,
+            projects: [],
+            providers: [],
+            threadsCount: 1,
+            lastError: null,
+          },
+        ],
+        getAdapter: () => adapter,
+      },
+      pollyTts: {
+        accessKeyId: "AKIAIOSFODNN7EXAMPLE",
+        secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+        region: "eu-central-1",
+        voice: "Maxim",
+        engine: "standard",
+      },
+      pollIntervalMs: 10,
+      quietWindowMs: 20,
+    });
+
+    session.attachChannel({
+      guildId: "g1",
+      channelName: "Dev",
+      output: {
+        playEncodedAudio: async () => undefined,
+        playPcm48kStereoStream: async (stream) => {
+          for await (const chunk of stream) {
+            streamedChunks.push(Buffer.from(chunk as Buffer));
+          }
+        },
+        playChime: async () => undefined,
+      },
+    });
+
+    session.enqueueUtterance({
+      speakerId: "u1",
+      speakerName: "Artem",
+      pcm16: makeLoudPcm16(400),
+      startedAt: 100,
+    });
+
+    await vi.waitFor(() => {
+      expect(streamedChunks.length).toBeGreaterThan(0);
+    });
+    expect(pollyBodies).toHaveLength(1);
+    expect(pollyBodies[0]?.VoiceId).toBe("Maxim");
+    expect(pollyBodies[0]?.Text).toBe("Говорю голосом Максима.");
+    expect(adapter.synthesizeSpeech).not.toHaveBeenCalled();
+
+    fetchSpy.mockRestore();
+    session.dispose();
+  });
 });

@@ -18,12 +18,18 @@ import {
 import {
   VAKHTER_CUSTOM_WORDS,
   VakhterHotwordAccumulator,
+  hasWakeHotword,
   isBargeInCancel,
   isTrivialFillerPayload,
   isVakhterThreadTitle,
   vakhterThreadTitle,
 } from "./hotwords.ts";
 import { synthesizeSpeechLocally } from "./localTts.ts";
+import {
+  openPollyTtsPcm48kStereoStream,
+  warmPollyConnection,
+  type PollyTtsConfig,
+} from "./pollyTts.ts";
 
 const MIN_UTTERANCE_BYTES = 6_400;
 const MIN_UTTERANCE_RMS = 0.007;
@@ -32,6 +38,8 @@ const DEFAULT_LISTEN_TIMEOUT_MS = 10_000;
 const DEFAULT_PAYLOAD_SUBMIT_TIMEOUT_MS = 4_500;
 const DEFAULT_POLL_INTERVAL_MS = 80;
 const DEFAULT_TURN_TIMEOUT_MS = 180_000;
+const DEFAULT_QUIET_WINDOW_MS = 650;
+const DEFAULT_MAX_WAIT_FOR_QUIET_MS = 30_000;
 const MAX_TRANSIENT_POLL_ERRORS = 3;
 const STABLE_NULL_STATUS_POLLS = 3;
 
@@ -88,9 +96,12 @@ export interface VakhterSessionOptions {
   readonly payloadSubmitTimeoutMs?: number;
   readonly pollIntervalMs?: number;
   readonly turnTimeoutMs?: number;
+  readonly quietWindowMs?: number;
+  readonly maxWaitForQuietMs?: number;
   readonly fallbackSynthesizeSpeech?: (
     text: string,
   ) => Promise<{ mimeType: string; bytes: Uint8Array } | null>;
+  readonly pollyTts?: PollyTtsConfig | null;
   readonly azureSpeech?: AzureSpeechConfig | null;
   readonly onStatusChange?: (status: VakhterStatus) => void;
 }
@@ -194,19 +205,26 @@ export class VakhterSession {
   readonly #payloadSubmitTimeoutMs: number;
   readonly #pollIntervalMs: number;
   readonly #turnTimeoutMs: number;
+  readonly #quietWindowMs: number;
+  readonly #maxWaitForQuietMs: number;
   readonly #fallbackSynthesizeSpeech: (
     text: string,
   ) => Promise<{ mimeType: string; bytes: Uint8Array } | null>;
+  readonly #pollyTts: PollyTtsConfig | null;
   readonly #azureSpeech: AzureSpeechConfig | null;
   readonly #onStatusChange?: (status: VakhterStatus) => void;
   readonly #speakerLanes = new Map<string, SpeakerLane>();
   readonly #hostLanes = new Map<string, HostLane>();
   readonly #threadIdByHostId = new Map<string, string>();
   readonly #discoveredHosts = new Set<string>();
+  readonly #activeTtsAborts = new Set<AbortController>();
+  readonly #quietWaiters = new Set<() => void>();
 
   #output: DiscordVoiceOutput | null = null;
   #status: VakhterStatus;
   #speakingCount = 0;
+  #speechGen = 0;
+  #lastHumanSpeechEndedAt = 0;
   #errorUntil = 0;
   #lastActiveSpeaker: { readonly userId: string; readonly displayName: string; expiresAt: number } | null = null;
   #disposed = false;
@@ -224,11 +242,115 @@ export class VakhterSession {
       options.payloadSubmitTimeoutMs ?? DEFAULT_PAYLOAD_SUBMIT_TIMEOUT_MS;
     this.#pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     this.#turnTimeoutMs = options.turnTimeoutMs ?? DEFAULT_TURN_TIMEOUT_MS;
+    this.#quietWindowMs = options.quietWindowMs ?? DEFAULT_QUIET_WINDOW_MS;
+    this.#maxWaitForQuietMs = options.maxWaitForQuietMs ?? DEFAULT_MAX_WAIT_FOR_QUIET_MS;
     this.#fallbackSynthesizeSpeech =
       options.fallbackSynthesizeSpeech ?? synthesizeSpeechLocally;
+    this.#pollyTts = options.pollyTts ?? null;
     this.#azureSpeech = options.azureSpeech ?? null;
     this.#onStatusChange = options.onStatusChange;
     this.#status = createDefaultVakhterStatus(options.enabled);
+  }
+
+  isSpeaking(): boolean {
+    return this.#speakingCount > 0;
+  }
+
+  #notifyQuietWaiters(): void {
+    for (const wake of Array.from(this.#quietWaiters)) {
+      wake();
+    }
+  }
+
+  #isAnyHumanSpeaking(): boolean {
+    for (const lane of this.#speakerLanes.values()) {
+      if (lane.speaking || lane.buffering || lane.hotwords.isListening) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  #silenceNow(): void {
+    this.#speechGen += 1;
+    for (const controller of this.#activeTtsAborts) {
+      controller.abort();
+    }
+    this.#activeTtsAborts.clear();
+    this.#output?.stopPlayback?.();
+    this.#notifyQuietWaiters();
+  }
+
+  async #waitForQuietWindow(isActive: () => boolean): Promise<boolean> {
+    const deadline = Date.now() + this.#maxWaitForQuietMs;
+    while (isActive()) {
+      const now = Date.now();
+      if (now >= deadline) {
+        return false;
+      }
+      const humanSpeaking = this.#isAnyHumanSpeaking();
+      const remainingQuietMs =
+        this.#lastHumanSpeechEndedAt > 0
+          ? this.#quietWindowMs - (now - this.#lastHumanSpeechEndedAt)
+          : 0;
+      if (!humanSpeaking && remainingQuietMs <= 0) {
+        return true;
+      }
+      const sleepMs = humanSpeaking
+        ? Math.min(120, Math.max(20, deadline - now))
+        : Math.min(Math.max(15, remainingQuietMs), Math.max(15, deadline - now));
+      await new Promise<void>((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          this.#quietWaiters.delete(finish);
+          resolve();
+        };
+        const timer = setTimeout(finish, sleepMs);
+        this.#quietWaiters.add(finish);
+      });
+    }
+    return false;
+  }
+
+  async probeEarlyBargeIn(
+    speakerId: string,
+    speakerName: string,
+    pcm16: Uint8Array,
+  ): Promise<boolean> {
+    if (this.#disposed || !this.#status.connected || this.#speakingCount === 0) {
+      return false;
+    }
+    if (this.#allowedUserIds && !this.#allowedUserIds.has(speakerId)) {
+      return false;
+    }
+    if (pcm16.byteLength < MIN_UTTERANCE_BYTES) return false;
+    if (computePcm16Rms(pcm16) < MIN_UTTERANCE_RMS) return false;
+
+    const trimmed = await this.#transcribeUtterance({
+      speakerId,
+      speakerName,
+      pcm16,
+      startedAt: Date.now(),
+    });
+    if (
+      !trimmed ||
+      this.#disposed ||
+      !this.#status.connected ||
+      this.#speakingCount === 0
+    ) {
+      return false;
+    }
+    if (hasWakeHotword(trimmed) || isBargeInCancel(trimmed)) {
+      process.stdout.write(
+        `[t3-office:vakhter] Early barge-in (${speakerName}): "${trimmed.slice(0, 120)}" -> silenced immediately\n`,
+      );
+      this.#silenceNow();
+      return true;
+    }
+    return false;
   }
 
   getStatus(): VakhterStatus {
@@ -482,6 +604,10 @@ export class VakhterSession {
     const lane = this.#getOrCreateSpeakerLane(speakerId, speakerName);
 
     if (!lane.hotwords.isListening) {
+      this.#silenceNow();
+      if (this.#pollyTts) {
+        warmPollyConnection(this.#pollyTts);
+      }
       lane.pendingManualSubmit = false;
       lane.hotwords.startListening();
       this.#lastActiveSpeaker = {
@@ -499,6 +625,7 @@ export class VakhterSession {
       return "started";
     }
 
+    this.#silenceNow();
     this.#clearLaneListenTimer(lane);
     lane.pendingManualSubmit = true;
     flushUserAudio?.();
@@ -537,6 +664,10 @@ export class VakhterSession {
   }): void {
     this.#clearAllSpeakerLanes();
     this.#output = options.output;
+    this.#lastHumanSpeechEndedAt = 0;
+    if (this.#pollyTts) {
+      warmPollyConnection(this.#pollyTts, true);
+    }
     this.#syncKnownThreadsFromRegistry();
     const resolvedHost = this.#resolveFirstAvailableHost();
     const resolvedThreadId = resolvedHost
@@ -591,6 +722,7 @@ export class VakhterSession {
   }
 
   detachChannel(): void {
+    this.#silenceNow();
     this.#clearAllSpeakerLanes();
     for (const hostLane of this.#hostLanes.values()) {
       hostLane.cancelToken += 1;
@@ -599,6 +731,7 @@ export class VakhterSession {
     this.#output?.stopListeningKeepalive?.();
     this.#output = null;
     this.#speakingCount = 0;
+    this.#lastHumanSpeechEndedAt = 0;
     this.#updateStatus({
       connected: false,
       phase: "offline",
@@ -611,6 +744,7 @@ export class VakhterSession {
   }
 
   resetThread(): void {
+    this.#silenceNow();
     this.#clearAllSpeakerLanes();
     for (const hostLane of this.#hostLanes.values()) {
       hostLane.cancelToken += 1;
@@ -639,6 +773,7 @@ export class VakhterSession {
     if (trimmed.length === 0) {
       throw new Error("Empty message");
     }
+    this.#silenceNow();
     const adapter = this.#resolveHostForSpeaker(senderUserId, senderName);
     if (!adapter) {
       throw new Error("No connected T3 Code host available for Вахтёр.");
@@ -647,6 +782,9 @@ export class VakhterSession {
     const ownerName = hostSummary?.ownerName?.trim() || adapter.ownerName?.trim() || senderName;
     const formatted = `[${senderName}]: ${trimmed}`;
 
+    if (this.#pollyTts) {
+      warmPollyConnection(this.#pollyTts);
+    }
     const hostLane = this.#getOrCreateHostLane(adapter.id);
     if (senderUserId) {
       hostLane.activeSpeaker = {
@@ -681,13 +819,20 @@ export class VakhterSession {
     if (!this.#status.connected) return;
     if (this.#allowedUserIds && !this.#allowedUserIds.has(speakerId)) return;
     const lane = this.#getOrCreateSpeakerLane(speakerId, speakerName);
+    const wasBuffering = lane.buffering;
     lane.buffering = buffering;
     if (buffering) {
       if (lane.hotwords.isListening) {
         this.#clearLaneListenTimer(lane);
       }
-    } else if (lane.hotwords.isListening && !this.#hasLaneVoiceActivity(lane)) {
-      this.#armLaneListenTimer(lane, lane.hotwords.activeTranscript.length > 0);
+    } else {
+      if (wasBuffering) {
+        this.#lastHumanSpeechEndedAt = Math.max(this.#lastHumanSpeechEndedAt, Date.now());
+      }
+      if (lane.hotwords.isListening && !this.#hasLaneVoiceActivity(lane)) {
+        this.#armLaneListenTimer(lane, lane.hotwords.activeTranscript.length > 0);
+      }
+      this.#notifyQuietWaiters();
     }
   }
 
@@ -695,13 +840,20 @@ export class VakhterSession {
     if (!this.#status.connected) return;
     if (this.#allowedUserIds && !this.#allowedUserIds.has(speakerId)) return;
     const lane = this.#getOrCreateSpeakerLane(speakerId, speakerName);
+    const wasSpeaking = lane.speaking;
     lane.speaking = active;
     if (active) {
       if (lane.hotwords.isListening) {
         this.#clearLaneListenTimer(lane);
       }
-    } else if (lane.hotwords.isListening && !this.#hasLaneVoiceActivity(lane)) {
-      this.#armLaneListenTimer(lane, lane.hotwords.activeTranscript.length > 0);
+    } else {
+      if (wasSpeaking) {
+        this.#lastHumanSpeechEndedAt = Math.max(this.#lastHumanSpeechEndedAt, Date.now());
+      }
+      if (lane.hotwords.isListening && !this.#hasLaneVoiceActivity(lane)) {
+        this.#armLaneListenTimer(lane, lane.hotwords.activeTranscript.length > 0);
+      }
+      this.#notifyQuietWaiters();
     }
     this.#updateStatus({
       activeSpeakers: this.#computeActiveSpeakers(),
@@ -824,7 +976,10 @@ export class VakhterSession {
       }
     }
     if (interruptedSpeech) {
-      this.#output?.stopPlayback?.();
+      this.#silenceNow();
+    } else {
+      this.#speechGen += 1;
+      this.#notifyQuietWaiters();
     }
     this.#syncStatus();
     this.#syncKeepalive();
@@ -859,8 +1014,9 @@ export class VakhterSession {
     if (transition.action === "ignore") return;
 
     if (transition.action === "wake") {
-      if (this.#speakingCount > 0) {
-        this.#output?.stopPlayback?.();
+      this.#silenceNow();
+      if (this.#pollyTts) {
+        warmPollyConnection(this.#pollyTts);
       }
       if (!this.#hasLaneVoiceActivity(lane)) {
         this.#armLaneListenTimer(lane, transition.transcript.length > 0);
@@ -895,6 +1051,7 @@ export class VakhterSession {
     }
 
     if (transition.action === "cancel") {
+      this.#silenceNow();
       this.#clearLaneListenTimer(lane);
       lane.pendingManualSubmit = false;
       this.#syncStatus();
@@ -904,6 +1061,7 @@ export class VakhterSession {
     }
 
     if (transition.action === "submit") {
+      this.#silenceNow();
       this.#clearLaneListenTimer(lane);
       lane.pendingManualSubmit = false;
       const routedAdapter = this.#resolveHostForSpeaker(utterance.speakerId, utterance.speakerName);
@@ -925,6 +1083,9 @@ export class VakhterSession {
     displayCommand: string,
     speaker: { readonly userId: string; readonly displayName: string } | null,
   ): void {
+    if (this.#pollyTts) {
+      warmPollyConnection(this.#pollyTts);
+    }
     const hostLane = this.#getOrCreateHostLane(adapter.id);
     hostLane.queue.push({ adapter, prompt, displayCommand, speaker });
     this.#syncStatus({
@@ -1166,8 +1327,8 @@ export class VakhterSession {
 
       let speculativeText: string | null = null;
       let speculativePromise: Promise<{ mimeType: string; bytes: Uint8Array } | null> | null = null;
-      const useAzureStreamingTts = Boolean(
-        this.#azureSpeech && this.#output?.playPcm48kStereoStream,
+      const useStreamingTts = Boolean(
+        (this.#pollyTts || this.#azureSpeech) && this.#output?.playPcm48kStereoStream,
       );
 
       const replyRaw = await this.#waitForAssistantReply(
@@ -1177,7 +1338,7 @@ export class VakhterSession {
         threadId,
         knownAssistantIds,
         previousMessageCount,
-        useAzureStreamingTts
+        useStreamingTts
           ? undefined
           : (candidateRaw) => {
               const clean = cleanTextForSpeech(candidateRaw);
@@ -1245,80 +1406,156 @@ export class VakhterSession {
       readonly logLabel: string;
     },
   ): Promise<boolean> {
+    const mySpeechGen = this.#speechGen;
     const isActive = () =>
       !this.#disposed &&
       this.#status.connected &&
       this.#output !== null &&
+      this.#speechGen === mySpeechGen &&
       !(opts.isCancelled?.() ?? false);
 
-    this.#speakingCount += 1;
-    for (const lane of this.#speakerLanes.values()) {
-      this.#clearLaneListenTimer(lane);
-    }
-    this.#output?.stopListeningKeepalive?.();
-    this.#syncStatus({ lastReply: spokenText, lastError: null });
+    for (let quietAttempt = 0; quietAttempt < 4; quietAttempt += 1) {
+      if (this.#pollyTts) {
+        warmPollyConnection(this.#pollyTts);
+      }
 
-    try {
-      if (this.#azureSpeech && this.#output?.playPcm48kStereoStream) {
-        try {
-          const { stream, ttfbMs } = await openAzureNeuralTtsPcm48kStereoStream(
-            spokenText,
-            this.#azureSpeech,
-          );
-          if (isActive() && this.#output?.playPcm48kStereoStream) {
-            const playStartedAt = Date.now();
-            await this.#output.playPcm48kStereoStream(stream);
-            const playMs = Date.now() - playStartedAt;
-            const waitPart = opts.waitMs !== undefined ? `wait=${opts.waitMs}ms ` : "";
-            process.stdout.write(
-              `[t3-office:vakhter] Turn timing (${opts.logLabel}): ${waitPart}azure_ttfb=${ttfbMs}ms play=${playMs}ms\n`,
+      const quietReady = await this.#waitForQuietWindow(isActive);
+      if (!quietReady || !isActive()) {
+        return false;
+      }
+
+      this.#speakingCount += 1;
+      for (const lane of this.#speakerLanes.values()) {
+        this.#clearLaneListenTimer(lane);
+      }
+      this.#output?.stopListeningKeepalive?.();
+      this.#syncStatus({ lastReply: spokenText, lastError: null });
+
+      const ttsAbort = new AbortController();
+      this.#activeTtsAborts.add(ttsAbort);
+      let yieldToHuman = false;
+
+      try {
+        if (this.#pollyTts && this.#output?.playPcm48kStereoStream) {
+          try {
+            const { stream, ttfbMs } = await openPollyTtsPcm48kStereoStream(
+              spokenText,
+              this.#pollyTts,
+              ttsAbort.signal,
             );
-            return true;
+            if (!isActive()) {
+              stream.destroy();
+              return false;
+            }
+            if (this.#isAnyHumanSpeaking()) {
+              stream.destroy();
+              yieldToHuman = true;
+            } else if (this.#output?.playPcm48kStereoStream) {
+              const playStartedAt = Date.now();
+              await this.#output.playPcm48kStereoStream(stream);
+              const playMs = Date.now() - playStartedAt;
+              const waitPart = opts.waitMs !== undefined ? `wait=${opts.waitMs}ms ` : "";
+              process.stdout.write(
+                `[t3-office:vakhter] Turn timing (${opts.logLabel}): ${waitPart}polly_ttfb=${ttfbMs}ms voice=${this.#pollyTts.voice} play=${playMs}ms\n`,
+              );
+              return true;
+            } else {
+              stream.destroy();
+              return false;
+            }
+          } catch (pollyErr) {
+            if (ttsAbort.signal.aborted || !isActive()) {
+              return false;
+            }
+            const msg = pollyErr instanceof Error ? pollyErr.message : String(pollyErr);
+            process.stderr.write(
+              `[t3-office:vakhter] Amazon Polly TTS failed (${msg}); falling back to Azure/T3/local TTS\n`,
+            );
           }
-          stream.destroy();
-          return false;
-        } catch (azureErr) {
-          const msg = azureErr instanceof Error ? azureErr.message : String(azureErr);
-          process.stderr.write(
-            `[t3-office:vakhter] Azure Neural TTS failed (${msg}); falling back to T3/local TTS\n`,
-          );
         }
-      }
 
-      if (isActive()) {
-        const ttsStartedAt = Date.now();
-        let synthesized: { mimeType: string; bytes: Uint8Array } | null = null;
-        let prewarmed = false;
-        if (opts.speculativePromise) {
-          synthesized = await opts.speculativePromise;
-          prewarmed = synthesized !== null;
+        if (!yieldToHuman && isActive() && this.#azureSpeech && this.#output?.playPcm48kStereoStream) {
+          try {
+            const { stream, ttfbMs } = await openAzureNeuralTtsPcm48kStereoStream(
+              spokenText,
+              this.#azureSpeech,
+              ttsAbort.signal,
+            );
+            if (!isActive()) {
+              stream.destroy();
+              return false;
+            }
+            if (this.#isAnyHumanSpeaking()) {
+              stream.destroy();
+              yieldToHuman = true;
+            } else if (this.#output?.playPcm48kStereoStream) {
+              const playStartedAt = Date.now();
+              await this.#output.playPcm48kStereoStream(stream);
+              const playMs = Date.now() - playStartedAt;
+              const waitPart = opts.waitMs !== undefined ? `wait=${opts.waitMs}ms ` : "";
+              process.stdout.write(
+                `[t3-office:vakhter] Turn timing (${opts.logLabel}): ${waitPart}azure_ttfb=${ttfbMs}ms play=${playMs}ms\n`,
+              );
+              return true;
+            } else {
+              stream.destroy();
+              return false;
+            }
+          } catch (azureErr) {
+            if (ttsAbort.signal.aborted || !isActive()) {
+              return false;
+            }
+            const msg = azureErr instanceof Error ? azureErr.message : String(azureErr);
+            process.stderr.write(
+              `[t3-office:vakhter] Azure Neural TTS failed (${msg}); falling back to T3/local TTS\n`,
+            );
+          }
         }
-        if (!synthesized) {
-          synthesized = await this.#synthesizeSpeechWithFallback(opts.primaryAdapter, spokenText);
+
+        if (!yieldToHuman && isActive()) {
+          const ttsStartedAt = Date.now();
+          let synthesized: { mimeType: string; bytes: Uint8Array } | null = null;
+          let prewarmed = false;
+          if (opts.speculativePromise) {
+            synthesized = await opts.speculativePromise;
+            prewarmed = synthesized !== null;
+          }
+          if (!synthesized && isActive()) {
+            synthesized = await this.#synthesizeSpeechWithFallback(opts.primaryAdapter, spokenText);
+          }
+          const ttsMs = Date.now() - ttsStartedAt;
+          if (synthesized && isActive() && this.#output) {
+            if (this.#isAnyHumanSpeaking()) {
+              yieldToHuman = true;
+            } else {
+              const playStartedAt = Date.now();
+              await this.#output.playEncodedAudio(synthesized.bytes, synthesized.mimeType);
+              const playMs = Date.now() - playStartedAt;
+              const waitPart = opts.waitMs !== undefined ? `wait=${opts.waitMs}ms ` : "";
+              process.stdout.write(
+                `[t3-office:vakhter] Turn timing (${opts.logLabel}): ${waitPart}tts=${ttsMs}ms${prewarmed ? " (prewarmed)" : ""} play=${playMs}ms\n`,
+              );
+              return true;
+            }
+          }
         }
-        const ttsMs = Date.now() - ttsStartedAt;
-        if (isActive() && this.#output) {
-          const playStartedAt = Date.now();
-          await this.#output.playEncodedAudio(synthesized.bytes, synthesized.mimeType);
-          const playMs = Date.now() - playStartedAt;
-          const waitPart = opts.waitMs !== undefined ? `wait=${opts.waitMs}ms ` : "";
-          process.stdout.write(
-            `[t3-office:vakhter] Turn timing (${opts.logLabel}): ${waitPart}tts=${ttsMs}ms${prewarmed ? " (prewarmed)" : ""} play=${playMs}ms\n`,
-          );
-          return true;
+
+        if (!yieldToHuman) {
+          return false;
         }
-      }
-      return false;
-    } finally {
-      this.#speakingCount = Math.max(0, this.#speakingCount - 1);
-      if (this.#speakingCount === 0 && !this.#disposed && this.#status.connected) {
-        for (const lane of this.#speakerLanes.values()) {
-          if (lane.hotwords.isListening && !this.#hasLaneVoiceActivity(lane) && !lane.listenTimer) {
-            this.#armLaneListenTimer(lane, lane.hotwords.activeTranscript.length > 0);
+      } finally {
+        this.#activeTtsAborts.delete(ttsAbort);
+        this.#speakingCount = Math.max(0, this.#speakingCount - 1);
+        if (this.#speakingCount === 0 && !this.#disposed && this.#status.connected) {
+          for (const lane of this.#speakerLanes.values()) {
+            if (lane.hotwords.isListening && !this.#hasLaneVoiceActivity(lane) && !lane.listenTimer) {
+              this.#armLaneListenTimer(lane, lane.hotwords.activeTranscript.length > 0);
+            }
           }
         }
       }
     }
+    return false;
   }
 
   async #synthesizeSpeechWithFallback(
@@ -1603,6 +1840,9 @@ export class VakhterSession {
 
   async #playChimeSafe(kind: "wake" | "ack" | "cancel" | "error"): Promise<void> {
     if (!this.#output) return;
+    if (kind !== "wake" && this.#isAnyHumanSpeaking()) {
+      return;
+    }
     try {
       await this.#output.playChime(kind);
     } catch {

@@ -70,9 +70,11 @@ const BARGE_IN_CANCEL_WORDS = new Set([
   "стоп",
   "хватит",
   "заткнись",
+  "завались",
   "молчи",
   "тихо",
   "замолчи",
+  "выруби",
   "stop",
 ]);
 
@@ -184,6 +186,12 @@ function isWakePrefixToken(tokens: readonly TokenSpan[]): number {
     return tokens[0]!.end;
   }
   return 0;
+}
+
+export function hasWakeHotword(text: string): boolean {
+  const tokens = tokenizeSpans(text);
+  if (tokens.length === 0) return false;
+  return findWakeMatch(tokens) !== null;
 }
 
 export function isBargeInCancel(text: string): boolean {

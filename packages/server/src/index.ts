@@ -74,6 +74,7 @@ import {
   type VerifiedDiscordSession,
 } from "./discord/auth.ts";
 import { type AzureSpeechConfig } from "./discord/azureSpeech.ts";
+import { type PollyTtsConfig } from "./discord/pollyTts.ts";
 import { VakhterSession } from "./discord/vakhterSession.ts";
 import { DiscordVakhterBot } from "./discord/voiceBot.ts";
 import {
@@ -92,6 +93,7 @@ export interface OfficeServerOptions {
   readonly vakhterHostId?: string;
   readonly vakhterAllowedUsers?: readonly string[];
   readonly vakhterAllowCloudStt?: boolean;
+  readonly pollyTts?: PollyTtsConfig | null;
   readonly azureSpeech?: AzureSpeechConfig | null;
   readonly port: number;
   readonly host?: string;
@@ -575,6 +577,7 @@ export async function startOfficeServer(
     preferredHostId: options.vakhterHostId ?? null,
     allowedUserIds: options.vakhterAllowedUsers,
     allowCloudStt: options.vakhterAllowCloudStt ?? false,
+    pollyTts: options.pollyTts ?? null,
     azureSpeech: options.azureSpeech ?? null,
     onStatusChange: (state) => {
       broadcast({ type: "vakhter_state", state });
@@ -4411,6 +4414,23 @@ if (isEntrypoint) {
     .map((id) => id.trim())
     .filter((id) => id.length > 0);
 
+  const awsAccessKeyId = process.env.AWS_ACCESS_KEY_ID?.trim() || "";
+  const awsSecretAccessKey = process.env.AWS_SECRET_ACCESS_KEY?.trim() || "";
+  const pollyVoice = process.env.POLLY_VOICE?.trim() || "Maxim";
+  const pollyTts: PollyTtsConfig | null =
+    awsAccessKeyId.length > 0 &&
+    awsSecretAccessKey.length > 0 &&
+    pollyVoice.toLowerCase() !== "off" &&
+    pollyVoice.toLowerCase() !== "none"
+      ? {
+          accessKeyId: awsAccessKeyId,
+          secretAccessKey: awsSecretAccessKey,
+          region: process.env.AWS_REGION?.trim() || "eu-central-1",
+          voice: pollyVoice,
+          engine: process.env.POLLY_ENGINE?.trim() || "standard",
+        }
+      : null;
+
   const azureSpeechKey = process.env.AZURE_SPEECH_KEY?.trim() || "";
   const azureSpeech: AzureSpeechConfig | null =
     azureSpeechKey.length > 0
@@ -4440,6 +4460,7 @@ if (isEntrypoint) {
     vakhterHostId: process.env.VAKHTER_HOST_ID,
     vakhterAllowedUsers: vakhterAllowedUsers.length > 0 ? vakhterAllowedUsers : undefined,
     vakhterAllowCloudStt: process.env.VAKHTER_ALLOW_CLOUD_STT === "1",
+    pollyTts,
     azureSpeech,
     tunnelSecret: process.env.T3_OFFICE_TUNNEL_SECRET,
     initialT3Url,
@@ -4450,7 +4471,7 @@ if (isEntrypoint) {
     mcpToken: process.env.T3_OFFICE_MCP_TOKEN?.trim() || undefined,
   }).then((running) => {
     process.stdout.write(
-      `[t3-office] server listening on http://0.0.0.0:${running.port}${demoMode ? " (demo host enabled)" : ""}${azureSpeech ? ` (azure speech: ${azureSpeech.region}, voice=${azureSpeech.voice}, stt=${azureSpeech.enableStt ? "on" : "off"})` : ""}\n`,
+      `[t3-office] server listening on http://0.0.0.0:${running.port}${demoMode ? " (demo host enabled)" : ""}${pollyTts ? ` (polly tts: ${pollyTts.region}, voice=${pollyTts.voice}, engine=${pollyTts.engine})` : ""}${azureSpeech ? ` (azure speech: ${azureSpeech.region}, voice=${azureSpeech.voice}, stt=${azureSpeech.enableStt ? "on" : "off"})` : ""}\n`,
     );
     let shuttingDown = false;
     const shutdown = () => {

@@ -26,6 +26,11 @@ services:
       AZURE_SPEECH_STT: "${AZURE_SPEECH_STT:-0}"
       TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
       ALLOWED_CHAT_IDS: "${ALLOWED_CHAT_IDS:--1001756869879}"
+      AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID:-}"
+      AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY:-}"
+      AWS_REGION: "${AWS_REGION:-eu-central-1}"
+      POLLY_VOICE: "${POLLY_VOICE:-Maxim}"
+      POLLY_ENGINE: "${POLLY_ENGINE:-standard}"
     ports:
       - "127.0.0.1:4100:4100"
     volumes:

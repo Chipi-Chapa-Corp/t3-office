@@ -41,6 +41,9 @@ import type { VakhterSession } from "./vakhterSession.ts";
 const MAX_UTTERANCE_PCM48_BYTES = 48_000 * 4 * 45;
 const SILENCE_END_DURATION_MS = 650;
 const SPEAKING_END_FLUSH_MS = 300;
+const SPEAKING_END_FLUSH_BARGE_IN_MS = 180;
+const EARLY_BARGE_IN_PROBE_MS = 650;
+const EARLY_BARGE_IN_MIN_AUDIBLE_FRAMES = 10;
 const PLAYBACK_TIMEOUT_MS = 90_000;
 const SILENCE_OPUS_FRAME = Buffer.from([0xf8, 0xff, 0xfe]);
 const AUDIBLE_PCM16_PEAK_THRESHOLD = 320;
@@ -167,6 +170,7 @@ interface SpeakerAudioPipeline {
   vakhterStartedAt: number;
   vakhterBuffering: boolean;
   vakhterSilenceTimer: ReturnType<typeof setTimeout> | null;
+  earlyProbeSent: boolean;
   disposed: boolean;
 }
 
@@ -184,6 +188,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
   #currentChannelName: string | null = null;
   #playbackChain: Promise<void> = Promise.resolve();
   #playbackGen = 0;
+  #activePlaybackAbort: (() => void) | null = null;
   #listeningKeepaliveActive = false;
   #listeningKeepaliveStream: Readable | null = null;
   #started = false;
@@ -407,6 +412,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     pipeline.vakhterBytes = 0;
     pipeline.vakhterAudibleFrames = 0;
     pipeline.vakhterStartedAt = 0;
+    pipeline.earlyProbeSent = false;
     if (wasBuffering) {
       this.#session.setAudioBuffering(pipeline.userId, pipeline.speakerName, false);
     }
@@ -427,6 +433,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     pipeline.vakhterBytes = 0;
     pipeline.vakhterAudibleFrames = 0;
     pipeline.vakhterStartedAt = 0;
+    pipeline.earlyProbeSent = false;
     if (totalBytes > 0 && audibleFrames >= MIN_AUDIBLE_FRAMES && !this.#dictationRouter.has(pipeline.userId)) {
       const pcm16 = downsample48kStereoTo16kMono(concatUint8Arrays(chunks));
       this.#session.enqueueUtterance({
@@ -564,6 +571,22 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
             clearTimeout(pipeline.vakhterSilenceTimer);
             pipeline.vakhterSilenceTimer = null;
           }
+          if (
+            !pipeline.earlyProbeSent &&
+            this.#session.isSpeaking() &&
+            pipeline.vakhterAudibleFrames >= EARLY_BARGE_IN_MIN_AUDIBLE_FRAMES &&
+            Date.now() - pipeline.vakhterStartedAt >= EARLY_BARGE_IN_PROBE_MS
+          ) {
+            pipeline.earlyProbeSent = true;
+            const snapshotPcm16 = downsample48kStereoTo16kMono(
+              concatUint8Arrays(pipeline.vakhterChunks),
+            );
+            void this.#session.probeEarlyBargeIn(
+              pipeline.userId,
+              pipeline.speakerName,
+              snapshotPcm16,
+            );
+          }
         }
         if (nextBytes >= MAX_UTTERANCE_PCM48_BYTES) {
           this.#flushVakhterBuffer(pipeline);
@@ -629,6 +652,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       vakhterStartedAt: 0,
       vakhterBuffering: false,
       vakhterSilenceTimer: null,
+      earlyProbeSent: false,
       disposed: false,
     };
     this.#speakerPipelines.set(userId, pipeline);
@@ -1001,10 +1025,13 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         if (pipeline.vakhterSilenceTimer !== null) {
           clearTimeout(pipeline.vakhterSilenceTimer);
         }
+        const flushDelayMs = this.#session.isSpeaking()
+          ? SPEAKING_END_FLUSH_BARGE_IN_MS
+          : SPEAKING_END_FLUSH_MS;
         pipeline.vakhterSilenceTimer = setTimeout(() => {
           pipeline.vakhterSilenceTimer = null;
           this.#flushVakhterBuffer(pipeline);
-        }, SPEAKING_END_FLUSH_MS);
+        }, flushDelayMs);
       }
     });
   }
@@ -1017,7 +1044,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
     if (!options?.preservePersisted) {
       this.#clearPersistedChannel();
     }
-    this.#stopListeningKeepalive();
+    this.#stopPlayback();
     const conn = this.#connection;
     const player = this.#player;
     this.#connection = null;
@@ -1054,7 +1081,13 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
   #stopPlayback(): void {
     this.#playbackGen += 1;
     this.#stopListeningKeepalive();
-    this.#player?.stop(true);
+    const abort = this.#activePlaybackAbort;
+    this.#activePlaybackAbort = null;
+    if (abort) {
+      abort();
+    } else {
+      this.#player?.stop(true);
+    }
   }
 
   #stopListeningKeepalive(): void {
@@ -1150,7 +1183,11 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       }
       const resource = createAudioResource(stream, { inputType: StreamType.Raw });
       try {
-        await this.#playResource(player, resource);
+        await this.#playResource(player, resource, () => {
+          if (!stream.destroyed) {
+            stream.destroy();
+          }
+        });
       } finally {
         if (!stream.destroyed) {
           stream.destroy();
@@ -1196,7 +1233,11 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       ff.stdin.end(buf);
       try {
         const resource = createAudioResource(ff.stdout, { inputType: StreamType.Raw });
-        await this.#playResource(player, resource);
+        await this.#playResource(player, resource, () => {
+          if (!ff.killed && ff.exitCode === null) {
+            ff.kill("SIGKILL");
+          }
+        });
       } catch (err) {
         if (spawnFailed) {
           const fallbackStream = Readable.from([buf], { objectMode: false });
@@ -1218,6 +1259,7 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
   async #playResource(
     player: AudioPlayer,
     resource: ReturnType<typeof createAudioResource>,
+    onAbort?: () => void,
   ): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       let settled = false;
@@ -1225,9 +1267,19 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
         if (settled) return;
         settled = true;
         cleanup();
+        onAbort?.();
         player.stop(true);
         resolve();
       }, PLAYBACK_TIMEOUT_MS);
+
+      const abortHandler = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        onAbort?.();
+        player.stop(true);
+        resolve();
+      };
 
       const onIdle = () => {
         if (settled) return;
@@ -1245,10 +1297,14 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
 
       const cleanup = () => {
         clearTimeout(timer);
+        if (this.#activePlaybackAbort === abortHandler) {
+          this.#activePlaybackAbort = null;
+        }
         player.off(AudioPlayerStatus.Idle, onIdle);
         player.off("error", onError);
       };
 
+      this.#activePlaybackAbort = abortHandler;
       player.on(AudioPlayerStatus.Idle, onIdle);
       player.on("error", onError);
       try {

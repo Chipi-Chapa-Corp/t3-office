@@ -69,10 +69,12 @@ export function encodePcm16MonoToWav(pcm16: Uint8Array, sampleRate = 16_000): Bu
 export async function openAzureNeuralTtsPcm48kStereoStream(
   text: string,
   config: AzureSpeechConfig,
+  signal?: AbortSignal,
 ): Promise<{ readonly stream: Readable; readonly ttfbMs: number }> {
   const startedAt = Date.now();
   const ssml = buildAzureSsml(text, config.voice, config.rate);
   const url = `https://${config.region}.tts.speech.microsoft.com/cognitiveservices/v1`;
+  const timeoutSignal = AbortSignal.timeout(15_000);
   const res = await fetch(url, {
     method: "POST",
     headers: {
@@ -82,7 +84,7 @@ export async function openAzureNeuralTtsPcm48kStereoStream(
       "User-Agent": "t3-office-vakhter",
     },
     body: ssml,
-    signal: AbortSignal.timeout(15_000),
+    signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
   });
   if (!res.ok || !res.body) {
     const detail = await res.text().catch(() => "");
@@ -99,6 +101,7 @@ export async function openAzureNeuralTtsPcm48kStereoStream(
       ? firstRead.value
       : null;
   let readerDone = firstRead.done;
+  let closed = false;
 
   const pushMonoChunk = (chunk: Uint8Array, target: Readable): boolean => {
     let working = chunk;
@@ -117,10 +120,18 @@ export async function openAzureNeuralTtsPcm48kStereoStream(
     return target.push(monoPcm16ToStereoPcm16(working));
   };
 
+  const onExternalAbort = () => {
+    closed = true;
+    void reader.cancel().catch(() => undefined);
+    if (!stream.destroyed) {
+      stream.destroy();
+    }
+  };
+
   let pumping = false;
   const stream = new Readable({
     read() {
-      if (pumping) return;
+      if (pumping || closed) return;
       pumping = true;
       void (async () => {
         try {
@@ -138,8 +149,9 @@ export async function openAzureNeuralTtsPcm48kStereoStream(
             pumping = false;
             return;
           }
-          while (true) {
+          while (!closed) {
             const { done, value } = await reader.read();
+            if (closed) break;
             if (done) {
               readerDone = true;
               stream.push(null);
@@ -152,17 +164,29 @@ export async function openAzureNeuralTtsPcm48kStereoStream(
             }
           }
         } catch (err) {
-          stream.destroy(err instanceof Error ? err : new Error(String(err)));
+          if (!closed && !signal?.aborted) {
+            stream.destroy(err instanceof Error ? err : new Error(String(err)));
+          }
         } finally {
           pumping = false;
         }
       })();
     },
     destroy(err, cb) {
+      closed = true;
+      signal?.removeEventListener("abort", onExternalAbort);
       void reader.cancel().catch(() => undefined);
       cb(err);
     },
   });
+
+  if (signal) {
+    if (signal.aborted) {
+      onExternalAbort();
+    } else {
+      signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
 
   return { stream, ttfbMs };
 }
