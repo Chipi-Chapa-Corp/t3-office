@@ -1,10 +1,8 @@
 import * as THREE from "three";
-import { SURFACE_TEXELS, type BatchRecipe } from "./batchMaterial.ts";
+import { RECEIVES_SHADOW, SURFACE_TEXELS, type BatchRecipe } from "./batchMaterial.ts";
 import { GeometryArena, type GeometryRange } from "./geometryArena.ts";
 
 export const SHADOW_ONLY_LAYER = 1;
-const CAMERA_LAYERS = 1;
-const SHADOW_LAYERS = 1 << SHADOW_ONLY_LAYER;
 const PLANES = 6;
 const RESORT_DISTANCE = 1.5;
 
@@ -12,7 +10,6 @@ class DrawList {
   starts = new Int32Array(0);
   counts = new Int32Array(0);
   slots = new THREE.DataTexture(new Uint32Array(1), 1, 1, THREE.RedIntegerFormat, THREE.UnsignedIntType);
-  length = 0;
 
   resize(capacity: number): void {
     const size = Math.ceil(Math.sqrt(capacity));
@@ -27,7 +24,6 @@ class DrawList {
       THREE.UnsignedIntType,
     );
     this.slots.needsUpdate = true;
-    this.length = 0;
   }
 }
 
@@ -52,20 +48,19 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
 
   readonly #arena: GeometryArena;
   readonly #surfaces: { value: THREE.DataTexture };
-  readonly #cameraDraws = new DrawList();
-  readonly #shadowDraws = new DrawList();
+  readonly #castsShadow: boolean;
+  readonly #draws = new DrawList();
   readonly #planes = new Float64Array(PLANES * 4);
   readonly #freeSlots: number[] = [];
   readonly #sortedAt = new THREE.Vector3(Infinity, Infinity, Infinity);
   readonly #distances: number[] = [];
   #capacity = 0;
   #slotCount = 0;
-  #casterCount = 0;
   #ranges: (GeometryRange | null)[] = [];
   #sources: (THREE.BufferGeometry | null)[] = [];
   #spheres = new Float64Array(0);
   #shown = new Uint8Array(0);
-  #casts = new Uint8Array(0);
+  #receives = new Uint8Array(0);
   #order: number[] = [];
 
   constructor(recipe: BatchRecipe) {
@@ -75,21 +70,23 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
     this.#arena = arena;
     this.#surfaces = surfaces;
     this.name = `batch:${recipe.key}`;
-    this.castShadow = false;
+    this.#castsShadow = recipe.castsShadow;
+    this.castShadow = recipe.castsShadow;
     this.receiveShadow = true;
+    if (recipe.castsShadow) this.layers.set(SHADOW_ONLY_LAYER);
     this.frustumCulled = false;
     this.matrixAutoUpdate = false;
     this.customDepthMaterial = sharedDepthMaterial;
-    this._indirectTexture = this.#cameraDraws.slots;
-    this._multiDrawStarts = this.#cameraDraws.starts;
-    this._multiDrawCounts = this.#cameraDraws.counts;
+    this._indirectTexture = this.#draws.slots;
+    this._multiDrawStarts = this.#draws.starts;
+    this._multiDrawCounts = this.#draws.counts;
   }
 
   get instanceCount(): number {
     return this.#slotCount - this.#freeSlots.length;
   }
 
-  insert(source: THREE.BufferGeometry, casts: boolean, receives: boolean): number {
+  insert(source: THREE.BufferGeometry, receives: boolean): number {
     const range = this.#arena.acquire(source);
     this.geometry = this.#arena.geometry;
     const slot = this.#freeSlots.pop() ?? this.#slotCount++;
@@ -97,11 +94,8 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
     this.#ranges[slot] = range;
     this.#sources[slot] = source;
     this.#shown[slot] = 0;
-    this.#casts[slot] = casts ? 1 : 0;
-    this.#casterCount += this.#casts[slot];
-    this.castShadow = this.#casterCount > 0;
+    this.#receives[slot] = receives ? 1 : 0;
     this._matricesTexture.image.data!.fill(Number.NaN, slot * 16, slot * 16 + 16);
-    (this.#surfaces.value.image.data as Float32Array)[(slot + 1) * SURFACE_TEXELS * 4 - 4] = receives ? 1 : 0;
     this.#order.push(slot);
     this.#sortedAt.x = Infinity;
     return slot;
@@ -112,8 +106,6 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
     this.#ranges[slot] = null;
     this.#sources[slot] = null;
     this.#shown[slot] = 0;
-    this.#casterCount -= this.#casts[slot]!;
-    this.castShadow = this.#casterCount > 0;
     this.#order.splice(this.#order.indexOf(slot), 1);
     this.#freeSlots.push(slot);
   }
@@ -159,19 +151,18 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
 
   paint(slot: number, surface: Float32Array): void {
     const texture = this.#surfaces.value;
-    (texture.image.data as Float32Array).set(surface, slot * SURFACE_TEXELS * 4);
+    const data = texture.image.data as Float32Array;
+    const start = slot * SURFACE_TEXELS * 4;
+    data.set(surface, start);
+    data[start + RECEIVES_SHADOW] = this.#receives[slot]!;
     texture.needsUpdate = true;
   }
 
   prepare(camera: THREE.Camera): boolean {
+    if (this.#castsShadow) return true;
     this.#sortByDistance(camera);
-    this.#select(this.#cameraDraws, camera, false);
-    this.layers.mask = this.#cameraDraws.length > 0 ? CAMERA_LAYERS | SHADOW_LAYERS : SHADOW_LAYERS;
-    return this.#cameraDraws.length > 0 || this.castShadow;
-  }
-
-  override onBeforeRender(): void {
-    this.#bind(this.#cameraDraws);
+    this.#select(camera);
+    return this._multiDrawCount > 0;
   }
 
   override onBeforeShadow(
@@ -180,8 +171,7 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
     _camera: THREE.Camera,
     shadowCamera: THREE.Camera,
   ): void {
-    this.#select(this.#shadowDraws, shadowCamera, true);
-    this.#bind(this.#shadowDraws);
+    this.#select(shadowCamera);
   }
 
   override dispose(): void {
@@ -189,8 +179,7 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
     this.material.dispose();
     this._matricesTexture.dispose();
     this.#surfaces.value.dispose();
-    this.#cameraDraws.slots.dispose();
-    this.#shadowDraws.slots.dispose();
+    this.#draws.slots.dispose();
   }
 
   #sortByDistance(camera: THREE.Camera): void {
@@ -208,7 +197,7 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
     this.#order.sort((a, b) => distances[a]! - distances[b]!);
   }
 
-  #select(list: DrawList, camera: THREE.Camera, castersOnly: boolean): void {
+  #select(camera: THREE.Camera): void {
     viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const m = viewProjection.elements;
     const planes = this.#planes;
@@ -225,17 +214,16 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
       planes[plane * 4 + 2] = c * inverseLength;
       planes[plane * 4 + 3] = d * inverseLength;
     }
-    const { starts, counts, slots } = list;
+    const { starts, counts, slots } = this.#draws;
     const slotData = slots.image.data as Uint32Array;
     const spheres = this.#spheres;
     const shown = this.#shown;
-    const casts = this.#casts;
     const order = this.#order;
     let length = 0;
     let changed = false;
     for (let i = 0; i < order.length; i += 1) {
       const slot = order[i]!;
-      if (shown[slot] === 0 || (castersOnly && casts[slot] === 0)) continue;
+      if (shown[slot] === 0) continue;
       const at = slot * 4;
       const x = spheres[at]!;
       const y = spheres[at + 1]!;
@@ -261,14 +249,7 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
       length += 1;
     }
     if (changed) slots.needsUpdate = true;
-    list.length = length;
-  }
-
-  #bind(list: DrawList): void {
-    this._indirectTexture = list.slots;
-    this._multiDrawStarts = list.starts;
-    this._multiDrawCounts = list.counts;
-    this._multiDrawCount = list.length;
+    this._multiDrawCount = length;
   }
 
   #grow(): void {
@@ -287,11 +268,13 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
     const shown = new Uint8Array(capacity);
     shown.set(this.#shown);
     this.#shown = shown;
-    const casts = new Uint8Array(capacity);
-    casts.set(this.#casts);
-    this.#casts = casts;
-    this.#cameraDraws.resize(capacity);
-    this.#shadowDraws.resize(capacity);
+    const receives = new Uint8Array(capacity);
+    receives.set(this.#receives);
+    this.#receives = receives;
+    this.#draws.resize(capacity);
+    this._indirectTexture = this.#draws.slots;
+    this._multiDrawStarts = this.#draws.starts;
+    this._multiDrawCounts = this.#draws.counts;
     this.#capacity = capacity;
   }
 }

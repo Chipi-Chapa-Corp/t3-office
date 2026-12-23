@@ -1,0 +1,224 @@
+import * as THREE from "three";
+import { beforeEach, describe, expect, it } from "vitest";
+import { SURFACE_TEXELS } from "./batchMaterial.ts";
+import { DrawBatch } from "./drawBatch.ts";
+import { updateShownMatrices } from "./nodeObserver.ts";
+import { RenderGraph } from "./renderGraph.ts";
+
+const box = new THREE.BoxGeometry();
+const ball = new THREE.SphereGeometry();
+
+let source: THREE.Scene;
+let graph: RenderGraph;
+let camera: THREE.PerspectiveCamera;
+
+function solid(color: number): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color });
+}
+
+function add(parent: THREE.Object3D, mesh: THREE.Mesh, x = 0): THREE.Mesh {
+  mesh.position.x = x;
+  parent.add(mesh);
+  mesh.updateMatrixWorld(true);
+  return mesh;
+}
+
+function batches(): DrawBatch[] {
+  return graph.scene.children.filter((child) => child instanceof DrawBatch && !child.castShadow) as DrawBatch[];
+}
+
+function draw(): number {
+  graph.update(camera);
+  let instances = 0;
+  for (const batch of batches()) {
+    instances += batch._multiDrawCount;
+  }
+  return instances;
+}
+
+function drawnPositions(): number[] {
+  draw();
+  return batches().flatMap((batch) =>
+    Array.from({ length: batch._multiDrawCount }, (_, draw) => {
+      const slot = (batch._indirectTexture.image.data as Uint32Array)[draw]!;
+      return (batch._matricesTexture.image.data as Float32Array)[slot * 16 + 12]!;
+    }),
+  ).sort((a, b) => a - b);
+}
+
+beforeEach(() => {
+  source = new THREE.Scene();
+  source.matrixWorldAutoUpdate = false;
+  graph = new RenderGraph(source);
+  camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  camera.position.z = 20;
+  camera.updateMatrixWorld();
+});
+
+describe("RenderGraph", () => {
+  it("draws differently coloured and shaped meshes in one call", () => {
+    for (let i = 0; i < 200; i += 1) add(source, new THREE.Mesh(i % 2 ? box : ball, solid(i * 1000)), (i % 10) - 5);
+    expect(draw()).toBe(200);
+    expect(graph.scene.children).toHaveLength(1);
+  });
+
+  it("uploads nothing when nothing in the scene has changed", () => {
+    const material = solid(0xff0000);
+    for (let i = 0; i < 50; i += 1) add(source, new THREE.Mesh(box, material), (i % 10) - 5);
+    draw();
+    const [batch] = batches();
+    const versions = () => [batch!._matricesTexture.version, batch!._indirectTexture.version];
+    const before = versions();
+    draw();
+    expect(versions()).toEqual(before);
+  });
+
+  it("follows moves reported by either way of updating matrices", () => {
+    const group = new THREE.Group();
+    source.add(group);
+    add(group, new THREE.Mesh(box, solid(1)), 1);
+    add(group, new THREE.Mesh(box, solid(2)), 2);
+    expect(drawnPositions()).toEqual([1, 2]);
+    group.position.x = 3;
+    group.updateMatrixWorld();
+    expect(drawnPositions()).toEqual([4, 5]);
+    group.position.x = -3;
+    updateShownMatrices(group);
+    expect(drawnPositions()).toEqual([-2, -1]);
+  });
+
+  it("draws a mesh where it is after it moved while hidden", () => {
+    const mesh = add(source, new THREE.Mesh(box, solid(1)), 1);
+    draw();
+    mesh.visible = false;
+    expect(draw()).toBe(0);
+    mesh.position.x = 4;
+    mesh.updateMatrixWorld();
+    expect(draw()).toBe(0);
+    mesh.visible = true;
+    expect(drawnPositions()).toEqual([4]);
+  });
+
+  it("hides everything below a hidden parent", () => {
+    const group = new THREE.Group();
+    source.add(group);
+    add(group, new THREE.Mesh(box, solid(1)));
+    draw();
+    group.visible = false;
+    expect(draw()).toBe(0);
+    group.visible = true;
+    expect(draw()).toBe(1);
+  });
+
+  it("casts every shadow from one batch, whatever the meshes look like", () => {
+    for (let i = 0; i < 30; i += 1) {
+      const material = i % 3 === 0 ? new THREE.MeshBasicMaterial({ color: i }) : solid(i);
+      const mesh = add(source, new THREE.Mesh(box, material), (i % 10) - 5);
+      mesh.castShadow = i % 2 === 0;
+    }
+    expect(draw()).toBe(30);
+    const casters = graph.scene.children.filter((child) => child.castShadow) as DrawBatch[];
+    expect(casters).toHaveLength(1);
+    casters[0]!.onBeforeShadow(undefined as never, graph.scene, camera, camera);
+    expect(casters[0]!._multiDrawCount).toBe(15);
+  });
+
+  it("skips meshes outside the camera view", () => {
+    add(source, new THREE.Mesh(box, solid(1)), 0);
+    add(source, new THREE.Mesh(box, solid(1)), 500);
+    expect(draw()).toBe(1);
+  });
+
+  it("tracks meshes added, removed and re-shaped deep in the tree", () => {
+    const group = new THREE.Group();
+    source.add(group);
+    const first = add(group, new THREE.Mesh(box, solid(1)));
+    expect(draw()).toBe(1);
+    add(group, new THREE.Mesh(box, solid(2)));
+    expect(draw()).toBe(2);
+    first.geometry = ball;
+    expect(draw()).toBe(2);
+    group.remove(first);
+    expect(draw()).toBe(1);
+    source.remove(group);
+    expect(draw()).toBe(0);
+  });
+
+  it("repaints a mesh when its colour or its whole material changes", () => {
+    const material = solid(0x000000);
+    const mesh = add(source, new THREE.Mesh(box, material));
+    const paint = () => {
+      draw();
+      const uniforms = { uniforms: {} as Record<string, { value: THREE.DataTexture }>, vertexShader: "", fragmentShader: "" };
+      const [batch] = batches();
+      batch!.material.onBeforeCompile(uniforms as never, undefined as never);
+      const start = (batch!._indirectTexture.image.data as Uint32Array)[0]! * SURFACE_TEXELS * 4;
+      return [...(uniforms.uniforms.surfaceTexture!.value.image.data as Float32Array).slice(start, start + 3)];
+    };
+    expect(paint()).toEqual([0, 0, 0]);
+    material.color.setRGB(1, 0, 0);
+    expect(paint()).toEqual([1, 0, 0]);
+    const next = solid(0);
+    next.color.setRGB(0, 1, 0);
+    mesh.material = next;
+    expect(paint()).toEqual([0, 1, 0]);
+  });
+
+  it("draws a mesh on its own while its material is transparent", () => {
+    const material = solid(1);
+    const mesh = add(source, new THREE.Mesh(box, material));
+    expect(draw()).toBe(1);
+    material.transparent = true;
+    material.needsUpdate = true;
+    expect(draw()).toBe(0);
+    expect(graph.scene.children).toContain(mesh);
+  });
+
+  it("draws both sides of see-through surfaces without touching their material", () => {
+    const material = new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide });
+    add(source, new THREE.Mesh(box, material));
+    draw();
+    const sides = graph.scene.children.map((child) => ((child as THREE.Mesh).material as THREE.Material).side);
+    expect(sides).toEqual([THREE.BackSide, THREE.FrontSide]);
+    expect(material.version).toBe(0);
+  });
+
+  it("leaves a static world as its owner built it", () => {
+    const world = new THREE.Group();
+    world.userData.staticWorld = true;
+    const mesh = add(world, new THREE.Mesh(box, solid(1)));
+    source.add(world);
+    expect(draw()).toBe(0);
+    expect(graph.scene.children).toEqual([mesh]);
+  });
+
+  it("keeps every shape intact while meshes come and go", () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const live: THREE.Mesh[] = [];
+    for (let step = 0; step < 400; step += 1) {
+      if (live.length > 0 && random() < 0.45) {
+        source.remove(live.splice(Math.floor(random() * live.length), 1)[0]!);
+      } else {
+        const size = 1 + Math.floor(random() * 6);
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(size, 1, 1, size), solid(step));
+        live.push(add(source, mesh, random() * 8 - 4));
+      }
+      draw();
+      if (step % 20 !== 0) continue;
+      const drawnSizes = batches().flatMap((batch) =>
+        Array.from({ length: batch._multiDrawCount }, (_, draw) => {
+          const start = batch._multiDrawStarts[draw]! / 4;
+          const points = batch.geometry.getAttribute("position");
+          let extent = 0;
+          for (let i = 0; i < batch._multiDrawCounts[draw]!; i += 1) {
+            extent = Math.max(extent, points.getX(batch.geometry.index!.getX(start + i)));
+          }
+          return extent * 2;
+        }),
+      );
+      const expected = live.map((mesh) => (mesh.geometry as THREE.BoxGeometry).parameters.width);
+      expect(drawnSizes.sort()).toEqual(expected.sort());
+    }
+  });
+});
