@@ -5,13 +5,17 @@ let celPatched = false;
 export function enableStylizedCelShading(): void {
   if (celPatched) return;
   const chunk = THREE.ShaderChunk.lights_physical_pars_fragment;
-  const target = "vec3 irradiance = dotNL * directLight.color;";
+  const target = "reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );";
   if (!chunk.includes(target)) return;
   THREE.ShaderChunk.lights_physical_pars_fragment = chunk.replace(
     target,
     `float celFw = max( fwidth( dotNL ) * 1.45, 0.025 );
 \tfloat celBand = 0.18 + smoothstep( 0.06 - celFw, 0.18 + celFw, dotNL ) * 0.34 + smoothstep( 0.44 - celFw, 0.58 + celFw, dotNL ) * 0.48;
-\tvec3 irradiance = mix( dotNL, celBand, 0.78 ) * directLight.color;`,
+\tvec3 celIrradiance = mix( dotNL, celBand, 0.78 ) * directLight.color;
+\t#ifdef USE_SHEEN
+\t\tcelIrradiance *= sheenEnergyComp;
+\t#endif
+\treflectedLight.directDiffuse += celIrradiance * diffuseBRDF * ( 1.0 - F );`,
   );
   celPatched = true;
 }

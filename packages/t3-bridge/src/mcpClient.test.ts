@@ -1000,3 +1000,125 @@ describe("T3McpClient.readThread", () => {
     expect(second[0]?.subagents[0]?.status).toBe("running");
   });
 });
+
+describe("T3McpClient session recovery", () => {
+  it("re-initializes once and retries concurrent requests when the host rejects a stale Mcp-Session-Id", async () => {
+    let activeSessionId = "sess-1";
+    let initCalls = 0;
+    const seenInitSessionHeaders: Array<string | undefined> = [];
+
+    const transport: T3Transport = {
+      async request(_method, _path, headers, body): Promise<T3HttpResponse> {
+        const parsed = JSON.parse(new TextDecoder().decode(body)) as {
+          id: number;
+          method: string;
+          params?: { name?: string };
+        };
+        if (parsed.method === "initialize") {
+          initCalls += 1;
+          seenInitSessionHeaders.push(headers["Mcp-Session-Id"]);
+          return {
+            status: 200,
+            headers: {
+              "content-type": "application/json",
+              "mcp-session-id": activeSessionId,
+            },
+            body: new TextEncoder().encode(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id: parsed.id,
+                result: { protocolVersion: "2025-06-18", capabilities: {} },
+              }),
+            ),
+          };
+        }
+        if (headers["Mcp-Session-Id"] !== activeSessionId) {
+          return {
+            status: 404,
+            headers: { "content-type": "application/json" },
+            body: new TextEncoder().encode(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id: parsed.id,
+                error: {
+                  code: -32600,
+                  message:
+                    "Unknown or expired MCP-Session-Id; send initialize without an MCP-Session-Id header to start a new session",
+                },
+              }),
+            ),
+          };
+        }
+        const toolName = parsed.params?.name;
+        const structuredContent =
+          toolName === "t3_project_list"
+            ? { projects: [{ id: "p-1", name: "t3-office", path: "/repo" }] }
+            : { providers: [] };
+        return {
+          status: 200,
+          headers: { "content-type": "application/json" },
+          body: new TextEncoder().encode(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: parsed.id,
+              result: { structuredContent },
+            }),
+          ),
+        };
+      },
+      async openWebSocket(): Promise<T3SocketHandle> {
+        throw new Error("Not implemented");
+      },
+    };
+
+    const client = new T3McpClient("host-1", transport);
+    const initialProjects = await client.listProjects();
+    expect(initialProjects).toHaveLength(1);
+    expect(initCalls).toBe(1);
+
+    activeSessionId = "sess-2";
+    const [projectsAfterRestart, providersAfterRestart] = await Promise.all([
+      client.listProjects(),
+      client.getCapabilities(),
+    ]);
+
+    expect(projectsAfterRestart).toHaveLength(1);
+    expect(providersAfterRestart).toEqual([]);
+    expect(initCalls).toBe(2);
+    expect(seenInitSessionHeaders).toEqual([undefined, undefined]);
+  });
+
+  it("does not retry unauthorized 401 responses as stale sessions", async () => {
+    let requestCount = 0;
+    const transport: T3Transport = {
+      async request(_method, _path, _headers, body): Promise<T3HttpResponse> {
+        requestCount += 1;
+        const parsed = JSON.parse(new TextDecoder().decode(body)) as {
+          id: number;
+          method: string;
+        };
+        if (parsed.method === "initialize") {
+          return {
+            status: 200,
+            headers: { "content-type": "application/json", "mcp-session-id": "sess-1" },
+            body: new TextEncoder().encode(
+              JSON.stringify({ jsonrpc: "2.0", id: parsed.id, result: {} }),
+            ),
+          };
+        }
+        return {
+          status: 401,
+          headers: { "content-type": "application/json" },
+          body: new TextEncoder().encode("Unauthorized"),
+        };
+      },
+      async openWebSocket(): Promise<T3SocketHandle> {
+        throw new Error("Not implemented");
+      },
+    };
+
+    const client = new T3McpClient("host-1", transport);
+    await expect(client.listProjects()).rejects.toThrow(/HTTP 401/);
+    expect(requestCount).toBe(2);
+  });
+});

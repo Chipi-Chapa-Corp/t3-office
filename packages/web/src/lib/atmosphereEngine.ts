@@ -85,13 +85,17 @@ class FastBloomPass extends Pass {
     let resY = Math.max(1, Math.floor(height * 0.25));
     this.#brightRT = new THREE.WebGLRenderTarget(resX, resY, rtOpts);
 
-    const kernelRadii = [3, 5];
+    const kernelConfigs = [
+      { radius: 5, sigma: 1.8 },
+      { radius: 7, sigma: 2.6 },
+    ] as const;
     for (let i = 0; i < this.#nMips; i += 1) {
       const rth = new THREE.WebGLRenderTarget(resX, resY, rtOpts);
       const rtv = new THREE.WebGLRenderTarget(resX, resY, rtOpts);
       this.#hRTs.push(rth);
       this.#vRTs.push(rtv);
-      this.#blurMats.push(this.#createBlurMaterial(kernelRadii[i]!, resX, resY));
+      const cfg = kernelConfigs[i]!;
+      this.#blurMats.push(this.#createBlurMaterial(cfg.radius, cfg.sigma, resX, resY));
       resX = Math.max(1, Math.floor(resX * 0.5));
       resY = Math.max(1, Math.floor(resY * 0.5));
     }
@@ -99,6 +103,7 @@ class FastBloomPass extends Pass {
     this.#highPassMat = new THREE.ShaderMaterial({
       uniforms: {
         tDiffuse: { value: null as THREE.Texture | null },
+        uInvSrcSize: { value: new THREE.Vector2(1 / Math.max(1, width), 1 / Math.max(1, height)) },
         uThreshold: { value: threshold },
       },
       vertexShader: `
@@ -110,13 +115,27 @@ class FastBloomPass extends Pass {
       `,
       fragmentShader: `
         uniform sampler2D tDiffuse;
+        uniform vec2 uInvSrcSize;
         uniform float uThreshold;
         varying vec2 vUv;
+        vec3 sampleSafe(vec2 uv) {
+          vec3 c = clamp(texture2D(tDiffuse, uv).rgb, vec3(0.0), vec3(16.0));
+          float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          if (!(l > 0.0)) return vec3(0.0);
+          float cap = min(l, 3.5) / l;
+          return c * cap;
+        }
         void main() {
-          vec4 tex = texture2D(tDiffuse, vUv);
-          float luma = dot(tex.rgb, vec3(0.2126, 0.7152, 0.0722));
-          float alpha = smoothstep(uThreshold, uThreshold + 0.06, luma);
-          gl_FragColor = vec4(tex.rgb * alpha, 1.0);
+          vec2 o = uInvSrcSize;
+          vec3 rgb = 0.25 * (
+            sampleSafe(vUv + vec2(-o.x, -o.y)) +
+            sampleSafe(vUv + vec2( o.x, -o.y)) +
+            sampleSafe(vUv + vec2(-o.x,  o.y)) +
+            sampleSafe(vUv + vec2( o.x,  o.y))
+          );
+          float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+          float alpha = smoothstep(uThreshold, uThreshold + 0.18, luma);
+          gl_FragColor = vec4(rgb * alpha, 1.0);
         }
       `,
       depthTest: false,
@@ -160,14 +179,19 @@ class FastBloomPass extends Pass {
     this.#fsQuad = new FullScreenQuad(this.#highPassMat);
   }
 
-  #createBlurMaterial(kernelRadius: number, width: number, height: number): THREE.ShaderMaterial {
+  #createBlurMaterial(
+    kernelRadius: number,
+    sigma: number,
+    width: number,
+    height: number,
+  ): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
       defines: {
         KERNEL_RADIUS: kernelRadius,
-        SIGMA: kernelRadius,
       },
       uniforms: {
         tDiffuse: { value: null as THREE.Texture | null },
+        uSigma: { value: sigma },
         uInvSize: { value: new THREE.Vector2(1 / width, 1 / height) },
         uDirection: { value: new THREE.Vector2(1, 0) },
       },
@@ -180,6 +204,7 @@ class FastBloomPass extends Pass {
       `,
       fragmentShader: `
         uniform sampler2D tDiffuse;
+        uniform float uSigma;
         uniform vec2 uInvSize;
         uniform vec2 uDirection;
         varying vec2 vUv;
@@ -187,12 +212,11 @@ class FastBloomPass extends Pass {
           return 0.39894 * exp(-0.5 * x * x / (sigma * sigma)) / sigma;
         }
         void main() {
-          float fSigma = float(SIGMA);
-          float weightSum = gaussianPdf(0.0, fSigma);
+          float weightSum = gaussianPdf(0.0, uSigma);
           vec3 diffuseSum = texture2D(tDiffuse, vUv).rgb * weightSum;
           for (int i = 1; i < KERNEL_RADIUS; i++) {
             float x = float(i);
-            float w = gaussianPdf(x, fSigma);
+            float w = gaussianPdf(x, uSigma);
             vec2 uvOffset = uDirection * uInvSize * x;
             vec3 s1 = texture2D(tDiffuse, vUv + uvOffset).rgb;
             vec3 s2 = texture2D(tDiffuse, vUv - uvOffset).rgb;
@@ -208,6 +232,10 @@ class FastBloomPass extends Pass {
   }
 
   override setSize(width: number, height: number): void {
+    (this.#highPassMat.uniforms.uInvSrcSize!.value as THREE.Vector2).set(
+      1 / Math.max(1, width),
+      1 / Math.max(1, height),
+    );
     let resX = Math.max(1, Math.floor(width * 0.25));
     let resY = Math.max(1, Math.floor(height * 0.25));
     this.#brightRT.setSize(resX, resY);
@@ -440,8 +468,8 @@ export function createProductionAtmospherePipeline(
 
   const renderPass = new RenderPass(scene, camera);
   const bloomPass = new FastBloomPass(
-    Math.max(1, Math.floor(rtW * 0.5)),
-    Math.max(1, Math.floor(rtH * 0.5)),
+    rtW,
+    rtH,
     0.06,
     0.24,
     1.26,

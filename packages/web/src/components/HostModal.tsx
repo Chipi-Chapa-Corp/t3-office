@@ -430,7 +430,12 @@ export function HostModal({
                             {!host.enabled ? (
                               <span className="host-stat-chip is-paused">Paused</span>
                             ) : !host.connected ? (
-                              <span className="host-stat-chip is-offline">Offline</span>
+                              <span
+                                className="host-stat-chip is-offline"
+                                title={host.lastError ?? undefined}
+                              >
+                                Offline
+                              </span>
                             ) : null}
                           </div>
                         </div>

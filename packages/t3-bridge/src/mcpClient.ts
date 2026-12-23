@@ -1134,6 +1134,28 @@ function unwrapMcpToolResult(result: unknown): unknown {
   return rec;
 }
 
+class McpSessionError extends Error {
+  readonly httpStatus: number | null;
+  readonly rpcCode: number | null;
+
+  constructor(message: string, httpStatus: number | null, rpcCode: number | null) {
+    super(message);
+    this.httpStatus = httpStatus;
+    this.rpcCode = rpcCode;
+  }
+}
+
+function isStaleSessionError(err: unknown): boolean {
+  if (!(err instanceof McpSessionError)) return false;
+  if (err.httpStatus === 404) return true;
+  const lower = err.message.toLowerCase();
+  if (lower.includes("mcp-session-id") || lower.includes("not initialized")) return true;
+  if (err.httpStatus === 400 && (lower.includes("session") || lower.includes("initialize"))) {
+    return true;
+  }
+  return false;
+}
+
 export class T3McpClient {
   readonly #transport: T3Transport;
   readonly #hostId: string;
@@ -1167,19 +1189,27 @@ export class T3McpClient {
   #sessionId: string | null = null;
   #nextId = 1;
   #initialized = false;
+  #initPromise: Promise<void> | null = null;
 
   constructor(hostId: string, transport: T3Transport) {
     this.#hostId = hostId;
     this.#transport = transport;
   }
 
-  async #rpc(method: string, params: Record<string, unknown>): Promise<unknown> {
+  #resetSession(expectedSessionId: string | null): void {
+    if (this.#sessionId === expectedSessionId) {
+      this.#sessionId = null;
+      this.#initialized = false;
+    }
+  }
+
+  async #rpcOnce(method: string, params: Record<string, unknown>): Promise<unknown> {
     const id = this.#nextId++;
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       Accept: "application/json, text/event-stream",
     };
-    if (this.#sessionId) {
+    if (this.#sessionId && method !== "initialize") {
       headers["Mcp-Session-Id"] = this.#sessionId;
     }
     const body = new TextEncoder().encode(
@@ -1194,28 +1224,56 @@ export class T3McpClient {
     const sessionHeader = res.headers["mcp-session-id"];
     if (sessionHeader) {
       this.#sessionId = sessionHeader;
+    } else if (method === "initialize") {
+      this.#sessionId = null;
     }
     const raw = new TextDecoder().decode(res.body);
     if (res.status < 200 || res.status >= 300) {
-      throw new Error(`T3 MCP HTTP ${res.status}: ${raw.slice(0, 300)}`);
+      throw new McpSessionError(`T3 MCP HTTP ${res.status}: ${raw.slice(0, 300)}`, res.status, null);
     }
     const parsed = extractSseOrJson(raw, res.headers["content-type"] ?? "");
     if (parsed.error) {
-      throw new Error(`T3 MCP error ${parsed.error.code}: ${parsed.error.message}`);
+      throw new McpSessionError(
+        `T3 MCP error ${parsed.error.code}: ${parsed.error.message}`,
+        res.status,
+        parsed.error.code,
+      );
     }
     return parsed.result;
+  }
+
+  async #rpc(method: string, params: Record<string, unknown>): Promise<unknown> {
+    const usedSessionId = this.#sessionId;
+    try {
+      return await this.#rpcOnce(method, params);
+    } catch (err) {
+      if (method !== "initialize" && isStaleSessionError(err)) {
+        this.#resetSession(usedSessionId);
+        await this.ensureInitialized();
+        return this.#rpcOnce(method, params);
+      }
+      throw err;
+    }
   }
 
   async ensureInitialized(): Promise<void> {
     if (this.#initialized) {
       return;
     }
-    await this.#rpc("initialize", {
-      protocolVersion: "2025-03-26",
-      capabilities: {},
-      clientInfo: { name: "t3-office", version: "0.1.0" },
-    });
-    this.#initialized = true;
+    if (!this.#initPromise) {
+      this.#initPromise = this.#rpcOnce("initialize", {
+        protocolVersion: "2025-03-26",
+        capabilities: {},
+        clientInfo: { name: "t3-office", version: "0.1.0" },
+      })
+        .then(() => {
+          this.#initialized = true;
+        })
+        .finally(() => {
+          this.#initPromise = null;
+        });
+    }
+    await this.#initPromise;
   }
 
   async listTools(): Promise<
