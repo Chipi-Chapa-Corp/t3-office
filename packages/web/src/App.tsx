@@ -117,6 +117,7 @@ import {
 import { getDiscordActivity } from "./lib/discordActivity.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { preloadOfficeModels } from "./lib/modelLoader.ts";
+import { isRealtimeMatchPayload, MatchLink } from "./lib/matchLink.ts";
 import { toggleReadAloud } from "./lib/readAloud.ts";
 import { reachLaunchStage, takeLaunchTimings } from "./lib/launchTimings.ts";
 import { RoomClient } from "./lib/roomClient.ts";
@@ -494,6 +495,14 @@ export function App() {
   const drinkHoldTimerRef = useRef<number | null>(null);
 
   const clientRef = useRef<RoomClient | null>(null);
+  const [matchLink] = useState(() => new MatchLink((message) => clientRef.current?.send(message)));
+  const [frontendBuild, setFrontendBuild] = useState<FrontendBuildInfo | null>(null);
+
+  useEffect(() => {
+    if (frontendBuild && !activeMiniGame) {
+      window.__T3_OFFICE_HOT__?.applyUpdate(frontendBuild);
+    }
+  }, [activeMiniGame, frontendBuild]);
   const micRef = useRef<MicCaptureSession | null>(null);
   const threadPopoverRef = useRef<HTMLDivElement | null>(null);
   const recordingRef = useRef(false);
@@ -635,8 +644,9 @@ export function App() {
       name: savedName,
       externalUserId: identity.externalUserId,
       voiceSource: identity.voiceSource,
+      resumeMinigamesFrom: matchLink.resumeFrom,
     });
-  }, [connected, joined, identityReady, identity]);
+  }, [connected, joined, identityReady, identity, matchLink]);
 
   useEffect(() => {
     void preloadOfficeModels();
@@ -751,6 +761,7 @@ export function App() {
     const client = new RoomClient({
       onOpen: () => setConnected(true),
       onClose: () => {
+        matchLink.onDisconnected();
         setConnected(false);
         setJoined(false);
         recordingRef.current = false;
@@ -800,8 +811,9 @@ export function App() {
             setLeaderboard(msg.leaderboard);
           }
           if (msg.frontendBuild) {
-            window.__T3_OFFICE_HOT__?.applyUpdate(msg.frontendBuild);
+            setFrontendBuild(msg.frontendBuild);
           }
+          matchLink.onJoined(msg.serverTimeMs);
           setJoined(true);
           return;
         }
@@ -810,7 +822,11 @@ export function App() {
           return;
         }
         if (msg.type === "frontend_update") {
-          window.__T3_OFFICE_HOT__?.applyUpdate(msg.build);
+          setFrontendBuild(msg.build);
+          return;
+        }
+        if (msg.type === "minigame_delivered") {
+          matchLink.onDelivered(msg.deliveryId);
           return;
         }
         if (msg.type === "graffiti_stroke") {
@@ -1118,6 +1134,7 @@ export function App() {
           return;
         }
         if (msg.type === "minigame_event") {
+          if (!matchLink.accept(msg)) return;
           const evId = matchEventSeqRef.current++;
           const ev: MiniGameMatchEvent = {
             id: evId,
@@ -1128,8 +1145,7 @@ export function App() {
             payload: msg.payload,
             timestamp: msg.timestamp,
           };
-          const evType = typeof msg.payload.type === "string" ? msg.payload.type : "";
-          if (evType === "pp_paddle" || evType === "pp_spectate") {
+          if (isRealtimeMatchPayload(msg.payload)) {
             for (const listener of realtimeMatchListenersRef.current) {
               listener(ev);
             }
@@ -1154,7 +1170,7 @@ export function App() {
       micRef.current?.stop();
       client.close();
     };
-  }, [avatarStore, showError, identityReady]);
+  }, [avatarStore, showError, identityReady, matchLink]);
 
   const myNameLower = (identity?.displayName || nameInput).trim().toLowerCase();
 
@@ -1502,7 +1518,7 @@ export function App() {
 
   const handleFinishMiniGame = useCallback(
     (furnitureId: string, score: number, won: boolean, summary: string) => {
-      clientRef.current?.send({
+      matchLink.send({
         type: "report_game_result",
         furnitureId,
         score,
@@ -1510,7 +1526,7 @@ export function App() {
         summary,
       });
     },
-    [],
+    [matchLink],
   );
 
   const handleTeleportHallway = useCallback(() => {
@@ -2334,14 +2350,14 @@ export function App() {
       kind: ActiveMiniGame["kind"],
       payload: Record<string, unknown>,
     ) => {
-      clientRef.current?.send({
+      matchLink.send({
         type: "minigame_event",
         furnitureId,
         kind,
         payload,
       });
     },
-    [],
+    [matchLink],
   );
 
   useEffect(() => {
