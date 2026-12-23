@@ -183,6 +183,37 @@ describe("RenderGraph", () => {
     expect(material.version).toBe(0);
   });
 
+  it("casts the shadow of see-through furniture from the shared batch, once", () => {
+    const glass = add(source, new THREE.Mesh(box, new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.4 })));
+    glass.castShadow = true;
+    draw();
+    const casters = graph.scene.children.filter((child) => child.castShadow);
+    expect(casters).toHaveLength(1);
+    expect(casters[0]).toBeInstanceOf(DrawBatch);
+    expect(graph.scene.children).toHaveLength(2);
+    source.remove(glass);
+    draw();
+    expect(graph.scene.children.filter((child) => !child.castShadow)).toHaveLength(0);
+  });
+
+  it("follows a material that is recompiled while its meshes live in different units", () => {
+    const material = solid(0x112233);
+    add(source, new THREE.Mesh(box, material), -1);
+    add(source, new THREE.Mesh(ball, material), 1);
+    draw();
+    material.flatShading = true;
+    material.needsUpdate = true;
+    expect(draw()).toBe(2);
+    const [batch] = batches();
+    material.color.setRGB(0.5, 0.25, 0.125);
+    draw();
+    const uniforms = { uniforms: {} as Record<string, { value: THREE.DataTexture }>, vertexShader: "", fragmentShader: "" };
+    batch!.material.onBeforeCompile(uniforms as never, undefined as never);
+    const pixels = uniforms.uniforms.surfaceTexture!.value.image.data as Float32Array;
+    expect([...pixels.slice(0, 3)]).toEqual([0.5, 0.25, 0.125]);
+    expect([...pixels.slice(SURFACE_TEXELS * 4, SURFACE_TEXELS * 4 + 3)]).toEqual([0.5, 0.25, 0.125]);
+  });
+
   it("draws floor decals together, under everything else that is see-through", () => {
     for (let i = 0; i < 10; i += 1) {
       const decal = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.2 }));
