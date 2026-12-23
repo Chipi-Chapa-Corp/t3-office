@@ -232,9 +232,12 @@ describe.each(["main", "cubicle"] as const)("an agent at the %s desk", (place) =
       frames += 1;
       for (const side of ["Left", "Right"] as const) {
         const height = Math.abs(heightOverKeys(workplace, side));
-        const isOverKeys = Math.abs(deskPoint.x) < 0.33 && deskPoint.z > 0.34 && deskPoint.z < 0.575;
-        if (!isOverKeys) onMouse += 1;
-        worst = Math.max(worst, height);
+        const isOnMouse = side === "Left" && deskPoint.x > 0.33;
+        if (isOnMouse) onMouse += 1;
+        else worst = Math.max(worst, height);
+        expect(Math.abs(deskPoint.x)).toBeLessThan(isOnMouse ? 0.5 : 0.33);
+        expect(deskPoint.z).toBeGreaterThan(0.33);
+        expect(deskPoint.z).toBeLessThan(0.585);
       }
     });
     expect(worst).toBeLessThan(0.065);
