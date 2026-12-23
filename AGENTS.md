@@ -16,3 +16,7 @@ Everything must look like high-end Pixar-level production work and at the same t
 
 - No AI-slop UI: no borders/frames around floating glass elements, no tiny cramped metadata labels, no generic gray bordered rectangles, no overlapping/clipped composers.
 - Every UI surface must feel bespoke, calm, tactile, and seamlessly integrated into the Pixar Gnome Forest aesthetic: warm frosted obsidian glass, soft ambient shadows (no hard border lines!), generous readable typography, and effortless spatial hierarchy.
+
+# Discord bot
+
+- The bot never posts to Discord or renames itself on its own initiative to say something about itself (recording, privacy, status, deploys): it only answers commands that a person ran.
