@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, ExternalLink, Mic, Power, Trash2, X } from "lucide-react";
 import type { T3HostSummary } from "@t3-office/protocol";
+import { useBackdropDismiss } from "../lib/useBackdropDismiss.ts";
 
 const DISALLOWED_HOST_WARNING =
   "Localhost and private LAN (192.168/10/172) URLs are not supported — use T3 Connect or a Tailscale (*.ts.net) public HTTPS link.";
@@ -152,6 +153,7 @@ export function HostModal({
   const [name, setName] = useState("");
   const [baseUrl, setBaseUrl] = useState("https://my-pc.ts.net");
   const [token, setToken] = useState("");
+  const backdropDismiss = useBackdropDismiss(onClose);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -235,8 +237,8 @@ export function HostModal({
   const step1Done = trimmedPair.length > 0 && !pairingDisallowed;
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop" {...backdropDismiss}>
+      <div className="modal">
         <div className="modal-head">
           <h3 className="modal-title">Connect T3 Code</h3>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">

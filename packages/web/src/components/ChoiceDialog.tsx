@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, FilePlus2, Folder, Search, X } from "lucide-react";
 import type { T3Project } from "@t3-office/protocol";
+import { useBackdropDismiss } from "../lib/useBackdropDismiss.ts";
 
 interface ChoiceDialogProps {
   readonly title: string;
@@ -11,6 +12,7 @@ interface ChoiceDialogProps {
 
 export function ChoiceDialog({ title, icon, onClose, children }: ChoiceDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const backdropDismiss = useBackdropDismiss(onClose);
   useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
@@ -24,9 +26,7 @@ export function ChoiceDialog({ title, icon, onClose, children }: ChoiceDialogPro
       aria-label={title}
       onCancel={onClose}
       onKeyDown={(event) => event.stopPropagation()}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      {...backdropDismiss}
     >
       <div className="choice-panel">
         <header>

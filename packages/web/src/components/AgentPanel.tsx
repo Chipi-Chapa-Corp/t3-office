@@ -2,6 +2,7 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { createPortal } from "react-dom";
 import { useChatScroll } from "./useChatScroll.ts";
 import { hasShortcutModifier } from "../lib/keyboardShortcuts.ts";
+import { useBackdropDismiss } from "../lib/useBackdropDismiss.ts";
 import {
   ArrowUpRight,
   Brain,
@@ -416,6 +417,7 @@ function ImageLightbox({
   readonly onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const backdropDismiss = useBackdropDismiss(onClose);
   const { items, index } = state;
   const image = items[index] ?? items[0]!;
   const hasMultiple = items.length > 1;
@@ -451,9 +453,7 @@ function ImageLightbox({
           step(1);
         }
       }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      {...backdropDismiss}
     >
       <div className="lightbox-shell">
         <div className="media-caption">
