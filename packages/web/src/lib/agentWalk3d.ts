@@ -46,10 +46,11 @@ const PERSONAL_SPACE = 1.05;
 const LOOK_AHEAD = 2.4;
 const PATH_HALF_WIDTH = 0.6;
 const STRIDE_PER_UNIT = 2.7;
+const WALL_CLEARANCE = 7;
 
 export function findWalkRoute(navGrid: OfficeNavGrid, from: WalkPoint, to: WalkPoint): WalkPoint[] {
   const start = findNearestWalkablePoint(navGrid, toLayoutX(from.x), toLayoutY(from.z));
-  const route = findOfficePath(navGrid, start, { x: toLayoutX(to.x), y: toLayoutY(to.z) });
+  const route = findOfficePath(navGrid, start, { x: toLayoutX(to.x), y: toLayoutY(to.z) }, WALL_CLEARANCE);
   return [start, ...route].map((point) => ({ x: toWorldX(point.x), z: toWorldZ(point.y) }));
 }
 
