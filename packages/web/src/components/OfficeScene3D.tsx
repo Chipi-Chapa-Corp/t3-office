@@ -45,6 +45,7 @@ import {
   getSeatHeight,
   isPointInsideBuilding,
   isPointWalkable,
+  moveCircleThroughOffice,
   pickAvailableSeatSlot,
   resolveCircleCollisions,
   sampleColliderSupportY,
@@ -4737,12 +4738,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const prevY = pos.y;
           const intendedX = prevX + pos.vx * dt;
           const intendedY = prevY + pos.vy * dt;
-          const inside = clampToWalkableOffice(intendedX, intendedY, moveLayout, 8);
-          const resolved = resolveCircleCollisions(
-            inside.x,
-            inside.y,
+          const resolved = moveCircleThroughOffice(
+            pos,
+            { x: intendedX, y: intendedY },
             PLAYER_COLLISION_RADIUS,
             collidersRef.current,
+            moveLayout,
             airState.airY,
           );
           const skateWall = resolveSkateparkWallCollision(

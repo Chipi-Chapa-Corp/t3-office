@@ -1,5 +1,6 @@
 import {
   FURNITURE_FOOTPRINTS,
+  WORLD_SCALE,
   getOfficeExteriorBounds,
   getVakhterBoothRect,
   type OfficeLayout,
@@ -42,7 +43,6 @@ interface ObbObstacle {
 
 const DEFAULT_CELL_SIZE = 14;
 const DEFAULT_AGENT_RADIUS = 11;
-const EXTERIOR_DOOR_WORLD_SCALE = 0.054;
 const WALKABLE_FREE = 1;
 const WALKABLE_TIGHT = 2;
 
@@ -69,7 +69,7 @@ function subtractSegments(
 
 function getExteriorDoorOpenings(layout: OfficeLayout) {
   const h = layout.hallwayRect;
-  const ws = EXTERIOR_DOOR_WORLD_SCALE;
+  const ws = WORLD_SCALE;
   const westDoorSpan = Math.min(2.2 / ws, Math.max(0, h.h - 1.0 / ws));
   const westDoorClear = westDoorSpan >= 1.0 / ws;
   const hallCY = h.y + h.h / 2;
@@ -173,9 +173,8 @@ function collectObstacleBoxes(
       aabbs.push({ x: r.x + r.w - wallT / 2, y: h.y + h.h, w: wallT, h: gapH });
     }
 
-    const doorPad = 4;
-    const doorLeft = d.x - doorPad;
-    const doorRight = d.x + d.w + doorPad;
+    const doorLeft = d.x;
+    const doorRight = d.x + d.w;
 
     if (doorOnBottom) {
       aabbs.push({ x: r.x, y: r.y - wallT / 2, w: r.w, h: wallT });
@@ -225,7 +224,7 @@ function collectObstacleBoxes(
   }
 
   const nd = layout.newRoomDoor.rect;
-  const ws = EXTERIOR_DOOR_WORLD_SCALE;
+  const ws = WORLD_SCALE;
   const portalCenterY = nd.y + nd.h / 2;
   const eastDoorSpan = Math.min(2.2 / ws, Math.max(0, h.h - 1.0 / ws));
   const eastDoorTop = Math.max(h.y + 0.4 / ws, portalCenterY - eastDoorSpan / 2);
