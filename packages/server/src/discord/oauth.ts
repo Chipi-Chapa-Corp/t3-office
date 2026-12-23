@@ -1,5 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
+import { readRequestBody } from "../requestBody.ts";
 
 interface DiscordCredentials {
   readonly clientId: string;
@@ -18,18 +19,9 @@ const codeRequest = z.object({ code: z.string().trim().min(1) });
 const tokenResponse = z.object({ access_token: z.string().min(1) });
 
 export async function readDiscordCode(req: IncomingMessage): Promise<string | null> {
-  const chunks: Buffer[] = [];
-  let size = 0;
   try {
-    for await (const chunk of req.iterator({ destroyOnReturn: false })) {
-      size += chunk.length;
-      if (size > 8192) {
-        req.resume();
-        return null;
-      }
-      chunks.push(chunk);
-    }
-    return codeRequest.parse(JSON.parse(Buffer.concat(chunks).toString("utf8"))).code;
+    const body = await readRequestBody(req, 8192);
+    return body === null ? null : codeRequest.parse(JSON.parse(body)).code;
   } catch {
     return null;
   }
