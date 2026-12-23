@@ -90,6 +90,7 @@ import { AgentSpeechQueue } from "./discord/agentSpeechQueue.ts";
 import { type PollyTtsConfig } from "./discord/pollyTts.ts";
 import { VakhterSession } from "./discord/vakhterSession.ts";
 import { announceStarted, isStandby, waitForPreviousVersion } from "./handover.ts";
+import { LaunchPermissions } from "./launchPermissions.ts";
 import { DiscordVakhterBot } from "./discord/voiceBot.ts";
 import {
   DEFAULT_ALLOWED_CHAT_IDS,
@@ -599,6 +600,7 @@ export async function startOfficeServer(
       ? deriveAppSecret("mcp", discordBotToken, discord?.clientSecret)
       : undefined);
 
+  const launchPermissions = new LaunchPermissions();
   const vakhterSession = new VakhterSession({
     enabled: discordBotToken.length > 0,
     hosts,
@@ -2097,6 +2099,12 @@ export async function startOfficeServer(
         getAdapter: (hostId) => hosts.getAdapter(hostId),
         refreshHost: (hostId) => hosts.refreshHost(hostId),
         briefings,
+        launchPermissions,
+        getVoiceParticipants: () =>
+          (vakhterBot?.getVoiceParticipants() ?? []).map(({ userId, displayName }) => ({
+            id: `u:discord:${userId}`,
+            name: displayName,
+          })),
         getVakhterStatus: () => vakhterSession.getStatus(),
         getVakhterHostId: () => vakhterSession.getStatus().hostId,
         getVakhterThreads: () => vakhterSession.getVakhterThreads(),
