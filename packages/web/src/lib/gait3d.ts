@@ -42,9 +42,11 @@ interface Foot {
   readonly leg: Leg;
   readonly contact: THREE.Vector3;
   readonly liftedFrom: THREE.Vector3;
+  readonly landing: THREE.Vector3;
   isPlanted: boolean;
   yaw: number;
   liftedYaw: number;
+  landingYaw: number;
   swing: number;
   behind: number;
 }
@@ -54,9 +56,12 @@ const RUN_DUTY = 0.24;
 const RUN_FROUDE = 2.4;
 const GRAVITY = 9.8;
 const STILL_SPEED = 0.08;
+const LANDING_COMMIT = 0.8;
 const SETTLE_SECONDS = 0.18;
 const SETTLE_DRIFT = 0.16;
 const SETTLE_TURN = 0.5;
+const MAX_TWIST = 1.2;
+const DEEPEST_CROUCH = 0.3;
 const LEG_STRETCH = 0.995;
 const PUSH_OFF_ANGLE = 0.75;
 const TELEPORT_SPEED = 60;
@@ -141,9 +146,11 @@ export function createGait({ root, bodyPivot, leftLeg, rightLeg, leftKnee, right
     leg,
     contact: new THREE.Vector3(),
     liftedFrom: new THREE.Vector3(),
+    landing: new THREE.Vector3(),
     isPlanted: true,
     yaw: 0,
     liftedYaw: 0,
+    landingYaw: 0,
     swing: 0,
     behind: 0,
   });
@@ -164,9 +171,9 @@ export function createGait({ root, bodyPivot, leftLeg, rightLeg, leftKnee, right
     target.set(root.position.x + aside * Math.cos(yaw), root.position.y, root.position.z - aside * Math.sin(yaw));
   };
 
-  const plant = (foot: Foot) => {
+  const plant = (foot: Foot, facing: number) => {
     foot.isPlanted = true;
-    foot.yaw = yaw;
+    foot.yaw = facing;
   };
 
   const lift = (foot: Foot, swing: number) => {
@@ -248,7 +255,7 @@ export function createGait({ root, bodyPivot, leftLeg, rightLeg, leftKnee, right
     for (const foot of feet) {
       if (foot.isPlanted) height = Math.min(height, highestHips(foot, reachBehind));
     }
-    bodyPivot.position.y = height;
+    bodyPivot.position.y = Math.max(-DEEPEST_CROUCH * length, height);
     bodyPivot.updateMatrixWorld();
     for (const foot of feet) {
       if (foot.leg.knee) poseJointedLeg(foot, foot.leg.knee, pushOffAngle(foot, reachBehind));
@@ -280,7 +287,7 @@ export function createGait({ root, bodyPivot, leftLeg, rightLeg, leftKnee, right
         lastRoot.copy(root.position);
         for (const foot of feet) {
           placeAtRest(foot, foot.contact);
-          plant(foot);
+          plant(foot, yaw);
         }
       }
       const wasMoving = speed > 0;
@@ -321,38 +328,44 @@ export function createGait({ root, bodyPivot, leftLeg, rightLeg, leftKnee, right
 
       for (const foot of feet) {
         const other = foot === left ? right : left;
+        let isCommitted = false;
         placeAtRest(foot, scratchRest);
         if (foot.isPlanted) {
           const drift = Math.hypot(scratchRest.x - foot.contact.x, scratchRest.z - foot.contact.z);
-          if (isMoving && (foot.behind > behind || drift > behind * 1.15)) {
+          const twist = Math.abs(turnBetween(foot.yaw, yaw));
+          if (isMoving && (foot.behind > behind || drift > behind * 1.15 || twist > MAX_TWIST)) {
             lift(foot, Math.min(0.5, Math.max(0, foot.behind - behind) / swingDistance));
           } else if (
             !isMoving &&
             other.isPlanted &&
-            (drift > SETTLE_DRIFT * legLength || Math.abs(turnBetween(foot.yaw, yaw)) > SETTLE_TURN)
+            (drift > SETTLE_DRIFT * legLength || twist > SETTLE_TURN)
           ) {
             lift(foot, 0);
           }
         } else {
           const lag = cyclePhase(other) + 0.5 - cyclePhase(foot);
           const correction = isMoving ? 1 + 0.6 * (lag - Math.round(lag)) : 1;
+          isCommitted = foot.swing >= LANDING_COMMIT;
           foot.swing += isMoving ? (distance / swingDistance) * correction : dt / SETTLE_SECONDS;
         }
         if (foot.isPlanted) continue;
-        const remaining = 1 - foot.swing;
-        const lead = isMoving ? ahead + remaining * swingDistance : 0;
-        scratchRest.addScaledVector(heading, lead);
-        if (remaining <= 0) {
-          foot.contact.copy(scratchRest);
-          foot.behind = -lead;
-          plant(foot);
+        if (!isCommitted) {
+          const lead = isMoving ? ahead + (1 - foot.swing) * swingDistance : 0;
+          foot.landing.copy(scratchRest).addScaledVector(heading, lead);
+          foot.landingYaw = yaw;
+        }
+        foot.landing.y = root.position.y;
+        if (foot.swing >= 1) {
+          foot.contact.copy(foot.landing);
+          foot.behind = measureBehind(foot);
+          plant(foot, foot.landingYaw);
           landed = true;
           continue;
         }
         const share = smooth((foot.swing - standstill) / (1 - 2 * standstill));
-        foot.contact.lerpVectors(foot.liftedFrom, scratchRest, share);
+        foot.contact.lerpVectors(foot.liftedFrom, foot.landing, share);
         foot.contact.y += Math.sqrt(Math.sin(Math.PI * foot.swing)) * (isMoving ? swingHeight : 0.08 * legLength);
-        foot.yaw = foot.liftedYaw + turnBetween(foot.liftedYaw, yaw) * share;
+        foot.yaw = foot.liftedYaw + turnBetween(foot.liftedYaw, foot.landingYaw) * share;
         foot.behind = measureBehind(foot);
       }
       pose(crouch, behind);

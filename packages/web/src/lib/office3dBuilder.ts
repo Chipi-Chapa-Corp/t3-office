@@ -291,6 +291,7 @@ export interface BuiltOfficeWorld {
   readonly root: THREE.Group;
   readonly bounds: WorldBounds;
   readonly exteriorFootprint: ExteriorFootprint;
+  sampleFloorY(x: number, z: number): number | null;
   readonly agentRigs: AnimatedAgentRig[];
   readonly agentRigByZoneId: ReadonlyMap<string, AnimatedAgentRig>;
   readonly animatedDoors: AnimatedDoubleDoor[];
@@ -359,6 +360,20 @@ const SHARED_UNIT_BOX_GEO = new THREE.BoxGeometry(1, 1, 1);
 const SHARED_DOOR_HANDLE_GEO = new THREE.CylinderGeometry(0.012, 0.012, 0.44, 8);
 const SHARED_INLAY_RING_GEO = new THREE.RingGeometry(0.92, 1.06, 32);
 const SHARED_MEDALLION_GEO = new THREE.CylinderGeometry(0.92, 0.96, 0.04, 28);
+const ENTRANCE_STEPS = [
+  { width: 3.4, depth: 0.4, topY: -0.15, start: 0.14 },
+  { width: 3.58, depth: 0.4, topY: -0.22, start: 0.54 },
+  { width: 3.76, depth: 0.42, topY: -0.29, start: 0.94 },
+] as const;
+
+interface WalkableSlab {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+  readonly top: number;
+}
+
 const SHARED_PLUS_BAR_GEO = new THREE.CapsuleGeometry(0.085, 0.56, 5, 10);
 
 function createInstanceColoredEmissiveMaterial(emissiveIntensity: number): THREE.MeshStandardMaterial {
@@ -1552,6 +1567,13 @@ export function buildOfficeWorld3D(
   const plinthMargin = 0.14;
   const plinthHeight = 0.24;
   const plinthCenterY = -0.075 - plinthHeight / 2;
+  const walkableSlabs: WalkableSlab[] = [];
+  const layFloor = (geometry: THREE.BufferGeometry): THREE.BufferGeometry => {
+    geometry.computeBoundingBox();
+    const { min, max } = geometry.boundingBox!;
+    walkableSlabs.push({ minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z, top: max.y });
+    return geometry;
+  };
   const plinthSpecs: WallBoxSpec[] = [
     {
       x: hallCX,
@@ -1619,7 +1641,7 @@ export function buildOfficeWorld3D(
   const mainHallGeo = new THREE.BoxGeometry(hallW, 0.08, hallD);
   scaleBoxTopUVs(mainHallGeo, 3.8, 3.8);
   mainHallGeo.translate(hallCX, -0.04, hallCZ);
-  hallFloorGeos.push(mainHallGeo);
+  hallFloorGeos.push(layFloor(mainHallGeo));
 
   for (const room of layout.rooms) {
     const rw = room.rect.w * WORLD_SCALE;
@@ -1635,7 +1657,7 @@ export function buildOfficeWorld3D(
       const bridgeGeo = new THREE.BoxGeometry(rw, 0.076, bridgeD);
       scaleBoxTopUVs(bridgeGeo, 3.8, 3.8);
       bridgeGeo.translate(rx + rw / 2, -0.042, (bridgeZ1 + bridgeZ2) / 2);
-      hallFloorGeos.push(bridgeGeo);
+      hallFloorGeos.push(layFloor(bridgeGeo));
     }
   }
   const mergedHallGeo = mergeGeometries(hallFloorGeos, false)!;
@@ -1762,7 +1784,7 @@ export function buildOfficeWorld3D(
     const floorGeo = new THREE.BoxGeometry(rw, 0.084, rd);
     scaleBoxTopUVs(floorGeo, 3.6, 3.6);
     floorGeo.translate(rx + rw / 2, -0.038, rz + rd / 2);
-    roomFloorGeos.push(floorGeo);
+    roomFloorGeos.push(layFloor(floorGeo));
 
     const doorOnBottom = room.doorRect.y > room.rect.y + room.rect.h / 2;
     const doorX = toWorldX(room.doorRect.x);
@@ -1851,7 +1873,7 @@ export function buildOfficeWorld3D(
     const jrFloorGeo = new THREE.BoxGeometry(jrw, 0.084, jrd);
     scaleBoxTopUVs(jrFloorGeo, 3.6, 3.6);
     jrFloorGeo.translate(jrx + jrw / 2, -0.038, jrz + jrd / 2);
-    roomFloorGeos.push(jrFloorGeo);
+    roomFloorGeos.push(layFloor(jrFloorGeo));
 
     const doorX = toWorldX(janitorRoom.doorRect.x);
     const doorW = janitorRoom.doorRect.w * WORLD_SCALE;
@@ -2022,6 +2044,21 @@ export function buildOfficeWorld3D(
     }
   }
 
+  const pushEntranceSteps = (
+    pathLength: number,
+    place: (along: number, width: number, y: number, height: number, depth: number) => WallBoxSpec,
+  ) => {
+    const bottomY = -0.38;
+    for (const { width, depth, topY, start } of ENTRANCE_STEPS) {
+      const height = topY - bottomY;
+      stepSpecs.push(place(start + depth / 2, width, bottomY + height / 2, height, depth));
+    }
+    const stepsEnd = 1.36;
+    if (pathLength <= stepsEnd + 0.04) return;
+    const apronDepth = pathLength - stepsEnd + 0.08;
+    stepSpecs.push(place(stepsEnd - 0.04 + apronDepth / 2, 3.56, -0.345, 0.06, apronDepth));
+  };
+
   const mainDoorW = Math.min(2.8, Math.max(0, hallW - 1.2));
   const mainDoorLeft = hallCX - mainDoorW / 2;
   const mainDoorRight = hallCX + mainDoorW / 2;
@@ -2057,42 +2094,15 @@ export function buildOfficeWorld3D(
     });
 
     if (Math.abs(hallMaxZ - bMaxZ) < 0.25) {
-      const steps: ReadonlyArray<{
-        readonly width: number;
-        readonly depth: number;
-        readonly topY: number;
-        readonly zStart: number;
-      }> = [
-        { width: 3.4, depth: 0.4, topY: -0.15, zStart: hallMaxZ + 0.14 },
-        { width: 3.58, depth: 0.4, topY: -0.22, zStart: hallMaxZ + 0.54 },
-        { width: 3.76, depth: 0.42, topY: -0.29, zStart: hallMaxZ + 0.94 },
-      ];
-      const stepBottomY = -0.38;
-      for (const step of steps) {
-        const stepH = step.topY - stepBottomY;
-        stepSpecs.push({
-          x: hallCX,
-          y: stepBottomY + stepH / 2,
-          z: step.zStart + step.depth / 2,
-          sx: step.width,
-          sy: stepH,
-          sz: step.depth,
-        });
-      }
-
-      const lastStepEndZ = hallMaxZ + 1.36;
       const walkInnerZ = exteriorWalkMaxZ ?? qCZ + qD / 2 + 1.45;
-      if (walkInnerZ > lastStepEndZ + 0.04) {
-        const apronDepth = walkInnerZ - lastStepEndZ + 0.08;
-        stepSpecs.push({
-          x: hallCX,
-          y: -0.345,
-          z: lastStepEndZ - 0.04 + apronDepth / 2,
-          sx: 3.56,
-          sy: 0.06,
-          sz: apronDepth,
-        });
-      }
+      pushEntranceSteps(walkInnerZ - hallMaxZ, (along, width, y, height, depth) => ({
+        x: hallCX,
+        y,
+        z: hallMaxZ + along,
+        sx: width,
+        sy: height,
+        sz: depth,
+      }));
     }
   }
 
@@ -2263,14 +2273,14 @@ export function buildOfficeWorld3D(
       sz: Math.max(0.1, westDoorW - jambWidth + 0.02),
     });
     pushDoubleGlassDoor("west-park-door", hallMinX, hallCZ, westDoorW, Math.PI / 2);
-    plinthSpecs.push({
-      x: hallMinX - 0.24,
-      y: -0.042,
+    pushEntranceSteps(hallMinX - (qCX - qW / 2 - 1.45), (along, width, y, height, depth) => ({
+      x: hallMinX - along,
+      y,
       z: hallCZ,
-      sx: 0.56,
-      sy: 0.075,
-      sz: westDoorW + 0.2,
-    });
+      sx: depth,
+      sy: height,
+      sz: width,
+    }));
   }
 
   const portalCenterZ = toWorldZ(layout.newRoomDoor.rect.y + layout.newRoomDoor.rect.h / 2);
@@ -2324,6 +2334,10 @@ export function buildOfficeWorld3D(
     sy: 0.24,
     sz: dd + 0.34,
   });
+
+  for (const { x, y, z, sx, sy, sz } of [...plinthSpecs, ...stepSpecs]) {
+    walkableSlabs.push({ minX: x - sx / 2, maxX: x + sx / 2, minZ: z - sz / 2, maxZ: z + sz / 2, top: y + sy / 2 });
+  }
 
   for (const inst of [
     buildInstancedBoxes(plinthSpecs, mats.plinthMat, false, true, true),
@@ -2527,7 +2541,7 @@ export function buildOfficeWorld3D(
   scaleBoxTopUVs(bridgeGeo, 2.4, 2.4);
   bridgeGeo.translate(hallMaxX + (patioLeft - hallMaxX) / 2, -0.024, dz);
 
-  const mergedPatioGeo = mergeGeometries([patioDeckGeo, bridgeGeo], false)!;
+  const mergedPatioGeo = mergeGeometries([layFloor(patioDeckGeo), layFloor(bridgeGeo)], false)!;
   patioDeckGeo.dispose();
   bridgeGeo.dispose();
   const patioDeck = new THREE.Mesh(mergedPatioGeo, mats.patioDeckMat);
@@ -2652,7 +2666,7 @@ export function buildOfficeWorld3D(
   bar2.updateMatrix();
   bar2.matrixAutoUpdate = false;
   newRoomSpinner.add(bar1, bar2);
-  root.add(newRoomSpinner);
+  root.add(markPassable(newRoomSpinner, "hologram"));
 
   labels.push({
     id: "portal:connect-t3",
@@ -2727,6 +2741,14 @@ export function buildOfficeWorld3D(
       centerZ: occCZ,
     },
     exteriorFootprint,
+    sampleFloorY(x, z) {
+      let top: number | null = null;
+      for (const slab of walkableSlabs) {
+        if (x < slab.minX || x > slab.maxX || z < slab.minZ || z > slab.maxZ) continue;
+        if (top === null || slab.top > top) top = slab.top;
+      }
+      return top;
+    },
     agentRigs,
     agentRigByZoneId,
     animatedDoors,

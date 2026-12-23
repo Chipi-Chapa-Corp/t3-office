@@ -4407,10 +4407,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     };
 
-    const getWalkerFloorY = ({ position }: THREE.Object3D, indoorY: number): number =>
-      isPointInsideBuilding(toLayoutX(position.x), toLayoutY(position.z), propsRef.current.layout, 0)
-        ? indoorY
-        : exteriorRef.current?.sampleGroundY(position.x, position.z) ?? indoorY;
+    const getWalkerFloorY = ({ position }: THREE.Object3D): number =>
+      worldRef.current?.sampleFloorY(position.x, position.z) ??
+      exteriorRef.current?.sampleGroundY(position.x, position.z) ??
+      0;
 
     let visibleVehicles: PlacedObject<"exterior/car" | "exterior/robot_cab">[] = [];
     const placeVehicle = <Model extends string>(model: Model, { x, z, yaw }: VehiclePose): PlacedObject<Model> => ({
@@ -5397,12 +5397,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const alongSlope = skateSurf.slopeWorldX * forwardX + skateSurf.slopeWorldZ * forwardZ;
           rampSlopePitch = -Math.max(-0.55, Math.min(0.55, Math.atan(alongSlope)));
         }
-        const extGroundY = insideBuildingNow
-          ? 0
-          : exteriorRef.current
-            ? exteriorRef.current.sampleGroundY(rig.root.position.x, rig.root.position.z)
-            : -0.36;
-        const targetFloorY = sittingId ? 0 : extGroundY + rampExtraY;
+        const targetFloorY = sittingId ? 0 : getWalkerFloorY(rig.root) + rampExtraY;
         if (isSelf && (rampExtraY > 0.01 || skateparkAirRef.current.airVy > 0)) {
           rig.root.position.y = targetFloorY;
         } else {
@@ -6105,7 +6100,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           at.stars.rotation.y = t * 5.8;
           at.mesh.rotation.z = Math.sin(t * 14) * 0.22;
           at.mesh.rotation.x = 0.26 + Math.cos(t * 11) * 0.08;
-          at.mesh.position.y = getWalkerFloorY(at.mesh, INDOOR_FLOOR_Y);
+          at.mesh.position.y = getWalkerFloorY(at.mesh);
           at.mesh.updateMatrixWorld(true);
           if (at.age >= at.dizzySec) {
             at.phase = "return";
@@ -6132,7 +6127,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             at.mesh.rotation.y = lerpAngle(at.mesh.rotation.y, Math.atan2(dx, dz), Math.min(1, dt * 10));
           }
           if (dist - walkStep < 0.05) at.wayHome.shift();
-          at.mesh.position.y = getWalkerFloorY(at.mesh, INDOOR_FLOOR_Y);
+          at.mesh.position.y = getWalkerFloorY(at.mesh);
           stepWalker(at, dt);
         }
         if (isInShadowBounds(at.mesh.position.x, at.mesh.position.z)) {
@@ -6480,7 +6475,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const isDoorwayFree = !depList.some(
             (other) => other.ride === ag.ride && other.boarding.phase === "hopping" && other.boarding.progress < 0.6,
           );
-          const groundY = getWalkerFloorY(ag.mesh, ag.baseY);
+          const groundY = getWalkerFloorY(ag.mesh);
           const cab = cabRigByRideRef.current.get(ag.ride) ?? null;
           stepBoarding(ag, kerb, cab, isDoorwayFree, groundY, dt);
           ag.mesh.updateMatrixWorld();
@@ -6562,7 +6557,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           ag.mesh.position.x = nextWX;
           ag.mesh.position.z = nextWZ;
         }
-        const floorY = ag.exitedRoom ? getWalkerFloorY(ag.mesh, ag.baseY) : ag.baseY;
+        const floorY = ag.exitedRoom ? getWalkerFloorY(ag.mesh) : ag.baseY;
         ag.mesh.position.y += (floorY - ag.mesh.position.y) * Math.min(1, dt * 18);
         stepWalker(ag, dt);
         depList[depWrite++] = ag;
@@ -6864,7 +6859,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           ag.mesh.position.x = nextWX;
           ag.mesh.position.z = nextWZ;
         }
-        const floorY = ag.enteredRoom ? ag.baseY : getWalkerFloorY(ag.mesh, ag.baseY);
+        const floorY = ag.enteredRoom ? ag.baseY : getWalkerFloorY(ag.mesh);
         ag.mesh.position.y += (floorY - ag.mesh.position.y) * Math.min(1, dt * 18);
         stepWalker(ag, dt);
         if (isInShadowBounds(ag.mesh.position.x, ag.mesh.position.z)) {

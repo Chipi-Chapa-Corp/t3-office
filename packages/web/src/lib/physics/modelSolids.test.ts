@@ -28,7 +28,7 @@ function render(shapes: Readonly<Record<string, readonly SolidShape[]>>): string
       `  "${model}": [\n${list
         .map(
           (s) =>
-            `    { x: ${s.x}, z: ${s.z}, halfW: ${s.halfW}, halfD: ${s.halfD}, round: ${s.round}, top: ${s.top} },\n`,
+            `    { x: ${s.x}, z: ${s.z}, halfW: ${s.halfW}, halfD: ${s.halfD}, round: ${s.round}, bottom: ${s.bottom}, top: ${s.top} },\n`,
         )
         .join("")}  ],\n`,
   );

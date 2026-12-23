@@ -32,6 +32,7 @@ export interface SolidShape {
   readonly halfW: number;
   readonly halfD: number;
   readonly round: number;
+  readonly bottom: number;
   readonly top: number;
 }
 
@@ -47,6 +48,8 @@ export interface Collider {
   readonly reachY: number;
   readonly top: number;
 }
+
+export const BODY_SLAB = { from: 0.14, to: 1.9 } as const;
 
 const WALL_THICKNESS = 6;
 const WALL_TOP = 2.11;
@@ -84,7 +87,8 @@ export function placeSolids<Model extends string>(
   return objects.flatMap((object) => {
     const cos = Math.cos(object.rotY);
     const sin = Math.sin(object.rotY);
-    return catalog[object.model].map((shape) => {
+    const blocking = catalog[object.model].filter((shape) => shape.bottom * object.sy < BODY_SLAB.to);
+    return blocking.map((shape) => {
       const localX = shape.x * object.sx;
       const localZ = shape.z * object.sz;
       return createCollider(

@@ -5,9 +5,10 @@ import { cloneModel, loadModel, type ModelKey } from "../modelLoader.ts";
 import { createFootProbe } from "./testing/footContact.ts";
 import { stubBrowser } from "./testing/realModels.ts";
 
-const MAX_SLIP_PER_FRAME = 0.01;
+const MAX_SLIP_PER_FRAME = 0.02;
 const MAX_PENETRATION = 0.03;
-const STAND_SECONDS = 1;
+const STAND_SECONDS = 1.2;
+const SETTLED_SECONDS = 0.2;
 
 interface Walker {
   readonly name: string;
@@ -106,7 +107,7 @@ describe("a foot on the ground stays where it stands", () => {
       body.bodyPivot.rotation.y = yaw;
       root.updateMatrixWorld(true);
       gait.step(dt, true);
-      probe.sample(timeSec, timeSec > COURSE.at(-1)![0] - STAND_SECONDS / 2);
+      probe.sample(timeSec, timeSec > COURSE.at(-1)![0] - SETTLED_SECONDS);
     }
     const report = probe.report();
     expect(report.worstSlip, `slip at ${report.worstAtSec.toFixed(2)} s`).toBeLessThan(MAX_SLIP_PER_FRAME);

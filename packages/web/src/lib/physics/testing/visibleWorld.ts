@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import {
+  BODY_SLAB,
   WORLD_SCALE,
   buildOfficeColliders,
   getOfficeExteriorBounds,
@@ -8,7 +9,6 @@ import {
   type PlacedFurniture,
 } from "@t3-office/protocol";
 import { buildBoundary } from "../../boundary3d.ts";
-import { isPointInsideBuilding } from "../../collisions.ts";
 import { buildExteriorWorld } from "../../exteriorWorld3d.ts";
 import { createFurnitureMesh, getFurnitureBaseY, syncFurnitureMeshTransform } from "../../furniture3d.ts";
 import { buildOfficeWorld3D, toLayoutX, toLayoutY, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
@@ -18,7 +18,8 @@ import {
   getSkateparkWorldRect,
   sampleSkateparkSurface,
 } from "../../skatepark3d.ts";
-import { BODY_SLAB, HeightGrid } from "../heightGrid.ts";
+import { getInkOutlineMaterial } from "../../stylizedToon.ts";
+import { HeightGrid } from "../heightGrid.ts";
 import { isPassable } from "../passable.ts";
 
 export interface VisibleWorld {
@@ -58,14 +59,15 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
       ...boundary.colliders,
     ],
     floorYAt: (x, z) => {
-      const layoutX = toLayoutX(x);
-      const layoutY = toLayoutY(z);
-      if (isPointInsideBuilding(layoutX, layoutY, layout)) return 0;
-      const ramp = sampleSkateparkSurface(layoutX, layoutY, layout);
-      return exterior.sampleGroundY(x, z) + ramp.surfaceY;
+      const indoorY = office.sampleFloorY(x, z);
+      if (indoorY !== null) return indoorY;
+      return exterior.sampleGroundY(x, z) + sampleSkateparkSurface(toLayoutX(x), toLayoutY(z), layout).surfaceY;
     },
   };
 }
+
+const LOWEST_FLOOR = -0.36;
+const HIGHEST_FLOOR = 4;
 
 export interface VisibleSolids {
   readonly grid: HeightGrid;
@@ -75,9 +77,18 @@ export interface VisibleSolids {
 
 function describeMesh(mesh: THREE.Mesh): string {
   const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-  return [mesh.parent?.name, mesh.name, ...materials.map((material) => material.name || material.type)]
-    .filter(Boolean)
-    .join("/");
+  const ancestors: string[] = [];
+  mesh.traverseAncestors((node) => {
+    if (node.name) ancestors.unshift(node.name);
+  });
+  const looks = materials.map((material) =>
+    material instanceof THREE.MeshStandardMaterial ? material.name || `#${material.color.getHexString()}` : material.type,
+  );
+  return [...ancestors, mesh.name || mesh.geometry.type, ...looks].join("/");
+}
+
+function isInkOutline(mesh: THREE.Mesh): boolean {
+  return mesh.userData.isInkOutline === true || mesh.material === getInkOutlineMaterial();
 }
 
 export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell: number): VisibleSolids {
@@ -89,6 +100,7 @@ export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell
     toWorldX(bounds.x + bounds.w) + margin,
     toWorldZ(bounds.y + bounds.h) + margin,
     cell,
+    world.floorYAt,
   );
   const names: string[] = [];
   const instance = new THREE.Matrix4();
@@ -96,7 +108,7 @@ export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell
   const box = new THREE.Box3();
   const vertex = new THREE.Vector3();
   world.root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh) || object.userData.isInkOutline === true || isPassable(object)) return;
+    if (!(object instanceof THREE.Mesh) || isInkOutline(object) || isPassable(object)) return;
     const position = object.geometry.getAttribute("position");
     const index = object.geometry.getIndex()?.array ?? null;
     object.geometry.computeBoundingBox();
@@ -109,13 +121,12 @@ export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell
         matrix.multiply(instance);
       }
       box.copy(object.geometry.boundingBox!).applyMatrix4(matrix);
-      const floor = Math.min(-0.36, world.floorYAt((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2));
-      if (box.max.y < floor + BODY_SLAB.from || box.min.y > 6) continue;
+      if (box.max.y < LOWEST_FLOOR - 0.1 || box.min.y > HIGHEST_FLOOR + BODY_SLAB.to) continue;
       const positions = new Float32Array(position.count * 3);
       for (let v = 0; v < position.count; v += 1) {
         vertex.fromBufferAttribute(position, v).applyMatrix4(matrix).toArray(positions, v * 3);
       }
-      grid.addTriangles(positions, index, world.floorYAt, owner);
+      grid.addTriangles(positions, index, owner);
     }
   });
   return { grid, names, distance: grid.distanceTo((i) => grid.owner[i]! >= 0) };

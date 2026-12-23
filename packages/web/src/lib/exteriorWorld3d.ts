@@ -1280,6 +1280,8 @@ export interface ExteriorExclusionRect {
   readonly maxZ: number;
 }
 
+const LAWN_CELLS = 40;
+
 export function buildExteriorWorld(
   totalW: number,
   totalD: number,
@@ -1365,13 +1367,15 @@ export function buildExteriorWorld(
   const isOnThroughRoad = (x: number, margin: number): boolean =>
     Math.abs(x - throughRoadX) < roadW / 2 + sidewalkW + margin;
 
-  const sampleTerrainOffset = (worldX: number, worldZ: number): number => {
+  const lawnCell = terrainSize / LAWN_CELLS;
+  const levelMargin = Math.max(6, lawnCell);
+  const rollHills = (worldX: number, worldZ: number): number => {
     if (
       skateparkRect &&
-      worldX >= skateparkRect.minX - 4.0 &&
-      worldX <= skateparkRect.maxX + 6.0 &&
-      worldZ >= skateparkRect.minZ - 4.0 &&
-      worldZ <= skateparkRect.maxZ + 4.0
+      worldX >= skateparkRect.minX - levelMargin &&
+      worldX <= skateparkRect.maxX + levelMargin &&
+      worldZ >= skateparkRect.minZ - levelMargin &&
+      worldZ <= skateparkRect.maxZ + levelMargin
     ) {
       return 0;
     }
@@ -1388,6 +1392,28 @@ export function buildExteriorWorld(
       (wave1 * 0.5 + 0.5) * 1.45 + (wave2 * 0.5 + 0.5) * 0.65 + (wave3 * 0.5 + 0.5) * 0.5,
     );
     return Math.min(2.6, rawH) * hillMask;
+  };
+  const lawnRow = LAWN_CELLS + 1;
+  const lawnHeights = Float32Array.from({ length: lawnRow * lawnRow }, (_, i) =>
+    rollHills(
+      cx - terrainSize / 2 + (i % lawnRow) * lawnCell,
+      cz - terrainSize / 2 + Math.floor(i / lawnRow) * lawnCell,
+    ),
+  );
+  const sampleTerrainOffset = (worldX: number, worldZ: number): number => {
+    const along = Math.max(0, Math.min(LAWN_CELLS - 0.001, (worldX - cx) / lawnCell + LAWN_CELLS / 2));
+    const down = Math.max(0, Math.min(LAWN_CELLS - 0.001, (worldZ - cz) / lawnCell + LAWN_CELLS / 2));
+    const corner = Math.floor(down) * lawnRow + Math.floor(along);
+    const u = along % 1;
+    const v = down % 1;
+    const northEast = lawnHeights[corner + 1]!;
+    const southWest = lawnHeights[corner + lawnRow]!;
+    if (u + v <= 1) {
+      const northWest = lawnHeights[corner]!;
+      return northWest + u * (northEast - northWest) + v * (southWest - northWest);
+    }
+    const southEast = lawnHeights[corner + lawnRow + 1]!;
+    return southEast + (1 - u) * (southWest - southEast) + (1 - v) * (northEast - southEast);
   };
 
   const extMats = getExteriorSharedMaterials(anisotropy);
@@ -1415,7 +1441,7 @@ export function buildExteriorWorld(
     beeWingMat,
   } = extMats;
 
-  const lawnGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, 40, 40);
+  const lawnGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, LAWN_CELLS, LAWN_CELLS);
   lawnGeo.rotateX(-Math.PI / 2);
   const lawnPos = lawnGeo.attributes.position;
   const lawnUv = lawnGeo.attributes.uv;
@@ -1423,8 +1449,7 @@ export function buildExteriorWorld(
     for (let i = 0; i < lawnPos.count; i += 1) {
       const vx = lawnPos.getX(i);
       const vz = lawnPos.getZ(i);
-      const wy = sampleTerrainOffset(cx + vx, cz + vz);
-      lawnPos.setY(i, wy);
+      lawnPos.setY(i, lawnHeights[i]!);
       lawnUv.setXY(i, (vx + terrainSize * 0.5) / 4.2, (vz + terrainSize * 0.5) / 4.2);
     }
     lawnPos.needsUpdate = true;
@@ -2973,10 +2998,10 @@ export function buildExteriorWorld(
   const sampleGroundY = (worldX: number, worldZ: number): number => {
     if (
       skateparkRect &&
-      worldX >= skateparkRect.minX - 0.5 &&
-      worldX <= skateparkRect.maxX + 0.5 &&
-      worldZ >= skateparkRect.minZ - 0.5 &&
-      worldZ <= skateparkRect.maxZ + 0.5
+      worldX >= skateparkRect.minX - 0.4 &&
+      worldX <= skateparkRect.maxX + 0.4 &&
+      worldZ >= skateparkRect.minZ - 0.4 &&
+      worldZ <= skateparkRect.maxZ + 0.4
     ) {
       return groundY + 0.08;
     }

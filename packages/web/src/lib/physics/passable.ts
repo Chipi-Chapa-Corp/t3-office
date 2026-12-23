@@ -5,6 +5,7 @@ export const PASSABLE = {
   flowers: "stems bend underfoot",
   insects: "fly away from a walker",
   light: "beams, glows and shadows have no body",
+  hologram: "the plus sign over the new-room pad is projected light",
   door: "swings open before a walker reaches it",
   character: "moves by itself and blocks through its own collider",
   vehicle: "moves by itself and blocks through its own collider",

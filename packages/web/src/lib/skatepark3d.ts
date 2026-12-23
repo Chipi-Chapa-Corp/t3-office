@@ -12,6 +12,10 @@ import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
 const GROUND_Y = -0.36;
 const SLAB_TOP_OFFSET = 0.06;
 const MAX_STEP_UP_HEIGHT = 0.44;
+const BODY_REACH = 9;
+const BODY_DIRECTIONS = Array.from({ length: 16 }, (_, i) => [Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8)] as const);
+const PUSH_STEP = 2;
+const MAX_PUSHES = 5;
 const DECK_DEPTH = 0.95;
 
 export interface SkateparkSurfaceSample {
@@ -161,7 +165,7 @@ function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
       cx: cx - 0.4,
       cz: cz + 6.9,
       halfW: 3.3,
-      halfD: 0.34,
+      halfD: 0.12,
       height: 1.46,
       dirX: 0,
       dirZ: 0,
@@ -188,6 +192,14 @@ function evalCurvedRampHeight(t: number, height: number, kind: "spine" | "quarte
   const h = height * Math.pow(clamped, power);
   const dhdt = clamped > 0.001 ? height * power * Math.pow(clamped, power - 1) : 0;
   return { h, dhdt };
+}
+
+function evalFunboxHeight(s: RampSpec, dx: number, dz: number) {
+  const flatHalfW = s.halfW * 0.44;
+  const flatHalfD = s.halfD * 0.46;
+  const rx = Math.min(1, Math.max(0, 1 - (Math.abs(dx) - flatHalfW) / (s.halfW - flatHalfW)));
+  const rz = Math.min(1, Math.max(0, 1 - (Math.abs(dz) - flatHalfD) / (s.halfD - flatHalfD)));
+  return { flatHalfW, flatHalfD, rx, rz, h: s.height * Math.min(rx, rz) };
 }
 
 export function sampleSkateparkSurface(
@@ -251,17 +263,7 @@ export function sampleSkateparkSurface(
     }
 
     if (s.kind === "funbox") {
-      const flatHalfW = s.halfW * 0.44;
-      const flatHalfD = s.halfD * 0.46;
-      const rx =
-        Math.abs(dx) <= flatHalfW
-          ? 1
-          : Math.max(0, 1 - (Math.abs(dx) - flatHalfW) / (s.halfW - flatHalfW));
-      const rz =
-        Math.abs(dz) <= flatHalfD
-          ? 1
-          : Math.max(0, 1 - (Math.abs(dz) - flatHalfD) / (s.halfD - flatHalfD));
-      const h = s.height * Math.min(rx, rz);
+      const { flatHalfW, flatHalfD, rx, rz, h } = evalFunboxHeight(s, dx, dz);
       if (h > bestY) {
         bestY = h;
         const slopeX =
@@ -328,6 +330,25 @@ export function sampleSkateparkSurface(
   };
 }
 
+function keepBodyBesideRamps(x: number, y: number, currentElevY: number, layout: OfficeLayout): SkateparkWallResolution {
+  for (let pushes = 0; pushes < MAX_PUSHES; pushes += 1) {
+    const standing = Math.max(currentElevY, sampleSkateparkSurface(x, y, layout).surfaceY);
+    let awayX = 0;
+    let awayY = 0;
+    for (const [dirX, dirY] of BODY_DIRECTIONS) {
+      const beside = sampleSkateparkSurface(x + dirX * BODY_REACH, y + dirY * BODY_REACH, layout);
+      if (beside.surfaceY - standing <= MAX_STEP_UP_HEIGHT) continue;
+      awayX -= dirX;
+      awayY -= dirY;
+    }
+    const strength = Math.hypot(awayX, awayY);
+    if (strength < 0.01) return { x, y, hitWall: pushes > 0 };
+    x += (awayX / strength) * PUSH_STEP;
+    y += (awayY / strength) * PUSH_STEP;
+  }
+  return { x, y, hitWall: true };
+}
+
 export function resolveSkateparkWallCollision(
   prevLayoutX: number,
   prevLayoutY: number,
@@ -348,7 +369,7 @@ export function resolveSkateparkWallCollision(
     }
   }
   if (nextSample.surfaceY - climbBase <= MAX_STEP_UP_HEIGHT) {
-    return { x: nextLayoutX, y: nextLayoutY, hitWall: false };
+    return keepBodyBesideRamps(nextLayoutX, nextLayoutY, currentElevY, layout);
   }
 
   const tryX = sampleSkateparkSurface(nextLayoutX, prevLayoutY, layout);
@@ -589,7 +610,7 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
       new THREE.BoxGeometry(park.width + 0.8, 0.16, 0.22),
       hazardYellowMat,
     );
-    curb.position.set(park.cx, GROUND_Y + 0.08, sz);
+    curb.position.set(park.cx, GROUND_Y, sz);
     curb.castShadow = true;
     curb.receiveShadow = true;
     group.add(curb);
@@ -694,8 +715,11 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
       railTop.castShadow = true;
       group.add(railTop);
       for (const ox of [-s.halfW * 0.72, 0, s.halfW * 0.72]) {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.5, 8), poleMat);
-        leg.position.set(s.cx + ox, GROUND_Y + SLAB_TOP_OFFSET + s.height - 0.25, s.cz);
+        const footY = Math.max(
+          ...specs.filter((ramp) => ramp.kind === "funbox").map((ramp) => evalFunboxHeight(ramp, s.cx + ox - ramp.cx, s.cz - ramp.cz).h),
+        );
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, s.height - footY, 8), poleMat);
+        leg.position.set(s.cx + ox, GROUND_Y + SLAB_TOP_OFFSET + (s.height + footY) / 2, s.cz);
         group.add(leg);
       }
     }

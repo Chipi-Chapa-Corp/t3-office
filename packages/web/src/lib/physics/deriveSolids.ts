@@ -7,6 +7,9 @@ const UPPER_TOLERANCE = 0.1;
 const LEVEL_STEP = 0.3;
 const SAME_LEVEL_SHARE = 0.9;
 const MARGIN = 6 * CELL;
+const OVERHANG_FROM = 1.2;
+const HIGHEST_OVERHANG = 2.6;
+const OVERHANG_STEP = 0.2;
 
 interface Span {
   readonly col0: number;
@@ -23,6 +26,7 @@ function roundShape(shape: SolidShape): SolidShape {
     halfW: round(shape.halfW),
     halfD: round(shape.halfD),
     round: round(shape.round),
+    bottom: round(shape.bottom),
     top: round(shape.top),
   };
 }
@@ -103,7 +107,12 @@ function distanceToShape(shape: SolidShape, x: number, z: number): number {
   return Math.hypot(dx, dz) - shape.round;
 }
 
-function coverWithShapes(grid: HeightGrid, mask: Uint8Array, top: number, tolerance: number): SolidShape[] {
+function coverWithShapes(
+  grid: HeightGrid,
+  mask: Uint8Array,
+  { bottom, top }: Pick<SolidShape, "bottom" | "top">,
+  tolerance: number,
+): SolidShape[] {
   const half = CELL / 2;
   const cells = [...mask.keys()].filter((index) => mask[index]);
   const toMask = grid.distanceTo((index) => mask[index] === 1);
@@ -129,7 +138,7 @@ function coverWithShapes(grid: HeightGrid, mask: Uint8Array, top: number, tolera
     let shape: SolidShape;
     if (countWanted(insideCircle) > countWanted(insideRect)) {
       const round = Math.max(...insideCircle.map((i) => Math.hypot(grid.x(i) - seedX, grid.z(i) - seedZ))) + half;
-      shape = { x: seedX, z: seedZ, halfW: 0, halfD: 0, round, top };
+      shape = { x: seedX, z: seedZ, halfW: 0, halfD: 0, round, bottom, top };
     } else {
       const xs = insideRect.map((index) => grid.x(index));
       const zs = insideRect.map((index) => grid.z(index));
@@ -137,7 +146,15 @@ function coverWithShapes(grid: HeightGrid, mask: Uint8Array, top: number, tolera
       const x1 = Math.max(...xs) + half;
       const z0 = Math.min(...zs) - half;
       const z1 = Math.max(...zs) + half;
-      shape = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, halfW: (x1 - x0) / 2, halfD: (z1 - z0) / 2, round: 0, top };
+      shape = {
+        x: (x0 + x1) / 2,
+        z: (z0 + z1) / 2,
+        halfW: (x1 - x0) / 2,
+        halfD: (z1 - z0) / 2,
+        round: 0,
+        bottom,
+        top,
+      };
     }
     shapes.push(shape);
     for (const index of remaining) {
@@ -160,11 +177,24 @@ export function shapesFromTriangles(
     maxZ = Math.max(maxZ, positions[i + 2]!);
   }
   const snap = (value: number) => Math.floor(value / CELL) * CELL;
-  const grid = new HeightGrid(snap(minX - MARGIN), snap(minZ - MARGIN), maxX + MARGIN, maxZ + MARGIN, CELL);
-  grid.addTriangles(positions, index, () => 0, 0);
-  const bands = splitIntoLevels([...grid.top].filter(Number.isFinite));
-  return bands.flatMap((band, i) => {
-    const mask = Uint8Array.from(grid.top, (height) => (height >= (i === 0 ? 0 : band[0]!) ? 1 : 0));
-    return coverWithShapes(grid, mask, median(band), i === 0 ? TOLERANCE : UPPER_TOLERANCE).map(roundShape);
+  const grid = new HeightGrid(snap(minX - MARGIN), snap(minZ - MARGIN), maxX + MARGIN, maxZ + MARGIN, CELL, () => 0, HIGHEST_OVERHANG);
+  grid.addTriangles(positions, index, 0);
+  const isStanding = (i: number) => grid.bottom[i]! < OVERHANG_FROM;
+  const bands = splitIntoLevels([...grid.top.filter((height, i) => height > 0 && isStanding(i))]);
+  const standing = bands.flatMap((band, level) => {
+    const from = level === 0 ? 0 : band[0]!;
+    const mask = Uint8Array.from(grid.top, (height, i) => (height >= from && isStanding(i) ? 1 : 0));
+    return coverWithShapes(grid, mask, { bottom: 0, top: median(band) }, level === 0 ? TOLERANCE : UPPER_TOLERANCE);
   });
+  const overhanging: SolidShape[] = [];
+  for (let from = OVERHANG_FROM; from < HIGHEST_OVERHANG; from += OVERHANG_STEP) {
+    const isAtLevel = (_: number, i: number) => grid.bottom[i]! >= from && grid.bottom[i]! < from + OVERHANG_STEP;
+    const mask = Uint8Array.from(grid.bottom, (_, i) => (isAtLevel(_, i) ? 1 : 0));
+    const range = {
+      bottom: Math.min(...grid.bottom.filter(isAtLevel)),
+      top: Math.max(...grid.top.filter(isAtLevel)),
+    };
+    overhanging.push(...coverWithShapes(grid, mask, range, TOLERANCE));
+  }
+  return [...standing, ...overhanging].map(roundShape);
 }
