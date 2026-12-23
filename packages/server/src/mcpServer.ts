@@ -975,8 +975,8 @@ const SPEECH_STATUS_NOTES: Record<SayResult["status"], string> = {
   paused:
     "People paused agent speech. The phrase waits, and is dropped if they do not resume soon. Do not retry.",
   disabled: "The owner of this T3 has not let their agents speak. Nothing was queued.",
-  private_room:
-    "Only agents from unlocked rooms may speak, and this thread has no unlocked room in the office. Only its owner can unlock it. Nothing was queued.",
+  no_room:
+    "Only agents with a room on the office map may speak, and this thread has none. Nothing was queued.",
   no_call: "There is no voice call right now. Nothing was queued.",
   empty: "Nothing is left to say after removing links, paths and code. Nothing was queued.",
   too_long: `The phrase is longer than ${MAX_PHRASE_LENGTH} characters. Nothing was queued.`,

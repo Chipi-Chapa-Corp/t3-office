@@ -44,7 +44,7 @@ export interface AgentSpeechQueueOptions {
 
 export type SpeechRefusal =
   | "disabled"
-  | "private_room"
+  | "no_room"
   | "no_call"
   | "empty"
   | "too_long"
@@ -181,7 +181,7 @@ export class AgentSpeechQueue {
   say(hostId: string, threadId: string, rawText: string): SayResult {
     if (!this.isAllowed(hostId)) return { status: "disabled" };
     const agent = this.#options.findSpeakingAgent(hostId, threadId);
-    if (agent === null) return { status: "private_room" };
+    if (agent === null) return { status: "no_room" };
     if (!this.#options.call.isConnected()) return { status: "no_call" };
     const text = cleanTextForSpeech(rawText);
     if (text.length === 0) return { status: "empty" };

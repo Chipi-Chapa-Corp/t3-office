@@ -665,7 +665,7 @@ export async function startOfficeServer(
       const room = isHostOwnerPresent(hostId)
         ? findSharedOfficeRoom(layout, hostId, threadId)
         : null;
-      if (!room?.unlocked) return null;
+      if (!room) return null;
       const subagentDesk = layout.zones.find(
         (zone) =>
           zone.hostId === hostId &&

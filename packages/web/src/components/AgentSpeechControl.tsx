@@ -74,7 +74,7 @@ export function AgentSpeechConsent({
     >
       <span style={{ display: "grid", gap: "0.125rem" }}>
         <span className="audio-mixer-name">Let my agents speak in the call</span>
-        <span style={{ color: "var(--text-muted)" }}>Experimental, unlocked rooms only</span>
+        <span style={{ color: "var(--text-muted)" }}>Experimental</span>
       </span>
       <input
         type="checkbox"

@@ -124,7 +124,7 @@ describe("agent speech in a voice call", () => {
     );
     call = new FakeVoiceCall();
     discord.call = call;
-    t3 = await startT3Host(["open-1", "open-2", "locked", "unpinned"]);
+    t3 = await startT3Host(["room-1", "room-2", "unpinned"]);
     office = await startOfficeServer({
       port: 0,
       allowPrivateHosts: true,
@@ -141,11 +141,8 @@ describe("agent speech in a voice call", () => {
     await new Promise((resolve) => browser.once("open", resolve));
     send({ type: "join", name: "Alice" });
     hostId = await waitFor(() => office.hosts.getHostSummaries().find((host) => host.connected)?.id);
-    for (const threadId of ["open-1", "open-2", "locked"]) send({ type: "pin_thread", hostId, threadId });
-    for (const threadId of ["open-1", "open-2"]) {
-      send({ type: "set_room_lock", hostId, threadId, unlocked: true });
-    }
-    await waitFor(() => office.office.getLayout().rooms.filter((room) => room.unlocked).length === 2);
+    for (const threadId of ["room-1", "room-2"]) send({ type: "pin_thread", hostId, threadId });
+    await waitFor(() => office.office.getLayout().rooms.length === 2);
   });
 
   afterEach(async () => {
@@ -162,7 +159,7 @@ describe("agent speech in a voice call", () => {
 
   it("stays invisible and silent until the host owner turns it on", async () => {
     expect((await toolNames()).filter((name) => /spe(ak|ech)/.test(name))).toEqual([]);
-    expect(await speak("open-1")).toMatchObject({ status: "disabled" });
+    expect(await speak("room-1")).toMatchObject({ status: "disabled" });
     await pause(2_000);
     expect(call.heard).toEqual([]);
   });
@@ -175,15 +172,14 @@ describe("agent speech in a voice call", () => {
     expect(t3.launchMessages.map((message) => message.includes("office_speak"))).toEqual([false, true]);
   });
 
-  it("lets only agents of the consenting owner's open rooms speak", async () => {
+  it("lets only agents of the consenting owner's rooms speak, locked or not", async () => {
     await allowSpeech();
     expect(await toolNames()).toContain("office_speak");
     expect(await toolNames("stranger")).not.toContain("office_speak");
-    expect(await speak("locked")).toMatchObject({ status: "private_room" });
-    expect(await speak("unpinned")).toMatchObject({ status: "private_room" });
-    expect((await useTool("office_speak", { threadId: "open-1", text: "hi" }, "stranger")).isError).toBe(true);
+    expect(await speak("unpinned")).toMatchObject({ status: "no_room" });
+    expect((await useTool("office_speak", { threadId: "room-1", text: "hi" }, "stranger")).isError).toBe(true);
     expect((await useTool("office_speech_pause", { paused: false })).isError).toBe(true);
-    expect(await speak("open-1")).toMatchObject({
+    expect(await speak("room-1")).toMatchObject({
       status: "queued",
       queue: { paused: false, speakingNow: null, waitingPhrases: 1 },
     });
@@ -191,12 +187,12 @@ describe("agent speech in a voice call", () => {
 
   it("plays phrases one after another, is cut off by a person and by the pause button, and resumes", async () => {
     await allowSpeech();
-    await speak("open-1");
-    await speak("open-2");
+    await speak("room-1");
+    await speak("room-2");
     await waitFor(isAudible);
     const speaking = messages.findLast((m) => m.type === "agent_speech_state");
     const desk = office.office.getLayout().zones.find((zone) => zone.id === speaking?.state.speaker?.zoneId);
-    expect(desk).toMatchObject({ kind: "main_desk", threadId: "open-1" });
+    expect(desk).toMatchObject({ kind: "main_desk", threadId: "room-1" });
 
     await call.talk("1", tone(400, 2));
     expect(isAudible()).toBe(false);
