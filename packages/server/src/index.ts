@@ -66,7 +66,7 @@ import {
   handleOfficeMcpHttp,
   type McpFurnitureInteractionResult,
 } from "./mcpServer.ts";
-import { hideOfficeBriefing, OfficeBriefings, withOfficeBriefing } from "./officeBriefing.ts";
+import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { TunnelHub } from "./tunnelHub.ts";
@@ -1167,7 +1167,7 @@ export async function startOfficeServer(
   }
 
   const mediaHistory = new MediaHistory(options.stateFile);
-  const briefings = new OfficeBriefings();
+  const briefings = new OfficeBriefings((hostId) => agentSpeech.isAllowed(hostId));
 
   function collectThreadMedia(hostId: string, threadId: string, result: T3ReadThreadResult) {
     const chat = vakhterSession.chatMessages(hostId, threadId, result.messages);
@@ -3919,7 +3919,7 @@ export async function startOfficeServer(
         if (clearedPtt) {
           broadcast({ type: "avatar_updated", avatar: clearedPtt });
         }
-        const message = msg.message?.trim() ? withOfficeBriefing(msg.message) : undefined;
+        const message = msg.message?.trim() ? briefings.brief(msg.hostId, msg.message) : undefined;
         const threadId = await adapter.launchThread({
           projectId: msg.projectId,
           title: msg.title,

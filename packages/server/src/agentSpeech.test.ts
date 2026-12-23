@@ -40,7 +40,8 @@ function tone(durationMs: number, channels: 1 | 2): Buffer {
   return pcm;
 }
 
-async function startT3Host(threadIds: readonly string[]): Promise<http.Server> {
+async function startT3Host(threadIds: readonly string[]): Promise<{ server: http.Server; launchMessages: readonly string[] }> {
+  const launchMessages: string[] = [];
   const answers: Record<string, unknown> = {
     t3_project_list: { projects: [{ id: "project", name: "App", path: "/tmp/app" }] },
     t3_thread_list: {
@@ -61,6 +62,7 @@ async function startT3Host(threadIds: readonly string[]): Promise<http.Server> {
     let body = "";
     for await (const chunk of req) body += String(chunk);
     const { id, method, params } = JSON.parse(body);
+    if (params?.name === "t3_thread_launch") launchMessages.push(params.arguments.message);
     const result =
       method === "tools/call"
         ? { content: [{ type: "text", text: JSON.stringify(answers[params.name] ?? {}) }] }
@@ -69,7 +71,7 @@ async function startT3Host(threadIds: readonly string[]): Promise<http.Server> {
     res.end(JSON.stringify({ jsonrpc: "2.0", id, result }));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  return server;
+  return { server, launchMessages };
 }
 
 interface McpResult {
@@ -80,7 +82,7 @@ interface McpResult {
 
 describe("agent speech in a voice call", () => {
   let call: FakeVoiceCall;
-  let t3: http.Server;
+  let t3: Awaited<ReturnType<typeof startT3Host>>;
   let office: RunningOfficeServer;
   let browser: WebSocket;
   let hostId: string;
@@ -128,7 +130,7 @@ describe("agent speech in a voice call", () => {
       allowPrivateHosts: true,
       discordBotToken: "test",
       azureSpeech: { key: "k", region: "r", voice: "v", enableStt: false },
-      initialT3Url: `http://127.0.0.1:${(t3.address() as AddressInfo).port}`,
+      initialT3Url: `http://127.0.0.1:${(t3.server.address() as AddressInfo).port}`,
       initialT3Token: TOKEN,
       initialT3Name: "Alice PC",
       initialT3OwnerName: "Alice",
@@ -149,7 +151,7 @@ describe("agent speech in a voice call", () => {
   afterEach(async () => {
     browser.close();
     await office.close();
-    t3.close();
+    t3.server.close();
     vi.restoreAllMocks();
   });
 
@@ -163,6 +165,14 @@ describe("agent speech in a voice call", () => {
     expect(await speak("open-1")).toMatchObject({ status: "disabled" });
     await pause(2_000);
     expect(call.heard).toEqual([]);
+  });
+
+  it("tells newly launched agents about the tool only after the owner turns it on", async () => {
+    const launch = () => useTool("office_t3_thread_launch", { hostId, title: "New", message: "Task" });
+    await launch();
+    await allowSpeech();
+    await launch();
+    expect(t3.launchMessages.map((message) => message.includes("office_speak"))).toEqual([false, true]);
   });
 
   it("lets only agents of the consenting owner's open rooms speak", async () => {
