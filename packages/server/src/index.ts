@@ -89,6 +89,7 @@ import { type AzureSpeechConfig } from "./discord/azureSpeech.ts";
 import { AgentSpeechQueue } from "./discord/agentSpeechQueue.ts";
 import { type PollyTtsConfig } from "./discord/pollyTts.ts";
 import { VakhterSession } from "./discord/vakhterSession.ts";
+import { announceStarted, isStandby, waitForPreviousVersion } from "./handover.ts";
 import { DiscordVakhterBot } from "./discord/voiceBot.ts";
 import {
   DEFAULT_ALLOWED_CHAT_IDS,
@@ -300,7 +301,7 @@ export interface RunningOfficeServer {
   readonly port: number;
   readonly hosts: HostRegistry;
   readonly office: OfficeState;
-  close(): Promise<void>;
+  close(options?: { readonly stayInVoiceChannel: boolean }): Promise<void>;
 }
 
 export async function startOfficeServer(
@@ -461,18 +462,19 @@ export async function startOfficeServer(
     }
   }
   let graffitiSaveTimer: ReturnType<typeof setTimeout> | null = null;
-  const scheduleSaveGraffiti = (): void => {
+  const saveGraffiti = (): void => {
+    graffitiSaveTimer = null;
     if (!graffitiFilePath) return;
+    try {
+      fs.mkdirSync(path.dirname(graffitiFilePath), { recursive: true });
+      fs.writeFileSync(graffitiFilePath, JSON.stringify(graffitiStrokes));
+    } catch {
+      void 0;
+    }
+  };
+  const scheduleSaveGraffiti = (): void => {
     if (graffitiSaveTimer) clearTimeout(graffitiSaveTimer);
-    graffitiSaveTimer = setTimeout(() => {
-      graffitiSaveTimer = null;
-      try {
-        fs.mkdirSync(path.dirname(graffitiFilePath), { recursive: true });
-        fs.writeFileSync(graffitiFilePath, JSON.stringify(graffitiStrokes));
-      } catch {
-        void 0;
-      }
-    }, 800);
+    graffitiSaveTimer = setTimeout(saveGraffiti, 800);
     graffitiSaveTimer.unref?.();
   };
 
@@ -4475,19 +4477,22 @@ export async function startOfficeServer(
     port: boundPort,
     hosts,
     office,
-    close: () =>
+    close: (closeOptions) =>
       new Promise<void>((resolve) => {
         closed = true;
         janitor.stop();
         clearInterval(standProbeTimer);
         clearInterval(heartbeatTimer);
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
-        if (graffitiSaveTimer) clearTimeout(graffitiSaveTimer);
+        if (graffitiSaveTimer) {
+          clearTimeout(graffitiSaveTimer);
+          saveGraffiti();
+        }
         frontendWatcher?.close();
         hosts.stopPolling();
         agentSpeech.dispose();
         vakhterSession.dispose();
-        if (vakhterBot) {
+        if (vakhterBot && !closeOptions?.stayInVoiceChannel) {
           void vakhterBot.stop().catch(() => undefined);
         }
         if (telegramBot) {
@@ -4559,6 +4564,8 @@ if (isEntrypoint) {
   const vakhterPhaseFile = path.join(os.tmpdir(), "vakhter-phase");
   let writtenVakhterPhase: VakhterPhase | null = null;
 
+  if (isStandby) await waitForPreviousVersion();
+
   void startOfficeServer({
     port,
     demoMode,
@@ -4588,14 +4595,17 @@ if (isEntrypoint) {
       `[t3-office] server listening on http://0.0.0.0:${running.port}${demoMode ? " (demo host enabled)" : ""}${pollyTts ? ` (polly tts: ${pollyTts.region}, voice=${pollyTts.voice}, engine=${pollyTts.engine})` : ""}${azureSpeech ? ` (azure speech: ${azureSpeech.region}, voice=${azureSpeech.voice}, stt=${azureSpeech.enableStt ? "on" : "off"})` : ""}\n`,
     );
     let shuttingDown = false;
-    const shutdown = () => {
+    const shutdown = (stayInVoiceChannel: boolean) => {
       if (shuttingDown) return;
       shuttingDown = true;
       const force = setTimeout(() => process.exit(0), 250);
       force.unref();
-      void running.close().finally(() => process.exit(0));
+      void running.close({ stayInVoiceChannel }).finally(() => process.exit(0));
     };
-    process.once("SIGTERM", shutdown);
-    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", () => shutdown(false));
+    process.once("SIGINT", () => shutdown(false));
+    if (isStandby) {
+      announceStarted(() => shutdown(true));
+    }
   });
 }
