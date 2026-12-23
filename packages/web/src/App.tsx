@@ -8,6 +8,9 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
 } from "react";
 import {
   Armchair,
@@ -100,6 +103,8 @@ import {
   type VehicleTrickEvent,
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
+import { ComposerDraft } from "./lib/composerDraft.ts";
+import { reuseUnchanged } from "./lib/reuseUnchanged.ts";
 import { preloadFurnitureThumbAtlas } from "./lib/furniture3d.ts";
 import { AuthRequiredError, BrowserIdentityProvider } from "./lib/identity.ts";
 import { isDiscordActivity, withBasePath } from "./lib/appUrl.ts";
@@ -240,6 +245,25 @@ function selectionMatchesProviders(
   return false;
 }
 
+function receive<T>(received: RefObject<T>, next: T, publish: (value: T) => void): void {
+  const merged = reuseUnchanged(received.current, next);
+  if (merged === received.current) return;
+  received.current = merged;
+  publish(merged);
+}
+
+function receiveByKey<T>(
+  received: Map<string, T>,
+  key: string,
+  next: T,
+  publish: Dispatch<SetStateAction<Record<string, T>>>,
+): void {
+  const merged = reuseUnchanged(received.get(key), next);
+  if (merged === received.get(key)) return;
+  received.set(key, merged);
+  publish((prev) => ({ ...prev, [key]: merged }));
+}
+
 function deriveRoomTitle(text: string): string {
   const firstLine = text.split(/\r?\n/).find((l) => l.trim().length > 0)?.trim() ?? "New Thread";
   return firstLine.length > 52 ? `${firstLine.slice(0, 51)}…` : firstLine;
@@ -362,7 +386,7 @@ export function App() {
   >({});
   const [loadingThreadKey, setLoadingThreadKey] = useState<string | null>(null);
 
-  const [draft, setDraft] = useState("");
+  const composerDraft = useMemo(() => new ComposerDraft(), []);
   const draftStorageKeyRef = useRef<string>("");
   const canWriteActiveZoneRef = useRef<boolean>(false);
   const [attachmentsByKey, setAttachmentsByKey] = useState<
@@ -371,7 +395,6 @@ export function App() {
   const [avatarColorMap, setAvatarColorMap] = useState<ReadonlyMap<string, string>>(
     () => new Map(),
   );
-  const [tentativeVoice, setTentativeVoice] = useState("");
   const [recording, setRecording] = useState(false);
   const [isSelfTyping, setIsSelfTyping] = useState(false);
   const [isSelfSpeaking, setIsSelfSpeaking] = useState(false);
@@ -499,10 +522,11 @@ export function App() {
   const selfZoneRef = useRef<string | null>(null);
   const layoutKeyRef = useRef(layoutKey);
   const statusKeyRef = useRef("");
-  const hostsDigestRef = useRef("");
-  const threadsDigestRef = useRef("");
-  const availThreadsDigestRef = useRef("");
-  const furnitureDigestRef = useRef("");
+  const receivedHostsRef = useRef(hosts);
+  const receivedThreadsRef = useRef(threads);
+  const receivedAvailableThreadsRef = useRef(availableThreads);
+  const receivedFurnitureRef = useRef(furniture);
+  const receivedVakhterRef = useRef(vakhter);
   const serverClockOffsetRef = useRef(0);
   const furnitureRef = useRef(furniture);
   furnitureRef.current = furniture;
@@ -512,8 +536,10 @@ export function App() {
   identityRef.current = identity;
   const nameInputRef = useRef(nameInput);
   nameInputRef.current = nameInput;
-  const messagesDigestRef = useRef(new Map<string, string>());
-  const activityDigestRef = useRef(new Map<string, string>());
+  const receivedMessagesRef = useRef(new Map<string, T3Message[]>());
+  const receivedActivityRef = useRef(new Map<string, T3ActivityItem[]>());
+  const receivedBrowserTabsRef = useRef(new Map<string, T3BrowserTab[]>());
+  const receivedDevicesRef = useRef(new Map<string, T3DeviceSession[]>());
   const threadConfigDigestRef = useRef(new Map<string, string>());
   const pendingThreadConfigRef = useRef(new Map<string, { digest: string; at: number }>());
   const avatarColorsDigestRef = useRef("");
@@ -739,17 +765,11 @@ export function App() {
           setLayoutKey(nextKey);
           avatarStore.setAll(msg.avatars);
           syncUiFromAvatarStore();
-          hostsDigestRef.current = JSON.stringify(msg.hosts);
-          threadsDigestRef.current = JSON.stringify(msg.threads);
-          availThreadsDigestRef.current = JSON.stringify(msg.availableThreads);
-          furnitureDigestRef.current = JSON.stringify(msg.furniture);
-          setHosts(msg.hosts);
-          setThreads(msg.threads);
-          setAvailableThreads(msg.availableThreads);
-          setFurniture(msg.furniture);
-          if (msg.vakhter) {
-            setVakhter(msg.vakhter);
-          }
+          receive(receivedHostsRef, msg.hosts, setHosts);
+          receive(receivedThreadsRef, msg.threads, setThreads);
+          receive(receivedAvailableThreadsRef, msg.availableThreads, setAvailableThreads);
+          receive(receivedFurnitureRef, msg.furniture, setFurniture);
+          if (msg.vakhter) receive(receivedVakhterRef, msg.vakhter, setVakhter);
           if (msg.janitor) {
             janitorStateRef.current = msg.janitor;
           }
@@ -862,29 +882,11 @@ export function App() {
           }
           avatarStore.setAll(msg.avatars);
           syncUiFromAvatarStore();
-          const nextHostsDigest = JSON.stringify(msg.hosts);
-          if (nextHostsDigest !== hostsDigestRef.current) {
-            hostsDigestRef.current = nextHostsDigest;
-            setHosts(msg.hosts);
-          }
-          const nextThreadsDigest = JSON.stringify(msg.threads);
-          if (nextThreadsDigest !== threadsDigestRef.current) {
-            threadsDigestRef.current = nextThreadsDigest;
-            setThreads(msg.threads);
-          }
-          const nextAvailDigest = JSON.stringify(msg.availableThreads);
-          if (nextAvailDigest !== availThreadsDigestRef.current) {
-            availThreadsDigestRef.current = nextAvailDigest;
-            setAvailableThreads(msg.availableThreads);
-          }
-          const nextFurnDigest = JSON.stringify(msg.furniture);
-          if (nextFurnDigest !== furnitureDigestRef.current) {
-            furnitureDigestRef.current = nextFurnDigest;
-            setFurniture(msg.furniture);
-          }
-          if (msg.vakhter) {
-            setVakhter(msg.vakhter);
-          }
+          receive(receivedHostsRef, msg.hosts, setHosts);
+          receive(receivedThreadsRef, msg.threads, setThreads);
+          receive(receivedAvailableThreadsRef, msg.availableThreads, setAvailableThreads);
+          receive(receivedFurnitureRef, msg.furniture, setFurniture);
+          if (msg.vakhter) receive(receivedVakhterRef, msg.vakhter, setVakhter);
           if (msg.janitor) {
             janitorStateRef.current = msg.janitor;
           }
@@ -896,7 +898,7 @@ export function App() {
           return;
         }
         if (msg.type === "vakhter_state") {
-          setVakhter(msg.state);
+          receive(receivedVakhterRef, msg.state, setVakhter);
           return;
         }
         if (msg.type === "agent_speech_state") {
@@ -904,11 +906,7 @@ export function App() {
           return;
         }
         if (msg.type === "furniture_sync") {
-          const nextFurnDigest = JSON.stringify(msg.furniture);
-          if (nextFurnDigest !== furnitureDigestRef.current) {
-            furnitureDigestRef.current = nextFurnDigest;
-            setFurniture(msg.furniture);
-          }
+          receive(receivedFurnitureRef, msg.furniture, setFurniture);
           return;
         }
         if (msg.type === "furniture_thrown") {
@@ -953,8 +951,16 @@ export function App() {
           return;
         }
         if (msg.type === "avatar_updated") {
+          const known = avatarStore.get(msg.avatar.id);
           avatarStore.upsert(msg.avatar);
-          syncUiFromAvatarStore();
+          if (
+            msg.avatar.id === selfIdRef.current ||
+            known?.activeZoneId !== msg.avatar.activeZoneId ||
+            known.name !== msg.avatar.name ||
+            known.color !== msg.avatar.color
+          ) {
+            syncUiFromAvatarStore();
+          }
           return;
         }
         if (msg.type === "avatar_left") {
@@ -978,30 +984,10 @@ export function App() {
             mediaFetchedCountRef.current.set(key, items.length);
             setMediaItemsByKey((prev) => new Map(prev).set(key, items));
           }
-          const msgDigest = JSON.stringify(msg.messages);
-          if (messagesDigestRef.current.get(key) !== msgDigest) {
-            messagesDigestRef.current.set(key, msgDigest);
-            setMessagesByKey((prev) => ({ ...prev, [key]: msg.messages }));
-          }
-          const actDigest = JSON.stringify(msg.activity);
-          if (activityDigestRef.current.get(key) !== actDigest) {
-            activityDigestRef.current.set(key, actDigest);
-            setActivityByKey((prev) => ({ ...prev, [key]: msg.activity }));
-          }
-          if (Array.isArray(msg.browserTabs)) {
-            setBrowserTabsByKey((prev) => {
-              const prevJson = JSON.stringify(prev[key] ?? []);
-              const nextJson = JSON.stringify(msg.browserTabs);
-              return prevJson === nextJson ? prev : { ...prev, [key]: msg.browserTabs! };
-            });
-          }
-          if (Array.isArray(msg.devices)) {
-            setDevicesByKey((prev) => {
-              const prevJson = JSON.stringify(prev[key] ?? []);
-              const nextJson = JSON.stringify(msg.devices);
-              return prevJson === nextJson ? prev : { ...prev, [key]: msg.devices! };
-            });
-          }
+          receiveByKey(receivedMessagesRef.current, key, msg.messages, setMessagesByKey);
+          receiveByKey(receivedActivityRef.current, key, msg.activity, setActivityByKey);
+          receiveByKey(receivedBrowserTabsRef.current, key, msg.browserTabs, setBrowserTabsByKey);
+          receiveByKey(receivedDevicesRef.current, key, msg.devices, setDevicesByKey);
           if (msg.standSummary) {
             setStandSummaryByKey((prev) => {
               const curr = prev.get(key);
@@ -1053,7 +1039,7 @@ export function App() {
             voiceFinalizingRef.current = false;
             recordingRef.current = false;
             setRecording(false);
-            setTentativeVoice("");
+            composerDraft.setTentativeVoice("");
             return;
           }
           if (msg.final) {
@@ -1064,7 +1050,7 @@ export function App() {
               base.length > 0 && added.length > 0 ? `${base} ${added}` : base || added;
             const shouldAutoSend = autoSendVoiceOnFinalRef.current;
             autoSendVoiceOnFinalRef.current = false;
-            setTentativeVoice("");
+            composerDraft.setTentativeVoice("");
             recordingRef.current = false;
             setRecording(false);
             if (shouldAutoSend && finalText.length > 0) {
@@ -1073,14 +1059,14 @@ export function App() {
               ]);
               if (sent) {
                 releaseComposerFocus();
-                setDraft("");
+                composerDraft.setText("");
                 handleChangeDraftAttachmentsRef.current([]);
                 voiceBaseDraftRef.current = "";
               } else {
-                setDraft(finalText);
+                composerDraft.setText(finalText);
               }
             } else {
-              setDraft(finalText);
+              composerDraft.setText(finalText);
               if (canWriteActiveZoneRef.current && draftStorageKeyRef.current) {
                 if (finalText.length > 0) {
                   localStorage.setItem(draftStorageKeyRef.current, finalText);
@@ -1093,9 +1079,9 @@ export function App() {
             const base = voiceBaseDraftRef.current.trim();
             const committed = msg.committed.trim();
             if (committed.length > 0) {
-              setDraft(base.length > 0 ? `${base} ${committed}` : committed);
+              composerDraft.setText(base.length > 0 ? `${base} ${committed}` : committed);
             }
-            setTentativeVoice(msg.tentative);
+            composerDraft.setTentativeVoice(msg.tentative);
           }
           return;
         }
@@ -1147,7 +1133,7 @@ export function App() {
           const pending = lastSentDraftRef.current;
           if (pending && Date.now() - pending.sentAt < 10_000) {
             lastSentDraftRef.current = null;
-            setDraft((curr) => (curr.trim().length === 0 ? pending.text : curr));
+            if (composerDraft.read().text.trim().length === 0) composerDraft.setText(pending.text);
           }
           showError(msg.message);
         }
@@ -1257,21 +1243,21 @@ export function App() {
   draftStorageKeyRef.current = draftStorageKey;
 
   useEffect(() => {
-    setTentativeVoice("");
+    composerDraft.setTentativeVoice("");
     const saved = localStorage.getItem(draftStorageKey) ?? "";
-    setDraft(saved);
+    composerDraft.setText(saved);
   }, [draftStorageKey]);
 
   const handleChangeDraft = useCallback(
     (next: string) => {
-      setTentativeVoice("");
+      composerDraft.setTentativeVoice("");
       voiceBaseDraftRef.current = next;
       if (voiceFinalizingRef.current) {
         ignoreVoiceTranscriptsRef.current = true;
         voiceFinalizingRef.current = false;
         clientRef.current?.send({ type: "voice_stop", abort: true });
       }
-      setDraft(next);
+      composerDraft.setText(next);
       if (next.length > 0) {
         localStorage.setItem(draftStorageKey, next);
       } else {
@@ -1378,7 +1364,7 @@ export function App() {
     const hostId = activeZone.hostId;
     const threadId = activeZone.targetThreadId;
     const key = `${hostId}:${threadId}`;
-    if (!messagesDigestRef.current.has(key)) {
+    if (!receivedMessagesRef.current.has(key)) {
       setLoadingThreadKey(key);
     }
     const fetchThread = () => {
@@ -1863,9 +1849,6 @@ export function App() {
     return map;
   }, [hosts]);
 
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
-
   const handleToggleVoice = useCallback((autoSendOnStop = false) => {
     soundEngine.unlock();
     if (recordingRef.current) {
@@ -1894,8 +1877,8 @@ export function App() {
     autoSendVoiceOnFinalRef.current = false;
     recordingRef.current = true;
     setRecording(true);
-    voiceBaseDraftRef.current = draftRef.current;
-    setTentativeVoice("");
+    voiceBaseDraftRef.current = composerDraft.read().text;
+    composerDraft.setTentativeVoice("");
 
     const useDiscordVoice = isDiscordActivity() || identity?.voiceSource === "discord";
     clientRef.current?.send({
@@ -1974,7 +1957,7 @@ export function App() {
         client.send({ type: "voice_stop", abort: true });
       }
       voiceBaseDraftRef.current = "";
-      setTentativeVoice("");
+      composerDraft.setTentativeVoice("");
     },
     [stopSpeakingState],
   );
@@ -2238,6 +2221,25 @@ export function App() {
     [layout.zones],
   );
 
+  const handleExpandChat = useCallback(() => setExpandedChatOpen(true), []);
+
+  const handleSelectVakhter = useCallback(() => {
+    const boothZone = layout.zones.find((z) => z.kind === "vakhter");
+    if (boothZone) {
+      setWalkTarget({
+        x: Math.round(boothZone.rect.x + boothZone.rect.w / 2),
+        y: Math.round(boothZone.rect.y + boothZone.rect.h - 14),
+      });
+    }
+    if (resolvedVakhterTarget.hostId && resolvedVakhterTarget.threadId) {
+      clientRef.current?.send({
+        type: "request_thread_messages",
+        hostId: resolvedVakhterTarget.hostId,
+        threadId: resolvedVakhterTarget.threadId,
+      });
+    }
+  }, [layout.zones, resolvedVakhterTarget]);
+
   const handleOpenMediaLightbox = useCallback(
     (items: readonly StandMediaItem[], index: number) => {
       if (items.length === 0) return;
@@ -2399,9 +2401,8 @@ export function App() {
   const composer = (
     <ComposerBar
       autoFocus={threadComposerOpen || Boolean(quickComposer)}
-      draft={draft}
+      draft={composerDraft}
       attachments={threadComposer && activeComposerDisabled ? EMPTY_ATTACHMENTS : activeDraftAttachments}
-      tentativeVoice={tentativeVoice}
       recording={recording}
       disabled={threadComposer && activeComposerDisabled}
       lockedReason={threadComposer ? activeComposerLockedReason : null}
@@ -2446,6 +2447,7 @@ export function App() {
             buildMode={buildMode}
             buildTool={buildTool}
             sidebarWidth={0}
+            behindBlur={expandedChatOpen && isInAgentZone}
             serverClockOffsetMs={serverClockOffsetMs}
             weatherSeed={weatherSeed}
             onPlaceFurniture={handlePlaceFurniture}
@@ -2478,22 +2480,7 @@ export function App() {
             vakhter={sceneVakhter}
             janitorRef={janitorStateRef}
             bubbleAnchorElsRef={bubbleAnchorElsRef}
-            onSelectVakhter={() => {
-              const boothZone = layout.zones.find((z) => z.kind === "vakhter");
-              if (boothZone) {
-                setWalkTarget({
-                  x: Math.round(boothZone.rect.x + boothZone.rect.w / 2),
-                  y: Math.round(boothZone.rect.y + boothZone.rect.h - 14),
-                });
-              }
-              if (resolvedVakhterTarget.hostId && resolvedVakhterTarget.threadId) {
-                clientRef.current?.send({
-                  type: "request_thread_messages",
-                  hostId: resolvedVakhterTarget.hostId,
-                  threadId: resolvedVakhterTarget.threadId,
-                });
-              }
-            }}
+            onSelectVakhter={handleSelectVakhter}
           />
 
           <WorldBubblesOverlay
@@ -2507,7 +2494,7 @@ export function App() {
             isActiveRoomOwner={!isInVakhterZone && isActiveRoomOwner}
             activeRoomUnlocked={isInVakhterZone || activeRoomUnlocked}
             activeRoomOffline={!isInVakhterZone && activeRoomOffline}
-            onExpandChat={() => setExpandedChatOpen(true)}
+            onExpandChat={handleExpandChat}
             onToggleRoomLock={
               activeRoom
                 ? () => handleToggleRoomLock(activeRoom.hostId, activeRoom.threadId, !activeRoomUnlocked)

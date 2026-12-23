@@ -229,7 +229,7 @@ export const WorldBubblesOverlay = memo(function WorldBubblesOverlay(
                           text={cleanText}
                           hostId={activeZone.hostId}
                           threadId={activeZone.targetThreadId ?? activeZone.threadId}
-                          onOpenLightbox={() => onExpandChat()}
+                          onOpenLightbox={onExpandChat}
                         />
                       </div>
                     );
