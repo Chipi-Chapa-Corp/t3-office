@@ -2913,6 +2913,41 @@ export class OfficeSoundEngine {
     });
   }
 
+  playBodyFallSound(): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const now = ctx.currentTime;
+    for (const [delay, strength] of [
+      [0, 1],
+      [0.13, 0.45],
+    ] as const) {
+      this.#playTone({
+        ctx,
+        type: "sine",
+        start: now + delay,
+        duration: 0.2,
+        freqStart: 108,
+        freqEnd: 42,
+        peak: 0.2 * strength,
+        attack: 0.003,
+        reverb: true,
+      });
+      this.#playFilteredNoise({
+        ctx,
+        buffer: this.#whiteNoiseBuffer,
+        filterType: "lowpass",
+        start: now + delay,
+        duration: 0.16,
+        freqStart: 620,
+        freqEnd: 130,
+        q: 0.7,
+        peak: 0.1 * strength,
+        attack: 0.003,
+        reverb: true,
+      });
+    }
+  }
+
   playChairBonkSound(hitPlayer: boolean): void {
     const ctx = this.#activeContext();
     if (!ctx || !this.#whiteNoiseBuffer) return;

@@ -110,6 +110,7 @@ import { getDiscordActivity } from "./lib/discordActivity.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { preloadOfficeModels } from "./lib/modelLoader.ts";
 import { RoomClient } from "./lib/roomClient.ts";
+import { refineClockOffset } from "./lib/serverClock.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
 import { useBackdropDismiss } from "./lib/useBackdropDismiss.ts";
 
@@ -692,6 +693,12 @@ export function App() {
       }
     };
 
+    const refineServerClock = (serverTimeMs: number): void => {
+      const offset = refineClockOffset(serverClockOffsetRef.current, serverTimeMs, Date.now());
+      serverClockOffsetRef.current = offset;
+      setServerClockOffsetMs(offset);
+    };
+
     const client = new RoomClient({
       onOpen: () => setConnected(true),
       onClose: () => {
@@ -832,11 +839,7 @@ export function App() {
         }
         if (msg.type === "state_sync") {
           if (typeof msg.serverTimeMs === "number") {
-            const nextOffset = msg.serverTimeMs - Date.now();
-            if (Math.abs(nextOffset - serverClockOffsetRef.current) > 150) {
-              serverClockOffsetRef.current = nextOffset;
-              setServerClockOffsetMs(nextOffset);
-            }
+            refineServerClock(msg.serverTimeMs);
           }
           if (typeof msg.weatherSeed === "number") {
             setWeatherSeed((prev) => (prev === msg.weatherSeed ? prev : msg.weatherSeed!));
@@ -883,6 +886,7 @@ export function App() {
           return;
         }
         if (msg.type === "janitor_updated") {
+          refineServerClock(msg.serverTimeMs);
           janitorStateRef.current = msg.janitor;
           return;
         }

@@ -6,6 +6,7 @@ import {
   buildOfficeNavGrid,
   findOfficePath,
   reanchorPointForLayoutShift,
+  JANITOR_ID,
   type AgentStandKind,
   type AvatarState,
   type Facing,
@@ -49,6 +50,14 @@ import {
   sampleColliderSupportY,
 } from "../lib/collisions.ts";
 import { createGraffitiStrokeObject, createHeldSprayCanMesh } from "../lib/graffiti3d.ts";
+import {
+  aimAtJanitor,
+  createDroppedMop,
+  createJanitorBodyAnimator,
+  isBodyWithinReach,
+  stepDroppedMop,
+  type JanitorBodyAnimator,
+} from "../lib/janitorKnockout3d.ts";
 import { type HeldMopVisuals, MOP_MAX_REACH_LAYOUT, createHeldMopVisuals } from "../lib/mopRig3d.ts";
 import {
   type AvatarVehicleVisuals,
@@ -874,6 +883,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const janitorRigRef = useRef<{
     readonly rig: PlayerMeshRig;
     readonly labelEl: HTMLDivElement;
+    readonly body: JanitorBodyAnimator;
+    readonly droppedMop: THREE.Object3D;
     lastZzzAt: number;
   } | null>(null);
   const furnitureMeshesRef = useRef<Map<string, THREE.Group>>(new Map());
@@ -1628,7 +1639,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
     playerRigsRef.current.clear();
     if (janitorRigRef.current) {
-      scene.remove(janitorRigRef.current.rig.root);
+      scene.remove(janitorRigRef.current.rig.root, janitorRigRef.current.droppedMop);
       disposeObjectSafe(janitorRigRef.current.rig.root);
       janitorRigRef.current.labelEl.remove();
       janitorRigRef.current = null;
@@ -1845,6 +1856,16 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     particlePoolRef.current?.spawnTeleportBeam(worldX, worldZ, colorHex);
   };
 
+  const isJanitorWithinReach = (point: { readonly x: number; readonly y: number }): boolean => {
+    const janitor = propsRef.current.janitorRef?.current;
+    if (!janitor) return false;
+    const serverNow = Date.now() + (propsRef.current.serverClockOffsetMs ?? 0);
+    const alreadyCarried = [...propsRef.current.avatarStore.values()].some(
+      (a) => a.carriedAgentZoneId === JANITOR_ID,
+    );
+    return !alreadyCarried && isBodyWithinReach(janitor, serverNow, point);
+  };
+
   const spawnInteractionBurst = (
     worldX: number,
     worldY: number,
@@ -1962,6 +1983,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (handledAgentThrowsRef.current.size > 64) {
         const first = handledAgentThrowsRef.current.values().next().value;
         if (first) handledAgentThrowsRef.current.delete(first);
+      }
+      if (ev.zoneId === JANITOR_ID) {
+        soundEngine.playChairThrowSound();
+        janitorRigRef.current?.body.toss(ev.flightMs / 1000);
+        continue;
       }
       const zone = propsRef.current.layout.zones.find((z) => z.id === ev.zoneId) ?? null;
       const brand = detectAgentBrand(ev.provider ?? zone?.provider ?? null, zone?.subtitle ?? null);
@@ -2912,6 +2938,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           propsRef.current.onThrowAgent?.(tx, ty);
           return;
         }
+        if (isJanitorWithinReach(pos)) {
+          e.preventDefault();
+          propsRef.current.onPickupAgent?.(JANITOR_ID);
+          return;
+        }
         let nearestFurn: PlacedFurniture | null = null;
         let nearestFurnDist = 115;
         for (const item of furnitureByIdRef.current.values()) {
@@ -3430,6 +3461,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               !selfAvRmb?.carriedFurnitureKind &&
               !selfAvRmb?.carriedAgentZoneId
             ) {
+              if (
+                isJanitorWithinReach(localPosRef.current) &&
+                isJanitorWithinReach({ x: clickLX, y: clickLY })
+              ) {
+                propsRef.current.onPickupAgent?.(JANITOR_ID);
+                return;
+              }
               let pickedZoneId: string | null = null;
               let bestDist = 72;
               for (const zone of propsRef.current.layout.zones) {
@@ -3561,7 +3599,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           Date.now() + (propsRef.current.serverClockOffsetMs ?? 0) < selfAvLmb.stunnedUntil,
       );
       if (selfAvLmb?.carriedFurnitureKind && !selfStunnedLmb) {
-        const hit = screenToGround(e.clientX, e.clientY);
+        const ground = screenToGround(e.clientX, e.clientY);
+        const janitor = propsRef.current.janitorRef?.current;
+        const hit = (janitor && aimAtJanitor(raycaster.ray, janitor)) || ground;
         if (hit) {
           propsRef.current.onThrowFurniture?.(toLayoutX(hit.x), toLayoutY(hit.z));
           return;
@@ -5612,7 +5652,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             carriedMesh.position.set(0, 0, 0);
             carriedMesh.updateMatrixWorld(true);
             rig.carryMount.add(carriedMesh);
-          } else if (carriedAgentZoneId) {
+          } else if (carriedAgentZoneId && carriedAgentZoneId !== JANITOR_ID) {
             const carriedZone = layout.zones.find((z) => z.id === carriedAgentZoneId) ?? null;
             const brand = detectAgentBrand(
               carriedZone?.provider ?? null,
@@ -6800,13 +6840,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         const jState = propsRef.current.janitorRef?.current ?? null;
         if (doorWorld.janitorBucketMop) {
-          doorWorld.janitorBucketMop.visible = !(jState?.holdingMop ?? false);
+          doorWorld.janitorBucketMop.visible = !jState?.holdingMop && !jState?.droppedMop;
         }
         if (jState && shadowTexRef.current) {
           let jEntry = janitorRigRef.current;
           if (!jEntry) {
             const jAvatar: AvatarState = {
-              id: "npc:janitor",
+              id: JANITOR_ID,
               name: "Уборщик",
               color: "#0284c7",
               x: jState.x,
@@ -6842,15 +6882,27 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const labelEl = document.createElement("div");
             labelEl.className = "world-tag world-tag-player";
             labelLayerRef.current?.appendChild(labelEl);
-            jEntry = { rig: jRig, labelEl, lastZzzAt: 0 };
+            const droppedMop = createDroppedMop();
+            scene.add(droppedMop);
+            jEntry = {
+              rig: jRig,
+              labelEl,
+              body: createJanitorBodyAnimator(jRig),
+              droppedMop,
+              lastZzzAt: 0,
+            };
             janitorRigRef.current = jEntry;
           }
           const jRig = jEntry.rig;
           const jTargetX = toWorldX(jState.x);
           const jTargetZ = toWorldZ(jState.y);
-          const jLerp = Math.min(1, dt * 10);
-          jRig.root.position.x += (jTargetX - jRig.root.position.x) * jLerp;
-          jRig.root.position.z += (jTargetZ - jRig.root.position.z) * jLerp;
+          const jServerNow = Date.now() + (propsRef.current.serverClockOffsetMs ?? 0);
+          stepDroppedMop(jEntry.droppedMop, jState, jServerNow);
+          if (!jState.knockout) {
+            const jLerp = Math.min(1, dt * 10);
+            jRig.root.position.x += (jTargetX - jRig.root.position.x) * jLerp;
+            jRig.root.position.z += (jTargetZ - jRig.root.position.z) * jLerp;
+          }
           const jvx = jRig.root.position.x - jRig.lastX;
           const jvz = jRig.root.position.z - jRig.lastZ;
           const jSpeed = Math.hypot(jvx, jvz);
@@ -6860,10 +6912,46 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           jRig.targetZ = jTargetZ;
 
           const isSleeping = jState.phase === "sleeping";
+          let labelY = isSleeping ? 1.38 : 2.02;
           const isScrubbing = jState.phase === "scrubbing";
           const isWalking = !isSleeping && jSpeed > 0.008;
 
-          if (isSleeping) {
+          if (jState.knockout) {
+            const carrier = [...propsRef.current.avatarStore.values()].find(
+              (a) => a.carriedAgentZoneId === JANITOR_ID,
+            );
+            const carrierRig = carrier ? playerRigsRef.current.get(carrier.id) : undefined;
+            const bodyFrame = jEntry.body.step({
+              state: jState,
+              serverNow: jServerNow,
+              dt,
+              time: t,
+              carrier: carrierRig
+                ? {
+                    mount: carrierRig.carryMount,
+                    yaw: carrierRig.currentYaw,
+                    speed: jSpeed / Math.max(0.016, dt),
+                  }
+                : null,
+            });
+            jRig.currentYaw = jState.knockout.angle + Math.PI;
+            jRig.mop.root.visible = false;
+            labelY = bodyFrame.labelY;
+            if (bodyFrame.hitFloor) {
+              soundEngine.playBodyFallSound();
+              spawnInteractionBurst(
+                jRig.root.position.x,
+                0.12,
+                jRig.root.position.z,
+                3,
+                [0xd6d3d1, 0xe7e5e4],
+                true,
+              );
+            }
+            if (isInShadowBounds(jRig.root.position.x, jRig.root.position.z)) {
+              shadowCasterMoved = true;
+            }
+          } else if (isSleeping) {
             jRig.root.position.y = 0.69;
             jRig.currentYaw = Math.PI / 2;
             jRig.bodyPivot.rotation.set(-Math.PI / 2, 0.085, Math.PI / 2);
@@ -6925,6 +7013,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
 
           jRig.root.updateMatrixWorld(true);
+          if (!jState.knockout) jEntry.body.reset(isSleeping);
           if (!isSleeping && jState.holdingMop) {
             jRig.rightHandAttach.getWorldPosition(SCRATCH_MOP_RIGHT);
             jRig.leftHandAttach.getWorldPosition(SCRATCH_MOP_LEFT);
@@ -6952,7 +7041,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             jRig.mop.root.updateMatrixWorld(true);
           }
 
-          if (!isSleeping) {
+          if (!isSleeping && !jState.knockout) {
             doorActors.push({
               x: jRig.root.position.x,
               z: jRig.root.position.z,
@@ -6964,20 +7053,24 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const phaseLabel =
             jState.phase === "sleeping"
               ? `Уборщик · Zzz ${Math.max(1, Math.ceil(jState.sleepRemainingMs / 1000))}с`
-              : jState.phase === "scrubbing"
-                ? "Уборщик · Моет граффити"
-                : jState.phase === "grabbing_mop"
-                  ? "Уборщик · Берёт швабру"
-                  : jState.phase === "returning_mop"
-                    ? "Уборщик · Ставит швабру"
-                    : jState.phase === "returning_bed"
-                      ? "Уборщик · Идёт спать"
-                      : "Уборщик · Обход";
+              : jState.phase === "unconscious" && jState.knockout
+                ? `Уборщик · Без сознания ${Math.max(1, Math.ceil((jState.knockout.wakeAt - jServerNow) / 1000))}с`
+                : jState.phase === "recovering"
+                  ? "Уборщик · Приходит в себя"
+                  : jState.phase === "scrubbing"
+                    ? "Уборщик · Моет граффити"
+                    : jState.phase === "grabbing_mop"
+                      ? "Уборщик · Берёт швабру"
+                      : jState.phase === "returning_mop"
+                        ? "Уборщик · Ставит швабру"
+                        : jState.phase === "returning_bed"
+                          ? "Уборщик · Идёт спать"
+                          : "Уборщик · Обход";
           setPlayerLabelContent(jEntry.labelEl, phaseLabel, "#38bdf8", false);
           projectLabel(
             jEntry.labelEl,
             jRig.root.position.x,
-            isSleeping ? 1.38 : 2.02,
+            labelY,
             jRig.root.position.z,
           );
           if (isInShadowBounds(jRig.root.position.x, jRig.root.position.z) && jSpeed > 0.001) {
@@ -7074,7 +7167,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
       playerRigsRef.current.clear();
       if (janitorRigRef.current) {
-        scene.remove(janitorRigRef.current.rig.root);
+        scene.remove(janitorRigRef.current.rig.root, janitorRigRef.current.droppedMop);
         disposeObjectSafe(janitorRigRef.current.rig.root);
         janitorRigRef.current.labelEl.remove();
         janitorRigRef.current = null;
