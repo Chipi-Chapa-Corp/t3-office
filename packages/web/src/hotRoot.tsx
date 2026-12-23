@@ -3,7 +3,6 @@ import { createRoot, type Root } from "react-dom/client";
 import type { FrontendBuildInfo } from "@t3-office/protocol";
 import { App } from "./App.tsx";
 import { withBasePath } from "./lib/appUrl.ts";
-import { getDiscordUser } from "./lib/discordActivity.ts";
 import "./index.css";
 
 export { App };
@@ -53,7 +52,7 @@ function loadStylesheet(href: string): Promise<HTMLLinkElement> {
   });
 }
 
-function initHotRoot(): void {
+export function mountOffice(entryUrl: string): void {
   if (window.__T3_OFFICE_HOT__) {
     window.__T3_OFFICE_HOT__.registerNextApp(App);
     return;
@@ -61,7 +60,7 @@ function initHotRoot(): void {
   const container = document.getElementById("root");
   if (!container) return;
   const root = createRoot(container);
-  const initialEntryFile = extractFileName(import.meta.url);
+  const initialEntryFile = extractFileName(entryUrl);
 
   const state: HotRuntimeState = {
     root,
@@ -122,12 +121,9 @@ function initHotRoot(): void {
   };
 
   window.__T3_OFFICE_HOT__ = state;
-  getDiscordUser().catch(() => undefined);
   root.render(
     <StrictMode>
       <App />
     </StrictMode>,
   );
 }
-
-initHotRoot();

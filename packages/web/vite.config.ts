@@ -13,10 +13,8 @@ function computePublicAssetsHash(publicDir: string): string {
       if (entry.isDirectory()) {
         walk(full);
       } else if (entry.isFile()) {
-        const stat = fs.statSync(full);
         hash.update(path.relative(publicDir, full));
-        hash.update(String(stat.size));
-        hash.update(String(Math.floor(stat.mtimeMs)));
+        hash.update(fs.readFileSync(full));
       }
     }
   };
@@ -62,16 +60,53 @@ function emitFrontendBuildManifest(): Plugin {
   };
 }
 
+function preloadOfficeChunks(): Plugin {
+  return {
+    name: "preload-office-chunks",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, { bundle }) {
+        const chunks = Object.values(bundle!).filter((output) => output.type === "chunk");
+        const entry = chunks.find((chunk) => chunk.isEntry)!;
+        const files = new Set<string>();
+        const styles = new Set<string>();
+        const visit = (fileName: string) => {
+          const chunk = chunks.find((candidate) => candidate.fileName === fileName);
+          if (!chunk || files.has(fileName)) return;
+          files.add(fileName);
+          for (const style of chunk.viteMetadata!.importedCss) styles.add(style);
+          chunk.imports.forEach(visit);
+        };
+        entry.dynamicImports.forEach(visit);
+        entry.imports.forEach((fileName) => files.delete(fileName));
+        return [
+          ...[...files].map((file) => ({
+            tag: "link",
+            attrs: { rel: "modulepreload", crossorigin: true, href: `./${file}` },
+          })),
+          ...[...styles].map((style) => ({
+            tag: "link",
+            attrs: { rel: "stylesheet", crossorigin: true, href: `./${style}` },
+          })),
+        ];
+      },
+    },
+  };
+}
+
 export default defineConfig({
   define: {
     __ASSET_VERSION__: JSON.stringify(assetVersion),
   },
-  plugins: [react(), emitFrontendBuildManifest()],
+  plugins: [react(), emitFrontendBuildManifest(), preloadOfficeChunks()],
   build: {
+    target: "es2022",
     rollupOptions: {
       preserveEntrySignatures: "exports-only",
       output: {
         manualChunks(id) {
+          if (/vite\/preload-helper|web\/src\/lib\/(discordActivity|appUrl)\.ts$/.test(id)) return "sign-in";
           if (id.includes("node_modules/three/")) return "vendor-three";
           if (id.includes("node_modules/react/") || id.includes("node_modules/react-dom/")) {
             return "vendor-react";
