@@ -1,6 +1,7 @@
 import type { Readable } from "node:stream";
 import type { VoiceAudioIngress } from "@t3-office/protocol";
 import type { IntercomChimeKind } from "./audioPcm.ts";
+import type { CallRecorder } from "./callRecorder.ts";
 
 export interface VoiceParticipant {
   readonly userId: string;
@@ -22,12 +23,14 @@ export interface DiscordVoiceBridgeConfig {
   readonly allowedUserIds?: readonly string[];
   readonly allowCloudStt?: boolean;
   readonly voiceStateFile?: string;
+  readonly recorder: CallRecorder | null;
   readonly onVoicePresenceChange?: (event: VoicePresenceEvent) => void;
 }
 
 export interface DiscordVoiceOutput {
-  playEncodedAudio(bytes: Uint8Array, mimeType: string): Promise<void>;
-  playPcm48kStereoStream?(stream: Readable): Promise<void>;
+  playEncodedAudio(bytes: Uint8Array, mimeType: string, onStart?: () => void): Promise<void>;
+  playPcm48kStereoStream?(stream: Readable, onStart?: () => void): Promise<void>;
+  stopPlayback?(): void;
   playChime(kind: IntercomChimeKind): Promise<void>;
   stopPlayback?(): void;
   startListeningKeepalive?(): void;

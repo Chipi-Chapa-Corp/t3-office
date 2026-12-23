@@ -1219,7 +1219,7 @@ export function App() {
       threadId: resolvedVakhterTarget.threadId,
       targetThreadId: resolvedVakhterTarget.threadId,
       subtitle: vakhter.connected
-        ? vakhter.channelName ?? "Будка Вахтёра"
+        ? `${vakhter.recording ? "🔴 запись · " : ""}${vakhter.channelName ?? "Будка Вахтёра"}`
         : vakhter.enabled
           ? "Будка Вахтёра"
           : "Бот не настроен",
