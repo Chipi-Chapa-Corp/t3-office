@@ -24,7 +24,7 @@ interface Playback {
 
 class FakeCall {
   readonly playbacks: Playback[] = [];
-  readonly privateThreads = new Set<string>();
+  readonly roomlessThreads = new Set<string>();
   readonly texts: string[] = [];
   connected = true;
   busy = false;
@@ -84,7 +84,7 @@ describe("AgentSpeechQueue", () => {
       settingsFile,
       call,
       findSpeakingAgent: (_hostId, threadId) => 
-        call.privateThreads.has(threadId) ? null : { name: threadId, zoneId: `desk-${threadId}` },
+        call.roomlessThreads.has(threadId) ? null : { name: threadId, zoneId: `desk-${threadId}` },
       synthesize: (_hostId, text) => call.synthesize(text),
       onChange: () => undefined,
     });
@@ -216,17 +216,17 @@ describe("AgentSpeechQueue", () => {
     expect(call.spoken).toEqual(["tests failed", "from b"]);
   });
 
-  it("speaks only with the owner's consent, from an open room and into a call", async () => {
+  it("speaks only with the owner's consent, from a room on the map and into a call", async () => {
     expect(queue.say("other-host", "a", "hi").status).toBe("disabled");
-    call.privateThreads.add("secret");
-    expect(say("secret")).toBe("private_room");
+    call.roomlessThreads.add("roomless");
+    expect(say("roomless")).toBe("no_room");
     call.connected = false;
     expect(say("a")).toBe("no_call");
     expect(queue.getState().waiting).toBe(0);
   });
 
   it.each([
-    ["its room is closed", () => call.privateThreads.add("a")],
+    ["its room leaves the map", () => call.roomlessThreads.add("a")],
     ["the owner withdraws consent", () => queue.setAllowed(HOST, false)],
     ["the call ends", () => (call.connected = false)],
   ])("stops an agent mid-phrase when %s", async (_reason, revoke) => {

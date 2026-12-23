@@ -86,7 +86,7 @@ If the new version does not start or dies within 5 seconds, the previous one com
 
 ## Agent voices (experimental)
 
-Agents can say short phrases in the call with the `office_speak` MCP tool. It is off until a T3 host owner turns it on for their own agents: **Sound mixer → Let my agents speak in the call**. Only agents from unlocked rooms can speak.
+Agents can say short phrases in the call with the `office_speak` MCP tool. It is off until a T3 host owner turns it on for their own agents: **Sound mixer → Let my agents speak in the call**. Only agents with a room on the map can speak; a locked room does not stop them.
 
 - One shared queue: agents speak one at a time, in quiet moments, and stop when a person or Vakhter speaks.
 - **Pause** in the top bar, or asking Vakhter, silences all agents at once. A phrase cut off by the pause continues after it; phrases older than 30 seconds are dropped then.
