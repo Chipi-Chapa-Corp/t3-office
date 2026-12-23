@@ -80,10 +80,10 @@ const KEYS = 1;
 
 const HOME_SPREAD = 0.122;
 const CLOSEST_TO_MIDDLE = 0.088;
-const KEY_HOVER = 0.015;
-const FINGER_PRESS = 0.29;
-const HAND_PRESS = 0.011;
-const MOUSE_ARC = 0.045;
+const KEY_HOVER = 0.024;
+const FINGER_PRESS = 0.4;
+const HAND_PRESS = 0.02;
+const MOUSE_ARC = 0.035;
 const KEYS_ARC = 0.02;
 const LONGEST_REACH = 0.985;
 
