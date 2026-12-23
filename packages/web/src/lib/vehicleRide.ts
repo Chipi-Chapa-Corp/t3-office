@@ -310,7 +310,8 @@ export function stepVehicleRides(rides: VehicleRide[], surroundings: RideSurroun
         ride.waited += dt;
         if (ride.waited < DISPATCH_DELAY_SEC) continue;
         const entryZ = surroundings.findEntryZ();
-        const isEntryBlocked = [...traffic, ...getPosesOnRoad(rides, road)].some(
+        const others = [...traffic, ...getPosesOnRoad(rides, road)];
+        const isEntryBlocked = others.some(
           (other) =>
             Math.hypot(other.x - road.laneX, other.z - entryZ) <
             ride.vehicle.halfLength + other.halfLength + ENTRY_CLEARANCE,
@@ -319,7 +320,10 @@ export function stepVehicleRides(rides: VehicleRide[], surroundings: RideSurroun
         ride.waited = 0;
         ride.phase = "arriving";
         ride.z = entryZ;
-        ride.speed = getSpeedLimit(ride, road);
+        ride.speed = Math.min(
+          getSpeedLimit(ride, road),
+          approachSpeed(gapAhead(getRidePose(ride, road), others)),
+        );
       }
       continue;
     }
