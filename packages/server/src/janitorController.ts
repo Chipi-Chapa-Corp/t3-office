@@ -1,4 +1,5 @@
 import {
+  WORLD_SCALE,
   buildOfficeNavGrid,
   findNearestWalkablePoint,
   findOfficePath,
@@ -14,7 +15,6 @@ import {
   type Rect,
 } from "@t3-office/protocol";
 
-const WORLD_SCALE = 0.04;
 const WALK_SPEED = 148;
 const SCRUB_STEP_MS = 260;
 const INSPECT_PAUSE_MS = 550;

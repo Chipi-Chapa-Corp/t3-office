@@ -1,12 +1,13 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type {
-  JanitorRoom,
-  OfficeLayout,
-  OfficeRoom,
-  OfficeZone,
-  Rect,
-  T3ThreadStatus,
+import {
+  WORLD_SCALE,
+  type JanitorRoom,
+  type OfficeLayout,
+  type OfficeRoom,
+  type OfficeZone,
+  type Rect,
+  type T3ThreadStatus,
 } from "@t3-office/protocol";
 import {
   type InstanceTransform,
@@ -20,7 +21,7 @@ import {
 } from "./modelLoader.ts";
 import { type VakhterBoothRig, buildVakhterBooth3D } from "./vakhterBooth3d.ts";
 
-export const WORLD_SCALE = 0.04;
+export { WORLD_SCALE };
 
 export function toWorldX(layoutX: number): number {
   return layoutX * WORLD_SCALE;
