@@ -18,7 +18,7 @@ export function isVakhterThreadTitle(title: string): boolean {
   return /^вахт[её]р(?:\s*[—–-]\s*|\s*\()/i.test(trimmed);
 }
 
-const STRONG_WAKE_WORDS = new Set([
+const WAKE_WORDS = new Set([
   "вахтер",
   "вактер",
   "бахтер",
@@ -26,22 +26,9 @@ const STRONG_WAKE_WORDS = new Set([
   "воктер",
   "вахтур",
   "вахтар",
-  "вахтера",
-  "вахтеру",
-  "вахтером",
-  "вахтере",
-  "вахтеры",
-  "вахта",
-  "вахтерша",
-  "вактера",
-  "вактеру",
-  "вактером",
-  "вактере",
-  "бахтера",
-  "фактера",
+  "офис",
+  "office",
 ]);
-
-const OFFICE_WAKE_WORDS = new Set(["офис", "office"]);
 
 const WAKE_LEADING_FILLERS = new Set([
   "эй",
@@ -156,42 +143,34 @@ function isMultiWordWakeAt(tokens: readonly TokenSpan[], idx: number): boolean {
   const first = tokens[idx]?.normalized;
   const second = tokens[idx + 1]?.normalized;
   if (!first || !second) return false;
-  if ((first === "в" || first === "во") && (second === "актер" || second === "актера" || second === "актеру")) {
+  if ((first === "в" || first === "во") && second === "актер") {
     return true;
   }
-  if (first === "вах" && (second === "тер" || second === "тера")) {
+  if (first === "вах" && second === "тер") {
     return true;
   }
   return false;
 }
 
+function hasOnlyFillersBefore(tokens: readonly TokenSpan[], idx: number): boolean {
+  for (let j = 0; j < idx; j += 1) {
+    if (!WAKE_LEADING_FILLERS.has(tokens[j]!.normalized)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function findWakeMatch(tokens: readonly TokenSpan[]): { readonly endTokenIdx: number; readonly endChar: number } | null {
   for (let i = 0; i < tokens.length; i += 1) {
     const tok = tokens[i]!;
-    if (STRONG_WAKE_WORDS.has(tok.normalized)) {
+    if (WAKE_WORDS.has(tok.normalized) && hasOnlyFillersBefore(tokens, i)) {
       return { endTokenIdx: i, endChar: tok.end };
     }
-    if (isMultiWordWakeAt(tokens, i)) {
+    if (isMultiWordWakeAt(tokens, i) && hasOnlyFillersBefore(tokens, i)) {
       return { endTokenIdx: i + 1, endChar: tokens[i + 1]!.end };
     }
   }
-
-  for (let i = 0; i < tokens.length; i += 1) {
-    const tok = tokens[i]!;
-    if (OFFICE_WAKE_WORDS.has(tok.normalized)) {
-      let onlyFillersBefore = true;
-      for (let j = 0; j < i; j += 1) {
-        if (!WAKE_LEADING_FILLERS.has(tokens[j]!.normalized)) {
-          onlyFillersBefore = false;
-          break;
-        }
-      }
-      if (onlyFillersBefore) {
-        return { endTokenIdx: i, endChar: tok.end };
-      }
-    }
-  }
-
   return null;
 }
 
@@ -201,7 +180,7 @@ function isWakePrefixToken(tokens: readonly TokenSpan[]): number {
     return tokens[1]!.end;
   }
   const first = tokens[0]!.normalized;
-  if (STRONG_WAKE_WORDS.has(first) || OFFICE_WAKE_WORDS.has(first)) {
+  if (WAKE_WORDS.has(first)) {
     return tokens[0]!.end;
   }
   return 0;
