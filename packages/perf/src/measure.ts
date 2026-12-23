@@ -23,7 +23,7 @@ const { values: options } = parseArgs({
   },
 });
 
-const SELF = "Perf";
+const SELF = "Sandbox";
 const WORLD_SCALE = 0.04;
 const CAMERA_FORWARD = { x: 12.2, y: 15.8, z: 14.8 };
 const CAMERA_DISTANCE = Math.hypot(CAMERA_FORWARD.x, CAMERA_FORWARD.y, CAMERA_FORWARD.z);
@@ -49,7 +49,7 @@ declare global {
 function installProbe(): void {
   const probe: PageProbe = { frameTimes: [], gpuMs: [], inputMs: [], draws: 0, triangles: 0, glCalls: 0, uniformCalls: 0, countedFrames: 0 };
   window.perfProbe = probe;
-  localStorage.setItem("t3-office:display-name", "Perf");
+  localStorage.setItem("t3-office:display-name", "Sandbox");
   let gl: WebGL2RenderingContext | null = null;
   let timer: { readonly TIME_ELAPSED_EXT: number; readonly GPU_DISJOINT_EXT: number } | null = null;
   const pending: WebGLQuery[] = [];
@@ -255,10 +255,11 @@ async function main(): Promise<void> {
     viewport: { width: Number(options.width), height: Number(options.height) },
     deviceScaleFactor: Number(options.dpr),
   });
+  page.setDefaultTimeout(5000);
   page.on("pageerror", (error) => console.error("page error:", error.message));
   await page.addInitScript("globalThis.__name = (target) => target;");
   await page.addInitScript(installProbe);
-  await page.goto(`http://127.0.0.1:${office.port}/`);
+  await page.goto(`http://127.0.0.1:${office.port}/`, { timeout: 30_000 });
   await page.waitForFunction(() => !document.querySelector(".office-loader"), null, { timeout: 60_000 });
   await sleep(3000);
   const cdp = await page.context().newCDPSession(page);
@@ -290,6 +291,9 @@ async function main(): Promise<void> {
   for (const scenario of options.scenarios.split(",")) {
     const inRoom = scenario === "chat" || scenario === "type";
     await teleport(page, spectator, inRoom ? spectator.desk("perf-0").agentSeat! : { x: 520, y: 2076 });
+    if (inRoom && (await page.locator(".fullscreen-chat-shell").count()) === 0) {
+      await page.locator(".bubble-action-icon.is-expand").first().click();
+    }
     if (scenario === "type") await page.locator("textarea").first().click();
     await sleep(1500);
     if (options.profile) {
@@ -308,10 +312,7 @@ async function main(): Promise<void> {
       fs.writeFileSync(options.out, JSON.stringify(report, null, 2));
     }
     if (options.screenshot) await page.screenshot({ path: `${options.screenshot}-${scenario}.png` });
-    if (scenario === "type") {
-      await page.locator("textarea").first().fill("");
-      await page.keyboard.press("Escape");
-    }
+    if (scenario === "type") await page.locator("textarea").first().fill("");
   }
   await browser.close();
   spectator.close();

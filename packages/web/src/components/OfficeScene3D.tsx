@@ -146,6 +146,8 @@ import {
   invalidateShadowSyncState,
   stepShadowSync,
 } from "../lib/shadowSync.ts";
+import { CameraView } from "../lib/render/cameraView.ts";
+import { updateShownMatrices } from "../lib/render/nodeObserver.ts";
 import { RenderGraph } from "../lib/render/renderGraph.ts";
 import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
 
@@ -3206,6 +3208,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     rendererRef.current = renderer;
 
     const renderGraph = new RenderGraph(scene);
+    const cameraView = new CameraView();
     const atmosphere = createProductionAtmospherePipeline(
       renderer,
       scene,
@@ -4961,6 +4964,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         camera.lookAt(cameraTargetRef.current);
       }
       camera.updateMatrixWorld();
+      cameraView.update(camera);
 
       const world = worldRef.current;
       const camX = cameraTargetRef.current.x;
@@ -5138,7 +5142,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             if (dist < 15.5) workingAgentsNearby += 1;
           }
 
-          if (!speakerPos && (Math.abs(rig.worldX - camX) > 34 || Math.abs(rig.worldZ - camZ) > 34)) {
+          if (!speakerPos && !cameraView.seesActorAt(rig.worldX, rig.worldZ)) {
             continue;
           }
 
@@ -5285,7 +5289,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               rig.head.rotation.z = 0;
             }
           }
-            rig.root.updateMatrixWorld();
+          updateShownMatrices(rig.root);
           if (rig.chair) rig.chair.updateMatrixWorld();
         }
         world.flushDynamicInstances();
@@ -5986,7 +5990,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         } else {
           rig.pttRing.visible = false;
         }
-        rig.root.updateMatrixWorld(true);
+        if (cameraView.seesActor(rig.root)) updateShownMatrices(rig.root);
         if (holdingMop) {
           rig.rightHandAttach.getWorldPosition(SCRATCH_MOP_RIGHT);
           rig.leftHandAttach.getWorldPosition(SCRATCH_MOP_LEFT);

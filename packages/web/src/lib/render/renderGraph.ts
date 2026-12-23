@@ -1,102 +1,171 @@
 import * as THREE from "three";
 import { describeBatch, SURFACE_VALUES } from "./batchMaterial.ts";
+import { describeDirect, isCurrentDirect, isDrawable, type DirectLeaf } from "./directLeaf.ts";
 import { DrawBatch, SHADOW_ONLY_LAYER } from "./drawBatch.ts";
-
-interface BatchedLeaf {
-  readonly mesh: THREE.Mesh;
-  readonly batch: DrawBatch;
-  readonly slots: readonly number[];
-  readonly instances: InstancePlacement | null;
-  readonly geometry: THREE.BufferGeometry;
-  readonly material: THREE.Material;
-  readonly materialVersion: number;
-  readonly castShadow: boolean;
-  readonly receiveShadow: boolean;
-}
+import {
+  forgetMotion,
+  forgetNode,
+  observeMotion,
+  observeNode,
+  type MotionListener,
+  type NodeListener,
+} from "./nodeObserver.ts";
 
 interface InstancePlacement {
   readonly mesh: THREE.InstancedMesh;
   readonly count: number;
-  readonly origin: THREE.Matrix4;
   version: number;
 }
 
-interface DirectLeaf {
-  readonly mesh: THREE.Object3D;
-  readonly material: THREE.Material | THREE.Material[] | null;
-  readonly drawables: readonly THREE.Object3D[];
+class BatchedLeaf implements MotionListener {
+  readonly slots: readonly number[];
+  readonly geometry: THREE.BufferGeometry;
+  readonly material: THREE.Material;
+  readonly castShadow: boolean;
+  readonly receiveShadow: boolean;
+  readonly instances: InstancePlacement | null;
+  node = 0;
+  shown = 0;
+  moved = false;
+
+  constructor(
+    readonly unit: Unit,
+    readonly mesh: THREE.Mesh,
+    readonly batch: DrawBatch,
+  ) {
+    this.geometry = mesh.geometry;
+    this.material = mesh.material as THREE.Material;
+    this.castShadow = mesh.castShadow;
+    this.receiveShadow = mesh.receiveShadow;
+    this.instances =
+      mesh instanceof THREE.InstancedMesh ? { mesh, count: mesh.count, version: mesh.instanceMatrix.version } : null;
+    this.slots = Array.from({ length: this.instances?.count ?? 1 }, () =>
+      batch.insert(mesh.geometry, mesh.castShadow, mesh.receiveShadow),
+    );
+  }
+
+  get isCurrent(): boolean {
+    const { mesh } = this;
+    return (
+      mesh.geometry === this.geometry &&
+      mesh.material === this.material &&
+      mesh.castShadow === this.castShadow &&
+      mesh.receiveShadow === this.receiveShadow &&
+      (this.instances === null || this.instances.mesh.count === this.instances.count)
+    );
+  }
+
+  onMove(): void {
+    if (this.moved || this.shown === 0) return;
+    this.moved = true;
+    this.unit.moved.push(this);
+  }
+
+  show(shown: number): void {
+    if (shown === this.shown) return;
+    this.shown = shown;
+    for (const slot of this.slots) this.batch.show(slot, shown);
+    if (shown === 1) this.place();
+  }
+
+  place(): void {
+    this.moved = false;
+    const { mesh, batch, slots, instances } = this;
+    if (instances === null) {
+      batch.place(slots[0]!, mesh.matrixWorld.elements);
+      return;
+    }
+    instances.version = instances.mesh.instanceMatrix.version;
+    for (let i = 0; i < slots.length; i += 1) {
+      instances.mesh.getMatrixAt(i, instanceMatrix);
+      batch.place(slots[i]!, instanceMatrix.premultiply(mesh.matrixWorld).elements);
+    }
+  }
+
+  release(): void {
+    this.moved = false;
+    forgetMotion(this.mesh);
+    for (const slot of this.slots) this.batch.drop(slot);
+  }
 }
 
-interface Unit {
-  readonly root: THREE.Object3D;
-  readonly markDirty: () => void;
-  dirty: boolean;
-  nodes: THREE.Object3D[];
-  parents: Int32Array;
-  shown: Uint8Array;
-  batched: BatchedLeaf[];
-  batchedNodes: Int32Array;
-  direct: DirectLeaf[];
-  directNodes: Int32Array;
+class Unit implements NodeListener {
+  dirty = true;
+  visibilityChanged = true;
+  nodes: THREE.Object3D[] = [];
+  parents: number[] = [];
+  shown = new Uint8Array(0);
+  batched: BatchedLeaf[] = [];
+  instanced: BatchedLeaf[] = [];
+  direct: DirectLeaf[] = [];
+  readonly moved: BatchedLeaf[] = [];
+
+  constructor(readonly root: THREE.Object3D) {}
+
+  onVisibilityChange(): void {
+    this.visibilityChanged = true;
+  }
+
+  onAppearanceChange(): void {
+    this.dirty = true;
+  }
+
+  readonly onStructureChange = (): void => {
+    this.dirty = true;
+  };
 }
 
-interface Surface {
-  readonly material: THREE.MeshStandardMaterial;
-  readonly values: Float32Array;
-  readonly users: Set<BatchedLeaf>;
+class Surface {
+  readonly values = new Float32Array(SURFACE_VALUES).fill(Number.NaN);
+  readonly users = new Set<BatchedLeaf>();
+  readonly #version: number;
+
+  constructor(readonly material: THREE.MeshStandardMaterial) {
+    this.#version = material.version;
+  }
+
+  update(): void {
+    const { material, values } = this;
+    if (material.version !== this.#version) {
+      for (const leaf of this.users) leaf.unit.dirty = true;
+    }
+    const { color, emissive, emissiveIntensity, roughness, metalness } = material;
+    const red = Math.fround(emissive.r * emissiveIntensity);
+    const green = Math.fround(emissive.g * emissiveIntensity);
+    const blue = Math.fround(emissive.b * emissiveIntensity);
+    if (
+      values[0] === Math.fround(color.r) &&
+      values[1] === Math.fround(color.g) &&
+      values[2] === Math.fround(color.b) &&
+      values[3] === Math.fround(roughness) &&
+      values[4] === red &&
+      values[5] === green &&
+      values[6] === blue &&
+      values[7] === Math.fround(metalness)
+    ) {
+      return;
+    }
+    values.set([color.r, color.g, color.b, roughness, red, green, blue, metalness]);
+    for (const leaf of this.users) this.paint(leaf);
+  }
+
+  paint(leaf: BatchedLeaf): void {
+    for (const slot of leaf.slots) leaf.batch.paint(slot, this.values);
+  }
+
+  isStale(): boolean {
+    return this.material.version !== this.#version;
+  }
 }
 
 const instanceMatrix = new THREE.Matrix4();
-const NO_CHILDREN: readonly THREE.Object3D[] = [];
-
-function isDrawable(object: THREE.Object3D): boolean {
-  return (
-    object instanceof THREE.Mesh ||
-    object instanceof THREE.Line ||
-    object instanceof THREE.Points ||
-    object instanceof THREE.Sprite ||
-    object instanceof THREE.Light
-  );
-}
-
-function materialOf(object: THREE.Object3D): THREE.Material | THREE.Material[] | null {
-  return object instanceof THREE.Mesh ? (object.material as THREE.Material | THREE.Material[]) : null;
-}
-
-function isCurrentDirect({ mesh, material, drawables }: DirectLeaf): boolean {
-  return materialOf(mesh) === material && drawables.length === (needsTwoPasses(material) ? 2 : 1);
-}
-
-function needsTwoPasses(material: THREE.Material | THREE.Material[] | null): material is THREE.Material {
-  return (
-    material !== null &&
-    !Array.isArray(material) &&
-    material.transparent &&
-    material.side === THREE.DoubleSide &&
-    !material.forceSinglePass
-  );
-}
-
-function describeDirect(mesh: THREE.Object3D): DirectLeaf {
-  const children = { value: NO_CHILDREN };
-  const material = materialOf(mesh);
-  if (needsTwoPasses(material)) {
-    const drawables = [THREE.BackSide, THREE.FrontSide].map((side) => {
-      const oneSided = Object.create(material, { side: { value: side } }) as THREE.Material;
-      return Object.create(mesh, { children, material: { value: oneSided } }) as THREE.Object3D;
-    });
-    return { mesh, material, drawables };
-  }
-  const drawable = mesh.children.length === 0 ? mesh : (Object.create(mesh, { children }) as THREE.Object3D);
-  return { mesh, material, drawables: [drawable] };
-}
 
 export class RenderGraph {
   readonly scene = new THREE.Scene();
   readonly #source: THREE.Scene;
   readonly #units = new Map<THREE.Object3D, Unit>();
   readonly #batches = new Map<string, DrawBatch>();
-  readonly #surfaces = new Map<THREE.MeshStandardMaterial, Surface>();
+  readonly #surfaces = new Map<THREE.Material, Surface>();
   #sourceChanged = true;
 
   constructor(source: THREE.Scene) {
@@ -115,8 +184,8 @@ export class RenderGraph {
     if (this.#sourceChanged) this.#reconcileUnits();
     const visible = scene.children;
     visible.length = 0;
+    for (const surface of this.#surfaces.values()) surface.update();
     for (const unit of this.#units.values()) this.#updateUnit(unit, visible);
-    for (const surface of this.#surfaces.values()) this.#updateSurface(surface);
     for (const batch of this.#batches.values()) {
       if (batch.prepare(camera)) visible.push(batch);
     }
@@ -125,11 +194,10 @@ export class RenderGraph {
   dispose(): void {
     this.#source.removeEventListener("childadded", this.#markSourceChanged);
     this.#source.removeEventListener("childremoved", this.#markSourceChanged);
-    for (const unit of this.#units.values()) this.#unwatch(unit.root, unit);
+    for (const unit of this.#units.values()) this.#releaseUnit(unit);
     for (const batch of this.#batches.values()) batch.dispose();
     this.#units.clear();
     this.#batches.clear();
-    this.#surfaces.clear();
     this.scene.children.length = 0;
   }
 
@@ -142,27 +210,11 @@ export class RenderGraph {
     const present = new Set(this.#source.children);
     for (const [root, unit] of this.#units) {
       if (present.has(root)) continue;
-      for (const leaf of unit.batched) this.#releaseLeaf(leaf);
-      this.#unwatch(root, unit);
+      this.#releaseUnit(unit);
       this.#units.delete(root);
     }
     for (const root of present) {
-      if (this.#units.has(root)) continue;
-      const unit: Unit = {
-        root,
-        markDirty: () => {
-          unit.dirty = true;
-        },
-        dirty: true,
-        nodes: [],
-        parents: new Int32Array(0),
-        shown: new Uint8Array(0),
-        batched: [],
-        batchedNodes: new Int32Array(0),
-        direct: [],
-        directNodes: new Int32Array(0),
-      };
-      this.#units.set(root, unit);
+      if (!this.#units.has(root)) this.#units.set(root, new Unit(root));
     }
     for (const [key, batch] of this.#batches) {
       if (batch.instanceCount > 0) continue;
@@ -171,60 +223,65 @@ export class RenderGraph {
     }
   }
 
-  #unwatch(root: THREE.Object3D, unit: Unit): void {
-    root.traverse((node) => {
-      node.removeEventListener("childadded", unit.markDirty);
-      node.removeEventListener("childremoved", unit.markDirty);
-    });
+  #releaseUnit(unit: Unit): void {
+    for (const leaf of unit.batched) this.#releaseLeaf(leaf);
+    for (const node of unit.nodes) this.#unwatch(node, unit);
+  }
+
+  #watch(node: THREE.Object3D, unit: Unit): void {
+    observeNode(node, unit);
+    node.addEventListener("childadded", unit.onStructureChange);
+    node.addEventListener("childremoved", unit.onStructureChange);
+  }
+
+  #unwatch(node: THREE.Object3D, unit: Unit): void {
+    forgetNode(node);
+    node.removeEventListener("childadded", unit.onStructureChange);
+    node.removeEventListener("childremoved", unit.onStructureChange);
   }
 
   #rebuildUnit(unit: Unit): void {
-    unit.dirty = false;
-    const previous = new Map(unit.batched.map((leaf) => [leaf.mesh, leaf]));
-    const previousDirect = new Map(unit.direct.map((leaf) => [leaf.mesh, leaf]));
-    const nodes: THREE.Object3D[] = [];
-    const parents: number[] = [];
-    const batched: BatchedLeaf[] = [];
-    const batchedNodes: number[] = [];
-    const direct: DirectLeaf[] = [];
-    const directNodes: number[] = [];
+    const previousNodes = new Set(unit.nodes);
+    const previousBatched = new Map(unit.batched.map((leaf) => [leaf.mesh as THREE.Object3D, leaf]));
+    const previousDirect = new Map(unit.direct.map((leaf) => [leaf.object, leaf]));
     const drawsItself = unit.root.userData.staticWorld === true;
+    unit.dirty = false;
+    unit.visibilityChanged = true;
+    unit.nodes = [];
+    unit.parents = [];
+    unit.batched = [];
+    unit.direct = [];
     const visit = (node: THREE.Object3D, parent: number): void => {
-      const index = nodes.push(node) - 1;
-      parents.push(parent);
-      node.addEventListener("childadded", unit.markDirty);
-      node.addEventListener("childremoved", unit.markDirty);
+      const index = unit.nodes.push(node) - 1;
+      unit.parents.push(parent);
+      if (!previousNodes.delete(node)) this.#watch(node, unit);
       if (node instanceof THREE.DirectionalLight) node.shadow.camera.layers.enable(SHADOW_ONLY_LAYER);
       if (isDrawable(node)) {
-        const leaf = node instanceof THREE.Mesh && !drawsItself ? this.#batchLeaf(node, previous) : null;
-        if (leaf) {
-          batched.push(leaf);
-          batchedNodes.push(index);
+        const known = previousBatched.get(node);
+        const keeps = known !== undefined && known.isCurrent && !this.#surfaces.get(known.material)?.isStale();
+        if (keeps) previousBatched.delete(node);
+        const batched = keeps ? known : node instanceof THREE.Mesh && !drawsItself ? this.#batchLeaf(node, unit) : null;
+        if (batched) {
+          batched.node = index;
+          unit.batched.push(batched);
         } else {
-          const known = previousDirect.get(node);
-          direct.push(known && isCurrentDirect(known) ? known : describeDirect(node));
-          directNodes.push(index);
+          const direct = previousDirect.get(node);
+          const leaf = direct && isCurrentDirect(direct) ? direct : describeDirect(node);
+          leaf.node = index;
+          unit.direct.push(leaf);
         }
       }
       for (const child of node.children) visit(child, index);
     };
     visit(unit.root, -1);
-    for (const leaf of previous.values()) this.#releaseLeaf(leaf);
-    unit.nodes = nodes;
-    unit.parents = Int32Array.from(parents);
-    unit.shown = new Uint8Array(nodes.length);
-    unit.batched = batched;
-    unit.batchedNodes = Int32Array.from(batchedNodes);
-    unit.direct = direct;
-    unit.directNodes = Int32Array.from(directNodes);
+    for (const leaf of previousBatched.values()) this.#releaseLeaf(leaf);
+    for (const leaf of unit.batched) observeMotion(leaf.mesh, leaf);
+    for (const node of previousNodes) this.#unwatch(node, unit);
+    unit.instanced = unit.batched.filter((leaf) => leaf.instances !== null);
+    unit.shown = new Uint8Array(unit.nodes.length);
   }
 
-  #batchLeaf(mesh: THREE.Mesh, previous: Map<THREE.Mesh, BatchedLeaf>): BatchedLeaf | null {
-    const known = previous.get(mesh);
-    if (known && isCurrent(known)) {
-      previous.delete(mesh);
-      return known;
-    }
+  #batchLeaf(mesh: THREE.Mesh, unit: Unit): BatchedLeaf | null {
     const recipe = describeBatch(mesh);
     if (!recipe) return null;
     let batch = this.#batches.get(recipe.key);
@@ -232,121 +289,50 @@ export class RenderGraph {
       batch = new DrawBatch(recipe);
       this.#batches.set(recipe.key, batch);
     }
-    const owner = batch;
-    const material = mesh.material as THREE.Material;
-    const instances =
-      mesh instanceof THREE.InstancedMesh
-        ? { mesh, count: mesh.count, origin: new THREE.Matrix4(), version: -1 }
-        : null;
-    const leaf: BatchedLeaf = {
-      mesh,
-      batch,
-      slots: Array.from({ length: instances?.count ?? 1 }, () => owner.insert(mesh.geometry, mesh.castShadow, mesh.receiveShadow)),
-      instances,
-      geometry: mesh.geometry,
-      material,
-      materialVersion: material.version,
-      castShadow: mesh.castShadow,
-      receiveShadow: mesh.receiveShadow,
-    };
-    if (material instanceof THREE.MeshStandardMaterial) {
-      let surface = this.#surfaces.get(material);
-      if (!surface) {
-        surface = { material, values: new Float32Array(SURFACE_VALUES).fill(Number.NaN), users: new Set() };
-        this.#surfaces.set(material, surface);
+    const leaf = new BatchedLeaf(unit, mesh, batch);
+    if (leaf.material instanceof THREE.MeshStandardMaterial) {
+      let surface = this.#surfaces.get(leaf.material);
+      if (!surface || surface.isStale()) {
+        surface = new Surface(leaf.material);
+        this.#surfaces.set(leaf.material, surface);
       }
       surface.users.add(leaf);
-      for (const slot of leaf.slots) batch.paint(slot, surface.values);
+      surface.update();
+      surface.paint(leaf);
     }
     return leaf;
   }
 
   #releaseLeaf(leaf: BatchedLeaf): void {
-    for (const slot of leaf.slots) leaf.batch.drop(slot);
-    if (!(leaf.material instanceof THREE.MeshStandardMaterial)) return;
-    const surface = this.#surfaces.get(leaf.material)!;
+    leaf.release();
+    const surface = this.#surfaces.get(leaf.material);
+    if (!surface) return;
     surface.users.delete(leaf);
     if (surface.users.size === 0) this.#surfaces.delete(leaf.material);
   }
 
   #updateUnit(unit: Unit, visible: THREE.Object3D[]): void {
     if (unit.dirty) this.#rebuildUnit(unit);
-    const { nodes, parents, shown, batched, batchedNodes, direct, directNodes } = unit;
-    for (let i = 0; i < nodes.length; i += 1) {
-      const parent = parents[i]!;
-      shown[i] = nodes[i]!.visible && (parent < 0 || shown[parent] === 1) ? 1 : 0;
-    }
-    for (let i = 0; i < batched.length; i += 1) {
-      const leaf = batched[i]!;
-      if (!isCurrent(leaf)) {
-        unit.dirty = true;
-        this.#updateUnit(unit, visible);
-        return;
+    if (unit.visibilityChanged) {
+      unit.visibilityChanged = false;
+      const { nodes, parents, shown } = unit;
+      for (let i = 0; i < nodes.length; i += 1) {
+        const parent = parents[i]!;
+        shown[i] = nodes[i]!.visible && (parent < 0 || shown[parent] === 1) ? 1 : 0;
       }
-      const isShown = shown[batchedNodes[i]!]!;
-      for (let k = 0; k < leaf.slots.length; k += 1) leaf.batch.show(leaf.slots[k]!, isShown);
-      if (isShown === 0) continue;
-      if (leaf.instances) placeInstances(leaf, leaf.instances);
-      else leaf.batch.place(leaf.slots[0]!, leaf.mesh.matrixWorld.elements);
+      for (const leaf of unit.batched) leaf.show(shown[leaf.node]!);
     }
-    for (let i = 0; i < direct.length; i += 1) {
-      if (shown[directNodes[i]!] === 0) continue;
-      const leaf = direct[i]!;
+    for (const leaf of unit.moved) {
+      if (leaf.moved) leaf.place();
+    }
+    unit.moved.length = 0;
+    for (const leaf of unit.instanced) {
+      if (leaf.shown === 1 && leaf.instances!.version !== leaf.instances!.mesh.instanceMatrix.version) leaf.place();
+    }
+    for (const leaf of unit.direct) {
+      if (unit.shown[leaf.node] === 0) continue;
       if (!isCurrentDirect(leaf)) unit.dirty = true;
       for (const drawable of leaf.drawables) visible.push(drawable);
     }
   }
-
-  #updateSurface({ material, values, users }: Surface): void {
-    const { color, emissive, emissiveIntensity, roughness, metalness } = material;
-    const red = Math.fround(emissive.r * emissiveIntensity);
-    const green = Math.fround(emissive.g * emissiveIntensity);
-    const blue = Math.fround(emissive.b * emissiveIntensity);
-    if (
-      values[0] === Math.fround(color.r) &&
-      values[1] === Math.fround(color.g) &&
-      values[2] === Math.fround(color.b) &&
-      values[3] === Math.fround(roughness) &&
-      values[4] === red &&
-      values[5] === green &&
-      values[6] === blue &&
-      values[7] === Math.fround(metalness)
-    ) {
-      return;
-    }
-    values[0] = color.r;
-    values[1] = color.g;
-    values[2] = color.b;
-    values[3] = roughness;
-    values[4] = red;
-    values[5] = green;
-    values[6] = blue;
-    values[7] = metalness;
-    for (const { batch, slots } of users) {
-      for (const slot of slots) batch.paint(slot, values);
-    }
-  }
-}
-
-function placeInstances({ batch, slots }: BatchedLeaf, instances: InstancePlacement): void {
-  const { mesh, origin } = instances;
-  if (instances.version === mesh.instanceMatrix.version && origin.equals(mesh.matrixWorld)) return;
-  instances.version = mesh.instanceMatrix.version;
-  origin.copy(mesh.matrixWorld);
-  for (let i = 0; i < slots.length; i += 1) {
-    mesh.getMatrixAt(i, instanceMatrix);
-    batch.place(slots[i]!, instanceMatrix.premultiply(origin).elements);
-  }
-}
-
-function isCurrent(leaf: BatchedLeaf): boolean {
-  const { mesh } = leaf;
-  return (
-    mesh.geometry === leaf.geometry &&
-    mesh.material === leaf.material &&
-    leaf.material.version === leaf.materialVersion &&
-    mesh.castShadow === leaf.castShadow &&
-    mesh.receiveShadow === leaf.receiveShadow &&
-    (leaf.instances === null || leaf.instances.mesh.count === leaf.instances.count)
-  );
 }
