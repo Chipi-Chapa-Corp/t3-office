@@ -30,7 +30,7 @@ vi.mock("discord.js", async (importOriginal) => {
     Client: class extends FakeClient {
       constructor() {
         super();
-        discord.client = this;
+        discord.client ??= this;
       }
     },
     REST: class {
@@ -76,6 +76,7 @@ describe("recording a voice call", () => {
     directory = fs.mkdtempSync(path.join(os.tmpdir(), "voice-recording-"));
     call = new FakeVoiceCall();
     discord.call = call;
+    discord.client = null;
     discord.guildWrites.length = 0;
     office = await startOfficeServer({
       port: 0,

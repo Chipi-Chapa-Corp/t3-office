@@ -127,6 +127,7 @@ import { RoomClient } from "./lib/roomClient.ts";
 import { refineClockOffset } from "./lib/serverClock.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
 import { useBackdropDismiss } from "./lib/useBackdropDismiss.ts";
+import { ArtstyleSwitch, useArtstyleExperiment } from "./components/ArtstyleExperiment.tsx";
 
 const AgentPanel = lazy(() =>
   import("./components/AgentPanel.tsx").then((m) => ({ default: m.AgentPanel })),
@@ -281,6 +282,7 @@ export function App() {
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const artstyle = useArtstyleExperiment();
   const [identityReady, setIdentityReady] = useState(false);
   const [identityFailed, setIdentityFailed] = useState<string | null>(null);
   const [authLoginPrompt, setAuthLoginPrompt] = useState<{
@@ -2384,62 +2386,67 @@ export function App() {
     <div className="app-shell">
       <div className="workspace">
         <div className="stage-container">
-          <OfficeScene3D
-            layout={layout}
-            layoutKey={layoutKey}
-            avatarStore={avatarStore}
-            soundEngine={soundEngine}
-            selfId={selfId}
-            activeZoneId={selfActiveZoneId}
-            isSelfTyping={isSelfTyping}
-            isSelfTalking={isSelfSpeaking}
-            walkTarget={walkTarget}
-            smokePuffs={smokePuffs}
-            furniture={furniture}
-            furnitureInteractions={furnitureInteractions}
-            thrownFurnitureEvents={thrownFurnitureEvents}
-            thrownAgentEvents={thrownAgentEvents}
-            vehicleTrickEvents={vehicleTrickEvents}
-            mopScrubEvents={mopScrubEvents}
-            graffitiStrokes={graffitiStrokes}
-            buildMode={buildMode}
-            buildTool={buildTool}
-            sidebarWidth={0}
-            behindBlur={expandedChatOpen && isInAgentZone}
-            serverClockOffsetMs={serverClockOffsetMs}
-            weatherSeed={weatherSeed}
-            onPlaceFurniture={handlePlaceFurniture}
-            onRemoveFurniture={handleRemoveFurniture}
-            onInteractFurniture={handleInteractFurniture}
-            onOpenFurnitureMenu={setMenuItemId}
-            onClearWalkTarget={handleClearWalkTarget}
-            onMoveSelf={handleMoveSelf}
-            onSitSelf={handleSitSelf}
-            onSmokeState={handleSmokeState}
-            onPickupFurniture={handlePickupFurniture}
-            onThrowFurniture={handleThrowFurniture}
-            onPickupAgent={handlePickupAgent}
-            onThrowAgent={handleThrowAgent}
-            onPaintGraffiti={handlePaintGraffiti}
-            onMopScrub={handleMopScrub}
-            onPerformTrick={handlePerformTrick}
-            onVehicleCrash={handleVehicleCrash}
-            onDrinkState={handleDrinkState}
-            externalDrinking={holdingDrinkBtn}
-            onCancelMiniGame={handleCancelMiniGame}
-            onEnterConnectTile={handleEnterConnectTile}
-            onSceneReady={handleSceneReady}
-            threads={threads}
-            standSummaryByKey={standSummaryByKey}
-            mediaItemsByKey={mediaItemsByKey}
-            focusedStand={focusedStand}
-            onSelectStand={handleSelectStand}
-            onOpenMediaLightbox={handleOpenMediaLightbox}
-            vakhter={sceneVakhter}
-            janitorRef={janitorStateRef}
-            bubbleAnchorElsRef={bubbleAnchorElsRef}
-            onSelectVakhter={handleSelectVakhter}
-          />
+          {!artstyle.isPending && (
+            <OfficeScene3D
+              key={artstyle.isChosen ? "experimental" : "classic"}
+              experiment={artstyle.experiment}
+              layout={layout}
+              layoutKey={layoutKey}
+              avatarStore={avatarStore}
+              soundEngine={soundEngine}
+              selfId={selfId}
+              activeZoneId={selfActiveZoneId}
+              isSelfTyping={isSelfTyping}
+              isSelfTalking={isSelfSpeaking}
+              walkTarget={walkTarget}
+              smokePuffs={smokePuffs}
+              furniture={furniture}
+              furnitureInteractions={furnitureInteractions}
+              thrownFurnitureEvents={thrownFurnitureEvents}
+              thrownAgentEvents={thrownAgentEvents}
+              vehicleTrickEvents={vehicleTrickEvents}
+              mopScrubEvents={mopScrubEvents}
+              graffitiStrokes={graffitiStrokes}
+              buildMode={buildMode}
+              buildTool={buildTool}
+              sidebarWidth={0}
+              behindBlur={expandedChatOpen && isInAgentZone}
+              serverClockOffsetMs={serverClockOffsetMs}
+              weatherSeed={weatherSeed}
+              onPlaceFurniture={handlePlaceFurniture}
+              onRemoveFurniture={handleRemoveFurniture}
+              onInteractFurniture={handleInteractFurniture}
+              onOpenFurnitureMenu={setMenuItemId}
+              onClearWalkTarget={handleClearWalkTarget}
+              onMoveSelf={handleMoveSelf}
+              onSitSelf={handleSitSelf}
+              onSmokeState={handleSmokeState}
+              onPickupFurniture={handlePickupFurniture}
+              onThrowFurniture={handleThrowFurniture}
+              onPickupAgent={handlePickupAgent}
+              onThrowAgent={handleThrowAgent}
+              onPaintGraffiti={handlePaintGraffiti}
+              onMopScrub={handleMopScrub}
+              onPerformTrick={handlePerformTrick}
+              onVehicleCrash={handleVehicleCrash}
+              onDrinkState={handleDrinkState}
+              externalDrinking={holdingDrinkBtn}
+              onCancelMiniGame={handleCancelMiniGame}
+              onEnterConnectTile={handleEnterConnectTile}
+              onSceneReady={handleSceneReady}
+              threads={threads}
+              standSummaryByKey={standSummaryByKey}
+              mediaItemsByKey={mediaItemsByKey}
+              focusedStand={focusedStand}
+              onSelectStand={handleSelectStand}
+              onOpenMediaLightbox={handleOpenMediaLightbox}
+              vakhter={sceneVakhter}
+              janitorRef={janitorStateRef}
+              bubbleAnchorElsRef={bubbleAnchorElsRef}
+              onSelectVakhter={handleSelectVakhter}
+            />
+          )}
+          <ArtstyleSwitch choice={artstyle} />
 
           <WorldBubblesOverlay
             bubbleAnchorElsRef={bubbleAnchorElsRef}

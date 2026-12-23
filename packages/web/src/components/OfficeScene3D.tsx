@@ -234,7 +234,10 @@ export interface MopScrubEvent {
   readonly timestamp: number;
 }
 
+export type ArtstyleExperiment = typeof import("../lib/world/experiment.ts");
+
 export interface OfficeScene3DProps {
+  readonly experiment: ArtstyleExperiment | null;
   readonly layout: OfficeLayout;
   readonly layoutKey: string;
   readonly avatarStore: AvatarStore;
@@ -528,6 +531,8 @@ const SHARED_GHOST_CONE_MAT = new THREE.MeshBasicMaterial({
   opacity: 0.94,
   depthWrite: false,
 });
+const SUN_AZIMUTH = { day: -0.82, dusk: 0.55, night: 2.42 } as const;
+const EXPERIMENT_SUN_AZIMUTH = { day: 2.3, dusk: 2.95, night: -0.9 } as const;
 const BASE_CAM_DIST = Math.hypot(12.2, 15.8, 14.8);
 const MAX_ARRIVING_AGENTS = BUS.seats.length * 2;
 const MAX_ARRIVAL_SPEED = 11;
@@ -883,6 +888,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const labelLayerRef = useRef<HTMLDivElement | null>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
+  const { experiment } = props;
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -1681,15 +1687,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         scene.remove(exteriorRef.current.root);
         exteriorRef.current.dispose();
       }
-      const nextExterior = buildExteriorWorld(
-        fp.width,
-        fp.depth,
-        maxAniso,
-        fp.centerX,
-        fp.centerZ,
-        skateparkRect,
-        toWorldZ(layout.hallwayRect.y + layout.hallwayRect.h / 2),
-      );
+      const nextExterior = experiment
+        ? new experiment.Neighbourhood(activeLayout, fp)
+        : buildExteriorWorld(
+            fp.width,
+            fp.depth,
+            maxAniso,
+            fp.centerX,
+            fp.centerZ,
+            skateparkRect,
+            toWorldZ(layout.hallwayRect.y + layout.hallwayRect.h / 2),
+          );
       scene.add(nextExterior.root);
       exteriorRef.current = nextExterior;
       exteriorKeyRef.current = fp.key;
@@ -3277,6 +3285,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       container.clientHeight,
     );
     scene.environmentIntensity = 0.6;
+    const worldStage = experiment && new experiment.WorldStage(scene, camera, renderer, atmosphere);
+    const walkerSpot = new THREE.Vector3();
 
     const hemi = new THREE.HemisphereLight(0xeef5ff, 0x334031, 0.5);
     scene.add(hemi);
@@ -4680,14 +4690,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       const rainCenterX = cameraTargetRef.current.x;
       const rainCenterZ = cameraTargetRef.current.z;
-      const targetSunAz =
-        mode === "dusk"
-          ? 0.55
-          : mode === "night"
-            ? 2.42
-            : mode === "day"
-              ? -0.82
-              : cyclePhase - 0.82;
+      const sunAzimuth = experiment ? EXPERIMENT_SUN_AZIMUTH : SUN_AZIMUTH;
+      const targetSunAz = mode === "auto" ? cyclePhase + sunAzimuth.day : sunAzimuth[mode];
       const targetSunEl =
         mode === "dusk"
           ? 12
@@ -7240,9 +7244,30 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         renderer.shadowMap.needsUpdate = true;
       }
 
+      if (worldStage && worldRef.current && exteriorRef.current && modelsRebuilt) {
+        worldStage.sync({
+          world: worldRef.current,
+          place: exteriorRef.current as InstanceType<ArtstyleExperiment["Neighbourhood"]>,
+          layout: propsRef.current.layout,
+          furniture: furnitureMeshesRef.current,
+          placed: propsRef.current.furniture,
+          characters: janitorRigRef.current
+            ? [...playerRigsRef.current.values(), janitorRigRef.current.rig]
+            : playerRigsRef.current.values(),
+          focus: localPosRef.current
+            ? walkerSpot.set(toWorldX(localPosRef.current.x), 0, toWorldZ(localPosRef.current.y))
+            : cameraTargetRef.current,
+          sun,
+          hemi,
+          day: dayFactor,
+          rain: rainFactor,
+          timeSec: now * 0.001,
+        });
+      }
+
       renderGraph.update(camera);
       atmosphere.render();
-      if (!sceneReadyReported && worldRef.current && modelsRebuilt) {
+      if (!sceneReadyReported && worldRef.current && modelsRebuilt && (!worldStage || worldStage.isReady)) {
         sceneReadyReported = true;
         propsRef.current.onSceneReady?.();
       }
@@ -7331,6 +7356,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       rainGeo.dispose();
       rainMat.dispose();
       renderGraph.dispose();
+      worldStage?.dispose();
       atmosphere.dispose();
       renderer.dispose();
       renderer.domElement.remove();

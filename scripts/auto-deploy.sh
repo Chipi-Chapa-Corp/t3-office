@@ -98,6 +98,8 @@ wait_running() {
   return 1
 }
 
+vakhter_phase() { podman exec "$CONTAINER" cat /tmp/vakhter-phase 2>/dev/null || echo offline; }
+
 wait_for_voice_pause() {
   local phase quiet_checks=0 deadline=$((SECONDS + 600))
   while ((SECONDS < deadline)); do
@@ -114,6 +116,23 @@ wait_for_voice_pause() {
     sleep 0.3
   done
   log "Vakhter is still busy after 10 minutes, switching anyway"
+}
+
+wait_for_call_end() {
+  local quiet_checks=0 announced=false
+  while ((quiet_checks < 3)); do
+    if [[ "$(vakhter_phase)" == offline ]]; then
+      quiet_checks=$((quiet_checks + 1))
+    else
+      quiet_checks=0
+      if [[ "$announced" == false ]]; then
+        announced=true
+        log "$commit replaces the container, waiting until Vakhter leaves the call"
+        publish_status "$(read_file .deploy-commit)" null "\"$commit\""
+      fi
+    fi
+    sleep 1
+  done
 }
 
 wait_result() {
@@ -135,7 +154,7 @@ publish_status() {
   directory="$releases/$(read_file "$releases/running")/$WEB_DIST"
   [[ -d "$directory" ]] || return 0
   write_file "$directory/deploy.json" \
-    "$(printf '{"commit":"%s","updatedAt":"%s","failedCommit":%s}' "$1" "$(date -u +%FT%TZ)" "${2:-null}")"
+    "$(printf '{"commit":"%s","updatedAt":"%s","failedCommit":%s,"waitingForCallEnd":%s}' "$1" "$(date -u +%FT%TZ)" "${2:-null}" "${3:-null}")"
 }
 
 log_live() {
@@ -187,7 +206,7 @@ replace_container() {
   local previous_head
   previous_head=$(git rev-parse HEAD)
   if podman container exists "$CONTAINER"; then
-    wait_for_voice_pause
+    wait_for_call_end
     podman commit -q "$CONTAINER" "$IMAGE:rollback" >/dev/null
   fi
   git reset -q --keep refs/deploy/main
@@ -236,7 +255,7 @@ prepare_one_build_in_advance() {
   done
 
   write_file .deploy-seen "$refs"
-  needed=$(newest_builds 20; read_file "$releases/running"; read_file "$releases/current")
+  needed=$(newest_builds 20; for name in running current voice-line; do read_file "$releases/$name"; done)
   for tree in $(cd "$releases" && ls -d -- */ | tr -d /); do
     grep -qxF "$tree" <<<"$needed" || rm -rf "${releases:?}/$tree"
   done
