@@ -378,9 +378,12 @@ export class Masonry {
 
   #shape(): Omit<PackedOutline, "index"> {
     const position = this.#position.slice(0, this.#count * 16);
-    let [west, low, north, east, high, south] = [32767, 32767, 32767, -32768, -32768, -32768];
+    let [west, low, north] = [32767, 32767, 32767];
+    let [east, high, south] = [-32768, -32768, -32768];
     for (let at = 0; at < position.length; at += 4) {
-      const [x, y, z] = [position[at]!, position[at + 1]!, position[at + 2]!];
+      const x = position[at]!;
+      const y = position[at + 1]!;
+      const z = position[at + 2]!;
       if (x < west) west = x;
       if (x > east) east = x;
       if (y < low) low = y;
