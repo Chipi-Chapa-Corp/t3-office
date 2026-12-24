@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { gripped } from "../poses.ts";
+import { clasp, gripped } from "../poses.ts";
 import { boxBody } from "../spots.ts";
 import { AT_REST, CALM, type Hold, type ThingSpec } from "../thing.ts";
 
@@ -27,8 +27,8 @@ function spread(used: number): THREE.Matrix4 {
   return new THREE.Matrix4().makeScale(across, across, THREE.MathUtils.lerp(FOLDED_STRETCH, 1, open)).setPosition(0, 0, TIP);
 }
 
-const closed: Hold = { ...gripped([-0.27, 0.99, 0.1], [1.25, 0, 0], GRIP), hands: [GRIP, null], gaze: 0, view: gripped([-0.24, -0.34, 0.44], [0.35, 0.15, 0], GRIP) };
-const opened: Hold = { ...gripped([-0.19, 1.27, 0.26], [-1.64, 0, 0], GRIP), hands: [GRIP, null], gaze: 0, view: gripped([-0.22, -0.24, 0.36], [-1.5, 0, 0], GRIP) };
+const closed: Hold = { ...gripped([-0.29, 0.99, 0.1], [1.25, 0, 0], GRIP), hands: [clasp(GRIP, 0.0145, [-1, 0, 0]), null], gaze: 0, view: gripped([-0.24, -0.34, 0.44], [0.35, 0.15, 0], GRIP) };
+const opened: Hold = { ...gripped([-0.19, 1.27, 0.26], [-1.64, 0, 0], GRIP), hands: [clasp(GRIP, 0.0145, [-1, 0, 0], [0, -1, 0]), null], gaze: 0, view: gripped([-0.22, -0.24, 0.36], [-1.5, 0, 0], GRIP) };
 
 export const umbrella: ThingSpec = {
   name: "Umbrella",

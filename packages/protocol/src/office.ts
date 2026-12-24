@@ -19,7 +19,6 @@ import {
 } from "./t3.ts";
 import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
-import { CountThingSchema, FinishThingSchema, KickThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
 import {
   BoardShownSchema,
   BoardWrittenSchema,
@@ -33,6 +32,7 @@ import {
   WriteOnBoardSchema,
 } from "./whiteboard.ts";
 import { PagePicturedSchema, PagesShownSchema, SharePagesSchema, WatchPagesSchema } from "./pages.ts";
+import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -721,6 +721,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   PutThingSchema,
   KickThingSchema,
   CountThingSchema,
+  MakeThingSchema,
   SignalThingSchema,
   StartRunSchema,
   PlayRunSchema,

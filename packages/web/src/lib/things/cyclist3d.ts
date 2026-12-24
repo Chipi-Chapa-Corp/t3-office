@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { turnAbout } from "../bodySway3d.ts";
 import { bendLeg, turnBetween } from "../gait3d.ts";
-import { type BearerBody, reachWithArm } from "./bearerBody.ts";
+import { type BearerBody, foldFingers, graspWithArm } from "./bearerBody.ts";
 import { HEAVY } from "./heavy.ts";
 import type { Rider, RideStep } from "./rider.ts";
 import { AT_REST, type Seat, type ThingMotion } from "./thing.ts";
@@ -16,11 +16,12 @@ const LEVEL_HEAD = 0.8;
 const BALL_OF_FOOT = 0.085;
 const PEDAL_HALF = 0.011;
 const TOES = 0.14;
-const ELBOWS_OUT = 0.4;
+const ROUND_THE_BAR = 0.8;
 const SIDES = [-1, 1] as const;
 const RIGHT = new THREE.Vector3(1, 0, 0);
 
 const target = new THREE.Vector3();
+const bar = { palm: new THREE.Vector3(), fingers: new THREE.Vector3() };
 const swivel = new THREE.Quaternion();
 const undo = new THREE.Matrix4();
 const turn = new THREE.Euler(0, 0, 0, "YXZ");
@@ -99,7 +100,9 @@ export class Cyclist implements Rider {
     SIDES.forEach((side, i) => {
       const [forward, height, spread] = grips;
       fromBicycle(side * spread * Math.cos(this.#steer), height, forward - side * spread * Math.sin(this.#steer));
-      reachWithArm(arms[i]!, target.applyMatrix4(undo).sub(arms[i]!.shoulder.position), side * ELBOWS_OUT);
+      target.applyMatrix4(undo).sub(arms[i]!.shoulder.position);
+      graspWithArm(arms[i]!, side, { at: target, palm: bar.palm.set(0, -1, 0).transformDirection(undo), fingers: bar.fingers.set(Math.sin(this.#steer), 0, Math.cos(this.#steer)).transformDirection(undo) });
+      foldFingers(arms[i]!, side, ROUND_THE_BAR);
     });
     this.matrix.makeRotationFromEuler(turn).setPosition(root.position);
   }
