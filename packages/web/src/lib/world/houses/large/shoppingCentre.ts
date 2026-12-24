@@ -8,12 +8,13 @@ import type { Site } from "../../site.ts";
 import { pediment, planted, surround } from "../ornaments.ts";
 import { hatch } from "../roofLife.ts";
 import { showHall } from "./centreGlimpse.ts";
+import { ARCH_PIER } from "./hallCover.ts";
 import { frame, GLASS, glaze, LAMPLIGHT, LINING, litHall, paint } from "./hallWindows.ts";
 import { banner, COLOURS, gonfalon, nameBoard, shade, TRADE } from "./tradeDress.ts";
 
 const METAL = 0x2b3a57;
-export const PIER = 0.9;
-export const ARCH = { out: 0.5, back: -0.5, steps: 16 } as const;
+const PIER = ARCH_PIER.w;
+const ARCH = { out: ARCH_PIER.out, back: -0.5, steps: 16 } as const;
 const HALF = MALL.w / 2;
 const WING = HALF - WELL.x1 - PIER;
 const COURSE = { h: 0.32, out: 0.24 } as const;
