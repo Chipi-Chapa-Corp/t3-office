@@ -140,7 +140,7 @@ export class Rehearsal {
   #step(): void {
     this.clock += DT;
     this.#offered = [];
-    const you = { id: YOU, at: this.at, turn: this.#turn, speed: this.#speed, seat: null, isYou: true };
+    const you = { id: YOU, name: YOU, at: this.at, turn: this.#turn, facing: this.#turn - Math.PI, speed: this.#speed, seat: null, isYou: true };
     this.#running.step({ dt: DT, clock: this.clock, hour: 0, day: 0, held: new Set(), beat: (this.clock * 96) / 60, overhead: [], guests: [you] });
   }
 

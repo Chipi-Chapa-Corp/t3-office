@@ -6,26 +6,6 @@ import type { LightField } from "./lightField.ts";
 import { type Sky, SKY_GLSL } from "./sky.ts";
 import { THEME } from "./theme.ts";
 
-export function enableLitChannel(): () => void {
-  const chunk = THREE.ShaderChunk;
-  const original = {
-    lights_physical_pars_fragment: chunk.lights_physical_pars_fragment,
-    lights_lambert_pars_fragment: chunk.lights_lambert_pars_fragment,
-    opaque_fragment: chunk.opaque_fragment,
-  };
-  const luminance = "styleLit += dot( irradiance, vec3( 0.2126, 0.7152, 0.0722 ) );";
-  const irradiance = "vec3 irradiance = dotNL * directLight.color;";
-  const patch = (source: string, signature: string) =>
-    source.replace(signature, `float styleLit = 0.0;\n${signature}`).replace(irradiance, `${irradiance}\n\t${luminance}`);
-  chunk.lights_physical_pars_fragment = patch(chunk.lights_physical_pars_fragment, "void RE_Direct_Physical(");
-  chunk.lights_lambert_pars_fragment = patch(chunk.lights_lambert_pars_fragment, "void RE_Direct_Lambert(");
-  chunk.opaque_fragment = `${chunk.opaque_fragment}
-#if defined( OPAQUE ) && ( defined( STANDARD ) || defined( LAMBERT ) )
-\tgl_FragColor.a = clamp( styleLit * 0.42, 0.0, 1.0 );
-#endif`;
-  return () => Object.assign(chunk, original);
-}
-
 export const LAMPLIGHT_GLSL = `
 const float MOONLIGHT = 0.09;
 vec3 lamplight(vec3 col, float bright, vec3 glow, float amber, float lit) {

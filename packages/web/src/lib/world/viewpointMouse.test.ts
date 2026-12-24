@@ -72,7 +72,7 @@ it("looks out of the head of someone who leans over a ride, and out of the middl
   body.rotation.y = Math.PI / 2;
   const settle = (ridingBody: Object3D | null) => {
     for (let frame = 0; frame < 90; frame++) {
-      viewpoint.update({ focus: body.position, head, ridingBody, distance: 20, buildings: [], solids: new ColliderField([]), floorAt: () => 0, room: null, space: null, leastPitchAt: () => ANY_PITCH, rose: 0, dt: 1 / 30 });
+      viewpoint.update({ focus: body.position, head, ridingBody, distance: 20, buildings: [], solids: new ColliderField([]), floorAt: () => 0, room: null, space: null, leastPitchAt: () => ANY_PITCH, rose: 0, eye: null, widens: 0, dt: 1 / 30 });
     }
     return viewpoint.position;
   };

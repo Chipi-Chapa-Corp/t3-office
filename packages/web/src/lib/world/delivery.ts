@@ -3,7 +3,7 @@ import { spotOnLane, type StreetPlan } from "./streets/streets.ts";
 import { ROAD_Y, WALK_Y } from "./levels.ts";
 import type { Placement } from "./plan.ts";
 import { CRATE } from "./vehicles/catalog.ts";
-import type { MovingRide } from "./vehicles/fleet.ts";
+import type { MovingRide } from "./traffic.ts";
 
 const PACE = 1.25;
 const HANDLING_SECONDS = 1.3;

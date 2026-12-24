@@ -12,7 +12,7 @@ const FIRST_VERTICES = 36_000;
 const FIRST_INDICES = 160_000;
 const GROWTH = 1.5;
 
-type Order = (lookCode: string, hasHat: boolean) => Promise<THREE.BufferGeometry>;
+type Order = (lookCode: string, hasHat: boolean, isShoeless: boolean) => Promise<THREE.BufferGeometry>;
 
 export interface Person extends Neighbour {
   readonly expression: Expression;
@@ -20,8 +20,9 @@ export interface Person extends Neighbour {
   isWaving: boolean;
   partner: Neighbour | null;
   isMeetingHands: boolean;
+  isAsleep: boolean;
   wetness: number;
-  wear(lookCode: string, hasHat?: boolean): void;
+  wear(lookCode: string, hasHat?: boolean, isShoeless?: boolean): void;
   leave(): void;
 }
 
@@ -35,6 +36,7 @@ interface Member {
   rest: Body;
   lookCode: string;
   hasHat: boolean;
+  isShoeless: boolean;
   readonly onFit: () => void;
   dressed: { readonly instance: number; readonly geometry: number } | null;
 }
@@ -73,10 +75,10 @@ export class Crowd {
 
   enter(lookCode: string, onFit: () => void): Person {
     const skeleton = createSkeleton(lookCode);
-    const wear = (code: string, hasHat: boolean) => {
-      Object.assign(member, { lookCode: code, hasHat });
-      void this.#order(code, hasHat).then((geometry) => {
-        if (member.lookCode === code && member.hasHat === hasHat && this.#members.has(member)) this.#dress(member, decodeLook(code), geometry);
+    const wear = (code: string, hasHat: boolean, isShoeless: boolean) => {
+      Object.assign(member, { lookCode: code, hasHat, isShoeless });
+      void this.#order(code, hasHat, isShoeless).then((geometry) => {
+        if (member.lookCode === code && member.hasHat === hasHat && member.isShoeless === isShoeless && this.#members.has(member)) this.#dress(member, decodeLook(code), geometry);
       });
     };
     const person: Person = {
@@ -86,18 +88,19 @@ export class Crowd {
       isWaving: false,
       partner: null,
       isMeetingHands: false,
+      isAsleep: false,
       wetness: 0,
-      wear: (code, hasHat = false) => {
-        if (code !== member.lookCode || hasHat !== member.hasHat) wear(code, hasHat);
+      wear: (code, hasHat = false, isShoeless = false) => {
+        if (code !== member.lookCode || hasHat !== member.hasHat || isShoeless !== member.isShoeless) wear(code, hasHat, isShoeless);
       },
       leave: () => {
         this.#members.delete(member);
         this.#undress(member);
       },
     };
-    const member: Member = { person, rest: shapeBody(decodeLook(lookCode)), lookCode, hasHat: false, onFit, dressed: null };
+    const member: Member = { person, rest: shapeBody(decodeLook(lookCode)), lookCode, hasHat: false, isShoeless: false, onFit, dressed: null };
     this.#members.add(member);
-    wear(lookCode, false);
+    wear(lookCode, false, false);
     return person;
   }
 
