@@ -1,5 +1,6 @@
 import { gzipSync } from "node:zlib";
 import { type Bench, BODY_SLAB, type Collider, distanceToCollider, WORLD_SCALE } from "@t3-office/protocol";
+import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bakeVenue } from "../../../../bake/bakeVenue.ts";
 import { ColliderField } from "../../colliderField.ts";
@@ -67,10 +68,13 @@ function open(): { step(clock: number): void; readonly deeds: Deed[]; readonly m
   const ignore = () => undefined;
   const room: LiveRoom = {
     room: ROOM,
+    inWorld: new THREE.Matrix4(),
     notes: { read: (name) => notes.get(name) ?? null, write: (name, work) => void notes.set(name, { id: name, work, by: "somebody", at: now.clock * 1000 }) },
     move: (mover, piece) => void moved.set(mover, piece),
     offer: (deed) => void deeds.push(deed),
-    pose: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, direct: ignore,
+    pose: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, bend: ignore, direct: ignore, hang: ignore,
+    sculpt: () => ignore,
+    inRoom: ({ x, y, z }) => [x, y, z],
   };
   const running = venue.run(room);
   return {
@@ -78,7 +82,7 @@ function open(): { step(clock: number): void; readonly deeds: Deed[]; readonly m
     step(clock) {
       now.clock = clock;
       deeds.length = 0;
-      running.step({ dt: 1 / 60, clock, hour: 12, day: 1, guests: [], held: new Set() });
+      running.step({ dt: 1 / 60, clock, hour: 12, day: 1, guests: [], passers: [], held: new Set() });
     },
   };
 }
