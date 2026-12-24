@@ -101,7 +101,7 @@ export default defineConfig({
   },
   plugins: [react(), carveAtBuild(), emitFrontendBuildManifest()],
   build: {
-    target: ["chrome110", "edge110", "firefox115", "safari16"],
+    target: ["chrome110", "edge110", "firefox115", "safari16.4"],
     rollupOptions: {
       preserveEntrySignatures: "exports-only",
       output: {
