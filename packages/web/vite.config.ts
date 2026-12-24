@@ -6,11 +6,9 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { bakeCat } from "./bake/bakeCat.ts";
 import { bakePack } from "./bake/bakeModels.ts";
+import { bakePatterns } from "./bake/bakePatterns.ts";
 import { venuePacks } from "./bake/venuePacks.ts";
 import { CAT_PACK } from "./src/lib/cat/catPack.ts";
-import { packSheet } from "./src/lib/world/patterns/patternPack.ts";
-import { paintPatterns } from "./src/lib/world/patterns/patterns.ts";
-import { packOf, SHEET_NAMES, SHEETS } from "./src/lib/world/patterns/sheet.ts";
 import { MODEL_PACKS, type PackName } from "./src/lib/models/modelKeys.ts";
 
 function computeAssetsHash(publicDir: string): string {
@@ -35,11 +33,10 @@ function computeAssetsHash(publicDir: string): string {
 }
 
 const packNames = Object.keys(MODEL_PACKS) as PackName[];
-const painted = paintPatterns();
 const modelPacks: ReadonlyMap<string, Uint8Array> = new Map([
   ...(await Promise.all(packNames.map(async (name) => [`models/${name}.bin`, await bakePack(name)] as const))),
   [CAT_PACK, await bakeCat()],
-  ...SHEET_NAMES.map((name) => [packOf(name), packSheet(SHEETS[name], painted[name])] as const),
+  ...bakePatterns(),
 ]);
 const assetVersion = computeAssetsHash(path.resolve(import.meta.dirname, "public"));
 
@@ -152,6 +149,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes("node_modules/three/")) return "vendor-three";
+          if (id.includes("node_modules/zod/") || (id.includes("packages/protocol/src/") && !id.includes("/bowling/"))) return "protocol";
           if (id.includes("node_modules/react/") || id.includes("node_modules/react-dom/")) {
             return "vendor-react";
           }

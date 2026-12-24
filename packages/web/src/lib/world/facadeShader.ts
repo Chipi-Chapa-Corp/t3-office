@@ -85,9 +85,9 @@ ${WINDOW_GLSL}
 `;
 
 export const FACADE_COLOR = `
-if (isCutAway(vSpot, -100.0, WALL_STOP, isWallBetween(vSpot, vFace))) discard;
 int style = int(vStyle.w + 0.5);
 int kind = style % ${NIGHT.drowsy};
+if (isCutAway(vSpot, -100.0, WALL_STOP, isWallBetween(vSpot, vFace)) || (kind == ${FACADE.pane} && dot(vFace, cameraPosition - vSpot) < 0.0)) discard;
 int night = style - kind;
 vec3 base = vStyle.rgb;
 vec3 tone = base;

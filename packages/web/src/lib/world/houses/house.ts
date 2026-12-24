@@ -1,6 +1,6 @@
 import type { Glazing } from "../windows.ts";
-import type { Finish, Opening } from "../masonry.ts";
-import type { Building } from "../plan.ts";
+import { type Finish, fromLeft, type Opening } from "../masonry.ts";
+import type { Address, Building } from "../plan.ts";
 import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
 import { roomBehind } from "./yard.ts";
 
@@ -11,6 +11,7 @@ const PASSAGE = 4.6;
 const OVERLAP = 0.4;
 const PARALLEL = 0.02;
 const NEARBY = 32;
+const NUMBERS: Readonly<Record<Address, number>> = { south_street_63: 63 };
 
 export type Side = -1 | 1;
 
@@ -103,7 +104,10 @@ function flanksOf(b: Building, rows: readonly Building[]): Pick<Lot, "left" | "r
 
 export function surveyLots(buildings: readonly Building[]): ReadonlyMap<Building, Lot> {
   const rows = buildings.filter(({ kind }) => kind === "shop" || kind === "cinema" || kind === "civic");
-  return new Map(rows.map((b, i) => [b, { number: i * 2 + 1, ...flanksOf(b, rows), behind: roomBehind(b, buildings) }]));
+  const known = rows.findIndex(({ address }) => address !== null);
+  const first = known < 0 ? 1 : NUMBERS[rows[known]!.address!] - known * 2;
+  const numberAt = (i: number) => (first + i * 2 + rows.length * 2) % (rows.length * 2);
+  return new Map(rows.map((b, i) => [b, { number: numberAt(i), ...flanksOf(b, rows), behind: b.address ? 0 : roomBehind(b, buildings) }]));
 }
 
 export interface Reveal {
@@ -113,7 +117,7 @@ export interface Reveal {
 
 type Shape = (floor: number, column: number) => Hole | null;
 
-export function raiseStorey(site: Site, house: House, { w, columns }: Front, floor: number, reveal: Reveal, shape: Shape): readonly Pane[] {
+export function raiseStorey(site: Site, house: House, { w, columns }: Front, floor: number, reveal: Reveal, shape: Shape, alcove: Opening | null = null): readonly Pane[] {
   const bay = w / columns;
   const y = DOOR_ZONE + (floor - 1) * STOREY;
   const panes: Pane[] = [];
@@ -121,12 +125,12 @@ export function raiseStorey(site: Site, house: House, { w, columns }: Front, flo
     const hole = shape(floor, column);
     if (hole) panes.push({ x: (column + 0.5) * bay - w / 2, y: y + hole.sill, w: hole.w, h: hole.h, arch: hole.arch, floor, column });
   }
-  site.stone.pierced({ x0: -w / 2, x1: w / 2, y0: y, y1: y + STOREY }, panes, house.finish, reveal);
+  site.stone.pierced({ x0: -w / 2, x1: w / 2, y0: y, y1: y + STOREY }, alcove ? [...panes, alcove].toSorted(fromLeft) : panes, house.finish, reveal);
   return panes;
 }
 
-export function raiseStoreys(site: Site, house: House, front: Front, reveal: Reveal, shape: Shape, dress: (pane: Pane) => void): void {
-  for (let floor = 1; floor < house.b.floors; floor += 1) raiseStorey(site, house, front, floor, reveal, shape).forEach(dress);
+export function raiseStoreys(site: Site, house: House, front: Front, reveal: Reveal, shape: Shape, dress: (pane: Pane) => void, alcoveAt: (floor: number) => Opening | null = () => null): void {
+  for (let floor = 1; floor < house.b.floors; floor += 1) raiseStorey(site, house, front, floor, reveal, shape, alcoveAt(floor)).forEach(dress);
 }
 
 export function glazePane(site: Site, house: House, pane: Pane, width: number, depth = REVEAL): void {

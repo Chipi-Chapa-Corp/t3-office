@@ -1,4 +1,5 @@
 import type { MOUTHS } from "../things/goals.ts";
+import type { USES } from "../things/uses.ts";
 import type { BIRD_PROPS } from "./birdProps.ts";
 import type { CELLAR_ROOM_PROPS } from "./cellar/cellarProps.ts";
 import type { CELLAR_PROPS } from "./cellar/cellarSteps.ts";
@@ -14,7 +15,7 @@ import type { PARK_PROPS } from "./parkProps.ts";
 import type { PERENNIAL_RECIPES } from "./perennials.ts";
 import type { SEAT_POSES } from "./seatPoses.ts";
 import type { SHOP_DOOR_PROPS } from "./shopDoorProps.ts";
-import type { SHOP_PROPS } from "./shopProps.ts";
+import type { FACADE_PROPS, SHOP_PROPS } from "./shopProps.ts";
 import type { SHRUB_RECIPES } from "./shrubs.ts";
 import type { STREET_PROPS } from "./street.ts";
 import type { TOWN_PROPS } from "./townProps.ts";
@@ -28,6 +29,7 @@ type Carved =
   | typeof CENTRE_PIECES
   | typeof CINEMA_PROPS
   | typeof CITY_PROPS
+  | typeof FACADE_PROPS
   | typeof GUITAR_SHOP_PROPS
   | typeof OFFICE_PROPS
   | typeof PARK_PROPS
@@ -46,7 +48,7 @@ export type Reason = "built in" | "grown" | "out of reach" | "backdrop" | "alive
 export type Owed = "owes take" | "owes use";
 export type Answer = "take" | "use" | Reason | Owed;
 
-type Answered = keyof typeof SEAT_POSES | keyof typeof MOUTHS | keyof typeof INTERACT_META;
+type Answered = keyof typeof SEAT_POSES | keyof typeof MOUTHS | keyof typeof USES | keyof typeof INTERACT_META;
 type Plant = keyof typeof TREE_FORMS | keyof typeof SHRUB_RECIPES | keyof typeof PERENNIAL_RECIPES;
 
 export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | VehicleName>, Answer>> = {
@@ -60,7 +62,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   bandstand: "built in",
   barrier: "owes use",
   bee_hive: "owes use",
-  bench_seat: "owes use",
   bike_rack: "built in",
   bike_shed: "built in",
   bird_bath: "owes use",
@@ -103,7 +104,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   fence: "built in",
   fern: "grown",
   firefly: "alive",
-  floor_lamp: "owes use",
   flower_buckets: "built in",
   flower_steps: "built in",
   food_truck: "owes use",
@@ -124,7 +124,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   headstone: "built in",
   hoop: "use",
   hydrant: "owes use",
-  ivy: "grown",
   key_wall: "owes use",
   kitchen_line: "owes use",
   lamp: "owes use",
@@ -142,7 +141,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   mirror: "use",
   mirror_station: "owes use",
   moped: "owes use",
-  mushrooms: "owes take",
   neon_tube: "out of reach",
   office_sign: "built in",
   palm_pot: "grown",
@@ -158,7 +156,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   porter: "in traffic",
   poster_column: "built in",
   poster_wall: "built in",
-  printer: "owes use",
   projector: "out of reach",
   record_bin: "built in",
   reeds: "grown",
@@ -169,7 +166,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   rope: "owes use",
   rubber_duck: "owes use",
   scaffold: "built in",
-  server_rack: "owes use",
   shelf_books: "built in",
   shelf_bottles: "built in",
   shelf_bread: "built in",
@@ -206,10 +202,10 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   vegetable_bed: "built in",
   wall_lantern: "out of reach",
   washing_machines: "owes use",
-  water_cooler: "owes use",
   water_tank: "built in",
   wheel_wall: "owes use",
   wheelbarrow: "owes use",
+  wild_grape: "grown",
   windmill: "backdrop",
   window_bike: "built in",
   window_books: "built in",
@@ -223,5 +219,6 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   window_records: "owes use",
   window_toys: "built in",
   window_train: "owes use",
+  wisteria_gate: "grown",
   workbench: "owes take",
 };
