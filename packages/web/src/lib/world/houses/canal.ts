@@ -7,6 +7,7 @@ const HATCH = [0x743c38, 0x3d5a4c, 0x2f4468] as const;
 const HEIGHTS = [2, 1.86, 1.6, 1.4] as const;
 
 function hatch(site: Site, { x, y, w, h }: Pane, color: number): void {
+  site.keepClear({ x, y, w, h }, 0);
   const { stone, trim } = site;
   stone.upright(x - w / 2, x + w / 2, y, y + h, -0.12, { kind: "planks", color });
   for (const level of [0.24, 0.5, 0.76]) stone.relief(x, y + h * level, w - 0.08, 0.07, 0.03, IRON, -0.12);

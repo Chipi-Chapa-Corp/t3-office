@@ -255,7 +255,6 @@ export class ParticlePool3D {
   constructor(scene: THREE.Scene) {
     this.#scene = scene;
     const spark = createBucket(SHARED_SPARK_GEO, 240, false);
-    spark.mat.depthWrite = true;
     const smoke = createBucket(SHARED_SMOKE_GEO, 180, false);
     const ring = createBucket(SHARED_RING_GEO, 36, false);
     this.#buckets = { spark, smoke, ring };
