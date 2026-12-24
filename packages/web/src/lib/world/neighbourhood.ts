@@ -5,7 +5,7 @@ import type { ThingHint } from "../things/thingHands.ts";
 import { Fireflies } from "../park/fireflies.ts";
 import { ParkLife } from "../park/parkLife.ts";
 import type { Lamp } from "../render/lampVolume.ts";
-import { type Canopy, type Cover, isUnder } from "../weather/rainfall.ts";
+import { type Cover, isUnder } from "../weather/rainfall.ts";
 import { Balloon } from "./balloon.ts";
 import { DRAFTING, type Drafting, outlineOf } from "./blueprint.ts";
 import { CellarDoor } from "./cellar/cellarDoor.ts";

@@ -757,10 +757,6 @@ const SUBAGENT_TOOL_UUID_RE = /(?:%3A|:)tool(?:%3A|:)([0-9a-f]{8}-[0-9a-f]{4}-[0
 const KILLED_ROLES_RE = /Killed roles:\s*([^\n]+)/i;
 const CONVERSATION_ID_RE = /"conversationId"\s*:\s*"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/i;
 
-function isActiveStatus(status: T3ThreadStatus | null): boolean {
-  return status !== null && ACTIVE_SUBAGENT_STATUSES.has(status);
-}
-
 function parseTimestampMs(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) {
     return value;
