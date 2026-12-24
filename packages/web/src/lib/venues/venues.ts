@@ -1,0 +1,160 @@
+import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
+import * as THREE from "three";
+import type { BenchStore } from "../benchStore.ts";
+import { offerNearest, type Offering } from "../offers/offer.ts";
+import { onRelease } from "../releases.ts";
+import type { Skeleton } from "../people/skeleton.ts";
+import type { BearerBody } from "../things/bearerBody.ts";
+import type { ThingHint } from "../things/thingHands.ts";
+import type { Fixture } from "../world/kitBatch.ts";
+import type { TownSeat } from "../world/seats.ts";
+import { type LivingVenue, raiseVenue, type VenueFrame } from "./livingVenue.ts";
+import type { Premises } from "./premises.ts";
+import type { SharedNotes, Venue } from "./venue.ts";
+import { orderVenue, type Package } from "./venuePackage.ts";
+
+const REACH = { open: 45, close: 70 } as const;
+
+const packages = new Map<string, Package<Venue>>();
+
+onRelease(() => {
+  for (const delivery of packages.values()) delivery.dispose();
+  packages.clear();
+});
+
+const isUnpacked = (name: string): boolean => Boolean(packages.get(name)?.opened);
+
+interface Address extends Premises {
+  readonly wasReady: boolean;
+  raising: ReturnType<typeof raiseVenue> | null;
+  living: LivingVenue | null;
+}
+
+export class Venues implements Fixture {
+  readonly root = new THREE.Group();
+  readonly #addresses: readonly Address[];
+  #benches: BenchStore | null = null;
+
+  constructor(premises: readonly Premises[]) {
+    this.#addresses = premises.map((own) => ({ ...own, wasReady: isUnpacked(own.name), raising: null, living: null }));
+  }
+
+  isAtHand(key: object): boolean {
+    return this.#addresses.some((address) => address.key === key && isUnpacked(address.name));
+  }
+
+  isLocked(key: object): boolean {
+    return this.#addresses.some((address) => address.key === key && !address.living);
+  }
+
+  livingIn(key: object): LivingVenue | null {
+    return this.#addresses.find((address) => address.key === key)?.living ?? null;
+  }
+
+  livingAt(spot: Pick<THREE.Vector3, "x" | "y" | "z">): LivingVenue | null {
+    return this.#living.find((living) => living.holds(spot)) ?? null;
+  }
+
+  notesIn(key: object): Pick<SharedNotes, "read"> {
+    const { name, room } = this.#addresses.find((address) => address.key === key)!;
+    return { read: (note) => this.#benches?.get(`${name}-${room.seed}-${note}`) ?? null };
+  }
+
+  get colliders(): readonly Collider[] {
+    return this.#living.flatMap(({ colliders }) => colliders.all);
+  }
+
+  collidersNear(x: number, z: number): readonly Collider[] {
+    return this.#addresses.flatMap(({ living, doorways }) => living?.colliders.around(x / WORLD_SCALE, z / WORLD_SCALE) ?? doorways);
+  }
+
+  seatOf(id: string): TownSeat | null {
+    return this.#living.map(({ seats }) => seats.get(id)).find((seat) => seat !== null) ?? null;
+  }
+
+  deedNear(feet: THREE.Vector3, facing: number): ReturnType<LivingVenue["deedNear"]> {
+    return this.#living.map((living) => living.deedNear(feet, facing)).find((deed) => deed !== null) ?? null;
+  }
+
+  hintInSeat(id: string): ThingHint | null {
+    return this.#living.map((living) => living.hintInSeat(id)).find((hint) => hint !== null) ?? null;
+  }
+
+  press(code: string, seat: string | null): boolean {
+    return seat !== null && this.#living.some((living) => living.press(code, seat));
+  }
+
+  release(code: string): void {
+    for (const living of this.#living) living.release(code);
+  }
+
+  bend(guest: string, skeleton: Skeleton, bearer: BearerBody): void {
+    for (const living of this.#living) living.bend(guest, skeleton, bearer);
+  }
+
+  isBending(guest: string): boolean {
+    return this.#living.some((living) => living.isBending(guest));
+  }
+
+  step(frame: VenueFrame): void {
+    this.#benches = frame.benches;
+    const awayFrom = ({ stance }: Address) => Math.hypot(stance.x - frame.focus.x, stance.z - frame.focus.z);
+    for (const address of this.#addresses) if (awayFrom(address) > REACH.close) this.#close(address);
+    for (const [name, delivery] of packages) {
+      const isWanted = this.#addresses.some((address) => address.name === name && awayFrom(address) < REACH.close);
+      if (isWanted) delivery.users.add(this);
+      else delivery.users.delete(this);
+      if (delivery.users.size > 0 && !delivery.isWorthRetrying) continue;
+      delivery.dispose();
+      packages.delete(name);
+    }
+    const awaited = this.#addresses.filter((address) => !address.living && awayFrom(address) < REACH.open).toSorted((a, b) => awayFrom(a) - awayFrom(b));
+    for (const { name } of awaited) {
+      if (!packages.has(name)) packages.set(name, orderVenue(name));
+      packages.get(name)!.users.add(this);
+    }
+    this.#prepareNext(awaited, frame.benches);
+    for (const living of this.#living) living.step(frame);
+  }
+
+  dispose(): void {
+    for (const address of this.#addresses) this.#close(address);
+    for (const { users } of packages.values()) users.delete(this);
+  }
+
+  get #living(): LivingVenue[] {
+    return this.#addresses.flatMap(({ living }) => living ?? []);
+  }
+
+  #prepareNext(awaited: readonly Address[], benches: BenchStore): void {
+    for (const address of awaited) {
+      const delivery = packages.get(address.name)!;
+      if (delivery.unpack()) return;
+      if (!delivery.opened) continue;
+      const { plan: venue, ...pack } = delivery.opened;
+      address.raising ??= raiseVenue(address.name, address.stance, address.room, { venue, ...pack }, benches);
+      let raised = address.raising.next();
+      while (address.wasReady && !raised.done) raised = address.raising.next();
+      if (!raised.done) return;
+      [address.raising, address.living] = [null, raised.value];
+      this.root.add(address.living.root);
+      this.root.updateMatrixWorld(true);
+      return;
+    }
+  }
+
+  #close(address: Address): void {
+    address.raising = null;
+    if (!address.living) return;
+    this.root.remove(address.living.root);
+    address.living.dispose();
+    address.living = null;
+  }
+}
+
+export const offerVenueKeys: Offering = ({ self, place: { shops }, body }) => {
+  const label = self.sittingOnId ? shops.venues.hintInSeat(self.sittingOnId) : null;
+  return label && { label, press: body.standUp };
+};
+
+export const offerDeed: Offering = (around) => offerNearest(around, around.place.shops.venues);
