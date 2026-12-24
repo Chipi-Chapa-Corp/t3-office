@@ -28,6 +28,7 @@ const firedIn = (made: Made) => made.find(({ what }) => what.startsWith("f"));
 const dipsIn = (made: Made) => firedIn(made)?.what.slice(1 + SEED) ?? made.flatMap(({ what }) => (what.startsWith("g") ? [what.slice(1)] : [])).join("");
 
 export const namePot = (clay: Clay, seed: number): string => `${POT}:${writeClay(clay)}-${writeSeed(seed)}`;
+export const seedOf = (id: string): number => parseInt(seedIn(id), DIGITS);
 export const clayIn = (id: string): Clay => readClay(shapeIn(id));
 export const dipsOf = (made: Made): Dip[] => readDips(dipsIn(made));
 export const isRaw = (made: Made): boolean => made.length > 0 && !firedIn(made);
@@ -42,7 +43,7 @@ function housesOwn(seed: number): string {
 export function lookOfPot(id: string, made: Made, now: number): Look {
   const [[thrown], fired] = [made, firedIn(made)];
   const look = (dips: string, state: string, changesAt = Infinity): Look => ({ asset: [POT, shapeIn(id), dips, state].join("-"), changesAt });
-  if (!thrown) return look(housesOwn(parseInt(seedIn(id), DIGITS)), seedIn(id));
+  if (!thrown) return look(housesOwn(seedOf(id)), seedIn(id));
   const dips = dipsIn(made);
   if (fired) return now < fired.at + FIRING ? look(dips, "dry", fired.at + FIRING) : look(dips, fired.what.slice(1, 1 + SEED));
   return dips === "" && now < thrown.at + DRY_AFTER ? look(dips, "wet", thrown.at + DRY_AFTER) : look(dips, "dry");

@@ -9,6 +9,7 @@ import { offersAround } from "./offers.ts";
 const STANDING = [
   ["tram seat", "Sit down", "got on"],
   ["cat", "Pet Zaplatka", "petted"],
+  ["handiwork", "Dip it in Celadon", "dipped"],
   ["thing", "Take", "took"],
   ["handle", "Let off steam", "let off steam"],
   ["deed", "Ring the bell", "rang"],
@@ -84,7 +85,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       seatOf: () => (has("barber") ? seat : null),
       noticeNear: () => (has("notice") ? { at: [0, 0, 0], keys: [], note: "Next tram at noon" } : null),
       plan: { placements: has("telescope") ? [{ asset: "telescope", x: 0, y: 0, z: 0, rotY: 0, scale: 1 }] : [] },
-      shops: { venues: { hintInSeat: () => (has("piano") ? says("Stand up") : null), deedNear: () => (has("deed") ? { away: 1, hint: says("Ring the bell"), press: does("rang") } : null) } },
+      shops: { venues: { hintInSeat: () => (has("piano") ? says("Stand up") : null), deedNear: (_feet: unknown, _facing: unknown, isWithHeld?: boolean) => (isWithHeld ? has("handiwork") && { away: 1, hint: says("Dip it in Celadon"), press: does("dipped") } : has("deed") ? { away: 1, hint: says("Ring the bell"), press: does("rang") } : null) } },
     },
     motors: null,
     stage: {

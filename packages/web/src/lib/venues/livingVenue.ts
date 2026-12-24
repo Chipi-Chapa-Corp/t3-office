@@ -7,7 +7,7 @@ import type { Lamp } from "../render/lampVolume.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
 import type { ThingHint } from "../things/thingHands.ts";
-import type { Wares } from "../things/wares.ts";
+import type { WaresDesk } from "../things/wares.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import { type Fixture, KitBatch } from "../world/kitBatch.ts";
 import { BLOCK_Y } from "../world/levels.ts";
@@ -43,7 +43,7 @@ export interface VenueFrame extends Pick<Moment, "dt" | "clock" | "hour" | "day"
   readonly selfId: string | null;
   readonly sounds: OfficeSoundEngine;
   readonly benches: BenchStore;
-  readonly wares: Wares;
+  readonly wares: WaresDesk;
 }
 
 export function standPiece(shop: Stance, { at: [across, up, out], turn = 0, scale = [1, 1, 1], ...piece }: Piece): Placement {
@@ -104,7 +104,7 @@ export class LivingVenue {
   readonly #keys: Furnishing["keys"];
   readonly #held = new Set<string>();
   #benches: BenchStore;
-  #wares: Wares | null = null;
+  #wares: WaresDesk | null = null;
   #rung: { readonly ring: Ring; readonly at: Vec }[] = [];
   #deeds: Deed[] = [];
   #bends = new Map<string, (skeleton: Skeleton, bearer: BearerBody) => void>();
@@ -154,14 +154,14 @@ export class LivingVenue {
     this.#rung = [];
   }
 
-  deedNear(feet: THREE.Vector3, facing: number): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
+  deedNear(feet: THREE.Vector3, facing: number, isWithHeld = false): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
     if (!this.holds(feet)) return null;
     const [across, up, out] = this.#inRoom(feet);
     const ahead = facing - this.#stance.rotY;
     const away = ({ at }: Deed) => Math.hypot(at[0] - across, at[2] - out);
     const isAtHand = (deed: Deed) => away(deed) < ARM && deed.at[1] > up - REACHES.down && deed.at[1] < up + REACHES.up;
     const effort = (deed: Deed) => away(deed) + TURNING_ROUND * (1 - Math.cos(Math.atan2(deed.at[0] - across, deed.at[2] - out) - ahead));
-    const nearest = this.#deeds.filter(isAtHand).toSorted((a, b) => effort(a) - effort(b))[0];
+    const nearest = this.#deeds.filter((deed) => (deed.isWithHeld ?? false) === isWithHeld && isAtHand(deed)).toSorted((a, b) => effort(a) - effort(b))[0];
     if (!nearest) return null;
     const { x: worldX, y, z: worldZ } = this.#toWorld(nearest.at);
     return { ...nearest, away: away(nearest), hint: { at: [worldX, y, worldZ], keys: [["E", nearest.verb]] } };

@@ -7,6 +7,7 @@ import { LANTERN } from "./counter.ts";
 import { type Item, type Meal, writeMeal } from "./meal.ts";
 import { NIGHT, writeMoons } from "./moon.ts";
 import { nightfall, type NightMover } from "./night.ts";
+import { NO_WARES } from "../testing/stubRoom.ts";
 
 const TABLET: Piece = { asset: "tablet_egg", at: [0, 2, -6] };
 const guest: Guest = { id: "you", name: "Ann", at: [0, 0, -2], facing: 0, seat: "stool-1-0", isYou: true };
@@ -17,6 +18,7 @@ function openNight() {
   let [clock, played, bow] = [1000, 0, null as KeeperPose | null];
   const live: LiveRoom<NightMover | `lantern${number}`> = {
     ...stubRoom(ROOM),
+    wares: NO_WARES,
     notes: { read: (name) => notes.get(name) ?? null, write: () => undefined },
     move: (name, piece) => void placed.set(name, piece),
     show: (name, isShown) => void shown.set(name, isShown),

@@ -6,6 +6,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { STILL } from "../../world/sways.ts";
 import type { Guest, LiveRoom, Moment, Piece, Running } from "../venue.ts";
 import { DOOR, kilnAt } from "./firing.ts";
+import { type Places, PotShelves } from "./ownPot.ts";
 import { AT_THE_WHEEL, leanOverWheel, standStraight, throwPot } from "./potter.ts";
 import { BESIDE_THE_WHEELS, KILN, KILN_AT, WHEELS } from "./sizes.ts";
 import { Ear, hertzOf, hummedAt, STEP_SECONDS } from "./song.ts";
@@ -37,7 +38,8 @@ function glanceFrom(from: Vec, guests: readonly Guest[]): number {
   return nearest ? Math.max(-FURTHEST_GLANCE, Math.min(FURTHEST_GLANCE, yawTo(from, nearest.at))) : 0;
 }
 
-export function openWorkshop(live: LiveRoom<Moving>, firelight: { readonly nth: number; readonly strength: number }): Running {
+export function openWorkshop(live: LiveRoom<Moving>, firelight: { readonly nth: number; readonly strength: number }, places: Places): Running {
+  const shelves = new PotShelves(live, places);
   const wheels = [new PottersWheel(live, 1), new PottersWheel(live, 2)] as const;
   const [masters] = wheels;
   const bodies = new WeakMap<Skeleton, BearerBody>();
@@ -82,7 +84,7 @@ export function openWorkshop(live: LiveRoom<Moving>, firelight: { readonly nth: 
     if (isBurning !== wasBurning) live.play(clankIron, MOUTH);
     if (isBurning && clock % CRACKLES_EVERY < dt) live.play(crackle, MOUTH);
     wasBurning = isBurning;
-    if (!isFiring) live.offer({ at: MOUTH, verb: "Fire the kiln", press: () => live.notes.write("kiln", "fire") });
+    shelves.step(isFiring);
   };
 
   return {

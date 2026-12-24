@@ -1,4 +1,4 @@
-import type { MakeThing, ThingSpot } from "@t3-office/protocol";
+import type { ThingRequest } from "@t3-office/protocol";
 import type { Vec } from "../world/sculptor.ts";
 import { kindOf } from "./catalog.ts";
 import type { Made, ThingHome } from "./thing.ts";
@@ -11,10 +11,19 @@ export interface Ware {
   readonly made: Made;
 }
 
-export type LyingWare = Ware & Pick<ThingSpot, "at">;
-export type Making = Pick<MakeThing, "id" | "what" | "isKept">;
+export type LyingWare = Ware & { readonly at: Vec };
+export type Making = Pick<Extract<ThingRequest, { type: "make_thing" }>, "id" | "what" | "isKept">;
 
-export class Wares {
+export interface WaresDesk {
+  held(kind: string): Ware | null;
+  lying(kind: string): readonly LyingWare[];
+  kept(kind: string): readonly Ware[];
+  make(making: Making, at: Vec): void;
+  put(id: string, at: Vec): void;
+  display(owner: string, homes: readonly ThingHome[]): void;
+}
+
+export class Wares implements WaresDesk {
   readonly #store: ThingStore;
   readonly #stage: ThingStage;
   readonly #hands: ThingHands;

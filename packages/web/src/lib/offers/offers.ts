@@ -1,7 +1,7 @@
 import { offerCat } from "../cat/zaplatka.ts";
 import { offerPage } from "../pages/pageBoards.ts";
 import { offerPaint, offerThing } from "../things/thingOffers.ts";
-import { offerDeed, offerVenueKeys } from "../venues/venues.ts";
+import { offerDeed, offerHandiwork, offerVenueKeys } from "../venues/venues.ts";
 import { offerWhiteboard } from "../whiteboard/whiteboards.ts";
 import { offerHandle } from "../world/cellar/cellarParty.ts";
 import { offerTelescope } from "../world/lookout.ts";
@@ -17,6 +17,7 @@ export const OFFERINGS: readonly Offering[] = [
   offerService,
   offerVenueKeys,
   offerCat,
+  offerHandiwork,
   offerThing,
   offerPaint,
   offerHandle,

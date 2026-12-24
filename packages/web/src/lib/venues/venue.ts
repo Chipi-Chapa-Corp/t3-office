@@ -2,7 +2,7 @@ import type { Bench, SolidShape } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
-import type { LyingWare, Making, Ware } from "../things/wares.ts";
+import type { Ware, WaresDesk } from "../things/wares.ts";
 import type { Carver } from "../world/carver.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import type { Fixture } from "../world/kitBatch.ts";
@@ -74,6 +74,7 @@ export type Ring = (ctx: BaseAudioContext, volume: number) => AudioNode;
 export interface Deed {
   readonly at: Vec;
   readonly verb: string;
+  readonly isWithHeld?: true;
   press(): void;
 }
 
@@ -82,13 +83,8 @@ export interface SharedNotes {
   write(name: string, note: string): void;
 }
 
-export interface WareRoom {
-  held(kind: string): Ware | null;
-  lying(kind: string): readonly LyingWare[];
-  kept(kind: string): readonly Ware[];
-  make(making: Making, at: Vec): void;
-  put(id: string, at: Vec): void;
-  display(homes: readonly { readonly id: string; readonly at: Vec }[]): void;
+export interface WareRoom extends Omit<WaresDesk, "display"> {
+  display(homes: readonly Pick<Piece & Ware, "id" | "at">[]): void;
 }
 
 export interface LiveRoom<Moving extends string = string> {
