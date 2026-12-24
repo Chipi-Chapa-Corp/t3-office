@@ -3,7 +3,7 @@ import type { PrintedScore } from "../score.ts";
 export const MIDNIGHT_DRIVE: PrintedScore = {
   bpm: 80.17,
   beatsPerBar: 4,
-  gain: 1.29,
+  gain: 1.263,
   room: { seconds: 0.6, bright: 6000, gain: 0.25 },
   parts: {
     bass: {
@@ -751,7 +751,8 @@ export const MIDNIGHT_DRIVE: PrintedScore = {
     kick: {
       strike: {
         modes: [
-          { hz: 49.9, fromHz: 126, glide: 0.0212, gain: 0.251, decay: 0.06, attack: 0.0017, hold: 0.115 },
+          { hz: 49.9, fromHz: 126, glide: 0.0212, gain: 0.225, decay: 0.06, attack: 0.0017, hold: 0.115 },
+          { hz: 49.9, fromHz: 126, glide: 0.0212, gain: 0.17, decay: 0.01, attack: 0.035, hold: 0.01 },
           { hz: 98.6, fromHz: 158, glide: 0.0151, gain: 0.056, decay: 0.05, attack: 0.0031 },
           { hz: 216, fromHz: 422, glide: 0.0044, gain: 0.055, decay: 0.009, attack: 0.0027, hold: 0.004 },
         ],
@@ -768,7 +769,8 @@ export const MIDNIGHT_DRIVE: PrintedScore = {
     shortkick: {
       strike: {
         modes: [
-          { hz: 49.9, fromHz: 126, glide: 0.0212, gain: 0.251, decay: 0.024, attack: 0.0017, hold: 0.085 },
+          { hz: 49.9, fromHz: 126, glide: 0.0212, gain: 0.225, decay: 0.024, attack: 0.0017, hold: 0.085 },
+          { hz: 49.9, fromHz: 126, glide: 0.0212, gain: 0.17, decay: 0.01, attack: 0.035, hold: 0.01 },
           { hz: 98.6, fromHz: 158, glide: 0.0151, gain: 0.056, decay: 0.03, attack: 0.0031 },
           { hz: 216, fromHz: 422, glide: 0.0044, gain: 0.055, decay: 0.009, attack: 0.0027, hold: 0.004 },
         ],
