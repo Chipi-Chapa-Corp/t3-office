@@ -22,10 +22,9 @@ const GETS_UP = 0.55;
 const CROUCHES = 0.3;
 const ARC = 0.1;
 
-const turnedBy = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+export const turnedBy = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
-export function trackOf(plan: CatPlan): Track {
-  const spots = plan.path.map(({ x, y }) => [x * WORLD_SCALE, y * WORLD_SCALE] as const);
+export function trackThrough(spots: readonly (readonly [x: number, z: number])[]): Track {
   const legs = spots.slice(1).map(([x, z], i) => {
     const [fromX, fromZ] = spots[i]!;
     const long = Math.hypot(x - fromX, z - fromZ);
@@ -39,13 +38,15 @@ export function trackOf(plan: CatPlan): Track {
     return { x: fromX + sin * left, z: fromZ + cos * left };
   };
   return {
-    length: catPathLength(plan) * WORLD_SCALE,
+    length: legs.reduce((sum, { long }) => sum + long, 0),
     at(way) {
       const [behind, before] = [pointAt(way - CORNER), pointAt(way + CORNER)];
       return { x: (behind.x + before.x) / 2, z: (behind.z + before.z) / 2, heading: Math.atan2(before.x - behind.x, before.z - behind.z) };
     },
   };
 }
+
+export const trackOf = ({ path }: CatPlan): Track => trackThrough(path.map(({ x, y }) => [x * WORLD_SCALE, y * WORLD_SCALE]));
 
 const restOn = ({ poses }: Beast, { x, y, angle, height, doing }: CatSpot): Moment => ({ x: x * WORLD_SCALE, y: height === 0 ? 0 : height - SINKS, z: y * WORLD_SCALE, heading: angle, pose: poses[doing] });
 
