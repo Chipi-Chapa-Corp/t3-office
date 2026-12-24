@@ -25,11 +25,10 @@ vec3 lampImage(vec2 spot, vec2 slope, float blur) {
   vec3 glow = textureLod(tGlow, (spot + slope * LAMP_HEIGHT - uGlowArea.xy) * uGlowArea.zw, 0.0).rgb;
   return glow * smoothstep(mix(0.9, 0.72, blur), mix(0.96, 0.98, blur), max(glow.r, max(glow.g, glow.b)));
 }
-vec3 lampStreak(vec2 spot, vec2 slope) {
-  vec2 ahead = slope / max(length(slope), 0.01);
-  float jag = softNoise(vec2(dot(spot, vec2(ahead.y, -ahead.x)) * 2.2, dot(spot, ahead) * 9.0));
+vec3 lampStreak(vec2 spot, vec2 slope, float px) {
+  float grain = mix(softNoise(spot * 26.0), 0.5, smoothstep(0.01, 0.03, px));
   vec3 streak = vec3(0.0);
-  for (int i = 0; i < 4; i++) streak += lampImage(spot, slope * exp2((float(i) + jag) * 0.45 - 0.9), 1.0);
+  for (int i = 0; i < 4; i++) streak += lampImage(spot, slope * exp2((float(i) + grain) * 0.45 - 0.9), 1.0);
   return streak * 0.25;
 }
 float ringsAt(vec2 p) {
@@ -224,7 +223,7 @@ if (wet > 0.01 && kind != ${SURFACE.water}) {
     sheen = mix(sheen, 1.0, puddle);
   }
   tone *= (1.0 - wet * 0.68) * (1.0 - puddle * 0.55);
-  mirrored = sheen * (0.12 + 0.62 * pow(1.0 + sight.y, 3.0)) * seen + mix(lampStreak(w, slant) * paved * wet * 0.5, lampImage(w, slant, 0.0) * 1.2, puddle) * uNight;
+  mirrored = sheen * (0.12 + 0.62 * pow(1.0 + sight.y, 3.0)) * seen + mix(lampStreak(w, slant, px) * paved * wet * 0.5, lampImage(w, slant, 0.0) * 1.2, puddle) * uNight;
 }
 diffuseColor.rgb = tone;
 `;
