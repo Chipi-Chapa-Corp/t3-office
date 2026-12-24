@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AMBIENCES, AMBIENCE_NAMES, renderAmbience, renderRoomEcho } from "./ambience.ts";
-import { type Signal, addImpact, createBiquad, createRandom, measureLoudness, resampleImpulse, silence } from "./dsp.ts";
+import { type Signal, SAMPLE_RATE, addImpact, closeLoop, createBiquad, createRandom, measureLoudness, resampleImpulse, silence } from "./dsp.ts";
 import { type SoundName, SOUNDS, SOUND_NAMES, renderSound } from "./sounds.ts";
 
 const OCTAVES = [60, 125, 250, 500, 1000, 2000, 4000, 8000, 14000];
@@ -81,12 +81,13 @@ it("sounds duller, not only quieter, when a body is hit softer", () => {
 });
 
 describe("ambience loops", () => {
-  it.each(["rain", "car", "workstation"] as const)("%s flows through its seam as loud as anywhere else", (name) => {
-    for (const channel of renderAmbience(name)) {
-      const getPower = (part: Signal) => part.reduce((sum, sample) => sum + sample ** 2, 0) / part.length;
-      const seam = getPower(channel.slice(0, 8000)) / getPower(channel);
-      expect(Math.abs(10 * Math.log10(seam))).toBeLessThan(1.2);
-    }
+  it("closes a steady noise without a dip where its end fades into its start", () => {
+    const random = createRandom(5);
+    const fadeSeconds = 0.25;
+    const loop = closeLoop(silence(8).map(() => random() * 2 - 1), fadeSeconds);
+    const getPower = (part: Signal) => part.reduce((sum, sample) => sum + sample ** 2, 0) / part.length;
+    const seam = getPower(loop.slice(0, fadeSeconds * SAMPLE_RATE)) / getPower(loop);
+    expect(Math.abs(10 * Math.log10(seam))).toBeLessThan(0.3);
   });
 
   it.each(AMBIENCE_NAMES)("%s loops without a click or a jump in loudness", (name) => {

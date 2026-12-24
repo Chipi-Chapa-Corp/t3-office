@@ -242,11 +242,11 @@ describe("OfficeSoundEngine", () => {
     };
     const alone = measureCrowd([0]);
     const crowd = measureCrowd([0, 0, 0, 0, 0, 0]);
-    const withDistant = measureCrowd([0, 9, 9, 9]);
+    const withDistant = measureCrowd([0, 8, 8, 8]);
     expect(alone.count).toBe(100);
     expect(crowd.power).toBeLessThan(alone.power * 3);
     expect(withDistant.count).toBeLessThan(110);
-    expect(measureCrowd([9]).count).toBe(100);
+    expect(measureCrowd([8]).count).toBe(100);
   });
 
   it("never plays the same take twice in a row", () => {
