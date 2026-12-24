@@ -43,7 +43,7 @@ export const ANSWERS = {
   garlic_braid: "owes take",
   chili_braid: "owes take",
   place_mat: "built in",
-  chopsticks: "owes take",
+  chopsticks: "use",
   spoon: "owes take",
   condiment_tray: "built in",
   chopstick_jar: "owes take",
