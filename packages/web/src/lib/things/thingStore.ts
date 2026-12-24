@@ -97,7 +97,7 @@ export class ThingStore {
     else {
       const left = { type: "left", since: 0, frame: request.frame, spot: request.spot, flight: request.flight } as const;
       if (request.type === "count_thing") this.update({ ...known, step: (known.step % LAST_STEP) + 1, place: left });
-      else if (request.type === "make_thing") this.update({ ...known, made: [...(known.made ?? []), { what: request.what, at: this.#serverNow() }], place: known.place?.type === "held" ? known.place : left });
+      else if (request.type === "make_thing") this.update({ ...known, made: [...(known.made ?? []), { what: request.what, at: this.#serverNow() }], isKept: request.isKept || known.isKept, place: known.place?.type === "held" ? known.place : left });
       else this.update({ ...known, place: left });
     }
   }
@@ -108,6 +108,10 @@ export class ThingStore {
 
   get(id: string): Situation | null {
     return this.#moved.get(id) ?? null;
+  }
+
+  isHome(id: string): boolean {
+    return (this.#moved.get(id)?.place.type ?? "home") === "home";
   }
 
   flightAge(id: string): number {

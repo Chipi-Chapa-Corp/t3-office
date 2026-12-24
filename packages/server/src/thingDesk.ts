@@ -63,7 +63,7 @@ export class ThingDesk {
     }
     if (request.type === "water_things") {
       const ids = this.things.water(request, avatarId);
-      if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids });
+      this.#tellHome(ids);
       return;
     }
     const updated = this.#carryOut(request, avatarId);
@@ -80,7 +80,7 @@ export class ThingDesk {
       layout: this.#office.getLayout(),
       isPresent: (avatarId) => this.#office.getAvatar(avatarId) !== null,
     });
-    if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids });
+    this.#tellHome(ids);
   }
 
   stop(): void {
@@ -103,6 +103,13 @@ export class ThingDesk {
     const taken = isBusy ? null : this.things.take(request.id, avatarId, request.isUsed);
     if (taken) this.#emptyHands(actor);
     return taken;
+  }
+
+  #tellHome(ids: readonly string[]): void {
+    const kept = ids.flatMap((id) => this.things.get(id) ?? []);
+    for (const thing of kept) this.#broadcast({ type: "thing_updated", thing });
+    const forgotten = ids.filter((id) => !this.things.get(id));
+    if (forgotten.length > 0) this.#broadcast({ type: "things_went_home", ids: forgotten });
   }
 
   #emptyHands(actor: AvatarState): void {

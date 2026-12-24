@@ -134,7 +134,7 @@ describe("what a client believes about things", () => {
 
   it("adds what is done to a thing at once by the clock of the server, and keeps it until it goes home", () => {
     const store = new ThingStore(() => 5_000);
-    const add = (what: string) => store.expect({ type: "make_thing", id, what, x: 0, y: 0, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, flight: null }, "me");
+    const add = (what: string) => store.expect({ type: "make_thing", id, what, isKept: false, x: 0, y: 0, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, flight: null }, "me");
     add("b");
     expect(store.get(id)?.place.type).toBe("left");
     store.expect({ type: "take_thing", id, x: 0, y: 0, isUsed: false }, "me");

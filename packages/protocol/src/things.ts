@@ -51,11 +51,13 @@ export const ThingStateSchema = z.object({
   step: stepSchema,
   note: noteSchema.optional(),
   made: z.array(z.object({ what: makingSchema, at: z.number() })).max(MOST_MADE).optional(),
+  isKept: z.boolean().optional(),
   place: z.discriminatedUnion("type", [
     z.object({ type: z.literal("held"), by: z.string(), isUsed: z.boolean() }),
     z.object({ type: z.literal("worn"), by: z.string() }),
     z.object({ type: z.literal("left"), since: z.number(), ...landing }),
     z.object({ type: z.literal("gone"), since: z.number(), departure }),
+    z.object({ type: z.literal("home") }),
   ]),
 });
 export type ThingState = z.infer<typeof ThingStateSchema>;
@@ -73,7 +75,7 @@ export const WaterThingsSchema = z.object({ type: z.literal("water_things"), id:
 export const PutThingSchema = z.object({ type: z.literal("put_thing"), id: ThingIdSchema, ...landing });
 export const KickThingSchema = z.object({ type: z.literal("kick_thing"), id: ThingIdSchema, ...near, ...landing });
 export const CountThingSchema = z.object({ type: z.literal("count_thing"), id: ThingIdSchema, ...near, ...landing });
-export const MakeThingSchema = z.object({ type: z.literal("make_thing"), id: ThingIdSchema, what: makingSchema, ...near, ...landing });
+export const MakeThingSchema = z.object({ type: z.literal("make_thing"), id: ThingIdSchema, what: makingSchema, isKept: z.boolean(), ...near, ...landing });
 export const SignalThingSchema = z.object({ type: z.literal("signal_thing"), id: ThingIdSchema, signal: z.number().int().min(0).max(127) });
 
 export type Landing = Pick<LeftPlace, "frame" | "spot" | "flight">;

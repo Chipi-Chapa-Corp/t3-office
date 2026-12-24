@@ -160,7 +160,7 @@ describe("things people move", () => {
   it("are made by several people without losing a step, remember when each was done, and start afresh at home", () => {
     const { things, after } = open(["ann", "bob"]);
     const bowl = { ...put("street"), id: "ramen:counter-1" };
-    const doneTo = (what: string, by: string) => things.make({ ...bowl, what }, by)?.made?.map((step) => step.what).join("");
+    const doneTo = (what: string, by: string) => things.make({ ...bowl, what, isKept: false }, by)?.made?.map((step) => step.what).join("");
     expect(doneTo("b", "ann")).toBe("b");
     after(5_000);
     expect(doneTo("n", "bob")).toBe("bn");
@@ -175,8 +175,24 @@ describe("things people move", () => {
 
     expect(after(ABANDONED_AFTER_MS)).toEqual([bowl.id]);
     expect(doneTo("n", "ann")).toBe("n");
-    while (things.get(bowl.id)!.made!.length < MOST_MADE) things.make({ ...bowl, what: "n" }, "ann");
-    expect(things.make({ ...bowl, what: "n" }, "ann")).toBeNull();
+    while (things.get(bowl.id)!.made!.length < MOST_MADE) things.make({ ...bowl, what: "n", isKept: false }, "ann");
+    expect(things.make({ ...bowl, what: "n", isKept: false }, "ann")).toBeNull();
+  });
+
+  it("keep what somebody made of them when they go home, and can be taken again", () => {
+    const { things, after } = open(["ann"]);
+    const vase = { ...put("street"), id: "vase:rack-1" };
+    things.take(vase.id, "ann", false);
+    things.make({ ...vase, what: "9abc", isKept: true }, "ann");
+    things.make({ ...vase, what: "fired", isKept: false }, "ann");
+    things.put(vase, "ann");
+    expect(after(ABANDONED_AFTER_MS)).toEqual([vase.id]);
+    expect(things.get(vase.id)).toMatchObject({ made: [{ what: "9abc" }, { what: "fired" }], place: { type: "home" } });
+    expect(after(ABANDONED_AFTER_MS)).toEqual([]);
+    expect(things.take(vase.id, "ann", false)?.made).toHaveLength(2);
+    things.finish({ id: vase.id, departure: null }, "ann");
+    expect(after(REFILLED_AFTER_MS)).toEqual([vase.id]);
+    expect(things.get(vase.id)?.made).toHaveLength(2);
   });
 
   it("wait for a holder who lost the connection, then go home", () => {

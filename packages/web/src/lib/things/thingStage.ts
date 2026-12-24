@@ -260,7 +260,7 @@ export class ThingStage {
     const settled: RestingThing[] = [];
     this.#noticeGlides();
     for (const home of this.#homes) {
-      const isHome = this.#store.get(home.id) === null;
+      const isHome = this.#store.isHome(home.id);
       const shelf = this.#shelves.get(home.id);
       shelf?.batch.setVisible(shelf.index, isHome);
       if (isHome) resting.push(this.#rest(home.id, specOf(home.id)!, homeSpot(home)));
@@ -268,7 +268,7 @@ export class ThingStage {
     for (const { id, spot, path } of this.#flying) if (this.#store.flightAge(id) < path.length) this.#caughtAt.set(id, matrixOf(spot));
     for (const [id, { place, step }] of this.#store.entries()) {
       const spec = specOf(id);
-      if (!spec) continue;
+      if (!spec || place.type === "home") continue;
       const first = placements.length;
       const lie = (motion: ThingMotion) => placements.push(...spec.pieces(motion).map(({ asset }) => lay(asset, id, spec)));
       if (place.type === "held" || place.type === "worn") {
@@ -347,7 +347,7 @@ export class ThingStage {
 
   #noticeGlides(): void {
     const since = performance.now();
-    const isPut = (id: string) => (this.#store.get(id)?.place.type ?? "left") === "left";
+    const isPut = (id: string) => this.#store.isHome(id) || this.#store.get(id)!.place.type === "left";
     for (const { id, spot } of this.#resting) if (!isPut(id)) this.#glides.set(id, { from: matrixOf(spot), since });
     for (const { id, shown } of this.#carried) if (isPut(id)) this.#glides.set(id, { from: shown, since });
   }
