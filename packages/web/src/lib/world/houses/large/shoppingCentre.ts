@@ -87,11 +87,11 @@ function raiseFace(site: Site, face: Face, walls: Finish, base: Finish, rnd: () 
   const { stone, glass, trim } = site;
   const { w, columns } = face;
   site.within(face.x, 0, face.z, face.turn, () => {
+    const entrances = face === LEFT ? [SIDE_ENTRANCE] : [];
     for (let storey = 0; storey < MALL.storeys; storey += 1) {
-      const doors = storey === 0 && face === LEFT ? [SIDE_ENTRANCE] : [];
       const openings = openingsOn(face, storey);
       const [y0, y1] = [storey * MALL.storey, (storey + 1) * MALL.storey];
-      stone.pierced({ x0: -w / 2, x1: w / 2, y0, y1 }, [...openings, ...doors].toSorted(fromLeft), storey === 0 ? base : walls, { depth: MALL.wall, color: trim });
+      stone.pierced({ x0: -w / 2, x1: w / 2, y0, y1 }, (storey === 0 ? [...openings, ...entrances] : openings).toSorted(fromLeft), storey === 0 ? base : walls, { depth: MALL.wall, color: trim });
       for (const opening of openings) {
         if (opening.y === 0) {
           stone.upright(opening.x - opening.w / 2, opening.x + opening.w / 2, 0, opening.h, GLASS, { kind: "planks", color: METAL });
@@ -106,7 +106,9 @@ function raiseFace(site: Site, face: Face, walls: Finish, base: Finish, rnd: () 
       }
       if (isStreet) site.within(0, 0, -MALL.wall, Math.PI, () => stone.pierced({ x0: -w / 2, x1: w / 2, y0, y1: y1 - MALL.slab }, openings.map((opening) => ({ ...opening, x: -opening.x })).toSorted(fromLeft), { kind: "inside", color: LINING, plan: BLANK }, null));
     }
-    stone.relief(0, 0, w, 0.36, 0.1, blend(base.color, 0, 0.3));
+    const thresholds = [...entrances, ...openingsOn(face, 0).filter(({ y }) => y === 0)];
+    const plinth = [-w / 2, ...thresholds.flatMap((door) => [door.x - door.w / 2, door.x + door.w / 2]), w / 2];
+    for (let i = 0; i < plinth.length; i += 2) stone.relief((plinth[i]! + plinth[i + 1]!) / 2, 0, plinth[i + 1]! - plinth[i]!, 0.36, 0.1, blend(base.color, 0, 0.3));
     stone.relief(0, MALL.storey - COURSE.h / 2, w, COURSE.h, COURSE.out, trim);
     for (let i = 0; i <= columns; i += 1) pilaster(site, Math.min(Math.max((i * w) / columns - w / 2, PILASTER.w / 2 + 0.06 - w / 2), w / 2 - PILASTER.w / 2 - 0.06));
     if (isStreet) for (let i = 1; i < columns; i += 1) site.hang("wall_lantern", (i * w) / columns - w / 2, 2.5, 0);
