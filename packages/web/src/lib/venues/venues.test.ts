@@ -1,0 +1,310 @@
+import { gzipSync } from "node:zlib";
+import { BODY_SLAB, type Collider, distanceToCollider, ThingIdSchema, WORLD_SCALE } from "@t3-office/protocol";
+import * as THREE from "three";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { bakeVenue } from "../../../bake/bakeVenue.ts";
+import { BenchStore } from "../benchStore.ts";
+import { Crowd } from "../people/crowd.ts";
+import { buildOfficeWorld3D } from "../office3dBuilder.ts";
+import { createMap } from "../physics/testing/officeMap.ts";
+import { stubBrowser } from "../physics/testing/realModels.ts";
+import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
+import { releaseAll } from "../releases.ts";
+import { OfficeSoundEngine } from "../soundEngine.ts";
+import { Darkroom } from "../things/darkroom.ts";
+import { standWith } from "../things/testing/standWith.ts";
+import type { ThingStage } from "../things/thingStage.ts";
+import { KIT_UNIT } from "../world/kitFormat.ts";
+import { collideSpaces } from "../world/halls.ts";
+import { Kit } from "../world/kitMesh.ts";
+import { Neighbourhood } from "../world/neighbourhood.ts";
+import { inQuad, type Stance, toWorldSpot } from "../world/plan.ts";
+import type { Shop } from "../world/shopPlan.ts";
+import { VoxelShade } from "../world/voxelShade.ts";
+import { HALL_WALLS } from "./hallWalls.ts";
+import { VENUES, type VenueFront } from "./index.ts";
+import { collidePieces, type LivingVenue, raiseVenue, type VenueFrame } from "./livingVenue.ts";
+import { hallPremisesOf, premisesOf, roomOf } from "./premises.ts";
+import type { Deed, Moment, Piece, Recipes, Room, Venue } from "./venue.ts";
+import { openVenue } from "./venuePack.ts";
+import type { OpenVenue } from "./venuePackage.ts";
+import { stubRoom } from "./testing/stubRoom.ts";
+import { Venues } from "./venues.ts";
+
+const BUDGET = { kilobytes: 400, shadedCorners: 48_000 } as const;
+const STRIDE = 0.1;
+const ARM = 1.35;
+const SLACK = 0.03;
+const modelsOf = import.meta.glob<{ readonly MODELS: Recipes }>("./*/models.ts");
+const venues = import.meta.glob<{ readonly default: Venue }>("./*/venue.ts");
+const packs = new Map<string, { readonly bytes: ArrayBuffer; readonly corners: number }>();
+let place: Neighbourhood;
+
+beforeAll(async () => {
+  stubBrowser();
+  const layout = createMap(3, 3);
+  place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+  for (const { name } of VENUES) {
+    const { MODELS } = await modelsOf[`./${name}/models.ts`]!();
+    const shaded = vi.spyOn(VoxelShade.prototype, "openness");
+    packs.set(name, { bytes: bakeVenue(MODELS), corners: shaded.mock.calls.length });
+    shaded.mockRestore();
+  }
+}, 120_000);
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
+
+const openPack = (name: string) => openVenue(packs.get(name)!.bytes);
+
+function shopOf(trade: string): Shop {
+  return place.shops.list.find((shop) => shop.trade === trade)!;
+}
+
+interface Address {
+  readonly stance: Stance;
+  readonly room: Room;
+  readonly walls: readonly Collider[];
+  readonly halfWidth: number;
+  hasFloor(across: number, out: number): boolean;
+}
+
+function addressOf({ trade, hall: plan }: VenueFront): Address {
+  const hall = place.shops.halls.find((candidate) => candidate.trade === trade);
+  if (!plan || !hall) {
+    const shop = shopOf(trade);
+    return { stance: shop, room: roomOf(shop), walls: wallsOf(shop), halfWidth: shop.building.w / 2, hasFloor: () => true };
+  }
+  const { pits, pieces } = plan.floors(hall, { read: () => null });
+  const hasFloor = (across: number, out: number) => !pits.some((pit) => inQuad(pit, across, out)) || pieces.some(({ quad }) => inQuad(quad, across, out));
+  return { stance: hall, room: hallPremisesOf([hall])[0]!.room, walls: collideSpaces(hall, plan.walls), halfWidth: hall.halfWidth, hasFloor };
+}
+
+function frameAt(shop: Stance, away: number, things: ThingStage): VenueFrame {
+  const { x, z } = toWorldSpot(shop, 0, away);
+  return { dt: 1 / 60, clock: 100, hour: 12, day: 1, visitors: [], selfId: null, focus: new THREE.Vector3(x, shop.y, z), sounds: new OfficeSoundEngine(), benches: new BenchStore(() => undefined, () => 0), crowd: new Crowd(async () => new THREE.BufferGeometry()), gate: { prepare: () => undefined, enter: () => undefined }, things };
+}
+
+function raise(name: string, shop: Stance, room: Room, opened: OpenVenue): LivingVenue {
+  const raising = raiseVenue(name, shop, room, opened, new BenchStore(() => undefined, () => 0));
+  let raised = raising.next();
+  while (!raised.done) raised = raising.next();
+  return raised.value;
+}
+
+function wallsOf(shop: Shop): Collider[] {
+  return place.town.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - shop.x, y * WORLD_SCALE - shop.z) < shop.building.w + shop.building.d);
+}
+
+function findReachable({ stance, room, halfWidth, hasFloor }: Address, colliders: readonly Collider[]): (readonly [number, number])[] {
+  const body = PLAYER_COLLISION_RADIUS * WORLD_SCALE;
+  const isFree = (across: number, out: number) => {
+    const { x, z } = toWorldSpot(stance, across, out);
+    return colliders.every((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE >= body);
+  };
+  const seen = new Set<string>();
+  const queue: [number, number][] = [[0, 0]];
+  const reached: [number, number][] = [];
+  for (const [column, row] of queue) {
+    const [across, out] = [room.doorX + column * STRIDE, 0.8 - row * STRIDE];
+    if (seen.has(`${column}:${row}`) || out > 0.8 || Math.abs(across) > halfWidth || !hasFloor(across, out) || !isFree(across, out)) continue;
+    seen.add(`${column}:${row}`);
+    reached.push([across, out]);
+    queue.push([column + 1, row], [column - 1, row], [column, row + 1], [column, row - 1]);
+  }
+  return reached;
+}
+
+it("gives every hall walls that people can see", () => {
+  expect(VENUES.filter(({ trade, hall }) => hall && !HALL_WALLS[trade]).map(({ name }) => name)).toEqual([]);
+});
+
+describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s", (name, front) => {
+  it("stays within its budget", () => {
+    const { bytes, corners } = packs.get(name)!;
+    const kilobytes = gzipSync(new Uint8Array(bytes)).length / 1024;
+    console.info(`${name}: ${kilobytes.toFixed(0)} kB, ${corners} shaded corners`);
+    expect(kilobytes).toBeLessThan(BUDGET.kilobytes);
+    expect(corners).toBeLessThan(BUDGET.shadedCorners);
+  });
+
+  it("places only models of its own pack, uses every one of them, and keeps them inside the room", async () => {
+    const { kit, solids } = openPack(name);
+    const { default: venue } = await venues[`./${name}/venue.ts`]!();
+    const { room } = addressOf(front);
+    const { pieces, moving, seats } = venue.furnish(room);
+    const placed = [...pieces, ...Object.values(moving)];
+    expect(new Set(placed.map(({ asset }) => asset))).toEqual(new Set(Object.keys(solids)));
+    expect(Object.keys(seats).filter((asset) => !(asset in solids))).toEqual([]);
+    const underTheFloor = front.hall ? room.deep : 0;
+    const outside = placed.flatMap(({ asset, at, turn = 0, scale = [1, 1, 1], pitch = 0, roll = 0 }) => {
+      const { low, high } = kit.models.find((model) => model.name === asset)!;
+      const spot = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, turn, roll, "YXZ")), new THREE.Vector3(...scale).multiplyScalar(KIT_UNIT));
+      const { min, max } = new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high)).applyMatrix4(spot);
+      const beyond = { left: -room.halfWidth - min.x, right: max.x - room.halfWidth, back: room.back - min.z, front: max.z - room.front, floor: -underTheFloor - min.y, ceiling: max.y - room.height };
+      return Object.entries(beyond).flatMap(([side, by]) => (by > SLACK ? [`${asset} at ${at.map((part) => part.toFixed(2)).join(", ")}: ${by.toFixed(3)} m beyond the ${side}`] : []));
+    });
+    expect(outside).toEqual([]);
+  });
+
+  it("lets a visitor walk from the door to every seat and up to the keeper", async () => {
+    const { solids } = openPack(name);
+    const { default: venue } = await venues[`./${name}/venue.ts`]!();
+    const address = addressOf(front);
+    const { stance: shop, room, walls } = address;
+    const { pieces, seats, keeper } = venue.furnish(room);
+    const own = collidePieces(shop, pieces, solids).filter(({ bottom }) => bottom < BODY_SLAB.to);
+    const reached = findReachable(address, [...walls, ...own]);
+    const nearest = ([across, , out]: Piece["at"]) => Math.min(...reached.map(([x, z]) => Math.hypot(x - across, z - out)));
+    for (const { asset, at } of pieces.filter(({ asset }) => asset in seats)) expect(nearest(at), asset).toBeLessThan(ARM);
+    expect(nearest(keeper!.at), "the keeper").toBeLessThan(ARM + 0.6);
+    const { x, z } = toWorldSpot(shop, keeper!.at[0], keeper!.at[2]);
+    expect(Math.min(...own.map((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE))).toBeGreaterThan(0.16);
+  });
+
+  it("offers everything it can do to somebody who stands in front of it, with no seat in the way", async () => {
+    const { kit, solids } = openPack(name);
+    const { default: venue } = await venues[`./${name}/venue.ts`]!();
+    const address = addressOf(front);
+    const { stance: shop, room, walls } = address;
+    const offered: Deed[] = [];
+    venue.run({ ...stubRoom(room), offer: (deed) => offered.push(deed) }).step({ dt: 1 / 60, clock: 100, hour: 12, day: 1, guests: [], passers: [], away: [], held: new Set() });
+    const living = raise(name, shop, room, { venue, kit: new Kit(kit), solids, walls: null });
+    living.step(frameAt(shop, 0, standWith([]).stage));
+    const reached = findReachable(address, [...walls, ...living.colliders.all]);
+    const isWithinReach = ({ at }: Deed) =>
+      reached.some(([across, out]) => {
+        const { x, z } = toWorldSpot(shop, across, out);
+        const found = living.deedNear(new THREE.Vector3(x, shop.y, z), shop.rotY + Math.atan2(at[0] - across, at[2] - out));
+        const isSeatNearer = living.seats.all.some((seat) => Math.hypot(seat.x - x, seat.z - z) <= (found?.away ?? 0));
+        return found !== null && !isSeatNearer && new THREE.Vector3(...found.at).distanceTo(new THREE.Vector3(...at)) < 0.001;
+      });
+    expect(offered.filter((deed) => !isWithinReach(deed)).map(({ verb }) => verb)).toEqual([]);
+    living.dispose();
+  });
+
+  it("counts as inside who stands in one of its parts, no storey higher and no deeper than it goes", async () => {
+    const { kit, solids } = openPack(name);
+    const { default: venue } = await venues[`./${name}/venue.ts`]!();
+    const { stance: shop, room } = addressOf(front);
+    const { back, front: ahead, halfWidth } = room;
+    const middle = (back + ahead) / 2;
+    const parts = [{ x0: -halfWidth, x1: 0, z0: back, z1: ahead }, { x0: 0, x1: halfWidth, z0: back, z1: middle }];
+    const living = raise(name, shop, { ...room, parts, deep: 0.8 }, { venue, kit: new Kit(kit), solids, walls: null });
+    const isInside = (across: number, up: number, out: number) => living.holds({ ...toWorldSpot(shop, across, out), y: shop.y + up });
+    expect([isInside(-1, 0, ahead - 0.3), isInside(1, 0, middle - 0.3), isInside(-1, -0.7, middle)]).toEqual([true, true, true]);
+    expect([isInside(1, 0, ahead - 0.3), isInside(-1, room.height + 0.1, middle), isInside(-1, -0.9, middle)]).toEqual([false, false, false]);
+    living.dispose();
+  });
+
+  it("runs the same way for everybody who looks at the same moment", async () => {
+    const { default: venue } = await venues[`./${name}/venue.ts`]!();
+    const { room } = addressOf(front);
+    const watch = (from: number) => {
+      const seen = new Map<string, Piece>();
+      const running = venue.run({ ...stubRoom(room), move: (mover, piece) => seen.set(mover, piece) });
+      const moment: Moment = { dt: 1 / 60, clock: from, hour: 12, day: 1, guests: [], passers: [], away: [], held: new Set() };
+      for (let clock = from; clock < 1000; clock += 1 / 60) running.step({ ...moment, clock });
+      running.step({ ...moment, clock: 1000 });
+      return seen;
+    };
+    expect(watch(999)).toEqual(watch(960));
+  });
+});
+
+const openTown = (shop: Shop) => new Venues(premisesOf([shop]), []);
+
+describe("the venues of the town", () => {
+  it("each have a folder, and every folder is in the list", () => {
+    const folders = Object.keys(venues).map((file) => file.split("/")[1]);
+    expect(folders.toSorted()).toEqual(VENUES.map(({ name }) => name).toSorted());
+  });
+
+  it("fetch nothing from afar, stay locked until they are ready, outlive a new plan of the town, and are given back when everybody has left", async () => {
+    const { name, trade } = VENUES[0]!;
+    const shop = shopOf(trade);
+    const fetched = vi.fn(async () => new Response(packs.get(name)!.bytes.slice(0)));
+    vi.stubGlobal("fetch", fetched);
+    const { stage } = standWith([]);
+    const town = openTown(shop);
+    const frame = (away: number) => frameAt(shop, away, stage);
+    town.step(frame(80));
+    expect(fetched).not.toHaveBeenCalled();
+    town.step(frame(20));
+    town.step(frame(20));
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(town.livingIn(shop)).toBeNull();
+    expect(town.isLocked(shop)).toBe(true);
+    expect(town.collidersNear(shop.x, shop.z)).toHaveLength(1);
+    await vi.waitFor(() => {
+      town.step(frame(20));
+      expect(town.livingIn(shop)).not.toBeNull();
+    });
+    expect(town.isLocked(shop)).toBe(false);
+    expect(town.root.children).toHaveLength(1);
+    town.dispose();
+    const rebuilt = openTown(shop);
+    rebuilt.step(frame(20));
+    expect(rebuilt.livingIn(shop)).not.toBeNull();
+    expect(fetched).toHaveBeenCalledTimes(1);
+    const seat = rebuilt.livingIn(shop)!.seats.all[0]!;
+    expect(rebuilt.seatOf(seat.id)).toBe(seat);
+    new Venues([], []).step(frame(20));
+    expect(rebuilt.isAtHand(shop), "another part of the town throws away what this one uses").toBe(true);
+    rebuilt.step(frame(45));
+    expect(rebuilt.livingIn(shop)).not.toBeNull();
+    rebuilt.step(frame(80));
+    expect(rebuilt.livingIn(shop)).toBeNull();
+    expect(rebuilt.root.children).toHaveLength(0);
+    expect(rebuilt.isLocked(shop)).toBe(true);
+    rebuilt.step(frame(20));
+    expect(fetched).toHaveBeenCalledTimes(2);
+    rebuilt.dispose();
+  });
+
+  it("lend their goods to people who carry them out, and bring the models along after a reload", async () => {
+    const { name, trade } = VENUES.find((venue) => venue.name === "tea_house")!;
+    const shop = shopOf(trade);
+    vi.stubGlobal("fetch", async () => new Response(packs.get(name)!.bytes.slice(0)));
+    const carry = (stand: ReturnType<typeof standWith>, id: string) => stand.store.update({ id, step: 0, place: { type: "held", by: "me", isUsed: false } });
+    const inside = standWith([]);
+    const town = openTown(shop);
+    await vi.waitFor(() => {
+      town.step(frameAt(shop, 20, inside.stage));
+      expect(town.livingIn(shop)).not.toBeNull();
+    });
+    const middle = toWorldSpot(shop, 0, shop.back / 2);
+    const goods = inside.stage.goods.near(middle.x, middle.z, 12);
+    expect(goods.length).toBeGreaterThan(20);
+    expect(goods.filter(({ id }) => !ThingIdSchema.safeParse(id).success)).toEqual([]);
+    expect(new Set(goods.map(({ spec }) => spec.paints[0])).size).toBeGreaterThan(3);
+    const { id } = goods[0]!;
+    carry(inside, id);
+    inside.stage.refresh(null);
+    town.step(frameAt(shop, 80, inside.stage));
+    expect(town.livingIn(shop)).toBeNull();
+    expect(inside.stage.goods.kitOf(name)).not.toBeNull();
+    inside.store.forget([id]);
+    inside.stage.refresh(null);
+    town.step(frameAt(shop, 80, inside.stage));
+    expect(inside.stage.goods.kitOf(name)).toBeNull();
+
+    const gone = `goods:${name}__sold_yesterday-0-0-0-1`;
+    for (const [carried, answer] of [[id, []], [gone, [{ type: "return_thing", id: gone }]]] as const) {
+      releaseAll();
+      const outside = standWith([]);
+      carry(outside, carried);
+      outside.stage.refresh(null);
+      outside.hands.live(outside.world);
+      expect(outside.sent).toEqual([]);
+      expect(new Darkroom(outside.store, () => null).look("me", new THREE.PerspectiveCamera())).toBe(false);
+      const farTown = openTown(shop);
+      await vi.waitFor(() => {
+        farTown.step(frameAt(shop, 80, outside.stage));
+        expect(outside.stage.goods.kitOf(name)).not.toBeNull();
+      });
+      outside.hands.live(outside.world);
+      expect(outside.sent).toEqual(answer);
+    }
+  });
+});
