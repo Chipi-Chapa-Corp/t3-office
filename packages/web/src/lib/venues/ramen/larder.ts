@@ -209,10 +209,17 @@ const luckyCat = (): Carver => {
   a.ball(0.007, [0, -0.078, 0.194], 0xe58a8a, 1);
   a.ring(0.06, 0.008, [0, 0, 0.146], RED, 18, 6);
   a.ball(0.014, [0, -0.066, 0.138], BRASS, 2, { code: CHROME_CODE });
-  a.tube([[0.07, -0.01, 0.12], [0.098, -0.03, 0.19], [0.094, -0.045, 0.258]], 0.021, white, 9, GLOSSY);
-  a.ball(0.026, [0.094, -0.05, 0.268], white, 2, GLOSSY);
   a.ball(0.03, [-0.045, -0.066, 0.08], white, 2, { ...GLOSSY, stretch: [1, 1.2, 0.8] });
   a.lathe([[0.03, 0], [0.032, 0.005], [0.03, 0.01], [0, 0.01]], [-0.02, -0.084, 0.05], 0xe0b040, 14, { code: CHROME_CODE, turn: [Math.PI / 2, 0, 0], stretch: [0.8, 1.2, 1] });
+  return a;
+};
+
+const catPaw = (): Carver => {
+  const a = new Carver(1360, 0.06);
+  const white = 0xfaf3e6;
+  a.tube([[0, 0, 0], [0.026, -0.016, 0.07], [0.022, -0.03, 0.138]], 0.021, white, 9, GLOSSY);
+  a.ball(0.026, [0.022, -0.035, 0.148], white, 2, GLOSSY);
+  for (const x of [-0.01, 0.004, 0.018]) a.ball(0.006, [0.018 + x, -0.06, 0.15], 0xe9a0a0, 1, GLOSSY);
   return a;
 };
 
@@ -252,6 +259,7 @@ export const LARDER = {
   noodle_table: noodleTable,
   nook_curtain: nookCurtain,
   lucky_cat: luckyCat,
+  cat_paw: catPaw,
   scallion_crate: crate,
   water_station: waterStation,
 } as const;

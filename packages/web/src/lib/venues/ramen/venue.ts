@@ -1,7 +1,8 @@
 import { pose } from "../../world/seatPoses.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { DISH_SCALE } from "../kitchen/ingredients.ts";
-import type { Furnishing, Piece, Venue } from "../venue.ts";
+import { bubble } from "../kitchen/sounds.ts";
+import type { Furnishing, Piece, Room, Venue } from "../venue.ts";
 import { HOUSE_BOWLS } from "./bowl.ts";
 import { basketSpots } from "./hearth.ts";
 import { TRAYS } from "./larder.ts";
@@ -15,6 +16,9 @@ const RACK = 2.02;
 const FINE: Vec = [DISH_SCALE, DISH_SCALE, DISH_SCALE];
 const LAMPLIGHT = { color: 0xffa862, strength: 3.2, reach: 7.5 } as const;
 const FIRELIGHT = { color: 0xff8a3c, strength: 2.2, reach: 4.5 } as const;
+const CAT = { across: 1.62, fromWall: 0.4 } as const;
+const WAVE = { every: 1.6, reach: 0.85, snap: 0.7 } as const;
+const BUBBLES_PER_SECOND = 9;
 const SERVED = [0, 3, 4, 6, 8] as const;
 
 interface Place {
@@ -51,15 +55,22 @@ function layPlace(place: Place, i: number): Piece[] {
   ];
 }
 
+function wave({ back }: Room, clock: number): Piece {
+  const beckon = Math.max(0, Math.sin((clock * Math.PI * 2) / WAVE.every)) ** WAVE.snap;
+  return { ...stand("cat_paw", CAT.across + 0.07, -back - CAT.fromWall - 0.01, BENCH.top + 0.12), pitch: beckon * WAVE.reach };
+}
+
+const lanternSpots = [
+  ...[-1.85, -0.62, 0.62, 1.85].map((across) => [across, TO_COUNTER + 0.25] as const),
+  ...[1.5, 2.9].flatMap((far) => [-2.45, 2.45].map((across) => [across, TO_COUNTER + far] as const)),
+];
+
 export default {
-  furnish({ halfWidth, back, height }): Furnishing<never> {
+  furnish(room): Furnishing<"paw"> {
+    const { halfWidth, back, height } = room;
     const wall = -back;
     const bench = wall - BENCH.depth / 2;
     const menu = Object.keys(HOUSE_BOWLS) as (keyof typeof HOUSE_BOWLS)[];
-    const lanterns = [
-      ...[-1.85, -0.62, 0.62, 1.85].map((across) => [across, TO_COUNTER + 0.25] as const),
-      ...[1.5, 2.9].flatMap((far) => [-2.45, 2.45].map((across) => [across, TO_COUNTER + far] as const)),
-    ];
     return {
       pieces: [
         stand("counter", 0, TO_COUNTER),
@@ -86,13 +97,13 @@ export default {
         stand("menu_tablets", 2.55, wall - 0.02, 1.6),
         stand("menu_tablets", halfWidth - 0.03, 3.6, 1.5, -QUARTER),
         stand("nook_curtain", -2.55, wall - 0.06, 2),
-        stand("lucky_cat", 1.62, wall - 0.4, BENCH.top),
+        stand("lucky_cat", CAT.across, wall - CAT.fromWall, BENCH.top),
         stand("noodle_table", 2.05, 0.72),
         stand("scallion_crate", 0.6, 0.62, 0, 0.1),
         stand("water_station", 0.2 - halfWidth, 1.95, 0, QUARTER),
-        ...lanterns.map(([across, deep]) => stand("lantern", across, deep, height)),
+        ...lanternSpots.map(([across, deep]) => stand("lantern", across, deep, height)),
       ],
-      moving: {},
+      moving: { paw: wave(room, 0) },
       seats: { stool: [pose([0, STOOL_HEIGHT, 0], Math.PI)] },
       keeper: { at: [0, 0, -(TO_COUNTER + 1.39)], turn: 0 },
       lights: [
@@ -101,5 +112,10 @@ export default {
       ],
     };
   },
-  run: () => ({ step: () => undefined }),
-} satisfies Venue<never>;
+  run: ({ room, move, play }) => ({
+    step({ clock, dt }) {
+      move("paw", wave(room, clock));
+      for (const across of [-0.5, 0.5]) if (Math.random() < BUBBLES_PER_SECOND * dt) play(bubble, [across, POT_TOP + 0.4, -HEARTH_DEEP]);
+    },
+  }),
+} satisfies Venue<"paw">;
