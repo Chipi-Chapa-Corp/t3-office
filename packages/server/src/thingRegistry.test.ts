@@ -193,6 +193,8 @@ describe("things people move", () => {
     things.finish({ id: vase.id, departure: null }, "ann");
     expect(after(REFILLED_AFTER_MS)).toEqual([vase.id]);
     expect(things.get(vase.id)?.made).toHaveLength(2);
+    things.take(vase.id, "ann", false);
+    expect(things.make({ ...vase, what: "9xyz", isKept: true }, "ann")?.made).toMatchObject([{ what: "9xyz" }]);
   });
 
   it("wait for a holder who lost the connection, then go home", () => {

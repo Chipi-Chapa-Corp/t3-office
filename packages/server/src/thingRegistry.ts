@@ -135,7 +135,7 @@ export class ThingRegistry {
 
   make({ id, what, isKept, ...landing }: Landing & Pick<ThingState, "id"> & { readonly what: string; readonly isKept: boolean }, avatarId: string): ThingState | null {
     const known = this.#moved.get(id);
-    const making = { made: [...(known?.made ?? []), { what, at: this.#now() }], isKept: isKept || known?.isKept };
+    const making = { made: [...((!isKept && known?.made) || []), { what, at: this.#now() }], isKept: isKept || known?.isKept };
     if (making.made.length > MOST_MADE) return null;
     const held = this.heldBy(avatarId);
     if (held?.id === id) return this.#move(id, { ...held, ...making });

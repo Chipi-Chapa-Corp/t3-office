@@ -15,3 +15,4 @@ export const GLAZES = [
 ] as const satisfies readonly Glaze[];
 
 export const CLAY_TONES = { wet: 0x8d5a45, dry: 0xc99a80, fired: 0xb9694a } as const;
+export const EMBER = 0xff7a2a;

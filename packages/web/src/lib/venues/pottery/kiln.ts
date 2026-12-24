@@ -1,10 +1,11 @@
 import { Carver } from "../../world/carver.ts";
 import { blend, mix, type Vec } from "../../world/sculptor.ts";
+import type { Recipes } from "../venue.ts";
+import { KILN } from "./sizes.ts";
 import { IRON, STEEL, TAU, UP } from "../../world/shopJoinery.ts";
 
 const HALF_BRICKS = 44;
 const COURSE = 0.112;
-export const KILN = { radius: 1.24, height: 3.62, sill: 0.42, mouth: { half: 0.43, spring: 0.98, crown: 1.38 }, floor: 0.4 } as const;
 const BRICKS = [0xb4583a, 0xc06a45, 0xa54c35, 0xcb7a52, 0x8f4432, 0xb9623f] as const;
 const SOOT = 0x2a1d1a;
 const MORTAR = 0xcdb79c;
@@ -67,57 +68,55 @@ function inside(a: Carver): void {
   a.lathe([[0.98, KILN.floor], [1.0, 1.1], [0.72, 1.62], [0, 1.86]], [0, 0, 0], 0x8a5a45, 20, { smooth: 60, isOpen: true, foot: 0x54372c });
 }
 
-export function carveKiln(): Record<string, () => Carver> {
-  return {
-    pottery_kiln: () => {
-      const a = new Carver(4101, 0.5);
-      a.cylinder(KILN.radius + 0.12, 0.09, [0, 0, 0], 0x8f8478, 0.02, 32);
-      wall(a);
-      mouth(a);
-      inside(a);
-      for (const z of [0.3, 1.5, 2.12, 2.84]) {
-        a.ring(girthAt(z) + 0.012, 0.017, [0, 0, z], IRON, 40, 5);
-        a.box([0.06, 0.05, 0.09], around(girthAt(z) + 0.03, 1.1, z), IRON, 0.01, { turn: [0, 0, 1.1] });
-      }
-      a.lathe([[NECK + 0.02, 3.36], [NECK + 0.1, 3.42], [NECK + 0.1, 3.52], [NECK + 0.02, 3.62]], [0, 0, 0], BRICKS[4], 28);
-      for (const [turn, z] of [[1.6, 0.62], [-1.6, 0.62], [2.7, 0.62]] as const) {
-        a.box([0.34, 0.16, 0.3], around(KILN.radius + 0.02, turn, z), IRON, 0.02, { turn: [0, 0, turn] });
-        a.box([0.24, 0.02, 0.05], around(KILN.radius + 0.105, turn, z - 0.04), 0xffa94a, 0, { turn: [0, 0, turn], glow: true });
-      }
-      a.cylinder(0.07, 0.03, around(KILN.radius + 0.02, 0.72, 1.24), 0xe9e0cc, 0.004, 16, { turn: [UP, 0, 0.72] });
-      a.ring(0.072, 0.009, around(KILN.radius + 0.05, 0.72, 1.24), IRON, 16, 5, [UP, 0, 0.72]);
-      return a;
-    },
-    pottery_kiln_shelf: () => {
-      const a = new Carver(4102, 0.3);
-      a.box([0.98, 0.72, 0.022], [0, 0, 0.011], 0xd8c6a8, 0.006);
-      for (const x of [-0.42, 0.42]) for (const y of [-0.28, 0.28]) a.box([0.06, 0.06, 0.36], [x, y, -0.18], 0xcbb594, 0.005);
-      return a;
-    },
-    pottery_kiln_door: () => {
-      const a = new Carver(4103, 0.2);
-      const { half, spring, crown } = KILN.mouth;
-      const outline = [[0, KILN.sill], [half * 2, KILN.sill], ...Array.from({ length: 11 }, (_, i) => {
-        const turn = (i / 10) * Math.PI;
-        return [half + Math.cos(turn) * half, spring + Math.sin(turn) * (crown - spring)];
-      })].map(([x, z]) => [x!, z! - KILN.sill] as const);
-      a.at([0, 0.05, 0], [UP, 0, 0], () => a.plate(outline, 0.1, [0, 0, 0], 0x3a332f, 0.012));
-      for (let row = 0; row < 6; row += 1) for (let i = 0; i < 4; i += 1) {
-        const [x, z] = [0.115 + i * 0.21 + (row % 2) * 0.03, 0.09 + row * 0.115];
-        if (Math.hypot((x - half) / half, Math.max(0, z + 0.05 + KILN.sill - spring) / (crown - spring)) < 0.96) a.box([0.18, 0.02, 0.095], [x, -0.058, z], BRICKS[(row * 3 + i * 2) % BRICKS.length]!, 0.006);
-      }
-      for (const z of [0.16, 0.6]) {
-        a.box([0.74, 0.014, 0.05], [0.37, -0.074, z], IRON, 0.004);
-        a.cylinder(0.026, 0.1, [0, -0.06, z - 0.05], IRON, 0.004, 10);
-      }
-      a.ring(0.045, 0.011, [half, -0.078, 0.38], STEEL, 14, 5, [UP, 0, 0]);
-      a.tube([[0.74, -0.075, 0.3], [0.74, -0.13, 0.32], [0.74, -0.13, 0.46], [0.74, -0.075, 0.48]], 0.012, STEEL, 6);
-      return a;
-    },
-    pottery_kiln_fire: () => {
-      const a = new Carver(4104, 0);
-      a.lathe([[0.93, KILN.floor + 0.04], [0.95, 1.1], [0.68, 1.58], [0, 1.8]], [0, 0, 0], 0xff8a3a, 18, { isOpen: true, smooth: 60, glow: true });
-      return a;
-    },
-  };
-}
+export const KILN_MODELS: Recipes = {
+  kiln: () => {
+    const a = new Carver(4101, 0.5);
+    a.cylinder(KILN.radius + 0.12, 0.09, [0, 0, 0], 0x8f8478, 0.02, 32);
+    wall(a);
+    mouth(a);
+    inside(a);
+    for (const z of [0.3, 1.5, 2.12, 2.84]) {
+      a.ring(girthAt(z) + 0.012, 0.017, [0, 0, z], IRON, 40, 5);
+      a.box([0.06, 0.05, 0.09], around(girthAt(z) + 0.03, 1.1, z), IRON, 0.01, { turn: [0, 0, 1.1] });
+    }
+    a.lathe([[NECK + 0.02, 3.36], [NECK + 0.1, 3.42], [NECK + 0.1, 3.52], [NECK + 0.02, 3.62]], [0, 0, 0], BRICKS[4], 28);
+    for (const [turn, z] of [[1.6, 0.62], [-1.6, 0.62], [2.7, 0.62]] as const) {
+      a.box([0.34, 0.16, 0.3], around(KILN.radius + 0.02, turn, z), IRON, 0.02, { turn: [0, 0, turn] });
+      a.box([0.24, 0.02, 0.05], around(KILN.radius + 0.105, turn, z - 0.04), 0xffa94a, 0, { turn: [0, 0, turn], glow: true });
+    }
+    a.cylinder(0.07, 0.03, around(KILN.radius + 0.02, 0.72, 1.24), 0xe9e0cc, 0.004, 16, { turn: [UP, 0, 0.72] });
+    a.ring(0.072, 0.009, around(KILN.radius + 0.05, 0.72, 1.24), IRON, 16, 5, [UP, 0, 0.72]);
+    return a;
+  },
+  kiln_shelf: () => {
+    const a = new Carver(4102, 0.3);
+    a.box([0.98, 0.72, 0.022], [0, 0, 0.011], 0xd8c6a8, 0.006);
+    for (const x of [-0.42, 0.42]) for (const y of [-0.28, 0.28]) a.box([0.06, 0.06, 0.36], [x, y, -0.18], 0xcbb594, 0.005);
+    return a;
+  },
+  kiln_door: () => {
+    const a = new Carver(4103, 0.2);
+    const { half, spring, crown } = KILN.mouth;
+    const outline = [[0, KILN.sill], [half * 2, KILN.sill], ...Array.from({ length: 11 }, (_, i) => {
+      const turn = (i / 10) * Math.PI;
+      return [half + Math.cos(turn) * half, spring + Math.sin(turn) * (crown - spring)];
+    })].map(([x, z]) => [x!, z! - KILN.sill] as const);
+    a.at([0, 0.05, 0], [UP, 0, 0], () => a.plate(outline, 0.1, [0, 0, 0], 0x3a332f, 0.012));
+    for (let row = 0; row < 6; row += 1) for (let i = 0; i < 4; i += 1) {
+      const [x, z] = [0.115 + i * 0.21 + (row % 2) * 0.03, 0.09 + row * 0.115];
+      if (Math.hypot((x - half) / half, Math.max(0, z + 0.05 + KILN.sill - spring) / (crown - spring)) < 0.96) a.box([0.18, 0.02, 0.095], [x, -0.058, z], BRICKS[(row * 3 + i * 2) % BRICKS.length]!, 0.006);
+    }
+    for (const z of [0.16, 0.6]) {
+      a.box([0.74, 0.014, 0.05], [0.37, -0.074, z], IRON, 0.004);
+      a.cylinder(0.026, 0.1, [0, -0.06, z - 0.05], IRON, 0.004, 10);
+    }
+    a.ring(0.045, 0.011, [half, -0.078, 0.38], STEEL, 14, 5, [UP, 0, 0]);
+    a.tube([[0.74, -0.075, 0.3], [0.74, -0.13, 0.32], [0.74, -0.13, 0.46], [0.74, -0.075, 0.48]], 0.012, STEEL, 6);
+    return a;
+  },
+  kiln_fire: () => {
+    const a = new Carver(4104, 0);
+    a.lathe([[0.93, KILN.floor + 0.04], [0.95, 1.1], [0.68, 1.58], [0, 1.8]], [0, 0, 0], 0xff8a3a, 18, { isOpen: true, smooth: 60, glow: true });
+    return a;
+  },
+};

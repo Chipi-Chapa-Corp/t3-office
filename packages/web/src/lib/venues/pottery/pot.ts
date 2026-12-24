@@ -1,8 +1,8 @@
 import type { PackedGeometry } from "../../world/kitFormat.ts";
 import { MATTE_CODE, TO_UNIT } from "../../world/kitFormat.ts";
-import { blend, LACQUER_CODE, mix } from "../../world/sculptor.ts";
+import { blend, GLOW_CODE, LACQUER_CODE, mix } from "../../world/sculptor.ts";
 import { type Clay, heightOf, innerRadius, radiusAt } from "./clay.ts";
-import { CLAY_TONES, GLAZES } from "./glazes.ts";
+import { CLAY_TONES, EMBER, GLAZES } from "./glazes.ts";
 
 const SIDES = 32;
 const OUTSIDE = 34;
@@ -15,6 +15,7 @@ const GROOVES = { every: 0.0115, deep: 0.0006 } as const;
 const DEEP_SHADE = 0.62;
 const DRIPS = 0.06;
 const THIN_AT_LIP = 0.05;
+const GLOWS_FROM = 0.35;
 
 export interface Dip {
   readonly glaze: number;
@@ -26,6 +27,7 @@ export interface Pot {
   readonly clay: Clay;
   readonly dips: readonly Dip[];
   readonly state: keyof typeof CLAY_TONES;
+  readonly heat: number;
   readonly seed: number;
 }
 
@@ -100,7 +102,8 @@ export function turnPot(pot: Pot): PackedGeometry {
       position.set([cos * row.radius * TO_UNIT, row.y * TO_UNIT, -sin * row.radius * TO_UNIT], at);
       normal.set([(cos * rise * 127) / length, (-spread * 127) / length, (-sin * rise * 127) / length], at);
       const { color, isShiny } = toneAt(pot, row, turn);
-      tone.set([color >> 16, color >> 8, color, isShiny ? LACQUER_CODE : MATTE_CODE], at);
+      const seen = blend(color, EMBER, pot.heat);
+      tone.set([seen >> 16, seen >> 8, seen, pot.heat > GLOWS_FROM ? GLOW_CODE : isShiny ? LACQUER_CODE : MATTE_CODE], at);
     }
   });
   return { position, normal, tone, index };

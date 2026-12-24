@@ -7,7 +7,7 @@ import { Kit } from "../../world/kitMesh.ts";
 import type { Placement } from "../../world/plan.ts";
 import { type Clay, type Hands, heightOf, LUMP_OF_CLAY, radiusAt, RADIUS, shapeClay } from "./clay.ts";
 import { turnPot } from "./pot.ts";
-import { WHEEL } from "./props.ts";
+import { WHEEL } from "./sizes.ts";
 
 const FULL_SPEED = 13;
 const SPINS_UP = 1.6;
@@ -30,7 +30,7 @@ const place = new THREE.Matrix4();
 const spin = new THREE.Matrix4();
 
 function kitOf(clay: Clay): Kit {
-  const geometry = turnPot({ clay, dips: [], state: "wet", seed: 0 });
+  const geometry = turnPot({ clay, dips: [], state: "wet", heat: 0, seed: 0 });
   const reach = FURTHEST / KIT_UNIT;
   return new Kit({ ...geometry, models: [{ name: "clay", start: 0, count: geometry.index.length, low: [-reach, 0, -reach], high: [reach, reach, reach], radius: reach }] });
 }
@@ -51,7 +51,7 @@ export class PottersWheel implements Fixture {
     this.#foot = new THREE.Matrix4().makeRotationY(at.rotY).setPosition(at.x, at.y, at.z);
     this.#kit = kitOf(this.#clay);
     this.#clayBatch = new KitBatch(this.#kit, [{ ...at, asset: "clay" }], "shop");
-    this.#head = new KitBatch(pack, [{ ...at, asset: "pottery_wheel_head" }], "shop");
+    this.#head = new KitBatch(pack, [{ ...at, asset: "wheel_head" }], "shop");
     this.root.add(this.#head.root, this.#clayBatch.root);
   }
 
@@ -70,7 +70,7 @@ export class PottersWheel implements Fixture {
     [this.#level, this.#pressure] = [level, pressure];
     if (clay === this.#clay) return;
     this.#clay = clay;
-    const { position, normal, tone } = turnPot({ clay, dips: [], state: "wet", seed: 0 });
+    const { position, normal, tone } = turnPot({ clay, dips: [], state: "wet", heat: 0, seed: 0 });
     for (const [name, values] of Object.entries({ position, facing: normal, tone })) {
       const attribute = this.#kit.geometry.getAttribute(name) as THREE.BufferAttribute;
       attribute.array.set(values);

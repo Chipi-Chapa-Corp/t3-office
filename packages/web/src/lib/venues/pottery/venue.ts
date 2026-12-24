@@ -1,0 +1,71 @@
+import { pose } from "../../world/seatPoses.ts";
+import type { Vec } from "../../world/sculptor.ts";
+import type { Piece, Room, Venue } from "../venue.ts";
+import { GLAZES } from "./glazes.ts";
+import { AT_THE_WHEEL } from "./potter.ts";
+import { KILN, PLATFORM, RACK, TUBS } from "./sizes.ts";
+
+const QUARTER = Math.PI / 2;
+const PLATFORM_OUT = -1.7;
+export const KILN_AT: Vec = [0.25, 0, -5.75];
+export const WHEELS: readonly Vec[] = [[-2.75, PLATFORM.height, -1.25], [-0.75, PLATFORM.height, -1.25]];
+const GLAZE_OUT = -5.35;
+const RACKS_OUT = [-4.05, -5.65, -7.25] as const;
+const LAMPS = [[-2.75, -1.35], [-0.75, -1.35], [2.6, -1.7], [2.5, -4.6], [-2.4, -5.3], [-1.9, -8.2], [1.6, -8.2]] as const;
+const LAMPLIGHT = { color: 0xffd296, strength: 2.2, reach: 7 } as const;
+const LAMP_DROP = 1;
+const DOOR_OPEN = -2;
+
+const inFrontOfTheRack = ({ halfWidth }: Room) => halfWidth - RACK.depth / 2 - 0.02;
+
+export function placesOnRacks(room: Room): Vec[] {
+  return RACKS_OUT.flatMap((out) => RACK.boards.slice(1).flatMap((up) => [-0.5, -0.17, 0.17, 0.5].map((along): Vec => [inFrontOfTheRack(room), up, out + along])));
+}
+
+export function tubAt({ halfWidth }: Room, glaze: number): Vec {
+  return [-halfWidth + 0.36 + TUBS.ahead, TUBS.height, GLAZE_OUT - (glaze - (GLAZES.length - 1) / 2) * TUBS.across];
+}
+
+function placeKilnDoor(turn: number): Piece {
+  const [across, up, out] = KILN_AT;
+  return { asset: "kiln_door", at: [across - KILN.mouth.half, up + KILN.sill, out + KILN.radius - 0.08], turn };
+}
+
+function furnishPieces(room: Room): Piece[] {
+  const { halfWidth, back, height } = room;
+  const wall = back + 0.4;
+  return [
+    { asset: "platform", at: [-halfWidth + PLATFORM.width / 2, 0, PLATFORM_OUT] },
+    { asset: "kiln", at: KILN_AT },
+    ...KILN.shelves.map((up): Piece => ({ asset: "kiln_shelf", at: [KILN_AT[0], up, KILN_AT[2]] })),
+    ...WHEELS.map((at): Piece => ({ asset: "wheel", at })),
+    ...RACKS_OUT.map((out): Piece => ({ asset: "rack", at: [inFrontOfTheRack(room), 0, out], turn: -QUARTER })),
+    { asset: "counter", at: [halfWidth - 0.45, 0, -2.35], turn: -QUARTER },
+    { asset: "glaze_bench", at: [-halfWidth + 0.36, 0, GLAZE_OUT], turn: QUARTER },
+    { asset: "tiles", at: [-halfWidth + 0.04, 1.86, GLAZE_OUT], turn: QUARTER },
+    { asset: "aprons", at: [-halfWidth + 0.03, 0, -7.85], turn: QUARTER },
+    { asset: "sink", at: [-halfWidth + 0.6, 0, wall - 0.05] },
+    { asset: "moulds", at: [-halfWidth + 1.5, 0, wall - 0.1] },
+    { asset: "wedging_table", at: [-1.05, 0, wall + 0.1] },
+    { asset: "pug_mill", at: [1.05, 0, wall + 0.05] },
+    { asset: "clay_store", at: [2.75, 0, wall + 0.05] },
+    { asset: "wood", at: [1.95, 0, -6.95], turn: -0.5 },
+    { asset: "stool", at: [-2.55, 0, -4.3] },
+    { asset: "stool", at: [1.7, 0, -3.9] },
+    ...LAMPS.map(([across, out]): Piece => ({ asset: "lamp", at: [across, height, out] })),
+  ];
+}
+
+export default {
+  furnish(room) {
+    const [across, up, out] = WHEELS[0]!;
+    return {
+      pieces: furnishPieces(room),
+      moving: { kilnDoor: placeKilnDoor(DOOR_OPEN) },
+      seats: { wheel: [pose(AT_THE_WHEEL.at, 0, AT_THE_WHEEL.posture)] },
+      keeper: { at: [across, up, out + AT_THE_WHEEL.at[2]], turn: 0 },
+      lights: LAMPS.map(([lampAcross, lampOut]) => ({ ...LAMPLIGHT, at: [lampAcross, room.height - LAMP_DROP, lampOut] })),
+    };
+  },
+  run: () => ({ step: () => undefined }),
+} satisfies Venue<"kilnDoor">;
