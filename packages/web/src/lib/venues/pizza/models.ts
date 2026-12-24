@@ -1,10 +1,12 @@
 import type { Answer } from "../../world/register.ts";
 import { wisp } from "../kitchen/steam.ts";
 import type { Recipes } from "../venue.ts";
+import { sodaBottle, sodaFridge } from "./fridge.ts";
 import { basilPot, floorMat, lamp, marble, oilCan, TUBS, turntable } from "./marble.ts";
-import { flame, oven, peel, woodPile } from "./oven.ts";
+import { flame, gauge, oven, ovenDoor, peel } from "./oven.ts";
 import { SLICE } from "./slices.ts";
 import { STORES } from "./stores.ts";
+import { log, woodRack } from "./wood.ts";
 
 export const MODELS = {
   marble,
@@ -16,9 +18,14 @@ export const MODELS = {
   oven_mat: floorMat,
   lamp,
   oven,
+  oven_door: ovenDoor,
+  gauge,
   flame,
   peel,
-  wood_pile: woodPile,
+  log,
+  wood_rack: woodRack,
+  soda_fridge: sodaFridge,
+  soda_bottle: sodaBottle,
   ...SLICE,
   ...STORES,
   wisp,
@@ -27,11 +34,12 @@ export const MODELS = {
 export const ANSWERS = {
   marble: "built in",
   turntable: "use",
+  tub: "built in",
   tub_sauce: "use",
-  tub_cheese: "use",
-  tub_salami: "use",
-  tub_mushrooms: "use",
-  tub_olives: "use",
+  mozzarella_ball: "use",
+  salami_round: "use",
+  mushroom_cut: "use",
+  olive_ring: "use",
   basil_pot: "use",
   oil_can: "owes take",
   floor_mat: "use",
@@ -40,7 +48,10 @@ export const ANSWERS = {
   oven: "use",
   flame: "use",
   peel: "use",
-  wood_pile: "owes take",
+  oven_door: "owes use",
+  gauge: "built in",
+  log: "owes take",
+  wood_rack: "built in",
   crust_slice: "use",
   sauce_slice: "use",
   cheese_slice: "use",
@@ -58,7 +69,9 @@ export const ANSWERS = {
   pizza_box: "owes take",
   flour_sack: "owes take",
   tomato_crate: "owes take",
+  tomato: "owes take",
   soda_fridge: "owes use",
+  soda_bottle: "owes take",
   menu_board: "built in",
   tally: "use",
   peel_rack: "built in",

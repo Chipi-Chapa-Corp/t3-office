@@ -75,7 +75,7 @@ export function cook({ room, notes, move, show, play, bend, direct, shine }: Liv
   const raised = new Map<string, number>();
   let heldBefore: ReadonlySet<string> = new Set();
   let danced: { readonly since: number; readonly until: number; readonly bitten: number } | null = null;
-  let [chosen, tended, cheeredAt] = [0, 0, -Infinity];
+  let [chosen, tended, cheeredAt, clearedBefore] = [0, 0, -Infinity, 0];
 
   const look = (place: number, clock: number) => {
     const bench = notes.read(`pie${place}`);
@@ -138,11 +138,12 @@ export function cook({ room, notes, move, show, play, bend, direct, shine }: Liv
     const seconds = feast ? clock - feast.since : Infinity;
     const eaten = feast?.eaten ?? 0;
     for (const [i, piece] of feastSlices({ ...rest, cleared, roar }, eaten, sinceBite, mouthOf(guests, by)).entries()) place(`feast${i}`, piece);
-    for (const [i, piece] of table.entries()) {
+    if (cleared !== clearedBefore) for (const [i, piece] of table.entries()) {
       const size = 1 - cleared;
       const [x, y, z] = piece.scale ?? [1, 1, 1];
       place(`table${i}`, size < 0.02 ? null : { ...piece, scale: [x * size, y * size, z * size] });
     }
+    clearedBefore = cleared;
     for (let i = 0; i < TALLIES; i += 1) show(`tally${i}`, i < (feast?.count ?? 0));
     for (let i = 0; i < FLAMES; i += 1) move(`flame${i}`, flameAt(room, i, clock, roar));
     shine(1, FIRE * (1 + 1.6 * roar) + 0.3 * Math.sin(clock * 9) + 0.2 * Math.sin(clock * 23));

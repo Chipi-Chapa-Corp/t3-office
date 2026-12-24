@@ -7,8 +7,6 @@ import { OVEN } from "./sizes.ts";
 const PLASTER = 0xf0e3cc;
 const BRICKS = [0xb5573c, 0xa34a33, 0xc46a4a, 0x96432f] as const;
 const TILES = [0x2f6a5c, 0x28594e, 0x3b7d6a, 0x245046] as const;
-const BARK = [0x6b4a33, 0x5c3f2c, 0x7a5639] as const;
-const HEART = [0xe2bd84, 0xd6ab6e, 0xeacb98] as const;
 const COLUMNS = 22;
 const { depth, half, floor, mouth } = OVEN;
 const FRONT = -depth / 2;
@@ -56,13 +54,6 @@ function evenly(point: (t: number) => Vec, step: number, isBetween: boolean): re
 
 const row = (point: (t: number) => Vec): Vec[] => Array.from({ length: COLUMNS + 1 }, (_, i) => point(i / COLUMNS));
 
-export function log(a: Carver, at: Vec, turn: Vec, length: number, radius: number): void {
-  a.at(at, turn, () => {
-    a.lathe([[radius, 0], [radius * 0.96, length]], [0, 0, 0], any(a, BARK), 8, { isOpen: true });
-    for (const end of [0, 1]) a.lathe([[radius * (end ? 0.96 : 1), 0], [radius * 0.5, 0.002], [0, 0.002]], [0, 0, end * length], any(a, HEART), 8, { turn: end ? [0, 0, 0] : [Math.PI, 0, 0], isOpen: true });
-  });
-}
-
 export const oven = (): Carver => {
   const a = new Carver(1621, 0.45);
   const pier = half - 0.52;
@@ -71,7 +62,6 @@ export const oven = (): Carver => {
   a.box([1.06, 0.05, SHOULDER - 0.1], [0, 0.1, (SHOULDER - 0.1) / 2], 0x2a1d1a);
   a.box([1.06, 0.7, 0.03], [0, -0.24, 0.015], 0x4a332a);
   a.box([1.06, 0.1, 0.1], [0, FRONT + 0.06, SHOULDER - 0.15], PLASTER, 0.02);
-  for (let line = 0; line < 4; line += 1) for (let i = 0; i < 6 - (line % 2); i += 1) log(a, [-0.42 + i * 0.165 + (line % 2) * 0.083, FRONT + 0.62 + a.random() * 0.05, 0.11 + line * 0.147], [Math.PI / 2, 0, 0], 0.52, 0.074 + a.random() * 0.009);
 
   const front = [0, 0.12, 1].map((share) => row((t) => {
     const [x, y, z] = between(t, (wide) => wide * share);
@@ -85,7 +75,7 @@ export const oven = (): Carver => {
     for (const [i, { at: [x, y, z], lean, t }] of tiles.entries()) {
       if (z < SHOULDER + 0.035) continue;
       const color = ring === 2 ? (i % 2 ? 0xf4e6cb : 0xc4452a) : blend(any(a, TILES), 0x7fb8a0, a.random() ** 3 * 0.7);
-      a.quad(gap - 0.007, tall(across(t)[2]) - 0.007, [x, y - 0.006, z], color, { code: LACQUER_CODE, turn: [(a.random() - 0.5) * 0.08, lean, (a.random() - 0.5) * 0.08] });
+      a.quad(gap - 0.007, tall(across(t)[2]) - 0.007, [x, y - 0.006, z], color, { code: LACQUER_CODE, turn: [(i % 3 - 1) * 0.03, lean, 0] });
     }
   }
   const [joints] = evenly((t) => archAt(t, mouth.half, mouth.straight, mouth.arch, FRONT), 0.108, false);
@@ -116,12 +106,35 @@ export const oven = (): Carver => {
   for (let i = 0; i < 30; i += 1) a.quad(0.29, 0.225, [-0.75 + (i % 6) * 0.3, FRONT + 0.16 + Math.floor(i / 6) * 0.235, floor + 0.0045], blend(any(a, BRICKS), 0xe8a878, 0.3 + a.random() * 0.2), { turn: [-Math.PI / 2, 0, 0] });
   a.box([mouth.half * 2 + 0.3, 0.2, 0.05], [0, FRONT - 0.08, floor - 0.03], 0xe9e2d6, 0.014, GLOSSY);
 
-  for (const [i, y] of [0.24, 0.42, 0.6, 0.78].entries()) log(a, [-0.54 + (i % 2) * 0.03, FRONT + y + 0.26, floor + 0.05 + (i % 2) * 0.04], [Math.PI / 2, 0, (i - 1.5) * 0.35], 0.32, 0.036);
   for (let i = 0; i < 26; i += 1) a.ball(0.02 + a.random() * 0.018, [-0.5 + (a.random() - 0.5) * 0.34, FRONT + 0.3 + a.random() * 0.5, floor + 0.016], blend(0xff6a1e, 0xffc04a, a.random()), 1, LIT);
 
   a.cylinder(0.2, 0.09, [0, 0.12, SHOULDER + 0.98], BRASS, 0.02, 18, { code: CHROME_CODE });
-  a.cylinder(0.145, 2.85 - SHOULDER - 1.02, [0, 0.12, SHOULDER + 1.02], IRON, 0, 16, GLOSSY);
+  a.cylinder(0.145, 2.8 - SHOULDER - 1.02, [0, 0.12, SHOULDER + 1.02], IRON, 0, 16, GLOSSY);
   a.ring(0.15, 0.012, [0, 0.12, SHOULDER + 1.3], BRASS, 16, 5);
+  return a;
+};
+
+export const gauge = (): Carver => {
+  const a = new Carver(1626, 0.05);
+  const lying = { turn: [Math.PI / 2, 0, 0] } as const;
+  a.lathe([[0.062, 0], [0.066, 0.012], [0.06, 0.022], [0.055, 0.02]], [0, 0, 0], BRASS, 24, { ...lying, code: CHROME_CODE, isOpen: true });
+  a.lathe([[0.056, 0.014], [0, 0.0145]], [0, 0, 0], 0xf6ead2, 24, { ...lying, isOpen: true });
+  for (let i = 0; i <= 10; i += 1) {
+    const angle = -2.2 + i * 0.44;
+    a.quad(i % 5 ? 0.0025 : 0.004, i % 5 ? 0.008 : 0.013, [Math.sin(angle) * 0.044, -0.0155, Math.cos(angle) * 0.044], i > 7 ? 0xc4452a : 0x2a2a2e, { turn: [0, angle, 0] });
+  }
+  a.box([0.004, 0.003, 0.042], [0.012, -0.018, 0.012], 0xc4452a, 0, { turn: [0, 0.8, 0] });
+  a.cylinder(0.006, 0.006, [0, -0.0145, 0], BRASS, 0, 10, lying);
+  return a;
+};
+
+export const ovenDoor = (): Carver => {
+  const a = new Carver(1627, 0.2);
+  const arch = Array.from({ length: 17 }, (_, i): [number, number] => [Math.cos((i / 16) * Math.PI) * 0.36, 0.09 + Math.sin((i / 16) * Math.PI) * 0.27]);
+  a.plate([[-0.36, 0], [0.36, 0], ...arch], 0.014, [0, 0.014, 0], IRON, 0.004, { turn: [Math.PI / 2, 0, 0] });
+  a.tube([[-0.33, -0.004, 0.02], ...arch.toReversed().map(([x, z]): Vec => [x * 0.92, -0.004, z * 0.92]), [0.33, -0.004, 0.02]], 0.008, 0x4a4a50, 6, GLOSSY);
+  a.tube([[-0.09, -0.002, 0.17], [-0.09, -0.05, 0.18], [0.09, -0.05, 0.18], [0.09, -0.002, 0.17]], 0.011, BRASS, 8, { code: CHROME_CODE });
+  for (const x of [-0.27, 0.27]) for (const z of [0.05, 0.13]) a.ball(0.009, [x, -0.002, z], 0x5a5a60, 1);
   return a;
 };
 
@@ -140,14 +153,5 @@ export const peel = (): Carver => {
   }), 0.006, [0, 0, 0], 0xc3c9cc, 0.002, { code: CHROME_CODE });
   a.tube([[0, -0.17, 0.004], [0, -0.3, 0.016], [0, -1.28, 0.03]], 0.0135, 0xb07a45, 7, { ...GLOSSY, foot: 0x8a5a34 });
   a.ball(0.02, [0, -1.285, 0.03], 0xb5382a, 1, GLOSSY);
-  return a;
-};
-
-export const woodPile = (): Carver => {
-  const a = new Carver(1624, 0.4);
-  const [wide, tall] = [0.96, 1.5];
-  for (const x of [-wide / 2, wide / 2]) a.box([0.045, 0.4, tall], [x, 0, tall / 2], IRON, 0.008);
-  for (const z of [0.05, tall - 0.02]) a.box([wide, 0.4, 0.04], [0, 0, z], IRON, 0.008);
-  for (let line = 0; line < 9; line += 1) for (let i = 0; i < 6 - (line % 2); i += 1) log(a, [-0.375 + i * 0.15 + (line % 2) * 0.075, 0.17 + a.random() * 0.04, 0.145 + line * 0.133], [Math.PI / 2, 0, 0], 0.36 + a.random() * 0.03, 0.066 + a.random() * 0.009);
   return a;
 };
