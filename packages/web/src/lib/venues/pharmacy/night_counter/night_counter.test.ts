@@ -16,7 +16,7 @@ import { onCounter, RING } from "../sizes.ts";
 import { grown, shrunk } from "./growth.ts";
 import { MODELS } from "./models.ts";
 import place from "./place.ts";
-import { BOWL, BUBBLE, BUBBLE_FLOOR, BUBBLE_FOOT, bubbleUp, CLIMB, CRICKET_HOME, HOME, intoHome, isHome, LANDING, MORTAR_FOOT, MIRROR, RAMP_WAY, START, THIMBLE, throughTheWindow } from "./sizes.ts";
+import { BOWL, BUBBLE, BUBBLE_FLOOR, BUBBLE_FOOT, bubbleUp, CLIMB, CRICKET_HOME, HOME, intoHome, isHome, LANDING, MORTAR_FOOT, MIRROR, RAMP_FRONT, RAMP_WAY, START, THIMBLE, throughTheWindow } from "./sizes.ts";
 import { DEEDS, LAPS } from "./waking.ts";
 
 const EVERYWHERE = { x0: -400, x1: 400, z0: -400, z1: 400 };
@@ -56,11 +56,10 @@ describe("the way up", () => {
   });
 
   it("leads up the ruler, over the rim into the mortar, and out again", () => {
-    const start = standAt(RAMP_WAY[0]);
-    const inside = walk(start, [RAMP_WAY[1], RAMP_WAY[2], [MORTAR_FOOT[0], 0, MORTAR_FOOT[2]]]);
+    const inside = walk(standAt(RAMP_FRONT), [RAMP_WAY[0], RAMP_WAY[1], RAMP_WAY[2], [MORTAR_FOOT[0], 0, MORTAR_FOOT[2]]]);
     expect(missedBy(inside, [MORTAR_FOOT[0], BOWL.floor, MORTAR_FOOT[2]])).toBeLessThan(0.3);
-    const outside = walk(inside, [RAMP_WAY[2], RAMP_WAY[1], RAMP_WAY[0]]);
-    expect(missedBy(outside, RAMP_WAY[0])).toBeLessThan(0.3);
+    const outside = walk(inside, [RAMP_WAY[2], RAMP_WAY[1], RAMP_WAY[0], RAMP_FRONT]);
+    expect(missedBy(outside, RAMP_FRONT)).toBeLessThan(0.3);
   });
 
   it("leads from the bubble at its highest through the whole coil into the kettle, and down again", () => {
@@ -103,7 +102,7 @@ describe("the whole night", () => {
       for (const [across, , out] of onRing(from, to, 17)) go(across, out);
     };
     const angleOf = ([across, , out]: Vec) => Math.atan2(across, out);
-    const [ramp, cricket, thimble, bubble] = [angleOf(RAMP_WAY[0]), angleOf(CRICKET_HOME), angleOf(THIMBLE), angleOf(BUBBLE_FOOT)];
+    const [ramp, cricket, thimble, bubble] = [angleOf(RAMP_FRONT), angleOf(CRICKET_HOME), angleOf(THIMBLE), angleOf(BUBBLE_FOOT)];
 
     round(0, cricket);
     go(CRICKET_HOME[0] * 0.85, CRICKET_HOME[2] * 0.85);
@@ -111,17 +110,18 @@ describe("the whole night", () => {
     expect(night.log.map(({ what }) => what)).toEqual([DEEDS.song]);
 
     round(cricket, ramp);
-    for (const [across, , out] of RAMP_WAY) go(across, out);
+    for (const [across, , out] of [RAMP_FRONT, ...RAMP_WAY]) go(across, out);
     expect(night.at[1]).toBeCloseTo(BOWL.floor, 1);
     for (let i = 0; i <= (LAPS + 0.5) * 16; i += 1) go(MORTAR_FOOT[0] + Math.sin((i / 16) * Math.PI * 2) * 2.1, MORTAR_FOOT[2] + Math.cos((i / 16) * Math.PI * 2) * 2.1);
     expect(night.log.filter(({ what }) => what === DEEDS.lap)).toHaveLength(LAPS);
-    for (const [across, , out] of RAMP_WAY.toReversed()) go(across, out);
+    for (const [across, , out] of [RAMP_FRONT, ...RAMP_WAY].toReversed()) go(across, out);
     expect(night.at[1]).toBeCloseTo(0, 1);
 
-    round(ramp, thimble - 0.05);
-    go(Math.sin(thimble - 0.05) * 22, Math.cos(thimble - 0.05) * 22);
+    round(ramp, thimble - 0.03);
+    go(Math.sin(thimble - 0.03) * 22, Math.cos(thimble - 0.03) * 22);
     night.press("Tip the thimble");
     go(Math.sin(bubble) * 17.4, Math.cos(bubble) * 17.4);
+    while (bubbleUp(night.clock) < 1) night.wait(0.2);
     while (bubbleUp(night.clock) > 0.02) night.wait(0.2);
     go(BUBBLE_FOOT[0], BUBBLE_FOOT[2]);
     for (let waited = 0; waited < 40 && night.at[1] < LANDING[0][1] - 0.05; waited += 0.2) night.wait(0.2);
