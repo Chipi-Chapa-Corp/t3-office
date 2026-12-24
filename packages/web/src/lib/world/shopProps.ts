@@ -4,6 +4,8 @@ import { along, any, BLOOMS, BRASS, counter, COUNTER_TOP, CREAM, CRUST, disc, ha
 import { bunch, daisy, ranunculus } from "./florist/flowers.ts";
 import { frond, pot } from "./florist/houseplants.ts";
 import { dollHouse, drum, duckOnWheels, gameBoxes, jackInTheBox, marbleJar, spinningTop, stackingRings } from "./games.ts";
+import { giftCounter } from "./counters/giftCounter.ts";
+import { receptionDesk } from "./counters/reception.ts";
 import { deskBell, guestBook, keyWall } from "./hotelDesk.ts";
 import { blend, type Vec } from "./sculptor.ts";
 import { beachBall, bear, letterBlock, rocket, tinRobot } from "./toys.ts";
@@ -230,6 +232,8 @@ export const SHOP_PROPS = {
     }));
     return a;
   },
+  gift_counter: giftCounter,
+  reception_desk: receptionDesk,
   espresso_counter: () => {
     const a = new Carver(315, 0.35);
     counter(a, 1.9);

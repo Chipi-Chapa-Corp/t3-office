@@ -1,5 +1,6 @@
 import { Carver } from "./carver.ts";
 import { along, BRASS, CREAM, IRON, OAK, SIDES, STEEL, UP, WALNUT } from "./shopJoinery.ts";
+import { RECEPTION_PARTS } from "./counters/reception.ts";
 import { CYCLE_PARTS } from "./cycleProps.ts";
 import { LOOSE_KEYS } from "./hotelDesk.ts";
 import { TRAIN_PARTS } from "./trainTable.ts";
@@ -11,6 +12,7 @@ export const SHOP_PARTS = {
   ...CYCLE_PARTS,
   ...TRAIN_PARTS,
   ...LOOSE_KEYS,
+  ...RECEPTION_PARTS,
   "till_counter#drawer": () => {
     const a = new Carver(801, 0.2);
     a.box([0.32, 0.022, 0.07], [0, -0.008, 0], IRON, 0.006);

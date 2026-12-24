@@ -67,6 +67,10 @@ export const derailedAfter = (seconds: number) =>
   );
 export const PUT_ON_RAILS = ringOf([0, 0.13, 0.62, 0.7].map((after, i) => tone(520 + i * 90, 0.09, 0.07, { after, shape: "triangle", to: 380 })), [hiss(3100, 0.07, 0.03, { after: 0.7 })]);
 
+export const HANG_UP = ringOf([tone(1568, 0.05, 0.7, { after: 0.42 }), tone(2093, 0.03, 0.5, { after: 0.44 })], [hiss(1500, 0.13, 0.03, { after: 0.38, width: 2 }), hiss(900, 0.1, 0.04, { after: 0.44 })]);
+export const ENGAGED = ringOf([0, 1, 2, 3].map((i) => tone(425, 0.05, 0.42, { after: 0.5 + i * 0.8, shape: "triangle" })), [hiss(1700, 0.09, 0.03, { width: 2 })]);
+export const FOR_SERVICE = ringOf([tone(2637, 0.16, 1.8), tone(2650, 0.08, 1.5), tone(5290, 0.05, 0.7), tone(7100, 0.02, 0.3)], [hiss(4200, 0.07, 0.015)]);
+
 export const CLASP = [ringOf([tone(1800, 0.06, 0.12, { to: 1500 }), tone(2700, 0.04, 0.2)], [hiss(500, 0.08, 0.16, { after: 0.12 })]), ringOf([tone(2300, 0.07, 0.16, { after: 0.35 }), tone(3400, 0.04, 0.22, { after: 0.35 })])] as const;
 export const FIZZ = ringOf([tone(520, 0.05, 0.6, { to: 980 })], [hiss(900, 0.09, 0.7, { width: 0.7 }), hiss(6800, 0.09, 1.5, { after: 0.5, width: 0.6 })]);
 export const STEAM = ringOf([tone(1870, 0.03, 0.2, { after: 1.5 }), tone(2800, 0.02, 0.15, { after: 1.5 })], [hiss(3600, 0.14, 1.3, { width: 0.5 }), hiss(700, 0.05, 1.1, { after: 0.1 })]);

@@ -939,6 +939,13 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 0.775, halfD: 0.35, round: 0, bottom: 0, top: 0.785 },
     { x: 0, z: -0.187, halfW: 0.775, halfD: 0.163, round: 0, bottom: 0, top: 1.275 },
   ],
+  gift_counter: [
+    { x: 0, z: 0.088, halfW: 0.925, halfD: 0.238, round: 0, bottom: 0, top: 0.99 },
+    { x: 0.413, z: -0.25, halfW: 0.513, halfD: 0.1, round: 0, bottom: 0, top: 0.99 },
+    { x: -0.537, z: -0.237, halfW: 0.388, halfD: 0.088, round: 0, bottom: 0, top: 0.99 },
+    { x: 0.425, z: -0.112, halfW: 0.15, halfD: 0.038, round: 0, bottom: 0, top: 1.331 },
+    { x: 0.575, z: 0.075, halfW: 0.05, halfD: 0.025, round: 0, bottom: 0, top: 1.331 },
+  ],
   globe_stand: [
     { x: 0.013, z: 0.013, halfW: 0, halfD: 0, round: 0.315, bottom: 0, top: 0.938 },
     { x: -0.012, z: -0.013, halfW: 0, halfD: 0, round: 0.243, bottom: 0, top: 1.049 },
@@ -1372,6 +1379,9 @@ export const WORLD_SOLIDS = {
     { x: 0.475, z: -0.012, halfW: 0.15, halfD: 0.163, round: 0, bottom: 0, top: 1.05 },
     { x: -0.475, z: -0.012, halfW: 0.15, halfD: 0.163, round: 0, bottom: 0, top: 1.05 },
     { x: 0, z: -0.012, halfW: 0.15, halfD: 0.163, round: 0, bottom: 0, top: 1.05 },
+  ],
+  reception_desk: [
+    { x: 0, z: 0, halfW: 0.925, halfD: 0.325, round: 0, bottom: 0, top: 0.99 },
   ],
   record_bin: [
     { x: 0, z: 0, halfW: 0.55, halfD: 0.35, round: 0, bottom: 0, top: 0.85 },

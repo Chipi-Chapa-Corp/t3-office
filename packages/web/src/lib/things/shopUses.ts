@@ -15,6 +15,7 @@ const METRONOME = { beat: 0.5, swing: 0.48, starts: 0.6 } as const;
 const PENDULUM = 0.085;
 const ROPE = { hangs: 1.42, lasts: 2.4, hooks: 0.4 } as const;
 const KEYS = { first: 13, count: 6, apart: 0.09, lasts: 2.6 } as const;
+const RECEIVER = { lasts: 0.55, lies: [-0.24, -0.08, 0.08], lifted: 0.09, askew: 0.55, straight: -0.12 } as const;
 const SMALL_DRAWERS = [0.7, 0.46, 0.2].flatMap((up) => [-0.41, 0, 0.41].map((across) => [across, up] as const));
 const POPS = [[-0.17, 0.2], [0.02, 0], [0.18, 0.38]] as const;
 
@@ -31,6 +32,14 @@ const trembling = (seconds: number, lasts: number, pace: number, wide: number): 
 const tickWheel = heard.clicksAt(momentsOf(WHEEL.lasts), 3400);
 const rattleOnSpokes = heard.clicksAt(momentsOf(WHEEL.lasts, SPOKES * WHEEL.turns), 950);
 const pedal = heard.chainOf(momentsOf(REAR_WHEEL.lasts), REAR_WHEEL.lasts - 0.3);
+
+function receiver({ state, seconds }: Moment): Motion {
+  const { lasts, lies, lifted, askew, straight } = RECEIVER;
+  const share = ease(seconds / lasts);
+  const away = state ? 1 - share : share;
+  const [across, up, out] = lies;
+  return { shift: [across * away, up * away + Math.sin(share * Math.PI) * lifted, out * away], turn: [0, straight + (askew - straight) * away, 0] };
+}
 
 const till = (across: number, front: number): Use => ({
   title: "Till",
@@ -87,6 +96,25 @@ const hangingRope = ({ state, seconds }: Moment): Motion => {
 export const SHOP_USES = {
   till_counter: [till(0.45, 0.13)],
   bread_counter: [till(0.45, 0.13)],
+  gift_counter: [till(0.45, 0.13)],
+  reception_desk: [
+    {
+      title: "Telephone",
+      centre: [0.3, 1.08, -0.06],
+      size: [0.46, 0.2, 0.3],
+      states: [{ action: "Put the receiver back" }, { action: "Pick it up" }],
+      sound: (sounds, state, loudness) => sounds.play(state ? heard.HANG_UP : heard.ENGAGED, loudness),
+      moves: { lasts: RECEIVER.lasts, parts: [{ asset: "reception_desk#receiver", at: [0.4, 1.108, -0.1], pose: receiver }] },
+    },
+    {
+      title: "Bell",
+      centre: [-0.02, 1.03, 0.17],
+      size: [0.12, 0.12, 0.12],
+      states: again({ action: "Ring for service" }),
+      sound: (sounds, _, loudness) => sounds.play(heard.FOR_SERVICE, loudness),
+      moves: { lasts: 0.5, parts: [{ asset: "reception_desk#bell", at: [-0.02, 0.99, 0.17], pose: ({ seconds }) => ({ turn: [trembling(seconds, 0.5, 70, 0.05), 0, 0] }) }] },
+    },
+  ],
   wheel_wall: [wheel(-0.32, "wheel_wall#wheel", tickWheel), wheel(0.32, "wheel_wall#wheel_with_card", rattleOnSpokes)],
   repair_stand: [{
     title: "Bicycle on the stand",

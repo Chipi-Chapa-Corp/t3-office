@@ -73,14 +73,14 @@ function wallClock(a: Carver, at: Vec, radius: number): void {
   });
 }
 
-export function deskBell(a: Carver, at: Vec): void {
-  a.at(at, [0, 0, 0], () => a.good("bell", () => {
-    a.lathe([[0.046, 0], [0.047, 0.006], [0.036, 0.012], [0.03, 0.016]], [0, 0, 0], 0x2a2422, 24, { smooth: 45 });
-    a.lathe([[0.043, 0.017], [0.0435, 0.021], [0.041, 0.034], [0.031, 0.047], [0.014, 0.054], [0.006, 0.055]], [0, 0, 0], WORN_BRASS, 26, { smooth: 70, foot: 0xa67c38 });
-    a.cylinder(0.0042, 0.016, [0, 0, 0.053], 0xb4bac0, 0, 8);
-    a.ball(0.0068, [0, 0, 0.069], 0xd5dade, 2, { stretch: [1, 1, 0.7] });
-  }));
+export function drawBell(a: Carver): void {
+  a.lathe([[0.046, 0], [0.047, 0.006], [0.036, 0.012], [0.03, 0.016]], [0, 0, 0], 0x2a2422, 24, { smooth: 45 });
+  a.lathe([[0.043, 0.017], [0.0435, 0.021], [0.041, 0.034], [0.031, 0.047], [0.014, 0.054], [0.006, 0.055]], [0, 0, 0], WORN_BRASS, 26, { smooth: 70, foot: 0xa67c38 });
+  a.cylinder(0.0042, 0.016, [0, 0, 0.053], 0xb4bac0, 0, 8);
+  a.ball(0.0068, [0, 0, 0.069], 0xd5dade, 2, { stretch: [1, 1, 0.7] });
 }
+
+export const deskBell = (a: Carver, at: Vec): void => a.at(at, [0, 0, 0], () => a.good("bell", () => drawBell(a)));
 
 export function guestBook(a: Carver, at: Vec, turn: number): void {
   a.at(at, [0, 0, turn], () => {
