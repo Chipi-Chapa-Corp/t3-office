@@ -1,5 +1,5 @@
 import type { Decor, Room, Shell } from "../rooms.ts";
-import { Furnishing } from "../furnishing.ts";
+import { DAYLIGHT, Furnishing } from "../furnishing.ts";
 import type { Window } from "../flat.ts";
 import { STEP_PADS } from "../props/synthBuilder.ts";
 
@@ -35,7 +35,7 @@ export function furnishSynthBuilder(): Furnishing {
   for (let i = 0; i < STEP_PADS; i += 1) home.against(studio, "right", 1.89 + (i - 3.5) * 0.136, "synth_pad", { out: 0.3, up: 0.79 });
   for (const along of [0.62, 3.14]) home.against(studio, "right", along, "synth_speaker", { scale: [1, 0.8, 1] });
   home.stand("home_chair", 2.4, -2.2, { tint: 0xf08a3c, turn: -HALF_PI });
-  home.stand("synth_desk", 0.75, -2.1, { turn: HALF_PI });
+  home.stand("synth_desk", 0.75, -2.1, { turn: -HALF_PI });
   home.stand("home_chair", 0.1, -2.1, { tint: 0x40a89a, turn: HALF_PI });
   home.stand("home_rug", 0.8, -2.1, { tint: 0x8a3a5c, scale: [1.3, 1, 1.5] });
   home.stand("synth_plant", 1.98, -0.12);
@@ -43,7 +43,7 @@ export function furnishSynthBuilder(): Furnishing {
   home.against(studio, "back", 0.52, "synth_drawers");
   home.stand("synth_lava", -0.93, -3.98, { up: 1.2 });
   home.against(studio, "back", 0.95, "synth_neon", { up: 1.9 });
-  for (const [i, along] of [1.86, 2.16].entries()) for (const [k, up] of [0.75, 1.25, 1.75].entries()) if ((i + k) % 2) home.against(studio, "left", along - 0.02, "synth_foam", { up, tint: k % 2 ? 0xd9486e : 0x23262f, scale: 0.6 });
+  home.stand("home_door", -1.55, -3.2, { turn: HALF_PI, tint: 0x40a89a });
   home.stand("home_doormat", -1.02, -3.2, { turn: HALF_PI });
   home.stand("home_shoes", -1.2, -2.5, { tint: 0xf4c430, turn: 1.1 });
 
@@ -61,9 +61,14 @@ export function furnishSynthBuilder(): Furnishing {
   home.against(bath, "back", -0.42, "home_toilet");
   home.against(bath, "street", 0.55, "home_basin");
 
-  home.light(2.7, 1.5, -2.2, TEAL, 1.7, 4.5);
-  home.light(-0.7, 1.9, -3.7, PINK, 1.9, 4.2);
-  home.light(0.75, 1.5, -2.1, 0xfff0d8, 1.7, 2.8);
-  home.light(2, 2, -5.1, 0xffb070, 1.8, 3.6);
+  home.light("night", 2.7, 1.5, -2.2, TEAL, 2.4, 5);
+  home.light("night", -0.7, 1.9, -3.7, PINK, 2.6, 4.6);
+  home.light("night", 0.45, 1.4, -2.1, 0xfff0d8, 1.7, 2.6);
+  home.light("night", -2.6, 1.5, -1.4, 0x8a5cff, 1.6, 3.2);
+  home.light("night", 2, 2, -5.1, 0xffb070, 1.5, 3.4);
+  home.light("day", 2.05, 1.6, -0.5, DAYLIGHT, 3.4, 5.5);
+  home.light("day", -0.92, 1.6, -0.7, DAYLIGHT, 2.6, 4.5);
+  home.light("day", -2.75, 1.6, -0.7, DAYLIGHT, 2.2, 3.5);
+  home.light("day", 2.4, 1.6, -5.9, DAYLIGHT, 2.2, 3.5);
   return home;
 }

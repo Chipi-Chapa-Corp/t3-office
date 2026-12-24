@@ -74,7 +74,11 @@ function tramFront(a: Carver): void {
     return [Math.sin(turn) * r * 0.8, r * 0.42 - Math.cos(turn) * r * 0.42, z];
   });
   const wide = 0.75;
-  const skin = (low: number, high: number, r: number, color: number) => a.sheet([arc(r, low), arc(r, high), arc(r - 0.05, high), arc(r - 0.05, low)], [0, 0.5, (low + high) / 2], () => ({ color }), 40);
+  const skin = (low: number, high: number, r: number, color: number) => {
+    a.sheet([arc(r, low), arc(r, high)], [0, 0.6, (low + high) / 2], () => ({ color }), 40);
+    a.sheet([arc(r - 0.03, low), arc(r - 0.03, high)], [0, -9, (low + high) / 2], () => ({ color }), 40);
+    a.sheet([arc(r, high), arc(r - 0.03, high)], [0, 0.4, low - 9], () => ({ color }));
+  };
   skin(0.12, 0.62, wide, GREEN);
   skin(0.62, 0.7, wide + 0.006, 0xc9a053);
   skin(0.7, 0.98, wide, CREAM);
@@ -89,7 +93,7 @@ function tramFront(a: Carver): void {
   a.cylinder(0.085, 0.02, [0, -0.045, 0.5], 0xfff0c0, 0, 16, { turn: [UP, 0, 0], glow: true });
   a.box([0.9, 0.2, 0.26], [0, 0.08, 2.12], IRON, 0.02);
   for (const [y, turn] of [[-0.024, 0], [0.184, Math.PI]] as const) {
-    a.box([0.84, 0.008, 0.2], [0, y, 2.12], 0xf6e7bd, 0, LIT);
+    a.box([0.84, 0.008, 0.2], [0, y, 2.12], 0x8a7748, 0, LIT);
     a.at([0, y + (turn ? 0.006 : -0.006), 2.12], [0, 0, turn], () => {
       a.write("DEPOT", 0.13, [0.1, 0, 0], 0x17181c, [0, 0, 0], 0.01);
       a.write("4", 0.15, [-0.33, 0, 0], 0xb0322c, [0, 0, 0], 0.013);

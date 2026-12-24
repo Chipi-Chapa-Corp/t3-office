@@ -47,7 +47,11 @@ function synthWall(a: Carver): void {
     const [x, z, reach] = [(a.random() - 0.5) * 0.95, 1.0 + a.random() * 1.1, (a.random() - 0.5) * 0.7];
     const [to, down] = [Math.max(-0.56, Math.min(0.56, x + reach)), Math.max(0.92, z - 0.1 - a.random() * 0.5)];
     const sag = Math.min(z, down) - 0.08 - a.random() * 0.14;
-    a.tube([[x, -0.27, z], [x, -0.33, z - 0.03], [(x + to) / 2, -0.36, sag], [to, -0.33, down - 0.03], [to, -0.27, down]], 0.0065, any(a, CORDS), 5);
+    const hang = Array.from({ length: 9 }, (_, k): Vec => {
+      const t = k / 8;
+      return [x + (to - x) * t, -0.27 - Math.sin(t * Math.PI) ** 0.5 * 0.08, z + (down - z) * t - Math.sin(t * Math.PI) * (Math.min(z, down) - sag)];
+    });
+    a.tube(hang, 0.0065, any(a, CORDS), 4, { smooth: 100 });
   }
 }
 

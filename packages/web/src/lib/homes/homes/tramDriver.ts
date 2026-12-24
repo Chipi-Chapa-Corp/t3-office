@@ -1,5 +1,5 @@
 import type { Decor, Room, Shell } from "../rooms.ts";
-import { Furnishing } from "../furnishing.ts";
+import { DAYLIGHT, Furnishing } from "../furnishing.ts";
 import type { Window } from "../flat.ts";
 import { Railway } from "../railway.ts";
 
@@ -45,7 +45,8 @@ export function furnishTramDriver(windows: readonly Window[]): Furnishing {
   home.stand("home_table", 3.02, -2.02, { turn: HALF_PI, scale: [0.42, 0.88, 0.8] });
   home.stand("home_mug", 2.94, -1.94, { up: 0.665, tint: 0x2f5d46 });
   home.against(living, "right", 1.73, "tram_map", { up: 1.6 });
-  home.stand("tram_stop", 3.2, -3.72);
+  home.stand("tram_stop", 3.2, -3.62, { turn: -0.7 });
+  home.stand("home_door", -1.55, -3.2, { turn: HALF_PI, tint: 0x2f5d46 });
   home.against(living, "street", 4.1, "tram_workbench");
   home.stand("home_chair", -0.66, -1.32, { tint: 0x7a3b2e, turn: Math.PI });
   home.against(living, "left", 2.1, "tram_clock", { up: 1.72 });
@@ -80,9 +81,13 @@ export function furnishTramDriver(windows: readonly Window[]): Furnishing {
   home.stand("home_ceiling_lamp", -0.5, -5, { up: 2.55, tint: 0xf1e9d8 });
 
   LINE_FOUR.lay(home, windows, PARTITIONS);
-  home.light(0.75, 2.0, -2.2, WARM, 3.4, 7);
-  home.light(-0.7, 1.15, -0.7, WARM, 1.6, 2.6);
-  home.light(-2.5, 2.0, -1.5, WARM, 1.8, 3.6);
-  home.light(1.98, 2.0, -5, WARM, 1.6, 4);
+  home.light("night", 0.75, 1.9, -2.2, WARM, 3.2, 5.5);
+  home.light("night", -0.7, 1.15, -0.75, WARM, 2.2, 2.4);
+  home.light("night", 2.05, 1.9, -0.1, 0xffe2b0, 1.6, 2.4);
+  home.light("night", 2, 1.9, -5, WARM, 1.5, 3.4);
+  home.light("day", 2.05, 1.6, -0.9, DAYLIGHT, 1.9, 6);
+  home.light("day", -0.92, 1.6, -0.7, DAYLIGHT, 2, 4.5);
+  home.light("day", -2.75, 1.6, -0.7, DAYLIGHT, 1.8, 4);
+  home.light("day", 2.4, 1.6, -5.9, DAYLIGHT, 1.8, 4);
   return home;
 }

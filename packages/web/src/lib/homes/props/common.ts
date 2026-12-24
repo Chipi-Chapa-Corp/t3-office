@@ -36,7 +36,7 @@ function bed(a: Carver): void {
 
 function rug(a: Carver): void {
   a.box([2, 1.4, 0.012], [0, 0, 0.006], WHITE, 0, PAINTED);
-  for (const [w, d, color] of [[1.84, 1.24, CREAM], [1.76, 1.16, WHITE], [0.9, 0.5, CREAM], [0.78, 0.38, WHITE]] as const) a.quad(w, d, [0, 0, 0.0125 + (2 - w) * 0.002], color, { turn: [UP, 0, 0], ...(color === WHITE ? PAINTED : {}) });
+  for (const [i, [w, d, color]] of ([[1.84, 1.24, CREAM], [1.76, 1.16, WHITE], [0.9, 0.5, CREAM], [0.78, 0.38, WHITE]] as const).entries()) a.quad(w, d, [0, 0, 0.016 + i * 0.004], color, { turn: [UP, 0, 0], ...(color === WHITE ? PAINTED : {}) });
   for (const x of SIDES) along(16, 1.36, (y) => a.box([0.07, 0.03, 0.006], [x * 1.035, y, 0.004], CREAM));
 }
 
