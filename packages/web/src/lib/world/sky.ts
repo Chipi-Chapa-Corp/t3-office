@@ -11,7 +11,7 @@ const SLICES_PER_FRAME = 4;
 const DOMES_SHOWN = 2;
 const LOWEST_LIGHT = 0.16;
 const DRIFT_KM_PER_SEC = 0.008;
-const RAINBOW_LIGHT = 0.26;
+const RAINBOW_LIGHT = 0.2;
 
 const PASS_THROUGH = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 
@@ -218,7 +218,7 @@ vec3 skyTowards(vec3 dir) {
   sky += uSunOnClouds * isDay * (sun * 5.0 + pow(max(toSun, 0.0), 1400.0) * 1.1 + pow(max(toSun, 0.0), 90.0) * 0.16);
 
   float fromBow = -dot(dir, normalize(uSunward * vec3(1.0, 0.3, 1.0)));
-  float bow = (degrees(acos(clamp(fromBow, -1.0, 1.0))) - 39.6) / 3.0;
+  float bow = (degrees(acos(clamp(fromBow, -1.0, 1.0))) - 40.1) / 2.0;
   vec3 bands = clamp(vec3(1.0 - abs(bow - 0.84) * 2.3, 1.0 - abs(bow - 0.52) * 2.6, 1.0 - abs(bow - 0.18) * 2.6), 0.0, 1.0);
 
   vec2 uv = vec2(atan(dir.z, dir.x) / 6.2831853 + 0.5, pow(up, 0.75));
