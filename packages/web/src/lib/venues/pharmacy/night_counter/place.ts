@@ -126,7 +126,7 @@ class NightCounter {
       cast(key, { like, place: stand(at, turn, size) });
     };
     for (const { id, at, turn } of guests) {
-      if (isHome(at)) show(`giant_${id}`, id, throughTheWindow(at), turn + Math.PI, MIRROR.size);
+      if (isHome(at)) show(`giant_${id}`, id, throughTheWindow(at), 2 * Math.atan2(at[0], at[2]) + Math.PI - turn, MIRROR.size);
       else show(`small_${id}`, id, intoHome(at), turn, 1 / GROWN);
     }
     const stance = this.#stance;
