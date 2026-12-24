@@ -10,10 +10,12 @@ import { GLAZES } from "./glazes.ts";
 import { DOOR, KILN_AT, SHOP_ROOM, THICK, WINDOW } from "./sizes.ts";
 import { MISSING, OLD_POTS } from "./song.ts";
 
-const HOUSE = { half: SHOP_ROOM.halfWidth + 0.36, back: SHOP_ROOM.back - THICK, eaves: 4.15, ridge: 7.7, over: 0.28 } as const;
-const OVEN = { sides: 20, foot: 3.9, outline: [[0, 1.95], [0.9, 1.92], [1.9, 1.72], [2.9, 1.36], [3.9, 0.98], [4.9, 0.72], [5.9, 0.6], [6.5, 0.58], [6.52, 0.72], [6.78, 0.72], [6.8, 0.46]] } as const;
+const HOUSE = { half: SHOP_ROOM.halfWidth + 0.36, back: SHOP_ROOM.back - THICK, eaves: 4.15, ridge: 6.9, over: 0.28 } as const;
+const OVEN = { sides: 20, foot: 3.9, outline: [[0, 2.5], [1.2, 2.46], [2.2, 2.26], [3.2, 1.86], [4.2, 1.36], [5.1, 0.98], [6, 0.78], [6.7, 0.72], [6.72, 0.9], [7.02, 0.9], [7.04, 0.58]] } as const;
 const SHELF = { up: 3.02, out: 0.52, thick: 0.08, apart: 0.62, grown: 1.9 } as const;
 const BEAM_STEP = 1.55;
+const TILE = { size: 0.215, gap: 0.012, rows: 2 } as const;
+const LAMPLIGHT = 0xffd58a;
 const [LIMEWASH, SAGE, OAK, DARK, SOOT, TILES, BRICK, FLAGS] = [0xf0e6d4, 0x5f7f6c, 0xb98a5a, 0x5c3f2c, 0x2a2220, 0xa9573b, 0xa8674f, 0xa8927a] as const;
 const FRONT: Finish = { kind: "stucco", color: LIMEWASH, plan: BLANK };
 const SIDE: Finish = { kind: "brick", color: 0xc9a68b, plan: BLANK };
@@ -98,10 +100,25 @@ function raiseFront(site: Site): void {
   for (let bar = 1; bar < 4; bar += 1) stone.box(x - w / 2 + (w * bar) / 4, y, -0.1, 0.06, h, 0.07, SAGE);
   stone.box(x, y + h * 0.7, -0.1, w, 0.06, 0.07, SAGE);
   glass.upright(x - w / 2, x + w / 2, y, y + h, -0.1, { kind: "plain", color: 0xffffff });
-  signBand(site, SIGNS.indexOf("POTTERY"), 0, eaves + 0.34, 3.9, 0.72, 0.16, SAGE);
-  const attic: Opening = { x: 0, y: eaves + 1.45, w: 0.9, h: 1.1, arch: 0.45 };
+  signBand(site, SIGNS.indexOf("POTTERY"), 0, eaves + 0.3, 3.9, 0.72, 0.16, SAGE);
+  const attic: Opening = { x: 0, y: eaves + 1.3, w: 0.76, h: 0.86, arch: 0.38 };
   site.glaze(attic, 0.02, { width: 2.8, sill: 0.4, seed: 0.3 }, "cross", SAGE);
   stone.archway(attic, 0.12, 0.08, OAK);
+  stone.relief(0, eaves - 0.08, half * 2, 0.16, 0.09, SAGE);
+  for (const across of [-1.2, 1.2]) {
+    stone.relief(across, eaves + 1.16, 0.05, 0.05, 0.42, DARK);
+    stone.box(across, eaves + 1.07, 0.42, 0.24, 0.1, 0.2, SAGE);
+    stone.box(across, eaves + 1.045, 0.42, 0.18, 0.03, 0.14, LAMPLIGHT, "lamp");
+  }
+}
+
+function tileUnderWindow({ stone }: Site): void {
+  const { size, gap, rows } = TILE;
+  const columns = Math.floor(WINDOW.w / size);
+  for (let row = 0; row < rows; row += 1) for (let column = 0; column < columns; column += 1) {
+    const { fired } = GLAZES[(column * 5 + row * 3 + Math.floor(column / 4)) % GLAZES.length]!;
+    stone.relief(WINDOW.x + (column - (columns - 1) / 2) * size, 0.02 + row * size, size - gap, size - gap, 0.065, fired);
+  }
 }
 
 export function raisePottery({ x, y, z, rotY }: Stance): RaisedBlock {
@@ -113,6 +130,7 @@ export function raisePottery({ x, y, z, rotY }: Stance): RaisedBlock {
   site.stance.stand(x, y, z, rotY);
   raiseIndoors(site);
   raiseFront(site);
+  tileUnderWindow(site);
   stone.walls(-half, half, back, 0, 0, eaves, null, SIDE, SIDE);
   raiseRoof(site);
   raiseOven(site);
