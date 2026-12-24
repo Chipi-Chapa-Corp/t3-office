@@ -230,7 +230,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
   });
 });
 
-const openTown = (shop: Shop) => new Venues(premisesOf([shop]));
+const openTown = (shop: Shop) => new Venues(premisesOf([shop]), []);
 
 describe("the venues of the town", () => {
   it("each have a folder, and every folder is in the list", () => {
@@ -267,7 +267,7 @@ describe("the venues of the town", () => {
     expect(fetched).toHaveBeenCalledTimes(1);
     const seat = rebuilt.livingIn(shop)!.seats.all[0]!;
     expect(rebuilt.seatOf(seat.id)).toBe(seat);
-    new Venues([]).step(frame(20));
+    new Venues([], []).step(frame(20));
     expect(rebuilt.isAtHand(shop), "another part of the town throws away what this one uses").toBe(true);
     rebuilt.step(frame(45));
     expect(rebuilt.livingIn(shop)).not.toBeNull();
