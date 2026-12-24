@@ -1132,9 +1132,14 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 1.75, halfD: 0.175, round: 0, bottom: 0, top: 1.763 },
     { x: 0, z: 0, halfW: 1.775, halfD: 0.125, round: 0, bottom: 0, top: 2.045 },
   ],
+  page: [
+  ],
   palm_pot: [
     { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.278, bottom: 0, top: 0.42 },
     { x: 0.013, z: -0.013, halfW: 0.062, halfD: 0.062, round: 0, bottom: 0, top: 1.151 },
+  ],
+  paper_cup: [
+    { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.15 },
   ],
   paper_plane: [
   ],

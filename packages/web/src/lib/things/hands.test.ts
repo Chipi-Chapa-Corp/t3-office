@@ -1,6 +1,7 @@
 import { createCollider, FinishThingSchema, TakeThingSchema, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BenchStore } from "../benchStore.ts";
 import { ParticlePool3D } from "../particlePool3d.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { Placement } from "../world/plan.ts";
@@ -278,7 +279,7 @@ describe("a guitar somebody else plays", () => {
     const heard: string[] = [];
     const sounds = new Proxy({}, { get: (_, name: string) => () => heard.push(name) }) as OfficeSoundEngine;
     const store = new ThingStore();
-    const things = new Things(store, () => undefined, () => sounds, () => undefined, () => null);
+    const things = new Things(store, () => undefined, () => sounds, () => undefined, () => null, new BenchStore(() => undefined, () => 0));
     things.listen();
     vi.spyOn(things.bearers, "carriageOf").mockReturnValue({ matrix: new THREE.Matrix4().makeTranslation(HERE.x + distance, 1, HERE.z), motion: AT_REST });
     const { world } = standWith([]);

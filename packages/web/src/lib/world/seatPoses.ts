@@ -34,6 +34,7 @@ const faceToFace = (apart: number, height: number, turn = 0) => [-1, 1].map((sid
 const arc = (radius: number, height: number) => [0.8, 1.19, Math.PI / 2, 1.95, 2.34].map((angle) => pose([Math.cos(angle) * radius, height, -Math.sin(angle) * radius], Math.atan2(-Math.cos(angle), Math.sin(angle))));
 
 export const SEAT_POSES = {
+  bench_seat: row([0], 0.475, 0.04),
   bench: row([-0.42, 0.42], 0.475, 0.04),
   bus_stop: row([-0.05, 0.95], 0.545, -0.2),
   picnic_table: [...row([-0.45, 0.45], 0.48, 0.68, Math.PI), ...row([-0.45, 0.45], 0.48, -0.68)],

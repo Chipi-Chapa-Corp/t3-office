@@ -24,6 +24,9 @@ export interface Placement {
   readonly isShadowless?: boolean;
 }
 
+const inCentimetres = (metres: number): string => `${metres < 0 ? "n" : ""}${Math.abs(Math.round(metres * 100))}`;
+export const nameOfPlace = ({ asset, x, y, z }: Placement): string => [asset, ...[x, y, z].map(inCentimetres)].join("-");
+
 export interface Stance {
   readonly x: number;
   readonly y: number;
@@ -87,6 +90,7 @@ export interface Glow {
   readonly color: number;
   readonly strength: number;
   readonly clip?: Quad;
+  readonly from?: Placement;
 }
 
 export type SurfaceKind =
