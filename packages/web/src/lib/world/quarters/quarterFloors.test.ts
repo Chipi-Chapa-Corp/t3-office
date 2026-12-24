@@ -3,7 +3,7 @@ import { buildOfficeWorld3D } from "../../office3dBuilder.ts";
 import { createMap } from "../../physics/testing/officeMap.ts";
 import { stubBrowser } from "../../physics/testing/realModels.ts";
 import { FOUL_LINE, HALL } from "../../venues/bowling/hall.ts";
-import { LANES } from "../../venues/testing/lanes.ts";
+import { BOWLING_HALL as LANES } from "../../venues/bowling/hallPlan.ts";
 import { type Foothold, GROUND_FLOOR } from "../floors.ts";
 import type { Hall } from "../halls.ts";
 import { SIGNS } from "../houseRow.ts";
