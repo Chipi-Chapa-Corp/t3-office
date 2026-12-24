@@ -8,7 +8,8 @@ import type { ThingHint } from "../../things/thingHands.ts";
 import { ARM, collidePieces, standPiece } from "../../venues/livingVenue.ts";
 import type { Ring } from "../../venues/venue.ts";
 import type { Opened } from "../../venues/venuePackage.ts";
-import { type Fixture, KitBatch } from "../../world/kitBatch.ts";
+import { KitBatch } from "../../world/kitBatch.ts";
+import type { Kit } from "../../world/kitMesh.ts";
 import { type Placement, type Stance, toWorldSpot } from "../../world/plan.ts";
 import { copyOf } from "../copyOf.ts";
 import { KNOCK_BEATS, TEMPO } from "../motif.ts";
@@ -56,11 +57,12 @@ export class TheStone {
   readonly #benches: BenchStore;
   readonly #descend: (copy: string) => void;
   readonly #headstone: Placement;
+  readonly #kit: Kit;
   readonly #tomb: Stance;
   readonly #batch: KitBatch;
   readonly #drone = new Drone();
   readonly #due: { readonly at: number; readonly ring: Ring }[] = [];
-  #inscription: { readonly text: string; readonly batch: Fixture; dispose(): void } | null = null;
+  #inscription: { readonly text: string; readonly batch: KitBatch } | null = null;
   #knocks: number[] = [];
   #misses = 0;
   #closeness = 0;
@@ -71,6 +73,7 @@ export class TheStone {
     this.#benches = benches;
     this.#descend = descend;
     this.#headstone = headstone;
+    this.#kit = kit;
     this.#tomb = { ...toWorldSpot(headstone, 0, TOMB.fromStone), y: headstone.y, rotY: headstone.rotY };
     const pieces = [{ asset: "tomb", at: [0, 0, 0] }, { asset: "tomb_lid", at: [0, TOMB.height, 0] }] as const;
     this.#batch = new KitBatch(kit, pieces.map((piece) => ({ ...standPiece(this.#tomb, piece), isShadowless: false })), "street");
@@ -117,7 +120,7 @@ export class TheStone {
   dispose(): void {
     if (this.#drone.isSounding) this.#drone.hush();
     this.#batch.dispose();
-    this.#inscription?.dispose();
+    this.#inscription?.batch.dispose();
   }
 
   #downTo(copy: string, others: readonly Mourner[]): Offer {
@@ -145,17 +148,9 @@ export class TheStone {
     const text = `${name} ${date}`;
     if (this.#inscription?.text === text) return;
     if (this.#inscription) this.root.remove(this.#inscription.batch.root);
-    this.#inscription?.dispose();
-    const kit = engrave(name, date);
-    const batch = new KitBatch(kit, [{ ...this.#headstone, asset: "inscription", isShadowless: true }], "street");
-    this.#inscription = {
-      text,
-      batch,
-      dispose() {
-        batch.dispose();
-        kit.geometry.dispose();
-      },
-    };
+    this.#inscription?.batch.dispose();
+    const batch = new KitBatch(this.#kit, engrave(name, date, this.#headstone), "street");
+    this.#inscription = { text, batch };
     this.root.add(batch.root);
     this.root.updateMatrixWorld(true);
   }
