@@ -55,6 +55,7 @@ export const STOOL: Vec = [-2.5, 0, -1.72];
 export const SHELLS = [-5.7, -7.6, -9.5].map((out, i) => ({ at: [RIGHT - 0.02, 0, out] as Vec, tint: [RED, HONEY, TEAL][i]! }));
 export const MADE_HERE = Array.from({ length: 4 }, (_, i): Vec => [LEFT + 0.05, 1.3, -0.62 - i * RAIL.pitch]);
 export const DANCER: Vec = [3.2, TABLE.till, -3.15];
+export const PIT_LIGHT = 9;
 const TILL: Vec = [3.15, 0, -2.45];
 export const REGISTER: Vec = [TILL[0], 1.2, TILL[2] + 0.55];
 export const KEEPER = { at: [4.25, 0, -2.45] as Vec, turn: -UP } as const;
@@ -129,8 +130,8 @@ export function furnishRecords(): Omit<Furnishing, "moving"> {
     },
     keeper: KEEPER,
     lights: [
-      { at: [PIT.x, 2.1, PIT.z], reach: 7.5, color: 0xffc98a, strength: 3 },
-      { at: [-1.2, 2.5, -2.6], reach: 7, color: 0xffd9a8, strength: 2.4 },
+      { at: [PIT.x, 2.1, PIT.z], reach: 7.5, color: 0xffc98a, strength: PIT_LIGHT },
+      { at: [-1.2, 2.5, -2.6], reach: 7, color: 0xffd9a8, strength: 7 },
     ],
   };
 }

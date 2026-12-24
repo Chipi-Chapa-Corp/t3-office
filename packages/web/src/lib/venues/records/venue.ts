@@ -3,7 +3,7 @@ import { type Beat, Decks, ON_THE_DECKS } from "./decks.ts";
 import { Digging, IN_THE_BINS } from "./digging.ts";
 import { Drum, ON_THE_DRUM } from "./drum.ts";
 import { CARRIED, Hands } from "./hands.ts";
-import { DANCER, furnishRecords, KEEPER, REGISTER } from "./layout.ts";
+import { DANCER, furnishRecords, KEEPER, PIT_LIGHT, REGISTER } from "./layout.ts";
 import { ringTill } from "./noises.ts";
 import { ListeningShells } from "./shells.ts";
 import { PIT } from "./sizes.ts";
@@ -12,13 +12,13 @@ const FEELS_IT = 4.5;
 const NOD = 0.16;
 const SWAY = 0.05;
 const FLOWER = { roll: 0.34, bob: 0.02 } as const;
-const PULSE = { light: 3, by: 1.1 } as const;
+const PULSE = 0.36;
 
 const dancerAt = (roll: number, bob: number): Piece => ({ asset: "dancer", at: [DANCER[0], DANCER[1] + bob, DANCER[2]], turn: -Math.PI / 2, roll });
 
 function moveToTheBeat(room: LiveRoom, { beats, loudness }: Beat, guests: readonly Guest[]): void {
   const [swing, hit] = [Math.sin(beats * Math.PI), Math.abs(Math.cos(beats * Math.PI)) ** 3];
-  room.shine(0, PULSE.light + (hit - 0.5) * PULSE.by * loudness);
+  room.shine(0, PIT_LIGHT * (1 + (hit - 0.5) * PULSE * loudness));
   room.move("dancer", dancerAt(swing * FLOWER.roll, hit * FLOWER.bob));
   for (const guest of guests) {
     if (Math.hypot(guest.at[0] - PIT.x, guest.at[2] - PIT.z) > FEELS_IT || guest.seat === null) continue;
