@@ -226,6 +226,9 @@ import { skipUnreachedLights } from "../lib/render/lightReach.ts";
 import { QualityGovernor } from "../lib/render/qualityGovernor.ts";
 import { SceneRenderer } from "../lib/render/gl/sceneRenderer.ts";
 import { RenderGraph } from "../lib/render/renderGraph.ts";
+import { rehearse } from "../lib/render/gl/rehearsal.ts";
+import { fadeFrom, FullLookGrace, rememberCompiled, wereCompiledBefore } from "../lib/render/lookSwitch.ts";
+import type { RawShader } from "../lib/render/gl/shaderSource.ts";
 import { ShaderGate } from "../lib/render/shaderGate.ts";
 import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
 
@@ -3558,7 +3561,41 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     let sceneReadyReported = false;
     atmosphere.compilePostProcessing(worldStage.paintMaterial);
     reachLaunchStage("graphics");
-    const shaderGate = new ShaderGate((drawables) => atmosphere.compile(drawables));
+    const fullGate = new ShaderGate((drawables) => atmosphere.compile(drawables, "full"));
+    let shaderGate = fullGate;
+    let grace: FullLookGrace | null = null;
+    let worldShaders: readonly RawShader[] = [];
+    const chooseFirstLook = () => {
+      worldShaders = atmosphere.missingShaders(worldSwatches, "full");
+      if (atmosphere.isSoftwareGpu || wereCompiledBefore(worldShaders)) return;
+      renderer.look = "simple";
+      shaderGate = new ShaderGate((drawables) => atmosphere.compile(drawables, "simple"));
+      grace = new FullLookGrace(performance.now());
+    };
+    const rehearseFullLook = (drawables: readonly THREE.Object3D[]) =>
+      rehearse(atmosphere.missingShaders(drawables, "full"), "high-performance");
+    const switchToFullLook = async () => {
+      const isWaiting = (drawable: THREE.Object3D) => !fullGate.isOpenFor(drawable);
+      await rehearseFullLook([...worldSwatches, ...renderGraph.firstToCompile()]);
+      for (;;) {
+        const drawable = [...worldSwatches, ...renderGraph.firstToCompile()].find(isWaiting);
+        if (!drawable || unmounted) break;
+        const compiling = fullGate.request([drawable]);
+        if (!compiling) continue;
+        await compiling;
+        await new Promise(requestAnimationFrame);
+        atmosphere.drawUnseen(drawable, "full");
+      }
+      if (unmounted) return;
+      if (sceneReadyReported) atmosphere.render();
+      const fade = fadeFrom(renderer);
+      renderer.look = "full";
+      shaderGate = fullGate;
+      renderer.shadowMap.needsUpdate = true;
+      await new Promise(requestAnimationFrame);
+      await whenGpuFinishes(renderer);
+      fade(unmounted);
+    };
     let unmounted = false;
     let isSettled = false;
     const finishBehindTheScenes = async () => {
@@ -3573,10 +3610,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     };
     const worldSwatches = createWorldSwatches();
+    let fullLook: Promise<void> | null = null;
     const isFirstFrameCompiled = (): boolean => {
+      if (worldShaders.length === 0) chooseFirstLook();
       const drawables = renderGraph.firstToCompile();
       void shaderGate.request([...worldSwatches, ...drawables]);
-      return drawables.every(shaderGate.isOpenFor);
+      if (!drawables.every((drawable) => shaderGate.isOpenFor(drawable))) return false;
+      if (renderer.look === "full" || !grace || !worldRef.current) return true;
+      fullLook ??= switchToFullLook();
+      return grace.isOver(performance.now());
     };
     const hideUncompiled = () => {
       void shaderGate.request(renderGraph.visibleToCompile())?.then(() => (renderer.shadowMap.needsUpdate = true));
@@ -7496,8 +7538,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         reachLaunchStage("shaders");
         void whenGpuFinishes(renderer).then(() => {
           propsRef.current.onSceneReady?.();
-          return finishBehindTheScenes();
-        }).then(() => (isSettled = true));
+          if (!fullLook) return finishBehindTheScenes();
+          return fullLook.then(() => rehearseFullLook(renderGraph.allToCompile())).then(finishBehindTheScenes);
+        }).then(() => {
+          isSettled = true;
+          rememberCompiled(worldShaders);
+        });
       }
     };
 

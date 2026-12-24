@@ -4,9 +4,11 @@ import { countLights, FrameBlock, type FrameSurroundings, type SceneLights } fro
 import { GeometryStore } from "./geometryStore.ts";
 import { GlState, type WebGL } from "./glState.ts";
 import { readerOf } from "./materialReaders.ts";
+import { openContext } from "./openContext.ts";
 import { SceneProgram } from "./program.ts";
 import { reflectanceTable } from "./reflectance.ts";
 import { describeShader, hasBatchColors, isLitMaterial, type RawShader } from "./shaderSource.ts";
+import { simpleLookOf, simplify } from "./simpleLook.ts";
 import { TargetStore } from "./targets.ts";
 import { TextureStore } from "./textures.ts";
 import type { UniformSlot, UniformValue } from "./uniforms.ts";
@@ -264,26 +266,17 @@ export class SceneRenderer {
   #surroundings: FrameSurroundings = this.#describeSurroundings(null, NO_LIGHTS);
   #environment: THREE.Texture | null = null;
   #variant = 0;
+  look: "full" | "simple" = "full";
 
   constructor(options: { readonly powerPreference: WebGLPowerPreference }) {
     this.domElement = document.createElement("canvas");
     this.domElement.style.display = "block";
-    const gl = this.domElement.getContext("webgl2", {
-      alpha: true,
-      antialias: false,
-      depth: true,
-      stencil: false,
-      premultipliedAlpha: true,
-      preserveDrawingBuffer: false,
-      powerPreference: options.powerPreference,
-    });
+    const gl = openContext(this.domElement, options.powerPreference);
     if (!gl) throw new Error("WebGL 2 is not available");
     this.domElement.addEventListener("webglcontextlost", () => (this.#isLost = true));
     this.#gl = gl;
     this.#loss = gl.getExtension("WEBGL_lose_context")!;
     this.#multiDraw = gl.getExtension("WEBGL_multi_draw") as MultiDraw | null;
-    gl.getExtension("OES_texture_float_linear");
-    gl.getExtension("KHR_parallel_shader_compile");
     this.#state = new GlState(gl);
     this.#textures = new TextureStore(this.#state);
     this.#targets = new TargetStore(this.#state, this.#textures);
@@ -367,7 +360,7 @@ export class SceneRenderer {
     if (camera.parent === null && camera.matrixWorldAutoUpdate) camera.updateMatrixWorld();
     const lights = this.#collect(scene, camera);
     if (scene instanceof THREE.Scene) {
-      if (this.shadowMap.needsUpdate) this.#drawShadows(camera, lights);
+      if (this.shadowMap.needsUpdate && this.look === "full") this.#drawShadows(camera, lights);
       this.#refreshTables(scene.children);
       const { background } = scene;
       if (background instanceof THREE.Color) this.#clear(true, true, background.r, background.g, background.b, 1);
@@ -381,14 +374,32 @@ export class SceneRenderer {
   }
 
   compile(root: THREE.Object3D, camera: THREE.Camera, scene: THREE.Object3D = root): void {
+    this.#visitLooks(root, camera, scene, (object, material) => this.#skinOf(object, material));
+  }
+
+  missingShaders(root: THREE.Object3D, camera: THREE.Camera, scene: THREE.Object3D): readonly RawShader[] {
+    const missing = new Map<string, RawShader>();
+    this.#visitLooks(root, camera, scene, (object, material) => {
+      const { key, assemble } = this.#describe(object, material, this.#bodyOf(material).body);
+      if (!this.#programs.has(key) && !missing.has(key)) missing.set(key, assemble());
+    });
+    return [...missing.values()];
+  }
+
+  #visitLooks(
+    root: THREE.Object3D,
+    camera: THREE.Camera,
+    scene: THREE.Object3D,
+    visit: (object: Drawable, material: THREE.Material) => void,
+  ): void {
     const lights = this.#sortLights(this.#findLights(scene));
     this.#enterScene(scene, lights);
     root.traverse((object) => {
       if (!isDrawable(object)) return;
       if (object.layers.test(camera.layers)) {
-        for (const material of [object.material].flat().filter(isDrawn)) this.#skinOf(object, material);
+        for (const material of [object.material].flat().filter(isDrawn)) if (!this.#isLeftOut(material)) visit(object, material);
       }
-      if (object.castShadow) this.#compileShadow(object);
+      if (object.castShadow && this.look === "full") this.#visitShadow(object, visit);
     });
   }
 
@@ -466,6 +477,7 @@ export class SceneRenderer {
       this.#environment ? this.#environment.id : 0,
       toneMapping,
       this.#target ? 1 : 0,
+      this.look,
     ].join();
     this.#variant = this.#variants.get(key) ?? this.#variants.size;
     this.#variants.set(key, this.#variant);
@@ -530,7 +542,7 @@ export class SceneRenderer {
   }
 
   #enlistWith(object: Drawable, material: THREE.Material, group: THREE.GeometryGroup | null, groupOrder: number, depth: number): void {
-    if (isDrawn(material)) (material.transparent ? this.#transparent : this.#opaque).push(object, material, group, groupOrder, depth);
+    if (isDrawn(material) && !this.#isLeftOut(material)) (material.transparent ? this.#transparent : this.#opaque).push(object, material, group, groupOrder, depth);
   }
 
   #depthOf(object: Drawable): number {
@@ -612,12 +624,12 @@ export class SceneRenderer {
     });
   }
 
-  #compileShadow(caster: Drawable): void {
+  #visitShadow(caster: Drawable, visit: (object: Drawable, material: THREE.Material) => void): void {
     const returnTo = { surroundings: this.#surroundings, environment: this.#environment, variant: this.#variant };
     const target = this.#target;
     this.#target = SHADOW_VARIANT_TARGET;
     this.#enterScene(EMPTY_SCENE, NO_LIGHTS);
-    for (const material of [caster.material].flat()) this.#skinOf(caster, this.#depthMaterialFor(caster, material));
+    for (const material of [caster.material].flat()) visit(caster, this.#depthMaterialFor(caster, material));
     this.#target = target;
     this.#surroundings = returnTo.surroundings;
     this.#environment = returnTo.environment;
@@ -720,6 +732,10 @@ export class SceneRenderer {
     }
   }
 
+  #isLeftOut(material: THREE.Material): boolean {
+    return this.look === "simple" && simpleLookOf(material).isHidden === true;
+  }
+
   #modeOf(object: Drawable): number {
     const { gl } = this.#state;
     if (object instanceof THREE.LineSegments) return gl.LINES;
@@ -773,9 +789,21 @@ export class SceneRenderer {
 
   #createSkin(object: Drawable, material: THREE.Material): Skin {
     const { uniforms, body } = this.#bodyOf(material);
+    const description = this.#describe(object, material, body);
+    let program = this.#programs.get(description.key);
+    if (!program) {
+      program = new SceneProgram(this.#state, description.assemble(), isLitMaterial(material));
+      this.#programs.set(description.key, program);
+      this.#programList.push(program);
+    }
+    return { program, uniforms, binding: null };
+  }
+
+  #describe(object: Drawable, material: THREE.Material, body: RawShader): ReturnType<typeof describeShader> {
     const isLit = isLitMaterial(material);
+    const isSimple = isLit && this.look === "simple";
     const { lights, fog } = this.#surroundings;
-    const description = describeShader(
+    return describeShader(
       {
         type: material.type,
         material,
@@ -783,21 +811,15 @@ export class SceneRenderer {
         object,
         placement: object instanceof DrawBatch ? "world" : "object",
         fog: fog !== null,
-        environment: isLit ? this.#environment : null,
-        shadows: lights.shadowed.length > 0,
+        environment: isLit && !isSimple ? this.#environment : null,
+        shadows: lights.shadowed.length > 0 && !isSimple,
+        layers: !isSimple,
         lights: countLights(lights),
         toneMapping: material.toneMapped && !this.#target ? this.toneMapping : THREE.NoToneMapping,
         outputColorSpace: this.#target ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace,
       },
-      body,
+      isSimple ? simplify(body, material) : body,
     );
-    let program = this.#programs.get(description.key);
-    if (!program) {
-      program = new SceneProgram(this.#state, description.assemble(), isLit);
-      this.#programs.set(description.key, program);
-      this.#programList.push(program);
-    }
-    return { program, uniforms, binding: null };
   }
 
   #bodyOf(material: THREE.Material): { readonly uniforms: Uniforms; readonly body: RawShader } {
