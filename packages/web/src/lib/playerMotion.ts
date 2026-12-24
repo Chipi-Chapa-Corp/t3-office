@@ -6,6 +6,7 @@ export const PLAYER_COLLISION_RADIUS = 9;
 export const EDGE_MARGIN = 8;
 
 const CHARACTER_RADIUS = 6;
+const ELBOWS_OUT = 4;
 const CHARACTER_HEIGHT = 1.9;
 
 export interface MapPoint {
@@ -13,8 +14,8 @@ export interface MapPoint {
   readonly y: number;
 }
 
-export function characterCollider({ x, y }: MapPoint): Collider {
-  return createCollider(x, y, 0, 0, CHARACTER_HEIGHT, 0, CHARACTER_RADIUS);
+export function characterCollider({ x, y }: MapPoint, yaw: number): Collider {
+  return createCollider(x, y, ELBOWS_OUT, 0, CHARACTER_HEIGHT, yaw, CHARACTER_RADIUS);
 }
 
 export function movePlayer(

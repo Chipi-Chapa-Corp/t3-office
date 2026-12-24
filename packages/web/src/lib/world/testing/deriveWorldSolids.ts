@@ -2,6 +2,7 @@ import type * as THREE from "three";
 import { BODY_SLAB, type SolidShape } from "@t3-office/protocol";
 import { shapesFromTriangles } from "../../physics/deriveSolids.ts";
 import { clip, type Point } from "../../physics/heightGrid.ts";
+import { HALLWAY_PROPS } from "../houses/open/hallwayProps.ts";
 import type { KitModels } from "./kitModels.ts";
 import { KIT_UNIT, MATTE_CODE } from "../kitFormat.ts";
 import { SHRUBS } from "../plan.ts";
@@ -63,7 +64,7 @@ function describeShape(shape: SolidShape): string {
 
 export function writeWorldSolids(kit: KitModels): string {
   const rows = [...kit]
-    .filter(([name]) => !name.includes("#") && !SOFT_PROPS.has(name) && !OVERHEAD_PROPS.has(name) && !DOOR_LEAVES.has(name))
+    .filter(([name]) => !name.includes("#") && !(name in HALLWAY_PROPS) && !SOFT_PROPS.has(name) && !OVERHEAD_PROPS.has(name) && !DOOR_LEAVES.has(name))
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([name, geometry]) => `  ${name}: [\n${solidShapes(name, kit.get(name + FAR) ?? geometry).map(describeShape).join("")}  ],\n`);
   return `import type { SolidShape } from "@t3-office/protocol";
