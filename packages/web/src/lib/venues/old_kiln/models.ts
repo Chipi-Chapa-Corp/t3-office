@@ -9,7 +9,7 @@ import { KILN_AT } from "../pottery/sizes.ts";
 import { archAt, type Chamber, CRAWLWAY, digOldKiln, LIFT, NICHE, PASSAGE, type Vault } from "./plan.ts";
 
 const BRICK = 0.36;
-const COURSES = 34;
+const COURSES = 30;
 const RIBS = 6;
 const OVERLAP = 1.04;
 const [FRESH, ANCIENT] = [0x9c5a42, 0x54423b] as const;
@@ -17,8 +17,8 @@ const [HONEY, ASH, GLASS, THICK_GLASS, SOOT, SAND, STONE] = [0x8a6a35, 0xa99f88,
 const DOORWAY: Vault = { halfWidth: PASSAGE.halfWidth, height: 1.98 };
 const [EMBER, PALE] = [0xa82a04, 0xa9805f] as const;
 
-const [PICKED, TONES] = [0.3, [SOOT, ASH, 0xb0603f, 0x6d3b30]] as const;
-const GLAZE = { every: 0.075, across: 14, thick: 0.022, lip: 0.05 } as const;
+const [PICKED, TONES] = [0.2, [SOOT, ASH, 0xb0603f, 0x6d3b30]] as const;
+const GLAZE = { every: 0.075, across: 10, thick: 0.022, lip: 0.03, drip: 0.13 } as const;
 
 type SkinAt = (brick: number, height: number) => Skin;
 
@@ -32,15 +32,16 @@ function brickSkin(a: Carver, age: number): SkinAt {
 }
 
 function pourGlaze(a: Carver, vault: Vault, length: number, age: number): void {
-  const [columns, phases] = [Math.round(length / GLAZE.every), SIDES.map(() => a.random() * 9)];
-  const edgeAt = (along: number, phase: number) => {
-    const runs = Math.max(0, Math.sin(along * 7.3 + phase) * Math.sin(along * 3.1 + phase * 2)) ** 2;
-    return 0.97 - age * 0.38 + 0.03 * Math.sin(along * 1.9 + phase) - runs * (0.1 + age * 0.3);
+  const columns = Math.round(length / GLAZE.every);
+  const runs = SIDES.map(() => Array.from({ length: Math.round(length / 0.42) }, () => ({ at: a.random() * length, wide: GLAZE.drip * (0.8 + a.random() * 0.7), long: a.random() ** 2 * (0.1 + age * 0.34) })));
+  const edgeAt = (along: number, drips: (typeof runs)[number]) => {
+    const longest = Math.max(...drips.map(({ at, wide, long }) => (0.04 + long) * Math.sqrt(Math.max(0, 1 - ((along - at) / wide) ** 2))));
+    return 0.97 - age * 0.38 + 0.02 * Math.sin(along * 1.9 + drips[0]!.at) - longest;
   };
   const shareAt = (height: number) => Math.asin(Math.min(1, height)) / Math.PI;
   const rows = Array.from({ length: columns + 1 }, (_, column) => {
     const along = (column / columns) * length;
-    const [from, to] = [shareAt(edgeAt(along, phases[0]!)), 1 - shareAt(edgeAt(along, phases[1]!))];
+    const [from, to] = [shareAt(edgeAt(along, runs[0]!)), 1 - shareAt(edgeAt(along, runs[1]!))];
     return Array.from({ length: GLAZE.across + 1 }, (__, i): Vec => {
       const isEdge = i === 0 || i === GLAZE.across;
       const inner = (i - 1) / (GLAZE.across - 2);

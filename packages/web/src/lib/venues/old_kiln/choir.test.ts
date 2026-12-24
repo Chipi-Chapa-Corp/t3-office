@@ -39,6 +39,8 @@ class Listener {
       offer: (deed) => void this.deeds.push(deed),
       bend: ignore,
       direct: ignore,
+      hang: ignore,
+      inRoom: ({ x, y, z }) => [x, y, z],
     };
     this.#running = openChoir(live, chambers, 1);
   }
@@ -50,7 +52,7 @@ class Listener {
   listen(seconds: number): void {
     for (const until = this.#clock + seconds; this.#clock < until; this.#clock += FRAME) {
       this.deeds = [];
-      this.#running.step({ dt: FRAME, clock: this.#clock, hour: 12, day: 1, guests: [], held: new Set() });
+      this.#running.step({ dt: FRAME, clock: this.#clock, hour: 12, day: 1, guests: [], passers: [], held: new Set() });
     }
   }
 
