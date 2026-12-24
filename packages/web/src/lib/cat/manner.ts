@@ -6,6 +6,7 @@ import type { Pose } from "./rig.ts";
 export interface Senses {
   readonly night: number;
   readonly isWatched: boolean;
+  readonly isPetted: boolean;
   readonly voice: number | null;
 }
 
@@ -15,6 +16,7 @@ const BREATH = { awake: 2.6, asleep: 4.2, swell: 0.022 } as const;
 const BLINK = { every: 5.3, lasts: 0.16 } as const;
 const SLOW_BLINK = { after: 3.2, every: 8.5, closes: 0.9, rests: 1.5, opens: 2.6 } as const;
 const PEEKS = 0.15;
+const BLISS = { lids: 0.86, comes: 1.8, lifts: 0.2, rubs: 0.16, every: 3.6 } as const;
 const PUPIL = { range: 0.3, widest: 0.88 } as const;
 const VOICE = { remembered: 2.2, secondEar: 0.4, head: 0.9 } as const;
 const EAR = { outward: 1.1, inward: 0.45, tips: 0.12 } as const;
@@ -32,11 +34,12 @@ export class Manner {
   #sinceHeard = Infinity;
   #bearing = 0;
   #peek = 0;
+  #bliss = 0;
   #light = 0.5;
   #head = 0;
   readonly #ears: Record<Flank, number> = { left: 0, right: 0 };
 
-  enliven(pose: Pose, { night, isWatched, voice }: Senses, dt: number): Pose {
+  enliven(pose: Pose, { night, isWatched, isPetted, voice }: Senses, dt: number): Pose {
     const [shut, yawn, wide] = pose.face as Trio;
     const isAsleep = shut === 1;
     this.#time += dt;
@@ -44,7 +47,9 @@ export class Manner {
     this.#watched = isWatched && !isAsleep ? this.#watched + dt : 0;
     this.#light = toward(this.#light, night, 1.6, dt);
     this.#peek = toward(this.#peek, this.#watched > 0.6 ? 1 : 0, 3, dt);
+    this.#bliss = toward(this.#bliss, isPetted && !isAsleep ? 1 : 0, BLISS.comes, dt);
     this.#listen(voice, isAsleep, dt);
+    const rubs = Math.sin((this.#time / BLISS.every) * Math.PI * 2) * BLISS.rubs * this.#bliss;
     const swell = (1 + Math.sin(this.#breath)) * 0.5 * BREATH.swell;
     const [girth, height, long] = pose.girth as Trio;
     const [pitch, yaw, roll] = pose.head as Trio;
@@ -53,10 +58,10 @@ export class Manner {
       ...pose,
       girth: [girth * (1 + swell), height * (1 + swell * 0.4), long],
       bun: [risen * (1 + swell * 0.7)],
-      head: [pitch, yaw + this.#head, roll],
+      head: [pitch - BLISS.lifts * this.#bliss, yaw + this.#head, roll + rubs],
       leftEar: this.#earOf(pose, "left"),
       rightEar: this.#earOf(pose, "right"),
-      face: [Math.max(mix(shut, Math.min(shut, PEEKS), this.#peek), isAsleep ? 1 : this.#lidsOf()), yawn, clamp(wide + (this.#light - 0.5) * PUPIL.range, 0, PUPIL.widest)],
+      face: [Math.max(mix(shut, Math.min(shut, PEEKS), this.#peek), isAsleep ? 1 : this.#lidsOf(), BLISS.lids * this.#bliss), yawn, clamp(wide + (this.#light - 0.5) * PUPIL.range, 0, PUPIL.widest)],
     };
   }
 
