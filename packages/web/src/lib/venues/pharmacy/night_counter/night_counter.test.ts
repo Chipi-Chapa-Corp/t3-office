@@ -99,7 +99,7 @@ describe("the whole night", () => {
       if (!night.walk(across, out)) throw new Error(`Stuck at ${night.at.map((part) => part.toFixed(2)).join(", ")} on the way to ${across.toFixed(2)}, ${out.toFixed(2)}`);
     };
     const round = (from: number, to: number) => {
-      for (const [across, , out] of onRing(from, to, 17)) go(across, out);
+      for (const [across, , out] of onRing(from, to, 17.6)) go(across, out);
     };
     const angleOf = ([across, , out]: Vec) => Math.atan2(across, out);
     const [ramp, cricket, thimble, bubble] = [angleOf(RAMP_FRONT), angleOf(CRICKET_HOME), angleOf(THIMBLE), angleOf(BUBBLE_FOOT)];
