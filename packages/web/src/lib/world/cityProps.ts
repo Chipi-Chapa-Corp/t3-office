@@ -214,7 +214,8 @@ function crane(): Carver {
     for (const y of [-0.4, 0.4]) a.box([0.09, 0.09, 9], [0.4, y, 4.5], amber);
     for (let z = 0; z < 9; z += 1) {
       for (let k = 0; k < 3; k += 1) {
-        a.at([0, 0, z + 0.5], [0, 0, k * UP], () => a.box([1.25, 0.05, 0.05], [0, -0.4, 0], amber, 0, { turn: [0, z % 2 ? 0.9 : -0.9, 0] }));
+        const rise = z % 2 ? -0.49 : 0.49;
+        a.at([0, 0, z + 0.5], [0, 0, k * UP], () => a.tube([[-0.39, -0.4, -rise], [0.39, -0.4, rise]], 0.032, amber, 4));
       }
     }
   });
@@ -224,8 +225,8 @@ function crane(): Carver {
   a.quad(0.7, 0.6, [0.65, -0.46, 9.7], glass, { glass: true });
   for (let i = 0; i < 9; i += 1) {
     const x = -1.02 - i * 0.85;
-    const lean = i % 2 ? 0.62 : -0.62;
-    for (const s of SIDES) a.box([1.05, 0.05, 0.05], [x, s * 0.15, 10.3], amber, 0, { turn: [0, s * lean, 0] });
+    const rise = i % 2 ? -0.305 : 0.305;
+    for (const s of SIDES) a.tube([[x - 0.43, s * 0.15, 10.3 - s * rise], [x + 0.43, s * 0.15, 10.3 + s * rise]], 0.032, amber, 4);
   }
   for (const [y, z] of [[-0.3, 10], [0.3, 10], [0, 10.6]] as const) a.box([7.66, 0.07, 0.07], [-4.42, y, z], amber);
   a.box([3, 0.6, 0.2], [2, 0, 10.1], amber);
@@ -327,7 +328,7 @@ function windmill(): Carver {
       a.at([0, 0, 0], [0, k * UP, 0], () => {
         a.box([0.12, 0.1, 4.4], [0, -0.1, 2.2], walnut);
         a.box([0.95, 0.04, 3.3], [0.5, -0.1, 2.6], white);
-        for (let j = 0; j < 6; j += 1) a.box([1, 0.06, 0.06], [0.5, -0.12, 1.1 + j * 0.6], oak);
+        for (let j = 0; j < 6; j += 1) a.tube([[0, -0.12, 1.1 + j * 0.6], [1, -0.12, 1.1 + j * 0.6]], 0.038, oak, 4);
       });
     }
   });

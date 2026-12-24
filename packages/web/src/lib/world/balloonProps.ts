@@ -2,7 +2,7 @@ import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
 import { LAMP_CODES, type Vec } from "./sculptor.ts";
 
-const { cream, navy, ink, amber, orange, oak, walnut, sand, red, lemon, stone } = PAINT;
+const { cream, navy, ink, amber, orange, oak, walnut, sand, lemon } = PAINT;
 const TAU = Math.PI * 2;
 const SIDES = [-1, 1] as const;
 const GORES = [cream, orange, cream, navy] as const;
@@ -10,6 +10,15 @@ const ENVELOPE = [[0.62, 3.4], [1.5, 4.5], [2.85, 6.1], [3.85, 7.8], [4.2, 9.2],
 const MIDDLE: Vec = [0, 0, 9];
 
 export const BASKET = { half: 0.95, floor: 0.1, rim: 1.08, burner: 2.5 } as const;
+
+const SACK = [[0.085, 0], [0.135, 0.045], [0.145, 0.11], [0.124, 0.145], [0.134, 0.19], [0.1, 0.27], [0.04, 0.32], [0.04, 0.34], [0.078, 0.4], [0, 0.375]] as const;
+const GRIP = [[0.004, 0], [0.011, 0.005], [0.0135, 0.018], [0.0085, 0.036], [0.0095, 0.048], [0.0145, 0.064], [0.012, 0.079], [0.005, 0.086]] as const;
+
+function sandbag(a: Carver, [x, y, z]: Vec, rim: number): void {
+  a.lathe(SACK, [x, y, z], sand, 9, { foot: walnut, smooth: 75, stretch: [1, 0.82, 1] });
+  a.ring(0.045, 0.012, [x, y, z + 0.33], walnut, 7, 4);
+  a.tube([[x, y - 0.03, z + 0.33], [x, y - 0.045, rim + 0.05], [x, y - 0.17, rim + 0.065], [x, y - 0.24, rim]], 0.011, walnut, 4);
+}
 
 function basket(): Carver {
   const a = new Carver(64);
@@ -22,13 +31,13 @@ function basket(): Carver {
       a.box([half * 2 + 0.06, 0.15, 0.1], [0, half - 0.035, rim], walnut, 0.03);
       a.tube([[half - 0.05, half - 0.05, rim], [0.42, 0.42, burner - 0.2], [0.44, 0.44, 3.45]], 0.022, ink, 4);
       a.box([0.9, 0.05, 0.05], [0, 0.42, burner - 0.2], ink);
-      a.ball(0.15, [-0.45, half + 0.13, 0.62], stone, 1, { stretch: [1, 0.8, 1.4] });
+      sandbag(a, [-0.45, half + 0.13, 0.5], rim);
     });
   }
   a.cylinder(0.17, 0.34, [0, 0, burner - 0.34], ink, 0.03, 10);
   a.ring(0.2, 0.03, [0, 0, burner], amber, 10, 5);
-  a.tube([[0.2, 0, burner - 0.2], [0.24, 0, 1.8]], 0.007, red, 4);
-  a.ball(0.032, [0.24, 0, 1.78], red, 1);
+  a.tube([[0.2, 0, burner - 0.2], [0.24, 0, 1.82]], 0.004, sand, 4);
+  a.lathe(GRIP, [0.24, 0, 1.74], walnut, 10, { smooth: 75 });
   return a;
 }
 
