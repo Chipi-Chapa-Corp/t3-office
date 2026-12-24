@@ -1,4 +1,4 @@
-import type { Recipes } from "./workshop.ts";
+import type { PackedGeometry } from "./kitFormat.ts";
 import { seeded } from "./random.ts";
 import { along, blend, cross, mix, Sculptor, unit, type Vec } from "./sculptor.ts";
 
@@ -486,7 +486,7 @@ const SHADOWS: Record<string, () => Sculptor> = {
   topiary: () => topiary(0.4),
 };
 
-export const FLORA_RECIPES: Recipes = Object.fromEntries([
+export const FLORA_RECIPES: Readonly<Record<string, () => PackedGeometry>> = Object.fromEntries([
   ...Object.entries(TREES).flatMap(([name, grow]) => [
     [name, () => grow(1).build()],
     [`${name}#far`, () => grow(0.5).build()],

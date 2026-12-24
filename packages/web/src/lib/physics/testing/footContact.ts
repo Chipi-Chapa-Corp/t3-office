@@ -14,7 +14,7 @@ export function createFootProbe(root: THREE.Object3D, footNames: readonly string
   const feet = footNames.map((name) => {
     const vertices: Array<{ readonly mesh: THREE.Mesh; readonly local: THREE.Vector3 }> = [];
     root.getObjectByName(name)!.traverse((object) => {
-      if (!(object instanceof THREE.Mesh) || object.userData.isInkOutline === true) return;
+      if (!(object instanceof THREE.Mesh)) return;
       const position = object.geometry.getAttribute("position");
       for (let i = 0; i < position.count; i += 1) {
         vertices.push({ mesh: object, local: new THREE.Vector3().fromBufferAttribute(position, i) });

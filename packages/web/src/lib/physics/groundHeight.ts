@@ -1,13 +1,13 @@
 import type { OfficeLayout } from "@t3-office/protocol";
-import type { BuiltExteriorWorld } from "../exteriorWorld3d.ts";
 import { type BuiltOfficeWorld, toLayoutX, toLayoutY } from "../office3dBuilder.ts";
 import { sampleSkateparkGround, sampleSkateparkSurface } from "../skatepark3d.ts";
+import type { Place } from "../world/place.ts";
 
 export type OfficeFloors = Pick<BuiltOfficeWorld, "sampleFloorY">;
 
 export interface GroundWorld {
   readonly offices: readonly OfficeFloors[];
-  readonly exterior: Pick<BuiltExteriorWorld, "sampleGroundY"> | null;
+  readonly exterior: Pick<Place, "sampleGroundY"> | null;
   readonly layout: OfficeLayout;
 }
 

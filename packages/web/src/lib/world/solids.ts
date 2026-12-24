@@ -13,6 +13,7 @@ const CIVIC_PORCH = { front: 2.2, extraWidth: 0.4 } as const;
 const STAIRS = { front: 3.1, share: 0.6 } as const;
 const STOOP = { front: 0.6, halfWidth: 0.8 } as const;
 const WALL_TOP = 6;
+const FRONT_RELIEF = 0.14;
 
 function isSolidProp(asset: string): asset is SolidProp {
   return asset in WORLD_SOLIDS;
@@ -44,7 +45,7 @@ function collideBlock(building: Building, x0: number, x1: number, back: number, 
 
 function collideBuilding(building: Building): Collider[] {
   const { kind, w, d, sign } = building;
-  const body = collideBlock(building, -w / 2, w / 2, -d, 0, kind === "mural" ? 2.4 : WALL_TOP);
+  const body = collideBlock(building, -w / 2, w / 2, -d, kind === "mural" ? 0 : FRONT_RELIEF, kind === "mural" ? 2.4 : WALL_TOP);
   if (kind === "civic") {
     const side = w / 2 + CIVIC_PORCH.extraWidth;
     return [

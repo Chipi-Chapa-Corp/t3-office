@@ -31,6 +31,11 @@ export class SurfaceBuilder implements GroundPainter {
   readonly #local: number[] = [];
   readonly #index: number[] = [];
   readonly #color = new THREE.Color();
+  readonly #drawOrder: number;
+
+  constructor(drawOrder: number) {
+    this.#drawOrder = drawOrder;
+  }
 
   #vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, halfU: number, halfV: number, kind: SurfaceKind): number {
     this.#position.push(x, y, z);
@@ -156,6 +161,7 @@ export class SurfaceBuilder implements GroundPainter {
     geometry.setAttribute("local", new THREE.Float32BufferAttribute(this.#local, 4));
     geometry.setIndex(this.#index);
     const mesh = new THREE.Mesh(geometry, surfaceMaterial);
+    mesh.renderOrder = this.#drawOrder;
     mesh.receiveShadow = true;
     mesh.userData.sharedMaterial = true;
     return mesh;

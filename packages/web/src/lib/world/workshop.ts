@@ -1,20 +1,31 @@
+import type { Carver } from "./carver.ts";
 import { CITY_PROPS } from "./cityProps.ts";
 import { FLORA_RECIPES } from "./flora.ts";
 import { type PackedGeometry, type PackedKit, SHADOW_SUFFIX } from "./kitFormat.ts";
 import { OFFICE_PROPS } from "./officeProps.ts";
+import { SHOP_PROPS } from "./shopProps.ts";
 import { STREET_PROPS } from "./street.ts";
 
-export type Recipes = Record<string, () => PackedGeometry>;
+function carve(recipes: Readonly<Record<string, () => Carver>>): [string, PackedGeometry][] {
+  return Object.entries(recipes).flatMap(([name, make]) => {
+    const carver = make();
+    const caster = carver.buildCaster();
+    const body: [string, PackedGeometry] = [name, carver.build()];
+    return caster ? [body, [name + SHADOW_SUFFIX, caster]] : [body];
+  });
+}
+
+export const WORKSHOPS = {
+  town: () => [
+    ...carve({ ...OFFICE_PROPS, ...CITY_PROPS }),
+    ...Object.entries(STREET_PROPS).map(([name, make]): [string, PackedGeometry] => [name, make().build()]),
+    ...Object.entries(FLORA_RECIPES).map(([name, make]): [string, PackedGeometry] => [name, make()]),
+  ],
+  shops: () => carve(SHOP_PROPS),
+} as const;
+
+export type Workshop = keyof typeof WORKSHOPS;
 
 export function carveKit(): PackedKit {
-  const kit = new Map<string, PackedGeometry>();
-  for (const [name, make] of Object.entries({ ...OFFICE_PROPS, ...CITY_PROPS })) {
-    const carver = make();
-    kit.set(name, carver.build());
-    const caster = carver.buildCaster();
-    if (caster) kit.set(name + SHADOW_SUFFIX, caster);
-  }
-  for (const [name, make] of Object.entries(STREET_PROPS)) kit.set(name, make().build());
-  for (const [name, make] of Object.entries(FLORA_RECIPES)) kit.set(name, make());
-  return kit;
+  return new Map(Object.values(WORKSHOPS).flatMap((open) => open()));
 }

@@ -4,7 +4,7 @@ import { heightOf } from "./architecture.ts";
 import type { Building } from "./plan.ts";
 import { clearArm } from "./viewpoint.ts";
 
-const shop: Building = { kind: "shop", x: 10, z: 0, rotY: Math.PI / 2, w: 12, d: 9, floors: 3, seed: 1, color: 0, wall: "brick", roof: "flat", balconies: 0, sign: 0 };
+const shop: Building = { kind: "shop", x: 10, z: 0, rotY: Math.PI / 2, w: 12, d: 9, floors: 3, seed: 1, color: 0, wall: "brick", roof: "flat", style: "terrace", sign: 0 };
 const chest = new Vector3(0, 1.3, 0);
 
 it("stops the camera in front of a house, whichever way the house is turned", () => {
