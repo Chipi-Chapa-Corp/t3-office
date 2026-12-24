@@ -45,7 +45,8 @@ describe("the office cat", () => {
     }
     expect(turned / whole).toBeLessThan(folds);
     const coloursOf = (tones: Uint8Array) => new Set(Array.from({ length: tones.length / 4 }, (_, v) => tones.subarray(v * 4, v * 4 + 3).join()));
-    expect([...coloursOf(tone).difference(coloursOf(sewCat().tone))]).toEqual([]);
+    const sewn = coloursOf(sewCat().tone);
+    expect([...coloursOf(tone)].filter((colour) => !sewn.has(colour))).toEqual([]);
   });
 
   it.each(Object.keys(RESTS) as (keyof typeof RESTS)[])("rests on the floor and never in it: %s", (name) => {
