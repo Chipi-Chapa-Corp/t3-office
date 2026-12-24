@@ -1,7 +1,7 @@
 import type { Collider } from "@t3-office/protocol";
 import type { TownSeat } from "../world/seats.ts";
-import type { LivingVenue } from "./livingVenue.ts";
-import type { TownFrame, Venues } from "./venues.ts";
+import type { LivingVenue, VenueFrame } from "./livingVenue.ts";
+import type { Venues } from "./venues.ts";
 
 export class OpenVenues implements Omit<Venues, "root" | "dispose" | "isAtHand" | "notesIn"> {
   readonly #all: readonly Venues[];
@@ -62,7 +62,7 @@ export class OpenVenues implements Omit<Venues, "root" | "dispose" | "isAtHand" 
     return this.#all.some((venues) => venues.isBending(guest));
   }
 
-  step(frame: TownFrame): void {
+  step(frame: VenueFrame): void {
     for (const venues of this.#all) venues.step(frame);
   }
 

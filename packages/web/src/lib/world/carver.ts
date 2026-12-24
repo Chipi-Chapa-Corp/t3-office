@@ -432,7 +432,7 @@ export class Carver {
     this.#emit(IN_PLACE, color, finish);
   }
 
-  sheet(rows: readonly (readonly Vec[])[], inside: Vec, skinOf: (row: number, column: number) => Skin | null, smooth = CREASE): void {
+  sheet(rows: readonly (readonly Vec[])[], inside: Vec | null, skinOf: (row: number, column: number) => Skin | null, smooth = CREASE): void {
     const across = rows[0]!.length;
     const skins: Skin[] = [];
     draft.clear();
@@ -446,7 +446,7 @@ export class Carver {
         skins.push(skin);
       }
     }
-    draft.faceOutward(inside);
+    if (inside) draft.faceOutward(inside);
     this.#emit(IN_PLACE, 0, {}, smooth, skins);
   }
 
@@ -493,7 +493,7 @@ export class Carver {
     const goods = this.#goods.flatMap(({ kind, start, count, isHalf, frame }) =>
       isHalf ? [{ kind, start: first + start, count, frame }, { kind, start: end - start - count, count, frame: frame.clone().premultiply(MIRROR).multiply(MIRROR) }] : [{ kind, start, count, frame }],
     );
-    return { ...packed, goods: goods.map(({ frame, ...good }) => ({ ...good, ...measureGood(packed, good.start, good.count, frame) })) };
+    return { ...packed, goods: goods.map(({ frame, ...good }) => ({ ...good, ...measureGood(good.kind, packed, good.start, good.count, frame) })) };
   }
 
   buildCaster(): PackedGeometry | null {

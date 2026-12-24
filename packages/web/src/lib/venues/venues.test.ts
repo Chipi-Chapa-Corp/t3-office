@@ -27,7 +27,7 @@ import type { Deed, Moment, Piece, Recipes, Room, Venue } from "./venue.ts";
 import { openVenue } from "./venuePack.ts";
 import type { OpenVenue } from "./venuePackage.ts";
 import { stubRoom } from "./testing/stubRoom.ts";
-import { type TownFrame, Venues } from "./venues.ts";
+import { Venues } from "./venues.ts";
 
 const BUDGET = { kilobytes: 400, shadedCorners: 48_000 } as const;
 const STRIDE = 0.1;
@@ -78,13 +78,13 @@ function addressOf({ trade, hall: plan }: VenueFront): Address {
   return { stance: hall, room: hallPremisesOf([hall])[0]!.room, walls: collideSpaces(hall, plan.walls), halfWidth: hall.halfWidth, hasFloor };
 }
 
-function frameAt(shop: Stance, away: number, things = standWith([]).stage): TownFrame {
+function frameAt(shop: Stance, away: number, things: ThingStage): VenueFrame {
   const { x, z } = toWorldSpot(shop, 0, away);
   return { dt: 1 / 60, clock: 100, hour: 12, day: 1, visitors: [], selfId: null, focus: new THREE.Vector3(x, shop.y, z), sounds: new OfficeSoundEngine(), benches: new BenchStore(() => undefined, () => 0), things };
 }
 
 function raise(name: string, shop: Stance, room: Room, opened: OpenVenue): LivingVenue {
-  const raising = raiseVenue(name, shop, room, opened, frameAt(shop, 0).benches);
+  const raising = raiseVenue(name, shop, room, opened, new BenchStore(() => undefined, () => 0));
   let raised = raising.next();
   while (!raised.done) raised = raising.next();
   return raised.value;
@@ -168,7 +168,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     const offered: Deed[] = [];
     venue.run({ ...stubRoom(room), offer: (deed) => offered.push(deed) }).step({ dt: 1 / 60, clock: 100, hour: 12, day: 1, guests: [], passers: [], held: new Set() });
     const living = raise(name, shop, room, { venue, kit: new Kit(kit), solids, walls: null });
-    living.step(frameAt(shop, 0));
+    living.step(frameAt(shop, 0, standWith([]).stage));
     const reached = findReachable(address, [...walls, ...living.colliders.all]);
     const isWithinReach = ({ at }: Deed) =>
       reached.some(([across, out]) => {
@@ -210,6 +210,8 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
   });
 });
 
+const openTown = (shop: Shop) => new Venues(premisesOf([shop]));
+
 describe("the venues of the town", () => {
   it("each have a folder, and every folder is in the list", () => {
     const folders = Object.keys(venues).map((file) => file.split("/")[1]);
@@ -222,7 +224,7 @@ describe("the venues of the town", () => {
     const fetched = vi.fn(async () => new Response(packs.get(name)!.bytes.slice(0)));
     vi.stubGlobal("fetch", fetched);
     const { stage } = standWith([]);
-    const town = new Venues(premisesOf([shop]));
+    const town = openTown(shop);
     const frame = (away: number) => frameAt(shop, away, stage);
     town.step(frame(80));
     expect(fetched).not.toHaveBeenCalled();
@@ -239,7 +241,7 @@ describe("the venues of the town", () => {
     expect(town.isLocked(shop)).toBe(false);
     expect(town.root.children).toHaveLength(1);
     town.dispose();
-    const rebuilt = new Venues(premisesOf([shop]));
+    const rebuilt = openTown(shop);
     rebuilt.step(frame(20));
     expect(rebuilt.livingIn(shop)).not.toBeNull();
     expect(fetched).toHaveBeenCalledTimes(1);
@@ -264,7 +266,7 @@ describe("the venues of the town", () => {
     vi.stubGlobal("fetch", async () => new Response(packs.get(name)!.bytes.slice(0)));
     const carry = (stand: ReturnType<typeof standWith>, id: string) => stand.store.update({ id, step: 0, place: { type: "held", by: "me", isUsed: false } });
     const inside = standWith([]);
-    const town = new Venues(premisesOf([shop]));
+    const town = openTown(shop);
     await vi.waitFor(() => {
       town.step(frameAt(shop, 20, inside.stage));
       expect(town.livingIn(shop)).not.toBeNull();
@@ -294,7 +296,7 @@ describe("the venues of the town", () => {
       outside.hands.live(outside.world);
       expect(outside.sent).toEqual([]);
       expect(new Darkroom(outside.store, () => null).look("me", new THREE.PerspectiveCamera())).toBe(false);
-      const farTown = new Venues(premisesOf([shop]));
+      const farTown = openTown(shop);
       await vi.waitFor(() => {
         farTown.step(frameAt(shop, 80, outside.stage));
         expect(outside.stage.goods.kitOf(name)).not.toBeNull();

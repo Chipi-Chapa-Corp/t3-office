@@ -183,6 +183,8 @@ import { Barber } from "../lib/world/barber.ts";
 import { serviceAt } from "../lib/world/services.ts";
 import { PageBoards } from "../lib/pages/pageBoards.ts";
 import type { PageStore } from "../lib/pages/pageStore.ts";
+import type { MailCorner } from "../lib/mail/mailCorner.ts";
+import type { MailStore } from "../lib/mail/mailStore.ts";
 import type { BoardStore } from "../lib/whiteboard/boardStore.ts";
 import { stepAlongBoard, Whiteboards } from "../lib/whiteboard/whiteboards.ts";
 import { type Carrier, slideOnto, type Seated, type TownSeat } from "../lib/world/seats.ts";
@@ -209,7 +211,7 @@ import { TelescopeView } from "./TelescopeView.tsx";
 import { ThingHintLabel } from "./ThingHintLabel.tsx";
 import { isRack, stockDesks, stockRacks } from "../lib/things/racks.ts";
 import { ThingAreas } from "../lib/things/areas.ts";
-import { FULL_SPEED, pedal, rollBicycle } from "../lib/things/cycling.ts";
+import { FULL_SPEED, pedal, rollBicycle, walkWith } from "../lib/things/cycling.ts";
 import { FLAT, PUSHED_SPEED, type Pushed } from "../lib/things/skating.ts";
 import type { BearerBody } from "../lib/things/bearerBody.ts";
 import { flyOverTheBar, partAfterHit, slip } from "../lib/things/crash.ts";
@@ -401,6 +403,7 @@ export interface OfficeScene3DProps {
   readonly motorStore: MotorStore;
   readonly boardStore: BoardStore;
   readonly pageStore: PageStore;
+  readonly mailStore: MailStore;
   readonly openBoard: string | null;
   readonly benchStore: BenchStore;
   readonly switchboard: Switchboard;
@@ -1273,6 +1276,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     propsRef.current.onSitSelf(null, pos.x, pos.y, null, null);
   };
   const worldStageRef = useRef<WorldStage | null>(null);
+  const mailCornerRef = useRef<MailCorner | null>(null);
+  const getMailEyes = () => {
+    const pos = localPosRef.current;
+    return pos && !pos.sittingOnId ? { x: toWorldX(pos.x), z: toWorldZ(pos.y), isFirstPerson: viewpointRef.current!.isFirstPerson } : null;
+  };
   const zaplatkaRef = useRef<Zaplatka | null>(null);
   const findTravellers = () => {
     const { avatarStore } = propsRef.current;
@@ -1325,6 +1333,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       viewpoint: viewpointRef.current!,
       zaplatka,
       whiteboards: whiteboardsRef.current!,
+      mailCorner: mailCornerRef.current,
       pageBoards,
       elsewhere: gate,
     });
@@ -3708,10 +3717,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     let isSettled = false;
     const finishBehindTheScenes = async () => {
       startBackgroundFurniturePreload();
-      const { Motoring } = await import("../lib/motoring/motoring.ts");
+      const [{ Motoring }, { MailCorner }] = await Promise.all([import("../lib/motoring/motoring.ts"), import("../lib/mail/mailCorner.ts")]);
       if (unmounted) return;
       motoringRef.current = new Motoring(propsRef.current.motorStore, (request) => propsRef.current.onThing(request), () => propsRef.current.soundEngine);
-      scene.add(motoringRef.current.stage.root);
+      mailCornerRef.current = new MailCorner(propsRef.current.mailStore, camera, renderer.domElement);
+      scene.add(motoringRef.current.stage.root, mailCornerRef.current.root);
       if (atmosphere.isSoftwareGpu) return;
       await worldStage.openSky();
       while (true) {
@@ -5120,6 +5130,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const isRiding = selfId !== null && things.bearers.isRiding(selfId);
       const openBoard = propsRef.current.openBoard !== null && whiteboards.has(propsRef.current.openBoard) ? propsRef.current.openBoard : null;
       const skating = selfId === null ? null : things.hands.skatingOf(selfId);
+      const alongside = selfId === null ? null : things.hands.pushedBy(selfId);
       let selfMoving = false;
       let skated: (MapPoint & { readonly pushed: Pushed }) | null = null;
       if (pos && selfId && !pos.sittingOnId) {
@@ -5234,11 +5245,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (currentSpeed > (isRiding && !isFlung ? 0 : 6) || skating?.isUp || drift.x !== 0 || drift.z !== 0) {
           const carried = { x: (drift.x / WORLD_SCALE) * dt, y: (drift.z / WORLD_SCALE) * dt };
           const intended = skated ? { x: skated.x + carried.x, y: skated.y + carried.y } : { x: prevX + pos.vx * dt + carried.x, y: prevY + pos.vy * dt + carried.y };
+          const heading = currentSpeed > 6 ? Math.atan2(pos.vx, pos.vy) : pos.angle;
           const moved = skated
             ? { x: intended.x + skated.pushed.x, y: intended.y + skated.pushed.y, hitWall: skated.pushed.hitWall, angle: pos.angle }
             : isRiding
               ? rollBicycle(pos, intended, pos.angle, obstaclesTo(intended), moveLayout, elevation)
-              : { ...movePlayer(pos, intended, obstaclesTo(intended), moveLayout, elevation), angle: currentSpeed > 6 ? Math.atan2(pos.vx, pos.vy) : pos.angle };
+              : { ...(alongside ? walkWith(alongside, pos, intended, heading, obstaclesTo(intended), moveLayout, elevation) : movePlayer(pos, intended, obstaclesTo(intended), moveLayout, elevation)), angle: heading };
           const finalPos = { ...moved, ...walkTo(moved) };
           const pushX = finalPos.x - intended.x;
           const pushY = finalPos.y - intended.y;
@@ -6157,7 +6169,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.mop.root.visible = holdingMop;
 
         const isOutOfTheWay = atBoard !== null && atBoard === openBoard;
-        rig.root.visible = !isOutOfTheWay && gate.isWithYou(avatar) && (!isWithin || (things.bearers.hasHandsOut(avatar.id) && !isAtMachine()) || (isCarried && !isInCabin()) || rig.gesturing.isActive || rig.standing.isActive || rig.petting.isActive || exteriorRef.current?.shops.venues.isBending(avatar.id) === true);
+        rig.root.visible = !isOutOfTheWay && gate.isWithYou(avatar) && (!isWithin || (things.bearers.hasHandsOut(avatar.id) && !isAtMachine()) || (isCarried && !isInCabin()) || rig.gesturing.isActive || rig.standing.isActive || rig.petting.isActive || exteriorRef.current?.open.shops.venues.isBending(avatar.id) === true);
 
           if (isSelf) {
             const paint = paintHeldBy(avatar.id);
@@ -6276,6 +6288,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (townSeat) motoringRef.current?.sit(townSeat.id, rig.person.skeleton, rig.bearer);
           exteriorRef.current?.cellarParty.reach(avatar.id, rig.bearer);
         whiteboards.pose(avatar.id, atBoard, rig.bearer, isSelf && openBoard !== null, dt);
+        mailCornerRef.current?.pose(avatar.id, avatar.isReading, rig.bearer, isWithin, dt);
           if (townSeat && isMachine(townSeat.id)) exteriorRef.current!.open.shops.poseAtMachine(townSeat.id, rig.person.skeleton);
           exteriorRef.current?.open.shops.venues.bend(avatar.id, rig.person.skeleton, rig.bearer);
           const voiceActive = isSelf
@@ -6350,10 +6363,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       whiteboards.leave((avatarId) => playerRigsRef.current.has(avatarId));
       whiteboards.live(cameraTargetRef.current, dt);
       pageBoards.live(cameraTargetRef.current, viewpoint.isHoldingMouse ? camera : null, dt);
+      mailCornerRef.current?.leave((avatarId) => playerRigsRef.current.has(avatarId));
+      if (world) mailCornerRef.current?.live(world.vakhterBooth, getMailEyes(), nightFactor, dt);
       if (things.stage.animate()) shadowCasterMoved = true;
       if (exteriorRef.current?.open.live(dt)) shadowCasterMoved = true;
       const catPlan = propsRef.current.catPlanRef.current;
-      if (catPlan && zaplatka.follow(catPlan, propsRef.current.catPettersRef.current, Date.now() + (propsRef.current.serverClockOffsetMs ?? 0))) shadowCasterMoved = true;
+      const catBelow = gate.living?.cat;
+      if (catBelow) zaplatka.appear(catBelow);
+      else if (catPlan && zaplatka.follow(catPlan, propsRef.current.catPettersRef.current, Date.now() + (propsRef.current.serverClockOffsetMs ?? 0))) shadowCasterMoved = true;
       const balloon = exteriorRef.current?.balloon;
       if (balloon?.live() && isInShadowBounds(...balloon.spot)) shadowCasterMoved = true;
       if (balloon?.takeRoar()) soundEngine.playBurner(Math.hypot(balloon.spot[0] - camX, balloon.spot[1] - camZ));
@@ -7152,6 +7169,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
                 seatRotation: null,
                 stance: null,
                 atBoard: null,
+                isReading: false,
                 carriedFurnitureKind: null,
                 carriedAgentZoneId: null,
                 holdingMop: false,
@@ -7501,6 +7519,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       window.removeEventListener("scroll", refreshCanvasRect);
       window.removeEventListener("resize", refreshCanvasRect);
       window.removeEventListener("keydown", onUseKey, true);
+      mailCornerRef.current?.dispose();
+      mailCornerRef.current = null;
       whiteboards.dispose();
       whiteboardsRef.current = null;
       window.removeEventListener("keyup", liftKey);

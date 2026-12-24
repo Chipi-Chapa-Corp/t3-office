@@ -8,6 +8,7 @@ import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
 import { Shelves } from "../things/goods.ts";
 import type { ThingHint } from "../things/thingHands.ts";
+import type { ThingStage } from "../things/thingStage.ts";
 import type { RaisedBlock } from "../world/architecture.ts";
 import { KEEPER_GIRTH, type KeeperPose } from "../world/keeper.ts";
 import { type Fixture, KitBatch, kitUniforms } from "../world/kitBatch.ts";
@@ -47,6 +48,7 @@ export interface VenueFrame extends Pick<Moment, "dt" | "clock" | "hour" | "day"
   readonly selfId: string | null;
   readonly sounds: OfficeSoundEngine;
   readonly benches: BenchStore;
+  readonly things: ThingStage;
 }
 
 export function standPiece(shop: Stance, { at: [across, up, out], turn = 0, scale = [1, 1, 1], ...piece }: Piece): Placement {

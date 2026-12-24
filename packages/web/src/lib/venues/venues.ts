@@ -36,10 +36,6 @@ onRelease(() => {
 const sectionOf = ({ premises: { name, room } }: Address): Section => `${name}-${room.seed}`;
 const isUnpacked = (name: string): boolean => Boolean(packages.get(name)?.opened);
 
-export interface TownFrame extends VenueFrame {
-  readonly things: ThingStage;
-}
-
 type FoundDeed = ReturnType<LivingVenue["deedNear"]>;
 
 class Address {
@@ -178,8 +174,9 @@ export class Venues implements Fixture {
     return this.#living.some((living) => living.isBending(guest));
   }
 
-  step(frame: TownFrame): void {
-    [this.#benches, this.#things] = [frame.benches, frame.things];
+  step(frame: VenueFrame): void {
+    this.#benches = frame.benches;
+    this.#things = frame.things;
     const { goods } = frame.things;
     for (const address of this.#addresses) if (address.awayFrom(frame.focus) > address.reach.close) this.#close(address);
     for (const [name, delivery] of packages) {
@@ -192,8 +189,8 @@ export class Venues implements Fixture {
       goods.close(name);
     }
     const near = this.#addresses.filter((address) => address.awayFrom(frame.focus) < address.reach.open).toSorted((a, b) => a.awayFrom(frame.focus) - b.awayFrom(frame.focus));
-    const awaited = near.flatMap(({ living, premises }) => (living ? [] : [premises]));
-    for (const { quarter, name } of [...[...goods.packsAbroad].map((pack) => ({ quarter: "venues", name: pack }) as const), ...awaited]) {
+    const wanted = near.flatMap(({ living, premises }) => (living ? [] : [premises]));
+    for (const { quarter, name } of [...[...goods.packsAbroad].map((name) => ({ quarter: "venues", name }) as const), ...wanted]) {
       if (!packages.has(name)) packages.set(name, orderVenue(quarter, name));
       packages.get(name)!.users.add(this);
     }
@@ -211,7 +208,7 @@ export class Venues implements Fixture {
     return this.#addresses.flatMap(({ living }) => living ?? []);
   }
 
-  #prepareNext(awaited: readonly Address[], { benches, things }: TownFrame): void {
+  #prepareNext(awaited: readonly Address[], { benches, things }: Pick<VenueFrame, "benches" | "things">): void {
     for (const name of things.goods.packsAbroad) if (packages.get(name)!.unpack()) return;
     for (const address of awaited) {
       const { name, stance, room } = address.premises;
