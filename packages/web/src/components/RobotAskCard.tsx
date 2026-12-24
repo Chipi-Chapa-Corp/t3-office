@@ -66,6 +66,9 @@ export function RobotAskCard({
         {question && (
           <>
             <span style={{ fontWeight: 600, fontSize: "1.0625rem", lineHeight: 1.35 }}>{question.question}</span>
+            {ask.kind === "call" && ask.context && (
+              <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.45, color: "var(--text-muted)" }}>{ask.context}</span>
+            )}
             <div style={{ display: "grid", gap: "0.375rem" }}>
               {question.options.map((option) => {
                 const isPicked = picked.includes(option.value ?? option.label);
@@ -78,7 +81,7 @@ export function RobotAskCard({
                     onClick={() => pick(option)}
                   >
                     <span style={{ fontWeight: 600 }}>{option.label}</span>
-                    <span style={{ color: "var(--text-muted)" }}>{option.description}</span>
+                    {option.description && <span style={{ color: "var(--text-muted)" }}>{option.description}</span>}
                   </button>
                 );
               })}
@@ -98,7 +101,7 @@ export function RobotAskCard({
               In my words
             </button>
           )}
-          {isVisiting && (
+          {(isVisiting || ask.kind === "call") && (
             <button type="button" style={{ ...PILL, color: "var(--text-muted)" }} onClick={sendBack}>
               Later
             </button>

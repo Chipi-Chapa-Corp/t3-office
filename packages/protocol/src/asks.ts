@@ -22,7 +22,9 @@ export const ApprovalAskSchema = z.object({
   prompt: z.string(),
 });
 
-export const AskSchema = z.discriminatedUnion("kind", [QuestionAskSchema, ApprovalAskSchema]);
+export const CallAskSchema = QuestionAskSchema.extend({ kind: z.literal("call"), context: z.string() });
+
+export const AskSchema = z.discriminatedUnion("kind", [QuestionAskSchema, ApprovalAskSchema, CallAskSchema]);
 export type Ask = z.infer<typeof AskSchema>;
 
 export const AskAnswersSchema = z.record(z.string(), z.union([z.string(), z.array(z.string())]));
