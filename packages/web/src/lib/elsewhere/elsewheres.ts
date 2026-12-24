@@ -13,6 +13,7 @@ import { BLINDFOLD, blendAir, type Gloom } from "./air.ts";
 import type { ElsewhereStore } from "./chronicle.ts";
 import type { Arrival, Companion, Elsewhere, Upstairs } from "./elsewhere.ts";
 import { LivingElsewhere, STANCE } from "./livingElsewhere.ts";
+import { Quiet } from "./quiet.ts";
 import { orderPlace } from "./placePackage.ts";
 
 const BLINK = 0.55;
@@ -52,6 +53,7 @@ interface Journey {
 }
 
 interface Raised extends Whereabouts {
+  readonly brief: string;
   readonly living: LivingElsewhere;
 }
 
@@ -62,6 +64,7 @@ export class Elsewheres {
   readonly #traveller: Traveller;
   readonly #packages = new Map<string, Package<Elsewhere>>();
   readonly #seenAt = new Map<string, Vec>();
+  readonly #quiet = new Quiet();
   #kit: Kit | null = null;
   #journey: Journey | null = null;
   #arrival: string | null = null;
@@ -111,6 +114,7 @@ export class Elsewheres {
 
   step(frame: Journeying): void {
     const { dt, clock, hour, day, visitors, selfId, overhead, sounds, crowd } = frame;
+    this.#quiet.keep(this.isAway);
     for (const delivery of this.#packages.values()) if (delivery.unpack()) break;
     const isArrived = this.#raised?.place === this.#store.where?.place && (this.#store.brief === null || this.#raised?.brief === this.#store.brief);
     const isBlind = this.#journey !== null || !isArrived;
@@ -130,6 +134,7 @@ export class Elsewheres {
   }
 
   dispose(): void {
+    this.#quiet.keep(false);
     this.#raze();
     for (const delivery of this.#packages.values()) delivery.dispose();
   }

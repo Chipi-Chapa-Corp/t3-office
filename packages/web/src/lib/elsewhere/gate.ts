@@ -10,7 +10,7 @@ import type { Churchyard } from "../underneath/churchyard.ts";
 import { THE_GRAVE } from "../underneath/stone/grave.ts";
 
 const READY_WITHIN = 45;
-const DAYLIGHT: Gloom = { air: { dark: 0, moon: 0, colour: 1, fog: { color: 0, from: 0, to: 1 }, ambient: { color: 0, strength: 0 } }, share: 0 };
+const DAYLIGHT: Gloom = { air: { dark: 0, moon: 0, colour: 1, fog: { color: 0, from: 0, to: 1 }, ambient: { color: 0, strength: 0 }, edge: { color: 0, strength: 0 } }, share: 0 };
 
 interface Beyond {
   readonly elsewheres: Elsewheres;

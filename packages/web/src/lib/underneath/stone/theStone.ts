@@ -26,7 +26,7 @@ const BEAT = 60 / TEMPO;
 const NOTE = "underneath-stone";
 const OPEN_FROM = 0.35;
 
-const GRAVE_AIR: Air = { dark: 0.9, moon: 0.75, colour: 0.12, fog: { color: 0x10161b, from: 3, to: 42 }, ambient: { color: 0x55636c, strength: 0.34 } };
+const GRAVE_AIR: Air = { dark: 0.9, moon: 0.75, colour: 0.12, fog: { color: 0x10161b, from: 3, to: 42 }, ambient: { color: 0x55636c, strength: 0.34 }, edge: { color: 0x93c5fd, strength: 0.2 } };
 
 export interface Mourner {
   readonly id: string;

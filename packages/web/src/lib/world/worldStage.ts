@@ -44,6 +44,8 @@ const CLEARER_ALOFT = 2.4;
 const MIRROR_REACH = 1.6;
 const MIRROR_HINT_HEIGHT = 2.15;
 
+export const EDGE = 0x93c5fd;
+
 export interface StageFrame {
   readonly world: BuiltOfficeWorld;
   readonly place: Neighbourhood;
@@ -55,6 +57,7 @@ export interface StageFrame {
   readonly peek: Peek;
   readonly walkers: readonly THREE.Vector3[];
   readonly sun: THREE.DirectionalLight;
+  readonly rim: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
   readonly day: number;
   readonly rain: number;
@@ -260,7 +263,8 @@ export class WorldStage {
     }
   }
 
-  #darken({ gloom: { air, share }, sun, hemi, day }: StageFrame): void {
+  #darken({ gloom: { air, share }, sun, rim, hemi, day }: StageFrame): void {
+    rim.color.set(EDGE);
     if (share === 0) return;
     const mix = (from: number, to: number) => THREE.MathUtils.lerp(from, to, share);
     const background = this.#scene.background as THREE.Color;
@@ -271,6 +275,8 @@ export class WorldStage {
     [fog.near, fog.far] = [mix(fog.near, air.fog.from), mix(fog.far, air.fog.to)];
     this.#sky.shroud(this.#tint, share);
     sun.intensity *= 1 - share;
+    rim.color.lerp(this.#tint.set(air.edge.color), share);
+    rim.intensity = mix(rim.intensity, air.edge.strength);
     hemi.color.lerp(this.#tint.set(air.ambient.color), share);
     hemi.groundColor.lerp(this.#tint, share);
     hemi.intensity = mix(hemi.intensity, air.ambient.strength);
