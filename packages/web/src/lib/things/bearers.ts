@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import type { Vec } from "../world/sculptor.ts";
 import { type BearerBody, reachWithArm, showHead } from "./bearerBody.ts";
-import { Cyclist } from "./cyclist3d.ts";
 import { dance } from "./dancing.ts";
 import type { Beat } from "./effects/boomboxes.ts";
 import { specOf } from "./catalog.ts";
@@ -12,7 +11,7 @@ import { LegSwing } from "./legSwing.ts";
 import { AT_REST, type Hold, type ThingCarry, type ThingMotion, type ThingSpec, type ThingUse } from "./thing.ts";
 import { Reaching } from "./reaching.ts";
 import { type Rider, standUp } from "./rider.ts";
-import { Skater } from "./skater3d.ts";
+import { riderFor } from "./riding.ts";
 import type { Carriage, IncomingThing } from "./thingStage.ts";
 import type { HeldThing, ThingStore } from "./thingStore.ts";
 
@@ -213,11 +212,11 @@ export class ThingBearers {
     }
     if (!bearer) {
       const { body } = step;
-      const seat = spec.use.type === "ride" ? spec.use.seat : null;
-      const rider = !isRiding ? null : seat ? new Cyclist(body, seat, step.yaw) : new Skater(body, step.yaw);
+      const hasSaddle = spec.use.type === "ride" && spec.use.on.type === "bicycle";
+      const rider = spec.use.type === "ride" && isRiding ? riderFor(spec.use.on, body, step.yaw) : null;
       const swing = { from: new THREE.Vector2(body.gait.root.position.x, body.gait.root.position.z), at: new THREE.Vector2(), speed: new THREE.Vector2() };
-      if (rider) this.#handovers.set(avatarId, new Handover(body, step.yaw, true, seat !== null));
-      bearer = { id: held.id, body, rider, hasSaddle: seat !== null, matrix: new THREE.Matrix4(), swing, dribbling: spec.dribble ? new Dribbling(spec.dribble) : null, motion: AT_REST, grasp: 0, used: 0, hands: BOTH_BUSY, fretting: null, caughtAt: this.#sky.caughtAt(held.id), heldFor: 0 };
+      if (rider) this.#handovers.set(avatarId, new Handover(body, step.yaw, true, hasSaddle));
+      bearer = { id: held.id, body, rider, hasSaddle, matrix: new THREE.Matrix4(), swing, dribbling: spec.dribble ? new Dribbling(spec.dribble) : null, motion: AT_REST, grasp: 0, used: 0, hands: BOTH_BUSY, fretting: null, caughtAt: this.#sky.caughtAt(held.id), heldFor: 0 };
       if (bearer.caughtAt) bearer.grasp = 1;
       this.#reaching.forget(avatarId);
       this.#bearers.set(avatarId, bearer);

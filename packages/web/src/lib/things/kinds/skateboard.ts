@@ -103,7 +103,7 @@ export const skateboard: ThingSpec = {
     type: "ride",
     start: "Ride",
     stop: "Pick up",
-    seat: null,
+    on: { type: "board" },
     signals: { keys: { Space: 0 }, hint: ["Space", "Jump, once more for a trick"], sound: (sounds, signal, loudness) => (signal === 0 ? sounds.playSkateboardPop(loudness) : sounds.playWhoosh(loudness * 0.7)) },
   },
   sound: (sounds, moment, loudness) => {

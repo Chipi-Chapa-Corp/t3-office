@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import { PAINT_CODE, type Vec } from "../../world/sculptor.ts";
 import { boxBody } from "../spots.ts";
-import { AT_REST, type ThingPiece, type ThingSpec } from "../thing.ts";
+import { AT_REST, type ThingMotion, type ThingPiece, type ThingSpec } from "../thing.ts";
 
 const UP = Math.PI / 2;
 const SIDES = [-1, 1] as const;
@@ -12,7 +12,7 @@ const STEEL = 0xb9bfc6;
 const CREAM = 0xf1e6d0;
 const WHEEL = 0.034;
 const WHEELS = [-0.1, -0.033, 0.033, 0.1] as const;
-const SOLE = 0.088;
+export const SOLE = 0.088;
 const APART = 0.085;
 const RING = 14;
 
@@ -59,7 +59,8 @@ function drawBoot(a: Carver): void {
   a.box([0.03, 0.022, 0.03], [0, 0.146, WHEEL + 0.008], SHELL, 0.006);
 }
 
-const pieces = (): ThingPiece[] => SIDES.map((side) => ({ asset: "rollerblades#boot", matrix: new THREE.Matrix4().makeTranslation(side * APART, 0, 0) }));
+const PAIR = SIDES.map((side) => new THREE.Matrix4().makeTranslation(side * APART, 0, 0));
+const pieces = ({ feet }: ThingMotion): ThingPiece[] => (feet ?? PAIR).map((matrix) => ({ asset: "rollerblades#boot", matrix }));
 
 export const rollerblades: ThingSpec = {
   name: "Rollerblades",
@@ -72,12 +73,12 @@ export const rollerblades: ThingSpec = {
   rests: { put: { roll: 0, lift: 0, motion: AT_REST }, fallen: [{ roll: 0, lift: 0, motion: AT_REST }] },
   body: boxBody([0, 0.17, 0], [0.27, 0.33, 0.28], 0.2, 0.5),
   carry: { type: "held", at: [-0.24, 0.62, 0.22], turn: [0, 0, 0], hands: [[0, 0.32, -0.05], null], gaze: 0, view: { at: [-0.3, -0.62, 0.55], turn: [0, 0.2, 0] } },
-  use: { type: "ride", start: "Put on", stop: "Take off", seat: null, signals: { keys: { Space: 0 }, hint: ["Space", "Jump"], sound: (sounds, _signal, loudness) => sounds.playSkateboardPop(loudness * 0.6) } },
+  use: { type: "ride", start: "Put on", stop: "Take off", on: { type: "blades" }, signals: { keys: { Space: 0 }, hint: ["Space", "Jump"], sound: (sounds, _signal, loudness) => sounds.playSkateboardPop(loudness * 0.6) } },
   sound: (sounds, moment, loudness) => sounds.playSkateboardPop(loudness * (moment === "knock" ? 0.7 : 0.35)),
 };
 
 const carve = (draw: (a: Carver) => void) => () => {
-  const a = new Carver(1301, 0.14);
+  const a = new Carver(1301, 0);
   draw(a);
   return a;
 };

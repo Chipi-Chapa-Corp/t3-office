@@ -21,6 +21,7 @@ const HEAD_LOW = [0.335, 0.2] as const;
 const HEAD_HIGH = [0.305, 0.31] as const;
 const BAR = [0.215, 0.96] as const;
 const BAR_HALF = 0.25;
+const FALLEN = 1.36;
 
 type Point = readonly [forward: number, height: number, side?: number];
 const p = ([forward, height, side = 0]: Point): Vec => [side, -forward, height];
@@ -68,8 +69,12 @@ const STILL = new THREE.Matrix4();
 const place = (forward: number, height: number) => new THREE.Matrix4().makeTranslation(0, height, forward);
 const STEERING = new THREE.Vector3(0, HEAD_HIGH[1] - HEAD_LOW[1], HEAD_HIGH[0] - HEAD_LOW[0]).normalize();
 
+const turnedBy = (steer: number) => place(...HEAD_LOW).multiply(new THREE.Matrix4().makeRotationAxis(STEERING, steer)).multiply(place(-HEAD_LOW[0], -HEAD_LOW[1]));
+
+export const barAt = (side: number, steer: number, to: THREE.Vector3): THREE.Vector3 => to.set(side, BAR[1], BAR[0]).applyMatrix4(turnedBy(steer));
+
 function pieces({ travel, steer }: ThingMotion): ThingPiece[] {
-  const turned = place(...HEAD_LOW).multiply(new THREE.Matrix4().makeRotationAxis(STEERING, steer)).multiply(place(-HEAD_LOW[0], -HEAD_LOW[1]));
+  const turned = turnedBy(steer);
   const rolled = new THREE.Matrix4().makeRotationX(travel / WHEEL);
   return [
     { asset: "scooter#deck", matrix: STILL },
@@ -87,10 +92,10 @@ export const scooter: ThingSpec = {
   halfLength: 0.5,
   isSolid: false,
   afloat: { seconds: 4, motion: (seconds, end) => ({ ...end, travel: 9 * (1 - Math.exp(-seconds / 1.4)) }) },
-  rests: { put: { roll: -0.14, lift: 0, motion: AT_REST }, fallen: SIDES.map((side) => ({ roll: side * 1.5, lift: 0.03, motion: AT_REST })) },
+  rests: { put: { roll: -0.14, lift: 0, motion: AT_REST }, fallen: SIDES.map((side) => ({ roll: side * FALLEN, lift: 0.062, motion: AT_REST })) },
   body: { ...boxBody([0, 0.4, 0], [0.3, 0.8, 0.9], 0.2, 0.42), sparks: true },
   carry: { type: "beside", offset: [0.36, 0.1], grip: [-0.16, BAR[1], BAR[0]] },
-  use: { type: "ride", start: "Ride", stop: "Get off", seat: null, signals: { keys: { Space: 0 }, hint: ["Space", "Jump"], sound: (sounds, _signal, loudness) => sounds.playSkateboardPop(loudness) } },
+  use: { type: "ride", start: "Ride", stop: "Get off", on: { type: "scooter" }, signals: { keys: { Space: 0 }, hint: ["Space", "Jump"], sound: (sounds, _signal, loudness) => sounds.playSkateboardPop(loudness) } },
   sound: (sounds, moment, loudness) => {
     if (moment === "knock") sounds.playBicycleClatter(loudness * 0.7);
     else if (moment === "scrape") sounds.playMetalScrape(loudness * 0.7);
@@ -98,8 +103,8 @@ export const scooter: ThingSpec = {
   },
 };
 
-const carve = (draw: (a: Carver) => void, shade: number) => () => {
-  const a = new Carver(1201, shade);
+const carve = (draw: (a: Carver) => void) => () => {
+  const a = new Carver(1201, 0);
   draw(a);
   return a;
 };
@@ -109,8 +114,8 @@ export const carveScooter = () => ({
     drawDeck(a);
     drawFork(a);
     for (const forward of [FRONT, REAR]) a.at(p([forward, WHEEL]), [0, 0, 0], () => drawWheel(a));
-  }, 0.16),
-  "scooter#deck": carve(drawDeck, 0.16),
-  "scooter#fork": carve(drawFork, 0.16),
-  "scooter#wheel": carve(drawWheel, 0),
+  }),
+  "scooter#deck": carve(drawDeck),
+  "scooter#fork": carve(drawFork),
+  "scooter#wheel": carve(drawWheel),
 });

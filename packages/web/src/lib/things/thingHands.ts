@@ -14,6 +14,7 @@ import { advance, type LeaningWorld, rehearseLean, type Search, seekLean } from 
 import { findSpot, type Wish } from "./placing.ts";
 import { spareOf } from "./racks.ts";
 import { collideThing, matrixOf } from "./spots.ts";
+import { tricksOn } from "./riding.ts";
 import { Skating } from "./skating.ts";
 import { type ThingSpec, throwOf } from "./thing.ts";
 import type { Carriage, FoundThing, IncomingThing, ThingStage } from "./thingStage.ts";
@@ -79,10 +80,10 @@ function hintHeld({ step, isUsed }: HeldThing, spec: ThingSpec): HintKeys {
   return [down];
 }
 
-const hintSpare = (spec: ThingSpec): HintKeys => [["E", `Take another ${spec.name.toLowerCase()}`]];
+const hintSpare = ({ name }: ThingSpec): HintKeys => [["E", `Take another ${name.toLowerCase()}`]];
 
 function hintLoose(spec: ThingSpec): HintKeys {
-  if (spec.use.type === "ride") return [["E", spec.use.start], ["Q", "Take"]];
+  if (spec.use.type === "ride") return [["E", `${spec.use.start} the ${spec.name.toLowerCase()}`], ["Q", "Take"]];
   const take = ["E", `Take the ${spec.name.toLowerCase()}`] as const;
   return isSpringy(spec) ? [take, ["Q", "Kick"]] : [take];
 }
@@ -91,6 +92,9 @@ const box = new THREE.Matrix4();
 const seen = new THREE.Ray();
 const size = new THREE.Vector3();
 const MIDDLE = new THREE.Vector3();
+
+const topOf = ({ spec: { body }, spot }: FoundThing): number =>
+  body.type === "rigid" ? Math.max(...body.corners.map((corner) => size.set(...corner).applyMatrix4(matrixOf(spot)).y)) : spot.at[1] + 0.25;
 
 function offCentre(sight: THREE.Ray, { spec: { body, halfLength }, spot }: FoundThing): number {
   const slack = sight.origin.distanceTo(size.set(...spot.at)) * TOLERANCE;
@@ -185,8 +189,9 @@ export class ThingHands {
   skatingOf(avatarId: string): Skating | null {
     const held = this.#store.heldBy(avatarId);
     const use = held?.isUsed ? specOf(held.id)!.use : null;
-    if (use?.type !== "ride" || use.seat) this.#skating = null;
-    else if (this.#skating?.id !== held!.id) this.#skating = { id: held!.id, skating: new Skating() };
+    const tricks = use?.type === "ride" ? tricksOn(use.on) : null;
+    if (!tricks) this.#skating = null;
+    else if (this.#skating?.id !== held!.id) this.#skating = { id: held!.id, skating: new Skating(tricks.length) };
     return this.#skating?.skating ?? null;
   }
 
@@ -261,8 +266,7 @@ export class ThingHands {
     const nearest = this.#nearest(world, rivalDistance, this.#offered());
     if (nearest) {
       const { spec, spot, isVacant } = nearest;
-      const above = spec.isSolid ? 1.35 : 0.45;
-      return { at: [spot.at[0], spot.at[1] + above, spot.at[2]], keys: isVacant ? hintSpare(spec) : hintLoose(spec) };
+      return { at: [spot.at[0], isVacant || spec.isSolid ? spot.at[1] + (spec.isSolid ? 1.35 : 0.45) : topOf(nearest) + 0.2, spot.at[2]], keys: isVacant ? hintSpare(spec) : hintLoose(spec) };
     }
     const worn = this.#store.wornBy(selfId);
     const use = worn && specOf(worn)!.use;

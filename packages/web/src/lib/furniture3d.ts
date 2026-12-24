@@ -123,7 +123,7 @@ const LIGHT_CONFIG: Partial<Record<FurnitureKind, FurnitureLightSpec>> = {
   vending_machine: { color: 0xe0f2fe, y: 1.5, distance: 15, decay: 1.15, maxIntensity: 3.4 },
   synth_station: { color: 0xa855f7, y: 1.15, distance: 13, decay: 1.2, maxIntensity: 2.6 },
   spray_rack: { color: 0xf472b6, y: 1.4, distance: 11, decay: 1.2, maxIntensity: 2.2 },
-  ride_rack: { color: 0x38bdf8, y: 1.4, distance: 11, decay: 1.2, maxIntensity: 2.2 },
+  ride_rack: { color: 0xffc878, y: 1.4, distance: 11, decay: 1.2, maxIntensity: 2.2 },
 };
 
 const GLOW_MAT_NAMES = [
