@@ -14,6 +14,7 @@ import { BIRD_PROPS } from "./birdProps.ts";
 import { PARK_PROPS } from "./parkProps.ts";
 import { SHOP_DOOR_PROPS } from "./shopDoorProps.ts";
 import { SHOP_PARTS } from "./shopParts.ts";
+import { SHOPFRONT_PROPS } from "./pieces/shopfront.ts";
 import { FACADE_PROPS, SHOP_PROPS } from "./shopProps.ts";
 import { STREET_PROPS } from "./street.ts";
 import { TOWN_PROPS } from "./townProps.ts";
@@ -34,6 +35,7 @@ const OUTDOORS: RecipeBook = {
   ...BIRD_PROPS,
   ...carvePigeon(),
   ...FACADE_PROPS,
+  ...SHOPFRONT_PROPS,
   ...SHOP_DOOR_PROPS,
   ...TOWN_EASTER_EGG_PROPS,
 };

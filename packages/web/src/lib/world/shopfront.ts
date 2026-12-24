@@ -2,7 +2,7 @@ import { BOARDS, FILM_TITLE } from "./cityPlan.ts";
 import type { Finish, Masonry, Opening } from "./masonry.ts";
 import type { Building } from "./plan.ts";
 import { seeded } from "./random.ts";
-import { cellCentre, DOOR, type FrontStyle, planShop, REVEAL, SHOP, type Shop } from "./shopPlan.ts";
+import { AWNING, cellCentre, DOOR, type FrontStyle, planShop, REVEAL, SHOP, type Shop } from "./shopPlan.ts";
 import { DOOR_ZONE, joineryOf, type Site, TRIM } from "./site.ts";
 
 export const SIGN_ROW = 1 / (BOARDS.length + 1);
@@ -11,6 +11,7 @@ const HEAD = DOOR.h;
 const TRANSOM = 1.98;
 const SILL = 0.2;
 const BEAM_STEP = 1.25;
+const ARM_IN = 0.03;
 const CEILING = 0xcfc6b6;
 const CUT_EDGE = 0x3a3230;
 const CLOTHS = [0x9c3f38, 0x2f5d50, 0x2f4468, 0xb27a35, 0x7a4a5e, 0x4f6b3c] as const;
@@ -24,12 +25,16 @@ export function signPaint(stone: Masonry, sign: number, x: number, y: number, w:
   stone.upright(x - w / 2, x + w / 2, y, y + h, z + 0.012, { kind: "sign", color, plan: [1 - (sign + 1) * SIGN_ROW, SIGN_ROW, 0, 0] });
 }
 
-export function awning({ stone, shade }: Site, w: number, y: number, color: number): void {
-  const [x0, x1, out, drop] = [-w / 2 + 0.2, w / 2 - 0.2, 1.05, 0.3];
+export function awning(site: Site, w: number, y: number, color: number): void {
+  const { stone, shade } = site;
+  const { out, drop } = AWNING;
+  const [x0, x1] = [-w / 2 + 0.2, w / 2 - 0.2];
   stone.quad([x0, y - drop, out], [x1, y - drop, out], [x1, y, 0.03], [x0, y, 0.03], "awning", color);
   stone.quad([x0, y - drop - 0.17, out], [x1, y - drop - 0.17, out], [x1, y - drop, out], [x0, y - drop, out], "awning", color, [1, 1, 0, 0]);
   for (const x of [x0, x1]) stone.quad([x, y - drop, out], [x, y - drop, 0.03], [x, y, 0.03], [x, y - 0.01, 0.05], "awning", color, [0, 1, 0, 0]);
   shade.quad([x0, y - drop, out], [x1, y - drop, out], [x1, y, 0], [x0, y, 0], "plain", 0);
+  site.hang("awning_rail", 0, y, 0, [x1 - x0, 1, 1]);
+  for (const x of [x0 + ARM_IN, x1 - ARM_IN]) site.hang("awning_arm", x, y, 0);
 }
 
 function doorway({ stone, glass }: Site, { x, w }: Opening, color: number): void {
@@ -90,13 +95,7 @@ export function raiseShopfront(site: Site, b: Building): void {
   const teeth = Math.round(w / 0.32);
   if (style !== "steel") for (let i = 0; i < teeth; i += 1) stone.relief(-w / 2 + ((i + 0.5) * w) / teeth, DOOR_ZONE - 0.18, 0.12, 0.08, 0.22, TRIM);
   if (style !== "arches" && rnd() < 0.62) awning(site, w, 2.48, CLOTHS[Math.floor(rnd() * CLOTHS.length)]!);
-  else {
-    for (let i = 0; i < cells; i += 1) {
-      const x = cellCentre(shop, i);
-      stone.beam([x, 3.12], [x, 3.2], 0.04, 0.5, IRON);
-      stone.box(x, 3.02, 0.5, 0.2, 0.1, 0.2, 0xffc878, "lamp");
-    }
-  }
+  else for (let i = 0; i < cells; i += 1) site.hang("sign_lamp", cellCentre(shop, i), DOOR_ZONE + 0.09, 0);
   raiseRoom(site, shop, openings);
 }
 

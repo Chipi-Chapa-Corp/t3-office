@@ -17,6 +17,7 @@ import type { PARK_PROPS } from "./parkProps.ts";
 import type { PERENNIAL_RECIPES } from "./perennials.ts";
 import type { SEAT_POSES } from "./seatPoses.ts";
 import type { SHOP_DOOR_PROPS } from "./shopDoorProps.ts";
+import type { SHOPFRONT_PROPS } from "./pieces/shopfront.ts";
 import type { FACADE_PROPS, SHOP_PROPS } from "./shopProps.ts";
 import type { SHRUB_RECIPES } from "./shrubs.ts";
 import type { STREET_PROPS } from "./street.ts";
@@ -32,6 +33,7 @@ type Carved =
   | typeof CINEMA_PROPS
   | typeof CITY_PROPS
   | typeof FACADE_PROPS
+  | typeof SHOPFRONT_PROPS
   | typeof FLORIST_PROPS
   | typeof GUITAR_SHOP_PROPS
   | typeof HALLWAY_PROPS
@@ -57,6 +59,8 @@ type Plant = keyof typeof TREE_FORMS | keyof typeof SHRUB_RECIPES | keyof typeof
 
 export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | VehicleName>, Answer>> = {
   arcade_row: "owes use",
+  awning_arm: "out of reach",
+  awning_rail: "out of reach",
   balloon_basket: "use",
   balloon_canopy: "out of reach",
   balloon_flame: "out of reach",
@@ -218,6 +222,7 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   shelf_paint: "owes take",
   shelf_toys: "built in",
   shop_bell: "use",
+  sign_lamp: "out of reach",
   site_frame: "built in",
   site_supplies: "built in",
   sleeve_wall: "built in",

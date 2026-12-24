@@ -25,6 +25,7 @@ const FACADE_GAP = 0.6;
 export const REVEAL = 0.3;
 export const SHOP = { wall: 0.16, floor: 0.05, height: 2.86, cut: 2.7, front: -REVEAL, canopy: 2.1 } as const;
 export const DOORSTEP_Y = GROUND_Y + BUILDING_LIFT + SHOP.floor;
+export const AWNING = { out: 1.05, drop: 0.3 } as const;
 export const DOOR = { w: 1.4, h: 2.4, jamb: 0.12, leaf: 1.96, z: -REVEAL + 0.06 } as const;
 
 export interface Decor {
