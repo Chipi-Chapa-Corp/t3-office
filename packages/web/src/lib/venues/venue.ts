@@ -2,7 +2,6 @@ import type { Bench, SolidShape } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
-import type { Carver } from "../world/carver.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import type { Fixture } from "../world/kitBatch.ts";
 import type { PackedKit } from "../world/kitFormat.ts";
@@ -11,12 +10,7 @@ import type { Placement, Quad } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { SeatPose } from "../world/seatPoses.ts";
 
-export type Recipes = Readonly<Record<string, () => Carver>>;
-
-export interface VenuePack {
-  readonly kit: PackedKit;
-  readonly solids: Readonly<Record<string, readonly SolidShape[]>>;
-}
+export type { PropPack as VenuePack, Recipes } from "../world/propPack.ts";
 
 export interface Room {
   readonly halfWidth: number;

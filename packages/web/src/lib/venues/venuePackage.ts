@@ -24,6 +24,7 @@ async function fetchPack<Plan>(loadPlan: () => Promise<{ readonly default: Plan 
 }
 
 export class Package<Plan> {
+  readonly users = new Set<object>();
   #delivered: (VenuePack & { readonly plan: Plan }) | null = null;
   #opened: Opened<Plan> | null = null;
   #failedAt = Infinity;

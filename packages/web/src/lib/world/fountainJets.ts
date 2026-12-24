@@ -124,7 +124,7 @@ export class FountainJets {
       const place = composeMatrix(placement, 1).clone();
       return { place, toLocal: place.clone().invert(), corners, sheet: new Sheets(new THREE.BufferGeometry().setAttribute("position", corners), this.#material, 1) };
     });
-    this.root.add(...this.#fountains.map(({ sheet }) => sheet.mesh));
+    for (const { sheet } of this.#fountains) this.root.add(sheet.mesh);
   }
 
   update(eye: THREE.Vector3, seconds: number): void {

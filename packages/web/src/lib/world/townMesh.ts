@@ -6,7 +6,7 @@ import { houseLights } from "./houseLights.ts";
 import { FACADE, FACADE_COLOR, FACADE_HEAD, NIGHT } from "./facadeShader.ts";
 import { shopGlass } from "./glass.ts";
 import { onRelease } from "../releases.ts";
-import { kitUniforms } from "./kitBatch.ts";
+import { type Fixture, kitUniforms } from "./kitBatch.ts";
 import { MASONRY_UNIT, UNPACK_PLAN } from "./masonry.ts";
 import { CLOSE_REACH, MIDWAY_REACH, type PackedMasonry, type PackedOutline, UNPACK_WALL } from "./quadStore.ts";
 import { WAVE_GLSL, WIND_GLSL, windUniforms } from "./wind.ts";
@@ -151,9 +151,15 @@ function wrapBlock({ x, z, stone, glass, shade }: RaisedBlock): THREE.Mesh[] {
   return parts;
 }
 
-export function wrapTown(blocks: readonly RaisedBlock[]): THREE.Group {
+export function wrapTown(blocks: readonly RaisedBlock[]): Fixture {
   signs.value ??= paintSigns();
+  const parts = blocks.flatMap(wrapBlock);
   const root = new THREE.Group();
-  root.add(...blocks.flatMap(wrapBlock));
-  return root;
+  if (parts.length > 0) root.add(...parts);
+  return {
+    root,
+    dispose() {
+      for (const { geometry } of parts) geometry.dispose();
+    },
+  };
 }

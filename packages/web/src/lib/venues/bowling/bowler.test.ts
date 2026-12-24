@@ -31,10 +31,10 @@ describe("the bowler's body", () => {
     }
   });
 
-  it("carries the ball before the chest and swings it through low, never into the floor", () => {
+  it("carries the ball where its own eyes see it and swings it through low, never into the floor", () => {
     const carried = poseAt(null).ball;
-    expect(carried.z).toBeGreaterThan(0.2);
-    expect(carried.y).toBeGreaterThan(0.9);
+    expect(carried.z).toBeGreaterThan(0.4);
+    expect(carried.y).toBeGreaterThan(1.3);
     const lowest = Math.min(...during.filter((second) => second < SWING.until).map((second) => poseAt(second).ball.y));
     expect(lowest).toBeGreaterThan(BALL_RADIUS);
     expect(poseAt(SWING.best).ball.y).toBeLessThan(lowest + 0.08);
