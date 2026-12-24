@@ -311,11 +311,13 @@ if (kind == ${SURFACE.lawn}) {
   tone = mix(tone, uSkyTone, 0.22) + caustic * vec3(0.2, 0.3, 0.28) * (0.35 + 0.65 * shore);
   float foam = sin(shore * 60.0 - uWindTime * 1.6) * 0.012;
   tone = mix(tone, vec3(0.86, 0.96, 0.95), smoothstep(0.935, 0.95, shore + foam) * 0.8);
-  tone *= 1.0 - 0.5 * uNight;
+  tone *= mix(vec3(1.0), vec3(0.22, 0.36, 0.56), uNight);
   shine = 0.75;
   vec3 sight = normalize(vSpot - cameraPosition);
-  vec2 slope = sight.xz / max(-sight.y, 0.12) + (vec2(softNoise(p * 2.6), softNoise(p.yx * 2.6 + 7.0)) - 0.5) * 0.7;
-  mirrored = (lampAbove(w, slope, 0.9) + lampAbove(w, slope, 1.8) + lampAbove(w, slope, 2.7)) * (0.04 + 0.2 * pow(1.0 + sight.y, 2.0)) * uNight;
+  vec2 ripple = vec2(softNoise(p * vec2(2.2, 5.0)), softNoise(p.yx * 2.6 + 7.0));
+  vec2 slope = sight.xz / max(-sight.y, 0.12) + (ripple - 0.5) * 0.9;
+  vec3 lamps = lampAbove(w, slope, 0.9) + lampAbove(w, slope, 1.8) + lampAbove(w, slope, 2.7);
+  mirrored = lamps * lamps * (0.01 + 0.07 * pow(1.0 + sight.y, 2.0)) * (0.3 + 1.6 * smoothstep(0.42, 0.72, ripple.x)) * uNight;
 } else if (kind == ${SURFACE.soil}) {
   tone *= 0.8 + 0.3 * softNoise(w * 2.2) + (hash21(floor(w * 14.0)) - 0.5) * 0.14 * (1.0 - far);
   float track = abs(fract(w.x * 0.34) - 0.5);
