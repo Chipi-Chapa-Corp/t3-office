@@ -1,4 +1,5 @@
 export const KIT_UNIT = 32;
+export const TO_UNIT = 32767 / KIT_UNIT;
 export const MATTE_CODE = 240;
 export const SHADOW_SUFFIX = "#shadow";
 
@@ -16,6 +17,6 @@ export function grown<T extends Int16Array | Int8Array | Uint8Array | Uint32Arra
   return to;
 }
 
-export function packGeometry(position: Int16Array<ArrayBuffer>, normal: Int8Array<ArrayBuffer>, tone: Uint8Array<ArrayBuffer>, index: readonly number[]): PackedGeometry {
-  return { position, normal, tone, index: position.length / 4 < 65536 ? Uint16Array.from(index) : Uint32Array.from(index) };
+export function packIndex(index: Uint32Array, vertexCount: number): PackedGeometry["index"] {
+  return vertexCount < 65536 ? Uint16Array.from(index) : Uint32Array.from(index);
 }
