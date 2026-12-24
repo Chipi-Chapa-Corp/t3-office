@@ -8,6 +8,7 @@ import { joinKits, KIT_UNIT, packModel } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { type Household, moveIn } from "./fittings/fitting.ts";
 import type { Window } from "./flat.ts";
+import { DAYLIGHT } from "./furnishing.ts";
 import { shapeSynthBuilder, synthBuilder } from "./homes/synthBuilder.ts";
 import { LINE_FOUR, shapeTramDriver, tramDriver } from "./homes/tramDriver.ts";
 import { HOME_PROPS } from "./props/common.ts";
@@ -36,6 +37,7 @@ const bounds = new Map(packed.map(({ models: [model] }): [string, Bounds] => [mo
 
 const isPartOf = (part: string, whole: string) => part.startsWith(whole) || (whole === "tram_front" && ["tram_controller", "tram_stool"].includes(part)) || (whole.startsWith("synth_wall") && ["synth_speaker", "synth_sequencer"].includes(part));
 const WINDOW: Window = { x: -0.91, z: -0.2, turn: 0, w: 1, h: 1.74, y: 0.6, arch: 0, balcony: null };
+const OPENINGS = [{ x: -2.75, z: -0.2 }, { x: -0.92, z: -0.2 }, { x: 2.05, z: -0.2 }] as const;
 
 function live(household: Household) {
   const venue = moveIn(household);
@@ -144,6 +146,32 @@ describe.each([
     room.deeds().forEach(({ press }) => press());
     room.step(3);
     expect([...untouched, ...lost()]).toEqual([]);
+  });
+
+  it("lets steam and smoke rise without a puff that jumps or bursts", () => {
+    const room = live(household);
+    const puffs = () => new Map([...room.shown].flatMap(([name, piece]): [string, Piece][] => (typeof piece !== "boolean" && piece.asset === "home_puff" ? [[name, piece]] : [])));
+    const burst: string[] = [];
+    let before = puffs();
+    for (let frame = 0; frame < 240; frame += 1) {
+      room.step(1 / 60);
+      const now = puffs();
+      for (const [name, { at, scale }] of now) {
+        const last = before.get(name)!;
+        const jumped = Math.hypot(...at.map((v, i) => v - last.at[i]!));
+        if (jumped > 0.03 && Math.max(scale![0], last.scale![0]) > 0.01) burst.push(`${name} by ${jumped.toFixed(2)}`);
+      }
+      before = now;
+    }
+    expect(before.size).toBeGreaterThan(0);
+    expect(burst).toEqual([]);
+  });
+
+  it("lets daylight in only where the street front has an opening", () => {
+    const { lights } = moveIn(household).furnish(ROOM);
+    const daylights = lights.filter(({ color }) => color === DAYLIGHT);
+    expect(daylights.length).toBeGreaterThan(0);
+    expect(daylights.filter(({ at: [x, , z] }) => !OPENINGS.some((opening) => Math.hypot(opening.x - x, opening.z - z) < 1)).map(({ at }) => at)).toEqual([]);
   });
 
   it("keeps every piece of furniture under the ceiling", () => {

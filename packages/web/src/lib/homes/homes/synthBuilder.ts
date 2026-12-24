@@ -88,7 +88,6 @@ export function synthBuilder(): Household {
       counter: drawers(against(kitchen, "back", 2.6, "home_counter", { tint: 0x2f3a52, scale: [0.66, 1, 1] }), [{ at: [0, 0.72, 0.575], scale: [1.07, 1.1, 1.6], tint: 0x2f3a52 }], [0, 0.8, 0.7]),
       cords: stand(against(kitchen, "right", 1.3, "synth_cords")),
       kitchen: lamp(put("home_ceiling_lamp", 2, -5.1, { up: CEILING.underCornice, tint: 0xf08a3c }), glow(2, 1.8, -5.1, 0xffb070, 1.5, 3.4), [0.75, 1.2, -4.45]),
-      kitchen_window: bareWindow(daylight(2.4, -5.9, 2.2, 3.5)),
 
       bed: sitOn({ synth_bed: [0.42, 1].map((out) => pose([0.12, 0.6, out], HALF_PI, LYING)) }, against(nook, "left", 1.2, "synth_bed", { tint: 0x3f86b8 })),
       foam: stand(...[0, 1, 2].flatMap((i) => [0, 1].map((k) => against(nook, "left", 0.55 + i * 0.52, "synth_foam", { up: 1.3 + k * 0.52, tint: (i + k) % 2 ? 0x23262f : 0xd9486e })))),

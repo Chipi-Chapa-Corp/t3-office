@@ -79,10 +79,12 @@ function stoveUnit(a: Carver): void {
   for (const x of SIDES) for (const y of [-0.14, -0.41]) a.ring(0.075, 0.008, [x * 0.15, y, 0.91], IRON, 12, 4);
 }
 
+export const SPOUT = { across: 0.155, up: 0.15 } as const;
+
 function kettle(a: Carver): void {
   turned(a, [[0.09, 0], [0.105, 0.04], [0.085, 0.13], [0.04, 0.16], [0, 0.165]], [0, 0, 0], WHITE, 14, PAINTED);
   a.ball(0.014, [0, 0, 0.175], IRON, 1);
-  a.tube([[0.08, 0, 0.07], [0.14, 0, 0.11], [0.155, 0, 0.15]], 0.014, WHITE, 6, PAINTED);
+  a.tube([[0.08, 0, 0.07], [0.14, 0, 0.11], [SPOUT.across, 0, SPOUT.up]], 0.014, WHITE, 6, PAINTED);
   a.ring(0.075, 0.009, [0, 0, 0.13], IRON, 10, 5, [UP, 0, 0], Math.PI);
 }
 
@@ -213,8 +215,8 @@ function stream(a: Carver): void {
   a.cylinder(0.015, 1, [0, 0, -1], 0x7cc6e0, 0, 8);
 }
 
-function steam(a: Carver): void {
-  for (const [x, y, z, r] of [[0, 0, 0, 0.03], [0.022, 0.01, 0.045, 0.038], [-0.014, -0.008, 0.095, 0.03]] as const) a.ball(r, [x, y, z], 0xf2f5f6, 1);
+function puff(a: Carver): void {
+  a.ball(0.5, [0, 0, 0], 0xf2f5f6, 2);
 }
 
 function hungClothes(a: Carver): void {
@@ -298,7 +300,7 @@ export const HOME_PROPS: Recipes = {
   home_bulb: made(33, bulb, 0),
   home_burner: made(34, burner, 0),
   home_stream: made(35, stream, 0),
-  home_steam: made(36, steam, 0),
+  home_puff: made(36, puff, 0),
   home_nightstand: made(10, nightstand),
   home_radiator: made(11, radiator),
   home_valve: made(37, valve, 0),

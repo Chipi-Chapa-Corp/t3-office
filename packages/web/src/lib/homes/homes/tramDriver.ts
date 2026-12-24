@@ -103,7 +103,6 @@ export function tramDriver(windows: readonly Window[]): Household {
       nightstand: drawers(against(bedroom, "right", 1.3, "home_nightstand"), [{ at: [0, 0.43, 0.385], scale: [1.02, 1, 1.1], tint: 0x6f4a33 }], [0, 0.5, 0.45]),
       bedside: stand(put("home_rug", 1.9, -4.85, { tint: 0xb0503c, scale: [0.7, 1, 0.5] })),
       bedroom: hung(2, -5, 0xb9cbd6, 1.5, 3.4, [0.9, 1.2, -4]),
-      bedroom_window: bareWindow(daylight(2.4, -5.9, 1, 4)),
 
       tub: { ...tap(against(bath, "left", 1.55, "home_tub"), [0.46, 0.74, 0.2], 0.32, [0.4, 0.85, 0.7]), seats: { home_tub: SEATS.home_tub } },
       basin: tap(against(bath, "right", 1.15, "home_basin"), [0, 0.91, 0.14], 0.17, [0, 0.95, 0.3]),

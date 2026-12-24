@@ -1,8 +1,9 @@
 import type { Piece, Ring, RoomLight } from "../../venues/venue.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { GROUNDED, LYING, pose } from "../../world/seatPoses.ts";
-import { DRAWER, FRIDGE, WARDROBE } from "../props/common.ts";
+import { DRAWER, FRIDGE, SPOUT, WARDROBE } from "../props/common.ts";
 import { type Fitting, STILL } from "./fitting.ts";
+import { plume } from "./plume.ts";
 import { CLANK, CLICK, CREAK, DRAWER_SLIDES, FLUSH, GAS, LATCH, RUNNING_WATER, RUSTLE, WHISTLE } from "./rings.ts";
 import { eased, everyBeat, Glide, switchBy, whenRung } from "./switches.ts";
 
@@ -13,7 +14,6 @@ const BOILS_AFTER = 14;
 const LAMP_WARMS_FOR = 0.25;
 const HEAT_TURNS = 2.4;
 const PIPES_KNOCK_EVERY = 11;
-const PUFF = { every: 1.6, rises: 0.42 } as const;
 const OPEN_CURTAIN = 0.11;
 const CURTAIN_WIDTH = 0.54;
 const BEHIND_CURTAINS = 0.25;
@@ -125,14 +125,11 @@ export function tap(body: Piece, spout: Vec, fall: number, handle: Vec): Fitting
 export function stove(body: Piece, kettle: Pick<Piece, "asset" | "tint">): Fitting {
   const plate: Vec = [-0.15, 0.91, 0.41];
   const pot = (wobble: number): Piece => ({ ...kettle, at: beside(body, [plate[0], plate[1] + 0.012, plate[2]]), turn: (body.turn ?? 0) + 2.4, roll: wobble });
-  const puff = (share: number): Piece => {
-    const size = 0.5 + share;
-    return { asset: "home_steam", at: beside(body, [plate[0] + 0.12, plate[1] + 0.2 + share * PUFF.rises, plate[2]]), scale: [size, size, size] };
-  };
+  const steam = plume(beside(pot(0), [SPOUT.across, SPOUT.up, 0]), { rises: 0.45, wide: 0.085 });
   return {
     ...STILL,
     pieces: [body],
-    moving: { burner: { asset: "home_burner", at: beside(body, plate) }, kettle: pot(0), steam: puff(0) },
+    moving: { burner: { asset: "home_burner", at: beside(body, plate) }, kettle: pot(0), ...steam.moving },
     run(live) {
       const at = beside(body, [0, 0.95, 0.6]);
       const flame = switchBy(live, { at, verbs: ["Put the kettle on", "Turn the stove off"], rings: [GAS, CLICK], lasts: STOVE_BURNS_FOR });
@@ -141,9 +138,8 @@ export function stove(body: Piece, kettle: Pick<Piece, "asset" | "tint">): Fitti
         const { isOn, since } = flame(moment);
         const isBoiling = isOn && since > BOILS_AFTER;
         live.show("burner", isOn);
-        live.show("steam", isBoiling);
         live.move("kettle", pot(isBoiling ? Math.sin(moment.clock * 47) * 0.02 : 0));
-        live.move("steam", puff((moment.clock / PUFF.every) % 1));
+        steam.blow(live, moment.clock, isBoiling);
         beat(moment.clock, () => isBoiling && live.play(WHISTLE, at));
       };
     },

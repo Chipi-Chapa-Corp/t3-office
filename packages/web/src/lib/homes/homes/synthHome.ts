@@ -1,6 +1,7 @@
 import type { LiveRoom, Piece, Ring } from "../../venues/venue.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { type Fitting, STILL } from "../fittings/fitting.ts";
+import { plume } from "../fittings/plume.ts";
 import { hiss, ringOf, tone } from "../fittings/rings.ts";
 import { everyBeat, Glide, switchBy, whenRung } from "../fittings/switches.ts";
 import { STEP_PADS } from "../props/synthBuilder.ts";
@@ -88,10 +89,10 @@ export function keyboard(body: Piece, at: Vec): Fitting {
 }
 
 export function solderIron(iron: Piece, tip: Vec, handle: Vec): Fitting {
-  const smoke = (share: number): Piece => ({ asset: "home_steam", at: [tip[0], tip[1] + share * 0.3, tip[2]], scale: [0.3 + share * 0.4, 0.3 + share * 0.4, 0.3 + share * 0.4] });
+  const smoke = plume(tip, { rises: 0.3, wide: 0.03 });
   return {
     ...STILL,
-    moving: { iron, smoke: smoke(0) },
+    moving: { iron, ...smoke.moving },
     run(live) {
       const work = switchBy(live, { at: handle, verbs: ["Solder the board", "Put the iron down"], rings: [SMOKE, BUTTON], lasts: SOLDERS_FOR });
       const beat = everyBeat(1.4);
@@ -99,8 +100,7 @@ export function solderIron(iron: Piece, tip: Vec, handle: Vec): Fitting {
         const { isOn, share } = work(moment);
         const dab = Math.abs(Math.sin(moment.clock * 3)) * 0.02 * share;
         live.move("iron", { ...iron, at: [iron.at[0] + (tip[0] - iron.at[0]) * share, iron.at[1] + (tip[1] - iron.at[1]) * share + dab, iron.at[2] + (tip[2] - iron.at[2]) * share] });
-        live.show("smoke", isOn && share > 0.9);
-        live.move("smoke", smoke((moment.clock / 1.4) % 1));
+        smoke.blow(live, moment.clock, isOn && share > 0.9);
         beat(moment.clock, () => isOn && live.play(SMOKE, tip));
       };
     },

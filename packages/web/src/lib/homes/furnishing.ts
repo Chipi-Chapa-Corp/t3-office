@@ -7,7 +7,7 @@ export interface Setting extends Pick<Piece, "tint" | "scale" | "turn"> {
   readonly up?: number;
 }
 
-const DAYLIGHT = 0xdcecff;
+export const DAYLIGHT = 0xdcecff;
 
 export function put(asset: string, x: number, z: number, { up = 0, out: _, ...setting }: Setting = {}): Piece {
   return { asset, at: [x, up, z], ...setting };
