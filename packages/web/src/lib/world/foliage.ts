@@ -80,7 +80,8 @@ export function clothe(plant: Plant, masses: readonly Mass[], { shades, kind, si
       const up = 1 - (2 * (i + 0.5)) / count;
       if (up < -0.35 && rnd() < 0.55) continue;
       const flat = Math.sqrt(1 - up * up);
-      const [east, south] = [Math.cos(i * GOLDEN + turn) * flat, Math.sin(i * GOLDEN + turn) * flat];
+      const east = Math.cos(i * GOLDEN + turn) * flat;
+      const south = Math.sin(i * GOLDEN + turn) * flat;
       const reach = mix(0.66, 1.04, Math.sqrt(rnd()));
       const x = cx + east * rx * reach;
       const y = cy + up * ry * reach;
@@ -94,9 +95,13 @@ export function clothe(plant: Plant, masses: readonly Mass[], { shades, kind, si
         isBuried = dx * dx + dy * dy + dz * dz < BURIED;
       }
       if (isBuried) continue;
-      const [ox, oy, oz] = [x - heart[0], (y - heart[1]) * 0.8, z - heart[2]];
+      const ox = x - heart[0];
+      const oy = (y - heart[1]) * 0.8;
+      const oz = z - heart[2];
       const pull = 0.45 / Math.sqrt(ox * ox + oy * oy + oz * oz + 1e-6);
-      const [nx, ny, nz] = [east + ox * pull, up + oy * pull + 0.3, south + oz * pull];
+      const nx = east + ox * pull;
+      const ny = up + oy * pull + 0.3;
+      const nz = south + oz * pull;
       const scale = 127 / Math.sqrt(nx * nx + ny * ny + nz * nz);
       const rise = (y - bottom) / height;
       const light = 0.33 + 0.26 * rise + 0.33 * up + 0.5 * (reach - 0.86) - shelter + (rnd() - 0.5) * 0.2;
@@ -122,7 +127,8 @@ export function drape(plant: Plant, masses: readonly Mass[], shades: Shades, { s
     for (let column = 0; column < columns; column += 1) {
       const spread = (column + 0.5) / columns - 0.5;
       const a = lead + spread * (isOuter ? 3.6 : 6.283) + (rnd() - 0.5) * 0.3;
-      const [east, south] = [Math.cos(a), Math.sin(a)];
+      const east = Math.cos(a);
+      const south = Math.sin(a);
       const out = mix(0.7, 1.04, rnd());
       const from = center[1] + radius[1] * 0.3;
       const hem = Math.max(floor + rnd() * 0.3, from - length * mix(0.6, 1, Math.cos(spread * Math.PI)) * mix(0.7, 1.15, rnd()));

@@ -29,8 +29,13 @@ export interface PackedGeometry {
 
 export type PackedKit = ReadonlyMap<string, PackedGeometry>;
 
-export function packGeometry(position: Int16Array<ArrayBuffer>, normal: Int8Array<ArrayBuffer>, tone: Uint8Array<ArrayBuffer>, index: readonly number[]): PackedGeometry {
-  return { position, normal, tone, index: position.length / 4 < 65536 ? Uint16Array.from(index) : Uint32Array.from(index) };
+export function grown<T extends Int16Array | Int8Array | Uint8Array | Uint32Array | Float64Array>(from: T, to: T): T {
+  to.set(from);
+  return to;
+}
+
+export function packIndex(index: Uint32Array, vertexCount: number): PackedGeometry["index"] {
+  return vertexCount < 65536 ? Uint16Array.from(index) : Uint32Array.from(index);
 }
 
 export function packSkin(skin: number): number {

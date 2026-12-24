@@ -1,24 +1,24 @@
-import * as THREE from "three";
-import { KIT_UNIT, LEAF_CORNERS, MATTE_CODE, type PackedGeometry, packGeometry, packSkin } from "./kitFormat.ts";
+import { grown, LEAF_CORNERS, MATTE_CODE, type PackedGeometry, packIndex, packSkin, TO_UNIT } from "./kitFormat.ts";
 
 export type Vec = readonly [number, number, number];
 
 export const PAINT_CODE = 237;
 export const GLOW_CODE = 215;
 
-const tint = new THREE.Color();
-
 export function mix(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
 export function blend(a: number, b: number, t: number): number {
-  const channel = (shift: number) => Math.round(mix((a >> shift) & 255, (b >> shift) & 255, Math.max(0, Math.min(1, t))));
-  return (channel(16) << 16) | (channel(8) << 8) | channel(0);
+  const share = Math.max(0, Math.min(1, t));
+  const red = mix(a >> 16, b >> 16, share);
+  const green = mix((a >> 8) & 255, (b >> 8) & 255, share);
+  const blue = mix(a & 255, b & 255, share);
+  return (Math.round(red) << 16) | (Math.round(green) << 8) | Math.round(blue);
 }
 
 export function unit([x, y, z]: Vec): Vec {
-  const n = Math.hypot(x, y, z) || 1;
+  const n = Math.sqrt(x * x + y * y + z * z) || 1;
   return [x / n, y / n, z / n];
 }
 
@@ -31,33 +31,71 @@ export function along(p: Vec, d: Vec, t: number): Vec {
 }
 
 export class Sculptor {
-  readonly #position: number[] = [];
-  readonly #normal: number[] = [];
-  readonly #tone: number[] = [];
-  readonly #index: number[] = [];
+  #position = new Int16Array(1024 * 4);
+  #normal = new Int8Array(1024 * 4);
+  #tone = new Uint8Array(1024 * 4);
+  #index = new Uint32Array(4096);
+  #count = 0;
+  #cornerCount = 0;
   code = MATTE_CODE;
   skin = 0;
 
+  #makeRoom(vertices: number): void {
+    const size = this.#position.length;
+    if ((this.#count + vertices) * 4 <= size) return;
+    this.#position = grown(this.#position, new Int16Array(size * 2));
+    this.#normal = grown(this.#normal, new Int8Array(size * 2));
+    this.#tone = grown(this.#tone, new Uint8Array(size * 2));
+  }
+
   vertex(p: Vec, n: Vec, color: number, sway = 0): number {
-    this.#position.push(p[0], p[1], p[2], 0);
-    this.#normal.push(n[0], n[1], n[2], this.skin / 127);
-    tint.setHex(color, THREE.LinearSRGBColorSpace);
-    this.#tone.push(tint.r, tint.g, tint.b, sway > 0 ? (MATTE_CODE + Math.round(Math.min(1, sway) * 15)) / 255 : this.code / 255);
-    return this.#position.length / 4 - 1;
+    this.#makeRoom(1);
+    const at = this.#count * 4;
+    this.#position[at] = Math.round(p[0] * TO_UNIT);
+    this.#position[at + 1] = Math.round(p[1] * TO_UNIT);
+    this.#position[at + 2] = Math.round(p[2] * TO_UNIT);
+    this.#normal[at] = Math.round(n[0] * 127);
+    this.#normal[at + 1] = Math.round(n[1] * 127);
+    this.#normal[at + 2] = Math.round(n[2] * 127);
+    this.#normal[at + 3] = packSkin(this.skin);
+    this.#tone[at] = color >> 16;
+    this.#tone[at + 1] = color >> 8;
+    this.#tone[at + 2] = color;
+    this.#tone[at + 3] = sway > 0 ? MATTE_CODE + Math.round(Math.min(1, sway) * 15) : this.code;
+    this.#count += 1;
+    return this.#count - 1;
   }
 
   triangle(a: number, b: number, c: number): void {
-    this.#index.push(a, b, c);
+    const at = this.#cornerCount;
+    if (at + 3 > this.#index.length) this.#index = grown(this.#index, new Uint32Array(this.#index.length * 2));
+    this.#index[at] = a;
+    this.#index[at + 1] = b;
+    this.#index[at + 2] = c;
+    this.#cornerCount = at + 3;
   }
 
   card(x: number, y: number, z: number, half: number, nx: number, ny: number, nz: number, color: number, skin: number, code: number): void {
-    const first = this.#position.length / 4;
-    LEAF_CORNERS.forEach(([u, v], corner) => {
-      this.#position.push(((x + (u * half) / 2) * KIT_UNIT) / 32767, ((y + v * half) * KIT_UNIT) / 32767, ((z + (u * half) / 2) * KIT_UNIT) / 32767, 0);
-      this.#normal.push(nx / 127, ny / 127, nz / 127, packSkin(skin + corner) / 127);
-      this.#tone.push((color >> 16) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255, code / 255);
-    });
-    this.#index.push(first, first + 1, first + 2, first, first + 2, first + 3);
+    this.#makeRoom(4);
+    const first = this.#count;
+    for (let corner = 0; corner < 4; corner += 1) {
+      const at = (first + corner) * 4;
+      const across = (LEAF_CORNERS[corner]![0] * half) / 2;
+      this.#position[at] = x + across;
+      this.#position[at + 1] = y + LEAF_CORNERS[corner]![1] * half;
+      this.#position[at + 2] = z + across;
+      this.#normal[at] = nx;
+      this.#normal[at + 1] = ny;
+      this.#normal[at + 2] = nz;
+      this.#normal[at + 3] = packSkin(skin + corner);
+      this.#tone[at] = color >> 16;
+      this.#tone[at + 1] = color >> 8;
+      this.#tone[at + 2] = color;
+      this.#tone[at + 3] = code;
+    }
+    this.#count += 4;
+    this.triangle(first, first + 1, first + 2);
+    this.triangle(first, first + 2, first + 3);
   }
 
   face(points: readonly Vec[], color: number | readonly number[], sway = 0): void {
@@ -132,11 +170,12 @@ export class Sculptor {
   }
 
   build(): PackedGeometry {
-    return packGeometry(
-      Int16Array.from(this.#position, (v) => Math.round((v / KIT_UNIT) * 32767)),
-      Int8Array.from(this.#normal, (v) => Math.round(v * 127)),
-      Uint8Array.from(this.#tone, (v) => Math.round(v * 255)),
-      this.#index,
-    );
+    const end = this.#count * 4;
+    return {
+      position: this.#position.slice(0, end),
+      normal: this.#normal.slice(0, end),
+      tone: this.#tone.slice(0, end),
+      index: packIndex(this.#index.subarray(0, this.#cornerCount), this.#count),
+    };
   }
 }
