@@ -97,7 +97,7 @@ const CARVED = {
       for (const side of SIDES) {
         const wall = (outline: readonly (readonly [number, number])[], thick: number, color: number, bevel: number) => a.plate(outline, thick, [side * (STAIR.halfWidth + 0.2) - thick / 2, 0, 0], color, bevel, { turn: [UP, 0, UP] });
         wall([[y0, HALL.floor], [y1, HALL.floor], [y1, topAt(y1) - 0.62], [y0, topAt(y0) - 0.62]], 0.4, WALL, 0);
-        wall(slab(0.61, 0), 0.4, i % 3 ? FLAG : FLAG_DARK, 0.02);
+        wall(slab(0.61, 0), 0.4, i % 3 ? FLAG : FLAG_DARK, 0);
         wall(slab(-0.005, -0.12), 0.54, SHELF, 0.028);
       }
     }
@@ -109,7 +109,7 @@ const CARVED = {
     for (let i = 1; i <= DAIS.steps; i += 1) {
       const from = (i / (DAIS.steps + 1)) * deep;
       const high = DAIS.rise / DAIS.steps;
-      for (const part of [-1, 0, 1]) a.at([part * (DAIS.halfWidth * 2) / 3, 0, 0], [0, 0, 0], () => tread(a, (DAIS.halfWidth * 2) / 3, deep / (DAIS.steps + 1) + 0.08, high + 0.05, [0, from + deep / (DAIS.steps + 1) / 2, i * high], i + part));
+      for (const side of SIDES) a.at([side * DAIS.halfWidth / 2, 0, 0], [0, 0, 0], () => tread(a, DAIS.halfWidth, deep / (DAIS.steps + 1) + 0.08, high + 0.05, [0, from + deep / (DAIS.steps + 1) / 2, i * high], i + side));
     }
     a.box([DAIS.halfWidth * 2, DAIS.top - HALL.far + 0.3, DAIS.rise - 0.17], [0, deep + (DAIS.top - HALL.far) / 2, (DAIS.rise - 0.17) / 2], FLAG_DARK);
     a.at([0, deep, DAIS.rise], [0, 0, 0], () => paving(a, DAIS.halfWidth * 2, DAIS.top - HALL.far, 11, 5, 0.5));

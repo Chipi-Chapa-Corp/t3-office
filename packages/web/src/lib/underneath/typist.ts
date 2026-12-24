@@ -20,7 +20,7 @@ export function mop(a: Carver): void {
   a.tube([[0.02, 0.02, 0.24], [0.09, 0.17, 1.42]], 0.014, PINE, 9, { smooth: 60 });
   a.ball(0.0165, [0.09, 0.17, 1.42], PINE, 1);
   a.tube([[-0.035, 0.015, 0.29], [0.075, 0.035, 0.29]], 0.017, HOOP, 7, { smooth: 60 });
-  for (let i = 0; i < 26; i += 1) {
+  for (let i = 0; i < 19; i += 1) {
     const angle = i * 2.4;
     const [x, y, reach] = [0.02 + Math.cos(angle) * 0.035, 0.025 + Math.sin(angle) * 0.02, 0.05 + a.random() * 0.05];
     a.tube([[x, y, 0.29], [x + Math.cos(angle) * reach * 0.6, y + Math.sin(angle) * reach * 0.6, 0.23], [x + Math.cos(angle) * reach, y + Math.sin(angle) * reach, 0.14 + a.random() * 0.04]], 0.0062, i % 3 ? STRAND : DIRTY, 5, { smooth: 80 });

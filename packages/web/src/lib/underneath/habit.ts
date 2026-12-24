@@ -47,7 +47,7 @@ function wrap(a: Carver, rings: readonly Ring[], columns: number, pleat: (angle:
 const litFromAbove = (angle: number): number => Math.max(0, Math.min(1, 0.32 + 0.68 * Math.sin(angle))) ** 1.4;
 
 function hood(a: Carver, at: Vec, { hoodFalls: falls, hoodDepth: depth }: Habit, isFine: boolean, big = 1): void {
-  const columns = isFine ? 26 : 10;
+  const columns = isFine ? 24 : 10;
   const angles = Array.from({ length: columns + 1 }, (_, i) => (i / columns) * TAU);
   const loop = (y: number, inner: number, tall: number, aside = 0, up = 0, brow = 0, lip = 0): Vec[] => angles.map((angle) => {
     const [across, rise] = [Math.cos(angle), Math.sin(angle)];
@@ -81,11 +81,11 @@ function hood(a: Carver, at: Vec, { hoodFalls: falls, hoodDepth: depth }: Habit,
 
 function collar(a: Carver, [x, y, z]: Vec, girth: number): void {
   for (const [wide, deep, up, thick, tilt] of [[0.155, 0.125, -0.05, 0.034, 0.03], [0.128, 0.112, -0.004, 0.028, 0.045]] as const) {
-    const roll = Array.from({ length: 16 }, (_, i): Vec => {
-      const angle = (i / 16) * TAU;
+    const roll = Array.from({ length: 14 }, (_, i): Vec => {
+      const angle = (i / 14) * TAU;
       return [x + Math.cos(angle) * wide * girth, y - 0.012 + Math.sin(angle) * deep * girth, z + up + Math.sin(angle) * tilt + 0.006 * Math.sin(angle * 3 + up * 90)];
     });
-    a.tube(roll, thick, up < 0 ? CLOTH : FOLD, 6, { isClosed: true, smooth: 80 });
+    a.tube(roll, thick, up < 0 ? CLOTH : FOLD, 5, { isClosed: true, smooth: 80 });
   }
 }
 
@@ -97,7 +97,7 @@ function cape(a: Carver, neck: Vec, girth: number, isFine: boolean, long = 1): v
 }
 
 function sleeve(a: Carver, path: readonly [Vec, Vec, Vec], isFine: boolean, wide = 1): void {
-  const columns = isFine ? 14 : 6;
+  const columns = isFine ? 12 : 6;
   const [shoulder, elbow, wrist] = path;
   const between = (from: Vec, to: Vec, s: number): Vec => [from[0] + (to[0] - from[0]) * s, from[1] + (to[1] - from[1]) * s, from[2] + (to[2] - from[2]) * s];
   const stations: readonly (readonly [Vec, number, number])[] = [[shoulder, 0.085, 0], [between(shoulder, elbow, 0.55), 0.075, 0], [elbow, 0.078, 0.01], [between(elbow, wrist, 0.45), 0.078, 0.03 * wide], [between(elbow, wrist, 0.85), 0.088 * wide, 0.07 * wide], [wrist, 0.094 * wide, 0.09 * wide]];
@@ -121,15 +121,15 @@ function sleeve(a: Carver, path: readonly [Vec, Vec, Vec], isFine: boolean, wide
 function hand(a: Carver, wrist: Vec, side: number, fingers: readonly (readonly [Vec, Vec, Vec])[], thumb: readonly [Vec, Vec, Vec]): void {
   const [x, y, z] = wrist;
   a.tube([[x + side * 0.012, y + 0.09, z - 0.006], [x, y, z]], 0.024, SKIN, 8, { smooth: 80 });
-  a.ball(0.034, [x, y - 0.035, z], SKIN, 2, { stretch: [1.05, 1.35, 0.62] });
+  a.ball(0.034, [x, y - 0.035, z], SKIN, 1, { stretch: [1.05, 1.35, 0.62] });
   for (const finger of [...fingers, thumb]) {
     a.tube(finger.map(([fx, fy, fz]): Vec => [x + fx, y + fy, z + fz]), 0.0088, SKIN, 6, { smooth: 80 });
   }
 }
 
 function rope(a: Carver, waist: Ring, girth: number, isSeated = false): void {
-  const around = Array.from({ length: 20 }, (_, i): Vec => [Math.cos((i / 20) * TAU) * waist.wide * girth * 1.06, waist.back + Math.sin((i / 20) * TAU) * waist.deep * girth * 1.08, waist.z + 0.008 * Math.sin(i)]);
-  a.tube(around, 0.013, ROPE, 6, { isClosed: true, smooth: 80 });
+  const around = Array.from({ length: 16 }, (_, i): Vec => [Math.cos((i / 16) * TAU) * waist.wide * girth * 1.06, waist.back + Math.sin((i / 16) * TAU) * waist.deep * girth * 1.08, waist.z + 0.008 * Math.sin(i)]);
+  a.tube(around, 0.013, ROPE, 5, { isClosed: true, smooth: 80 });
   const [x, y, z] = [0.07, waist.back - waist.deep * girth * 1.1, waist.z];
   a.ball(0.026, [x, y, z], ROPE, 1, { stretch: [1.2, 0.8, 1] });
   if (isSeated) return;
@@ -168,7 +168,7 @@ const forSide = (side: number, fingers: readonly (readonly [Vec, Vec, Vec])[]) =
 export function walking(a: Carver, habit: Habit, isFine: boolean): void {
   const { girth, stoop } = habit;
   const rings = leaning(STANDING, 1.04, stoop * 0.5);
-  wrap(a, isFine ? rings : rings.filter((_, i) => ![1, 3, 6, 8].includes(i)), isFine ? 58 : 14, pleats(a, isFine ? 11 : 5), girth);
+  wrap(a, isFine ? rings : rings.filter((_, i) => ![1, 3, 6, 8].includes(i)), isFine ? 48 : 14, pleats(a, isFine ? 11 : 5), girth);
   const neck: Vec = [0, 0.02 - stoop * 0.5, 1.52 - stoop * 0.25];
   cape(a, neck, girth, isFine);
   hood(a, walkingHood(habit), habit, isFine);
@@ -186,7 +186,7 @@ export function walking(a: Carver, habit: Habit, isFine: boolean): void {
 export function sitting(a: Carver, habit: Habit, isFine: boolean): void {
   const { girth, stoop } = habit;
   const rings = leaning(SEATED, 0.64, stoop);
-  wrap(a, isFine ? rings : rings.filter((_, i) => ![1, 2, 4, 6, 8].includes(i)), isFine ? 50 : 12, pleats(a, isFine ? 9 : 4), girth);
+  wrap(a, isFine ? rings : rings.filter((_, i) => ![1, 2, 4, 6, 8].includes(i)), isFine ? 42 : 12, pleats(a, isFine ? 9 : 4), girth);
   const neck: Vec = [0, 0.05 - stoop, 1.13 - stoop * 0.25];
   cape(a, neck, girth, isFine);
   hood(a, sittingHood(habit), habit, isFine);
@@ -200,7 +200,7 @@ export function sitting(a: Carver, habit: Habit, isFine: boolean): void {
 
 export function waiting(a: Carver, habit: Habit): void {
   const { girth, stoop } = habit;
-  wrap(a, leaning(STANDING, 1.04, stoop * 0.5), 58, pleats(a, 13), girth);
+  wrap(a, leaning(STANDING, 1.04, stoop * 0.5), 48, pleats(a, 13), girth);
   cape(a, [0, 0.02 - stoop * 0.5, 1.52 - stoop * 0.25], girth, true);
   hood(a, walkingHood(habit), habit, true);
   rope(a, STANDING[6], girth);
@@ -221,14 +221,14 @@ export function distant(a: Carver, { girth }: Habit, isSeated: boolean): void {
 
 export function mantle(a: Carver, habit: Habit): void {
   const girth = 1.3;
-  wrap(a, STANDING.slice(0, -1), 50, pleats(a, 11), girth);
+  wrap(a, STANDING.slice(0, -1), 42, pleats(a, 11), girth);
   cape(a, [0, 0.03, 1.56], 1.52, true, 1.7);
   rope(a, STANDING[6], girth);
   hood(a, [0, 0.05, 1.7], habit, true, 1.55);
 }
 
 export function hanging(a: Carver, habit: Habit): void {
-  wrap(a, [ring(0.22, 0.2, 0.11, 0, 0.32), ring(0.26, 0.19, 0.1, 0, 0.3), ring(0.75, 0.175, 0.09, 0, 0.26), ring(1.15, 0.165, 0.085, 0, 0.16), ring(1.42, 0.17, 0.08, 0, 0.08), ring(1.58, 0.09, 0.055, 0, 0.02), ring(1.68, 0.03, 0.025, 0.03, 0)], 46, pleats(a, 8), 1);
+  wrap(a, [ring(0.22, 0.2, 0.11, 0, 0.32), ring(0.26, 0.19, 0.1, 0, 0.3), ring(0.75, 0.175, 0.09, 0, 0.26), ring(1.15, 0.165, 0.085, 0, 0.16), ring(1.42, 0.17, 0.08, 0, 0.08), ring(1.58, 0.09, 0.055, 0, 0.02), ring(1.68, 0.03, 0.025, 0.03, 0)], 38, pleats(a, 8), 1);
   for (const side of SIDES) sleeve(a, [[side * 0.1, 0, 1.5], [side * 0.19, -0.01, 1.2], [side * 0.2, -0.02, 0.9]], true, 0.8);
   a.at([0, 0, 1.64], [0, 0, 0], () => wrap(a, [ring(-0.4, 0.22, 0.12, 0, 0.2), ring(-0.38, 0.23, 0.13, 0, 0.18), ring(-0.2, 0.17, 0.1, 0, 0.1), ring(-0.04, 0.07, 0.06, 0, 0.03), ring(0.03, 0.03, 0.03, 0.02, 0)], 34, pleats(a, 7), 1, 0.03));
   a.at([0, -0.1, 1.5], [UP * 0.86, 0, 0.1], () => hood(a, [0, 0, 0], habit, true, 0.92));

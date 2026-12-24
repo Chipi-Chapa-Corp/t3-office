@@ -190,9 +190,9 @@ export function sconce(a: Carver): void {
   for (let i = 0; i < 12; i += 1) {
     const angle = (i / 12) * TAU;
     const [x, y, tall] = [Math.cos(angle) * reach, Math.sin(angle) * reach, 0.18 + (i % 3) * 0.07];
-    a.lathe([[0.02, 0], [0.075, 0.03], [0.08, 0.042], [0.03, 0.04]], [x, y, 0.09], BRASS, 12, { smooth: 60 });
-    a.at([x, y, 0.12], [0, 0, angle], () => a.lathe([[0.034, 0], [0.028, tall * 0.4], [0.029, tall - 0.01], [0.02, tall]], [0, 0, 0], WAX, 9, { smooth: 60 }));
-    a.lathe([[0.002, 0], [0.018, 0.03], [0.014, 0.07], [0.0005, 0.14]], [x, y, 0.12 + tall], FLAME, 8, { glow: true, smooth: 80 });
+    a.lathe([[0.02, 0], [0.075, 0.03], [0.08, 0.042], [0.03, 0.04]], [x, y, 0.09], BRASS, 9, { smooth: 60 });
+    a.at([x, y, 0.12], [0, 0, angle], () => a.lathe([[0.034, 0], [0.028, tall * 0.4], [0.029, tall - 0.01], [0.02, tall]], [0, 0, 0], WAX, 7, { smooth: 60 }));
+    a.lathe([[0.002, 0], [0.018, 0.03], [0.014, 0.07], [0.0005, 0.14]], [x, y, 0.12 + tall], FLAME, 6, { glow: true, smooth: 80 });
     if (i % 3 === 0) a.tube([[Math.cos(angle) * 1.08, Math.sin(angle) * 1.08, -0.34], [Math.cos(angle) * 1.3, Math.sin(angle) * 1.3, -0.2], [x, y, 0]], 0.022, ENAMEL, 6, { smooth: 60 });
   }
 }

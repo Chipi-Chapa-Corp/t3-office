@@ -128,7 +128,7 @@ export function doorLeaf(a: Carver): void {
 }
 
 const HEAT = [0xffc070, 0xff9a40, 0xe86a1c, 0xb8420c, 0x7a2406, 0x3c0f03, 0x140401] as const;
-const SHADES = 9;
+const SHADES = 6;
 
 export function speakingMouth(a: Carver): void {
   const [columns, steps] = [24, (HEAT.length - 1) * SHADES] as const;
