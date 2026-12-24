@@ -4,6 +4,7 @@ import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
 import { BUILDING_LIFT, GROUND_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardenPlan.ts";
 import { findZones, furnishOffice, layOfficeFloor, OfficePlan } from "./officePlan.ts";
+import { POND } from "./parkLayout.ts";
 import type { Glow, Placement, Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
@@ -253,6 +254,8 @@ export class WorldStage {
       const fill = (q: Quad, pad = 0) => context.fillRect(q.x0 - pad, q.z0 - pad, q.x1 - q.x0 + pad * 2, q.z1 - q.z0 + pad * 2);
       context.fillStyle = "rgb(176, 40, 0)";
       fill(area);
+      context.fillStyle = "rgb(104, 0, 0)";
+      fill(yard);
       for (const { x, z, r } of garden.shaggy) {
         const gradient = context.createRadialGradient(x, z, r * 0.3, x, z, r + 1.3);
         gradient.addColorStop(0, "rgba(255, 235, 0, 0.95)");
@@ -266,21 +269,19 @@ export class WorldStage {
       fill(place.skatepark, 0.3);
       for (const q of [plan.hall, plan.patio, ...plan.passages, ...plan.rooms.map((room) => room.quad)]) fill(q, 0.2);
       fill(garden.site, -0.7);
-      const gate = { x0: yard.x0 - 0.2, x1: plan.hall.x0, z0: (plan.hall.z0 + plan.hall.z1) / 2 - 1.55, z1: (plan.hall.z0 + plan.hall.z1) / 2 + 1.55 };
-      fill(gate);
-      const middle = (gate.x0 + 0.2 + gate.x1) / 2;
-      fill({ x0: middle - 2.05, x1: middle + 2.05, z0: gate.z0 - 1.7, z1: gate.z1 + 1.7 });
+      for (const q of garden.paved) fill(q, 0.05);
+      for (const q of garden.bare) fill(q);
       context.lineJoin = context.lineCap = "round";
-      for (const { points, width } of garden.paths) {
+      for (const { points, width } of garden.walks) {
         context.lineWidth = width - 0.3;
         context.beginPath();
         points.forEach(([x, z], i) => (i === 0 ? context.moveTo(x, z) : context.lineTo(x, z)));
         context.stroke();
       }
-      for (const { x, z, r } of garden.bare) {
-        if (r < 3 || r > 3.4) continue;
+      const pool = garden.pond ? [{ ...garden.pond, rx: POND.halfLength, rz: POND.halfWidth }] : [];
+      for (const { x, z, rx, rz } of [...pool, ...garden.clearings.map(({ x, z, r }) => ({ x, z, rx: r, rz: r }))]) {
         context.beginPath();
-        context.ellipse(x, z, 3.1, 2.25, 0, 0, Math.PI * 2);
+        context.ellipse(x, z, rx + 0.05, rz + 0.05, 0, 0, Math.PI * 2);
         context.fill();
       }
     });

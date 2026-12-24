@@ -79,6 +79,8 @@ export interface GroundPainter {
   field(q: Quad, steps: number, heightAt: (x: number, z: number) => number, kind: SurfaceKind, color: number): void;
 }
 
+export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "bush_b", "hedge"]);
+
 export const UNPAINTED: GroundPainter = { rect() {}, disc() {}, path() {}, strip() {}, field() {} };
 
 export function inQuad(q: Quad, x: number, z: number, pad = 0): boolean {

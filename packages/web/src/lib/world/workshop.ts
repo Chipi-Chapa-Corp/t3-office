@@ -3,6 +3,7 @@ import { CITY_PROPS } from "./cityProps.ts";
 import { FLORA_RECIPES } from "./flora.ts";
 import { type PackedGeometry, type PackedKit, SHADOW_SUFFIX } from "./kitFormat.ts";
 import { OFFICE_PROPS } from "./officeProps.ts";
+import { PARK_PROPS } from "./parkProps.ts";
 import { SHOP_PROPS } from "./shopProps.ts";
 import { STREET_PROPS } from "./street.ts";
 
@@ -17,7 +18,7 @@ function carve(recipes: Readonly<Record<string, () => Carver>>): [string, Packed
 
 export const WORKSHOPS = {
   town: () => [
-    ...carve({ ...OFFICE_PROPS, ...CITY_PROPS }),
+    ...carve({ ...OFFICE_PROPS, ...CITY_PROPS, ...PARK_PROPS }),
     ...Object.entries(STREET_PROPS).map(([name, make]): [string, PackedGeometry] => [name, make().build()]),
     ...Object.entries(FLORA_RECIPES).map(([name, make]): [string, PackedGeometry] => [name, make()]),
   ],

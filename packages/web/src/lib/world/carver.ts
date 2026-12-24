@@ -285,11 +285,11 @@ export class Carver {
     this.at(at, turn, () => this.tube(path, thickness, color, sides, { isClosed }));
   }
 
-  skin(left: readonly Vec[], right: readonly Vec[], center: Vec, color: number): void {
+  skin(left: readonly Vec[], right: readonly Vec[], center: Vec, color: number, finish: Finish = {}): void {
     const points = left.flatMap((p, i) => [p, right[i]!]);
     const normals = points.map(([x, y, z]) => new THREE.Vector3(x - center[0], y - center[1], (z - center[2]) * 0.7).normalize());
     const faces = left.slice(1).map((_, i) => [i * 2, i * 2 + 1, i * 2 + 3, i * 2 + 2]);
-    this.#emit(points, faces, new THREE.Matrix4(), color, {}, normals);
+    this.#emit(points, faces, new THREE.Matrix4(), color, finish, normals);
   }
 
   leaf(length: number, width: number, at: Vec, turn: Vec, tip: number, base: number, sway: number): void {
