@@ -109,7 +109,7 @@ describe("the day of the cat", () => {
   });
 
   it("is walked around by the janitor while she lies on the floor", () => {
-    const strokes = [{ id: "g", authorId: "a", authorName: "a", color: "#fff", radius: 0.3, surface: "floor" as const, points: [{ x: (hall.x + hall.w * 0.9) * WORLD_SCALE, y: 0, z: (hall.y + hall.h * 0.5) * WORLD_SCALE }], timestamp: 0 }];
+    const strokes = [{ id: "g", authorId: "a", authorName: "a", color: "#fff", radius: 0.3, surface: "floor" as const, nx: 0, ny: 1, nz: 0, points: [{ x: (hall.x + hall.w * 0.9) * WORLD_SCALE, y: 0, z: (hall.y + hall.h * 0.5) * WORLD_SCALE }], timestamp: 0 }];
     const nearestTo = (lying: Point2D | null) => {
       const way: Point2D[] = [];
       const janitor = new JanitorController({ getLayout: () => layout, getLyingCat: () => lying, getGraffitiStrokes: () => strokes, eraseGraffitiAt: () => strokes.splice(0).length, onStateChange: ({ x, y }) => way.push({ x, y }), sleepDurationMs: 0 });
