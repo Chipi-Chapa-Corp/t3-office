@@ -12,6 +12,7 @@ const STANDING = [
   ["cat", "Pet Zaplatka", "petted"],
   ["spring", "Wind it up", "wound it up"],
   ["thing", "Take", "took"],
+  ["guard", "Talk", "talked"],
   ["handle", "Let off steam", "let off steam"],
   ["deed", "Ring the bell", "rang"],
   ["seat", "Sit down", "sat"],
@@ -44,9 +45,10 @@ const furniture = (id: string, kind: PlacedFurniture["kind"]): PlacedFurniture =
 interface Eyes {
   readonly sees: (spot: { readonly x: number; readonly z: number }) => boolean;
   readonly aimsAt: PlacedFurniture | null;
+  readonly isRoomOpen?: boolean;
 }
 
-function standAmong(features: readonly Feature[], sittingOnId: string | null = null, eyes: Eyes | null = null) {
+function standAmong(features: readonly Feature[], sittingOnId: string | null = null, eyes: Eyes | null = null, isNewlySeated = false) {
   const done: string[] = [];
   const has = (feature: Feature) => features.includes(feature);
   const does = (deed: string) => () => void done.push(deed);
@@ -60,12 +62,13 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
     stopHere: does("asked to stop"),
   };
   const placed = [has("sofa") && furniture("sofa", "sofa"), has("lamp") && furniture("lamp", "neon_sign")].filter((item) => item !== false);
-  const aimedLabel = eyes?.aimsAt ? hintToUse(eyes.aimsAt) : null;
+  const aimedLabel = eyes?.aimsAt ? hintToUse(eyes.aimsAt, eyes.isRoomOpen ?? true) : null;
   const around = {
     selfId: "me",
     self: { x: 0, y: 0, floor: 0, vx: 0, vy: 0, angle: 0, sittingOnId },
     at: [0, 0],
     feet: new THREE.Vector3(5, 0, 0),
+    isNewlySeated,
     freeHands: 2,
     freeSeat: !sittingOnId && (has("seat") || has("tram seat")) ? seat : null,
     ride: sittingOnId === "tram" || sittingOnId === "cab" ? { id: sittingOnId, carrier: sittingOnId === "cab" ? cabs : carrier } : null,
@@ -74,6 +77,8 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
     furniture: new Map(placed.map((item) => [item.id, item])),
     props: {
       openBoard: null,
+      layout: { hallwayRect: { x: 0, y: 0, w: 1000, h: 1000 } },
+      onSelectVakhter: has("guard") ? does("talked") : undefined,
       focusedStand: null,
       onUseMirror: does("changed the look"),
       onInteractFurniture: (id: string) => done.push(`used ${id}`),
@@ -143,7 +148,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
     chooseLift(offersAround(around))?.();
     return done.at(-1);
   };
-  return { note: tag?.label.note, shines: tag?.shines, verb: verbOn("E"), liftVerb: verbOn("Q"), done, lift };
+  return { keys: tag?.label.keys ?? [], note: tag?.label.note, shines: tag?.shines, verb: verbOn("E"), liftVerb: verbOn("Q"), done, lift };
 }
 
 const subsetsOf = <T>(all: readonly T[]): T[][] => all.reduce<T[][]>((sets, one) => [...sets, ...sets.map((set) => [...set, one])], [[]]);
@@ -204,6 +209,18 @@ describe("what one can do here", () => {
       expect(standAmong(["thing", "seat"], null, tank)).toMatchObject({ verb: "Take", done: ["took"] });
       for (const feature of ["handle", "deed", "seat", "mirror", "whiteboard", "page", "telescope", "egg"] as const) expect(standAmong([feature], null, tank), feature).toMatchObject({ verb: "Feed the fish", done: ["used tank"] });
     });
+  });
+
+  it("tells somebody who has just sat down how to get up again, and then keeps quiet", () => {
+    expect(standAmong([], "seat:bench-0-0", null, true)).toMatchObject({ verb: "Stand up", done: ["stood up"] });
+    expect(standAmong(["sofa"], "sofa", null, true).keys).toEqual([["W A S D", "Get up"]]);
+    for (const seat of ["seat:bench-0-0", "sofa"]) expect(standAmong(["sofa"], seat).keys).toEqual([]);
+  });
+
+  it("promises nothing that a locked room refuses, but still lets one sit and play there", () => {
+    const inLockedRoom = (kind: PlacedFurniture["kind"]) => standAmong([], null, { sees: () => true, aimsAt: furniture("it", kind), isRoomOpen: false }).verb;
+    expect((["fireplace", "neon_sign", "espresso_bar", "plant"] as const).map(inLockedRoom)).toEqual([undefined, undefined, undefined, undefined]);
+    expect([inLockedRoom("armchair"), inLockedRoom("chess_table")]).toEqual(["Sit down", "Play chess"]);
   });
 
   it("lights up a thing only while its label is the one shown", () => {

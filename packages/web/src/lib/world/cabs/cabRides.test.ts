@@ -24,7 +24,7 @@ const FRAME = {
 };
 const NOON = 1_800_000_000;
 const STEP = 1 / 30;
-const EMPTY = { people: [], vehicles: [], things: [] };
+const EMPTY = { people: [], vehicles: [], things: [], parked: [] };
 const HARDEST_BRAKING = 8.5;
 const COMES_AS_NEAR_AS = 5.5;
 const awayFromBox = (box: Box, x: number, z: number) => {

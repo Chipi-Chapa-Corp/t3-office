@@ -186,33 +186,6 @@ function isBooleanOption(option: T3ModelOption): boolean {
   return option.values.length > 0 && option.values.every((v) => typeof v === "boolean");
 }
 
-function getProviderBadge(driverKind: string, displayName?: string): {
-  readonly label: string;
-  readonly color: string;
-} {
-  const key = driverKind.toLowerCase();
-  if (key.includes("claude") || key.includes("anthropic")) {
-    return { label: "Claude", color: "#f59e0b" };
-  }
-  if (key.includes("codex") || key.includes("openai") || key.includes("gpt")) {
-    return { label: "Codex", color: "#34d399" };
-  }
-  if (key.includes("gemini") || key.includes("google") || key.includes("antigravity")) {
-    return { label: "Gemini", color: "#60a5fa" };
-  }
-  if (key.includes("cursor")) {
-    return { label: "Cursor", color: "#a78bfa" };
-  }
-  if (key.includes("opencode")) {
-    return { label: "OpenCode", color: "#fb7185" };
-  }
-  const fallback = displayName?.trim() || humanizeToken(driverKind);
-  return {
-    label: fallback.length > 10 ? fallback.slice(0, 10) : fallback,
-    color: "#94a3b8",
-  };
-}
-
 function renderOptionIcon(optionId: string) {
   const lower = optionId.toLowerCase();
   if (
@@ -384,16 +357,6 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
     return ALL_RUNTIME_MODES;
   }, [resolvedProvider]);
 
-  const badge = useMemo(() => {
-    if (resolvedProvider) {
-      return getProviderBadge(resolvedProvider.driverKind, resolvedProvider.displayName);
-    }
-    if (selection?.provider) {
-      return getProviderBadge(selection.provider);
-    }
-    return null;
-  }, [resolvedProvider, selection?.provider]);
-
   const modelLabel = resolvedModel
     ? formatModelDisplayName(resolvedModel.id, resolvedModel.label)
     : selection?.model
@@ -472,7 +435,6 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
           </div>
           <div className="model-popover-list">
             {filteredGroups.map(({ provider, models }) => {
-              const groupBadge = getProviderBadge(provider.driverKind, provider.displayName);
               return (
                 <div key={provider.providerInstanceId} className="model-group">
                   <div className="model-group-header">

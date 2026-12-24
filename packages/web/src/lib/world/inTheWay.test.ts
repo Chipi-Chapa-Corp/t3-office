@@ -19,7 +19,7 @@ function stand(x: number, z: number, yaw = 0): THREE.Matrix4 {
 }
 
 function look(eye = BEHIND, person = PERSON, peek: Peek = "onFoot"): void {
-  new Cutaway().update(eye, person, false, null, peek, 1);
+  new Cutaway().update(eye, person, false, null, [], peek, 1);
 }
 
 function watch(tram: InTheWay, body: THREE.Matrix4, seconds: number, eye = BEHIND): number[] {
@@ -70,7 +70,7 @@ describe("a vehicle between the camera and the person", () => {
   it("does not hide a room that is open to the street", () => {
     const shop = planShop(SHOP);
     const [person, eye] = [new THREE.Vector3(shop.x, shop.y, shop.z), new THREE.Vector3(shop.x, 5, shop.z + 16)];
-    new Cutaway().update(eye, person, false, shop, "onFoot", 1);
+    new Cutaway().update(eye, person, false, shop, [], "onFoot", 1);
     expect(after(stand(shop.x + 2.5, shop.z + 11), eye)).toBe(GONE);
     expect(after(stand(shop.x + 14, shop.z + 11), eye)).toBe(SHOWN);
   });

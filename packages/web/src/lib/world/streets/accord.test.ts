@@ -39,7 +39,7 @@ describe("everybody sees the same street", { timeout: 120_000 }, () => {
   const overTheWire = (report: StreetReport): StreetReport => JSON.parse(JSON.stringify(report)) as StreetReport;
   const show = (traffic: Traffic, time: number, isBlocked: boolean) => {
     const people = isBlocked ? [{ x: spotOnLane(plan.streets.lanes[0]!, 0, 0).x, z: FRAME.hallZ, yaw: 0, speed: 0, halfLength: 0.3 }] : [];
-    traffic.step(NOON + time, { x: 0, z: 0 }, { people, vehicles: [], things: [] });
+    traffic.step(NOON + time, { x: 0, z: 0 }, { people, vehicles: [], things: [], parked: [] });
   };
   const run = (traffic: Traffic, from: number, seconds: number, crowd: Crowd, eachFrame: (time: number) => void = () => {}) => {
     for (let frame = 1; frame <= seconds * FRAMES; frame += 1) {

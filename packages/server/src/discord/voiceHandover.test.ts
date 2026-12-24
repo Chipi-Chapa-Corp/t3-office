@@ -22,7 +22,7 @@ let compiled: string;
 beforeAll(() => {
   compiled = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-compiled-"));
   execFileSync(process.execPath, [
-    require.resolve("typescript/bin/tsc"),
+    path.join(path.dirname(require.resolve("typescript/package.json")), "bin/tsc"),
     ...["-p", serverDir, "--outDir", compiled, "--noCheck", "--declaration", "false", "--incremental", "false"],
   ]);
 }, 60_000);

@@ -66,6 +66,7 @@ export interface Surroundings {
   readonly people: readonly MovingPose[];
   readonly vehicles: readonly MovingPose[];
   readonly things: readonly Collider[];
+  readonly parked: readonly Collider[];
 }
 
 type Occupied = Driven & { mover: Mover };
@@ -187,10 +188,10 @@ export class LiveStreets {
     this.#accord.hear(report);
   }
 
-  follow(clockSec: number, { people, vehicles, things }: Surroundings): void {
+  follow(clockSec: number, { people, vehicles, things, parked }: Surroundings): void {
     this.#askOnce();
     if (!this.#recordings) return;
-    this.#detours.look(things);
+    this.#detours.look(things, parked);
     const hazards = toHazards([...people, ...vehicles], this.streets.plan.roads);
     if (Math.abs(clockSec - this.#time) > LONGEST_GAP) {
       const from = this.#accord.newsBefore(clockSec) ?? clockSec - (hazards.length > 0 ? REMEMBERS_SECONDS : 0);
