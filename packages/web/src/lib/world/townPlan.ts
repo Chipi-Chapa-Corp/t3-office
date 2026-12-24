@@ -2,6 +2,7 @@ import type { QuarterName } from "@t3-office/protocol";
 import { CABINET, type Cellar, digCellar, HATCH, WELL_WIDTH } from "./cellar/cellarPlan.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
+import { pitsOf, planHalls } from "./halls.ts";
 import { type Design, designPlot, type Plot } from "./houseRow.ts";
 import { type AccentKind, boundsOf, type Building, type Glow, type GroundPainter, inQuad, type LandmarkKind, overlaps, type Placement, type Quad, toWorldSpot } from "./plan.ts";
 import { type Band, isInBand, paintBand } from "./quarters/bands.ts";
@@ -203,6 +204,7 @@ export class TownPlan implements Relief {
   build(building: Building): void {
     this.buildings.push(building);
     if (hasShop(building)) this.shops.push(planShop(building));
+    for (const pit of planHalls([building]).flatMap(pitsOf)) this.surfaces.dig(pit);
     if (building.sign < 0 && building.kind !== "civic") return;
     const reach = building.w * 0.6;
     this.glows.push({ ...toWorldSpot(building, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.32, clip: boundsOf(building, [-reach, reach], [0, reach + 1.1]) });

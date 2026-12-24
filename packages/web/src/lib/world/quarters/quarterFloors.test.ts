@@ -9,6 +9,7 @@ import type { Hall } from "../halls.ts";
 import { SIGNS } from "../houseRow.ts";
 import { Neighbourhood } from "../neighbourhood.ts";
 import { type Building, toLocalSpot, toWorldSpot } from "../plan.ts";
+import type { PackedSurface } from "../surfaceBuilder.ts";
 import { walkInto } from "../testing/openTown.ts";
 import { drawQuarter } from "./quarterBlueprint.ts";
 
@@ -23,6 +24,7 @@ vi.mock(import("../../venues/index.ts"), async (load) => {
 });
 
 let place: Neighbourhood;
+let ground: PackedSurface;
 let hall: Hall;
 
 const isPlot = ({ w, d }: Building) => w === PLOT.w && d === PLOT.d;
@@ -32,6 +34,7 @@ beforeAll(async () => {
   const layout = { ...createMap(4, 7), quarters: ["the-mile"] as const };
   place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint, undefined, async (...order) => {
     const { plan, ...drawn } = drawQuarter(...order);
+    ground = drawn.ground;
     const buildings = plan.buildings.map((building): Building => (isPlot(building) ? { ...building, kind: "hall", sign: SIGNS.indexOf("HOTEL") } : building));
     return { ...drawn, plan: { ...plan, buildings } };
   });
@@ -58,6 +61,23 @@ describe("a hall inside a quarter", () => {
     const goal = toWorldSpot(hall, ...DOWN_THE_LANE);
     const stopped = place.floors.walk(feet, goal, 0);
     expect(toLocalSpot(hall, stopped.x, stopped.z).out).toBeGreaterThanOrEqual(FOUL_LINE - 0.001);
+  });
+
+  it("stands over a hole in the ground, so that no pavement runs through its lanes", () => {
+    const corners = Array.from({ length: ground.position.length / 3 }, (_, i) => {
+      const { across, out } = toLocalSpot(hall, ground.position[i * 3]!, ground.position[i * 3 + 2]!);
+      return [across, out] as const;
+    });
+    const covers = (across: number, out: number) => {
+      for (let i = 0; i < ground.index.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map((corner) => corners[ground.index[i + corner]!]!);
+        const sides = [[a!, b!], [b!, c!], [c!, a!]].map(([from, to]) => (to![0] - from![0]) * (out - from![1]) - (to![1] - from![1]) * (across - from![0]));
+        if (sides.every((side) => side > 0) || sides.every((side) => side < 0)) return true;
+      }
+      return false;
+    };
+    for (const spot of [ON_THE_APPROACH, DOWN_THE_LANE, [-4.7, -1], [4.7, -25]] as const) expect(covers(...spot)).toBe(false);
+    expect(covers(0, 1.5)).toBe(true);
   });
 
   it("keeps its floors while the quarter stands closed, and gives them back when it is forgotten", () => {

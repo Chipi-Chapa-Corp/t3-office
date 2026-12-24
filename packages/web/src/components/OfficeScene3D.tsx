@@ -6110,7 +6110,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.mop.root.visible = holdingMop;
 
         const isOutOfTheWay = atBoard !== null && atBoard === openBoard;
-        rig.root.visible = !isOutOfTheWay && (!isWithin || (things.bearers.hasHandsOut(avatar.id) && !isAtMachine()) || rig.gesturing.isActive || rig.standing.isActive || exteriorRef.current?.shops.venues.isBending(avatar.id) === true);
+        rig.root.visible = !isOutOfTheWay && (!isWithin || (things.bearers.hasHandsOut(avatar.id) && !isAtMachine()) || rig.gesturing.isActive || rig.standing.isActive || exteriorRef.current?.open.shops.venues.isBending(avatar.id) === true);
 
           if (isSelf) {
             const paint = paintHeldBy(avatar.id);

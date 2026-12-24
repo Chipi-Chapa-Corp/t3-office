@@ -15,6 +15,8 @@ export interface Hall extends Room {
   readonly decor: Pick<Decor, "floor" | "paint">;
 }
 
+const UNTOUCHED = { read: () => null } as const;
+
 export function planHall(building: Building, venue: string, plan: HallPlan): Hall {
   const { x, z, rotY, sign } = building;
   const trade = SIGNS[sign]!;
@@ -41,6 +43,10 @@ export function planHalls(buildings: readonly Building[]): Hall[] {
     const front = building.kind === "hall" ? venueOf(SIGNS[building.sign]!) : undefined;
     return front?.hall ? [planHall(building, front.name, front.hall)] : [];
   });
+}
+
+export function pitsOf(hall: Hall): Quad[] {
+  return hall.plan.floors(hall, UNTOUCHED).pits.map(({ x0, x1, z0, z1 }) => boundsOf(hall, [x0, x1], [z0, z1]));
 }
 
 export function isInSpace({ quad, low, high }: Space, across: number, up: number, out: number): boolean {
