@@ -2,6 +2,7 @@ import type { Air, Block, Elsewhere } from "../../elsewhere/elsewhere.ts";
 import type { Piece } from "../../venues/venue.ts";
 import { flat, slope } from "../../world/floors.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { GIANT } from "../giants.ts";
 import { choose, descend, pushShelf, RIGHT_ANSWERS, type Way } from "./descent.ts";
 import { FIRST_ROOM, type Furniture, furnish, type Thing, USUAL } from "./oddities.ts";
 import { VOICES } from "./score.ts";
@@ -85,8 +86,8 @@ const moving: Readonly<Record<string, Piece>> = {
   ...Object.fromEntries(Array.from({ length: RIGHT_ANSWERS }, (_, i) => [`tally_${i}`, HIDDEN])),
   leaf_left: HIDDEN,
   leaf_right: HIDDEN,
-  organ: { asset: "organ", at: [0, HALL.floor, -96] },
-  ...Object.fromEntries(PILLARS.map((at, i) => [`pillar_${i}`, { asset: "pillar", at }])),
+  organ: { asset: "organ", at: [0, HALL.floor, -96], scale: GIANT },
+  ...Object.fromEntries(PILLARS.map((at, i) => [`pillar_${i}`, { asset: "pillar", at, scale: GIANT }])),
   ...Object.fromEntries(TYPISTS.flatMap((at, i) => [[`typist_${i}`, { asset: "typist", at }], [`desk_${i}`, { asset: "desk", at, turn: TOWARDS_THE_ORGAN }]])),
 };
 const IN_VIEW = ["organ", ...PILLARS.map((_, i) => `pillar_${i}`), ...TYPISTS.flatMap((_, i) => [`typist_${i}`, `desk_${i}`])];

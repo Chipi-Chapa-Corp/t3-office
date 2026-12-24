@@ -1,6 +1,7 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import { BRASS, CREAM, IRON, SIDES, TAU, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
+import { organPipes, pillar } from "../giants.ts";
 import { airy, stating } from "../solids.ts";
 import { hooded, typewriter, writingDesk } from "../typist.ts";
 import { ROOM, RUN, STAIR } from "./sizes.ts";
@@ -250,20 +251,13 @@ const CARVED = {
   },
   organ: () => {
     const a = new Carver(9227, 1.2);
-    for (let i = -11; i <= 11; i += 1) {
-      const [x, tall] = [i * 1.15, 34 - Math.abs(i) * 1.9 + (i % 2 ? 2.6 : 0)];
-      a.cylinder(0.42, tall, [x, Math.abs(i) * 0.24, 4], i % 3 ? 0x8a6a38 : 0x5f4a2c, 0.05, 10);
-      a.box([0.5, 0.06, 1.1], [x, Math.abs(i) * 0.24 - 0.42, 6], 0x0a0806);
-      a.box([0.5, 0.05, 0.62], [x, Math.abs(i) * 0.24 - 0.44, 6 + tall * 0.55], EMBER, 0, { glow: true });
-    }
-    a.box([30, 4, 4], [0, 2.4, 2], 0x2a1e17, 0.2);
+    organPipes(a);
+    a.box([15, 2, 2], [0, 1.2, 1], 0x2a1e17, 0.1);
     return a;
   },
   pillar: () => {
     const a = new Carver(9228, 0.8);
-    a.cylinder(1.1, 46, [0, 0, 0], 0x4a433b, 0.1, 12);
-    a.cylinder(1.6, 1.4, [0, 0, 0], 0x554d44, 0.2, 12);
-    for (let i = 0; i < 6; i += 1) a.ball(0.26, [Math.cos((i / 6) * TAU) * 1.25, Math.sin((i / 6) * TAU) * 1.25, 3.4], FLAME, 1, { glow: true });
+    pillar(a);
     return a;
   },
 } satisfies Recipes;
