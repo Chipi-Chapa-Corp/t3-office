@@ -85,7 +85,7 @@ export class Things {
     this.#store.listen((id, what) => this.#hear(id, what));
   }
 
-  live(world: HandsWorld, air: Pick<Air, "dt" | "rain" | "clock" | "particles" | "facing" | "isForDucks">): boolean {
+  live(world: HandsWorld, air: Pick<Air, "dt" | "rain" | "clock" | "particles" | "facing" | "coverOf" | "isForDucks">): boolean {
     this.#ear.set(world.self.x * WORLD_SCALE, world.elevation, world.self.y * WORLD_SCALE);
     this.hands.live(world);
     this.tugging.live((winner) => this.#celebrate(winner));
