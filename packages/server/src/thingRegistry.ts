@@ -47,6 +47,7 @@ const isPrint = (id: string) => id.startsWith("photo:");
 
 function isAdrift(place: ThingPlace, { layout, isPresent }: Surroundings): boolean {
   if (place.type === "gone") return true;
+  if (place.type === "home") return false;
   if (place.type !== "left") return !isPresent(place.by);
   return !isOfficeArea(place.frame.area) || !isIndoors(place, layout);
 }
@@ -154,12 +155,13 @@ export class ThingRegistry {
     return this.#isLoose(id) ? this.#land(id, landing, (this.#stepOf(id) % LAST_STEP) + 1) : null;
   }
 
-  make({ id, what, ...landing }: Landing & Pick<ThingState, "id"> & { readonly what: string }, avatarId: string): ThingState | null {
-    const made = [...(this.#moved.get(id)?.made ?? []), { what, at: this.#now() }];
-    if (made.length > MOST_MADE) return null;
+  make({ id, what, isKept, ...landing }: Landing & Pick<ThingState, "id"> & { readonly what: string; readonly isKept: boolean }, avatarId: string): ThingState | null {
+    const known = this.#moved.get(id);
+    const making = { made: [...((!isKept && known?.made) || []), { what, at: this.#now() }], isKept: isKept || known?.isKept };
+    if (making.made.length > MOST_MADE) return null;
     const held = this.heldBy(avatarId);
-    if (held?.id === id) return this.#move(id, { ...held, made });
-    return this.#isLoose(id) ? this.#land(id, landing, this.#stepOf(id), made) : null;
+    if (held?.id === id) return this.#move(id, { ...held, ...making });
+    return this.#isLoose(id) ? this.#land(id, landing, this.#stepOf(id), making) : null;
   }
 
   share({ id, kind, part, ...landing }: Landing & Pick<ThingState, "id"> & { readonly kind: string; readonly part: number }, avatarId: string): readonly [dish: ThingState, piece: ThingState] | null {
@@ -169,7 +171,7 @@ export class ThingRegistry {
     if (this.heldBy(avatarId) || this.#moved.has(piece) || !this.#hasRoomFor(piece) || made.length === MOST_MADE || made.some((step) => step.what === what)) return null;
     const marked = [...made, { what, at: this.#now() }];
     if (dish?.place.type !== "held" && !this.#isLoose(id)) return null;
-    const rest = dish?.place.type === "held" ? this.#move(id, { ...dish, made: marked }) : this.#land(id, landing, this.#stepOf(id), marked);
+    const rest = dish?.place.type === "held" ? this.#move(id, { ...dish, made: marked }) : this.#land(id, landing, this.#stepOf(id), { made: marked });
     return [rest, this.#move(piece, { step: 0, made, place: { type: "held", by: avatarId, isUsed: false } })];
   }
 
@@ -191,7 +193,9 @@ export class ThingRegistry {
 
   #sendAway(ids: readonly string[]): void {
     for (const id of ids) {
-      this.#moved.delete(id);
+      const { made, isKept } = this.#moved.get(id)!;
+      if (isKept) this.#moved.set(id, { step: 0, made, isKept, place: { type: "home" } });
+      else this.#moved.delete(id);
       this.#adriftSince.delete(id);
     }
     if (ids.length > 0) this.#save();
@@ -204,7 +208,7 @@ export class ThingRegistry {
 
   #isLoose(id: string): boolean {
     const thing = this.#moved.get(id);
-    return thing ? thing.place.type === "left" : !isPrint(id) && this.#hasRoomFor(id);
+    return thing ? thing.place.type === "left" || thing.place.type === "home" : !isPrint(id) && this.#hasRoomFor(id);
   }
 
   #stepOf(id: string): number {
@@ -215,12 +219,12 @@ export class ThingRegistry {
     return this.#moved.has(id) || this.#moved.size < MOST_THINGS;
   }
 
-  #land(id: string, { frame, spot, flight }: Landing, step = this.#stepOf(id), made?: ThingState["made"]): ThingState {
-    return this.#move(id, { step, made, place: { type: "left", since: this.#now(), frame, spot, flight } });
+  #land(id: string, { frame, spot, flight }: Landing, step = this.#stepOf(id), making: Pick<ThingState, "made" | "isKept"> = {}): ThingState {
+    return this.#move(id, { ...making, step, place: { type: "left", since: this.#now(), frame, spot, flight } });
   }
 
-  #move(id: string, { step, place, note = this.#moved.get(id)?.note, made = this.#moved.get(id)?.made, picture = this.#moved.get(id)?.picture }: Situation): ThingState {
-    const situation = { step, note, made, picture, place };
+  #move(id: string, { step, place, note = this.#moved.get(id)?.note, made = this.#moved.get(id)?.made, isKept = this.#moved.get(id)?.isKept, picture = this.#moved.get(id)?.picture }: Situation): ThingState {
+    const situation = { step, note, made, isKept, picture, place };
     this.#moved.set(id, situation);
     this.#adriftSince.delete(id);
     this.#save();

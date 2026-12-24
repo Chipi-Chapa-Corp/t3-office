@@ -117,7 +117,10 @@ export class ThingDesk {
   }
 
   #sayGoneHome(ids: readonly string[]): void {
-    if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids: [...ids] });
+    const kept = ids.flatMap((id) => this.things.get(id) ?? []);
+    for (const thing of kept) this.#broadcast({ type: "thing_updated", thing });
+    const forgotten = ids.filter((id) => !this.things.get(id));
+    if (forgotten.length > 0) this.#broadcast({ type: "things_went_home", ids: forgotten });
   }
 
   #carryOut(request: Exclude<ThingRequest, { type: "water_things" | "return_thing" | "snap_thing" }>, avatarId: string): ThingState | readonly ThingState[] | null {
