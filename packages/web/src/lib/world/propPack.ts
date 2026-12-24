@@ -1,7 +1,7 @@
 import type { SolidShape } from "@t3-office/protocol";
 import { shapesFromTriangles } from "../physics/deriveSolids.ts";
 import type { Carver } from "./carver.ts";
-import { carveRecipes, joinKits, MATTE_CODE, type PackedGeometry, packIndex, type PackedKit, packModel, TO_UNIT } from "./kitFormat.ts";
+import { carveRecipes, joinKits, MATTE_CODE, type PackedGeometry, type PackedKit, packModel, TO_UNIT } from "./kitFormat.ts";
 
 export type Recipes = Readonly<Record<string, () => Carver>>;
 
@@ -21,9 +21,8 @@ function measureSolids({ position, tone, index }: PackedGeometry): SolidShape[] 
 
 export function packProps(recipes: Recipes): PropPack {
   const carved = carveRecipes(recipes);
-  const kit = joinKits(carved.map(([name, geometry]) => packModel(name, geometry)));
   return {
-    kit: { ...kit, index: packIndex(kit.index, kit.vertices) },
+    kit: joinKits(carved.map(([name, geometry]) => packModel(name, geometry))),
     solids: Object.fromEntries(carved.filter(([name]) => !name.includes("#")).map(([name, geometry]) => [name, geometry.solids ?? measureSolids(geometry)])),
   };
 }
