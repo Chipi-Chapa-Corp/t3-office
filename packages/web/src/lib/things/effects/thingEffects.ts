@@ -3,13 +3,21 @@ import type { ParticlePool3D } from "../../particlePool3d.ts";
 import type { OfficeSoundEngine } from "../../soundEngine.ts";
 import type { ThingBearers } from "../bearers.ts";
 import { kindOf } from "../catalog.ts";
+import { Pigeons } from "../../pigeons/pigeons.ts";
+import type { Goal } from "../goals.ts";
 import { CANOPY } from "../kinds/umbrella.ts";
-import type { CarriedThing } from "../thingStage.ts";
+import type { CarriedThing, FoundThing, ThingStage } from "../thingStage.ts";
 import { BubbleSwarm } from "./bubbleSwarm.ts";
+import { Confetti } from "./confetti.ts";
 import { type Air, EFFECTS } from "./moments.ts";
 
 const SCRAPS = 26;
 const DROPLETS = 5;
+const SPLASH = { drops: 14, rings: 3, tone: 0xe8f8ff } as const;
+const GLINT = { perSecond: 0.55, seenWithin: 26, tone: 0xfff3c4 } as const;
+const STARS = { least: 7, perRally: 2, most: 24, tones: [0xffe27a, 0xffffff, 0xffb84d] } as const;
+const LONG_SHOT = 4;
+const COOS_PER_SECOND = 0.3;
 
 function seedOf(id: string, step: number): number {
   let seed = step + 1;
@@ -24,7 +32,9 @@ export class ThingEffects {
   readonly #sounds: () => OfficeSoundEngine;
   readonly #loudnessAt: (x: number, z: number) => number;
   readonly #swarm: BubbleSwarm;
-  readonly #breathOf = new Map<string, number>();
+  readonly #confetti = new Confetti();
+  readonly #acted = new Map<string, number>();
+  #pigeons: Pigeons | null = null;
   #shelters: readonly THREE.Vector3[] = [];
   #flames: readonly THREE.Vector3[] = [];
   #now = 0;
@@ -46,8 +56,9 @@ export class ThingEffects {
     return this.#shelters.some((apex) => y < apex.y && Math.hypot(x - apex.x, z - apex.z) < CANOPY.radius);
   }
 
-  live(carried: readonly CarriedThing[], air: Air): void {
+  live({ carried, sunk, kit, goals }: Pick<ThingStage, "carried" | "sunk" | "kit" | "goals">, air: Air, ear: THREE.Vector3): boolean {
     this.#now += air.dt;
+    this.#settlePigeons(kit, goals, air);
     const shelters: THREE.Vector3[] = [];
     const flames: THREE.Vector3[] = [];
     for (const { id, by } of carried) {
@@ -61,17 +72,53 @@ export class ThingEffects {
         sounds: this.#sounds(),
         shelter: (apex) => shelters.push(apex.clone()),
         shine: (at) => flames.push(at.clone()),
+        oncePerStep: (act) => {
+          if (this.#acted.get(id) === motion.step) return;
+          this.#acted.set(id, motion.step);
+          act();
+        },
         breathe: (breath) => {
-          if (this.#breathOf.get(id) === motion.step) return;
-          this.#breathOf.set(id, motion.step);
-          if (!this.#swarm.root.parent) this.root.add(this.#swarm.root);
+          this.#show(this.#swarm.root);
           this.#swarm.blow({ ...breath, seed: seedOf(id, motion.step), colliders: air.world.colliders }, this.#now);
+        },
+        scatter: (hand, yaw) => {
+          if (!air.isForDucks(hand)) this.#pigeons?.scatter(seedOf(id, motion.step), hand, yaw, air.world);
+        },
+        pop: (pop) => {
+          this.#show(this.#confetti.root);
+          this.#confetti.pop({ ...pop, seed: seedOf(id, motion.step), world: air.world }, this.#now);
         },
       });
     }
     this.#shelters = shelters;
     this.#flames = flames;
     this.#swarm.update(this.#now, this.#bearers.whereabouts(), air.facing);
+    this.#confetti.update(this.#now, air.dt, air.world);
+    for (const { spot } of sunk) this.#glint(spot.at, ear, air.dt);
+    if (this.#pigeons && Math.random() < COOS_PER_SECOND * air.dt) this.#coo(this.#pigeons.home);
+    return this.#pigeons?.update(air.dt, ear, this.#bearers.whereabouts(), air.world) ?? false;
+  }
+
+  receive({ kind, at }: Goal, { spot }: Pick<FoundThing, "spot">, distance: number): void {
+    const [x, , z] = spot.at;
+    const loudness = this.#loudnessAt(x, z);
+    if (kind === "pool") {
+      this.#splash(x, at.y, z);
+      if (loudness > 0) this.#sounds().playPlop(loudness);
+      return;
+    }
+    if (loudness > 0) this.#sounds().playBinned(loudness, distance > LONG_SHOT);
+    this.#ring(at.x, at.y + 0.02, at.z, 0xfff1c9, 0.55, 0.35);
+    if (distance > LONG_SHOT) this.cheer(at, Math.round(distance) - LONG_SHOT);
+  }
+
+  cheer({ x, y, z }: THREE.Vector3, rally: number): void {
+    const stars = Math.min(STARS.most, STARS.least + rally * STARS.perRally);
+    for (let i = 0; i < stars; i += 1) {
+      const turn = (i / stars) * Math.PI * 2;
+      this.#particles()?.spawn({ kind: "spark", x, y, z, vx: Math.cos(turn) * 1.5, vy: 0.5 + Math.random() * 1.2, vz: Math.sin(turn) * 1.5, colorHex: STARS.tones[i % STARS.tones.length]!, opacity: 1, baseScale: 0.85, grow: 0, shrink: 0.9, spin: 8, maxAge: 0.4 + Math.random() * 0.25 });
+    }
+    this.#ring(x, y, z, STARS.tones[0], 0.7, 0.5);
   }
 
   burst([x, y, z]: readonly [number, number, number], color: number): void {
@@ -83,6 +130,47 @@ export class ThingEffects {
 
   dispose(): void {
     this.#swarm.dispose();
+    this.#confetti.dispose();
+    this.#pigeons?.dispose();
+  }
+
+  #show(effect: THREE.Object3D): void {
+    if (!effect.parent) this.root.add(effect);
+  }
+
+  #settlePigeons(kit: ThingStage["kit"], goals: ThingStage["goals"], { world }: Air): void {
+    const home = goals.find(({ kind }) => kind === "pool")?.at;
+    if (!kit || !home || this.#pigeons?.home.equals(home)) return;
+    if (this.#pigeons) this.root.remove(this.#pigeons.root);
+    this.#pigeons?.dispose();
+    this.#pigeons = new Pigeons(kit, home, world, { flutter: (at) => this.#hear(at, (loudness) => this.#sounds().playFlutter(loudness)), peck: (at) => this.#hear(at, (loudness) => this.#sounds().playPeck(loudness)) });
+    this.root.add(this.#pigeons.root);
+  }
+
+  #hear({ x, z }: THREE.Vector3, play: (loudness: number) => void): void {
+    const loudness = this.#loudnessAt(x, z);
+    if (loudness > 0) play(loudness);
+  }
+
+  #coo(at: THREE.Vector3): void {
+    this.#hear(at, (loudness) => this.#sounds().playCoo(loudness));
+  }
+
+  #ring(x: number, y: number, z: number, colorHex: number, opacity: number, baseScale: number): void {
+    this.#particles()?.spawn({ kind: "ring", x, y, z, vx: 0, vy: 0, vz: 0, colorHex, opacity, baseScale, grow: 2.6, spin: 0, maxAge: 0.7, rotX: Math.PI / 2 });
+  }
+
+  #splash(x: number, y: number, z: number): void {
+    for (let i = 0; i < SPLASH.rings; i += 1) this.#ring(x, y + 0.012, z, SPLASH.tone, 0.75 - i * 0.2, 0.25 + i * 0.4);
+    for (let i = 0; i < SPLASH.drops; i += 1) {
+      const [turn, pace] = [(i / SPLASH.drops) * Math.PI * 2, 0.25 + Math.random() * 0.5];
+      this.#particles()?.spawn({ kind: "spark", x, y: y + 0.03, z, vx: Math.cos(turn) * pace, vy: 0.9 + Math.random() * 1.1, vz: Math.sin(turn) * pace, colorHex: SPLASH.tone, opacity: 0.9, baseScale: 0.22, grow: 0, shrink: 0.75, spin: 3, maxAge: 0.24 + Math.random() * 0.16 });
+    }
+  }
+
+  #glint([x, y, z]: readonly [number, number, number], ear: THREE.Vector3, dt: number): void {
+    if (Math.random() > GLINT.perSecond * dt || Math.hypot(x - ear.x, z - ear.z) > GLINT.seenWithin) return;
+    this.#particles()?.spawn({ kind: "spark", x, y: y + 0.03, z, vx: 0, vy: 0.03, vz: 0, colorHex: GLINT.tone, opacity: 1, baseScale: 0.35, grow: 0.9, spin: 5, maxAge: 0.5 });
   }
 
   #popBubble({ x, y, z }: THREE.Vector3): void {

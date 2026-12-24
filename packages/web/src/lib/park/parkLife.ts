@@ -49,6 +49,10 @@ export class ParkLife {
     this.#flock = null;
   }
 
+  isFedFrom({ x, z }: THREE.Vector3): boolean {
+    return this.#pond !== null && Math.hypot(x - this.#pond.x, z - this.#pond.z) < this.#pond.r + NEAR_POND;
+  }
+
   live(dt: number, eye: { readonly x: number; readonly z: number }, things: Things, onQuack: (x: number, z: number) => void): void {
     if (!this.#batch || !this.#pond || Math.hypot(eye.x - this.#pond.x, eye.z - this.#pond.z) > SEEN_WITHIN) return;
     const seconds = Date.now() / 1000;
@@ -71,7 +75,7 @@ export class ParkLife {
       if (!hand) continue;
       const from = new THREE.Vector3().setFromMatrixPosition(hand.matrix);
       spot.set(0, 0, THROWN).transformDirection(hand.matrix).multiplyScalar(THROWN).add(from);
-      if (Math.hypot(from.x - pond.x, from.z - pond.z) > pond.r + NEAR_POND) continue;
+      if (!this.isFedFrom(from)) continue;
       const lands = keepInPond(pond, spot);
       for (let i = 0; i < CRUMBS_A_HANDFUL; i += 1) this.#crumbs.push({ from, to: new THREE.Vector3(lands.x + Math.cos(i * 2.2 + step) * 0.16, WATER_Y, lands.z + Math.sin(i * 2.2 + step) * 0.16), age: -i * 0.05 });
       this.#crumbs.splice(0, Math.max(0, this.#crumbs.length - CRUMBS));

@@ -125,11 +125,6 @@ function fountain(): Carver {
   a.ball(0.34, [0, 0, 2.7], 0xf6c64b, 2, { stretch: [1, 1.15, 0.9] });
   a.ball(0.22, [0, -0.24, 3], 0xf6c64b, 2);
   a.ball(0.09, [0, -0.46, 2.98], orange, 1, { stretch: [1.2, 1, 0.5] });
-  for (let i = 0; i < 10; i += 1) {
-    const t = (i / 10) * TAU;
-    const jet = [[1.15, 1.62], [1.4, 1.7], [1.65, 1.4], [1.8, 0.85], [1.85, 0.44]] as const;
-    a.tube(jet.map(([r, z]): Vec => [Math.cos(t) * r, Math.sin(t) * r, z]), 0.05, 0xd4f2fb, 4, { sway: 0.12 });
-  }
   return a;
 }
 
