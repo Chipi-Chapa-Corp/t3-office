@@ -53,6 +53,7 @@ export interface DeskWorker {
   readonly bounce: number;
   readonly hasSlammed: boolean;
   readonly isShifting: boolean;
+  readonly isRolledBack: boolean;
   readonly strokeCount: number;
   readonly lastKey: DeskKey;
   readonly springs: DeskSprings;
@@ -79,7 +80,7 @@ const CHAIR = { cushionTop: 0.48, armrestFront: 0.183 } as const;
 const SHOULDER_HEIGHT = 0.99;
 const CHEST_CLEARANCE = 0.085;
 const ARMREST_CLEARANCE = 0.09;
-const ROLL_BACK = 0.36;
+export const ROLL_BACK = 0.36;
 const THIGH_PITCH = -1.2;
 
 const LAP = 0;
@@ -606,6 +607,9 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
         Math.abs(despair.speed) > 0.02 ||
         Math.abs(yaw.speed + spin.speed) > 0.12
       );
+    },
+    get isRolledBack() {
+      return scoot.at > ROLL_BACK * 0.9;
     },
     get strokeCount() {
       return rhythm.strokeCount;

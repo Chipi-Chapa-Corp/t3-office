@@ -1,4 +1,5 @@
-import type * as THREE from "three";
+import { type OfficeLayout, type OfficeZone, WORLD_SCALE } from "@t3-office/protocol";
+import * as THREE from "three";
 import {
   CAB,
   type KerbSpot,
@@ -10,79 +11,59 @@ import {
   getKerbSpot,
   planVehicles,
 } from "./vehicleRide.ts";
+import type { WalkPoint, Walker } from "./agentWalk3d.ts";
 import type { CarRig } from "./exteriorWorld3d.ts";
+import { type AnimatedAgentRig, toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
-export interface WalkerLimbs {
-  readonly leftArm: THREE.Object3D | null;
-  readonly rightArm: THREE.Object3D | null;
-  readonly leftLeg: THREE.Object3D | null;
-  readonly rightLeg: THREE.Object3D | null;
-  readonly leftKnee: THREE.Object3D | null;
-  readonly rightKnee: THREE.Object3D | null;
+interface SeatPose {
+  readonly position: THREE.Vector3;
+  readonly yaw: number;
 }
 
-export function getWalkerLimbs(mesh: THREE.Object3D): WalkerLimbs {
-  const find = (name: string) => mesh.getObjectByName(name) ?? null;
-  return {
-    leftArm: find("LeftArmPivot"),
-    rightArm: find("RightArmPivot"),
-    leftLeg: find("LeftLegPivot"),
-    rightLeg: find("RightLegPivot"),
-    leftKnee: find("LeftKneePivot"),
-    rightKnee: find("RightKneePivot"),
-  };
+interface VehicleSeatPose extends SeatPose {
+  readonly hopHeight: number;
 }
 
-export interface WalkPoint {
-  readonly x: number;
-  readonly z: number;
+type BodyPose = readonly {
+  readonly joint: THREE.Object3D;
+  readonly position: THREE.Vector3;
+  readonly turn: THREE.Quaternion;
+}[];
+
+interface DeskSeatPose extends SeatPose {
+  readonly body: BodyPose;
 }
 
-export function getRouteLength(start: WalkPoint, waypoints: readonly WalkPoint[]): number {
-  let distance = 0;
-  let previous = start;
-  for (const point of waypoints) {
-    distance += Math.hypot(point.x - previous.x, point.z - previous.z);
-    previous = point;
-  }
-  return distance;
-}
-
-export function getWalkBudgetSec(routeLength: number, speed: number): number {
-  return (routeLength / speed) * 1.5 + 4;
+interface Hop {
+  readonly ground: THREE.Vector3;
+  readonly groundYaw: number;
+  progress: number;
 }
 
 export type BoardingState =
-  | { readonly phase: "walking" }
-  | {
-      readonly phase: "hoppingIn" | "hoppingOut";
-      readonly ground: THREE.Vector3;
-      readonly groundYaw: number;
-      progress: number;
-    }
-  | { readonly phase: "seated" };
+  | { readonly phase: "atDesk" | "walking" | "seated" }
+  | ({ readonly phase: "hoppingIn" | "hoppingOut" } & Hop)
+  | ({
+      readonly phase: "standingUp" | "sittingDown";
+      readonly chair: DeskSeatPose;
+      readonly standing: BodyPose;
+    } & Hop);
 
-export interface Passenger extends WalkerLimbs {
-  readonly mesh: THREE.Group;
+export interface Passenger extends Walker {
   ride: VehicleRide;
   seat: VehicleSeat;
   boarding: BoardingState;
-  yaw: number;
 }
 
 export interface DepartingAgent extends Passenger {
   readonly groupId: string;
   readonly zoneId: string;
-  waypoints: readonly WalkPoint[];
-  walkBudgetSec: number;
+  readonly rig: AnimatedAgentRig;
+  readonly standing: BodyPose;
   doorWaypointIndex: number;
-  waypointIdx: number;
   exitedRoom: boolean;
   delay: number;
   readonly baseY: number;
-  readonly speed: number;
-  stuckTime: number;
-  readonly bypassSide: 1 | -1;
 }
 
 const HOP_SECONDS = 0.62;
@@ -92,6 +73,15 @@ const SAME_ROW_HOP_SHARE = 0.6;
 const NEXT_HOP_SHARE = 0.15;
 const SEATED_LEG_PITCH = -Math.PI / 2 + 0.12;
 const SEATED_ARM_PITCH = -0.62;
+const HOP_ARM_PITCH = -2.4;
+const DESK_HOP_HEIGHT = 0.55;
+const DESK_HOP_ARM_SWING = -1.4;
+const BESIDE_CHAIR = 1.1;
+const JOINTS = [
+  "BodyPivot",
+  "HeadPivot",
+  ...["Left", "Right"].flatMap((side) => ["Leg", "Knee", "Arm", "Elbow", "Hand"].map((part) => `${side}${part}Pivot`)),
+];
 
 export function bookSeat(
   rides: VehicleRide[],
@@ -128,9 +118,70 @@ export function shareQueuedVehicles(
     : [...others, ...shared];
 }
 
-function setPose(limbs: WalkerLimbs, legPitch: number, armPitch: number): void {
+export function findChairSpot(room: OfficeLayout["rooms"][number], zone: OfficeZone): WalkPoint {
+  const facesNorth = room.doorRect.y > room.rect.y + room.rect.h / 2;
+  const fromMiddle = (zone.rect.h * WORLD_SCALE) / 2 - (zone.kind === "main_desk" ? 2.25 : 1.94);
+  return {
+    x: toWorldX(zone.rect.x + zone.rect.w / 2),
+    z: toWorldZ(zone.rect.y + zone.rect.h / 2) + (facesNorth ? -fromMiddle : fromMiddle),
+  };
+}
+
+export function findSpotBesideChair(chair: WalkPoint, towards: WalkPoint): WalkPoint {
+  return { x: chair.x + Math.sign(towards.x - chair.x) * BESIDE_CHAIR, z: chair.z };
+}
+
+export function readBodyPose(mesh: THREE.Object3D): BodyPose {
+  return JOINTS.map((name) => mesh.getObjectByName(name))
+    .filter((joint) => joint !== undefined)
+    .map((joint) => ({ joint, position: joint.position.clone(), turn: joint.quaternion.clone() }));
+}
+
+function blendBody(standing: BodyPose, seated: BodyPose, seatShare: number): void {
+  for (const [i, { joint, position, turn }] of standing.entries()) {
+    const seatedJoint = seated[i]!;
+    joint.position.lerpVectors(position, seatedJoint.position, seatShare);
+    joint.quaternion.slerpQuaternions(turn, seatedJoint.turn, seatShare);
+  }
+}
+
+function readDeskSeatPose({ root, stationGroup }: AnimatedAgentRig): DeskSeatPose {
+  return {
+    position: root.position.clone().add(stationGroup.position),
+    yaw: root.rotation.y,
+    body: readBodyPose(root),
+  };
+}
+
+export function mirrorDeskWorker(mesh: THREE.Object3D, standing: BodyPose, rig: AnimatedAgentRig): void {
+  const { position, yaw, body } = readDeskSeatPose(rig);
+  mesh.position.copy(position);
+  mesh.rotation.y = yaw;
+  blendBody(standing, body, 1);
+}
+
+export function leaveChair(agent: Passenger, standing: BodyPose, rig: AnimatedAgentRig, ground: THREE.Vector3): void {
+  const chair = readDeskSeatPose(rig);
+  const groundYaw = Math.atan2(ground.x - chair.position.x, ground.z - chair.position.z);
+  agent.boarding = { phase: "standingUp", chair, standing, ground, groundYaw, progress: 0 };
+}
+
+export function takeChair(agent: Passenger, rig: AnimatedAgentRig): void {
+  agent.boarding = {
+    phase: "sittingDown",
+    chair: readDeskSeatPose(rig),
+    standing: readBodyPose(agent.mesh),
+    ground: agent.mesh.position.clone(),
+    groundYaw: agent.yaw,
+    progress: 0,
+  };
+}
+
+function setPose(limbs: Walker, legPitch: number, armPitch: number): void {
   if (limbs.leftLeg) limbs.leftLeg.rotation.x = legPitch;
   if (limbs.rightLeg) limbs.rightLeg.rotation.x = legPitch;
+  if (limbs.leftKnee) limbs.leftKnee.rotation.x = 0;
+  if (limbs.rightKnee) limbs.rightKnee.rotation.x = 0;
   if (limbs.leftArm) limbs.leftArm.rotation.x = armPitch;
   if (limbs.rightArm) limbs.rightArm.rotation.x = armPitch;
 }
@@ -155,6 +206,14 @@ function getSeatedY({ mesh, ride }: Passenger): number {
   return ride.vehicle.seatHeight - HIP_HEIGHT * mesh.scale.y;
 }
 
+function getVehicleSeatPose(agent: Passenger, { group }: CarRig): VehicleSeatPose {
+  return {
+    position: group.localToWorld(new THREE.Vector3(agent.seat.x, getSeatedY(agent), agent.seat.z)),
+    yaw: group.rotation.y,
+    hopHeight: agent.ride.vehicle.seatHeight + HOP_HEADROOM,
+  };
+}
+
 export function sitDown(agent: Passenger, { group }: CarRig): void {
   const { mesh, seat } = agent;
   agent.boarding = { phase: "seated" };
@@ -165,21 +224,42 @@ export function sitDown(agent: Passenger, { group }: CarRig): void {
   mesh.updateMatrixWorld();
 }
 
-function poseHop(agent: Passenger, { group }: CarRig, ground: THREE.Vector3, groundYaw: number, seatShare: number): void {
-  const { mesh, seat, ride } = agent;
-  const eased = seatShare * seatShare * (3 - 2 * seatShare);
-  const target = group.localToWorld(mesh.position.set(seat.x, getSeatedY(agent), seat.z));
-  target.lerpVectors(ground, target, eased);
-  target.y += Math.sin(seatShare * Math.PI) * (ride.vehicle.seatHeight + HOP_HEADROOM);
-  const vehicleYaw = group.rotation.y;
-  const turn = Math.atan2(Math.sin(vehicleYaw - groundYaw), Math.cos(vehicleYaw - groundYaw));
+function moveBetween(agent: Passenger, seat: SeatPose, { ground, groundYaw }: Hop, eased: number, lift: number): void {
+  const { mesh } = agent;
+  mesh.position.lerpVectors(ground, seat.position, eased);
+  mesh.position.y += lift;
+  const turn = Math.atan2(Math.sin(seat.yaw - groundYaw), Math.cos(seat.yaw - groundYaw));
   agent.yaw = groundYaw + turn * eased;
   mesh.rotation.y = agent.yaw;
+}
+
+function easeHop(seatShare: number): number {
+  return seatShare * seatShare * (3 - 2 * seatShare);
+}
+
+function poseVehicleHop(agent: Passenger, seat: VehicleSeatPose, hop: Hop, seatShare: number): void {
+  moveBetween(agent, seat, hop, easeHop(seatShare), Math.sin(seatShare * Math.PI) * seat.hopHeight);
   setPose(
     agent,
     SEATED_LEG_PITCH * Math.min(1, seatShare * 1.8),
-    seatShare < 0.5 ? -4.8 * seatShare : -2.4 + (SEATED_ARM_PITCH + 2.4) * (seatShare - 0.5) * 2,
+    seatShare < 0.5
+      ? HOP_ARM_PITCH * seatShare * 2
+      : HOP_ARM_PITCH + (SEATED_ARM_PITCH - HOP_ARM_PITCH) * (seatShare - 0.5) * 2,
   );
+}
+
+export function stepDeskHop(agent: Passenger, dt: number): boolean {
+  const { boarding } = agent;
+  if (boarding.phase !== "standingUp" && boarding.phase !== "sittingDown") return false;
+  boarding.progress = Math.min(1, boarding.progress + dt / HOP_SECONDS);
+  const { phase, progress, chair, standing } = boarding;
+  const seatShare = phase === "sittingDown" ? progress : 1 - progress;
+  const airborne = Math.sin(seatShare * Math.PI);
+  moveBetween(agent, chair, boarding, easeHop(seatShare), airborne * DESK_HOP_HEIGHT);
+  blendBody(standing, chair.body, easeHop(seatShare));
+  agent.leftArm?.rotateX(DESK_HOP_ARM_SWING * airborne);
+  agent.rightArm?.rotateX(DESK_HOP_ARM_SWING * airborne);
+  return progress === 1;
 }
 
 export function stepBoarding(
@@ -203,7 +283,7 @@ export function stepBoarding(
     }
   } else if (boarding.phase === "hoppingIn" && vehicle) {
     boarding.progress = Math.min(1, boarding.progress + dt / HOP_SECONDS);
-    poseHop(agent, vehicle, boarding.ground, boarding.groundYaw, boarding.progress);
+    poseVehicleHop(agent, getVehicleSeatPose(agent, vehicle), boarding, boarding.progress);
     if (boarding.progress === 1) sitDown(agent, vehicle);
   }
 }
@@ -220,11 +300,12 @@ export function stepAlighting(
     if (mesh.parent !== vehicle.group) sitDown(agent, vehicle);
     if (agent.ride.phase !== "atKerb" || !hasRoomToHop(agent, others)) return;
     vehicle.group.parent!.add(mesh);
-    agent.boarding = { phase: "hoppingOut", ground: landing, groundYaw: Math.PI / 2, progress: 0 };
-    poseHop(agent, vehicle, landing, Math.PI / 2, 1);
+    const hop = { phase: "hoppingOut", ground: landing, groundYaw: Math.PI / 2, progress: 0 } as const;
+    agent.boarding = hop;
+    poseVehicleHop(agent, getVehicleSeatPose(agent, vehicle), hop, 1);
   } else if (boarding.phase === "hoppingOut") {
     boarding.progress = Math.min(1, boarding.progress + dt / HOP_SECONDS);
-    poseHop(agent, vehicle, boarding.ground, boarding.groundYaw, 1 - boarding.progress);
+    poseVehicleHop(agent, getVehicleSeatPose(agent, vehicle), boarding, 1 - boarding.progress);
     if (boarding.progress === 1) agent.boarding = { phase: "walking" };
   }
 }
