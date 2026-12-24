@@ -65,3 +65,10 @@ describe.each(voices)("the %s", (_name, voice) => {
     for (let time = 0; time < BAR + 0.5; time += 1 / 120) expect(Math.abs(strumHand(voice.tuning, time + 1 / 120) - strumHand(voice.tuning, time))).toBeLessThan(0.25);
   });
 });
+
+describe("a band", () => {
+  it("has no instrument that drowns the others", () => {
+    const loudness = voices.map(([, voice]) => power(renderPhrase(voice, 0), 0, BAR));
+    expect(Math.max(...loudness) / Math.min(...loudness)).toBeLessThan(1.6);
+  });
+});
