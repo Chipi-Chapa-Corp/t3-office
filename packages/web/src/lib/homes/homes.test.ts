@@ -62,6 +62,8 @@ function live(household: Household) {
     offer: (deed) => void deeds.push(deed),
     bend: () => undefined,
     direct: () => undefined,
+    hang: () => undefined,
+    inRoom: ({ x, y, z }) => [x, y, z],
   });
   const step = (seconds: number, rest: Partial<Moment> = {}) => {
     for (const end = clock + seconds; clock < end - 1e-6; ) {
@@ -82,7 +84,7 @@ function raise(household: Household): LivingVenue {
   return raised.value;
 }
 
-const you = (at: Guest["at"], seat: string | null = null): Pick<Moment, "guests"> => ({ guests: [{ id: "you", at, seat, isYou: true }] });
+const you = (at: Guest["at"], seat: string | null = null): Pick<Moment, "guests"> => ({ guests: [{ id: "you", name: "you", at, facing: 0, seat, isYou: true }] });
 
 describe.each([
   { who: "tram driver", shell: shapeTramDriver([]), household: tramDriver([WINDOW]), pack: "tram" },
