@@ -56,6 +56,7 @@ function findChair({ x, y, rotation, seatY }: SeatSlotPlacement, rig: AnimatedAg
 export class RobotVisits {
   readonly #parent: THREE.Object3D;
   readonly #visitors = new Map<string, Visitor>();
+  #errands: readonly Errand[] = [];
 
   constructor(parent: THREE.Object3D) {
     this.#parent = parent;
@@ -73,7 +74,12 @@ export class RobotVisits {
     return this.#visitors.get(zoneId)?.mesh.position ?? null;
   }
 
+  goalOf(zoneId: string): WalkPoint | null {
+    return this.#errands.find((errand) => errand.zoneId === zoneId)?.goal ?? null;
+  }
+
   step(errands: readonly Errand[], scene: VisitScene, dt: number): void {
+    this.#errands = errands;
     for (const errand of errands) {
       if (!this.#visitors.has(errand.zoneId)) this.#send(errand, scene);
     }

@@ -2,8 +2,9 @@ import type { PlacedFurniture } from "@t3-office/protocol";
 import * as THREE from "three";
 import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
-const HALF_HEIGHT = 0.05;
-const TOUCH = 0.12;
+const SIZE = 1.35;
+const HALF_HEIGHT = 0.065;
+const TOUCH = 0.16;
 const DOME = [
   [0.075, 0.018],
   [0.074, 0.032],
@@ -23,15 +24,15 @@ const FOOT = [
 ] as const;
 
 function turnOnLathe(outline: readonly (readonly [number, number])[]): THREE.LatheGeometry {
-  return new THREE.LatheGeometry(outline.map(([radius, y]) => new THREE.Vector2(radius, y)), 20);
+  return new THREE.LatheGeometry(outline.map(([radius, y]) => new THREE.Vector2(radius * SIZE, y * SIZE)), 20);
 }
 
 const PARTS = [
   { geometry: turnOnLathe(FOOT), material: new THREE.MeshStandardMaterial({ color: 0x2b1d16, roughness: 0.6 }) },
-  { geometry: turnOnLathe(DOME), material: new THREE.MeshStandardMaterial({ color: 0xe0a63a, roughness: 0.3, metalness: 0.4 }) },
+  { geometry: turnOnLathe(DOME), material: new THREE.MeshStandardMaterial({ color: 0xdfe6ec, roughness: 0.3, metalness: 0.4 }) },
 ];
 
-const SPOT = { x: 0, z: -0.42 };
+const SPOT = { x: 0, z: -0.74 };
 const fromAbove = new THREE.Raycaster(new THREE.Vector3(SPOT.x, 3, SPOT.z), new THREE.Vector3(0, -1, 0));
 const middle = new THREE.Vector3();
 

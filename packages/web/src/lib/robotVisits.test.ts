@@ -134,6 +134,18 @@ describe("a robot that comes over", () => {
     expect(visits.isAway(zoneId)).toBe(false);
   });
 
+  it("leaves a desk where it is still typing", () => {
+    start(0);
+    const { worker } = world.agentRigByZoneId.get(zoneId)!;
+    for (let time = 0; time < 4; time += FRAME) worker!.step(FRAME, "typing", 0);
+    run(1);
+    expect(visits.isAway(zoneId)).toBe(false);
+    expect(visits.goalOf(zoneId)).toEqual({ x: toWorldX(spot.x), z: toWorldZ(spot.y) });
+    for (let time = 0; time < 4; time += FRAME) worker!.step(FRAME, "listening", 1);
+    run(1);
+    expect(visits.isAway(zoneId)).toBe(true);
+  });
+
   it("follows when the person moves on", () => {
     start(-60_000);
     run(0.1);

@@ -5566,7 +5566,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const isWaiting = rig.status === "waiting" || rig.status === "queued";
             const callsFor = robotCalls.find(({ zoneId }) => zoneId === rig.zoneId);
             const caller = callsFor && playerRigsRef.current.get(callsFor.personId)?.root.position;
-            const speakerPos = listeningAgents.get(rig.zoneId) ?? caller ?? null;
+            const speakerPos = listeningAgents.get(rig.zoneId) ?? caller ?? robotVisitsRef.current?.goalOf(rig.zoneId) ?? null;
 
             if (isWorking && !speakerPos) {
               const dist = Math.hypot(rig.worldX - selfWX, rig.worldZ - selfWZ);

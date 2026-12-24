@@ -29,8 +29,8 @@ const DEMO_REMARKS = [
   "Then I check it on the laptop today, and we ship tomorrow morning if it stays under a millisecond.",
 ];
 
-function findDemoRemark(text: string, turn: number): string | null {
-  return text.startsWith("[T3 Office]") ? DEMO_REMARKS[(turn >> 1) % DEMO_REMARKS.length]! : null;
+function findDemoRemark(text: string): string | undefined {
+  return text.startsWith("[T3 Office]") ? DEMO_REMARKS.find((remark) => !text.includes(remark)) : undefined;
 }
 
 const DEMO_ASKS: readonly { readonly wish: RegExp; readonly ask: Ask }[] = [
@@ -479,7 +479,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       id: `a-${Date.now()}-${this.#counter++}`,
       role: "assistant",
       author: "Demo Agent",
-      text: findDemoRemark(text, this.#counter) ?? `Received (${mode}): "${text}"${
+      text: findDemoRemark(text) ?? `Received (${mode}): "${text}"${
         uploadedAttachments.length > 0 ? ` + ${uploadedAttachments.length} attachment(s)` : ""
       }. Connect your real T3 Code host in the top bar to execute against your codebase.`,
       createdAt: new Date().toISOString(),
