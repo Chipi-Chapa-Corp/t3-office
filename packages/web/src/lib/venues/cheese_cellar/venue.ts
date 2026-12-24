@@ -21,7 +21,7 @@ const WEIGHTS = [
 ] as const;
 const TANS = [0xc99a4e, 0xb9853f, 0xd8ad62, 0xa87336] as const;
 const WAXES = [0xb3352c, 0xe0a52e, 0x2c2a2c, 0x5a7a4a] as const;
-const LAMPLIGHT = { color: 0xffbe78, strength: 3.2, reach: 5.5 } as const;
+const LAMPLIGHT = { color: 0xffd2a0, strength: 2.6, reach: 5.5 } as const;
 const LANTERN_GLOWS = 0.47;
 const RESTING_BOARD = 2;
 const RESTING_SPOT = 1;

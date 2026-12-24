@@ -5,9 +5,9 @@ import type { Answer } from "../../world/register.ts";
 import type { Recipes } from "../venue.ts";
 import { BALANCE, BARREL, BAY, BLOCK, CLOCHE, COUNTER, CRATE, RACK, STOOL, VAULT, WHEEL } from "./sizes.ts";
 
-const BRICKS = [0xa9603f, 0xb56c48, 0x9c5538, 0xbd7a55] as const;
-const [MORTAR, STONE, MARBLE, VEIN] = [0x8a4f38, 0xc9b79a, 0xf1ede4, 0xcfcac2] as const;
-const [PASTE, RIND, RIND_DARK, SPRUCE] = [0xf3d682, 0xb9853f, 0x8f6230, 0xc79c66] as const;
+const BRICKS = [0x936a57, 0xa17a64, 0x84604f, 0xae8870] as const;
+const [MORTAR, STONE, MARBLE, VEIN] = [0x77594b, 0xc9b79a, 0xf1ede4, 0xcfcac2] as const;
+const [PASTE, RIND, RIND_DARK, SPRUCE] = [0xf6e0a0, 0xb98f55, 0x8f6230, 0xc79c66] as const;
 const [STRAW, SLATE, CHALK, LINEN] = [0xd8b75f, 0x2f3a3a, 0xf4f1e6, 0xe9ddc4] as const;
 const ARCH_STEPS = 12;
 const RIND_THICK = 0.014;
