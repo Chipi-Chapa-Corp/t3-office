@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { SharedNotes } from "../venues/venue.ts";
-import { STEP } from "./floors.ts";
+import { type FloorPlan, STEP } from "./floors.ts";
 import { coverOf, type Hall, isInHall, planHalls } from "./halls.ts";
 import { BLOCK_Y } from "./levels.ts";
 import { boundsOf, type Building, inQuad, type Quad, type Room, toLocalSpot } from "./plan.ts";
@@ -12,6 +12,18 @@ const SUN_FADES_OVER = 6;
 const HANDOVER = 1.5;
 
 const isOnStoreyOf = (room: Room, y: number): boolean => y >= room.y - STEP && y <= room.y + room.height;
+
+export function sunniestNear(shops: readonly Shop[], { x, z }: Pick<THREE.Vector3, "x" | "z">): readonly [room: Shop | null, share: number] {
+  const awayFrom = (shop: Shop): number => {
+    const { across, out } = toLocalSpot(shop, x, z);
+    return Math.hypot(Math.max(0, Math.abs(across) - shop.halfWidth), Math.max(0, out, shop.back - out));
+  };
+  const [nearest, next] = shops.map((shop) => ({ shop, away: awayFrom(shop) })).toSorted((a, b) => a.away - b.away);
+  if (!nearest) return [null, 0];
+  if (nearest.away === 0) return [nearest.shop, 1];
+  const lead = next ? next.away - nearest.away : HANDOVER;
+  return [nearest.shop, THREE.MathUtils.smoothstep(lead, 0, HANDOVER) * THREE.MathUtils.smoothstep(SUN_SEEN_FROM - nearest.away, 0, SUN_FADES_OVER)];
+}
 
 export class ShopRooms {
   readonly list: readonly Shop[];
@@ -45,16 +57,8 @@ export class ShopRooms {
     return { read: () => null };
   }
 
-  sunniestNear({ x, z }: THREE.Vector3): readonly [room: Shop | null, share: number] {
-    const awayFrom = (shop: Shop): number => {
-      const { across, out } = toLocalSpot(shop, x, z);
-      return Math.hypot(Math.max(0, Math.abs(across) - shop.halfWidth), Math.max(0, out, shop.back - out));
-    };
-    const [nearest, next] = this.list.map((shop) => ({ shop, away: awayFrom(shop) })).toSorted((a, b) => a.away - b.away);
-    if (!nearest) return [null, 0];
-    if (nearest.away === 0) return [nearest.shop, 1];
-    const lead = next ? next.away - nearest.away : HANDOVER;
-    return [nearest.shop, THREE.MathUtils.smoothstep(lead, 0, HANDOVER) * THREE.MathUtils.smoothstep(SUN_SEEN_FROM - nearest.away, 0, SUN_FADES_OVER)];
+  planFloors(): FloorPlan[] {
+    return this.halls.map((hall) => hall.plan.floors(hall, this.notesIn(hall)));
   }
 
   coverAt(x: number, z: number, y = BLOCK_Y): Quad | null {

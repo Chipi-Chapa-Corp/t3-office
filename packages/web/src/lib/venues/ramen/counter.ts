@@ -3,7 +3,7 @@ import { blend, CHROME_CODE, LACQUER_CODE, LAMP_CODES, type Vec } from "../../wo
 import { any, BRASS, IRON } from "../../world/shopJoinery.ts";
 import { GLOSSY } from "../kitchen/ingredients.ts";
 import { every, sweep, trackAround } from "../kitchen/sweep.ts";
-import { COUNTER, STOOL_HEIGHT } from "./sizes.ts";
+import { COUNTER, STOOL_HEIGHT, STOOL_RING } from "./sizes.ts";
 
 const TAU = Math.PI * 2;
 const HINOKI = [0xc9965c, 0xbf8b50, 0xd3a36a] as const;
@@ -75,7 +75,7 @@ export const stool = (): Carver => {
     const [x, y] = [Math.cos(turn), Math.sin(turn)];
     a.tube([[x * 0.2, y * 0.2, 0], [x * 0.165, y * 0.165, 0.32], [x * 0.115, y * 0.115, STOOL_HEIGHT - 0.075]], 0.019, 0x8a5a34, 7, { foot: 0x5f3b22 });
   }
-  a.ring(0.172, 0.012, [0, 0, 0.25], BRASS, 20, 6);
+  a.ring(0.172, 0.012, [0, 0, STOOL_RING - 0.012], BRASS, 20, 6);
   a.lathe([[0.1, 0], [0.17, 0.008], [0.182, 0.024], [0.176, 0.036]], [0, 0, STOOL_HEIGHT - 0.085], 0xb07a45, 22, { ...GLOSSY, isOpen: true });
   a.lathe([[0.172, 0], [0.19, 0.016], [0.186, 0.036], [0.15, 0.052], [0.05, 0.056], [0, 0.053]], [0, 0, STOOL_HEIGHT - 0.054], RED, 24, { smooth: 70, isOpen: true });
   a.ring(0.187, 0.0055, [0, 0, STOOL_HEIGHT - 0.026], 0x7e2219, 24, 5);

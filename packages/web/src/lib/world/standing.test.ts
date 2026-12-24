@@ -9,8 +9,9 @@ import { planGarden } from "./gardenPlan.ts";
 import { buildSkateparkMesh } from "../skatepark3d.ts";
 import { GROUND_Y } from "./levels.ts";
 import { OfficePlan } from "./officePlan.ts";
-import { planPlace } from "./place.ts";
-import { type Building, type BuildingKind, type GroundPainter, inQuad, type Placement, type Quad, SHRUBS, type SurfaceKind, UNPAINTED } from "./plan.ts";
+import { frameCity, planPlace } from "./place.ts";
+import { boundsOf, type Building, type BuildingKind, type GroundPainter, inQuad, type Placement, type Quad, SHRUBS, type SurfaceKind, UNPAINTED } from "./plan.ts";
+import { planQuarter } from "./quarters/quarterBlueprint.ts";
 import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
 import { OVERHEAD_PROPS, SOFT_PROPS } from "./solids.ts";
 import { type Footprint, measureClash, type Spot } from "./testing/footprints.ts";
@@ -24,10 +25,11 @@ const shrub = [...SHRUBS].join("|");
 const INTENDED: readonly { readonly pair: RegExp; readonly upTo: number; readonly because: string }[] = [
   { pair: new RegExp(`^(${shrub}) in (${shrub})$`), upTo: 0.45, because: "neighbouring shrubs grow together" },
   { pair: new RegExp(`^(planter in (${shrub})|(${shrub}) in planter)$`), upTo: 0.09, because: "the shrubs are planted in it" },
-  { pair: /^parasol in picnic_table$/, upTo: 0.11, because: "the pole goes through the table" },
+  { pair: /^(parasol in picnic_table|cafe_set in parasol)$/, upTo: 0.11, because: "the pole goes through the table" },
   { pair: /^hammock in hammock_sling$/, upTo: 0.11, because: "the sling hangs on its posts" },
   { pair: /^rocks_\w in rocks_\w$/, upTo: 0.15, because: "the stones round the pond are piled up" },
   { pair: /^(oak|pine|birch|maple|poplar)\w* in (oak|pine|birch|maple|poplar)\w*$/, upTo: 0.2, because: "two trunks in the woods on the hills grew side by side" },
+  { pair: /^site_frame in site_frame$/, upTo: 0.1, because: "two frames of a site fence stand in one foot" },
   { pair: /^fence in fence$/, upTo: 0.1, because: "two fences share the post at the corner" },
 ];
 
@@ -92,9 +94,12 @@ function standAround(rooms: number): { readonly pieces: readonly Piece[]; readon
   const edged = new Map([...EDGED].map((kind): [string, Quad[]] => [kind, []]));
   const painter: GroundPainter = { ...UNPAINTED, rect: (quad, _y, kind) => void edged.get(kind)?.push(quad) };
   const layout = createMap(rooms, 7);
-  const place = planPlace(layout, buildOfficeWorld3D(layout).exteriorFootprint, painter);
-  const { placements, parked, gates, buildings, streets } = place.plan;
-  edged.set("crossing", streets.crossings.map(({ stripes }) => stripes));
+  const footprint = buildOfficeWorld3D(layout).exteriorFootprint;
+  const place = planPlace(layout, footprint, painter);
+  const quarters = layout.quarters.map((name) => planQuarter(name, frameCity(layout, footprint), painter));
+  const { parked, gates, streets } = place.plan;
+  const [placements, buildings] = [[place.plan, ...quarters].flatMap((plan) => plan.placements), [place.plan, ...quarters].flatMap((plan) => plan.buildings)];
+  edged.set("crossing", streets.crossings.map((stripes) => boundsOf(stripes, [-stripes.halfW, stripes.halfW], [-stripes.halfD, stripes.halfD])));
   const props = [...placements, ...parked, ...gates.flatMap(({ bollards }) => bollards), ...planGarden(new OfficePlan(layout), place, painter).placements];
   return { edged, pieces: [rampsOf(layout), ...props.filter(isStanding).map(pieceOf), ...buildings.filter(({ kind }) => !SPANS_THE_ROAD.has(kind)).map(wallsOf)] };
 }

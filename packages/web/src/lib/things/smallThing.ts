@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { SoundSpot } from "../soundEngine.ts";
 import type { GoodShape } from "../world/kitFormat.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { GoodWords, Material } from "./goodKinds.ts";
@@ -7,6 +7,7 @@ import { type Handling, handlingOf, isSlicedAcross } from "./handling.ts";
 import { clasp, gripped } from "./poses.ts";
 import { boxBody, onItsSide } from "./spots.ts";
 import { AT_REST, CALM, type Grip, type Hold, type ThingRest, type ThingSpec, type Throw } from "./thing.ts";
+import { touch } from "./thingSounds.ts";
 
 const QUARTER = Math.PI / 2;
 const CLEAR_OF_THE_CHEST = 0.25;
@@ -95,7 +96,7 @@ function restsOf([w, h]: Vec, handling: Handling, isRound: true | undefined): Th
   return handling === "by the edge" || handling === "like a staff" ? { put: sides[1]!, fallen: sides } : { put: upright, fallen: [upright, ...sides] };
 }
 
-const knock = (material: Material) => (sounds: OfficeSoundEngine, _moment: string, loudness: number) => sounds.playTouch(material, loudness);
+const knock = (material: Material) => (sounds: SoundSpot, _moment: string, loudness: number) => sounds.play(touch(material), loudness);
 
 function lowered(hold: Omit<Hold, "gaze">, by: number): Omit<Hold, "gaze"> {
   if (by === 0) return hold;
@@ -112,7 +113,7 @@ function stretchedBy(stretch: Vec, { foot, turn, size, girth }: GoodShape): Good
   return { foot: [foot[0] * stretch[0], foot[1] * stretch[1], foot[2] * stretch[2]], turn, size: wider(size), girth: { at: wider(at), half: wider(half), outside: wider(outside), under: wider(under), ends: [wider(ends[0]), wider(ends[1])] } };
 }
 
-export function smallThing(model: string, carved: GoodShape, { name, material, isRound }: GoodWords, stretch: Vec): ThingSpec {
+export function smallThing(model: string, carved: GoodShape, { name, material, isRound }: GoodWords, stretch: Vec, tint: number): ThingSpec {
   const shape = stretchedBy(stretch, carved);
   const size: Vec = [...shape.size];
   const [w, h, d] = size;
@@ -131,7 +132,7 @@ export function smallThing(model: string, carved: GoodShape, { name, material, i
     shapes: [isRound ? { x: 0, z: 0, halfW: 0, halfD: 0, round: h / 2, bottom: -h / 2, top: h / 2 } : { x: 0, z: 0, halfW: w / 2, halfD: d / 2, round: 0, bottom: 0, top: h }],
     afloat: CALM,
     pieces: () => [{ asset: model, matrix: homeward }],
-    paints: [0xffffff],
+    paints: [tint],
     halfLength: Math.max(d, 0.05) / 2,
     rests: restsOf(size, handling, isRound),
     body: isRound ? { type: "round", radius: h / 2, bounce: BOUNCE[material], drag: 2 } : boxBody([0, h / 2, 0], size, BOUNCE[material], 0.6),

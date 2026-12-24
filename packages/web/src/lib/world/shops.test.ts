@@ -15,6 +15,7 @@ import { inQuad, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { DOOR, SHOP, type Shop } from "./shopPlan.ts";
 import { hungIn } from "./roomLight.ts";
 import { furnishShop } from "./shopFittings.ts";
+import { sunniestNear } from "./shopRooms.ts";
 import { Shops } from "./shops.ts";
 import { collideProps } from "./solids.ts";
 import { stepsInside } from "./testing/shopFloor.ts";
@@ -66,7 +67,7 @@ describe("a shop", () => {
 
   it("leaves a way from the pavement to the far end of the room", () => {
     expect(reachable.length).toBeGreaterThan(12);
-    for (const shop of reachable) expect(Math.min(...stepsInside(shop, place.colliders).map(({ out }) => out)), shop.trade).toBeLessThan(shop.back + 1.3);
+    for (const shop of reachable) expect(Math.min(...stepsInside(shop, place.town.colliders).map(({ out }) => out)), shop.trade).toBeLessThan(shop.back + 1.3);
   });
 
   it("has room for the shopkeeper between the counter and the shelves", () => {
@@ -92,11 +93,11 @@ describe("a shop", () => {
   it("lets the sun in fully around a visitor, and moves it to the next shop only while nobody could see a jump", () => {
     for (const shop of place.shops.list) {
       const middle = toWorldSpot(shop, 0, shop.back / 2);
-      expect(place.shops.sunniestNear(new THREE.Vector3(middle.x, shop.y, middle.z))).toEqual([shop, 1]);
+      expect(sunniestNear(place.shops.list, new THREE.Vector3(middle.x, shop.y, middle.z))).toEqual([shop, 1]);
       let [last, share] = [shop as Shop | null, 1];
       for (let along = 0; along < 30; along += 0.05) {
         const { x, z } = toWorldSpot(shop, along, 1.5);
-        const [next, now] = place.shops.sunniestNear(new THREE.Vector3(x, shop.y, z));
+        const [next, now] = sunniestNear(place.shops.list, new THREE.Vector3(x, shop.y, z));
         if (next !== last && along > 0) expect(Math.max(share, now)).toBeLessThan(0.02);
         [last, share] = [next, now];
       }

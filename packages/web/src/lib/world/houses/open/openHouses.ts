@@ -7,7 +7,7 @@ import { SHOP } from "../../shopPlan.ts";
 import { behindWalls, RoomAir } from "../../roomLight.ts";
 import { joineryOf } from "../../site.ts";
 import { floorHouse } from "../houseFloors.ts";
-import { type Doorway, type HousePlan, PARTITION, THICK } from "../housePlan.ts";
+import { type Doorway, type Flat, type HousePlan, PARTITION, THICK } from "../housePlan.ts";
 import { REVEAL } from "../house.ts";
 import { HOUSES, type Tenants } from "./addresses.ts";
 import { HouseDoor } from "./houseDoor.ts";
@@ -24,7 +24,7 @@ export class OpenHouse {
   readonly rooms: readonly Room[];
   readonly #stairs: readonly Room[];
   readonly #walls: ReturnType<typeof behindWalls>;
-  readonly #air: readonly Lamp[];
+  readonly #air: readonly RoomAir[];
   readonly #cover: Quad;
 
   constructor(
@@ -36,9 +36,8 @@ export class OpenHouse {
     const [halfWidth, back] = [w / 2 - THICK.party, THICK.street - d];
     this.rooms = plan.storeys.map(({ y, height }) => ({ x, y: BLOCK_Y + y, z, rotY, building, halfWidth, back, height, canopy: SHOP.canopy }));
     const [ground, top] = [this.rooms[0]!, this.rooms.at(-1)!];
-    const inside = { ...ground, height: top.y + top.height - ground.y };
-    this.#walls = behindWalls(inside);
-    this.#air = new RoomAir(inside, TONES).lightAt(0);
+    this.#walls = behindWalls({ ...ground, height: top.y + top.height - ground.y });
+    this.#air = this.rooms.map((room) => new RoomAir(room, TONES, 0));
     const { x0, x1, z1 } = plan.stair;
     this.#stairs = this.rooms.map((room, storey) => {
       const front = storey === 0 ? 0 : z1 + PARTITION - SHOP.front;
@@ -74,18 +73,18 @@ export class OpenHouse {
     return this.#cover;
   }
 
-  lampsOn(storey: number): Lamp[] {
+  lampsOn(storey: number, daylight: number): Lamp[] {
     const { stair, storeys } = this.plan;
     const { y, height } = storeys[storey]!;
     const { under, ...lamp } = LAMP;
     const lamps = stair.halls.filter((hall) => hall.storey === storey).map(({ x0, x1, z0, z1 }) => ({ ...lamp, ...this.#walls, ...toWorldSpot(this.building, (x0 + x1) / 2, (z0 + z1) / 2), y: BLOCK_Y + y + height - under }));
-    return [...lamps, ...this.#air];
+    return [...lamps, ...this.#air.flatMap((air) => air.lightAt(daylight))];
   }
 
-  stepDoors(actors: readonly DoorActorProximity[], dt: number): void {
+  stepDoors(actors: readonly DoorActorProximity[], isLocked: (flat: Flat) => boolean, dt: number): void {
     this.entrance.step(actors, dt);
-    this.plan.flats.forEach(({ id }, i) => {
-      if (this.tenants[id]) this.flatDoors[i]!.step(actors, dt);
+    this.plan.flats.forEach((flat, i) => {
+      if (this.tenants[flat.id]) this.flatDoors[i]!.step(isLocked(flat) ? [] : actors, dt);
     });
   }
 
@@ -110,8 +109,8 @@ export class OpenHouses {
     return this.#at(x, z, y, ({ cover }) => cover);
   }
 
-  lampsNear(x: number, z: number, y: number): readonly Lamp[] {
-    return this.#at(x, z, y, (house, storey) => house.lampsOn(storey)) ?? [];
+  lampsNear(x: number, z: number, y: number, daylight: number): readonly Lamp[] {
+    return this.#at(x, z, y, (house, storey) => house.lampsOn(storey, daylight)) ?? [];
   }
 
   follow(before: OpenHouses, { x, y, z }: Pick<Stance, "x" | "y" | "z">): Pick<Footing, "x" | "z"> | null {
@@ -122,8 +121,8 @@ export class OpenHouses {
     return toWorldSpot(now, across, out);
   }
 
-  stepDoors(actors: readonly DoorActorProximity[], dt: number): void {
-    for (const house of this.list) house.stepDoors(actors, dt);
+  stepDoors(actors: readonly DoorActorProximity[], isLocked: (flat: Flat) => boolean, dt: number): void {
+    for (const house of this.list) house.stepDoors(actors, isLocked, dt);
   }
 
   #at<T>(x: number, z: number, y: number, read: (house: OpenHouse, storey: number) => T): T | null {

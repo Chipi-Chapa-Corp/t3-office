@@ -4,6 +4,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { clasp, gripped } from "../poses.ts";
 import { boxBody } from "../spots.ts";
 import { AT_REST, CALM, type Hold, type ThingSpec } from "../thing.ts";
+import { UMBRELLA_OPENS } from "../thingSounds.ts";
 
 const UP = Math.PI / 2;
 const TAU = Math.PI * 2;
@@ -21,8 +22,9 @@ const rest = { roll: 0, lift: ROLLED, motion: AT_REST };
 
 export const CANOPY = { radius: SLOPE.at(-1)![0], apex: TIP, depth: -SLOPE.at(-1)![1] } as const;
 
-function spread(used: number): THREE.Matrix4 {
-  const open = THREE.MathUtils.smoothstep(used, 0, 1);
+export const openedTo = (radius: number): number => (radius / CANOPY.radius - FOLDED_SPREAD) / (1 - FOLDED_SPREAD);
+
+function spread(open: number): THREE.Matrix4 {
   const across = THREE.MathUtils.lerp(FOLDED_SPREAD, 1, open);
   return new THREE.Matrix4().makeScale(across, across, THREE.MathUtils.lerp(FOLDED_STRETCH, 1, open)).setPosition(0, 0, TIP);
 }
@@ -50,7 +52,7 @@ export const umbrella: ThingSpec = {
   body: boxBody([0, 0, -0.03], [ROLLED * 2, ROLLED * 2, 0.92], 0.2, 0.5),
   carry: { type: "held", ...closed },
   use: { type: "raise", start: "Open", again: null, stop: "Close", seconds: 0.4, burnsOut: false, hold: () => opened },
-  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playUmbrellaOpen(loudness) : sounds.playBallKnock(loudness * 0.12)),
+  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.play(UMBRELLA_OPENS, loudness) : sounds.cue("ballKnock", loudness * 0.12)),
 };
 
 function drawStick(a: Carver): void {

@@ -1,7 +1,7 @@
 import {
-  getOfficeExteriorBounds,
-  getSkateparkBounds,
   getVakhterBoothRect,
+  isPointWalkable,
+  OPEN_QUARTERS,
   type JanitorRoom,
   type OfficeLayout,
   type OfficeRoom,
@@ -93,26 +93,7 @@ export function isPointInWalkableMap(
   y: number,
   pad = 12,
 ): boolean {
-  if (isPointInOffice(layout, x, y, pad)) return true;
-  const ext = getOfficeExteriorBounds(layout);
-  if (
-    x >= ext.x + pad &&
-    x <= ext.x + ext.w - pad &&
-    y >= ext.y + pad &&
-    y <= ext.y + ext.h - pad
-  ) {
-    return true;
-  }
-  const skate = getSkateparkBounds(layout);
-  if (
-    x >= skate.x + pad &&
-    x <= skate.x + skate.w - pad &&
-    y >= skate.y + pad &&
-    y <= skate.y + skate.h - pad
-  ) {
-    return true;
-  }
-  return false;
+  return isPointInOffice(layout, x, y, pad) || isPointWalkable(x, y, layout, pad);
 }
 
 interface SizedRoomPlan {
@@ -417,6 +398,7 @@ export function buildOfficeLayout(
     zones,
     newRoomDoor,
     janitorRoom,
+    quarters: OPEN_QUARTERS,
   };
 }
 

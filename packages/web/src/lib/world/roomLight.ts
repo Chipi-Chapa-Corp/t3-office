@@ -53,7 +53,7 @@ export class RoomAir {
   #day = -1;
   #light: readonly Lamp[] = [];
 
-  constructor(room: Walls, { wall, floor }: RoomTones) {
+  constructor(room: Walls, { wall, floor }: RoomTones, throughWindows: number = DAYLIGHT.strength) {
     const walls = behindWalls(room);
     const middle = { ...walls, ...toWorldSpot(room, 0, room.back / 2), y: room.y + room.height / 2, reach: Math.hypot(room.halfWidth, room.back / 2) + 1 };
     const window = { ...walls, ...toWorldSpot(room, 0, -DAYLIGHT.inwards), y: room.y + DAYLIGHT.height, color: DAYLIGHT.color, reach: DAYLIGHT.reach, decay: DAYLIGHT.decay };
@@ -63,7 +63,7 @@ export class RoomAir {
       return [
         { ...middle, color: plaster, strength: FROM_WALLS * light, cast: "room" },
         { ...middle, color: floor, decay: BOUNCE.decay, strength: BOUNCE.strength * light, cast: "floor" },
-        { ...window, strength: DAYLIGHT.strength * day, cast: "window" },
+        { ...window, strength: throughWindows * day, cast: "window" },
       ];
     };
   }

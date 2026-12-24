@@ -43,7 +43,7 @@ export const popper: ThingSpec = {
     hold: { ...gripped([-0.12, 1.42, 0.42], AIMED, HELD), hands: [palm, null], gaze: -0.25, view: gripped([-0.1, -0.12, 0.5], AIMED, HELD) },
   },
   sound: (sounds, moment, loudness) => {
-    if (moment !== "step") sounds.playBallKnock(loudness * 0.1);
+    if (moment !== "step") sounds.cue("ballKnock", loudness * 0.1);
   },
 };
 

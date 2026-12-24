@@ -6,11 +6,9 @@ const DETUNES = [0, 34] as const;
 const MUFFLED_ABOVE = 420;
 const PEAK = 0.11;
 const SWELLS = 0.22;
-const HEARD_WITHIN = 2.5;
+export const PURRS_WITHIN = 2.5;
 
 export const PURR_SECONDS = 2.4;
-
-export const purrLoudness = (distance: number): number => Math.max(0, 1 - distance / HEARD_WITHIN) ** 1.5;
 
 export function purr(ctx: BaseAudioContext, volume: number): AudioNode {
   const out = ctx.createBiquadFilter();
