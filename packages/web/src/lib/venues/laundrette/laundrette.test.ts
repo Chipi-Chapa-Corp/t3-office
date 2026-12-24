@@ -1,5 +1,6 @@
 import { Color } from "three";
 import { describe, expect, it } from "vitest";
+import { EMPTY_DRUM, MOST_IN_A_DRUM, MOST_SPOONS, pourSoap, putIn, readDrum, start, washOf, writeDrum } from "./drum.ts";
 import { DYES, dyedTogether } from "./dye.ts";
 import { MODELS } from "./models.ts";
 import { INSIDE, PORTHOLES, ROOM } from "./sizes.ts";
@@ -78,5 +79,29 @@ describe("the room", () => {
     const tilt = (into: number) => moving(0, PORTHOLES.map(() => null), 0, [[3.28, 0, -into]]).sheet0!.pitch!;
     expect(tilt(8.5)).toBeGreaterThan(0.2);
     expect(tilt(8.9)).toBeLessThan(-0.2);
+  });
+});
+
+describe("a drum everybody shares", () => {
+  const full = DYES.reduce((drum, _, dye) => pourSoap(putIn(drum, dye)), EMPTY_DRUM);
+
+  it("survives the way through the server, running or not, with every dye", () => {
+    for (const load of DYES.map((_, dye) => [dye])) for (const isRunning of [true, false]) expect(readDrum(writeDrum({ isRunning, spoons: 3, load }))).toEqual({ isRunning, spoons: 3, load });
+    expect(readDrum(writeDrum(EMPTY_DRUM))).toEqual(EMPTY_DRUM);
+    expect(writeDrum(start(full)).length).toBeLessThanOrEqual(64);
+  });
+
+  it("takes only what fits and stays shut while it runs", () => {
+    expect(full.load).toHaveLength(MOST_IN_A_DRUM);
+    expect(full.spoons).toBe(MOST_SPOONS);
+    expect(start(EMPTY_DRUM).isRunning).toBe(false);
+    const running = start(putIn(EMPTY_DRUM, 1));
+    expect([putIn(running, 2), pourSoap(running)]).toEqual([running, running]);
+  });
+
+  it("foams over only when somebody poured too much", () => {
+    const foamOf = (spoons: number) => foamAt(12, washOf({ isRunning: true, spoons, load: [0] }, 0)!.soap);
+    expect(foamOf(2)).toBeLessThan(1.2);
+    expect(foamOf(3)).toBeGreaterThan(1.2);
   });
 });
