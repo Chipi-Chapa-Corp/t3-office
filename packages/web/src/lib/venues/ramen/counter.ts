@@ -5,10 +5,10 @@ import { GLOSSY } from "../kitchen/ingredients.ts";
 import { every, sweep, trackAround } from "../kitchen/sweep.ts";
 import { COUNTER, STOOL_HEIGHT } from "./sizes.ts";
 
-const HINOKI = [0xe0ad6c, 0xd8a263, 0xe6b878] as const;
-const HINOKI_EDGE = 0xc48c50;
+const HINOKI = [0xc9965c, 0xbf8b50, 0xd3a36a] as const;
+const HINOKI_EDGE = 0xa06c3a;
 const CHARRED = [0x37302e, 0x2d2829, 0x423734, 0x322b2b] as const;
-const GLAZE = [0x24486a, 0x2c5a7c, 0x1f3f60, 0x35688a, 0x285270] as const;
+export const GLAZE = [0x24486a, 0x2c5a7c, 0x1f3f60, 0x35688a, 0x285270] as const;
 const STEEL = 0xc3c9cc;
 const RED = 0xb5382a;
 const WORKTOP = 0.3;
@@ -27,13 +27,13 @@ export function fingerTiles(a: Carver, track: ReturnType<typeof trackAround>, [l
 export const counter = (): Carver => {
   const a = new Carver(1301, 0.45);
   const { corners, radius, top, depth, ledge } = COUNTER;
-  const track = trackAround(corners, radius, false, 8);
+  const track = trackAround(corners, radius, false, 6);
   const boards = [0, 0.15, 0.31, depth] as const;
   sweep(a, track, [[-0.12, 0.1], [-0.12, top - 0.05]], () => ({ color: 0x1f1b1c }));
   sweep(a, track, [[-0.05, 0], [-0.05, 0.12], [-0.13, 0.12]], () => ({ color: 0x241f20 }));
-  every(track, 0.115, ([x, y], turn) => {
+  every(track, 0.15, ([x, y], turn) => {
     const out = -0.092 - a.random() * 0.014;
-    a.quad(0.104, top - 0.18, [x + Math.sin(turn) * out, y - Math.cos(turn) * out, 0.12 + (top - 0.18) / 2], any(a, CHARRED), { turn: [0, 0, turn] });
+    a.quad(0.138, top - 0.18, [x + Math.sin(turn) * out, y - Math.cos(turn) * out, 0.12 + (top - 0.18) / 2], any(a, CHARRED), { turn: [0, 0, turn] });
   });
   for (let board = 0; board < 3; board += 1) {
     const [from, to] = [-boards[board]!, -boards[board + 1]!];
@@ -44,20 +44,20 @@ export const counter = (): Carver => {
     sweep(a, track, profile, (row, column) => ({ color: board === 0 && column < 3 ? HINOKI_EDGE : blend(tone, HINOKI[(board + row) % 3]!, 0.35), code: LACQUER_CODE }), 50);
   }
   sweep(a, track, [[-ledge.from, top], [-ledge.from, ledge.top - 0.03]], () => ({ color: 0x18304a }));
-  every(track, 0.052, ([x, y], turn) => {
+  every(track, 0.088, ([x, y], turn) => {
     const out = -ledge.from + 0.006;
-    a.quad(0.045, ledge.top - top - 0.036, [x + Math.sin(turn) * out, y - Math.cos(turn) * out, (ledge.top + top) / 2 - 0.013], any(a, GLAZE), { code: LACQUER_CODE, turn: [0, 0, turn + (a.random() - 0.5) * 0.14] });
+    a.quad(0.08, ledge.top - top - 0.036, [x + Math.sin(turn) * out, y - Math.cos(turn) * out, (ledge.top + top) / 2 - 0.013], any(a, GLAZE), { code: LACQUER_CODE, turn: [0, 0, turn + (a.random() - 0.5) * 0.14] });
   });
   sweep(a, track, [[-ledge.from + 0.03, ledge.top - 0.032], [-ledge.from + 0.03, ledge.top - 0.006], [-ledge.from + 0.022, ledge.top], [-ledge.to - 0.022, ledge.top], [-ledge.to - 0.03, ledge.top - 0.006], [-ledge.to - 0.03, ledge.top - 0.032], [-ledge.from + 0.03, ledge.top - 0.032]], (_, column) => ({ color: column === 2 ? HINOKI[1] : HINOKI_EDGE, code: LACQUER_CODE }), 50);
   sweep(a, track, [[-ledge.to, ledge.top - 0.03], [-ledge.to, 0.9], [-ledge.to - WORKTOP, 0.9], [-ledge.to - WORKTOP - 0.01, 0.86]], () => ({ color: STEEL, code: LACQUER_CODE }), 30, FROM_THE_STREET);
-  sweep(a, track, [[-ledge.to - WORKTOP, 0.88], [-ledge.to - WORKTOP, 0.08]], () => ({ color: 0x9aa1a6 }), 30, FROM_THE_STREET);
+  sweep(a, track, [[-ledge.to - WORKTOP, 0.88], [-ledge.to - WORKTOP, 0.08]], () => ({ color: 0x8f979c }), 30, FROM_THE_STREET);
   every(track, 0.62, ([x, y], turn) => {
     const inner = -ledge.to - WORKTOP - 0.012;
-    a.box([0.57, 0.014, 0.66], [x + Math.sin(turn) * inner, y - Math.cos(turn) * inner, 0.46], 0xb1b8bc, 0.005, { turn: [0, 0, turn] });
-    a.box([0.3, 0.02, 0.018], [x + Math.sin(turn) * (inner - 0.016), y - Math.cos(turn) * (inner - 0.016), 0.72], 0xe3e7e8, 0.004, { turn: [0, 0, turn], code: CHROME_CODE });
+    a.box([0.57, 0.014, 0.66], [x + Math.sin(turn) * inner, y - Math.cos(turn) * inner, 0.46], 0xa3b0b4, 0, { turn: [0, 0, turn] });
+    a.box([0.3, 0.02, 0.018], [x + Math.sin(turn) * (inner - 0.016), y - Math.cos(turn) * (inner - 0.016), 0.72], 0xe3e7e8, 0, { turn: [0, 0, turn], code: CHROME_CODE });
   });
   const rail = track.stations.map(({ at: [x, y], out: [ox, oy] }): Vec => [x + ox * 0.1, y + oy * 0.1, 0.21]);
-  a.tube(rail, 0.021, BRASS, 8, { code: CHROME_CODE });
+  a.tube(rail, 0.021, BRASS, 6, { code: CHROME_CODE });
   every(track, 1.1, ([x, y], turn) => a.box([0.018, 0.2, 0.018], [x + Math.sin(turn) * 0, y, 0.21], BRASS, 0, { turn: [0, 0, turn] }));
   const [endX, endY] = corners[0];
   a.box([0.96, 0.045, top - 0.02], [endX + 0.5, endY + 0.02, (top - 0.02) / 2], 0x2d2829, 0.01);
@@ -82,37 +82,62 @@ export const stool = (): Carver => {
   return a;
 };
 
-export const condiments = (): Carver => {
-  const a = new Carver(1303, 0.12);
+const TABLEWARE = 0.12;
+
+const condimentTray = (): Carver => {
+  const a = new Carver(1303, TABLEWARE);
   a.box([0.34, 0.13, 0.014], [0, 0, 0.007], 0x4a2f22, 0.005, GLOSSY);
-  a.lathe([[0.03, 0], [0.036, 0.004], [0.038, 0.1], [0.034, 0.104]], [-0.12, 0, 0.014], 0x5c3a26, 14, { ...GLOSSY, isOpen: true });
+  return a;
+};
+
+const chopstickJar = (): Carver => {
+  const a = new Carver(1307, TABLEWARE);
+  a.lathe([[0.03, 0], [0.036, 0.004], [0.038, 0.1], [0.034, 0.104]], [0, 0, 0], 0x5c3a26, 12, { ...GLOSSY, isOpen: true });
   for (let i = 0; i < 8; i += 1) {
-    const turn = i * 2.4;
-    a.tube([[-0.12 + Math.cos(turn) * 0.012, Math.sin(turn) * 0.012, 0.03], [-0.12 + Math.cos(turn) * 0.029, Math.sin(turn) * 0.029, 0.215 + (i % 3) * 0.008]], 0.0036, i % 4 === 0 ? 0xb5382a : 0xd9a866, 4);
+    const [x, y] = [Math.cos(i * 2.4), Math.sin(i * 2.4)];
+    a.tube([[x * 0.012, y * 0.012, 0.016], [x * 0.029, y * 0.029, 0.2 + (i % 3) * 0.008]], 0.0036, i % 4 === 0 ? RED : 0xd9a866, 4);
   }
-  for (const [x, body, cap] of [[-0.045, 0x3a1a10, RED], [0.02, 0xe9dcc0, 0x2f6b52]] as const) {
-    a.lathe([[0.024, 0], [0.027, 0.006], [0.026, 0.055], [0.013, 0.084], [0.012, 0.1]], [x, 0.012, 0.014], body, 12, { ...GLOSSY, isOpen: true });
-    a.lathe([[0.016, 0], [0.017, 0.012], [0.009, 0.022], [0, 0.023]], [x, 0.012, 0.112], cap, 10, { ...GLOSSY, isOpen: true });
-    a.box([0.03, 0.002, 0.03], [x, -0.0145, 0.05], 0xf4ead2, 0);
-  }
-  a.lathe([[0.022, 0], [0.036, 0.012], [0.037, 0.04], [0.031, 0.046], [0, 0.04]], [0.082, 0, 0.014], 0xf0e6d2, 14, { ...GLOSSY, isOpen: true });
-  a.lathe([[0.03, 0], [0.018, 0.012], [0, 0.015]], [0.082, 0, 0.054], 0xa92318, 12, { ...GLOSSY, isOpen: true });
-  a.tube([[0.09, 0.004, 0.06], [0.11, 0.03, 0.12]], 0.003, 0xd9a866, 5);
-  a.lathe([[0.02, 0], [0.025, 0.05], [0.02, 0.062], [0.01, 0.07], [0, 0.071]], [0.143, 0.008, 0.014], 0xd8c9a4, 12, { ...GLOSSY, isOpen: true });
   return a;
 };
 
-export const setPlace = (): Carver => {
+const sauceBottle = (): Carver => {
+  const a = new Carver(1308, TABLEWARE);
+  a.lathe([[0.024, 0], [0.027, 0.006], [0.026, 0.055], [0.013, 0.084], [0.012, 0.1]], [0, 0, 0], 0xffffff, 12, { smooth: 80, paint: true, isOpen: true });
+  a.lathe([[0.016, 0], [0.017, 0.012], [0.009, 0.022], [0, 0.023]], [0, 0, 0.098], RED, 10, { ...GLOSSY, isOpen: true });
+  a.box([0.03, 0.002, 0.03], [0, -0.0265, 0.036], 0xf4ead2);
+  return a;
+};
+
+const chiliPot = (): Carver => {
+  const a = new Carver(1309, TABLEWARE);
+  a.lathe([[0.022, 0], [0.036, 0.012], [0.037, 0.04], [0.031, 0.046], [0.03, 0.036]], [0, 0, 0], 0xf0e6d2, 14, { ...GLOSSY, isOpen: true });
+  a.lathe([[0.031, 0], [0.018, 0.014], [0, 0.017]], [0, 0, 0.036], 0xa92318, 12, { ...GLOSSY, isOpen: true });
+  a.tube([[0.008, 0.004, 0.046], [0.028, 0.03, 0.106]], 0.003, 0xd9a866, 4);
+  return a;
+};
+
+const pepperShaker = (): Carver => {
+  const a = new Carver(1310, TABLEWARE);
+  a.lathe([[0.02, 0], [0.025, 0.05], [0.02, 0.062], [0.01, 0.07], [0, 0.071]], [0, 0, 0], 0xd8c9a4, 12, { ...GLOSSY, isOpen: true });
+  return a;
+};
+
+const placeMat = (): Carver => {
   const a = new Carver(1304, 0.1);
-  a.box([0.4, 0.28, 0.006], [0, 0, 0.003], 0x6b2a20, 0.002, GLOSSY);
-  a.box([0.41, 0.012, 0.014], [0, -0.139, 0.007], 0x4a1c16, 0.003, GLOSSY);
-  a.box([0.41, 0.012, 0.014], [0, 0.139, 0.007], 0x4a1c16, 0.003, GLOSSY);
+  a.box([0.4, 0.28, 0.006], [0, 0, 0.003], 0x35483f, 0, GLOSSY);
+  for (let i = 0; i < 9; i += 1) a.quad(0.396, 0.006, [0, -0.12 + i * 0.03, 0.0066], 0x4b6154, { turn: [-Math.PI / 2, 0, 0] });
+  for (const y of [-0.139, 0.139]) a.box([0.41, 0.012, 0.014], [0, y, 0.007], 0x22302a, 0.003, GLOSSY);
   a.box([0.05, 0.02, 0.012], [0.165, -0.085, 0.012], 0xf3e6cd, 0.004, GLOSSY);
-  for (const y of [-0.004, 0.006]) a.tube([[0.162 + y, -0.115, 0.022], [0.16 + y * 2.2, 0.112, 0.014]], 0.0034, 0xa8492f, 5, GLOSSY);
   return a;
 };
 
-export const spoon = (): Carver => {
+const chopsticks = (): Carver => {
+  const a = new Carver(1311, 0.05);
+  for (const y of [-0.004, 0.006]) a.tube([[y, -0.115, 0.008], [y * 2.2, 0.112, 0]], 0.0034, 0xb8402c, 5, GLOSSY);
+  return a;
+};
+
+const spoon = (): Carver => {
   const a = new Carver(1305, 0.05);
   a.ball(0.03, [0, 0, 0.012], 0xb23a2a, 2, { ...GLOSSY, stretch: [0.85, 1.25, 0.34] });
   a.ball(0.026, [0, 0, 0.0165], 0xf3e6cd, 2, { ...GLOSSY, stretch: [0.84, 1.25, 0.28] });
@@ -133,3 +158,14 @@ export const lantern = (): Carver => {
   a.box([0.014, 0.014, 0.13], [0, 0, -0.93], 0xd9a03f, 0.004);
   return a;
 };
+
+export const TABLE = {
+  place_mat: placeMat,
+  chopsticks,
+  spoon,
+  condiment_tray: condimentTray,
+  chopstick_jar: chopstickJar,
+  sauce_bottle: sauceBottle,
+  chili_pot: chiliPot,
+  pepper_shaker: pepperShaker,
+} as const;

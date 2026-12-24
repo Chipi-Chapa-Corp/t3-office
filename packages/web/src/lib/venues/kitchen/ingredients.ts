@@ -101,20 +101,20 @@ export function bambooShoot(a: Carver, at: Vec, turn: Vec, length = 0.24): void 
 }
 
 export function cornKernel(a: Carver, at: Vec): void {
-  const color = blend(0xf6b91f, 0xffdc62, a.random());
-  a.ball(0.023, at, color, 1, { ...GLOSSY, foot: blend(color, 0xfff3c4, 0.6), stretch: [0.85, 1, 1.15], turn: [a.random() * TAU, a.random() * TAU, 0] });
+  const color = blend(0xef9d0e, 0xffc832, a.random());
+  a.ball(0.023, at, color, 1, { ...GLOSSY, foot: blend(color, 0xffeaa0, 0.45), stretch: [0.85, 1, 1.15], turn: [a.random() * TAU, a.random() * TAU, 0] });
 }
 
 export function noodleStrand(a: Carver, path: readonly Vec[], thickness = 0.0125): void {
-  a.tube(path, thickness, blend(NOODLE.deep, NOODLE.light, 0.35 + a.random() * 0.65), 5, { ...GLOSSY, foot: NOODLE.deep });
+  a.tube(path, thickness, blend(NOODLE.deep, NOODLE.light, 0.35 + a.random() * 0.65), 4, { ...GLOSSY, foot: NOODLE.deep });
 }
 
 export function noodleNest(a: Carver, at: Vec, size: number, strands: number, thickness?: number): void {
   a.at(at, [0, 0, a.random() * TAU], () => {
     for (let i = 0; i < strands; i += 1) {
       const [lean, phase, r] = [(a.random() - 0.5) * 0.35, a.random() * TAU, size * (0.35 + (i / strands) * 0.62)];
-      const path = Array.from({ length: 17 }, (_, k): Vec => {
-        const angle = phase + (k / 16) * TAU * 0.86;
+      const path = Array.from({ length: 13 }, (_, k): Vec => {
+        const angle = phase + (k / 12) * TAU * 0.86;
         const wave = 1 + 0.09 * Math.sin(k * 1.9 + phase);
         return [Math.cos(angle) * r * wave, Math.sin(angle) * r * wave * 0.92, size * (0.12 + 0.5 * (1 - (r / size) ** 2) * (i % 3) * 0.5 + lean * Math.cos(angle))];
       });

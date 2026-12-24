@@ -36,7 +36,7 @@ export function lay(lumps: readonly Lump[], { across, deep, up, turn }: Ground):
   }));
 }
 
-export const BROTHS = { shoyu: 0xb4611f, miso: 0xdc9038, tonkotsu: 0xf2dcb4 } as const;
+export const BROTHS = { shoyu: 0xa84f1a, miso: 0xdb7f26, tonkotsu: 0xf2dcb4 } as const;
 export const FILLINGS = {
   noodles: [lump("noodles", [0, 0, 0])],
   pork: [lump("pork_slice", [-0.24, 0.08, SURFACE + 0.045], [0.2, -0.34, 0.5]), lump("pork_slice", [-0.13, 0.19, SURFACE + 0.062], [0.34, -0.2, 1.9]), lump("pork_slice", [0.03, 0.235, SURFACE + 0.07], [0.42, -0.02, 3.1])],
@@ -46,7 +46,7 @@ export const FILLINGS = {
   bamboo: [0, 1, 2, 3, 4, 5].map((i) => lump("bamboo_shoot", [0.12 + i * 0.012, 0.03 + i * 0.022, SURFACE + 0.046 + i * 0.013], [0.1 * (i % 2), 0.1 - i * 0.03, 0.75 + (((i * 3) % 5) - 2) * 0.1])),
   scallions: [lump("scallion_pinch", [-0.02, -0.01, SURFACE + 0.085]), lump("scallion_pinch", [0.05, 0.05, SURFACE + 0.075], [0, 0, 2])],
   corn: [lump("corn_pinch", [0.03, -0.25, SURFACE + 0.04]), lump("corn_pinch", [0.16, -0.23, SURFACE + 0.04], [0, 0, 1.4]), lump("corn_pinch", [0.1, -0.3, SURFACE + 0.05], [0, 0, 3])],
-  butter: [lump("butter", [0.02, 0.015, SURFACE + 0.075])],
+  butter: [lump("butter", [-0.2, -0.17, SURFACE + 0.03], [0.1, -0.06, 0.3])],
   chili: [lump("chili_threads", [0, 0, SURFACE + 0.11])],
 } as const satisfies Readonly<Record<string, readonly Lump[]>>;
 export type Broth = keyof typeof BROTHS;
