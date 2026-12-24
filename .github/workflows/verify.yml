@@ -92,6 +92,12 @@ jobs:
           done
           exit "$failed"
 
+      - name: The orchestra module is built from its source
+        if: steps.content.outputs.published != 'true'
+        run: |
+          pnpm --filter @t3-office/web orchestra
+          git diff --exit-code -- '*.wasm'
+
       - name: Test the deploy scripts and the container image
         if: steps.content.outputs.published != 'true' && steps.deploy-tested.outputs.cache-hit != 'true'
         run: |
