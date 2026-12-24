@@ -4,16 +4,21 @@ import { apple, carveApple } from "./kinds/apple.ts";
 import { ball, carveBall } from "./kinds/ball.ts";
 import { bicycle, carveBicycle } from "./kinds/bicycle.ts";
 import { book, carveBook } from "./kinds/book.ts";
+import { boule, carveBoule, jack } from "./kinds/boule.ts";
+import { bread, carveBread } from "./kinds/bread.ts";
 import { bubbles, carveBubbles } from "./kinds/bubbles.ts";
 import { carveCoffee, coffee } from "./kinds/coffee.ts";
+import { carveFlower, flower } from "./kinds/flower.ts";
 import { carveFrisbee, frisbee } from "./kinds/frisbee.ts";
 import { guitars } from "./kinds/guitars.ts";
 import { carvePartyBalloon, partyBalloon } from "./kinds/partyBalloon.ts";
 import { carveSoftIce, softIce } from "./kinds/softIce.ts";
 import { carveSparkler, sparkler } from "./kinds/sparkler.ts";
 import { carveStrawHat, strawHat } from "./kinds/strawHat.ts";
+import { carveTomato, tomato } from "./kinds/tomato.ts";
 import { carveTrafficCone, trafficCone } from "./kinds/trafficCone.ts";
 import { carveUmbrella, umbrella } from "./kinds/umbrella.ts";
+import { carveWateringCan, wateringCan } from "./kinds/wateringCan.ts";
 import type { ThingSpec } from "./thing.ts";
 
 export const KINDS: Readonly<Record<string, ThingSpec>> = {
@@ -21,33 +26,45 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   ball,
   bicycle,
   book,
+  boule,
+  bread,
   bubbles,
   coffee,
+  flower,
   frisbee,
+  jack,
   party_balloon: partyBalloon,
   soft_ice: softIce,
   sparkler,
   straw_hat: strawHat,
+  tomato,
   traffic_cone: trafficCone,
   umbrella,
+  watering_can: wateringCan,
   ...guitars,
 };
+export const GROWING: ReadonlySet<ThingSpec> = new Set([flower, tomato]);
 
 export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveApple(),
   ...carveBall(),
   ...carveBicycle(),
   ...carveBook(),
+  ...carveBoule(),
+  ...carveBread(),
   ...carveBubbles(),
   ...carveCoffee(),
+  ...carveFlower(),
   ...carveFrisbee(),
   ...carveGuitars(),
   ...carvePartyBalloon(),
   ...carveSoftIce(),
   ...carveSparkler(),
   ...carveStrawHat(),
+  ...carveTomato(),
   ...carveTrafficCone(),
   ...carveUmbrella(),
+  ...carveWateringCan(),
 });
 
 export const kindOf = (id: string): string => id.slice(0, id.indexOf(":"));

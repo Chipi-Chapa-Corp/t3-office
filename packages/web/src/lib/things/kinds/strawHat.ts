@@ -20,7 +20,7 @@ export const strawHat: ThingSpec = {
   rests: { put: rest, fallen: [rest] },
   body: { type: "rigid", centre: [0, 0.03, 0], size: [BRIM * 2, 0.1, BRIM * 2], corners: [...boxCorners([0, 0, 0], [BRIM * 1.5, 0, BRIM * 1.5]), [0, 0.108, 0]], bounce: 0.25, friction: 0.5, sparks: false },
   carry: { type: "held", at: [-0.24, 1, 0.3], turn: [0.5, 0, 0.15], hands: [[-0.17, 0, 0.04], null], gaze: 0, view: { at: [-0.24, -0.34, 0.6], turn: [0.45, 0, 0.1] } },
-  use: { type: "wear", start: "Put on", stop: "Take off", on: { at: [0, HAT_HEIGHT, -0.005], turn: [-0.08, 0, 0] } },
+  use: { type: "wear", start: "Put on", stop: "Take off", coversHair: true, on: { at: [0, HAT_HEIGHT, -0.005], turn: [-0.08, 0, 0] } },
   sound: (sounds, _moment, loudness) => sounds.playBallKnock(loudness * 0.08),
 };
 

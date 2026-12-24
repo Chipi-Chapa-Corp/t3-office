@@ -13,8 +13,9 @@ import {
 import { createFurnitureMesh, getFurnitureBaseY, syncFurnitureMeshTransform } from "../../furniture3d.ts";
 import { buildOfficeWorld3D, getRigChair, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
 import { buildSkateparkColliders, buildSkateparkMesh } from "../../skatepark3d.ts";
-import { raiseBuildings } from "../../world/architecture.ts";
+import { type RaisedBlock, raiseBuildings } from "../../world/architecture.ts";
 import { BUILDING_LIFT, GROUND_Y } from "../../world/cityPlan.ts";
+import { FACADE } from "../../world/facadeShader.ts";
 import type { KitModels } from "../../world/testing/kitModels.ts";
 import { wrapTown } from "../../world/townMesh.ts";
 import { Neighbourhood } from "../../world/neighbourhood.ts";
@@ -53,6 +54,10 @@ function stand({ asset, x, y, z, rotY, roll = 0, scale }: Placement, parts: Soli
   return mesh;
 }
 
+function stripIvy({ stone, ...block }: RaisedBlock): RaisedBlock {
+  return { ...block, stone: { ...stone, index: stone.index.filter((vertex) => stone.style[vertex * 4 + 3] !== FACADE.ivy) } };
+}
+
 function fillPond({ x, z }: Disc): THREE.Mesh {
   const pond = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 24), new THREE.MeshBasicMaterial());
   pond.name = "pond";
@@ -69,7 +74,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   const zones = findZones(exterior.office, furniture);
   const bollards = plan.gates.flatMap((gate) => gate.bollards);
   const props = [...plan.placements, ...plan.parked, ...bollards, ...garden.placements, ...exterior.things.map(placeHome), ...furnishOffice(exterior.office, zones, furniture).placements];
-  const buildings = wrapTown(raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT));
+  const buildings = wrapTown(raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT).map(stripIvy));
   buildings.name = "buildings";
   const ground = [layOfficeFloor(exterior.office, zones), exterior.surfaces.build(), exterior.yard.build()];
   ["office floor", "city ground", "garden ground"].forEach((name, i) => (ground[i]!.name = name));

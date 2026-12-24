@@ -83,7 +83,9 @@ export type ThingUse =
       readonly hold: (beat: number) => Hold;
     }
   | { readonly type: "play"; readonly start: string; readonly stop: string; readonly seconds: number; readonly hold: (signal: number, beat: number) => Hold; readonly hush: (sounds: OfficeSoundEngine, id: string) => void; readonly signals: Signals }
-  | { readonly type: "wear"; readonly start: string; readonly stop: string; readonly on: Pose };
+  | { readonly type: "feed"; readonly start: string; readonly bites: number; readonly seconds: number; readonly hold: Hold }
+  | { readonly type: "pour"; readonly start: string; readonly stop: string; readonly seconds: number; readonly hold: Hold }
+  | { readonly type: "wear"; readonly start: string; readonly stop: string; readonly coversHair: boolean; readonly on: Pose };
 
 export interface RollingBody {
   readonly type: "round";
