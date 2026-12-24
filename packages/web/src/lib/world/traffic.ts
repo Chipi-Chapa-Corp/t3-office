@@ -9,7 +9,7 @@ import { seeded } from "./random.ts";
 import { type Driven, LiveStreets, type Surroundings } from "./streets/liveStreets.ts";
 import { isStanding, lightFor, type Phase } from "./streets/rules.ts";
 import { openRoster } from "./streets/services.ts";
-import { Streets } from "./streets/streets.ts";
+import { type Phasing, Streets } from "./streets/streets.ts";
 import type { Rehearse, TrafficPlan } from "./streets/trafficPlan.ts";
 import type { Spot } from "./townPlan.ts";
 import { DOOR_SECONDS, isBoarding, TramRides } from "./tramRides.ts";
@@ -23,9 +23,6 @@ const BRAKES_FROM = 0.7;
 const HOLDS_BELOW = 0.15;
 const STEER_FROM = 0.3;
 const STEER_TO = 1.3;
-const ASIDE_RATE = 4;
-const STEEPEST_DRIFT = 0.3;
-const DRIFTS_OVER = 1.2;
 const LONGEST_STEP = 0.1;
 const BLINK_SECONDS = 0.74;
 const GATE_REACH = 7;
@@ -61,8 +58,6 @@ interface Body {
   readonly pose: { x: number; z: number; yaw: number; speed: number; sharesPickupLane: boolean; readonly halfWidth: number; readonly halfLength: number };
   pitch: number;
   roll: number;
-  aside: number;
-  drift: number;
   doors: number;
   rangAt: number;
 }
@@ -96,8 +91,6 @@ function assemble(driven: Driven, rnd: () => number): Body {
     pose: { x: 0, z: 0, yaw: 0, speed: 0, sharesPickupLane: false, halfWidth: build.halfWidth, halfLength: build.length / 2 },
     pitch: 0,
     roll: 0,
-    aside: 0,
-    drift: 0,
     doors: 0,
     rangAt: 0,
   };
@@ -126,6 +119,7 @@ export class Traffic {
   readonly #bodies: readonly Body[];
   readonly #shown: readonly Ride[];
   readonly #signals: readonly Placement[];
+  readonly #phasings: readonly Phasing[];
   readonly #hired: readonly MovingRide[] = HIRED_NAMES.flatMap((name) => Array.from({ length: HIRED[name].count }, () => ({ ...parkedRide(name, null), tint: HIRED_PAINT })));
   readonly #porter = { ...parkedRide(PORTER, null), lights: 0 };
   readonly #delivery: Delivery;
@@ -139,7 +133,7 @@ export class Traffic {
 
   constructor(plan: CityPlan, { conflicts, roster }: TrafficPlan, rehearse: Rehearse) {
     const rnd = seeded(77);
-    this.#streets = new LiveStreets(new Streets(plan.streets, conflicts), plan.roads, openRoster(roster), rehearse);
+    this.#streets = new LiveStreets(new Streets(plan.streets, conflicts), openRoster(roster), rehearse);
     this.#bodies = this.#streets.driven.map((driven) => assemble(driven, rnd));
     this.trams = new TramRides(this.#bodies.filter(({ driven }) => driven.name === TRAM), this.#streets, plan.streets.halts);
     this.#laneX = plan.pickupRoad.laneX;
@@ -148,6 +142,11 @@ export class Traffic {
     this.#shown = [...this.rides, ...this.#hired, ...parked, this.#porter];
     this.#delivery = new Delivery(plan.streets);
     this.#signals = plan.placements.filter(({ asset }) => asset === TRAFFIC_LIGHT).map((post) => ({ ...post, asset: SIGNAL_LAMPS.stop }));
+    const { junctions } = plan.streets;
+    this.#phasings = this.#signals.map(({ x, z, rotY }) => {
+      const nearest = junctions.reduce((best, other) => (Math.hypot(other.x - x, other.z - z) < Math.hypot(best.x - x, best.z - z) ? other : best));
+      return Math.abs(Math.sin(rotY - nearest.rotY)) > 0.5 ? "x" : "z";
+    });
     let firstBollard = this.#signals.length + this.#delivery.crates.length;
     this.#gates = plan.gates.map((gate) => {
       const placed = { ...gate, firstBollard, sunk: 0 };
@@ -168,8 +167,8 @@ export class Traffic {
     const crates = this.#delivery.update(this.#streets, this.#porter);
     this.#delivery.crates.forEach((_, i) => fleet.showExtra(this.#signals.length + i, i < crates));
     fleet.draw(this.#shown, eye);
-    this.#signals.forEach(({ rotY }, i) => {
-      const phase = lightFor(Math.abs(Math.sin(rotY)) > 0.5 ? "x" : "z", this.#clock);
+    this.#phasings.forEach((phasing, i) => {
+      const phase = lightFor(phasing, this.#clock);
       if (this.#shownPhases[i] === phase) return;
       this.#shownPhases[i] = phase;
       fleet.reshapeExtra(i, SIGNAL_LAMPS[phase]);
@@ -218,8 +217,7 @@ export class Traffic {
 
   #place(body: Body, dt: number): void {
     const { driven, softness, wheelBase, axle, isLeaning, coaches, pose } = body;
-    const { mover, braking } = driven;
-    if (coaches[0]!.ride.isAway) body.aside = driven.aside;
+    const { mover, braking, aside, drift } = driven;
     for (const { ride } of coaches) ride.isAway = mover === null;
     if (!mover) return;
     const { at, speed, route } = mover;
@@ -230,10 +228,6 @@ export class Traffic {
     const heave = isLeaning ? -Math.atan(sideways / GRAVITY) : sideways * ROLL_PER_ACCELERATION * softness;
     body.pitch += (braking * LEAN_PER_ACCELERATION * softness - body.pitch) * ease;
     body.roll += (heave - body.roll) * ease;
-    const furthest = speed * dt * STEEPEST_DRIFT;
-    const shift = Math.max(-furthest, Math.min(furthest, (driven.aside - body.aside) * Math.min(1, dt * ASIDE_RATE)));
-    body.aside += shift;
-    if (furthest > 0) body.drift += (Math.atan(shift / dt / speed) - body.drift) * Math.min(1, (speed * dt) / DRIFTS_OVER);
     const isStopped = isStanding(mover);
     const isAtHalt = coaches.length > 1 && isBoarding(mover);
     body.doors = isStopped ? body.doors + Math.max(-dt / DOOR_SECONDS, Math.min(dt / DOOR_SECONDS, (isAtHalt ? 1 : 0) - body.doors)) : 0;
@@ -248,10 +242,10 @@ export class Traffic {
       const rear = path.pointAt(at + ahead + axle);
       const facing = isTurned ? -1 : 1;
       const [sin, cos] = [Math.sin(rear.yaw), Math.cos(rear.yaw)];
-      ride.x = rear.x - sin * axle + cos * body.aside;
-      ride.z = rear.z - cos * axle - sin * body.aside;
+      ride.x = rear.x - sin * axle + cos * aside;
+      ride.z = rear.z - cos * axle - sin * aside;
       coach.moved = [ride.x - fromX, ride.z - fromZ];
-      ride.yaw = rear.yaw + body.drift + (isTurned ? Math.PI : 0);
+      ride.yaw = rear.yaw + drift + (isTurned ? Math.PI : 0);
       ride.pitch = body.pitch * facing;
       ride.roll = body.roll * facing;
       ride.steer = Math.atan(wheelBase * bend);
@@ -260,8 +254,8 @@ export class Traffic {
       ride.doors = body.doors * facing;
     }
     const middle = path.pointAt(at + axle);
-    pose.x = middle.x - Math.sin(middle.yaw) * axle + Math.cos(middle.yaw) * body.aside;
-    pose.z = middle.z - Math.cos(middle.yaw) * axle - Math.sin(middle.yaw) * body.aside;
+    pose.x = middle.x - Math.sin(middle.yaw) * axle + Math.cos(middle.yaw) * aside;
+    pose.z = middle.z - Math.cos(middle.yaw) * axle - Math.sin(middle.yaw) * aside;
     pose.yaw = middle.yaw;
     pose.speed = speed;
     pose.sharesPickupLane = Math.cos(middle.yaw) < -0.7 && Math.abs(pose.x - this.#laneX) < PICKUP_LANE_WITHIN;

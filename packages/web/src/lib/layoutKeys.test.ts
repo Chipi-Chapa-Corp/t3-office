@@ -46,6 +46,7 @@ const layout: OfficeLayout = {
   hallwayRect: { x: 60, y: 400, w: 900, h: 140 },
   rooms: [room],
   zones: [worker],
+  quarters: [],
   newRoomDoor: { ...worker, id: "door", kind: "new_room_door", rect: { x: 1000, y: 410, w: 120, h: 110 } },
 };
 

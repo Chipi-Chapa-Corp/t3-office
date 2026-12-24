@@ -17,11 +17,11 @@ import {
   findNearestWalkablePoint,
   FrontendBuildInfoSchema,
   isNavPointWalkable,
+  isPointWalkable,
   isTownSeat,
   type CatPlan,
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
-  getOfficeExteriorBounds,
   paintOfCan,
   RIDES,
   SPRAY_PAINT_COLORS,
@@ -3513,7 +3513,6 @@ export async function startOfficeServer(
       const clampedDist = Math.min(dist, maxDist);
       const nx = dx / dist;
       const ny = dy / dist;
-      const ext = getOfficeExteriorBounds(layout);
       const others = office.getAvatars().filter((a) => a.id !== avatarId);
       let toX = fromX;
       let toY = fromY;
@@ -3521,7 +3520,7 @@ export async function startOfficeServer(
       for (let s = 6; s <= clampedDist; s += 6) {
         const px = fromX + nx * s;
         const py = fromY + ny * s;
-        if (px < ext.x + 12 || px > ext.x + ext.w - 12 || py < ext.y + 12 || py > ext.y + ext.h - 12) {
+        if (!isPointWalkable(px, py, layout, 12)) {
           break;
         }
         if (!isNavPointWalkable(bodyGrid, px, py)) {

@@ -4,13 +4,13 @@ import { bakeVenue } from "../../../bake/bakeVenue.ts";
 import { BenchStore } from "../benchStore.ts";
 import { Carver } from "../world/carver.ts";
 import { SIGNS } from "../world/houseRow.ts";
-import { flat, type Foothold } from "../world/floors.ts";
+import type { Foothold } from "../world/floors.ts";
 import type { Hall } from "../world/halls.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { BLOCK_Y } from "../world/levels.ts";
 import { openParcel } from "../world/parcel.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
-import { Place, planPlace } from "../world/place.ts";
+import { frameCity, Place, planPlace } from "../world/place.ts";
 import { type Building, toLocalSpot, toWorldSpot } from "../world/plan.ts";
 import { DOORSTEP_Y } from "../world/shopPlan.ts";
 import { ShopRooms } from "../world/shopRooms.ts";
@@ -19,31 +19,11 @@ import { collideOutdoors, openColliders } from "../world/solids.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
-import { AISLE, FOUL_LINE, HALL, STEPS } from "./bowling/hall.ts";
-import { DOOR, WINDOW } from "./bowling/hall.ts";
-import { encloseSpace, type HallPlan } from "./hall.ts";
+import { AISLE, DOOR, FOUL_LINE, HALL, WINDOW } from "./bowling/hall.ts";
 import { raiseVenue } from "./livingVenue.ts";
 import { hallPremisesOf, type Premises } from "./premises.ts";
+import { LANES, STAIRS } from "./testing/lanes.ts";
 import type { Venue, VenuePack } from "./venue.ts";
-
-const INSIDE = { quad: { x0: -HALL.halfWidth, x1: HALL.halfWidth, z0: HALL.back, z1: HALL.front }, low: 0, high: HALL.height };
-const STAIRS = { x0: STEPS.from, x1: STEPS.from + STEPS.width, z0: HALL.gallery - STEPS.risers * STEPS.tread, z1: HALL.gallery };
-const LANES: HallPlan = {
-  spaces: [INSIDE],
-  entrance: HALL.drop,
-  ...encloseSpace(INSIDE, 0.16, [{ ...DOOR, isDoor: true }, { ...WINDOW, isDoor: false }]),
-  floors: (at) => ({
-    ...at,
-    pits: [INSIDE.quad],
-    pieces: [
-      flat({ ...INSIDE.quad, z0: HALL.gallery }, HALL.drop),
-      { quad: STAIRS, rise: [0, 0, HALL.drop, HALL.drop], treads: STEPS.risers + 1 },
-      flat({ ...INSIDE.quad, x0: STAIRS.x1, z0: FOUL_LINE, z1: HALL.gallery }, 0),
-      flat({ ...INSIDE.quad, x1: STAIRS.x1, z0: FOUL_LINE, z1: STAIRS.z0 }, 0),
-      flat({ ...INSIDE.quad, x1: AISLE, z1: FOUL_LINE }, 0),
-    ],
-  }),
-};
 
 vi.mock(import("./index.ts"), async (load) => {
   const { venueOf, ...rest } = await load();
@@ -63,8 +43,7 @@ beforeAll(() => {
   house = { ...shop.building, kind: "hall", sign: SIGNS.indexOf("HOTEL") };
   const buildings = town.plan.buildings.map((building) => (building === shop.building ? house : building));
   const plan = { ...town.plan, buildings };
-  const frame = { centerX: 0, centerZ: 0, halfW: 1, halfD: 1, skatepark: { x0: 0, x1: 0, z0: 0, z1: 0 }, walkable: plan.walkable, hallZ: 0 };
-  place = new Place(frame, plan, new ShopRooms(buildings));
+  place = new Place(frameCity(layout, exteriorFootprint), plan, new ShopRooms(buildings));
   hall = place.shops.halls[0]!;
 }, 120_000);
 afterAll(() => vi.unstubAllGlobals());

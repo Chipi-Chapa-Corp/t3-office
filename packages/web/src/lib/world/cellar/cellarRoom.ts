@@ -28,7 +28,7 @@ export class CellarRoom implements Fixture {
   #isGone = false;
   #delivered: FittedCellar | null = null;
   #kit: Kit | null = null;
-  #walls: THREE.Group | null = null;
+  #walls: Fixture | null = null;
   #goods: KitBatch | null = null;
 
   constructor(cellar: Cellar) {
@@ -58,7 +58,7 @@ export class CellarRoom implements Fixture {
     this.#kit = new Kit(kit);
     this.#walls = wrapTown([shell]);
     this.#goods = new KitBatch(this.#kit, furnishCellar(this.#cellar), "shop");
-    this.root.add(this.#walls, this.#goods.root);
+    this.root.add(this.#walls.root, this.#goods.root);
     this.root.updateMatrixWorld(true);
   }
 
@@ -66,6 +66,6 @@ export class CellarRoom implements Fixture {
     this.#isGone = true;
     this.#goods?.dispose();
     this.#kit?.geometry.dispose();
-    this.#walls?.traverse((part) => part instanceof THREE.Mesh && part.geometry.dispose());
+    this.#walls?.dispose();
   }
 }

@@ -54,6 +54,7 @@ const LAYOUT: OfficeLayout = {
     room("south", { x: 72, y: 2176, w: 420, h: 330 }, { x: 242, y: 2166, w: 80, h: 24 }),
   ],
   zones: [],
+  quarters: [],
   newRoomDoor: {
     id: "new-room-door",
     kind: "new_room_door",

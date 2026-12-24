@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildOfficeNavGrid, type OfficeNavGrid, WORLD_SCALE } from "@t3-office/protocol";
+import { buildOfficeNavGrid, WORLD_SCALE } from "@t3-office/protocol";
 import { loadModel } from "../modelLoader.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
@@ -8,11 +8,15 @@ import { EDGE_MARGIN, PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { ACCENTS } from "./accents.ts";
 import { venueOf } from "../venues/index.ts";
 import { SIGNS } from "./houseRow.ts";
+import type { RoadGate } from "./cityPlan.ts";
 import { ROAD_Y } from "./levels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
+import { frameCity } from "./place.ts";
 import { measureOverlap, type Spot } from "./testing/footprints.ts";
+import { walkFrom } from "./testing/walkFrom.ts";
 import { LAMP } from "./townPlan.ts";
-import { boundsOf, type Building, type BuildingKind, inQuad, overlaps, padded, type Quad, toWorldSpot } from "./plan.ts";
+import { boundsOf, type Building, type BuildingKind, inQuad, overlaps, padded, type Quad, toWorldSpot, UNPAINTED } from "./plan.ts";
+import { planQuarter } from "./quarters/quarterBlueprint.ts";
 
 const TOUCHING = 0.12;
 const ARM_REACH = 1.6;
@@ -37,29 +41,17 @@ function cornersOf({ x, z, rotY, w, d }: Pick<Building, "x" | "z" | "rotY" | "w"
   return ([[-w / 2, 0], [w / 2, 0], [w / 2, -d], [-w / 2, -d]] as const).map(([u, v]) => [x + u * cos + v * sin, z - u * sin + v * cos]);
 }
 
-function walkFrom(grid: OfficeNavGrid, x: number, z: number): (x: number, z: number, reach: number) => boolean {
-  const cellAt = (value: number, from: number) => Math.floor((value / WORLD_SCALE - from) / grid.cellSize);
-  const reached = new Set<number>();
-  const queue = [cellAt(z, grid.minY) * grid.cols + cellAt(x, grid.minX)];
-  for (let cell = queue.pop(); cell !== undefined; cell = queue.pop()) {
-    if (reached.has(cell) || !grid.cells[cell]) continue;
-    reached.add(cell);
-    queue.push(cell - 1, cell + 1, cell - grid.cols, cell + grid.cols);
-  }
-  return (px, pz, reach) => {
-    const [col, row] = [cellAt(px, grid.minX), cellAt(pz, grid.minY)];
-    const span = Math.ceil(reach / WORLD_SCALE / grid.cellSize);
-    for (let i = -span; i <= span; i += 1) for (let j = -span; j <= span; j += 1) if (reached.has((row + i) * grid.cols + col + j)) return true;
-    return false;
-  };
-}
-
 describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as const)("the town around %s", (_name, rooms) => {
   const layout = createMap(rooms, 7);
   let place: Neighbourhood;
+  let skyline: readonly Building[];
   beforeAll(() => {
-    place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+    const footprint = buildOfficeWorld3D(layout).exteriorFootprint;
+    place = new Neighbourhood(layout, footprint);
+    skyline = [...place.plan.buildings, ...layout.quarters.flatMap((name) => planQuarter(name, frameCity(layout, footprint), UNPAINTED).buildings)];
   });
+
+  const outwardAt = ({ axis, at }: Pick<RoadGate, "axis" | "at">) => (at > (axis === "x" ? place.pickupRoad.kerbX : place.pickupRoad.slotZ[0]!) ? 1 : -1);
 
   it("has no building inside another or on a road", () => {
     const { buildings, roads } = place.plan;
@@ -103,10 +95,10 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
   });
 
   it("ends the view down every long street with something tall beside the road", () => {
-    const { buildings, placements, gates } = place.plan;
-    const tall = [...buildings.filter(({ kind }) => LANDMARKS.has(kind)), ...placements.filter(({ asset }) => asset === "windmill")];
+    const { placements, gates } = place.plan;
+    const tall = [...skyline.filter(({ kind }) => LANDMARKS.has(kind)), ...placements.filter(({ asset }) => asset === "windmill")];
     const plain = gates.filter(({ axis, at, from, to }) => {
-      const outward = at > (axis === "x" ? place.pickupRoad.kerbX : place.pickupRoad.slotZ[0]!) ? 1 : -1;
+      const outward = outwardAt({ axis, at });
       return !tall.some(({ x, z }) => {
         const [along, aside] = axis === "x" ? [x, z] : [z, x];
         return (along - at) * outward > -BESIDE_GATE && Math.abs(aside - (from + to) / 2) < BESIDE_ROAD;
@@ -116,16 +108,19 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
   });
 
   it("keeps the tall accents of the skyline out of the view down every long street", () => {
-    const { buildings, gates } = place.plan;
-    const accents = buildings.filter(({ kind }) => kind in ACCENTS);
-    const views = gates.map(({ axis, from, to }): Quad => padded(axis === "x" ? { x0: -Infinity, x1: Infinity, z0: from, z1: to } : { x0: from, x1: to, z0: -Infinity, z1: Infinity }, CLEAR_OF_VIEW));
+    const { gates } = place.plan;
+    const accents = skyline.filter(({ kind }) => kind in ACCENTS);
+    const views = gates.map(({ axis, at, from, to }): Quad => {
+      const [near, far] = outwardAt({ axis, at }) > 0 ? [at, Infinity] : [-Infinity, at];
+      return padded(axis === "x" ? { x0: near, x1: far, z0: from, z1: to } : { x0: from, x1: to, z0: near, z1: far }, CLEAR_OF_VIEW);
+    });
     expect(accents.length).toBe(Object.keys(ACCENTS).length);
     expect(accents.filter((b) => views.some((view) => overlaps(boundsOf(b, [-b.w / 2, b.w / 2], [-b.d, 0]), view))).map(({ kind }) => kind)).toEqual([]);
   });
 
   it("lets a walker reach every seat and stall and step into every shop from the kerb of the office", () => {
-    const { plan, pickupRoad, colliders, shops } = place;
-    const canReach = walkFrom(buildOfficeNavGrid(layout, [], { includeExterior: true, outdoorColliders: colliders, cellSize: 4, agentRadius: PLAYER_COLLISION_RADIUS }), pickupRoad.kerbX + 0.5, pickupRoad.slotZ[0]!);
+    const { plan, pickupRoad, town, shops } = place;
+    const canReach = walkFrom(buildOfficeNavGrid(layout, [], { includeExterior: true, outdoorColliders: town.colliders, cellSize: 4, agentRadius: PLAYER_COLLISION_RADIUS }), pickupRoad.kerbX + 0.5, pickupRoad.slotZ[0]!);
     const things = plan.placements.filter(({ asset, x, z }) => USED_ON_FOOT.has(asset) && inQuad(plan.walkable, x, z, -1));
     const doors = shops.list.map((shop) => ({ trade: shop.trade, pavement: toWorldSpot(shop, shop.doorX, 1), room: toWorldSpot(shop, shop.doorX, -1.4) })).filter(({ pavement }) => inQuad(plan.walkable, pavement.x, pavement.z, -1));
     const stranded = things.filter(({ asset, x, z }) => !canReach(x, z, asset === "fountain" || asset === "bandstand" ? 3.4 : ARM_REACH)).map(({ asset, x, z }) => `${asset} at ${x.toFixed(1)}, ${z.toFixed(1)}`);

@@ -3,7 +3,7 @@ import { encloseSpace, type HallPlan, type Space } from "../hall.ts";
 import { AISLE, DOOR, FOUL_LINE, HALL, STEPS, THICK, WINDOW } from "./hall.ts";
 
 const INSIDE: Space = { quad: { x0: -HALL.halfWidth, x1: HALL.halfWidth, z0: HALL.back, z1: HALL.front }, low: 0, high: HALL.height };
-const STAIRS = { x0: STEPS.from, x1: STEPS.from + STEPS.width, z0: HALL.gallery - STEPS.risers * STEPS.tread, z1: HALL.gallery } as const;
+export const STAIRS = { x0: STEPS.from, x1: STEPS.from + STEPS.width, z0: HALL.gallery - STEPS.risers * STEPS.tread, z1: HALL.gallery } as const;
 
 export const BOWLING_HALL: HallPlan = {
   spaces: [INSIDE],

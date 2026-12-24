@@ -128,6 +128,20 @@ export function overlaps(a: Quad, b: Quad): boolean {
   return a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;
 }
 
+export interface Box extends Footing {
+  readonly halfW: number;
+  readonly halfD: number;
+}
+
+export function boxOf({ x0, x1, z0, z1 }: Quad): Box {
+  return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, rotY: 0, halfW: (x1 - x0) / 2, halfD: (z1 - z0) / 2 };
+}
+
+export function inBox(box: Box, x: number, z: number, padW = 0, padD = padW): boolean {
+  const { across, out } = toLocalSpot(box, x, z);
+  return Math.abs(across) <= box.halfW + padW && Math.abs(out) <= box.halfD + padD;
+}
+
 export function inQuad(q: Quad, x: number, z: number, pad = 0): boolean {
   return x >= q.x0 - pad && x <= q.x1 + pad && z >= q.z0 - pad && z <= q.z1 + pad;
 }

@@ -37,6 +37,9 @@ interface Standing {
   readonly at: number;
 }
 
+const isSame = (one: Standing, other: Standing) => one.departure === other.departure && Math.abs(one.at - other.at) < SAME_PLACE;
+const isAlike = (some: readonly Standing[], others: readonly Standing[]) => some.length > 0 && some.length === others.length && some.every((one, i) => isSame(one, others[i]!));
+
 const FIELDS = 5;
 
 export class Recording {
@@ -78,7 +81,8 @@ export class Timetable {
   #movers: Mover[] = [];
   #tick = -1;
   #periods = 0;
-  #lastPeriod: readonly Standing[] = [];
+  #lastPeriods: readonly (readonly Standing[])[] = [];
+  readonly #cancelled = new Set<number>();
   #isRepeating = false;
 
   constructor(streets: Streets, departures: readonly Departure[]) {
@@ -104,8 +108,9 @@ export class Timetable {
     if (this.#tick === 0) this.#startPeriod();
     for (const departure of this.#leaving.get(this.#tick) ?? []) {
       const { route, build } = this.#departures[departure]!;
-      const mover = enter(route, build);
+      const mover = enter(route, build, this.#movers);
       if (!this.#isRepeating) this.#recordings[departure] = null;
+      if (this.#cancelled.has(departure)) continue;
       if (findTraffic(mover, this.#movers).some(({ room }) => room < ENTRY_ROOM)) continue;
       this.#running.push({ mover, departure, log: this.#isRepeating ? null : [] });
       this.#movers.push(mover);
@@ -123,11 +128,17 @@ export class Timetable {
   #startPeriod(): void {
     const standing = this.#running.map(({ departure, mover: { at } }): Standing => ({ departure, at }));
     this.#periods += 1;
-    this.#isRepeating =
-      this.#periods > MOST_PERIODS ||
-      (standing.length > 0 && standing.length === this.#lastPeriod.length && standing.every(({ departure, at }, i) => departure === this.#lastPeriod[i]!.departure && Math.abs(at - this.#lastPeriod[i]!.at) < SAME_PLACE));
-    this.#lastPeriod = standing;
+    const [last = [], oneBefore = []] = this.#lastPeriods;
+    this.#isRepeating = this.#periods > MOST_PERIODS || isAlike(standing, last);
+    this.#lastPeriods = [standing, last];
+    if (!this.#isRepeating && isAlike(standing, oneBefore)) this.#cancelOneOf(standing, last);
     if (!this.#isRepeating) for (const running of this.#running) running.log = null;
+  }
+
+  #cancelOneOf(standing: readonly Standing[], last: readonly Standing[]): void {
+    const wavering = [...standing, ...last].find((one) => ![standing, last].every((period) => period.some((other) => isSame(one, other))))!;
+    this.#cancelled.add(wavering.departure);
+    this.#lastPeriods = [];
   }
 
   #clearArrived(): void {

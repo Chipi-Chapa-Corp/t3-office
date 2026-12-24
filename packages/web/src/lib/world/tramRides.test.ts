@@ -5,7 +5,7 @@ import { type CityPlan, planCity } from "./cityPlan.ts";
 import { WALK_WIDTH } from "./levels.ts";
 import { UNPAINTED } from "./plan.ts";
 import type { TownSeat } from "./seats.ts";
-import { LANE_WIDTH } from "./streets/streets.ts";
+import { alongLane, LANE_WIDTH, spotOnLane } from "./streets/streets.ts";
 import type { Rehearse, TrafficPlan } from "./streets/trafficPlan.ts";
 import { planTraffic, rehearseTraffic } from "./streets/trafficPlan.ts";
 import type { Spot } from "./townPlan.ts";
@@ -19,6 +19,7 @@ const FRAME = {
   halfD: 18,
   skatepark: { x0: -50.5, x1: -23.3, z0: 2, z1: 26 },
   walkable: { x0: -55.7, x1: 70.5, z0: -30.5, z1: 58.5 },
+  quarters: [],
   hallZ: 14,
 };
 const NOON = 1_800_000_000;
@@ -38,8 +39,8 @@ describe("riding the tram", { timeout: 60_000 }, () => {
     const log = rehearseTraffic(plan.streets);
     rehearse = (_, deliver) => deliver(log);
     stops = plan.streets.halts.map(({ lane, at }): Spot => {
-      const { fixed, from, direction } = plan.streets.lanes[lane]!;
-      return [fixed - direction * 2, from + direction * (at + 1.7)];
+      const { x, z } = spotOnLane(plan.streets.lanes[lane]!, at + 1.7, -2);
+      return [x, z];
     });
   });
 
@@ -82,8 +83,8 @@ describe("riding the tram", { timeout: 60_000 }, () => {
     expect(between(doorstep, trams.seatAt(id)!)).toBeLessThan(3);
     expect(Math.hypot(doorstep[0] - stops[first + 1]![0], doorstep[1] - stops[first + 1]![1])).toBeLessThan(8);
     const { lane } = plan.streets.halts[first]!;
-    const { fixed, direction } = plan.streets.lanes[lane]!;
-    const fromKerb = (fixed - doorstep[0]) * direction - LANE_WIDTH / 2;
+    const line = plan.streets.lanes[lane]!;
+    const fromKerb = between(doorstep, spotOnLane(line, alongLane(line, { x: doorstep[0], z: doorstep[1] }), 0)) - LANE_WIDTH / 2;
     expect(fromKerb).toBeGreaterThan(PLAYER_COLLISION_RADIUS * WORLD_SCALE);
     expect(fromKerb).toBeLessThan(WALK_WIDTH);
     expect(doorstep).toEqual(trams.lastStop(id));

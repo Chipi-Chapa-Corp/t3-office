@@ -1,5 +1,5 @@
-import { type Collider, type OfficeLayout, createCollider } from "@t3-office/protocol";
-import { clampToWalkableOffice, moveCircleThroughOffice } from "./collisions.ts";
+import { clampToWalkableOffice, type Collider, type OfficeLayout, createCollider } from "@t3-office/protocol";
+import { moveCircleThroughOffice } from "./collisions.ts";
 import { resolveSkateparkWallCollision } from "./skatepark3d.ts";
 
 export const PLAYER_COLLISION_RADIUS = 9;
