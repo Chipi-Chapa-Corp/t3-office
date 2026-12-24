@@ -25,7 +25,7 @@ export const paperPlane: ThingSpec = {
   rests: { put: rest, fallen: [rest] },
   body: { type: "plane", radius: 0.05 },
   carry: { type: "held", ...gripped([-0.2, 1.3, 0.34], [-0.2, 0, 0], PINCH), hands: [PINCH, null], gaze: 0, view: gripped([-0.2, -0.2, 0.62], [-0.12, 0.12, 0], PINCH) },
-  use: { type: "throw", start: "Throw", speed: 5.4, loft: 0.5, aims: null },
+  use: { type: "throw", start: "Throw", speed: 5.4, loft: 0.5, aims: null, windUp: null },
   sound: (sounds, _moment, loudness) => sounds.playPaper(loudness),
 };
 

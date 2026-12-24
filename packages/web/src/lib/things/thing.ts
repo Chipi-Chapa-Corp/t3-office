@@ -55,6 +55,14 @@ export interface Hold extends Pose {
   readonly view: Pose;
 }
 
+export interface Dribble {
+  readonly beside: readonly [side: number, ahead: number];
+  readonly seenBeside: readonly [side: number, ahead: number];
+  readonly hand: number;
+  readonly radius: number;
+  readonly seconds: number;
+}
+
 export interface Seat {
   readonly hip: readonly [number, number];
   readonly grips: Vec;
@@ -80,12 +88,12 @@ export interface Throw {
   readonly start: string;
   readonly speed: number;
   readonly loft: number;
-  readonly aims: GoalKind | "people" | null;
+  readonly aims: GoalKind | "people" | "hoop" | null;
 }
 
 export type ThingUse =
   | { readonly type: "ride"; readonly start: string; readonly stop: string; readonly seat: Seat; readonly signals: Signals }
-  | ({ readonly type: "throw" } & Throw)
+  | ({ readonly type: "throw"; readonly windUp: Hold | null } & Throw)
   | { readonly type: "release"; readonly start: string }
   | {
       readonly type: "consume";
@@ -161,6 +169,7 @@ export interface ThingSpec {
   readonly hung?: ThingRest;
   readonly isPaper?: true;
   readonly leaning?: readonly Leaning[];
+  readonly dribble?: Dribble;
   readonly body: RollingBody | GlidingBody | FloatingBody | FragileBody | SoaringBody | RigidBody;
   readonly carry: ThingCarry;
   readonly use: ThingUse;

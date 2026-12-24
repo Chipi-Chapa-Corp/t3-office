@@ -429,6 +429,10 @@ export type FurnitureKind = z.infer<typeof FurnitureKindSchema>;
 export const VehicleKindSchema = z.enum(["rollerblades", "skateboard", "scooter"]);
 export type VehicleKind = z.infer<typeof VehicleKindSchema>;
 
+export const GestureSchema = z.enum(["wave", "clap", "highFive"]);
+export type Gesture = z.infer<typeof GestureSchema>;
+export const HAND_WAITS_MS = 8_000;
+
 export const VEHICLE_TRICKS: Record<VehicleKind, readonly string[]> = {
   rollerblades: ["backflip_360", "tornado_spin", "moonwalk_glide", "splits_jump"],
   skateboard: ["kickflip", "heelflip_360", "christ_air", "manual_spin"],
@@ -788,6 +792,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("perform_trick"),
     trick: z.string().min(1).max(40).optional(),
+  }),
+  z.object({
+    type: z.literal("gesture"),
+    gesture: GestureSchema,
   }),
   z.object({
     type: z.literal("vehicle_crash"),
@@ -1189,6 +1197,13 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     trick: z.string(),
     durationMs: z.number().int().positive(),
     timestamp: z.number(),
+  }),
+  z.object({
+    type: z.literal("gestured"),
+    avatarId: z.string(),
+    gesture: GestureSchema,
+    partnerId: z.string().nullable(),
+    at: z.number(),
   }),
   z.object({
     type: z.literal("frontend_update"),

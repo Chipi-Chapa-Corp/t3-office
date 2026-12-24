@@ -79,7 +79,7 @@ describe("thrown to a friend", () => {
     const friend = new THREE.Vector3(HERE.x + side, 0, HERE.z + ahead);
     const stand = standWith([kind], { people: [new THREE.Vector3(HERE.x, 0, HERE.z), friend] });
     stand.press("E");
-    stand.press("E", 0);
+    stand.press("E", 300);
     const nearest = flightOf(stand).reduce((a, b) => (Math.hypot(b.at[0] - friend.x, b.at[2] - friend.z) < Math.hypot(a.at[0] - friend.x, a.at[2] - friend.z) ? b : a));
     expect(Math.hypot(nearest.at[0] - friend.x, nearest.at[2] - friend.z)).toBeLessThan(0.6);
     expect(nearest.at[1]).toBeGreaterThan(0.8);
@@ -153,6 +153,6 @@ it("a wall between friends still stops the ball", () => {
   const stand = standWith(["ball"], { people: [new THREE.Vector3(HERE.x, 0, HERE.z + 8)] });
   Object.assign(stand.world, { colliders: [createCollider(HERE.x / WORLD_SCALE, (HERE.z + 4) / WORLD_SCALE, 6 / WORLD_SCALE, 0.1 / WORLD_SCALE, 6)] });
   stand.press("E");
-  stand.press("E", 0);
+  stand.press("E", 300);
   expect(Math.max(...flightOf(stand).map(({ at }) => at[2]))).toBeLessThan(HERE.z + 4);
 });

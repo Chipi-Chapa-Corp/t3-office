@@ -129,8 +129,10 @@ import { type Gait, createGait, hangArms, planArmSwing, swingArms, turnToward } 
 import { CLEARS_CAR_AT, findImpact, getSlideShare, type Push } from "../lib/carHit.ts";
 import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
 import { GET_UP_MS, getFallYaw, layDown, makeRoomForBody, stepFallen } from "../lib/knockdown3d.ts";
+import { SIDES } from "../lib/people/anatomy.ts";
 import { Crowd, type Person } from "../lib/people/crowd.ts";
 import { orderFigure } from "../lib/people/figures.ts";
+import { Gesturing } from "../lib/people/gesturing.ts";
 import { Idle } from "../lib/people/idle.ts";
 import { bearerBodyOf, gaitBodyOf } from "../lib/people/skeleton.ts";
 import { JANITOR_LOOK } from "../lib/people/uniforms.ts";
@@ -386,6 +388,7 @@ interface PlayerMeshRig {
   readonly root: THREE.Group;
   readonly person: Person;
   readonly idle: Idle;
+  readonly gesturing: Gesturing;
   readonly bodyPivot: THREE.Object3D;
   readonly headPivot: THREE.Object3D;
   readonly leftLeg: THREE.Object3D;
@@ -562,6 +565,7 @@ const SCRATCH_CAM_LOOK = new THREE.Vector3();
 const SCRATCH_MOP_RIGHT = new THREE.Vector3();
 const SCRATCH_MOP_LEFT = new THREE.Vector3();
 const SCRATCH_MOP_TARGET = new THREE.Vector3();
+const SCRATCH_SPOT = new THREE.Vector3();
 
 interface PooledLightCandidate {
   x: number;
@@ -815,6 +819,7 @@ function createPlayerRig(
     root,
     person,
     idle: new Idle(avatar.id, avatar.look),
+    gesturing: new Gesturing(),
     bodyPivot: skeleton.body,
     headPivot: skeleton.head,
     leftLeg: skeleton.leftLeg,
@@ -989,6 +994,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       },
       groundAt: (x, z) => sampleGroundHeight(ground, x, z),
       supports: supportsRef.current,
+      hoops: place.nets.hoops,
       obstaclesNear: (x, z) => [...indoorsRef.current.around(x / WORLD_SCALE, z / WORLD_SCALE), ...things.stage.bodiesNear(x, z)],
       surfaceIn: (around) => things.stage.surfaceIn(sceneRef.current!.children.filter((root) => root === worldRef.current?.root || root.userData.staticWorld), around),
       outlineOf: (spec, way) => things.stage.outlineOf(spec, way),
@@ -1840,7 +1846,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
     const skateparkRect = getSkateparkWorldRect(activeLayout);
     exteriorRef.current = Neighbourhood.around(activeLayout, built.exteriorFootprint, built.bounds, forceExteriorRebuild ? null : exteriorRef.current, KEPT_DRAFTING);
-    things.stage.settle(exteriorRef.current.things, new ThingAreas(activeLayout, exteriorRef.current), exteriorRef.current.goals);
+    things.stage.settle(exteriorRef.current.things, new ThingAreas(activeLayout, exteriorRef.current), exteriorRef.current.goals, exteriorRef.current.nets);
     const skateparkKey = JSON.stringify([skateparkRect, activeLayout.hallwayRect]);
     if (skateparkRef.current?.key !== skateparkKey) {
       skateparkRef.current = { key: skateparkKey, mesh: buildSkateparkMesh(activeLayout) };
@@ -5618,16 +5624,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const isRider = things.bearers.isRiding(avatar.id);
         const speakTarget = (!isRider && speakerTargets.get(avatar.id)) || null;
           const listenerTarget = listeningPlayers.get(avatar.id) ?? null;
+          const serverNow = Date.now() + (propsRef.current.serverClockOffsetMs ?? 0);
+          rig.gesturing.step(avatarStore.gestureOf(avatar.id), serverNow);
+          rig.person.isWaving = rig.gesturing.isGreeting;
+          const partner = rig.gesturing.partnerId === null ? null : (playerRigsRef.current.get(rig.gesturing.partnerId) ?? null);
           const prevYaw = rig.currentYaw;
           const prevBodyY = rig.bodyPivot.position.y;
 
-          if (isSelf && pos) {
-            rig.root.position.x = toWorldX(pos.x);
-            rig.root.position.z = toWorldZ(pos.y);
-          } else {
-            rig.root.position.x += (rig.targetX - rig.root.position.x) * Math.min(1, dt * 12);
-            rig.root.position.z += (rig.targetZ - rig.root.position.z) * Math.min(1, dt * 12);
-          }
+          const spot = isSelf && pos ? SCRATCH_SPOT.set(toWorldX(pos.x), 0, toWorldZ(pos.y)) : SCRATCH_SPOT.set(rig.targetX, 0, rig.targetZ);
+          if (partner && !sittingId) rig.gesturing.stepInto(spot, partner.targetX, partner.targetZ);
+          const catchUp = isSelf && pos ? 1 : Math.min(1, dt * 12);
+          rig.root.position.x += (spot.x - rig.root.position.x) * catchUp;
+          rig.root.position.z += (spot.z - rig.root.position.z) * catchUp;
 
           const rigLayoutX = isSelf && pos ? pos.x : toLayoutX(rig.root.position.x);
           const rigLayoutY = isSelf && pos ? pos.y : toLayoutY(rig.root.position.z);
@@ -5741,6 +5749,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               speakTarget.x - rig.root.position.x,
               speakTarget.z - rig.root.position.z,
             );
+            if (isSelf && pos) pos.angle = desiredYaw;
+          } else if (partner && !(isSelf && moving)) {
+            desiredYaw = Math.atan2(partner.root.position.x - rig.root.position.x, partner.root.position.z - rig.root.position.z);
             if (isSelf && pos) pos.angle = desiredYaw;
           } else if (listenerTarget && !moving) {
             desiredYaw = Math.atan2(
@@ -6258,9 +6269,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.bodyPivot.rotation.z *= 0.82;
           }
 
-          const isBusy = shouting || inhaling || heldDrink || heldSprayColor || holdingMop || carryingSomething || listenerTarget || things.bearers.hasHandsOut(avatar.id);
+          const isBusy = rig.gesturing.isActive || shouting || inhaling || heldDrink || heldSprayColor || holdingMop || carryingSomething || listenerTarget || things.bearers.hasHandsOut(avatar.id);
           const isAtEase = usesLegs && !moving && !isBusy && !(isSelf && viewpoint.isInsideHead);
-          rig.idle.step(avatar.look, (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) / 1000, isAtEase, dt);
+          rig.idle.step(avatar.look, serverNow / 1000, isAtEase, dt);
           lerpJoint(rig.leftArm, targetLeftArmX, targetLeftArmY, targetLeftArmZ);
           lerpJoint(rig.leftElbow, targetLeftElbowX, 0, targetLeftElbowZ);
           lerpJoint(rig.rightArm, targetRightArmX, targetRightArmY, targetRightArmZ);
@@ -6269,7 +6280,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const isAirborne = isSelf
               ? skateparkAirRef.current.airY > skateparkAirRef.current.prevSurfaceY + 0.02
               : (avatar.elev ?? 0) > Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY) + 0.05;
-            const gaitFrame = rig.gait.step(dt, !isAirborne, rig.idle.idling);
+            const gaitFrame = rig.gait.step(dt, !isAirborne, partner ? rig.gesturing.posture : rig.idle.idling);
             rig.leftLead = gaitFrame.leftLead;
             rig.running = gaitFrame.running;
             if (isSelf && gaitFrame.landed && moving) {
@@ -6287,6 +6298,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
 
         rig.idle.reach(rig.bearer);
+          const freeSides = SIDES.filter((side) => !(side < 0 ? heldDrink || things.bearers.hasHandsOut(avatar.id) : inhaling || heldSprayColor));
+          const impact = rig.gesturing.reach(rig.bearer, freeSides, partner && partner.bearer);
+          if (impact) {
+            const isShared = !impact.isHighFive || avatar.id < rig.gesturing.partnerId!;
+            if (isShared) soundEngine.playClap(Math.max(0, 1 - Math.hypot(impact.at.x - cameraTargetRef.current.x, impact.at.z - cameraTargetRef.current.z) / 14) * (impact.isHighFive ? 1.4 : 0.7));
+            if (isShared && impact.isHighFive) spawnInteractionBurst(impact.at.x, impact.at.y, impact.at.z, 12, [0xfacc15, 0xfff3b0, 0xf472b6]);
+          }
         rig.person.wear(avatar.look, things.bearers.wearsHat(avatar.id));
         rig.person.wetness = things.effects.wetnessOf(avatar.id);
         things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, dt, view: isSelf && viewpoint.isInsideHead ? viewpoint.frame : null });
@@ -6359,6 +6377,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       things.bearers.forget((avatarId) => playerRigsRef.current.has(avatarId));
       if (things.stage.animate()) shadowCasterMoved = true;
       if (exteriorRef.current?.sways.live(dt)) shadowCasterMoved = true;
+      if (exteriorRef.current?.nets.live()) shadowCasterMoved = true;
       exteriorRef.current?.fireflies.live(nightFactor, { x: camX, z: camZ });
       exteriorRef.current?.life.live(dt, { x: camX, z: camZ }, things, (x, z) => soundEngine.playQuack(Math.max(0, 1 - Math.hypot(x - camX, z - camZ) / 24)));
       const handsWorld = getHandsWorld();

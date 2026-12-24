@@ -1,9 +1,10 @@
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { expect, it, vi } from "vitest";
 import type { LaunchTimings } from "@t3-office/protocol";
-import { LaunchLog } from "./launchLog.ts";
+import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
 
 it("reports how long Discord took before opening the page and survives a server restart", async () => {
   const { reachLaunchStage, takeLaunchTimings } = await vi.importActual<{
@@ -48,4 +49,27 @@ it("reports how long Discord took before opening the page and survives a server 
   const log = new LaunchLog(file);
   for (let i = 0; i < 70; i += 1) log.record({ ...timings, cores: i });
   expect(new LaunchLog(file).recent().map(({ cores }) => cores)).toEqual(Array.from({ length: 60 }, (_, i) => i + 10));
+});
+
+it("remembers launches people gave up on without letting them push out the finished ones", async () => {
+  const log = new LaunchLog(null);
+  const server = http.createServer((req, res) => void handleAbandonedLaunch(req, res, log));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as { port: number };
+  const report = async (body: string) => (await fetch(`http://127.0.0.1:${port}`, { method: "POST", body })).status;
+  const launch: LaunchTimings = {
+    activity: true, platform: "desktop", sinceLaunchIdMs: 300, sinceInstanceIdMs: 300, cachedScripts: false, renderer: "card", cores: 8,
+    pageRequestedMs: 1, pageAnsweredMs: 2, pageMs: 3, scriptsMs: 4, stages: { script: 5, joined: 900 }, longFrames: [],
+  };
+  const finished = { ...launch, stages: { ...launch.stages, playable: 2000 } };
+  log.record(finished);
+  for (let i = 0; i < 70; i += 1) expect(await report(JSON.stringify({ ...launch, cores: i }))).toBe(204);
+  expect(await report(JSON.stringify(finished))).toBe(400);
+  expect(await report("not a launch")).toBe(400);
+  expect(await report(JSON.stringify({ ...launch, renderer: "x".repeat(20_000) }))).toBe(400);
+  server.close();
+
+  const [first, ...abandoned] = log.recent();
+  expect(first!.stages.playable).toBe(2000);
+  expect(abandoned.map(({ cores }) => cores)).toEqual(Array.from({ length: 60 }, (_, i) => i + 10));
 });

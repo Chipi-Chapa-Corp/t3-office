@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { letFly } from "./falling.ts";
-import { GRAVITY, type Launch } from "./flight.ts";
-import type { PlacingWorld } from "./placing.ts";
+import { type FlightWorld, GRAVITY, type Launch } from "./flight.ts";
 import type { ThingSpec } from "./thing.ts";
 
 const REACHED = { nearest: 2.5, furthest: 22 } as const;
@@ -26,7 +25,7 @@ export function findFriend(people: Iterable<THREE.Vector3>, from: THREE.Vector3,
   return best;
 }
 
-export function passTo(friend: THREE.Vector3, spec: ThingSpec, launch: Pick<Launch, "at" | "turn">, spinOf: (velocity: THREE.Vector3) => THREE.Vector3, world: PlacingWorld): Launch {
+export function passTo(friend: THREE.Vector3, spec: ThingSpec, launch: Pick<Launch, "at" | "turn">, spinOf: (velocity: THREE.Vector3) => THREE.Vector3, world: FlightWorld): Launch {
   const [dx, dz] = [friend.x - launch.at.x, friend.z - launch.at.z];
   const distance = Math.hypot(dx, dz);
   const pace = PACE.least + distance * PACE.perMetre;
