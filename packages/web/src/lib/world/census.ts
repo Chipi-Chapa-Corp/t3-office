@@ -1,10 +1,10 @@
+import { EGG_SPOTS } from "../eggs/spots.ts";
 import { GOOD_KINDS, type GoodKind } from "../things/goodKinds.ts";
 import { MOUTHS } from "../things/goals.ts";
 import { ARM_REACH } from "../things/goods.ts";
 import { kindOf, specOf } from "../things/catalog.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { USES } from "../things/uses.ts";
-import { INTERACT_META } from "./easterEggs.ts";
 import type { PackedKit, PackedModel } from "./kitFormat.ts";
 import { PERENNIAL_RECIPES } from "./perennials.ts";
 import { inQuad, type Placement, type Quad } from "./plan.ts";
@@ -15,7 +15,7 @@ import { TREE_FORMS } from "./trees.ts";
 import { FLEET, HIRED, TWO_WHEELERS } from "./vehicles/catalog.ts";
 
 export function answerTo(model: string): Answer {
-  if (model in SEAT_POSES || model in MOUTHS || model in USES || model in INTERACT_META) return "use";
+  if (model in SEAT_POSES || model in MOUTHS || model in USES || model in EGG_SPOTS) return "use";
   if (model in TREE_FORMS || model in SHRUB_RECIPES || model in PERENNIAL_RECIPES) return "grown";
   if (model in FLEET || model in HIRED || model in TWO_WHEELERS) return "in traffic";
   return (REGISTER as Readonly<Record<string, Answer>>)[model]!;
@@ -35,7 +35,7 @@ export interface Site {
   readonly things: readonly ThingHome[];
 }
 
-export function takeCensus(sites: readonly Site[], { models }: PackedKit, within: Quad, answerOf: (model: string) => Answer = answerTo, goodsAnswer: "take" | "owes take" = "take"): Counted[] {
+export function takeCensus(sites: readonly Site[], { models }: PackedKit, within: Quad, answerOf: (model: string) => Answer = answerTo): Counted[] {
   const byName = new Map(models.map((model) => [model.name, model]));
   const goodsOf = (asset: string): PackedModel[] => {
     const goods: PackedModel[] = [];
@@ -55,7 +55,7 @@ export function takeCensus(sites: readonly Site[], { models }: PackedKit, within
       if (!isWhole) count({ place, what: asset, on: null, answer: answerOf(asset) });
       for (const { good } of goods) {
         const height = y + good!.foot[1];
-        count({ place, what: GOOD_KINDS[good!.kind as GoodKind].name, on: asset, answer: height > ARM_REACH ? "out of reach" : goodsAnswer });
+        count({ place, what: GOOD_KINDS[good!.kind as GoodKind].name, on: asset, answer: height > ARM_REACH ? "out of reach" : "take" });
       }
     }
     for (const { id } of things) count({ place, what: specOf(id)!.name, on: kindOf(id), answer: "take" });

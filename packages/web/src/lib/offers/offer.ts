@@ -3,12 +3,12 @@ import type * as THREE from "three";
 import type { OfficeScene3DProps } from "../../components/OfficeScene3D.tsx";
 import type { Zaplatka } from "../cat/zaplatka.ts";
 import type { ElsewhereGate } from "../elsewhere/gate.ts";
+import type { MailCorner } from "../mail/mailCorner.ts";
 import type { Motors } from "../motoring/motors.ts";
 import type { PageBoards } from "../pages/pageBoards.ts";
 import type { HandsWorld, ThingHint } from "../things/thingHands.ts";
 import type { Things } from "../things/things.ts";
 import type { Whiteboards } from "../whiteboard/whiteboards.ts";
-import type { EasterEggBurst } from "../world/easterEggs.ts";
 import type { Neighbourhood } from "../world/neighbourhood.ts";
 import type { Placement } from "../world/plan.ts";
 import type { Carrier, TownSeat } from "../world/seats.ts";
@@ -44,7 +44,6 @@ export interface Body {
   readonly aimPaint: () => Press | null;
   readonly lookThrough: (telescope: Placement) => void;
   readonly operate: (item: PlacedFurniture) => void;
-  readonly burst: EasterEggBurst;
 }
 
 export interface Surroundings {
@@ -67,6 +66,7 @@ export interface Surroundings {
   readonly viewpoint: Viewpoint;
   readonly zaplatka: Zaplatka;
   readonly whiteboards: Whiteboards;
+  readonly mailCorner: MailCorner | null;
   readonly pageBoards: PageBoards;
   readonly elsewhere: ElsewhereGate;
 }

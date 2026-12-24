@@ -24,6 +24,7 @@ const CASING = { w: 0.08, out: 0.02 } as const;
 const SKIRTING = { h: 0.12, out: 0.015 } as const;
 const RAIL = { h: 0.92, w: 0.055, bar: 0.018, post: 0.075, aside: 0.03 } as const;
 const MAT = { w: 0.9, d: 0.55 } as const;
+const OWN_MAT = { w: 0.68, d: 0.42, colors: [0x8a3b34, 0x3f5d4a, 0x3a4a6b] } as const;
 const NOSING = 0.025;
 const CUPBOARD = { w: 0.6, h: 1.5, casing: 0.06 } as const;
 const HALF_PI = Math.PI / 2;
@@ -195,6 +196,11 @@ export function raiseStairwell(building: Building, { storeys, stair, flats }: Ho
     });
     lightUnderLanding(site, hall, ground + height);
   }
+  flats.forEach(({ door }, i) => {
+    if (door === entry) return;
+    const { w, d, colors } = OWN_MAT;
+    stone.box(door.x + Math.sign((x0 + x1) / 2 - door.x) * (PARTITION + d / 2), storeys[door.storey]!.y, door.z, d, 0.018, w, colors[i % colors.length]!);
+  });
   hangLantern(site, (x0 + x1) / 2, (z0 + z1) / 2, top.y + top.height);
   for (const { y } of storeys.slice(stair.lowest)) {
     alongside(stairs.landing, y, (middle) => hangPrint(site, middle, 0, rnd));

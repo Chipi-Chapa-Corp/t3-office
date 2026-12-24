@@ -9,7 +9,7 @@ import { PAPER } from "../thingSounds.ts";
 const BAR = 0.13;
 const THICK = 0.011;
 const STILL = new THREE.Matrix4();
-const onTheBar = (side: number) => clasp([side * BAR * 0.6, 0, 0], THICK, [0, 1, -0.4], [0, -0.2, 1]);
+const onTheBar = (side: number) => clasp([side * BAR * 0.6, 0, 0], THICK + 0.002, [0, 1, -0.4], [0, -0.2, 1]);
 const rest = { roll: 0, lift: 0.03, motion: AT_REST };
 
 export const KNOT: Vec = [0, 0, 0.06];
