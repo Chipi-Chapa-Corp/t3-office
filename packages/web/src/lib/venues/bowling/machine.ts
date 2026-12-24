@@ -5,7 +5,7 @@ import { FOUL_LINE } from "./hall.ts";
 const PARKED = { sweep: 0.86, table: 0.96 } as const;
 const ON_PINS = PIN.height - 0.09;
 const LIFT = 0.62;
-const SWEEP = { from: LANE.headPin - 0.42, to: LANE.deckEnd + 0.06 } as const;
+const SWEEP = { from: LANE.headPin - 0.42, to: LANE.deckEnd + 0.06, ahead: 0.16 } as const;
 const SINK = 1.4;
 const TO_ROOM = new THREE.Quaternion(0, 1, 0, 0);
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -64,7 +64,9 @@ export function secondsOf(roll: Roll): number {
 
 export function poseLane(scene: LaneScene, lane: number, roll: Roll | null, sinceRest: number, rack: Rack): void {
   const beat = beatAt(sinceRest, rack);
-  const sweepAt = THREE.MathUtils.lerp(SWEEP.from, SWEEP.to, beat.along);
+  const standing = new Set(roll?.standing.map(({ spot }) => spot));
+  const from = sinceRest > 0 && roll ? Math.min(SWEEP.from, ...roll.pins.filter(({ spot }) => !standing.has(spot)).map(({ body }) => body.z - SWEEP.ahead)) : SWEEP.from;
+  const sweepAt = THREE.MathUtils.lerp(from, SWEEP.to, beat.along);
   stand(scene.sweep, lane, 0, PARKED.sweep * (1 - beat.sweepDown), sweepAt);
   stand(scene.table, lane, 0, THREE.MathUtils.lerp(PARKED.table, ON_PINS, beat.table) + beat.lift * LIFT, LANE.headPin + 0.396);
   if (!roll || beat.isFresh) {
@@ -73,18 +75,17 @@ export function poseLane(scene: LaneScene, lane: number, roll: Roll | null, sinc
     if (beat.isFresh || !roll) scene.ball.copy(NOWHERE);
     return;
   }
-  const standing = new Set(roll.standing.map(({ spot }) => spot));
   const present = new Set(roll.pins.map(({ spot }) => spot));
   scene.pins.forEach((target, spot) => {
     if (!present.has(spot)) target.copy(NOWHERE);
   });
-  const reached = furthestSweep(sinceRest, rack);
+  const reached = furthestSweep(sinceRest, rack, from) + SWEEP.ahead;
   for (const { spot, body } of roll.pins) {
     turn.set(body.turnX, body.turnY, body.turnZ, body.turnW).premultiply(TO_ROOM);
     at.set(lane - body.x, body.y, FOUL_LINE - body.z);
     if (rack === "keep" && standing.has(spot)) at.y += beat.lift * LIFT;
     else if (sinceRest > 0) {
-      const pushed = Math.max(body.z, reached + 0.1);
+      const pushed = Math.max(body.z, reached);
       const beyond = Math.max(0, pushed - LANE.deckEnd - 0.02);
       at.z = FOUL_LINE - pushed;
       if (body.z < LANE.deckEnd && beyond > 0) at.y = Math.max(LANE.pitFloor + 0.05, body.y - beyond * 3);
@@ -98,7 +99,7 @@ export function poseLane(scene: LaneScene, lane: number, roll: Roll | null, sinc
   scene.ball.compose(at, turn, whole);
 }
 
-function furthestSweep(second: number, rack: Rack): number {
-  const [from, to] = rack === "fresh" ? [0.5, 1.4] : [1.95, 2.8];
-  return second < from ? -Infinity : THREE.MathUtils.lerp(SWEEP.from, SWEEP.to, during(second, from, to));
+function furthestSweep(second: number, rack: Rack, from: number): number {
+  const [starts, ends] = rack === "fresh" ? [0.5, 1.4] : [1.95, 2.8];
+  return second < starts ? -Infinity : THREE.MathUtils.lerp(from, SWEEP.to, during(second, starts, ends));
 }

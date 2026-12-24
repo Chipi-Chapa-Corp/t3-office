@@ -44,7 +44,7 @@ describe("a bowling roll", () => {
     let [least, gained] = [Infinity, 0];
     while (!roll.isOver) {
       roll.advance();
-      const all = [roll.ball, ...roll.pins.map(({ body }) => body)].filter(({ isAwake }) => isAwake).reduce((sum, body) => sum + body.energy, 0);
+      const all = [roll.ball, ...roll.pins.map(({ body }) => body)].reduce((sum, body) => sum + body.energy + (9.81 * body.y) / body.inverseMass, 0);
       if (roll.hitAt === null) continue;
       gained = Math.max(gained, all - least);
       least = Math.min(least, all);
