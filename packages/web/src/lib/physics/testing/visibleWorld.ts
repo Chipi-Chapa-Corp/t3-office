@@ -113,8 +113,8 @@ function describeMesh(mesh: THREE.Mesh): string {
   mesh.traverseAncestors((node) => {
     if (node.name) ancestors.unshift(node.name);
   });
-  const looks = materials.map((material) =>
-    material instanceof THREE.MeshStandardMaterial ? material.name || `#${material.color.getHexString()}` : material.type,
+  const looks = materials.flatMap((material) =>
+    material instanceof THREE.MeshStandardMaterial ? material.name || `#${material.color.getHexString()}` : [],
   );
   return [...ancestors, mesh.name || mesh.geometry.type, ...looks].join("/");
 }

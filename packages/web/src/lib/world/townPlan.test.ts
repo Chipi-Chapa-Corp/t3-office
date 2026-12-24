@@ -4,11 +4,13 @@ import { loadModel } from "../modelLoader.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "../physics/testing/realModels.ts";
+import { EDGE_MARGIN, PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
-import { type Building, inQuad, type Quad, toWorldSpot } from "./plan.ts";
+import { boundsOf, type Building, inQuad, type Quad, toWorldSpot } from "./plan.ts";
 
 const TOUCHING = 0.12;
 const ARM_REACH = 1.6;
+const EDGE = EDGE_MARGIN * WORLD_SCALE;
 const USED_ON_FOOT: ReadonlySet<string> = new Set(["bench", "cafe_set", "picnic_table", "bike_rack", "bus_stop", "poster_column", "fountain", "bandstand", "stall_fruit", "stall_craft", "stall_flowers", "stall_bread"]);
 type Spot = readonly [number, number];
 
@@ -74,9 +76,20 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
     expect(clashes).toEqual([]);
   });
 
+  it("has no shop the edge of the town cuts through", () => {
+    const { x0, x1, z0, z1 } = place.plan.walkable;
+    const cut = place.shops.list.filter((shop) => {
+      const room = boundsOf(shop, [-shop.halfWidth, shop.halfWidth], [shop.back, 1]);
+      const isInside = room.x0 > x0 + EDGE && room.x1 < x1 - EDGE && room.z0 > z0 + EDGE && room.z1 < z1 - EDGE;
+      const isOutside = room.x0 > x1 || room.x1 < x0 || room.z0 > z1 || room.z1 < z0;
+      return !isInside && !isOutside;
+    });
+    expect(cut.map(({ trade, x, z }) => `${trade} at ${x.toFixed(1)}, ${z.toFixed(1)}`)).toEqual([]);
+  });
+
   it("lets a walker reach every seat and stall and step into every shop from the kerb of the office", () => {
     const { plan, pickupRoad, colliders, shops } = place;
-    const canReach = walkFrom(buildOfficeNavGrid(layout, [], { includeExterior: true, outdoorColliders: colliders }), pickupRoad.kerbX + 0.5, pickupRoad.slotZ[0]!);
+    const canReach = walkFrom(buildOfficeNavGrid(layout, [], { includeExterior: true, outdoorColliders: colliders, cellSize: 4, agentRadius: PLAYER_COLLISION_RADIUS }), pickupRoad.kerbX + 0.5, pickupRoad.slotZ[0]!);
     const things = plan.placements.filter(({ asset, x, z }) => USED_ON_FOOT.has(asset) && inQuad(plan.walkable, x, z, -1));
     const doors = shops.list.map((shop) => ({ trade: shop.trade, pavement: toWorldSpot(shop, shop.doorX, 1), room: toWorldSpot(shop, shop.doorX, -1.4) })).filter(({ pavement }) => inQuad(plan.walkable, pavement.x, pavement.z, -1));
     const stranded = things.filter(({ asset, x, z }) => !canReach(x, z, asset === "fountain" || asset === "bandstand" ? 3.4 : ARM_REACH)).map(({ asset, x, z }) => `${asset} at ${x.toFixed(1)}, ${z.toFixed(1)}`);

@@ -657,7 +657,7 @@ export const SHOP_PROPS: Readonly<Record<string, () => Carver>> = {
     a.lathe([[0.03, 0], [0.05, 0.1], [0.02, 0.22]], [0.5, 0.12, 0.65], CREAM, 9, { smooth: 60 });
     a.tube([[0.5, 0.12, 0.86], [0.46, 0.1, 1.05], [0.52, 0.08, 1.22]], 0.008, WALNUT, 4);
     for (let i = 0; i < 6; i += 1) a.ball(0.025, [0.47 + a.random() * 0.06, 0.07 + a.random() * 0.06, 0.95 + i * 0.05], 0xf0a8b8, 1, { sway: 0.1 });
-    for (const x of [-0.35, 0.35]) a.cylinder(0.2, 0.1, [x, -0.5, 0], 0x8c3f38, 0.035, 14);
+    for (const x of [-0.35, 0.35]) a.cylinder(0.2, 0.045, [x, -0.5, 0], 0x8c3f38, 0.018, 14);
     return a;
   },
   sleeve_wall: () => {
