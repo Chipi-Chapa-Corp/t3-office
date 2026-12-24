@@ -1591,6 +1591,10 @@ export function App() {
     clientRef.current?.send({ type: "vehicle_crash" });
   }, []);
 
+  const handleHitByCar = useCallback(() => {
+    clientRef.current?.send({ type: "hit_by_car" });
+  }, []);
+
   const handlePlaceFurniture = useCallback(
     (kind: FurnitureKind, x: number, y: number, rotation: number) => {
       clientRef.current?.send({ type: "place_furniture", kind, x, y, rotation });
@@ -2381,6 +2385,11 @@ export function App() {
     />
   );
 
+  const blockedByJoinModal =
+    Boolean(authLoginPrompt) ||
+    Boolean(identityFailed) ||
+    (identityReady && !joined && (!identity || identity.displayName.trim().length === 0));
+
   return (
     <div className="app-shell">
       <div className="workspace">
@@ -2391,6 +2400,7 @@ export function App() {
               experiment={artstyle.experiment}
               layout={layout}
               layoutKey={layoutKey}
+              covered={!joined && !blockedByJoinModal}
               avatarStore={avatarStore}
               soundEngine={soundEngine}
               selfId={selfId}
@@ -2428,6 +2438,7 @@ export function App() {
               onMopScrub={handleMopScrub}
               onPerformTrick={handlePerformTrick}
               onVehicleCrash={handleVehicleCrash}
+              onHitByCar={handleHitByCar}
               onDrinkState={handleDrinkState}
               externalDrinking={holdingDrinkBtn}
               onCancelMiniGame={handleCancelMiniGame}
@@ -3261,11 +3272,7 @@ export function App() {
         joined={joined}
         sceneReady={sceneReady}
         onFinished={reportLaunch}
-        blockedByJoinModal={
-          Boolean(authLoginPrompt) ||
-          Boolean(identityFailed) ||
-          (identityReady && !joined && (!identity || identity.displayName.trim().length === 0))
-        }
+        blockedByJoinModal={blockedByJoinModal}
       />
 
       {errorToast && <div className="toast-error">{errorToast}</div>}

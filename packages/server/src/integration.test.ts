@@ -480,9 +480,9 @@ async function startFakeT3Server(
     receivedVoiceBytes: () => voiceBytes,
     close: () =>
       new Promise<void>((resolve) => {
-        wss.close();
-        rpcWss.close();
+        for (const client of [...wss.clients, ...rpcWss.clients]) client.terminate();
         server.close(() => resolve());
+        server.closeAllConnections();
       }),
   };
 }

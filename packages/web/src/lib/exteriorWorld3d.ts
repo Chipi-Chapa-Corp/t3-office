@@ -1,17 +1,16 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { MODEL_SOLIDS, placeSolids, type Collider, type PlacedObject } from "@t3-office/protocol";
+import { MODEL_SOLIDS, measureHalfWidth, placeSolids, type Collider, type PlacedObject } from "@t3-office/protocol";
 import {
   PICKUP_BAY,
   type PickupRoad,
   type TrafficCar,
   type VehiclePose,
   type VehicleSpec,
-  approachSpeed,
-  gapAhead,
   getPickupBayHalfLength,
   layoutPickupSlots,
 } from "./vehicleRide.ts";
+import { type Driver, type MovingPose, drive, findLeads } from "./driving.ts";
 import {
   type InstanceTransform,
   buildInstancedGLB,
@@ -55,7 +54,7 @@ export interface BuiltExteriorWorld {
   readonly throughRoad: { readonly x: number; readonly halfWidth: number } | null;
   createVehicleRig(vehicle: VehicleSpec): CarRig;
   placeCar(rig: CarRig, pose: VehiclePose, travelled: number): void;
-  updateCars(dt: number, listenerX: number, listenerZ: number, obstacles: readonly VehiclePose[]): number;
+  updateCars(dt: number, listenerX: number, listenerZ: number, obstacles: readonly MovingPose[]): number;
   hasCarWithin(x: number, z: number, radius: number): boolean;
   setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
   setNightFactor(night: number): void;
@@ -548,11 +547,10 @@ function sdfRoundedRect(dx: number, dz: number, halfW: number, halfD: number, ra
 
 const PICKUP_LANE_OFFSET = 1.35;
 
-interface DrivingCar extends TrafficCar {
+interface DrivingCar extends TrafficCar, Driver {
   readonly rig: CarRig;
   readonly laneOffset: number;
   readonly direction: 1 | -1;
-  readonly cruiseSpeed: number;
   speed: number;
   progress: number;
   x: number;
@@ -2527,12 +2525,12 @@ export function buildExteriorWorld(
     speed: number;
     start: number;
   }> = [
-    { color: 0xef4444, lane: -PICKUP_LANE_OFFSET, dir: 1, speed: 6.2, start: 0.04 },
-    { color: 0xf8fafc, lane: -PICKUP_LANE_OFFSET, dir: 1, speed: 5.5, start: 0.38 },
-    { color: 0x3b82f6, lane: -PICKUP_LANE_OFFSET, dir: 1, speed: 6.8, start: 0.72 },
-    { color: 0xf59e0b, lane: PICKUP_LANE_OFFSET, dir: -1, speed: 5.9, start: 0.16 },
-    { color: 0x10b981, lane: PICKUP_LANE_OFFSET, dir: -1, speed: 6.4, start: 0.52 },
-    { color: 0xa1a1aa, lane: PICKUP_LANE_OFFSET, dir: -1, speed: 5.3, start: 0.86 },
+    { color: 0xef4444, lane: -PICKUP_LANE_OFFSET, dir: 1, speed: 7.8, start: 0.04 },
+    { color: 0xf8fafc, lane: -PICKUP_LANE_OFFSET, dir: 1, speed: 6.9, start: 0.38 },
+    { color: 0x3b82f6, lane: -PICKUP_LANE_OFFSET, dir: 1, speed: 8.5, start: 0.72 },
+    { color: 0xf59e0b, lane: PICKUP_LANE_OFFSET, dir: -1, speed: 7.4, start: 0.16 },
+    { color: 0x10b981, lane: PICKUP_LANE_OFFSET, dir: -1, speed: 8, start: 0.52 },
+    { color: 0xa1a1aa, lane: PICKUP_LANE_OFFSET, dir: -1, speed: 6.6, start: 0.86 },
   ];
 
   const createCarRig = (group: THREE.Group, beamZ: number, tailZ: number): CarRig => {
@@ -2572,13 +2570,15 @@ export function buildExteriorWorld(
       rig: createCarRig(carModel, 3.3, -1.65),
       laneOffset: cfg.lane,
       direction: cfg.dir,
-      cruiseSpeed: cfg.speed,
+      cruise: cfg.speed,
       speed: cfg.speed,
+      alarm: 0,
       progress: cfg.start,
       x: 0,
       z: 0,
       yaw: 0,
       halfLength: 1.38,
+      halfWidth: measureHalfWidth(MODEL_SOLIDS["exterior/car"]),
       sharesPickupLane: cfg.lane === -PICKUP_LANE_OFFSET,
     });
   }
@@ -3012,14 +3012,13 @@ export function buildExteriorWorld(
       return createCarRig(model, vehicle.halfLength + 2, -vehicle.halfLength - 0.2);
     },
     placeCar,
-    updateCars(dt: number, listenerX: number, listenerZ: number, obstacles: readonly VehiclePose[]): number {
+    updateCars(dt: number, listenerX: number, listenerZ: number, obstacles: readonly MovingPose[]): number {
       let minDist = Infinity;
       const denom = Math.max(10, perimBase);
       for (let i = 0; i < cars.length; i += 1) {
         const car = cars[i]!;
         const sameLane = cars.filter((other) => other !== car && other.direction === car.direction);
-        const targetSpeed = Math.min(car.cruiseSpeed, approachSpeed(gapAhead(car, [...sameLane, ...obstacles])));
-        car.speed = targetSpeed < car.speed ? targetSpeed : Math.min(targetSpeed, car.speed + 4 * dt);
+        drive(car, findLeads(car, [...sameLane, ...obstacles]), dt);
         car.progress = (car.progress + (car.direction * car.speed * dt) / denom + 1) % 1;
         const hw = centerHalfW + car.laneOffset;
         const hd = centerHalfD + car.laneOffset;

@@ -104,6 +104,10 @@ export function placeSolids<Model extends string>(
   });
 }
 
+export function measureHalfWidth(shapes: readonly SolidShape[]): number {
+  return Math.max(...shapes.map(({ x, halfW }) => Math.abs(x) + halfW));
+}
+
 export function distanceToCollider(collider: Collider, x: number, y: number): number {
   const dx = x - collider.x;
   const dy = y - collider.y;

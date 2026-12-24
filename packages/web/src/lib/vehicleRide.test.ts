@@ -5,7 +5,7 @@ import {
   PICKUP_BAY,
   type VehicleRide,
   type PickupRoad,
-  type TrafficCar,
+  type RoadUser,
   type VehiclePose,
   type VehicleSpec,
   createVehicleRide,
@@ -66,7 +66,7 @@ function overlaps(a: ReturnType<typeof corners>, b: ReturnType<typeof corners>):
 function step(
   rides: VehicleRide[],
   hasPendingPassengers: (ride: VehicleRide) => boolean,
-  traffic: readonly TrafficCar[] = [],
+  traffic: readonly RoadUser[] = [],
   on: PickupRoad = road,
 ): void {
   stepVehicleRides(rides, { road: on, traffic, hasPendingPassengers, findEntryZ: () => road.entryZ }, DT);
@@ -75,7 +75,7 @@ function step(
 function runFleet(
   vehicles: readonly VehicleSpec[],
   boardingSec: number,
-  trafficAt: (timeSec: number) => TrafficCar[] = () => [],
+  trafficAt: (timeSec: number) => RoadUser[] = () => [],
   onStep: (rides: readonly VehicleRide[], timeSec: number) => void = () => {},
   on: PickupRoad = road,
 ): number {
@@ -158,7 +158,7 @@ describe("vehicle rides", () => {
   });
 
   it("gives way to crossing traffic but is never held back forever by a car stuck on the junction", () => {
-    const stuck: TrafficCar = { x: road.laneX + 4, z: road.ringSouthZ - 3, yaw: -Math.PI / 2, halfLength: 1.38, sharesPickupLane: false };
+    const stuck: RoadUser = { x: road.laneX + 4, z: road.ringSouthZ - 3, yaw: -Math.PI / 2, halfLength: 1.38, sharesPickupLane: false };
     let stoppedBeforeJunction = false;
     const blockedTime = runFleet([CAB], 1, () => [stuck], ([ride]) => {
       if (ride!.phase === "arriving" && ride!.speed < 0.1 && ride!.z - CAB.halfLength > road.ringSouthZ) {
@@ -170,7 +170,7 @@ describe("vehicle rides", () => {
   });
 
   it("follows a slower car in its lane without hitting it", () => {
-    const leaderAt = (timeSec: number): TrafficCar => ({
+    const leaderAt = (timeSec: number): RoadUser => ({
       x: road.laneX,
       z: 118 - timeSec * 3,
       yaw: Math.PI,

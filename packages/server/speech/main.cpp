@@ -11,15 +11,21 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
+#include <deque>
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <random>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -34,6 +40,7 @@ constexpr int64_t kChunkFrames = 16;
 constexpr float kSpeed = 1.05F;
 constexpr unsigned kSeed = 1234;
 constexpr int kThreads = 2;
+constexpr int kFinalPauseMs = 500;
 
 class TextPreparation {
 public:
@@ -227,29 +234,106 @@ private:
   Ort::Session vocoder_;
 };
 
-void WritePcm16(const float* samples, int64_t count) {
-  std::vector<int16_t> pcm16(static_cast<size_t>(count));
-  std::transform(samples, samples + count, pcm16.begin(), [](float sample) {
-    return static_cast<int16_t>(std::lround(std::clamp(sample, -1.0F, 1.0F) * 32767.0F));
-  });
+struct Request {
+  uint32_t id = 0;
+  std::string text;
+};
+
+class Inbox {
+public:
+  void ReadAll(std::istream& input) {
+    std::string line;
+    while (std::getline(input, line)) {
+      const auto tab = line.find('\t');
+      const auto id = static_cast<uint32_t>(std::stoul(line.substr(0, tab)));
+      const std::lock_guard lock(mutex_);
+      if (tab == std::string::npos) {
+        Cancel(id);
+      } else {
+        waiting_.push_back({id, line.substr(tab + 1)});
+      }
+      changed_.notify_one();
+    }
+    const std::lock_guard lock(mutex_);
+    closed_ = true;
+    changed_.notify_one();
+  }
+
+  std::optional<Request> Next() {
+    std::unique_lock lock(mutex_);
+    changed_.wait(lock, [this] { return closed_ || !waiting_.empty(); });
+    if (waiting_.empty()) {
+      return std::nullopt;
+    }
+    auto request = std::move(waiting_.front());
+    waiting_.pop_front();
+    current_ = request.id;
+    cancelled_ = false;
+    return request;
+  }
+
+  bool IsCancelled() const {
+    return cancelled_;
+  }
+
+private:
+  void Cancel(uint32_t id) {
+    cancelled_ = cancelled_ || id == current_;
+    waiting_.erase(
+      std::remove_if(waiting_.begin(), waiting_.end(), [id](const Request& request) { return request.id == id; }),
+      waiting_.end()
+    );
+  }
+
+  std::mutex mutex_;
+  std::condition_variable changed_;
+  std::deque<Request> waiting_;
+  uint32_t current_ = 0;
+  std::atomic<bool> cancelled_{false};
+  bool closed_ = false;
+};
+
+void WriteFrame(uint32_t id, const std::vector<int16_t>& pcm16) {
+  const std::array<uint32_t, 2> header{id, static_cast<uint32_t>(pcm16.size() * sizeof(int16_t))};
+  std::fwrite(header.data(), sizeof(uint32_t), header.size(), stdout);
   std::fwrite(pcm16.data(), sizeof(int16_t), pcm16.size(), stdout);
   std::fflush(stdout);
 }
 
+std::vector<int16_t> Pcm16(const float* samples, int64_t count) {
+  std::vector<int16_t> pcm16(static_cast<size_t>(count));
+  std::transform(samples, samples + count, pcm16.begin(), [](float sample) {
+    return static_cast<int16_t>(std::lround(std::clamp(sample, -1.0F, 1.0F) * 32767.0F));
+  });
+  return pcm16;
+}
+
 int main(int argc, char** argv) {
   if (argc != 4) {
-    std::cerr << "usage: office-speech <text directory> <voice directory> <voice>\n";
+    std::cerr << "usage: office-speech <text directory> <voice directory> <voice>\n"
+                 "stdin: <id> TAB <text> speaks, <id> cancels\n"
+                 "stdout: <uint32 id> <uint32 bytes> <PCM16 mono 44100 Hz>, 0 bytes end the speech\n";
     return 2;
   }
   TextPreparation preparation(argv[1]);
   Voice voice(argv[2], argv[3]);
+  Inbox inbox;
+  std::thread reader([&inbox] { inbox.ReadAll(std::cin); });
 
-  std::string line;
-  while (std::getline(std::cin, line)) {
-    for (const auto& sentence : preparation.Sentences(line)) {
-      voice.Say(sentence.text, WritePcm16);
-      const std::vector<float> silence(static_cast<size_t>(sentence.pause_after_ms * kSampleRate / 1000));
-      WritePcm16(silence.data(), static_cast<int64_t>(silence.size()));
+  while (const auto request = inbox.Next()) {
+    for (const auto& sentence : preparation.Sentences(request->text)) {
+      if (inbox.IsCancelled()) {
+        break;
+      }
+      voice.Say(sentence.text, [&request](const float* samples, int64_t count) {
+        if (count > 0) {
+          WriteFrame(request->id, Pcm16(samples, count));
+        }
+      });
+      const auto pause_ms = sentence.pause_after_ms > 0 ? sentence.pause_after_ms : kFinalPauseMs;
+      WriteFrame(request->id, std::vector<int16_t>(static_cast<size_t>(pause_ms * kSampleRate / 1000)));
     }
+    WriteFrame(request->id, {});
   }
+  reader.join();
 }

@@ -30,7 +30,7 @@ export interface VisibleWorld {
   readonly floorYAt: (x: number, z: number) => number;
 }
 
-export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly PlacedFurniture[]): VisibleWorld {
+export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly PlacedFurniture[]) {
   const root = new THREE.Group();
   const office = buildOfficeWorld3D(layout);
   const { width, depth, centerX, centerZ } = office.exteriorFootprint;
@@ -55,6 +55,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   root.updateMatrixWorld(true);
   return {
     root,
+    exterior,
     colliders: [
       ...buildOfficeColliders(layout, furniture),
       ...placeSolids(office.agentRigs.map(getRigChair), MODEL_SOLIDS),
@@ -62,7 +63,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
       ...exterior.colliders,
       ...boundary.colliders,
     ],
-    floorYAt: (x, z) => sampleGroundHeight(world, x, z),
+    floorYAt: (x: number, z: number) => sampleGroundHeight(world, x, z),
   };
 }
 

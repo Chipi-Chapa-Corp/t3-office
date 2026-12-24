@@ -457,6 +457,8 @@ export const VEHICLE_TRICKS: Record<VehicleKind, readonly string[]> = {
 
 export const CHAIR_STUN_DURATION_MS = 2_000;
 export const AGENT_DIZZY_DURATION_MS = 2_600;
+export const CAR_KNOCKDOWN_MS = 2_600;
+export const CAR_FLIGHT_MS = 2_200;
 
 export const SPRAY_PAINT_COLORS = [
   { id: "red", name: "Crimson", hex: "#ef4444" },
@@ -675,7 +677,10 @@ export const LaunchTimingsSchema = z.object({
   cachedScripts: z.boolean(),
   renderer: z.string().max(160),
   cores: z.number().int(),
+  pageRequestedMs: z.number().int(),
+  pageAnsweredMs: z.number().int(),
   pageMs: z.number().int(),
+  scriptsMs: z.number().int(),
   stages: z
     .object({
       script: z.number().int(),
@@ -782,6 +787,9 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("vehicle_crash"),
+  }),
+  z.object({
+    type: z.literal("hit_by_car"),
   }),
   z.object({
     type: z.literal("vakhter_toggle"),

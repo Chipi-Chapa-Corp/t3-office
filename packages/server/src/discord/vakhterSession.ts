@@ -32,7 +32,11 @@ import {
   vakhterThreadTitle,
 } from "./hotwords.ts";
 import { transcribeSpeechLocally } from "./localStt.ts";
-import { synthesizeSpeechLocally } from "./localTts.ts";
+import {
+  openFirstVoice,
+  openOfficeVoicePcm48kStereoStream,
+  synthesizeBackupSpeech,
+} from "./localTts.ts";
 import { decodeToPcm48kStereo } from "./pcmDecoder.ts";
 import {
   openPollyTtsPcm48kStereoStream,
@@ -211,6 +215,11 @@ type PreparedSpeech =
   | { readonly kind: "stream"; readonly stream: Readable }
   | { readonly kind: "audio"; readonly mimeType: string; readonly bytes: Uint8Array };
 
+function bufferSpeech(speech: Readable): PreparedSpeech {
+  const buffered = new PassThrough({ highWaterMark: SPEECH_BUFFER_BYTES });
+  return { kind: "stream", stream: pipeline(speech, buffered, () => undefined) };
+}
+
 function buildOwnerGuardLine(ownerName: string): string {
   return [
     `Твой владелец: ${ownerName}.`,
@@ -311,7 +320,7 @@ export class VakhterSession {
     this.#maxWaitForQuietMs = options.maxWaitForQuietMs ?? DEFAULT_MAX_WAIT_FOR_QUIET_MS;
     this.#transcribeSpeech = options.transcribeSpeech ?? transcribeSpeechLocally;
     this.#fallbackSynthesizeSpeech =
-      options.fallbackSynthesizeSpeech ?? synthesizeSpeechLocally;
+      options.fallbackSynthesizeSpeech ?? synthesizeBackupSpeech;
     this.#pollyTts = options.pollyTts ?? null;
     this.#azureSpeech = options.azureSpeech ?? null;
     this.#recorder = options.recorder ?? null;
@@ -1334,7 +1343,7 @@ export class VakhterSession {
   }
 
   #enqueueSpeech(speech: Speech): Promise<boolean> {
-    const prepared = this.#prepareSpeech(speech);
+    const prepared = this.#prepareSpeech(speech, this.#playback);
     prepared.catch(() => undefined);
     const run = this.#playback.then(async () => {
       try {
@@ -1357,7 +1366,7 @@ export class VakhterSession {
     return run;
   }
 
-  #cloudVoices(text: string, signal?: AbortSignal) {
+  #cloudVoices(text: string, signal: AbortSignal) {
     const polly = this.#pollyTts;
     const azure = this.#azureSpeech;
     return [
@@ -1373,32 +1382,45 @@ export class VakhterSession {
   }
 
   async synthesizeAgentSpeech(hostId: string, text: string): Promise<Uint8Array> {
-    for (const { name, open } of this.#cloudVoices(text)) {
-      try {
-        const { stream } = await open();
-        return await buffer(stream);
-      } catch (cloudErr) {
-        const msg = cloudErr instanceof Error ? cloudErr.message : String(cloudErr);
-        process.stderr.write(`[t3-office:vakhter] ${name} TTS failed for an agent (${msg})\n`);
-      }
-    }
-    const { bytes } = await this.#synthesizeSpeechWithFallback(this.#hosts.getAdapter(hostId), text);
-    return decodeToPcm48kStereo(bytes);
+    const prepared = await this.#openVoice(this.#hosts.getAdapter(hostId), text, new AbortController().signal);
+    return prepared.kind === "stream" ? buffer(prepared.stream) : decodeToPcm48kStereo(prepared.bytes);
   }
 
-  async #prepareSpeech({ adapter, text, abort: { signal } }: Speech): Promise<PreparedSpeech> {
-    if (this.#output?.playPcm48kStereoStream) {
-      for (const { name, open } of this.#cloudVoices(text, signal)) {
-        try {
-          const { stream } = await open();
-          const buffered = new PassThrough({ highWaterMark: SPEECH_BUFFER_BYTES });
-          pipeline(stream, buffered, () => undefined);
-          return { kind: "stream", stream: buffered };
-        } catch (err) {
-          signal.throwIfAborted();
-          const msg = err instanceof Error ? err.message : String(err);
-          process.stderr.write(`[t3-office:vakhter] ${name} TTS failed (${msg}); trying the next one\n`);
-        }
+  async #prepareSpeech(
+    { adapter, text, abort: { signal } }: Speech,
+    turnToSpeak?: Promise<void>,
+  ): Promise<PreparedSpeech> {
+    return this.#output?.playPcm48kStereoStream
+      ? this.#openVoice(adapter, text, signal, turnToSpeak)
+      : { kind: "audio", ...(await this.#synthesizeSpeechWithFallback(adapter, text)) };
+  }
+
+  #openVoice(
+    adapter: T3HostAdapter | null,
+    text: string,
+    signal: AbortSignal,
+    turnToSpeak?: Promise<void>,
+  ): Promise<PreparedSpeech> {
+    return openFirstVoice(
+      async (mainSignal) => bufferSpeech(await openOfficeVoicePcm48kStereoStream(text, mainSignal)),
+      (backupSignal) => this.#openBackupVoice(adapter, text, backupSignal),
+      signal,
+      turnToSpeak,
+    );
+  }
+
+  async #openBackupVoice(
+    adapter: T3HostAdapter | null,
+    text: string,
+    signal: AbortSignal,
+  ): Promise<PreparedSpeech> {
+    for (const { name, open } of this.#cloudVoices(text, signal)) {
+      try {
+        return bufferSpeech((await open()).stream);
+      } catch (err) {
+        signal.throwIfAborted();
+        const msg = err instanceof Error ? err.message : String(err);
+        process.stderr.write(`[t3-office:vakhter] ${name} TTS failed (${msg}); trying the next one\n`);
       }
     }
     return { kind: "audio", ...(await this.#synthesizeSpeechWithFallback(adapter, text)) };

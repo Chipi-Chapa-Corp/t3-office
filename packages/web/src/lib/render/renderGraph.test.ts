@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SURFACE_TEXELS } from "./batchMaterial.ts";
 import { DrawBatch } from "./drawBatch.ts";
 import { updateShownMatrices } from "./nodeObserver.ts";
@@ -46,13 +46,25 @@ function drawnPositions(): number[] {
   ).sort((a, b) => a - b);
 }
 
+const readPixels = vi.fn(() => ({ data: new Uint8ClampedArray(2 * 2 * 4).fill(77) }));
+
 beforeEach(() => {
+  readPixels.mockClear();
+  vi.stubGlobal("document", {
+    createElement: () => ({
+      getContext: () => ({ translate() {}, scale() {}, drawImage() {}, getImageData: readPixels }),
+    }),
+  });
   source = new THREE.Scene();
   source.matrixWorldAutoUpdate = false;
   graph = new RenderGraph(source);
   camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
   camera.position.z = 20;
   camera.updateMatrixWorld();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("RenderGraph", () => {
@@ -214,6 +226,70 @@ describe("RenderGraph", () => {
     expect([...pixels.slice(SURFACE_TEXELS * 4, SURFACE_TEXELS * 4 + 3)]).toEqual([0.5, 0.25, 0.125]);
   });
 
+  describe("when a rebuilt world replaces the old one", () => {
+    function furnish(world: THREE.Group, x: number): THREE.Mesh {
+      const map = new THREE.Texture({ width: 2, height: 2 });
+      return add(world, new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map })), x);
+    }
+
+    function replace(previous: THREE.Group, next: THREE.Group): void {
+      source.remove(previous);
+      source.add(next);
+    }
+
+    it("takes over the meshes both worlds share without uploading them again", () => {
+      const [before, after] = [new THREE.Group(), new THREE.Group()];
+      const kept = furnish(before, 1);
+      furnish(before, 2);
+      source.add(before);
+      expect(drawnPositions()).toEqual([1, 2]);
+      const versions = batches().map((batch) => batch.geometry.index!.version);
+      after.add(kept);
+      replace(before, after);
+      expect(drawnPositions()).toEqual([1]);
+      expect(batches().map((batch) => batch.geometry.index!.version)).toEqual(versions);
+      expect(readPixels).toHaveBeenCalledTimes(2);
+    });
+
+    it("reuses the shapes and pictures of cloned meshes", () => {
+      const [before, after] = [new THREE.Group(), new THREE.Group()];
+      const original = furnish(before, 1);
+      source.add(before);
+      draw();
+      add(after, original.clone(), 3);
+      replace(before, after);
+      expect(drawnPositions()).toEqual([3]);
+      expect(readPixels).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps following a mesh it took over", () => {
+      const [before, after] = [new THREE.Group(), new THREE.Group()];
+      const kept = furnish(before, 1);
+      source.add(before);
+      draw();
+      kept.position.x = 4;
+      kept.updateMatrixWorld();
+      after.add(kept);
+      replace(before, after);
+      expect(drawnPositions()).toEqual([4]);
+      kept.position.x = 5;
+      kept.updateMatrixWorld();
+      expect(drawnPositions()).toEqual([5]);
+      kept.visible = false;
+      expect(drawnPositions()).toEqual([]);
+    });
+
+    it("lets go of everything the new world left behind", () => {
+      const before = new THREE.Group();
+      furnish(before, 1);
+      source.add(before);
+      draw();
+      replace(before, new THREE.Group());
+      expect(drawnPositions()).toEqual([]);
+      expect(graph.scene.children).toHaveLength(0);
+    });
+  });
+
   it("draws floor decals together, under everything else that is see-through", () => {
     for (let i = 0; i < 10; i += 1) {
       const decal = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.2 }));
@@ -227,22 +303,11 @@ describe("RenderGraph", () => {
   });
 
   it("puts the picture of a floor decal on the shelf its batch samples", () => {
-    vi.stubGlobal("document", {
-      createElement: () => ({
-        getContext: () => ({
-          translate() {},
-          scale() {},
-          drawImage() {},
-          getImageData: () => ({ data: new Uint8ClampedArray(2 * 2 * 4).fill(77) }),
-        }),
-      }),
-    });
     const map = new THREE.Texture({ width: 2, height: 2 });
     const decal = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ transparent: true, map }));
     decal.userData.floorDecal = true;
     add(source, decal);
     draw();
-    vi.unstubAllGlobals();
     const shelf = (batches()[0]!.material as THREE.MeshBasicMaterial).map as THREE.DataArrayTexture;
     expect([...shelf.image.data!.slice(0, 16)]).toEqual(new Array(16).fill(77));
   });
@@ -284,5 +349,30 @@ describe("RenderGraph", () => {
       const expected = live.map((mesh) => (mesh.geometry as THREE.BoxGeometry).parameters.width);
       expect(drawnSizes.sort()).toEqual(expected.sort());
     }
+  });
+
+  it("lists everything that may be drawn later for shader compilation, without lights that would change the shaders", () => {
+    add(source, new THREE.Mesh(box, solid(0xff0000)), 10_000);
+    const hidden = new THREE.Points(box, new THREE.PointsMaterial());
+    hidden.visible = false;
+    source.add(hidden, new THREE.PointLight());
+    draw();
+    const drawables = graph.allToCompile();
+    expect(graph.firstToCompile().filter((drawable) => drawable instanceof DrawBatch)).toHaveLength(1);
+    expect(graph.firstToCompile()).not.toContain(hidden);
+    expect(drawables.filter((drawable) => drawable instanceof DrawBatch)).toHaveLength(1);
+    expect(drawables).toContain(hidden);
+    expect(drawables.some((drawable) => drawable instanceof THREE.Light)).toBe(false);
+  });
+
+  it("compiles shadow casters with the depth material that draws them", () => {
+    const caster = new THREE.Mesh(box, solid(0xff0000));
+    caster.castShadow = true;
+    add(source, caster);
+    draw();
+    const compiled = graph.firstToCompile() as THREE.Mesh[];
+    const shadow = compiled.filter((drawable) => drawable.castShadow);
+    expect(shadow.map((drawable) => (drawable.material as THREE.Material).type)).toEqual(["MeshDepthMaterial"]);
+    expect(shadow[0]).toHaveProperty("isBatchedMesh", true);
   });
 });
