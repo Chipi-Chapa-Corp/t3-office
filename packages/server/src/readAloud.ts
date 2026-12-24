@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { cleanTextForSpeech } from "./discord/audioPcm.ts";
 import { streamSpeechLocally } from "./discord/localTts.ts";
@@ -28,7 +29,7 @@ export async function handleReadAloud(req: IncomingMessage, res: ServerResponse)
 
   const listenerLeft = new AbortController();
   res.on("close", () => listenerLeft.abort());
-  let speech: AsyncIterable<Buffer>;
+  let speech: Readable;
   try {
     speech = await streamSpeechLocally(text, listenerLeft.signal);
   } catch (err) {

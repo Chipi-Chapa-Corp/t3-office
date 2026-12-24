@@ -9,62 +9,42 @@ export interface MotionListener {
   onMove(): void;
 }
 
-const APPEARANCE = ["material", "geometry", "castShadow", "receiveShadow"] as const;
-const OBSERVATION = Symbol("observation");
+const LISTENER: unique symbol = Symbol.for("t3-office:listener");
 
-interface Observation {
-  readonly listener: NodeListener;
-  readonly values: Record<string, unknown>;
-}
+type ObservedNode = THREE.Object3D & { [LISTENER]: NodeListener | undefined };
 
-type ObservedNode = THREE.Object3D & { [OBSERVATION]: Observation };
-
-function reportingAccessor(property: string, report: (listener: NodeListener) => void): PropertyDescriptor {
-  return {
+function reportChanges(prototype: THREE.Object3D, property: string, report: (listener: NodeListener) => void): void {
+  const value: unique symbol = Symbol.for(`t3-office:${property}`);
+  type Holder = ObservedNode & Record<typeof value, unknown>;
+  Object.defineProperty(prototype, property, {
     configurable: true,
-    enumerable: true,
-    get(this: ObservedNode) {
-      return this[OBSERVATION].values[property];
+    get(this: Holder) {
+      return this[value];
     },
-    set(this: ObservedNode, next: unknown) {
-      const { values, listener } = this[OBSERVATION];
-      if (values[property] === next) return;
-      values[property] = next;
-      report(listener);
+    set(this: Holder, next: unknown) {
+      if (this[value] === next) return;
+      this[value] = next;
+      const listener = this[LISTENER];
+      if (listener) report(listener);
     },
-  };
+  });
 }
 
-const VISIBILITY = reportingAccessor("visible", (listener) => listener.onVisibilityChange());
-const APPEARANCE_ACCESSORS = APPEARANCE.map(
-  (property) => [property, reportingAccessor(property, (listener) => listener.onAppearanceChange())] as const,
-);
+reportChanges(THREE.Object3D.prototype, "visible", (listener) => listener.onVisibilityChange());
+for (const property of ["castShadow", "receiveShadow"]) {
+  reportChanges(THREE.Object3D.prototype, property, (listener) => listener.onAppearanceChange());
+}
+for (const property of ["material", "geometry"]) {
+  reportChanges(THREE.Mesh.prototype, property, (listener) => listener.onAppearanceChange());
+}
 
 export function observeNode(node: THREE.Object3D, listener: NodeListener): void {
-  if (OBSERVATION in node) return;
-  const isMesh = node instanceof THREE.Mesh;
-  const values: Record<string, unknown> = isMesh
-    ? {
-        visible: node.visible,
-        material: node.material,
-        geometry: node.geometry,
-        castShadow: node.castShadow,
-        receiveShadow: node.receiveShadow,
-      }
-    : { visible: node.visible };
-  Object.defineProperty(node, OBSERVATION, { value: { listener, values }, configurable: true });
-  Object.defineProperty(node, "visible", VISIBILITY);
-  if (!isMesh) return;
-  for (const [property, accessor] of APPEARANCE_ACCESSORS) Object.defineProperty(node, property, accessor);
+  (node as ObservedNode)[LISTENER] = listener;
 }
 
-export function forgetNode(node: THREE.Object3D): void {
-  if (!(OBSERVATION in node)) return;
-  const { values } = (node as ObservedNode)[OBSERVATION];
-  for (const [property, value] of Object.entries(values)) {
-    Object.defineProperty(node, property, { value, configurable: true, enumerable: true, writable: true });
-  }
-  delete (node as Partial<ObservedNode>)[OBSERVATION];
+export function forgetNode(node: THREE.Object3D, listener: NodeListener): void {
+  const observed = node as ObservedNode;
+  if (observed[LISTENER] === listener) observed[LISTENER] = undefined;
 }
 
 const MOTION = Symbol("motion");
@@ -81,8 +61,9 @@ export function observeMotion(mesh: THREE.Mesh, listener: MotionListener): void 
   Object.assign(mesh, { [MOTION]: listener, updateMatrixWorld: reportingUpdate });
 }
 
-export function forgetMotion(mesh: THREE.Mesh): void {
+export function forgetMotion(mesh: THREE.Mesh, listener: MotionListener): void {
   const moving = mesh as Partial<MovingMesh>;
+  if (moving[MOTION] !== listener) return;
   delete moving[MOTION];
   delete moving.updateMatrixWorld;
 }

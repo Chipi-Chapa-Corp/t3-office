@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { getModelLoadProgress, onModelLoadProgress } from "../lib/modelLoader.ts";
 import { reachLaunchStage } from "../lib/launchTimings.ts";
 import { announceReady } from "../lib/liveUpdate.tsx";
+import { getShaderProgress, onShaderProgress } from "../lib/shaderPrograms.ts";
 import "./OfficeLoader.css";
 
 export interface OfficeLoaderProps {
@@ -15,9 +16,7 @@ export interface OfficeLoaderProps {
 
 type LoaderPhase = "active" | "suspended" | "exiting" | "dismissed";
 
-const MAX_FALLBACK_MS = 6000;
-const READY_SETTLE_MS = 80;
-const FADE_DURATION_MS = 420;
+const FADE_DURATION_MS = 160;
 
 export function OfficeLantern() {
   return (
@@ -54,10 +53,10 @@ export function OfficeLoader({
   onFinished,
 }: OfficeLoaderProps) {
   const modelProgress = useSyncExternalStore(onModelLoadProgress, getModelLoadProgress);
-  const [timedOut, setTimedOut] = useState(false);
+  const shaderProgress = useSyncExternalStore(onShaderProgress, getShaderProgress);
   const [phase, setPhase] = useState<LoaderPhase>("active");
 
-  const allReady = (connected && joined && modelProgress.done && sceneReady) || timedOut;
+  const allReady = connected && joined && modelProgress.done && sceneReady;
 
   useEffect(() => {
     if (phase === "dismissed" || phase === "exiting") return;
@@ -73,19 +72,8 @@ export function OfficeLoader({
   }, [blockedByJoinModal, phase, allReady]);
 
   useEffect(() => {
-    if (phase !== "active" || blockedByJoinModal || timedOut) return;
-    const timer = window.setTimeout(() => {
-      setTimedOut(true);
-    }, MAX_FALLBACK_MS);
-    return () => window.clearTimeout(timer);
-  }, [phase, blockedByJoinModal, timedOut]);
-
-  useEffect(() => {
     if (phase !== "active" || blockedByJoinModal || !allReady) return;
-    const timer = window.setTimeout(() => {
-      setPhase("exiting");
-    }, READY_SETTLE_MS);
-    return () => window.clearTimeout(timer);
+    setPhase("exiting");
   }, [phase, blockedByJoinModal, allReady]);
 
   useEffect(() => {
@@ -122,8 +110,8 @@ export function OfficeLoader({
       : modelProgress.done
         ? 1
         : 0;
-  const modelWeight = modelRatio * 0.7;
-  const sceneWeight = sceneReady ? 0.1 : 0;
+  const modelWeight = modelRatio * 0.4;
+  const sceneWeight = sceneReady ? 0.4 : modelProgress.done ? shaderProgress * 0.4 : 0;
   const progress =
     allReady || phase === "exiting"
       ? 1

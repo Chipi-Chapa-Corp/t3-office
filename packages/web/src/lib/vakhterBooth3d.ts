@@ -3,6 +3,7 @@ import { getVakhterBoothRect, type Rect, type VakhterPhase, type VakhterStatus }
 import { WORLD_SCALE, toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
 export interface VakhterBoothRig {
+  readonly rect: Rect;
   readonly root: THREE.Group;
   readonly hitMeshes: readonly THREE.Object3D[];
   readonly worldX: number;
@@ -83,8 +84,9 @@ const PHASE_COLORS: Record<VakhterPhase, number> = {
   error: 0xef4444,
 };
 
-export function buildVakhterBooth3D(hallwayRect: Rect): VakhterBoothRig {
+export function buildVakhterBooth3D(hallwayRect: Rect, previous?: VakhterBoothRig): VakhterBoothRig {
   const boothRect = getVakhterBoothRect(hallwayRect);
+  if (previous && JSON.stringify(previous.rect) === JSON.stringify(boothRect)) return previous;
   const bw = boothRect.w * WORLD_SCALE;
   const bd = boothRect.h * WORLD_SCALE;
   const worldX = toWorldX(boothRect.x + boothRect.w / 2);
@@ -605,6 +607,7 @@ export function buildVakhterBooth3D(hallwayRect: Rect): VakhterBoothRig {
   root.updateMatrixWorld(true);
 
   return {
+    rect: boothRect,
     root,
     hitMeshes,
     worldX,

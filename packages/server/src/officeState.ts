@@ -1,4 +1,6 @@
 import {
+  CAR_FLIGHT_MS,
+  CAR_KNOCKDOWN_MS,
   colorForUser,
   getOfficeExteriorBounds,
   getSkateparkBounds,
@@ -30,6 +32,7 @@ export class OfficeState {
   readonly #hosts: HostRegistry;
   readonly #onAgentDropped: (carrier: AvatarState, zoneId: string) => void;
   readonly #avatars = new Map<string, AvatarState>();
+  readonly #flungUntil = new Map<string, number>();
   readonly #externalIdByAvatar = new Map<string, string>();
   readonly #rememberedByExternalId = new Map<string, RememberedUserState>();
   readonly #slotByThreadKey = new Map<string, number>();
@@ -449,6 +452,18 @@ export class OfficeState {
     return avatar;
   }
 
+  canMove(id: string, now = Date.now()): boolean {
+    return !this.isStunned(id, now) || now < (this.#flungUntil.get(id) ?? 0);
+  }
+
+  flingAvatar(id: string, now = Date.now()) {
+    const avatar = this.#avatars.get(id);
+    if (!avatar || this.isStunned(id, now)) return null;
+    avatar.vehicle = null;
+    this.#flungUntil.set(id, now + CAR_FLIGHT_MS);
+    return this.stunAvatar(id, now + CAR_KNOCKDOWN_MS);
+  }
+
   isStunned(id: string, now = Date.now()): boolean {
     const avatar = this.#avatars.get(id);
     if (!avatar || avatar.stunnedUntil === null) return false;
@@ -546,6 +561,7 @@ export class OfficeState {
     const avatar = this.#avatars.get(id);
     if (avatar) this.#dropCarriedAgent(avatar);
     this.#externalIdByAvatar.delete(id);
+    this.#flungUntil.delete(id);
     return this.#avatars.delete(id);
   }
 }
