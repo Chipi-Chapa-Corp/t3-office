@@ -8,9 +8,9 @@ import { CinemaScreen } from "./cinemaScreen.ts";
 import { shopGlass } from "./glass.ts";
 import type { Kit } from "./kit.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
-import { boundsOf, type Building, inQuad, type Placement, type Quad, toLocalSpot, toWorldSpot } from "./plan.ts";
+import { boundsOf, type Building, inQuad, type Placement, type Quad, type Stance, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { PANE } from "./shopDoorProps.ts";
-import { type Fitting, furnishShop } from "./shopFittings.ts";
+import { type Fitting, furnishShop, postOf } from "./shopFittings.ts";
 import { DOOR, hasShop, planShop, SHOP, type Shop } from "./shopPlan.ts";
 import { joineryOf } from "./site.ts";
 
@@ -77,6 +77,7 @@ function turnPane(panes: THREE.InstancedMesh, index: number, { x, y, z, rotY }: 
 export class Shops {
   readonly list: readonly Shop[];
   readonly fittings: readonly (readonly Fitting[])[];
+  readonly posts: readonly Stance[];
   readonly wares: readonly ThingHome[];
   readonly #stocked: readonly Shop[];
   readonly #covers: readonly Quad[];
@@ -91,6 +92,7 @@ export class Shops {
   constructor(buildings: readonly Building[]) {
     this.list = buildings.filter(hasShop).map(planShop);
     this.fittings = this.list.map(furnishShop);
+    this.posts = this.list.map((shop, i) => postOf(shop, this.fittings[i]!));
     this.wares = stockOn(this.fittings.flat().map(({ placement }) => placement));
     this.#stocked = this.list.filter((_, i) => stockOn(this.fittings[i]!.map(({ placement }) => placement)).length > 0);
     this.#covers = this.list.map((shop) => boundsOf(shop, [-shop.halfWidth, shop.halfWidth], [shop.back, 0]));

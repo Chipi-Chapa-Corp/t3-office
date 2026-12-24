@@ -19,6 +19,7 @@ import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
 import { enableLitChannel, PaintPass } from "./paintPass.ts";
+import { Shopkeepers } from "./shopkeepers.ts";
 import { Sky } from "./sky.ts";
 import { surfaceUniforms } from "./surfaces.ts";
 import { Town } from "./town.ts";
@@ -83,6 +84,7 @@ export class WorldStage {
   #interior: Interior | null = null;
   #exterior: Exterior | null = null;
   readonly #town = new Town();
+  readonly #keepers: Shopkeepers;
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer, atmosphere: ProductionAtmospherePipeline) {
     this.#scene = scene;
@@ -90,6 +92,7 @@ export class WorldStage {
     this.#renderer = renderer;
     this.#atmosphere = atmosphere;
     this.#sky = new Sky();
+    this.#keepers = new Shopkeepers(scene);
     this.#pass = new PaintPass(camera, this.#light, this.#sky);
     for (const target of [atmosphere.composer.renderTarget1, atmosphere.composer.renderTarget2]) {
       target.depthTexture = new THREE.DepthTexture(target.width, target.height);
@@ -136,6 +139,7 @@ export class WorldStage {
     this.#seenAt = frame.timeSec;
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
+    this.#keepers.step(shops, frame.walkers, frame.focus, frame.timeSec, dt);
     this.#cutaway.update(this.#camera.position, frame.focus, shops.roomAt(frame.focus.x, frame.focus.z), dt);
     windUniforms.uWindTime.value = frame.timeSec % 3600;
   }
@@ -144,6 +148,7 @@ export class WorldStage {
     this.#clearInterior();
     this.#clearExterior();
     this.#town.dispose();
+    this.#keepers.dispose();
     this.#light.dispose();
     this.#pass.dispose();
     this.#sky.dispose();

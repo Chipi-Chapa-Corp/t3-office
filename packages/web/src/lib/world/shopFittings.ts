@@ -1,6 +1,6 @@
 import { furnishCinema } from "./cinemaHall.ts";
 import { cellCentre, DOOR, SHOP, type Shop } from "./shopPlan.ts";
-import { type Placement, toWorldSpot } from "./plan.ts";
+import { type Placement, type Stance, toWorldSpot } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { TRADES } from "./trades.ts";
 
@@ -17,6 +17,7 @@ const COUNTER = { width: 1.96, behind: 1.7 } as const;
 const ISLAND = { width: 1.4, z: -2.8, aisle: 0.95 } as const;
 const ROW_STARTS = { besideWindow: 1.35, besideDoor: 1.75 } as const;
 const CORNER = 0.5;
+const KEEPER = { behind: 0.74, aside: 0.7, out: 1.1 } as const;
 const DEEP = -3.4;
 
 export function furnishShop(shop: Shop): Fitting[] {
@@ -60,4 +61,12 @@ export function furnishShop(shop: Shop): Fitting[] {
   const gap = (free * 2 - islands * ISLAND.width) / (islands + 1);
   for (let i = 0; i < islands; i += 1) stand(stock.middle[i % stock.middle.length]!, -free + gap + ISLAND.width / 2 + i * (ISLAND.width + gap), ISLAND.z);
   return fittings;
+}
+
+export function postOf(shop: Shop, fittings: readonly Fitting[]): Stance {
+  const { counter } = TRADES[shop.trade];
+  const till = fittings.find(({ placement }) => counter.includes(placement.asset))?.placement;
+  const side = shop.doorX < 0 ? 1 : -1;
+  const spot = till ? toWorldSpot({ ...shop, x: till.x, z: till.z }, 0, -KEEPER.behind) : toWorldSpot(shop, side * (shop.halfWidth - UNIT_DEPTH - KEEPER.aside), shop.back + KEEPER.out);
+  return { ...spot, y: shop.y, rotY: shop.rotY };
 }
