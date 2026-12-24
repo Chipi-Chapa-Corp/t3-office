@@ -39,9 +39,9 @@ const ELBOWS_OUT = 0.35;
 const ELBOW_FOLLOWS = 1.2;
 const WIDEST_SWIVEL = 1.3;
 const FURTHEST_BEND = 1.15;
-const PASSES = 3;
+const PASSES = 2;
 const ABOVE_THE_CHEST = 1.42;
-const BY_THE_WAIST = 0.95;
+const BY_THE_WAIST = 1.15;
 const NEAR_THE_SPINE = 0.1;
 
 const measured = new THREE.Vector3();
@@ -60,8 +60,9 @@ export function showHead({ gait }: BearerBody, isShown: boolean): void {
 
 export function makeRoom({ aside, ahead, hem }: Girth, spot: THREE.Vector3): THREE.Vector3 {
   const share = THREE.MathUtils.smoothstep(ABOVE_THE_CHEST - spot.y, 0, 0.12) / Math.max(NEAR_THE_SPINE, Math.hypot(spot.x, spot.z));
-  spot.x += spot.x * share * (aside + hem * THREE.MathUtils.smoothstep(BY_THE_WAIST - spot.y, 0, 0.15));
-  spot.z += spot.z * share * ahead;
+  const flare = hem * THREE.MathUtils.smoothstep(BY_THE_WAIST - spot.y, 0, 0.3);
+  spot.x += spot.x * share * (aside + flare);
+  spot.z += spot.z * share * (ahead + flare);
   return spot;
 }
 

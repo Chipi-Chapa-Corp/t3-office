@@ -7,6 +7,7 @@ import type { Grip, Hold, Pose } from "./thing.ts";
 const ELBOWS_OUT = 0.35;
 const HAND_GIVES = 0.03;
 const WIDEST_REACH = 0.85;
+const SETTLED = 0.999;
 const SIDES = [-1, 1] as const;
 
 const frame = new THREE.Matrix4();
@@ -26,7 +27,9 @@ function read({ at, turn }: Pose, target: typeof from): typeof from {
 }
 
 function mix(a: Pose, b: Pose, share: number, target: THREE.Matrix4): THREE.Matrix4 {
-  const [start, end] = [read(a, from), read(b, to)];
+  const start = read(a, from);
+  if (a === b) return target.makeRotationFromQuaternion(start.turn).setPosition(start.at);
+  const end = read(b, to);
   return target.makeRotationFromQuaternion(start.turn.slerp(end.turn, share)).setPosition(start.at.lerp(end.at, share));
 }
 
@@ -65,6 +68,7 @@ function between(a: Vec, b: Vec, share: number): Vec {
 }
 
 function mixGrips(a: Grip, b: Grip, share: number): Grip {
+  if (a === b) return a;
   const fingers = a.fingers && b.fingers ? between(a.fingers, b.fingers, share) : share < 0.5 ? a.fingers : b.fingers;
   return { at: between(a.at, b.at, share), palm: between(a.palm, b.palm, share), fingers, fold: THREE.MathUtils.lerp(a.fold, b.fold, share) };
 }
@@ -88,12 +92,13 @@ function settle({ from: start, share }: Landing, target: THREE.Matrix4): void {
   target.makeRotationFromQuaternion(from.turn.slerp(to.turn, Math.min(1, share))).setPosition(from.at.lerp(to.at, share));
 }
 
-function bringWithinReach({ arms, scale }: BearerBody, thing: THREE.Matrix4, hands: Hold["hands"], share: number): void {
+function bringWithinReach({ arms, scale, gait: { spine } }: BearerBody, thing: THREE.Matrix4, hands: Hold["hands"], share: number): void {
   hands.forEach((grip, i) => {
     if (!grip) return;
     const { shoulder, elbow, wrist } = arms[i]!;
+    held.palm.copy(shoulder.position).applyMatrix4(spine.matrixWorld);
     const longest = ((elbow.position.length() + wrist.position.length()) * STRETCHED + HAND_GIVES) * scale;
-    held.at.set(...grip.at).applyMatrix4(thing).sub(shoulder.getWorldPosition(held.palm));
+    held.at.set(...grip.at).applyMatrix4(thing).sub(held.palm);
     const aside = Math.min(1, (longest * WIDEST_REACH) / Math.hypot(held.at.x, held.at.z));
     const down = Math.sqrt(longest ** 2 - (held.at.x ** 2 + held.at.z ** 2) * aside ** 2);
     held.palm.set(held.at.x * aside, THREE.MathUtils.clamp(held.at.y, -down, down), held.at.z * aside).sub(held.at);
@@ -101,16 +106,17 @@ function bringWithinReach({ arms, scale }: BearerBody, thing: THREE.Matrix4, han
   });
 }
 
-export function holdThing(body: BearerBody, hold: Hold, used: Hold, share: number, grasped: number, view: THREE.Matrix4 | null, landing: Landing | null, target: THREE.Matrix4): void {
+export function holdThing(body: BearerBody, carried: Hold, raised: Hold, share: number, grasped: number, view: THREE.Matrix4 | null, landing: Landing | null, target: THREE.Matrix4): void {
   const { spine, neck, head } = body.gait;
+  const [hold, used] = [share > SETTLED ? raised : carried, share < 1 - SETTLED ? carried : raised];
   turnAbout(neck, head.position.y, THREE.MathUtils.lerp(hold.gaze, used.gaze, share) * grasped, 0, 0);
   if (view) mix(hold.view, used.view, share, target).premultiply(view);
   else {
     mix(hold, used, share, target);
     target.setPosition(makeRoom(body.girth, held.at.setFromMatrixPosition(target)));
     target.premultiply(frameOf(spine, body.scale));
-    bringWithinReach(body, target, hold.hands, 1 - share);
-    bringWithinReach(body, target, used.hands, share);
+    bringWithinReach(body, target, hold.hands, hold === used ? 1 : 1 - share);
+    if (hold !== used) bringWithinReach(body, target, used.hands, share);
   }
   if (landing) settle(landing, target);
   reachFor(body, target, hold, used, share, grasped);

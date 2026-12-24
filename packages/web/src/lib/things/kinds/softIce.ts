@@ -21,7 +21,7 @@ const LICKS = LEFT_AFTER.length - 1;
 const TAKEN_AT = 0.4;
 const STILL = new THREE.Matrix4();
 const TIPPED: Vec = [-0.42, 0, 0];
-const palm = clasp([0, 0.028, 0], 0.029, [-0.8, 0, -0.6], [-0.6, 0, 0.8]);
+const palm = clasp([0, 0.028, 0], 0.032, [-0.8, 0, -0.6], [-0.6, 0, 0.8]);
 const rest = { roll: 0, lift: 0, motion: AT_REST };
 const assetAfter = (licks: number) => (licks === 0 ? "soft_ice" : `soft_ice#${licks}`);
 

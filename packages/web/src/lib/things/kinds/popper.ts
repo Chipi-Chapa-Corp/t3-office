@@ -13,7 +13,7 @@ const PAPERS = [0xf2603c, 0x3aa7a0, 0xf7c948, 0xf07fa5, 0x6d8fe0] as const;
 const STILL = new THREE.Matrix4();
 const AIMED: Vec = [0.5, 0, 0];
 const HELD: Vec = [0, 0.07, 0];
-const palm = clasp(HELD, 0.04, [-0.8, 0, -0.6], [-0.6, 0, 0.8]);
+const palm = clasp(HELD, 0.043, [-0.8, 0, -0.6], [-0.6, 0, 0.8]);
 const rest = { roll: 0, lift: 0, motion: AT_REST };
 const spent = { ...rest, motion: { ...AT_REST, step: 1 } };
 

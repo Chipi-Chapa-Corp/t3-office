@@ -17,7 +17,7 @@ const QUARTER = Math.PI / 2;
 const rest = { roll: 0, lift: RADIUS, motion: AT_REST };
 
 const AT_THE_CHEST: Hold = {
-  at: [0, 1.06, 0.36],
+  at: [0, 1.06, 0.375],
   turn: [0, 0, 0],
   hands: [clasp([0, 0, 0], RADIUS, [-1, -0.25, -0.15]), clasp([0, 0, 0], RADIUS, [1, -0.25, -0.15])],
   gaze: 0,

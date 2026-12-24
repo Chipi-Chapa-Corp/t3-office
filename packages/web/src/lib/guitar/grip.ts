@@ -35,10 +35,10 @@ function fretOf(model: GuitarModel, chord: number): number {
 }
 
 export function carriedGuitar(model: GuitarModel): Hold {
-  const grip: Vec = [model.joint + 0.06, -0.018, 0];
+  const grip: Vec = [model.joint + 0.11, -0.022, 0];
   return {
     ...gripAt(grip, [-0.31, 0.84, 0.16], turnTo([0, 0.82, 0.57], [1, 0, 0])),
-    hands: [{ at: grip, palm: [0, 1, 0], fingers: [0, 0, -1], fold: 0.6 }, null],
+    hands: [{ at: grip, palm: [0, 1, 0], fingers: [0, 0, -1], fold: 0.2 }, null],
     gaze: 0,
     view: gripAt(grip, [-0.26, -0.3, 0.46], turnTo([0.1, 0.8, 0.6], [-0.9, 0.1, 0.42])),
   };
@@ -53,7 +53,7 @@ export interface Stance {
   readonly tilt: number;
 }
 
-const PLAYED: Stance = { x: -0.058, y: 1.101, z: 0.195, up: 0.36, yaw: 0.35, tilt: 0.55 };
+const PLAYED: Stance = { x: -0.2, y: 1.029, z: 0.184, up: 0.337, yaw: 0.128, tilt: 0.55 };
 
 export function playedAt(model: GuitarModel, { x, y, z, up, yaw, tilt }: Stance): (chord: number, beat: number) => Hold {
   const { tuning } = VOICES[model.voice];

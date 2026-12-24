@@ -53,7 +53,7 @@ export class Dribbling {
   pose(body: BearerBody, yaw: number, isInsideHead: boolean, matrix: THREE.Matrix4): void {
     if (this.#share === 0) return;
     const { hand, radius, beside, seenBeside } = this.#dribble;
-    const [side, ahead] = isInsideHead ? seenBeside : beside;
+    const [side, ahead] = isInsideHead ? seenBeside : [beside[0] - body.girth.aside - body.girth.hem, beside[1]];
     const height = 1 - (2 * this.#beat - 1) ** 2;
     const { position } = body.gait.root;
     const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];

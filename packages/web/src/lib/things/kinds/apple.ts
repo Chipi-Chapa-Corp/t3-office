@@ -14,7 +14,7 @@ const TAKEN_AT = 0.4;
 const CENTRE = new THREE.Matrix4();
 const rest = { roll: 0, lift: FLESH, motion: AT_REST };
 const assetAfter = (bites: number) => (bites === 0 ? "apple" : `apple#${bites}`);
-const palm = clasp([0, 0, 0], RADIUS, [-0.5, -0.75, -0.45]);
+const palm = clasp([0, 0, 0], RADIUS * 0.95, [-0.5, -0.75, -0.45]);
 
 export const apple: ThingSpec = {
   name: "Apple",
