@@ -255,6 +255,7 @@ import { QualityGovernor } from "../lib/render/qualityGovernor.ts";
 import { SceneRenderer } from "../lib/render/gl/sceneRenderer.ts";
 import { RenderGraph } from "../lib/render/renderGraph.ts";
 import { ShaderGate } from "../lib/render/shaderGate.ts";
+import { reportFirstFrame } from "../lib/firstFrame.ts";
 import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
 
 export interface SmokePuffEvent {
@@ -3592,7 +3593,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const isFirstFrameCompiled = (): boolean => {
       const drawables = renderGraph.firstToCompile();
       void shaderGate.request([...worldSwatches, ...drawables]);
-      return drawables.every(shaderGate.isOpenFor);
+      const ready = drawables.filter(shaderGate.isOpenFor).length;
+      if (worldRef.current && worldStage.isReady) reportFirstFrame(ready, drawables.length);
+      return ready === drawables.length;
     };
     const hideUncompiled = () => {
       void shaderGate.request(renderGraph.visibleToCompile())?.then(() => (renderer.shadowMap.needsUpdate = true));
