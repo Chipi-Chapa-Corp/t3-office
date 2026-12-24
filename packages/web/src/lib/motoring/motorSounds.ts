@@ -15,6 +15,7 @@ const SKIDS_FROM = 2.2;
 const WIND = 0.05;
 const THUD = 0.3;
 const HARD = 9;
+const PAWL = { winding: 2600, running: 3900, rings: 6, level: 0.35, seconds: 0.035 } as const;
 const NOISE_SECONDS = 2;
 
 interface Voice {
@@ -29,10 +30,13 @@ interface Voice {
   readonly sources: readonly AudioScheduledSourceNode[];
 }
 
+type Spot = Readonly<Record<"x" | "z", number>>;
+
 export class MotorSounds {
   readonly #sounds: () => OfficeSoundEngine;
   readonly #voices = new Map<string, Voice>();
   readonly #engines = new Map<number, AudioBuffer>();
+  readonly #clicks = new Map<string, number>();
   #noise: AudioBuffer | null = null;
   #wind: GainNode | null = null;
 
@@ -42,13 +46,15 @@ export class MotorSounds {
 
   play(motors: Motors, knocks: readonly Knock[]): void {
     const sounds = this.#sounds();
-    const audible = motors.all.filter((motor) => motor.isRunning && sounds.isHeard(heardFrom(motor)));
+    const audible = motors.all.filter((motor) => motor.isAudible && sounds.isHeard(heardFrom(motor)));
     for (const id of this.#voices.keys()) if (!audible.some((motor) => motor.id === id)) this.#stop(id);
     for (const motor of audible) {
       const voice = this.#voices.get(motor.id) ?? this.#start(motor, sounds);
       if (voice) this.#tune(voice, motor);
     }
     this.#blow(motors.driven, sounds);
+    for (const { id, spring, isLocked, pose } of motors.all) this.#clack(id, spring ? spring.clicks : Number(!isLocked), pose, sounds);
+    if (motors.gate) this.#clack("gate", motors.gate.notch, motors.gate.at, sounds);
     for (const { at: [x, z], strength } of knocks) sounds.at({ x, z }, HEARD_WITHIN).play(this.#thud, Math.min(1, strength / HARD));
   }
 
@@ -139,6 +145,29 @@ export class MotorSounds {
     air.start();
     return wind;
   }
+
+  #clack(id: string, clicks: number, { x, z }: Spot, sounds: OfficeSoundEngine): void {
+    const before = this.#clicks.get(id) ?? clicks;
+    this.#clicks.set(id, clicks);
+    if (clicks !== before) sounds.at({ x, z }, HEARD_WITHIN).play(clicks > before ? this.#windPawl : this.#runPawl);
+  }
+
+  #pawl(ctx: BaseAudioContext, volume: number, pitch: number): AudioNode {
+    const now = ctx.currentTime;
+    const [pawl, tin, out] = [ctx.createBufferSource(), ctx.createBiquadFilter(), ctx.createGain()];
+    pawl.buffer = this.#noiseOf(ctx);
+    Object.assign(tin, { type: "bandpass" });
+    tin.frequency.value = pitch;
+    tin.Q.value = PAWL.rings;
+    out.gain.setValueAtTime(PAWL.level * volume, now);
+    out.gain.exponentialRampToValueAtTime(0.0001, now + PAWL.seconds);
+    pawl.connect(tin).connect(out);
+    pawl.start(now, Math.random() * (NOISE_SECONDS - PAWL.seconds), PAWL.seconds);
+    return out;
+  }
+
+  readonly #windPawl: Ring = (ctx, volume) => this.#pawl(ctx, volume, PAWL.winding);
+  readonly #runPawl: Ring = (ctx, volume) => this.#pawl(ctx, volume, PAWL.running);
 
   readonly #thud: Ring = (ctx, volume) => {
     const now = ctx.currentTime;

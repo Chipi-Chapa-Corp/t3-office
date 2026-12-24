@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { Rect, SolidShape } from "@t3-office/protocol";
 import { createFurnitureMesh } from "../furniture3d.ts";
-import { getModelPrototype, loadModel, type ModelKey } from "../modelLoader.ts";
+import { readModel } from "../../../bake/bakeModels.ts";
+import type { ModelKey } from "../models/modelKeys.ts";
 import { buildVakhterBooth3D } from "../vakhterBooth3d.ts";
 import { shapesFromTriangles } from "./deriveSolids.ts";
 import { MODELS, stubBrowser, visibleTriangles } from "./testing/realModels.ts";
@@ -44,8 +45,7 @@ it("derives the solid shape of every model from its own geometry (vitest -u rege
   const hallway: Rect = { x: 0, y: 0, w: 900, h: 140 };
   const shapes: Record<string, readonly SolidShape[]> = {};
   for (const model of MODELS.filter((key) => !NEVER_PLACED_ON_THE_FLOOR.has(key))) {
-    await loadModel(model);
-    shapes[model] = shapesFromTriangles(visibleTriangles(getModelPrototype(model)!), null);
+    shapes[model] = shapesFromTriangles(visibleTriangles(await readModel(model)), null);
   }
   for (const kind of ["spray_rack", "ride_rack"] as const) {
     shapes[`furniture/${kind}`] = shapesFromTriangles(visibleTriangles(createFurnitureMesh(kind)), null);

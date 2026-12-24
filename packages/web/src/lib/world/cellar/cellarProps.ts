@@ -1,7 +1,8 @@
 import { Carver } from "../carver.ts";
 import type { PackedGeometry } from "../kitFormat.ts";
 import { blend, type Vec } from "../sculptor.ts";
-import { along, any, BRASS, CREAM, disc, IRON, LIT, OAK, REDS, SIDES, SPINES, STEEL, stool, turned, UP, WALNUT } from "../shopJoinery.ts";
+import { along, any, BRASS, CREAM, disc, IRON, LIT, OAK, REDS, SIDES, SPINES, STEEL, turned, UP, WALNUT } from "../shopJoinery.ts";
+import { stool } from "../pieces/seats.ts";
 import { LEVER_PROPS } from "./leverProps.ts";
 
 const COPPER = 0xb8704a;

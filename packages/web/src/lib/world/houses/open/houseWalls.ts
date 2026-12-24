@@ -5,11 +5,13 @@ import type { Tenants } from "./addresses.ts";
 import { coverYardPerch } from "../yardPerch.ts";
 import { fenceYardStair, planYardStair } from "../yardStair.ts";
 import { thingsIn } from "./hallThings.ts";
-import { layStairs } from "../houseFloors.ts";
+import { layStairs, type StairLevel } from "../houseFloors.ts";
+import { BANISTER, STAIR } from "../stairSize.ts";
 import { type Doorway, type HousePlan, PARTITION, SLAB, type Storey, THICK } from "../housePlan.ts";
 
 const RELIEF = { front: 0.14, back: 0.1 } as const;
 const NEWEL = 0.05;
+const RAIL = 0.02;
 
 type Reach = readonly [bottom: number, top: number];
 
@@ -28,6 +30,23 @@ function pierce(building: Building, wall: Quad, [bottom, top]: Reach, doors: rea
     from = at + w / 2;
   }
   return [...parts, raiseWall(building, strip(from, end), [bottom, top])];
+}
+
+interface Barrier extends Quad {
+  readonly bottom: number;
+  readonly top: number;
+}
+
+function fenceStairs({ from }: HousePlan["stair"], { up, down }: StairLevel, y: number, above: number): Barrier[] {
+  const [riser, half] = [(above - y) / STAIR.risers, STAIR.risers / 2];
+  const middle = (Math.min(up.x1, down.x1) + Math.max(up.x0, down.x0)) / 2;
+  const deep = (up.z1 - up.z0) / (half - 1);
+  return [{ low: y, isHighAtBack: from === "street" }, { low: y + riser * half, isHighAtBack: from !== "street" }].flatMap(({ low, isHighAtBack }) =>
+    Array.from({ length: half - 1 }, (_, i) => {
+      const z0 = isHighAtBack ? up.z1 - deep * (i + 1) : up.z0 + deep * i;
+      return { x0: middle - RAIL, x1: middle + RAIL, z0, z1: z0 + deep, bottom: low + riser * i, top: low + riser * (i + 1) + BANISTER };
+    }),
+  );
 }
 
 export function wallsOf(building: Building, { storeys, stair, flats }: HousePlan, tenants: Tenants): Collider[] {
@@ -55,9 +74,11 @@ export function wallsOf(building: Building, { storeys, stair, flats }: HousePlan
       .flatMap((x0) => pierce(building, { x0, x1: x0 + PARTITION, z0: stair.z0, z1: far }, reach, doors.filter(({ x }) => Math.abs(x - x0 - PARTITION / 2) < PARTITION), y));
     return storey === 0 ? partitions : [...partitions, raiseWall(building, { x0: stair.x0, x1: stair.x1, z0: stair.z1, z1: far }, reach)];
   });
-  const { up, down } = layStairs(stair);
+  const stairs = layStairs(stair);
+  const { up, down } = stairs;
+  const rails = storeys.slice(stair.lowest, -1).flatMap(({ y }, i) => fenceStairs(stair, stairs, y, storeys[stair.lowest + i + 1]!.y)).map(({ bottom, top, ...quad }) => raiseWall(building, quad, [bottom, top]));
   const cupboard = { x0: Math.min(down.x0, up.x1), x1: Math.max(down.x1, up.x0), z0: down.z0 - NEWEL, z1: down.z1 + NEWEL };
   const [{ y }, above] = storeys.slice(stair.lowest) as [Storey, Storey];
   const things = stair.from === "street" ? thingsIn(stair).map(({ cover, h }) => raiseWall(building, cover, [y, y + h])) : [];
-  return [...outer, closed, ...entered, ...perch, ...inner, ...things, raiseWall(building, cupboard, [y, (y + above.y) / 2])];
+  return [...outer, closed, ...entered, ...perch, ...inner, ...rails, ...things, raiseWall(building, cupboard, [y, (y + above.y) / 2])];
 }

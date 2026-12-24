@@ -1,4 +1,4 @@
-import type { Glazing } from "../facadeShader.ts";
+import type { Glazing } from "../windows.ts";
 import { type Finish, fromLeft, type Opening } from "../masonry.ts";
 import type { Address, Building } from "../plan.ts";
 import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
