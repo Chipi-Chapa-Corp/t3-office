@@ -4,6 +4,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { clasp, gripped } from "../poses.ts";
 import { boxBody, onItsSide } from "../spots.ts";
 import { AT_REST, CALM, THROW_AWAY, type ThingSpec } from "../thing.ts";
+import { LICK } from "../thingSounds.ts";
 
 const TAU = Math.PI * 2;
 const WAFER = 0xe2ad66;
@@ -48,7 +49,7 @@ export const softIce: ThingSpec = {
     seconds: 1,
     hold: { ...gripped([0, 1.55, 0.22], TIPPED, [0, 0.14, 0]), hands: [palm, null], gaze: 0.12, view: gripped([0, -0.09, 0.24], TIPPED, [0, 0.14, 0]) },
   },
-  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playLick(loudness) : sounds.playBallKnock(loudness * 0.08)),
+  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.play(LICK, loudness) : sounds.cue("ballKnock", loudness * 0.08)),
 };
 
 function carveAfter(licks: number): Carver {

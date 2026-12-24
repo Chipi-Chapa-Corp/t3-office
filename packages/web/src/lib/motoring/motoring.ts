@@ -38,7 +38,7 @@ export class Motoring {
     this.chase.follow(own, pose, viewpoint, world.dt);
     this.stage.draw(motors.all, own, motors.gate, viewpoint.position, world.now, world.dt);
     const knocks = motors.takeKnocks();
-    this.#sounds.play(motors, knocks, viewpoint.look);
+    this.#sounds.play(motors, knocks);
     return knocks;
   }
 

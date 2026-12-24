@@ -7,6 +7,7 @@ import { type Fixture, KitBatch } from "../world/kitBatch.ts";
 import type { Kit } from "../world/kitMesh.ts";
 import { type Placement, toWorldSpot } from "../world/plan.ts";
 import type { ArcadeStore } from "./arcadeStore.ts";
+import { clawOf } from "./clawSound.ts";
 import type { Visitor } from "./machines.ts";
 
 const SEEN_WITHIN = 11;
@@ -74,7 +75,7 @@ export class ClawMachines implements Fixture {
       station.isMoving = true;
       this.#hang(i, claw);
       this.#carry(i, claw);
-      if (events) sounds.playClaw(events, (1 - distance / SEEN_WITHIN) ** 1.5);
+      if (events) sounds.at(station.placement, SEEN_WITHIN).play(clawOf(events));
       if (live.isOwn && events & CLAW_EVENTS.won) prize = station.toys[claw.won!]!.id;
     }
     return prize;
