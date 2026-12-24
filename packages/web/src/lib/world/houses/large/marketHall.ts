@@ -132,7 +132,7 @@ function crownNave(site: Site, { z, turn }: Face, brick: Finish): void {
       stone.box(side * (half - PIER.w / 2), NAVE.eaves + 0.3, 0, PIER.w, 0.5, 0.7, trim);
       stone.tube(side * (half - PIER.w / 2), NAVE.eaves + 0.8, 0, 0.75, 0.26, 0.03, 8, LEAD);
     }
-    const vent: Opening = { x: 0, y: NAVE.eaves + 0.65, w: 1.3, h: 1.5, arch: 0.65 };
+    const vent = { x: 0, y: NAVE.eaves + 0.65, w: 1.3, h: 1.5, arch: 0.65 };
     paintVent(site, vent);
     stone.relief(0, SCREEN.split - 0.1, half * 2 - PIER.w * 2, 0.26, 0.2, trim);
     stone.box(0, peak + 0.2, 0, 0.5, 0.4, 0.5, trim);
@@ -142,7 +142,7 @@ function crownNave(site: Site, { z, turn }: Face, brick: Finish): void {
   });
 }
 
-function paintVent(site: Site, vent: Opening): void {
+function paintVent(site: Site, vent: Required<Opening>): void {
   const { stone } = site;
   for (let i = 0; i < 6; i += 1) stone.relief(vent.x, vent.y + (i * (vent.h - vent.arch)) / 6, vent.w, 0.09, 0.05, IRON);
   stone.upright(vent.x - vent.w / 2, vent.x + vent.w / 2, vent.y, vent.y + vent.h - vent.arch, 0.01, { kind: "plain", color: blend(IRON, 0, 0.5) });
