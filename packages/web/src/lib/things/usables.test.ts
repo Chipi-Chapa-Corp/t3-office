@@ -70,11 +70,11 @@ it("every object with a use has a name of its own", () => {
 
 it.each([[1.3, 1], [60, 0]])("a splash told %d s ago, between two frames, is heard and seen %d times", (seconds, times) => {
   let now = 1_000;
-  const bath = { asset: "bird_bath", x: 3, y: 0, z: 4, rotY: 0 };
+  const hydrant = { asset: "hydrant", x: 3, y: 0, z: 4, rotY: 0 };
   const benches = new BenchStore(() => undefined, () => now);
   const [heard, splashed] = [vi.fn(), vi.fn()];
   const uses = new Usables(benches, heard, splashed);
-  uses.attach("town", [bath], new KitBatch(new Kit(openWorkshop("town")), [bath], "street"), () => true);
+  uses.attach("town", [hydrant], new KitBatch(new Kit(openWorkshop("town")), [hydrant], "street"), () => true);
   const { id, work } = WorkBenchSchema.parse(uses.near(3, 4)[0]!.press!.request);
   benches.hear({ id, work, by: "them", at: now });
   now += seconds * 1000;
