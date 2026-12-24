@@ -18,6 +18,7 @@ export const STAIRS = { width: 1.36, lead: 0.15, tread: 0.26, risers: 17, landin
 const RUN = STAIRS.lead + STAIRS.tread * (STAIRS.risers - 1);
 export const WELL = { length: RUN + STAIRS.landing, rise: DEPTH / STAIRS.risers, landingFrom: RUN } as const;
 export const WELL_WIDTH = STAIRS.width + STAIRS.wall;
+export const CABINET = { x: WELL_WIDTH + 0.36, halfWidth: 0.32 } as const;
 export const HATCH = { width: 1.24, height: 2.05, out: -(RUN + STAIRS.landing / 2) } as const;
 
 export interface Cellar extends Room {

@@ -1510,10 +1510,11 @@ export const WORLD_SOLIDS = {
   shrek_outhouse: [
     { x: -0.062, z: 0.563, halfW: 0.538, halfD: 0.063, round: 0, bottom: 0, top: 1.235 },
     { x: 0.55, z: 0.05, halfW: 0.05, halfD: 0.5, round: 0, bottom: 0, top: 1.235 },
-    { x: 1.138, z: 0.5, halfW: 0.213, halfD: 0.05, round: 0, bottom: 0, top: 1.235 },
+    { x: 1.05, z: 0.475, halfW: 0.225, halfD: 0.05, round: 0, bottom: 0, top: 1.235 },
     { x: 0.775, z: 0.425, halfW: 0.25, halfD: 0.05, round: 0, bottom: 0, top: 1.235 },
     { x: -0.575, z: -0.025, halfW: 0.05, halfD: 0.525, round: 0, bottom: 0, top: 1.235 },
     { x: -0.037, z: -0.55, halfW: 0.588, halfD: 0.025, round: 0, bottom: 0, top: 1.235 },
+    { x: 1.138, z: 0.513, halfW: 0.213, halfD: 0.038, round: 0, bottom: 0, top: 1.235 },
     { x: 0.538, z: -0.025, halfW: 0.087, halfD: 0.575, round: 0, bottom: 0, top: 2.333 },
     { x: 0, z: 0.538, halfW: 0.6, halfD: 0.087, round: 0, bottom: 0, top: 2.333 },
     { x: -0.55, z: -0.05, halfW: 0.075, halfD: 0.5, round: 0, bottom: 0, top: 2.333 },
@@ -1892,8 +1893,7 @@ export const WORLD_SOLIDS = {
   twin_peaks_sign: [
     { x: 0, z: 0, halfW: 0.875, halfD: 0.05, round: 0, bottom: 0, top: 2.35 },
     { x: -0.013, z: 0.075, halfW: 0.188, halfD: 0.025, round: 0, bottom: 1.327, top: 2.35 },
-    { x: -0.438, z: 0.075, halfW: 0.063, halfD: 0.025, round: 0, bottom: 1.644, top: 2.35 },
-    { x: -0.238, z: 0.075, halfW: 0.037, halfD: 0.025, round: 0, bottom: 1.644, top: 2.35 },
+    { x: -0.35, z: 0.075, halfW: 0.15, halfD: 0.025, round: 0, bottom: 1.644, top: 2.35 },
     { x: 0.338, z: 0.075, halfW: 0.163, halfD: 0.025, round: 0, bottom: 1.644, top: 2.35 },
     { x: -0.113, z: 0.088, halfW: 0.013, halfD: 0.012, round: 0, bottom: 1.644, top: 2.35 },
   ],
