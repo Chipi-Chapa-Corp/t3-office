@@ -109,11 +109,11 @@ LampLight lampLight = LampLight( vec3( 0.0 ), vec3( 0.0 ), vec3( 0.0 ), vec3( 0.
 IncidentLight directLight;
 directLight.visible = true;
 #if NUM_POINT_LIGHTS > 0
-for ( int lamp = 0; lamp < int( litPointLights ); lamp ++ ) {
+for ( int lamp = 0; lamp < NUM_POINT_LIGHTS; lamp ++ ) {
   PointLight pointLight = pointLights[ lamp ];
   vec3 toLight = pointLight.position - geometryPosition;
   float lightDistance = length( toLight );
-  if ( pointLight.distance == 0.0 || lightDistance < pointLight.distance ) {
+  if ( pointLight.color != vec3( 0.0 ) && ( pointLight.distance == 0.0 || lightDistance < pointLight.distance ) ) {
     directLight.direction = toLight / lightDistance;
     directLight.color = pointLight.color * getDistanceAttenuation( lightDistance, pointLight.distance, pointLight.decay );
     ${SHADE}
