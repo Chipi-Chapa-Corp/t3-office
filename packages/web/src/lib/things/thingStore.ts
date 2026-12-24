@@ -1,4 +1,4 @@
-import { FLIGHT_STEP_MS, LAST_STEP, shareOf, type ThingPlace, type ThingRequest, type ThingSignal, type ThingState } from "@t3-office/protocol";
+import { FLIGHT_STEP_MS, LAST_STEP, type Landing, shareOf, type ThingPlace, type ThingRequest, type ThingSignal, type ThingState } from "@t3-office/protocol";
 
 export type Situation = Omit<ThingState, "id">;
 export type HeldThing = Pick<ThingState, "id" | "step" | "note"> & { readonly isUsed: boolean };
@@ -13,6 +13,8 @@ function takesOff(from: ThingPlace | undefined, to: ThingPlace): boolean {
   if (!known || !flight) return flight !== null;
   return known.length !== flight.length || known.at(-1)!.at.join() !== flight.at(-1)!.at.join();
 }
+
+const leftAt = ({ frame, spot, flight }: Landing): ThingPlace => ({ type: "left", since: 0, frame, spot, flight });
 
 export type Heard = "step" | "catch" | "throw" | number;
 
@@ -92,12 +94,13 @@ export class ThingStore {
     else if (request.type === "use_thing") this.update({ ...known, step: request.step, place: held(request.isUsed) });
     else if (request.type === "wear_thing") this.update({ ...known, place: request.isWorn ? { type: "worn", by: selfId } : held(false) });
     else if (request.type === "write_thing") this.update({ ...known, note: request.note, place: held(false) });
+    else if (request.type === "snap_thing") this.update({ id: request.photo, step: 0, place: leftAt(request) });
     else if (request.type === "water_things") this.forget(request.ids);
     else if (request.type === "return_thing" && known.isKept) this.update({ ...known, step: 0, place: { type: "home" } });
     else if (request.type === "return_thing") this.forget([id]);
     else if (request.type === "finish_thing") this.update({ ...known, step: 0, place: { type: "gone", since: 0, departure: request.departure } });
     else {
-      const left = { type: "left", since: 0, frame: request.frame, spot: request.spot, flight: request.flight } as const;
+      const left = leftAt(request);
       if (request.type === "count_thing") this.update({ ...known, step: (known.step % LAST_STEP) + 1, place: left });
       else if (request.type === "make_thing" || request.type === "share_thing") {
         const { piece, what, isKept } = request.type === "share_thing" ? { ...shareOf(request), isKept: false } : { piece: null, ...request };
