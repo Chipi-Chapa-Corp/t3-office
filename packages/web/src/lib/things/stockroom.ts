@@ -2,7 +2,7 @@ import type { Collider, ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
 import { VENUES } from "../venues/index.ts";
 import type { Kit } from "../world/kitMesh.ts";
-import { goodSpec, isGood, type LooseGood, partsOf, type Shelves } from "./goods.ts";
+import { goodSpec, isGood, knowGoodsOf, type LooseGood, partsOf, type Shelves } from "./goods.ts";
 import { KitMix, unpacked } from "./kitMix.ts";
 import { matrixOf } from "./spots.ts";
 import { AT_REST } from "./thing.ts";
@@ -44,6 +44,7 @@ export class Stockroom {
 
   open(pack: string, kit: Kit): void {
     this.#packs.set(pack, kit);
+    knowGoodsOf(kit, pack);
   }
 
   close(pack: string): void {

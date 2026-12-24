@@ -1,4 +1,7 @@
-import { RIDES, spareOf, type ThingRequest, type ThingSpot } from "@t3-office/protocol";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { type Course, RIDES, spareOf, type ThingRequest, type ThingSpot } from "@t3-office/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { startOfficeServer } from "./index.ts";
 import { TestSocket } from "./testSocket.ts";
@@ -102,13 +105,50 @@ describe("a bicycle shared by the whole office", () => {
     cleanups.push(() => office.close());
     const ann = await join(office.port, "Ann");
     const bob = await join(office.port, "Bob");
-    const add: Omit<MakeThing, "what"> = { type: "make_thing", id: "ramen:counter-1", x: ann.x, y: ann.y, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [...SPOT.at], turn: [...SPOT.turn] }, flight: null };
+    const add: Omit<MakeThing, "what"> = { type: "make_thing", id: "ramen:counter-1", isKept: false, x: ann.x, y: ann.y, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [...SPOT.at], turn: [...SPOT.turn] }, flight: null };
     ann.socket.send({ ...add, x: ann.x + 900, what: "z" });
     ann.socket.send({ ...add, what: "b" });
     bob.socket.send({ ...add, x: bob.x, y: bob.y, what: "n" });
     const dishes = await Promise.all([ann, bob].map(({ socket }) => socket.waitFor("thing_updated", ({ thing }) => thing.made?.length === 2)));
     expect(dishes[0]!.thing).toEqual(dishes[1]!.thing);
     expect(dishes[0]!.thing.made!.map(({ what }) => what).sort()).toEqual(["b", "n"]);
+  });
+
+  it("stays where it was when the driver of a car loses the connection", async () => {
+    const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
+    cleanups.push(() => office.close());
+    const ann = await join(office.port, "Ann");
+    const bob = await join(office.port, "Bob");
+    const course: Course = { clock: 1, at: [12, 0, 4], turn: [Math.PI / 2, 0, 0], heading: 0, speed: 9, gain: 0, bend: 0, spin: 0, steer: 0, lights: 1 };
+    const drive = { type: "drive_thing", id: "motor:one", isSouth: true, course } as const;
+
+    bob.socket.send(drive);
+    ann.socket.send({ type: "take_thing", id: "motor:one", x: ann.x, y: ann.y, isUsed: true });
+    ann.socket.send({ ...drive, course: { ...course, clock: 2 } });
+    expect(await bob.socket.waitFor("thing_driven")).toMatchObject({ id: "motor:one", isSouth: true, course: { clock: 2 } });
+    ann.socket.close();
+    const left = await bob.socket.waitFor("thing_updated", ({ thing }) => thing.place.type === "left");
+    expect(left.thing).toMatchObject({ id: "motor:one", place: { frame: { area: "street", isSouth: true }, spot: { at: [12, 0, 4] } } });
+    const [, y, , w] = left.thing.place.type === "left" ? left.thing.place.spot.turn : [];
+    expect(2 * Math.atan2(y!, w!)).toBeCloseTo(Math.PI / 2);
+  });
+
+  it("can be taken when the server starts again and its holder does not come back", async () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "things-"));
+    cleanups.push(() => fs.rmSync(folder, { recursive: true }));
+    const options = { port: 0, allowPrivateHosts: true, stateFile: path.join(folder, "state.json") };
+    const before = await startOfficeServer(options);
+    const ann = await join(before.port, "Ann");
+    ann.socket.send({ type: "take_thing", id: "motor:one", x: ann.x, y: ann.y, isUsed: true });
+    await ann.socket.waitFor("thing_updated");
+    await before.close();
+
+    const after = await startOfficeServer(options);
+    cleanups.push(() => after.close());
+    const bob = await join(after.port, "Bob");
+    expect(bob.things).toMatchObject([{ id: "motor:one", place: { by: ann.id } }]);
+    bob.socket.send({ type: "take_thing", id: "motor:one", x: bob.x, y: bob.y, isUsed: true });
+    expect((await bob.socket.waitFor("thing_updated")).thing.place).toMatchObject({ by: bob.id });
   });
 
   it("is shared by two hungry people, who never get the same slice", async () => {
