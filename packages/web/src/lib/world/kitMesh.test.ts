@@ -106,3 +106,33 @@ it("sends its order to the graphics card even when only the first piece is drawn
   kit.setMatrixAt(kit.addInstance(0), new THREE.Matrix4());
   expect(kit._indirectTexture.version).toBeGreaterThan(0);
 });
+
+it("leaves goods out of a shelf, keeps drawing all the rest and nothing twice, and puts them back", () => {
+  const shelf = new THREE.BoxGeometry(1, 1, 1, 4, 4, 4);
+  const corners = shelf.index!.count;
+  const store = new THREE.BatchedMesh(1, shelf.attributes.position!.count, corners, new THREE.MeshBasicMaterial());
+  store.addGeometry(shelf);
+  const mesh = new KitMesh(stockOf(store), 3, new THREE.MeshBasicMaterial());
+  for (let instance = 0; instance < 3; instance += 1) mesh.setMatrixAt(mesh.addInstance(0), new THREE.Matrix4().makeTranslation(instance * 2, 0, 0));
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  camera.position.set(2, 0, 20);
+  camera.updateMatrixWorld();
+  const shownOf = (wanted: number): number[] => {
+    mesh.onBeforeRender(null as never, null as never, camera);
+    const bytes = shelf.index!.array.BYTES_PER_ELEMENT;
+    return drawn(mesh)
+      .flatMap(([instance, start, count]) => (instance === wanted ? Array.from({ length: count! }, (_, i) => start! / bytes + i) : []))
+      .sort((a, b) => a - b);
+  };
+  const whole = Array.from({ length: corners }, (_, i) => i);
+  const singles = Array.from({ length: Math.floor(corners / 6) }, (_, i) => ({ start: i * 6, count: 3 }));
+  for (const gaps of [[{ start: 6, count: 9 }], [{ start: 30, count: 6 }, { start: 0, count: 12 }, { start: 12, count: 3 }], [{ start: corners - 6, count: 6 }], singles, [{ start: 0, count: corners }], []]) {
+    mesh.leaveOut(1, gaps);
+    expect(shownOf(1)).toEqual(whole.filter((corner) => !gaps.some(({ start, count }) => corner >= start && corner < start + count)));
+    expect(shownOf(0)).toEqual(whole);
+    expect(shownOf(2)).toEqual(whole);
+  }
+  mesh.leaveOut(1, singles);
+  mesh.setVisibleAt(1, false);
+  expect(shownOf(1)).toEqual([]);
+});

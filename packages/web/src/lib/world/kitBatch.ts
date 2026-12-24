@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { type Kit, KitMesh } from "./kitMesh.ts";
 import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
 import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_GLOSS_GLSL, LEAF_LIGHT, LEAF_NORMAL_GLSL, LEAF_SKY, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, FADE, THINNING } from "./foliageShader.ts";
-import { BARKS, BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
+import { BARKS, BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, type PackedGood, SHADOW_SUFFIX, STILL_LEAF } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
 import { type Crown, coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
@@ -62,7 +62,7 @@ vec3 spot = (batchingMatrix * vec4(center, 1.0)).xyz;
 if (skin > 0.5) spot += growApart(spot, foot, vSeed);
 vSpot = spot;
 float swayCode = max(0.0, vCode - ${MATTE_CODE}.0);
-float bendable = isCard > 0.5 ? mod(swayCode - 1.0, 5.0) / 4.0 : swayCode / 15.0;
+float bendable = isCard > 0.5 ? mod(swayCode - 1.0, 5.0) / 4.0 : max(0.0, swayCode - ${STILL_LEAF}.0) / ${15 - STILL_LEAF}.0;
 if (skin > 0.5) spot += leanInWind(spot, foot, bendable, vSeed);
 else if (bendable > 0.0) spot += swayIn(gustAt(spot.xz), spot.xz, vSeed) * bendable * 0.36;
 if (bendable > 0.0) {
@@ -366,6 +366,12 @@ export class KitBatch implements Fixture {
       livery.w = 1 + fade;
       this.#mesh.setColorAt(tree.id, livery);
     }
+  }
+
+  leaveOut(index: number, goods: readonly PackedGood[]): void {
+    this.#mesh.leaveOut(index, goods);
+    const caster = this.#casterIds[index];
+    if (this.#caster && caster !== null && caster !== undefined && this.#caster.getGeometryIdAt(caster) === this.#mesh.getGeometryIdAt(index)) this.#caster.leaveOut(caster, goods);
   }
 
   move(index: number, placement: Placement, size = 1): void {

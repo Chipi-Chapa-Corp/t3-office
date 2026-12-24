@@ -9,6 +9,8 @@ import { soundClaw } from "./arcade/clawSound.ts";
 import { ringShopBell } from "./shopBell.ts";
 import { snipHair } from "./world/snip.ts";
 import { type MakeNoise, makeNoise, type NoiseChannels, type NoiseName } from "./soundNoise.ts";
+import type { Material } from "./things/goodKinds.ts";
+import { TOUCHES } from "./things/touches.ts";
 
 const RAIN_SAMPLE_PATH = "/sounds/rain_asmr.ogg";
 const THUNDER_SAMPLE_PATHS: readonly string[] = [
@@ -3648,6 +3650,16 @@ export class OfficeSoundEngine {
     const start = ctx.currentTime;
     this.#playTone({ ctx, type: "sine", start, duration: 0.13, freqStart: 210, freqEnd: 92, peak: 0.24 * loudness, attack: 0.002, reverb: true });
     this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "lowpass", start, duration: 0.05, freqStart: 1400, freqEnd: 300, q: 0.8, peak: 0.1 * loudness, attack: 0.001, reverb: true });
+  }
+
+  playTouch(material: Material, loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    const { rings, rustle } = TOUCHES[material];
+    for (const [pitch, peak, duration] of rings) this.#playTone({ ctx, type: "sine", start, duration, freqStart: pitch * (0.96 + Math.random() * 0.08), freqEnd: pitch * 0.92, peak: peak * loudness, attack: 0.002, reverb: true });
+    const [from, to, peak, duration] = rustle;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration, freqStart: from, freqEnd: to, q: 0.7, peak: peak * loudness, attack: 0.002, reverb: true });
   }
 
   playCoin(loudness: number): void {
