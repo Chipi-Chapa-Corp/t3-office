@@ -936,6 +936,9 @@ export const WORLD_SOLIDS = {
     { x: 0.425, z: 0.025, halfW: 0.025, halfD: 0.225, round: 0, bottom: 1.624, top: 1.696 },
     { x: 0, z: 0.238, halfW: 0.425, halfD: 0.013, round: 0, bottom: 1.624, top: 1.696 },
   ],
+  popcorn_tub: [
+    { x: 0.012, z: 0, halfW: 0.088, halfD: 0.075, round: 0, bottom: 0, top: 0.177 },
+  ],
   poplar: [
     { x: 0, z: 0.004, halfW: 0, halfD: 0, round: 0.158, bottom: 0, top: 1.9 },
   ],
@@ -1210,6 +1213,10 @@ export const WORLD_SOLIDS = {
   ],
   small_plant: [
     { x: 0, z: 0, halfW: 0, halfD: 0, round: 0.51, bottom: 0, top: 0.666 },
+  ],
+  snack_counter: [
+    { x: 0, z: 0, halfW: 0.925, halfD: 0.325, round: 0, bottom: 0, top: 0.992 },
+    { x: 0.4, z: -0.113, halfW: 0.325, halfD: 0.113, round: 0, bottom: 0, top: 1.41 },
   ],
   sofa_set: [
     { x: 0, z: -0.038, halfW: 0.775, halfD: 0.338, round: 0, bottom: 0, top: 0.48 },
