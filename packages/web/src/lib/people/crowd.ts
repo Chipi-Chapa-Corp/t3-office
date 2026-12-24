@@ -19,6 +19,8 @@ export interface Person extends Neighbour {
   readonly expression: Expression;
   voice: number;
   isWaving: boolean;
+  partner: Neighbour | null;
+  isMeetingHands: boolean;
   wetness: number;
   wear(lookCode: string, hasHat?: boolean): void;
   leave(): void;
@@ -77,6 +79,8 @@ export class Crowd {
       expression: new Expression(skeleton, Math.random),
       voice: 0,
       isWaving: false,
+      partner: null,
+      isMeetingHands: false,
       wetness: 0,
       wear: (code, hasHat = false) => {
         if (code !== member.lookCode || hasHat !== member.hasHat) wear(code, hasHat);

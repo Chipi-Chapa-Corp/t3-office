@@ -35,6 +35,7 @@ export type FacadeKind = keyof typeof FACADE;
 const LAMPLIGHT = new THREE.Color(THEME.lamplight).toArray().map((share) => share.toFixed(3)).join(", ");
 
 export const NIGHT_OWLS = 0.236;
+export const UPLIGHT_GAP = 2.4;
 export const NIGHT = { homely: 0, drowsy: 32, floodlit: 64 } as const;
 
 export const ROOM_DEPTH = 2.8;
@@ -313,6 +314,7 @@ vec3 base = vStyle.rgb;
 vec3 tone = base;
 vec3 glow = vec3(0.0);
 vec3 beam = vec3(0.0);
+float opening = 0.0;
 float warmth = 0.0;
 vec2 uv = vWall.xy;
 vec2 size = vWall.zw;
@@ -376,7 +378,8 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
         pane *= 1.0 - 0.35 * smoothstep(0.16, 0.0, hole.y - inner.y);
       }
       if (e > 0.0) { pane = jamb; glow = vec3(0.0); }
-      tone = mix(tone, pane, fill(d, px));
+      opening = fill(d, px);
+      tone = mix(tone, pane, opening);
     }
   }
   tone *= 1.0 - 0.34 * smoothstep(0.42, 0.0, size.y - uv.y);
@@ -558,8 +561,11 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
 }
 if (night == ${NIGHT.floodlit}) {
   float height = smoothstep(2.0, 48.0, vSpot.y);
-  vec3 lamplight = mix(vec3(${LAMPLIGHT}), vec3(1.0, 0.75, 0.5), 0.7 + 0.3 * height) * (0.05 + 1.25 * pow(1.0 - height, 1.9));
-  glow += mix(tone, vec3(0.6, 0.52, 0.42), 0.45) * lamplight * (1.0 - 0.85 * max(vFace.y, 0.0)) * uNight * during(0.32, 0.8, 0.012);
+  float lift = max(0.0, vSpot.y - ${GROUND_Y.toFixed(2)});
+  float aside = abs(fract((uv.x - size.x * 0.5) / ${UPLIGHT_GAP.toFixed(1)}) - 0.5) * ${UPLIGHT_GAP.toFixed(1)};
+  float pool = mix(1.0, 0.14 + 2.0 * smoothstep(0.3 + 0.42 * lift, 0.0, aside), exp(-0.3 * lift));
+  vec3 lamplight = mix(vec3(${LAMPLIGHT}), vec3(1.0, 0.75, 0.5), 0.7 + 0.3 * height) * (0.05 + 0.62 * pow(1.0 - height, 1.2)) * pool;
+  glow += mix(tone, vec3(0.6, 0.52, 0.42), 0.45) * lamplight * (1.0 - 0.7 * opening) * (1.0 - 0.85 * max(vFace.y, 0.0)) * uNight * during(0.32, 0.8, 0.012);
 }
 if (night > 0) beam = glow * uNight;
 diffuseColor.rgb = tone;
