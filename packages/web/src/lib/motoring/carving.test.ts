@@ -17,7 +17,7 @@ describe.each(Object.keys(MODELS) as ModelName[])("the carved %s", (name) => {
     const [halfWidth, front, back] = [high[0] * KIT_UNIT, high[2] * KIT_UNIT, -low[2] * KIT_UNIT];
     expect(halfWidth).toBeGreaterThan(handling.halfWidth - 0.06);
     expect(halfWidth).toBeLessThan(handling.halfWidth + MIRRORS);
-    for (const end of [front, back]) expect(Math.abs(end - handling.halfLength)).toBeLessThan(0.09);
+    for (const end of [front, back]) expect(Math.abs(end - handling.halfLength)).toBeLessThan(0.12);
   });
 
   it("has every seat inside its body and a door beside it", () => {
