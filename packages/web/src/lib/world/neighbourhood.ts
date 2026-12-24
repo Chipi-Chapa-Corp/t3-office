@@ -8,9 +8,12 @@ import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { Fireflies } from "../park/fireflies.ts";
 import { ParkLife } from "../park/parkLife.ts";
+import { canopiesOf } from "../weather/canopies.ts";
+import type { Canopy } from "../weather/rainfall.ts";
 import { Balloon } from "./balloon.ts";
 import { DRAFTING, type Drafting, outlineOf } from "./blueprint.ts";
 import { CellarDoor } from "./cellar/cellarDoor.ts";
+import { furnishCellar } from "./cellar/cellarFittings.ts";
 import { CellarParty } from "./cellar/cellarParty.ts";
 import { isInCellar } from "./cellar/cellarPlan.ts";
 import { GROUND_Y } from "./cityPlan.ts";
@@ -62,6 +65,7 @@ export class Neighbourhood extends Place<Shops> {
   readonly cellarParty: CellarParty;
   readonly life: ParkLife;
   readonly fireflies: Fireflies;
+  readonly canopies: readonly Canopy[];
   readonly #shrubs: ColliderField;
   readonly #stones: ColliderField;
   readonly outdoorThings: readonly ThingHome[];
@@ -85,7 +89,7 @@ export class Neighbourhood extends Place<Shops> {
     this.outdoorThings = [...this.plan.things, ...this.garden.things, ...stockOn(outdoors)];
     this.goals = goalsOn(outdoors, this.garden.pond);
     this.#things = [...this.outdoorThings, ...this.shops.wares];
-    this.seats = new TownSeats([...outdoors, ...fittings.flat().map(({ placement }) => placement)]);
+    this.seats = new TownSeats([...outdoors, ...fittings.flat().map(({ placement }) => placement), ...furnishCellar(city.cellar)]);
     this.balloon = new Balloon(this.garden.mooring);
     this.carriers = [this.flow.trams, this.balloon];
     this.sways = new Sways(outdoors);
@@ -94,6 +98,7 @@ export class Neighbourhood extends Place<Shops> {
     this.cellarParty = new CellarParty(city.cellar);
     this.life = new ParkLife(this.garden);
     this.fireflies = new Fireflies(this.plan.garden, this.garden.shaggy, GROUND_Y);
+    this.canopies = canopiesOf(outdoors);
     this.footprint = footprint;
   }
 

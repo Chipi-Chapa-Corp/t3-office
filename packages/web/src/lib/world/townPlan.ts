@@ -191,9 +191,10 @@ export class TownPlan implements Relief {
     const line: (Design | "gap" | "cellar")[] = [];
     let spare = length;
     for (let i = 0; spare >= NARROWEST; i += 1) {
-      const plot = plots[i % plots.length]!;
+      const wanted = plots[i % plots.length]!;
+      const plot = wanted === "cellar" && line.includes("cellar") ? "gap" : wanted;
       if (plot === "gap" || plot === "cellar") {
-        if (spare < GAP_WIDTH + NARROWEST) continue;
+        if (plot === "gap" && spare < GAP_WIDTH + NARROWEST) continue;
         line.push(plot);
         spare -= GAP_WIDTH;
         continue;

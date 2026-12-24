@@ -30,7 +30,8 @@ describe("the cellar", () => {
   it.each(OFFICES)("lies outside of everything an office of %i rooms with up to %i helpers covers", (rooms, subagents) => {
     const layout = createMap(rooms, subagents);
     const place = planPlace(layout, getOfficeFootprint(layout));
-    const { cellar, garden, roads, buildings, walkable } = place.plan;
+    const { cellar, garden, roads, buildings, walkable, placements } = place.plan;
+    expect(placements.filter(({ asset }) => asset === "cellar_steps")).toHaveLength(1);
     const { indoor, patio } = new OfficePlan(layout);
     const room = roomOf(cellar);
     for (const taken of [...indoor, patio, garden, ...roads, place.skatepark]) {

@@ -112,7 +112,7 @@ function collidePond({ x, z }: Disc): Collider {
 
 export function isSteppedOver({ asset, scale }: Placement): boolean {
   const height = typeof scale === "number" ? scale : scale[1];
-  return isSolidProp(asset) && WORLD_SOLIDS[asset].every(({ top }) => top * height <= STEP_OVER);
+  return isSolidProp(asset) && WORLD_SOLIDS[asset].length > 0 && WORLD_SOLIDS[asset].every(({ top }) => top * height <= STEP_OVER);
 }
 
 export interface OutdoorSolids {
