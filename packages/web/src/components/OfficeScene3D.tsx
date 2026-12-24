@@ -3445,6 +3445,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     reachLaunchStage("graphics");
     const shaderGate = new ShaderGate((drawables) => atmosphere.compile(drawables));
     let unmounted = false;
+    let isSettled = false;
     const finishBehindTheScenes = async () => {
       startBackgroundFurniturePreload();
       if (atmosphere.isSoftwareGpu) return;
@@ -4765,7 +4766,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       pendingAvatarSyncRef.current?.();
       pendingAvatarSyncRef.current = null;
 
-      if (!document.hidden) {
+      if (isSettled && !document.hidden) {
         qualityGovernor.observe(rawFrameMs);
         applyQualityTier(qualityGovernor.tier);
       }
@@ -7329,7 +7330,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         void whenGpuFinishes(renderer).then(() => {
           propsRef.current.onSceneReady?.();
           return finishBehindTheScenes();
-        });
+        }).then(() => (isSettled = true));
       }
     };
 

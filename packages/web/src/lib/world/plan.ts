@@ -101,7 +101,7 @@ export interface GroundPainter {
   disc(x: number, z: number, rx: number, rz: number, y: number, kind: SurfaceKind, color: number, wobble?: number, turn?: number): void;
   path(points: readonly (readonly [number, number])[], width: number, y: number, kind: SurfaceKind, color: number): void;
   strip(near: readonly (readonly [number, number])[], far: readonly (readonly [number, number])[], y: number, kind: SurfaceKind, color: number, curb?: number): void;
-  field(q: Quad, steps: number, heightAt: (x: number, z: number) => number, kind: SurfaceKind, color: number): void;
+  field(q: Quad, cell: number, heightAt: (x: number, z: number) => number, kind: SurfaceKind, color: number): void;
 }
 
 export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "bush_b", "hydrangea", "dogwood", "hedge"]);

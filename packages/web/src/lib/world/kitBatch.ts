@@ -10,9 +10,10 @@ import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
-const STEP_BETWEEN_CHECKS = 2;
+const RESORT_AFTER = 2;
 const THINNING_STEPS = 48;
-const LEVELS = [{ suffix: "", from: 0 }, ...LEVEL_SUFFIXES.map((suffix, i) => ({ suffix, from: THINNING[i]!.gone + STEP_BETWEEN_CHECKS }))];
+const PLANT_LEVELS = [{ suffix: "", from: 0 }, ...LEVEL_SUFFIXES.map((suffix, i) => ({ suffix, from: THINNING[i]!.gone + RESORT_AFTER }))];
+const PROP_LEVELS = [{ suffix: "", from: 0 }, { suffix: LEVEL_SUFFIXES[1], from: 42 }];
 
 export const kitUniforms = {
   uNight: { value: 0 },
@@ -248,15 +249,20 @@ function buildMesh(geometries: readonly { readonly name: string; readonly geomet
   const mesh = new THREE.BatchedMesh(count, vertices, indices, material);
   mesh.sortObjects = false;
   mesh.frustumCulled = false;
+  mesh.boundingSphere = new THREE.Sphere();
   mesh.userData.sharedMaterial = true;
   const ids = new Map(geometries.map(({ name, geometry }) => [name, mesh.addGeometry(geometry)]));
   return { mesh, ids };
 }
 
-interface Grown {
+interface Detailed {
   readonly id: number;
   readonly foot: THREE.Vector3;
-  readonly levels: readonly number[];
+  readonly levels: readonly { readonly geometry: number; readonly from: number }[];
+}
+
+interface Grown {
+  readonly id: number;
   readonly crown: Crown;
   thinned: number;
 }
@@ -271,24 +277,24 @@ export class KitBatch implements Fixture {
   readonly #mesh: THREE.BatchedMesh;
   readonly #caster: THREE.BatchedMesh | null;
   readonly #casterIds: (number | null)[];
+  readonly #detailed: Detailed[] = [];
+  readonly #grown: Grown[] = [];
+  readonly #sortedFrom = new THREE.Vector3(Infinity, 0, 0);
   readonly #ids: ReadonlyMap<string, number>;
-  readonly #grown: readonly Grown[];
-  readonly #seenFrom = new THREE.Vector3(Infinity, 0, 0);
 
   constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material, spares: readonly string[] = []) {
-    const used = [...new Set([...placements.map((p) => p.asset), ...spares])].flatMap((asset) => LEVELS.map(({ suffix }) => asset + suffix)).flatMap((name) => {
-      const geometry = kit.get(name);
-      return geometry ? [{ name, geometry }] : [];
-    });
+    const levelsOf = (asset: string) => (kit.has(asset + LEVEL_SUFFIXES[0]) ? PLANT_LEVELS : PROP_LEVELS);
+    const used = [...new Set([...placements.flatMap(({ asset }) => levelsOf(asset).map(({ suffix }) => asset + suffix)), ...spares])].filter((name) => kit.has(name)).map((name) => ({ name, geometry: kit.get(name)! }));
     const { mesh, ids } = buildMesh(used, placements.length, typeof setting === "string" ? materials[setting] : setting);
     mesh.receiveShadow = true;
-    this.#grown = placements.flatMap((p) => {
-      const levels = LEVELS.map(({ suffix }) => ids.get(p.asset + suffix)).filter((level) => level !== undefined);
-      const id = mesh.addInstance(levels[0]!);
+    for (const p of placements) {
+      const id = mesh.addInstance(ids.get(p.asset)!);
+      const levels = levelsOf(p.asset).filter(({ suffix }) => ids.has(p.asset + suffix)).map(({ suffix, from }) => ({ geometry: ids.get(p.asset + suffix)!, from }));
+      if (levels.length > 1) this.#detailed.push({ id, foot: new THREE.Vector3(p.x, p.y, p.z), levels });
+      if (levels.length === PLANT_LEVELS.length) this.#grown.push({ id, crown: crownOf(kit.get(p.asset + LEVEL_SUFFIXES[1])!, composeMatrix(p)), thinned: 0 });
       mesh.setMatrixAt(id, composeMatrix(p));
       mesh.setColorAt(id, tint.set(p.tint ?? 0xffffff));
-      return levels.length > 1 ? [{ id, foot: new THREE.Vector3(p.x, p.y, p.z), levels, crown: crownOf(kit.get(p.asset + LEVEL_SUFFIXES[1])!, composeMatrix(p)), thinned: 0 }] : [];
-    });
+    }
     this.#mesh = mesh;
     this.#ids = ids;
     this.root.add(mesh);
@@ -314,20 +320,20 @@ export class KitBatch implements Fixture {
     this.root.add(shadow.mesh);
   }
 
+  refine(eye: THREE.Vector3): void {
+    if (eye.distanceTo(this.#sortedFrom) < RESORT_AFTER) return;
+    this.#sortedFrom.copy(eye);
+    for (const { id, foot, levels } of this.#detailed) {
+      const distance = foot.distanceTo(eye);
+      const { geometry } = levels.findLast(({ from }) => distance >= from)!;
+      if (this.#mesh.getGeometryIdAt(id) !== geometry) this.#mesh.setGeometryIdAt(id, geometry);
+    }
+  }
+
   setVisible(index: number, isVisible: boolean): void {
     this.#mesh.setVisibleAt(index, isVisible);
     const caster = this.#casterIds[index];
     if (this.#caster && caster !== null && caster !== undefined) this.#caster.setVisibleAt(caster, isVisible);
-  }
-
-  lookFrom(eye: THREE.Vector3): void {
-    if (this.#seenFrom.distanceTo(eye) < STEP_BETWEEN_CHECKS) return;
-    this.#seenFrom.copy(eye);
-    for (const { id, foot, levels } of this.#grown) {
-      const distance = foot.distanceTo(eye);
-      const level = levels[LEVELS.findLastIndex(({ from }) => distance >= from)]!;
-      if (this.#mesh.getGeometryIdAt(id) !== level) this.#mesh.setGeometryIdAt(id, level);
-    }
   }
 
   clearSight(eye: THREE.Vector3, focus: THREE.Vector3): void {
