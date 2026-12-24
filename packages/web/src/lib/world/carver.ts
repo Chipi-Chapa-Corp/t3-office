@@ -1,3 +1,4 @@
+import type { SolidShape } from "@t3-office/protocol";
 import * as THREE from "three";
 import { assemble } from "./assembly.ts";
 import { Draft } from "./draft.ts";
@@ -152,6 +153,7 @@ export class Carver {
   readonly #reach: number;
   readonly #stack: THREE.Matrix4[];
   readonly #goods: Noted[] = [];
+  #solids: readonly SolidShape[] | null = null;
   #caster: Carver | null = null;
   #trim: Carver | null = null;
   #half: Mesh | null = null;
@@ -435,7 +437,17 @@ export class Carver {
     mesh.add(draft, matrix, world, facing, color, finish.foot, this.#codeOf(finish), finish.smooth ?? crease, skins, half === "cut");
   }
 
+  standAs(solids: readonly SolidShape[]): this {
+    this.#solids = solids;
+    return this;
+  }
+
   build(): PackedGeometry {
+    const carved = this.#carve();
+    return this.#solids ? { ...carved, solids: this.#solids } : carved;
+  }
+
+  #carve(): PackedGeometry {
     const first = this.#mesh.cornerCount;
     if (this.#half) this.#mesh.reflect(this.#half);
     const end = this.#mesh.cornerCount;

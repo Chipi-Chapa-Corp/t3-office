@@ -23,8 +23,7 @@ const EVERYWHERE = { x0: -400, x1: 400, z0: -400, z1: 400 };
 const PACE = 0.06;
 const setting: Setting = place.furnish();
 const { solids } = openParcel<VenuePack>(bakeVenue(MODELS));
-const furniture = collidePieces(STANCE, setting.pieces, solids);
-const field = new ColliderField([...setting.walls.map(collideBlock), ...furniture]);
+const field = new ColliderField([...setting.walls.map(collideBlock), ...collidePieces(STANCE, setting.pieces, solids)]);
 const floors = new Floors([], () => 0);
 floors.stand({ ...STANCE, pits: [EVERYWHERE], pieces: [...setting.floors, BUBBLE_FLOOR] });
 
@@ -96,7 +95,7 @@ describe("the face in the window", () => {
 
 describe("the whole night", () => {
   it("is played on foot from the first step to the drink that leads home", () => {
-    const night = new Rehearsal(place, "7", "", furniture);
+    const night = new Rehearsal(place, "7", "", solids);
     const go = (across: number, out: number, until?: () => boolean) => night.walk(across, out, until);
     const round = (from: number, to: number) => {
       for (const [across, , out] of onRing(from, to, 17)) go(across, out);

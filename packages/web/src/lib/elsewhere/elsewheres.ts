@@ -117,7 +117,7 @@ export class Elsewheres {
   step(frame: Journeying): void {
     const { dt, clock, hour, day, visitors, selfId, overhead, sounds, crowd } = frame;
     for (const delivery of this.#packages.values()) if (delivery.unpack()) break;
-    const isArrived = this.#raised?.place === this.#store.where?.place;
+    const isArrived = this.#raised?.place === this.#store.where?.place && (this.#store.brief === null || this.#raised?.brief === this.#store.brief);
     const isBlind = this.#journey !== null || !isArrived;
     this.#darkness = THREE.MathUtils.clamp(this.#darkness + (isBlind ? dt : -dt) / BLINK, 0, 1);
     if (this.#journey && this.#darkness === 1) this.#travel(this.#journey);
@@ -173,7 +173,7 @@ export class Elsewheres {
       wake: (arrival) => this.#put(living, arrival),
       rest: (arrival) => this.#benches.work(`rest-${this.#store.where!.copy}`, `${where.place}:${arrival}`),
     });
-    this.#raised = { ...where, living };
+    this.#raised = { ...where, brief, living };
     this.root.add(living.root);
     for (const next of opened.plan.next) this.prepare(next);
     if (this.#arrival !== null) this.#put(living, living.arrival(this.#arrival));

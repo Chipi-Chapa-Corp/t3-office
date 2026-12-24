@@ -2,6 +2,7 @@ import type { Air, Block, Elsewhere } from "../../elsewhere/elsewhere.ts";
 import type { Piece } from "../../venues/venue.ts";
 import { flat, slope } from "../../world/floors.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { GIANT } from "../giants.ts";
 import { choose, descend, pushShelf, RIGHT_ANSWERS, type Way } from "./descent.ts";
 import { FIRST_ROOM, type Furniture, furnish, type Thing, USUAL } from "./oddities.ts";
 import { VOICES } from "./score.ts";
@@ -30,11 +31,12 @@ const TYPISTS = Array.from({ length: HALL.rows * HALL.columns }, (_, i): Vec => 
   const aisle = column < HALL.columns / 2 ? -1.6 : 1.6;
   return [((column + 0.5) / HALL.columns - 0.5) * HALL.width + aisle, HALL.floor, HALL.near + ((HALL.far - HALL.near) * row) / (HALL.rows - 1)];
 });
+const TOWARDS_THE_ORGAN = Math.PI;
 const PILLARS = [-34, -52, -70].flatMap((out) => [-27, 27].map((across): Vec => [across, HALL.floor, out]));
 
 const CELLAR_AIR: Air = { dark: 1, moon: 0.45, colour: 0.86, fog: { color: 0x050403, from: 3, to: 15 }, ambient: { color: 0x7a6450, strength: 0.16 } };
 const SNUFFED: Air = { ...CELLAR_AIR, fog: { color: 0, from: 0, to: 0.6 }, ambient: { color: 0, strength: 0 } };
-const HALL_AIR: Air = { dark: 1, moon: 0, colour: 1, fog: { color: 0x8a4316, from: 14, to: 118 }, ambient: { color: 0x7a5236, strength: 0.2 } };
+const HALL_AIR: Air = { dark: 1, moon: 0.45, colour: 0.9, fog: { color: 0x4f2a14, from: 22, to: 140 }, ambient: { color: 0x7a6450, strength: 0.16 } };
 
 const CANDLE = { reach: 7.5, color: 0xffc592, strength: 5 } as const;
 const LIGHTS = [
@@ -44,7 +46,7 @@ const LIGHTS = [
   { ...CANDLE, at: [-0.5, 1.12 + STOREY.down, 0.1 + STOREY.out] },
   { at: [0, 0.4 - STOREY.down / 2 + 1.2, -halfDepth - RUN / 2], reach: 3.4, color: 0xffbe88, strength: 1.4 },
   { at: [0, 0.4 + STOREY.down / 2 + 1.2, halfDepth + RUN / 2], reach: 3.4, color: 0xffbe88, strength: 1.4 },
-  { at: [0, 1.5, -halfDepth - 0.7], reach: 6.5, color: 0xff8a3a, strength: 0 },
+  { at: [0, 1.5, -halfDepth - 0.7], reach: 5, color: 0xffb070, strength: 0 },
   { at: [-12, HALL.floor + 5, -38], reach: 42, color: 0xffa050, strength: 0 },
   { at: [12, HALL.floor + 5, -60], reach: 46, color: 0xffa050, strength: 0 },
   { at: [0, HALL.floor + 16, -84], reach: 60, color: 0xff7a30, strength: 0 },
@@ -84,11 +86,11 @@ const moving: Readonly<Record<string, Piece>> = {
   ...Object.fromEntries(Array.from({ length: RIGHT_ANSWERS }, (_, i) => [`tally_${i}`, HIDDEN])),
   leaf_left: HIDDEN,
   leaf_right: HIDDEN,
-  organ: { asset: "organ", at: [0, HALL.floor, -96] },
-  ...Object.fromEntries(PILLARS.map((at, i) => [`pillar_${i}`, { asset: "pillar", at }])),
-  ...Object.fromEntries(TYPISTS.map((at, i) => [`typist_${i}`, { asset: "typist", at }])),
+  organ: { asset: "organ", at: [0, HALL.floor, -96], scale: GIANT },
+  ...Object.fromEntries(PILLARS.map((at, i) => [`pillar_${i}`, { asset: "pillar", at, scale: GIANT }])),
+  ...Object.fromEntries(TYPISTS.flatMap((at, i) => [[`typist_${i}`, { asset: "typist", at }], [`desk_${i}`, { asset: "desk", at, turn: TOWARDS_THE_ORGAN }]])),
 };
-const IN_VIEW = ["organ", ...PILLARS.map((_, i) => `pillar_${i}`), ...TYPISTS.map((_, i) => `typist_${i}`)];
+const IN_VIEW = ["organ", ...PILLARS.map((_, i) => `pillar_${i}`), ...TYPISTS.flatMap((_, i) => [`typist_${i}`, `desk_${i}`])];
 
 const ease = (share: number): number => {
   const s = Math.min(1, Math.max(0, share));
@@ -203,7 +205,9 @@ export default {
         }
 
         const openedAt = isLast ? deeds.findLast(({ what }) => what === OPEN_THE_DOOR)?.at : undefined;
-        const openness = openedAt === undefined ? 0 : doorOpenness(clock - openedAt / 1000);
+        const openFor = openedAt === undefined ? Infinity : clock - openedAt / 1000;
+        const openness = doorOpenness(openFor);
+        const isNoticed = openFor > GREAT_DOOR.noticed;
         const swing = Math.acos(1 - GREAT_DOOR.ajar / STAIR.width) * openness;
         put("leaf_left", isLast ? { asset: "door_leaf", at: [-HALF_STAIR, 0, -halfDepth - 0.14], turn: swing } : null);
         put("leaf_right", isLast ? { asset: "door_leaf", at: [HALF_STAIR, 0, -halfDepth - 0.14], turn: -swing, scale: [-1, 1, 1] } : null);
@@ -213,7 +217,8 @@ export default {
         for (const name of IN_VIEW) show(name, openness > 0);
         if (openness > 0) {
           const stroke = Math.floor(clock * 12.8);
-          for (const [i, at] of TYPISTS.entries()) live.move(`typist_${i}`, { asset: "typist", at, pitch: stroke % 16 === 7 ? 0 : 0.028 * ((stroke + (i % 2)) % 2) });
+          const turn = TOWARDS_THE_ORGAN * (1 - ease((openFor - GREAT_DOOR.noticed) / GREAT_DOOR.turnsIn));
+          for (const [i, at] of TYPISTS.entries()) live.move(`typist_${i}`, { asset: "typist", at, turn, pitch: isNoticed || stroke % 16 === 7 ? 0 : 0.028 * ((stroke + (i % 2)) % 2) });
         }
 
         const lit = isBlackout ? 0 : flicker;
@@ -223,14 +228,14 @@ export default {
         live.shine(ABOVE, furniture.above ? CANDLE.strength * flicker : 0);
         live.shine(FLIGHT_DOWN, isLast || turn === 0 && aside === 0 ? 0 : 1.5 * flicker);
         live.shine(FLIGHT_UP, 1.5 * flicker);
-        live.shine(SPILL, 14 * openness * flicker);
+        live.shine(SPILL, 6 * openness * flicker);
         for (const light of IN_THE_HALL) live.shine(light, 46 * openness);
         if (openness > 0) live.breathe(HALL_AIR, GREAT_DOOR.opens);
         else live.breathe(isBlackout ? SNUFFED : CELLAR_AIR, isBlackout ? 0.12 : 0.5);
         live.sing("hum", isBlackout ? 0 : 0.5 + streak * 0.05);
         for (let i = 0; i < RIGHT_ANSWERS; i += 1) live.sing(`tone_${i}`, i < streak && !isBlackout ? 0.6 : 0);
-        live.sing("typing", openness);
-        live.sing("choir", openness);
+        live.sing("typing", isNoticed ? 0 : openness);
+        live.sing("choir", isNoticed ? 0 : openness);
 
         if (turn === 0 && pushedAt === undefined) live.offer({ at: [0, 1.2, -halfDepth + 0.6], verb: "Push the cupboard", press: () => tell(pushShelf, clock) });
         if (isLast && openness === 0) live.offer({ at: [0, 1.1, -halfDepth + 0.4], verb: "Open", press: () => tell(OPEN_THE_DOOR, clock) });
