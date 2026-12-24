@@ -515,7 +515,7 @@ export const SHOP_PROPS = {
   sofa_set: () => {
     const a = new Carver(354, 0.35);
     seating(a, { width: 1.42, depth: 0.7, seats: 2, seatTop: 0.48, backTop: 0.9, cloth: 0x8c3f45 });
-    for (const s of SIDES) a.good("cushion", () => pillow(a, [0.27, 0.1, 0.27], [s * 0.4, 0.06, 0.6], [-0.3, 0.12 * s, 0], s < 0 ? 0xd2a85a : 0x54707a, blend(s < 0 ? 0xd2a85a : 0x54707a, WHITE, 0.35)), [-0.3, 0.12 * s, 0]);
+    a.good("cushion", () => pillow(a, [0.27, 0.1, 0.27], [0.46, 0.1, 0.6], [-0.3, 0.12, 0], 0x54707a, blend(0x54707a, WHITE, 0.35)), [-0.3, 0.12, 0]);
     suitcase(a, [0.42, 0.2, 0.3], [0, -0.5, 0], UP + 0.05, 0x8a5a34);
     suitcase(a, [0.34, 0.17, 0.21], [0, -0.49, 0.301], UP - 0.08, 0x54707a);
     return a;

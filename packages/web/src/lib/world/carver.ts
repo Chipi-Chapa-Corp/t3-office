@@ -452,7 +452,10 @@ export class Carver {
         const skin = skinOf(row - 1, column - 1);
         if (!skin) continue;
         const [low, high] = [(row - 1) * across + column, row * across + column];
-        draft.quad(low - 1, low, high, high - 1);
+        const ring = [low - 1, low, high, high - 1].filter((point, i, all) => !draft.isSamePoint(point, all[(i + 3) % 4]!));
+        if (ring.length < 3) continue;
+        ring.forEach((point) => draft.corner(point));
+        draft.close();
         skins.push(skin);
       }
     }

@@ -42,13 +42,13 @@ export function seating(a: Carver, { width, depth, seats, seatTop, backTop, clot
   a.box([width - 0.05, depth - 0.06, 0.03], [0, 0.01, 0.142], HEM, 0.005);
   a.box([width - 0.03, depth - 0.05, 0.2], [0, 0.005, 0.25], cloth, 0.022);
   a.tube([[-half + 0.03, -depth / 2 + 0.018, 0.165], [half - 0.03, -depth / 2 + 0.018, 0.165]], 0.005, seam, 5);
-  const back = depth / 2 - 0.09;
-  pillow(a, [inner + 0.17, 0.2, backTop - 0.2], [0, back, (backTop + 0.2) / 2], [-0.1, 0, 0], cloth, seam);
+  const back = depth / 2 - 0.05;
+  pillow(a, [inner + 0.17, 0.13, backTop - 0.2], [0, back, (backTop + 0.2) / 2], [-0.1, 0, 0], cloth, seam);
   for (let i = 0; i < seats; i += 1) {
     const [wide, x] = [inner / seats, ((i + 0.5) / seats - 0.5) * inner];
     pillow(a, [wide - 0.004, depth - 0.2, 0.15], [x, -0.07, seatTop - 0.075], [0, 0, 0], light, seam);
-    pillow(a, [wide - 0.01, 0.15, backTop - seatTop - 0.06], [x, back - 0.13, (backTop + seatTop) / 2 - 0.02], [-0.18, 0, 0], light, seam);
-    for (const [dx, dz] of [[-0.24, 0.05], [0.24, 0.05], [0, 0.05]] as const) a.ball(0.011, [x + dx * wide, back - 0.207 + dz * 0.2, (backTop + seatTop) / 2 + dz], seam, 1, { stretch: [1, 0.6, 1] });
+    pillow(a, [wide - 0.01, 0.09, backTop - seatTop - 0.06], [x, back - 0.1, (backTop + seatTop) / 2 - 0.02], [-0.12, 0, 0], light, seam);
+    for (const [dx, dz] of [[-0.24, 0.05], [0.24, 0.05], [0, 0.05]] as const) a.ball(0.011, [x + dx * wide, back - 0.148 + dz * 0.12, (backTop + seatTop) / 2 + dz], seam, 1, { stretch: [1, 0.6, 1] });
   }
   for (const side of SIDES) {
     const x = side * (half - arm / 2);

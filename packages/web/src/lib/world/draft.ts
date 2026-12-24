@@ -30,6 +30,10 @@ export class Draft {
     return this.pointCount - 1;
   }
 
+  isSamePoint(a: number, b: number): boolean {
+    return [0, 1, 2].every((axis) => Math.abs(this.points[a * 3 + axis]! - this.points[b * 3 + axis]!) < PLANE);
+  }
+
   normal(point: number, x: number, y: number, z: number): void {
     const at = point * 3;
     this.normals[at] = x;

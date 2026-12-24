@@ -54,7 +54,7 @@ export const SEAT_POSES = {
   cinema_seats: row([-0.825, -0.275, 0.275, 0.825], 0.465, 0.05),
   ramen_bar: row([-0.48, 0, 0.48], 0.69, 0.34, Math.PI, AT_TABLE, STOOL_RING),
   guitar_corner: row([0.4], 0.69, 0.3, 0, UPRIGHT, STOOL_RING),
-  sofa_set: row([-0.3, 0.3], 0.48, 0.04),
+  sofa_set: row([-0.3, 0.3], 0.48, 0.06),
   cellar_sofa: [pose([-0.32, 0.495, 0.05]), pose([0.46, 0.505, 0.08])],
   armchair: row([0], 0.51, 0.06),
   barber_chair: [pose([0, 0.6, 0.07], 0, IN_THE_CHAIR, 0.24)],
