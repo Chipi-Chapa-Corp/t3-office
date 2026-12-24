@@ -1348,6 +1348,14 @@ export const WORLD_SOLIDS = {
     { x: -0.012, z: 0.037, halfW: 0, halfD: 0, round: 0.361, bottom: 0, top: 0.522 },
     { x: 0.012, z: 0.037, halfW: 0, halfD: 0, round: 0.274, bottom: 0, top: 0.916 },
   ],
+  telescope: [
+    { x: 0, z: 0, halfW: 0.175, halfD: 0.075, round: 0, bottom: 0, top: 1.458 },
+    { x: 0, z: 0.238, halfW: 0.15, halfD: 0.188, round: 0, bottom: 1.22, top: 1.5 },
+    { x: 0, z: -0.187, halfW: 0.125, halfD: 0.088, round: 0, bottom: 1.22, top: 1.5 },
+    { x: 0, z: -0.325, halfW: 0.05, halfD: 0.05, round: 0, bottom: 1.22, top: 1.5 },
+    { x: -0.112, z: -0.025, halfW: 0.012, halfD: 0.075, round: 0, bottom: 1.22, top: 1.5 },
+    { x: 0.113, z: -0.025, halfW: 0.013, halfD: 0.075, round: 0, bottom: 1.22, top: 1.5 },
+  ],
   till_counter: [
     { x: 0, z: 0, halfW: 0.925, halfD: 0.325, round: 0, bottom: 0, top: 0.992 },
     { x: 0.438, z: -0.113, halfW: 0.163, halfD: 0.038, round: 0, bottom: 0, top: 1.337 },

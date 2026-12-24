@@ -79,6 +79,8 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   const invisibleWalls: Finding[] = [];
   const walkedThrough: Finding[] = [];
   const offTheGround: Finding[] = [];
+  const cliffs: Finding[] = [];
+  let highest = -Infinity;
   const reached = new Set<number>();
   const start = { x: hall.x + hall.w / 2, y: hall.y + hall.h * 0.7 };
   const queue = [start];
@@ -86,6 +88,7 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   for (const from of queue) {
     const at = grid.indexAt(toWorldX(from.x), toWorldZ(from.y));
     const floorY = world.floorYAt(toWorldX(from.x), toWorldZ(from.y));
+    highest = Math.max(highest, floorY);
     const overlap = findOverlap(at, toWorldX(from.x), toWorldZ(from.y), floorY);
     const offGround = measureOffGround(at, floorY);
     if (Math.abs(offGround) > MAX_OFF_GROUND) {
@@ -106,11 +109,13 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
         }
         continue;
       }
+      const drop = Math.abs(world.floorYAt(toWorldX(to.x), toWorldZ(to.y)) - landing - floorY + elevation);
+      if (drop > HIGHEST_STEP) cliffs.push({ x: toWorldX(to.x), z: toWorldZ(to.y), what: `a drop of ${drop.toFixed(2)} m` });
       const key = keyOf(to.x, to.y);
       if (reached.has(key)) continue;
       reached.add(key);
       queue.push(to);
     }
   }
-  return { reached: reached.size, invisibleWalls: summarize(invisibleWalls), walkedThrough: summarize(walkedThrough), offTheGround: summarize(offTheGround) };
+  return { reached: reached.size, highest, cliffs: summarize(cliffs), invisibleWalls: summarize(invisibleWalls), walkedThrough: summarize(walkedThrough), offTheGround: summarize(offTheGround) };
 }

@@ -2,7 +2,9 @@ import { type Collider, createCollider, type OfficeLayout, type PlacedFurniture,
 import type { CityPlan } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
 import { KEEPER_GIRTH } from "./keeper.ts";
+import { CHURCH_TOWER } from "./landmarks.ts";
 import { ARCHWAY } from "./levels.ts";
+import { parapetsOf } from "./lookout.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
 import { planGround } from "./houses/groundPlan.ts";
@@ -21,6 +23,8 @@ const CIVIC_PORCH = { front: 2.2, extraWidth: 0.4 } as const;
 const STAIRS = { front: 3.1, share: 0.6 } as const;
 const WALL_TOP = 6;
 const FRONT_RELIEF = 0.14;
+const CHURCH_SILL = 0.2;
+const DOOR_HANDLE = 0.07;
 
 function isSolidProp(asset: string): asset is SolidProp {
   return asset in WORLD_SOLIDS;
@@ -62,6 +66,13 @@ function collideBuilding(building: Building): Collider[] {
   const { kind, w, d, sign } = building;
   if (kind === "skybridge") return [];
   if (kind === "gate") return [-1, 1].map((side) => collideBlock(building, Math.min(side * ARCHWAY.w, side * w) / 2, Math.max(side * ARCHWAY.w, side * w) / 2, -d, 0, WALL_TOP));
+  if (kind === "church") {
+    return [
+      collideBlock(building, -w / 2 - CHURCH_SILL, w / 2 + CHURCH_SILL, -d, 0, WALL_TOP),
+      collideBlock(building, -CHURCH_TOWER.half, CHURCH_TOWER.half, 0, CHURCH_TOWER.out, WALL_TOP),
+      ...parapetsOf(building).map(({ across, out }) => collideBlock(building, ...across, ...out, WALL_TOP)),
+    ];
+  }
   const body = collideBlock(building, -w / 2, w / 2, -d, kind === "mural" ? 0 : FRONT_RELIEF, kind === "mural" ? 2.4 : WALL_TOP);
   if (kind === "civic") {
     const side = w / 2 + CIVIC_PORCH.extraWidth;
@@ -85,7 +96,7 @@ function collideBuilding(building: Building): Collider[] {
 function collideShed(building: Building, buildings: readonly Building[]): Collider[] {
   if (building.kind !== "shop") return [];
   const { shed } = planYard(building);
-  return shed && fitsShed(roomBehind(building, buildings)) ? [collideBlock(building, -shed.x - shed.w / 2, -shed.x + shed.w / 2, -building.d - shed.d, -building.d, shed.h)] : [];
+  return shed && fitsShed(roomBehind(building, buildings)) ? [collideBlock(building, -shed.x - shed.w / 2, -shed.x + shed.w / 2, -building.d - shed.d - DOOR_HANDLE, -building.d, shed.h)] : [];
 }
 
 function collidePond({ x, z }: Disc): Collider {

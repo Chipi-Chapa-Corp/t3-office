@@ -113,7 +113,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
 }
 
 const LOWEST_FLOOR = -0.36;
-const HIGHEST_FLOOR = 4;
+const HIGHEST_FLOOR = 4.5;
 export const CEILING_SLACK = 0.15;
 
 export interface VisibleSolids {

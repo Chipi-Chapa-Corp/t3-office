@@ -1,6 +1,7 @@
 import type { Building, HouseStyle } from "./plan.ts";
 
 export const HOUSE_DEPTH = 6.6;
+export const CIVIC_DEPTH = 8;
 export const SIGNS = ["CINEMA", "BAKERY", "BOOKS", "RAMEN", "CAFÉ", "RECORDS", "FLOWERS", "PIZZA", "HOTEL", "DELI", "BARBER", "TEA HOUSE", "TOYS", "PHARMACY", "GELATO", "GUITARS", "BICYCLES", "ARCADE", "ANTIQUES"] as const;
 export const FILM_TITLE = "MOON CAT";
 export const BOARDS = [...SIGNS, FILM_TITLE] as const;
@@ -37,7 +38,7 @@ export function designPlot(plot: Exclude<Plot, "gap">, rnd: () => number): Desig
     const roll = rnd();
     const wall = roll < 0.5 ? "curtain" : roll < 0.75 ? "stone" : "brick";
     const plain = { kind: plot, style: "deco", seed, wall, color: pick({ brick: BRICKS, stone: STONES, curtain: GLASSES }[wall]), roof: "flat", sign: -1 } as const;
-    if (plot === "civic") return { ...plain, w: 12, d: 8, floors: 3, wall: "stone", color: STONES[0] };
+    if (plot === "civic") return { ...plain, w: 12, d: CIVIC_DEPTH, floors: 3, wall: "stone", color: STONES[0] };
     if (plot === "cinema") return { ...plain, w: 9.6, d: 8, floors: 3, wall: "stucco", color: 0xd8cbb3, sign: SIGNS.indexOf("CINEMA") };
     if (plot === "tower") return { ...plain, w: 8 + rnd() * 2, d: 8 + rnd(), floors: 6 + Math.floor(rnd() * 5) };
     return { ...plain, w: 8 + rnd() * 5, d: 8, floors: 9 + Math.floor(rnd() * 11) };

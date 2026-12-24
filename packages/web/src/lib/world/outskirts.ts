@@ -1,3 +1,4 @@
+import { layChurchyard } from "./churchyard.ts";
 import { designPlot } from "./houseRow.ts";
 import { FRONT } from "./levels.ts";
 import type { Building, LandmarkKind } from "./plan.ts";
@@ -7,15 +8,16 @@ export function layOutskirts(town: TownPlan, centerZ: number): void {
   const { wo, wi, no, ni, si, so, cityEnd, eastEnd, squareWest, upperNorth, gardenSouth, westStreetWest } = town.lines;
   const { rnd } = town;
   const back = upperNorth - 13;
-  const landmark = (kind: LandmarkKind, x: number, z: number, rotY: number, w: number, d: number, color: number) => {
+  const landmark = (kind: LandmarkKind, x: number, z: number, rotY: number, w: number, d: number, color: number): Building => {
     const building: Building = { ...designPlot("civic", rnd), kind, x, z, rotY, w, d, color };
     town.buildings.push(building);
+    return building;
   };
   landmark("gate", westStreetWest - 1.6, (no + ni) / 2, Math.PI / 2, 9.2, 3.6, 0xb98767);
-  landmark("church", wi + FRONT + 1.6, back + 1.2, -Math.PI / 2, 7, 13, 0xcfc5b3);
+  layChurchyard(town, landmark("church", wi + FRONT + 1.6, back + 1.2, -Math.PI / 2, 7, 13, 0xcfc5b3));
   landmark("water_tower", wo - 5.8, gardenSouth + 6.4, 0, 5.6, 5.6, 0xa8674f);
   landmark("skybridge", westStreetWest - 3, (si + so) / 2, Math.PI / 2, 9.4, 2.8, 0x9c7a68);
-  landmark("barn", cityEnd + 34, so + 9, Math.PI, 8, 11, 0xa8473a);
+  landmark("barn", cityEnd + 30, si - 9, 0, 8, 11, 0xa8473a);
   town.skyline([wi + 19, back], [wi + 58, back], "tower");
   town.skyline([wi + 62, back - 9], [cityEnd - 8, back - 9], "tower");
   town.skyline([westStreetWest + 6, back], [wo - 6, back], "tower");
