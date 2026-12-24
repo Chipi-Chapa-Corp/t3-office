@@ -1068,7 +1068,8 @@ export const WORLD_SOLIDS = {
     { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.278, bottom: 0, top: 0.823 },
   ],
   log_seat: [
-    { x: 0, z: 0, halfW: 0.825, halfD: 0.25, round: 0, bottom: 0, top: 0.429 },
+    { x: 0, z: 0, halfW: 0.825, halfD: 0.25, round: 0, bottom: 0, top: 0.427 },
+    { x: 0.463, z: -0.312, halfW: 0.062, halfD: 0.063, round: 0, bottom: 0, top: 0.427 },
   ],
   mailbox: [
     { x: 0, z: 0, halfW: 0.25, halfD: 0.225, round: 0, bottom: 0, top: 0.97 },
@@ -1180,6 +1181,8 @@ export const WORLD_SOLIDS = {
   ],
   pavement_menu: [
     { x: 0, z: 0, halfW: 0.28, halfD: 0.184, round: 0, bottom: 0, top: 0.913 },
+  ],
+  pebbles: [
   ],
   photo: [
   ],
@@ -1457,17 +1460,23 @@ export const WORLD_SOLIDS = {
     { x: 0.375, z: 0, halfW: 0.225, halfD: 0.1, round: 0, bottom: 0, top: 0.972 },
   ],
   rocks_a: [
-    { x: -0.037, z: -0.013, halfW: 0, halfD: 0, round: 0.473, bottom: 0, top: 0.255 },
-    { x: -0.387, z: 0.387, halfW: 0, halfD: 0, round: 0.248, bottom: 0, top: 0.255 },
-    { x: 0, z: -0.55, halfW: 0.15, halfD: 0.1, round: 0, bottom: 0, top: 0.255 },
-    { x: -0.287, z: 0.375, halfW: 0.262, halfD: 0.175, round: 0, bottom: 0, top: 0.255 },
-    { x: 0, z: 0.075, halfW: 0.475, halfD: 0.2, round: 0, bottom: 0, top: 0.255 },
-    { x: 0.063, z: 0.063, halfW: 0, halfD: 0, round: 0.333, bottom: 0, top: 0.477 },
-    { x: -0.112, z: -0.163, halfW: 0.238, halfD: 0.163, round: 0, bottom: 0, top: 0.477 },
+    { x: 0.063, z: 0.012, halfW: 0, halfD: 0, round: 0.493, bottom: 0, top: 0.273 },
+    { x: 0.288, z: 0.212, halfW: 0.313, halfD: 0.288, round: 0, bottom: 0, top: 0.273 },
+    { x: -0.037, z: 0.012, halfW: 0.513, halfD: 0.288, round: 0, bottom: 0, top: 0.273 },
+    { x: -0.038, z: -0.013, halfW: 0.438, halfD: 0.363, round: 0, bottom: 0, top: 0.273 },
+    { x: -0.062, z: -0.062, halfW: 0, halfD: 0, round: 0.37, bottom: 0, top: 0.519 },
   ],
   rocks_b: [
-    { x: 0.012, z: 0.012, halfW: 0, halfD: 0, round: 0.478, bottom: 0, top: 0.375 },
-    { x: -0.025, z: 0.075, halfW: 0.5, halfD: 0.175, round: 0, bottom: 0, top: 0.375 },
+    { x: -0.062, z: -0.037, halfW: 0, halfD: 0, round: 0.443, bottom: 0, top: 0.313 },
+    { x: -0.038, z: 0, halfW: 0.438, halfD: 0.3, round: 0, bottom: 0, top: 0.313 },
+    { x: -0.012, z: -0.05, halfW: 0.488, halfD: 0.15, round: 0, bottom: 0, top: 0.313 },
+    { x: -0.025, z: -0.038, halfW: 0.225, halfD: 0.213, round: 0, bottom: 0, top: 0.469 },
+  ],
+  rocks_c: [
+    { x: 0.137, z: 0.013, halfW: 0, halfD: 0, round: 0.444, bottom: 0, top: 0.258 },
+    { x: -0.037, z: -0.025, halfW: 0.513, halfD: 0.25, round: 0, bottom: 0, top: 0.258 },
+    { x: -0.025, z: -0.037, halfW: 0.375, halfD: 0.363, round: 0, bottom: 0, top: 0.258 },
+    { x: 0.037, z: 0.05, halfW: 0.612, halfD: 0.125, round: 0, bottom: 0, top: 0.258 },
   ],
   rollerblades: [
     { x: 0, z: 0.013, halfW: 0.15, halfD: 0.138, round: 0, bottom: 0, top: 0.322 },

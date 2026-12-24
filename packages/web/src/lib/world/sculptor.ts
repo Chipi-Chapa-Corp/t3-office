@@ -163,11 +163,10 @@ export class Sculptor {
     }
   }
 
-  leaf(root: Vec, direction: Vec, facing: Vec, length: number, width: number, normal: Vec, low: number, high: number, sway: number): void {
+  leaf(root: Vec, direction: Vec, facing: Vec, length: number, width: number, normal: Vec, low: number, high: number, sway: number, a = this.vertex(root, normal, low, sway)): void {
     const side = unit(cross(direction, facing));
     const middle = along(root, direction, length * 0.45);
     const lift = along(middle, facing, length * 0.1);
-    const a = this.vertex(root, normal, low, sway);
     const b = this.vertex(along(lift, side, width / 2), normal, blend(low, high, 0.55), sway);
     const c = this.vertex(along(root, direction, length), normal, high, sway);
     const d = this.vertex(along(lift, side, -width / 2), normal, blend(low, high, 0.75), sway);

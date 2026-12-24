@@ -5,6 +5,7 @@ const GOLDEN = 2.39996;
 const GREY_LEAF = [0x6d8f72, 0xaac4a2] as const;
 const FRESH_LEAF = [0x3f6a34, 0x8fb457] as const;
 const STEM = 0x6f8c4a;
+const STRAIGHT = [0, 1] as const;
 
 function blade(m: Sculptor, root: Vec, angle: number, height: number, width: number, lean: number, low: number, high: number): void {
   const side: Vec = [-Math.sin(angle), 0, Math.cos(angle)];
@@ -57,8 +58,8 @@ function clump({ seed, count, spread, lean, heights }: Clump): Stalk[] {
   });
 }
 
-function stem(m: Sculptor, { at }: Stalk, to: number, thick: number, color = STEM): void {
-  m.tube([at(0), at(to * 0.55), at(to)], [thick, thick * 0.85, thick * 0.7], 3, () => color, (ring) => ring * 0.25);
+function stem(m: Sculptor, { at }: Stalk, to: number, thick: number, color = STEM, joints: readonly number[] = [0, 0.55, 1]): void {
+  m.tube(joints.map((t) => at(to * t)), joints.map((t) => thick * mix(1, 0.7, t)), 3, () => color, (ring) => 0.5 * joints[ring]!);
 }
 
 function tuft(m: Sculptor, count: number, height: number, width: number, lean: number, [low, high]: readonly [number, number]): void {
@@ -78,7 +79,7 @@ function tulips(colors: readonly number[], seed: number): Sculptor {
     const root: Vec = [Math.cos(a) * r, -0.02, Math.sin(a) * r];
     const height = mix(0.34, 0.5, rnd());
     const head: Vec = [root[0] * 1.25, height, root[2] * 1.25];
-    m.tube([root, [root[0] * 1.1, height * 0.5, root[2] * 1.1], head], [0.012, 0.01, 0.01], 4, () => 0x5b7d3a, (ring) => ring * 0.2);
+    m.tube([root, [root[0] * 1.1, height * 0.5, root[2] * 1.1], head], [0.012, 0.011, 0.01], 3, () => 0x5b7d3a, (ring) => ring * 0.2);
     for (let k = 0; k < 2; k += 1) blade(m, root, a + k * 2.6 + rnd(), height * 0.72, 0.03, 0.12, 0x3c5f2e, 0x7f9f55);
     const color = colors[i % colors.length]!;
     m.dome([head[0], head[1] + 0.045, head[2]], [0.044, 0.066, 0.044], 4, 7, (up) => blend(blend(color, 0x4a2a22, 0.3), color, up * 1.4), (n) => (n[1] > 0.6 ? 0.8 : 1), -1, 0.45);
@@ -99,8 +100,8 @@ function mound(m: Sculptor, { leaves, height, spread, length, width, tones: [low
   }
 }
 
-function floret(m: Sculptor, root: Vec, out: Vec, length: number, width: number, low: number, high: number, sway: number): void {
-  m.leaf(root, out, Math.abs(out[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], length, width, out, low, high, sway);
+function floret(m: Sculptor, root: Vec, out: Vec, length: number, width: number, low: number, high: number, sway: number, heart?: number): void {
+  m.leaf(root, out, Math.abs(out[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], length, width, out, low, high, sway, heart);
 }
 
 function spire(m: Sculptor, stalk: Stalk, from: number, whorls: number, petals: number, length: number, rise: number, low: number, high: number): void {
@@ -108,9 +109,11 @@ function spire(m: Sculptor, stalk: Stalk, from: number, whorls: number, petals: 
     const up = k / (whorls - 1);
     const root = stalk.at(mix(from, 0.97, up));
     const reach = length * (1 - 0.6 * up);
+    const [tone, sway] = [blend(low, high, up * 0.5), 0.35 + up * 0.35];
+    const heart = m.vertex(root, [0, 1, 0], tone, sway);
     for (let i = 0; i < petals; i += 1) {
       const angle = (i / petals) * Math.PI * 2 + k * 0.9 + stalk.angle;
-      floret(m, root, unit([Math.cos(angle), rise + up, Math.sin(angle)]), reach, reach * 0.72, blend(low, high, up * 0.5), blend(low, high, 0.45 + up * 0.55), 0.35 + up * 0.35);
+      floret(m, root, unit([Math.cos(angle), rise + up, Math.sin(angle)]), reach, reach * 0.72, tone, blend(low, high, 0.45 + up * 0.55), sway, heart);
     }
   }
 }
@@ -129,12 +132,13 @@ function echinacea(): Sculptor {
   const m = new Sculptor();
   mound(m, { leaves: 36, height: 0.4, spread: 0.3, length: 0.2, width: 0.085, tones: FRESH_LEAF });
   for (const stalk of clump({ seed: 43, count: 11, spread: 0.24, lean: 0.12, heights: [0.52, 0.84] })) {
-    stem(m, stalk, 1, 0.01);
+    stem(m, stalk, 1, 0.01, STEM, STRAIGHT);
     const [x, y, z] = stalk.at(1);
+    const heart = m.vertex([x, y, z], [0, 1, 0], 0xc2568a, 0.5);
     for (let k = 0; k < 9; k += 1) {
       const a = (k / 9) * Math.PI * 2 + stalk.angle;
       const out: Vec = [Math.cos(a), 0, Math.sin(a)];
-      m.leaf([x + out[0] * 0.024, y, z + out[2] * 0.024], unit([out[0], -0.3, out[2]]), [0, 1, 0], 0.088, 0.05, unit([out[0] * 0.5, 0.85, out[2] * 0.5]), 0xc2568a, 0xf4aecb, 0.5);
+      m.leaf([x, y, z], unit([out[0], -0.24, out[2]]), [0, 1, 0], 0.112, 0.052, unit([out[0] * 0.5, 0.85, out[2] * 0.5]), 0xc2568a, 0xf4aecb, 0.5, heart);
     }
     m.dome([x, y + 0.004, z], [0.036, 0.04, 0.036], 3, 6, (up) => blend(0x8a3f22, 0xef9a3d, up), () => 1, -0.2, 0.5);
   }
@@ -150,11 +154,11 @@ function allium(): Sculptor {
     const [x, y, z] = stalk.at(1);
     const heart: Vec = [x, y + 0.05, z];
     m.dome(heart, [0.058, 0.058, 0.058], 4, 7, (up) => blend(0x5f3a90, 0xa06fd0, up), () => 1, -1, 0.5);
-    for (let i = 0; i < 40; i += 1) {
-      const up = 1 - (2 * (i + 0.5)) / 40;
+    for (let i = 0; i < 34; i += 1) {
+      const up = 1 - (2 * (i + 0.5)) / 34;
       const flat = Math.sqrt(1 - up * up);
       const out: Vec = [Math.cos(i * GOLDEN) * flat, up, Math.sin(i * GOLDEN) * flat];
-      floret(m, along(heart, out, 0.045), out, 0.056, 0.042, 0x8552b4, blend(0xb27fd8, 0xe9c6f6, up * 0.5 + 0.5), 0.5);
+      floret(m, along(heart, out, 0.045), out, 0.057, 0.047, 0x8552b4, blend(0xb27fd8, 0xe9c6f6, up * 0.5 + 0.5), 0.5);
     }
   }
   return m;
@@ -164,7 +168,7 @@ function yarrow(): Sculptor {
   const m = new Sculptor();
   mound(m, { leaves: 40, height: 0.32, spread: 0.3, length: 0.2, width: 0.045, tones: GREY_LEAF });
   for (const [i, stalk] of clump({ seed: 53, count: 13, spread: 0.25, lean: 0.12, heights: [0.42, 0.66] }).entries()) {
-    stem(m, stalk, 1, 0.009);
+    stem(m, stalk, 1, 0.009, STEM, STRAIGHT);
     const [x, y, z] = stalk.at(1);
     const size = 0.066 + 0.03 * ((i * 0.618) % 1);
     m.dome([x, y - 0.012, z], [size, 0.034, size], 3, 8, (up) => blend(0xc08a2c, 0xffe07a, up * 1.1), (n) => 0.9 + 0.2 * Math.sin(n[0] * 9) * Math.sin(n[2] * 9), -0.35, 0.5);
@@ -176,7 +180,7 @@ function sedum(): Sculptor {
   const m = new Sculptor();
   mound(m, { leaves: 42, height: 0.27, spread: 0.29, length: 0.12, width: 0.085, tones: GREY_LEAF });
   for (const [i, stalk] of clump({ seed: 59, count: 15, spread: 0.25, lean: 0.06, heights: [0.29, 0.4] }).entries()) {
-    stem(m, stalk, 1, 0.01, 0x87a878);
+    stem(m, stalk, 1, 0.01, 0x87a878, STRAIGHT);
     const [x, y, z] = stalk.at(1);
     const size = 0.056 + 0.026 * ((i * 0.618) % 1);
     m.dome([x, y - 0.01, z], [size, 0.036, size], 3, 8, (up) => blend(0xa84a66, 0xf2acb6, up), (n) => 0.9 + 0.18 * Math.sin(n[0] * 8 + 1) * Math.sin(n[2] * 8), -0.4, 0.3);

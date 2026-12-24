@@ -21,6 +21,7 @@ const COURT_ROPE_Y = GROUND_Y - 2.12;
 const PARASOLS = [0xf3e6cf, 0xd98663, 0x9fb79a] as const;
 const CANVAS = [0xd98663, 0x7f9fb0] as const;
 const HIVES = [0xf0c95f, 0xf3e6cf, 0x9cc3cf] as const;
+const BANK_ROCKS = ["rocks_c", "rocks_a", "rocks_b"] as const;
 const BIRD_HOUSES = [0xd98663, 0x7f9fb0, 0xf0c95f, 0x9fb79a] as const;
 
 function furnishSite(gardener: Gardener, { patio, hall }: OfficePlan, site: Quad, surfaces: GroundPainter): void {
@@ -97,7 +98,8 @@ function digPond(gardener: Gardener, { x, z, r }: Disc, shore: Disc, surfaces: G
     const isBack = Math.sin(a) < -0.2;
     if (isBack && k % 3 === 0) gardener.put("reeds", px, pz, a, 0.95);
     else if (isBack && k % 3 === 1) gardener.put("fern", px, pz, a, 0.8);
-    else gardener.put(k % 3 ? "rocks_b" : "rocks_a", px, pz, a * 3, 0.45 + rnd() * 0.32);
+    else gardener.put(BANK_ROCKS[k % BANK_ROCKS.length]!, px, pz, Math.sin(k * 2.4) * 0.75, 0.5 + rnd() * 0.3);
+    if (!isBack) gardener.put("pebbles", x + Math.cos(a + 0.13) * POND.halfLength * 1.13, z + Math.sin(a + 0.13) * POND.halfWidth * 1.15, a, 0.8);
   }
   gardener.put("lily", x - 1.2, z - 0.6, 0.4, 1.2, { y: GROUND_Y + 0.045 });
   gardener.put("lily", x + 1.3, z - 0.7, 2.4, 1, { y: GROUND_Y + 0.045 });
