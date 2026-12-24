@@ -48,8 +48,8 @@ export const CENTRE_PIECES: Readonly<Record<string, () => Carver>> = {
     for (let i = 0; i < 12; i += 1) {
       a.at([0, 0, 0], [0, 0, ((i + 0.5) / 12) * TAU], () => {
         for (const z of [0.25, 0.47, 0.67]) {
-          a.box([0.24, 0.02, 0.17], [0, -0.588, z], WHITE, 0.008, PAINTED);
-          a.ball(0.014, [0, -0.606, z], BRASS, 0);
+          a.box([0.24, 0.02, 0.17], [0, -0.588, z], WHITE, 0, PAINTED);
+          a.ball(0.014, [0, -0.606, z], BRASS, 1);
         }
       });
     }
