@@ -1261,7 +1261,8 @@ export class DiscordVakhterBot implements DiscordVoiceBridge {
       const player = this.#player;
       if (!player || !this.#connection || bytes.byteLength === 0) return;
       const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      const ff = spawnPcm48kStereoDecoder(buf);
+      const ff = spawnPcm48kStereoDecoder();
+      ff.stdin.end(buf);
       let spawnFailed = false;
       ff.on("error", () => {
         spawnFailed = true;
