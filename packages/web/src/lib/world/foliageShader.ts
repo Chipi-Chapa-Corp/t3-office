@@ -11,6 +11,7 @@ const float = (value: number) => value.toFixed(5);
 
 export const LEAF_VERTEX_GLSL = `
 attribute vec4 facing;
+uniform vec4 uPeek;
 varying vec2 vLeaf;
 flat varying vec2 vCard;
 flat varying float vSkin;
@@ -72,7 +73,10 @@ if (isCard > 0.5) {
   float reach = distance(cameraPosition, foot);
   size *= thinning(detail, reach) * smoothstep(0.4, 1.5, distance(cameraPosition, spot));
   float parting = fract(seed * 13.0) * 1.3;
-  size *= 1.0 - smoothstep(parting, parting + 0.15, vState);
+  vec3 toFocus = uPeek.xyz - cameraPosition;
+  float between = clamp(dot(spot - cameraPosition, toFocus) / dot(toFocus, toFocus), 0.0, 1.0);
+  float beside = distance(spot, cameraPosition + toFocus * between);
+  size *= (1.0 - smoothstep(parting, parting + 0.15, vState)) * mix(1.0, smoothstep(0.6, 1.3, beside), min(1.0, vState * 2.0));
 #endif
   vec3 outward = normalize(mat3(batchingMatrix) * facing.xyz);
   vec3 toEye = normalize(cameraPosition - spot);

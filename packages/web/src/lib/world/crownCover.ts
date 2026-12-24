@@ -21,5 +21,5 @@ export function coverOf({ center, radius }: Crown, eye: THREE.Vector3, focus: TH
   outlook.subVectors(eye, center).divide(radius);
   sight.subVectors(focus, center).divide(radius).sub(outlook);
   const nearest = THREE.MathUtils.clamp(-outlook.dot(sight) / sight.lengthSq(), 0, 1);
-  return 1 - THREE.MathUtils.smoothstep(outlook.addScaledVector(sight, nearest).length(), 0.8, 1.15);
+  return 1 - THREE.MathUtils.smoothstep(outlook.addScaledVector(sight, nearest).length(), 1.1, 1.5);
 }
