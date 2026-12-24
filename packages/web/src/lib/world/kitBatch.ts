@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Kit } from "./kit.ts";
 import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
 import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_GLOSS_GLSL, LEAF_LIGHT, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, THINNING } from "./foliageShader.ts";
-import { KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
+import { BARKS, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
@@ -123,7 +123,7 @@ if (vSkin > ${LEAF_SKIN - 0.5}) {
   leafTilt = leaf.zw;
   kitTone *= mix(leaf.y, 0.96, smoothstep(0.16, 0.4, blur));
   kitTone *= mix(vec3(0.92, 0.97, 0.9), vec3(1.08, 1.04, 0.96), fract(vSeed * 7.0));
-} else if (vSkin > 0.5) {
+} else if (vSkin > 0.5 && vSkin < ${BARKS.leafy - 0.5}) {
   kitTone = barkTone(kitTone, int(vSkin), vSpot, vNormal * mat3(viewMatrix));
 } else if (vCode > ${MATTE_CODE}.5 && vCode < ${MATTE_CODE + 15}.5) {
   vec3 facing = abs(vNormal * mat3(viewMatrix));

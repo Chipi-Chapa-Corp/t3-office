@@ -4,7 +4,7 @@ export const MATTE_CODE = 240;
 export const SHADOW_SUFFIX = "#shadow";
 export const LEVEL_SUFFIXES = ["#mid", "#far"] as const;
 
-export const BARKS = { furrowed: 1, birch: 2, plane: 3, pine: 4, banded: 5, smooth: 6 } as const;
+export const BARKS = { furrowed: 1, birch: 2, plane: 3, pine: 4, banded: 5, smooth: 6, leafy: 7 } as const;
 export type Bark = keyof typeof BARKS;
 
 export const LEAF_KINDS = ["oval", "lobed", "star", "sprig", "needle", "petal", "feather"] as const;
