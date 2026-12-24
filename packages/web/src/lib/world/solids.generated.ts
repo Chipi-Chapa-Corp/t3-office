@@ -86,6 +86,9 @@ export const WORLD_SOLIDS = {
     { x: 0, z: -0.013, halfW: 0.975, halfD: 0.062, round: 0, bottom: 0, top: 0.95 },
     { x: -0.75, z: -0.112, halfW: 0.1, halfD: 0.038, round: 0, bottom: 0, top: 0.95 },
   ],
+  basketball: [
+    { x: 0, z: 0, halfW: 0.025, halfD: 0.05, round: 0, bottom: 0, top: 0.146 },
+  ],
   bass_guitar: [
   ],
   bee_hive: [
@@ -806,6 +809,8 @@ export const WORLD_SOLIDS = {
   hoop: [
     { x: 0, z: -0.687, halfW: 0.1, halfD: 0.037, round: 0, bottom: 0, top: 2.6 },
     { x: 0, z: -0.525, halfW: 0.1, halfD: 0.025, round: 0, bottom: 0, top: 2.6 },
+  ],
+  hoop_net: [
   ],
   hydrangea: [
     { x: 0, z: 0, halfW: 0, halfD: 0, round: 0.84, bottom: 0, top: 1.073 },
