@@ -41,7 +41,7 @@ function rideFrom(at: { readonly x: number; readonly z: number }, angle: number,
 }
 
 const kicker = { x: park.cx + 9, z: park.cz };
-const quarterFoot = { x: park.minX + 5.5, z: park.cz };
+const quarterFoot = { x: park.minX + 5.75, z: park.cz };
 
 describe.each(FRAME_RATES)("a skateboard at %i frames a second", (fps) => {
   it("needs pushing on the flat, tops out below a bicycle and rolls out", () => {
