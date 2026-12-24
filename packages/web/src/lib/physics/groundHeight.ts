@@ -30,8 +30,12 @@ export function sampleFloorUnder(world: GroundWorld, x: number, y: number, z: nu
   return highestUnderRamps(world, x, z, world.exterior?.floors.under(x, y, z, clock).y ?? LAWN_Y) + sampleSkateparkSurface(toLayoutX(x), toLayoutY(z), world.layout).surfaceY;
 }
 
-export function sampleFloorOf(world: GroundWorld, standing: Standing, clock: number, at: Pick<Standing, "x" | "z"> = standing): number {
-  return world.exterior && standing.floor !== GROUND_FLOOR ? world.exterior.floors.levelOf(standing, clock, at) : sampleGroundUnderRamps(world, at.x, at.z);
+export function sampleFloorOf(world: GroundWorld, standing: Standing, clock: number): number {
+  return world.exterior && standing.floor !== GROUND_FLOOR ? world.exterior.floors.levelOf(standing, clock) : sampleGroundUnderRamps(world, standing.x, standing.z);
+}
+
+export function sampleFloorUnderway(world: GroundWorld, at: Pick<Standing, "x" | "z">, to: Standing, before: number, clock: number): number {
+  return world.exterior?.floors.levelUnderway(at, to, before, clock) ?? sampleGroundUnderRamps(world, at.x, at.z);
 }
 
 export function sampleGroundHeight(world: GroundWorld, x: number, z: number): number {

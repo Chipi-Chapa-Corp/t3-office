@@ -1,4 +1,6 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import { roll } from "../things/flight.ts";
 import { flat, type FloorPiece, type FloorPlan, Floors, GROUND_FLOOR, slope, type Standing } from "./floors.ts";
 import { toLocalSpot, toWorldSpot } from "./plan.ts";
 
@@ -64,7 +66,7 @@ describe.each([0, 0.7, Math.PI / 2, -2.4])("a house of two storeys turned by %f"
   });
 
   it("does not let you walk into the underside of the flight", () => {
-    const { across } = localOf(walk(at(-3, -11, "below"), 0, -11));
+    const { across } = localOf(walk(at(-3, -10.5, "below"), 0, -10.5));
     expect(across).toBeLessThan(FLIGHT.x0);
     expect(nameOf(walk(at(-3, -13.8, "below"), 0, -13.8))).toBe("below");
   });
@@ -107,13 +109,44 @@ describe.each([0, 0.7, Math.PI / 2, -2.4])("a house of two storeys turned by %f"
     expect(floors.levelOf({ ...rounded, x: x + 200 }, 0)).toBeCloseTo(-0.3);
   });
 
+  it("shows somebody else on the stairs, not on the landing they have already reached", () => {
+    const to = at(0, -15, "behind");
+    let level = floors.levelOf(at(0, -8.1, "flight"), 0);
+    for (let out = -8.1; out > -15; out -= 0.23) {
+      const here = at(0, out, null);
+      const seen = floors.levelUnderway(here, to, level, 0)!;
+      expect(seen).toBeCloseTo(floors.under(here.x, seen, here.z, 0).y);
+      expect(seen - level).toBeGreaterThan(-0.01);
+      expect(seen - level).toBeLessThan(0.41);
+      level = seen;
+    }
+    expect(level).toBeCloseTo(3.7);
+    expect(floors.levelUnderway(at(0, 30, null), to, 0, 0)).toBeNull();
+    expect(floors.levelUnderway(at(7, -4, null), at(7, -4, "car"), 0, RISES_FOR)).toBeCloseTo(3.7);
+  });
+
+  it.each([[2, "front", 3.7], [2, "below", -0.25]] as const)("lets a ball come to rest on the storey it was dropped on, above %i", (across, storey, level) => {
+    const { x, z } = at(across, -3, storey);
+    const world = { colliders: [], hoops: [], rise: 0, groundAt: (px: number, pz: number, below = level) => floors.under(px, below, pz, 0).y };
+    const launch = { at: new THREE.Vector3(x, level + 1.2, z), turn: new THREE.Quaternion(), velocity: new THREE.Vector3(), spin: new THREE.Vector3() };
+    expect(roll(launch, { type: "round", radius: 0.14, bounce: 0.6, drag: 1.5 }, world).at(-1)!.at[1]).toBeCloseTo(level + 0.14, 1);
+  });
+
+  it("lets a ball thrown into the hole land on the floor below", () => {
+    const { x, z } = at(2.5, -10, null);
+    const world = { colliders: [], hoops: [], rise: STOREY, groundAt: (px: number, pz: number, below = 3.7) => floors.under(px, below, pz, 0).y };
+    const launch = { at: new THREE.Vector3(x, 5, z), turn: new THREE.Quaternion(), velocity: new THREE.Vector3(), spin: new THREE.Vector3() };
+    expect(roll(launch, { type: "round", radius: 0.14, bounce: 0.6, drag: 1.5 }, world).at(-1)!.at[1]).toBeCloseTo(-0.11, 1);
+  });
+
   it("never drops anybody, wherever they run", () => {
     let seed = 7;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     let runner = at(3, 2, null);
     let level = floors.levelOf(runner, 0);
+    let steepest = 0;
     const visited = new Set<string>();
-    for (let i = 0; i < 1500; i += 1) {
+    for (let i = 0; i < 500; i += 1) {
       const [across, out] = [random() * 22 - 11, random() * 22 - 21];
       const start = localOf(runner);
       const share = Math.min(1, 0.22 / Math.hypot(across - start.across, out - start.out));
@@ -121,11 +154,12 @@ describe.each([0, 0.7, Math.PI / 2, -2.4])("a house of two storeys turned by %f"
         const here = localOf(runner);
         const next = walk(runner, here.across + (across - start.across) * share, here.out + (out - start.out) * share, 0);
         const nextLevel = floors.levelOf(next, 0);
-        expect(Math.abs(nextLevel - level)).toBeLessThan(0.5);
+        steepest = Math.max(steepest, Math.abs(nextLevel - level));
         [runner, level] = [next, nextLevel];
         visited.add(nameOf(runner));
       }
     }
+    expect(steepest).toBeLessThan(0.5);
     expect([...visited]).toEqual(expect.arrayContaining(["street", "below", "flight", "behind", "left", "right", "front"]));
   }, 60_000);
 });

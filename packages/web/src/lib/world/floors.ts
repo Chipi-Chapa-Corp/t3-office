@@ -9,6 +9,7 @@ const FOOTPRINT = 0.3;
 const SLOPE_UNDER_FOOT = 0.45;
 const TOUCH = 0.001;
 const BESIDE = 0.6;
+const ARRIVED = 0.1;
 const AROUND = [[-FOOTPRINT, 0], [FOOTPRINT, 0], [0, -FOOTPRINT], [0, FOOTPRINT]] as const;
 const STILL = { across: 0, out: 0 } as const;
 
@@ -99,6 +100,13 @@ export class Floors {
     return plan ? plan.y + this.#riseIn(plan, floor, at.x, at.z, clock) : this.groundAt(at.x, at.z);
   }
 
+  levelUnderway(at: { readonly x: number; readonly z: number }, to: Standing, before: number, clock: number): number | null {
+    if (!this.#sites.some(({ cover }) => inQuad(cover, at.x, at.z))) return null;
+    const surfaces = this.#surfacesAt(at.x, at.z, clock);
+    if (surfaces.length === 0 || Math.hypot(to.x - at.x, to.z - at.z) < ARRIVED) return this.levelOf(to, clock, at);
+    return surfaces.reduce((best, { y }) => (Math.abs(y - before) < Math.abs(best - before) ? y : best), Infinity);
+  }
+
   driftOf({ x, z, floor }: Standing, clock: number): { readonly x: number; readonly z: number } {
     const plan = this.#planOf(x, z, floor);
     const { across, out } = plan?.pieces[floor - 1]!.drift?.(clock) ?? STILL;
@@ -138,7 +146,7 @@ export class Floors {
     if (floor === GROUND_FLOOR) return null;
     const holds = (reach: number) => this.#sites.find(({ plan, cover }) => {
       const piece = plan.pieces[floor - 1];
-      if (!piece || !inQuad(cover, x, z, reach)) return false;
+      if (!piece || !inQuad(cover, x, z, reach * 2)) return false;
       const { across, out } = toLocalSpot(plan, x, z);
       return inQuad(piece.quad, across, out, reach);
     });
