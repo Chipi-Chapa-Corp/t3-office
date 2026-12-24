@@ -2,6 +2,7 @@ import type { Glazing } from "../facadeShader.ts";
 import type { Finish, Opening } from "../masonry.ts";
 import type { Building } from "../plan.ts";
 import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
+import { roomBehind } from "./yard.ts";
 
 export const REVEAL = 0.2;
 export const TOWER = { reach: 1.95, inset: 0.8, apothem: 1.4 } as const;
@@ -22,6 +23,7 @@ export interface Lot {
   readonly number: number;
   readonly left: Flank;
   readonly right: Flank;
+  readonly behind: number;
 }
 
 export interface House {
@@ -73,7 +75,7 @@ export function isOpen({ gap }: Flank): boolean {
 
 const OPEN: Flank = { gap: Infinity, height: 0 };
 
-function lotOf(b: Building, rows: readonly Building[], number: number): Lot {
+function flanksOf(b: Building, rows: readonly Building[]): Pick<Lot, "left" | "right"> {
   const cos = Math.cos(b.rotY);
   const sin = Math.sin(b.rotY);
   let left = OPEN;
@@ -96,12 +98,12 @@ function lotOf(b: Building, rows: readonly Building[], number: number): Lot {
     if (along < 0) left = flank;
     else right = flank;
   }
-  return { number, left, right };
+  return { left, right };
 }
 
 export function surveyLots(buildings: readonly Building[]): ReadonlyMap<Building, Lot> {
   const rows = buildings.filter(({ kind }) => kind === "shop" || kind === "cinema" || kind === "civic");
-  return new Map(rows.map((b, i) => [b, lotOf(b, rows, i * 2 + 1)]));
+  return new Map(rows.map((b, i) => [b, { number: i * 2 + 1, ...flanksOf(b, rows), behind: roomBehind(b, buildings) }]));
 }
 
 export interface Reveal {
