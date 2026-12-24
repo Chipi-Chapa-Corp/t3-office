@@ -1074,6 +1074,10 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     targetZoneId: z.string().nullable(),
   }),
   z.object({
+    type: z.literal("voice_levels"),
+    levels: z.record(z.string(), z.number().min(0).max(1)),
+  }),
+  z.object({
     type: z.literal("voice_transcript"),
     committed: z.string(),
     tentative: z.string(),

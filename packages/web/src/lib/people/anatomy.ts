@@ -5,6 +5,9 @@ import { type Bind, type Bone, type Ring, collapse, profile, rigid, smooth } fro
 export type Side = -1 | 1;
 export const SIDES: readonly Side[] = [-1, 1];
 export const HIP_HEIGHT = 0.82;
+export const EYE_HEIGHT = 0.114;
+export const LASH_HEIGHT = 0.0245;
+export const SMILE_HEIGHT = 0.0425;
 export const NECK_BASE = 1.395;
 
 interface Shape {
@@ -107,6 +110,9 @@ export function shapeBody(look: Look): Body {
     skirtFront: [0, HIP_HEIGHT, 0],
     skirtBack: [0, HIP_HEIGHT, 0],
     mouth: [0, NECK_BASE + 0.05, 0.1085],
+    gaze: [0, NECK_BASE + EYE_HEIGHT, 0],
+    lashes: [0, NECK_BASE + EYE_HEIGHT, 0],
+    smile: [0, NECK_BASE + SMILE_HEIGHT, 0.1085],
   };
   for (const side of SIDES) {
     const name = side < 0 ? "left" : "right";
