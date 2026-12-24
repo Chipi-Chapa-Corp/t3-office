@@ -6,7 +6,6 @@ import { pageValue } from "./pageState.ts";
 
 const QUIET_MS = 10_000;
 const READY_TIMEOUT_MS = 20_000;
-const LOADER_FADE_MS = 450;
 const STILL_FADE_MS = 200;
 const INPUT_EVENTS = ["pointerdown", "pointermove", "wheel", "keydown", "visibilitychange"] as const;
 
@@ -141,8 +140,8 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
     });
     handover.onReady = null;
     if (still) {
-      window.setTimeout(() => (still.style.opacity = "0"), LOADER_FADE_MS);
-      window.setTimeout(() => still.remove(), LOADER_FADE_MS + STILL_FADE_MS);
+      still.style.opacity = "0";
+      window.setTimeout(() => still.remove(), STILL_FADE_MS);
     }
     if (shown !== next) return;
     previous = null;

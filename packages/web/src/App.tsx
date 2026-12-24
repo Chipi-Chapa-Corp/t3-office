@@ -116,7 +116,7 @@ import {
   shouldIgnoreGlobalVakhterShortcut,
 } from "./lib/keyboardShortcuts.ts";
 import { getDiscordActivity } from "./lib/discordActivity.ts";
-import { announceJoined, announceReady, leaveAfterHandover, useLiveUpdate } from "./lib/liveUpdate.tsx";
+import { announceJoined, leaveAfterHandover, useLiveUpdate } from "./lib/liveUpdate.tsx";
 import { useSurvivingState } from "./lib/pageState.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
 import { preloadOfficeModels } from "./lib/modelLoader.ts";
@@ -513,7 +513,6 @@ export function App() {
   const reportLaunch = useCallback(() => {
     const timings = takeLaunchTimings(serverClockOffsetRef.current);
     if (timings) clientRef.current?.send({ type: "launch_timings", timings });
-    announceReady();
   }, []);
 
   const showError = useCallback((message: string) => {
