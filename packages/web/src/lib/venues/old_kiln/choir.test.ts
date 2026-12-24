@@ -10,7 +10,7 @@ import { openChoir } from "./choir.ts";
 import { digOldKiln } from "./plan.ts";
 
 const { chambers } = digOldKiln(() => 0);
-const ROOM: Room = { halfWidth: 3, back: -34, front: -6, height: 4, doorX: 0, paint: 0, seed: 1 };
+const ROOM: Room = { halfWidth: 3, back: -34, front: -6, height: 4, deep: 0, doorX: 0, paint: 0, seed: 1, parts: [] };
 const FRAME = 1 / 30;
 const START = 5_000;
 

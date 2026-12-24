@@ -8,8 +8,8 @@ import { MISSING, OLD_POTS } from "../pottery/song.ts";
 import { KILN, KILN_AT } from "../pottery/sizes.ts";
 import { archAt, type Chamber, CRAWLWAY, digOldKiln, LIFT, NICHE, OVERLAP, PASSAGE, type Vault } from "./plan.ts";
 
-const BRICK = 0.36;
-const COURSES = 26;
+const BRICK = 0.44;
+const COURSES = 22;
 const RIBS = 6;
 const [FRESH, ANCIENT] = [0x9c5a42, 0x54423b] as const;
 const [HONEY, ASH, GLASS, THICK_GLASS, SOOT, SAND, STONE] = [0x8a6a35, 0xa99f88, 0x5d7350, 0x38503f, 0x1d1715, 0x85745e, 0x8a7966] as const;
