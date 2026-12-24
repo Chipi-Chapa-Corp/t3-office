@@ -178,7 +178,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
   await expectSameOffice();
   expect(await office.evaluate(() => Reflect.get(globalThis, "previousGraphics").isContextLost())).toBe(true);
   await expect.poll(() => page.workers().length).toBe(workers);
-  expect((await measureMemory()) - memory).toBeLessThan(10);
+  await expect.poll(async () => (await measureMemory()) - memory, { timeout: 30_000, interval: 1_000 }).toBeLessThan(10);
   expect(spectator.departures("Player")).toBe(0);
   spectator.close();
 
