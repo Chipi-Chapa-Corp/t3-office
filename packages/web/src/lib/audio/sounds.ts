@@ -69,6 +69,16 @@ const CUSHION: Body = { low: 70, high: 620, modes: 12, tilt: -4, ring: 0.012, da
 const GROUND: Body = { low: 95, high: 700, modes: 12, tilt: -3.7, ring: 0.008, damping: 0.22 };
 const TIN: Body = { low: 380, high: 7600, modes: 15, tilt: -3, ring: 0.03, damping: 0.4 };
 const COIN: Ring = { hz: 5200, partials: [1, 1.07, 1.77], split: 0.002, brightness: 0.7, ring: 0.06 };
+const QUARTER = [
+  { hz: 1895, share: 0.6, decay: 0.014 },
+  { hz: 3695, share: 0.9, decay: 0.012 },
+  { hz: 4330, share: 0.25, decay: 0.01 },
+  { hz: 5955, share: 1, decay: 0.012 },
+  { hz: 7020, share: 0.8, decay: 0.012 },
+  { hz: 8815, share: 0.5, decay: 0.006 },
+  { hz: 9890, share: 0.25, decay: 0.006 },
+  { hz: 12230, share: 0.3, decay: 0.005 },
+];
 const SHOP_BELL: Ring = { hz: 1850, partials: [1, 2.42, 4.17, 6.22], split: 0.005, brightness: 0.6, ring: 0.26 };
 const BIKE_BELL: Ring = { hz: 2350, partials: [1, 2.42, 4.17], split: 0.006, brightness: 0.65, ring: 0.2 };
 const APPLE: Body = { low: 500, high: 11000, modes: 30, tilt: 1, ring: 0.004, damping: 0.5 };
@@ -177,6 +187,11 @@ function addSqueak(
     const wave = shares.reduce((sum, overtone, index) => sum + overtone * Math.sin(2 * Math.PI * (index + 1) * phase), 0);
     out[start + i]! += gain * edge * (grip + (nextGrip - grip) * phase) * wave;
   }
+}
+
+function addQuarter(out: Signal, random: Random, at: number, gain: number): void {
+  for (const { hz, share, decay } of QUARTER) addMode(out, { hz, gain: gain * share * random() ** 1.5, decay, at, attack: 0.0003 });
+  addImpact(out, random, LATCH, { at, gain: gain * 0.35, contact: 0.00005 });
 }
 
 function addBounces(
@@ -582,18 +597,18 @@ export const SOUNDS = {
   },
   coin: {
     variants: 4,
-    seconds: 0.8,
-    level: -40,
-    reach: 18,
+    seconds: 0.56,
+    level: -47,
+    reach: 15,
+    echo: 0.4,
     render(out, random) {
-      const pitch = between(random, 0.94, 1.06);
-      let at = 0.002;
-      for (let bounce = 0; bounce < 9; bounce += 1) {
-        const gain = 0.72 ** bounce * between(random, 0.7, 1);
-        addRing(out, random, COIN, at, gain * 0.2, pitch);
-        addImpact(out, random, WOOD, { at, gain: gain * 0.2, contact: 0.00008 });
-        at += 0.13 * 0.76 ** bounce * between(random, 0.85, 1.15);
-      }
+      for (const [at, gain] of [[0.002, 0.8], [0.036, 1], [0.05, 0.6], [0.098, 0.4]] as const) addQuarter(out, random, at * between(random, 0.93, 1.07), gain * 0.2);
+      [659.25, 783.99, 987.77, 1318.51].forEach((hz, index) => {
+        const hold = index === 3 ? 0.06 : 0.03;
+        for (const overtone of [1, 3, 5]) {
+          addMode(out, { hz: hz * overtone, gain: 0.035 / overtone ** 1.6, decay: index === 3 ? 0.04 : 0.008, attack: 0.004, hold, at: 0.13 + index * 0.055 });
+        }
+      });
     },
   },
   laser: {
