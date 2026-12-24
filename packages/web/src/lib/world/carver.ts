@@ -441,16 +441,18 @@ export class Carver {
     mesh.add(draft, matrix, world, facing, color, finish.foot, this.#codeOf(finish), finish.smooth ?? crease, skins, half === "cut");
   }
 
-  build(): PackedGeometry {
-    const first = this.#mesh.cornerCount;
+  build(isFine = false): PackedGeometry {
     if (this.#half) this.#mesh.reflect(this.#half);
-    const end = this.#mesh.cornerCount;
-    const shaded = this.#mesh.pack(this.#reach);
+    const { geometry: shaded, startInMain, startInHalf, firstOfHalf } = this.#mesh.pack(this.#reach, isFine);
+    const end = shaded.index.length;
     const packed = this.#trim ? assemble([{ geometry: shaded, matrix: null }, { geometry: this.#trim.build(), matrix: null }]) : shaded;
     if (this.#goods.length === 0) return packed;
-    const goods = this.#goods.flatMap(({ kind, start, count, isHalf, frame }) =>
-      isHalf ? [{ kind, start: first + start, count, frame }, { kind, start: end - start - count, count, frame: frame.clone().premultiply(MIRROR).multiply(MIRROR) }] : [{ kind, start, count, frame }],
-    );
+    const goods = this.#goods.flatMap(({ kind, start, count, isHalf, frame }) => {
+      const startOf = isHalf ? startInHalf : startInMain;
+      const [from, to] = [startOf(start), startOf(start + count)];
+      if (!isHalf) return [{ kind, start: from, count: to - from, frame }];
+      return [{ kind, start: firstOfHalf + from, count: to - from, frame }, { kind, start: end - to, count: to - from, frame: frame.clone().premultiply(MIRROR).multiply(MIRROR) }];
+    });
     return { ...packed, goods: goods.map(({ frame, ...good }) => ({ ...good, ...measureGood(packed, good.start, good.count, frame) })) };
   }
 

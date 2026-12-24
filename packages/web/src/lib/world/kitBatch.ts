@@ -150,7 +150,7 @@ if (vSkin > ${DRIFT_SKIN - 0.5}) {
   float grainSize = length(fwidth(bed)) * 7.0;
   kitTone *= mix(leafage(bed * 7.0), 0.92, smoothstep(0.35, 0.9, grainSize));
 }
-cavity = vOpen;
+cavity = vOpen * vOpen;
 float isMade = step(vSkin, 0.5);
 vec3 alongX = dFdx(vViewPosition);
 vec3 alongY = dFdy(vViewPosition);

@@ -42,8 +42,10 @@ describe("a model put together from finished parts", () => {
     const [plain, trimmed] = [draw(false), draw(true)];
     expect(reachOf(trimmed, 1)).toEqual(reachOf(plain, 1));
     expect(trimmed.index.length).toBe(plain.index.length);
-    expect(trimmed.position.at(-1)).toBe(0);
-    expect(plain.position.at(-1)).toBeGreaterThan(0);
+    const deepestOf = ({ position }: ReturnType<typeof draw>, from: number) => Math.max(...position.filter((_, i) => i >= from && i % 4 === 3));
+    const trimFrom = trimmed.position.length - plain.position.length / 2;
+    expect(deepestOf(trimmed, trimFrom)).toBe(0);
+    expect(deepestOf(plain, trimFrom)).toBeGreaterThan(0);
   });
 
   it("knows how deep every corner of a shelf lies, and leaves its paint clean", () => {
@@ -57,7 +59,7 @@ describe("a model put together from finished parts", () => {
     const onLowerBoard = (y: number, up: number) => Math.abs(y - 0.61) < 0.002 && up > 100;
     const [atTheBack, atTheFront] = [depthsOf((y, z, up) => onLowerBoard(y, up) && z < -0.19), depthsOf((y, z, up) => onLowerBoard(y, up) && z > 0.19)];
     expect(atTheBack.length).toBeGreaterThan(0);
-    expect(Math.min(...atTheBack)).toBeGreaterThan(Math.max(...atTheFront) + 25);
+    expect(Math.min(...atTheBack)).toBeGreaterThan(Math.max(...atTheFront) + 10);
     expect(new Set(Array.from({ length: tone.length / 4 }, (_, i) => tone.subarray(i * 4, i * 4 + 3).join()))).toEqual(new Set(["154,109,71"]));
   });
 });

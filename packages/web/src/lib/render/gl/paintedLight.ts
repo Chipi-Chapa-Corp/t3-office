@@ -95,7 +95,7 @@ ReflectedLight lightUp( vec3 color, vec3 normal, vec4 finish ) {
   vec3 spot = cameraPosition - viewToWorld * vViewPosition;
   Lamplight lamplight = lamplightAt( spot, facing, grainOf( gl_FragCoord.yx ) );
   float openness = cavity * ( 1.0 - 0.94 * lamplight.indoors );
-  lamplight.color *= 0.5 + 0.5 * cavity;
+  lamplight.color *= 0.12 + 0.88 * cavity;
   vec3 sun = directionalLights[ 0 ].color * sunlightAt( spot, viewToWorld * sunward );
   vec3 rim = directionalLights[ 1 ].color * openness;
   float sunSlope = FACING_LIGHT( dot( normal, sunward ), sunward );

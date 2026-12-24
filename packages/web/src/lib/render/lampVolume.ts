@@ -118,7 +118,7 @@ flat varying vec4 vGlow;
 flat varying vec4 vRoom;
 flat varying vec4 vStorey;
 varying vec3 vSpot;
-bool isCast( int cast ) { return int( vStorey.y ) == cast; }
+bool isCast( int kind ) { return int( vStorey.y ) == kind; }
 void main() {
   vec2 across = vec2( cos( vStorey.x ), - sin( vStorey.x ) );
   vec2 inRoom = vSpot.xz - vRoom.xy;

@@ -1,10 +1,13 @@
 const GOLDEN = 2.399963;
-const RAYS = 6;
+const RAYS = 14;
 const STEPS = 6;
+const OPEN_ENOUGH = 1.1;
 const FIRST_STEP = 1.6;
 const STEPS_PER_RAY = 5;
 const GROUND_OCCLUSION = 0.65;
 const SAMPLE_SPACING = 0.95;
+const GLANCE = 1.5;
+const GLANCES = [1.6, 3.4] as const;
 const LOCAL_RAYS = Float64Array.from({ length: RAYS * 3 }, (_, i) => {
   const ray = Math.floor(i / 3);
   const flat = Math.sqrt((ray + 0.5) / RAYS);
@@ -48,7 +51,7 @@ function layFan(fan: number, tiltX: number, tiltY: number, tiltZ: number): void 
 }
 
 export class VoxelShade {
-  readonly #cell: number;
+  readonly cell: number;
   #x0 = 0;
   #y0 = 0;
   #z0 = 0;
@@ -56,7 +59,7 @@ export class VoxelShade {
   #layer = 0;
 
   constructor(points: Float64Array, pointCount: number, index: Uint32Array, cornerCount: number, twinCornerCount: number, reach: number) {
-    this.#cell = reach / STEPS;
+    this.cell = reach / STEPS;
     this.#measure(points, pointCount, twinCornerCount > 0);
     this.#fill(points, index, cornerCount - twinCornerCount, twinCornerCount);
   }
@@ -78,8 +81,8 @@ export class VoxelShade {
       x1 = Math.max(x1, -x0);
       x0 = -x1;
     }
-    const start = (low: number) => Math.floor(low / this.#cell) - STEPS - 1;
-    const size = (high: number, from: number) => Math.floor(high / this.#cell) + STEPS + 2 - from;
+    const start = (low: number) => Math.floor(low / this.cell) - STEPS - 1;
+    const size = (high: number, from: number) => Math.floor(high / this.cell) + STEPS + 2 - from;
     this.#x0 = start(x0);
     this.#y0 = start(y0);
     this.#z0 = start(z0);
@@ -91,7 +94,7 @@ export class VoxelShade {
   }
 
   #fill(points: Float64Array, index: Uint32Array, cornerCount: number, twinnedCount: number): void {
-    const scale = 1 / this.#cell;
+    const scale = 1 / this.cell;
     const across = this.#across;
     const layer = this.#layer;
     const cells = filled;
@@ -130,6 +133,32 @@ export class VoxelShade {
     }
   }
 
+  isCrowded(spot: Float64Array, facing: Float64Array, a: number, b: number, c: number): boolean {
+    const [p, q, r] = [a * 3, b * 3, c * 3];
+    const [nx, ny, nz] = [facing[p]!, facing[p + 1]!, facing[p + 2]!];
+    if (nz < 0.5 && Math.min(spot[p + 2]!, spot[q + 2]!, spot[r + 2]!) < this.cell * (STEPS - 1)) return true;
+    const cells = filled;
+    const [across, layer] = [this.#across, this.#layer];
+    const scale = 1 / this.cell;
+    const [ax, ay, az] = [spot[p]! * scale - this.#x0, spot[p + 1]! * scale - this.#y0, spot[p + 2]! * scale - this.#z0];
+    const [ux, uy, uz] = [spot[q]! * scale - this.#x0 - ax, spot[q + 1]! * scale - this.#y0 - ay, spot[q + 2]! * scale - this.#z0 - az];
+    const [vx, vy, vz] = [spot[r]! * scale - this.#x0 - ax, spot[r + 1]! * scale - this.#y0 - ay, spot[r + 2]! * scale - this.#z0 - az];
+    const along = Math.max(1, Math.ceil(Math.sqrt(ux * ux + uy * uy + uz * uz) / GLANCE));
+    const down = Math.max(1, Math.ceil(Math.sqrt(vx * vx + vy * vy + vz * vz) / GLANCE));
+    for (const height of GLANCES) {
+      const [px, py, pz] = [ax + nx * height, ay + ny * height, az + nz * height];
+      for (let u = 0; u <= along; u += 1) {
+        const s = u / along;
+        const [x, y, z] = [px + ux * s, py + uy * s, pz + uz * s];
+        for (let v = 0; v <= down * (1 - s); v += 1) {
+          const t = v / down;
+          if (cells[((z + vz * t) | 0) * layer + ((y + vy * t) | 0) * across + ((x + vx * t) | 0)] !== 0) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   openness(x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
     const fan = fanFor(nx, ny, nz);
     const rays = fans;
@@ -137,9 +166,9 @@ export class VoxelShade {
     const across = this.#across;
     const layer = this.#layer;
     const ground = -this.#z0;
-    const px = x / this.#cell - this.#x0;
-    const py = y / this.#cell - this.#y0;
-    const pz = z / this.#cell - this.#z0;
+    const px = x / this.cell - this.#x0;
+    const py = y / this.cell - this.#y0;
+    const pz = z / this.cell - this.#z0;
     let hidden = 0;
     for (let ray = fan; ray < fan + FAN; ray += 3) {
       const dx = rays[ray]!;
@@ -162,6 +191,6 @@ export class VoxelShade {
         gz += dz;
       }
     }
-    return 1 - hidden / RAYS;
+    return Math.min(1, (1 - hidden / RAYS) * OPEN_ENOUGH);
   }
 }

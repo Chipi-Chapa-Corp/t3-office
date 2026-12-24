@@ -14,7 +14,7 @@ function measureSolids({ position, tone, index }: PackedGeometry): SolidShape[] 
 }
 
 export function bakeVenue(recipes: Recipes): Parcel<VenuePack> {
-  const carved = carveRecipes(recipes);
+  const carved = carveRecipes(recipes, true);
   return wrapParcel({
     kit: joinKits(carved.map(([name, geometry]) => packModel(name, geometry))),
     solids: Object.fromEntries(carved.filter(([name]) => !name.includes("#")).map(([name, geometry]) => [name, measureSolids(geometry)])),

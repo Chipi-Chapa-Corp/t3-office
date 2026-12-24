@@ -51,7 +51,7 @@ export function carveOnApproach(names: readonly string[]): [string, PackedGeomet
   const wanted = new Set(names.map(familyOf));
   const whole = IN_PIECES.filter(({ model }) => wanted.has(familyOf(model)));
   const needed = new Set([...wanted, ...whole.flatMap(partsOf).map(familyOf)]);
-  const carved = carveRecipes(Object.fromEntries(Object.entries(ON_APPROACH).filter(([name]) => needed.has(familyOf(name)))));
+  const carved = carveRecipes(Object.fromEntries(Object.entries(ON_APPROACH).filter(([name]) => needed.has(familyOf(name)))), true);
   const parts = new Map(carved);
   return [...carved, ...whole.map((spec): [string, PackedGeometry] => [spec.model, assembleThing(spec, parts)])];
 }

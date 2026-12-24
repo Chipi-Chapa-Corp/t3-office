@@ -109,11 +109,11 @@ export function packModel(name: string, { levels = [], goods = [], ...geometry }
   };
 }
 
-export function carveRecipes(recipes: Readonly<Record<string, () => Carver>>): [string, PackedGeometry][] {
+export function carveRecipes(recipes: Readonly<Record<string, () => Carver>>, isFine = false): [string, PackedGeometry][] {
   return Object.entries(recipes).flatMap(([name, make]) => {
     const carver = make();
     const caster = carver.buildCaster();
-    const body: [string, PackedGeometry] = [name, carver.build()];
+    const body: [string, PackedGeometry] = [name, carver.build(isFine)];
     return caster ? [body, [name + SHADOW_SUFFIX, caster]] : [body];
   });
 }
