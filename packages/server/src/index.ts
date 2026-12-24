@@ -1682,6 +1682,7 @@ export async function startOfficeServer(
     options.stateFile ? path.join(path.dirname(options.stateFile), "things.json") : null,
     office,
     broadcast,
+    (bytes) => storeOfficeAttachment("image/jpeg", bytes),
   );
   const arcade = new Arcade(options.stateFile ? path.join(path.dirname(options.stateFile), "arcade.json") : null, office, broadcast);
   const benches = new Benches(options.stateFile ? path.join(path.dirname(options.stateFile), "benches.json") : null);

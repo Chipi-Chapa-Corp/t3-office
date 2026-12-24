@@ -18,6 +18,7 @@ const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest |
   "use_thing",
   "wear_thing",
   "write_thing",
+  "snap_thing",
   "finish_thing",
   "water_things",
   "put_thing",
@@ -33,12 +34,14 @@ export class ThingDesk {
   readonly things: ThingRegistry;
   readonly #office: OfficeState;
   readonly #broadcast: (message: ServerMessage) => void;
+  readonly #keepJpeg: (bytes: Uint8Array) => string;
   readonly #timer: ReturnType<typeof setInterval>;
 
-  constructor(filePath: string | null, office: OfficeState, broadcast: (message: ServerMessage) => void) {
+  constructor(filePath: string | null, office: OfficeState, broadcast: (message: ServerMessage) => void, keepJpeg: (bytes: Uint8Array) => string) {
     this.things = new ThingRegistry(filePath);
     this.#office = office;
     this.#broadcast = broadcast;
+    this.#keepJpeg = keepJpeg;
     this.#timer = setInterval(() => this.tidy(), TIDY_EVERY_MS);
     this.#timer.unref();
   }
@@ -62,8 +65,15 @@ export class ThingDesk {
       return;
     }
     if (request.type === "water_things") {
-      const ids = this.things.water(request, avatarId);
-      if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids });
+      this.#sayGoneHome(this.things.water(request, avatarId));
+      return;
+    }
+    if (request.type === "snap_thing") {
+      const { type: _type, jpeg, ...print } = request;
+      if (this.things.heldBy(avatarId)?.id !== print.id) return;
+      const thing = this.things.snap({ ...print, picture: this.#keepJpeg(Buffer.from(jpeg, "base64")) }, avatarId);
+      if (thing) this.#broadcast({ type: "thing_updated", thing });
+      this.#sayGoneHome(this.things.clearOldPhotos());
       return;
     }
     const updated = this.#carryOut(request, avatarId);
@@ -76,18 +86,23 @@ export class ThingDesk {
   }
 
   tidy(): void {
-    const ids = this.things.sendHome({
-      layout: this.#office.getLayout(),
-      isPresent: (avatarId) => this.#office.getAvatar(avatarId) !== null,
-    });
-    if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids });
+    this.#sayGoneHome(
+      this.things.sendHome({
+        layout: this.#office.getLayout(),
+        isPresent: (avatarId) => this.#office.getAvatar(avatarId) !== null,
+      }),
+    );
   }
 
   stop(): void {
     clearInterval(this.#timer);
   }
 
-  #carryOut(request: Exclude<ThingRequest, { type: "water_things" }>, avatarId: string): ThingState | null {
+  #sayGoneHome(ids: readonly string[]): void {
+    if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids: [...ids] });
+  }
+
+  #carryOut(request: Exclude<ThingRequest, { type: "water_things" | "snap_thing" }>, avatarId: string): ThingState | null {
     if (request.type === "put_thing") return this.things.put(request, avatarId);
     if (this.#office.isStunned(avatarId)) return null;
     if (request.type === "use_thing") return this.things.use(request, avatarId);

@@ -7,6 +7,7 @@ import { book, carveBook } from "./kinds/book.ts";
 import { boombox, carveBoombox } from "./kinds/boombox.ts";
 import { boule, carveBoule, jack } from "./kinds/boule.ts";
 import { bread, carveBread } from "./kinds/bread.ts";
+import { bubbleHoop, carveBubbleHoop } from "./kinds/bubbleHoop.ts";
 import { bubbles, carveBubbles } from "./kinds/bubbles.ts";
 import { carveChalk, chalk } from "./kinds/chalk.ts";
 import { carveCoffee, coffee } from "./kinds/coffee.ts";
@@ -14,8 +15,11 @@ import { carveCoin, coin } from "./kinds/coin.ts";
 import { carveFlower, flower } from "./kinds/flower.ts";
 import { carveFrisbee, frisbee } from "./kinds/frisbee.ts";
 import { guitars } from "./kinds/guitars.ts";
+import { carveInstantCamera, instantCamera } from "./kinds/instantCamera.ts";
+import { carveKite, kite } from "./kinds/kite.ts";
 import { carvePaperPlane, paperPlane } from "./kinds/paperPlane.ts";
 import { carvePartyBalloon, partyBalloon } from "./kinds/partyBalloon.ts";
+import { carvePhoto, photo } from "./kinds/photo.ts";
 import { carvePopcorn, popcorn } from "./kinds/popcorn.ts";
 import { carvePopper, popper } from "./kinds/popper.ts";
 import { carveSkateboard, skateboard } from "./kinds/skateboard.ts";
@@ -25,6 +29,7 @@ import { carveStrawHat, strawHat } from "./kinds/strawHat.ts";
 import { carveTally, tally } from "./kinds/tally.ts";
 import { carveTomato, tomato } from "./kinds/tomato.ts";
 import { carveTrafficCone, trafficCone } from "./kinds/trafficCone.ts";
+import { carveTugRope, tugRope } from "./kinds/tugRope.ts";
 import { carveUmbrella, umbrella } from "./kinds/umbrella.ts";
 import { carveWaterBalloon, waterBalloon } from "./kinds/waterBalloon.ts";
 import { carveWateringCan, wateringCan } from "./kinds/wateringCan.ts";
@@ -40,15 +45,19 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   boombox,
   boule,
   bread,
+  bubble_hoop: bubbleHoop,
   bubbles,
   chalk,
   coffee,
   coin,
   flower,
   frisbee,
+  instant_camera: instantCamera,
   jack,
+  kite,
   paper_plane: paperPlane,
   party_balloon: partyBalloon,
+  photo,
   popcorn,
   popper,
   skateboard,
@@ -58,6 +67,7 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   tally,
   tomato,
   traffic_cone: trafficCone,
+  tug_rope: tugRope,
   umbrella,
   water_balloon: waterBalloon,
   watering_can: wateringCan,
@@ -73,6 +83,7 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveBoombox(),
   ...carveBoule(),
   ...carveBread(),
+  ...carveBubbleHoop(),
   ...carveBubbles(),
   ...carveChalk(),
   ...carveCoffee(),
@@ -80,9 +91,12 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveFlower(),
   ...carveFrisbee(),
   ...carveGuitars(),
+  ...carveInstantCamera(),
+  ...carveKite(),
   ...carveNet(),
   ...carvePaperPlane(),
   ...carvePartyBalloon(),
+  ...carvePhoto(),
   ...carvePopcorn(),
   ...carvePopper(),
   ...carveSkateboard(),
@@ -92,6 +106,7 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveTally(),
   ...carveTomato(),
   ...carveTrafficCone(),
+  ...carveTugRope(),
   ...carveUmbrella(),
   ...carveWaterBalloon(),
   ...carveWateringCan(),

@@ -20,6 +20,7 @@ export const HOLDER_GRACE_MS = 60_000;
 export const ABANDONED_AFTER_MS = 10 * 60_000;
 export const REFILLED_AFTER_MS = 3 * 60_000;
 const MOST_THINGS = 2_000;
+export const MOST_PHOTOS = 40;
 
 export interface Surroundings {
   readonly layout: OfficeLayout;
@@ -40,6 +41,8 @@ function whenLeaves(place: ThingPlace, adriftSince: number): number {
   if (place.type !== "left") return adriftSince + HOLDER_GRACE_MS;
   return (isOfficeArea(place.frame.area) ? adriftSince : place.since) + ABANDONED_AFTER_MS;
 }
+
+const isPrint = (id: string) => id.startsWith("photo:");
 
 function isAdrift(place: ThingPlace, { layout, isPresent }: Surroundings): boolean {
   if (place.type === "gone") return true;
@@ -108,6 +111,18 @@ export class ThingRegistry {
     return held?.id === id ? this.#move(id, { ...held, note }) : null;
   }
 
+  snap({ id, photo, picture, ...landing }: Landing & Pick<ThingState, "id"> & { readonly photo: string; readonly picture: string }, avatarId: string): ThingState | null {
+    if (this.heldBy(avatarId)?.id !== id || this.#moved.has(photo) || !this.#hasRoomFor(photo)) return null;
+    return this.#move(photo, { step: 0, picture, place: { type: "left", since: this.#now(), ...landing } });
+  }
+
+  clearOldPhotos(): string[] {
+    const ages = [...this.#moved].flatMap(([id, { picture, place }]) => (picture ? [{ id, since: place.type === "left" ? place.since : Infinity }] : []));
+    const ids = ages.sort((a, b) => b.since - a.since).slice(MOST_PHOTOS).map(({ id }) => id);
+    this.#sendAway(ids);
+    return ids;
+  }
+
   finish({ id, departure }: Pick<ThingState, "id"> & { readonly departure: Departure }, avatarId: string): ThingState | null {
     return this.heldBy(avatarId)?.id === id ? this.#move(id, { step: 0, place: { type: "gone", since: this.#now(), departure } }) : null;
   }
@@ -170,7 +185,8 @@ export class ThingRegistry {
   }
 
   #isLoose(id: string): boolean {
-    return (this.#moved.get(id)?.place.type ?? "left") === "left" && this.#hasRoomFor(id);
+    const thing = this.#moved.get(id);
+    return thing ? thing.place.type === "left" : !isPrint(id) && this.#hasRoomFor(id);
   }
 
   #stepOf(id: string): number {
@@ -185,8 +201,8 @@ export class ThingRegistry {
     return this.#move(id, { step, made, place: { type: "left", since: this.#now(), frame, spot, flight } });
   }
 
-  #move(id: string, { step, place, note = this.#moved.get(id)?.note, made = this.#moved.get(id)?.made }: Situation): ThingState {
-    const situation = { step, note, made, place };
+  #move(id: string, { step, place, note = this.#moved.get(id)?.note, made = this.#moved.get(id)?.made, picture = this.#moved.get(id)?.picture }: Situation): ThingState {
+    const situation = { step, note, made, picture, place };
     this.#moved.set(id, situation);
     this.#adriftSince.delete(id);
     this.#save();

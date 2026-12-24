@@ -5276,7 +5276,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             onMoveSelf(Math.round(pos.x), Math.round(pos.y), pos.facing);
           }
           const airY = skateparkAirRef.current.airY;
-          const pushed = resolveCircleCollisions(pos.x, pos.y, PLAYER_COLLISION_RADIUS, [...things.stage.colliders.around(pos.x, pos.y), ...movingColliders], airY);
+          const pushed = things.tugging.pullIn(resolveCircleCollisions(pos.x, pos.y, PLAYER_COLLISION_RADIUS, [...things.stage.colliders.around(pos.x, pos.y), ...movingColliders], airY), selfId, dt);
           if (Math.hypot(pushed.x - pos.x, pushed.y - pos.y) > 0.5) {
             const { x, y } = movePlayer(pos, pushed, [...collidersRef.current.all, ...things.stage.colliders.all, ...movingColliders], layout, airY);
             pos.x = x;
@@ -6827,7 +6827,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         soundEngine.updateFireplace(nearestFireplaceProx);
       }
 
-      for (const { x, y, z } of things.effects.flames) pushLightCandidate(x, y, z, 0xffc680, 5, 1.4, 1.8 + Math.random() * 0.8, camX, camZ);
+      for (const { at: { x, y, z }, color, reach, strength } of things.effects.lights) pushLightCandidate(x, y, z, color, reach, 1.4, strength, camX, camZ);
       const poolLights = sceneLightPoolRef.current;
       const activePoolBudget = Math.min(poolLights.length, qualityLightBudget(qualityTier));
       const pickCount = Math.min(activePoolBudget, lightCandidateCount);
@@ -7513,6 +7513,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
 
       zaplatka.step(camera, kitUniforms.uNight.value, dt);
+      const isExposing = handsWorld !== null && things.darkroom.look(handsWorld.selfId, camera);
+      if (isExposing) things.poseForPhoto(camera.position);
       crowd.update(dt);
       renderGraph.update(camera);
       const drawsFrame =
@@ -7526,6 +7528,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         renderGraph.uploadTextures(renderer);
         hideUncompiled();
         atmosphere.render();
+        if (isExposing) {
+          void things.darkroom.expose(renderer.domElement).then((jpeg) => {
+            const world = getHandsWorld();
+            if (world) things.hands.print(jpeg, world);
+          });
+        }
       }
       if (drawsFrame && !sceneReadyReported) {
         sceneReadyReported = true;
