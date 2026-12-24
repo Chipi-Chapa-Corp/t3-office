@@ -1687,7 +1687,8 @@ describe("t3-office end-to-end integration", () => {
         { x: Number(((outdoorX + 10) * 0.04).toFixed(3)), y: 0.01, z: Number((outdoorY * 0.04).toFixed(3)) },
       ],
     });
-    await alice.waitFor("graffiti_stroke", (m) => m.stroke.id === "stroke-mop-1");
+    await alice.waitFor("graffiti_stroke", (m) => m.stroke.id === "stroke-mop-1" && m.stroke.color === "#ef4444");
+    alice.send({ type: "return_thing", id: "spray_red:rack" });
 
     alice.send({ type: "interact_furniture", furnitureId: bucket.id });
     const equipped = await alice.waitFor(

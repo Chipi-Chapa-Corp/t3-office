@@ -1,4 +1,4 @@
-import { DEFAULT_VINYL_TRACK_ID, type PlacedFurniture, SPRAY_PAINT_COLORS, VINYL_TRACKS, WORLD_SCALE } from "@t3-office/protocol";
+import { DEFAULT_VINYL_TRACK_ID, type PlacedFurniture, SPRAY_PAINT_COLORS, VINYL_TRACKS, type VinylTrackId, WORLD_SCALE } from "@t3-office/protocol";
 import { toWorldSpot } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { Press, ThingHome } from "./thing.ts";
@@ -34,8 +34,9 @@ const RACKED: Readonly<Partial<Record<PlacedFurniture["kind"], readonly Place[]>
   ],
 };
 
-function recordsAt({ id: furnitureId, track = DEFAULT_VINYL_TRACK_ID, lit = true }: PlacedFurniture): Place[] {
-  const turnTo = (next: typeof track): Press["request"] => ({ type: "interact_furniture", furnitureId, track: next });
+function recordsAt({ id: furnitureId, lit = true, ...player }: PlacedFurniture): Place[] {
+  const track = player.track ?? DEFAULT_VINYL_TRACK_ID;
+  const turnTo = (next: VinylTrackId | null): Press["request"] => ({ type: "interact_furniture", furnitureId, track: next });
   const sleeves = VINYL_TRACKS.flatMap(({ id, title }, i): Place[] =>
     id === track ? [] : [{ kind: `sleeve_${id}`, at: [(i - 4.5) * RAIL.apart, RAIL.rows[i % 2]!, RAIL.z], rotY: 0, pitch: LEANS_BACK, press: { title, action: "Play", request: turnTo(id) } }],
   );
