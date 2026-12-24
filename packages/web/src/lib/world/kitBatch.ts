@@ -8,7 +8,6 @@ import { type Crown, coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
-import { KitMesh } from "./kitMesh.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const RESORT_AFTER = 2;
