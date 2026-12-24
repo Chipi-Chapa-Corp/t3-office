@@ -26,6 +26,7 @@ const PLAIN = 0xffffff;
 export interface Visitor {
   readonly id: string;
   readonly spot: THREE.Vector3;
+  readonly yaw: number;
   readonly seat: string | null;
 }
 
@@ -100,9 +101,9 @@ export class LivingVenue {
 
   step({ dt, clock, hour, day, focus, visitors, selfId, sounds, benches }: VenueFrame): void {
     [this.#benches, this.#deeds, this.#bends, this.#direction] = [benches, [], new Map(), null];
-    const guests = visitors.flatMap(({ id, spot, seat }): Guest[] => {
+    const guests = visitors.flatMap(({ id, spot, yaw, seat }): Guest[] => {
       const at = this.#inRoom(spot);
-      return this.#isInside(at) ? [{ id, at, seat: this.#ownSeat(seat), isYou: id === selfId }] : [];
+      return this.#isInside(at) ? [{ id, at, facing: yaw - this.#shop.rotY, seat: this.#ownSeat(seat), isYou: id === selfId }] : [];
     });
     if (!guests.some(({ isYou, seat }) => isYou && seat)) this.#held.clear();
     this.#running.step({ dt, clock, hour, day, guests, held: this.#held });
@@ -121,7 +122,7 @@ export class LivingVenue {
     const nearest = this.#deeds.filter((deed) => away(deed) < ARM).toSorted((a, b) => away(a) - away(b))[0];
     if (!nearest) return null;
     const { x: worldX, y, z: worldZ } = this.#toWorld(nearest.at);
-    return { ...nearest, hint: { at: [worldX, y, worldZ], keys: [["E", nearest.verb]] } };
+    return { ...nearest, hint: { at: [worldX, y, worldZ], keys: [["E", nearest.verb], ...(nearest.also ? [[nearest.also.label, nearest.also.verb] as const] : [])] } };
   }
 
   hintInSeat(id: string): ThingHint | null {

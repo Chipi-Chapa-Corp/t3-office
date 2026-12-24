@@ -68,6 +68,7 @@ export type Ring = (ctx: BaseAudioContext, volume: number) => AudioNode;
 export interface Deed {
   readonly at: Vec;
   readonly verb: string;
+  readonly also?: SeatKey & { press(): void };
   press(): void;
 }
 
@@ -93,6 +94,7 @@ export interface LiveRoom<Moving extends string = string> {
 export interface Guest {
   readonly id: string;
   readonly at: Vec;
+  readonly facing: number;
   readonly seat: string | null;
   readonly isYou: boolean;
 }

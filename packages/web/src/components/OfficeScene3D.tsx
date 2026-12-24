@@ -1142,7 +1142,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   };
   const findVisitors = (): Visitor[] => {
     const { avatarStore, selfId } = propsRef.current;
-    return [...playerRigsRef.current].map(([id, { root }]) => ({ id, spot: root.position, seat: (id === selfId ? localPosRef.current?.sittingOnId : avatarStore.get(id)?.sittingOnId) ?? null }));
+    return [...playerRigsRef.current].map(([id, { root, currentYaw }]) => ({ id, spot: root.position, yaw: currentYaw, seat: (id === selfId ? localPosRef.current?.sittingOnId : avatarStore.get(id)?.sittingOnId) ?? null }));
   };
   const pressSeat = (): boolean => {
     const ride = findRide();
@@ -3414,6 +3414,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           return;
         }
+      }
+      const secondDeed = e.repeat || propsRef.current.buildMode ? null : findDeed()?.also;
+      if (secondDeed?.code === e.code) {
+        e.preventDefault();
+        secondDeed.press();
+        return;
       }
       if (e.code in HEADINGS) {
         e.preventDefault();
