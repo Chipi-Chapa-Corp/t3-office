@@ -23,6 +23,7 @@ const GATE = { column: 5, w: 3.4, h: 3.1 } as const;
 const CLOCK = { half: 0.78, y: VAULT.ridge + 0.55 } as const;
 const CABIN = 2.7;
 const VAULT_STEPS = 10;
+const LIT_HALL = { width: 60, sill: 40, seed: 0.853 } as const;
 
 interface Face {
   readonly x: number;
@@ -58,8 +59,9 @@ function frame({ stone }: Site, { x, y, w, h, arch = 0 }: Opening): void {
   for (const at of [y, y + h - 0.07]) if (arch === 0 || at === y) stone.box(x, at, middle, w, 0.07, 0.07, METAL);
 }
 
-function paint(site: Site, opening: Opening, seed: number): void {
-  site.glaze(opening, GLASS - 0.02, { width: opening.w + 0.8, sill: opening.y % MALL.storey, seed }, "grid", METAL);
+function paint({ stone }: Site, { x, y, w, h, arch = 0 }: Opening): void {
+  const { width, sill, seed } = LIT_HALL;
+  stone.upright(x - w / 2, x + w / 2, y, y + h, GLASS - 0.02, { kind: "pane", color: METAL, plan: [width, GLAZING.grid + Math.min(0.099, arch / (w / 2) / 10), sill, seed] });
 }
 
 function pilaster({ stone, trim }: Site, x: number): void {
@@ -102,7 +104,7 @@ function raiseFace(site: Site, face: Face, walls: Finish, base: Finish, rnd: () 
         stone.relief(opening.x, opening.y - 0.12, opening.w + 0.3, 0.12, 0.14, trim);
         if (storey === 1 && isStreet) planted(site, opening, 0.14, rnd());
         if (isStreet) glass.upright(opening.x - opening.w / 2, opening.x + opening.w / 2, opening.y, opening.y + opening.h, GLASS, { kind: "plain", color: 0xffffff });
-        else paint(site, opening, rnd());
+        else paint(site, opening);
       }
       if (isStreet) site.within(0, 0, -MALL.wall, Math.PI, () => stone.pierced({ x0: -w / 2, x1: w / 2, y0, y1: y1 - MALL.slab }, openings.map((opening) => ({ ...opening, x: -opening.x })).toSorted(fromLeft), { kind: "inside", color: LINING, plan: BLANK }, null));
     }
@@ -179,27 +181,27 @@ export function raiseShoppingCentre(site: Site, { seed, color }: Building): void
   site.shade.box(0, DECK, WELL.z0 / 2, WELL.x1 * 2, VAULT.ridge - DECK - 1, -WELL.z0, 0);
 }
 
-export function glazeFromAfar(site: Site, { seed }: Building): void {
+export function glazeFromAfar(site: Site): void {
   const { stone } = site;
-  const rnd = seeded(seed + 1);
   for (const wing of WINGS) site.within(wing.x, 0, 0, 0, () => {
-    for (let storey = 0; storey < MALL.storeys; storey += 1) for (const opening of openingsOn(wing, storey)) paint(site, opening, rnd());
+    for (let storey = 0; storey < MALL.storeys; storey += 1) for (const opening of openingsOn(wing, storey)) paint(site, opening);
   });
   const column = WELL.x1 / 2;
-  for (const side of [-1, 1]) paint(site, { x: (side * (ENTRANCE.x1 + WELL.x1)) / 2, y: 0.05, w: WELL.x1 - ENTRANCE.x1, h: ENTRANCE.h }, rnd());
-  paint(site, { x: 0, y: 0.05, w: ENTRANCE.x1 * 2, h: ENTRANCE.h - 0.05 }, rnd());
-  for (let i = -1.5; i < 2; i += 1) for (const [low, high] of [[ENTRANCE.h, MALL.storey * 2], [MALL.storey * 2, DECK], [DECK, VAULT.spring]] as const) paint(site, { x: i * column, y: low, w: column, h: high - low }, rnd());
-  const look = (width: number): Finish["plan"] => [width, GLAZING.grid, 0.9, rnd()];
+  for (const side of [-1, 1]) paint(site, { x: (side * (ENTRANCE.x1 + WELL.x1)) / 2, y: 0.05, w: WELL.x1 - ENTRANCE.x1, h: ENTRANCE.h });
+  paint(site, { x: 0, y: 0.05, w: ENTRANCE.x1 * 2, h: ENTRANCE.h - 0.05 });
+  for (let i = -1.5; i < 2; i += 1) for (const [low, high] of [[ENTRANCE.h, MALL.storey * 2], [MALL.storey * 2, DECK], [DECK, VAULT.spring]] as const) paint(site, { x: i * column, y: low, w: column, h: high - low });
+  site.within(LEFT.x, 0, LEFT.z, LEFT.turn, () => paint(site, SIDE_ENTRANCE));
+  const look: Finish["plan"] = [LIT_HALL.width, GLAZING.grid, LIT_HALL.sill, LIT_HALL.seed];
   const bays = Math.round(-WELL.z0 / VAULT.rib);
   for (let i = 0; i < VAULT_STEPS; i += 1) {
     const [[ax, ay], [bx, by]] = [onArch(i / VAULT_STEPS, 0), onArch((i + 1) / VAULT_STEPS, 0)];
-    stone.quad([ax, VAULT.spring, GLASS], [bx, VAULT.spring, GLASS], [bx, by, GLASS], [ax, ay, GLASS], "pane", METAL, look(2));
-    stone.quad([bx, VAULT.spring, WELL.z0], [ax, VAULT.spring, WELL.z0], [ax, ay, WELL.z0], [bx, by, WELL.z0], "pane", METAL, look(2));
+    stone.quad([ax, VAULT.spring, GLASS], [bx, VAULT.spring, GLASS], [bx, by, GLASS], [ax, ay, GLASS], "pane", METAL, look);
+    stone.quad([bx, VAULT.spring, WELL.z0], [ax, VAULT.spring, WELL.z0], [ax, ay, WELL.z0], [bx, by, WELL.z0], "pane", METAL, look);
     for (let bay = 0; bay < bays; bay += 1) {
       const [near, far] = [(WELL.z0 * bay) / bays, (WELL.z0 * (bay + 1)) / bays];
-      stone.quad([ax, ay, near], [bx, by, near], [bx, by, far], [ax, ay, far], "pane", METAL, look(3));
+      stone.quad([ax, ay, near], [bx, by, near], [bx, by, far], [ax, ay, far], "pane", METAL, look);
     }
   }
   for (const side of [-1, 1]) site.within(side * WELL.x1, 0, WELL.z0 / 2, (side * Math.PI) / 2, () => stone.upright(WELL.z0 / 2, -WELL.z0 / 2, DECK, VAULT.spring, 0, { kind: "plain", color: METAL }));
-  site.within(0, 0, WELL.z0, Math.PI, () => stone.upright(WELL.x0, WELL.x1, DECK, VAULT.spring, 0, { kind: "pane", color: METAL, plan: look(3) }));
+  site.within(0, 0, WELL.z0, Math.PI, () => stone.upright(WELL.x0, WELL.x1, DECK, VAULT.spring, 0, { kind: "pane", color: METAL, plan: look }));
 }

@@ -45,12 +45,11 @@ it("opens the whole vault to the street as one arch, and closes it with glass fr
 });
 
 const HEIGHTS = range(0.13, DECK + 1, 0.83);
-const isSideDoor = (y: number, z: number) => y < SIDE_DOOR.h + 0.1 && z > SIDE_DOOR.z0 - 0.1 && z < SIDE_DOOR.z1 + 0.1;
 const SIDES: readonly (readonly [name: string, spots: readonly number[], hit: (at: number, y: number) => number])[] = [
   ["front", range(0.17 - HALF, HALF - 0.1, 0.71), (x, y) => fromAfar([x, y, OUTSIDE], [0, 0, -1])],
   ["back", range(0.17 - HALF, HALF - 0.1, 0.71), (x, y) => fromAfar([x, y, -MALL.d - OUTSIDE], [0, 0, 1])],
   ["right", range(0.17 - MALL.d, -0.1, 0.71), (z, y) => fromAfar([HALF + OUTSIDE, y, z], [-1, 0, 0])],
-  ["left", range(0.17 - MALL.d, -0.1, 0.71), (z, y) => (isSideDoor(y, z) ? 0 : fromAfar([-HALF - OUTSIDE, y, z], [1, 0, 0]))],
+  ["left", range(0.17 - MALL.d, -0.1, 0.71), (z, y) => fromAfar([-HALF - OUTSIDE, y, z], [1, 0, 0])],
 ];
 
 it.each(SIDES)("has no gap in its wall: %s", (_name, spots, hit) => {

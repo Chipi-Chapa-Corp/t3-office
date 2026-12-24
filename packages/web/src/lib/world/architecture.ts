@@ -106,7 +106,7 @@ function raise(site: Site, b: Building, lots: ReadonlyMap<Building, Lot>, ground
   else if (b.kind === "mural") raiseMural(site.stone, b);
   else if (b.kind === "shopping_centre") {
     raiseShoppingCentre(site, b);
-    glazeFromAfar(site, b);
+    glazeFromAfar(site);
   }
   else return MONUMENTS[b.kind](site, b);
   site.shade.box(0, 0, -b.d / 2, b.w, heightOf(b), b.d, 0);
