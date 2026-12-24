@@ -1,54 +1,19 @@
 import { Carver } from "../../world/carver.ts";
 import type { Skin } from "../../world/mesh.ts";
-import { blend, GLOW_CODE, mix, type Vec } from "../../world/sculptor.ts";
+import { blend, GLOW_CODE, type Vec } from "../../world/sculptor.ts";
 import { KILN } from "./sizes.ts";
+import { girthAt, NECK, SOOT } from "./kilnWall.ts";
 import { IRON, STEEL, TAU, UP } from "../../world/shopJoinery.ts";
 
-const HALF_BRICKS = 44;
-const COURSE = 0.15;
 const BRICKS = [0x9c4a35, 0xa95a40, 0x8a4032, 0xb56c4e, 0x74382e, 0x9f5a46] as const;
-const SOOT = 0x2a1d1a;
 const MORTAR = 0xcdb79c;
-const SHOULDER = 1.95;
-const NECK = 0.4;
 const FRAME = 17;
 const FLOOR_RADIUS = 0.98;
 const LINING = [[0.98, KILN.floor], [1, 0.75], [1, 1.4], [0.96, KILN.mouth.crown + 0.02], [0.68, 2.3], [0.01, 2.6]] as const;
 const LINING_SIDES = 24;
 const MOUTH_TURN = 0.5;
 
-function girthAt(z: number): number {
-  if (z < SHOULDER) return KILN.radius - 0.05 * Math.sin((z / SHOULDER) * Math.PI);
-  const share = Math.min(1, (z - SHOULDER) / 1.4);
-  return mix(KILN.radius, NECK, share * share * (3 - 2 * share) * 0.86 + share * 0.14);
-}
-
 const around = (radius: number, turn: number, z: number): Vec => [Math.sin(turn) * radius, -Math.cos(turn) * radius, z];
-
-function crownAt(x: number): number {
-  const { half, spring, crown } = KILN.mouth;
-  return spring + (crown - spring) * Math.sqrt(Math.max(0, 1 - (x / half) ** 2));
-}
-
-function wall(a: Carver): void {
-  const courses = Math.round(KILN.height / COURSE);
-  const rows = Array.from({ length: courses + 1 }, (_, course) => {
-    const z = course * COURSE;
-    const set = course % 2 ? 0.006 : -0.004;
-    return Array.from({ length: HALF_BRICKS + 1 }, (__, i) => around(girthAt(z) + set, (i / HALF_BRICKS - 0.5) * TAU, z));
-  });
-  const tones = Array.from({ length: courses * HALF_BRICKS }, () => BRICKS[Math.floor(a.random() * BRICKS.length)]!);
-  a.sheet(rows, [0, 0, 1.2], (course, i) => {
-    const turn = ((i + 0.5) / HALF_BRICKS - 0.5) * TAU;
-    const z = (course + 0.5) * COURSE;
-    const x = Math.sin(turn) * girthAt(z);
-    const isMouth = Math.abs(turn) < 1 && Math.abs(x) < KILN.mouth.half && z > KILN.sill && z < crownAt(x);
-    if (isMouth) return null;
-    const brick = Math.floor((i + (course % 2)) / 2) % (HALF_BRICKS / 2);
-    const soot = Math.max(0, 1 - Math.abs(turn) / 0.55) * Math.max(0, 1 - Math.abs(z - KILN.mouth.crown - 0.2) / 0.5) * 0.7 + Math.max(0, z - 2.7) * 0.35;
-    return { color: blend(tones[course * (HALF_BRICKS / 2) + brick]!, SOOT, soot) };
-  }, 12);
-}
 
 function mouth(a: Carver): void {
   const { half, spring } = KILN.mouth;
@@ -84,7 +49,6 @@ export const KILN_MODELS = {
   kiln: () => {
     const a = new Carver(4101, 0.5);
     a.lathe([[FLOOR_RADIUS, 0], [KILN.radius + 0.12, 0], [KILN.radius + 0.12, 0.09], [FLOOR_RADIUS, 0.09]], [0, 0, 0], 0x8f8478, 32);
-    wall(a);
     mouth(a);
     inside(a);
     for (const z of [0.06, 2.06, 2.5, 3]) {
@@ -110,7 +74,11 @@ export const KILN_MODELS = {
   kiln_shelf: () => {
     const a = new Carver(4102, 0.3);
     a.box([0.98, 0.34, 0.022], [0, 0.68, 0.011], 0xd8c6a8, 0.006);
-    for (const x of [-0.42, 0.42]) a.box([0.06, 0.22, 0.1], [x, 0.72, -0.05], 0xcbb594, 0.005);
+    a.box([0.9, 0.27, 0.002], [0, 0.68, 0.0225], 0xefe6d6, 0.001);
+    for (const x of [-0.42, 0.42]) {
+      a.lathe([[0.034, -0.1], [0.025, -0.08], [0.025, -0.02], [0.034, 0]], [x, 0.72, 0], 0xcbb594, 12, { smooth: 40, isOpen: true });
+      a.cylinder(0.012, 0.004, [x * 0.7, 0.62 + x * 0.1, 0.021], [0x6b8f82, 0x8a5236][x > 0 ? 1 : 0]!, 0.002, 9, { code: 230 });
+    }
     return a;
   },
   kiln_door: () => {
@@ -124,6 +92,10 @@ export const KILN_MODELS = {
     for (let row = 0; row < 15; row += 1) for (let i = 0; i < 5; i += 1) {
       const [x, z] = [0.1 + i * 0.195 + (row % 2) * 0.03, 0.09 + row * 0.115];
       if (Math.hypot((x - half) / half, Math.max(0, z + 0.05 + KILN.sill - spring) / (crown - spring)) < 0.96) a.box([0.18, 0.02, 0.095], [x, -0.058, z], BRICKS[(row * 3 + i * 2) % BRICKS.length]!, 0.006);
+    }
+    for (let row = 0; row < 8; row += 1) for (let i = 0; i < 4; i += 1) {
+      const [x, z] = [0.13 + i * 0.245 - (row % 2) * 0.03, 0.12 + row * 0.215];
+      if (Math.hypot((x - half) / half, Math.max(0, z + 0.09 + KILN.sill - spring) / (crown - spring)) < 0.96) a.box([0.235, 0.016, 0.205], [x, 0.054, z], blend(0xd9c3a0, SOOT, 0.12 + a.random() * 0.2), 0.006);
     }
     for (const z of [0.3, 1.2]) {
       a.box([half * 1.8, 0.014, 0.05], [half * 0.9, -0.074, z], IRON, 0.004);

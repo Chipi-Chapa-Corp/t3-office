@@ -3,38 +3,35 @@ import { seeded } from "../../world/random.ts";
 import { DISH_SCALE } from "../kitchen/ingredients.ts";
 import type { Piece } from "../venue.ts";
 import { type DISHES, SURFACE } from "./bowl.ts";
+import type { Ground } from "./places.ts";
 
-const FINE: Vec = [DISH_SCALE, DISH_SCALE, DISH_SCALE];
 const GOLDEN = 2.39996;
 const TRAY_FLOOR = 0.17;
 
-interface Lump {
+export interface Lump {
   readonly asset: keyof typeof DISHES | "noodle_nest";
   readonly at: Vec;
   readonly turn: Vec;
   readonly tint?: number;
+  readonly size?: number;
 }
 
-export interface Ground {
-  readonly across: number;
-  readonly deep: number;
-  readonly up: number;
-  readonly turn: number;
-}
-
-const lump = (asset: Lump["asset"], at: Vec, turn: Vec = [0, 0, 0], tint?: number): Lump => ({ asset, at, turn, ...(tint === undefined ? {} : { tint }) });
+export const lump = (asset: Lump["asset"], at: Vec, turn: Vec = [0, 0, 0], tint?: number): Lump => ({ asset, at, turn, ...(tint === undefined ? {} : { tint }) });
 
 export function lay(lumps: readonly Lump[], { across, deep, up, turn }: Ground): Piece[] {
   const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
-  return lumps.map(({ at: [x, y, z], turn: [pitch, roll, yaw], ...rest }) => ({
+  return lumps.map(({ at: [x, y, z], turn: [pitch, roll, yaw], size = 1, ...rest }) => ({
     ...rest,
     at: [across + (x * cos - y * sin) * DISH_SCALE, up + z * DISH_SCALE, -deep - (x * sin + y * cos) * DISH_SCALE],
     turn: turn + yaw,
     pitch,
     roll: -roll,
-    scale: FINE,
+    scale: [DISH_SCALE * size, DISH_SCALE, DISH_SCALE * size],
   }));
 }
+
+export const sized = (lumps: readonly Lump[], size: number, [x, y, z]: Vec): readonly Lump[] =>
+  lumps.map((one) => ({ ...one, size, at: [one.at[0] * size + x, one.at[1] * size + y, one.at[2] + z] }));
 
 export const BROTHS = { shoyu: 0xa84f1a, miso: 0xdb7f26, tonkotsu: 0xf2dcb4 } as const;
 export const FILLINGS = {
@@ -51,10 +48,6 @@ export const FILLINGS = {
 } as const satisfies Readonly<Record<string, readonly Lump[]>>;
 export type Broth = keyof typeof BROTHS;
 export type Filling = keyof typeof FILLINGS;
-
-export function serve(bowl: number, broth: Broth | null, fillings: readonly Filling[]): readonly Lump[] {
-  return [lump("bowl", [0, 0, 0], [0, 0, 0], bowl), ...(broth ? [lump("broth", [0, 0, 0], [0, 0, 0], BROTHS[broth])] : []), ...fillings.flatMap((filling) => FILLINGS[filling])];
-}
 
 const heap = (asset: Lump["asset"], count: number, spread: Vec, seed: number): Lump[] => {
   const random = seeded(seed);
@@ -80,9 +73,3 @@ export const TRAYS: readonly (readonly Lump[])[] = [
   heap("bamboo_shoot", 24, [0.17, 0.2, 0.12], 13).map(({ turn: [pitch, roll, yaw], ...rest }) => ({ ...rest, turn: [pitch, roll, yaw * 0.12 - 0.3] as const })),
   Array.from({ length: 7 }, (_, i) => [-1, 1].map((side) => lump("seaweed_sheet", [side * 0.17, 0.22 - i * 0.075, 0.1], [-0.16 - (i % 3) * 0.05, 0, (i % 2) * 0.1]))).flat(),
 ].map((lumps) => [lump("tray", [0, 0, 0]), ...lumps]);
-
-export const HOUSE_BOWLS = [
-  serve(0x23365c, "shoyu", ["noodles", "pork", "egg", "seaweed", "naruto", "bamboo", "scallions"]),
-  serve(0xb23a2a, "miso", ["noodles", "pork", "corn", "butter", "seaweed", "scallions"]),
-  serve(0x26262a, "tonkotsu", ["noodles", "egg", "pork", "seaweed", "chili"]),
-] as const;

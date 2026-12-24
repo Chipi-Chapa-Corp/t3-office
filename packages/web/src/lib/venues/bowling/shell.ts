@@ -2,11 +2,11 @@ import type { RaisedBlock } from "../../world/architecture.ts";
 import type { Finish, Opening } from "../../world/masonry.ts";
 import type { Stance } from "../../world/plan.ts";
 import { Site } from "../../world/site.ts";
+import { type Lining, lineWall } from "../lineWall.ts";
 import { AISLE, HALL, MASK, STEPS } from "./hall.ts";
 import { TIMBER } from "./palette.ts";
 
 const LAMP_STEP = 2.05;
-const DADO = 1.12;
 const WALL = 0x4a7c8c;
 const CEILING = 0x2f4a66;
 const TERRAZZO = 0xb9836d;
@@ -16,15 +16,7 @@ export const WINDOW = { x: 1.35, y: HALL.drop + 0.55, w: 4.6, h: 1.95 } as const
 
 const plaster: Finish = { kind: "inside", color: WALL, plan: [0, LAMP_STEP, 0, 0] };
 const planks: Finish = { kind: "planks", color: TIMBER.walnut, plan: [LAMP_STEP, 4, 0, 0] };
-
-function line({ stone }: Site, x: number, z: number, turn: number, reach: number, floor: number, openings: readonly Opening[]): void {
-  stone.within(x, 0, z, turn, () => {
-    const dado = floor + DADO;
-    stone.pierced({ x0: -reach, x1: reach, y0: floor, y1: dado }, openings.map((opening) => ({ ...opening, h: Math.min(opening.h, dado - opening.y) })).filter(({ h }) => h > 0), planks, null);
-    stone.pierced({ x0: -reach, x1: reach, y0: dado, y1: HALL.height }, openings.map((opening) => ({ ...opening, y: Math.max(opening.y, dado), h: opening.y + opening.h - Math.max(opening.y, dado) })), plaster, { depth: THICK, color: TIMBER.honey });
-    if (openings.length === 0) stone.relief(0, dado - 0.03, reach * 2, 0.06, 0.03, TIMBER.honey);
-  });
-}
+const LINING: Lining = { dado: planks, wall: plaster, wood: TIMBER.honey, thick: THICK };
 
 export function raiseHall({ x, y, z, rotY }: Stance): RaisedBlock {
   const site = new Site();
@@ -33,11 +25,12 @@ export function raiseHall({ x, y, z, rotY }: Stance): RaisedBlock {
   site.clear(x, z);
   site.stance.stand(x, y, z, rotY);
   const mirrored = ({ x: across, ...opening }: Opening): Opening => ({ ...opening, x: -across });
-  line(site, 0, front, Math.PI, w, drop, [WINDOW, DOOR].map(mirrored));
-  line(site, 0, back, 0, w, 0, []);
+  const line = (x: number, z: number, turn: number, reach: number, low: number, openings: readonly Opening[]) => lineWall(site, { x, z, turn, reach, low, high: height, openings }, LINING);
+  line(0, front, Math.PI, w, drop, [WINDOW, DOOR].map(mirrored));
+  line(0, back, 0, w, 0, []);
   for (const side of [-1, 1]) {
-    line(site, side * w, (gallery + back) / 2, (-side * Math.PI) / 2, (gallery - back) / 2, 0, []);
-    line(site, side * w, (gallery + front) / 2, (-side * Math.PI) / 2, (front - gallery) / 2, drop, []);
+    line(side * w, (gallery + back) / 2, (-side * Math.PI) / 2, (gallery - back) / 2, 0, []);
+    line(side * w, (gallery + front) / 2, (-side * Math.PI) / 2, (front - gallery) / 2, drop, []);
   }
   const stairsEnd = STEPS.from + STEPS.width;
   stone.within((stairsEnd + w) / 2, 0, gallery, Math.PI, () => stone.upright(-(w - stairsEnd) / 2, (w - stairsEnd) / 2, 0, drop, 0, planks));

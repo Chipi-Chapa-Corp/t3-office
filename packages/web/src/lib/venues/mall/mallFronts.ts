@@ -135,7 +135,7 @@ export function frontOf({ name, quad, opens }: Unit): Front {
   return { wide, door: name === "BALL WORKSHOP" ? 0 : wide > 9 ? wide * 0.16 : 0, text: name };
 }
 
-export const assetOf = (part: "front" | "shutter", { name }: Unit) => `${part}_${name.toLowerCase().replaceAll(" ", "_")}`;
+export const assetOf = (part: "front" | "shutter" | "blind", { name }: Unit) => `${part}_${name.toLowerCase().replaceAll(" ", "_")}`;
 
 export const FRONT_PROPS: Readonly<Record<string, () => Carver>> = Object.fromEntries(
   UNITS.map((unit, i) => [
