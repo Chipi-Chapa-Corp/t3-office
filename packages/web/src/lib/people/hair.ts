@@ -4,7 +4,8 @@ import { type Body, NECK_BASE, SIDES, steps, torsoBind, turns } from "./anatomy.
 import { CROWN, headPoint } from "./face.ts";
 import { type Bind, type Form, type Ring, type Sheet, collapse, profile, rigid, smooth, trace, tubeRings } from "./form.ts";
 import { tuckUnderHat } from "./hat.ts";
-import { reachBehind } from "./tops.ts";
+import { pressUnderHeadphones } from "./headphones.ts";
+import { reachBehind } from "./tailor.ts";
 
 type Knot = readonly [turn: number, height: number, lift: number];
 type Lock = readonly [path: readonly Knot[], width: number];
@@ -278,5 +279,6 @@ const STYLES: Readonly<Record<Look["hair"], (barber: Barber) => void>> = {
 export function makeHair(form: Form, body: Body, hasHat: boolean): void {
   const cut = () => STYLES[body.look.hair](new Barber(form, body, { color: body.look.hairColor, fabric: "hair", bind: HEAD }));
   if (hasHat) form.shaped(tuckUnderHat(body), cut);
+  else if (body.look.headphones !== "none") form.shaped(pressUnderHeadphones, cut);
   else cut();
 }

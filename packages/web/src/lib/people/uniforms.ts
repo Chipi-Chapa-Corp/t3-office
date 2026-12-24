@@ -1,6 +1,7 @@
-import { encodeLook } from "@t3-office/protocol";
+import { decodeLook, encodeLook } from "@t3-office/protocol";
 
 export const JANITOR_LOOK = encodeLook({
+  ...decodeLook(""),
   skin: 0xf0c3a0,
   build: "sturdy",
   height: "average",

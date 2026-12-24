@@ -3,7 +3,7 @@ import { hangArms } from "../gait3d.ts";
 import { Crowd, type Person } from "./crowd.ts";
 import { orderFigure } from "./figures.ts";
 
-export type Focus = "body" | "face" | "hair" | "top" | "bottom" | "shoes";
+export type Focus = "body" | "face" | "hair" | "top" | "bottom" | "shoes" | "bag" | "chest";
 
 interface Framing {
   readonly height: number;
@@ -13,11 +13,13 @@ interface Framing {
 
 const FRAMINGS: Readonly<Record<Focus, Framing>> = {
   body: { height: 0.82, distance: 5, turn: 0.35 },
+  chest: { height: 1.19, distance: 0.8, turn: 0.1 },
   face: { height: 1.49, distance: 1.5, turn: 0.18 },
   hair: { height: 1.48, distance: 2, turn: 0.75 },
   top: { height: 1.09, distance: 2.6, turn: 0.4 },
   bottom: { height: 0.52, distance: 3, turn: 0.45 },
   shoes: { height: 0.11, distance: 1.5, turn: 0.95 },
+  bag: { height: 1.2, distance: 3.1, turn: 2.5 },
 };
 
 const FIELD_OF_VIEW = 24;
@@ -28,7 +30,7 @@ const BACKDROP_SIZE = 128;
 const EASE_SECONDS = 0.16;
 const TWIRL_SECONDS = 0.7;
 
-interface Portrait {
+export interface Portrait {
   readonly lookCode: string;
   readonly focus: Focus;
   readonly target: HTMLCanvasElement;

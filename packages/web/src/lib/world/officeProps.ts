@@ -1,6 +1,6 @@
 import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
-import { blend } from "./sculptor.ts";
+import { blend, type Vec } from "./sculptor.ts";
 
 const { cream, plaster, navy, ink, amber, orange, oak, walnut, teal, mint, red, slate, white, warm, pink } = PAINT;
 const UP = Math.PI / 2;
@@ -87,6 +87,23 @@ function coatRack(): Carver {
   return a;
 }
 
+function mirror(): Carver {
+  const a = new Carver(24, 0.5);
+  const lean: Vec = [-0.06, 0, 0];
+  a.box([0.82, 0.05, 1.86], [0, 0.03, 1.02], walnut, 0.02, { turn: lean });
+  a.box([0.74, 0.03, 1.78], [0, 0, 1.02], oak, 0.02, { turn: lean });
+  a.box([0.64, 0.02, 1.68], [0, -0.016, 1.02], 0xb9d3dd, 0.005, { turn: lean });
+  for (const [x, z, w] of [[-0.12, 1.3, 0.09], [0.02, 1.16, 0.035], [0.15, 0.72, 0.06]] as const) {
+    a.box([w, 0.006, 0.62], [x, -0.03, z], 0xe9f5f8, 0, { turn: [-0.06, 0.5, 0] });
+  }
+  for (const s of SIDES) {
+    a.tube([[s * 0.39, -0.2, 0.03], [s * 0.39, 0.02, 0.1], [s * 0.39, 0.26, 0.03]], 0.028, walnut, 6);
+    a.box([0.05, 0.05, 1.05], [s * 0.42, 0.03, 0.56], walnut, 0.012);
+    a.ball(0.034, [s * 0.42, 0.03, 1.1], amber, 2);
+  }
+  return a;
+}
+
 function benchSeat(): Carver {
   const a = new Carver(27, 0.5);
   a.box([1.5, 0.5, 0.34], [0, 0, 0.18], oak, 0.02);
@@ -149,6 +166,7 @@ export const OFFICE_PROPS: Record<string, () => Carver> = {
   server_rack: serverRack,
   water_cooler: waterCooler,
   coat_rack: coatRack,
+  mirror,
   bench_seat: benchSeat,
   rubber_duck: rubberDuck,
   printer,

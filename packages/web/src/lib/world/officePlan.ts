@@ -82,6 +82,7 @@ function overlaps(a: Quad, b: Quad): boolean {
 
 const RUN_STEP = 0.5;
 const SOUTH_DOOR_HALF = 1.55;
+const MIRROR = { inset: 0.4, room: 0.6 };
 
 export interface RoomPlan {
   readonly quad: Quad;
@@ -260,6 +261,15 @@ function findBlockers(plan: OfficePlan, furniture: readonly PlacedFurniture[]): 
   ];
 }
 
+function findMirrorSpot({ hall, rooms }: OfficePlan, taken: readonly Disc[]): { readonly x: number; readonly z: number; readonly rotY: number } | undefined {
+  const spots = [1, -1].flatMap((facing) => {
+    const x = facing > 0 ? hall.x0 + MIRROR.inset : hall.x1 - MIRROR.inset;
+    const count = Math.floor((hall.z1 - hall.z0 - 2 * MIRROR.room) / RUN_STEP);
+    return Array.from({ length: count }, (_, i) => ({ x, z: hall.z0 + MIRROR.room + i * RUN_STEP, rotY: (facing * Math.PI) / 2 }));
+  });
+  return spots.find(({ x, z }) => isClear(taken, x, z, MIRROR.room) && rooms.every((room) => !inQuad(room.door, x, z, MIRROR.room)));
+}
+
 export function furnishOffice(plan: OfficePlan, zones: readonly ThemedZone[], furniture: readonly PlacedFurniture[]): { readonly placements: Placement[]; readonly glows: Glow[] } {
   const placements: Placement[] = [];
   const glows: Glow[] = [];
@@ -268,6 +278,12 @@ export function furnishOffice(plan: OfficePlan, zones: readonly ThemedZone[], fu
   const put = (asset: string, x: number, y: number, z: number, rotY: number, scale: Placement["scale"] = 1, extra: Partial<Placement> = {}) =>
     placements.push({ asset, x, y, z, rotY, scale, ...extra });
   const cursor = { tall: { set: 0, item: 0 }, low: { set: 0, item: 0 } };
+
+  const spot = findMirrorSpot(plan, taken);
+  if (spot) {
+    taken.push({ x: spot.x, z: spot.z, r: MIRROR.room });
+    put("mirror", spot.x, 0.012, spot.z, spot.rotY);
+  }
 
   const areas = [{ quad: plan.hall, isHall: true, isNorth: false }, ...plan.rooms.map(({ quad, isNorth }) => ({ quad, isHall: false, isNorth }))];
   for (const { quad: area, isHall, isNorth } of areas) {

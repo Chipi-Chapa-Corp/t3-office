@@ -11,7 +11,7 @@ import { carveGeometries, type KitModels } from "./testing/kitModels.ts";
 import { KIT_UNIT } from "./kitFormat.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { Place } from "./place.ts";
-import { SHRUBS, UNPAINTED } from "./plan.ts";
+import { inQuad, type Placement, SHRUBS, UNPAINTED } from "./plan.ts";
 import { CITY_PROPS } from "./cityProps.ts";
 import { coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { FLORA_RECIPES } from "./flora.ts";
@@ -107,6 +107,15 @@ describe("models made by code", () => {
     const inside = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements;
     const used = new Set([...outside, ...inside].map((p) => p.asset));
     expect([...used].filter((name) => !kit.has(name))).toEqual([]);
+  });
+
+  it("include one mirror in the hall that nobody has to climb over in a doorway", () => {
+    const plan = new OfficePlan(LAYOUT);
+    const mirrors = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements.filter(({ asset }) => asset === "mirror");
+    expect(mirrors).toHaveLength(1);
+    const [{ x, z }] = mirrors as [Placement];
+    expect(inQuad(plan.hall, x, z, 0)).toBe(true);
+    expect(plan.rooms.filter((room) => inQuad(room.door, x, z, 0.4))).toEqual([]);
   });
 
   it("exist for everything that moves in the street, near and far, with its shade and every part", () => {
