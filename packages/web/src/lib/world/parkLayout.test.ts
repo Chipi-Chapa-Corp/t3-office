@@ -49,6 +49,14 @@ describe("the park of the office", () => {
     expect(lit.length / steps.length).toBeGreaterThan(0.9);
   });
 
+  it.each(SIZES)("shows a lamp or bulbs in every pool of light with %i rooms of %i subagents", (rooms, subagents) => {
+    const { garden, office } = settle(rooms, subagents).place;
+    const lights = garden.placements.filter(({ asset }) => ["lamp", "lantern", "parasol", "light_pole", "string_lights"].includes(asset));
+    const pools = garden.glows.filter(({ x, z }) => !inQuad(office.patio, x, z));
+    expect(pools.length).toBeGreaterThan(10);
+    expect(pools.filter((pool) => !lights.some(({ x, z }) => Math.hypot(x - pool.x, z - pool.z) < pool.radius))).toEqual([]);
+  });
+
   it("is planned around a bare hall before the first room is known", () => {
     const { janitorRoom, ...bare } = createMap(0, 0);
     expect(janitorRoom).toBeDefined();

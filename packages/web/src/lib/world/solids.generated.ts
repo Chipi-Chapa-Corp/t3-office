@@ -821,7 +821,7 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 0.175, halfD: 0.15, round: 0, bottom: 0, top: 2.6 },
   ],
   lantern: [
-    { x: 0, z: 0, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 0.229 },
+    { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.165, bottom: 0, top: 0.92 },
   ],
   light_pole: [
     { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.6 },
