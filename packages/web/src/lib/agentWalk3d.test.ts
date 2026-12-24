@@ -19,7 +19,7 @@ function walkAll(
   const arrived = new Set<Walker>();
   for (let time = 0; time < 120; time += DT) {
     for (const walker of walkers) {
-      if (!arrived.has(walker) && stepWalk(walker, walker.waypoints.at(-1)!, { walkers, people, isFree }, DT)) arrived.add(walker);
+      if (!arrived.has(walker) && stepWalk(walker, walker.waypoints.at(-1)!, { walkers, people, isFree, stepAside: () => NO_DETOUR }, DT)) arrived.add(walker);
     }
     onStep();
     if (arrived.size === walkers.length) return time;

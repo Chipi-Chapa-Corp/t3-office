@@ -25,7 +25,9 @@ export interface Ride extends Motion {
   readonly lights: number;
 }
 
-const glazing = createGlazingMaterial();
+export type MovingRide = { -readonly [Key in keyof Ride]: Ride[Key] };
+
+export const glazing = createGlazingMaterial();
 const NOWHERE = { x: 0, y: 0, z: 0, rotY: 0, scale: 1, isShadowless: true } as const;
 const place = (asset: string): Placement => ({ ...NOWHERE, asset });
 const PANES = 2;

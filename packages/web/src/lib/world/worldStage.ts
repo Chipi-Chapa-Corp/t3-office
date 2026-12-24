@@ -19,7 +19,7 @@ import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import type { Crowd } from "../people/crowd.ts";
 import type { VenueFrame } from "../venues/livingVenue.ts";
-import { shineLamps } from "./beam.ts";
+import { type Lamp, shineLamps } from "./beam.ts";
 import { isBehindBuilding } from "./viewpoint.ts";
 import { GROUND_FLOOR } from "./floors.ts";
 import { Footfall } from "./footfall.ts";
@@ -51,6 +51,7 @@ export interface StageFrame {
   readonly place: Neighbourhood;
   readonly layout: OfficeLayout;
   readonly things: ThingStage;
+  readonly lamps: readonly Lamp[];
   readonly crowd: Crowd;
   readonly placed: readonly PlacedFurniture[];
   readonly focus: THREE.Vector3;
@@ -182,7 +183,7 @@ export class WorldStage {
     this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, dt);
     this.#seenAt = frame.timeSec;
-    shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps()], frame.focus);
+    shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps(), ...frame.lamps], frame.focus);
     const { cellar, lid } = this.#exterior!;
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);

@@ -93,14 +93,14 @@ export function hintToSit({ x, z, floor, height, posture: { verb } }: TownSeat):
   return { at: [x, floor + (height ?? STANDING_HIPS) + 0.75, z], keys: [["E", verb]] };
 }
 
-export const offerRide: Offering = ({ ride, freeSeat, place, viewpoint, body }) => {
+export const offerRide: Offering = ({ ride, freeSeat, place, motors, viewpoint, body }) => {
   if (ride) {
     const doorstep = ride.carrier.doorstep(ride.id);
-    const keys = [...(doorstep ? GETS_OFF : []), ...(ride.carrier === place.balloon && place.balloon.isWaitingForCord ? PULLS_CORD : [])];
+    const keys = ride.carrier === motors ? motors.hintFor(ride.id) : [...(doorstep ? GETS_OFF : []), ...(ride.carrier === place.balloon && place.balloon.isWaitingForCord ? PULLS_CORD : [])];
     return keys.length > 0 ? { label: { at: viewpoint.caption, keys }, press: doorstep && (() => body.getOff(doorstep)) } : null;
   }
   if (!freeSeat) return null;
-  const carrier = place.carrierOf(freeSeat.id);
+  const carrier = body.carrierOf(freeSeat.id);
   return carrier && { label: hintToSit(freeSeat), press: () => body.getOn(freeSeat, carrier) };
 };
 
