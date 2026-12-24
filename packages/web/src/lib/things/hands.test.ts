@@ -52,6 +52,18 @@ describe("using what is in the hands", () => {
     expect(store.heldBy("me")?.id).toBe("apple:home");
   }, 20_000);
 
+  it("does not reach through the ground into the room below, nor out of it", () => {
+    const { store, hands, world, press } = standWith(["apple"]);
+    for (const isDownstairs of [(_x: number, z: number) => z > HERE.z + 0.3, (_x: number, z: number) => z < HERE.z + 0.3]) {
+      const apart = { ...world, isDownstairs };
+      expect(hands.noticed(apart, Infinity)).toBeNull();
+      hands.pressUse(apart, Infinity);
+      expect(store.heldBy("me")).toBeNull();
+    }
+    press("E");
+    expect(store.heldBy("me")?.id).toBe("apple:home");
+  });
+
   it("waters what was eaten back onto its plant, and nothing that was never planted", () => {
     const { store, press, sent } = standWith(["watering_can", "tomato", "apple"]);
     for (const id of ["tomato:home", "apple:home"]) store.update({ id, step: 0, place: { type: "gone", since: 0, departure: null } });
