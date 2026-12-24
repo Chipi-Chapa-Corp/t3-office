@@ -18,6 +18,7 @@ const LANDING: Hole = { w: 0.62, h: 1.1, sill: 1.42, arch: 0 };
 function backDoor(site: Site, { joinery, sash }: House, door: Opening, seed: number): void {
   const { stone } = site;
   const { x, w, h } = door;
+  site.keepClear(door, 0);
   stone.upright(x - w / 2, x + w / 2, 0, h, -DEPTH, { kind: "planks", color: joinery });
   site.glaze({ x, y: 1.32, w: 0.46, h: 0.52 }, -DEPTH + 0.02, { width: 2, sill: 1.3, seed }, "single", sash);
   surround(site, door, 0.09, 0.05);
@@ -65,7 +66,7 @@ function upstairs(site: Site, house: House, side: number, rnd: () => number): vo
     sill(site, pane, trim, 0.06);
   });
   const pick = rnd();
-  if (pick < 0.3) return climb(site, side > 0 ? w * 0.18 : -w / 2, side > 0 ? w / 2 : -w * 0.18, DOOR_ZONE - 0.5, top * 0.85, rnd());
+  if (pick < 0.3) return climb(site, side > 0 ? w * 0.1 : -w / 2, side > 0 ? w / 2 : -w * 0.1, 0, top * 0.85, rnd());
   if (pick > 0.62) return washing(site, -w / 2 + 0.3, w / 2 - 0.3, rnd);
   for (let floor = 1; floor < floors; floor += 1) {
     const y = DOOR_ZONE + (floor - 1) * STOREY + 0.1;

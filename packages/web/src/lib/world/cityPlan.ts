@@ -12,6 +12,7 @@ import { laySkateQuarter } from "./skateQuarter.ts";
 import type { StreetPlan } from "./streets/streets.ts";
 import { THEME } from "./theme.ts";
 import { levelAt, type ParkedCar, type Spot, TownPlan, type TownLines } from "./townPlan.ts";
+import { glowUplights } from "./uplights.ts";
 
 export { BOARDS, FILM_TITLE, SIGNS } from "./houseRow.ts";
 export { BLOCK_Y, BUILDING_LIFT, GROUND_Y, ROAD_Y, WALK_Y } from "./levels.ts";
@@ -129,7 +130,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     placements: [...town.placements.filter(({ x, z }) => !isInShopsWay(town.shops, x, z)), ...town.barriers],
     things: town.things,
     buildings: town.buildings,
-    glows: town.glows,
+    glows: [...town.glows, ...town.buildings.flatMap(glowUplights)],
     streets,
     gates,
     parked: town.parked,
