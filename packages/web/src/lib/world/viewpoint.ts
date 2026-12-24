@@ -1,0 +1,244 @@
+import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
+import * as THREE from "three";
+import { resolveCircleCollisions } from "../collisions.ts";
+import { isEditableElement } from "../keyboardShortcuts.ts";
+import { heightOf } from "./architecture.ts";
+import type { Building } from "./plan.ts";
+
+const ZOOM = { closest: 0.13, firstPersonBelow: 0.16, steppedBack: 0.24, farthest: 3.3 } as const;
+const ZOOM_PER_WHEEL = 0.0012;
+const ORBIT_PITCH = { lowest: -0.6, highest: 1.5 } as const;
+const LOOK_PITCH = 1.5;
+const LOOK_AHEAD = 0.04;
+const TURN_PER_PIXEL = 0.0022;
+const ORBIT_FOV = 34;
+const EYE_FOV = 62;
+const CHEST = 1.5;
+const LOWEST_CAMERA = 1.1;
+const CAMERA_RADIUS = 0.3;
+const ARM_STEP = 0.3;
+const SHORTEST_ARM = 1.4;
+const BUILDING_GAP = 0.8;
+const BLEND_SPEED = 9;
+const ARM_SPEED = 12;
+const STROLL = 0.52;
+const REACH = 5.5;
+const PATIENCE = 2;
+
+export interface Held<T> {
+  current: T;
+}
+
+export interface CameraPose {
+  readonly yaw: Held<number>;
+  readonly pitch: Held<number>;
+  readonly zoom: Held<number>;
+}
+
+export interface PointerAim {
+  readonly button: number;
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly pointerId: number;
+  readonly shiftKey: boolean;
+  preventDefault(): void;
+}
+
+export type MouseMode = "orbit" | "free" | "held";
+
+export interface ViewFrame {
+  readonly focus: THREE.Vector3;
+  readonly head: THREE.Object3D | null;
+  readonly distance: number;
+  readonly buildings: readonly Building[];
+  readonly solids: readonly Collider[];
+  readonly dt: number;
+}
+
+const direction = new THREE.Vector3();
+const headAt = new THREE.Vector3();
+
+export function clearArm(from: THREE.Vector3, along: THREE.Vector3, length: number, buildings: readonly Building[]): number {
+  let clear = length;
+  for (const building of buildings) {
+    const [cos, sin] = [Math.cos(building.rotY), Math.sin(building.rotY)];
+    const [dx, dz] = [from.x - building.x, from.z - building.z];
+    const start = [dx * cos - dz * sin, from.y, dx * sin + dz * cos] as const;
+    const step = [along.x * cos - along.z * sin, along.y, along.x * sin + along.z * cos] as const;
+    const low = [-building.w / 2 - BUILDING_GAP, -1, -building.d - BUILDING_GAP] as const;
+    const high = [building.w / 2 + BUILDING_GAP, heightOf(building) + BUILDING_GAP, BUILDING_GAP] as const;
+    let enter = 0;
+    let leave = clear;
+    for (const axis of [0, 1, 2] as const) {
+      const near = (low[axis] - start[axis]) / step[axis];
+      const far = (high[axis] - start[axis]) / step[axis];
+      enter = Math.max(enter, Math.min(near, far));
+      leave = Math.min(leave, Math.max(near, far));
+    }
+    if (enter > 0 && enter < leave) clear = enter;
+  }
+  return clear;
+}
+
+function isInside(spot: THREE.Vector3, solids: readonly Collider[]): boolean {
+  const [x, y] = [spot.x / WORLD_SCALE, spot.z / WORLD_SCALE];
+  const free = resolveCircleCollisions(x, y, CAMERA_RADIUS / WORLD_SCALE, solids, spot.y);
+  return free.x !== x || free.y !== y;
+}
+
+export class Viewpoint {
+  readonly position = new THREE.Vector3();
+  readonly look = new THREE.Vector3();
+  readonly reach = REACH;
+  readonly #canvas: HTMLCanvasElement;
+  readonly #pose: CameraPose;
+  readonly #report: (mode: MouseMode) => void;
+  readonly #listeners = new AbortController();
+  readonly #eye = new THREE.Vector3();
+  #fov = ORBIT_FOV;
+  #near = 0.5;
+  #closeness: number;
+  #arm = 0;
+  #otherPitch: number;
+  #isRunning = false;
+  #refusedPresses = 0;
+
+  constructor(canvas: HTMLCanvasElement, pose: CameraPose, report: (mode: MouseMode) => void) {
+    this.#canvas = canvas;
+    this.#pose = pose;
+    this.#report = report;
+    this.#closeness = this.isFirstPerson ? 1 : 0;
+    this.#otherPitch = this.isFirstPerson ? Math.PI / 5 : LOOK_AHEAD;
+    const { signal } = this.#listeners;
+    document.addEventListener(
+      "pointerlockchange",
+      () => {
+        if (this.isHoldingMouse) this.#refusedPresses = 0;
+        this.#tell();
+      },
+      { signal },
+    );
+    document.addEventListener("focusin", ({ target }) => isEditableElement(target) && this.release(), { signal });
+    window.addEventListener("keydown", ({ key }) => key === "Shift" && (this.#isRunning = true), { signal });
+    window.addEventListener("keyup", ({ key }) => key === "Shift" && (this.#isRunning = false), { signal });
+    window.addEventListener("blur", () => (this.#isRunning = false), { signal });
+    canvas.addEventListener("pointermove", ({ movementX, movementY }) => this.#turn(movementX, movementY), { signal });
+    this.#tell();
+  }
+
+  get isFirstPerson(): boolean {
+    return this.#pose.zoom.current < ZOOM.firstPersonBelow;
+  }
+
+  get isHoldingMouse(): boolean {
+    return document.pointerLockElement === this.#canvas;
+  }
+
+  get isInsideHead(): boolean {
+    return this.#closeness > 0.55;
+  }
+
+  get pace(): number {
+    return this.isFirstPerson && !this.#isRunning ? STROLL : 1;
+  }
+
+  limitPitch(pitch: number): number {
+    const { lowest, highest } = this.isFirstPerson ? { lowest: -LOOK_PITCH, highest: LOOK_PITCH } : ORBIT_PITCH;
+    return THREE.MathUtils.clamp(pitch, lowest, highest);
+  }
+
+  zoomBy(wheel: number): void {
+    const { zoom, pitch } = this.#pose;
+    const wasFirstPerson = this.isFirstPerson;
+    zoom.current = THREE.MathUtils.clamp(zoom.current * Math.exp(wheel * ZOOM_PER_WHEEL), ZOOM.closest, ZOOM.farthest);
+    if (this.isFirstPerson === wasFirstPerson) return;
+    const pitchBefore = pitch.current;
+    pitch.current = this.isFirstPerson ? LOOK_AHEAD : this.#otherPitch;
+    this.#otherPitch = pitchBefore;
+    if (this.isFirstPerson) this.#hold().catch(() => undefined);
+    else {
+      zoom.current = ZOOM.steppedBack;
+      this.release();
+    }
+    this.#tell();
+  }
+
+  takesPress(button: number): boolean {
+    if (!this.isFirstPerson || this.isHoldingMouse || button !== 0 || this.#refusedPresses >= PATIENCE) return false;
+    void this.#hold().catch(() => (this.#refusedPresses += 1));
+    return true;
+  }
+
+  release(): void {
+    if (this.isHoldingMouse) document.exitPointerLock();
+  }
+
+  aim(event: PointerEvent): PointerAim {
+    return this.isHoldingMouse ? this.aimAhead(event.button, event) : event;
+  }
+
+  aimAhead(button: number, { shiftKey, pointerId = 0 }: { readonly shiftKey: boolean; readonly pointerId?: number }): PointerAim {
+    const { left, top, width, height } = this.#canvas.getBoundingClientRect();
+    return { button, shiftKey, pointerId, clientX: left + width / 2, clientY: top + height / 2, preventDefault() {} };
+  }
+
+  update({ focus, head, distance, buildings, solids, dt }: ViewFrame): void {
+    const target = this.isFirstPerson && head ? 1 : 0;
+    this.#closeness += (target - this.#closeness) * Math.min(1, dt * BLEND_SPEED);
+    if (Math.abs(target - this.#closeness) < 0.002) this.#closeness = target;
+    const closeness = this.#closeness;
+    const pitch = this.#pose.pitch.current;
+    const [orbitPitch, eyePitch] = this.isFirstPerson ? [this.#otherPitch, pitch] : [pitch, this.#otherPitch];
+    const shown = THREE.MathUtils.lerp(orbitPitch, eyePitch, closeness);
+    const yaw = this.#pose.yaw.current;
+    direction.set(Math.sin(yaw) * Math.cos(shown), Math.sin(shown), Math.cos(yaw) * Math.cos(shown));
+
+    const chest = CHEST * Math.max(THREE.MathUtils.smoothstep(-shown, -0.6, -0.1), 1 - THREE.MathUtils.smoothstep(distance, 5, 13));
+    this.look.set(focus.x, chest, focus.z);
+    const aboveGround = direction.y < 0 ? Math.max(SHORTEST_ARM, (chest - LOWEST_CAMERA) / -direction.y) : distance;
+    let arm = clearArm(this.look, direction, Math.min(distance, aboveGround), buildings);
+    const reachOut = () => this.position.copy(this.look).addScaledVector(direction, arm);
+    while (arm > SHORTEST_ARM && isInside(reachOut(), solids)) arm -= ARM_STEP;
+    this.#arm += (arm - this.#arm) * (this.#arm === 0 ? 1 : Math.min(1, dt * ARM_SPEED));
+    arm = this.#arm;
+    reachOut();
+    if (head) {
+      head.updateWorldMatrix(true, false);
+      head.localToWorld(headAt.set(0, 0.2, 0.06));
+      this.#eye.x = focus.x;
+      this.#eye.z = focus.z;
+      this.#eye.y += (headAt.y - this.#eye.y) * (closeness === 0 ? 1 : Math.min(1, dt * 14));
+      this.position.lerp(this.#eye, closeness);
+    }
+    this.look.copy(this.position).sub(direction);
+    this.#fov = THREE.MathUtils.lerp(ORBIT_FOV, EYE_FOV, closeness);
+    this.#near = THREE.MathUtils.clamp(arm * (1 - closeness) * 0.06, 0.08, 0.5);
+  }
+
+  applyLens(camera: THREE.PerspectiveCamera, share: number): void {
+    const fov = THREE.MathUtils.lerp(ORBIT_FOV, this.#fov, share);
+    if (camera.fov === fov && camera.near === this.#near) return;
+    camera.fov = fov;
+    camera.near = this.#near;
+    camera.updateProjectionMatrix();
+  }
+
+  dispose(): void {
+    this.release();
+    this.#listeners.abort();
+  }
+
+  #turn(right: number, down: number): void {
+    if (!this.isHoldingMouse) return;
+    this.#pose.yaw.current -= right * TURN_PER_PIXEL;
+    this.#pose.pitch.current = this.limitPitch(this.#pose.pitch.current + down * TURN_PER_PIXEL);
+  }
+
+  async #hold(): Promise<void> {
+    await this.#canvas.requestPointerLock();
+  }
+
+  #tell(): void {
+    this.#report(!this.isFirstPerson ? "orbit" : this.isHoldingMouse ? "held" : "free");
+  }
+}

@@ -2386,6 +2386,14 @@ export function App() {
             <OfficeScene3D
               key={artstyle.isChosen ? "experimental" : "classic"}
               experiment={artstyle.experiment}
+              needsCursor={
+                buildMode ||
+                showAddThreadMenu ||
+                showQuickLaunch ||
+                showHostModal ||
+                expandedChatOpen ||
+                Boolean(menuItem || activeMiniGame || activeStand || mediaLightbox)
+              }
               layout={layout}
               layoutKey={layoutKey}
               covered={!joined && !blockedByJoinModal}

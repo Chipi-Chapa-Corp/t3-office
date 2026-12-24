@@ -17,6 +17,7 @@ import { KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
 import { enableLitChannel, PaintPass } from "./paintPass.ts";
+import { Sky } from "./sky.ts";
 import { SurfaceBuilder, surfaceUniforms } from "./surfaces.ts";
 import { windUniforms } from "./wind.ts";
 
@@ -30,6 +31,7 @@ const PARK_PAINT = new Map([
 ]);
 const LIGHT_REACH = 74;
 const PEEK_RADIUS = 2.1;
+const CLOSE_UP = 3.5;
 const HAZE_CLEARANCE = 24;
 
 export interface StageFrame {
@@ -73,6 +75,9 @@ export class WorldStage {
   readonly #atmosphere: ProductionAtmospherePipeline;
   readonly #light = new LightField();
   readonly #pass: PaintPass;
+  readonly #sky: Sky;
+  readonly #sunward = new THREE.Vector3(0, 1, 0);
+  readonly #sight = new THREE.Vector3();
   readonly #tint = new THREE.Color();
   readonly #haze = new THREE.Color();
   readonly #undo: (() => void)[] = [];
@@ -87,7 +92,8 @@ export class WorldStage {
     this.#camera = camera;
     this.#renderer = renderer;
     this.#atmosphere = atmosphere;
-    this.#pass = new PaintPass(camera, this.#light);
+    this.#sky = new Sky(renderer);
+    this.#pass = new PaintPass(camera, this.#light, this.#sky);
     for (const target of [atmosphere.composer.renderTarget1, atmosphere.composer.renderTarget2]) {
       target.depthTexture = new THREE.DepthTexture(target.width, target.height);
       target.resolveDepthBuffer = true;
@@ -122,7 +128,8 @@ export class WorldStage {
     }
     this.#setAir(frame);
     this.#exterior!.grass.update(this.#camera, frame.focus);
-    kitUniforms.uPeek.value.set(frame.focus.x, frame.focus.y + 0.7, frame.focus.z, PEEK_RADIUS);
+    const isCloseUp = this.#camera.position.distanceTo(frame.focus) < CLOSE_UP;
+    kitUniforms.uPeek.value.set(frame.focus.x, frame.focus.y + 0.7, frame.focus.z, isCloseUp ? 0.01 : PEEK_RADIUS);
     windUniforms.uWindTime.value = frame.timeSec % 3600;
   }
 
@@ -131,6 +138,7 @@ export class WorldStage {
     this.#clearExterior();
     this.#light.dispose();
     this.#pass.dispose();
+    this.#sky.dispose();
     for (const undo of this.#undo) undo();
   }
 
@@ -165,7 +173,9 @@ export class WorldStage {
     background.lerp(this.#tint.set(THEME.sky), day * 0.75 * (1 - rain * 0.7));
     this.#haze.copy(background).lerp(this.#tint.set(THEME.haze), day * 0.55 * (1 - rain * 0.6));
     this.#scene.fog!.color.copy(this.#haze);
-    this.#pass.setAir(this.#haze, night, this.#camera.position.distanceTo(frame.focus) + HAZE_CLEARANCE);
+    this.#pass.setAir(night, this.#camera.position.distanceTo(frame.focus) + HAZE_CLEARANCE, frame.timeSec % 36000);
+    this.#sunward.copy(sun.position).sub(sun.target.position).normalize();
+    this.#sky.update(this.#renderer, { sunward: this.#sunward, day, rain, timeSec: frame.timeSec, isSeen: this.#seesSky() });
     kitUniforms.uNight.value = night;
     kitUniforms.uSkyTone.value.copy(background);
     surfaceUniforms.uWet.value = rain;
@@ -176,6 +186,11 @@ export class WorldStage {
       }
       if (pass instanceof ShaderPass && pass.uniforms.uSaturation) pass.uniforms.uSaturation.value = 1;
     }
+  }
+
+  #seesSky(): boolean {
+    const elevation = Math.asin(this.#camera.getWorldDirection(this.#sight).y);
+    return elevation + THREE.MathUtils.degToRad(this.#camera.fov) / 2 > 0;
   }
 
   #clearInterior(): void {
