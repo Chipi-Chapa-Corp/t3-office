@@ -301,19 +301,6 @@ export const SHOP_PROPS = {
     }
     return a;
   },
-  pizza_counter: () => {
-    const a = new Carver(323, 0.3);
-    counter(a, 1.9, 0xd9d3c6);
-    for (const x of [-0.6, 0, 0.6]) {
-      disc(a, 0.24, 0.02, [x, 0, 0.995], OAK, 16);
-      a.good("pizza", () => {
-        disc(a, 0.21, 0.025, [x, 0, 1.012], CRUST[0], 16, 0.01);
-        disc(a, 0.18, 0.01, [x, 0, 1.035], 0xd9542f, 16);
-      for (let i = 0; i < 7; i += 1) disc(a, 0.032, 0.012, [x + Math.cos(i * 2.4) * 0.05 * Math.sqrt(i + 0.5), Math.sin(i * 2.4) * 0.05 * Math.sqrt(i + 0.5), 1.042], i % 3 ? 0xf4ead0 : 0x4d8040, 7);
-      });
-    }
-    return a;
-  },
   window_bread: () => {
     const a = new Carver(330, 0.35);
     plinths(a, [0.62, 0.84, 0.62], OAK);
@@ -446,19 +433,6 @@ export const SHOP_PROPS = {
     }
     return a;
   },
-  pizza_table: () => {
-    const a = new Carver(347, 0.35);
-    table(a, 0.36, 0.74, OAK);
-    for (let x = -3; x <= 3; x += 1) for (let y = -3; y <= 3; y += 1) if (Math.hypot(x, y) < 3.4) a.quad(0.098, 0.098, [x * 0.1, y * 0.1, 0.745], (x + y) % 2 ? 0xf4ead8 : 0xb83c30, { turn: [-UP, 0, 0] });
-    a.good("pizza", () => {
-      disc(a, 0.16, 0.025, [0, 0, 0.745], CRUST[0], 14);
-      disc(a, 0.135, 0.01, [0, 0, 0.77], 0xe88a3a, 14);
-    });
-    bottle(a, 0.2, 0.16, 0.75, 0.26, 0x3f6b4a);
-    chair(a, -0.54, 0, UP, WALNUT);
-    chair(a, 0.54, 0, -UP, WALNUT);
-    return a;
-  },
   sleeve_wall: () => {
     const a = new Carver(349, 0);
     a.box([1.3, 0.04, 2.05], [0, 0.16, 1.1], WALNUT);
@@ -476,18 +450,6 @@ export const SHOP_PROPS = {
     for (const s of SIDES) a.box([1.1, 0.04, 0.3], [0, s * 0.33, 0.7], WHITE, 0, PAINTED);
     for (const x of SIDES) for (const y of SIDES) a.box([0.05, 0.05, 0.52], [x * 0.48, y * 0.28, 0.26], WALNUT);
     for (const x of [-0.34, 0, 0.34]) for (let k = 0; k < 9; k += 1) a.good("record", () => a.box([0.31, 0.014, 0.31], [x, -0.25 + k * 0.06, 0.77], any(a, [...SPINES, ...BLOOMS]), 0, { turn: LEANING }), LEANING);
-    return a;
-  },
-  pizza_oven: () => {
-    const a = new Carver(352, 0.4);
-    a.box([1.26, 0.36, 0.8], [0, 0, 0.4], 0x9c4a34, 0.015);
-    a.ball(0.62, [0, 0.12, 0.92], 0xe6dccb, 3, { stretch: [1, 0.55, 1] });
-    a.box([0.62, 0.08, 0.42], [0, -0.2, 1.03], 0x9c4a34, 0.02);
-    a.box([0.48, 0.09, 0.32], [0, -0.205, 1], 0x1a1310, 0.02);
-    for (let i = 0; i < 7; i += 1) a.lathe([[0.05, 0], [0.03, 0.09], [0, 0.17 + a.random() * 0.08]], [-0.18 + i * 0.06, -0.26, 0.86], any(a, [0xffa23c, 0xffd060, 0xff7a2c]), 6, LIT);
-    a.cylinder(0.12, 1, [0, 0.1, 1.5], 0x9c4a34, 0, 10);
-    a.box([1.3, 0.5, 0.05], [0, -0.04, 0.82], 0xd9d3c6, 0.01);
-    for (let i = 0; i < 9; i += 1) a.good("log", () => a.cylinder(0.05, 0.3, [-0.44 + (i % 5) * 0.22, 0.14, 0.12 + Math.floor(i / 5) * 0.12], WALNUT, 0, 7, { turn: [UP, 0, 0] }));
     return a;
   },
   key_wall: () => {
