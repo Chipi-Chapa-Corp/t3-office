@@ -9,7 +9,8 @@ export const CRAWLWAY = { halfWidth: 0.55, length: 1.3 } as const;
 export const PASSAGE = { halfWidth: 0.6, steps: 3, riser: 0.2, tread: 0.27 } as const;
 const FIRST = { halfWidth: 1.45, length: 2.6, height: 2.3 } as const;
 const GROWS = { halfWidth: 0.24, length: 0.28, height: 0.26 } as const;
-const NICHE = { up: 1.05, in: 0.24 } as const;
+export const NICHE = { up: 0.98, tall: 0.62, deep: 0.4 } as const;
+const ROOF = 0.86;
 
 export interface Chamber {
   readonly out: readonly [back: number, front: number];
@@ -23,6 +24,21 @@ export interface OldKiln {
   readonly pit: Quad;
   readonly pieces: readonly FloorPiece[];
   readonly chambers: readonly Chamber[];
+}
+
+export interface Vault {
+  readonly halfWidth: number;
+  readonly height: number;
+}
+
+export function archAt({ halfWidth, height }: Vault, share: number): readonly [x: number, z: number] {
+  const [cos, sin] = [Math.cos(Math.PI * (1 - share)), Math.sin(Math.PI * share)];
+  return [halfWidth * Math.sign(cos) * Math.abs(cos) ** ROOF, height * Math.max(0, sin) ** ROOF];
+}
+
+export function wallAt({ halfWidth, height }: Vault, z: number): number {
+  const sin = (z / height) ** (1 / ROOF);
+  return halfWidth * Math.sqrt(1 - sin * sin) ** ROOF;
 }
 
 const across = (halfWidth: number, back: number, front: number): Quad => ({ x0: KILN_AT[0] - halfWidth, x1: KILN_AT[0] + halfWidth, z0: back, z1: front });
@@ -54,12 +70,13 @@ export function digOldKiln(sunk: (clock: number) => number): OldKiln {
     const halfWidth = FIRST.halfWidth + i * GROWS.halfWidth;
     const back = front - FIRST.length - i * GROWS.length;
     const side = i % 2 === 0 ? 1 : -1;
+    const height = FIRST.height + i * GROWS.height;
     const chamber: Chamber = {
       out: [back, front],
       floor,
       halfWidth,
-      height: FIRST.height + i * GROWS.height,
-      niche: [KILN_AT[0] + side * (halfWidth - NICHE.in), floor + NICHE.up, (back + front) / 2],
+      height,
+      niche: [KILN_AT[0] + side * (wallAt({ halfWidth, height }, NICHE.up + NICHE.tall) - NICHE.deep / 2), floor + NICHE.up, (back + front) / 2],
     };
     pieces.push(flat(across(halfWidth, back, front), floor));
     front = back;
