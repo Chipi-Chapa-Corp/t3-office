@@ -77,6 +77,7 @@ import { Arcade } from "./arcade.ts";
 import { Boards } from "./boards.ts";
 import { CellarSwitchboard } from "./cellar.ts";
 import { OpenPages } from "./openPages.ts";
+import { StreetWatch } from "./streetWatch.ts";
 import { Benches } from "./benches.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { FaultLog, handlePageFault } from "./faultLog.ts";
@@ -1739,6 +1740,10 @@ export async function startOfficeServer(
     return !room || (hosts.isHostEnabled(room.hostId) && (ownsHost(room.hostId, avatarId) || hosts.isRoomUnlocked(room.hostId, room.threadId)));
   }
   const cellar = new CellarSwitchboard(broadcast);
+  const streetWatch = new StreetWatch({
+    ask: (socketId) => sendTo(clients.get(socketId)!, { type: "street_asked" }),
+    tell: (socketId, report) => sendTo(clients.get(socketId)!, { type: "street_reported", report }),
+  });
   const benches = new Benches(options.stateFile ? path.join(path.dirname(options.stateFile), "benches.json") : null);
 
   function syncAll(): void {
@@ -3127,6 +3132,7 @@ export async function startOfficeServer(
       socketOriginById.delete(socketId);
       boards.leave(socketId);
       openPages.leave(socketId);
+      streetWatch.leave(socketId);
       if (boundAvatarId) {
         const leavingId = boundAvatarId;
         const set = socketsByAvatarId.get(leavingId);
@@ -3204,6 +3210,7 @@ export async function startOfficeServer(
             existingSockets.delete(existingSid);
             clients.delete(existingSid);
             socketAlive.delete(existingSid);
+            streetWatch.leave(existingSid);
           }
         }
       }
@@ -3264,6 +3271,7 @@ export async function startOfficeServer(
       sendMeetings(socketId, ws);
       sendAsks(socketId, ws);
       sendTo(ws, announceCat(cat.getPlan(), cat.getPetters()));
+      streetWatch.join(socketId);
       if (msg.resumeMinigamesFrom !== undefined) {
         for (const { event } of deliveredGameMessages.values()) {
           if (event && event.timestamp >= msg.resumeMinigamesFrom) sendTo(ws, event);
@@ -3369,6 +3377,11 @@ export async function startOfficeServer(
 
     if (msg.type === "wardrobe_noticed") {
       office.noticeWardrobe(avatarId);
+      return;
+    }
+
+    if (msg.type === "street_report") {
+      streetWatch.hear(socketId, msg.report);
       return;
     }
 
@@ -4754,6 +4767,7 @@ export async function startOfficeServer(
         clearInterval(standProbeTimer);
         clearInterval(robotCallsTimer);
         clearInterval(heartbeatTimer);
+        streetWatch.stop();
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
         boards.flush();
         openPages.close();

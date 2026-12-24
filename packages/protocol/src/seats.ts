@@ -1,17 +1,17 @@
 import type { FurnitureKind, PlacedFurniture } from "./office.ts";
 
 export const TOWN_SEAT = "seat:";
+const MEETING_CHAIRS = [[0, 17.75], [18.1, -16.8], [-18.1, -16.8]] as const;
 
 export function isTownSeat(id: string): boolean {
   return id.startsWith(TOWN_SEAT);
 }
 
 export function getSeatHeight(kind: FurnitureKind): number {
-  if (kind === "beanbag") return 0.44;
-  if (kind === "armchair") return 0.46;
-  if (kind === "lounge_bench") return 0.46;
-  if (kind === "sofa") return 0.49;
-  return 0.48;
+  if (kind === "beanbag") return 0.49;
+  if (kind === "armchair") return 0.49;
+  if (kind === "lounge_bench") return 0.47;
+  return 0.5;
 }
 
 export interface SeatSlotPlacement {
@@ -32,34 +32,32 @@ export function getSeatSlots(item: PlacedFurniture): SeatSlotPlacement[] {
   });
 
   if (item.kind === "sofa") {
-    return [-20, 0, 20].map((lx, slot) => {
-      const p = toWorldOffset(lx, 3.4);
+    return [-17.5, 0, 17.5].map((lx, slot) => {
+      const p = toWorldOffset(lx, 4.75);
       return { slot, x: p.x, y: p.y, rotation: item.rotation, seatY };
     });
   }
   if (item.kind === "lounge_bench") {
     return [-12.4, 12.4].map((lx, slot) => {
-      const p = toWorldOffset(lx, 0);
+      const p = toWorldOffset(lx, 3);
       return { slot, x: p.x, y: p.y, rotation: item.rotation, seatY };
     });
   }
   if (item.kind === "meeting_table") {
-    const blenderAngles = [-Math.PI / 2, Math.PI / 6, (5 * Math.PI) / 6];
-    const radius = 19;
-    return blenderAngles.map((ang, slot) => {
-      const lx = Math.cos(ang) * radius;
-      const ly = -Math.sin(ang) * radius;
+    const center = toWorldOffset(0, -5);
+    return MEETING_CHAIRS.map(([lx, ly], slot) => {
       const p = toWorldOffset(lx, ly);
-      const faceCenterYaw = Math.atan2(item.x - p.x, item.y - p.y);
+      const faceCenterYaw = Math.atan2(center.x - p.x, center.y - p.y);
       return { slot, x: p.x, y: p.y, rotation: faceCenterYaw, seatY };
     });
   }
   if (item.kind === "armchair") {
-    const p = toWorldOffset(0, 3.0);
+    const p = toWorldOffset(0, 4.5);
     return [{ slot: 0, x: p.x, y: p.y, rotation: item.rotation, seatY }];
   }
   if (item.kind === "beanbag") {
-    return [{ slot: 0, x: item.x, y: item.y, rotation: item.rotation, seatY }];
+    const p = toWorldOffset(0, 2.5);
+    return [{ slot: 0, x: p.x, y: p.y, rotation: item.rotation, seatY }];
   }
   return [];
 }

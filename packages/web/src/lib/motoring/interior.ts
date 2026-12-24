@@ -6,6 +6,7 @@ import { between, type Coachwork } from "../world/vehicles/coachwork.ts";
 import { SIDES } from "../world/vehicles/trim.ts";
 import { type Dial, DIAL_FROM, DIAL_SWEEP, type Door, type Helm, type Place } from "./models.ts";
 
+const REFLECTED_SKY = 0xa9cdec;
 export const WALL = 0.055;
 export const WALNUT: Skin = lacquer(0x7a4a2b);
 const IVORY = 0xf6f0df;
@@ -87,6 +88,11 @@ export function pedals(a: Carver, { side }: Helm, ahead: number, floor: number):
 export function gearLever(a: Carver, ahead: number, foot: number, height: number): void {
   a.tube([spot(ahead, 0, foot), spot(ahead + 0.03, 0, foot + height * 0.65), spot(ahead, 0, foot + height)], 0.011, CHROME.color, 6, { code: CHROME.code });
   a.ball(0.03, spot(ahead, 0, foot + height + 0.015), WALNUT.color, 2, { code: WALNUT.code });
+}
+
+export function rearMirror(a: Carver, [side, y, up]: Vec, [width, height]: readonly [width: number, height: number]): void {
+  a.box([width, 0.02, height], [side, y, up], DARK.color, 0.012);
+  a.box([width - 0.018, 0.004, height - 0.018], [side, y + 0.012, up], REFLECTED_SKY, 0.0015, { code: CHROME.code });
 }
 
 export function column(a: Carver, { ahead, side, up }: Helm, foot: readonly [ahead: number, up: number]): void {

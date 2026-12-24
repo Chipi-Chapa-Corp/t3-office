@@ -163,7 +163,7 @@ import { ParticlePool3D } from "../lib/particlePool3d.ts";
 import { bendLegs, headDrop, lowerOnto, sitOnFurniture } from "../lib/sitting3d.ts";
 import { Seating } from "../lib/people/seating.ts";
 import { isEditableKeyboardEvent, shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
-import { ANY_PITCH, moveWithCellar } from "../lib/world/cellar/cellarPlan.ts";
+import { ANY_PITCH } from "../lib/world/cellar/cellarPlan.ts";
 import { kitUniforms } from "../lib/world/kitBatch.ts";
 import { scopeOf } from "../lib/world/lookout.ts";
 import { layoutShapeKey } from "../lib/layoutKeys.ts";
@@ -177,6 +177,7 @@ import { type MouseMode, ORBIT_FOV, type PointerAim, Viewpoint } from "../lib/wo
 import type { ArcadeStore } from "../lib/arcade/arcadeStore.ts";
 import type { BenchStore } from "../lib/benchStore.ts";
 import type { Switchboard } from "../lib/world/cellar/switchboard.ts";
+import type { StreetNews } from "../lib/streetNews.ts";
 import { Controls } from "../lib/arcade/controls.ts";
 import { Barber } from "../lib/world/barber.ts";
 import { serviceAt } from "../lib/world/services.ts";
@@ -399,6 +400,7 @@ export interface OfficeScene3DProps {
   readonly openBoard: string | null;
   readonly benchStore: BenchStore;
   readonly switchboard: Switchboard;
+  readonly streetNews: StreetNews;
   readonly onThing: (request: HandsRequest) => void;
   readonly onDrinkState?: (active: boolean, sipsLeft: number) => void;
   readonly externalDrinking?: boolean;
@@ -1995,9 +1997,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     }
     const skateparkRect = getSkateparkWorldRect(activeLayout);
-    const cellarBefore = exteriorRef.current?.plan.cellar;
+    const placeBefore = exteriorRef.current;
     const levelBefore = localPosRef.current && levelOfSelf();
     exteriorRef.current = Neighbourhood.around(activeLayout, built.exteriorFootprint, built.bounds, forceExteriorRebuild ? null : exteriorRef.current, KEPT_DRAFTING);
+    propsRef.current.streetNews.attach(exteriorRef.current.flow);
     things.stage.settle(exteriorRef.current.things, new ThingAreas(activeLayout, exteriorRef.current), exteriorRef.current.goals, exteriorRef.current.nets);
     const skateparkKey = JSON.stringify([skateparkRect, activeLayout.hallwayRect]);
     if (skateparkRef.current?.key !== skateparkKey) {
@@ -2018,9 +2021,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       rendererRef.current.shadowMap.needsUpdate = true;
     }
     const pos = localPosRef.current;
-    if (pos && cellarBefore && levelBefore !== null) {
+    if (pos && placeBefore && levelBefore !== null) {
       const [x, z] = [toWorldX(pos.x), toWorldZ(pos.y)];
-      const moved = moveWithCellar(cellarBefore, exteriorRef.current.plan.cellar, { x, y: levelBefore, z });
+      const moved = exteriorRef.current.follow(placeBefore, { x, y: levelBefore, z });
       pos.x += (moved.x - x) / WORLD_SCALE;
       pos.y += (moved.z - z) / WORLD_SCALE;
       cameraTargetRef.current.x += moved.x - x;
@@ -6197,7 +6200,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
         rig.person.wear(avatar.look, things.bearers.wearsHat(avatar.id));
         rig.person.wetness = things.effects.wetnessOf(avatar.id);
-        things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, isAloft: rampExtraY > Math.max(skateSurf?.surfaceY ?? 0, furnSupportY) + 0.06, dt, view, isGesturing: rig.gesturing.isActive || rig.standing.isActive || rig.petting.isActive });
+        things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, isAloft: rampExtraY > Math.max(skateSurf?.surfaceY ?? 0, furnSupportY) + 0.06, dt, view, isGesturing: rig.gesturing.isActive || rig.standing.isActive || rig.petting.isActive, around: { walls: sittingId ? [] : collidersRef.current.around(rigLayoutX, rigLayoutY), rise } });
           if (townSeat) motoringRef.current?.sit(townSeat.id, rig.person.skeleton, rig.bearer);
           exteriorRef.current?.cellarParty.reach(avatar.id, rig.bearer);
         whiteboards.pose(avatar.id, atBoard, rig.bearer, isSelf && openBoard !== null, dt);
@@ -7007,6 +7010,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             if (ag.boarding.phase !== "walking") continue;
             doorActors.push({
               x: ag.mesh.position.x,
+              y: ag.mesh.position.y,
               z: ag.mesh.position.z,
               vx: Math.sin(ag.yaw),
               vz: Math.cos(ag.yaw),
@@ -7017,18 +7021,20 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             if (ag.boarding.phase !== "walking") continue;
             doorActors.push({
               x: ag.mesh.position.x,
+              y: ag.mesh.position.y,
               z: ag.mesh.position.z,
               vx: Math.sin(ag.yaw),
               vz: Math.cos(ag.yaw),
             });
           }
           for (const { mesh, pace, yaw } of robotVisitsRef.current?.walkers ?? []) {
-            if (pace > 0) doorActors.push({ x: mesh.position.x, z: mesh.position.z, vx: Math.sin(yaw), vz: Math.cos(yaw) });
+            if (pace > 0) doorActors.push({ x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, vx: Math.sin(yaw), vz: Math.cos(yaw) });
           }
           for (const [avatarId, rig] of playerRigsRef.current.entries()) {
             const isSelfActor = avatarId === selfId && pos !== null;
             doorActors.push({
               x: rig.root.position.x,
+              y: rig.root.position.y,
               z: rig.root.position.z,
               vx: isSelfActor ? pos.vx * WORLD_SCALE : rig.targetX - rig.lastX,
               vz: isSelfActor ? pos.vy * WORLD_SCALE : rig.targetZ - rig.lastZ,
@@ -7036,7 +7042,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           if (zaplatka.isUnderWay) {
             const { position, rotation } = zaplatka.root;
-            doorActors.push({ x: position.x, z: position.z, vx: Math.sin(rotation.y), vz: Math.cos(rotation.y) });
+            doorActors.push({ x: position.x, y: position.y, z: position.z, vx: Math.sin(rotation.y), vz: Math.cos(rotation.y) });
           }
           const jState = propsRef.current.janitorRef?.current ?? null;
           if (doorWorld.janitorBucketMop) {
@@ -7230,6 +7236,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             if (!isInBed && !jState.knockout) {
               doorActors.push({
                 x: jRig.root.position.x,
+                y: jRig.root.position.y,
                 z: jRig.root.position.z,
                 vx: jvx / Math.max(0.016, dt),
                 vz: jvz / Math.max(0.016, dt),
@@ -7278,6 +7285,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const volume = 1 - Math.hypot(x - camX, z - camZ) / BELL_CARRIES;
           if (volume > 0) soundEngine.play(strikeSteel(0.7), volume * 0.6);
         }
+        exteriorRef.current?.houses.stepDoors(doorActors, dt);
         }
       };
       stepDoorsAndJanitor();

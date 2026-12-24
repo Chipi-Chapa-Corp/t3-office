@@ -305,9 +305,9 @@ vec3 glassOver(vec3 inside, vec2 uv, vec3 ray, float seed) {
 `;
 
 export const FACADE_COLOR = `
-if (isCutAway(vSpot, -100.0, WALL_STOP, isWallBetween(vSpot, vFace))) discard;
 int style = int(vStyle.w + 0.5);
 int kind = style % ${NIGHT.drowsy};
+if (isCutAway(vSpot, -100.0, WALL_STOP, isWallBetween(vSpot, vFace)) || (kind == ${FACADE.pane} && dot(vFace, cameraPosition - vSpot) < 0.0)) discard;
 int night = style - kind;
 float unlit = night == ${NIGHT.drowsy} ? 0.78 : 0.34;
 vec3 base = vStyle.rgb;

@@ -83,7 +83,7 @@ export const MODELS: Readonly<Record<ModelName, Model>> = {
     ),
     places: [
       { ahead: -0.42, side: 0.34, hip: 0.37, door: 0, posture: { verb: "Drive", ...LOW_SEAT } },
-      { ahead: -0.42, side: -0.34, hip: 0.37, door: 1, posture: { verb: "Get in", ...LOW_SEAT } },
+      { ahead: -0.42, side: -0.34, hip: 0.37, door: 1, posture: { verb: "Get in", ...LOW_SEAT, thigh: -1.98, shin: -0.72 } },
     ],
     doors: both(0.36, -0.5),
     helm: { ahead: -0.16, side: 0.34, up: 0.71, tilt: -1.2, radius: 0.185, ...ROUND },
