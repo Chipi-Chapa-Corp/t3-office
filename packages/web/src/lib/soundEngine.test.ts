@@ -116,7 +116,7 @@ class FakeAudioContext {
   }
 }
 
-const QUIET_DAY: Surroundings = { isSheltered: false, rain: 0, day: 1, car: null, fire: null, workstation: null };
+const QUIET_DAY: Surroundings = { isSheltered: false, hush: 0, rain: 0, day: 1, car: null, fire: null, workstation: null };
 const HALL_ONLY = {
   width: 1000,
   height: 300,
@@ -454,6 +454,23 @@ describe("OfficeSoundEngine", () => {
     const before = ctx().nodeCount;
     for (const trigger of triggers) trigger(engine);
     expect(ctx().nodeCount).toBe(before);
+  });
+
+  it("lets the town fall silent under a full hush", () => {
+    const listenThrough = (hush: number) => {
+      const { engine, deliver, ctx } = start();
+      const outside = { ...QUIET_DAY, hush, car: { x: 95, z: 5 } };
+      engine.listenFrom({ x: 90, z: 5, yaw: 0 });
+      engine.updateSurroundings(outside);
+      for (const name of ["breeze", "car"] as const) deliver({ kind: "ambience", name, channels: [new Float32Array(100)] });
+      for (let i = 0; i < 100; i += 1) {
+        ctx().currentTime += 1;
+        engine.updateSurroundings(outside);
+      }
+      return ctx().sources.length;
+    };
+    expect(listenThrough(0)).toBeGreaterThan(5);
+    expect(listenThrough(1)).toBe(0);
   });
 
   it("rolls thunder only in a real storm", () => {

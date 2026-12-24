@@ -41,6 +41,7 @@ export interface CueOptions {
 
 export interface Surroundings {
   readonly isSheltered: boolean;
+  readonly hush: number;
   readonly rain: number;
   readonly day: number;
   readonly car: AcousticPoint | null;
@@ -511,26 +512,27 @@ export class OfficeSoundEngine {
     return take;
   }
 
-  updateSurroundings({ isSheltered, rain, day, car, fire, workstation }: Surroundings): void {
+  updateSurroundings({ isSheltered, hush, rain, day, car, fire, workstation }: Surroundings): void {
     if (!this.#mixer || !this.#synth || !this.#map) return;
     const isOutside = !isSheltered && locate(this.#map, this.#listener) === "outside";
-    const calm = Math.max(0, 1 - rain * 1.6);
+    const calm = Math.max(0, 1 - rain * 1.6) * (1 - hush);
     const downpour = rain > 0.01 ? { ...RIGHT_HERE, gain: rain, echo: 0 } : null;
     this.#syncAmbience("rain", "weather", isOutside ? downpour : null);
     this.#syncAmbience("rainInside", "weather", isOutside ? null : downpour);
     this.#syncAmbience("breeze", "weather", calm > 0.05 ? { ...RIGHT_HERE, gain: calm * (0.45 + 0.55 * day) * (isOutside ? 1 : 0.16), cutoff: isOutside ? RIGHT_HERE.cutoff : 700, echo: 0 } : null);
-    this.#syncAmbience("car", "weather", car && this.#hear(car, AMBIENCES.car.reach));
+    const passing = car && this.#hear(car, AMBIENCES.car.reach);
+    this.#syncAmbience("car", "weather", passing && hush < 1 ? { ...passing, gain: passing.gain * (1 - hush) } : null);
     this.#syncAmbience("hearth", "sfx", fire && this.#hear(fire, AMBIENCES.hearth.reach));
     this.#syncAmbience("workstation", "sfx", workstation && this.#hear(workstation, AMBIENCES.workstation.reach));
     this.#syncJukebox();
-    this.#callOfNature(this.#mixer.ctx.currentTime, this.#map, rain, day);
+    this.#callOfNature(this.#mixer.ctx.currentTime, this.#map, rain, day, 1 - hush);
   }
 
   #hear(point: AcousticPoint, reach: number): HeardSound | null {
     return this.#map && hearSound(this.#map, this.#listener, point, reach);
   }
 
-  #callOfNature(now: number, map: AcousticMap, rain: number, day: number): void {
+  #callOfNature(now: number, map: AcousticMap, rain: number, day: number, gain: number): void {
     if (rain <= 0.35) this.#nextThunderAt = Infinity;
     else if (this.#nextThunderAt === Infinity) this.#nextThunderAt = now + randomBetween(7, 14);
     const spot = (from: number, to: number) =>
@@ -542,7 +544,7 @@ export class OfficeSoundEngine {
     if (now < this.#nextCallAt) return;
     const isBirdsong = day > 0.35;
     this.#nextCallAt = now + (isBirdsong ? randomBetween(2.2, 8) : randomBetween(0.7, 2.6));
-    if (rain < 0.3) this.cue(isBirdsong ? "bird" : "cricket", { at: spot(9, 32) });
+    if (rain < 0.3) this.cue(isBirdsong ? "bird" : "cricket", { at: spot(9, 32), gain });
   }
 
   #syncAmbience(name: AmbienceName, bus: BusName, heard: HeardSound | null): void {
