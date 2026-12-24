@@ -14,6 +14,7 @@ const EXCUSED: readonly { readonly what: RegExp; readonly upTo: number; readonly
   { what: /^popcorn .*: left hand off/, upTo: 0.08, because: "it reaches for the popcorn and brings it to the mouth" },
   { what: /^tomato used .*: right hand off/, upTo: 0.023, because: "the bites are gone and the hand stays where it was" },
   { what: /^bicycle used .*: (legs|hem) inside/, upTo: 0.038, because: "the thighs and the skirt close round the saddle" },
+  { what: /^office_chair used .*: (legs|hem) inside/, upTo: 0.038, because: "the cushion gives under the thighs and the coat" },
   { what: /^rollerblades used .*: legs inside/, upTo: 0.06, because: "the foot is in the boot" },
 ];
 

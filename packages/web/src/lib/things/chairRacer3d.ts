@@ -39,6 +39,7 @@ const undo = new THREE.Matrix4();
 
 export class ChairRacer extends Roller {
   readonly #feet = { ahead: RESTING.ahead as number, up: RESTING.up as number };
+  readonly #hips: number;
   #back = 0;
   #arms = 0;
   #base: number;
@@ -46,6 +47,7 @@ export class ChairRacer extends Roller {
   constructor(body: BearerBody, yaw: number) {
     super(body, yaw, CHAIR_TRICKS, KICK.every);
     this.#base = yaw;
+    this.#hips = HIPS + body.girth.behind * body.scale;
   }
 
   override get motion(): ThingMotion {
@@ -78,8 +80,8 @@ export class ChairRacer extends Roller {
     const hips = CHAIR_SEAT - this.squash * 0.3 + (hipHeight - HIP) * scale;
     turn.set(this.pitch, this.yaw + this.trick.spin, 0);
     bodyPivot.quaternion.setFromEuler(turn);
-    bodyPivot.position.set(0, hips - hipHeight * scale, HIPS).applyEuler(turn).divideScalar(scale);
-    const fromChair = (side: number, height: number, forward: number) => target.set(side, height - hips + hipHeight * scale, forward - HIPS).divideScalar(scale);
+    bodyPivot.position.set(0, hips - hipHeight * scale, this.#hips).applyEuler(turn).divideScalar(scale);
+    const fromChair = (side: number, height: number, forward: number) => target.set(side, height - hips + hipHeight * scale, forward - this.#hips).divideScalar(scale);
 
     const toes = -TOES_UP * smoothstep(this.#feet.up, 0, GLIDING.up);
     SIDES.forEach((side, i) => {
