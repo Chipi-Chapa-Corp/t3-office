@@ -1,0 +1,62 @@
+import type { Collider } from "@t3-office/protocol";
+import type { Skeleton } from "../people/skeleton.ts";
+import type { TownSeat } from "../world/seats.ts";
+import type { Shop } from "../world/shopPlan.ts";
+import type { LivingVenue, VenueFrame } from "./livingVenue.ts";
+import type { Venues } from "./venues.ts";
+
+export class OpenVenues implements Omit<Venues, "root" | "dispose"> {
+  readonly #all: readonly Venues[];
+
+  constructor(all: readonly Venues[]) {
+    this.#all = all;
+  }
+
+  get colliders(): readonly Collider[] {
+    return this.#all.flatMap(({ colliders }) => colliders);
+  }
+
+  livingIn(shop: Shop): LivingVenue | null {
+    return this.#first((venues) => venues.livingIn(shop));
+  }
+
+  collidersNear(x: number, z: number): readonly Collider[] {
+    return this.#all.flatMap((venues) => venues.collidersNear(x, z));
+  }
+
+  seatOf(id: string): TownSeat | null {
+    return this.#first((venues) => venues.seatOf(id));
+  }
+
+  deedNear(x: number, z: number): ReturnType<Venues["deedNear"]> {
+    return this.#first((venues) => venues.deedNear(x, z));
+  }
+
+  hintInSeat(id: string): ReturnType<Venues["hintInSeat"]> {
+    return this.#first((venues) => venues.hintInSeat(id));
+  }
+
+  press(code: string, seat: string | null): boolean {
+    return this.#all.some((venues) => venues.press(code, seat));
+  }
+
+  release(code: string): void {
+    for (const venues of this.#all) venues.release(code);
+  }
+
+  bend(guest: string, skeleton: Skeleton): void {
+    for (const venues of this.#all) venues.bend(guest, skeleton);
+  }
+
+  step(frame: VenueFrame): void {
+    for (const venues of this.#all) venues.step(frame);
+  }
+
+  #first<T>(find: (venues: Venues) => T | null): T | null {
+    for (const venues of this.#all) {
+      const found = find(venues);
+      if (found !== null) return found;
+    }
+    return null;
+  }
+}

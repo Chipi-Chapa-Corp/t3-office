@@ -9,6 +9,7 @@ import { ACCENTS } from "./accents.ts";
 import { SIGNS } from "./houseRow.ts";
 import { ROAD_Y } from "./levels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
+import { measureOverlap, type Spot } from "./testing/footprints.ts";
 import { walkFrom } from "./testing/walkFrom.ts";
 import { LAMP } from "./townPlan.ts";
 import { boundsOf, type Building, type BuildingKind, inQuad, overlaps, padded, type Quad, toWorldSpot } from "./plan.ts";
@@ -22,7 +23,6 @@ const SPANS_THE_ROAD: ReadonlySet<BuildingKind> = new Set(["gate", "skybridge"])
 const LANDMARKS: ReadonlySet<BuildingKind> = new Set(["gate", "church", "water_tower", "skybridge", "barn"]);
 const EDGE = EDGE_MARGIN * WORLD_SCALE;
 const USED_ON_FOOT: ReadonlySet<string> = new Set(["bench", "cafe_set", "picnic_table", "bike_rack", "bus_stop", "poster_column", "fountain", "bandstand", "telescope", "stall_fruit", "stall_craft", "stall_flowers", "stall_bread"]);
-type Spot = readonly [number, number];
 
 beforeAll(async () => {
   stubBrowser();
@@ -35,20 +35,6 @@ afterAll(() => {
 function cornersOf({ x, z, rotY, w, d }: Pick<Building, "x" | "z" | "rotY" | "w" | "d">): Spot[] {
   const [cos, sin] = [Math.cos(rotY), Math.sin(rotY)];
   return ([[-w / 2, 0], [w / 2, 0], [w / 2, -d], [-w / 2, -d]] as const).map(([u, v]) => [x + u * cos + v * sin, z - u * sin + v * cos]);
-}
-
-function measureOverlap(a: readonly Spot[], b: readonly Spot[]): number {
-  return Math.min(
-    ...[a, b].flatMap((shape) =>
-      [0, 1].map((side) => {
-        const [from, to] = [shape[side]!, shape[side + 1]!];
-        const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-        const span = (corners: readonly Spot[]) => corners.map(([x, z]) => (x * (to[0] - from[0]) + z * (to[1] - from[1])) / length);
-        const [first, second] = [span(a), span(b)];
-        return Math.min(Math.max(...first), Math.max(...second)) - Math.max(Math.min(...first), Math.min(...second));
-      }),
-    ),
-  );
 }
 
 describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as const)("the town around %s", (_name, rooms) => {

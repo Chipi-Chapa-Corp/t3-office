@@ -101,7 +101,7 @@ export class Neighbourhood extends Place<Shops> {
       const seat = ward?.seats.get(id);
       if (seat) return seat;
     }
-    return this.#open.shops.venueSeatOf(id) ?? this.carrierOf(id)?.seatAt(id) ?? null;
+    return this.#open.shops.venues.seatOf(id) ?? this.carrierOf(id)?.seatAt(id) ?? null;
   }
 
   seatNear(x: number, z: number, angle: number, isTaken: (id: string) => boolean): TownSeat | null {
@@ -115,7 +115,7 @@ export class Neighbourhood extends Place<Shops> {
 
   trafficNear(x: number, z: number): readonly Collider[] {
     const rides = [...this.flow.placements, ...this.balloon.obstacles].filter((ride) => Math.hypot(ride.x - x, ride.z - z) < TRAFFIC_REACH);
-    return [...collideProps(rides), ...this.#open.shops.collidersNear(x, z)];
+    return [...collideProps(rides), ...this.#open.shops.venues.collidersNear(x, z)];
   }
 
   updateCars(clockSec: number, listener: { readonly x: number; readonly z: number }, surroundings: Surroundings): number {
