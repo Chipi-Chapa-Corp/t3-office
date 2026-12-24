@@ -281,9 +281,6 @@ export const WORLD_SOLIDS = {
   bush_a: [
     { x: 0, z: 0, halfW: 0, halfD: 0, round: 0.898, bottom: 0, top: 1.235 },
   ],
-  bush_b: [
-    { x: 0, z: 0, halfW: 0, halfD: 0, round: 0.936, bottom: 0, top: 1.128 },
-  ],
   cafe_set: [
     { x: -0.012, z: -0.013, halfW: 0, halfD: 0, round: 0.416, bottom: 0, top: 0.745 },
     { x: -0.8, z: -0.013, halfW: 0.225, halfD: 0.213, round: 0, bottom: 0, top: 0.745 },
@@ -2105,6 +2102,25 @@ export const WORLD_SOLIDS = {
     { x: 0.325, z: 0.262, halfW: 0.1, halfD: 0.112, round: 0, bottom: 0, top: 0.938 },
     { x: -0.1, z: -0.05, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.938 },
     { x: 0.125, z: 0.075, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.938 },
+  ],
+  wisteria_gate: [
+    { x: -1.037, z: 0.438, halfW: 0.088, halfD: 0.188, round: 0, bottom: 0, top: 2.194 },
+    { x: -1.263, z: 0.413, halfW: 0.088, halfD: 0.137, round: 0, bottom: 0, top: 2.194 },
+    { x: -1.15, z: -0.475, halfW: 0.075, halfD: 0.025, round: 0, bottom: 0, top: 2.194 },
+    { x: 1.15, z: -0.475, halfW: 0.075, halfD: 0.025, round: 0, bottom: 0, top: 2.194 },
+    { x: -1.15, z: -0.375, halfW: 0.075, halfD: 0.025, round: 0, bottom: 0, top: 2.194 },
+    { x: 1.15, z: -0.375, halfW: 0.075, halfD: 0.025, round: 0, bottom: 0, top: 2.194 },
+    { x: -1.175, z: 0.288, halfW: 0.1, halfD: 0.087, round: 0, bottom: 0, top: 2.194 },
+    { x: 1.15, z: 0.375, halfW: 0.075, halfD: 0.025, round: 0, bottom: 0, top: 2.194 },
+    { x: 1.15, z: 0.475, halfW: 0.075, halfD: 0.025, round: 0, bottom: 0, top: 2.194 },
+    { x: -1.113, z: 0.55, halfW: 0.162, halfD: 0.075, round: 0, bottom: 0, top: 2.194 },
+    { x: -1.162, z: 0.488, halfW: 0.162, halfD: 0.137, round: 0, bottom: 0, top: 2.6 },
+    { x: -1.162, z: 0.225, halfW: 0.037, halfD: 0.025, round: 0, bottom: 0, top: 2.6 },
+    { x: -1.15, z: -0.425, halfW: 0.075, halfD: 0.075, round: 0, bottom: 0, top: 2.6 },
+    { x: 1.15, z: -0.425, halfW: 0.075, halfD: 0.075, round: 0, bottom: 0, top: 2.6 },
+    { x: 1.15, z: 0.425, halfW: 0.075, halfD: 0.075, round: 0, bottom: 0, top: 2.6 },
+    { x: -1.013, z: 0.4, halfW: 0.062, halfD: 0.025, round: 0, bottom: 1.208, top: 2.512 },
+    { x: -1.125, z: 0.338, halfW: 0.025, halfD: 0.013, round: 0, bottom: 1.618, top: 2.071 },
   ],
   workbench: [
     { x: 0, z: 0, halfW: 0.85, halfD: 0.325, round: 0, bottom: 0, top: 0.895 },
