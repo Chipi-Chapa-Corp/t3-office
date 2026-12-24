@@ -6,29 +6,33 @@ import { Site } from "../../site.ts";
 import { type HousePlan, PARTITION, STAIR, THICK } from "../housePlan.ts";
 import { layStairs, type StairLevel } from "../houseFloors.ts";
 import { REVEAL } from "../house.ts";
-import { BRASS, IRON, WHITE } from "../ornaments.ts";
-import { seeded } from "../../random.ts";
-import { hangLantern, hangLetterboxes, hangPrint, lightUnderLanding, pinNotices } from "./hallway.ts";
+import { BRASS, WHITE } from "../ornaments.ts";
+import { BANISTER, CLIMB } from "./hallStairs.ts";
+import { thingsIn } from "./hallThings.ts";
 
 const PLASTER = 0xe6dcc6;
 const CEILING = 0xf2ece0;
 const STONE = 0xd8c7a6;
-const RUNNER = { w: 0.54, color: 0x9a3f3a } as const;
+const RUNNER = { w: 0.58, color: 0x9a3f3a, edge: 0xd9b36a } as const;
 const UNDERSIDE = 0xddd4c3;
 const TILES = 0x7c4a3c;
 const WOOD = 0x6b4128;
-const WAINSCOT = 1;
+const STRIPED = 2;
 const BARE = [0, 0, 0, 0] as const;
 const SLAB = 0.16;
 const CASING = { w: 0.08, out: 0.02 } as const;
 const SKIRTING = { h: 0.12, out: 0.015 } as const;
-const RAIL = { h: 0.92, w: 0.055, bar: 0.018, post: 0.075, aside: 0.03 } as const;
-const MAT = { w: 0.9, d: 0.55 } as const;
-const NOSING = 0.025;
+const ASIDE = 0.03;
+const BALUSTER = 0.94;
+const GUARD = 0.86;
+const NOSING = 0.028;
+const STRING = { w: 0.34, thick: 0.02 } as const;
+const CHAIR_RAIL = { y: 0.95, h: 0.055, out: 0.03 } as const;
+const PRINTS = ["hall_print_hills", "hall_print_town", "hall_print_sea"] as const;
 const CUPBOARD = { w: 0.6, h: 1.5, casing: 0.06 } as const;
 const HALF_PI = Math.PI / 2;
 
-const wainscot = (color: number): Finish => ({ kind: "inside", color, plan: [WAINSCOT, 0, 0, 0] });
+const wainscot = (color: number): Finish => ({ kind: "inside", color, plan: [STRIPED, 0, 0, 0] });
 
 interface Face {
   readonly x: number;
@@ -63,7 +67,12 @@ function lineWall(site: Site, { x, z, turn, length }: Face, y: number, height: n
     let from = 0;
     for (const { x: at, w } of [...inOrder.filter(({ y: sill }) => sill === 0), { x: length, w: 0 }]) {
       const to = at - w / 2 - (w > 0 ? CASING.w : 0);
-      if (to - from > 0.02) stone.relief((from + to) / 2, 0, to - from, SKIRTING.h, SKIRTING.out, WOOD);
+      if (to - from > 0.02) {
+        stone.relief((from + to) / 2, 0, to - from, SKIRTING.h, SKIRTING.out, WOOD);
+        stone.relief((from + to) / 2, SKIRTING.h, to - from, 0.02, SKIRTING.out / 2, WOOD);
+        stone.relief((from + to) / 2, CHAIR_RAIL.y, to - from, CHAIR_RAIL.h, CHAIR_RAIL.out / 2, WHITE);
+        stone.relief((from + to) / 2, CHAIR_RAIL.y + 0.014, to - from, CHAIR_RAIL.h - 0.028, CHAIR_RAIL.out, WHITE);
+      }
       from = at + w / 2 + CASING.w;
     }
   });
@@ -79,50 +88,59 @@ interface Flight {
   readonly riser: number;
   readonly isHighAtBack: boolean;
   readonly well: number;
+  readonly newel: number;
 }
 
-function climb(site: Site, { quad: { x0, x1, z0, z1 }, low, riser, isHighAtBack, well }: Flight): void {
+function climb(site: Site, { quad: { x0, x1, z0, z1 }, low, riser, isHighAtBack, well, newel }: Flight): void {
   const { stone } = site;
   const treads = STAIR.risers / 2 - 1;
   const [deep, middle] = [(z1 - z0) / treads, (x0 + x1) / 2];
+  const [from, to] = isHighAtBack ? [z1, z0] : [z0, z1];
+  const [ahead, turn] = isHighAtBack ? [-1, 0] : [1, Math.PI];
+  const slopeAt = (z: number) => low + (riser * treads * (z - from)) / (to - from);
   for (let i = 0; i < treads; i += 1) {
-    const z = isHighAtBack ? z1 - (i + 0.5) * deep : z0 + (i + 0.5) * deep;
+    const z = from + ahead * (i + 0.5) * deep;
     const top = low + riser * (i + 1);
     stone.box(middle, top - riser * 1.5, z, x1 - x0, riser * 1.5 - NOSING, deep + 0.02, UNDERSIDE);
-    stone.box(middle, top - NOSING, z + (isHighAtBack ? 0.012 : -0.012), x1 - x0, NOSING, deep + 0.03, WOOD);
-    stone.box(middle, top - riser, z + (isHighAtBack ? 0.015 : -0.015), RUNNER.w, riser + 0.008, deep + 0.045, RUNNER.color);
-    stone.box(well, top, z, RAIL.bar, RAIL.h, RAIL.bar, IRON);
+    stone.box(middle, top - riser, z - ahead * 0.02, RUNNER.w, riser + 0.007, deep + 0.05, RUNNER.color);
+    for (const side of [-1, 1]) stone.box(middle + side * (RUNNER.w / 2 - 0.035), top - riser, z - ahead * 0.02, 0.022, riser + 0.0085, deep + 0.053, RUNNER.edge);
+    site.hang("hall_tread", middle, top, z, 1, turn);
+    site.hang("hall_stair_rod", middle, top - riser + 0.012, z - ahead * (deep / 2 + 0.012), 1, turn);
+    for (const share of [0.25, 0.75]) {
+      const at = from + ahead * (i + share) * deep;
+      const foot = slopeAt(at) + STRING.w / 2;
+      site.hang("hall_baluster", well, foot, at, [1, (slopeAt(at) + riser * 0.5 + BANISTER - foot) / BALUSTER, 1]);
+    }
   }
-  const [from, to] = isHighAtBack ? [z1, z0] : [z0, z1];
-  const lean = (z: number) => low + riser * (0.5 + (treads * (z - from)) / (to - from)) + RAIL.h;
-  site.within(well, 0, 0, -HALF_PI, () => {
+  stone.quad([x0, slopeAt(from) - riser * 1.5, from], [x1, slopeAt(from) - riser * 1.5, from], [x1, slopeAt(to) - riser * 1.5, to], [x0, slopeAt(to) - riser * 1.5, to], "plain", UNDERSIDE);
+  const wall = Math.abs(well - x0) < Math.abs(well - x1) ? x1 : x0;
+  for (const x of [well, wall]) site.within(x, 0, 0, -HALF_PI, () => {
     for (const side of [0, 1]) site.within(0, 0, 0, side * Math.PI, () => {
       const along = side === 0 ? 1 : -1;
-      const ends = [[from * along, lean(from)], [to * along, lean(to)]] as const;
+      const ends = [[from * along, slopeAt(from)], [to * along, slopeAt(to)]] as const;
       const [a, b] = ends.toSorted((p, q) => p[0] - q[0]);
-      stone.beam(a!, b!, RAIL.w, RAIL.w / 2, WOOD);
+      stone.beam(a!, b!, STRING.w, STRING.thick, WHITE);
+      stone.beam([a![0], a![1] + STRING.w / 2 + 0.03], [b![0], b![1] + STRING.w / 2 + 0.03], 0.022, STRING.thick + 0.012, WOOD);
     });
   });
-  for (const [z, y] of [[from, low], [to, low + riser * (treads + 1)]] as const) {
-    stone.box(well, y, z, RAIL.post, RAIL.h + 0.12, RAIL.post, WOOD);
-    stone.box(well, y + RAIL.h + 0.12, z, RAIL.post + 0.03, 0.05, RAIL.post + 0.03, BRASS);
-  }
+  site.hang("hall_handrail", well, low, from, [1, riser / CLIMB, 1], turn);
+  site.hang("hall_newel", newel, low, from);
 }
 
 function guard(site: Site, x0: number, x1: number, z: number, y: number): void {
-  const { stone } = site;
-  const bars = Math.round((x1 - x0) / 0.13);
-  for (let i = 1; i < bars; i += 1) stone.box(x0 + ((x1 - x0) * i) / bars, y, z, RAIL.bar, RAIL.h, RAIL.bar, IRON);
-  stone.box((x0 + x1) / 2, y + RAIL.h, z, x1 - x0, RAIL.w, RAIL.w, WOOD);
+  const count = Math.round((x1 - x0) / 0.13);
+  for (let i = 1; i < count; i += 1) site.hang("hall_baluster", x0 + ((x1 - x0) * i) / count, y, z, [1, GUARD / BALUSTER, 1]);
+  site.stone.box((x0 + x1) / 2, y + GUARD, z, x1 - x0, 0.045, 0.06, WOOD);
 }
 
 function climbStorey(site: Site, stairs: StairLevel, isFromStreet: boolean, y: number, above: number): void {
   const riser = (above - y) / STAIR.risers;
   const half = STAIR.risers / 2;
-  const innerOf = ({ x0, x1 }: Quad, other: Quad) => (x0 < other.x0 ? x1 + RAIL.aside / 2 : x0 - RAIL.aside / 2);
-  climb(site, { quad: stairs.up, low: y, riser, isHighAtBack: isFromStreet, well: innerOf(stairs.up, stairs.down) });
+  const newel = (Math.min(stairs.up.x0, stairs.down.x0) + Math.max(stairs.up.x1, stairs.down.x1)) / 2;
+  const innerOf = ({ x0, x1 }: Quad, other: Quad) => (x0 < other.x0 ? x1 + ASIDE / 2 : x0 - ASIDE / 2);
+  climb(site, { quad: stairs.up, low: y, riser, isHighAtBack: isFromStreet, well: innerOf(stairs.up, stairs.down), newel });
   slab(site, stairs.turn, y + riser * half);
-  climb(site, { quad: stairs.down, low: y + riser * half, riser, isHighAtBack: !isFromStreet, well: innerOf(stairs.down, stairs.up) });
+  climb(site, { quad: stairs.down, low: y + riser * half, riser, isHighAtBack: !isFromStreet, well: innerOf(stairs.down, stairs.up), newel });
 }
 
 function closeUnderStairs(site: Site, face: Face, isFromStreet: boolean, long: number, riser: number, y: number): void {
@@ -179,10 +197,8 @@ export function raiseStairwell(building: Building, { storeys, stair, flats }: Ho
   lineWall(site, around.front, ground, height, [{ x: x1 - entry.x, y: 0, w: entry.w, h: entry.h, depth: THICK.street - REVEAL }]);
   stone.quad([x0, ground, -REVEAL], [x1, ground, -REVEAL], [x1, ground, z0], [x0, ground, z0], "tiles", TILES, [x1 - x0, 2.4, 1, 0]);
   stone.quad([entry.x - entry.w / 2, ground, 0], [entry.x + entry.w / 2, ground, 0], [entry.x + entry.w / 2, ground, -REVEAL], [entry.x - entry.w / 2, ground, -REVEAL], "plain", STONE);
-  stone.box(entry.x, ground, front - 0.12 - MAT.d / 2, MAT.w, 0.015, MAT.d, 0x3f3a34);
   stone.quad([x0, ground + height, z1], [x1, ground + height, z1], [x1, ground + height, front], [x0, ground + height, front], "inside", CEILING, BARE);
   stone.quad([x0, top.y + top.height, z0], [x1, top.y + top.height, z0], [x1, top.y + top.height, z1], [x0, top.y + top.height, z1], "inside", CEILING, BARE);
-  const rnd = seeded(building.seed + 63);
   const isLeftFree = doorsOn(stair.lowest, "left", stair).length === 0;
   const alongside = (quad: Quad, y: number, draw: (middle: number) => void) => {
     const { x, z, turn, length } = facesOf(quad)[isLeftFree ? "left" : "right"];
@@ -190,16 +206,24 @@ export function raiseStairwell(building: Building, { storeys, stair, flats }: Ho
   };
   if (isFromStreet) {
     alongside(hall, ground, (middle) => {
-      hangLetterboxes(site, middle + 0.62, flats.length);
-      pinNotices(site, middle - 0.42, rnd);
+      site.hang("hall_letterboxes", middle + 0.62, 0, 0);
+      site.hang("hall_noticeboard", middle - 0.46, 0, 0);
     });
-    lightUnderLanding(site, hall, ground + height);
+    site.hang("hall_ceiling_lamp", (x0 + x1) / 2, ground + height, (z1 + front) / 2);
+    site.hang("hall_mat", entry.x, ground, front - 0.36);
+    for (const { asset, x, z, turn } of thingsIn(stair)) site.hang(asset, x, ground, z, 1, turn);
+    const lit = facesOf(hall)[isLeftFree ? "right" : "left"];
+    site.within(lit.x, ground, lit.z, lit.turn, () => site.hang("hall_switch", isLeftFree ? lit.length - 0.34 : 0.34, 0, 0));
   }
-  hangLantern(site, (x0 + x1) / 2, (z0 + z1) / 2, top.y + top.height);
-  for (const { y } of storeys.slice(stair.lowest)) {
-    alongside(stairs.landing, y, (middle) => hangPrint(site, middle, 0, rnd));
-    if (y < top.y) lightUnderLanding(site, stairs.landing, storeys.find((storey) => storey.y > y)!.y - SLAB);
-  }
+  site.hang("hall_lantern", (x0 + x1) / 2, top.y + top.height, (z0 + z1) / 2);
+  storeys.slice(stair.lowest).forEach(({ y }, i) => {
+    if (y === top.y) alongside(stairs.landing, y, (middle) => site.hang("hall_coat_hooks", middle, 0, 0, [0.85, 1, 1]));
+    else {
+      alongside(stairs.landing, y, (middle) => site.hang(PRINTS[i % PRINTS.length]!, middle, 0, 0));
+      site.hang("hall_ceiling_lamp", (stairs.landing.x0 + stairs.landing.x1) / 2, storeys.find((storey) => storey.y > y)!.y - SLAB, (stairs.landing.z0 + stairs.landing.z1) / 2, 0.8);
+    }
+  });
   guard(site, stairs.up.x0, stairs.up.x1, edge, top.y);
-  return { x: building.x, z: building.z, stone: stone.pack(), glass: site.glass.outline(), shade: site.shade.outline(), outdoors: [] };
+  site.hang("hall_newel", (x0 + x1) / 2, top.y, edge);
+  return { x: building.x, z: building.z, stone: stone.pack(), glass: site.glass.outline(), shade: site.shade.outline(), outdoors: site.outdoors };
 }
