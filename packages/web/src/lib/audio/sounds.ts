@@ -489,15 +489,15 @@ export const SOUNDS = {
     },
   },
   steam: {
-    variants: 2,
-    seconds: 1.7,
-    level: -38.1,
-    reach: 17,
+    variants: 3,
+    seconds: 0.6,
+    level: -49,
+    reach: 13,
+    echo: 0.4,
     render(out, random) {
-      addImpact(out, random, LATCH, { at: 0.002, gain: 0.12, contact: 0.0001, pitch: 0.8 });
-      addAir(out, random, { at: 0.05, seconds: 1.5, peak: 0.2, hz: 5200, sweep: 1, focus: 0.7, gain: 0.16 });
-      addAir(out, random, { at: 0.1, seconds: 1.5, peak: 0.4, hz: 420, sweep: 1, gain: 0.09 });
-      addFriction(out, random, { at: 0.2, seconds: 1.4, low: 260, high: 1300, gain: 0.07, grain: 45 });
+      addImpact(out, random, LATCH, { at: 0.002, gain: 0.08, contact: 0.0001, pitch: 0.8 });
+      addNoise(out, random, { low: 2200, high: 12000, gain: 0.2, decay: 0.035, at: 0.02, attack: 0.03 });
+      addNoise(out, random, { low: 2600, high: 9000, gain: 0.025, decay: 0.12, at: 0.05, attack: 0.03 });
     },
   },
   paper: {
