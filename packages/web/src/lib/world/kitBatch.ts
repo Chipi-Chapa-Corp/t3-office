@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { type Kit, KitMesh } from "./kitMesh.ts";
 import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
-import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_GLOSS_GLSL, LEAF_LIGHT, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, FADE, THINNING } from "./foliageShader.ts";
+import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_GLOSS_GLSL, LEAF_LIGHT, LEAF_MATTE, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, FADE, THINNING } from "./foliageShader.ts";
 import { BARKS, BRANCH_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
 import { type Crown, coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
@@ -203,7 +203,8 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
       .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}`)
       .replace("#include <color_fragment>", FRAGMENT_COLOR)
       .replace("#include <normal_fragment_begin>", LEAF_NORMAL_GLSL)
-      .replace("#include <lights_physical_pars_fragment>", THREE.ShaderChunk.lights_physical_pars_fragment.replace(LEAF_LIGHT.plain, LEAF_LIGHT.through))
+      .replace("#include <lights_physical_pars_fragment>", THREE.ShaderChunk.lights_physical_pars_fragment.replace(LEAF_LIGHT.plain, LEAF_LIGHT.through).replace(...LEAF_MATTE.glint))
+      .replace("#include <lights_fragment_maps>", THREE.ShaderChunk.lights_fragment_maps.replace(...LEAF_MATTE.sky))
       .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>\n${LEAF_GLOSS_GLSL}`)
       .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;");
   };
@@ -248,16 +249,17 @@ interface Form {
 
 function findForm(kit: Kit, asset: string): Form {
   const geometry = kit.idOf(asset)!;
-  const middle = kit.idOf(asset + LEVEL_SUFFIXES[0]);
-  const levels = (middle === undefined ? PROP_LEVELS : PLANT_LEVELS).flatMap(({ suffix, from }) => {
+  const isPlant = kit.idOf(asset + LEVEL_SUFFIXES[0]) !== undefined;
+  const levels = (isPlant ? PLANT_LEVELS : PROP_LEVELS).flatMap(({ suffix, from }) => {
     const level = kit.idOf(asset + suffix);
     return level === undefined ? [] : [{ geometry: level, from }];
   });
+  const coarsest = levels.at(-1)!.geometry;
   return {
     geometry,
     levels,
-    bounds: middle === undefined ? null : kit.ranges[levels.at(-1)!.geometry]!.boundingBox,
-    shade: kit.idOf(asset + SHADOW_SUFFIX) ?? middle ?? geometry,
+    bounds: isPlant ? kit.ranges[coarsest]!.boundingBox : null,
+    shade: kit.idOf(asset + SHADOW_SUFFIX) ?? (isPlant ? coarsest : geometry),
   };
 }
 
@@ -331,6 +333,7 @@ export class KitBatch implements Fixture {
       const { geometry } = levels.findLast(({ from }) => distance >= from)!;
       if (this.#mesh.getGeometryIdAt(id) !== geometry) this.#mesh.setGeometryIdAt(id, geometry);
     }
+    if (this.#grown.length > 0) this.#mesh.drawNearestFirst(eye);
   }
 
   setVisible(index: number, isVisible: boolean): void {
