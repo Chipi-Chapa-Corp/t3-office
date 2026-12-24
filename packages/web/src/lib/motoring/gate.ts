@@ -2,7 +2,7 @@ import { type Collider, createCollider, WORLD_SCALE } from "@t3-office/protocol"
 import { type Footing, toLocalSpot, toWorldSpot } from "../world/plan.ts";
 import type { Motor } from "./motor.ts";
 
-export const GATE = { long: 2.75, up: 0.96, thick: 0.05, post: 0.17, steepest: 1.42 } as const;
+export const GATE = { long: 2.45, up: 0.96, thick: 0.05, post: 0.17, steepest: 1.42 } as const;
 const OPENS_WITHIN = 7.5;
 const HOLDS_WITHIN = 3.4;
 const LIFTS_IN = 1.1;

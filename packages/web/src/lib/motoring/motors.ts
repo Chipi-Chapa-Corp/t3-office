@@ -17,7 +17,6 @@ import { CLIMBS, type Pose, restOn, type Terrain } from "./chassis.ts";
 import { Controls } from "./controls.ts";
 import { DoorKeys } from "./doorKeys.ts";
 import { Gate } from "./gate.ts";
-import { keyOf } from "./hire.ts";
 import { Motor, parkedAt } from "./motor.ts";
 import type { Mainspring } from "./mainspring.ts";
 import type { MotorStore } from "./motorStore.ts";
@@ -298,8 +297,8 @@ export class Motors implements Carrier {
     const { now, areas } = world;
     const place = this.#store.places.get(motor.id)?.place ?? null;
     motor.isRunning = place?.type === "held";
-    if (motor.spring) motor.spring.hear(world.benches.get(springNote(motor)), place !== null, now);
-    else motor.hearKey(this.#keys.takenFrom(world.things).has(keyOf(motor.home)), place === null, now);
+    motor.spring?.hear(world.benches.get(springNote(motor)), place !== null, now);
+    if (motor.home.key) motor.hearKey(this.#keys.takenFrom(world.things).has(motor.home.key), place === null, now);
     if (place?.type === "held") {
       const report = this.#store.reportOn(motor.id);
       if (report && !this.#isMine(motor)) motor.hear(shiftCourse(report.course, areas.streetOrigin(report.isSouth), 1), now);

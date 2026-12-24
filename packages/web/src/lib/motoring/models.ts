@@ -194,6 +194,7 @@ export interface MotorHome {
   readonly z: number;
   readonly yaw: number;
   readonly paint: number;
+  readonly key: string | null;
 }
 
 export function readDials(speed: number, gain: number, { handling, voice }: Model): readonly [speed: number, revs: number] {

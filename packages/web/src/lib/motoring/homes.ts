@@ -2,7 +2,7 @@ import { WORLD_SCALE } from "@t3-office/protocol";
 import type { Neighbourhood } from "../world/neighbourhood.ts";
 import { type Block, blockAt, blockOf, findBumps } from "./bump.ts";
 import type { Handling } from "./chassis.ts";
-import { FOR_HIRE } from "./hire.ts";
+import { FOR_HIRE, keyOf } from "./hire.ts";
 import { type MotorHome, MODELS } from "./models.ts";
 
 const ALONG_THE_STREET = Math.PI / 2;
@@ -35,7 +35,7 @@ export function parkMotors({ plan, colliders }: Pick<Neighbourhood, "plan" | "co
     const { handling } = MODELS[model];
     const canLeave = (at: number) => [...wayOut(at, z, handling)].every((bay) => posts.every((post) => findBumps(bay, post).length === 0));
     for (const end = x + SEARCHED; x < end && !canLeave(x); ) x += STRIDE;
-    const home = { id: `motor:${name}`, model, x, z, yaw: ALONG_THE_STREET, paint };
+    const home = { id: `motor:${name}`, model, x, z, yaw: ALONG_THE_STREET, paint, key: keyOf({ model }) };
     x += handling.halfLength * 2 + ROOM_TO_LEAVE;
     return home;
   });

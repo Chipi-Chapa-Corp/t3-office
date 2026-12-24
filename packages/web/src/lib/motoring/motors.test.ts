@@ -16,12 +16,12 @@ const FRAME = 1000 / 60;
 const DELAY = 150;
 const layout = createMap(3, 3);
 const areas = new ThingAreas(layout, planPlace(layout, { width: 72, depth: 36, centerX: 36, centerZ: 84 }));
-const HOMES: readonly MotorHome[] = [0, 9].map((aside, i) => ({ id: `motor:spider-${i}`, model: "spider", x: -60, z: 300 + aside, yaw: Math.PI / 2, paint: 0xffffff }));
+const HOMES: readonly MotorHome[] = [0, 9].map((aside, i) => ({ id: `motor:spider-${i}`, model: "spider", x: -60, z: 300 + aside, yaw: Math.PI / 2, paint: 0xffffff, key: "key_spider" }));
 const place: MotorWorld["place"] = { traffic: [], thicknessAt: () => 0, office: new OfficePlan(layout) };
 const nobody = () => false;
 const KEY = "goods:car_rental__key_spider-u40-tffffff-100-160-200-1";
 const GATE_AT = { x: -48, z: 298.6, rotY: -Math.PI / 2 } as const;
-const RACER: MotorHome = { id: "motor:racer-1", model: "racer", x: -60, z: 300, yaw: Math.PI / 2, paint: 0xffffff };
+const RACER: MotorHome = { id: "motor:racer-1", model: "racer", x: -60, z: 300, yaw: Math.PI / 2, paint: 0xffffff, key: null };
 
 type Sent = ThingRequest | DriveThing;
 
