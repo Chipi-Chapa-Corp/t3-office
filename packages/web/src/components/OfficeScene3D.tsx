@@ -49,6 +49,10 @@ import {
   type VinylTrackId,
   type HandsRequest,
   paintOfCan,
+  DAY_SECONDS,
+  NOON_AZIMUTH,
+  daylightAt,
+  weatherAt,
 } from "@t3-office/protocol";
 import {
   type AgentStandHitData,
@@ -203,7 +207,6 @@ import { ElsewhereGate } from "../lib/elsewhere/gate.ts";
 import type { Visitor } from "../lib/venues/livingVenue.ts";
 import { type Cover, Rainfall } from "../lib/weather/rainfall.ts";
 import { gazeInRain } from "../lib/weather/rainGaze.ts";
-import { DAY_SECONDS, weatherAt } from "../lib/weather/weather.ts";
 import type { EasterEggBanner, EasterEggTriggerResult } from "../lib/world/easterEggs.ts";
 import { EasterEggOverlay } from "./EasterEggOverlay.tsx";
 import { FirstPersonHud } from "./FirstPersonHud.tsx";
@@ -669,7 +672,7 @@ const SHARED_GHOST_CONE_MAT = new THREE.MeshBasicMaterial({
   opacity: 0.94,
   depthWrite: false,
 });
-const SUN_AZIMUTH = { day: 2.3, dusk: 2.95, night: -0.9 } as const;
+const SUN_AZIMUTH = { day: NOON_AZIMUTH, dusk: 2.95, night: -0.9 } as const;
 const PEERING_HAZE = 3;
 const FLOOR_LAG = 0.12;
 const HOURS = { day: 0, dusk: 0.26, night: 0.42 } as const;
@@ -5003,7 +5006,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const mode = propsRef.current.atmosphereMode ?? "auto";
       const hour = mode === "auto" ? (epochSec % DAY_SECONDS) / DAY_SECONDS : HOURS[mode];
       const cyclePhase = hour * Math.PI * 2;
-      let targetDay = 0.5 + 0.5 * Math.cos(cyclePhase);
+      let targetDay = daylightAt(hour);
       const duskNorm = Math.max(0, 1 - Math.abs(targetDay - 0.48) / 0.26);
       let targetDusk = duskNorm * duskNorm * (3 - 2 * duskNorm);
       const cloudWave = Math.sin(epochSec / 55 + (wSeed % 31)) * 0.5 + 0.5;

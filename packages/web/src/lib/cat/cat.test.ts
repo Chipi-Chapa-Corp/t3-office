@@ -18,6 +18,7 @@ const RESTING: Readonly<Record<keyof typeof RESTS, readonly CatBone[]>> = {
   sit: ["leftPaw", "rightPaw", "leftToes", "rightToes", "pelvis", "tail3"],
   loaf: ["bun", "tail3"],
   curl: ["pelvis", "loin", "chest", "head"],
+  sprawl: ["pelvis", "loin", "chest", "head", "rightThigh", "rightArm", "rightPaw", "tail4"],
   leap: [],
 };
 
