@@ -42,7 +42,7 @@ export interface BearerStep {
   readonly dt: number;
   readonly view: THREE.Matrix4 | null;
   readonly isGesturing: boolean;
-  readonly around: Surroundings;
+  readonly around: () => Surroundings;
 }
 
 interface Bearer {
@@ -301,7 +301,8 @@ export class ThingBearers {
   }
 
   #hold(bearer: Bearer, { id, step, isUsed }: HeldThing, spec: ThingSpec, carry: Hold, bearerStep: BearerStep): void {
-    const { dt, view, yaw, distance, around, body } = bearerStep;
+    const { dt, view, yaw, distance, body } = bearerStep;
+    const around = bearerStep.around();
     const { use } = spec;
     const { dribbling, sharing, tilt, besideWalls } = bearer;
     const hasBounced = dribbling?.step(distance, dt, !isUsed);
