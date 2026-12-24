@@ -14,7 +14,7 @@ import type { Shops } from "./shops.ts";
 import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
 
 export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", "salvia", "echinacea", "allium", "yarrow", "sedum", "astilbe", "feather_reed", "moor_grass", "fern", "mushrooms", "reeds", "lily", "rubber_duck", "balloon_canopy", "balloon_flame", "balloon_rope", "bunting", "string_lights", "laundry", "ivy", "tree_pit", "petal_drift", "sparrow", "sparrow_wing"]);
-export const OVERHEAD_PROPS: ReadonlySet<string> = new Set(["shop_bell", "lamp_dome", "lamp_globe", "lamp_neon", "lantern_red", "chandelier", "hanging_fern", "plane_mobile", "window_box_red", "window_box_mixed", "wall_lantern", "projector"]);
+export const OVERHEAD_PROPS: ReadonlySet<string> = new Set(["shop_bell", "paper_blind", "lamp_dome", "lamp_globe", "lamp_neon", "lantern_red", "chandelier", "hanging_fern", "plane_mobile", "window_box_red", "window_box_mixed", "wall_lantern", "projector"]);
 export const DOOR_LEAVES: ReadonlySet<string> = new Set(["door_timber", "door_arches", "door_steel"]);
 export const STEP_OVER = 0.36;
 const REACH_BEYOND_EDGE = 2;
@@ -43,6 +43,10 @@ export function collideProps(placements: readonly Placement[]): Collider[] {
 function collideBlock(building: Building, x0: number, x1: number, back: number, front: number, top: number): Collider {
   const { x, z } = toWorldSpot(building, (x0 + x1) / 2, (back + front) / 2);
   return createCollider(x / WORLD_SCALE, z / WORLD_SCALE, (x1 - x0) / 2 / WORLD_SCALE, (front - back) / 2 / WORLD_SCALE, top, building.rotY);
+}
+
+export function collideDoorway({ building, doorX }: Shop): Collider {
+  return collideBlock(building, doorX - DOOR.w / 2, doorX + DOOR.w / 2, SHOP.front, FRONT_RELIEF, WALL_TOP);
 }
 
 function collideRoom({ building, halfWidth, back, doorX }: Shop): Collider[] {
