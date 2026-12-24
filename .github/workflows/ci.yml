@@ -5,26 +5,29 @@ permissions:
   contents: read
 jobs:
   heap:
-    name: ${{ matrix.what.name }}
+    name: ${{ matrix.what }} ${{ matrix.run }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        what:
-          - { name: main, ref: d2769dda478b80f8bd84cf8b76d614d1a629327c }
+        what: [6910feff485ab8cb0f76f9e3fcafdf928a346b78]
+        run: [1, 2, 3, 4, 5, 6]
+        include:
+          - { what: 91024e69464fd5fd8a8a092df55d99c43f51f039, run: 1 }
+          - { what: 91024e69464fd5fd8a8a092df55d99c43f51f039, run: 2 }
+          - { what: 91024e69464fd5fd8a8a092df55d99c43f51f039, run: 3 }
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - run: |
-          cp packages/perf/heap.mjs packages/perf/src/leftover.test.ts /tmp/
-          git checkout -q ${{ matrix.what.ref }}
+          cp packages/perf/src/leftover.test.ts /tmp/
+          git checkout -q ${{ matrix.what }}
           cp /tmp/leftover.test.ts packages/perf/src/
       - uses: pnpm/setup@v3
         with:
           cache: true
           require-lockfile: true
       - run: pnpm install --frozen-lockfile
-      - run: npx vitest run packages/perf/src/leftover.test.ts 2>&1 | grep "SIZE\|passed\|failed\|Error"
-      - run: node --max-old-space-size=8000 /tmp/heap.mjs | cut -c1-520
+      - run: npx vitest run packages/perf/src/leftover.test.ts 2>&1 | grep "SERIES\|passed\|failed\|Error\|expected"
