@@ -8,7 +8,7 @@ import { type AccentKind, boundsOf, type Building, type Glow, type GroundPainter
 import { type Band, isInBand, paintBand } from "./quarters/bands.ts";
 import type { Roads } from "./roads.ts";
 import { seeded } from "./random.ts";
-import { BLOCK_Y, GROUND_Y, LANE_Y } from "./levels.ts";
+import { BLOCK_Y, GROUND_Y, LANE_Y, ROAD_Y } from "./levels.ts";
 import { climbAt } from "./lookout.ts";
 import { type Entrance, hasShop, isInShopsWay, planShop, type Shop } from "./shopPlan.ts";
 import { THEME } from "./theme.ts";
@@ -16,6 +16,8 @@ import { ROPE_SPAN } from "./townProps.ts";
 import { type CarName, FLEET } from "./vehicles/catalog.ts";
 
 const FENCE_PANEL = 3;
+const SHORTEST_FENCE = 0.3;
+const HEDGE = 1.5;
 const ROOM_FOR_PLANTER = 1.8;
 const BOLLARD_STEP = 0.88;
 const BOLLARD_INSET = 0.3;
@@ -78,8 +80,17 @@ export function carveOut(quads: readonly Quad[], holes: readonly Quad[]): readon
   }), quads);
 }
 
+function keepOutside<T extends { readonly x: number; readonly z: number }>(ground: Quad, standing: T[]): void {
+  standing.splice(0, standing.length, ...standing.filter(({ x, z }) => !inQuad(ground, x, z)));
+}
+
 function plotOf({ x, z, rotY, w, d }: Building): Quad {
   return boundsOf({ x, z, rotY }, [-w / 2, w / 2], [-d, 0]);
+}
+
+function spanOf({ x, z, rotY, scale }: Placement): Quad {
+  const half = (FENCE_PANEL * (typeof scale === "number" ? scale : scale[0])) / 2;
+  return boundsOf({ x, z, rotY }, [-half, half], [0, 0]);
 }
 
 function spotOf({ x, z }: { readonly x: number; readonly z: number }): Spot {
@@ -103,15 +114,17 @@ export interface Relief {
   readonly blocks: readonly Quad[];
   readonly bands: readonly Band[];
   readonly climbs: readonly Building[];
+  readonly yards: readonly Quad[];
   readonly heightAt: (x: number, z: number) => number;
 }
 
-export function levelAt({ roads, paved, blocks, bands, climbs, heightAt }: Relief, x: number, z: number): number {
+export function levelAt({ roads, paved, blocks, bands, climbs, yards, heightAt }: Relief, x: number, z: number): number {
   for (const climb of climbs) {
     const height = climbAt(climb, x, z);
     if (height !== null) return height;
   }
   const isOn = (q: Quad) => inQuad(q, x, z);
+  if (yards.some(isOn)) return ROAD_Y;
   return roads.heightOn(x, z) ?? (paved.some(isOn) || blocks.some(isOn) || bands.some((band) => isInBand(band, x, z)) ? BLOCK_Y : heightAt(x, z));
 }
 
@@ -130,6 +143,7 @@ export class TownPlan implements Relief {
   readonly bands: Band[] = [];
   readonly paved: Quad[] = [];
   readonly climbs: Building[] = [];
+  readonly yards: Quad[] = [];
   readonly lawns: Quad[] = [];
   readonly things: ThingHome[] = [];
   readonly parked: ParkedCar[] = [];
@@ -166,9 +180,11 @@ export class TownPlan implements Relief {
     this.glows.push({ x, z, radius: LAMP.radius, color: THEME.lamplight, strength: 0.6 });
   }
 
-  block(quad: Quad): void {
-    this.blocks.push(quad);
-    this.surfaces.rect(quad, BLOCK_Y, "pavers", THEME.stone);
+  block(quad: Quad, holes: readonly Quad[] = []): void {
+    for (const part of carveOut([quad], holes)) {
+      this.blocks.push(part);
+      this.surfaces.rect(part, BLOCK_Y, "pavers", THEME.stone);
+    }
   }
 
   band(band: Band): void {
@@ -176,8 +192,8 @@ export class TownPlan implements Relief {
     paintBand(this.surfaces, band, BLOCK_Y, "pavers", THEME.stone);
   }
 
-  courtyard(quad: Quad, trees: number): void {
-    this.surfaces.rect(quad, LANE_Y, "lawn", THEME.lawn);
+  courtyard(quad: Quad, trees: number, holes: readonly Quad[] = []): void {
+    for (const part of carveOut([quad], holes)) this.surfaces.rect(part, LANE_Y, "lawn", THEME.lawn);
     const isWide = quad.x1 - quad.x0 > quad.z1 - quad.z0;
     for (let i = 0; i < trees; i += 1) {
       const t = (i + 0.3 + this.rnd() * 0.4) / trees;
@@ -201,6 +217,28 @@ export class TownPlan implements Relief {
     for (let i = 0; i < panels; i += 1) {
       const t = (i + 0.5) / panels;
       this.put("fence", x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, Math.atan2(z0 - z1, x1 - x0), [length / panels / FENCE_PANEL, 1, 1]);
+    }
+  }
+
+  hedge([x0, z0]: Spot, [x1, z1]: Spot): void {
+    const length = Math.hypot(x1 - x0, z1 - z0);
+    const bushes = Math.round(length / HEDGE);
+    for (let i = 0; i < bushes; i += 1) {
+      const share = (i + 0.5) / bushes;
+      this.put("hedge", x0 + (x1 - x0) * share, z0 + (z1 - z0) * share, Math.atan2(z0 - z1, x1 - x0), [length / bushes / HEDGE, 1, 1]);
+    }
+  }
+
+  vacate(ground: Quad): void {
+    const beside = ({ x0, x1 }: Quad, narrowest: number) => ([[x0, ground.x0 - PARTY_GAP], [ground.x1 + PARTY_GAP, x1]] as const).filter(([from, to]) => to - from >= narrowest);
+    for (const fence of this.placements.filter((placement) => placement.asset === "fence" && overlaps(spanOf(placement), ground))) {
+      this.placements.splice(this.placements.indexOf(fence), 1);
+      for (const [from, to] of beside(spanOf(fence), SHORTEST_FENCE)) this.fence([from, fence.z], [to, fence.z]);
+    }
+    keepOutside(ground, this.placements);
+    keepOutside(ground, this.glows);
+    for (const house of this.buildings.filter((building) => overlaps(plotOf(building), ground))) {
+      this.buildings.splice(this.buildings.indexOf(house), 1, ...beside(plotOf(house), NARROWEST).map(([from, to]) => ({ ...house, x: (from + to) / 2, w: to - from })));
     }
   }
 
