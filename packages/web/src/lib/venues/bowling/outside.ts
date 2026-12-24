@@ -108,7 +108,7 @@ function raiseSides(site: Site): void {
 }
 
 function furnishYard({ stone }: Site): void {
-  const { back, eaves } = OUTER;
+  const { eaves } = OUTER;
   const ground = HALL.drop;
   const { door } = YARD;
   stone.relief(door, ground, 1.34, 2.36, 0.07, TONE.cream);
@@ -123,7 +123,7 @@ function furnishYard({ stone }: Site): void {
     stone.box(x, ground + up, out, w, h, 0.56, tone);
     for (const at of [0.08, 0.5, 0.92]) stone.box(x, ground + up + at * h - 0.035, out + 0.02, w + 0.03, 0.07, 0.57, blend(tone, TONE.ink, 0.25));
   }
-  for (const x of [back / 2 + 0.35, 5.6, -back / 2 - 0.35]) {
+  for (const x of YARD.pipes.at) {
     stone.tube(x, ground, 0.11, eaves - 0.3 - ground, 0.055, 0.055, 10, ZINC, true);
     for (const up of [0.4, 1.9, 3.3]) stone.box(x, ground + up, 0.07, 0.17, 0.05, 0.14, 0x55686f);
     stone.box(x, eaves - 0.32, 0.12, 0.26, 0.24, 0.24, ZINC);
