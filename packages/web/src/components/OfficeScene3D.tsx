@@ -6198,7 +6198,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (townSeat) motoringRef.current?.sit(townSeat.id, rig.person.skeleton, rig.bearer);
         whiteboards.pose(avatar.id, atBoard, rig.bearer, isSelf && openBoard !== null, dt);
           if (townSeat && isMachine(townSeat.id)) exteriorRef.current!.shops.poseAtMachine(townSeat.id, rig.person.skeleton);
-          exteriorRef.current?.shops.venues.bend(avatar.id, rig.person.skeleton);
+          exteriorRef.current?.shops.venues.bend(avatar.id, rig.person.skeleton, rig.bearer);
           const voiceActive = isSelf
             ? Boolean(avatar.holdingPtt || isSelfTalking)
             : Boolean(avatar.holdingPtt);
