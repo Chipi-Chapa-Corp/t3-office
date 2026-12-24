@@ -107,6 +107,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
     },
     whiteboards: { near: () => (has("whiteboard") ? furniture("board", "whiteboard") : null) },
     pageBoards: { near: () => (has("page") ? { placement: { x: 0, z: 0, scale: 1 }, hit: {} } : null), open: () => true },
+    elsewhere: { deedNear: () => null },
   } as unknown as Surroundings;
   const tag = chooseTag(offersAround(around));
   choosePress(offersAround(around))?.();

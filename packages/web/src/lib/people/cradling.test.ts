@@ -20,6 +20,8 @@ const PRESSED = { least: 0.004, most: 0.056 } as const;
 const FARTHEST = 0.015;
 const ELBOW = 0.01;
 const TOES = 0.03;
+const OPENS = 0.8;
+const NESTLES = 0.015;
 
 let cat: PackedFigure;
 beforeAll(async () => {
@@ -72,6 +74,21 @@ describe("carrying the cat", () => {
       const arm = new THREE.Line3(elbow, wrist).closestPointToPoint(toes, true, new THREE.Vector3());
       expect(toes.z).toBeGreaterThan(arm.z);
       expect(toes.y).toBeLessThan(arm.y);
+    }
+  });
+
+  it.each(Object.entries(LOOKS))("goes round her with both forearms, not through her, and bends no wrist so far that it opens: %s", (_, look) => {
+    const { cradling, body } = carry(look, 1.5);
+    const { grid, isFull } = solidIn(POSES.held);
+    const intoHer = cradling.place.clone().invert();
+    for (const { elbow, wrist } of body.arms) {
+      const [from, to] = [elbow, wrist].map((joint) => joint.getWorldPosition(new THREE.Vector3()).applyMatrix4(intoHer)) as [THREE.Vector3, THREE.Vector3];
+      for (let share = 0; share <= 1; share += 0.1) {
+        const at = from.clone().lerp(to, share).toArray().map((value, axis) => Math.floor((value - grid.low[axis]!) / grid.cell)) as [number, number, number];
+        const isAround = at.every((cell, axis) => cell >= 0 && cell < grid.size[axis]!);
+        expect(isAround ? depthAt(grid, isFull, at) : 0).toBeLessThan(NESTLES);
+      }
+      expect(wrist.quaternion.angleTo(new THREE.Quaternion())).toBeLessThan(OPENS);
     }
   });
 
