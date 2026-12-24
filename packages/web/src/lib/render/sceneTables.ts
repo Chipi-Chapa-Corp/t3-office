@@ -9,6 +9,10 @@ export const SURFACE_TEXELS = 4;
 export const SURFACE_FLOATS = SURFACE_TEXELS * 4;
 
 export const TABLES_VERTEX = `
+#ifndef GL_ANGLE_multi_draw
+#define gl_DrawID _gl_DrawID
+uniform int _gl_DrawID;
+#endif
 uniform highp sampler2D placeTable;
 uniform highp sampler2D surfaceTable;
 uniform highp usampler2D drawTable;

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { composeAffine, multiplyAffine } from "./affine.ts";
+import { composeAffine, copyAffine, multiplyAffine, staysWithParent } from "./affine.ts";
 import {
   describeBatch,
   describeShadow,
@@ -193,9 +193,10 @@ class Unit implements NodeListener {
       if (shown[i] === 0) continue;
       const node = nodes[i]!;
       const place = node.matrixWorld.elements;
-      if (node.matrixAutoUpdate) {
-        composeAffine(place, node.parent!.matrixWorld.elements, node.position, node.quaternion, node.scale);
-      } else multiplyAffine(place, node.parent!.matrixWorld.elements, node.matrix.elements);
+      const above = node.parent!.matrixWorld.elements;
+      if (!node.matrixAutoUpdate) multiplyAffine(place, above, node.matrix.elements);
+      else if (staysWithParent(node)) copyAffine(place, above);
+      else composeAffine(place, above, node.position, node.quaternion, node.scale);
       node.matrixWorldNeedsUpdate = false;
       leafAt[i]?.place();
     }

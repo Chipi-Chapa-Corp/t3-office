@@ -27,6 +27,7 @@ export class GlState {
   #scissorTest = false;
   readonly #viewport = new Int32Array(4).fill(-1);
   readonly #scissor = new Int32Array(4).fill(-1);
+  readonly #unpacking = new Map<number, number | boolean>();
   readonly #clearColor = new Float32Array(4);
 
   constructor(gl: WebGL) {
@@ -77,6 +78,12 @@ export class GlState {
     if (this.#unit === unit) return;
     this.#unit = unit;
     this.gl.activeTexture(this.gl.TEXTURE0 + unit);
+  }
+
+  setUnpacking(parameter: number, value: number | boolean): void {
+    if (this.#unpacking.get(parameter) === value) return;
+    this.#unpacking.set(parameter, value);
+    this.gl.pixelStorei(parameter, value);
   }
 
   forgetTexture(texture: WebGLTexture): void {

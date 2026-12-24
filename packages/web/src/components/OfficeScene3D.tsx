@@ -58,6 +58,7 @@ import {
   resolveCircleCollisions,
   sampleColliderSupportY,
 } from "../lib/collisions.ts";
+import { ColliderField } from "../lib/colliderField.ts";
 import { createGraffitiStrokeObject, createHeldSprayCanMesh } from "../lib/graffiti3d.ts";
 import {
   aimAtJanitor,
@@ -1087,7 +1088,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const standCamBlendRef = useRef(0);
   const standCamTargetPosRef = useRef(new THREE.Vector3());
   const standCamTargetLookRef = useRef(new THREE.Vector3());
-  const collidersRef = useRef(buildOfficeColliders(props.layout, props.furniture));
+  const collidersRef = useRef(new ColliderField(buildOfficeColliders(props.layout, props.furniture)));
 
   const localPosRef = useRef<{
     x: number;
@@ -1742,7 +1743,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         safe.x,
         safe.y,
         PLAYER_COLLISION_RADIUS,
-        collidersRef.current,
+        collidersRef.current.all,
       );
       pos.x = resolved.x;
       pos.y = resolved.y;
@@ -2428,7 +2429,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       safeTarget.x,
       safeTarget.y,
       PLAYER_COLLISION_RADIUS,
-      collidersRef.current,
+      collidersRef.current.all,
     );
 
     spawnTeleportFx(prevX, prevZ, 0xa78bfa);
@@ -2561,10 +2562,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     syncedFurnitureRef.current = propsRef.current.furniture;
     const furniture = furnitureForLayout(activeLayout, propsRef.current.furniture);
     prioritizeFurnitureModels(furniture.map((item) => item.kind));
-    collidersRef.current = [
+    collidersRef.current = new ColliderField([
       ...buildOfficeColliders(activeLayout, furniture),
       ...outdoorColliders(activeLayout),
-    ];
+    ]);
     const byId = furnitureByIdRef.current;
     const pos = localPosRef.current;
     const prevSittingItem = pos?.sittingOnId ? byId.get(pos.sittingOnId) ?? null : null;
@@ -2669,7 +2670,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (syncedFurnitureRef.current !== props.furniture) syncSceneFurniture(activeLayout);
     const pos = localPosRef.current;
     if (pos && !pos.sittingOnId) {
-      const resolved = resolveCircleCollisions(pos.x, pos.y, PLAYER_COLLISION_RADIUS, collidersRef.current);
+      const resolved = resolveCircleCollisions(pos.x, pos.y, PLAYER_COLLISION_RADIUS, collidersRef.current.all);
       const safe = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 8);
       if (Math.hypot(safe.x - pos.x, safe.y - pos.y) > 1.5) {
         pos.x = safe.x;
@@ -3149,7 +3150,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             localPosRef.current.x,
             localPosRef.current.y,
             PLAYER_COLLISION_RADIUS,
-            collidersRef.current,
+            collidersRef.current.all,
           );
           const safe = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 8);
           localPosRef.current.x = safe.x;
@@ -4253,7 +4254,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         lx,
         ly,
         PLAYER_COLLISION_RADIUS,
-        collidersRef.current,
+        collidersRef.current.all,
       );
       const finalPos = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 8);
 
@@ -4999,7 +5000,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const finalPos = movePlayer(
             pos,
             { x: intendedX, y: intendedY },
-            [...collidersRef.current, ...movingColliders],
+            [...collidersRef.current.all, ...movingColliders],
             moveLayout,
             airState.airY,
           );
@@ -5067,7 +5068,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const airY = skateparkAirRef.current.airY;
           const pushed = resolveCircleCollisions(pos.x, pos.y, PLAYER_COLLISION_RADIUS, movingColliders, airY);
           if (Math.hypot(pushed.x - pos.x, pushed.y - pos.y) > 0.5) {
-            const { x, y } = movePlayer(pos, pushed, [...collidersRef.current, ...movingColliders], layout, airY);
+            const { x, y } = movePlayer(pos, pushed, [...collidersRef.current.all, ...movingColliders], layout, airY);
             pos.x = x;
             pos.y = y;
             onMoveSelf(Math.round(x), Math.round(y), pos.facing);
@@ -5075,7 +5076,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         if (viewpoint.isFirstPerson && !isFlung) pos.angle = cameraYawRef.current + Math.PI;
         if (localStunned) {
-          Object.assign(pos, makeRoomForBody(pos, [...collidersRef.current, ...movingColliders], layout, airState.airY, dt));
+          Object.assign(pos, makeRoomForBody(pos, [...collidersRef.current.all, ...movingColliders], layout, airState.airY, dt));
         }
       }
 
@@ -5446,7 +5447,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               rigLayoutX,
               rigLayoutY,
               PLAYER_COLLISION_RADIUS,
-              collidersRef.current,
+              collidersRef.current.around(rigLayoutX, rigLayoutY),
               isSelf ? skateparkAirRef.current.airY : (avatar.elev ?? 0),
             );
         let rampExtraY = Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY);
@@ -6192,7 +6193,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         isFree: (worldX, worldZ) => {
           const x = toLayoutX(worldX);
           const y = toLayoutY(worldZ);
-          const free = resolveCircleCollisions(x, y, AGENT_BODY_RADIUS, collidersRef.current);
+          const free = resolveCircleCollisions(x, y, AGENT_BODY_RADIUS, collidersRef.current.around(x, y));
           return free.x === x && free.y === y;
         },
       };

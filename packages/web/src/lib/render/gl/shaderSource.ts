@@ -297,7 +297,7 @@ export function describeShader(traits: ShaderTraits, body: RawShader): ShaderDes
       return {
         vertexShader: [
           "#version 300 es",
-          traits.object instanceof DrawBatch || traits.object instanceof THREE.BatchedMesh ? "#extension GL_ANGLE_multi_draw : require" : "",
+          "#extension GL_ANGLE_multi_draw : enable",
           VERTEX_ALIASES,
           PRECISION,
           shared,

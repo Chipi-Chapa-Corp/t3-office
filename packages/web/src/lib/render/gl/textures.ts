@@ -7,6 +7,7 @@ interface GpuTexture {
   readonly target: number;
   version: number;
   allocation: string;
+  sampling: string;
   release(): void;
 }
 
@@ -136,7 +137,7 @@ export class TextureStore {
       gl.deleteTexture(handle);
     };
     texture.addEventListener("dispose", release);
-    const created: GpuTexture = { handle, target, version: -1, allocation: "", release };
+    const created: GpuTexture = { handle, target, version: -1, allocation: "", sampling: "", release };
     this.#uploaded.set(texture, created);
     return created;
   }
@@ -167,9 +168,9 @@ export class TextureStore {
 
   #resetUnpacking(): void {
     const { gl } = this.#state;
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    this.#state.setUnpacking(gl.UNPACK_FLIP_Y_WEBGL, false);
+    this.#state.setUnpacking(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    this.#state.setUnpacking(gl.UNPACK_ALIGNMENT, 4);
   }
 
   #upload(texture: THREE.Texture, unit: number): GpuTexture {
@@ -192,11 +193,13 @@ export class TextureStore {
     uploaded ??= this.#create(texture, target);
     this.#state.bindTexture(unit, target, uploaded.handle);
     this.#state.activateUnit(unit);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, texture.flipY);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, texture.premultiplyAlpha);
-    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, texture.unpackAlignment);
-    this.applySampling(texture, target);
+    this.#state.setUnpacking(gl.UNPACK_FLIP_Y_WEBGL, texture.flipY);
+    this.#state.setUnpacking(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, texture.premultiplyAlpha);
+    this.#state.setUnpacking(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    this.#state.setUnpacking(gl.UNPACK_ALIGNMENT, texture.unpackAlignment);
+    const sampling = describeSampling(texture);
+    if (uploaded.sampling !== sampling) this.applySampling(texture, target);
+    uploaded.sampling = sampling;
     if (!isAllocated && !isVideo) {
       if (target === gl.TEXTURE_2D) gl.texStorage2D(target, levels, internal, width, height);
       else gl.texStorage3D(target, levels, internal, width, height, depth);
@@ -252,6 +255,10 @@ function targetOf(gl: WebGL, texture: THREE.Texture): number {
   if (texture instanceof THREE.DataArrayTexture) return gl.TEXTURE_2D_ARRAY;
   if (texture instanceof THREE.Data3DTexture) return gl.TEXTURE_3D;
   return gl.TEXTURE_2D;
+}
+
+function describeSampling({ wrapS, wrapT, magFilter, minFilter, anisotropy }: THREE.Texture): string {
+  return [wrapS, wrapT, magFilter, minFilter, anisotropy].join();
 }
 
 function wrapping(gl: WebGL, value: THREE.Wrapping): number {

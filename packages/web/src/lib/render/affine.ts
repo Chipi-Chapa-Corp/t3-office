@@ -1,5 +1,23 @@
 import type * as THREE from "three";
 
+export function staysWithParent({ position, quaternion, scale }: THREE.Object3D): boolean {
+  return (
+    position.x === 0 &&
+    position.y === 0 &&
+    position.z === 0 &&
+    quaternion.x === 0 &&
+    quaternion.y === 0 &&
+    quaternion.z === 0 &&
+    scale.x === 1 &&
+    scale.y === 1 &&
+    scale.z === 1
+  );
+}
+
+export function copyAffine(out: number[], from: readonly number[]): void {
+  for (let at = 0; at < 15; at += 1) out[at] = from[at]!;
+}
+
 export function composeAffine(
   out: number[],
   parent: readonly number[],

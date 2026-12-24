@@ -1,5 +1,6 @@
 import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
+import type { ColliderField } from "../colliderField.ts";
 import { resolveCircleCollisions } from "../collisions.ts";
 import { isEditableElement } from "../keyboardShortcuts.ts";
 import { heightOf } from "./architecture.ts";
@@ -51,7 +52,7 @@ export interface ViewFrame {
   readonly head: THREE.Object3D | null;
   readonly distance: number;
   readonly buildings: readonly Building[];
-  readonly solids: readonly Collider[];
+  readonly solids: ColliderField;
   readonly dt: number;
 }
 
@@ -80,9 +81,9 @@ export function clearArm(from: THREE.Vector3, along: THREE.Vector3, length: numb
   return clear;
 }
 
-function isInside(spot: THREE.Vector3, solids: readonly Collider[]): boolean {
+function isInside(spot: THREE.Vector3, solids: ColliderField): boolean {
   const [x, y] = [spot.x / WORLD_SCALE, spot.z / WORLD_SCALE];
-  const free = resolveCircleCollisions(x, y, CAMERA_RADIUS / WORLD_SCALE, solids, spot.y);
+  const free = resolveCircleCollisions(x, y, CAMERA_RADIUS / WORLD_SCALE, solids.around(x, y), spot.y);
   return free.x !== x || free.y !== y;
 }
 

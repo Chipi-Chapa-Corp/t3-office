@@ -90,7 +90,7 @@ function describeType(gl: WebGL, location: WebGLUniformLocation, type: number): 
       return { components: 16, upload: (values) => gl.uniformMatrix4fv(location, false, values) };
     case gl.INT:
     case gl.BOOL:
-      return { components: 1, upload: (values) => gl.uniform1iv(location, Int32Array.from(values)) };
+      return { components: 1, upload: (values) => gl.uniform1i(location, values[0]!) };
     case gl.UNSIGNED_INT:
       return { components: 1, upload: (values) => gl.uniform1uiv(location, Uint32Array.from(values)) };
     case gl.INT_VEC2:

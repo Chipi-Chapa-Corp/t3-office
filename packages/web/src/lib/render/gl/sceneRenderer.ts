@@ -56,6 +56,7 @@ interface SkinBinding {
   readonly receiveShadow: UniformSlot | null;
   readonly center: UniformSlot | null;
   readonly firstDraw: UniformSlot | null;
+  readonly drawIndex: UniformSlot | null;
 }
 
 interface MaterialSkins {
@@ -99,7 +100,7 @@ const SHADOW_SIDES: Readonly<Record<THREE.Side, THREE.Side>> = {
 
 const EMPTY_SCENE = new THREE.Scene();
 const SHADOW_VARIANT_TARGET = new THREE.WebGLRenderTarget(1, 1);
-const OBJECT_UNIFORMS: ReadonlySet<string> = new Set(["modelMatrix", "normalWorldMatrix", "receiveShadow", "center", "firstDraw"]);
+const OBJECT_UNIFORMS: ReadonlySet<string> = new Set(["modelMatrix", "normalWorldMatrix", "receiveShadow", "center", "firstDraw", "_gl_DrawID"]);
 const NO_LIGHTS: SceneLights = { directional: [], point: [], hemisphere: [], shadowed: [], ambient: [] };
 const NO_TURN = new THREE.Euler();
 const NO_GROUPS: readonly THREE.GeometryGroup[] = [];
@@ -251,7 +252,7 @@ export class SceneRenderer {
   readonly #textures: TextureStore;
   readonly #targets: TargetStore;
   readonly #geometries: GeometryStore;
-  readonly #multiDraw: MultiDraw;
+  readonly #multiDraw: MultiDraw | null;
   readonly #programs = new Map<string, SceneProgram>();
   readonly #programList: SceneProgram[] = [];
   readonly #skins = new WeakMap<THREE.Material, MaterialSkins>();
@@ -288,7 +289,7 @@ export class SceneRenderer {
     });
     if (!gl) throw new Error("WebGL 2 is not available");
     this.#gl = gl;
-    this.#multiDraw = gl.getExtension("WEBGL_multi_draw") as MultiDraw;
+    this.#multiDraw = gl.getExtension("WEBGL_multi_draw") as MultiDraw | null;
     gl.getExtension("OES_texture_float_linear");
     this.#state = new GlState(gl);
     this.#textures = new TextureStore(this.#state);
@@ -526,7 +527,8 @@ export class SceneRenderer {
   }
 
   #enlistWith(object: Drawable, material: THREE.Material, group: THREE.GeometryGroup | null, groupOrder: number, depth: number): void {
-    if (material.visible) (material.transparent ? this.#transparent : this.#opaque).push(object, material, group, groupOrder, depth);
+    const isDrawn = material.visible && (material.colorWrite || material.depthWrite);
+    if (isDrawn) (material.transparent ? this.#transparent : this.#opaque).push(object, material, group, groupOrder, depth);
   }
 
   #depthOf(object: Drawable): number {
@@ -689,12 +691,12 @@ export class SceneRenderer {
     const indexType = this.#geometries.bind(geometry, object, skin.program);
     if (object instanceof DrawBatch) {
       const { starts, counts, drawCount } = object;
-      this.#multiDraw.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 0, indexType, starts, 0, drawCount);
+      this.#drawMany(binding, indexType, starts, counts, drawCount);
       return;
     }
     if (object instanceof THREE.BatchedMesh) {
       const { _multiDrawStarts, _multiDrawCounts, _multiDrawCount } = drawsOf(object);
-      this.#multiDraw.multiDrawElementsWEBGL(gl.TRIANGLES, _multiDrawCounts, 0, indexType, _multiDrawStarts, 0, _multiDrawCount);
+      this.#drawMany(binding, indexType, _multiDrawStarts, _multiDrawCounts, _multiDrawCount);
       return;
     }
     const available = geometry.index ? geometry.index.count : geometry.getAttribute("position").count;
@@ -711,6 +713,18 @@ export class SceneRenderer {
       else gl.drawElementsInstanced(mode, end - start, indexType, offset, instances);
     } else if (instances === null) gl.drawArrays(mode, start, end - start);
     else gl.drawArraysInstanced(mode, start, end - start, instances);
+  }
+
+  #drawMany({ drawIndex }: SkinBinding, indexType: number, starts: Int32Array, counts: Int32Array, length: number): void {
+    const { gl } = this.#state;
+    if (this.#multiDraw) {
+      this.#multiDraw.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 0, indexType, starts, 0, length);
+      return;
+    }
+    for (let draw = 0; draw < length; draw += 1) {
+      drawIndex!.setOne(draw);
+      gl.drawElements(gl.TRIANGLES, counts[draw]!, indexType, starts[draw]!);
+    }
   }
 
   #modeOf(object: Drawable): number {
@@ -857,6 +871,7 @@ export class SceneRenderer {
       receiveShadow: values.get("receiveShadow") ?? null,
       center: values.get("center") ?? null,
       firstDraw: values.get("firstDraw") ?? null,
+      drawIndex: values.get("_gl_DrawID") ?? null,
     };
     skin.binding = binding;
     return binding;

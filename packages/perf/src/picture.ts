@@ -10,6 +10,7 @@ const { values: options } = parseArgs({
     scenes: { type: "string", default: "day,far,night,rain,everyone,close" },
     frames: { type: "string", default: "300" },
     chrome: { type: "string" },
+    withoutMultiDraw: { type: "boolean", default: false },
   },
 });
 
@@ -88,6 +89,13 @@ function freezeTime(startMs: number): void {
   };
 }
 
+function hideMultiDraw(): void {
+  const { getExtension } = WebGL2RenderingContext.prototype;
+  WebGL2RenderingContext.prototype.getExtension = function hiding(this: WebGL2RenderingContext, name: string) {
+    return name === "WEBGL_multi_draw" ? null : getExtension.call(this, name);
+  } as typeof getExtension;
+}
+
 const isRainyAt = (minute: number, seed: number) => {
   let x = (minute ^ Math.imul(seed | 0, 0x9e3779b1) ^ 0x45d9f3b) >>> 0;
   x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
@@ -119,6 +127,7 @@ async function takePicture(name: string): Promise<void> {
     if (message.type() === "error" || message.type() === "warning") console.error(name, message.text().slice(0, 400));
   });
   await page.addInitScript("globalThis.__name = (target) => target;");
+  if (options.withoutMultiDraw) await page.addInitScript(hideMultiDraw);
   await page.addInitScript(freezeTime, nowMs);
   await page.goto(`http://127.0.0.1:${office.port}/`, { timeout: 30_000 });
   await page.waitForFunction(() => !document.querySelector(".office-loader"), null, { timeout: 60_000 });

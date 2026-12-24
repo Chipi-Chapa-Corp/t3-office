@@ -3,6 +3,7 @@ import type { Kit } from "./kit.ts";
 import { KIT_UNIT, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
+import { KitMesh } from "./kitMesh.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const FAR_SUFFIX = "#far";
@@ -164,8 +165,7 @@ function buildMesh(geometries: readonly { readonly name: string; readonly geomet
     vertices += geometry.attributes.position!.count;
     indices += geometry.index!.count;
   }
-  const mesh = new THREE.BatchedMesh(count, vertices, indices, material);
-  mesh.sortObjects = false;
+  const mesh = new KitMesh(count, vertices, indices, material);
   mesh.userData.sharedMaterial = true;
   const ids = new Map(geometries.map(({ name, geometry }) => [name, mesh.addGeometry(geometry)]));
   return { mesh, ids };
@@ -173,8 +173,8 @@ function buildMesh(geometries: readonly { readonly name: string; readonly geomet
 
 export class KitBatch {
   readonly root = new THREE.Group();
-  readonly #mesh: THREE.BatchedMesh;
-  readonly #caster: THREE.BatchedMesh | null;
+  readonly #mesh: KitMesh;
+  readonly #caster: KitMesh | null;
   readonly #casterIds: (number | null)[];
 
   constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting) {
