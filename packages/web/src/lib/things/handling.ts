@@ -2,7 +2,7 @@ import type { Vec } from "../world/sculptor.ts";
 
 export type Handling = "round the body" | "at the side" | "like a staff" | "by the shaft" | "on the palm" | "by the edge" | "with both hands";
 
-const CLOSES_AROUND = 0.075;
+export const CLOSES_AROUND = 0.075;
 const THIN = 0.06;
 const FLAT = 0.1;
 const TALL_ENOUGH = 0.15;
