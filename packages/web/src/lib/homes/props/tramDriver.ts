@@ -3,13 +3,12 @@ import type { Vec } from "../../world/sculptor.ts";
 import { along, any, BRASS, CREAM, disc, IRON, LIT, OAK, PAINTED, SIDES, STEEL, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
 import { made, type Recipes } from "./common.ts";
 import { TRAM_KEEPSAKES } from "./tramKeepsakes.ts";
+import { BENCH_DRAWERS, DESTINATIONS, ROUTES, SHELF } from "./sizes.ts";
 
 const GREEN = 0x2f5d46;
 const LINES = [0xd4443f, 0x3f86b8, 0xe0a030, 0x2f5d46] as const;
 
-export const SHELF = { piece: 0.5, radius: 0.25, depth: 0.15 } as const;
 const GAUGE = 0.03;
-export const DESTINATIONS = ["DEPOT", "HOME", "SORRY"] as const;
 
 function track(a: Carver, from: Vec, length: number): void {
   const [x0, y, z] = from;
@@ -179,13 +178,6 @@ function uniform(a: Carver): void {
   for (const z of [-0.3, -0.42, -0.54]) a.ball(0.013, [0, -0.162, z], BRASS, 1);
 }
 
-export const ROUTES: readonly (readonly (readonly [number, number])[])[] = [
-  [[-0.62, 0.26], [-0.2, 0.26], [0.1, -0.04], [0.62, -0.04]],
-  [[-0.56, -0.28], [-0.3, -0.28], [0.12, 0.14], [0.12, 0.32]],
-  [[-0.4, 0.33], [-0.4, -0.12], [0.4, -0.12], [0.4, -0.33]],
-  [[-0.64, 0.08], [0.24, 0.08], [0.42, 0.26], [0.62, 0.26]],
-];
-
 function routeMap(a: Carver): void {
   a.box([1.5, 0.03, 0.86], [0, -0.015, 0], WALNUT, 0.01);
   a.box([1.42, 0.01, 0.78], [0, -0.033, 0], 0xf2ead6);
@@ -210,8 +202,6 @@ function stationClock(a: Carver): void {
 function clockHand(a: Carver, length: number, wide: number, depth: number): void {
   a.box([wide, 0.004, length], [0, -depth, length / 2 - 0.015], 0x17181c);
 }
-
-export const BENCH_DRAWERS = [0.2, 0.4, 0.6] as const;
 
 function workBench(a: Carver): void {
   a.box([1.2, 0.62, 0.035], [0, -0.33, 0.75], OAK, 0.01);

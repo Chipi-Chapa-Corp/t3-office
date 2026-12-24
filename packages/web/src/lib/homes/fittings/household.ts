@@ -1,7 +1,7 @@
 import type { Piece, Ring, RoomLight } from "../../venues/venue.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { GROUNDED, LYING, pose } from "../../world/seatPoses.ts";
-import { DRAWER, FRIDGE, SPOUT, WARDROBE } from "../props/common.ts";
+import { DRAWER, FRIDGE, SPOUT, WARDROBE } from "../props/sizes.ts";
 import { type Fitting, STILL } from "./fitting.ts";
 import { plume } from "./plume.ts";
 import { CLANK, CLICK, CREAK, DRAWER_SLIDES, FLUSH, GAS, LATCH, RUNNING_WATER, RUSTLE, WHISTLE } from "./rings.ts";

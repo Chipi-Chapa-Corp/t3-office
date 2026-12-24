@@ -5,7 +5,7 @@ import { bareWindow, beside, doormat, drawers, fridge, lamp, SEATS, sitOn, stand
 import { atWork, livesBy, seatedAt, standing } from "../fittings/resident.ts";
 import { OUT } from "../flats/outings.ts";
 import { against, daylight, glow, put } from "../furnishing.ts";
-import { STEP_PADS } from "../props/synthBuilder.ts";
+import { STEP_PADS } from "../props/sizes.ts";
 import type { Decor, Room, Shell } from "../rooms.ts";
 import { LYING, pose } from "../../world/seatPoses.ts";
 import { glowing, keyboard, partsWall, sequencer, solderIron } from "./synthHome.ts";

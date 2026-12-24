@@ -1,15 +1,12 @@
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { along, any, BRASS, CREAM, disc, IRON, LEAVES, LIT, OAK, PAINTED, SIDES, STEEL, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
+import { DRAWER, FRIDGE, SPOUT, WARDROBE } from "./sizes.ts";
 
 export type Recipes = Readonly<Record<string, () => Carver>>;
 
 export const PORCELAIN = 0xf3f1ea;
 export const LINEN = 0xe9e2d2;
-
-export const FRIDGE = { wide: 0.57, shelves: [0.36, 0.66, 0.98] } as const;
-export const DRAWER = { wide: 0.34, deep: 0.28, high: 0.17 } as const;
-export const WARDROBE = { leaf: 0.47 } as const;
 
 export function made(seed: number, draw: (a: Carver) => void, reach = 0.4): () => Carver {
   return () => {
@@ -78,8 +75,6 @@ function stoveUnit(a: Carver): void {
   a.box([0.58, 0.54, 0.02], [0, -0.28, 0.89], 0x2a2d33, 0.005);
   for (const x of SIDES) for (const y of [-0.14, -0.41]) a.ring(0.075, 0.008, [x * 0.15, y, 0.91], IRON, 12, 4);
 }
-
-export const SPOUT = { across: 0.155, up: 0.15 } as const;
 
 function kettle(a: Carver): void {
   turned(a, [[0.09, 0], [0.105, 0.04], [0.085, 0.13], [0.04, 0.16], [0, 0.165]], [0, 0, 0], WHITE, 14, PAINTED);

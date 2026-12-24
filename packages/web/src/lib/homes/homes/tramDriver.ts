@@ -5,8 +5,7 @@ import { bareWindow, curtains, doormat, drawers, fridge, lamp, radiator, SEATS, 
 import { atWork, livesBy, RESTING, seatedAt, standing } from "../fittings/resident.ts";
 import { OUT } from "../flats/outings.ts";
 import { against, daylight, glow, put } from "../furnishing.ts";
-import { BENCH_DRAWERS } from "../props/tramDriver.ts";
-import { DISPLAY } from "../props/tramKeepsakes.ts";
+import { BENCH_DRAWERS, DISPLAY } from "../props/sizes.ts";
 import { Railway } from "../railway.ts";
 import type { Decor, Room, Shell } from "../rooms.ts";
 import type { Vec } from "../../world/sculptor.ts";
