@@ -21,11 +21,16 @@ export interface Level {
   readonly corners: number;
 }
 
+export interface Dye {
+  readonly paint: Uint32Array;
+  readonly light: Float64Array;
+}
+
 export interface PackedGeometry {
   readonly position: Int16Array<ArrayBuffer>;
   readonly normal: Int8Array<ArrayBuffer>;
   readonly tone: Uint8Array<ArrayBuffer>;
-  readonly paint?: Uint32Array<ArrayBuffer>;
+  readonly dye?: Dye;
   readonly index: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
   readonly levels?: readonly Level[];
 }
@@ -39,7 +44,7 @@ export interface PackedModel {
   readonly radius: number;
 }
 
-export interface PackedKit extends Omit<PackedGeometry, "levels" | "paint"> {
+export interface PackedKit extends Omit<PackedGeometry, "levels" | "dye"> {
   readonly models: readonly PackedModel[];
 }
 

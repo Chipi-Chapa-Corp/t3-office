@@ -302,6 +302,7 @@ export class Mesh {
     const position = new Int16Array(count * 4);
     const normal = new Int8Array(count * 4);
     const tone = new Uint8Array(count * 4);
+    const lights = new Float64Array(count);
     const firstTwin = count - this.#twinCount;
     for (let vertex = 0; vertex < firstTwin; vertex += 1) {
       const at = vertex * 3;
@@ -320,6 +321,7 @@ export class Mesh {
       normal[to + 2] = Math.round(-ny * 127);
       const isShaded = shade !== null && code[vertex] !== GLOW_CODE;
       const light = isShaded ? AMBIENT + (1 - AMBIENT) * Math.min(1, shade.openness(x, y, z, nx, ny, nz) * OPEN_ENOUGH) : 1;
+      lights[vertex] = light;
       tint(tone, to, paint[vertex]!, light);
       tone[to + 3] = code[vertex]!;
     }
@@ -334,6 +336,6 @@ export class Mesh {
     }
     const corners = index.subarray(0, this.#cornerCount);
     this.#release();
-    return { position, normal, tone, paint: paint.slice(0, count), index: count < 65536 ? new Uint16Array(corners) : new Uint32Array(corners) };
+    return { position, normal, tone, dye: { paint: paint.slice(0, count), light: lights }, index: count < 65536 ? new Uint16Array(corners) : new Uint32Array(corners) };
   }
 }

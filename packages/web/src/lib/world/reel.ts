@@ -36,16 +36,16 @@ export function unwind({ low, width, isStepped, bytes }: Reel): Int32Array {
   const count = bytes.length / width;
   const mask = maskOf(width);
   const numbers = new Int32Array(count);
-  for (let plane = 0; plane < width; plane += 1) {
-    const shift = 8 * plane;
-    const start = plane * count;
-    for (let i = 0; i < count; i += 1) numbers[i]! |= bytes[start + i]! << shift;
-  }
-  for (let i = 0, last = 0; i < count; i += 1) {
+  let last = 0;
+  for (let i = 0; i < count; i += 1) {
+    let number = bytes[i]!;
+    if (width > 1) number |= bytes[count + i]! << 8;
+    if (width > 2) number |= bytes[count * 2 + i]! << 16;
     if (isStepped) {
-      last = (last + ((numbers[i]! >>> 1) ^ -(numbers[i]! & 1))) & mask;
-      numbers[i] = last + low;
-    } else numbers[i]! += low;
+      last = (last + ((number >>> 1) ^ -(number & 1))) & mask;
+      number = last;
+    }
+    numbers[i] = number + low;
   }
   return numbers;
 }

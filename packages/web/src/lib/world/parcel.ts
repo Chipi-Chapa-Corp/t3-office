@@ -1,5 +1,5 @@
-const ARRAYS = { Int8Array, Uint8Array, Int16Array, Uint16Array, Uint32Array } as const;
-const ALIGNMENT = 4;
+const ARRAYS = { Int8Array, Uint8Array, Int16Array, Uint16Array, Uint32Array, Float64Array } as const;
+const ALIGNMENT = 8;
 
 type ArrayKind = keyof typeof ARRAYS;
 type Stowed = readonly [kind: ArrayKind, offset: number, length: number];

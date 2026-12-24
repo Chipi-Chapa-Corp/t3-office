@@ -1,17 +1,14 @@
-import { LEAF_CORNERS, LEAF_SIZES, LEAF_SKIN, type Level, type PackedGeometry, type PackedKit, packModel, packSkin } from "./kitFormat.ts";
+import { LEAF_CORNERS, LEAF_SIZES, LEAF_SKIN, type Level, type PackedGeometry, type PackedKit, type PackedModel, packModel, packSkin } from "./kitFormat.ts";
 import { type Reel, unwind, wind } from "./reel.ts";
 import { tint } from "./tint.ts";
 
 const PARTS = 4;
+const AXES = 3;
 const NEW_SPOT = 0;
 const NEXT_LEAF_CORNER = 1;
 const FURTHEST_BACK = 253;
-const SHADES = 1 << 16;
-const COARSE = 1 << 10;
 const FULL_FACING = 127;
-const STREAMS = ["origin", "x", "y", "z", "facingX", "facingY", "excessZ", "skin", "paint", "shade", "red", "green", "blue", "code", "jump"] as const;
-
-const probe = new Uint8Array(3);
+const STREAMS = ["origin", "x", "y", "z", "side", "second", "third", "excess", "skin", "paint", "light", "red", "green", "blue", "code", "jump"] as const;
 
 type Stream = (typeof STREAMS)[number];
 
@@ -30,6 +27,7 @@ interface ThinModel extends Half {
 export interface ThinKit {
   readonly models: readonly ThinModel[];
   readonly paints: Uint32Array<ArrayBuffer>;
+  readonly lights: Float64Array<ArrayBuffer>;
   readonly reels: Readonly<Record<Stream, Reel>>;
 }
 
@@ -38,31 +36,21 @@ function skinAt(normal: Int8Array, vertex: number): number {
   return packed < 0 ? packed + 255 : packed;
 }
 
-function leafStep(skin: number): readonly [across: number, up: number] | null {
+function leafMove(skin: number, axis: 0 | 1): number {
   const corner = (skin - LEAF_SKIN) % LEAF_CORNERS.length;
-  if (corner <= 0) return null;
   const half = LEAF_SIZES[((skin - LEAF_SKIN - corner) / LEAF_CORNERS.length) % LEAF_SIZES.length]!;
-  const [[x, y], [lastX, lastY]] = [LEAF_CORNERS[corner]!, LEAF_CORNERS[corner - 1]!];
-  return [((x - lastX) * half) / 2, (y - lastY) * half];
+  const move = (LEAF_CORNERS[corner]![axis] - LEAF_CORNERS[corner - 1]![axis]) * half;
+  return axis === 0 ? move / 2 : move;
 }
 
 function isNextLeafCorner({ position, normal, tone }: PackedGeometry, vertex: number): boolean {
   const skin = skinAt(normal, vertex);
-  const step = leafStep(skin);
-  if (!step || vertex === 0 || skinAt(normal, vertex - 1) !== skin - 1) return false;
+  if (skin <= LEAF_SKIN || (skin - LEAF_SKIN) % LEAF_CORNERS.length === 0 || vertex === 0 || skinAt(normal, vertex - 1) !== skin - 1) return false;
   const at = vertex * PARTS;
-  return [step[0], step[1], step[0]].every((move, part) => {
-    const isSameCoat = normal[at + part] === normal[at + part - PARTS] && tone[at + part] === tone[at + part - PARTS];
-    return isSameCoat && position[at + part]! - position[at + part - PARTS]! === move;
+  return [leafMove(skin, 0), leafMove(skin, 1), leafMove(skin, 0)].every((move, axis) => {
+    const isSameCoat = normal[at + axis] === normal[at + axis - PARTS] && tone[at + axis] === tone[at + axis - PARTS];
+    return isSameCoat && position[at + axis]! - position[at + axis - PARTS]! === move;
   });
-}
-
-function depthOf(x: number, y: number): number {
-  return Math.round(Math.sqrt(Math.max(0, FULL_FACING * FULL_FACING - x * x - y * y)));
-}
-
-function excessOf(x: number, y: number, z: number): number {
-  return (Math.abs(z) - depthOf(x, y)) * 2 + (z < 0 ? 1 : 0);
 }
 
 function findMirrored({ position, normal, tone, index }: PackedGeometry): Half {
@@ -82,27 +70,17 @@ function findMirrored({ position, normal, tone, index }: PackedGeometry): Half {
   return isMirror ? { vertices, corners } : { vertices: 0, corners: 0 };
 }
 
-function isTinted(paint: number, shade: number, red: number, green: number, blue: number): boolean {
-  tint(probe, 0, paint, 1 - shade / SHADES);
-  return probe[0] === red && probe[1] === green && probe[2] === blue;
-}
-
-function findShade(known: ReadonlySet<number>, paint: number, red: number, green: number, blue: number): number {
-  for (const shade of known) if (isTinted(paint, shade, red, green, blue)) return shade;
-  for (let step = COARSE; step >= 1; step /= 2) {
-    for (let shade = 0; shade < SHADES; shade += step) if (isTinted(paint, shade, red, green, blue)) return shade;
-  }
-  throw new Error(`No light turns ${paint.toString(16)} into ${red}, ${green}, ${blue}`);
+function lengthLeft(second: number, third: number): number {
+  return Math.round(Math.sqrt(Math.max(0, FULL_FACING * FULL_FACING - second * second - third * third)));
 }
 
 export function thinKit(models: readonly (readonly [name: string, geometry: PackedGeometry])[]): ThinKit {
   const streams = Object.fromEntries(STREAMS.map((name) => [name, []])) as unknown as Record<Stream, number[]>;
   const paints = new Map<number, number>();
-  const shades = new Map<string, number>();
-  const known = new Set<number>();
-  let lastShade = 0;
+  const lights = Float64Array.from(new Set(models.flatMap(([, { dye }]) => (dye ? [...dye.light] : [])))).sort();
+  const lightNumbers = new Map([...lights].map((light, i) => [light, i]));
   const thinModel = ([name, geometry]: readonly [string, PackedGeometry]): ThinModel => {
-    const { position, normal, tone, index, paint, levels = [] } = geometry;
+    const { position, normal, tone, index, dye, levels = [] } = geometry;
     const [vertices, corners] = [position.length / PARTS, index.length];
     const mirrored = findMirrored(geometry);
     const spots = new Map<string, number>();
@@ -114,60 +92,58 @@ export function thinKit(models: readonly (readonly [name: string, geometry: Pack
         continue;
       }
       const at = vertex * PARTS;
-      const [x, y, z] = position.subarray(at, at + 3) as unknown as [number, number, number];
-      const [red, green, blue] = tone.subarray(at, at + 3) as unknown as [number, number, number];
-      const spot = `${x},${y},${z}`;
-      const back = spotCount - (spots.get(spot) ?? -Infinity);
+      const spot = position.subarray(at, at + AXES);
+      const back = spotCount - (spots.get(spot.join()) ?? -Infinity);
       if (back <= FURTHEST_BACK) streams.origin.push(NEXT_LEAF_CORNER + back);
       else {
         streams.origin.push(NEW_SPOT);
-        streams.x.push(x);
-        streams.y.push(y);
-        streams.z.push(z);
-        spots.set(spot, spotCount);
+        streams.x.push(spot[0]!);
+        streams.y.push(spot[1]!);
+        streams.z.push(spot[2]!);
+        spots.set(spot.join(), spotCount);
         spotCount += 1;
       }
-      streams.facingX.push(normal[at]!);
-      streams.facingY.push(normal[at + 1]!);
-      streams.excessZ.push(excessOf(normal[at]!, normal[at + 1]!, normal[at + 2]!));
+      const facing = [...normal.subarray(at, at + AXES)];
+      const lengths = facing.map(Math.abs);
+      const axis = lengths.indexOf(Math.max(...lengths));
+      const [second, third] = [facing[(axis + 1) % AXES]!, facing[(axis + 2) % AXES]!];
+      streams.side.push(axis * 2 + (facing[axis]! < 0 ? 1 : 0));
+      streams.second.push(second);
+      streams.third.push(third);
+      streams.excess.push(lengths[axis]! - lengthLeft(second, third));
       streams.skin.push(skinAt(normal, vertex));
-      if (paint) {
-        const color = paint[vertex]!;
-        const look = `${color},${red},${green},${blue}`;
-        if (!paints.has(color)) paints.set(color, paints.size);
-        if (!isTinted(color, lastShade, red, green, blue)) {
-          if (!shades.has(look)) shades.set(look, findShade(known, color, red, green, blue));
-          lastShade = shades.get(look)!;
-          known.add(lastShade);
-        }
-        streams.paint.push(paints.get(color)!);
-        streams.shade.push(lastShade);
+      if (dye) {
+        const paint = dye.paint[vertex]!;
+        if (!paints.has(paint)) paints.set(paint, paints.size);
+        streams.paint.push(paints.get(paint)!);
+        streams.light.push(lightNumbers.get(dye.light[vertex]!)!);
       } else {
-        streams.red.push(red);
-        streams.green.push(green);
-        streams.blue.push(blue);
+        streams.red.push(tone[at]!);
+        streams.green.push(tone[at + 1]!);
+        streams.blue.push(tone[at + 2]!);
       }
     }
     for (let i = 0, next = 0; i < corners - mirrored.corners; i += 1) {
       streams.jump.push(next - index[i]!);
       next = Math.max(next, index[i]! + 1);
     }
-    return { name, vertices, corners, mirrored, isPainted: paint !== undefined, levels };
+    return { name, vertices, corners, mirrored, isPainted: dye !== undefined, levels };
   };
   const thinned = models.map(thinModel);
   const reels = Object.fromEntries(STREAMS.map((name) => [name, wind(streams[name])])) as Record<Stream, Reel>;
-  return { models: thinned, paints: Uint32Array.from(paints.keys()), reels };
+  return { models: thinned, paints: Uint32Array.from(paints.keys()), lights, reels };
 }
 
-export function fillKit({ models, paints, reels }: ThinKit): PackedKit {
-  const { origin, x, y, z, facingX, facingY, excessZ, skin, paint, shade, red, green, blue, code, jump } = Object.fromEntries(STREAMS.map((name) => [name, unwind(reels[name])])) as Record<Stream, Int32Array>;
+export function fillKit({ models, paints, lights, reels }: ThinKit): PackedKit {
+  const { origin, x, y, z, side, second, third, excess, skin, paint, light, red, green, blue, code, jump } = Object.fromEntries(STREAMS.map((name) => [name, unwind(reels[name])])) as Record<Stream, Int32Array>;
   const vertexCount = models.reduce((sum, { vertices }) => sum + vertices, 0);
   const position = new Int16Array(vertexCount * PARTS);
   const normal = new Int8Array(vertexCount * PARTS);
   const tone = new Uint8Array(vertexCount * PARTS);
   const index = new Uint32Array(models.reduce((sum, { corners }) => sum + corners, 0));
+  const packed: PackedModel[] = [];
   let [vertex, corner, drawn, spots, coats, painted, dyed, jumps] = [0, 0, 0, 0, 0, 0, 0, 0];
-  const placed = models.map(({ name, vertices, corners, mirrored, isPainted, levels }) => {
+  for (const { name, vertices, corners, mirrored, isPainted, levels } of models) {
     const [firstVertex, firstCorner] = [vertex, corner];
     const [endVertex, endCorner] = [vertex + vertices, corner + corners];
     for (; vertex < endVertex - mirrored.vertices; vertex += 1) {
@@ -176,13 +152,17 @@ export function fillKit({ models, paints, reels }: ThinKit): PackedKit {
       drawn += 1;
       if (from === NEXT_LEAF_CORNER) {
         const worn = skinAt(normal, vertex - 1) + 1;
-        const [across, up] = leafStep(worn)!;
-        for (let part = 0; part < 3; part += 1) {
-          position[at + part] = position[at - PARTS + part]! + (part === 1 ? up : across);
-          normal[at + part] = normal[at - PARTS + part]!;
-          tone[at + part] = tone[at - PARTS + part]!;
-        }
+        const across = leafMove(worn, 0);
+        position[at] = position[at - 4]! + across;
+        position[at + 1] = position[at - 3]! + leafMove(worn, 1);
+        position[at + 2] = position[at - 2]! + across;
+        normal[at] = normal[at - 4]!;
+        normal[at + 1] = normal[at - 3]!;
+        normal[at + 2] = normal[at - 2]!;
         normal[at + 3] = packSkin(worn);
+        tone[at] = tone[at - 4]!;
+        tone[at + 1] = tone[at - 3]!;
+        tone[at + 2] = tone[at - 2]!;
         continue;
       }
       const spot = from === NEW_SPOT ? spots : spots + NEXT_LEAF_CORNER - from;
@@ -190,15 +170,15 @@ export function fillKit({ models, paints, reels }: ThinKit): PackedKit {
       position[at] = x[spot]!;
       position[at + 1] = y[spot]!;
       position[at + 2] = z[spot]!;
-      normal[at] = facingX[coats]!;
-      normal[at + 1] = facingY[coats]!;
-      const excess = excessZ[coats]!;
-      const depth = depthOf(facingX[coats]!, facingY[coats]!) + (excess >> 1);
-      normal[at + 2] = excess & 1 ? -depth : depth;
+      const axis = side[coats]! >> 1;
+      const length = lengthLeft(second[coats]!, third[coats]!) + excess[coats]!;
+      normal[at + axis] = side[coats]! & 1 ? -length : length;
+      normal[at + ((axis + 1) % AXES)] = second[coats]!;
+      normal[at + ((axis + 2) % AXES)] = third[coats]!;
       normal[at + 3] = packSkin(skin[coats]!);
       coats += 1;
       if (isPainted) {
-        tint(tone, at, paints[paint[painted]!]!, 1 - shade[painted]! / SHADES);
+        tint(tone, at, paints[paint[painted]!]!, lights[light[painted]!]!);
         painted += 1;
       } else {
         tone[at] = red[dyed]!;
@@ -230,8 +210,8 @@ export function fillKit({ models, paints, reels }: ThinKit): PackedKit {
     }
     for (; corner < endCorner; corner += 1) index[corner] = index[(endCorner - mirrored.corners) * 2 - 1 - corner]! + mirrored.vertices;
     const own = { position: position.subarray(firstVertex * PARTS, endVertex * PARTS), normal, tone, index: index.subarray(firstCorner, endCorner), levels };
-    return packModel(name, own).models.map((model) => ({ ...model, start: firstCorner }));
-  });
+    for (const model of packModel(name, own).models) packed.push({ ...model, start: firstCorner });
+  }
   for (let i = 0; i < vertexCount; i += 1) tone[i * PARTS + 3] = code[i]!;
-  return { position, normal, tone, index, models: placed.flat() };
+  return { position, normal, tone, index, models: packed };
 }
