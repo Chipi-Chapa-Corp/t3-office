@@ -193,7 +193,7 @@ export function raiseStairwell(building: Building, { storeys, stair, flats }: Ho
       hangLetterboxes(site, middle + 0.62, flats.length);
       pinNotices(site, middle - 0.42, rnd);
     });
-    hangLantern(site, (x0 + x1) / 2, (z1 + front) / 2, ground + height);
+    lightUnderLanding(site, hall, ground + height);
   }
   hangLantern(site, (x0 + x1) / 2, (z0 + z1) / 2, top.y + top.height);
   for (const { y } of storeys.slice(stair.lowest)) {

@@ -6,6 +6,7 @@ import { layStairs } from "../houseFloors.ts";
 import { type Doorway, type HousePlan, PARTITION, type Storey, THICK } from "../housePlan.ts";
 
 const RELIEF = { front: 0.14, back: 0.1 } as const;
+const NEWEL = 0.05;
 
 type Reach = readonly [bottom: number, top: number];
 
@@ -45,7 +46,8 @@ export function wallsOf(building: Building, { storeys, stair, flats }: HousePlan
       .flatMap((x0) => pierce(building, { x0, x1: x0 + PARTITION, z0: stair.z0, z1: far }, reach, doors.filter(({ x }) => Math.abs(x - x0 - PARTITION / 2) < PARTITION), y));
     return storey === 0 ? sides : [...sides, raiseWall(building, { x0: stair.x0, x1: stair.x1, z0: stair.z1, z1: far }, reach)];
   });
-  const { down } = layStairs(stair);
+  const { up, down } = layStairs(stair);
+  const cupboard = { x0: Math.min(down.x0, up.x1), x1: Math.max(down.x1, up.x0), z0: down.z0 - NEWEL, z1: down.z1 + NEWEL };
   const [{ y }, above] = storeys.slice(stair.lowest) as [Storey, Storey];
-  return [...outer, ...front, ...inner, raiseWall(building, down, [y, (y + above.y) / 2])];
+  return [...outer, ...front, ...inner, raiseWall(building, cupboard, [y, (y + above.y) / 2])];
 }
