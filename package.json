@@ -11,6 +11,13 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
+    "check-server:build": "pnpm build",
+    "check-server:test": "vitest run --exclude 'packages/web/**' --exclude '**/perf/**' --minWorkers 8 --maxWorkers 8",
+    "check-town:test": "vitest run packages/web/src/lib/world packages/web/src/lib/physics",
+    "check-frontend:types": "pnpm --filter @t3-office/web typecheck",
+    "check-frontend:test": "vitest run packages/web --exclude 'packages/web/src/lib/{world,physics}/**'",
+    "check-browser:launch": "pnpm --filter @t3-office/perf startup --chrome /usr/bin/google-chrome --angle swiftshader --runs 0 --budget startup-budget.json",
+    "check-browser:update": "vitest run packages/perf",
     "connector": "pnpm --filter @t3-office/connector start"
   },
   "devDependencies": {
