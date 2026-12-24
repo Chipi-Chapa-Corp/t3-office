@@ -237,6 +237,7 @@ export interface SkyState {
   readonly sunward: THREE.Vector3;
   readonly day: number;
   readonly rain: number;
+  readonly rainbow: number;
   readonly timeSec: number;
   readonly isSeen: boolean;
 }
@@ -383,7 +384,7 @@ export class Sky {
     renderer.setRenderTarget(before);
   }
 
-  #mix({ sunward, day, rain }: SkyState): void {
+  #mix({ sunward, day, rain, rainbow }: SkyState): void {
     const u = this.uniforms;
     const dusk = THREE.MathUtils.smoothstep(day, 0.14, 0.42) * (1 - THREE.MathUtils.smoothstep(day, 0.5, 0.86));
     const storm = rain * (0.35 + day * 0.5);
@@ -400,6 +401,6 @@ export class Sky {
       dusk * (1 - rain * 0.8),
       1 - THREE.MathUtils.smoothstep(day, 0.08, 0.36),
     );
-    u.uRainbow.value = 4 * rain * (1 - rain) * THREE.MathUtils.smoothstep(day, 0.4, 0.7);
+    u.uRainbow.value = rainbow * (1 - rain) * THREE.MathUtils.smoothstep(day, 0.4, 0.7);
   }
 }

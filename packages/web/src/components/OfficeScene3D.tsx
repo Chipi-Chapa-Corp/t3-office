@@ -150,10 +150,13 @@ import { KEPT_DRAFTING, orderBlueprint } from "../lib/world/kit.ts";
 import { type CarRig, Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
 import { createWorldSwatches } from "../lib/world/swatches.ts";
+import { inQuad } from "../lib/world/plan.ts";
 import { type MouseMode, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
 import { hintToSit, type Seated, type TownSeat } from "../lib/world/seats.ts";
 import { STILL } from "../lib/world/sways.ts";
 import { hintToLook, WorldStage } from "../lib/world/worldStage.ts";
+import { Rainfall } from "../lib/weather/rainfall.ts";
+import { DAY_SECONDS, weatherAt } from "../lib/weather/weather.ts";
 import { FirstPersonHud } from "./FirstPersonHud.tsx";
 import { ThingHintLabel } from "./ThingHintLabel.tsx";
 import { ThingAreas } from "../lib/things/areas.ts";
@@ -237,7 +240,6 @@ export interface FurnitureInteractionEvent {
 }
 
 export type AtmosphereMode = "auto" | "day" | "dusk" | "night";
-export type RainMode = "auto" | "on" | "off";
 
 export interface ThrownFurnitureEvent {
   readonly id: string;
@@ -313,7 +315,6 @@ export interface OfficeScene3DProps {
   readonly mopScrubEvents?: readonly MopScrubEvent[];
   readonly graffitiStrokes?: readonly GraffitiStroke[];
   readonly atmosphereMode?: AtmosphereMode;
-  readonly rainMode?: RainMode;
   readonly sidebarWidth?: number;
   readonly serverClockOffsetMs?: number;
   readonly behindBlur: boolean;
@@ -562,13 +563,6 @@ interface PooledLightCandidate {
   score: number;
 }
 
-interface IndoorRainBox {
-  readonly minX: number;
-  readonly maxX: number;
-  readonly minZ: number;
-  readonly maxZ: number;
-}
-
 function lerpAngle(current: number, target: number, factor: number): number {
   let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (diff < -Math.PI) diff += Math.PI * 2;
@@ -620,6 +614,7 @@ const DEFAULT_CAM_YAW = Math.atan2(12.2, 14.8);
 const DEFAULT_CAM_PITCH = Math.atan2(15.8, Math.hypot(12.2, 14.8));
 const SHRUB_DRAG = 0.65;
 const BELL_CARRIES = 18;
+const WALL_EAVES = 0.35;
 const RUSTLE_EVERY_MS = 150;
 const SHRUB_LEAVES = [0x5f8f3a, 0x8fae4c, 0x3f6a2c] as const;
 let lastGhostTintValid: boolean | null = null;
@@ -3438,28 +3433,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const particlePool = new ParticlePool3D(scene);
     particlePoolRef.current = particlePool;
 
-    const rainCount = 260;
-    const rainOffsets = new Float32Array(rainCount * 3);
-    const rainPositions = new Float32Array(rainCount * 6);
-    for (let i = 0; i < rainCount; i += 1) {
-      rainOffsets[i * 3] = (Math.random() - 0.5) * 44;
-      rainOffsets[i * 3 + 1] = Math.random() * 16;
-      rainOffsets[i * 3 + 2] = (Math.random() - 0.5) * 44;
-    }
-    const rainGeo = new THREE.BufferGeometry();
-    const rainPosAttr = new THREE.BufferAttribute(rainPositions, 3);
-    rainPosAttr.setUsage(THREE.DynamicDrawUsage);
-    rainGeo.setAttribute("position", rainPosAttr);
-    const rainMat = new THREE.LineBasicMaterial({
-      color: 0xd8e6f5,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    });
-    const rainLines = new THREE.LineSegments(rainGeo, rainMat);
-    rainLines.frustumCulled = false;
-    rainLines.visible = false;
-    scene.add(rainLines);
+    const rainfall = new Rainfall();
+    scene.add(rainfall.root);
 
     const shadowTex = createSoftShadowTexture();
     shadowTexRef.current = shadowTex;
@@ -4567,9 +4542,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       lightCandidateCount += 1;
     };
 
-    let cachedRainLayout: OfficeLayout | null = null;
-    let cachedIndoorBoxes: IndoorRainBox[] = [];
-
     const skyDay = new THREE.Color(0x5ebbff);
     const skyRain = new THREE.Color(0x3a5268);
     const skyDusk = new THREE.Color(0x2a3960);
@@ -4589,16 +4561,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     let prevTime = performance.now();
     const shadowSync = createShadowSyncState();
     let lastVakhterOffline: boolean | null = null;
-
-    const rainSlotHash = (slot: number, seed: number): number => {
-      let x = (slot ^ Math.imul(seed | 0, 0x9e3779b1) ^ 0x45d9f3b) >>> 0;
-      x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
-      x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
-      return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
-    };
-    const isSlotRainy = (slot: number, seed: number): boolean =>
-      rainSlotHash(slot, seed) < 0.28 &&
-      !(rainSlotHash(slot - 1, seed) < 0.28 && rainSlotHash(slot - 2, seed) < 0.28);
 
     const { isSoftwareGpu } = atmosphere;
     let qualityTier: ShadowQualityTier = isSoftwareGpu ? 2 : 0;
@@ -4797,8 +4759,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const epochSec = (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) * 0.001;
       const wSeed = propsRef.current.weatherSeed ?? 1;
       const mode = propsRef.current.atmosphereMode ?? "auto";
-      const rainMode = propsRef.current.rainMode ?? "auto";
-      const cyclePhase = ((epochSec % 240) / 240) * Math.PI * 2;
+      const cyclePhase = ((epochSec % DAY_SECONDS) / DAY_SECONDS) * Math.PI * 2;
       let targetDay = 0.5 + 0.5 * Math.cos(cyclePhase);
       const duskNorm = Math.max(0, 1 - Math.abs(targetDay - 0.48) / 0.26);
       let targetDusk = duskNorm * duskNorm * (3 - 2 * duskNorm);
@@ -4819,26 +4780,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         targetCloud = 0.15;
       }
 
-      const slotSec = 60;
-      const slotIdx = Math.floor(epochSec / slotSec);
-      const slotElapsed = epochSec - slotIdx * slotSec;
-      const curRain = isSlotRainy(slotIdx, wSeed);
-      const prevRain = isSlotRainy(slotIdx - 1, wSeed);
-      const nextRain = isSlotRainy(slotIdx + 1, wSeed);
-      let autoRain = 0;
-      if (curRain) {
-        const fadeIn = prevRain ? 1 : Math.min(1, slotElapsed / 6);
-        const fadeOut = nextRain ? 1 : Math.min(1, (slotSec - slotElapsed) / 6);
-        const intensity = 0.72 + rainSlotHash(slotIdx + 7919, wSeed) * 0.28;
-        autoRain = Math.min(fadeIn, fadeOut) * intensity;
-      }
-
-      const targetRain =
-        rainMode === "on"
-          ? 1
-          : rainMode === "off"
-            ? 0
-            : autoRain;
+      const { rain: targetRain, wet, rainbow } = weatherAt(epochSec, wSeed);
       if (targetRain > 0) {
         targetCloud = Math.max(targetCloud, 0.72 + targetRain * 0.2);
       }
@@ -4874,7 +4816,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         .lerp(sunDusk, duskFactor * 0.82)
         .lerp(sunRain, rainFactor * (0.2 + 0.38 * dayFactor));
       const moonStrength = nightFactor * nightFactor * 0.72;
-      const sunBase = 2.95 * Math.pow(dayFactor, 0.85) * (1 - rainFactor * 0.62) + duskFactor * 0.55;
+      const sunBase = 2.95 * Math.pow(dayFactor, 0.85) * (1 - rainFactor * 0.82) + duskFactor * 0.55;
       sun.intensity = Math.max(moonStrength, sunBase);
 
       hemi.color
@@ -4882,12 +4824,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         .lerp(hemiSkyDay, dayFactor)
         .lerp(hemiSkyRain, rainFactor * (0.15 + 0.37 * dayFactor));
       hemi.groundColor.copy(hemiGroundNight).lerp(hemiGroundDay, dayFactor);
-      hemi.intensity = 0.16 + dayFactor * 0.54 * (1 - rainFactor * 0.18);
+      hemi.intensity = 0.16 + dayFactor * 0.54 * (1 - rainFactor * 0.3);
       rim.intensity = 0.18 + dayFactor * 0.24 + duskFactor * 0.18 + nightFactor * 0.22;
-      scene.environmentIntensity = 0.16 + dayFactor * 0.44 * (1 - rainFactor * 0.18) + duskFactor * 0.08;
+      scene.environmentIntensity = 0.16 + dayFactor * 0.44 * (1 - rainFactor * 0.3) + duskFactor * 0.08;
 
-      const rainCenterX = cameraTargetRef.current.x;
-      const rainCenterZ = cameraTargetRef.current.z;
       const targetSunAz = mode === "auto" ? cyclePhase + SUN_AZIMUTH.day : SUN_AZIMUTH[mode];
       const targetSunEl =
         mode === "dusk"
@@ -4909,83 +4849,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         rainFactor,
       });
 
-      const activeRainLayout =
-        (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
-          ? frozenLayoutRef.current
-          : propsRef.current.layout;
-
-      if (rainFactor > 0.02) {
-        rainLines.visible = true;
-        rainMat.opacity = Math.min(0.22, rainFactor * 0.22);
-        if (cachedRainLayout !== activeRainLayout) {
-          cachedRainLayout = activeRainLayout;
-          const pad = 0.35;
-          const boxes: IndoorRainBox[] = [
-            {
-              minX: toWorldX(activeRainLayout.hallwayRect.x) - pad,
-              maxX: toWorldX(activeRainLayout.hallwayRect.x + activeRainLayout.hallwayRect.w) + pad,
-              minZ: toWorldZ(activeRainLayout.hallwayRect.y) - pad,
-              maxZ: toWorldZ(activeRainLayout.hallwayRect.y + activeRainLayout.hallwayRect.h) + pad,
-            },
-          ];
-          for (let ri = 0; ri < activeRainLayout.rooms.length; ri += 1) {
-            const room = activeRainLayout.rooms[ri]!;
-            boxes.push({
-              minX: toWorldX(room.rect.x) - pad,
-              maxX: toWorldX(room.rect.x + room.rect.w) + pad,
-              minZ: toWorldZ(room.rect.y) - pad,
-              maxZ: toWorldZ(room.rect.y + room.rect.h) + pad,
-            });
-          }
-          cachedIndoorBoxes = boxes;
-        }
-        const shopRoom = exteriorRef.current?.shops.coverAt(cameraTargetRef.current.x, cameraTargetRef.current.z);
-        const indoorBoxes = shopRoom ? [...cachedIndoorBoxes, { minX: shopRoom.x0, maxX: shopRoom.x1, minZ: shopRoom.z0, maxZ: shopRoom.z1 }] : cachedIndoorBoxes;
-        const fallSpeed = 22 * dt;
-        const windX = -3.0 * dt;
-        const windZ = 1.2 * dt;
-        for (let i = 0; i < rainCount; i += 1) {
-          let rx = rainOffsets[i * 3]! + windX;
-          let ry = rainOffsets[i * 3 + 1]! - fallSpeed;
-          let rz = rainOffsets[i * 3 + 2]! + windZ;
-          if (ry < 0) {
-            ry += 16;
-            rx = (Math.random() - 0.5) * 44;
-            rz = (Math.random() - 0.5) * 44;
-          }
-          rainOffsets[i * 3] = rx;
-          rainOffsets[i * 3 + 1] = ry;
-          rainOffsets[i * 3 + 2] = rz;
-          const wx = rainCenterX + rx;
-          const wz = rainCenterZ + rz;
-          let insideOffice = false;
-          for (let b = 0; b < indoorBoxes.length; b += 1) {
-            const box = indoorBoxes[b]!;
-            if (wx >= box.minX && wx <= box.maxX && wz >= box.minZ && wz <= box.maxZ) {
-              insideOffice = true;
-              break;
-            }
-          }
-          const base = i * 6;
-          if (insideOffice || things.effects.isSheltered(wx, ry, wz)) {
-            rainPositions[base] = 0;
-            rainPositions[base + 1] = -100;
-            rainPositions[base + 2] = 0;
-            rainPositions[base + 3] = 0;
-            rainPositions[base + 4] = -100;
-            rainPositions[base + 5] = 0;
-          } else {
-            rainPositions[base] = wx;
-            rainPositions[base + 1] = ry;
-            rainPositions[base + 2] = wz;
-            rainPositions[base + 3] = wx + 0.08;
-            rainPositions[base + 4] = ry + 0.68;
-            rainPositions[base + 5] = wz - 0.04;
-          }
-        }
-        rainPosAttr.needsUpdate = true;
-      } else if (rainLines.visible) {
-        rainLines.visible = false;
+      const around = exteriorRef.current;
+      if (around) {
+        const { x, z } = cameraTargetRef.current;
+        const shopRoom = around.shops.coverAt(x, z);
+        rainfall.fall({
+          rain: rainFactor,
+          seconds: epochSec % DAY_SECONDS,
+          dt,
+          center: cameraTargetRef.current,
+          canopies: around.canopies,
+          isCovered: (px, py, pz) => around.office.isIndoor(px, pz, WALL_EAVES) || (shopRoom !== null && inQuad(shopRoom, px, pz)) || things.effects.isSheltered(px, py, pz),
+        });
       }
 
       const {
@@ -7345,6 +7220,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           hemi,
           day: dayFactor,
           rain: rainFactor,
+          wet,
+          rainbow,
           timeSec: now * 0.001,
         });
       }
@@ -7450,8 +7327,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       sunRef.current = null;
       rimRef.current = null;
       shadowTex.dispose();
-      rainGeo.dispose();
-      rainMat.dispose();
+      rainfall.dispose();
       renderGraph.dispose();
       crowd.dispose();
       crowdRef.current = null;

@@ -3,7 +3,7 @@ import { kitUniforms } from "./kitBatch.ts";
 import { type PackedSurface, SURFACE } from "./surfaceBuilder.ts";
 import { windUniforms } from "./wind.ts";
 
-export const surfaceUniforms = { uWet: { value: 0 }, tGlow: { value: new THREE.Texture() }, uGlowArea: { value: new THREE.Vector4() } };
+export const surfaceUniforms = { uWet: { value: 0 }, uRain: { value: 0 }, tGlow: { value: new THREE.Texture() }, uGlowArea: { value: new THREE.Vector4() } };
 
 export const NOISE_GLSL = `
 float hash21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -24,6 +24,7 @@ varying vec4 vToneKind;
 varying vec4 vLocal;
 varying vec3 vSpot;
 uniform float uWet;
+uniform float uRain;
 uniform sampler2D tGlow;
 uniform vec4 uGlowArea;
 uniform float uNight;
@@ -31,6 +32,18 @@ uniform float uWindTime;
 uniform vec3 uSkyTone;
 ${NOISE_GLSL}
 vec3 lampAbove(vec2 spot, vec2 slope, float height) { return textureLod(tGlow, (spot + slope * height - uGlowArea.xy) * uGlowArea.zw, 1.0).rgb; }
+float ringsAt(vec2 p) {
+  float rings = 0.0;
+  for (int i = 0; i < 2; i++) {
+    vec2 q = p * (1.0 + 0.6 * float(i)) + float(i) * 5.3;
+    vec2 cell = floor(q);
+    float beat = uWindTime * 1.2 + hash21(cell + 7.0) * 9.0;
+    vec2 hit = 0.3 + 0.4 * vec2(hash21(cell + floor(beat)), hash21(cell.yx + floor(beat) + 3.1));
+    float age = fract(beat);
+    rings += smoothstep(0.045, 0.0, abs(length(fract(q) - hit) - age * 0.3)) * (1.0 - age);
+  }
+  return rings;
+}
 float seam(float d, float width, float px) { return 1.0 - smoothstep(width - px * 0.5, width + px, d); }
 vec4 herring(vec2 p, float L) {
   vec2 i = floor(p); vec2 f = fract(p);
@@ -93,6 +106,7 @@ if (kind == ${SURFACE.lawn}) {
   }
   tone *= mix(0.84 + 0.26 * id - 0.22 * smoothstep(0.25, 0.7, near), 0.95, far);
   tone = mix(lawnTone(w) * 0.86, tone, edge);
+  shine = 0.6 * uWet * edge;
 } else if (kind == ${SURFACE.oak}) {
   vec4 h = herring(w / 0.2, 5.0);
   vec2 g = h.w < 0.5 ? w : w.yx;
@@ -146,6 +160,7 @@ if (kind == ${SURFACE.lawn}) {
   tone = mix(tone, uSkyTone, 0.22) + caustic * vec3(0.2, 0.3, 0.28) * (0.35 + 0.65 * shore);
   float foam = sin(shore * 60.0 - uWindTime * 1.6) * 0.012;
   tone = mix(tone, vec3(0.86, 0.96, 0.95), smoothstep(0.935, 0.95, shore + foam) * 0.8);
+  if (uRain > 0.02) tone += ringsAt(w * 1.7) * uRain * vec3(0.3, 0.36, 0.38);
   tone *= mix(vec3(1.0), vec3(0.22, 0.36, 0.56), uNight);
   shine = 0.75;
   vec3 sight = normalize(vSpot - cameraPosition);
@@ -193,9 +208,10 @@ if (kind == ${SURFACE.lawn}) {
 }
 float isOutside = step(vSpot.y, -0.05);
 float wet = uWet * isOutside * (0.35 + shine);
-tone *= 1.0 - wet * 0.42;
+tone *= 1.0 - wet * 0.52;
 float puddle = wet * smoothstep(0.52, 0.66, softNoise(w * 0.55)) * step(0.2, shine);
-tone = mix(tone, uSkyTone * 0.9, puddle * 0.55);
+tone = mix(tone, tone * 0.35 + uSkyTone * 0.3, puddle * 0.85);
+if (puddle * uRain > 0.02) tone += ringsAt(w * 2.6) * puddle * uRain * 0.22;
 diffuseColor.rgb = tone;
 `;
 

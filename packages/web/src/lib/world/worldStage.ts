@@ -48,6 +48,8 @@ export interface StageFrame {
   readonly hemi: THREE.HemisphereLight;
   readonly day: number;
   readonly rain: number;
+  readonly wet: number;
+  readonly rainbow: number;
   readonly timeSec: number;
 }
 
@@ -175,7 +177,7 @@ export class WorldStage {
   }
 
   #setAir(frame: StageFrame): void {
-    const { day, rain, sun, hemi } = frame;
+    const { day, rain, rainbow, sun, hemi } = frame;
     const night = 1 - day;
     sun.color.lerp(this.#tint.set(THEME.sun), 0.25 + day * 0.5);
     sun.intensity *= 0.98;
@@ -189,11 +191,12 @@ export class WorldStage {
     this.#scene.fog!.color.copy(this.#haze);
     this.#pass.setAir(night, this.#camera.position.distanceTo(frame.focus) + HAZE_CLEARANCE, frame.timeSec % 36000);
     this.#sunward.copy(sun.position).sub(sun.target.position).normalize();
-    this.#sky.update(this.#renderer, { sunward: this.#sunward, day, rain, timeSec: frame.timeSec, isSeen: this.#seesSky() });
+    this.#sky.update(this.#renderer, { sunward: this.#sunward, day, rain, rainbow, timeSec: frame.timeSec, isSeen: this.#seesSky() });
     kitUniforms.uNight.value = night;
     kitUniforms.uSunward.value.copy(this.#sunward);
     kitUniforms.uSkyTone.value.copy(background);
-    surfaceUniforms.uWet.value = rain;
+    surfaceUniforms.uWet.value = frame.wet;
+    surfaceUniforms.uRain.value = rain;
     for (const pass of this.#atmosphere.composer.passes) {
       if ("strength" in pass && "threshold" in pass) {
         pass.strength = 0.1 + night * 0.24;

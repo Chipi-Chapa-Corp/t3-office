@@ -1,0 +1,34 @@
+export const DAY_SECONDS = 240;
+const RAINY_DAYS = 1 / 8;
+const RAIN = { from: 0.62 * DAY_SECONDS, lasts: 84, fades: 8 } as const;
+const DRIES_IN = 60;
+const RAINBOW = { lasts: 66, fades: 10 } as const;
+
+export interface Weather {
+  readonly rain: number;
+  readonly wet: number;
+  readonly rainbow: number;
+}
+
+function chance(day: number, seed: number): number {
+  let x = (day ^ Math.imul(seed, 0x9e3779b1) ^ 0x45d9f3b) >>> 0;
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
+  return ((x ^ (x >>> 16)) >>> 0) / 2 ** 32;
+}
+
+const between = (value: number) => Math.min(1, Math.max(0, value));
+
+export function weatherAt(seconds: number, seed: number): Weather {
+  const day = Math.floor((seconds - RAIN.from) / DAY_SECONDS);
+  const luck = chance(day, seed);
+  if (luck >= RAINY_DAYS) return { rain: 0, wet: 0, rainbow: 0 };
+  const since = seconds - RAIN.from - day * DAY_SECONDS;
+  const after = since - RAIN.lasts;
+  const strength = 0.72 + (luck / RAINY_DAYS) * 0.28;
+  return {
+    rain: strength * between(Math.min(since, -after) / RAIN.fades),
+    wet: between(Math.min(since / RAIN.fades, 1 - after / DRIES_IN)),
+    rainbow: between(Math.min(after, RAINBOW.lasts - after) / RAINBOW.fades),
+  };
+}
