@@ -33,6 +33,7 @@ export const apple: ThingSpec = {
     type: "eat",
     start: "Bite",
     bites: BITES,
+    seconds: 0.75,
     hold: { at: [0, 1.555, 0.24], turn: [0.3, 0, 0], hands: [palm, null], gaze: 0.12, view: { at: [-0.02, -0.1, 0.2], turn: [0.3, 0, 0] } },
   },
   sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playBite(loudness) : sounds.playBallKnock(loudness * 0.12)),

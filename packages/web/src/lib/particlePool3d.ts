@@ -137,7 +137,7 @@ const SHARED_SPARK_GEO = new THREE.OctahedronGeometry(0.06, 0);
 const SHARED_BEAM_RING_GEO = new THREE.RingGeometry(0.32, 0.5, 22);
 const SHARED_BEAM_PILLAR_GEO = new THREE.CylinderGeometry(0.4, 0.54, 4.0, 14, 1, true);
 
-function createInstancedParticleMaterial(doubleSide: boolean): THREE.MeshBasicMaterial {
+export function createInstancedParticleMaterial(doubleSide: boolean): THREE.MeshBasicMaterial {
   const mat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     transparent: true,

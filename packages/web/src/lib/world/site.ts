@@ -1,5 +1,5 @@
 import { Masonry, type Opening } from "./masonry.ts";
-import { type Building, type Placement, toWorldSpot } from "./plan.ts";
+import { type Building, type Placement } from "./plan.ts";
 import { type Glazing, GLAZING } from "./facadeShader.ts";
 import { seeded } from "./random.ts";
 
@@ -24,23 +24,27 @@ export class Site {
   readonly glass = new Masonry();
   readonly shade = new Masonry();
   outdoors: Placement[] = [];
-  #building: Building | null = null;
-  #groundY = 0;
+  trim: number = TRIM;
 
   clear(x: number, z: number): void {
     for (const part of [this.stone, this.glass, this.shade]) part.clear(x, z);
     this.outdoors = [];
   }
 
-  open(building: Building, groundY: number): void {
-    this.#building = building;
-    this.#groundY = groundY;
-    for (const part of [this.stone, this.glass, this.shade]) part.stand(building.x, groundY, building.z, building.rotY);
+  open({ x, z, rotY }: Building, groundY: number): void {
+    this.trim = TRIM;
+    for (const part of [this.stone, this.glass, this.shade]) part.stand(x, groundY, z, rotY);
   }
 
-  hang(asset: string, x: number, y: number, z: number, scale: Placement["scale"] = 1): void {
-    const building = this.#building!;
-    this.outdoors.push({ asset, ...toWorldSpot(building, x, z), y: this.#groundY + y, rotY: building.rotY, scale, isShadowless: true });
+  within(x: number, y: number, z: number, turn: number, draw: () => void, lean?: number): void {
+    const inGlass = () => this.glass.within(x, y, z, turn, draw, lean);
+    const inShade = () => this.shade.within(x, y, z, turn, inGlass, lean);
+    this.stone.within(x, y, z, turn, inShade, lean);
+  }
+
+  hang(asset: string, x: number, y: number, z: number, scale: Placement["scale"] = 1, turn = 0): void {
+    const spot = this.stone.at(x, y, z);
+    this.outdoors.push({ asset, x: spot.x, y: spot.y, z: spot.z, rotY: spot.turn + turn, scale, isShadowless: true });
   }
 
   glaze({ x, y, w, h, arch = 0 }: Opening, z: number, room: { readonly width: number; readonly sill: number; readonly seed: number }, glazing: Glazing, joinery: number): void {

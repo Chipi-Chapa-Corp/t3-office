@@ -3599,6 +3599,81 @@ export class OfficeSoundEngine {
     }
   }
 
+  playSip(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime + 0.34;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration: 0.3, freqStart: 1900, freqEnd: 3400, q: 3.2, peak: 0.07 * loudness, attack: 0.07, reverb: false });
+    this.#playTone({ ctx, type: "sine", start: start + 0.36, duration: 0.14, freqStart: 200, freqMid: { value: 118, timeOffset: 0.06 }, freqEnd: 215, peak: 0.07 * loudness, attack: 0.02, reverb: false });
+  }
+
+  playLick(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime + 0.26;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration: 0.16, freqStart: 700, freqEnd: 2100, q: 2.4, peak: 0.06 * loudness, attack: 0.04, reverb: false });
+    this.#playTone({ ctx, type: "sine", start: start + 0.15, duration: 0.05, freqStart: 420, freqEnd: 980, peak: 0.05 * loudness, attack: 0.004, reverb: false });
+  }
+
+  playUmbrellaOpen(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration: 0.16, freqStart: 500, freqEnd: 1700, q: 0.9, peak: 0.1 * loudness, attack: 0.1, reverb: true });
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "lowpass", start: start + 0.15, duration: 0.13, freqStart: 1300, freqEnd: 180, q: 0.7, peak: 0.3 * loudness, attack: 0.002, reverb: true });
+    this.#playTone({ ctx, type: "triangle", start: start + 0.16, duration: 0.05, freqStart: 1450, peak: 0.05 * loudness, attack: 0.001, reverb: true });
+  }
+
+  playPatter(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const pitch = 260 + Math.random() * 420;
+    this.#playTone({ ctx, type: "sine", start: ctx.currentTime, duration: 0.05, freqStart: pitch * 1.6, freqEnd: pitch, peak: (0.035 + Math.random() * 0.04) * loudness, attack: 0.001, reverb: false });
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: ctx.currentTime, duration: 0.03, freqStart: 1400 + Math.random() * 900, freqEnd: 800, q: 1.2, peak: 0.04 * loudness, attack: 0.001, reverb: false });
+  }
+
+  playBlow(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: ctx.currentTime + 0.08, duration: 0.75, freqStart: 900, freqMid: { value: 1350, timeOffset: 0.3 }, freqEnd: 800, q: 1.1, peak: 0.05 * loudness, attack: 0.16, reverb: false });
+  }
+
+  playBubblePop(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx) return;
+    const pitch = 900 + Math.random() * 1100;
+    this.#playTone({ ctx, type: "sine", start: ctx.currentTime, duration: 0.045, freqStart: pitch, freqEnd: pitch * 1.9, peak: 0.045 * loudness, attack: 0.001, reverb: false });
+  }
+
+  playBalloonSqueak(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx) return;
+    const start = ctx.currentTime;
+    for (const [delay, pitch] of [[0, 760], [0.09, 980]] as const) {
+      this.#playTone({ ctx, type: "triangle", start: start + delay, duration: 0.09, freqStart: pitch, freqMid: { value: pitch * 1.25, timeOffset: 0.04 }, freqEnd: pitch * 0.9, peak: 0.03 * loudness, attack: 0.012, reverb: false });
+    }
+  }
+
+  playBalloonPop(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "lowpass", start, duration: 0.09, freqStart: 7000, freqEnd: 500, q: 0.7, peak: 0.42 * loudness, attack: 0.001, reverb: true });
+    this.#playTone({ ctx, type: "sine", start, duration: 0.08, freqStart: 330, freqEnd: 90, peak: 0.25 * loudness, attack: 0.001, reverb: true });
+  }
+
+  playSparklerLight(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "highpass", start: ctx.currentTime, duration: 0.7, freqStart: 1800, freqMid: { value: 5200, timeOffset: 0.18 }, freqEnd: 3600, q: 0.7, peak: 0.09 * loudness, attack: 0.05, reverb: true });
+  }
+
+  playCrackle(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "highpass", start: ctx.currentTime, duration: 0.02 + Math.random() * 0.03, freqStart: 3000 + Math.random() * 3500, freqEnd: 2400, q: 0.8, peak: (0.03 + Math.random() * 0.07) * loudness, attack: 0.001, reverb: false });
+  }
+
   playBallKnock(loudness: number): void {
     const ctx = this.#activeContext();
     if (!ctx || !this.#whiteNoiseBuffer) return;
