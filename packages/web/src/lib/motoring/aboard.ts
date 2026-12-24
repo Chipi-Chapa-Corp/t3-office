@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { turnAbout } from "../bodySway3d.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import { HIP } from "../sitting3d.ts";
 import { type BearerBody, reachWithArm } from "../things/bearerBody.ts";
@@ -27,14 +28,14 @@ export function placeHelm(body: THREE.Matrix4, { ahead, side, up, tilt }: Helm, 
   return into.makeRotationX(tilt).setPosition(side, up, ahead).premultiply(body);
 }
 
-export function sitAboard({ body, steer, model: { places, helm } }: Motor, index: number, { body: pivot, spine, neck }: Skeleton, bearer: BearerBody): void {
+export function sitAboard({ body, steer, model: { places, helm } }: Motor, index: number, { body: pivot, spine, neck, head }: Skeleton, bearer: BearerBody): void {
   const { side, hip, ahead, posture } = places[index]!;
   const { scale, gait: { root } } = bearer;
   facing.setFromRotationMatrix(body);
   pivot.quaternion.copy(facing).multiply(reclined.setFromAxisAngle(RIGHT, posture.back));
   hips.set(side, hip, ahead).applyMatrix4(body).sub(root.position).divideScalar(scale);
   pivot.position.copy(hips).sub(lift.set(0, HIP, 0).applyQuaternion(pivot.quaternion));
-  neck.rotation.set(-posture.back * LEVEL_HEAD, index === 0 ? steer * LOOKS_INTO_BEND : 0, 0);
+  turnAbout(neck, head.position.y, -posture.back * LEVEL_HEAD, index === 0 ? steer * LOOKS_INTO_BEND : 0, 0);
   if (index !== 0) return;
   placeHelm(body, helm, wheel);
   root.updateWorldMatrix(true, true);

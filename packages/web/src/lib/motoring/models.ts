@@ -55,7 +55,7 @@ export const DIAL_SWEEP = 4.4;
 export const DIAL_TILT = 0.3 - Math.PI / 2;
 export const HELM_PER_STEER = 4.2;
 const SPARE_SCALE = 1.15;
-const LOW_SEAT = { feet: "free", back: -0.3, thigh: -1.72, shin: -0.98, arm: -0.35, elbow: -0.8 } as const;
+const LOW_SEAT = { feet: "free", back: -0.3, thigh: -1.72, shin: -0.98, arm: 0.12, elbow: -1 } as const;
 
 function wheeled(wheels: Undercarriage, handling: Omit<Handling, "wheelBase" | "track">): Pick<Model, "wheels" | "handling"> {
   return { wheels, handling: { ...handling, wheelBase: wheels.front.at - wheels.rear.at, track: wheels.front.track * 2 } };
