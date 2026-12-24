@@ -52,7 +52,7 @@ function run(traffic: Traffic, from: number, seconds: number, people: readonly R
 
 function waitForGap(traffic: Traffic, x: number, z: number): number {
   let now = NOON;
-  while (now < NOON + PERIOD && traffic.cars.some((car) => Math.hypot(car.x - x, car.z - z) < (car.speed > 0 ? 20 : 5))) now = run(traffic, now, 1, []);
+  while (now < NOON + PERIOD && traffic.cars.some((car) => car.speed > 0 && Math.hypot(car.x - x, car.z - z) < 20)) now = run(traffic, now, 1, []);
   return now;
 }
 
@@ -85,12 +85,12 @@ describe("city traffic", { timeout: 60_000 }, () => {
   });
 
   it.each([
-    ["a bicycle that lies across the lane", { aside: 0.5, yaw: Math.PI / 2, halfLength: 0.7, halfWidth: 0.2 }],
-    ["a bicycle that lies along the lane", { aside: 0.5, yaw: 0, halfLength: 0.7, halfWidth: 0.2 }],
-    ["a car left askew with two wheels on the pavement", { aside: 1.9, yaw: 0.35, halfLength: 1.92, halfWidth: 0.8 }],
+    ["a bicycle that lies across the lane", { aside: 0.5, z: FRAME.hallZ, yaw: Math.PI / 2, halfLength: 0.7, halfWidth: 0.2 }],
+    ["a bicycle that lies along the lane", { aside: 0.5, z: FRAME.hallZ, yaw: 0, halfLength: 0.7, halfWidth: 0.2 }],
+    ["a car left askew with two wheels on the pavement", { aside: 1.9, z: FRAME.hallZ + 14, yaw: 0.35, halfLength: 1.92, halfWidth: 0.8 }],
   ])("drives around %s without touching it or oncoming cars", (_, { aside, ...left }) => {
     const traffic = open(NOON);
-    const obstacle = { x: LANE_X - aside, z: FRAME.hallZ, ...left };
+    const obstacle = { x: LANE_X - aside, ...left };
     const parked = [createCollider(obstacle.x / WORLD_SCALE, obstacle.z / WORLD_SCALE, left.halfWidth / WORLD_SCALE, left.halfLength / WORLD_SCALE, 0.5, left.yaw)];
     const passed = new Set<unknown>();
     let [toObstacle, betweenCars] = [Infinity, Infinity];
@@ -103,7 +103,7 @@ describe("city traffic", { timeout: 60_000 }, () => {
         if (Math.abs(car.x - LANE_X) < 3 && Math.abs(car.z - obstacle.z) < 1 && Math.cos(car.yaw) > 0.7) passed.add(car);
       }
     }, parked);
-    expect(toObstacle).toBeGreaterThan(-0.05);
+    expect(toObstacle).toBeGreaterThan(0);
     expect(betweenCars).toBeGreaterThan(-0.05);
     expect(passed.size).toBeGreaterThan(3);
     expect(traffic.cars.length).toBeLessThan(32);
