@@ -589,9 +589,19 @@ export const WORLD_SOLIDS = {
   ],
   classical_guitar: [
   ],
+  claw_cable: [
+    { x: 0, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 1 },
+  ],
+  claw_carriage: [
+  ],
   claw_machine: [
-    { x: 0, z: 0, halfW: 0.425, halfD: 0.35, round: 0, bottom: 0, top: 1.83 },
-    { x: 0, z: 0.363, halfW: 0.3, halfD: 0.013, round: 0, bottom: 1.66, top: 1.78 },
+    { x: 0, z: 0.013, halfW: 0.425, halfD: 0.388, round: 0, bottom: 0, top: 1.83 },
+    { x: 0.162, z: 0.463, halfW: 0.213, halfD: 0.063, round: 0, bottom: 0, top: 1.83 },
+    { x: -0.075, z: 0.388, halfW: 0.025, halfD: 0.013, round: 0, bottom: 1.67, top: 1.79 },
+  ],
+  claw_open: [
+  ],
+  claw_shut: [
   ],
   coat_rack: [
     { x: 0.038, z: -0.075, halfW: 0.338, halfD: 0.15, round: 0, bottom: 0, top: 1.612 },
@@ -1233,6 +1243,18 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0.1, halfW: 0.65, halfD: 0.025, round: 0, bottom: 0, top: 2.59 },
     { x: -0.363, z: 0.125, halfW: 0.013, halfD: 0.025, round: 0, bottom: 1.85, top: 2.59 },
     { x: 0.362, z: 0.125, halfW: 0.013, halfD: 0.025, round: 0, bottom: 1.85, top: 2.59 },
+  ],
+  plush_bear: [
+    { x: 0, z: 0, halfW: 0.075, halfD: 0.05, round: 0, bottom: 0, top: 0.168 },
+  ],
+  plush_cat: [
+    { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.169 },
+  ],
+  plush_duck: [
+    { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.158 },
+  ],
+  plush_rabbit: [
+    { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.214 },
   ],
   popcorn: [
     { x: 0, z: 0, halfW: 0.425, halfD: 0.225, round: 0, bottom: 0, top: 1.72 },

@@ -1620,6 +1620,8 @@ export function App() {
     clientRef.current?.send({ type: "vehicle_crash" });
   }, []);
 
+  const handleChangeLook = useCallback((look: string) => clientRef.current?.send({ type: "change_look", look }), []);
+
   const handleThing = useCallback((request: HandsRequest) => {
     const ride = rideOf(request);
     if (ride) localStorage.setItem(LAST_RIDE_KEY, ride);
@@ -2516,6 +2518,7 @@ export function App() {
               Boolean(openBoard || activeMiniGame || activeStand || mediaLightbox)
             }
             onUseMirror={() => setShowWardrobe(true)}
+            onChangeLook={handleChangeLook}
             layout={layout}
             layoutKey={layoutKey}
             covered={!joined && !blockedByJoinModal}
@@ -3341,7 +3344,7 @@ export function App() {
         <Suspense fallback={null}>
           <Wardrobe
             lookCode={selfLook}
-            onChange={(look) => clientRef.current?.send({ type: "change_look", look })}
+            onChange={handleChangeLook}
             onClose={() => setShowWardrobe(false)}
           />
         </Suspense>

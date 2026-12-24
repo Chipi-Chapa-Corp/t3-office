@@ -7,7 +7,6 @@ import { watchGraphics } from "../lib/graphicsReturn.ts";
 import { whenGpuFinishes } from "../lib/shaderPrograms.ts";
 import { enableStylizedCelShading } from "../lib/stylizedToon.ts";
 import {
-  gameOf,
   isMachine,
   isTownSeat,
   CAR_KNOCKDOWN_MS,
@@ -168,7 +167,9 @@ import { inQuad } from "../lib/world/plan.ts";
 import { type MouseMode, ORBIT_FOV, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
 import type { ArcadeStore } from "../lib/arcade/arcadeStore.ts";
 import type { BenchStore } from "../lib/benchStore.ts";
-import { Controls, VIEWS } from "../lib/arcade/controls.ts";
+import { Controls } from "../lib/arcade/controls.ts";
+import { Barber } from "../lib/world/barber.ts";
+import { hintToServe, serviceAt } from "../lib/world/services.ts";
 import type { BoardStore } from "../lib/whiteboard/boardStore.ts";
 import { Whiteboards, hintToDraw } from "../lib/whiteboard/whiteboards.ts";
 import { type Carrier, hintToSit, slideOnto, type Seated, type TownSeat } from "../lib/world/seats.ts";
@@ -316,6 +317,7 @@ export interface MopScrubEvent {
 export interface OfficeScene3DProps {
   readonly needsCursor: boolean;
   readonly onUseMirror: () => void;
+  readonly onChangeLook: (look: string) => void;
   readonly layout: OfficeLayout;
   readonly layoutKey: string;
   readonly avatarStore: AvatarStore;
@@ -1044,7 +1046,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       outlineOf: (spec, way) => things.stage.outlineOf(spec, way),
     };
   };
-  const [controls] = useState(() => new Controls(props.arcadeStore));
+  const [controls] = useState(() => new Controls(props.arcadeStore, (machine) => exteriorRef.current!.shops.prizesIn(machine, (id) => props.thingStore.get(id) !== null)));
+  const [barber] = useState(() => new Barber((look) => propsRef.current.onChangeLook(look)));
+  const lookOfSelf = (): string => propsRef.current.avatarStore.get(propsRef.current.selfId!)!.look;
   const pressSignal = (code: string): boolean => {
     const world = getHandsWorld();
     return world !== null && things.hands.pressSignal(code, world);
@@ -1107,12 +1111,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     return id && carrier ? { id, carrier } : null;
   };
   const distanceTo = (seat: TownSeat): number => Math.hypot(toLayoutX(seat.x) - localPosRef.current!.x, toLayoutY(seat.z) - localPosRef.current!.y);
-  const takeTownSeat = ({ id, x, z, yaw, floor }: TownSeat): void => {
+  const takeTownSeat = (seat: TownSeat): void => {
+    const { id, x, z, yaw, floor } = seat;
+    const service = serviceAt(seat);
     const pos = localPosRef.current!;
     cameBeforeSittingRef.current = { x: pos.x, y: pos.y, floor: pos.floor };
     pos.floor = exteriorRef.current!.floors.under(x, floor, z, readClock()).floor;
     sitDown(id, 0, toLayoutX(x), toLayoutY(z), yaw);
-    if (isMachine(id)) viewpointRef.current!.watch(VIEWS[gameOf(id)], yaw);
+    if (service) viewpointRef.current!.watch(service.view, yaw + service.turn);
   };
   const getOn = (seat: TownSeat, carrier: Carrier): void => {
     cameraFollowSelfRef.current = true;
@@ -1190,9 +1196,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     else return false;
     return true;
   };
+  const isAtMachine = (): boolean => isMachine(localPosRef.current?.sittingOnId ?? "");
   const pressThing = (key: "pressUse" | "pressCarry"): boolean => {
     const world = getHandsWorld();
-    if (!world) return false;
+    if (!world || isAtMachine()) return false;
     const { self } = world;
     const toFurniture = [...furnitureByIdRef.current.values()].map((item) => Math.hypot(item.x - self.x, item.y - self.y));
     const ride = findRide();
@@ -3224,6 +3231,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         e.preventDefault();
         return;
       }
+      if (barber.press(e, localPosRef.current?.sittingOnId ?? null, lookOfSelf)) {
+        e.preventDefault();
+        return;
+      }
       if (!e.repeat && pressSignal(e.code)) {
         e.preventDefault();
         return;
@@ -4042,7 +4053,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
 
       const handsWorld = getHandsWorld();
-      if (handsWorld && !selfAvLmb?.holdingMop && !selfStunnedLmb && things.hands.pressSight(handsWorld)) {
+      if (handsWorld && !isAtMachine() && !selfAvLmb?.holdingMop && !selfStunnedLmb && things.hands.pressSight(handsWorld)) {
         tellWhereIAm();
         return;
       }
@@ -5391,8 +5402,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (!pos?.sittingOnId) {
             props.arcadeStore.leave();
             viewpoint.lookAway();
+            if (selfId && avatarStore.get(selfId)) barber.finish(lookOfSelf());
           }
-          ext?.shops.runMachines(props.arcadeStore, playerAt, { x: selfWX, y: selfLevel, z: selfWZ }, dt, soundEngine);
+          const prize = ext?.shops.runMachines(props.arcadeStore, playerAt, { x: selfWX, y: selfLevel, z: selfWZ }, dt, soundEngine);
+          if (prize) things.hands.receive(prize, getHandsWorld()!);
+          barber.watch(avatarStore.values(), findTownSeat, ({ x, z }, color) => {
+            spawnInteractionBurst(x, 1.45, z, 7, [color]);
+            soundEngine.playSnip(Math.max(0, 1 - Math.hypot(x - selfWX, z - selfWZ) / 9));
+          });
           for (const { x, z } of ext?.flow.takeBells() ?? []) soundEngine.playTramBell(Math.hypot(x - selfWX, z - selfWZ));
           if (hired.some((cab) => isInShadowBounds(cab.x, cab.z))) {
             shadowCasterMoved = true;
@@ -6060,7 +6077,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.mop.root.visible = holdingMop;
 
         const isOutOfTheWay = atBoard !== null && atBoard === openBoard;
-        rig.root.visible = !isOutOfTheWay && (!isWithin || things.bearers.hasHandsOut(avatar.id) || rig.gesturing.isActive || rig.standing.isActive);
+        rig.root.visible = !isOutOfTheWay && (!isWithin || (things.bearers.hasHandsOut(avatar.id) && !isAtMachine()) || rig.gesturing.isActive || rig.standing.isActive);
 
           if (isSelf) {
             const paint = paintHeldBy(avatar.id);
@@ -6278,8 +6295,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           : null;
         const sittingOnId = localPosRef.current?.sittingOnId;
         const wantsSeat = freeSeat && handsWorld && things.hands.isWishingForSeat(handsWorld);
-        const thingAtHand = handsWorld && !wantsSeat ? things.hands.hint(handsWorld, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
-        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? (sittingOnId ? exteriorRef.current!.shops.venues.hintInSeat(sittingOnId) : null) ?? thingAtHand ?? findDeed()?.hint ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : whiteboard ? hintToDraw(whiteboard) : telescope ? hintToPeer(telescope) : easterEgg ?? findNotice());
+        const thingAtHand = handsWorld && !wantsSeat && !isAtMachine() ? things.hands.hint(handsWorld, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
+        const served = sittingOnId ? findTownSeat(sittingOnId) : null;
+        const service = served && !(isMachine(served.id) && selfId && props.arcadeStore.runAt(served.id, selfId)) ? hintToServe(served) : null;
+        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? service ?? (sittingOnId ? exteriorRef.current!.shops.venues.hintInSeat(sittingOnId) : null) ?? thingAtHand ?? findDeed()?.hint ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : whiteboard ? hintToDraw(whiteboard) : telescope ? hintToPeer(telescope) : easterEgg ?? findNotice());
         setThingHint((shown) => (JSON.stringify({ ...shown, at: null }) === JSON.stringify({ ...hint, at: null }) ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
         noticedThing = thingAtHand && hint === thingAtHand ? things.hands.noticed(handsWorld!, freeSeat ? distanceTo(freeSeat) : Infinity) : null;

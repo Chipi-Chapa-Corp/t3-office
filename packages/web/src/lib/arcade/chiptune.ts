@@ -81,9 +81,10 @@ function danceBlips(bar: number): readonly Blip[] {
   return bar === DANCE_BARS - 1 ? farewell : [...drums(bar >= FULL_DRUMS_FROM), ...backing(bar), ...melody(bar)];
 }
 
-export const BARS: Readonly<Record<GameName, number>> = { moon_cat: CHORDS.length, moon_step: DANCE_BARS };
+export type SongName = Exclude<GameName, "claw">;
+export const BARS: Readonly<Record<SongName, number>> = { moon_cat: CHORDS.length, moon_step: DANCE_BARS };
 
-export function renderBar(game: GameName, bar: number): Signal {
+export function renderBar(game: SongName, bar: number): Signal {
   return mix(BAR_SECONDS + TAIL, game === "moon_step" ? danceBlips(bar) : backing(bar));
 }
 
