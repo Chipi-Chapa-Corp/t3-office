@@ -99,7 +99,7 @@ export const FITTINGS = {
     });
     a.tube(loop, 0.03, BRASS, 8, { isClosed: true, smooth: 60 });
     for (const y of [-1, 0, 1]) for (const side of SIDES) a.tube([[side * RAIL.half, y * straight, 0.02], [side * RAIL.half, y * straight, ROOM.height - RAIL.up]], 0.012, IRON, 6);
-    a.box([0.4, 0.26, 0.2], [0, straight + RAIL.half + 0.05, 0.08], PINE, 0.03);
+    a.box([0.4, 0.26, 0.12], [0, straight + RAIL.half + 0.05, 0.03], PINE, 0.03);
     return a;
   },
   wash_bench: () => {
