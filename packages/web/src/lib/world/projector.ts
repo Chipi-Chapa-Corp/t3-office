@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createInstancedParticleMaterial } from "../particlePool3d.ts";
 import { Sheets } from "../sheets.ts";
-import { pyramid } from "./beam.ts";
+import { pyramid } from "./pyramid.ts";
 import { SCREEN } from "./cinemaHall.ts";
 import { seeded } from "./random.ts";
 
