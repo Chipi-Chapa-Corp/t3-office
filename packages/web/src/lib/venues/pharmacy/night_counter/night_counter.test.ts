@@ -1,14 +1,21 @@
 import { type Deed as Told, WORLD_SCALE } from "@t3-office/protocol";
-import { describe, expect, it } from "vitest";
+import * as THREE from "three";
+import { describe, expect, it, vi } from "vitest";
 import { bakeVenue } from "../../../../../bake/bakeVenue.ts";
+import { BenchStore } from "../../../benchStore.ts";
 import { ColliderField } from "../../../colliderField.ts";
 import { resolveCircleCollisions } from "../../../collisions.ts";
+import { ElsewhereStore } from "../../../elsewhere/chronicle.ts";
 import type { Companion, Figure, LiveElsewhere, Setting } from "../../../elsewhere/elsewhere.ts";
-import { collideBlock, STANCE } from "../../../elsewhere/livingElsewhere.ts";
+import { collideBlock, LivingElsewhere, STANCE } from "../../../elsewhere/livingElsewhere.ts";
 import { Rehearsal } from "../../../elsewhere/testing/rehearse.ts";
+import { Crowd } from "../../../people/crowd.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../../playerMotion.ts";
+import { OfficeSoundEngine } from "../../../soundEngine.ts";
 import { type FloorPiece, Floors, type Foothold } from "../../../world/floors.ts";
 import { openVenue } from "../../venuePack.ts";
+import { shopGlass } from "../../../world/glass.ts";
+import { Kit } from "../../../world/kitMesh.ts";
 import type { Vec } from "../../../world/sculptor.ts";
 import { collidePieces } from "../../livingVenue.ts";
 import type { Deed, Piece } from "../../venue.ts";
@@ -23,8 +30,8 @@ import { DEEDS, LAPS } from "./waking.ts";
 const EVERYWHERE = { x0: -400, x1: 400, z0: -400, z1: 400 };
 const PACE = 0.06;
 const setting: Setting = place.furnish();
-const { solids } = openVenue(bakeVenue(MODELS));
-const { solids: lentSolids } = openVenue(bakeVenue(LENT));
+const { solids, kit } = openVenue(bakeVenue(MODELS));
+const { solids: lentSolids, kit: lentKit } = openVenue(bakeVenue(LENT));
 const field = new ColliderField([...setting.walls.map(collideBlock), ...collidePieces(STANCE, setting.pieces, solids), ...collidePieces(STANCE, setting.borrowed, lentSolids)]);
 const floors = new Floors([], () => 0);
 floors.stand({ ...STANCE, pits: [EVERYWHERE], pieces: [...setting.floors, BUBBLE_FLOOR] });
@@ -257,5 +264,33 @@ describe("waking the still", () => {
     expect(night.cast.get("giant_ann")!.place.elements[5]).toBeCloseTo(MIRROR.size);
     night.deeds.find(({ verb }) => verb === "Drink, and grow")!.press();
     expect(night.hasLeft).toBe(true);
+  });
+});
+
+describe("the blown glass", () => {
+  it("is drawn where the place stands, and the film rises with the bubble", () => {
+    vi.stubGlobal("Worker", class { postMessage(): void {} terminate(): void {} });
+    const store = new ElsewhereStore(() => undefined);
+    const whole = [DEEDS.song, DEEDS.suds, ...Array.from({ length: LAPS }, () => DEEDS.lap)];
+    store.hear({ type: "chronicle_opened", chronicle: { place: "night_counter", copy: "7", brief: "", visit: 0, deeds: whole.map((what) => ({ who: "ann", what, at: 0 })) } });
+    const ignore = () => undefined;
+    const living = new LivingElsewhere({ plan: place, kit: new Kit(kit), solids, walls: null }, { kit: new Kit(lentKit), solids: lentSolids }, store, new BenchStore(ignore, () => 0), { shift: ignore, become: ignore, go: ignore, leave: ignore, wake: ignore, rest: ignore });
+    const guest: Companion = { id: "ann", name: "Ann", at: START, facing: 0, turn: 0, speed: 0, seat: null, isYou: true };
+    const glassAt = (clock: number): Vec[] => {
+      living.step({ dt: 0.05, clock, hour: 22, day: 0, beat: 0, overhead: [], upstairs: [], guests: [guest], sounds: new OfficeSoundEngine(), crowd: new Crowd(async () => new THREE.BufferGeometry()), originalOf: ignore });
+      const spots: Vec[] = [];
+      living.root.traverse((part) => {
+        if (part instanceof THREE.Mesh && part.material === shopGlass) spots.push(living.toLocal(...new THREE.Vector3().setFromMatrixPosition(part.matrixWorld).toArray()));
+      });
+      return spots;
+    };
+    const [low, high] = [0, BUBBLE.stays + BUBBLE.rises + BUBBLE.waits / 2].map((clock) => glassAt(clock + 100 * (BUBBLE.stays + BUBBLE.rises + BUBBLE.waits + BUBBLE.sinks)));
+    const reach = Math.hypot(...grown(onCounter(0))) * 1.5;
+    expect([...low!, ...high!].filter((spot) => Math.hypot(...spot) > reach)).toEqual([]);
+    const climbs = high!.map(([, up], i) => up - low![i]![1]);
+    expect(Math.max(...climbs)).toBeCloseTo(LANDING[0][1] - BUBBLE.foot, 0);
+    expect(climbs.filter((climb) => climb === 0)).toHaveLength(2);
+    living.dispose();
+    vi.unstubAllGlobals();
   });
 });

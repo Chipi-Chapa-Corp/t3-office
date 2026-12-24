@@ -159,7 +159,7 @@ const OWN = {
     for (const [radius, z, thick] of [[4.24, 1, 0.13], [4.84, 6.4, 0.13], [1.5, 9.4, 0.13]] as const) a.tube(Array.from({ length: COLUMNS }, (_, i): Vec => [Math.cos((i / COLUMNS) * TAU) * radius, Math.sin((i / COLUMNS) * TAU) * radius, z]), thick, BRASS, 6, { ...POLISHED, isClosed: true });
     for (let i = 0; i < 12; i += 1) a.ball(0.12, [Math.sin(((i + 0.5) / 12) * TAU) * 4.72, -Math.cos(((i + 0.5) / 12) * TAU) * 4.72, 1.55], GILT, 2, POLISHED);
     furnishWalls(a);
-    disc(a, HOME.radius + 0.4, 0.1, [0, 0, FLOOR - 0.14], blend(WALNUT, INK, 0.5), 48);
+    disc(a, HOME.radius + 0.4, 0.1, [0, 0, FLOOR - 0.112], blend(WALNUT, 0xc98a52, 0.3), 48);
     for (let i = -5; i <= 5; i += 1) {
       const [x, half] = [i * 0.78, Math.sqrt(4.42 ** 2 - (Math.abs(i * 0.78) + 0.38) ** 2)];
       const wood = blend(WALNUT, i % 3 ? WHITE : 0xc98a52, 0.05 + ((i * 5 + 30) % 4) * 0.045);
@@ -274,7 +274,7 @@ const OWN = {
     const wall = radiusOf([[0.64, 0.24], [0.605, 0.5], [0.565, 0.85], [0.52, 1.1], [0.45, 1.25]], 0.001);
     for (let row = 0; row < 8; row += 1) {
       const up = 0.32 + row * 0.108;
-      for (let i = 0; i < 22; i += 1) a.at([0, 0, up], [0, 0, ((i + (row % 2) / 2) / 22) * TAU], () => dot(a, 0.038, [0, 0], 0x7d5c24, { spotOf: (across, over) => [wall(up + over) + 0.003, across, up + over], behind: [0, 0, up], isRound: true }));
+      for (let i = 0; i < 22; i += 1) a.at([0, 0, 0], [0, 0, ((i + (row % 2) / 2) / 22) * TAU], () => dot(a, 0.038, [0, 0], 0x7d5c24, { spotOf: (across, over) => [wall(up + over) + 0.003, across, up + over], behind: [0, 0, up], isRound: true }));
     }
     return a;
   },

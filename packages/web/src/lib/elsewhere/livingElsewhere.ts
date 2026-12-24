@@ -70,6 +70,7 @@ export class LivingElsewhere {
   cat: CatMoment | null = null;
   readonly #setting: Setting;
   readonly #fixtures: Fixture[];
+  readonly #hung = new THREE.Group();
   readonly #shafts: Shafts;
   readonly #still: readonly Collider[];
   readonly #shut: Set<string>;
@@ -94,7 +95,8 @@ export class LivingElsewhere {
     const lent = setting.borrowed.length > 0 ? [new KitBatch(borrowed.kit, setting.borrowed.map((piece) => standPiece(STANCE, piece)), "street")] : [];
     this.#fixtures = [batch, ...lent, glazeRoom(STANCE, panes)];
     this.#shafts = new Shafts(setting.shafts, IN_WORLD);
-    this.root.add(...this.#fixtures.map(({ root }) => root), this.#shafts.root);
+    this.#hung.position.set(STANCE.x, STANCE.y, STANCE.z);
+    this.root.add(...this.#fixtures.map(({ root }) => root), this.#hung, this.#shafts.root);
     this.root.updateMatrixWorld(true);
     this.#still = [...setting.walls.map(collideBlock), ...collidePieces(STANCE, pieces, solids), ...collidePieces(STANCE, setting.borrowed, borrowed.solids)];
     this.#shut = new Set(Object.keys(setting.gates));
@@ -150,6 +152,7 @@ export class LivingElsewhere {
     [this.#deeds, this.#bends] = [[], new Map()];
     this.#breath.passed = Math.min(this.#breath.seconds, this.#breath.passed + now.dt);
     this.#running.step({ ...now, held: this.#held });
+    this.#hung.updateMatrixWorld();
     for (const { ring, at: [across, up, out] } of this.#rung) sounds.at({ x: across + STANCE.x, y: up + STANCE.y, z: out + STANCE.z }, CARRIES).play(ring);
     this.#rung = [];
     this.#voices.step(sounds, now.clock);
@@ -236,11 +239,8 @@ export class LivingElsewhere {
       wake: (name) => passage.wake(arrival(name)),
       rest: (name) => passage.rest(name),
       hang: (fixture) => {
-        const hook = new THREE.Group().add(fixture.root);
-        hook.position.set(STANCE.x, STANCE.y, STANCE.z);
         this.#fixtures.push(fixture);
-        this.root.add(hook);
-        hook.updateMatrixWorld(true);
+        this.#hung.add(fixture.root);
       },
       cast: (key, figure) => this.#cast.set(key, figure),
       inRoom: ({ x, y, z }) => this.toLocal(x, y, z),
