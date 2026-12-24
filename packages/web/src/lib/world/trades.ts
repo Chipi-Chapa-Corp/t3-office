@@ -21,7 +21,7 @@ const PLANKS = { floor: "planks", ground: 0x9a6d47 } as const;
 const DARK_PLANKS = { floor: "planks", ground: 0x5f4230 } as const;
 
 export const TRADES: Readonly<Record<Trade, TradeLook>> = {
-  CINEMA: { wall: [0x7a2f32], pattern: 2, floor: "planks", ground: 0x7a2a2c, back: [], side: [], window: [], middle: [], counter: ["till_counter"], hang: ["lamp_globe"], paints: [0x8c3434] },
+  CINEMA: { wall: [0x7a2f32], pattern: 2, floor: "planks", ground: 0x7a2a2c, back: [], side: [], window: [], middle: [], counter: ["snack_counter"], hang: ["lamp_globe"], paints: [0x8c3434] },
   BAKERY: { wall: [0xe9cf9f, 0xd9e0cf], pattern: 1, ...PLANKS, back: ["shelf_bread", "shelf_bread", "menu_board"], side: ["shelf_bread"], window: ["window_bread", "window_cakes"], middle: [], counter: ["case_pastry", "till_counter"], hang: ["lamp_dome"], paints: [0xb5763f, 0x5e7c6c] },
   BOOKS: { wall: [0x51685a, 0x6b4438], pattern: 1, ...DARK_PLANKS, back: ["shelf_books"], side: ["shelf_books"], window: ["window_books"], middle: ["table_books", "armchair"], counter: ["till_counter"], hang: ["lamp_dome"], paints: [0x7a4a2e, 0x2f4d44] },
   RAMEN: { wall: [0x8f3a2d, 0x34424c], pattern: 2, ...DARK_PLANKS, back: ["shelf_bottles", "menu_strips"], side: ["menu_strips"], window: ["ramen_bar"], middle: ["ramen_bar"], counter: ["kitchen_line"], hang: ["lantern_red"], paints: [0x5c3a28] },

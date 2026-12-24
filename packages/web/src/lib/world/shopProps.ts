@@ -1,5 +1,5 @@
 import { Carver } from "./carver.ts";
-import { along, any, BLOOMS, BRASS, counter, CREAM, CRUST, disc, IRON, LEAVES, LIT, OAK, PAINTED, plinths, REDS, SIDES, SPINES, STEEL, stool, TAU, TOYS, turned, UP, WALNUT, WHITE } from "./shopJoinery.ts";
+import { along, any, BLOOMS, BRASS, counter, CREAM, CRUST, disc, IRON, LEAVES, LIT, OAK, PAINTED, plinths, REDS, register, SIDES, SPINES, STEEL, stool, TAU, TOYS, turned, UP, WALNUT, WHITE } from "./shopJoinery.ts";
 import { blend, type Vec } from "./sculptor.ts";
 
 type Fill = (a: Carver, z: number, row: number) => void;
@@ -255,9 +255,7 @@ export const SHOP_PROPS: Readonly<Record<string, () => Carver>> = {
   till_counter: () => {
     const a = new Carver(314, 0.35);
     counter(a, 1.7);
-    a.box([0.36, 0.3, 0.14], [0.45, 0.02, 1.06], IRON, 0.02);
-    a.box([0.3, 0.04, 0.2], [0.45, 0.1, 1.24], IRON, 0.015, { turn: [-0.3, 0, 0] });
-    a.box([0.25, 0.01, 0.15], [0.45, 0.075, 1.24], 0xbfe0d8, 0, { turn: [-0.3, 0, 0], glow: true });
+    register(a, 0.45);
     a.box([0.26, 0.2, 0.05], [-0.5, 0, 1.015], CREAM, 0.01);
     a.lathe([[0.05, 0], [0.07, 0.09], [0.04, 0.16]], [-0.15, 0.1, 0.99], 0x6f8c94, 10, { smooth: 60 });
     sprig(a, -0.15, 0.1, 1.13, 0.09, BLOOMS);

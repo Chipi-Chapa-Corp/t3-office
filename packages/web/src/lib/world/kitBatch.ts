@@ -7,6 +7,7 @@ import type { Placement } from "./plan.ts";
 import { type Crown, coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
+import { HOUSE_LIGHTS_GLSL, houseLights } from "./houseLights.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
@@ -90,6 +91,7 @@ uniform vec3 uSkyTone;
 uniform bool uIsPeekable;
 uniform bool uIsLamplit;
 ${CUTAWAY_GLSL}
+${HOUSE_LIGHTS_GLSL}
 const float BEYOND_PEEK = 1000.0;
 ${LEAF_FRAGMENT_GLSL}
 ${BARK_GLSL}
@@ -180,7 +182,9 @@ if (isGlass > 0.5) {
 }
 kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow;
 if (uIsLamplit) {
-  kitGlow += kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight);
+  float houseLight = houseLightAt(vSpot.xz);
+  kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight)) * houseLight;
+  kitTone *= mix(UNLIT_TONE, 1.0, houseLight);
   warmth = 0.9;
 }
 diffuseColor.rgb = kitTone;
@@ -193,7 +197,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
   const settingUniforms = { uIsPeekable: { value: setting !== "office" }, uIsLamplit: { value: setting === "shop" } };
   material.customProgramCacheKey = () => "world-kit";
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, kitUniforms, settingUniforms, cutawayUniforms, windUniforms, footfallUniforms);
+    Object.assign(shader.uniforms, kitUniforms, settingUniforms, cutawayUniforms, houseLights, windUniforms, footfallUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
       .replace("#include <beginnormal_vertex>", "vec3 objectNormal = facing.xyz;")
