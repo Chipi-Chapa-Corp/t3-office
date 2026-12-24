@@ -104,7 +104,7 @@ export class Timetable {
     if (this.#tick === 0) this.#startPeriod();
     for (const departure of this.#leaving.get(this.#tick) ?? []) {
       const { route, build } = this.#departures[departure]!;
-      const mover = enter(route, build);
+      const mover = enter(route, build, this.#movers);
       if (!this.#isRepeating) this.#recordings[departure] = null;
       if (findTraffic(mover, this.#movers).some(({ room }) => room < ENTRY_ROOM)) continue;
       this.#running.push({ mover, departure, log: this.#isRepeating ? null : [] });
