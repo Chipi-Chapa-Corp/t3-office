@@ -2426,6 +2426,7 @@ export function App() {
               expandedChatOpen ||
               Boolean(menuItem || activeMiniGame || activeStand || mediaLightbox)
             }
+            onUseMirror={() => setShowWardrobe(true)}
             layout={layout}
             layoutKey={layoutKey}
             covered={!joined && !blockedByJoinModal}

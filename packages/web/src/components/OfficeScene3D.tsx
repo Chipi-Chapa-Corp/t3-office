@@ -149,7 +149,7 @@ import { type CarRig, Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
 import { type MouseMode, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
 import { hintToSit, type Seated, type TownSeat } from "../lib/world/seats.ts";
-import { WorldStage } from "../lib/world/worldStage.ts";
+import { hintToLook, WorldStage } from "../lib/world/worldStage.ts";
 import { FirstPersonHud } from "./FirstPersonHud.tsx";
 import { ThingHintLabel } from "./ThingHintLabel.tsx";
 import { ThingAreas } from "../lib/things/areas.ts";
@@ -290,6 +290,7 @@ export interface MopScrubEvent {
 
 export interface OfficeScene3DProps {
   readonly needsCursor: boolean;
+  readonly onUseMirror: () => void;
   readonly layout: OfficeLayout;
   readonly layoutKey: string;
   readonly avatarStore: AvatarStore;
@@ -1010,6 +1011,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     cameBeforeSittingRef.current = null;
     propsRef.current.soundEngine.playStandSound();
     propsRef.current.onSitSelf(null, pos.x, pos.y, null, null);
+  };
+  const worldStageRef = useRef<WorldStage | null>(null);
+  const findMirror = () => {
+    const pos = localPosRef.current;
+    return pos && !pos.sittingOnId && worldStageRef.current?.mirrorNear(toWorldX(pos.x), toWorldZ(pos.y));
   };
   const pressSeat = (): boolean => {
     const seat = findFreeSeat();
@@ -3166,6 +3172,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           e.preventDefault();
           return;
         }
+        if (findMirror()) {
+          e.preventDefault();
+          propsRef.current.onUseMirror();
+          return;
+        }
         let nearest: PlacedFurniture | null = null;
         let nearestDist = pos.sittingOnId ? 118 : 96;
         for (const item of furnitureByIdRef.current.values()) {
@@ -3350,6 +3361,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     );
     scene.environmentIntensity = 0.6;
     const worldStage = new WorldStage(scene, camera, renderer, atmosphere);
+    worldStageRef.current = worldStage;
     scene.add(things.stage.root, things.effects.root);
     const walkerSpot = new THREE.Vector3();
     const viewpoint = new Viewpoint(
@@ -6247,9 +6259,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (now - thingHintAt > THING_HINT_EVERY_MS) {
         thingHintAt = now;
         const freeSeat = findFreeSeat();
+        const mirror = findMirror();
         const wantsSeat = freeSeat && handsWorld && things.hands.isWishingForSeat(handsWorld);
         const thingAtHand = handsWorld && !wantsSeat ? things.hands.hint(handsWorld, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
-        const hint = propsRef.current.needsCursor ? null : thingAtHand ?? (freeSeat && hintToSit(freeSeat));
+        const hint = propsRef.current.needsCursor ? null : thingAtHand ?? (freeSeat ? hintToSit(freeSeat) : mirror ? hintToLook(mirror) : null);
         setThingHint((shown) => (shown?.keys.join() === hint?.keys.join() ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
       }
