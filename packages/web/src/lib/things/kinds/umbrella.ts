@@ -4,6 +4,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { clasp, gripped } from "../poses.ts";
 import { boxBody } from "../spots.ts";
 import { AT_REST, CALM, type Hold, type ThingSpec } from "../thing.ts";
+import { UMBRELLA_OPENS } from "../thingSounds.ts";
 
 const UP = Math.PI / 2;
 const TAU = Math.PI * 2;
@@ -50,7 +51,7 @@ export const umbrella: ThingSpec = {
   body: boxBody([0, 0, -0.03], [ROLLED * 2, ROLLED * 2, 0.92], 0.2, 0.5),
   carry: { type: "held", ...closed },
   use: { type: "raise", start: "Open", again: null, stop: "Close", seconds: 0.4, burnsOut: false, hold: () => opened },
-  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playUmbrellaOpen(loudness) : sounds.playBallKnock(loudness * 0.12)),
+  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.play(UMBRELLA_OPENS, loudness) : sounds.cue("ballKnock", loudness * 0.12)),
 };
 
 function drawStick(a: Carver): void {
