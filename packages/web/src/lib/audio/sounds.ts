@@ -211,7 +211,7 @@ export const SOUNDS = {
     seconds: 0.2,
     level: -57.3,
     reach: 17,
-    echo: 0.55,
+    echo: 0.46,
     crowd: "steps",
     render(out, random) {
       const pitch = between(random, 0.76, 1.1);
@@ -224,7 +224,7 @@ export const SOUNDS = {
     seconds: 0.2,
     level: -59.5,
     reach: 19,
-    echo: 0.15,
+    echo: 0.06,
     crowd: "steps",
     render(out, random) {
       const pitch = between(random, 0.88, 1.08);
