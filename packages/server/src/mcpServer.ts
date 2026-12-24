@@ -1751,6 +1751,45 @@ function asObj(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
+async function onHost<Access extends { readonly allowed: true }>(
+  ctx: OfficeMcpContext,
+  args: Record<string, unknown>,
+  threadId: string | undefined,
+  checkAccess: (host: T3HostSummary) => Access | { readonly allowed: false; readonly error: string },
+  failure: string,
+  run: (target: {
+    readonly host: T3HostSummary;
+    readonly adapter: T3HostAdapter;
+    readonly rest: Record<string, unknown>;
+    readonly access: Access;
+  }) => Promise<unknown>,
+) {
+  const resolved = resolveTargetHost(
+    ctx,
+    typeof args.hostId === "string" ? args.hostId : undefined,
+    threadId,
+  );
+  if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
+  const { host, adapter } = resolved;
+  const access = checkAccess(host);
+  if (!access.allowed) return { ok: false, errorMessage: access.error };
+  const { hostId: _ignored, ...rest } = args;
+  try {
+    const result = await run({ host, adapter, rest, access });
+    return {
+      ok: true,
+      data: {
+        hostId: host.id,
+        hostName: host.name,
+        ownerName: host.ownerName,
+        result,
+      },
+    };
+  } catch (err) {
+    return { ok: false, errorMessage: err instanceof Error ? err.message : failure };
+  }
+}
+
 async function executeTool(
   ctx: OfficeMcpContext,
   requester: McpRequester,
@@ -2538,35 +2577,10 @@ async function executeTool(
   if (name === "office_t3_thread_read") {
     const threadId = typeof args.threadId === "string" ? args.threadId.trim() : "";
     if (!threadId) return { ok: false, errorMessage: "threadId is required." };
-    const resolved = resolveTargetHost(
-      ctx,
-      typeof args.hostId === "string" ? args.hostId : undefined,
-      threadId,
+    const checkAccess = (host: T3HostSummary) => checkThreadReadAccess(ctx, requester, host, threadId);
+    return onHost(ctx, args, threadId, checkAccess, "Failed to read thread", async ({ adapter, rest }) =>
+      adapter.callMcpTool ? adapter.callMcpTool("t3_thread_read", rest) : adapter.readThread(threadId),
     );
-    if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
-    const { host, adapter } = resolved;
-    const access = checkThreadReadAccess(ctx, requester, host, threadId);
-    if (!access.allowed) return { ok: false, errorMessage: access.error };
-    const { hostId: _ignored, ...rest } = args;
-    try {
-      const result = adapter.callMcpTool
-        ? await adapter.callMcpTool("t3_thread_read", rest)
-        : await adapter.readThread(threadId);
-      return {
-        ok: true,
-        data: {
-          hostId: host.id,
-          hostName: host.name,
-          ownerName: host.ownerName,
-          result,
-        },
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        errorMessage: err instanceof Error ? err.message : "Failed to read thread",
-      };
-    }
   }
 
   if (name === "office_t3_thread_send") {
@@ -2575,18 +2589,9 @@ async function executeTool(
     if (!threadId || !message) {
       return { ok: false, errorMessage: "threadId and message are required." };
     }
-    const resolved = resolveTargetHost(
-      ctx,
-      typeof args.hostId === "string" ? args.hostId : undefined,
-      threadId,
-    );
-    if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
-    const { host, adapter } = resolved;
-    const access = checkThreadWriteAccess(ctx, requester, host, threadId);
-    if (!access.allowed) return { ok: false, errorMessage: access.error };
-    const { hostId: _ignored, ...rest } = args;
     const mode = toT3SendMode(args.mode);
-    try {
+    const checkAccess = (host: T3HostSummary) => checkThreadWriteAccess(ctx, requester, host, threadId);
+    return onHost(ctx, args, threadId, checkAccess, "Failed to send message to thread", async ({ host, adapter, rest }) => {
       const result = await ctx.briefings.deliver(host.id, threadId, message, async (text) =>
         adapter.callMcpTool
           ? adapter.callMcpTool("t3_thread_send", { ...rest, message: text, mode })
@@ -2594,36 +2599,15 @@ async function executeTool(
             { ok: true, threadId }),
       );
       void ctx.refreshHost(host.id).catch(() => undefined);
-      return {
-        ok: true,
-        data: {
-          hostId: host.id,
-          hostName: host.name,
-          ownerName: host.ownerName,
-          result,
-        },
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        errorMessage: err instanceof Error ? err.message : "Failed to send message to thread",
-      };
-    }
+      return result;
+    });
   }
 
   if (name === "office_t3_thread_launch") {
     const title = typeof args.title === "string" ? args.title.trim() : "";
     if (!title) return { ok: false, errorMessage: "title is required." };
-    const resolved = resolveTargetHost(
-      ctx,
-      typeof args.hostId === "string" ? args.hostId : undefined,
-    );
-    if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
-    const { host, adapter } = resolved;
-    const access = checkLaunchAccess(ctx, requester, host);
-    if (!access.allowed) return { ok: false, errorMessage: access.error };
-    const { hostId: _ignored, ...rest } = args;
-    try {
+    const checkAccess = (host: T3HostSummary) => checkLaunchAccess(ctx, requester, host);
+    return onHost(ctx, args, undefined, checkAccess, "Failed to launch thread", async ({ host, adapter, rest, access }) => {
       const result = await launchWith(ctx, access.permission, () =>
         ctx.briefings.callT3Tool(host.id, "t3_thread_launch", rest, async (launchArgs) =>
           adapter.callMcpTool
@@ -2640,21 +2624,8 @@ async function executeTool(
       );
       openRoomsForLaunchedThreads(ctx, host.id, result);
       void ctx.refreshHost(host.id).catch(() => undefined);
-      return {
-        ok: true,
-        data: {
-          hostId: host.id,
-          hostName: host.name,
-          ownerName: host.ownerName,
-          result,
-        },
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        errorMessage: err instanceof Error ? err.message : "Failed to launch thread",
-      };
-    }
+      return result;
+    });
   }
 
   if (name === "office_t3_launch_permission") {
@@ -2700,53 +2671,22 @@ async function executeTool(
   if (name === "office_t3_thread_configure") {
     const threadId = typeof args.threadId === "string" ? args.threadId.trim() : "";
     if (!threadId) return { ok: false, errorMessage: "threadId is required." };
-    const resolved = resolveTargetHost(
-      ctx,
-      typeof args.hostId === "string" ? args.hostId : undefined,
-      threadId,
-    );
-    if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
-    const { host, adapter } = resolved;
-    const access = checkThreadWriteAccess(ctx, requester, host, threadId);
-    if (!access.allowed) return { ok: false, errorMessage: access.error };
-    const { hostId: _ignored, ...rest } = args;
-    try {
+    const checkAccess = (host: T3HostSummary) => checkThreadWriteAccess(ctx, requester, host, threadId);
+    return onHost(ctx, args, threadId, checkAccess, "Failed to configure thread", async ({ host, adapter, rest }) => {
       const result = adapter.callMcpTool
         ? await adapter.callMcpTool("t3_thread_configure", rest)
         : { ok: false, message: "Host adapter does not expose raw MCP configure." };
       void ctx.refreshHost(host.id).catch(() => undefined);
-      return {
-        ok: true,
-        data: {
-          hostId: host.id,
-          hostName: host.name,
-          ownerName: host.ownerName,
-          result,
-        },
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        errorMessage: err instanceof Error ? err.message : "Failed to configure thread",
-      };
-    }
+      return result;
+    });
   }
 
   if (name === "office_t3_thread_organize") {
     const threadId = typeof args.threadId === "string" ? args.threadId.trim() : "";
     const action = typeof args.action === "string" ? args.action.trim() : "";
     if (!threadId || !action) return { ok: false, errorMessage: "threadId and action are required." };
-    const resolved = resolveTargetHost(
-      ctx,
-      typeof args.hostId === "string" ? args.hostId : undefined,
-      threadId,
-    );
-    if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
-    const { host, adapter } = resolved;
-    const access = checkThreadWriteAccess(ctx, requester, host, threadId);
-    if (!access.allowed) return { ok: false, errorMessage: access.error };
-    const { hostId: _ignored, ...rest } = args;
-    try {
+    const checkAccess = (host: T3HostSummary) => checkThreadWriteAccess(ctx, requester, host, threadId);
+    return onHost(ctx, args, threadId, checkAccess, "Failed to organize thread", async ({ host, adapter, rest }) => {
       let result: unknown;
       if (adapter.callMcpTool) {
         result = await adapter.callMcpTool("t3_thread_organize", rest);
@@ -2760,63 +2700,25 @@ async function executeTool(
         await adapter.unarchiveThread(threadId);
         result = { ok: true, action };
       } else {
-        return { ok: false, errorMessage: `Action "${action}" requires a live T3 MCP host.` };
+        throw new Error(`Action "${action}" requires a live T3 MCP host.`);
       }
       if (isRequesterHostOwner(ctx, requester, host)) {
         if (action === "pin") ctx.openPrivateRoom(host.id, threadId);
         if (action === "unpin") ctx.closeRoom(host.id, threadId);
       }
       void ctx.refreshHost(host.id).catch(() => undefined);
-      return {
-        ok: true,
-        data: {
-          hostId: host.id,
-          hostName: host.name,
-          ownerName: host.ownerName,
-          result,
-        },
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        errorMessage: err instanceof Error ? err.message : "Failed to organize thread",
-      };
-    }
+      return result;
+    });
   }
 
   if (name === "office_t3_thread_interrupt") {
     const threadId = typeof args.threadId === "string" ? args.threadId.trim() : "";
     if (!threadId) return { ok: false, errorMessage: "threadId is required." };
-    const resolved = resolveTargetHost(
-      ctx,
-      typeof args.hostId === "string" ? args.hostId : undefined,
-      threadId,
-    );
-    if (!resolved.ok) return { ok: false, errorMessage: resolved.error };
-    const { host, adapter } = resolved;
-    const access = checkThreadWriteAccess(ctx, requester, host, threadId);
-    if (!access.allowed) return { ok: false, errorMessage: access.error };
-    if (!adapter.callMcpTool) {
-      return { ok: false, errorMessage: `Host "${host.name}" does not support raw MCP calls.` };
-    }
-    const { hostId: _ignored, ...rest } = args;
-    try {
-      const result = await adapter.callMcpTool("t3_thread_interrupt", rest);
-      return {
-        ok: true,
-        data: {
-          hostId: host.id,
-          hostName: host.name,
-          ownerName: host.ownerName,
-          result,
-        },
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        errorMessage: err instanceof Error ? err.message : "Failed to interrupt thread",
-      };
-    }
+    const checkAccess = (host: T3HostSummary) => checkThreadWriteAccess(ctx, requester, host, threadId);
+    return onHost(ctx, args, threadId, checkAccess, "Failed to interrupt thread", async ({ host, adapter, rest }) => {
+      if (!adapter.callMcpTool) throw new Error(`Host "${host.name}" does not support raw MCP calls.`);
+      return adapter.callMcpTool("t3_thread_interrupt", rest);
+    });
   }
 
   if (name === "office_t3_tool_search") {
@@ -3137,6 +3039,11 @@ function setCorsHeaders(res: http.ServerResponse): void {
   res.setHeader("Access-Control-Expose-Headers", "Mcp-Session-Id, MCP-Protocol-Version");
 }
 
+function refuseRpc(res: http.ServerResponse, status: number, code: number, message: string): void {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code, message } }));
+}
+
 export async function handleOfficeMcpHttp(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -3184,14 +3091,7 @@ export async function handleOfficeMcpHttp(
     rawBody = await readRequestBody(req);
   } catch (err) {
     const tooLarge = err instanceof Error && err.message === "Payload too large";
-    res.writeHead(tooLarge ? 413 : 400, { "Content-Type": "application/json" });
-    res.end(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        id: null,
-        error: { code: -32700, message: tooLarge ? "Payload too large" : "Failed to read body" },
-      }),
-    );
+    refuseRpc(res, tooLarge ? 413 : 400, -32700, tooLarge ? "Payload too large" : "Failed to read body");
     return;
   }
 
@@ -3199,14 +3099,7 @@ export async function handleOfficeMcpHttp(
   try {
     parsed = JSON.parse(rawBody);
   } catch {
-    res.writeHead(400, { "Content-Type": "application/json" });
-    res.end(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        id: null,
-        error: { code: -32700, message: "Parse error" },
-      }),
-    );
+    refuseRpc(res, 400, -32700, "Parse error");
     return;
   }
 
@@ -3236,14 +3129,7 @@ export async function handleOfficeMcpHttp(
   }
 
   if (typeof parsed !== "object" || parsed === null) {
-    res.writeHead(400, { "Content-Type": "application/json" });
-    res.end(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        id: null,
-        error: { code: -32600, message: "Invalid Request" },
-      }),
-    );
+    refuseRpc(res, 400, -32600, "Invalid Request");
     return;
   }
 
