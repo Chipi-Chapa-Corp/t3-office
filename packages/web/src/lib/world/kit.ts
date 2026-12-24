@@ -23,7 +23,7 @@ function ask<T>(job: CarveJob): Promise<Parcel<T>> {
 }
 
 async function findKept<T>(label: string | null): Promise<Parcel<T> | null> {
-  return label && takeFromShelf(label);
+  return label ? takeFromShelf(label) : null;
 }
 
 async function assemble(): Promise<Kit> {
