@@ -11,7 +11,8 @@ import { THEME } from "./theme.ts";
 
 export const PAVED_Y = GROUND_Y + 0.036;
 export const ON_PAVING = { y: PAVED_Y } as const;
-export const LAMP_GLOW = 0xffb765;
+export const LAMP_GLOW = 0xffab52;
+const CANDLE_GLOW = 0xff9a3c;
 const PATH_Y = GROUND_Y + 0.028;
 const MOWN = 0xb4de7c;
 const EDGING = { y: GROUND_Y + 0.022, width: 0.13 } as const;
@@ -41,6 +42,8 @@ const ROOM_AROUND = {
   sitting_steps: 3.6,
   boule_rack: 0.6,
   duck_feed: 0.45,
+  lantern: 0.15,
+  light_pole: 0.2,
 } as const;
 
 export interface Garden {
@@ -137,10 +140,10 @@ export class Gardener {
   }
 
   stand(asset: keyof typeof ROOM_AROUND, x: number, z: number, rotY = 0, extra: Partial<Placement> = {}): void {
-    const isLamp = asset === "lamp";
-    this.put(asset, x, z, rotY, isLamp ? 0.8 : 1, extra);
+    this.put(asset, x, z, rotY, asset === "lamp" ? 0.8 : 1, extra);
     this.keep(x, z, ROOM_AROUND[asset]);
-    if (isLamp) this.glows.push({ x, z, radius: 4.6, color: LAMP_GLOW, strength: 1.2 });
+    if (asset === "lamp") this.glows.push({ x, z, radius: 4.2, color: LAMP_GLOW, strength: 1.25 });
+    if (asset === "lantern") this.glows.push({ x, z, radius: 1.9, color: CANDLE_GLOW, strength: 1.1 });
   }
 
   tree({ asset, r, height, scale }: Species, x: number, z: number): boolean {

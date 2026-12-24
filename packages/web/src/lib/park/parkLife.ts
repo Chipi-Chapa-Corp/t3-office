@@ -5,6 +5,7 @@ import type { Garden } from "../world/gardener.ts";
 import type { KitBatch } from "../world/kitBatch.ts";
 import type { Disc, Placement } from "../world/plan.ts";
 import { DuckFlock, keepInPond } from "./ducks.ts";
+import { Fireflies } from "./fireflies.ts";
 import type { ParkSeat } from "./seats.ts";
 
 const DUCKS = ["duck_drake", "duck_hen", "duck_hen", "duck_drake"] as const;
@@ -45,6 +46,7 @@ function layAway(asset: string): Placement {
 export class ParkLife {
   readonly placements: readonly Placement[];
   readonly #pond: Disc | null;
+  readonly #fireflies: Fireflies;
   readonly #hammocks: readonly Hammock[];
   readonly #crumbs: Crumb[] = [];
   readonly #fed = new Map<string, number>();
@@ -52,10 +54,11 @@ export class ParkLife {
   #batch: { readonly kit: KitBatch; readonly garden: number; readonly own: number } | null = null;
   #crumbsShown = 0;
 
-  constructor({ pond, placements }: Pick<Garden, "pond" | "placements">) {
+  constructor({ pond, placements, shaggy }: Pick<Garden, "pond" | "placements" | "shaggy">) {
+    this.#fireflies = new Fireflies(shaggy, GROUND_Y);
     this.#pond = pond;
     this.#hammocks = placements.flatMap((at, index) => (at.asset === "hammock_sling" ? [{ index, at, swing: 0, isUsed: false }] : []));
-    this.placements = pond ? [...DUCKS.map(layAway), ...Array.from({ length: CRUMBS }, () => layAway("crumb"))] : [];
+    this.placements = [...this.#fireflies.placements, ...(pond ? [...DUCKS.map(layAway), ...Array.from({ length: CRUMBS }, () => layAway("crumb"))] : [])];
   }
 
   attach(kit: KitBatch, garden: number, own: number): void {
@@ -70,19 +73,21 @@ export class ParkLife {
     return this.#angleOf(hammock) * SWING.hang;
   }
 
-  live(dt: number, eye: { readonly x: number; readonly z: number }, things: Things, onQuack: (x: number, z: number) => void): boolean {
+  live(dt: number, night: number, eye: { readonly x: number; readonly z: number }, things: Things, onQuack: (x: number, z: number) => void): boolean {
     if (!this.#batch) return false;
+    const seconds = Date.now() / 1000;
+    this.#fireflies.live(this.#batch.kit, this.#batch.own, night, seconds);
     const isSwinging = this.#swing(dt, this.#batch.kit, this.#batch.garden);
     if (!this.#pond || Math.hypot(eye.x - this.#pond.x, eye.z - this.#pond.z) > SEEN_WITHIN) return isSwinging;
-    const seconds = Date.now() / 1000;
     this.#flock ??= new DuckFlock(this.#pond, DUCKS.length, seconds);
     this.#catchCrumbs(this.#pond, things, onQuack);
     this.#flock.step(dt, seconds, this.#crumbs.at(-1)?.to ?? null);
+    const ducks = this.#batch.own + this.#fireflies.placements.length;
     for (const [i, { x, z, yaw, dip }] of this.#flock.ducks.entries()) {
       place.makeRotationFromEuler(turn.set(dip, yaw, Math.sin(seconds * 1.7 + i) * 0.03)).setPosition(x, WATER_Y + Math.sin(seconds * 1.3 + i * 2) * 0.008 - dip * 0.03, z);
-      this.#batch.kit.pose(this.#batch.own + i, place);
+      this.#batch.kit.pose(ducks + i, place);
     }
-    this.#dropCrumbs(dt, this.#batch.kit, this.#batch.own + DUCKS.length);
+    this.#dropCrumbs(dt, this.#batch.kit, ducks + DUCKS.length);
     return isSwinging;
   }
 

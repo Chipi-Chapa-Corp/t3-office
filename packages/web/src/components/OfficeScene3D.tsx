@@ -6283,7 +6283,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       things.bearers.forget((avatarId) => playerRigsRef.current.has(avatarId));
       if (things.stage.animate()) shadowCasterMoved = true;
       const onQuack = (x: number, z: number) => soundEngine.playQuack(Math.max(0, 1 - Math.hypot(x - camX, z - camZ) / 24));
-      if (exteriorRef.current?.life.live(dt, { x: camX, z: camZ }, things, onQuack)) shadowCasterMoved = true;
+      if (exteriorRef.current?.life.live(dt, nightFactor, { x: camX, z: camZ }, things, onQuack)) shadowCasterMoved = true;
       const handsWorld = getHandsWorld();
       if (handsWorld) things.live(handsWorld);
       if (now - thingHintAt > THING_HINT_EVERY_MS) {
