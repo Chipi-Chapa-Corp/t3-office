@@ -35,7 +35,7 @@ interface Crown {
 const GOLDEN = 2.39996;
 const DETAIL_OF_LEAF: readonly Detail[] = [0, 2, 1, 2];
 const BURIED = 0.72 * 0.72;
-const HEART = 0.62;
+const HEART = 0.55;
 
 export const GREENS = {
   oak: [0x21462f, 0x4d8238, 0xa9c95a],
@@ -110,7 +110,7 @@ export function clothe(plant: Plant, masses: readonly Mass[], { shades, kind, si
       const pick = rnd();
       plant.leaf(DETAIL_OF_LEAF[i % 4]!, kind, step + (pick > 0.78 ? 1 : pick < 0.3 * reach ? -1 : 0), x, y, z, nx * scale, ny * scale, nz * scale, shadeAt(shades, light), flex * mix(0.6, 1, rise));
     }
-    plant.core.dome([cx, cy, cz], [rx * HEART, ry * HEART, rz * HEART], 4, 6, (up) => blend(shades[0], shades[1], up * 0.45), () => 1, -1, flex * 0.7);
+    plant.core.dome([cx, cy + ry * 0.1, cz], [rx * HEART, ry * HEART, rz * HEART], 4, 6, (up) => blend(shades[0], shades[1], up * 0.45), () => 1, -1, flex * 0.7);
   });
 }
 

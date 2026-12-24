@@ -142,7 +142,7 @@ const birch = (foliage: Foliage, seed: number): TreeForm => ({
 export const TREE_FORMS = {
   grand_oak: {
     seed: 101, bark: OAK_BARK, girth: 0.36, fork: 1.75, top: 5.2, lean: 0.35, crook: 0.3, limbs: 6, slope: 0.4, roots: 7,
-    foliage: { shades: GREENS.oak, kind: "lobed", size: 0.32, cover: 3, flex: 0.7 },
+    foliage: { shades: GREENS.oak, kind: "lobed", size: 0.32, cover: 2.22, flex: 0.7 },
     tiers: [
       { y: 3.1, reach: 2.5, count: 7, size: 0.98, flat: 0.62 },
       { y: 4.4, reach: 2.05, count: 6, size: 1.08, flat: 0.68 },
@@ -152,7 +152,7 @@ export const TREE_FORMS = {
   },
   oak_a: {
     seed: 138, bark: OAK_BARK, girth: 0.18, fork: 1.3, top: 3.3, lean: 0.2, crook: 0.18, limbs: 5, slope: 0.5,
-    foliage: { shades: GREENS.oak, kind: "lobed", size: 0.24, cover: 2.7, flex: 0.7 },
+    foliage: { shades: GREENS.oak, kind: "lobed", size: 0.24, cover: 2, flex: 0.7 },
     tiers: [
       { y: 2.05, reach: 1.35, count: 6, size: 0.54, flat: 0.66 },
       { y: 2.6, reach: 1.1, count: 6, size: 0.6, flat: 0.7 },
@@ -162,7 +162,7 @@ export const TREE_FORMS = {
   },
   oak_b: {
     seed: 175, bark: OAK_BARK, girth: 0.17, fork: 1.35, top: 3.5, lean: 0.28, crook: 0.2, limbs: 5, slope: 0.75,
-    foliage: { shades: GREENS.olive, kind: "lobed", size: 0.24, cover: 2.7, flex: 0.7 },
+    foliage: { shades: GREENS.olive, kind: "lobed", size: 0.24, cover: 2, flex: 0.7 },
     tiers: [
       { y: 2.25, reach: 0.95, count: 5, size: 0.58, flat: 0.72 },
       { y: 3.1, reach: 0.85, count: 5, size: 0.6, flat: 0.8 },
@@ -171,7 +171,7 @@ export const TREE_FORMS = {
   },
   maple: {
     seed: 212, bark: GREY_BARK, girth: 0.16, fork: 1.35, top: 3.4, lean: 0.12, crook: 0.1, limbs: 5, slope: 0.95,
-    foliage: { shades: GREENS.linden, kind: "star", size: 0.24, cover: 2.6, flex: 0.7 },
+    foliage: { shades: GREENS.linden, kind: "star", size: 0.24, cover: 1.92, flex: 0.7 },
     tiers: [
       { y: 1.95, reach: 0.8, count: 5, size: 0.54, flat: 0.76 },
       { y: 2.5, reach: 1.08, count: 7, size: 0.55, flat: 0.8 },
@@ -181,7 +181,7 @@ export const TREE_FORMS = {
   },
   linden: {
     seed: 64, bark: GREY_BARK, girth: 0.17, fork: 1.5, top: 4.3, lean: 0.06, crook: 0.06, limbs: 7, slope: 1.1,
-    foliage: { shades: GREENS.linden, kind: "oval", size: 0.23, cover: 2.6, flex: 0.65 },
+    foliage: { shades: GREENS.linden, kind: "oval", size: 0.23, cover: 1.92, flex: 0.65 },
     tiers: [
       { y: 1.85, reach: 0.78, count: 5, size: 0.56, flat: 0.8 },
       { y: 2.45, reach: 1.02, count: 7, size: 0.56, flat: 0.86 },
@@ -192,7 +192,7 @@ export const TREE_FORMS = {
   },
   plane: {
     seed: 305, bark: PLANE_BARK, girth: 0.27, fork: 2.3, top: 5.4, lean: 0.25, crook: 0.2, limbs: 6, slope: 0.95, roots: 6,
-    foliage: { shades: GREENS.plane, kind: "star", size: 0.32, cover: 2.7, flex: 0.75 },
+    foliage: { shades: GREENS.plane, kind: "star", size: 0.32, cover: 2, flex: 0.75 },
     tiers: [
       { y: 3.5, reach: 1.75, count: 6, size: 0.82, flat: 0.72 },
       { y: 4.7, reach: 1.65, count: 6, size: 0.86, flat: 0.78 },
@@ -202,7 +202,7 @@ export const TREE_FORMS = {
   },
   robinia: {
     seed: 77, bark: OAK_BARK, girth: 0.16, fork: 1.6, top: 4.2, lean: 0.4, crook: 0.3, limbs: 5, slope: 0.85,
-    foliage: { shades: GREENS.olive, kind: "feather", size: 0.3, cover: 2.1, flex: 0.95 },
+    foliage: { shades: GREENS.olive, kind: "feather", size: 0.3, cover: 1.55, flex: 0.95 },
     tiers: [
       { y: 2.6, reach: 1.15, count: 4, size: 0.56, flat: 0.55 },
       { y: 3.5, reach: 0.95, count: 4, size: 0.58, flat: 0.56 },
@@ -211,18 +211,18 @@ export const TREE_FORMS = {
   },
   cherry: {
     seed: 249, bark: CHERRY_BARK, girth: 0.15, fork: 0.95, top: 2.3, lean: 0.2, crook: 0.22, limbs: 5, slope: 0.7,
-    foliage: { shades: GREENS.blossom, kind: "petal", size: 0.2, cover: 2.1, flex: 0.65 },
+    foliage: { shades: GREENS.blossom, kind: "petal", size: 0.2, cover: 1.55, flex: 0.65 },
     tiers: [
       { y: 2.1, reach: 1.3, count: 7, size: 0.52, flat: 0.6 },
       { y: 2.75, reach: 0.8, count: 5, size: 0.56, flat: 0.66 },
       { y: 3.2, reach: 0.1, count: 1, size: 0.56, flat: 0.7 },
     ],
   },
-  birch: birch({ shades: GREENS.linden, kind: "oval", size: 0.2, cover: 1.8, flex: 0.95 }, 7),
-  birch_gold: birch({ shades: GREENS.gold, kind: "oval", size: 0.2, cover: 1.8, flex: 0.95 }, 19),
+  birch: birch({ shades: GREENS.linden, kind: "oval", size: 0.2, cover: 1.33, flex: 0.95 }, 7),
+  birch_gold: birch({ shades: GREENS.gold, kind: "oval", size: 0.2, cover: 1.33, flex: 0.95 }, 19),
   poplar: {
     seed: 5, bark: GREY_BARK, girth: 0.13, fork: 0.5, top: 5.2, lean: 0.05, crook: 0.05, limbs: 9, slope: 2.6,
-    foliage: { shades: GREENS.moss, kind: "oval", size: 0.23, cover: 1.9, flex: 0.8 },
+    foliage: { shades: GREENS.moss, kind: "oval", size: 0.23, cover: 1.41, flex: 0.8 },
     tiers: [
       { y: 1.0, reach: 0.24, count: 3, size: 0.34, flat: 1.5 },
       { y: 1.6, reach: 0.32, count: 4, size: 0.38, flat: 1.7 },
@@ -235,7 +235,7 @@ export const TREE_FORMS = {
   },
   pine_a: {
     seed: 3, bark: PINE_BARK, girth: 0.17, fork: 2.5, top: 4.9, lean: 0.45, crook: 0.2, limbs: 9, slope: 0.12, roots: 4,
-    foliage: { shades: GREENS.pine, kind: "needle", size: 0.26, cover: 2.4, flex: 0.45 },
+    foliage: { shades: GREENS.pine, kind: "needle", size: 0.26, cover: 1.78, flex: 0.45 },
     tiers: [
       { y: 3.05, reach: 1.15, count: 3, size: 0.62, flat: 0.36 },
       { y: 3.85, reach: 0.95, count: 4, size: 0.68, flat: 0.38 },
@@ -245,7 +245,7 @@ export const TREE_FORMS = {
   },
   pine_b: {
     seed: 8, bark: PINE_BARK, girth: 0.1, fork: 0.45, top: 3.4, lean: 0.1, crook: 0.06, limbs: 15, slope: -0.05, roots: 3,
-    foliage: { shades: GREENS.pine, kind: "needle", size: 0.2, cover: 2, flex: 0.4 },
+    foliage: { shades: GREENS.pine, kind: "needle", size: 0.2, cover: 1.48, flex: 0.4 },
     tiers: [
       { y: 0.8, reach: 0.78, count: 5, size: 0.44, flat: 0.5 },
       { y: 1.5, reach: 0.62, count: 5, size: 0.42, flat: 0.52 },
@@ -256,7 +256,7 @@ export const TREE_FORMS = {
   },
   willow: {
     seed: 23, bark: OAK_BARK, girth: 0.25, fork: 1.35, top: 3, lean: 0.45, crook: 0.24, limbs: 6, slope: 1, roots: 6,
-    foliage: { shades: GREENS.willow, kind: "oval", size: 0.2, cover: 1.3, flex: 0.6 },
+    foliage: { shades: GREENS.willow, kind: "oval", size: 0.2, cover: 0.96, flex: 0.6 },
     tiers: [
       { y: 3.05, reach: 1.45, count: 8, size: 0.66, flat: 0.66 },
       { y: 3.7, reach: 0.95, count: 5, size: 0.74, flat: 0.68 },

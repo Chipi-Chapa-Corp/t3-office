@@ -75,7 +75,7 @@ if (isCard > 0.5) {
   vec3 outward = normalize(mat3(batchingMatrix) * facing.xyz);
   vec3 toEye = normalize(cameraPosition - spot);
 #ifndef KIT_CASTER
-  size *= smoothstep(-0.62, -0.36, dot(outward, toEye) + smoothstep(0.1, -0.2, toEye.y) * smoothstep(16.0, 10.0, reach));
+  size *= smoothstep(-0.42, -0.16, dot(outward, toEye) + smoothstep(0.1, -0.2, toEye.y) * smoothstep(16.0, 10.0, reach));
 #endif
   float flutter = sin(uWindTime * (4.0 + seed * 3.0) + seed * 40.0) * (0.05 + 0.13 * gustAt(spot.xz));
   if (${kindIs("sprig")}) {

@@ -2,6 +2,8 @@ import type { OfficeLayout, OfficeRoom, PlacedFurniture, Rect } from "@t3-office
 import type * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { CARS } from "./vehicles.ts";
+import { SHRUBS } from "./solids.ts";
+import { TREE_FORMS } from "./trees.ts";
 import { planGarden } from "./gardenPlan.ts";
 import { type Kit, unpackKit } from "./kit.ts";
 import { KIT_UNIT } from "./kitFormat.ts";
@@ -103,6 +105,21 @@ describe("models made by code", () => {
     }
     for (const name of ["bench", "lamp", "tram", "crane", "fountain", "hydrant", "bookcase", "fence"]) {
       expect(volumeOf(kit.get(name)!), name).toBeGreaterThan(0.01);
+    }
+  });
+
+  it("get lighter with every level of distance and never point outside their own vertices", () => {
+    for (const name of [...Object.keys(TREE_FORMS), "street_tree", ...SHRUBS]) {
+      const levels = ["", "#mid", "#far"].map((suffix) => kit.get(name + suffix)!);
+      const counts = levels.map((geometry) => geometry.getIndex()!.count / 3);
+      expect(counts[0], name).toBeLessThan(6000);
+      expect(counts[1], name).toBeLessThan(counts[0]!);
+      expect(counts[2], name).toBeLessThan(counts[1]!);
+      for (const geometry of levels) {
+        const index = geometry.getIndex()!;
+        const highest = Array.from({ length: index.count }, (_, i) => index.getX(i)).reduce((most, vertex) => Math.max(most, vertex), 0);
+        expect(highest, name).toBeLessThan(geometry.getAttribute("position").count);
+      }
     }
   });
 

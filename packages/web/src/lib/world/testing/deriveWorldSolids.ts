@@ -4,12 +4,12 @@ import { shapesFromTriangles } from "../../physics/deriveSolids.ts";
 import type { Kit } from "../kit.ts";
 import { KIT_UNIT, MATTE_CODE } from "../kitFormat.ts";
 import { SHOP_PROPS } from "../shopProps.ts";
-import { SOFT_PROPS } from "../solids.ts";
+import { SHRUBS, SOFT_PROPS } from "../solids.ts";
 import { TREE_FORMS } from "../trees.ts";
 
 const TREES: ReadonlySet<string> = new Set([...Object.keys(TREE_FORMS), "street_tree"]);
-const ROUND_VOLUMES: ReadonlySet<string> = new Set(["bush_a", "bush_b", "hydrangea", "dogwood", "topiary", "small_plant", "fountain", "windmill"]);
 const SQUARE_VOLUMES: ReadonlySet<string> = new Set(["hedge"]);
+const ROUND_VOLUMES: ReadonlySet<string> = new Set([...[...SHRUBS].filter((name) => !SQUARE_VOLUMES.has(name)), "topiary", "small_plant", "fountain", "windmill"]);
 const BRANCHES_FROM = 0.9 / KIT_UNIT;
 
 export function solidTriangles(name: string, geometry: THREE.BufferGeometry): number[] {

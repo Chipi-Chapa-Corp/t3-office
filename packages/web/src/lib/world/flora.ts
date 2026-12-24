@@ -1,7 +1,7 @@
 import type { PackedGeometry } from "./kitFormat.ts";
 import { seeded } from "./random.ts";
 import { along, blend, mix, Sculptor, unit, type Vec } from "./sculptor.ts";
-import { SHRUBS } from "./shrubs.ts";
+import { SHRUB_RECIPES } from "./shrubs.ts";
 import { growTree, streetTree, TREE_FORMS } from "./trees.ts";
 
 const GOLDEN = 2.39996;
@@ -164,7 +164,7 @@ function logSeat(): Sculptor {
 const PLANTS: Readonly<Record<string, () => { build(): PackedGeometry }>> = {
   ...Object.fromEntries(Object.entries(TREE_FORMS).map(([name, form]) => [name, () => growTree(form)])),
   street_tree: streetTree,
-  ...SHRUBS,
+  ...SHRUB_RECIPES,
   tulips_a: () => tulips([0xb9503f, 0xd98a4a, 0xe9c46a], 3),
   tulips_b: () => tulips([0xe9d9dc, 0xc78fa0, 0xa796cf], 5),
   lavender,

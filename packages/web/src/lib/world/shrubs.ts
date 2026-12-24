@@ -108,7 +108,7 @@ function topiary(): Plant {
   return plant;
 }
 
-export const SHRUBS: Readonly<Record<string, () => Plant>> = {
+export const SHRUB_RECIPES: Readonly<Record<string, () => Plant>> = {
   bush_a: () => growShrub({ seed: 11, stem: 0x6b5545, spread: 0.46, height: 0.95, size: 0.33, count: 8, foliage: { shades: GREENS.oak, kind: "oval", size: 0.17, cover: 2, flex: 0.6 } }),
   bush_b: () => growShrub({ seed: 17, stem: 0x75604e, spread: 0.44, height: 0.95, size: 0.32, count: 8, foliage: { shades: GREENS.moss, kind: "oval", size: 0.17, cover: 1.8, flex: 0.6 }, bloom: { colors: [0xe0a9b4, 0xfbe9e4], kind: "petal", size: 0.1, count: 48 } }),
   hydrangea: () => growShrub({ seed: 29, stem: 0x7a6a50, spread: 0.42, height: 0.85, size: 0.32, count: 7, foliage: { shades: GREENS.linden, kind: "oval", size: 0.2, cover: 1.7, flex: 0.5 }, bloom: { colors: [0x7f8fd0, 0xd9dcf5], kind: "petal", size: 0.15, count: 30 } }),
