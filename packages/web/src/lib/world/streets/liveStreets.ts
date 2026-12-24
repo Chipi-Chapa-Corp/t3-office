@@ -1,7 +1,7 @@
 import { type Lead, type MovingPose, drive } from "../../driving.ts";
 import type { Collider, StreetReport } from "@t3-office/protocol";
 import type { Quad } from "../plan.ts";
-import { Accord, isAheadOfOthers, isBehindOthers, settle } from "./accord.ts";
+import { Accord, isBehindOthers, settle, waitsForOthers } from "./accord.ts";
 import { Detours, findStrays, mustWait, roomToWait, strays } from "./detours.ts";
 import { Askings, CrossingWatch, findHazard, findHazards, findSpans, type Hazard, type Span, STEERS_ROUND, toHazards } from "./hazards.ts";
 import type { Route } from "./route.ts";
@@ -38,6 +38,7 @@ export interface Driven {
   lateUntil: number;
   owes: number;
   cleared: number;
+  standsElsewhere: boolean;
   braking: number;
   aside: number;
   isPassing: boolean;
@@ -84,7 +85,7 @@ export class LiveStreets {
     this.#trips = this.#roster.vehicles.map((_, index) => this.#roster.services.flatMap(({ vehicle }, i) => (vehicle === index ? [i] : [])));
     this.#detours = new Detours(roads);
     this.#watch = new CrossingWatch(streets.plan.crossings);
-    this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, setOff: 0, isLate: false, lateUntil: -Infinity, owes: 0, cleared: 0, braking: 0, aside: 0, isPassing: false, waited: 0, creepsTo: 0 }));
+    this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, setOff: 0, isLate: false, lateUntil: -Infinity, owes: 0, cleared: 0, standsElsewhere: false, braking: 0, aside: 0, isPassing: false, waited: 0, creepsTo: 0 }));
     this.#accord = new Accord(this.driven, this.#roster.services);
   }
 
@@ -197,7 +198,7 @@ export class LiveStreets {
         if (!isCatchingUp) leads.push(...findTraffic(mover, movers));
         advance(this.#streets, mover, movers, leads, this.#time, dt, {
           haste: 1 + HASTE * Math.min(1, Math.max(0, lag) / HASTE_FROM),
-          fastest: isLateElsewhere && isAheadOfOthers(vehicle) ? 0 : isCreeping ? WALKING_PACE : isOver || isLateElsewhere ? Infinity : Math.max(0, reading.speed + lag * CLOSES_PER_SECOND),
+          fastest: isLateElsewhere && waitsForOthers(vehicle) ? 0 : isCreeping ? WALKING_PACE : isOver || isLateElsewhere ? Infinity : Math.max(0, reading.speed + lag * CLOSES_PER_SECOND),
           cleared: isLateElsewhere ? vehicle.cleared : 0,
         });
         settle(vehicle, mover, dt);

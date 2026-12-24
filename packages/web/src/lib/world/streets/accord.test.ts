@@ -91,6 +91,20 @@ describe("everybody sees the same street", { timeout: 120_000 }, () => {
     expect(furthestApart(here, there)).toBeLessThan(1);
   });
 
+  it("keeps the queue where the others see it, on a page that does not know who stands in the way", () => {
+    const here = open();
+    const later = run(here, 0, 40, longBlocked);
+    const unaware = open();
+    unaware.hear(overTheWire(here.report()!));
+    let apart = 0;
+    run(here, later, 25, longBlocked, (time) => {
+      if (Math.round(time * FRAMES) % (TELLS_EVERY * FRAMES) === 0) unaware.hear(overTheWire(here.report()!));
+      show(unaware, time, false);
+      apart = Math.max(apart, furthestApart(here, unaware));
+    });
+    expect(apart).toBeLessThan(5);
+  });
+
   it("does not believe news from another town or about cars that cannot be there", () => {
     const here = open();
     run(here, 0, 40, longBlocked);
