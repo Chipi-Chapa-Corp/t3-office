@@ -188,8 +188,8 @@ function addSqueak(
   }
 }
 
-function addQuarter(out: Signal, random: Random, at: number, gain: number): void {
-  for (const { hz, share, decay } of QUARTER) addMode(out, { hz, gain: gain * share * random() ** 1.5, decay, at, attack: 0.0003 });
+function addQuarter(out: Signal, random: Random, at: number, gain: number, pitch = 1): void {
+  for (const { hz, share, decay } of QUARTER) addMode(out, { hz: hz * pitch, gain: gain * share * random() ** 1.5, decay, at, attack: 0.0003 });
   addImpact(out, random, LATCH, { at, gain: gain * 0.35, contact: 0.00005 });
 }
 
@@ -230,9 +230,41 @@ function addThud(out: Signal, at: number, hz: number, gain: number, decay: numbe
   addMode(out, { hz: hz * 2.7, gain: gain * 0.3, decay: decay * 0.5, attack: 0.004, at });
 }
 
-function addHorn(out: Signal, midi: number, at: number, seconds: number, gain: number): void {
-  for (let partial = 1; partial <= 7; partial += 1) {
-    addMode(out, { hz: midiToHz(midi) * partial, gain: gain / partial ** 1.5, decay: (seconds * 0.35) / partial ** 0.5, attack: 0.018 + partial * 0.004, hold: seconds * 0.3, at });
+function softenEdge(phase: number, step: number): number {
+  if (phase < step) return -((1 - phase / step) ** 2);
+  if (phase > 1 - step) return (1 - (1 - phase) / step) ** 2;
+  return 0;
+}
+
+function addBlare(out: Signal, { at, seconds, hz, toHz = hz, gain, bright }: { readonly at: number; readonly seconds: number; readonly hz: number; readonly toHz?: number; readonly gain: number; readonly bright: number }): void {
+  const tone = createBiquad("lowpass", bright, 1.1);
+  const start = Math.round(at * SAMPLE_RATE);
+  const length = Math.min(Math.round(seconds * SAMPLE_RATE), out.length - start);
+  let phase = 0.5;
+  for (let i = 0; i < length; i += 1) {
+    const time = i / SAMPLE_RATE;
+    const step = (hz + (toHz - hz) * (i / length)) / SAMPLE_RATE;
+    phase = (phase + step) % 1;
+    const swell = Math.min(1, time / 0.004, (seconds - time) / 0.018) * (1 - 0.35 * (i / length));
+    out[start + i]! += gain * swell * tone.process(2 * phase - 1 - softenEdge(phase, step));
+  }
+}
+
+function addAlarmBell(out: Signal, random: Random, { at, seconds, gain }: { readonly at: number; readonly seconds: number; readonly gain: number }): void {
+  for (let strike = at; strike < at + seconds; strike += between(random, 0.043, 0.05)) {
+    const force = gain * between(random, 0.7, 1);
+    for (const { hz, share, decay } of ALARM_BELL) addMode(out, { hz, gain: force * share, decay, attack: 0.0006, at: strike });
+  }
+}
+
+function addPayout(out: Signal, random: Random, { at, seconds, count, gain }: { readonly at: number; readonly seconds: number; readonly count: number; readonly gain: number }): void {
+  let handful = 1;
+  for (let coin = 0; coin < count; coin += 1) {
+    if (coin % 9 === 0) handful = between(random, 0.45, 1);
+    const moment = at + seconds * ((coin + random() * 1.5) / count);
+    const force = gain * handful * between(random, 0.25, 1) ** 1.5 * (coin > count * 0.75 ? (count - coin) / (count * 0.25) : 1);
+    addQuarter(out, random, moment, force, between(random, 0.86, 1.16));
+    addImpact(out, random, TIN, { at: moment, gain: force * 0.5, contact: 0.0002, pitch: between(random, 0.8, 1.4) });
   }
 }
 
@@ -265,14 +297,12 @@ function renderKey(pitch: number, weight: number) {
   };
 }
 
-const JACKPOT_FANFARE = [
-  [[55, 60, 64], 0, 0.1],
-  [[55, 60, 64], 0.13, 0.1],
-  [[55, 60, 67], 0.26, 0.1],
-  [[57, 60, 65, 72], 0.39, 0.3],
-  [[59, 62, 67, 74], 0.74, 0.16],
-  [[55, 60, 64, 72, 76], 0.96, 1.1],
-] as const;
+const ALARM_BELL = [
+  { hz: 1240, share: 0.5, decay: 0.09 },
+  { hz: 2310, share: 1, decay: 0.08 },
+  { hz: 3420, share: 0.7, decay: 0.05 },
+  { hz: 5180, share: 0.35, decay: 0.03 },
+];
 const SYNTH_VOICINGS = [
   [53, 57, 60, 64, 67],
   [50, 53, 57, 60, 64],
@@ -508,18 +538,27 @@ export const SOUNDS = {
   slotJackpot: {
     variants: 1,
     seconds: 3.6,
-    level: -38,
+    level: -36,
     reach: 32,
-    echo: 0.5,
+    echo: 0.15,
     isTuned: true,
     render(out, random) {
-      for (const [chord, at, seconds] of JACKPOT_FANFARE) {
-        for (const midi of chord) addHorn(out, midi, at, seconds, 0.05);
-        addPiano(out, chord.at(-1)! + 12, at, 0.05, 0.12);
+      [0, 0, 2, 2, 4, 4, 5, 5, 7, 7].forEach((shift, round) => {
+        [72, 76, 79, 84].forEach((midi, note) => {
+          const at = 0.002 + round * 0.2 + note * 0.05;
+          for (const [octave, gain] of [[0, 0.06], [12, 0.035]] as const) addBlare(out, { at, seconds: 0.055, hz: midiToHz(midi + shift + octave), gain, bright: 6000 });
+        });
+        addBlare(out, { at: 0.002 + round * 0.2, seconds: 0.09, hz: midiToHz(36 + shift), gain: 0.065, bright: 900 });
+        addThud(out, 0.002 + round * 0.2, 58, 0.1, 0.035);
+        addNoise(out, random, { low: 6000, high: 13000, gain: 0.012, decay: 0.012, at: 0.102 + round * 0.2 });
+      });
+      for (const [at, seconds] of [[2.002, 0.08], [2.152, 0.08], [2.302, 0.5]] as const) {
+        for (const midi of [48, 60, 67, 72, 76, 79, 84]) addBlare(out, { at, seconds, hz: midiToHz(midi), gain: 0.062, bright: 5200 });
+        addThud(out, at, 58, 0.13, 0.05);
       }
-      addPiano(out, 36, 0.96, 0.12, 0.6);
-      [72, 76, 79, 84, 88, 91, 96].forEach((midi, index) => addPiano(out, midi, 1.02 + index * 0.055, 0.05, 0.3));
-      for (let coin = 0; coin < 34; coin += 1) addQuarter(out, random, 1.05 + 1.9 * (coin / 34) ** 1.4 + random() * 0.05, between(random, 0.015, 0.05) * (1 - coin / 44));
+      addNoise(out, random, { low: 4500, high: 13000, gain: 0.035, decay: 0.16, at: 2.302 });
+      addPayout(out, random, { at: 0.8, seconds: 2.6, count: 110, gain: 0.15 });
+      addAlarmBell(out, random, { at: 2.302, seconds: 0.75, gain: 0.042 });
     },
   },
   slotWin: {
