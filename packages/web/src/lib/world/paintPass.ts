@@ -26,6 +26,13 @@ export function enableLitChannel(): () => void {
   return () => Object.assign(chunk, original);
 }
 
+export const LAMPLIGHT_GLSL = `
+const float MOONLIGHT = 0.09;
+vec3 lamplight(vec3 col, float bright, vec3 glow, float amber, float lit) {
+  return (mix(col, vec3(bright), amber * 0.7) * 5.2 + glow * bright * 0.8 + 0.012) * glow * MOONLIGHT / max(MOONLIGHT, lit);
+}
+`;
+
 const FRAGMENT = `
 uniform sampler2D tDiffuse;
 uniform sampler2D tDepth;
@@ -59,6 +66,7 @@ float vnoise(vec2 p) {
 
 ${SKY_GLSL}
 ${BEAM_GLSL}
+${LAMPLIGHT_GLSL}
 void main() {
   vec4 tex = texture2D(tDiffuse, vUv);
   vec3 col = tex.rgb;
@@ -116,7 +124,7 @@ void main() {
   float bright = dot(col, vec3(0.2126, 0.7152, 0.0722));
   float moonlit = uNight * exp(-bright * 9.0 - max(glow.r, glow.b) * 5.0);
   col = mix(col, vec3(0.8, 1.35, 1.9) * bright + col * 0.6, moonlit * 0.75);
-  col += (mix(col, vec3(bright), amber * 0.7) * 5.2 + glow * bright * 0.8 + 0.012) * glow * uNight * (1.0 - ao * 0.5);
+  col += lamplight(col, bright, glow, amber, lit) * uNight * (1.0 - ao * 0.5);
 
   float edge = smoothstep(0.3, 0.85, jump) * (1.0 - smoothstep(48.0, 105.0, dist));
   col = mix(col, col * uInk * 1.9, edge * 0.5);
