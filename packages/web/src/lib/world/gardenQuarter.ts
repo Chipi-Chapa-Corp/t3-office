@@ -67,7 +67,7 @@ function layGreen(town: TownPlan, green: Quad): void {
   for (const side of [-1, 1]) {
     for (const [i, dz] of [-9.6, -3.4, 9.4].entries()) town.put(i === 1 ? "cherry" : "oak_a", x + side * (reachX + 1.9), z + dz, dz, 0.86);
     town.put("bench", x + side * (reachX - 1.4), z - 2.4, (side * Math.PI) / 2 + Math.PI);
-    town.lamp(x + side * 2, green.z0 + 1.4);
+    town.lamp(x + side * 2.6, green.z0 + 1.4);
   }
   town.put("bench", x - 3, z + reachZ - 1.5, 0);
   town.put("picnic_table", x + 1.6, z - 3.4, 0.3);

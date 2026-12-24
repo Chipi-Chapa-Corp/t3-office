@@ -11,7 +11,6 @@ import { THEME } from "./theme.ts";
 
 export const PAVED_Y = GROUND_Y + 0.036;
 export const ON_PAVING = { y: PAVED_Y } as const;
-export const LAMP_GLOW = 0xff9440;
 const CANDLE_GLOW = 0xff8630;
 const PATH_Y = GROUND_Y + 0.028;
 const MOWN = 0xb4de7c;
@@ -143,7 +142,7 @@ export class Gardener {
   stand(asset: keyof typeof ROOM_AROUND, x: number, z: number, rotY = 0, extra: Partial<Placement> = {}): void {
     this.put(asset, x, z, rotY, asset === "lamp" ? 0.8 : 1, extra);
     this.keep(x, z, ROOM_AROUND[asset]);
-    if (asset === "lamp") this.glows.push({ x, z, radius: 5.6, color: LAMP_GLOW, strength: 1 });
+    if (asset === "lamp") this.glows.push({ x, z, radius: 5.6, color: THEME.lamplight, strength: 1 });
     if (asset === "lantern") this.glows.push({ x, z, radius: 2.6, color: CANDLE_GLOW, strength: 0.9 });
   }
 

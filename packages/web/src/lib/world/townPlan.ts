@@ -10,13 +10,13 @@ import { THEME } from "./theme.ts";
 import { ROPE_SPAN } from "./townProps.ts";
 import { type CarName, FLEET } from "./vehicles/catalog.ts";
 
-export const LAMP_GLOW = 0xffb765;
 const FENCE_PANEL = 3;
 const BOLLARD_STEP = 0.88;
 const GAP_WIDTH = 3.2;
 const PARTY_GAP = 0.06;
 const STEP_ASIDE = 1.5;
 const NARROWEST = 4.6;
+export const LAMP = { radius: 3.5, apart: 4.9 } as const;
 const STREET_TREES = ["oak_a", "maple", "cherry", "birch"] as const;
 
 export type Spot = readonly [number, number];
@@ -121,8 +121,9 @@ export class TownPlan implements Relief {
   }
 
   lamp(x: number, z: number, rotY = 0): void {
+    if (isInShopsWay(this.shops, x, z) || this.placements.some((other) => other.asset === "lamp" && Math.hypot(other.x - x, other.z - z) < LAMP.apart)) return;
     this.put("lamp", x, z, rotY);
-    this.glows.push({ x, z, radius: 6.4, color: LAMP_GLOW, strength: 1 });
+    this.glows.push({ x, z, radius: LAMP.radius, color: THEME.lamplight, strength: 0.6 });
   }
 
   block(quad: Quad): void {
@@ -207,8 +208,8 @@ export class TownPlan implements Relief {
       this.buildings.push(building);
       if (hasShop(building)) this.shops.push(planShop(building));
       if (item.sign >= 0 || item.kind === "civic") {
-        const reach = w * 0.95;
-        this.glows.push({ ...toWorldSpot(building, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.8, clip: boundsOf(building, [-reach, reach], [0, reach + 1.1]) });
+        const reach = w * 0.6;
+        this.glows.push({ ...toWorldSpot(building, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.32, clip: boundsOf(building, [-reach, reach], [0, reach + 1.1]) });
       }
       along += w + PARTY_GAP;
     }
