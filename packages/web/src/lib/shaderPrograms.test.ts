@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import type * as THREE from "three";
-import { getShaderProgress, whenProgramsReady } from "./shaderPrograms.ts";
+import * as THREE from "three";
+import { getShaderProgress, shadowForms, whenProgramsReady } from "./shaderPrograms.ts";
 
 function program(ready: boolean) {
   return { isReady: () => ready, getUniforms: vi.fn(), getAttributes: vi.fn() };
@@ -55,4 +55,17 @@ it("never moves the shader progress back when more shaders are requested", async
   const before = getShaderProgress();
   void whenProgramsReady(rendererWith([program(true), program(false)]).renderer);
   expect(getShaderProgress()).toBe(before);
+});
+
+it("warms up a shadow with the sides three.js will draw it with, sharing one material between alike surfaces", () => {
+  const caster = (material: THREE.Material) => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(), material), { castShadow: true });
+  const [solid, alike, open] = shadowForms([
+    caster(new THREE.MeshStandardMaterial()),
+    caster(new THREE.MeshStandardMaterial({ color: 0xff0000 })),
+    caster(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })),
+    new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()),
+  ]) as THREE.Mesh[];
+  expect((solid!.material as THREE.Material).side).toBe(THREE.BackSide);
+  expect(alike!.material).toBe(solid!.material);
+  expect((open!.material as THREE.Material).side).toBe(THREE.DoubleSide);
 });

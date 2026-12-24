@@ -30,7 +30,7 @@ function hire(workshop: Workshop): Promise<PackedKit> {
 }
 
 export function orderKit(): Promise<Kit> {
-  delivery ??= Promise.all([hire("town"), hire("shops")]).then(
+  delivery ??= Promise.all([hire("town"), hire("shops"), hire("fleet")]).then(
     (parts) => unpackKit(new Map(parts.flatMap((part) => [...part]))),
     (failure: unknown) => {
       delivery = null;
