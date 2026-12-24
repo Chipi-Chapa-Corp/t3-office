@@ -32,7 +32,7 @@ function getSprayDabTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function createGraffitiStrokeObject(stroke: Pick<GraffitiStroke, "color" | "radius" | "nx" | "ny" | "nz" | "points">): THREE.Object3D {
+export function createGraffitiStrokeObject(stroke: GraffitiStroke): THREE.Object3D {
   const normal = new THREE.Vector3(stroke.nx, stroke.ny, stroke.nz);
   if (normal.lengthSq() < 0.001) {
     normal.set(0, 1, 0);
@@ -41,7 +41,7 @@ export function createGraffitiStrokeObject(stroke: Pick<GraffitiStroke, "color" 
   }
 
   const samples: THREE.Vector3[] = [];
-  const stepDist = Math.max(Math.min(0.045, stroke.radius), stroke.radius * 0.42);
+  const stepDist = Math.max(0.045, stroke.radius * 0.42);
   for (let i = 0; i < stroke.points.length; i += 1) {
     const pt = stroke.points[i]!;
     const v = new THREE.Vector3(pt.x, pt.y, pt.z);

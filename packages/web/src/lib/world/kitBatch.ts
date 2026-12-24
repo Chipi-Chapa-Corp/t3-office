@@ -184,15 +184,15 @@ if (isGlass > 0.5) {
 }
 kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow * (1.0 - step(${DARK}.0 - 0.5, vState));
 if (fract(vState) > 0.0) {
-  float edge = pow(1.0 - abs(dot(normalize(vSpot - cameraPosition), normalize(vNormal * mat3(viewMatrix)))), 3.0);
-  kitGlow += fract(vState) * (kitTone * 0.24 + vec3(1.0, 0.58, 0.2) * edge * 0.8) * mix(1.0, 0.7, uNight);
+  float edge = pow(1.0 - abs(dot(normalize(vSpot - cameraPosition), normalize(vNormal * mat3(viewMatrix)))), 2.0);
+  kitGlow += fract(vState) * (kitTone * 0.42 + vec3(1.0, 0.5, 0.12) * edge * 1.3) * mix(1.0, 0.7, uNight);
 }
 float houseLight = mix(1.0, houseLightAt(vSpot.xz), uLamplight);
 kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight) * uLamplight) * houseLight;
 kitTone *= mix(UNLIT_TONE, 1.0, houseLight);
 warmth = 0.9 * uLamplight;
 float isInside = isSeenThroughCut(vSpot) * step(vSkin, 0.5) * step(dot(normalize(vNormal), normalize(vViewPosition)), -0.08);
-kitTone = mix(kitTone, CUT_TONE, isInside);
+kitTone *= mix(vec3(1.0), CUT_SHADE, isInside);
 kitGlow *= 1.0 - isInside;
 diffuseColor.rgb = kitTone;
 `;

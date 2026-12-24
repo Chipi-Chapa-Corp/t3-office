@@ -55,6 +55,9 @@ export const carveCoffee = () => ({
     a.ball(0.013, [0, -0.042, 0.068], 0xfbf4e6, 1, { stretch: [1, 0.3, 1] });
     return a;
   },
+});
+
+export const carvePaperCup = () => ({
   paper_cup: () => {
     const a = new Carver(953, 0);
     a.lathe([[0.033, 0], [0.034, 0.004], [RIM - 0.002, HEIGHT - 0.004], [RIM, HEIGHT], [RIM - 0.004, HEIGHT], [0.041, HEIGHT - 0.022]], [0, 0, 0], 0xffffff, 16, { smooth: 60 });
