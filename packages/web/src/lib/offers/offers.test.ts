@@ -1,10 +1,10 @@
-import type { PlacedFurniture } from "@t3-office/protocol";
+import type { ClientMessage, PlacedFurniture } from "@t3-office/protocol";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { Carrier, TownSeat } from "../world/seats.ts";
+import { chooseLift, choosePress, chooseTag, type Surroundings } from "./offer.ts";
 import { hintToUse } from "./furniture.ts";
-import { choosePress, chooseTag, type Surroundings } from "./offer.ts";
 import { offersAround } from "./offers.ts";
 
 const STANDING = [
@@ -30,9 +30,13 @@ const SEATED = [
   ["piano", "Stand up", "stood up"],
   ["thing", "Take", "took"],
 ] as const;
-const SILENT = ["paint", "sofa", "lamp", "notice", "full hands"] as const;
+const LIFTED = [
+  ["cat", "Pick her up", "picked her up"],
+  ["cat in arms", "Put her down", "put her down"],
+] as const;
+const SILENT =["paint", "sofa", "lamp", "notice", "full hands"] as const;
 
-type Feature = (typeof STANDING | typeof SEATED)[number][0] | (typeof SILENT)[number];
+type Feature = (typeof STANDING | typeof SEATED | typeof LIFTED)[number][0] | (typeof SILENT)[number];
 
 const says = (verb: string): ThingHint => ({ at: [0, 0, 0], keys: [["E", verb]] });
 const furniture = (id: string, kind: PlacedFurniture["kind"]): PlacedFurniture => ({ id, kind, x: 0, y: 0, rotation: 0, lit: true });
@@ -62,7 +66,7 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
     self: { x: 0, y: 0, floor: 0, vx: 0, vy: 0, angle: 0, sittingOnId },
     at: [0, 0],
     feet: new THREE.Vector3(5, 0, 0),
-    hasFreeHand: true,
+    freeHands: 2,
     freeSeat: !sittingOnId && (has("seat") || has("tram seat")) ? seat : null,
     ride: sittingOnId === "tram" || sittingOnId === "cab" ? { id: sittingOnId, carrier: sittingOnId === "cab" ? cabs : carrier } : null,
     rivalDistance: Infinity,
@@ -74,7 +78,10 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       onUseMirror: does("changed the look"),
       onInteractFurniture: (id: string) => done.push(`used ${id}`),
       onSelectStand: does("opened the page"),
-      send: ({ type }: { readonly type: string }) => type === "pet_cat" && done.push("petted"),
+      send: (request: ClientMessage) => {
+        if (request.type === "carry_cat") done.push(request.isCarrying ? "picked her up" : "put her down");
+        if (request.type === "pet_cat") done.push("petted");
+      },
       mailStore: { take: does("took the letter") },
     },
     body: {
@@ -106,7 +113,8 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       seatOf: () => (has("barber") ? seat : null),
       noticeNear: () => (has("notice") ? { at: [0, 0, 0], keys: [], note: "Next tram at noon" } : null),
       plan: { placements: has("telescope") ? [{ asset: "telescope", x: 0, y: 0, z: 0, rotY: 0, scale: 1 }] : [] },
-      shops: { venues: { hintInSeat: () => (has("piano") ? says("Stand up") : null), deedNear: () => (has("deed") ? { away: 1, hint: says("Ring the bell"), press: does("rang") } : null) } },
+      shops: { venues: { hintInSeat: () => null, deedNear: () => null } },
+      open: { shops: { venues: { hintInSeat: () => (has("piano") ? says("Stand up") : null), deedNear: () => (has("deed") ? { away: 1, hint: says("Ring the bell"), press: does("rang") } : null) } } },
     },
     motors: has("spring") ? { keyholeNear: () => ({ motor: { keyhole: { x: 0, y: 0, z: 0 } }, spring: { hasKey: true, isFull: false } }), lockedNear: () => null, crank: does("wound it up") } : null,
     stage: {
@@ -118,7 +126,11 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
       },
     },
     viewpoint: { caption: [0, 0, 0], isInsideHead: true, isFirstPerson: eyes !== null, isAhead: eyes?.sees ?? (() => true) },
-    zaplatka: { hint: () => (has("cat") ? says("Pet Zaplatka") : null), isPettedBy: () => false },
+    zaplatka: {
+      hint: () => (has("cat in arms") ? { at: [0, 0, 0], keys: [["Q", "Put her down"]] } : has("cat") ? { at: [0, 0, 0], keys: [["E", "Pet Zaplatka"], ["Q", "Pick her up"]] } : null),
+      isPettedBy: () => false,
+      isCarriedBy: () => has("cat in arms"),
+    },
     whiteboards: { near: () => (has("whiteboard") ? furniture("board", "whiteboard") : null) },
     mailCorner: { canTake: () => has("letter"), hint: says("Take your letter") },
     pageBoards: { near: () => (has("page") ? { placement: { x: 0, z: 0, scale: 1 }, hit: {} } : null), open: () => true },
@@ -126,7 +138,12 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
   } as unknown as Surroundings;
   const tag = chooseTag(offersAround(around));
   choosePress(offersAround(around))?.();
-  return { note: tag?.label.note, shines: tag?.shines, verb: tag?.label.keys.find(([key]) => key === "E")?.[1], done };
+  const verbOn = (key: string) => tag?.label.keys.find(([shown]) => shown === key)?.[1];
+  const lift = () => {
+    chooseLift(offersAround(around))?.();
+    return done.at(-1);
+  };
+  return { note: tag?.label.note, shines: tag?.shines, verb: verbOn("E"), liftVerb: verbOn("Q"), done, lift };
 }
 
 const subsetsOf = <T>(all: readonly T[]): T[][] => all.reduce<T[][]>((sets, one) => [...sets, ...sets.map((set) => [...set, one])], [[]]);
@@ -150,6 +167,15 @@ describe("what one can do here", () => {
   ] as const)("offers $deed first to somebody sitting on $on among $features", ({ on, features, verb, deed }) => {
     const { verb: said, done } = standAmong(features, on);
     expect([said, done]).toEqual([verb, [deed]]);
+  });
+
+  it.each(LIFTED)("lifts and puts down what the label names: %s", (feature, verb, deed) => {
+    const { liftVerb, lift } = standAmong([feature, "thing", "mirror", "lamp"]);
+    expect([liftVerb, lift()]).toEqual([verb, deed]);
+  });
+
+  it("still sits down with E while the cat is in the arms", () => {
+    expect(standAmong(["cat in arms", "seat"]).done).toEqual(["sat"]);
   });
 
   it("uses furniture without a label when nothing else is near, and still reads the notice", () => {

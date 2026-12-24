@@ -12,7 +12,7 @@ import { Doll } from "./testing/doll.ts";
 import { LOOKS } from "./testing/looks.ts";
 
 const FRAME = 1 / 30;
-const DOINGS = Object.keys(STROKES) as CatDoing[];
+const DOINGS = (Object.keys(STROKES) as CatDoing[]).filter((doing) => doing !== "held");
 const SPOTS = DOINGS.filter((doing) => doing !== "stand").flatMap((doing) => ([[0, 0.6], [0.47, 1]] as const).map(([height, distance]) => [doing, height, distance] as const));
 const TURNS = { behind: 0, side: 1.6, facing: 3.1 } as const;
 const SOFT = 0.032;
