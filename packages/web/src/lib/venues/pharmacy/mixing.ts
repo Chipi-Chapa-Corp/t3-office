@@ -1,4 +1,5 @@
 import type { Bench } from "@t3-office/protocol";
+import * as THREE from "three";
 import type { Guest, LiveRoom, Moment, Piece } from "../venue.ts";
 import { bendDrinker, drawDose, Footprints, type Print, soundsBetween } from "./effects.ts";
 import { BREWS, cupFor, type Dose, doseOf, GRINDS, INGREDIENTS, isFound, mixtureIn, MIXTURES, phaseOf, readMortar, SIPS, titleOf, withFound, writeMortar } from "./mixtures.ts";
@@ -76,7 +77,7 @@ export class Mixing {
   }
 
   #carry(k: number, cup: Bench | null, dose: Dose | null, people: readonly Guest[], clock: number, dt: number): void {
-    const { play, bend, locate } = this.#room;
+    const { play, bend, inRoom } = this.#room;
     const drinker = dose && people.find(({ id }) => id === dose.by);
     if (this.#ears.isNews(`cup${k}`, cup) && drinker) play(gulp, drinker.at);
     if (!dose || !drinker) {
@@ -91,7 +92,9 @@ export class Mixing {
     if (chirps) play(chirp, drinker.at);
     bend(drinker, (skeleton) => {
       bendDrinker(dose, skeleton);
-      this.#draw(k, drawDose(dose, { prints, isFaceSeen: skeleton.head.visible, locate: (offset) => locate(skeleton.head, offset) }));
+      const { head } = skeleton;
+      head.updateWorldMatrix(true, false);
+      this.#draw(k, drawDose(dose, { prints, isFaceSeen: head.visible, locate: (offset) => inRoom(head.localToWorld(new THREE.Vector3(...offset))) }));
     });
   }
 

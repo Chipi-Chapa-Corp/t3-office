@@ -21,6 +21,7 @@ import { findSpot, type Wish } from "./placing.ts";
 import { boxCorners, collideThing, matrixOf } from "./spots.ts";
 import { tricksOn } from "./riding.ts";
 import { Skating } from "./skating.ts";
+import { isBehindGlass } from "./stock.ts";
 import { type ThingSpec, throwOf } from "./thing.ts";
 import type { Carriage, FoundThing, ThingStage } from "./thingStage.ts";
 import type { HeldThing, ThingStore } from "./thingStore.ts";
@@ -258,6 +259,11 @@ export class ThingHands {
     return true;
   }
 
+  receive(id: string, world: HandsWorld): void {
+    this.putDown(world);
+    this.#take(this.#stage.loose.find((thing) => thing.id === id)!, world, false);
+  }
+
   lose(world: HandsWorld, { velocity, spin }: Toss): void {
     const held = this.#store.heldBy(world.selfId);
     const carriage = held && this.#carriageOf(world.selfId, held.id);
@@ -352,10 +358,10 @@ export class ThingHands {
       if (Math.abs(thing.spot.at[1] - elevation) > SAME_STOREY) continue;
       const [dx, dy] = [thing.spot.at[0] / WORLD_SCALE - self.x, thing.spot.at[2] / WORLD_SCALE - self.y];
       const away = Math.hypot(dx, dy);
-      if (away * WORLD_SCALE > SIGHT_REACH || away > rivalDistance) continue;
+      if (away * WORLD_SCALE > SIGHT_REACH) continue;
       const off = sight ? offCentre(sight, thing) : Infinity;
       const gap = Math.min(away, ...thing.colliders.map((collider) => distanceToCollider(collider, self.x, self.y))) * WORLD_SCALE;
-      if (off >= 1 && (isSeen || gap > REACH || away * WORLD_SCALE > REACH + thing.spec.halfLength)) continue;
+      if (off >= 1 && (isSeen || away > rivalDistance || gap > REACH || away * WORLD_SCALE > REACH + thing.spec.halfLength)) continue;
       const facing = (dx * Math.sin(self.angle) + dy * Math.cos(self.angle)) / Math.max(1, away);
       const score = off < 1 ? off - LOOKED_AT : gap - facing * FACING_COUNTS;
       if (score < least) [best, least] = [thing, score];
@@ -363,8 +369,12 @@ export class ThingHands {
     return best;
   }
 
+  #loose(): readonly FoundThing[] {
+    return this.#stage.loose.filter(({ id }) => !isBehindGlass(id) || this.#store.get(id) !== null);
+  }
+
   #offered(): readonly FoundThing[] {
-    return [...this.#stage.loose, ...this.#stage.vacancies];
+    return [...this.#loose(), ...this.#stage.vacancies];
   }
 
   #placeFor({ id }: HeldThing, world: HandsWorld, isSeen = false): FoundThing | null {
@@ -504,7 +514,7 @@ export class ThingHands {
   }
 
   #strikeNearest(world: HandsWorld, rivalDistance: number): boolean {
-    const thing = this.#nearest(world, rivalDistance, this.#stage.loose);
+    const thing = this.#nearest(world, rivalDistance, this.#loose());
     if (!thing || !isSpringy(thing.spec)) return false;
     this.#footwork.leave();
     this.#sendOff(thing, strike(world.self.angle, world.aim, runningOf(world.self)), world);

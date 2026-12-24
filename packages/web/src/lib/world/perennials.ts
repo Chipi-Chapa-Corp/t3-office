@@ -86,25 +86,6 @@ function tulips(colors: readonly number[], seed: number): Sculptor {
   return m;
 }
 
-function lavender(): Sculptor {
-  const m = new Sculptor();
-  const rnd = seeded(31);
-  for (let i = 0; i < 17; i += 1) {
-    const a = i * GOLDEN;
-    const r = 0.058 * Math.sqrt(i);
-    const lean = 0.12 + r * 0.7;
-    const height = mix(0.36, 0.56, rnd());
-    const at = (t: number): Vec => [Math.cos(a) * (r + lean * t * t), height * t - 0.02, Math.sin(a) * (r + lean * t * t)];
-    m.tube([at(0), at(0.55), at(1)], [0.007, 0.006, 0.005], 3, () => 0x748a5c, (ring) => ring * 0.3);
-    for (let k = 0; k < 5; k += 1) {
-      const t = 0.6 + k * 0.09;
-      m.dome(at(t), [0.021 - k * 0.0022, 0.026, 0.021 - k * 0.0022], 2, 5, (up) => blend(0x5a4a86, 0xa796cf, up * 0.7 + k * 0.06), () => 1, -1, 0.5 + k * 0.05);
-    }
-  }
-  for (let i = 0; i < 12; i += 1) blade(m, [0, 0, 0], i * 0.55, 0.22, 0.012, 0.18, 0x5c7350, 0x92a67d);
-  return m;
-}
-
 function mound(m: Sculptor, { leaves, height, spread, length, width, tones: [low, high] }: Mound): void {
   for (let i = 0; i < leaves; i += 1) {
     const outer = (i + 0.5) / leaves;
@@ -236,7 +217,6 @@ function moorGrass(): Sculptor {
 export const PERENNIAL_RECIPES = {
   tulips_a: () => tulips([0xb9503f, 0xd98a4a, 0xe9c46a], 3),
   tulips_b: () => tulips([0xe9d9dc, 0xc78fa0, 0xa796cf], 5),
-  lavender,
   salvia,
   echinacea,
   allium,

@@ -32,7 +32,6 @@ import type {
   AgentStandKind,
   StandMedia,
   T3AttachmentKind,
-  T3BrowserTab,
   T3DeviceSession,
 } from "@t3-office/protocol";
 import { withBasePath } from "../lib/appUrl.ts";
@@ -49,7 +48,6 @@ export interface AgentStandBoardProps {
   readonly hostId: string | null;
   readonly threadId: string | null;
   readonly media: readonly AgentStandMediaItem[];
-  readonly browserTabs: readonly T3BrowserTab[];
   readonly devices: readonly T3DeviceSession[];
   readonly onSelectKind: (kind: AgentStandKind) => void;
   readonly onClose: () => void;
@@ -111,10 +109,6 @@ function normalizeDisplayUrl(rawUrl: string): string {
   return withBasePath(rawUrl);
 }
 
-function isHttpUrl(url: string): boolean {
-  return url.startsWith("http://") || url.startsWith("https://");
-}
-
 function formatPlatformLabel(platform: T3DeviceSession["platform"]): string {
   if (platform === "ios") return "iOS";
   if (platform === "android") return "Android";
@@ -163,7 +157,6 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
     hostId,
     threadId,
     media: visibleMedia,
-    browserTabs,
     devices,
     onSelectKind,
     onClose,
@@ -171,8 +164,6 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
   } = props;
 
   const [focusedMediaId, setFocusedMediaId] = useState<string | null>(null);
-  const [focusedTabId, setFocusedTabId] = useState<string | null>(null);
-  const [browserViewMode, setBrowserViewMode] = useState<"snapshot" | "live">("snapshot");
 
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
   const [streamGen, setStreamGen] = useState(1);
@@ -210,11 +201,6 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
   }, [focusedMediaId, visualMedia]);
 
   const focusedMedia = focusedMediaIndex >= 0 ? visualMedia[focusedMediaIndex]! : null;
-
-  const focusedTab = useMemo(
-    () => (focusedTabId ? browserTabs.find((tab) => tab.id === focusedTabId) ?? null : null),
-    [browserTabs, focusedTabId],
-  );
 
   const activeDevice = useMemo(() => {
     if (devices.length === 0) return null;
@@ -269,15 +255,9 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
 
   useEffect(() => {
     setFocusedMediaId(null);
-    setFocusedTabId(null);
     setOpenPopover("none");
     setActionNotice(null);
   }, [activeKind, threadId, open]);
-
-  useEffect(() => {
-    if (!focusedTab) return;
-    setBrowserViewMode(focusedTab.screenshotUrl ? "snapshot" : "live");
-  }, [focusedTab?.id, focusedTab?.screenshotUrl]);
 
   useEffect(() => {
     if (!open || activeKind !== "device" || !activeDevice) return;
@@ -510,8 +490,6 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
           setOpenPopover("none");
         } else if (focusedMedia) {
           setFocusedMediaId(null);
-        } else if (focusedTab) {
-          setFocusedTabId(null);
         } else {
           onClose();
         }
@@ -527,7 +505,7 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [open, activeKind, focusedMedia, focusedTab, openPopover, onClose, stepMedia]);
+  }, [open, activeKind, focusedMedia, openPopover, onClose, stepMedia]);
 
   if (!open) {
     return null;
@@ -721,150 +699,6 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
             </section>
           </>
         )}
-      </div>
-    );
-  };
-
-  const renderBrowserMode = () => {
-    if (browserTabs.length === 0) {
-      return (
-        <div className="stand-board-empty">
-          <Globe size={36} />
-          <span>No browser tabs open in this thread.</span>
-        </div>
-      );
-    }
-
-    if (focusedTab) {
-      const screenshotSrc = focusedTab.screenshotUrl
-        ? normalizeDisplayUrl(focusedTab.screenshotUrl)
-        : null;
-      const canEmbedLive = isHttpUrl(focusedTab.url);
-      const showLiveIframe = browserViewMode === "live" && canEmbedLive;
-
-      return (
-        <div className="stand-stage-view">
-          <div className="stand-stage-bar">
-            <div className="stand-stage-bar-left">
-              <button
-                type="button"
-                className="stand-board-btn"
-                onClick={() => setFocusedTabId(null)}
-              >
-                <ArrowLeft size={18} />
-                <span>All tabs</span>
-              </button>
-              <div className="stand-url-bar" title={focusedTab.url || focusedTab.title}>
-                {focusedTab.url || focusedTab.title}
-              </div>
-            </div>
-            <div className="stand-stage-bar-right">
-              {screenshotSrc && canEmbedLive && (
-                <>
-                  <button
-                    type="button"
-                    className={`stand-board-btn ${browserViewMode === "snapshot" ? "is-active" : ""}`}
-                    onClick={() => setBrowserViewMode("snapshot")}
-                  >
-                    Snapshot
-                  </button>
-                  <button
-                    type="button"
-                    className={`stand-board-btn ${browserViewMode === "live" ? "is-active" : ""}`}
-                    onClick={() => setBrowserViewMode("live")}
-                  >
-                    Live frame
-                  </button>
-                </>
-              )}
-              {canEmbedLive && (
-                <a
-                  className="stand-board-btn"
-                  href={focusedTab.url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <ArrowUpRight size={18} />
-                  <span>Open</span>
-                </a>
-              )}
-            </div>
-          </div>
-
-          {browserTabs.length > 1 && (
-            <div className="stand-substrip">
-              {browserTabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  className={`stand-substrip-pill ${tab.id === focusedTab.id ? "is-active" : ""}`}
-                  onClick={() => setFocusedTabId(tab.id)}
-                >
-                  <span className={`stand-status-dot ${tab.active ? "is-active" : ""}`} />
-                  <span>{tab.title}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="stand-browser-viewport">
-            {showLiveIframe ? (
-              <iframe
-                key={focusedTab.url}
-                src={focusedTab.url}
-                title={focusedTab.title}
-                sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-              />
-            ) : screenshotSrc ? (
-              <img src={screenshotSrc} alt={focusedTab.title} />
-            ) : (
-              <div className="stand-browser-placeholder">
-                <Globe size={38} />
-                <span>{focusedTab.title}</span>
-                {focusedTab.url && <span>{focusedTab.url}</span>}
-              </div>
-            )}
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <div className="stand-browser-grid">
-        {browserTabs.map((tab) => {
-          const thumbSrc = tab.screenshotUrl ? normalizeDisplayUrl(tab.screenshotUrl) : null;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              className="stand-browser-tile"
-              onClick={() => setFocusedTabId(tab.id)}
-            >
-              <div className="stand-browser-tile-head">
-                <span className={`stand-status-dot ${tab.active ? "is-active" : ""}`} />
-                <span className="stand-browser-tile-title">{tab.title}</span>
-              </div>
-              <div className="stand-browser-tile-preview">
-                {thumbSrc ? (
-                  <img src={thumbSrc} alt={tab.title} loading="lazy" />
-                ) : (
-                  <div className="stand-browser-placeholder">
-                    <Globe size={32} />
-                    <span>Open tab view</span>
-                  </div>
-                )}
-              </div>
-              <div className="stand-browser-tile-foot">
-                <span className="stand-browser-url">{tab.url || tab.id}</span>
-                {tab.viewport && (
-                  <span className="stand-stage-counter">
-                    {tab.viewport.width}×{tab.viewport.height}
-                  </span>
-                )}
-              </div>
-            </button>
-          );
-        })}
       </div>
     );
   };
@@ -1403,7 +1237,6 @@ export const AgentStandBoard = memo(function AgentStandBoard(props: AgentStandBo
 
       <main className={`stand-board-body ${activeKind === "device" ? "is-device-mode" : ""}`}>
         {activeKind === "media" && renderMediaMode()}
-        {activeKind === "browser" && renderBrowserMode()}
         {activeKind === "device" && renderDeviceMode()}
       </main>
     </div>,
