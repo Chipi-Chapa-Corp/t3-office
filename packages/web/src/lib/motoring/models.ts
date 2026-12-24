@@ -74,7 +74,7 @@ export const MODELS: Readonly<Record<ModelName, Model>> = {
       { ahead: -0.42, side: -0.34, hip: 0.37, door: -1, posture: { verb: "Get in", ...LOW_SEAT } },
     ],
     doors: { front: 0.36, rear: -0.5 },
-    helm: { ahead: -0.02, side: 0.34, up: 0.75, tilt: -1.2, radius: 0.185 },
+    helm: { ahead: -0.02, side: 0.34, up: 0.71, tilt: -1.2, radius: 0.185 },
     dials: [
       { ahead: 0.3, side: 0.415, up: 0.835, tilt: DIAL_TILT, radius: 0.062 },
       { ahead: 0.3, side: 0.265, up: 0.835, tilt: DIAL_TILT, radius: 0.062 },

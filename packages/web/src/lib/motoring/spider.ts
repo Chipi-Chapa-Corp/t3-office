@@ -71,7 +71,7 @@ function dial(a: Carver, { ahead, side, up, tilt, radius }: (typeof dials)[numbe
       const angle = DIAL_FROM + (DIAL_SWEEP * i) / marks;
       const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
       const isLong = i % 2 === 0;
-      a.box([isLong ? 0.005 : 0.003, isLong ? 0.016 : 0.01, 0.002], [-sin * radius * 0.82, -cos * radius * 0.82, 0.0065], i >= marks - 1 ? 0xc0392b : 0x2a2f3c, 0, { turn: [0, 0, -angle] });
+      a.box([isLong ? 0.005 : 0.003, isLong ? 0.016 : 0.01, 0.002], [-sin * radius * 0.82, -cos * radius * 0.82, 0.0135], i >= marks - 1 ? 0xc0392b : 0x2a2f3c, 0, { turn: [0, 0, -angle] });
     }
   });
 }

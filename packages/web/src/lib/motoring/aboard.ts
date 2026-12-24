@@ -27,9 +27,9 @@ export function placeHelm(body: THREE.Matrix4, { ahead, side, up, tilt }: Helm, 
   return into.makeRotationX(tilt).setPosition(side, up, ahead).premultiply(body);
 }
 
-export function sitAboard({ body, steer, model: { places, helm } }: Motor, index: number, { root, body: pivot, spine, neck }: Skeleton, bearer: BearerBody): void {
+export function sitAboard({ body, steer, model: { places, helm } }: Motor, index: number, { body: pivot, spine, neck }: Skeleton, bearer: BearerBody): void {
   const { side, hip, ahead, posture } = places[index]!;
-  const scale = root.scale.y;
+  const { scale, gait: { root } } = bearer;
   facing.setFromRotationMatrix(body);
   pivot.quaternion.copy(facing).multiply(reclined.setFromAxisAngle(RIGHT, posture.back));
   hips.set(side, hip, ahead).applyMatrix4(body).sub(root.position).divideScalar(scale);

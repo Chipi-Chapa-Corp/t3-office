@@ -52,8 +52,7 @@ export class Chase {
       const isInside = viewpoint.isFirstPerson;
       const bend = steer * this.#share * (isInside ? LOOKS_INTO_BEND.inside : LOOKS_INTO_BEND.outside) * Math.sign(speed);
       const rate = isInside ? FOLLOWS.inside : FOLLOWS.slow + (FOLLOWS.fast - FOLLOWS.slow) * this.#share;
-      const backwards = speed < 0 && !isInside ? Math.PI : 0;
-      yaw.current += turnBetween(yaw.current, facing + Math.PI + backwards + bend) * (1 - Math.exp(-dt * rate));
+      yaw.current += turnBetween(yaw.current, facing + Math.PI + bend) * (1 - Math.exp(-dt * rate));
     }
     this.#yaw = yaw.current;
   }

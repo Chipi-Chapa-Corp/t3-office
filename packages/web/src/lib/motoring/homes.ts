@@ -11,6 +11,7 @@ const FROM_KERB = 0.92;
 const STARTS_AT = 9;
 const STRIDE = 0.5;
 const ROOM = 0.3;
+const ROOM_TO_LEAVE = 7;
 const SEARCHED = 90;
 
 export function parkMotors({ plan, colliders }: Neighbourhood): readonly MotorHome[] {
@@ -25,7 +26,7 @@ export function parkMotors({ plan, colliders }: Neighbourhood): readonly MotorHo
     };
     for (const end = x + SEARCHED; x < end && !isFree(x); ) x += STRIDE;
     const home = { id: `motor:${name}`, model, x, z, yaw: Math.PI / 2, paint: paints[i % paints.length]! };
-    x += halfLength * 2 + ROOM * 2;
+    x += halfLength * 2 + ROOM_TO_LEAVE;
     return home;
   });
 }

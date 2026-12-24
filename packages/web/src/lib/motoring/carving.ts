@@ -31,8 +31,8 @@ function carveHelm(radius: number): Carver {
 
 function carveNeedle(): Carver {
   const a = new Carver(63, 0);
-  a.box([0.09, 0.82, 0.03], [0, -0.32, 0.13], 0xc0392b, 0);
-  a.cylinder(0.13, 0.08, [0, 0, 0.12], DARK.color, 0, 12);
+  a.box([0.09, 0.82, 0.03], [0, -0.32, 0.27], 0xc0392b, 0);
+  a.cylinder(0.13, 0.1, [0, 0, 0.22], DARK.color, 0, 12);
   return a;
 }
 
