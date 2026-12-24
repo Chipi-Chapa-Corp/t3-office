@@ -84,8 +84,8 @@ export class TunnelT3Transport implements T3Transport {
             dataBase64: Buffer.from(data).toString("base64"),
           });
         },
-        close(code, reason) {
-          send({ type: "ws_close", streamId, code, reason });
+        close: (code, reason) => {
+          if (this.#ws.readyState === this.#ws.OPEN) send({ type: "ws_close", streamId, code, reason });
         },
         onMessage(handler) {
           stream.messageHandlers.push(handler);
