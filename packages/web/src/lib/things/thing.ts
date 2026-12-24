@@ -10,6 +10,7 @@ export interface ThingHome {
   readonly y: number;
   readonly z: number;
   readonly rotY: number;
+  readonly pitch?: number;
 }
 
 export interface ThingMotion {
@@ -21,9 +22,10 @@ export interface ThingMotion {
   readonly beat: number;
   readonly used: number;
   readonly swing: readonly [side: number, ahead: number];
+  readonly feet: readonly [THREE.Matrix4, THREE.Matrix4] | null;
 }
 
-export const AT_REST: ThingMotion = { travel: 0, pedalling: 0, steer: 0, stands: false, step: 0, beat: 1, used: 0, swing: [0, 0] };
+export const AT_REST: ThingMotion = { travel: 0, pedalling: 0, steer: 0, stands: false, step: 0, beat: 1, used: 0, swing: [0, 0], feet: null };
 
 export const CALM = { seconds: 0, motion: (_seconds: number, end: ThingMotion) => end } as const;
 
@@ -81,6 +83,8 @@ export interface Seat {
   readonly metresPerPedalTurn: number;
 }
 
+export type RideOn = ({ readonly type: "bicycle" } & Seat) | { readonly type: "board" | "scooter" | "blades" };
+
 export type ThingCarry =
   | ({ readonly type: "held" } & Hold)
   | { readonly type: "beside"; readonly offset: readonly [side: number, ahead: number]; readonly grip: Grip };
@@ -99,7 +103,7 @@ export interface Throw {
 }
 
 export type ThingUse =
-  | { readonly type: "ride"; readonly start: string; readonly stop: string; readonly seat: Seat | null; readonly signals: Signals }
+  | { readonly type: "ride"; readonly start: string; readonly stop: string; readonly on: RideOn; readonly signals: Signals }
   | ({ readonly type: "throw"; readonly windUp: Hold | null } & Throw)
   | { readonly type: "release"; readonly start: string }
   | {
