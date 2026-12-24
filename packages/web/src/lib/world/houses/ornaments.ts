@@ -10,7 +10,9 @@ export const LINEN = [0xe6dcc8, 0x7f9fb5, 0xc9604f, 0xe0b05a, 0x5f7f78] as const
 const FOLDS = 4;
 const CHAIRS = [0xd98a5a, 0x5f8a86, 0xe8cf9a, 0xb8504a] as const;
 
-export function shutters({ stone }: Site, { x, y, w, h }: Opening, color: number, ajar: number): void {
+export function shutters(site: Site, { x, y, w, h }: Opening, color: number, ajar: number): void {
+  const { stone } = site;
+  site.keepClear({ x, y, w: w * 2.06, h }, 0);
   const leaf = w * 0.48;
   for (const side of [-1, 1]) {
     stone.within(x + side * (w / 2 + 0.05), 0, 0.02, -side * ajar, () => {
