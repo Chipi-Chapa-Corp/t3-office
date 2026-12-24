@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { type Collider, distanceToCollider, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
 import { cloneModel } from "../modelLoader.ts";
+import type { ThingHome } from "../things/thing.ts";
 import type { TrafficCar, VehiclePose, VehicleSpec } from "../vehicleRide.ts";
 import { ROAD_Y } from "./cityPlan.ts";
 import { type Garden, planGarden } from "./gardenPlan.ts";
@@ -65,6 +66,10 @@ export class Neighbourhood extends Place {
     this.centerZ = footprint.centerZ;
     this.walkInnerHalfW = footprint.width / 2 + 1.45;
     this.walkInnerHalfD = footprint.depth / 2 + 1.45;
+  }
+
+  get things(): readonly ThingHome[] {
+    return this.garden.things;
   }
 
   get traffic(): readonly TrafficCar[] {

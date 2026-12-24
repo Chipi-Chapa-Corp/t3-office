@@ -1,0 +1,83 @@
+import { type Collider, createCollider, type SolidShape, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
+import * as THREE from "three";
+import { type SolidProp, WORLD_SOLIDS } from "../world/solids.generated.ts";
+import type { ThingRest, ThingSpec } from "./thing.ts";
+
+const TILT = new THREE.Euler(0, 0, 0, "YXZ");
+const turn = new THREE.Quaternion();
+const corner = new THREE.Vector3();
+const facing = new THREE.Vector3();
+
+export interface Stance {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly pitch: number;
+}
+
+export function matrixOf({ at, turn: [x, y, z, w] }: ThingSpot, target = new THREE.Matrix4()): THREE.Matrix4 {
+  return target.makeRotationFromQuaternion(turn.set(x, y, z, w)).setPosition(...at);
+}
+
+export function restOn({ roll, lift }: ThingRest, { x, y, z, yaw, pitch }: Stance): ThingSpot {
+  turn.setFromEuler(TILT.set(pitch, yaw, roll));
+  return { at: [x, y + lift, z], turn: [turn.x, turn.y, turn.z, turn.w] };
+}
+
+export function restingAs({ turn: [x, y, z, w] }: ThingSpot, { rests }: ThingSpec): ThingRest {
+  const roll = TILT.setFromQuaternion(turn.set(x, y, z, w)).z;
+  return Object.values(rests).reduce((best, rest) => (Math.abs(rest.roll - roll) < Math.abs(best.roll - roll) ? rest : best));
+}
+
+function collideBox({ x, z, halfW, halfD, round: rim, bottom, top }: SolidShape, spot: ThingSpot, yaw: number): Collider {
+  const [ox, oy, oz] = spot.at;
+  const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+  const low = [Infinity, Infinity];
+  const high = [-Infinity, -Infinity];
+  let height = 0;
+  const [sx, sy, sz, sw] = spot.turn;
+  turn.set(sx, sy, sz, sw);
+  for (let i = 0; i < 8; i += 1) {
+    corner.set(x + (i & 1 ? 1 : -1) * (halfW + rim), i & 2 ? top : bottom, z + (i & 4 ? 1 : -1) * (halfD + rim)).applyQuaternion(turn);
+    const across = [corner.x * cos - corner.z * sin, corner.x * sin + corner.z * cos] as const;
+    across.forEach((value, axis) => {
+      low[axis] = Math.min(low[axis]!, value);
+      high[axis] = Math.max(high[axis]!, value);
+    });
+    height = Math.max(height, corner.y);
+  }
+  const [w, d] = [(low[0]! + high[0]!) / 2, (low[1]! + high[1]!) / 2];
+  return createCollider(
+    (ox + w * cos + d * sin) / WORLD_SCALE,
+    (oz - w * sin + d * cos) / WORLD_SCALE,
+    (high[0]! - low[0]!) / 2 / WORLD_SCALE,
+    (high[1]! - low[1]!) / 2 / WORLD_SCALE,
+    Math.max(0, oy) + height,
+    yaw,
+  );
+}
+
+export function collideThing(model: string, spot: ThingSpot): Collider[] {
+  const [x, y, z, w] = spot.turn;
+  facing.set(0, 0, 1).applyQuaternion(turn.set(x, y, z, w));
+  const yaw = Math.atan2(facing.x, facing.z);
+  return WORLD_SOLIDS[model as SolidProp].map((shape) => collideBox(shape, spot, yaw));
+}
+
+function reachAlong({ cos, sin, halfW, halfH, round: rim }: Collider, x: number, y: number): number {
+  return halfW * Math.abs(x * cos - y * sin) + halfH * Math.abs(x * sin + y * cos) + rim;
+}
+
+export function overlap(a: Collider, b: Collider): boolean {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  if (Math.abs(dx) >= a.reachX + b.reachX || Math.abs(dy) >= a.reachY + b.reachY) return false;
+  const distance = Math.hypot(dx, dy) || 1;
+  return [
+    [a.cos, -a.sin],
+    [a.sin, a.cos],
+    [b.cos, -b.sin],
+    [b.sin, b.cos],
+    [dx / distance, dy / distance],
+  ].every(([x, y]) => Math.abs(dx * x! + dy * y!) < reachAlong(a, x!, y!) + reachAlong(b, x!, y!));
+}
