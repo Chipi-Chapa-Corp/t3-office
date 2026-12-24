@@ -1,4 +1,4 @@
-import type { Bench, SolidShape } from "@t3-office/protocol";
+import type { Bench, Look, SolidShape } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { RaisedBlock } from "../world/architecture.ts";
@@ -7,7 +7,7 @@ import type { KeeperPose } from "../world/keeper.ts";
 import type { PackedKit } from "../world/kitFormat.ts";
 import type { Placement, Quad } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
-import type { SeatPose } from "../world/seatPoses.ts";
+import type { Posture, SeatPose } from "../world/seatPoses.ts";
 import type { Site } from "../world/site.ts";
 
 export type Recipes = Readonly<Record<string, () => Carver>>;
@@ -125,8 +125,22 @@ export interface Running {
   step(moment: Moment): void;
 }
 
+export interface Errand {
+  readonly at: Vec;
+  readonly turn: number;
+  readonly posture: Posture | null;
+  readonly hands: Pick<KeeperPose, "right" | "left" | "headPitch" | "isWaving"> | null;
+  readonly isGoingOut: boolean;
+}
+
+export interface Resident {
+  readonly look: Look;
+  errandAt(moment: Pick<Moment, "clock" | "hour" | "guests"> & { readonly knockedAt: number }): Errand;
+}
+
 export interface Venue<Moving extends string = string> {
   furnish(room: Room): Furnishing<Moving>;
   letSunIn?(site: Site, sun: { readonly x: number; readonly y: number; readonly z: number }): void;
   run(room: LiveRoom<Moving>): Running;
+  readonly resident?: Resident;
 }

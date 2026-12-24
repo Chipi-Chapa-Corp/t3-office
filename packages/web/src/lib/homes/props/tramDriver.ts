@@ -149,7 +149,7 @@ function tramBench(a: Carver): void {
 
 function stopPole(a: Carver): void {
   a.cylinder(0.2, 0.05, [0, -0.22, 0], IRON, 0.015, 16);
-  a.cylinder(0.022, 2.05, [0, -0.22, 0.04], GREEN, 0, 8);
+  a.cylinder(0.022, 1.68, [0, -0.22, 0.04], GREEN, 0, 8);
   a.cylinder(0.2, 0.024, [0, -0.208, 1.9], 0xf0c04c, 0.006, 24, { turn: [UP, 0, 0] });
   a.ring(0.18, 0.011, [0, -0.235, 1.9], GREEN, 24, 5, [UP, 0, 0]);
   a.write("4", 0.2, [0, -0.24, 1.9], GREEN, [0, 0, 0], 0.016);

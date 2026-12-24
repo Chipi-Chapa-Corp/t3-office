@@ -1,7 +1,7 @@
 import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
-import { KNOCKING } from "../homes/fittings/rings.ts";
+import { KNOCKING, LATCH } from "../homes/fittings/rings.ts";
 import { onRelease } from "../releases.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { ThingHint } from "../things/thingHands.ts";
@@ -10,13 +10,17 @@ import { toLocalSpot, toWorldSpot } from "../world/plan.ts";
 import type { TownSeat } from "../world/seats.ts";
 import { ARM, type LivingVenue, raiseVenue, type VenueFrame, type Visitor } from "./livingVenue.ts";
 import { isInside, type Premises } from "./premises.ts";
-import type { Deed } from "./venue.ts";
+import type { Deed, Ring } from "./venue.ts";
 import { VenuePackage } from "./venuePackage.ts";
 
 const IN_THE_STREET = { open: 45, close: 70 } as const;
 const IN_THE_HOUSE = { open: 14, close: 24 } as const;
 const STOREY_APART = 2;
 const KNOCK = { height: 1.35, answeredAfter: 1.1, staysOpenFor: 20, heardWithin: 12 } as const;
+
+type Entry = "knock" | "key";
+const VERBS: Readonly<Record<Entry, string>> = { knock: "Knock", key: "Take the key from under the mat" };
+const RINGS: Readonly<Record<Entry, Ring>> = { knock: KNOCKING, key: LATCH };
 
 const packages = new Map<string, VenuePackage>();
 
@@ -34,6 +38,7 @@ class Address {
   raising: ReturnType<typeof raiseVenue> | null = null;
   living: LivingVenue | null = null;
   isAdmitting: boolean;
+  #hour = 0;
   #heardAt: number | null = null;
 
   constructor(readonly premises: Premises) {
@@ -63,14 +68,15 @@ class Address {
     return isInside(room, [across, y - stance.y, out]);
   }
 
-  answer({ benches, clock, visitors, focus, sounds }: Pick<VenueFrame, "benches" | "clock" | "focus" | "sounds"> & { readonly visitors: readonly Visitor[] }): boolean {
+  answer({ benches, clock, hour, visitors, focus, sounds }: Pick<VenueFrame, "benches" | "clock" | "hour" | "focus" | "sounds"> & { readonly visitors: readonly Visitor[] }): boolean {
     const { knockAt, stance } = this.premises;
     if (!knockAt) return true;
+    this.#hour = hour;
     const knocked = benches.get(this.#note);
     const since = knocked ? clock - knocked.at / 1000 : Infinity;
     if (knocked && knocked.at !== this.#heardAt && since < KNOCK.answeredAfter) {
       const volume = 1 - Math.hypot(focus.x - stance.x, focus.y - stance.y, focus.z - stance.z) / KNOCK.heardWithin;
-      if (volume > 0) sounds.play(KNOCKING, volume);
+      if (volume > 0) sounds.play(RINGS[knocked.work as Entry], volume);
       this.#heardAt = knocked.at;
     }
     const isSomebodyIn = visitors.some(({ spot }) => this.holds(spot));
@@ -84,7 +90,8 @@ class Address {
     const { x, z } = toWorldSpot(stance, knockAt.x, knockAt.z);
     const away = Math.hypot(x - feet.x, z - feet.z);
     if (away > ARM) return null;
-    const deed: Deed = { at: [knockAt.x, KNOCK.height, knockAt.z], verb: "Knock", press: () => benches.work(this.#note, "knock") };
+    const entry: Entry = knockAt.isOut(this.#hour) ? "key" : "knock";
+    const deed: Deed = { at: [knockAt.x, KNOCK.height, knockAt.z], verb: VERBS[entry], press: () => benches.work(this.#note, entry) };
     return { ...deed, away, hint: { at: [x, stance.y + KNOCK.height, z], keys: [["E", deed.verb]] } };
   }
 }
@@ -112,6 +119,10 @@ export class Venues implements Fixture {
 
   livingAt(spot: Pick<THREE.Vector3, "x" | "y" | "z">): LivingVenue | null {
     return this.#living.find((living) => living.holds(spot)) ?? null;
+  }
+
+  get homes(): readonly LivingVenue[] {
+    return this.#living.filter(({ resident }) => resident);
   }
 
   get colliders(): readonly Collider[] {

@@ -31,6 +31,7 @@ import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
 import { enableLitChannel, PaintPass } from "./paintPass.ts";
+import { Residents } from "../venues/residents.ts";
 import { Shopkeepers } from "./shopkeepers.ts";
 import { Sky } from "./sky.ts";
 import { Songbirds } from "./songbirds.ts";
@@ -124,6 +125,7 @@ export class WorldStage {
   #exterior: Exterior | null = null;
   readonly #town = new Town();
   readonly #keepers = new Shopkeepers();
+  readonly #residents = new Residents();
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: SceneRenderer, atmosphere: ProductionAtmospherePipeline) {
     this.#scene = scene;
@@ -189,6 +191,7 @@ export class WorldStage {
     if (frame.venues) shops.venues.step({ ...frame.venues, dt, clock: frame.clockSec, hour: frame.hour, day: frame.day, focus: frame.focus });
     shops.stepBlinds(dt);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
+    this.#residents.step(shops.venues.homes, frame.crowd, frame.focus, frame.clockSec, dt);
     const { cellar: below } = frame.place.plan;
     if (cellar.approach(frame.focus, frame.place.cellarDoor.openness > 0 || this.#cutaway.shareOf(below) > 0)) this.#renderer.shadowMap.needsUpdate = true;
     const room = frame.place.roomAt(frame.focus.x, frame.focus.z, frame.focus.y);
@@ -221,6 +224,7 @@ export class WorldStage {
     this.#clearExterior();
     this.#town.dispose();
     this.#keepers.dispose();
+    this.#residents.dispose();
     this.#light.dispose();
     this.#pass.dispose();
     this.#sky.dispose();

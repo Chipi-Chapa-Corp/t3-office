@@ -1,14 +1,18 @@
 import * as THREE from "three";
-import { type Collider, distanceToCollider, WORLD_SCALE } from "@t3-office/protocol";
+import { BODY_SLAB, type Collider, distanceToCollider, WORLD_SCALE } from "@t3-office/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bakeVenue } from "../../../../bake/bakeVenue.ts";
 import { BenchStore } from "../../benchStore.ts";
+import { Crowd } from "../../people/crowd.ts";
+import { emptyFigure } from "../../people/figures.ts";
 import { stubBrowser } from "../../physics/testing/realModels.ts";
 import { OfficeSoundEngine } from "../../soundEngine.ts";
 import type { VenueFrame } from "../../venues/livingVenue.ts";
+import { Residents } from "../../venues/residents.ts";
 import { Venues } from "../../venues/venues.ts";
 import { OPEN_HOUSES } from "../../world/houseRow.ts";
-import { type Building, toWorldSpot } from "../../world/plan.ts";
+import { BLOCK_Y } from "../../world/levels.ts";
+import { type Building, toLocalSpot, toWorldSpot } from "../../world/plan.ts";
 import { flatAt, flatsIn } from "./index.ts";
 import * as synth from "./synth_builder/models.ts";
 import * as tram from "./tram_driver/models.ts";
@@ -27,30 +31,41 @@ function visit() {
   const benches = new BenchStore(() => undefined, () => clock * 1000);
   const sounds = new OfficeSoundEngine();
   const played = vi.spyOn(sounds, "play");
+  const crowd = new Crowd(async () => emptyFigure());
+  const entered = vi.spyOn(crowd, "enter");
+  const residents = new Residents();
   const spotAt = ([across, out]: readonly [number, number]) => {
     const { x, z } = toWorldSpot(home.stance, across, out);
     return new THREE.Vector3(x, home.stance.y, z);
   };
-  const wait = async (seconds: number, at: readonly [number, number]) => {
+  const wait = async (seconds: number, at: readonly [number, number], hour = 12) => {
     const spot = spotAt(at);
-    const frame: Omit<VenueFrame, "clock"> = { dt: 1 / 20, hour: 12, day: 1, focus: spot, visitors: [{ id: "you", spot, seat: null }], selfId: "you", sounds, benches };
+    const frame: Omit<VenueFrame, "clock"> = { dt: 1 / 20, hour, day: 1, focus: spot, visitors: [{ id: "you", spot, seat: null }], selfId: "you", sounds, benches };
     for (let time = 0; time < seconds; time += 1 / 20) {
       clock += 1 / 20;
       venues.step({ ...frame, clock });
+      residents.step(venues.homes, crowd, spot, clock, 1 / 20);
       await Promise.resolve();
     }
     await new Promise((resolve) => setTimeout(resolve, 0));
   };
   const blocks = (at: readonly [number, number]) => {
     const { x, z } = spotAt(at);
-    return venues.collidersNear(x, z).some((collider: Collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) <= 0);
+    const feet = home.stance.y - BLOCK_Y;
+    const isInTheWay = ({ bottom, top }: Collider) => bottom < feet + BODY_SLAB.to && top > feet + BODY_SLAB.from;
+    return venues.collidersNear(x, z).some((collider) => isInTheWay(collider) && distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) <= 0);
   };
-  const isLetIn = () =>
+  const isLetIn = (hour = 12) =>
     vi.waitFor(async () => {
-      await wait(0.05, LANDING);
+      await wait(0.25, LANDING, hour);
       expect(venues.isLocked(EMIL)).toBe(false);
     });
-  return { home, venues, wait, isLetIn, blocks, spotAt, played, deed: (at: readonly [number, number]) => venues.deedNear(spotAt(at), HOUSE.rotY + Math.PI / 2) };
+  const tenant = () => {
+    const { x, z } = entered.mock.results[0]!.value.skeleton.root.getWorldPosition(new THREE.Vector3());
+    const { across, out } = toLocalSpot(home.stance, x, z);
+    return [across, out] as const;
+  };
+  return { home, venues, wait, isLetIn, blocks, spotAt, played, tenant, deed: (at: readonly [number, number]) => venues.deedNear(spotAt(at), HOUSE.rotY + Math.PI / 2) };
 }
 
 beforeEach(() => {
@@ -112,6 +127,40 @@ describe("a flat behind a knock", () => {
     const upstairs = spotAt(INSIDE);
     upstairs.y += 2.75;
     expect(venues.livingAt(upstairs)).toBeNull();
+  });
+
+  it("has a tenant who comes to the door, then goes about the day without walking through anything", async () => {
+    const { wait, isLetIn, deed, blocks, venues, tenant } = visit();
+    await wait(1, LANDING);
+    deed(LANDING)!.press();
+    await isLetIn();
+    await wait(6, LANDING);
+    expect(Math.hypot(tenant()[0] - EMIL.door.x, tenant()[1] - EMIL.door.z)).toBeLessThan(1.1);
+    const seats: (readonly [number, number])[] = [];
+    const [through, visited] = [[] as string[], new Set<string>()];
+    let before = tenant();
+    for (let time = 0; time < 200; time += 1 / 20) {
+      await wait(1 / 20, INSIDE);
+      const { at, posture } = venues.livingIn(EMIL)!.errand!;
+      const here = tenant();
+      visited.add(at.join());
+      if (posture) seats.push([at[0], at[2]]);
+      expect(Math.hypot(here[0] - before[0], here[1] - before[1])).toBeLessThan(0.2);
+      if (blocks(here) && !seats.some(([x, z]) => Math.hypot(x - here[0], z - here[1]) < 0.75)) through.push(here.map((v) => v.toFixed(2)).join(", "));
+      before = here;
+    }
+    expect(visited.size).toBeGreaterThan(2);
+    expect(through).toEqual([]);
+  }, 60_000);
+
+  it("is empty while the tenant is out, and the key is under the mat", async () => {
+    const { wait, deed, venues, isLetIn } = visit();
+    await wait(1, LANDING, 6);
+    const key = deed(LANDING)!;
+    expect(key.verb).toBe("Take the key from under the mat");
+    key.press();
+    await isLetIn(6);
+    expect(venues.livingIn(EMIL)!.errand!.isGoingOut).toBe(true);
   });
 
   it("has solid partitions with free doorways", async () => {

@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { type Spot, Ways } from "./ways.ts";
+
+const ROOM = [{ x0: 0, x1: 4, z0: 0, z1: 4 }];
+const WALL = { x0: 1.9, x1: 2.1, gap: 3.2 } as const;
+const isClearOfTheWall = ([x, z]: Spot) => z > WALL.gap || x < WALL.x0 - 0.2 || x > WALL.x1 + 0.2;
+
+function samples(from: Spot, way: readonly Spot[]): Spot[] {
+  return way.flatMap((to, i) => {
+    const [a, b] = [way[i - 1] ?? from, to];
+    return Array.from({ length: 20 }, (_, k): Spot => [a[0] + ((b[0] - a[0]) * k) / 19, a[1] + ((b[1] - a[1]) * k) / 19]);
+  });
+}
+
+describe("a way through a room", () => {
+  it("goes straight where nothing stands between", () => {
+    expect(new Ways(ROOM, () => true).between([0.5, 0.5], [3.5, 3])).toEqual([[3.5, 3]]);
+  });
+
+  it("goes round a wall through its doorway, never through it", () => {
+    const way = new Ways(ROOM, isClearOfTheWall).between([0.5, 0.5], [3.5, 0.5]);
+    expect(way.at(-1)).toEqual([3.5, 0.5]);
+    expect(samples([0.5, 0.5], way).filter(([x, z]) => z < WALL.gap - 0.15 && x > WALL.x0 && x < WALL.x1)).toEqual([]);
+  });
+
+  it("stops in front of a place where nobody can stand", () => {
+    const isClear = ([x, z]: Spot) => Math.hypot(x - 3, z - 3) > 0.6;
+    const [x, z] = new Ways(ROOM, isClear).between([0.5, 0.5], [3, 3]).at(-1)!;
+    expect(Math.hypot(x - 3, z - 3)).toBeGreaterThan(0.6);
+    expect(Math.hypot(x - 3, z - 3)).toBeLessThan(0.9);
+  });
+});

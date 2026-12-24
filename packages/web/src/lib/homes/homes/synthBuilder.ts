@@ -1,6 +1,9 @@
+import { defaultLook, type Look } from "@t3-office/protocol";
 import { CEILING, type Window } from "../flat.ts";
 import type { Household } from "../fittings/fitting.ts";
 import { bareWindow, beside, doormat, drawers, fridge, lamp, SEATS, sitOn, stand, steady, stove, tap, toilet } from "../fittings/household.ts";
+import { atWork, livesBy, seatedAt, standing } from "../fittings/resident.ts";
+import { OUT } from "../flats/outings.ts";
 import { against, daylight, glow, put } from "../furnishing.ts";
 import { STEP_PADS } from "../props/synthBuilder.ts";
 import type { Decor, Room, Shell } from "../rooms.ts";
@@ -17,6 +20,26 @@ const ROOMS = {
   nook: { x0: -3.5, x1: -1.6, z0: -2.65, z1: -0.3, decor: { ...INK, wall: 0x6a3f5e } },
   bath: { x0: -1.5, x1: 0.45, z0: -6.3, z1: -4.2, decor: { ...INK, wall: 0xd9b24a, pattern: 3, floor: "tiles", ground: 0x2b3038 } },
 } as const satisfies Readonly<Record<string, Room>>;
+const BED = [0.42, 1].map((out) => pose([0.12, 0.6, out], HALF_PI, LYING));
+const JUNO: Look = {
+  ...defaultLook("Juno"),
+  skin: 0xb0754b,
+  build: "slim",
+  brows: "arched",
+  freckles: "light",
+  hair: "bun",
+  hairColor: 0xd9839a,
+  top: "tee",
+  topColor: 0x4a9a96,
+  topPattern: "stripes",
+  topAccent: 0xf5efe2,
+  bottom: "overalls",
+  bottomColor: 0x24304a,
+  shoes: "boots",
+  shoesColor: 0xe2a63d,
+  headphones: "over-ear",
+  headphonesColor: 0xe59aa0,
+};
 
 export function shapeSynthBuilder(windows: readonly Window[]): Shell {
   return {
@@ -38,7 +61,24 @@ export function synthBuilder(): Household {
   const onDesk = (asset: string, across: number, out: number, turn: number, tint?: number) => ({ asset, at: beside(desk, [across, 0.82, out]), turn: turn - HALF_PI, ...(tint === undefined ? {} : { tint }) });
   const partsCabinet = against(studio, "back", 0.52, "synth_drawers");
   const board = beside(desk, [-0.12, 0.89, 0.1]);
+  const atTheWall = put("home_chair", 2.4, -2.2, { tint: 0xf08a3c, turn: HALF_PI });
+  const atTheDesk = put("home_chair", 0.1, -2.1, { tint: 0x40a89a, turn: HALF_PI });
+  const bed = against(nook, "left", 1.2, "synth_bed", { tint: 0x3f86b8 });
   return {
+    resident: livesBy({
+      look: JUNO,
+      door: standing(-0.75, -2.75, -2.08),
+      bed: seatedAt(bed, BED[1]!),
+      out: OUT.synth_builder,
+      asleep: [6, 13.5],
+      tasks: [
+        { ...seatedAt(atTheDesk, SEATS.home_chair[0]), hands: atWork(4.3) },
+        { ...seatedAt(atTheWall, SEATS.home_chair[0]), hands: atWork(2.2) },
+        { ...standing(-0.6, -1, 0), hands: atWork(5.1) },
+        { ...seatedAt(atTheDesk, SEATS.home_chair[0]), hands: atWork(4.3) },
+        { ...standing(2.65, -5.35, Math.PI), hands: atWork(1.7) },
+      ],
+    }),
     fittings: {
       loop: sequencer({
         pads: Array.from({ length: STEP_PADS }, (_, i) => against(studio, "right", 1.89 + (i - 3.5) * 0.136, "synth_pad", { out: 0.3, up: 0.79 })),
@@ -53,7 +93,7 @@ export function synthBuilder(): Household {
         ...[0.62, 3.14].map((along) => against(studio, "right", along, "synth_speaker", { scale: [1, 0.8, 1] })),
         put("synth_plant", 1.98, -0.12),
       ),
-      chairs: sitOn({ home_chair: SEATS.home_chair }, put("home_chair", 2.4, -2.2, { tint: 0xf08a3c, turn: HALF_PI }), put("home_chair", 0.1, -2.1, { tint: 0x40a89a, turn: HALF_PI })),
+      chairs: sitOn({ home_chair: SEATS.home_chair }, atTheWall, atTheDesk),
       keys: keyboard(against(studio, "street", 4.1, "synth_keys"), [-0.6, 0.95, -0.7]),
       neon: glowing(against(studio, "back", 0.95, "synth_neon", { up: 1.9 }), [-0.3, 1.7, -3.7], PINK, 2.6, "neon"),
       lava: glowing(put("synth_lava", -0.93, -3.98, { up: 1.2 }), [-0.95, 1.3, -3.75], 0xff7a4a, 0.8, "lava lamp"),
@@ -87,7 +127,7 @@ export function synthBuilder(): Household {
       cords: stand(against(kitchen, "right", 1.3, "synth_cords")),
       kitchen: lamp(put("home_ceiling_lamp", 2, -5.1, { up: CEILING.underCornice, tint: 0xf08a3c }), glow(2, 1.8, -5.1, 0xffb070, 1.5, 3.4), [0.75, 1.2, -4.45]),
 
-      bed: sitOn({ synth_bed: [0.42, 1].map((out) => pose([0.12, 0.6, out], HALF_PI, LYING)) }, against(nook, "left", 1.2, "synth_bed", { tint: 0x3f86b8 })),
+      bed: sitOn({ synth_bed: BED }, bed),
       foam: stand(...[0, 1, 2].flatMap((i) => [0, 1].map((k) => against(nook, "left", 0.55 + i * 0.52, "synth_foam", { up: 1.3 + k * 0.52, tint: (i + k) % 2 ? 0x23262f : 0xd9486e })))),
       nook_window: bareWindow(daylight(-2.75, -0.7, 2.2, 3.5)),
 

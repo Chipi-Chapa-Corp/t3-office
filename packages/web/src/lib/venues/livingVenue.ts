@@ -1,4 +1,4 @@
-import { BODY_SLAB, type Collider, placeSolids, raiseCollider, TOWN_SEAT } from "@t3-office/protocol";
+import { BODY_SLAB, type Collider, distanceToCollider, placeSolids, raiseCollider, TOWN_SEAT, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
 import { ColliderField } from "../colliderField.ts";
@@ -6,7 +6,7 @@ import type { Skeleton } from "../people/skeleton.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { RaisedBlock } from "../world/architecture.ts";
-import type { KeeperPose } from "../world/keeper.ts";
+import { KEEPER_GIRTH, type KeeperPose } from "../world/keeper.ts";
 import { type Fixture, KitBatch, kitUniforms } from "../world/kitBatch.ts";
 import { BLOCK_Y } from "../world/levels.ts";
 import { type Placement, type Stance, toLocalSpot, toWorldSpot } from "../world/plan.ts";
@@ -18,8 +18,9 @@ import { collideKeeper } from "../world/solids.ts";
 import { wrapTown } from "../world/townMesh.ts";
 import { glazeRoom } from "./panes.ts";
 import { isInside } from "./premises.ts";
-import type { Deed, Furnishing, Guest, LiveRoom, Moment, Piece, Ring, Room, Running } from "./venue.ts";
+import type { Deed, Errand, Furnishing, Guest, LiveRoom, Moment, Piece, Ring, Room, Running } from "./venue.ts";
 import type { OpenVenue } from "./venuePackage.ts";
+import { Ways } from "./ways.ts";
 
 const CARRIES = 14;
 const THROUGH_THE_WALL = 0.3;
@@ -105,6 +106,8 @@ export class LivingVenue {
   readonly post: Stance | null;
   readonly seats: TownSeats;
   readonly colliders: ColliderField;
+  readonly resident: OpenVenue["venue"]["resident"];
+  readonly #ways: Ways;
   readonly #name: string;
   readonly #stance: Stance;
   readonly #room: Room;
@@ -118,6 +121,7 @@ export class LivingVenue {
   #deeds: Deed[] = [];
   #bends = new Map<string, (skeleton: Skeleton) => void>();
   #direction: { readonly spot: Stance; readonly pose: KeeperPose } | null = null;
+  #errand: Errand | null = null;
 
   constructor(name: string, stance: Stance, room: Room, { furnishing, placements, batch, around, colliders }: Fitted, venue: OpenVenue["venue"], benches: BenchStore) {
     const { pieces, moving, seats, keys, keeper, lights } = furnishing;
@@ -131,6 +135,12 @@ export class LivingVenue {
     this.post = keeper && { ...this.#toWorld(keeper.at), rotY: stance.rotY + keeper.turn };
     this.seats = new TownSeats(placements, seats, `${TOWN_SEAT}${this.#name}-`);
     this.colliders = new ColliderField([...colliders, ...(this.post ? [collideKeeper(this.post)] : [])]);
+    this.resident = venue.resident;
+    this.#ways = new Ways(room.parts, ([across, out]) => {
+      const { x, y, z } = this.#toWorld([across, 0, out]);
+      const feet = y - BLOCK_Y;
+      return this.colliders.around(x / WORLD_SCALE, z / WORLD_SCALE).every((collider) => collider.bottom > feet + BODY_SLAB.to || collider.top < feet + BODY_SLAB.from || distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) > KEEPER_GIRTH / WORLD_SCALE);
+    });
     this.root.add(...this.#fixtures.map(({ root }) => root));
     this.#running = venue.run(this.#open(batch, pieces.length, moving));
   }
@@ -141,6 +151,24 @@ export class LivingVenue {
 
   get direction(): { readonly spot: Stance; readonly pose: KeeperPose } | null {
     return this.#direction;
+  }
+
+  get errand(): Errand | null {
+    return this.#errand;
+  }
+
+  facing(turn: number): number {
+    return this.#stance.rotY + turn;
+  }
+
+  floorAt([across, , out]: Vec): THREE.Vector3 {
+    const { x, y, z } = this.#toWorld([across, 0, out]);
+    return new THREE.Vector3(x, y, z);
+  }
+
+  wayBetween(from: THREE.Vector3, to: Vec): THREE.Vector3[] {
+    const [across, , out] = this.#inRoom(from);
+    return this.#ways.between([across, out], [to[0], to[2]]).map((spot) => this.floorAt([spot[0], 0, spot[1]]));
   }
 
   holds(spot: Pick<THREE.Vector3, "x" | "y" | "z">): boolean {
@@ -155,6 +183,8 @@ export class LivingVenue {
     });
     if (!guests.some(({ isYou, seat }) => isYou && seat)) this.#held.clear();
     this.#running.step({ dt, clock, hour, day, guests, held: this.#held });
+    const knocked = benches.get(`${this.#name}-door`);
+    this.#errand = this.resident?.errandAt({ clock, hour, guests, knockedAt: knocked ? knocked.at / 1000 : -Infinity }) ?? null;
     const listener = this.#inRoom(focus);
     const loudness = isInside(this.#room, listener) ? 1 : THROUGH_THE_WALL;
     for (const { ring, at } of this.#rung) {

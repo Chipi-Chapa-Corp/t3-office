@@ -1,4 +1,4 @@
-import type { Furnishing, LiveRoom, Moment, Running, Venue } from "../../venues/venue.ts";
+import type { Furnishing, LiveRoom, Moment, Resident, Running, Venue } from "../../venues/venue.ts";
 
 export interface Fitting extends Omit<Furnishing, "keeper"> {
   run(live: LiveRoom): (moment: Moment) => void;
@@ -6,6 +6,7 @@ export interface Fitting extends Omit<Furnishing, "keeper"> {
 
 export interface Household {
   readonly fittings: Readonly<Record<string, Fitting>>;
+  readonly resident: Resident;
 }
 
 export const STILL: Fitting = { pieces: [], moving: {}, panes: [], seats: {}, keys: {}, lights: [], run: () => () => undefined };
@@ -27,10 +28,11 @@ function narrowTo(live: LiveRoom, key: string, firstLight: number): LiveRoom {
   };
 }
 
-export function moveIn({ fittings }: Household): Venue {
+export function moveIn({ fittings, resident }: Household): Venue {
   const own = Object.entries(fittings);
   const all = own.map(([, fitting]) => fitting);
   return {
+    resident,
     furnish: () => ({
       pieces: all.flatMap(({ pieces }) => pieces),
       moving: Object.fromEntries(own.flatMap(([key, { moving }]) => prefixed(key, moving))),

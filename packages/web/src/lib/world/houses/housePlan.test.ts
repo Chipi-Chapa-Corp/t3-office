@@ -38,7 +38,7 @@ function planAll(rooms: readonly [number, number]): Planned[] {
 }
 
 const all = planAll([8, 7]);
-const letTo = ({ flats }: HousePlan): Tenants => Object.fromEntries(flats.map(({ id }) => [id, "somebody"]));
+const letTo = ({ flats }: HousePlan): Tenants => Object.fromEntries(flats.map(({ id }) => [id, "tram_driver" as const]));
 
 function reach({ building, plan }: Planned, tenants: Tenants): { readonly flats: readonly string[]; readonly highest: number } {
   const floors = new Floors([floorHouse(building, plan)], () => BLOCK_Y);

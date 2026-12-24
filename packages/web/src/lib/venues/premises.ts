@@ -12,6 +12,7 @@ const DEEPEST_STEP = 0.5;
 export interface Threshold {
   readonly x: number;
   readonly z: number;
+  isOut(hour: number): boolean;
 }
 
 export interface Premises {

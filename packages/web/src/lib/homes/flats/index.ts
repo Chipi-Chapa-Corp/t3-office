@@ -4,6 +4,7 @@ import { type Flat, PARTITION, THICK } from "../../world/houses/housePlan.ts";
 import { HOUSES } from "../../world/houses/open/addresses.ts";
 import { BLOCK_Y } from "../../world/levels.ts";
 import { type Address, type Building, toWorldSpot } from "../../world/plan.ts";
+import { isWithin, OUT } from "./outings.ts";
 
 const ON_THE_FLOOR = 0.5;
 
@@ -26,7 +27,7 @@ export function flatsIn(buildings: readonly Building[]): Premises[] {
       const { door, parts } = flat;
       const { y, height } = plan.storeys[door.storey]!;
       const room = { halfWidth: building.w / 2 - THICK.party, back: THICK.street - building.d, front: -THICK.street, height, deep: ON_THE_FLOOR, doorX: door.x, paint: 0, seed: building.seed, parts };
-      return [{ key: flat, name, quarter: "flats", stance: { x: building.x, y: BLOCK_Y + y, z: building.z, rotY: building.rotY }, room, doorway: shutDoor(building, door, y), knockAt: { x: door.x, z: door.z } }];
+      return [{ key: flat, name, quarter: "flats", stance: { x: building.x, y: BLOCK_Y + y, z: building.z, rotY: building.rotY }, room, doorway: shutDoor(building, door, y), knockAt: { x: door.x, z: door.z, isOut: (hour) => isWithin(hour, OUT[name]) } }];
     });
   });
 }
