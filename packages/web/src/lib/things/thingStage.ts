@@ -155,8 +155,8 @@ export class ThingStage {
     return this.#colliders;
   }
 
-  outlineOf(spec: ThingSpec, way: Leaning): Outline | null {
-    return this.#drawn?.kit ? outlineOf(this.#drawn.kit, spec, way) : null;
+  *outlineOf(spec: ThingSpec, way: Leaning): Generator<null, Outline | null> {
+    return this.#drawn?.kit ? yield* outlineOf(this.#drawn.kit, spec, way) : null;
   }
 
   surfaceIn(roots: readonly THREE.Object3D[], around: THREE.Box3): Surface {
