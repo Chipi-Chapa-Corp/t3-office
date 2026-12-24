@@ -2,7 +2,7 @@ import { type OfficeLayout, buildOfficeColliders, buildOfficeNavGrid } from "@t3
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { findChairSpot, findSpotBesideChair } from "./agentRide3d.ts";
-import { type WalkPoint, type Walker, findWalkRoute, getWalkerLimbs, stepWalk } from "./agentWalk3d.ts";
+import { NO_DETOUR, type WalkPoint, type Walker, findWalkRoute, getWalkerLimbs, stepWalk } from "./agentWalk3d.ts";
 import { resolveCircleCollisions } from "./collisions.ts";
 import { toLayoutX, toLayoutY, toWorldX, toWorldZ } from "./office3dBuilder.ts";
 import { createMap } from "./physics/testing/officeMap.ts";
@@ -31,6 +31,7 @@ function createWalker(waypoints: readonly WalkPoint[], i: number): Walker {
     speed: 4.4 + (i % 4) * 0.2,
     pace: 0,
     yaw: 0,
+    detour: NO_DETOUR,
   };
 }
 
@@ -45,7 +46,7 @@ function walkAll(layout: OfficeLayout, walkers: readonly Walker[]): void {
     for (const walker of active) {
       const { position } = walker.mesh;
       previous.copy(position);
-      if (stepWalk(walker, walker.waypoints.at(-1)!, walkers, DT)) active.delete(walker);
+      if (stepWalk(walker, walker.waypoints.at(-1)!, { walkers, people: [], isFree: () => true }, DT)) active.delete(walker);
       topSpeedShare = Math.max(topSpeedShare, previous.distanceTo(position) / DT / walker.speed);
       const x = toLayoutX(position.x);
       const y = toLayoutY(position.z);

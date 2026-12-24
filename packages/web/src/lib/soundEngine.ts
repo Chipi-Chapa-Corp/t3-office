@@ -1637,9 +1637,8 @@ export class OfficeSoundEngine {
     musicSrc.buffer = buffer;
     musicSrc.loop = true;
     musicSrc.connect(filter);
-    const playedMs = Date.now() - takeRecordStart(this.#vinylTrackId);
-    musicSrc.start(now + initialDelay, (playedMs / 1000) % buffer.duration);
-    this.#recordStartedAt = Date.now() - playedMs;
+    this.#recordStartedAt = takeRecordStart(this.#vinylTrackId);
+    musicSrc.start(now + initialDelay, ((Date.now() - this.#recordStartedAt) / 1000) % buffer.duration);
     this.#vinylMusicSource = musicSrc;
   }
 

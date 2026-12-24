@@ -39,7 +39,16 @@ export interface Walker extends WalkerLimbs {
   speed: number;
   pace: number;
   yaw: number;
+  detour: WalkPoint;
 }
+
+export interface WalkSurroundings {
+  readonly walkers: readonly Walker[];
+  readonly people: readonly WalkPoint[];
+  isFree(x: number, z: number): boolean;
+}
+
+export const NO_DETOUR: WalkPoint = { x: 0, z: 0 };
 
 const ACCELERATION = 9;
 const BRAKING = 7;
@@ -50,6 +59,11 @@ const LOOK_AHEAD = 2.4;
 const SHARED_HEADING_STEP = Math.PI / 4;
 const PATH_HALF_WIDTH = 0.75;
 const ARM_SWING = 0.55;
+const PERSON_GAP = 0.95;
+const PERSON_REACH = 3.6;
+const PERSON_FULL_GAP_WITHIN = 1.1;
+const DETOUR_ENDS_BEFORE = 1.5;
+const DETOUR_SHARE = 0.5;
 const WALL_CLEARANCE = 7;
 
 export function findWalkRoute(navGrid: OfficeNavGrid, from: WalkPoint, to: WalkPoint): WalkPoint[] {
@@ -97,13 +111,72 @@ function getQueuePace(walker: Walker, others: readonly Walker[]): number {
   return Math.max(MIN_PACE, pace);
 }
 
-export function stepWalk(walker: Walker, destination: WalkPoint, others: readonly Walker[], dt: number): boolean {
+function getDetour(
+  { mesh: { position }, yaw, detour }: Walker,
+  destination: WalkPoint,
+  { people, isFree }: WalkSurroundings,
+): WalkPoint {
+  const right = { x: Math.cos(yaw), z: -Math.sin(yaw) };
+  const nearby = people
+    .map((person) => {
+      const dx = person.x - position.x;
+      const dz = person.z - position.z;
+      return { away: Math.abs(dx * right.z - dz * right.x), aside: dx * right.x + dz * right.z };
+    })
+    .filter(({ away }) => away < PERSON_REACH);
+  const inTheWay = nearby.filter(({ aside }) => Math.abs(aside) < PERSON_GAP);
+  if (inTheWay.length === 0) return NO_DETOUR;
+  const current = detour.x * right.x + detour.z * right.z;
+  const [shift] = nearby
+    .flatMap(({ aside }) => [aside - PERSON_GAP, aside + PERSON_GAP])
+    .filter(
+      (option) =>
+        nearby.every(({ aside }) => Math.abs(option - aside) > PERSON_GAP - 0.01) &&
+        isFree(position.x + right.x * option, position.z + right.z * option),
+    )
+    .sort((a, b) => Math.abs(a - current / 2) - Math.abs(b - current / 2));
+  if (shift === undefined) return NO_DETOUR;
+  const away = Math.min(...inTheWay.map((person) => person.away));
+  const closeness = Math.min(1, (PERSON_REACH - away) / (PERSON_REACH - PERSON_FULL_GAP_WITHIN));
+  const toGo = Math.hypot(destination.x - position.x, destination.z - position.z);
+  const aside = shift * closeness * Math.min(1, toGo / DETOUR_ENDS_BEFORE);
+  return { x: right.x * aside, z: right.z * aside };
+}
+
+function approach(from: WalkPoint, to: WalkPoint, longest: number): WalkPoint {
+  const distance = Math.hypot(to.x - from.x, to.z - from.z);
+  if (distance <= longest) return to;
+  const share = longest / distance;
+  return { x: from.x + (to.x - from.x) * share, z: from.z + (to.z - from.z) * share };
+}
+
+export function stepWalk(walker: Walker, destination: WalkPoint, surroundings: WalkSurroundings, dt: number): boolean {
+  const { position } = walker.mesh;
+  const queuePace = getQueuePace(walker, surroundings.walkers);
+  const { x, z } = walker.detour;
+  position.x -= x;
+  position.z -= z;
+  walker.detour = approach(walker.detour, getDetour(walker, destination, surroundings), walker.pace * dt * DETOUR_SHARE);
+  const sidestep = Math.hypot(walker.detour.x - x, walker.detour.z - z);
+  const hasArrived = followRoute(walker, destination, queuePace, sidestep, dt);
+  position.x += walker.detour.x;
+  position.z += walker.detour.z;
+  return hasArrived;
+}
+
+function followRoute(
+  walker: Walker,
+  destination: WalkPoint,
+  queuePace: number,
+  sidestep: number,
+  dt: number,
+): boolean {
   const { position } = walker.mesh;
   const target = walker.waypoints[walker.waypointIdx] ?? destination;
   const isLastLeg = target === destination;
   const distance = Math.hypot(target.x - position.x, target.z - position.z);
   const brakingPace = isLastLeg ? Math.sqrt(2 * BRAKING * distance) : Infinity;
-  const wantedPace = Math.max(MIN_PACE, Math.min(walker.speed, brakingPace, getQueuePace(walker, others)));
+  const wantedPace = Math.max(MIN_PACE, Math.min(walker.speed, brakingPace, queuePace));
   walker.pace += Math.max(-BRAKING * 2 * dt, Math.min(ACCELERATION * dt, wantedPace - walker.pace));
 
   if (distance > 0.01) {
@@ -113,7 +186,7 @@ export function stepWalk(walker: Walker, destination: WalkPoint, others: readonl
     walker.mesh.rotation.y = walker.yaw;
   }
 
-  let reach = walker.pace * dt;
+  let reach = walker.pace * dt - sidestep;
   for (;;) {
     const next = walker.waypoints[walker.waypointIdx] ?? destination;
     const dx = next.x - position.x;

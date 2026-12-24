@@ -19,6 +19,7 @@ const { values: options } = parseArgs({
     out: { type: "string" },
     profile: { type: "string" },
     trace: { type: "string" },
+    css: { type: "string" },
     instructions: { type: "boolean", default: false },
     screenshot: { type: "string" },
   },
@@ -287,6 +288,7 @@ async function main(): Promise<void> {
   await page.addInitScript(installProbe);
   await page.goto(`http://127.0.0.1:${office.port}/`, { timeout: 30_000 });
   await page.waitForFunction(() => !document.querySelector(".office-loader"), null, { timeout: 60_000 });
+  if (options.css) await page.addStyleTag({ content: options.css });
   await sleep(3000);
   const cdp = await page.context().newCDPSession(page);
   const processes = await browser.newBrowserCDPSession();
