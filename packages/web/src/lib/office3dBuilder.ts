@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import {
   WORLD_SCALE,
   planJanitorRoom,
+  CHAIR_ROLL_BACK,
   planWorkstation,
   type JanitorRoom,
   type OfficeLayout,
@@ -10,7 +11,6 @@ import {
   type OfficeZone,
   type PlacedObject,
   type Rect,
-  type StandingSpot,
   type T3ThreadStatus,
 } from "@t3-office/protocol";
 import {
@@ -159,12 +159,9 @@ export interface AnimatedAgentRig {
   readonly chairBatchIdx: number;
   readonly chairScale: number;
   readonly chairPlan: PlacedObject<"ergo-chair">;
-  readonly stand: StandingSpot;
   readonly chairWorldX: number;
   readonly chairBaseWorldZ: number;
   readonly seatLift: number;
-  lastChairScootZ: number;
-  lastChairRotY: number;
   readonly worker: DeskWorker | null;
   readonly brandEmblem: THREE.Object3D | null;
   monitorMaterials: THREE.MeshStandardMaterial[];
@@ -317,8 +314,7 @@ export interface BuiltOfficeWorld {
   setActiveZone(zoneId: string | null, timeSec: number): void;
   setZoneStatusColor(zoneId: string, hex: number): void;
   setTaskTitles(layout: OfficeLayout): void;
-  updateRigChair(rig: AnimatedAgentRig, scootZ: number, rotY: number): void;
-  getRigChair(rig: AnimatedAgentRig): PlacedObject<"ergo-chair">;
+  updateRigChair(rig: AnimatedAgentRig): void;
   flushDynamicInstances(): void;
   setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
   setNightFactor(night: number): void;
@@ -328,28 +324,27 @@ export interface BuiltOfficeWorld {
 export interface DissolvingRoomSnapshot {
   readonly root: THREE.Group;
   readonly materials: Array<{ readonly mat: THREE.Material; readonly baseOpacity: number }>;
-  readonly agents: Array<{
-    readonly zoneId: string;
-    readonly mesh: THREE.Group;
-    readonly seated: THREE.Object3D;
-    readonly stand: StandingSpot;
-  }>;
+  readonly rigs: readonly AnimatedAgentRig[];
   beginDissolve(): void;
   dispose(): void;
 }
 
 export interface DissolvingCubicleSnapshot {
   readonly root: THREE.Group;
+  readonly rig: AnimatedAgentRig;
   readonly materials: readonly { readonly mat: THREE.Material; readonly baseOpacity: number }[];
   readonly worldX: number;
   readonly worldZ: number;
   readonly halfW: number;
   readonly halfD: number;
   readonly accentHex: number;
-  readonly seated: THREE.Object3D;
-  readonly stand: StandingSpot;
   beginDissolve(): void;
   dispose(): void;
+}
+
+export function getRigChair({ chairPlan, worker, scootDir }: AnimatedAgentRig): PlacedObject<"ergo-chair"> {
+  const { scoot, yaw } = worker ?? { scoot: CHAIR_ROLL_BACK, yaw: 0 };
+  return { ...chairPlan, z: chairPlan.z + scoot * scootDir, rotY: chairPlan.rotY + yaw };
 }
 
 export function createDepartingAgentMesh(
@@ -1424,7 +1419,7 @@ function buildWorkstation(
     }
   }
 
-  const { seating, chair, rolledOutChair, stand } = plan;
+  const { seating, chair, rolledOutChair } = plan;
   const { robotScale: agentScale, chairScale } = seating.fit;
   const seatZ = deskZ + dir * seating.seatToDesk;
   const baseRotY = chair.rotY;
@@ -1461,7 +1456,7 @@ function buildWorkstation(
   }
 
   const agentRoot = new THREE.Group();
-  const baseY = 0.04;
+  const baseY = 0;
   agentRoot.scale.setScalar(agentScale);
   agentRoot.position.set(0, baseY, seatZ);
   agentRoot.rotation.y = baseRotY;
@@ -1520,12 +1515,9 @@ function buildWorkstation(
       chairBatchIdx,
       chairScale,
       chairPlan: chair,
-      stand,
       chairWorldX: cx,
       chairBaseWorldZ: chair.z,
       seatLift: seating.seatLift,
-      lastChairScootZ: rolledOutChair.z - chair.z,
-      lastChairRotY: baseRotY,
       worker,
       brandEmblem,
       monitorMaterials,
@@ -2929,20 +2921,14 @@ export function buildOfficeWorld3D(
         }
       }
     },
-    getRigChair: ({ chairPlan, chairBaseWorldZ, lastChairScootZ, lastChairRotY }) => ({
-      ...chairPlan,
-      z: chairBaseWorldZ + lastChairScootZ,
-      rotY: lastChairRotY,
-    }),
-    updateRigChair(rig: AnimatedAgentRig, scootZ: number, rotY: number): void {
-      const isStill =
-        Math.abs(scootZ - rig.lastChairScootZ) < 0.0005 && Math.abs(rotY - rig.lastChairRotY) < 0.001;
-      if (isStill) return;
-      rig.lastChairScootZ = scootZ;
-      rig.lastChairRotY = rotY;
+    updateRigChair(rig: AnimatedAgentRig): void {
+      if (!rig.worker) return;
+      const scootZ = rig.worker.scoot * rig.scootDir;
+      const rotY = rig.baseRotY + rig.worker.yaw;
       if (rig.chair) {
         rig.chair.position.z = rig.baseChairZ + scootZ;
         rig.chairSeat!.rotation.y = rotY - rig.baseRotY;
+        rig.chair.updateMatrixWorld();
         return;
       }
       if (rig.chairBatchIdx < 0 || chairInstMeshes.length === 0) return;
@@ -3123,7 +3109,7 @@ export function buildDissolvingRoomSnapshot(
 
   const sharedMats = createStationSharedMaterials();
 
-  const agents: DissolvingRoomSnapshot["agents"] = [];
+  const rigs: AnimatedAgentRig[] = [];
   const unusedLabels: WorldLabelAnchor[] = [];
   for (const zone of zones) {
     if (zone.kind !== "main_desk" && zone.kind !== "cubicle") continue;
@@ -3136,13 +3122,9 @@ export function buildDissolvingRoomSnapshot(
       unusedLabels,
       sharedMats,
     );
+    group.remove(rig.root);
     root.add(group);
-    agents.push({
-      zoneId: zone.id,
-      mesh: createDepartingAgentMesh(rig.brand, isMain),
-      seated: detachSeated(rig),
-      stand: rig.stand,
-    });
+    rigs.push(rig);
   }
 
   const materials = collectDissolvingMaterials(root, Object.values(sharedMats));
@@ -3150,7 +3132,7 @@ export function buildDissolvingRoomSnapshot(
   return {
     root,
     materials,
-    agents,
+    rigs,
     beginDissolve() {
       enableMaterialsTransparency(materials);
     },
@@ -3158,13 +3140,6 @@ export function buildDissolvingRoomSnapshot(
       disposeObjectSafe(root);
     },
   };
-}
-
-function detachSeated({ root, stationGroup }: AnimatedAgentRig): THREE.Object3D {
-  stationGroup.remove(root);
-  root.position.add(stationGroup.position);
-  disposeObjectSafe(root);
-  return root;
 }
 
 export function buildDissolvingCubicleSnapshot(
@@ -3183,8 +3158,8 @@ export function buildDissolvingCubicleSnapshot(
     unusedLabels,
     sharedMats,
   );
+  group.remove(rig.root);
   root.add(group);
-  const seated = detachSeated(rig);
 
   const materials = collectDissolvingMaterials(root, Object.values(sharedMats));
   const worldX = toWorldX(zone.rect.x + zone.rect.w / 2);
@@ -3195,14 +3170,13 @@ export function buildDissolvingCubicleSnapshot(
 
   return {
     root,
+    rig,
     materials,
     worldX,
     worldZ,
     halfW,
     halfD,
     accentHex,
-    seated,
-    stand: rig.stand,
     beginDissolve() {
       enableMaterialsTransparency(materials);
     },

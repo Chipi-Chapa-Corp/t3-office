@@ -23,7 +23,7 @@ LOG="$WORK_DIR/deploy.log"
 cleanup() {
   (cd "$APP" && podman compose down -v) >/dev/null 2>&1 || true
   podman volume rm -f "$VOLUME" >/dev/null 2>&1 || true
-  podman images --format '{{.Repository}}:{{.Tag}}' | grep -E '^localhost/t3-office(-deps)?:' | xargs -r podman rmi -f >/dev/null 2>&1 || true
+  podman images --format '{{.Repository}}:{{.Tag}}' | grep -E '^localhost/t3-office(-deps|-speech)?:' | xargs -r podman rmi -f >/dev/null 2>&1 || true
   rm -rf "$WORK_DIR"
 }
 trap cleanup EXIT
@@ -32,6 +32,7 @@ export GIT_CONFIG_GLOBAL="$WORK_DIR/gitconfig"
 git config --global user.name test
 git config --global user.email test@example.com
 git config --global init.defaultBranch main
+git config --global receive.autoGC false
 git config --global "url.$ORIGIN.insteadOf" "https://github.com/Chipi-Chapa-Corp/t3-office.git"
 
 pass() { echo "PASS: $* ($(grep -o 'live: .*' "$LOG" | sed 's/^live: [0-9a-f]* //' || true))"; }

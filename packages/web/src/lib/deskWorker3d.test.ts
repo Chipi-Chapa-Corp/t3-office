@@ -4,9 +4,11 @@ import * as THREE from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { OfficeLayout } from "@t3-office/protocol";
 import { buildOfficeLayout } from "../../../server/src/layout.ts";
+import { findChairSpot, leaveChair, mirrorDeskWorker, readBodyPose, stepDeskHop, takeChair } from "./agentRide3d.ts";
+import { type Walker, getWalkerLimbs } from "./agentWalk3d.ts";
 import { DESK_MODEL, type DeskActivity } from "./deskWorker3d.ts";
 import { getModelPrototypeParts, preloadOfficeModels } from "./modelLoader.ts";
-import { type AnimatedAgentRig, buildOfficeWorld3D } from "./office3dBuilder.ts";
+import { type AnimatedAgentRig, buildOfficeWorld3D, createDepartingAgentMesh } from "./office3dBuilder.ts";
 
 const MODELS_DIR = path.resolve(import.meta.dirname, "../../public/models");
 const FRAME = 1 / 60;
@@ -310,12 +312,83 @@ describe.each(["main", "cubicle"] as const)("an agent at the %s desk", (place) =
     },
   );
 
+  it("rolls back from the keyboard, gets off the chair and sits down again without a single jump", () => {
+    const { rig, step } = openOffice()[place];
+    const worker = rig.worker!;
+    const mesh = createDepartingAgentMesh(rig.brand, rig.isMain);
+    const standing = readBodyPose(mesh);
+    const walker: Walker = {
+      ...getWalkerLimbs(mesh),
+      mesh,
+      waypoints: [],
+      waypointIdx: 0,
+      speed: 4,
+      pace: 0,
+      yaw: 0,
+    };
+    const agent: Parameters<typeof takeChair>[0] = {
+      ...walker,
+      boarding: { phase: "atDesk" },
+    };
+    const joints = ["HeadPivot", "LeftHandPivot", "RightHandPivot", "LeftKneePivot"].map(
+      (name) => [mesh.getObjectByName(name)!, rig.root.getObjectByName(name)!] as const,
+    );
+    const track = () => {
+      mesh.updateMatrixWorld(true);
+      return joints.map(([joint]) => new THREE.Vector3().setFromMatrixPosition(joint.matrixWorld));
+    };
+    for (let time = 0; time < 5; time += FRAME) step(FRAME, "typing");
+    mirrorDeskWorker(mesh, standing, rig);
+    let previous = track();
+    const expectSmoothStep = () => {
+      const current = track();
+      for (const [i, point] of current.entries()) expect(point.distanceTo(previous[i]!)).toBeLessThan(0.16);
+      previous = current;
+    };
+    for (const [i, [, seated]] of joints.entries()) {
+      expect(previous[i]!.distanceTo(new THREE.Vector3().setFromMatrixPosition(seated.matrixWorld))).toBeLessThan(1e-6);
+    }
+
+    let rollingBack = 0;
+    while (!worker.isRolledBack) {
+      step(FRAME, "resting");
+      mirrorDeskWorker(mesh, standing, rig);
+      expectSmoothStep();
+      rollingBack += FRAME;
+    }
+    expect(rollingBack).toBeLessThan(1.5);
+
+    const ground = new THREE.Vector3(rig.worldX + 1.1, rig.baseY, mesh.position.z);
+    leaveChair(agent, standing, rig, ground);
+    while (!stepDeskHop(agent, FRAME)) expectSmoothStep();
+    expectSmoothStep();
+    expect(mesh.position.distanceTo(ground)).toBeLessThan(1e-6);
+    for (const { joint, turn } of standing) expect(joint.quaternion.angleTo(turn)).toBeLessThan(1e-3);
+
+    takeChair(agent, rig);
+    while (!stepDeskHop(agent, FRAME)) expectSmoothStep();
+    expectSmoothStep();
+    for (const [i, [, seated]] of joints.entries()) {
+      expect(previous[i]!.distanceTo(new THREE.Vector3().setFromMatrixPosition(seated.matrixWorld))).toBeLessThan(1e-4);
+    }
+  });
+
   it("stays calm when frames are slow", () => {
     const workplace = openOffice()[place];
     for (const activity of [...ACTIVITIES, "typing"] as const) {
       run(workplace, activity, 5, () => expect(workplace.findClipping()).toBeNull(), 0.05);
     }
   });
+});
+
+it("stands exactly where arriving agents expect the chair to be", () => {
+  const layout = createOffice();
+  for (const { zoneId, stationGroup, root } of buildOfficeWorld3D(layout).agentRigs) {
+    const zone = layout.zones.find(({ id }) => id === zoneId)!;
+    const spot = findChairSpot(layout.rooms.find(({ id }) => id === zone.roomId)!, zone);
+    expect(stationGroup.position.x + root.position.x).toBeCloseTo(spot.x, 1);
+    expect(stationGroup.position.z + root.position.z).toBeCloseTo(spot.z, 1);
+  }
 });
 
 it("gives every neighbour a rhythm of its own", () => {

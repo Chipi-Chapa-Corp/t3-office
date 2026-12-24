@@ -13,7 +13,7 @@ import {
 import { buildBoundary } from "../../boundary3d.ts";
 import { buildExteriorWorld } from "../../exteriorWorld3d.ts";
 import { createFurnitureMesh, getFurnitureBaseY, syncFurnitureMeshTransform } from "../../furniture3d.ts";
-import { buildOfficeWorld3D, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
+import { buildOfficeWorld3D, getRigChair, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
 import {
   buildSkateparkColliders,
   buildSkateparkMesh,
@@ -57,7 +57,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
     root,
     colliders: [
       ...buildOfficeColliders(layout, furniture),
-      ...placeSolids(office.agentRigs.map((rig) => office.getRigChair(rig)), MODEL_SOLIDS),
+      ...placeSolids(office.agentRigs.map(getRigChair), MODEL_SOLIDS),
       ...buildSkateparkColliders(layout),
       ...exterior.colliders,
       ...boundary.colliders,
