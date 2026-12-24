@@ -16,7 +16,7 @@ const DISC_RINGS = 4;
 const POOL = { radius: 1.5, opacity: 0.62 } as const;
 const CONE = { shells: [1, 0.55], spread: 1.05, opacity: 0.05, atFloor: 0.25, inFog: 2.4 } as const;
 const PUFFS = 30;
-const PUFF = { radius: 1.5, opacity: 0.085, drift: 0.16 } as const;
+const PUFF = { radius: 1.5, opacity: 0.17, drift: 0.16 } as const;
 const WHITE = new THREE.Color(0xffffff);
 const MIST = new THREE.Color(0xc4d2e4);
 
@@ -39,7 +39,7 @@ export interface Pool {
 
 const matrix = new THREE.Matrix4();
 const [tone, glow] = [new THREE.Color(), new THREE.Color()];
-const [right, up, ahead, at, seenFrom] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+const [right, up, ahead, at, way, seenFrom] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 
 function fading(corners: readonly (readonly [x: number, y: number, z: number, opacity: number])[]): THREE.BufferGeometry {
   return new THREE.BufferGeometry()
@@ -148,25 +148,27 @@ export class PartyLights {
     if (ball === 0) return this.#rays.show(0);
     const { halfWidth, back } = this.#cellar;
     const middle = middleOf(this.#cellar);
-    const [low, high] = [[-halfWidth, 0, back], [halfWidth, CEILING, SHOP.front]] as const;
-    const from = [0, ballAt, middle] as const;
+    const [front, high] = [SHOP.front - middle, CEILING - ballAt];
     this.root.worldToLocal(seenFrom.copy(eye));
     let shown = 0;
     const turned = clock * RAY.turnsPerSecond * Math.PI * 2;
     for (let i = 0; i < RAYS; i += 1) {
       const lift = 1 - (2 * (i + 0.5)) / RAYS;
       const flat = Math.sqrt(1 - lift * lift);
-      const way = [Math.cos(i * GOLDEN + turned) * flat, lift, Math.sin(i * GOLDEN + turned) * flat] as const;
-      const [far, axis] = ([0, 1, 2] as const).map((k) => [((way[k] > 0 ? high[k] : low[k]) - from[k]) / way[k], k] as const).reduce((a, b) => (b[0] < a[0] ? b : a));
-      const facing = -Math.sign(way[axis]);
-      at.set(from[0] + way[0] * far, from[1] + way[1] * far, from[2] + way[2] * far);
+      way.set(Math.cos(i * GOLDEN + turned) * flat, lift, Math.sin(i * GOLDEN + turned) * flat);
+      const aside = halfWidth / Math.abs(way.x);
+      const upright = (way.y > 0 ? high : ballAt) / Math.abs(way.y);
+      const far = Math.min(aside, upright, (way.z > 0 ? front : middle - back) / Math.abs(way.z));
+      const axis = far === aside ? 0 : far === upright ? 1 : 2;
+      const facing = -Math.sign(way.getComponent(axis));
+      at.set(0, ballAt, middle).addScaledVector(way, far);
       at.setComponent(axis, at.getComponent(axis) + facing * OFF_WALL);
       if ((seenFrom.getComponent(axis) - at.getComponent(axis)) * facing < 0) continue;
       ahead.set(0, 0, 0).setComponent(axis, facing);
-      up.set(way[0], way[1], way[2]).setComponent(axis, 0).normalize();
+      up.copy(way).setComponent(axis, 0).normalize();
       right.crossVectors(up, ahead);
       const size = RAY.size * (0.6 + far * 0.32);
-      const slant = 1 / Math.max(0.35, Math.abs(way[axis]));
+      const slant = 1 / Math.max(0.35, Math.abs(way.getComponent(axis)));
       matrix.makeBasis(right.multiplyScalar(size), up.multiplyScalar(size * slant), ahead).setPosition(at);
       tone.set(PARTY_COLORS[i % PARTY_COLORS.length]!).lerp(WHITE, i % 3 === 0 ? 0.9 : 0.45);
       this.#rays.lay(shown++, matrix, tone, RAY.opacity * ball * (0.3 + 0.7 * dark));
