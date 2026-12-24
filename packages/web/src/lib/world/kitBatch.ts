@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { type Customer, type Kit, KitMesh, NOTHING_ID } from "./kitMesh.ts";
 import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
 import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_LIGHT, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, FADE, THINNING } from "./foliageShader.ts";
-import { BARKS, BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, type PackedGood, SHADOW_SUFFIX, STILL_LEAF } from "./kitFormat.ts";
+import { BARKS, BRANCH_SKIN, DEEPEST, DRIFT_SKIN, FULL_REACH, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, type PackedGood, SHADOW_SUFFIX, STILL_LEAF } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
 import { type Crown, coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
@@ -24,6 +24,8 @@ export const kitUniforms = {
   uSunward: { value: new THREE.Vector3(0, 1, 0) },
 };
 
+const WORN = { sharp: "0.0015", lost: "0.006", round: "70.0", arris: "220.0" } as const;
+
 const HEAD = `
 #undef FLAT_SHADED
 #define HAS_NORMAL
@@ -40,6 +42,9 @@ flat varying float vSeed;
 flat varying vec3 vTint;
 flat varying float vFooting;
 flat varying float vState;
+#ifdef IS_CARVED
+varying float vOpen;
+#endif
 ${WIND_GLSL}
 ${FOOTFALL_GLSL}
 ${LEAF_VERTEX_GLSL}
@@ -57,6 +62,9 @@ vec4 livery = getBatchingColor(kitId);
 vTint = livery.rgb;
 vState = livery.a - 1.0;
 vFooting = foot.y;
+#endif
+#ifdef IS_CARVED
+vOpen = 1.0 - position.w * ${(FULL_REACH / DEEPEST).toFixed(6)};
 #endif
 ${LEAF_CENTER_GLSL}
 vec3 spot = (batchingMatrix * vec4(center, 1.0)).xyz;
@@ -88,6 +96,7 @@ flat varying float vSeed;
 flat varying vec3 vTint;
 flat varying float vFooting;
 flat varying float vState;
+varying float vOpen;
 uniform float uNight;
 uniform float uGlow;
 uniform vec3 uSkyTone;
@@ -141,6 +150,14 @@ if (vSkin > ${DRIFT_SKIN - 0.5}) {
   float grainSize = length(fwidth(bed)) * 7.0;
   kitTone *= mix(leafage(bed * 7.0), 0.92, smoothstep(0.35, 0.9, grainSize));
 }
+cavity = vOpen;
+float isMade = step(vSkin, 0.5);
+vec3 alongX = dFdx(vViewPosition);
+vec3 alongY = dFdy(vViewPosition);
+float reach = dot(alongX, alongX) + dot(alongY, alongY);
+float bend = -(dot(dFdx(vNormal), alongX) + dot(dFdy(vNormal), alongY)) / max(reach, 1e-12);
+float isNear = isMade * (1.0 - smoothstep(${WORN.sharp}, ${WORN.lost}, sqrt(reach)));
+kitTone += (kitTone * 0.35 + 0.015) * isNear * smoothstep(${WORN.round}, ${WORN.arris}, bend) * smoothstep(0.7, 1.0, vOpen);
 float isGlass = step(99.5, vCode) * step(vCode, 199.5);
 float isChrome = step(${CHROME_CODE}.0 - 0.5, vCode) * step(vCode, ${CHROME_CODE}.0 + 0.5);
 float isSignal = step(${LAMP_CODES.parked}.0 - 0.5, vCode) * step(vCode, ${LAMP_CODES.right}.0 + 0.5);
@@ -188,7 +205,7 @@ if (fract(vState) > 0.0) {
 }
 float houseLight = mix(1.0, houseLightAt(vSpot.xz), uLamplight);
 float afar = uLamplight * beyondLamps(vSpot);
-kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * 0.42 * afar) * houseLight;
+kitGlow = (kitGlow + kitTone * vOpen * vec3(1.0, 0.8, 0.56) * 0.42 * afar) * houseLight;
 warmth = 0.9 * afar;
 float isInside = isSeenThroughCut(vSpot) * step(vSkin, 0.5) * step(dot(normalize(vNormal), normalize(vViewPosition)), -0.08);
 kitTone *= mix(vec3(1.0), CUT_SHADE, isInside);
@@ -206,6 +223,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
     uPaleness: { value: setting === "office" ? 0.42 : 0 },
     uLamplight: { value: setting === "shop" ? 1 : 0 },
   };
+  material.defines = { ...material.defines, IS_CARVED: "", SPOT: "vec4" };
   material.customProgramCacheKey = () => "world-kit";
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, kitUniforms, settingUniforms, cutawayUniforms, houseLights, windUniforms, footfallUniforms);

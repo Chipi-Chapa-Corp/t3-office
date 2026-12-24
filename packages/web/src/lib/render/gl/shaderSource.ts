@@ -168,7 +168,10 @@ function describeVertex(traits: ShaderTraits): string {
 function declareAttributes(vertexDefinitions: string): string {
   const has = (define: string) => vertexDefinitions.split("\n").includes(`#define ${define}`);
   return [
-    "attribute vec3 position;",
+    "#ifndef SPOT",
+    "#define SPOT vec3",
+    "#endif",
+    "attribute SPOT position;",
     "attribute vec3 normal;",
     "attribute vec2 uv;",
     has("USE_INSTANCING") ? "attribute mat4 instanceMatrix;" : "",

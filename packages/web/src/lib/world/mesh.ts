@@ -1,24 +1,12 @@
 import type * as THREE from "three";
 import type { Draft } from "./draft.ts";
-import { grown, MATTE_CODE, type PackedGeometry, TO_UNIT } from "./kitFormat.ts";
+import { DEEPEST, grown, MATTE_CODE, type PackedGeometry, TO_UNIT } from "./kitFormat.ts";
 import { blend, GLOW_CODE, LAMP_CODES } from "./sculptor.ts";
 import { VoxelShade } from "./voxelShade.ts";
 
-const AMBIENT = 0.42;
 const OPEN_ENOUGH = 1.25;
-const BLUE_LIFT = 0.1;
-const LUT_SIZE = 4096;
 const NONE = -1;
 const SEAM = 1e-6;
-
-const LINEAR = Float64Array.from({ length: 256 }, (_, channel) => {
-  const c = channel / 255;
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-});
-const DISPLAY = Uint8Array.from({ length: LUT_SIZE + 1 }, (_, i) => {
-  const value = i / LUT_SIZE;
-  return Math.round((value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055) * 255);
-});
 
 const flat: number[] = [];
 const unit: number[] = [];
@@ -332,12 +320,11 @@ export class Mesh {
       normal[to] = Math.round(nx * 127);
       normal[to + 1] = Math.round(nz * 127);
       normal[to + 2] = Math.round(-ny * 127);
-      const isShaded = shade !== null && code[vertex] !== GLOW_CODE;
-      const light = isShaded ? AMBIENT + (1 - AMBIENT) * Math.min(1, shade.openness(x, y, z, nx, ny, nz) * OPEN_ENOUGH) : 1;
+      if (shade !== null && code[vertex] !== GLOW_CODE) position[to + 3] = Math.round(DEEPEST * Math.max(0, 1 - shade.openness(x, y, z, nx, ny, nz) * OPEN_ENOUGH));
       const color = paint[vertex]!;
-      tone[to] = DISPLAY[Math.round(LINEAR[color >> 16]! * light * LUT_SIZE)]!;
-      tone[to + 1] = DISPLAY[Math.round(LINEAR[(color >> 8) & 255]! * light * LUT_SIZE)]!;
-      tone[to + 2] = DISPLAY[Math.round(LINEAR[color & 255]! * (light * (1 - BLUE_LIFT) + BLUE_LIFT) * LUT_SIZE)]!;
+      tone[to] = color >> 16;
+      tone[to + 1] = (color >> 8) & 255;
+      tone[to + 2] = color & 255;
       tone[to + 3] = code[vertex]!;
     }
     const back = this.#twinCount * 4;
