@@ -10,16 +10,18 @@ import {
   type OfficeLayout,
   type PlacedFurniture,
 } from "@t3-office/protocol";
-import { buildBoundary } from "../../boundary3d.ts";
-import { buildExteriorWorld } from "../../exteriorWorld3d.ts";
 import { createFurnitureMesh, getFurnitureBaseY, syncFurnitureMeshTransform } from "../../furniture3d.ts";
 import { buildOfficeWorld3D, getRigChair, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
-import {
-  buildSkateparkColliders,
-  buildSkateparkMesh,
-  getSkateparkWorldRect,
-} from "../../skatepark3d.ts";
-import { getInkOutlineMaterial } from "../../stylizedToon.ts";
+import { buildSkateparkColliders, buildSkateparkMesh } from "../../skatepark3d.ts";
+import { raiseBuildings } from "../../world/architecture.ts";
+import { BUILDING_LIFT, GROUND_Y } from "../../world/cityPlan.ts";
+import { POND } from "../../world/gardenPlan.ts";
+import type { Kit } from "../../world/kit.ts";
+import { Neighbourhood } from "../../world/neighbourhood.ts";
+import { findZones, furnishOffice, layOfficeFloor } from "../../world/officePlan.ts";
+import type { Disc, Placement } from "../../world/plan.ts";
+import { collideFurnishing, isSteppedOver, SHRUBS, SOFT_PROPS } from "../../world/solids.ts";
+import { solidTriangles } from "../../world/testing/deriveWorldSolids.ts";
 import { HeightGrid } from "../heightGrid.ts";
 import { sampleGroundHeight } from "../groundHeight.ts";
 import { isPassable } from "../passable.ts";
@@ -30,23 +32,48 @@ export interface VisibleWorld {
   readonly floorYAt: (x: number, z: number) => number;
 }
 
-export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly PlacedFurniture[]) {
+export type SolidParts = ReadonlyMap<string, THREE.BufferGeometry>;
+
+export function extractSolidParts(kit: Kit): SolidParts {
+  return new Map(
+    [...kit]
+      .filter(([name]) => !name.includes("#"))
+      .map(([name, geometry]) => [name, new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(solidTriangles(name, geometry), 3))]),
+  );
+}
+
+function stand({ asset, x, y, z, rotY, scale }: Placement, parts: SolidParts): THREE.Mesh {
+  const mesh = new THREE.Mesh(parts.get(asset)!, new THREE.MeshBasicMaterial());
+  mesh.name = asset;
+  mesh.position.set(x, y, z);
+  mesh.rotation.y = rotY;
+  mesh.scale.set(...(typeof scale === "number" ? ([scale, scale, scale] as const) : scale));
+  return mesh;
+}
+
+function fillPond({ x, z }: Disc): THREE.Mesh {
+  const pond = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 24), new THREE.MeshBasicMaterial());
+  pond.name = "pond";
+  pond.position.set(x, GROUND_Y, z);
+  pond.scale.set(POND.halfLength, 0.8, POND.halfWidth);
+  return pond;
+}
+
+export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly PlacedFurniture[], parts: SolidParts): VisibleWorld {
   const root = new THREE.Group();
   const office = buildOfficeWorld3D(layout);
-  const { width, depth, centerX, centerZ } = office.exteriorFootprint;
-  const hall = layout.hallwayRect;
-  const exterior = buildExteriorWorld(
-    width,
-    depth,
-    8,
-    centerX,
-    centerZ,
-    getSkateparkWorldRect(layout),
-    toWorldZ(hall.y + hall.h / 2),
-  );
+  const exterior = new Neighbourhood(layout, office.exteriorFootprint);
+  const { plan, garden } = exterior;
+  const zones = findZones(exterior.office, furniture);
+  const bollards = plan.gates.flatMap((gate) => gate.bollards);
+  const props = [...plan.placements, ...bollards, ...garden.placements, ...furnishOffice(exterior.office, zones, furniture).placements];
+  const buildings = raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT).root;
+  buildings.name = "buildings";
+  const ground = [layOfficeFloor(exterior.office, zones), exterior.surfaces.build(), exterior.yard.build()];
+  ["office floor", "city ground", "garden ground"].forEach((name, i) => (ground[i]!.name = name));
+  root.add(office.root, buildSkateparkMesh(layout), buildings, fillPond(garden.pond!), ...ground);
+  root.add(...props.filter((prop) => !SOFT_PROPS.has(prop.asset) && !SHRUBS.has(prop.asset) && !isSteppedOver(prop)).map((prop) => stand(prop, parts)));
   const world = { offices: [office], exterior, layout };
-  const boundary = buildBoundary(layout, exterior)!;
-  root.add(office.root, exterior.root, buildSkateparkMesh(layout), boundary.root);
   for (const item of furniture) {
     const mesh = createFurnitureMesh(item.kind);
     syncFurnitureMeshTransform(mesh, item, getFurnitureBaseY(item.x, item.y, world));
@@ -55,15 +82,14 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
   root.updateMatrixWorld(true);
   return {
     root,
-    exterior,
     colliders: [
       ...buildOfficeColliders(layout, furniture),
       ...placeSolids(office.agentRigs.map(getRigChair), MODEL_SOLIDS),
       ...buildSkateparkColliders(layout),
       ...exterior.colliders,
-      ...boundary.colliders,
+      ...collideFurnishing(layout, furniture),
     ],
-    floorYAt: (x: number, z: number) => sampleGroundHeight(world, x, z),
+    floorYAt: (x, z) => sampleGroundHeight(world, x, z),
   };
 }
 
@@ -89,10 +115,6 @@ function describeMesh(mesh: THREE.Mesh): string {
   return [...ancestors, mesh.name || mesh.geometry.type, ...looks].join("/");
 }
 
-function isInkOutline(mesh: THREE.Mesh): boolean {
-  return mesh.userData.isInkOutline === true || mesh.material === getInkOutlineMaterial();
-}
-
 export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell: number): VisibleSolids {
   const bounds = getOfficeExteriorBounds(layout);
   const margin = 3;
@@ -111,7 +133,7 @@ export function rasterizeVisible(world: VisibleWorld, layout: OfficeLayout, cell
   const box = new THREE.Box3();
   const vertex = new THREE.Vector3();
   world.root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh) || isInkOutline(object) || isPassable(object)) return;
+    if (!(object instanceof THREE.Mesh) || isPassable(object)) return;
     const position = object.geometry.getAttribute("position");
     const index = object.geometry.getIndex()?.array ?? null;
     object.geometry.computeBoundingBox();

@@ -62,7 +62,7 @@ export function visibleTriangles(root: THREE.Object3D): Float32Array {
   const positions: number[] = [];
   const vertex = new THREE.Vector3();
   root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh) || object.userData.isInkOutline === true) return;
+    if (!(object instanceof THREE.Mesh)) return;
     const position = object.geometry.getAttribute("position");
     const index = object.geometry.getIndex();
     const count = index ? index.count : position.count;

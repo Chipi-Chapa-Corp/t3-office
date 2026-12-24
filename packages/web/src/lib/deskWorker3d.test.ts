@@ -140,7 +140,7 @@ function setUpWorkplace(rig: AnimatedAgentRig, isMain: boolean): Workplace {
   const armPoints: { mesh: THREE.Mesh; points: THREE.Vector3[] }[] = [];
   for (const shoulder of [find("LeftArmPivot"), find("RightArmPivot")]) {
     shoulder.traverse((object) => {
-      if (!(object instanceof THREE.Mesh) || object.userData.isInkOutline === true) return;
+      if (!(object instanceof THREE.Mesh)) return;
       const position = object.geometry.getAttribute("position");
       const unique = new Map<string, THREE.Vector3>();
       for (let i = 0; i < position.count; i += 1) {

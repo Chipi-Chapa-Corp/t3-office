@@ -6,7 +6,7 @@ import { FACADE_COLOR, FACADE_HEAD } from "./facadeShader.ts";
 import { shopGlass } from "./glass.ts";
 import { raiseHouse } from "./houses.ts";
 import { kitUniforms } from "./kitBatch.ts";
-import { BLANK, type Finish, FLAT, type Masonry, type Plan, type Point } from "./masonry.ts";
+import { BLANK, type Finish, type Masonry, type Plan, type Point } from "./masonry.ts";
 import { cornice, flatRoof, mansard } from "./roofs.ts";
 import { raiseShopfront, signBand, SIGN_ROW } from "./shopfront.ts";
 import { DOOR_ZONE, Site, STOREY, TRIM } from "./site.ts";

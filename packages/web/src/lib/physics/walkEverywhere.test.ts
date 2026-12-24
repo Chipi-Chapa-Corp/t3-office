@@ -4,12 +4,17 @@ import { FURNITURE_CATALOG } from "../furniture3d.ts";
 import { loadModel } from "../modelLoader.ts";
 import { createMap } from "./testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "./testing/realModels.ts";
-import { buildVisibleWorld } from "./testing/visibleWorld.ts";
+import { carveKit } from "../world/workshop.ts";
+import { unpackKit } from "../world/kit.ts";
+import { buildVisibleWorld, extractSolidParts, type SolidParts } from "./testing/visibleWorld.ts";
 import { walkEverywhere } from "./testing/walkEverywhere.ts";
+
+let parts: SolidParts;
 
 beforeAll(async () => {
   stubBrowser();
   await Promise.all(listModelFiles().map((model) => loadModel(model)));
+  parts = extractSolidParts(unpackKit(carveKit()));
 }, 60_000);
 afterAll(() => {
   vi.unstubAllGlobals();
@@ -40,7 +45,7 @@ describe("what looks solid is solid, and what stops a player is visible", () => 
     ["3 rooms", createMap(3, 3)],
     ["8 rooms", createMap(8, 7)],
   ] as const)("%s", (_name, layout) => {
-    const { reached, ...findings } = walkEverywhere(buildVisibleWorld(layout, furnish(layout)), layout);
+    const { reached, ...findings } = walkEverywhere(buildVisibleWorld(layout, furnish(layout), parts), layout);
     expect(reached).toBeGreaterThan(5000);
     expect(findings).toEqual({ invisibleWalls: [], walkedThrough: [], offTheGround: [] });
   }, 90_000);

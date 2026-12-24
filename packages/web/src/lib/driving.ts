@@ -1,4 +1,4 @@
-import { type VehiclePose, gapAhead } from "./vehicleRide.ts";
+import type { VehiclePose } from "./vehicleRide.ts";
 
 const BUMPER_GAP = 0.9;
 const HEADWAY_SECONDS = 0.9;
@@ -24,12 +24,6 @@ export interface MovingPose extends VehiclePose {
 
 export interface RoadVehicle extends MovingPose {
   readonly halfWidth: number;
-}
-
-export function findLeads(self: VehiclePose, others: readonly MovingPose[]): Lead[] {
-  return others
-    .map((other) => ({ room: gapAhead(self, [other]), speed: other.speed }))
-    .filter(({ room }) => room < Infinity);
 }
 
 function brakingShare(speed: number, lead: Lead): number {

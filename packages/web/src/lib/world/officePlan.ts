@@ -1,7 +1,10 @@
+import type * as THREE from "three";
 import type { FurnitureKind, OfficeLayout, PlacedFurniture, Rect } from "@t3-office/protocol";
 import { WORLD_SCALE } from "../office3dBuilder.ts";
-import { type Disc, type Glow, type GroundPainter, inQuad, type Placement, type Quad, type SurfaceKind } from "./plan.ts";
+import { FLOOR_ORDER } from "../render/drawOrder.ts";
+import { type Disc, type Glow, inQuad, type Placement, type Quad, type SurfaceKind } from "./plan.ts";
 import { seeded } from "./random.ts";
+import { SurfaceBuilder } from "./surfaces.ts";
 import { THEME } from "./theme.ts";
 
 export interface OutsideWall {
@@ -207,7 +210,8 @@ export function findZones(plan: OfficePlan, furniture: readonly PlacedFurniture[
   return zones;
 }
 
-export function paveOffice(plan: OfficePlan, zones: readonly ThemedZone[], surfaces: GroundPainter): void {
+export function layOfficeFloor(plan: OfficePlan, zones: readonly ThemedZone[]): THREE.Mesh {
+  const surfaces = new SurfaceBuilder(FLOOR_ORDER);
   const { hall } = plan;
   surfaces.rect(hall, 0.004, "tile", 0xe0dcd3);
   for (const passage of plan.passages) surfaces.rect(passage, 0.004, "flat", THEME.stone);
@@ -227,6 +231,7 @@ export function paveOffice(plan: OfficePlan, zones: readonly ThemedZone[], surfa
     if (to - from > 3) surfaces.rect({ x0: from, x1: to, z0: middle - 0.95, z1: middle + 0.95 }, 0.012, "rug", 0x55637a);
     from = Math.max(from, next.x1 + 0.4);
   }
+  return surfaces.build();
 }
 
 function isClear(discs: readonly Disc[], x: number, z: number, r: number): boolean {

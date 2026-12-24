@@ -3,15 +3,13 @@ import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
 import { BUILDING_LIFT, GROUND_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardenPlan.ts";
-import { findZones, furnishOffice, OfficePlan, paveOffice } from "./officePlan.ts";
+import { findZones, furnishOffice, layOfficeFloor, OfficePlan } from "./officePlan.ts";
 import type { Glow, Placement, Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
-import { type BuiltOfficeWorld, getOfficeSharedMaterials } from "../office3dBuilder.ts";
-import { getBacksideInkOutlineMaterial, getInkOutlineMaterial } from "../stylizedToon.ts";
+import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import { type Architecture, raiseBuildings } from "./architecture.ts";
 import { Footfall } from "./footfall.ts";
-import { partitionGlass } from "./glass.ts";
 import { Grass } from "./grass.ts";
 import { type Kit, orderKit } from "./kit.ts";
 import { KitBatch, kitUniforms } from "./kitBatch.ts";
@@ -19,17 +17,9 @@ import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
 import { enableLitChannel, PaintPass } from "./paintPass.ts";
 import { Sky } from "./sky.ts";
-import { SurfaceBuilder, surfaceUniforms } from "./surfaces.ts";
+import { surfaceUniforms } from "./surfaces.ts";
 import { windUniforms } from "./wind.ts";
 
-const MAX_ANISOTROPY = 8;
-const PARK_PAINT = new Map([
-  [0x334155, 0xc9c4bb],
-  [0x1e293b, 0xc7a27a],
-  [0x0f172a, 0x4a5a73],
-  [0x38bdf8, 0x5f8f8c],
-  [0xf472b6, 0xc98652],
-]);
 const LIGHT_REACH = 74;
 const PEEK_RADIUS = 2.1;
 const CLOSE_UP = 3.5;
@@ -84,14 +74,13 @@ export class WorldStage {
   readonly #sight = new THREE.Vector3();
   readonly #tint = new THREE.Color();
   readonly #haze = new THREE.Color();
-  readonly #undo: (() => void)[] = [];
+  readonly #removeLitChannel = enableLitChannel();
   #kit: Kit | null = null;
   #isKitSettled = false;
   #interior: Interior | null = null;
   #exterior: Exterior | null = null;
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer, atmosphere: ProductionAtmospherePipeline) {
-    this.#undo.push(enableLitChannel());
     this.#scene = scene;
     this.#camera = camera;
     this.#renderer = renderer;
@@ -104,12 +93,6 @@ export class WorldStage {
     }
     atmosphere.composer.insertPass(this.#pass, 1);
     renderer.toneMapping = THREE.NeutralToneMapping;
-    for (const ink of [getInkOutlineMaterial(), getBacksideInkOutlineMaterial()]) {
-      ink.visible = false;
-      this.#undo.push(() => {
-        ink.visible = true;
-      });
-    }
     void orderKit()
       .then((kit) => {
         this.#kit = kit;
@@ -145,25 +128,7 @@ export class WorldStage {
     this.#light.dispose();
     this.#pass.dispose();
     this.#sky.dispose();
-    for (const undo of this.#undo) undo();
-  }
-
-  #glaze(world: BuiltOfficeWorld): void {
-    const { wallGlassMat } = getOfficeSharedMaterials(MAX_ANISOTROPY);
-    world.root.traverse((object) => {
-      if (object instanceof THREE.Mesh && object.material === wallGlassMat) object.material = partitionGlass;
-    });
-  }
-
-  #paintPark(world: BuiltOfficeWorld): void {
-    world.root.getObjectByName("Skatepark")!.traverse((object) => {
-      if (!(object instanceof THREE.Mesh) || !(object.material instanceof THREE.MeshStandardMaterial)) return;
-      const paint = PARK_PAINT.get(object.material.color.getHex());
-      if (paint === undefined) return;
-      object.material.color.set(paint);
-      object.material.emissiveIntensity *= 0.25;
-      object.material.metalness = 0;
-    });
+    this.#removeLitChannel();
   }
 
   #setAir(frame: StageFrame): void {
@@ -224,14 +189,9 @@ export class WorldStage {
     const isCurrent = this.#interior?.world === world && this.#interior.furnitureKey === furnitureKey;
     if (!isCurrent) {
       this.#clearInterior();
-      world.floors.visible = false;
-      this.#glaze(world);
-      this.#paintPark(world);
       const plan = new OfficePlan(layout);
       const zones = findZones(plan, placed);
-      const surfaces = new SurfaceBuilder();
-      paveOffice(plan, zones, surfaces);
-      const floor = surfaces.build();
+      const floor = layOfficeFloor(plan, zones);
       this.#interior = { world, furnitureKey, root: this.#addStatic(floor), floor, ...furnishOffice(plan, zones, placed), props: null };
     }
     const interior = this.#interior!;
