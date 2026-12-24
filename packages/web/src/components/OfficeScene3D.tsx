@@ -132,6 +132,7 @@ import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
 import { GET_UP_MS, getFallYaw, layDown, makeRoomForBody, stepFallen } from "../lib/knockdown3d.ts";
 import { SIDES, type Side } from "../lib/people/anatomy.ts";
 import { Zaplatka } from "../lib/cat/zaplatka.ts";
+import { Circles, type Stander } from "../lib/people/circles.ts";
 import { Crowd, type Person } from "../lib/people/crowd.ts";
 import { ownBeat } from "../lib/people/dancing.ts";
 import { orderFigure } from "../lib/people/figures.ts";
@@ -4609,6 +4610,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const listeningAgents = new Map<string, { x: number; z: number }>();
     const listeningPlayers = new Map<string, { x: number; z: number }>();
+    const circles = new Circles();
     const speakerTargets = new Map<string, { x: number; z: number }>();
     const pulseByFurnitureId = new Map<string, number>();
 
@@ -5628,6 +5630,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       stepWorld();
 
       const stepAvatars = () => {
+        const standers: Stander[] = [];
+        const serverNow = Date.now() + (propsRef.current.serverClockOffsetMs ?? 0);
         for (const avatar of avatarStore.values()) {
           const rig = playerRigsRef.current.get(avatar.id);
           if (!rig) continue;
@@ -5644,15 +5648,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const isRider = things.bearers.isRiding(avatar.id);
         const speakTarget = (!isRider && speakerTargets.get(avatar.id)) || null;
           const listenerTarget = listeningPlayers.get(avatar.id) ?? null;
-          const serverNow = Date.now() + (propsRef.current.serverClockOffsetMs ?? 0);
           rig.gesturing.step(avatarStore.gestureOf(avatar.id), serverNow);
           rig.person.isWaving = rig.gesturing.isGreeting;
           const { partnerId } = rig.gesturing;
           const partner = partnerId === null || things.bearers.isRiding(partnerId) ? null : (playerRigsRef.current.get(partnerId) ?? null);
-          rig.person.partner = partner && partner.person;
+          const isWithin = isSelf && viewpoint.isInsideHead;
+          const attending = isWithin ? null : circles.attendingOf(avatar.id);
+          rig.person.partner = (partner ?? (attending && playerRigsRef.current.get(attending.to)))?.person ?? null;
           rig.person.isMeetingHands = partner !== null && partner.freeSides.length > 0 && rig.gesturing.isMeetingHands;
           const isSettled = sittingId !== null || rig.standing.isLow;
-          const isWithin = isSelf && viewpoint.isInsideHead;
           const atBoard = isSelf ? openBoard : avatar.atBoard;
           const boardFacing = atBoard === null ? null : whiteboards.facing(atBoard);
           const prevYaw = rig.currentYaw;
@@ -5789,6 +5793,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           desiredYaw = townSeat.yaw;
         } else if (boardFacing !== null && !(isSelf && moving)) {
           desiredYaw = boardFacing;
+          } else if (attending && !moving) {
+            desiredYaw = attending.yaw;
           } else if (speakTarget && !moving) {
             desiredYaw = Math.atan2(
               speakTarget.x - rig.root.position.x,
@@ -5847,11 +5853,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
                 rig.color,
               );
             }
-          } else if (listenerTarget && !moving) {
+          } else if (listenerTarget && !moving && !attending) {
             rig.headPivot.rotation.x = Math.sin(t * 6.2) * 0.12;
             rig.headPivot.rotation.y = 0;
           } else {
-            rig.person.expression.turnHead(dt, isWithin ? 0 : moving ? 0.45 : 1, rig.idle.idling);
+            rig.person.expression.turnHead(dt, isWithin ? 0 : moving ? 0.45 : 1, rig.idle.idling, attending?.nod ?? 0);
           }
 
           const jointLerp = Math.min(1, dt * 14);
@@ -6180,6 +6186,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
           const isBusy = rig.gesturing.isActive || rig.standing.isActive || shouting || inhaling || heldDrink || holdingMop || carryingSomething || listenerTarget || things.bearers.hasHandsOut(avatar.id);
           const isAtEase = usesLegs && !moving && !isBusy && !isWithin;
+          const isFree = usesLegs && !moving && sittingId === null && !rig.gesturing.isActive && !rig.standing.isActive && boardFacing === null && !holdingMop && !things.bearers.isOccupied(avatar.id);
+          standers.push({ id: avatar.id, x: rig.root.position.x, z: rig.root.position.z, isFree, voice: rig.person.voice });
           rig.idle.step(avatar.look, serverNow / 1000, isAtEase, dt);
           lerpJoint(rig.leftArm, targetLeftArmX, targetLeftArmY, targetLeftArmZ);
           lerpJoint(rig.leftElbow, targetLeftElbowX, 0, targetLeftElbowZ);
@@ -6288,6 +6296,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             projectAltLabel(labelEl, rig.root.position.x, labelY, rig.root.position.z);
           }
         }
+        circles.step(standers, serverNow / 1000, dt);
       };
       stepAvatars();
 
