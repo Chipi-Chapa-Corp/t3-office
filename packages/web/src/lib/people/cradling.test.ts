@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { carveCat } from "../../../bake/bakeCat.ts";
 import { POSES } from "../cat/poses.ts";
 import { trianglesOf } from "../cat/testing/contact.ts";
+import { depthAt } from "../physics/testing/solid.ts";
 import { type Solid, cutsBetween, gapBetween, solidOf } from "../things/testing/clearance.ts";
 import { Cradling } from "./cradling.ts";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "./skeleton.ts";
@@ -13,6 +14,7 @@ import { LOOKS } from "./testing/looks.ts";
 const FRAME = 1 / 30;
 const SOFT = 0.024;
 const FARTHEST = 0.015;
+const ELBOW = 0.01;
 
 let solid: Solid;
 beforeAll(async () => {
@@ -44,6 +46,15 @@ describe("carrying the cat", () => {
     expect(cradling.lifted).toBe(1);
     expect(cutsBetween(solid, cradling.place, body, doll).filter(({ limb, depth }) => depth > (limb === "hand" || limb === "forearm" ? SOFT : 0.006))).toEqual([]);
     for (const hand of [0, 1] as const) expect(gapBetween(solid, cradling.place, body, hand)).toBeLessThan(FARTHEST);
+  });
+
+  it.each(Object.entries(LOOKS))("goes round the body with the elbows, not through it: %s", (_, look) => {
+    const { body, doll } = carry(look, 1.5);
+    const { grid, isFull } = solidOf(doll.trianglesIn(new THREE.Matrix4()).torso);
+    for (const { elbow } of body.arms) {
+      const [x, y, z] = elbow.getWorldPosition(new THREE.Vector3()).toArray().map((value, axis) => Math.floor((value - grid.low[axis]!) / grid.cell)) as [number, number, number];
+      expect(depthAt(grid, isFull, [x, y, z])).toBeLessThan(ELBOW);
+    }
   });
 
   it("is taken from where she lies", () => {
