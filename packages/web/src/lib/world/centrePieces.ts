@@ -1,6 +1,6 @@
 import { Carver } from "./carver.ts";
 import { blend } from "./sculptor.ts";
-import { along, any, BRASS, CREAM, disc, IRON, LIT, PAINTED, SIDES, STEEL, TAU, turned, UP, WALNUT, WHITE } from "./shopJoinery.ts";
+import { along, BRASS, disc, IRON, LIT, SIDES, STEEL, TAU, UP, WALNUT } from "./shopJoinery.ts";
 import { bicycle } from "./shopProps.ts";
 
 const ARROWS = [[0, 0.32, 0xf3bf52], [0.32, 0, 0x8ae07a], [0, -0.32, 0x4ad0d8], [-0.32, 0, 0xf0487a]] as const;
@@ -40,28 +40,6 @@ export const CENTRE_PIECES = {
       for (const x of SIDES) a.box([0.05, 0.22, 0.1], [0.01 + x * 0.13, 0, 0.24], 0x9c2f38, 0.02);
       for (const side of SIDES) along(5, 0.32, (x) => a.ball(0.018, [x, side * 0.185, 0.09], BRASS, 1));
     });
-    return a;
-  },
-  mortar_island: () => {
-    const a = new Carver(731, 0.35);
-    disc(a, 0.62, 0.08, [0, 0, 0], IRON, 28);
-    a.cylinder(0.6, 0.72, [0, 0, 0.08], WHITE, 0.01, 12, PAINTED);
-    for (let i = 0; i < 12; i += 1) {
-      a.at([0, 0, 0], [0, 0, ((i + 0.5) / 12) * TAU], () => {
-        for (const z of [0.25, 0.47, 0.67]) {
-          a.box([0.24, 0.02, 0.17], [0, -0.588, z], WHITE, 0, PAINTED);
-          a.ball(0.014, [0, -0.606, z], BRASS, 1);
-        }
-      });
-    }
-    disc(a, 0.68, 0.05, [0, 0, 0.8], CREAM, 28, 0.015);
-    a.lathe([[0.17, 0], [0.18, 0.035], [0.09, 0.08], [0.1, 0.12], [0.25, 0.26], [0.29, 0.46], [0.32, 0.5], [0.29, 0.52], [0.25, 0.46], [0.18, 0.3], [0, 0.26]], [0, 0, 0.85], BRASS, 24, { smooth: 50 });
-    a.at([0.08, 0, 1.18], [0, 0.42, 0], () => a.good("pestle", () => a.lathe([[0.02, 0], [0.065, 0.04], [0.04, 0.14], [0.03, 0.4], [0.055, 0.5], [0.02, 0.55]], [0, 0, -0.04], BRASS, 12, { smooth: 60 })));
-    for (let i = 0; i < 10; i += 1) {
-      const angle = (i / 10) * TAU;
-      const color = any(a, [0x3f7f6a, 0x8c5a2c, 0x35608c, 0xa8443a]);
-      a.good("bottle", () => turned(a, [[0.05, 0], [0.05, 0.12], [0.018, 0.15], [0.018, 0.17], [0.028, 0.185], [0, 0.19]], [Math.cos(angle) * 0.53, Math.sin(angle) * 0.53, 0.85], color, 9));
-    }
     return a;
   },
   repair_stand: () => {

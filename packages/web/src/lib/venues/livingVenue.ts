@@ -123,12 +123,11 @@ export class LivingVenue {
 
   step({ dt, clock, hour, day, focus, visitors, selfId, sounds, benches }: VenueFrame): void {
     [this.#benches, this.#deeds, this.#bends, this.#direction] = [benches, [], new Map(), null];
-    const guests = visitors.flatMap(({ id, spot, seat }): Guest[] => {
-      const at = this.#inRoom(spot);
-      return this.#isInside(at) ? [{ id, at, seat: this.#ownSeat(seat), isYou: id === selfId }] : [];
-    });
+    const people = visitors.map(({ id, spot, seat }): Guest => ({ id, at: this.#inRoom(spot), seat: this.#ownSeat(seat), isYou: id === selfId }));
+    const guests = people.filter(({ at }) => this.#isInside(at));
+    const passers = people.filter(({ at }) => !this.#isInside(at));
     if (!guests.some(({ isYou, seat }) => isYou && seat)) this.#held.clear();
-    this.#running.step({ dt, clock, hour, day, guests, held: this.#held });
+    this.#running.step({ dt, clock, hour, day, guests, passers, held: this.#held });
     const listener = this.#inRoom(focus);
     const loudness = this.#isInside(listener) ? 1 : THROUGH_THE_WALL;
     for (const { ring, at } of this.#rung) {
@@ -203,6 +202,10 @@ export class LivingVenue {
       bend: ({ id }, bend) => this.#bends.set(id, bend),
       direct: (at, pose) => {
         this.#direction = { spot: { ...this.#toWorld(at), rotY: this.#stance.rotY + pose.yaw }, pose };
+      },
+      locate: (joint, offset) => {
+        joint.updateWorldMatrix(true, false);
+        return this.#inRoom(joint.localToWorld(new THREE.Vector3(...offset)));
       },
     };
   }

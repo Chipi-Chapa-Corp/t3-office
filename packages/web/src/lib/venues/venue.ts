@@ -88,6 +88,7 @@ export interface LiveRoom<Moving extends string = string> {
   offer(deed: Deed): void;
   bend(guest: Guest, bend: (skeleton: Skeleton) => void): void;
   direct(at: Vec, pose: KeeperPose): void;
+  locate(joint: THREE.Object3D, offset: Vec): Vec;
 }
 
 export interface Guest {
@@ -103,6 +104,7 @@ export interface Moment {
   readonly hour: number;
   readonly day: number;
   readonly guests: readonly Guest[];
+  readonly passers: readonly Guest[];
   readonly held: ReadonlySet<string>;
 }
 
