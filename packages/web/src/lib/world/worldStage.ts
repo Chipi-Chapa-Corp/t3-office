@@ -13,9 +13,10 @@ import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import { Footfall } from "./footfall.ts";
 import { Grass } from "./grass.ts";
-import { type Kit, orderKit } from "./kit.ts";
+import { type Kit, orderFleet, orderKit } from "./kit.ts";
 import { KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
+import type { Fleet } from "./vehicles/fleet.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
 import { enableLitChannel, PaintPass } from "./paintPass.ts";
 import { Sky } from "./sky.ts";
@@ -59,7 +60,7 @@ interface Exterior {
   readonly garden: Garden;
   readonly surfaces: readonly THREE.Mesh[];
   readonly grass: Grass;
-  batches: readonly { readonly root: THREE.Object3D; dispose(): void }[];
+  fleet: Fleet | null;
   street: KitBatch | null;
 }
 
@@ -79,6 +80,7 @@ export class WorldStage {
   readonly #haze = new THREE.Color();
   readonly #removeLitChannel = enableLitChannel();
   #kit: Kit | null = null;
+  #fleetKit: Kit | null = null;
   #isKitSettled = false;
   #interior: Interior | null = null;
   #exterior: Exterior | null = null;
@@ -106,6 +108,9 @@ export class WorldStage {
       .finally(() => {
         this.#isKitSettled = true;
       });
+    void orderFleet().then((kit) => {
+      this.#fleetKit = kit;
+    });
   }
 
   get isReady(): boolean {
@@ -196,7 +201,8 @@ export class WorldStage {
     if (!exterior) return;
     this.#exterior = null;
     this.#scene.remove(exterior.root);
-    for (const batch of exterior.batches) batch.dispose();
+    exterior.street?.dispose();
+    exterior.fleet?.dispose();
     for (const mesh of exterior.surfaces) mesh.geometry.dispose();
     exterior.grass.dispose();
   }
@@ -226,19 +232,20 @@ export class WorldStage {
       const { garden } = place;
       const surfaces = [place.surfaces.build(), place.yard.build()];
       const grass = this.#sow(place.office, place, garden);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, batches: [], street: null };
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, street: null, fleet: null };
     }
     const exterior = this.#exterior!;
-    if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
+    if (this.#fleetKit && !exterior.fleet) {
+      exterior.fleet = place.flow.attach(this.#fleetKit);
+      exterior.root.add(exterior.fleet.root);
+      exterior.fleet.root.updateMatrixWorld(true);
+    }
+    if (!this.#kit || exterior.street) return !isCurrent;
     const outdoors = [...place.plan.placements, ...exterior.garden.placements];
     const street = new KitBatch(this.#kit, [...outdoors, ...place.things.map(placeHome)], "street");
     things.attachHomes(street, outdoors.length);
     exterior.street = street;
-    exterior.batches = [
-      street,
-      place.flow.attach(this.#kit),
-    ];
-    exterior.root.add(...exterior.batches.map((batch) => batch.root));
+    exterior.root.add(street.root);
     exterior.root.updateMatrixWorld(true);
     return true;
   }

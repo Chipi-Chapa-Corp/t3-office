@@ -165,4 +165,5 @@ export const SHIN = "leg#shin";
 export const LEG = { thigh: 0.45, shin: 0.45, hipSide: 0.09, ankleUp: 0.1 } as const;
 export const GROUND = "#ground";
 export const FAR = "#distant";
+export const SIGNAL_LAMPS = "traffic_light#lamps";
 export const GLAZING = "#glass";

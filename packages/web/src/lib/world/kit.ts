@@ -25,6 +25,7 @@ export interface TownOrder {
 
 interface Crew {
   readonly kit: Promise<Kit>;
+  readonly fleet: Promise<Kit>;
   readonly builder: Worker;
 }
 
@@ -44,26 +45,33 @@ function reply<T>(worker: Worker): Promise<T> {
 
 function assemble(): Crew {
   const builder = hire("town");
-  const carvers = [hire("shops"), hire("fleet")];
-  const deliveries = [builder, ...carvers].map((worker) => reply<PackedKit>(worker));
-  const kit = Promise.all(deliveries).then(
-    (parts) => {
-      for (const carver of carvers) carver.terminate();
-      return unpackKit(new Map(parts.flatMap((part) => [...part])));
-    },
-    (failure: unknown) => {
-      for (const worker of [builder, ...carvers]) worker.terminate();
-      crew = null;
-      throw failure;
-    },
-  );
-  lastTown = deliveries[0]!;
-  return { kit, builder };
+  const [shopkeeper, coachbuilder] = [hire("shops"), hire("fleet")];
+  const [town, shops, cars] = [builder, shopkeeper, coachbuilder].map((worker) => reply<PackedKit>(worker)) as [Promise<PackedKit>, Promise<PackedKit>, Promise<PackedKit>];
+  const giveUp = (failure: unknown): never => {
+    for (const worker of [builder, shopkeeper, coachbuilder]) worker.terminate();
+    crew = null;
+    throw failure;
+  };
+  const kit = Promise.all([town, shops]).then((parts) => {
+    shopkeeper.terminate();
+    return unpackKit(new Map(parts.flatMap((part) => [...part])));
+  }, giveUp);
+  const fleet = Promise.all([cars, kit]).then(([carved, rest]) => {
+    coachbuilder.terminate();
+    return new Map([...rest, ...unpackKit(carved)]);
+  }, giveUp);
+  lastTown = town;
+  return { kit, fleet, builder };
 }
 
 export function orderKit(): Promise<Kit> {
   crew ??= assemble();
   return crew.kit;
+}
+
+export function orderFleet(): Promise<Kit> {
+  crew ??= assemble();
+  return crew.fleet;
 }
 
 export function orderTown(order: TownOrder): Promise<readonly RaisedBlock[]> {

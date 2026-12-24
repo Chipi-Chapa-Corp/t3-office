@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { type Collider, distanceToCollider, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
+import type { MovingPose } from "../driving.ts";
 import { cloneModel } from "../modelLoader.ts";
 import type { WorldBounds } from "../office3dBuilder.ts";
 import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
-import type { TrafficCar, VehiclePose, VehicleSpec } from "../vehicleRide.ts";
+import type { VehiclePose, VehicleSpec } from "../vehicleRide.ts";
 import { ROAD_Y } from "./cityPlan.ts";
 import { type Garden, planGarden } from "./gardenPlan.ts";
 import { OfficePlan } from "./officePlan.ts";
@@ -87,7 +88,7 @@ export class Neighbourhood extends Place {
     return this.#things;
   }
 
-  get traffic(): readonly TrafficCar[] {
+  get traffic(): Traffic["cars"] {
     return this.flow.cars;
   }
 
@@ -123,8 +124,8 @@ export class Neighbourhood extends Place {
     rig.group.updateMatrixWorld();
   }
 
-  updateCars(dt: number, listenerX: number, listenerZ: number, cabs: readonly VehiclePose[]): number {
-    return this.flow.step(dt, listenerX, listenerZ, cabs);
+  updateCars(clockSec: number, listener: { readonly x: number; readonly z: number }, people: readonly MovingPose[], cabs: readonly MovingPose[]): number {
+    return this.flow.step(clockSec, listener, people, cabs);
   }
 
   setNightFactor(night: number): void {

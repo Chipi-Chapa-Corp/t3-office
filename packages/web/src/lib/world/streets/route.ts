@@ -144,6 +144,7 @@ export class Route {
       }
     }
     const last = plan.lanes[lanes.at(-1)!]!;
+    for (const stay of stays) if ("lane" in stay && stay.lane === lanes.at(-1) && stay.along > start) calls.push({ mark: put(last, stay.along), hold: stay.hold, isAside: false });
     put(last, Math.abs(last.to - last.from));
 
     this.path = new Path(waypoints);

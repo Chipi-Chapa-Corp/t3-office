@@ -6,9 +6,9 @@ import type { Kit } from "./kit.ts";
 import type { Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { type Driven, LiveStreets } from "./streets/liveStreets.ts";
-import { isStanding } from "./streets/rules.ts";
+import { isStanding, lightFor, type Phase } from "./streets/rules.ts";
 import { Streets } from "./streets/streets.ts";
-import { kindOf, TRAM, TRAM_COUPLING, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS, type Undercarriage } from "./vehicles/catalog.ts";
+import { kindOf, TRAM, SIGNAL_LAMPS, TRAM_COUPLING, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS } from "./vehicles/catalog.ts";
 import { Fleet, LIGHTS, type Ride } from "./vehicles/fleet.ts";
 
 const LEAN_PER_ACCELERATION = 0.006;
@@ -29,6 +29,8 @@ const BOLLARD_SPEED = 1.6;
 const DOOR_SECONDS = 1.3;
 const BELL_EVERY = 3;
 const PICKUP_LANE_WITHIN = 1.25;
+const TRAFFIC_LIGHT = "traffic_light";
+const SIGNAL_LIGHTS: Readonly<Record<Phase, number>> = { stop: LIGHTS.brake, clear: LIGHTS.left, go: LIGHTS.right };
 
 export interface Bell {
   readonly x: number;
@@ -63,10 +65,9 @@ interface Gate extends RoadGate {
   sunk: number;
 }
 
-const parkedRide = (asset: string, wheels: Undercarriage): MovingRide => ({
+const parkedRide = (asset: string): MovingRide => ({
   asset,
   tint: 0xffffff,
-  wheels,
   isAway: true,
   x: 0,
   y: ROAD_Y,
@@ -91,12 +92,12 @@ function assemble(driven: Driven, rnd: () => number): Body {
     rangAt: 0,
   };
   if (name === TRAM) {
-    const { length, wheels } = TRAM_SECTION;
-    const coaches = [1, -1].map((end): Coach => ({ ride: parkedRide(end > 0 ? TRAM : TRAM_TAIL, wheels), ahead: end * (length / 2 + TRAM_COUPLING), isTurned: end < 0 }));
+    const { length } = TRAM_SECTION;
+    const coaches = [1, -1].map((end): Coach => ({ ride: parkedRide(end > 0 ? TRAM : TRAM_TAIL), ahead: end * (length / 2 + TRAM_COUPLING), isTurned: end < 0 }));
     return { ...base, softness: 0.25, wheelBase: length, axle: 0, isLeaning: false, coaches };
   }
   const { wheels, paints, softness } = kindOf(name);
-  const ride = parkedRide(name, wheels);
+  const ride = parkedRide(name);
   ride.tint = paints[Math.floor(rnd() * paints.length)]!;
   const isLeaning = name in TWO_WHEELERS;
   return { ...base, softness, wheelBase: wheels.front.at - wheels.rear.at, axle: wheels.rear.at, isLeaning, coaches: [{ ride, ahead: 0, isTurned: false }] };
@@ -112,11 +113,14 @@ export class Traffic {
   readonly rides: readonly Ride[];
   readonly #streets: LiveStreets;
   readonly #bodies: readonly Body[];
+  readonly #shown: readonly Ride[];
+  readonly #signals: readonly Placement[];
   readonly #gates: readonly Gate[];
   readonly #laneX: number;
   #fleet: Fleet | null = null;
   #clock = 0;
   #cars: readonly Body["pose"][] = [];
+  #shownPhases: Phase[] = [];
   #bells: Bell[] = [];
 
   constructor(plan: CityPlan) {
@@ -125,7 +129,10 @@ export class Traffic {
     this.#bodies = this.#streets.driven.map((driven) => assemble(driven, rnd));
     this.#laneX = plan.pickupRoad.laneX;
     this.rides = this.#bodies.flatMap(({ coaches }) => coaches.map(({ ride }) => ride));
-    let firstBollard = 0;
+    const parked = plan.parked.map(({ asset, x, y, z, rotY, tint }): Ride => ({ ...parkedRide(asset), isAway: false, tint, x, y, z, yaw: rotY, lights: 0 }));
+    this.#shown = [...this.rides, ...parked];
+    this.#signals = plan.placements.filter(({ asset }) => asset === TRAFFIC_LIGHT).map((post) => ({ ...post, asset: SIGNAL_LAMPS }));
+    let firstBollard = this.#signals.length;
     this.#gates = plan.gates.map((gate) => {
       const placed = { ...gate, firstBollard, sunk: 0 };
       firstBollard += gate.bollards.length;
@@ -134,12 +141,21 @@ export class Traffic {
   }
 
   attach(kit: Kit): Fleet {
-    this.#fleet = new Fleet(kit, this.rides, this.#gates.flatMap((gate) => gate.bollards));
+    this.#fleet = new Fleet(kit, this.#shown, [...this.#signals, ...this.#gates.flatMap((gate) => gate.bollards)]);
+    this.#shownPhases = [];
     return this.#fleet;
   }
 
   draw(eye: THREE.Vector3): void {
-    this.#fleet?.draw(this.rides, eye);
+    const fleet = this.#fleet;
+    if (!fleet) return;
+    fleet.draw(this.#shown, eye);
+    this.#signals.forEach(({ rotY }, i) => {
+      const phase = lightFor(Math.abs(Math.sin(rotY)) > 0.5 ? "x" : "z", this.#clock);
+      if (this.#shownPhases[i] === phase) return;
+      this.#shownPhases[i] = phase;
+      fleet.signalExtra(i, SIGNAL_LIGHTS[phase]);
+    });
   }
 
   get placements(): readonly Placement[] {
