@@ -1,5 +1,6 @@
+import type { Held } from "./chores.ts";
 import { DYES } from "./dye.ts";
-import { CORAL, SAGE } from "./palette.ts";
+import { CORAL, POWDERS, SAGE } from "./palette.ts";
 import type { Piece } from "../venue.ts";
 import { BAR, DOORWAY, HINGE, INSIDE, LINES, PORTHOLES, RAIL, ROOM, STAND, WASHERS, WET, WHEEL } from "./sizes.ts";
 import { CYCLE, drumAngle, foamAt, phaseAt, pressAt, rattleAt } from "./washCycle.ts";
@@ -16,6 +17,7 @@ const RAIL_DYES = [0, 6, 8, 11, 5, 1, 9, 3] as const;
 const CHILDREN = 0.64;
 const PUSH = { reach: 0.75, tilt: 0.62 } as const;
 const TIER = { from: INSIDE.side - STAND.tiers * STAND.tread, into: STAND.from + STAND.length / 2 } as const;
+export const POWDER_NAMES = ["rose", "mint", "sun"] as const;
 const SHEETS = LINES.into.flatMap((into, row) => [0, 1].map((i) => ({ x: LINES.from + 0.66 + i * 1.2, into, dye: [5, 0, 0, 8, 3, 0][row * 2 + i]! })));
 
 export interface Wash {
@@ -102,7 +104,11 @@ function lumpSpot(seconds: number, i: number, press: number): readonly [across: 
   return [x + (Math.cos(pressed) * 0.27 - x) * press, y + (Math.sin(pressed) * 0.27 - y) * press, beat * 2.2 * (1 - press) + pressed * press];
 }
 
-export function drumPieces(k: number, wash: Wash | null, seconds: number): Record<string, Piece> {
+function restSpot(i: number): readonly [across: number, up: number, roll: number] {
+  return [((i % 3) - 1) * 0.15, -0.24 + Math.floor(i / 3) * 0.11, i * 1.3];
+}
+
+export function drumPieces(k: number, wash: Wash | null, seconds: number, load: readonly number[] = wash?.load ?? []): Record<string, Piece> {
   const pieces: Record<string, Piece> = {};
   const { x, into, up } = PORTHOLES[k]!;
   const age = wash ? seconds - wash.since : 0;
@@ -111,10 +117,10 @@ export function drumPieces(k: number, wash: Wash | null, seconds: number): Recor
   pieces[`drum${k}`] = { ...stand("washer_drum", x - DRUM_AT, into, up + shake, QUARTER), roll: drumAngle(age) };
   pieces[`door${k}`] = stand("washer_door", x + 0.005, into - HINGE, up + shake, QUARTER - (isShut ? 0 : DOOR_OPEN + (k % 3) * 0.12));
   for (let i = 0; i < LUMPS; i += 1) {
-    const dye = wash?.load[i];
-    const isIn = wash !== null && dye !== undefined;
-    const [across, high, roll] = isIn ? lumpSpot(age, i, pressAt(age)) : [0, 0, 0];
-    const isDyed = isIn && age > (CYCLE.fill + CYCLE.wash) / 2;
+    const dye = load[i];
+    const isIn = dye !== undefined;
+    const [across, high, roll] = wash && isShut ? lumpSpot(age, i, pressAt(age)) : restSpot(i);
+    const isDyed = wash !== null && age > (CYCLE.fill + CYCLE.wash) / 2;
     pieces[`lump${k}_${i}`] = { ...stand(i % 3 === 1 ? "wash_twist" : "wash_lump", x - DRUM_AT - 0.16 - (i % 3) * 0.12, into - across, up + high, QUARTER, isIn ? (isDyed ? wash.dyed : DYES[dye]!) : undefined, isIn ? 0.86 : 0), roll };
   }
   const foam = wash ? foamAt(age, wash.soap) : 0;
@@ -131,7 +137,12 @@ export function drumPieces(k: number, wash: Wash | null, seconds: number): Recor
   return pieces;
 }
 
-export function alwaysMoving(seconds: number, run: number, guests: readonly Vec[]): Record<string, Piece> {
+export function heldPiece(held: Held | null, at: Vec, turn: number): Piece {
+  if (held?.kind === "soap") return { asset: "soap_scoop", at, turn, tint: POWDERS[held.powder]! };
+  return { asset: held?.kind === "wash" ? "wash_lump" : "wash_twist", at, turn, tint: held ? (held.kind === "wash" ? held.color : DYES[held.dye]!) : 0xffffff, scale: held ? [1, 1, 1] : [0, 0, 0] };
+}
+
+export function alwaysMoving(seconds: number, run: number, guests: readonly Vec[], hungUp: readonly number[] = []): Record<string, Piece> {
   const pieces: Record<string, Piece> = {};
   pieces.wheel = { ...stand("dryer_wheel", WHEEL.x, INSIDE.back - WHEEL.house + 0.06, WHEEL.up), roll: run };
   const straight = RAIL.to - RAIL.from - RAIL.half * 2;
@@ -143,7 +154,7 @@ export function alwaysMoving(seconds: number, run: number, guests: readonly Vec[
     const angle = Math.max(0, along - straight) / RAIL.half;
     const [side, into] = [Math.cos(angle) * RAIL.half, Math.min(along, straight) + Math.sin(angle) * RAIL.half];
     const sign = half === 0 ? 1 : -1;
-    pieces[`hanger${i}`] = stand(["hung_tee", "hung_coat", "hung_dress"][(i * 5) % 3]!, RAIL.x + side * sign, (RAIL.from + RAIL.to) / 2 + sign * (into - straight / 2), RAIL.up - 0.19, sign * (QUARTER - angle) + Math.sin(seconds * 1.7 + i) * 0.05, DYES[RAIL_DYES[i % RAIL_DYES.length]!]!, i % 3 === 0 ? 1 : CHILDREN);
+    pieces[`hanger${i}`] = stand(["hung_tee", "hung_coat", "hung_dress"][(i * 5) % 3]!, RAIL.x + side * sign, (RAIL.from + RAIL.to) / 2 + sign * (into - straight / 2), RAIL.up - 0.19, sign * (QUARTER - angle) + Math.sin(seconds * 1.7 + i) * 0.05, hungUp[i] ?? DYES[RAIL_DYES[i % RAIL_DYES.length]!]!, i % 3 === 0 ? 1 : CHILDREN);
   }
   SHEETS.forEach(({ x, into, dye }, i) => {
     const push = guests.reduce((sum, [across, , out]) => {

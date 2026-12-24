@@ -45,6 +45,14 @@ export const GOODS = {
     });
     return a;
   },
+  soap_scoop: () => {
+    const a = new Carver(9047, 0.03);
+    turned(a, [[0, 0], [0.036, 0], [0.043, 0.008], [0.052, 0.055], [0.055, 0.057], [0.052, 0.06], [0.045, 0.056], [0.04, 0.03], [0, 0.03]], [0, 0, 0], WHITE, 18, { code: CHROME_CODE });
+    turned(a, [[0.044, 0.044], [0.03, 0.062], [0.014, 0.072], [0, 0.074]], [0, 0, 0], WHITE, 14, PAINTED);
+    a.tube([[0.05, 0, 0.04], [0.09, 0, 0.052], [0.15, 0, 0.056]], 0.007, WHITE, 6, { code: CHROME_CODE });
+    a.ball(0.011, [0.152, 0, 0.056], CORAL, 1);
+    return a;
+  },
   wash_twist: () => {
     const a = new Carver(9032, 0.05);
     a.good("washing", () => {
