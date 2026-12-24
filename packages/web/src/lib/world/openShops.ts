@@ -45,9 +45,14 @@ export class OpenShops {
     for (const shops of this.all) shops.runCinemas(clock, listener, sounds);
   }
 
-  runMachines(store: ArcadeStore, playerAt: (machine: string) => string | null, visitor: Pick<Stance, "x" | "y" | "z">, dt: number, sounds: OfficeSoundEngine): void {
+  runMachines(store: ArcadeStore, playerAt: (machine: string) => string | null, visitor: Pick<Stance, "x" | "y" | "z">, dt: number, sounds: OfficeSoundEngine): string | null {
     store.advance(dt);
-    for (const shops of this.all) shops.runMachines(store, playerAt, visitor, dt, sounds);
+    const prizes = this.all.map((shops) => shops.runMachines(store, playerAt, visitor, dt, sounds));
+    return prizes.find((prize) => prize !== null) ?? null;
+  }
+
+  prizesIn(machine: string, isAway: (id: string) => boolean): number {
+    return this.all.reduce((prizes, shops) => prizes | shops.prizesIn(machine, isAway), 0);
   }
 
   poseAtMachine(seat: string, skeleton: Skeleton): void {

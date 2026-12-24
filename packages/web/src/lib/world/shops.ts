@@ -1,7 +1,10 @@
+import { gameOf } from "@t3-office/protocol";
 import * as THREE from "three";
 import { type DoorActorProximity, pushedBy, type SwingDoor, swingDoor } from "../doorSwing.ts";
 import type { ArcadeStore } from "../arcade/arcadeStore.ts";
+import { ClawMachines } from "../arcade/clawMachines.ts";
 import { Machines } from "../arcade/machines.ts";
+import { poseAt } from "../arcade/poses.ts";
 import { placeHome } from "../things/homes.ts";
 import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
@@ -93,6 +96,7 @@ export class Shops extends ShopRooms {
   #panes: THREE.InstancedMesh | null = null;
   readonly #cinemas: Cinema[] = [];
   #machines: Machines | null = null;
+  #claws: ClawMachines | null = null;
 
   constructor(
     buildings: readonly Building[],
@@ -135,13 +139,19 @@ export class Shops extends ShopRooms {
     for (const cinema of this.#cinemas) cinema.run(clock, listener, cinema.shop === room, sounds);
   }
 
-  runMachines(store: ArcadeStore, playerAt: (machine: string) => string | null, visitor: Pick<Stance, "x" | "y" | "z">, dt: number, sounds: OfficeSoundEngine): void {
+  runMachines(store: ArcadeStore, playerAt: (machine: string) => string | null, visitor: Pick<Stance, "x" | "y" | "z">, dt: number, sounds: OfficeSoundEngine): string | null {
     const room = this.roomAt(visitor.x, visitor.z, visitor.y);
     this.#machines?.run(store, playerAt, visitor, ({ x, z }) => this.roomAt(x, z) === room, dt, sounds);
+    return this.#claws?.run(store, playerAt, visitor, dt, sounds) ?? null;
+  }
+
+  prizesIn(machine: string, isAway: (id: string) => boolean): number {
+    return this.#claws?.prizesIn(machine, isAway) ?? 0;
   }
 
   poseAtMachine(seat: string, skeleton: Skeleton): void {
-    this.#machines?.pose(seat, skeleton);
+    if (gameOf(seat) === "claw") poseAt("claw", skeleton, null, 0, 0);
+    else this.#machines?.pose(seat, skeleton);
   }
 
   *attach(kit: Kit, things: ThingStage): Generator<Fixture, void> {
@@ -169,6 +179,7 @@ export class Shops extends ShopRooms {
       },
     };
     yield (this.#machines = new Machines(placements, this.place));
+    yield (this.#claws = new ClawMachines(kit, placements, this.place, (toy, isShown) => things.showHome(toy, isShown)));
     yield this.venues;
     for (const shop of this.list.filter(({ trade }) => trade === "CINEMA")) {
       const cinema = new Cinema(shop);
@@ -178,7 +189,7 @@ export class Shops extends ShopRooms {
   }
 
   detach(): void {
-    this.#goods = this.#shelved = this.#leaves = this.#panes = this.#machines = null;
+    this.#goods = this.#shelved = this.#leaves = this.#panes = this.#machines = this.#claws = null;
     this.#cinemas.length = 0;
   }
 

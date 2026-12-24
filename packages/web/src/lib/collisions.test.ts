@@ -6,6 +6,7 @@ import {
   createCollider,
   distanceToCollider,
   getOfficeExteriorBounds,
+  getSeatSlots,
   getSkateparkBounds,
   isPointWalkable,
   raiseCollider,
@@ -15,7 +16,6 @@ import {
 } from "@t3-office/protocol";
 import {
   furnitureForLayout,
-  getSeatSlots,
   isPointInsideBuilding,
   pickAvailableSeatSlot,
   resolveCircleCollisions,
