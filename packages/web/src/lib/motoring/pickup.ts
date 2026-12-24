@@ -7,7 +7,7 @@ import { Coachwork } from "../world/vehicles/coachwork.ts";
 import { SLAB } from "../world/vehicles/design.ts";
 import { carveFarWheels, headlamps, indicators, mirrors, plate, SIDES, slats, tailPanels, wipers } from "../world/vehicles/trim.ts";
 import type { CarvedMotor } from "./carving.ts";
-import { bench, carveDial, carveDoor, carveHelm, column, fascia, footwell, gearLever, pedals, sideWall, type Trim, WALL } from "./interior.ts";
+import { bench, carveDial, carveDoor, carveHelm, column, fascia, footwell, gearLever, pedals, rearMirror, sideWall, type Trim, WALL } from "./interior.ts";
 import { MODELS } from "./models.ts";
 
 const { wheels, handling, doors, helm, dials, places } = MODELS.pickup;
@@ -105,7 +105,7 @@ function cockpit(a: Carver, body: Coachwork): void {
   gearLever(a, 1.42, TRIM.floor, 0.46);
   pedals(a, helm, 1.66, TRIM.floor);
   column(a, helm, [1.72, 0.74]);
-  a.box([0.2, 0.02, 0.06], spot(1.74, 0, 1.9), DARK.color, 0.012);
+  rearMirror(a, spot(1.74, 0, 1.9), [0.2, 0.06]);
 }
 
 function dress(body: Coachwork, a: Carver): void {

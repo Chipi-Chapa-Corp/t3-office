@@ -204,6 +204,7 @@ export interface ThingSpec {
   readonly rests: Readonly<{ readonly put: ThingRest; readonly fallen: readonly ThingRest[] }>;
   readonly hung?: ThingRest;
   readonly isPaper?: true;
+  readonly isShelter?: true;
   readonly isPinned?: true;
   readonly leaning?: readonly Leaning[];
   readonly dribble?: Dribble;

@@ -19,7 +19,7 @@ export function layGardenQuarter(town: TownPlan): void {
 
   town.row([x0, front], [wi + FRONT, front], ["painted", "terrace", "boulevard", "canal:BAKERY"]);
   town.row([cityEnd, front], [x1, front], ["terrace", "gap", "painted", "timber", "canal"]);
-  town.row([wo - FRONT, front], [westStreetWest, front], ["terrace:CAFÉ", "canal", "painted", "gap", "terrace", "timber", "loft", "gap"]);
+  town.row([wo - FRONT, front], [westStreetWest, front], ["terrace:CAFÉ", "canal", "painted", "gap", "south_street_63", "timber", "loft", "gap"]);
   town.row([westStreetWest, front], [westStreetWest - 22, front], ["painted", "gap", "terrace", "timber"]);
   const [mewsNorth, mewsSouth] = [so + MEWS.from, so + MEWS.to];
   const pavement = [
@@ -43,10 +43,6 @@ export function layGardenQuarter(town: TownPlan): void {
   town.lamp(wi + 11, mewsNorth + 0.7);
   town.lamp(wi + 22, mewsNorth + 0.7);
   town.put("bench", wi + 16, mewsNorth + 0.6);
-  for (const side of [wi + 5, x0 - 3.4]) {
-    town.put("ivy", side, mewsNorth + 0.02, 0);
-    town.put("ivy", side + 1.2, mewsSouth - 0.02, Math.PI, [1.1, 0.85, 1]);
-  }
   town.overhead("string_lights", [wi + 14, mewsNorth], [wi + 14, mewsSouth]);
   for (const [i, dx] of [9, 14.5, 20].entries()) town.put(i % 2 ? "cherry" : "birch", wi + dx, mewsNorth - 2, i, 0.8);
 

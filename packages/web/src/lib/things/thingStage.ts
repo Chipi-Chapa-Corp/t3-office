@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { TuneName } from "../boombox/tunes.ts";
 import { ColliderField } from "../colliderField.ts";
 import type { Lamp } from "../world/beam.ts";
-import { KitBatch } from "../world/kitBatch.ts";
+import { KitBatch, UNCUT } from "../world/kitBatch.ts";
 import type { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
@@ -419,6 +419,7 @@ export class ThingStage {
     this.#settled = settled;
     this.#colliders = new ColliderField([...[...resting, ...landed].flatMap(({ colliders }) => colliders), ...this.goods.bodies]);
     if (kit) this.#draw(kit, placements);
+    for (const { spec, first } of carried) spec.pieces(AT_REST).forEach((_, i) => this.#moved?.shine(first + i, UNCUT));
     for (const { spec, first, place, motion } of settled) this.#pose(spec, first, place, motion);
     this.animate();
     return true;

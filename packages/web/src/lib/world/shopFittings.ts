@@ -26,7 +26,7 @@ const DEEP = -3.4;
 const JUTS_OUT: Readonly<Partial<Record<string, number>>> = { flower_steps: 0.27 };
 const PICTURES: Readonly<Partial<Record<Shop["trade"], string>>> = { FLOWERS: "botanical_print" };
 const PICTURE_UP = 1.82;
-export const BLIND = { asset: "paper_blind", z: SHOP.front - 0.07, top: SHOP.height - SHOP.floor - 0.12, gap: 0.12, long: 2.35 } as const;
+export const BLIND = { asset: "paper_blind", behind: 0.07, z: SHOP.front - 0.07, top: SHOP.height - SHOP.floor - 0.12, gap: 0.12, long: 2.35 } as const;
 
 export function furnishShop(shop: Shop): Fitting[] {
   const { building, trade, halfWidth, cells, bay, door, doorX, back, lampStep, decor } = shop;
