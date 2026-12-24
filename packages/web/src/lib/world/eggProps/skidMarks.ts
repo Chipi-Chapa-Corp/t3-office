@@ -41,7 +41,7 @@ function embers(a: Carver, side: number): void {
 }
 
 function droppedPlate(a: Carver): void {
-  a.at([0.24, 2.86, 0.009], [0.035, 0.02, 0.42], () => {
+  a.at([0.24, 2.86, 0.009], [0.035, 0.02, Math.PI + 0.42], () => {
     a.box([0.31, 0.155, 0.008], [0, 0, 0], 0xf6f3ea, 0.002);
     a.at([0, 0, 0.0065], [-UP, 0, 0], () => {
       a.quad(0.25, 0.014, [0, 0, 0.055], 0xd9581e);

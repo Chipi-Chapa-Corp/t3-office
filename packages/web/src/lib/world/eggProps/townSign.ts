@@ -39,9 +39,9 @@ export function twinPeaksSign(): Carver {
     inscribe(a, "TWIN PEAKS", 0.198, [0, 0, 1.705], LEAF, 0.036);
     a.quad(1.34, 0.012, [0, 0, 1.545], PAINT);
     inscribe(a, "POPULATION", 0.082, [0, 0, 1.445], { color: PAINT }, 0.014);
-    inscribe(a, "51", 0.15, [-0.15, 0, 1.27], { color: PAINT }, 0.026);
-    a.quad(0.022, 0.05, [-0.026, 0, 1.19], PAINT, { turn: [0, 0.35, 0] });
-    inscribe(a, "201", 0.15, [0.16, 0, 1.27], { color: PAINT }, 0.026);
+    inscribe(a, "51", 0.15, [-0.16, 0, 1.27], { color: PAINT }, 0.026);
+    a.quad(0.022, 0.05, [-0.032, 0, 1.185], PAINT, { turn: [0, 0.35, 0] });
+    inscribe(a, "201", 0.15, [0.18, 0, 1.27], { color: PAINT }, 0.026);
   });
   return a;
 }
