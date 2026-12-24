@@ -25,6 +25,7 @@ export interface Visitor {
   readonly elsewhere: AvatarState["elsewhere"];
   readonly spot: THREE.Vector3;
   readonly turn: number;
+  readonly isSeen: boolean;
   readonly seat: string | null;
 }
 
@@ -69,12 +70,13 @@ export class Elsewheres {
   #journey: Journey | null = null;
   #arrival: string | null = null;
   #raised: Raised | null = null;
-  #darkness = 0;
+  #darkness: number;
 
   constructor(store: ElsewhereStore, benches: BenchStore, traveller: Traveller) {
     this.#store = store;
     this.#benches = benches;
     this.#traveller = traveller;
+    this.#darkness = this.isAway ? 1 : 0;
   }
 
   get living(): LivingElsewhere | null {
@@ -103,6 +105,14 @@ export class Elsewheres {
     if (!this.#kit) void orderKit().then((kit) => (this.#kit = kit));
   }
 
+  keepOnly(names: readonly string[]): void {
+    for (const [name, delivery] of this.#packages) {
+      if (names.includes(name)) continue;
+      delivery.dispose();
+      this.#packages.delete(name);
+    }
+  }
+
   enter(place: string, copy: string, arrival: string): void {
     this.prepare(place);
     this.#journey ??= { to: { place, copy }, arrival };
@@ -124,11 +134,11 @@ export class Elsewheres {
     const { living } = this;
     if (!living) return;
     const looks = new Map(visitors.map(({ id, look }) => [id, look]));
-    const guests = visitors.filter((visitor) => this.isWithYou(visitor)).map(({ id, name, spot, turn, seat }): Companion => {
+    const guests = visitors.filter((visitor) => this.isWithYou(visitor)).map(({ id, name, spot, turn, isSeen, seat }): Companion => {
       const at = living.toLocal(spot.x, spot.y, spot.z);
       const before = this.#seenAt.get(id) ?? at;
       this.#seenAt.set(id, at);
-      return { id, name, at, turn, facing: turn - Math.PI, seat, isYou: id === selfId, speed: dt > 0 ? Math.hypot(at[0] - before[0], at[2] - before[2]) / dt : 0 };
+      return { id, name, at, turn, facing: turn - Math.PI, isSeen, seat, isYou: id === selfId, speed: dt > 0 ? Math.hypot(at[0] - before[0], at[2] - before[2]) / dt : 0 };
     });
     living.step({ dt, clock, hour, day, guests, beat: (clock * TEMPO) / 60, overhead: overhead.map(({ x, z }) => [x, z] as const), sounds, crowd, lookOf: (guest) => looks.get(guest) ?? "" });
   }
@@ -136,8 +146,7 @@ export class Elsewheres {
   dispose(): void {
     this.#quiet.keep(false);
     this.#raze();
-    for (const delivery of this.#packages.values()) delivery.dispose();
-    this.#packages.clear();
+    this.keepOnly([]);
     this.#kit = null;
   }
 
@@ -145,6 +154,7 @@ export class Elsewheres {
     if (!to) {
       this.#journey = null;
       this.#raze();
+      this.keepOnly([]);
       this.#store.leave();
       this.#traveller.comeBack();
       return;
@@ -177,6 +187,7 @@ export class Elsewheres {
     });
     this.#raised = { ...where, brief, living };
     this.root.add(living.root);
+    this.keepOnly([where.place, ...opened.plan.next]);
     for (const next of opened.plan.next) this.prepare(next);
     if (this.#arrival !== null) this.#put(living, living.arrival(this.#arrival));
     this.#arrival = null;

@@ -4,6 +4,7 @@ import { bucketsOn } from "./florist/stands.ts";
 import { cellCentre, DOOR, SHOP, type Shop } from "./shopPlan.ts";
 import { type Placement, type Stance, toWorldSpot } from "./plan.ts";
 import { seeded } from "./random.ts";
+import { SEAT_POSES, type SeatPose } from "./seatPoses.ts";
 import { TRADES } from "./trades.ts";
 import { partsOf } from "../things/uses.ts";
 import { venueOf } from "../venues/index.ts";
@@ -17,6 +18,7 @@ const UNIT = 1.3;
 const UNIT_DEPTH = 0.42;
 const WINDOW_UNIT = 1.5;
 const WINDOW_Z = -0.92;
+const ROOM_BEFORE_THE_GLASS = 0.36;
 const COUNTER = { width: 1.96, behind: 1.7 } as const;
 const ISLAND = { width: 1.4, z: -2.8, aisle: 0.95 } as const;
 const ROW_STARTS = { besideWindow: 1.35, besideDoor: 1.75 } as const;
@@ -29,6 +31,8 @@ const PICTURE_UP = 1.82;
 const ON_THE_WALL = 0.002;
 export const BLIND = { asset: "paper_blind", behind: 0.07, z: SHOP.front - 0.07, top: SHOP.height - SHOP.floor - 0.12, gap: 0.12, long: 2.35 } as const;
 
+const posesOn: Readonly<Partial<Record<string, readonly SeatPose[]>>> = SEAT_POSES;
+const isUsedFromTheStreet = (asset: string): boolean => (posesOn[asset] ?? []).some(({ at: [, , ahead] }) => WINDOW_Z + ahead > SHOP.front - ROOM_BEFORE_THE_GLASS);
 const juttingOut = (trade: Shop["trade"]): number => Math.max(0, ...TRADES[trade].side.map((asset) => JUTS_OUT[asset] ?? 0));
 
 export function furnishShop(shop: Shop): Fitting[] {
@@ -77,7 +81,10 @@ export function furnishShop(shop: Shop): Fitting[] {
     for (let i = 0; i < count; i += 1, hung += 1) stand(pick(stock.side, hung), side * (halfWidth - UNIT_DEPTH / 2), back + CORNER + (i + 0.5) * UNIT, (-side * Math.PI) / 2);
   }
 
-  for (let cell = 0; cell < cells; cell += 1) if (cell !== door) stand(pick(stock.window, cell), cellCentre(shop, cell), WINDOW_Z, 0, Math.min(1.2, (bay - 0.25) / WINDOW_UNIT));
+  for (let cell = 0; cell < cells; cell += 1) if (cell !== door) {
+    const asset = pick(stock.window, cell);
+    stand(asset, cellCentre(shop, cell), WINDOW_Z, isUsedFromTheStreet(asset) ? Math.PI : 0, Math.min(1.2, (bay - 0.25) / WINDOW_UNIT));
+  }
 
   const picture = PICTURES[trade];
   if (picture) stand(picture, farSide * (halfWidth - ON_THE_WALL), back + CORNER + 1.5 * UNIT, (-farSide * Math.PI) / 2, 1, PICTURE_UP);
