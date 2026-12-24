@@ -37,7 +37,7 @@ const LEVEL_HEAD = 0.75;
 const PIVOT_AT_HIP = 0.6;
 const WAIST_ABOVE_HIP = 1.07;
 
-function turnAbout(node: THREE.Object3D, height: number, x: number, y: number, z: number): void {
+export function turnAbout(node: THREE.Object3D, height: number, x: number, y: number, z: number): void {
   node.rotation.set(x, y, z, "YXZ");
   node.position.set(0, height, 0).applyEuler(node.rotation).negate();
   node.position.y += height;

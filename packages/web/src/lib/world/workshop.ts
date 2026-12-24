@@ -5,6 +5,7 @@ import { type PackedGeometry, type PackedKit, SHADOW_SUFFIX } from "./kitFormat.
 import { OFFICE_PROPS } from "./officeProps.ts";
 import { SHOP_PROPS } from "./shopProps.ts";
 import { STREET_PROPS } from "./street.ts";
+import { carveThings } from "../things/catalog.ts";
 
 function carve(recipes: Readonly<Record<string, () => Carver>>): [string, PackedGeometry][] {
   return Object.entries(recipes).flatMap(([name, make]) => {
@@ -17,7 +18,7 @@ function carve(recipes: Readonly<Record<string, () => Carver>>): [string, Packed
 
 export const WORKSHOPS = {
   town: () => [
-    ...carve({ ...OFFICE_PROPS, ...CITY_PROPS }),
+    ...carve({ ...OFFICE_PROPS, ...CITY_PROPS, ...carveThings() }),
     ...Object.entries(STREET_PROPS).map(([name, make]): [string, PackedGeometry] => [name, make().build()]),
     ...Object.entries(FLORA_RECIPES).map(([name, make]): [string, PackedGeometry] => [name, make()]),
   ],

@@ -1,3 +1,5 @@
+import type { ThingHome } from "../things/thing.ts";
+import { BIKE_RACK } from "./bikeRack.ts";
 import { GROUND_Y } from "./cityPlan.ts";
 import type { OfficePlan } from "./officePlan.ts";
 import type { Place } from "./place.ts";
@@ -52,6 +54,7 @@ export interface Garden {
   readonly paths: readonly { readonly points: readonly (readonly [number, number])[]; readonly width: number }[];
   readonly site: Quad;
   readonly pond: Disc | null;
+  readonly things: readonly ThingHome[];
 }
 
 function southEdge(plan: OfficePlan, x: number, from: number, to: number): number {
@@ -92,7 +95,9 @@ export function planGarden(plan: OfficePlan, place: Place, surfaces: GroundPaint
   surfaces.rect(lounge, GROUND_Y + 0.036, "herringbone", THEME.brick, 0.06);
   const paving = { y: GROUND_Y + 0.036 };
   put("office_sign", gate + 1.2, hallZ - 2.6, -Math.PI / 2 + 0.2, 0.9);
-  put("bike_rack", lounge.x0 + 1.6, lounge.z1 - 0.5, 0, 1, paving);
+  const rack = { x: arrival + 0.4, z: lounge.z1 - 0.7 };
+  put("bike_rack", rack.x, rack.z, 0, 1, paving);
+  const things = BIKE_RACK.slots.map((slot, i): ThingHome => ({ id: `bicycle:entrance-${i + 1}`, x: rack.x + slot, ...paving, z: rack.z, rotY: i === 1 ? Math.PI : 0 }));
   put("bench", arrival + 0.6, lounge.z0 + 0.4, 0, 1, paving);
   for (const z of [hallZ - 1.9, hallZ + 1.9]) {
     put("topiary", hall.x0 - 0.8, z, 0, 1);
@@ -207,5 +212,5 @@ export function planGarden(plan: OfficePlan, place: Place, surfaces: GroundPaint
     shaggy.push({ x, z, r: item.r * 1.4 });
     put(item.asset, x, z, rnd() * Math.PI * 2, item.min + rnd() * (item.max - item.min));
   }
-  return { placements, glows, bare, shaggy, paths: [{ points: trail, width: 1.35 }], site, pond };
+  return { placements, glows, bare, shaggy, paths: [{ points: trail, width: 1.35 }], site, pond, things };
 }
