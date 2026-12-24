@@ -343,7 +343,7 @@ export class WorldStage {
     const interior = this.#interior!;
     if (!this.#kit || interior.props) return !isCurrent;
     interior.props = new KitBatch(this.#kit, interior.placements, "office");
-    things.uses.attach(interior.placements, interior.props);
+    things.uses.attach("office", interior.placements, interior.props);
     const shelves = new Shelves(this.#kit, () => null);
     shelves.add(interior.placements, interior.props);
     things.stock("office", shelves);
@@ -369,6 +369,7 @@ export class WorldStage {
     const homes = place.outdoorThings.map(placeHome);
     const street = new KitBatch(this.#kit, [...outdoors, ...homes], "street");
     things.attachHomes(place.outdoorThings, street, outdoors.length);
+    things.uses.attach("town", outdoors, street);
     const shelves = new Shelves(this.#kit, (x, z) => place.shops.roomAt(x, z));
     shelves.add(outdoors, street);
     const songbirds = new Songbirds(this.#kit, outdoors, place.footprint, place.canopies);

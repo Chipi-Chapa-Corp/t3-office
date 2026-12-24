@@ -395,7 +395,7 @@ export class ThingHands {
   }
 
   #offered({ self }: HandsWorld): readonly FoundThing[] {
-    return [...this.#loose(), ...this.#stage.vacancies, ...this.#stage.uses.offered, ...this.#stage.goods.near(self.x * WORLD_SCALE, self.y * WORLD_SCALE, SIGHT_REACH)];
+    return [...this.#loose(), ...this.#stage.vacancies, ...[this.#stage.goods, this.#stage.uses].flatMap((all) => all.near(self.x * WORLD_SCALE, self.y * WORLD_SCALE, SIGHT_REACH))];
   }
 
   #placeFor({ id }: HeldThing, world: HandsWorld, isSeen = false): FoundThing | null {

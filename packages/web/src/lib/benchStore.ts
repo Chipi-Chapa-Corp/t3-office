@@ -26,6 +26,11 @@ export class BenchStore {
     return this.#benches.get(id) ?? null;
   }
 
+  secondsSince(id: string): number {
+    const bench = this.#benches.get(id);
+    return bench ? (this.#now() - bench.at) / 1000 : Infinity;
+  }
+
   work(id: string, work: string): void {
     this.#show({ id, work, by: this.#selfId, at: this.#now() });
     this.#unsent.set(id, work);
