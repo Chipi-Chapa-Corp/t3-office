@@ -8,10 +8,9 @@ import { BAR, BENCH_TOP, INSIDE, PORTHOLES, STAND } from "./sizes.ts";
 const NOWHERE: Vec = [0, 0, 0];
 const A_ROW = 4;
 const FROM_THE_EDGE = 0.16;
-const STAGGER = 0.25;
 
 const onTier = (tier: number) =>
-  Array.from({ length: A_ROW }, (_, i) => pose([(i - (A_ROW - 1) / 2 + (tier % 2 ? STAGGER : -STAGGER)) * (STAND.length / A_ROW), STAND.rise * (tier + 1), -STAND.tread * tier - FROM_THE_EDGE], 0, UPRIGHT, STAND.rise * tier));
+  Array.from({ length: A_ROW }, (_, i) => pose([(i - (A_ROW - 1) / 2) * (STAND.length / A_ROW), STAND.rise * (tier + 1), -STAND.tread * tier - FROM_THE_EDGE], 0, UPRIGHT, STAND.rise * tier));
 
 export default {
   furnish({ doorX }): Furnishing {

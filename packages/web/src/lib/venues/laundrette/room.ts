@@ -45,7 +45,7 @@ export function furnish(doorX: number): Piece[] {
   const middle = (ROOM.front + INSIDE.back) / 2;
   const washersInto = WASHERS.from + (WASHERS.columns * WASHERS.w) / 2;
   const tone = (i: number) => DYES[i]!;
-  const cushions = [[0, -0.92, CORAL], [0, 0.31, SAGE], [1, -0.31, 0xf1d9a8], [1, 0.92, CORAL], [2, -0.92, SAGE], [2, 0.31, 0xf1d9a8], [2, 1.53, SAGE]] as const;
+  const cushions = [[0, -1, CORAL], [0, 1, SAGE], [1, 0, 0xf1d9a8], [1, -1, CORAL], [2, 1, SAGE], [2, 0, 0xf1d9a8], [2, -1, SAGE]] as const;
   const socks = [1, 6, 7, 5, 3, 8, 4] as const;
   const [bar, table, trolley, bench] = [INSIDE.back - BAR.out, { x: tableAt(doorX), into: TABLE.into }, TROLLEY, REST];
   const [basketX, fernX] = freeAtTheWindow(doorX) as [number, number];
@@ -59,7 +59,7 @@ export function furnish(doorX: number): Piece[] {
     stand("floor_drain", -INSIDE.side + WASHERS.depth + 0.2, washersInto, 0, QUARTER),
     stand("dryer_house", WHEEL.x, INSIDE.back - WHEEL.house),
     stand("grandstand", TIER.from, TIER.into, 0, -QUARTER),
-    ...cushions.map(([tier, along, tint], i) => stand("cushion", TIER.from + STAND.tread * (tier + 0.5) + 0.06, TIER.into + along, STAND.rise * (tier + 1), -QUARTER + ((i * 7) % 5) * 0.09 - 0.18, tint)),
+    ...cushions.map(([tier, along, tint], i) => stand("cushion", TIER.from + STAND.tread * (tier + 0.5) + 0.06, TIER.into + (along * STAND.length) / 4, STAND.rise * (tier + 1), -QUARTER + ((i * 7) % 5) * 0.09 - 0.18, tint)),
     stand("soap_bar", BAR.x, bar),
     stand("soap_silos", BAR.x, INSIDE.back - 0.22),
     stand("desk_bell", BAR.x - 1.1, bar - 0.1, 1),

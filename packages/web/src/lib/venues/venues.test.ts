@@ -47,8 +47,7 @@ beforeAll(async () => {
   stubBrowser();
   const layout = createMap(3, 3);
   place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
-  const longLayout = { ...createMap(4, 7), quarters: ["the-mile"] as const };
-  const longTown = new Neighbourhood(longLayout, buildOfficeWorld3D(longLayout).exteriorFootprint, undefined, async (...order) => drawQuarter(...order));
+  const longTown = drawTown({ ...createMap(4, 7), quarters: ["the-mile"] });
   await walkInto(longTown, longTown.quarters[0]!);
   mile = longTown.quarters[0]!.standing!.ward;
   for (const { name } of VENUES) {

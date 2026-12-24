@@ -148,14 +148,12 @@ export const CLOTH = {
   },
   hung_dress: () => {
     const a = new Carver(9040, 0.1);
-    a.good("dress", () => {
-      hanger(a);
-      drape(a, DRESS, 1);
-      sleeves(a, { length: 0.085, out: 0.95, wide: 0.05 }, 0.125);
-      for (const side of SIDES) a.at([side * 0.042, -0.0555, -0.022], [0.32, side * 0.5, 0], () => a.lathe([[0.041, 0], [0.043, 0.003], [0.039, 0.006], [0, 0.007]], [0, 0, 0], ENAMEL, 16, { turn: [UP, 0, 0], stretch: [1, 0.72, 1], smooth: 50 }));
-      belt(a, 0.107, 0.066, -0.37, ENAMEL);
-      for (const z of [-0.1, -0.16, -0.22, -0.28]) button(a, [0, -0.0725 + Math.max(0, -z - 0.2) * 0.05, z], 0.0085, ENAMEL);
-    });
+    hanger(a);
+    drape(a, DRESS, 1);
+    sleeves(a, { length: 0.085, out: 0.95, wide: 0.05 }, 0.125);
+    for (const side of SIDES) a.at([side * 0.042, -0.0555, -0.022], [0.32, side * 0.5, 0], () => a.lathe([[0.041, 0], [0.043, 0.003], [0.039, 0.006], [0, 0.007]], [0, 0, 0], ENAMEL, 16, { turn: [UP, 0, 0], stretch: [1, 0.72, 1], smooth: 50 }));
+    belt(a, 0.107, 0.066, -0.37, ENAMEL);
+    for (const z of [-0.1, -0.16, -0.22, -0.28]) button(a, [0, -0.0725 + Math.max(0, -z - 0.2) * 0.05, z], 0.0085, ENAMEL);
     return a;
   },
   hung_coat: () => {

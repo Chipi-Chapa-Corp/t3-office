@@ -12,6 +12,7 @@ import type { RoadGate } from "./cityPlan.ts";
 import { ROAD_Y } from "./levels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { frameCity } from "./place.ts";
+import { hasShop } from "./shopPlan.ts";
 import { measureOverlap, type Spot } from "./testing/footprints.ts";
 import { walkFrom } from "./testing/walkFrom.ts";
 import { LAMP } from "./townPlan.ts";
@@ -75,7 +76,7 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
 
   it("has a shop of every trade, in the old town or in a quarter", () => {
     const inTown = new Set(place.shops.list.filter(({ x, z }) => inQuad(place.plan.walkable, x, z)).map(({ trade }) => trade));
-    const inQuarters = new Set(skyline.filter((building) => !place.plan.buildings.includes(building)).map(({ trade }) => trade));
+    const inQuarters = new Set(skyline.filter((building) => !place.plan.buildings.includes(building) && hasShop(building)).map(({ sign }) => SIGNS[sign]));
     expect(SIGNS.filter((trade) => !venueOf(trade)?.hall && !inTown.has(trade) && !inQuarters.has(trade))).toEqual([]);
   });
 
