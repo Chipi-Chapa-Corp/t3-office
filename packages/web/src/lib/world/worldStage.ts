@@ -90,6 +90,7 @@ export class WorldStage {
     this.#pass = new PaintPass(camera, this.#light);
     for (const target of [atmosphere.composer.renderTarget1, atmosphere.composer.renderTarget2]) {
       target.depthTexture = new THREE.DepthTexture(target.width, target.height);
+      target.resolveDepthBuffer = true;
     }
     atmosphere.composer.insertPass(this.#pass, 1);
     renderer.toneMapping = THREE.NeutralToneMapping;

@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef } from "react";
 import * as THREE from "three";
 import { createProductionAtmospherePipeline, detectSoftwareWebGL } from "../lib/atmosphereEngine.ts";
+import { reachLaunchStage } from "../lib/launchTimings.ts";
 import { pageValue, setPageValue } from "../lib/pageState.ts";
 import { whenGpuFinishes } from "../lib/shaderPrograms.ts";
 import { enableStylizedCelShading } from "../lib/stylizedToon.ts";
@@ -3382,6 +3383,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     let sceneReadyReported = false;
     atmosphere.compilePostProcessing();
+    reachLaunchStage("graphics");
     const compiledDrawables = new WeakSet<THREE.Object3D>();
     let compiling = false;
     const compileFirstShaders = (): boolean => {
@@ -3408,6 +3410,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     void preloadOfficeModels();
     const unsubModels = onModelsReady(() => {
       rebuildAllWorldAndAssets(true);
+      reachLaunchStage("world");
     });
     const unsubFurnitureModel = onFurnitureModelReady((readyKind) => {
       const activeScene = sceneRef.current;
@@ -7200,6 +7203,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       programKeeper.keepNew(renderer.info.programs!);
       if (drawsFrame && !sceneReadyReported) {
         sceneReadyReported = true;
+        reachLaunchStage("shaders");
         void whenGpuFinishes(renderer).then(() => {
           propsRef.current.onSceneReady?.();
           return compileHiddenShaders();
