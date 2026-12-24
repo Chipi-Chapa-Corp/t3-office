@@ -17,6 +17,7 @@ import { collideFurnishing, isSteppedOver, SOFT_PROPS, STEP_OVER } from "./solid
 import { writeWorldSolids } from "./testing/deriveWorldSolids.ts";
 
 const PLANTED: ReadonlySet<string> = new Set(["bush_a", "hydrangea"]);
+const HANGS_FROM_A_BALLOON = "balloon_basket";
 const MAX_GAP = 0.05;
 const layout = createMap(8, 7);
 let kit: KitModels;
@@ -59,7 +60,7 @@ describe("the neighbourhood is built the way it looks", () => {
     const place = new Neighbourhood(layout, office.exteriorFootprint);
     const world = { offices: [office], exterior: place, layout };
     const standing = [...place.plan.placements, ...place.garden.placements].filter(
-      ({ asset, x, z }) => !SOFT_PROPS.has(asset) && !PLANTED.has(asset) && inQuad(place.plan.walkable, x, z),
+      ({ asset, x, z }) => !SOFT_PROPS.has(asset) && !PLANTED.has(asset) && asset !== HANGS_FROM_A_BALLOON && inQuad(place.plan.walkable, x, z),
     );
     const adrift = standing.flatMap(({ asset, x, y, z }) => {
       const gap = y - sampleGroundHeight(world, x, z);

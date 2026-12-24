@@ -55,6 +55,7 @@ export interface Garden {
   readonly clearings: readonly Disc[];
   readonly walks: readonly Walk[];
   readonly site: Quad;
+  readonly mooring: Disc;
   readonly pond: Disc | null;
   readonly things: readonly ThingHome[];
 }
