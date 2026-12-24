@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import type { Vec } from "../world/sculptor.ts";
 import { type BearerBody, showHead } from "./bearerBody.ts";
-import { Cyclist } from "./cyclist3d.ts";
 import { dance } from "./dancing.ts";
 import type { Beat } from "./effects/boomboxes.ts";
 import { specOf } from "./catalog.ts";
@@ -12,8 +11,8 @@ import { LegSwing } from "./legSwing.ts";
 import { AT_REST, type Hold, type ThingCarry, type ThingMotion, type ThingSpec, type ThingUse } from "./thing.ts";
 import { Reaching } from "./reaching.ts";
 import { type Rider, standUp } from "./rider.ts";
+import { riderFor } from "./riding.ts";
 import { holdOver, leanOver } from "./sharing.ts";
-import { Skater } from "./skater3d.ts";
 import type { Carriage, IncomingThing } from "./thingStage.ts";
 import type { HeldThing, ThingStore } from "./thingStore.ts";
 
@@ -22,7 +21,7 @@ const RAISE_SPEED = 9;
 const GLIDE_SPEED = 22;
 const LEND_SPEED = 5;
 const WORN: ThingMotion = { ...AT_REST, used: 1 };
-const BEAT_SECONDS: Readonly<Record<Exclude<ThingUse["type"], "play" | "raise" | "consume" | "pour">, number>> = { ride: 0.3, throw: 0.3, tune: 0.3, release: 0.3, read: 0.65, wear: 0.3 };
+const BEAT_SECONDS: Readonly<Record<Exclude<ThingUse["type"], "play" | "raise" | "consume" | "pour">, number>> = { ride: 0.3, throw: 0.3, tune: 0.3, release: 0.3, spray: 0.3, fixed: 0.3, wipe: 0.3, read: 0.65, wear: 0.3 };
 const CATCH = { seconds: 0.42, give: 0.34 } as const;
 const AT_THE_MOUTH = 0.6;
 const LEG_REACH = 1.8;
@@ -213,11 +212,11 @@ export class ThingBearers {
     }
     if (!bearer) {
       const { body } = step;
-      const seat = spec.use.type === "ride" ? spec.use.seat : null;
-      const rider = !isRiding ? null : seat ? new Cyclist(body, seat, step.yaw) : new Skater(body, step.yaw);
+      const hasSaddle = spec.use.type === "ride" && spec.use.on.type === "bicycle";
+      const rider = spec.use.type === "ride" && isRiding ? riderFor(spec.use.on, body, step.yaw) : null;
       const swing = { from: new THREE.Vector2(body.gait.root.position.x, body.gait.root.position.z), at: new THREE.Vector2(), speed: new THREE.Vector2() };
-      if (rider) this.#handovers.set(avatarId, new Handover(body, step.yaw, true, seat !== null));
-      bearer = { id: held.id, body, rider, hasSaddle: seat !== null, matrix: new THREE.Matrix4(), swing, lean: new THREE.Vector2(), dribbling: spec.dribble ? new Dribbling(spec.dribble) : null, motion: AT_REST, grasp: 0, used: 0, isFree: [false, false], fretting: null, caughtAt: this.#sky.caughtAt(held.id), heldFor: 0 };
+      if (rider) this.#handovers.set(avatarId, new Handover(body, step.yaw, true, hasSaddle));
+      bearer = { id: held.id, body, rider, hasSaddle, matrix: new THREE.Matrix4(), swing, lean: new THREE.Vector2(), dribbling: spec.dribble ? new Dribbling(spec.dribble) : null, motion: AT_REST, grasp: 0, used: 0, isFree: [false, false], fretting: null, caughtAt: this.#sky.caughtAt(held.id), heldFor: 0 };
       if (bearer.caughtAt) bearer.grasp = 1;
       this.#reaching.forget(avatarId);
       this.#bearers.set(avatarId, bearer);
