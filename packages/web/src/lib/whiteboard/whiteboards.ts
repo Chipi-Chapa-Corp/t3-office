@@ -14,11 +14,11 @@ const SEEN_WITHIN = 30;
 const LOOKS_EVERY = 0.4;
 const STANDS_BEFORE = 0.52;
 const RIGHT_OF_THE_BODY = 0.27;
-const STEPS_AFTER = 0.2;
+const STEPS_AFTER = 0.12;
 const KEEPS_FROM_THE_SIDE = 0.25;
 const PEN_LEANS = new THREE.Vector3(0.3, 0.75, 0.75).normalize();
 const RESTING_PEN = new THREE.Vector3(0, 0.3, -1).normalize();
-const IN_THE_FIST = new THREE.Vector3(0.028, -0.082, 0);
+const IN_THE_FIST = new THREE.Vector3(0.02, -0.011, 0.008);
 const FIST_ABOVE_THE_NIB = 0.05;
 const GRASPS = 5;
 const CLOSED = 1.25;
@@ -28,6 +28,7 @@ const RESTS_AFTER = 2.2;
 const REACHES_DOWN = 0.3;
 const DEEPEST_SQUAT = 0.42;
 const LEANS_IN = 0.5;
+const STRETCH = { from: 0.3, to: 0.5, twist: 0.55, lean: 0.2, alongThePen: 0.05 } as const;
 const EASE = 9;
 const FOLLOWS = 18;
 const NEAR_ENOUGH = { across: 1.15, before: 1.7 } as const;
@@ -37,7 +38,7 @@ const HINT_HEIGHT = 2.02;
 const FRAME = { height: 1.56, width: 1.75, below: 0.07 } as const;
 const EMPTY_BOARD = { x: 0, y: 0, width: BOARD.width } as const;
 
-interface Place {
+export interface Place {
   readonly x: number;
   readonly y: number;
 }
@@ -60,6 +61,7 @@ interface Drawer {
   readonly tip: THREE.Vector3;
   reach: number;
   drop: number;
+  stretch: number;
   restedFor: number;
 }
 
@@ -165,11 +167,15 @@ export class Whiteboards {
     const [right] = body.arms;
     right.shoulder.getWorldPosition(shoulder);
     const wanted = isWriting ? THREE.MathUtils.clamp(shoulder.y - REACHES_DOWN - drawer.tip.y, 0, DEEPEST_SQUAT) : 0;
-    drawer.drop += (wanted - drawer.drop) * (1 - Math.exp(-EASE * dt));
-    if (drawer.drop > 0.004) settleHips(body, { drop: drawer.drop / body.scale, twist: 0, lean: (LEANS_IN * drawer.drop) / DEEPEST_SQUAT, tucked: 0 });
+    const stretched = isWriting ? smooth(STRETCH.from, STRETCH.to, drawer.tip.y - shoulder.y) : 0;
+    const eased = 1 - Math.exp(-EASE * dt);
+    drawer.drop += (wanted - drawer.drop) * eased;
+    drawer.stretch += (stretched - drawer.stretch) * eased;
+    if (drawer.drop > 0.004 || drawer.stretch > 0.01) settleHips(body, { drop: drawer.drop / body.scale, twist: STRETCH.twist * drawer.stretch, lean: (LEANS_IN * drawer.drop) / DEEPEST_SQUAT + STRETCH.lean * drawer.stretch, tucked: 0 });
+    const aboveTheNib = FIST_ABOVE_THE_NIB + STRETCH.alongThePen * drawer.stretch;
     const share = smooth(0, 1, drawer.reach);
     if (share > 0) {
-      hold.copy(drawer.tip).addScaledVector(towards, FIST_ABOVE_THE_NIB);
+      hold.copy(drawer.tip).addScaledVector(towards, aboveTheNib);
       wrist.copy(hold);
       for (let pass = 0; pass < GRASPS; pass += 1) {
         body.gait.spine.updateWorldMatrix(true, false);
@@ -182,7 +188,7 @@ export class Whiteboards {
     right.hand.updateWorldMatrix(true, false);
     right.hand.localToWorld(fist.copy(IN_THE_FIST));
     shoulder.copy(RESTING_PEN).transformDirection(right.hand.matrixWorld).lerp(towards, share).normalize();
-    drawer.marker.place(fist.addScaledVector(shoulder, -FIST_ABOVE_THE_NIB), shoulder);
+    drawer.marker.place(fist.addScaledVector(shoulder, -aboveTheNib), shoulder);
   }
 
   leave(isPresent: (author: string) => boolean): void {
@@ -195,7 +201,7 @@ export class Whiteboards {
   }
 
   #pickUp(author: string): Drawer {
-    const drawer = { marker: new Marker(), tip: new THREE.Vector3(), reach: 0, drop: 0, restedFor: RESTS_AFTER };
+    const drawer = { marker: new Marker(), tip: new THREE.Vector3(), reach: 0, drop: 0, stretch: 0, restedFor: RESTS_AFTER };
     this.#drawers.set(author, drawer);
     this.root.add(drawer.marker.root);
     return drawer;

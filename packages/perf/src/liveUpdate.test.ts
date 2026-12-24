@@ -120,13 +120,13 @@ afterAll(async () => {
   fs.rmSync(root, { recursive: true, force: true });
 }, 60_000);
 
-const start = (): Promise<RunningOfficeServer> =>
+const start = (state: string): Promise<RunningOfficeServer> =>
   startOfficeServer({
     port,
     host: "127.0.0.1",
     demoMode: true,
     staticWebDir: live,
-    stateFile: path.join(root, "state/hosts.json"),
+    stateFile: path.join(root, state, "hosts.json"),
   });
 
 async function openActivity(page: Page): Promise<Frame> {
@@ -148,7 +148,7 @@ async function openActivity(page: Page): Promise<Frame> {
 }
 
 it("draws on a whiteboard inside Discord without asking any foreign address", { timeout: 300_000 }, async () => {
-  const server = await start();
+  const server = await start("board");
   const page = await browser.newPage({ viewport: { width: 1000, height: 640 } });
   const hosts = new Set<string>();
   page.on("request", (request) => {
@@ -182,7 +182,7 @@ it("draws on a whiteboard inside Discord without asking any foreign address", { 
 });
 
 it("keeps an open Activity in place while the frontend and then the server are replaced", { timeout: 300_000 }, async () => {
-  let server = await start();
+  let server = await start("state");
   const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
   const crashes: string[] = [];
   page.on("console", (message) => {
@@ -260,7 +260,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
   spectator.close();
 
   await server.close({ stayInVoiceChannel: true });
-  server = await start();
+  server = await start("state");
   const nextSpectator = new Spectator(port);
   await expect.poll(() => nextSpectator.position("Player").x, { timeout: 10_000 }).toBe(position.x);
   await page.waitForTimeout(2_000);

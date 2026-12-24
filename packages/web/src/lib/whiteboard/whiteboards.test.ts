@@ -4,10 +4,11 @@ import { describe, expect, it } from "vitest";
 import { relaxFingers } from "../people/armPose.ts";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../people/skeleton.ts";
 import { BoardStore } from "./boardStore.ts";
-import { Whiteboards, stepAlongBoard } from "./whiteboards.ts";
+import { type Place, Whiteboards, stepAlongBoard } from "./whiteboards.ts";
 
 const ITEM: PlacedFurniture = { id: "b", kind: "whiteboard", x: 400, y: 700, rotation: 0.7, lit: true };
-const HAND = 0.17;
+const FIST = 0.03;
+const PEN = 0.15;
 
 function stepUp(height: "petite" | "average" | "towering") {
   const store = new BoardStore(() => undefined, () => undefined);
@@ -29,9 +30,11 @@ function stepUp(height: "petite" | "average" | "towering") {
       boards.pose("ann", "b", body, false, 1 / 60);
     }
     root.updateMatrixWorld(true);
-    const nib = boards.root.children[0]!.position;
+    const { position: nib, quaternion } = boards.root.children[0]!;
     const wanted = new THREE.Vector3((x - BOARD.width / 2) / 1000, 1.274 + (BOARD.height / 2 - y) / 1000, 0.0495).applyMatrix4(new THREE.Matrix4().makeRotationY(ITEM.rotation).setPosition(ITEM.x * WORLD_SCALE, 0, ITEM.y * WORLD_SCALE));
-    return { off: nib.distanceTo(wanted), fromHand: nib.distanceTo(body.arms[0].hand.getWorldPosition(new THREE.Vector3())) };
+    const hand = body.arms[0].hand.getWorldPosition(new THREE.Vector3()).sub(nib);
+    const alongThePen = hand.dot(new THREE.Vector3(0, 1, 0).applyQuaternion(quaternion));
+    return { off: nib.distanceTo(wanted), alongThePen, besideThePen: Math.sqrt(hand.lengthSq() - alongThePen ** 2) };
   };
   return { draw, boards };
 }
@@ -42,8 +45,8 @@ describe.each(["petite", "average", "towering"] as const)("a %s person at the bo
     const misses: string[] = [];
     for (const x of [30, 400, 740, 1100, 1450]) {
       for (const y of [30, 300, 520, 800, 1010]) {
-        const { off, fromHand } = draw(x, y);
-        if (off > 0.03 || fromHand > HAND) misses.push(`${x},${y}: ${Math.round(off * 1000)} mm from the line, ${Math.round(fromHand * 1000)} mm from the hand`);
+        const { off, alongThePen, besideThePen } = draw(x, y);
+        if (off > 0.03 || besideThePen > FIST || alongThePen < 0 || alongThePen > PEN) misses.push(`${x},${y}: ${Math.round(off * 1000)} mm from the line, hand ${Math.round(besideThePen * 1000)} mm beside the pen`);
       }
     }
     expect(misses).toEqual([]);
@@ -60,7 +63,7 @@ it.each([
   ["the same place", 100, 101, 110, 110],
   ["places on the far side of each other", 80, 130, 140, 70],
 ])("lets two people who want %s stand still side by side", (_, ann, bob, annWants, bobWants) => {
-  let places = [{ x: ann, y: 0 }, { x: bob, y: 0 }] as const;
+  let places: [Place, Place] = [{ x: ann, y: 0 }, { x: bob, y: 0 }];
   let steps = 0;
   for (let frame = 0; frame < 600; frame += 1) {
     const [a, b] = places;
