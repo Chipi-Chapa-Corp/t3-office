@@ -43,8 +43,8 @@ const LIGHTS = [
 ] as const;
 const MORTAR_LIGHT = 5;
 const SHAFTS = [
-  ...[-30, -8, 16].map((across) => ({ from: [across, 31, 66], to: [across * 0.45 - 6, 0, 13], wide: 7, color: 0xa9c4ff, strength: 0.5 }) as const),
-  { from: [0, HOME.up + 1.6, 4.6], to: [-7, 0, 21], wide: 3, color: 0xffa860, strength: 0.6 },
+  ...[-30, -8, 16].map((across) => ({ from: [across * 1.25, 40, 100], to: [across * 0.45 - 6, 0, 13], wide: 5, color: 0xa9c4ff, strength: 0.2 }) as const),
+  { from: [0, HOME.up + 1.6, 4.6], to: [-7, 0, 21], wide: 2.2, color: 0xffa860, strength: 0.26 },
 ] as const;
 
 const HIDDEN: Piece = { asset: "foam", at: [0, -30, 0], scale: [HUSHED, HUSHED, HUSHED] };

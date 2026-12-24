@@ -107,6 +107,9 @@ export function createSkeleton(lookCode: string): Skeleton {
   return { ...limbs, root, neck, leftHand, rightHand, girth, fit };
 }
 
+const UPWARDS = new THREE.Vector3(0, 1, 0);
+const [ahead, unturned] = [new THREE.Vector3(), new THREE.Quaternion()];
+
 export function mimic(original: Skeleton, copy: Skeleton): void {
   for (const joint of POSED) {
     const { position, quaternion, scale } = original[joint];
@@ -114,6 +117,8 @@ export function mimic(original: Skeleton, copy: Skeleton): void {
     copy[joint].quaternion.copy(quaternion);
     copy[joint].scale.copy(scale);
   }
+  ahead.set(0, 0, 1).applyQuaternion(copy.body.quaternion);
+  copy.body.quaternion.premultiply(unturned.setFromAxisAngle(UPWARDS, -Math.atan2(ahead.x, ahead.z)));
 }
 
 function gripOf(body: Body, from: Bone, side: -1 | 1): THREE.Vector3 {
