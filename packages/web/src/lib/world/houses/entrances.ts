@@ -37,7 +37,7 @@ function entrance(site: Site, house: House, door: Opening, stoop: Stoop): void {
   const top = y + h;
   site.keepClear(door, 0);
   flight(site, stoop);
-  if (!lot.isOpen) doorLeaf(site, door, -REVEAL, joinery);
+  if (!b.address) doorLeaf(site, door, -REVEAL, joinery);
   stone.relief(x, y + LEAF_HEIGHT, w, 0.07, 0.06, WHITE, -REVEAL);
   site.glaze({ x, y: y + 2.09, w, h: h - 2.09 }, -REVEAL, { width: 1.6, sill: 0, seed: rnd() }, "single", WHITE);
   for (const side of [-1, 1]) {
@@ -50,7 +50,7 @@ function entrance(site: Site, house: House, door: Opening, stoop: Stoop): void {
     pediment(site, x, top + 0.2, w / 2 + 0.3, 0.3, 0.3);
   }
   site.hang("wall_lantern", x - w / 2 - 0.44, y + 1.85, 0);
-  if (!lot.isOpen) houseNumber(site, lot.number, x, y + 1.42, -REVEAL);
+  if (!b.address) houseNumber(site, lot.number, x, y + 1.42, -REVEAL);
   stone.relief(x + w / 2 + 0.42, y + 1.12, 0.11, 0.24, 0.025, BRASS);
   for (let i = 0; i < b.floors; i += 1) stone.relief(x + w / 2 + 0.42, y + 1.15 + i * 0.045, 0.03, 0.025, 0.035, WHITE);
   stone.relief(x - w / 2 - 0.44, y + 1.0, 0.3, 0.36, 0.09, 0x2f4468);

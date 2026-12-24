@@ -1,21 +1,33 @@
-import { getOfficeFootprint } from "@t3-office/protocol";
+import { getOfficeFootprint, WORLD_SCALE } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
+import { PLAYER_COLLISION_RADIUS, resolveCircleCollisions } from "../../collisions.ts";
+import { ColliderField } from "../../colliderField.ts";
 import { createMap } from "../../physics/testing/officeMap.ts";
-import { Floors, GROUND_FLOOR, type Foothold } from "../floors.ts";
+import { planCity } from "../cityPlan.ts";
+import { type Foothold, Floors, GROUND_FLOOR } from "../floors.ts";
 import { BLOCK_Y } from "../levels.ts";
-import { planPlace } from "../place.ts";
-import { overlaps, type Quad, toLocalSpot, toWorldSpot } from "../plan.ts";
+import { frameCity } from "../place.ts";
+import { type Address, type Building, overlaps, type Quad, toLocalSpot, toWorldSpot, UNPAINTED } from "../plan.ts";
 import { floorHouse } from "./houseFloors.ts";
 import { surveyLots } from "./house.ts";
 import { type HousePlan, planHouse, THICK } from "./housePlan.ts";
+import type { Tenants } from "./open/addresses.ts";
+import { wallsOf } from "./open/houseWalls.ts";
 
 const STRIDE = 0.1;
 const EASY_RISER = 0.19;
+const FILES: Readonly<Record<Address, { readonly name: string; readonly file: string }>> = { south_street_63: { name: "SOUTH_STREET_63", file: "./open/southStreet63.generated.ts" } };
 const inset = ({ x0, x1, z0, z1 }: Quad) => ({ x0: x0 + 0.01, x1: x1 - 0.01, z0: z0 + 0.01, z1: z1 - 0.01 });
 
-function planAll() {
-  const layout = createMap(8, 7);
-  const { buildings } = planPlace(layout, getOfficeFootprint(layout)).plan;
+interface Planned {
+  readonly building: Building;
+  readonly plan: HousePlan;
+  readonly name: string;
+}
+
+function planAll(rooms: readonly [number, number]): Planned[] {
+  const layout = createMap(...rooms);
+  const { buildings } = planCity(frameCity(layout, getOfficeFootprint(layout)), UNPAINTED);
   const lots = surveyLots(buildings);
   return buildings.filter(({ kind }) => kind === "shop").flatMap((building) => {
     const plan = planHouse(building, lots.get(building)!);
@@ -23,8 +35,12 @@ function planAll() {
   });
 }
 
-function doorsReached({ building, plan }: { readonly building: Parameters<typeof floorHouse>[0]; readonly plan: HousePlan }): readonly string[] {
+const all = planAll([8, 7]);
+const letTo = ({ flats }: HousePlan): Tenants => Object.fromEntries(flats.map(({ id }) => [id, "somebody"]));
+
+function reach({ building, plan }: Planned, tenants: Tenants): { readonly flats: readonly string[]; readonly highest: number } {
   const floors = new Floors([floorHouse(building, plan)], () => BLOCK_Y);
+  const walls = new ColliderField(wallsOf(building, plan, tenants));
   const start: Foothold = { ...toWorldSpot(building, plan.stair.entry.x, 1.4), floor: GROUND_FLOOR };
   const keyOf = (at: Foothold) => {
     const { across, out } = toLocalSpot(building, at.x, at.z);
@@ -32,36 +48,34 @@ function doorsReached({ building, plan }: { readonly building: Parameters<typeof
   };
   const seen = new Set([keyOf(start)]);
   const queue = [start];
-  const reached = new Set<string>();
+  const flats = new Set<string>();
+  let highest = 0;
   for (const at of queue) {
     const { across, out } = toLocalSpot(building, at.x, at.z);
     const rise = floors.riseOf(at, 0);
+    highest = Math.max(highest, rise);
     for (const { id, parts } of plan.flats) {
-      if (parts.some(({ x0, x1, z0, z1, storey }) => across > x0 && across < x1 && out > z0 && out < z1 && Math.abs(plan.storeys[storey]!.y - rise) < 0.05 && !plan.stair.halls.some((hall) => hall.storey === storey && hall.x0 === x0 && hall.z0 === z0))) reached.add(id);
+      if (parts.some(({ x0, x1, z0, z1, storey }) => across > x0 && across < x1 && out > z0 && out < z1 && Math.abs(plan.storeys[storey]!.y - rise) < 0.05)) flats.add(id);
     }
     for (const [dx, dz] of [[STRIDE, 0], [-STRIDE, 0], [0, STRIDE], [0, -STRIDE]] as const) {
-      const [toAcross, toOut] = [across + dx, out + dz];
-      if (toOut > 2) continue;
-      const next = floors.walk(at, toWorldSpot(building, toAcross, toOut), 0);
+      if (out + dz > 2) continue;
+      const wish = toWorldSpot(building, across + dx, out + dz);
+      const [x, y] = [wish.x / WORLD_SCALE, wish.z / WORLD_SCALE];
+      const free = resolveCircleCollisions(x, y, PLAYER_COLLISION_RADIUS, walls.around(x, y), rise);
+      const next = floors.walk(at, { x: free.x * WORLD_SCALE, z: free.y * WORLD_SCALE }, 0);
       const key = keyOf(next);
       if (seen.has(key)) continue;
       seen.add(key);
       queue.push(next);
     }
   }
-  return [...reached].toSorted();
+  return { flats: [...flats].toSorted(), highest };
 }
 
 describe("the plan of a house", () => {
-  const all = planAll();
-
   it("covers a good part of the town, of every way to live", () => {
     expect(all.length).toBeGreaterThan(40);
     expect(new Set(all.map(({ building }) => building.style)).size).toBeGreaterThan(4);
-    const t0 = performance.now(); planAll(); const t1 = performance.now();
-    console.log("ALLMS", t1 - t0, all.length);
-    for (const { building: { x, z, rotY, w, d, floors, seed, style, sign, roof }, plan } of all) console.log("HOUSE", style, seed, sign, roof, floors, [x, z, rotY, w, d].map((v) => v.toFixed(2)).join(" "), plan.stair.from, plan.flats.map(({ id, bays, windows }) => `${id}:${windows.length}w${bays.length}b`).join(","));
-    console.log("PLAN", JSON.stringify(all.find(({ building }) => building.seed === 95094)?.plan));
   });
 
   it("keeps rooms and stairwell apart and inside the outer walls", () => {
@@ -89,9 +103,32 @@ describe("the plan of a house", () => {
     }
   });
 
-  it("lets you walk from the street into every flat", () => {
-    const fromStreet = all.filter(({ plan }) => plan.stair.from === "street");
-    const picked = [...new Set(fromStreet.map(({ building }) => building.style))].map((style) => fromStreet.find(({ building }) => building.style === style)!);
-    for (const house of picked) expect(doorsReached(house), house.name).toEqual(house.plan.flats.map(({ id }) => id).toSorted());
+  const fromStreet = all.filter(({ plan }) => plan.stair.from === "street");
+  const picked = [...new Set(fromStreet.map(({ building }) => building.style))].map((style) => fromStreet.find(({ building }) => building.style === style)!);
+
+  it.each(picked)("lets you walk from the street into every flat: $name", (house) => {
+    expect(reach(house, letTo(house.plan)).flats).toEqual(house.plan.flats.map(({ id }) => id).toSorted());
+  }, 60_000);
+});
+
+describe("a house with an address", () => {
+  const open = all.filter(({ building }) => building.address);
+
+  it("stands in the town once, however large the office is, and keeps its plan", () => {
+    const known = JSON.stringify(open.map(({ plan }) => plan));
+    for (const rooms of [[0, 0], [2, 1], [20, 19]] as const) expect(JSON.stringify(planAll(rooms).filter(({ building }) => building.address).map(({ plan }) => plan))).toBe(known);
+    expect(open.map(({ building }) => building.address).toSorted()).toEqual(Object.keys(FILES).toSorted());
+  });
+
+  it.each(open)("comes to the visitor without being planned again (vitest -u writes it down): $building.address", async ({ building, plan }) => {
+    const { name, file } = FILES[building.address!];
+    const written = JSON.stringify(plan, (_, value: unknown) => (typeof value === "number" ? Math.round(value * 10_000) / 10_000 : value));
+    await expect(`import type { HousePlan } from "../housePlan.ts";\n\nexport const ${name}: HousePlan = ${written};\n`).toMatchFileSnapshot(file);
+  });
+
+  it.each(open)("lets you up to the top landing, but not through the doors of flats nobody lives in: $building.address", (house) => {
+    const { flats, highest } = reach(house, {});
+    expect(flats).toEqual([]);
+    expect(highest).toBeCloseTo(house.plan.storeys.at(-1)!.y);
   }, 60_000);
 });

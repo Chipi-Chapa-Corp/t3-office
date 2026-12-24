@@ -140,12 +140,12 @@ export class Neighbourhood extends Place<Shops> {
 
   coverAt(x: number, z: number, y: number): Quad | null {
     const { cellar } = this.plan;
-    return isInCellar(cellar, x, z, y) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : this.shops.coverAt(x, z, y);
+    return isInCellar(cellar, x, z, y) ? boundsOf(cellar, [-cellar.halfWidth, cellar.halfWidth], [cellar.back, 0]) : (this.shops.coverAt(x, z, y) ?? this.houses.coverAt(x, z, y));
   }
 
   lampsNear(x: number, z: number, y: number): readonly RoomLamp[] {
     const { cellar } = this.plan;
-    return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : this.shops.lampsNear(x, z, y);
+    return isInCellar(cellar, x, z, y) ? lampsIn(cellar) : [...this.shops.lampsNear(x, z, y), ...this.houses.lampsNear(x, z, y)];
   }
 
   thicknessAt(x: number, z: number): number {

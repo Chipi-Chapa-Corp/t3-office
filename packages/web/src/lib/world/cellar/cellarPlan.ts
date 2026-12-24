@@ -89,8 +89,8 @@ export function moveWithCellar(from: Cellar, to: Cellar, spot: Pick<Stance, "x" 
   return toWorldSpot(to, across, out);
 }
 
-export function hatchOf(cellar: Cellar): Footing {
-  return { ...toWorldSpot(cellar, cellar.building.w / 2 - SHOP.wall / 2, HATCH.out), rotY: cellar.rotY + Math.PI / 2 };
+export function hatchOf(cellar: Cellar): Stance {
+  return { y: cellar.y, ...toWorldSpot(cellar, cellar.building.w / 2 - SHOP.wall / 2, HATCH.out), rotY: cellar.rotY + Math.PI / 2 };
 }
 
 export function hingeOf(cellar: Cellar): Footing {

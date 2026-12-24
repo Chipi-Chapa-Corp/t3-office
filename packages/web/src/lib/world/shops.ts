@@ -13,7 +13,7 @@ import { shopGlass } from "./glass.ts";
 import type { Kit } from "./kitMesh.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
 import { BLOCK_Y } from "./levels.ts";
-import { type Building, type Footing, type Placement, type Stance, toWorldSpot } from "./plan.ts";
+import { type Building, type Placement, type Stance, toWorldSpot } from "./plan.ts";
 import { PANE } from "./shopDoorProps.ts";
 import { type Fitting, postOf } from "./shopFittings.ts";
 import { DOOR, type Shop } from "./shopPlan.ts";
@@ -32,7 +32,7 @@ export interface Spot {
 }
 
 interface Door extends SwingDoor {
-  readonly doorway: Footing;
+  readonly doorway: Stance;
   readonly hinge: 1 | -1;
   readonly leaf: Placement;
 }
@@ -42,7 +42,7 @@ function hangDoor(shop: Shop): Door {
   const spot = toWorldSpot(shop, shop.doorX + hinge * (DOOR.w / 2 - DOOR.jamb), DOOR.z);
   const tint = shop.style === "steel" ? STEEL_FRAME : joineryOf(shop.building);
   return {
-    doorway: { ...toWorldSpot(shop, shop.doorX, DOOR.z), rotY: shop.rotY },
+    doorway: { ...toWorldSpot(shop, shop.doorX, DOOR.z), y: shop.y, rotY: shop.rotY },
     hinge,
     leaf: { asset: `door_${shop.style}`, ...spot, y: shop.y, rotY: shop.rotY + (hinge > 0 ? Math.PI : 0), scale: 1, tint, isShadowless: true },
     maxOpenRad: OPEN_ANGLE,

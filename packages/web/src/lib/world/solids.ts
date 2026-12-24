@@ -10,7 +10,9 @@ import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
 import { planGround } from "./houses/groundPlan.ts";
 import { fitsShed, planYard, roomBehind } from "./houses/yard.ts";
-import { type Building, type Disc, inQuad, type Placement, SHRUBS, type Stance, toWorldSpot } from "./plan.ts";
+import { type Address, type Building, type Disc, inQuad, type Placement, SHRUBS, type Stance, toWorldSpot } from "./plan.ts";
+import { HOUSES } from "./houses/open/addresses.ts";
+import { wallsOf } from "./houses/open/houseWalls.ts";
 import { DOOR, hasShop, SHOP, type Shop } from "./shopPlan.ts";
 import type { Shops } from "./shops.ts";
 import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
@@ -63,17 +65,27 @@ export function collideKeeper({ x, z }: Stance): Collider {
   return createCollider(x / WORLD_SCALE, z / WORLD_SCALE, 0, 0, 1.75, 0, KEEPER_GIRTH / WORLD_SCALE);
 }
 
-function collideStoop(building: Building): Collider[] {
-  const { stoop, bay } = planGround(building);
-  const steps = collideBlock(building, stoop.x - stoop.halfWidth, stoop.x + stoop.halfWidth, 0, stoop.front, stoop.top);
-  if (!bay) return [steps];
+function collideBay(building: Building): Collider[] {
+  const { bay } = planGround(building);
+  if (!bay) return [];
   const { x, half, out } = bay;
   const wing = half + out / 2;
-  return [steps, collideBlock(building, x - half, x + half, 0, out + FRONT_RELIEF, WALL_TOP), collideBlock(building, x - wing, x + wing, 0, out / 2 + FRONT_RELIEF, WALL_TOP)];
+  return [collideBlock(building, x - half, x + half, 0, out + FRONT_RELIEF, WALL_TOP), collideBlock(building, x - wing, x + wing, 0, out / 2 + FRONT_RELIEF, WALL_TOP)];
+}
+
+function collideStoop(building: Building): Collider[] {
+  const { stoop } = planGround(building);
+  return [collideBlock(building, stoop.x - stoop.halfWidth, stoop.x + stoop.halfWidth, 0, stoop.front, stoop.top), ...collideBay(building)];
+}
+
+function collideOpenHouse(building: Building, address: Address): Collider[] {
+  const { plan, tenants } = HOUSES[address];
+  return [...wallsOf(building, plan, tenants), ...collideBay(building)];
 }
 
 function collideBuilding(building: Building): Collider[] {
-  const { kind, w, d, sign } = building;
+  const { kind, w, d, sign, address } = building;
+  if (address) return collideOpenHouse(building, address);
   if (kind === "skybridge") return [];
   if (kind === "gate") return [-1, 1].map((side) => collideBlock(building, Math.min(side * ARCHWAY.w, side * w) / 2, Math.max(side * ARCHWAY.w, side * w) / 2, -d, 0, WALL_TOP));
   if (kind === "church") {

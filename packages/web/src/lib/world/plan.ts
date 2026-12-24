@@ -57,6 +57,8 @@ export type BuildingKind = "shop" | "civic" | "cinema" | "backdrop" | "horizon" 
 
 export type HouseStyle = "terrace" | "boulevard" | "canal" | "painted" | "deco" | "loft" | "timber";
 
+export type Address = "south_street_63";
+
 export interface Building {
   readonly kind: BuildingKind;
   readonly x: number;
@@ -71,6 +73,7 @@ export interface Building {
   readonly style: HouseStyle;
   readonly roof: "flat" | "mansard" | "gable" | "step" | "bell" | "crown";
   readonly sign: number;
+  readonly address: Address | null;
 }
 
 export interface Room extends Stance {

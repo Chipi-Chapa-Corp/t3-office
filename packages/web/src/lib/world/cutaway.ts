@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { type Room, toLocalSpot } from "./plan.ts";
+import { type Building, type Room, toLocalSpot } from "./plan.ts";
 import { SHOP } from "./shopPlan.ts";
 
 const PEEK_RADIUS = { outside: 2.1, inside: 0.75 } as const;
@@ -95,6 +95,10 @@ export class Cutaway {
   #open = 0;
   #hidden = 0;
 
+  get opened(): Building | null {
+    return this.#open > 0 ? this.#room!.building : null;
+  }
+
   shareOf(room: Room): number {
     return this.#room === room ? this.#open : 0;
   }
@@ -103,8 +107,8 @@ export class Cutaway {
     const isShut = peek === "shut" || camera.distanceTo(focus) < CLOSE_UP;
     const wanted = room && !isWithin(room, camera) && Math.hypot(camera.x - focus.x, camera.z - focus.z) > 0.3 ? room : null;
     if (wanted && wanted !== this.#room) {
+      if (wanted.building !== this.#room?.building) this.#open = 0;
       this.#room = wanted;
-      this.#open = 0;
     }
     this.#open = THREE.MathUtils.clamp(this.#open + (wanted ? 1 : -1) * FADE_PER_SECOND * dt, 0, 1);
     this.#hidden = THREE.MathUtils.clamp(this.#hidden + (isHidden ? 1 : -1) * FADE_PER_SECOND * dt, 0, 1);
