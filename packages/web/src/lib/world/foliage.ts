@@ -35,6 +35,7 @@ interface Crown {
 const GOLDEN = 2.39996;
 const DETAIL_OF_LEAF: readonly Detail[] = [0, 2, 1, 2];
 const BURIED = 0.72 * 0.72;
+const HEART = 0.62;
 
 export const GREENS = {
   oak: [0x21462f, 0x4d8238, 0xa9c95a],
@@ -69,6 +70,7 @@ function measureCrown(masses: readonly Mass[]): Crown {
 export function clothe(plant: Plant, masses: readonly Mass[], { shades, kind, size, cover, flex }: Foliage, rnd: Random): void {
   const { heart, bottom, height } = measureCrown(masses);
   const step = sizeStep(size);
+  plant.wear("smooth");
   const around = new Float64Array(masses.length * 6);
   masses.forEach(({ center, radius }, i) => around.set([...center, 1 / radius[0], 1 / radius[1], 1 / radius[2]], i * 6));
   masses.forEach(({ center: [cx, cy, cz], radius: [rx, ry, rz] }, own) => {
@@ -108,11 +110,7 @@ export function clothe(plant: Plant, masses: readonly Mass[], { shades, kind, si
       const pick = rnd();
       plant.leaf(DETAIL_OF_LEAF[i % 4]!, kind, step + (pick > 0.78 ? 1 : pick < 0.3 * reach ? -1 : 0), x, y, z, nx * scale, ny * scale, nz * scale, shadeAt(shades, light), flex * mix(0.6, 1, rise));
     }
-    const dark = blend(shades[0], shades[1], 0.12);
-    for (let i = 0; i < 3; i += 1) {
-      const a = turn + i * 2.094;
-      plant.leaf(0, kind, step + 1, cx + Math.cos(a) * rx * 0.34, cy - ry * 0.1, cz + Math.sin(a) * rz * 0.34, 0, 127, 0, dark, flex * 0.6);
-    }
+    plant.core.dome([cx, cy, cz], [rx * HEART, ry * HEART, rz * HEART], 4, 6, (up) => blend(shades[0], shades[1], up * 0.45), () => 1, -1, flex * 0.7);
   });
 }
 

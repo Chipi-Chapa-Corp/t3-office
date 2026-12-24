@@ -75,7 +75,7 @@ if (isCard > 0.5) {
   vec3 outward = normalize(mat3(batchingMatrix) * facing.xyz);
   vec3 toEye = normalize(cameraPosition - spot);
 #ifndef KIT_CASTER
-  size *= smoothstep(-0.62, -0.36, dot(outward, toEye) + smoothstep(16.0, 10.0, reach));
+  size *= smoothstep(-0.62, -0.36, dot(outward, toEye) + smoothstep(0.1, -0.2, toEye.y) * smoothstep(16.0, 10.0, reach));
 #endif
   float flutter = sin(uWindTime * (4.0 + seed * 3.0) + seed * 40.0) * (0.05 + 0.13 * gustAt(spot.xz));
   if (${kindIs("sprig")}) {
@@ -95,17 +95,22 @@ export const LEAF_FRAGMENT_GLSL = `
 varying vec2 vLeaf;
 flat varying vec2 vCard;
 flat varying float vSkin;
-vec2 leafSeed(vec2 i) { return fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5453); }
+vec2 leafSeed(vec2 i) { vec3 q = fract(vec3(i.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+float fiveRays(vec2 p) {
+  float c = p.y / max(0.0001, length(p));
+  float c2 = c * c;
+  return max(0.0, 0.5 + 0.5 * c * (5.0 + c2 * (16.0 * c2 - 20.0)));
+}
 float leafShape(vec2 q, int kind) {
   float across = abs(q.x);
   float taper = 1.0 - q.y * q.y;
   if (${kindIs("lobed")}) return taper < 0.001 ? -1.0 : 0.52 * sqrt(taper) * (0.79 + 0.21 * cos(q.y * 9.5)) * (1.0 + 0.32 * q.y) - across;
   if (${kindIs("star")}) {
     vec2 s = q + vec2(0.0, 0.4);
-    float ray = abs(cos(atan(s.x, s.y) * 2.5));
-    return 0.5 + 0.82 * ray * ray * ray - length(s);
+    float ray = fiveRays(s);
+    return 0.5 + 0.82 * ray * sqrt(ray + 0.0001) - length(s);
   }
-  if (${kindIs("petal")}) return 0.52 + 0.34 * abs(cos(atan(q.x, q.y) * 2.5)) - length(q);
+  if (${kindIs("petal")}) return 0.52 + 0.34 * sqrt(fiveRays(q) + 0.0001) - length(q);
   if (${kindIs("feather")}) return 0.62 * taper * (0.35 + 0.65 * smoothstep(0.2, 0.5, abs(fract(q.y * 3.0 + across) - 0.5) * 2.0)) - across;
   return 0.56 * taper * (1.0 - 0.32 * q.y) - across;
 }
@@ -136,6 +141,7 @@ vec4 leafCard(vec2 p, int kind, float seed, float blur) {
     }
     return best;
   }
+  if (dot(p, p) > 1.06) return vec4(-1.0);
   vec2 base = floor(p * 2.2 - 0.5);
   vec4 best = vec4(-1.0, 1.0, 0.0, 0.0);
   float top = -1.0;
