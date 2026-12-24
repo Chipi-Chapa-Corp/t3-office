@@ -2,6 +2,7 @@ import { encodeLook } from "@t3-office/protocol";
 import * as THREE from "three";
 import { createGait, hangArms, planArmSwing, turnToward } from "../gait3d.ts";
 import { SIDES } from "../people/anatomy.ts";
+import type { Bystander } from "../people/bystanders.ts";
 import type { Crowd, Person } from "../people/crowd.ts";
 import { Seating } from "../people/seating.ts";
 import { bearerBodyOf, gaitBodyOf } from "../people/skeleton.ts";
@@ -65,6 +66,10 @@ class Resident {
     this.#root.updateMatrixWorld(true);
   }
 
+  get standing(): Bystander | null {
+    return this.#root.visible && !this.#seating.isDown ? { id: null, at: this.#root.position, yaw: this.#yaw } : null;
+  }
+
   #walkOn(dt: number): void {
     const next = this.#way[0];
     if (!next || this.#seating.isDown) return;
@@ -125,6 +130,10 @@ export class Residents {
       this.#home.set(living, known);
       known.step(living, tenant.ways, errand, focus, clock, dt);
     }
+  }
+
+  *present(): Iterable<Bystander> {
+    for (const { standing } of this.#home.values()) if (standing) yield standing;
   }
 
   dispose(): void {
