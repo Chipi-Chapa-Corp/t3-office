@@ -9,7 +9,7 @@ export const CHURCHYARD = 19;
 const GATE_WIDTH = 2.4;
 const TOWN_HALL_DEPTH = 7.8;
 const GRAVES = [[0.07, 1.1, 0.08, 0.05, 1], [0.2, 1.2, -0.1, -0.03, 0.85], [0.36, 1, 0.05, 0.02, 1.1], [0.51, 1.15, -0.05, -0.08, 0.9], [0.12, 2.9, 0.12, -0.04, 1.05], [0.28, 2.7, -0.08, 0.07, 0.95]] as const;
-const FLOWERS = [[0.09, 1.5], [0.38, 1.5], [0.53, 1.6], [0.27, 3.1], [0.14, 3.35]] as const;
+const FLOWERS = [[0.09, 1.5], [0.38, 1.5], [0.63, 1.5], [0.27, 3.1], [0.14, 3.35]] as const;
 
 export function layChurchyard(town: TownPlan, church: Building): void {
   const { wo, wi, upperNorth, northGate } = town.lines;

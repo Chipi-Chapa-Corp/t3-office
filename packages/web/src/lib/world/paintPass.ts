@@ -205,6 +205,10 @@ export class PaintPass extends Pass {
     u.uTime!.value = timeSec;
   }
 
+  darken(night: number): void {
+    this.material.uniforms.uNight!.value = night;
+  }
+
   setFx(matrix: number, golden: number, wasted: number, chaos: number): void {
     (this.material.uniforms.uFx!.value as THREE.Vector4).set(matrix, golden, wasted, chaos);
   }

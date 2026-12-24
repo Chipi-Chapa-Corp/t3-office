@@ -1,6 +1,7 @@
 import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { ColliderField } from "../colliderField.ts";
+import type { Block } from "../elsewhere/elsewhere.ts";
 import { resolveCircleCollisions } from "../collisions.ts";
 import { isEditableElement } from "../keyboardShortcuts.ts";
 import { ANY_PITCH } from "./cellar/cellarPlan.ts";
@@ -78,6 +79,7 @@ export interface ViewFrame {
   readonly solids: ColliderField;
   readonly floorAt: (x: number, z: number, below: number) => number;
   readonly room: Room | null;
+  readonly space: Block | null;
   readonly leastPitchAt: (focus: THREE.Vector3, yaw: number) => number;
   readonly rose: number;
   readonly dt: number;
@@ -116,6 +118,14 @@ export function clearArm(from: THREE.Vector3, along: THREE.Vector3, length: numb
   let clear = length;
   for (const building of buildings) clear = crossBuilding(from, along, clear, building, BUILDING_GAP)?.[0] || clear;
   return clear;
+}
+
+export function clearSpace(from: THREE.Vector3, along: THREE.Vector3, length: number, { from: low, to: high }: Block): number {
+  const [start, step] = [from.toArray(), along.toArray()];
+  return start.reduce((clear, at, axis) => {
+    const wall = step[axis]! > 0 ? high[axis]! - CAMERA_RADIUS : low[axis]! + CAMERA_RADIUS;
+    return step[axis] === 0 ? clear : Math.min(clear, Math.max(0, (wall - at) / step[axis]!));
+  }, length);
 }
 
 export function clearSeat(from: THREE.Vector3, along: THREE.Vector3, length: number, buildings: readonly Building[], home: Building): number {
@@ -321,7 +331,7 @@ export class Viewpoint {
     return { button, shiftKey, pointerId, clientX: left + width / 2, clientY: top + height / 2, preventDefault() {} };
   }
 
-  update({ focus, head, ridingBody, distance, buildings, solids, floorAt, room, leastPitchAt, rose, dt }: ViewFrame): void {
+  update({ focus, head, ridingBody, distance, buildings, solids, floorAt, room, space, leastPitchAt, rose, dt }: ViewFrame): void {
     if (this.#peering) {
       this.#peer(this.#peering);
       return;
@@ -343,9 +353,10 @@ export class Viewpoint {
     const aboveGround = direction.y < 0 ? Math.max(SHORTEST_ARM, (this.look.y - LOWEST_CAMERA) / -direction.y) : distance;
     const longest = Math.min(distance, aboveGround);
     let arm = room ? clearSeat(this.look, direction, longest, buildings, room.building) : clearArm(this.look, direction, longest, buildings);
+    if (space) arm = clearSpace(this.look, direction, arm, space);
     const reachOut = () => this.position.copy(this.look).addScaledVector(direction, arm);
     const isBuried = ({ x, y, z }: THREE.Vector3) => y < floorAt(x, z, y) + ABOVE_FLOOR;
-    while (arm > SHORTEST_ARM && leastPitch < 0 && (isInside(reachOut(), solids) || isBuried(this.position))) arm -= ARM_STEP;
+    while (!space && arm > SHORTEST_ARM && leastPitch < 0 && (isInside(reachOut(), solids) || isBuried(this.position))) arm -= ARM_STEP;
     this.#arm += (arm - this.#arm) * (this.#arm === 0 ? 1 : Math.min(1, dt * ARM_SPEED));
     arm = this.#arm;
     reachOut();
@@ -365,8 +376,12 @@ export class Viewpoint {
     const { x, y, z } = this.position;
     if (this.isInsideHead) [this.caption[0], this.caption[1], this.caption[2]] = [x - direction.x * CAPTION.ahead, y - direction.y * CAPTION.ahead - CAPTION.below, z - direction.z * CAPTION.ahead];
     else [this.caption[0], this.caption[1], this.caption[2]] = [focus.x, focus.y + CAPTION.overhead, focus.z];
-    this.#fov = THREE.MathUtils.lerp(ORBIT_FOV, EYE_FOV, closeness);
+    this.#fov = THREE.MathUtils.lerp(ORBIT_FOV, EYE_FOV, Math.max(closeness, space ? 1 - THREE.MathUtils.smoothstep(arm, 4, 14) : 0));
     this.#near = THREE.MathUtils.clamp(arm * (1 - closeness) * 0.06, 0.08, 0.5);
+  }
+
+  shift(by: THREE.Vector3): void {
+    for (const spot of [this.#eye, this.position, this.look]) spot.add(by);
   }
 
   applyLens(camera: THREE.PerspectiveCamera, share: number): void {

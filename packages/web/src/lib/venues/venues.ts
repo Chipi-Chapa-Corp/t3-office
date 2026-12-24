@@ -10,11 +10,12 @@ import type { Shop } from "../world/shopPlan.ts";
 import { collideDoorway } from "../world/solids.ts";
 import { venueOf } from "./index.ts";
 import { type LivingVenue, raiseVenue, roomOf, type VenueFrame } from "./livingVenue.ts";
-import { VenuePackage } from "./venuePackage.ts";
+import type { Venue } from "./venue.ts";
+import { orderVenue, type Package } from "./venuePackage.ts";
 
 const REACH = { open: 45, close: 70 } as const;
 
-const packages = new Map<string, VenuePackage>();
+const packages = new Map<string, Package<Venue>>();
 
 onRelease(() => {
   for (const delivery of packages.values()) delivery.dispose();
@@ -97,7 +98,7 @@ export class Venues implements Fixture {
       packages.delete(name);
     }
     const awaited = this.#addresses.filter((address) => !address.living && awayFrom(address) < REACH.open).toSorted((a, b) => awayFrom(a) - awayFrom(b));
-    for (const { name } of awaited) if (!packages.has(name)) packages.set(name, new VenuePackage(name));
+    for (const { name } of awaited) if (!packages.has(name)) packages.set(name, orderVenue(name));
     this.#prepareNext(awaited, frame.benches);
     for (const living of this.#living) living.step(frame);
   }

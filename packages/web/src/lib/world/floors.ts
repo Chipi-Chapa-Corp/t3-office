@@ -81,13 +81,22 @@ function outlineOf(plan: FloorPlan): Quad {
 }
 
 export class Floors {
-  readonly #sites: readonly Site[];
+  readonly #town: readonly Site[];
+  #elsewhere: Site | null = null;
 
   constructor(
     plans: readonly FloorPlan[],
     readonly groundAt: (x: number, z: number) => number,
   ) {
-    this.#sites = plans.map((plan) => ({ plan, cover: outlineOf(plan) }));
+    this.#town = plans.map((plan) => ({ plan, cover: outlineOf(plan) }));
+  }
+
+  stand(plan: FloorPlan | null): void {
+    if (this.#elsewhere?.plan !== (plan ?? undefined)) this.#elsewhere = plan && { plan, cover: outlineOf(plan) };
+  }
+
+  get #sites(): readonly Site[] {
+    return this.#elsewhere ? [this.#elsewhere] : this.#town;
   }
 
   riseOf({ x, z, floor }: Foothold, clock: number): number {

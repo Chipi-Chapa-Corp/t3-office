@@ -15,6 +15,7 @@ import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
+import type { Gloom } from "../elsewhere/air.ts";
 import type { Crowd } from "../people/crowd.ts";
 import type { VenueFrame } from "../venues/livingVenue.ts";
 import { shineLamps } from "./beam.ts";
@@ -62,6 +63,8 @@ export interface StageFrame {
   readonly timeSec: number;
   readonly clockSec: number;
   readonly hour: number;
+  readonly gloom: Gloom;
+  readonly isAway: boolean;
   readonly nowMs?: number;
   readonly playerSpot?: { readonly x: number; readonly z: number } | null;
   readonly burst?: EasterEggBurst;
@@ -169,6 +172,8 @@ export class WorldStage {
     const isTownNew = this.#town.sync(frame.place.plan.buildings, this.#kit);
     if (frame.things.refresh(this.#kit) || isTownNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
     this.#setAir(frame);
+    this.#darken(frame);
+    for (const root of [this.#interior!.root, this.#exterior!.root, this.#town.root, frame.world.root]) root.visible = !frame.isAway;
     this.#exterior!.street?.refine(this.#camera.position);
     this.#exterior!.jets?.update(this.#camera.position, frame.timeSec);
     this.#town.refine(this.#camera.position);
@@ -253,6 +258,28 @@ export class WorldStage {
       }
       if (pass instanceof ShaderPass && pass.uniforms.uSaturation) pass.uniforms.uSaturation.value = 1 - rain * 0.3;
     }
+  }
+
+  #darken({ gloom: { air, share }, sun, hemi, day }: StageFrame): void {
+    if (share === 0) return;
+    const mix = (from: number, to: number) => THREE.MathUtils.lerp(from, to, share);
+    const background = this.#scene.background as THREE.Color;
+    const fog = this.#scene.fog as THREE.Fog;
+    this.#tint.set(air.fog.color);
+    background.lerp(this.#tint, share);
+    fog.color.lerp(this.#tint, share);
+    [fog.near, fog.far] = [mix(fog.near, air.fog.from), mix(fog.far, air.fog.to)];
+    this.#sky.shroud(this.#tint, share);
+    sun.intensity *= 1 - share;
+    hemi.color.lerp(this.#tint.set(air.ambient.color), share);
+    hemi.groundColor.lerp(this.#tint, share);
+    hemi.intensity = mix(hemi.intensity, air.ambient.strength);
+    this.#scene.environmentIntensity *= 1 - share;
+    const night = mix(1 - day, air.dark);
+    kitUniforms.uNight.value = night;
+    kitUniforms.uSkyTone.value.copy(background);
+    this.#pass.darken(night);
+    for (const pass of this.#atmosphere.composer.passes) if (pass instanceof ShaderPass && pass.uniforms.uSaturation) pass.uniforms.uSaturation.value = mix(pass.uniforms.uSaturation.value as number, air.colour);
   }
 
   #seesSky(): boolean {
