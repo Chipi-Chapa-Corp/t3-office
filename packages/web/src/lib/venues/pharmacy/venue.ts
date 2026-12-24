@@ -5,7 +5,7 @@ import { SPECKS } from "./effects.ts";
 import { CUPS, Mixing } from "./mixing.ts";
 import { MIXTURES } from "./mixtures.ts";
 import { FLASK_AT, hideAway, MORTAR_AT, placeMixture, placePhial } from "./placing.ts";
-import { BENCH, CHEST, FLASK, KETTLE, RING, SHELF, WALL } from "./sizes.ts";
+import { BENCH, besideTheDoor, CHEST, FLASK, KETTLE, RING, SHELF, tableAt, WALL } from "./sizes.ts";
 
 const SPECK_ASSETS = ["bubble", "ember", "crescent", "blossom", "puff", "star", "music_note", "flake"] as const;
 const LAMPLIGHT = { color: 0xffd9a0, strength: 3, reach: 8 } as const;
@@ -17,7 +17,7 @@ function fillShelf(at: Vec, turn: number, seed: number): Piece[] {
     { asset: "jar_shelf", at, turn },
     ...SHELF.rows.flatMap((up, row) => Array.from({ length: SHELF.jars }, (_, i): Piece => {
       const along = ((i + 0.5) / SHELF.jars - 0.5) * (SHELF.w - 0.12);
-      return { asset: "shelf_jar", at: [at[0] + Math.cos(turn) * along, up, at[2] - Math.sin(turn) * along], turn: turn + (((i * 7 + row * 3 + seed) % 5) - 2) * 0.08, tint: SHELF_TONES[(i * 2 + row * 3 + seed) % SHELF_TONES.length]! };
+      return { asset: (i + row + seed) % 3 ? "shelf_jar" : "shelf_bottle", at: [at[0] + Math.cos(turn) * along, up, at[2] - Math.sin(turn) * along], turn: turn + (((i * 7 + row * 3 + seed) % 5) - 2) * 0.08, tint: SHELF_TONES[(i * 2 + row * 3 + seed) % SHELF_TONES.length]! };
     })),
   ];
 }
@@ -25,15 +25,15 @@ function fillShelf(at: Vec, turn: number, seed: number): Piece[] {
 export default {
   furnish(room): Furnishing {
     const { halfWidth, back, front, height, doorX } = room;
-    const side = doorX < 0 ? 1 : -1;
+    const side = besideTheDoor(doorX);
     const besideTheWall = Math.floor((halfWidth - WALL.w / 2 - 0.08) / (SHELF.w + 0.04));
     const alongTheSide = halfWidth - RING.outer > 1.9 ? 3 : 0;
     const paint = { tint: room.paint };
-    const table: Vec = [side * (halfWidth - 0.73), 0, front - 0.34];
+    const table = tableAt(room);
     const lamps = [-1.95, back + 1.15].map((out): Vec => [0, height, out]);
     return {
       pieces: [
-        ...Array.from({ length: RING.segments }, (_, i): Piece => ({ asset: "counter_segment", at: [0, 0, RING.out], turn: (i / RING.segments) * Math.PI * 2, ...paint })),
+        ...Array.from({ length: RING.segments }, (_, i): Piece => ({ asset: i % 2 ? "counter_corner" : "counter_segment", at: [0, 0, RING.out], turn: (i / RING.segments) * Math.PI * 2, ...paint })),
         { asset: "still_kettle", at: [0, KETTLE.up, RING.out] },
         { asset: "glass_coil", at: [0, 0, RING.out] },
         { asset: "marble_mortar", at: MORTAR_AT },
