@@ -7,6 +7,7 @@ import { Site } from "../../world/site.ts";
 import { type Lining, lineWall } from "../lineWall.ts";
 import { type Clay, heightOf, radiusAt } from "./clay.ts";
 import { GLAZES } from "./glazes.ts";
+import { layKiln } from "./kilnWall.ts";
 import { DOOR, KILN_AT, SHOP_ROOM, THICK, WINDOW } from "./sizes.ts";
 import { MISSING, OLD_POTS } from "./song.ts";
 
@@ -37,6 +38,7 @@ function raiseIndoors(site: Site): void {
   stone.quad([-w, 0, front], [w, 0, front], [w, 0, back], [-w, 0, back], "tiles", FLAGS, [2.05, 1.85, 1, 0]);
   stone.quad([-w, high, front], [w, high, front], [w, high, back], [-w, high, back], "inside", LIMEWASH, BLANK);
   for (let z = front - BEAM_STEP / 2; z > back; z -= BEAM_STEP) stone.box(0, high - 0.18, z, w * 2, 0.18, 0.14, DARK);
+  layKiln(site);
 }
 
 function raiseOven({ stone }: Site): void {
@@ -69,11 +71,11 @@ function raiseRoof({ stone }: Site): void {
 }
 
 function turnOut({ stone }: Site, x: number, y: number, z: number, pot: Clay, glaze: number): void {
-  const [rings, tall] = [16, heightOf(pot) * SHELF.grown];
+  const [rings, tall] = [12, heightOf(pot) * SHELF.grown];
   const { fired } = GLAZES[glaze]!;
   for (let ring = 0; ring < rings; ring += 1) {
     const [low, high] = [ring, ring + 1].map((step) => radiusAt(pot, step / rings) * SHELF.grown) as [number, number];
-    stone.tube(x, y + (ring / rings) * tall, z, tall / rings, low, high, 18, ring < 3 ? BRICK : fired, false);
+    stone.tube(x, y + (ring / rings) * tall, z, tall / rings, low, high, 28, ring < 2 ? BRICK : fired, false);
   }
 }
 

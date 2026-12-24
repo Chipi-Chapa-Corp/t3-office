@@ -6,7 +6,7 @@ import { INK, KRAFT, PLASTER, SAGE, SLIP, TWINE } from "./palette.ts";
 import { PLATFORM } from "./sizes.ts";
 
 const GLAZED = { code: 230 } as const;
-const RED = 0xb23a32;
+export const RED = 0xb23a32;
 const [BARK, HEARTWOOD, SAPWOOD, STONEWARE] = [0x6a4a37, 0xb98555, 0xe0bd8c, 0xe2dccf] as const;
 const SACKS = [0xa9654a, 0xcfc6ba, 0x7c5648] as const;
 
@@ -17,7 +17,7 @@ export const carve = (seed: number, reach: number, draw: Draw) => () => {
   return a;
 };
 
-function pillow(a: Carver, [w, d, h]: Vec, at: Vec, color: number, turn: number): void {
+export function pillow(a: Carver, [w, d, h]: Vec, at: Vec, color: number, turn: number): void {
   const [rows, columns, squareness, phase] = [8, 16, 0.45, a.random() * 9];
   const bulge = (value: number) => Math.sign(value) * Math.abs(value) ** squareness;
   a.at(at, [0, 0, turn], () => a.sheet(Array.from({ length: rows + 1 }, (_, row) => Array.from({ length: columns + 1 }, (__, column): Vec => {
@@ -28,7 +28,7 @@ function pillow(a: Carver, [w, d, h]: Vec, at: Vec, color: number, turn: number)
   })), [0, 0, 0], () => ({ color, code: GLAZED.code }), 60));
 }
 
-function printLines(a: Carver, w: number, h: number, at: Vec, turn: Vec, lines: number): void {
+export function printLines(a: Carver, w: number, h: number, at: Vec, turn: Vec, lines: number): void {
   a.at(at, turn, () => {
     a.box([w, 0.003, h], [0, 0, 0], CREAM, 0.001);
     for (let i = 0; i < lines; i += 1) {
@@ -50,7 +50,7 @@ function claySack(a: Carver, x: number, row: number): void {
 }
 
 function log(a: Carver, [x, y, z]: Vec, radius: number): void {
-  const [sides, long, phase] = [9, 0.36, a.random() * TAU];
+  const [sides, long, phase] = [10, 0.36, a.random() * TAU];
   const around = (reach: number, deep: number): Vec[] => Array.from({ length: sides + 1 }, (_, side) => {
     const turn = (side / sides) * TAU;
     const knobbly = reach * (1 + 0.05 * Math.sin(turn * 3 + phase));
@@ -63,8 +63,12 @@ function log(a: Carver, [x, y, z]: Vec, radius: number): void {
   a.quad(radius * 1.1, 0.004, [x + radius * 0.2, y + front - 0.001, z], blend(HEARTWOOD, INK, 0.5), { turn: [0, phase, 0] });
 }
 
+export function bolt(a: Carver, radius: number, high: number, at: Vec, turn: Vec, color = STEEL): void {
+  a.lathe([[radius, 0], [radius, high], [0, high]], at, color, 6, { turn, isOpen: true });
+}
+
 function bolts(a: Carver, count: number, radius: number, [x, y, z]: Vec): void {
-  for (let i = 0; i < count; i += 1) a.cylinder(0.011, 0.012, [x, y + Math.cos((i / count) * TAU) * radius, z + Math.sin((i / count) * TAU) * radius], STEEL, 0, 6, { turn: [0, UP, 0] });
+  for (let i = 0; i < count; i += 1) bolt(a, 0.011, 0.012, [x, y + Math.cos((i / count) * TAU) * radius, z + Math.sin((i / count) * TAU) * radius], [0, UP, 0]);
 }
 
 function tap(a: Carver, x: number, color: number): void {
@@ -73,7 +77,7 @@ function tap(a: Carver, x: number, color: number): void {
   a.cylinder(0.01, 0.004, [x, 0.265, 1.068], color, 0.001, 10, GLAZED);
 }
 
-function hungCloth(a: Carver, [x, y, z]: Vec, w: number, h: number, color: number): void {
+export function hungCloth(a: Carver, [x, y, z]: Vec, w: number, h: number, color: number): void {
   a.sheet(Array.from({ length: 8 }, (_, row) => Array.from({ length: 11 }, (__, column): Vec => {
     const [down, across] = [row / 7, column / 10 - 0.5];
     return [x + across * w * (1 - 0.12 * Math.sin(down * Math.PI)), y - 0.012 - Math.sin(column * 1.7) * 0.011 * (0.3 + down), z - down * h];
@@ -120,7 +124,7 @@ export const FURNITURE = {
       for (const z of [0.05, 0.5]) a.box([0.012, 0.26, 0.03], [x * 0.5, 0, z], IRON, 0.003);
     }
     for (const y of [-0.13, 0.13]) a.box([1, 0.03, 0.012], [0, y, 0.026], IRON, 0.003);
-    for (let row = 0; row < 6; row += 1) for (let i = 0; i < 7 - (row % 2); i += 1) log(a, [(i - (6 - (row % 2)) / 2) * 0.132, (a.random() - 0.5) * 0.03, 0.095 + row * 0.116], 0.056 + a.random() * 0.009);
+    for (let row = 0; row < 5; row += 1) for (let i = 0; i < 6 - (row % 2); i += 1) log(a, [(i - (5 - (row % 2)) / 2) * 0.156, (a.random() - 0.5) * 0.03, 0.105 + row * 0.137], 0.067 + a.random() * 0.01);
   }),
   stool: carve(4214, 0.2, (a) => {
     a.lathe([[0, 0.428], [0.13, 0.428], [0.166, 0.438], [0.176, 0.455], [0.17, 0.472], [0.15, 0.478], [0.08, 0.467], [0, 0.462]], [0, 0, 0], OAK, 28, { smooth: 50 });
