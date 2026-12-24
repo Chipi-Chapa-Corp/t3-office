@@ -987,7 +987,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const [pos, place] = [localPosRef.current, exteriorRef.current];
     const avatar = selfId ? avatarStore.get(selfId) : null;
     if (!pos || !place || !avatar || pos.sittingOnId || avatar.vehicle || avatar.carriedFurnitureKind || avatar.carriedAgentZoneId || things.bearers.isRiding(avatar.id)) return null;
-    return place.seatNear(toWorldX(pos.x), toWorldZ(pos.y), pos.angle, (id) => Array.from(avatarStore.values()).some((other) => other.sittingOnId === id));
+    return place.seatNear(toWorldX(pos.x), toWorldZ(pos.y), pos.angle, (id) => Array.from(avatarStore.values()).some((other) => other.id !== selfId && other.sittingOnId === id));
   };
   const distanceTo = (seat: TownSeat): number => Math.hypot(toLayoutX(seat.x) - localPosRef.current!.x, toLayoutY(seat.z) - localPosRef.current!.y);
   const takeTownSeat = ({ id, x, z, yaw }: TownSeat): void => {
