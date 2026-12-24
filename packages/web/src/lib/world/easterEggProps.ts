@@ -26,7 +26,7 @@ const BRICK_RED = 0x9e4232;
 const PINE_GREEN = 0x29593a;
 const HAT_BROWN = 0x563924;
 
-export const TOWN_EASTER_EGG_PROPS: Readonly<Record<string, () => Carver>> = {
+export const TOWN_EASTER_EGG_PROPS = {
   delorean: () => {
     const a = new Carver(881, 0);
     a.box([1.84, 4.18, 0.36], [0, 0, 0.38], STEEL_BODY, 0.04);
@@ -237,9 +237,9 @@ export const TOWN_EASTER_EGG_PROPS: Readonly<Record<string, () => Carver>> = {
     a.ring(0.14, 0.018, [0, -0.17, 1.36], RUNE_ORANGE, 10, 4, [UP, 0, 0]);
     return a;
   },
-};
+} satisfies Readonly<Record<string, () => Carver>>;
 
-export const SHOP_EASTER_EGG_PROPS: Readonly<Record<string, () => Carver>> = {
+export const SHOP_EASTER_EGG_PROPS = {
   matrix_pills: () => {
     const a = new Carver(891, 0);
     a.cylinder(0.24, 0.82, [0, 0, 0], IRON, 0.015, 10);
@@ -337,4 +337,4 @@ export const SHOP_EASTER_EGG_PROPS: Readonly<Record<string, () => Carver>> = {
     a.box([0.04, 0.16, 0.04], [0.16, -0.34, 0.34], SOUL_TEAL, 0.008, LIT);
     return a;
   },
-};
+} satisfies Readonly<Record<string, () => Carver>>;

@@ -67,6 +67,10 @@ export class Mesh {
   #twinCount = 0;
   #twinCornerCount = 0;
 
+  get cornerCount(): number {
+    return this.#cornerCount;
+  }
+
   constructor() {
     const { spot, facing, paint, code, index } = takeBuffers();
     this.#spot = spot;
