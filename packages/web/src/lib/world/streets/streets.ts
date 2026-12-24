@@ -100,26 +100,33 @@ export function layTurn(from: Lane, to: Lane, junction: Quad, { aside, swing, ri
 }
 
 export class Streets {
-  readonly plan: StreetPlan;
-  readonly #conflicts = new Set<string>();
+  readonly #conflicts: ReadonlySet<string>;
   readonly #numbers = new Map<string, number>();
 
-  constructor(plan: StreetPlan) {
-    this.plan = plan;
+  constructor(
+    readonly plan: StreetPlan,
+    readonly conflicts = Streets.findConflicts(plan),
+  ) {
+    this.#conflicts = new Set(conflicts);
+  }
+
+  static findConflicts(plan: StreetPlan): readonly string[] {
+    const conflicts: string[] = [];
     plan.junctions.forEach((junction, j) => {
       const moves = plan.lanes.flatMap((from, a) =>
         plan.lanes.flatMap((to, b) => {
           const isReturn = Math.cos(laneYaw(to) - laneYaw(from)) < REVERSE || (a !== b && Math.cos(laneYaw(to) - laneYaw(from)) > -REVERSE);
-          return isReturn || !crosses(from, junction) || !crosses(to, junction) ? [] : [{ a, name: movement(j, a, b), trail: this.#trail(from, to, junction) }];
+          return isReturn || !crosses(from, junction) || !crosses(to, junction) ? [] : [{ a, name: movement(j, a, b), trail: Streets.#trail(from, to, junction) }];
         }),
       );
       for (const one of moves) {
         for (const other of moves) {
           if (one.a === other.a) continue;
-          if (one.trail.some((p) => other.trail.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < SAME_SPACE))) this.#conflicts.add(`${one.name}|${other.name}`);
+          if (one.trail.some((p) => other.trail.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < SAME_SPACE))) conflicts.push(`${one.name}|${other.name}`);
         }
       }
     });
+    return conflicts;
   }
 
   numberOf(id: string): number {
@@ -132,9 +139,9 @@ export class Streets {
     return this.#conflicts.has(`${one}|${other}`);
   }
 
-  #trail(from: Lane, to: Lane, junction: Quad) {
+  static #trail(from: Lane, to: Lane, junction: Quad) {
     const { entry, leave, corner } = layTurn(from, to, junction, CAR_HANDLING, 0);
-    const path = new Path([{ ...spotOnLane(from, entry - STOP_SETBACK, 0), radius: 0 }, ...corner, { ...spotOnLane(to, leave + STOP_SETBACK, 0), radius: 0 }]);
+    const path = new Path(Path.plan([{ ...spotOnLane(from, entry - STOP_SETBACK, 0), radius: 0 }, ...corner, { ...spotOnLane(to, leave + STOP_SETBACK, 0), radius: 0 }]));
     return Array.from({ length: Math.ceil(path.length / SAMPLE) }, (_, i) => path.pointAt(i * SAMPLE));
   }
 }

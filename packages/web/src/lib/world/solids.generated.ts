@@ -876,7 +876,7 @@ export const WORLD_SOLIDS = {
   ],
   mortar_island: [
     { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.714, bottom: 0, top: 0.85 },
-    { x: 0.012, z: -0.013, halfW: 0, halfD: 0, round: 0.366, bottom: 0, top: 1.336 },
+    { x: 0.012, z: -0.013, halfW: 0, halfD: 0, round: 0.366, bottom: 0, top: 1.328 },
     { x: 0.237, z: 0, halfW: 0.088, halfD: 0.075, round: 0, bottom: 0, top: 1.626 },
   ],
   oak_a: [

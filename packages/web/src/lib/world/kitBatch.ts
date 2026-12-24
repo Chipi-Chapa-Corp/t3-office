@@ -87,6 +87,8 @@ flat varying float vState;
 uniform float uNight;
 uniform float uGlow;
 uniform vec3 uSkyTone;
+uniform bool uIsPeekable;
+uniform bool uIsLamplit;
 ${CUTAWAY_GLSL}
 const float BEYOND_PEEK = 1000.0;
 ${LEAF_FRAGMENT_GLSL}
@@ -108,14 +110,12 @@ float kitHash(float n) { return fract(sin(n * 78.233 + vSeed * 311.7) * 43758.54
 `;
 
 const FRAGMENT_COLOR = `
-#ifdef KIT_PEEK
-if (isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 ? BEYOND_PEEK : 0.15)) discard;
-if (fadeOf(vSkin) > 0.02 + peekGrain() * 0.97) discard;
-#endif
+if (uIsPeekable) {
+  if (isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 ? BEYOND_PEEK : 0.15)) discard;
+  if (fadeOf(vSkin) > 0.02 + peekGrain() * 0.97) discard;
+}
 vec3 kitTone = vTone;
-#ifndef KIT_PEEK
-kitTone = mix(kitTone, vec3(dot(kitTone, vec3(0.2126, 0.7152, 0.0722))), 0.42);
-#endif
+if (!uIsPeekable) kitTone = mix(kitTone, vec3(dot(kitTone, vec3(0.2126, 0.7152, 0.0722))), 0.42);
 vec3 kitGlow = vec3(0.0);
 float warmth = 0.0;
 vec2 leafGrain = fwidth(vLeaf);
@@ -179,10 +179,10 @@ if (isGlass > 0.5) {
   kitTone *= mix(1.0, 0.45, uNight);
 }
 kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow;
-#ifdef KIT_LAMPLIT
-kitGlow += kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight);
-warmth = 0.9;
-#endif
+if (uIsLamplit) {
+  kitGlow += kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight);
+  warmth = 0.9;
+}
 diffuseColor.rgb = kitTone;
 `;
 
@@ -190,11 +190,10 @@ export type KitSetting = "office" | "street" | "shop";
 
 function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
-  if (setting !== "office") material.defines = { ...material.defines, KIT_PEEK: 1 };
-  if (setting === "shop") material.defines = { ...material.defines, KIT_LAMPLIT: 1 };
-  material.customProgramCacheKey = () => `world-kit-${setting}`;
+  const settingUniforms = { uIsPeekable: { value: setting !== "office" }, uIsLamplit: { value: setting === "shop" } };
+  material.customProgramCacheKey = () => "world-kit";
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, kitUniforms, cutawayUniforms, windUniforms, footfallUniforms);
+    Object.assign(shader.uniforms, kitUniforms, settingUniforms, cutawayUniforms, windUniforms, footfallUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
       .replace("#include <beginnormal_vertex>", "vec3 objectNormal = facing.xyz;")

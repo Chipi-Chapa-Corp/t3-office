@@ -126,8 +126,7 @@ function describeSharedFeatures(traits: ShaderTraits): (string | false)[] {
       Boolean(material.map ?? material.alphaMap) &&
       "USE_POINTS_UV",
     isFlat && "FLAT_SHADED",
-    material.side === THREE.DoubleSide && "DOUBLE_SIDED",
-    material.side === THREE.BackSide && "FLIP_SIDED",
+    isLit && (material.side === THREE.BackSide ? "FLIP_SIDED" : "DOUBLE_SIDED"),
     shadows && "USE_SHADOWMAP",
     shadows && "SHADOWMAP_TYPE_PCF",
   ];

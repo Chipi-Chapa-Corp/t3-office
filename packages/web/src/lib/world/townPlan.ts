@@ -67,7 +67,19 @@ export interface ParkedCar extends Placement {
   readonly tint: number;
 }
 
-export class TownPlan {
+export interface Relief {
+  readonly roads: Pick<Roads, "heightOn">;
+  readonly paved: readonly Quad[];
+  readonly blocks: readonly Quad[];
+  readonly heightAt: (x: number, z: number) => number;
+}
+
+export function levelAt({ roads, paved, blocks, heightAt }: Relief, x: number, z: number): number {
+  const isOn = (q: Quad) => inQuad(q, x, z);
+  return roads.heightOn(x, z) ?? (paved.some(isOn) || blocks.some(isOn) ? BLOCK_Y : heightAt(x, z));
+}
+
+export class TownPlan implements Relief {
   readonly placements: Placement[] = [];
   readonly barriers: Placement[] = [];
   readonly buildings: Building[] = [];
@@ -88,8 +100,7 @@ export class TownPlan {
   ) {}
 
   groundAt(x: number, z: number): number {
-    const isOn = (q: Quad) => inQuad(q, x, z);
-    return this.roads.heightOn(x, z) ?? (this.paved.some(isOn) || this.blocks.some(isOn) ? BLOCK_Y : this.heightAt(x, z));
+    return levelAt(this, x, z);
   }
 
   pick<T>(list: readonly T[]): T {

@@ -1,4 +1,5 @@
-import type { Carver } from "./carver.ts";
+import type { Carver, Finish } from "./carver.ts";
+import type { Vec } from "./sculptor.ts";
 
 export const UP = Math.PI / 2;
 export const TAU = Math.PI * 2;
@@ -25,6 +26,14 @@ export function any<T>(a: Carver, list: readonly T[]): T {
 
 export function along(count: number, width: number, place: (x: number, i: number) => void): void {
   for (let i = 0; i < count; i += 1) place(((i + 0.5) / count - 0.5) * width, i);
+}
+
+export function turned(a: Carver, profile: readonly (readonly [number, number])[], at: Vec, color: number, sides: number, finish: Finish = {}): void {
+  a.lathe(profile, at, color, sides, { smooth: 60, isOpen: true, ...finish });
+}
+
+export function disc(a: Carver, radius: number, height: number, at: Vec, color: number, sides: number, bevel = 0, finish: Finish = {}): void {
+  turned(a, [[radius, 0], [radius, height - bevel], [radius - bevel, height], [0, height]], at, color, sides, finish);
 }
 
 export function counter(a: Carver, w: number, top = OAK): void {
