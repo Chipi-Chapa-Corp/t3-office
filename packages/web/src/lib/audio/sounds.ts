@@ -244,10 +244,10 @@ function renderKey(pitch: number, weight: number) {
 
 const JACKPOT_MELODY = [72, 76, 79, 84, 79, 84, 88, 91] as const;
 const SYNTH_VOICINGS = [
-  [45, 60, 64, 67, 71],
-  [41, 57, 60, 64, 67],
-  [48, 55, 59, 64, 67],
-  [43, 58, 62, 65, 69],
+  [53, 57, 60, 64, 67],
+  [50, 53, 57, 60, 64],
+  [46, 53, 57, 62, 64],
+  [48, 55, 58, 62, 63],
 ] as const;
 
 export const SOUNDS = {
@@ -733,17 +733,17 @@ export const SOUNDS = {
   },
   synth: {
     variants: SYNTH_VOICINGS.length,
-    seconds: 2.6,
-    level: -39.8,
-    reach: 22,
+    seconds: 1.5,
+    level: -47,
+    reach: 15,
+    echo: 0.7,
     isTuned: true,
-    render(out, _random, variant) {
+    render(out, random, variant) {
       SYNTH_VOICINGS[variant]!.forEach((midi, index) => {
-        for (const detune of [-0.05, 0.05]) {
-          const hz = midiToHz(midi + detune);
-          for (let partial = 1; partial <= 5; partial += 1) {
-            addMode(out, { hz: hz * partial, gain: 0.09 / partial ** 1.7, decay: 0.55 / partial ** 0.4, at: index * 0.018, attack: 0.025 });
-          }
+        const hz = midiToHz(midi);
+        const gain = between(random, 0.07, 0.1);
+        for (const [ratio, share, decay] of [[1, 1, 0.42], [2, 0.22, 0.22], [3, 0.1, 0.12], [4, 0.05, 0.08], [7.2, 0.05, 0.03]] as const) {
+          addMode(out, { hz: hz * ratio, gain: gain * share, decay, attack: 0.003, at: index * 0.013 });
         }
       });
     },
