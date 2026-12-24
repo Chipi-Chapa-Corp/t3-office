@@ -1,6 +1,6 @@
 import { Carver } from "../../carver.ts";
 import { blend, type Vec } from "../../sculptor.ts";
-import { BRASS, CREAM, SIDES, turned, UP, WALNUT } from "../../shopJoinery.ts";
+import { BRASS, CREAM, OAK, SIDES, turned, UP, WALNUT } from "../../shopJoinery.ts";
 import { STAIR } from "../housePlan.ts";
 import { WORN } from "./hallCraft.ts";
 
