@@ -253,26 +253,24 @@ export const SOUNDS = {
   },
   sit: {
     variants: 3,
-    seconds: 0.62,
-    level: -42,
+    seconds: 0.42,
+    level: -48,
     reach: 13,
+    echo: 0.3,
     render(out, random) {
-      addImpact(out, random, CUSHION, { at: 0.01, gain: 0.25, contact: 0.002 });
-      addFriction(out, random, { at: 0, seconds: between(random, 0.36, 0.46), peak: 0.2, low: 320, high: 4200, gain: 0.05, grain: 90 });
-      addCreak(out, random, CHAIR_FRAME, { at: between(random, 0.1, 0.16), seconds: between(random, 0.2, 0.28), fromHz: 64, toHz: 36, gain: 0.45 });
-      addImpact(out, random, CHAIR_FRAME, { at: between(random, 0.07, 0.1), gain: 0.4, contact: 0.00014 });
+      addFriction(out, random, { at: 0, seconds: between(random, 0.26, 0.32), peak: 0.3, low: 180, high: 2600, gain: 0.05, grain: 70 });
+      addCreak(out, random, CHAIR_FRAME, { at: between(random, 0.1, 0.13), seconds: between(random, 0.09, 0.12), fromHz: 70, toHz: 40, gain: 0.16 });
     },
   },
   stand: {
     variants: 3,
-    seconds: 0.46,
-    level: -42,
+    seconds: 0.32,
+    level: -51,
     reach: 13,
+    echo: 0.3,
     render(out, random) {
-      addFriction(out, random, { at: 0, seconds: between(random, 0.3, 0.38), peak: 0.4, low: 380, high: 4500, gain: 0.05, grain: 110 });
-      addCreak(out, random, CHAIR_FRAME, { at: 0.03, seconds: between(random, 0.15, 0.2), fromHz: 36, toHz: 64, gain: 0.45 });
-      addImpact(out, random, CHAIR_FRAME, { at: between(random, 0.2, 0.24), gain: 0.4, contact: 0.00014 });
-      addImpact(out, random, CUSHION, { at: 0.2, gain: 0.07, contact: 0.002 });
+      addFriction(out, random, { at: 0, seconds: between(random, 0.2, 0.26), peak: 0.6, low: 260, high: 3000, gain: 0.05, grain: 80 });
+      addCreak(out, random, CHAIR_FRAME, { at: between(random, 0.05, 0.07), seconds: between(random, 0.07, 0.09), fromHz: 40, toHz: 70, gain: 0.13 });
     },
   },
   doorOpen: {
