@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { MODEL_SOLIDS, placeSolids, type Collider, type PlacedObject } from "@t3-office/protocol";
+import { MODEL_SOLIDS, measureHalfWidth, placeSolids, type Collider, type PlacedObject } from "@t3-office/protocol";
 import {
   PICKUP_BAY,
   type PickupRoad,
@@ -50,6 +50,7 @@ export interface BuiltExteriorWorld {
   readonly pickupRoad: PickupRoad;
   readonly traffic: readonly TrafficCar[];
   readonly colliders: readonly Collider[];
+  trafficColliders(): readonly Collider[];
   readonly throughRoad: { readonly x: number; readonly halfWidth: number } | null;
   createVehicleRig(vehicle: VehicleSpec): CarRig;
   placeCar(rig: CarRig, pose: VehiclePose, travelled: number): void;
@@ -2577,7 +2578,7 @@ export function buildExteriorWorld(
       z: 0,
       yaw: 0,
       halfLength: 1.38,
-      halfWidth: 0.63,
+      halfWidth: measureHalfWidth(MODEL_SOLIDS["exterior/car"]),
       sharesPickupLane: cfg.lane === -PICKUP_LANE_OFFSET,
     });
   }
@@ -2997,6 +2998,11 @@ export function buildExteriorWorld(
     pickupRoad,
     traffic: cars,
     colliders: placeSolids(placedObjects, MODEL_SOLIDS),
+    trafficColliders: () =>
+      placeSolids(
+        cars.map(({ x, z, yaw }) => ({ model: "exterior/car", x, y: 0, z, sx: 1, sy: 1, sz: 1, rotY: yaw })),
+        MODEL_SOLIDS,
+      ),
     throughRoad: { x: throughRoadX, halfWidth: roadW / 2 },
     createVehicleRig(vehicle: VehicleSpec): CarRig {
       const model =

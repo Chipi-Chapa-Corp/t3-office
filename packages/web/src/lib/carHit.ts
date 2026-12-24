@@ -9,7 +9,6 @@ const LIFT = 1.4;
 const LIFT_SHARE = 0.38;
 const SLIDE_FRICTION = 9;
 
-export const KNOCKDOWN_MS = 2_600;
 export const CLEARS_CAR_AT = 0.9;
 
 export interface Impact {

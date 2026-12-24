@@ -1,0 +1,77 @@
+import { type Collider, createCollider, type OfficeLayout, type PlacedFurniture, placeSolids, WORLD_SCALE } from "@t3-office/protocol";
+import type { CityPlan } from "./cityPlan.ts";
+import { type Garden, POND } from "./gardenPlan.ts";
+import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
+import { type Building, type Disc, inQuad, type Placement } from "./plan.ts";
+import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
+
+export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", "lavender", "fern", "mushrooms", "reeds", "lily", "rubber_duck", "balloon"]);
+const REACH_BEYOND_EDGE = 2;
+const CIVIC_PORCH = { front: 2.2, extraWidth: 0.4 } as const;
+const STAIRS = { front: 3.1, share: 0.6 } as const;
+const STOOP = { front: 0.6, halfWidth: 0.8 } as const;
+const WALL_TOP = 6;
+
+function isSolidProp(asset: string): asset is SolidProp {
+  return asset in WORLD_SOLIDS;
+}
+
+export function collideProps(placements: readonly Placement[]): Collider[] {
+  return placeSolids(
+    placements.flatMap(({ asset, x, y, z, rotY, scale }) => {
+      if (!isSolidProp(asset)) return [];
+      const [sx, sy, sz] = typeof scale === "number" ? [scale, scale, scale] : scale;
+      return [{ model: asset, x, y, z, rotY, sx, sy, sz }];
+    }),
+    WORLD_SOLIDS,
+  );
+}
+
+function collideBlock(building: Building, x0: number, x1: number, back: number, front: number, top: number): Collider {
+  const { x, z, rotY } = building;
+  const [middle, depth] = [(x0 + x1) / 2, (back + front) / 2];
+  return createCollider(
+    (x + middle * Math.cos(rotY) + depth * Math.sin(rotY)) / WORLD_SCALE,
+    (z - middle * Math.sin(rotY) + depth * Math.cos(rotY)) / WORLD_SCALE,
+    (x1 - x0) / 2 / WORLD_SCALE,
+    (front - back) / 2 / WORLD_SCALE,
+    top,
+    rotY,
+  );
+}
+
+function collideBuilding(building: Building): Collider[] {
+  const { kind, w, d, sign } = building;
+  const body = collideBlock(building, -w / 2, w / 2, -d, 0, kind === "mural" ? 2.4 : WALL_TOP);
+  if (kind === "civic") {
+    const side = w / 2 + CIVIC_PORCH.extraWidth;
+    return [
+      collideBlock(building, -side, side, -d - CIVIC_PORCH.extraWidth, CIVIC_PORCH.front, 0.5),
+      collideBlock(building, (-w * STAIRS.share) / 2, (w * STAIRS.share) / 2, CIVIC_PORCH.front, STAIRS.front, 0.42),
+      body,
+    ];
+  }
+  if (kind === "shop" && sign < 0) return [body, collideBlock(building, -STOOP.halfWidth, STOOP.halfWidth, 0, STOOP.front, 0.26)];
+  return [body];
+}
+
+function collidePond({ x, z }: Disc): Collider {
+  const { halfLength, halfWidth } = POND;
+  return createCollider(x / WORLD_SCALE, z / WORLD_SCALE, (halfLength - halfWidth) / WORLD_SCALE, 0, 0.5, 0, halfWidth / WORLD_SCALE);
+}
+
+export function collideOutdoors(city: CityPlan, garden: Garden): Collider[] {
+  const isInReach = ({ x, z }: Placement) => inQuad(city.walkable, x, z, REACH_BEYOND_EDGE);
+  const bollards = city.gates.flatMap((gate) => gate.bollards);
+  const isBuildingInReach = ({ x, z, w }: Building) => inQuad(city.walkable, x, z, w);
+  return [
+    ...collideProps([...city.placements, ...bollards, ...garden.placements].filter(isInReach)),
+    ...city.buildings.filter(isBuildingInReach).flatMap(collideBuilding),
+    ...(garden.pond ? [collidePond(garden.pond)] : []),
+  ];
+}
+
+export function collideFurnishing(layout: OfficeLayout, furniture: readonly PlacedFurniture[]): Collider[] {
+  const plan = new OfficePlan(layout);
+  return collideProps(furnishOffice(plan, findZones(plan, furniture), furniture).placements);
+}

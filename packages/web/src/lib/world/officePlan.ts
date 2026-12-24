@@ -92,6 +92,7 @@ export class OfficePlan {
   readonly rooms: readonly RoomPlan[];
   readonly desks: readonly { readonly quad: Quad; readonly isMain: boolean }[];
   readonly patio: Quad;
+  readonly passages: readonly Quad[];
   readonly #indoor: readonly Quad[];
 
   constructor(layout: OfficeLayout) {
@@ -109,11 +110,13 @@ export class OfficePlan {
     this.desks = layout.zones
       .filter((zone) => zone.kind === "main_desk" || zone.kind === "cubicle")
       .map((zone) => ({ quad: toQuad(zone.rect), isMain: zone.kind === "main_desk" }));
-    const gap = 25 * WORLD_SCALE;
-    this.#indoor = [
-      this.hall,
-      ...this.rooms.map(({ quad, isNorth }) => ({ ...quad, z0: quad.z0 - (isNorth ? 0 : gap), z1: quad.z1 + (isNorth ? gap : 0) })),
-    ];
+    this.passages = [true, false].flatMap((isNorth) => {
+      const side = this.rooms.filter((room) => room.isNorth === isNorth).map((room) => room.quad);
+      if (side.length === 0) return [];
+      const span = { x0: Math.min(...side.map((q) => q.x0)), x1: Math.max(...side.map((q) => q.x1)) };
+      return [isNorth ? { ...span, z0: side[0]!.z1, z1: this.hall.z0 } : { ...span, z0: this.hall.z1, z1: side[0]!.z0 }];
+    });
+    this.#indoor = [this.hall, ...this.passages, ...this.rooms.map((room) => room.quad)];
   }
 
   isIndoor(x: number, z: number, pad = 0): boolean {
@@ -207,10 +210,10 @@ export function findZones(plan: OfficePlan, furniture: readonly PlacedFurniture[
 export function paveOffice(plan: OfficePlan, zones: readonly ThemedZone[], surfaces: GroundPainter): void {
   const { hall } = plan;
   surfaces.rect(hall, 0.004, "tile", 0xe0dcd3);
+  for (const passage of plan.passages) surfaces.rect(passage, 0.004, "flat", THEME.stone);
   for (const room of plan.rooms) {
     const { quad, isNorth } = room;
     surfaces.rect(quad, 0.005, "oak", room.isJanitor ? 0xc9ab84 : THEME.oak);
-    surfaces.rect({ ...quad, z0: isNorth ? quad.z1 : hall.z1, z1: isNorth ? hall.z0 : quad.z0 }, 0.004, "flat", THEME.stone);
     surfaces.rect({ x0: room.door.x0, x1: room.door.x1, z0: isNorth ? quad.z1 - 0.1 : hall.z1 - 0.1, z1: isNorth ? hall.z0 + 0.1 : quad.z0 + 0.1 }, 0.009, "deck", THEME.walnut);
   }
   for (const { theme, quad } of zones) surfaces.rect(quad, 0.012, ZONE_FLOOR[theme].kind, ZONE_FLOOR[theme].color);

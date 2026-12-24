@@ -457,6 +457,8 @@ export const VEHICLE_TRICKS: Record<VehicleKind, readonly string[]> = {
 
 export const CHAIR_STUN_DURATION_MS = 2_000;
 export const AGENT_DIZZY_DURATION_MS = 2_600;
+export const CAR_KNOCKDOWN_MS = 2_600;
+export const CAR_FLIGHT_MS = 2_200;
 
 export const SPRAY_PAINT_COLORS = [
   { id: "red", name: "Crimson", hex: "#ef4444" },

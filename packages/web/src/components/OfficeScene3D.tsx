@@ -4,6 +4,7 @@ import { createProductionAtmospherePipeline, detectSoftwareWebGL } from "../lib/
 import { pageValue, setPageValue } from "../lib/pageState.ts";
 import { enableStylizedCelShading } from "../lib/stylizedToon.ts";
 import {
+  CAR_KNOCKDOWN_MS,
   FURNITURE_FOOTPRINTS,
   CHAIR_ROLL_BACK,
   MODEL_SOLIDS,
@@ -117,7 +118,7 @@ import {
   stepVehicleRides,
 } from "../lib/vehicleRide.ts";
 import { type Boundary, buildBoundary } from "../lib/boundary3d.ts";
-import { CLEARS_CAR_AT, KNOCKDOWN_MS, findImpact, getSlideShare } from "../lib/carHit.ts";
+import { CLEARS_CAR_AT, findImpact, getSlideShare } from "../lib/carHit.ts";
 import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
 import { type Gait, createGait, findGaitBody } from "../lib/gait3d.ts";
 import { type BuiltExteriorWorld, type CarRig, buildExteriorWorld } from "../lib/exteriorWorld3d.ts";
@@ -1283,6 +1284,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     ...buildSkateparkColliders(layout),
     ...(exteriorRef.current?.colliders ?? []),
     ...(boundaryRef.current?.colliders ?? []),
+    ...(experiment?.collideFurnishing(layout, propsRef.current.furniture) ?? []),
   ];
 
   const outdoorNavOptions = () => ({
@@ -4528,7 +4530,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       sampleGroundUnderRamps(getGroundWorld(), position.x, position.z);
 
     let roadVehicles: readonly RoadVehicle[] = [];
-    let visibleVehicles: PlacedObject<"exterior/car" | VehicleSpec["model"]>[] = [];
+    let visibleVehicles: PlacedObject<VehicleSpec["model"]>[] = [];
     const placeVehicle = <Model extends string>(model: Model, { x, z, yaw }: VehiclePose): PlacedObject<Model> => ({
       model,
       x,
@@ -4584,7 +4586,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       exterior: BuiltExteriorWorld,
       walkersOnRoad: readonly MovingPose[],
       dt: number,
-    ): RoadVehicle[] => {
+    ): (RoadVehicle & Pick<VehicleSpec, "model">)[] => {
       const rides = vehicleRidesRef.current;
       const pendingRides = new Set(
         [
@@ -4609,7 +4611,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         },
         dt,
       );
-      const poses: RoadVehicle[] = [];
+      const poses: ReturnType<typeof stepVehicles> = [];
       for (const ride of rides) {
         if (ride.phase === "gone") {
           removeVehicle(ride);
@@ -4624,7 +4626,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         const pose = getRidePose(ride, pickupRoad);
         exterior.placeCar(cab, pose, ride.speed * dt);
-        poses.push({ ...pose, speed: ride.speed, halfWidth: ride.vehicle.halfWidth });
+        const { model, halfWidth } = ride.vehicle;
+        poses.push({ ...pose, model, halfWidth, speed: ride.speed });
       }
       vehicleRidesRef.current = rides.filter((ride) => ride.phase !== "gone");
       return poses;
@@ -4868,6 +4871,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const movingColliders = [
         ...pedestrians.map(({ x, z }) => characterCollider({ x: toLayoutX(x), y: toLayoutY(z) })),
         ...placeSolids([...visibleVehicles, ...collectNearbyChairs()], MODEL_SOLIDS),
+        ...(exteriorRef.current?.trafficColliders() ?? []),
       ];
       let selfMoving = false;
       if (pos && selfId && !pos.sittingOnId) {
@@ -4896,7 +4900,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           pos.angle = Math.atan2(-pos.vx, -pos.vy);
           airState.airVy = impact.up;
           isFlungRef.current = true;
-          crashStunUntilRef.current = performance.now() + KNOCKDOWN_MS;
+          crashStunUntilRef.current = performance.now() + CAR_KNOCKDOWN_MS;
           keysRef.current.clear();
           propsRef.current.onHitByCar();
           propsRef.current.soundEngine.playChairBonkSound(true);
@@ -5196,10 +5200,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const closestCarDist = ext ? ext.updateCars(dt, selfWX, selfWZ, [...vehiclePoses, ...walkersOnRoad]) : Infinity;
         if (ext) {
           roadVehicles = [...ext.traffic, ...vehiclePoses];
-          visibleVehicles = [
-            ...ext.traffic.map((car) => placeVehicle("exterior/car", car)),
-            ...vehiclePoses.map((cab) => placeVehicle("exterior/robot_cab", cab)),
-          ];
+          visibleVehicles = vehiclePoses.map((vehicle) => placeVehicle(vehicle.model, vehicle));
           if (boundaryRef.current?.step(roadVehicles, dt)) shadowCasterMoved = true;
         }
         if (ext && (ext.hasCarWithin(camX, camZ, 17) || vehiclePoses.some((cab) => isInShadowBounds(cab.x, cab.z)))) {

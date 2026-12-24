@@ -1,4 +1,6 @@
 import {
+  CAR_FLIGHT_MS,
+  CAR_KNOCKDOWN_MS,
   colorForUser,
   getOfficeExteriorBounds,
   getSkateparkBounds,
@@ -25,9 +27,6 @@ interface RememberedUserState {
   facing: Facing;
   personalT3HostId: string | null;
 }
-
-const CAR_STUN_MS = 2_600;
-const FLING_MS = 2_200;
 
 export class OfficeState {
   readonly #hosts: HostRegistry;
@@ -461,8 +460,8 @@ export class OfficeState {
     const avatar = this.#avatars.get(id);
     if (!avatar || this.isStunned(id, now)) return null;
     avatar.vehicle = null;
-    this.#flungUntil.set(id, now + FLING_MS);
-    return this.stunAvatar(id, now + CAR_STUN_MS);
+    this.#flungUntil.set(id, now + CAR_FLIGHT_MS);
+    return this.stunAvatar(id, now + CAR_KNOCKDOWN_MS);
   }
 
   isStunned(id: string, now = Date.now()): boolean {

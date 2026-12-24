@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { WORLD_SCALE, distanceToCollider } from "@t3-office/protocol";
+import { CAR_FLIGHT_MS, type Collider, WORLD_SCALE, buildOfficeColliders, distanceToCollider } from "@t3-office/protocol";
 import { findImpact, getSlideShare } from "../carHit.ts";
-import { type BuiltExteriorWorld, buildExteriorWorld } from "../exteriorWorld3d.ts";
+import type { BuiltExteriorWorld } from "../exteriorWorld3d.ts";
 import { loadModel } from "../modelLoader.ts";
-import { toLayoutX, toLayoutY, toWorldX, toWorldZ } from "../office3dBuilder.ts";
+import { buildOfficeWorld3D, toLayoutX, toLayoutY, toWorldX, toWorldZ } from "../office3dBuilder.ts";
 import { PLAYER_COLLISION_RADIUS, movePlayer } from "../playerMotion.ts";
+import { buildSkateparkColliders } from "../skatepark3d.ts";
+import { Neighbourhood } from "../world/neighbourhood.ts";
 import { createMap } from "./testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "./testing/realModels.ts";
 import { buildVisibleWorld } from "./testing/visibleWorld.ts";
@@ -13,6 +15,19 @@ const GRAVITY = 20.5;
 const PERSON = { yaw: 0, speed: 0, halfLength: 0.36 } as const;
 const MAP = createMap(3, 3);
 const FAR_AWAY = 1e6;
+
+interface Street {
+  readonly exterior: BuiltExteriorWorld;
+  readonly colliders: readonly Collider[];
+}
+
+const STREETS: Readonly<Record<string, () => Street>> = {
+  classic: () => buildVisibleWorld(MAP, []),
+  experimental: () => {
+    const exterior = new Neighbourhood(MAP, buildOfficeWorld3D(MAP).exteriorFootprint);
+    return { exterior, colliders: [...buildOfficeColliders(MAP, []), ...buildSkateparkColliders(MAP), ...exterior.colliders] };
+  },
+};
 
 beforeAll(async () => {
   stubBrowser();
@@ -36,13 +51,14 @@ function pickCarOnStraight(exterior: BuiltExteriorWorld) {
   throw new Error("no car drives alone on a straight");
 }
 
-const buildRoad = () => buildExteriorWorld(42, 30, 8, 0, 0, { minX: -40, maxX: -30, minZ: -5, maxZ: 5 } as never, 0);
-
-describe.each([20, 60])("cars and people on the road at %i fps", (fps) => {
+describe.each(
+  Object.keys(STREETS).flatMap((street) => [20, 60].map((fps) => ({ street, fps }))),
+)("cars and people on the $street street at $fps fps", ({ street, fps }) => {
   const dt = 1 / fps;
+  const build = STREETS[street]!;
 
   it("stops before somebody who stands far ahead, without a jolt, and the next car stops behind it", () => {
-    const exterior = buildRoad();
+    const { exterior } = build();
     const car = pickCarOnStraight(exterior);
     const person = { ...PERSON, x: car.x + Math.sin(car.yaw) * 16, z: car.z + Math.cos(car.yaw) * 16 };
     let lastSpeed = car.speed;
@@ -64,8 +80,7 @@ describe.each([20, 60])("cars and people on the road at %i fps", (fps) => {
   });
 
   it("hits somebody who steps out right in front, throws them clear onto free ground and stops", () => {
-    const world = buildVisibleWorld(MAP, []);
-    const exterior = world.exterior;
+    const { exterior, colliders } = build();
     const car = pickCarOnStraight(exterior);
     const at = {
       x: toLayoutX(car.x + Math.sin(car.yaw) * (car.halfLength + 1.2)),
@@ -75,12 +90,13 @@ describe.each([20, 60])("cars and people on the road at %i fps", (fps) => {
     let velocity = { x: 0, y: 0 };
     let height = 0;
     let rise = 0;
-    let wasHit = false;
+    let hitAt = Infinity;
+    let restsAt = Infinity;
     for (let time = 0; time < 5; time += dt) {
       const person = { ...PERSON, x: toWorldX(at.x), z: toWorldZ(at.y) };
-      const impact = wasHit ? null : findImpact(exterior.traffic, person, dt);
+      const impact = hitAt < Infinity ? null : findImpact(exterior.traffic, person, dt);
       if (impact) {
-        wasHit = true;
+        hitAt = time;
         velocity = { x: impact.vx / WORLD_SCALE, y: impact.vz / WORLD_SCALE };
         rise = impact.up;
       }
@@ -89,8 +105,9 @@ describe.each([20, 60])("cars and people on the road at %i fps", (fps) => {
         const share = getSlideShare(Math.hypot(velocity.x, velocity.y) * WORLD_SCALE, dt);
         velocity = { x: velocity.x * share, y: velocity.y * share };
       }
-      const moved = movePlayer(at, { x: at.x + velocity.x * dt, y: at.y + velocity.y * dt }, world.colliders, MAP, height);
+      const moved = movePlayer(at, { x: at.x + velocity.x * dt, y: at.y + velocity.y * dt }, colliders, MAP, height);
       velocity = { x: (moved.x - at.x) / dt, y: (moved.y - at.y) / dt };
+      if (hitAt < Infinity && restsAt === Infinity && height === 0 && !impact && velocity.x === 0 && velocity.y === 0) restsAt = time;
       at.x = moved.x;
       at.y = moved.y;
       if (isAirborne) {
@@ -100,10 +117,9 @@ describe.each([20, 60])("cars and people on the road at %i fps", (fps) => {
       }
       exterior.updateCars(dt, FAR_AWAY, FAR_AWAY, [person]);
     }
-    expect(wasHit).toBe(true);
-    expect(Math.hypot(velocity.x, velocity.y)).toBe(0);
+    expect(restsAt - hitAt).toBeLessThan(CAR_FLIGHT_MS / 1000);
     expect(Math.hypot(at.x - start.x, at.y - start.y) * WORLD_SCALE).toBeGreaterThan(3);
-    for (const collider of world.colliders) {
+    for (const collider of colliders) {
       expect(distanceToCollider(collider, at.x, at.y)).toBeGreaterThan(PLAYER_COLLISION_RADIUS - 0.5);
     }
     expect(car.speed).toBeLessThan(0.1);

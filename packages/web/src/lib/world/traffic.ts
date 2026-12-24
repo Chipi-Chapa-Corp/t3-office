@@ -1,11 +1,12 @@
+import { measureHalfWidth } from "@t3-office/protocol";
 import { canStopBefore, type Driver, drive, type Lead } from "../driving.ts";
 import { gapAhead, type TrafficCar, type VehiclePose } from "../vehicleRide.ts";
 import { CAR_PAINTS, type CityPlan, type Lane, ROAD_Y, type RoadGate, VEHICLES } from "./cityPlan.ts";
 import type { Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
+import { WORLD_SOLIDS } from "./solids.generated.ts";
 import { type Kit, KitBatch } from "./kitBatch.ts";
 
-const CAR_HALF_WIDTH = 0.95;
 const PHASE_SECONDS = 9;
 const CLEAR_SECONDS = 2.2;
 const CARS_PER_LANE = 5;
@@ -56,7 +57,7 @@ export class Traffic {
         const at = ((i + 0.2 + rnd() * 0.6) / CARS_PER_LANE) * span;
         const tint = CAR_PAINTS[(laneIndex * 3 + i * 2) % CAR_PAINTS.length]!;
         const sharesPickupLane = lane.axis === "z" && lane.direction === -1;
-        const pose = { x: 0, z: 0, yaw: 0, speed: kind.speed, halfWidth: CAR_HALF_WIDTH, halfLength: kind.length / 2, sharesPickupLane };
+        const pose = { x: 0, z: 0, yaw: 0, speed: kind.speed, halfWidth: measureHalfWidth(WORLD_SOLIDS[kind.asset]), halfLength: kind.length / 2, sharesPickupLane };
         return { lane, pose, length: kind.length, cruise: kind.speed * (0.9 + rnd() * 0.2), at, speed: kind.speed, alarm: 0, lean: 0, placement: { asset: kind.asset, x: 0, y: ROAD_Y, z: 0, rotY: 0, scale: 1, tint, isShadowless: true } };
       });
     });
@@ -72,6 +73,10 @@ export class Traffic {
   attach(kit: Kit): KitBatch {
     this.#batch = new KitBatch(kit, [...this.#lanes.flat().map((item) => item.placement), ...this.#gates.flatMap((gate) => gate.bollards)], true);
     return this.#batch;
+  }
+
+  get placements(): readonly Placement[] {
+    return this.#lanes.flatMap((vehicles) => vehicles.map(({ placement, pose }) => ({ ...placement, x: pose.x, z: pose.z, rotY: pose.yaw })));
   }
 
   get cars(): readonly TrafficCar[] {
