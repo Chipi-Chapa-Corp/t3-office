@@ -72,13 +72,15 @@ import {
 } from "./mcpServer.ts";
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
+import { Arcade } from "./arcade.ts";
 import { ThingDesk } from "./thingDesk.ts";
-import { LaunchLog } from "./launchLog.ts";
+import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
 import { LookBook } from "./lookBook.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
 import { handleReadAloud } from "./readAloud.ts";
 import { TunnelHub } from "./tunnelHub.ts";
+import { Gestures } from "./gestures.ts";
 import { VoiceLevels } from "./voiceLevels.ts";
 import { VoiceRouter } from "./voiceRouter.ts";
 import { createDiscordConfig, exchangeDiscordCode, readDiscordCode } from "./discord/oauth.ts";
@@ -395,6 +397,7 @@ export async function startOfficeServer(
   const throwTimers = new Set<ReturnType<typeof setTimeout>>();
   const trickIndexByAvatar = new Map<string, number>();
   const lastTrickAtByAvatar = new Map<string, number>();
+  const gestures = new Gestures();
   const MAX_GRAFFITI_STROKES = 450;
   const graffitiFilePath = options.stateFile
     ? path.join(path.dirname(options.stateFile), "graffiti.json")
@@ -1667,6 +1670,7 @@ export async function startOfficeServer(
     office,
     broadcast,
   );
+  const arcade = new Arcade(options.stateFile ? path.join(path.dirname(options.stateFile), "arcade.json") : null, office, broadcast);
 
   function syncAll(): void {
     const layout = office.rebuildLayout(
@@ -2308,6 +2312,11 @@ export async function startOfficeServer(
         bearerToken: effectiveMcpToken,
         requireAuth: discordAuthRequired,
       });
+      return;
+    }
+
+    if (url.pathname === "/api/abandoned-launch" && req.method === "POST") {
+      await handleAbandonedLaunch(req, res, launchLog);
       return;
     }
 
@@ -3146,6 +3155,8 @@ export async function startOfficeServer(
         availableThreads: getAvailableThreadsForSocket(socketId),
         furniture: hosts.getFurniture(),
         things: thingDesk.things.list(),
+        runs: arcade.runs,
+        champions: arcade.champions,
         vakhter: vakhterSession.getStatus(),
         agentSpeech: agentSpeech.getState(),
         janitor: janitor.getState(),
@@ -3174,6 +3185,11 @@ export async function startOfficeServer(
     if (thingDesk.needsFreeHands(msg) && thingDesk.things.heldBy(avatarId)) return;
     if (thingDesk.isAbout(msg)) {
       thingDesk.handle(msg, avatarId, (message) => sendTo(ws, message));
+      return;
+    }
+
+    if (msg.type === "start_run" || msg.type === "play_run") {
+      arcade.handle(msg, avatarId);
       return;
     }
 
@@ -3527,6 +3543,13 @@ export async function startOfficeServer(
         durationMs,
         timestamp: now,
       });
+      return;
+    }
+
+    if (msg.type === "gesture") {
+      const person = office.getAvatar(avatarId);
+      if (!person || office.isStunned(avatarId)) return;
+      gestures.make(person, msg.gesture, office.getAvatars(), Date.now()).forEach(broadcast);
       return;
     }
 

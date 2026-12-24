@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { decodeLook } from "@t3-office/protocol";
+import { onRelease } from "../releases.ts";
 import type { PackedFigure } from "./form.ts";
 
 const REMEMBERED = 48;
@@ -16,6 +17,13 @@ const NOBODY: PackedFigure = {
 const orders = new Map<string, Promise<THREE.BufferGeometry>>();
 const waiting = new Map<string, (figure: PackedFigure) => void>();
 let worker: Worker | null = null;
+
+onRelease(() => {
+  worker?.terminate();
+  worker = null;
+  orders.clear();
+  waiting.clear();
+});
 
 export function unpackFigure({ position, normal, tone, skin, cloth, index }: PackedFigure): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();

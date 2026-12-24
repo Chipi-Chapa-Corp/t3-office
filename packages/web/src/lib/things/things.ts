@@ -2,6 +2,7 @@ import { type ThingRequest, type ThingSignal, type ThingSpot, WORLD_SCALE } from
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import * as THREE from "three";
 import type { ParticlePool3D } from "../particlePool3d.ts";
+import { isSpringy } from "./ballPlay.ts";
 import { ThingBearers } from "./bearers.ts";
 import { paintOf, specOf } from "./catalog.ts";
 import type { Air } from "./effects/moments.ts";
@@ -13,6 +14,7 @@ import type { Heard, ThingStore } from "./thingStore.ts";
 const HEARD_WITHIN = 16;
 const KNOCK_SPARKS = 9;
 const SCRAPE_SPARKS = 3;
+const DRIBBLE_LOUDNESS = 0.45;
 const BODY = { girth: 0.34, height: 1.85, arm: 0.95 } as const;
 
 export class Things {
@@ -37,7 +39,14 @@ export class Things {
     this.store = store;
     this.#sounds = sounds;
     this.#store = store;
-    this.bearers = new ThingBearers(store, { caughtAt: (id) => this.stage.caughtAt(id), incomingTo: (person) => this.stage.incomingTo(person), beatAt: (person) => this.effects.beatAt(person) });
+    this.bearers = new ThingBearers(
+      store,
+      { caughtAt: (id) => this.stage.caughtAt(id), incomingTo: (person) => this.stage.incomingTo(person), beatAt: (person) => this.effects.beatAt(person) },
+      (id, { x, z }) => {
+        const loudness = DRIBBLE_LOUDNESS * this.#loudnessAt(x, z);
+        if (loudness > 0) specOf(id)!.sound(sounds(), "knock", loudness);
+      },
+    );
     this.effects = new ThingEffects(this.bearers, particles, sounds, (x, z) => this.#loudnessAt(x, z));
     this.stage = new ThingStage(store, carriageOf, {
       bump: ({ id, spec, spot: { at } }, bump, strength) => {
@@ -45,6 +54,13 @@ export class Things {
         const loudness = strength * this.#loudnessAt(at[0], at[2]);
         if (loudness > 0) spec.sound(sounds(), bump, loudness);
         if (bump === "vanish") this.effects[spec.body.type === "fragile" ? "drench" : "burst"](at, paintOf(id, spec));
+      },
+      launch: ({ spec, spot: { at } }, strength) => {
+        if (isSpringy(spec)) this.bearers.kickFrom(at, strength);
+      },
+      swish: ({ spot: { at } }) => {
+        const loudness = this.#loudnessAt(at[0], at[2]);
+        if (loudness > 0) sounds().playSwish(loudness);
       },
       hits: (at, from) => this.#isInTheWay(at, from),
       score: (thing, goal, distance) => this.effects.receive(goal, thing, distance),

@@ -69,7 +69,8 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
   barrier: [{ kind: "traffic_cone", at: [1.25, 0, 0.25], rotY: 0.2 }],
   site_supplies: [{ kind: "traffic_cone", at: [0.4, 0, 1], rotY: 0.3 }],
   hoop: [
-    { kind: "ball", at: [1.1, 0, 1.4] },
+    { kind: "basketball", at: [1.1, 0, 1.4] },
+    { kind: "ball", at: [-2.4, 0, 5.2] },
     { kind: "chalk", at: [-1.5, 0, 1.2], rotY: 0.6 },
   ],
   book_box: [

@@ -268,11 +268,12 @@ export class WorldStage {
     const outdoors = [...place.plan.placements, ...exterior.garden.placements].filter((placement) => !swaying.includes(placement));
     const street = new KitBatch(this.#kit, [...outdoors, ...place.outdoorThings.map(placeHome)], "street");
     things.attachHomes(place.outdoorThings, street, outdoors.length);
-    const moving = new KitBatch(this.#kit, [...swaying, ...place.life.placements, ...place.fireflies.placements, ...place.balloon.placements], "street");
+    const moving = new KitBatch(this.#kit, [...swaying, ...place.life.placements, ...place.fireflies.placements, ...place.nets.placements, ...place.balloon.placements], "street");
     place.sways.attach(moving, 0);
     place.life.attach(moving, swaying.length);
     place.fireflies.attach(moving, swaying.length + place.life.placements.length);
-    place.balloon.attach(moving, swaying.length + place.life.placements.length + place.fireflies.placements.length);
+    place.nets.attach(moving, swaying.length + place.life.placements.length + place.fireflies.placements.length);
+    place.balloon.attach(moving, swaying.length + place.life.placements.length + place.fireflies.placements.length + place.nets.placements.length);
     exterior.street = street;
     exterior.jets = new FountainJets(outdoors);
     exterior.batches = [

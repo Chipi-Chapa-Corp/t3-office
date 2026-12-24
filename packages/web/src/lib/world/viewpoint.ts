@@ -49,6 +49,11 @@ export interface CameraPose {
   readonly zoom: Held<number>;
 }
 
+export interface View {
+  readonly zoom: number;
+  readonly pitch: number;
+}
+
 export interface PointerAim {
   readonly button: number;
   readonly clientX: number;
@@ -149,6 +154,7 @@ export class Viewpoint {
   #otherPitch: number;
   #isRunning = false;
   #refusedPresses = 0;
+  #before: View | null = null;
   #peering: Peering | null = null;
 
   constructor(canvas: HTMLCanvasElement, pose: CameraPose, report: (mode: MouseMode) => void) {
@@ -247,6 +253,18 @@ export class Viewpoint {
     this.#tell();
   }
 
+  watch(view: View, facing: number): void {
+    const { yaw, zoom, pitch } = this.#pose;
+    this.#before = { zoom: zoom.current, pitch: pitch.current };
+    yaw.current = facing - Math.PI;
+    this.#take(view);
+  }
+
+  lookAway(): void {
+    if (this.#before) this.#take(this.#before);
+    this.#before = null;
+  }
+
   takesPress(button: number): boolean {
     if (!this.isFirstPerson || this.isHoldingMouse || button !== 0 || this.#refusedPresses >= PATIENCE) return false;
     void this.#hold().catch(() => (this.#refusedPresses += 1));
@@ -321,6 +339,18 @@ export class Viewpoint {
   dispose(): void {
     this.release();
     this.#listeners.abort();
+  }
+
+  #take(view: View): void {
+    const { zoom, pitch } = this.#pose;
+    const wasFirstPerson = this.isFirstPerson;
+    const pitchBefore = pitch.current;
+    [zoom.current, pitch.current] = [view.zoom, view.pitch];
+    if (this.isFirstPerson === wasFirstPerson) return;
+    this.#otherPitch = pitchBefore;
+    if (this.isFirstPerson) this.#hold().catch(() => undefined);
+    else this.release();
+    this.#tell();
   }
 
   #peer({ scope, fov }: Peering): void {

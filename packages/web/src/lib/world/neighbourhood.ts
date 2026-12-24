@@ -2,6 +2,7 @@ import { type Collider, distanceToCollider, type OfficeLayout, WORLD_SCALE } fro
 import { ColliderField } from "../colliderField.ts";
 import type { WorldBounds } from "../office3dBuilder.ts";
 import { type Goal, goalsOn } from "../things/goals.ts";
+import { Nets } from "../things/nets.ts";
 import { stockOn } from "../things/stock.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingHome } from "../things/thing.ts";
@@ -51,6 +52,7 @@ export class Neighbourhood extends Place<Shops> {
   readonly carriers: readonly Carrier[];
   readonly balloon: Balloon;
   readonly sways: Sways;
+  readonly nets: Nets;
   readonly life: ParkLife;
   readonly fireflies: Fireflies;
   readonly #shrubs: ColliderField;
@@ -80,6 +82,7 @@ export class Neighbourhood extends Place<Shops> {
     this.balloon = new Balloon(this.garden.mooring);
     this.carriers = [this.flow.trams, this.balloon];
     this.sways = new Sways(outdoors);
+    this.nets = new Nets(outdoors);
     this.life = new ParkLife(this.garden);
     this.fireflies = new Fireflies(this.plan.garden, this.garden.shaggy, GROUND_Y);
     this.footprint = footprint;
