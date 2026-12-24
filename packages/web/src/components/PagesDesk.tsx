@@ -1,5 +1,5 @@
 import type { OpenPage, PageThread } from "@t3-office/protocol";
-import { ExternalLink, Eye, EyeOff, X } from "lucide-react";
+import { ExternalLink, X } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 import type { PageStore } from "../lib/pages/pageStore.ts";
 import { ToolButton } from "./ToolButton.tsx";
@@ -56,14 +56,16 @@ export function PagesDesk({ thread, store, onClose }: PagesDeskProps) {
             </button>
           ))}
         {page && leadsSomewhere(page, shown!.isOwn) && (
-          <a className="btn primary" href={page.address} target="_blank" rel="noreferrer">
+          <a className="btn primary" style={{ textDecoration: "none" }} href={page.address} target="_blank" rel="noreferrer">
             <ExternalLink size={18} /> Open for real
           </a>
         )}
         {shown?.isOwn && (
           <button type="button" className="btn" role="switch" aria-checked={shown.isShared} onClick={() => store.share(thread, !shown.isShared)}>
-            {shown.isShared ? <Eye size={18} /> : <EyeOff size={18} />}
-            {shown.isShared ? "Everybody who may read this thread sees the pages" : "Only you see the pages"}
+            <span style={{ width: "2.25rem", padding: "0.1875rem", borderRadius: "999px", background: shown.isShared ? "var(--accent)" : "rgb(255 255 255 / 25%)" }}>
+              <span style={{ display: "block", width: "0.875rem", height: "0.875rem", marginLeft: shown.isShared ? "auto" : 0, borderRadius: "50%", background: "#fff" }} />
+            </span>
+            Show to everybody who may read this thread
           </button>
         )}
         {shown?.pages === null && <span style={{ padding: "0 0.75rem" }}>Only the owner of the room sees these pages</span>}

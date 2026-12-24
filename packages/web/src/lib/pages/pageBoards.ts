@@ -11,7 +11,7 @@ const LOOKS_EVERY = 0.4;
 const REPAINTS_EVERY = { resting: 1.5, opened: 0.5 } as const;
 const NEAR_ENOUGH = { across: 1.5, before: 2.6 } as const;
 const HINT_HEIGHT = 2.55;
-const FRAME = { width: 2.75, height: 1.72, below: 0.13 } as const;
+const FRAME = { width: 2.85, height: 1.88 } as const;
 
 interface PageBoard {
   readonly handle: AgentStandMeshHandle;
@@ -79,9 +79,8 @@ export class PageBoards {
 
   viewOf({ x, z, rotationY, scale, lookAt }: AgentStandPlacement, camera: THREE.PerspectiveCamera, fov: number, position: THREE.Vector3, look: THREE.Vector3): void {
     const distance = (Math.max(FRAME.height, FRAME.width / camera.aspect) * scale) / 2 / Math.tan(THREE.MathUtils.degToRad(fov / 2));
-    const height = lookAt.y - FRAME.below * scale;
-    position.set(x + Math.sin(rotationY) * distance, height, z + Math.cos(rotationY) * distance);
-    look.set(x, height, z);
+    position.set(x + Math.sin(rotationY) * distance, lookAt.y, z + Math.cos(rotationY) * distance);
+    look.set(x, lookAt.y, z);
   }
 
   live({ x, z }: { readonly x: number; readonly z: number }, eye: THREE.Camera | null, dt: number): void {

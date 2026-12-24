@@ -106,7 +106,7 @@ const SHAPES: Record<AgentStandKind, StandShape> = {
     middle: 1.62,
     tilt: -0.05,
     canvas: [SHEET.width, SHEET.height],
-    glow: { resting: 0.5, hovered: 0.6 },
+    glow: { resting: 0.36, hovered: 0.46 },
     shadow: [2.3, 0.66],
     plinth: [1.9, 0.5],
     leg: { top: 0.028, bottom: 0.034, height: 1.6, spread: 0.8, tilt: 0.02 },
@@ -1059,7 +1059,6 @@ export function computeStandPositions(
   if (isMain) {
     const wingZ = dir * (-zd / 2 + 1.18);
     const innerX = Math.min(maxOffsetX, 3.35);
-    const outerX = Math.min(maxOffsetX, 4.9);
     if (kinds.length === 1) {
       slots = [{ dx: innerX, dz: wingZ, inwardYaw: 0.24 }];
     } else if (kinds.length === 2) {
@@ -1071,7 +1070,7 @@ export function computeStandPositions(
       slots = [
         { dx: -innerX, dz: wingZ + dir * 0.12, inwardYaw: -0.26 },
         { dx: Math.min(maxOffsetX, 3.22), dz: wingZ - dir * 0.08, inwardYaw: 0.18 },
-        { dx: outerX, dz: wingZ + dir * 1.7, inwardYaw: 0.95 },
+        { dx: 6.5, dz: wingZ + dir * 2.4, inwardYaw: 1.35 },
       ];
     }
   } else {
@@ -1116,7 +1115,7 @@ export function computeStandPositions(
         yaw = side * (Math.PI / 2 - 0.16);
       }
     } else {
-      const kindMaxOffsetX = Math.max(1.2, zw / 2 - kindHalfW - 0.22);
+      const kindMaxOffsetX = Math.max(1.2, zw / 2 - kindHalfW * Math.cos(yaw) - 0.22);
       const minClearDx = deskHalfW + kindHalfW + 0.35;
       dx = side * Math.min(kindMaxOffsetX, Math.max(Math.abs(slot.dx), minClearDx));
     }

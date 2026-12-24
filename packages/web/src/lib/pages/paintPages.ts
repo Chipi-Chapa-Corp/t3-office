@@ -3,7 +3,7 @@ import { type PaneRect, SHEET, layPages } from "./layPages.ts";
 import type { PagePictures, PagesShown } from "./pageStore.ts";
 
 const FONT = "Inter, system-ui, sans-serif";
-const PAINT = { board: "#11141c", bar: "#e6e9ef", page: "#f7f8fa", ink: "#1a1d26", faint: "#626b7d", blank: "#c9ced8", light: { loading: "#f4b740", open: "#35c26b", failed: "#e5534b" }, pointed: "#7cc4ff" } as const;
+const PAINT = { board: "#11141c", bar: "#c6ccd8", page: "#e9ecf1", empty: "#8e96a6", ink: "#10131b", faint: "#3d4557", blank: "#737c8e", light: { loading: "#f4b740", open: "#35c26b", failed: "#e5534b" }, pointed: "#7cc4ff" } as const;
 const BAR = { newest: 64, beside: 34 } as const;
 const DIMMED = 0.3;
 const OPENED_SCALE = 1.35;
@@ -53,7 +53,7 @@ export function paintPages(canvas: HTMLCanvasElement, { shown, count, pointed, o
   const [middle, height] = [newest.x + newest.width / 2, newest.y + newest.height / 2];
   ctx.textAlign = "center";
   write(ctx, `${count} ${count === 1 ? "page" : "pages"} open`, middle, height, 38, PAINT.ink, newest.width);
-  write(ctx, "Only the owner of the room sees them", middle, height + 48, 24, PAINT.faint, newest.width);
+  write(ctx, "Only the owner of the room sees them", middle, height + 48, 26, PAINT.ink, newest.width);
   ctx.textAlign = "left";
 }
 
@@ -64,7 +64,7 @@ function rounded({ x, y, width, height }: PaneRect): Path2D {
 }
 
 function write(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, colour: string, widest: number): void {
-  ctx.font = `${size >= 30 ? 600 : 500} ${size}px ${FONT}`;
+  ctx.font = `600 ${size}px ${FONT}`;
   ctx.fillStyle = colour;
   let words = text;
   while (words.length > 1 && ctx.measureText(words).width > widest) words = `${words.slice(0, -2).trimEnd()}…`;
@@ -77,11 +77,11 @@ function paintPane(ctx: CanvasRenderingContext2D, rect: PaneRect, { page, pictur
   const body = { x, y: y + bar, width, height: height - bar };
   ctx.save();
   ctx.clip(rounded(rect));
-  ctx.fillStyle = PAINT.page;
+  ctx.fillStyle = page ? PAINT.page : PAINT.empty;
   ctx.fillRect(x, y, width, height);
-  ctx.fillStyle = PAINT.bar;
+  ctx.fillStyle = page ? PAINT.bar : PAINT.blank;
   ctx.fillRect(x, y, width, bar);
-  ctx.fillStyle = page ? PAINT.light[page.state] : PAINT.blank;
+  ctx.fillStyle = page ? PAINT.light[page.state] : PAINT.empty;
   ctx.beginPath();
   ctx.arc(x + bar / 2, y + bar / 2, bar * 0.14, 0, Math.PI * 2);
   ctx.fill();
