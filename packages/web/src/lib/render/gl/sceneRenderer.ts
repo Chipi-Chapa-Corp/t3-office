@@ -789,7 +789,7 @@ export class SceneRenderer {
     let program = this.#programs.get(description.key);
     if (!program) {
       const name = [material.type, material.name, object.name].filter(Boolean).join(" ");
-      program = new SceneProgram(this.#state, name, description.assemble(), isLit);
+      program = new SceneProgram(this.#state, name, description.assemble(), isLitMaterial(material));
       this.#programs.set(description.key, program);
       this.#programList.push(program);
     }

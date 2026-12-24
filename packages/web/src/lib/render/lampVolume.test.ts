@@ -32,7 +32,7 @@ it("paints a lamp once and rests until something changes", () => {
 });
 
 it("draws hundreds of lamps in as many passes as one", () => {
-  const street = Array.from({ length: 200 }, (_, i) => ({ ...DESK_LAMP, x: i }));
+  const street = Array.from({ length: 200 }, (_, i) => ({ ...DESK_LAMP, x: i * 0.4 }));
   const passes = watchPaints()([DESK_LAMP]).length;
   const drawn = watchPaints()(street);
   expect(drawn).toHaveLength(passes);
