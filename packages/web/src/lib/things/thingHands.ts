@@ -28,7 +28,7 @@ import type { HeldThing, ThingStore } from "./thingStore.ts";
 import { releasedFrom, spinOf, throwFrom } from "./throwing.ts";
 
 const REACH = 1.3;
-const SIGHT_REACH = 2.3;
+export const SIGHT_REACH = 2.3;
 const FACING_COUNTS = 3;
 const TOLERANCE = 0.07;
 const LABEL_GAP = 0.2;
@@ -120,6 +120,12 @@ function labelFor(thing: FoundThing, sight: THREE.Ray | null, among: readonly Fo
   if (!side) return above;
   const reach = side * Math.max(...cornersOf(thing).map((corner) => side * along(corner.x, corner.z)));
   return { title, side, at: [x + right.x * reach, y, z + right.z * reach] };
+}
+
+export function gapTo({ spec: { halfLength }, spot: { at }, colliders }: FoundThing, x: number, y: number): number {
+  const away = Math.hypot(at[0] / WORLD_SCALE - x, at[2] / WORLD_SCALE - y);
+  const gap = Math.min(away, ...colliders.map((collider) => distanceToCollider(collider, x, y))) * WORLD_SCALE;
+  return gap > REACH || away * WORLD_SCALE > REACH + halfLength ? Infinity : gap;
 }
 
 function offCentre(sight: THREE.Ray, { spec: { body, halfLength }, spot }: FoundThing): number {
@@ -367,8 +373,8 @@ export class ThingHands {
       const away = Math.hypot(dx, dy);
       if (away * WORLD_SCALE > SIGHT_REACH) continue;
       const off = sight ? offCentre(sight, thing) : Infinity;
-      const gap = Math.min(away, ...thing.colliders.map((collider) => distanceToCollider(collider, self.x, self.y))) * WORLD_SCALE;
-      if (off >= 1 && (isSeen || away > rivalDistance || gap > REACH || away * WORLD_SCALE > REACH + thing.spec.halfLength)) continue;
+      const gap = gapTo(thing, self.x, self.y);
+      if (off >= 1 && (isSeen || away > rivalDistance || gap === Infinity)) continue;
       const facing = (dx * Math.sin(self.angle) + dy * Math.cos(self.angle)) / Math.max(1, away);
       const score = off < 1 ? off - LOOKED_AT : gap - facing * FACING_COUNTS;
       if (score < least) [best, least] = [thing, score];

@@ -21,6 +21,12 @@ interface Finding {
   readonly what: string;
 }
 
+export interface Spot {
+  readonly x: number;
+  readonly y: number;
+  readonly floorY: number;
+}
+
 function summarize(findings: readonly Finding[]): string[] {
   const groups = new Map<string, { count: number; first: Finding }>();
   for (const finding of findings) {
@@ -82,6 +88,7 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   const offTheGround: Finding[] = [];
   const cliffs: Finding[] = [];
   let highest = -Infinity;
+  const spots: Spot[] = [];
   const reached = new Set<number>();
   const start = { x: hall.x + hall.w / 2, y: hall.y + hall.h * 0.7, floor: GROUND_FLOOR };
   const queue = [start];
@@ -89,6 +96,7 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   for (const from of queue) {
     const at = grid.indexAt(toWorldX(from.x), toWorldZ(from.y));
     const floorY = world.floorYAt(toWorldX(from.x), toWorldZ(from.y));
+    spots.push({ x: from.x, y: from.y, floorY });
     highest = Math.max(highest, floorY);
     const overlap = findOverlap(at, toWorldX(from.x), toWorldZ(from.y), floorY);
     const offGround = measureOffGround(at, floorY);
@@ -122,5 +130,5 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
       queue.push(to);
     }
   }
-  return { reached: reached.size, highest, cliffs: summarize(cliffs), invisibleWalls: summarize(invisibleWalls), walkedThrough: summarize(walkedThrough), offTheGround: summarize(offTheGround) };
+  return { spots, highest, cliffs: summarize(cliffs), invisibleWalls: summarize(invisibleWalls), walkedThrough: summarize(walkedThrough), offTheGround: summarize(offTheGround) };
 }

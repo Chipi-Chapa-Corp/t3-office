@@ -42,6 +42,7 @@ export interface VisibleWorld {
   readonly colliders: readonly Collider[];
   readonly floorYAt: (x: number, z: number) => number;
   readonly floors: Floors;
+  readonly exterior: Neighbourhood;
 }
 
 export type SolidParts = ReadonlyMap<string, THREE.BufferGeometry>;
@@ -126,6 +127,7 @@ export function buildVisibleWorld(layout: OfficeLayout, furniture: readonly Plac
       return deepest && deepest.floor !== GROUND_FLOOR ? deepest.y : sampleFloorUnder(world, x, 0, z, 0);
     },
     floors: exterior.floors,
+    exterior,
   };
 }
 

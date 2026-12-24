@@ -3,10 +3,12 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { getOfficeExteriorBounds, type FurnitureKind, type OfficeLayout, type PlacedFurniture } from "@t3-office/protocol";
 import { FURNITURE_CATALOG } from "../../furniture3d.ts";
 import { loadModel } from "../../modelLoader.ts";
-import { carveGeometries } from "../../world/testing/kitModels.ts";
+import { Kit } from "../../world/kitMesh.ts";
+import { carveGeometries, openEverything } from "../../world/testing/kitModels.ts";
 import { MODELS, stubBrowser } from "./realModels.ts";
 import { buildVisibleWorld, extractSolidParts, type SolidParts } from "./visibleWorld.ts";
 import { walkEverywhere } from "./walkEverywhere.ts";
+import { findOutOfReach } from "./withinReach.ts";
 
 const LOOKOUT_FLOOR = 3.9;
 
@@ -42,10 +44,12 @@ export function testWalk(name: string, layout: OfficeLayout): void {
     vi.unstubAllGlobals();
   });
 
-  it(`what looks solid is solid, and what stops a player is visible: ${name}`, () => {
-    const { reached, highest, ...findings } = walkEverywhere(buildVisibleWorld(layout, furnish(layout), parts), layout);
-    expect(reached).toBeGreaterThan(5000);
+  it(`what looks solid is solid, what stops a player is visible, and what answers a hand is within its reach: ${name}`, () => {
+    const world = buildVisibleWorld(layout, furnish(layout), parts);
+    const { spots, highest, ...findings } = walkEverywhere(world, layout);
+    expect(spots.length).toBeGreaterThan(5000);
     expect(highest).toBeGreaterThan(LOOKOUT_FLOOR);
     expect(findings).toEqual({ cliffs: [], invisibleWalls: [], walkedThrough: [], offTheGround: [] });
+    expect(findOutOfReach(spots, layout, world.exterior, new Kit(openEverything()))).toEqual([]);
   }, 90_000);
 }
