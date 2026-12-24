@@ -26,6 +26,8 @@ export interface Placement {
 
 export type BuildingKind = "shop" | "civic" | "cinema" | "tower" | "far" | "mural";
 
+export type HouseStyle = "terrace" | "boulevard" | "canal" | "painted" | "deco" | "loft" | "timber";
+
 export interface Building {
   readonly kind: BuildingKind;
   readonly x: number;
@@ -36,9 +38,9 @@ export interface Building {
   readonly floors: number;
   readonly seed: number;
   readonly color: number;
-  readonly wall: "brick" | "stucco" | "stone" | "curtain";
-  readonly roof: "flat" | "mansard" | "gable";
-  readonly balconies: number;
+  readonly wall: "brick" | "stucco" | "stone" | "curtain" | "clapboard";
+  readonly style: HouseStyle;
+  readonly roof: "flat" | "mansard" | "gable" | "step" | "bell" | "crown";
   readonly sign: number;
 }
 

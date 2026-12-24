@@ -1,4 +1,4 @@
-import type { Recipes } from "./workshop.ts";
+import type { PackedGeometry } from "./kitFormat.ts";
 import { seeded } from "./random.ts";
 import { along, blend, cross, mix, Sculptor, unit, type Vec } from "./sculptor.ts";
 
@@ -25,7 +25,7 @@ const GREENS = {
   moss: [0x2c4f2d, 0x528342, 0xa3c069],
   olive: [0x475726, 0x7d9140, 0xc4c872],
   pine: [0x1b3a30, 0x2f5d48, 0x6d9468],
-  willow: [0x3b5426, 0x6f8f3c, 0xb9c46c],
+  willow: [0x35582a, 0x68923d, 0xaec766],
   amber: [0x8a4a22, 0xc67a34, 0xecb765],
   gold: [0x866a28, 0xc59f40, 0xeed27c],
   blossom: [0xb0707f, 0xe0adb6, 0xfbe6e3],
@@ -117,7 +117,7 @@ function broadleaf(form: TreeForm, seed: number, thin: number): Sculptor {
     if (isUpper) continue;
     branch(m, along(crown, [0, -1, 0], form.trunk * mix(0.05, 0.3, rnd())), along(center, [0, -1, 0], size * 0.3), form.girth * 0.5);
   }
-  leafage(m, blobs, { shades: form.shades, size: form.leaf, density: 11, sway: 0.7 }, rnd, thin);
+  leafage(m, blobs, { shades: form.shades, size: form.leaf * 0.7, density: 19, sway: 0.7 }, rnd, thin);
   return m;
 }
 
@@ -192,29 +192,50 @@ function pine(height: number, reach: number, seed: number, thin: number): Sculpt
 function willow(seed: number, thin: number): Sculptor {
   const m = new Sculptor();
   const rnd = seeded(seed);
-  const top = trunk(m, 2, 0.2, 0.35, rnd);
-  const blobs: Blob[] = [{ center: [top[0], 3.3, top[2]], radius: [1.35, 0.85, 1.35] }];
-  for (let i = 0; i < 5; i += 1) {
-    const a = i * 1.257 + 0.4;
-    const center: Vec = [top[0] + Math.cos(a) * 1.15, 2.9 + rnd() * 0.3, top[2] + Math.sin(a) * 1.15];
-    blobs.push({ center, radius: [0.72, 0.5, 0.72] });
-    branch(m, along(top, [0, -1, 0], 0.3), center, 0.09);
+  const shades = GREENS.willow;
+  const top = trunk(m, 2.3, 0.24, 0.3, rnd);
+  const crown: Blob[] = [{ center: [top[0], 3.75, top[2]], radius: [1.15, 0.8, 1.15] }];
+  const limbs = 6;
+  for (let i = 0; i < limbs; i += 1) {
+    const a = (i / limbs) * Math.PI * 2 + rnd() * 0.5;
+    const center: Vec = [top[0] + Math.cos(a) * 1.05, 3.4 + rnd() * 0.3, top[2] + Math.sin(a) * 1.05];
+    crown.push({ center, radius: [0.8, 0.55, 0.8] });
+    branch(m, along(top, [0, -1, 0], mix(0.1, 0.5, rnd())), center, 0.1);
   }
-  leafage(m, blobs, { shades: GREENS.willow, size: 0.2, density: 9, sway: 0.5 }, rnd, thin);
-  const strands = Math.round(84 * thin);
-  for (let i = 0; i < strands; i += 1) {
+  leafage(m, crown, { shades, size: 0.2, density: 10, sway: 0.4 }, rnd, thin);
+  const tresses = Math.round(46 * thin);
+  for (let i = 0; i < tresses; i += 1) {
     const a = i * GOLDEN;
-    const r = mix(1.05, 1.98, rnd());
-    const start: Vec = [top[0] + Math.cos(a) * r, 3.05 - (r - 1.05) * 0.42, top[2] + Math.sin(a) * r];
-    const drop = mix(1.1, 2.3, rnd());
-    const steps = Math.round(drop * 7 * thin);
-    for (let k = 0; k < steps; k += 1) {
-      const t = k / steps;
-      const spin = k * 2.1 + i;
-      const at: Vec = [start[0] + Math.cos(a) * 0.14 * Math.sin(t * 2), start[1] - drop * t, start[2] + Math.sin(a) * 0.14 * Math.sin(t * 2)];
-      const facing: Vec = unit([Math.cos(spin), 0.2, Math.sin(spin)]);
-      const tone = blend(GREENS.willow[1], GREENS.willow[2], 0.2 + 0.6 * t + (rnd() - 0.5) * 0.3);
-      m.leaf(at, unit([Math.cos(spin + 1.3) * 0.32, -1, Math.sin(spin + 1.3) * 0.32]), facing, 0.24 / thin, 0.07 / thin, unit([Math.cos(a), 0.5, Math.sin(a)]), blend(tone, GREENS.willow[0], 0.35), tone, 0.35 + 0.65 * t);
+    const ring = Math.sqrt(mix(0.3, 1, (i + 0.5) / tresses));
+    const from: Vec = [top[0] + Math.cos(a) * ring * 1.45, 3.95 - ring * ring * 0.62, top[2] + Math.sin(a) * ring * 1.45];
+    const arch = mix(0.45, 0.8, rnd()) * ring;
+    const drop = from[1] - mix(0.55, 1.35, rnd());
+    const stems = 3;
+    for (let stem = 0; stem < stems; stem += 1) {
+      const b = a + (stem - 1) * 0.13 + (rnd() - 0.5) * 0.08;
+      const reach = arch * mix(0.86, 1.1, rnd());
+      const length = drop * mix(0.76, 1, rnd());
+      const at = (t: number): Vec => [
+        from[0] + Math.cos(b) * reach * (1 - (1 - t) ** 3),
+        from[1] + 0.12 * Math.sin(Math.min(1, t * 3) * Math.PI) - length * t ** 1.35,
+        from[2] + Math.sin(b) * reach * (1 - (1 - t) ** 3),
+      ];
+      const pairs = Math.round(length * 7.5 * thin);
+      for (let k = 0; k < pairs; k += 1) {
+        const t = (k + rnd() * 0.5) / pairs;
+        const root = at(t);
+        const ahead = at(Math.min(1, t + 0.04));
+        const down = unit([ahead[0] - root[0], ahead[1] - root[1] - 0.02, ahead[2] - root[2]]);
+        const outward: Vec = [Math.cos(b), 0, Math.sin(b)];
+        const across: Vec = [-Math.sin(b), 0, Math.cos(b)];
+        const side = k % 2 ? 1 : -1;
+        const hang = unit(along(down, across, side * mix(0.2, 0.42, rnd())));
+        const facing = unit(along(outward, across, (rnd() - 0.5) * 0.9));
+        const light = 0.34 + 0.34 * ring + 0.22 * t + (rnd() - 0.5) * 0.24;
+        const tone = light < 0.5 ? blend(shades[0], shades[1], light * 2) : blend(shades[1], shades[2], light * 2 - 1);
+        const size = (mix(0.26, 0.34, rnd()) * mix(1, 0.72, t)) / thin;
+        m.leaf(root, hang, facing, size, size * 0.3, unit([outward[0], 0.45, outward[2]]), blend(tone, shades[0], 0.3), tone, 0.12 + 0.75 * t);
+      }
     }
   }
   return m;
@@ -465,7 +486,7 @@ const SHADOWS: Record<string, () => Sculptor> = {
   topiary: () => topiary(0.4),
 };
 
-export const FLORA_RECIPES: Recipes = Object.fromEntries([
+export const FLORA_RECIPES: Readonly<Record<string, () => PackedGeometry>> = Object.fromEntries([
   ...Object.entries(TREES).flatMap(([name, grow]) => [
     [name, () => grow(1).build()],
     [`${name}#far`, () => grow(0.5).build()],

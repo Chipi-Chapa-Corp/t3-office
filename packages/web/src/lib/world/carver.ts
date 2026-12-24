@@ -43,10 +43,10 @@ const STROKES: Record<string, readonly (readonly (readonly [number, number])[])[
   T: [[[0, 1], [0.6, 1]], [[0.3, 1], [0.3, 0]]],
 };
 
-function toLinear(channel: number): number {
+const LINEAR = Array.from({ length: 256 }, (_, channel) => {
   const c = channel / 255;
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
+});
 
 function toDisplay(value: number): number {
   return Math.round((value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055) * 255);
@@ -54,43 +54,65 @@ function toDisplay(value: number): number {
 
 class VoxelShade {
   readonly #cell: number;
-  readonly #filled = new Set<number>();
+  readonly #from: readonly [number, number, number];
+  readonly #across: number;
+  readonly #layer: number;
+  readonly #filled: Uint8Array;
 
   constructor(corners: readonly Corner[], readonly reach: number) {
-    this.#cell = reach / OCCLUSION_STEPS;
-    const a = new THREE.Vector3();
-    const b = new THREE.Vector3();
+    const cell = reach / OCCLUSION_STEPS;
+    this.#cell = cell;
+    const low = [Infinity, Infinity, Infinity];
+    const high = [-Infinity, -Infinity, -Infinity];
+    for (const { point } of corners) {
+      for (const [axis, value] of [point.x, point.y, point.z].entries()) {
+        low[axis] = Math.min(low[axis]!, value);
+        high[axis] = Math.max(high[axis]!, value);
+      }
+    }
+    const from = low.map((value) => Math.floor(value / cell) - OCCLUSION_STEPS - 1) as [number, number, number];
+    const [w, d, h] = high.map((value, axis) => Math.floor(value / cell) + OCCLUSION_STEPS + 2 - from[axis]!) as [number, number, number];
+    this.#from = from;
+    this.#across = w;
+    this.#layer = w * d;
+    this.#filled = new Uint8Array(w * d * h);
     for (let i = 0; i < corners.length; i += 3) {
       const [p, q, r] = [corners[i]!.point, corners[i + 1]!.point, corners[i + 2]!.point];
-      const across = Math.max(1, Math.ceil(p.distanceTo(q) / this.#cell / 0.7));
-      const down = Math.max(1, Math.ceil(p.distanceTo(r) / this.#cell / 0.7));
-      for (let u = 0; u <= across; u += 1) {
-        for (let v = 0; v <= down * (1 - u / across); v += 1) {
-          a.copy(p).addScaledVector(b.subVectors(q, p), u / across).addScaledVector(b.subVectors(r, p), v / down);
-          this.#filled.add(this.#key(a.x, a.y, a.z));
+      const steps = Math.max(1, Math.ceil(p.distanceTo(q) / cell / 0.7));
+      const down = Math.max(1, Math.ceil(p.distanceTo(r) / cell / 0.7));
+      const [ux, uy, uz, vx, vy, vz] = [q.x - p.x, q.y - p.y, q.z - p.z, r.x - p.x, r.y - p.y, r.z - p.z];
+      for (let u = 0; u <= steps; u += 1) {
+        const s = u / steps;
+        const last = down * (1 - s);
+        for (let v = 0; v <= last; v += 1) {
+          const t = v / down;
+          this.#filled[this.#at(p.x + ux * s + vx * t, p.y + uy * s + vy * t, p.z + uz * s + vz * t)] = 1;
         }
       }
     }
   }
 
-  #key(x: number, y: number, z: number): number {
-    const at = (value: number) => Math.floor(value / this.#cell) + 512;
-    return (at(x) * 1024 + at(y)) * 1024 + at(z);
+  #at(x: number, y: number, z: number): number {
+    const [x0, y0, z0] = this.#from;
+    const cell = this.#cell;
+    return (Math.floor(z / cell) - z0) * this.#layer + (Math.floor(y / cell) - y0) * this.#across + Math.floor(x / cell) - x0;
   }
 
-  openness(point: THREE.Vector3, normal: THREE.Vector3): number {
-    const side = Math.abs(normal.z) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
-    const right = side.cross(normal).normalize();
-    const front = new THREE.Vector3().crossVectors(normal, right);
+  openness({ x, y, z }: THREE.Vector3, normal: THREE.Vector3): number {
+    const isSteep = Math.abs(normal.z) > 0.9;
+    let [rx, ry, rz] = isSteep ? [0, -normal.z, normal.y] : [-normal.y, normal.x, 0];
+    const length = Math.hypot(rx, ry, rz) || 1;
+    [rx, ry, rz] = [rx / length, ry / length, rz / length];
+    const [fx, fy, fz] = [normal.y * rz - normal.z * ry, normal.z * rx - normal.x * rz, normal.x * ry - normal.y * rx];
     let hidden = 0;
-    for (const [x, y, z] of OCCLUSION_RAYS) {
-      const dx = right.x * x + front.x * y + normal.x * z;
-      const dy = right.y * x + front.y * y + normal.y * z;
-      const dz = right.z * x + front.z * y + normal.z * z;
+    for (const [i, j, k] of OCCLUSION_RAYS) {
+      const dx = rx * i + fx * j + normal.x * k;
+      const dy = ry * i + fy * j + normal.y * k;
+      const dz = rz * i + fz * j + normal.z * k;
       for (let step = 1.6; step <= OCCLUSION_STEPS; step += 1) {
         const t = step * this.#cell;
-        const height = point.z + dz * t;
-        if (height >= 0 && !this.#filled.has(this.#key(point.x + dx * t, point.y + dy * t, height))) continue;
+        const height = z + dz * t;
+        if (height >= 0 && this.#filled[this.#at(x + dx * t, y + dy * t, height)] === 0) continue;
         hidden += (1 - t / this.reach) * (height < 0 ? GROUND_OCCLUSION : 1);
         break;
       }
@@ -356,23 +378,33 @@ export class Carver {
   }
 
   build(): PackedGeometry {
-    const shade = this.#reach > 0 ? new VoxelShade(this.#corners, this.#reach) : null;
-    const ids = new Map<string, number>();
+    const corners = this.#corners;
+    const shade = this.#reach > 0 ? new VoxelShade(corners, this.#reach) : null;
+    const known = new Map<number, number>();
+    const next: number[] = [];
+    const finish: number[] = [];
     const position: number[] = [];
     const normal: number[] = [];
     const tone: number[] = [];
-    const index = this.#corners.map(({ point: p, normal: n, color, code }) => {
-      const spot = [p.x, p.z, -p.y].map((v) => Math.round((v / KIT_UNIT) * 32767));
-      const facing = [n.x, n.z, -n.y].map((v) => Math.round(v * 127));
-      const key = `${spot.join()}|${facing.join()}|${color}|${code}`;
-      const known = ids.get(key);
-      if (known !== undefined) return known;
+    const pack = (value: number, unit: number) => Math.round(value * unit);
+    const index = corners.map(({ point: p, normal: n, color, code }) => {
+      const [x, y, z] = [pack(p.x / KIT_UNIT, 32767), pack(p.z / KIT_UNIT, 32767), pack(-p.y / KIT_UNIT, 32767)];
+      const [nx, ny, nz] = [pack(n.x, 127), pack(n.z, 127), pack(-n.y, 127)];
+      const spot = ((x + 32768) * 65536 + y + 32768) * 65536 + z + 32768;
+      const facing = ((nx + 128) * 256 + ny + 128) * 256 + nz + 128;
+      const paint = color * 256 + code;
+      const first = known.get(spot) ?? -1;
+      for (let id = first; id >= 0; id = next[id]!) if (finish[id * 2] === facing && finish[id * 2 + 1] === paint) return id;
       const light = shade && code !== GLOW_CODE ? 0.42 + 0.58 * Math.min(1, shade.openness(p, n) * 1.25) : 1;
-      position.push(...spot, 0);
-      normal.push(...facing, 0);
-      tone.push(...[16, 8, 0].map((shift) => toDisplay(toLinear((color >> shift) & 255) * (shift === 0 ? light * 0.9 + 0.1 : light))), code);
-      ids.set(key, ids.size);
-      return ids.size - 1;
+      const id = next.length;
+      known.set(spot, id);
+      next.push(first);
+      finish.push(facing, paint);
+      position.push(x, y, z, 0);
+      normal.push(nx, ny, nz, 0);
+      for (const shift of [16, 8, 0]) tone.push(toDisplay(LINEAR[(color >> shift) & 255]! * (shift === 0 ? light * 0.9 + 0.1 : light)));
+      tone.push(code);
+      return id;
     });
     return packGeometry(Int16Array.from(position), Int8Array.from(normal), Uint8Array.from(tone), index);
   }

@@ -175,7 +175,7 @@ function measureSole(ankle: THREE.Object3D): SolePoint[] {
   const toAnkle = ankle.matrixWorld.clone().invert();
   const vertices: { readonly z: number; readonly y: number }[] = [];
   ankle.traverse((object) => {
-    if (!(object instanceof THREE.Mesh) || object.userData.isInkOutline === true) return;
+    if (!(object instanceof THREE.Mesh)) return;
     const position: THREE.BufferAttribute = object.geometry.getAttribute("position");
     for (let index = 0; index < position.count; index += 1) {
       const { z, y } = point.fromBufferAttribute(position, index).applyMatrix4(object.matrixWorld).applyMatrix4(toAnkle);

@@ -84,7 +84,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await browser.close();
   fs.rmSync(root, { recursive: true, force: true });
-});
+}, 60_000);
 
 it("keeps an open Activity in place while the frontend and then the server are replaced", { timeout: 300_000 }, async () => {
   const port = await freePort();

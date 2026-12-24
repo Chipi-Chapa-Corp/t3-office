@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CAR_FLIGHT_MS, type Collider, WORLD_SCALE, buildOfficeColliders, distanceToCollider } from "@t3-office/protocol";
 import { findImpact, getSlideShare } from "../carHit.ts";
-import type { BuiltExteriorWorld } from "../exteriorWorld3d.ts";
 import { loadModel } from "../modelLoader.ts";
 import { buildOfficeWorld3D, toLayoutX, toLayoutY, toWorldX, toWorldZ } from "../office3dBuilder.ts";
 import { PLAYER_COLLISION_RADIUS, movePlayer } from "../playerMotion.ts";
@@ -10,7 +9,6 @@ import { Neighbourhood } from "../world/neighbourhood.ts";
 import type { VehiclePose } from "../vehicleRide.ts";
 import { createMap } from "./testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "./testing/realModels.ts";
-import { buildVisibleWorld } from "./testing/visibleWorld.ts";
 
 const GRAVITY = 20.5;
 const PERSON = { yaw: 0, speed: 0, halfLength: 0.36 } as const;
@@ -18,17 +16,14 @@ const MAP = createMap(3, 3);
 const FAR_AWAY = 1e6;
 
 interface Street {
-  readonly exterior: BuiltExteriorWorld;
+  readonly exterior: Neighbourhood;
   readonly colliders: readonly Collider[];
 }
 
-const STREETS: Readonly<Record<string, () => Street>> = {
-  classic: () => buildVisibleWorld(MAP, []),
-  experimental: () => {
-    const exterior = new Neighbourhood(MAP, buildOfficeWorld3D(MAP).exteriorFootprint);
-    return { exterior, colliders: [...buildOfficeColliders(MAP, []), ...buildSkateparkColliders(MAP), ...exterior.colliders] };
-  },
-};
+function buildStreet(): Street {
+  const exterior = new Neighbourhood(MAP, buildOfficeWorld3D(MAP).exteriorFootprint);
+  return { exterior, colliders: [...buildOfficeColliders(MAP, []), ...buildSkateparkColliders(MAP), ...exterior.colliders] };
+}
 
 beforeAll(async () => {
   stubBrowser();
@@ -60,14 +55,11 @@ function pickCarOnStraight({ exterior, colliders }: Street, room: number) {
   throw new Error("no car drives alone on a straight");
 }
 
-describe.each(
-  Object.keys(STREETS).flatMap((street) => [20, 60].map((fps) => ({ street, fps }))),
-)("cars and people on the $street street at $fps fps", ({ street, fps }) => {
+describe.each([20, 60])("cars and people on the street at %i fps", (fps) => {
   const dt = 1 / fps;
-  const build = STREETS[street]!;
 
   it("stops before somebody who stands far ahead, without a jolt, and the next car stops behind it", () => {
-    const world = build();
+    const world = buildStreet();
     const { exterior } = world;
     const car = pickCarOnStraight(world, 14);
     const spot = findSpotAhead(car, 14);
@@ -91,7 +83,7 @@ describe.each(
   });
 
   it("hits somebody who steps out right in front, throws them clear onto free ground and stops", () => {
-    const world = build();
+    const world = buildStreet();
     const { exterior, colliders } = world;
     const car = pickCarOnStraight(world, 1.2);
     const at = findSpotAhead(car, 1.2);

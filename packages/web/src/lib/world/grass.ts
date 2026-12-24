@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Quad } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { NOISE_GLSL } from "./surfaces.ts";
+import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const PATCH = 4;
@@ -76,7 +77,6 @@ const grassUniforms = {
   uMask: { value: null as THREE.Texture | null },
   uMaskArea: { value: new THREE.Vector4() },
   uGround: { value: 0 },
-  uTread: { value: new THREE.Vector3(0, -100, 0) },
 };
 
 const VERTEX = `
@@ -87,9 +87,9 @@ attribute vec2 cell;
 uniform sampler2D uMask;
 uniform vec4 uMaskArea;
 uniform float uGround;
-uniform vec3 uTread;
 varying vec3 vBlade;
 ${WIND_GLSL}
+${FOOTFALL_GLSL}
 ${NOISE_GLSL}
 `;
 
@@ -113,10 +113,9 @@ float facing = blade.z + turn;
 vec2 side = vec2(cos(facing + 1.57), sin(facing + 1.57));
 vec2 lean = vec2(cos(facing), sin(facing)) * (0.22 + 0.5 * seed);
 vec3 wind = swayAt(spot, seed) * 0.62;
-vec2 away = spot - uTread.xz;
-float pressed = 1.0 - smoothstep(0.25, 0.85, length(away));
-pressed *= 1.0 - smoothstep(0.3, 1.0, abs(uTread.y - uGround));
-vec2 push = normalize(away + 0.001) * pressed * 1.3;
+vec2 parted = share > 1.0 ? partAround(vec3(spot.x, uGround, spot.y), 0.85).xy : vec2(0.0);
+float pressed = min(1.0, length(parted));
+vec2 push = parted * 1.3;
 float bend = pow(t, 1.6);
 vec3 transformed = vec3(spot.x, uGround, spot.y);
 transformed.xz += side * blade.x * width + (lean + wind.xz + push) * bend * height;
@@ -136,7 +135,7 @@ vec3 objectNormal = normalize(vec3(cos(blade.z) * 0.28, 1.0, sin(blade.z) * 0.28
 const grassMaterial = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
 grassMaterial.customProgramCacheKey = () => "world-grass";
 grassMaterial.onBeforeCompile = (shader) => {
-  Object.assign(shader.uniforms, grassUniforms, windUniforms);
+  Object.assign(shader.uniforms, grassUniforms, windUniforms, footfallUniforms);
   shader.vertexShader = shader.vertexShader
     .replace("#include <common>", VERTEX)
     .replace("#include <beginnormal_vertex>", NORMAL)
@@ -212,8 +211,7 @@ export class Grass {
     return cells;
   }
 
-  update(camera: THREE.PerspectiveCamera, walker: THREE.Vector3): void {
-    grassUniforms.uTread.value.copy(walker);
+  update(camera: THREE.PerspectiveCamera): void {
     viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     if (viewProjection.equals(this.#seen)) return;
     this.#seen.copy(viewProjection);

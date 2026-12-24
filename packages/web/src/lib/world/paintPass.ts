@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import type { LightField } from "./lightField.ts";
+import { type Sky, SKY_GLSL } from "./sky.ts";
 import { THEME } from "./theme.ts";
 
 export function enableLitChannel(): () => void {
@@ -38,9 +39,9 @@ uniform mat4 uCameraWorld;
 uniform vec3 uInk;
 uniform vec3 uShadowTint;
 uniform vec3 uLightTint;
-uniform vec3 uHaze;
 uniform float uNight;
 uniform float uHazeStart;
+uniform float uTime;
 varying vec2 vUv;
 
 float depthAt(vec2 uv) { return texture2D(tDepth, uv).x; }
@@ -54,12 +55,13 @@ float vnoise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+${SKY_GLSL}
 void main() {
   vec4 tex = texture2D(tDiffuse, vUv);
   vec3 col = tex.rgb;
   float d = depthAt(vUv);
   if (d > 0.99999) {
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(skyTowards(normalize(mat3(uCameraWorld) * viewPosition(vUv, 1.0))), 1.0);
     return;
   }
   float dist = (uNear * uFar) / (uFar - d * (uFar - uNear));
@@ -111,8 +113,9 @@ void main() {
 
   float edge = smoothstep(0.3, 0.85, jump) * (1.0 - smoothstep(48.0, 105.0, dist));
   col = mix(col, col * uInk * 1.9, edge * 0.5);
-  float haze = smoothstep(uHazeStart, uHazeStart + 130.0, dist) * 0.72;
-  col = mix(col, uHaze, haze);
+  float haze = smoothstep(uHazeStart, uHazeStart + 130.0, dist) * 0.72 + smoothstep(170.0, 285.0, dist) * 0.28;
+  vec3 sight = wp - uCameraWorld[3].xyz;
+  col = mix(col, airTowards(normalize(vec3(sight.x, length(sight.xz) * 0.04, sight.z))), haze);
   gl_FragColor = vec4(max(col, 0.0), 1.0);
 }
 `;
@@ -122,7 +125,7 @@ export class PaintPass extends Pass {
   readonly #material: THREE.ShaderMaterial;
   readonly #quad: FullScreenQuad;
 
-  constructor(camera: THREE.PerspectiveCamera, light: LightField) {
+  constructor(camera: THREE.PerspectiveCamera, light: LightField, sky: Sky) {
     super();
     this.#camera = camera;
     this.#material = new THREE.ShaderMaterial({
@@ -142,9 +145,10 @@ export class PaintPass extends Pass {
         uInk: { value: new THREE.Color(THEME.ink) },
         uShadowTint: { value: new THREE.Color(THEME.shadowTint) },
         uLightTint: { value: new THREE.Color(THEME.lightTint) },
-        uHaze: { value: new THREE.Color() },
         uNight: { value: 0 },
         uHazeStart: { value: 0 },
+        uTime: { value: 0 },
+        ...sky.uniforms,
       },
       vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
       fragmentShader: FRAGMENT,
@@ -155,11 +159,11 @@ export class PaintPass extends Pass {
     this.#quad = new FullScreenQuad(this.#material);
   }
 
-  setAir(haze: THREE.Color, night: number, hazeStart: number): void {
+  setAir(night: number, hazeStart: number, timeSec: number): void {
     const u = this.#material.uniforms;
-    (u.uHaze!.value as THREE.Color).copy(haze);
     u.uNight!.value = night;
     u.uHazeStart!.value = hazeStart;
+    u.uTime!.value = timeSec;
   }
 
   override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
@@ -167,6 +171,7 @@ export class PaintPass extends Pass {
     const { width, height } = readBuffer;
     (u.uTexel!.value as THREE.Vector2).set(1 / width, 1 / height);
     u.uPixelWorld!.value = (2 * Math.tan(THREE.MathUtils.degToRad(this.#camera.fov) / 2)) / height;
+    u.uNear!.value = this.#camera.near;
     u.uLine!.value = Math.max(1, height / 900);
     u.tDiffuse!.value = readBuffer.texture;
     u.tDepth!.value = readBuffer.depthTexture;

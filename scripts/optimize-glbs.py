@@ -11,7 +11,6 @@ MODELS_DIR = os.path.join(
 )
 
 TARGETS = {
-    "player.glb": 0.20,
     "agent-claude.glb": 0.45,
     "agent-codex.glb": 0.28,
     "agent-gemini.glb": 0.42,
@@ -19,12 +18,6 @@ TARGETS = {
     "desk.glb": 0.24,
     "monitor.glb": 0.25,
     "ergo-chair.glb": 0.12,
-    "exterior/tree_oak.glb": 0.13,
-    "exterior/tree_pine.glb": 0.12,
-    "exterior/bush.glb": 0.14,
-    "exterior/car.glb": 0.22,
-    "exterior/bench.glb": 0.16,
-    "exterior/lamp_post.glb": 0.24,
     "furniture/sofa.glb": 0.45,
     "furniture/armchair.glb": 0.48,
     "furniture/beanbag.glb": 0.65,

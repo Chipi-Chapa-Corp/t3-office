@@ -1,6 +1,6 @@
 import { getPickupBayHalfLength, layoutPickupSlots, PICKUP_BAY, type PickupRoad } from "../vehicleRide.ts";
 import { seeded } from "./random.ts";
-import { type Building, type BuildingKind, type Glow, type GroundPainter, inQuad, type Placement, type Quad } from "./plan.ts";
+import { type Building, type BuildingKind, type Glow, type GroundPainter, type HouseStyle, inQuad, type Placement, type Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
 
 export const GROUND_Y = -0.36;
@@ -19,11 +19,28 @@ export const WALK_Y = GROUND_Y + 0.085;
 export const BLOCK_Y = GROUND_Y + 0.06;
 export const BUILDING_LIFT = 0.05;
 
-export const SIGNS = ["CINEMA", "BAKERY", "BOOKS", "RAMEN", "CAFÉ", "RECORDS", "FLOWERS", "PIZZA", "HOTEL", "DELI", "BARBER", "TEA HOUSE", "TOYS", "PHARMACY"] as const;
+export const SIGNS = ["CINEMA", "BAKERY", "BOOKS", "RAMEN", "CAFÉ", "RECORDS", "FLOWERS", "PIZZA", "HOTEL", "DELI", "BARBER", "TEA HOUSE", "TOYS", "PHARMACY", "GELATO", "GUITARS", "BICYCLES", "ARCADE", "ANTIQUES"] as const;
 const BRICKS = [0xa8674f, 0xb98767, 0x8d5f52, 0xc39a7a, 0x9c7a68] as const;
-const STUCCOS = [0xe6dccb, 0xd8cbb3, 0xc3ccc0, 0xb8c3cc, 0xe0c5ab, 0xd9b9a0] as const;
 const STONES = [0xcfc5b3, 0xbfb6a6] as const;
 const GLASSES = [0x8d9aa8, 0xa8adb0, 0x7c8b98] as const;
+type Shell = Pick<Building, "wall" | "roof"> & { readonly colors: readonly number[]; readonly width: readonly [number, number]; readonly floors: readonly [number, number] };
+const HOUSES: Readonly<Record<HouseStyle, readonly Shell[]>> = {
+  terrace: [
+    { wall: "brick", roof: "gable", colors: BRICKS, width: [5, 6.4], floors: [2, 3] },
+    { wall: "stucco", roof: "flat", colors: [0xe3d3b4, 0xc9d3c6, 0xdfb9a2], width: [5.6, 7.4], floors: [3, 4] },
+    { wall: "brick", roof: "mansard", colors: BRICKS, width: [5.6, 7.4], floors: [3, 4] },
+  ],
+  boulevard: [{ wall: "stone", roof: "mansard", colors: [0xd8d0c4, 0xcbc3b6, 0xddd5c9], width: [7, 8.7], floors: [4, 5] }],
+  canal: [
+    { wall: "brick", roof: "step", colors: [0x8c4a3a, 0x6f4036, 0x9a5b42], width: [4.8, 5.8], floors: [3, 4] },
+    { wall: "brick", roof: "bell", colors: [0x7a4438, 0x4f4a48, 0xa06848], width: [4.8, 5.6], floors: [3, 4] },
+  ],
+  painted: [{ wall: "clapboard", roof: "gable", colors: [0x8fb0ba, 0xd9a7a0, 0xa9b98d, 0xe0c27a, 0x9d93b8], width: [5.4, 6.6], floors: [3, 4] }],
+  deco: [{ wall: "stucco", roof: "crown", colors: [0xe9c9b4, 0xbfd6cc, 0xefe0bf, 0xc9d4e0], width: [6.6, 8.4], floors: [3, 4] }],
+  loft: [{ wall: "brick", roof: "flat", colors: [0x8d5545, 0x74493f, 0xa3694f], width: [7.2, 8.7], floors: [3, 5] }],
+  timber: [{ wall: "stucco", roof: "gable", colors: [0xeadfc6, 0xe3cfa6, 0xd9b48f], width: [5, 6.4], floors: [2, 3] }],
+};
+const PARADE: readonly HouseStyle[] = ["terrace", "painted", "boulevard", "canal", "loft", "timber", "terrace", "deco", "canal", "painted", "loft", "boulevard", "timber"];
 const CARS = [0xe9605a, 0x6fb3dc, 0xfff6e6, 0x58a89b, 0xf4b24a, 0x4d6aa3, 0xf5a3b4];
 const LAMP_GLOW = 0xffb765;
 
@@ -238,23 +255,33 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   };
 
   let nextSign = 1;
-  const design = (kind: BuildingKind): Omit<Building, "x" | "z" | "rotY"> => {
-    const seed = 1 + Math.floor(rnd() * 99991);
-    const isTall = kind === "tower" || kind === "far";
-    const roll = rnd();
-    const wall = isTall ? (roll < 0.5 ? "curtain" : roll < 0.75 ? "stone" : "brick") : roll < 0.55 ? "brick" : roll < 0.9 ? "stucco" : "stone";
-    const color = pick({ brick: BRICKS, stucco: STUCCOS, stone: STONES, curtain: GLASSES }[wall]);
-    const plain = { kind, seed, wall, color, roof: "flat", balconies: 0, sign: -1 } as const;
-    if (kind === "civic") return { ...plain, w: 12, d: 8, floors: 3, wall: "stone", color: STONES[0] };
-    if (kind === "cinema") return { ...plain, w: 9.6, d: 8, floors: 3, wall: "stucco", color: STUCCOS[1], sign: 0 };
-    if (kind === "tower") return { ...plain, w: 8 + rnd() * 2, d: 8 + rnd(), floors: 8 + Math.floor(rnd() * 7) };
-    if (kind === "far") return { ...plain, w: 8 + rnd() * 5, d: 8, floors: 7 + Math.floor(rnd() * 13) };
-    const floors = 2 + Math.floor(rnd() * 3.4);
-    const w = 5 + Math.floor(rnd() * 5) * 0.9;
-    const roof = floors < 4 && w < 6.9 && rnd() < 0.6 ? "gable" : rnd() < 0.42 ? "mansard" : "flat";
-    const isShop = rnd() < 0.72;
+  let nextHouse = 0;
+  const designHouse = (style: HouseStyle): Omit<Building, "x" | "z" | "rotY"> => {
+    const { colors, width, floors, ...shell } = pick(HOUSES[style]);
+    const isShop = rnd() < 0.76;
     if (isShop) nextSign = nextSign === SIGNS.length - 1 ? 1 : nextSign + 1;
-    return { ...plain, w, d: 6.6, floors, roof, balconies: rnd() < 0.45 ? 0.55 : 0, sign: isShop ? nextSign : -1 };
+    return {
+      ...shell,
+      kind: "shop",
+      style,
+      seed: 1 + Math.floor(rnd() * 99991),
+      color: pick(colors),
+      w: width[0] + rnd() * (width[1] - width[0]),
+      d: 6.6,
+      floors: floors[0] + Math.round(rnd() * (floors[1] - floors[0])),
+      sign: isShop ? nextSign : -1,
+    };
+  };
+  const design = (kind: BuildingKind): Omit<Building, "x" | "z" | "rotY"> => {
+    if (kind === "shop") return designHouse(PARADE[nextHouse++ % PARADE.length]!);
+    const roll = rnd();
+    const wall = roll < 0.5 ? "curtain" : roll < 0.75 ? "stone" : "brick";
+    const color = pick({ brick: BRICKS, stone: STONES, curtain: GLASSES }[wall]);
+    const plain = { kind, style: "deco", seed: 1 + Math.floor(rnd() * 99991), wall, color, roof: "flat", sign: -1 } as const;
+    if (kind === "civic") return { ...plain, w: 12, d: 8, floors: 3, wall: "stone", color: STONES[0] };
+    if (kind === "cinema") return { ...plain, w: 9.6, d: 8, floors: 3, wall: "stucco", color: 0xd8cbb3, sign: 0 };
+    if (kind === "tower") return { ...plain, w: 8 + rnd() * 2, d: 8 + rnd(), floors: 8 + Math.floor(rnd() * 7) };
+    return { ...plain, w: 8 + rnd() * 5, d: 8, floors: 7 + Math.floor(rnd() * 13) };
   };
   const row = (start: Heading, kinds: readonly (BuildingKind | "gap")[], limit: number, isStreetfront = false) => {
     let along = 0;
@@ -383,10 +410,9 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     put("planter", x, park.z1 + 0.62, 0, 1, onPark);
     for (const dx of [-0.6, 0.6]) put("bush_a", x + dx, park.z1 + 0.62, dx * 3, 0.62, { y: GROUND_Y + 0.46 });
   }
-  for (const z of [park.z0 + 9.2, park.z0 + 14.9]) {
-    put("planter", park.x1 - 0.2, z, Math.PI / 2, 1, onPark);
-    for (const dz of [-0.6, 0.6]) put("bush_a", park.x1 - 0.2, z + dz, dz * 5, 0.62, { y: GROUND_Y + 0.46 });
-  }
+  const entrance = park.z0 + 11.8;
+  put("planter", park.x1 - 0.05, entrance, Math.PI / 2, 1, onPark);
+  for (const dz of [-0.6, 0.6]) put("bush_a", park.x1 - 0.05, entrance + dz, dz * 5, 0.62, { y: GROUND_Y + 0.46 });
   for (const z of [park.z0 + 2.4, park.z0 + 8, park.z1 - 6, park.z1 - 1.6]) put("poplar", park.x0 - 2.2, z, z, 0.8, onSquare);
 
   const court: Quad = { x0: play.x1 - 9.4, x1: play.x1 - 1, z0: play.z0 + 1, z1: Math.min(play.z1 - 1, play.z0 + 12) };
@@ -406,7 +432,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   const meadow = cityEnd + 8;
   put("windmill", meadow + 20, no - 17, 0.5, 1.15);
   for (const [x, z, rotY] of [[8, no - 7, 0.1], [22, so + 8, Math.PI - 0.2], [36, no - 8, -0.15], [6, so + 9, Math.PI + 0.1]] as const) {
-    buildings.push({ ...design("shop"), x: meadow + x, z, rotY, w: 5.4, d: 5.6, floors: 2, roof: "gable", sign: -1 });
+    buildings.push({ ...designHouse(z < centerZ ? "painted" : "timber"), x: meadow + x, z, rotY, w: 5.6, d: 5.6, floors: 2, sign: -1 });
     for (let k = -1; k <= 1; k += 1) put("fence", meadow + x + k * 3, z + (z < centerZ ? 3.4 : -3.4), 0);
     put("oak_a", meadow + x + 4.6, z - 1.4, x, 0.95);
   }

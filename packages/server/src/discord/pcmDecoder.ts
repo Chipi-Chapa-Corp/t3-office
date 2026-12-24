@@ -12,8 +12,6 @@ export function spawnPcm48kStereoDecoder(inputFormat: readonly string[] = []) {
       "32768",
       "-analyzeduration",
       "0",
-      "-fflags",
-      "nobuffer",
       ...inputFormat,
       "-i",
       "pipe:0",

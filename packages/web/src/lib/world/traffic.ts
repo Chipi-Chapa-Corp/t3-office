@@ -72,7 +72,7 @@ export class Traffic {
   }
 
   attach(kit: Kit): KitBatch {
-    this.#batch = new KitBatch(kit, [...this.#lanes.flat().map((item) => item.placement), ...this.#gates.flatMap((gate) => gate.bollards)], true);
+    this.#batch = new KitBatch(kit, [...this.#lanes.flat().map((item) => item.placement), ...this.#gates.flatMap((gate) => gate.bollards)], "street");
     return this.#batch;
   }
 

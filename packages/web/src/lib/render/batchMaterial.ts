@@ -1,10 +1,4 @@
 import * as THREE from "three";
-import {
-  createBacksideInkOutlineMaterial,
-  createInkOutlineMaterial,
-  getBacksideInkOutlineMaterial,
-  getInkOutlineMaterial,
-} from "../stylizedToon.ts";
 import type { ArenaAttributes } from "./geometryArena.ts";
 import type { TextureShelves } from "./textureShelf.ts";
 
@@ -278,24 +272,6 @@ function describeFloorDecal(material: THREE.MeshBasicMaterial, shelves: TextureS
   };
 }
 
-const FRONT_INK_RECIPE: BatchRecipe = {
-  key: "front-ink",
-  attributes: { position: 3, normal: 3 },
-  castsShadow: false,
-  surface: null,
-  renderOrder: 0,
-  createMaterial: () => createInkOutlineMaterial(),
-};
-
-const BACK_INK_RECIPE: BatchRecipe = {
-  key: "back-ink",
-  attributes: { position: 3, normal: 3, aOutlineThickness: 1 },
-  castsShadow: false,
-  surface: null,
-  renderOrder: 0,
-  createMaterial: () => createBacksideInkOutlineMaterial(),
-};
-
 const SHADOW_SIDES: Record<THREE.Side, THREE.Side> = {
   [THREE.FrontSide]: THREE.BackSide,
   [THREE.BackSide]: THREE.FrontSide,
@@ -321,8 +297,6 @@ export function describeBatch(mesh: THREE.Mesh, shelves: TextureShelves): BatchR
   const { material } = mesh;
   if (mesh.userData.floorDecal === true) return describeFloorDecal(material as THREE.MeshBasicMaterial, shelves);
   if (Array.isArray(material) || !hasPlainState(material) || !hasDrawableShape(mesh)) return null;
-  if (material === getInkOutlineMaterial()) return FRONT_INK_RECIPE;
-  if (material === getBacksideInkOutlineMaterial()) return BACK_INK_RECIPE;
   if (material instanceof THREE.MeshStandardMaterial) return describeStandardMaterial(mesh, material, shelves);
   if (material instanceof THREE.MeshBasicMaterial) return describeBasicMaterial(material);
   return null;

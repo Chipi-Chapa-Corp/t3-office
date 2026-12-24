@@ -595,19 +595,16 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
   const park = getSkateparkWorldRect(layout);
 
   const concreteMat = new THREE.MeshStandardMaterial({
-    color: 0x334155,
+    color: 0xc9c4bb,
     roughness: 0.86,
-    metalness: 0.06,
   });
   const rampMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
+    color: 0xc7a27a,
     roughness: 0.62,
-    metalness: 0.16,
   });
   const rampDeckMat = new THREE.MeshStandardMaterial({
-    color: 0x0f172a,
+    color: 0x4a5a73,
     roughness: 0.58,
-    metalness: 0.22,
   });
   const copingMat = new THREE.MeshStandardMaterial({
     color: 0xe2e8f0,
@@ -621,15 +618,15 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
     roughness: 0.45,
   });
   const neonCyanMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
+    color: 0x5f8f8c,
     emissive: 0x0ea5e9,
-    emissiveIntensity: 1.35,
+    emissiveIntensity: 0.34,
     roughness: 0.25,
   });
   const neonPinkMat = new THREE.MeshStandardMaterial({
-    color: 0xf472b6,
+    color: 0xc98652,
     emissive: 0xec4899,
-    emissiveIntensity: 1.35,
+    emissiveIntensity: 0.34,
     roughness: 0.25,
   });
   const poleMat = new THREE.MeshStandardMaterial({

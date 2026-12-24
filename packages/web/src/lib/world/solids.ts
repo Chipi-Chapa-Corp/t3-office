@@ -6,11 +6,14 @@ import { type Building, type Disc, inQuad, type Placement } from "./plan.ts";
 import { type SolidProp, WORLD_SOLIDS } from "./solids.generated.ts";
 
 export const SOFT_PROPS: ReadonlySet<string> = new Set(["tulips_a", "tulips_b", "lavender", "fern", "mushrooms", "reeds", "lily", "rubber_duck", "balloon"]);
+export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "bush_b", "hedge"]);
+export const STEP_OVER = 0.36;
 const REACH_BEYOND_EDGE = 2;
 const CIVIC_PORCH = { front: 2.2, extraWidth: 0.4 } as const;
 const STAIRS = { front: 3.1, share: 0.6 } as const;
 const STOOP = { front: 0.6, halfWidth: 0.8 } as const;
 const WALL_TOP = 6;
+const FRONT_RELIEF = 0.14;
 
 function isSolidProp(asset: string): asset is SolidProp {
   return asset in WORLD_SOLIDS;
@@ -42,7 +45,7 @@ function collideBlock(building: Building, x0: number, x1: number, back: number, 
 
 function collideBuilding(building: Building): Collider[] {
   const { kind, w, d, sign } = building;
-  const body = collideBlock(building, -w / 2, w / 2, -d, 0, kind === "mural" ? 2.4 : WALL_TOP);
+  const body = collideBlock(building, -w / 2, w / 2, -d, kind === "mural" ? 0 : FRONT_RELIEF, kind === "mural" ? 2.4 : WALL_TOP);
   if (kind === "civic") {
     const side = w / 2 + CIVIC_PORCH.extraWidth;
     return [
@@ -60,15 +63,32 @@ function collidePond({ x, z }: Disc): Collider {
   return createCollider(x / WORLD_SCALE, z / WORLD_SCALE, (halfLength - halfWidth) / WORLD_SCALE, 0, 0.5, 0, halfWidth / WORLD_SCALE);
 }
 
-export function collideOutdoors(city: CityPlan, garden: Garden): Collider[] {
+export function isSteppedOver({ asset, scale }: Placement): boolean {
+  const height = typeof scale === "number" ? scale : scale[1];
+  return isSolidProp(asset) && WORLD_SOLIDS[asset].every(({ top }) => top * height <= STEP_OVER);
+}
+
+export interface OutdoorSolids {
+  readonly blocking: readonly Collider[];
+  readonly shrubs: readonly Collider[];
+  readonly stones: readonly Collider[];
+}
+
+export function collideOutdoors(city: CityPlan, garden: Garden): OutdoorSolids {
   const isInReach = ({ x, z }: Placement) => inQuad(city.walkable, x, z, REACH_BEYOND_EDGE);
   const bollards = city.gates.flatMap((gate) => gate.bollards);
+  const props = [...city.placements, ...bollards, ...garden.placements].filter(isInReach);
+  const isShrub = ({ asset }: Placement) => SHRUBS.has(asset);
   const isBuildingInReach = ({ x, z, w }: Building) => inQuad(city.walkable, x, z, w);
-  return [
-    ...collideProps([...city.placements, ...bollards, ...garden.placements].filter(isInReach)),
-    ...city.buildings.filter(isBuildingInReach).flatMap(collideBuilding),
-    ...(garden.pond ? [collidePond(garden.pond)] : []),
-  ];
+  return {
+    blocking: [
+      ...collideProps(props.filter((prop) => !isShrub(prop) && !isSteppedOver(prop))),
+      ...city.buildings.filter(isBuildingInReach).flatMap(collideBuilding),
+      ...(garden.pond ? [collidePond(garden.pond)] : []),
+    ],
+    shrubs: collideProps(props.filter(isShrub)),
+    stones: collideProps(props.filter(isSteppedOver)),
+  };
 }
 
 export function collideFurnishing(layout: OfficeLayout, furniture: readonly PlacedFurniture[]): Collider[] {

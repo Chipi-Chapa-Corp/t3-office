@@ -3,33 +3,26 @@ import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
 import { BUILDING_LIFT, GROUND_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardenPlan.ts";
-import { findZones, furnishOffice, OfficePlan, paveOffice } from "./officePlan.ts";
+import { findZones, furnishOffice, layOfficeFloor, OfficePlan } from "./officePlan.ts";
 import type { Glow, Placement, Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
-import { type BuiltOfficeWorld, getOfficeSharedMaterials } from "../office3dBuilder.ts";
-import { getBacksideInkOutlineMaterial, getInkOutlineMaterial } from "../stylizedToon.ts";
+import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import { type Architecture, raiseBuildings } from "./architecture.ts";
-import { partitionGlass } from "./glass.ts";
+import { Footfall } from "./footfall.ts";
 import { Grass } from "./grass.ts";
 import { type Kit, orderKit } from "./kit.ts";
 import { KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
 import { enableLitChannel, PaintPass } from "./paintPass.ts";
-import { SurfaceBuilder, surfaceUniforms } from "./surfaces.ts";
+import { Sky } from "./sky.ts";
+import { surfaceUniforms } from "./surfaces.ts";
 import { windUniforms } from "./wind.ts";
 
-const MAX_ANISOTROPY = 8;
-const PARK_PAINT = new Map([
-  [0x334155, 0xc9c4bb],
-  [0x1e293b, 0xc7a27a],
-  [0x0f172a, 0x4a5a73],
-  [0x38bdf8, 0x5f8f8c],
-  [0xf472b6, 0xc98652],
-]);
 const LIGHT_REACH = 74;
 const PEEK_RADIUS = 2.1;
+const CLOSE_UP = 3.5;
 const HAZE_CLEARANCE = 24;
 
 export interface StageFrame {
@@ -38,6 +31,7 @@ export interface StageFrame {
   readonly layout: OfficeLayout;
   readonly placed: readonly PlacedFurniture[];
   readonly focus: THREE.Vector3;
+  readonly walkers: readonly THREE.Vector3[];
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
   readonly day: number;
@@ -73,33 +67,32 @@ export class WorldStage {
   readonly #atmosphere: ProductionAtmospherePipeline;
   readonly #light = new LightField();
   readonly #pass: PaintPass;
+  readonly #sky: Sky;
+  readonly #footfall = new Footfall();
+  #seenAt = 0;
+  readonly #sunward = new THREE.Vector3(0, 1, 0);
+  readonly #sight = new THREE.Vector3();
   readonly #tint = new THREE.Color();
   readonly #haze = new THREE.Color();
-  readonly #undo: (() => void)[] = [];
+  readonly #removeLitChannel = enableLitChannel();
   #kit: Kit | null = null;
   #isKitSettled = false;
   #interior: Interior | null = null;
   #exterior: Exterior | null = null;
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer, atmosphere: ProductionAtmospherePipeline) {
-    this.#undo.push(enableLitChannel());
     this.#scene = scene;
     this.#camera = camera;
     this.#renderer = renderer;
     this.#atmosphere = atmosphere;
-    this.#pass = new PaintPass(camera, this.#light);
+    this.#sky = new Sky(renderer);
+    this.#pass = new PaintPass(camera, this.#light, this.#sky);
     for (const target of [atmosphere.composer.renderTarget1, atmosphere.composer.renderTarget2]) {
       target.depthTexture = new THREE.DepthTexture(target.width, target.height);
       target.resolveDepthBuffer = true;
     }
     atmosphere.composer.insertPass(this.#pass, 1);
     renderer.toneMapping = THREE.NeutralToneMapping;
-    for (const ink of [getInkOutlineMaterial(), getBacksideInkOutlineMaterial()]) {
-      ink.visible = false;
-      this.#undo.push(() => {
-        ink.visible = true;
-      });
-    }
     void orderKit()
       .then((kit) => {
         this.#kit = kit;
@@ -121,8 +114,11 @@ export class WorldStage {
       this.#renderer.shadowMap.needsUpdate = true;
     }
     this.#setAir(frame);
-    this.#exterior!.grass.update(this.#camera, frame.focus);
-    kitUniforms.uPeek.value.set(frame.focus.x, frame.focus.y + 0.7, frame.focus.z, PEEK_RADIUS);
+    this.#exterior!.grass.update(this.#camera);
+    this.#footfall.update(frame.walkers, frame.focus, Math.max(0, frame.timeSec - this.#seenAt));
+    this.#seenAt = frame.timeSec;
+    const isCloseUp = this.#camera.position.distanceTo(frame.focus) < CLOSE_UP;
+    kitUniforms.uPeek.value.set(frame.focus.x, frame.focus.y + 0.7, frame.focus.z, isCloseUp ? 0.01 : PEEK_RADIUS);
     windUniforms.uWindTime.value = frame.timeSec % 3600;
   }
 
@@ -131,25 +127,8 @@ export class WorldStage {
     this.#clearExterior();
     this.#light.dispose();
     this.#pass.dispose();
-    for (const undo of this.#undo) undo();
-  }
-
-  #glaze(world: BuiltOfficeWorld): void {
-    const { wallGlassMat } = getOfficeSharedMaterials(MAX_ANISOTROPY);
-    world.root.traverse((object) => {
-      if (object instanceof THREE.Mesh && object.material === wallGlassMat) object.material = partitionGlass;
-    });
-  }
-
-  #paintPark(world: BuiltOfficeWorld): void {
-    world.root.getObjectByName("Skatepark")!.traverse((object) => {
-      if (!(object instanceof THREE.Mesh) || !(object.material instanceof THREE.MeshStandardMaterial)) return;
-      const paint = PARK_PAINT.get(object.material.color.getHex());
-      if (paint === undefined) return;
-      object.material.color.set(paint);
-      object.material.emissiveIntensity *= 0.25;
-      object.material.metalness = 0;
-    });
+    this.#sky.dispose();
+    this.#removeLitChannel();
   }
 
   #setAir(frame: StageFrame): void {
@@ -165,7 +144,9 @@ export class WorldStage {
     background.lerp(this.#tint.set(THEME.sky), day * 0.75 * (1 - rain * 0.7));
     this.#haze.copy(background).lerp(this.#tint.set(THEME.haze), day * 0.55 * (1 - rain * 0.6));
     this.#scene.fog!.color.copy(this.#haze);
-    this.#pass.setAir(this.#haze, night, this.#camera.position.distanceTo(frame.focus) + HAZE_CLEARANCE);
+    this.#pass.setAir(night, this.#camera.position.distanceTo(frame.focus) + HAZE_CLEARANCE, frame.timeSec % 36000);
+    this.#sunward.copy(sun.position).sub(sun.target.position).normalize();
+    this.#sky.update(this.#renderer, { sunward: this.#sunward, day, rain, timeSec: frame.timeSec, isSeen: this.#seesSky() });
     kitUniforms.uNight.value = night;
     kitUniforms.uSkyTone.value.copy(background);
     surfaceUniforms.uWet.value = rain;
@@ -176,6 +157,11 @@ export class WorldStage {
       }
       if (pass instanceof ShaderPass && pass.uniforms.uSaturation) pass.uniforms.uSaturation.value = 1;
     }
+  }
+
+  #seesSky(): boolean {
+    const elevation = Math.asin(this.#camera.getWorldDirection(this.#sight).y);
+    return elevation + THREE.MathUtils.degToRad(this.#camera.fov) / 2 > 0;
   }
 
   #clearInterior(): void {
@@ -203,19 +189,14 @@ export class WorldStage {
     const isCurrent = this.#interior?.world === world && this.#interior.furnitureKey === furnitureKey;
     if (!isCurrent) {
       this.#clearInterior();
-      world.floors.visible = false;
-      this.#glaze(world);
-      this.#paintPark(world);
       const plan = new OfficePlan(layout);
       const zones = findZones(plan, placed);
-      const surfaces = new SurfaceBuilder();
-      paveOffice(plan, zones, surfaces);
-      const floor = surfaces.build();
+      const floor = layOfficeFloor(plan, zones);
       this.#interior = { world, furnitureKey, root: this.#addStatic(floor), floor, ...furnishOffice(plan, zones, placed), props: null };
     }
     const interior = this.#interior!;
     if (!this.#kit || interior.props) return !isCurrent;
-    interior.props = new KitBatch(this.#kit, interior.placements);
+    interior.props = new KitBatch(this.#kit, interior.placements, "office");
     interior.root.add(interior.props.root);
     interior.root.updateMatrixWorld(true);
     return true;
@@ -234,7 +215,8 @@ export class WorldStage {
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
     exterior.batches = [
-      new KitBatch(this.#kit, [...place.plan.placements, ...exterior.garden.placements], true),
+      new KitBatch(this.#kit, [...place.plan.placements, ...exterior.garden.placements, ...exterior.city.outdoors], "street"),
+      new KitBatch(this.#kit, exterior.city.indoors, "shop"),
       place.flow.attach(this.#kit),
     ];
     exterior.root.add(...exterior.batches.map((batch) => batch.root));
