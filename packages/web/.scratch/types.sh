@@ -1,1 +1,0 @@
-for p in protocol server web; do (cd packages/$p && timeout 200 npx tsc --noEmit -p . > /tmp/city-types-$p.txt 2>&1; echo "$p exit $? after $SECONDS s"; grep "error TS" /tmp/city-types-$p.txt | grep -v "\.scratch" | head -30) & done; wait
