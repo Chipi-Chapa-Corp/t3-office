@@ -1,17 +1,17 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
-import { skipUnreachedLights } from "./lightReach.ts";
+import { shadeReachedLightsInLoop } from "./lightReach.ts";
 
-it("shades a pixel by a point light only when the light reaches it", () => {
+it("lights a pixel only by the point lights that reach it, without repeating the lighting code for every light", () => {
   const original = THREE.ShaderChunk.lights_fragment_begin;
-  skipUnreachedLights();
+  shadeReachedLightsInLoop();
   const patched = THREE.ShaderChunk.lights_fragment_begin;
-  const loop = patched.slice(patched.indexOf("NUM_POINT_LIGHTS; i ++"), patched.indexOf("#pragma unroll_loop_end"));
-  const condition = loop.indexOf("if ( pointLight.color != vec3( 0.0 )");
-  expect(condition).toBeGreaterThan(loop.indexOf("pointLight = pointLights[ i ];"));
-  expect(loop.indexOf("getPointLightInfo(")).toBeGreaterThan(condition);
-  expect(loop.indexOf("RE_Direct(")).toBeGreaterThan(condition);
-  expect(patched.split("{").length - patched.split("}").length).toBe(original.split("{").length - original.split("}").length);
-  skipUnreachedLights();
+  const pointLights = patched.slice(patched.indexOf("PointLight pointLight;"), patched.indexOf("SpotLight spotLight;"));
+  expect(pointLights).not.toContain("unroll_loop");
+  expect(pointLights).not.toContain("UNROLLED_LOOP_INDEX");
+  expect(pointLights.indexOf("getPointLightInfo(")).toBeGreaterThan(pointLights.lastIndexOf("continue;"));
+  expect(pointLights.match(/RE_Direct\( directLight/g)).toHaveLength(1);
+  expect(patched.slice(patched.indexOf("SpotLight spotLight;"))).toBe(original.slice(original.indexOf("SpotLight spotLight;")));
+  shadeReachedLightsInLoop();
   expect(THREE.ShaderChunk.lights_fragment_begin).toBe(patched);
 });
