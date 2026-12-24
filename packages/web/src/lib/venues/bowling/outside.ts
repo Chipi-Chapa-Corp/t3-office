@@ -116,7 +116,7 @@ function furnishYard({ stone }: Site): void {
   for (const up of [0.24, 1.02]) stone.relief(door, ground + up, 0.78, 0.62, 0.125, 0xc8553b);
   stone.box(door, ground + 1.76, 0.1, 0.5, 0.26, 0.03, BULB, "lamp");
   stone.box(door + 0.4, ground + 1.04, 0.1, 0.035, 0.2, 0.07, TONE.brass);
-  stone.box(door, ground - 0.09, 0.36, 1.6, 0.1, 0.72, 0xb9b2a4);
+  stone.box(door, ground - 0.12, 0.36, 1.6, 0.1, 0.72, 0xb9b2a4);
   stone.relief(door, ground + 2.5, 1.5, 0.08, 0.62, ZINC);
   stone.box(door, ground + 2.4, 0.34, 0.16, 0.1, 0.16, BULB, "lamp");
   for (const [x, up, out, w, h, tone] of [[8.7, 0, 0.42, 0.72, 0.5, 0xb98a54], [8.76, 0.5, 0.4, 0.6, 0.42, 0xcfa06a], [9.5, 0, 0.4, 0.66, 0.44, 0xa87a48]] as const) {
