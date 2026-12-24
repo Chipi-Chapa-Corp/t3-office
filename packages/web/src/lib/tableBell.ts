@@ -21,7 +21,6 @@ const FOOT = [
   [0.078, 0.018],
   [0, 0.018],
 ] as const;
-const MIDDLE = 0.2;
 
 function turnOnLathe(outline: readonly (readonly [number, number])[]): THREE.LatheGeometry {
   return new THREE.LatheGeometry(outline.map(([radius, y]) => new THREE.Vector2(radius, y)), 20);
@@ -32,27 +31,20 @@ const PARTS = [
   { geometry: turnOnLathe(DOME), material: new THREE.MeshStandardMaterial({ color: 0xe0a63a, roughness: 0.3, metalness: 0.4 }) },
 ];
 
+const SPOT = { x: 0, z: -0.42 };
+const fromAbove = new THREE.Raycaster(new THREE.Vector3(SPOT.x, 3, SPOT.z), new THREE.Vector3(0, -1, 0));
 const middle = new THREE.Vector3();
 
-function findTopInMiddle(table: THREE.Object3D): number {
-  const point = new THREE.Vector3();
-  let top = 0;
+function findTableTop(table: THREE.Object3D): number {
   table.updateMatrixWorld(true);
-  table.traverse((part) => {
-    if (!(part instanceof THREE.Mesh)) return;
-    const position = part.geometry.getAttribute("position");
-    for (let i = 0; i < position.count; i += 1) {
-      point.fromBufferAttribute(position, i).applyMatrix4(part.matrixWorld);
-      if (Math.hypot(point.x, point.z) < MIDDLE) top = Math.max(top, point.y);
-    }
-  });
-  return top;
+  const [surface] = fromAbove.intersectObject(table, true);
+  return surface!.point.y;
 }
 
 export function putBellOn(table: THREE.Object3D): void {
   const bell = new THREE.Group();
   bell.name = "TableBell";
-  bell.position.y = findTopInMiddle(table);
+  bell.position.set(SPOT.x, findTableTop(table), SPOT.z);
   middle.y = bell.position.y + HALF_HEIGHT;
   for (const { geometry, material } of PARTS) {
     const part = new THREE.Mesh(geometry, material);
@@ -65,8 +57,10 @@ export function putBellOn(table: THREE.Object3D): void {
 }
 
 export function findBellOn(ray: THREE.Ray, furniture: readonly PlacedFurniture[]): PlacedFurniture | undefined {
-  return furniture.find(({ kind, x, y }) => {
+  return furniture.find(({ kind, x, y, rotation }) => {
     if (kind !== "meeting_table") return false;
-    return ray.distanceSqToPoint(middle.setX(toWorldX(x)).setZ(toWorldZ(y))) < TOUCH ** 2;
+    middle.x = toWorldX(x) + SPOT.x * Math.cos(rotation) + SPOT.z * Math.sin(rotation);
+    middle.z = toWorldZ(y) - SPOT.x * Math.sin(rotation) + SPOT.z * Math.cos(rotation);
+    return ray.distanceSqToPoint(middle) < TOUCH ** 2;
   });
 }

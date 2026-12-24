@@ -969,6 +969,8 @@ export function App() {
         if (msg.type === "meetings") {
           const called = msg.meetings.find(({ id, convenerId }) => convenerId === selfIdRef.current && !meetingsRef.current.some((known) => known.id === id));
           if (called) setBellTableId(called.tableId);
+          const ended = meetingsRef.current.filter(({ id }) => !msg.meetings.some((meeting) => meeting.id === id));
+          setBellTableId((open) => (ended.some(({ tableId }) => tableId === open) ? null : open));
           meetingsRef.current = msg.meetings;
           setMeetings(msg.meetings);
           return;

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Meeting, MeetingRobot } from "@t3-office/protocol";
+import type { Meeting, MeetingPlace, MeetingRobot } from "@t3-office/protocol";
 
 export const MAX_FOLLOW_UPS = 2;
 const PASS = "PASS";
@@ -10,10 +10,11 @@ export interface MeetingPlan {
   readonly convenerId: string;
   readonly convenerName: string;
   readonly tableId: string;
-  readonly robots: ReadonlyArray<Omit<MeetingRobot, "state">>;
+  readonly robots: ReadonlyArray<Omit<MeetingRobot, "state" | "place">>;
 }
 
 export interface MeetingThreads {
+  findPlace(taken: readonly MeetingPlace[]): MeetingPlace | null;
   isBusy(robot: MeetingRobot): Promise<boolean>;
   ask(robot: MeetingRobot, text: string, signal: AbortSignal): Promise<string>;
 }
@@ -46,7 +47,7 @@ export class MeetingRoom {
     this.#plan = plan;
     this.#threads = threads;
     this.#onChange = onChange;
-    this.#seats = plan.robots.map((robot) => ({ robot: { ...robot, state: "listening" }, heard: 0 }));
+    this.#seats = plan.robots.map((robot) => ({ robot: { ...robot, place: null, state: "listening" }, heard: 0 }));
   }
 
   get state(): Meeting {
@@ -110,7 +111,17 @@ export class MeetingRoom {
     return this.#talk;
   }
 
+  async #comeToTable(seat: Seat): Promise<void> {
+    if (await this.#threads.isBusy(seat.robot).catch(() => false)) this.#show(seat, "busy");
+    else if (!seat.robot.place) {
+      const taken = this.#seats.flatMap(({ robot }) => robot.place ?? []);
+      seat.robot = { ...seat.robot, place: this.#threads.findPlace(taken) };
+      this.#onChange();
+    }
+  }
+
   async #holdRound(seats: readonly Seat[]): Promise<void> {
+    await Promise.all(seats.map((seat) => this.#comeToTable(seat)));
     const turns: Turn[] = seats.map((seat) => ({ seat, question: null }));
     let followUps = 0;
     for (let turn = turns.shift(); turn && !this.#dismissal.signal.aborted; turn = turns.shift()) {

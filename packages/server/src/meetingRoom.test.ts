@@ -20,9 +20,10 @@ describe("a meeting of robots", () => {
         convenerId: "ann",
         convenerName: "Ann",
         tableId: "table",
-        robots: ["Red", "Green", "Blue"].map((name) => ({ hostId: "host", threadId: name, zoneId: name, name, place: null })),
+        robots: ["Red", "Green", "Blue"].map((name) => ({ hostId: "host", threadId: name, zoneId: name, name })),
       },
       {
+        findPlace: (taken) => ({ x: taken.length, y: 0, seatSlot: taken.length }),
         isBusy: async ({ name }) => busy.has(name),
         ask: async ({ name }, text, signal) => {
           asked.push({ name, text });
@@ -65,12 +66,14 @@ describe("a meeting of robots", () => {
     await room.say("Ann", "Ship today?");
     expect(speakers()).toEqual(["Red", "Blue"]);
     expect(room.state.robots.map(({ state }) => state)).toEqual(["listening", "busy", "listening"]);
+    expect(room.state.robots.map(({ place }) => place?.seatSlot ?? null)).toEqual([0, null, 1]);
     await room.inviteBusy();
     expect(speakers()).toEqual(["Red", "Blue"]);
     busy.clear();
     await room.inviteBusy();
     expect(speakers()).toEqual(["Red", "Blue", "Green"]);
     expect(asked[2]!.text).toContain("Blue: Blue agrees");
+    expect(room.state.robots[1]!.place?.seatSlot).toBe(2);
   });
 
   it("asks nobody twice when a person adds something during the round", async () => {

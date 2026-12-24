@@ -48,25 +48,26 @@ export class Meetings {
     const taken = zones.find((zone) => [...this.#open.values()].some((meeting) => !meeting.isOver && meeting.zones.some(({ id }) => id === zone.id)));
     if (taken) throw new Error(`${taken.label} is already at another meeting.`);
 
-    const avatars = this.#office.avatars();
-    const takenSlots = new Set(avatars.flatMap(({ sittingOnId, seatSlot }) => (sittingOnId === table.id && seatSlot !== null ? [seatSlot] : [])));
-    const places = findPlacesAround(this.#office.layout(), this.#office.furniture(), table, takenSlots, avatars, zones.length);
-
     const room = new MeetingRoom(
       {
         topic,
         convenerId: convener.id,
         convenerName: convener.name,
         tableId: table.id,
-        robots: zones.map(({ id, hostId, targetThreadId, label }, i) => ({
+        robots: zones.map(({ id, hostId, targetThreadId, label }) => ({
           hostId: hostId!,
           threadId: targetThreadId!,
           zoneId: id,
           name: label,
-          place: places[i] ?? null,
         })),
       },
       {
+        findPlace: (taken) => {
+          const avatars = this.#office.avatars();
+          const sitting = avatars.filter(({ sittingOnId }) => sittingOnId === table.id);
+          const slots = new Set([...sitting, ...taken].flatMap(({ seatSlot }) => seatSlot ?? []));
+          return findPlacesAround(this.#office.layout(), this.#office.furniture(), table, slots, [...avatars, ...taken], 1)[0] ?? null;
+        },
         isBusy: ({ hostId, threadId }) => isThreadBusy(this.#office.adapterOf(hostId), threadId),
         ask: ({ hostId, threadId }, text, signal) => askThread(this.#office.adapterOf(hostId), threadId, text, signal),
       },

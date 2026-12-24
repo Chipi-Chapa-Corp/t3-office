@@ -115,13 +115,13 @@ export function MeetingChat({ meeting, canSpeak, send, onClose }: {
       aria-label="Meeting"
       style={{
         position: "absolute",
-        top: "var(--world-top)",
-        right: "var(--edge)",
+        top: "5rem",
+        right: "1rem",
         zIndex: 30,
         display: "flex",
         flexDirection: "column",
         gap: "0.75rem",
-        width: "min(25rem, calc(100% - 2 * var(--edge)))",
+        width: "min(25rem, calc(100% - 2rem))",
         maxHeight: "min(38rem, 70dvh)",
         padding: "1rem",
         borderRadius: "1.25rem",
