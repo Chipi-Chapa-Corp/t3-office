@@ -87,7 +87,7 @@ import {
   sampleSkateparkSurface,
 } from "../lib/skatepark3d.ts";
 import type { DoorActorProximity } from "../lib/doorSwing.ts";
-import { type GroundWorld, type OfficeFloors, sampleFloorOf, sampleFloorUnder, sampleFloorUnderway, sampleGroundUnderRamps } from "../lib/physics/groundHeight.ts";
+import { type GroundWorld, type OfficeFloors, sampleFloorOf, sampleFloorUnder, sampleFloorUnderway, sampleGroundHeight, sampleGroundUnderRamps } from "../lib/physics/groundHeight.ts";
 import {
   type DepartingAgent,
   type Passenger,
