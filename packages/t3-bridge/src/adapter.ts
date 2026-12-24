@@ -1,19 +1,23 @@
-import type {
-  Ask,
-  AskAnswers,
-  T3HostMode,
-  T3HostSummary,
-  T3InteractionMode,
-  T3ModelSelection,
-  T3Project,
-  T3ProviderDescriptor,
-  T3ReadThreadResult,
-  T3RuntimeMode,
-  T3SendMode,
-  T3ThreadSummary,
-  UploadAttachmentInput,
+import {
+  type Ask,
+  type AskAnswers,
+  createStandSummary,
+  type OpenPage,
+  type T3HostMode,
+  type T3HostSummary,
+  type T3InteractionMode,
+  type T3ModelSelection,
+  type T3Project,
+  type T3ProviderDescriptor,
+  type T3ReadThreadResult,
+  type T3RuntimeMode,
+  type T3SendMode,
+  type T3ThreadSummary,
+  type UploadAttachmentInput,
 } from "@t3-office/protocol";
 import { T3AssetClient, type T3AssetLookup } from "./assetClient.ts";
+import { type PageWatch, T3PreviewClient } from "./previewClient.ts";
+import { T3Rpc } from "./rpc.ts";
 import {
   T3DeviceHubClient,
   type DeviceActionParams,
@@ -39,6 +43,8 @@ export interface T3HostAdapter {
     threads: T3ThreadSummary[];
   }>;
   readThread(threadId: string): Promise<T3ReadThreadResult>;
+  listPages(threadId: string): Promise<OpenPage[]>;
+  watchPage(threadId: string, pageId: string, width: number, onPicture: (jpeg: Uint8Array) => void, onGone: () => void): Promise<PageWatch>;
   readThreadLatest?(threadId: string): Promise<{
     readonly messages: readonly import("@t3-office/protocol").T3Message[];
     readonly threadStatus: import("@t3-office/protocol").T3ThreadStatus | null;
@@ -96,6 +102,8 @@ export class LiveT3HostAdapter implements T3HostAdapter {
   readonly #mcp: T3McpClient;
   readonly #voice: T3VoiceClient;
   readonly #assets: T3AssetClient;
+  readonly #preview: T3PreviewClient;
+  readonly #pageCounts = new Map<string, number>();
   readonly #deviceHub: T3DeviceHubClient;
   #projects: T3Project[] = [];
   #projectsReadAt = 0;
@@ -118,7 +126,9 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     this.#transport = options.transport;
     this.#mcp = new T3McpClient(options.id, options.transport);
     this.#voice = new T3VoiceClient(options.transport);
-    this.#assets = new T3AssetClient(options.transport);
+    const rpc = new T3Rpc(options.transport);
+    this.#assets = new T3AssetClient(rpc);
+    this.#preview = new T3PreviewClient(options.transport, rpc);
     this.#deviceHub = new T3DeviceHubClient(options.transport, options.transport.baseUrl);
   }
 
@@ -183,8 +193,20 @@ export class LiveT3HostAdapter implements T3HostAdapter {
     }
   }
 
-  readThread(threadId: string): Promise<T3ReadThreadResult> {
-    return this.#mcp.readThread(threadId);
+  async readThread(threadId: string): Promise<T3ReadThreadResult> {
+    this.listPages(threadId).catch(() => this.#pageCounts.delete(threadId));
+    const thread = await this.#mcp.readThread(threadId);
+    return { ...thread, standSummary: createStandSummary({ ...thread.standSummary, browserTabCount: this.#pageCounts.get(threadId) ?? 0 }) };
+  }
+
+  async listPages(threadId: string): Promise<OpenPage[]> {
+    const pages = await this.#preview.list(threadId);
+    this.#pageCounts.set(threadId, pages.length);
+    return pages;
+  }
+
+  watchPage(threadId: string, pageId: string, width: number, onPicture: (jpeg: Uint8Array) => void, onGone: () => void): Promise<PageWatch> {
+    return this.#preview.watch(threadId, pageId, width, onPicture, onGone);
   }
 
   readThreadLatest(threadId: string): Promise<{

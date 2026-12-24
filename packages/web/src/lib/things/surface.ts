@@ -161,9 +161,18 @@ function* runsOf(geometry: THREE.BufferGeometry): Generator<null, readonly THREE
   return spheres;
 }
 
+function placesOf(mesh: THREE.Mesh): readonly THREE.Matrix4[] {
+  if (!(mesh instanceof THREE.InstancedMesh)) return [mesh.matrixWorld];
+  return Array.from({ length: mesh.count }, (_, i) => {
+    const place = new THREE.Matrix4();
+    mesh.getMatrixAt(i, place);
+    return place.premultiply(mesh.matrixWorld);
+  });
+}
+
 export class Surface {
   readonly #parts: Part[] = [];
-  readonly #meshes: THREE.Mesh[] = [];
+  readonly #meshes: Pick<Part, "geometry" | "place">[] = [];
   readonly #around: THREE.Box3;
 
   constructor(roots: readonly THREE.Object3D[], around: THREE.Box3, ignored: ReadonlySet<number>) {
@@ -177,10 +186,10 @@ export class Surface {
   }
 
   *cut(): Generator<null, void> {
-    for (const { geometry, matrixWorld } of this.#meshes) {
+    for (const { geometry, place } of this.#meshes) {
       const { count } = geometry.index ?? geometry.getAttribute("position");
       for (const [run, bounds] of (yield* runsOf(geometry)).entries()) {
-        if (sphere.copy(bounds).applyMatrix4(matrixWorld).intersectsBox(this.#around)) this.#parts.push({ geometry, place: matrixWorld, start: run * RUN, count: Math.min(RUN, count - run * RUN) });
+        if (sphere.copy(bounds).applyMatrix4(place).intersectsBox(this.#around)) this.#parts.push({ geometry, place, start: run * RUN, count: Math.min(RUN, count - run * RUN) });
       }
     }
   }
@@ -190,10 +199,12 @@ export class Surface {
   }
 
   #addMesh(mesh: THREE.Mesh, around: THREE.Box3): void {
-    const { geometry, matrixWorld } = mesh;
+    if (isPassable(mesh)) return;
+    const { geometry } = mesh;
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-    if (!sphere.copy(geometry.boundingSphere!).applyMatrix4(matrixWorld).intersectsBox(around) || isPassable(mesh)) return;
-    this.#meshes.push(mesh);
+    for (const place of placesOf(mesh)) {
+      if (sphere.copy(geometry.boundingSphere!).applyMatrix4(place).intersectsBox(around)) this.#meshes.push({ geometry, place });
+    }
   }
 
   #addKit(kit: KitMesh, around: THREE.Box3, ignored: ReadonlySet<number>): void {
