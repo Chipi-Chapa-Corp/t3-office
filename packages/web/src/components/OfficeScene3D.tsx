@@ -3877,7 +3877,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         const pressed = screenToGround(e.clientX, e.clientY);
         if (pressed && isAtBell(target, { x: toLayoutX(pressed.x), y: toLayoutY(pressed.z) })) {
-          propsRef.current.soundEngine.playShopBell();
+          propsRef.current.soundEngine.playShopBell(0.6);
           propsRef.current.onRingBell(target.id);
           return;
         }
