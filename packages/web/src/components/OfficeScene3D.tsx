@@ -6390,7 +6390,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       exteriorRef.current?.fireflies.live(nightFactor, { x: camX, z: camZ });
       exteriorRef.current?.life.live(dt, { x: camX, z: camZ }, things, (x, z) => soundEngine.playQuack(Math.max(0, 1 - Math.hypot(x - camX, z - camZ) / 24)));
       const listener = playerRigsRef.current.get(propsRef.current.selfId ?? "")?.root.position;
-      if (listener) exteriorRef.current?.cellarParty.live({ board: propsRef.current.switchboard, selfId: propsRef.current.selfId, now: Date.now() + (propsRef.current.serverClockOffsetMs ?? 0), listener, eye: camera.position, doorOpenness: exteriorRef.current.cellarDoor.openness, sounds: soundEngine, particles: particlePool });
+      if (listener) exteriorRef.current?.cellarParty.live({ board: propsRef.current.switchboard, selfId: propsRef.current.selfId, now: Date.now() + (propsRef.current.serverClockOffsetMs ?? 0), listener, eye: camera.position, doorOpenness: exteriorRef.current.cellarDoor.openness, sounds: soundEngine });
       const handsWorld = getHandsWorld();
       if (handsWorld && things.live(handsWorld, { dt, rain: rainFactor, clock: (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) / 1000, particles: particlePool, facing: camera.quaternion, coverOf, isForDucks: (at) => exteriorRef.current!.life.isFedFrom(at), concert: exteriorRef.current!.cellarParty })) shadowCasterMoved = true;
       if (sceneReadyReported) {
