@@ -3,21 +3,41 @@ import { FIGURE_UNIT, type PackedFigure } from "../../people/form.ts";
 import { CAT_BONES, type CatBone, JOINTS, SOLE } from "../anatomy.ts";
 import { type Pose, bendCat, createBones } from "../rig.ts";
 
-export function lowestOf({ position, skin }: PackedFigure, pose: Pose): ReadonlyMap<CatBone, number> {
+function* pointsOf({ position, skin }: PackedFigure, pose: Pose): Generator<readonly [CatBone, THREE.Vector3]> {
   const bones = createBones();
   bendCat(bones, pose);
-  const lowest = new Map<CatBone, number>();
-  const [point, joint] = [new THREE.Vector3(), new THREE.Vector3()];
+  const joint = new THREE.Vector3();
   for (let at = 0; at < position.length; at += 4) {
-    const heightBy = (bone: CatBone) => {
-      const [x, y, z] = JOINTS[bone];
-      return point.fromArray(position, at).multiplyScalar(FIGURE_UNIT / 32767).sub(joint.set(x, y, z)).applyMatrix4(bones[bone]).y;
-    };
+    const by = (bone: CatBone) => new THREE.Vector3().fromArray(position, at).multiplyScalar(FIGURE_UNIT / 32767).sub(joint.fromArray(JOINTS[bone])).applyMatrix4(bones[bone]);
     const [from, to] = [CAT_BONES[skin[at]!]!, CAT_BONES[skin[at + 1]!]!];
-    const height = THREE.MathUtils.lerp(heightBy(from), heightBy(to), skin[at + 2]! / 255);
-    lowest.set(from, Math.min(lowest.get(from) ?? Infinity, height));
+    yield [from, by(from).lerp(by(to), skin[at + 2]! / 255)];
   }
+}
+
+export function lowestOf(figure: PackedFigure, pose: Pose): ReadonlyMap<CatBone, number> {
+  const lowest = new Map<CatBone, number>();
+  for (const [bone, { y }] of pointsOf(figure, pose)) lowest.set(bone, Math.min(lowest.get(bone) ?? Infinity, y));
   return lowest;
+}
+
+export function trianglesOf(figure: PackedFigure, pose: Pose): Float32Array {
+  const surface = Array.from(pointsOf(figure, pose), ([, point]) => point.toArray());
+  return Float32Array.from(Array.from(figure.index).flatMap((v) => surface[v]!));
+}
+
+const surfaces = new WeakMap<Pose, readonly THREE.Vector3[]>();
+
+export function heightAt(figure: PackedFigure, pose: Pose, x: number, z: number): number {
+  const surface = surfaces.get(pose) ?? Array.from(pointsOf(figure, pose), ([, point]) => point);
+  surfaces.set(pose, surface);
+  const ray = new THREE.Raycaster(new THREE.Vector3(x, 1, z), new THREE.Vector3(0, -1, 0));
+  const [a, b, c, hit] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  let height = 0;
+  for (let i = 0; i < figure.index.length; i += 3) {
+    [a, b, c].forEach((corner, k) => corner.copy(surface[figure.index[i + k]!]!));
+    if (ray.ray.intersectTriangle(a, b, c, false, hit)) height = Math.max(height, hit.y);
+  }
+  return height;
 }
 
 export function soleOf(pose: Pose, paw: "leftFore" | "rightFore" | "leftHind" | "rightHind"): number {
