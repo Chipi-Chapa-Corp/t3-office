@@ -66,7 +66,7 @@ describe("things people move", () => {
     things.finish({ id: eaten, departure: null }, "ann");
     things.take(dropped, "ann", false);
     things.put({ ...put("hall"), id: dropped }, "ann");
-    const water = (by: string) => things.water({ id: can, ids: [eaten, dropped] }, by);
+    const water = (by: string) => things.water({ id: can, ids: [eaten, eaten, dropped] }, by);
     things.take(can, "bob", false);
     expect(water("bob")).toEqual([]);
     things.use({ id: can, step: 0, isUsed: true }, "bob");
