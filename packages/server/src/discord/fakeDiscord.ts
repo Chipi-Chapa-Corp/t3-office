@@ -1,0 +1,201 @@
+import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
+import dgram from "node:dgram";
+import http from "node:http";
+import https from "node:https";
+import type { AddressInfo } from "node:net";
+import { WebSocketServer, type WebSocket } from "ws";
+
+export const GUILD_ID = "200000000000000001";
+export const CHANNEL_ID = "300000000000000001";
+const BOT_ID = "100000000000000001";
+const HUMAN_ID = "100000000000000002";
+const SSRC = 1;
+const DISCOVERY_RESPONSE = 2;
+
+const bot = { id: BOT_ID, username: "vakhter", discriminator: "0000", avatar: null, bot: true };
+const human = { id: HUMAN_ID, username: "human", discriminator: "0", avatar: null };
+const member = (user: object) => ({ user, roles: [], joined_at: "2026-01-01T00:00:00Z", deaf: false, mute: false, flags: 0 });
+const voiceState = (user: { id: string }, sessionId: string, channelId: string | null) => ({
+  guild_id: GUILD_ID,
+  user_id: user.id,
+  channel_id: channelId,
+  session_id: sessionId,
+  member: member(user),
+  deaf: false,
+  mute: false,
+  self_deaf: false,
+  self_mute: false,
+  self_video: false,
+  suppress: false,
+  request_to_speak_timestamp: null,
+});
+
+interface GatewayPacket {
+  readonly op: number;
+  readonly d: { readonly channel_id: string | null };
+}
+
+export interface FakeDiscord {
+  readonly api: string;
+  readonly callEvents: readonly string[];
+  voicePackets(): number;
+  hangUpEveryone(): void;
+  close(): void;
+}
+
+function listen(server: http.Server | https.Server): Promise<number> {
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port));
+  });
+}
+
+function selfSignedCertificate(): { readonly key: string; readonly cert: string } {
+  const pem = execFileSync(
+    "openssl",
+    ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-subj", "/CN=voice", "-keyout", "-", "-out", "-"],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+  );
+  return { key: pem, cert: pem };
+}
+
+export async function startFakeDiscord(isBotInCall: boolean): Promise<FakeDiscord> {
+  const callEvents: string[] = [];
+  let voicePackets = 0;
+  let botCall: { readonly gateway: WebSocket | null; readonly sessionId: string } | null = isBotInCall
+    ? { gateway: null, sessionId: "voice-before-the-test" }
+    : null;
+  let isHumanInCall = true;
+
+  const udp = dgram.createSocket("udp4");
+  udp.on("message", (message, sender) => {
+    if (message.length !== 74 || message.readUInt16BE(0) !== 1) {
+      voicePackets += 1;
+      return;
+    }
+    const response = Buffer.from(message);
+    response.writeUInt16BE(DISCOVERY_RESPONSE, 0);
+    response.write(sender.address, 8);
+    response.writeUInt16BE(sender.port, 72);
+    udp.send(response, sender.port, sender.address);
+  });
+  await new Promise<void>((resolve) => udp.bind(0, "127.0.0.1", resolve));
+
+  const voiceServer = https.createServer(selfSignedCertificate());
+  const voiceGateway = new WebSocketServer({ server: voiceServer });
+  voiceGateway.on("connection", (socket) => {
+    const send = (op: number, d: object) => socket.send(JSON.stringify({ op, d }));
+    send(8, { heartbeat_interval: 10_000 });
+    socket.on("message", (raw) => {
+      const { op, d } = JSON.parse(String(raw)) as { op: number; d: { t: number } };
+      if (op === 0) {
+        callEvents.push("voice connected");
+        send(2, { ssrc: SSRC, ip: "127.0.0.1", port: udp.address().port, modes: ["aead_aes256_gcm_rtpsize"] });
+      }
+      if (op === 1) {
+        send(4, { mode: "aead_aes256_gcm_rtpsize", secret_key: [...crypto.randomBytes(32)], dave_protocol_version: 0 });
+      }
+      if (op === 3) send(6, { t: d.t });
+    });
+    socket.on("close", () => callEvents.push("voice disconnected"));
+  });
+  const voicePort = await listen(voiceServer);
+
+  const server = http.createServer((req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    res.end(
+      JSON.stringify(
+        req.url!.includes("/gateway/bot")
+          ? {
+              url: `ws://127.0.0.1:${port}`,
+              shards: 1,
+              session_start_limit: { total: 1000, remaining: 1000, reset_after: 0, max_concurrency: 1 },
+            }
+          : [],
+      ),
+    );
+  });
+  const gateway = new WebSocketServer({ server });
+  let sequence = 0;
+  const dispatch = (socket: WebSocket, t: string, d: object) =>
+    socket.send(JSON.stringify({ op: 0, s: ++sequence, t, d }));
+  const broadcast = (t: string, d: object) => {
+    for (const socket of gateway.clients) dispatch(socket, t, d);
+  };
+
+  gateway.on("connection", (socket) => {
+    const sessionId = crypto.randomUUID();
+    socket.send(JSON.stringify({ op: 10, d: { heartbeat_interval: 45_000 } }));
+    socket.on("message", (raw) => {
+      const packet = JSON.parse(String(raw)) as GatewayPacket;
+      if (packet.op === 1) socket.send(JSON.stringify({ op: 11 }));
+      if (packet.op === 2) {
+        dispatch(socket, "READY", {
+          v: 10,
+          user: bot,
+          guilds: [{ id: GUILD_ID, unavailable: true }],
+          session_id: sessionId,
+          resume_gateway_url: `ws://127.0.0.1:${port}`,
+          application: { id: BOT_ID, flags: 0 },
+        });
+        dispatch(socket, "GUILD_CREATE", {
+          id: GUILD_ID,
+          name: "guild",
+          owner_id: HUMAN_ID,
+          roles: [{ id: GUILD_ID, name: "@everyone", permissions: "0", position: 0, color: 0, hoist: false, managed: false, mentionable: false, flags: 0 }],
+          emojis: [],
+          stickers: [],
+          features: [],
+          channels: [{ id: CHANNEL_ID, type: 2, name: "voice", position: 0, permission_overwrites: [], bitrate: 64_000, user_limit: 0 }],
+          members: [member(bot), member(human)],
+          voice_states: [
+            ...(botCall ? [voiceState(bot, botCall.sessionId, CHANNEL_ID)] : []),
+            ...(isHumanInCall ? [voiceState(human, "voice-human", CHANNEL_ID)] : []),
+          ],
+          presences: [],
+          threads: [],
+          stage_instances: [],
+          guild_scheduled_events: [],
+          soundboard_sounds: [],
+          member_count: 2,
+          joined_at: "2026-01-01T00:00:00Z",
+        });
+      }
+      if (packet.op === 4) {
+        const { channel_id: channelId } = packet.d;
+        if (!channelId) callEvents.push("bot left");
+        else if (botCall?.gateway !== socket) {
+          callEvents.push("bot joined");
+          if (botCall) for (const call of voiceGateway.clients) call.close(4014);
+        }
+        botCall = channelId ? { gateway: socket, sessionId } : null;
+        broadcast("VOICE_STATE_UPDATE", voiceState(bot, sessionId, channelId));
+        if (channelId) {
+          dispatch(socket, "VOICE_SERVER_UPDATE", {
+            token: "voice-token",
+            guild_id: GUILD_ID,
+            endpoint: `127.0.0.1:${voicePort}`,
+          });
+        }
+      }
+    });
+  });
+  const port = await listen(server);
+
+  return {
+    api: `http://127.0.0.1:${port}/api`,
+    callEvents,
+    voicePackets: () => voicePackets,
+    hangUpEveryone() {
+      isHumanInCall = false;
+      broadcast("VOICE_STATE_UPDATE", voiceState(human, "voice-human", null));
+    },
+    close() {
+      for (const socket of [...gateway.clients, ...voiceGateway.clients]) socket.terminate();
+      server.closeAllConnections();
+      server.close();
+      voiceServer.close();
+      udp.close();
+    },
+  };
+}

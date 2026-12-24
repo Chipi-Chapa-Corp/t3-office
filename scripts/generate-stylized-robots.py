@@ -1,11 +1,14 @@
 import math
 import os
+import tempfile
 import bpy
 import bmesh
 from mathutils import Matrix, Vector
 
-OUTPUT_DIR = "/var/home/kitkat/Projects/Misc/t3-office/packages/web/public/models"
-PREVIEW_DIR = "/var/home/kitkat/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/802f68d1-99a3-467e-a3fe-eb67eab01363/scratch"
+OUTPUT_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "packages", "web", "public", "models"
+)
+PREVIEW_DIR = tempfile.gettempdir()
 
 
 def srgb_to_linear(c):
@@ -672,46 +675,56 @@ def build_stylized_robot(
     if logo_vcol:
         color_antigravity_logo_mesh(logo_obj.data, center_z=0.230, scale=0.132)
 
-    # --- ARMS ---
+    # --- ARMS: shoulder -> elbow -> wrist -> knuckles ---
+    limb_mats = [white_mat, slate_mat, trim_mat]
     for side_name, sx in (("Left", -1.0), ("Right", 1.0)):
-        ap = make_empty(f"{side_name}ArmPivot", (sx * 0.215, 0.0, 0.615), parent=body_pivot)
-        abm = bmesh.new()
-        bm_add_sphere(abm, (sx * 0.01, 0.0, 0.0), 0.055, u_segs=10, v_segs=8, mat_index=1)
-        tilt = Matrix.Rotation(math.radians(sx * -12.0), 3, "Y")
-        bm_add_beveled_box(abm, (sx * 0.036, 0.0, -0.088), (0.098, 0.098, 0.118), bevel_width=0.020, segments=1, mat_index=0, rot=tilt)
-        bm_add_sphere(abm, (sx * 0.050, -0.008, -0.155), 0.043, u_segs=10, v_segs=8, mat_index=1)
-        bm_add_beveled_box(abm, (sx * 0.062, -0.020, -0.225), (0.104, 0.104, 0.114), bevel_width=0.020, segments=1, mat_index=0, rot=tilt)
-        bm_add_beveled_box(abm, (sx * 0.070, -0.024, -0.268), (0.108, 0.108, 0.026), bevel_width=0.006, segments=1, mat_index=2, rot=tilt)
-        bm_add_beveled_box(abm, (sx * 0.076, -0.030, -0.320), (0.098, 0.104, 0.095), bevel_width=0.024, segments=2, mat_index=1, rot=tilt)
-        finalize_mesh(
-            f"Robot{side_name}Arm",
-            abm,
-            [white_mat, slate_mat, trim_mat],
-            parent=ap,
-            smooth=False,
-            outline_mat=ink_mat,
-            outline_thickness=0.011,
-        )
+        shoulder = make_empty(f"{side_name}ArmPivot", (sx * 0.230, 0.0, 0.615), parent=body_pivot)
+        ubm = bmesh.new()
+        bm_add_sphere(ubm, (0.0, 0.0, 0.0), 0.055, u_segs=10, v_segs=8, mat_index=1)
+        bm_add_beveled_box(ubm, (0.0, 0.0, -0.080), (0.094, 0.094, 0.100), bevel_width=0.020, segments=1, mat_index=0)
+        finalize_mesh(f"Robot{side_name}UpperArm", ubm, limb_mats, parent=shoulder, outline_mat=ink_mat, outline_thickness=0.011)
 
-    # --- LEGS & CHUNKY BOOTS ---
+        elbow = make_empty(f"{side_name}ElbowPivot", (0.0, 0.0, -0.155), parent=shoulder)
+        fbm = bmesh.new()
+        bm_add_sphere(fbm, (0.0, 0.0, 0.0), 0.045, u_segs=10, v_segs=8, mat_index=1)
+        bm_add_beveled_box(fbm, (0.0, 0.0, -0.078), (0.098, 0.098, 0.098), bevel_width=0.020, segments=1, mat_index=0)
+        bm_add_beveled_box(fbm, (0.0, 0.0, -0.128), (0.104, 0.104, 0.024), bevel_width=0.006, segments=1, mat_index=2)
+        finalize_mesh(f"Robot{side_name}Forearm", fbm, limb_mats, parent=elbow, outline_mat=ink_mat, outline_thickness=0.011)
+
+        wrist = make_empty(f"{side_name}HandPivot", (0.0, 0.0, -0.155), parent=elbow)
+        hbm = bmesh.new()
+        bm_add_sphere(hbm, (0.0, 0.0, 0.0), 0.034, u_segs=10, v_segs=8, mat_index=1)
+        bm_add_beveled_box(hbm, (0.0, 0.0, -0.046), (0.098, 0.050, 0.064), bevel_width=0.016, segments=2, mat_index=1)
+        thumb_tilt = Matrix.Rotation(math.radians(sx * 34.0), 3, "Y") @ Matrix.Rotation(math.radians(24.0), 3, "X")
+        bm_add_beveled_box(hbm, (sx * -0.056, 0.012, -0.066), (0.027, 0.028, 0.052), bevel_width=0.009, segments=1, mat_index=1, rot=thumb_tilt)
+        finalize_mesh(f"Robot{side_name}Hand", hbm, limb_mats, parent=wrist, outline_mat=ink_mat, outline_thickness=0.008)
+
+        fingertip_bend = Matrix.Rotation(math.radians(42.0), 3, "X")
+        for finger_name, finger_xs in (("Index", (-0.034,)), ("Fingers", (0.0, 0.034))):
+            knuckle = make_empty(f"{side_name}{finger_name}Pivot", (0.0, 0.0, -0.074), parent=wrist)
+            kbm = bmesh.new()
+            for fx in finger_xs:
+                bm_add_beveled_box(kbm, (sx * fx, 0.0, -0.014), (0.029, 0.032, 0.040), bevel_width=0.009, segments=1, mat_index=1)
+                bm_add_beveled_box(kbm, (sx * fx, 0.009, -0.039), (0.027, 0.027, 0.034), bevel_width=0.009, segments=1, mat_index=1, rot=fingertip_bend)
+            finalize_mesh(f"Robot{side_name}{finger_name}", kbm, limb_mats, parent=knuckle, outline_mat=ink_mat, outline_thickness=0.007)
+
+    # --- LEGS: hip -> knee, chunky boots ---
+    boot_mats = [white_mat, slate_mat, accent_glow_mat]
     for side_name, sx in (("Left", -1.0), ("Right", 1.0)):
-        lp = make_empty(f"{side_name}LegPivot", (sx * 0.108, 0.0, 0.355), parent=body_pivot)
-        lbm = bmesh.new()
-        bm_add_sphere(lbm, (0.0, 0.0, -0.015), 0.054, u_segs=10, v_segs=8, mat_index=1)
-        bm_add_beveled_box(lbm, (0.0, 0.0, -0.125), (0.124, 0.132, 0.174), bevel_width=0.024, segments=1, mat_index=0)
-        bm_add_beveled_box(lbm, (0.0, -0.008, -0.125), (0.128, 0.130, 0.026), bevel_width=0.006, segments=1, mat_index=1)
-        bm_add_beveled_box(lbm, (0.0, -0.036, -0.268), (0.152, 0.224, 0.122), bevel_width=0.028, segments=2, mat_index=0)
-        bm_add_beveled_box(lbm, (0.0, -0.036, -0.320), (0.156, 0.228, 0.022), bevel_width=0.005, segments=1, mat_index=2)
-        bm_add_beveled_box(lbm, (0.0, -0.036, -0.340), (0.156, 0.230, 0.030), bevel_width=0.007, segments=1, mat_index=1)
-        finalize_mesh(
-            f"Robot{side_name}Leg",
-            lbm,
-            [white_mat, slate_mat, accent_glow_mat],
-            parent=lp,
-            smooth=False,
-            outline_mat=ink_mat,
-            outline_thickness=0.012,
-        )
+        hip = make_empty(f"{side_name}LegPivot", (sx * 0.108, 0.0, 0.355), parent=body_pivot)
+        tbm = bmesh.new()
+        bm_add_sphere(tbm, (0.0, 0.0, -0.015), 0.054, u_segs=10, v_segs=8, mat_index=1)
+        bm_add_beveled_box(tbm, (0.0, 0.0, -0.115), (0.124, 0.132, 0.154), bevel_width=0.024, segments=1, mat_index=0)
+        bm_add_beveled_box(tbm, (0.0, -0.002, -0.125), (0.128, 0.136, 0.026), bevel_width=0.006, segments=1, mat_index=1)
+        finalize_mesh(f"Robot{side_name}Thigh", tbm, boot_mats, parent=hip, outline_mat=ink_mat, outline_thickness=0.012)
+
+        knee = make_empty(f"{side_name}KneePivot", (0.0, 0.0, -0.190), parent=hip)
+        bbm = bmesh.new()
+        bm_add_sphere(bbm, (0.0, 0.0, 0.0), 0.052, u_segs=10, v_segs=8, mat_index=1)
+        bm_add_beveled_box(bbm, (0.0, -0.036, -0.078), (0.152, 0.224, 0.122), bevel_width=0.028, segments=2, mat_index=0)
+        bm_add_beveled_box(bbm, (0.0, -0.036, -0.130), (0.156, 0.228, 0.022), bevel_width=0.005, segments=1, mat_index=2)
+        bm_add_beveled_box(bbm, (0.0, -0.036, -0.150), (0.156, 0.230, 0.030), bevel_width=0.007, segments=1, mat_index=1)
+        finalize_mesh(f"Robot{side_name}Boot", bbm, boot_mats, parent=knee, outline_mat=ink_mat, outline_thickness=0.012)
 
     return [body_pivot]
 

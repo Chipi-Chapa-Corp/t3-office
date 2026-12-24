@@ -1,127 +1,127 @@
-import http from "node:http";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import fs from "node:fs";
+import { createRequire } from "node:module";
 import net from "node:net";
-import { DefaultRestOptions } from "discord.js";
-import { afterEach, describe, expect, it } from "vitest";
-import { WebSocketServer, type WebSocket } from "ws";
-import { startOfficeServer, type RunningOfficeServer } from "../index.ts";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { GUILD_ID, startFakeDiscord, type FakeDiscord } from "./fakeDiscord.ts";
 
-const BOT_ID = "100000000000000001";
-const HUMAN_ID = "100000000000000002";
-const GUILD_ID = "200000000000000001";
-const CHANNEL_ID = "300000000000000001";
+const serverDir = fileURLToPath(new URL("../..", import.meta.url));
+const require = createRequire(import.meta.url);
+const redirectDiscord = (api: string) =>
+  `data:text/javascript,${encodeURIComponent(
+    `import discord from ${JSON.stringify(pathToFileURL(require.resolve("discord.js")).href)};
+     discord.DefaultRestOptions.api = ${JSON.stringify(api)};`,
+  )}`;
 
-const bot = { id: BOT_ID, username: "vakhter", discriminator: "0000", avatar: null, bot: true };
-const human = { id: HUMAN_ID, username: "human", discriminator: "0", avatar: null };
-const member = (user: object) => ({ user, roles: [], joined_at: "2026-01-01T00:00:00Z", deaf: false, mute: false, flags: 0 });
-const voiceState = (user: { id: string }) => ({
-  user_id: user.id,
-  channel_id: CHANNEL_ID,
-  session_id: `voice-${user.id}`,
-  member: member(user),
-  deaf: false,
-  mute: false,
-  self_deaf: false,
-  self_mute: false,
-  self_video: false,
-  suppress: false,
-  request_to_speak_timestamp: null,
+let compiled: string;
+const cleanups: (() => void)[] = [];
+
+beforeAll(() => {
+  compiled = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-compiled-"));
+  execFileSync(process.execPath, [
+    require.resolve("typescript/bin/tsc"),
+    ...["-p", serverDir, "--outDir", compiled, "--noCheck", "--declaration", "false", "--incremental", "false"],
+  ]);
+}, 60_000);
+
+afterAll(() => fs.rmSync(compiled, { recursive: true, force: true }));
+
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
-const originalApi = DefaultRestOptions.api;
-const cleanups: (() => unknown)[] = [];
+async function freePort(): Promise<number> {
+  const probe = net.createServer();
+  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+  const { port } = probe.address() as net.AddressInfo;
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+}
 
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  (DefaultRestOptions as { api: string }).api = originalApi;
-});
-
-async function startFakeDiscord(): Promise<{ readonly requestedChannels: (string | null)[] }> {
-  const requestedChannels: (string | null)[] = [];
-  const server = http.createServer((req, res) => {
-    const { port } = server.address() as net.AddressInfo;
-    res.setHeader("Content-Type", "application/json");
-    res.end(
-      JSON.stringify(
-        req.url!.includes("/gateway/bot")
-          ? {
-              url: `ws://127.0.0.1:${port}`,
-              shards: 1,
-              session_start_limit: { total: 1000, remaining: 1000, reset_after: 0, max_concurrency: 1 },
-            }
-          : [],
-      ),
-    );
-  });
-  const gateway = new WebSocketServer({ server });
-  gateway.on("connection", (socket: WebSocket) => {
-    let sequence = 0;
-    const dispatch = (t: string, d: object) => socket.send(JSON.stringify({ op: 0, s: ++sequence, t, d }));
-    socket.send(JSON.stringify({ op: 10, d: { heartbeat_interval: 45_000 } }));
-    socket.on("message", (raw) => {
-      const packet = JSON.parse(String(raw)) as { op: number; d: { channel_id: string | null } };
-      if (packet.op === 1) socket.send(JSON.stringify({ op: 11 }));
-      if (packet.op === 2) {
-        dispatch("READY", {
-          v: 10,
-          user: bot,
-          guilds: [{ id: GUILD_ID, unavailable: true }],
-          session_id: "session",
-          resume_gateway_url: "ws://127.0.0.1",
-          application: { id: BOT_ID, flags: 0 },
-        });
-        dispatch("GUILD_CREATE", {
-          id: GUILD_ID,
-          name: "guild",
-          owner_id: HUMAN_ID,
-          roles: [{ id: GUILD_ID, name: "@everyone", permissions: "0", position: 0, color: 0, hoist: false, managed: false, mentionable: false, flags: 0 }],
-          emojis: [],
-          stickers: [],
-          features: [],
-          channels: [{ id: CHANNEL_ID, type: 2, name: "voice", position: 0, permission_overwrites: [], bitrate: 64_000, user_limit: 0 }],
-          members: [member(bot), member(human)],
-          voice_states: [voiceState(bot), voiceState(human)],
-          presences: [],
-          threads: [],
-          stage_instances: [],
-          guild_scheduled_events: [],
-          soundboard_sounds: [],
-          member_count: 2,
-          joined_at: "2026-01-01T00:00:00Z",
-        });
-      }
-      if (packet.op === 4) requestedChannels.push(packet.d.channel_id);
-    });
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  (DefaultRestOptions as { api: string }).api = `http://127.0.0.1:${(server.address() as net.AddressInfo).port}/api`;
+async function deployOffice(discord: FakeDiscord) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-call-"));
+  const port = await freePort();
+  const addRelease = (name: string, changedFile?: string) => {
+    const release = path.join(root, name, "packages/server");
+    fs.cpSync(compiled, path.join(release, "dist"), { recursive: true });
+    fs.copyFileSync(path.join(serverDir, "package.json"), path.join(release, "package.json"));
+    fs.symlinkSync(path.join(serverDir, "node_modules"), path.join(release, "node_modules"));
+    if (changedFile) fs.appendFileSync(path.join(release, "dist", changedFile), `\n// ${name}\n`);
+  };
+  addRelease("v1");
+  fs.writeFileSync(path.join(root, "current"), "v1");
+  let log = "";
+  const supervisor: ChildProcess = spawn(
+    process.execPath,
+    ["--import", redirectDiscord(discord.api), path.join(root, "v1/packages/server/dist/supervisor.js")],
+    {
+      env: {
+        ...process.env,
+        NODE_NO_WARNINGS: "1",
+        NODE_TLS_REJECT_UNAUTHORIZED: "0",
+        PORT: String(port),
+        T3_OFFICE_RELEASES_DIR: root,
+        T3_OFFICE_STATE_FILE: path.join(root, "state/hosts.json"),
+        DISCORD_BOT_TOKEN: "token",
+        DISCORD_GUILD_ID: GUILD_ID,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  supervisor.stdout!.on("data", (chunk) => (log += String(chunk)));
+  supervisor.stderr!.on("data", (chunk) => (log += String(chunk)));
   cleanups.push(() => {
-    for (const socket of gateway.clients) socket.terminate();
-    server.closeAllConnections();
-    server.close();
+    supervisor.kill("SIGTERM");
+    fs.rmSync(root, { recursive: true, force: true });
   });
-  return { requestedChannels };
+  return {
+    supervisor,
+    joinedCalls: () => log.split("Joined voice channel").length - 1,
+    voiceLineRelease: () => fs.readFileSync(path.join(root, "voice-line"), "utf8"),
+    async deploy(name: string, changedFile?: string) {
+      addRelease(name, changedFile);
+      fs.writeFileSync(path.join(root, "next.tmp"), name);
+      fs.renameSync(path.join(root, "next.tmp"), path.join(root, "next"));
+      const result = path.join(root, "result");
+      await expect
+        .poll(() => fs.existsSync(result) && fs.readFileSync(result, "utf8"), { timeout: 20_000 })
+        .toBe(`ok ${name}`);
+    },
+  };
 }
 
-async function startOffice(): Promise<RunningOfficeServer> {
-  return startOfficeServer({ port: 0, host: "127.0.0.1", discordBotToken: "token", discordGuildId: GUILD_ID });
-}
+describe("deploying the server during a voice call", { timeout: 60_000 }, () => {
+  it("keeps the same voice connection through server versions and replaces the voice line only after the call", async () => {
+    const discord = await startFakeDiscord(true);
+    cleanups.push(() => discord.close());
+    const office = await deployOffice(discord);
+    await expect.poll(office.joinedCalls, { timeout: 15_000 }).toBe(1);
+    const callStart = ["bot joined", "voice connected"];
+    expect(discord.callEvents).toEqual(callStart);
 
-describe("replacing the server process during a voice call", () => {
-  it("leaves the call when the office shuts down", async () => {
-    const { requestedChannels } = await startFakeDiscord();
-    const office = await startOffice();
-    await expect.poll(() => requestedChannels, { timeout: 10_000 }).toEqual([CHANNEL_ID]);
-    await office.close();
-    await expect.poll(() => requestedChannels, { timeout: 5_000 }).toEqual([CHANNEL_ID, null]);
+    const packetsBefore = discord.voicePackets();
+    await office.deploy("v2", "index.js");
+    expect(office.joinedCalls()).toBe(2);
+    await expect.poll(discord.voicePackets).toBeGreaterThan(packetsBefore);
+    await office.deploy("v3", "discord/voiceLine.js");
+    expect(office.joinedCalls()).toBe(3);
+    expect(discord.callEvents).toEqual(callStart);
+    expect(office.voiceLineRelease()).toBe("v1");
+
+    discord.hangUpEveryone();
+    await expect.poll(() => discord.callEvents).toContain("bot left");
+    await expect.poll(office.voiceLineRelease, { timeout: 5_000 }).toBe("v3");
   });
 
-  it("never leaves the channel when the next version takes over", async () => {
-    const { requestedChannels } = await startFakeDiscord();
-    const previous = await startOffice();
-    await expect.poll(() => requestedChannels, { timeout: 10_000 }).toEqual([CHANNEL_ID]);
-    await previous.close({ stayInVoiceChannel: true });
-    const next = await startOffice();
-    cleanups.push(() => next.close());
-    await expect.poll(() => requestedChannels, { timeout: 10_000 }).toEqual([CHANNEL_ID, CHANNEL_ID]);
+  it("leaves the call when the office stops", async () => {
+    const discord = await startFakeDiscord(true);
+    cleanups.push(() => discord.close());
+    const office = await deployOffice(discord);
+    await expect.poll(office.joinedCalls, { timeout: 15_000 }).toBe(1);
+    office.supervisor.kill("SIGTERM");
+    await expect.poll(() => discord.callEvents, { timeout: 5_000 }).toContain("bot left");
   });
 });

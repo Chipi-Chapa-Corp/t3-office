@@ -79,8 +79,8 @@ git pull --ff-only && ./scripts/install-auto-deploy.sh
 What changed decides how the switch happens:
 
 - Web client: changed files are swapped, the server keeps running.
-- Server: a new process boots next to the old one and takes over the port and the voice channel, once Vakhter is not listening, thinking or speaking (it waits up to 10 minutes).
-- `Containerfile`, `compose.yml` or the supervisor: the container is replaced, which drops the voice call.
+- Server: a new process boots next to the old one and takes over the port, once Vakhter is not listening, thinking or speaking (it waits up to 10 minutes). The voice call is held by a separate process, the voice line, so the bot never leaves the channel. If the code of the voice line changed, it is replaced after the call.
+- `Containerfile`, `compose.yml` or the supervisor: the container is replaced, which drops the voice call, so the deploy waits until the bot is out of the call. Meanwhile `deploy.json` shows the commit in `waitingForCallEnd`.
 
 If the new version does not start or dies within 5 seconds, the previous one comes back. A rejected commit is not retried: merge a fix or a revert. Reverts reuse the old build and are live in seconds.
 
@@ -104,7 +104,7 @@ Agents can say short phrases in the call with the `office_speak` MCP tool. It is
 Вахтёр can keep every phrase he heard in the call together with what he decided and how long each stage took, so that missed calls can be found and turned into tests.
 
 - `VAKHTER_RECORDING=1` turns it on (`compose.yml` does), `VAKHTER_RECORDING_DAYS` (30) and `VAKHTER_RECORDING_MAX_GB` (5) limit what is kept. Files stay in `vakhter-recordings` next to `T3_OFFICE_STATE_FILE`.
-- Nothing is recorded until people can see it: a 🔴 in the bot's nickname (needs the Change Nickname permission) or a message in the voice channel chat.
+- While it is on, every call is recorded. The bot keeps its usual name and posts nothing about it: `/vakhter status` shows whether a recording is running.
 - `/vakhter record` switches recording on and off for the call, or stops recording you and deletes what was stored.
 
 ```bash
