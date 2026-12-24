@@ -15,7 +15,7 @@ const middleOf = ({ x0, x1, z0, z1 }: Quad): Spot => [(x0 + x1) / 2, (z0 + z1) /
 export const isInside = ({ x0, x1, z0, z1 }: Quad, [x, z]: Spot): boolean => x > x0 && x < x1 && z > z0 && z < z1;
 
 export function landmarksOf({ buildings, streets: { halts }, pickupRoad, walkable }: CityPlan): Landmark[] {
-  const office: Landmark = { name: "the office", at: [pickupRoad.kerbX, (pickupRoad.slotZ[0] + pickupRoad.slotZ[1]) / 2] };
+  const office: Landmark = { name: "the office", at: [pickupRoad.kerbX, pickupRoad.slotZ[0]!] };
   const shops = buildings.filter(hasShop).map(({ sign, x, z }): Landmark => ({ name: `the ${SIGNS[sign]!.toLowerCase()}`, at: [x, z] }));
   const stops = halts.map(({ name, shelter }): Landmark => ({ name, at: [shelter.x, shelter.z] }));
   return [office, ...shops, ...stops].filter(({ at }) => isInside(walkable, at));

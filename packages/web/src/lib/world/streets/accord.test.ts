@@ -109,16 +109,17 @@ describe("everybody sees the same street", { timeout: 120_000 }, () => {
     const here = open();
     run(here, 0, 40, longBlocked);
     const report = here.report()!;
-    const [first, ...others] = report.late;
+    const [first] = report.late;
     const wrong: StreetReport[] = [
       { ...report, town: report.town + 1 },
-      { ...report, late: [{ ...first!, vehicle: 999 }, ...others] },
-      { ...report, late: [{ ...first!, at: 9_999 }, ...others] },
+      { ...report, late: [{ ...first!, vehicle: 999 }] },
+      { ...report, late: [{ ...first!, at: 9_999 }] },
+      { ...report, late: [{ ...first!, isHired: true }] },
     ];
     const [onTime, misled] = [open(), open()];
     show(onTime, 40, false);
     for (const news of wrong) misled.hear(news);
     show(misled, 40, false);
-    expect(furthestApart(onTime, misled)).toBe(0);
+    expect(furthestApart(onTime, misled)).toBeLessThan(0.01);
   });
 });

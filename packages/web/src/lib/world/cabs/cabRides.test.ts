@@ -75,7 +75,7 @@ describe("taking a cab", { timeout: 90_000 }, () => {
     const cabOf = (page: Traffic) => page.rides.find(({ id }) => id.startsWith("cab-"))!;
     const hail = (at: Spot) => {
       waitFor("a cab that can come", () => flow.cabs.hail(at))();
-      tick();
+      for (let i = 0; i < 2; i += 1) tick();
     };
     const board = (at: Spot, page = 0) => {
       const seat = waitFor("a cab at the kerb", () => {
