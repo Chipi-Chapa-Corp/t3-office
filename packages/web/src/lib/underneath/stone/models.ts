@@ -1,33 +1,72 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
+import type { Vec } from "../../world/sculptor.ts";
 import { SIDES } from "../../world/shopJoinery.ts";
+import { KNOCK_BEATS } from "../motif.ts";
 import { LID, TOMB } from "./sizes.ts";
 
-const [STONE, WORN, MOSS, DARK, EMBER] = [0x7f8684, 0x929894, 0x5f7a4a, 0x050506, 0xff9a40] as const;
+const [WORN, POLISHED, MOSS, LICHEN, EARTH, CRACK, DARK, EMBER] = [0x7a8078, 0x9a9c8e, 0x4f6638, 0x8c8f62, 0x5a4a38, 0x232826, 0x050506, 0xff9a40] as const;
+const STONES = [0x656c66, 0x5b625d, 0x6f766e, 0x606558] as const;
+const SUNK: Vec = [0.028, 0.05, 0];
+const COURSES = 2;
+const HOLLOW: Vec = [0, 0.34, LID.height];
+const CRACKED = [[-0.54, 0.02], [-0.3, 0.14], [-0.08, -0.04], [0.2, 0.09], [0.33, -0.03], [0.54, 0.07]] as const;
+const GAPE = 0.014;
+
+function mossy(a: Carver, count: number, spot: () => Vec, size = 0.05): void {
+  for (let i = 0; i < count; i += 1) a.ball(size + a.random() * size, spot(), a.random() < 0.3 ? LICHEN : MOSS, 1, { stretch: [1.4, 1.1, 0.3] });
+}
+
+function wallOfBlocks(a: Carver, along: "x" | "y", at: number, length: number, blocks: number): void {
+  const { height, wall } = TOMB;
+  for (let course = 0; course < COURSES; course += 1) for (let i = 0; i < blocks; i += 1) {
+    const [long, tall] = [length / blocks, height / COURSES];
+    const [middle, out] = [-length / 2 + (i + 0.5) * long, at + (a.random() - 0.5) * 0.018];
+    const size: Vec = along === "x" ? [long - 0.012, wall, tall - 0.01] : [wall, long - 0.012, tall - 0.01];
+    a.box(size, along === "x" ? [middle, out, (course + 0.5) * tall] : [out, middle, (course + 0.5) * tall], STONES[Math.floor(a.random() * STONES.length)]!, 0.018 + a.random() * 0.012);
+  }
+}
 
 export const MODELS = {
   tomb: () => {
     const a = new Carver(9101, 0.35);
     const { width, length, height, wall } = TOMB;
-    for (const side of SIDES) {
-      a.box([wall, length, height], [side * (width / 2 - wall / 2), 0, height / 2], STONE, 0.02);
-      a.box([width - wall * 2, wall, height], [0, side * (length / 2 - wall / 2), height / 2], STONE, 0.02);
-      for (const y of [-0.62, 0, 0.62]) a.box([0.02, 0.44, 0.3], [side * (width / 2 + 0.006), y, height / 2], WORN, 0.008);
-    }
-    a.box([width + 0.16, length + 0.16, 0.09], [0, 0, 0.045], WORN, 0.02);
-    a.box([width - wall * 2, length - wall * 2, 0.012], [0, 0, 0.1], DARK);
-    for (let i = 0; i < 4; i += 1) a.box([width - wall * 2, 0.2, 0.09 - i * 0.012], [0, -length / 2 + wall + 0.1 + i * 0.2, height - 0.14 - i * 0.085], i < 2 ? STONE : 0x3a3f40, 0.01);
-    a.ball(0.02, [0, length / 2 - wall - 0.2, 0.12], EMBER, 1, { glow: true });
-    for (let i = 0; i < 7; i += 1) a.ball(0.05 + a.random() * 0.05, [(a.random() - 0.5) * width, -length / 2 - 0.02, 0.09], MOSS, 1, { stretch: [1.3, 0.6, 0.4] });
+    a.at([0, 0, 0], SUNK, () => {
+      for (const side of SIDES) {
+        wallOfBlocks(a, "y", side * (width / 2 - wall / 2), length, 4);
+        wallOfBlocks(a, "x", side * (length / 2 - wall / 2), width - wall * 2, 2);
+      }
+      a.box([width + 0.14, length + 0.14, 0.09], [0, 0, 0.02], STONES[1], 0.03);
+      a.box([width - wall * 2, length - wall * 2, 0.012], [0, 0, 0.09], DARK);
+      for (let i = 0; i < 4; i += 1) a.box([width - wall * 2, 0.2, 0.09 - i * 0.012], [0, -length / 2 + wall + 0.1 + i * 0.2, height - 0.14 - i * 0.085], i < 2 ? STONES[0] : 0x3a3f40, 0.01);
+      a.ball(0.02, [0, length / 2 - wall - 0.2, 0.12], EMBER, 1, { glow: true });
+      for (const side of SIDES) mossy(a, 9, () => [side * (width / 2 + 0.02), (a.random() - 0.5) * length, a.random() ** 2 * height * 0.8]);
+      mossy(a, 6, () => [(a.random() - 0.5) * width, -length / 2 - 0.02, a.random() * 0.2]);
+    });
+    for (let i = 0; i < 9; i += 1) a.ball(0.1 + a.random() * 0.07, [width / 2 + 0.03 - a.random() * 0.1, length / 2 - i * 0.12, -0.02], EARTH, 1, { stretch: [1.2, 1.4, 0.7], rough: 0.12 });
     return a;
   },
   tomb_lid: () => {
     const a = new Carver(9102, 0.3);
-    a.box([LID.width, LID.length, LID.height * 0.6], [0, 0, LID.height * 0.3], STONE, 0.02);
-    a.box([LID.width - 0.12, LID.length - 0.12, LID.height * 0.4], [0, 0, LID.height * 0.8], WORN, 0.025);
-    a.ring(0.13, 0.014, [0, 0.5, LID.height + 0.002], 0x3a3f40, 20, 5);
-    for (const [x, y] of [[-0.055, 0.5], [0, 0.5], [0.075, 0.5]] as const) a.cylinder(0.014, 0.01, [x, y, LID.height - 0.002], 0x2a2d2f, 0, 8);
-    for (let i = 0; i < 9; i += 1) a.ball(0.06 + a.random() * 0.06, [(a.random() - 0.5) * LID.width * 0.9, -LID.length / 2 + 0.05 + a.random() * 0.4, LID.height * 0.95], MOSS, 1, { stretch: [1.4, 1, 0.25] });
+    const [x, y] = [LID.width / 2, LID.length / 2];
+    const head = [...CRACKED.map(([across, along]) => [across, along + GAPE] as const), [x, y - 0.2], [x - 0.07, y - 0.13], [x - 0.12, y - 0.02], [x - 0.26, y], [-x + 0.03, y], [-x, y - 0.04]] as const;
+    const foot = [...CRACKED.map(([across, along]) => [across, along - GAPE] as const).toReversed(), [-x, -y + 0.1], [-x + 0.06, -y], [x - 0.02, -y], [x, -y + 0.03]] as const;
+    a.at([0, 0, 0], SUNK, () => {
+      a.plate(head, LID.height, [0, 0, 0], STONES[2], 0.018);
+      a.plate(foot, LID.height, [0, 0, -0.012], STONES[0], 0.018, { turn: [0.012, -0.008, 0] });
+      a.box([LID.width - 0.1, 0.12, LID.height * 0.5], [0, 0.04, LID.height * 0.3], CRACK);
+      a.at(HOLLOW, [0, 0, 0], () => {
+        a.lathe([[0.235, -0.004], [0.215, 0.012], [0.185, 0.015], [0.14, 0.008], [0.07, 0.003], [0.0001, 0.002]], [0, 0, 0], POLISHED, 22, { smooth: 80, isOpen: true, stretch: [1.15, 0.9, 1] });
+        a.ring(0.2, 0.007, [0, 0, 0.012], WORN, 22, 5);
+        for (const beat of KNOCK_BEATS) a.ball(0.026, [(beat - 0.75) * 0.13, 0, 0.005], CRACK, 1, { stretch: [1, 1.2, 0.22] });
+      });
+      mossy(a, 12, () => {
+        const [across, along] = CRACKED[Math.floor(a.random() * CRACKED.length)]!;
+        return [across * 0.92, along + (a.random() - 0.5) * 0.1, LID.height * 0.96];
+      }, 0.03);
+      mossy(a, 14, () => [(a.random() - 0.5) * LID.width * 0.94, -y + 0.06 + a.random() ** 2 * 0.6, LID.height * 0.96]);
+      mossy(a, 7, () => [(a.random() < 0.5 ? -1 : 1) * (x - 0.05), (a.random() - 0.2) * y, LID.height * 0.9], 0.04);
+    });
     return a;
   },
 } satisfies Recipes;

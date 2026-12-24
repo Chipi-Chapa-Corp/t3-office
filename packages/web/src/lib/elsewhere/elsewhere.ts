@@ -27,6 +27,15 @@ export interface Air {
   readonly colour: number;
   readonly fog: { readonly color: number; readonly from: number; readonly to: number };
   readonly ambient: { readonly color: number; readonly strength: number };
+  readonly edge: { readonly color: number; readonly strength: number };
+}
+
+export interface Shaft {
+  readonly from: Vec;
+  readonly to: Vec;
+  readonly wide: number;
+  readonly color: number;
+  readonly strength: number;
 }
 
 export interface Upstairs {
@@ -63,6 +72,7 @@ export interface Setting<N extends Names = Names> {
   readonly seats: Readonly<Record<string, readonly SeatPose[]>>;
   readonly keys: Readonly<Record<string, readonly SeatKey[]>>;
   readonly lights: readonly RoomLight[];
+  readonly shafts: readonly Shaft[];
   readonly voices: Readonly<Record<N["voice"], Score>>;
 }
 
