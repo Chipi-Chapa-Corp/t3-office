@@ -202,7 +202,7 @@ export const FITTINGS = {
       const turn = i * 2.4;
       const lean: Vec = [Math.sin(turn) * -0.12, Math.cos(turn) * 0.12, 0];
       const at: Vec = [Math.cos(turn) * 0.045 * Math.sqrt(i), Math.sin(turn) * 0.045 * Math.sqrt(i), 0.05];
-      a.good("poster", () => a.cylinder(0.026, 0.66 + a.random() * 0.12, at, any(a, [CREAM, 0xe2603d, 0x2f7a78, 0xf0a63c]), 0.003, 10, { turn: lean }), lean);
+      a.good("poster", () => a.cylinder(0.021, 0.66 + a.random() * 0.12, at, any(a, [CREAM, 0xe2603d, 0x2f7a78, 0xf0a63c]), 0.003, 10, { turn: lean }), lean);
     }
     return a;
   },
