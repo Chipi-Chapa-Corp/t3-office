@@ -9,7 +9,7 @@ const SECONDS = { centring: 5, throwing: 26, admiring: 7 } as const;
 export const ONE_POT = SECONDS.centring + SECONDS.throwing + SECONDS.admiring;
 const STROKES = 5;
 
-export const AT_THE_WHEEL: SeatPose = { at: [0, 0.68, -0.6], posture: { verb: "Throw a pot", feet: "free", back: 0.1, thigh: -1.3, shin: -0.12, toes: 0, arm: -0.6, elbow: -0.8 } };
+export const AT_THE_WHEEL: Pick<SeatPose, "at" | "posture"> = { at: [0, 0.68, -0.6], posture: { verb: "Throw a pot", feet: "free", back: 0.1, thigh: -1.3, shin: -0.12, toes: 0, arm: -0.6, elbow: -0.8 } };
 
 const FORMS: readonly Form[] = [
   [[0, 0.052], [0.32, 0.108], [0.62, 0.085], [0.82, 0.034], [1, 0.05]],
