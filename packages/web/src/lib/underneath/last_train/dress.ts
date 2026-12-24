@@ -18,6 +18,7 @@ export const BEANSTALK = 1.05;
 export const THERMOS: Vec = [1.05, 2.1, -1.1];
 export const TRAIN_STANDS = 48;
 export const DOOR_AT = TRAIN_STANDS - 6.5 - 7 * LENGTH.gangway - 6.5 * COACH.long;
+export const LAMPS_ALONG = [-60, -48, -36, -24, -12, 0, 12, 24, 36, 48] as const;
 export const CLOCK: Vec = [DOOR_AT + 2.3, 3.55, PLATFORM.out - 0.9];
 
 const over = (piece: Piece): Piece => ({ ...piece, at: [piece.at[0], INSIDE.high - piece.at[1], -piece.at[2]], pitch: (piece.pitch ?? 0) + Math.PI });
@@ -131,9 +132,9 @@ export function dressStation(train: Train): Piece[] {
       { asset: "rails", at: [across, 0, track] },
       { asset: "vault_bay", at: [across, STATION.high - 1.4, out - 1.2] },
       ...(i % 2 ? [{ asset: "column", at: [across, 0, out - 0.4] } satisfies Piece] : []),
-      ...(i % 3 === 1 ? [{ asset: "platform_lamp", at: [across, 3.6, out + 0.9] } satisfies Piece] : []),
       ...(i % 5 === 2 ? [{ asset: "station_bench", at: [across, 0, out + 2.7], turn: Math.PI } satisfies Piece] : []),
     ]),
+    ...LAMPS_ALONG.map((across): Piece => ({ asset: "platform_lamp", at: [across, 3.6, out + 0.9] })),
     { asset: "engine", at: [TRAIN_STANDS, 0, track] },
     ...train.flatMap((_, i): Piece[] => {
       const across = TRAIN_STANDS - 6.5 - LENGTH.gangway - COACH.long / 2 - i * (COACH.long + LENGTH.gangway);

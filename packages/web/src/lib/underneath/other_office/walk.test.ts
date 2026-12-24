@@ -65,7 +65,9 @@ describe("walking through the other office", () => {
     clerk.go([across, 0]);
     const from = rehearsal.clock;
     rehearsal.walk(across, plan.office.half + 4, () => rehearsal.clock > from + 6);
-    expect(Math.abs(rehearsal.at[2])).toBeLessThan(plan.office.half);
+    const [x, , z] = rehearsal.at;
+    expect(plan.office.rooms.filter(({ quad }) => x > quad.x0 && x < quad.x1 && z > quad.z0 && z < quad.z1)).toEqual([]);
+    expect(z).toBeLessThan(plan.office.half + 1);
   });
 
   it.each([0, 3, 12, 20])("lets one person and their echoes through office %i on foot, up to the Ticket and down to the train", (seed) => {

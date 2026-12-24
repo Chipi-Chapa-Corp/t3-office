@@ -1,12 +1,12 @@
 import * as THREE from "three";
-import type { Air, Block, Elsewhere, LiveElsewhere, Names, Now, Space } from "../../elsewhere/elsewhere.ts";
+import type { Air, Block, Elsewhere, LiveElsewhere, Names, Now, Shaft, Space } from "../../elsewhere/elsewhere.ts";
 import type { Guest, Piece } from "../../venues/venue.ts";
 import { flat } from "../../world/floors.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { Moves } from "../moves.ts";
 import { chime, GATE_FALLS, LIFT_BELL, PLANK_FALLS, strike } from "../other_office/sounds.ts";
 import { berthAt, type Berth, berthsOf, CARRIAGES, type Carriage, carryOver, LENGTH, type Train } from "./carriages.ts";
-import { BEANSTALK, CLOCK, DOOR_AT, dressRoof, dressStation, dressTerminus, dressTrain, lampOf, middleOf, PLATFORM, ROOF, TERMINUS, THERMOS, TOY_UP, toySpot } from "./dress.ts";
+import { BEANSTALK, CLOCK, DOOR_AT, dressRoof, dressStation, dressTerminus, dressTrain, LAMPS_ALONG, lampOf, middleOf, PLATFORM, ROOF, TERMINUS, THERMOS, TRAIN_STANDS, TOY_UP, toySpot } from "./dress.ts";
 import { BELONGINGS, type Belonging, DEEDS, find, FIRST_RIDE, isWithinReach, type Journey, lift, readJourney, readRide, setDown, writeRide } from "./journey.ts";
 import { COACH, CONDUCTOR, GREAT_CLOCK, INSIDE, STATION, TOY } from "./sizes.ts";
 import { VOICES } from "./voices.ts";
@@ -44,16 +44,16 @@ interface TrainNames extends Names {
 const numbered = <Name extends string, Value>(name: Name, count: number, value: (i: number) => Value) =>
   Object.fromEntries(Array.from({ length: count }, (_, i) => [`${name}${i}`, value(i)])) as Record<Numbered<Name>, Value>;
 
-const gloom = (color: number, from: number, to: number, strength: number, ambient: number, moon = 0): Air => ({ dark: 1, moon, colour: 0.78, fog: { color, from, to }, ambient: { color: ambient, strength } });
+const gloom = (color: number, from: number, to: number, strength: number, ambient: number, edge = 0, moon = 0): Air => ({ edge: { color: 0x9fc0d8, strength: edge }, dark: 1, moon, colour: 0.78, fog: { color, from, to }, ambient: { color: ambient, strength } });
 const AIRS = {
-  platform: gloom(0x0b1210, 14, 120, 0.28, 0x8aa39a),
+  platform: gloom(0x0b1210, 14, 120, 0.28, 0x8aa3a6, 0.4),
   carriage: gloom(0x050608, 9, 62, 0.22, 0x9a8f86),
   dim: gloom(0x030406, 3, 22, 0.12, 0x5a6a86),
   asleep: gloom(0x030407, 5, 34, 0.12, 0x6f84a8),
-  field: gloom(0x05070f, 26, 95, 0.3, 0x8ea4d8, 0.7),
+  field: gloom(0x05070f, 26, 95, 0.3, 0x8ea4d8, 0.8, 0.7),
   giants: gloom(0x120c07, 40, 300, 0.4, 0xc09a72),
-  roof: gloom(0x05070b, 8, 70, 0.2, 0x7f92b0, 0.45),
-  terminus: gloom(0x070a12, 30, 210, 0.3, 0x9db0dc, 0.5),
+  roof: gloom(0x05070b, 8, 70, 0.2, 0x7f92b0, 0.8, 0.45),
+  terminus: gloom(0x070a12, 30, 210, 0.3, 0x9db0dc, 0.6, 0.5),
 } as const;
 
 const near = (at: Vec, [across, , out]: Vec, reach = ARM) => Math.hypot(at[0] - across, at[2] - out) < reach;
@@ -459,12 +459,17 @@ export default {
         ...berths.map(lampOf),
         { at: [bench.to - 1.9, 2.1, 0.2], reach: 3.6, color: 0xffc07a, strength: 2.6 },
         { at: [2.6, 2, 0], reach: 6, color: 0xffb870, strength: 2.4 },
-        ...[-4, -2, 0, 2, 4, 6].map((i) => ({ at: [DOOR_AT + 13 + i * 6, 3.4, PLATFORM.out + 0.9] as Vec, reach: 14, color: 0xffcf8f, strength: 7 })),
+        ...LAMPS_ALONG.map((across) => ({ at: [across, 3.4, PLATFORM.out + 0.9] as Vec, reach: 14, color: 0xc4dcdc, strength: 6 })),
         ...[-9, -3, 3, 9].map((along) => ({ at: [DOOR_AT + along, 1.5, PLATFORM.out + STATION.edge + 0.7] as Vec, reach: 6, color: 0xffa84e, strength: 2.6 })),
         { at: [60, 1.2, PLATFORM.out + STATION.track] as Vec, reach: 16, color: 0xfff0c8, strength: 7 },
         ...[-80, -50, -20].map((across) => ({ at: [across, 4, ROOF.out + 2] as Vec, reach: 34, color: 0x9fb6e0, strength: 26 })),
-        { at: [2, 13, TERMINUS.out - 26] as Vec, reach: 120, color: 0xffeec8, strength: 240 },
+        { at: [2, 13, TERMINUS.out - 26] as Vec, reach: 120, color: 0xe4ecf4, strength: 240 },
         { at: [-14, 3, TERMINUS.out - 3] as Vec, reach: 16, color: 0xffb870, strength: 9 },
+      ],
+      shafts: [
+        ...LAMPS_ALONG.map((across): Shaft => ({ from: [across, 3.6, PLATFORM.out + 0.9], to: [across, 0, PLATFORM.out + 0.9], wide: 2.6, color: 0xc4dcdc, strength: 0.12 })),
+        { from: [TRAIN_STANDS + 8.3, 0.95, PLATFORM.out + STATION.track], to: [TRAIN_STANDS + 34, 0.2, PLATFORM.out + STATION.track], wide: 5, color: 0xfff2cf, strength: 0.25 },
+        { from: [2, 12, TERMINUS.out - 26], to: [2, -0.4, TERMINUS.out - 22], wide: 30, color: 0xe4ecf4, strength: 0.12 },
       ],
       voices: VOICES,
     };

@@ -1,4 +1,4 @@
-import type { Elsewhere, Figure, LiveElsewhere, Names, Now } from "../../elsewhere/elsewhere.ts";
+import type { Elsewhere, Figure, LiveElsewhere, Names, Now, Shaft } from "../../elsewhere/elsewhere.ts";
 import type { Guest } from "../../venues/venue.ts";
 import { flat } from "../../world/floors.ts";
 import type { Quad } from "../../world/plan.ts";
@@ -51,7 +51,8 @@ const AIR = {
   moon: 0,
   colour: 0.55,
   fog: { color: 0x07080b, from: 6, to: 70 },
-  ambient: { color: 0x5b6b86, strength: 0.14 },
+  ambient: { color: 0x5f7280, strength: 0.16 },
+  edge: { color: 0x9fc0d8, strength: 0.35 },
 } as const;
 
 const deckQuad = ({ gap }: ShiftPlan, at: number): Quad => ({ x0: gap[0] + at, x1: gap[0] + at + DECK.long, z0: -DECK.wide / 2, z1: DECK.wide / 2 });
@@ -342,6 +343,7 @@ export default {
     const { pieces, grounds } = dressShift(plan);
     const lamp = (at: Vec, reach: number, color: number, strength: number) => ({ at, reach, color, strength });
     const names = Object.keys(stands) as Stand[];
+    const cracks = [stands.p[0] + 1.6, (gates[0] + gates[1]) / 2 + 1, gates[1] + 1.2, (gap[0] + gap[1]) / 2].map((across, i): Shaft => ({ from: [across, CEILING + 0.4, i % 2 ? 0.9 : -0.7], to: [across + 0.5, 0, i % 2 ? 0.4 : -0.2], wide: 0.9, color: 0xa9cbe0, strength: 0.2 }));
     return {
       arrivals: { start: { at: [0.9, 0, 0], turn: QUARTER }, lift: { at: [0.9, 0, 0], turn: QUARTER } },
       air: AIR,
@@ -381,15 +383,16 @@ export default {
       seats: {},
       keys: {},
       lights: [
-        lamp([0.4, 2.1, 0], 8, 0xffd9a0, 3),
-        lamp([stands.p[0], 2.3, stands.p[1] - 0.3], 5, 0xffb870, 3),
+        lamp([0.4, 2.1, 0], 8, 0xbfd6e4, 3),
+        lamp([stands.p[0], 2.3, stands.p[1] - 0.3], 5, 0xb4d2e6, 3),
         lamp([(gates[0] + gates[1]) / 2, 2.4, 0], 8, 0xa9c4e8, 1.8),
         lamp([urn[0] + 0.3, 2.1, urn[1] + 0.7], 8, 0xffb060, 6),
         lamp([(gap[0] + gap[1]) / 2, -3.2, 0], 9, 0x6fd6c8, 3.4),
-        lamp([(tables[0]![0] + tables[2]![0]) / 2, 2.3, 0], 6, 0xffc88a, 0.5),
+        lamp([(tables[0]![0] + tables[2]![0]) / 2, 2.3, 0], 6, 0xb4d2e6, 0.5),
         lamp([sitter[0] + 0.85, 1.25, sitter[1] - 0.6], 12, 0xffb95e, 7.5),
         lamp([length - 0.8, 2.3, -half + 0.8], 4, 0x86a0c8, 0.7),
       ],
+      shafts: cracks,
       voices: VOICES,
     };
   },
