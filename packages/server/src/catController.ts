@@ -40,7 +40,7 @@ const ASIDE = { steps: [32, 22], waitsMs: 1500, calmMs: 900 } as const;
 const IN_ARMS = { calmMs: 17_000, upToMs: 6_000, dozes: 0.6, wrigglesMs: 2_600 } as const;
 const LEAPS_OFF = { far: 20, held: 4.75, height: 1.07, turns: [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI] } as const;
 const MINUTE = 60_000;
-const SUN = { calls: 0.35, tempts: 0.8, shines: 0.6, enoughMs: 0.5 * MINUTE, along: 0.618, spots: 4, sides: [0.3, 0.68], roomy: 45, body: 10 } as const;
+const SUN = { id: "sun", calls: 0.35, tempts: 0.8, shines: 0.6, enoughMs: 0.5 * MINUTE, along: 0.618, spots: 4, sides: [0.3, 0.68], roomy: 45, body: 10 } as const;
 
 type Rest = Exclude<CatDoing, "stand" | "held">;
 
@@ -108,9 +108,11 @@ function placesInTheSun({ hallwayRect: hall }: OfficeLayout, furniture: readonly
   const day = Math.floor(seconds / DAY_SECONDS + 0.5);
   return Array.from({ length: SUN.spots }, (_, i): Place => {
     const at = { x: hall.x + hall.w * (0.1 + 0.8 * ((day * SUN.along + i / SUN.spots) % 1)), y: hall.y + hall.h * SUN.sides[(day + i) % 2]! };
-    return { furnitureId: "sun", spot: { ...at, height: 0, angle: -NOON_AZIMUTH }, doorstep: at, doings: ["sprawl"] };
+    return { furnitureId: SUN.id, spot: { ...at, height: 0, angle: -NOON_AZIMUTH }, doorstep: at, doings: ["sprawl"] };
   }).filter(({ spot }) => furniture.every(({ x, y }) => Math.hypot(x - spot.x, y - spot.y) > SUN.roomy));
 }
+
+const canStretchOut = (grid: OfficeNavGrid, { x, y }: Point2D): boolean => [1, -1].every((side) => hasClearLineOfSight(grid, x - SUN.body, y - SUN.body * side, x + SUN.body, y + SUN.body * side));
 
 function openDoorsOf({ janitorRoom }: OfficeLayout): readonly Collider[] {
   if (!janitorRoom) return [];
@@ -302,14 +304,13 @@ export class CatController {
     const untried = places.filter(({ furnitureId }) => furnitureId !== this.#place?.furnitureId);
     const back = untried.findIndex(({ spot }) => spot.x === this.#goesBackTo?.spot.x && spot.y === this.#goesBackTo.spot.y);
     this.#goesBackTo = null;
-    for (let next = back < 0 && random() < SUN.tempts ? untried.findIndex(({ furnitureId }) => furnitureId === "sun") : back; untried.length > 0; next = -1) {
+    for (let next = back < 0 && random() < SUN.tempts ? untried.findIndex(({ furnitureId }) => furnitureId === SUN.id) : back; untried.length > 0; next = -1) {
       const place = untried.splice(next < 0 ? Math.floor(random() * untried.length) : next, 1)[0]!;
       const { furnitureId, spot, doorstep, doings } = place;
       const path = [start, ...findOfficePath(grid, start, doorstep)].filter(({ x, y }, i, all) => i === 0 || x !== all[i - 1]!.x || y !== all[i - 1]!.y);
       const end = path.at(-1)!;
       if (Math.hypot(end.x - doorstep.x, end.y - doorstep.y) > REACHES) continue;
-      const isRoomy = [1, -1].every((side) => hasClearLineOfSight(grid, end.x - SUN.body, end.y - SUN.body * side, end.x + SUN.body, end.y + SUN.body * side));
-      if (furnitureId === "sun" && (!isRoomy || !this.#isSunny(startsAt + SUN.enoughMs))) continue;
+      if (furnitureId === SUN.id && !(this.#isSunny(startsAt + SUN.enoughMs) && canStretchOut(grid, end))) continue;
       const doing = doings[Math.floor(random() * doings.length)]!;
       const [shortest, longest] = RESTS[doing];
       this.#place = place;
