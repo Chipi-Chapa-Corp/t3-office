@@ -1,16 +1,17 @@
 import * as THREE from "three";
 import { letFly } from "./falling.ts";
-import type { Launch } from "./flight.ts";
+import { GRAVITY, type Launch } from "./flight.ts";
 import type { PlacingWorld } from "./placing.ts";
-import type { ThingSpec, Throw } from "./thing.ts";
+import type { ThingSpec } from "./thing.ts";
 
 const REACHED = { nearest: 2.5, furthest: 22 } as const;
 const FORGIVES = 0.3;
 const CHEST = 1.2;
 const CLOSE_ENOUGH = 0.12;
 const TRIES = 6;
+const GLIDES = 1.5;
 const STEEPEST = 0.9;
-const PACE = { least: 5.5, perMetre: 0.55, most: 1.25 } as const;
+const PACE = { least: 6, perMetre: 0.55 } as const;
 
 export function findFriend(people: Iterable<THREE.Vector3>, from: THREE.Vector3, yaw: number): THREE.Vector3 | null {
   let best: THREE.Vector3 | null = null;
@@ -25,12 +26,13 @@ export function findFriend(people: Iterable<THREE.Vector3>, from: THREE.Vector3,
   return best;
 }
 
-export function passTo(friend: THREE.Vector3, spec: ThingSpec, { speed }: Throw, launch: Pick<Launch, "at" | "turn">, spinOf: (velocity: THREE.Vector3) => THREE.Vector3, world: PlacingWorld): Launch {
+export function passTo(friend: THREE.Vector3, spec: ThingSpec, launch: Pick<Launch, "at" | "turn">, spinOf: (velocity: THREE.Vector3) => THREE.Vector3, world: PlacingWorld): Launch {
   const [dx, dz] = [friend.x - launch.at.x, friend.z - launch.at.z];
   const distance = Math.hypot(dx, dz);
-  const pace = Math.min(speed * PACE.most, PACE.least + distance * PACE.perMetre);
+  const pace = PACE.least + distance * PACE.perMetre;
   const chest = friend.y + CHEST;
-  let [yaw, up] = [Math.atan2(dx, dz), 0.1];
+  const falls = spec.body.type === "disc" ? GLIDES : GRAVITY;
+  let [yaw, up] = [Math.atan2(dx, dz), Math.asin(Math.min(1, (falls * distance) / pace ** 2)) / 2];
   let best: { readonly velocity: THREE.Vector3; readonly miss: number } | null = null;
   for (let i = 0; i < TRIES && (best === null || best.miss > CLOSE_ENOUGH); i += 1) {
     const velocity = new THREE.Vector3(Math.sin(yaw) * Math.cos(up), Math.sin(up), Math.cos(yaw) * Math.cos(up)).multiplyScalar(pace);

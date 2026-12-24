@@ -1,6 +1,6 @@
 import { ACCENTS } from "./accents.ts";
 import { raiseBackdrop } from "./backdrop.ts";
-import type { Building, Placement } from "./plan.ts";
+import type { Building, BuildingKind, Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { type Lot, surveyLots } from "./houses/house.ts";
 import { raiseHouse } from "./houses.ts";
@@ -14,6 +14,7 @@ import { DOOR_ZONE, heightOf, joineryOf, Site, TRIM } from "./site.ts";
 const BLOCK = 32;
 const SKYLINE_BLOCK = 96;
 const MONUMENTS = { ...LANDMARKS, ...ACCENTS };
+const FLOODLIT: ReadonlySet<BuildingKind> = new Set(["cathedral", "minster", "belfry", "opera"]);
 
 function raiseCivic(site: Site, b: Building): void {
   const m = site.stone;
@@ -94,8 +95,9 @@ export interface RaisedBlock {
 
 function raise(site: Site, b: Building, lots: ReadonlyMap<Building, Lot>, groundY: number): void {
   site.open(b, groundY);
+  site.stone.lightAtNight(FLOODLIT.has(b.kind) ? "floodlit" : b.kind === "backdrop" || b.kind === "horizon" ? "drowsy" : "homely");
   if (b.kind === "shop") return raiseHouse(site, b, lots.get(b)!);
-  if (b.kind === "backdrop") return raiseBackdrop(site.stone, b);
+  if (b.kind === "backdrop" || b.kind === "horizon") return raiseBackdrop(site.stone, b);
   if (b.kind === "civic") raiseCivic(site, b);
   else if (b.kind === "cinema") raiseCinema(site, b);
   else if (b.kind === "mural") raiseMural(site.stone, b);
@@ -106,7 +108,7 @@ function raise(site: Site, b: Building, lots: ReadonlyMap<Building, Lot>, ground
 function splitIntoBlocks(buildings: readonly Building[]): Iterable<{ readonly x: number; readonly z: number; readonly members: readonly Building[] }> {
   const blocks = new Map<string, { readonly x: number; readonly z: number; readonly members: Building[] }>();
   for (const b of buildings) {
-    const size = b.kind === "backdrop" ? SKYLINE_BLOCK : BLOCK;
+    const size = b.kind === "backdrop" || b.kind === "horizon" ? SKYLINE_BLOCK : BLOCK;
     const [x, z] = [(Math.floor(b.x / size) + 0.5) * size, (Math.floor(b.z / size) + 0.5) * size];
     const key = `${size}:${x}:${z}`;
     const block = blocks.get(key);

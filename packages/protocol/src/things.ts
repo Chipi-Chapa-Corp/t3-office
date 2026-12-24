@@ -7,6 +7,7 @@ const LONGEST_FLIGHT = 160;
 const LONGEST_FLIGHT_STEP = 3;
 const FURTHEST = 400;
 const MOST_WATERED = 40;
+export const LONGEST_NOTE = 60;
 
 const coordinate = z.number().min(-FURTHEST).max(FURTHEST);
 const share = z.number().min(-1.001).max(1.001);
@@ -41,9 +42,12 @@ const stepSchema = z.number().int().min(0).max(LAST_STEP);
 const landing = { frame: ThingFrameSchema, spot: ThingSpotSchema, flight: FlightSchema.nullable() };
 const departure = z.object({ frame: ThingFrameSchema, flight: FlightSchema }).nullable().default(null);
 
+const noteSchema = z.string().trim().min(1).max(LONGEST_NOTE);
+
 export const ThingStateSchema = z.object({
   id: ThingIdSchema,
   step: stepSchema,
+  note: noteSchema.optional(),
   place: z.discriminatedUnion("type", [
     z.object({ type: z.literal("held"), by: z.string(), isUsed: z.boolean() }),
     z.object({ type: z.literal("worn"), by: z.string() }),
@@ -60,6 +64,7 @@ const near = { x: z.number(), y: z.number() };
 export const TakeThingSchema = z.object({ type: z.literal("take_thing"), id: ThingIdSchema, ...near, isUsed: z.boolean() });
 export const UseThingSchema = z.object({ type: z.literal("use_thing"), id: ThingIdSchema, isUsed: z.boolean(), step: stepSchema });
 export const WearThingSchema = z.object({ type: z.literal("wear_thing"), id: ThingIdSchema, isWorn: z.boolean() });
+export const WriteThingSchema = z.object({ type: z.literal("write_thing"), id: ThingIdSchema, note: noteSchema });
 export const FinishThingSchema = z.object({ type: z.literal("finish_thing"), id: ThingIdSchema, departure });
 export const WaterThingsSchema = z.object({ type: z.literal("water_things"), id: ThingIdSchema, ids: z.array(ThingIdSchema).min(1).max(MOST_WATERED) });
 export const PutThingSchema = z.object({ type: z.literal("put_thing"), id: ThingIdSchema, ...landing });
@@ -71,6 +76,7 @@ export type ThingRequest =
   | z.infer<typeof TakeThingSchema>
   | z.infer<typeof UseThingSchema>
   | z.infer<typeof WearThingSchema>
+  | z.infer<typeof WriteThingSchema>
   | z.infer<typeof FinishThingSchema>
   | z.infer<typeof WaterThingsSchema>
   | z.infer<typeof PutThingSchema>

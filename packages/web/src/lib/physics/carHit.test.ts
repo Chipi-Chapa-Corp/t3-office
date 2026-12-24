@@ -10,7 +10,7 @@ import { Neighbourhood } from "../world/neighbourhood.ts";
 import { inQuad } from "../world/plan.ts";
 import type { VehiclePose } from "../vehicleRide.ts";
 import { createMap } from "./testing/officeMap.ts";
-import { listModelFiles, stubBrowser } from "./testing/realModels.ts";
+import { MODELS, stubBrowser } from "./testing/realModels.ts";
 
 const GRAVITY = 20.5;
 const PERSON = { yaw: 0, speed: 0, halfLength: 0.36 } as const;
@@ -41,7 +41,7 @@ function buildStreet(): Street {
 
 beforeAll(async () => {
   stubBrowser();
-  await Promise.all(listModelFiles().map((model) => loadModel(model)));
+  await Promise.all(MODELS.map((model) => loadModel(model)));
 }, 60_000);
 afterAll(() => {
   vi.unstubAllGlobals();

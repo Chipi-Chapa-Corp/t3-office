@@ -20,7 +20,7 @@ import type { HandsWorld } from "./thingHands.ts";
 import { ThingStore } from "./thingStore.ts";
 import { areas, HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
 
-const CALM_AIR = { dt: 1 / 60, rain: 0, particles: new ParticlePool3D(new THREE.Scene()), facing: new THREE.Quaternion(), isForDucks: () => false };
+const CALM_AIR = { dt: 1 / 60, rain: 0, clock: 0, particles: new ParticlePool3D(new THREE.Scene()), facing: new THREE.Quaternion(), isForDucks: () => false };
 const wallAt = (x: number, z: number, top: number) => createCollider(x / WORLD_SCALE, z / WORLD_SCALE, 0.1 / WORLD_SCALE, 6 / WORLD_SCALE, top);
 const TIP = { columns: [0], rows: [Math.round(0.85 / CELL)], outs: [0.15], span: [0, 0] };
 const body = { type: "round", radius: 0.14, bounce: 0.62, drag: 1.5 } as const;
@@ -203,7 +203,7 @@ describe("putting a guitar down", () => {
     const support = createCollider(HERE.x / WORLD_SCALE, (HERE.z + 1.4) / WORLD_SCALE, 6 / WORLD_SCALE, 0.1 / WORLD_SCALE, 3);
     const desk = createCollider(HERE.x / WORLD_SCALE, (HERE.z + 0.55) / WORLD_SCALE, 1 / WORLD_SCALE, 0.4 / WORLD_SCALE, table);
     press("E");
-    Object.assign(world, { colliders: [support, desk], supports: [support], surfaceIn: (around: THREE.Box3) => new Surface([wall], around, new Set()), outlineOf: () => TIP });
+    Object.assign(world, { colliders: [support, desk], supports: [support], surfaceIn: (around: THREE.Box3) => new Surface([wall], around, new Set()), *outlineOf() { return TIP; } });
     press("Q");
     const { at, turn } = stage.loose[0]!.spot;
     expect(new THREE.Vector3(1, 0, 0).applyQuaternion(new THREE.Quaternion(...turn)).y).toBeCloseTo(upright * Math.cos(0.22), 5);
@@ -215,7 +215,7 @@ it("leans the next thing beside the one that already leans there", () => {
   const { store, stage, world, press } = standWith(["dreadnought", "bass_guitar"]);
   const wall = new THREE.Mesh(new THREE.BoxGeometry(12, 3, 0.2).translate(HERE.x, 1.5, HERE.z + 1.4));
   const support = createCollider(HERE.x / WORLD_SCALE, (HERE.z + 1.4) / WORLD_SCALE, 6 / WORLD_SCALE, 0.1 / WORLD_SCALE, 3);
-  Object.assign(world, { colliders: [support], supports: [support], surfaceIn: (around: THREE.Box3) => new Surface([wall], around, new Set()), outlineOf: () => TIP });
+  Object.assign(world, { colliders: [support], supports: [support], surfaceIn: (around: THREE.Box3) => new Surface([wall], around, new Set()), *outlineOf() { return TIP; } });
   for (const kind of ["dreadnought", "bass_guitar"]) {
     store.update({ id: `${kind}:home`, step: 0, place: { type: "held", by: "me", isUsed: false } });
     press("Q");

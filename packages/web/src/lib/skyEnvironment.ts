@@ -29,14 +29,17 @@ function sample(profile: Profile, cosine: number): number {
 function spread(profile: Profile, lobe: Lobe): Profile {
   const rings = Array.from({ length: RINGS }, (_, i) => lobe((i + 0.5) / RINGS)).filter(({ weight }) => weight > 0);
   const total = rings.reduce((sum, { weight }) => sum + weight, 0) * SPOKES;
-  const spokes = Array.from({ length: SPOKES }, (_, i) => Math.cos((Math.PI * (i + 0.5)) / SPOKES));
+  const cosines = Float64Array.from(rings, ({ cosine }) => cosine);
+  const sines = cosines.map((cosine) => Math.sqrt(1 - cosine * cosine));
+  const weights = Float64Array.from(rings, ({ weight }) => weight);
+  const spokes = Float64Array.from({ length: SPOKES }, (_, i) => Math.cos((Math.PI * (i + 0.5)) / SPOKES));
   return profileOf((cosine) => {
     const sine = Math.sqrt(1 - cosine * cosine);
     let light = 0;
-    for (const ring of rings) {
-      const along = cosine * ring.cosine;
-      const across = sine * Math.sqrt(1 - ring.cosine * ring.cosine);
-      for (const spoke of spokes) light += ring.weight * sample(profile, along + across * spoke);
+    for (let ring = 0; ring < weights.length; ring += 1) {
+      const along = cosine * cosines[ring]!;
+      const across = sine * sines[ring]!;
+      for (let spoke = 0; spoke < SPOKES; spoke += 1) light += weights[ring]! * sample(profile, along + across * spokes[spoke]!);
     }
     return light / total;
   });
@@ -65,35 +68,40 @@ function skyChannel(channel: "r" | "g" | "b"): Profile {
 const sunGlow = (): Profile =>
   profileOf((cosine) => Math.max(cosine, 0) ** 12 * 0.28 + THREE.MathUtils.smoothstep(cosine, 0.96, 1) * 2.1);
 
-const FACES: readonly ((u: number, v: number) => readonly [number, number, number])[] = [
-  (u, v) => [1, -v, -u],
-  (u, v) => [-1, -v, u],
-  (u, v) => [u, 1, v],
-  (u, v) => [u, -1, -v],
-  (u, v) => [u, -v, 1],
-  (u, v) => [-u, -v, -1],
+const FACES: readonly { readonly ahead: THREE.Vector3Tuple; readonly right: THREE.Vector3Tuple; readonly down: THREE.Vector3Tuple }[] = [
+  { ahead: [1, 0, 0], right: [0, 0, -1], down: [0, -1, 0] },
+  { ahead: [-1, 0, 0], right: [0, 0, 1], down: [0, -1, 0] },
+  { ahead: [0, 1, 0], right: [1, 0, 0], down: [0, 0, 1] },
+  { ahead: [0, -1, 0], right: [1, 0, 0], down: [0, 0, -1] },
+  { ahead: [0, 0, 1], right: [1, 0, 0], down: [0, -1, 0] },
+  { ahead: [0, 0, -1], right: [-1, 0, 0], down: [0, -1, 0] },
 ];
 
 export function createSkyEnvironment(): THREE.CubeTexture {
+  const { toHalfFloat } = THREE.DataUtils;
   const blurred = [skyChannel("r"), skyChannel("g"), skyChannel("b"), sunGlow()].map((profile) => spread(profile, gaussian));
-  const opaque = THREE.DataUtils.toHalfFloat(1);
+  const opaque = toHalfFloat(1);
   const faces = FACES.map(() => ({ width: FACE_SIZE, height: FACE_SIZE, mipmaps: [] as THREE.CompressedTextureMipmap[] }));
   for (let level = 0; level < LEVELS; level += 1) {
     const size = FACE_SIZE >> level;
     const roughness = 1 - Math.sqrt(1 - level / (LEVELS - 1));
     const [red, green, blue, sun] = level === 0 ? blurred : blurred.map((profile) => spread(profile, ggx(roughness)));
-    FACES.forEach((directionOf, face) => {
+    FACES.forEach(({ ahead: [ax, ay, az], right: [rx, ry, rz], down: [lx, ly, lz] }, face) => {
       const data = new Uint16Array(size * size * 4);
+      let at = 0;
       for (let y = 0; y < size; y += 1) {
-        for (let x = 0; x < size; x += 1) {
-          const [dx, dy, dz] = directionOf(((x + 0.5) / size) * 2 - 1, ((y + 0.5) / size) * 2 - 1);
+        const v = ((y + 0.5) / size) * 2 - 1;
+        for (let x = 0; x < size; x += 1, at += 4) {
+          const u = ((x + 0.5) / size) * 2 - 1;
+          const dx = ax + rx * u + lx * v;
+          const dy = ay + ry * u + ly * v;
+          const dz = az + rz * u + lz * v;
           const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
           const height = dy / length;
           const glow = sample(sun!, (dx * SUNWARD.x + dy * SUNWARD.y + dz * SUNWARD.z) / length);
-          const at = (y * size + x) * 4;
-          data[at] = THREE.DataUtils.toHalfFloat(sample(red!, height) + SUN.r * glow);
-          data[at + 1] = THREE.DataUtils.toHalfFloat(sample(green!, height) + SUN.g * glow);
-          data[at + 2] = THREE.DataUtils.toHalfFloat(sample(blue!, height) + SUN.b * glow);
+          data[at] = toHalfFloat(sample(red!, height) + SUN.r * glow);
+          data[at + 1] = toHalfFloat(sample(green!, height) + SUN.g * glow);
+          data[at + 2] = toHalfFloat(sample(blue!, height) + SUN.b * glow);
           data[at + 3] = opaque;
         }
       }

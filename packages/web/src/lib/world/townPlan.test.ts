@@ -3,12 +3,13 @@ import { buildOfficeNavGrid, type OfficeNavGrid, WORLD_SCALE } from "@t3-office/
 import { loadModel } from "../modelLoader.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
-import { listModelFiles, stubBrowser } from "../physics/testing/realModels.ts";
+import { MODELS, stubBrowser } from "../physics/testing/realModels.ts";
 import { EDGE_MARGIN, PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { ACCENTS } from "./accents.ts";
 import { SIGNS } from "./houseRow.ts";
 import { ROAD_Y } from "./levels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
+import { LAMP } from "./townPlan.ts";
 import { boundsOf, type Building, type BuildingKind, inQuad, overlaps, padded, type Quad, toWorldSpot } from "./plan.ts";
 
 const TOUCHING = 0.12;
@@ -23,7 +24,7 @@ type Spot = readonly [number, number];
 
 beforeAll(async () => {
   stubBrowser();
-  await Promise.all(listModelFiles().map((model) => loadModel(model)));
+  await Promise.all(MODELS.map((model) => loadModel(model)));
 }, 60_000);
 afterAll(() => {
   vi.unstubAllGlobals();
@@ -81,6 +82,15 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
       ...(SPANS_THE_ROAD.has(building.kind) ? [] : streets).filter((street) => measureOverlap(corners, street) > 0).map(() => `${building.kind} on a road at ${building.x.toFixed(1)}, ${building.z.toFixed(1)}`),
     ]);
     expect(clashes).toEqual([]);
+  });
+
+  it("leaves dark between the street lamps, and lights nothing without one", () => {
+    const lamps = place.plan.placements.filter(({ asset }) => asset === "lamp");
+    const doubled = lamps.flatMap((a, i) => lamps.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.z - b.z) < LAMP.radius * 1.39).map((b) => `${a.x.toFixed(1)}, ${a.z.toFixed(1)} and ${b.x.toFixed(1)}, ${b.z.toFixed(1)}`));
+    expect(lamps.length).toBeGreaterThan(70);
+    expect(doubled).toEqual([]);
+    const pools = place.plan.glows.filter(({ radius }) => radius === LAMP.radius);
+    expect(pools.filter((pool) => !lamps.some(({ x, z }) => x === pool.x && z === pool.z))).toEqual([]);
   });
 
   it("has a shop of every trade", () => {

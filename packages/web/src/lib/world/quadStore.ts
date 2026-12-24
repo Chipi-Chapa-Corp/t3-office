@@ -92,6 +92,7 @@ function indexOf(quads: number): PackedGeometry["index"] {
 }
 
 export class QuadStore {
+  night = 0;
   readonly #corners = new Uint32Array(36);
   readonly #sections: readonly [Section, Section, Section];
   #west = 0;
@@ -184,10 +185,11 @@ export class QuadStore {
     words[normal + 2] = facing;
     words[normal + 3] = facing;
     const style = quad * 4 + room * 28;
-    words[style] = look;
-    words[style + 1] = look;
-    words[style + 2] = look;
-    words[style + 3] = look;
+    const dressed = look | this.night;
+    words[style] = dressed;
+    words[style + 1] = dressed;
+    words[style + 2] = dressed;
+    words[style + 3] = dressed;
   }
 
   get #count(): number {

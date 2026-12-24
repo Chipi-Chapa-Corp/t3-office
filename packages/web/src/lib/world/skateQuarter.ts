@@ -2,7 +2,7 @@ import { HOUSE_DEPTH } from "./houseRow.ts";
 import { BLOCK_Y, FRONT, GROUND_Y, WALK_WIDTH } from "./levels.ts";
 import type { Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
-import { LAMP_GLOW, type TownPlan } from "./townPlan.ts";
+import type { TownPlan } from "./townPlan.ts";
 
 const CORNER = HOUSE_DEPTH + 0.1;
 const MURAL = { kind: "mural", style: "deco", seed: 7, wall: "stucco", color: 0x8d8a84, roof: "flat", sign: -1, d: 0.3, floors: 1 } as const;
@@ -43,7 +43,7 @@ function layGrove(town: TownPlan, grove: Quad): void {
   const x = grove.x0 + 9.4;
   const z = (grove.z0 + grove.z1) / 2;
   town.put("bandstand", x, z, 0, 0.92);
-  town.glows.push({ x, z, radius: 6, color: LAMP_GLOW, strength: 1 });
+  town.glows.push({ x, z, radius: 6, color: THEME.lamplight, strength: 1 });
   const walk = [[grove.x1, grove.z0 + 1.2], [grove.x1 - 6, z + 0.6], [x + 3.4, z + 0.8], [grove.x0 + 1, grove.z1]] as const;
   town.path(walk.slice(0, 3), 1.6);
   town.path([[x - 2.6, z + 1.6], walk[3]], 1.6);
