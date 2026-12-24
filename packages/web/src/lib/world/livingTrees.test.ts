@@ -16,13 +16,14 @@ describe("birds in the trees", () => {
   let batch: KitBatch;
   let songbirds: Songbirds;
   let camera: THREE.PerspectiveCamera;
+  const focus = new THREE.Vector3(80, 1, 45);
 
   const birdsAt = () => {
     const drawn = batch.root.children[0] as THREE.BatchedMesh;
     return Array.from({ length: drawn.instanceCount / 3 }, (_, i) => new THREE.Vector3().setFromMatrixPosition(drawn.getMatrixAt(i * 3, new THREE.Matrix4())));
   };
   const live = (seconds: number, walkers: readonly THREE.Vector3[]) => {
-    for (let t = 0; t < seconds; t += 0.05) songbirds.update(walkers, camera, 0.05);
+    for (let t = 0; t < seconds; t += 0.05) songbirds.update(walkers, camera, focus, 0.05);
   };
 
   beforeAll(() => {
@@ -58,6 +59,20 @@ describe("birds in the trees", () => {
       expect(Math.abs(x - home.x)).toBeGreaterThan(9);
       expect(y).toBeGreaterThan(2);
     }
+  });
+
+  it("are not left hanging in the air when a tree opens up in front of a person", () => {
+    const drawn = batch.root.children[0] as THREE.BatchedMesh;
+    const shown = () => Array.from({ length: drawn.instanceCount / 3 }, (_, i) => drawn.getVisibleAt(i * 3));
+    const home = trees.find(({ x }) => Math.abs(x - birdsAt()[0]!.x) < 3)!;
+    const flock = birdsAt().map(({ x }) => Math.abs(x - home.x) < 3);
+    camera.position.set(home.x, 4, 12);
+    focus.set(home.x, 1, -4);
+    live(0.1, []);
+    expect(shown()).toEqual(flock.map((isHere) => !isHere));
+    focus.set(home.x + 40, 1, 20);
+    live(0.1, []);
+    expect(shown()).not.toContain(false);
   });
 });
 
