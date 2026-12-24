@@ -124,6 +124,19 @@ describe("somebody at the counter", () => {
     expect(visible()).toBeLessThan(before);
   });
 
+  it("brings the moon up over the counter for whoever finishes the bowl of the curtain", () => {
+    const { sit, wait, tap, notes, meal } = openBar();
+    const you = [sit(2)];
+    for (const code of ["KeyF", "KeyF", "KeyF", "KeyD", "KeyD", "KeyF", "KeyA", "KeyF"]) tap(code, you);
+    expect(meal(2)!.items).toEqual(["shoyu", "noodles", "seaweed", "egg"]);
+    expect(notes.has("moons")).toBe(false);
+    for (let i = 0; i < 2; i += 1) {
+      wait(5, you, ["Space"]);
+      wait(0.5, you);
+    }
+    expect(notes.get("moons")!.work).toBe("1.1");
+  });
+
   it("steams only while there is broth in the bowl", () => {
     const { sit, wait, tap, shown } = openBar();
     const you = [sit(2)];

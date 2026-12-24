@@ -4,8 +4,11 @@ import { bubble, slurp } from "../kitchen/sounds.ts";
 import { type Source, steam, type Wisp } from "../kitchen/steam.ts";
 import type { Guest, LiveRoom, Moment, Piece, Running, SeatKey } from "../venue.ts";
 import { lay, type Lump, sized } from "./heaps.ts";
-import { canSlurp, contentOf, filled, isBroth, isEaten, type Item, ITEMS, leftOf, type Meal, MOUTHFULS, POTTERY, readMeal, servedBowl, takes, writeMeal } from "./meal.ts";
+import { canSlurp, contentOf, filled, isBroth, isEaten, type Item, ITEMS, leftOf, type Meal, MOUTHFULS, POTTERY, servedBowl, takes, writeMeal } from "./meal.ts";
+import { isMoonBowl } from "./moon.ts";
+import { oneMoreMoon } from "./night.ts";
 import { before, bowlAt, type Ground, onTheBench, PLACES, trayAt } from "./places.ts";
+import { houseMealAt, servedAt } from "./served.ts";
 import { COUNTER, HEARTH } from "./sizes.ts";
 
 const PARTS = 26;
@@ -28,17 +31,6 @@ export const SEAT_KEYS: readonly SeatKey[] = [
   { code: "KeyF", label: "F", verb: "Take" },
   { code: "Space", label: "Space", verb: "Slurp" },
 ];
-
-const HOUSE: readonly (readonly Item[])[] = [
-  ["shoyu", "noodles", "pork", "egg", "seaweed", "naruto", "bamboo", "scallions"],
-  ["miso", "noodles", "pork", "corn", "butter", "seaweed", "scallions"],
-  ["tonkotsu", "noodles", "egg", "pork", "seaweed", "chili"],
-];
-const SERVED = [0, 3, 4, 6, 8];
-const houseMealAt = (seat: number): Meal | null => {
-  const nth = SERVED.indexOf(seat);
-  return nth < 0 ? null : { bowl: nth % HOUSE.length, items: HOUSE[nth % HOUSE.length]!, mouthfuls: 0 };
-};
 
 const STEAMING: readonly Source[] = [
   ...PLACES.flatMap((place, seat) => {
@@ -69,15 +61,20 @@ function fly(lumps: readonly Lump[], from: Ground, to: Ground, share: number): P
   });
 }
 
+const NIGHT_SEA = 0x1b2550;
+const moonlit = (lumps: readonly Lump[]): readonly Lump[] =>
+  lumps.flatMap((one, i): Lump[] => (one.asset === "broth" ? [{ ...one, tint: NIGHT_SEA }] : one.asset !== "egg_half" ? [one] : i > 0 ? [] : [{ ...one, asset: "moon", turn: [0, 0, 0] }]));
+
 function dish(meal: Meal, ground: Ground, back: number, seconds: number): Piece[] {
   const [newest, isFresh] = [meal.items.at(-1), meal.mouthfuls === 0];
   const bowl = servedBowl(meal.bowl);
   const share = seconds / TIMES.flies;
+  const dressed = isMoonBowl(meal) ? moonlit : (lumps: readonly Lump[]) => lumps;
   const shelf: Ground = { across: 0.3, deep: -back - 0.15, up: 1.52, turn: 0 };
   return [
     ...(!newest && isFresh && share < 1 ? fly(bowl, shelf, ground, share) : lay(bowl, ground)),
     ...leftOf(meal).flatMap((item) => {
-      const lumps = filled(meal, item, item === newest && isFresh ? ease(seconds / TIMES.pours) : 1);
+      const lumps = dressed(filled(meal, item, item === newest && isFresh ? ease(seconds / TIMES.pours) : 1));
       return item === newest && isFresh && share < 1 && !isBroth(item) ? fly(lumps, sourceOf(item, back), ground, share) : lay(lumps, ground);
     }),
   ];
@@ -123,10 +120,7 @@ export function eat({ room, notes, move, show, play, bend, direct }: LiveRoom<Mo
   const seatOf = ({ seat }: Guest) => Number(seat!.split("-")[1]) - 1;
   let heldBefore: ReadonlySet<string> = new Set();
   let [chosen, breath, cheeredAt] = [0, 0, -Infinity];
-  const look = (seat: number, clock: number) => {
-    const note = notes.read(`bowl${seat}`);
-    return { at: note?.at ?? 0, meal: readMeal(note, houseMealAt(seat)), seconds: note ? Math.max(0, clock - note.at / 1000) : Infinity };
-  };
+  const look = (seat: number, clock: number) => servedAt(notes, seat, clock);
   const set = (seat: number, meal: Meal) => notes.write(`bowl${seat}`, writeMeal(meal));
 
   function draw(seat: number, clock: number): void {
@@ -190,7 +184,9 @@ export function eat({ room, notes, move, show, play, bend, direct }: LiveRoom<Mo
     if (pressed("KeyF") && takes(meal, ITEMS[chosen]!)) set(seat, { ...meal, items: [...meal.items, ITEMS[chosen]!] });
     else if (held.has("Space") && breath < BREATH && canSlurp(meal)) {
       breath += 1;
-      set(seat, { ...meal, mouthfuls: Math.min(MOUTHFULS, meal.mouthfuls + 1) });
+      const mouthfuls = meal.mouthfuls + 1;
+      set(seat, { ...meal, mouthfuls });
+      if (mouthfuls === MOUTHFULS && isMoonBowl(meal)) oneMoreMoon({ notes }, seat);
     }
   }
 

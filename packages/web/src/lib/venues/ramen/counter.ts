@@ -1,10 +1,11 @@
 import { Carver } from "../../world/carver.ts";
-import { blend, CHROME_CODE, LACQUER_CODE, type Vec } from "../../world/sculptor.ts";
+import { blend, CHROME_CODE, LACQUER_CODE, LAMP_CODES, type Vec } from "../../world/sculptor.ts";
 import { any, BRASS, IRON } from "../../world/shopJoinery.ts";
 import { GLOSSY } from "../kitchen/ingredients.ts";
 import { every, sweep, trackAround } from "../kitchen/sweep.ts";
 import { COUNTER, STOOL_HEIGHT } from "./sizes.ts";
 
+const TAU = Math.PI * 2;
 const HINOKI = [0xc9965c, 0xbf8b50, 0xd3a36a] as const;
 const HINOKI_EDGE = 0xa06c3a;
 const CHARRED = [0x37302e, 0x2d2829, 0x423734, 0x322b2b] as const;
@@ -82,6 +83,7 @@ export const stool = (): Carver => {
   return a;
 };
 
+export const LANTERN = { warm: 4, moon: 8 } as const;
 const TABLEWARE = 0.12;
 
 const condimentTray = (): Carver => {
@@ -153,7 +155,8 @@ export const lantern = (): Carver => {
     const t = i / (ribs * 2);
     return [0.082 + 0.082 * Math.sin(Math.PI * (0.06 + t * 0.88)) ** 0.62 - (i % 2 ? 0 : 0.0065), t * 0.38];
   });
-  a.lathe(profile, [0, 0, -0.84], 0xe2482c, 18, { smooth: 20, glow: true, foot: 0xf47a3a, isOpen: true });
+  a.lathe(profile, [0, 0, -0.84], 0xe2482c, 18, { smooth: 20, code: LAMP_CODES.left, foot: 0xf47a3a, isOpen: true });
+  for (let i = 0; i < 4; i += 1) a.lathe([[0.062, 0], [0.05, 0.009], [0, 0.013]], [Math.sin((i / 4) * TAU) * 0.157, -Math.cos((i / 4) * TAU) * 0.157, -0.65], 0xf3ecd2, 14, { code: LAMP_CODES.right, turn: [Math.PI / 2, 0, (i / 4) * TAU], isOpen: true });
   for (const z of [-0.868, -0.468]) a.cylinder(0.098, 0.03, [0, 0, z], 0x1f1a1a, 0.005, 16, GLOSSY);
   a.box([0.014, 0.014, 0.13], [0, 0, -0.93], 0xd9a03f, 0.004);
   return a;

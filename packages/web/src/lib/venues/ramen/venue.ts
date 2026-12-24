@@ -5,6 +5,8 @@ import { basketSpots } from "./hearth.ts";
 import { eat, type Mover, SEAT_KEYS, tableware } from "./eating.ts";
 import { lay, lump, TRAYS } from "./heaps.ts";
 import { POTTERY } from "./meal.ts";
+import { TABLETS } from "./moon.ts";
+import { type NightMover, nightfall, nightThings } from "./night.ts";
 import { before, BOWL_AWAY, type Place, PLACES, TO_COUNTER, trayAt } from "./places.ts";
 import { BENCH, COUNTER, HEARTH, STOOL_HEIGHT } from "./sizes.ts";
 
@@ -51,13 +53,17 @@ function layPlace(place: Place, i: number): Piece[] {
   ];
 }
 
+function hangTablets(across: number, deep: number, up: number, turn: number): Piece[] {
+  return Array.from({ length: TABLETS }, (_, i) => {
+    const aside = (i - (TABLETS - 1) / 2) * 0.15;
+    return stand(DISHES_OF_THE_DAY[i % 3]!, across + Math.cos(turn) * aside + Math.sin(turn) * 0.014, deep + Math.sin(turn) * aside - Math.cos(turn) * 0.014, up, turn, { tint: i % 5 === 2 ? 0xc94a34 : PLANKS[i % PLANKS.length]!, roll: ((i * 7) % 5 - 2) * 0.012 });
+  });
+}
+
 function hangMenu(across: number, deep: number, up: number, turn: number): Piece[] {
   return [
     stand("menu_rail", across, deep, up, turn),
-    ...Array.from({ length: 12 }, (_, i) => {
-      const aside = (i - 5.5) * 0.15;
-      return stand(DISHES_OF_THE_DAY[i % 3]!, across + Math.cos(turn) * aside + Math.sin(turn) * 0.014, deep + Math.sin(turn) * aside - Math.cos(turn) * 0.014, up, turn, { tint: i % 5 === 2 ? 0xc94a34 : PLANKS[i % PLANKS.length]!, roll: ((i * 7) % 5 - 2) * 0.012 });
-    }),
+    ...hangTablets(across, deep, up, turn),
   ];
 }
 
@@ -66,13 +72,15 @@ function wave({ back }: Room, clock: number): Piece {
   return { ...stand("cat_paw", CAT.across + 0.07, -back - CAT.fromWall - 0.01, BENCH.top + 0.12), pitch: beckon * WAVE.reach };
 }
 
+const turningTablets = ({ back }: Room): Piece[] => hangTablets(2.55, -back - 0.02, 2.16, 0);
+
 const lanternSpots = [
   ...[-1.85, -0.62, 0.62, 1.85].map((across) => [across, TO_COUNTER + 0.25] as const),
   ...[1.5, 2.9].flatMap((far) => [-SIDE, SIDE].map((across) => [across, TO_COUNTER + far] as const)),
 ];
 
 export default {
-  furnish(room): Furnishing<"paw" | Mover> {
+  furnish(room): Furnishing<"paw" | Mover | NightMover> {
     const { halfWidth, back, height } = room;
     const wall = -back;
     const bench = wall - BENCH.depth / 2;
@@ -109,7 +117,7 @@ export default {
         ...lay(SLICED, { across: -0.63, deep: bench - 0.03, up: BENCH.top + 0.052, turn: 0 }),
         ...[0, 1, 2, 3, 4, 5].flatMap((i) => lay([NEST], { across: 2.335 + (i % 3) * 0.155, deep: 0.675 + Math.floor(i / 3) * 0.15, up: 0.912, turn: i * 1.7 })),
         stand("bowl_shelf", 0.3, wall - 0.16, 1.5),
-        ...hangMenu(2.55, wall - 0.02, 2.16, 0),
+        stand("menu_rail", 2.55, wall - 0.02, 2.16),
         ...hangMenu(halfWidth - 0.03, 3.6, 2.06, -QUARTER),
         stand("nook_curtain", -2.55, wall - 0.06, 2),
         stand("lucky_cat", CAT.across, wall - CAT.fromWall, BENCH.top),
@@ -125,7 +133,7 @@ export default {
         stand("water_jug", 0.17 - halfWidth, 1.84, 0.825, QUARTER),
         ...Array.from({ length: 6 }, (_, i) => stand("cup", 0.12 - halfWidth + Math.floor(i / 2) * 0.085, 2.03 + (i % 2) * 0.09, 0.825, 0, { tint: 0xd9ecee })),
       ],
-      moving: { paw: wave(room, 0), ...tableware(lanternSpots, height) },
+      moving: { paw: wave(room, 0), ...tableware(lanternSpots, height), ...nightThings(room, turningTablets(room)) },
       panes: [],
       seats: { stool: [pose([0, STOOL_HEIGHT, 0], Math.PI)] },
       keys: { stool: SEAT_KEYS },
@@ -139,12 +147,14 @@ export default {
   run(live) {
     const { room, move, play } = live;
     const eating = eat(live, lanternSpots, KEEPER);
+    const darken = nightfall(live, { lanterns: lanternSpots.length, tablets: turningTablets(room), keeper: KEEPER, lamps: [LAMPLIGHT, FIRELIGHT] });
     return {
       step(moment) {
         move("paw", wave(room, moment.clock));
         for (const across of [-0.5, 0.5]) if (Math.random() < BUBBLES_PER_SECOND * moment.dt) play(bubble, [across, POT_TOP + 0.4, -HEARTH_DEEP]);
         eating.step(moment);
+        darken(moment.guests, moment.clock, moment.dt);
       },
     };
   },
-} satisfies Venue<"paw" | Mover>;
+} satisfies Venue<"paw" | Mover | NightMover>;

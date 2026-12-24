@@ -32,3 +32,20 @@ export function slurp(ctx: BaseAudioContext, volume: number): AudioNode {
   source.start();
   return envelope;
 }
+
+export const pluck = (hertz: number, isLow: boolean) =>
+  function pluck(ctx: BaseAudioContext, volume: number): AudioNode {
+    const [seconds, envelope] = [isLow ? 3.2 : 1.6, ctx.createGain()];
+    for (const [partial, share] of [[1, 1], [2.01, 0.32], [3.98, 0.1]] as const) {
+      const [tone, body] = [ctx.createOscillator(), ctx.createGain()];
+      tone.type = "triangle";
+      tone.frequency.value = hertz * partial;
+      body.gain.setValueAtTime(share, ctx.currentTime);
+      body.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + seconds / partial);
+      tone.connect(body).connect(envelope);
+      tone.start();
+      tone.stop(ctx.currentTime + seconds);
+    }
+    envelope.gain.value = volume * (isLow ? 0.16 : 0.12);
+    return envelope;
+  };

@@ -1,6 +1,7 @@
 import type { Answer } from "../../world/register.ts";
 import type { Recipes } from "../venue.ts";
 import { wisp } from "../kitchen/steam.ts";
+import { star } from "./night.ts";
 import { DISHES } from "./bowl.ts";
 import { counter, lantern, stool, TABLE } from "./counter.ts";
 import { brothPot, burner, chiliBraid, garlicBraid, hearth, ladle, noodleBoiler, rack, strainer } from "./hearth.ts";
@@ -25,12 +26,13 @@ export const MODELS = {
   ...PANTRY,
   ...DISHES,
   wisp,
+  star,
 } satisfies Recipes;
 
 export const ANSWERS = {
   counter: "built in",
   stool: "use",
-  lantern: "owes use",
+  lantern: "use",
   hearth: "built in",
   burner: "owes use",
   broth_pot: "owes use",
@@ -52,9 +54,9 @@ export const ANSWERS = {
   splash: "built in",
   bowl_shelf: "built in",
   menu_rail: "built in",
-  tablet_bowl: "owes use",
-  tablet_egg: "owes use",
-  tablet_swirl: "owes use",
+  tablet_bowl: "use",
+  tablet_egg: "use",
+  tablet_swirl: "use",
   noodle_table: "built in",
   nook_curtain: "built in",
   lucky_cat: "owes use",
@@ -90,6 +92,8 @@ export const ANSWERS = {
   corn_pinch: "use",
   butter: "use",
   chili_threads: "use",
+  moon: "use",
   wisp: "backdrop",
+  star: "backdrop",
   tray: "owes use",
 } satisfies Readonly<Record<keyof typeof MODELS, Answer>>;

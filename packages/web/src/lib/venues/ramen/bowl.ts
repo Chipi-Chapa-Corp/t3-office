@@ -1,5 +1,6 @@
 import { Carver } from "../../world/carver.ts";
 import { blend, LACQUER_CODE, PAINT_CODE, type Vec } from "../../world/sculptor.ts";
+import { LIT } from "../../world/shopJoinery.ts";
 import { bambooShoot, cornKernel, fishCake, GLOSSY, halfEgg, noodleStrand, porkSlice, scallionRing, scattered, seaweedSheet } from "../kitchen/ingredients.ts";
 
 const TAU = Math.PI * 2;
@@ -81,6 +82,13 @@ export const DISHES = {
     for (let i = 0; i < 16; i += 1) {
       const [x, y, turn] = [(a.random() - 0.5) * 0.1, (a.random() - 0.5) * 0.1, a.random() * TAU];
       a.tube([-1, -0.2, 0.5, 1].map((t): Vec => [x + Math.cos(turn) * t * 0.09, y + Math.sin(turn) * t * 0.09 + 0.02 * Math.sin(t * 5 + i), 0.05 * (1 - t * t) + a.random() * 0.02]), 0.0042, blend(0x9c1c14, 0xe23c1c, a.random()), 3, GLOSSY);
+    }
+  }),
+  moon: carve(1216, 0, (a) => {
+    a.ball(0.1, FLAT, 0xf6efcf, 3, LIT);
+    for (const [turn, up, r] of [[0.4, 0.3, 0.03], [1.5, -0.2, 0.022], [2.6, 0.5, 0.018], [3.7, 0.1, 0.034], [5.1, -0.4, 0.024], [5.4, 0.45, 0.016]] as const) {
+      const flat = Math.sqrt(1 - up * up);
+      a.ball(r, [Math.cos(turn) * flat * 0.096, Math.sin(turn) * flat * 0.096, up * 0.096], 0xd8cfae, 1, { ...LIT, stretch: [1 - 0.6 * Math.abs(Math.cos(turn) * flat), 1 - 0.6 * Math.abs(Math.sin(turn) * flat), 1 - 0.6 * Math.abs(up)] });
     }
   }),
   tray: carve(1215, 0.4, (a) => {
