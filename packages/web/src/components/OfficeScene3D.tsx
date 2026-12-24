@@ -3846,10 +3846,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const press = (e: PointerAim) => {
       propsRef.current.soundEngine.unlock();
-      if (viewpoint.takesPress(e.button)) {
-        e.preventDefault();
-        return;
-      }
+      if (viewpoint.takesPress(e.button)) return;
       if (e.button === 1) {
         e.preventDefault();
         orbiting = true;
