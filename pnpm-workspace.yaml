@@ -1,0 +1,9 @@
+packages:
+  - packages/*
+
+allowBuilds:
+  esbuild: true
+  koffi: false
+
+patchedDependencies:
+  opusscript@0.1.1: patches/opusscript@0.1.1.patch
