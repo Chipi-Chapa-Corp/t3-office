@@ -160,12 +160,15 @@ export const bicycle: ThingSpec = {
     put: { roll: -0.12, lift: 0, motion: { ...AT_REST, stands: true } },
     dropped: { roll: -1.21, lift: 0.03, motion: { ...AT_REST, steer: 0.3 } },
   },
-  beside: [0.46, 0.1],
+  isSolid: true,
+  carry: { type: "beside", offset: [0.46, 0.1], grip: [-0.27, 1.03, 0.2] },
+  sound: (sounds, moment) => (moment === "take" ? sounds.playSitSound() : sounds.playStandSound()),
   use: {
     type: "ride",
     start: "Ride",
     stop: "Get off",
     seat: { hip: [-0.27, 0.985], grips: [0.2, 1.03, 0.27], crank: CRANK, crankLength: CRANK_LENGTH, pedalSpread: PEDAL_SPREAD, wheelBase: FRONT[0] - REAR[0], metresPerPedalTurn: 5.4 },
+    signals: { keys: { Space: 0 }, hint: ["Space", "Ring"], sound: (sounds, _signal, loudness) => sounds.playBicycleBell(loudness) },
   },
 };
 

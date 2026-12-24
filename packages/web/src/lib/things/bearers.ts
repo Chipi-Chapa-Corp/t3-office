@@ -1,83 +1,150 @@
 import * as THREE from "three";
-import { type CyclistBody, Cyclist, reachWithArm } from "./cyclist3d.ts";
+import { type BearerBody, reachWithArm, showHead } from "./bearerBody.ts";
+import { Cyclist } from "./cyclist3d.ts";
 import { specOf } from "./catalog.ts";
-import { AT_REST, type ThingSpec } from "./thing.ts";
+import { holdThing, wearThing } from "./holding.ts";
+import { AT_REST, type Hold, type ThingCarry, type ThingMotion, type ThingSpec, type ThingUse } from "./thing.ts";
 import type { Carriage } from "./thingStage.ts";
-import type { ThingStore } from "./thingStore.ts";
+import type { HeldThing, ThingStore } from "./thingStore.ts";
 
 const HAND_OUT = 0.25;
+const GRASP_SECONDS = 0.18;
+const RAISE_SPEED = 9;
+const BEAT_SECONDS: Readonly<Record<Exclude<ThingUse["type"], "ride">, number>> = { throw: 0.3, eat: 0.75, read: 0.65, play: 0.5, wear: 0.3 };
 
 export interface BearerStep {
-  readonly body: CyclistBody;
+  readonly body: BearerBody;
   readonly distance: number;
   readonly yaw: number;
   readonly slope: number;
   readonly dt: number;
+  readonly view: THREE.Matrix4 | null;
 }
 
 interface Bearer {
   readonly id: string;
-  readonly isUsed: boolean;
-  readonly body: CyclistBody;
+  readonly body: BearerBody;
   readonly cyclist: Cyclist | null;
   readonly matrix: THREE.Matrix4;
-  travel: number;
+  motion: ThingMotion;
+  grasp: number;
+  used: number;
+}
+
+interface Hat {
+  readonly id: string;
+  readonly body: BearerBody;
+  readonly matrix: THREE.Matrix4;
+  isSeen: boolean;
 }
 
 const grip = new THREE.Vector3();
 
+function usedHold(use: ThingUse, carry: Hold, signal: number, beat: number): Hold {
+  if (use.type === "eat" || use.type === "read") return use.hold;
+  return use.type === "play" ? use.hold(signal, beat) : carry;
+}
+
 export class ThingBearers {
   readonly #store: ThingStore;
   readonly #bearers = new Map<string, Bearer>();
+  readonly #hats = new Map<string, Hat>();
 
   constructor(store: ThingStore) {
     this.#store = store;
   }
 
   isRiding(avatarId: string): boolean {
-    return this.#store.heldBy(avatarId)?.isUsed ?? false;
+    const held = this.#store.heldBy(avatarId);
+    return Boolean(held?.isUsed) && specOf(held!.id)?.use.type === "ride";
   }
 
-  pose(avatarId: string, { body, distance, yaw, slope, dt }: BearerStep): void {
+  wearsHat(avatarId: string): boolean {
+    return this.#store.wornBy(avatarId) !== null;
+  }
+
+  isHolding(avatarId: string): boolean {
+    return this.#bearers.has(avatarId);
+  }
+
+  pose(avatarId: string, step: BearerStep): void {
+    this.#poseHat(avatarId, step);
     const held = this.#store.heldBy(avatarId);
     const spec = held && specOf(held.id);
+    const isRiding = this.isRiding(avatarId);
     let bearer = this.#bearers.get(avatarId);
-    if (bearer && (!spec || bearer.id !== held.id || bearer.isUsed !== held.isUsed || bearer.body !== body)) {
+    if (bearer && (!spec || bearer.id !== held.id || (bearer.cyclist !== null) !== isRiding || bearer.body !== step.body)) {
       bearer.cyclist?.getOff();
+      showHead(bearer.body, true);
       this.#bearers.delete(avatarId);
       bearer = undefined;
     }
     if (!spec) return;
     if (!bearer) {
-      bearer = { id: held.id, isUsed: held.isUsed, body, cyclist: held.isUsed ? new Cyclist(body, spec.use.seat, yaw) : null, matrix: new THREE.Matrix4(), travel: 0 };
+      const { body } = step;
+      const cyclist = isRiding && spec.use.type === "ride" ? new Cyclist(body, spec.use.seat, step.yaw) : null;
+      bearer = { id: held.id, body, cyclist, matrix: new THREE.Matrix4(), motion: AT_REST, grasp: 0, used: 0 };
       this.#bearers.set(avatarId, bearer);
     }
-    bearer.travel += distance;
+    showHead(bearer.body, step.view === null);
+    bearer.grasp = Math.min(1, bearer.grasp + step.dt / GRASP_SECONDS);
     if (bearer.cyclist) {
-      bearer.cyclist.step(distance, yaw, dt);
-      bearer.cyclist.sit(slope);
+      bearer.cyclist.step(step.distance, step.yaw, step.dt);
+      bearer.cyclist.sit(step.slope);
       bearer.matrix.copy(bearer.cyclist.matrix);
-    } else this.#walkBeside(bearer, spec, yaw);
+      bearer.motion = bearer.cyclist.motion;
+    } else if (spec.carry.type === "beside") this.#walkBeside(bearer, spec.carry, step);
+    else this.#hold(bearer, held, spec, spec.carry, step);
   }
 
-  carriageOf(avatarId: string): Carriage | null {
+  carriageOf(avatarId: string, id: string): Carriage | null {
     const bearer = this.#bearers.get(avatarId);
-    if (!bearer) return null;
-    return { matrix: bearer.matrix, motion: bearer.cyclist?.motion ?? { ...AT_REST, travel: bearer.travel } };
+    if (bearer?.id === id) return bearer;
+    const hat = this.#hats.get(avatarId);
+    return hat?.id === id && hat.isSeen ? { matrix: hat.matrix, motion: AT_REST } : null;
   }
 
   forget(isPresent: (avatarId: string) => boolean): void {
-    for (const avatarId of this.#bearers.keys()) if (!isPresent(avatarId)) this.#bearers.delete(avatarId);
+    for (const known of [this.#bearers, this.#hats]) for (const avatarId of known.keys()) if (!isPresent(avatarId)) known.delete(avatarId);
   }
 
-  #walkBeside({ matrix, body }: Bearer, { beside: [side, ahead], use }: ThingSpec, yaw: number): void {
-    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+  #poseHat(avatarId: string, { body, view }: BearerStep): void {
+    const id = this.#store.wornBy(avatarId);
+    const spec = id && specOf(id);
+    let hat = this.#hats.get(avatarId);
+    if (hat && (hat.id !== id || hat.body !== body)) {
+      this.#hats.delete(avatarId);
+      hat = undefined;
+    }
+    if (!spec || spec.use.type !== "wear") return;
+    if (!hat) {
+      hat = { id, body, matrix: new THREE.Matrix4(), isSeen: true };
+      this.#hats.set(avatarId, hat);
+    }
+    hat.isSeen = view === null;
+    wearThing(hat.body, spec.use.on, hat.matrix);
+  }
+
+  #hold(bearer: Bearer, { id, step, isUsed }: HeldThing, { use }: ThingSpec, carry: Hold, { dt, view }: BearerStep): void {
+    if (use.type === "ride") return;
+    const signal = this.#store.lastSignal(id);
+    const seconds = use.type === "play" ? (signal?.seconds ?? Infinity) : this.#store.secondsSinceStep(id);
+    const beat = Math.min(1, seconds / BEAT_SECONDS[use.type]);
+    const wish = use.type === "eat" ? Math.sin(Math.PI * beat) : isUsed ? 1 : 0;
+    bearer.used = use.type === "eat" ? wish : bearer.used + (wish - bearer.used) * (1 - Math.exp(-dt * RAISE_SPEED));
+    bearer.motion = { ...AT_REST, step, beat, used: bearer.used };
+    holdThing(bearer.body, carry, usedHold(use, carry, signal?.signal ?? 0, beat), bearer.used, bearer.grasp, view, bearer.matrix);
+  }
+
+  #walkBeside(bearer: Bearer, { offset: [side, ahead], grip: [spread, height, forward] }: Extract<ThingCarry, { type: "beside" }>, { yaw, distance }: BearerStep): void {
+    const { matrix, body } = bearer;
     const { root } = body.gait;
+    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+    bearer.motion = { ...AT_REST, travel: bearer.motion.travel + distance };
     matrix.makeRotationY(yaw).setPosition(root.position.x + side * cos + ahead * sin, root.position.y, root.position.z - side * sin + ahead * cos);
-    const [forward, height, spread] = use.seat.grips;
     const arm = body.arms[1];
     arm.shoulder.parent!.updateWorldMatrix(true, false);
-    arm.shoulder.parent!.worldToLocal(grip.set(-spread, height, forward).applyMatrix4(matrix)).sub(arm.shoulder.position);
+    arm.shoulder.parent!.worldToLocal(grip.set(spread, height, forward).applyMatrix4(matrix)).sub(arm.shoulder.position);
     reachWithArm(arm, grip, HAND_OUT);
   }
 }

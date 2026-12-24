@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { type Look, decodeLook } from "@t3-office/protocol";
 import type { GaitBody } from "../gait3d.ts";
-import { type CyclistBody, measureCyclist } from "../things/cyclist3d.ts";
+import { type BearerBody, measureBearer } from "../things/bearerBody.ts";
 import { type Body, STATURES, WRIST_DROP, shapeBody } from "./anatomy.ts";
 import { BONES, type Bone } from "./form.ts";
 import { FOOTPRINT } from "./shoes.ts";
@@ -99,11 +99,11 @@ export function gaitBodyOf(root: THREE.Object3D, skeleton: Skeleton): GaitBody {
   };
 }
 
-export function cyclistBodyOf(gait: GaitBody, { leftArm, leftElbow, leftHand, rightArm, rightElbow, rightHand }: Skeleton): CyclistBody {
-  return measureCyclist(gait, [{ shoulder: leftArm, elbow: leftElbow, hand: leftHand }, { shoulder: rightArm, elbow: rightElbow, hand: rightHand }]);
+export function bearerBodyOf(gait: GaitBody, { leftArm, leftElbow, leftHand, rightArm, rightElbow, rightHand }: Skeleton): BearerBody {
+  return measureBearer(gait, [{ shoulder: leftArm, elbow: leftElbow, hand: leftHand }, { shoulder: rightArm, elbow: rightElbow, hand: rightHand }]);
 }
 
-const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
+const hidden = new THREE.Matrix4();
 const down = new THREE.Vector3();
 const pitched = new THREE.Matrix4();
 const skirt = new THREE.Matrix4();
@@ -138,6 +138,8 @@ export function writeBones(target: Float32Array, start: number, skeleton: Skelet
       writeBone(target, at, skirt, x, y, z);
       return;
     }
-    writeBone(target, at, bone === "mouth" && !skeleton.mouth.visible ? HIDDEN : skeleton[bone].matrixWorld, x, y, z);
+    const { matrixWorld } = skeleton[bone];
+    const isSeen = skeleton[bone].visible && (bone !== "mouth" || skeleton.head.visible);
+    writeBone(target, at, isSeen ? matrixWorld : hidden.makeScale(0, 0, 0).copyPosition(matrixWorld), x, y, z);
   });
 }

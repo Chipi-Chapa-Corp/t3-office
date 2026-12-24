@@ -3,6 +3,7 @@ import { type Vec, blend, mix } from "../world/sculptor.ts";
 import { type Body, NECK_BASE, SIDES, steps, torsoBind, turns } from "./anatomy.ts";
 import { CROWN, headPoint } from "./face.ts";
 import { type Bind, type Form, type Ring, type Sheet, collapse, profile, rigid, smooth, trace, tubeRings } from "./form.ts";
+import { tuckUnderHat } from "./hat.ts";
 import { reachBehind } from "./tops.ts";
 
 type Knot = readonly [turn: number, height: number, lift: number];
@@ -274,6 +275,8 @@ const STYLES: Readonly<Record<Look["hair"], (barber: Barber) => void>> = {
   hijab: ({ form, body }) => wrapHijab(form, body),
 };
 
-export function makeHair(form: Form, body: Body): void {
-  STYLES[body.look.hair](new Barber(form, body, { color: body.look.hairColor, fabric: "hair", bind: HEAD }));
+export function makeHair(form: Form, body: Body, hasHat: boolean): void {
+  const cut = () => STYLES[body.look.hair](new Barber(form, body, { color: body.look.hairColor, fabric: "hair", bind: HEAD }));
+  if (hasHat) form.shaped(tuckUnderHat(body), cut);
+  else cut();
 }

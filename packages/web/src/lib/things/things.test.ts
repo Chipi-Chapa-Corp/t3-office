@@ -11,7 +11,7 @@ import { KINDS } from "./catalog.ts";
 import { pedal, TIGHTEST_TURN } from "./cycling.ts";
 import { findSpot } from "./placing.ts";
 import { collideThing, matrixOf, overlap, restOn } from "./spots.ts";
-import { AT_REST } from "./thing.ts";
+import { AT_REST, type ThingPiece } from "./thing.ts";
 import { ThingStage } from "./thingStage.ts";
 import { ThingStore } from "./thingStore.ts";
 
@@ -23,10 +23,11 @@ beforeAll(() => {
   kit = unpackKit(carveKit());
 }, 60_000);
 
-function lowestPoint(spot: ThingSpot, pieces: readonly { readonly asset: string; readonly matrix: THREE.Matrix4 }[]): number {
+function lowestPoint(spot: ThingSpot, pieces: readonly ThingPiece[]): number {
   const point = new THREE.Vector3();
   let lowest = Infinity;
   for (const { asset, matrix } of pieces) {
+    if (!matrix) continue;
     const position = kit.get(asset)!.getAttribute("position");
     const world = matrixOf(spot).multiply(matrix);
     for (let i = 0; i < position.count; i += 1) {
@@ -45,7 +46,7 @@ describe.each(kinds)("%s", (_kind, spec) => {
     }
   });
 
-  it("is put beside whatever stands in the way, never inside it, and nowhere if there is no room", () => {
+  it.runIf(spec.isSolid)("is put beside whatever stands in the way, never inside it, and nowhere if there is no room", () => {
     const blocks = [collideThing(spec.model, restOn(spec.rests.put, FLAT)), collideThing(spec.model, restOn(spec.rests.put, { ...FLAT, x: 3.7 }))].flat();
     const wish = { x: FLAT.x, z: FLAT.z, yaw: 0.2 };
     const spot = findSpot(spec, spec.rests.put, wish, { colliders: blocks, groundAt: () => 0 })!;
@@ -121,10 +122,10 @@ describe("what a client believes about things", () => {
   it("shows a taken thing at once and gives way to the server when somebody else was faster", () => {
     const store = new ThingStore();
     store.expect({ type: "take_thing", id, x: 0, y: 0, isUsed: true }, "me");
-    expect(store.heldBy("me")).toEqual({ id, isUsed: true });
-    store.update({ id, place: { type: "held", by: "bob", isUsed: true } });
+    expect(store.heldBy("me")).toEqual({ id, step: 0, isUsed: true });
+    store.update({ id, step: 0, place: { type: "held", by: "bob", isUsed: true } });
     expect(store.heldBy("me")).toBeNull();
-    expect(store.heldBy("bob")).toEqual({ id, isUsed: true });
+    expect(store.heldBy("bob")).toEqual({ id, step: 0, isUsed: true });
     store.forget([id]);
     expect(store.get(id)).toBeNull();
   });
@@ -132,7 +133,7 @@ describe("what a client believes about things", () => {
   it("draws a thing in the hands from the first frame somebody holds it", () => {
     const store = new ThingStore();
     const carriage = { matrix: new THREE.Matrix4().makeTranslation(30, 0, 40), motion: AT_REST };
-    const stage = new ThingStage(store, (avatarId) => (avatarId === "me" ? carriage : null));
+    const stage = new ThingStage(store, (avatarId) => (avatarId === "me" ? carriage : null), () => undefined);
     const { areas } = inWorld(2);
     stage.settle([], areas);
     store.expect({ type: "take_thing", id, x: 0, y: 0, isUsed: true }, "me");

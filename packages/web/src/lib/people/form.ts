@@ -61,10 +61,19 @@ export class Form {
   #skin = new Uint8Array(FIRST_VERTICES * 4);
   #cloth = new Int16Array(FIRST_VERTICES * 2);
   #index = new Uint16Array(FIRST_VERTICES * 6);
+  #shape: ((point: Vec) => Vec) | null = null;
   #vertices = 0;
   #indices = 0;
 
-  sheet({ rings, color, fabric = "cloth", accent = 0, bind, isOpen = false }: Sheet): void {
+  shaped(shape: (point: Vec) => Vec, work: () => void): void {
+    this.#shape = shape;
+    work();
+    this.#shape = null;
+  }
+
+  sheet({ rings: drawn, color, fabric = "cloth", accent = 0, bind, isOpen = false }: Sheet): void {
+    const shape = this.#shape;
+    const rings = shape ? drawn.map((ring) => ring.map(shape)) : drawn;
     const columns = rings[0]!.length;
     const spans = isOpen ? columns - 1 : columns;
     const bands = rings.length - 1;

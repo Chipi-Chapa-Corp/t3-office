@@ -5,6 +5,7 @@ import {
   type ServerMessage,
   THING_REACH,
   type ThingRequest,
+  type ThingSignal,
   type ThingState,
   WORLD_SCALE,
 } from "@t3-office/protocol";
@@ -12,6 +13,15 @@ import type { OfficeState } from "./officeState.ts";
 import { ThingRegistry } from "./thingRegistry.ts";
 
 const TIDY_EVERY_MS = 10_000;
+const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest | ThingSignal)["type"]>([
+  "take_thing",
+  "use_thing",
+  "wear_thing",
+  "finish_thing",
+  "put_thing",
+  "kick_thing",
+  "signal_thing",
+]);
 const FILLS_HANDS: ReadonlySet<ClientMessage["type"]> = new Set(["pickup_furniture", "pickup_agent", "equip_spray", "equip_mop", "equip_vehicle"]);
 const HANDS_OUT: ReadonlySet<FurnitureKind> = new Set(["espresso_bar", "vending_machine", "spray_rack", "mop_bucket", "ride_rack"]);
 
@@ -37,7 +47,16 @@ export class ThingDesk {
     return HANDS_OUT.has(kind);
   }
 
-  handle(request: ThingRequest, avatarId: string, reply: (message: ServerMessage) => void): void {
+  isAbout(message: ClientMessage): message is ThingRequest | ThingSignal {
+    return ABOUT_THINGS.has(message.type);
+  }
+
+  handle(request: ThingRequest | ThingSignal, avatarId: string, reply: (message: ServerMessage) => void): void {
+    if (request.type === "signal_thing") {
+      const { id, signal } = request;
+      if (this.things.heldBy(avatarId)?.id === id) this.#broadcast({ type: "thing_signalled", id, signal });
+      return;
+    }
     const updated = this.#carryOut(request, avatarId);
     if (updated) {
       this.#broadcast({ type: "thing_updated", thing: updated });
@@ -62,9 +81,12 @@ export class ThingDesk {
   #carryOut(request: ThingRequest, avatarId: string): ThingState | null {
     if (request.type === "put_thing") return this.things.put(request, avatarId);
     if (this.#office.isStunned(avatarId)) return null;
-    if (request.type === "use_thing") return this.things.use(request.id, avatarId, request.isUsed);
+    if (request.type === "use_thing") return this.things.use(request, avatarId);
+    if (request.type === "wear_thing") return this.things.wear(request.id, avatarId, request.isWorn);
+    if (request.type === "finish_thing") return this.things.finish(request.id, avatarId);
     const actor = this.#office.getAvatar(avatarId);
     if (!actor || Math.hypot(actor.x - request.x, actor.y - request.y) * WORLD_SCALE > THING_REACH) return null;
+    if (request.type === "kick_thing") return this.things.kick(request);
     const isBusy = actor.carriedFurnitureKind !== null || actor.carriedAgentZoneId !== null;
     const taken = isBusy ? null : this.things.take(request.id, avatarId, request.isUsed);
     if (taken) this.#emptyHands(actor);

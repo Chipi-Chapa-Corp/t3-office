@@ -14,5 +14,8 @@ export function placeHome({ id, ...at }: ThingHome): Placement {
 }
 
 export function collideHomes(homes: readonly ThingHome[]): Collider[] {
-  return homes.flatMap((home) => collideThing(specOf(home.id)!.model, homeSpot(home)));
+  return homes.flatMap((home) => {
+    const { model, isSolid } = specOf(home.id)!;
+    return isSolid ? collideThing(model, homeSpot(home)) : [];
+  });
 }

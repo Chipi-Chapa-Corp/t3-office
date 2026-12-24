@@ -11,10 +11,12 @@ const FIRST_INDICES = 160_000;
 const GROWTH = 1.5;
 const SEATED_HIP = 0.679;
 
+type Order = (lookCode: string, hasHat: boolean) => Promise<THREE.BufferGeometry>;
+
 export interface Person {
   readonly skeleton: Skeleton;
   readonly seatedHip: number;
-  wear(lookCode: string): void;
+  wear(lookCode: string, hasHat?: boolean): void;
   leave(): void;
 }
 
@@ -22,6 +24,7 @@ interface Member {
   readonly skeleton: Skeleton;
   rest: Body;
   lookCode: string;
+  hasHat: boolean;
   readonly onFit: () => void;
   dressed: { readonly instance: number; readonly geometry: number } | null;
 }
@@ -38,12 +41,12 @@ function isShown(node: THREE.Object3D | null): boolean {
 
 export class Crowd {
   readonly mesh: THREE.BatchedMesh;
-  readonly #order: (lookCode: string) => Promise<THREE.BufferGeometry>;
+  readonly #order: Order;
   readonly #bones = { value: boneTexture(FIRST_SEATS) };
   readonly #members = new Set<Member>();
   readonly #onChange: () => void;
 
-  constructor(order: (lookCode: string) => Promise<THREE.BufferGeometry>, onChange: () => void = () => undefined) {
+  constructor(order: Order, onChange: () => void = () => undefined) {
     this.#order = order;
     this.#onChange = onChange;
     const { cloth, shadow } = createFigureMaterials(this.#bones);
@@ -58,22 +61,22 @@ export class Crowd {
   }
 
   enter(lookCode: string, onFit: () => void): Person {
-    const member: Member = { skeleton: createSkeleton(lookCode), rest: shapeBody(decodeLook(lookCode)), lookCode, onFit, dressed: null };
+    const member: Member = { skeleton: createSkeleton(lookCode), rest: shapeBody(decodeLook(lookCode)), lookCode, hasHat: false, onFit, dressed: null };
     this.#members.add(member);
-    const wear = (code: string) => {
-      member.lookCode = code;
-      void this.#order(code).then((geometry) => {
-        if (member.lookCode === code && this.#members.has(member)) this.#dress(member, decodeLook(code), geometry);
+    const wear = (code: string, hasHat: boolean) => {
+      Object.assign(member, { lookCode: code, hasHat });
+      void this.#order(code, hasHat).then((geometry) => {
+        if (member.lookCode === code && member.hasHat === hasHat && this.#members.has(member)) this.#dress(member, decodeLook(code), geometry);
       });
     };
-    wear(lookCode);
+    wear(lookCode, false);
     return {
       skeleton: member.skeleton,
       get seatedHip() {
         return SEATED_HIP * member.skeleton.root.scale.y;
       },
-      wear: (code) => {
-        if (code !== member.lookCode) wear(code);
+      wear: (code, hasHat = false) => {
+        if (code !== member.lookCode || hasHat !== member.hasHat) wear(code, hasHat);
       },
       leave: () => {
         this.#members.delete(member);

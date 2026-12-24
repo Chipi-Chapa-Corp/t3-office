@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { turnAbout } from "../bodySway3d.ts";
-import { bendLeg, type GaitBody, type Leg, measureLeg, turnBetween } from "../gait3d.ts";
-import type { Seat, ThingMotion } from "./thing.ts";
+import { bendLeg, turnBetween } from "../gait3d.ts";
+import { type BearerBody, reachWithArm } from "./bearerBody.ts";
+import { AT_REST, type Seat, type ThingMotion } from "./thing.ts";
 
 const HEAVY = 20.5;
 const DEEPEST_LEAN = 0.52;
@@ -15,48 +16,17 @@ const BALL_OF_FOOT = 0.085;
 const PEDAL_HALF = 0.011;
 const TOES = 0.14;
 const ELBOWS_OUT = 0.4;
-const STRETCHED = 0.995;
 const SIDES = [-1, 1] as const;
 const RIGHT = new THREE.Vector3(1, 0, 0);
 
-interface Arm {
-  readonly shoulder: THREE.Object3D;
-  readonly elbow: THREE.Object3D;
-  readonly hand: THREE.Object3D;
-}
-
-export interface CyclistBody {
-  readonly gait: GaitBody;
-  readonly legs: readonly [Leg, Leg];
-  readonly arms: readonly [Arm, Arm];
-  readonly scale: number;
-}
-
 const target = new THREE.Vector3();
-const bent = new THREE.Vector3();
 const swivel = new THREE.Quaternion();
 const undo = new THREE.Matrix4();
 const turn = new THREE.Euler(0, 0, 0, "YXZ");
 
-export function measureCyclist(gait: GaitBody, arms: CyclistBody["arms"]): CyclistBody {
-  return { gait, legs: [measureLeg(gait.legs[0]), measureLeg(gait.legs[1])], arms, scale: gait.bodyPivot.getWorldScale(target).y };
-}
-
-export function reachWithArm({ shoulder, elbow, hand }: Arm, spot: THREE.Vector3, outwards: number): void {
-  const [upper, fore] = [elbow.position, hand.position];
-  const [a, b] = [Math.hypot(upper.y, upper.z), Math.hypot(fore.y, fore.z)];
-  const distance = Math.min(spot.length(), (a + b) * STRETCHED);
-  const between = Math.acos(THREE.MathUtils.clamp((distance * distance - a * a - b * b) / (2 * a * b), -1, 1));
-  const bend = between - Math.atan2(fore.z, -fore.y) + Math.atan2(upper.z, -upper.y);
-  elbow.rotation.set(-bend, 0, 0);
-  bent.copy(fore).applyEuler(elbow.rotation).add(upper).normalize();
-  spot.normalize();
-  shoulder.quaternion.setFromUnitVectors(bent, spot).premultiply(swivel.setFromAxisAngle(spot, outwards));
-}
-
 export class Cyclist {
   readonly matrix = new THREE.Matrix4();
-  readonly #body: CyclistBody;
+  readonly #body: BearerBody;
   readonly #seat: Seat;
   #travel = 0;
   #pedalling = 0;
@@ -66,14 +36,14 @@ export class Cyclist {
   #push = 0;
   #yaw: number;
 
-  constructor(body: CyclistBody, seat: Seat, yaw: number) {
+  constructor(body: BearerBody, seat: Seat, yaw: number) {
     this.#body = body;
     this.#seat = seat;
     this.#yaw = yaw;
   }
 
   get motion(): ThingMotion {
-    return { travel: this.#travel, pedalling: this.#pedalling, steer: this.#steer, stands: false };
+    return { ...AT_REST, travel: this.#travel, pedalling: this.#pedalling, steer: this.#steer };
   }
 
   step(distance: number, yaw: number, dt: number): void {

@@ -33,24 +33,25 @@ export function emptyFigure(): THREE.BufferGeometry {
 
 function hire(): Worker {
   const hired = new Worker(new URL("./sew.worker.ts", import.meta.url), { type: "module", name: "tailor" });
-  hired.onmessage = ({ data }: MessageEvent<{ readonly lookCode: string; readonly figure: PackedFigure }>) => {
-    waiting.get(data.lookCode)!(data.figure);
-    waiting.delete(data.lookCode);
+  hired.onmessage = ({ data }: MessageEvent<{ readonly order: string; readonly figure: PackedFigure }>) => {
+    waiting.get(data.order)!(data.figure);
+    waiting.delete(data.order);
   };
   return hired;
 }
 
-export function orderFigure(lookCode: string): Promise<THREE.BufferGeometry> {
-  const known = orders.get(lookCode);
-  orders.delete(lookCode);
-  const order =
+export function orderFigure(lookCode: string, hasHat = false): Promise<THREE.BufferGeometry> {
+  const order = `${lookCode}${hasHat ? " hat" : ""}`;
+  const known = orders.get(order);
+  orders.delete(order);
+  const figure =
     known ??
     new Promise<PackedFigure>((resolve) => {
-      waiting.set(lookCode, resolve);
+      waiting.set(order, resolve);
       worker ??= hire();
-      worker.postMessage({ lookCode, look: decodeLook(lookCode) });
+      worker.postMessage({ order, look: decodeLook(lookCode), hasHat });
     }).then(unpackFigure);
-  orders.set(lookCode, order);
+  orders.set(order, figure);
   if (orders.size > REMEMBERED) orders.delete(orders.keys().next().value!);
-  return order;
+  return figure;
 }

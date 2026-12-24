@@ -48,6 +48,7 @@ import {
   type FrontendBuildInfo,
   type FurnitureKind,
   type ThingRequest,
+  type ThingSignal,
   type GraffitiPoint,
   type GraffitiStroke,
   type GraffitiSurface,
@@ -123,7 +124,6 @@ import { getDiscordActivity } from "./lib/discordActivity.ts";
 import { announceJoined, leaveAfterHandover, useLiveUpdate } from "./lib/liveUpdate.tsx";
 import { useSurvivingState } from "./lib/pageState.ts";
 import { type MicCaptureSession, startBrowserMicCapture } from "./lib/micCapture.ts";
-import { preloadOfficeModels } from "./lib/modelLoader.ts";
 import { isRealtimeMatchPayload, MatchLink } from "./lib/matchLink.ts";
 import { toggleReadAloud } from "./lib/readAloud.ts";
 import { reachLaunchStage, takeLaunchTimings } from "./lib/launchTimings.ts";
@@ -529,6 +529,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (!sceneReady) return;
     const unlockOnGesture = () => {
       soundEngine.unlock();
     };
@@ -540,7 +541,7 @@ export function App() {
       window.removeEventListener("keydown", unlockOnGesture, true);
       soundEngine.dispose();
     };
-  }, [soundEngine]);
+  }, [soundEngine, sceneReady]);
 
   useEffect(() => {
     const playingJukebox = furniture.find((item) => item.kind === "jukebox" && (item.lit ?? true));
@@ -597,10 +598,6 @@ export function App() {
     if (identity.displayName.trim().length === 0) return;
     clientRef.current?.send(joinMessage(identity, matchLink.resumeFrom));
   }, [connected, joined, identityReady, identity, matchLink]);
-
-  useEffect(() => {
-    void preloadOfficeModels();
-  }, []);
 
   useEffect(() => {
     if (!sceneReady) return;
@@ -776,6 +773,10 @@ export function App() {
         }
         if (msg.type === "thing_updated") {
           thingStore.update(msg.thing);
+          return;
+        }
+        if (msg.type === "thing_signalled") {
+          thingStore.signal(msg);
           return;
         }
         if (msg.type === "things_went_home") {
@@ -1599,7 +1600,7 @@ export function App() {
     clientRef.current?.send({ type: "vehicle_crash" });
   }, []);
 
-  const handleThing = useCallback((request: ThingRequest) => {
+  const handleThing = useCallback((request: ThingRequest | ThingSignal) => {
     clientRef.current?.send(request);
   }, []);
 

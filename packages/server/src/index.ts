@@ -3158,7 +3158,7 @@ export async function startOfficeServer(
     }
 
     if (thingDesk.needsFreeHands(msg) && thingDesk.things.heldBy(avatarId)) return;
-    if (msg.type === "take_thing" || msg.type === "use_thing" || msg.type === "put_thing") {
+    if (thingDesk.isAbout(msg)) {
       thingDesk.handle(msg, avatarId, (message) => sendTo(ws, message));
       return;
     }
