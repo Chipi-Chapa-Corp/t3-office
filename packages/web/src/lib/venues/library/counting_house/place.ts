@@ -64,8 +64,8 @@ const AIRS: readonly Air[] = Array.from({ length: GIFTS.length + 1 }, (_, given)
     moon: 0,
     colour: 0.72 + 0.28 * warm,
     fog: { color: blend(0x39424f, 0xf0c98e, warm), from: 9, to: 60 },
-    ambient: { color: blend(0x8a9cb4, 0xffdcae, warm), strength: 0.72 + 0.1 * warm },
-    edge: { color: blend(0x9fb4cc, 0xffc98a, warm), strength: 0.45 + 0.03 * warm },
+    ambient: { color: blend(0x8a9cb4, 0xffdcae, warm), strength: 1.45 + 0.25 * warm },
+    edge: { color: blend(0x9fb4cc, 0xffc98a, warm), strength: 0.6 + 0.1 * warm },
   };
 });
 
@@ -150,12 +150,12 @@ class CountingHouse {
     move("door", { asset: "carol_door", at: [DOOR.x - DOOR.half + 0.01, 0, ROOM.back + 0.02], turn: -DOOR_IS.wide * ajar });
     move("snow", { asset: "carol_snow", at: [0.12 * Math.sin(clock * 0.5), -((clock * SNOW.pace) % SNOW.tile), 0] });
     const sun = isMorning ? THREE.MathUtils.smoothstep(since, 0, 5) : 0;
-    shine(LIGHTS.hearth, (0.7 + 0.42 * warmth) * flicker);
-    shine(LIGHTS.clerk, given < 4 ? 0.55 * flicker : 0);
-    shine(LIGHTS.window, 0.35 + 2.6 * sun);
-    shine(LIGHTS.desk, 0.7 * flicker);
+    shine(LIGHTS.hearth, (1.9 + 1.1 * warmth) * flicker);
+    shine(LIGHTS.clerk, given < 4 ? 1.5 * flicker : 0);
+    shine(LIGHTS.window, 0.9 + 2.6 * sun);
+    shine(LIGHTS.desk, 1.9 * flicker);
     shine(LIGHTS.lantern, 1.8 * ajar);
-    shine(LIGHTS.stove, 0.12 + 0.75 * Math.min(1, warmth) * flicker);
+    shine(LIGHTS.stove, 0.3 + 1.7 * Math.min(1, warmth) * flicker);
     breathe(AIRS[given]!, 6);
   }
 
@@ -230,12 +230,12 @@ const COUNTING_HOUSE: Elsewhere<Names> = {
     seats: {},
     keys: {},
     lights: [
-      { at: [HEARTH[0] - 0.7, 0.7, HEARTH[2]], reach: 5.5, color: 0xff8f42, strength: 0.7 },
-      { at: [FLAMES.flame_clerk[0] + 0.2, 1.5, FLAMES.flame_clerk[2]], reach: 2.4, color: 0xffc070, strength: 0.55 },
-      { at: [WINDOW.x, 1.9, ROOM.back + 0.5], reach: 6, color: 0xffdfa8, strength: 0.35 },
-      { at: [FLAMES.flame_desk[0], 1.35, FLAMES.flame_desk[2]], reach: 3, color: 0xffbe6c, strength: 0.7 },
+      { at: [HEARTH[0] - 0.7, 0.7, HEARTH[2]], reach: 5.5, color: 0xff8f42, strength: 1.9 },
+      { at: [FLAMES.flame_clerk[0] + 0.2, 1.5, FLAMES.flame_clerk[2]], reach: 3, color: 0xffc070, strength: 1.5 },
+      { at: [WINDOW.x, 1.9, ROOM.back + 0.5], reach: 6, color: 0xffdfa8, strength: 0.9 },
+      { at: [FLAMES.flame_desk[0], 1.35, FLAMES.flame_desk[2]], reach: 3.6, color: 0xffbe6c, strength: 1.9 },
       { at: [DOOR.x, 1.7, ROOM.back + 0.3], reach: 4, color: 0xffc67a, strength: 0 },
-      { at: [STOVE[0] + 0.5, 0.6, STOVE[2]], reach: 2.6, color: 0xff7d34, strength: 0.12 },
+      { at: [STOVE[0] + 0.5, 0.6, STOVE[2]], reach: 2.6, color: 0xff7d34, strength: 0.3 },
     ],
     voices: VOICES,
   }),

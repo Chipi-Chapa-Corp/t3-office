@@ -172,7 +172,7 @@ const ISHMAEL: Elsewhere<Names> = {
       nest: { at: [0, NEST.up, NEST.out], turn: Math.PI / 2 },
       deck: { at: [-2.6, 0, MASTS[1]], turn: 0 },
     },
-    air: { dark: 1, moon: 1, colour: 1, fog: { color: 0x0b1626, from: 70, to: 330 }, ambient: { color: 0x6d8fb5, strength: 0.5 }, edge: { color: 0xa9c4ff, strength: 0.6 } },
+    air: { dark: 1, moon: 1, colour: 1, fog: { color: 0x0b1626, from: 70, to: 330 }, ambient: { color: 0x86a9cf, strength: 1 }, edge: { color: 0xa9c4ff, strength: 0.9 } },
     spaces: [{ from: [-30, -30, -40], to: [30, 40, 40], echo: 0.25 }],
     floors: [flat(WALKABLE, 0), flat(NEST_FLOOR, NEST.up)],
     walls: [...shipWalls(), { from: [2.1, 0, -3.1], to: [3.9, 3, -1.4] }],
