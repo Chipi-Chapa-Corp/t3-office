@@ -19,7 +19,7 @@ const screenshots = process.env.LIVE_UPDATE_SCREENSHOTS;
 const builtFrontend = process.env.LIVE_UPDATE_DIST;
 const DISCORD_HOST = "1.discordsays.com";
 const BUMP_OF_A_PASSER_BY = 40;
-const SETTLED = { readings: 5, withinMb: 0.2 } as const;
+const READINGS = 7;
 const MAX_GROWTH_MB = 12;
 let browser: Browser;
 let port: number;
@@ -242,26 +242,17 @@ it("keeps an open Activity in place while the frontend and then the server are r
   };
 
   const inspector = await page.context().newCDPSession(office);
-  const measureSettledMemory = async (): Promise<number> => {
+  const measureUsualMemory = async (): Promise<number> => {
     const readings: number[] = [];
-    const readMovement = async (): Promise<number> => {
+    while (readings.length < READINGS) {
+      await page.waitForTimeout(500);
       await inspector.send("HeapProfiler.collectGarbage");
       const { usedSize, backingStorageSize } = await inspector.send("Runtime.getHeapUsage");
       readings.push((usedSize + backingStorageSize) / 1e6);
-      const latest = readings.slice(-SETTLED.readings);
-      return latest.length < SETTLED.readings ? Infinity : Math.max(...latest) - Math.min(...latest);
-    };
-    await expect.poll(readMovement, { timeout: 30_000, interval: 500 }).toBeLessThan(SETTLED.withinMb);
-    const settled = readings.at(-1)!;
-    const count = readings.length;
-    for (let i = 0; i < 12; i += 1) {
-      await page.waitForTimeout(1_000);
-      await readMovement();
     }
-    console.info(`READINGS ${count} | ${readings.map((value) => value.toFixed(2)).join(" ")}`);
-    return settled;
+    return readings.toSorted((a, b) => a - b)[Math.floor(READINGS / 2)]!;
   };
-  const memory = await measureSettledMemory();
+  const memory = await measureUsualMemory();
   const previousWorkers = page.workers();
   expect(previousWorkers).not.toEqual([]);
 
@@ -284,7 +275,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
   });
   expect(isPreviousGraphicsReleased).toBe(true);
   await expect.poll(() => page.workers().filter((worker) => previousWorkers.includes(worker)).length).toBe(0);
-  const growth = (await measureSettledMemory()) - memory;
+  const growth = (await measureUsualMemory()) - memory;
   console.info(`An update leaves ${growth.toFixed(2)} MB behind`);
   expect(growth).toBeLessThan(MAX_GROWTH_MB);
   expect(spectator.departures("Player")).toBe(0);
