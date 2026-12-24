@@ -101,16 +101,7 @@ function picnicTable(): Sculptor {
   return m;
 }
 
-function bollard(): Sculptor {
-  const m = new Sculptor();
-  const ring = (y: number) => (y > 0.62 && y < 0.78 ? CREAM : STEEL);
-  const heights = [-0.02, 0.61, 0.63, 0.77, 0.79, 0.88, 0.93];
-  m.tube(heights.map((y): Vec => [0, y, 0]), [0.12, 0.12, 0.12, 0.12, 0.12, 0.115, 0.03], 10, (i) => ring(heights[i]!));
-  return m;
-}
-
 export const STREET_PROPS = {
-  bollard,
   bus_stop: busStop,
   planter,
   bleacher,
