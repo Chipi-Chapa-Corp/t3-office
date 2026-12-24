@@ -1,4 +1,4 @@
-import { FULL_RACK, readShot, Roll, ShotSchema } from "@t3-office/protocol";
+import { FULL_RACK, readShot, Roll, ShotSchema } from "@t3-office/protocol/bowling";
 import { describe, expect, it } from "vitest";
 import { armAt, shotOf, type Stand, SWING } from "./swing.ts";
 

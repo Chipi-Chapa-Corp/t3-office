@@ -1,4 +1,4 @@
-import { LANE } from "@t3-office/protocol";
+import { LANE } from "@t3-office/protocol/bowling";
 
 export const HALL = {
   halfWidth: 4.84,

@@ -1,4 +1,4 @@
-import { LANE } from "@t3-office/protocol";
+import { LANE } from "@t3-office/protocol/bowling";
 import type { Vec } from "../../world/sculptor.ts";
 import { AISLE, APPROACH, FOUL_LINE, HALL, LANES, MASK, PAIRS, RIBS, STEPS } from "./hall.ts";
 import { TONE } from "./palette.ts";

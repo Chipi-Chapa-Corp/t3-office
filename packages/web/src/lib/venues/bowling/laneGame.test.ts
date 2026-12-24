@@ -1,4 +1,5 @@
-import { type Bench, type ShotRecord } from "@t3-office/protocol";
+import type { Bench } from "@t3-office/protocol";
+import type { ShotRecord } from "@t3-office/protocol/bowling";
 import { describe, expect, it } from "vitest";
 import { LaneGame } from "./laneGame.ts";
 

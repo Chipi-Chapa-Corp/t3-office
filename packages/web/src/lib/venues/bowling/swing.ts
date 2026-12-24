@@ -1,4 +1,4 @@
-import { BALL_RADIUS, BALL_WEIGHTS, LANE, type ShotRecord } from "@t3-office/protocol";
+import { BALL_RADIUS, BALL_WEIGHTS, LANE, type ShotRecord } from "@t3-office/protocol/bowling";
 import { APPROACH } from "./hall.ts";
 
 export const SWING = { back: 0.75, best: 1.08, until: 1.32 } as const;

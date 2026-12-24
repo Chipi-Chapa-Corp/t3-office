@@ -1,4 +1,4 @@
-import { LANE, PIN } from "@t3-office/protocol";
+import { LANE, PIN } from "@t3-office/protocol/bowling";
 import { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
 import { APPROACH, CAPPING, MASK, PAIR_WIDTH } from "./hall.ts";

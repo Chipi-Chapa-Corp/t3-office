@@ -1,4 +1,4 @@
-import { FULL_RACK, LANE, PIN, readShot, Roll } from "@t3-office/protocol";
+import { FULL_RACK, LANE, PIN, readShot, Roll } from "@t3-office/protocol/bowling";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { AISLE, FOUL_LINE, HALL, LANES, levelAt, STEPS } from "./hall.ts";

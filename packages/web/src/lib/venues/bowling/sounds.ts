@@ -1,4 +1,4 @@
-import type { Knock } from "@t3-office/protocol";
+import type { Knock } from "@t3-office/protocol/bowling";
 
 type Ring = (ctx: BaseAudioContext, volume: number) => AudioNode;
 

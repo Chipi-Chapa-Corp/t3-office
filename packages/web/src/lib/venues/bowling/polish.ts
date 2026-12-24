@@ -1,4 +1,4 @@
-import { LANE, PIN_SPOTS } from "@t3-office/protocol";
+import { LANE, PIN_SPOTS } from "@t3-office/protocol/bowling";
 import * as THREE from "three";
 import { FOUL_LINE, LANES } from "./hall.ts";
 

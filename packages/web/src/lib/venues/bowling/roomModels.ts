@@ -1,4 +1,4 @@
-import { BALL_RADIUS } from "@t3-office/protocol";
+import { BALL_RADIUS } from "@t3-office/protocol/bowling";
 import { Carver } from "../../world/carver.ts";
 import { blend, LAMP_CODES, type Vec } from "../../world/sculptor.ts";
 import { HALL } from "./hall.ts";

@@ -1,4 +1,4 @@
-import { framesOf, PIN_SPOTS, PINS } from "@t3-office/protocol";
+import { framesOf, PIN_SPOTS, PINS } from "@t3-office/protocol/bowling";
 import * as THREE from "three";
 
 export const SCREEN_PIXELS = { width: 768, height: 317 } as const;

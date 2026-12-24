@@ -1,4 +1,4 @@
-import { LANE, PIN, PIN_SPOTS, type Roll, ROLL_STEPS_PER_SECOND } from "@t3-office/protocol";
+import { LANE, PIN, PIN_SPOTS, type Roll, ROLL_STEPS_PER_SECOND } from "@t3-office/protocol/bowling";
 import * as THREE from "three";
 import { FOUL_LINE } from "./hall.ts";
 

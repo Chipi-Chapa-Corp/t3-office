@@ -1,4 +1,5 @@
-import { type Bench, isTurnOver, type Played, readCard, replay, type Roll, ROLL_STEPS_PER_SECOND, rollsAfter, type Seat, seatToThrow, type ShotRecord, throwNext, writeCard } from "@t3-office/protocol";
+import type { Bench } from "@t3-office/protocol";
+import { isTurnOver, type Played, readCard, replay, type Roll, ROLL_STEPS_PER_SECOND, rollsAfter, type Seat, seatToThrow, type ShotRecord, throwNext, writeCard } from "@t3-office/protocol/bowling";
 import { CYCLE, PAUSE, type Rack, secondsOf } from "./machine.ts";
 
 const CATCHES_UP = 60;
