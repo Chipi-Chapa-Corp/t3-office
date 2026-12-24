@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 let started: string[];
+let saved: Map<string, string>;
 
 function build(buildId: string, code = ""): FrontendBuildInfo {
   const script = (name: string) => `data:text/javascript,${code};globalThis.started.push("${name}")//${Math.random()}`;
@@ -12,6 +13,7 @@ function build(buildId: string, code = ""): FrontendBuildInfo {
 
 async function launch(newest: FrontendBuildInfo, expected: string): Promise<void> {
   started.length = 0;
+  for (const [key, value] of saved) saved.set(key, value.replaceAll(/\/\/0\.\d+/g, () => `//${Math.random()}`));
   document.head.innerHTML = "";
   document.head.append(Object.assign(document.createElement("meta"), { name: "build", content: JSON.stringify(newest) }));
   vi.resetModules();
@@ -22,7 +24,12 @@ async function launch(newest: FrontendBuildInfo, expected: string): Promise<void
 beforeEach(() => {
   started = [];
   Object.assign(globalThis, { started });
-  localStorage.clear();
+  saved = new Map();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => void saved.set(key, value),
+    removeItem: (key: string) => void saved.delete(key),
+  });
   vi.useRealTimers();
 });
 
