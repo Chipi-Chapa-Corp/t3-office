@@ -59,11 +59,7 @@ export class DirectT3Transport implements T3Transport {
   }
 
   #resolveWsUrl(path: string): string {
-    const httpUrl = this.#resolveHttpUrl(path);
-    if (httpUrl.startsWith("https://")) {
-      return `wss://${httpUrl.slice("https://".length)}`;
-    }
-    return `ws://${httpUrl.slice("http://".length)}`;
+    return this.#resolveHttpUrl(path).replace(/^http/, "ws");
   }
 
   #authHeaders(path: string, headers: Record<string, string>): Record<string, string> {
@@ -96,13 +92,9 @@ export class DirectT3Transport implements T3Transport {
       redirect: "error",
     });
     const arrayBuffer = await response.arrayBuffer();
-    const outHeaders: Record<string, string> = {};
-    response.headers.forEach((value, key) => {
-      outHeaders[key.toLowerCase()] = value;
-    });
     return {
       status: response.status,
-      headers: outHeaders,
+      headers: Object.fromEntries(response.headers),
       body: new Uint8Array(arrayBuffer),
     };
   }
