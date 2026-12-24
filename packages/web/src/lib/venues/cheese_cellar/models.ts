@@ -45,7 +45,7 @@ export const MODELS = {
     });
     for (let i = 0; i < ARCH_STEPS + 1; i += 1) {
       const turn = Math.PI - (i / ARCH_STEPS) * Math.PI;
-      a.box([0.17, depth + 0.05, 0.19], [Math.cos(turn) * (radius + 0.07), 0, spring + 0.09 + Math.sin(turn) * (rise - 0.02)], BRICKS[(i % 3) + 1]!, 0.012, { turn: [0, -turn, 0] });
+      a.box([0.17, depth + 0.05, 0.19], [Math.cos(turn) * (radius + 0.07), 0, spring + 0.1 + Math.sin(turn) * (rise - 0.02)], BRICKS[(i % 3) + 1]!, 0.012, { turn: [0, -turn, 0] });
     }
     return a;
   },
@@ -75,7 +75,7 @@ export const MODELS = {
       return [-0.5, -0.25, 0, 0.25, 0.5].map((x): Vec => [x * BAY.width, (Math.cos(turn) * VAULT.depth) / 2, VAULT.spring + Math.sin(turn) * VAULT.rise]);
     });
     a.sheet(rows, [0, 0, 20], () => ({ color: any(a, BRICKS) }), 20);
-    for (let row = 0; row <= steps; row += 1) {
+    for (let row = 1; row < steps; row += 1) {
       const turn = (row / steps) * Math.PI;
       a.box([0.14, 0.34, 0.05], [0, (Math.cos(turn) * (VAULT.depth - 0.06)) / 2, VAULT.spring + Math.sin(turn) * (VAULT.rise - 0.03)], BRICKS[3], 0.01, { turn: [turn - UP, 0, 0] });
     }

@@ -96,6 +96,7 @@ export default {
       { at: [barrel[0], 0, barrel[2] + 0.84] as Vec, turn: Math.PI },
       { at: [barrel[0] + side * 0.84, 0, barrel[2]] as Vec, turn: -side * QUARTER },
     ];
+    const weight = (nth: 0 | 1 | 2 | 3): Piece => ({ asset: "brass_weight", at: balance, scale: [WEIGHTS[nth].size, WEIGHTS[nth].size, WEIGHTS[nth].size] });
     return {
       pieces: [
         ...BAYS.flatMap((nth, i): Piece[] => [
@@ -135,7 +136,10 @@ export default {
         cut_pan: { asset: "balance_pan", at: [balance[0] - side * BALANCE.arm, balance[1] + BALANCE.pivot, balance[2]] },
         order_pan: { asset: "balance_pan", at: [balance[0] + side * BALANCE.arm, balance[1] + BALANCE.pivot, balance[2]] },
         lid: { asset: "cloche", at: [cloche[0], cloche[1] + CLOCHE.plate, cloche[2]] },
-        ...Object.fromEntries(WEIGHTS.map(({ worth, size }) => [`weight${worth}`, { asset: "brass_weight", at: balance, scale: [size, size, size] } satisfies Piece])) as Record<"weight8" | "weight4" | "weight2" | "weight1", Piece>,
+        weight8: weight(0),
+        weight4: weight(1),
+        weight2: weight(2),
+        weight1: weight(3),
         ...Object.fromEntries(["slice", "held"].flatMap((kind) => slices.map((i) => [`${kind}${i}`, { asset: "great_slice", at: [block[0], block[1] + BLOCK, block[2]], turn: FIRST_CUT + i * WHEEL.sliceTurn }]))) as Record<Slice, Piece>,
         ...Object.fromEntries(BAYS.map((_, nth) => [`resting${nth}`, { asset: "alpine_wheel", at: restingAt(room, nth), tint: TANS[nth] }])) as Record<Resting, Piece>,
       },
