@@ -4,7 +4,7 @@ import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
 import { BUILDING_LIFT, GROUND_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardenPlan.ts";
 import { findZones, furnishOffice, OfficePlan, paveOffice } from "./officePlan.ts";
-import type { Glow, Quad } from "./plan.ts";
+import type { Glow, Placement, Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import { type BuiltOfficeWorld, getOfficeSharedMaterials } from "../office3dBuilder.ts";
@@ -12,13 +12,13 @@ import { getBacksideInkOutlineMaterial, getInkOutlineMaterial } from "../stylize
 import { type Architecture, raiseBuildings } from "./architecture.ts";
 import { partitionGlass } from "./glass.ts";
 import { Grass } from "./grass.ts";
-import { type Kit, KitBatch, kitUniforms } from "./kitBatch.ts";
+import { type Kit, orderKit } from "./kit.ts";
+import { KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
 import { enableLitChannel, PaintPass } from "./paintPass.ts";
 import { SurfaceBuilder, surfaceUniforms } from "./surfaces.ts";
 import { windUniforms } from "./wind.ts";
-import { makeOfficeKit, makeOutdoorKit } from "./workshop.ts";
 
 const MAX_ANISOTROPY = 8;
 const PARK_PAINT = new Map([
@@ -49,9 +49,10 @@ interface Interior {
   readonly world: BuiltOfficeWorld;
   readonly furnitureKey: string;
   readonly root: THREE.Group;
-  readonly props: KitBatch;
+  readonly placements: readonly Placement[];
   readonly floor: THREE.Mesh;
   readonly glows: readonly Glow[];
+  props: KitBatch | null;
 }
 
 interface Exterior {
@@ -75,8 +76,8 @@ export class WorldStage {
   readonly #tint = new THREE.Color();
   readonly #haze = new THREE.Color();
   readonly #undo: (() => void)[] = [];
-  readonly #officeKit = makeOfficeKit();
-  #outdoorKit: Kit | null = null;
+  #kit: Kit | null = null;
+  #isKitSettled = false;
   #interior: Interior | null = null;
   #exterior: Exterior | null = null;
 
@@ -89,6 +90,7 @@ export class WorldStage {
     this.#pass = new PaintPass(camera, this.#light);
     for (const target of [atmosphere.composer.renderTarget1, atmosphere.composer.renderTarget2]) {
       target.depthTexture = new THREE.DepthTexture(target.width, target.height);
+      target.resolveDepthBuffer = true;
     }
     atmosphere.composer.insertPass(this.#pass, 1);
     renderer.toneMapping = THREE.NeutralToneMapping;
@@ -98,17 +100,21 @@ export class WorldStage {
         ink.visible = true;
       });
     }
-    void makeOutdoorKit(this.#officeKit).then((kit) => {
-      this.#outdoorKit = kit;
-    });
+    void orderKit()
+      .then((kit) => {
+        this.#kit = kit;
+      })
+      .finally(() => {
+        this.#isKitSettled = true;
+      });
   }
 
   get isReady(): boolean {
-    return this.#interior !== null;
+    return this.#isKitSettled && this.#interior !== null;
   }
 
   sync(frame: StageFrame): void {
-    const isInteriorStale = this.#refreshInterior(this.#officeKit, frame);
+    const isInteriorStale = this.#refreshInterior(frame);
     const isExteriorStale = this.#refreshExterior(frame);
     if (isInteriorStale || isExteriorStale) {
       this.#paintLight();
@@ -177,7 +183,7 @@ export class WorldStage {
     if (!interior) return;
     this.#interior = null;
     this.#scene.remove(interior.root);
-    interior.props.dispose();
+    interior.props?.dispose();
     interior.floor.geometry.dispose();
   }
 
@@ -192,22 +198,26 @@ export class WorldStage {
     exterior.city.dispose();
   }
 
-  #refreshInterior(kit: Kit, { world, layout, placed }: StageFrame): boolean {
+  #refreshInterior({ world, layout, placed }: StageFrame): boolean {
     const furnitureKey = placed.map((p) => `${p.id}:${p.x}:${p.y}`).join("|");
-    if (this.#interior?.world === world && this.#interior.furnitureKey === furnitureKey) return false;
-    this.#clearInterior();
-    world.floors.visible = false;
-    this.#glaze(world);
-    this.#paintPark(world);
-    const plan = new OfficePlan(layout);
-    const zones = findZones(plan, placed);
-    const furnishing = furnishOffice(plan, zones, placed);
-    const surfaces = new SurfaceBuilder();
-    paveOffice(plan, zones, surfaces);
-    const floor = surfaces.build();
-    const props = new KitBatch(kit, furnishing.placements);
-    const root = this.#addStatic(floor, props.root);
-    this.#interior = { world, furnitureKey, root, props, floor, glows: furnishing.glows };
+    const isCurrent = this.#interior?.world === world && this.#interior.furnitureKey === furnitureKey;
+    if (!isCurrent) {
+      this.#clearInterior();
+      world.floors.visible = false;
+      this.#glaze(world);
+      this.#paintPark(world);
+      const plan = new OfficePlan(layout);
+      const zones = findZones(plan, placed);
+      const surfaces = new SurfaceBuilder();
+      paveOffice(plan, zones, surfaces);
+      const floor = surfaces.build();
+      this.#interior = { world, furnitureKey, root: this.#addStatic(floor), floor, ...furnishOffice(plan, zones, placed), props: null };
+    }
+    const interior = this.#interior!;
+    if (!this.#kit || interior.props) return !isCurrent;
+    interior.props = new KitBatch(this.#kit, interior.placements);
+    interior.root.add(interior.props.root);
+    interior.root.updateMatrixWorld(true);
     return true;
   }
 
@@ -222,10 +232,10 @@ export class WorldStage {
       this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, city.root), garden, surfaces, grass, city, batches: [] };
     }
     const exterior = this.#exterior!;
-    if (!this.#outdoorKit || exterior.batches.length > 0) return !isCurrent;
+    if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
     exterior.batches = [
-      new KitBatch(this.#outdoorKit, [...place.plan.placements, ...exterior.garden.placements], true),
-      place.flow.attach(this.#outdoorKit),
+      new KitBatch(this.#kit, [...place.plan.placements, ...exterior.garden.placements], true),
+      place.flow.attach(this.#kit),
     ];
     exterior.root.add(...exterior.batches.map((batch) => batch.root));
     exterior.root.updateMatrixWorld(true);

@@ -21,13 +21,13 @@ import { buildSkateparkColliders, buildSkateparkMesh } from "../skatepark3d.ts";
 import { raiseBuildings } from "./architecture.ts";
 import { BUILDING_LIFT, GROUND_Y } from "./cityPlan.ts";
 import { POND } from "./gardenPlan.ts";
-import type { Kit } from "./kitBatch.ts";
+import { type Kit, unpackKit } from "./kit.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { findZones, furnishOffice } from "./officePlan.ts";
 import { inQuad, type Placement } from "./plan.ts";
 import { collideFurnishing, SOFT_PROPS } from "./solids.ts";
 import { solidTriangles, writeWorldSolids } from "./testing/deriveWorldSolids.ts";
-import { makeOfficeKit, makeOutdoorKit } from "./workshop.ts";
+import { carveKit } from "./workshop.ts";
 
 const PLANTED: ReadonlySet<string> = new Set(["bush_a"]);
 const MAX_GAP = 0.05;
@@ -37,8 +37,8 @@ let solidParts: ReadonlyMap<string, THREE.BufferGeometry>;
 
 beforeAll(async () => {
   stubBrowser();
-  vi.stubGlobal("requestAnimationFrame", (run: (time: number) => void) => setTimeout(run, 0));
-  [kit] = await Promise.all([makeOutdoorKit(makeOfficeKit()), ...listModelFiles().map((model) => loadModel(model))]);
+  await Promise.all(listModelFiles().map((model) => loadModel(model)));
+  kit = unpackKit(carveKit());
   solidParts = new Map([...kit.keys()].filter((name) => !name.includes("#")).map((name) => [name, solidPart(name)]));
 }, 60_000);
 afterAll(() => {
