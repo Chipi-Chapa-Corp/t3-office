@@ -7,6 +7,7 @@ import type { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
 import { collideLoose } from "../world/solids.ts";
 import { GOOD_KINDS, type GoodKind } from "./goodKinds.ts";
+import { inPack } from "./kitMix.ts";
 import { smallThing } from "./smallThing.ts";
 import type { ThingSpec } from "./thing.ts";
 
@@ -14,6 +15,7 @@ export const GOODS = "goods";
 export const ARM_REACH = 2.35;
 const CELL = 4;
 const LARGEST_SHELF = 1.6;
+const PLACED_BY = 4;
 
 const shapes = new Map<string, PackedGood>();
 const specs = new Map<string, ThingSpec>();
@@ -23,13 +25,13 @@ onRelease(() => {
   specs.clear();
 });
 
-export function knowGoodsOf(kit: Kit): void {
-  for (const shelf of kit.names) kit.goodsOf(shelf).forEach((shape, i) => shapes.set(goodName(shelf, i), shape));
+export function knowGoodsOf(kit: Kit, pack = ""): void {
+  for (const shelf of kit.names) kit.goodsOf(shelf).forEach((shape, i) => shapes.set(goodName(inPack(pack, shelf), i), shape));
 }
 
 type Stretch = readonly [across: number, up: number, out: number];
 
-const EVEN: Stretch = [1, 1, 1];
+const UNPAINTED = 0xffffff;
 const inHundredths = (size: number): string => `${size < 0 ? "n" : ""}${Math.abs(Math.round(size * 100))}`;
 
 function writeStretch(scale: Placement["scale"]): string[] {
@@ -38,31 +40,41 @@ function writeStretch(scale: Placement["scale"]): string[] {
   return [`${up === across ? "u" : "s"}${inHundredths(across)}`];
 }
 
-function readStretch(part: string): Stretch {
-  const across = Number(part.slice(1)) / 100;
-  if (part.startsWith("u")) return [across, across, across];
-  return part.startsWith("s") ? [across, 1, 1] : EVEN;
+function readStretch(marks: readonly string[]): Stretch {
+  const [mark] = marks.filter((one) => /^[us]/.test(one));
+  const across = mark ? Number(mark.slice(1)) / 100 : 1;
+  return mark?.startsWith("u") ? [across, across, across] : [across, 1, 1];
 }
 
-export const nameOfPlace = ({ asset, scale, x, y, z }: Placement): string => [asset, ...writeStretch(scale), ...[x, y, z].map(inHundredths)].join("-");
+const writeTint = (tint: number | undefined): string[] => (tint === undefined ? [] : [`t${tint.toString(16)}`]);
+
+function readTint(marks: readonly string[]): number {
+  const [mark] = marks.filter((one) => one.startsWith("t"));
+  return mark ? parseInt(mark.slice(1), 16) : UNPAINTED;
+}
+
+export const nameOfPlace = ({ asset, scale, tint, x, y, z }: Placement): string => [asset, ...writeStretch(scale), ...writeTint(tint), ...[x, y, z].map(inHundredths)].join("-");
 const cellOf = (x: number, z: number): string => `${Math.floor(x / CELL)}:${Math.floor(z / CELL)}`;
 
 const idOf = (shelf: string, good: number): string => `${GOODS}:${shelf}-${good + 1}`;
 
-function partsOf(id: string): { readonly shelf: string; readonly asset: string; readonly stretch: Stretch; readonly good: number } {
+export const isGood = (id: string): boolean => id.startsWith(`${GOODS}:`);
+
+export function partsOf(id: string): { readonly shelf: string; readonly asset: string; readonly stretch: Stretch; readonly tint: number; readonly good: number } {
   const parts = id.slice(GOODS.length + 1).split("-");
-  return { shelf: parts.slice(0, -1).join("-"), asset: parts[0]!, stretch: readStretch(parts[1]!), good: Number(parts.at(-1)) - 1 };
+  const marks = parts.slice(1, -PLACED_BY);
+  return { shelf: parts.slice(0, -1).join("-"), asset: parts[0]!, stretch: readStretch(marks), tint: readTint(marks), good: Number(parts.at(-1)) - 1 };
 }
 
 export function goodSpec(id: string): ThingSpec | null {
-  const { asset, stretch, good } = partsOf(id);
+  const { asset, stretch, tint, good } = partsOf(id);
   const name = goodName(asset, good);
-  const key = `${name} ${stretch.join(" ")}`;
+  const key = `${name} ${stretch.join(" ")} ${tint}`;
   const known = specs.get(key);
   if (known) return known;
   const shape = shapes.get(name);
   if (!shape) return null;
-  const spec = smallThing(name, shape, GOOD_KINDS[shape.kind as GoodKind], stretch);
+  const spec = smallThing(name, shape, GOOD_KINDS[shape.kind as GoodKind], stretch, tint);
   specs.set(key, spec);
   return spec;
 }
@@ -103,22 +115,24 @@ function spotOf({ placement }: Shelf, { foot, turn: turned }: PackedGood, lift: 
 export class Shelves {
   readonly #kit: Kit;
   readonly #roomAt: RoomAt;
+  readonly #pack: string;
   readonly #byName = new Map<string, Shelf>();
   readonly #cells = new Map<string, Shelf[]>();
   readonly #lying = new Map<Shelf, readonly LooseGood[]>();
   #emptied: ReadonlySet<string> = new Set();
 
-  constructor(kit: Kit, roomAt: RoomAt) {
+  constructor(kit: Kit, roomAt: RoomAt, pack = "") {
     this.#kit = kit;
     this.#roomAt = roomAt;
-    knowGoodsOf(kit);
+    this.#pack = pack;
+    knowGoodsOf(kit, pack);
   }
 
   add(placements: readonly Placement[], batch: ShelfBatch): void {
     placements.forEach((placement, index) => {
       const { asset, x, z } = placement;
       if (this.#isCarved(asset) && this.#kit.goodsOf(asset).length === 0) return;
-      const shelf = { name: nameOfPlace(placement), placement, batch, index };
+      const shelf = { name: inPack(this.#pack, nameOfPlace(placement)), placement, batch, index };
       this.#byName.set(shelf.name, shelf);
       const cell = cellOf(x, z);
       const others = this.#cells.get(cell);
@@ -132,15 +146,15 @@ export class Shelves {
   }
 
   awaitedFor(id: string): string | null {
-    const { shelf, asset } = partsOf(id);
-    return this.#byName.has(shelf) && !this.#isCarved(asset) ? asset : null;
+    const asset = this.#byName.get(partsOf(id).shelf)?.placement.asset;
+    return asset && !this.#isCarved(asset) ? asset : null;
   }
 
   homeOf(id: string): ThingSpot | null {
-    const { shelf: name, asset, good } = partsOf(id);
+    const { shelf: name, good } = partsOf(id);
     const shelf = this.#byName.get(name);
     const spec = goodSpec(id);
-    return shelf && spec ? spotOf(shelf, this.#kit.goodsOf(asset)[good]!, spec.rests.put.roll === 0 ? spec.rests.put.lift : 0) : null;
+    return shelf && spec ? spotOf(shelf, this.#kit.goodsOf(shelf.placement.asset)[good]!, spec.rests.put.roll === 0 ? spec.rests.put.lift : 0) : null;
   }
 
   around(x: number, z: number, reach: number, isAway: (id: string) => boolean): LooseGood[] {
@@ -177,8 +191,9 @@ export class Shelves {
   empty(away: Iterable<string>): void {
     const missing = new Map<string, PackedGood[]>();
     for (const id of away) {
-      const { shelf, asset, good } = partsOf(id);
-      const taken = this.#byName.has(shelf) && this.#kit.goodsOf(asset)[good];
+      const { shelf, good } = partsOf(id);
+      const known = this.#byName.get(shelf);
+      const taken = known && this.#kit.goodsOf(known.placement.asset)[good];
       if (taken) missing.set(shelf, [...(missing.get(shelf) ?? []), taken]);
     }
     for (const name of new Set([...this.#emptied, ...missing.keys()])) {

@@ -160,6 +160,7 @@ export class Shops extends ShopRooms {
     const goods = new KitBatch(kit, this.fittings.flat().map(({ placement }) => placement), "shop");
     const shelved = new KitBatch(kit, this.wares.map((home) => ({ ...placeHome(home), isShadowless: true })), "shop");
     things.attachHomes(this.wares, shelved, 0);
+    this.venues.attach(things);
     const leaves = new KitBatch(kit, this.#doors.map(swungLeaf), "street");
     const pane = new THREE.PlaneGeometry(PANE.w, PANE.y1 - PANE.y0).translate(PANE.x, (PANE.y0 + PANE.y1) / 2, 0);
     const panes = new THREE.InstancedMesh(pane, shopGlass, this.#doors.length);

@@ -6,6 +6,7 @@ import type { Skeleton } from "../people/skeleton.ts";
 import type { Lamp } from "../render/lampVolume.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
+import { Shelves } from "../things/goods.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import { type Fixture, KitBatch } from "../world/kitBatch.ts";
@@ -66,6 +67,7 @@ interface Fitted {
   readonly furnishing: Furnishing;
   readonly placements: readonly Placement[];
   readonly batch: KitBatch;
+  readonly shelves: Shelves;
   readonly glass: Fixture;
   readonly colliders: readonly Collider[];
 }
@@ -76,12 +78,18 @@ export function* raiseVenue(name: string, stance: Stance, room: Room, { venue, k
   const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(stance, piece));
   yield;
   const batch = new KitBatch(kit, placements, "shop");
+  const isInside = (x: number, z: number): boolean => {
+    const { across, out } = toLocalSpot(stance, x, z);
+    return isWithin(room.parts, across, out);
+  };
+  const shelves = new Shelves(kit, isInside, name);
+  shelves.add(placements, batch);
   yield;
   const glass = glazeRoom(stance, panes);
   yield;
   const colliders = collidePieces(stance, pieces, solids);
   yield;
-  return new LivingVenue(name, stance, room, { furnishing, placements, batch, glass, colliders }, venue, benches);
+  return new LivingVenue(name, stance, room, { furnishing, placements, batch, shelves, glass, colliders }, venue, benches);
 }
 
 export class LivingVenue {
@@ -89,6 +97,7 @@ export class LivingVenue {
   readonly post: Stance | null;
   readonly seats: TownSeats;
   readonly colliders: ColliderField;
+  readonly shelves: Shelves;
   readonly #name: string;
   readonly #stance: Stance;
   readonly #room: Room;
@@ -103,9 +112,10 @@ export class LivingVenue {
   #bends = new Map<string, (skeleton: Skeleton, bearer: BearerBody) => void>();
   #direction: Direction | null = null;
 
-  constructor(name: string, stance: Stance, room: Room, { furnishing, placements, batch, glass, colliders }: Fitted, venue: OpenVenue["venue"], benches: BenchStore) {
+  constructor(name: string, stance: Stance, room: Room, { furnishing, placements, batch, shelves, glass, colliders }: Fitted, venue: OpenVenue["venue"], benches: BenchStore) {
     const { pieces, moving, seats, keys, keeper, lights } = furnishing;
     this.#name = `${name}-${room.seed}`;
+    this.shelves = shelves;
     this.#stance = stance;
     this.#room = room;
     this.#benches = benches;

@@ -45,7 +45,7 @@ beforeAll(async () => {
       const { pieces, moving } = venue.furnish(roomOf(shop));
       return { place: `shop ${trade}`, placements: [...pieces, ...Object.values(moving)].map((piece) => standPiece(shop, piece)), things: [] };
     });
-    return takeCensus(rooms, joinKits(carveRecipes(MODELS).map(([model, geometry]) => packModel(model, geometry))), walkable, (model) => ANSWERS?.[model]!, "owes take");
+    return takeCensus(rooms, joinKits(carveRecipes(MODELS).map(([model, geometry]) => packModel(model, geometry))), walkable, (model) => ANSWERS?.[model]!);
   }));
   const cellar = { place: "cellar", placements: furnishCellar(town.plan.cellar), things: [] };
   rows = [...takeCensus([cellar], joinKits(carveCellar().map(([model, geometry]) => packModel(model, geometry))), walkable), ...takeCensus(sites, openEverything(), walkable), ...venues.flat()];
