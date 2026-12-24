@@ -7,6 +7,7 @@ import { BIB, CUTS, FOLD, type Paint, Tailor, fallOfSkirt, hasBib, hemOf, makeSk
 
 const ROLLED_END = 0.655;
 const TUCK = 0.036;
+const COVERED = 0.2;
 
 interface Trousers {
   readonly end: number;
@@ -29,7 +30,7 @@ function makePelvis(form: Form, body: Body, ease: number, paint: Paint): void {
 }
 
 function tucked(tuck: number, drop: number): number {
-  return tuck * smooth(0.2, 0.1, drop);
+  return tuck * smooth(COVERED, 0.1, drop);
 }
 
 function trouserEase({ end, thigh, shin, crumple, tuck }: Trousers, drop: number, turn: number): number {
@@ -72,14 +73,20 @@ function hem(form: Form, body: Body, cut: Trousers, tall: number, thick: number,
   }
 }
 
-function bareLegs(form: Form, body: Body, from: number, socks: number, tuck = 0): void {
+function bareLegs(form: Form, body: Body, from: number, socks: number, lining: number = body.look.skin, tuck = 0): void {
   for (const side of SIDES) {
     const drops = [...steps(from, 0.31, 3), ...steps(0.335, 0.45, 6), ...steps(0.49, socks + 0.03, 5)].filter((drop) => drop >= from);
     const rows = drops.map((drop) => turns(16).map((turn) => body.leg(side, drop, -tucked(tuck, drop), turn)));
-    form.sheet({ color: body.look.skin, fabric: "skin", bind: legBind(side), rings: rows });
+    form.sheet({ color: drops.slice(1).map((drop) => (drop < COVERED ? lining : body.look.skin)), fabric: "skin", bind: legBind(side), rings: rows });
     const sock = ([[socks + 0.008, 0.001], [socks, 0.0035], [socks + 0.012, 0.004], [0.72, 0.0032], [0.755, 0.003]] as const).map(([drop, ease]) => turns(16).map((turn) => body.leg(side, drop, ease, turn)));
     form.sheet({ color: SOCK, bind: (point) => (point[1] < 0.14 ? ankleBind(side)(point) : legBind(side)(point)), rings: sock });
   }
+}
+
+function legsUnderSkirt(form: Form, body: Body, color: number): void {
+  const lining = blend(color, 0, 0.35);
+  makePelvis(form, body, 0, { color: lining, bind: rigid("body") });
+  bareLegs(form, body, -0.03, 0.62, lining, TUCK);
 }
 
 function makeBib(form: Form, body: Body, cloth: Paint): void {
@@ -105,13 +112,11 @@ function makeBib(form: Form, body: Body, cloth: Paint): void {
 export function makeBottom(form: Form, body: Body): void {
   const { bottomColor, bottom, top } = body.look;
   if (top === "dress") {
-    makePelvis(form, body, 0, { color: blend(body.look.topColor, 0, 0.35), bind: rigid("body") });
-    bareLegs(form, body, -0.03, 0.62, TUCK);
+    legsUnderSkirt(form, body, body.look.topColor);
     return;
   }
   if (bottom === "skirt") {
-    makePelvis(form, body, 0, { color: blend(bottomColor, 0, 0.35), bind: rigid("body") });
-    bareLegs(form, body, -0.03, 0.62, TUCK);
+    legsUnderSkirt(form, body, bottomColor);
     makeSkirt(form, body, { color: bottomColor, accent: 1, bind: rigid("body") }, { hem: 0.53, ...fallOfSkirt(body.look, { waist: 0.955, flare: 0.062 }), opens: hemOf(top) - 0.012, ease: 0.0035, pleats: 9 });
     return;
   }
