@@ -1,6 +1,6 @@
 import type { Carver } from "../carver.ts";
 import type { Skin } from "../mesh.ts";
-import { type BodyPlan, PAINTED, type Rail } from "./bodyPlan.ts";
+import { type BodyPlan, type Cabin, PAINTED, type Rail } from "./bodyPlan.ts";
 import type { Coachwork } from "./coachwork.ts";
 import type { Person } from "./people.ts";
 import type { Seating } from "./trim.ts";
@@ -26,7 +26,7 @@ export const CRISP: readonly Rail[] = [
 export const SLAB: readonly Rail[] = CRISP.map((rail) => ({ ...rail, side: rail.side * 0.8 }));
 
 export interface Design {
-  readonly plan: Omit<BodyPlan, "length" | "half" | "arches">;
+  readonly plan: Omit<BodyPlan, "length" | "half" | "arches"> & { readonly cabin: Cabin };
   readonly skirt?: number;
   readonly archGap: number;
   readonly driver: Person;

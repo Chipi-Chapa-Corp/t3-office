@@ -1,12 +1,12 @@
 import type { Carver } from "../carver.ts";
 import type { Vec } from "../sculptor.ts";
-import { type BodyPlan, CHROME, DARK, PAINTED, spot } from "./bodyPlan.ts";
+import { type Cabin, CHROME, DARK, PAINTED, spot } from "./bodyPlan.ts";
 import { allPainted, CRISP, type Design } from "./design.ts";
 import { TOWNSPEOPLE } from "./people.ts";
 import { exhaust, handles, LENS, mirrors, plate, roundLamp, SIDES, slats, tailPanels, TURN } from "./trim.ts";
 
 export function estate(isTaxi: boolean): Design {
-  const cabin: BodyPlan["cabin"] = {
+  const cabin: Cabin = {
     foot: { front: 0.86, rear: isTaxi ? -1.55 : -2.16, half: 0.77, halfRear: 0.745, bow: { depth: 0.15, square: 4.2 }, stern: { depth: 0.13, square: 4.4 } },
     top: { front: 0.28, rear: isTaxi ? -1.02 : -1.86, half: 0.645, halfRear: 0.63, bow: { depth: 0.12, square: 4.2 }, stern: { depth: 0.12, square: 4.4 } },
     cant: [[-1.9, 1.365], [-0.6, 1.4], [0.3, 1.375]],

@@ -294,10 +294,7 @@ export class WorldStage {
 
   #paintLight(): void {
     const { place, garden } = this.#exterior!;
-    this.#light.paint(place.plan.walkable, garden.glows, [
-      ...place.plan.glows,
-      ...this.#interior!.glows,
-    ]);
+    this.#light.paint(place.plan.walkable, [...place.plan.glows, ...garden.glows], this.#interior!.glows);
   }
 
   #sow(plan: OfficePlan, place: Neighbourhood, garden: Garden): Grass {

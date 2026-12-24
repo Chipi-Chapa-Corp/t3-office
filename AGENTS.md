@@ -30,7 +30,7 @@ These hold everywhere, for players, agents, the janitor and every object. `packa
 - Every quad of a building ends at one of three distances, chosen from its narrow side in `quadStore.ts`: under 5 cm at 31 m, under 10 cm at 62 m, the sides of flat relief before their fronts. Draw flat things on a wall with `relief`, not `box`, so that this works.
 - Shops are real rooms. `shopPlan.ts` decides walls, door and floor, `shopFittings.ts` what stands inside, `shops.ts` runs them: doors, details near a visitor, `roomAt`. Drawing, colliders and the open view of a room (`cutaway.ts`) all read the same plan.
 - Everybody sees the same traffic. `streets/` rehearses four minutes of town by the rules of the road (`rules.ts`) until they repeat, and `liveStreets.ts` plays them by the server clock. Who is held up by a person or a thing in the road drives by the same rules and catches up. After changing lanes, junctions, bays or vehicle sizes run `streets/timetable.test.ts`: nobody may touch, run a red light or be late, in any size of town.
-- Models made in Blender are only what people touch or meet: furniture, robots and the robot cab and bus.
+- Models made in Blender are only what people touch or meet: furniture and robots.
 
 # People
 

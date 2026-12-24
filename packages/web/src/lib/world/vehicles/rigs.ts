@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { bicycle } from "../../things/kinds/bicycle.ts";
 import { AT_REST } from "../../things/thing.ts";
-import { CRATE, DRIVER, FLEET, LEG, type Pedals, PORTER, SHIN, THIGH, TRAM, TRAM_DOOR, TRAM_DOOR_LEAF, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS, type TwoWheelerName, type Undercarriage, WHEEL, WHEEL_RADIUS, WHEEL_WIDTH } from "./catalog.ts";
+import { CRATE, FLEET, HIRED, LEG, type Pedals, PORTER, SHIN, THIGH, TRAM, TRAM_DOOR, TRAM_DOOR_LEAF, TRAM_SECTION, TWO_WHEELERS, type TwoWheelerName, type Undercarriage, WHEEL, WHEEL_RADIUS, WHEEL_WIDTH } from "./catalog.ts";
 
 const SPOKE_WHEEL = { asset: "bicycle#wheel", radius: 0.34, width: 0.09 } as const;
 const CRANK_LENGTH = 0.165;
@@ -121,17 +121,20 @@ const bicycleFrame: Rig = {
   },
 };
 
-const tramDoors = (facing: 1 | -1): Rig => ({
-  parts: TRAM_SECTION.doors.flatMap(() => SIDES.map(() => ({ asset: TRAM_DOOR, tint: null }))),
+const tramDoors: Rig = {
+  parts: SIDES.flatMap(() => TRAM_SECTION.doors.flatMap(() => SIDES.map(() => ({ asset: TRAM_DOOR, tint: null })))),
   pose: (_, body, { doors }, put) =>
-    TRAM_SECTION.doors.forEach((middle, door) => {
-      SIDES.forEach((side, leaf) => {
-        spin.setFromEuler(turn.set(0, facing > 0 ? 0 : Math.PI, 0));
-        local.compose(at.set(0, 0, middle + side * (TRAM_DOOR_LEAF + doors * DOOR_TRAVEL)), spin, upright);
-        put(door * 2 + leaf, placed.multiplyMatrices(body, local));
+    SIDES.forEach((kerb, wall) => {
+      const travel = Math.max(0, doors * kerb) * DOOR_TRAVEL;
+      spin.setFromEuler(turn.set(0, kerb > 0 ? 0 : Math.PI, 0));
+      TRAM_SECTION.doors.forEach((middle, door) => {
+        SIDES.forEach((side, leaf) => {
+          local.compose(at.set(0, 0, middle + side * (TRAM_DOOR_LEAF + travel)), spin, upright);
+          put(wall * 4 + door * 2 + leaf, placed.multiplyMatrices(body, local));
+        });
       });
     }),
-});
+};
 
 function join(...rigs: readonly Rig[]): Rig {
   return {
@@ -154,7 +157,7 @@ function rigTwoWheeler(name: TwoWheelerName): Rig {
   return name.startsWith("cyclist") ? join(rolling, pedalling(pedals), bicycleFrame) : join(rolling, pedalling(pedals));
 }
 
-const driverOf = (name: string): Rig => ({ parts: [{ asset: name + DRIVER, tint: null }], pose: (_, body, __, put) => put(0, body) });
+const aboard = (crew: string): Rig => ({ parts: [{ asset: crew, tint: null }], pose: (_, body, __, put) => put(0, body) });
 
 const walking: Rig = {
   parts: [0, 1].flatMap(() => [THIGH, SHIN].map((asset) => ({ asset, tint: TROUSERS }))),
@@ -173,14 +176,14 @@ const carrying: Rig = {
   pose: (_, body, { doors }, put) => put(0, placed.multiplyMatrices(body, local.compose(at.set(0, doors > 0 ? 0.98 : 0.2, doors > 0 ? 0.36 : 0), spin.identity(), size.setScalar(Math.max(doors, 1e-3))))),
 };
 
-const PARKED_RIGS: ReadonlyMap<string, Rig> = new Map(Object.entries(FLEET).map(([name, { wheels }]): [string, Rig] => [name, fourWheels(wheels)]));
-
-export const rigOf = (name: string, isParked: boolean): Rig => (isParked ? PARKED_RIGS : RIGS).get(name)!;
-
 const RIGS: ReadonlyMap<string, Rig> = new Map([
-  ...Object.entries(FLEET).map(([name, { wheels }]): [string, Rig] => [name, join(fourWheels(wheels), driverOf(name))]),
+  ...Object.entries({ ...FLEET, ...HIRED }).map(([name, { wheels }]): [string, Rig] => [name, fourWheels(wheels)]),
   [PORTER, join(walking, carrying)],
   ...(Object.keys(TWO_WHEELERS) as TwoWheelerName[]).map((name): [string, Rig] => [name, rigTwoWheeler(name)]),
-  [TRAM, join(fourWheels(TRAM_SECTION.wheels), tramDoors(1))],
-  [TRAM_TAIL, join(fourWheels(TRAM_SECTION.wheels), tramDoors(-1))],
+  [TRAM, join(fourWheels(TRAM_SECTION.wheels), tramDoors)],
 ]);
+
+export function rigOf(asset: string, crew: string | null): Rig {
+  const rig = RIGS.get(asset)!;
+  return crew === null ? rig : join(rig, aboard(crew));
+}

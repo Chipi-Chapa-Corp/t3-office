@@ -1,14 +1,15 @@
-import { type Collider, createCollider, WORLD_SCALE } from "@t3-office/protocol";
+import { type Collider, createCollider, distanceToCollider, WORLD_SCALE } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
 import { drive } from "../driving.ts";
 import { type CityFrame, planCity } from "./cityPlan.ts";
 import { UNPAINTED } from "./plan.ts";
+import { collideProps } from "./solids.ts";
 import { lightFor } from "./streets/rules.ts";
 import { spotOnLane } from "./streets/streets.ts";
 import { planTraffic, rehearseTraffic } from "./streets/trafficPlan.ts";
 import { gapBetween } from "./testing/outline.ts";
 import { Traffic } from "./traffic.ts";
-import { TRAM, TRAM_TAIL } from "./vehicles/catalog.ts";
+import { HIRED, TRAM } from "./vehicles/catalog.ts";
 import { LIGHTS } from "./vehicles/fleet.ts";
 
 const FRAME: CityFrame = {
@@ -129,7 +130,7 @@ describe("city traffic", { timeout: 60_000 }, () => {
       });
       for (const car of traffic.cars) {
         if ((speeds.get(car) ?? 0) - car.speed < 2 * STEP) continue;
-        const ride = traffic.rides.find(({ asset, x, z }) => asset !== TRAM && asset !== TRAM_TAIL && Math.hypot(x - car.x, z - car.z) < 1e-6);
+        const ride = traffic.rides.find(({ asset, x, z }) => asset !== TRAM && Math.hypot(x - car.x, z - car.z) < 1e-6);
         if (!ride) continue;
         braked += 1;
         expect(ride.lights & LIGHTS.brake).toBe(LIGHTS.brake);
@@ -150,7 +151,7 @@ describe("city traffic", { timeout: 60_000 }, () => {
       traffic.rides.forEach(({ asset, isAway, lights, yaw, steer, x, z }, i) => {
         const turned = Math.atan2(Math.sin(yaw - last[i]!), Math.cos(yaw - last[i]!));
         last[i] = yaw;
-        if (isAway || asset === TRAM || asset === TRAM_TAIL || Math.abs(turned) > 0.5 || isAtKerb(x, z)) return;
+        if (isAway || asset === TRAM || Math.abs(turned) > 0.5 || isAtKerb(x, z)) return;
         const side = lights & LIGHTS.left ? 1 : lights & LIGHTS.right ? -1 : 0;
         if (side !== 0) signalled.set(i, { side, at: time });
         if (Math.abs(steer) < 0.25 || Math.abs(turned) < 0.01) return;
@@ -164,21 +165,34 @@ describe("city traffic", { timeout: 60_000 }, () => {
     expect(turns).toBeGreaterThan(100);
   });
 
-  it("opens the tram doors only at a stop and rings before it leaves", () => {
+  it("opens the tram doors only at a stop, only towards the pavement, and rings before it leaves", () => {
     const traffic = open(NOON);
     let [opened, rang] = [false, 0];
     let before = traffic.rides.map(({ x, z }) => ({ x, z }));
     run(traffic, NOON, 100, [], () => {
       rang += traffic.takeBells().length;
-      traffic.rides.forEach(({ doors, x, z, isAway }, i) => {
-        if (isAway || doors < 0.05) return;
-        opened ||= doors > 0.95;
+      traffic.rides.forEach(({ doors, x, z, yaw, isAway }, i) => {
+        if (isAway || Math.abs(doors) < 0.05) return;
+        opened ||= Math.abs(doors) > 0.95;
+        const tram = traffic.cars.find((car) => Math.hypot(car.x - x, car.z - z) < 4)!;
+        expect(Math.sign(doors) * Math.cos(yaw - tram.yaw)).toBeGreaterThan(0.95);
         expect(Math.hypot(x - before[i]!.x, z - before[i]!.z)).toBeLessThan(0.01);
       });
       before = traffic.rides.map(({ x, z }) => ({ x, z }));
     });
     expect(opened).toBe(true);
     expect(rang).toBeGreaterThan(1);
+  });
+
+  it("puts the robot cabs that were called on the road as solid as other cars, and takes them off again", () => {
+    const traffic = open(NOON);
+    const cab = { model: "robot_cab", x: 3, z: 5, yaw: Math.PI, halfLength: 1.99, halfWidth: 1, speed: 0, braking: 0, pitch: 0, steer: 0, travelled: 0, signal: null } as const;
+    const spots = () => traffic.placements.filter(({ asset }) => asset in HIRED).map(({ asset, x, z }) => ({ asset, x, z }));
+    traffic.hire([cab, { ...cab, model: "robot_bus", z: 20 }, { ...cab, z: 12 }]);
+    expect(spots()).toEqual([{ asset: "robot_cab", x: 3, z: 5 }, { asset: "robot_cab", x: 3, z: 12 }, { asset: "robot_bus", x: 3, z: 20 }]);
+    expect(collideProps(traffic.placements).some((solid) => distanceToCollider(solid, 3 / WORLD_SCALE, 20 / WORLD_SCALE) < 0)).toBe(true);
+    traffic.hire([cab]);
+    expect(spots()).toEqual([{ asset: "robot_cab", x: 3, z: 5 }]);
   });
 
   it("never gives both streets of a crossing a green light", () => {
