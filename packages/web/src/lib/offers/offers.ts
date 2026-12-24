@@ -14,7 +14,8 @@ import { offerTelescope } from "../world/lookout.ts";
 import { offerNotice, offerRide, offerSeat } from "../world/seats.ts";
 import { offerService } from "../world/services.ts";
 import { offerEasterEgg, offerMirror } from "../world/worldStage.ts";
-import { offerAimed, offerFurniture, offerSharedSeat } from "./furniture.ts";
+import { offerAimed, offerFurniture, offerGettingUp, offerSharedSeat } from "./furniture.ts";
+import { offerGuard } from "./guard.ts";
 import type { Offer, Offering, Surroundings } from "./offer.ts";
 
 export const OFFERINGS: readonly Offering[] = [
@@ -29,6 +30,7 @@ export const OFFERINGS: readonly Offering[] = [
   offerThing,
   offerAimed,
   offerPaint,
+  offerGuard,
   offerHandle,
   offerElsewhere,
   offerDeed,
@@ -41,6 +43,7 @@ export const OFFERINGS: readonly Offering[] = [
   offerTelescope,
   offerEasterEgg,
   offerNotice,
+  offerGettingUp,
   offerFurniture,
 ];
 

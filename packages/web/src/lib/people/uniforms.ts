@@ -23,3 +23,27 @@ export const JANITOR_LOOK = encodeLook({
   shoes: "boots",
   shoesColor: 0x5a4336,
 });
+
+export const VAKHTER_LOOK = encodeLook({
+  ...decodeLook(""),
+  skin: 0xf0c3a0,
+  build: "medium",
+  height: "average",
+  eyes: 0x4f83b5,
+  eyeShape: "round",
+  brows: "arched",
+  nose: "broad",
+  freckles: "none",
+  facialHair: "none",
+  glasses: "none",
+  hair: "crop",
+  hairColor: 0x9b9aa0,
+  top: "blazer",
+  topColor: 0x24304a,
+  topPattern: "plain",
+  topAccent: 0xb9bcc2,
+  bottom: "chinos",
+  bottomColor: 0x24304a,
+  shoes: "loafers",
+  shoesColor: 0x22252c,
+});
