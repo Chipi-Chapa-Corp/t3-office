@@ -42,6 +42,8 @@ vi.mock("discord.js", async (importOriginal) => {
   };
 });
 
+vi.mock("./localStt.ts", () => ({ transcribeSpeechLocally: async () => "Привет." }));
+
 const phrase = Buffer.alloc(400 * 48 * 4);
 for (let i = 0; i < phrase.length / 2; i += 1) {
   phrase.writeInt16LE(Math.round(Math.sin(Math.floor(i / 2) / 20) * 9_000), i * 2);
