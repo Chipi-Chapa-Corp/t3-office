@@ -6,7 +6,7 @@ import type { Workshop } from "./workshop.ts";
 
 export type Kit = ReadonlyMap<string, THREE.BufferGeometry>;
 
-function wrap({ position, normal, tone, index }: PackedGeometry): THREE.BufferGeometry {
+export function wrapKitGeometry({ position, normal, tone, index }: PackedGeometry): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(position, 4, true));
   geometry.setAttribute("facing", new THREE.BufferAttribute(normal, 4, true));
@@ -17,10 +17,10 @@ function wrap({ position, normal, tone, index }: PackedGeometry): THREE.BufferGe
 export function unpackKit(packed: PackedKit): Kit {
   return new Map(
     [...packed].flatMap(([name, model]) => [
-      [name, wrap(model)] as const,
+      [name, wrapKitGeometry(model)] as const,
       ...(model.levels ?? []).map(({ vertices, corners }, i) => {
         const [position, normal, tone] = [model.position.subarray(0, vertices * 4), model.normal.subarray(0, vertices * 4), model.tone.subarray(0, vertices * 4)];
-        return [name + LEVEL_SUFFIXES[i], wrap({ position, normal, tone, index: model.index.subarray(0, corners) })] as const;
+        return [name + LEVEL_SUFFIXES[i], wrapKitGeometry({ position, normal, tone, index: model.index.subarray(0, corners) })] as const;
       }),
     ]),
   );
