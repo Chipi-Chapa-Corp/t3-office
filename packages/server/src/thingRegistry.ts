@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  type Departure,
   findOfficeArea,
   isOfficeArea,
   type Landing,
@@ -44,6 +45,11 @@ function isAdrift(place: ThingPlace, { layout, isPresent }: Surroundings): boole
   return !isOfficeArea(place.frame.area) || !isIndoors(place, layout);
 }
 
+function landed(place: ThingPlace): ThingPlace {
+  if (place.type === "left") return { ...place, flight: null };
+  return place.type === "gone" ? { ...place, departure: null } : place;
+}
+
 function readThings(filePath: string): ThingState[] {
   if (!fs.existsSync(filePath)) return [];
   try {
@@ -67,7 +73,7 @@ export class ThingRegistry {
   }
 
   list(): ThingState[] {
-    return Array.from(this.#moved, ([id, { step, place }]) => ({ id, step, place: place.type === "left" ? { ...place, flight: null } : place }));
+    return Array.from(this.#moved, ([id, { step, place }]) => ({ id, step, place: landed(place) }));
   }
 
   get(id: string): ThingState | null {
@@ -96,8 +102,8 @@ export class ThingRegistry {
     return this.#move(id, { step: thing.step, place: to === "worn" ? { type: to, by: avatarId } : { type: to, by: avatarId, isUsed: false } });
   }
 
-  finish(id: string, avatarId: string): ThingState | null {
-    return this.heldBy(avatarId)?.id === id ? this.#move(id, { step: 0, place: { type: "gone", since: this.#now() } }) : null;
+  finish({ id, departure }: Pick<ThingState, "id"> & { readonly departure: Departure }, avatarId: string): ThingState | null {
+    return this.heldBy(avatarId)?.id === id ? this.#move(id, { step: 0, place: { type: "gone", since: this.#now(), departure } }) : null;
   }
 
   water({ id, ids }: { readonly id: string; readonly ids: readonly string[] }, avatarId: string): string[] {

@@ -48,6 +48,7 @@ function furnishEntrance(gardener: Gardener, { hall }: OfficePlan, { gate, forec
   gardener.put("office_sign", gate + 0.9, hallZ - 3.6, -Math.PI / 2 + 0.2, 0.9);
   gardener.keep(gate + 0.9, hallZ - 3.6, 1.7);
   gardener.stand("bench", forecourt.x1 - 0.55, hallZ - 3.2, -Math.PI / 2, ON_PAVING);
+  gardener.things.push({ id: "umbrella:entrance", x: forecourt.x1 - 0.9, y: PAVED_Y, z: hallZ - 3.2, rotY: 0.06 });
   for (const side of [-1, 1]) {
     gardener.put("topiary", hall.x0 - 0.9, hallZ + side * 1.95, 0, 1, ON_PAVING);
     gardener.stand("lamp", forecourt.x0 + 0.5, hallZ + side * 2.2, 0, ON_PAVING);

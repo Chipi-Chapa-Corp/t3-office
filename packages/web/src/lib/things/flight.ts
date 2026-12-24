@@ -13,7 +13,7 @@ const GRIP = 0.82;
 const TIRED_AFTER = 90;
 const SLOPE_REACH = 0.12;
 const REACH = 0.3;
-const FURTHEST = 40;
+export const FURTHEST = 40;
 const UP = new THREE.Vector3(0, 1, 0);
 
 export interface Launch {
@@ -29,7 +29,7 @@ export function spotOf(at: THREE.Vector3, turn: THREE.Quaternion): ThingSpot {
   return { at: [round(at.x), round(at.y), round(at.z)], turn: [round(turn.x), round(turn.y), round(turn.z), round(turn.w)] };
 }
 
-function shelfUnder(colliders: readonly Collider[], x: number, z: number, height: number): number {
+export function shelfUnder(colliders: readonly Collider[], x: number, z: number, height: number): number {
   let best = -Infinity;
   for (const collider of colliders) {
     if (collider.top <= best || collider.top > height) continue;

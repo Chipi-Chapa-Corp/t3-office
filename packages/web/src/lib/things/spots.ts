@@ -2,7 +2,7 @@ import { type Collider, createCollider, type SolidShape, type ThingSpot, WORLD_S
 import * as THREE from "three";
 import { type SolidProp, WORLD_SOLIDS } from "../world/solids.generated.ts";
 import type { Vec } from "../world/sculptor.ts";
-import type { ThingRest, ThingSpec } from "./thing.ts";
+import { AT_REST, type RigidBody, type ThingRest, type ThingSpec } from "./thing.ts";
 
 const TILT = new THREE.Euler(0, 0, 0, "YXZ");
 const turn = new THREE.Quaternion();
@@ -33,6 +33,14 @@ export function restingAs({ turn: [x, y, z, w] }: ThingSpot, { rests }: ThingSpe
 
 export function boxCorners([x, y, z]: Vec, [w, h, d]: Vec): Vec[] {
   return [-0.5, 0.5].flatMap((i) => [-0.5, 0.5].flatMap((j) => [-0.5, 0.5].map((k): Vec => [x + i * w, y + j * h, z + k * d])));
+}
+
+export function boxBody(centre: Vec, size: Vec, bounce: number, friction: number): RigidBody {
+  return { type: "rigid", centre, size, corners: boxCorners(centre, size), bounce, friction, sparks: false };
+}
+
+export function onItsSide(right: number, left = right): ThingRest[] {
+  return [left, right].map((lift, i) => ({ roll: (i - 0.5) * Math.PI, lift, motion: AT_REST }));
 }
 
 function collideBox({ x, z, halfW, halfD, round: rim, bottom, top }: SolidShape, spot: ThingSpot, yaw: number): Collider {
@@ -77,7 +85,8 @@ function reachAlong({ cos, sin, halfW, halfH, round: rim }: Collider, x: number,
 export function overlap(a: Collider, b: Collider): boolean {
   const [dx, dy] = [b.x - a.x, b.y - a.y];
   if (Math.abs(dx) >= a.reachX + b.reachX || Math.abs(dy) >= a.reachY + b.reachY) return false;
-  const distance = Math.hypot(dx, dy) || 1;
+  const distance = Math.hypot(dx, dy);
+  if (distance === 0) return true;
   return [
     [a.cos, -a.sin],
     [a.sin, a.cos],

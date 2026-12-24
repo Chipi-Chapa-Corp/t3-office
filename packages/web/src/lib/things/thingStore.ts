@@ -1,11 +1,17 @@
-import { FLIGHT_STEP_MS, type LeftPlace, type ThingRequest, type ThingSignal, type ThingState } from "@t3-office/protocol";
+import { FLIGHT_STEP_MS, type ThingPlace, type ThingRequest, type ThingSignal, type ThingState } from "@t3-office/protocol";
 
 export type Situation = Omit<ThingState, "id">;
 export type HeldThing = Pick<ThingState, "id" | "step"> & { readonly isUsed: boolean };
 
-function isSameFlight(known: Situation | undefined, { flight, spot }: LeftPlace): boolean {
-  if (known?.place.type !== "left" || !known.place.flight || !flight) return false;
-  return known.place.flight.length === flight.length && known.place.spot.at.join() === spot.at.join();
+function flightOf(place: ThingPlace) {
+  if (place.type === "left") return place.flight;
+  return place.type === "gone" && place.departure ? place.departure.flight : null;
+}
+
+function takesOff(from: ThingPlace | undefined, to: ThingPlace): boolean {
+  const [known, flight] = [from ? flightOf(from) : null, flightOf(to)];
+  if (!known || !flight) return flight !== null;
+  return known.length !== flight.length || known.at(-1)!.at.join() !== flight.at(-1)!.at.join();
 }
 
 export class ThingStore {
@@ -33,7 +39,7 @@ export class ThingStore {
   update({ id, step, place }: ThingState): void {
     const known = this.#moved.get(id);
     const hasStepped = place.type === "held" && (known?.step ?? 0) !== step;
-    if (place.type === "left" && place.flight && !isSameFlight(known, place)) this.#tookOff.set(id, performance.now());
+    if (takesOff(known?.place, place)) this.#tookOff.set(id, performance.now());
     this.#moved.set(id, { step, place });
     this.#version += 1;
     if (!hasStepped) return;
@@ -59,7 +65,7 @@ export class ThingStore {
     else if (request.type === "use_thing") this.update({ id, step: request.step, place: held(request.isUsed) });
     else if (request.type === "wear_thing") this.update({ id, step, place: request.isWorn ? { type: "worn", by: selfId } : held(false) });
     else if (request.type === "water_things") this.forget(request.ids);
-    else if (request.type === "finish_thing") this.update({ id, step: 0, place: { type: "gone", since: 0 } });
+    else if (request.type === "finish_thing") this.update({ id, step: 0, place: { type: "gone", since: 0, departure: request.departure } });
     else this.update({ id, step, place: { type: "left", since: 0, frame: request.frame, spot: request.spot, flight: request.flight } });
   }
 

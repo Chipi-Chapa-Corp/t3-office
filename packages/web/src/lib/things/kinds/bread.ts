@@ -28,6 +28,7 @@ export const bread: ThingSpec = {
     type: "feed",
     start: "Feed the ducks",
     bites: CRUMBS,
+    seconds: 0.6,
     hold: { at: [-0.12, 1.2, 0.56], turn: [0, 0.3, 0], hands: [palm, null], gaze: 0.2, view: { at: [-0.06, -0.12, 0.62], turn: [0, 0.3, 0] } },
   },
   sound: (sounds, moment, loudness) => sounds.playBite(moment === "step" ? loudness * 0.35 : loudness * 0.12),

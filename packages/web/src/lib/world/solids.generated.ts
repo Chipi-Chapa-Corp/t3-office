@@ -23,6 +23,10 @@ export const WORLD_SOLIDS = {
   ],
   ball: [
   ],
+  balloon_stand: [
+    { x: -0.012, z: -0.012, halfW: 0, halfD: 0, round: 0.384, bottom: 0, top: 1.21 },
+    { x: 0, z: 0, halfW: 0.075, halfD: 0.075, round: 0, bottom: 0, top: 1.56 },
+  ],
   bandstand: [
     { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 2.45, bottom: 0, top: 0.49 },
     { x: 0, z: 0, halfW: 1.875, halfD: 1.875, round: 0, bottom: 0, top: 0.49 },
@@ -162,6 +166,9 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 0.475, halfD: 0.2, round: 0, bottom: 0, top: 0.435 },
   ],
   bread: [
+  ],
+  bubbles: [
+    { x: 0, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 0.164 },
   ],
   bus_stop: [
     { x: 0.438, z: -0.288, halfW: 1.138, halfD: 0.263, round: 0, bottom: 0, top: 2.55 },
@@ -362,6 +369,9 @@ export const WORLD_SOLIDS = {
     { x: 0.088, z: 0.225, halfW: 0.038, halfD: 0.05, round: 0, bottom: 1.604, top: 1.88 },
     { x: 0.125, z: 0.125, halfW: 0.1, halfD: 0.075, round: 0, bottom: 1.832, top: 2.01 },
   ],
+  coffee: [
+    { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 0.15 },
+  ],
   compost_bin: [
     { x: -0.013, z: -0.012, halfW: 0, halfD: 0, round: 0.444, bottom: 0, top: 0.578 },
     { x: 0, z: -0.462, halfW: 0.55, halfD: 0.038, round: 0, bottom: 0, top: 0.578 },
@@ -481,6 +491,8 @@ export const WORLD_SOLIDS = {
   ],
   fountain: [
     { x: 0, z: 0, halfW: 0, halfD: 0, round: 2.6, bottom: 0, top: 1.746 },
+  ],
+  frisbee: [
   ],
   gelato_case: [
     { x: 0, z: 0, halfW: 0.775, halfD: 0.35, round: 0, bottom: 0, top: 0.785 },
@@ -671,6 +683,9 @@ export const WORLD_SOLIDS = {
   parasol: [
     { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.6 },
   ],
+  party_balloon: [
+    { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.208, bottom: 0, top: 1.181 },
+  ],
   pavement_menu: [
     { x: 0, z: 0, halfW: 0.28, halfD: 0.184, round: 0, bottom: 0, top: 0.913 },
   ],
@@ -849,10 +864,6 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0.138, halfW: 1.1, halfD: 0.388, round: 0, bottom: 0, top: 0.42 },
     { x: 1.913, z: 0, halfW: 0.513, halfD: 0.225, round: 0, bottom: 0, top: 0.42 },
     { x: -1.85, z: -0.1, halfW: 0.375, halfD: 0.2, round: 0, bottom: 0, top: 0.42 },
-    { x: 0.388, z: 0.988, halfW: 0, halfD: 0, round: 0.18, bottom: 0, top: 0.42 },
-    { x: 1.913, z: 0, halfW: 0.513, halfD: 0.225, round: 0, bottom: 0, top: 0.555 },
-    { x: -1.9, z: -0.1, halfW: 0.325, halfD: 0.2, round: 0, bottom: 0, top: 0.555 },
-    { x: 0.4, z: 1, halfW: 0.1, halfD: 0.1, round: 0, bottom: 0, top: 0.555 },
   ],
   sitting_steps: [
     { x: 0, z: -2.3, halfW: 2.025, halfD: 0.775, round: 0, bottom: 0, top: 0.38 },
@@ -964,6 +975,11 @@ export const WORLD_SOLIDS = {
     { x: 0.625, z: 0.075, halfW: 0.1, halfD: 0.2, round: 0, bottom: 0, top: 0.835 },
     { x: 0, z: -0.3, halfW: 0.625, halfD: 0.025, round: 0, bottom: 0, top: 0.9 },
   ],
+  soft_ice: [
+    { x: 0.012, z: 0, halfW: 0.063, halfD: 0.05, round: 0, bottom: 0, top: 0.189 },
+  ],
+  sparkler: [
+  ],
   stall_bread: [
     { x: 0, z: 0, halfW: 1.3, halfD: 0.575, round: 0, bottom: 0, top: 2.3 },
     { x: 0, z: -0.55, halfW: 1.3, halfD: 0.05, round: 0, bottom: 0, top: 2.464 },
@@ -1072,6 +1088,10 @@ export const WORLD_SOLIDS = {
   topiary: [
     { x: 0, z: 0, halfW: 0, halfD: 0, round: 0.51, bottom: 0, top: 1.752 },
   ],
+  traffic_cone: [
+    { x: 0, z: 0, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 0.265 },
+    { x: 0, z: 0, halfW: 0.075, halfD: 0.05, round: 0, bottom: 0, top: 0.554 },
+  ],
   traffic_light: [
     { x: 0, z: 0, halfW: 0.075, halfD: 0.075, round: 0, bottom: 0, top: 2.6 },
   ],
@@ -1175,6 +1195,8 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 0.975, halfD: 0.325, round: 0, bottom: 0, top: 0.992 },
   ],
   ukulele: [
+  ],
+  umbrella: [
   ],
   vegetable_bed: [
     { x: 0, z: 0, halfW: 1.175, halfD: 0.5, round: 0, bottom: 0, top: 0.379 },

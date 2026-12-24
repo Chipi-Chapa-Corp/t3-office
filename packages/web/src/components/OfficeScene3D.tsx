@@ -939,7 +939,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       tellWhereIAm();
       propsRef.current.onThing(request);
     };
-    return new Things(props.thingStore, send, () => propsRef.current.soundEngine, ([x, y, z], count) => spawnInteractionBurst(x, y + 0.12, z, count, SPARKS));
+    return new Things(props.thingStore, send, () => propsRef.current.soundEngine, ([x, y, z], count) => spawnInteractionBurst(x, y + 0.12, z, count, SPARKS), () => particlePoolRef.current);
   });
   const [thingHint, setThingHint] = useState<ThingHint | null>(null);
   const thingHintElRef = useRef<HTMLDivElement | null>(null);
@@ -3351,7 +3351,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     );
     scene.environmentIntensity = 0.6;
     const worldStage = new WorldStage(scene, camera, renderer, atmosphere);
-    scene.add(things.stage.root);
+    scene.add(things.stage.root, things.effects.root);
     const walkerSpot = new THREE.Vector3();
     const viewpoint = new Viewpoint(
       renderer.domElement,
@@ -4927,7 +4927,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             }
           }
           const base = i * 6;
-          if (insideOffice) {
+          if (insideOffice || things.effects.isSheltered(wx, ry, wz)) {
             rainPositions[base] = 0;
             rainPositions[base + 1] = -100;
             rainPositions[base + 2] = 0;
@@ -6186,7 +6186,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           } else {
             rig.pttRing.visible = false;
           }
-          if (cameraView.seesActor(rig.root)) renderGraph.pose(rig.root);
+          renderGraph.pose(rig.root);
           if (holdingMop) {
             rig.rightHandAttach.getWorldPosition(SCRATCH_MOP_RIGHT);
             rig.leftHandAttach.getWorldPosition(SCRATCH_MOP_LEFT);
@@ -6247,7 +6247,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (exteriorRef.current?.sways.live(dt)) shadowCasterMoved = true;
       exteriorRef.current?.life.live(dt, { x: camX, z: camZ }, things, (x, z) => soundEngine.playQuack(Math.max(0, 1 - Math.hypot(x - camX, z - camZ) / 24)));
       const handsWorld = getHandsWorld();
-      if (handsWorld) things.live(handsWorld);
+      if (handsWorld) things.live(handsWorld, { dt, rain: rainFactor, particles: particlePool, facing: camera.quaternion });
       if (now - thingHintAt > THING_HINT_EVERY_MS) {
         thingHintAt = now;
         const freeSeat = findFreeSeat();
@@ -6640,6 +6640,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         soundEngine.updateFireplace(nearestFireplaceProx);
       }
 
+      for (const { x, y, z } of things.effects.flames) pushLightCandidate(x, y, z, 0xffc680, 5, 1.4, 1.8 + Math.random() * 0.8, camX, camZ);
       const poolLights = sceneLightPoolRef.current;
       const activePoolBudget = Math.min(poolLights.length, qualityLightBudget(qualityTier));
       const pickCount = Math.min(activePoolBudget, lightCandidateCount);
@@ -7412,6 +7413,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       crowdRef.current = null;
       worldStage.dispose();
       things.stage.dispose();
+      things.effects.dispose();
       atmosphere.dispose();
       renderer.dispose();
       renderer.domElement.remove();

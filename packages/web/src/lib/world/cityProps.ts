@@ -92,6 +92,14 @@ function stall(seed: number, color: number, goods: readonly number[]): Carver {
   return a;
 }
 
+function balloonStand(): Carver {
+  const a = new Carver(52, 0.9);
+  a.lathe([[0.24, 0], [0.24, 0.04], [0.19, 0.07], [0.05, 0.1], [0.028, 0.16], [0.028, 1.15], [0.07, 1.17], [0.33, 1.18]], [0, 0, 0], navy, 20, { smooth: 40 });
+  a.lathe([[0.33, 1.18], [0.345, 1.185], [0.345, 1.235], [0.33, 1.235], [0.33, 1.21], [0, 1.21]], [0, 0, 0], amber, 20, { smooth: 30 });
+  a.lathe([[0.018, 1.21], [0.018, 1.53], [0.055, 1.55], [0.055, 1.56], [0, 1.56]], [0, 0, 0], navy, 10, { smooth: 40 });
+  return a;
+}
+
 function foodTruck(): Carver {
   const a = new Carver(49, 0.9);
   a.box([4.2, 1.9, 1.7], [0.2, 0, 1.35], teal, 0.14);
@@ -275,8 +283,6 @@ function siteSupplies(): Carver {
     for (let i = 0; i < 3; i += 1) for (const k of [0, 1]) a.box([0.32, 0.2, 0.13], [1.56 + i * 0.34, -0.12 + k * 0.24, 0.07 + z * 0.14], blend(brick, orange, ((i + z + k) % 3) / 4));
   }
   for (let i = 0; i < 3; i += 1) a.box([0.62, 0.4, 0.17], [-1.9 + (i % 2) * 0.1, 0.1, 0.09 + i * 0.17], cream, 0.06);
-  a.lathe([[0.3, 0], [0.3, 0.04], [0.16, 0.05], [0.05, 0.62], [0, 0.62]], [0.4, -1, 0], orange, 10, { smooth: 30 });
-  a.cylinder(0.125, 0.1, [0.4, -1, 0.24], white, 0, 10);
   return a;
 }
 
@@ -369,6 +375,7 @@ export const CITY_PROPS: Record<string, () => Carver> = {
   stall_craft: () => stall(48, teal, [lilac, cream, pink, sky]),
   stall_flowers: () => stall(67, pink, [pink, lemon, lilac, white]),
   stall_bread: () => stall(68, amber, [oak, sand, walnut, oak]),
+  balloon_stand: balloonStand,
   food_truck: foodTruck,
   fountain,
   bandstand,

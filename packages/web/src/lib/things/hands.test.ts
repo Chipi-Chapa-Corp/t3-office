@@ -1,7 +1,8 @@
-import { createCollider, type ThingRequest, type ThingSignal, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
+import { createCollider, FinishThingSchema, type ThingRequest, type ThingSignal, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMap } from "../physics/testing/officeMap.ts";
+import { ParticlePool3D } from "../particlePool3d.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { Place } from "../world/place.ts";
 import type { Placement } from "../world/plan.ts";
@@ -10,6 +11,7 @@ import { KINDS } from "./catalog.ts";
 import { type Crash, flyOverTheBar, partAfterHit, slip } from "./crash.ts";
 import { letFly } from "./falling.ts";
 import { roll } from "./flight.ts";
+import { glide } from "./glide.ts";
 import { findSpot } from "./placing.ts";
 import { stockOn } from "./stock.ts";
 import { AT_REST } from "./thing.ts";
@@ -20,6 +22,7 @@ import { ThingStore } from "./thingStore.ts";
 
 const layout = createMap(3, 3);
 const areas = new ThingAreas(layout, new Place(layout, { width: 72, depth: 36, centerX: 36, centerZ: 84 }));
+const CALM_AIR = { dt: 1 / 60, rain: 0, particles: new ParticlePool3D(new THREE.Scene()), facing: new THREE.Quaternion() };
 const HERE = { x: 36, z: 60 };
 const wallAt = (x: number, z: number, top: number) => createCollider(x / WORLD_SCALE, z / WORLD_SCALE, 0.1 / WORLD_SCALE, 6 / WORLD_SCALE, top);
 const body = { type: "round", radius: 0.14, bounce: 0.62, drag: 1.5 } as const;
@@ -36,7 +39,10 @@ afterEach(() => {
 function standWith(kinds: readonly string[]) {
   const store = new ThingStore();
   const sounds = new Proxy({}, { get: () => () => undefined }) as OfficeSoundEngine;
-  const carriageOf = () => ({ matrix: new THREE.Matrix4().makeTranslation(HERE.x, 1.1, HERE.z + 0.3), motion: AT_REST });
+  const carriageOf = (avatarId: string) => {
+    const reach = avatarId === "me" ? 0.3 : 0.7;
+    return { matrix: new THREE.Matrix4().makeTranslation(HERE.x, 1.1, HERE.z + reach), motion: { ...AT_REST, used: store.heldBy(avatarId)?.isUsed ? 1 : 0 } };
+  };
   const stage = new ThingStage(store, carriageOf, () => undefined);
   const sent: (ThingRequest | ThingSignal)[] = [];
   const hands = new ThingHands(store, stage, carriageOf, (request) => sent.push(request), () => sounds);
@@ -68,7 +74,7 @@ function standWith(kinds: readonly string[]) {
 describe("using what is in the hands", () => {
   it("waters what was eaten back onto its plant, and nothing that was never planted", () => {
     const { store, press, sent } = standWith(["watering_can", "tomato", "apple"]);
-    for (const id of ["tomato:home", "apple:home"]) store.update({ id, step: 0, place: { type: "gone", since: 0 } });
+    for (const id of ["tomato:home", "apple:home"]) store.update({ id, step: 0, place: { type: "gone", since: 0, departure: null } });
     press("E");
     press("E");
     expect(sent.at(-1)).toEqual({ type: "water_things", id: "watering_can:home", ids: ["tomato:home"] });
@@ -134,6 +140,90 @@ describe("using what is in the hands", () => {
     expect(store.heldBy("me")).toBeNull();
   });
 
+  it("throws a frisbee low enough to be caught out of the air", () => {
+    const { store, stage, world, sent, press, pass } = standWith(["frisbee"]);
+    press("E");
+    press("E", 0);
+    const thrown = sent.at(-1)!;
+    if (thrown.type !== "put_thing") throw new Error("the frisbee was not let go");
+    expect(Math.max(...thrown.flight!.map(({ at }) => at[1]))).toBeLessThan(2.6);
+    pass(900);
+    const [x, y, z] = stage.loose[0]!.spot.at;
+    expect(y).toBeGreaterThan(1);
+    Object.assign(world.self, { x: x / WORLD_SCALE, y: (z + 0.6) / WORLD_SCALE });
+    press("E", 0);
+    expect(store.heldBy("me")?.id).toBe("frisbee:home");
+  });
+
+  it("opens an umbrella with the first press and closes it with the next, and only then puts it down", () => {
+    const { store, hands, world, press } = standWith(["umbrella"]);
+    press("E");
+    for (const isUsed of [true, false, true]) {
+      press("E");
+      expect(store.heldBy("me")).toMatchObject({ isUsed });
+    }
+    expect(hands.hint(world, Infinity)?.keys).toEqual([["E", "Close"]]);
+    press("Q");
+    expect(store.heldBy("me")).toMatchObject({ isUsed: false });
+    press("Q");
+    expect(store.get("umbrella:home")?.place.type).toBe("left");
+  });
+
+  it("blows bubbles with every press, each a breath of its own", () => {
+    const { store, press } = standWith(["bubbles"]);
+    press("E");
+    for (const step of [1, 2, 3]) {
+      press("E");
+      expect(store.heldBy("me")).toMatchObject({ step, isUsed: true });
+    }
+    press("Q");
+    expect(store.heldBy("me")).toMatchObject({ step: 3, isUsed: false });
+  });
+
+  it("lights a sparkler on a burning one held close, and burns it down to nothing", () => {
+    const { store, stage, hands, world, press, pass } = standWith(["sparkler"]);
+    press("E");
+    store.update({ id: "sparkler:bob", step: 0, place: { type: "held", by: "bob", isUsed: false } });
+    pass(100);
+    hands.live(world);
+    expect(store.heldBy("me")).toMatchObject({ isUsed: false });
+    store.update({ id: "sparkler:bob", step: 1, place: { type: "held", by: "bob", isUsed: true } });
+    pass(100);
+    hands.live(world);
+    expect(store.heldBy("me")).toMatchObject({ isUsed: true });
+    expect(stage.carried).toHaveLength(2);
+    const { use } = KINDS.sparkler!;
+    if (use.type !== "raise") throw new Error("a sparkler is held up");
+    pass(use.seconds * 900);
+    hands.live(world);
+    expect(store.heldBy("me")).not.toBeNull();
+    pass(use.seconds * 200);
+    hands.live(world);
+    expect(store.get("sparkler:home")?.place.type).toBe("gone");
+  });
+
+  it("loses a balloon to the sky when its owner is knocked down", () => {
+    const { store, hands, world, press } = standWith(["party_balloon"]);
+    press("E");
+    hands.lose(world, slip(3, 0));
+    expect(store.get("party_balloon:home")?.place).toMatchObject({ type: "gone", departure: { flight: expect.any(Array) } });
+  });
+
+  it("lets a balloon go for good: it rises where nobody can take it, and is no more", () => {
+    const { store, stage, sent, press, pass } = standWith(["party_balloon"]);
+    press("E");
+    press("E", 0);
+    const { departure } = FinishThingSchema.parse(sent.at(-1));
+    const heights = departure!.flight.map(({ at }) => at[1]);
+    expect(heights.every((height, i) => i === 0 || height > heights[i - 1]!)).toBe(true);
+    expect(heights.at(-1)).toBeGreaterThan(12);
+    pass(2_000);
+    expect(store.heldBy("me")).toBeNull();
+    expect(stage.loose).toEqual([]);
+    pass(20_000);
+    expect(store.get("party_balloon:home")?.place.type).toBe("gone");
+  });
+
   it("plays a guitar: number keys strum while playing and mean nothing otherwise", () => {
     const { hands, world, sent, press } = standWith(["dreadnought"]);
     press("E");
@@ -156,13 +246,13 @@ describe("a guitar somebody else plays", () => {
     const heard: string[] = [];
     const sounds = new Proxy({}, { get: (_, name: string) => () => heard.push(name) }) as OfficeSoundEngine;
     const store = new ThingStore();
-    const things = new Things(store, () => undefined, () => sounds, () => undefined);
+    const things = new Things(store, () => undefined, () => sounds, () => undefined, () => null);
     vi.spyOn(things.bearers, "carriageOf").mockReturnValue({ matrix: new THREE.Matrix4().makeTranslation(HERE.x + distance, 1, HERE.z), motion: AT_REST });
     const { world } = standWith([]);
-    things.live(world);
+    things.live(world, CALM_AIR);
     store.update(heldBy("bob", true));
     store.signal({ id, signal: 0 });
-    things.live(world);
+    things.live(world, CALM_AIR);
     return { heard, store, things, world };
   }
 
@@ -175,8 +265,8 @@ describe("a guitar somebody else plays", () => {
     for (const next of [heldBy("bob", false), { id, step: 0, place: { type: "worn", by: "bob" } } as const]) {
       const { heard, store, things, world } = listenTo(3);
       store.update(next);
-      things.live(world);
-      things.live(world);
+      things.live(world, CALM_AIR);
+      things.live(world, CALM_AIR);
       expect(heard).toEqual(["playInstrument", "hushInstrument"]);
     }
   });
@@ -205,6 +295,29 @@ describe("a flight", () => {
     const peaks = heights.filter((y, i) => i > 0 && y > heights[i - 1]! && y >= (heights[i + 1] ?? Infinity));
     expect(peaks.length).toBeGreaterThan(2);
     for (let i = 1; i < peaks.length; i += 1) expect(peaks[i]!).toBeLessThan(peaks[i - 1]!);
+  });
+});
+
+describe("a frisbee", () => {
+  const disc = { type: "disc", radius: 0.14 } as const;
+  const launch = (speed: number) => ({ at: new THREE.Vector3(0, 1.1, 0), turn: new THREE.Quaternion(), velocity: new THREE.Vector3(speed * 0.98, speed * 0.2, 0), spin: new THREE.Vector3() });
+  const throwAhead = (speed: number, colliders: HandsWorld["colliders"]) =>
+    glide(launch(speed), disc, { colliders, groundAt: () => 0 });
+
+  it("stays in the air for longer than a ball, then lies flat on the ground", () => {
+    const path = throwAhead(12, []);
+    const thrown = roll(launch(12), { ...body, bounce: 0 }, { colliders: [], groundAt: () => 0 });
+    const airborne = (spots: readonly ThingSpot[], floor: number) => spots.findIndex(({ at }) => at[1] <= floor + 0.001);
+    expect(airborne(path, 0)).toBeGreaterThan(airborne(thrown, body.radius) * 1.8);
+    const last = path.at(-1)!;
+    expect(last.at[1]).toBe(0);
+    expect(Math.hypot(last.turn[0], last.turn[2])).toBeLessThan(0.01);
+    expect(Math.hypot(last.at[0], last.at[2])).toBeGreaterThan(12);
+    expect(path.length).toBeLessThan(150);
+  });
+
+  it("drops at the wall it hits", () => {
+    for (const { at } of throwAhead(12, [wallAt(5, 0, 3)])) expect(at[0]).toBeLessThan(5 - 0.1 - disc.radius + 0.02);
   });
 });
 
