@@ -2,7 +2,7 @@ import type { Vec } from "../world/sculptor.ts";
 import type { Gaze } from "../world/viewpoint.ts";
 import type { Deed } from "./venue.ts";
 
-const ARM = 1.3;
+export const ARM = 1.3;
 const OVERHEAD = 2.2;
 const TURNING_ROUND = 0.3;
 const LOOKED_AT = 100;
