@@ -6,7 +6,7 @@ import type { ThingHome } from "../things/thing.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import { CinemaScreen } from "./cinemaScreen.ts";
 import { shopGlass } from "./glass.ts";
-import type { Kit } from "./kit.ts";
+import type { Kit } from "./kitMesh.ts";
 import { type Fixture, KitBatch } from "./kitBatch.ts";
 import { boundsOf, type Building, inQuad, type Placement, type Quad, type Stance, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { PANE } from "./shopDoorProps.ts";

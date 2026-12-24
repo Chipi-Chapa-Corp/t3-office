@@ -1,5 +1,6 @@
 export const KIT_UNIT = 32;
-export const TO_UNIT = 32767 / KIT_UNIT;
+const FULL_REACH = 32767;
+export const TO_UNIT = FULL_REACH / KIT_UNIT;
 export const MATTE_CODE = 240;
 export const SHADOW_SUFFIX = "#shadow";
 export const LEVEL_SUFFIXES = ["#mid", "#far"] as const;
@@ -28,7 +29,75 @@ export interface PackedGeometry {
   readonly levels?: readonly Level[];
 }
 
-export type PackedKit = ReadonlyMap<string, PackedGeometry>;
+export interface PackedModel {
+  readonly name: string;
+  readonly start: number;
+  readonly count: number;
+  readonly low: readonly [number, number, number];
+  readonly high: readonly [number, number, number];
+  readonly radius: number;
+}
+
+export interface PackedKit extends Omit<PackedGeometry, "levels"> {
+  readonly models: readonly PackedModel[];
+}
+
+function boundsOf(position: Int16Array): Pick<PackedModel, "low" | "high" | "radius"> {
+  let [x0, y0, z0, x1, y1, z1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < position.length; i += 4) {
+    const x = position[i]!;
+    const y = position[i + 1]!;
+    const z = position[i + 2]!;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+    if (z < z0) z0 = z;
+    if (z > z1) z1 = z;
+  }
+  const [x, y, z] = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
+  let reach = 0;
+  for (let i = 0; i < position.length; i += 4) {
+    const [dx, dy, dz] = [position[i]! - x, position[i + 1]! - y, position[i + 2]! - z];
+    const distance = dx * dx + dy * dy + dz * dz;
+    if (distance > reach) reach = distance;
+  }
+  return { low: [x0 / FULL_REACH, y0 / FULL_REACH, z0 / FULL_REACH], high: [x1 / FULL_REACH, y1 / FULL_REACH, z1 / FULL_REACH], radius: Math.sqrt(reach) / FULL_REACH };
+}
+
+export function packModel(name: string, { levels = [], ...geometry }: PackedGeometry): PackedKit {
+  const { position, index } = geometry;
+  return {
+    ...geometry,
+    models: [
+      { name, start: 0, count: index.length, ...boundsOf(position) },
+      ...levels.map(({ vertices, corners }, i) => ({ name: name + LEVEL_SUFFIXES[i], start: 0, count: corners, ...boundsOf(position.subarray(0, vertices * 4)) })),
+    ],
+  };
+}
+
+export function joinKits(kits: readonly PackedKit[]): PackedKit {
+  const numbers = kits.reduce((sum, { position }) => sum + position.length, 0);
+  const corners = kits.reduce((sum, { index }) => sum + index.length, 0);
+  const position = new Int16Array(numbers);
+  const normal = new Int8Array(numbers);
+  const tone = new Uint8Array(numbers);
+  const index = new Uint32Array(corners);
+  let at = 0;
+  let start = 0;
+  const models = kits.flatMap((kit) => {
+    const first = start;
+    const vertex = at / 4;
+    position.set(kit.position, at);
+    normal.set(kit.normal, at);
+    tone.set(kit.tone, at);
+    for (let i = 0; i < kit.index.length; i += 1) index[first + i] = kit.index[i]! + vertex;
+    at += kit.position.length;
+    start += kit.index.length;
+    return kit.models.map((model) => ({ ...model, start: model.start + first }));
+  });
+  return { position, normal, tone, index, models };
+}
 
 export function grown<T extends Int16Array | Int8Array | Uint8Array | Uint32Array | Float64Array>(from: T, to: T): T {
   to.set(from);

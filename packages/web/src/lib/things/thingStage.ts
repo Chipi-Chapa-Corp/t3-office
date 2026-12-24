@@ -1,8 +1,8 @@
 import { type Collider, FLIGHT_STEP_MS, type Landing, type ThingFrame, type ThingPlace, type ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
 import { ColliderField } from "../colliderField.ts";
-import type { Kit } from "../world/kit.ts";
 import { KitBatch } from "../world/kitBatch.ts";
+import type { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
 import { paintOf, specOf } from "./catalog.ts";

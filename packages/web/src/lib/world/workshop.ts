@@ -3,8 +3,8 @@ import { CENTRE_PIECES } from "./centrePieces.ts";
 import { CINEMA_PROPS } from "./cinemaProps.ts";
 import { CITY_PROPS } from "./cityProps.ts";
 import { FLORA_RECIPES } from "./flora.ts";
-import { type PackedGeometry, type PackedKit, SHADOW_SUFFIX } from "./kitFormat.ts";
 import { GUITAR_SHOP_PROPS } from "./guitarShopProps.ts";
+import { joinKits, type PackedGeometry, type PackedKit, packModel, SHADOW_SUFFIX } from "./kitFormat.ts";
 import { OFFICE_PROPS } from "./officeProps.ts";
 import { PARK_PROPS } from "./parkProps.ts";
 import { SHOP_DOOR_PROPS } from "./shopDoorProps.ts";
@@ -35,6 +35,10 @@ export const WORKSHOPS = {
 
 export type Workshop = keyof typeof WORKSHOPS;
 
-export function carveKit(): PackedKit {
-  return new Map(Object.values(WORKSHOPS).flatMap((open) => open()));
+export function carveModels(workshop: Workshop): PackedKit[] {
+  return WORKSHOPS[workshop]().map(([name, geometry]) => packModel(name, geometry));
+}
+
+export function openWorkshop(workshop: Workshop): PackedKit {
+  return joinKits(carveModels(workshop));
 }
