@@ -29,7 +29,7 @@ beforeAll(() => {
   const layout = createMap(8, 7);
   town = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
   kit = new Kit(joinKits([openWorkshop("town"), openWorkshop("shops")]));
-  shelved = [...town.plan.placements, ...town.shops.fittings.flat().map(({ placement }) => placement)].filter(({ asset }) => kit.goodsOf(asset).length > 0);
+  shelved = [...town.plan.placements, ...town.garden.placements, ...town.shops.fittings.flat().map(({ placement }) => placement)].filter(({ asset }) => kit.goodsOf(asset).length > 0);
   shelves = new Shelves(kit, (x, z) => town.shops.roomAt(x, z));
   shelves.add(shelved, { leaveOut: (index, goods) => gaps.set(index, goods) });
 }, 60_000);

@@ -4,10 +4,9 @@ import { composeMatrix, type KitBatch } from "../world/kitBatch.ts";
 import { goodName, type PackedGood } from "../world/kitFormat.ts";
 import type { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
-import { LOOSE_PROPS } from "../world/solids.ts";
+import { collideLoose } from "../world/solids.ts";
 import { GOOD_KINDS, type GoodKind } from "./goodKinds.ts";
 import { smallThing } from "./smallThing.ts";
-import { collideThing } from "./spots.ts";
 import type { ThingSpec } from "./thing.ts";
 
 export const GOODS = "goods";
@@ -146,17 +145,18 @@ export class Shelves {
   #goodsOn(shelf: Shelf): readonly LooseGood[] {
     const known = this.#lying.get(shelf);
     if (known) return known;
+    const colliders = collideLoose([shelf.placement]);
     const goods = this.#kit.goodsOf(shelf.placement.asset).flatMap(({ foot }, i): LooseGood[] => {
       const id = `${GOODS}:${shelf.name}-${i + 1}`;
       const [spec, spot] = [goodSpec(id)!, this.homeOf(id)!];
-      return foot[1] > ARM_REACH ? [] : [{ id, spec, spot, colliders: LOOSE_PROPS.has(shelf.placement.asset) ? collideThing(spec, spot) : [], isVacant: false }];
+      return foot[1] > ARM_REACH ? [] : [{ id, spec, spot, colliders: colliders, isVacant: false }];
     });
     this.#lying.set(shelf, goods);
     return goods;
   }
 
   bodies(isAway: (id: string) => boolean): Collider[] {
-    return [...this.#byName.values()].flatMap((shelf) => (LOOSE_PROPS.has(shelf.placement.asset) ? this.#goodsOn(shelf).flatMap(({ id, colliders }) => (isAway(id) ? [] : colliders)) : []));
+    return [...this.#byName.values()].flatMap((shelf) => this.#goodsOn(shelf).flatMap(({ id, colliders }) => (isAway(id) ? [] : colliders)));
   }
 
   empty(away: Iterable<string>): void {

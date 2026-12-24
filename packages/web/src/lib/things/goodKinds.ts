@@ -73,6 +73,7 @@ export const GOOD_KINDS = {
   rocket: { name: "Toy rocket", material: "metal" },
   sack: { name: "Sack", material: "cloth" },
   salami: { name: "Salami", material: "flesh" },
+  signboard: { name: "Signboard", material: "wood" },
   spade: { name: "Spade", material: "wood" },
   strings: { name: "Packet of strings", material: "paper" },
   suitcase: { name: "Suitcase", material: "wood" },
