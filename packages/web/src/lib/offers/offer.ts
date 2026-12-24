@@ -61,6 +61,7 @@ export interface Surroundings {
   readonly ride: { readonly id: string; readonly carrier: Carrier } | null;
   readonly handsWorld: HandsWorld;
   readonly rivalDistance: number;
+  readonly aimed: Offer | null;
   readonly furniture: ReadonlyMap<string, PlacedFurniture>;
   readonly things: Things;
   readonly place: Neighbourhood;

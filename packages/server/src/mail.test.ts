@@ -4,7 +4,9 @@ import path from "node:path";
 import { DIGEST_LINES, PIGEONHOLES, type ServerMessage, type T3ThreadSummary } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
 import { sumUp } from "./digest.ts";
+import { startOfficeServer } from "./index.ts";
 import { AWAY_MS, Mail } from "./mail.ts";
+import { TestSocket } from "./testSocket.ts";
 
 const SECRET = "a plan nobody else may read";
 const START = Date.parse("2026-12-24T10:00:00Z");
@@ -122,5 +124,17 @@ describe("the rack", () => {
     expect(mail.post("nobody", { from: "Bob", lines: [], picture: 0, stamp: 0 })).toBe(false);
     mail.flush(START);
     expect(office({ file }).mail.rack()).toEqual([{ personId: "ann", name: "Ann", isFull: true }]);
+  });
+
+  it("writes nothing more once the office has closed around the people in it", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mail-"));
+    const { port, close } = await startOfficeServer({ port: 0, stateFile: path.join(dir, "hosts.json") });
+    const ann = await TestSocket.connect(port);
+    ann.send({ type: "join", name: "Ann", externalUserId: "ann" });
+    await ann.waitFor("your_envelopes");
+    await close();
+    fs.rmSync(path.join(dir, "mail.json"));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(fs.existsSync(path.join(dir, "mail.json"))).toBe(false);
   });
 });
