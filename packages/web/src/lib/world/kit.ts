@@ -43,11 +43,12 @@ function reply<T>(worker: Worker): Promise<T> {
 }
 
 function assemble(): Crew {
-  const [builder, ...carvers] = [hire("town"), hire("shops"), hire("fleet")] as const;
+  const builder = hire("town");
+  const carvers = [hire("shops"), hire("fleet")];
   const deliveries = [builder, ...carvers].map((worker) => reply<PackedKit>(worker));
   const kit = Promise.all(deliveries).then(
     (parts) => {
-      for (const worker of carvers) worker.terminate();
+      for (const carver of carvers) carver.terminate();
       return unpackKit(new Map(parts.flatMap((part) => [...part])));
     },
     (failure: unknown) => {
