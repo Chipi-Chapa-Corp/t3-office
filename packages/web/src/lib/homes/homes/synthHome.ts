@@ -4,7 +4,7 @@ import { type Fitting, STILL } from "../fittings/fitting.ts";
 import { plume } from "../fittings/plume.ts";
 import { hiss, ringOf, tone } from "../../audio/rings.ts";
 import { everyBeat, Glide, switchBy, whenRung } from "../fittings/switches.ts";
-import { STEP_PADS } from "../props/synthBuilder.ts";
+import { STEP_PADS } from "../props/sizes.ts";
 
 const PENTATONIC = [220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33] as const;
 const TEMPI = [0.32, 0.24, 0.18, 0.44] as const;

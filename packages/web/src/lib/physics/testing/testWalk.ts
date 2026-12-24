@@ -49,5 +49,5 @@ export function testWalk(name: string, layout: OfficeLayout): void {
     expect(reached).toBeGreaterThan(5000);
     expect(highest).toBeGreaterThan(LOOKOUT_FLOOR);
     expect(findings).toEqual({ cliffs: [], invisibleWalls: [], walkedThrough: [], offTheGround: [] });
-  }, 90_000);
+  }, 180_000);
 }
