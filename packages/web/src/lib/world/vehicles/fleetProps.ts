@@ -55,7 +55,7 @@ function layShade(sculptor: Sculptor, length: number, halfWidth: number): void {
   }
 }
 
-function carveGround(): PackedGeometry {
+export function carveGround(): PackedGeometry {
   const { length, halfWidth } = GROUND_SIZE;
   const sculptor = new Sculptor();
   layShade(sculptor, length, halfWidth);

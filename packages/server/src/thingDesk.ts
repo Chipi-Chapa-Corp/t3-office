@@ -1,7 +1,10 @@
+import path from "node:path";
 import {
   type AvatarState,
   type ClientMessage,
+  type DriveThing,
   type FurnitureKind,
+  isMotor,
   RIDES,
   type ServerMessage,
   shareOf,
@@ -18,7 +21,8 @@ import { ThingRegistry } from "./thingRegistry.ts";
 const TIDY_EVERY_MS = 10_000;
 const IN_SIGHT = 15 / WORLD_SCALE;
 const DOZES_OFF_AFTER_MS = 3 * 60_000;
-const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest | ThingSignal)["type"]>([
+const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest | ThingSignal | DriveThing)["type"]>([
+  "drive_thing",
   "take_thing",
   "use_thing",
   "wear_thing",
@@ -40,6 +44,7 @@ const HANDS_OUT: ReadonlySet<FurnitureKind> = new Set(["espresso_bar", "vending_
 
 export class ThingDesk {
   readonly things: ThingRegistry;
+  readonly #motors: ThingRegistry;
   readonly #office: OfficeState;
   readonly #broadcast: (message: ServerMessage) => void;
   readonly #keepJpeg: (bytes: Uint8Array) => string;
@@ -47,13 +52,18 @@ export class ThingDesk {
   readonly #leftAround = new Map<string, Pick<AvatarState, "x" | "y">>();
   #stood: ReadonlyMap<string, Pick<AvatarState, "x" | "y"> & { readonly since: number }> = new Map();
 
-  constructor(filePath: string | null, office: OfficeState, broadcast: (message: ServerMessage) => void, keepJpeg: (bytes: Uint8Array) => string) {
-    this.things = new ThingRegistry(filePath);
+  constructor(directory: string | null, office: OfficeState, broadcast: (message: ServerMessage) => void, keepJpeg: (bytes: Uint8Array) => string) {
+    this.things = new ThingRegistry(directory && path.join(directory, "things.json"));
+    this.#motors = new ThingRegistry(directory && path.join(directory, "motors.json"));
     this.#office = office;
     this.#broadcast = broadcast;
     this.#keepJpeg = keepJpeg;
     this.#timer = setInterval(() => this.tidy(), TIDY_EVERY_MS);
     this.#timer.unref();
+  }
+
+  get all(): ThingState[] {
+    return [...this.things.list(), ...this.#motors.list()];
   }
 
   needsFreeHands({ type }: ClientMessage): boolean {
@@ -69,14 +79,18 @@ export class ThingDesk {
     return HANDS_OUT.has(kind);
   }
 
-  isAbout(message: ClientMessage): message is ThingRequest | ThingSignal {
+  isAbout(message: ClientMessage): message is ThingRequest | ThingSignal | DriveThing {
     return ABOUT_THINGS.has(message.type);
   }
 
-  handle(request: ThingRequest | ThingSignal, avatarId: string, reply: (message: ServerMessage) => void): void {
+  handle(request: ThingRequest | ThingSignal | DriveThing, avatarId: string, reply: (message: ServerMessage) => void): void {
+    if (request.type === "drive_thing") {
+      if (this.#motors.drive(request, avatarId)) this.#broadcast({ ...request, type: "thing_driven" });
+      return;
+    }
     if (request.type === "signal_thing") {
       const { id, signal } = request;
-      if (this.things.heldBy(avatarId)?.id === id) this.#broadcast({ type: "thing_signalled", id, signal });
+      if (this.#registryOf(id).heldBy(avatarId)?.id === id) this.#broadcast({ type: "thing_signalled", id, signal });
       return;
     }
     if (request.type === "water_things" || request.type === "return_thing") {
@@ -86,14 +100,19 @@ export class ThingDesk {
     const actor = this.#office.getAvatar(avatarId);
     const updated = [this.#carryOut(request, avatarId) ?? []].flat();
     for (const thing of updated) {
-      if (actor) this.#leftAround.set(thing.id, { x: actor.x, y: actor.y });
+      if (actor && !isMotor(thing.id)) this.#leftAround.set(thing.id, { x: actor.x, y: actor.y });
       this.#broadcast({ type: "thing_updated", thing });
     }
     if (updated.length > 0) return;
     for (const id of request.type === "share_thing" ? [request.id, shareOf(request).piece] : [request.id]) {
-      const thing = this.things.get(id);
+      const thing = this.#registryOf(id).get(id);
       reply(thing ? { type: "thing_updated", thing } : { type: "things_went_home", ids: [id] });
     }
+  }
+
+  leave(avatarId: string): void {
+    const thing = this.#motors.leaveBehind(avatarId);
+    if (thing) this.#broadcast({ type: "thing_updated", thing });
   }
 
   lend(kind: string, avatarId: string, isUsed: boolean): void {
@@ -105,14 +124,15 @@ export class ThingDesk {
 
   tidy(): void {
     const awake = this.#whoIsAwake();
-    const ids = this.things.sendHome({
+    const surroundings = {
       layout: this.#office.getLayout(),
-      isPresent: (avatarId) => this.#office.getAvatar(avatarId) !== null,
-      isWatched: (id) => {
+      isPresent: (avatarId: string) => this.#office.getAvatar(avatarId) !== null,
+      isWatched: (id: string) => {
         const around = this.#leftAround.get(id);
         return around !== undefined && awake.some(({ x, y }) => Math.hypot(x - around.x, y - around.y) < IN_SIGHT);
       },
-    });
+    };
+    const ids = [this.things, this.#motors].flatMap((registry) => registry.sendHome(surroundings));
     for (const id of ids) this.#leftAround.delete(id);
     this.#sayGoneHome(ids);
   }
@@ -133,29 +153,36 @@ export class ThingDesk {
     clearInterval(this.#timer);
   }
 
+  #registryOf(id: string): ThingRegistry {
+    return isMotor(id) ? this.#motors : this.things;
+  }
+
   #sayGoneHome(ids: readonly string[]): void {
     if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids: [...ids] });
   }
 
   #carryOut(request: Exclude<ThingRequest, { type: "water_things" | "return_thing" }>, avatarId: string): ThingState | readonly ThingState[] | null {
-    if (request.type === "put_thing") return this.things.put(request, avatarId);
+    const things = this.#registryOf(request.id);
+    if (request.type === "put_thing") return things.put(request, avatarId);
     if (this.#office.isStunned(avatarId)) return null;
-    if (request.type === "use_thing") return this.things.use(request, avatarId);
-    if (request.type === "wear_thing") return this.things.wear(request.id, avatarId, request.isWorn);
-    if (request.type === "write_thing") return this.things.write(request, avatarId);
-    if (request.type === "finish_thing") return this.things.finish(request, avatarId);
+    if (request.type === "use_thing") return things.use(request, avatarId);
+    if (request.type === "wear_thing") return things.wear(request.id, avatarId, request.isWorn);
+    if (request.type === "write_thing") return things.write(request, avatarId);
+    if (request.type === "finish_thing") return things.finish(request, avatarId);
     if (request.type === "snap_thing") {
       const { type: _type, jpeg, ...print } = request;
-      return this.things.heldBy(avatarId)?.id === print.id ? this.things.snap({ ...print, picture: this.#keepJpeg(Buffer.from(jpeg, "base64")) }, avatarId) : null;
+      return things.heldBy(avatarId)?.id === print.id ? things.snap({ ...print, picture: this.#keepJpeg(Buffer.from(jpeg, "base64")) }, avatarId) : null;
     }
     const actor = this.#office.getAvatar(avatarId);
     if (!actor || Math.hypot(actor.x - request.x, actor.y - request.y) * WORLD_SCALE > THING_REACH) return null;
-    if (request.type === "kick_thing") return this.things.kick(request);
-    if (request.type === "count_thing") return this.things.count(request);
-    if (request.type === "make_thing") return this.things.make(request, avatarId);
+    if (request.type === "kick_thing") return things.kick(request);
+    if (request.type === "count_thing") return things.count(request);
+    if (request.type === "make_thing") return things.make(request, avatarId);
+    const place = things.get(request.id)?.place;
+    if (place?.type === "held" && !this.#office.getAvatar(place.by)) things.release(request.id);
     const isBusy = actor.carriedFurnitureKind !== null || actor.carriedAgentZoneId !== null;
     if (isBusy) return null;
-    const taken = request.type === "share_thing" ? this.things.share(request, avatarId) : this.things.take(request.id, avatarId, request.isUsed);
+    const taken = request.type === "share_thing" ? things.share(request, avatarId) : things.take(request.id, avatarId, request.isUsed);
     if (taken) this.#emptyHands(actor);
     return taken;
   }

@@ -35,7 +35,7 @@ import {
   WriteOnBoardSchema,
 } from "./whiteboard.ts";
 import { PagePicturedSchema, PagesShownSchema, SharePagesSchema, WatchPagesSchema } from "./pages.ts";
-import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, SnapThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type ThingRequest, type ThingSignal } from "./things.ts";
+import { CountThingSchema, CourseSchema, DriveThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, SnapThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type DriveThing, type ThingRequest, type ThingSignal } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -731,6 +731,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   PutThingSchema,
   KickThingSchema,
   CountThingSchema,
+  DriveThingSchema,
   MakeThingSchema,
   ShareThingSchema,
   SignalThingSchema,
@@ -1019,7 +1020,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
-export type HandsRequest = Extract<ClientMessage, { type: (ThingRequest | ThingSignal)["type"] | "clear_graffiti" | "interact_furniture" }>;
+export type HandsRequest = Extract<ClientMessage, { type: (ThingRequest | ThingSignal | DriveThing)["type"] | "clear_graffiti" | "interact_furniture" }>;
 
 export const MinigameEventMessageSchema = z.object({
   type: z.literal("minigame_event"),
@@ -1059,6 +1060,12 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("thing_signalled"),
     id: z.string(),
     signal: z.number(),
+  }),
+  z.object({
+    type: z.literal("thing_driven"),
+    id: z.string(),
+    isSouth: z.boolean(),
+    course: CourseSchema,
   }),
   z.object({
     type: z.literal("welcome"),
