@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AnswerAskSchema, AsksForYouSchema, RobotCallsSchema, SendRobotBackSchema, SetDoNotDisturbSchema } from "./asks.ts";
+import { ConveneMeetingSchema, DismissMeetingSchema, MeetingsSchema, SayAtMeetingSchema } from "./meeting.ts";
 import { CatPlanSchema } from "./cat.ts";
 import { LookCodeSchema } from "./look.ts";
 import {
@@ -34,7 +35,7 @@ import {
   WipeBoardSchema,
   WriteOnBoardSchema,
 } from "./whiteboard.ts";
-import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type ThingRequest, type ThingSignal } from "./things.ts";
+import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, SnapThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type ThingRequest, type ThingSignal } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -712,6 +713,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   UseThingSchema,
   WearThingSchema,
   WriteThingSchema,
+  SnapThingSchema,
   FinishThingSchema,
   WaterThingsSchema,
   ReturnThingSchema,
@@ -732,6 +734,9 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   AnswerAskSchema,
   SendRobotBackSchema,
   SetDoNotDisturbSchema,
+  ConveneMeetingSchema,
+  SayAtMeetingSchema,
+  DismissMeetingSchema,
   WorkBenchSchema,
   z.object({
     type: z.literal("launch_timings"),
@@ -1020,6 +1025,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   MarkUndoneSchema,
   RobotCallsSchema,
   AsksForYouSchema,
+  MeetingsSchema,
   BenchUpdatedSchema,
   z.object({
     type: z.literal("thing_updated"),

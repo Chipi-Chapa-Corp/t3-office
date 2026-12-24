@@ -1,4 +1,4 @@
-import { type Game, LANES, MoonCat, MoonStep, TICKS_PER_BEAT } from "@t3-office/protocol";
+import { type Game, type GameName, LANES, MoonCat, MoonStep, TICKS_PER_BEAT } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { Skeleton } from "../people/skeleton.ts";
 
@@ -59,7 +59,7 @@ function playCabinet({ body, spine, head, leftArm, rightArm, leftElbow, rightElb
   leftElbow.rotation.set(-0.8 + pressing * 0.14, 0, 0);
 }
 
-export function poseAt(name: "moon_cat" | "moon_step", skeleton: Skeleton, game: Game | null, leaptAt: number, seconds: number): void {
+export function poseAt(name: GameName, skeleton: Skeleton, game: Game | null, leaptAt: number, seconds: number): void {
   if (name === "moon_step") dance(skeleton, game instanceof MoonStep ? game : null, seconds);
   else playCabinet(skeleton, game instanceof MoonCat ? game : null, leaptAt);
 }

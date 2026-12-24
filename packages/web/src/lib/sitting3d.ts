@@ -1,5 +1,4 @@
-import type { FurnitureKind } from "@t3-office/protocol";
-import { getSeatHeight } from "./collisions.ts";
+import { type FurnitureKind, getSeatHeight } from "@t3-office/protocol";
 import type { Skeleton } from "./people/skeleton.ts";
 import { UPRIGHT } from "./world/seatPoses.ts";
 import type { Seated } from "./world/seats.ts";
