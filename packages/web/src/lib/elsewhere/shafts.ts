@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createInstancedParticleMaterial } from "../particlePool3d.ts";
 import { Sheets } from "../sheets.ts";
-import { pyramid } from "../world/beam.ts";
+import { pyramid } from "../world/pyramid.ts";
 import type { Shaft } from "./elsewhere.ts";
 
 const SOFTNESS = [1, 0.82, 0.62, 0.44, 0.26] as const;
