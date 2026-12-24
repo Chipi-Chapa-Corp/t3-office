@@ -43,6 +43,7 @@ const HOUSE: readonly Pie[] = [
   { ...BALL, size: FULL, toppings: ["sauce", "cheese", "salami"] },
   { ...baked(16, 1.5), toppings: ["sauce", "cheese", "salami", "mushrooms", "olives"], eaten: 2 },
 ];
+const isHeld = ({ phase, size }: Pie): boolean => phase === "air" || (phase === "dough" && size > FULL);
 const HOT: readonly Source[] = BOARDS.flatMap(({ at: [x, y, z] }) => [0, 1].map(() => ({ at: [x, y + 0.03, z], size: 0.55, reach: 0.08 }) as const));
 const NOTHING_HUGE = feastAt({ count: 0, eaten: 0, since: -Infinity }, 0, Infinity);
 
@@ -110,7 +111,7 @@ export function cook({ room, notes, move, show, play, bend, direct, shine }: Liv
     const eater = now.eaten > 0 ? mouthOf(guests, by) : null;
     for (const [i, piece] of drawSlices({ room, place: which, now, seconds, eater }).entries()) place(`slice${which * PARTS + i}`, isCleared ? null : piece);
     place(`ball${which}`, now.phase === "dough" && now.size === 0 && !isCleared ? ballAt(which) : null);
-    place(`disc${which}`, now.phase === "air" ? discAt(which, now.size, seconds) : now.phase === "dough" && now.size > FULL ? discAt(which, now.size, 0) : null);
+    place(`disc${which}`, !isCleared && isHeld(now) ? discAt(which, now.size, now.phase === "air" ? seconds : 0) : null);
   }
 
   function hear(which: number, clock: number): void {
@@ -199,8 +200,8 @@ export function cook({ room, notes, move, show, play, bend, direct, shine }: Liv
 
   function lift(guest: Guest, which: number, clock: number, dt: number): void {
     const { now, seconds } = look(which, clock);
-    const isHolding = now.phase === "air" || (now.phase === "dough" && now.size > FULL);
     const feast = lookAtFeast(clock);
+    const isHolding = feast.cleared < 0.5 && isHeld(now);
     const isEating = (feast.by === guest.id && feast.sinceBite < TIMES.eats) || BOARDS.some((_, i) => {
       const pie = look(i, clock);
       return pie.by === guest.id && pie.now.eaten > 0 && pie.now.phase === "board" && pie.seconds < TIMES.eats;
