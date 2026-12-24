@@ -2,7 +2,7 @@ import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
 import { inQuad, type Quad } from "../plan.ts";
 import type { Path } from "./path.ts";
 import type { Route } from "./route.ts";
-import type { Mover } from "./rules.ts";
+import { type Mover, oncomingAt } from "./rules.ts";
 import { LANE_WIDTH } from "./streets.ts";
 
 const LOOK_STEP = 0.5;
@@ -14,9 +14,10 @@ const FURTHEST_LEFT = LANE_WIDTH + 0.2;
 const SHIFTS_WITHIN = 8;
 const SHIFTED_BEFORE = 1;
 const WAITS_BEFORE = 4.5;
-const ONCOMING_REACH = 45;
 const ONCOMING_MARGIN = 14;
 const CREEPS = 3;
+const LOOK_EVERY = 0.5;
+const STANDING = 0.5;
 
 interface Obstacle {
   readonly x: number;
@@ -105,17 +106,15 @@ export class Detours {
 export function mustWait({ aside, room }: Detour, me: Mover, others: readonly Mover[]): boolean {
   if (aside > FURTHEST_LEFT) return true;
   if (aside < LANE_WIDTH / 2 - me.build.halfWidth) return false;
-  const { x, z, yaw } = me.route.path.pointAt(me.at);
-  const seconds = (Math.max(0, room) + me.build.length + ONCOMING_MARGIN) / Math.max(CREEPS, me.speed);
-  return others.some((other) => {
-    if (other === me) return false;
-    const spot = other.route.path.pointAt(other.at);
-    const [dx, dz] = [spot.x - x, spot.z - z];
-    const ahead = dx * Math.sin(yaw) + dz * Math.cos(yaw);
-    const beside = dx * Math.cos(yaw) - dz * Math.sin(yaw);
-    if (Math.cos(spot.yaw - yaw) > 0 || Math.abs(beside - LANE_WIDTH) > LANE_WIDTH / 2) return false;
-    return ahead > -other.build.length && ahead < Math.min(ONCOMING_REACH, room + ONCOMING_MARGIN + other.speed * seconds);
-  });
+  const here = me.route.path.pointAt(me.at);
+  const stretch = Math.max(0, room) + me.build.length + ONCOMING_MARGIN;
+  const moments = Array.from({ length: Math.ceil(stretch / Math.max(CREEPS, me.speed) / LOOK_EVERY) + 1 }, (_, i) => i * LOOK_EVERY);
+  return others.some((other) =>
+    moments.some((later) => {
+      const ahead = oncomingAt(here, other.route.path.pointAt(other.at + (other.speed > STANDING ? other.build.cruise : 0) * later));
+      return ahead !== null && ahead > -other.build.length && ahead < stretch;
+    }),
+  );
 }
 
 export const roomToWait = ({ room }: Detour): number => room - WAITS_BEFORE;

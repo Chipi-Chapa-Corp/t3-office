@@ -4,7 +4,7 @@ import type { Quad } from "../plan.ts";
 import { Detours, mustWait, roomToWait } from "./detours.ts";
 import { CrossingWatch, findHazards, findSpans, type Hazard, type Span, toHazards } from "./hazards.ts";
 import type { Route } from "./route.ts";
-import { advance, asideFor, type Build, findTraffic, isBarred, isStanding, type Mover } from "./rules.ts";
+import { advance, asideFor, type Build, findTraffic, isBarred, isStanding, lookAround, type Mover } from "./rules.ts";
 import { planServices, type Roster, type VehicleName } from "./services.ts";
 import type { BayName, Streets } from "./streets.ts";
 import { PERIOD, type Reading, type Recording, Timetable } from "./timetable.ts";
@@ -141,7 +141,10 @@ export class LiveStreets {
         if (lag < DRIFT_WITHIN) mover.at += Math.min(lag, 1) * DRIFT_RATE * dt * Math.min(1, mover.speed);
         if (!isHeld && reading.at - mover.at < ON_TIME && reading.called >= mover.called) vehicle.isLate = false;
       }
-      if (!vehicle.isLate) Object.assign(mover, reading, { segment: service.route.segmentAt(reading.at) });
+      if (!vehicle.isLate) {
+        Object.assign(mover, reading, { segment: service.route.segmentAt(reading.at) });
+        lookAround(mover, movers);
+      }
       vehicle.braking = (before - mover.speed) / dt;
       vehicle.aside = detour && vehicle.isPassing ? detour.aside * detour.share : asideFor(mover, movers);
       if (mover.at >= service.route.path.length - 0.1 || (isOver && !vehicle.isLate)) (vehicle as Driven).mover = null;
@@ -155,7 +158,7 @@ export class LiveStreets {
       if (trip < 0) return;
       const { route, build, at } = this.#roster.services[trip]!;
       const reading = recordings[trip]!.read(wrap(this.#time - at));
-      const mover: Mover = { route, build, cruise: build.cruise, alarm: 0, waited: 0, segment: route.segmentAt(reading.at), ...reading };
+      const mover: Mover = { route, build, cruise: build.cruise, alarm: 0, waited: 0, passing: [], hasMetSomeone: false, segment: route.segmentAt(reading.at), ...reading };
       const others = this.driven.flatMap((other) => other.mover ?? []);
       if (!isOpening && findTraffic(mover, others).some(({ room }) => room < ENTRY_ROOM)) return;
       Object.assign(vehicle, { mover, trip, isLate: false });

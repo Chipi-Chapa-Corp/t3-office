@@ -6,8 +6,8 @@ export const STOP_SETBACK = 3.1;
 const SAME_SPACE = 2.1;
 const SAMPLE = 0.5;
 const REVERSE = -0.9;
-const SWING_FROM = 12;
-const SWING_FULL = 5.5;
+export const SWING_FROM = 12;
+export const SWING_FULL = 5.5;
 const SWING_RADIUS = 16;
 
 export interface Lane {

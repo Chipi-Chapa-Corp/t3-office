@@ -9,10 +9,10 @@ const STANDS_WITHIN = 1;
 const LEAVES_AFTER = 0.3;
 const BAY_RADIUS = 7;
 const KERB_GAP = 0.1;
-const BERTH = 0.45;
+const BERTH = 0.55;
 const BERTH_FROM = 1.5;
 const BERTH_FULL = 6.5;
-const BERTH_RADIUS = 40;
+const BERTH_RADIUS = 24;
 const SIDE_PULL = 2.6;
 const STRAIGHTEST = 1e-3;
 
@@ -22,6 +22,7 @@ export interface Gate {
   readonly approach: number;
   readonly axis: Lane["axis"];
   readonly turn: Turn;
+  readonly swing: number;
   readonly line: number;
   readonly clear: number;
   readonly pace: number;
@@ -149,7 +150,7 @@ export class Route {
         waypoints.push(...corner);
         start = leave + STOP_SETBACK;
         const end = put(plan.lanes[to]!, start);
-        gates.push({ junction: feature.index, movement: movement(feature.index, index, to), approach: index, axis: lane.axis, turn, mark, end });
+        gates.push({ junction: feature.index, movement: movement(feature.index, index, to), approach: index, axis: lane.axis, turn, swing: drift, mark, end });
         const passed = featuresOf(streets, to).findIndex((other) => other.kind === "junction" && other.index === feature.index);
         cut(`${to}/${passed + 1}`, end);
         if (to !== index) break;

@@ -109,8 +109,9 @@ export function planServices(streets: Streets): Roster {
   }
   const quiet = lanes.flatMap((_, i) => (i === bays.market.lane ? [] : [i]));
   for (let k = 0; k < 12; k += 1) {
+    const round = Math.floor(k / OUT_FOR_A_RIDE.length);
     const name = OUT_FOR_A_RIDE[k % OUT_FOR_A_RIDE.length]!;
-    dispatcher.send(name, wrap(((k + rnd() * 0.4) * PERIOD) / 12), [quiet[k % quiet.length]!]);
+    dispatcher.send(name, wrap(((k + rnd() * 0.4) * PERIOD) / 12), [quiet[(k + round * 2) % quiet.length]!]);
   }
 
   lanes.forEach((_, entry) => {

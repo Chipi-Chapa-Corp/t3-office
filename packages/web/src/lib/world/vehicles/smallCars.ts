@@ -134,7 +134,7 @@ export const QUATRELLE: Design = {
     },
   },
   archGap: 0.05,
-  driver: TOWNSPEOPLE.nurse,
+  driver: TOWNSPEOPLE.teacher,
   seating: { rows: [0.02, -0.72], hip: 0.55, side: 0.31, width: 0.48, back: 0.44, color: 0x6d7f5b },
   helm: { ahead: 0.42, up: 0.92, tilt: -0.95 },
   dash: { ahead: 0.66, half: 0.58, color: 0x39435e },

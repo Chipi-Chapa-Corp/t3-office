@@ -23,6 +23,7 @@ const IDLE_BEAT = 37;
 const STEER_FROM = 0.3;
 const STEER_TO = 1.3;
 const ASIDE_RATE = 4;
+const STEEPEST_DRIFT = 0.3;
 const LONGEST_STEP = 0.1;
 const BLINK_SECONDS = 0.74;
 const GATE_REACH = 7;
@@ -32,7 +33,6 @@ const DOOR_SECONDS = 1.3;
 const BELL_EVERY = 3;
 const PICKUP_LANE_WITHIN = 1.25;
 const TRAFFIC_LIGHT = "traffic_light";
-const SIGNAL_LIGHTS: Readonly<Record<Phase, number>> = { stop: LIGHTS.brake, clear: LIGHTS.left, go: LIGHTS.right };
 
 export interface Bell {
   readonly x: number;
@@ -56,6 +56,7 @@ interface Body {
   pitch: number;
   roll: number;
   aside: number;
+  drift: number;
   doors: number;
   rangAt: number;
 }
@@ -90,6 +91,7 @@ function assemble(driven: Driven, rnd: () => number): Body {
     pitch: 0,
     roll: 0,
     aside: 0,
+    drift: 0,
     doors: 0,
     rangAt: 0,
   };
@@ -136,7 +138,7 @@ export class Traffic {
     const parked = plan.parked.map(({ asset, x, y, z, rotY, tint }): Ride => ({ ...parkedRide(asset), isAway: false, isParked: true, tint, x, y, z, yaw: rotY, lights: 0 }));
     this.#shown = [...this.rides, ...parked, this.#porter];
     this.#delivery = new Delivery(plan.streets);
-    this.#signals = plan.placements.filter(({ asset }) => asset === TRAFFIC_LIGHT).map((post) => ({ ...post, asset: SIGNAL_LAMPS }));
+    this.#signals = plan.placements.filter(({ asset }) => asset === TRAFFIC_LIGHT).map((post) => ({ ...post, asset: SIGNAL_LAMPS.stop }));
     let firstBollard = this.#signals.length + this.#delivery.crates.length;
     this.#gates = plan.gates.map((gate) => {
       const placed = { ...gate, firstBollard, sunk: 0 };
@@ -146,7 +148,7 @@ export class Traffic {
   }
 
   attach(kit: Kit): Fleet {
-    this.#fleet = new Fleet(kit, this.#shown, [...this.#signals, ...this.#delivery.crates, ...this.#gates.flatMap((gate) => gate.bollards)]);
+    this.#fleet = new Fleet(kit, this.#shown, [...this.#signals, ...this.#delivery.crates, ...this.#gates.flatMap((gate) => gate.bollards)], Object.values(SIGNAL_LAMPS));
     this.#shownPhases = [];
     return this.#fleet;
   }
@@ -161,7 +163,7 @@ export class Traffic {
       const phase = lightFor(Math.abs(Math.sin(rotY)) > 0.5 ? "x" : "z", this.#clock);
       if (this.#shownPhases[i] === phase) return;
       this.#shownPhases[i] = phase;
-      fleet.signalExtra(i, SIGNAL_LIGHTS[phase]);
+      fleet.reshapeExtra(i, SIGNAL_LAMPS[phase]);
     });
   }
 
@@ -204,9 +206,10 @@ export class Traffic {
     const heave = isLeaning ? -Math.atan(sideways / GRAVITY) : sideways * ROLL_PER_ACCELERATION * softness;
     body.pitch += (braking * LEAN_PER_ACCELERATION * softness - body.pitch) * ease;
     body.roll += (heave - body.roll) * ease;
-    const shift = (driven.aside - body.aside) * Math.min(1, dt * ASIDE_RATE) * Math.min(1, speed);
+    const furthest = speed * dt * STEEPEST_DRIFT;
+    const shift = Math.max(-furthest, Math.min(furthest, (driven.aside - body.aside) * Math.min(1, dt * ASIDE_RATE)));
     body.aside += shift;
-    const drift = speed > HOLDS_BELOW && dt > 0 ? Math.atan(shift / dt / speed) : 0;
+    body.drift += ((furthest > 0 ? Math.atan(shift / dt / speed) : 0) - body.drift) * ease;
     const isStopped = isStanding(mover);
     const isAtHalt = isStopped && coaches.length > 1 && mover.stood < route.calls[mover.called]!.hold - DOOR_SECONDS * 2;
     body.doors += Math.max(-dt / DOOR_SECONDS, Math.min(dt / DOOR_SECONDS, (isAtHalt ? 1 : 0) - body.doors));
@@ -222,7 +225,7 @@ export class Traffic {
       const [sin, cos] = [Math.sin(rear.yaw), Math.cos(rear.yaw)];
       ride.x = rear.x - sin * axle + cos * body.aside;
       ride.z = rear.z - cos * axle - sin * body.aside;
-      ride.yaw = rear.yaw + drift + (isTurned ? Math.PI : 0);
+      ride.yaw = rear.yaw + body.drift + (isTurned ? Math.PI : 0);
       ride.pitch = body.pitch * facing;
       ride.roll = body.roll * facing + (speed < HOLDS_BELOW && !isLeaning && !isStopped ? Math.sin(this.#clock * IDLE_BEAT + at) * IDLE_SHUDDER * softness : 0);
       ride.steer = Math.atan(wheelBase * bend);

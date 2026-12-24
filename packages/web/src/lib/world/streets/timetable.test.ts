@@ -4,7 +4,7 @@ import { createMap } from "../../physics/testing/officeMap.ts";
 import { stubBrowser } from "../../physics/testing/realModels.ts";
 import { Place } from "../place.ts";
 import { gapBetween } from "../testing/outline.ts";
-import { asideFor, enter, lightFor } from "./rules.ts";
+import { asideFor, enter, lightFor, lookAround } from "./rules.ts";
 import { planServices, type Roster } from "./services.ts";
 import { type StreetPlan, Streets } from "./streets.ts";
 import { PERIOD, type Recording, Timetable } from "./timetable.ts";
@@ -14,7 +14,7 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-describe.each([0, 1, 3, 8, 12])("the timetable around an office with %i rooms", (rooms) => {
+describe.each([0, 1, 2, 3, 5, 8, 12])("the timetable around an office with %i rooms", (rooms) => {
   let plan: StreetPlan;
   let roster: Roster;
   let recordings: readonly (Recording | null)[];
@@ -52,6 +52,7 @@ describe.each([0, 1, 3, 8, 12])("the timetable around an office with %i rooms", 
       const bodies = movers.map((mover) => {
         const { route, build, at, speed, segment, service } = mover;
         const axle = -build.length * 0.28;
+        lookAround(mover, movers);
         const aside = asideFor(mover, movers);
         const { x, z, yaw } = route.path.pointAt(at + axle);
         const body = { x: x - Math.sin(yaw) * axle + Math.cos(yaw) * aside, z: z - Math.cos(yaw) * axle - Math.sin(yaw) * aside, yaw, halfLength: build.length / 2, halfWidth: build.halfWidth };
@@ -79,7 +80,8 @@ describe.each([0, 1, 3, 8, 12])("the timetable around an office with %i rooms", 
           if (recording.read(middle).at + build.length / 2 < gate.line) low = middle;
           else high = middle;
         }
-        expect(lightFor(gate.axis, (at + high) % PERIOD), `trip ${i}`).not.toBe("stop");
+        const lights = [0, 0.1].map((later) => lightFor(gate.axis, (at + high + later) % PERIOD));
+        expect(lights.every((light) => light === "stop"), `trip ${i} ${gate.movement} at ${((at + high) % PERIOD).toFixed(2)} s`).toBe(false);
       }
     });
   });

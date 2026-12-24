@@ -57,7 +57,7 @@ export class Fleet {
   readonly #slots: readonly Slot[];
   readonly #firstExtra: number;
 
-  constructor(kit: Kit, rides: readonly Ride[], extras: readonly Placement[]) {
+  constructor(kit: Kit, rides: readonly Ride[], extras: readonly Placement[], spares: readonly string[]) {
     let first = 0;
     this.#slots = rides.map(({ asset, isParked }) => {
       const rig = rigOf(asset, isParked);
@@ -70,7 +70,7 @@ export class Fleet {
       kit,
       [...this.#slots.flatMap(({ asset, rig }) => [place(asset), ...rig.parts.map((part) => place(part.asset))]), ...extras],
       "street",
-      [...new Set(this.#slots.map(({ asset }) => asset + FAR))],
+      [...new Set(this.#slots.map(({ asset }) => asset + FAR)), ...spares],
     );
     this.#clear = new KitBatch(kit, this.#slots.flatMap(({ asset, hasGlass }) => [place(asset + (hasGlass ? GLAZING : GROUND)), place(asset + GROUND)]), glazing);
     this.#slots.forEach(({ hasGlass, rig, first: slot }, i) => {
@@ -88,8 +88,8 @@ export class Fleet {
     this.#solid.setVisible(this.#firstExtra + index, isShown);
   }
 
-  signalExtra(index: number, lights: number): void {
-    this.#solid.signal(this.#firstExtra + index, 0xffffff, lights);
+  reshapeExtra(index: number, asset: string): void {
+    this.#solid.reshape(this.#firstExtra + index, asset);
   }
 
   draw(rides: readonly Ride[], eye: THREE.Vector3): void {

@@ -168,5 +168,5 @@ export const FAR = "#distant";
 export const DRIVER = "#driver";
 export const PORTER = "porter";
 export const CRATE = "crate";
-export const SIGNAL_LAMPS = "traffic_light#lamps";
+export const SIGNAL_LAMPS = { stop: "traffic_light#stop", clear: "traffic_light#clear", go: "traffic_light#go" } as const;
 export const GLAZING = "#glass";

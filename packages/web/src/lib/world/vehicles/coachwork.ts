@@ -118,8 +118,10 @@ export class Coachwork {
   }
 
   door(ahead: number, low: number): void {
-    const high = follow(this.plan.deck, ahead);
-    this.#a.mirrored(() => this.seam(Array.from({ length: 7 }, (_, i) => this.flank(ahead, mix(low, high - 0.005, i / 6), 0.002))));
+    const station = this.#alongside(ahead);
+    const high = station.high - 0.005;
+    const bends = this.plan.rails.map(({ at }) => mix(station.low, station.high, at)).filter((up) => up > low + 0.01 && up < high - 0.01);
+    this.#a.mirrored(() => this.seam([low, ...bends, high].map((up) => this.#skin(station, up, 0.003))));
   }
 
   strip(from: number, to: number, upAt: (ahead: number) => number, radius: number, skin: Skin): void {
@@ -411,7 +413,7 @@ export class Coachwork {
     ];
     const rim = this.#hoop(true, stations);
     const middle = -(top.front + top.rear) / 2;
-    const rises = this.isFar ? [[1, 0], [0.8, 0.75], [0.02, 1]] : [[1, 0], [0.985, 0.2], [0.94, 0.45], [0.82, 0.74], [0.55, 0.94], [0.02, 1]];
+    const rises = this.isFar ? [[1, 0], [0.8, 0.75], [0, 1]] : [[1, 0], [0.985, 0.2], [0.94, 0.45], [0.82, 0.74], [0.55, 0.94], [0, 1]];
     const rows = rises.map(([share, rise]) =>
       rim.map(([x, y]): Vec => {
         const back = middle + (y - middle) * share!;

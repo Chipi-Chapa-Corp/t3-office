@@ -21,6 +21,7 @@ export const TOWNSPEOPLE = {
   nurse: { skin: 0xf0c3a0, hair: 0xb5552f, top: 0xe9eef0, style: "long" },
   father: { skin: 0xe2ac86, hair: 0x40302a, top: 0x9b4a3c, style: "short", glasses: 0x2a3350 },
   cabbie: { skin: 0xc98d66, hair: 0x2a211f, top: 0x2f4a6b, style: "short", hat: { kind: "cap", color: 0x2a3350 }, moustache: true },
+  teacher: { skin: 0xc98d66, hair: 0x2a211f, top: 0xb5483c, style: "bob", glasses: 0x2a3350 },
   surfer: { skin: 0xe2ac86, hair: 0xe0b665, top: 0x57a39a, style: "long", scarf: 0xf4b24a },
   baker: { skin: 0xf0c3a0, hair: 0x7b5a42, top: 0xf6f1e4, style: "short", hat: { kind: "cap", color: 0xf6f1e4 }, scarf: 0xd9534a },
 } as const satisfies Readonly<Record<string, Person>>;

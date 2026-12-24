@@ -1,6 +1,6 @@
 import type { PackedGeometry } from "../kitFormat.ts";
 import { Carver } from "../carver.ts";
-import { blend, GLOW_CODE, LAMP_CODES, mix, Sculptor, type Vec } from "../sculptor.ts";
+import { blend, GLOW_CODE, mix, Sculptor, type Vec } from "../sculptor.ts";
 import { CARS, DRIVER, FAR, FLEET, GLAZING, GROUND, SIGNAL_LAMPS, TRAM, TRAM_DOOR, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS, type TwoWheelerName, WHEEL, WHEEL_STYLES } from "./catalog.ts";
 import { type CarvedCar, carveCar, carveDriverOf } from "./cars.ts";
 import { carvePorter } from "./porter.ts";
@@ -71,10 +71,13 @@ function carveModel(name: string, { length, halfWidth }: { readonly length: numb
   return [[name, near.body.build()], [name + GLAZING, near.glass.build()], [name + GROUND, carveGround(length, halfWidth)], [name + FAR, carve(true).body.build()]];
 }
 
-function carveSignalLamps(): PackedGeometry {
+const SIGNAL_GLASS = [["stop", 0xff4a3a, 0x5a2430], ["clear", 0xffb52e, 0x5c4526], ["go", 0x4fe08a, 0x1f4a40]] as const;
+
+function carveSignalLamps(lit: keyof typeof SIGNAL_LAMPS): PackedGeometry {
   const a = new Carver(46, 0);
-  const lamps = [[0xff5a4a, LAMP_CODES.brake], [0xffc04a, LAMP_CODES.left], [0x5ce08a, LAMP_CODES.right]] as const;
-  for (const [k, [color, code]] of lamps.entries()) a.cylinder(0.1, 0.05, [0, -0.22, 2.99 - k * 0.28], color, 0.01, 14, { turn: [Math.PI / 2, 0, 0], code });
+  for (const [k, [phase, bright, dark]] of SIGNAL_GLASS.entries()) {
+    a.cylinder(0.1, 0.05, [0, -0.22, 2.99 - k * 0.28], phase === lit ? bright : dark, 0.01, 14, { turn: [Math.PI / 2, 0, 0], glow: phase === lit });
+  }
   return a.build();
 }
 
@@ -90,5 +93,5 @@ export function carveFleet(): [string, PackedGeometry][] {
     [name + GROUND, carveGround(TWO_WHEELERS[name].length, TWO_WHEELERS[name].halfWidth * 0.6)],
   ]);
   const legs = carveLegs().map(([name, leg]): [string, PackedGeometry] => [name, leg.build()]);
-  return [...CARS.flatMap((name) => carveModel(name, FLEET[name], (isFar) => carveCar(name, isFar))), ...carveModel(TRAM, TRAM_SECTION, (isFar) => carveTramSection(isFar, false)), ...carveModel(TRAM_TAIL, TRAM_SECTION, (isFar) => carveTramSection(isFar, true)), ...CARS.map((name): [string, PackedGeometry] => [name + DRIVER, carveDriverOf(name).build()]), ...riders, ...legs, ...carvePorter(carveGround(0.34, 0.16)), [TRAM_DOOR, carveTramDoor().build()], [SIGNAL_LAMPS, carveSignalLamps()], ...wheels];
+  return [...CARS.flatMap((name) => carveModel(name, FLEET[name], (isFar) => carveCar(name, isFar))), ...carveModel(TRAM, TRAM_SECTION, (isFar) => carveTramSection(isFar, false)), ...carveModel(TRAM_TAIL, TRAM_SECTION, (isFar) => carveTramSection(isFar, true)), ...CARS.map((name): [string, PackedGeometry] => [name + DRIVER, carveDriverOf(name).build()]), ...riders, ...legs, ...carvePorter(carveGround(0.34, 0.16)), [TRAM_DOOR, carveTramDoor().build()], ...(Object.keys(SIGNAL_LAMPS) as (keyof typeof SIGNAL_LAMPS)[]).map((phase): [string, PackedGeometry] => [SIGNAL_LAMPS[phase], carveSignalLamps(phase)]), ...wheels];
 }

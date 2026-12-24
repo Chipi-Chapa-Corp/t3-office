@@ -80,7 +80,7 @@ describe("city traffic", () => {
       for (const [i, car] of traffic.cars.entries()) {
         if (Math.hypot(car.x - bicycle.x, car.z - bicycle.z) < 9) {
           expect(gapBetween(car, bicycle)).toBeGreaterThan(0);
-          for (const other of traffic.cars.slice(i + 1)) expect(gapBetween(car, other)).toBeGreaterThan(-0.05);
+          for (const other of traffic.cars.slice(i + 1)) expect(gapBetween(car, other), JSON.stringify([car, other, bicycle])).toBeGreaterThan(-0.05);
         }
         if (Math.abs(car.x - lane.fixed) < 3 && Math.abs(car.z - bicycle.z) < 1 && Math.cos(car.yaw) > 0.7) passed.add(car);
       }
