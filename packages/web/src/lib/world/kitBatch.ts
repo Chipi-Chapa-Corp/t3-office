@@ -9,6 +9,7 @@ import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
 import { HOUSE_LIGHTS_GLSL, houseLights } from "./houseLights.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
+import { WETNESS_GLSL, soakBy } from "./wetness.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const RESORT_AFTER = 2;
@@ -17,6 +18,7 @@ const PROP_LEVELS = [{ suffix: "", from: 0 }, { suffix: LEVEL_SUFFIXES[1], from:
 
 export const kitUniforms = {
   uNight: { value: 0 },
+  uWet: { value: 0 },
   uSkyHour: { value: 0 },
   uGlow: { value: 1 },
   uClock: { value: 610 },
@@ -95,6 +97,7 @@ uniform float uPaleness;
 uniform float uLamplight;
 ${CUTAWAY_GLSL}
 ${HOUSE_LIGHTS_GLSL}
+${WETNESS_GLSL}
 const float BEYOND_PEEK = 1000.0;
 ${LEAF_FRAGMENT_GLSL}
 ${BARK_GLSL}
@@ -217,7 +220,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
       .replace("#include <common>", `${LEAF_LIGHT}#include <common>\n${FRAGMENT_HEAD}`)
       .replace("#include <color_fragment>", FRAGMENT_COLOR)
       .replace("#include <normal_fragment_begin>", LEAF_NORMAL_GLSL)
-      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;");
+      .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;${soakBy("step(0.0, dot(normal, vViewPosition)) * (1.0 - uLamplight)")}`);
   };
   return material;
 }

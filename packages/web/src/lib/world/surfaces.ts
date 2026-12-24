@@ -4,7 +4,7 @@ import { NOISE_GLSL } from "./noiseShader.ts";
 import { type PackedSurface, SURFACE } from "./surfaceBuilder.ts";
 import { windUniforms } from "./wind.ts";
 
-export const surfaceUniforms = { uWet: { value: 0 }, uRain: { value: 0 }, tGlow: { value: new THREE.Texture() }, uGlowArea: { value: new THREE.Vector4() } };
+export const surfaceUniforms = { uWet: kitUniforms.uWet, uRain: { value: 0 }, tGlow: { value: new THREE.Texture() }, uGlowArea: { value: new THREE.Vector4() } };
 
 const FRAGMENT_HEAD = `
 varying vec4 vToneKind;

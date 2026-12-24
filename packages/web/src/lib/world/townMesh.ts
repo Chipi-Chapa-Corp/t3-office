@@ -9,6 +9,7 @@ import { onRelease } from "../releases.ts";
 import { kitUniforms } from "./kitBatch.ts";
 import { MASONRY_UNIT, UNPACK_PLAN } from "./masonry.ts";
 import { CLOSE_REACH, MIDWAY_REACH, type PackedMasonry, type PackedOutline, UNPACK_WALL } from "./quadStore.ts";
+import { soakBy } from "./wetness.ts";
 import { WAVE_GLSL, WIND_GLSL, windUniforms } from "./wind.ts";
 
 const SIGN_HEIGHT = 64;
@@ -108,7 +109,7 @@ facadeMaterial.onBeforeCompile = (shader) => {
   shader.fragmentShader = shader.fragmentShader
     .replace("#include <common>", `#include <common>\n${FACADE_HEAD}`)
     .replace("#include <color_fragment>", FACADE_COLOR)
-    .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += glow;\nstyleLit += warmth;")
+    .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += glow;\nstyleLit += warmth;${soakBy(`float(kind < ${FACADE.inside})`)}`)
     .replace("#include <fog_fragment>", "#include <fog_fragment>\ngl_FragColor.rgb += beam * smoothstep(fogNear, fogFar, vFogDepth);");
 };
 const casterMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });

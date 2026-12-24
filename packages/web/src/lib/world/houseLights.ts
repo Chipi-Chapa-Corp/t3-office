@@ -10,10 +10,11 @@ export const HOUSE_LIGHTS_GLSL = `
 uniform vec4 uHall;
 uniform float uHallLight;
 const float UNLIT_TONE = 0.45;
-float houseLightAt(vec2 spot) {
+float inHall(vec2 spot) {
   vec2 inside = step(uHall.xy, spot) * step(spot, uHall.zw);
-  return mix(1.0, uHallLight, inside.x * inside.y);
+  return inside.x * inside.y;
 }
+float houseLightAt(vec2 spot) { return mix(1.0, uHallLight, inHall(spot)); }
 `;
 
 export function dimHall({ x0, z0, x1, z1 }: Quad, light: number): void {

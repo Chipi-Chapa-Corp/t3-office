@@ -3,6 +3,7 @@ import { CUTAWAY_GLSL } from "./cutaway.ts";
 import { HOUSE_LIGHTS_GLSL } from "./houseLights.ts";
 import { BUILDING_LIFT, GROUND_Y } from "./levels.ts";
 import { THEME } from "./theme.ts";
+import { WETNESS_GLSL } from "./wetness.ts";
 import { WAVE_GLSL } from "./wind.ts";
 
 export const FACADE = {
@@ -55,6 +56,7 @@ uniform float uWindTime;
 uniform vec3 uSkyTone;
 ${CUTAWAY_GLSL}
 ${HOUSE_LIGHTS_GLSL}
+${WETNESS_GLSL}
 uniform sampler2D uSigns;
 float hash21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float softNoise(vec2 p) {
