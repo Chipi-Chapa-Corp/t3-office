@@ -395,6 +395,7 @@ export interface OfficeScene3DProps {
   readonly vakhter?: VakhterStatus;
   readonly janitorRef?: { readonly current: JanitorState | null };
   readonly robotCallsRef: { readonly current: readonly RobotCall[] };
+  readonly onPressLamp: (zoneId: string) => void;
   readonly onSelectVakhter?: () => void;
   readonly bubbleAnchorElsRef?: { readonly current: Map<string, HTMLElement> };
 }
@@ -3776,6 +3777,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (!viewpoint.isFirstPerson) renderer.domElement.setPointerCapture(pointerId);
     };
 
+    const pressSmallThing = (e: PointerAim): boolean => {
+      screenToGround(e.clientX, e.clientY);
+      const lampZoneId = worldRef.current?.deskLamps.findOn(raycaster.ray);
+      if (!lampZoneId || !propsRef.current.robotCallsRef.current.some(({ zoneId }) => zoneId === lampZoneId)) return false;
+      propsRef.current.soundEngine.playLampSwitch(true);
+      propsRef.current.onPressLamp(lampZoneId);
+      return true;
+    };
+
     const press = (e: PointerAim) => {
       propsRef.current.soundEngine.unlock();
       if (e.button === 1 || viewpoint.takesPress(e.button)) {
@@ -3787,6 +3797,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         renderer.domElement.style.cursor = "grabbing";
         return;
       }
+      if (!propsRef.current.buildMode && pressSmallThing(e)) return;
       if (e.button === 2) {
         if (propsRef.current.buildMode) {
           const target = pickFurnitureAtPointer(e.clientX, e.clientY);
