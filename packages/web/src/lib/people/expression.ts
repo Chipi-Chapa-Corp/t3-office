@@ -34,10 +34,10 @@ export class Expression {
     this.#untilBlink = random() * BLINK.spread;
   }
 
-  turnHead(dt: number, freedom: number): void {
+  turnHead(dt: number, freedom: number, wander: Omit<Glance, "at">): void {
     const { rotation } = this.#skeleton.head;
     const share = ease(HEAD.pace, dt);
-    const [turn, tilt] = this.#glance ? [this.#glance.turn, this.#glance.tilt] : [0, 0];
+    const { turn, tilt } = this.#glance ?? wander;
     rotation.x = lerp(rotation.x, clamp(tilt * HEAD.share, -HEAD.highest, HEAD.highest) * freedom, share);
     rotation.y = lerp(rotation.y, clamp(turn * HEAD.share, -HEAD.widest, HEAD.widest) * freedom, share);
   }
