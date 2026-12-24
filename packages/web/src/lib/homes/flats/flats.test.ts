@@ -137,19 +137,21 @@ describe("a flat behind a knock", () => {
     await wait(6, LANDING);
     expect(Math.hypot(tenant()[0] - EMIL.door.x, tenant()[1] - EMIL.door.z)).toBeLessThan(1.4);
     const seats: (readonly [number, number])[] = [];
-    const [through, visited] = [[] as string[], new Set<string>()];
+    const [through, sentTo, reached] = [[] as string[], new Set<string>(), new Set<string>()];
     let before = tenant();
     for (let time = 0; time < 200; time += 1 / 20) {
       await wait(1 / 20, INSIDE);
       const { at, posture } = venues.livingIn(EMIL)!.errand!;
       const here = tenant();
-      visited.add(at.join());
+      sentTo.add(at.join());
+      if (Math.hypot(here[0] - at[0], here[1] - at[2]) < 0.45) reached.add(at.join());
       if (posture) seats.push([at[0], at[2]]);
       expect(Math.hypot(here[0] - before[0], here[1] - before[1])).toBeLessThan(0.12);
       if (blocks(here) && !seats.some(([x, z]) => Math.hypot(x - here[0], z - here[1]) < 0.75)) through.push(here.map((v) => v.toFixed(2)).join(", "));
       before = here;
     }
-    expect(visited.size).toBeGreaterThan(2);
+    expect(sentTo.size).toBeGreaterThan(2);
+    expect([...sentTo].filter((place) => !reached.has(place))).toEqual([]);
     expect(through).toEqual([]);
   }, 60_000);
 

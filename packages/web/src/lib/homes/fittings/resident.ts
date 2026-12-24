@@ -32,7 +32,7 @@ export const atWork = (pace: number): Hands => (clock) => {
   return { right: [-0.78 + stroke * 0.09, 0.05, -1.02 - stroke * 0.12], left: [-0.62, -0.95 + stroke * 0.04], headPitch: 0.42, isWaving: false };
 };
 
-const waving = (clock: number): Errand["hands"] => ({ ...IDLE, right: [-2.55, 0.24 + Math.sin(clock * 11) * 0.22, -0.35], left: [0.08, -0.3], isWaving: true });
+const waving = (clock: number): Errand["hands"] => ({ ...IDLE, right: [-2.55, 0.46 + Math.sin(clock * 11) * 0.2, -0.35], left: [0.08, -0.3], isWaving: true });
 
 export function standing(x: number, z: number, turn: number): Place {
   return { at: [x, 0, z], turn, posture: null };

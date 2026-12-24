@@ -22,22 +22,27 @@ export class Ways {
   }
 
   between(from: Spot, to: Spot): Spot[] {
-    const start = this.#cellOf(from);
+    const start = this.#leave(this.#cellOf(from));
     const cameFrom = new Map([[start, start]]);
-    const reached = [start];
-    for (const cell of reached) {
-      for (const [dx, dz] of NEIGHBOURS) {
-        const next = cell + dx + dz * this.#columns;
-        if (cameFrom.has(next) || !this.#isOpen(next)) continue;
-        cameFrom.set(next, cell);
-        reached.push(next);
-      }
-    }
-    const last = reached.reduce((best, cell) => (apart(this.#middleOf(cell), to) < apart(this.#middleOf(best), to) ? cell : best));
+    for (const cell of cameFrom.keys()) for (const next of this.#around(cell)) if (!cameFrom.has(next) && this.#isOpen(next)) cameFrom.set(next, cell);
+    const last = [...cameFrom.keys()].reduce((best, cell) => (apart(this.#middleOf(cell), to) < apart(this.#middleOf(best), to) ? cell : best));
     const cells = [last];
     while (cells[0] !== start) cells.unshift(cameFrom.get(cells[0]!)!);
     const goal = this.#isFree(to) ? [to] : [];
-    return this.#straighten(from, [...cells.slice(1).map((cell) => this.#middleOf(cell)), ...goal]);
+    return this.#straighten(from, [...cells.map((cell) => this.#middleOf(cell)), ...goal]);
+  }
+
+  #leave(cell: number): number {
+    const passed = new Set([cell]);
+    for (const here of passed) {
+      if (this.#isOpen(here)) return here;
+      for (const next of this.#around(here)) passed.add(next);
+    }
+    return cell;
+  }
+
+  #around(cell: number): number[] {
+    return NEIGHBOURS.map(([dx, dz]) => cell + dx + dz * this.#columns);
   }
 
   #straighten(from: Spot, spots: readonly Spot[]): Spot[] {

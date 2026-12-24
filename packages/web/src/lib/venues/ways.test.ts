@@ -23,6 +23,14 @@ describe("a way through a room", () => {
     expect(samples([0.5, 0.5], way).filter(([x, z]) => z < WALL.gap - 0.15 && x > WALL.x0 && x < WALL.x1)).toEqual([]);
   });
 
+  it("gets up from a chair that nobody can stand on", () => {
+    const chair: Spot = [1, 1];
+    const isClear = ([x, z]: Spot) => Math.hypot(x - chair[0], z - chair[1]) > 0.5;
+    const way = new Ways(ROOM, isClear).between(chair, [3.5, 3]);
+    expect(way.at(-1)).toEqual([3.5, 3]);
+    expect(Math.hypot(way[0]![0] - chair[0], way[0]![1] - chair[1])).toBeLessThan(0.8);
+  });
+
   it("stops in front of a place where nobody can stand", () => {
     const isClear = ([x, z]: Spot) => Math.hypot(x - 3, z - 3) > 0.6;
     const [x, z] = new Ways(ROOM, isClear).between([0.5, 0.5], [3, 3]).at(-1)!;

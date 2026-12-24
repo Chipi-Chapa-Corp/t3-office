@@ -88,7 +88,7 @@ export function tramDriver(windows: readonly Window[]): Household {
         { ...seatedAt(chair, SEATS.home_chair[0]), hands: atWork(3.1) },
         { ...seatedAt(platform, PLATFORM_SEATS[0]!), hands: RESTING },
         { ...seatedAt(chair, SEATS.home_chair[0]), hands: atWork(3.1) },
-        { ...standing(-2.6, -1.8, -HALF_PI), hands: atWork(1.7) },
+        { ...standing(-2.5, -1.8, -HALF_PI), hands: atWork(1.7) },
       ],
     }),
     fittings: {
