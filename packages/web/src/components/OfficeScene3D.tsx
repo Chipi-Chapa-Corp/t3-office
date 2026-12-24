@@ -1655,6 +1655,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       prevWalkMaxZ,
     );
     for (const rig of built.agentRigs) {
+      const previousWorker = worldRef.current?.agentRigByZoneId.get(rig.zoneId)?.worker;
+      if (previousWorker) rig.worker?.resume(previousWorker.springs);
       if (arrivingZoneIdsRef.current.has(rig.zoneId)) {
         rig.root.visible = false;
       }
@@ -5176,6 +5178,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             continue;
           }
           const displaced = carriedAgentZones.has(rig.zoneId) || arrivingZoneIdsRef.current.has(rig.zoneId);
+          if (displaced && rig.root.visible) rig.worker?.sitDown();
           rig.root.visible = !displaced;
           if (displaced) {
             continue;
@@ -5184,7 +5187,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.status === "running" || rig.status === "starting" || rig.status === "preparing";
           const isFailed = rig.status === "failed";
           const isWaiting = rig.status === "waiting" || rig.status === "queued";
-          const isChill = !isWorking && !isFailed && !isWaiting;
           const speakerPos = listeningAgents.get(rig.zoneId) ?? null;
 
           if (isWorking && !speakerPos) {
@@ -5197,71 +5199,30 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             continue;
           }
 
-          const phase = rig.worldX * 0.7 + rig.worldZ * 0.5;
-          const prevScootZ = rig.currentScootZ;
-          const prevLiftY = rig.currentLiftY;
-          const targetScoot = isChill && !speakerPos ? 0.34 * rig.scootDir : 0;
-          rig.currentScootZ += (targetScoot - rig.currentScootZ) * Math.min(1, dt * 4.5);
-
-          const targetLift = speakerPos ? 0.34 : 0;
-          rig.currentLiftY += (targetLift - rig.currentLiftY) * Math.min(1, dt * 6);
-          if (
-            isInShadowBounds(rig.worldX, rig.worldZ) &&
-            (Math.abs(rig.currentScootZ - prevScootZ) > 0.002 ||
-              Math.abs(rig.currentLiftY - prevLiftY) > 0.002)
-          ) {
-            shadowCasterMoved = true;
+          const { worker } = rig;
+          if (worker) {
+            const activity = speakerPos
+              ? "listening"
+              : isWorking
+                ? "typing"
+                : isWaiting
+                  ? "waiting"
+                  : isFailed
+                    ? "failed"
+                    : "resting";
+            const speakerYaw = speakerPos
+              ? Math.atan2(speakerPos.x - rig.worldX, speakerPos.z - rig.worldZ) - rig.baseRotY
+              : 0;
+            worker.step(dt, activity, speakerYaw);
+            world.updateRigChair(rig, worker.scoot * rig.scootDir, rig.baseRotY + worker.yaw);
+            if (worker.isShifting && isInShadowBounds(rig.worldX, rig.worldZ)) shadowCasterMoved = true;
           }
-
-          let targetYaw = rig.baseRotY;
-          if (speakerPos) {
-            targetYaw = Math.atan2(speakerPos.x - rig.worldX, speakerPos.z - rig.worldZ);
-          } else if (isChill) {
-            targetYaw = rig.baseRotY + Math.sin(t * 1.35 + phase) * 0.54;
-          } else if (isFailed) {
-            targetYaw = rig.baseRotY + Math.sin(t * 28) * 0.24;
-          }
-          rig.currentRotY = lerpAngle(rig.currentRotY, targetYaw, Math.min(1, dt * 7.5));
-          rig.root.rotation.y = rig.currentRotY;
-
-          const baseZ = rig.baseSeatZ + rig.currentScootZ;
-          rig.root.position.z = baseZ;
-          world.updateRigChair(
-            rig,
-            rig.currentScootZ,
-            isChill && !speakerPos
-              ? rig.baseRotY + Math.sin(t * 1.35 + phase) * 0.54
-              : rig.baseRotY,
-          );
 
           if (rig.brandEmblem) {
             rig.brandEmblem.rotation.y = t * (isWorking ? 5.4 : isFailed ? 7.5 : 0.9);
           }
 
-          if (speakerPos) {
-            rig.root.position.y = rig.baseY + rig.currentLiftY + Math.sin(t * 5.2) * 0.035;
-            rig.root.rotation.x = 0;
-            if (rig.head) {
-              rig.head.rotation.x = Math.sin(t * 6.5) * 0.1;
-              rig.head.rotation.z = Math.sin(t * 3.2) * 0.07;
-            }
-            if (rig.leftArm) {
-              rig.leftArm.rotation.x = -0.35 + Math.sin(t * 4) * 0.1;
-              rig.leftArm.rotation.z = 0;
-            }
-            if (rig.rightArm) {
-              rig.rightArm.rotation.x = -0.35 - Math.sin(t * 4) * 0.1;
-              rig.rightArm.rotation.z = 0;
-            }
-          } else if (isFailed) {
-            rig.root.position.y = rig.baseY + 0.14 + Math.abs(Math.sin(t * 22)) * 0.09;
-            rig.root.rotation.x = -0.14;
-            if (rig.head) {
-              rig.head.rotation.z = Math.sin(t * 24) * 0.22;
-              rig.head.rotation.x = -0.18 + Math.sin(t * 18) * 0.12;
-            }
-            if (rig.leftArm) rig.leftArm.rotation.x = -2.35 + Math.sin(t * 26) * 0.55;
-            if (rig.rightArm) rig.rightArm.rotation.x = -2.35 - Math.sin(t * 26) * 0.55;
+          if (isFailed && !speakerPos) {
             for (const mat of rig.monitorMaterials) {
               mat.emissive.setHex(0xff4444);
               mat.emissiveIntensity = 0.65 + Math.abs(Math.sin(t * 16)) * 0.75;
@@ -5276,24 +5237,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
                 soundEngine.playErrorSparkSound(vol);
               }
             }
-          } else if (isWorking) {
-            const phase = rig.worldX * 0.7 + rig.worldZ * 0.5;
-            const wt = t + phase;
-            rig.root.position.y = rig.baseY + 0.06 + Math.abs(Math.sin(wt * 16)) * 0.095;
-            rig.root.rotation.x = 0.16 + Math.sin(wt * 12) * 0.07;
-            if (rig.leftArm) {
-              rig.leftArm.rotation.x = -1.18 + Math.sin(wt * 28) * 0.42;
-              rig.leftArm.rotation.z = Math.sin(wt * 14) * 0.18;
-            }
-            if (rig.rightArm) {
-              rig.rightArm.rotation.x = -1.18 + Math.sin(wt * 28 + Math.PI) * 0.42;
-              rig.rightArm.rotation.z = -Math.sin(wt * 14) * 0.18;
-            }
-            if (rig.head) {
-              rig.head.rotation.y = Math.sin(wt * 8.5) * 0.34;
-              rig.head.rotation.x = 0.14 + Math.sin(wt * 16) * 0.09;
-              rig.head.rotation.z = Math.sin(wt * 9.2) * 0.11;
-            }
+          } else if (isWorking && !speakerPos) {
             for (const mat of rig.monitorMaterials) {
               mat.emissiveIntensity = 1.05 + nightFactor * 1.55 + Math.sin(t * 18) * 0.24;
             }
@@ -5301,43 +5245,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               rig.lastErrorSmokeAt = now;
               spawnWorkSpark(rig.deskWorldX, rig.deskWorldZ, rig.brand);
             }
-          } else if (isChill) {
+          } else if (!speakerPos) {
+            const glow = isWaiting ? 0.8 + nightFactor * 1.2 : 0.72 + nightFactor * 1.15;
             for (const mat of rig.monitorMaterials) {
-              mat.emissiveIntensity = 0.72 + nightFactor * 1.15;
-            }
-            rig.root.position.y = rig.baseY + Math.sin(t * 2.5 + phase) * 0.03;
-            rig.root.rotation.x = -0.06;
-            if (rig.leftArm) {
-              rig.leftArm.rotation.x = -0.25 + Math.sin(t * 2.4 + phase) * 0.1;
-              rig.leftArm.rotation.z = 0;
-            }
-            if (rig.rightArm) {
-              rig.rightArm.rotation.x = -0.25 - Math.sin(t * 2.4 + phase) * 0.1;
-              rig.rightArm.rotation.z = 0;
-            }
-            if (rig.head) {
-              rig.head.rotation.y = Math.sin(t * 1.35 + phase) * 0.18;
-              rig.head.rotation.x = -0.05;
-              rig.head.rotation.z = Math.sin(t * 1.35 + phase) * 0.06;
-            }
-          } else if (isWaiting) {
-            for (const mat of rig.monitorMaterials) {
-              mat.emissiveIntensity = 0.8 + nightFactor * 1.2;
-            }
-            rig.root.position.y = rig.baseY + Math.sin(t * 2.2) * 0.025;
-            rig.root.rotation.x = 0;
-            if (rig.leftArm) {
-              rig.leftArm.rotation.x = -0.45;
-              rig.leftArm.rotation.z = 0;
-            }
-            if (rig.rightArm) {
-              rig.rightArm.rotation.x = -0.45;
-              rig.rightArm.rotation.z = 0;
-            }
-            if (rig.head) {
-              rig.head.rotation.y = Math.sin(t * 1.8) * 0.25;
-              rig.head.rotation.x = 0;
-              rig.head.rotation.z = 0;
+              mat.emissiveIntensity = glow;
             }
           }
           updateShownMatrices(rig.root);
