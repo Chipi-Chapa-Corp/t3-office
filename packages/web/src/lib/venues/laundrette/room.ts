@@ -1,7 +1,7 @@
 import { DYES } from "./dye.ts";
 import { CORAL, SAGE } from "./palette.ts";
 import type { Piece } from "../venue.ts";
-import { BAR, DOORWAY, HINGE, INSIDE, LINES, PORTHOLES, RAIL, ROOM, STAND, WASHERS, WHEEL } from "./sizes.ts";
+import { BAR, DOORWAY, HINGE, INSIDE, LINES, PORTHOLES, RAIL, ROOM, STAND, WASHERS, WET, WHEEL } from "./sizes.ts";
 import { CYCLE, drumAngle, foamAt, phaseAt, pressAt, rattleAt } from "./washCycle.ts";
 import type { Vec } from "../../world/sculptor.ts";
 
@@ -12,7 +12,8 @@ const FLOOR_FOAMS = 9;
 const DOOR_OPEN = 1.9;
 const DRUM_AT = 0.1;
 const OVERFLOWS = 1.2;
-const RAIL_DYES = [0, 6, 0, 11, 8, 0, 9, 0, 5, 11, 0, 1, 0, 6, 3] as const;
+const RAIL_DYES = [0, 6, 8, 11, 5, 1, 9, 3] as const;
+const CHILDREN = 0.64;
 const PUSH = { reach: 0.75, tilt: 0.62 } as const;
 const TIER = { from: INSIDE.side - STAND.tiers * STAND.tread, into: STAND.from + STAND.length / 2 } as const;
 const SHEETS = LINES.into.flatMap((into, row) => [0, 1].map((i) => ({ x: LINES.from + 0.66 + i * 1.2, into, dye: [5, 0, 0, 8, 3, 0][row * 2 + i]! })));
@@ -46,6 +47,7 @@ export function furnish(): Piece[] {
     stand("laundrette_door", -DOORWAY.w / 2 + 0.05, ROOM.front / 2, 0.01, 1.25),
     stand("washer_wall", -INSIDE.side + WASHERS.depth, washersInto, 0, QUARTER),
     ...PORTHOLES.map(({ x, into, up }) => stand("washer_front", x, into, up - 0.46, QUARTER)),
+    ...Array.from({ length: WASHERS.columns }, (_, i) => stand("wet_mosaic", -INSIDE.side + WASHERS.depth + WET.d / 2, WASHERS.from + (i + 0.5) * WASHERS.w, 0, QUARTER)),
     stand("floor_drain", -INSIDE.side + WASHERS.depth + 0.2, washersInto, 0, QUARTER),
     stand("dryer_house", WHEEL.x, INSIDE.back - WHEEL.house),
     stand("grandstand", TIER.from, TIER.into, 0, -QUARTER),
@@ -141,7 +143,7 @@ export function alwaysMoving(seconds: number, run: number, guests: readonly Vec[
     const angle = Math.max(0, along - straight) / RAIL.half;
     const [side, into] = [Math.cos(angle) * RAIL.half, Math.min(along, straight) + Math.sin(angle) * RAIL.half];
     const sign = half === 0 ? 1 : -1;
-    pieces[`hanger${i}`] = stand(["hung_tee", "hung_coat", "hung_dress"][(i * 5) % 3]!, RAIL.x + side * sign, (RAIL.from + RAIL.to) / 2 + sign * (into - straight / 2), RAIL.up - 0.19, sign * (QUARTER - angle) + Math.sin(seconds * 1.7 + i) * 0.05, DYES[RAIL_DYES[i % RAIL_DYES.length]!]!);
+    pieces[`hanger${i}`] = stand(["hung_tee", "hung_coat", "hung_dress"][(i * 5) % 3]!, RAIL.x + side * sign, (RAIL.from + RAIL.to) / 2 + sign * (into - straight / 2), RAIL.up - 0.19, sign * (QUARTER - angle) + Math.sin(seconds * 1.7 + i) * 0.05, DYES[RAIL_DYES[i % RAIL_DYES.length]!]!, i % 3 === 0 ? 1 : CHILDREN);
   }
   SHEETS.forEach(({ x, into, dye }, i) => {
     const push = guests.reduce((sum, [across, , out]) => {
@@ -161,9 +163,9 @@ export function moving(seconds: number, washes: readonly (Wash | null)[], run: n
 export function lights(night: number) {
   const lamp = (x: number, into: number, up: number, reach: number, color: number, strength: number) => ({ at: [x, up, -into] as const, reach, color, strength });
   return [
-    lamp(-0.4, 2.4, 2.7, 9, 0xffd9a8, 3.2 - night * 2.1),
-    lamp(0.6, 8.4, 2.6, 9, 0xffcf94, 3 - night * 1.2),
-    lamp(-3.2, 5.1, 1.3, 7, 0x8fe8e0, night * 5),
+    lamp(0.2, 3.4, 3, 11, 0xffd9a8, 3.2 + night * 1.6),
+    lamp(0.4, 8.4, 3, 11, 0xffcf94, 3 + night * 1.4),
+    lamp(-3.2, 5.1, 1.3, 5, 0x8fe8e0, night * 1.6),
     lamp(WHEEL.x, 9.6, 1.4, 4.5, 0xff9a45, 0.7 + night * 2.2),
   ];
 }

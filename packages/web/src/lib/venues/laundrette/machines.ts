@@ -1,7 +1,7 @@
 import { Carver, type Finish } from "../../world/carver.ts";
 import { CHROME_CODE, type Vec } from "../../world/sculptor.ts";
 import { BRASS, IRON, LIT, SIDES, TAU, turned, UP } from "../../world/shopJoinery.ts";
-import { DRUM, HINGE, PORTHOLE, WASHERS, WHEEL } from "./sizes.ts";
+import { DRUM, HINGE, PORTHOLE, SIGN, WASHERS, WASHERS_TOP, WHEEL } from "./sizes.ts";
 import { CORAL, DRUM_STEEL, ENAMEL, HONEY, NAVY, PINE } from "./palette.ts";
 
 const INWARD: Vec = [-UP, 0, 0];
@@ -73,14 +73,14 @@ export const MACHINES = {
   },
   washer_wall: () => {
     const a = new Carver(9014, 0.5);
-    const { columns, rows, w, h, depth, plinth } = WASHERS;
-    const [wide, tall] = [columns * w, plinth + rows * h];
+    const { columns, w, depth, plinth } = WASHERS;
+    const [wide, tall] = [columns * w, WASHERS_TOP];
     a.box([wide + 0.16, depth - 0.04, plinth], [0, depth / 2 + 0.02, plinth / 2], NAVY, 0.01);
     for (const side of SIDES) a.box([0.08, depth, tall + 0.1], [side * (wide / 2 + 0.04), depth / 2, (tall + 0.1) / 2], PINE, 0.02);
     a.box([wide + 0.24, depth + 0.05, 0.07], [0, depth / 2, tall + 0.09], HONEY, 0.02);
     a.box([wide, 0.03, 0.05], [0, 0.015, tall + 0.028], PINE);
-    a.box([wide - 0.3, 0.05, 0.42], [0, depth - 0.1, tall + 0.42], ENAMEL, 0.03);
-    a.write("SIT DOWN AND WATCH", 0.2, [0, depth - 0.14, tall + 0.42], PINE, [0, 0, 0], 0.016);
+    a.box([wide - 0.3, 0.05, SIGN.tall], [0, depth - 0.1, SIGN.up], ENAMEL, 0.03);
+    a.write("SIT DOWN AND WATCH", 0.2, [0, depth - 0.14, SIGN.up], PINE, [0, 0, 0], 0.016);
     for (const x of [-1.95, 1.95]) a.tube([[x, depth - 0.18, tall + 0.1], [x, depth - 0.18, 3.6]], 0.045, BRASS, 8);
     return a;
   },

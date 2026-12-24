@@ -1,8 +1,11 @@
 import { Carver } from "../../world/carver.ts";
+import { MATTE_CODE } from "../../world/kitFormat.ts";
 import { blend, CHROME_CODE, type Vec } from "../../world/sculptor.ts";
-import { along, BRASS, disc, IRON, LEAVES, LIT, SIDES, TAU, turned, UP } from "../../world/shopJoinery.ts";
-import { BAR, LINES, RAIL, STAND } from "./sizes.ts";
+import { along, any, BRASS, disc, IRON, LEAVES, LIT, SIDES, TAU, turned, UP } from "../../world/shopJoinery.ts";
+import { BAR, LINES, RAIL, ROOM, STAND, WET } from "./sizes.ts";
 import { CORAL, DRUM_STEEL, HONEY, NAVY, PINE } from "./palette.ts";
+
+const TESSERAE = [0xb9d3c4, 0xa8c1b0, 0xe9efe6, 0xe9efe6, 0xcfe0d4, 0x7fa99b] as const;
 
 export const FITTINGS = {
   grandstand: () => {
@@ -95,7 +98,7 @@ export const FITTINGS = {
       return [Math.cos(angle) * RAIL.half, Math.sin(angle) * RAIL.half + Math.sign(Math.sin(angle)) * straight, 0];
     });
     a.tube(loop, 0.03, BRASS, 8, { isClosed: true, smooth: 60 });
-    for (const y of [-1, 0, 1]) for (const side of SIDES) a.tube([[side * RAIL.half, y * straight, 0.02], [side * RAIL.half, y * straight, 0.3]], 0.012, IRON, 6);
+    for (const y of [-1, 0, 1]) for (const side of SIDES) a.tube([[side * RAIL.half, y * straight, 0.02], [side * RAIL.half, y * straight, ROOM.height - RAIL.up]], 0.012, IRON, 6);
     a.box([0.4, 0.26, 0.2], [0, straight + RAIL.half + 0.05, 0.08], PINE, 0.03);
     return a;
   },
@@ -125,6 +128,13 @@ export const FITTINGS = {
     const a = new Carver(9061, 0.15);
     a.box([1.5, 0.32, 0.04], [0, -0.16, 0], HONEY, 0.012);
     for (const x of SIDES) a.tube([[x * 0.6, -0.01, -0.2], [x * 0.6, -0.12, -0.12], [x * 0.6, -0.27, -0.02]], 0.014, BRASS, 6, { smooth: 70 });
+    return a;
+  },
+  wet_mosaic: () => {
+    const a = new Carver(9061, 0);
+    const { w, d, across, deep } = WET;
+    const rows = Array.from({ length: deep + 1 }, (_, row) => Array.from({ length: across + 1 }, (__, i): Vec => [(i / across - 0.5) * w, (row / deep - 0.5) * d, 0.003]));
+    a.sheet(rows, [0, 0, -1], (row, column) => ({ color: row === 0 ? PINE : any(a, TESSERAE), code: MATTE_CODE }));
     return a;
   },
   floor_drain: () => {

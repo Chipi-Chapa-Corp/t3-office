@@ -3,15 +3,28 @@ import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { bakeVenue } from "../../../../bake/bakeVenue.ts";
 import { KIT_UNIT } from "../../world/kitFormat.ts";
+import type { Piece } from "../venue.ts";
 import { VoxelShade } from "../../world/voxelShade.ts";
 import { EMPTY_DRUM, MOST_IN_A_DRUM, MOST_SPOONS, pourSoap, putIn, readDrum, start, washOf, writeDrum } from "./drum.ts";
 import { DYES, dyedTogether } from "./dye.ts";
 import { MODELS } from "./models.ts";
-import { HINGE, INSIDE, PORTHOLES, ROOM } from "./sizes.ts";
+import { HINGE, INSIDE, PORTHOLES, ROOM, SIGN, STAND } from "./sizes.ts";
 import { furnish, moving, type Wash } from "./room.ts";
 import { CYCLE, drumAngle, foamAt, phaseAt, pressAt, rattleAt } from "./washCycle.ts";
 
 const STEP = 1 / 60;
+const shapes = new Map<string, THREE.Box3>();
+
+function shapeOf(asset: string): THREE.Box3 {
+  const known = shapes.get(asset);
+  if (known) return known;
+  const { position } = MODELS[asset as keyof typeof MODELS]().build();
+  const points = Array.from({ length: position.length / 4 }, (_, i) => new THREE.Vector3(position[i * 4]!, position[i * 4 + 1]!, position[i * 4 + 2]!).divideScalar(32767));
+  const shape = new THREE.Box3().setFromPoints(points);
+  shapes.set(asset, shape);
+  return shape;
+}
+
 const PLAINLY_BEHIND = 0.25;
 const moments = Array.from({ length: Math.ceil((CYCLE.end + 2) / STEP) }, (_, i) => i * STEP);
 
@@ -115,6 +128,21 @@ describe("the room", () => {
       }
     }
     expect(Object.fromEntries(backs)).toEqual({});
+  });
+
+  it("hangs no garment before the sign or into a face, wherever somebody sits or stands", () => {
+    const nobody = PORTHOLES.map(() => null);
+    const garments = Array.from({ length: 40 }, (_, i) => moving(i * 2.3, nobody, 0, [])).flatMap((now) => Object.values(now).filter(({ asset }) => asset.startsWith("hung_")));
+    const lowest = (garment: Piece) => garment.at[1] + shapeOf(garment.asset).min.y * KIT_UNIT * garment.scale![1];
+    for (const garment of garments) expect(lowest(garment)).toBeGreaterThan(2.3);
+    const seats = Array.from({ length: STAND.tiers }, (_, tier) => [INSIDE.side - (STAND.tiers - tier - 0.5) * STAND.tread, STAND.rise * (tier + 1) + 0.8] as const);
+    const [signAcross, signLow] = [-INSIDE.side + 0.1, SIGN.up - 0.1];
+    for (const [eyeAcross, eyeUp] of [...seats, [1.5, 1.6], [0.5, 1.6]] as const) {
+      for (const garment of garments) {
+        const share = (eyeAcross - garment.at[0]) / (eyeAcross - signAcross);
+        expect(lowest(garment), `${garment.asset} seen from ${eyeAcross.toFixed(1)}, ${eyeUp.toFixed(1)}`).toBeGreaterThan(eyeUp + (signLow - eyeUp) * share);
+      }
+    }
   });
 
   it("fits the budget of a venue", () => {

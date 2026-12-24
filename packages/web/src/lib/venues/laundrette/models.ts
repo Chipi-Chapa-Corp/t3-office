@@ -49,5 +49,6 @@ export const ANSWERS = {
   wash_bench: "owes use",
   drying_lines: "built in",
   towel_board: "built in",
+  wet_mosaic: "built in",
   floor_drain: "built in",
 } satisfies Readonly<Record<keyof typeof MODELS, Answer>>;
