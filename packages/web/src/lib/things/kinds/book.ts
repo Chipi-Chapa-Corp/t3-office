@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
-import { AT_REST, type ThingSpec } from "../thing.ts";
+import { boxCorners } from "../spots.ts";
+import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const WIDTH = 0.17;
 const HEIGHT = 0.25;
@@ -21,6 +22,7 @@ export const book: ThingSpec = {
   name: "Book",
   model: "book",
   isSolid: false,
+  afloat: CALM,
   pieces: ({ used, beat }) => [
     { asset: "book#right", matrix: STILL },
     { asset: "book#left", matrix: swing(Math.PI * (1 - ease(used))) },
@@ -28,7 +30,8 @@ export const book: ThingSpec = {
   ],
   paints: [0x8c3b3b, 0x2f5d62, 0xc58b3a, 0x46507a, 0x5f7a4a],
   halfLength: HEIGHT / 2,
-  rests: { put: rest, dropped: rest },
+  rests: { put: rest, fallen: [rest, { ...rest, roll: Math.PI }] },
+  body: { type: "rigid", centre: [-WIDTH / 2, 0, 0], size: [WIDTH, THICK * 2, HEIGHT], corners: boxCorners([-WIDTH / 2, 0, 0], [WIDTH, THICK * 2, HEIGHT]), bounce: 0.2, friction: 0.6, sparks: false },
   carry: {
     type: "held",
     at: [-0.24, 1, 0.26],

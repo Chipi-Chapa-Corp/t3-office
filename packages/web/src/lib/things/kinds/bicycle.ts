@@ -23,6 +23,9 @@ const HEAD_LOW = [0.43, 0.62] as const;
 const HEAD_HIGH = [0.37, 0.8] as const;
 const CLUSTER = [-0.235, 0.76] as const;
 const PEDAL_SPREAD = 0.125;
+const FALLEN_STEER = 0.3;
+const SPUN = 26;
+const SPINS_DOWN = 1.7;
 
 type Point = readonly [forward: number, height: number, side?: number];
 
@@ -150,6 +153,11 @@ function pieces({ travel, pedalling, steer, stands }: ThingMotion): ThingPiece[]
   ];
 }
 
+const EDGES: readonly Vec[] = [
+  ...[REAR, FRONT].flatMap(([forward, height]) => Array.from({ length: 6 }, (_, i): Vec => [0, height + Math.sin((i / 6) * Math.PI * 2 - UP) * WHEEL, forward + Math.cos((i / 6) * Math.PI * 2 - UP) * WHEEL])),
+  ...SIDES.flatMap((side): Vec[] => [[side * 0.28, 1.02, 0.17], [side * 0.18, 0.95, 0.7], [side * 0.06, 0.9, -0.3], [side * 0.17, 0.28, -0.08], [side * 0.06, 0.75, -0.82]]),
+];
+
 export const bicycle: ThingSpec = {
   name: "Bicycle",
   model: "bicycle",
@@ -158,11 +166,21 @@ export const bicycle: ThingSpec = {
   halfLength: 0.9,
   rests: {
     put: { roll: -0.12, lift: 0, motion: { ...AT_REST, stands: true } },
-    dropped: { roll: -1.21, lift: 0.03, motion: { ...AT_REST, steer: 0.3 } },
+    fallen: SIDES.map((side) => ({ roll: side * 1.21, lift: 0.03, motion: { ...AT_REST, steer: -side * FALLEN_STEER, pedalling: side === 1 ? Math.PI : 0 } })),
   },
+  body: { type: "rigid", centre: [0, 0.52, 0], size: [0.36, 1, 1.7], corners: EDGES, bounce: 0.28, friction: 0.42, sparks: true },
   isSolid: true,
+  afloat: {
+    seconds: 5,
+    motion: (seconds, end) => ({ ...end, travel: SPUN * (1 - Math.exp(-seconds / SPINS_DOWN)), steer: end.steer * Math.min(1, seconds) }),
+  },
   carry: { type: "beside", offset: [0.46, 0.1], grip: [-0.27, 1.03, 0.2] },
-  sound: (sounds, moment) => (moment === "take" ? sounds.playSitSound() : sounds.playStandSound()),
+  sound: (sounds, moment, loudness) => {
+    if (moment === "knock") sounds.playBicycleClatter(loudness);
+    else if (moment === "scrape") sounds.playMetalScrape(loudness);
+    else if (moment === "take") sounds.playSitSound();
+    else sounds.playStandSound();
+  },
   use: {
     type: "ride",
     start: "Ride",
