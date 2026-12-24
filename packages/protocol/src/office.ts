@@ -502,7 +502,9 @@ export type GraffitiStroke = z.infer<typeof GraffitiStrokeSchema>;
 export const FrontendBuildInfoSchema = z.object({
   buildId: z.string(),
   entryJs: z.string(),
+  earlyJs: z.string(),
   cssFiles: z.array(z.string()),
+  startFiles: z.array(z.string()),
 });
 export type FrontendBuildInfo = z.infer<typeof FrontendBuildInfoSchema>;
 

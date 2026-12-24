@@ -56,11 +56,11 @@ const FAKE_DISCORD = (officeUrl: string) => `<body style="margin:0"><script>
   });
 </script><iframe src="${officeUrl}/?frame_id=f&instance_id=i&platform=desktop&channel_id=1&guild_id=2" style="border:0;width:100vw;height:100vh"></iframe></body>`;
 
-function deployNextFrontend(): void {
+function deployNextFrontend(buildId: string): void {
   const manifestFile = path.join(live, "build-manifest.json");
   const manifest = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
   const entry = path.basename(manifest.entryJs);
-  const nextEntry = "index-next.js";
+  const nextEntry = `index-${buildId}.js`;
   const assets = path.join(live, "assets");
   for (const name of fs.readdirSync(assets).filter((file) => file.endsWith(".js"))) {
     const code = fs.readFileSync(path.join(assets, name), "utf8").replaceAll(entry, nextEntry);
@@ -68,8 +68,10 @@ function deployNextFrontend(): void {
   }
   fs.writeFileSync(
     `${manifestFile}.next`,
-    JSON.stringify({ ...manifest, buildId: "next", entryJs: `/assets/${nextEntry}` }),
+    JSON.stringify({ ...manifest, buildId, entryJs: `/assets/${nextEntry}` }),
   );
+  const page = path.join(live, "index.html");
+  fs.writeFileSync(page, fs.readFileSync(page, "utf8").replaceAll(entry, nextEntry).replaceAll(manifest.buildId, buildId));
   fs.renameSync(`${manifestFile}.next`, manifestFile);
 }
 
@@ -193,6 +195,29 @@ it("draws on a whiteboard inside Discord without asking any foreign address", { 
   await server.close();
 });
 
+it("opens the version it already has after an update, then brings in the new one", { timeout: 300_000 }, async () => {
+  const server = await start("reopened");
+  const context = await browser.newContext({ viewport: { width: 640, height: 400 } });
+  const keptVersion = (office: Frame) =>
+    office.evaluate(() => {
+      const kept = localStorage.getItem("t3-office:kept-version");
+      return kept && (JSON.parse(kept).build.buildId as string);
+    });
+  const first = await context.newPage();
+  const opened = await openActivity(first);
+  await expect.poll(() => keptVersion(opened)).not.toBeNull();
+  await first.close();
+
+  deployNextFrontend("reopened");
+  const second = await context.newPage();
+  const office = await openActivity(second);
+  expect(await keptVersion(office)).toBeNull();
+  await expect.poll(() => keptVersion(office), { timeout: 90_000, interval: 500 }).toBe("reopened");
+  await office.locator(".office-loader").waitFor({ state: "detached" });
+  await context.close();
+  await server.close();
+});
+
 it("keeps an open Activity in place while the frontend and then the server are replaced", { timeout: 300_000 }, async () => {
   let server = await start("state");
   const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
@@ -256,7 +281,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
   const previousWorkers = page.workers();
   expect(previousWorkers).not.toEqual([]);
 
-  deployNextFrontend();
+  deployNextFrontend("next");
   await office.waitForFunction(
     () => {
       const canvases = document.querySelectorAll("canvas");

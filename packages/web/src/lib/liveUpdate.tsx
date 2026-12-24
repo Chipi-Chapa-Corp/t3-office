@@ -35,6 +35,7 @@ export function announceJoined(): void {
 
 export function announceReady(): void {
   handover.onReady?.();
+  window.__T3_OFFICE_VERSIONS__?.settle();
 }
 
 export function useLiveUpdate(build: FrontendBuildInfo | null, isBusy: boolean): void {
@@ -180,6 +181,7 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
       await showUntilReady(next);
       currentEntry = entry;
       removeStyles(workingStyles, build.cssFiles);
+      window.__T3_OFFICE_VERSIONS__?.keep(build);
     } catch (error) {
       removeStyles(build.cssFiles, workingStyles);
       await showUntilReady(working);

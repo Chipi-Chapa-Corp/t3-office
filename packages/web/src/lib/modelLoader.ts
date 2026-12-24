@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import type { FurnitureKind, ObjectTransform } from "@t3-office/protocol";
-import { publicAssetUrl } from "./appUrl.ts";
 import { loadFlapFont } from "./flapBoards3d.ts";
 import { type ModelKey, type PackName, packHolding } from "./models/modelKeys.ts";
+import { packFile } from "./models/packFiles.ts";
 import { unpackModels } from "./models/modelPack.ts";
 import { onRelease } from "./releases.ts";
 
@@ -67,7 +67,7 @@ function registerPrototype(key: ModelKey, root: THREE.Group): void {
 }
 
 async function loadPack(pack: PackName): Promise<void> {
-  const response = await fetch(publicAssetUrl(`/models/${pack}.bin`));
+  const response = await fetch(packFile(pack));
   if (!response.ok) throw new Error(`Model pack ${pack} answered ${response.status}`);
   const models = unpackModels(await response.arrayBuffer()) as Map<ModelKey, THREE.Group>;
   for (const [key, root] of models) registerPrototype(key, root);
