@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
-import { AT_REST, type ThingSpec } from "../thing.ts";
+import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const RADIUS = 0.046;
 const LEFT_AFTER = [1, 0.8, 0.55, 0] as const;
@@ -14,10 +14,12 @@ export const tomato: ThingSpec = {
   name: "Tomato",
   model: "tomato",
   isSolid: false,
+  afloat: CALM,
   pieces: ({ step, beat }) => [{ asset: "tomato", matrix: shrunk[Math.max(0, beat < TAKEN_AT ? step - 1 : step)]! }],
   paints: [0xd6382c, 0xe04a2f, 0xe8842c],
   halfLength: RADIUS,
-  rests: { put: rest, dropped: rest },
+  rests: { put: rest, fallen: [rest] },
+  body: { type: "round", radius: RADIUS * 0.9, bounce: 0.15, drag: 3.4 },
   carry: { type: "held", at: [-0.2, 1.08, 0.34], turn: [0, 0, 0], hands: [palm, null], gaze: 0, view: { at: [-0.17, -0.17, 0.44], turn: [0, 0, 0] } },
   use: {
     type: "eat",

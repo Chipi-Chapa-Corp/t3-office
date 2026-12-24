@@ -47,13 +47,13 @@ export class TownSeats {
     return this.#byId.get(id) ?? null;
   }
 
-  nearest(x: number, z: number, angle: number, isTaken: (id: string) => boolean): TownSeat | null {
+  nearest(x: number, z: number, angle: number, isFree: (seat: TownSeat) => boolean): TownSeat | null {
     let best: TownSeat | null = null;
     let least = Infinity;
     for (const column of NEIGHBOURS) for (const line of NEIGHBOURS) for (const seat of this.#cells.get(keyOf(cellOf(x) + column, cellOf(z) + line)) ?? []) {
       const [dx, dz] = [seat.x - x, seat.z - z];
       const away = Math.hypot(dx, dz);
-      if (away > REACH || isTaken(seat.id)) continue;
+      if (away > REACH || !isFree(seat)) continue;
       const score = away - ((dx * Math.sin(angle) + dz * Math.cos(angle)) / Math.max(0.05, away)) * FACING_COUNTS;
       if (score < least) [best, least] = [seat, score];
     }

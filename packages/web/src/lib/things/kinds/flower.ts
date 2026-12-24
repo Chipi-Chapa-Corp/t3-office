@@ -1,20 +1,25 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
-import { AT_REST, type ThingSpec } from "../thing.ts";
+import { boxCorners } from "../spots.ts";
+import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const STEM = 0.34;
+const MIDDLE = [0, STEM / 2, 0] as const;
+const SIZE = [0.08, STEM, 0.08] as const;
 const CENTRE = new THREE.Matrix4();
 
 export const flower: ThingSpec = {
   name: "Flower",
   model: "flower",
   isSolid: false,
+  afloat: CALM,
   pieces: () => [{ asset: "flower", matrix: CENTRE }],
   paints: [0xe85d75, 0xf2b8c6, 0xf4c542, 0xfaf3e6, 0x9d7fd1],
   halfLength: 0.06,
-  rests: { put: { roll: 0, lift: 0, motion: AT_REST }, dropped: { roll: Math.PI / 2, lift: 0.055, motion: AT_REST } },
+  rests: { put: { roll: 0, lift: 0, motion: AT_REST }, fallen: [-1, 1].map((side) => ({ roll: (side * Math.PI) / 2, lift: 0.055, motion: AT_REST })) },
+  body: { type: "rigid", centre: MIDDLE, size: SIZE, corners: boxCorners(MIDDLE, SIZE), bounce: 0.1, friction: 0.7, sparks: false },
   carry: { type: "held", at: [-0.19, 0.98, 0.34], turn: [0.25, 0, 0.08], hands: [[0, 0.1, -0.01], null], gaze: 0.1, view: { at: [-0.14, -0.34, 0.42], turn: [0.1, 0, 0.1] } },
-  use: { type: "wear", start: "Put in your hair", stop: "Take the flower out", on: { at: [0.17, -0.06, 0.05], turn: [0.1, 0.5, -0.5] } },
+  use: { type: "wear", start: "Put in your hair", stop: "Take the flower out", coversHair: false, on: { at: [0.17, -0.06, 0.05], turn: [0.1, 0.5, -0.5] } },
   sound: (sounds, moment, loudness) => sounds.playBite(moment === "take" ? loudness * 0.35 : loudness * 0.12),
 };
 

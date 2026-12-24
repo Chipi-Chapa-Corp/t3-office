@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LookCodeSchema } from "./look.ts";
 import {
   T3ActivityItemSchema,
   StandMediaSchema,
@@ -57,27 +58,6 @@ export const OfficeZoneSchema = z.object({
   agentSeat: PointSchema.nullable(),
 });
 export type OfficeZone = z.infer<typeof OfficeZoneSchema>;
-
-const USER_COLOR_PALETTE = [
-  "#38bdf8",
-  "#a78bfa",
-  "#f472b6",
-  "#34d399",
-  "#fbbf24",
-  "#fb923c",
-  "#2dd4bf",
-  "#818cf8",
-] as const;
-
-export function colorForUser(name: string): string {
-  const normalized = name.trim().toLowerCase();
-  let hash = 2166136261;
-  for (let i = 0; i < normalized.length; i += 1) {
-    hash ^= normalized.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return USER_COLOR_PALETTE[(hash >>> 0) % USER_COLOR_PALETTE.length]!;
-}
 
 export const OfficeRoomSchema = z.object({
   id: z.string(),
@@ -639,6 +619,7 @@ export const AvatarStateSchema = z.object({
   id: z.string(),
   name: z.string(),
   color: z.string(),
+  look: LookCodeSchema.default(""),
   x: z.number(),
   y: z.number(),
   elev: z.number().default(0),
@@ -658,6 +639,7 @@ export const AvatarStateSchema = z.object({
   holdingMop: z.boolean().default(false),
   vehicle: VehicleKindSchema.nullable().default(null),
   stunnedUntil: z.number().nullable().default(null),
+  fallsForward: z.boolean().default(false),
   voiceSource: VoiceSourceKindSchema,
   personalT3HostId: z.string().nullable(),
 });
@@ -716,6 +698,11 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     externalUserId: z.string().optional(),
     resumeMinigamesFrom: z.number().optional(),
   }),
+  z.object({
+    type: z.literal("change_look"),
+    look: LookCodeSchema,
+  }),
+  z.object({ type: z.literal("wardrobe_noticed") }),
   z.object({
     type: z.literal("move"),
     x: z.number(),
@@ -798,6 +785,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("hit_by_car"),
+    fallsForward: z.boolean(),
   }),
   z.object({
     type: z.literal("vakhter_toggle"),
@@ -1013,6 +1001,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     graffiti: z.array(GraffitiStrokeSchema).optional(),
     leaderboard: MinigameLeaderboardSchema.optional(),
     frontendBuild: FrontendBuildInfoSchema.nullable().optional(),
+    isNewToWardrobe: z.boolean(),
   }),
   z.object({
     type: z.literal("state_sync"),

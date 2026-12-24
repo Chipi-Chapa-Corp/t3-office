@@ -1,4 +1,4 @@
-import { type ThingRequest, type ThingSignal, WORLD_SCALE } from "@t3-office/protocol";
+import { type ThingRequest, type ThingSignal, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { ThingBearers } from "./bearers.ts";
 import { specOf } from "./catalog.ts";
@@ -8,6 +8,8 @@ import { ThingStage } from "./thingStage.ts";
 import type { ThingStore } from "./thingStore.ts";
 
 const HEARD_WITHIN = 16;
+const KNOCK_SPARKS = 9;
+const SCRAPE_SPARKS = 3;
 
 export class Things {
   readonly store: ThingStore;
@@ -17,14 +19,15 @@ export class Things {
   readonly #sounds: () => OfficeSoundEngine;
   readonly #ear = { x: 0, z: 0 };
 
-  constructor(store: ThingStore, send: (request: ThingRequest | ThingSignal) => void, sounds: () => OfficeSoundEngine) {
+  constructor(store: ThingStore, send: (request: ThingRequest | ThingSignal) => void, sounds: () => OfficeSoundEngine, sparkle: (at: ThingSpot["at"], count: number) => void) {
     const carriageOf = (avatarId: string, id: string) => this.bearers.carriageOf(avatarId, id);
     this.store = store;
     this.#sounds = sounds;
     this.bearers = new ThingBearers(store);
-    this.stage = new ThingStage(store, carriageOf, ({ spec, spot: { at } }, strength) => {
+    this.stage = new ThingStage(store, carriageOf, ({ spec, spot: { at } }, bump, strength) => {
+      if (spec.body.type === "rigid" && spec.body.sparks) sparkle(at, Math.ceil(strength * (bump === "knock" ? KNOCK_SPARKS : SCRAPE_SPARKS)));
       const loudness = strength * this.#loudnessAt(at[0], at[2]);
-      if (loudness > 0) spec.sound(sounds(), "knock", loudness);
+      if (loudness > 0) spec.sound(sounds(), bump, loudness);
     });
     this.hands = new ThingHands(store, this.stage, carriageOf, send, sounds);
     store.listen((id, what) => this.#hear(store, id, what));

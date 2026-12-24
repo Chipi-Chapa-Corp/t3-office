@@ -12,7 +12,7 @@ import { planGarden } from "./gardenPlan.ts";
 import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, Place } from "./place.ts";
 import { collideOutdoors, collideProps } from "./solids.ts";
-import { TownSeats } from "./seats.ts";
+import { type TownSeat, TownSeats } from "./seats.ts";
 import { SurfaceBuilder } from "./surfaces.ts";
 import { GROUND_ORDER } from "../render/drawOrder.ts";
 import { Traffic } from "./traffic.ts";
@@ -97,6 +97,12 @@ export class Neighbourhood extends Place {
 
   get traffic(): readonly TrafficCar[] {
     return this.flow.cars;
+  }
+
+  seatNear(x: number, z: number, angle: number, isTaken: (id: string) => boolean): TownSeat | null {
+    if (this.office.isIndoor(x, z)) return null;
+    const room = this.shops.roomAt(x, z);
+    return this.seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && this.shops.roomAt(seat.x, seat.z) === room);
   }
 
   thicknessAt(x: number, z: number): number {

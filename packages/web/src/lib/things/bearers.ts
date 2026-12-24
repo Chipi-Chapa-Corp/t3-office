@@ -1,6 +1,5 @@
 import * as THREE from "three";
-import { findGaitBody } from "../gait3d.ts";
-import { type BearerBody, findBearerBody, reachWithArm, showHead } from "./bearerBody.ts";
+import { type BearerBody, reachWithArm, showHead } from "./bearerBody.ts";
 import { Cyclist } from "./cyclist3d.ts";
 import { specOf } from "./catalog.ts";
 import { holdThing, wearThing } from "./holding.ts";
@@ -14,7 +13,7 @@ const RAISE_SPEED = 9;
 const BEAT_SECONDS: Readonly<Record<Exclude<ThingUse["type"], "ride">, number>> = { throw: 0.3, eat: 0.75, feed: 0.6, pour: 0.4, read: 0.65, play: 0.5, wear: 0.3 };
 
 export interface BearerStep {
-  readonly root: THREE.Object3D;
+  readonly body: BearerBody;
   readonly distance: number;
   readonly yaw: number;
   readonly slope: number;
@@ -60,6 +59,12 @@ export class ThingBearers {
     return Boolean(held?.isUsed) && specOf(held!.id)?.use.type === "ride";
   }
 
+  wearsHat(avatarId: string): boolean {
+    const worn = this.#store.wornBy(avatarId);
+    const use = worn === null ? null : specOf(worn)!.use;
+    return use?.type === "wear" && use.coversHair;
+  }
+
   isHolding(avatarId: string): boolean {
     return this.#bearers.has(avatarId);
   }
@@ -70,7 +75,7 @@ export class ThingBearers {
     const spec = held && specOf(held.id);
     const isRiding = this.isRiding(avatarId);
     let bearer = this.#bearers.get(avatarId);
-    if (bearer && (!spec || bearer.id !== held.id || (bearer.cyclist !== null) !== isRiding || bearer.body.gait.root !== step.root)) {
+    if (bearer && (!spec || bearer.id !== held.id || (bearer.cyclist !== null) !== isRiding || bearer.body !== step.body)) {
       bearer.cyclist?.getOff();
       showHead(bearer.body, true);
       this.#bearers.delete(avatarId);
@@ -78,9 +83,7 @@ export class ThingBearers {
     }
     if (!spec) return;
     if (!bearer) {
-      const gait = findGaitBody(step.root);
-      if (!gait) return;
-      const body = findBearerBody(gait);
+      const { body } = step;
       const cyclist = isRiding && spec.use.type === "ride" ? new Cyclist(body, spec.use.seat, step.yaw) : null;
       bearer = { id: held.id, body, cyclist, matrix: new THREE.Matrix4(), motion: AT_REST, grasp: 0, used: 0 };
       this.#bearers.set(avatarId, bearer);
@@ -107,19 +110,17 @@ export class ThingBearers {
     for (const known of [this.#bearers, this.#hats]) for (const avatarId of known.keys()) if (!isPresent(avatarId)) known.delete(avatarId);
   }
 
-  #poseHat(avatarId: string, { root, view }: BearerStep): void {
+  #poseHat(avatarId: string, { body, view }: BearerStep): void {
     const id = this.#store.wornBy(avatarId);
     const spec = id && specOf(id);
     let hat = this.#hats.get(avatarId);
-    if (hat && (hat.id !== id || hat.body.gait.root !== root)) {
+    if (hat && (hat.id !== id || hat.body !== body)) {
       this.#hats.delete(avatarId);
       hat = undefined;
     }
     if (!spec || spec.use.type !== "wear") return;
     if (!hat) {
-      const gait = findGaitBody(root);
-      if (!gait) return;
-      hat = { id, body: findBearerBody(gait), matrix: new THREE.Matrix4(), isSeen: true };
+      hat = { id, body, matrix: new THREE.Matrix4(), isSeen: true };
       this.#hats.set(avatarId, hat);
     }
     hat.isSeen = view === null;
@@ -138,8 +139,9 @@ export class ThingBearers {
     holdThing(bearer.body, carry, usedHold(use, carry, signal?.signal ?? 0, beat), bearer.used, bearer.grasp, view, bearer.matrix);
   }
 
-  #walkBeside(bearer: Bearer, { offset: [side, ahead], grip: [spread, height, forward] }: Extract<ThingCarry, { type: "beside" }>, { root, yaw, distance }: BearerStep): void {
+  #walkBeside(bearer: Bearer, { offset: [side, ahead], grip: [spread, height, forward] }: Extract<ThingCarry, { type: "beside" }>, { yaw, distance }: BearerStep): void {
     const { matrix, body } = bearer;
+    const { root } = body.gait;
     const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
     bearer.motion = { ...AT_REST, travel: bearer.motion.travel + distance };
     matrix.makeRotationY(yaw).setPosition(root.position.x + side * cos + ahead * sin, root.position.y, root.position.z - side * sin + ahead * cos);
