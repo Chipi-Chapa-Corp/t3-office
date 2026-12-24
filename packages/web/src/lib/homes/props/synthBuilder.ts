@@ -7,7 +7,6 @@ import { SYNTH_CLUTTER } from "./synthClutter.ts";
 const PANELS = [0xd9d6cc, 0x2a2d35, 0xc7cbd0, 0x37506b, 0xe3dccb, 0x24272e] as const;
 const LEDS = [0xff4f6d, 0x40e0c8, 0xffb13c, 0x7f8cff] as const;
 const CORDS = [0xe8483f, 0x3fa7d6, 0xf4c430, 0x59b36a, 0xe07ac0, 0xf08a3c] as const;
-export const STEP_PADS = 8;
 
 function facing(a: Carver, w: number, h: number, at: Vec, color: number, lit = false): void {
   a.quad(w, h, at, color, lit ? LIT : {});

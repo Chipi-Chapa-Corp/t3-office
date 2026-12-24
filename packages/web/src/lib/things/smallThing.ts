@@ -113,7 +113,7 @@ function stretchedBy(stretch: Vec, { foot, turn, size, girth }: GoodShape): Good
   return { foot: [foot[0] * stretch[0], foot[1] * stretch[1], foot[2] * stretch[2]], turn, size: wider(size), girth: { at: wider(at), half: wider(half), outside: wider(outside), under: wider(under), ends: [wider(ends[0]), wider(ends[1])] } };
 }
 
-export function smallThing(model: string, carved: GoodShape, { name, material, isRound }: GoodWords, stretch: Vec): ThingSpec {
+export function smallThing(model: string, carved: GoodShape, { name, material, isRound }: GoodWords, stretch: Vec, tint: number): ThingSpec {
   const shape = stretchedBy(stretch, carved);
   const size: Vec = [...shape.size];
   const [w, h, d] = size;
@@ -132,7 +132,7 @@ export function smallThing(model: string, carved: GoodShape, { name, material, i
     shapes: [isRound ? { x: 0, z: 0, halfW: 0, halfD: 0, round: h / 2, bottom: -h / 2, top: h / 2 } : { x: 0, z: 0, halfW: w / 2, halfD: d / 2, round: 0, bottom: 0, top: h }],
     afloat: CALM,
     pieces: () => [{ asset: model, matrix: homeward }],
-    paints: [0xffffff],
+    paints: [tint],
     halfLength: Math.max(d, 0.05) / 2,
     rests: restsOf(size, handling, isRound),
     body: isRound ? { type: "round", radius: h / 2, bounce: BOUNCE[material], drag: 2 } : boxBody([0, h / 2, 0], size, BOUNCE[material], 0.6),

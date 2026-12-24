@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { type BoardElement, BoardElementSchema, type BoardFile, BoardFileSchema, BoardPictureSchema } from "@t3-office/protocol";
+import { type BoardElement, BoardElementSchema, type BoardFile, BoardFileSchema, BoardPictureSchema, SketchSchema } from "@t3-office/protocol";
 import { z } from "zod";
 
+const WISHES = "wishes.json";
 const LOST_FOR_MS = 30 * 24 * 60 * 60 * 1000;
 
 const DrawingSchema = z.object({
@@ -11,6 +12,9 @@ const DrawingSchema = z.object({
   isPictured: z.boolean(),
 });
 export type Drawing = z.infer<typeof DrawingSchema>;
+
+const WishSchema = z.object({ id: z.string(), by: z.string(), drawing: SketchSchema, replacesOwn: z.boolean(), tries: z.number() });
+export type Wish = z.infer<typeof WishSchema>;
 
 const MARKER_INKS = { black: "#101115", blue: "#0a3a9c", red: "#bd1414", green: "#057a33" } as const;
 const MarkerLinesSchema = z.array(z.object({ id: z.string(), by: z.string(), kind: z.string(), ink: z.string().optional(), width: z.number().default(0), points: z.array(z.number()).default([]) }));
@@ -58,6 +62,21 @@ export class BoardFolder {
 
   keepFile(board: string, file: BoardFile): void {
     this.#write(this.#in(board, "files", `${file.id}.json`), file);
+  }
+
+  wishedFor(): string[] {
+    if (!fs.existsSync(this.#root)) return [];
+    return fs.readdirSync(this.#root).filter((name) => fs.existsSync(path.join(this.#root, name, WISHES))).map(decodeURIComponent);
+  }
+
+  readWishes(board: string): Wish[] {
+    const file = this.#in(board, WISHES);
+    return fs.existsSync(file) ? z.array(WishSchema).parse(JSON.parse(fs.readFileSync(file, "utf8"))) : [];
+  }
+
+  keepWishes(board: string, wishes: readonly Wish[]): void {
+    if (wishes.length > 0) this.#write(this.#in(board, WISHES), wishes);
+    else fs.rmSync(this.#in(board, WISHES), { force: true });
   }
 
   dropFile(board: string, file: string): void {
