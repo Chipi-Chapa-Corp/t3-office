@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { type Bench, defaultLook, encodeLook } from "@t3-office/protocol";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../../people/skeleton.ts";
@@ -7,7 +8,7 @@ import { canSlurp, isBroth, isEaten, ITEMS, leftOf, type Meal, MOUTHFULS, readMe
 
 const EMPTY: Meal = { bowl: 2, items: [], mouthfuls: 0 };
 const full: Meal = { bowl: 1, items: ["miso", "noodles", "pork", "corn", "butter"], mouthfuls: 0 };
-const ROOM = { halfWidth: 4.1, back: -6.4, front: -0.12, height: 2.8, doorX: -2.9, paint: 0, seed: 1 };
+const ROOM = { halfWidth: 4.1, back: -6.4, front: -0.12, height: 2.8, deep: 0.5, doorX: -2.9, paint: 0, seed: 1, parts: [{ x0: -4.1, x1: 4.1, z0: -6.4, z1: -0.12 }] };
 const FRAME = 1 / 60;
 
 function openBar() {
@@ -20,6 +21,8 @@ function openBar() {
   let clock = 1000;
   const live: LiveRoom<Mover> = {
     room: ROOM,
+    inWorld: new THREE.Matrix4(),
+    sculpt: () => () => undefined,
     notes: { read: (name) => notes.get(name) ?? null, write: (name, work) => void notes.set(name, { id: name, work, by: "you", at: clock * 1000 }) },
     isTaken: () => false,
     move: (name, piece) => void placed.set(name, piece),

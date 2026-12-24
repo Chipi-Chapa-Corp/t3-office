@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { Bench } from "@t3-office/protocol";
 import type { KeeperPose } from "../../world/keeper.ts";
@@ -7,7 +8,7 @@ import { type Item, type Meal, writeMeal } from "./meal.ts";
 import { NIGHT, writeMoons } from "./moon.ts";
 import { nightfall, type NightMover } from "./night.ts";
 
-const ROOM = { halfWidth: 4.1, back: -6.4, front: -0.12, height: 2.8, doorX: -2.9, paint: 0, seed: 1 };
+const ROOM = { halfWidth: 4.1, back: -6.4, front: -0.12, height: 2.8, deep: 0.5, doorX: -2.9, paint: 0, seed: 1, parts: [{ x0: -4.1, x1: 4.1, z0: -6.4, z1: -0.12 }] };
 const TABLET: Piece = { asset: "tablet_egg", at: [0, 2, -6] };
 const guest: Guest = { id: "you", name: "Ann", at: [0, 0, -2], facing: 0, seat: "stool-1-0", isYou: true };
 
@@ -17,6 +18,8 @@ function openNight() {
   let [clock, played, bow] = [1000, 0, null as KeeperPose | null];
   const live: LiveRoom<NightMover | `lantern${number}`> = {
     room: ROOM,
+    inWorld: new THREE.Matrix4(),
+    sculpt: () => () => undefined,
     notes: { read: (name) => notes.get(name) ?? null, write: () => undefined },
     isTaken: () => false,
     move: (name, piece) => void placed.set(name, piece),
