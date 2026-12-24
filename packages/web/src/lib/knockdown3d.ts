@@ -1,5 +1,5 @@
 import type * as THREE from "three";
-import { type Collider, type OfficeLayout, WORLD_SCALE, distanceToCollider } from "@t3-office/protocol";
+import { BODY_SLAB, type Collider, type OfficeLayout, WORLD_SCALE, distanceToCollider } from "@t3-office/protocol";
 import { STEP_UP_HEIGHT, resolveCircleCollisions } from "./collisions.ts";
 import { HIP_LOCAL_Y, HIP_ON_FLOOR } from "./janitorKnockout3d.ts";
 import { movePlayer } from "./playerMotion.ts";
@@ -63,7 +63,7 @@ export function makeRoomForBody(
     const y = body.y + Math.cos(body.angle) * reach;
     const freed = resolveCircleCollisions(x, y, BODY_END_RADIUS, colliders, elevation - STEP_UP_HEIGHT);
     const isBlocked = colliders.some(
-      (collider) => collider.top > elevation && distanceToCollider(collider, x, y) < BODY_END_RADIUS - 0.01,
+      (collider) => collider.top > elevation && collider.bottom < elevation + BODY_SLAB.to && distanceToCollider(collider, x, y) < BODY_END_RADIUS - 0.01,
     );
     return { x: freed.x - x, y: freed.y - y, isBlocked };
   });

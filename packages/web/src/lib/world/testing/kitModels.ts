@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { KINDS } from "../../things/catalog.ts";
 import { AT_REST, type ThingSpec } from "../../things/thing.ts";
+import { carveCellar } from "../cellar/cellarProps.ts";
 import { KIT_UNIT, LEVEL_SUFFIXES, type PackedGeometry } from "../kitFormat.ts";
 import { type Workshop, WORKSHOPS } from "../workshop.ts";
 
@@ -25,6 +26,7 @@ export function carveGeometries(): KitModels {
   const carved = new Map(
     (Object.keys(WORKSHOPS) as Workshop[])
       .flatMap((workshop) => WORKSHOPS[workshop]())
+      .concat(carveCellar())
       .flatMap(([name, model]) => [
         [name, wrapGeometry(model)] as const,
         ...(model.levels ?? []).map(({ vertices, corners }, i) => {
