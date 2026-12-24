@@ -10,8 +10,7 @@ import { awayFrom, type Bend, News, perform, setDown, settle, several, Ticker, t
 import { drawTo } from "./stroll.ts";
 
 const NOTES = { course: "course", alarm: "scare" } as const;
-const COATS = [0xb99a7c, 0xf4efe6, 0x6d6670] as const;
-const LOP = 2;
+const BREEDS = ["thistle", "dot", "button"] as const;
 const BARS = [0xd4544a, 0x3f86b8, 0xf0c04c, 0x5aa36a] as const;
 const TRUSTS_AFTER = 3;
 const SCARED = { within: 2.4, every: 14 } as const;
@@ -20,7 +19,7 @@ export const BELL_POST: Vec = [-1.25, 0, RUN.z1 + 0.16];
 export const SEATS: readonly Vec[] = [[-3.5, 0, -9.25], [-0.2, 0, -9.25]];
 
 export const IN_THE_RUN: Record<string, Piece> = {
-  ...troupe("rabbit", COATS.map((tint, i) => ({ body: { asset: "rabbit", tint }, head: { asset: "rabbit_head", tint }, ears: { asset: i === LOP ? "rabbit_lops" : "rabbit_ears", tint }, fore: { asset: "rabbit_fore", tint }, hind: { asset: "rabbit_hind" } }))),
+  ...troupe("rabbit", BREEDS.map((breed) => ({ body: { asset: `rabbit_${breed}` }, head: { asset: `rabbit_${breed}_head` }, ears: { asset: `rabbit_${breed}_ears` }, fore: { asset: "rabbit_fore" }, hind: { asset: "rabbit_hind" } }))),
   ...several(HURDLES.length, "bar", (i) => ({ asset: "bar", tint: BARS[i]! })),
 };
 

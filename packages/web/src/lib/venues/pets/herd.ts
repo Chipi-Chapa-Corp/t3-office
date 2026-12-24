@@ -9,7 +9,7 @@ import { MEADOW } from "./sizes.ts";
 import { awayFrom, cast, News, perform, setDown, settle, Showing, Ticker, troupe, Walker } from "./stage.ts";
 
 const NOTES = { gate: "gate", lettuce: "lettuce", alarm: "alarm", brushed: "brushed" } as const;
-const COATS = [0xb5703c, 0xe9b777, 0x5a4638] as const;
+const BREEDS = ["biscuit", "duchess", "pip"] as const;
 const DUCHESS = 1;
 const STROKES = 6;
 const STAYS_NEAT = 20 * 3600;
@@ -22,8 +22,8 @@ const HANDLE: Vec = [MEADOW.door.x + 0.5, 0.95, MEADOW.z1 + 0.12];
 const FULL = Math.PI * 2;
 
 export const IN_THE_MEADOW: Record<string, Piece> = {
-  ...troupe("pig", COATS.map((tint, i) => ({ body: { asset: i === DUCHESS ? "pig_scruffy" : "pig", tint }, head: { asset: "pig_head", tint }, fore: { asset: "pig_feet" }, hind: { asset: "pig_feet" } }))),
-  ...cast({ duchess: { asset: "pig_groomed", tint: COATS[DUCHESS] }, bow: { asset: "pig_bow" }, meadow_gate: { asset: "meadow_gate" }, dinner: { asset: "lettuce" } }),
+  ...troupe("pig", BREEDS.map((breed) => ({ body: { asset: breed === "duchess" ? "pig_scruffy" : `pig_${breed}` }, head: { asset: `pig_${breed}_head` }, fore: { asset: "pig_feet" }, hind: { asset: "pig_feet" } }))),
+  ...cast({ duchess: { asset: "pig_groomed" }, bow: { asset: "pig_bow" }, meadow_gate: { asset: "meadow_gate" }, dinner: { asset: "lettuce" } }),
 };
 
 const slopeAt = ([, up]: Vec): number => (up > 0.01 && up < MEADOW.floor - 0.01 ? 0.5 : 0);

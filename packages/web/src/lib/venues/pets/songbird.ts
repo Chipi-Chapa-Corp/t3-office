@@ -9,7 +9,7 @@ const NOTE = "whistle";
 const LATEST = 0.3;
 const COCKS_HEAD = 2;
 const PERCH: Vec = [2.05, 1.29, -0.62];
-const FIRST_SONG: Note = { work: "0:2F:0", at: 0 };
+const FIRST_SONG = { work: "0:2F:0", at: 0 };
 const KEYS = { ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3 } as const;
 
 export const WHISTLES: readonly SeatKey[] = [

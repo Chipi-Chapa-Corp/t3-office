@@ -1,12 +1,12 @@
 import type { Vec } from "../../world/sculptor.ts";
 import { chanceOf, turnAt } from "./clockwork.ts";
-import { BEAMS, BRANCHES, DEN, LEDGE, RING, TREE } from "./sizes.ts";
+import { BEAMS, BRANCHES, DEN, LEDGE, RING, ROOM, TREE } from "./sizes.ts";
 import { headingTo, lerp } from "./stroll.ts";
 import { apart } from "./track.ts";
 import { MIDDLE, onRing } from "./water.ts";
 
-export const FEATHERS = [0x7fc24a, 0x5aa8d8, 0xf2d04a, 0xeaf0f2, 0x9a8fd8] as const;
-const HOPS = { seconds: 19, speed: 2.4, least: 0.55, arc: 0.24 } as const;
+export const FEATHERS = ["leaf", "sky", "lemon", "snow", "plum"] as const;
+const HOPS = { seconds: 19, speed: 2.4, least: 0.55, arc: 0.24, highest: ROOM.height - 0.25 } as const;
 const BED = { from: 21.5, to: 6.5 } as const;
 
 
@@ -32,7 +32,7 @@ export function flyAt(from: Vec, to: Vec, since: number): Flight {
   const seconds = Math.max(HOPS.least, far / HOPS.speed);
   const share = Math.min(1, since / seconds);
   const [x, up, z] = lerp(from, to, share * share * (3 - 2 * share));
-  return { at: [x, up + Math.sin(share * Math.PI) * far * HOPS.arc, z], look: headingTo(from, to), flap: far > 0.01 && share < 1 ? 1 : 0 };
+  return { at: [x, up + Math.sin(share * Math.PI) * Math.min(far * HOPS.arc, HOPS.highest - Math.max(from[1], to[1])), z], look: headingTo(from, to), flap: far > 0.01 && share < 1 ? 1 : 0 };
 }
 
 export function birdAt(i: number, clock: number, hour: number): Flight {
