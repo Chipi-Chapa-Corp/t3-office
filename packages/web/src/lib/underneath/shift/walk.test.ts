@@ -43,8 +43,8 @@ describe("the shift on foot", () => {
     rehearsal.press("Set it down");
     rehearsal.wait(4);
     rehearsal.walk(-ROOM.halfWidth + 1, LIFT.out);
-    rehearsal.walk(-ROOM.halfWidth - 1.2, LIFT.out, () => rehearsal.wentTo !== null);
-    expect(rehearsal.wentTo).toBe("other_office");
+    rehearsal.walk(-ROOM.halfWidth - 1.2, LIFT.out, () => rehearsal.wentTo !== null || rehearsal.isLeft);
+    expect(rehearsal.wentTo === "other_office" || rehearsal.isLeft).toBe(true);
   });
 
   it("returns a slip from the wrong tube as often as it is sent there", () => {

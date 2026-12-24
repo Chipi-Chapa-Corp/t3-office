@@ -17,6 +17,8 @@ export const BAY = 16;
 export const TUBE = { length: 32, across: [-15, -9, 9, 15], up: 11 } as const;
 export const HOOKS: readonly Vec[] = Array.from({ length: 6 }, (_, i): Vec => [-5.8 + i * 0.64, 0, -0.17]);
 export const MUSIC_STAND: Vec = [-3.05, HALL.floor + DAIS.rise, -94.7];
+export const WINDOW = { radius: 17, up: 17, out: HALL.far - DOOR.depth - 0.2 } as const;
+export const AISLE = { wide: 3.6, bays: 4, long: (DAIS.foot - STAIR.foot) / -4 } as const;
 export const LAMPS = [{ name: "foot", out: -31.6 }, { name: "first", out: -52.2 }, { name: "second", out: -71.7 }] as const;
 export type Lamp = (typeof LAMPS)[number]["name"];
 

@@ -1,11 +1,12 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
-import { BRASS, CREAM, IRON, SIDES, UP } from "../../world/shopJoinery.ts";
+import { BRASS, CREAM, IRON, SIDES, TAU, UP } from "../../world/shopJoinery.ts";
 import { organPipes, pillar } from "../giants.ts";
 import { airy, stating } from "../solids.ts";
 import { hooded, mop, writingDesk } from "../typist.ts";
-import { BAY, DAIS, DESKS, DOOR, GALLERY, HALL, HOOKS, PEDAL, RAIL, STAIR, TUBE } from "./hall.ts";
+import { AISLE, BAY, DAIS, DESKS, DOOR, GALLERY, HALL, HOOKS, PEDAL, RAIL, STAIR, TUBE, WINDOW } from "./hall.ts";
 
+const [PALE, WORN, MOONLIGHT] = [0x9a968a, 0x868277, 0x5f7f8a] as const;
 const [FLAG, FLAG_DARK, WALL, SHELF, NICHE, TICKET, OAK, OAK_DARK, ROBE, FOLD, FLAME, WAX, GLOW, BRONZE, INK, SOOT] = [
   0x4d463d, 0x433c34, 0x3d362f, 0x54483b, 0x0c0907, 0xb9a87f, 0x4a3323, 0x2a1e17, 0x3b2a26, 0x2a1d1b, 0xffb35a, 0xe0d2ae, 0xff8a3a, 0x8a6a38, 0x2a2624, 0x050403,
 ] as const;
@@ -23,6 +24,32 @@ function robe(a: Carver, lift: number): void {
 }
 
 const CARVED = {
+  aisle: () => {
+    const a = new Carver(9325, 0.4);
+    for (let i = 0; i < 9; i += 1) {
+      const deep = AISLE.long / 9;
+      a.box([AISLE.wide, deep - 0.03, 0.06], [0, (i + 0.5) * deep, 0], i % 3 ? PALE : WORN, 0.012);
+    }
+    return a;
+  },
+  window: () => {
+    const a = new Carver(9326, 1);
+    const radius = WINDOW.radius / 2;
+    a.cylinder(radius, 0.02, [0, 0, 0], MOONLIGHT, 0, 48, { glow: true, turn: [UP, 0, 0] });
+    a.ring(radius, 0.35, [0, -0.1, 0], WALL, 48, 6, [UP, 0, 0]);
+    a.ring(radius * 0.62, 0.11, [0, -0.1, 0], WALL, 40, 5, [UP, 0, 0]);
+    a.ring(radius * 0.24, 0.13, [0, -0.1, 0], WALL, 24, 5, [UP, 0, 0]);
+    for (let i = 0; i < 16; i += 1) a.box([0.16, 0.14, radius * 0.76], [Math.sin((i / 16) * TAU) * radius * 0.62, -0.1, Math.cos((i / 16) * TAU) * radius * 0.62], WALL, 0, { turn: [0, (i / 16) * TAU, 0] });
+    return a;
+  },
+  stranger: () => {
+    const a = new Carver(9327, 0.25);
+    robe(a, 0.12);
+    a.lathe([[0.37, 0], [0.37, 0.16]], [0, 0.02, 0], ROBE, 12, { isOpen: true });
+    a.ball(0.15, [0, 0, 1.81], SOOT, 1, { stretch: [0.9, 0.8, 1.2] });
+    for (const side of SIDES) a.tube([[side * 0.29, 0.02, 1.42], [side * 0.34, 0, 1.05], [side * 0.31, -0.03, 0.66]], 0.065, FOLD, 7);
+    return a;
+  },
   floor_bay: () => {
     const a = new Carver(9301, 0.4);
     a.box([HALL.halfWidth * 2, BAY, 0.1], [0, BAY / 2, -0.3], SOOT);

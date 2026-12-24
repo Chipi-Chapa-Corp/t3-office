@@ -1,6 +1,7 @@
 import type { Air, Elsewhere } from "../../elsewhere/elsewhere.ts";
 import type { Piece, RoomLight } from "../../venues/venue.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { CHAPTERS } from "../index.ts";
 import { Ledger } from "../ledger.ts";
 import { STROKES_PER_BEAT } from "../pipes.ts";
 import { hertz, strike } from "../strike.ts";
@@ -10,6 +11,7 @@ import { aroundAt, done, FALSE_TUBE, FIRST_CLAIM, FIRST_ORDER, obey, type Order,
 import { VOICES } from "./score.ts";
 
 const NEXT = "other_office";
+const IS_THERE_A_NEXT = `./${NEXT}/place.ts` in CHAPTERS;
 const HIDDEN: Vec = [0, -40, 0];
 const FALLS_IN = 0.45;
 const FALLS_FROM = 1.1;
@@ -24,8 +26,8 @@ const EIGHT_NOTES = 16;
 const CEILING_LIGHT = 0xe9e6c0;
 const LAMP_STRENGTH = 7;
 
-const OFFICE_AIR: Air = { dark: 1, moon: 0.4, colour: 0.72, fog: { color: 0x0b0e0c, from: 7, to: 32 }, ambient: { color: 0x6c7568, strength: 0.2 } };
-const OUT: Air = { ...OFFICE_AIR, fog: { color: 0, from: 0, to: 0.5 }, ambient: { color: 0, strength: 0 } };
+const OFFICE_AIR: Air = { dark: 1, moon: 0.4, colour: 0.72, fog: { color: 0x0b0e0c, from: 7, to: 32 }, ambient: { color: 0x6c7568, strength: 0.2 }, edge: { color: 0x9fc4a8, strength: 0.25 } };
+const OUT: Air = { ...OFFICE_AIR, fog: { color: 0, from: 0, to: 0.5 }, ambient: { color: 0, strength: 0 }, edge: { color: 0, strength: 0 } };
 
 const LIT_LAMPS = CEILING_LAMPS.filter(([across], i) => across === 0 || i < 3);
 const LIGHTS: readonly RoomLight[] = [
@@ -76,7 +78,7 @@ const LANDS = strike([[420, 0.14, 0.07], [1300, 0.06, 0.03]], "triangle");
 const LIFT_COMES = strike([[1174.7, 0.16, 1.8], [2349, 0.05, 0.9]]);
 
 export default {
-  next: [NEXT],
+  next: IS_THERE_A_NEXT ? [NEXT] : [],
   brief: () => "",
   furnish: () => ({
     arrivals: { start: { at: [0, 0, 12.6], turn: TOWARDS_THE_TUBES }, desk: { at: [0, 0, -11.6], turn: TOWARDS_THE_TUBES } },
@@ -96,6 +98,7 @@ export default {
     seats: {},
     keys: {},
     lights: LIGHTS,
+    shafts: [],
     voices: VOICES,
   }),
   run(live) {
@@ -202,7 +205,8 @@ export default {
         if (you && isInTheLift(you.at) && !hasGone) {
           hasGone = true;
           if (!isOver) finish();
-          live.go(NEXT, "start");
+          if (IS_THERE_A_NEXT) live.go(NEXT, "start");
+          else live.leave();
         }
 
         live.sing("hum", 0.5);
