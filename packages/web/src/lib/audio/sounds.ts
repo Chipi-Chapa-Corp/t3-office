@@ -501,25 +501,29 @@ export const SOUNDS = {
     },
   },
   lampOn: {
-    variants: 2,
+    variants: 3,
     seconds: 0.12,
-    level: -40.7,
-    reach: 14,
+    level: -50,
+    reach: 13,
+    echo: 0.3,
     render(out, random) {
-      addImpact(out, random, SWITCH, { at: 0.001, gain: 0.1, contact: 0.0001, pitch: 0.7 });
-      addImpact(out, random, SWITCH, { at: 0.013, gain: 0.16, contact: 0.00009, pitch: 0.8 });
-      addImpact(out, random, WOOD, { at: 0.014, gain: 0.8, contact: 0.0001, pitch: 1.1 });
+      const snap = between(random, 0.02, 0.026);
+      addImpact(out, random, SWITCH, { at: 0.001, gain: 0.05, contact: 0.0001, pitch: 0.8 });
+      addImpact(out, random, SWITCH, { at: snap, gain: 0.25, contact: 0.00008, pitch: 0.85 });
+      addImpact(out, random, WOOD, { at: snap, gain: 0.3, contact: 0.0003, pitch: 1.1 });
     },
   },
   lampOff: {
-    variants: 2,
+    variants: 3,
     seconds: 0.12,
-    level: -43.4,
-    reach: 14,
+    level: -52,
+    reach: 13,
+    echo: 0.3,
     render(out, random) {
-      addImpact(out, random, SWITCH, { at: 0.001, gain: 0.15, contact: 0.0001, pitch: 0.65 });
-      addImpact(out, random, WOOD, { at: 0.002, gain: 0.9, contact: 0.0002, pitch: 0.9 });
-      addImpact(out, random, SWITCH, { at: 0.016, gain: 0.08, contact: 0.0001, pitch: 0.65 });
+      const snap = between(random, 0.028, 0.034);
+      addImpact(out, random, SWITCH, { at: 0.001, gain: 0.08, contact: 0.0001, pitch: 0.7 });
+      addImpact(out, random, SWITCH, { at: snap, gain: 0.2, contact: 0.00011, pitch: 0.65 });
+      addImpact(out, random, WOOD, { at: snap, gain: 0.4, contact: 0.0004, pitch: 0.85 });
     },
   },
   marker: {
