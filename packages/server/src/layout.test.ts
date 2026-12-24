@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   getFurnitureHalfExtents,
+  type PlacedFurniture,
   type Rect,
   type T3ThreadSummary,
 } from "@t3-office/protocol";
@@ -14,6 +15,47 @@ import { OfficeState } from "./officeState.ts";
 
 function rectsOverlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function furnitureBox({ kind, x, y, rotation }: PlacedFurniture): Rect {
+  const { hw, hh } = getFurnitureHalfExtents(kind, rotation);
+  return { x: x - hw, y: y - hh, w: hw * 2, h: hh * 2 };
+}
+
+function seeded(seed: number): () => number {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+}
+
+function makeSubs(threadId: string, count: number): T3ThreadSummary["subagents"] {
+  return Array.from({ length: count }, (_, idx) => ({
+    id: `${threadId}-s${idx}`,
+    parentThreadId: threadId,
+    childThreadId: `${threadId}-c${idx}`,
+    title: `Worker ${idx}`,
+    role: "Worker",
+    status: "running",
+    writable: true,
+    provider: "claude",
+    lastActivity: null,
+  }));
+}
+
+function fakeRegistry(getVisibleThreads: () => T3ThreadSummary[]): HostRegistry {
+  const slots = new Map<string, number>();
+  return {
+    getVisibleThreads,
+    getHostSummaries: () => [],
+    getUnlockedKeys: () => new Set<string>(),
+    getPrivateKeys: () => new Set<string>(),
+    getCubicleSeats: () => new Map<string, readonly string[]>(),
+    getRoomSlots: () => slots,
+    setRoomSlot: (key: string, slot: number) => {
+      slots.set(key, slot);
+    },
+  } as unknown as HostRegistry;
 }
 
 describe("buildOfficeLayout & spatial proximity", () => {
@@ -131,20 +173,9 @@ describe("buildOfficeLayout & spatial proximity", () => {
 
   it("keeps room positions permanently locked even when thread polling order reverses", () => {
     let order = [...sampleThreads];
-    const slots = new Map<string, number>();
-    const fakeRegistry = {
-      getVisibleThreads: () => order,
-      getHostSummaries: () => [],
-      getUnlockedKeys: () => new Set<string>(),
-      getPrivateKeys: () => new Set<string>(),
-      getCubicleSeats: () => new Map<string, readonly string[]>(),
-      getRoomSlots: () => slots,
-      setRoomSlot: (key: string, slot: number) => {
-        slots.set(key, slot);
-      },
-    } as unknown as HostRegistry;
+    const registry = fakeRegistry(() => order);
 
-    const office = new OfficeState(fakeRegistry);
+    const office = new OfficeState(registry);
     const first = office.rebuildLayout();
     const room1Before = first.rooms.find((r) => r.threadId === "t-1")!.rect;
     const room2Before = first.rooms.find((r) => r.threadId === "t-2")!.rect;
@@ -157,24 +188,13 @@ describe("buildOfficeLayout & spatial proximity", () => {
     expect(room1After).toEqual(room1Before);
     expect(room2After).toEqual(room2Before);
 
-    const restartedOffice = new OfficeState(fakeRegistry);
+    const restartedOffice = new OfficeState(registry);
     const afterRestart = restartedOffice.rebuildLayout();
     expect(afterRestart.rooms.find((r) => r.threadId === "t-1")!.rect).toEqual(room1Before);
     expect(afterRestart.rooms.find((r) => r.threadId === "t-2")!.rect).toEqual(room2Before);
   });
 
   it("expands room dimensions dynamically to fit many subagents without dropping or overlapping", () => {
-    const manySubs = Array.from({ length: 7 }, (_, i) => ({
-      id: `sub-${i}`,
-      parentThreadId: "big-thread",
-      childThreadId: `big-child-${i}`,
-      title: `Worker ${i + 1}`,
-      role: "Subagent",
-      status: i % 2 === 0 ? ("running" as const) : ("completed" as const),
-      provider: "claude" as const,
-      writable: true,
-      lastActivity: null,
-    }));
     const bigThread: T3ThreadSummary = {
       id: "big-thread",
       hostId: "host-a",
@@ -187,7 +207,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       provider: "claude",
       branch: "main",
       lastActivity: null,
-      subagents: manySubs,
+      subagents: makeSubs("big-thread", 7),
     };
     const layout = buildOfficeLayout([bigThread, sampleThreads[1]!]);
     const cubicles = layout.zones.filter((z) => z.kind === "cubicle");
@@ -210,19 +230,8 @@ describe("buildOfficeLayout & spatial proximity", () => {
     expect(bigRoom.rect.y + bigRoom.rect.h).toBe(smallTopRoom.rect.y + smallTopRoom.rect.h);
     expect(bigRoom.rect.y).toBeLessThan(smallTopRoom.rect.y);
 
-    const hugeSubs = Array.from({ length: 14 }, (_, i) => ({
-      id: `huge-${i}`,
-      parentThreadId: "big-thread",
-      childThreadId: `huge-child-${i}`,
-      title: `Worker ${i + 1}`,
-      role: "Subagent",
-      status: "running" as const,
-      provider: "claude" as const,
-      writable: true,
-      lastActivity: null,
-    }));
     const hugeLayout = buildOfficeLayout([
-      { ...bigThread, subagents: hugeSubs },
+      { ...bigThread, subagents: makeSubs("big-thread", 14) },
       sampleThreads[1]!,
     ]);
     expect(hugeLayout.hallwayRect.y).toBe(baseLayout.hallwayRect.y);
@@ -232,66 +241,11 @@ describe("buildOfficeLayout & spatial proximity", () => {
   });
 
   it("maintains layout invariants across 120 randomized multi-user room add/grow/shrink/close sequences", () => {
-    let seed = 0x51a7c0de;
-    const rand = () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return seed / 0x100000000;
-    };
-
-    const makeSub = (tid: string, idx: number) => ({
-      id: `${tid}-s${idx}`,
-      parentThreadId: tid,
-      childThreadId: `${tid}-c${idx}`,
-      title: `Sub ${idx}`,
-      role: "Worker",
-      status: "running" as const,
-      writable: true,
-      provider: "gemini",
-      lastActivity: null,
-    });
+    const rand = seeded(0x51a7c0de);
 
     let activeThreads: T3ThreadSummary[] = [];
     let nextId = 1;
-    const fakeRegistry = {
-      getVisibleThreads: () => activeThreads,
-      getHostSummaries: () => [
-        {
-          id: "h1",
-          name: "Host 1",
-          ownerName: "Alice",
-          ownerUserId: "u:1",
-          mode: "direct" as const,
-          connected: true,
-          enabled: true,
-          speechAvailable: true,
-          ttsAvailable: true,
-          projects: [],
-          threadsCount: activeThreads.length,
-          lastError: null,
-        },
-        {
-          id: "h2",
-          name: "Host 2",
-          ownerName: "Bob",
-          ownerUserId: "u:2",
-          mode: "tunnel" as const,
-          connected: true,
-          enabled: true,
-          speechAvailable: true,
-          ttsAvailable: true,
-          projects: [],
-          threadsCount: 0,
-          lastError: null,
-        },
-      ],
-      getUnlockedKeys: () => new Set<string>(),
-      getPrivateKeys: () => new Set<string>(),
-      getCubicleSeats: () => new Map<string, readonly string[]>(),
-      getRoomSlots: () => new Map<string, number>(),
-      setRoomSlot: () => {},
-    } as unknown as HostRegistry;
-
-    const state = new OfficeState(fakeRegistry);
+    const state = new OfficeState(fakeRegistry(() => activeThreads));
     const prevSideByRoomId = new Map<string, boolean>();
 
     for (let step = 0; step < 120; step += 1) {
@@ -314,7 +268,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
             provider: "antigravity",
             branch: "main",
             lastActivity: null,
-            subagents: Array.from({ length: subCount }, (_, i) => makeSub(id, i)),
+            subagents: makeSubs(id, subCount),
           },
         ];
       } else if (action < 0.72 && activeThreads.length > 0) {
@@ -322,7 +276,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
         const nextCount = Math.floor(rand() * 45);
         activeThreads = activeThreads.map((t, i) =>
           i === idx
-            ? { ...t, subagents: Array.from({ length: nextCount }, (_, s) => makeSub(t.id, s)) }
+            ? { ...t, subagents: makeSubs(t.id, nextCount) }
             : t,
         );
       } else if (activeThreads.length > 0) {
@@ -383,17 +337,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       {
         ...sampleThreads[0]!,
         id: "big",
-        subagents: Array.from({ length: 12 }, (_, i) => ({
-          id: `s-${i}`,
-          parentThreadId: "big",
-          childThreadId: `c-${i}`,
-          title: `Worker ${i}`,
-          role: "Worker",
-          status: "completed",
-          writable: true,
-          provider: "gemini",
-          lastActivity: null,
-        })),
+        subagents: makeSubs("big", 12),
       },
     ]);
     const bigRoom = bigLayout.rooms[0]!;
@@ -458,20 +402,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       { ...sampleThreads[1]!, id: "bot-1", hostId: "host-b", subagents: [] },
       { ...sampleThreads[0]!, id: "top-2", hostId: "host-a", subagents: [] },
     ];
-    const slots = new Map<string, number>();
-    const hostsAdapter = {
-      getVisibleThreads: () => visibleThreads,
-      getHostSummaries: () => [],
-      getUnlockedKeys: () => new Set<string>(),
-      getPrivateKeys: () => new Set<string>(),
-      getCubicleSeats: () => new Map<string, readonly string[]>(),
-      getRoomSlots: () => slots,
-      setRoomSlot: (key: string, slot: number) => {
-        slots.set(key, slot);
-      },
-    } as unknown as HostRegistry;
-
-    const office = new OfficeState(hostsAdapter);
+    const office = new OfficeState(fakeRegistry(() => visibleThreads));
     const initial = office.rebuildLayout((prev, next) =>
       registry.reanchorFurnitureForLayoutShift(prev, next),
     );
@@ -529,19 +460,8 @@ describe("buildOfficeLayout & spatial proximity", () => {
     const onTownSeat = office.addAvatar({ id: "av-bench", name: "Dana" });
     office.sitAvatar(onTownSeat.id, "seat:bench-1-1", standingAvatar.x, standingAvatar.y, 0);
 
-    const manySubs = Array.from({ length: 7 }, (_, i) => ({
-      id: `sub-${i}`,
-      parentThreadId: "top-1",
-      childThreadId: `child-${i}`,
-      title: `Worker ${i}`,
-      role: "Worker",
-      status: "running" as const,
-      provider: "claude" as const,
-      writable: true,
-      lastActivity: null,
-    }));
     visibleThreads = [
-      { ...visibleThreads[0]!, subagents: manySubs },
+      { ...visibleThreads[0]!, subagents: makeSubs("top-1", 7) },
       visibleThreads[1]!,
       visibleThreads[2]!,
       { ...sampleThreads[1]!, id: "bot-2", hostId: "host-b", subagents: [] },
@@ -566,9 +486,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
     });
     const top1ZonesAfter = expanded.zones.filter((z) => z.roomId === top1After.id);
     for (const itemId of [top1CornerPlant.id, top1BottomLeftSofa.id]) {
-      const moved = registry.getFurnitureById(itemId)!;
-      const { hw, hh } = getFurnitureHalfExtents(moved.kind, moved.rotation);
-      const box: Rect = { x: moved.x - hw, y: moved.y - hh, w: hw * 2, h: hh * 2 };
+      const box = furnitureBox(registry.getFurnitureById(itemId)!);
       expect(box.x).toBeGreaterThanOrEqual(top1After.rect.x);
       expect(box.x + box.w).toBeLessThanOrEqual(top1After.rect.x + top1After.rect.w);
       expect(box.y).toBeGreaterThanOrEqual(top1After.rect.y);
@@ -610,35 +528,10 @@ describe("buildOfficeLayout & spatial proximity", () => {
 
   it("relocates a bookshelf to the nearest valid free spot when a newly added subagent cubicle occupies its location", () => {
     const registry = new HostRegistry(null);
-    const makeSub = (id: string) => ({
-      id,
-      parentThreadId: "solo",
-      childThreadId: `child-${id}`,
-      title: `Worker ${id}`,
-      role: "Worker",
-      status: "running" as const,
-      provider: "claude" as const,
-      writable: true,
-      lastActivity: null,
-    });
-
     let visibleThreads: T3ThreadSummary[] = [
       { ...sampleThreads[0]!, id: "solo", hostId: "host-a", subagents: [] },
     ];
-    const slots = new Map<string, number>();
-    const hostsAdapter = {
-      getVisibleThreads: () => visibleThreads,
-      getHostSummaries: () => [],
-      getUnlockedKeys: () => new Set<string>(),
-      getPrivateKeys: () => new Set<string>(),
-      getCubicleSeats: () => new Map<string, readonly string[]>(),
-      getRoomSlots: () => slots,
-      setRoomSlot: (key: string, slot: number) => {
-        slots.set(key, slot);
-      },
-    } as unknown as HostRegistry;
-
-    const office = new OfficeState(hostsAdapter);
+    const office = new OfficeState(fakeRegistry(() => visibleThreads));
     const layout0 = office.rebuildLayout((prev, next) =>
       registry.reanchorFurnitureForLayoutShift(prev, next),
     );
@@ -659,7 +552,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
     const seated = office.addAvatar({ id: "av-1", name: "Dana" });
     office.sitAvatar(seated.id, sideSofa.id, sideSofa.x, sideSofa.y, sideSofa.rotation, 0);
 
-    visibleThreads = [{ ...visibleThreads[0]!, subagents: [makeSub("s1")] }];
+    visibleThreads = [{ ...visibleThreads[0]!, subagents: makeSubs("solo", 1) }];
     const layout1 = office.rebuildLayout((prev, next) =>
       registry.reanchorFurnitureForLayoutShift(prev, next),
     );
@@ -668,20 +561,8 @@ describe("buildOfficeLayout & spatial proximity", () => {
     const cubicle1 = zones1.find((z) => z.kind === "cubicle")!;
     const shelfAfter1 = registry.getFurnitureById(shelf.id)!;
     const sofaAfter1 = registry.getFurnitureById(sideSofa.id)!;
-    const shelfHalf = getFurnitureHalfExtents(shelfAfter1.kind, shelfAfter1.rotation);
-    const sofaHalf = getFurnitureHalfExtents(sofaAfter1.kind, sofaAfter1.rotation);
-    const shelfBox1: Rect = {
-      x: shelfAfter1.x - shelfHalf.hw,
-      y: shelfAfter1.y - shelfHalf.hh,
-      w: shelfHalf.hw * 2,
-      h: shelfHalf.hh * 2,
-    };
-    const sofaBox1: Rect = {
-      x: sofaAfter1.x - sofaHalf.hw,
-      y: sofaAfter1.y - sofaHalf.hh,
-      w: sofaHalf.hw * 2,
-      h: sofaHalf.hh * 2,
-    };
+    const shelfBox1 = furnitureBox(shelfAfter1);
+    const sofaBox1 = furnitureBox(sofaAfter1);
 
     expect(rectsOverlap(shelfBox1, cubicle1.rect)).toBe(false);
     for (const z of zones1) {
@@ -709,20 +590,13 @@ describe("buildOfficeLayout & spatial proximity", () => {
     expect(seatedAfter1.x).toBe(sofaAfter1.x);
     expect(seatedAfter1.y).toBe(sofaAfter1.y);
 
-    visibleThreads = [
-      { ...visibleThreads[0]!, subagents: [makeSub("s1"), makeSub("s2"), makeSub("s3"), makeSub("s4")] },
-    ];
+    visibleThreads = [{ ...visibleThreads[0]!, subagents: makeSubs("solo", 4) }];
     const layout4 = office.rebuildLayout((prev, next) =>
       registry.reanchorFurnitureForLayoutShift(prev, next),
     );
     const room4 = layout4.rooms[0]!;
-    const fifthLayoutPreview = buildOfficeLayout([
-      {
-        ...visibleThreads[0]!,
-        subagents: [makeSub("s1"), makeSub("s2"), makeSub("s3"), makeSub("s4"), makeSub("s5")],
-      },
-    ]);
-    const fifthCubicle = fifthLayoutPreview.zones.find((z) => z.subagentId === "s5")!;
+    const fifthLayoutPreview = buildOfficeLayout([{ ...visibleThreads[0]!, subagents: makeSubs("solo", 5) }]);
+    const fifthCubicle = fifthLayoutPreview.zones.find((z) => z.subagentId === "solo-s4")!;
     expect(fifthLayoutPreview.rooms[0]!.rect).toEqual(room4.rect);
 
     const shelfInFifthSpot = registry.placeFurniture(
@@ -731,24 +605,14 @@ describe("buildOfficeLayout & spatial proximity", () => {
       Math.round(fifthCubicle.rect.y + fifthCubicle.rect.h / 2),
       0,
     );
-    visibleThreads = [
-      {
-        ...visibleThreads[0]!,
-        subagents: [makeSub("s1"), makeSub("s2"), makeSub("s3"), makeSub("s4"), makeSub("s5")],
-      },
-    ];
+    visibleThreads = [{ ...visibleThreads[0]!, subagents: makeSubs("solo", 5) }];
     const layout5 = office.rebuildLayout((prev, next) =>
       registry.reanchorFurnitureForLayoutShift(prev, next),
     );
     const room5 = layout5.rooms[0]!;
     const zones5 = layout5.zones.filter((z) => z.roomId === room5.id);
     const movedShelf5 = registry.getFurnitureById(shelfInFifthSpot.id)!;
-    const movedBox5: Rect = {
-      x: movedShelf5.x - shelfHalf.hw,
-      y: movedShelf5.y - shelfHalf.hh,
-      w: shelfHalf.hw * 2,
-      h: shelfHalf.hh * 2,
-    };
+    const movedBox5 = furnitureBox(movedShelf5);
 
     expect(movedShelf5.x !== shelfInFifthSpot.x || movedShelf5.y !== shelfInFifthSpot.y).toBe(true);
     for (const z of zones5) {
@@ -761,43 +625,14 @@ describe("buildOfficeLayout & spatial proximity", () => {
   });
 
   it("maintains zero zone/wall overlap for furniture across 50 randomized subagent & room reshuffles", () => {
-    let seed = 0x13579bdf;
-    const rand = () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return seed / 0x100000000;
-    };
-    const makeSub = (tid: string, idx: number) => ({
-      id: `${tid}-s${idx}`,
-      parentThreadId: tid,
-      childThreadId: `${tid}-c${idx}`,
-      title: `Worker ${idx}`,
-      role: "Worker",
-      status: "running" as const,
-      provider: "claude" as const,
-      writable: true,
-      lastActivity: null,
-    });
-
+    const rand = seeded(0x13579bdf);
     const registry = new HostRegistry(null);
     let visibleThreads: T3ThreadSummary[] = [
       { ...sampleThreads[0]!, id: "r1", hostId: "host-a", subagents: [] },
       { ...sampleThreads[1]!, id: "r2", hostId: "host-b", subagents: [] },
       { ...sampleThreads[0]!, id: "r3", hostId: "host-a", subagents: [] },
     ];
-    const slots = new Map<string, number>();
-    const hostsAdapter = {
-      getVisibleThreads: () => visibleThreads,
-      getHostSummaries: () => [],
-      getUnlockedKeys: () => new Set<string>(),
-      getPrivateKeys: () => new Set<string>(),
-      getCubicleSeats: () => new Map<string, readonly string[]>(),
-      getRoomSlots: () => slots,
-      setRoomSlot: (key: string, slot: number) => {
-        slots.set(key, slot);
-      },
-    } as unknown as HostRegistry;
-
-    const office = new OfficeState(hostsAdapter);
+    const office = new OfficeState(fakeRegistry(() => visibleThreads));
     const initial = office.rebuildLayout((prev, next) =>
       registry.reanchorFurnitureForLayoutShift(prev, next),
     );
@@ -821,7 +656,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       const nextSubCount = Math.floor(rand() * 11);
       visibleThreads = visibleThreads.map((t, i) =>
         i === targetIdx
-          ? { ...t, subagents: Array.from({ length: nextSubCount }, (_, s) => makeSub(t.id, s)) }
+          ? { ...t, subagents: makeSubs(t.id, nextSubCount) }
           : t,
       );
 
@@ -832,9 +667,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       const curR1Zones = layout.zones.filter((z) => z.roomId === curR1.id);
       const r1Boxes: Rect[] = [];
       for (const id of room1ItemIds) {
-        const item = registry.getFurnitureById(id)!;
-        const { hw, hh } = getFurnitureHalfExtents(item.kind, item.rotation);
-        const box: Rect = { x: item.x - hw, y: item.y - hh, w: hw * 2, h: hh * 2 };
+        const box = furnitureBox(registry.getFurnitureById(id)!);
         expect(box.x).toBeGreaterThanOrEqual(curR1.rect.x);
         expect(box.x + box.w).toBeLessThanOrEqual(curR1.rect.x + curR1.rect.w);
         expect(box.y).toBeGreaterThanOrEqual(curR1.rect.y);
@@ -862,18 +695,6 @@ describe("buildOfficeLayout & spatial proximity", () => {
   });
 
   it("prevents cumulative furniture drift and hallway clumping across 100 reshuffles and host disconnects", () => {
-    const makeSub = (tid: string, idx: number) => ({
-      id: `${tid}-s${idx}`,
-      parentThreadId: tid,
-      childThreadId: `${tid}-c${idx}`,
-      title: `Worker ${idx}`,
-      role: "Worker",
-      status: "running" as const,
-      provider: "claude" as const,
-      writable: true,
-      lastActivity: null,
-    });
-
     const registry = new HostRegistry(null);
     const baseThreads: T3ThreadSummary[] = [
       { ...sampleThreads[0]!, id: "r1", hostId: "host-a", subagents: [] },
@@ -883,20 +704,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       { ...sampleThreads[0]!, id: "r5", hostId: "host-a", subagents: [] },
     ];
     let visibleThreads: T3ThreadSummary[] = [...baseThreads];
-    const slots = new Map<string, number>();
-    const hostsAdapter = {
-      getVisibleThreads: () => visibleThreads,
-      getHostSummaries: () => [],
-      getUnlockedKeys: () => new Set<string>(),
-      getPrivateKeys: () => new Set<string>(),
-      getCubicleSeats: () => new Map<string, readonly string[]>(),
-      getRoomSlots: () => slots,
-      setRoomSlot: (key: string, slot: number) => {
-        slots.set(key, slot);
-      },
-    } as unknown as HostRegistry;
-
-    const office = new OfficeState(hostsAdapter);
+    const office = new OfficeState(fakeRegistry(() => visibleThreads));
     const rebuild = () =>
       office.rebuildLayout(
         (prev, next) => registry.reanchorFurnitureForLayoutShift(prev, next),
@@ -927,7 +735,7 @@ describe("buildOfficeLayout & spatial proximity", () => {
       } else {
         const subCount = (cycle * 3) % 10;
         visibleThreads = baseThreads.map((t, idx) =>
-          idx === 0 ? { ...t, subagents: Array.from({ length: subCount }, (_, s) => makeSub(t.id, s)) } : t,
+          idx === 0 ? { ...t, subagents: makeSubs(t.id, subCount) } : t,
         );
       }
       const curLayout = rebuild();
