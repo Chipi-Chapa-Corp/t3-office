@@ -15,6 +15,7 @@ import { ROPE_SPAN } from "./townProps.ts";
 import { type CarName, FLEET } from "./vehicles/catalog.ts";
 
 const FENCE_PANEL = 3;
+const SHORTEST_FENCE = 0.3;
 const HEDGE = 1.5;
 const ROOM_FOR_PLANTER = 1.8;
 const BOLLARD_STEP = 0.88;
@@ -83,6 +84,11 @@ function keepOutside<T extends { readonly x: number; readonly z: number }>(groun
 
 function plotOf({ x, z, rotY, w, d }: Building): Quad {
   return boundsOf({ x, z, rotY }, [-w / 2, w / 2], [-d, 0]);
+}
+
+function spanOf({ x, z, rotY, scale }: Placement): Quad {
+  const half = (FENCE_PANEL * (typeof scale === "number" ? scale : scale[0])) / 2;
+  return boundsOf({ x, z, rotY }, [-half, half], [0, 0]);
 }
 
 function spotOf({ x, z }: { readonly x: number; readonly z: number }): Spot {
@@ -217,12 +223,15 @@ export class TownPlan implements Relief {
   }
 
   vacate(ground: Quad): void {
+    const beside = ({ x0, x1 }: Quad, narrowest: number) => ([[x0, ground.x0 - PARTY_GAP], [ground.x1 + PARTY_GAP, x1]] as const).filter(([from, to]) => to - from >= narrowest);
+    for (const fence of this.placements.filter((placement) => placement.asset === "fence" && overlaps(spanOf(placement), ground))) {
+      this.placements.splice(this.placements.indexOf(fence), 1);
+      for (const [from, to] of beside(spanOf(fence), SHORTEST_FENCE)) this.fence([from, fence.z], [to, fence.z]);
+    }
     keepOutside(ground, this.placements);
     keepOutside(ground, this.glows);
     for (const house of this.buildings.filter((building) => overlaps(plotOf(building), ground))) {
-      const { x0, x1 } = plotOf(house);
-      const left = ([[x0, ground.x0 - PARTY_GAP], [ground.x1 + PARTY_GAP, x1]] as const).filter(([from, to]) => to - from >= NARROWEST);
-      this.buildings.splice(this.buildings.indexOf(house), 1, ...left.map(([from, to]) => ({ ...house, x: (from + to) / 2, w: to - from })));
+      this.buildings.splice(this.buildings.indexOf(house), 1, ...beside(plotOf(house), NARROWEST).map(([from, to]) => ({ ...house, x: (from + to) / 2, w: to - from })));
     }
   }
 
