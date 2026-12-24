@@ -205,7 +205,7 @@ export class Traffic {
   step(clockSec: number, listener: { readonly x: number; readonly z: number }, surroundings: Surroundings): number {
     const dt = Math.min(LONGEST_STEP, Math.max(0, clockSec - this.#clock));
     this.#clock = clockSec;
-    this.#streets.follow(clockSec, listener, surroundings);
+    this.#streets.follow(clockSec, surroundings);
     const { vehicles } = surroundings;
     for (const body of this.#bodies) this.#place(body, dt);
     this.#cars = this.#bodies.flatMap(({ driven, pose }) => (driven.mover ? [pose] : []));
