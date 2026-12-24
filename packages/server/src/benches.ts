@@ -1,21 +1,18 @@
-import fs from "node:fs";
 import { type Bench, BENCH_WRITES_PER_SECOND, BenchSchema, type WorkBench } from "@t3-office/protocol";
 import { z } from "zod";
+import { SavedSoon } from "./savedSoon.ts";
 
 export const MOST_BENCHES = 1_000;
-export const SAVED_AFTER_MS = 2_000;
 export const MOST_WRITES_BETWEEN_SAVES = BENCH_WRITES_PER_SECOND * 3;
 
 export class Benches {
-  readonly #file: string | null;
+  readonly #file: SavedSoon<Bench[]>;
   readonly #benches: Map<string, Bench>;
   readonly #writes = new Map<string, number>();
-  #saving: ReturnType<typeof setTimeout> | null = null;
 
   constructor(file: string | null) {
-    this.#file = file;
-    const saved = file && fs.existsSync(file) ? z.array(BenchSchema).parse(JSON.parse(fs.readFileSync(file, "utf8"))) : [];
-    this.#benches = new Map(saved.map((bench) => [bench.id, bench]));
+    this.#file = new SavedSoon({ file, schema: z.array(BenchSchema), read: () => this.list(), onSave: () => this.#writes.clear() });
+    this.#benches = new Map((this.#file.saved ?? []).map((bench) => [bench.id, bench]));
   }
 
   list(): Bench[] {
@@ -30,17 +27,11 @@ export class Benches {
     this.#benches.delete(id);
     if (work !== "") this.#benches.set(id, bench);
     if (this.#benches.size > MOST_BENCHES) this.#benches.delete(this.#benches.keys().next().value!);
-    this.#saving ??= setTimeout(() => this.save(), SAVED_AFTER_MS).unref();
+    this.#file.saveSoon();
     return bench;
   }
 
   save(): void {
-    if (!this.#saving) return;
-    clearTimeout(this.#saving);
-    this.#saving = null;
-    this.#writes.clear();
-    if (!this.#file) return;
-    fs.writeFileSync(`${this.#file}.next`, JSON.stringify(this.list()), { mode: 0o600 });
-    fs.renameSync(`${this.#file}.next`, this.#file);
+    this.#file.save();
   }
 }

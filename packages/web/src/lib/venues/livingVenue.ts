@@ -184,6 +184,10 @@ export class LivingVenue {
     this.#bends.get(guest)?.(skeleton, bearer);
   }
 
+  isBending(guest: string): boolean {
+    return this.#bends.has(guest);
+  }
+
   dispose(): void {
     for (const fixture of this.#fixtures) fixture.dispose();
   }

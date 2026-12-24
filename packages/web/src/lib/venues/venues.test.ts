@@ -97,7 +97,7 @@ function raise(name: string, shop: Stance, room: Room, opened: OpenVenue): Livin
 }
 
 function wallsOf(shop: Shop): Collider[] {
-  return place.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - shop.x, y * WORLD_SCALE - shop.z) < shop.building.w + shop.building.d);
+  return place.town.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - shop.x, y * WORLD_SCALE - shop.z) < shop.building.w + shop.building.d);
 }
 
 const standsIn = (level: number) => ({ bottom, top }: Collider) => top - STEP_UP_HEIGHT > level && bottom < level + BODY_SLAB.to;
@@ -260,6 +260,8 @@ describe("the venues of the town", () => {
     expect(fetched).toHaveBeenCalledTimes(1);
     const seat = rebuilt.livingIn(shop)!.seats.all[0]!;
     expect(rebuilt.seatOf(seat.id)).toBe(seat);
+    new Venues([]).step(frame(20));
+    expect(rebuilt.isAtHand(shop), "another part of the town throws away what this one uses").toBe(true);
     rebuilt.step(frame(45));
     expect(rebuilt.livingIn(shop)).not.toBeNull();
     rebuilt.step(frame(80));

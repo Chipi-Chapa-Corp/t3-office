@@ -1,12 +1,11 @@
-import { BODY_SLAB, getOfficeExteriorBounds, type OfficeLayout } from "@t3-office/protocol";
+import { BODY_SLAB, isPointWalkable, type OfficeLayout } from "@t3-office/protocol";
 import { ColliderField } from "../../colliderField.ts";
 import { toLayoutX, toLayoutY, toWorldX, toWorldZ } from "../../office3dBuilder.ts";
-import { PLAYER_COLLISION_RADIUS, movePlayer } from "../../playerMotion.ts";
+import { EDGE_MARGIN, PLAYER_COLLISION_RADIUS, movePlayer } from "../../playerMotion.ts";
 import { sampleSkateparkSurface } from "../../skatepark3d.ts";
 import { GROUND_FLOOR } from "../../world/floors.ts";
-import { CEILING_SLACK, rasterizeVisible, toWorldDistance, type VisibleWorld } from "./visibleWorld.ts";
+import { boundsOfWalk, CEILING_SLACK, STEP, rasterizeVisible, toWorldDistance, type VisibleWorld } from "./visibleWorld.ts";
 
-const STEP = 10;
 const CELL = 0.1;
 const TOUCH_GAP = 0.25;
 const BODY_OVERLAP = 0.12;
@@ -36,7 +35,7 @@ function summarize(findings: readonly Finding[]): string[] {
 
 export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   const { grid, distance, names } = rasterizeVisible(world, layout, CELL);
-  const bounds = getOfficeExteriorBounds(layout);
+  const bounds = boundsOfWalk(layout);
   const hall = layout.hallwayRect;
   const radius = toWorldDistance(PLAYER_COLLISION_RADIUS);
   const cols = Math.ceil(bounds.w / STEP);
@@ -110,7 +109,7 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
       if (world.isUpstairs({ x, z, floor })) continue;
       const missedBy = Math.hypot(to.x - target.x, to.y - target.y);
       if (missedBy > 2) {
-        if (gapAt(target.x, target.y) > radius + TOUCH_GAP && !moved.hitWall && !settled.hitWall) {
+        if (isPointWalkable(target.x, target.y, layout, EDGE_MARGIN) && gapAt(target.x, target.y) > radius + TOUCH_GAP && !moved.hitWall && !settled.hitWall) {
           invisibleWalls.push({ x: toWorldX(target.x), z: toWorldZ(target.y), what: "nothing visible" });
         }
         continue;
