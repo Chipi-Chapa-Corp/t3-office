@@ -1,10 +1,10 @@
 import type { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
-import { BRASS, SIDES, TAU, UP } from "../../world/shopJoinery.ts";
+import { BRASS, SIDES, UP } from "../../world/shopJoinery.ts";
 import { DAIS, DOOR } from "./hall.ts";
 
-const [PANEL, FRAME, MOULD, GAP, BRONZE, TARNISH, LIP, IVORY, EBONY, STOP, PAPER, INK, IRON, STONE, STONE_DARK, STONE_WORN] = [
-  0x3a271b, 0x54392a, 0x6d4d36, 0x070504, 0x8f7040, 0x5f4a2c, 0xb08d52, 0xe4d9bd, 0x191512, 0xd8ccae, 0xcfc29c, 0x2a2622, 0x26282a, 0x585147, 0x453f37, 0x8b8474,
+const [PANEL, FRAME, MOULD, GAP, BRONZE, TARNISH, LIP, IVORY, EBONY, STOP, PAPER, INK, IRON] = [
+  0x3a271b, 0x54392a, 0x6d4d36, 0x070504, 0x8f7040, 0x5f4a2c, 0xb08d52, 0xe4d9bd, 0x191512, 0xd8ccae, 0xcfc29c, 0x2a2622, 0x26282a,
 ] as const;
 export const CASE = { halfWidth: 15, deep: 4, high: 5.4 } as const;
 
@@ -108,29 +108,19 @@ export function console(a: Carver): void {
   a.box([0.9, 0.05, 0.035], [0, 0.17, 1.17], FRAME, 0.01);
 }
 
-export function masonry(a: Carver, wide: number, deep: number, columns: number, rows: number, wear: number): void {
-  const lines = Array.from({ length: columns + 1 }, (_, i) => -wide / 2 + (i * wide) / columns);
-  for (let row = 0; row < rows; row += 1) {
-    const slip = row % 2 ? wide / columns / 2 : 0;
-    for (let column = 0; column < columns + (slip ? 1 : 0); column += 1) {
-      const [x0, x1] = [Math.max(-wide / 2, lines[column]! - slip), Math.min(wide / 2, (lines[column + 1] ?? wide / 2 + slip) - slip)];
-      if (x1 - x0 < 0.05) continue;
-      const middle = (x0 + x1) / 2;
-      const worn = wear * Math.exp(-((middle / (wide * 0.24)) ** 2));
-      const size: Vec = [x1 - x0 - 0.022, deep / rows - 0.022, 0.16];
-      const at: Vec = [middle + (a.random() - 0.5) * 0.008, ((row + 0.5) * deep) / rows, -0.08 - worn * 0.022 - a.random() * 0.006];
-      a.box(size, at, blend(blend(STONE_DARK, STONE, a.random()), STONE_WORN, worn * 0.8), 0.014 + worn * 0.012);
-    }
+export function doorLeaf(a: Carver): void {
+  const { halfWidth: wide, height } = DOOR;
+  a.box([wide - 0.012, 0.07, height], [0, 0.01, height / 2], PANEL, 0.006);
+  for (const side of SIDES) a.box([0.13, 0.05, height], [side * (wide / 2 - 0.071), -0.04, height / 2], FRAME, 0.012);
+  for (const z of [0.1, 0.92, 1.62, height - 0.07]) a.box([wide - 0.26, 0.05, 0.14], [0, -0.04, z], FRAME, 0.012);
+  for (const [from, to] of [[0.17, 0.85], [0.99, 1.55], [1.69, height - 0.14]] as const) {
+    a.box([wide - 0.34, 0.03, to - from - 0.08], [0, -0.035, (from + to) / 2], blend(PANEL, FRAME, 0.45), 0.018);
+    for (const side of SIDES) a.box([0.018, 0.03, to - from], [side * (wide / 2 - 0.145), -0.052, (from + to) / 2], MOULD, 0.006);
   }
-}
-
-export function column(a: Carver): void {
-  a.box([3.3, 3.3, 0.34], [0, 0, 0.17], STONE_DARK, 0.05);
-  a.lathe([[1.62, 0.34], [1.66, 0.46], [1.58, 0.6], [1.36, 0.68], [1.34, 0.8], [1.44, 0.92], [1.38, 1.04], [1.12, 1.12]], [0, 0, 0], STONE, 24, { smooth: 35, isOpen: true });
-  for (let i = 0; i < 8; i += 1) {
-    const angle = (i / 8) * TAU;
-    a.lathe([[0.3, 1.1], [0.24, 1.3], [0.24, 15.2], [0.3, 15.34], [0.24, 15.48], [0.24, 31]], [Math.cos(angle) * 0.86, Math.sin(angle) * 0.86, 0], i % 2 ? STONE : blend(STONE, STONE_DARK, 0.4), 9, { smooth: 60, isOpen: true });
+  for (const z of [0.34, 2.04]) {
+    a.box([wide - 0.16, 0.014, 0.06], [0, -0.07, z], IRON, 0.004);
+    for (const x of [-0.3, -0.1, 0.1, 0.3]) a.ball(0.014, [x, -0.079, z], IRON, 1, { stretch: [1, 0.6, 1] });
   }
-  a.cylinder(0.84, 30, [0, 0, 1], STONE_DARK, 0, 12);
-  a.box([0.34, 0.03, 0.2], [0, -1.12, 2.1], IRON, 0.006);
+  a.ring(0.062, 0.0095, [0, -0.092, 1.2], BRASS, 20, 7, [UP - 0.12, 0, 0]);
+  a.lathe([[0.03, 0], [0.026, 0.014], [0.012, 0.024], [0.0005, 0.03]], [0, -0.065, 1.262], BRASS, 14, { smooth: 60, turn: [UP, 0, 0] });
 }

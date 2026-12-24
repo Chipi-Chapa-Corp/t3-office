@@ -1,17 +1,9 @@
 import type { Carver } from "../world/carver.ts";
 import { blend, type Vec } from "../world/sculptor.ts";
-import { SIDES, TAU } from "../world/shopJoinery.ts";
+import { SIDES, TAU, UP } from "../world/shopJoinery.ts";
+import { type Habit, sittingHood, walkingHood } from "./seat.ts";
 
 const [CLOTH, VALLEY, DUST, LINING, ABYSS, ROPE, SKIN, KNUCKLE, WAX, WICK, FLAME] = [0x4a342c, 0x231814, 0x6b574a, 0x1a1210, 0x030202, 0xa08a5e, 0xc49c7e, 0xa87c62, 0xe2d5b2, 0x2a2018, 0xffb35a] as const;
-
-export interface Habit {
-  readonly seed: number;
-  readonly girth: number;
-  readonly stoop: number;
-  readonly hoodFalls: number;
-  readonly hoodDepth: number;
-  readonly isFine: boolean;
-}
 
 interface Ring {
   readonly z: number;
@@ -47,17 +39,18 @@ function wrap(a: Carver, rings: readonly Ring[], columns: number, pleat: (angle:
   }, 55);
 }
 
-function hood(a: Carver, at: Vec, { hoodFalls: falls, hoodDepth: depth, isFine }: Habit): void {
+function hood(a: Carver, at: Vec, { hoodFalls: falls, hoodDepth: depth }: Habit, isFine: boolean, big = 1): void {
   const columns = isFine ? 22 : 9;
   const angles = Array.from({ length: columns + 1 }, (_, i) => (i / columns) * TAU);
   const loop = (y: number, wide: number, high: number, aside: number, up: number): Vec[] => angles.map((angle) => {
     const crease = isFine ? 0.05 * Math.sin(angle * 3 + 1) * Math.max(0, Math.sin(angle)) : 0;
     const pinch = 1 - 0.22 * Math.max(0, Math.sin(angle)) ** 3;
-    return [aside + Math.cos(angle) * wide * pinch * (1 + crease), y, up + Math.sin(angle) * high * (Math.sin(angle) > 0 ? 1.12 : 1) * (1 + crease)];
+    return [(aside + Math.cos(angle) * wide * pinch * (1 + crease)) * big, y * big, (up + Math.sin(angle) * high * (Math.sin(angle) > 0 ? 1.12 : 1) * (1 + crease)) * big];
   });
   const front = -0.1 - depth;
   a.at(at, [0, 0, 0], () => {
-    a.sheet([loop(front + 0.012, 0.098, 0.128, 0, 0), loop(front + 0.06, 0.092, 0.12, 0, 0), loop(0.02, 0.05, 0.07, 0, 0), loop(0.03, 0.001, 0.001, 0, 0)], [0, 0.6, 0], (row) => ({ color: row === 0 ? LINING : ABYSS }), 70);
+    const within = big > 1 ? [loop(0.07, 0.13, 0.145, falls * 0.1, 0), loop(0.17, 0.001, 0.001, falls * 0.3, 0)] : [loop(0.02, 0.05, 0.07, 0, 0), loop(0.03, 0.001, 0.001, 0, 0)];
+    a.sheet([loop(front + 0.012, 0.098, 0.128, 0, 0), loop(front + 0.06, 0.092, 0.12, 0, 0), ...within], [0, 5, 0], (row) => ({ color: row === 0 || big > 1 ? LINING : ABYSS }), 70);
     a.sheet([
       loop(front + 0.012, 0.098, 0.128, 0, 0),
       loop(front - 0.004, 0.106, 0.137, 0, 0),
@@ -123,17 +116,25 @@ function rope(a: Carver, waist: Ring, girth: number): void {
   }
 }
 
-export function candle(a: Carver, at: Vec, tall: number, isFine = true): void {
+export function taper(a: Carver, at: Vec, tall: number, isFine = true): void {
   a.at(at, [0, 0, 0], () => {
-    a.lathe([[0.021, 0], [0.02, tall * 0.5], [0.0215, tall - 0.012], [0.019, tall], [0.012, tall - 0.006], [0.002, tall - 0.008]], [0, 0, 0], WAX, isFine ? 14 : 6, { smooth: 60 });
+    a.lathe([[0.021, 0], [0.02, tall * 0.5], [0.0215, tall - 0.012], [0.019, tall], [0.012, tall - 0.006], [0.002, tall - 0.008]], [0, 0, 0], WAX, isFine ? 14 : 5, { smooth: 60 });
     if (isFine) for (const [angle, long] of [[0.4, 0.7], [2.1, 0.45], [3.6, 0.9], [5.2, 0.55]] as const) {
       const [x, y] = [Math.cos(angle) * 0.02, Math.sin(angle) * 0.02];
       a.tube([[x * 0.9, y * 0.9, tall - 0.004], [x * 1.08, y * 1.08, tall * (1 - long * 0.5)], [x * 1.12, y * 1.12, tall * (1 - long)]], 0.0042, WAX, 5, { smooth: 80 });
       a.ball(0.0062, [x * 1.14, y * 1.14, tall * (1 - long)], WAX, 1, { stretch: [1, 1, 1.4] });
     }
     a.tube([[0, 0, tall - 0.01], [0.001, 0, tall + 0.008], [0.004, 0, tall + 0.014]], 0.0016, WICK, 4);
-    a.lathe([[0.001, 0], [0.0085, 0.012], [0.0105, 0.022], [0.0075, 0.04], [0.0032, 0.058], [0.0003, 0.074]], [0.002, 0, tall + 0.006], FLAME, isFine ? 12 : 6, { glow: true, smooth: 80 });
   });
+}
+
+export function flame(a: Carver, [x, y, z]: Vec, sides = 12): void {
+  a.lathe([[0.001, 0], [0.0085, 0.012], [0.0105, 0.022], [0.0075, 0.04], [0.0032, 0.058], [0.0003, 0.074]], [x + 0.002, y, z + 0.006], FLAME, sides, { glow: true, smooth: 80 });
+}
+
+export function candle(a: Carver, at: Vec, tall: number, isFine = true): void {
+  taper(a, at, tall, isFine);
+  flame(a, [at[0], at[1], at[2] + tall], isFine ? 12 : 5);
 }
 
 const GRIP = [0, 1, 2, 3].map((i): readonly [Vec, Vec, Vec] => [[0.012, -0.055, 0.024 - i * 0.0165], [-0.012, -0.082, 0.024 - i * 0.0165], [-0.036, -0.062, 0.022 - i * 0.0165]]);
@@ -141,12 +142,12 @@ const REST = [0, 1, 2, 3].map((i): readonly [Vec, Vec, Vec] => [[0.022 - i * 0.0
 const flipped = ([x, y, z]: Vec): Vec => [-x, y, z];
 const forSide = (side: number, fingers: readonly (readonly [Vec, Vec, Vec])[]) => (side > 0 ? fingers : fingers.map(([p, q, r]) => [flipped(p), flipped(q), flipped(r)] as const));
 
-export function walking(a: Carver, habit: Habit): void {
-  const { girth, stoop, isFine } = habit;
-  wrap(a, isFine ? STANDING : STANDING.filter((_, i) => i !== 1 && i !== 3 && i !== 6 && i !== 8), isFine ? 58 : 12, pleats(a, isFine ? 11 : 5), girth);
+export function walking(a: Carver, habit: Habit, isFine: boolean): void {
+  const { girth, stoop } = habit;
+  wrap(a, isFine ? STANDING : STANDING.filter((_, i) => ![1, 3, 6, 8].includes(i)), isFine ? 58 : 14, pleats(a, isFine ? 11 : 5), girth);
   const neck: Vec = [0, 0.02 - stoop * 0.5, 1.52 - stoop * 0.25];
   cape(a, neck, girth, isFine);
-  hood(a, [0, neck[1] - 0.02 - stoop * 0.6, neck[2] + 0.115], habit);
+  hood(a, walkingHood(habit), habit, isFine);
   const held: Vec = [0, -0.36 - stoop * 0.3, 1.08];
   for (const side of SIDES) sleeve(a, [[side * 0.19 * girth, neck[1] + 0.01, 1.36 - stoop * 0.2], [side * 0.3 * girth, -0.06, 1.08], [side * 0.075, held[1] + 0.1, held[2] + (side > 0 ? 0.02 : -0.035)]], isFine);
   if (isFine) {
@@ -158,12 +159,12 @@ export function walking(a: Carver, habit: Habit): void {
   candle(a, [0, held[1], held[2] - 0.1], 0.27, isFine);
 }
 
-export function sitting(a: Carver, habit: Habit): void {
-  const { girth, stoop, isFine } = habit;
-  wrap(a, isFine ? SEATED : SEATED.filter((_, i) => i !== 1 && i !== 2 && i !== 4 && i !== 6 && i !== 8), isFine ? 50 : 10, pleats(a, isFine ? 9 : 4), girth);
+export function sitting(a: Carver, habit: Habit, isFine: boolean): void {
+  const { girth, stoop } = habit;
+  wrap(a, isFine ? SEATED : SEATED.filter((_, i) => ![1, 2, 4, 6, 8].includes(i)), isFine ? 50 : 12, pleats(a, isFine ? 9 : 4), girth);
   const neck: Vec = [0, 0.05 - stoop, 1.13 - stoop * 0.25];
   cape(a, neck, girth, isFine);
-  hood(a, [0, neck[1] - 0.02 - stoop * 0.5, neck[2] + 0.115], habit);
+  hood(a, sittingHood(habit), habit, isFine);
   for (const side of SIDES) {
     const wrist: Vec = [side * 0.085, -0.31, 0.865];
     sleeve(a, [[side * 0.19 * girth, neck[1] + 0.01, 0.97 - stoop * 0.2], [side * 0.29 * girth, -0.03, 0.75], [wrist[0] + side * 0.012, wrist[1] + 0.05, wrist[2] - 0.004]], isFine);
@@ -173,16 +174,36 @@ export function sitting(a: Carver, habit: Habit): void {
 }
 
 export function waiting(a: Carver, habit: Habit): void {
-  wrap(a, STANDING, 58, pleats(a, 13), habit.girth);
-  const neck: Vec = [0, 0.02 - habit.stoop * 0.5, 1.52];
-  cape(a, neck, habit.girth, true);
-  hood(a, [0, neck[1] - 0.02, neck[2] + 0.115], habit);
-  rope(a, STANDING[6], habit.girth);
+  const { girth, stoop } = habit;
+  wrap(a, STANDING, 58, pleats(a, 13), girth);
+  cape(a, [0, 0.02 - stoop * 0.5, 1.52 - stoop * 0.25], girth, true);
+  hood(a, walkingHood(habit), habit, true);
+  rope(a, STANDING[6], girth);
   for (const side of SIDES) {
-    sleeve(a, [[side * 0.2, 0.03, 1.36], [side * 0.3, 0.02, 1.02], [side * 0.3, -0.03, 0.72]], true);
-    const wrist: Vec = [side * 0.3, -0.03, 0.68];
+    sleeve(a, [[side * 0.2 * girth, 0.03, 1.36], [side * 0.3 * girth, 0.02, 1.02], [side * 0.3 * girth, -0.03, 0.72]], true);
+    const wrist: Vec = [side * 0.3 * girth, -0.03, 0.68];
     for (let i = 0; i < 4; i += 1) a.tube([[wrist[0], wrist[1] - 0.03 + i * 0.02, wrist[2] - 0.02], [wrist[0], wrist[1] - 0.034 + i * 0.021, wrist[2] - 0.09], [wrist[0] - side * 0.008, wrist[1] - 0.036 + i * 0.021, wrist[2] - 0.15]], 0.0085, SKIN, 6, { smooth: 80 });
   }
 }
 
-export const EYES = { up: 0.115, apart: 0.032, out: 0.075 } as const;
+export function distant(a: Carver, { girth }: Habit, isSeated: boolean): void {
+  const [neck, y] = isSeated ? [1.1, 0.03] : [1.5, 0];
+  a.lathe([[0.33 * girth, 0], [0.27 * girth, neck * 0.45], [0.25 * girth, neck * 0.88], [0.1, neck]], [0, isSeated ? -0.05 : 0, 0], CLOTH, 7, { smooth: 60, isOpen: true });
+  a.lathe([[0.11, -0.1], [0.15, 0.04], [0.12, 0.17], [0.01, 0.23]], [0, y, neck + 0.08], CLOTH, 7, { smooth: 60, isOpen: true });
+  a.quad(0.16, 0.22, [0, y - 0.155, neck + 0.1], ABYSS);
+  if (!isSeated) flame(a, [0, -0.36, 1.25], 4);
+}
+
+export function mantle(a: Carver, habit: Habit): void {
+  const girth = 1.3;
+  wrap(a, STANDING.slice(0, -1), 50, pleats(a, 11), girth);
+  cape(a, [0, 0.03, 1.54], girth, true);
+  rope(a, STANDING[6], girth);
+  hood(a, [0, 0.05, 1.7], habit, true, 1.55);
+}
+
+export function hanging(a: Carver, habit: Habit): void {
+  wrap(a, [ring(0.2, 0.2, 0.11, 0, 0.32), ring(0.24, 0.19, 0.1, 0, 0.3), ring(0.75, 0.175, 0.09, 0, 0.26), ring(1.15, 0.165, 0.085, 0, 0.16), ring(1.36, 0.19, 0.085, 0, 0.05), ring(1.46, 0.12, 0.06, 0, 0.02), ring(1.52, 0.02, 0.02, 0.03, 0)], 46, pleats(a, 8), 1);
+  for (const side of SIDES) sleeve(a, [[side * 0.17, 0, 1.36], [side * 0.2, -0.01, 1.08], [side * 0.185, -0.02, 0.8]], true);
+  a.at([0, -0.07, 1.4], [UP * 0.72, 0, 0.12], () => hood(a, [0, 0, 0], habit, true));
+}

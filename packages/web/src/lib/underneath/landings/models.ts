@@ -1,9 +1,12 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import { BRASS, CREAM, IRON, SIDES, TAU, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
+import { plainDesk } from "../furniture.ts";
 import { organPipes, pillar } from "../giants.ts";
+import { sitting } from "../habit.ts";
+import { HABITS } from "../seat.ts";
 import { airy, stating } from "../solids.ts";
-import { hooded, mop, typewriter, writingDesk } from "../typist.ts";
+import { mop, typewriter } from "../typist.ts";
 import { ROOM, RUN, STAIR } from "./sizes.ts";
 
 const STONES = [0x6b655d, 0x746d63, 0x625c55, 0x7b7469, 0x6e675c] as const;
@@ -245,12 +248,12 @@ const CARVED = {
   },
   typist: () => {
     const a = new Carver(9226, 0.25);
-    hooded(a);
+    sitting(a, HABITS[0]!, false);
     return a;
   },
   desk: () => {
     const a = new Carver(9229, 0.25);
-    writingDesk(a);
+    plainDesk(a, false);
     return a;
   },
   organ: () => {

@@ -2,8 +2,11 @@ import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import { BRASS, CREAM, IRON, SIDES, UP, WALNUT } from "../../world/shopJoinery.ts";
 import { DESKS } from "../congregation/hall.ts";
+import { DESKWORK, SITTERS } from "../crewModels.ts";
+import { waiting } from "../habit.ts";
+import { HABITS } from "../seat.ts";
 import { airy, stating } from "../solids.ts";
-import { hooded, mop, typewriter, writingDesk } from "../typist.ts";
+import { mop, typewriter } from "../typist.ts";
 import { CONSOLE, LIFT, ROOM } from "./office.ts";
 import { SLIPS } from "./post.ts";
 
@@ -80,7 +83,7 @@ const CARVED = {
     a.box([1.4, 0.07, 1.24], [0, 0.3, 1.62], WALNUT, 0.02);
     a.box([1.28, 0.02, 1.12], [0, 0.26, 1.62], SOOT);
     a.box([0.3, 0.3, 0.9], [0, 0.42, 2.6], BRASS, 0.03);
-    typewriter(a, [-0.35, -0.12, high + 0.03]);
+    a.at([-0.35, -0.12, high + 0.03], [0, 0, Math.PI], () => typewriter(a, [0, 0, 0]));
     a.box([0.36, 0.26, 0.05], [0.42, -0.1, high + 0.055], IRON, 0.01);
     return a;
   },
@@ -110,21 +113,18 @@ const CARVED = {
   },
   yours: numbered(9416, String(DESKS.length + 1)),
   beside_yours: numbered(9417, String(DESKS.length)),
-  desk: () => {
-    const a = new Carver(9418, 0.25);
-    writingDesk(a, true);
-    return a;
-  },
   chair: () => {
     const a = new Carver(9419, 0.25);
-    a.box([0.42, 0.4, 0.04], [0, 0.05, 0.45], CHAIR, 0.012);
-    a.box([0.4, 0.035, 0.34], [0, 0.24, 0.78], CHAIR, 0.012);
-    for (const x of SIDES) for (const y of [-0.12, 0.22]) a.box([0.035, 0.035, 0.44], [x * 0.17, y, 0.22], CHAIR);
-    return a;
-  },
-  typist: () => {
-    const a = new Carver(9420, 0.25);
-    hooded(a, 1);
+    for (let i = 0; i < 4; i += 1) a.box([0.1, 0.4, 0.028], [(i - 1.5) * 0.104, 0.05, 0.448], CHAIR, 0.009);
+    a.box([0.42, 0.036, 0.05], [0, -0.13, 0.41], CHAIR, 0.008);
+    for (const x of SIDES) {
+      a.box([0.034, 0.36, 0.05], [x * 0.185, 0.05, 0.41], CHAIR, 0.008);
+      a.box([0.036, 0.036, 0.43], [x * 0.18, -0.12, 0.215], CHAIR, 0.008);
+      a.tube([[x * 0.18, 0.24, 0], [x * 0.18, 0.232, 0.45], [x * 0.176, 0.29, 0.97]], 0.02, CHAIR, 8, { smooth: 60 });
+      a.tube([[x * 0.18, -0.12, 0.17], [x * 0.18, 0.236, 0.17]], 0.012, CHAIR, 6);
+    }
+    for (const z of [0.66, 0.78, 0.91]) a.box([0.34, 0.018, 0.07], [0, 0.236 + (z - 0.45) * 0.1, z], CHAIR, 0.008, { turn: [-0.1, 0, 0] });
+    a.tube([[-0.18, 0.06, 0.17], [0.18, 0.06, 0.17]], 0.012, CHAIR, 6);
     return a;
   },
   urn: () => {
@@ -148,6 +148,13 @@ const CARVED = {
     mop(a);
     return a;
   },
+  ...Object.fromEntries(HABITS.map((habit, i) => [`waiting_${i}`, () => {
+    const a = new Carver(9430 + i, 0.25);
+    waiting(a, habit);
+    return a;
+  }])),
+  ...SITTERS,
+  ...DESKWORK,
   ...slips,
 } satisfies Recipes;
 

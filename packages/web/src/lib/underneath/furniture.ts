@@ -1,16 +1,12 @@
-import type { Carver } from "../../world/carver.ts";
-import { blend, type Vec } from "../../world/sculptor.ts";
-import { BRASS, SIDES, TAU, UP } from "../../world/shopJoinery.ts";
-import { candle } from "../habit.ts";
+import type { Carver } from "../world/carver.ts";
+import { blend, type Vec } from "../world/sculptor.ts";
+import { BRASS, SIDES, TAU, UP } from "../world/shopJoinery.ts";
+import { candle, flame, taper } from "./habit.ts";
+import { DESK, NUMBER, type Task } from "./seat.ts";
 
-const [WOOD, GRAIN, RUBBED, END, GAP, ENAMEL, SHINE, STEEL, RUBBER, KEY, LEGEND, PAPER, INK, RIBBON, TIN, LEATHER, FELT] = [
-  0x4e3625, 0x3c291b, 0x755439, 0x33231a, 0x0b0806, 0x1f2624, 0x3a4643, 0x8b8f8c, 0x161617, 0xe6dcc2, 0x26221e, 0xe3dac0, 0x23211f, 0x5c1f1c, 0x7d837c, 0x3a241a, 0x2f4034,
+const [WOOD, GRAIN, RUBBED, END, GAP, ENAMEL, SHINE, STEEL, RUBBER, KEY, LEGEND, PAPER, INK, RIBBON, TIN, LEATHER, WAX, FLAME, GLINT] = [
+  0x4e3625, 0x3c291b, 0x755439, 0x33231a, 0x0b0806, 0x1f2624, 0x3a4643, 0x8b8f8c, 0x161617, 0xe6dcc2, 0x26221e, 0xe3dac0, 0x23211f, 0x5c1f1c, 0x7d837c, 0x3a241a, 0xe2d5b2, 0xffb35a, 0x8fa3a0,
 ] as const;
-
-export const DESK = { wide: 1.04, deep: 0.6, high: 0.735, out: -0.48 } as const;
-export const MACHINE: Vec = [0, DESK.out + 0.06, DESK.high];
-export const CARRIAGE: Vec = [0, MACHINE[1] - 0.075, DESK.high + 0.148];
-export const NUMBER = { side: DESK.wide / 2 + 0.012, up: 0.52, out: DESK.out, size: 0.1 } as const;
 
 function board(a: Carver, size: Vec, at: Vec, bevel = 0.006): void {
   const long = size[0] >= size[1] && size[0] >= size[2] ? 0 : size[1] >= size[2] ? 1 : 2;
@@ -41,9 +37,7 @@ function drawer(a: Carver, at: Vec, width: number, height: number, pulled: numbe
   for (let i = 0; i < 6; i += 1) a.box([width - 0.05, 0.004, height * (0.7 + a.random() * 0.2)], [x, y + 0.02 + i * (pulled / 7), z + 0.004], i % 3 ? PAPER : TIN, 0, { turn: [0.12, 0, 0] });
 }
 
-export type Habitude = "stamps" | "photograph" | "papers";
-
-export function desk(a: Carver, habitude: Habitude): void {
+export function desk(a: Carver, task: Task): void {
   const { wide, deep, high, out } = DESK;
   a.at([0, out, 0], [0, 0, 0], () => {
     for (let i = 0; i < 3; i += 1) a.box([wide, deep / 3 - 0.003, 0.034], [0, ((i - 1) * deep) / 3, high - 0.017], blend(WOOD, i === 2 ? RUBBED : GRAIN, 0.2 + a.random() * 0.35), 0.006);
@@ -58,22 +52,22 @@ export function desk(a: Carver, habitude: Habitude): void {
     }
     a.box([0.3, deep - 0.12, 0.44], [wide / 2 - 0.2, 0, high - 0.27], GRAIN);
     drawer(a, [wide / 2 - 0.2, deep / 2 - 0.05, high - 0.115], 0.28, 0.12, 0);
-    drawer(a, [wide / 2 - 0.2, deep / 2 - 0.05, high - 0.255], 0.28, 0.12, habitude === "papers" ? 0.16 : 0);
+    drawer(a, [wide / 2 - 0.2, deep / 2 - 0.05, high - 0.255], 0.28, 0.12, task === "papers" ? 0.16 : 0);
     drawer(a, [wide / 2 - 0.2, deep / 2 - 0.05, high - 0.4], 0.28, 0.13, 0);
     a.lathe([[0.052, 0], [0.056, 0.004], [0.05, 0.01], [0.024, 0.012], [0.022, 0.03]], [0.42, -0.17, high], BRASS, 16, { smooth: 60 });
     a.ring(0.016, 0.0035, [0.482, -0.17, high + 0.016], BRASS, 10, 6, [UP, 0, 0]);
     candle(a, [0.42, -0.17, high + 0.024], 0.13);
     a.ball(0.018, [0.392, -0.15, high + 0.003], 0xe2d5b2, 1, { stretch: [1.4, 1, 0.3] });
-    onTop(a, habitude, high);
+    onTop(a, task, high);
   });
 }
 
-function onTop(a: Carver, habitude: Habitude, high: number): void {
+function onTop(a: Carver, task: Task, high: number): void {
   const pile = (x: number, y: number, count: number, turn: number) => {
     for (let i = 0; i < count; i += 1) a.box([0.15, 0.21, 0.0035], [x + (a.random() - 0.5) * 0.012, y + (a.random() - 0.5) * 0.012, high + 0.002 + i * 0.004], blend(PAPER, 0xc7bb9a, a.random() * 0.6), 0, { turn: [0, 0, turn + (a.random() - 0.5) * 0.12] });
     for (let line = 0; line < 7; line += 1) a.box([0.08 + a.random() * 0.03, 0.0035, 0.001], [x - 0.008, y + 0.07 - line * 0.02, high + 0.0025 + count * 0.004], INK, 0, { turn: [0, 0, turn] });
   };
-  if (habitude === "stamps") {
+  if (task === "stamps") {
     pile(-0.38, 0.1, 7, 0.1);
     a.box([0.1, 0.075, 0.016], [-0.36, -0.13, high + 0.008], TIN, 0.004);
     a.box([0.088, 0.063, 0.003], [-0.36, -0.13, high + 0.017], RIBBON);
@@ -81,7 +75,7 @@ function onTop(a: Carver, habitude: Habitude, high: number): void {
       a.box([0.04, 0.022, 0.014], [x, -0.14, high + 0.007], WOOD, 0.003);
       a.lathe([[0.006, 0], [0.005, 0.02], [0.013, 0.036], [0.015, 0.05], [0.009, 0.062], [0.0005, 0.065]], [x, -0.14, high + 0.014], RUBBED, 12, { smooth: 70, turn: [0, 0, tilt] });
     }
-  } else if (habitude === "photograph") {
+  } else if (task === "photograph") {
     pile(-0.39, 0.02, 3, -0.2);
     a.at([-0.36, -0.17, high + 0.004], [0, 0, 0.35], () => {
       a.box([0.14, 0.105, 0.01], [0, 0, 0.003], WOOD, 0.003);
@@ -101,8 +95,8 @@ function onTop(a: Carver, habitude: Habitude, high: number): void {
   }
 }
 
-export function machine(a: Carver): void {
-  a.at(MACHINE, [0, 0, 0], () => {
+export function machine(a: Carver, at: Vec): void {
+  a.at(at, [0, 0, 0], () => {
     for (const x of SIDES) for (const y of [-0.14, 0.13]) a.cylinder(0.014, 0.012, [x * 0.135, y, 0], RUBBER, 0.003, 10);
     const cheek = [[-0.165, 0.012], [0.155, 0.012], [0.16, 0.03], [0.14, 0.05], [0.03, 0.082], [-0.02, 0.118], [-0.13, 0.128], [-0.165, 0.11]] as const;
     for (const side of SIDES) a.plate(cheek, 0.022, [side * 0.145 + 0.011, 0, 0], ENAMEL, 0.005, { turn: [UP, 0, UP] });
@@ -143,43 +137,75 @@ export function carriage(a: Carver): void {
   a.box([0.25, 0.004, 0.05], [0, -0.032, 0.018], ENAMEL, 0.002, { turn: [0.3, 0, 0] });
   a.tube([[-0.13, 0.012, 0.019], [0.13, 0.012, 0.019]], 0.0024, STEEL, 6);
   for (const x of [-0.07, 0.07]) a.cylinder(0.006, 0.014, [x - 0.007, 0.012, 0.02], RUBBER, 0, 8, { turn: [0, UP, 0] });
-  a.tube([[-0.16, 0, 0.006], [-0.186, 0.03, 0.018], [-0.196, 0.066, 0.028]], 0.0034, STEEL, 6, { smooth: 80 });
-  a.ball(0.007, [-0.197, 0.07, 0.029], STEEL, 1);
+  a.tube([[0.16, 0, 0.006], [0.186, 0.03, 0.018], [0.196, 0.066, 0.028]], 0.0034, STEEL, 6, { smooth: 80 });
+  a.ball(0.007, [0.197, 0.07, 0.029], STEEL, 1);
 }
 
+const PAGE = 0.25;
+const curl = (share: number): number => 0.004 + share ** 2 * 0.05;
+
 export function page(a: Carver): void {
-  const rows = Array.from({ length: 9 }, (_, i): Vec[] => [-1, 1].map((side): Vec => [side * 0.104, -0.004 - (i / 8) ** 2 * 0.05, (i / 8) * 0.25]));
-  a.sheet(rows, [0, 1, 0.1], () => ({ color: PAPER }));
+  const rows = Array.from({ length: 9 }, (_, i): Vec[] => SIDES.map((side): Vec => [side * 0.104, curl(i / 8), (i / 8) * PAGE]));
+  for (const behind of SIDES) a.sheet(rows, [0, behind, 0.1], () => ({ color: PAPER }));
   for (let line = 0; line < 10; line += 1) {
     let x = -0.082;
-    const share = (0.022 + line * 0.0215) / 0.25;
+    const share = (0.022 + line * 0.0215) / PAGE;
     while (x < 0.072) {
       const word = 0.008 + a.random() * 0.02;
-      a.quad(word, 0.0032, [x + word / 2, -0.0025 - share ** 2 * 0.05, share * 0.25], INK);
+      a.quad(word, 0.0032, [x + word / 2, curl(share) - 0.0016, share * PAGE], INK, { turn: [-0.4 * share, 0, 0] });
       x += word + 0.006;
     }
   }
 }
 
+export function plainDesk(a: Carver, isFar: boolean): void {
+  const { wide, deep, high, out } = DESK;
+  const front = out - deep / 2;
+  a.box([wide, deep, 0.035], [0, out, high - 0.018], WOOD);
+  for (const side of SIDES) a.box([0.04, deep - 0.05, high - 0.035], [side * (wide / 2 - 0.03), out, (high - 0.035) / 2], GRAIN);
+  a.box([wide - 0.1, 0.02, 0.4], [0, front + 0.05, high - 0.24], GRAIN);
+  a.box([0.31, 0.3, 0.09], [0, out + 0.055, high + 0.045], ENAMEL);
+  a.box([0.34, 0.05, 0.045], [0, out - 0.015, high + 0.148], RUBBER);
+  a.box([0.21, 0.005, 0.12], [0, out, high + 0.22], PAPER);
+  if (isFar) {
+    flame(a, [0.42, out - 0.17, high + 0.14], 4);
+    return;
+  }
+  a.box([0.26, 0.11, 0.03], [0, out + 0.135, high + 0.07], KEY, 0, { turn: [-0.35, 0, 0] });
+  a.box([0.15, 0.21, 0.03], [-0.38, out + 0.08, high + 0.015], PAPER);
+  a.box([0.28, 0.02, 0.4], [wide / 2 - 0.2, out + deep / 2 - 0.05, high - 0.255], WOOD);
+  a.cylinder(0.05, 0.012, [0.42, out - 0.17, high], BRASS, 0, 8);
+  candle(a, [0.42, out - 0.17, high + 0.012], 0.13, false);
+}
+
 export function digit(a: Carver, value: number): void {
-  a.write(String(value), NUMBER.size, [0, 0, 0], GAP, [0, 0, 0], 0.0075);
-  a.write(String(value), NUMBER.size, [0.002, 0.001, -0.002], RUBBED, [0, 0, 0], 0.0095);
+  a.write(String(value), NUMBER.size, [0, 0, 0], GAP, [0, 0, 0], 0.006);
+  a.write(String(value), NUMBER.size, [0.0015, 0.0025, -0.0015], END, [0, 0, 0], 0.0085);
 }
 
 export function sconce(a: Carver): void {
-  a.ring(0.92, 0.035, [0, 0, 0], ENAMEL, 40, 7);
-  a.ring(0.92, 0.02, [0, 0, 0.09], ENAMEL, 40, 6);
-  for (let i = 0; i < 9; i += 1) {
-    const angle = (i / 9) * TAU;
-    const [x, y] = [Math.cos(angle) * 0.92, Math.sin(angle) * 0.92];
+  const reach = 1.42;
+  a.ring(reach, 0.03, [0, 0, 0], ENAMEL, 40, 7);
+  a.ring(reach, 0.018, [0, 0, 0.1], ENAMEL, 40, 6);
+  for (let i = 0; i < 12; i += 1) {
+    const angle = (i / 12) * TAU;
+    const [x, y, tall] = [Math.cos(angle) * reach, Math.sin(angle) * reach, 0.18 + (i % 3) * 0.07];
     a.lathe([[0.02, 0], [0.075, 0.03], [0.08, 0.042], [0.03, 0.04]], [x, y, 0.09], BRASS, 12, { smooth: 60 });
-    a.lathe([[0.03, 0], [0.027, 0.1 + (i % 3) * 0.05], [0.02, 0.11 + (i % 3) * 0.05]], [x, y, 0.12], 0xe2d5b2, 9, { smooth: 60 });
-    a.lathe([[0.002, 0], [0.018, 0.03], [0.014, 0.07], [0.0005, 0.14]], [x, y, 0.235 + (i % 3) * 0.05], 0xffb35a, 8, { glow: true, smooth: 80 });
-    if (i % 3 === 0) a.tube([[x * 0.78, y * 0.78, -0.3], [x, y, 0]], 0.022, ENAMEL, 6);
+    a.at([x, y, 0.12], [0, 0, angle], () => a.lathe([[0.034, 0], [0.028, tall * 0.4], [0.029, tall - 0.01], [0.02, tall]], [0, 0, 0], WAX, 9, { smooth: 60 }));
+    a.lathe([[0.002, 0], [0.018, 0.03], [0.014, 0.07], [0.0005, 0.14]], [x, y, 0.12 + tall], FLAME, 8, { glow: true, smooth: 80 });
+    if (i % 3 === 0) a.tube([[Math.cos(angle) * 1.08, Math.sin(angle) * 1.08, -0.34], [Math.cos(angle) * 1.3, Math.sin(angle) * 1.3, -0.2], [x, y, 0]], 0.022, ENAMEL, 6, { smooth: 60 });
   }
 }
 
-export function cushion(a: Carver): void {
-  a.box([0.42, 0.38, 0.03], [0, 0.04, 0.43], WOOD, 0.01);
-  a.box([0.38, 0.34, 0.035], [0, 0.04, 0.46], FELT, 0.016);
+export function eyes(a: Carver): void {
+  for (const side of SIDES) a.ball(0.0052, [side * 0.031, -0.118, -0.004], GLINT, 1, { glow: true, stretch: [1, 0.5, 0.7] });
+}
+
+export function candelabrum(a: Carver, arms: readonly number[]): void {
+  a.tube([[Math.min(...arms), 0.03, 0.96], [-0.3, 0.05, 0.9], [0, 0.03, 0.86], [0.3, 0.05, 0.9], [Math.max(...arms), 0.03, 0.96]], 0.014, ENAMEL, 7, { smooth: 60 });
+  for (const x of arms) {
+    a.tube([[x, 0.03, 0.93], [x, 0, 0.99]], 0.012, ENAMEL, 6);
+    a.lathe([[0.012, 0], [0.05, 0.012], [0.054, 0.024], [0.046, 0.02], [0.024, 0.018]], [x, 0, 0.985], BRASS, 14, { smooth: 60 });
+    taper(a, [x, 0, 1.0], 0.17);
+  }
 }

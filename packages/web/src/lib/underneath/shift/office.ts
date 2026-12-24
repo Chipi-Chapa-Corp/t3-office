@@ -32,8 +32,8 @@ export const WALLS: readonly Block[] = [
   block(-halfWidth - LIFT.depth - WALL, -halfWidth - LIFT.depth, LIFT.out - LIFT.halfWidth, LIFT.out + LIFT.halfWidth),
   ...SIDES.map((side) => LIFT.out + side * (LIFT.halfWidth + WALL / 2)).map((middle) => block(-halfWidth - LIFT.depth, -halfWidth, middle - WALL / 2, middle + WALL / 2)),
   block(-CONSOLE.halfWidth, CONSOLE.halfWidth, front, CONSOLE.out + CONSOLE.deep / 2),
-  ...DESKS.map((at) => around(at, 0.5, 0.35, 0.75, 1.2)),
-  around(BEHIND_YOU, 0.5, 0.35, 0.75, 1.2),
+  ...DESKS.map((at) => around(at, 0.54, 0.35, 0.8, 1.2)),
+  around(BEHIND_YOU, 0.54, 0.35, 0.8, 1.2),
   around(URN, 0.5, 0.4, 0.4, 1.5),
 ];
 export const LIFT_DOOR = block(-halfWidth - WALL, -halfWidth, LIFT.out - LIFT.halfWidth, LIFT.out + LIFT.halfWidth);

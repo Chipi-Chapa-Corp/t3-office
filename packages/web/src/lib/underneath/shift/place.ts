@@ -2,8 +2,10 @@ import type { Air, Elsewhere } from "../../elsewhere/elsewhere.ts";
 import type { Piece, RoomLight } from "../../venues/venue.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { CHAPTERS } from "../index.ts";
+import { Crew, crewOf, glint, habitOf, sizeOf, type Watcher } from "../crew.ts";
 import { Ledger } from "../ledger.ts";
 import { STROKES_PER_BEAT } from "../pipes.ts";
+import { HABITS, walkingHood } from "../seat.ts";
 import { hertz, strike } from "../strike.ts";
 import { TONES } from "./melody.ts";
 import { BEHIND_YOU, BESIDE_YOURS, CEILING_LAMPS, CONSOLE, DESKS, FLOORS, isInTheLift, LIFT, LIFT_DOOR, POSTS_AT, ROOM, SLIP_AT, TUBE_AT, URN, WALLS } from "./office.ts";
@@ -37,9 +39,9 @@ const LIGHTS: readonly RoomLight[] = [
 ];
 const LIFT_LIGHT = 1;
 const upTo = (count: number): number[] => Array.from({ length: count }, (_, i) => i);
-const TYPISTS: readonly Vec[] = [...DESKS, BEHIND_YOU];
+const SEATS = [...DESKS, BEHIND_YOU].map((at) => ({ at, hasDesk: true }));
 const SITS_BEHIND = DESKS.length;
-const DESK_TOP: Vec = [BESIDE_YOURS[0] - 0.3, 0.745, BESIDE_YOURS[2] - 0.42];
+const DESK_TOP: Vec = [BESIDE_YOURS[0] - 0.3, 0.735, BESIDE_YOURS[2] - 0.42];
 
 const PIECES: readonly Piece[] = [
   { asset: "room", at: [0, 0, 0] },
@@ -50,16 +52,16 @@ const PIECES: readonly Piece[] = [
   { asset: "mop", at: [17.2, 0, -12.9] },
   ...TUBE_AT.map((at): Piece => ({ asset: "tube", at: [at, 0, CONSOLE.out + 0.1] })),
   ...CEILING_LAMPS.flatMap((at): Piece[] => [{ asset: "lamp", at }, { asset: "bulb", at }]),
-  ...TYPISTS.flatMap((at): Piece[] => [{ asset: "desk", at, turn: TOWARDS_THE_TUBES }, { asset: "chair", at, turn: TOWARDS_THE_TUBES }]),
-  { asset: "beside_yours", at: [BESIDE_YOURS[0], 0.6, BESIDE_YOURS[2] - 0.71], turn: TOWARDS_THE_TUBES },
+  ...SEATS.map(({ at }): Piece => ({ asset: "chair", at, turn: TOWARDS_THE_TUBES })),
+  { asset: "beside_yours", at: [BESIDE_YOURS[0], 0.6, BESIDE_YOURS[2] - 0.795], turn: TOWARDS_THE_TUBES },
 ];
 
 const plateOf = (tube: number, slip: number): string => (slip < FIRST_CLAIM ? `tube_${tube + 1}` : tube === TRUE_TUBE ? "tube_true" : tube === FALSE_TUBE ? "tube_false" : "tube_shut");
 const plateAt = (tube: number, slip: number): Vec => (plateOf(tube, slip) === "tube_shut" ? [TUBE_AT[tube]!, 0, CONSOLE.out + 0.12] : [TUBE_AT[tube]!, 1.78, CONSOLE.out + 0.29]);
 
 const moving: Readonly<Record<string, Piece>> = {
-  ...Object.fromEntries(TYPISTS.map((at, i) => [`typist_${i}`, { asset: "typist", at, turn: TOWARDS_THE_TUBES }])),
-  ...Object.fromEntries(upTo(CROWD).map((i) => [`crowd_${i}`, { asset: "typist", at: HIDDEN }])),
+  ...crewOf(SEATS),
+  ...Object.fromEntries(upTo(CROWD).map((i) => [`crowd_${i}`, { asset: `waiting_${habitOf(i)}`, at: HIDDEN }])),
   ...Object.fromEntries(TUBES.flatMap((tube): [string, Piece][] => [[`plate_${tube}`, { asset: plateOf(tube, 0), at: plateAt(tube, 0) }], [`swallow_${tube}`, { asset: "swallow", at: [TUBE_AT[tube], 0, CONSOLE.out + 0.1] }]])),
   slip: { asset: "slip_0", at: SLIP_AT },
   cup: { asset: "cup", at: HIDDEN },
@@ -104,11 +106,12 @@ export default {
   run(live) {
     const ledger = new Ledger(live.log);
     let share = 0;
-    let [obeying, drawnStroke, lastBeat, heardSlip] = [-1, -1, -1, -1];
+    const crew = new Crew(live, SEATS);
+    let [obeying, lastBeat, heardSlip] = [-1, -1, -1];
     let refusedAt = -Infinity;
     let sentBy: { readonly tube: number; readonly at: number } | null = null;
     let seenAt: number | null = null;
-    let [isRested, hasGone] = [false, false];
+    let [isRested, hasGone, wasWatched] = [false, false, false];
 
     return {
       step({ clock, dt, beat, day, guests }) {
@@ -171,24 +174,26 @@ export default {
         const isSitting = slip >= SOMEBODY_SITS_FROM;
         const isWatched = order === "look" || order === "leave" || seenAt !== null;
         const stroke = Math.floor(beat * STROKES_PER_BEAT);
-        live.show(`typist_${SITS_BEHIND}`, isSitting);
-        if (stroke !== drawnStroke) {
-          drawnStroke = stroke;
-          for (const [i, at] of TYPISTS.entries()) {
-            const isStill = isWatched || i === SITS_BEHIND || stroke % 8 === 7;
-            const turn = isWatched && you ? Math.atan2(you.at[0] - at[0], you.at[2] - at[2]) : TOWARDS_THE_TUBES;
-            live.move(`typist_${i}`, { asset: "typist", at, turn, pitch: isStill ? 0 : 0.028 * ((stroke + (i % 2)) % 2) });
-          }
-        }
+        const sitters = crew.step(you, stroke, isWatched || wasWatched, (at, seat) => {
+          const stares = isWatched && you ? 1 : 0;
+          return { turn: isWatched && you ? Math.atan2(you.at[0] - at[0], you.at[2] - at[2]) : TOWARDS_THE_TUBES, bow: 0, isTyping: !isWatched && seat !== SITS_BEHIND && stroke % 8 !== 7, stares };
+        });
+        live.show(`sitter_${SITS_BEHIND}`, isSitting);
+        wasWatched = isWatched;
         const isComing = order === "ignore" && you !== undefined && isAtTheDesk;
-        for (const i of upTo(CROWD)) {
-          live.show(`crowd_${i}`, isComing && seenFor <= SEEN_FOR);
-          if (!isComing) continue;
+        const isHere = isComing && seenFor <= SEEN_FOR;
+        const crowd = upTo(CROWD).flatMap((i): Watcher[] => {
+          live.show(`crowd_${i}`, isHere);
+          if (!isComing) return [];
           const away = seenAt === null ? CROWD_COMES.from + (CROWD_COMES.to - CROWD_COMES.from) * share : CROWD_COMES.to + 0.3;
           const angle = ((i + 0.5) / CROWD - 0.5) * 2.4;
           const rank = away + (i % 2) * 0.7;
-          live.move(`crowd_${i}`, { asset: "typist", at: [you.at[0] + Math.sin(angle) * rank, 0, you.at[2] + Math.cos(angle) * rank], turn: angle + Math.PI });
-        }
+          const [habit, size, turn] = [habitOf(i), sizeOf(i), angle + Math.PI];
+          const at: Vec = [you.at[0] + Math.sin(angle) * rank, 0, you.at[2] + Math.cos(angle) * rank];
+          live.move(`crowd_${i}`, { asset: `waiting_${habit}`, at, turn, scale: [size, size, size] });
+          return [{ at, turn, size, hood: walkingHood(HABITS[habit]!), stares: isHere ? 1 : 0 }];
+        });
+        glint(live, you, [...crowd, ...sitters.filter((_, seat) => seat !== SITS_BEHIND || isSitting)]);
 
         const cup: Vec | null = !hasCoffee || !you ? null : order === "coffee" ? [you.at[0] + Math.sin(you.turn) * 0.42, you.at[1] + 1.18, you.at[2] + Math.cos(you.turn) * 0.42] : DESK_TOP;
         live.show("cup", cup !== null);

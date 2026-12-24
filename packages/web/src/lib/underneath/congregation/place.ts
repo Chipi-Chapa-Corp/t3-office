@@ -2,12 +2,14 @@ import type { Air, Arrival, Elsewhere, Shaft } from "../../elsewhere/elsewhere.t
 import type { Piece, RoomLight } from "../../venues/venue.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { copyOf } from "../copyOf.ts";
+import { Crew, crewOf, glint, habitOf, numbersOn, sizeOf, type Watcher } from "../crew.ts";
 import { GIANT } from "../giants.ts";
 import { Ledger } from "../ledger.ts";
 import { QUESTION, TEMPO } from "../motif.ts";
 import { BEATS, STROKES_PER_BEAT } from "../pipes.ts";
+import { HABITS, walkingHood } from "../seat.ts";
 import { suspect } from "./chant.ts";
-import { AISLE, BAY, CLOSED_DOOR, DAIS, DESKS, DOOR, FLOORS, HALL, HOOKS, isInTheHall, type Lamp, LAMPS, MUSIC_STAND, PEDAL, pedalUnder, PILLARS, STAIR, THROUGH_THE_DOOR, TUBE, WALLS, WINDOW, WITHOUT_A_DESK } from "./hall.ts";
+import { AISLE, BAY, CLOSED_DOOR, CONSOLE, DAIS, DESKS, DOOR, FLOORS, HALL, HOOKS, isInTheHall, type Lamp, LAMPS, MUSIC_STAND, PEDAL, pedalUnder, PEW, PILLARS, STAIR, THROUGH_THE_DOOR, TUBE, VOICES_OUT, WALLS, WINDOW, WITHOUT_A_DESK } from "./hall.ts";
 import { answered, isAnswered, PEDALS, TREAD, tread } from "./organ.ts";
 import { turnTowards, walkerAt, WALKERS_A_SIDE } from "./procession.ts";
 import { VOICES } from "./score.ts";
@@ -18,6 +20,7 @@ const TAKE_THE_SLIP = "slip";
 const NEXT = "shift";
 const TOWARDS_THE_ORGAN = Math.PI;
 const SIDES = [-1, 1] as const;
+const SEEN_FINE_WITHIN = 9;
 const MOST_GUESTS = 8;
 const WARNED_WITHIN = 14;
 const STARES_SPREAD = 42;
@@ -30,6 +33,10 @@ const SLIP_ARRIVES_IN = 2.2;
 const ANSWERS_FOR = 12;
 const PIPE_HEIGHTS = [1.75, 1.4, 1.2, 1.05] as const;
 const DAIS_TOP = HALL.floor + DAIS.rise;
+const ORGAN_CASE_TOP = 5.7;
+const AISLE_LIES = 0.036;
+const COLUMN_TALL = 31;
+const SCONCE_UP = 3.4;
 const HIDDEN: Vec = [0, -60, 0];
 
 const HALL_AIR: Air = { dark: 1, moon: 0.45, colour: 0.9, fog: { color: 0x26343a, from: 26, to: 230 }, ambient: { color: 0x5f6c72, strength: 0.32 }, edge: { color: 0xa8c8d6, strength: 1.1 } };
@@ -41,7 +48,7 @@ const LIGHTS: readonly RoomLight[] = [
   { at: [-4.2, 2, -1.4], reach: 9, color: CANDLELIGHT, strength: 5 },
   { at: [0, -4, -18], reach: 15, color: 0xffc890, strength: 9 },
   ...LAMPS.map(({ out }) => ({ at: [STAIR.halfWidth + 1.1, HALL.floor + 1.95, out] as const, reach: 9, color: CANDLELIGHT, strength: 0 })),
-  ...PEDAL.across.map((across) => ({ at: [across, DAIS_TOP + 2.2, HALL.far + 1.7] as const, reach: 8, color: 0xff8a3a, strength: 0 })),
+  ...PEDAL.across.map((across) => ({ at: [across, DAIS_TOP + 2.2, VOICES_OUT + 0.95] as const, reach: 8, color: 0xff8a3a, strength: 0 })),
   { at: [MUSIC_STAND[0], DAIS_TOP + 1.7, MUSIC_STAND[2] + 0.5], reach: 6, color: CANDLELIGHT, strength: 3 },
   { at: [0, DAIS_TOP + 1.9, HALL.far - 2.6], reach: 8, color: 0xffd9a0, strength: 0 },
   ...HALL_LAMPS,
@@ -58,37 +65,51 @@ const across = (count: number, apart: number): number[] => Array.from({ length: 
 const upTo = (count: number): number[] => Array.from({ length: count }, (_, i) => i);
 const lampPost = (out: number): Vec => [STAIR.halfWidth + 1.1, HALL.floor, out];
 
+const flues = (count: number, apart: number, back: number, [wide, tall]: readonly [number, number], everyFiled: number): Piece[] =>
+  across(count, apart).map((at, i): Piece => {
+    const fromTheMiddle = Math.abs(i - (count - 1) / 2) / (count / 2);
+    const rise = tall * (1.12 - 0.6 * fromTheMiddle ** 1.5 + (i % 2 ? 0.07 : 0));
+    return { asset: i % everyFiled === 2 ? "filing_pipe" : "flue", at: [at, HALL.floor + ORGAN_CASE_TOP, HALL.far - back], scale: [wide, rise, wide] };
+  });
+
 const PIECES: readonly Piece[] = [
   { asset: "gallery", at: [0, 0, 0] },
   { asset: "stairs", at: [0, 0, -6] },
   { asset: "mop", at: [6.4, 0, -0.6] },
   { asset: "dais", at: [0, HALL.floor, DAIS.foot] },
-  { asset: "organ", at: [0, HALL.floor, HALL.far], scale: GIANT },
+  { asset: "organ_case", at: [0, HALL.floor, HALL.far] },
+  ...flues(27, 1.04, 0.75, [1, 0.95], 5),
+  ...flues(17, 1.72, 2.1, [1.7, 1.7], 40),
+  { asset: "console", at: CONSOLE },
   { asset: "music_stand", at: MUSIC_STAND },
   { asset: "window", at: [0, WINDOW.up, WINDOW.out], scale: GIANT },
-  ...upTo(AISLE.bays).map((bay): Piece => ({ asset: "aisle", at: [0, HALL.floor, STAIR.foot - bay * AISLE.long] })),
+  ...upTo(AISLE.bays).map((bay): Piece => ({ asset: "aisle", at: [0, HALL.floor + AISLE_LIES, STAIR.foot - bay * AISLE.long] })),
   ...upTo(6).map((bay): Piece => ({ asset: "floor_bay", at: [0, HALL.floor, -bay * BAY] })),
   ...upTo(6).flatMap((bay) => SIDES.map((side): Piece => ({ asset: "wall_bay", at: [side * HALL.halfWidth, HALL.floor, -(bay + 0.5) * BAY], turn: -side * (Math.PI / 2), scale: GIANT }))),
   ...across(4, BAY).flatMap((at): Piece[] => [{ asset: "wall_bay", at: [at, HALL.floor, 0.4], turn: Math.PI, scale: GIANT }, { asset: "wall_bay", at: [at, HALL.floor, HALL.far - DOOR.depth - 0.5], scale: GIANT }]),
-  ...PILLARS.map((at): Piece => ({ asset: "pillar", at, scale: GIANT })),
+  ...PILLARS.flatMap(([at, up, out]): Piece[] => [
+    { asset: "column", at: [at, up, out] },
+    { asset: "shaft", at: [at, up + COLUMN_TALL, out] },
+    { asset: "sconce", at: [at, up + SCONCE_UP, out] },
+  ]),
   ...LAMPS.map(({ out }): Piece => ({ asset: "lantern", at: lampPost(out) })),
-  ...PEDAL.across.map((at, i): Piece => ({ asset: "voice_pipe", at: [at, DAIS_TOP, HALL.far + 0.75], scale: [1, PIPE_HEIGHTS[i]!, 1] })),
-  ...DESKS.map((at): Piece => ({ asset: "desk", at, turn: TOWARDS_THE_ORGAN })),
+  ...PEDAL.across.map((at, i): Piece => ({ asset: "voice_pipe", at: [at, DAIS_TOP, VOICES_OUT], scale: [1, PIPE_HEIGHTS[i]!, 1] })),
+  ...numbersOn(DESKS, ([at]) => Math.abs(at) < PEW.aisle + PEW.apart),
   ...TUBE.across.flatMap((at) => across(3, TUBE.length).map((along): Piece => ({ asset: "tube", at: [at, HALL.floor + TUBE.up + Math.abs(at) / 5, HALL.far / 2 + along] }))),
 ];
 const SHEET: Piece = { asset: "read_it_back", at: [MUSIC_STAND[0], MUSIC_STAND[1] + 1.25, MUSIC_STAND[2] + 0.03], pitch: -0.4 };
 const STRANGER_WAITS: readonly [Vec, Vec] = [[0, HALL.floor, -66], [0, HALL.floor, -82]];
-const TYPISTS: readonly Vec[] = [...DESKS, WITHOUT_A_DESK];
+const SEATS = [...DESKS.map((at) => ({ at, hasDesk: true })), { at: WITHOUT_A_DESK, hasDesk: false }];
 const WALKERS = SIDES.flatMap((side) => upTo(WALKERS_A_SIDE).map((index) => ({ side, index, name: `walker_${side}_${index}` })));
 
 const moving: Readonly<Record<string, Piece>> = {
-  ...Object.fromEntries(TYPISTS.map((at, i) => [`typist_${i}`, { asset: "typist", at, turn: TOWARDS_THE_ORGAN }])),
-  ...Object.fromEntries(WALKERS.map(({ name }) => [name, { asset: "walker", at: HIDDEN }])),
+  ...crewOf(SEATS),
+  ...Object.fromEntries(WALKERS.map(({ name, index }) => [name, { asset: `walker_${habitOf(index)}`, at: HIDDEN }])),
   ...Object.fromEntries(upTo(MOST_GUESTS).map((i) => [`robe_${i}`, { asset: "robe", at: HIDDEN }])),
   ...Object.fromEntries(HOOKS.map((at, i) => [`hung_${i}`, { asset: "robe_hung", at }])),
   ...Object.fromEntries(PEDAL.across.flatMap((at, i): [string, Piece][] => [
     [`pedal_${i}`, { asset: "pedal", at: [at, DAIS_TOP, PEDAL.out] }],
-    [`mouth_${i}`, { asset: "mouth", at: [at, DAIS_TOP + 1.95 * (PIPE_HEIGHTS[i]! - 1), HALL.far + 0.75] }],
+    [`mouth_${i}`, { asset: "mouth", at: [at, DAIS_TOP + 1.95 * (PIPE_HEIGHTS[i]! - 1), VOICES_OUT] }],
     [`taper_${i}`, { asset: "flame", at: [MUSIC_STAND[0] + [-0.75, -0.55, 0.55, 0.75][i]!, MUSIC_STAND[1] + 1.18, MUSIC_STAND[2]] }],
   ])),
   ...Object.fromEntries(LAMPS.map(({ name, out }) => [`lamp_${name}`, { asset: "flame", at: [lampPost(out)[0], HALL.floor + 1.895, out] }])),
@@ -138,7 +159,8 @@ export default {
   run(live) {
     const ledger = new Ledger(live.log);
     let pressed: ReadonlySet<number> = new Set();
-    let [suspicion, lamp, drawnStroke] = [0, -1, -1];
+    const crew = new Crew(live, SEATS);
+    let [suspicion, lamp] = [0, -1];
     let caught: { readonly clock: number; readonly beat: number } | null = null;
     let [wasWatching, hasGone] = [false, false];
     let waitsAt = 0;
@@ -176,25 +198,27 @@ export default {
         const staredFrom = caught ? WARNED_WITHIN + (clock - caught.clock) * STARES_SPREAD : WARNED_WITHIN * suspicion;
         const attention = (at: Vec) => (you ? smooth((staredFrom - distance(at, you.at)) / 5) : 0);
         const towards = (at: Vec, turn: number) => (you && isWatching ? turnTowards(turn, bearing(at, you.at), attention(at)) : turn);
-        if (stroke !== drawnStroke || isWatching || wasWatching) {
-          for (const [i, at] of TYPISTS.entries()) {
-            const isTyping = !isSolved && stroke % 8 !== 7 && (!caught || attention(at) === 0);
-            live.move(`typist_${i}`, { asset: "typist", at, turn: towards(at, TOWARDS_THE_ORGAN), pitch: isTyping ? 0.028 * ((stroke + (i % 2)) % 2) : bow });
-          }
-        }
-        [drawnStroke, wasWatching] = [stroke, isWatching];
+        const sitters = crew.step(you, stroke, isWatching || wasWatching, (at) => {
+          const stares = isWatching ? attention(at) : 0;
+          return { turn: towards(at, TOWARDS_THE_ORGAN), bow, isTyping: !isSolved && stroke % 8 !== 7 && stares === 0, stares };
+        });
+        wasWatching = isWatching;
         const walkingBeat = caught ? caught.beat : beat - (solvedFor * TEMPO) / 60;
-        for (const { name, side, index } of WALKERS) {
-          const { at, turn, sway } = walkerAt(walkingBeat, index, side);
-          live.move(name, { asset: "walker", at, turn: towards(at, turnTowards(turn, TOWARDS_THE_ORGAN, isSolved ? 1 : 0)), roll: sway, pitch: bow });
-        }
+        const walkers = WALKERS.map(({ name, side, index }): Watcher => {
+          const { at, turn: ahead, sway } = walkerAt(walkingBeat, index, side);
+          const turn = towards(at, turnTowards(ahead, TOWARDS_THE_ORGAN, isSolved ? 1 : 0));
+          const [habit, size] = [habitOf(index), sizeOf(index)];
+          live.move(name, { asset: `walker_${habit}${you && distance(at, you.at) < SEEN_FINE_WITHIN ? "_fine" : ""}`, at, turn, roll: sway, pitch: bow, scale: [size, size, size] });
+          return { at, turn, size, hood: walkingHood(HABITS[habit]!), stares: isWatching ? attention(at) : 0 };
+        });
+        glint(live, you, [...sitters, ...walkers]);
 
         const waits = Math.max(lamp, 0);
         const spot = STRANGER_WAITS[waitsAt];
         const isLookedAt = you !== undefined && spot !== undefined && Math.cos(you.turn - bearing(you.at, spot)) > 0.3;
         if (waits !== waitsAt && !isLookedAt) waitsAt = waits;
         live.show("stranger", spot !== undefined);
-        live.show(`typist_${DESKS.length}`, spot === undefined);
+        live.show(`sitter_${DESKS.length}`, spot === undefined);
         if (you && spot) live.move("stranger", { asset: "stranger", at: spot, turn: bearing(spot, you.at) });
 
         const robed = guests.filter(({ id }) => isWearing(id));
@@ -224,7 +248,7 @@ export default {
         for (const [i, at] of PEDAL.across.entries()) {
           const isDown = treading.has(i);
           if (isDown && !pressed.has(i)) {
-            live.play(pipe(PEDALS[i]!), [at, DAIS_TOP + 2, HALL.far]);
+            live.play(pipe(PEDALS[i]!), [at, DAIS_TOP + 2, VOICES_OUT]);
             const deed = { what: tread(i) };
             if (you && pedalUnder(you.at) === i && !isSolved && answered([...deeds, deed]) !== right) ledger.tell(deed.what, clock);
           }
