@@ -13,6 +13,7 @@ const BACKUP_VOICE_DELAY_MS = 2_500;
 const SILENCE_TIMEOUT_MS = 10_000;
 const WAV_HEADER_BYTES = 44;
 const FRAME_HEADER_BYTES = 8;
+const SMALLEST_PROBE_BYTES = "32";
 const DEFAULT_OFFICE_SPEECH_BIN = "/opt/office-speech/office-speech";
 const VOICE = "ru_m5";
 
@@ -207,7 +208,10 @@ export function streamSpeechLocally(text: string, signal: AbortSignal): Promise<
 
 export async function openOfficeVoicePcm48kStereoStream(text: string, signal: AbortSignal): Promise<Readable> {
   const speech = await openOfficeVoice(text, signal);
-  const decoder = spawnPcm48kStereoDecoder(["-f", "s16le", "-ar", String(READ_ALOUD_SAMPLE_RATE), "-ac", "1"]);
+  const decoder = spawnPcm48kStereoDecoder([
+    ...["-f", "s16le", "-ar", String(READ_ALOUD_SAMPLE_RATE), "-ac", "1"],
+    ...["-probesize", SMALLEST_PROBE_BYTES],
+  ]);
   decoder.stdout.on("error", () => undefined);
   decoder.on("error", (err) => decoder.stdout.destroy(err));
   pipeline(speech, decoder.stdin, (err) => {
