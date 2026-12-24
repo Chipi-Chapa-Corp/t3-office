@@ -28,7 +28,6 @@ export interface ModelSelectorBarProps {
   readonly selection: T3ModelSelection | null;
   readonly runtimeMode: T3RuntimeMode;
   readonly interactionMode: T3InteractionMode;
-  readonly canEditModes: boolean;
   readonly disabled?: boolean;
   readonly onChangeSelection: (next: T3ModelSelection) => void;
   readonly onChangeRuntimeMode?: (next: T3RuntimeMode) => void;
@@ -108,7 +107,6 @@ const OPTION_LABELS: Readonly<Record<string, string>> = {
   variant: "Reasoning",
   serviceTier: "Tier",
   fastMode: "Fast",
-  ultracode: "Ultracode",
   webSearch: "Web",
 };
 
@@ -129,32 +127,21 @@ export function getDefaultOptionsForModel(
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
+function selectionOf(provider: T3ProviderDescriptor, model: T3ModelDescriptor): T3ModelSelection {
+  return {
+    provider: provider.driverKind,
+    instanceId: provider.providerInstanceId,
+    model: model.id,
+    options: getDefaultOptionsForModel(model),
+  };
+}
+
 export function getDefaultModelSelection(
   providers: readonly T3ProviderDescriptor[],
 ): T3ModelSelection | null {
-  for (const provider of providers) {
-    const favorite = provider.models.find((m) => m.favorite);
-    if (favorite) {
-      return {
-        provider: provider.driverKind,
-        instanceId: provider.providerInstanceId,
-        model: favorite.id,
-        options: getDefaultOptionsForModel(favorite),
-      };
-    }
-  }
-  for (const provider of providers) {
-    const first = provider.models[0];
-    if (first) {
-      return {
-        provider: provider.driverKind,
-        instanceId: provider.providerInstanceId,
-        model: first.id,
-        options: getDefaultOptionsForModel(first),
-      };
-    }
-  }
-  return null;
+  const offers = providers.flatMap((provider) => provider.models.map((model) => ({ provider, model })));
+  const offer = offers.find(({ model }) => model.favorite) ?? offers[0];
+  return offer ? selectionOf(offer.provider, offer.model) : null;
 }
 
 function humanizeToken(raw: string): string {
@@ -253,8 +240,8 @@ function formatModelDisplayName(id: string, label?: string): string {
   if (label && label.trim().length > 0) {
     return label.trim();
   }
-  const bare = id.includes("/") ? id.slice(id.lastIndexOf("/") + 1) : id;
-  return bare
+  return id
+    .slice(id.lastIndexOf("/") + 1)
     .replace(/[-_]+/g, " ")
     .replace(/\b(gpt|o\d|ai|pro|mini|nano|max|xl|v\d+(?:\.\d+)?)\b/gi, (m) => m.toUpperCase())
     .replace(/\b([a-z])([a-z]*)/g, (_, first: string, rest: string) => `${first.toUpperCase()}${rest}`);
@@ -266,7 +253,6 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
     selection,
     runtimeMode,
     interactionMode,
-    canEditModes,
     disabled = false,
     onChangeSelection,
     onChangeRuntimeMode,
@@ -283,13 +269,11 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
       const container = barRef.current;
       if (container && e.target instanceof Node && !container.contains(e.target)) {
         setOpenMenu(null);
-        setSearch("");
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setOpenMenu(null);
-        setSearch("");
       }
     };
     window.addEventListener("pointerdown", onPointerDown);
@@ -303,18 +287,12 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
   useEffect(() => {
     if (disabled && openMenu !== null) {
       setOpenMenu(null);
-      setSearch("");
     }
   }, [disabled, openMenu]);
 
   const { provider: resolvedProvider, model: resolvedModel } = useMemo(
     () => resolveSelectionContext(providers, selection),
     [providers, selection],
-  );
-
-  const totalModels = useMemo(
-    () => providers.reduce((acc, p) => acc + p.models.length, 0),
-    [providers],
   );
 
   const filteredGroups = useMemo(() => {
@@ -340,12 +318,8 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
 
       if (matched.length === 0) continue;
 
-      const sorted = [...matched].sort((a, b) => {
-        const aFav = a.favorite ? 1 : 0;
-        const bFav = b.favorite ? 1 : 0;
-        return bFav - aFav;
-      });
-      groups.push({ provider, models: sorted });
+      matched.sort((a, b) => Number(b.favorite === true) - Number(a.favorite === true));
+      groups.push({ provider, models: matched });
     }
     return groups;
   }, [providers, search]);
@@ -367,20 +341,14 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
   );
 
   const handleSelectModel = (provider: T3ProviderDescriptor, model: T3ModelDescriptor) => {
-    onChangeSelection({
-      provider: provider.driverKind,
-      instanceId: provider.providerInstanceId,
-      model: model.id,
-      options: getDefaultOptionsForModel(model),
-    });
+    onChangeSelection(selectionOf(provider, model));
     setOpenMenu(null);
-    setSearch("");
   };
 
   const handleUpdateOption = (optionId: string, value: T3ModelOptionValue) => {
     if (!selection) return;
     const nextOptions: Record<string, T3ModelOptionValue> = {
-      ...(selection.options ?? {}),
+      ...selection.options,
       [optionId]: value,
     };
     onChangeSelection({
@@ -391,9 +359,7 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
 
   const runtimeMeta = RUNTIME_MODE_META[runtimeMode];
   const interactionMeta = INTERACTION_MODE_META[interactionMode];
-  const canPickModel = !disabled && totalModels > 0;
-  const canEditInteraction = canEditModes && !disabled && Boolean(onChangeInteractionMode);
-  const canEditRuntime = canEditModes && !disabled && Boolean(onChangeRuntimeMode);
+  const canPickModel = !disabled && providers.some((p) => p.models.length > 0);
 
   return (
     <div className="model-bar" ref={barRef}>
@@ -405,13 +371,7 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
           setOpenMenu((curr) => (curr === "model" ? null : "model"));
           setSearch("");
         }}
-        title={
-          canPickModel
-            ? `Model: ${modelLabel}`
-            : selection
-              ? `Model: ${modelLabel}`
-              : "No models reported by host"
-        }
+        title={canPickModel || selection ? `Model: ${modelLabel}` : "No models reported by host"}
       >
         <ProviderLogo
           provider={resolvedProvider?.driverKind ?? selection?.provider ?? selection?.model ?? null}
@@ -438,10 +398,7 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
               return (
                 <div key={provider.providerInstanceId} className="model-group">
                   <div className="model-group-header">
-                    <ProviderLogo
-                      provider={provider.driverKind || provider.displayName}
-                      size={15}
-                    />
+                    <ProviderLogo provider={provider.driverKind} size={15} />
                     <span>{provider.displayName}</span>
                   </div>
                   {models.map((model) => {
@@ -490,8 +447,7 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
 
       {modelOptions.map((option) => {
         const rawVal =
-          selection?.options?.[option.id] ?? option.default ?? option.values[0];
-        if (rawVal === undefined) return null;
+          selection?.options?.[option.id] ?? option.default ?? option.values[0]!;
 
         if (isBooleanOption(option)) {
           const active = rawVal === true;
@@ -558,7 +514,7 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
       })}
 
       <div className="model-bar-modes">
-        {canEditInteraction ? (
+        {onChangeInteractionMode && !disabled ? (
           <div className="model-pill-anchor">
             <button
               type="button"
@@ -586,7 +542,7 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
                       aria-checked={selected}
                       className={`model-mini-item ${selected ? "is-selected" : ""}`}
                       onClick={() => {
-                        onChangeInteractionMode?.(mode);
+                        onChangeInteractionMode(mode);
                         setOpenMenu(null);
                       }}
                     >
@@ -611,7 +567,7 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
           </span>
         )}
 
-        {canEditRuntime ? (
+        {onChangeRuntimeMode && !disabled ? (
           <div className="model-pill-anchor">
             <button
               type="button"
@@ -637,7 +593,7 @@ export const ModelSelectorBar = memo(function ModelSelectorBar(props: ModelSelec
                       aria-checked={selected}
                       className={`model-mini-item ${selected ? "is-selected" : ""}`}
                       onClick={() => {
-                        onChangeRuntimeMode?.(mode);
+                        onChangeRuntimeMode(mode);
                         setOpenMenu(null);
                       }}
                     >

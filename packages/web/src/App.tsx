@@ -2534,7 +2534,6 @@ export function App() {
         selection={activeThreadModelSelection}
         runtimeMode={activeThreadRuntimeMode}
         interactionMode={activeThreadInteractionMode}
-        canEditModes={false}
         disabled={activeComposerDisabled}
         onChangeSelection={handleConfigureActiveThread}
       />
@@ -3193,7 +3192,6 @@ export function App() {
                         selection={quickModelSelection}
                         runtimeMode={quickRuntimeMode}
                         interactionMode={quickInteractionMode}
-                        canEditModes
                         onChangeSelection={handleChangeQuickModelSelection}
                         onChangeRuntimeMode={handleChangeQuickRuntimeMode}
                         onChangeInteractionMode={handleChangeQuickInteractionMode}
