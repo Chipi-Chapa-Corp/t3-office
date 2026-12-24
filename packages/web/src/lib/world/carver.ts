@@ -451,6 +451,29 @@ export class Carver {
     this.#emit(IN_PLACE, 0, {}, smooth, skins);
   }
 
+  loft(rings: readonly (readonly Vec[])[], inside: Vec, skinOf: (row: number, side: number) => Skin, smooth = 80): void {
+    const sides = Math.max(...rings.map(({ length }) => length));
+    const skins: Skin[] = [];
+    draft.clear();
+    const starts = rings.map((ring) => {
+      const start = draft.pointCount;
+      for (const [x, y, z] of ring) draft.point(x, y, z);
+      return start;
+    });
+    const spotOf = (row: number, side: number): number => starts[row]! + (side % rings[row]!.length);
+    for (let row = 1; row < rings.length; row += 1) {
+      for (let side = 0; side < sides; side += 1) {
+        const [a, b, c, d] = [spotOf(row - 1, side), spotOf(row - 1, side + 1), spotOf(row, side + 1), spotOf(row, side)];
+        if (a === b) draft.triangle(a, c, d);
+        else if (c === d) draft.triangle(a, b, c);
+        else draft.quad(a, b, c, d);
+        skins.push(skinOf(row - 1, side));
+      }
+    }
+    draft.faceOutward(inside);
+    this.#emit(IN_PLACE, 0, {}, smooth, skins);
+  }
+
   #codeOf({ glow, paint, glass, sway, code }: Finish): number {
     if (glow) return GLOW_CODE;
     if (paint) return PAINT_CODE;

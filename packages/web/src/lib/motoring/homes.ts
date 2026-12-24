@@ -6,7 +6,7 @@ import type { MotorHome } from "./models.ts";
 const NEAREST_TO_THE_LANE = 6;
 
 export const TIME_MACHINE = "motor:delorean-1";
-const STAINLESS = 0xc2cad2;
+const STAINLESS = 0xa3acb5;
 
 export const parkHidden = ({ town }: Pick<Neighbourhood, "town">): readonly MotorHome[] =>
   town.placements.filter(({ asset }) => asset === "skid_marks").map(({ x, z, rotY }) => ({ id: TIME_MACHINE, model: "delorean", x, z, yaw: rotY, paint: STAINLESS, key: null }));

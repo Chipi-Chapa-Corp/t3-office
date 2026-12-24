@@ -679,7 +679,7 @@ describe("the time machine", () => {
   it("erases who is late", () => {
     const { ground, machine } = leave();
     ground.stand(40, 0);
-    ground.wait(140);
+    ground.wait(141);
     expect(machine.bearing.head).toBeLessThan(0.6);
     ground.wait(12);
     expect(ground.said.at(-1)).toBe("ERASED FROM EXISTENCE");
