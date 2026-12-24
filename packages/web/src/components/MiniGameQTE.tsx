@@ -96,26 +96,13 @@ function readRecord(payload: Readonly<Record<string, unknown>>, key: string): Re
 }
 
 function exitPointerLockSafe(): void {
-  if (document.pointerLockElement) {
-    try {
-      document.exitPointerLock();
-    } catch {
-      void 0;
-    }
-  }
+  if (document.pointerLockElement) document.exitPointerLock();
 }
 
 function requestPointerLockSafe(target: Element | null): void {
   if (!target || typeof target.requestPointerLock !== "function") return;
   if (document.pointerLockElement === target) return;
-  try {
-    const res = target.requestPointerLock() as unknown;
-    if (res && typeof (res as Promise<void>).catch === "function") {
-      (res as Promise<void>).catch(() => undefined);
-    }
-  } catch {
-    void 0;
-  }
+  Promise.resolve(target.requestPointerLock()).catch(() => undefined);
 }
 
 function useCallout() {
@@ -209,16 +196,6 @@ function createEmptySlots(count: number): TableSlot[] {
     id: "",
     name: "",
     ready: false,
-  }));
-}
-
-function serializeSlots(slots: readonly TableSlot[]): Array<Record<string, unknown>> {
-  return slots.map((s) => ({
-    index: s.index,
-    kind: s.kind,
-    id: s.id,
-    name: s.name,
-    ready: s.ready,
   }));
 }
 
@@ -384,7 +361,7 @@ function useTableMatch(params: {
           phase: "playing",
           matchId: matchIdRef.current,
           hostActorId: hostActorIdRef.current,
-          slots: serializeSlots(slotsRef.current),
+          slots: slotsRef.current,
           state: snapshot,
         };
         if (sub !== undefined) {
@@ -407,7 +384,7 @@ function useTableMatch(params: {
         phase: "playing",
         matchId: matchIdRef.current,
         hostActorId: hostActorIdRef.current,
-        slots: serializeSlots(slotsRef.current),
+        slots: slotsRef.current,
         state: snapshot,
       };
       if (sub !== undefined) {
@@ -446,7 +423,7 @@ function useTableMatch(params: {
               phase: "playing",
               matchId: matchIdRef.current,
               hostActorId: myId,
-              slots: serializeSlots(slotsRef.current),
+              slots: slotsRef.current,
               state: snapshot,
             };
             if (sub !== undefined) {
@@ -467,7 +444,7 @@ function useTableMatch(params: {
               phase: phaseRef.current,
               matchId: matchIdRef.current,
               hostActorId: hostActorIdRef.current,
-              slots: serializeSlots(slotsRef.current),
+              slots: slotsRef.current,
               rev: revRef.current,
             };
             if (sub !== undefined) {
@@ -728,7 +705,7 @@ function useTableMatch(params: {
       senderId: myId,
       matchId: nextMatchId,
       hostActorId: nextHost,
-      slots: serializeSlots(cur),
+      slots: cur,
     };
     if (sub !== undefined) {
       payload.subGame = sub;
@@ -745,7 +722,7 @@ function useTableMatch(params: {
     sendRef.current?.(furnitureId, kind, {
       type: "match_lobby",
       senderId: myId,
-      slots: serializeSlots(slotsRef.current),
+      slots: slotsRef.current,
       rev: revRef.current,
     });
     onReturnToLobbyRef.current?.();
@@ -1575,12 +1552,8 @@ function BlitzChessGame(props: MiniGameQTEProps) {
       setSelectedSq(null);
       setDoneSummary(null);
     },
-    onMatchStart: () => {
-      resetBoard();
-    },
-    onReturnToLobby: () => {
-      resetBoard();
-    },
+    onMatchStart: resetBoard,
+    onReturnToLobby: resetBoard,
   });
 
   const myColor: ChessColor | null =
@@ -1595,14 +1568,6 @@ function BlitzChessGame(props: MiniGameQTEProps) {
   isSpectatorRef.current = table.isSpectator;
   const matchIdRef = useRef(table.matchId);
   matchIdRef.current = table.matchId;
-
-  useEffect(() => {
-    return () => {
-      if (botTimerRef.current !== null) {
-        window.clearTimeout(botTimerRef.current);
-      }
-    };
-  }, []);
 
   const concludeMatch = useCallback(
     (winnerColor: ChessColor | null, summary: string) => {
@@ -1621,11 +1586,7 @@ function BlitzChessGame(props: MiniGameQTEProps) {
       const rivalCaps = mine === "w" ? capturesRef.current.b : capturesRef.current.w;
       const won = winnerColor === null ? myCaps >= rivalCaps : winnerColor === mine;
       const score = winnerColor === null ? 6 + myCaps : won ? 15 + myCaps * 2 : Math.max(2, myCaps);
-      if (won) {
-        soundEngine.cue("slotWin");
-      } else {
-        soundEngine.cue("miss");
-      }
+      soundEngine.cue(won ? "slotWin" : "miss");
       onFinish(game.furnitureId, score, won, summary);
     },
     [game.furnitureId, onFinish, soundEngine, table.markEnded],
@@ -1734,9 +1695,6 @@ function BlitzChessGame(props: MiniGameQTEProps) {
     if (table.phase !== "playing" || !table.isMatchHost || finishedRef.current) return;
     const activeSlot = turn === "w" ? table.slots[0] : table.slots[1];
     if (!activeSlot || activeSlot.kind !== "bot") return;
-    if (botTimerRef.current !== null) {
-      window.clearTimeout(botTimerRef.current);
-    }
     const botColor = turn;
     const thinkDelay = Math.round(360 + Math.random() * 280);
     botTimerRef.current = window.setTimeout(() => {
@@ -1968,7 +1926,6 @@ function PingPongGame(props: MiniGameQTEProps) {
   const [doneSummary, setDoneSummary] = useState<string | null>(null);
   const { callout, impactClass, pushCallout, clearCallout } = useCallout();
   const [swingTick, setSwingTick] = useState(0);
-  const [farSwingTick, setFarSwingTick] = useState(0);
 
   const playfieldRef = useRef<HTMLDivElement | null>(null);
   const ballWrapRef = useRef<HTMLDivElement | null>(null);
@@ -2188,11 +2145,7 @@ function PingPongGame(props: MiniGameQTEProps) {
       const myPts = mine === 0 ? s0 : s1;
       const rivalPts = mine === 0 ? s1 : s0;
       const won = myPts > rivalPts;
-      if (won) {
-        soundEngine.cue("slotWin");
-      } else {
-        soundEngine.cue("miss");
-      }
+      soundEngine.cue(won ? "slotWin" : "miss");
       onFinish(game.furnitureId, myPts, won, summary);
     },
     [game.furnitureId, onFinish, soundEngine, table.markEnded],
@@ -2398,15 +2351,7 @@ function PingPongGame(props: MiniGameQTEProps) {
       if (evMatchId !== null && Math.trunc(evMatchId) !== matchIdRef.current) continue;
 
       const type = readString(ev.payload, "type");
-      if (type === "pp_paddle" && !isSpectatorRef.current) {
-        const rx = readNumber(ev.payload, "x");
-        const rvx = readNumber(ev.payload, "vx") ?? 0;
-        if (rx !== null) {
-          physRef.current.remoteRivalTargetX = clamp(1 - rx, 0.06, 0.94);
-          physRef.current.remoteRivalVx = clamp(-rvx, -3, 3);
-          physRef.current.remoteRivalUpdatedAt = performance.now();
-        }
-      } else if (type === "pp_return" && !isSpectatorRef.current) {
+      if (type === "pp_return" && !isSpectatorRef.current) {
         const x = readNumber(ev.payload, "x");
         const vx = readNumber(ev.payload, "vx");
         const speed = readNumber(ev.payload, "speed");
@@ -2601,23 +2546,12 @@ function PingPongGame(props: MiniGameQTEProps) {
   }, [onClose, triggerSmash]);
 
   useEffect(() => {
-    const el = playfieldRef.current;
-    if (el) {
-      sizeRef.current = { w: el.clientWidth, h: el.clientHeight };
-    }
-    const observer =
-      el && typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver((entries) => {
-            const entry = entries[0];
-            if (entry) {
-              sizeRef.current = {
-                w: entry.contentRect.width,
-                h: entry.contentRect.height,
-              };
-            }
-          })
-        : null;
-    if (observer && el) observer.observe(el);
+    const el = playfieldRef.current!;
+    sizeRef.current = { w: el.clientWidth, h: el.clientHeight };
+    const observer = new ResizeObserver(([entry]) => {
+      sizeRef.current = { w: entry!.contentRect.width, h: entry!.contentRect.height };
+    });
+    observer.observe(el);
 
     let raf = 0;
     let prev = performance.now();
@@ -2828,13 +2762,6 @@ function PingPongGame(props: MiniGameQTEProps) {
         }
       }
 
-      if (sizeRef.current.w <= 0 && playfieldRef.current) {
-        sizeRef.current = {
-          w: playfieldRef.current.clientWidth,
-          h: playfieldRef.current.clientHeight,
-        };
-      }
-
       const { w, h } = sizeRef.current;
       const bx = p.ballX * w;
       const by = p.ballY * h;
@@ -2875,7 +2802,7 @@ function PingPongGame(props: MiniGameQTEProps) {
     raf = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(raf);
-      observer?.disconnect();
+      observer.disconnect();
     };
   }, [applyPoint, assignBotReaction, game.furnitureId, onSendMatchEvent, pushCallout, soundEngine, table.myId]);
 
@@ -2945,10 +2872,7 @@ function PingPongGame(props: MiniGameQTEProps) {
               <span className="qte-pp-post-h is-right" />
             </div>
             <div className="qte-pp-far-paddle" ref={farPaddleRef} aria-hidden="true">
-              <div
-                key={`fsw-${farSwingTick}`}
-                className={`qte-pp-paddle-body ${farSwingTick > 0 ? "is-swinging" : ""}`}
-              >
+              <div className="qte-pp-paddle-body">
                 <PingPongPaddleSvg tone="rival" />
               </div>
             </div>
@@ -3074,11 +2998,7 @@ function SynthJamGame(props: MiniGameQTEProps) {
       const won = isPvp ? finalScore >= rivalScoreRef.current : finalScore >= 24;
       const summary = `${game.playerName} · ${finalScore} pts (${bestCombo}x)`;
       setDoneSummary(summary);
-      if (won) {
-        soundEngine.cue("slotWin");
-      } else {
-        soundEngine.cue("miss");
-      }
+      soundEngine.cue(won ? "slotWin" : "miss");
       onFinish(game.furnitureId, finalScore, won, summary);
     },
     [game.furnitureId, game.playerName, isPvp, onFinish, soundEngine],
@@ -3529,8 +3449,7 @@ function createInvaderWave(wave: number, startId: number): { readonly items: Inv
       const kind: InvaderEntity["kind"] =
         r === 0 && wave >= 2 ? "cruiser" : r === 0 || (c + r) % 3 === 0 ? "striker" : "scout";
       const maxHp = kind === "cruiser" ? 2 : 1;
-      const spacing = 0.78 / Math.max(1, cols - 1);
-      const x = cols === 1 ? 0.5 : 0.11 + c * spacing;
+      const x = 0.11 + c * (0.78 / (cols - 1));
       const y = -0.05 - r * 0.14;
       const baseFire = kind === "cruiser" ? 2.4 : kind === "striker" ? 2.1 : 1.9;
       items.push({
@@ -3652,11 +3571,7 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
       const won = isPvp ? finalScore >= rivalScoreRef.current : finalScore >= 120 || reachedWave >= 3;
       const summary = `${game.playerName} · ${finalScore} pts (W${reachedWave})`;
       setDoneSummary(summary);
-      if (won) {
-        soundEngine.cue("slotWin");
-      } else {
-        soundEngine.cue("miss");
-      }
+      soundEngine.cue(won ? "slotWin" : "miss");
       onFinish(game.furnitureId, finalScore, won, summary);
     },
     [game.furnitureId, game.playerName, isPvp, onFinish, soundEngine],
@@ -4624,11 +4539,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
       }
 
       const won = winnerSeat === mine;
-      if (won) {
-        soundEngine.cue("slotWin");
-      } else {
-        soundEngine.cue("miss");
-      }
+      soundEngine.cue(won ? "slotWin" : "miss");
       const myPts = finalWins[mine] ?? 0;
       onFinish(
         furnitureId,
@@ -4863,12 +4774,7 @@ function PartyDuelBoard(props: PartyBoardProps) {
       remainingDrawMs:
         phaseRef.current === "waiting" ? Math.max(0, Math.round(expectedDrawAtRef.current - performance.now())) : 0,
       wins: [winsRef.current[0], winsRef.current[1], winsRef.current[2]],
-      roundResults: Array.from(reactionsMapRef.current.values()).map((r) => ({
-        seatIndex: r.seatIndex,
-        name: r.name,
-        ms: r.ms,
-        falseStart: r.falseStart,
-      })),
+      roundResults: Array.from(reactionsMapRef.current.values()),
     }));
     registerSnapshotApplier((snap) => {
       clearTimers();
@@ -5382,11 +5288,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       }
 
       const won = winnerSeat === mine;
-      if (won) {
-        soundEngine.cue("slotWin");
-      } else {
-        soundEngine.cue("miss");
-      }
+      soundEngine.cue(won ? "slotWin" : "miss");
       onFinish(furnitureId, (finalScores[mine] ?? 0) * 15, won, summary);
     },
     [clearShowingTimers, clearTimers, furnitureId, onFinish, soundEngine, table.markEnded],
@@ -5631,11 +5533,7 @@ function PartyMemoryBoard(props: PartyBoardProps) {
       round: roundRef.current,
       scores: [scoresRef.current[0], scoresRef.current[1], scoresRef.current[2]],
       pattern: Array.from(patternRef.current),
-      progress: progressRef.current.map((p) => ({
-        step: p.step,
-        done: p.done,
-        fault: p.fault,
-      })),
+      progress: progressRef.current,
     }));
     registerSnapshotApplier((snap) => {
       clearTimers();
