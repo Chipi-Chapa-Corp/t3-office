@@ -14,6 +14,8 @@ interface Guest {
   readonly z: number;
 }
 
+export const KEEPER_GIRTH = 0.26;
+
 const WELCOME_SECONDS = 3.4;
 const WAVE = { from: 0.35, seconds: 1.7 } as const;
 const AT_THE_COUNTER = 2.4;

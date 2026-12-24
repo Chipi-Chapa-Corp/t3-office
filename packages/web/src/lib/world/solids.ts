@@ -1,7 +1,7 @@
 import { type Collider, createCollider, type OfficeLayout, type PlacedFurniture, placeSolids, WORLD_SCALE } from "@t3-office/protocol";
-import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import type { CityPlan } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
+import { KEEPER_GIRTH } from "./keeper.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
 import { type Building, type Disc, inQuad, type Placement, SHRUBS, type Stance, toWorldSpot } from "./plan.ts";
@@ -53,7 +53,7 @@ function collideRoom({ building, halfWidth, back, doorX }: Shop): Collider[] {
 }
 
 function collideKeeper({ x, z }: Stance): Collider {
-  return createCollider(x / WORLD_SCALE, z / WORLD_SCALE, 0, 0, 1.75, 0, PLAYER_COLLISION_RADIUS);
+  return createCollider(x / WORLD_SCALE, z / WORLD_SCALE, 0, 0, 1.75, 0, KEEPER_GIRTH / WORLD_SCALE);
 }
 
 function collideBuilding(building: Building): Collider[] {

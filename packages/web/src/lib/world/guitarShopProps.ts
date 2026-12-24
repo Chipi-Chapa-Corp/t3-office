@@ -157,9 +157,9 @@ export const GUITAR_SHOP_PROPS: Readonly<Record<string, () => Carver>> = {
       a.cylinder(r - 0.008, 0.008, [x, y, z + h + 0.004], skin, 0, 16);
       for (let i = 0; i < 3; i += 1) if (z < 0.6) a.tube([[x, y, z], [x + Math.cos(i * 2.1) * 0.2, y + Math.sin(i * 2.1) * 0.2, 0.01]], 0.009, STEEL, 5);
     }
-    for (const [x, z] of [[-0.42, 1.12], [0.46, 1.2]] as const) {
+    for (const [x, z] of [[-0.42, 0.9], [0.46, 0.96]] as const) {
       a.cylinder(0.012, z, [x, 0.22, 0], STEEL, 0, 5);
-      a.lathe([[0.22, 0], [0.04, 0.03], [0, 0.04]], [x, 0.22, z], 0xa8833c, 18, { turn: [0.16, 0, 0] });
+      a.lathe([[0.19, 0], [0.04, 0.03], [0, 0.04]], [x, 0.22, z], 0xa8833c, 18, { turn: [0.16, 0, 0] });
     }
     return a;
   },
