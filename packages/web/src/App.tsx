@@ -2529,6 +2529,7 @@ export function App() {
             onHitByCar={handleHitByCar}
             thingStore={thingStore}
             arcadeStore={arcadeStore}
+            benchStore={benchStore}
             onThing={handleThing}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}
