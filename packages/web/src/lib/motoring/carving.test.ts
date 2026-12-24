@@ -14,11 +14,13 @@ const cornersOf = (name: string) => {
 };
 
 describe.each(Object.keys(MODELS) as ModelName[])("the carved %s", (name) => {
-  const { handling, places, doors } = MODELS[name];
+  const { handling, places, doors, wheels } = MODELS[name];
 
   it.each([name, name + PARTS.far])("%s is as large as the box that bumps into things", (part) => {
     const { low, high } = partOf(part);
-    const [halfWidth, front, back] = [high[0] * KIT_UNIT, high[2] * KIT_UNIT, -low[2] * KIT_UNIT];
+    const halfWidth = high[0] * KIT_UNIT;
+    const front = Math.max(high[2] * KIT_UNIT, wheels.front.at + wheels.radius);
+    const back = Math.max(-low[2] * KIT_UNIT, wheels.radius - wheels.rear.at);
     expect(halfWidth).toBeGreaterThan(handling.halfWidth - 0.06);
     expect(halfWidth).toBeLessThan(handling.halfWidth + MIRRORS);
     for (const end of [front, back]) expect(Math.abs(end - handling.halfLength)).toBeLessThan(0.12);
