@@ -3,10 +3,6 @@ import { openSheet, type Texture, TEXTURE_NAMES, TEXTURES, weave } from "./sheet
 import { noise } from "./weaves.ts";
 
 type Paint = (u: number, v: number) => number;
-interface Look {
-  readonly tone: Paint;
-  readonly shine: Paint;
-}
 
 interface Pebble {
   readonly id: number;
@@ -32,10 +28,30 @@ function pebbles(cells: number): (u: number, v: number) => Pebble {
   };
 }
 
-const TURN = Math.PI * 2;
+function hairs(cells: number, thickness: number): Paint {
+  return (u, v) => {
+    const [x, y] = [u * cells, v * cells];
+    const [column, row] = [Math.floor(x), Math.floor(y)];
+    let lightest = 0;
+    for (let i = -1; i <= 1; i += 1) {
+      for (let j = -1; j <= 1; j += 1) {
+        const [wrappedX, wrappedY] = [(column + i + cells) % cells, (row + j + cells) % cells];
+        const way = hash(wrappedX + 11, wrappedY + 5) * Math.PI;
+        const [dx, dy] = [x - column - i - hash(wrappedX, wrappedY + 23), y - row - j - hash(wrappedX + 59, wrappedY)];
+        const along = Math.abs(dx * Math.cos(way) + dy * Math.sin(way));
+        const aside = Math.abs(dy * Math.cos(way) - dx * Math.sin(way) + 0.25 * along * along);
+        lightest = Math.max(lightest, smoothstep(thickness, 0, aside) * smoothstep(0.95, 0.6, along) * (0.4 + 0.6 * hash(wrappedX + 83, wrappedY + 7)));
+      }
+    }
+    return lightest;
+  };
+}
+
 const [slow, broad, streaks, fineStreaks, pores] = [noise(2, 5), noise(3, 24), noise(4, 72), noise(6, 128), noise(28, 128)];
 const [blotches, grains, lint, crossLint] = [noise(9), noise(96), noise(24, 128), noise(128, 24)];
-const [hides, chips] = [pebbles(26), pebbles(13)];
+const [hides, chips, crystals] = [pebbles(16), pebbles(13), pebbles(44)];
+const [longHairs, shortHairs] = [hairs(17, 0.12), hairs(29, 0.16)];
+const LINEN_THREADS = 24;
 
 function yearRing(u: number, v: number): number {
   return fract(v * 7 + 0.7 * slow(u, v) + 0.3 * broad(u, v));
@@ -63,37 +79,25 @@ function stitch(u: number, v: number): number {
   return Math.max(0, 1 - distance(side / 0.25, wrapped / 0.62));
 }
 
-const LOOKS: Record<Texture, Look> = {
-  wood: {
-    tone: (u, v) => 0.6 + 0.24 * smoothstep(0, 0.75, yearRing(u, v)) * smoothstep(1, 0.88, yearRing(u, v)) + 0.16 * (streaks(u, v) - 0.5) + 0.1 * (fineStreaks(u, v) - 0.5) - 0.3 * pore(u, v),
-    shine: (u, v) => 0.8 - 0.7 * pore(u, v) - 0.2 * streaks(u, v),
+const PAINTS: Record<Texture, Paint> = {
+  wood: (u, v) => 0.6 + 0.24 * smoothstep(0, 0.75, yearRing(u, v)) * smoothstep(1, 0.88, yearRing(u, v)) + 0.16 * (streaks(u, v) - 0.5) + 0.1 * (fineStreaks(u, v) - 0.5) - 0.3 * pore(u, v),
+  endGrain: (u, v) => 0.4 + 0.26 * smoothstep(0, 0.7, trunkRing(u, v)) + 0.12 * (grains(u, v) - 0.5),
+  brushed: (u, v) => 0.5 + 0.24 * (streaks(u, v) - 0.5) + 0.3 * (fineStreaks(u, v) - 0.5),
+  linen: (u, v) => 0.3 + 0.42 * thread(u, v, LINEN_THREADS, LINEN_THREADS)[0] + 0.14 * (thread(u, v, LINEN_THREADS, LINEN_THREADS)[1] ? lint(u, v) : crossLint(u, v)),
+  knit: (u, v) => 0.22 + 0.62 * Math.sqrt(stitch(u, v)) + 0.12 * (grains(u, v) - 0.5),
+  felt: (u, v) => 0.36 + 0.3 * longHairs(u, v) + 0.2 * shortHairs(u, v) + 0.2 * (blotches(u, v) - 0.5) + 0.1 * (grains(u, v) - 0.5),
+  leather: (u, v) => 0.2 + 0.36 * smoothstep(0, 0.5, hides(u, v).gap) + 0.16 * (blotches(u, v) - 0.5) + 0.1 * (hides(u, v).id - 0.5),
+  wicker: (u, v) => 0.12 + 0.72 * Math.max(0, thread(u, v, 8, 20)[0]) ** 0.7 + 0.1 * (lint(u, v) - 0.5),
+  terrazzo: (u, v) => {
+    const { id, nearest } = chips(u, v);
+    const isChip = covers((nearest - 0.16 - 0.3 * fract(id * 7)) / 13, 1 / TEXTURES.size);
+    return 0.5 + isChip * (0.7 * fract(id * 13) - 0.35) + 0.05 * (grains(u, v) - 0.5);
   },
-  endGrain: { tone: (u, v) => 0.4 + 0.26 * smoothstep(0, 0.7, trunkRing(u, v)) + 0.12 * (grains(u, v) - 0.5), shine: () => 0.25 },
-  brushed: { tone: (u, v) => 0.5 + 0.24 * (streaks(u, v) - 0.5) + 0.3 * (fineStreaks(u, v) - 0.5), shine: (u, v) => 0.35 + 0.65 * fineStreaks(u, v) },
-  linen: {
-    tone: (u, v) => 0.3 + 0.42 * thread(u, v, 48, 48)[0] + 0.14 * (thread(u, v, 48, 48)[1] ? lint(u, v) : crossLint(u, v)),
-    shine: (u, v) => thread(u, v, 48, 48)[0],
-  },
-  knit: { tone: (u, v) => 0.22 + 0.62 * Math.sqrt(stitch(u, v)) + 0.12 * (grains(u, v) - 0.5), shine: (u, v) => stitch(u, v) },
-  fibre: { tone: (u, v) => 0.5 + 0.3 * (lint(u, v) - 0.5) + 0.3 * (crossLint(u, v) - 0.5) + 0.16 * (blotches(u, v) - 0.5), shine: (u, v) => 0.5 + 0.5 * (lint(u, v) - crossLint(u, v)) },
-  leather: {
-    tone: (u, v) => 0.3 + 0.26 * smoothstep(0, 0.35, hides(u, v).gap) + 0.12 * (blotches(u, v) - 0.5) + 0.06 * hides(u, v).id,
-    shine: (u, v) => smoothstep(0.05, 0.5, hides(u, v).gap),
-  },
-  wicker: { tone: (u, v) => 0.12 + 0.72 * Math.max(0, thread(u, v, 8, 20)[0]) ** 0.7 + 0.1 * (lint(u, v) - 0.5), shine: (u, v) => thread(u, v, 8, 20)[0] },
-  terrazzo: {
-    tone: (u, v) => {
-      const { id, nearest } = chips(u, v);
-      const isChip = covers((nearest - 0.16 - 0.3 * fract(id * 7)) / 13, 1 / TEXTURES.size);
-      return 0.5 + isChip * (0.7 * fract(id * 13) - 0.35) + 0.05 * (grains(u, v) - 0.5);
-    },
-    shine: () => 1,
-  },
-  speck: { tone: (u, v) => 0.5 + 0.22 * (blotches(u, v) - 0.5) + 0.34 * (grains(u, v) - 0.5), shine: (u, v) => 0.3 + 0.7 * grains(u, v) },
+  stone: (u, v) => 0.5 + 0.6 * (crystals(u, v).id - 0.5) * smoothstep(0, 0.2, crystals(u, v).gap) + 0.24 * (blotches(u, v) - 0.5) + 0.1 * (grains(u, v) - 0.5),
 };
 
 export function paintTextures(): Uint8ClampedArray<ArrayBuffer> {
   const sheet = openSheet(TEXTURES);
-  TEXTURE_NAMES.forEach((name, layer) => weave(sheet, TEXTURES, layer, LOOKS[name].tone, LOOKS[name].shine));
+  TEXTURE_NAMES.forEach((name, layer) => weave(sheet, TEXTURES, layer, PAINTS[name]));
   return sheet;
 }

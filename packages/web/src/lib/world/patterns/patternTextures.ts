@@ -4,8 +4,8 @@ import { MURALS, type Painted, PICTURES, type Sheet, TEXTURES, WEAVES } from "./
 
 export const patternUniforms = { uWeaves: { value: null as THREE.Texture | null }, uPictures: { value: null as THREE.Texture | null }, uMurals: { value: null as THREE.Texture | null } };
 
-const GREY = new Uint8ClampedArray([128, 128]);
-const blank = () => wrap(GREY, { size: 1, layers: 1, channels: 2 }, THREE.RGFormat, THREE.RepeatWrapping);
+const GREY = new Uint8ClampedArray([128]);
+const blank = () => wrap(GREY, { size: 1, layers: 1, channels: 1 }, THREE.RedFormat, THREE.RepeatWrapping);
 export const textureUniforms = { uTextures: { value: blank() } };
 
 function wrap(pixels: Painted["weaves"], { size, layers }: Sheet, format: THREE.PixelFormat, wrapping: THREE.Wrapping): THREE.DataArrayTexture {
@@ -28,7 +28,7 @@ export function hangPatterns({ weaves, pictures, murals }: Painted): void {
 
 export function hangTextures(pixels: Uint8ClampedArray<ArrayBuffer>): void {
   textureUniforms.uTextures.value.dispose();
-  textureUniforms.uTextures.value = wrap(pixels, TEXTURES, THREE.RGFormat, THREE.RepeatWrapping);
+  textureUniforms.uTextures.value = wrap(pixels, TEXTURES, THREE.RedFormat, THREE.RepeatWrapping);
 }
 
 onRelease(() => {

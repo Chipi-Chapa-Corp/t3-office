@@ -132,7 +132,7 @@ float warmth = 0.0;
 vec2 leafGrain = fwidth(vLeaf);
 vec3 bedAcross = dFdx(vBed);
 vec3 bedUp = dFdy(vBed);
-if (vCode < 99.5) kitTone *= materialAt(int(vCode) - 1, vBed, bedAcross, bedUp, vSeed).x;
+if (vCode < 99.5) kitTone *= materialAt(int(vCode) - 1, vBed, bedAcross, bedUp, vSeed);
 if (vSkin > ${DRIFT_SKIN - 0.5}) {
   float blur = max(leafGrain.x, leafGrain.y);
   vec4 leaf = leafCard(vLeaf, int(vCard.x), vCard.y, blur);

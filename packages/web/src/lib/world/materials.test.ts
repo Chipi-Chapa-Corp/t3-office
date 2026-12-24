@@ -2,8 +2,12 @@ import { expect, it } from "vitest";
 import { Carver, type Finish } from "./carver.ts";
 import { MATTE_CODE } from "./kitFormat.ts";
 import { type Material, materialCode, MATERIALS } from "./materials.ts";
+import { TEXTURE_NAMES, TEXTURES } from "./patterns/sheet.ts";
+import { paintTextures } from "./patterns/textures.ts";
 
 const GLASS_FROM = 100;
+const SEEN_FROM_A_METRE = 0.003;
+const FAINTEST = 0.035;
 const UPRIGHT = [Math.PI / 2, 0, 0] as const;
 
 function codesOf(draw: (a: Carver) => void): number[] {
@@ -40,4 +44,24 @@ it("keeps the grain of a board that is cut in half to be mirrored", () => {
 
 it("leaves a form without a material as it was", () => {
   expect(codesOf(board({}))).toEqual([MATTE_CODE]);
+});
+
+function contrastFromAMetre(painted: Uint8ClampedArray, { texture, metres: [along, across], tones: [low, high] }: (typeof MATERIALS)[Material]): number {
+  const { size } = TEXTURES;
+  const [wide, tall] = [along, across].map((metres) => Math.max(1, Math.round((SEEN_FROM_A_METRE / metres) * size))) as [number, number];
+  const start = TEXTURE_NAMES.indexOf(texture) * size * size;
+  const spots = Array.from({ length: Math.floor(size / wide) * Math.floor(size / tall) }, (_, i) => {
+    const [column, row] = [(i % Math.floor(size / wide)) * wide, Math.floor(i / Math.floor(size / wide)) * tall];
+    let sum = 0;
+    for (let y = row; y < row + tall; y += 1) for (let x = column; x < column + wide; x += 1) sum += painted[start + y * size + x]!;
+    return low + ((high - low) * sum) / (wide * tall * 255);
+  });
+  const mean = spots.reduce((sum, spot) => sum + spot, 0) / spots.length;
+  return Math.sqrt(spots.reduce((sum, spot) => sum + (spot - mean) ** 2, 0) / spots.length) / mean;
+}
+
+it("shows what a thing is made of from a metre away", () => {
+  const painted = paintTextures();
+  const faint = Object.entries(MATERIALS).map(([name, material]) => [name, contrastFromAMetre(painted, material)] as const).filter(([, contrast]) => contrast < FAINTEST);
+  expect(faint).toEqual([]);
 });
