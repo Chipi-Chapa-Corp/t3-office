@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  type Course,
   type Departure,
   findOfficeArea,
   isOfficeArea,
@@ -11,6 +12,7 @@ import {
   MOST_MADE,
   shareOf,
   type OfficeLayout,
+  spotOf,
   type ThingPlace,
   type ThingState,
   ThingStateSchema,
@@ -21,11 +23,13 @@ export const HOLDER_GRACE_MS = 60_000;
 export const ABANDONED_AFTER_MS = 10 * 60_000;
 export const REFILLED_AFTER_MS = 3 * 60_000;
 const MOST_THINGS = 2_000;
-export const MOST_PHOTOS = 40;
+export const MOST_LYING: Readonly<Record<string, number>> = { goods: 200, photo: 40 };
+const HARD_LIMIT = 2;
 
 export interface Surroundings {
   readonly layout: OfficeLayout;
   isPresent(avatarId: string): boolean;
+  isWatched(id: string): boolean;
 }
 
 function isIndoors({ frame, spot }: LeftPlace, layout: OfficeLayout): boolean {
@@ -71,6 +75,7 @@ export class ThingRegistry {
   readonly #now: () => number;
   readonly #moved: Map<string, Situation>;
   readonly #adriftSince = new Map<string, number>();
+  readonly #underway = new Map<string, Landing>();
 
   constructor(filePath: string | null, now: () => number = Date.now) {
     this.#filePath = filePath;
@@ -117,13 +122,6 @@ export class ThingRegistry {
     return this.#move(photo, { step: 0, picture, place: { type: "left", since: this.#now(), ...landing } });
   }
 
-  clearOldPhotos(): string[] {
-    const ages = [...this.#moved].flatMap(([id, { picture, place }]) => (picture ? [{ id, since: place.type === "left" ? place.since : Infinity }] : []));
-    const ids = ages.sort((a, b) => b.since - a.since).slice(MOST_PHOTOS).map(({ id }) => id);
-    this.#sendAway(ids);
-    return ids;
-  }
-
   finish({ id, departure }: Pick<ThingState, "id"> & { readonly departure: Departure }, avatarId: string): ThingState | null {
     return this.heldBy(avatarId)?.id === id ? this.#move(id, { step: 0, place: { type: "gone", since: this.#now(), departure } }) : null;
   }
@@ -136,14 +134,30 @@ export class ThingRegistry {
     return grown;
   }
 
+  release(id: string): void {
+    this.#sendAway([id]);
+  }
+
   bringBack(id: string, avatarId: string): string[] {
-    if (this.heldBy(avatarId)?.id !== id) return [];
+    if (this.heldBy(avatarId)?.id !== id && this.#carriedBy(avatarId, "worn")?.id !== id) return [];
     this.#sendAway([id]);
     return [id];
   }
 
   put({ id, ...landing }: Landing & Pick<ThingState, "id">, avatarId: string): ThingState | null {
     return this.heldBy(avatarId)?.id === id ? this.#land(id, landing) : null;
+  }
+
+  drive({ id, isSouth, course }: { readonly id: string; readonly isSouth: boolean; readonly course: Course }, avatarId: string): boolean {
+    if (this.heldBy(avatarId)?.id !== id) return false;
+    this.#underway.set(id, { frame: { area: "street", isEast: false, isSouth }, spot: spotOf(course), flight: null });
+    return true;
+  }
+
+  leaveBehind(avatarId: string): ThingState | null {
+    const id = this.heldBy(avatarId)?.id;
+    const landing = id && this.#underway.get(id);
+    return landing ? this.#land(id, landing) : null;
   }
 
   kick({ id, ...landing }: Landing & Pick<ThingState, "id">): ThingState | null {
@@ -175,7 +189,11 @@ export class ThingRegistry {
 
   sendHome(surroundings: Surroundings): string[] {
     const now = this.#now();
+    const [surplus, overflow] = [this.#beyond(1), this.#beyond(HARD_LIMIT)];
     const leaving = [...this.#moved].filter(([id, { place }]) => {
+      if (overflow.has(id)) return true;
+      if (place.type === "left" && surroundings.isWatched(id)) return false;
+      if (surplus.has(id)) return true;
       if (!isAdrift(place, surroundings)) {
         this.#adriftSince.delete(id);
         return false;
@@ -187,6 +205,15 @@ export class ThingRegistry {
     const ids = leaving.map(([id]) => id);
     this.#sendAway(ids);
     return ids;
+  }
+
+  #beyond(limits: number): ReadonlySet<string> {
+    return new Set(
+      Object.entries(MOST_LYING).flatMap(([kind, most]) => {
+        const lying = [...this.#moved].flatMap(([id, { place }]) => (id.startsWith(`${kind}:`) && place.type === "left" ? [{ id, since: place.since }] : []));
+        return lying.sort((a, b) => b.since - a.since).slice(most * limits).map(({ id }) => id);
+      }),
+    );
   }
 
   #sendAway(ids: readonly string[]): void {
@@ -223,6 +250,7 @@ export class ThingRegistry {
     const situation = { step, note, made, picture, place };
     this.#moved.set(id, situation);
     this.#adriftSince.delete(id);
+    this.#underway.delete(id);
     this.#save();
     return { id, ...situation };
   }
