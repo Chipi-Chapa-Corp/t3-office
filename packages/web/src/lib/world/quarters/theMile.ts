@@ -72,6 +72,8 @@ const SKYLINE = {
 } as const;
 const STREET_STEP = 13;
 const LAMP_AFTER_TREE = 4.3;
+const BIKE_PAINTS = [0xe0a63a, 0x3f8f8a, 0xc4553f, 0x5b7fa8] as const;
+const AT_WALL = [{ asset: "milk_round", room: 0.3 }, { asset: "painters_ladder", room: 0.95 }, { asset: "flower_buckets", room: 0.55 }] as const;
 const HEDGE = 1.5;
 const TREES = ["oak_a", "birch", "cherry", "maple"] as const;
 const ISLAND = { half: 1, fromEnds: 8 } as const;
@@ -114,6 +116,13 @@ export function layTheMile(town: TownPlan, [main, ring]: readonly Way[]): void {
   layEdges(town, besideWay(ring!, -1, 0.5), at);
 }
 
+function isClear({ buildings }: TownPlan, x: number, z: number, room: number): boolean {
+  return buildings.every((house) => {
+    const { across, out } = toLocalSpot(house, x, z);
+    return Math.abs(across) > house.w / 2 + room || out > room || out < -house.d - room;
+  });
+}
+
 function layEdges(town: TownPlan, west: Edge, at: (x: number, z: number) => Spot): void {
   const { so } = town.lines;
   for (const [storey, behind] of [0, 16, 32].entries()) {
@@ -123,14 +132,9 @@ function layEdges(town: TownPlan, west: Edge, at: (x: number, z: number) => Spot
   }
   for (const [name, x, z] of [["SOUTH END", -42.8, 226], ["SOUTH END", -112.8, 226], ["OLD TOWN", -115.2, 37]] as const) town.gate(name, ...at(x, z), SOUTH);
   town.landmark("minster", ...at(-78, 234), NORTH, 17, 30, 0xa05a45);
-  const { buildings } = town;
-  const isOpen = (x: number, z: number) => buildings.every((house) => {
-    const { across, out } = toLocalSpot(house, x, z);
-    return Math.abs(across) > house.w / 2 + 1.4 || out > 1.4 || out < -house.d - 1.4;
-  });
   for (let z = 208, planted = 0; z > 26; z -= 3) {
     const spot: Spot = [west(so + z) - 2.6, so + z];
-    if (!isOpen(...spot)) continue;
+    if (!isClear(town, ...spot, 1.4)) continue;
     town.put(TREES[planted % TREES.length]!, ...spot, z, 0.85);
     planted += 1;
   }
@@ -201,6 +205,20 @@ function layLoadingYard(town: TownPlan, at: (x: number, z: number) => Spot, yard
   for (const z of [61.4, 65]) town.lamp(...at(31.4, z), EAST);
 }
 
+function liveOnKerb(town: TownPlan, turn: number, along: Footing, beside: Footing, isFree: (spot: Footing) => boolean): void {
+  if (turn % 3 === 0 && isFree(along)) town.put("parked_cargo_bike", along.x, along.z, along.rotY + EAST, 1, { tint: BIKE_PAINTS[(turn / 3) % BIKE_PAINTS.length]! });
+  if (turn % 3 === 1 && isFree(beside)) town.put("parcel_delivery", beside.x, beside.z, beside.rotY);
+  if (turn % 3 === 2 && isFree(beside)) town.put("cafe_set", beside.x, beside.z, beside.rotY + EAST);
+}
+
+function liveAtWall(town: TownPlan, turn: number, standAt: (out: number) => Footing, isFree: (spot: Footing) => boolean): void {
+  const { asset, room } = AT_WALL[turn % AT_WALL.length]!;
+  const spots = Array.from({ length: 28 }, (_, i) => standAt(WALK_WIDTH + 1.6 + i * 0.1));
+  const wall = spots.findIndex(({ x, z }) => !isClear(town, x, z, room));
+  const [spot, street] = [spots[wall - 1], spots[0]!];
+  if (spot && isFree(spot)) town.put(asset, spot.x, spot.z, Math.atan2(street.x - spot.x, street.z - spot.z));
+}
+
 function lineMainStreet(town: TownPlan, { centre }: Way): void {
   const { wi, so } = town.lines;
   const [from, to] = [nearestOn(centre, wi - ROAD_HALF, so + 52), nearestOn(centre, wi - 42.8, so + 206)];
@@ -212,6 +230,12 @@ function lineMainStreet(town: TownPlan, { centre }: Way): void {
       town.lamp(lamp.x, lamp.z, lamp.rotY);
       const tree = stand(along, WALK_WIDTH + 0.9);
       if (isFree(tree)) town.tree(i % 3 === 2 ? "robinia" : "linden", tree.x, tree.z, i * 2.1, 0.76 + (i % 4) * 0.05);
+      liveOnKerb(town, i + (side > 0 ? 1 : 0), stand(along + STREET_STEP * 0.18, 0.95), stand(along + STREET_STEP * 0.87, 1.35), isFree);
+      liveAtWall(town, i * 2 + (side > 0 ? 1 : 0), (out) => stand(along + STREET_STEP * 0.4, out), isFree);
+      if (i % 2) {
+        const cover = stand(along + STREET_STEP * 0.5, 1.1);
+        town.put("manhole_cover", cover.x, cover.z, cover.rotY, 1, { isShadowless: true });
+      }
       const beside = stand(along + STREET_STEP * 0.62, WALK_WIDTH + 0.7);
       if (!isFree(beside)) continue;
       if (i % 2) town.put("bench", beside.x, beside.z, beside.rotY);
