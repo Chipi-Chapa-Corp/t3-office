@@ -1,6 +1,6 @@
 import type { CabOrder } from "@t3-office/protocol";
 import type { Spot } from "../townPlan.ts";
-import { featuresOf, type Journey, type Route } from "./route.ts";
+import { featuresOf, type Journey, type Route, TURNS_BACK_BEFORE } from "./route.ts";
 import type { Mover } from "./rules.ts";
 import { alongLane, CAR_HANDLING, crosses, endsAt, type Lane, LANE_WIDTH, spanOf, spotOnLane, startsAt, STOP_SETBACK, type StreetPlan, type Streets, SWING_FROM } from "./streets.ts";
 
@@ -15,6 +15,7 @@ const LIGHTS_COST = 110;
 const AS_NEAR = 16;
 const MOST_TURNS = 8;
 const KERBS_PER_LANE = 2;
+const SIDE_BY_SIDE = 1;
 
 export type Turns = CabOrder["turns"];
 type Start = Pick<CabOrder, "lane" | "skip" | "turns">;
@@ -48,6 +49,10 @@ export function journeyOf({ lane, skip, turns, stays }: Pick<CabOrder, "lane" | 
   return { lanes: [lane, ...turns.map((turn) => turn.lane)], corners: turns.map(({ junction }) => junction), skip, handling: CAR_HANDLING, stays, limits: [] };
 }
 
+const opposite = ({ lanes }: StreetPlan, lane: Lane) => {
+  const { x, z } = spotOnLane(lane, lane.length, LANE_WIDTH);
+  return lanes.findIndex(({ corners: [start] }) => Math.hypot(start!.x - x, start!.z - z) < SIDE_BY_SIDE);
+};
 const leavesTown = (lane: Lane, { junctions }: StreetPlan) => !junctions.some((junction) => endsAt(lane, junction));
 const comesFromAfar = (lane: Lane, { junctions }: StreetPlan) => !junctions.some((junction) => crosses(lane, junction) && startsAt(lane, junction));
 
@@ -82,6 +87,8 @@ export function findWay(streets: Streets, from: LanePlace, goal: LanePlace | nul
         if (!seen.includes(next) && !hasMissedSwing) explore(next, leave + STOP_SETBACK, [...turns, { junction, lane: next }], [...seen, next], length + enter - along + TURNING_COSTS + (passed + 1) * LIGHTS_COST);
       });
     });
+    const back = leavesTown(plan.lanes[lane]!, plan) ? opposite(plan, plan.lanes[lane]!) : -1;
+    if (back >= 0 && !seen.includes(back)) explore(back, TURNS_BACK_BEFORE, [...turns, { junction: null, lane: back }], [...seen, back], length + plan.lanes[lane]!.length - TURNS_BACK_BEFORE - along + TURNING_COSTS + ahead.length * LIGHTS_COST);
   };
   explore(from.lane, from.along, [], [...driven, from.lane], 0);
   return best;

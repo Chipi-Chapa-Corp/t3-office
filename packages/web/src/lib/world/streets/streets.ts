@@ -116,9 +116,8 @@ export function turnBetween(from: Lane, to: Lane, junction: Box): Turn {
 
 const isReturn = (from: Lane, to: Lane, junction: Box): boolean => Math.cos(laneYaw(to, junction) - laneYaw(from, junction)) < REVERSE;
 
-function layReturn(lane: Lane, entry: number, aside: number): Waypoint[] {
-  const radius = LANE_WIDTH / 2 - aside;
-  return [aside, LANE_WIDTH - aside].map((shift) => ({ ...spotOnLane(lane, entry + TURNS_BACK_AFTER + radius, shift), radius }));
+export function layReturn(lane: Lane, along: number, aside: number): Waypoint[] {
+  return [aside, LANE_WIDTH - aside].map((shift) => ({ ...spotOnLane(lane, along, shift), radius: LANE_WIDTH / 2 - aside }));
 }
 
 export function spanOf(lane: Lane, box: Box): readonly [number, number] {
@@ -153,7 +152,7 @@ export function layTurn(from: Lane, to: Lane, junction: Box, { aside, swing, rig
   const turn = turnBetween(from, to, junction);
   const [entry, leave] = [spanOf(from, junction)[0], spanOf(to, junction)[1]];
   if (turn === "straight") return { turn, entry, leave, drift: 0, before: [], corner: [] };
-  if (isReturn(from, to, junction)) return { turn, entry, leave, drift: 0, before: [], corner: layReturn(from, entry, aside) };
+  if (isReturn(from, to, junction)) return { turn, entry, leave, drift: 0, before: [], corner: layReturn(from, entry + TURNS_BACK_AFTER + LANE_WIDTH / 2 - aside, aside) };
   const drift = turn === "right" && entry - free > SWING_FROM ? swing : 0;
   const met = alongWhereMet(from, to, junction, aside);
   const corner = (extra: number) => ({ ...spotOnLane(from, met, aside + extra), radius: turn === "right" ? right : left });

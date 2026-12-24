@@ -1,7 +1,8 @@
 import { Path, type PathPlan, type Waypoint } from "./path.ts";
-import { type Bay, type BayName, bendsOnLane, crosses, endsAt, type Handling, type Lane, LANE_WIDTH, layTurn, movement, type Phasing, phasingOf, spanOf, spotOnLane, STOP_SETBACK, straightBefore, type Streets, SWING_RADIUS, type Turn } from "./streets.ts";
+import { type Bay, type BayName, bendsOnLane, crosses, endsAt, type Handling, type Lane, LANE_WIDTH, layReturn, layTurn, movement, type Phasing, phasingOf, spanOf, spotOnLane, STOP_SETBACK, straightBefore, type Streets, SWING_RADIUS, type Turn } from "./streets.ts";
 
 const TAIL_CLEARS_AFTER = 6;
+export const TURNS_BACK_BEFORE = 4;
 const SIGNAL_AHEAD = 24;
 export const PULL_IN = 9.5;
 export const PULL_OUT = 8.5;
@@ -35,6 +36,7 @@ export interface Segment {
   readonly id: string;
   readonly number: number;
   readonly start: number;
+  readonly skipped: number;
 }
 
 export interface Call {
@@ -55,7 +57,7 @@ export type Stay =
 
 export interface Journey {
   readonly lanes: readonly number[];
-  readonly corners: readonly number[] | null;
+  readonly corners: readonly (number | null)[] | null;
   readonly skip: number;
   readonly handling: Handling;
   readonly stays: readonly Stay[];
@@ -75,6 +77,7 @@ type Stretch = Omit<Limit, "pace">;
 interface Cut {
   readonly id: string;
   readonly mark: number;
+  readonly skipped: number;
 }
 
 interface Place {
@@ -131,13 +134,14 @@ export class Route {
     const likenesses: { readonly id: string; readonly mark: number; readonly offset: number; readonly until: number }[] = [];
     const gates: (Omit<Gate, "line" | "clear" | "pace"> & { readonly mark: number; readonly end: number })[] = [];
     const calls: (Omit<Call, "at"> & { readonly mark: number })[] = [];
+    const returns: { readonly mark: number; readonly end: number }[] = [];
     let last: { readonly lane: Lane; readonly along: number } | null = null;
     const put = (lane: Lane, along: number, shift = 0, radius = 0) => {
       if (last?.lane === lane) for (const bend of bendsOnLane(lane, last.along, along, handling.aside)) bends.push(waypoints.push(bend) - 1);
       last = { lane, along };
       return waypoints.push({ ...spotOnLane(lane, along, handling.aside + shift), radius }) - 1;
     };
-    const cut = (id: string, mark: number) => cuts.push({ id, mark });
+    const cut = (id: string, mark: number, skipped = 0) => cuts.push({ id, mark, skipped });
 
     const passBay = (lane: Lane, { name, bay, from, to }: Extract<Feature, { kind: "bay" }>) => {
       const stay = stays.find((other) => "bay" in other && other.bay === name);
@@ -163,6 +167,19 @@ export class Route {
       calls.push({ mark: put(lane, along, shift), hold: stay.hold, isAside: true });
       cut(`${name}>${stay.spot}`, put(lane, along + LEAVES_AFTER, shift, BAY_RADIUS));
       put(lane, along + 6.5, 0, BAY_RADIUS);
+    };
+
+    const callAtRest = (index: number) => {
+      for (const stay of stays) if ("lane" in stay && stay.lane === index && stay.along > start) calls.push({ mark: put(plan.lanes[index]!, stay.along), hold: stay.hold, isAside: false });
+    };
+
+    const turnBack = (from: Lane, to: number) => {
+      const [mark, end] = layReturn(from, from.length - TURNS_BACK_BEFORE, handling.aside).map((corner) => waypoints.push(corner) - 1) as [number, number];
+      bends.push(mark, end);
+      returns.push({ mark, end });
+      cut(`${to}/0`, end, TURNS_BACK_BEFORE);
+      last = { lane: plan.lanes[to]!, along: TURNS_BACK_BEFORE };
+      start = TURNS_BACK_BEFORE;
     };
 
     let start = skip === 0 ? 0 : featuresOf(streets, lanes[0]!)[skip - 1]!.to;
@@ -198,15 +215,19 @@ export class Route {
         cut(`${to}/${passed + 1}`, end);
         if (to !== index) break;
       }
+      if (next !== undefined && corners?.[leg] === null) {
+        callAtRest(index);
+        turnBack(lane, next);
+      }
     }
     const way = plan.lanes[lanes.at(-1)!]!;
-    for (const stay of stays) if ("lane" in stay && stay.lane === lanes.at(-1) && stay.along > start) calls.push({ mark: put(way, stay.along), hold: stay.hold, isAside: false });
+    callAtRest(lanes.at(-1)!);
     put(way, way.length);
 
     const { marks, ...path } = Path.plan(waypoints);
     const laid = new Path(path);
     const at = (mark: number) => marks[mark]!;
-    const segments = cuts.map(({ id, mark }) => ({ id, number: streets.numberOf(id), start: at(mark) }));
+    const segments = cuts.map(({ id, mark, skipped }) => ({ id, number: streets.numberOf(id), start: at(mark), skipped }));
     const passed = gates.map(({ mark, end, ...gate }) => {
       const [line, clear] = [at(mark), at(end)];
       return { ...gate, line, clear, pace: Math.sqrt(SIDE_PULL / Math.max(STRAIGHTEST, laid.sharpestBend(line, clear))) };
@@ -219,7 +240,7 @@ export class Route {
     const halts = calls.map(({ mark, ...call }) => ({ ...call, at: at(mark) }));
     const places: (Place | null)[] = [];
     for (const { id, mark, offset, until } of likenesses) places[streets.numberOf(id)] = { start: at(mark) + offset, until };
-    for (const { number, start: from } of segments) places[number] = { start: from, until: ALWAYS };
+    for (const { number, start: from, skipped } of segments) places[number] = { start: from - skipped, until: ALWAYS };
     return {
       path,
       segments,
@@ -227,6 +248,7 @@ export class Route {
       calls: halts,
       signals: [
         ...passed.flatMap(({ turn, line, clear }): Signal[] => (turn === "straight" ? [] : [{ side: turn, from: line - SIGNAL_AHEAD, to: clear - 1 }])),
+        ...returns.map(({ mark, end }): Signal => ({ side: "left", from: at(mark) - SIGNAL_AHEAD, to: at(end) })),
         ...halts.flatMap(({ at: place, isAside }): Signal[] => (isAside ? [{ side: "right", from: place - SIGNAL_AHEAD, to: place - 0.4 }, { side: "left", from: place, to: place + PULL_OUT }] : [])),
       ],
       limits,
@@ -240,8 +262,9 @@ export class Route {
     return this.segments[i]!;
   }
 
-  locate({ number, start }: Segment, at: number, tail: number): number | null {
+  locate({ number, start, skipped }: Segment, at: number, tail: number): number | null {
     const place = this.plan.places[number];
-    return place && at - tail - start < place.until ? place.start + at - start : null;
+    const along = at - start + skipped;
+    return place && along - tail < place.until ? place.start + along : null;
   }
 }

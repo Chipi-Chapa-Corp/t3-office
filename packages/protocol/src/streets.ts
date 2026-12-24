@@ -10,7 +10,7 @@ export const CabOrderSchema = z.object({
   vehicle: IndexSchema,
   lane: IndexSchema,
   skip: IndexSchema,
-  turns: z.array(z.object({ junction: IndexSchema, lane: IndexSchema })).max(12),
+  turns: z.array(z.object({ junction: IndexSchema.nullable(), lane: IndexSchema })).max(12),
   stays: z.array(z.object({ lane: IndexSchema, along: z.number().nonnegative(), hold: z.number().min(0).max(60) })).max(2),
   at: z.number().nonnegative(),
   speed: z.number().min(0).max(30),

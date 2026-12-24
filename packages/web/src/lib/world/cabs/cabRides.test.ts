@@ -10,7 +10,7 @@ import type { Spot } from "../townPlan.ts";
 import { Traffic } from "../traffic.ts";
 import { CAB_PLACES, SHEET_HANGS } from "./cabPlaces.ts";
 import { bodyOf } from "./cabRides.ts";
-import { ontoChart } from "./landmarks.ts";
+import { isInside, ontoChart } from "./landmarks.ts";
 
 const FRAME = {
   centerX: 20,
@@ -147,32 +147,37 @@ describe("taking a cab", { timeout: 90_000 }, () => {
     expect(missed).toEqual([]);
   });
 
-  it("keeps to the road and to its own share of it, also when it turns round", () => {
+  it("keeps to the road and to its own share of it, also when it turns round at a crossroads or at the end of a street", () => {
     const { flow, seats, tick, waitFor, hail, board, wayTo, cabOf } = town();
     const at = kerbAt(1, 0, 14);
     hail(at);
     board(at);
-    const tour = ["the park", "the office", "the park", "the cinema"].map((place) => flow.cabs.landmarks.find(({ name }) => name === place)!);
-    let [nearest, hardest, furthest, speed] = [Infinity, 0, 0, 0];
+    const tour = ["the park", "the office", "the cinema", "the office"].map((place) => flow.cabs.landmarks.find(({ name }) => name === place)!);
+    let [nearest, hardest, speed] = [Infinity, 0, 0];
+    const offRoad = { inTown: 0, outside: 0 };
     for (const { on: goal } of tour) {
       const errand = waitFor("a way there", () => wayTo(goal), 60);
       errand.take!();
-      for (let i = 0; i < 90 / STEP && !(flow.cabs.doorstep(seats[0]!) && apart(errand.spot, cabOf(flow)) < 4); i += 1) {
+      const isThere = () => flow.cabs.doorstep(seats[0]!) && apart(errand.spot, cabOf(flow)) < 4;
+      for (let i = 0; i < 150 / STEP && !isThere(); i += 1) {
         tick();
         const cab = cabOf(flow);
         const mine = flow.cars.find(({ x, z }) => Math.hypot(x - cab.x, z - cab.z) < 0.01)!;
         for (const car of flow.cars) if (car !== mine) nearest = Math.min(nearest, gapBetween(mine, car));
         for (const side of [-0.85, 0.85]) for (const along of [-2.1, 0, 2.1]) {
           const [x, z] = [cab.x + Math.cos(cab.yaw) * side + Math.sin(cab.yaw) * along, cab.z - Math.sin(cab.yaw) * side + Math.cos(cab.yaw) * along];
-          furthest = Math.max(furthest, Math.min(...plan.streets.roads.map((road) => awayFromBox(road, x, z))));
+          const where = isInside(plan.walkable, [cab.x, cab.z]) ? "inTown" : "outside";
+          offRoad[where] = Math.max(offRoad[where], Math.min(...plan.streets.roads.map((road) => awayFromBox(road, x, z))));
         }
         hardest = Math.max(hardest, (speed - cab.speed) / STEP);
         speed = cab.speed;
       }
+      expect(isThere()).toBeTruthy();
     }
     expect(nearest).toBeGreaterThan(0);
     expect(hardest).toBeLessThan(HARDEST_BRAKING);
-    expect(furthest).toBeLessThan(0.32);
+    expect(offRoad.inTown).toBeLessThan(0.32);
+    expect(offRoad.outside).toBeLessThan(1.3);
   });
 
   it("is the same cab in the same place for everybody, also for somebody who comes later", () => {
