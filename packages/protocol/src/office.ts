@@ -336,12 +336,13 @@ export function getOfficeExteriorBounds(layout: OfficeLayout): Rect {
   return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
 }
 
+const REANCHOR_PAD = 8;
+
 export function reanchorPointInRect(
   x: number,
   y: number,
   prevRect: Rect,
   nextRect: Rect,
-  pad = 8,
 ): { readonly x: number; readonly y: number } | null {
   if (
     nextRect.x === prevRect.x &&
@@ -362,11 +363,11 @@ export function reanchorPointInRect(
   const clampedX =
     nextRect.w === prevRect.w
       ? targetX
-      : Math.max(nextRect.x + pad, Math.min(nextRect.x + nextRect.w - pad, targetX));
+      : Math.max(nextRect.x + REANCHOR_PAD, Math.min(nextRect.x + nextRect.w - REANCHOR_PAD, targetX));
   const clampedY =
     nextRect.h === prevRect.h
       ? targetY
-      : Math.max(nextRect.y + pad, Math.min(nextRect.y + nextRect.h - pad, targetY));
+      : Math.max(nextRect.y + REANCHOR_PAD, Math.min(nextRect.y + nextRect.h - REANCHOR_PAD, targetY));
   const nx = Math.round(clampedX);
   const ny = Math.round(clampedY);
   if (nx === x && ny === y) return null;
@@ -379,7 +380,6 @@ export function reanchorPointForLayoutShift(
   prevLayout: OfficeLayout,
   nextLayout: OfficeLayout,
   nextRoomById?: ReadonlyMap<string, OfficeRoom>,
-  pad = 8,
 ): { readonly x: number; readonly y: number } | null {
   if (prevLayout.rooms.length === 0) return null;
   for (const prevRoom of prevLayout.rooms) {
@@ -389,24 +389,10 @@ export function reanchorPointForLayoutShift(
         ? nextRoomById.get(prevRoom.id)
         : nextLayout.rooms.find((room) => room.id === prevRoom.id);
       if (!nextRoom) return null;
-      return reanchorPointInRect(x, y, r, nextRoom.rect, pad);
+      return reanchorPointInRect(x, y, r, nextRoom.rect);
     }
   }
-  const h = prevLayout.hallwayRect;
-  const nh = nextLayout.hallwayRect;
-  if (
-    (nh.x !== h.x || nh.y !== h.y) &&
-    x >= h.x &&
-    x <= h.x + h.w &&
-    y >= h.y &&
-    y <= h.y + h.h
-  ) {
-    const nx = Math.round(x + (nh.x - h.x));
-    const ny = Math.round(y + (nh.y - h.y));
-    if (nx === x && ny === y) return null;
-    return { x: nx, y: ny };
-  }
-  const d = prevLayout.newRoomDoor.rect;
+  const d =prevLayout.newRoomDoor.rect;
   const nd = nextLayout.newRoomDoor.rect;
   if (
     (nd.x !== d.x || nd.y !== d.y) &&
@@ -604,18 +590,7 @@ export const VINYL_TRACKS = [
 export type VinylTrackId = (typeof VINYL_TRACKS)[number]["id"];
 export const DEFAULT_VINYL_TRACK_ID: VinylTrackId = "lofi_chill";
 
-export const VinylTrackIdSchema = z.enum([
-  "new_year",
-  "lofi_chill",
-  "november_snow",
-  "bossa_cafe",
-  "jazz_blues",
-  "synth_drive",
-  "snowfall_piano",
-  "funk_jam",
-  "acoustic_cider",
-  "retro_arcade",
-]);
+export const VinylTrackIdSchema = z.enum(VINYL_TRACKS.map(({ id }) => id) as [VinylTrackId, ...VinylTrackId[]]);
 
 export const PlacedFurnitureSchema = z.object({
   id: z.string(),
