@@ -27,26 +27,33 @@ function shuffled(copy: string, turn: number): () => number {
   return random;
 }
 
-export function oddityOf(copy: string, turn: number): Oddity | null {
-  if (turn === 0) return null;
+function* deal(copy: string): Generator<Oddity | null, never> {
   const hidden: Oddity[] = [];
   let [usual, odd] = [0, 0];
-  let current: Oddity | null = null;
-  for (let at = 1; at <= turn; at += 1) {
+  yield null;
+  for (let at = 1; ; at += 1) {
     const random = shuffled(copy, at);
     const isUsual = at > 2 ? odd === LONGEST_RUN.odd || (random() < AS_USUAL && usual < LONGEST_RUN.usual) : at === 2;
     [usual, odd] = isUsual ? [usual + 1, 0] : [0, odd + 1];
     if (isUsual) {
-      current = null;
+      yield null;
       continue;
     }
-    const all = at === 1 ? OBVIOUS : ALL_ODDITIES;
-    const fresh = all.filter((oddity) => !hidden.includes(oddity));
-    current = fresh[Math.floor(random() * fresh.length)]!;
-    hidden.push(current);
+    const fresh = (at === 1 ? OBVIOUS : ALL_ODDITIES).filter((oddity) => !hidden.includes(oddity));
+    const next = fresh[Math.floor(random() * fresh.length)]!;
+    hidden.push(next);
     if (hidden.length > ALL_ODDITIES.length / 2) hidden.shift();
+    yield next;
   }
-  return current;
+}
+
+const decks = new Map<string, { readonly source: ReturnType<typeof deal>; readonly dealt: (Oddity | null)[] }>();
+
+export function oddityOf(copy: string, turn: number): Oddity | null {
+  const deck = decks.get(copy) ?? { source: deal(copy), dealt: [] };
+  decks.set(copy, deck);
+  while (deck.dealt.length <= turn) deck.dealt.push(deck.source.next().value);
+  return deck.dealt[turn]!;
 }
 
 export const rightWay = (oddity: Oddity | null): Way => (oddity ? "down" : "up");
