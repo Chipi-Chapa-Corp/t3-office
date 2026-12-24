@@ -251,6 +251,7 @@ export class OfficeState {
       seatRotation: null,
       stance: null,
       atBoard: null,
+      isReading: false,
       carriedFurnitureKind: null,
       carriedAgentZoneId: null,
       holdingMop: false,
@@ -381,6 +382,13 @@ export class OfficeState {
     if (!avatar || avatar.atBoard === board || (board !== null && (!canGesture(avatar) || this.isStunned(id)))) return null;
     if (board !== null) this.#getUp(avatar);
     avatar.atBoard = board;
+    return avatar;
+  }
+
+  setReading(id: string, isReading: boolean): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar || avatar.isReading === isReading) return null;
+    avatar.isReading = isReading;
     return avatar;
   }
 

@@ -22,6 +22,8 @@ const OUTSIDE: Readonly<Record<Exclude<Trade, "BICYCLES">, string>> = {
   GUITARS: "pavement_menu",
   ARCADE: "pavement_menu",
   ANTIQUES: "bench",
+  "CAR RENTAL": "pavement_menu",
+  PETS: "pavement_menu",
   BOWLING: "bench",
 };
 const RACK_ROOM = 1.5;

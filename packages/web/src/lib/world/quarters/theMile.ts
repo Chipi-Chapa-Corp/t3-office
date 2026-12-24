@@ -46,7 +46,7 @@ const PLOTS: readonly QuarterPlot[] = [
   { name: "Mile flats 5", x: 43, z: 184.2, rotY: EAST, w: 18, d: 12, floors: 4, style: "terrace", trade: null },
   { name: "Watchmaker", x: -51.3, z: 48, rotY: NORTH, w: 9, d: 12, floors: 3, style: "canal", trade: "ANTIQUES" },
   { name: "Pharmacy", x: -41.6, z: 48, rotY: NORTH, w: 10, d: 12, floors: 3, style: "painted", trade: "PHARMACY" },
-  { name: "Pet shop", x: -31.4, z: 48, rotY: NORTH, w: 10, d: 12, floors: 3, style: "timber", trade: "TOYS" },
+  { name: "Pet shop", x: -31.4, z: 48, rotY: NORTH, w: 10, d: 12, floors: 3, style: "timber", trade: "PETS" },
   { name: "Mile flats 2", x: -48, z: 113, rotY: EAST, w: 24, d: 12, floors: 4, style: "terrace", trade: null },
   { name: "Record shop", x: -45, z: 97.5, rotY: SOUTH, w: 10, d: 12, floors: 3, style: "loft", trade: "RECORDS" },
   { name: "Laundry", x: -76.7, z: 101, rotY: NORTH, w: 10.6, d: 12, floors: 3, style: "painted", trade: null },
@@ -72,7 +72,6 @@ const SKYLINE = {
 } as const;
 const STREET_STEP = 13;
 const LAMP_AFTER_TREE = 4.3;
-const HEDGE = 1.5;
 const TREES = ["oak_a", "birch", "cherry", "maple"] as const;
 const ISLAND = { half: 1, fromEnds: 8 } as const;
 
@@ -105,7 +104,7 @@ export function layTheMile(town: TownPlan, [main, ring]: readonly Way[]): void {
   park(town, area(4.6, 43, 89.4, 109));
   park(town, area(-80.6, -58, 64, 96));
   town.surfaces.rect(area(-100, -80.6, 77, 83), LANE_Y, "asphalt", THEME.asphalt);
-  for (const [x, z0, z1] of [[3.6, 89.8, 96], [3.6, 102, 108.6], [43.7, 89.8, 95.6], [43.7, 102.4, 108.6], [-81.2, 64.4, 76.4], [-81.2, 83.6, 95.6]] as const) plantHedge(town, at(x, z0), at(x, z1));
+  for (const [x, z0, z1] of [[3.6, 89.8, 96], [3.6, 102, 108.6], [43.7, 89.8, 95.6], [43.7, 102.4, 108.6], [-81.2, 64.4, 76.4], [-81.2, 83.6, 95.6]] as const) town.hedge(at(x, z0), at(x, z1));
   fenceSite(town, area(BUILDING_SITE.x0, BUILDING_SITE.x1, BUILDING_SITE.z0, BUILDING_SITE.z1));
 
   town.lane([at(-9.5, 99.05), at(-86, 99.05)], 2.4);
@@ -133,15 +132,6 @@ function layEdges(town: TownPlan, west: Edge, at: (x: number, z: number) => Spot
     if (!isOpen(...spot)) continue;
     town.put(TREES[planted % TREES.length]!, ...spot, z, 0.85);
     planted += 1;
-  }
-}
-
-function plantHedge(town: TownPlan, [x0, z0]: Spot, [x1, z1]: Spot): void {
-  const length = Math.hypot(x1 - x0, z1 - z0);
-  const bushes = Math.round(length / HEDGE);
-  for (let i = 0; i < bushes; i += 1) {
-    const share = (i + 0.5) / bushes;
-    town.put("hedge", x0 + (x1 - x0) * share, z0 + (z1 - z0) * share, Math.atan2(z0 - z1, x1 - x0), [length / bushes / HEDGE, 1, 1]);
   }
 }
 
@@ -194,7 +184,7 @@ function layForecourts(town: TownPlan, at: (x: number, z: number) => Spot, area:
 
 function layLoadingYard(town: TownPlan, at: (x: number, z: number) => Spot, yard: Quad): void {
   town.surfaces.rect(yard, LANE_Y, "asphalt", THEME.asphalt);
-  for (const [z0, z1] of [[49.4, 59.6], [66.4, 77]] as const) plantHedge(town, at(43.7, z0), at(43.7, z1));
+  for (const [z0, z1] of [[49.4, 59.6], [66.4, 77]] as const) town.hedge(at(43.7, z0), at(43.7, z1));
   town.park("car_baker", ...at(33.4, 56), WEST);
   town.park("car_camper", ...at(33.4, 70), WEST);
   for (const z of [51, 60, 74.6]) town.put("fruit_crates", ...at(31.2, z), EAST);

@@ -158,6 +158,7 @@ export class Carver {
   readonly #reach: number;
   readonly #stack: THREE.Matrix4[];
   readonly #goods: Noted[] = [];
+  #model: { readonly kind: GoodKind; readonly scale: number } | null = null;
   #solids: readonly SolidShape[] | null = null;
   #isLackingSole = false;
   #isGood = false;
@@ -189,8 +190,8 @@ export class Carver {
     this.#isMirrored = wasMirrored;
   }
 
-  at(at: Vec, turn: Vec, draw: () => void): void {
-    this.#stack.push(this.#stack.at(-1)!.clone().multiply(place(at, turn)));
+  at(at: Vec, turn: Vec, draw: () => void, scale = 1): void {
+    this.#stack.push(this.#stack.at(-1)!.clone().multiply(place(at, turn, [scale, scale, scale])));
     draw();
     this.#stack.pop();
   }
@@ -203,6 +204,11 @@ export class Carver {
     const count = this.#mesh.cornerCount - start;
     const frame = this.#stack.at(-1)!.clone().multiply(place([0, 0, 0], turn));
     this.#goods.push(count > 0 ? { kind, start, count, isHalf: false, frame } : { kind, start: startOfHalf, count: this.#half!.cornerCount - startOfHalf, isHalf: true, frame });
+  }
+
+  asModel(kind: GoodKind, scale: number): this {
+    this.#model = { kind, scale };
+    return this;
   }
 
   box(dimensions: Vec, at: Vec, color: number, bevel = 0, finish: Finish & { readonly taper?: number } = {}): void {
@@ -400,19 +406,38 @@ export class Carver {
   }
 
   write(text: string, size: number, at: Vec, color: number, turn: Vec, thickness: number, finish: Finish = {}): void {
+    this.#spell(text, size, at, turn, (stroke) => this.tube(stroke, thickness, color, 4, finish));
+  }
+
+  print(text: string, size: number, at: Vec, color: number, turn: Vec, thickness: number, finish: Finish = {}): void {
+    this.#spell(text, size, at, turn, (stroke) => this.ribbon(stroke, thickness, color, finish));
+  }
+
+  #spell(text: string, size: number, at: Vec, turn: Vec, draw: (stroke: readonly Vec[]) => void): void {
     const total = [...text].reduce((sum, letter) => sum + advanceOf(letter), 0) - 0.22;
     this.at(at, turn, () => {
       let from = -total / 2;
       for (const letter of text) {
-        for (const stroke of letter === " " ? [] : STROKES[letter]!) {
-          this.tube(stroke.map(([x, z]): Vec => [(from + x) * size, 0, (z - 0.5) * size]), thickness, color, 4, finish);
-        }
+        for (const stroke of letter === " " ? [] : STROKES[letter]!) draw(stroke.map(([x, z]): Vec => [(from + x) * size, 0, (z - 0.5) * size]));
         from += advanceOf(letter);
       }
     });
   }
 
-  sheet(rows: readonly (readonly Vec[])[], inside: Vec, skinOf: (row: number, column: number) => Skin | null, smooth = CREASE): void {
+  ribbon(path: readonly Vec[], half: number, color: number, finish: Finish = {}): void {
+    draft.clear();
+    path.forEach(([x, y, z], i) => {
+      const [last, next] = [path[Math.max(0, i - 1)]!, path[Math.min(path.length - 1, i + 1)]!];
+      const [ahead, up] = [next[0] - last[0], next[2] - last[2]];
+      const reach = half / Math.hypot(ahead, up);
+      draft.point(x + up * reach, y, z - ahead * reach);
+      draft.point(x - up * reach, y, z + ahead * reach);
+      if (i > 0) draft.quad(i * 2 - 2, i * 2, i * 2 + 1, i * 2 - 1);
+    });
+    this.#emit(IN_PLACE, color, finish);
+  }
+
+  sheet(rows: readonly (readonly Vec[])[], inside: Vec | null, skinOf: (row: number, column: number) => Skin | null, smooth = CREASE): void {
     const across = rows[0]!.length;
     const patches = rows.slice(1).flatMap((_, row) =>
       Array.from({ length: across - 1 }, (__, column): Patch[] => {
@@ -424,7 +449,7 @@ export class Carver {
     this.patchwork(rows.flat(), patches, inside, smooth);
   }
 
-  patchwork(points: readonly Vec[], patches: readonly Patch[], inside: Vec, smooth = CREASE, dyes: readonly number[] | null = null): void {
+  patchwork(points: readonly Vec[], patches: readonly Patch[], inside: Vec | null, smooth = CREASE, dyes: readonly number[] | null = null): void {
     draft.clear();
     draft.dyes = dyes;
     for (const [x, y, z] of points) draft.point(x, y, z);
@@ -432,7 +457,7 @@ export class Carver {
       for (const corner of corners) draft.corner(corner);
       draft.close();
     }
-    draft.faceOutward(inside);
+    if (inside) draft.faceOutward(inside);
     this.#emit(IN_PLACE, 0, {}, smooth, patches.map(({ skin }) => skin));
   }
 
@@ -470,11 +495,16 @@ export class Carver {
     const end = this.#mesh.cornerCount;
     const shaded = this.#mesh.pack(this.#reach);
     const packed = this.#trim ? assemble([{ geometry: shaded, matrix: null }, { geometry: this.#trim.build(), matrix: null }]) : shaded;
+    if (this.#model) {
+      const { kind, scale } = this.#model;
+      const small = { ...packed, position: packed.position.map((part, i) => (i % 4 === 3 ? part : Math.round(part * scale))) };
+      return { ...small, goods: [{ kind, start: 0, count: end, ...measureGood(small, 0, end, new THREE.Matrix4()) }] };
+    }
     if (this.#goods.length === 0) return packed;
     const goods = this.#goods.flatMap(({ kind, start, count, isHalf, frame }) =>
       isHalf ? [{ kind, start: first + start, count, frame }, { kind, start: end - start - count, count, frame: frame.clone().premultiply(MIRROR).multiply(MIRROR) }] : [{ kind, start, count, frame }],
     );
-    return { ...packed, goods: goods.map(({ frame, ...good }) => ({ ...good, ...measureGood(packed, good.start, good.count, frame) })) };
+    return { ...packed, goods: goods.map(({ frame, ...good }) => ({ ...good, ...measureGood(good.kind, packed, good.start, good.count, frame) })) };
   }
 
   buildCaster(): PackedGeometry | null {

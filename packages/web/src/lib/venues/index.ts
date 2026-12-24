@@ -13,6 +13,8 @@ export const VENUES: readonly VenueFront[] = [
   { name: "cheese_cellar", trade: "DELI" },
   { name: "pharmacy", trade: "PHARMACY" },
   { name: "ramen", trade: "RAMEN" },
+  { name: "car_rental", trade: "CAR RENTAL" },
+  { name: "pets", trade: "PETS" },
   { name: "bowling", trade: "BOWLING", hall: BOWLING_HALL },
 ];
 
