@@ -1,6 +1,7 @@
+import type { Look } from "@t3-office/protocol";
 import { sewFigure } from "./sew.ts";
 
-onmessage = ({ data: lookCode }: MessageEvent<string>) => {
-  const figure = sewFigure(lookCode);
-  postMessage({ lookCode, figure }, { transfer: Object.values(figure).map(({ buffer }) => buffer as ArrayBuffer) });
+self.onmessage = ({ data: { lookCode, look } }: MessageEvent<{ readonly lookCode: string; readonly look: Look }>) => {
+  const figure = sewFigure(look);
+  postMessage({ lookCode, figure }, { transfer: Object.values(figure).map(({ buffer }) => buffer) });
 };

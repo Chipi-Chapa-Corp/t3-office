@@ -1,7 +1,17 @@
 import * as THREE from "three";
+import { decodeLook } from "@t3-office/protocol";
 import type { PackedFigure } from "./form.ts";
 
 const REMEMBERED = 48;
+
+const NOBODY: PackedFigure = {
+  position: new Int16Array(0),
+  normal: new Int8Array(0),
+  tone: new Uint8Array(0),
+  skin: new Uint8Array(0),
+  cloth: new Int16Array(0),
+  index: new Uint16Array(0),
+};
 
 const orders = new Map<string, Promise<THREE.BufferGeometry>>();
 const waiting = new Map<string, (figure: PackedFigure) => void>();
@@ -15,6 +25,10 @@ export function unpackFigure({ position, normal, tone, skin, cloth, index }: Pac
   geometry.setAttribute("skin", new THREE.BufferAttribute(skin, 4));
   geometry.setAttribute("cloth", new THREE.BufferAttribute(cloth, 2, true));
   return geometry.setIndex(new THREE.BufferAttribute(index, 1));
+}
+
+export function emptyFigure(): THREE.BufferGeometry {
+  return unpackFigure(NOBODY);
 }
 
 function hire(): Worker {
@@ -34,7 +48,7 @@ export function orderFigure(lookCode: string): Promise<THREE.BufferGeometry> {
     new Promise<PackedFigure>((resolve) => {
       waiting.set(lookCode, resolve);
       worker ??= hire();
-      worker.postMessage(lookCode);
+      worker.postMessage({ lookCode, look: decodeLook(lookCode) });
     }).then(unpackFigure);
   orders.set(lookCode, order);
   if (orders.size > REMEMBERED) orders.delete(orders.keys().next().value!);

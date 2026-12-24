@@ -8,8 +8,9 @@ import { createSkeleton, gaitBodyOf } from "../skeleton.ts";
 
 export function createWalker(lookCode: string): { readonly root: THREE.Object3D; readonly body: GaitBody } {
   const skeleton = createSkeleton(lookCode);
-  const rest = shapeBody(decodeLook(lookCode));
-  const { position, skin } = sewFigure(lookCode);
+  const look = decodeLook(lookCode);
+  const rest = shapeBody(look);
+  const { position, skin } = sewFigure(look);
   for (const side of ["leftAnkle", "rightAnkle"] as const) {
     const [bone, joint] = [BONES.indexOf(side), rest.joint(side)];
     const shoe: number[] = [];

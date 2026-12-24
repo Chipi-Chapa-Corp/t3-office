@@ -44,7 +44,7 @@ function subtract(a: Vec, b: Vec): Vec {
   return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 }
 
-export function centerOf(ring: Ring): Vec {
+function centerOf(ring: Ring): Vec {
   let [x, y, z] = [0, 0, 0];
   for (const point of ring) {
     x += point[0];
@@ -261,6 +261,11 @@ export function collapse(ring: Ring): Ring {
 export function smooth(from: number, to: number, value: number): number {
   const t = Math.min(1, Math.max(0, (value - from) / (to - from)));
   return t * t * (3 - 2 * t);
+}
+
+export function trace(points: readonly Vec[]): (share: number) => Vec {
+  const at = profile(points.map((point, i) => [i / (points.length - 1), ...point]));
+  return (share) => at(share) as [number, number, number];
 }
 
 export function profile(rows: readonly (readonly number[])[]): (key: number) => number[] {

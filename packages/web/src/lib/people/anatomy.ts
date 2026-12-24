@@ -80,7 +80,7 @@ const LEG = profile([
   [0.76, 0.03],
 ]);
 
-export const ELBOW_DROP = 0.255;
+const ELBOW_DROP = 0.255;
 export const WRIST_DROP = 0.46;
 export const KNEE_DROP = 0.385;
 const ANKLE_DROP = 0.735;

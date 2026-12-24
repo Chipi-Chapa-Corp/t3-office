@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { encodeLook, lookOfIdentity } from "@t3-office/protocol";
+import { decodeLook, encodeLook, lookOfIdentity } from "@t3-office/protocol";
 import { Crowd } from "./crowd.ts";
 import { ROW_TEXELS } from "./figureMaterial.ts";
 import { unpackFigure } from "./figures.ts";
@@ -9,7 +9,7 @@ import { sewFigure } from "./sew.ts";
 
 const lookOf = (name: string) => encodeLook(lookOfIdentity(name));
 const GUESTS = Array.from({ length: 20 }, (_, i) => lookOf(`guest ${i}`));
-const sewn = new Map(GUESTS.map((code) => [code, unpackFigure(sewFigure(code))]));
+const sewn = new Map(GUESTS.map((code) => [code, unpackFigure(sewFigure(decodeLook(code)))]));
 const order = async (code: string) => sewn.get(code)!;
 const settled = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -32,6 +32,17 @@ describe("a crowd", () => {
     expect(shown(crowd)).toHaveLength(GUESTS.length);
     const triangles = GUESTS.map((code) => sewn.get(code)!.index!.count / 3);
     expect(triangles.reduce((sum, count) => sum + count) / triangles.length).toBeLessThan(19_412);
+  });
+
+  it("is compiled once: nothing its shaders depend on changes when the first person comes", async () => {
+    const crowd = new Crowd(order);
+    const traits = () => [Object.keys(crowd.mesh.geometry.attributes), crowd.mesh.customDepthMaterial!.side, (crowd.mesh.material as THREE.Material).shadowSide];
+    const before = traits();
+    expect(before[1]).toBe(before[2]);
+    crowd.enter(GUESTS[0]!, () => undefined);
+    await settled();
+    expect(traits()).toEqual(before);
+    expect(crowd.mesh.geometry.getAttribute("normal")).toBeDefined();
   });
 
   it("puts every person where their own skeleton stands", async () => {

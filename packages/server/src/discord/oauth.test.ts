@@ -98,7 +98,7 @@ describe("Activity URLs", () => {
     expect(isDiscordActivity()).toBe(false);
     location.searchParams.set("instance_id", "i");
     expect(isDiscordActivity()).toBe(true);
-    expect(withBasePath("/models/desk.glb")).toBe("/models/player.glb");
+    expect(withBasePath("/models/desk.glb")).toBe("/models/desk.glb");
     expect(buildWsUrl("/ws/room")).toBe("ws://localhost:5173/ws/room");
   });
 

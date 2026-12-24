@@ -2,7 +2,7 @@ import type { Look } from "@t3-office/protocol";
 import { type Vec, blend, mix } from "../world/sculptor.ts";
 import { type Body, NECK_BASE, SIDES, steps, torsoBind, turns } from "./anatomy.ts";
 import { CROWN, headPoint } from "./face.ts";
-import { type Bind, type Form, type Ring, type Sheet, collapse, profile, rigid, smooth, tubeRings } from "./form.ts";
+import { type Bind, type Form, type Ring, type Sheet, collapse, profile, rigid, smooth, trace, tubeRings } from "./form.ts";
 import { reachBehind } from "./tops.ts";
 
 type Knot = readonly [turn: number, height: number, lift: number];
@@ -153,7 +153,7 @@ class Barber {
   }
 
   braid(path: readonly Vec[], radius: number, bind: Paint["bind"]): void {
-    const samples = steps(0, 1, 26).map((t) => profile(path.map((p, i) => [i / (path.length - 1), ...p]))(t) as unknown as Vec);
+    const samples = steps(0, 1, 26).map(trace(path));
     const { color } = this.paint;
     const rings = tubeRings(samples, samples.map((_, i) => radius * (1 - 0.35 * (i / 26)) * (0.8 + 0.28 * Math.abs(Math.sin(i * 0.94)))), 8, 0.78);
     this.form.sheet({ ...this.paint, bind, rings, color: (ring) => blend(color, 0, 0.16 * (1 - Math.abs(Math.sin((ring - 1) * 0.94)))) });
@@ -177,7 +177,7 @@ function wrapHijab(form: Form, body: Body): void {
   const [middle, wide, tall] = [0.1, 0.083, 0.099];
   const openingAt = (height: number) => wide * Math.sqrt(Math.max(0, 1 - ((height - middle) / tall) ** 2));
   const turnAt = (across: number, height: number) => Math.asin(across / headPoint(Math.PI / 2, height, 0).point[0]);
-  const rows = [CROWN, 0.244, 0.228, 0.21, 0.198, 0.18, 0.15, 0.115, 0.08, 0.045, 0.018, 0.001, -0.02].map((height) => {
+  const rows = [CROWN, 0.244, 0.228, 0.212, middle + tall, 0.194, 0.18, 0.15, 0.115, 0.08, 0.045, 0.018, 0.001, -0.02].map((height) => {
     const open = turnAt(openingAt(height), Math.max(0.05, height));
     return turns(33, open, Math.PI * 2 - open - 1e-4).map((turn): Vec => {
       const { point } = headPoint(turn, Math.max(0.05, height), 0.017);

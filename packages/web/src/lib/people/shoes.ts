@@ -1,7 +1,7 @@
 import type { Look } from "@t3-office/protocol";
 import { type Vec, blend, mix } from "../world/sculptor.ts";
 import { type Body, HIP_HEIGHT, SIDES, type Side, ankleBind, steps, turns } from "./anatomy.ts";
-import { type Form, type Ring, type Sheet, collapse, profile } from "./form.ts";
+import { type Form, type Ring, type Sheet, collapse, profile, trace } from "./form.ts";
 
 const HEEL = 0.0855;
 const TOE = -0.1655;
@@ -122,7 +122,7 @@ const MAKERS: Readonly<Record<Look["shoes"], (cobbler: Cobbler) => void>> = {
       form.tube(loop, [0.0028, 0.004, 0.004, 0.0022], 6, { ...leather, color: pale });
       const slash = steps(0, 1, 4).map((t): Vec => {
         const ring = arch(side, mix(0.012, -0.03, t), 0.0012, 1);
-        const at = profile(ring.map((point, i) => [i / 12, ...point]))(mix(0.08, 0.34, t)) as unknown as Vec;
+        const at = trace(ring)(mix(0.08, 0.34, t));
         return turn > 0 ? at : [2 * place(side, 0, mix(0.012, -0.03, t), 0)[0] - at[0], at[1], at[2]];
       });
       form.tube(slash, [0.0052, 0.0052, 0.0052, 0.0052, 0.0052], 6, { ...leather, color: pale }, 0.35, slash.map((): Vec => [turn, 0.35, 0]));

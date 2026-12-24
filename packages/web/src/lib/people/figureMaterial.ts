@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { ACCENTS_FROM, BONES, FABRICS, type Fabric, FIGURE_UNIT } from "./form.ts";
 
-export const ACCENT_TEXELS = 2;
+const ACCENT_TEXELS = 2;
 export const ROW_TEXELS = BONES.length * 3 + ACCENT_TEXELS;
 
 const isFabric = (name: Fabric) => `(abs(fabric - ${FABRICS.indexOf(name)}.0) < 0.5)`;
@@ -70,7 +70,7 @@ diffuseColor.rgb = figureTone;
 `;
 
 export function createFigureMaterials(bones: { value: THREE.DataTexture }) {
-  const cloth = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0 });
+  const cloth = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0, shadowSide: THREE.DoubleSide });
   cloth.customProgramCacheKey = () => "figure";
   cloth.onBeforeCompile = (shader) => {
     shader.uniforms.uBones = bones;

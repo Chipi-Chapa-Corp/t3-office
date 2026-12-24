@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { type Look, decodeLook } from "@t3-office/protocol";
 import { type Body, shapeBody } from "./anatomy.ts";
 import { ROW_TEXELS, createFigureMaterials } from "./figureMaterial.ts";
+import { emptyFigure } from "./figures.ts";
 import { BONE_FLOATS, type Skeleton, createSkeleton, writeBones } from "./skeleton.ts";
 
 const FIRST_SEATS = 8;
@@ -53,6 +54,7 @@ export class Crowd {
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
+    this.mesh.deleteGeometry(this.mesh.addGeometry(emptyFigure()));
   }
 
   enter(lookCode: string, onFit: () => void): Person {

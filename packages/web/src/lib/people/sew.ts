@@ -1,4 +1,4 @@
-import { decodeLook } from "@t3-office/protocol";
+import type { Look } from "@t3-office/protocol";
 import { type Body, shapeBody } from "./anatomy.ts";
 import { makeBottom } from "./bottoms.ts";
 import { makeHead } from "./face.ts";
@@ -15,8 +15,8 @@ export function dressForm(form: Form, body: Body): void {
   makeShoes(form, body);
 }
 
-export function sewFigure(lookCode: string): PackedFigure {
+export function sewFigure(look: Look): PackedFigure {
   const form = new Form();
-  dressForm(form, shapeBody(decodeLook(lookCode)));
+  dressForm(form, shapeBody(look));
   return form.build();
 }

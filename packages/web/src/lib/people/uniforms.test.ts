@@ -21,8 +21,9 @@ afterAll(() => {
 it("the janitor's head fits under the cap", () => {
   const cap = cloneModel("janitor/janitor_cap")!;
   cap.updateMatrixWorld(true);
-  const head = shapeBody(decodeLook(JANITOR_LOOK)).joint("head");
-  const { position, skin } = sewFigure(JANITOR_LOOK);
+  const look = decodeLook(JANITOR_LOOK);
+  const head = shapeBody(look).joint("head");
+  const { position, skin } = sewFigure(look);
   const middle = new THREE.Vector3(0, BRIM - 0.03, 0);
   const caster = new THREE.Raycaster();
   let checked = 0;
