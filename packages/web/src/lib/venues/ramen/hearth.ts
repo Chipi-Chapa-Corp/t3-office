@@ -94,21 +94,27 @@ export const basketSpots = BASKETS.map((turn): readonly [number, number, number]
 export const strainer = (): Carver => {
   const a = new Carver(1324, 0.1);
   const [mesh, deep] = [0xc9ced1, 0.15];
-  for (const [r, z] of [[0.082, 0], [0.078, -0.045], [0.07, -0.09], [0.05, -0.135]] as const) a.ring(r, z === 0 ? 0.0065 : 0.0028, [0, 0, z], mesh, 16, z === 0 ? 5 : 3);
-  for (let i = 0; i < 12; i += 1) {
-    const turn = (i / 12) * TAU;
-    a.tube(([[0.081, 0], [0.078, -0.045], [0.07, -0.09], [0.048, -0.138], [0, -deep]] as const).map(([r, z]): Vec => [Math.cos(turn) * r, Math.sin(turn) * r, z]), 0.0024, mesh, 3);
-  }
-  a.tube([[0.08, 0, 0], [0.13, 0, 0.022], [0.2, 0, 0.055]], 0.006, mesh, 6, { code: CHROME_CODE });
-  a.tube([[0.19, 0, 0.05], [0.34, 0, 0.12]], 0.0145, 0xb07a45, 8, { ...GLOSSY, foot: 0x8a5a34 });
-  a.ball(0.016, [0.345, 0, 0.122], 0xb5382a, 1, GLOSSY);
+  a.good("strainer", () => {
+    for (const [r, z] of [[0.082, 0], [0.078, -0.045], [0.07, -0.09], [0.05, -0.135]] as const) a.ring(r, z === 0 ? 0.0065 : 0.0028, [0, 0, z], mesh, 16, z === 0 ? 5 : 3);
+    for (let i = 0; i < 12; i += 1) {
+      const turn = (i / 12) * TAU;
+      a.tube(([[0.081, 0], [0.078, -0.045], [0.07, -0.09], [0.048, -0.138], [0, -deep]] as const).map(([r, z]): Vec => [Math.cos(turn) * r, Math.sin(turn) * r, z]), 0.0024, mesh, 3);
+    }
+    a.tube([[0.08, 0, 0], [0.13, 0, 0.022], [0.2, 0, 0.055]], 0.006, mesh, 6, { code: CHROME_CODE });
+    a.tube([[0.19, 0, 0.05], [0.34, 0, 0.12]], 0.0145, 0xb07a45, 8, { ...GLOSSY, foot: 0x8a5a34 });
+    a.ball(0.016, [0.345, 0, 0.122], 0xb5382a, 1, GLOSSY);
+  });
   return a;
 };
 
+const LYING: Vec = [Math.PI / 2, 0, 0];
+
 export const ladle = (): Carver => {
   const a = new Carver(1326, 0.08);
-  a.tube([[0, 0.02, 0], [0, 0.028, -0.012], [0, 0.012, -0.03], [0, 0, -0.08], [0, 0, -0.34], [0, 0.008, -0.4]], 0.0055, TIN, 6, { code: CHROME_CODE });
-  a.lathe([[0, -0.045], [0.034, -0.036], [0.052, -0.014], [0.056, 0.012]], [0, -0.05, -0.4], TIN, 16, { code: CHROME_CODE, smooth: 70, isOpen: true });
+  a.good("ladle", () => {
+    a.tube([[0, 0.02, 0], [0, 0.028, -0.012], [0, 0.012, -0.03], [0, 0, -0.08], [0, 0, -0.34], [0, 0.008, -0.4]], 0.0055, TIN, 6, { code: CHROME_CODE });
+    a.lathe([[0, -0.045], [0.034, -0.036], [0.052, -0.014], [0.056, 0.012]], [0, -0.05, -0.4], TIN, 16, { code: CHROME_CODE, smooth: 70, isOpen: true });
+  }, LYING);
   return a;
 };
 
@@ -123,12 +129,14 @@ export const rack = (): Carver => {
   return a;
 };
 
-const braid = (seed: number, count: number, tone: number, size: number, stretch: Vec, lean: number, finish: Finish) => (): Carver => {
+const braid = (kind: "garlic" | "chilies", seed: number, count: number, tone: number, size: number, stretch: Vec, lean: number, finish: Finish) => (): Carver => {
   const a = new Carver(seed, 0);
-  a.tube([[0, 0, 0], [0, 0, -0.3]], 0.006, 0xc9a86a, 4);
-  for (let i = 0; i < count; i += 1) a.ball(size, [i % 2 ? 0.026 : -0.026, 0.012 * (i % 3), -0.05 - i * 0.031], tone, 1, { ...finish, stretch, turn: [0, i % 2 ? lean : -lean, 0] });
+  a.good(kind, () => {
+    a.tube([[0, 0, 0], [0, 0, -0.3]], 0.006, 0xc9a86a, 4);
+    for (let i = 0; i < count; i += 1) a.ball(size, [i % 2 ? 0.026 : -0.026, 0.012 * (i % 3), -0.05 - i * 0.031], tone, 1, { ...finish, stretch, turn: [0, i % 2 ? lean : -lean, 0] });
+  }, LYING);
   return a;
 };
 
-export const garlicBraid = braid(1329, 9, 0xf4ead8, 0.036, [1, 1, 0.92], 0.7, {});
-export const chiliBraid = braid(1330, 8, 0xb3241a, 0.02, [0.7, 0.7, 2.1], 0.7, GLOSSY);
+export const garlicBraid = braid("garlic", 1329, 9, 0xf4ead8, 0.036, [1, 1, 0.92], 0.7, {});
+export const chiliBraid = braid("chilies", 1330, 8, 0xb3241a, 0.02, [0.7, 0.7, 2.1], 0.7, GLOSSY);

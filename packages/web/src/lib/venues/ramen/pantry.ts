@@ -1,3 +1,4 @@
+import type { GoodKind } from "../../things/goodKinds.ts";
 import { Carver } from "../../world/carver.ts";
 import { blend, CHROME_CODE, type Vec } from "../../world/sculptor.ts";
 import { BRASS, LEAVES } from "../../world/shopJoinery.ts";
@@ -15,11 +16,13 @@ const carve = (seed: number, reach: number, draw: (a: Carver) => void) => (): Ca
   return a;
 };
 
+const carveGood = (kind: GoodKind, seed: number, reach: number, draw: (a: Carver) => void) => carve(seed, reach, (a) => a.good(kind, () => draw(a)));
+
 export const PANTRY = {
-  flask: carve(1361, 0, (a) => a.lathe([[0.035, 0], [0.05, 0.02], [0.052, 0.09], [0.022, 0.15], [0.02, 0.2], [0.028, 0.21]], [0, 0, 0], 0xffffff, 12, { smooth: 70, paint: true, isOpen: true })),
-  cup: carve(1362, 0, (a) => a.lathe([[0.026, 0], [0.034, 0.004], [0.038, 0.06], [0.034, 0.06], [0.029, 0.008], [0, 0.007]], [0, 0, 0], 0xffffff, 12, { smooth: 60, paint: true, isOpen: true })),
-  egg: carve(1363, 0, (a) => a.lathe([[0, 0], [0.02, 0.004], [0.031, 0.02], [0.03, 0.036], [0.018, 0.058], [0, 0.066]], [0, 0, 0], 0xe6bd92, 10, { smooth: 90 })),
-  leek: carve(1364, 0.1, (a) => {
+  flask: carveGood("sake_flask", 1361, 0, (a) => a.lathe([[0.035, 0], [0.05, 0.02], [0.052, 0.09], [0.022, 0.15], [0.02, 0.2], [0.028, 0.21]], [0, 0, 0], 0xffffff, 12, { smooth: 70, paint: true, isOpen: true })),
+  cup: carveGood("cup", 1362, 0, (a) => a.lathe([[0.026, 0], [0.034, 0.004], [0.038, 0.06], [0.034, 0.06], [0.029, 0.008], [0, 0.007]], [0, 0, 0], 0xffffff, 12, { smooth: 60, paint: true, isOpen: true })),
+  egg: carveGood("egg", 1363, 0, (a) => a.lathe([[0, 0], [0.02, 0.004], [0.031, 0.02], [0.03, 0.036], [0.018, 0.058], [0, 0.066]], [0, 0, 0], 0xe6bd92, 10, { smooth: 90 })),
+  leek: carveGood("leek", 1364, 0.1, (a) => {
     a.tube([[0, 0, 0], [0, 0.01, 0.27]], 0.017, 0xf4f4e2, 6, { ...GLOSSY, foot: 0xe2dcb4 });
     for (const [i, lean] of [-0.05, 0.035].entries()) a.tube([[0, 0.01, 0.26], [lean * 0.4, 0, 0.39], [lean + 0.02, -0.03, 0.56 + i * 0.05]], 0.0125, LEAVES[i]!, 5);
   }),
@@ -38,11 +41,11 @@ export const PANTRY = {
     a.box([0.66, 0.4, 0.05], [0, 0, 0.025], 0xc4915d, 0.01, GLOSSY);
     for (const y of [-0.12, 0.02]) a.box([0.65, 0.003, 0.002], [0, y, 0.0505], CEDAR[1]);
   }),
-  pork_roll: carve(1368, 0.15, (a) => {
+  pork_roll: carveGood("pork", 1368, 0.15, (a) => {
     a.at([0, 0, 0.068], [0, Math.PI / 2, 0], () => a.lathe([[0.045, -0.1], [0.066, -0.09], [0.072, -0.02], [0.07, 0.06], [0.064, 0.1], [0, 0.1]], [0, 0, 0], 0x8a4224, 16, { ...GLOSSY, isOpen: true }));
     for (let i = 0; i < 6; i += 1) a.ring(0.0705, 0.003, [-0.085 + i * 0.034, 0, 0.068], 0xe7d3a6, 12, 3, [0, Math.PI / 2, 0]);
   }),
-  knife: carve(1369, 0, (a) => {
+  knife: carveGood("knife", 1369, 0, (a) => {
     a.box([0.26, 0.052, 0.003], [-0.09, 0, 0.0025], 0xeef2f3, 0, { code: CHROME_CODE });
     a.box([0.12, 0.024, 0.018], [0.1, 0.012, 0.009], 0x33261f, 0.006, GLOSSY);
   }),
@@ -63,11 +66,11 @@ export const PANTRY = {
     a.box([0.47, 0.31, 0.02], [0, 0, 0.043], 0xf4ecd9);
     a.box([0.08, 0.01, 0.02], [0, -0.182, 0.028], 0x3a2a22);
   }),
-  noodle_nest: carve(1328, 0.15, (a) => noodleNest(a, [0, 0, 0], 0.27, 11, 0.0175)),
+  noodle_nest: carveGood("noodles", 1328, 0.15, (a) => noodleNest(a, [0, 0, 0], 0.27, 11, 0.0175)),
   slurped_noodles: carve(1376, 0, (a) => {
     for (const [x, y, phase] of [[-0.012, 0, 0], [0.004, 0.009, 2], [0.014, -0.006, 4]] as const) noodleStrand(a, Array.from({ length: 6 }, (_, i): Vec => [x * (1 + i * 0.5) + 0.006 * Math.sin(i * 1.9 + phase), y + 0.006 * Math.cos(i * 1.7 + phase), -i * 0.066]), 0.0042);
   }),
-  dough: carve(1373, 0.1, (a) => a.ball(0.066, [0, 0, 0.036], 0xf5e4b8, 2, { stretch: [1.3, 1.1, 0.75], rough: 0.05 })),
+  dough: carveGood("dough", 1373, 0.1, (a) => a.ball(0.066, [0, 0, 0.036], 0xf5e4b8, 2, { stretch: [1.3, 1.1, 0.75], rough: 0.05 })),
   flour_bag: carve(1374, 0.2, (a) => {
     a.ball(0.15, [0, 0, 0.12], 0xefe2c6, 2, { stretch: [1.15, 0.95, 1], rough: 0.08 });
     a.lathe([[0.05, 0], [0.028, 0.05], [0.06, 0.1]], [0, 0, 0.23], 0xe2d2ae, 9, { isOpen: true });

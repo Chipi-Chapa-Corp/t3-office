@@ -94,33 +94,39 @@ const condimentTray = (): Carver => {
 
 const chopstickJar = (): Carver => {
   const a = new Carver(1307, TABLEWARE);
-  a.lathe([[0.03, 0], [0.036, 0.004], [0.038, 0.1], [0.034, 0.104]], [0, 0, 0], 0x5c3a26, 12, { ...GLOSSY, isOpen: true });
-  for (let i = 0; i < 8; i += 1) {
-    const [x, y] = [Math.cos(i * 2.4), Math.sin(i * 2.4)];
-    a.tube([[x * 0.012, y * 0.012, 0.016], [x * 0.029, y * 0.029, 0.2 + (i % 3) * 0.008]], 0.0036, i % 4 === 0 ? RED : 0xd9a866, 4);
-  }
+  a.good("chopsticks", () => {
+    a.lathe([[0.03, 0], [0.036, 0.004], [0.038, 0.1], [0.034, 0.104]], [0, 0, 0], 0x5c3a26, 12, { ...GLOSSY, isOpen: true });
+    for (let i = 0; i < 8; i += 1) {
+      const [x, y] = [Math.cos(i * 2.4), Math.sin(i * 2.4)];
+      a.tube([[x * 0.012, y * 0.012, 0.016], [x * 0.029, y * 0.029, 0.2 + (i % 3) * 0.008]], 0.0036, i % 4 === 0 ? RED : 0xd9a866, 4);
+    }
+  });
   return a;
 };
 
 const sauceBottle = (): Carver => {
   const a = new Carver(1308, TABLEWARE);
-  a.lathe([[0.024, 0], [0.027, 0.006], [0.026, 0.055], [0.013, 0.084], [0.012, 0.1]], [0, 0, 0], 0xffffff, 12, { smooth: 80, paint: true, isOpen: true });
-  a.lathe([[0.016, 0], [0.017, 0.012], [0.009, 0.022], [0, 0.023]], [0, 0, 0.098], RED, 10, { ...GLOSSY, isOpen: true });
-  a.box([0.03, 0.002, 0.03], [0, -0.0265, 0.036], 0xf4ead2);
+  a.good("sauce", () => {
+    a.lathe([[0.024, 0], [0.027, 0.006], [0.026, 0.055], [0.013, 0.084], [0.012, 0.1]], [0, 0, 0], 0xffffff, 12, { smooth: 80, paint: true, isOpen: true });
+    a.lathe([[0.016, 0], [0.017, 0.012], [0.009, 0.022], [0, 0.023]], [0, 0, 0.098], RED, 10, { ...GLOSSY, isOpen: true });
+    a.box([0.03, 0.002, 0.03], [0, -0.0265, 0.036], 0xf4ead2);
+  });
   return a;
 };
 
 const chiliPot = (): Carver => {
   const a = new Carver(1309, TABLEWARE);
-  a.lathe([[0.022, 0], [0.036, 0.012], [0.037, 0.04], [0.031, 0.046], [0.03, 0.036]], [0, 0, 0], 0xf0e6d2, 14, { ...GLOSSY, isOpen: true });
-  a.lathe([[0.031, 0], [0.018, 0.014], [0, 0.017]], [0, 0, 0.036], 0xa92318, 12, { ...GLOSSY, isOpen: true });
-  a.tube([[0.008, 0.004, 0.046], [0.028, 0.03, 0.106]], 0.003, 0xd9a866, 4);
+  a.good("chili", () => {
+    a.lathe([[0.022, 0], [0.036, 0.012], [0.037, 0.04], [0.031, 0.046], [0.03, 0.036]], [0, 0, 0], 0xf0e6d2, 14, { ...GLOSSY, isOpen: true });
+    a.lathe([[0.031, 0], [0.018, 0.014], [0, 0.017]], [0, 0, 0.036], 0xa92318, 12, { ...GLOSSY, isOpen: true });
+    a.tube([[0.008, 0.004, 0.046], [0.028, 0.03, 0.106]], 0.003, 0xd9a866, 4);
+  });
   return a;
 };
 
 const pepperShaker = (): Carver => {
   const a = new Carver(1310, TABLEWARE);
-  a.lathe([[0.02, 0], [0.025, 0.05], [0.02, 0.062], [0.01, 0.07], [0, 0.071]], [0, 0, 0], 0xd8c9a4, 12, { ...GLOSSY, isOpen: true });
+  a.good("shaker", () => a.lathe([[0.02, 0], [0.025, 0.05], [0.02, 0.062], [0.01, 0.07], [0, 0.071]], [0, 0, 0], 0xd8c9a4, 12, { ...GLOSSY, isOpen: true }));
   return a;
 };
 
@@ -141,9 +147,11 @@ const chopsticks = (): Carver => {
 
 const spoon = (): Carver => {
   const a = new Carver(1305, 0.05);
-  a.ball(0.03, [0, 0, 0.012], 0xb23a2a, 2, { ...GLOSSY, stretch: [0.85, 1.25, 0.34] });
-  a.ball(0.026, [0, 0, 0.0165], 0xf3e6cd, 2, { ...GLOSSY, stretch: [0.84, 1.25, 0.28] });
-  a.tube([[0, 0.032, 0.014], [0, 0.07, 0.024], [0, 0.115, 0.036]], 0.0075, 0xb23a2a, 7, GLOSSY);
+  a.good("spoon", () => {
+    a.ball(0.03, [0, 0, 0.012], 0xb23a2a, 2, { ...GLOSSY, stretch: [0.85, 1.25, 0.34] });
+    a.ball(0.026, [0, 0, 0.0165], 0xf3e6cd, 2, { ...GLOSSY, stretch: [0.84, 1.25, 0.28] });
+    a.tube([[0, 0.032, 0.014], [0, 0.07, 0.024], [0, 0.115, 0.036]], 0.0075, 0xb23a2a, 7, GLOSSY);
+  });
   return a;
 };
 

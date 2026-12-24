@@ -120,13 +120,15 @@ function scoreTable(): Carver {
 function soda(): Carver {
   const a = new Carver(1325, 0.05);
   const wallAt = (z: number) => 0.0265 + (z / 0.13) * 0.0125;
-  a.lathe([[0.025, 0.003], [0.0262, 0], [wallAt(0.13), 0.13], [wallAt(0.13) + 0.0022, 0.1315], [wallAt(0.13) + 0.0018, 0.1345], [wallAt(0.13) - 0.0012, 0.1335], [wallAt(0.112), 0.112]], [0, 0, 0], WHITE, 24, { paint: true, isOpen: true, smooth: 40 });
-  for (const [from, to] of [[0.03, 0.036], [0.042, 0.066], [0.072, 0.078]] as const) a.lathe([[wallAt(from) + 0.0005, from], [wallAt(to) + 0.0005, to]], [0, 0, 0], PAPER, 24, { isOpen: true });
-  a.cylinder(wallAt(0.112) - 0.0006, 0.003, [0, 0, 0.112], 0x4a231c, 0, 24);
-  for (const [x, y, turn] of [[-0.013, 0.009, 0.3], [0.004, -0.017, 0.9], [-0.016, -0.011, 1.4]] as const) a.box([0.015, 0.015, 0.012], [x, y, 0.116], 0xcfe3e6, 0.003, { turn: [0.25, 0.1, turn] });
   const straw: readonly Vec[] = [[0.008, 0.004, 0.03], [0.019, 0.006, 0.15], [0.0205, 0.006, 0.156], [0.024, 0.0065, 0.161], [0.029, 0.007, 0.164], [0.057, 0.009, 0.176]];
-  a.tube(straw, 0.0038, PAPER, 8);
-  for (const share of [0.2, 0.45, 0.7]) a.ring(0.0039, 0.0006, [0.019 + share * 0.0015 - (1 - share) * 0.0035, 0.006, 0.112 + share * 0.04], TONE.coral, 8, 3);
+  a.good("paper_cup", () => {
+    a.lathe([[0.025, 0.003], [0.0262, 0], [wallAt(0.13), 0.13], [wallAt(0.13) + 0.0022, 0.1315], [wallAt(0.13) + 0.0018, 0.1345], [wallAt(0.13) - 0.0012, 0.1335], [wallAt(0.112), 0.112]], [0, 0, 0], WHITE, 24, { paint: true, isOpen: true, smooth: 40 });
+    for (const [from, to] of [[0.03, 0.036], [0.042, 0.066], [0.072, 0.078]] as const) a.lathe([[wallAt(from) + 0.0005, from], [wallAt(to) + 0.0005, to]], [0, 0, 0], PAPER, 24, { isOpen: true });
+    a.cylinder(wallAt(0.112) - 0.0006, 0.003, [0, 0, 0.112], 0x4a231c, 0, 24);
+    for (const [x, y, turn] of [[-0.013, 0.009, 0.3], [0.004, -0.017, 0.9], [-0.016, -0.011, 1.4]] as const) a.box([0.015, 0.015, 0.012], [x, y, 0.116], 0xcfe3e6, 0.003, { turn: [0.25, 0.1, turn] });
+    a.tube(straw, 0.0038, PAPER, 8);
+    for (const share of [0.2, 0.45, 0.7]) a.ring(0.0039, 0.0006, [0.019 + share * 0.0015 - (1 - share) * 0.0035, 0.006, 0.112 + share * 0.04], TONE.coral, 8, 3);
+  });
   return a;
 }
 
@@ -237,7 +239,7 @@ function shoe(a: Carver): void {
 
 function shoes(): Carver {
   const a = new Carver(1329, 0.15);
-  for (const side of SIDES) a.at([side * 0.052, 0, 0], [0, 0, side * -0.05], () => shoe(a));
+  a.good("bowling_shoes", () => SIDES.forEach((side) => a.at([side * 0.052, 0, 0], [0, 0, side * -0.05], () => shoe(a))));
   return a;
 }
 

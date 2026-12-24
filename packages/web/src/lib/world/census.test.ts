@@ -51,7 +51,8 @@ beforeAll(async () => {
     const folder = `${FOLDERS[quarter]}/${name}`;
     const [{ MODELS, ANSWERS }, { default: venue }] = await Promise.all([modelsOf[`${folder}/models.ts`]!(), venueOf[`${folder}/venue.ts`]!()]);
     const { pieces, moving } = venue.furnish(room);
-    const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(stance, piece));
+    const lying = new Set(pieces.map(({ asset }) => asset));
+    const placements = [...pieces, ...Object.values(moving).filter(({ asset }) => !lying.has(asset))].map((piece) => standPiece(stance, piece));
     return takeCensus([{ place: `${quarter} ${name}`, placements, things: [] }], kitOf(MODELS), walkable, (model) => ANSWERS[model]!);
   });
   const indoors = joinKits(carveCellar().map(([model, geometry]) => packModel(model, geometry)));
