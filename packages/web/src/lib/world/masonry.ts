@@ -52,6 +52,12 @@ function baysOf(plan: Plan): number {
   return plan === FLAT ? FLAT_BAYS : pair(plan[0] * PLAN_STEPS, plan[1] * PLAN_STEPS);
 }
 
+const UNGLAZED: ReadonlySet<FacadeKind> = new Set(["brick", "stucco", "stone", "clapboard"]);
+
+function baysOfBlock(kind: FacadeKind): number {
+  return baysOf(UNGLAZED.has(kind) ? BLANK : FLAT);
+}
+
 function seedsOf(plan: Plan): number {
   return plan === FLAT ? 0 : pair(plan[2] * PLAN_STEPS, plan[3] * SEED_STEPS);
 }
@@ -222,7 +228,7 @@ export class Masonry {
     const store = this.#store;
     const stance = this.#stance;
     this.#block(x0, x1, y, y1, z, front);
-    store.put(0, 1, 2, 3, wide, high, stance.front, lookOf(kind, color));
+    store.put(0, 1, 2, 3, wide, high, stance.front, lookOf(kind, color), baysOfBlock(kind));
     store.edge(1, 5, 6, 2, deep, high, deep, stance.right, plain);
     store.edge(4, 0, 3, 7, deep, high, deep, stance.left, plain);
     store.edge(4, 5, 1, 0, wide, deep, deep, Stance.DOWN, plain);
@@ -319,11 +325,11 @@ export class Masonry {
     const wide = x1 - x0;
     const high = y1 - y;
     const deep = z1 - z0;
-    const look = lookOf(kind, color);
-    this.#store.put(0, 1, 2, 3, wide, high, front, look);
-    this.#store.put(1, 5, 6, 2, deep, high, right, look);
-    this.#store.put(4, 0, 3, 7, deep, high, left, look);
-    this.#store.put(5, 4, 7, 6, wide, high, back, look);
+    const [look, bays] = [lookOf(kind, color), baysOfBlock(kind)];
+    this.#store.put(0, 1, 2, 3, wide, high, front, look, bays);
+    this.#store.put(1, 5, 6, 2, deep, high, right, look, bays);
+    this.#store.put(4, 0, 3, 7, deep, high, left, look, bays);
+    this.#store.put(5, 4, 7, 6, wide, high, back, look, bays);
     this.#store.put(3, 2, 6, 7, wide, deep, Stance.UP, lookOf(top, color));
     this.#store.put(4, 5, 1, 0, wide, deep, Stance.DOWN, lookOf("plain", color));
   }
