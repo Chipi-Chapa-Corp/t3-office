@@ -12,7 +12,7 @@ varying vec4 vLocal;
 varying vec3 vSpot;
 uniform float uWet;
 uniform float uRain;
-const float LAMP_HEIGHT = 3.3;
+const float LAMP_HEIGHT = 2.95;
 uniform sampler2D tGlow;
 uniform vec4 uGlowArea;
 uniform float uNight;
