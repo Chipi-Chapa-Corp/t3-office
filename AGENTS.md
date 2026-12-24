@@ -74,7 +74,7 @@ These hold everywhere, for players, agents, the janitor and every object. `packa
 
 # Records
 
-The jukebox plays scores, never audio files. One file per record in `packages/web/src/lib/audio/records/` holds its instruments and notes, `record.ts` plays it in a worker the first time somebody hears it, and `perform.ts` gives every part the small timing and loudness drift of a human hand. A record must loop without a seam and be as loud as the others (about -15 LUFS).
+The jukebox plays scores, never audio files. One file per record in `packages/web/src/lib/audio/records/` holds its instruments and notes, `record.ts` plays it in a worker, and `perform.ts` gives every part the small timing and loudness drift of a human hand. The samples themselves are computed in Rust: after changing `audio/orchestra/`, run `pnpm --filter @t3-office/web orchestra` and commit the new `orchestra.wasm`. A record must loop without a seam and be as loud as the others (about -15 LUFS).
 
 # UI & Visual Craft
 
