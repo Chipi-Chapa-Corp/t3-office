@@ -2,8 +2,7 @@ import { type Collider, createCollider, type OfficeLayout, type PlacedFurniture,
 import type { CityPlan } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
 import { KEEPER_GIRTH } from "./keeper.ts";
-import { CHURCH_TOWER } from "./landmarks.ts";
-import { ARCHWAY } from "./levels.ts";
+import { ARCHWAY, CHURCH_TOWER } from "./levels.ts";
 import { parapetsOf } from "./lookout.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { POND } from "./parkLayout.ts";
