@@ -1,6 +1,7 @@
 import { type Collider, type Deed as Told, WORLD_SCALE } from "@t3-office/protocol";
 import { ColliderField } from "../../colliderField.ts";
 import { resolveCircleCollisions } from "../../collisions.ts";
+import { createSkeleton } from "../../people/skeleton.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
 import { collidePieces } from "../../venues/livingVenue.ts";
 import type { Deed, Piece, VenuePack } from "../../venues/venue.ts";
@@ -32,6 +33,7 @@ export class Rehearsal {
   #footings!: Map<string, FloorPiece | null>;
   #furniture: readonly Collider[] = [];
   #solids!: ColliderField;
+  readonly #body = createSkeleton("");
   readonly #floors = new Floors([], () => 0);
   #running!: ReturnType<Elsewhere["run"]>;
   #offered: Deed[] = [];
@@ -74,7 +76,7 @@ export class Rehearsal {
       signal: () => undefined,
       shine: () => undefined,
       play: () => undefined,
-      bend: () => undefined,
+      bend: (_, bend) => bend(this.#body),
       cast: () => undefined,
       breathe: () => undefined,
       offer: (deed) => void this.#offered.push(deed),

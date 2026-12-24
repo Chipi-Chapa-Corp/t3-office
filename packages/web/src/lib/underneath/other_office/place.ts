@@ -345,6 +345,7 @@ export default {
       floors: grounds.map((quad) => flat(quad, 0)),
       walls: [
         { from: [-0.2, 0, -1], to: [0, 2, 1] },
+        ...plan.walls.map((run) => blockOf(quadOf(run), CEILING)),
         ...plan.buried.map(({ door, side, quad }) => blockOf({ x0: door[0], x1: door[1], z0: side > 0 ? half - 0.1 : quad.z1, z1: side > 0 ? quad.z0 : -half + 0.1 }, 2)),
       ],
       gates: {

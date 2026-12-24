@@ -41,11 +41,12 @@ export interface ShiftPlan {
   readonly buried: readonly RoomBelow[];
   readonly visitor: Spot;
   readonly fittings: readonly Quad[];
+  readonly extent: Quad;
   readonly furniture: readonly Piece[];
 }
 
 const boxOf = ([across, out]: Spot, [long, wide]: readonly [number, number]): Quad => ({ x0: across - long / 2, x1: across + long / 2, z0: out - wide / 2, z1: out + wide / 2 });
-const solid = ({ x0, x1, z0, z1 }: Quad): Collider =>
+export const solid = ({ x0, x1, z0, z1 }: Quad): Collider =>
   createCollider((x0 + x1) / 2 / WORLD_SCALE, (z0 + z1) / 2 / WORLD_SCALE, (x1 - x0) / 2 / WORLD_SCALE, (z1 - z0) / 2 / WORLD_SCALE, TALL);
 
 export const blockOf = ({ x0, x1, z0, z1 }: Quad, high: number): Block => ({ from: [x0, 0, z0], to: [x1, high, z1] });
@@ -147,15 +148,15 @@ export function planShift(office: OfficeBelow): ShiftPlan {
     [[gap[1] + 0.5, 0], ...TYPISTS.map((typist) => stands[typist]), visitor],
   ];
   const all = [...rooms.map(({ quad }) => quad), { x0: 0, x1: length, z0: -half, z1: half }];
-  const quad = { x0: Math.min(...all.map(({ x0 }) => x0)), x1: Math.max(...all.map(({ x1 }) => x1)), z0: Math.min(...all.map(({ z0 }) => z0)), z1: Math.max(...all.map(({ z1 }) => z1)) };
-  const reach = new Reach(quad, [...[...walls.map(quadOf), ...reserved].map(solid), ...office.desks.flatMap(collideSheet)]);
+  const extent = { x0: Math.min(...all.map(({ x0 }) => x0)), x1: Math.max(...all.map(({ x1 }) => x1)), z0: Math.min(...all.map(({ z0 }) => z0)), z1: Math.max(...all.map(({ z1 }) => z1)) };
+  const reach = new Reach(extent, [...[...walls.map(quadOf), ...reserved].map(solid), ...office.desks.flatMap(collideSheet)]);
   const fits = reach.keepOpen(places);
   const inTheWay = reserved.map(solid);
   const furniture = office.furniture.filter((piece) => {
     const solids = collideSheet(piece);
     return !solids.some((one) => inTheWay.some((other) => touches(one, other))) && fits(solids);
   });
-  return { office, gates, gap, stands, urn, clerks, tables, crank, sitter, visitor, fittings, walls, buried, furniture };
+  return { office, gates, gap, stands, urn, clerks, tables, crank, sitter, visitor, fittings, extent, walls, buried, furniture };
 }
 
 function touches(a: Collider, b: Collider): boolean {

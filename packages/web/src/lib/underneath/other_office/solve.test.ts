@@ -1,11 +1,11 @@
-import { createCollider, WORLD_SCALE } from "@t3-office/protocol";
+import { WORLD_SCALE } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
 import { resolveCircleCollisions } from "../../collisions.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
 import { seeded } from "../../world/random.ts";
 import { Reach, type Spot } from "./reach.ts";
 import { COFFEE, DEEDS, giveTo, HELD_OUT } from "./riddles.ts";
-import { collideSheet, planShift, quadOf, type ShiftPlan, type Stand, TYPISTS } from "./shiftPlan.ts";
+import { collideSheet, planShift, quadOf, type ShiftPlan, solid, type Stand, TYPISTS } from "./shiftPlan.ts";
 import { digBelow, readSketch, sketchOffice, writeSketch } from "./sketch.ts";
 import { imagineOffice } from "./testing/offices.ts";
 import { lengthOf, Night } from "./testing/night.ts";
@@ -23,7 +23,7 @@ function planFor(seed: number): ShiftPlan {
 }
 
 function collidersOf(plan: ShiftPlan) {
-  const walls = [...plan.walls.map(quadOf), ...plan.fittings].map(({ x0, x1, z0, z1 }) => createCollider((x0 + x1) / 2 / WORLD_SCALE, (z0 + z1) / 2 / WORLD_SCALE, (x1 - x0) / 2 / WORLD_SCALE, (z1 - z0) / 2 / WORLD_SCALE, 2));
+  const walls = [...plan.walls.map(quadOf), ...plan.fittings].map(solid);
   return [...walls, ...[...plan.furniture, ...plan.office.desks].flatMap(collideSheet)];
 }
 
@@ -34,9 +34,7 @@ class Walker {
 
   constructor(plan: ShiftPlan) {
     this.#colliders = collidersOf(plan);
-    const { length, half, rooms } = plan.office;
-    const all = [...rooms.map(({ quad }) => quad), { x0: 0, x1: length, z0: -half, z1: half }];
-    this.#reach = new Reach({ x0: Math.min(...all.map(({ x0 }) => x0)), x1: Math.max(...all.map(({ x1 }) => x1)), z0: Math.min(...all.map(({ z0 }) => z0)), z1: Math.max(...all.map(({ z1 }) => z1)) }, this.#colliders);
+    this.#reach = new Reach(plan.extent, this.#colliders);
   }
 
   go(to: Spot): number {
