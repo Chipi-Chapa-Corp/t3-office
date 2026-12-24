@@ -69,10 +69,10 @@ const CARRIED: Readonly<Record<Handling, Carry>> = {
     hands: [{ at: under, palm: [0, 1, 0], fingers: null, fold: 0 }, null],
     view: { at: [-0.12, -0.24, 0.42 + d * 0.4], turn: [0.1, 0, 0] },
   }),
-  "by the edge": ({ size: [w, h] }) => ({
+  "by the edge": ({ size: [w, h, d] }) => ({
     ...gripped(ARM_DOWN, [0, 0, 0], [-w / 2, h - EDGE, 0]),
     hands: [{ at: [-w / 2 - LOOSELY, h - EDGE, 0], palm: [1, 0, 0], fingers: [0, -1, 0], fold: FLAT_HAND }, null],
-    view: { at: [-0.14, -0.2 - h * 0.5, 0.5], turn: [-0.1, 1.2, 0] },
+    view: { at: [-0.14, -0.2 - h * 0.5, 0.5], turn: [-0.1, 1.2, 0], hands: [{ at: [-w / 2 - LOOSELY, h * 0.45, EDGE - d / 2], palm: [1, 0, 0], fingers: [0, 0, 1], fold: FLAT_HAND }, null] },
   }),
   "with both hands": ({ size: [w, h, d], girth: { at, ends } }) => {
     const isWide = isSlicedAcross([w, h, d]);

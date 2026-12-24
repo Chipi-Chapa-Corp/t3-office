@@ -1939,7 +1939,7 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0, halfW: 0, halfD: 0, round: 2.374, bottom: 0, top: 1.8 },
   ],
   window_bike: [
-    { x: 0, z: 0, halfW: 0.7, halfD: 0.25, round: 0, bottom: 0, top: 0.2 },
+    { x: 0, z: 0, halfW: 0.725, halfD: 0.275, round: 0, bottom: 0, top: 0.2 },
   ],
   window_books: [
     { x: 0, z: 0, halfW: 0.725, halfD: 0.3, round: 0, bottom: 0, top: 0.598 },
