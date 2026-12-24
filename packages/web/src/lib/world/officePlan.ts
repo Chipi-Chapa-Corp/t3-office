@@ -81,6 +81,7 @@ function overlaps(a: Quad, b: Quad): boolean {
 }
 
 const RUN_STEP = 0.5;
+const SOUTH_DOOR_HALF = 1.55;
 
 export interface RoomPlan {
   readonly quad: Quad;
@@ -96,7 +97,7 @@ export class OfficePlan {
   readonly desks: readonly { readonly quad: Quad; readonly isMain: boolean }[];
   readonly patio: Quad;
   readonly passages: readonly Quad[];
-  readonly #indoor: readonly Quad[];
+  readonly indoor: readonly Quad[];
 
   constructor(layout: OfficeLayout) {
     this.hall = toQuad(layout.hallwayRect);
@@ -119,11 +120,17 @@ export class OfficePlan {
       const span = { x0: Math.min(...side.map((q) => q.x0)), x1: Math.max(...side.map((q) => q.x1)) };
       return [isNorth ? { ...span, z0: side[0]!.z1, z1: this.hall.z0 } : { ...span, z0: this.hall.z1, z1: side[0]!.z0 }];
     });
-    this.#indoor = [this.hall, ...this.passages, ...this.rooms.map((room) => room.quad)];
+    this.indoor = [this.hall, ...this.passages, ...this.rooms.map((room) => room.quad)];
   }
 
   isIndoor(x: number, z: number, pad = 0): boolean {
-    return this.#indoor.some((q) => inQuad(q, x, z, pad));
+    return this.indoor.some((q) => inQuad(q, x, z, pad));
+  }
+
+  get southDoor(): number | null {
+    const x = (this.hall.x0 + this.hall.x1) / 2;
+    const isBlocked = [-SOUTH_DOOR_HALF, SOUTH_DOOR_HALF].some((side) => this.isIndoor(x + side, this.hall.z1 + 0.5));
+    return isBlocked ? null : x;
   }
 
   outsideWalls(): OutsideWall[] {

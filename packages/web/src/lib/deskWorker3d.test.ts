@@ -479,7 +479,7 @@ it("keeps every robot whose desk is still there when an agent leaves", () => {
   const gone = office.zones.find(({ kind }) => kind === "cubicle")!;
   const before = buildOfficeWorld3D(office);
   const smaller = { ...office, zones: office.zones.filter((zone) => zone !== gone) };
-  const after = buildOfficeWorld3D(smaller, 8, [], undefined, undefined, before);
+  const after = buildOfficeWorld3D(smaller, 8, [], undefined, before);
   expect(after.agentRigByZoneId.has(gone.id)).toBe(false);
   expect(after.agentRigs).toHaveLength(before.agentRigs.length - 1);
   for (const { zoneId, root, worker, stationGroup } of after.agentRigs) {
@@ -495,7 +495,7 @@ it("seats a different robot when the agent changes", () => {
   const [first] = office.zones.filter(({ kind }) => kind === "main_desk");
   const before = buildOfficeWorld3D(office);
   const zones = office.zones.map((zone) => (zone === first ? { ...zone, provider: "codex" } : zone));
-  const after = buildOfficeWorld3D({ ...office, zones }, 8, [], undefined, undefined, before);
+  const after = buildOfficeWorld3D({ ...office, zones }, 8, [], undefined, before);
   expect(after.agentRigByZoneId.get(first!.id)!.root).not.toBe(before.agentRigByZoneId.get(first!.id)!.root);
 });
 
