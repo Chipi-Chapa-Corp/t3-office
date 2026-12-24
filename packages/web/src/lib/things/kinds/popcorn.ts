@@ -10,6 +10,8 @@ const HANDFULS = HEAPS.length - 1;
 const TAKEN_AT = 0.3;
 const RED = 0xc8362f;
 const CREAM = 0xf7ead0;
+const BUTTER = 0xe9cc7c;
+const BOTTOM = 0x4a1512;
 const PUFFS = [0xfbeec2, 0xf6dc8c] as const;
 const STILL = new THREE.Matrix4();
 const palm: Vec = [-0.062, 0.06, 0];
@@ -55,6 +57,7 @@ function carveAfter(handfuls: number): Carver {
     });
   }
   const heap = HEAPS[handfuls]!;
+  a.quad(rim * 0.92, rim * 0.92, [0, 0, height + 0.0008], heap ? BUTTER : BOTTOM, { turn: [-Math.PI / 2, 0, 0] });
   for (let i = 0; i < heap; i += 1) {
     const [turn, away] = [i * 2.4, Math.sqrt((i + 0.4) / HEAPS[0]) * rim * 0.47];
     a.ball(0.0185 + a.random() * 0.004, [Math.cos(turn) * away, Math.sin(turn) * away, height + 0.022 - away * 0.35 - handfuls * 0.005], PUFFS[i % 2]!, 1, { rough: 0.2 });
