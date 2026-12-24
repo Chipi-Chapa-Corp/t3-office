@@ -193,7 +193,7 @@ export const MODELS: Readonly<Record<ModelName, Model>> = {
   },
   delorean: {
     ...wheeled(
-      { style: "dish", radius: 0.32, width: 0.22, front: { at: 1.26, track: 0.75 }, rear: { at: -1.18, track: 0.75 } },
+      { style: "steel", radius: 0.32, width: 0.22, front: { at: 1.26, track: 0.75 }, rear: { at: -1.18, track: 0.75 } },
       { halfWidth: 0.88, halfLength: 2.08, round: 0.16, push: 11, power: 145, topSpeed: 26, brakes: 15, grip: 1.5, softness: 0.9 },
     ),
     gullwing: { side: 0.42, up: 1.46 },

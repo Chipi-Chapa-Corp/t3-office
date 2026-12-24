@@ -1,218 +1,43 @@
-import { Carver } from "./carver.ts";
+import type { Carver } from "./carver.ts";
+import { deadlockUrn } from "./eggProps/altar.ts";
+import { darkSoulsBonfire } from "./eggProps/bonfire.ts";
 import { BRIEFCASE } from "./eggProps/briefcase.ts";
 import { FINE_DOG } from "./eggProps/fineDog.ts";
 import { HAT } from "./eggProps/hat.ts";
+import { monolith2001 } from "./eggProps/monolith.ts";
+import { valheimPortal, valheimRunestone } from "./eggProps/norse.ts";
+import { shrekOuthouse } from "./eggProps/outhouse.ts";
+import { payphone } from "./eggProps/payphone.ts";
 import { PILLS } from "./eggProps/pills.ts";
+import { tardis } from "./eggProps/policeBox.ts";
 import { RED_ROOM } from "./eggProps/redRoom.ts";
+import { changeMyMindDesk, forrestGumpCase, sadKeanuSnack } from "./eggProps/roadside.ts";
 import { SHIBA } from "./eggProps/shiba.ts";
+import { skidMarks } from "./eggProps/skidMarks.ts";
+import { platform934 } from "./eggProps/station.ts";
 import { STONKS } from "./eggProps/stonks.ts";
+import { stormDrain } from "./eggProps/stormDrain.ts";
+import { twinPeaksSign } from "./eggProps/townSign.ts";
 import { TROOPER } from "./eggProps/trooper.ts";
-import { BRASS, CREAM, disc, IRON, LIT, SIDES, STEEL, UP, WHITE } from "./shopJoinery.ts";
-
-const TARDIS_BLUE = 0x103568;
-const TARDIS_DARK = 0x0b254a;
-const SWAMP_WOOD = 0x6f553b;
-const SWAMP_ROOF = 0x4e3c29;
-const SHREK_GREEN = 0x6aa336;
-const STEEL_DARK = 0x79838f;
-const NEON_PINK = 0xff5fa2;
-const CRIMSON = 0xd92626;
-const GOLD = 0xf4c430;
-const FIRE_ORANGE = 0xff7b24;
-const SOUL_TEAL = 0x3ef2e6;
-const RUNE_ORANGE = 0xff6e1f;
-const BRICK_RED = 0x9e4232;
-const PINE_GREEN = 0x29593a;
+import { companionCube } from "./eggProps/weightedCube.ts";
 
 export const TOWN_EASTER_EGG_PROPS = {
-  skid_marks: () => {
-    const a = new Carver(881, 0);
-    for (const side of SIDES) {
-      for (let i = 0; i < 9; i += 1) a.box([0.16, 0.5, 0.008], [side * 0.75, -1.2 + i * 0.52, 0.008], 0x2a2730);
-      for (const y of [2.5, 2.8, 3.1]) a.lathe([[0.05, 0], [0.04, 0.06], [0, 0.16 + (y - 2.4) * 0.05]], [side * 0.75, y, 0.01], 0xffa030, 6, LIT);
-    }
-    a.box([0.44, 0.15, 0.012], [0.12, 2.75, 0.014], WHITE, 0.003, { turn: [0, 0, 0.3] });
-    return a;
-  },
-  tardis: () => {
-    const a = new Carver(882, 0);
-    a.box([1.22, 1.22, 0.12], [0, 0, 0.06], TARDIS_DARK, 0.02);
-    a.box([1.06, 1.06, 2.26], [0, 0, 1.24], TARDIS_BLUE, 0.02);
-    for (const x of SIDES) for (const y of SIDES) a.box([0.14, 0.14, 2.38], [x * 0.52, y * 0.52, 1.3], TARDIS_DARK, 0.015);
-    for (let side = 0; side < 4; side += 1) {
-      a.at([0, 0, 0], [0, 0, (side * Math.PI) / 2], () => {
-        a.box([0.96, 0.06, 0.18], [0, -0.56, 2.38], IRON);
-        if (side % 2 === 0) a.write("POLICE", 0.08, [0, -0.6, 2.38], WHITE, [0, 0, 0], 0.008, LIT);
-        for (const px of [-0.23, 0.23]) {
-          a.box([0.34, 0.04, 0.42], [px, -0.535, 1.94], 0xeaf6ff, 0, LIT);
-          for (const pz of [0.5, 0.98, 1.44]) a.box([0.32, 0.03, 0.36], [px, -0.53, pz], TARDIS_DARK);
-        }
-      });
-    }
-    a.box([0.24, 0.04, 0.3], [-0.23, -0.545, 1.44], WHITE, 0.005);
-    a.cylinder(0.055, 0.03, [0.23, -0.555, 1.44], WHITE, 0, 10, { turn: [UP, 0, 0] });
-    a.box([1.14, 1.14, 0.12], [0, 0, 2.52], TARDIS_BLUE, 0.02);
-    a.box([0.84, 0.84, 0.14], [0, 0, 2.65], TARDIS_BLUE, 0.02, { taper: 0.72 });
-    a.cylinder(0.085, 0.22, [0, 0, 2.72], 0xdff6ff, 0.01, 10, LIT);
-    a.cylinder(0.11, 0.04, [0, 0, 2.94], TARDIS_DARK, 0.008, 10);
-    return a;
-  },
-  shrek_outhouse: () => {
-    const a = new Carver(883, 0);
-    a.box([1.26, 1.26, 0.1], [0, 0, 0.05], SWAMP_ROOF, 0.015);
-    a.box([1.12, 1.12, 2.15], [0, 0, 1.16], SWAMP_WOOD, 0.02, { turn: [0, 0.04, 0.03] });
-    a.box([0.86, 0.08, 1.88], [0, -0.56, 1.04], 0x7c6043, 0.015, { turn: [0, 0.03, 0.02] });
-    a.cylinder(0.16, 0.04, [0.02, -0.61, 1.56], 0x1c140e, 0, 12, { turn: [UP, 0, 0] });
-    a.cylinder(0.13, 0.05, [0.08, -0.615, 1.58], 0x7c6043, 0, 12, { turn: [UP, 0, 0] });
-    a.box([1.48, 1.46, 0.14], [0, 0.02, 2.3], SWAMP_ROOF, 0.02, { turn: [0.16, 0.04, 0.03] });
-    a.cylinder(0.045, 1.15, [0.95, -0.45, 0], SWAMP_ROOF, 0.008, 7);
-    a.box([0.74, 0.05, 0.42], [0.95, -0.45, 1.02], 0x9c7b54, 0.01, { turn: [0, -0.06, -0.18] });
-    a.write("OGRE", 0.13, [0.95, -0.485, 1.02], SHREK_GREEN, [0, -0.06, -0.18], 0.012);
-    return a;
-  },
-  monolith_2001: () => {
-    const a = new Carver(884, 0);
-    a.box([1.16, 0.29, 2.61], [0, 0, 1.305], 0x0b0c10, 0.006);
-    return a;
-  },
-  dark_souls_bonfire: () => {
-    const a = new Carver(885, 0);
-    disc(a, 0.56, 0.06, [0, 0, 0], 0x3b3532, 12, 0.015);
-    for (let i = 0; i < 8; i += 1) {
-      const ang = (i / 8) * Math.PI * 2;
-      a.ball(0.14, [Math.cos(ang) * 0.48, Math.sin(ang) * 0.48, 0.09], i % 2 ? 0x57524c : 0x45413c, 1, { stretch: [1.1, 0.9, 0.7] });
-    }
-    for (const [x, y, z, r, c] of [[0, 0, 0.14, 0.22, FIRE_ORANGE], [0.12, -0.08, 0.18, 0.12, GOLD], [-0.1, 0.1, 0.2, 0.1, 0xff4518]] as const) {
-      a.ball(r, [x, y, z], c, 1, LIT);
-    }
-    a.at([0.04, 0, 0.14], [0.18, -0.14, 0.2], () => {
-      a.tube([[0, 0, 0], [0.04, 0.02, 0.32], [-0.04, -0.02, 0.64], [0.02, 0.01, 0.96], [0, 0, 1.18]], 0.024, STEEL_DARK, 6);
-      a.box([0.34, 0.05, 0.05], [0, 0, 1.06], IRON, 0.01);
-      a.cylinder(0.022, 0.24, [0, 0, 1.08], 0x5b3b24, 0.005, 7);
-      a.ball(0.045, [0, 0, 1.34], BRASS, 1);
-    });
-    return a;
-  },
-  companion_cube: () => {
-    const a = new Carver(886, 0);
-    a.box([0.66, 0.66, 0.66], [0, 0, 0.33], 0x5b6069, 0.04);
-    for (const x of SIDES) for (const y of SIDES) for (const z of SIDES) a.box([0.22, 0.22, 0.22], [x * 0.24, y * 0.24, 0.33 + z * 0.24], 0xd9dde2);
-    for (let side = 0; side < 4; side += 1) {
-      a.at([0, 0, 0.33], [0, 0, (side * Math.PI) / 2], () => {
-        a.cylinder(0.14, 0.03, [0, -0.34, 0], WHITE, 0, 10, { turn: [UP, 0, 0] });
-        a.ball(0.055, [-0.036, -0.355, 0.02], NEON_PINK, 1, LIT);
-        a.ball(0.055, [0.036, -0.355, 0.02], NEON_PINK, 1, LIT);
-        a.box([0.09, 0.03, 0.09], [0, -0.352, -0.015], NEON_PINK, 0, { turn: [0, Math.PI / 4, 0], glow: true });
-      });
-    }
-    a.cylinder(0.14, 0.03, [0, 0, 0.65], WHITE, 0.006, 12);
-    a.ball(0.06, [0, 0, 0.675], NEON_PINK, 1, LIT);
-    return a;
-  },
-  red_balloon_grate: () => {
-    const a = new Carver(887, 0);
-    a.box([0.74, 0.44, 0.05], [0, 0, 0.025], IRON, 0.01);
-    for (let i = -3; i <= 3; i += 1) a.box([0.04, 0.36, 0.06], [i * 0.095, 0, 0.03], 0x16181e);
-    for (const x of [-0.09, 0.09]) a.ball(0.022, [x, 0.02, 0.04], 0xffe066, 1, LIT);
-    a.tube([[0, 0, 0.04], [0.05, -0.04, 0.55], [-0.03, 0.03, 1.05], [0, 0, 1.48]], 0.007, WHITE, 4);
-    a.ball(0.22, [0, 0, 1.72], CRIMSON, 2, { stretch: [0.92, 0.92, 1.16] });
-    a.cylinder(0.025, 0.03, [0, 0, 1.48], CRIMSON, 0, 6);
-    return a;
-  },
-  forrest_gump_case: () => {
-    const a = new Carver(888, 0);
-    a.box([0.62, 0.24, 0.44], [0, 0, 0.22], 0x7b4c2d, 0.03);
-    for (const x of [-0.22, 0.22]) a.box([0.05, 0.26, 0.45], [x, 0, 0.22], 0x52311b, 0.008);
-    for (const x of [-0.14, 0.14]) a.box([0.045, 0.04, 0.045], [x, -0.125, 0.42], BRASS, 0.005);
-    a.tube([[-0.08, 0, 0.44], [-0.08, 0, 0.51], [0.08, 0, 0.51], [0.08, 0, 0.44]], 0.015, 0x452815, 5);
-    a.box([0.28, 0.22, 0.08], [0.08, 0, 0.48], CREAM, 0.01, { turn: [0, 0, 0.22] });
-    a.box([0.29, 0.035, 0.086], [0.08, 0, 0.48], CRIMSON, 0, { turn: [0, 0, 0.22] });
-    a.box([0.035, 0.23, 0.086], [0.08, 0, 0.48], CRIMSON, 0, { turn: [0, 0, 0.22] });
-    return a;
-  },
-  sad_keanu_snack: () => {
-    const a = new Carver(889, 0);
-    a.box([0.34, 0.24, 0.03], [0, 0, 0.015], 0xd9c29c, 0.005);
-    a.box([0.16, 0.1, 0.07], [-0.04, 0, 0.06], 0xe2b26e, 0.018);
-    a.box([0.15, 0.09, 0.02], [-0.04, 0, 0.06], 0x4da844);
-    a.cylinder(0.042, 0.12, [0.1, 0.03, 0.03], WHITE, 0.005, 8);
-    a.cylinder(0.046, 0.02, [0.1, 0.03, 0.15], IRON, 0.004, 8);
-    return a;
-  },
-  change_my_mind_desk: () => {
-    const a = new Carver(890, 0);
-    a.box([1.36, 0.68, 0.05], [0, 0, 0.74], 0xe4dfd3, 0.012);
-    for (const x of [-0.6, 0.6]) for (const y of [-0.26, 0.26]) a.cylinder(0.02, 0.73, [x, y, 0], STEEL_DARK, 0, 6);
-    a.box([1.32, 0.03, 0.56], [0, -0.34, 0.46], WHITE);
-    a.write("CHANGE MY", 0.1, [0, -0.365, 0.57], IRON, [0, 0, 0], 0.009);
-    a.write("MIND", 0.115, [0, -0.365, 0.37], IRON, [0, 0, 0], 0.01);
-    a.cylinder(0.048, 0.12, [0.34, -0.08, 0.765], CRIMSON, 0, 8);
-    a.cylinder(0.04, 0.02, [0.34, -0.08, 0.875], 0x3a2416, 0, 8);
-    return a;
-  },
-  twin_peaks_sign: () => {
-    const a = new Carver(897, 0);
-    for (const s of SIDES) a.cylinder(0.055, 2.2, [s * 0.68, 0, 0], SWAMP_ROOF, 0, 6);
-    a.box([1.72, 0.1, 0.96], [0, 0, 1.62], 0x6b472c);
-    a.box([1.56, 0.12, 0.16], [0, 0, 2.16], PINE_GREEN);
-    a.box([1.1, 0.12, 0.14], [0, 0, 2.28], PINE_GREEN);
-    a.write("TWIN PEAKS", 0.13, [0, -0.07, 1.72], 0x76f0a5, [0, 0, 0], 0.011, LIT);
-    a.write("51201", 0.09, [0, -0.07, 1.38], CREAM, [0, 0, 0], 0.008);
-    return a;
-  },
-  platform_934: () => {
-    const a = new Carver(898, 0);
-    a.box([1.28, 0.66, 2.52], [0, 0.24, 1.26], BRICK_RED, 0.02);
-    a.box([1.34, 0.72, 0.14], [0, 0.24, 2.52], 0x7c756c, 0.015);
-    a.box([0.74, 0.05, 0.34], [0, -0.11, 2.02], WHITE, 0.01);
-    a.write("9 3/4", 0.14, [0, -0.145, 2.02], IRON, [0, 0, 0], 0.013);
-    a.box([0.66, 0.72, 0.06], [0, -0.44, 0.26], STEEL_DARK, 0.01);
-    for (const s of SIDES) {
-      a.cylinder(0.08, 0.04, [s * 0.28, -0.68, 0.08], IRON, 0.008, 8, { turn: [0, UP, 0] });
-      a.cylinder(0.02, 0.78, [s * 0.3, -0.78, 0.26], STEEL, 0, 6);
-    }
-    a.cylinder(0.022, 0.64, [0, -0.78, 1.02], CRIMSON, 0.004, 6, { turn: [0, UP, 0] });
-    a.box([0.52, 0.44, 0.32], [0, -0.34, 0.45], 0x6e3a20, 0.02);
-    a.box([0.46, 0.34, 0.24], [0, -0.26, 0.73], 0x942727, 0.02);
-    a.cylinder(0.16, 0.34, [0.06, -0.28, 0.85], BRASS, 0.008, 10);
-    a.ball(0.08, [0.06, -0.28, 1.0], WHITE, 1);
-    a.ball(0.055, [0.06, -0.28, 1.09], WHITE, 1);
-    return a;
-  },
-  deadlock_urn: () => {
-    const a = new Carver(899, 0);
-    disc(a, 0.54, 0.16, [0, 0, 0], 0x2b313a, 10, 0.02);
-    disc(a, 0.44, 0.1, [0, 0, 0.16], 0x3b4450, 10, 0.015);
-    a.cylinder(0.32, 0.56, [0, 0, 0.26], 0x252c36, 0.015, 8);
-    disc(a, 0.38, 0.06, [0, 0, 0.82], BRASS, 10, 0.01);
-    a.lathe([[0.12, 0], [0.22, 0.18], [0.24, 0.36], [0.16, 0.5], [0.2, 0.58], [0.13, 0.58]], [0, 0, 0.88], GOLD, 12);
-    for (const s of SIDES) a.tube([[s * 0.2, 0, 1.06], [s * 0.33, 0, 1.2], [s * 0.22, 0, 1.38]], 0.024, BRASS, 6);
-    a.ball(0.15, [0, 0, 1.54], SOUL_TEAL, 2, LIT);
-    a.ring(0.28, 0.02, [0, 0, 1.52], SOUL_TEAL, 14, 5, [0.4, 0.3, 0]);
-    a.write("URN", 0.085, [0, -0.34, 0.54], SOUL_TEAL, [0, 0, 0], 0.008, LIT);
-    return a;
-  },
-  valheim_portal: () => {
-    const a = new Carver(900, 0);
-    a.box([2.24, 0.54, 0.24], [0, 0, 0.12], 0x4b4a46, 0.03);
-    a.ring(1.06, 0.16, [0, 0, 1.36], SWAMP_WOOD, 14, 6, [UP, 0, 0]);
-    a.ring(0.92, 0.055, [0, -0.1, 1.36], RUNE_ORANGE, 14, 4, [UP, 0, 0]);
-    for (let i = 0; i < 6; i += 1) {
-      const ang = (i / 6) * Math.PI * 2;
-      a.ball(0.055, [Math.cos(ang) * 1.05, -0.16, 1.36 + Math.sin(ang) * 1.05], RUNE_ORANGE, 1, LIT);
-    }
-    return a;
-  },
-  valheim_runestone: () => {
-    const a = new Carver(901, 0);
-    a.box([0.84, 0.36, 1.92], [0, 0, 0.96], 0x585c5a, 0.06, { taper: 0.68 });
-    a.box([0.52, 0.4, 0.18], [0, 0, 1.94], 0x464a48, 0.04, { taper: 0.4 });
-    a.tube([[0, -0.18, 0.56], [0, -0.16, 1.52]], 0.02, RUNE_ORANGE, 5, LIT);
-    a.tube([[-0.18, -0.17, 1.24], [0.18, -0.17, 0.92]], 0.018, RUNE_ORANGE, 5, LIT);
-    a.tube([[0.18, -0.17, 1.24], [-0.18, -0.17, 0.92]], 0.018, RUNE_ORANGE, 5, LIT);
-    a.ring(0.14, 0.018, [0, -0.17, 1.36], RUNE_ORANGE, 10, 4, [UP, 0, 0]);
-    return a;
-  },
+  tardis,
+  shrek_outhouse: shrekOuthouse,
+  monolith_2001: monolith2001,
+  dark_souls_bonfire: darkSoulsBonfire,
+  companion_cube: companionCube,
+  red_balloon_grate: stormDrain,
+  forrest_gump_case: forrestGumpCase,
+  sad_keanu_snack: sadKeanuSnack,
+  change_my_mind_desk: changeMyMindDesk,
+  twin_peaks_sign: twinPeaksSign,
+  platform_934: platform934,
+  deadlock_urn: deadlockUrn,
+  valheim_portal: valheimPortal,
+  valheim_runestone: valheimRunestone,
+  payphone,
+  skid_marks: skidMarks,
 } satisfies Readonly<Record<string, () => Carver>>;
 
 export const SHOP_EASTER_EGG_PROPS = {

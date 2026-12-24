@@ -20,7 +20,7 @@ import { MODELS } from "./models.ts";
 import { EGG_SPOTS, type EggSpot } from "./spots.ts";
 import { Playground } from "./testing/playground.ts";
 
-const NEEDS_NOBODY: readonly EggSpot[] = ["platform_934", "stonks_board", "payphone", "deadlock_urn", "valheim_portal"];
+const NEEDS_NOBODY: readonly EggSpot[] = ["platform_934", "stonks_board", "payphone", "deadlock_urn", "valheim_portal", "skid_marks"];
 
 let town: Neighbourhood;
 let lot: Lot;
