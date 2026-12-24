@@ -7499,6 +7499,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               localPosRef.current.vy = 0;
             }
           },
+          sounds: soundEngine,
+          isSettled,
         });
       }
 
