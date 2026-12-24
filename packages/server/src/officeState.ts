@@ -259,6 +259,7 @@ export class OfficeState {
       seatSlot: null,
       seatRotation: null,
       stance: null,
+      atBoard: null,
       carriedFurnitureKind: null,
       carriedAgentZoneId: null,
       holdingMop: false,
@@ -351,6 +352,7 @@ export class OfficeState {
     avatar.y = clampedY;
     this.#getUp(avatar);
     avatar.sittingOnId = furnitureId;
+    avatar.atBoard = null;
     avatar.seatSlot = furnitureId ? seatSlot : null;
     avatar.seatRotation = furnitureId ? rotation : null;
     const zone = findZoneAtPoint(this.#layout, clampedX, clampedY);
@@ -362,6 +364,14 @@ export class OfficeState {
     const avatar = this.#avatars.get(id);
     if (!avatar || !canGesture(avatar) || avatar.sittingOnId !== null || this.isStunned(id)) return null;
     avatar.stance = avatar.stance === stance ? null : stance;
+    return avatar;
+  }
+
+  stepToBoard(id: string, board: string | null): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar || avatar.atBoard === board || (board !== null && (!canGesture(avatar) || this.isStunned(id)))) return null;
+    if (board !== null) this.#getUp(avatar);
+    avatar.atBoard = board;
     return avatar;
   }
 

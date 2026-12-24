@@ -48,17 +48,16 @@ export function trackOf(plan: CatPlan): Track {
 
 const restOn = ({ x, y, angle, height, doing }: CatSpot): Moment => ({ x: x * WORLD_SCALE, y: height === 0 ? 0 : height - SINKS, z: y * WORLD_SCALE, heading: angle, pose: POSES[doing] });
 
+export function blendMoments(from: Moment, to: Moment, share: number): Moment {
+  return { x: mix(from.x, to.x, share), y: mix(from.y, to.y, share), z: mix(from.z, to.z, share), heading: from.heading + turnedBy(from.heading, to.heading) * share, pose: blendPoses(from.pose, to.pose, share) };
+}
+
 function hop(from: Moment, to: Moment, share: number): Moment {
   const flown = smooth(0, 1, share);
   const isJump = Math.abs(from.y - to.y) > 0.05;
   const airborne = isJump ? Math.sin(Math.PI * share) : 0;
-  return {
-    x: mix(from.x, to.x, flown),
-    y: mix(from.y, to.y, smooth(0, to.y > from.y ? 0.75 : 1, share)) + airborne * ARC,
-    z: mix(from.z, to.z, flown),
-    heading: from.heading + turnedBy(from.heading, to.heading) * flown,
-    pose: blendPoses(blendPoses(from.pose, to.pose, flown), POSES.leap, airborne * 0.9),
-  };
+  const between = blendMoments(from, to, flown);
+  return { ...between, y: mix(from.y, to.y, smooth(0, to.y > from.y ? 0.75 : 1, share)) + airborne * ARC, pose: blendPoses(between.pose, POSES.leap, airborne * 0.9) };
 }
 
 export function journey(plan: CatPlan, now: number): Moment {

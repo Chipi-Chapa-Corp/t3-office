@@ -6,6 +6,7 @@ import { calico } from "./coat.ts";
 
 const INK = 0x1c171c;
 const RIM = 0x33262a;
+const LID_SHADE = 0x4a3440;
 const NOSE = 0xd98d86;
 const NOSTRIL = 0x5a3234;
 const MOUTH = 0x7d5f59;
@@ -64,7 +65,7 @@ function sewEye(form: Form<CatBone>, flank: Flank, side: number): void {
         return along(center, [side * Math.sin(around), Math.cos(around) * Math.sin(lift), Math.cos(around) * Math.cos(lift)], EYE_RADIUS * size);
       }),
     );
-    form.sheet({ rings: rows, color: (ring, column) => (ring < 3 ? RIM : calico(rows[3]![column]!, gaze)), fabric: "hair", bind: rigid(bone), isOpen: true });
+    form.sheet({ rings: rows, color: (ring, column) => (ring < 3 ? RIM : blend(calico(rows[3]![column]!, gaze), LID_SHADE, 0.12)), fabric: "hair", bind: rigid(bone), isOpen: true });
   };
   lid(LID.upper, [0.99, 1.03, 1.036, 1.036, 1.036, 1.036, 1.036, 1.036, 1.036, 1.036], [-0.02, -0.03, 0.02, 0.06, 0.4, 0.7, 1, 1.4, 1.9, 2.5], "lids");
   lid(-LID.lower, [0.99, 1.045, 1.055, 1.05, 1.03, 0.98], [0.03, 0.02, -0.07, -0.13, -0.5, -1.1], "head");
