@@ -201,7 +201,7 @@ describe("things people move", () => {
     const { things, after } = open(["ann", "bob"]);
     const pizza = { ...put("street"), id: "pizza:stone-1" };
     const slice = (part: number, by: string) => things.share({ ...pizza, kind: "pizza_slice", part }, by);
-    things.make({ ...pizza, what: "oven" }, "ann");
+    things.make({ ...pizza, what: "oven", isKept: false }, "ann");
     const [rest, piece] = slice(3, "ann")!;
     expect(piece).toMatchObject({ id: "pizza_slice:stone-1-3", made: [{ what: "oven" }], place: { type: "held", by: "ann" } });
     expect(rest.made!.map(({ what }) => what)).toEqual(["oven", "shared3"]);
