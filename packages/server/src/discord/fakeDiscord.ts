@@ -12,6 +12,8 @@ const BOT_ID = "100000000000000001";
 const HUMAN_ID = "100000000000000002";
 const SSRC = 1;
 const DISCOVERY_RESPONSE = 2;
+const RTP_HEADER_BYTES = 12;
+const RTP_VERSION_BYTE = 0x80;
 
 const bot = { id: BOT_ID, username: "vakhter", discriminator: "0000", avatar: null, bot: true };
 const human = { id: HUMAN_ID, username: "human", discriminator: "0", avatar: null };
@@ -36,12 +38,33 @@ interface GatewayPacket {
   readonly d: { readonly channel_id: string | null };
 }
 
+export interface VoicePacket {
+  readonly at: number;
+  readonly sequence: number;
+  readonly timestamp: number;
+  readonly opus: Buffer;
+}
+
 export interface FakeDiscord {
   readonly api: string;
   readonly callEvents: readonly string[];
+  readonly heard: readonly VoicePacket[];
   voicePackets(): number;
   hangUpEveryone(): void;
   close(): void;
+}
+
+function readVoicePacket(message: Buffer, key: Buffer): VoicePacket {
+  const nonce = Buffer.concat([message.subarray(-4), Buffer.alloc(8)]);
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, nonce);
+  decipher.setAAD(message.subarray(0, RTP_HEADER_BYTES));
+  decipher.setAuthTag(message.subarray(-20, -4));
+  return {
+    at: performance.now(),
+    sequence: message.readUInt16BE(2),
+    timestamp: message.readUInt32BE(4),
+    opus: Buffer.concat([decipher.update(message.subarray(RTP_HEADER_BYTES, -20)), decipher.final()]),
+  };
 }
 
 function listen(server: http.Server | https.Server): Promise<number> {
@@ -61,7 +84,8 @@ function selfSignedCertificate(): { readonly key: string; readonly cert: string 
 
 export async function startFakeDiscord(isBotInCall: boolean): Promise<FakeDiscord> {
   const callEvents: string[] = [];
-  let voicePackets = 0;
+  const heard: VoicePacket[] = [];
+  const secretKey = crypto.randomBytes(32);
   let botCall: { readonly gateway: WebSocket | null; readonly sessionId: string } | null = isBotInCall
     ? { gateway: null, sessionId: "voice-before-the-test" }
     : null;
@@ -69,10 +93,11 @@ export async function startFakeDiscord(isBotInCall: boolean): Promise<FakeDiscor
 
   const udp = dgram.createSocket("udp4");
   udp.on("message", (message, sender) => {
-    if (message.length !== 74 || message.readUInt16BE(0) !== 1) {
-      voicePackets += 1;
+    if (message[0] === RTP_VERSION_BYTE) {
+      heard.push(readVoicePacket(message, secretKey));
       return;
     }
+    if (message.length !== 74 || message.readUInt16BE(0) !== 1) return;
     const response = Buffer.from(message);
     response.writeUInt16BE(DISCOVERY_RESPONSE, 0);
     response.write(sender.address, 8);
@@ -93,7 +118,7 @@ export async function startFakeDiscord(isBotInCall: boolean): Promise<FakeDiscor
         send(2, { ssrc: SSRC, ip: "127.0.0.1", port: udp.address().port, modes: ["aead_aes256_gcm_rtpsize"] });
       }
       if (op === 1) {
-        send(4, { mode: "aead_aes256_gcm_rtpsize", secret_key: [...crypto.randomBytes(32)], dave_protocol_version: 0 });
+        send(4, { mode: "aead_aes256_gcm_rtpsize", secret_key: [...secretKey], dave_protocol_version: 0 });
       }
       if (op === 3) send(6, { t: d.t });
     });
@@ -185,7 +210,8 @@ export async function startFakeDiscord(isBotInCall: boolean): Promise<FakeDiscor
   return {
     api: `http://127.0.0.1:${port}/api`,
     callEvents,
-    voicePackets: () => voicePackets,
+    heard,
+    voicePackets: () => heard.length,
     hangUpEveryone() {
       isHumanInCall = false;
       broadcast("VOICE_STATE_UPDATE", voiceState(human, "voice-human", null));
