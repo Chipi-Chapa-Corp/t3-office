@@ -93,6 +93,18 @@ export function column(a: Carver, { ahead, side, up }: Helm, foot: readonly [ahe
   a.tube([spot(ahead + 0.02, side, up - 0.008), spot(foot[0], side, foot[1])], 0.022, DARK.color, 8);
 }
 
+export function carveHelm(radius: number): Carver {
+  const a = new Carver(62, 0.2);
+  a.ring(radius, 0.0135, [0, 0, 0], WALNUT.color, 36, 8);
+  for (const turn of [0, 1.8, -1.8]) {
+    const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+    a.tube([[sin * 0.03, cos * 0.03, -0.028], [sin * radius * 0.55, cos * radius * 0.55, -0.02], [sin * radius * 0.96, cos * radius * 0.96, 0]], 0.0085, CHROME.color, 6, { code: CHROME.code });
+  }
+  a.cylinder(0.042, 0.03, [0, 0, -0.03], DARK.color, 0.01, 18);
+  a.cylinder(0.03, 0.012, [0, 0, -0.004], CHROME.color, 0.005, 18, { code: CHROME.code });
+  return a;
+}
+
 export function carveDoor(body: Coachwork, { side, front, rear }: Door, { floor, hide, seam }: Trim, frame: Skin | null): Carver {
   const a = new Carver(61, 0.3);
   const { sill, deck, half, skinAt } = body.plan;

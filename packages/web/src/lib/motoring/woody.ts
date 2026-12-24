@@ -6,7 +6,7 @@ import { Coachwork } from "../world/vehicles/coachwork.ts";
 import { CRISP } from "../world/vehicles/design.ts";
 import { carveFarWheels, exhaust, headlamps, indicators, mirrors, plate, slats, tailPanels, wipers } from "../world/vehicles/trim.ts";
 import type { CarvedMotor } from "./carving.ts";
-import { bench, bucketSeat, carveDial, carveDoor, column, fascia, footwell, gearLever, pedals, sideWall, type Trim, WALL, WALNUT } from "./interior.ts";
+import { bench, bucketSeat, carveDial, carveDoor, carveHelm, column, fascia, footwell, gearLever, pedals, sideWall, type Trim, WALL, WALNUT } from "./interior.ts";
 import { MODELS } from "./models.ts";
 
 const { wheels, handling, doors, helm, dials, places } = MODELS.woody;
@@ -139,7 +139,7 @@ export function carveWoody(isFar: boolean): CarvedMotor {
   dress(shell, body);
   if (isFar) {
     carveFarWheels(body, wheels, wheels.width);
-    return { body, glass, doors: [] };
+    return { body, glass, doors: [], helm: carveHelm(helm.radius) };
   }
   cockpit(body, shell);
   wipers(shell, body);
@@ -151,5 +151,6 @@ export function carveWoody(isFar: boolean): CarvedMotor {
       if (door.front === REAR.front) ashOnDoor(leaf, shell, door.side);
       return leaf;
     }),
+    helm: carveHelm(helm.radius),
   };
 }

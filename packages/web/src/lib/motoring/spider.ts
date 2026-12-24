@@ -6,7 +6,7 @@ import { RAILS } from "../world/vehicles/design.ts";
 import { windscreen } from "../world/vehicles/openTop.ts";
 import { carveFarWheels, headlamps, indicators, plate, roundLamp, slats, tailLamps } from "../world/vehicles/trim.ts";
 import type { CarvedMotor } from "./carving.ts";
-import { bucketSeat, carveDial, carveDoor, column, footwell, gearLever, pedals, sideWall, type Trim, WALL, WALNUT } from "./interior.ts";
+import { bucketSeat, carveDial, carveDoor, carveHelm, column, footwell, gearLever, pedals, sideWall, type Trim, WALL, WALNUT } from "./interior.ts";
 import { DIAL_TILT, MODELS } from "./models.ts";
 
 const { wheels, handling, doors, helm, dials, places } = MODELS.spider;
@@ -103,8 +103,8 @@ export function carveSpider(isFar: boolean): CarvedMotor {
     body.box([1.2, 1.4, 0.03], spot(-0.2, 0, 0.5), CARPET);
     for (const { ahead, side } of places) body.box([0.5, 0.15, 0.6], spot(ahead - 0.235, side, 0.6), LEATHER);
     carveFarWheels(body, wheels, wheels.width);
-    return { body, glass, doors: [] };
+    return { body, glass, doors: [], helm: carveHelm(helm.radius) };
   }
   cockpit(body, shell);
-  return { body, glass, doors: doors.map((door) => carveDoor(shell, door, TRIM, null)) };
+  return { body, glass, doors: doors.map((door) => carveDoor(shell, door, TRIM, null)), helm: carveHelm(helm.radius) };
 }

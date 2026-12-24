@@ -7,7 +7,7 @@ import { Coachwork } from "../world/vehicles/coachwork.ts";
 import { SLAB } from "../world/vehicles/design.ts";
 import { carveFarWheels, headlamps, indicators, mirrors, plate, SIDES, slats, tailPanels, wipers } from "../world/vehicles/trim.ts";
 import type { CarvedMotor } from "./carving.ts";
-import { bench, carveDial, carveDoor, column, fascia, footwell, gearLever, pedals, sideWall, type Trim, WALL } from "./interior.ts";
+import { bench, carveDial, carveDoor, carveHelm, column, fascia, footwell, gearLever, pedals, sideWall, type Trim, WALL } from "./interior.ts";
 import { MODELS } from "./models.ts";
 
 const { wheels, handling, doors, helm, dials, places } = MODELS.pickup;
@@ -131,9 +131,9 @@ export function carvePickup(isFar: boolean): CarvedMotor {
   bed(body, isFar);
   if (isFar) {
     carveFarWheels(body, wheels, wheels.width);
-    return { body, glass, doors: [] };
+    return { body, glass, doors: [], helm: carveHelm(helm.radius) };
   }
   cockpit(body, shell);
   wipers(shell, body);
-  return { body, glass, doors: doors.map((door) => carveDoor(shell, door, TRIM, CREAM)) };
+  return { body, glass, doors: doors.map((door) => carveDoor(shell, door, TRIM, CREAM)), helm: carveHelm(helm.radius) };
 }

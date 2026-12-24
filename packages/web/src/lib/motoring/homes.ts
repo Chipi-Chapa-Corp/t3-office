@@ -8,6 +8,7 @@ const PARKED: readonly { readonly name: string; readonly model: ModelName }[] = 
   { name: "riviera-1", model: "riviera" },
   { name: "woody-1", model: "woody" },
   { name: "pickup-1", model: "pickup" },
+  { name: "scooter-1", model: "scooter" },
 ];
 const FROM_KERB = 0.92;
 const STARTS_AT = 9;

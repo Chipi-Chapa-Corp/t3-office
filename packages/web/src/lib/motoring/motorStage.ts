@@ -8,7 +8,7 @@ import { GROUND_SIZE, WHEEL_RADIUS, WHEEL_WIDTH } from "../world/vehicles/catalo
 import { glazing, LIGHTS } from "../world/vehicles/fleet.ts";
 import { placeHelm } from "./aboard.ts";
 import type { Motor } from "./motor.ts";
-import { type Dial, DIAL_FROM, DIAL_SWEEP, HELM_PER_STEER, readDials } from "./models.ts";
+import { type Dial, DIAL_FROM, DIAL_SWEEP, readDials } from "./models.ts";
 import { PARTS } from "./parts.ts";
 
 const ORDERS_WITHIN = 70;
@@ -135,7 +135,7 @@ export class MotorStage {
       local.makeRotationY(-side * doors[door]! * DOOR_SWING).setPosition(hinge, 0, front);
       solid.pose(first + DOORS + door, placed.multiplyMatrices(body, local.multiply(spun.makeTranslation(-hinge, 0, -front))));
     }
-    solid.pose(first + HELM, placeHelm(body, model.helm, placed).multiply(local.makeRotationY(steer * HELM_PER_STEER)));
+    solid.pose(first + HELM, placeHelm(body, model.helm, placed).multiply(local.makeRotationY(steer * model.helm.perSteer)));
     const readings = readDials(speed, gain, model);
     [SPEED, REVS].forEach((part, dial) => solid.pose(first + part, placeNeedle(body, model.dials[dial as 0 | 1], readings[dial as 0 | 1])));
     [wheels.front, wheels.rear].forEach(({ at: ahead, track }, axle) => {

@@ -4,9 +4,8 @@ import type { Skeleton } from "../people/skeleton.ts";
 import { HIP } from "../sitting3d.ts";
 import { type BearerBody, reachWithArm } from "../things/bearerBody.ts";
 import type { Motor } from "./motor.ts";
-import { type Helm, HELM_PER_STEER } from "./models.ts";
+import type { Helm } from "./models.ts";
 
-const HANDS_AT = 1.15;
 const HANDS_FOLLOW = 0.95;
 const ELBOWS_OUT = 0.35;
 const LEVEL_HEAD = 0.85;
@@ -40,9 +39,9 @@ export function sitAboard({ body, steer, model: { places, helm } }: Motor, index
   placeHelm(body, helm, wheel);
   root.updateWorldMatrix(true, true);
   undo.copy(spine.matrixWorld).invert();
-  const turned = THREE.MathUtils.clamp(steer * HELM_PER_STEER, -HANDS_FOLLOW, HANDS_FOLLOW);
+  const turned = THREE.MathUtils.clamp(steer * helm.perSteer, -HANDS_FOLLOW, HANDS_FOLLOW);
   SIDES.forEach((hand, i) => {
-    const angle = -hand * HANDS_AT - turned;
+    const angle = -hand * helm.hands - turned;
     target.set(-Math.sin(angle) * helm.radius, PALM, Math.cos(angle) * helm.radius).applyMatrix4(wheel).applyMatrix4(undo);
     const arm = bearer.arms[i]!;
     reachWithArm(arm, target.sub(arm.shoulder.position), hand * ELBOWS_OUT);

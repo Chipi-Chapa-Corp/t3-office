@@ -6,7 +6,7 @@ import { RAILS } from "../world/vehicles/design.ts";
 import { windscreen } from "../world/vehicles/openTop.ts";
 import { carveFarWheels, headlamps, indicators, mirrors, plate, SIDES, tailLamps } from "../world/vehicles/trim.ts";
 import type { CarvedMotor } from "./carving.ts";
-import { bench, bucketSeat, carveDial, column, fascia, footwell, gearLever, pedals, sideWall, type Trim, WALL } from "./interior.ts";
+import { bench, bucketSeat, carveDial, carveHelm, column, fascia, footwell, gearLever, pedals, sideWall, type Trim, WALL } from "./interior.ts";
 import { MODELS } from "./models.ts";
 
 const { wheels, handling, helm, dials, places } = MODELS.riviera;
@@ -123,5 +123,5 @@ export function carveRiviera(isFar: boolean): CarvedMotor {
     for (const { ahead, side } of places) body.box([0.46, 0.15, 0.6], spot(ahead - 0.235, side, 0.68), TRIM.hide);
     carveFarWheels(body, wheels, wheels.width);
   } else cockpit(body, shell);
-  return { body, glass, doors: [] };
+  return { body, glass, doors: [], helm: carveHelm(helm.radius) };
 }

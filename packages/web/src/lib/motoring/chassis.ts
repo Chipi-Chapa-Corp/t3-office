@@ -32,6 +32,7 @@ export const SAG = 0.0062;
 const SWAY_STIFFNESS = 92;
 const SWAY_DAMPING = 9.5;
 const LONGEST_LEAN = 0.16;
+const DEEPEST_LEAN = 0.62;
 const HARD_LANDING = 0.35;
 const LOOSE = 0.03;
 const STEEPEST_CLIMB = 0.5;
@@ -49,6 +50,7 @@ export interface Handling {
   readonly brakes: number;
   readonly grip: number;
   readonly softness: number;
+  readonly leansIn: boolean;
 }
 
 export interface Pedals {
@@ -94,6 +96,10 @@ export interface Terrain {
 }
 
 export const parked = ({ x, y, z, yaw, pitch, roll }: Pose): Body => ({ x, y, z, yaw, pitch, roll, vx: 0, vy: 0, vz: 0, spin: 0, steer: 0, dip: 0, lean: 0, dipRate: 0, leanRate: 0, push: 0, slide: 0, gain: 0, bend: 0, isUp: false });
+
+export function leanAt(sideways: number, { softness, leansIn }: Pick<Handling, "softness" | "leansIn">): number {
+  return leansIn ? -Math.atan(sideways / GRAVITY) : sideways * SAG * softness;
+}
 
 const clamp = (value: number, most: number) => Math.max(-most, Math.min(most, value));
 const towards = (from: number, to: number, most: number) => from + clamp(to - from, most);
@@ -273,11 +279,11 @@ export class Chassis {
     body.pitch += (rest.pitch - body.pitch) * settling;
     body.roll += (rest.roll - body.roll) * settling;
     const sideways = body.isUp ? 0 : body.spin * speedOf(body);
-    const [dip, lean] = [-body.push * SAG * handling.softness, sideways * SAG * handling.softness];
+    const [dip, lean] = [-body.push * SAG * handling.softness, leanAt(sideways, handling)];
     body.dipRate += ((dip - body.dip) * SWAY_STIFFNESS - body.dipRate * SWAY_DAMPING) * this.#step;
     body.leanRate += ((lean - body.lean) * SWAY_STIFFNESS - body.leanRate * SWAY_DAMPING) * this.#step;
     body.dip = clamp(body.dip + body.dipRate * this.#step, LONGEST_LEAN);
-    body.lean = clamp(body.lean + body.leanRate * this.#step, LONGEST_LEAN);
+    body.lean = clamp(body.lean + body.leanRate * this.#step, handling.leansIn ? DEEPEST_LEAN : LONGEST_LEAN);
     body.yaw = turnBetween(0, body.yaw);
   }
 }

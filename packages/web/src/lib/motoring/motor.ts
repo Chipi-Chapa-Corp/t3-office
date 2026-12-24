@@ -4,7 +4,7 @@ import type { TownSeat } from "../world/seats.ts";
 import type { Spot } from "../world/townPlan.ts";
 import { LIGHTS } from "../world/vehicles/fleet.ts";
 import { blockAt, type MovingBlock } from "./bump.ts";
-import { Chassis, type Pose, SAG, speedOf } from "./chassis.ts";
+import { Chassis, leanAt, type Pose, SAG, speedOf } from "./chassis.ts";
 import { Follower, plot, Reporter } from "./course.ts";
 import { type Model, type MotorHome, MODELS, type Place } from "./models.ts";
 
@@ -124,7 +124,7 @@ export class Motor {
       this.slide = isRolling ? Math.abs(Math.sin(course.heading - pose.yaw)) * course.speed : 0;
       this.lights = course.lights;
       this.#dip += (-this.gain * reach - this.#dip) * catchUp;
-      this.#lean += ((isRolling ? speed * course.spin * reach : 0) - this.#lean) * catchUp;
+      this.#lean += (leanAt(isRolling ? speed * course.spin : 0, this.model.handling) - this.#lean) * catchUp;
     }
     this.moved = [this.pose.x - x, this.pose.z - z];
     this.rose = this.pose.y - y;

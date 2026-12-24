@@ -74,6 +74,13 @@ describe("the feel of a player's car", () => {
     expect(body.dip).toBeGreaterThan(0.02);
   });
 
+  it("leans into the bend on two wheels", () => {
+    const chassis = new Chassis(MODELS.scooter.handling, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 });
+    for (let t = 0; t < 4; t += FRAME) chassis.drive({ drive: 1, steer: t < 3 ? 0 : 1, isHandbrakeOn: false }, FLAT, FRAME);
+    expect(chassis.body.spin).toBeGreaterThan(0.3);
+    expect(chassis.body.lean).toBeLessThan(-0.2);
+  });
+
   it("feels the same at 30 and at 144 frames a second", () => {
     const run = (fps: number) => {
       const chassis = new Chassis(SPIDER, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 });
