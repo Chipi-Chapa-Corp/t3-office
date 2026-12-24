@@ -23,8 +23,6 @@ import {
   JANITOR_KNOCKOUT_MS,
   getOfficeExteriorBounds,
   paintOfCan,
-  RIDES,
-  SPRAY_PAINT_COLORS,
   VINYL_TRACKS,
   getSkateparkBounds,
   type AvatarState,
@@ -77,7 +75,9 @@ import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
 import { Boards } from "./boards.ts";
+import { CellarSwitchboard } from "./cellar.ts";
 import { OpenPages } from "./openPages.ts";
+import { StreetWatch } from "./streetWatch.ts";
 import { Benches } from "./benches.ts";
 import { ThingDesk } from "./thingDesk.ts";
 import { FaultLog, handlePageFault } from "./faultLog.ts";
@@ -1074,23 +1074,19 @@ export async function startOfficeServer(
       return { item, outcome: "effect", label, targetPerson: targetPersonName };
     }
 
-    if (item.kind === "spray_rack") {
-      const pick =
-        SPRAY_PAINT_COLORS[Math.floor(Math.random() * SPRAY_PAINT_COLORS.length)]!;
-      const recipientId = params.targetAvatarId ?? actorId;
-      thingDesk.lend(`spray_${pick.id}`, recipientId, false);
-      const label = `${pick.name} spray can`;
+    const lent = thingDesk.lendFrom(item.kind, params.targetAvatarId ?? actorId);
+    if (lent) {
       broadcast({
         type: "furniture_interaction",
         furnitureId: item.id,
         kind: item.kind,
-        actorId: recipientId ?? actorId,
+        actorId: params.targetAvatarId ?? actorId,
         actorName,
         outcome: "effect",
-        label,
+        label: lent,
         timestamp: now,
       });
-      return { item, outcome: "effect", label };
+      return { item, outcome: "effect", label: lent };
     }
 
     if (item.kind === "mop_bucket") {
@@ -1120,24 +1116,6 @@ export async function startOfficeServer(
         actorName,
         summary: `${actorName}: ${label}`,
         furnitureId: item.id,
-        timestamp: now,
-      });
-      return { item, outcome: "effect", label };
-    }
-
-    if (item.kind === "ride_rack") {
-      const pick = RIDES[Math.floor(Math.random() * RIDES.length)]!;
-      const recipientId = params.targetAvatarId ?? actorId;
-      thingDesk.lend(pick, recipientId, true);
-      const label = `Took the ${pick} · Press Space for tricks`;
-      broadcast({
-        type: "furniture_interaction",
-        furnitureId: item.id,
-        kind: item.kind,
-        actorId: recipientId ?? actorId,
-        actorName,
-        outcome: "effect",
-        label,
         timestamp: now,
       });
       return { item, outcome: "effect", label };
@@ -1180,13 +1158,10 @@ export async function startOfficeServer(
     }
 
     const labelByKind: Partial<Record<typeof item.kind, string[]>> = {
-      coffee_table: ["Rustled blueprints", "Shuffled sticky notes", "Clinked espresso cup"],
       meeting_table: ["Reviewed sprint notes", "Shuffled deck", "Clinked mugs"],
-      bookshelf: ["Flipped design manual", "Pulled architecture book", "Checked reference"],
-      plant: ["Rustled leaves", "Watered ficus"],
       arcade: ["Arcade ready!", "Insert coin!", "Beat the record!"],
       ping_pong: ["Rally started!", "Topspin serve!", "Match point!"],
-      aquarium: ["Fed reef fish", "Bubbles & coral glow", "Fish swarm!"],
+      aquarium: ["Fed the fish"],
       synth_station: ["Fmaj9 Arp", "Analog Pad", "Lofi Chord", "Poly Drift"],
     };
     const pool = labelByKind[item.kind] ?? ["Interacted"];
@@ -1764,6 +1739,11 @@ export async function startOfficeServer(
     const room = findRoomAt({ x, y });
     return !room || (hosts.isHostEnabled(room.hostId) && (ownsHost(room.hostId, avatarId) || hosts.isRoomUnlocked(room.hostId, room.threadId)));
   }
+  const cellar = new CellarSwitchboard(broadcast);
+  const streetWatch = new StreetWatch({
+    ask: (socketId) => sendTo(clients.get(socketId)!, { type: "street_asked" }),
+    tell: (socketId, report) => sendTo(clients.get(socketId)!, { type: "street_reported", report }),
+  });
   const benches = new Benches(options.stateFile ? path.join(path.dirname(options.stateFile), "benches.json") : null);
 
   function syncAll(): void {
@@ -3152,6 +3132,7 @@ export async function startOfficeServer(
       socketOriginById.delete(socketId);
       boards.leave(socketId);
       openPages.leave(socketId);
+      streetWatch.leave(socketId);
       if (boundAvatarId) {
         const leavingId = boundAvatarId;
         const set = socketsByAvatarId.get(leavingId);
@@ -3229,6 +3210,7 @@ export async function startOfficeServer(
             existingSockets.delete(existingSid);
             clients.delete(existingSid);
             socketAlive.delete(existingSid);
+            streetWatch.leave(existingSid);
           }
         }
       }
@@ -3274,6 +3256,7 @@ export async function startOfficeServer(
         things: thingDesk.all,
         runs: arcade.runs,
         champions: arcade.champions,
+        cellar: cellar.state,
         benches: benches.list(),
         vakhter: vakhterSession.getStatus(),
         agentSpeech: agentSpeech.getState(),
@@ -3288,6 +3271,7 @@ export async function startOfficeServer(
       sendMeetings(socketId, ws);
       sendAsks(socketId, ws);
       sendTo(ws, announceCat(cat.getPlan(), cat.getPetters()));
+      streetWatch.join(socketId);
       if (msg.resumeMinigamesFrom !== undefined) {
         for (const { event } of deliveredGameMessages.values()) {
           if (event && event.timestamp >= msg.resumeMinigamesFrom) sendTo(ws, event);
@@ -3312,6 +3296,11 @@ export async function startOfficeServer(
 
     if (msg.type === "start_run" || msg.type === "play_run") {
       arcade.handle(msg, avatarId);
+      return;
+    }
+
+    if (msg.type === "pull_lever" || msg.type === "stay_in_cellar") {
+      cellar.handle(msg, avatarId);
       return;
     }
 
@@ -3388,6 +3377,11 @@ export async function startOfficeServer(
 
     if (msg.type === "wardrobe_noticed") {
       office.noticeWardrobe(avatarId);
+      return;
+    }
+
+    if (msg.type === "street_report") {
+      streetWatch.hear(socketId, msg.report);
       return;
     }
 
@@ -4769,9 +4763,11 @@ export async function startOfficeServer(
         janitor.stop();
         cat.stop();
         thingDesk.stop();
+        cellar.stop();
         clearInterval(standProbeTimer);
         clearInterval(robotCallsTimer);
         clearInterval(heartbeatTimer);
+        streetWatch.stop();
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
         boards.flush();
         openPages.close();

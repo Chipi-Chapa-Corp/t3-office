@@ -7,7 +7,8 @@ import { toLocalSpot, toWorldSpot } from "../plan.ts";
 import { SHOP } from "../shopPlan.ts";
 import { SurfaceBuilder } from "../surfaceBuilder.ts";
 import { laySurface } from "../surfaces.ts";
-import { CellarLid, holeOver, LAWN_OVER_FLOOR } from "./cellarLid.ts";
+import { CellarLid, holeOver } from "./cellarLid.ts";
+import { LAWN_OVER_FLOOR } from "./cellarPlan.ts";
 
 const layout = createMap(3, 3);
 const painter = new SurfaceBuilder(0);

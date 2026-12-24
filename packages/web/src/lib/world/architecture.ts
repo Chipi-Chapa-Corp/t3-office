@@ -2,8 +2,10 @@ import { ACCENTS } from "./accents.ts";
 import { raiseBackdrop } from "./backdrop.ts";
 import type { Building, BuildingKind, Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
+import { HALL_WALLS } from "../venues/hallWalls.ts";
+import { planHalls } from "./halls.ts";
 import { type Lot, surveyLots } from "./houses/house.ts";
-import { glazeFromAfar, raiseShoppingCentre } from "./houses/large/shoppingCentre.ts";
+import { HALLS } from "./houses/large/halls.ts";
 import { raiseHouse } from "./houses.ts";
 import { LANDMARKS } from "./landmarks.ts";
 import { BLANK, type Finish, type Masonry, type Point } from "./masonry.ts";
@@ -95,7 +97,11 @@ export interface RaisedBlock {
   readonly outdoors: readonly Placement[];
 }
 
-function raise(site: Site, b: Building, lots: ReadonlyMap<Building, Lot>, groundY: number): void {
+type House = Building & { readonly kind: Exclude<BuildingKind, "hall"> };
+
+const isHouse = (building: Building): building is House => building.kind !== "hall";
+
+function raise(site: Site, b: House, lots: ReadonlyMap<Building, Lot>, groundY: number): void {
   site.open(b, groundY);
   site.stone.lightAtNight(FLOODLIT.has(b.kind) ? "floodlit" : b.kind === "backdrop" || b.kind === "horizon" ? "drowsy" : "homely");
   layUplights(site, b);
@@ -104,16 +110,15 @@ function raise(site: Site, b: Building, lots: ReadonlyMap<Building, Lot>, ground
   if (b.kind === "civic") raiseCivic(site, b);
   else if (b.kind === "cinema") raiseCinema(site, b);
   else if (b.kind === "mural") raiseMural(site.stone, b);
-  else if (b.kind === "shopping_centre") {
-    raiseShoppingCentre(site, b);
-    glazeFromAfar(site);
-  }
-  else return MONUMENTS[b.kind](site, b);
+  else if (b.kind === "shopping_centre" || b.kind === "market_hall") {
+    HALLS[b.kind].raise(site, b);
+    HALLS[b.kind].glaze(site);
+  } else return MONUMENTS[b.kind](site, b);
   site.shade.box(0, 0, -b.d / 2, b.w, heightOf(b), b.d, 0);
 }
 
-function splitIntoBlocks(buildings: readonly Building[]): Iterable<{ readonly x: number; readonly z: number; readonly members: readonly Building[] }> {
-  const blocks = new Map<string, { readonly x: number; readonly z: number; readonly members: Building[] }>();
+function splitIntoBlocks(buildings: readonly House[]): Iterable<{ readonly x: number; readonly z: number; readonly members: readonly House[] }> {
+  const blocks = new Map<string, { readonly x: number; readonly z: number; readonly members: House[] }>();
   for (const b of buildings) {
     const size = b.kind === "backdrop" || b.kind === "horizon" ? SKYLINE_BLOCK : BLOCK;
     const [x, z] = [(Math.floor(b.x / size) + 0.5) * size, (Math.floor(b.z / size) + 0.5) * size];
@@ -128,10 +133,12 @@ function splitIntoBlocks(buildings: readonly Building[]): Iterable<{ readonly x:
 export function raiseBuildings(buildings: readonly Building[], groundY: number): readonly RaisedBlock[] {
   const site = new Site();
   const lots = surveyLots(buildings);
-  return Array.from(splitIntoBlocks(buildings), ({ x, z, members }) => {
+  const halls = planHalls(buildings).flatMap((hall) => HALL_WALLS[hall.trade]?.(hall) ?? []);
+  const houses = Array.from(splitIntoBlocks(buildings.filter(isHouse)), ({ x, z, members }) => {
     site.clear(x, z);
     for (const b of members) raise(site, b, lots, groundY);
     const { stone, glass, shade, outdoors } = site;
     return { x, z, stone: stone.pack(), glass: glass.outline(), shade: shade.outline(), outdoors };
   });
+  return [...houses, ...halls];
 }

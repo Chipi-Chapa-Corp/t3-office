@@ -11,10 +11,19 @@ import { burningAt } from "../kinds/sparkler.ts";
 import { SIPS } from "../kinds/coffee.ts";
 import { POPPER_MOUTH } from "../kinds/popper.ts";
 import { CANOPY } from "../kinds/umbrella.ts";
+import type { Cover } from "../../weather/rainfall.ts";
 import type { PlacingWorld } from "../placing.ts";
 import type { ThingMotion } from "../thing.ts";
+import type { Broadcast } from "../../boombox/loudspeakers.ts";
+import type { Beat } from "./boomboxes.ts";
 import type { Breath } from "./bubbleSwarm.ts";
 import type { Pop } from "./confetti.ts";
+
+export interface Concert {
+  readonly broadcasts: readonly Broadcast[];
+  readonly breath: Breath | null;
+  beatAt(person: THREE.Vector3): Beat | null;
+}
 
 export interface Air {
   readonly dt: number;
@@ -23,7 +32,9 @@ export interface Air {
   readonly particles: ParticlePool3D;
   readonly facing: THREE.Quaternion;
   readonly world: PlacingWorld;
+  readonly coverOf: (person: THREE.Vector3, id: string) => Cover;
   readonly isForDucks: (at: THREE.Vector3) => boolean;
+  readonly concert: Concert;
   readonly isUnderRoof: (x: number, z: number) => boolean;
 }
 
