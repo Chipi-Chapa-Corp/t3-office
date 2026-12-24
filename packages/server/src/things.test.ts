@@ -97,4 +97,15 @@ describe("a bicycle shared by the whole office", () => {
     expect(dishes[0]!.thing).toEqual(dishes[1]!.thing);
     expect(dishes[0]!.thing.made!.map(({ what }) => what).sort()).toEqual(["b", "n"]);
   });
+
+  it("is shared by two hungry people, who never get the same slice", async () => {
+    const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
+    cleanups.push(() => office.close());
+    const ann = await join(office.port, "Ann");
+    const bob = await join(office.port, "Bob");
+    for (const { socket, x, y } of [ann, bob]) socket.send({ type: "share_thing", id: "pizza:stone-1", kind: "pizza_slice", part: 2, x, y, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [...SPOT.at], turn: [...SPOT.turn] }, flight: null });
+    const slices = await Promise.all([ann, bob].map(({ socket }) => socket.waitFor("thing_updated", ({ thing }) => thing.id === "pizza_slice:stone-1-2")));
+    expect(slices[0]!.thing).toEqual(slices[1]!.thing);
+    expect([ann.id, bob.id]).toContain(slices[0]!.thing.place.type === "held" && slices[0]!.thing.place.by);
+  });
 });
