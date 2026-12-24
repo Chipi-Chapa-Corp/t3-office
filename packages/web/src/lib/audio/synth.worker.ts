@@ -1,8 +1,10 @@
 import { renderAmbience, renderRoomEcho } from "./ambience.ts";
 import type { Signal } from "./dsp.ts";
-import { renderTrack } from "./music.ts";
+import { SCORES } from "./music.ts";
+import { renderRecord } from "./record.ts";
 import { SOUND_NAMES, renderSound } from "./sounds.ts";
 import type { SynthOrder, SynthResult } from "./synth.ts";
+import { renderTension } from "./tension.ts";
 
 function deliver(result: SynthResult, signals: readonly Signal[]): void {
   self.postMessage(result, { transfer: signals.map((signal) => signal.buffer) });
@@ -23,6 +25,7 @@ self.onmessage = ({ data: order }: MessageEvent<SynthOrder>) => {
     deliver({ ...order, channels }, channels);
     return;
   }
-  const channels = renderTrack(order.name);
+  const score = SCORES[order.name];
+  const channels = order.layer === "record" ? renderRecord(score) : renderTension(order.layer, score);
   deliver({ ...order, channels }, channels);
 };

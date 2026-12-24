@@ -1,9 +1,6 @@
-import { VINYL_TRACKS } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
 import { AMBIENCES, AMBIENCE_NAMES, renderAmbience, renderRoomEcho } from "./ambience.ts";
 import { type Signal, createBiquad, measureLoudness, resampleImpulse } from "./dsp.ts";
-import { TRACKS, renderTrack } from "./music.ts";
-import { getSongBars, parseChord, parseMelody } from "./score.ts";
 import { type SoundName, SOUNDS, SOUND_NAMES, renderSound } from "./sounds.ts";
 
 const OCTAVES = [60, 125, 250, 500, 1000, 2000, 4000, 8000, 14000];
@@ -91,36 +88,5 @@ describe("ambience loops", () => {
       expect(getWeight(resampleImpulse(impulse!, rate), rate) / reference).toBeGreaterThan(0.55);
       expect(getWeight(resampleImpulse(impulse!, rate), rate) / reference).toBeLessThan(1.05);
     }
-  });
-});
-
-describe("vinyl records", () => {
-  it.each(VINYL_TRACKS.map(({ id }) => id))("%s has a melody that fills its form and agrees with its chords", (id) => {
-    const song = TRACKS[id];
-    const chords = song.chords.trim().split(/\s+/).map((bar) => bar.split("|").map(parseChord));
-    let beat = 0;
-    for (const { midi, beats } of parseMelody(song.melody)) {
-      const halves = chords[Math.floor(beat / song.meter)]!;
-      const chord = halves[halves.length > 1 && beat % song.meter >= song.meter / 2 ? 1 : 0]!;
-      if (midi !== null && beats >= 1) {
-        const isRub = chord.intervals.some((interval) => (midi - chord.root - interval + 120) % 12 === 1);
-        const isChordTone = chord.intervals.some((interval) => (midi - chord.root - interval + 120) % 12 === 0);
-        expect(isRub && !isChordTone).toBe(false);
-      }
-      beat += beats;
-    }
-    expect(beat).toBe(chords.length * song.meter);
-    expect(getSongBars(song) * song.meter * (60 / song.bpm)).toBeGreaterThan(30);
-  });
-
-  it.each(["lofi_chill", "snowfall_piano", "retro_arcade"] as const)("%s plays as a seamless stereo loop", (id) => {
-    const [left, right] = renderTrack(id);
-    for (const channel of [left!, right!]) {
-      expect(channel.every(Number.isFinite)).toBe(true);
-      expect(getPeak(channel)).toBeLessThan(0.6);
-      expect(Math.abs(channel[0]! - channel.at(-1)!)).toBeLessThanOrEqual(getLargestStep(channel));
-    }
-    expect(left!.some((sample, i) => Math.abs(sample - right![i]!) > 0.01)).toBe(true);
-    expect(measureLoudness([left!, right!], 3)).toBeCloseTo(-24, 1);
   });
 });

@@ -2,17 +2,25 @@ import type { VinylTrackId } from "@t3-office/protocol";
 import type { AmbienceName } from "./ambience.ts";
 import type { Signal } from "./dsp.ts";
 import type { SoundName } from "./sounds.ts";
+import type { TensionLayerName } from "./tension.ts";
+
+export type RecordLayer = "record" | TensionLayerName;
 
 export type SynthOrder =
   | { readonly kind: "sounds" }
   | { readonly kind: "ambience"; readonly name: AmbienceName }
-  | { readonly kind: "track"; readonly name: VinylTrackId };
+  | { readonly kind: "track"; readonly name: VinylTrackId; readonly layer: RecordLayer };
 
 export type SynthResult =
   | { readonly kind: "echo"; readonly channels: readonly Signal[] }
   | { readonly kind: "sound"; readonly name: SoundName; readonly takes: readonly Signal[] }
   | { readonly kind: "ambience"; readonly name: AmbienceName; readonly channels: readonly Signal[] }
-  | { readonly kind: "track"; readonly name: VinylTrackId; readonly channels: readonly Signal[] };
+  | {
+      readonly kind: "track";
+      readonly name: VinylTrackId;
+      readonly layer: RecordLayer;
+      readonly channels: readonly Signal[];
+    };
 
 export interface Synth {
   order(order: SynthOrder): void;

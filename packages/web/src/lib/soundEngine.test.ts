@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SynthOrder, SynthResult } from "./audio/synth.ts";
 import { SOUNDS, SOUND_NAMES } from "./audio/sounds.ts";
+import { TENSION_LAYER_NAMES } from "./audio/tension.ts";
 import { OfficeSoundEngine, type Surroundings } from "./soundEngine.ts";
 
 class FakeParam {
@@ -34,11 +35,15 @@ class FakeNode {
   isStopped = false;
   offset = 0;
   onended: (() => void) | null = null;
+  target: FakeNode | null = null;
   connect(node: FakeNode): FakeNode {
+    this.target ??= node;
     return node;
   }
   disconnect(): void {}
-  start(_when = 0, offset = 0): void {
+  startedAt = 0;
+  start(when = 0, offset = 0): void {
+    this.startedAt = when;
     this.offset = offset;
   }
   stop(): void {
@@ -94,6 +99,9 @@ class FakeAudioContext {
   async close(): Promise<void> {
     this.state = "closed";
   }
+  levelOf(source: FakeNode): number {
+    return source.target!.target!.gain.value;
+  }
   get playing(): FakeNode[] {
     return this.sources.filter((source) => !source.isStopped);
   }
@@ -108,6 +116,11 @@ const HALL_ONLY = {
   zones: [],
   newRoomDoor: { rect: { x: 900, y: 0, w: 100, h: 100 } },
 } as unknown as Parameters<OfficeSoundEngine["setLayout"]>[0];
+
+const FAR_ROOM = {
+  rect: { x: 0, y: -900, w: 100, h: 100 },
+  doorRect: { x: 40, y: -800, w: 20, h: 0 },
+} as unknown as Parameters<OfficeSoundEngine["setLayout"]>[0]["rooms"][number];
 
 function start({ isUnlocked = true } = {}) {
   const orders: SynthOrder[] = [];
@@ -185,6 +198,7 @@ describe("OfficeSoundEngine", () => {
     ctx().sources[0]!.onended!();
     const before = ctx().nodeCount;
     for (let i = 0; i < 200; i += 1) {
+      ctx().currentTime += 0.2;
       engine.play("key");
       ctx().sources.at(-1)!.onended!();
     }
@@ -193,7 +207,7 @@ describe("OfficeSoundEngine", () => {
 
   it("gives a crowded moment to the loudest sounds", () => {
     const { engine, ctx } = start();
-    for (let i = 0; i < 60; i += 1) engine.play("key", { at: { x: 16, z: 5 } });
+    for (let i = 0; i < 60; i += 1) engine.play("chess", { at: { x: 9, z: 5 } });
     const crowded = ctx().sources.length;
     expect(crowded).toBeLessThanOrEqual(24);
     engine.play("slotJackpot");
@@ -201,9 +215,34 @@ describe("OfficeSoundEngine", () => {
     expect(ctx().playing).toHaveLength(crowded);
   });
 
+  it("keeps a crowd as loud as one person and drops the steps nobody could tell apart", () => {
+    const measureCrowd = (walkers: readonly number[]) => {
+      const { engine, ctx } = start();
+      const levels: number[] = [];
+      for (let step = 0; step < 100; step += 1) {
+        ctx().currentTime += 0.2;
+        for (const distance of walkers) {
+          const before = ctx().sources.length;
+          engine.playStep({ x: 5 + distance, z: 5 });
+          if (ctx().sources.length > before) levels.push(ctx().levelOf(ctx().sources.at(-1)!));
+          ctx().sources.at(-1)!.onended!();
+        }
+      }
+      return { count: levels.length, power: levels.reduce((sum, level) => sum + level ** 2, 0) };
+    };
+    const alone = measureCrowd([0]);
+    const crowd = measureCrowd([0, 0, 0, 0, 0, 0]);
+    const withDistant = measureCrowd([0, 9, 9, 9]);
+    expect(alone.count).toBe(100);
+    expect(crowd.power).toBeLessThan(alone.power * 3);
+    expect(withDistant.count).toBeLessThan(110);
+    expect(measureCrowd([9]).count).toBe(100);
+  });
+
   it("never plays the same take twice in a row", () => {
     const { engine, ctx } = start();
     for (let i = 0; i < 100; i += 1) {
+      ctx().currentTime += 0.2;
       engine.play("key");
       ctx().sources.at(-1)!.onended!();
     }
@@ -283,9 +322,12 @@ describe("OfficeSoundEngine", () => {
     const record = (length: number) => [new Float32Array(length), new Float32Array(length)];
     engine.setJukebox({ track: "funk_jam", at });
     engine.setJukebox({ track: "bossa_cafe", at });
-    expect(orders.slice(1)).toEqual([{ kind: "track", name: "funk_jam" }, { kind: "track", name: "bossa_cafe" }]);
-    deliver({ kind: "track", name: "bossa_cafe", channels: record(6400) });
-    deliver({ kind: "track", name: "funk_jam", channels: record(3200) });
+    expect(orders.slice(1)).toEqual([
+      { kind: "track", name: "funk_jam", layer: "record" },
+      { kind: "track", name: "bossa_cafe", layer: "record" },
+    ]);
+    deliver({ kind: "track", name: "bossa_cafe", layer: "record", channels: record(6400) });
+    deliver({ kind: "track", name: "funk_jam", layer: "record", channels: record(3200) });
     const loops = ctx().playing.filter((source) => source.loop);
     expect(loops).toHaveLength(1);
     expect(loops[0]!.buffer!.data).toHaveLength(6400);
@@ -293,19 +335,47 @@ describe("OfficeSoundEngine", () => {
     expect(ctx().playing).toHaveLength(0);
   });
 
+  it("hardens the record as rooms open and lets go when they close, without lifting the needle", () => {
+    const { engine, orders, deliver, ctx } = start();
+    const layersOf = () => orders.flatMap((order) => (order.kind === "track" ? [order.layer] : []));
+    const openRooms = (count: number) => {
+      engine.setLayout({ ...HALL_ONLY, rooms: Array.from({ length: count }, () => FAR_ROOM) });
+      engine.updateSurroundings(QUIET_DAY);
+    };
+    engine.setJukebox({ track: "jazz_blues", at: { x: 5, z: 5 } });
+    openRooms(4);
+    deliver({ kind: "track", name: "jazz_blues", layer: "record", channels: [new Float32Array(64000), new Float32Array(64000)] });
+    expect(layersOf()).toEqual(["record"]);
+    openRooms(30);
+    openRooms(30);
+    expect(layersOf()).toEqual(["record", ...TENSION_LAYER_NAMES]);
+    ctx().currentTime = 7.3;
+    for (const layer of TENSION_LAYER_NAMES) {
+      deliver({ kind: "track", name: "jazz_blues", layer, channels: [new Float32Array(16000)] });
+    }
+    const [record, ...layers] = ctx().playing.filter((source) => source.loop);
+    expect(layers).toHaveLength(TENSION_LAYER_NAMES.length);
+    for (const layer of layers) {
+      expect((record!.offset + layer.startedAt - record!.startedAt - layer.offset) % 0.5).toBeCloseTo(0, 6);
+    }
+    openRooms(2);
+    expect(ctx().playing.filter((source) => source.loop)).toEqual([record]);
+  });
+
   it("starts a record that was already spinning before the first gesture", () => {
     const { engine, orders } = start({ isUnlocked: false });
     engine.setJukebox({ track: "jazz_blues", at: { x: 5, z: 5 } });
     engine.unlock();
-    expect(orders).toEqual([{ kind: "sounds" }, { kind: "track", name: "jazz_blues" }]);
+    expect(orders).toEqual([{ kind: "sounds" }, { kind: "track", name: "jazz_blues", layer: "record" }]);
   });
 
   it("keeps everybody at the same place of the record", () => {
     vi.useFakeTimers({ now: 1_000_000_500 });
     const { engine, deliver, ctx } = start();
     engine.setJukebox({ track: "lofi_chill", at: { x: 5, z: 5 } });
-    deliver({ kind: "track", name: "lofi_chill", channels: [new Float32Array(32000 * 40), new Float32Array(32000 * 40)] });
-    expect(ctx().sources.at(-1)!.offset).toBeCloseTo(0.5, 5);
+    deliver({ kind: "track", name: "lofi_chill", layer: "record", channels: [new Float32Array(32000 * 40), new Float32Array(32000 * 40)] });
+    const [record] = ctx().sources;
+    expect(record!.offset - record!.startedAt).toBeCloseTo(0.5, 5);
     vi.useRealTimers();
   });
 

@@ -16,12 +16,15 @@ import {
   SAMPLE_RATE,
 } from "./dsp.ts";
 
+export type CrowdName = "keys" | "steps";
+
 export interface SoundRecipe {
   readonly variants: number;
   readonly seconds: number;
   readonly level: number;
   readonly reach: number;
   readonly rest?: number;
+  readonly crowd?: CrowdName;
   readonly isTuned?: boolean;
   readonly bus?: "weather" | "sfx";
   readonly render: (out: Signal, random: Random, variant: number) => void;
@@ -209,13 +212,14 @@ const SYNTH_VOICINGS = [
 ] as const;
 
 export const SOUNDS = {
-  key: { variants: 10, seconds: 0.15, level: -35, reach: 15, render: renderKey(1, 1) },
-  keyWide: { variants: 5, seconds: 0.16, level: -33.5, reach: 15, render: renderKey(0.8, 1.25) },
+  key: { variants: 10, seconds: 0.15, level: -37, reach: 15, crowd: "keys", render: renderKey(1, 1) },
+  keyWide: { variants: 5, seconds: 0.16, level: -35.5, reach: 15, crowd: "keys", render: renderKey(0.8, 1.25) },
   mouse: {
     variants: 5,
     seconds: 0.12,
-    level: -38,
+    level: -39,
     reach: 11,
+    crowd: "keys",
     render(out, random) {
       addStrike(out, random, PLASTIC_CLICK, 0.001, 0.8);
       addStrike(out, random, PLASTIC_CLICK, between(random, 0.06, 0.085), 0.4, 1.2);
@@ -231,13 +235,14 @@ export const SOUNDS = {
       addStrike(out, random, PLASTIC_CLICK, 0.001, 0.2);
     },
   },
-  stepWood: { variants: 8, seconds: 0.2, level: -32.5, reach: 17, render: renderFootstep(CARTOON_BOARD, 0.2, [0.038, 0.055], 0.08) },
-  stepStone: { variants: 8, seconds: 0.26, level: -33.5, reach: 19, render: renderFootstep(RUBBER_ON_STONE, 0.07, [0.042, 0.07], 0.2) },
+  stepWood: { variants: 8, seconds: 0.2, level: -36, reach: 17, crowd: "steps", render: renderFootstep(CARTOON_BOARD, 0.2, [0.038, 0.055], 0.08) },
+  stepStone: { variants: 8, seconds: 0.26, level: -36.5, reach: 19, crowd: "steps", render: renderFootstep(RUBBER_ON_STONE, 0.07, [0.042, 0.07], 0.2) },
   stepGrass: {
     variants: 8,
     seconds: 0.24,
-    level: -36,
+    level: -39,
     reach: 13,
+    crowd: "steps",
     render(out, random) {
       addMode(out, { hz: between(random, 88, 108), gain: 0.3, decay: 0.022, attack: 0.006 });
       addNoise(out, random, { low: 120, high: 520, gain: 0.2, decay: 0.02, attack: 0.006 });
@@ -296,7 +301,7 @@ export const SOUNDS = {
   teleport: {
     variants: 2,
     seconds: 1.5,
-    level: -28,
+    level: -31,
     reach: 24,
     render(out, random) {
       addBrushed(out, random, { at: 0, seconds: 0.62, low: 260, high: 1500, gain: 0.22, grain: 60 });
