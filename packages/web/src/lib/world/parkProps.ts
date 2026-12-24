@@ -2,7 +2,7 @@ import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
 import { blend, type Vec } from "./sculptor.ts";
 
-const { cream, navy, ink, oak, walnut, red, lemon, leaf, lime, amber, orange, white, stone, brick } = PAINT;
+const { cream, navy, ink, oak, walnut, red, warm, lemon, leaf, lime, amber, orange, white, stone, brick } = PAINT;
 const TAU = Math.PI * 2;
 const SIDES = [-1, 1] as const;
 const RIBS = 8;
@@ -20,6 +20,7 @@ function parasol(): Carver {
       a.skin([rib(i, r0, z0), rib(i, r1, z1)], [rib(i + 1, r0, z0), rib(i + 1, r1, z1)], [0, 0, 1.2], white, { paint: true });
     }
     a.tube([rib(i, 0.03, 2.3), rib(i, 0.72, 2.45)], 0.012, oak, 4);
+    a.ball(0.05, rib(i, 1.4, 2), warm, 1, { glow: true });
   }
   return a;
 }
@@ -272,6 +273,30 @@ function duck(seed: number, body: number, head: number, breast: number): () => C
   };
 }
 
+function lantern(): Carver {
+  const a = new Carver(90, 0.2);
+  a.box([0.17, 0.17, 0.03], [0, 0, 0.015], navy, 0.006);
+  a.box([0.1, 0.1, 0.15], [0, 0, 0.105], warm, 0, { glow: true });
+  for (const x of SIDES) for (const y of SIDES) a.tube([[x * 0.07, y * 0.07, 0.02], [x * 0.07, y * 0.07, 0.2]], 0.007, navy, 4);
+  a.lathe([[0.115, 0], [0.1, 0.02], [0.035, 0.07], [0, 0.075]], [0, 0, 0.19], navy, 8);
+  a.ring(0.04, 0.007, [0, 0, 0.28], navy, 10, 4, [Math.PI / 2, 0, 0]);
+  return a;
+}
+
+function lightPole(): Carver {
+  const a = new Carver(91, 0.2);
+  a.cylinder(0.11, 0.05, [0, 0, 0], navy, 0.01, 10);
+  a.cylinder(0.035, 2.86, [0, 0, 0.03], navy, 0, 8);
+  a.ball(0.055, [0, 0, 2.92], amber, 1);
+  return a;
+}
+
+function firefly(): Carver {
+  const a = new Carver(92, 0);
+  a.ball(0.045, [0, 0, 0], 0xe4ff8a, 1, { glow: true });
+  return a;
+}
+
 export const PARK_PROPS: Record<string, () => Carver> = {
   parasol,
   picnic_blanket: picnicBlanket,
@@ -290,6 +315,9 @@ export const PARK_PROPS: Record<string, () => Carver> = {
   sitting_steps: sittingSteps,
   boule_rack: bouleRack,
   duck_feed: duckFeed,
+  lantern,
+  light_pole: lightPole,
+  firefly,
   duck_drake: duck(88, 0xb9b4a9, 0x2c6b4a, 0x6e4632),
   duck_hen: duck(89, 0xa9845a, 0x9a754c, 0xb08c62),
 };
