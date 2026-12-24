@@ -19,6 +19,7 @@ import { ThingStore } from "../thingStore.ts";
 const layout = createMap(3, 3);
 export const areas = new ThingAreas(layout, planPlace(layout, { width: 72, depth: 36, centerX: 36, centerZ: 84 }));
 export const HERE = { x: 36, z: 60 };
+export const IN_THE_OPEN = { walls: [], rise: 0 } as const;
 export const EMPTY_SKY: Sky = { caughtAt: () => null, incomingTo: () => null, beatAt: () => null, pullOn: () => null };
 
 export function stopTheClock(): void {

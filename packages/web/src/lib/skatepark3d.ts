@@ -91,7 +91,7 @@ function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
     {
       id: "west-mega-quarter",
       kind: "quarter",
-      cx: r.minX + 2.55,
+      cx: r.minX + 2.8,
       cz,
       halfW: 2.15,
       halfD: 7.4,
@@ -127,7 +127,7 @@ function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
     {
       id: "north-east-quarter",
       kind: "quarter",
-      cx: r.maxX - 2.35,
+      cx: r.maxX - 2.4,
       cz: cz - 7.3,
       halfW: 1.8,
       halfD: 3.3,
@@ -175,7 +175,7 @@ function buildRampSpecs(layout: OfficeLayout): RampSpec[] {
     {
       id: "south-east-quarter",
       kind: "quarter",
-      cx: r.maxX - 2.35,
+      cx: r.maxX - 2.4,
       cz: cz + 6.9,
       halfW: 1.8,
       halfD: 3.3,
