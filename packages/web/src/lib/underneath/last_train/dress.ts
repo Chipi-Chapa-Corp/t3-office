@@ -34,6 +34,12 @@ export const middleOf = ({ from, to }: Berth): number => (from + to) / 2;
 
 type Furnish = (across: number, i: number, berth: Berth) => Piece[];
 
+function wheatBeside(across: number, side: -1 | 1): Piece[] {
+  const outOf = (row: number) => side * (NOON.path + (row - 0.5) * INSIDE.section);
+  const stands = [1, 2, 3].flatMap((row) => [0, 0.9].map((aside): Piece => ({ asset: "wheat_back", at: [across + aside, -0.02 - aside * 0.03, outOf(row) + (side * aside) / 3], turn: side > 0 ? Math.PI : 0 })));
+  return [{ asset: "wheat", at: [across, -0.02, outOf(1)], turn: QUARTER }, ...stands];
+}
+
 const FURNISH: Readonly<Record<Carriage, Furnish>> = {
   bench: (across, i, { weather }) => [
     { asset: "seats", at: [across, 0, 0] },
@@ -44,7 +50,7 @@ const FURNISH: Readonly<Record<Carriage, Furnish>> = {
     { asset: "seats", at: [across, 0, 0] },
     ...[-1, 1].flatMap((side): Piece[] => ((i * 3 + side + 4) % 4 === 0 ? [] : [{ asset: "reader", at: [across - 0.72, 0, side * 0.95], turn: QUARTER }, { asset: "umbrella", at: [across - 0.62, 1.72, side * 0.9], roll: 0.1 * side }, { asset: "lantern", at: [across - 0.3, 1.28, side * 0.74] }])),
   ],
-  field: (across) => [-1, 0, 1].flatMap((row): Piece[] => (row === 0 ? [{ asset: "path", at: [across, 0, 0] }] : [1, 2, 3].map((far): Piece => ({ asset: "wheat", at: [across, -0.02, row * (NOON.path + (far - 0.5) * INSIDE.section)], turn: far * QUARTER })).slice(0, 1).concat([1, 2, 3].map((far) => ({ asset: "wheat_back", at: [across, -0.02, row * (NOON.path + (far - 0.5) * INSIDE.section)], turn: row > 0 ? Math.PI : 0 }))))),
+  field: (across) => [{ asset: "path", at: [across, 0, 0] }, ...wheatBeside(across, 1), ...wheatBeside(across, -1)],
   long: (across) => [{ asset: "door_row", at: [across, 0, 0] }],
   kitchen: (across, i) => {
     if (i === 1) return [{ asset: "kitchen_units", at: [across, 0, -HALF + 0.32] }, { asset: "tea_table", at: [across + 0.4, 0, 0.95] }, { asset: "reader", at: [across - 0.35, 0, 0.98], turn: QUARTER }, { asset: "cake", at: [across + 0.3, 0.75, 0.8] }];
@@ -131,7 +137,7 @@ export function lampOf(berth: Berth): Lamp {
   if (carriage === "field" && weather.isAsleep) return { at: [middle - 3, down ? -3.5 : 6, -5], reach: 40, color, strength: 90 };
   if (carriage === "field") return { at: [middle + NOON_SUN[0], down ? INSIDE.high - NOON_SUN[1] : NOON_SUN[1], down ? -NOON_SUN[2] : NOON_SUN[2]], reach: 110, color: 0xfff1cc, strength: 260 };
   if (carriage === "kitchen") return { at: [middle - 0.65, down ? INSIDE.high - 1.2 : 1.2, down ? 0.75 : -0.75], reach: 8, color, strength: 5 };
-  return { at: [middle, down ? 1 : 2.1, 0], reach: weather.isEndless ? 40 : 11, color, strength: weather.isAsleep ? 1.5 : 4.2 };
+  return { at: [middle, down ? 1 : 2.1, 0], reach: weather.isEndless ? 40 : 11, color, strength: weather.isAsleep ? 1.5 : down ? 8 : 4.2 };
 }
 
 export function dressTrain(berths: readonly Berth[]): Piece[] {

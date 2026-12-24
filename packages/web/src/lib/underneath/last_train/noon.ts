@@ -6,7 +6,7 @@ import { LENGTH } from "./carriages.ts";
 import { NOON } from "./sizes.ts";
 
 const [ZENITH, SKY, HAZE, BLAZE, HOLE] = [0x2a6fb4, 0x5b9fd0, 0xbcd9e2, 0xfff3d2, 0x020203] as const;
-const [GOLD, GOLD_PALE, GOLD_DEEP, EARTH] = [0xd9a63c, 0xf0cc72, 0xa87322, 0x5a3f1e] as const;
+const [GOLD, GOLD_PALE, GOLD_DEEP, EARTH] = [0xd9a63c, 0xf0cc72, 0xa87322, 0x93692a] as const;
 const [COAT, COAT_DARK, BRASS, SACK, STITCH, STRAW, POLE] = [0x3b4a68, 0x1d2638, 0xb48f45, 0xb99b6b, 0x2b2016, 0xe0b95a, 0x6b4a30] as const;
 const EAR = [[0.003, 0], [0.016, 0.035], [0.012, 0.09], [0.001, 0.16]] as const;
 const SIDES = [-1, 1] as const;
@@ -72,10 +72,13 @@ export const NOON_MODELS = {
       const share = (row / 12) ** 1.7;
       return Array.from({ length: 21 }, (__, column): Vec => [(column / 20 - 0.5) * 2 * far, near + share * (far - near), high((column / 20 - 0.5) * 2 * far, share)]);
     })), [0, 8, -100], (row) => ({ color: furrow(row) }), 60);
+    const skirt = (from: readonly [number, number], to: readonly [number, number], inside: Vec) => a.sheet(smaller([-0.1, 0.72].map((z) => [from, to].map(([x, y]): Vec => [x, y, z]))), inside, () => ({ color: GOLD_DEEP }));
+    skirt([-half, near], [half, near], [0, 90, 0]);
+    for (const side of SIDES) skirt([side * half, NOON.path], [side * half, near], [side * 90, 0, 0]);
     for (const side of SIDES) for (let row = 0; row < 4; row += 1) {
       const [from, to] = [NOON.path + (row / 4) * (near - NOON.path), NOON.path + ((row + 1) / 4) * (near - NOON.path)];
       a.sheet(smaller([from, to].map((y) => [half, 20, far].map((x): Vec => [side * x, y, high(x, 0)]))), [0, 1, -100], () => ({ color: furrow(row + 1) }));
-      if (row === 0) a.sheet(smaller([0, 0.6].map((z) => [half, far].map((x): Vec => [side * x, from, z]))), [side * half, 90, 0], () => ({ color: GOLD_DEEP }));
+      if (row === 0) skirt([side * half, from], [side * far, from], [side * half, 90, 0]);
     }
     return a;
   },
