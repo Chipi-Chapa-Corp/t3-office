@@ -11,6 +11,7 @@ import { isInCellar } from "./cellar/cellarPlan.ts";
 import { GROUND_Y } from "./cityPlan.ts";
 import { SAME_STOREY } from "./floors.ts";
 import type { Garden } from "./gardener.ts";
+import type { Hall } from "./halls.ts";
 import { BLOCK_Y } from "./levels.ts";
 import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, frameCity, Place } from "./place.ts";
@@ -128,8 +129,8 @@ export class Neighbourhood extends Place<Shops> {
     return null;
   }
 
-  protected override shopAt(x: number, z: number, y: number): Shop | null {
-    return this.#open.shops.roomAt(x, z, y);
+  protected override premisesAt(x: number, z: number, y: number): Shop | Hall | null {
+    return this.#open.shops.premisesAt(x, z, y);
   }
 
   coverAt(x: number, z: number, y: number): Quad | null {

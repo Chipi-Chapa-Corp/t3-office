@@ -1,11 +1,10 @@
 import type { Collider } from "@t3-office/protocol";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { TownSeat } from "../world/seats.ts";
-import type { Shop } from "../world/shopPlan.ts";
 import type { LivingVenue, VenueFrame } from "./livingVenue.ts";
 import type { Venues } from "./venues.ts";
 
-export class OpenVenues implements Omit<Venues, "root" | "dispose" | "isAtHand" | "isLocked"> {
+export class OpenVenues implements Omit<Venues, "root" | "dispose" | "isAtHand" | "isLocked" | "notesIn"> {
   readonly #all: readonly Venues[];
 
   constructor(all: readonly Venues[]) {
@@ -16,8 +15,12 @@ export class OpenVenues implements Omit<Venues, "root" | "dispose" | "isAtHand" 
     return this.#all.flatMap(({ colliders }) => colliders);
   }
 
-  livingIn(shop: Shop): LivingVenue | null {
-    return this.#first((venues) => venues.livingIn(shop));
+  livingIn(key: object): LivingVenue | null {
+    return this.#first((venues) => venues.livingIn(key));
+  }
+
+  livingAt(spot: Parameters<Venues["livingAt"]>[0]): LivingVenue | null {
+    return this.#first((venues) => venues.livingAt(spot));
   }
 
   collidersNear(x: number, z: number): readonly Collider[] {

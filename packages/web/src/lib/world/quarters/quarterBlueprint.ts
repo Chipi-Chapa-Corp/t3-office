@@ -53,13 +53,13 @@ export function drawQuarter(name: QuarterName, layout: OfficeLayout, footprint: 
   const { placements, ...plan } = planQuarter(name, frame, ground);
   const { kit, solids } = packProps(QUARTERS[name].props);
   const [own, common] = [true, false].map((isOwn) => placements.filter(({ asset }) => asset in solids === isOwn)) as [Placement[], Placement[]];
-  const { list } = new ShopRooms(plan.buildings);
+  const { list, halls } = new ShopRooms(plan.buildings);
   const fittings = list.map(furnishShop);
   const posts = list.map((shop, i) => postOf(shop, fittings[i]!));
   return {
     plan: { ...plan, placements: common },
     fittings,
-    solids: collideGrounds([groundOf(name, drawLines(frame))], common, plan.buildings, { list, fittings, posts }, collideProps(own, solids), null),
+    solids: collideGrounds([groundOf(name, drawLines(frame))], common, plan.buildings, { list, halls, fittings, posts }, collideProps(own, solids), null),
     ground: ground.pack(),
     walls: raiseBuildings(plan.buildings, GROUND_Y + BUILDING_LIFT),
     own: { kit, placements: own },

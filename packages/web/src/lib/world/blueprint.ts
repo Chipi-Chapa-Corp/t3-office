@@ -31,7 +31,7 @@ export function drawBlueprint(layout: OfficeLayout, footprint: Footprint): Bluep
   const planted = planGarden(new OfficePlan(layout), place, yard);
   const petals = sweepPetals([...place.plan.placements, ...planted.placements], (x, z) => place.sampleGroundY(x, z));
   const garden = { ...planted, placements: [...planted.placements, ...petals] };
-  const { list } = place.shops;
+  const { list, halls } = place.shops;
   const fittings = list.map(furnishShop);
   const posts = list.map((shop, i) => postOf(shop, fittings[i]!));
   return {
@@ -40,7 +40,7 @@ export function drawBlueprint(layout: OfficeLayout, footprint: Footprint): Bluep
     traffic: planTraffic(place.plan.streets),
     fittings,
     garden,
-    solids: collideOutdoors(place.plan, garden, { list, fittings, posts }),
+    solids: collideOutdoors(place.plan, garden, { list, halls, fittings, posts }),
     ground: [ground.pack(), yard.pack()],
   };
 }
