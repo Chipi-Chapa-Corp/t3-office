@@ -275,31 +275,25 @@ export const SOUNDS = {
   },
   doorOpen: {
     variants: 3,
-    seconds: 0.62,
-    level: -37.9,
-    reach: 21,
+    seconds: 0.42,
+    level: -55,
+    reach: 13,
+    echo: 0.4,
     render(out, random) {
-      const free = between(random, 0.07, 0.1);
-      addImpact(out, random, LATCH, { at: 0.002, gain: 0.35, contact: 0.0001 });
-      addImpact(out, random, LATCH, { at: free, gain: 0.5, contact: 0.00009, pitch: 0.9 });
-      addImpact(out, random, DOOR, { at: free + 0.004, gain: 0.8, contact: 0.0002, pitch: 1.2 });
-      addImpact(out, random, DOOR, { at: free + between(random, 0.02, 0.04), gain: 0.3, contact: 0.0003, pitch: 1.2 });
-      addCreak(out, random, CHAIR_FRAME, { at: free + 0.06, seconds: 0.4, fromHz: 34, toHz: 60, gain: 0.035 });
-      addAir(out, random, { at: free, seconds: 0.45, peak: 0.4, hz: 420, sweep: 1, gain: 0.08 });
+      addAir(out, random, { at: 0, seconds: between(random, 0.34, 0.4), peak: 0.28, hz: 620, sweep: 1.2, focus: 0.7, gain: 0.08 });
     },
   },
   doorClose: {
     variants: 3,
     seconds: 0.5,
-    level: -37,
-    reach: 22,
+    level: -55,
+    reach: 13,
+    echo: 0.4,
     render(out, random) {
-      const rebound = 0.02 + between(random, 0.055, 0.1);
-      addImpact(out, random, DOOR, { at: 0.02, contact: 0.00044 });
-      addImpact(out, random, LATCH, { at: 0.027, gain: 0.75, contact: 0.00007 });
-      addImpact(out, random, DOOR, { at: rebound, gain: between(random, 0.12, 0.25), contact: 0.0006, pitch: 0.81 });
-      addImpact(out, random, LATCH, { at: rebound + 0.008, gain: 0.1, contact: 0.0001, pitch: 1.1 });
-      addFriction(out, random, { at: 0.02, seconds: 0.24, peak: 0.1, low: 500, high: 5000, gain: 0.03, grain: 60 });
+      const seal = between(random, 0.2, 0.24);
+      addAir(out, random, { at: 0, seconds: seal + 0.08, peak: 0.7, hz: 520, sweep: 1, focus: 0.7, gain: 0.3 });
+      addImpact(out, random, CUSHION, { at: seal, gain: 0.03, contact: 0.0016 });
+      addFriction(out, random, { at: seal - 0.01, seconds: 0.09, peak: 0.2, low: 300, high: 2400, gain: 0.02, grain: 90 });
     },
   },
   teleport: {
