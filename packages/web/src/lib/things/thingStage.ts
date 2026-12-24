@@ -37,6 +37,7 @@ export interface FoundThing {
   readonly spec: ThingSpec;
   readonly spot: ThingSpot;
   readonly colliders: readonly Collider[];
+  readonly isVacant: boolean;
 }
 
 export interface PlayingThing {
@@ -155,7 +156,11 @@ export class ThingStage {
   }
 
   get loose(): readonly FoundThing[] {
-    return [...this.#resting, ...this.#flying.flatMap(({ id, spec, spot, isLeaving }) => (isLeaving ? [] : [{ id, spec, spot, colliders: [] }]))];
+    return [...this.#resting, ...this.#flying.flatMap(({ id, spec, spot, isLeaving }) => (isLeaving ? [] : [{ id, spec, spot, colliders: [], isVacant: false }]))];
+  }
+
+  get vacancies(): readonly FoundThing[] {
+    return this.#racked.flatMap((home) => (this.#store.get(home.id) ? [{ id: home.id, spec: specOf(home.id)!, spot: homeSpot(home), colliders: [], isVacant: true }] : []));
   }
 
   bodiesNear(x: number, z: number): Collider[] {
@@ -423,7 +428,7 @@ export class ThingStage {
   }
 
   #rest(id: string, spec: ThingSpec, spot: ThingSpot): FoundThing {
-    return { id, spec, spot, colliders: spec.isSolid ? collideThing(spec.model, spot) : [] };
+    return { id, spec, spot, isVacant: false, colliders: spec.isSolid ? collideThing(spec.model, spot) : [] };
   }
 
   #locate(frame: ThingFrame, spot: ThingSpot): ThingSpot | null {

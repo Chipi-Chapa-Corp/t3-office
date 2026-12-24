@@ -227,6 +227,7 @@ function buildRideRackMesh(): THREE.Group {
   const steel = new THREE.MeshStandardMaterial({ color: 0x2b3448, roughness: 0.5, metalness: 0.35 });
   const wood = new THREE.MeshStandardMaterial({ color: 0xb98652, roughness: 0.62 });
   const board = new THREE.MeshStandardMaterial({ color: 0xd9c4a0, roughness: 0.74 });
+  const shade = new THREE.MeshStandardMaterial({ color: 0xa98f68, roughness: 0.8 });
   const glow = new THREE.MeshStandardMaterial({ name: "vendingglowmat", color: 0xffe2b0, emissive: 0xffc878, emissiveIntensity: 0.6, roughness: 0.3 });
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) => {
     const mesh = new THREE.Mesh(geometry, material);
@@ -236,13 +237,15 @@ function buildRideRackMesh(): THREE.Group {
   };
   add(new THREE.BoxGeometry(1.5, RACK.sill - 0.02, 0.6), wood, 0, RACK.sill / 2 - 0.01, 0);
   add(new THREE.BoxGeometry(1.46, 0.02, 0.56), steel, 0, RACK.sill - 0.01, 0);
-  add(new THREE.BoxGeometry(1.4, 1.26, 0.03), board, 0, RACK.sill + 0.63, -0.25);
+  add(new THREE.BoxGeometry(1.4, 1.4, 0.03), board, 0, RACK.sill + 0.7, -0.25);
   for (const side of [-1, 1]) add(new THREE.BoxGeometry(0.05, 1.42, 0.07), steel, side * 0.72, RACK.sill + 0.71, -0.24);
   add(new THREE.BoxGeometry(1.5, 0.06, 0.16), wood, 0, 1.54, -0.2);
   add(new THREE.BoxGeometry(1.3, 0.016, 0.03), glow, 0, 1.502, -0.16);
-  add(new THREE.BoxGeometry(0.46, 0.03, 0.4), wood, -0.45, RACK.shelf - 0.015, -0.04);
-  add(new THREE.BoxGeometry(0.02, 0.08, 0.3), steel, -0.45, RACK.shelf - 0.07, -0.08);
-  for (const side of [-0.13, 0.13]) add(new THREE.BoxGeometry(0.02, 0.02, 0.14), steel, side, RACK.hook, -0.17);
+  add(new THREE.BoxGeometry(0.48, 0.03, 0.42), wood, -0.44, RACK.shelf - 0.015, -0.03);
+  for (const side of [-0.6, -0.28]) add(new THREE.BoxGeometry(0.02, 0.09, 0.3), steel, side, RACK.shelf - 0.075, -0.09);
+  add(new THREE.CapsuleGeometry(0.115, 0.66, 2, 16).scale(1, 1, 0.01), shade, RACK.board.x, RACK.board.y, -0.233);
+  add(new THREE.BoxGeometry(0.03, 0.8, 0.002), shade, 0.5, 0.62, -0.234);
+  add(new THREE.BoxGeometry(0.3, 0.03, 0.002), shade, 0.5, 1.03, -0.234);
   return group;
 }
 

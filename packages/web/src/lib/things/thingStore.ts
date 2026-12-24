@@ -87,6 +87,7 @@ export class ThingStore {
     else if (request.type === "wear_thing") this.update({ id, step, note, place: request.isWorn ? { type: "worn", by: selfId } : held(false) });
     else if (request.type === "write_thing") this.update({ id, step, note: request.note, place: held(false) });
     else if (request.type === "water_things") this.forget(request.ids);
+    else if (request.type === "return_thing") this.forget([id]);
     else if (request.type === "finish_thing") this.update({ id, step: 0, place: { type: "gone", since: 0, departure: request.departure } });
     else this.update({ id, step, note, place: { type: "left", since: 0, frame: request.frame, spot: request.spot, flight: request.flight } });
   }
