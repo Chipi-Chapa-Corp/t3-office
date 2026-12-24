@@ -1,6 +1,7 @@
 import { Carver } from "../../world/carver.ts";
 import { blend, LACQUER_CODE, type Vec } from "../../world/sculptor.ts";
-import { along, any, BRASS, CREAM, IRON, LEAVES, LIT, OAK, PAINTED, SIDES, STEEL, stool, TAU, TOYS, UP, WALNUT } from "../../world/shopJoinery.ts";
+import { along, any, BRASS, CREAM, IRON, LEAVES, LIT, OAK, PAINTED, SIDES, STEEL, TAU, TOYS, UP, WALNUT } from "../../world/shopJoinery.ts";
+import { stool } from "../../world/pieces/seats.ts";
 import type { Recipes } from "../venue.ts";
 import { limb, lobe, pelt, TINTED } from "./pelt.ts";
 import { BRANCHES, SHELF } from "./sizes.ts";
