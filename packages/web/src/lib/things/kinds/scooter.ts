@@ -4,6 +4,7 @@ import { PAINT_CODE, type Vec } from "../../world/sculptor.ts";
 import { clasp } from "../poses.ts";
 import { boxBody } from "../spots.ts";
 import { AT_REST, type ThingMotion, type ThingPiece, type ThingSpec } from "../thing.ts";
+import { CLATTER, POP, SCRAPE } from "../thingSounds.ts";
 
 const UP = Math.PI / 2;
 const SIDES = [-1, 1] as const;
@@ -96,11 +97,11 @@ export const scooter: ThingSpec = {
   rests: { put: { roll: -0.14, lift: 0, motion: AT_REST }, fallen: SIDES.map((side) => ({ roll: side * FALLEN, lift: 0.062, motion: AT_REST })) },
   body: { ...boxBody([0, 0.4, 0], [0.3, 0.8, 0.9], 0.2, 0.42), sparks: true },
   carry: { type: "beside", offset: [0.36, 0.1], grip: clasp([-0.19, BAR[1], BAR[0]], 0.0185, [0, 1, 0], [0, 0, 1]) },
-  use: { type: "ride", start: "Ride", stop: "Get off", on: { type: "scooter" }, signals: { keys: { Space: 0 }, hint: ["Space", "Jump"], sound: (sounds, _signal, loudness) => sounds.playSkateboardPop(loudness) } },
+  use: { type: "ride", start: "Ride", stop: "Get off", on: { type: "scooter" }, signals: { keys: { Space: 0 }, hint: ["Space", "Jump"], sound: (sounds, _signal, loudness) => sounds.play(POP, loudness) } },
   sound: (sounds, moment, loudness) => {
-    if (moment === "knock") sounds.playBicycleClatter(loudness * 0.7);
-    else if (moment === "scrape") sounds.playMetalScrape(loudness * 0.7);
-    else sounds.playSkateboardPop(loudness * 0.4);
+    if (moment === "knock") sounds.play(CLATTER, loudness * 0.7);
+    else if (moment === "scrape") sounds.play(SCRAPE, loudness * 0.7);
+    else sounds.play(POP, loudness * 0.4);
   },
 };
 

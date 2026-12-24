@@ -3,6 +3,7 @@ import { Carver } from "../../world/carver.ts";
 import { gripped } from "../poses.ts";
 import { boxBody } from "../spots.ts";
 import { AT_REST, CALM, type Grip, type ThingSpec } from "../thing.ts";
+import { PAPER } from "../thingSounds.ts";
 
 const WIDTH = 0.21;
 const HEIGHT = 0.297;
@@ -25,7 +26,7 @@ export const page: ThingSpec = {
   body: boxBody([0, 0, 0], [WIDTH, THICK, HEIGHT], 0.05, 0.8),
   carry: { type: "held", ...gripped([-0.24, 0.98, 0.24], [0.15, 0, 0.3], edge.at), hands: [edge, null], gaze: 0.2, view: { at: [-0.16, -0.24, 0.46], turn: [-0.8, 0.12, 0] } },
   use: { type: "throw", start: "Throw", speed: 3.2, loft: 0.6, aims: null, windUp: null },
-  sound: (sounds, _moment, loudness) => sounds.playPaper(loudness),
+  sound: (sounds, _moment, loudness) => sounds.play(PAPER, loudness),
 };
 
 export const carvePage = () => ({
