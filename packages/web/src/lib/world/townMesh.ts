@@ -1,0 +1,113 @@
+import * as THREE from "three";
+import type { RaisedBlock } from "./architecture.ts";
+import { SIGNS } from "./cityPlan.ts";
+import { FACADE_COLOR, FACADE_HEAD } from "./facadeShader.ts";
+import { shopGlass } from "./glass.ts";
+import { kitUniforms } from "./kitBatch.ts";
+import { MASONRY_UNIT, type PackedMasonry, type PackedOutline, UNPACK_PLAN, UNPACK_WALL } from "./masonry.ts";
+
+const FINE_REACH = 62;
+const SIGN_HEIGHT = 64;
+const SIGN_WIDTH = 512;
+
+function paintSigns(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = SIGN_WIDTH;
+  canvas.height = SIGN_HEIGHT * SIGNS.length;
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "#000";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = "#fff";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  SIGNS.forEach((sign, row) => {
+    context.font = `800 ${SIGN_HEIGHT * 0.72}px Georgia, "Times New Roman", serif`;
+    context.letterSpacing = "10px";
+    context.fillText(sign, SIGN_WIDTH / 2, SIGN_HEIGHT * (row + 0.54), SIGN_WIDTH * 0.86);
+  });
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.anisotropy = 4;
+  return texture;
+}
+
+const VERTEX_HEAD = `
+attribute vec4 wall;
+attribute vec4 style;
+attribute vec4 plan;
+varying vec4 vWall;
+flat varying vec4 vStyle;
+flat varying vec4 vPlan;
+varying vec3 vSpot;
+flat varying vec3 vFace;
+`;
+
+const VERTEX_BODY = `
+#include <begin_vertex>
+vec3 shown = style.rgb / 255.0;
+vWall = wall ${UNPACK_WALL};
+vStyle = vec4(mix(pow((shown + 0.055) / 1.055, vec3(2.4)), shown / 12.92, step(shown, vec3(0.04045))), style.w);
+vPlan = plan ${UNPACK_PLAN};
+vSpot = (modelMatrix * vec4(position, 1.0)).xyz;
+vFace = normal;
+`;
+
+const facadeMaterial = new THREE.MeshStandardMaterial({ roughness: 0.84, metalness: 0, side: THREE.DoubleSide });
+const signs = { value: null as THREE.Texture | null };
+facadeMaterial.defines = { ...facadeMaterial.defines, FACADE_PEEK: 1 };
+facadeMaterial.customProgramCacheKey = () => "world-facade";
+facadeMaterial.onBeforeCompile = (shader) => {
+  Object.assign(shader.uniforms, kitUniforms, { uSigns: signs });
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
+    .replace("#include <begin_vertex>", VERTEX_BODY);
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", `#include <common>\n${FACADE_HEAD}`)
+    .replace("#include <color_fragment>", FACADE_COLOR)
+    .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += glow;");
+};
+const casterMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+
+
+const eye = new THREE.Vector3();
+
+function wrap({ position, normal, index, center, radius }: PackedOutline): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(position, 4));
+  geometry.setAttribute("normal", new THREE.BufferAttribute(normal, 4, true));
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(...center), radius);
+  return geometry.setIndex(new THREE.BufferAttribute(index, 1));
+}
+
+function wrapFacades({ wall, style, plan, index, coarseCount, ...outline }: PackedMasonry): THREE.Mesh {
+  const geometry = wrap({ ...outline, index });
+  geometry.setAttribute("wall", new THREE.BufferAttribute(wall, 4));
+  geometry.setAttribute("style", new THREE.BufferAttribute(style, 4));
+  geometry.setAttribute("plan", new THREE.BufferAttribute(plan, 4));
+  const mesh = new THREE.Mesh(geometry, facadeMaterial);
+  mesh.receiveShadow = true;
+  const { center, radius } = geometry.boundingSphere!;
+  mesh.onBeforeRender = (_renderer, _scene, camera) => {
+    const gap = mesh.localToWorld(eye.copy(center)).distanceTo(camera.position) - radius * MASONRY_UNIT;
+    geometry.setDrawRange(0, gap < FINE_REACH ? index.length : coarseCount);
+  };
+  return mesh;
+}
+
+function wrapBlock({ x, z, stone, glass, shade }: RaisedBlock): THREE.Mesh[] {
+  const caster = new THREE.Mesh(wrap(shade), casterMaterial);
+  caster.castShadow = true;
+  const parts = [wrapFacades(stone), caster, new THREE.Mesh(wrap(glass), shopGlass)].filter(({ geometry }) => geometry.index!.count > 0);
+  for (const part of parts) {
+    part.position.set(x, 0, z);
+    part.scale.setScalar(MASONRY_UNIT);
+    part.userData.sharedMaterial = true;
+  }
+  return parts;
+}
+
+export function wrapTown(blocks: readonly RaisedBlock[]): THREE.Group {
+  signs.value ??= paintSigns();
+  const root = new THREE.Group();
+  root.add(...blocks.flatMap(wrapBlock));
+  return root;
+}

@@ -2,7 +2,7 @@ import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { resolveCircleCollisions } from "../collisions.ts";
 import { isEditableElement } from "../keyboardShortcuts.ts";
-import { heightOf } from "./architecture.ts";
+import { heightOf } from "./site.ts";
 import type { Building } from "./plan.ts";
 
 const ZOOM = { closest: 0.13, firstPersonBelow: 0.16, steppedBack: 0.24, farthest: 3.3 } as const;
