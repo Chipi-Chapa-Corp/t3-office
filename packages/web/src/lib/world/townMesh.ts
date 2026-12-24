@@ -5,10 +5,10 @@ import { cutawayUniforms } from "./cutaway.ts";
 import { FACADE_COLOR, FACADE_HEAD } from "./facadeShader.ts";
 import { shopGlass } from "./glass.ts";
 import { kitUniforms } from "./kitBatch.ts";
-import { MASONRY_UNIT, type PackedMasonry, type PackedOutline, UNPACK_PLAN, UNPACK_WALL } from "./masonry.ts";
+import { MASONRY_UNIT, UNPACK_PLAN } from "./masonry.ts";
+import { CLOSE_REACH, MIDWAY_REACH, type PackedMasonry, type PackedOutline, UNPACK_WALL } from "./quadStore.ts";
 import { windUniforms } from "./wind.ts";
 
-const FINE_REACH = 62;
 const SIGN_HEIGHT = 64;
 const SIGN_WIDTH = 512;
 const DIGIT_WIDTH = SIGN_WIDTH / 10;
@@ -83,7 +83,7 @@ function wrap({ position, normal, index, center, radius }: PackedOutline): THREE
   return geometry.setIndex(new THREE.BufferAttribute(index, 1));
 }
 
-function wrapFacades({ wall, style, plan, index, coarseCount, ...outline }: PackedMasonry): THREE.Mesh {
+function wrapFacades({ wall, style, plan, index, shown, ...outline }: PackedMasonry): THREE.Mesh {
   const geometry = wrap({ ...outline, index });
   geometry.setAttribute("wall", new THREE.BufferAttribute(wall, 4));
   geometry.setAttribute("style", new THREE.BufferAttribute(style, 4));
@@ -93,7 +93,7 @@ function wrapFacades({ wall, style, plan, index, coarseCount, ...outline }: Pack
   const { center, radius } = geometry.boundingSphere!;
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
     const gap = mesh.localToWorld(eye.copy(center)).distanceTo(camera.position) - radius * MASONRY_UNIT;
-    geometry.setDrawRange(0, gap < FINE_REACH ? index.length : coarseCount);
+    geometry.setDrawRange(0, shown[gap < CLOSE_REACH ? 0 : gap < MIDWAY_REACH ? 1 : 2]);
   };
   return mesh;
 }

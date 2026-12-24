@@ -146,6 +146,7 @@ import { bendLegs, headDrop, lowerOnto, sitOnFurniture } from "../lib/sitting3d.
 import { isEditableKeyboardEvent, shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
 import { kitUniforms } from "../lib/world/kitBatch.ts";
 import { layoutShapeKey } from "../lib/layoutKeys.ts";
+import { KEPT_DRAFTING, orderBlueprint } from "../lib/world/kit.ts";
 import { Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
 import { createWorldSwatches } from "../lib/world/swatches.ts";
@@ -933,6 +934,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const worldRef = useRef<BuiltOfficeWorld | null>(null);
   const skateparkRef = useRef<{ readonly key: string; readonly mesh: THREE.Group } | null>(null);
   const exteriorRef = useRef<Neighbourhood | null>(null);
+  const [isPlanned, setPlanned] = useState(false);
+  const isPlannedRef = useRef(isPlanned);
+  isPlannedRef.current = isPlanned;
   const tellWhereIAm = () => {
     const { x, y, facing, sittingOnId } = localPosRef.current!;
     if (sittingOnId) return;
@@ -1800,8 +1804,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     }
     const skateparkRect = getSkateparkWorldRect(activeLayout);
-    exteriorRef.current = Neighbourhood.around(activeLayout, built.exteriorFootprint, built.bounds, forceExteriorRebuild ? null : exteriorRef.current);
-    things.stage.settle(exteriorRef.current.things, new ThingAreas(activeLayout, exteriorRef.current));
+    exteriorRef.current = Neighbourhood.around(activeLayout, built.exteriorFootprint, built.bounds, forceExteriorRebuild ? null : exteriorRef.current, KEPT_DRAFTING);
+    things.stage.settle(exteriorRef.current.things, new ThingAreas(activeLayout, exteriorRef.current), exteriorRef.current.goals);
     const skateparkKey = JSON.stringify([skateparkRect, activeLayout.hallwayRect]);
     if (skateparkRef.current?.key !== skateparkKey) {
       skateparkRef.current = { key: skateparkKey, mesh: buildSkateparkMesh(activeLayout) };
@@ -2721,10 +2725,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   }
 
   useEffect(() => {
+    if (props.covered || isPlanned) return;
+    void orderBlueprint(props.layout).finally(() => setPlanned(true));
+  }, [props.covered]);
+
+  useEffect(() => {
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
     if (!scene || !renderer) return;
-    if (!getModelLoadProgress().done || props.covered) return;
+    if (!getModelLoadProgress().done || !isPlanned || props.covered) return;
     if (prevLayoutRef.current && layoutShapeKey(prevLayoutRef.current) === props.layoutKey) return;
     const maxAniso = Math.min(8, renderer.maxAnisotropy);
     if (prevLayoutRef.current) {
@@ -2750,7 +2759,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     rebuildWorldWithReservedBounds(props.layout, maxAniso);
     prevLayoutRef.current = props.layout;
     reachLaunchStage("world");
-  }, [props.layoutKey, props.covered]);
+  }, [props.layoutKey, props.covered, isPlanned]);
 
   useEffect(() => {
     const activeLayout =
@@ -3491,7 +3500,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.updateMatrixWorld(true);
     void preloadOfficeModels();
     const unsubModels = onModelsReady(() => {
-      if (propsRef.current.covered) return;
+      if (propsRef.current.covered || !isPlannedRef.current) return;
       rebuildAllWorldAndAssets(true);
       reachLaunchStage("world");
     });
@@ -6014,7 +6023,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             }
           }
 
-        rig.root.visible = !(isSelf && viewpoint.isInsideHead) || things.bearers.isHolding(avatar.id);
+        rig.root.visible = !(isSelf && viewpoint.isInsideHead) || things.bearers.hasHandsOut(avatar.id);
 
           if (isSelf) {
             const selfRingMat = rig.selfRing.material as THREE.MeshBasicMaterial;
@@ -6270,7 +6279,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (exteriorRef.current?.sways.live(dt)) shadowCasterMoved = true;
       exteriorRef.current?.life.live(dt, { x: camX, z: camZ }, things, (x, z) => soundEngine.playQuack(Math.max(0, 1 - Math.hypot(x - camX, z - camZ) / 24)));
       const handsWorld = getHandsWorld();
-      if (handsWorld) things.live(handsWorld, { dt, rain: rainFactor, particles: particlePool, facing: camera.quaternion });
+      if (handsWorld && things.live(handsWorld, { dt, rain: rainFactor, particles: particlePool, facing: camera.quaternion, isForDucks: (at) => exteriorRef.current!.life.isFedFrom(at) })) shadowCasterMoved = true;
       if (now - thingHintAt > THING_HINT_EVERY_MS) {
         thingHintAt = now;
         const freeSeat = findFreeSeat();

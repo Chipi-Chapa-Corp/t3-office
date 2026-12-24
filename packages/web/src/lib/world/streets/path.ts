@@ -24,12 +24,21 @@ function turnFrom(from: number, to: number): number {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
 }
 
+export interface PathPlan {
+  readonly length: number;
+  readonly pieces: readonly Piece[];
+}
+
 export class Path {
   readonly length: number;
-  readonly marks: readonly number[];
   readonly #pieces: readonly Piece[];
 
-  constructor(waypoints: readonly Waypoint[]) {
+  constructor({ length, pieces }: PathPlan) {
+    this.length = length;
+    this.#pieces = pieces;
+  }
+
+  static plan(waypoints: readonly Waypoint[]): PathPlan & { readonly marks: readonly number[] } {
     const pieces: Piece[] = [];
     const marks = [0];
     let { x, z } = waypoints[0]!;
@@ -51,9 +60,7 @@ export class Path {
       marks.push(at + arc / 2);
       if (!isStraight) roll(arc, turn / arc);
     }
-    this.#pieces = pieces;
-    this.length = at;
-    this.marks = marks;
+    return { length: at, pieces, marks };
   }
 
   pointAt(at: number): PathPoint {

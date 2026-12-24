@@ -8,7 +8,9 @@ import type { Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { type Driven, LiveStreets, type Surroundings } from "./streets/liveStreets.ts";
 import { isStanding, lightFor, type Phase } from "./streets/rules.ts";
+import { openRoster } from "./streets/services.ts";
 import { Streets } from "./streets/streets.ts";
+import type { Rehearse, TrafficPlan } from "./streets/trafficPlan.ts";
 import { DRIVER, FLEET, HIRED, HIRED_PAINT, type HiredName, kindOf, LEAN_PER_ACCELERATION, PORTER, SIGNAL_LAMPS, TRAM, TRAM_COUPLING, TRAM_CREWS, TRAM_SECTION, TWO_WHEELERS } from "./vehicles/catalog.ts";
 import { Fleet, LIGHTS, type MovingRide, type Ride } from "./vehicles/fleet.ts";
 
@@ -132,9 +134,9 @@ export class Traffic {
   #shownPhases: Phase[] = [];
   #bells: Bell[] = [];
 
-  constructor(plan: CityPlan) {
+  constructor(plan: CityPlan, { conflicts, roster }: TrafficPlan, rehearse: Rehearse) {
     const rnd = seeded(77);
-    this.#streets = new LiveStreets(new Streets(plan.streets), plan.roads);
+    this.#streets = new LiveStreets(new Streets(plan.streets, conflicts), plan.roads, openRoster(roster), rehearse);
     this.#bodies = this.#streets.driven.map((driven) => assemble(driven, rnd));
     this.#laneX = plan.pickupRoad.laneX;
     this.rides = this.#bodies.flatMap(({ coaches }) => coaches.map(({ ride }) => ride));

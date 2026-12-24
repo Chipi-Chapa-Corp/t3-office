@@ -1,49 +1,57 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
-import { boxCorners } from "../spots.ts";
+import type { Vec } from "../../world/sculptor.ts";
+import { boxBody } from "../spots.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
-const LENGTH = 0.26;
-const RADIUS = 0.055;
-const SIZE = [LENGTH, RADIUS * 1.6, RADIUS * 2] as const;
-const CRUMBS = 8;
-const CRUST = 0xc98a45;
-const DOUGH = 0xf6e3b8;
-const rest = { roll: 0, lift: RADIUS * 0.8, motion: AT_REST };
-const palm = [0, -0.03, -0.02] as const;
-const leftAfter = Array.from({ length: CRUMBS + 1 }, (_, step) => (step === CRUMBS ? null : new THREE.Matrix4().makeScale(1 - (step / CRUMBS) * 0.75, 1, 1)));
+const LENGTH = 0.25;
+const CRUMB = 0xf7e7c0;
+const SLASH = 0xf0c588;
+const LEFT_AFTER = [1, 0.8, 0.62, 0.44, 0.28] as const;
+const TAKEN_AT = 0.25;
+const STILL = new THREE.Matrix4();
+const palm: Vec = [0, 0.02, 0.02];
+const rest = { roll: 0, lift: 0, motion: AT_REST };
+const assetAfter = (tosses: number) => (tosses === 0 ? "bread" : `bread#${tosses}`);
 
 export const bread: ThingSpec = {
   name: "Bread",
   model: "bread",
-  isSolid: false,
   afloat: CALM,
-  pieces: ({ step }) => [{ asset: "bread", matrix: leftAfter[step]! }],
-  paints: [0xffffff],
+  isSolid: false,
+  pieces: ({ step, beat }) => {
+    const shown = Math.min(LEFT_AFTER.length - 1, Math.max(0, beat < TAKEN_AT ? step - 1 : step));
+    return LEFT_AFTER.map((_, tosses) => ({ asset: assetAfter(tosses), matrix: tosses === shown ? STILL : null }));
+  },
+  paints: [0xd9944a, 0xc98240, 0xe0a55c],
   halfLength: LENGTH / 2,
   rests: { put: rest, fallen: [rest] },
-  body: { type: "rigid", centre: [0, 0, 0], size: SIZE, corners: boxCorners([0, 0, 0], SIZE), bounce: 0.15, friction: 0.7, sparks: false },
-  carry: { type: "held", at: [-0.2, 1.02, 0.34], turn: [0, 0.3, 0], hands: [palm, null], gaze: 0, view: { at: [-0.17, -0.22, 0.46], turn: [0, 0.3, 0] } },
+  body: boxBody([0, 0.045, 0], [0.09, 0.09, LENGTH], 0.2, 0.8),
+  carry: { type: "held", at: [-0.2, 1.05, 0.34], turn: [-0.5, 0.4, 0], hands: [palm, null], gaze: 0, view: { at: [-0.22, -0.3, 0.56], turn: [-0.35, 0.9, 0] } },
   use: {
-    type: "feed",
-    start: "Feed the ducks",
-    bites: CRUMBS,
-    seconds: 0.6,
-    hold: { at: [-0.12, 1.2, 0.56], turn: [0, 0.3, 0], hands: [palm, null], gaze: 0.2, view: { at: [-0.06, -0.12, 0.62], turn: [0, 0.3, 0] } },
+    type: "consume",
+    start: "Toss crumbs",
+    portions: LEFT_AFTER.length,
+    seconds: 0.8,
+    isMeal: false,
+    leftover: null,
+    hold: { at: [-0.16, 1.12, 0.62], turn: [0.5, 0, 0.5], hands: [palm, null], gaze: 0.35, view: { at: [-0.1, -0.22, 0.7], turn: [0.2, 0.5, 0.5] } },
   },
-  sound: (sounds, moment, loudness) => sounds.playBite(moment === "step" ? loudness * 0.35 : loudness * 0.12),
+  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playCrumbs(loudness) : sounds.playBallKnock(loudness * 0.1)),
 };
 
-export const carveBread = () => ({
-  bread: () => {
-    const a = new Carver(981, 0.08);
-    a.ball(RADIUS, [0, 0, 0], CRUST, 2, { stretch: [LENGTH / 2 / RADIUS, 1, 0.8] });
-    for (const x of [-0.07, 0, 0.07]) a.box([0.018, 0.06, 0.008], [x, 0, RADIUS * 0.78], DOUGH, 0.003, { turn: [0, 0, 0.5] });
-    return a;
-  },
-  crumb: () => {
-    const a = new Carver(982, 0.03);
-    a.ball(0.024, [0, 0, 0], DOUGH, 1, { stretch: [1.2, 0.9, 0.7], rough: 0.25 });
-    return a;
-  },
-});
+function carveAfter(tosses: number): Carver {
+  const a = new Carver(1011, 0.06);
+  const length = LENGTH * LEFT_AFTER[tosses]!;
+  const back = LENGTH / 2;
+  const front = back - length;
+  const loaf = Array.from({ length: 9 }, (_, i): Vec => [0, back - 0.012 - (i / 8) * (length - 0.012), 0.043]);
+  a.tube(loaf, 0.043, 0xffffff, 12, { smooth: 80, paint: true });
+  a.ball(0.042, [0, back - 0.016, 0.043], 0xffffff, 2, { stretch: [1, 0.8, 1], paint: true });
+  if (tosses === 0) a.ball(0.042, [0, front + 0.004, 0.043], 0xffffff, 2, { stretch: [1, 0.8, 1], paint: true });
+  else a.ball(0.0405, [0, front + 0.002, 0.043], CRUMB, 2, { stretch: [1, 0.32, 1] });
+  for (let y = back - 0.045; y > front + 0.02; y -= 0.045) a.ball(0.028, [0, y, 0.0805], SLASH, 2, { stretch: [1, 0.3, 0.24], turn: [0, 0, 0.6] });
+  return a;
+}
+
+export const carveBread = () => Object.fromEntries(LEFT_AFTER.map((_, tosses) => [assetAfter(tosses), () => carveAfter(tosses)]));

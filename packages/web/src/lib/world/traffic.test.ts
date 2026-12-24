@@ -6,6 +6,7 @@ import { UNPAINTED } from "./plan.ts";
 import { collideProps } from "./solids.ts";
 import { lightFor } from "./streets/rules.ts";
 import { spotOnLane } from "./streets/streets.ts";
+import { planTraffic, rehearseTraffic } from "./streets/trafficPlan.ts";
 import { gapBetween } from "./testing/outline.ts";
 import { Traffic } from "./traffic.ts";
 import { HIRED, TRAM } from "./vehicles/catalog.ts";
@@ -23,6 +24,8 @@ const FRAME: CityFrame = {
 const STEP = 1 / 30;
 const NOON = 1_800_000_000;
 const plan = planCity(FRAME, UNPAINTED);
+const routes = planTraffic(plan.streets);
+const log = rehearseTraffic(plan.streets);
 const lane = plan.streets.lanes[0]!;
 const kerbs = Object.values(plan.streets.bays).flatMap((bay) => bay.spots.map((along) => spotOnLane(plan.streets.lanes[bay.lane]!, along, 0)));
 const isAtKerb = (x: number, z: number) => kerbs.some((kerb) => Math.hypot(kerb.x - x, kerb.z - z) < 11);
@@ -31,7 +34,7 @@ const AWAY = { x: 0, z: 0 };
 const person = (x: number, z: number) => ({ x, z, yaw: 0, speed: 0, halfLength: 0.3 });
 
 function open(clock: number, people: readonly ReturnType<typeof person>[] = []): Traffic {
-  const traffic = new Traffic(plan);
+  const traffic = new Traffic(plan, routes, (_, deliver) => deliver(log));
   for (let i = 0; traffic.cars.length === 0; i += 1) traffic.step(clock, AWAY, { people, vehicles: [], things: NOTHING });
   return traffic;
 }

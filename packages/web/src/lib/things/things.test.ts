@@ -6,7 +6,7 @@ import { carveGeometries, type KitModels } from "../world/testing/kitModels.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { openWorkshop } from "../world/workshop.ts";
-import { Place } from "../world/place.ts";
+import { planPlace } from "../world/place.ts";
 import { moveSpot, ThingAreas } from "./areas.ts";
 import { KINDS } from "./catalog.ts";
 import { pedal, TIGHTEST_TURN } from "./cycling.ts";
@@ -61,7 +61,7 @@ describe.each(kinds)("%s", (_kind, spec) => {
 function inWorld(count: number) {
   const layout = createMap(count, 3);
   const extent = 12 * (3 + count);
-  return { layout, areas: new ThingAreas(layout, new Place(layout, { width: extent, depth: 36, centerX: extent / 2, centerZ: 84 })) };
+  return { layout, areas: new ThingAreas(layout, planPlace(layout, { width: extent, depth: 36, centerX: extent / 2, centerZ: 84 })) };
 }
 
 describe("where things stand", () => {
@@ -134,9 +134,9 @@ describe("what a client believes about things", () => {
   it("draws a thing in the hands from the first frame somebody holds it", () => {
     const store = new ThingStore();
     const carriage = { matrix: new THREE.Matrix4().makeTranslation(30, 0, 40), motion: AT_REST };
-    const stage = new ThingStage(store, (avatarId) => (avatarId === "me" ? carriage : null), () => undefined);
+    const stage = new ThingStage(store, (avatarId) => (avatarId === "me" ? carriage : null), { bump: () => undefined, score: () => undefined });
     const { areas } = inWorld(2);
-    stage.settle([], areas);
+    stage.settle([], areas, []);
     store.expect({ type: "take_thing", id, x: 0, y: 0, isUsed: true }, "me");
     stage.refresh(new Kit(openWorkshop("town")));
     const shown: THREE.Vector3[] = [];
