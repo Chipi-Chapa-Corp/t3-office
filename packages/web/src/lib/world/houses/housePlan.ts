@@ -87,7 +87,7 @@ function readFacade(b: Building, lot: Lot, storeys: readonly Storey[]): Facade {
   site.clear(0, 0);
   site.open({ ...b, x: 0, z: 0, rotY: 0 }, 0);
   raiseHouse(site, b, lot);
-  const storeyAt = (y: number) => storeys.findLastIndex((storey) => storey.y < y + CLEARANCE);
+  const storeyAt = (y: number) => storeys.findLastIndex((storey, floor) => floor === 0 || storey.y < y + CLEARANCE);
   const isIndoors = ({ y, h }: Pane) => y + h < storeys.at(-1)!.y + storeys.at(-1)!.height + SLAB;
   const balconyOf = ({ x, y, z, turn }: Pane) => site.balconies.find((ledge) => Math.cos(ledge.turn - turn) > 1 - PARALLEL && Math.abs(ledge.y - y) < 0.3 && Math.hypot(ledge.x - x, ledge.z - z) < ledge.w / 2) ?? null;
   return {
@@ -98,7 +98,8 @@ function readFacade(b: Building, lot: Lot, storeys: readonly Storey[]): Facade {
     }),
     bays: site.alcoves.map(({ x, y, z, turn, half, out, sill, hole }) => {
       const [across, along] = [Math.abs(Math.cos(turn)) * half + Math.abs(Math.sin(turn)) * out, Math.abs(Math.sin(turn)) * half + Math.abs(Math.cos(turn)) * out];
-      return { storey: storeyAt(y), x0: x - across, x1: x + across, z0: z - (Math.cos(turn) < -0.5 ? along : 0), z1: z + (Math.cos(turn) > 0.5 ? along : 0), sill, hole };
+      const storey = storeyAt(y);
+      return { storey, x0: x - across, x1: x + across, z0: z - (Math.cos(turn) < -0.5 ? along : 0), z1: z + (Math.cos(turn) > 0.5 ? along : 0), sill: y + sill - storeys[storey]!.y, hole };
     }),
   };
 }
