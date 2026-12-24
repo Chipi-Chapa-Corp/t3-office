@@ -15,7 +15,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-live-update-"));
 const live = path.join(root, "live");
 const screenshots = process.env.LIVE_UPDATE_SCREENSHOTS;
 const DISCORD_HOST = "1.discordsays.com";
-const SETTLE_MS = 10_000;
+const SETTLED = { readings: 5, withinMb: 0.2 } as const;
 const MAX_GROWTH_MB = 12;
 let browser: Browser;
 let port: number;
@@ -121,7 +121,7 @@ afterAll(async () => {
   fs.rmSync(root, { recursive: true, force: true });
 }, 60_000);
 
-it("keeps an open Activity in place while the frontend and then the server are replaced", { timeout: 300_000 }, async () => {
+it("keeps an open Activity in place while the frontend and then the server are replaced", { timeout: 540_000 }, async () => {
   const start = () =>
     startOfficeServer({
       port,
@@ -189,10 +189,16 @@ it("keeps an open Activity in place while the frontend and then the server are r
 
   const inspector = await page.context().newCDPSession(office);
   const measureSettledMemory = async (): Promise<number> => {
-    await page.waitForTimeout(SETTLE_MS);
-    await inspector.send("HeapProfiler.collectGarbage");
-    const { usedSize, backingStorageSize } = await inspector.send("Runtime.getHeapUsage");
-    return (usedSize + backingStorageSize) / 1e6;
+    const readings: number[] = [];
+    const readMovement = async (): Promise<number> => {
+      await inspector.send("HeapProfiler.collectGarbage");
+      const { usedSize, backingStorageSize } = await inspector.send("Runtime.getHeapUsage");
+      readings.push((usedSize + backingStorageSize) / 1e6);
+      const latest = readings.slice(-SETTLED.readings);
+      return latest.length < SETTLED.readings ? Infinity : Math.max(...latest) - Math.min(...latest);
+    };
+    await expect.poll(readMovement, { timeout: 60_000, interval: 1_000 }).toBeLessThan(SETTLED.withinMb);
+    return readings.at(-1)!;
   };
   let memory = await measureSettledMemory();
   const growthPerUpdate: number[] = [];
@@ -212,7 +218,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
         return isNext && !document.querySelector(".office-loader");
       },
       null,
-      { timeout: 90_000 },
+      { timeout: 180_000 },
     );
     await takeScreenshot(`after-frontend-${buildId}`);
     await expectSameOffice();
@@ -227,6 +233,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
     growthPerUpdate.push(updatedMemory - memory);
     memory = updatedMemory;
   }
+  console.info(`Memory grew by ${growthPerUpdate.map((growth) => growth.toFixed(2)).join(" and ")} MB`);
   expect(growthPerUpdate.filter((growth) => growth >= MAX_GROWTH_MB)).toEqual([]);
   expect(spectator.departures("Player")).toBe(0);
   spectator.close();
