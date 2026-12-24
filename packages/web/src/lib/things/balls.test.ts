@@ -2,12 +2,14 @@ import { WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { KitBatch } from "../world/kitBatch.ts";
+import { moveSpot } from "./areas.ts";
 import { shootAt } from "./ballPlay.ts";
 import { KINDS } from "./catalog.ts";
 import { roll } from "./flight.ts";
 import { hoopAt, RING, touchHoop } from "./hoop.ts";
 import { Nets } from "./nets.ts";
-import { HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
+import { AT_REST } from "./thing.ts";
+import { areas, HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
 
 const FRAME = 1 / 60;
 const SPEEDS_UP = 15;
@@ -109,6 +111,45 @@ it("the net moves when a ball falls through it from above, and hangs still again
   expect(furthest).toBeGreaterThan(0.08);
   expect(frames).toBeLessThan(3 / FRAME);
   expect(hem().distanceTo(new THREE.Vector3(0, -0.42, 0))).toBeLessThan(0.01);
+});
+
+describe("the scoreboard at the hoop", () => {
+  function shoot(kinds: readonly string[], distance: number) {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const stand = standWith(kinds, { hoops: [hoopAhead(distance)] });
+    const { frame, origin } = areas.frameAt(HERE.x - 2, HERE.z);
+    stand.store.update({ id: "tally:home", step: 0, place: { type: "left", since: 0, frame, spot: moveSpot({ at: [HERE.x - 2, 0, HERE.z], turn: [0, 0, 0, 1] }, origin, -1), flight: null } });
+    const frames = (count: number) => {
+      for (let i = 0; i < count; i += 1) {
+        stand.pass(50);
+        stand.hands.live(stand.world);
+      }
+    };
+    stand.press("E");
+    stand.press("E", 400);
+    return { ...stand, frames };
+  }
+
+  it("counts a basket once, where it stands, for the one who threw", () => {
+    const { store, sent, frames } = shoot(["basketball", "tally"], 2);
+    frames(80);
+    expect(sent.filter(({ type }) => type === "count_thing")).toHaveLength(1);
+    expect(store.get("tally:home")).toMatchObject({ step: 1, place: { type: "left", flight: null } });
+  });
+
+  it("leaves the counting to whoever sent the ball on after them", () => {
+    const { store, sent, frames } = shoot(["basketball", "tally"], 7);
+    const { place } = store.get("basketball:home")!;
+    if (place.type !== "left") throw new Error("the ball is still in the hands");
+    store.update({ id: "basketball:home", step: 0, place: { ...place, spot: { ...place.spot, at: [place.spot.at[0] + 0.5, place.spot.at[1], place.spot.at[2]] } } });
+    frames(80);
+    expect(sent.some(({ type }) => type === "count_thing")).toBe(false);
+  });
+
+  it("shows two digits on both sides and starts again after ninety-nine", () => {
+    const shown = (step: number) => KINDS.tally!.pieces({ ...AT_REST, step }).slice(1).map(({ asset }) => asset.at(-1)).join("");
+    expect([0, 7, 42, 99, 100].map(shown)).toEqual(["0000", "0707", "4242", "9999", "0000"]);
+  });
 });
 
 describe("a football at the feet", () => {
