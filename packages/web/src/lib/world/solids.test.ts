@@ -10,7 +10,7 @@ import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { sampleGroundHeight } from "../physics/groundHeight.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "../physics/testing/realModels.ts";
-import { raiseBuildings } from "./architecture.ts";
+import { raiseBuildings, type RaisedBlock } from "./architecture.ts";
 import { GROUND_Y } from "./cityPlan.ts";
 import { type Kit, unpackKit } from "./kit.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
@@ -43,7 +43,7 @@ describe("the neighbourhood is built the way it looks", () => {
     const shops = buildings.filter(({ kind, sign }) => kind === "shop" && sign >= 0);
     const stock = new Map<number, Set<string>>();
     for (const shop of shops) {
-      const { indoors, outdoors } = raiseBuildings([shop], GROUND_Y);
+      const [{ indoors, outdoors }] = raiseBuildings([shop], GROUND_Y) as [RaisedBlock];
       expect([...indoors, ...outdoors].filter(({ asset }) => !kit.has(asset))).toEqual([]);
       const reach = Math.hypot(shop.w / 2, shop.d);
       expect(indoors.filter(({ x, z }) => Math.hypot(x - shop.x, z - shop.z) > reach)).toEqual([]);
