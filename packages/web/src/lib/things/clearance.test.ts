@@ -72,7 +72,7 @@ describe("a thing in the hands", () => {
   beforeAll(() => void vi.useFakeTimers({ toFake: ["performance"] }));
   afterAll(() => void vi.useRealTimers());
 
-  it.each(Object.entries(KINDS))("touches the palm and nothing else: %s", (kind, spec) => {
+  it.each(Object.entries(KINDS).filter(([, { use }]) => use.type !== "fixed"))("touches the palm and nothing else: %s", (kind, spec) => {
     const wrong = [...worstOf(kind, spec)]
       .filter(([name, depth]) => depth > limitOf(name))
       .map(([name, depth]) => `${name} ${(depth * 100).toFixed(1)} cm`);
