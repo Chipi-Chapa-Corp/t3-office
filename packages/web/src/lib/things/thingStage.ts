@@ -254,6 +254,11 @@ export class ThingStage {
     this.#drawn = null;
   }
 
+  showHome(id: string, isShown: boolean): void {
+    const { batch, index } = this.#shelves.get(id)!;
+    batch.setVisible(index, isShown && this.#store.get(id) === null);
+  }
+
   get carried(): readonly CarriedThing[] {
     return this.#carried;
   }
