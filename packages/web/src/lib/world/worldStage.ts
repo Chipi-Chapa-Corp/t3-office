@@ -163,7 +163,7 @@ export class WorldStage {
     this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
     const dt = Math.max(0, frame.timeSec - this.#seenAt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
-    this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, dt);
+    this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, frame.rain, dt);
     this.#seenAt = frame.timeSec;
     shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps()], frame.focus);
     const { shops } = frame.place;
@@ -277,7 +277,7 @@ export class WorldStage {
     const outdoors = [...place.plan.placements, ...exterior.garden.placements].filter((placement) => !swaying.includes(placement));
     const street = new KitBatch(this.#kit, [...outdoors, ...place.outdoorThings.map(placeHome)], "street");
     things.attachHomes(place.outdoorThings, street, outdoors.length);
-    const songbirds = new Songbirds(this.#kit, outdoors, place.footprint);
+    const songbirds = new Songbirds(this.#kit, outdoors, place.footprint, place.canopies);
     const movers = [place.sways, place.life, place.fireflies, place.nets, place.balloon, songbirds];
     const moving = new KitBatch(this.#kit, movers.flatMap(({ placements }) => placements), "street");
     let first = 0;

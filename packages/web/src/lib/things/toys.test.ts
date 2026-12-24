@@ -62,6 +62,21 @@ describe("a water balloon", () => {
     expect(wetness(10)[0]).toBeLessThan(0.8);
     expect(wetness(60)).toEqual([0, 0, 0, 0]);
   });
+
+  it("gets everybody wet who stays out in the rain, never as wet as a water balloon, and nobody under cover", () => {
+    const soaking = new Soaking();
+    const people = [["outside", person(0, 0)], ["inside", person(1, 0)]] as const;
+    const rainFor = (from: number, seconds: number) => {
+      for (let now = from; now < from + seconds; now += 0.1) soaking.rainOn(people, (_at, id) => id === "inside", 1, now, 0.1);
+      return people.map(([id]) => soaking.wetnessOf(id, from + seconds));
+    };
+    const [soon] = rainFor(0, 5);
+    const [late, inside] = rainFor(5, 60);
+    expect(soon).toBeGreaterThan(0.1);
+    expect(late).toBeGreaterThan(soon!);
+    expect(late).toBeLessThan(0.9);
+    expect(inside).toBe(0);
+  });
 });
 
 describe("a paper plane", () => {

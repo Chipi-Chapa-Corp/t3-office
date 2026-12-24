@@ -116,6 +116,7 @@ export class ThingEffects {
     this.#swarm.update(this.#now, this.#bearers.whereabouts(), air.facing);
     this.#confetti.update(this.#now, air.dt, air.world);
     this.#settleSplats(air);
+    this.#soaking.rainOn(this.#bearers.company(), (at, id) => air.coverOf(at, id) !== "sky" || this.isSheltered(at.x, at.y + HEAD, at.z), air.rain, this.#now, air.dt);
     this.#water.update(this.#now);
     this.#soaking.drip(this.#bearers.company(), air.particles, this.#now, air.dt);
     this.#pavement.update(air.dt, air.rain, this.#now);

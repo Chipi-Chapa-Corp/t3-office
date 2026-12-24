@@ -168,6 +168,7 @@ export interface ThingSpec {
   readonly rests: Readonly<{ readonly put: ThingRest; readonly fallen: readonly ThingRest[] }>;
   readonly hung?: ThingRest;
   readonly isPaper?: true;
+  readonly isShelter?: true;
   readonly leaning?: readonly Leaning[];
   readonly dribble?: Dribble;
   readonly body: RollingBody | GlidingBody | FloatingBody | FragileBody | SoaringBody | RigidBody;

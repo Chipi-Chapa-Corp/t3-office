@@ -1,4 +1,5 @@
 import { type Collider, distanceToCollider, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
+import type * as THREE from "three";
 import { ColliderField } from "../colliderField.ts";
 import type { WorldBounds } from "../office3dBuilder.ts";
 import { type Goal, goalsOn } from "../things/goals.ts";
@@ -9,7 +10,7 @@ import type { ThingHome } from "../things/thing.ts";
 import { Fireflies } from "../park/fireflies.ts";
 import { ParkLife } from "../park/parkLife.ts";
 import { canopiesOf } from "../weather/canopies.ts";
-import type { Canopy } from "../weather/rainfall.ts";
+import { type Canopy, type Cover, isUnder } from "../weather/rainfall.ts";
 import { Balloon } from "./balloon.ts";
 import { DRAFTING, type Drafting, outlineOf } from "./blueprint.ts";
 import { GROUND_Y } from "./cityPlan.ts";
@@ -125,6 +126,11 @@ export class Neighbourhood extends Place<Shops> {
       if (seat) return seat;
     }
     return this.seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && this.shops.roomAt(seat.x, seat.z) === room);
+  }
+
+  coverAt({ x, y, z }: THREE.Vector3): Cover {
+    if (this.office.isIndoor(x, z) || this.shops.coverAt(x, z)) return "room";
+    return this.canopies.some((canopy) => isUnder(canopy, x, y, z)) ? "awning" : "sky";
   }
 
   thicknessAt(x: number, z: number): number {

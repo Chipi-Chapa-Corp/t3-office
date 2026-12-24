@@ -17,6 +17,7 @@ import {
   buildOfficeColliders,
   buildOfficeNavGrid,
   placeSolids,
+  randomOf,
   reanchorPointForLayoutShift,
   JANITOR_ID,
   type AgentStandKind,
@@ -170,7 +171,8 @@ import { TOP as BALLOON_TOP } from "../lib/world/balloonFlight.ts";
 import { STILL } from "../lib/world/sways.ts";
 import { TownClock } from "../lib/world/townClock.ts";
 import { hintToLook, WorldStage } from "../lib/world/worldStage.ts";
-import { Rainfall } from "../lib/weather/rainfall.ts";
+import { type Cover, Rainfall } from "../lib/weather/rainfall.ts";
+import { gazeInRain } from "../lib/weather/rainGaze.ts";
 import { DAY_SECONDS, weatherAt } from "../lib/weather/weather.ts";
 import { FirstPersonHud } from "./FirstPersonHud.tsx";
 import { NotePad } from "./NotePad.tsx";
@@ -989,6 +991,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     exterior: exteriorRef.current,
     layout: propsRef.current.layout,
   });
+  const coverOf = (at: THREE.Vector3, avatarId: string): Cover => {
+    const seatId = propsRef.current.avatarStore.get(avatarId)?.sittingOnId;
+    return seatId && carrierOf(seatId) ? "room" : exteriorRef.current!.coverAt(at);
+  };
   const getHandsWorld = (): HandsWorld | null => {
     const { selfId, avatarStore, layout } = propsRef.current;
     const [self, place] = [localPosRef.current, exteriorRef.current];
@@ -5820,7 +5826,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.headPivot.rotation.x = Math.sin(t * 6.2) * 0.12;
             rig.headPivot.rotation.y = 0;
           } else {
-            rig.person.expression.turnHead(dt, isWithin ? 0 : moving ? 0.45 : 1, rig.idle.idling);
+            rig.person.expression.turnHead(dt, isWithin ? 0 : moving ? 0.45 : 1, rainFactor > 0 ? gazeInRain(rig.idle.idling, rainFactor, coverOf(rig.root.position, avatar.id), epochSec % DAY_SECONDS, randomOf(avatar.id)()) : rig.idle.idling);
           }
 
           const jointLerp = Math.min(1, dt * 14);
@@ -6380,7 +6386,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       exteriorRef.current?.fireflies.live(nightFactor, { x: camX, z: camZ });
       exteriorRef.current?.life.live(dt, { x: camX, z: camZ }, things, (x, z) => soundEngine.playQuack(Math.max(0, 1 - Math.hypot(x - camX, z - camZ) / 24)));
       const handsWorld = getHandsWorld();
-      if (handsWorld && things.live(handsWorld, { dt, rain: rainFactor, clock: (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) / 1000, particles: particlePool, facing: camera.quaternion, isForDucks: (at) => exteriorRef.current!.life.isFedFrom(at) })) shadowCasterMoved = true;
+      if (handsWorld && things.live(handsWorld, { dt, rain: rainFactor, clock: (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) / 1000, particles: particlePool, facing: camera.quaternion, coverOf, isForDucks: (at) => exteriorRef.current!.life.isFedFrom(at) })) shadowCasterMoved = true;
       if (sceneReadyReported) {
         townClock ??= new TownClock();
         const gate = exteriorRef.current?.plan.buildings.find(({ kind }) => kind === "gate");

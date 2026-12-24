@@ -3,6 +3,7 @@ import type { ParticlePool3D } from "../../particlePool3d.ts";
 
 const REACH = 1.25;
 const DRIES_IN = 32;
+const RAIN = { soaksIn: 22, most: 0.75 } as const;
 const DRIPS = { perSecond: 9, whileOver: 0.3, seconds: 0.45 } as const;
 const TONE = 0xbfe6fb;
 
@@ -15,6 +16,13 @@ export class Soaking {
     for (const [id, person] of people) {
       const caught = 1.2 - Math.hypot(person.x - at.x, person.z - at.z) / REACH;
       if (caught > 0 && !isDry(person)) this.#soaked.set(id, { wetness: Math.min(1, this.wetnessOf(id, now) + caught), since: now });
+    }
+  }
+
+  rainOn(people: Iterable<readonly [id: string, at: THREE.Vector3]>, isDry: (person: THREE.Vector3, id: string) => boolean, rain: number, now: number, dt: number): void {
+    for (const [id, person] of people) {
+      const wetness = this.wetnessOf(id, now);
+      if (wetness < RAIN.most * rain && !isDry(person, id)) this.#soaked.set(id, { wetness: wetness + (rain * dt) / RAIN.soaksIn, since: now });
     }
   }
 

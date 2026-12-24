@@ -35,6 +35,7 @@ export const umbrella: ThingSpec = {
   model: "umbrella",
   afloat: CALM,
   isSolid: false,
+  isShelter: true,
   pieces: ({ used }) => {
     const isOpen = used > 0.02;
     return [
