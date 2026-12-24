@@ -34,7 +34,7 @@ import { orderKit } from "./kit.ts";
 import { wakeHouseholds } from "./households.ts";
 import type { Kit } from "./kitMesh.ts";
 import { Cutaway, type Peek } from "./cutaway.ts";
-import { type EasterEggBanner, type EasterEggBurst, type EasterEggFxState, EasterEggs, type EasterEggTriggerResult } from "./easterEggs.ts";
+import { type EasterEggBanner, type EasterEggBurst, type EasterEggFxState, EasterEggs, type EasterEggTriggerResult, type PlayRing } from "./easterEggs.ts";
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
@@ -134,6 +134,7 @@ export class WorldStage {
   readonly #camera: THREE.PerspectiveCamera;
   readonly #renderer: SceneRenderer;
   readonly #atmosphere: ProductionAtmospherePipeline;
+  readonly #playRing: PlayRing;
   readonly #light = new LightField();
   readonly #pass: PaintPass;
   readonly #sky: Sky;
@@ -157,7 +158,8 @@ export class WorldStage {
   readonly #keepers = new Shopkeepers();
   readonly #residents = new Residents();
 
-  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: SceneRenderer, atmosphere: ProductionAtmospherePipeline) {
+  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: SceneRenderer, atmosphere: ProductionAtmospherePipeline, playRing: PlayRing) {
+    this.#playRing = playRing;
     this.#scene = scene;
     this.#camera = camera;
     this.#renderer = renderer;
@@ -213,14 +215,18 @@ export class WorldStage {
     this.#exterior!.street?.refine(this.#camera.position);
     this.#exterior!.jets?.update(this.#camera.position, frame.timeSec);
     this.#town.refine(this.#camera.position);
-    frame.place.flow.draw(this.#camera.position);
+    const { cellar, houses, lid } = this.#exterior!;
+    const { cellar: below } = frame.place.plan;
+    const room = frame.place.roomAt(frame.focus.x, frame.focus.z, frame.focus.y);
+    const isReady = room !== below || cellar?.isFitted === true;
+    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.open.buildings), isReady ? room : null, frame.peek, dt);
+    frame.place.flow.draw(this.#camera.position, dt);
     this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
     this.#exterior!.bystanders?.react(this.#camera.position, frame.focus, dt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, frame.rain, dt);
     this.#seenAt = frame.timeSec;
     shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps(), ...frame.lamps], frame.focus);
-    const { cellar, houses, lid } = this.#exterior!;
     houses.approach(frame.focus, this.#cutaway.opened);
     const { shops } = frame.place.open;
     shops.showDetailsNear(frame.focus);
@@ -228,11 +234,7 @@ export class WorldStage {
     shops.stepBlinds(dt);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
     this.#residents.step(shops.venues.homes, frame.crowd, frame.focus, frame.clockSec, dt);
-    const { cellar: below } = frame.place.plan;
     if (cellar?.approach(frame.focus, frame.place.cellarDoor.openness > 0 || this.#cutaway.shareOf(below) > 0)) this.#renderer.shadowMap.needsUpdate = true;
-    const room = frame.place.roomAt(frame.focus.x, frame.focus.z, frame.focus.y);
-    const isReady = room !== below || cellar?.isFitted === true;
-    this.#cutaway.update(this.#camera.position, frame.focus, isBehindBuilding(frame.focus, this.#camera.position, frame.place.open.buildings), isReady ? room : null, frame.peek, dt);
     lid.lift(this.#camera.position, this.#cutaway.shareOf(below));
     this.#exterior!.grass.update(this.#camera, lid.hole);
     const eggs = this.#exterior!.easterEggs;
@@ -448,7 +450,7 @@ export class WorldStage {
     exterior.bystanders = new Bystanders(this.#kit, street, outdoors, homes);
     exterior.jets = new FountainJets(outdoors);
     exterior.songbirds = songbirds;
-    exterior.easterEggs = new EasterEggs(place.plan, exterior.garden, place.shops);
+    exterior.easterEggs = new EasterEggs(place.plan, exterior.garden, place.shops, this.#playRing);
     const cellar = new CellarRoom(place.plan.cellar, place.cellarParty, this.#kit, shelves);
     exterior.cellar = cellar;
     exterior.batches = [

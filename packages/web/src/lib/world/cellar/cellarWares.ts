@@ -1,7 +1,8 @@
 import { Carver } from "../carver.ts";
 import { blend, type Vec } from "../sculptor.ts";
-import { bottle, jar } from "../shopProps.ts";
-import { along, BRASS, CREAM, IRON, OAK, REDS, SIDES, SPINES, STEEL, stool, turned, UP, WALNUT } from "../shopJoinery.ts";
+import { stool } from "../pieces/seats.ts";
+import { bottle, jar } from "../pieces/vessels.ts";
+import { along, BRASS, CREAM, IRON, OAK, REDS, SIDES, SPINES, STEEL, turned, UP, WALNUT } from "../shopJoinery.ts";
 import { binder, bucket, carton, chair, coil, crate, eachCell, keyboard, monitor, paintTin, pottedPlant, roll, sewingTin, toolbox } from "./cellarGoods.ts";
 import { hangTools } from "./cellarTools.ts";
 import { screw, wire } from "./knifeSwitch.ts";
@@ -23,7 +24,9 @@ function rack(a: Carver, w: number, print: string): void {
     a.box([0.045, 0.006, height], [px, py + y * 0.0195, height / 2], NAVY, 0.002);
     a.box([0.006, 0.045, height], [px + x * 0.0195, py, height / 2], NAVY, 0.002);
     a.box([0.06, 0.06, 0.012], [px, py, 0.006], IRON, 0.003);
-    if (y < 0) for (let z = 0.28; z < height; z += 0.1) a.box([0.008, 0.001, 0.022], [px, py - 0.0231, z], blend(NAVY, 0x000000, 0.55));
+    if (y < 0) a.closeUp(() => {
+      for (let z = 0.28; z < height; z += 0.1) a.box([0.008, 0.001, 0.022], [px, py - 0.0231, z], blend(NAVY, 0x000000, 0.55));
+    });
   }
   for (const z of DECKS) {
     a.box([w - 0.012, 0.44, 0.026], [0, 0, z], OAK, 0.004);
@@ -34,7 +37,7 @@ function rack(a: Carver, w: number, print: string): void {
     }
   }
   a.box([0.14, 0.002, 0.042], [w * 0.3, -0.2232, DECKS[2] - 0.022], CREAM);
-  a.write(print, 0.022, [w * 0.3, -0.2252, DECKS[2] - 0.022], IRON, [0, 0, 0], 0.0013);
+  a.closeUp(() => a.write(print, 0.022, [w * 0.3, -0.2252, DECKS[2] - 0.022], IRON, [0, 0, 0], 0.0013));
   for (const side of SIDES) a.at([0, 0.205, height / 2], [0, side * Math.atan2(w - 0.1, height - 0.4), 0], () => a.box([0.02, 0.003, Math.hypot(w - 0.1, height - 0.4)], [0, side * 0.002, 0], NAVY));
 }
 
@@ -75,8 +78,10 @@ function shelfPaint(): Carver {
   carton(a, [0.54, 0.38, 0.3], [-0.45, 0, floor], 0.03, { word: "WINTER" }, 0xb8443f);
   const bulbs = [0xffd27a, 0xff8f7a, 0x9fe0c4, 0x9cc8ff] as const;
   const string = Array.from({ length: 24 }, (_, i): Vec => [-0.45 + Math.cos(i * 0.9) * (0.08 + i * 0.005), Math.sin(i * 0.9) * 0.13, floor + 0.31 + (i % 4) * 0.008]);
-  a.tube([...string, [-0.2, -0.17, floor + 0.3], [-0.17, -0.2, floor + 0.18]], 0.0035, 0x37543c, 5);
-  for (const [i, [x, y, z]] of string.entries()) turned(a, [[0.006, 0], [0.006, 0.01], [0.0115, 0.017], [0.008, 0.032], [0, 0.036]], [x, y, z], bulbs[i % 4]!, 8, { turn: [Math.sin(i) * 0.8, Math.cos(i) * 0.8, 0] });
+  a.closeUp(() => {
+    a.tube([...string, [-0.2, -0.17, floor + 0.3], [-0.17, -0.2, floor + 0.18]], 0.0035, 0x37543c, 5);
+    for (const [i, [x, y, z]] of string.entries()) turned(a, [[0.006, 0], [0.006, 0.01], [0.0115, 0.017], [0.008, 0.032], [0, 0.036]], [x, y, z], bulbs[i % 4]!, 8, { turn: [Math.sin(i) * 0.8, Math.cos(i) * 0.8, 0] });
+  });
   a.good("cable", () => coil(a, [0.1, 0.01, floor], 0xd98663), turnedBy(0.5));
   a.good("cable", () => coil(a, [0.52, 0, floor], 0x3a4048), turnedBy(0.5));
   for (const [i, color] of [0xe9d9b8, 0xbfd0c8, 0xd8b0a0].entries()) a.good("paper_roll", () => roll(a, [-0.32, -0.08 + i * 0.08, high + 0.036], 0.036, 0.9 - i * 0.07, color));
@@ -120,7 +125,9 @@ function workbench(): Carver {
   a.box([1.66, 0.02, 0.74], [0, 0.295, 1.32], PEGBOARD, 0.004);
   for (const z of [0.96, 1.68]) a.box([1.7, 0.034, 0.03], [0, 0.29, z], WALNUT, 0.004);
   for (const x of SIDES) a.box([0.03, 0.034, 0.74], [x * 0.835, 0.29, 1.32], WALNUT, 0.004);
-  along(21, 1.6, (x) => { for (let z = 1.02; z < 1.65; z += 0.076) a.quad(0.008, 0.008, [x, 0.2845, z], blend(PEGBOARD, 0x000000, 0.45)); });
+  a.closeUp(() => {
+    along(21, 1.6, (x) => { for (let z = 1.02; z < 1.65; z += 0.076) a.quad(0.008, 0.008, [x, 0.2845, z], blend(PEGBOARD, 0x000000, 0.45)); });
+  });
   hangTools(a, 0.2848);
   a.box([0.44, 0.14, 0.014], [0.6, 0.218, 1.119], OAK, 0.003);
   for (const [i, x] of [0.46, 0.6, 0.74].entries()) jar(a, x, 0.225, 1.126, 0.1, [STEEL, BRASS, 0x7a6a58][i]!, [0xc8463c, 0xf0c04c, 0x3f86b8][i]!);
@@ -137,7 +144,9 @@ function workbench(): Carver {
     a.ring(0.028, 0.0012, [-0.05, 0, 0.0024], CREAM, 18, 4);
   }), turnedBy(0.3));
   a.at([0.21, -0.18, top + 0.0045], turnedBy(-0.5), () => turned(a, [[0, 0], [0.0036, 0.012], [0.0042, 0.013], [0.0042, 0.13], [0.0036, 0.145], [0, 0.145]], [0, 0, 0], MUSTARD, 6, { turn: [0, UP, 0], smooth: 30 }));
-  for (let i = 0; i < 7; i += 1) a.ring(0.011 + a.random() * 0.007, 0.0018, [0.36 + a.random() * 0.12, -0.24 + a.random() * 0.1, top + 0.008], blend(OAK, 0xffffff, 0.3), 9, 4, [UP + a.random() - 0.5, a.random(), 0], 4.6);
+  a.closeUp(() => {
+    for (let i = 0; i < 7; i += 1) a.ring(0.011 + a.random() * 0.007, 0.0018, [0.36 + a.random() * 0.12, -0.24 + a.random() * 0.1, top + 0.008], blend(OAK, 0xffffff, 0.3), 9, 4, [UP + a.random() - 0.5, a.random(), 0], 4.6);
+  });
   return a;
 }
 

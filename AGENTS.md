@@ -48,6 +48,8 @@ These hold everywhere, for players, agents, the janitor and every object. `packa
 - `SceneRenderer` knows what the game uses. A material class, blend factor or texture format it does not know throws `Unsupported …`: teach it there.
 - Rigs are posed with `renderGraph.pose(root)` after their joints are set, once per frame.
 - Colliders that stay put live in a `ColliderField`. Ask it `around` a spot or `along` a step instead of looping over all of them every frame.
+- Models of the town and the rooms have two cuts. The light one is there from the launch and for everybody further than 9 m away, the worker carves the detailed one (`#near`, `inDetail`) when somebody comes closer. `carver.closeUp(draw, outline)` gives a piece different shapes in the two; both must hold the same goods in the same order. Shared pieces (book, bottle, counter, chair, lamp) are in `world/pieces/`: use them before drawing your own.
+- `packages/perf/src/models.ts --only <model or pack>` photographs models on contact sheets in the light of the game, `--afar` shows the light cut. Put a guitar in the same picture (`--only my_model,hollow_guitar`) and compare.
 - Before changing how something is drawn, run `packages/perf/src/picture.ts` on `main` and on the branch: it freezes time and photographs the same scenes, so the pictures must match. `packages/perf/src/cost.ts` counts processor instructions per frame and does not depend on how busy the machine is.
 
 # Things people can take
@@ -86,6 +88,13 @@ A bench is the shared state of one work place: clay on a wheel, a lift that was 
 - The id is `<venue>-<building seed>-<name>`.
 - What follows from the time (how far the lift is, how brown the bread) is worked out from `at` and the server clock. Never write every frame of it.
 - The last one to write wins. Who may work there is decided by the place, for example by its seat.
+
+# Sounds
+
+- Everything is heard through `OfficeSoundEngine`, never through an `AudioContext` of its own. Say where it sounds and let the engine do the rest: `sounds.at(spot, reach).play(ring)`. Distance, walls, doors, floors and echo come from `audio/acoustics.ts`, so never compute loudness from distance.
+- `play` takes a `Ring`, a short sound described with `tone` and `hiss` from `audio/rings.ts`. `cue` plays a sound from `audio/sounds.ts`, computed ahead in a worker: use it for what is heard often, such as steps and keys. `open` gives a channel for what sounds on and moves, such as an engine or music.
+- `sounds.inHand` is for what you do yourself. The strength given to a thing's `sound` is how hard it was hit, not how far away it is.
+- A new kind of place with walls goes into `world/acousticRooms.ts`, otherwise its sounds leak out as if it stood in the open.
 
 # Records
 

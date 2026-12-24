@@ -1,7 +1,7 @@
 import type { HandsRequest, SolidShape, WorkBench } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { TuneName } from "../boombox/tunes.ts";
-import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { SoundSpot } from "../soundEngine.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { GoalKind } from "./goals.ts";
 
@@ -102,7 +102,7 @@ export type ThingCarry =
 export interface Signals {
   readonly keys: Readonly<Record<string, number>>;
   readonly hint: readonly [key: string, action: string];
-  readonly sound: (sounds: OfficeSoundEngine, signal: number, loudness: number, id: string) => void;
+  readonly sound: (sounds: SoundSpot, signal: number, loudness: number, id: string) => void;
 }
 
 export interface Throw {
@@ -147,7 +147,7 @@ export type ThingUse =
       readonly hold: (beat: number) => Hold;
       readonly draws?: Drawing;
     }
-  | { readonly type: "play"; readonly start: string; readonly stop: string; readonly seconds: number; readonly hold: (signal: number, beat: number) => Hold; readonly hush: (sounds: OfficeSoundEngine, id: string) => void; readonly signals: Signals }
+  | { readonly type: "play"; readonly start: string; readonly stop: string; readonly seconds: number; readonly hold: (signal: number, beat: number) => Hold; readonly signals: Signals }
   | { readonly type: "snap"; readonly start: string; readonly turn: string; readonly stop: string; readonly seconds: number; readonly hold: Hold }
   | { readonly type: "tug"; readonly start: string; readonly seconds: number }
   | { readonly type: "pour"; readonly start: string; readonly stop: string; readonly seconds: number; readonly hold: Hold }
@@ -211,7 +211,7 @@ export interface ThingSpec {
   readonly body: RollingBody | GlidingBody | FloatingBody | FragileBody | SoaringBody | RigidBody;
   readonly carry: ThingCarry;
   readonly use: ThingUse;
-  readonly sound: (sounds: OfficeSoundEngine, moment: ThingMoment, loudness: number) => void;
+  readonly sound: (sounds: SoundSpot, moment: ThingMoment, loudness: number) => void;
 }
 
 export const THROW_AWAY: Throw = { start: "Throw away", speed: 6, loft: 0.5, aims: "bin" };

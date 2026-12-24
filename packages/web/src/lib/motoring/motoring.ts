@@ -34,10 +34,11 @@ export class Motoring {
   step(world: MotorWorld, pose: CameraPose, viewpoint: Viewpoint): readonly Knock[] {
     const { motors } = this;
     motors.step(world);
-    this.chase.follow(world.seat === null ? null : motors.motorOf(world.seat), pose, viewpoint, world.dt);
-    this.stage.draw(motors.all, motors.gate, viewpoint.position, world.now);
+    const own = world.seat === null ? null : motors.motorOf(world.seat);
+    this.chase.follow(own, pose, viewpoint, world.dt);
+    this.stage.draw(motors.all, own, motors.gate, viewpoint.position, world.now, world.dt);
     const knocks = motors.takeKnocks();
-    this.#sounds.play(motors, knocks, viewpoint.look);
+    this.#sounds.play(motors, knocks);
     return knocks;
   }
 

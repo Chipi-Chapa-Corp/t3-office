@@ -30,30 +30,32 @@ export function carton(a: Carver, [w, d, h]: Vec, at: Vec, turn: number, { word,
     a.plate(crushedCorner(w, front, d / 2, crushed), h - 0.005, [0, 0, 0], color, 0.004, { foot: blend(color, SHADOW, 0.16) });
     a.plate(crushedCorner(w - 0.004, front + 0.002, -0.002, crushed), 0.005, [0, 0, h - 0.005], edge, 0.001, isSealed ? {} : { turn: [0.02, 0, 0] });
     a.box([w - 0.004, d / 2 - 0.004, 0.005], [0, d / 4, h - 0.0025 + (isSealed ? 0 : 0.004)], edge, 0.001, isSealed ? {} : { turn: [0.045, 0, 0] });
-    for (const side of SIDES) {
-      a.at([side * (w / 2 + 0.0006), 0.01, h * 0.74], [0, side * UP, 0], () => a.plate(Array.from({ length: 14 }, (_, i): [number, number] => { const t = (i / 14) * TAU; return [Math.cos(t) * 0.013, Math.sin(t) * 0.017 + Math.sign(Math.sin(t)) * 0.024]; }), 0.001, [0, 0, 0], dark));
-      a.box([0.0012, 0.05, 0.05 + (side > 0 ? 0.03 : 0)], [side * (w / 2 + 0.0008), 0.002, h - 0.025 - (side > 0 ? 0.015 : 0)], TAPE, 0, { turn: [side * 0.05, 0, 0] });
-    }
-    a.box([w * 0.97, 0.05, 0.0014], [0, 0.002, h + 0.002], TAPE);
-    for (let i = 0; i < 9; i += 1) a.box([0.005, 0.0058, 0.0014], [w * 0.485 + (i % 2) * 0.004, -0.0205 + i * 0.0056, h + 0.002], TAPE);
-    for (const y of [-0.0225, 0.0265]) a.box([w * 0.97, 0.0014, 0.002], [0, y, h + 0.0021], blend(TAPE, SHADOW, 0.16));
-    const size = Math.min(0.052, (w * 0.62) / (word.length * 0.78));
-    a.write(word, size, [-w * 0.06, front - 0.001, h * (was ? 0.4 : 0.52)], INK, [0, -0.05, 0], marker);
-    if (was) {
-      a.write(was, size * 0.8, [-w * 0.05, front - 0.001, h * 0.7], INK, [0, 0.03, 0], marker);
-      for (const lean of [0.04, -0.07]) a.box([was.length * size * 0.7, 0.002, 0.005], [-w * 0.05, front - 0.0024, h * 0.7], 0xa8433a, 0, { turn: [0, lean, 0] });
-    }
-    for (const x of [0.33, 0.41]) {
-      a.box([0.006, 0.0012, 0.034], [w * x - crushed * 1.4, front - 0.0008, h * 0.2], INK);
-      for (const side of SIDES) a.box([0.005, 0.0012, 0.018], [w * x - crushed * 1.4 + side * 0.0055, front - 0.0008, h * 0.2 + 0.013], INK, 0, { turn: [0, side * -0.75, 0] });
-    }
-    if (isGnawed) {
-      const hole = Array.from({ length: 15 }, (_, i): [number, number] => { const t = (i / 14) * Math.PI; return [Math.cos(t) * (0.031 + (i % 2) * 0.0035), Math.sin(t) * (0.043 + (i % 2) * 0.004)]; });
-      a.plate(hole.map(([x, y]) => [x * 1.14, y * 1.1]), 0.001, [-w * 0.34, front + 0.0004, 0.002], edge, 0, { turn: [UP, 0, 0] });
-      a.plate(hole, 0.0018, [-w * 0.34, front + 0.0002, 0.002], 0x1d1512, 0, { turn: [UP, 0, 0] });
-      for (const side of SIDES) a.ball(0.0032, [-w * 0.34 + side * 0.0075, front - 0.0022, 0.023], 0xf6e9b8, 1);
-      for (let i = 0; i < 6; i += 1) a.box([0.007, 0.005, 0.002], [-w * 0.34 + (a.random() - 0.4) * 0.09, front - 0.012 - a.random() * 0.02, 0.0015], edge, 0, { turn: [0, 0, a.random() * 3] });
-    }
+    a.closeUp(() => {
+      for (const side of SIDES) {
+        a.at([side * (w / 2 + 0.0006), 0.01, h * 0.74], [0, side * UP, 0], () => a.plate(Array.from({ length: 14 }, (_, i): [number, number] => { const t = (i / 14) * TAU; return [Math.cos(t) * 0.013, Math.sin(t) * 0.017 + Math.sign(Math.sin(t)) * 0.024]; }), 0.001, [0, 0, 0], dark));
+        a.box([0.0012, 0.05, 0.05 + (side > 0 ? 0.03 : 0)], [side * (w / 2 + 0.0008), 0.002, h - 0.025 - (side > 0 ? 0.015 : 0)], TAPE, 0, { turn: [side * 0.05, 0, 0] });
+      }
+      a.box([w * 0.97, 0.05, 0.0014], [0, 0.002, h + 0.002], TAPE);
+      for (let i = 0; i < 9; i += 1) a.box([0.005, 0.0058, 0.0014], [w * 0.485 + (i % 2) * 0.004, -0.0205 + i * 0.0056, h + 0.002], TAPE);
+      for (const y of [-0.0225, 0.0265]) a.box([w * 0.97, 0.0014, 0.002], [0, y, h + 0.0021], blend(TAPE, SHADOW, 0.16));
+      const size = Math.min(0.052, (w * 0.62) / (word.length * 0.78));
+      a.write(word, size, [-w * 0.06, front - 0.001, h * (was ? 0.4 : 0.52)], INK, [0, -0.05, 0], marker);
+      if (was) {
+        a.write(was, size * 0.8, [-w * 0.05, front - 0.001, h * 0.7], INK, [0, 0.03, 0], marker);
+        for (const lean of [0.04, -0.07]) a.box([was.length * size * 0.7, 0.002, 0.005], [-w * 0.05, front - 0.0024, h * 0.7], 0xa8433a, 0, { turn: [0, lean, 0] });
+      }
+      for (const x of [0.33, 0.41]) {
+        a.box([0.006, 0.0012, 0.034], [w * x - crushed * 1.4, front - 0.0008, h * 0.2], INK);
+        for (const side of SIDES) a.box([0.005, 0.0012, 0.018], [w * x - crushed * 1.4 + side * 0.0055, front - 0.0008, h * 0.2 + 0.013], INK, 0, { turn: [0, side * -0.75, 0] });
+      }
+      if (isGnawed) {
+        const hole = Array.from({ length: 15 }, (_, i): [number, number] => { const t = (i / 14) * Math.PI; return [Math.cos(t) * (0.031 + (i % 2) * 0.0035), Math.sin(t) * (0.043 + (i % 2) * 0.004)]; });
+        a.plate(hole.map(([x, y]) => [x * 1.14, y * 1.1]), 0.001, [-w * 0.34, front + 0.0004, 0.002], edge, 0, { turn: [UP, 0, 0] });
+        a.plate(hole, 0.0018, [-w * 0.34, front + 0.0002, 0.002], 0x1d1512, 0, { turn: [UP, 0, 0] });
+        for (const side of SIDES) a.ball(0.0032, [-w * 0.34 + side * 0.0075, front - 0.0022, 0.023], 0xf6e9b8, 1);
+        for (let i = 0; i < 6; i += 1) a.box([0.007, 0.005, 0.002], [-w * 0.34 + (a.random() - 0.4) * 0.09, front - 0.012 - a.random() * 0.02, 0.0015], edge, 0, { turn: [0, 0, a.random() * 3] });
+      }
+    }, () => a.box([w * 0.97, 0.05, 0.0014], [0, 0.002, h + 0.002], TAPE));
   });
 }
 
@@ -62,14 +64,16 @@ export function sewingTin(a: Carver, at: Vec): void {
   a.at(at, [0, 0, 0.25], () => {
     turned(a, [[0.104, 0], [0.108, 0.003], [0.108, 0.062]], [0, 0, 0], blue, 28);
     turned(a, [[0.1095, 0.012], [0.1095, 0.05]], [0, 0, 0], pale, 28);
-    for (let i = 0; i < 18; i += 1) a.at([0, 0, 0.031], [0, 0, (i / 18) * TAU], () => a.box([0.013, 0.001, 0.013], [0, -0.1098, 0], i % 2 ? blue : 0xb8443f, 0, { turn: [0, UP / 2, 0] }));
     turned(a, [[0.1085, 0.058], [0.1125, 0.059], [0.1125, 0.081], [0.108, 0.0855], [0.1, 0.0865], [0.097, 0.0845], [0.086, 0.0845], [0.082, 0.0865], [0, 0.088]], [0, 0, 0], blue, 28, { smooth: 40 });
-    turned(a, [[0.074, 0.0868], [0.072, 0.0882], [0.068, 0.0882], [0.066, 0.0874]], [0, 0, 0], BRASS, 24);
-    a.at([0, 0, 0.034], [0, 0, 0.1], () => {
-      a.box([0.09, 0.002, 0.036], [0, -0.1115, 0], TAPE, 0, { turn: [0, 0.05, 0] });
-      a.write("BUTTONS", 0.014, [0, -0.1132, 0], INK, [0, 0.05, 0], 0.0011);
+    a.closeUp(() => {
+      for (let i = 0; i < 18; i += 1) a.at([0, 0, 0.031], [0, 0, (i / 18) * TAU], () => a.box([0.013, 0.001, 0.013], [0, -0.1098, 0], i % 2 ? blue : 0xb8443f, 0, { turn: [0, UP / 2, 0] }));
+      turned(a, [[0.074, 0.0868], [0.072, 0.0882], [0.068, 0.0882], [0.066, 0.0874]], [0, 0, 0], BRASS, 24);
+      a.at([0, 0, 0.034], [0, 0, 0.1], () => {
+        a.box([0.09, 0.002, 0.036], [0, -0.1115, 0], TAPE, 0, { turn: [0, 0.05, 0] });
+        a.write("BUTTONS", 0.014, [0, -0.1132, 0], INK, [0, 0.05, 0], 0.0011);
+      });
+      wire(a, [[0.06, -0.09, 0.0855], [0.075, -0.108, 0.082], [0.07, -0.116, 0.05], [0.086, -0.118, 0.018], [0.075, -0.135, 0.002], [0.05, -0.15, 0.002]], 0.0013, 0xc8463c);
     });
-    wire(a, [[0.06, -0.09, 0.0855], [0.075, -0.108, 0.082], [0.07, -0.116, 0.05], [0.086, -0.118, 0.018], [0.075, -0.135, 0.002], [0.05, -0.15, 0.002]], 0.0013, 0xc8463c);
   });
 }
 
@@ -79,13 +83,15 @@ export function paintTin(a: Carver, at: Vec, size: number, paint: number, turn: 
     turned(a, [[r * 0.96, 0], [r * 1.03, 0.002], [r * 1.03, 0.007], [r, 0.01], [r, h - 0.011], [r * 1.035, h - 0.008], [r * 1.035, h - 0.001], [r * 0.93, h], [r * 0.92, h - 0.008], [r * 0.8, h - 0.008], [r * 0.79, h - 0.003], [0, h - 0.003]], [0, 0, 0], STEEL, 18, { smooth: 50 });
     turned(a, [[r * 1.012, h * 0.17], [r * 1.012, h * 0.78]], [0, 0, 0], CREAM, 18);
     turned(a, [[r * 1.02, h * 0.3], [r * 1.02, h * 0.56]], [0, 0, 0], paint, 18);
-    for (const [angle, wide, long] of [[-1.75, 0.011, 0.3], [-1.6, 0.008, 0.52], [-1.42, 0.012, 0.2]] as const) {
-      const foot = h - h * long;
-      a.tube([[Math.cos(angle) * r * 0.9, Math.sin(angle) * r * 0.9, h + 0.001], [Math.cos(angle) * r * 1.04, Math.sin(angle) * r * 1.04, h - 0.004], [Math.cos(angle) * r * 1.03, Math.sin(angle) * r * 1.03, foot]], wide * size * 0.5, paint, 5);
-      a.ball(wide * size * 0.68, [Math.cos(angle) * r * 1.03, Math.sin(angle) * r * 1.03, foot], paint, 1);
-    }
-    for (const side of SIDES) turned(a, [[0.011, 0], [0.011, 0.004], [0.004, 0.007], [0, 0.007]], [side * r, 0, h * 0.84], STEEL, 10, { turn: [0, side * UP, 0] });
-    a.tube(Array.from({ length: 11 }, (_, i): Vec => { const t = (i / 10) * Math.PI; return [Math.cos(t) * (r + 0.006), -Math.sin(t) * (r + 0.007), h * 0.84 - Math.sin(t) * h * 0.52]; }), 0.0022, STEEL, 4);
+    a.closeUp(() => {
+      for (const [angle, wide, long] of [[-1.75, 0.011, 0.3], [-1.6, 0.008, 0.52], [-1.42, 0.012, 0.2]] as const) {
+        const foot = h - h * long;
+        a.tube([[Math.cos(angle) * r * 0.9, Math.sin(angle) * r * 0.9, h + 0.001], [Math.cos(angle) * r * 1.04, Math.sin(angle) * r * 1.04, h - 0.004], [Math.cos(angle) * r * 1.03, Math.sin(angle) * r * 1.03, foot]], wide * size * 0.5, paint, 5);
+        a.ball(wide * size * 0.68, [Math.cos(angle) * r * 1.03, Math.sin(angle) * r * 1.03, foot], paint, 1);
+      }
+      for (const side of SIDES) turned(a, [[0.011, 0], [0.011, 0.004], [0.004, 0.007], [0, 0.007]], [side * r, 0, h * 0.84], STEEL, 10, { turn: [0, side * UP, 0] });
+      a.tube(Array.from({ length: 11 }, (_, i): Vec => { const t = (i / 10) * Math.PI; return [Math.cos(t) * (r + 0.006), -Math.sin(t) * (r + 0.007), h * 0.84 - Math.sin(t) * h * 0.52]; }), 0.0022, STEEL, 4);
+    });
   });
 }
 
@@ -97,10 +103,12 @@ export function monitor(a: Carver, at: Vec, turn: number, note: string): void {
       a.box([0.47, 0.022, 0.295], [0, 0, 0], PLASTIC, 0.008);
       a.box([0.34, 0.03, 0.2], [0, 0.022, -0.005], blend(PLASTIC, 0xffffff, 0.08), 0.014);
       a.box([0.436, 0.002, 0.25], [0, -0.0112, 0.011], 0x141a22);
-      a.box([0.436, 0.001, 0.05], [0, -0.0124, 0.09], 0x39495a, 0, { turn: [0, 0.32, 0] });
-      for (let i = 0; i < 4; i += 1) a.box([0.012, 0.004, 0.005], [0.14 + i * 0.018, -0.0118, -0.133], 0x596069, 0.001);
-      a.box([0.09, 0.0012, 0.07], [-0.135, -0.0136, 0.064], 0xf2d765, 0, { turn: [0, -0.09, 0] });
-      for (const [i, word] of note.split(" ").entries()) a.write(word, 0.018, [-0.135, -0.0148, 0.074 - i * 0.024], INK, [0, -0.09, 0], 0.0012);
+      a.closeUp(() => {
+        a.box([0.436, 0.001, 0.05], [0, -0.0124, 0.09], 0x39495a, 0, { turn: [0, 0.32, 0] });
+        for (let i = 0; i < 4; i += 1) a.box([0.012, 0.004, 0.005], [0.14 + i * 0.018, -0.0118, -0.133], 0x596069, 0.001);
+        a.box([0.09, 0.0012, 0.07], [-0.135, -0.0136, 0.064], 0xf2d765, 0, { turn: [0, -0.09, 0] });
+        for (const [i, word] of note.split(" ").entries()) a.write(word, 0.018, [-0.135, -0.0148, 0.074 - i * 0.024], INK, [0, -0.09, 0], 0.0012);
+      });
     });
   });
 }
@@ -110,11 +118,13 @@ export function binder(a: Carver, at: Vec, color: number, lean: number, print: s
     a.box([0.066, 0.004, 0.31], [0, -0.139, 0.155], color, 0.0015);
     for (const side of SIDES) a.box([0.004, 0.28, 0.31], [side * 0.031, 0, 0.155], color, 0.0015);
     a.box([0.05, 0.262, 0.29], [0, 0.004, 0.152], 0xf1ecdd);
-    for (const x of [-0.014, 0.004, 0.017]) a.box([0.001, 0.263, 0.291], [x, 0.004, 0.1525], 0xcfc8b6);
-    a.box([0.042, 0.0015, 0.12], [0, -0.1415, 0.2], CREAM);
-    a.write(print, 0.02, [0, -0.1425, 0.2], INK, [0, UP, 0], 0.0011);
-    a.ring(0.011, 0.0028, [0, -0.141, 0.062], STEEL, 14, 5, [UP, 0, 0]);
-    turned(a, [[0.0085, 0], [0.0085, 0.001], [0, 0.001]], [0, -0.141, 0.062], blend(color, SHADOW, 0.7), 12, { turn: [UP, 0, 0] });
+    a.closeUp(() => {
+      for (const x of [-0.014, 0.004, 0.017]) a.box([0.001, 0.263, 0.291], [x, 0.004, 0.1525], 0xcfc8b6);
+      a.box([0.042, 0.0015, 0.12], [0, -0.1415, 0.2], CREAM);
+      a.write(print, 0.02, [0, -0.1425, 0.2], INK, [0, UP, 0], 0.0011);
+      a.ring(0.011, 0.0028, [0, -0.141, 0.062], STEEL, 14, 5, [UP, 0, 0]);
+      turned(a, [[0.0085, 0], [0.0085, 0.001], [0, 0.001]], [0, -0.141, 0.062], blend(color, SHADOW, 0.7), 12, { turn: [UP, 0, 0] });
+    });
   });
 }
 
@@ -123,16 +133,18 @@ export function keyboard(a: Carver, at: Vec, turn: number, isBuried = false): vo
     a.box([0.43, 0.145, 0.02], [0, 0, 0.012], blend(KEYCAP, SHADOW, 0.12), 0.006);
     a.box([0.405, 0.122, 0.002], [0, 0, 0.0225], PLASTIC);
     if (isBuried) return;
-    for (let row = 0; row < 5; row += 1) {
-      const [y, keys] = [0.047 - row * 0.0235, row === 4 ? [0.03, 0.03, 0.16, 0.03, 0.03] : Array.from({ length: 13 }, () => 0.0195)];
-      const gap = (0.386 - keys.reduce((sum, key) => sum + key, 0)) / (keys.length - 1);
-      let from = -0.193;
-      for (const key of keys) {
-        a.box([key, 0.019, 0.009], [from + key / 2, y, 0.027], row === 0 && from < -0.19 ? 0xc8463c : KEYCAP, 0, { taper: 0.82 });
-        from += key + gap;
+    a.closeUp(() => {
+      for (let row = 0; row < 5; row += 1) {
+        const [y, keys] = [0.047 - row * 0.0235, row === 4 ? [0.03, 0.03, 0.16, 0.03, 0.03] : Array.from({ length: 13 }, () => 0.0195)];
+        const gap = (0.386 - keys.reduce((sum, key) => sum + key, 0)) / (keys.length - 1);
+        let from = -0.193;
+        for (const key of keys) {
+          a.box([key, 0.019, 0.009], [from + key / 2, y, 0.027], row === 0 && from < -0.19 ? 0xc8463c : KEYCAP, 0, { taper: 0.82 });
+          from += key + gap;
+        }
       }
-    }
-    wire(a, [[0.12, 0.07, 0.012], [0.13, 0.1, 0.012], [0.02, 0.112, 0.01], [-0.1, 0.1, 0.012], [-0.03, 0.09, 0.014]], 0.0032, PLASTIC);
+      wire(a, [[0.12, 0.07, 0.012], [0.13, 0.1, 0.012], [0.02, 0.112, 0.01], [-0.1, 0.1, 0.012], [-0.03, 0.09, 0.014]], 0.0032, PLASTIC);
+    }, () => a.box([0.39, 0.115, 0.007], [0, 0, 0.026], KEYCAP));
   });
 }
 
@@ -141,7 +153,9 @@ export function pottedPlant(a: Carver, at: Vec): void {
     turned(a, [[0.068, 0], [0.098, 0.14], [0.112, 0.142], [0.117, 0.186], [0.113, 0.19], [0.103, 0.188], [0.099, 0.165], [0, 0.17]], [0, 0, 0], TERRACOTTA, 24, { smooth: 40, foot: blend(TERRACOTTA, SHADOW, 0.2) });
     turned(a, [[0.101, 0.166], [0.06, 0.176], [0, 0.178]], [0, 0, 0], 0x4a3528, 16);
     for (let i = 0; i < 13; i += 1) a.leaf(0.2 + (i % 3) * 0.04, 0.06, [Math.cos(i * 2.4) * 0.02, Math.sin(i * 2.4) * 0.02, 0.17], [0.28 + (i / 13) * 0.95, 0, i * 2.4], any(a, LEAVES), blend(LEAVES[1], 0xffffff, 0.12), 0);
-    a.box([0.034, 0.002, 0.07], [0.05, -0.05, 0.2], CREAM, 0, { turn: [0.15, 0.1, 0] });
+    a.closeUp(() => {
+      a.box([0.034, 0.002, 0.07], [0.05, -0.05, 0.2], CREAM, 0, { turn: [0.15, 0.1, 0] });
+    });
   });
 }
 
@@ -159,8 +173,10 @@ export function toolbox(a: Carver, at: Vec, turn: number, color: number): void {
       for (const y of SIDES) turned(a, [[0.016, 0], [0.016, 0.004], [0, 0.007]], [side * 0.19, y * 0.075, 0.189], STEEL, 10);
     }
     a.at([-0.13, 0, 0.243], [0, UP, 0], () => turned(a, [[0, 0], [0.012, 0], [0.012, 0.02], [0.016, 0.04], [0.0165, 0.13], [0.0165, 0.22], [0.012, 0.24], [0.012, 0.26], [0, 0.26]], [0, 0, 0], PLASTIC, 14));
-    a.box([0.09, 0.0015, 0.04], [0, -0.1108, 0.075], CREAM);
-    a.write("MOLE", 0.018, [0, -0.1122, 0.075], INK, [0, 0, 0], 0.0011);
+    a.closeUp(() => {
+      a.box([0.09, 0.0015, 0.04], [0, -0.1108, 0.075], CREAM);
+      a.write("MOLE", 0.018, [0, -0.1122, 0.075], INK, [0, 0, 0], 0.0011);
+    });
   });
 }
 
@@ -218,7 +234,7 @@ export function crate(a: Carver, at: Vec, turn: number, color: number, isBuried 
       a.box([wall + 0.008, d - 0.01, 0.034], [x, 0, h - 0.017], rim, 0.005);
       for (const post of SIDES) a.box([wall, 0.085, 0.07], [x, post * (d / 2 - 0.055), 0.21], color, 0.002);
     }
-    a.write("MOLE BREW", 0.034, [0, -d / 2 - 0.0015, 0.086], CREAM, [0, 0, 0], 0.0022, { smooth: 180 });
+    a.closeUp(() => a.write("MOLE BREW", 0.034, [0, -d / 2 - 0.0015, 0.086], CREAM, [0, 0, 0], 0.0022));
     if (isBuried) return;
     along(CELLS[0] - 1, ((w - wall * 2) * (CELLS[0] - 1)) / CELLS[0], (x) => a.box([0.004, d - wall * 2, 0.13], [x, 0, 0.08], dark));
     along(CELLS[1] - 1, ((d - wall * 2) * (CELLS[1] - 1)) / CELLS[1], (y) => a.box([w - wall * 2, 0.004, 0.13], [0, y, 0.08], dark));
