@@ -1,6 +1,6 @@
-import { designPlot, type Trade } from "../houseRow.ts";
+import { designPlot, LARGE_HOUSES, type Trade } from "../houseRow.ts";
 import { LANE_Y, WALK_WIDTH } from "../levels.ts";
-import { type Footing, type HouseStyle, padded, type Quad, toLocalSpot } from "../plan.ts";
+import { type Footing, type HallKind, type HouseStyle, padded, type Quad, toLocalSpot } from "../plan.ts";
 import { isInShopsWay } from "../shopPlan.ts";
 import { nearestOn, pointOn } from "../streets/path.ts";
 import { spotOnLane } from "../streets/streets.ts";
@@ -19,6 +19,7 @@ export interface QuarterPlot extends Footing {
   readonly floors: number;
   readonly style: HouseStyle;
   readonly trade: Trade | null;
+  readonly hall?: HallKind;
 }
 
 const PLOTS: readonly QuarterPlot[] = [
@@ -26,7 +27,7 @@ const PLOTS: readonly QuarterPlot[] = [
   { name: "Coffee roaster", x: -10.1, z: 60.42, rotY: EAST, w: 8.4, d: 14, floors: 3, style: "canal", trade: "CAFÉ" },
   { name: "Spices", x: -10.1, z: 68.84, rotY: EAST, w: 8.4, d: 14, floors: 3, style: "painted", trade: "DELI" },
   { name: "Boutique", x: -10.1, z: 77.26, rotY: EAST, w: 8.4, d: 14, floors: 3, style: "deco", trade: null },
-  { name: "Market hall", x: -10.1, z: 113, rotY: EAST, w: 24, d: 34, floors: 3, style: "loft", trade: null },
+  { name: "Market hall", x: -10.1, z: 113, rotY: EAST, w: 24, d: 34, floors: 2, style: "loft", trade: null, hall: "market_hall" },
   { name: "Bistro", x: -10.14, z: 129.6, rotY: 1.56, w: 8.4, d: 12, floors: 3, style: "terrace", trade: "PIZZA" },
   { name: "Hairdresser", x: -11.51, z: 140.67, rotY: 1.32, w: 8.4, d: 12, floors: 3, style: "painted", trade: "BARBER" },
   { name: "Optician", x: -16.37, z: 151.76, rotY: 1, w: 8.4, d: 12, floors: 3, style: "deco", trade: null },
@@ -35,7 +36,7 @@ const PLOTS: readonly QuarterPlot[] = [
   { name: "Restaurant", x: -41.86, z: 181.22, rotY: 1.01, w: 13, d: 13, floors: 4, style: "boulevard", trade: "PIZZA" },
   { name: "Supermarket", x: 7.5, z: 63, rotY: WEST, w: 30, d: 22, floors: 2, style: "loft", trade: null },
   { name: "Bowling", x: 7.5, z: 83.4, rotY: WEST, w: 10, d: 26, floors: 2, style: "loft", trade: null },
-  { name: "Shopping centre", x: 10.5, z: 130, rotY: WEST, w: 40, d: 30, floors: 3, style: "boulevard", trade: null },
+  { name: "Shopping centre", x: 10.5, z: 130, rotY: WEST, w: 40, d: 30, floors: 3, style: "boulevard", trade: null, hall: "shopping_centre" },
   { name: "Department store", x: 4.5, z: 165, rotY: WEST, w: 24, d: 26, floors: 4, style: "deco", trade: null },
   { name: "Town hall", x: -6, z: 188, rotY: NORTH, w: 30, d: 19.5, floors: 4, style: "boulevard", trade: null },
   { name: "Library", x: 17.4, z: 188, rotY: NORTH, w: 16, d: 16, floors: 3, style: "terrace", trade: "BOOKS" },
@@ -87,9 +88,9 @@ export function layTheMile(town: TownPlan, [main, ring]: readonly Way[]): void {
   town.band(layBand(north, south, besideWay(ring!, 1, -WALK_WIDTH), besideWay(main!, -1, -WALK_WIDTH)));
   town.band(layBand(north, south, besideWay(main!, 1, -WALK_WIDTH), east));
 
-  for (const { trade, style, floors, w, d, x, z, rotY } of PLOTS) {
+  for (const { trade, style, floors, w, d, x, z, rotY, hall } of PLOTS) {
     const design = designPlot(trade ? `${style}:${trade}` : style, town.rnd);
-    town.build({ ...design, x: wi + x, z: so + z, rotY, w, d, floors, roof: w > WIDEST_GABLE ? "flat" : design.roof });
+    town.build({ ...design, ...(hall && LARGE_HOUSES[hall]), x: wi + x, z: so + z, rotY, w, d, floors, roof: w > WIDEST_GABLE ? "flat" : design.roof });
   }
 
   lineMainStreet(town, main!);
