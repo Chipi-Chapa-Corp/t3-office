@@ -669,7 +669,7 @@ export function buildSkateparkMesh(layout: OfficeLayout): THREE.Group {
         s.id === "center-mega-kicker" || s.id === "west-mega-quarter" ? neonPinkMat : neonCyanMat;
       for (const side of [-1, 1]) {
         const bar = new THREE.Mesh(new THREE.BoxGeometry(0.14, s.height - 0.1, 0.12), accentMat);
-        bar.position.set(lipX, GROUND_Y + SLAB_TOP_OFFSET + s.height / 2 - 0.05, s.cz + side * (s.halfD + 0.04));
+        bar.position.set(lipX, GROUND_Y + SLAB_TOP_OFFSET + s.height / 2 - 0.05, s.cz + side * (s.halfD - 0.03));
         group.add(bar);
       }
 
