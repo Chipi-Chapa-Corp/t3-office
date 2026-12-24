@@ -129,8 +129,8 @@ function drainpipe({ stone }: Site, { b, character, top, turret }: House): void 
   if (side === turret) return;
   const x = side * (b.w / 2 - 0.1);
   const out = b.style === "timber" ? TIMBER_LEAD * (b.floors - 1) : b.style === "canal" ? (top - DOOR_ZONE) * CANAL_LEAN : 0;
-  stone.tube(x, DOOR_ZONE, 0.13 + out, top - DOOR_ZONE, 0.05, 0.05, 6, 0x5b626b, false);
-  if (b.sign < 0) stone.tube(x, 0, 0.13, DOOR_ZONE, 0.055, 0.055, 6, 0x4a4d55, false);
+  stone.tube(x, DOOR_ZONE, 0.08 + out, top - DOOR_ZONE, 0.05, 0.05, 6, 0x5b626b, false);
+  if (b.sign < 0) stone.tube(x, 0, 0.08, DOOR_ZONE, 0.055, 0.055, 6, 0x4a4d55, false);
 }
 
 export function raiseHouse(site: Site, building: Building, lot: Lot): void {

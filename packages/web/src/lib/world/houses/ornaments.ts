@@ -110,11 +110,11 @@ export function wallAnchor({ stone }: Site, x: number, y: number): void {
   for (const lean of [-0.13, 0.13]) stone.quad([x - lean - 0.03, y - 0.22, 0.03], [x - lean + 0.03, y - 0.22, 0.03], [x + lean + 0.03, y + 0.22, 0.03], [x + lean - 0.03, y + 0.22, 0.03], "plain", IRON);
 }
 
-export function houseNumber({ stone }: Site, number: number, x: number, y: number): void {
+export function houseNumber({ stone }: Site, number: number, x: number, y: number, z: number): void {
   const digits = [...String(number)];
-  stone.relief(x, y, 0.14 * digits.length + 0.14, 0.29, 0.025, 0x2f3f5c);
+  stone.relief(x, y, 0.13 * digits.length + 0.1, 0.25, 0.05, 0x2f3f5c, z);
   digits.forEach((digit, place) => {
-    const at = x + (place - digits.length / 2) * 0.14;
-    stone.upright(at, at + 0.14, y + 0.05, y + 0.24, 0.029, { kind: "digit", color: 0x2f3f5c, plan: [Number(digit), SIGN_ROW, 0, 0] });
+    const at = x + (place - digits.length / 2) * 0.13;
+    stone.upright(at, at + 0.13, y + 0.035, y + 0.215, z + 0.054, { kind: "digit", color: 0x2f3f5c, plan: [Number(digit), SIGN_ROW, 0, 0] });
   });
 }
