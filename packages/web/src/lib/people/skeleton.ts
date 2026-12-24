@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import { type Look, decodeLook } from "@t3-office/protocol";
 import type { GaitBody } from "../gait3d.ts";
-import { type BearerBody, measureBearer } from "../things/bearerBody.ts";
+import { type BearerBody, type Girth, measureBearer } from "../things/bearerBody.ts";
 import { mix } from "../world/sculptor.ts";
 import { type Body, STATURES, WRIST_DROP, shapeBody } from "./anatomy.ts";
 import { BONES, type Bone } from "./form.ts";
 import { FOOTPRINT } from "./shoes.ts";
+import { girthOf } from "./tailor.ts";
 
 const JOINTS = BONES.length;
 export const BONE_FLOATS = JOINTS * 12;
@@ -28,6 +29,8 @@ export interface Skeleton {
   readonly rightFingers: THREE.Object3D;
   readonly leftThumb: THREE.Object3D;
   readonly rightThumb: THREE.Object3D;
+  readonly leftWrist: THREE.Object3D;
+  readonly rightWrist: THREE.Object3D;
   readonly leftHand: THREE.Object3D;
   readonly rightHand: THREE.Object3D;
   readonly leftLeg: THREE.Object3D;
@@ -36,8 +39,11 @@ export interface Skeleton {
   readonly rightKnee: THREE.Object3D;
   readonly leftAnkle: THREE.Object3D;
   readonly rightAnkle: THREE.Object3D;
+  readonly girth: Girth;
   fit(look: Look): void;
 }
+
+export type Joint = Exclude<keyof Skeleton, "fit" | "girth">;
 
 type Limb = Exclude<Bone, "skirtFront" | "skirtBack">;
 
@@ -56,10 +62,12 @@ const PARENTS: ReadonlyArray<readonly [Limb, Limb]> = [
   ["gaze", "head"],
   ["lashes", "head"],
   ["smile", "head"],
-  ["leftFingers", "leftElbow"],
-  ["rightFingers", "rightElbow"],
-  ["leftThumb", "leftElbow"],
-  ["rightThumb", "rightElbow"],
+  ["leftWrist", "leftElbow"],
+  ["rightWrist", "rightElbow"],
+  ["leftFingers", "leftWrist"],
+  ["rightFingers", "rightWrist"],
+  ["leftThumb", "leftWrist"],
+  ["rightThumb", "rightWrist"],
 ];
 
 export function createSkeleton(lookCode: string): Skeleton {
@@ -74,29 +82,31 @@ export function createSkeleton(lookCode: string): Skeleton {
   const [leftHand, rightHand] = [joint("leftHand"), joint("rightHand")];
   root.add(limbs.body.add(limbs.spine.add(neck.add(limbs.head))));
   for (const [child, parent] of PARENTS) limbs[parent].add(limbs[child]);
-  limbs.leftElbow.add(leftHand);
-  limbs.rightElbow.add(rightHand);
+  limbs.leftWrist.add(leftHand);
+  limbs.rightWrist.add(rightHand);
   limbs.body.rotation.order = "YXZ";
   limbs.mouth.visible = false;
 
+  const girth = { aside: 0, ahead: 0, hem: 0 };
   const fit = (look: Look) => {
     const body = shapeBody(look);
+    Object.assign(girth, girthOf(body));
     root.scale.setScalar(STATURES[look.height]);
     limbs.head.position.fromArray(body.joint("head"));
     for (const [child, parent] of PARENTS) {
       const [from, to] = [body.joint(parent), body.joint(child)];
       limbs[child].position.set(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
     }
-    for (const [hand, elbow, side] of [[leftHand, "leftElbow", -1], [rightHand, "rightElbow", 1]] as const) {
-      hand.position.copy(gripOf(body, elbow, side));
+    for (const [hand, wrist, side] of [[leftHand, "leftWrist", -1], [rightHand, "rightWrist", 1]] as const) {
+      hand.position.copy(gripOf(body, wrist, side));
     }
   };
   fit(decodeLook(lookCode));
-  return { ...limbs, root, neck, leftHand, rightHand, fit };
+  return { ...limbs, root, neck, leftHand, rightHand, girth, fit };
 }
 
-function gripOf(body: Body, elbow: Bone, side: -1 | 1): THREE.Vector3 {
-  const [wrist, joint] = [body.arm(side, WRIST_DROP, 0, 0), body.joint(elbow)];
+function gripOf(body: Body, from: Bone, side: -1 | 1): THREE.Vector3 {
+  const [wrist, joint] = [body.arm(side, WRIST_DROP, 0, 0), body.joint(from)];
   return new THREE.Vector3(wrist[0] - joint[0] - side * 0.008, wrist[1] - joint[1] - 0.071, wrist[2] - joint[2] - 0.008);
 }
 
@@ -114,8 +124,8 @@ export function gaitBodyOf(root: THREE.Object3D, skeleton: Skeleton): GaitBody {
   };
 }
 
-export function bearerBodyOf(gait: GaitBody, { leftArm, leftElbow, leftHand, leftFingers, leftThumb, rightArm, rightElbow, rightHand, rightFingers, rightThumb }: Skeleton): BearerBody {
-  return measureBearer(gait, [{ shoulder: leftArm, elbow: leftElbow, hand: leftHand, fingers: leftFingers, thumb: leftThumb }, { shoulder: rightArm, elbow: rightElbow, hand: rightHand, fingers: rightFingers, thumb: rightThumb }]);
+export function bearerBodyOf(gait: GaitBody, { leftArm, leftElbow, leftWrist, leftHand, leftFingers, leftThumb, rightArm, rightElbow, rightWrist, rightHand, rightFingers, rightThumb, girth }: Skeleton): BearerBody {
+  return measureBearer(gait, [{ shoulder: leftArm, elbow: leftElbow, wrist: leftWrist, hand: leftHand, fingers: leftFingers, thumb: leftThumb }, { shoulder: rightArm, elbow: rightElbow, wrist: rightWrist, hand: rightHand, fingers: rightFingers, thumb: rightThumb }], girth);
 }
 
 const hidden = new THREE.Matrix4();
