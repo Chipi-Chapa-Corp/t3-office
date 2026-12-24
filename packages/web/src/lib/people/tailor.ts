@@ -167,11 +167,11 @@ export class Tailor {
     this.form.sheet({ ...paint, rings });
   }
 
-  sleeve(side: Side, end = this.cut.sleeve, gather = 0): void {
+  sleeve(side: Side, end = this.cut.sleeve, gather = 0, folds = 1): void {
     if (!this.sewsSleeves) return;
     if (areSleevesRolled(this.body.look)) return this.#rolledSleeve(side);
     const drops = [...SLEEVE_TOP, ...steps(0.075, Math.min(end, 0.2), end < 0.2 ? 3 : 4), ...(end > 0.2 ? [...steps(0.215, 0.3, 6), ...steps(0.32, end, 5)] : [])];
-    this.#sleeveDownTo(side, end, gather, drops);
+    this.#sleeveDownTo(side, end, gather, drops, folds);
   }
 
   #rolledSleeve(side: Side): void {
@@ -183,13 +183,13 @@ export class Tailor {
     form.sheet({ color: body.look.top === "blazer" && this.cloth.color === body.look.topColor ? body.look.topAccent : this.shade(0.08), bind: armBind(side, body), rings: roll });
   }
 
-  #sleeveDownTo(side: Side, end: number, gather: number, drops: readonly number[]): void {
+  #sleeveDownTo(side: Side, end: number, gather: number, drops: readonly number[], folds = 1): void {
     const { body, form } = this;
     const { sleeveEase } = this.cut;
     const columns = turns(16);
     const rows = drops.map((drop) =>
       columns.map((turn) => {
-        const elbow = 0.0035 * Math.exp(-(((drop - 0.255) / 0.04) ** 2)) * Math.sin(drop * 190 + Math.cos(turn) * 1.6);
+        const elbow = folds * 0.0035 * Math.exp(-(((drop - 0.255) / 0.04) ** 2)) * Math.sin(drop * 190 + Math.cos(turn) * 1.6);
         const wrist = gather * Math.exp(-(((drop - end + 0.035) / 0.034) ** 2)) * (1 + 0.55 * Math.sin(drop * 210 + Math.sin(turn) * 1.4));
         const flare = end < 0.2 ? 0.005 * smooth(0.02, end, drop) : 0;
         return body.arm(side, drop, sleeveEase + elbow + wrist + flare, turn);
@@ -238,6 +238,17 @@ export class Tailor {
     const outer = heights.map((height) => outline(height, this.cut.ease(height) + lift));
     const inner = [...heights].reverse().filter((_, i) => i % 3 === 0 || i === heights.length - 1).map((height) => outline(height, this.cut.ease(height) + lift - FOLD));
     this.form.sheet({ ...this.cloth, color, bind: torsoBind, rings: [...outer, ...inner, outer[0]!], isOpen: true });
+  }
+
+  facing(side: Side, gapAt: (height: number) => number[], heights: readonly number[], widthAt: (height: number) => number, over = 0, color = this.shade(0.09)): void {
+    const { body, cut } = this;
+    const rows = heights.map((height) => {
+      const turn = side * gapAt(height)[0]!;
+      const spread = side * (widthAt(height) / Math.max(0.12, body.torso(height, 0, Math.PI / 2)[0]));
+      const lift = cut.ease(height) + 0.0055 + over;
+      return [body.torso(height, lift - 0.007, turn), body.torso(height, lift + 0.001, turn - side * 0.012), body.torso(height, lift + 0.003, turn + spread * 0.5), body.torso(height, lift, turn + spread), body.torso(height, lift - 0.007, turn + spread * 1.02)];
+    });
+    this.form.sheet({ color, bind: torsoBind, rings: rows, isOpen: true });
   }
 
   foldedCollar(radius: number, opening: number, flap: number): void {

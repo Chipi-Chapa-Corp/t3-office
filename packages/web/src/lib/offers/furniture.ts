@@ -4,6 +4,8 @@ import type { ThingHint } from "../things/thingHands.ts";
 import type { Offering } from "./offer.ts";
 
 const SHARED: ReadonlySet<FurnitureKind> = new Set(["meeting_table", "sofa"]);
+const FREE_TO_USE: ReadonlySet<FurnitureKind> = new Set([...SITTABLE_FURNITURE, "whiteboard", "arcade", "ping_pong", "chess_table", "synth_station"]);
+const GETS_UP: ThingHint["keys"] = [["W A S D", "Get up"]];
 const HINT_HEIGHT = 1.2;
 const VERBS: Readonly<Record<FurnitureKind, readonly [lit: string, dark: string] | null>> = {
   sofa: ["Sit down", "Sit down"],
@@ -39,10 +41,13 @@ export const offerSharedSeat: Offering = ({ self, furniture, body }) => {
   return seat && SHARED.has(seat.kind) ? { label: null, press: () => body.operate(seat) } : null;
 };
 
-export function hintToUse({ kind, x, y, lit }: PlacedFurniture): ThingHint | null {
-  const verbs = VERBS[kind];
+export function hintToUse({ kind, x, y, lit }: PlacedFurniture, isRoomOpen: boolean): ThingHint | null {
+  const verbs = isRoomOpen || FREE_TO_USE.has(kind) ? VERBS[kind] : null;
   return verbs && { at: [x * WORLD_SCALE, HINT_HEIGHT, y * WORLD_SCALE], keys: [["E", verbs[lit ? 0 : 1]]] };
 }
+
+export const offerGettingUp: Offering = ({ self, furniture, isNewlySeated, viewpoint }) =>
+  isNewlySeated && self.sittingOnId && furniture.has(self.sittingOnId) ? { label: { at: viewpoint.caption, keys: GETS_UP }, press: null } : null;
 
 export const offerAimed: Offering = ({ aimed }) => aimed;
 
