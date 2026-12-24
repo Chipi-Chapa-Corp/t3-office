@@ -6184,7 +6184,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           } else {
             rig.pttRing.visible = false;
           }
-          if (cameraView.seesActor(rig.root)) renderGraph.pose(rig.root);
+          renderGraph.pose(rig.root);
           if (holdingMop) {
             rig.rightHandAttach.getWorldPosition(SCRATCH_MOP_RIGHT);
             rig.leftHandAttach.getWorldPosition(SCRATCH_MOP_LEFT);

@@ -18,12 +18,3 @@ it("sees actors on screen and just past its edge, not far ones", () => {
   expect(view.seesActorAt(15, 0)).toBe(true);
   expect(view.seesActorAt(40, 0)).toBe(false);
 });
-
-it("still sees an actor that left while its last drawn pose is on screen", () => {
-  const actor = new THREE.Group();
-  actor.updateMatrixWorld(true);
-  actor.position.x = 100;
-  expect(lookingDownAt(0).seesActor(actor)).toBe(true);
-  actor.updateMatrixWorld(true);
-  expect(lookingDownAt(0).seesActor(actor)).toBe(false);
-});

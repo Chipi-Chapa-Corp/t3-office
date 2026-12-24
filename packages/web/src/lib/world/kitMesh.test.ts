@@ -73,3 +73,10 @@ it("draws everything Three.js would from any place, and nothing far outside, whi
   expect(total).toBeGreaterThan(2000);
   expect(extras).toBeLessThan(total * 0.1);
 });
+
+it("sends its order to the graphics card even when only the first piece is drawn", () => {
+  const shape = new THREE.BoxGeometry();
+  const kit = new KitMesh(1, shape.attributes.position!.count, shape.index!.count, new THREE.MeshBasicMaterial());
+  kit.setMatrixAt(kit.addInstance(kit.addGeometry(shape)), new THREE.Matrix4());
+  expect(kit._indirectTexture.version).toBeGreaterThan(0);
+});
