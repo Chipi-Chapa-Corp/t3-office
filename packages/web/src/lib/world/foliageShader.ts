@@ -1,4 +1,4 @@
-import { BRANCH_SKIN, KIT_UNIT, LEAF_CORNERS, LEAF_FLEX, LEAF_KINDS, LEAF_SIZES, LEAF_SKIN, type LeafKind, MATTE_CODE, TO_UNIT } from "./kitFormat.ts";
+import { BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_CORNERS, LEAF_FLEX, LEAF_KINDS, LEAF_SIZES, LEAF_SKIN, type LeafKind, MATTE_CODE, TO_UNIT } from "./kitFormat.ts";
 import { NOISE_GLSL } from "./surfaces.ts";
 
 export const THINNING = [
@@ -47,12 +47,13 @@ float thinning(float detail, float distance) {
 
 export const LEAF_CENTER_GLSL = `
 float skin = skinOf(facing.w);
-float isCard = step(${LEAF_SKIN - 0.5}, skin);
+float isCard = step(${DRIFT_SKIN - 0.5}, skin);
+float isDrift = isCard * step(skin, ${LEAF_SKIN - 0.5});
 vec2 leafCorner = vec2(0.0);
 float leafHalf = 0.0;
 vec3 center = transformed;
 if (isCard > 0.5) {
-  int shape = int(skin) - ${LEAF_SKIN};
+  int shape = int(skin) - (isDrift > 0.5 ? ${DRIFT_SKIN} : ${LEAF_SKIN});
   leafCorner = LEAF_CORNERS[shape % 4];
   leafHalf = LEAF_SIZES[(shape / 4) % ${LEAF_SIZES.length}];
   center = floor(transformed * 32767.0 - vec3(leafCorner.x * 0.5, leafCorner.y, leafCorner.x * 0.5) * leafHalf + 0.5) / 32767.0;
@@ -71,9 +72,18 @@ if (isCard > 0.5) {
   int kind = (int(skin) - ${LEAF_SKIN}) / ${LEAF_SIZES.length * LEAF_CORNERS.length};
   vec3 grain = floor(center * 32767.0 + 0.5);
   float seed = fract(sin(dot(grain, vec3(0.0127, 0.0311, 0.0533)) + vSeed) * 43758.5453);
-  vCard = vec2(float(kind), seed);
+  vCard = vec2(isDrift > 0.5 ? ${LEAF_KINDS.length}.0 : float(kind), seed);
   float detail = floor((vCode - ${MATTE_CODE + 1}.0) / ${LEAF_FLEX + 1}.0);
   float size = leafHalf / ${float(TO_UNIT * KIT_UNIT)} * length(batchingMatrix[1].xyz) * (0.88 + 0.24 * fract(seed * 7.0));
+  if (isDrift > 0.5) {
+    float life = fract(uWindTime * (0.055 + 0.04 * seed) + seed * 7.0);
+    float down = min(life * 1.25, 1.0);
+    float fall = max(spot.y - foot.y - 0.05, 0.0) * down;
+    vec2 swing = vec2(sin(uWindTime * 1.9 + seed * 40.0), cos(uWindTime * 1.5 + seed * 60.0)) * (0.1 + 0.3 * gustAt(foot.xz)) * sin(down * 3.1416);
+    spot.xz += vec2(0.82, 0.57) * fall * (0.35 + 0.5 * seed) + swing;
+    spot.y -= fall;
+    size *= 0.5 * smoothstep(0.0, 0.04, life) * smoothstep(1.0, 0.94, life);
+  }
 #ifdef KIT_CASTER
   size *= 1.3;
 #else
@@ -109,7 +119,7 @@ varying vec2 vLeaf;
 flat varying vec2 vCard;
 flat varying float vSkin;
 flat varying vec2 vFade;
-float fadeOf(float skin) { return ${FADE.most} * max(vFade.y, skin > ${BRANCH_SKIN}.5 && skin < ${LEAF_SKIN}.0 ? vFade.x : 0.0); }
+float fadeOf(float skin) { return ${FADE.most} * max(vFade.y, skin > ${BRANCH_SKIN}.5 && skin < ${DRIFT_SKIN - 0.5} ? vFade.x : 0.0); }
 vec2 leafSeed(vec2 i) { vec3 q = fract(vec3(i.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
 float fiveRays(vec2 p) {
   float c = p.y / max(0.0001, length(p));
@@ -135,6 +145,7 @@ float leafShape(vec2 q, int kind) {
   return 0.56 * taper * (1.0 - 0.32 * q.y) - across;
 }
 vec4 leafCard(vec2 p, int kind, float seed, float blur) {
+  if (kind == ${LEAF_KINDS.length}) return vec4(0.75 - length(p * vec2(1.7, 1.0)), 1.06, 0.2, 0.0);
   if (${kindIs("sprig")}) {
     vec4 best = vec4(-1.0, 1.0, 0.0, 0.0);
     for (int i = 0; i < 2; i++) {

@@ -18,7 +18,7 @@ const PARTY_GAP = 0.06;
 const STEP_ASIDE = 1.5;
 const NARROWEST = 4.6;
 export const LAMP = { radius: 3.5, apart: 4.9 } as const;
-const STREET_TREES = ["oak_a", "maple", "cherry", "birch"] as const;
+const STREET_TREES = ["linden", "robinia", "cherry", "birch"] as const;
 
 export type Spot = readonly [number, number];
 
@@ -233,13 +233,19 @@ export class TownPlan implements Relief {
       if (isInShopsWay(this.shops, px, pz)) return;
       if (asset === "lamp") this.lamp(px, pz, rotY);
       else if (asset === "planter") this.plant(px, pz, rotY, 0.62);
-      else this.put(asset, px, pz, rotY, STREET_TREES.some((tree) => tree === asset) ? 0.74 : 1);
+      else if (STREET_TREES.some((tree) => tree === asset)) this.tree(asset, px, pz, rotY, 0.74);
+      else this.put(asset, px, pz, rotY);
     });
+  }
+
+  tree(asset: string, x: number, z: number, rotY: number, scale: number): void {
+    this.put(asset, x, z, rotY, scale);
+    this.put("tree_pit", x, z, 0, 1, { isShadowless: true });
   }
 
   plant(x: number, z: number, rotY: number, scale = 1): void {
     this.put("planter", x, z, rotY, scale);
-    for (const side of [-0.6, 0.6]) this.put("bush_a", x + side * scale * Math.cos(rotY), z - side * scale * Math.sin(rotY), side * 3, 0.62 * scale, { y: this.groundAt(x, z) + 0.4 * scale });
+    for (const side of [-0.6, 0.6]) this.put("hydrangea", x + side * scale * Math.cos(rotY), z - side * scale * Math.sin(rotY), side * 3, 0.62 * scale, { y: this.groundAt(x, z) + 0.4 * scale });
   }
 
   parkBikes(name: string, x: number, z: number, rotY = 0): void {

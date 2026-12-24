@@ -16,7 +16,7 @@ import { inQuad, type Placement, SHRUBS, toLocalSpot } from "./plan.ts";
 import { collideFurnishing, isSteppedOver, SOFT_PROPS, STEP_OVER } from "./solids.ts";
 import { writeWorldSolids } from "./testing/deriveWorldSolids.ts";
 
-const PLANTED: ReadonlySet<string> = new Set(["bush_a"]);
+const PLANTED: ReadonlySet<string> = new Set(["bush_a", "hydrangea"]);
 const HANGS_FROM_A_BALLOON = "balloon_basket";
 const MAX_GAP = 0.05;
 const layout = createMap(8, 7);

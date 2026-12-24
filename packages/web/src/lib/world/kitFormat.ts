@@ -11,6 +11,7 @@ export const BRANCH_SKIN = 8;
 
 export const LEAF_KINDS = ["oval", "lobed", "star", "sprig", "needle", "petal", "feather"] as const;
 export type LeafKind = (typeof LEAF_KINDS)[number];
+export const DRIFT_SKIN = 16;
 export const LEAF_SKIN = 24;
 export const LEAF_SIZES = [102, 144, 194, 266, 348, 450, 594, 778] as const;
 export const LEAF_CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;

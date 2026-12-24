@@ -159,7 +159,7 @@ export class Gardener {
     for (const [i, [x, z]] of spots.entries()) {
       if (!this.tree(species, x, z)) continue;
       this.shaggy.push({ x, z, r: species.r });
-      for (const [asset, reach] of [[i % 3 === 0 ? "bush_a" : "fern", 1.6], ["fern", 0.9], ["fern", 1.3]] as const) {
+      for (const [asset, reach] of [[i % 3 > 0 ? "fern" : i % 2 > 0 ? "dogwood" : "bush_a", 1.6], ["fern", 0.9], ["fern", 1.3]] as const) {
         const angle = this.#random() * Math.PI * 2;
         this.bloom(asset, x + Math.cos(angle) * reach, z + Math.sin(angle) * reach, 0.75 + this.#random() * 0.2);
       }

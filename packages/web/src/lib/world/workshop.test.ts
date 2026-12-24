@@ -13,6 +13,7 @@ import { KIT_UNIT } from "./kitFormat.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { planPlace } from "./place.ts";
 import { inQuad, type Placement, SHRUBS, UNPAINTED } from "./plan.ts";
+import { BIRD_PROPS } from "./birdProps.ts";
 import { CITY_PROPS } from "./cityProps.ts";
 import { coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { FLORA_RECIPES } from "./flora.ts";
@@ -127,7 +128,7 @@ describe("models made by code", () => {
   });
 
   it("each have a name of their own, so none replaces another", () => {
-    const names = [OFFICE_PROPS, CITY_PROPS, PARK_PROPS, TOWN_PROPS, STREET_PROPS, FLORA_RECIPES, SHOP_PROPS, carveThings(), carvePigeon()].flatMap((recipes) => Object.keys(recipes));
+    const names = [OFFICE_PROPS, CITY_PROPS, PARK_PROPS, BIRD_PROPS, TOWN_PROPS, STREET_PROPS, FLORA_RECIPES, SHOP_PROPS, carveThings(), carvePigeon()].flatMap((recipes) => Object.keys(recipes));
     expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
   });
 
