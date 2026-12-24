@@ -10,6 +10,8 @@ export interface LampSpot {
 const UNLIT = new THREE.Color(0x2a1c0c);
 const LIT = new THREE.Color(0xffa21f);
 const SIZE = 1.5;
+const MIDDLE = 0.07;
+const TOUCH = 0.13;
 const FOOT = [
   [0, 0],
   [0.06, 0],
@@ -38,6 +40,7 @@ function turnOnLathe(outline: readonly (readonly [number, number])[]): THREE.Lat
 const FOOT_GEOMETRY = turnOnLathe(FOOT);
 const GLASS_GEOMETRY = turnOnLathe(GLASS);
 const place = new THREE.Matrix4();
+const middle = new THREE.Vector3();
 
 function setOut(geometry: THREE.BufferGeometry, material: THREE.Material, spots: readonly LampSpot[]): THREE.InstancedMesh {
   const lamps = new THREE.InstancedMesh(geometry, material, spots.length);
@@ -61,6 +64,11 @@ export class DeskLamps {
     this.#glass = setOut(GLASS_GEOMETRY, glassMaterial, spots);
     for (let i = 0; i < spots.length; i += 1) this.#glass.setColorAt(i, UNLIT);
     this.root.add(setOut(FOOT_GEOMETRY, footMaterial, spots), this.#glass);
+  }
+
+  findOn(ray: THREE.Ray): string | null {
+    const spot = this.spots.find(({ x, y, z }) => ray.distanceSqToPoint(middle.set(x, y + MIDDLE, z)) < TOUCH ** 2);
+    return spot?.zoneId ?? null;
   }
 
   light(zoneIds: ReadonlySet<string>): void {

@@ -1,7 +1,9 @@
-import type { PlacedFurniture, Point2D } from "@t3-office/protocol";
+import type { PlacedFurniture } from "@t3-office/protocol";
 import * as THREE from "three";
+import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
-export const BELL_REACH = 8;
+const HALF_HEIGHT = 0.05;
+const TOUCH = 0.12;
 const DOME = [
   [0.075, 0.018],
   [0.074, 0.032],
@@ -30,6 +32,8 @@ const PARTS = [
   { geometry: turnOnLathe(DOME), material: new THREE.MeshStandardMaterial({ color: 0xe0a63a, roughness: 0.3, metalness: 0.4 }) },
 ];
 
+const middle = new THREE.Vector3();
+
 function findTopInMiddle(table: THREE.Object3D): number {
   const point = new THREE.Vector3();
   let top = 0;
@@ -49,6 +53,7 @@ export function putBellOn(table: THREE.Object3D): void {
   const bell = new THREE.Group();
   bell.name = "TableBell";
   bell.position.y = findTopInMiddle(table);
+  middle.y = bell.position.y + HALF_HEIGHT;
   for (const { geometry, material } of PARTS) {
     const part = new THREE.Mesh(geometry, material);
     part.userData.sharedGeometry = true;
@@ -59,6 +64,9 @@ export function putBellOn(table: THREE.Object3D): void {
   table.add(bell);
 }
 
-export function isAtBell(table: PlacedFurniture, { x, y }: Point2D): boolean {
-  return table.kind === "meeting_table" && Math.hypot(table.x - x, table.y - y) < BELL_REACH;
+export function findBellOn(ray: THREE.Ray, furniture: readonly PlacedFurniture[]): PlacedFurniture | undefined {
+  return furniture.find(({ kind, x, y }) => {
+    if (kind !== "meeting_table") return false;
+    return ray.distanceSqToPoint(middle.setX(toWorldX(x)).setZ(toWorldZ(y))) < TOUCH ** 2;
+  });
 }

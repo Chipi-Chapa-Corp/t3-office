@@ -120,7 +120,7 @@ import {
   poseWalk,
   stepWalk,
 } from "../lib/agentWalk3d.ts";
-import { isAtBell } from "../lib/tableBell.ts";
+import { findBellOn } from "../lib/tableBell.ts";
 import { listErrands } from "../lib/robotErrands.ts";
 import { RobotVisits } from "../lib/robotVisits.ts";
 import {
@@ -399,7 +399,11 @@ export interface OfficeScene3DProps {
   readonly vakhter?: VakhterStatus;
   readonly janitorRef?: { readonly current: JanitorState | null };
   readonly robotCallsRef: { readonly current: readonly RobotCall[] };
+<<<<<<< HEAD
   readonly meetingsRef: { readonly current: readonly Meeting[] };
+=======
+  readonly onPressLamp: (zoneId: string) => void;
+>>>>>>> feature/agents-call-a-person
   readonly onSelectVakhter?: () => void;
   readonly bubbleAnchorElsRef?: { readonly current: Map<string, HTMLElement> };
 }
@@ -3781,6 +3785,21 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (!viewpoint.isFirstPerson) renderer.domElement.setPointerCapture(pointerId);
     };
 
+    const pressSmallThing = (e: PointerAim): boolean => {
+      screenToGround(e.clientX, e.clientY);
+      const table = findBellOn(raycaster.ray, propsRef.current.furniture);
+      if (table) {
+        propsRef.current.soundEngine.playShopBell(0.6);
+        propsRef.current.onRingBell(table.id);
+        return true;
+      }
+      const lampZoneId = worldRef.current?.deskLamps.findOn(raycaster.ray);
+      if (!lampZoneId || !propsRef.current.robotCallsRef.current.some(({ zoneId }) => zoneId === lampZoneId)) return false;
+      propsRef.current.soundEngine.playLampSwitch(true);
+      propsRef.current.onPressLamp(lampZoneId);
+      return true;
+    };
+
     const press = (e: PointerAim) => {
       propsRef.current.soundEngine.unlock();
       if (e.button === 1 || viewpoint.takesPress(e.button)) {
@@ -3792,6 +3811,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         renderer.domElement.style.cursor = "grabbing";
         return;
       }
+      if (!propsRef.current.buildMode && pressSmallThing(e)) return;
       if (e.button === 2) {
         if (propsRef.current.buildMode) {
           const target = pickFurnitureAtPointer(e.clientX, e.clientY);
@@ -3873,12 +3893,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           Math.hypot(target.x - localPosRef.current.x, target.y - localPosRef.current.y) <= 120
         ) {
           propsRef.current.onPickupFurniture?.(target.id);
-          return;
-        }
-        const pressed = screenToGround(e.clientX, e.clientY);
-        if (pressed && isAtBell(target, { x: toLayoutX(pressed.x), y: toLayoutY(pressed.z) })) {
-          propsRef.current.soundEngine.playShopBell(0.6);
-          propsRef.current.onRingBell(target.id);
           return;
         }
         if (SITTABLE_FURNITURE.has(target.kind) && localPosRef.current) {

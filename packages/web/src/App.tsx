@@ -1305,7 +1305,9 @@ export function App() {
       : null;
 
   const sendToOffice = useCallback((message: ClientMessage) => clientRef.current?.send(message) ?? false, []);
-  const robotAsk = useRobotAsk(asks, robotCalls, selfId, selfActiveZoneId, sendToOffice);
+  const [lampZoneId, setLampZoneId] = useState<string | null>(null);
+  const isAskedAtLamp = asks.some(({ zoneId }) => zoneId === lampZoneId);
+  const robotAsk = useRobotAsk(asks, robotCalls, selfId, isAskedAtLamp ? lampZoneId : selfActiveZoneId, sendToOffice);
   const askingZone = layout.zones.find(({ id }) => id === robotAsk?.zoneId) ?? null;
   const repliedZone = robotAsk?.isAnsweringInWords ? askingZone : null;
 
@@ -2605,7 +2607,11 @@ export function App() {
             vakhter={sceneVakhter}
             janitorRef={janitorStateRef}
             robotCallsRef={robotCallsRef}
+<<<<<<< HEAD
             meetingsRef={meetingsRef}
+=======
+            onPressLamp={setLampZoneId}
+>>>>>>> feature/agents-call-a-person
             bubbleAnchorElsRef={bubbleAnchorElsRef}
             onSelectVakhter={handleSelectVakhter}
           />
