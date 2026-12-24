@@ -57,7 +57,7 @@ function baseOf({ wall, color, style }: Building): Finish {
 }
 
 function turretSide({ style, sign, floors, w }: Building, { left, right }: Lot): 0 | Side {
-  if (!TURRETED.has(style) || floors < 3 || w < 5.2 || (style === "terrace" && sign < 0) || isOpen(left) === isOpen(right)) return 0;
+  if (!TURRETED.has(style) || floors < 3 || w < 4.9 || (style === "terrace" && sign < 0) || isOpen(left) === isOpen(right)) return 0;
   return isOpen(left) ? -1 : 1;
 }
 

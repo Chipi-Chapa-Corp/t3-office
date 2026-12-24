@@ -4,7 +4,7 @@ import type { Building } from "./plan.ts";
 import { fitOut } from "./shopFittings.ts";
 import { DOOR_ZONE, SHOP_ROOM, type Site, TRIM } from "./site.ts";
 
-export const SIGN_ROW = 1 / SIGNS.length;
+export const SIGN_ROW = 1 / (SIGNS.length + 1);
 const REVEAL = 0.3;
 const HEAD = 2.4;
 const TRANSOM = 1.98;

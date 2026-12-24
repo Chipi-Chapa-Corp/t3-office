@@ -41,7 +41,7 @@ function washing(m: Masonry, x: number, y: number, z: number, rnd: () => number)
 function pergola(site: Site, { w, d }: Block, y: number, rnd: () => number): void {
   const { stone } = site;
   const [deckW, deckD] = [w - 1.3, d * 0.5];
-  const z = -deckD / 2 - 0.6;
+  const z = -d * 0.56;
   stone.box(0, y, z, deckW, 0.1, deckD, DECK, "plain", "planks");
   for (const x of [-1, 1]) for (const dz of [-1, 1]) stone.box((x * deckW) / 2.3, y, z + (dz * deckD) / 2.4, 0.09, 2.15, 0.09, DECK);
   for (let i = 0; i < 6; i += 1) stone.box(0, y + 2.15, z + ((i / 5 - 0.5) * deckD) / 1.1, deckW * 0.98, 0.1, 0.06, DECK);

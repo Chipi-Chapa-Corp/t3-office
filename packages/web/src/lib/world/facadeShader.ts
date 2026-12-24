@@ -21,6 +21,7 @@ export const FACADE = {
   planks: 17,
   tiles: 18,
   ivy: 19,
+  digit: 20,
 } as const;
 
 export type FacadeKind = keyof typeof FACADE;
@@ -448,6 +449,8 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
   tone = mix(tone, letters, ink);
   glow = letters * vec3(1.0, 0.82, 0.55) * ink * uNight * 0.9;
   }
+} else if (kind == ${FACADE.digit}) {
+  tone = mix(base, vec3(0.9, 0.87, 0.78), textureLod(uSigns, vec2((vPlan.x + uv.x / size.x) * 0.1, uv.y / size.y * vPlan.y), 0.0).r);
 } else if (kind == ${FACADE.lamp}) {
   glow = base * (0.25 + uNight * 1.6);
 } else if (kind == ${FACADE.awning}) {
@@ -473,25 +476,25 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
   tone = mix(vec3(0.16, 0.3, 0.09), vec3(0.3, 0.44, 0.13), softNoise(uv * 2.4)) * (0.85 + 0.3 * hash21(floor(uv * 18.0)));
 } else if (kind == ${FACADE.ivy}) {
   float layer = vPlan.x;
-  vec2 cell = (uv + layer * vec2(0.037, 0.061)) / vec2(0.15, 0.12);
+  vec2 cell = (uv + layer * vec2(0.037, 0.061)) / vec2(0.125, 0.1);
   cell.x += 0.5 * mod(floor(cell.y), 2.0);
   float id = hash21(floor(cell) + layer * 17.0 + seed * 50.0);
   vec2 f = fract(cell) - 0.5 + 0.3 * (vec2(fract(id * 7.0), fract(id * 11.0)) - 0.5);
   float edge = min(min(uv.x, size.x - uv.x), (size.y - uv.y) * 0.45);
-  float density = 0.3 + 0.85 * smoothstep(0.0, 0.26, edge) + 0.9 * (softNoise(uv * 1.9 + seed * 40.0) - 0.62) - 0.14 * layer;
+  float density = 0.42 + 0.85 * smoothstep(0.0, 0.26, edge) + 0.9 * (softNoise(uv * 1.9 + seed * 40.0) - 0.62) - 0.1 * layer;
   float leaf = length(vec2(f.x * (1.3 + 0.9 * f.y), f.y)) - 0.44;
   if (id > density || leaf > px * 4.0) discard;
-  tone = base * (0.55 + 0.7 * fract(id * 5.0)) * (0.72 + 0.16 * layer);
-  tone = mix(tone, vec3(0.42, 0.13, 0.06), step(0.88, fract(id * 13.0)) * 0.8);
+  tone = base * (0.5 + 0.55 * fract(id * 5.0)) * (0.5 + 0.25 * layer);
+  tone = mix(tone, vec3(0.2, 0.05, 0.02), step(0.92, fract(id * 13.0)) * 0.7);
   tone *= 1.0 + 0.3 * smoothstep(-0.3, 0.4, f.y) + 0.2 * smoothstep(0.05, 0.02, abs(f.x)) * (1.0 - smoothstep(0.004, 0.012, px));
 } else if (kind == ${FACADE.mural} && seed > 0.7) {
-  tone = mix(vec3(0.2, 0.3, 0.34), vec3(0.72, 0.5, 0.38), smoothstep(size.y * 0.1, size.y, uv.y));
-  tone = mix(tone, vec3(0.88, 0.72, 0.46), fill(length(uv - size * vec2(0.68, 0.74)) - size.x * 0.24, px));
+  tone = mix(vec3(0.035, 0.085, 0.115), vec3(0.42, 0.17, 0.1), smoothstep(size.y * 0.15, size.y, uv.y));
+  tone = mix(tone, vec3(0.8, 0.46, 0.14), fill(length(uv - size * vec2(0.68, 0.74)) - size.x * 0.24, px));
   for (int i = 0; i < 5; i++) {
     float k = float(i);
     float tall = size.y * (0.42 + 0.36 * hash21(vec2(k, seed * 9.0)));
     vec2 q = uv - vec2(size.x * (0.12 + 0.19 * k) + 0.22 * sin(uv.y * 0.8 + k * 2.0) - 0.22 * sin(tall * 0.8 + k * 2.0), 0.0);
-    vec3 green = mix(vec3(0.15, 0.3, 0.22), vec3(0.4, 0.5, 0.28), fract(k * 0.37));
+    vec3 green = mix(vec3(0.05, 0.16, 0.09), vec3(0.2, 0.28, 0.08), fract(k * 0.37));
     tone = mix(tone, green, fill(max(abs(q.x) - 0.045, uv.y - tall), px));
     float turn = mod(floor(uv.y / 0.8), 2.0) * 2.0 - 1.0;
     vec2 blade = vec2(q.x * turn - 0.34, fract(uv.y / 0.8) * 0.8 - 0.3 - q.x * turn * 0.7);
@@ -499,9 +502,9 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
     vec2 bloom = q - vec2(0.0, tall);
     float wide = 0.42 + 0.2 * fract(k * 0.61 + seed);
     float petals = length(bloom) - wide * (0.8 + 0.24 * cos(atan(bloom.x, bloom.y) * 6.0));
-    vec3 paint = i == 1 || i == 4 ? vec3(0.9, 0.82, 0.66) : i == 2 ? vec3(0.85, 0.6, 0.24) : vec3(0.78, 0.3, 0.22);
+    vec3 paint = i == 1 || i == 4 ? vec3(0.86, 0.72, 0.5) : i == 2 ? vec3(0.8, 0.4, 0.06) : vec3(0.66, 0.09, 0.05);
     tone = mix(tone, paint * (0.86 + 0.2 * smoothstep(0.0, wide, length(bloom))), fill(petals, px));
-    tone = mix(tone, vec3(0.2, 0.14, 0.13), fill(length(bloom) - wide * 0.24, px));
+    tone = mix(tone, vec3(0.05, 0.025, 0.02), fill(length(bloom) - wide * 0.24, px));
   }
   tone = bricks(tone * 0.94, uv, px);
 } else if (kind == ${FACADE.mural}) {

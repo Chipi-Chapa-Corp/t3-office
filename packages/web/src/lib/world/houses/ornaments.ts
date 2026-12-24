@@ -1,11 +1,12 @@
 import type { Opening } from "../masonry.ts";
 import { blend } from "../sculptor.ts";
+import { SIGN_ROW } from "../shopfront.ts";
 import type { Site } from "../site.ts";
 
 export const IRON = 0x2a2e36;
 export const BRASS = 0xc9a053;
 export const WHITE = 0xece5d6;
-export const LINEN = [0xf0ebe0, 0xc9d6dc, 0xd98a7a, 0xe8cf9a, 0x8fa6b8] as const;
+export const LINEN = [0xe6dcc8, 0x7f9fb5, 0xc9604f, 0xe0b05a, 0x5f7f78] as const;
 const CHAIRS = [0xd98a5a, 0x5f8a86, 0xe8cf9a, 0xb8504a] as const;
 
 export function shutters({ stone }: Site, { x, y, w, h }: Opening, color: number, ajar: number): void {
@@ -83,10 +84,10 @@ export function furnish(site: Site, x: number, y: number, w: number, out: number
   for (let i = 0; i < places; i += 1) {
     const at = x + ((i + 0.5) / places - 0.5) * (w - 0.3);
     const pick = rnd();
-    if (pick < 0.22) {
+    if (pick < 0.16) {
       const [half, drop, color] = [0.26 + rnd() * 0.16, 0.42 + rnd() * 0.26, LINEN[Math.floor(rnd() * LINEN.length)]!];
       site.stone.relief(at, y + 0.88 - drop, half * 2, drop, 0.03, color, out);
-      site.stone.relief(at, y + 0.95 - drop, half * 2, 0.05, 0.035, blend(color, 0xffffff, 0.45), out);
+      for (const [from, tall] of [[0.05, 0.07], [0.16, 0.03]] as const) site.stone.relief(at, y + 0.88 - drop + from, half * 2, tall, 0.036, blend(color, 0xfff4e0, 0.7), out);
     } else if (pick < 0.5) site.put(site.outdoors, pick < 0.36 ? "window_box_red" : "window_box_mixed", at, y + 0.66, out, 0, 0xffffff, [0.82, 1, 1]);
     else if (pick < 0.68 && out > 0.55) site.put(site.outdoors, "small_plant", at, y, out * 0.5, rnd() * 6, 0xffffff, 0.9);
     else if (pick < 0.84 && out > 0.55) chair(site, at, y, CHAIRS[Math.floor(rnd() * CHAIRS.length)]!);
@@ -109,19 +110,11 @@ export function wallAnchor({ stone }: Site, x: number, y: number): void {
   for (const lean of [-0.13, 0.13]) stone.beam([x - lean, y - 0.22], [x + lean, y + 0.22], 0.055, 0.035, IRON);
 }
 
-const SEGMENTS = [[0, 2, false], [-1, 1, true], [1, 1, true], [0, 1, false], [-1, 0, true], [1, 0, true], [0, 0, false]] as const;
-const DIGITS = ["1110111", "0010010", "1011101", "1011011", "0111010", "1101011", "1101111", "1010010", "1111111", "1111011"] as const;
-
 export function houseNumber({ stone }: Site, number: number, x: number, y: number): void {
   const digits = [...String(number)];
-  stone.relief(x, y, 0.12 * digits.length + 0.07, 0.22, 0.02, 0x2f3f5c);
+  stone.relief(x, y, 0.14 * digits.length + 0.14, 0.29, 0.025, 0x2f3f5c);
   digits.forEach((digit, place) => {
-    const at = x + (place - (digits.length - 1) / 2) * 0.115;
-    SEGMENTS.forEach(([side, level, isUpright], bit) => {
-      if (DIGITS[Number(digit)]![bit] === "0") return;
-      const [cx, cy] = [at + side * 0.032, y + 0.045 + level * 0.066];
-      const [halfWidth, low, high] = isUpright ? [0.009, 0, 0.066] : [0.036, -0.009, 0.009];
-      stone.upright(cx - halfWidth, cx + halfWidth, cy + low, cy + high, 0.024, { kind: "plain", color: WHITE });
-    });
+    const at = x + (place - digits.length / 2) * 0.14;
+    stone.upright(at, at + 0.14, y + 0.05, y + 0.24, 0.029, { kind: "digit", color: 0x2f3f5c, plan: [Number(digit), SIGN_ROW, 0, 0] });
   });
 }
