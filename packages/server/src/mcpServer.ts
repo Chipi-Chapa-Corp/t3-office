@@ -649,7 +649,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
   },
   {
     name: "office_vinyl",
-    description: `Control the office vinyl player (jukebox): play a specific CC0 track, pause, or toggle playback. Tracks: ${VINYL_TRACK_GUIDE}.`,
+    description: `Control the office vinyl player (jukebox): play a specific track, pause, or toggle playback. Tracks: ${VINYL_TRACK_GUIDE}.`,
     inputSchema: {
       type: "object",
       properties: {

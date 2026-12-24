@@ -72,6 +72,10 @@ These hold everywhere, for players, agents, the janitor and every object. `packa
 - `isSolid` things stop people and stand on the ground; the others lie on tables, stalls and floors.
 - `things.test.ts` runs for every kind in the catalogue, `hands.test.ts` plays every use. A new use gets its own test.
 
+# Records
+
+The jukebox plays scores, never audio files. One file per record in `packages/web/src/lib/audio/records/` holds its instruments and notes, `record.ts` plays it in a worker the first time somebody hears it, and `perform.ts` gives every part the small timing and loudness drift of a human hand. A record must loop without a seam and be as loud as the others (about -15 LUFS).
+
 # UI & Visual Craft
 
 - No AI-slop UI: no borders/frames around floating glass elements, no tiny cramped metadata labels, no generic gray bordered rectangles, no overlapping/clipped composers.
