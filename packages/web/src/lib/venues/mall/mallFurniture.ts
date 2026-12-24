@@ -10,7 +10,7 @@ const NAVY = 0x2b3a57;
 const SOIL = 0x4a3728;
 
 function planterBench(radius: number): Carver {
-  const a = new Carver(3601, 0);
+  const a = new Carver(3601, 0.25);
   a.lathe([[radius - 0.1, 0], [radius - 0.1, 0.08], [radius - 0.14, 0.1], [radius - 0.14, 0.39]], [0, 0, 0], CREAM, 28, { isOpen: true, smooth: 30 });
   a.lathe([[radius - 0.48, 0.4], [radius, 0.4], [radius + 0.02, 0.43], [radius, 0.46], [radius - 0.48, 0.46]], [0, 0, 0], OAK, 28, { isOpen: true, smooth: 30 });
   a.lathe([[radius - 0.46, 0.46], [radius - 0.48, 0.72], [radius - 0.54, 0.74], [radius - 0.58, 0.72], [radius - 0.58, 0.6], [0, 0.66]], [0, 0, 0], CREAM, 28, { isOpen: true, smooth: 30 });
@@ -19,7 +19,7 @@ function planterBench(radius: number): Carver {
 }
 
 function island(): Carver {
-  const a = new Carver(3602, 0);
+  const a = new Carver(3602, 0.25);
   const [long, deep] = [3.6, 1.5];
   a.box([long - 0.2, deep - 0.2, 0.4], [0, 0, 0.2], CREAM, 0.03);
   for (let i = 0; i < 4; i += 1) for (const side of [-1, 1]) a.box([long, 0.1, 0.045], [0, side * (deep / 2 - 0.06 - i * 0.115), 0.43], blend(OAK, 0, a.random() * 0.1), 0.012);
@@ -29,7 +29,7 @@ function island(): Carver {
 }
 
 function sofa(): Carver {
-  const a = new Carver(3603, 0);
+  const a = new Carver(3603, 0.25);
   const cloth = 0x5f8079;
   a.box([2.1, 0.86, 0.2], [0, 0, 0.27], cloth, 0.05);
   for (const x of [-0.5, 0.5]) a.box([0.98, 0.72, 0.17], [x, -0.05, 0.42], blend(cloth, 0xffffff, 0.08), 0.06);
@@ -41,7 +41,7 @@ function sofa(): Carver {
 }
 
 function table(): Carver {
-  const a = new Carver(3604, 0);
+  const a = new Carver(3604, 0.25);
   a.cylinder(0.42, 0.035, [0, 0, 0.71], OAK, 0.012, 20);
   a.cylinder(0.03, 0.7, [0, 0, 0.01], NAVY, 0, 8);
   a.cylinder(0.24, 0.025, [0, 0, 0], NAVY, 0.008, 16);
@@ -58,7 +58,7 @@ function table(): Carver {
 }
 
 function directory(): Carver {
-  const a = new Carver(3605, 0);
+  const a = new Carver(3605, 0.25);
   a.box([0.9, 0.5, 0.08], [0, 0, 0.04], NAVY, 0.02);
   a.box([0.78, 0.14, 1.75], [0, 0, 0.95], NAVY, 0.03);
   a.box([0.68, 0.01, 1.5], [0, -0.073, 1.0], CREAM);
@@ -73,7 +73,7 @@ function directory(): Carver {
 }
 
 function bin(): Carver {
-  const a = new Carver(3606, 0);
+  const a = new Carver(3606, 0.25);
   for (const [x, color] of [[-0.2, 0x5f8079], [0.2, 0xe0b23e]] as const) {
     a.box([0.38, 0.38, 0.85], [x, 0, 0.43], CREAM, 0.03);
     a.box([0.36, 0.36, 0.04], [x, 0, 0.87], color, 0.012);

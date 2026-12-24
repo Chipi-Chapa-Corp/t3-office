@@ -32,14 +32,9 @@ import type { OpenVenue } from "./venuePackage.ts";
 import { stubRoom } from "./testing/stubRoom.ts";
 import { Venues } from "./venues.ts";
 
-interface Size {
-  readonly kilobytes: number;
-  readonly shadedCorners: number;
-  readonly overlap: number;
-}
-
-const ONE_ROOM: Size = { kilobytes: 400, shadedCorners: 48_000, overlap: 0.03 };
-const STOREYED: Readonly<Partial<Record<string, Size>>> = { mall: { kilobytes: 550, shadedCorners: 175_000, overlap: 0.32 } };
+const BUDGET = { kilobytes: 400, shadedCorners: 48_000 } as const;
+const SLACK = 0.03;
+const STOREYED: Readonly<Partial<Record<string, { readonly slack: number }>>> = { mall: { slack: 0.32 } };
 const STRIDE = 0.1;
 const ARM = 1.35;
 const modelsOf = import.meta.glob<{ readonly MODELS: Recipes }>("./*/models.ts");
@@ -127,14 +122,12 @@ it("gives every hall walls that people can see", () => {
 });
 
 describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s", (name, front) => {
-  const size = STOREYED[name] ?? ONE_ROOM;
-
   it("stays within its budget", () => {
     const { bytes, corners } = packs.get(name)!;
     const kilobytes = gzipSync(new Uint8Array(bytes)).length / 1024;
     console.info(`${name}: ${kilobytes.toFixed(0)} kB, ${corners} shaded corners`);
-    expect(kilobytes).toBeLessThan(size.kilobytes);
-    expect(corners).toBeLessThan(size.shadedCorners);
+    expect(kilobytes).toBeLessThan(BUDGET.kilobytes);
+    expect(corners).toBeLessThan(BUDGET.shadedCorners);
   });
 
   it("places only models of its own pack, uses every one of them, and keeps them inside the room", async () => {
@@ -151,7 +144,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
       const spot = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, turn, roll, "YXZ")), new THREE.Vector3(...scale).multiplyScalar(KIT_UNIT));
       const { min, max } = new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high)).applyMatrix4(spot);
       const beyond = { left: -room.halfWidth - min.x, right: max.x - room.halfWidth, back: room.back - min.z, front: max.z - room.front, floor: -underTheFloor - min.y, ceiling: max.y - room.height };
-      return Object.entries(beyond).flatMap(([side, by]) => (by > size.overlap ? [`${asset} at ${at.map((part) => part.toFixed(2)).join(", ")}: ${by.toFixed(3)} m beyond the ${side}`] : []));
+      return Object.entries(beyond).flatMap(([side, by]) => (by > (STOREYED[name]?.slack ?? SLACK) ? [`${asset} at ${at.map((part) => part.toFixed(2)).join(", ")}: ${by.toFixed(3)} m beyond the ${side}`] : []));
     });
     expect(outside).toEqual([]);
   });
