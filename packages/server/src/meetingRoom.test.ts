@@ -55,7 +55,8 @@ describe("a meeting of robots", () => {
   it("ends by itself even when robots keep asking each other", async () => {
     answer = (name) => `Hm\nASK ${name === "Red" ? "Green" : "Red"}: why?`;
     await room.say("Ann", "Ship today?");
-    expect(speakers()).toEqual(["Red", "Green", "Blue", ...Array.from({ length: MAX_FOLLOW_UPS }, () => "Red")]);
+    expect(speakers()).toEqual(["Red", "Green", "Blue", "Red", "Green"]);
+    expect(speakers()).toHaveLength(3 + MAX_FOLLOW_UPS);
     expect(asked[3]!.text).toContain("Green asks you: why?");
   });
 
