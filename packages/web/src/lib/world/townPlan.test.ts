@@ -9,6 +9,7 @@ import { ACCENTS } from "./accents.ts";
 import { SIGNS } from "./houseRow.ts";
 import { ROAD_Y } from "./levels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
+import { LAMP } from "./townPlan.ts";
 import { boundsOf, type Building, type BuildingKind, inQuad, overlaps, padded, type Quad, toWorldSpot } from "./plan.ts";
 
 const TOUCHING = 0.12;
@@ -83,12 +84,13 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
     expect(clashes).toEqual([]);
   });
 
-  it("leaves dark between the street lamps", () => {
+  it("leaves dark between the street lamps, and lights nothing without one", () => {
     const lamps = place.plan.placements.filter(({ asset }) => asset === "lamp");
-    const pools = place.plan.glows.filter((glow) => lamps.some(({ x, z }) => x === glow.x && z === glow.z));
-    const apart = pools.filter((pool) => pools.every((other) => other === pool || Math.hypot(other.x - pool.x, other.z - pool.z) > pool.radius * 1.4));
-    expect(pools.length).toBeGreaterThan(50);
-    expect(apart.length / pools.length).toBeGreaterThan(0.85);
+    const doubled = lamps.flatMap((a, i) => lamps.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.z - b.z) < LAMP.radius * 1.39).map((b) => `${a.x.toFixed(1)}, ${a.z.toFixed(1)} and ${b.x.toFixed(1)}, ${b.z.toFixed(1)}`));
+    expect(lamps.length).toBeGreaterThan(70);
+    expect(doubled).toEqual([]);
+    const pools = place.plan.glows.filter(({ radius }) => radius === LAMP.radius);
+    expect(pools.filter((pool) => !lamps.some(({ x, z }) => x === pool.x && z === pool.z))).toEqual([]);
   });
 
   it("has a shop of every trade", () => {
