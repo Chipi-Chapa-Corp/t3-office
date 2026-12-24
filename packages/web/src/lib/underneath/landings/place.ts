@@ -32,18 +32,18 @@ const TYPISTS = Array.from({ length: HALL.rows * HALL.columns }, (_, i): Vec => 
 });
 const PILLARS = [-34, -52, -70].flatMap((out) => [-27, 27].map((across): Vec => [across, HALL.floor, out]));
 
-const CELLAR_AIR: Air = { dark: 1, moon: 0, colour: 0.88, fog: { color: 0x050403, from: 3, to: 15 }, ambient: { color: 0x7a6450, strength: 0.16 } };
+const CELLAR_AIR: Air = { dark: 1, moon: 0.45, colour: 0.86, fog: { color: 0x050403, from: 3, to: 15 }, ambient: { color: 0x7a6450, strength: 0.16 } };
 const SNUFFED: Air = { ...CELLAR_AIR, fog: { color: 0, from: 0, to: 0.6 }, ambient: { color: 0, strength: 0 } };
 const HALL_AIR: Air = { dark: 1, moon: 0, colour: 1, fog: { color: 0x8a4316, from: 14, to: 118 }, ambient: { color: 0x7a5236, strength: 0.2 } };
 
-const CANDLE = { reach: 7.5, color: 0xffae62, strength: 5.2 } as const;
+const CANDLE = { reach: 7.5, color: 0xffc592, strength: 5 } as const;
 const LIGHTS = [
   { ...CANDLE, at: [-0.5, 1.12, 0.1] },
   { at: [-halfWidth + 1.15, 0.55, -1.35], reach: 2.6, color: 0xff6a24, strength: 1.6 },
   { ...CANDLE, at: [-0.5, 1.12 - STOREY.down, 0.1 - STOREY.out] },
   { ...CANDLE, at: [-0.5, 1.12 + STOREY.down, 0.1 + STOREY.out] },
-  { at: [0, 0.4 - STOREY.down / 2 + 1.2, -halfDepth - RUN / 2], reach: 3.4, color: 0xffa255, strength: 1.5 },
-  { at: [0, 0.4 + STOREY.down / 2 + 1.2, halfDepth + RUN / 2], reach: 3.4, color: 0xffa255, strength: 1.5 },
+  { at: [0, 0.4 - STOREY.down / 2 + 1.2, -halfDepth - RUN / 2], reach: 3.4, color: 0xffbe88, strength: 1.4 },
+  { at: [0, 0.4 + STOREY.down / 2 + 1.2, halfDepth + RUN / 2], reach: 3.4, color: 0xffbe88, strength: 1.4 },
   { at: [0, 1.5, -halfDepth - 0.7], reach: 6.5, color: 0xff8a3a, strength: 0 },
   { at: [-12, HALL.floor + 5, -38], reach: 42, color: 0xffa050, strength: 0 },
   { at: [12, HALL.floor + 5, -60], reach: 46, color: 0xffa050, strength: 0 },
@@ -233,7 +233,7 @@ export default {
         live.sing("choir", openness);
 
         if (turn === 0 && pushedAt === undefined) live.offer({ at: [0, 1.2, -halfDepth + 0.6], verb: "Push the cupboard", press: () => tell(pushShelf, clock) });
-        if (isLast && openness === 0) live.offer({ at: [0, 1.1, -halfDepth], verb: "Open", press: () => tell(OPEN_THE_DOOR, clock) });
+        if (isLast && openness === 0) live.offer({ at: [0, 1.1, -halfDepth + 0.4], verb: "Open", press: () => tell(OPEN_THE_DOOR, clock) });
         if (isLast && !isRested) {
           isRested = true;
           live.rest("door");
