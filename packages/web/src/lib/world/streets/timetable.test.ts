@@ -53,7 +53,7 @@ describe.each([0, 1, 2, 3, 5, 8, 12])("the timetable around an office with %i ro
         const { route, build, at, speed, segment, service } = mover;
         const axle = -build.length * 0.28;
         lookAround(mover, movers);
-        const aside = asideFor(mover, movers);
+        const aside = asideFor(mover);
         const { x, z, yaw } = route.path.pointAt(at + axle);
         const body = { x: x - Math.sin(yaw) * axle + Math.cos(yaw) * aside, z: z - Math.cos(yaw) * axle - Math.sin(yaw) * aside, yaw, halfLength: build.length / 2, halfWidth: build.halfWidth };
         return { ...body, name: `${roster.vehicles[roster.services[service]!.vehicle]!.name}#${service} on ${segment.id} at ${at.toFixed(1)} v${speed.toFixed(1)}` };

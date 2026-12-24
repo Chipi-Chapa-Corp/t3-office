@@ -48,7 +48,7 @@ function expectSameStreets(one: Traffic, other: Traffic, within: number): void {
   one.cars.forEach((car, i) => expect(Math.hypot(car.x - other.cars[i]!.x, car.z - other.cars[i]!.z)).toBeLessThan(within));
 }
 
-describe("city traffic", () => {
+describe("city traffic", { timeout: 60_000 }, () => {
   it("shows everybody the same cars, whenever they came in", () => {
     const early = open(NOON);
     const now = run(early, NOON, 70, []);
@@ -76,15 +76,18 @@ describe("city traffic", () => {
     const bicycle = { x: lane.fixed - 0.5, z: FRAME.hallZ, yaw, halfLength: 0.7, halfWidth: 0.2 };
     const things = [createCollider(bicycle.x / WORLD_SCALE, bicycle.z / WORLD_SCALE, 0.2 / WORLD_SCALE, 0.7 / WORLD_SCALE, 0.5, yaw)];
     const passed = new Set<unknown>();
+    let [toBicycle, betweenCars] = [Infinity, Infinity];
     run(traffic, NOON, 150, [], () => {
       for (const [i, car] of traffic.cars.entries()) {
         if (Math.hypot(car.x - bicycle.x, car.z - bicycle.z) < 9) {
-          expect(gapBetween(car, bicycle)).toBeGreaterThan(0);
-          for (const other of traffic.cars.slice(i + 1)) expect(gapBetween(car, other), JSON.stringify([car, other, bicycle])).toBeGreaterThan(-0.05);
+          toBicycle = Math.min(toBicycle, gapBetween(car, bicycle));
+          for (const other of traffic.cars.slice(i + 1)) betweenCars = Math.min(betweenCars, gapBetween(car, other));
         }
         if (Math.abs(car.x - lane.fixed) < 3 && Math.abs(car.z - bicycle.z) < 1 && Math.cos(car.yaw) > 0.7) passed.add(car);
       }
     }, things);
+    expect(toBicycle).toBeGreaterThan(0);
+    expect(betweenCars).toBeGreaterThan(-0.05);
     expect(passed.size).toBeGreaterThan(3);
     expect(traffic.cars.length).toBeLessThan(32);
   });

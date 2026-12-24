@@ -174,15 +174,11 @@ export function findTraffic(me: Mover, others: Iterable<Mover>): Lead[] {
   return leads;
 }
 
-export function asideFor(me: Mover, others: readonly Mover[]): number {
-  let aside = 0;
-  for (const other of others) {
-    const spot = other === me ? null : whereIs(other, me.route);
-    if (spot === null) continue;
-    const ahead = spot - me.at;
-    const apart = Math.abs(ahead) - (me.build.length + other.build.length) / 2;
-    if (apart < BESIDE + SHIFTS_WITHIN && isPassable(me, other, ahead)) aside = Math.max(aside, PASS_ASIDE * Math.min(1, (BESIDE + SHIFTS_WITHIN - apart) / SHIFTS_WITHIN));
-  }
+export function asideFor(me: Mover): number {
+  const aside = me.passing.reduce((most, bicycle) => {
+    const apart = Math.abs(whereIs(bicycle, me.route)! - me.at) - (me.build.length + bicycle.build.length) / 2;
+    return Math.max(most, PASS_ASIDE * Math.min(1, (BESIDE + SHIFTS_WITHIN - apart) / SHIFTS_WITHIN));
+  }, 0);
   return me.hasMetSomeone ? aside - swingOf(me) : Math.max(aside - swingOf(me), 0);
 }
 

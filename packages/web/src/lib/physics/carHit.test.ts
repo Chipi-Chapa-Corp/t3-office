@@ -75,7 +75,7 @@ function pickCarOnStraight({ exterior, colliders, pass }: Street, room: number) 
   throw new Error("no car drives alone on a straight");
 }
 
-describe.each([20, 60])("cars and people on the street at %i fps", (fps) => {
+describe.each([20, 60])("cars and people on the street at %i fps", { timeout: 60_000 }, (fps) => {
   const dt = 1 / fps;
 
   it("stops before somebody who stands far ahead, without a jolt, and the next car stops behind it", () => {

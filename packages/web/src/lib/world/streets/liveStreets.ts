@@ -57,6 +57,7 @@ export class LiveStreets {
   readonly #roads: readonly Quad[];
   readonly #roster: Roster;
   readonly #timetable: Timetable;
+  readonly #trips: readonly (readonly number[])[];
   readonly #watch: CrossingWatch;
   readonly #detours: Detours;
   readonly #spans = new Map<Route, readonly Span[]>();
@@ -69,6 +70,7 @@ export class LiveStreets {
     this.#roads = roads;
     this.#roster = planServices(streets);
     this.#timetable = new Timetable(streets, this.#roster.services);
+    this.#trips = this.#roster.vehicles.map((_, index) => this.#roster.services.flatMap(({ vehicle }, i) => (vehicle === index ? [i] : [])));
     this.#watch = new CrossingWatch(streets.plan.crossings);
     this.#detours = new Detours(roads);
     this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, isLate: false, braking: 0, aside: 0, isPassing: false }));
@@ -128,8 +130,9 @@ export class LiveStreets {
       const before = mover.speed;
       const leads: Lead[] = [...findHazards(mover, hazards), ...(this.#watch.isBusy ? this.#watch.findStops(mover, this.#spansOf(service.route)) : [])];
       const detour = this.#detours.find(mover);
-      vehicle.isPassing = detour !== null && (vehicle.isPassing || !mustWait(detour, mover, movers)) && detour.share > 0;
-      if (detour && !vehicle.isPassing && mustWait(detour, mover, movers)) leads.push({ room: Math.max(0, roomToWait(detour)), speed: 0 });
+      const isClear = detour !== null && (vehicle.isPassing || !mustWait(detour, mover, movers));
+      vehicle.isPassing = isClear && detour.share > 0;
+      if (detour && !isClear) leads.push({ room: Math.max(0, roomToWait(detour)), speed: 0 });
       if (late.length > 0) leads.push(...findTraffic(mover, late), ...isBarred(this.#streets, mover, late));
       const isHeld = isOver || (leads.length > 0 && isHeldBack(mover, reading, leads, dt));
       vehicle.isLate ||= isHeld && !isOver;
@@ -146,7 +149,7 @@ export class LiveStreets {
         lookAround(mover, movers);
       }
       vehicle.braking = (before - mover.speed) / dt;
-      vehicle.aside = detour && vehicle.isPassing ? detour.aside * detour.share : asideFor(mover, movers);
+      vehicle.aside = detour && vehicle.isPassing ? detour.aside * detour.share : asideFor(mover);
       if (mover.at >= service.route.path.length - 0.1 || (isOver && !vehicle.isLate)) (vehicle as Driven).mover = null;
     }
   }
@@ -154,8 +157,8 @@ export class LiveStreets {
   #seat(recordings: readonly (Recording | null)[], isOpening: boolean): void {
     this.driven.forEach((vehicle, index) => {
       if (vehicle.mover) return;
-      const trip = this.#roster.services.findIndex((service, i) => service.vehicle === index && wrap(this.#time - service.at) < Math.min(isOpening ? Infinity : ENTERS_WITHIN, recordings[i]?.seconds ?? 0));
-      if (trip < 0) return;
+      const trip = this.#trips[index]!.find((i) => wrap(this.#time - this.#roster.services[i]!.at) < Math.min(isOpening ? Infinity : ENTERS_WITHIN, recordings[i]?.seconds ?? 0));
+      if (trip === undefined) return;
       const { route, build, at } = this.#roster.services[trip]!;
       const reading = recordings[trip]!.read(wrap(this.#time - at));
       const mover: Mover = { route, build, cruise: build.cruise, alarm: 0, waited: 0, passing: [], hasMetSomeone: false, segment: route.segmentAt(reading.at), ...reading };

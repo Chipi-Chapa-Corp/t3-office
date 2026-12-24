@@ -108,13 +108,17 @@ export function mustWait({ aside, room }: Detour, me: Mover, others: readonly Mo
   if (aside < LANE_WIDTH / 2 - me.build.halfWidth) return false;
   const here = me.route.path.pointAt(me.at);
   const stretch = Math.max(0, room) + me.build.length + ONCOMING_MARGIN;
-  const moments = Array.from({ length: Math.ceil(stretch / Math.max(CREEPS, me.speed) / LOOK_EVERY) + 1 }, (_, i) => i * LOOK_EVERY);
-  return others.some((other) =>
-    moments.some((later) => {
-      const ahead = oncomingAt(here, other.route.path.pointAt(other.at + (other.speed > STANDING ? other.build.cruise : 0) * later));
+  const seconds = stretch / Math.max(CREEPS, me.speed);
+  const moments = Array.from({ length: Math.ceil(seconds / LOOK_EVERY) + 1 }, (_, i) => i * LOOK_EVERY);
+  return others.some((other) => {
+    const pace = other.speed > STANDING ? other.build.cruise : 0;
+    const spot = other.route.path.pointAt(other.at);
+    if (Math.hypot(spot.x - here.x, spot.z - here.z) > stretch + pace * (seconds + LOOK_EVERY) + LANE_WIDTH * 2) return false;
+    return moments.some((later) => {
+      const ahead = oncomingAt(here, other.route.path.pointAt(other.at + pace * later));
       return ahead !== null && ahead > -other.build.length && ahead < stretch;
-    }),
-  );
+    });
+  });
 }
 
 export const roomToWait = ({ room }: Detour): number => room - WAITS_BEFORE;
