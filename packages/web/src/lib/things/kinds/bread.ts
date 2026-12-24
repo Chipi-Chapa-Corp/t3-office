@@ -4,6 +4,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { boxBody } from "../spots.ts";
 import { clasp } from "../poses.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
+import { CRUMBS } from "../thingSounds.ts";
 
 const LENGTH = 0.25;
 const CRUMB = 0xf7e7c0;
@@ -39,7 +40,7 @@ export const bread: ThingSpec = {
     leftover: null,
     hold: { at: [-0.08, 1.12, 0.58], turn: [0.3, 1.1, 0.2], hands: [palm, null], gaze: 0.35, view: { at: [-0.1, -0.22, 0.7], turn: [0.2, 0.5, 0.5] } },
   },
-  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playCrumbs(loudness) : sounds.playBallKnock(loudness * 0.1)),
+  sound: (sounds, moment, loudness) => (moment === "step" ? sounds.play(CRUMBS, loudness) : sounds.cue("ballKnock", loudness * 0.1)),
 };
 
 function carveAfter(tosses: number): Carver {

@@ -158,13 +158,11 @@ export class Shops extends ShopRooms {
   }
 
   runCinemas(clock: number, listener: Pick<Stance, "x" | "y" | "z">, sounds: OfficeSoundEngine): void {
-    const room = this.roomAt(listener.x, listener.z, listener.y);
-    for (const cinema of this.#cinemas) cinema.run(clock, listener, cinema.shop === room, sounds);
+    for (const cinema of this.#cinemas) cinema.run(clock, listener, sounds);
   }
 
   runMachines(store: ArcadeStore, playerAt: (machine: string) => string | null, visitor: Pick<Stance, "x" | "y" | "z">, dt: number, sounds: OfficeSoundEngine): string | null {
-    const room = this.roomAt(visitor.x, visitor.z, visitor.y);
-    this.#machines?.run(store, playerAt, visitor, ({ x, z }) => this.roomAt(x, z) === room, dt, sounds);
+    this.#machines?.run(store, playerAt, visitor, dt, sounds);
     return this.#claws?.run(store, playerAt, visitor, dt, sounds) ?? null;
   }
 

@@ -1,4 +1,5 @@
-import type { OfficeSoundEngine, Outlet } from "../soundEngine.ts";
+import type { Ring } from "../audio/rings.ts";
+import type { Channel, OfficeSoundEngine, Whence } from "../soundEngine.ts";
 import { HORN } from "./controls.ts";
 import { SAMPLED_AT, synthesizeEngine } from "./engineVoice.ts";
 import type { Motor } from "./motor.ts";
@@ -17,6 +18,7 @@ const HARD = 9;
 const NOISE_SECONDS = 2;
 
 interface Voice {
+  readonly channel: Channel;
   readonly out: GainNode;
   readonly engine: AudioBufferSourceNode;
   readonly muffler: BiquadFilterNode;
@@ -26,8 +28,6 @@ interface Voice {
   readonly horn: GainNode;
   readonly sources: readonly AudioScheduledSourceNode[];
 }
-
-type Ear = Readonly<Record<"x" | "z", number>>;
 
 export class MotorSounds {
   readonly #sounds: () => OfficeSoundEngine;
@@ -40,17 +40,16 @@ export class MotorSounds {
     this.#sounds = sounds;
   }
 
-  play(motors: Motors, knocks: readonly Knock[], ear: Ear): void {
-    const outlet = this.#sounds().outlet;
-    if (!outlet) {
-      this.hush();
-      return;
-    }
-    const audible = motors.all.filter((motor) => motor.isRunning && loudnessOf(motor.pose, ear) > 0);
+  play(motors: Motors, knocks: readonly Knock[]): void {
+    const sounds = this.#sounds();
+    const audible = motors.all.filter((motor) => motor.isRunning && sounds.isHeard(heardFrom(motor)));
     for (const id of this.#voices.keys()) if (!audible.some((motor) => motor.id === id)) this.#stop(id);
-    for (const motor of audible) this.#tune(this.#voices.get(motor.id) ?? this.#start(motor, outlet), motor, loudnessOf(motor.pose, ear), outlet.ctx.currentTime);
-    this.#blow(motors.driven, outlet);
-    for (const { at: [x, z], strength } of knocks) this.#thud(outlet, Math.min(1, strength / HARD) * loudnessOf({ x, z }, ear));
+    for (const motor of audible) {
+      const voice = this.#voices.get(motor.id) ?? this.#start(motor, sounds);
+      if (voice) this.#tune(voice, motor);
+    }
+    this.#blow(motors.driven, sounds);
+    for (const { at: [x, z], strength } of knocks) sounds.at({ x, z }, HEARD_WITHIN).play(this.#thud, Math.min(1, strength / HARD));
   }
 
   hush(): void {
@@ -58,12 +57,15 @@ export class MotorSounds {
     if (this.#wind) this.#wind.gain.value = 0;
   }
 
-  #tune({ out, engine, muffler, body, skid, squeal, horn }: Voice, { speed, gain, slide, lights, model: { voice } }: Motor, loudness: number, now: number): void {
+  #tune({ channel, out, engine, muffler, body, skid, squeal, horn }: Voice, motor: Motor): void {
+    const { speed, gain, slide, lights, model: { voice } } = motor;
+    const now = channel.ctx.currentTime;
     const { revs } = revsAt(speed, gain, voice);
     const share = revs / voice.redline;
     const load = Math.max(0, Math.min(1, gain / 6));
     const slip = Math.max(0, Math.min(1, (slide - SKIDS_FROM) / 6));
-    out.gain.setTargetAtTime(loudness, now, EASE);
+    channel.place(heardFrom(motor));
+    out.gain.setTargetAtTime(1, now, EASE);
     engine.playbackRate.setTargetAtTime(revs / SAMPLED_AT, now, EASE * 1.4);
     muffler.frequency.setTargetAtTime(260 + share * 1500 + load * 1700, now, EASE);
     body.gain.setTargetAtTime(ENGINE * (0.42 + share * 0.4 + load * 0.35), now, EASE);
@@ -72,7 +74,11 @@ export class MotorSounds {
     horn.gain.setTargetAtTime(lights >= HORN ? HORN_LEVEL : 0, now, 0.012);
   }
 
-  #start({ id, model: { voice } }: Motor, { ctx, connect }: Outlet): Voice {
+  #start(motor: Motor, sounds: OfficeSoundEngine): Voice | null {
+    const { id, model: { voice } } = motor;
+    const channel = sounds.open(heardFrom(motor));
+    if (!channel) return null;
+    const { ctx, input } = channel;
     const [out, body, skid, horn, muffler, squeal] = [ctx.createGain(), ctx.createGain(), ctx.createGain(), ctx.createGain(), ctx.createBiquadFilter(), ctx.createBiquadFilter()];
     for (const { gain } of [out, body, skid, horn]) gain.value = 0;
     const engine = ctx.createBufferSource();
@@ -98,8 +104,9 @@ export class MotorSounds {
     reed.connect(horn).connect(out);
     const sources = [engine, rubber, ...reeds];
     for (const source of sources) source.start();
-    connect(out);
-    const made = { out, engine, muffler, body, skid, squeal, horn, sources };
+    engine.onended = channel.close;
+    out.connect(input);
+    const made = { channel, out, engine, muffler, body, skid, squeal, horn, sources };
     this.#voices.set(id, made);
     return made;
   }
@@ -112,27 +119,28 @@ export class MotorSounds {
     this.#voices.delete(id);
   }
 
-  #blow(own: Motor | null, { ctx, connect }: Outlet): void {
-    if (!own && !this.#wind) return;
-    this.#wind ??= this.#openWind(ctx, connect);
+  #blow(own: Motor | null, sounds: OfficeSoundEngine): void {
+    if (own) this.#wind ??= this.#openWind(sounds);
+    if (!this.#wind) return;
     const share = own ? Math.min(1, Math.abs(own.speed) / own.model.handling.topSpeed) : 0;
-    this.#wind.gain.setTargetAtTime(WIND * share * share, ctx.currentTime, EASE * 3);
+    this.#wind.gain.setTargetAtTime(WIND * share * share, this.#wind.context.currentTime, EASE * 3);
   }
 
-  #openWind(ctx: AudioContext, connect: Outlet["connect"]): GainNode {
+  #openWind(sounds: OfficeSoundEngine): GainNode | null {
+    const channel = sounds.open();
+    if (!channel) return null;
+    const { ctx, input } = channel;
     const [air, hollow, wind] = [ctx.createBufferSource(), ctx.createBiquadFilter(), ctx.createGain()];
     air.buffer = this.#noiseOf(ctx);
     air.loop = true;
     hollow.frequency.value = 620;
     wind.gain.value = 0;
-    air.connect(hollow).connect(wind);
+    air.connect(hollow).connect(wind).connect(input);
     air.start();
-    connect(wind);
     return wind;
   }
 
-  #thud({ ctx, connect }: Outlet, loudness: number): void {
-    if (loudness <= 0) return;
+  readonly #thud: Ring = (ctx, volume) => {
     const now = ctx.currentTime;
     const [crunch, dull, out, boom] = [ctx.createBufferSource(), ctx.createBiquadFilter(), ctx.createGain(), ctx.createOscillator()];
     crunch.buffer = this.#noiseOf(ctx);
@@ -140,17 +148,17 @@ export class MotorSounds {
     dull.frequency.exponentialRampToValueAtTime(180, now + 0.16);
     boom.frequency.setValueAtTime(128, now);
     boom.frequency.exponentialRampToValueAtTime(46, now + 0.2);
-    out.gain.setValueAtTime(THUD * loudness, now);
+    out.gain.setValueAtTime(THUD * volume, now);
     out.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
     crunch.connect(dull).connect(out);
     boom.connect(out);
-    connect(out);
     crunch.start(now, Math.random() * (NOISE_SECONDS - 0.4), 0.3);
     boom.start(now);
     boom.stop(now + 0.3);
-  }
+    return out;
+  };
 
-  #engineOf(ctx: AudioContext, cylinders: number): AudioBuffer {
+  #engineOf(ctx: BaseAudioContext, cylinders: number): AudioBuffer {
     const kept = this.#engines.get(cylinders);
     if (kept) return kept;
     const sound = synthesizeEngine(ctx.sampleRate, cylinders);
@@ -160,7 +168,7 @@ export class MotorSounds {
     return buffer;
   }
 
-  #noiseOf(ctx: AudioContext): AudioBuffer {
+  #noiseOf(ctx: BaseAudioContext): AudioBuffer {
     if (this.#noise) return this.#noise;
     this.#noise = ctx.createBuffer(1, ctx.sampleRate * NOISE_SECONDS, ctx.sampleRate);
     const grains = this.#noise.getChannelData(0);
@@ -169,6 +177,6 @@ export class MotorSounds {
   }
 }
 
-function loudnessOf({ x, z }: Ear, ear: Ear): number {
-  return Math.max(0, 1 - Math.hypot(x - ear.x, z - ear.z) / HEARD_WITHIN) ** 1.6;
+function heardFrom({ pose: { x, z } }: Motor): Whence {
+  return { at: { x, z }, reach: HEARD_WITHIN };
 }

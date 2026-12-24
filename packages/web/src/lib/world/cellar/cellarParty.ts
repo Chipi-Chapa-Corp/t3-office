@@ -1,6 +1,6 @@
 import { type CellarState, isPlain, type Handle, HANDLES, LEVERS, type LeverState, PLAIN_CELLAR, STAY_EVERY_MS, type Stance } from "@t3-office/protocol";
 import * as THREE from "three";
-import { type Broadcast, OPEN_AIR } from "../../boombox/loudspeakers.ts";
+import type { Broadcast } from "../../boombox/loudspeakers.ts";
 import { beatOf, CELLAR_TUNES, TUNES } from "../../boombox/tunes.ts";
 import type { OfficeSoundEngine } from "../../soundEngine.ts";
 import type { BearerBody } from "../../things/bearerBody.ts";
@@ -32,8 +32,7 @@ const TUBES_WAKE = { after: 0.3, apart: 0.13, flicker: 0.16 } as const;
 const IDLE_BEATS_PER_SECOND = 1.4;
 const POOL_LAMP = { height: 1.3, reach: 4.2, strength: 9 } as const;
 const BY_THE_WALL = { within: 0.85, closeness: 0.38 } as const;
-const HEARD = { within: 15, outside: 0.6, below: 0.95 } as const;
-const WALL = { street: 130, door: 340, ajar: 2600 } as const;
+const HEARD_WITHIN = 24;
 const BREATH_EVERY_MS = 1500;
 const SPIN = { hop: 0.045, sway: 0.035, perSecond: 2.4 } as const;
 const WASH_SHAKES = 0.25;
@@ -48,7 +47,6 @@ export interface PartyFrame {
   readonly now: number;
   readonly listener: THREE.Vector3;
   readonly eye: THREE.Vector3;
-  readonly doorOpenness: number;
   readonly sounds: OfficeSoundEngine;
   readonly particles: ParticlePool3D;
 }
@@ -133,7 +131,7 @@ export class CellarParty implements Concert {
     placements.forEach(({ asset }, i) => this.#indices.set(asset, [...(this.#indices.get(asset) ?? []), i]));
   }
 
-  live({ board, selfId, now, listener, eye, doorOpenness, sounds, particles }: PartyFrame): void {
+  live({ board, selfId, now, listener, eye, sounds, particles }: PartyFrame): void {
     const elapsed = (now - this.#now) / 1000;
     [this.#state, this.#now, this.#pulling] = [board.state, now, selfId ? { board, selfId } : null];
     const { light, ball, fog, music } = this.#state;
@@ -145,8 +143,8 @@ export class CellarParty implements Concert {
     if (isBelow) dimHall(this.#hall, THREE.MathUtils.lerp(1, DARK, dark), THREE.MathUtils.lerp(TONE.working, TONE.party, dark));
     const beat = this.#beat;
     this.#lamps = this.#lampsDuring(dark, beat);
-    this.#ring(isBelow, listener, sounds);
-    this.broadcasts = this.#broadcast(shareOf("music", music, now), listener, doorOpenness);
+    this.#ring(sounds);
+    this.broadcasts = this.#broadcast(shareOf("music", music, now));
     this.breath = null;
     if (isInside && !isPlain(this.#state) && now - this.#toldAt > STAY_EVERY_MS) {
       this.#toldAt = now;
@@ -252,22 +250,18 @@ export class CellarParty implements Concert {
     return [...work, ...party].filter(({ strength }) => strength > 0);
   }
 
-  #ring(isBelow: boolean, listener: THREE.Vector3, sounds: OfficeSoundEngine): void {
-    const near = (handle: Handle) => {
-      const spot = this.#handles.spotOf(handle);
-      return Math.max(0.15, 1 - Math.hypot(spot.x - listener.x, spot.z - listener.z) / 12);
-    };
+  #ring(sounds: OfficeSoundEngine): void {
     for (const handle of HANDLES) {
       const { at, isOn } = this.#state[handle];
       if (this.#heardAt.get(handle) === at) continue;
       this.#heardAt.set(handle, at);
-      if (!isBelow || this.#now - at > JUST_NOW_MS) continue;
-      sounds.play(handle === "steam" ? hissSteam : strikeSteel((handle === "wash" ? BUTTON_PITCH : 1) * (isOn ? 1 : 1.18)), near(handle));
+      if (this.#now - at > JUST_NOW_MS) continue;
+      sounds.at(this.#handles.spotOf(handle)).play(handle === "steam" ? hissSteam : strikeSteel((handle === "wash" ? BUTTON_PITCH : 1) * (isOn ? 1 : 1.18)));
     }
     const sloshes = Math.floor(this.#now / SLOSH_EVERY_MS);
     if (sloshes === this.#sloshes) return;
     this.#sloshes = sloshes;
-    if (isBelow && this.#state.wash.isOn) sounds.play(sloshWater, near("wash"));
+    if (this.#state.wash.isOn) sounds.at(this.#handles.spotOf("wash")).play(sloshWater);
   }
 
   #letOffSteam(particles: ParticlePool3D): void {
@@ -278,13 +272,10 @@ export class CellarParty implements Concert {
     particles.spawn({ kind: "smoke", x, y, z, vx: ahead.x + stray(), vy: 0.35 + stray(), vz: ahead.z + stray(), colorHex: 0xf2f5f5, opacity: 0.3, baseScale: 0.1, grow: 2.6, spin: 0.5, maxAge: 0.9 });
   }
 
-  #broadcast(share: number, listener: THREE.Vector3, doorOpenness: number): Broadcast[] {
+  #broadcast(share: number): Broadcast[] {
     const tune = this.#tune;
     if (!tune) return [];
-    if (this.#holds(listener)) return [{ id: "cellar", tune, loudness: share, cutoff: OPEN_AIR }];
-    const door = hatchOf(this.#cellar);
-    const near = Math.max(0, 1 - Math.hypot(door.x - listener.x, door.z - listener.z) / HEARD.within);
-    const down = isBelowStreet(this.#cellar, listener.x, listener.z, listener.y) ? THREE.MathUtils.clamp((this.#cellar.y + STAIRS.depth - listener.y) / STAIRS.depth, 0, 1) : 0;
-    return [{ id: "cellar", tune, loudness: share * near ** 1.2 * THREE.MathUtils.lerp(HEARD.outside, HEARD.below, down), cutoff: THREE.MathUtils.lerp(WALL.street, WALL.door, down) + WALL.ajar * doorOpenness * down }];
+    const { x, y, z, back } = this.#cellar;
+    return [{ id: "cellar", tune, at: { ...toWorldSpot({ x, z, rotY: this.#cellar.rotY }, 0, back / 2), y }, reach: HEARD_WITHIN, gain: share }];
   }
 }

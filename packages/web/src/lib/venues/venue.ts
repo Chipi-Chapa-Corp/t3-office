@@ -1,5 +1,6 @@
 import type { Bench, SolidShape } from "@t3-office/protocol";
 import type * as THREE from "three";
+import type { Ring } from "../audio/rings.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
 import type { Carver } from "../world/carver.ts";
@@ -68,7 +69,7 @@ export interface Furnishing<Moving extends string = string> {
   readonly lights: readonly RoomLight[];
 }
 
-export type Ring = (ctx: BaseAudioContext, volume: number) => AudioNode;
+export type { Ring };
 
 export interface Deed {
   readonly at: Vec;

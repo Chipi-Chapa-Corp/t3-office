@@ -12,7 +12,6 @@ import { SHOP } from "../shopPlan.ts";
 import { collideProps } from "../solids.ts";
 import { furnishCellar } from "./cellarFittings.ts";
 import { CellarParty } from "./cellarParty.ts";
-import { STAIRS } from "./cellarPlan.ts";
 import { Switchboard } from "./switchboard.ts";
 
 const layout = createMap(3, 3);
@@ -20,17 +19,17 @@ const { cellar } = planPlace(layout, getOfficeFootprint(layout)).plan;
 const NOW = 100_000;
 const STRIDE = 0.2;
 const JUMP = 1.2;
-const calm = { sounds: new OfficeSoundEngine(() => undefined), particles: new ParticlePool3D(new THREE.Scene()) };
-const played = vi.spyOn(calm.sounds, "play").mockReturnValue();
+const calm = { sounds: new OfficeSoundEngine(), particles: new ParticlePool3D(new THREE.Scene()) };
+const played = vi.spyOn(calm.sounds, "at");
 
 function visit(...used: Handle[]) {
   const pulled: Handle[] = [];
   const [party, board] = [new CellarParty(cellar), new Switchboard((request) => request.type === "pull_lever" && pulled.push(request.lever))];
   board.hear(used.reduce((state, handle) => ({ ...state, [handle]: { isOn: true, at: 0, pulls: 1, by: "ann" } }), PLAIN_CELLAR));
-  const standAt = (across: number, out: number, y = cellar.y, doorOpenness = 0) => {
+  const standAt = (across: number, out: number, y = cellar.y) => {
     const { x, z } = toWorldSpot(cellar, across, out);
     const listener = new THREE.Vector3(x, y, z);
-    party.live({ ...calm, board, selfId: "ann", now: NOW, listener, eye: listener, doorOpenness });
+    party.live({ ...calm, board, selfId: "ann", now: NOW, listener, eye: listener });
     return { heard: party.broadcasts[0], beat: party.beatAt(listener), stance: party.stanceAt(listener), deed: party.deedNear(listener) };
   };
   return { standAt, pulled };
@@ -50,19 +49,6 @@ describe("the party in the cellar", () => {
     expect(new Set(pulled)).toEqual(new Set(HANDLES));
     expect(played).toHaveBeenCalled();
     expect(standAt(0, (SHOP.front + cellar.back) / 2).deed).toBeNull();
-  });
-
-  it("is loud and clear in the room, a dull bass on the steps, duller on the street, and silent further away", () => {
-    const { standAt } = visit("music");
-    const beside = cellar.building.w / 2 + STAIRS.width / 2;
-    const [inside, ajar, below, above, away] = [standAt(0, -4), standAt(beside, -5, cellar.y, 1), standAt(beside, -5), standAt(beside, 1, BLOCK_Y), standAt(beside, 40, BLOCK_Y)];
-    expect(inside.heard!.loudness).toBeGreaterThan(below.heard!.loudness);
-    expect(below.heard!.loudness).toBeGreaterThan(above.heard!.loudness);
-    expect(above.heard!.loudness).toBeGreaterThan(0.1);
-    expect(away.heard!.loudness).toBe(0);
-    const cutoffs = [inside, ajar, below, above].map(({ heard }) => heard!.cutoff);
-    expect(cutoffs).toEqual(cutoffs.toSorted((a, b) => b - a));
-    expect(above.heard!.cutoff).toBeLessThan(200);
   });
 
   it("makes people dance on the floor, only nod by the wall, and leaves everybody above alone", () => {

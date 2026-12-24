@@ -1,6 +1,6 @@
 import type { OfficeLayout } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
-import { createAcousticMap, getFloor, hearSound, pickSpotOutside } from "./acoustics.ts";
+import { createAcousticMap, DOORWAY, EARTH, getFloor, hearSound, pickSpotOutside, WINDOWS } from "./acoustics.ts";
 
 const REACH = 20;
 const room = (id: string, x: number, y: number, doorY: number): OfficeLayout["rooms"][number] => ({
@@ -107,7 +107,7 @@ describe("how sound travels through the office", () => {
   });
 
   it("shelters whoever steps into a shop", () => {
-    const shop = { minX: 60, maxX: 68, minZ: 0, maxZ: 8, door: { x: 64, z: 8 }, floor: "stone" } as const;
+    const shop = { minX: 60, maxX: 68, minY: -1, maxY: 3, minZ: 0, maxZ: 8, door: { x: 64, z: 8 }, doorway: WINDOWS, facade: WINDOWS, floor: "stone" } as const;
     const city = createAcousticMap(layout, [shop]);
     expect(getFloor(city, { x: 64, z: 4 }, "grass")).toBe("stone");
     const street = { x: 64, z: 14 };
@@ -115,6 +115,19 @@ describe("how sound travels through the office", () => {
     const outside = hearSound(map, listenFrom(64, 4), street, REACH)!;
     expect(inside.gain).toBeLessThan(outside.gain);
     expect(inside.cutoff).toBeLessThan(outside.cutoff / 5);
+  });
+
+  it("lets a cellar out only through its door, and hears nobody a storey above", () => {
+    const cellar = { minX: 60, maxX: 68, minY: -4, maxY: -1, minZ: 0, maxZ: 8, door: { x: 68, y: -4, z: 4 }, facade: EARTH, floor: "stone" } as const;
+    const listenThrough = (doorway: typeof DOORWAY, listener: { x: number; y: number; z: number }) =>
+      hearSound(createAcousticMap(layout, [{ ...cellar, doorway }]), { ...listener, yaw: 0 }, { x: 64, y: -4, z: 4 }, REACH)!;
+    const byTheDoor = { x: 70, y: -4, z: 4 };
+    const inside = listenThrough(DOORWAY, { x: 65, y: -4, z: 4 });
+    const open = listenThrough(DOORWAY, byTheDoor);
+    const overhead = listenThrough(DOORWAY, { x: 58, y: 0, z: 4 });
+    expect(inside.gain).toBeGreaterThan(open.gain);
+    expect(open.cutoff).toBeGreaterThan(listenThrough({ gain: 0.6, cutoff: 300 }, byTheDoor).cutoff);
+    expect(open.gain).toBeGreaterThan(overhead.gain * 2);
   });
 
   it("never seats a bird indoors", () => {
