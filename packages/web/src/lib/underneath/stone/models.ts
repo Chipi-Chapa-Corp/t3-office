@@ -1,9 +1,11 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { advanceOf, STROKES } from "../../world/lettering.ts";
 import { SIDES } from "../../world/shopJoinery.ts";
 import { KNOCK_BEATS } from "../motif.ts";
-import { LID, TOMB } from "./sizes.ts";
+import { NOTHING } from "../solids.ts";
+import { LETTER_GAP, letterModel, LID, TOMB } from "./sizes.ts";
 
 const [WORN, POLISHED, MOSS, LICHEN, EARTH, CRACK, DARK, EMBER] = [0x7a8078, 0x9a9c8e, 0x4f6638, 0x8c8f62, 0x5a4a38, 0x232826, 0x050506, 0xff9a40] as const;
 const STONES = [0x868d85, 0x7a817a, 0x90968c, 0x7e8374] as const;
@@ -12,6 +14,8 @@ const COURSES = 2;
 const HOLLOW: Vec = [0, 0.34, LID.height];
 const CRACKED = [[-0.54, 0.02], [-0.3, 0.14], [-0.08, -0.04], [0.2, 0.09], [0.33, -0.03], [0.54, 0.07]] as const;
 const GAPE = 0.014;
+const ENGRAVED = 0x24272b;
+const GROOVE = 0.1;
 
 function mossy(a: Carver, count: number, spot: () => Vec, size = 0.05): void {
   for (let i = 0; i < count; i += 1) a.ball(size + a.random() * size, spot(), a.random() < 0.3 ? LICHEN : MOSS, 1, { stretch: [1.4, 1.1, 0.3] });
@@ -27,7 +31,14 @@ function wallOfBlocks(a: Carver, along: "x" | "y", at: number, length: number, b
   }
 }
 
+const letters: Recipes = Object.fromEntries(Object.keys(STROKES).map((letter) => [letterModel(letter), () => {
+  const a = new Carver(9001, 0);
+  a.write(letter, 1, [(advanceOf(letter) - LETTER_GAP) / 2, 0, 0], ENGRAVED, [0, 0, 0], GROOVE);
+  return a.standAs(NOTHING);
+}]));
+
 export const MODELS = {
+  ...letters,
   tomb: () => {
     const a = new Carver(9101, 0.35);
     const { width, length, height, wall } = TOMB;

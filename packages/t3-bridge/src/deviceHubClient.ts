@@ -15,7 +15,6 @@ export const DeviceOrientationSchema = z.enum([
   "portrait_upside_down",
   "landscape_right",
 ]);
-export type DeviceOrientation = z.infer<typeof DeviceOrientationSchema>;
 
 export const DeviceControlActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("home") }),

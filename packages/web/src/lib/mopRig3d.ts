@@ -17,7 +17,6 @@ const _up = new THREE.Vector3(0, 1, 0);
 const _quat = new THREE.Quaternion();
 
 const SWIVEL_Y = 0.058;
-export const FIXED_MOP_POLE_LENGTH = 1.35;
 export const MOP_MAX_REACH_LAYOUT = 34;
 const IDLE_HAND_TO_JOINT_DIST = 1.1;
 
