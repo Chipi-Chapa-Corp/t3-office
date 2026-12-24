@@ -3,10 +3,14 @@ import {
   CAR_KNOCKDOWN_MS,
   clampToWalkableOffice,
   colorForUser,
+  ELSEWHERE_REACH,
+  ELSEWHERE_X,
+  type Elsewhere,
   isPointWalkable,
   isTownSeat,
   reanchorPointForLayoutShift,
   type AvatarState,
+  type EnterElsewhere,
   type Facing,
   type FurnitureKind,
   type HeldDrink,
@@ -30,6 +34,7 @@ interface RememberedUserState {
   x: number;
   y: number;
   floor: number;
+  elsewhere: Elsewhere | null;
   facing: Facing;
   personalT3HostId: string | null;
 }
@@ -131,6 +136,7 @@ export class OfficeState {
     const nextRoomById = new Map(this.#layout.rooms.map((r) => [r.id, r]));
     const hallway = this.#layout.hallwayRect;
     for (const avatar of this.#avatars.values()) {
+      if (avatar.elsewhere) continue;
       let shifted = false;
       if (avatar.sittingOnId && !isTownSeat(avatar.sittingOnId)) {
         const delta = furnitureShifts?.get(avatar.sittingOnId);
@@ -213,9 +219,12 @@ export class OfficeState {
     const rememberedValid =
       remembered !== undefined &&
       (isPointInOffice(this.#layout, remembered.x, remembered.y, 8) || isPointWalkable(remembered.x, remembered.y, this.#layout, 0));
-    const { x, y } = rememberedValid
-      ? clampToWalkableOffice(remembered.x, remembered.y, this.#layout, 0)
-      : { x: hallway.x + 120 + offset, y: hallway.y + Math.floor(hallway.h / 2) };
+    const elsewhere = remembered?.elsewhere ?? null;
+    const { x, y } = elsewhere
+      ? remembered!
+      : rememberedValid
+        ? clampToWalkableOffice(remembered.x, remembered.y, this.#layout, 0)
+        : { x: hallway.x + 120 + offset, y: hallway.y + Math.floor(hallway.h / 2) };
     const facing = remembered?.facing ?? "down";
     const zone = findZoneAtPoint(this.#layout, x, y);
     const color = options.color ?? colorForUser(options.name);
@@ -229,6 +238,7 @@ export class OfficeState {
       elev: 0,
       perch: null,
       floor: remembered?.floor ?? 0,
+      elsewhere,
       facing,
       activeZoneId: zone ? zone.id : null,
       holdingPtt: false,
@@ -287,6 +297,7 @@ export class OfficeState {
       x: avatar.x,
       y: avatar.y,
       floor: avatar.floor,
+      elsewhere: avatar.elsewhere,
       facing: avatar.facing,
       personalT3HostId: avatar.personalT3HostId,
     });
@@ -295,7 +306,7 @@ export class OfficeState {
   moveAvatar(id: string, x: number, y: number, facing: Facing, elev = 0, floor = 0, perch: Perch | null = null): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
-    const { x: clampedX, y: clampedY } = clampToWalkableOffice(x, y, this.#layout, 0);
+    const { x: clampedX, y: clampedY } = this.#within(avatar, x, y);
     const { stance, perch: was } = avatar;
     const isStaying = perch && was
       ? perch.vehicle === was.vehicle && perch.ahead === was.ahead && perch.side === was.side
@@ -314,6 +325,27 @@ export class OfficeState {
     return avatar;
   }
 
+  enterElsewhere(id: string, { place, copy, at }: EnterElsewhere): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    const { x, y, floor, facing } = avatar;
+    avatar.elsewhere = { place, copy, from: avatar.elsewhere?.from ?? { x, y, floor, facing } };
+    return this.moveAvatar(id, at.x, at.y, at.facing, 0, at.floor);
+  }
+
+  leaveElsewhere(id: string): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar?.elsewhere) return null;
+    const { x, y, floor, facing } = avatar.elsewhere.from;
+    avatar.elsewhere = null;
+    return this.moveAvatar(id, x, y, facing, 0, floor);
+  }
+
+  #within({ elsewhere }: AvatarState, x: number, y: number): { readonly x: number; readonly y: number } {
+    if (!elsewhere) return clampToWalkableOffice(x, y, this.#layout, 0);
+    return { x: Math.max(ELSEWHERE_X - ELSEWHERE_REACH, Math.min(ELSEWHERE_X + ELSEWHERE_REACH, x)), y: Math.max(-ELSEWHERE_REACH, Math.min(ELSEWHERE_REACH, y)) };
+  }
+
   sitAvatar(
     id: string,
     furnitureId: string | null,
@@ -324,7 +356,7 @@ export class OfficeState {
   ): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;
-    const { x: clampedX, y: clampedY } = clampToWalkableOffice(x, y, this.#layout, 0);
+    const { x: clampedX, y: clampedY } = this.#within(avatar, x, y);
     avatar.x = clampedX;
     avatar.y = clampedY;
     this.#getUp(avatar);

@@ -3,6 +3,14 @@ import { designPlot } from "./houseRow.ts";
 import { FRONT } from "./levels.ts";
 import type { TownPlan } from "./townPlan.ts";
 
+const ROOM_FOR_TREE = 2.6;
+
+function growWild(town: TownPlan, kinds: readonly string[], x: number, z: number, stretch: number): void {
+  const [kind, rotY, scale] = [town.pick(kinds), town.rnd() * 6, stretch + town.rnd() * 0.5];
+  if (town.placements.some((other) => Math.hypot(other.x - x, other.z - z) < ROOM_FOR_TREE)) return;
+  town.put(kind, x, z, rotY, scale, { isShadowless: true });
+}
+
 export function layOutskirts(town: TownPlan, centerZ: number): void {
   const { wo, wi, no, ni, si, so, cityEnd, eastEnd, squareWest, upperNorth, gardenSouth, westStreetWest, quarters } = town.lines;
   const { rnd } = town;
@@ -17,7 +25,7 @@ export function layOutskirts(town: TownPlan, centerZ: number): void {
   town.landmark("opera", wi + 52, back - 2, 0, 24, 18, 0xd8d0c4);
   town.landmark("belfry", westStreetWest - 14, (ni + si) / 2, Math.PI / 2, 12, 10, 0x9c5a44);
   if (endsHere) town.landmark("minster", wi + 30, gardenSouth + 14, Math.PI, 17, 30, 0xa05a45);
-  town.landmark("brewery", (westStreetWest + wo) / 2, so + 24, Math.PI, 18, 10, 0x8d5545);
+  town.landmark("brewery", (westStreetWest + wo) / 2, so + 30, Math.PI, 18, 10, 0x8d5545);
   town.skyline([wi + 19, back], [wi + 58, back], 0);
   town.skyline([wi + 62, back - 9], [cityEnd - 8, back - 9], 0);
   town.skyline([westStreetWest + 6, back], [wo - 6, back], 0);
@@ -45,9 +53,9 @@ export function layOutskirts(town: TownPlan, centerZ: number): void {
   for (let k = 0; k < 74; k += 1) {
     const isNorth = k % 2 === 0;
     const z = (isNorth ? no - 21 : so + 20) + (isNorth ? -1 : 1) * rnd() * 46;
-    town.put(town.pick(["pine_a", "pine_a", "pine_b", "oak_b", "maple", "birch_gold", "poplar"]), meadow + 2 + rnd() * 88, z, rnd() * 6, 0.9 + rnd() * 0.5, { isShadowless: true });
+    growWild(town, ["pine_a", "pine_a", "pine_b", "oak_b", "maple", "birch_gold", "poplar"], meadow + 2 + rnd() * 88, z, 0.9);
   }
-  for (let k = 0; k < 18; k += 1) town.put(town.pick(["pine_a", "oak_a", "pine_b"]), eastEnd - 34 + rnd() * 40, ni + 2 + rnd() * (si - ni - 4), rnd() * 6, 1 + rnd() * 0.4, { isShadowless: true });
+  for (let k = 0; k < 18; k += 1) growWild(town, ["pine_a", "oak_a", "pine_b"], eastEnd - 34 + rnd() * 40, ni + 2 + rnd() * (si - ni - 4), 0.95);
   for (const [x, y, z, rotY, scale] of [[meadow - 7, 10.5, no - 24, 0.4, 0.7], [meadow + 30, 15.7, no - 4, 1.2, 0.5], [wo - 34, 22.4, no - 9, 0.9, 0.56]] as const) {
     for (const asset of ["balloon_basket", "balloon_canopy"]) town.put(asset, x, z, rotY, scale, { y, isShadowless: true });
   }

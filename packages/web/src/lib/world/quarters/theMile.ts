@@ -196,7 +196,7 @@ function lineMainStreet(town: TownPlan, { centre }: Way): void {
   const [from, to] = [nearestOn(centre, wi - ROAD_HALF, so + 52), nearestOn(centre, wi - 42.8, so + 206)];
   for (const side of [-1, 1]) {
     const stand = (along: number, fromKerb: number) => ({ ...spotOnLane(centre, along, side * (ROAD_HALF + fromKerb)), rotY: pointOn(centre, along).yaw + side * EAST });
-    const isFree = ({ x, z }: { readonly x: number; readonly z: number }) => !isInShopsWay(town.shops, x, z) && town.buildings.every((house) => Math.hypot(house.x - x, house.z - z) > 2);
+    const isFree = ({ x, z }: { readonly x: number; readonly z: number }) => !isInShopsWay(town.entrances, x, z) && town.buildings.every((house) => Math.hypot(house.x - x, house.z - z) > 2);
     for (let i = 0, along = from + (side > 0 ? 1 : 5); along < to; i += 1, along += STREET_STEP) {
       const lamp = stand(along + LAMP_AFTER_TREE, 0.4);
       town.lamp(lamp.x, lamp.z, lamp.rotY);
@@ -224,7 +224,7 @@ function lineLanes(town: TownPlan, ring: Way, at: (x: number, z: number) => Spot
     if (Math.abs(x + 42.8) <= 7) continue;
     town.lamp(...at(x, 211.6), NORTH);
     const [treeX, treeZ] = at(x + 6, 209.6);
-    if (Math.abs(x + 48.8) > 7 && !isInShopsWay(town.shops, treeX, treeZ) && town.buildings.every((house) => Math.hypot(house.x - treeX, house.z - treeZ) > 3)) town.tree("robinia", treeX, treeZ, x, 0.7);
+    if (Math.abs(x + 48.8) > 7 && !isInShopsWay(town.entrances, treeX, treeZ) && town.buildings.every((house) => Math.hypot(house.x - treeX, house.z - treeZ) > 3)) town.tree("robinia", treeX, treeZ, x, 0.7);
   }
   for (const [x, z] of [[-ROAD_HALF, 43.2], [-42.8, 214.8]] as const) {
     for (const [dx, dz, rotY] of [[-1, -1, SOUTH], [1, 1, NORTH], [-1, 1, EAST], [1, -1, WEST]] as const) town.put("traffic_light", ...at(x + dx * (ROAD_HALF + 0.4), z + dz * (ROAD_HALF + 0.4)), rotY);

@@ -8,7 +8,6 @@ import type { Foothold } from "../world/floors.ts";
 import type { Hall } from "../world/halls.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { BLOCK_Y } from "../world/levels.ts";
-import { openParcel } from "../world/parcel.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { frameCity, Place, planPlace } from "../world/place.ts";
 import { type Building, toLocalSpot, toWorldSpot } from "../world/plan.ts";
@@ -19,12 +18,12 @@ import { collideOutdoors, openColliders } from "../world/solids.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
-import { AISLE, FOUL_LINE, HALL } from "./bowling/hall.ts";
-import { DOOR, WINDOW } from "./bowling/shell.ts";
+import { AISLE, DOOR, FOUL_LINE, HALL, WINDOW } from "./bowling/hall.ts";
+import { BOWLING_HALL as LANES, STAIRS } from "./bowling/hallPlan.ts";
 import { raiseVenue } from "./livingVenue.ts";
 import { hallPremisesOf, type Premises } from "./premises.ts";
-import { LANES, STAIRS } from "./testing/lanes.ts";
-import type { Venue, VenuePack } from "./venue.ts";
+import type { Venue } from "./venue.ts";
+import { openVenue } from "./venuePack.ts";
 
 vi.mock(import("./index.ts"), async (load) => {
   const { venueOf, ...rest } = await load();
@@ -45,7 +44,7 @@ beforeAll(() => {
   const buildings = town.plan.buildings.map((building) => (building === shop.building ? house : building));
   const plan = { ...town.plan, buildings };
   place = new Place(frameCity(layout, exteriorFootprint), plan, new ShopRooms(buildings));
-  hall = place.shops.halls[0]!;
+  hall = place.shops.halls.find(({ trade }) => trade === "HOTEL")!;
 }, 120_000);
 afterAll(() => vi.unstubAllGlobals());
 
@@ -112,11 +111,11 @@ describe("a hall larger than a shop", () => {
   });
 
   it("stands its furniture and its keeper on the floor they belong to", () => {
-    const { kit, solids } = openParcel<VenuePack>(bakeVenue({ stool: carveStool }));
+    const { kit, solids } = openVenue(bakeVenue({ stool: carveStool }));
     const pieces = [0, 4, BODY_SLAB.to + 0.1].map((up) => ({ asset: "stool", at: [0, up, -8] }) as const);
     const venue: Venue = { furnish: () => ({ pieces, moving: {}, panes: [], seats: {}, keys: {}, lights: [], keeper: { at: [3, 4, -8], turn: 0 } }), run: () => ({ step: () => undefined }) };
     const [{ name, stance, room }] = hallPremisesOf([hall]) as [Premises];
-    const raising = raiseVenue(name, stance, room, { venue, kit: new Kit(kit), solids }, new BenchStore(() => undefined, () => 0));
+    const raising = raiseVenue(name, stance, room, { venue, kit: new Kit(kit), solids, walls: null }, new BenchStore(() => undefined, () => 0));
     let raised = raising.next();
     while (!raised.done) raised = raising.next();
     const standing = raised.value.colliders.all;

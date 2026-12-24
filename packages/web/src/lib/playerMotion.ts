@@ -1,5 +1,5 @@
-import { clampToWalkableOffice, type Collider, type OfficeLayout, createCollider } from "@t3-office/protocol";
-import { moveCircleThroughOffice } from "./collisions.ts";
+import { type Collider, type OfficeLayout, createCollider } from "@t3-office/protocol";
+import { keepInWorld, moveCircleThroughOffice } from "./collisions.ts";
 import { resolveSkateparkWallCollision } from "./skatepark3d.ts";
 
 export const PLAYER_COLLISION_RADIUS = 9;
@@ -26,5 +26,5 @@ export function movePlayer(
 ): { readonly x: number; readonly y: number; readonly hitWall: boolean } {
   const resolved = moveCircleThroughOffice(from, to, PLAYER_COLLISION_RADIUS, colliders, layout, elevation);
   const { x, y, hitWall } = resolveSkateparkWallCollision(from.x, from.y, resolved.x, resolved.y, elevation, layout);
-  return { ...clampToWalkableOffice(x, y, layout, EDGE_MARGIN), hitWall };
+  return { ...keepInWorld(x, y, layout, EDGE_MARGIN), hitWall };
 }

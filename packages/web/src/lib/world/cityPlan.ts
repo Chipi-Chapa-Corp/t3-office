@@ -115,8 +115,8 @@ export function raiseHills({ no, so, cityEnd, eastEnd }: TownLines): (x: number,
   };
 }
 
-export function finishPlan({ blocks, bands, paved, climbs, yards, placements, barriers, shops, things, buildings, glows }: TownPlan): QuarterPlan {
-  return { blocks, bands, paved, climbs, yards, placements: [...placements.filter(({ x, z }) => !isInShopsWay(shops, x, z)), ...barriers], things, buildings, glows: [...glows, ...buildings.flatMap(glowUplights)] };
+export function finishPlan({ blocks, bands, paved, climbs, yards, placements, barriers, entrances, things, buildings, glows }: TownPlan): QuarterPlan {
+  return { blocks, bands, paved, climbs, yards, placements: [...placements.filter(({ x, z }) => !isInShopsWay(entrances, x, z)), ...barriers], things, buildings, glows: [...glows, ...buildings.flatMap(glowUplights)] };
 }
 
 export function layMeadows(surfaces: GroundPainter, { cityEnd, westEnd, eastEnd }: TownLines, heightAt: (x: number, z: number) => number, z0: number, z1: number): void {

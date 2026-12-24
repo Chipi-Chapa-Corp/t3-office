@@ -23,6 +23,7 @@ const OUTSIDE: Readonly<Record<Exclude<Trade, "BICYCLES">, string>> = {
   ARCADE: "pavement_menu",
   ANTIQUES: "bench",
   "CAR RENTAL": "pavement_menu",
+  BOWLING: "bench",
 };
 const RACK_ROOM = 1.5;
 const RIDDEN_TO: ReadonlySet<Shop["trade"]> = new Set(["PIZZA", "RAMEN", "ARCADE", "GUITARS", "CINEMA"]);

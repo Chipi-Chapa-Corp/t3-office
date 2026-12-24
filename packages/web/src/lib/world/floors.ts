@@ -84,18 +84,27 @@ const siteOf = (plan: FloorPlan): Site => ({ plan, cover: outlineOf(plan) });
 
 export class Floors {
   readonly #own: readonly Site[];
-  #sites: readonly Site[];
+  #town: readonly Site[];
+  #elsewhere: Site | null = null;
 
   constructor(
     plans: readonly FloorPlan[],
     readonly groundAt: (x: number, z: number) => number,
   ) {
     this.#own = plans.map(siteOf);
-    this.#sites = this.#own;
+    this.#town = this.#own;
   }
 
   extend(plans: readonly FloorPlan[]): void {
-    this.#sites = [...this.#own, ...plans.map(siteOf)];
+    this.#town = [...this.#own, ...plans.map(siteOf)];
+  }
+
+  stand(plan: FloorPlan | null): void {
+    if (this.#elsewhere?.plan !== (plan ?? undefined)) this.#elsewhere = plan && siteOf(plan);
+  }
+
+  get #sites(): readonly Site[] {
+    return this.#elsewhere ? [this.#elsewhere] : this.#town;
   }
 
   riseOf({ x, z, floor }: Foothold, clock: number): number {

@@ -21,6 +21,7 @@ import type { ThingStage } from "../things/thingStage.ts";
 import type { Usables } from "../things/usables.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
+import type { Gloom } from "../elsewhere/air.ts";
 import type { Crowd } from "../people/crowd.ts";
 import type { VenueFrame } from "../venues/livingVenue.ts";
 import { type Lamp, shineLamps } from "./beam.ts";
@@ -30,12 +31,14 @@ import { Footfall } from "./footfall.ts";
 import { FountainJets } from "./fountainJets.ts";
 import { Grass } from "./grass.ts";
 import { orderKit } from "./kit.ts";
+import { wakeHouseholds } from "./households.ts";
 import type { Kit } from "./kitMesh.ts";
 import { Cutaway, type Peek } from "./cutaway.ts";
 import { type EasterEggBanner, type EasterEggBurst, type EasterEggFxState, EasterEggs, type EasterEggTriggerResult } from "./easterEggs.ts";
 import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
+import { Residents } from "../venues/residents.ts";
 import { PaintPass } from "./paintPass.ts";
 import type { Quarter } from "./quarters/quarter.ts";
 import type { QuarterStage } from "./quarters/quarterStage.ts";
@@ -45,6 +48,7 @@ import { Songbirds } from "./songbirds.ts";
 import { Bystanders } from "./stepAside.ts";
 import { laySurface, surfaceUniforms } from "./surfaces.ts";
 import { Town } from "./town.ts";
+import { hourAt } from "./townClock.ts";
 import { windUniforms } from "./wind.ts";
 
 const HAZE_CLEARANCE = 24;
@@ -53,6 +57,8 @@ const MIRROR_REACH = 1.6;
 const GLOOM = 0.86;
 const MIRROR_HINT_HEIGHT = 2.15;
 const LIGHT = { reach: 90, step: 45 } as const;
+
+export const EDGE = 0x93c5fd;
 
 export interface StageFrame {
   readonly world: BuiltOfficeWorld;
@@ -66,6 +72,7 @@ export interface StageFrame {
   readonly peek: Peek;
   readonly walkers: readonly THREE.Vector3[];
   readonly sun: THREE.DirectionalLight;
+  readonly rim: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
   readonly day: number;
   readonly rain: number;
@@ -74,6 +81,8 @@ export interface StageFrame {
   readonly timeSec: number;
   readonly clockSec: number;
   readonly hour: number;
+  readonly gloom: Gloom;
+  readonly isAway: boolean;
   readonly nowMs?: number;
   readonly playerSpot?: { readonly x: number; readonly z: number } | null;
   readonly burst?: EasterEggBurst;
@@ -146,6 +155,7 @@ export class WorldStage {
   #isStageOrdered = false;
   #lit = "";
   readonly #keepers = new Shopkeepers();
+  readonly #residents = new Residents();
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: SceneRenderer, atmosphere: ProductionAtmospherePipeline) {
     this.#scene = scene;
@@ -198,6 +208,8 @@ export class WorldStage {
     const isKitLarger = this.#kit?.serve(frame.focus);
     if (frame.things.refresh(this.#kit) || isKitLarger || isTownNew || isQuarterNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
     this.#setAir(frame);
+    this.#darken(frame);
+    for (const root of [this.#interior!.root, this.#exterior!.root, this.#town.root, frame.world.root]) root.visible = !frame.isAway;
     this.#exterior!.street?.refine(this.#camera.position);
     this.#exterior!.jets?.update(this.#camera.position, frame.timeSec);
     this.#town.refine(this.#camera.position);
@@ -212,9 +224,10 @@ export class WorldStage {
     houses.approach(frame.focus, this.#cutaway.opened);
     const { shops } = frame.place.open;
     shops.showDetailsNear(frame.focus);
-    if (frame.venues) shops.venues.step({ ...frame.venues, things: frame.things, dt, clock: frame.clockSec, hour: frame.hour, day: frame.day, focus: frame.focus });
+    if (frame.venues) shops.venues.step({ ...frame.venues, things: frame.things, dt, clock: frame.clockSec, hour: hourAt(frame.hour), day: frame.day, focus: frame.focus });
     shops.stepBlinds(dt);
     this.#keepers.step(shops, frame.crowd, frame.walkers, frame.focus, frame.timeSec, dt);
+    this.#residents.step(shops.venues.homes, frame.crowd, frame.focus, frame.clockSec, dt);
     const { cellar: below } = frame.place.plan;
     if (cellar.approach(frame.focus, frame.place.cellarDoor.openness > 0 || this.#cutaway.shareOf(below) > 0)) this.#renderer.shadowMap.needsUpdate = true;
     const room = frame.place.roomAt(frame.focus.x, frame.focus.z, frame.focus.y);
@@ -240,6 +253,7 @@ export class WorldStage {
       this.#pass.setFx(fx.matrix, fx.golden, fx.wasted, fx.chaos);
     }
     windUniforms.uWindTime.value = frame.clockSec % 3600;
+    wakeHouseholds(1 - frame.day, frame.hour, windUniforms.uWindTime.value);
   }
 
   dispose(): void {
@@ -248,6 +262,7 @@ export class WorldStage {
     this.#town.dispose();
     this.#settleQuarters([]);
     this.#keepers.dispose();
+    this.#residents.dispose();
     this.#light.dispose();
     this.#pass.dispose();
     this.#sky.dispose();
@@ -286,6 +301,31 @@ export class WorldStage {
       }
       if (pass instanceof ShaderPass && pass.uniforms.uSaturation) pass.uniforms.uSaturation.value = 1 - rain * 0.3;
     }
+  }
+
+  #darken({ gloom: { air, share }, sun, rim, hemi, day }: StageFrame): void {
+    rim.color.set(EDGE);
+    if (share === 0) return;
+    const mix = (from: number, to: number) => THREE.MathUtils.lerp(from, to, share);
+    const background = this.#scene.background as THREE.Color;
+    const fog = this.#scene.fog as THREE.Fog;
+    this.#tint.set(air.fog.color);
+    background.lerp(this.#tint, share);
+    fog.color.lerp(this.#tint, share);
+    [fog.near, fog.far] = [mix(fog.near, air.fog.from), mix(fog.far, air.fog.to)];
+    this.#sky.shroud(this.#tint, share);
+    sun.intensity *= 1 - share;
+    rim.color.lerp(this.#tint.set(air.edge.color), share);
+    rim.intensity = mix(rim.intensity, air.edge.strength);
+    hemi.color.lerp(this.#tint.set(air.ambient.color), share);
+    hemi.groundColor.lerp(this.#tint, share);
+    hemi.intensity = mix(hemi.intensity, air.ambient.strength);
+    this.#scene.environmentIntensity *= 1 - share;
+    const night = mix(1 - day, air.dark);
+    kitUniforms.uNight.value = night;
+    kitUniforms.uSkyTone.value.copy(background);
+    this.#pass.darken(mix(1 - day, air.moon));
+    for (const pass of this.#atmosphere.composer.passes) if (pass instanceof ShaderPass && pass.uniforms.uSaturation) pass.uniforms.uSaturation.value = mix(pass.uniforms.uSaturation.value as number, air.colour);
   }
 
   #seesSky(): boolean {

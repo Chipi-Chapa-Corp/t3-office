@@ -3,8 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { LONGEST_WORK } from "@t3-office/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Benches, MOST_BENCHES, MOST_WRITES_BETWEEN_SAVES, SAVED_AFTER_MS } from "./benches.ts";
+import { Benches, MOST_BENCHES, MOST_WRITES_BETWEEN_SAVES } from "./benches.ts";
 import { startOfficeServer } from "./index.ts";
+import { SAVED_AFTER_MS } from "./savedSoon.ts";
 import { TestSocket } from "./testSocket.ts";
 
 const WHEEL = "pottery-12-wheel-1";
