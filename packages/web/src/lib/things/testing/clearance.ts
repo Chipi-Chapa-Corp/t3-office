@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { type Grid, depthAt, fill, gridAround, sharedCells, windowAround } from "../../physics/testing/solid.ts";
 import { type Doll, PARTS, type Part } from "../../people/testing/doll.ts";
-import { KIT_UNIT } from "../../world/kitFormat.ts";
+import { KIT_UNIT, type PackedGeometry } from "../../world/kitFormat.ts";
 import type { Carver } from "../../world/carver.ts";
 import type { BearerBody } from "../bearerBody.ts";
 
@@ -32,8 +32,20 @@ export function solidOf(triangles: Float32Array): Solid {
 }
 
 export function solidOfCarving(make: () => Carver): Solid {
-  const { position, index } = make().build();
+  return solidOfModel(make().build());
+}
+
+export function solidOfModel({ position, index }: Pick<PackedGeometry, "position" | "index">): Solid {
   return solidOf(Float32Array.from({ length: index.length * 3 }, (_, i) => (position[index[Math.floor(i / 3)]! * 4 + (i % 3)]! / 32767) * KIT_UNIT));
+}
+
+export function solidsOf(make: (asset: string) => Solid): (asset: string) => Solid {
+  const known = new Map<string, Solid>();
+  return (asset) => {
+    const solid = known.get(asset) ?? make(asset);
+    known.set(asset, solid);
+    return solid;
+  };
 }
 
 const corner = new THREE.Vector3();

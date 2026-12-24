@@ -13,6 +13,8 @@ export interface NavGridOptions {
   readonly outdoorColliders?: readonly Collider[];
 }
 
+export const WALKS_LIKE_A_PLAYER = { cellSize: 7, agentRadius: 9 } as const satisfies NavGridOptions;
+
 export interface OfficeNavGrid {
   readonly cellSize: number;
   readonly minX: number;
