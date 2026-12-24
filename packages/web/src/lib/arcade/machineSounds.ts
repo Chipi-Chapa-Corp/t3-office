@@ -4,8 +4,8 @@ import { type CatCall, catCall, TICKS_PER_BAR } from "./chiptune.ts";
 import { barOf } from "./songbook.ts";
 
 const LATEST_ENTRY = 8;
-const MUSIC: Readonly<Record<GameName, number>> = { moon_step: 1, moon_cat: 0.4 };
-const CALL_VOLUME = 0.75;
+const MUSIC: Readonly<Record<GameName, number>> = { moon_step: 1, moon_cat: 0.55 };
+const CALL_VOLUME = 1;
 const CALLS = Object.keys(CAT_EVENTS) as CatCall[];
 
 export class MachineSounds {
