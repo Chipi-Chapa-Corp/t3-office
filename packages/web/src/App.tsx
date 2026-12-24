@@ -478,7 +478,6 @@ export function App() {
     readonly maxSips: number;
   } | null>(null);
   const [holdingDrinkBtn, setHoldingDrinkBtn] = useState(false);
-  const drinkHoldTimerRef = useRef<number | null>(null);
 
   const clientRef = useRef<RoomClient | null>(null);
   const [matchLink] = useState(() => new MatchLink((message) => clientRef.current?.send(message)));
@@ -709,10 +708,6 @@ export function App() {
       const d = self?.heldDrink ?? null;
       setSelfDrinkLabel((prev) => {
         if (!d || d.sipsLeft <= 0) {
-          if (drinkHoldTimerRef.current !== null) {
-            window.clearInterval(drinkHoldTimerRef.current);
-            drinkHoldTimerRef.current = null;
-          }
           setHoldingDrinkBtn(false);
           return null;
         }
@@ -1591,6 +1586,12 @@ export function App() {
     },
     [avatarStore],
   );
+
+  const handlePutDownDrink = (sipsLeft: number) => {
+    if (!holdingDrinkBtn) return;
+    setHoldingDrinkBtn(false);
+    handleDrinkState(false, sipsLeft);
+  };
 
   const handleFinishMiniGame = useCallback(
     (furnitureId: string, score: number, won: boolean, summary: string) => {
@@ -2961,21 +2962,9 @@ export function App() {
                 setHoldingDrinkBtn(true);
                 handleDrinkState(true, selfDrinkLabel.sipsLeft);
               }}
-              onPointerUp={() => {
-                if (!holdingDrinkBtn) return;
-                setHoldingDrinkBtn(false);
-                handleDrinkState(false, selfDrinkLabel.sipsLeft);
-              }}
-              onPointerLeave={() => {
-                if (!holdingDrinkBtn) return;
-                setHoldingDrinkBtn(false);
-                handleDrinkState(false, selfDrinkLabel.sipsLeft);
-              }}
-              onPointerCancel={() => {
-                if (!holdingDrinkBtn) return;
-                setHoldingDrinkBtn(false);
-                handleDrinkState(false, selfDrinkLabel.sipsLeft);
-              }}
+              onPointerUp={() => handlePutDownDrink(selfDrinkLabel.sipsLeft)}
+              onPointerLeave={() => handlePutDownDrink(selfDrinkLabel.sipsLeft)}
+              onPointerCancel={() => handlePutDownDrink(selfDrinkLabel.sipsLeft)}
               title={`${selfDrinkLabel.name} (hold F or hold can)`}
               aria-label={`Drink ${selfDrinkLabel.name}`}
             >
@@ -3010,23 +2999,9 @@ export function App() {
                       <rect
                         className="drink-can-liquid"
                         x="5"
-                        y={
-                          14 +
-                          42 *
-                            (1 -
-                              Math.max(
-                                0,
-                                Math.min(1, selfDrinkLabel.sipsLeft / Math.max(1, selfDrinkLabel.maxSips)),
-                              ))
-                        }
+                        y={14 + 42 * (1 - selfDrinkLabel.sipsLeft / selfDrinkLabel.maxSips)}
                         width="28"
-                        height={
-                          42 *
-                          Math.max(
-                            0,
-                            Math.min(1, selfDrinkLabel.sipsLeft / Math.max(1, selfDrinkLabel.maxSips)),
-                          )
-                        }
+                        height={42 * (selfDrinkLabel.sipsLeft / selfDrinkLabel.maxSips)}
                         fill={selfDrinkLabel.color}
                       />
                     </g>
@@ -3063,23 +3038,9 @@ export function App() {
                       <rect
                         className="drink-can-liquid"
                         x="7"
-                        y={
-                          10 +
-                          48 *
-                            (1 -
-                              Math.max(
-                                0,
-                                Math.min(1, selfDrinkLabel.sipsLeft / Math.max(1, selfDrinkLabel.maxSips)),
-                              ))
-                        }
+                        y={10 + 48 * (1 - selfDrinkLabel.sipsLeft / selfDrinkLabel.maxSips)}
                         width="30"
-                        height={
-                          48 *
-                          Math.max(
-                            0,
-                            Math.min(1, selfDrinkLabel.sipsLeft / Math.max(1, selfDrinkLabel.maxSips)),
-                          )
-                        }
+                        height={48 * (selfDrinkLabel.sipsLeft / selfDrinkLabel.maxSips)}
                         fill={selfDrinkLabel.color}
                       />
                     </g>
