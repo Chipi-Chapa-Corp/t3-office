@@ -70,7 +70,7 @@ describe("the day of the cat", () => {
     for (const aside of [30, rect.w - 30]) {
       const { cat, live } = office([{ ...placed("bench", "armchair", 0.5), x: rect.x + aside, y: rect.y + rect.h * 0.6 }]);
       live(1000);
-      const { path } = cat.getPlan();
+      const { path } = cat.getNews().plan;
       expect(path.at(-1)!.y).toBeLessThan(rect.y + rect.h);
       for (const [i, to] of path.slice(1).entries()) {
         for (let share = 0; share <= 1; share += 0.02) {

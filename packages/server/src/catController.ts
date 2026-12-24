@@ -180,8 +180,8 @@ export class CatController {
   }
 
   #leaveArms({ x, y, angle }: Walker): void {
-    const { getLayout, getFurniture, now } = this.#options;
-    const grid = buildOfficeNavGrid(getLayout(), getFurniture(), { agentRadius: CAT_RADIUS });
+    const { now } = this.#options;
+    const grid = this.#ground();
     const start = findNearestWalkablePoint(grid, x, y);
     const landings = LEAPS_OFF.turns.map((turn) => ({ x: start.x + Math.sin(angle + turn) * LEAPS_OFF.far, y: start.y + Math.cos(angle + turn) * LEAPS_OFF.far }));
     const target = landings.find((to) => hasClearLineOfSight(grid, start.x, start.y, to.x, to.y)) ?? start;
