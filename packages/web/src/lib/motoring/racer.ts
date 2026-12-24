@@ -2,6 +2,7 @@ import { Carver } from "../world/carver.ts";
 import type { Skin } from "../world/mesh.ts";
 import { mix, type Vec } from "../world/sculptor.ts";
 import { CHROME, CREAM, type Curve, DARK, follow, lacquer, PAINTED, spot } from "../world/vehicles/bodyPlan.ts";
+import { between } from "../world/vehicles/coachwork.ts";
 import { carveFarWheels, LENS, roundLamp, SIDES, STOP, TURN } from "../world/vehicles/trim.ts";
 import type { CarvedMotor } from "./carving.ts";
 import { bucketSeat, carveDial, carveHelm, column, pedals, type Trim } from "./interior.ts";
@@ -13,16 +14,24 @@ const UP = Math.PI / 2;
 const TRIM: Trim = { floor: 0.21, hide: 0xe8d5a6, seam: 0xb08a4e };
 const NAVY = lacquer(0x23365c);
 const BRASS: Skin = { color: 0xe2b34f, code: CHROME.code };
+const WORN = 0xf6d98a;
+const ENGRAVED = 0x6b4a1c;
+const STRAP = { ahead: 0.42, wide: 0.055, hide: 0x7a4a2b } as const;
+const MANIFOLDS = [1.02, 0.88, 0.74, 0.6] as const;
+const PIPE = { side: 0.5, up: 0.345, end: -0.52 } as const;
+const ROUNDEL = { ahead: 0.02, radius: 0.115, angle: 0.34, lean: 0.12 } as const;
+const ROPE = 0xe9dcc0;
+const SEAM = 0xa8976f;
 const CLOTH = 0xcdbf9e;
 const HEM = 0x2f4468;
 
 const HALF: Curve = [[-1.44, 0.03], [-1.38, 0.15], [-1.2, 0.29], [-0.9, 0.38], [-0.5, 0.43], [0.1, 0.43], [0.6, 0.38], [1.1, 0.32], [1.32, 0.24], [1.42, 0.12], [1.45, 0.02]];
 const TOP: Curve = [[-1.44, 0.5], [-1.38, 0.59], [-1.2, 0.71], [-0.9, 0.82], [-0.66, 0.87], [0.16, 0.87], [0.6, 0.81], [1.1, 0.72], [1.32, 0.63], [1.42, 0.54], [1.45, 0.46]];
 const BELLY: Curve = [[-1.44, 0.44], [-1.3, 0.28], [-1, 0.2], [1, 0.19], [1.3, 0.25], [1.45, 0.42]];
-const ROUND = 16;
-const HATCH = { front: 0.16, rear: -0.66, from: 4, to: 12 } as const;
+const ROUND = 24;
+const HATCH = { front: 0.16, rear: -0.66, from: 6, to: 18 } as const;
 const CHECKS = { front: -0.72, rear: -0.98 } as const;
-const AHEADS = [1.45, 1.42, 1.32, 1.1, 0.85, 0.6, 0.38, HATCH.front, -0.1, -0.38, HATCH.rear, CHECKS.front, -0.785, -0.85, -0.915, CHECKS.rear, -1.2, -1.38, -1.44] as const;
+const AHEADS = [1.45, 1.42, 1.38, 1.32, 1.22, 1.1, 0.97, 0.85, 0.72, 0.6, 0.38, HATCH.front, 0, -0.18, -0.38, -0.52, HATCH.rear, CHECKS.front, -0.785, -0.85, -0.915, CHECKS.rear, -1.1, -1.2, -1.3, -1.38, -1.44] as const;
 const FAR_AHEADS = [1.45, 1.32, 0.6, HATCH.front, HATCH.rear, -1.2, -1.44] as const;
 const WING = { inner: 0.455, outer: handling.halfWidth, gap: 0.055, from: 0.2, to: Math.PI - 0.12 } as const;
 
@@ -33,21 +42,22 @@ function skinOf(ahead: number, row: number, column: number): Skin {
   if (ahead > 1.4) return CHROME;
   if (ahead < CHECKS.front + 0.01 && ahead > CHECKS.rear) return (row + column) % 2 === 0 ? CREAM : NAVY;
   if (column === 0 || column === ROUND - 1) return NAVY;
-  return column === ROUND / 2 - 1 || column === ROUND / 2 ? CREAM : PAINTED;
+  return Math.abs(column + 0.5 - ROUND / 2) < 2 ? CREAM : PAINTED;
 }
 
-function hoopAt(ahead: number, every: number): Vec[] {
+function hullAt(ahead: number, angle: number, proud = 0): Vec {
   const [half, top, low] = [HALF, TOP, BELLY].map((curve) => follow(curve, ahead)) as [number, number, number];
-  return Array.from({ length: ROUND / every + 1 }, (_, i) => {
-    const angle = (Math.PI * i * every) / ROUND;
-    const across = Math.cos(angle);
-    return spot(ahead, Math.sign(across) * Math.abs(across) ** 0.75 * half, mix(low, top, Math.sin(angle) ** 0.6));
-  });
+  const across = Math.cos(angle);
+  return spot(ahead, Math.sign(across) * Math.abs(across) ** 0.75 * (half + proud), mix(low, top + proud, Math.sin(angle) ** 0.6));
+}
+
+function hoopAt(ahead: number, every: number, proud = 0): Vec[] {
+  return Array.from({ length: ROUND / every + 1 }, (_, i) => hullAt(ahead, (Math.PI * i * every) / ROUND, proud));
 }
 
 function shell(a: Carver, isFar: boolean): void {
   const aheads: readonly number[] = isFar ? FAR_AHEADS : AHEADS;
-  const every = isFar ? 2 : 1;
+  const every = isFar ? 3 : 1;
   const rows = aheads.map((ahead) => hoopAt(ahead, every));
   a.sheet(rows, spot(0, 0, 0.45), (row, column) => {
     const [ahead, at] = [aheads[row]!, column * every];
@@ -93,19 +103,81 @@ function lamps(a: Carver, isFar: boolean): void {
   roundLamp(a, isFar, "tail", spot(-1.42, 0, 0.56), 0.045, STOP, BRASS, 0.05);
 }
 
+function joinHalves(a: Carver): void {
+  const seam = (from: number, to: number) => {
+    const steps = 9;
+    a.tube(Array.from({ length: steps + 1 }, (_, i) => hullAt(mix(from, to, i / steps), UP, 0.003)), 0.0075, PAINTED.color, 5, { paint: true });
+  };
+  seam(1.38, HATCH.front + 0.04);
+  seam(HATCH.rear - 0.05, key.ahead + 0.12);
+  seam(key.ahead - 0.13, -1.4);
+  for (const [i, ahead] of [1.2, 0.92, 0.5, 0.3, -0.76, -1.26].entries()) {
+    const [x, y, z] = hullAt(ahead, UP, 0.007);
+    const s = i % 2 ? 1 : -1;
+    a.box([0.05, 0.028, 0.006], [x + s * 0.026, y, z], CHROME.color, 0.002, { code: CHROME.code, turn: [0, s * 0.12, 0] });
+    a.box([0.012, 0.04, 0.003], [x, y, z - 0.002], DARK.color);
+  }
+}
+
+function strapBonnet(a: Carver): void {
+  a.sheet([STRAP.ahead, STRAP.ahead - STRAP.wide].map((ahead) => hoopAt(ahead, 1, 0.009)), spot(STRAP.ahead, 0, 0.4), () => ({ color: STRAP.hide }), 60);
+  for (const s of SIDES) {
+    const [x, y, z] = hullAt(STRAP.ahead - STRAP.wide / 2, s > 0 ? 0.42 : Math.PI - 0.42, 0.016);
+    a.at([x, y, z], [0, s * 0.35, 0], () => {
+      for (const up of [-0.03, 0.03]) a.box([0.01, 0.07, 0.01], [0, 0, up], BRASS.color, 0.003, { code: BRASS.code });
+      for (const along of [-0.032, 0.032]) a.box([0.01, 0.01, 0.07], [0, along, 0], BRASS.color, 0.003, { code: BRASS.code });
+      a.box([0.008, 0.008, 0.05], [s * 0.004, 0, 0.004], CHROME.color, 0.002, { code: CHROME.code });
+    });
+  }
+}
+
+function pipework(a: Carver): void {
+  const polish = { code: CHROME.code } as const;
+  for (const s of SIDES) {
+    for (const ahead of MANIFOLDS) {
+      a.cylinder(0.034, 0.012, spot(ahead, s * (follow(HALF, ahead) * 0.985), 0.44), CHROME.color, 0.004, 12, { ...polish, turn: [0, s * UP, 0] });
+      a.tube([spot(ahead, s * (follow(HALF, ahead) - 0.01), 0.44), spot(ahead - 0.02, s * 0.45, 0.435), spot(ahead - 0.09, s * PIPE.side, PIPE.up + 0.03), spot(ahead - 0.16, s * PIPE.side, PIPE.up)], 0.02, CHROME.color, 8, polish);
+    }
+    a.tube([spot(MANIFOLDS[0] - 0.12, s * PIPE.side, PIPE.up), spot(-0.2, s * PIPE.side, PIPE.up), spot(-0.42, s * (PIPE.side + 0.03), PIPE.up - 0.01), spot(PIPE.end, s * (PIPE.side + 0.09), PIPE.up - 0.03)], 0.028, CHROME.color, 10, polish);
+    a.lathe([[0.03, 0], [0.036, 0.03], [0.033, 0.035], [0.024, 0.03], [0.022, 0.004]], spot(PIPE.end + 0.015, s * (PIPE.side + 0.085), PIPE.up - 0.028), CHROME.color, 12, { ...polish, turn: [-UP, 0, 0], smooth: 60 });
+    a.cylinder(0.023, 0.004, spot(PIPE.end + 0.005, s * (PIPE.side + 0.087), PIPE.up - 0.029), DARK.color, 0, 12, { turn: [-UP, 0, 0] });
+    for (const ahead of [0.3, -0.24]) a.box([0.09, 0.022, 0.016], spot(ahead, s * (PIPE.side - 0.03), PIPE.up + 0.028), CHROME.color, 0.004, polish);
+  }
+}
+
+function running(a: Carver): void {
+  for (const { at, track } of [wheels.front, wheels.rear]) {
+    a.tube([spot(at, -track, wheels.radius), spot(at, track, wheels.radius)], 0.022, DARK.color, 8);
+    const spring = (lift: number, half: number) => a.box([half * 2, 0.05, 0.012], spot(at + 0.07, 0, wheels.radius - 0.05 - lift), CHROME.color, 0.003, { code: CHROME.code });
+    [[0, 0.44], [0.014, 0.34], [0.028, 0.22]].forEach(([lift, half]) => spring(lift!, half!));
+  }
+}
+
 function printed(a: Carver): void {
   for (const s of SIDES) {
-    a.cylinder(0.15, 0.012, spot(0.62, s * 0.372, 0.5), CREAM.color, 0.003, 28, { turn: [0, s * UP, 0], code: CREAM.code });
-    a.ring(0.15, 0.007, spot(0.62, s * 0.38, 0.5), NAVY.color, 28, 4, [0, UP, 0]);
-    a.write("7", 0.19, spot(0.62, s * 0.386, 0.5), NAVY.color, [0, 0, s * UP], 0.017);
+    const [x, y, z] = hullAt(ROUNDEL.ahead, s > 0 ? ROUNDEL.angle : Math.PI - ROUNDEL.angle);
+    a.at([x, y, z], [0, -s * ROUNDEL.lean, 0], () => {
+      a.cylinder(ROUNDEL.radius, 0.012, [s * -0.004, 0, 0], CREAM.color, 0.003, 32, { turn: [0, s * UP, 0], code: CREAM.code });
+      a.ring(ROUNDEL.radius - 0.012, 0.004, [s * 0.009, 0, 0], NAVY.color, 32, 4, [0, UP, 0]);
+      a.write("7", 0.15, [s * 0.01, 0, 0], NAVY.color, [0, 0, s * UP], 0.013);
+    });
     for (const ahead of [-1.05, -0.75, -0.3, 0.25, 0.95]) a.box([0.012, 0.05, 0.03], spot(ahead, s * (follow(HALF, ahead) + 0.004), follow(BELLY, ahead) + 0.012), CHROME.color, 0.003, { code: CHROME.code });
-    for (const k of [0, 1, 2, 3]) a.box([0.012, 0.026, 0.13], spot(0.94 - k * 0.05, s * (follow(HALF, 0.94 - k * 0.05) * 0.97), 0.5), DARK.color, 0.004);
+    for (let k = 0; k < 6; k += 1) {
+      const [vx, vy, vz] = hullAt(1.06 - k * 0.058, s > 0 ? 0.95 : Math.PI - 0.95, 0.001);
+      a.box([0.13, 0.024, 0.012], [vx, vy, vz], DARK.color, 0.005, { turn: [0.3, s * 0.5, 0] });
+      a.box([0.13, 0.012, 0.014], [vx, vy - 0.014, vz + 0.004], PAINTED.color, 0.004, { paint: true, turn: [0.3, s * 0.5, 0] });
+    }
   }
-  for (const k of [-2, -1, 0, 1, 2]) a.box([0.012, 0.03, 0.2 - Math.abs(k) * 0.03], spot(1.44, k * 0.042, 0.47), BRASS.color, 0.004, { code: BRASS.code });
-  a.ball(0.028, spot(1.3, 0, 0.665), BRASS.color, 2, { code: BRASS.code, stretch: [0.7, 1.6, 1] });
+  a.at(spot(1.425, 0, 0.485), [0, 0, 0], () => {
+    a.box([0.25, 0.02, 0.2], [0, 0.004, -0.01], DARK.color, 0.03);
+    for (const k of [-3, -2, -1, 0, 1, 2, 3]) a.box([0.009, 0.026, 0.19 - Math.abs(k) * 0.016], [k * 0.032, -0.008, -0.01], BRASS.color, 0.003, { code: BRASS.code });
+    a.tube([[-0.125, -0.01, 0.05], [-0.13, -0.01, -0.03], [-0.07, -0.01, -0.12], [0.07, -0.01, -0.12], [0.13, -0.01, -0.03], [0.125, -0.01, 0.05], [0.06, -0.01, 0.1], [-0.06, -0.01, 0.1]], 0.011, BRASS.color, 6, { code: BRASS.code, isClosed: true });
+  });
+  a.lathe([[0.036, 0], [0.036, 0.012], [0.024, 0.018], [0.022, 0.034], [0.03, 0.04], [0.026, 0.05], [0, 0.056]], spot(1.24, 0, 0.665), BRASS.color, 16, { code: BRASS.code, smooth: 55 });
   a.at(spot(key.ahead, 0, key.up), [-key.lean, 0, 0], () => {
     a.cylinder(0.085, 0.05, [0, 0, -0.02], BRASS.color, 0.012, 20, { code: BRASS.code });
     a.cylinder(0.05, 0.006, [0, 0, 0.028], DARK.color, 0, 14);
+    for (let k = 0; k < 4; k += 1) a.ball(0.009, [Math.cos((k + 0.5) * UP) * 0.067, Math.sin((k + 0.5) * UP) * 0.067, 0.03], CHROME.color, 1, { code: CHROME.code });
   });
 }
 
@@ -116,16 +188,25 @@ function cockpit(a: Carver): void {
   bucketSeat(a, places[0]!, TRIM);
   carveDial(a, dials[0], 8);
   carveDial(a, dials[1], clockwork!.turns);
+  a.at(spot(0.128, 0, 0.71), [-0.3, 0, 0], () => {
+    a.box([0.19, 0.006, 0.045], [0, 0, 0], BRASS.color, 0.004, { code: BRASS.code });
+    a.write("8 TURNS", 0.024, [0, -0.005, 0], DARK.color, [0, 0, 0], 0.0022);
+  });
   pedals(a, helm, 0.44, TRIM.floor);
   column(a, helm, [0.42, 0.58]);
 }
 
 export function drawKey(a: Carver): void {
   const finish = { code: BRASS.code } as const;
-  a.cylinder(0.034, 0.3, [0, 0, -0.06], BRASS.color, 0.008, 14, finish);
-  a.cylinder(0.056, 0.035, [0, 0, 0.05], BRASS.color, 0.01, 18, finish);
-  a.ball(0.06, [0, 0, 0.28], BRASS.color, 2, { ...finish, stretch: [1.1, 0.6, 1] });
-  for (const s of SIDES) a.ring(0.125, 0.032, [s * 0.155, 0, 0.32], BRASS.color, 28, 8, [UP, 0, 0]);
+  a.lathe([[0.036, -0.06], [0.036, 0.03], [0.052, 0.036], [0.058, 0.048], [0.052, 0.06], [0.036, 0.068], [0.031, 0.1], [0.031, 0.15], [0.042, 0.158], [0.046, 0.17], [0.04, 0.182], [0.03, 0.19], [0.036, 0.22]], [0, 0, 0], BRASS.color, 24, { ...finish, smooth: 45 });
+  for (const s of SIDES) {
+    a.ring(0.122, 0.03, [s * 0.15, 0, 0.32], BRASS.color, 40, 10, [UP, 0, 0]);
+    a.ring(0.122, 0.009, [s * 0.15, -0.029, 0.32], WORN, 40, 5, [UP, 0, 0]);
+    a.ring(0.122, 0.009, [s * 0.15, 0.029, 0.32], WORN, 40, 5, [UP, 0, 0]);
+    a.ball(0.02, [s * 0.302, 0, 0.32], WORN, 2, { ...finish, stretch: [0.8, 1.3, 1.3] });
+  }
+  a.box([0.1, 0.05, 0.16], [0, 0, 0.29], BRASS.color, 0.022, finish);
+  for (const turn of [0, Math.PI]) a.at([0, 0, 0.29], [0, 0, turn], () => a.write("WIND", 0.03, [0, -0.026, 0], ENGRAVED, [0, 0, 0], 0.003));
 }
 
 export function carveKey(): Carver {
@@ -150,9 +231,22 @@ export function carveCover(): Carver {
     });
   });
   a.sheet(sheet, spot(0, 0, 0.4), (_, column) => ({ color: column === 0 || column === columns - 1 ? HEM : CLOTH }), 65);
+  const lifted = ([x, y, z]: Vec): Vec => [x * 1.004, y, z + 0.003];
+  const middle = columns / 2;
+  a.tube(sheet.slice(1, -1).map((row) => lifted(row[middle]!)), 0.006, SEAM, 5);
+  for (const row of [8, 21]) a.tube(sheet[row]!.slice(1, -1).map(lifted), 0.006, SEAM, 5);
+  const roped = (column: number) => sheet.slice(2, -2).map((row) => between(row[column]!, row[column + (column === 0 ? 1 : -1)]!, 0.55)).map(([x, y, z]): Vec => [x * 1.012, y, z]);
+  a.mirrored(() => a.tube(roped(0), 0.011, ROPE, 6));
   a.at(spot(key.ahead, 0, follow(COVER_TOP, key.ahead) + 0.004), [-0.12, 0, 0], () => {
-    a.cylinder(0.075, 0.012, [0, 0, 0], DARK.color, 0, 20);
-    a.ring(0.082, 0.014, [0, 0, 0.012], BRASS.color, 24, 6);
+    a.cylinder(0.075, 0.012, [0, 0, 0], DARK.color, 0, 28);
+    a.lathe([[0.076, 0], [0.076, 0.014], [0.086, 0.022], [0.1, 0.016], [0.106, 0]], [0, 0, 0], BRASS.color, 32, { code: BRASS.code, smooth: 60, isOpen: true });
+  });
+  a.at(spot(1.6, 0.22, 0.4), [-0.12, 0.09, 0], () => {
+    a.box([0.3, 0.006, 0.13], [0, 0, 0], CREAM.color, 0.002);
+    a.cylinder(0.011, 0.008, [-0.128, 0.004, 0.04], BRASS.color, 0, 12, { code: BRASS.code, turn: [UP, 0, 0] });
+    a.tube([[-0.128, -0.008, 0.04], [-0.14, 0.01, 0.12], [-0.1, 0.09, 0.2]], 0.004, ROPE, 4);
+    a.write("NOT FOR HIRE", 0.028, [0.012, -0.005, 0.012], NAVY.color, [0, 0, 0], 0.0026);
+    a.write("NO KEY", 0.02, [0.012, -0.005, -0.034], 0xb03a2e, [0, 0, 0], 0.002);
   });
   return a;
 }
@@ -168,6 +262,10 @@ export function carveRacer(isFar: boolean): CarvedMotor {
     body.box([0.46, 0.15, 0.6], spot(places[0]!.ahead - 0.235, 0, 0.6), TRIM.hide);
     carveFarWheels(body, wheels, wheels.width);
   } else {
+    joinHalves(body);
+    strapBonnet(body);
+    pipework(body);
+    running(body);
     printed(body);
     cockpit(body);
   }
