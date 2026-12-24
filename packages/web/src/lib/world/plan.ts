@@ -24,9 +24,6 @@ export interface Placement {
   readonly isShadowless?: boolean;
 }
 
-const inCentimetres = (metres: number): string => `${metres < 0 ? "n" : ""}${Math.abs(Math.round(metres * 100))}`;
-export const nameOfPlace = ({ asset, x, y, z }: Placement): string => [asset, ...[x, y, z].map(inCentimetres)].join("-");
-
 export interface Stance {
   readonly x: number;
   readonly y: number;
@@ -56,7 +53,7 @@ export type LandmarkKind = "gate" | "church" | "water_tower" | "skybridge" | "ba
 
 export type AccentKind = "cathedral" | "minster" | "belfry" | "opera" | "brewery";
 
-export type BuildingKind = "shop" | "civic" | "cinema" | "backdrop" | "horizon" | "mural" | LandmarkKind | AccentKind;
+export type BuildingKind = "shop" | "civic" | "cinema" | "backdrop" | "horizon" | "mural" | "shopping_centre" | LandmarkKind | AccentKind;
 
 export type HouseStyle = "terrace" | "boulevard" | "canal" | "painted" | "deco" | "loft" | "timber";
 

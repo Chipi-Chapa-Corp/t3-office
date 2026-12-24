@@ -1,8 +1,9 @@
 import type { ThingSpot } from "@t3-office/protocol";
 import type { BenchStore } from "../benchStore.ts";
 import type { KitBatch } from "../world/kitBatch.ts";
-import { nameOfPlace, type Placement } from "../world/plan.ts";
+import type { Placement } from "../world/plan.ts";
 import { fixedSpec } from "./fixed.ts";
+import { nameOfPlace } from "./goods.ts";
 import { restOn } from "./spots.ts";
 import type { FoundThing } from "./thingStage.ts";
 import { type Use, useOf } from "./uses.ts";

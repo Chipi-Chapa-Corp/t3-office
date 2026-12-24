@@ -46,13 +46,15 @@ export function isEditableElement(target: EventTarget | EditableLikeNode | null)
   return false;
 }
 
+const isDeskOpen = (): boolean => typeof document !== "undefined" && document.querySelector("[data-takes-all-keys]") !== null;
+
 export function isEditableKeyboardEvent(
   event: Pick<ShortcutKeyEventLike, "target">,
   activeElement: EventTarget | EditableLikeNode | null = typeof document !== "undefined"
     ? document.activeElement
     : null,
 ): boolean {
-  return isEditableElement(event.target) || isEditableElement(activeElement);
+  return isEditableElement(event.target) || isEditableElement(activeElement) || isDeskOpen();
 }
 
 export function hasShortcutModifier(

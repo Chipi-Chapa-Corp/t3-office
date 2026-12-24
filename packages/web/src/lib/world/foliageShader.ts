@@ -1,5 +1,5 @@
 import { BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_CORNERS, LEAF_FLEX, LEAF_KINDS, LEAF_SIZES, LEAF_SKIN, type LeafKind, MATTE_CODE, TO_UNIT } from "./kitFormat.ts";
-import { NOISE_GLSL } from "./surfaces.ts";
+import { NOISE_GLSL } from "./noiseShader.ts";
 
 export const THINNING = [
   { from: 44, gone: 60, growth: Math.SQRT2 - 1 },
@@ -262,20 +262,6 @@ vec3 barkTone(vec3 tone, int bark, vec3 spot, vec3 normal) {
 }
 `;
 
-export const LEAF_GLOSS_GLSL = `
-if (leafLit > 0.5) {
-  material.specularColorBlended *= 0.25;
-  material.specularF90 = 0.15;
-}
-`;
-
-const MIRRORED = "vec3 iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );";
-
-export const LEAF_SKY = [
-  MIRRORED,
-  "vec3 iblRadiance = iblIrradiance * RECIPROCAL_PI;\n\tif ( leafLit < 0.5 ) iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );",
-] as const;
-
-export const LEAF_LIGHT = `#define GLINT_SHARE ( 1.0 - leafLit )
-#define FACING_LIGHT( slope, toLight ) mix( saturate( slope ), saturate( slope * 0.68 + 0.32 ) + 0.55 * pow( saturate( - dot( lampView.toEye, toLight ) ), 3.0 ), leafLit )
+export const LEAF_LIGHT = `#define GLOSS_SHARE ( 1.0 - leafLit )
+#define FACING_LIGHT( slope, toLight ) mix( saturate( slope ), saturate( slope * 0.68 + 0.32 ) + 0.55 * pow( saturate( - dot( toEye, toLight ) ), 3.0 ), leafLit )
 `;
