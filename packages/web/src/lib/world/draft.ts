@@ -67,12 +67,12 @@ export class Draft {
     this.close();
   }
 
-  halve(world: readonly number[], side: 1 | -1, skins: unknown[] | null): Half {
+  halve(world: readonly number[], skins: unknown[] | null): Half {
     const { points, corners, ends } = this;
     let low = Infinity;
     let high = -Infinity;
     for (let point = 0; point < this.pointCount; point += 1) {
-      const x = side * (world[0]! * points[point * 3]! + world[4]! * points[point * 3 + 1]! + world[8]! * points[point * 3 + 2]! + world[12]!);
+      const x = world[0]! * points[point * 3]! + world[4]! * points[point * 3 + 1]! + world[8]! * points[point * 3 + 2]! + world[12]!;
       across[point] = x;
       if (x < low) low = x;
       if (x > high) high = x;

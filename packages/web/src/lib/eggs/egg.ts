@@ -28,6 +28,13 @@ export interface Flyer extends Spot {
   readonly id: string;
 }
 
+export interface Car extends Spot {
+  readonly id: string;
+  readonly yaw: number;
+  readonly speed: number;
+  readonly isYours: boolean;
+}
+
 export interface EggFrame {
   readonly dt: number;
   readonly clock: number;
@@ -39,6 +46,7 @@ export interface EggFrame {
   readonly you: You | null;
   readonly others: readonly Passer[];
   readonly flying: readonly Flyer[];
+  readonly cars: readonly Car[];
 }
 
 export interface Fx {
@@ -88,6 +96,7 @@ export interface Hud {
 
 export interface Choice {
   readonly digit: number;
+  readonly isAtWheel?: true;
   press(): void;
 }
 

@@ -97,7 +97,7 @@ export class Eggs {
       ...at("valheim_portal", (gate) => new Runes(stage, gate, lot.find("valheim_runestone"), lot)),
       ...at("twin_peaks_sign", (sign) => new Lodge(stage, sign, lot.find("twin_peaks_log"), lot.find("twin_peaks_shrine"))),
       ...at("tardis", (box) => new PoliceBox(stage, box, lot)),
-      ...at("delorean", (car) => new TimeMachine(stage, car, lot)),
+      ...at("skid_marks", (home) => new TimeMachine(stage, home, lot)),
       ...(pond ? [new Goose(stage, lot, pond, pond.r + AROUND_THE_POND)] : []),
       ...(barn ? [new Saucer(stage, lot, { x: barn.x, y: 0, z: barn.z - barn.d * 0.5 })] : []),
     ];
@@ -142,7 +142,7 @@ export class Eggs {
   press(code: string): boolean {
     this.#cheat.type(code);
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code)?.[1];
-    const choice = digit === undefined || this.#you?.isSeated ? undefined : this.#eggs.flatMap(({ choices = [] }) => choices).findLast((each) => each.digit === Number(digit));
+    const choice = this.#eggs.flatMap(({ choices = [] }) => choices).findLast(({ digit: each, isAtWheel = false }) => each === Number(digit) && isAtWheel === (this.#you?.isSeated ?? false));
     choice?.press();
     return choice !== undefined;
   }

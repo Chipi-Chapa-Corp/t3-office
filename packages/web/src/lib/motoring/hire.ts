@@ -1,8 +1,10 @@
 import type { ModelName } from "./models.ts";
 
+type HiredModel = Exclude<ModelName, "delorean">;
+
 export interface HiredCar {
   readonly name: string;
-  readonly model: ModelName;
+  readonly model: HiredModel;
   readonly paint: number;
 }
 
@@ -17,7 +19,7 @@ export const FOR_HIRE = [
 export const UNDER_COVER: HiredCar = { name: "racer-1", model: "racer", paint: 0xc9382c };
 export const CALL = { blinkMs: 740, blinks: 2, everyMs: 740 * 9, eagerMs: 740 * 6 } as const;
 
-export const keyOf = ({ model }: Pick<HiredCar, "model">): `key_${ModelName}` => `key_${model}`;
+export const keyOf = ({ model }: Pick<HiredCar, "model">): `key_${HiredModel}` => `key_${model}`;
 
 export const isCalling = (now: number): boolean => now % CALL.everyMs < CALL.blinkMs * CALL.blinks;
 export const isFlashing = (now: number): boolean => now % CALL.blinkMs <= CALL.blinkMs / 2;

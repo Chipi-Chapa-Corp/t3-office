@@ -5,7 +5,7 @@ import { inscribe } from "./joinery.ts";
 
 const [CHAR, SCORCH] = [0x14110f, 0x2c2520] as const;
 const [HEART, TONGUE, EMBER] = [0xffc04a, 0xf4681c, 0xe8560f] as const;
-const TRACK = 0.66;
+const TRACK = 0.75;
 const [HEAD, TAIL] = [-1.4, 3.2] as const;
 const FIRES = [[2.38, 2.7], [2.78, 3.16]] as const;
 const STEPS = 14;

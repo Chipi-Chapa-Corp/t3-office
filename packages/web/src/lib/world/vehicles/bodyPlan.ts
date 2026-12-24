@@ -64,7 +64,6 @@ export interface BodyPlan {
   readonly sill: Curve;
   readonly rails: readonly Rail[];
   readonly crown: number;
-  readonly hasFlatDeck?: true;
   readonly arches: readonly Arch[];
   readonly cabin: Opening;
   readonly doorways?: Doorways;

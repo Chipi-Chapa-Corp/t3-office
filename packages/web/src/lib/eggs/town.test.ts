@@ -1,10 +1,16 @@
+import { WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { BenchStore } from "../benchStore.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { MODELS as FURNITURE, stubBrowser } from "../physics/testing/realModels.ts";
 import { loadModel } from "../modelLoader.ts";
+import { blockOf } from "../motoring/bump.ts";
+import { Chassis, CLIMBS, restOn } from "../motoring/chassis.ts";
+import { parkHidden } from "../motoring/homes.ts";
+import { MODELS as MODELS_OF_CARS } from "../motoring/models.ts";
 import { Kit } from "../world/kitMesh.ts";
+import type { Neighbourhood } from "../world/neighbourhood.ts";
 import { packProps } from "../world/propPack.ts";
 import { drawTown } from "../world/testing/openTown.ts";
 import type { EggFrame, Lot, Spot } from "./egg.ts";
@@ -16,16 +22,17 @@ import { Playground } from "./testing/playground.ts";
 
 const NEEDS_NOBODY: readonly EggSpot[] = ["platform_934", "stonks_board", "payphone", "deadlock_urn", "valheim_portal"];
 
+let town: Neighbourhood;
 let lot: Lot;
 let eggs: Eggs;
 let ground: Playground;
-const walk = (at: Spot, clock: number): EggFrame => ({ dt: 1 / 60, clock, clockMinute: 0, night: 1, rain: 0, eye: new THREE.Vector3(at.x, 10, at.z + 10), focus: new THREE.Vector3(at.x, at.y, at.z), you: { ...ground.you, ...at }, others: [], flying: [] });
+const walk = (at: Spot, clock: number): EggFrame => ({ dt: 1 / 60, clock, clockMinute: 0, night: 1, rain: 0, eye: new THREE.Vector3(at.x, 10, at.z + 10), focus: new THREE.Vector3(at.x, at.y, at.z), you: { ...ground.you, ...at }, others: [], flying: [], cars: [] });
 
 beforeAll(async () => {
   stubBrowser();
   await Promise.all(FURNITURE.map((model) => loadModel(model)));
   const layout = createMap(3, 3);
-  const town = drawTown(layout);
+  town = drawTown(layout);
   const { garden: { pond }, plan: { buildings } } = town;
   lot = surveyLot(town, layout);
   ground = new Playground([]);
@@ -53,6 +60,21 @@ describe("the hidden games in the real town", () => {
       return eggs.offerNear({ isForGifts: false }) === null && eggs.hud === null;
     });
     expect(silent).toEqual([]);
+  });
+
+  it("have a car that pulls out into the street without touching anything", () => {
+    const [home] = parkHidden(town);
+    const { handling } = MODELS_OF_CARS[home!.model];
+    const heightAt = (x: number, z: number) => town.sampleGroundY(x, z);
+    const chassis = new Chassis(handling, { ...home!, ...restOn({ heightAt }, home!, handling) });
+    const still = town.open.colliders.filter(({ x, y, top }) => top > CLIMBS && Math.hypot(x * WORLD_SCALE - home!.x, y * WORLD_SCALE - home!.z) < 30).map(blockOf);
+    let hit = 0;
+    for (let frame = 0; frame < 150; frame += 1) {
+      chassis.drive({ drive: 0.4, steer: 0, isHandbrakeOn: false }, { heightAt, gripAt: () => 1, dragAt: () => 0, still, moving: [] }, 1 / 60);
+      hit = Math.max(hit, chassis.takeHit());
+    }
+    expect(hit).toBe(0);
+    expect(Math.hypot(chassis.body.x - home!.x, chassis.body.z - home!.z)).toBeGreaterThan(5);
   });
 
   it("leave whoever walks elsewhere alone", () => {

@@ -10,7 +10,6 @@ import { changeMyMindDesk, forrestGumpCase, sadKeanuSnack } from "./eggProps/roa
 import { skidMarks } from "./eggProps/skidMarks.ts";
 import { platform934 } from "./eggProps/station.ts";
 import { stormDrain } from "./eggProps/stormDrain.ts";
-import { delorean } from "./eggProps/timeMachine.ts";
 import { twinPeaksSign } from "./eggProps/townSign.ts";
 import { companionCube } from "./eggProps/weightedCube.ts";
 import { CREAM, disc, IRON, LIT, SIDES, STEEL, UP, WALNUT, WHITE } from "./shopJoinery.ts";
@@ -30,7 +29,6 @@ const PINE_GREEN = 0x29593a;
 const HAT_BROWN = 0x563924;
 
 export const TOWN_EASTER_EGG_PROPS = {
-  delorean,
   tardis,
   shrek_outhouse: shrekOuthouse,
   monolith_2001: monolith2001,
