@@ -17,7 +17,7 @@ export const MODELS = {
     station_bench: [block(-1, 1, -0.28, 0.4, 0.95)],
   }),
   ...stating(INTERIOR_MODELS, {
-    ...airy("shell", "ceiling_lamp", "end_wall", "gangway", "strap", "old_ticket", "water", "rainfall", "umbrella", "lantern", "wheat", "path", "stars", "moon", "beanstalk", "thermos", "mop", "cake", "chandelier", "moon_lamp", "empty_box", "shelf", "cab", "brake", "drivers_cap", "cab_key", "model_town", "streak", "tunnel", "roof"),
+    ...airy("shell", "ceiling_lamp", "end_wall", "gangway", "strap", "old_ticket", "water", "rainfall", "umbrella", "lantern", "wheat", "path", "stars", "moon", "beanstalk", "thermos", "mop", "cake", "chandelier", "moon_lamp", "empty_box", "shelf", "cab", "brake", "uniform_cap", "cab_key", "streak", "tunnel", "roof"),
     seats: [seat(-0.78, -1), seat(-0.78, 1), seat(0.78, -1), seat(0.78, 1)],
     reader: [pillar(0.26, 1.4)],
     door_row: [block(-INSIDE.section / 2, INSIDE.section / 2, HALF - 0.4, HALF, 2.5), block(-INSIDE.section / 2, INSIDE.section / 2, -HALF, 0.4 - HALF, 2.5)],
@@ -33,5 +33,5 @@ export const MODELS = {
     house_tall: [block(-1.15, 1.15, -1.1, 1.1, 3.7)],
     matchbox_tower: [block(-1.05, 1.05, -0.7, 0.7, 4.2)],
   }),
-  ...stating(STAFF_MODELS, airy("conductor", "conductor_arm", "conductor_cap")),
+  ...stating(STAFF_MODELS, airy("conductor", "conductor_arm")),
 } satisfies Recipes;

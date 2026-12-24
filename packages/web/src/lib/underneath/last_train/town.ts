@@ -97,10 +97,10 @@ export const TOWN_MODELS = {
     }
     for (const [x, y, size] of knots) for (let ring = 1; ring < 4; ring += 1) stripe(a, sweep(15, (share) => [x + Math.cos(share * TAU) * size * 0.2 * ring, y + Math.sin(share * TAU) * size * 0.13 * ring]), () => 0.05, 0.005, GRAIN);
     stripe(a, sweep(40, (share) => [-22 + share * 44, 4]), () => 18, 0.007, GREEN);
-    for (let i = 0; i < 30; i += 1) {
-      const isEdge = i < 27;
-      const at: Spot = isEdge ? [-21 + i * 1.6 + a.random() * 0.5, -5 + (a.random() - 0.5) * 1.3] : [(a.random() - 0.5) * 32, -3.5 + a.random() * 13];
-      brush(a, at, 3 + a.random() * 2, 1.3 + a.random() * 0.8, STREET.lean + UP + (a.random() - 0.5) * 0.5, 0.01 + i * 0.0004, blend(GREEN, GREEN_PALE, isEdge ? a.random() * 0.25 : 0.2 + a.random() * 0.5));
+    for (let i = 0; i < 24; i += 1) {
+      const isEdge = i < 20;
+      const at: Spot = isEdge ? [-21 + i * 2.15 + a.random() * 0.5, -5 + (a.random() - 0.5) * 1.3] : [(a.random() - 0.5) * 32, -3.5 + a.random() * 13];
+      brush(a, at, 3 + a.random() * 2, 1.7 + a.random() * 0.9, STREET.lean + UP + (a.random() - 0.5) * 0.5, 0.01 + i * 0.0004, blend(GREEN, GREEN_PALE, isEdge ? a.random() * 0.25 : 0.2 + a.random() * 0.5));
     }
     a.at([STREET.middle[0], STREET.middle[1], 0], [0, 0, STREET.lean], () => {
       a.box([STREET.wide, STREET.long, 0.05], [0, 0, 0.04], SAND, 0.01);
@@ -160,7 +160,7 @@ export const TOWN_MODELS = {
   brush_tree: () => {
     const a = new Carver(5414, 0.4);
     a.lathe([[0.42, 0], [0.44, 0.04], [0.3, 0.09], [0.06, 0.11]], [0, 0, 0], BRASS, 20, { smooth: 40 });
-    for (const turn of [0, Math.PI]) a.tube(Array.from({ length: 12 }, (_, i): Vec => [Math.cos(i * 1.3 + turn) * 0.035, Math.sin(i * 1.3 + turn) * 0.035, 0.1 + i * 0.08]), 0.028, LEAD, 5);
+    for (const turn of [0, Math.PI]) a.tube(Array.from({ length: 8 }, (_, i): Vec => [Math.cos(i * 1.3 + turn) * 0.035, Math.sin(i * 1.3 + turn) * 0.035, 0.1 + i * 0.12]), 0.03, LEAD, 4);
     for (let tier = 0; tier < 5; tier += 1) {
       const [far, z] = [0.82 - tier * 0.15, 0.75 + tier * 0.42];
       for (let i = 0; i < 10; i += 1) {

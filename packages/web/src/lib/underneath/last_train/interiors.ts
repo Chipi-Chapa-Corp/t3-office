@@ -104,7 +104,7 @@ export const INTERIOR_MODELS = {
   },
   rainfall: () => {
     const a = new Carver(5221, 0);
-    for (let i = 0; i < 70; i += 1) {
+    for (let i = 0; i < 50; i += 1) {
       const [x, y, z] = [(a.random() - 0.5) * INSIDE.section, (a.random() - 0.5) * (INSIDE.wide - 0.2), a.random() * INSIDE.high];
       a.tube([[x, y, z], [x, y, z + 0.12 + a.random() * 0.13]], 0.0032, 0xa9d3da, 3, i % 3 === 0 ? LIT : {});
     }
@@ -130,7 +130,7 @@ export const INTERIOR_MODELS = {
   wheat: () => {
     const a = new Carver(5230, 0.4);
     a.box([INSIDE.section, INSIDE.section, 0.12], [0, 0, -0.06], 0x2b2114);
-    for (let i = 0; i < 44; i += 1) {
+    for (let i = 0; i < 40; i += 1) {
       const [x, y, high] = [(a.random() - 0.5) * 2.6, (a.random() - 0.5) * 2.6, 0.62 + a.random() * 0.36];
       const [bx, by] = [(a.random() - 0.5) * 0.24, (a.random() - 0.5) * 0.24];
       const tip: Vec = [x + bx, y + by, high];
@@ -148,7 +148,7 @@ export const INTERIOR_MODELS = {
   },
   stars: () => {
     const a = new Carver(5232, 0);
-    for (let i = 0; i < 150; i += 1) {
+    for (let i = 0; i < 110; i += 1) {
       const wide = 0.03 + a.random() ** 4 * 0.12;
       a.quad(wide, wide, [(a.random() - 0.5) * 26, (a.random() - 0.5) * 60, a.random() * 1.5], blend(0xffffff, 0x9fc0ff, a.random()), { ...LIT, turn: [UP, 0, a.random() * UP] });
     }
@@ -162,7 +162,7 @@ export const INTERIOR_MODELS = {
   beanstalk: () => {
     const a = new Carver(5234, 0.5);
     const twist = (i: number, side: number): Vec => [Math.cos(i * 0.9 + side) * 0.13, Math.sin(i * 0.9 + side) * 0.13, i * 0.24];
-    for (const side of [0, 2.1, 4.2]) a.tube(Array.from({ length: 16 }, (_, i) => twist(i, side)), 0.05, 0x3f6b34, 5);
+    for (const side of [0, 2.1, 4.2]) a.tube(Array.from({ length: 11 }, (_, i) => twist(i * 1.5, side)), 0.05, 0x3f6b34, 5);
     for (let i = 1; i < 15; i += 1) a.leaf(0.55, 0.3, twist(i, i), [0.25, 0, i * 2.4], 0x8fbf4f, 0x3f6b34, 0.6);
     return a;
   },
@@ -223,9 +223,13 @@ export const INTERIOR_MODELS = {
   },
   thermos: () => {
     const a = new Carver(5253, 0.1);
-    a.cylinder(0.055, 0.24, [0, 0, 0], 0x7c2b2b, 0.01, 14);
-    a.cylinder(0.05, 0.07, [0, 0, 0.24], STEEL, 0.01, 14);
-    a.ring(0.05, 0.009, [0.07, 0, 0.14], STEEL, 10, 5, [UP, 0, 0]);
+    a.lathe([[0.05, 0], [0.056, 0.005], [0.056, 0.014], [0.0535, 0.018]], [0, 0, 0], STEEL, 22, { smooth: 40 });
+    a.lathe([[0.0535, 0.018], [0.0535, 0.205], [0.048, 0.222], [0.043, 0.23]], [0, 0, 0], 0x7c2b2b, 22, { smooth: 60, isOpen: true });
+    for (const z of [0.045, 0.052, 0.18]) a.lathe([[0.0539, z], [0.0539, z + 0.004]], [0, 0, 0], ENAMEL, 22, { isOpen: true });
+    a.lathe([[0.046, 0.228], [0.049, 0.232], [0.048, 0.29], [0.045, 0.298], [0, 0.3]], [0, 0, 0], STEEL, 22, { smooth: 50 });
+    a.lathe([[0.0485, 0.24], [0.0505, 0.243], [0.0485, 0.246]], [0, 0, 0], STEEL, 22, { isOpen: true, smooth: 60 });
+    a.tube([[0.047, 0, 0.28], [0.072, 0, 0.278], [0.08, 0, 0.264], [0.072, 0, 0.25], [0.048, 0, 0.248]], 0.0045, STEEL, 6);
+    print(a, "1", 0.05, [0, -0.0545, 0.115], ENAMEL, [0, 0, 0], 0.006);
     return a;
   },
   cake: () => {
@@ -265,26 +269,9 @@ export const INTERIOR_MODELS = {
     for (let i = 0; i < 60; i += 1) a.quad(0.008, 0.062, [-TABLE.long / 2 + (i + 0.5) * (TABLE.long / 60), -0.22, TABLE.high + 0.0135], WOOD_DARK, { turn: [-UP, 0, 0] });
     return a;
   },
-  model_town: () => {
-    const a = new Carver(5274, 0.02);
-    a.at([0, 0, 0], [0, 0, 0], () => {
-      for (let i = 0; i < 26; i += 1) {
-        const angle = i * 2.4;
-        const far = 0.055 * Math.sqrt(i);
-        const high = 0.03 + a.random() * 0.045;
-        const at: Vec = [Math.cos(angle) * far * 1.3, Math.sin(angle) * far * 0.75, 0];
-        a.box([0.034, 0.03, high], [at[0], at[1], high / 2], blend(0xb7a282, 0x7d4a3a, a.random()), 0, { turn: [0, 0, angle] });
-        a.box([0.03, 0.03, 0.03], [at[0], at[1], high], 0x4a2f2a, 0, { turn: [0, UP / 2, angle], taper: 1 });
-        if (i % 2) a.box([0.006, 0.031, 0.007], [at[0], at[1], high * 0.6], LAMP, 0, { turn: [0, 0, angle], ...LIT });
-      }
-      a.box([0.03, 0.03, 0.13], [0, 0, 0.065], 0x8d8574, 0.002);
-      a.lathe([[0.022, 0], [0, 0.07]], [0, 0, 0.13], 0x35504c, 6);
-    });
-    return a;
-  },
   moon_lamp: () => {
     const a = new Carver(5271, 0.2);
-    for (let i = 0; i < 14; i += 1) a.ring(0.014, 0.0035, [0, 0, 0.14 + i * 0.021], BRASS, 8, 4, i % 2 ? [UP, 0, 0] : [0, UP, 0]);
+    for (let i = 0; i < 10; i += 1) a.ring(0.0185, 0.0035, [0, 0, 0.14 + i * 0.03], BRASS, 9, 4, i % 2 ? [UP, 0, 0] : [0, UP, 0]);
     a.ball(0.075, [0, 0, 0.06], 0xfff0cc, 3, LIT);
     return a;
   },
@@ -326,25 +313,44 @@ export const INTERIOR_MODELS = {
   },
   brake: () => {
     const a = new Carver(5281, 0.2);
-    a.cylinder(0.05, 0.12, [0, 0, 0], BRASS, 0.01, 12);
-    a.tube([[0, 0, 0.1], [0, 0, 0.26], [-0.05, 0, 0.34], [-0.28, 0, 0.42]], 0.02, STEEL, 8);
-    a.ball(0.042, [-0.3, 0, 0.43], 0x9b2a25, 2);
+    a.lathe([[0.085, 0], [0.085, 0.012], [0.06, 0.02], [0.05, 0.05], [0.05, 0.105], [0.04, 0.12], [0, 0.125]], [0, 0, 0], BRASS, 24, { smooth: 40 });
+    for (let i = 0; i < 6; i += 1) a.cylinder(0.008, 0.006, [Math.cos(i * 1.047) * 0.072, Math.sin(i * 1.047) * 0.072, 0.012], STEEL, 0.001, 6);
+    a.tube([[0, 0, 0.1], [0, 0, 0.24], [-0.015, 0, 0.3], [-0.06, 0, 0.345], [-0.16, 0, 0.385], [-0.24, 0, 0.41]], 0.014, STEEL, 10);
+    a.cylinder(0.021, 0.02, [0, 0, 0.155], BRASS, 0.004, 14);
+    a.lathe([[0.012, 0], [0.022, 0.01], [0.024, 0.05], [0.018, 0.085], [0.024, 0.115], [0.016, 0.135], [0, 0.14]], [-0.225, 0, 0.405], 0x9b2a25, 18, { smooth: 60, turn: [0, -UP + 0.3, 0] });
+    a.box([0.014, 0.13, 0.05], [-0.052, 0, 0.075], ENAMEL, 0.003);
+    print(a, "STOP TIME", 0.018, [-0.0598, 0, 0.075], 0x9b2a25, [0, 0, -UP], 0.0035);
     return a;
   },
-  drivers_cap: () => {
+  uniform_cap: () => {
     const a = new Carver(5282, 0.1);
-    a.lathe([[0.1, 0], [0.102, 0.045], [0.145, 0.085], [0.14, 0.11], [0, 0.125]], [0, 0, 0], 0x20283a, 20, { smooth: 60, stretch: [1, 1.1, 1] });
-    a.lathe([[0.104, 0.005], [0.105, 0.035]], [0, 0, 0], PLUSH, 20, { isOpen: true, stretch: [1, 1.1, 1] });
-    a.plate([[-0.085, -0.08], [0.085, -0.08], [0.06, -0.165], [0, -0.18], [-0.06, -0.165]], 0.01, [0, 0, 0], INK, 0, { turn: [0.25, 0, 0] });
-    print(a, "1", 0.04, [0, -0.125, 0.075], BRASS, [0.1, 0, 0], 0.008);
+    const oval = [1, 1.1, 1] as const;
+    a.lathe([[0.1, 0.002], [0.103, 0.045], [0.112, 0.055], [0.145, 0.088], [0.148, 0.1], [0.138, 0.112], [0.06, 0.122], [0, 0.124]], [0, 0, 0], 0x1f2940, 26, { smooth: 60, stretch: oval });
+    a.lathe([[0.1045, 0.004], [0.106, 0.04]], [0, 0, 0], PLUSH, 26, { isOpen: true, stretch: oval });
+    a.lathe([[0.146, 0.092], [0.1505, 0.096], [0.146, 0.1]], [0, 0, 0], PLUSH, 26, { isOpen: true, stretch: oval });
+    const brim = (share: number, lift: number) => Array.from({ length: 11 }, (_, i): Vec => {
+      const angle = Math.PI * (1.17 + (i / 10) * 0.66);
+      const far = 0.102 + share * 0.062 * Math.sin((i / 10) * Math.PI) ** 0.6;
+      return [Math.cos(angle) * far, Math.sin(angle) * far * 1.1, 0.012 + lift - share * 0.03];
+    });
+    a.sheet([brim(0, 0), brim(0.6, 0.004), brim(1, 0)], [0, -0.1, -3], () => ({ color: INK }), 180);
+    a.sheet([brim(0, -0.004), brim(1, -0.004)], [0, -0.1, 3], () => ({ color: WOOD_DARK }), 180);
+    a.tube(Array.from({ length: 11 }, (_, i): Vec => [Math.cos(Math.PI * (1.12 + i * 0.076)) * 0.109, Math.sin(Math.PI * (1.12 + i * 0.076)) * 0.121, 0.018 - Math.sin((i / 10) * Math.PI) * 0.004]), 0.0032, BRASS, 6);
+    for (const side of SIDES) a.ball(0.007, [side * 0.102, -0.045, 0.02], BRASS, 1);
+    a.cylinder(0.022, 0.005, [0, -0.128, 0.064], BRASS, 0.002, 18, { turn: [UP + 0.5, 0, 0] });
+    print(a, "1", 0.026, [0, -0.1345, 0.067], INK, [0.5, 0, 0], 0.005);
     return a;
   },
   cab_key: () => {
     const a = new Carver(5283, 0.05);
-    a.ring(0.03, 0.006, [0, 0, 0.09], BRASS, 14, 5, [UP, 0, 0]);
-    a.tube([[0, 0, 0.06], [0, 0, -0.03]], 0.006, BRASS, 6);
-    a.box([0.028, 0.006, 0.012], [0.014, 0, -0.02], BRASS);
-    a.box([0.02, 0.006, 0.008], [0.011, 0, 0.0], BRASS);
+    for (const [x, z] of [[-0.017, 0.082], [0.017, 0.082], [0, 0.108]] as const) a.ring(0.0165, 0.0036, [x, 0, z], BRASS, 16, 6, [UP, 0, 0]);
+    a.lathe([[0.005, 0], [0.005, 0.082], [0.009, 0.084], [0.009, 0.09], [0.006, 0.092], [0.006, 0.098]], [0, 0, -0.03], BRASS, 10, { smooth: 30 });
+    a.box([0.026, 0.0045, 0.009], [0.014, 0, -0.024], BRASS, 0.001);
+    a.box([0.018, 0.0045, 0.006], [0.01, 0, -0.012], BRASS, 0.001);
+    a.box([0.026, 0.0045, 0.006], [0.014, 0, -0.003], BRASS, 0.001);
+    a.tube([[0, 0, 0.122], [0.008, -0.004, 0.105], [0.026, -0.006, 0.06], [0.03, -0.006, 0.05]], 0.0012, PLUSH, 4);
+    a.box([0.03, 0.002, 0.018], [0.034, -0.006, 0.041], ENAMEL, 0, { turn: [0, 0.2, 0] });
+    print(a, "CAB", 0.009, [0.034, -0.0075, 0.041], INK, [0, 0.2, 0], 0.0016);
     return a;
   },
   streak: () => {

@@ -2,7 +2,8 @@ import type { Piece } from "../../venues/venue.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import type { Berth, Carriage, Train } from "./carriages.ts";
 import { LENGTH } from "./carriages.ts";
-import { COACH, COACH_WINDOWS, INSIDE, STATION, STREET, TABLE, TOY } from "./sizes.ts";
+import { COACH, COACH_WINDOWS, INSIDE, STATION, TABLE, TOY } from "./sizes.ts";
+import { townAt, TOWN_ON_TABLE } from "./townPlan.ts";
 
 const QUARTER = Math.PI / 2;
 const HALF = INSIDE.wide / 2;
@@ -12,7 +13,6 @@ export const PLATFORM = { out: 70, bays: 26 } as const;
 export const ROOF = { out: -70, long: 7 } as const;
 export const TERMINUS = { out: 160 } as const;
 export const TABLE_OUT = -0.85;
-export const TOWN_ON_TABLE: Vec = [1.15, TABLE.high + 0.01, -0.2];
 export const TRACK_OUT = TABLE_OUT + 0.22;
 export const TOY_UP = TABLE.high + 0.014 + 1.08 * TOY.scale;
 export const BEANSTALK = 1.05;
@@ -57,7 +57,7 @@ const FURNISH: Readonly<Record<Carriage, Furnish>> = {
     ...(i % 2 ? [{ asset: "tea_table", at: [across, 0, 0.95] } satisfies Piece] : [{ asset: "seats", at: [across, 0, 0] } satisfies Piece]),
     { asset: "chandelier", at: [across, INSIDE.high, 0.2] },
   ],
-  model: (across, i) => (i === 2 ? [{ asset: "model_table", at: [across, 0, TABLE_OUT] }, { asset: "model_town", at: [across + TOWN_ON_TABLE[0], TOWN_ON_TABLE[1], TABLE_OUT + TOWN_ON_TABLE[2]] }, { asset: "moon_lamp", at: [across + 1.15, TABLE.high + 0.32, TABLE_OUT - 0.2] }] : i === 4 ? [{ asset: "shelf", at: [across - 0.3, 1.25, HALF - 0.16], turn: Math.PI }, { asset: "empty_box", at: [across - 0.3, 1.265, HALF - 0.2], turn: Math.PI }] : []),
+  model: (across, i) => (i === 2 ? [{ asset: "model_table", at: [across, 0, TABLE_OUT] }, ...townAt([across + TOWN_ON_TABLE[0], TOWN_ON_TABLE[1], TABLE_OUT + TOWN_ON_TABLE[2]], TOY.scale)] : i === 4 ? [{ asset: "shelf", at: [across - 0.3, 1.25, HALF - 0.16], turn: Math.PI }, { asset: "empty_box", at: [across - 0.3, 1.265, HALF - 0.2], turn: Math.PI }] : []),
 };
 
 function shellOf(berth: Berth): Piece[] {
@@ -169,28 +169,14 @@ export function dressRoof(): Piece[] {
   }).flat();
 }
 
-const ALONG_STREET = { left: [-6.2, -2.4, 1.5, 5.6], right: [-4.4, 0, 4.2] } as const;
-const COATS = [0x7b2f2a, 0x2f4a5c, 0x54603a, 0x8a6a2c] as const;
-const WALLS = [0xc9b48a, 0x9fb0a6, 0xc98f74, 0x8fa3b5, 0xd3c7a3, 0xb7796a, 0xa7a48c] as const;
+const TOWN_BELOW: Vec = [-1, 0, TERMINUS.out - 14];
+export const inTown = ([across, up, out]: Vec): Vec => [TOWN_BELOW[0] + across, TOWN_BELOW[1] + up, TOWN_BELOW[2] + out];
 
 export function dressTerminus(): Piece[] {
   const { out } = TERMINUS;
-  const ground: Vec = [-1, 0, out - 14];
-  const { lean, middle } = STREET;
-  const onStreet = (along: number, aside: number): Vec => [ground[0] + middle[0] + aside * Math.cos(lean) - along * Math.sin(lean), 0, ground[2] - middle[1] - aside * Math.sin(lean) - along * Math.cos(lean)];
-  const house = (along: number, side: number, i: number): Piece => ({ asset: i % 2 ? "house_tall" : "house_low", at: onStreet(along, side * 3.3), turn: lean - side * QUARTER, tint: WALLS[i % WALLS.length]! });
   return [
     { asset: "model_table", at: [-46 - 8, -TABLE.high * 40 - 0.6, out - 8], scale: [40, 40, 40] },
-    { asset: "moon_lamp", at: [2, 12, out - 26], scale: [40, 40, 40] },
-    { asset: "town_ground", at: ground },
-    ...ALONG_STREET.left.map((along, i) => house(along, -1, i)),
-    ...ALONG_STREET.right.map((along, i) => house(along, 1, i + 4)),
-    { asset: "matchbox_tower", at: onStreet(11, 0.4), turn: lean },
-    ...[-7.6, -1, 5].map((along, i): Piece => ({ asset: "match_lamp", at: onStreet(along, i % 2 ? 1.75 : -1.75), roll: i === 1 ? 0.06 : -0.03 })),
-    ...([[-7, 2.9], [-9, -4.2], [8.6, -3], [8.2, 3.4], [2.1, 5.8], [-3, -6.4], [3, -6.2], [-1.6, 6.6]] as const).map(([along, aside], i): Piece => ({ asset: "brush_tree", at: onStreet(along, aside), turn: i * 1.3, scale: [1, 0.85 + (i % 3) * 0.2, 1] })),
-    ...([[-6.3, 0.9, 0.5], [-3.6, -0.7, 2.4], [0.8, 0.6, 3.4], [3.6, -0.9, 0.2]] as const).map(([along, aside, turn], i): Piece => ({ asset: "painted_folk", at: onStreet(along, aside), turn, tint: COATS[i]! })),
-    { asset: "painted_folk", at: [ground[0] + 4.1, 0.1, out - 9.3], turn: 2.2, pitch: -QUARTER, tint: COATS[1] },
-    { asset: "empty_base", at: [-2.2, 0, out - 4.7], turn: Math.PI - 0.5 },
+    ...townAt(TOWN_BELOW, 1),
     ...[-2, -1, 0, 1].map((i): Piece => ({ asset: "rails", at: [i * STATION.bay - 8, 1.1, out] })),
     { asset: "toy_coach", at: [-14, 1.1, out] },
   ];

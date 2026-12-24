@@ -7,9 +7,10 @@ import { Guide } from "../guide.ts";
 import { Moves } from "../moves.ts";
 import { chime, GATE_FALLS, LIFT_BELL, PLANK_FALLS, strike } from "../other_office/sounds.ts";
 import { berthAt, type Berth, berthsOf, CARRIAGES, type Carriage, carryOver, LENGTH, type Train } from "./carriages.ts";
-import { BEANSTALK, CLOCK, coachStands, DOOR_AT, dressRoof, dressStation, dressTerminus, dressTrain, LAMPS_ALONG, lampOf, middleOf, PASSER, PLATFORM, ROOF, TABLE_OUT, TERMINUS, THERMOS, TOWN_ON_TABLE, TOY_UP, toySpot, TRAIN_STANDS } from "./dress.ts";
+import { BEANSTALK, CLOCK, coachStands, DOOR_AT, dressRoof, dressStation, dressTerminus, dressTrain, inTown, LAMPS_ALONG, lampOf, middleOf, PASSER, PLATFORM, ROOF, TABLE_OUT, TERMINUS, THERMOS, TOY_UP, toySpot, TRAIN_STANDS } from "./dress.ts";
 import { BELONGINGS, type Belonging, DEEDS, find, FIRST_RIDE, isWithinReach, type Journey, lift, readJourney, readRide, setDown, writeRide } from "./journey.ts";
 import { COACH, CONDUCTOR, GREAT_CLOCK, INSIDE, STATION, TABLE, TOY } from "./sizes.ts";
+import { MATCHES, MOON, onStreet, TOWN, TOWN_ON_TABLE, townAt } from "./townPlan.ts";
 import { VOICES } from "./voices.ts";
 
 const QUARTER = Math.PI / 2;
@@ -31,13 +32,13 @@ const WALKER = { ahead: 5.5, front: -2.2 } as const;
 const KNOCKS_ON_ROOF = strike([[92, 0.3, 0.14, 61], [230, 0.07, 0.06]], "triangle");
 const HANDLE_BREAKS = strike([[1760, 0.12, 0.3], [2490, 0.07, 0.22], [310, 0.2, 0.1]], "square");
 const HOOKS = { cap: [1.4, 1.86, HALF - 0.16], coffee: [3.75, 1.02, -0.95], key: [3.62, 1.05, 0.5] } as const satisfies Record<Belonging, Vec>;
-const ASSET_OF: Readonly<Record<Belonging, string>> = { cap: "drivers_cap", coffee: "thermos", key: "cab_key" };
+const ASSET_OF: Readonly<Record<Belonging, string>> = { cap: "uniform_cap", coffee: "thermos", key: "cab_key" };
 const BRAKE: Vec = [3.62, 1, 0.2];
 
 type Numbered<Name extends string> = `${Name}${number}`;
 
 interface TrainNames extends Names {
-  readonly moving: Numbered<"hand" | "rain" | "streak" | "tunnel" | "toy" | "giant_table" | "giant_shell"> | "toy_engine" | "giant_town" | "passer" | "conductor" | "conductor_arm" | "conductor_cap" | "old_ticket" | "brake" | Belonging;
+  readonly moving: Numbered<"hand" | "rain" | "streak" | "tunnel" | "toy" | "giant_town" | "giant_shell"> | "toy_engine" | "giant_table" | "passer" | "conductor" | "conductor_arm" | "conductor_cap" | "old_ticket" | "brake" | Belonging;
   readonly gate: "conductor" | "engine";
   readonly footing: Numbered<"berth">;
   readonly voice: keyof typeof VOICES;
@@ -237,9 +238,11 @@ class LiveTrain {
       place.set(...spot).applyMatrix4(enlarge);
       return { asset, at: [place.x, place.y, place.z], scale: big, ...(tint === undefined ? {} : { tint }) };
     };
-    this.#live.move("giant_table0", enlarged("model_table", [middleOf(model), -0.012, toy[2] - 0.22]));
-    this.#live.move("giant_table1", enlarged("moon_lamp", [middleOf(model) + 1.15, 1.18, toy[2] - 0.42]));
-    this.#live.move("giant_town", enlarged("model_town", [middleOf(model) + TOWN_ON_TABLE[0], TOWN_ON_TABLE[1] - 0.012, toy[2] - 0.22 + TOWN_ON_TABLE[2]]));
+    this.#live.move("giant_table", enlarged("model_table", [middleOf(model), -0.012, toy[2] - 0.22]));
+    townAt([middleOf(model) + TOWN_ON_TABLE[0], TOWN_ON_TABLE[1] - 0.012, toy[2] - 0.22 + TOWN_ON_TABLE[2]], TOY.scale).forEach((piece, i) => {
+      const { at, scale } = enlarged(piece.asset, piece.at);
+      this.#live.move(`giant_town${i}`, { ...piece, at, ...(scale ? { scale: TOWN[i]!.scale ?? [1, 1, 1] } : {}) });
+    });
     for (let i = 0; i < 5; i += 1) this.#live.move(`giant_shell${i}`, enlarged("shell", [model.from + (i + 0.5) * INSIDE.section, 0, 0], 0x2f3d33));
     const players = guests.filter(({ at }) => isAt(at, 0) && berthAt(this.#berths, at[0])?.carriage === "model");
     for (let i = 0; i < MOST_GIANTS; i += 1) {
@@ -301,7 +304,7 @@ class LiveTrain {
     const kitchen = this.#berth("kitchen");
     const bench = this.#berth("bench");
     const spots: Readonly<Record<Belonging, Piece>> = {
-      cap: this.#walker >= WALKER.front - 0.01 ? { asset: "drivers_cap", at: [WALKER.front - 0.62, 1.2, ROOF.out + 0.19] } : { asset: "drivers_cap", at: [this.#walker, 1.72 * this.#size, ROOF.out], turn: QUARTER },
+      cap: this.#walker >= WALKER.front - 0.01 ? { asset: "uniform_cap", at: [WALKER.front - 0.62, 1.2, ROOF.out + 0.19] } : { asset: "uniform_cap", at: [this.#walker, 1.72 * this.#size, ROOF.out], turn: QUARTER },
       key: isWithinReach("key", train) ? { asset: "cab_key", at: [conductorSeat(bench)[0] - 0.24, 0.95, conductorSeat(bench)[2] + 0.12] } : { asset: "cab_key", at: HIDDEN },
       coffee: isWithinReach("coffee", train) ? { asset: "thermos", at: [middleOf(kitchen) + THERMOS[0], 0.06, -THERMOS[2]], roll: QUARTER } : { asset: "thermos", at: [middleOf(kitchen) + THERMOS[0], THERMOS[1], THERMOS[2]] },
     };
@@ -462,18 +465,17 @@ export default {
         ...numbered("streak", MOST_STREAKS, () => ({ asset: "streak", at: HIDDEN })),
         ...numbered("tunnel", MOST_TUNNEL, () => ({ asset: "tunnel", at: HIDDEN })),
         ...numbered("toy", CARRIAGES.length, () => ({ asset: "toy_coach", at: [0, TOY_UP, 0] as Vec })),
-        giant_table0: { asset: "model_table", at: HIDDEN },
-        giant_table1: { asset: "moon_lamp", at: HIDDEN },
-        giant_town: { asset: "model_town", at: HIDDEN },
+        giant_table: { asset: "model_table", at: HIDDEN },
+        ...numbered("giant_town", TOWN.length, (i) => ({ ...TOWN[i]!, at: HIDDEN })),
         passer: { asset: "passer", at: HIDDEN },
         ...numbered("giant_shell", 5, () => ({ asset: "shell", at: HIDDEN })),
         toy_engine: { asset: "engine", at: HIDDEN },
         conductor: { asset: "conductor", at: HIDDEN },
         conductor_arm: { asset: "conductor_arm", at: HIDDEN },
-        conductor_cap: { asset: "conductor_cap", at: HIDDEN },
+        conductor_cap: { asset: "uniform_cap", at: HIDDEN },
         old_ticket: { asset: "old_ticket", at: HIDDEN },
         brake: { asset: "brake", at: BRAKE },
-        cap: { asset: "drivers_cap", at: HIDDEN },
+        cap: { asset: "uniform_cap", at: HIDDEN },
         key: { asset: "cab_key", at: HIDDEN },
         coffee: { asset: "thermos", at: HIDDEN },
       },
@@ -488,16 +490,16 @@ export default {
         ...[-9, -3, 3, 9].map((along) => ({ at: [DOOR_AT + along, 1.5, PLATFORM.out + STATION.edge + 0.7] as Vec, reach: 6, color: 0xffa84e, strength: 2.6 })),
         { at: [TRAIN_STANDS + 12, 1.2, PLATFORM.out + STATION.track] as Vec, reach: 16, color: 0xfff0c8, strength: 7 },
         ...[-80, -50, -20].map((across) => ({ at: [across, 4, ROOF.out + 2] as Vec, reach: 34, color: 0x9fb6e0, strength: 26 })),
-        { at: [2, 13, TERMINUS.out - 26] as Vec, reach: 120, color: 0xe4ecf4, strength: 240 },
+        { at: inTown([MOON[0], MOON[1] + 1, MOON[2]]), reach: 120, color: 0xe4ecf4, strength: 240 },
         { at: [-14, 3, TERMINUS.out - 3] as Vec, reach: 16, color: 0xffb870, strength: 9 },
-        ...[[-2.4, -7.4], [2.2, -14.2], [1.1, -20.5]].map(([across, out]) => ({ at: [across!, 2.9, TERMINUS.out + out!] as Vec, reach: 11, color: 0xff9c3f, strength: 8 })),
+        ...MATCHES.map((spot) => ({ at: inTown(onStreet(spot, 2.9)), reach: 11, color: 0xff9c3f, strength: 8 })),
         ...berths.filter(({ carriage }) => carriage === "rain").flatMap((berth) => [-3.9, 0, 3.9].map((along) => ({ at: [middleOf(berth) + along, 1.4, 0] as Vec, reach: 5, color: 0xff9440, strength: 1.5 }))),
       ],
       shafts: [
         ...LAMPS_ALONG.map((across): Shaft => ({ from: [across, 3.6, PLATFORM.out + 0.9], to: [across, 0, PLATFORM.out + 0.9], wide: 2.6, color: 0xc4dcdc, strength: 0.3 })),
         { from: [TRAIN_STANDS + 8.3, 0.95, PLATFORM.out + STATION.track], to: [TRAIN_STANDS + 34, 0.2, PLATFORM.out + STATION.track], wide: 5, color: 0xfff2cf, strength: 0.5 },
         ...[-7.2, -2.1, 2.6, 8.4, 14.1].map((along, i): Shaft => ({ from: [DOOR_AT + along, -1, PLATFORM.out + STATION.edge - 0.5], to: [DOOR_AT + along + 0.7, 1.2 + (i % 3) * 0.4, PLATFORM.out + STATION.edge + 0.6], wide: 1.5, color: 0xaebfc0, strength: 0.32 })),
-        { from: [2, 12, TERMINUS.out - 26], to: [2, -0.4, TERMINUS.out - 22], wide: 30, color: 0xe4ecf4, strength: 0.22 },
+        { from: inTown(MOON), to: inTown([MOON[0], -0.4, MOON[2] + 4]), wide: 30, color: 0xe4ecf4, strength: 0.22 },
       ],
       voices: VOICES,
     };

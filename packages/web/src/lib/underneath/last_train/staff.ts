@@ -3,9 +3,8 @@ import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { CONDUCTOR } from "./sizes.ts";
 
-const [COAT, COAT_DARK, BRASS, VOID, GLOVE, CAP, BAND] = [0x3b4a68, 0x1d2638, 0xb48f45, 0x030303, 0xe6dfcf, 0x18202f, 0x7c2228] as const;
+const [COAT, COAT_DARK, BRASS, VOID, GLOVE] = [0x3b4a68, 0x1d2638, 0xb48f45, 0x030303, 0xe6dfcf] as const;
 const SIDES = [-1, 1] as const;
-
 
 export const STAFF_MODELS = {
   conductor: () => {
@@ -28,14 +27,6 @@ export const STAFF_MODELS = {
     a.tube([[0, 0, 0], [-0.03, -0.1, -0.2], [-0.01, -0.3, -0.12]], 0.052, COAT, 7);
     a.ball(0.05, [-0.005, -0.34, -0.1], GLOVE, 1);
     a.tube([[-0.005, -0.34, -0.1], [0.02, -0.66, 0.06]], 0.006, GLOVE, 5);
-    return a;
-  },
-  conductor_cap: () => {
-    const a = new Carver(5303, 0.1);
-    a.lathe([[0.112, 0], [0.115, 0.045], [0.155, 0.085], [0.15, 0.11], [0, 0.125]], [0, 0, 0], CAP, 18, { smooth: 60 });
-    a.lathe([[0.117, 0.004], [0.118, 0.038]], [0, 0, 0], BAND, 18, { isOpen: true });
-    a.plate([[-0.09, -0.08], [0.09, -0.08], [0.06, -0.17], [0, -0.185], [-0.06, -0.17]], 0.01, [0, 0, 0], VOID, 0, { turn: [0.25, 0, 0] });
-    a.ball(0.02, [0, -0.13, 0.075], BRASS, 1);
     return a;
   },
 } satisfies Recipes;
