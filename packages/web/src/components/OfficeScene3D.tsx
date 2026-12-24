@@ -131,6 +131,7 @@ import { CLEARS_CAR_AT, findImpact, getSlideShare, type Push } from "../lib/carH
 import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
 import { GET_UP_MS, getFallYaw, layDown, makeRoomForBody, stepFallen } from "../lib/knockdown3d.ts";
 import { SIDES, type Side } from "../lib/people/anatomy.ts";
+import { Zaplatka } from "../lib/cat/zaplatka.ts";
 import { Crowd, type Person } from "../lib/people/crowd.ts";
 import { ownBeat } from "../lib/people/dancing.ts";
 import { orderFigure } from "../lib/people/figures.ts";
@@ -3470,6 +3471,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const crowd = new Crowd(orderFigure, () => (renderer.shadowMap.needsUpdate = true), kitUniforms.uNight);
     crowdRef.current = crowd;
     scene.add(crowd.mesh);
+    const zaplatka = new Zaplatka();
+    scene.add(zaplatka.root);
     const cameraView = new CameraView();
     const atmosphere = createProductionAtmospherePipeline(
       renderer,
@@ -7519,6 +7522,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         });
       }
 
+      zaplatka.step(camera.position);
       crowd.update(dt);
       renderGraph.update(camera);
       const drawsFrame =
@@ -7543,6 +7547,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }).then(() => {
           isSettled = true;
           rememberCompiled(worldShaders);
+          return zaplatka.enter(crowd);
         });
       }
     };

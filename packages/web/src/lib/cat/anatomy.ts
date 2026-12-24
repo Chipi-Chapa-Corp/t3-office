@@ -1,7 +1,7 @@
 import type { Vec } from "../world/sculptor.ts";
 
 export const CAT_BONES = [
-  "pelvis", "loin", "chest", "neck", "head", "jaw", "lids", "leftPupil", "rightPupil", "leftEar", "rightEar",
+  "pelvis", "loin", "chest", "neck", "head", "jaw", "lids", "eyes", "leftPupil", "rightPupil", "leftEar", "rightEar",
   "leftArm", "leftForearm", "leftPaw", "rightArm", "rightForearm", "rightPaw",
   "leftThigh", "leftShin", "leftHock", "leftToes", "rightThigh", "rightShin", "rightHock", "rightToes",
   "tail1", "tail2", "tail3", "tail4", "tail5", "belly", "bib",
@@ -21,7 +21,7 @@ export function onHead([x, y, z]: Vec): Vec {
   return [x * HEAD_SIZE, NECK_TOP[1] + y * HEAD_SIZE, NECK_TOP[2] + z * HEAD_SIZE];
 }
 
-const EYE_SPOT: Vec = [0.0272, 0.0325, 0.0742];
+const EYE_SPOT: Vec = [0.0272, 0.0325, 0.0731];
 
 const PAIRED = {
   Pupil: onHead(EYE_SPOT),
@@ -48,6 +48,7 @@ export const JOINTS = {
   head: NECK_TOP,
   jaw: onHead([0, 0.007, 0.045]),
   lids: onHead([0, EYE_SPOT[1], EYE_SPOT[2]]),
+  eyes: onHead([0, EYE_SPOT[1], EYE_SPOT[2]]),
   ...(Object.fromEntries(FLANKS.flatMap((flank) => Object.entries(PAIRED).map(([part, at]) => [`${flank}${part}`, mirrored(at, flank)]))) as Record<`${Flank}${Paired}`, Vec>),
   ...(Object.fromEntries(TAIL.map((bone, i) => [bone, [0, 0.283, -0.2 - i * TAIL_LINK]])) as unknown as Record<(typeof TAIL)[number], Vec>),
 } as const satisfies Readonly<Record<CatBone, Vec>>;

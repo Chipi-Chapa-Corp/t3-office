@@ -30,7 +30,7 @@ function paintEye(ring: number, column: number): number {
   return blend(lit, IRIS.shade, Math.max(0, height - 0.1) * 0.5 + fibre * 0.16 + (share > 0.85 ? 0.55 : 0));
 }
 
-const LID = { reach: 1.27, inner: -0.4, outer: 0.2, upper: 0.52, lower: 0.5 } as const;
+const LID = { reach: 1.27, inner: -0.4, outer: 0.2, upper: 0.52, lower: 0.43 } as const;
 
 function lidLine(across: number, arch: number): number {
   return mix(LID.inner, LID.outer, (across + 1) / 2) + arch * (1 - across * across) ** 0.8;
@@ -44,21 +44,21 @@ function sewEye(form: Form<CatBone>, flank: Flank, side: number): void {
   const up = cross(gaze, right);
   const onEye = (radius: number, angle: number, turn: number, axis = gaze): Vec =>
     along(along(along(center, axis, Math.cos(angle) * radius), right, Math.cos(turn) * Math.sin(angle) * radius), up, Math.sin(turn) * Math.sin(angle) * radius);
-  const rings = EYE_RINGS.map((angle): Ring => Array.from({ length: IRIS_SIDES }, (_, i) => onEye(EYE_RADIUS * (1 + 0.045 * Math.max(0, 1 - angle)), angle, (i / IRIS_SIDES) * Math.PI * 2)));
+  const rings = EYE_RINGS.map((angle): Ring => Array.from({ length: IRIS_SIDES }, (_, i) => onEye(EYE_RADIUS * (1 + 0.018 * Math.max(0, 1 - angle)), angle, (i / IRIS_SIDES) * Math.PI * 2)));
   const edge = Math.cos(0.5) * EYE_RADIUS;
   form.sheet({
     rings,
     color: paintEye,
     fabric: "gloss",
-    bind: ([x, y, z]) => ["head", pupil, Math.min(1, Math.max(0, ((x - center[0]) * gaze[0] + (y - center[1]) * gaze[1] + (z - center[2]) * gaze[2] - edge * 0.93) / (edge * 0.08)))],
+    bind: ([x, y, z]) => ["eyes", pupil, Math.min(1, Math.max(0, ((x - center[0]) * gaze[0] + (y - center[1]) * gaze[1] + (z - center[2]) * gaze[2] - edge * 0.93) / (edge * 0.08)))],
   });
   for (const [aside, tall, size, color] of [[0.24, 0.24, 0.15, 0xffffff], [-0.26, -0.26, 0.07, 0xf6f3d6]] as const) {
     const axis = unit([gaze[0] + aside, tall, 1]);
-    form.sheet({ rings: [0, 0.6, 1].map((share): Ring => Array.from({ length: 8 }, (_, i) => onEye(EYE_RADIUS * 1.05, size * share, (i / 8) * Math.PI * 2, axis))), color, fabric: "glow", bind: rigid("head") });
+    form.sheet({ rings: [0, 0.6, 1].map((share): Ring => Array.from({ length: 8 }, (_, i) => onEye(EYE_RADIUS * 1.024, size * share, (i / 8) * Math.PI * 2, axis))), color, fabric: "glow", bind: rigid("eyes") });
   }
   const lid = (arch: number, sizes: readonly number[], lifts: readonly number[], bone: CatBone) => {
     const rows = sizes.map((size, row): Ring =>
-      spread(13, (share): Vec => {
+      spread(17, (share): Vec => {
         const across = mix(-1, 1, share);
         const [around, lift] = [across * LID.reach, lidLine(across, arch) + lifts[row]!];
         return along(center, [side * Math.sin(around), Math.cos(around) * Math.sin(lift), Math.cos(around) * Math.cos(lift)], EYE_RADIUS * size);
@@ -66,8 +66,8 @@ function sewEye(form: Form<CatBone>, flank: Flank, side: number): void {
     );
     form.sheet({ rings: rows, color: (ring, column) => (ring < 3 ? RIM : calico(arch > 0 ? along(rows[3]![column]!, UP, 0.02) : rows[ring]![column]!, UP)), fabric: "hair", bind: rigid(bone), isOpen: true });
   };
-  lid(LID.upper, [0.99, 1.06, 1.075, 1.08, 1.08, 1.08, 1.08, 1.08], [-0.02, -0.03, 0.04, 0.1, 0.55, 1.1, 1.7, 2.4], "lids");
-  lid(-LID.lower, [0.99, 1.09, 1.105, 1.1, 1.06, 1], [0.03, 0.02, -0.04, -0.1, -0.5, -1.1], "head");
+  lid(LID.upper, [0.99, 1.04, 1.048, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05, 1.05], [-0.02, -0.03, 0.04, 0.1, 0.4, 0.7, 1, 1.4, 1.9, 2.5], "lids");
+  lid(-LID.lower, [0.99, 1.06, 1.072, 1.068, 1.04, 0.98], [0.03, 0.02, -0.07, -0.13, -0.5, -1.1], "head");
 }
 
 function sewNose(form: Form<CatBone>): void {
@@ -87,9 +87,10 @@ function sewMouth(form: Form<CatBone>): void {
   line([[0, 0.0155, 0.115], [0, 0.0105, 0.115], [0, 0.0045, 0.112]], [0.0006, 0.0007, 0.0007]);
   for (const side of [1, -1]) {
     line([[0, 0.0045, 0.112], [side * 0.005, 0.0002, 0.112], [side * 0.011, -0.0022, 0.109], [side * 0.0175, -0.0024, 0.103], [side * 0.0235, 0.0002, 0.096]], [0.0007, 0.0008, 0.0007, 0.0006, 0.0002]);
-    const hair = (root: Vec, way: Vec, long: number, thick: number) => {
-      const { point } = settle(onHead(root), -0.0006);
-      form.tube([0, 0.35, 0.7, 1].map((share) => along(along(point, unit(way), long * share), [0, 1, 0.4], -0.2 * long * share * share)), [thick, thick * 0.85, thick * 0.6, thick * 0.25], 3, { color: WHISKER, bind: rigid("head") });
+    const hair = (root: Vec, toward: Vec, long: number, thick: number) => {
+      const { point, out } = settle(onHead(root), -0.0006);
+      const way = unit(along(toward, out, 0.45));
+      form.tube([0, 0.35, 0.7, 1].map((share) => along(along(point, way, long * share), [0, 1, 0.4], -0.2 * long * share * share)), [thick, thick * 0.85, thick * 0.6, thick * 0.25], 3, { color: WHISKER, bind: rigid("head") });
     };
     for (const [row, [rise, sweep]] of ([[0.34, 0.1], [0.12, 0.02], [-0.1, -0.06], [-0.3, -0.14]] as const).entries()) {
       for (const [column, long] of [0.072, 0.056].entries()) {
@@ -99,7 +100,7 @@ function sewMouth(form: Form<CatBone>): void {
         form.tube([along(point, out, -0.0005), along(point, out, 0.0002)], [0.0009, 0.0007], 4, { color: 0xb99f92, bind: rigid("head") });
       }
     }
-    for (const [aside, rise, long] of [[0.02, 0.9, 0.034], [0.03, 0.6, 0.028]] as const) hair([side * aside, 0.064, 0.074], [side * 0.7, rise, 0.9], long, 0.0003);
+    for (const [aside, rise, long] of [[0.02, 0.9, 0.034], [0.03, 0.6, 0.028]] as const) hair([side * aside, 0.054, 0.08], [side * 0.3, rise * 0.7, 0], long, 0.00025);
   }
 }
 

@@ -24,7 +24,7 @@ export interface Person extends Neighbour {
 }
 
 export interface Guest {
-  readonly root: THREE.Object3D;
+  isSeen(): boolean;
   write(target: Float32Array, start: number): void;
 }
 
@@ -109,7 +109,7 @@ export class Crowd {
     const { value: texture } = this.#bones;
     const data = this.#data;
     for (const [guest, instance] of this.#guests) {
-      const isVisible = isShown(guest.root);
+      const isVisible = guest.isSeen();
       this.mesh.setVisibleAt(instance, isVisible);
       if (!isVisible) continue;
       guest.write(data, instance * ROW_TEXELS * 4);

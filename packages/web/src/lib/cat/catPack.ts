@@ -1,6 +1,6 @@
 import type { PackedFigure } from "../people/form.ts";
 
-export const CAT_PACK = "cat.pack";
+export const CAT_PACK = "models/cat.pack";
 export interface CatForms {
   readonly near: PackedFigure;
   readonly far: PackedFigure;
@@ -16,10 +16,12 @@ const LAYOUT = [
   ["skin", Uint8Array, 4],
 ] as const;
 
+const aligned = (at: number) => Math.ceil(at / 4) * 4;
+
 export function packCat(forms: CatForms): Uint8Array<ArrayBuffer> {
-  const counts = FORMS.flatMap((form) => [forms[form].position.length / 4, forms[form].index.length + (forms[form].index.length % 2)]);
+  const counts = FORMS.flatMap((form) => [forms[form].position.length / 4, forms[form].index.length]);
   const parts = [Uint32Array.from(counts), ...FORMS.flatMap((form) => LAYOUT.map(([name]) => forms[form][name]))].map(({ buffer, byteOffset, byteLength }) => new Uint8Array(buffer, byteOffset, byteLength));
-  const padded = parts.map((part) => part.length + ((4 - (part.length % 4)) % 4));
+  const padded = parts.map((part) => aligned(part.length));
   const pack = new Uint8Array(padded.reduce((sum, length) => sum + length, 0));
   let at = 0;
   parts.forEach((part, i) => {
@@ -36,7 +38,7 @@ export function unpackCat(pack: ArrayBuffer): CatForms {
     Object.fromEntries(
       LAYOUT.map(([name, Numbers, size]) => {
         const numbers = new Numbers(pack, at, name === "index" ? corners : vertices * size);
-        at += numbers.byteLength;
+        at = aligned(at + numbers.byteLength);
         return [name, numbers];
       }),
     ) as unknown as PackedFigure;

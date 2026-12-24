@@ -42,7 +42,7 @@ function sewEar(form: Form<CatBone>, flank: Flank, side: number): void {
   });
   for (const [from, to, share, long] of [[0.96, 0.25, 0.16, 0.3], [0.94, 0.3, 0.27, 0.32], [0.92, 0.35, 0.38, 0.3], [0.9, 0.4, 0.49, 0.26]] as const) {
     const path = [0, 0.3, 0.65, 1].map((step) => spot(share + long * step, -side * mix(from, to, step), 0.0035 + 0.006 * Math.sin(step * 2.6)));
-    form.tube(path, [0.0006, 0.0042, 0.003, 0.0002], 6, { color: blend(CREAM, EAR_PINK, 0.3), fabric: "hair", bind: rigid(ear) }, 0.3, path.map(() => deep));
+    form.tube(path, [0.0006, 0.0042, 0.003, 0.0002], 6, { color: blend(CREAM, EAR_PINK, 0.5), fabric: "hair", bind: rigid(ear) }, 0.3, path.map(() => deep));
   }
 }
 

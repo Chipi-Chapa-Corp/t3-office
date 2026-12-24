@@ -3,7 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { bakeCat } from "./bake/bakeCat.ts";
 import { bakePack } from "./bake/bakeModels.ts";
+import { CAT_PACK } from "./src/lib/cat/catPack.ts";
 import { MODEL_PACKS, type PackName } from "./src/lib/models/modelKeys.ts";
 
 function computeAssetsHash(publicDir: string): string {
@@ -28,7 +30,7 @@ function computeAssetsHash(publicDir: string): string {
 }
 
 const packNames = Object.keys(MODEL_PACKS) as PackName[];
-const modelPacks: ReadonlyMap<string, Uint8Array> = new Map(await Promise.all(packNames.map(async (name) => [`models/${name}.pack`, await bakePack(name)] as const)));
+const modelPacks: ReadonlyMap<string, Uint8Array> = new Map([...(await Promise.all(packNames.map(async (name) => [`models/${name}.pack`, await bakePack(name)] as const))), [CAT_PACK, await bakeCat()]]);
 const assetVersion = computeAssetsHash(path.resolve(import.meta.dirname, "public"));
 
 function serveModelPacks(): Plugin {

@@ -8,7 +8,8 @@ export type Pose = Readonly<Record<(typeof PARTS)[number], readonly number[]>>;
 type Bones = Readonly<Record<CatBone, THREE.Matrix4>>;
 
 const LONGEST_REACH = 0.998;
-const LID_TRAVEL = 1.08;
+const LID_TRAVEL = 0.97;
+const SINK = 0.0045;
 const JAW = 0.62;
 const BLADE_SLIDE = 0.022;
 
@@ -89,7 +90,9 @@ export function bendCat(bones: Bones, pose: Pose): void {
   hang(bones.bib, bones.chest, "chest", "bib", []).scale(side.fromArray(pose.bib));
   const [shut, yawn, wide] = pose.face as [number, number, number];
   hang(bones.jaw, bones.head, "head", "jaw", [yawn * JAW]);
-  hang(bones.lids, bones.head, "head", "lids", [shut * LID_TRAVEL]);
+  const sunk = Math.max(0, shut) ** 2 * SINK;
+  hang(bones.eyes, bones.head, "head", "eyes", []).multiply(spin.makeTranslation(0, 0, -sunk));
+  hang(bones.lids, bones.head, "head", "lids", []).multiply(spin.makeRotationX(shut * LID_TRAVEL).setPosition(0, 0, -sunk * 0.6));
   let parent: CatBone = "pelvis";
   for (const bone of TAIL) {
     const [climb, heading] = pose[bone] as [number, number];
@@ -100,7 +103,7 @@ export function bendCat(bones: Bones, pose: Pose): void {
   }
   for (const flank of FLANKS) {
     hang(bones[`${flank}Ear`], bones.head, "head", `${flank}Ear`, pose[`${flank}Ear`]);
-    hang(bones[`${flank}Pupil`], bones.head, "head", `${flank}Pupil`, []).scale(side.set(mix(0.2, 1.4, wide), mix(1.05, 1.32, wide), 1));
+    hang(bones[`${flank}Pupil`], bones.eyes, "eyes", `${flank}Pupil`, []).scale(side.set(mix(0.2, 1.4, wide), mix(1.05, 1.32, wide), 1));
   }
   for (const limb of LIMBS) {
     const { flank, isFore } = limb;
