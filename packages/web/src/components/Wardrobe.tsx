@@ -2,6 +2,8 @@ import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { Backpack, Dices, Footprints, Glasses, PersonStanding, Scissors, Shirt, Snowflake, Undo2 } from "lucide-react";
 import { LOOK_OPTIONS, type Look, type LookSlot, decodeLook, encodeLook, randomLook } from "@t3-office/protocol";
 import { type Focus, Mirror, type Portrait } from "../lib/people/mirror.ts";
+import { canShowPrint } from "../lib/people/prints.ts";
+import { areSleevesRolled } from "../lib/people/tailor.ts";
 import { ChoiceDialog } from "./ChoiceDialog.tsx";
 import "./Wardrobe.css";
 
@@ -58,6 +60,8 @@ const SECTIONS: readonly Section[] = [
       { slot: "topColor", label: "Colour" },
       { slot: "topAccent", label: "Second colour" },
       { slot: "topPattern", label: "Pattern" },
+      { slot: "print", label: "Print", isHidden: (look) => !canShowPrint(look) },
+      { slot: "sleeves", label: "Sleeves", isHidden: (look) => !areSleevesRolled({ ...look, sleeves: "rolled" }) },
     ],
   },
   {
@@ -79,6 +83,7 @@ const SECTIONS: readonly Section[] = [
     rows: [
       { slot: "bottom", label: "Style", isHidden: ({ top }) => top === "dress" },
       { slot: "bottomColor", label: "Colour", isHidden: ({ top }) => top === "dress" },
+      { slot: "cuffs", label: "Cuffs", isHidden: ({ top, bottom }) => top === "dress" || bottom === "shorts" || bottom === "skirt" },
     ],
   },
   {
@@ -92,6 +97,8 @@ const SECTIONS: readonly Section[] = [
     label: "Extras",
     icon: Backpack,
     rows: [
+      { slot: "hat", label: "Hat", focus: "hair" },
+      { slot: "hatColor", label: "Hat colour", focus: "hair", isHidden: ({ hat }) => hat === "none" },
       { slot: "bag", label: "Bag" },
       { slot: "bagColor", label: "Bag colour", isHidden: ({ bag }) => bag === "none" },
       { slot: "headphones", label: "Headphones", focus: "hair" },
@@ -108,6 +115,8 @@ const NAMES: Readonly<Record<string, string>> = {
   denim: "Denim jacket",
   puffer: "Puffer jacket",
   "over-ear": "Over-ear",
+  bucket: "Bucket hat",
+  straw: "Straw hat",
 };
 
 function nameOf(option: string): string {

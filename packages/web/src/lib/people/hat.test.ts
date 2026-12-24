@@ -8,8 +8,10 @@ import { carveStrawHat, strawHat } from "../things/kinds/strawHat.ts";
 import { carveTrafficCone, trafficCone } from "../things/kinds/trafficCone.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import { wrapGeometry } from "../world/testing/kitModels.ts";
-import { shapeBody } from "./anatomy.ts";
-import { BONES, FIGURE_UNIT } from "./form.ts";
+import { NECK_BASE, shapeBody } from "./anatomy.ts";
+import { BONES, FIGURE_UNIT, Form } from "./form.ts";
+import { type Hat, makeHat } from "./hats.ts";
+import { unpackFigure } from "./figures.ts";
 import { sewFigure } from "./sew.ts";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "./skeleton.ts";
 import { JANITOR_LOOK } from "./uniforms.ts";
@@ -50,7 +52,39 @@ function findOutside(hat: THREE.Object3D, toHat: THREE.Matrix4, look: Look, hasH
   return { checked, outside };
 }
 
+const OWN_HATS = LOOK_OPTIONS.hat.filter((hat): hat is Hat => hat !== "none");
+const HAT_COLOR = 0x5c8468;
+const BARE_LOOK: Look = { ...lookOfIdentity("somebody"), glasses: "none", facialHair: "none" };
+
+function sewHat(hat: Hat): THREE.Mesh {
+  const form = new Form();
+  makeHat(form, hat, HAT_COLOR);
+  const mesh = new THREE.Mesh(unpackFigure(form.build()), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  mesh.updateMatrixWorld(true);
+  return mesh;
+}
+
 describe("a hat covers the head and the hair", () => {
+  it.each(OWN_HATS.flatMap((hat) => LOOK_OPTIONS.hair.map((hair) => ({ hat, hair }))))("$hat from the wardrobe: $hair", ({ hat, hair }) => {
+    const mesh = sewHat(hat);
+    const { position, skin, index } = sewFigure({ ...BARE_LOOK, hair, hat, hatColor: HAT_COLOR });
+    const middle = new THREE.Vector3(0, (NECK_BASE + 0.17) / FIGURE_UNIT, 0);
+    const caster = new THREE.Raycaster();
+    const spots = Array.from(new Set(index)).flatMap((vertex) => {
+      const at = vertex * 4;
+      const spot = new THREE.Vector3(position[at], position[at + 1], position[at + 2]).divideScalar(32767);
+      return skin[at] === HEAD && skin[at + 1] === HEAD && spot.y > (NECK_BASE + 0.21) / FIGURE_UNIT ? [spot] : [];
+    });
+    const outside = spots.filter((spot) => {
+      const reach = spot.distanceTo(middle);
+      caster.set(middle, spot.clone().sub(middle).normalize());
+      const cover = caster.intersectObject(mesh, true).at(-1);
+      return !cover || cover.distance < reach - 0.001;
+    });
+    expect(spots.length).toBeGreaterThan(100);
+    expect(outside.map((spot) => spot.multiplyScalar(FIGURE_UNIT).toArray().map((value) => value.toFixed(3)).join())).toEqual([]);
+  });
+
   it("the janitor's cap", () => {
     const { checked, outside } = findOutside(cloneModel("janitor/janitor_cap")!, new THREE.Matrix4(), decodeLook(JANITOR_LOOK), false, 0.205);
     expect(checked).toBeGreaterThan(100);
