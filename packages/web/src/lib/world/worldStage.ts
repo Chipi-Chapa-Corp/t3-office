@@ -167,11 +167,12 @@ export class WorldStage {
 
   sync(frame: StageFrame): void {
     const [interior, exterior] = [this.#interior, this.#exterior];
+    const dt = Math.max(0, frame.timeSec - this.#seenAt);
     const isInteriorStale = this.#refreshInterior(frame);
     const isExteriorStale = this.#refreshExterior(frame);
     this.#paintLight(frame, this.#interior !== interior || this.#exterior !== exterior);
     const isTownNew = this.#town.sync(frame.place.plan.buildings, this.#kit);
-    const isQuarterNew = this.#raiseQuarters(frame);
+    const isQuarterNew = this.#raiseQuarters(frame, dt);
     if (frame.things.refresh(this.#kit) || isTownNew || isQuarterNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
     this.#setAir(frame);
     this.#exterior!.grass.update(this.#camera);
@@ -179,7 +180,6 @@ export class WorldStage {
     this.#exterior!.jets?.update(this.#camera.position, frame.timeSec);
     this.#town.refine(this.#camera.position);
     frame.place.flow.draw(this.#camera.position);
-    const dt = Math.max(0, frame.timeSec - this.#seenAt);
     this.#exterior!.street?.clearSight(this.#camera.position, frame.focus, dt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, dt);
@@ -371,9 +371,9 @@ export class WorldStage {
     return root;
   }
 
-  #raiseQuarters({ things, focus, timeSec }: StageFrame): boolean {
+  #raiseQuarters({ things, focus, timeSec }: StageFrame, dt: number): boolean {
     let isNew = false;
-    if (this.#kit) for (const stage of this.#quarters) isNew = stage.sync(this.#kit, things, { eye: this.#camera.position, focus, seconds: timeSec }) || isNew;
+    if (this.#kit) for (const stage of this.#quarters) isNew = stage.sync(this.#kit, things, { eye: this.#camera.position, focus, seconds: timeSec, dt }) || isNew;
     return isNew;
   }
 

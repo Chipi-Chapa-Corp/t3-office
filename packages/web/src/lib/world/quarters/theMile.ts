@@ -184,7 +184,7 @@ function layForecourts(town: TownPlan, at: (x: number, z: number) => Spot, area:
       town.put("parasol", ...at(7.8, z + dz), z);
     }
   }
-  town.parkBikes("mile-centre", ...at(4.8, 133), EAST);
+  town.parkBikes("mile-centre", ...at(9.3, 114), EAST);
 }
 
 function layLoadingYard(town: TownPlan, at: (x: number, z: number) => Spot, yard: Quad): void {

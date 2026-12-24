@@ -20,6 +20,7 @@ export interface StageView {
   readonly eye: THREE.Vector3;
   readonly focus: THREE.Vector3;
   readonly seconds: number;
+  readonly dt: number;
 }
 
 class Site<T> implements Fixture {
@@ -43,11 +44,11 @@ class Site<T> implements Fixture {
     return true;
   }
 
-  view({ eye, focus, seconds }: StageView, isNear: boolean): void {
+  view({ eye, focus, seconds, dt }: StageView, isNear: boolean): void {
     for (const fixture of this.#fixtures) {
       if (fixture instanceof KitBatch) {
         fixture.refine(eye);
-        if (isNear) fixture.clearSight(eye, focus);
+        if (isNear) fixture.clearSight(eye, focus, dt);
       } else if (fixture instanceof FountainJets) fixture.update(eye, seconds);
     }
   }

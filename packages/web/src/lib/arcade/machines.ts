@@ -98,7 +98,7 @@ export class Machines implements Fixture {
 
   constructor(placements: readonly Placement[], place: string) {
     this.#list = perchOn(SCREENS, placements, place).map((perched) => new Machine(perched));
-    this.root.add(...this.#list.map(({ mesh }) => mesh));
+    for (const { mesh } of this.#list) this.root.add(mesh);
   }
 
   run(store: ArcadeStore, playerAt: (machine: string) => string | null, { x, z }: Visitor, isHeard: (machine: Visitor) => boolean, dt: number, sounds: OfficeSoundEngine): void {
