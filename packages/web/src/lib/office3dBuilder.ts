@@ -330,6 +330,7 @@ export interface BuiltOfficeWorld {
   setTaskTitles(layout: OfficeLayout): void;
   updateRigChair(rig: AnimatedAgentRig): void;
   flushDynamicInstances(): void;
+  readonly chairInstances: readonly ChairInstances[];
   setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
   setNightFactor(night: number): void;
   dispose(successor?: BuiltOfficeWorld): void;
@@ -1096,6 +1097,7 @@ function seatRobot(
   root.rotation.y = rotY;
   const mesh = cloneModel(modelKey) ?? createFallbackAgentMesh(brand);
   root.add(mesh);
+  root.userData.birth = { seating, seed, z, rotY, headHeight: mesh.getObjectByName("HeadPivot")?.position.y };
   return {
     fit,
     prototype,
@@ -3003,6 +3005,7 @@ export function buildOfficeWorld3D(
       }
       chairsDirty = true;
     },
+    chairInstances: chairInstMeshes,
     flushDynamicInstances(): void {
       if (!chairsDirty) return;
       chairsDirty = false;

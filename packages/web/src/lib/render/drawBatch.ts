@@ -163,6 +163,15 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
     texture.needsUpdate = true;
   }
 
+  describe() {
+    return {
+      batch: this as THREE.Object3D,
+      castsShadow: this.#castsShadow,
+      surfaces: this.#surfaces.value,
+      slots: this.#order.map((slot) => ({ slot, range: this.#ranges[slot]!, receives: this.#receives[slot]! })),
+    };
+  }
+
   prepare(camera: THREE.Camera): boolean {
     if (this.#castsShadow) return true;
     this.#sortByDistance(camera);

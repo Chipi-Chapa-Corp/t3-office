@@ -1,0 +1,19 @@
+{
+  "name": "@t3-office/rust-scene",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@t3-office/perf": "workspace:*",
+    "@t3-office/protocol": "workspace:*",
+    "playwright-core": "1.66.1"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "esbuild": "^0.25.12"
+  }
+}

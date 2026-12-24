@@ -142,7 +142,7 @@ function writeState(world: PerfWorld): string {
   return stateFile;
 }
 
-function startWalker(port: number, index: number): () => void {
+function startWalker(port: number, index: number): { pause(): void; stop(): void } {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/room`);
   const send = (message: ClientMessage) => ws.send(JSON.stringify(message));
   let timer: NodeJS.Timeout | null = null;
@@ -160,27 +160,37 @@ function startWalker(port: number, index: number): () => void {
       });
     }, 55);
   });
-  return () => {
+  const pause = () => {
     if (timer) clearInterval(timer);
-    ws.close();
+  };
+  return {
+    pause,
+    stop() {
+      pause();
+      ws.close();
+    },
   };
 }
 
 export interface PerfOffice {
   readonly port: number;
   toggleSubagent(): void;
+  pauseWalkers(): void;
   close(): Promise<void>;
 }
 
 export async function startPerfOffice(world: PerfWorld): Promise<PerfOffice> {
   const { toggleSubagent } = installPerfAdapter(world);
   const server = await startOfficeServer({ port: 0, demoMode: true, stateFile: writeState(world) });
-  const stopWalkers = Array.from({ length: world.walkers }, (_, index) => startWalker(server.port, index));
+  const walkers = Array.from({ length: world.walkers }, (_, index) => startWalker(server.port, index));
   return {
     port: server.port,
     toggleSubagent,
+    pauseWalkers() {
+      for (const walker of walkers) walker.pause();
+    },
     async close() {
-      for (const stop of stopWalkers) stop();
+      for (const walker of walkers) walker.stop();
       await server.close();
     },
   };

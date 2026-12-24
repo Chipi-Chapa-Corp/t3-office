@@ -186,6 +186,7 @@ import { skipUnreachedLights } from "../lib/render/lightReach.ts";
 import { ProgramKeeper } from "../lib/render/programKeeper.ts";
 import { QualityGovernor } from "../lib/render/qualityGovernor.ts";
 import { updateShownMatrices } from "../lib/render/nodeObserver.ts";
+import { createDeskWorker } from "../lib/deskWorker3d.ts";
 import { RenderGraph } from "../lib/render/renderGraph.ts";
 import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
 
@@ -4506,6 +4507,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
     const qualityGovernor = new QualityGovernor(qualityTier);
     let frameIndex = 0;
+    const isPinnedScene = "mainScene" in window;
 
     const qualityDprCap = (tier: ShadowQualityTier): number =>
       tier === 0 ? 2 : tier === 1 ? 1.25 : 0.85;
@@ -4668,7 +4670,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       pendingAvatarSyncRef.current?.();
       pendingAvatarSyncRef.current = null;
 
-      if (!document.hidden) {
+      if (!document.hidden && !isPinnedScene) {
         qualityGovernor.observe(rawFrameMs);
         applyQualityTier(qualityGovernor.tier);
       }
@@ -4685,8 +4687,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       const epochSec = (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) * 0.001;
       const wSeed = propsRef.current.weatherSeed ?? 1;
-      const mode = propsRef.current.atmosphereMode ?? "auto";
-      const rainMode = propsRef.current.rainMode ?? "auto";
+      const mode = isPinnedScene ? "day" : (propsRef.current.atmosphereMode ?? "auto");
+      const rainMode = isPinnedScene ? "off" : (propsRef.current.rainMode ?? "auto");
       const cyclePhase = ((epochSec % 240) / 240) * Math.PI * 2;
       let targetDay = 0.5 + 0.5 * Math.cos(cyclePhase);
       const duskNorm = Math.max(0, 1 - Math.abs(targetDay - 0.48) / 0.26);
@@ -7203,6 +7205,23 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     frameId = requestAnimationFrame(animate);
+    Object.assign(window, {
+      sceneLab: {
+        THREE,
+        scene,
+        camera,
+        renderer,
+        renderGraph,
+        atmosphere,
+        sun,
+        cameraView,
+        createDeskWorker,
+        updateShownMatrices,
+        world: () => worldRef.current,
+        hasShownScene: () => sceneReadyReported,
+        stop: () => cancelAnimationFrame(frameId),
+      },
+    });
 
     return () => {
       unmounted = true;

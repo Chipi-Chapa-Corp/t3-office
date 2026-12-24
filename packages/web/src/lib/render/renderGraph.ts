@@ -299,6 +299,20 @@ export class RenderGraph {
     return toCompile([...this.#batches.values(), ...direct]);
   }
 
+  describe() {
+    return {
+      batches: [...this.#batches.values()].map((batch) => batch.describe()),
+      leaves: [...this.#leaves.values()].map(({ mesh, material, surface, visible, placements, shown }) => ({
+        mesh,
+        material,
+        values: surface?.values ?? null,
+        visible: visible && { batch: visible.batch as THREE.Object3D, slots: visible.slots },
+        placements: placements.map(({ batch, slots }) => ({ batch: batch as THREE.Object3D, slots })),
+        shown,
+      })),
+    };
+  }
+
   dispose(): void {
     this.#source.removeEventListener("childadded", this.#markSourceChanged);
     this.#source.removeEventListener("childremoved", this.#markSourceChanged);
