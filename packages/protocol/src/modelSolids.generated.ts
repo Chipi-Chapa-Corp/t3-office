@@ -127,7 +127,7 @@ export const MODEL_SOLIDS = {
     { x: 0, z: 0, halfW: 0.75, halfD: 0.325, round: 0, bottom: 0, top: 0.16 },
     { x: 0, z: -0.163, halfW: 0.75, halfD: 0.138, round: 0, bottom: 0, top: 0.68 },
     { x: -0.075, z: 0.05, halfW: 0.25, halfD: 0.075, round: 0, bottom: 0, top: 0.68 },
-    { x: 0, z: -0.2, halfW: 0.75, halfD: 0.1, round: 0, bottom: 0, top: 1.57 },
+    { x: 0, z: -0.2, halfW: 0.75, halfD: 0.1, round: 0, bottom: 0, top: 1.63 },
   ],
   "furniture/slot_machine": [
     { x: -0.062, z: 0, halfW: 0.413, halfD: 0.45, round: 0, bottom: 0, top: 0.939 },
@@ -146,8 +146,9 @@ export const MODEL_SOLIDS = {
     { x: 1.125, z: 0.05, halfW: 0.275, halfD: 0.125, round: 0, bottom: 0, top: 0.798 },
   ],
   "furniture/spray_rack": [
-    { x: 0, z: -0.025, halfW: 0.6, halfD: 0.25, round: 0, bottom: 0, top: 1.04 },
-    { x: 0, z: -0.037, halfW: 0.6, halfD: 0.238, round: 0, bottom: 0, top: 1.64 },
+    { x: 0, z: 0, halfW: 0.625, halfD: 0.325, round: 0, bottom: 0, top: 0.16 },
+    { x: 0, z: -0.075, halfW: 0.625, halfD: 0.225, round: 0, bottom: 0, top: 1.02 },
+    { x: 0, z: -0.2, halfW: 0.625, halfD: 0.1, round: 0, bottom: 0, top: 1.63 },
   ],
   "furniture/synth_station": [
     { x: 0, z: 0, halfW: 0.625, halfD: 0.325, round: 0, bottom: 0, top: 0.883 },
