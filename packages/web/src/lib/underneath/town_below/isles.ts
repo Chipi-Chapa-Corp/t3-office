@@ -48,7 +48,7 @@ const CELLS = 40;
 export function mist(a: Carver): void {
   const swell = (x: number, y: number): number => Math.sin(x * 0.31 + Math.sin(y * 0.22) * 1.7) * Math.cos(y * 0.27 + Math.sin(x * 0.17) * 1.4);
   const rows = Array.from({ length: CELLS + 1 }, (_, j) => Array.from({ length: CELLS + 1 }, (_, i): Vec => [(i / CELLS - 0.5) * 60, (j / CELLS - 0.5) * 60, swell(i, j) * 0.4]));
-  a.sheet(rows, [0, 0, -50], (j, i) => ({ color: blend(MIST_DEEP, MIST, 0.5 + swell(i + 0.5, j + 0.5) * 0.4), code: GLOW_CODE }), 180);
+  a.sheet(rows, [0, 0, -50], (j, i) => ({ color: blend(MIST_DEEP, MIST, 0.8 + swell(i + 0.5, j + 0.5) * 0.07), code: GLOW_CODE }), 180);
 }
 
 const HALF_LINE = 10.6;

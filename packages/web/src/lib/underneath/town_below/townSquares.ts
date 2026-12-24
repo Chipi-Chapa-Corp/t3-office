@@ -4,7 +4,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import type { Spot } from "./shadows.ts";
 import { ISLES, TOWERS, WINCHES } from "./townPlan.ts";
 
-const [TO_EAST, TO_WEST, INWARDS] = [Math.PI / 2, -Math.PI / 2, Math.PI];
+const [TO_EAST, TO_WEST] = [Math.PI / 2, -Math.PI / 2];
 
 interface Standing {
   readonly asset: string;
@@ -18,17 +18,17 @@ const HOUSE = { house_narrow: [1.8, 1.9], house_wide: [2.2, 1.9], house_low: [2,
 const houseAt = (asset: keyof typeof HOUSE, at: Spot, turn: number): Standing => ({ asset, at, turn, half: HOUSE[asset], high: 8 });
 const small = (asset: string, at: Spot, half: Spot, turn = 0): Standing => ({ asset, at, half, turn, high: 1 });
 
-const LAMPS: readonly Spot[] = [[-2.4, 8.4], [2.6, 5.2], [-5.2, -11.2], [2.6, -18.2], [24.6, -13.4], [16.2, -19.4], [-1.2, -37.4], [7.2, -41.2]];
+const LAMPS: readonly Spot[] = [[-2.4, 8.4], [5.9, 5.4], [-2.6, -17.4], [2.7, -11.2], [24.6, -13.4], [16.2, -19.4], [-1.2, -37.4], [7.2, -41.2]];
 
 const STANDING: readonly Standing[] = [
-  houseAt("house_wide", [4.9, 8.6], TO_WEST),
   houseAt("house_narrow", [-5, 9.4], TO_EAST),
   houseAt("house_low", [-3.7, -20], 0),
   houseAt("house_narrow", [0.2, -20.1], 0),
   houseAt("house_wide", [23.9, -20.4], TO_WEST),
   houseAt("house_low", [19.6, -22], 0),
   small("stall", [-4.7, -16.4], [1.2, 0.75], TO_EAST),
-  small("bench", [2, 10.6], [0.9, 0.35], INWARDS),
+  small("bench", [4.6, 8.6], [0.9, 0.35], TO_EAST),
+  small("crate", [5.6, 10.6], [0.45, 0.35], 0.5),
   small("bell", [22.6, -15.4], [1.2, 1.2], 0.5),
   small("crate", [-4.9, -14.5], [0.45, 0.35], 0.3),
   small("crate", [2.7, -19.6], [0.45, 0.35], -0.2),

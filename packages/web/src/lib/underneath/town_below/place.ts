@@ -25,14 +25,14 @@ const MIST_AT = -6;
 const AXLE = 1.2;
 const CRANK_AT = 0.86;
 
-const TOWN_AIR: Air = { dark: 1, moon: 0.5, colour: 0.8, fog: { color: 0x26334d, from: 16, to: 105 }, ambient: { color: 0x7488b0, strength: 0.3 }, edge: { color: 0xa9c0ea, strength: 0.4 } };
+const TOWN_AIR: Air = { dark: 1, moon: 0.5, colour: 0.8, fog: { color: 0x26334d, from: 16, to: 105 }, ambient: { color: 0x7f92ba, strength: 0.62 }, edge: { color: 0xa9c0ea, strength: 0.6 } };
 const IN_THE_MIST: Air = { ...TOWN_AIR, fog: { color: 0x5d7196, from: 0, to: 0.6 } };
 
 const LIGHTS: readonly RoomLight[] = [
-  { at: [0, HANGS, 0], reach: 90, color: 0xbfd0f2, strength: 60 },
-  ...LIT_LAMPS.map((at) => ({ at, reach: 8, color: 0xffc98a, strength: 7 })),
+  { at: [0, HANGS, 0], reach: 90, color: 0xbfd0f2, strength: 0 },
+  ...LIT_LAMPS.map((at) => ({ at, reach: 8, color: 0xffc98a, strength: 9 })),
 ];
-const MOONLIGHT = 0;
+const [MOONLIGHT, MOON_GIVES] = [0, 170];
 
 const solid: FloorPiece = { quad: NOWHERE, rise: [0, 0, 0, 0] };
 const towers = Object.entries(TOWERS) as [keyof typeof TOWERS, Tower][];
@@ -101,7 +101,7 @@ export default {
         const [mx, , mz] = moonAt(shown);
         live.move("moon", { asset: "moon", at: [mx, HANGS, mz], turn: sways * 6, roll: sways });
         live.move("chain", { asset: "chain", at: [mx, HANGS + 4.3, mz], roll: sways });
-        live.shine(MOONLIGHT, 60, [mx, HANGS - 5, mz]);
+        live.shine(MOONLIGHT, MOON_GIVES, [mx, HANGS - 5, mz]);
         live.move("mist", { asset: "mist", at: [Math.sin(clock * 0.05) * 5, MIST_AT + Math.sin(clock * 0.21) * 0.3, -14 + Math.cos(clock * 0.037) * 5], scale: [4, 2, 4] });
 
         const shadows = shadowsUnder(shown);
