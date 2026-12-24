@@ -110,11 +110,6 @@ const carve = (draw: (a: Carver) => void) => () => {
 };
 
 export const carveScooter = () => ({
-  scooter: carve((a) => {
-    drawDeck(a);
-    drawFork(a);
-    for (const forward of [FRONT, REAR]) a.at(p([forward, WHEEL]), [0, 0, 0], () => drawWheel(a));
-  }),
   "scooter#deck": carve(drawDeck),
   "scooter#fork": carve(drawFork),
   "scooter#wheel": carve(drawWheel),
