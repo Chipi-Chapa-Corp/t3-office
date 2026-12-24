@@ -5222,6 +5222,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               rig.lastErrorSmokeAt = now;
               spawnWorkSpark(rig.deskWorldX, rig.deskWorldZ, rig.brand);
             }
+            if (worker?.hasSlammed) {
+              for (let i = 0; i < 6; i += 1) spawnWorkSpark(rig.deskWorldX, rig.deskWorldZ, rig.brand);
+            }
           } else if (!speakerPos) {
             const glow = isWaiting ? 0.8 + nightFactor * 1.2 : 0.72 + nightFactor * 1.15;
             for (const mat of rig.monitorMaterials) {
