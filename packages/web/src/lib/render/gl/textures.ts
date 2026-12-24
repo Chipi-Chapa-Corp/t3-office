@@ -45,7 +45,7 @@ export class TextureStore {
     const known = texture === null ? undefined : this.#uploaded.get(texture);
     if (texture instanceof THREE.VideoTexture) texture.update();
     if (texture === null || (known === undefined && (texture.isRenderTargetTexture || texture.version === 0))) {
-      this.#state.bindTexture(unit, target, this.#blank(target));
+      this.#state.bindTexture(unit, target, this.#blank(target, unit));
       return;
     }
     const isCurrent = known !== undefined && (known.version === texture.version || texture.isRenderTargetTexture);
@@ -154,14 +154,14 @@ export class TextureStore {
     return created;
   }
 
-  #blank(target: number): WebGLTexture {
+  #blank(target: number, unit: number): WebGLTexture {
     const known = this.#blanks.get(target);
     if (known) return known;
     const { gl } = this.#state;
     const handle = gl.createTexture();
     this.#blanks.set(target, handle);
-    this.#state.bindTexture(0, target, handle);
-    this.#state.activateUnit(0);
+    this.#state.bindTexture(unit, target, handle);
+    this.#state.activateUnit(unit);
     const pixel = new Uint8Array(4);
     this.#resetUnpacking();
     if (target === gl.TEXTURE_CUBE_MAP) {

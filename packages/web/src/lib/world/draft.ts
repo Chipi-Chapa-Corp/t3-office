@@ -1,3 +1,8 @@
+const PLANE = 1e-6;
+const across: number[] = [];
+
+export type Half = "left" | "right" | "cut" | "whole";
+
 export class Draft {
   readonly points: number[] = [];
   readonly normals: number[] = [];
@@ -60,6 +65,45 @@ export class Draft {
   fan(first: number, count: number, isReversed: boolean): void {
     for (let i = 0; i < count; i += 1) this.corner(first + (isReversed ? count - 1 - i : i));
     this.close();
+  }
+
+  halve(world: readonly number[], skins: unknown[] | null): Half {
+    const { points, corners, ends } = this;
+    let low = Infinity;
+    let high = -Infinity;
+    for (let point = 0; point < this.pointCount; point += 1) {
+      const x = world[0]! * points[point * 3]! + world[4]! * points[point * 3 + 1]! + world[8]! * points[point * 3 + 2]! + world[12]!;
+      across[point] = x;
+      if (x < low) low = x;
+      if (x > high) high = x;
+    }
+    if (high < PLANE) return low < -PLANE ? "right" : "whole";
+    if (low > -PLANE) return "left";
+    if (this.hasNormals) return "whole";
+    for (let face = 0, i = 0; face < this.faceCount; face += 1) {
+      let isLeft = false;
+      let isRight = false;
+      for (; i < ends[face]!; i += 1) {
+        isLeft ||= across[corners[i]!]! > PLANE;
+        isRight ||= across[corners[i]!]! < -PLANE;
+      }
+      if (isLeft && isRight) return "whole";
+    }
+    let [faceCount, cornerCount] = [0, 0];
+    for (let face = 0, start = 0; face < this.faceCount; face += 1) {
+      const end = ends[face]!;
+      let isLeft = false;
+      for (let i = start; i < end; i += 1) isLeft ||= across[corners[i]!]! > PLANE;
+      if (isLeft) {
+        for (let i = start; i < end; i += 1) corners[cornerCount++] = corners[i]!;
+        if (skins) skins[faceCount] = skins[face];
+        ends[faceCount++] = cornerCount;
+      }
+      start = end;
+    }
+    this.faceCount = faceCount;
+    this.#cornerCount = cornerCount;
+    return "cut";
   }
 
   faceOutward([ox, oy, oz]: readonly [number, number, number] = [0, 0, 0]): void {

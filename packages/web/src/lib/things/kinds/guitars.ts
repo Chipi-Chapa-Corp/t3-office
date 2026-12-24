@@ -6,6 +6,7 @@ import { BAR, CHORD_NAMES } from "../../guitar/tunes.ts";
 import { boxCorners } from "../spots.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
+const LEANS = Math.PI / 2 - 0.22;
 const STILL = new THREE.Matrix4();
 const keys = Object.fromEntries(CHORD_NAMES.map((_, chord) => [`Digit${chord + 1}`, chord]));
 
@@ -24,6 +25,7 @@ function specFor(kind: string, model: GuitarModel): ThingSpec {
     paints,
     halfLength: (top - tail) / 2,
     rests: { put: laid, fallen: [laid] },
+    leaning: [{ toward: Math.PI / 2, rest: { roll: LEANS, lift: depth * Math.cos(LEANS) - tail * Math.sin(LEANS), motion: AT_REST }, hold: [0, 0] }],
     hung: { roll: Math.PI / 2, lift: -tail, motion: AT_REST },
     body: {
       type: "rigid",

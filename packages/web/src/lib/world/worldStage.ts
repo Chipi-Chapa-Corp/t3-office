@@ -13,6 +13,7 @@ import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
+import { shineLamps } from "./beam.ts";
 import { Footfall } from "./footfall.ts";
 import { Grass } from "./grass.ts";
 import { orderKit } from "./kit.ts";
@@ -145,6 +146,7 @@ export class WorldStage {
     const dt = Math.max(0, frame.timeSec - this.#seenAt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#seenAt = frame.timeSec;
+    shineLamps(frame.things.lamps(), frame.focus);
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
     this.#cutaway.update(this.#camera.position, frame.focus, shops.roomAt(frame.focus.x, frame.focus.z), dt);

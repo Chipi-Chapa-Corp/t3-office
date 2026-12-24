@@ -6,15 +6,16 @@ import { layMarketSquare } from "./marketSquare.ts";
 import { layOldTown } from "./oldTown.ts";
 import { layOutskirts } from "./outskirts.ts";
 import type { Building, Glow, GroundPainter, Placement, Quad } from "./plan.ts";
-import { closeRoads, type Lane, layRoads, lineRoads, type RoadGate } from "./roads.ts";
+import { closeRoads, layRoads, lineRoads, type RoadGate } from "./roads.ts";
 import { isInShopsWay } from "./shopPlan.ts";
 import { laySkateQuarter } from "./skateQuarter.ts";
+import type { StreetPlan } from "./streets/streets.ts";
 import { THEME } from "./theme.ts";
 import { type ParkedCar, type Spot, TownPlan, type TownLines } from "./townPlan.ts";
 
 export { SIGNS } from "./houseRow.ts";
 export { BLOCK_Y, BUILDING_LIFT, GROUND_Y, ROAD_Y, WALK_Y } from "./levels.ts";
-export type { Lane, RoadGate } from "./roads.ts";
+export type { RoadGate } from "./roads.ts";
 
 const ROAD_GAP = 9.4;
 const ROAD_WIDTH = 5.6;
@@ -45,7 +46,7 @@ export interface CityPlan {
   readonly things: readonly ThingHome[];
   readonly buildings: readonly Building[];
   readonly glows: readonly Glow[];
-  readonly lanes: readonly Lane[];
+  readonly streets: StreetPlan;
   readonly gates: readonly RoadGate[];
   readonly parked: readonly ParkedCar[];
   readonly pickupRoad: PickupRoad;
@@ -98,14 +99,14 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   const meadow: Quad = { x0: hills - LAWN_OVERLAP, x1: eastEnd + 40, z0: northEnd, z1: southEnd };
   surfaces.field({ ...meadow, x0: westEnd, x1: hills }, Infinity, heightAt, "lawn", THEME.lawn);
   surfaces.field(meadow, HILL_CELL, heightAt, "lawn", THEME.lawn);
-  const { roads, raised, lanes, pickupRoad, bayHalf, heightOn } = layRoads(lines, hallZ, surfaces);
+  const { roads, raised, streets, pickupRoad, bayHalf, heightOn } = layRoads(lines, hallZ, skatepark.z0, surfaces);
   const town = new TownPlan(lines, surfaces, { heightOn }, heightAt);
   layOldTown(town);
   layMarketSquare(town);
   laySkateQuarter(town, skatepark);
   layGardenQuarter(town);
   layOutskirts(town, centerZ);
-  lineRoads(town, hallZ, bayHalf, skatepark.z0 - 5.7);
+  lineRoads(town, hallZ, bayHalf, skatepark.z0);
   const gates = closeRoads(town);
   town.fence([lines.eastEdge, ni + WALK_WIDTH], [lines.eastEdge, si - WALK_WIDTH]);
 
@@ -120,7 +121,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     things: town.things,
     buildings: town.buildings,
     glows: town.glows,
-    lanes,
+    streets,
     gates,
     parked: town.parked,
     pickupRoad,
