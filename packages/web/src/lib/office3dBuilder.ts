@@ -184,18 +184,9 @@ export interface AnimatedAgentRig {
   readonly brandEmblem: THREE.Object3D | null;
   monitorMaterials: THREE.MeshStandardMaterial[];
   readonly monitorScreenMeshes: MonitorScreenTarget[];
-  readonly floorGlowMat: THREE.MeshBasicMaterial | null;
-  readonly borderGlowMat: THREE.MeshBasicMaterial | null;
   readonly trimGlowMat: THREE.MeshStandardMaterial | null;
   readonly deskAccentMat: THREE.MeshStandardMaterial | null;
   lastErrorSmokeAt: number;
-}
-
-export interface ZoneHighlightMats {
-  readonly floor: THREE.MeshBasicMaterial;
-  readonly border: THREE.MeshBasicMaterial;
-  readonly trim: THREE.MeshStandardMaterial | null;
-  readonly deskAccent: THREE.MeshStandardMaterial;
 }
 
 export interface WorldBounds {
@@ -234,6 +225,7 @@ export interface AnimatedDoubleDoor extends SwingDoor {
 }
 
 const DOOR_REACH = 2.35;
+const AT_DESK_REACH = 3.2;
 
 function pushDoor(door: AnimatedDoubleDoor, actors: readonly DoorActorProximity[]): 1 | -1 | null {
   const cosD = Math.cos(door.rotY);
@@ -278,11 +270,10 @@ export interface BuiltOfficeWorld {
   readonly newRoomSpinner: THREE.Group;
   readonly vakhterBooth: VakhterBoothRig;
   readonly janitorBucketMop: THREE.Object3D | null;
-  readonly zoneHighlights: Map<string, ZoneHighlightMats>;
   readonly labels: WorldLabelAnchor[];
   readonly roomLightSpecs: RoomLightSpec[];
   readonly hallLightPos: { readonly x: number; readonly y: number; readonly z: number };
-  setActiveZone(zoneId: string | null, timeSec: number): void;
+  highlightDesk(zoneId: string | null, visitor: { readonly x: number; readonly z: number }, timeSec: number): void;
   setZoneStatusColor(zoneId: string, hex: number): void;
   setTaskTitles(layout: OfficeLayout): void;
   updateRigChair(rig: AnimatedAgentRig): void;
@@ -406,8 +397,6 @@ interface OfficeSharedMaterials {
   readonly cubicleBackMat: THREE.MeshStandardMaterial;
   readonly deskFallbackMat: THREE.MeshStandardMaterial;
   readonly metalDarkMat: THREE.MeshStandardMaterial;
-  readonly batchFloorGlowMat: THREE.MeshBasicMaterial;
-  readonly batchBorderGlowMat: THREE.MeshBasicMaterial;
   readonly batchDeskAccentMat: THREE.MeshStandardMaterial;
   readonly batchTrimGlowMat: THREE.MeshStandardMaterial;
   readonly activeFloorGlowMat: THREE.MeshBasicMaterial;
@@ -470,18 +459,6 @@ function getOfficeSharedMaterials(): OfficeSharedMaterials {
     cubicleBackMat: new THREE.MeshStandardMaterial({ color: 0x252832, roughness: 0.86 }),
     deskFallbackMat: new THREE.MeshStandardMaterial({ color: 0x8c5e3a, roughness: 0.4 }),
     metalDarkMat: new THREE.MeshStandardMaterial({ color: 0x18181c, metalness: 0.7, roughness: 0.28 }),
-    batchFloorGlowMat: new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.065,
-      depthWrite: false,
-    }),
-    batchBorderGlowMat: new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.28,
-      depthWrite: false,
-    }),
     batchDeskAccentMat: createInstanceColoredEmissiveMaterial(0.62),
     batchTrimGlowMat: createInstanceColoredEmissiveMaterial(0.55),
     activeFloorGlowMat: new THREE.MeshBasicMaterial({
@@ -696,39 +673,6 @@ export function getMonitorScreenMaterial(
   return mat;
 }
 
-function createPerimeterFrameMesh(
-  w: number,
-  d: number,
-  thickness: number,
-  mat: THREE.MeshBasicMaterial,
-): THREE.Mesh {
-  const hw = w / 2;
-  const hd = d / 2;
-  const ihw = Math.max(0.01, hw - thickness);
-  const ihd = Math.max(0.01, hd - thickness);
-
-  const positions = new Float32Array([
-    -hw, 0, -hd,
-    hw, 0, -hd,
-    hw, 0, hd,
-    -hw, 0, hd,
-    -ihw, 0, -ihd,
-    ihw, 0, -ihd,
-    ihw, 0, ihd,
-    -ihw, 0, ihd,
-  ]);
-  const indices = [
-    0, 4, 5, 0, 5, 1,
-    1, 5, 6, 1, 6, 2,
-    2, 6, 7, 2, 7, 3,
-    3, 7, 4, 3, 4, 0,
-  ];
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geo.setIndex(indices);
-  return new THREE.Mesh(geo, mat);
-}
-
 function createDualAccentBarGeometry(
   accentW: number,
   deskZ: number,
@@ -814,15 +758,6 @@ interface WallBoxSpec {
   readonly rotY?: number;
 }
 
-interface ColoredPlaneSpec {
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-  readonly sx: number;
-  readonly sy: number;
-  readonly colorHex: number;
-}
-
 interface ColoredBoxSpec {
   readonly x: number;
   readonly y: number;
@@ -833,8 +768,14 @@ interface ColoredBoxSpec {
   readonly colorHex: number;
 }
 
-interface BatchedZoneHighlightEntry {
-  readonly zoneId: string;
+interface DeskTrim {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly w: number;
+}
+
+interface DeskHighlight {
   readonly cx: number;
   readonly cz: number;
   readonly zw: number;
@@ -843,16 +784,9 @@ interface BatchedZoneHighlightEntry {
   readonly deskZWorld: number;
   readonly accentW: number;
   readonly accentHalfD: number;
-  readonly hasTrim: boolean;
-  readonly trimX: number;
-  readonly trimY: number;
-  readonly trimZ: number;
-  readonly trimW: number;
-  readonly floorIdx: number;
-  readonly borderStartIdx: number;
+  readonly trim: DeskTrim | null;
   readonly accentStartIdx: number;
   readonly trimIdx: number;
-  colorHex: number;
 }
 
 interface ChairPlacement {
@@ -875,11 +809,8 @@ interface WorkstationBatchCollectors {
   readonly cubicleBackSpecs: WallBoxSpec[];
   readonly slatFeltSpecs: WallBoxSpec[];
   readonly slatWoodSpecs: WallBoxSpec[];
-  readonly floorGlowSpecs: ColoredPlaneSpec[];
-  readonly borderGlowSpecs: ColoredPlaneSpec[];
   readonly deskAccentSpecs: ColoredBoxSpec[];
   readonly trimGlowSpecs: ColoredBoxSpec[];
-  readonly batchedHighlights: Map<string, BatchedZoneHighlightEntry>;
   readonly hasChairProto: boolean;
 }
 
@@ -934,31 +865,6 @@ function buildInstancedBoxes(
     inst.setMatrixAt(i, boxDummy.matrix);
   }
   inst.instanceMatrix.needsUpdate = true;
-  inst.computeBoundingSphere();
-  return inst;
-}
-
-function buildColoredInstancedPlanes(
-  specs: readonly ColoredPlaneSpec[],
-  mat: THREE.Material,
-): THREE.InstancedMesh | null {
-  if (specs.length === 0) return null;
-  const inst = new THREE.InstancedMesh(SHARED_UNIT_PLANE_GEO, mat, specs.length);
-  inst.userData.sharedGeometry = true;
-  inst.userData.sharedMaterial = true;
-  inst.matrixAutoUpdate = false;
-  for (let i = 0; i < specs.length; i += 1) {
-    const s = specs[i]!;
-    boxDummy.position.set(s.x, s.y, s.z);
-    boxDummy.rotation.set(-Math.PI / 2, 0, 0);
-    boxDummy.scale.set(s.sx, s.sy, 1);
-    boxDummy.updateMatrix();
-    inst.setMatrixAt(i, boxDummy.matrix);
-    scratchColor.setHex(s.colorHex);
-    inst.setColorAt(i, scratchColor);
-  }
-  inst.instanceMatrix.needsUpdate = true;
-  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
   inst.computeBoundingSphere();
   return inst;
 }
@@ -1032,7 +938,7 @@ function buildWorkstation(
   batch?: WorkstationBatchCollectors,
   shareStaticMats = false,
   previousRobot?: SeatedRobot,
-): { group: THREE.Group; rig: AnimatedAgentRig } {
+): { group: THREE.Group; rig: AnimatedAgentRig; highlight: DeskHighlight } {
   const group = new THREE.Group();
   const zw = zone.rect.w * WORLD_SCALE;
   const zd = zone.rect.h * WORLD_SCALE;
@@ -1045,65 +951,12 @@ function buildWorkstation(
   const brand = detectAgentBrand(zone.provider, zone.subtitle);
   const taskStatusColor = getTaskStatusColor(zone.status);
 
-  let floorGlowMat: THREE.MeshBasicMaterial | null = null;
-  let borderGlowMat: THREE.MeshBasicMaterial | null = null;
   let trimGlowMat: THREE.MeshStandardMaterial | null = null;
   let deskAccentMat: THREE.MeshStandardMaterial | null = null;
 
-  let floorIdx = -1;
-  let borderStartIdx = -1;
   let accentStartIdx = -1;
   let trimIdx = -1;
-  let trimX = cx;
-  let trimY = 0;
-  let trimZ = cz;
-  let trimW = 0;
-
-  if (batch) {
-    floorIdx = batch.floorGlowSpecs.length;
-    batch.floorGlowSpecs.push({
-      x: cx,
-      y: 0.018,
-      z: cz,
-      sx: zw - 0.12,
-      sy: zd - 0.12,
-      colorHex: taskStatusColor.hex,
-    });
-    const bw = zw - 0.06;
-    const bd = zd - 0.06;
-    const thick = isMain ? 0.09 : 0.1;
-    const sideLen = Math.max(0.1, bd - thick * 2);
-    borderStartIdx = batch.borderGlowSpecs.length;
-    batch.borderGlowSpecs.push(
-      { x: cx, y: 0.024, z: cz - bd / 2 + thick / 2, sx: bw, sy: thick, colorHex: taskStatusColor.hex },
-      { x: cx, y: 0.024, z: cz + bd / 2 - thick / 2, sx: bw, sy: thick, colorHex: taskStatusColor.hex },
-      { x: cx - bw / 2 + thick / 2, y: 0.024, z: cz, sx: thick, sy: sideLen, colorHex: taskStatusColor.hex },
-      { x: cx + bw / 2 - thick / 2, y: 0.024, z: cz, sx: thick, sy: sideLen, colorHex: taskStatusColor.hex },
-    );
-  } else {
-    floorGlowMat = new THREE.MeshBasicMaterial({
-      color: taskStatusColor.hex,
-      transparent: true,
-      opacity: 0.065,
-      depthWrite: false,
-    });
-    const floorPad = new THREE.Mesh(SHARED_UNIT_PLANE_GEO, floorGlowMat);
-    floorPad.userData.sharedGeometry = true;
-    floorPad.scale.set(zw - 0.12, zd - 0.12, 1);
-    floorPad.rotation.x = -Math.PI / 2;
-    floorPad.position.y = 0.018;
-    group.add(floorPad);
-
-    borderGlowMat = new THREE.MeshBasicMaterial({
-      color: taskStatusColor.hex,
-      transparent: true,
-      opacity: 0.28,
-      depthWrite: false,
-    });
-    const borderFrame = createPerimeterFrameMesh(zw - 0.06, zd - 0.06, isMain ? 0.09 : 0.1, borderGlowMat);
-    borderFrame.position.y = 0.024;
-    group.add(borderFrame);
-  }
+  let trim: DeskTrim | null = null;
 
   if (isMain) {
     const slatW = plan.back.width - 0.16;
@@ -1154,6 +1007,7 @@ function buildWorkstation(
     const backW = plan.back.width;
     const backH = plan.back.top;
     const backLocalZ = plan.back.z - cz;
+    trim = { x: cx, y: backH + 0.028, z: cz + backLocalZ, w: backW + 0.02 };
     if (batch) {
       batch.cubicleBackSpecs.push({
         x: cx,
@@ -1164,15 +1018,11 @@ function buildWorkstation(
         sz: 0.09,
       });
       trimIdx = batch.trimGlowSpecs.length;
-      trimX = cx;
-      trimY = backH + 0.028;
-      trimZ = cz + backLocalZ;
-      trimW = backW + 0.02;
       batch.trimGlowSpecs.push({
-        x: trimX,
-        y: trimY,
-        z: trimZ,
-        sx: trimW,
+        x: trim.x,
+        y: trim.y,
+        z: trim.z,
+        sx: trim.w,
         sy: 0.055,
         sz: 0.11,
         colorHex: taskStatusColor.hex,
@@ -1196,8 +1046,8 @@ function buildWorkstation(
       });
       const topRail = new THREE.Mesh(SHARED_UNIT_BOX_GEO, trimGlowMat);
       topRail.userData.sharedGeometry = true;
-      topRail.scale.set(backW + 0.02, 0.055, 0.11);
-      topRail.position.set(0, backH + 0.028, backLocalZ);
+      topRail.scale.set(trim.w, 0.055, 0.11);
+      topRail.position.set(0, trim.y, backLocalZ);
       topRail.castShadow = false;
       group.add(topRail);
     }
@@ -1255,27 +1105,6 @@ function buildWorkstation(
         colorHex: taskStatusColor.hex,
       },
     );
-    batch.batchedHighlights.set(zone.id, {
-      zoneId: zone.id,
-      cx,
-      cz,
-      zw,
-      zd,
-      isMain,
-      deskZWorld: cz + deskZ,
-      accentW,
-      accentHalfD,
-      hasTrim: !isMain,
-      trimX,
-      trimY,
-      trimZ,
-      trimW,
-      floorIdx,
-      borderStartIdx,
-      accentStartIdx,
-      trimIdx,
-      colorHex: taskStatusColor.hex,
-    });
   } else {
     deskAccentMat = new THREE.MeshStandardMaterial({
       color: taskStatusColor.hex,
@@ -1474,12 +1303,11 @@ function buildWorkstation(
       brandEmblem: robot.brandEmblem,
       monitorMaterials,
       monitorScreenMeshes,
-      floorGlowMat,
-      borderGlowMat,
       trimGlowMat,
       deskAccentMat,
       lastErrorSmokeAt: 0,
     },
+    highlight: { cx, cz, zw, zd, isMain, deskZWorld: cz + deskZ, accentW, accentHalfD, trim, accentStartIdx, trimIdx },
   };
 }
 
@@ -1493,7 +1321,7 @@ export function buildOfficeWorld3D(
   const root = new THREE.Group();
   const agentRigs: AnimatedAgentRig[] = [];
   const agentRigByZoneId = new Map<string, AnimatedAgentRig>();
-  const zoneHighlights = new Map<string, ZoneHighlightMats>();
+  const deskHighlights = new Map<string, DeskHighlight>();
   const labels: WorldLabelAnchor[] = [];
   const mats = getOfficeSharedMaterials();
 
@@ -2353,11 +2181,8 @@ export function buildOfficeWorld3D(
     cubicleBackSpecs: [],
     slatFeltSpecs: [],
     slatWoodSpecs: [],
-    floorGlowSpecs: [],
-    borderGlowSpecs: [],
     deskAccentSpecs: [],
     trimGlowSpecs: [],
-    batchedHighlights: new Map(),
     hasChairProto: Boolean(chairProtoParts && chairProtoParts.length > 0),
   };
 
@@ -2366,7 +2191,7 @@ export function buildOfficeWorld3D(
     const facingSouth = Boolean(zone.roomId && roomFacingSouth.has(zone.roomId));
     const isOffline = Boolean(zone.roomId && roomOffline.has(zone.roomId));
     const isUnbatched = Boolean(unbatchedZoneIds?.has(zone.id));
-    const { group, rig } = buildWorkstation(
+    const { group, rig, highlight } = buildWorkstation(
       zone,
       zone.kind === "main_desk",
       facingSouth,
@@ -2381,14 +2206,7 @@ export function buildOfficeWorld3D(
     root.add(group);
     agentRigs.push(rig);
     agentRigByZoneId.set(rig.zoneId, rig);
-    if (rig.floorGlowMat && rig.borderGlowMat && rig.deskAccentMat) {
-      zoneHighlights.set(zone.id, {
-        floor: rig.floorGlowMat,
-        border: rig.borderGlowMat,
-        trim: rig.trimGlowMat,
-        deskAccent: rig.deskAccentMat,
-      });
-    }
+    deskHighlights.set(zone.id, highlight);
     const isMain = zone.kind === "main_desk";
     const partitionW = isMain ? Math.min(zone.rect.w * WORLD_SCALE - 0.5, 5.2) + 0.16 : Math.max(1.2, zone.rect.w * WORLD_SCALE - 0.7);
     flapBoardSpecs.push({
@@ -2417,11 +2235,9 @@ export function buildOfficeWorld3D(
     if (inst) root.add(inst);
   }
 
-  const floorGlowInst = buildColoredInstancedPlanes(batch.floorGlowSpecs, mats.batchFloorGlowMat);
-  const borderGlowInst = buildColoredInstancedPlanes(batch.borderGlowSpecs, mats.batchBorderGlowMat);
   const deskAccentInst = buildColoredInstancedBoxes(batch.deskAccentSpecs, mats.batchDeskAccentMat);
   const trimGlowInst = buildColoredInstancedBoxes(batch.trimGlowSpecs, mats.batchTrimGlowMat);
-  for (const inst of [floorGlowInst, borderGlowInst, deskAccentInst, trimGlowInst]) {
+  for (const inst of [deskAccentInst, trimGlowInst]) {
     if (inst) root.add(inst);
   }
 
@@ -2645,11 +2461,11 @@ export function buildOfficeWorld3D(
 
   root.updateMatrixWorld(true);
 
-  let currentActiveZoneId: string | null = null;
+  let highlighted: DeskHighlight | null = null;
   let currentActiveOverlayHex = -1;
   let chairsDirty = false;
 
-  const positionActiveOverlay = (entry: BatchedZoneHighlightEntry) => {
+  const positionActiveOverlay = (entry: DeskHighlight) => {
     activeFloorMesh.position.set(entry.cx, 0.02, entry.cz);
     activeFloorMesh.scale.set(entry.zw - 0.12, entry.zd - 0.12, 1);
 
@@ -2672,12 +2488,10 @@ export function buildOfficeWorld3D(
     activeAccentBars[1]!.position.set(entry.cx, 0.803, entry.deskZWorld + entry.accentHalfD);
     activeAccentBars[1]!.scale.set(entry.accentW + 0.004, 0.034, 0.026);
 
-    if (entry.hasTrim) {
-      activeTrimBar.visible = true;
-      activeTrimBar.position.set(entry.trimX, entry.trimY + 0.002, entry.trimZ);
-      activeTrimBar.scale.set(entry.trimW + 0.004, 0.058, 0.114);
-    } else {
-      activeTrimBar.visible = false;
+    activeTrimBar.visible = entry.trim !== null;
+    if (entry.trim) {
+      activeTrimBar.position.set(entry.trim.x, entry.trim.y + 0.002, entry.trim.z);
+      activeTrimBar.scale.set(entry.trim.w + 0.004, 0.058, 0.114);
     }
     activeOverlayGroup.updateMatrixWorld(true);
   };
@@ -2719,54 +2533,23 @@ export function buildOfficeWorld3D(
     newRoomSpinner,
     vakhterBooth,
     janitorBucketMop,
-    zoneHighlights,
     labels,
     roomLightSpecs,
     hallLightPos,
-    setActiveZone(zoneId: string | null, timeSec: number): void {
+    highlightDesk(zoneId, visitor, timeSec): void {
       flapBoards.update();
-      if (currentActiveZoneId && currentActiveZoneId !== zoneId) {
-        const prevUnbatched = zoneHighlights.get(currentActiveZoneId);
-        if (prevUnbatched) {
-          prevUnbatched.floor.opacity = 0.065;
-          prevUnbatched.border.opacity = 0.28;
-          if (prevUnbatched.trim) prevUnbatched.trim.emissiveIntensity = 0.55;
-          prevUnbatched.deskAccent.emissiveIntensity = 0.62;
-        }
-      }
-
-      if (!zoneId) {
-        activeOverlayGroup.visible = false;
-        currentActiveZoneId = null;
-        return;
-      }
-
-      const batched = batch.batchedHighlights.get(zoneId);
-      if (batched) {
-        if (currentActiveZoneId !== zoneId) {
-          positionActiveOverlay(batched);
-        }
-        syncActiveOverlayColor(batched.colorHex);
-        activeOverlayGroup.visible = true;
-        const s52 = Math.sin(timeSec * 5.2);
-        mats.activeFloorGlowMat.opacity = 0.22 + Math.sin(timeSec * 4.2) * 0.05;
-        mats.activeBorderGlowMat.opacity = 0.86 + s52 * 0.14;
-        mats.activeDeskAccentMat.emissiveIntensity = 1.45 + s52 * 0.3;
-        mats.activeTrimGlowMat.emissiveIntensity = 1.65 + s52 * 0.35;
-        currentActiveZoneId = zoneId;
-        return;
-      }
-
-      activeOverlayGroup.visible = false;
-      const unbatched = zoneHighlights.get(zoneId);
-      if (unbatched) {
-        const s52 = Math.sin(timeSec * 5.2);
-        unbatched.floor.opacity = 0.22 + Math.sin(timeSec * 4.2) * 0.05;
-        unbatched.border.opacity = 0.86 + s52 * 0.14;
-        if (unbatched.trim) unbatched.trim.emissiveIntensity = 1.65 + s52 * 0.35;
-        unbatched.deskAccent.emissiveIntensity = 1.45 + s52 * 0.3;
-      }
-      currentActiveZoneId = zoneId;
+      const agent = zoneId === null ? undefined : agentRigByZoneId.get(zoneId);
+      activeOverlayGroup.visible = agent !== undefined && Math.hypot(agent.worldX - visitor.x, agent.worldZ - visitor.z) < AT_DESK_REACH;
+      if (!agent || !activeOverlayGroup.visible) return;
+      const highlight = deskHighlights.get(agent.zoneId)!;
+      if (highlighted !== highlight) positionActiveOverlay(highlight);
+      highlighted = highlight;
+      syncActiveOverlayColor(agent.accentHex);
+      const s52 = Math.sin(timeSec * 5.2);
+      mats.activeFloorGlowMat.opacity = 0.22 + Math.sin(timeSec * 4.2) * 0.05;
+      mats.activeBorderGlowMat.opacity = 0.86 + s52 * 0.14;
+      mats.activeDeskAccentMat.emissiveIntensity = 1.45 + s52 * 0.3;
+      mats.activeTrimGlowMat.emissiveIntensity = 1.65 + s52 * 0.35;
     },
     setTaskTitles({ rooms, zones }: OfficeLayout): void {
       for (const room of rooms) flapBoards.setTitle(`hall:${room.id}`, room.title);
@@ -2777,8 +2560,6 @@ export function buildOfficeWorld3D(
       const rig = agentRigByZoneId.get(zoneId);
       if (rig) {
         rig.accentHex = hex;
-        if (rig.floorGlowMat) rig.floorGlowMat.color.setHex(hex);
-        if (rig.borderGlowMat) rig.borderGlowMat.color.setHex(hex);
         if (rig.trimGlowMat) {
           rig.trimGlowMat.color.setHex(hex);
           rig.trimGlowMat.emissive.setHex(hex);
@@ -2788,31 +2569,17 @@ export function buildOfficeWorld3D(
           rig.deskAccentMat.emissive.setHex(hex);
         }
       }
-      const batched = batch.batchedHighlights.get(zoneId);
-      if (batched) {
-        batched.colorHex = hex;
+      const highlight = deskHighlights.get(zoneId);
+      if (highlight) {
         scratchColor.setHex(hex);
-        if (floorGlowInst && batched.floorIdx >= 0) {
-          floorGlowInst.setColorAt(batched.floorIdx, scratchColor);
-          if (floorGlowInst.instanceColor) floorGlowInst.instanceColor.needsUpdate = true;
-        }
-        if (borderGlowInst && batched.borderStartIdx >= 0) {
-          for (let k = 0; k < 4; k += 1) {
-            borderGlowInst.setColorAt(batched.borderStartIdx + k, scratchColor);
-          }
-          if (borderGlowInst.instanceColor) borderGlowInst.instanceColor.needsUpdate = true;
-        }
-        if (deskAccentInst && batched.accentStartIdx >= 0) {
-          deskAccentInst.setColorAt(batched.accentStartIdx, scratchColor);
-          deskAccentInst.setColorAt(batched.accentStartIdx + 1, scratchColor);
+        if (deskAccentInst && highlight.accentStartIdx >= 0) {
+          deskAccentInst.setColorAt(highlight.accentStartIdx, scratchColor);
+          deskAccentInst.setColorAt(highlight.accentStartIdx + 1, scratchColor);
           if (deskAccentInst.instanceColor) deskAccentInst.instanceColor.needsUpdate = true;
         }
-        if (trimGlowInst && batched.trimIdx >= 0) {
-          trimGlowInst.setColorAt(batched.trimIdx, scratchColor);
+        if (trimGlowInst && highlight.trimIdx >= 0) {
+          trimGlowInst.setColorAt(highlight.trimIdx, scratchColor);
           if (trimGlowInst.instanceColor) trimGlowInst.instanceColor.needsUpdate = true;
-        }
-        if (currentActiveZoneId === zoneId) {
-          syncActiveOverlayColor(hex);
         }
       }
     },
