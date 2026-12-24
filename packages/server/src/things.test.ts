@@ -18,7 +18,7 @@ describe("a bicycle shared by the whole office", () => {
     socket.send({ type: "join", name });
     const welcome = await socket.waitFor("welcome");
     const { x, y } = welcome.avatars.find(({ id }) => id === welcome.selfId)!;
-    return { socket, id: welcome.selfId, x, y, things: welcome.things, furniture: welcome.furniture };
+    return { socket, id: welcome.selfId, x, y, things: welcome.things };
   }
 
   it("is seen by everybody where its rider took it and put it, also by those who come later", async () => {
@@ -86,8 +86,9 @@ describe("a bicycle shared by the whole office", () => {
     const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
     cleanups.push(() => office.close());
     const ann = await join(office.port, "Ann");
-    const rack = ann.furniture.find(({ kind }) => kind === "ride_rack")!;
-
+    ann.socket.send({ type: "place_furniture", kind: "ride_rack", x: ann.x, y: ann.y, rotation: 0 });
+    const { furniture } = await ann.socket.waitFor("furniture_sync", (sync) => sync.furniture.some(({ kind }) => kind === "ride_rack"));
+    const rack = furniture.find(({ kind }) => kind === "ride_rack")!;
     ann.socket.send({ type: "interact_furniture", furnitureId: rack.id });
     const { thing } = await ann.socket.waitFor("thing_updated");
     expect(RIDES.map((ride) => spareOf(ride, ann.id))).toContain(thing.id);

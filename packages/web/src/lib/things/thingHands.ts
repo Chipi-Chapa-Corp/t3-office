@@ -24,7 +24,7 @@ import { releasedFrom, spinOf, throwFrom } from "./throwing.ts";
 
 const REACH = 1.3;
 const SIGHT_REACH = 2.3;
-const FACING_COUNTS = 0.6;
+const FACING_COUNTS = 3;
 const TOLERANCE = 0.07;
 const LABEL_GAP = 0.2;
 const LABEL_NEEDS = 0.8;
@@ -104,7 +104,7 @@ function labelFor(thing: FoundThing, sight: THREE.Ray | null, among: readonly Fo
   if (!sight) return { title, at: [x, around.max.y + LABEL_GAP, z] };
   const side = new THREE.Vector3(-sight.direction.z, 0, sight.direction.x).normalize();
   const along = (spotX: number, spotZ: number) => (spotX - x) * side.x + (spotZ - z) * side.z;
-  const neighbours = among.map(({ spot: { at } }) => along(at[0], at[2])).filter((away) => away !== 0 && Math.abs(away) < LABEL_NEEDS);
+  const neighbours = among.flatMap(({ id, spot: { at } }) => (id === thing.id ? [] : [along(at[0], at[2])])).filter((away) => Math.abs(away) < LABEL_NEEDS);
   const way = neighbours.length > 0 && neighbours.every((away) => away > 0) ? -1 : 1;
   const reach = way * Math.max(...cornersOf(thing).map((corner) => way * along(corner.x, corner.z)));
   return { title, side: way, at: [x + side.x * reach, y, z + side.z * reach] };
