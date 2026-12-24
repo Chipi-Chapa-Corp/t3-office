@@ -2,7 +2,7 @@ import { Carver } from "../carver.ts";
 import { blend, type Vec } from "../sculptor.ts";
 import { BRASS, IRON, LIT, UP } from "../shopJoinery.ts";
 import { SHOP } from "../shopPlan.ts";
-import { HATCH, STAIRS, WELL } from "./cellarPlan.ts";
+import { CABINET, HATCH, STAIRS, WELL } from "./cellarPlan.ts";
 
 const RENDER = 0xb3a795;
 const BRICKS = [0x9a6049, 0xa8705a, 0x8a5342] as const;
@@ -93,10 +93,10 @@ function railIn(a: Carver): void {
 }
 
 function wireUp(a: Carver): void {
-  const [x, y] = [width + wall + 0.36, 0.42];
+  const [x, y] = [CABINET.x, 0.42];
   slab(a, [x - 0.31, x + 0.31], [y - 0.17, y + 0.17], [0, 0.08], CONCRETE);
   slab(a, [x - 0.29, x + 0.29], [y - 0.15, y + 0.15], [0.08, 0.98], CABINET, 0.015);
-  slab(a, [x - 0.32, x + 0.32], [y - 0.18, y + 0.18], [0.98, 1.03], blend(CABINET, 0, 0.12), 0.015);
+  slab(a, [x - CABINET.halfWidth, x + CABINET.halfWidth], [y - 0.18, y + 0.18], [0.98, 1.03], blend(CABINET, 0, 0.12), 0.015);
   slab(a, [x - 0.004, x + 0.004], [y - 0.156, y - 0.14], [0.12, 0.95], blend(CABINET, 0, 0.5));
   for (let i = 0; i < 4; i += 1) for (const side of [-1, 1]) slab(a, [x + side * 0.15 - 0.09, x + side * 0.15 + 0.09], [y - 0.157, y - 0.14], [0.78 + i * 0.035, 0.79 + i * 0.035], blend(CABINET, 0, 0.45));
   a.cylinder(0.014, 0.02, [x + 0.05, y - 0.15, 0.55], BRASS, 0, 8, { turn: [UP, 0, 0] });
@@ -126,7 +126,7 @@ function broom(a: Carver): void {
   a.box([0.3, 0.055, 0.07], [width - 0.325, length - 0.2, -depth + 0.035], 0xd8b46a, 0, { taper: 0.94 });
 }
 
-export const CELLAR_PROPS: Readonly<Record<string, () => Carver>> = {
+export const CELLAR_PROPS = {
   cellar_steps: () => {
     const a = new Carver(940, 0.7);
     lineWell(a);
@@ -161,4 +161,4 @@ export const CELLAR_PROPS: Readonly<Record<string, () => Carver>> = {
     a.box([0.012, 0.02, h - 0.1], [w + 0.011, 0, h / 2], WARM, 0, LIT);
     return a;
   },
-};
+} satisfies Readonly<Record<string, () => Carver>>;

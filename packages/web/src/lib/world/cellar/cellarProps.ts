@@ -74,7 +74,7 @@ function drum(a: Carver, x: number, door: number, isWasher: boolean): void {
   a.box([0.6, 0.5, 0.05], [x, 0.02, 0.025], RUBBER);
 }
 
-const CELLAR_ROOM_PROPS: Readonly<Record<string, () => Carver>> = {
+export const CELLAR_ROOM_PROPS = {
   boiler: () => {
     const a = new Carver(950, 0.45);
     a.cylinder(0.52, 0.09, [0, 0, 0], IRON, 0.02, 24);
@@ -280,7 +280,7 @@ const CELLAR_ROOM_PROPS: Readonly<Record<string, () => Carver>> = {
     }
     return a;
   },
-};
+} satisfies Readonly<Record<string, () => Carver>>;
 
 export function carveCellar(): [string, PackedGeometry][] {
   return Object.entries(CELLAR_ROOM_PROPS).map(([name, make]) => [name, make().build()]);

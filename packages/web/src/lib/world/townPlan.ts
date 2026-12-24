@@ -1,4 +1,4 @@
-import { type Cellar, digCellar, HATCH, WELL_WIDTH } from "./cellar/cellarPlan.ts";
+import { CABINET, type Cellar, digCellar, HATCH, WELL_WIDTH } from "./cellar/cellarPlan.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { BIKE_RACK } from "./bikeRack.ts";
 import { type Design, designPlot, type Plot } from "./houseRow.ts";
@@ -19,6 +19,7 @@ const BOLLARD_INSET = 0.3;
 const GAP_WIDTH = 3.2;
 const HATCH_LIGHT = { radius: 2.6, strength: 0.8 } as const;
 const PARTY_GAP = 0.06;
+const BESIDE_THE_CABINET = CABINET.x + CABINET.halfWidth + 0.05;
 const STEP_ASIDE = 1.5;
 const NARROWEST = 4.6;
 export const LAMP = { radius: 3.5, apart: 4.9 } as const;
@@ -221,7 +222,7 @@ export class TownPlan implements Relief {
         const taken = item === "cellar" ? WELL_WIDTH + 0.06 : 0;
         const [x, z] = at(along + (GAP_WIDTH + taken) / 2, 1.8);
         this.put(this.pick(STREET_TREES), x, z, this.rnd() * 6, 0.86);
-        this.fence(at(along + taken, 0.3), at(along + GAP_WIDTH, 0.3));
+        this.fence(at(along + (item === "cellar" ? BESIDE_THE_CABINET : 0), 0.3), at(along + GAP_WIDTH, 0.3));
         if (item === "cellar") this.#dig(this.buildings.at(-1)!);
         along += GAP_WIDTH;
         continue;
