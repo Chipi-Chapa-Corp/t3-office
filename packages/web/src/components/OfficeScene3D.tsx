@@ -641,6 +641,7 @@ const MAX_ARRIVAL_SPEED = 5.9;
 const UNHURRIED_ARRIVAL_SEC = 6;
 const CHAIR_COLLISION_RANGE = 3;
 const AGENT_BODY_RADIUS = 9;
+const SIDE_SWITCH = 0.4;
 const SCENE_VIEW_KEY = "scene-view";
 
 interface SceneView {
@@ -6648,12 +6649,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const zid = key.slice(key.indexOf(":") + 1);
             const agentRig = worldRef.current?.agentRigByZoneId.get(zid);
             const visitor = robotVisitsRef.current?.positionOf(zid);
-            if (visitor) {
-              placeBubble(el, visitor.x, visitor.y + 2.3, visitor.z);
-            } else if (agentRig) {
-              placeBubble(el, agentRig.worldX, 2.05, agentRig.worldZ);
+            const call = propsRef.current.robotCallsRef.current.find(({ zoneId }) => zoneId === zid);
+            const person = call && playerRigsRef.current.get(call.personId)?.root.position;
+            if (visitor && person) {
+              placeBubble(el, visitor.x, visitor.y + 1.5, visitor.z);
+              const aside = projVec.setFromMatrixColumn(camera.matrixWorld, 0).dot(visitor) - projVec.dot(person);
+              if (!el.dataset.side || Math.abs(aside) > SIDE_SWITCH) el.dataset.side = aside < 0 ? "left" : "right";
             } else {
-              el.style.display = "none";
+              delete el.dataset.side;
+              if (visitor) placeBubble(el, visitor.x, visitor.y + 2.3, visitor.z);
+              else if (agentRig) placeBubble(el, agentRig.worldX, 2.05, agentRig.worldZ);
+              else el.style.display = "none";
             }
           }
         }
