@@ -21,20 +21,36 @@ export class Reach {
     for (const cell of this.#under(colliders)) this.#blocked[cell] = 1;
   }
 
-  put(colliders: readonly Collider[]): () => void {
-    const taken = this.#under(colliders).filter((cell) => this.#blocked[cell] === 0);
-    for (const cell of taken) this.#blocked[cell] = 1;
-    return () => {
-      for (const cell of taken) this.#blocked[cell] = 0;
+  keepOpen(places: readonly (readonly Spot[])[]): (colliders: readonly Collider[]) => boolean {
+    const routes = places.map((spots) => this.#routeThrough(spots));
+    return (colliders) => {
+      const taken = this.#under(colliders).filter((cell) => this.#blocked[cell] === 0);
+      for (const cell of taken) this.#blocked[cell] = 1;
+      const crossed = routes.flatMap((route, i) => (route && !taken.some((cell) => route.has(cell)) ? [] : [i]));
+      const detours = crossed.map((i) => this.#routeThrough(places[i]!));
+      const isOpen = detours.every((route) => route !== null);
+      if (isOpen) crossed.forEach((i, n) => (routes[i] = detours[n]!));
+      else for (const cell of taken) this.#blocked[cell] = 0;
+      return isOpen;
     };
   }
 
-  connects([start, ...others]: readonly Spot[]): boolean {
-    const steps = this.stepsFrom(start!);
-    return others.every((spot) => steps[this.#cellAt(spot)]! >= 0);
+  #routeThrough([start, ...others]: readonly Spot[]): ReadonlySet<number> | null {
+    const steps = this.#stepsFrom(start!);
+    const cells = others.map((spot) => this.#cellAt(spot));
+    return cells.every((cell) => steps[cell]! >= 0) ? new Set([this.#cellAt(start!), ...cells.flatMap((cell) => [cell, ...this.#descend(steps, cell)])]) : null;
   }
 
-  stepsFrom(start: Spot): Int32Array {
+  #descend(steps: Int32Array, from: number): number[] {
+    const way: number[] = [];
+    for (let cell = from; steps[cell]! > 0; way.push(cell)) {
+      const next = steps[cell]! - 1;
+      cell = [0, 1, 2, 3].map((side) => this.#beside(cell, side)).find((beside) => beside >= 0 && steps[beside] === next)!;
+    }
+    return way;
+  }
+
+  #stepsFrom(start: Spot): Int32Array {
     const steps = new Int32Array(this.#blocked.length).fill(-1);
     const first = this.#cellAt(start);
     if (this.#blocked[first]) return steps;
@@ -52,15 +68,7 @@ export class Reach {
   }
 
   wayTo(goal: Spot, start: Spot): Spot[] {
-    const steps = this.stepsFrom(goal);
-    const way: Spot[] = [];
-    let cell = this.#cellAt(start);
-    if (steps[cell]! < 0) return way;
-    while (steps[cell]! > 0) {
-      cell = [0, 1, 2, 3].map((side) => this.#beside(cell, side)).find((next) => next >= 0 && steps[next] === steps[cell]! - 1)!;
-      way.push(this.#spotOf(cell));
-    }
-    return way;
+    return this.#descend(this.#stepsFrom(goal), this.#cellAt(start)).map((cell) => this.#spotOf(cell));
   }
 
   #cellAt([across, out]: Spot): number {

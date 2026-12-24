@@ -45,7 +45,8 @@ const numbered = <Name extends string, Value>(name: Name, count: number, value: 
 const read = (brief: string): ShiftPlan => planShift(digBelow(readSketch(brief)));
 const HIDDEN: Vec = [0, -40, 0];
 const AIR = {
-  dark: 0.82,
+  dark: 1,
+  moon: 0,
   colour: 0.55,
   fog: { color: 0x07080b, from: 5, to: 46 },
   ambient: { color: 0x5b6b86, strength: 0.1 },

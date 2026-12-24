@@ -149,14 +149,11 @@ export function planShift(office: OfficeBelow): ShiftPlan {
   const all = [...rooms.map(({ quad }) => quad), { x0: 0, x1: length, z0: -half, z1: half }];
   const quad = { x0: Math.min(...all.map(({ x0 }) => x0)), x1: Math.max(...all.map(({ x1 }) => x1)), z0: Math.min(...all.map(({ z0 }) => z0)), z1: Math.max(...all.map(({ z1 }) => z1)) };
   const reach = new Reach(quad, [...[...walls.map(quadOf), ...reserved].map(solid), ...office.desks.flatMap(collideSheet)]);
+  const fits = reach.keepOpen(places);
   const inTheWay = reserved.map(solid);
   const furniture = office.furniture.filter((piece) => {
     const solids = collideSheet(piece);
-    if (solids.some((one) => inTheWay.some((other) => touches(one, other)))) return false;
-    const takeBack = reach.put(solids);
-    if (places.every((spots) => reach.connects(spots))) return true;
-    takeBack();
-    return false;
+    return !solids.some((one) => inTheWay.some((other) => touches(one, other))) && fits(solids);
   });
   return { office, gates, gap, stands, urn, clerks, tables, crank, sitter, visitor, fittings, walls, buried, furniture };
 }

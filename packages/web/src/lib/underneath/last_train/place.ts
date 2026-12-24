@@ -46,16 +46,16 @@ interface TrainNames extends Names {
 const numbered = <Name extends string, Value>(name: Name, count: number, value: (i: number) => Value) =>
   Object.fromEntries(Array.from({ length: count }, (_, i) => [`${name}${i}`, value(i)])) as Record<Numbered<Name>, Value>;
 
-const gloom = (color: number, from: number, to: number, strength: number, ambient: number = color): Air => ({ dark: 0.9, colour: 0.9, fog: { color, from, to }, ambient: { color: ambient, strength } });
+const gloom = (color: number, from: number, to: number, strength: number, ambient: number, moon = 0): Air => ({ dark: 1, moon, colour: 0.95, fog: { color, from, to }, ambient: { color: ambient, strength } });
 const AIRS = {
   platform: gloom(0x0b1210, 14, 120, 0.28, 0x8aa39a),
   carriage: gloom(0x050608, 9, 62, 0.22, 0x9a8f86),
   dim: gloom(0x020203, 2, 14, 0.04, 0x5a6a86),
   asleep: gloom(0x030407, 5, 34, 0.12, 0x6f84a8),
-  field: gloom(0x05070f, 26, 95, 0.3, 0x8ea4d8),
+  field: gloom(0x05070f, 26, 95, 0.3, 0x8ea4d8, 0.7),
   giants: gloom(0x120c07, 40, 300, 0.4, 0xc09a72),
-  roof: gloom(0x05070b, 8, 70, 0.2, 0x7f92b0),
-  terminus: gloom(0x070a12, 30, 210, 0.3, 0x9db0dc),
+  roof: gloom(0x05070b, 8, 70, 0.2, 0x7f92b0, 0.45),
+  terminus: gloom(0x070a12, 30, 210, 0.3, 0x9db0dc, 0.5),
 } as const;
 
 const near = (at: Vec, [across, , out]: Vec, reach = ARM) => Math.hypot(at[0] - across, at[2] - out) < reach;

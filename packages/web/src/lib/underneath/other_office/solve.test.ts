@@ -15,7 +15,12 @@ const STROLL = 7;
 const HESITATION = 1;
 const LONGEST_BRIEF = 8_192;
 
-const planFor = (seed: number) => planShift(digBelow(readSketch(writeSketch(sketchOffice(imagineOffice(seed))))));
+const plans = new Map<number, ShiftPlan>();
+function planFor(seed: number): ShiftPlan {
+  const plan = plans.get(seed) ?? planShift(digBelow(readSketch(writeSketch(sketchOffice(imagineOffice(seed))))));
+  plans.set(seed, plan);
+  return plan;
+}
 
 function collidersOf(plan: ShiftPlan) {
   const walls = [...plan.walls.map(quadOf), ...plan.fittings].map(({ x0, x1, z0, z1 }) => createCollider((x0 + x1) / 2 / WORLD_SCALE, (z0 + z1) / 2 / WORLD_SCALE, (x1 - x0) / 2 / WORLD_SCALE, (z1 - z0) / 2 / WORLD_SCALE, 2));
@@ -125,9 +130,9 @@ describe("the other office", () => {
   });
 
   it("keeps nearly all the furniture where it stands upstairs", () => {
-    const plans = Array.from({ length: OFFICES }, (_, seed) => planFor(seed));
-    const kept = plans.reduce((sum, { furniture }) => sum + furniture.length, 0);
-    const all = plans.reduce((sum, { office }) => sum + office.furniture.length, 0);
+    const planned = Array.from({ length: OFFICES }, (_, seed) => planFor(seed));
+    const kept = planned.reduce((sum, { furniture }) => sum + furniture.length, 0);
+    const all = planned.reduce((sum, { office }) => sum + office.furniture.length, 0);
     expect(kept / all).toBeGreaterThan(0.75);
   });
 
