@@ -380,16 +380,18 @@ export class SceneRenderer {
     if (this.#target && this.#level === 0) this.#targets.finish(this.#target);
   }
 
-  compile(root: THREE.Object3D, camera: THREE.Camera, scene: THREE.Object3D = root): void {
+  compile(root: THREE.Object3D, camera: THREE.Camera, scene: THREE.Object3D = root): ReadonlySet<SceneProgram> {
+    const programs = new Set<SceneProgram>();
     const lights = this.#sortLights(this.#findLights(scene));
     this.#enterScene(scene, lights);
     root.traverse((object) => {
       if (!isDrawable(object)) return;
       if (object.layers.test(camera.layers)) {
-        for (const material of [object.material].flat().filter(isDrawn)) this.#skinOf(object, material);
+        for (const material of [object.material].flat().filter(isDrawn)) programs.add(this.#skinOf(object, material).program);
       }
-      if (object.castShadow) this.#compileShadow(object);
+      if (object.castShadow) for (const program of this.#compileShadow(object)) programs.add(program);
     });
+    return programs;
   }
 
   dispose(): void {
@@ -612,16 +614,17 @@ export class SceneRenderer {
     });
   }
 
-  #compileShadow(caster: Drawable): void {
+  #compileShadow(caster: Drawable): readonly SceneProgram[] {
     const returnTo = { surroundings: this.#surroundings, environment: this.#environment, variant: this.#variant };
     const target = this.#target;
     this.#target = SHADOW_VARIANT_TARGET;
     this.#enterScene(EMPTY_SCENE, NO_LIGHTS);
-    for (const material of [caster.material].flat()) this.#skinOf(caster, this.#depthMaterialFor(caster, material));
+    const programs = [caster.material].flat().map((material) => this.#skinOf(caster, this.#depthMaterialFor(caster, material)).program);
     this.#target = target;
     this.#surroundings = returnTo.surroundings;
     this.#environment = returnTo.environment;
     this.#variant = returnTo.variant;
+    return programs;
   }
 
   #depthMaterialFor(caster: Drawable, material: THREE.Material): THREE.Material {
@@ -671,6 +674,7 @@ export class SceneRenderer {
     const { geometry } = object;
     const skin = this.#skinOf(object, material);
     const binding = skin.binding ?? this.#bindSkin(skin, material);
+    if (!skin.program.canDraw(material)) return;
     this.#state.setCulling(material.side, object instanceof THREE.Mesh && isMirrored(object));
     this.#state.setPolygonOffset(material.polygonOffset, material.polygonOffsetFactor, material.polygonOffsetUnits);
     this.#state.useProgram(skin.program.handle);
@@ -793,7 +797,8 @@ export class SceneRenderer {
     );
     let program = this.#programs.get(description.key);
     if (!program) {
-      program = new SceneProgram(this.#state, description.assemble(), isLit);
+      const name = [material.type, material.name, object.name].filter(Boolean).join(" ");
+      program = new SceneProgram(this.#state, name, description.assemble(), isLit);
       this.#programs.set(description.key, program);
       this.#programList.push(program);
     }
