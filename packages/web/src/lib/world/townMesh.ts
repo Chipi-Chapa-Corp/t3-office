@@ -119,7 +119,7 @@ function createFacadeMaterial(setting: FacadeSetting): THREE.MeshStandardMateria
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${FACADE_HEAD}`)
       .replace("#include <color_fragment>", FACADE_COLOR)
-      .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += glow;\nstyleLit += warmth;${soakBy(`float(kind < ${FACADE.inside})`, "vec2(0.0)")}`)
+      .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += glow;\nstyleLit += warmth;${soakBy(`float(kind < ${FACADE.inside})`, "vec2(0.0)", "0.0")}`)
       .replace("#include <fog_fragment>", "#include <fog_fragment>\ngl_FragColor.rgb += beam * smoothstep(fogNear, fogFar, vFogDepth);");
   };
   return material;
