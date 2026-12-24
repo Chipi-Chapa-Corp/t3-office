@@ -194,7 +194,7 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   wheel_wall: "owes use",
   wheelbarrow: "owes use",
   windmill: "backdrop",
-  window_bike: "owes take",
+  window_bike: "built in",
   window_books: "built in",
   window_box_mixed: "out of reach",
   window_box_red: "out of reach",

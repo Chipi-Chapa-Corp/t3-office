@@ -14,7 +14,7 @@ it("leaves a thing where it lies while somebody walks around it, not for a tab s
   const ann = { id: "ann", x: 100, y: 100 };
   const office = { getAvatars: () => [ann], getAvatar: () => ann, getLayout: () => ({ rooms: [] }), isStunned: () => false, emptyHands: () => null };
   const said: ServerMessage[] = [];
-  const desk = new ThingDesk(null, office as unknown as OfficeState, (message) => said.push(message));
+  const desk = new ThingDesk(null, office as unknown as OfficeState, (message) => said.push(message), () => "");
   desk.things.take(BALL, "ann", false);
   desk.handle(PUT, "ann", () => undefined);
   for (let passed = 0; passed < ABANDONED_AFTER_MS * 2; passed += 60_000) {
