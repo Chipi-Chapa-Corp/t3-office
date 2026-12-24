@@ -1,9 +1,6 @@
 import {
-  type Body,
   type Random,
   type Signal,
-  addGrains,
-  addImpact,
   addMode,
   addNoise,
   between,
@@ -27,7 +24,6 @@ interface AmbienceRecipe {
 
 const LOOP_FADE_SECONDS = 0.25;
 const SWELL_BLOCK = 64;
-const EMBER: Body = { low: 350, high: 9000, modes: 24, tilt: -2, ring: 0.004, damping: 0.5 };
 
 function addBreath(
   out: Signal,
@@ -59,73 +55,83 @@ export const AMBIENCES = {
   rain: {
     channels: 2,
     seconds: 11,
-    level: -30.5,
+    level: -42,
     reach: 400,
     render(out, random, seconds) {
-      addBreath(out, random, { low: 350, high: 1600, gain: 0.02, sway: 0.4, depth: 0.12 });
-      addBreath(out, random, { low: 1600, high: 9000, gain: 0.013, sway: 0.5, depth: 0.18 });
-      for (let drop = 0; drop < seconds * 130; drop += 1) {
-        const loudness = 0.012 / (0.09 + random());
-        addNoise(out, random, {
-          low: 1100,
-          high: between(random, 3500, 8000),
-          gain: loudness,
-          decay: between(random, 0.0012, 0.004),
-          at: random() * seconds,
-        });
+      addBreath(out, random, { low: 300, high: 1300, gain: 0.014, sway: 0.4, depth: 0.35 });
+      addBreath(out, random, { low: 1300, high: 5000, gain: 0.005, sway: 0.5, depth: 0.4 });
+      for (let drop = 0; drop < seconds * 90; drop += 1) {
+        addNoise(out, random, { low: 900, high: between(random, 2500, 5500), gain: 0.008 / (0.09 + random()), decay: between(random, 0.0015, 0.005), at: random() * seconds });
       }
-      for (let plop = 0; plop < seconds * 9; plop += 1) {
-        const hz = between(random, 480, 1300);
-        addMode(out, { hz: hz * 1.5, fromHz: hz, gain: between(random, 0.006, 0.03), decay: 0.014, attack: 0.003, at: random() * seconds });
+      for (let plop = 0; plop < seconds * 8; plop += 1) {
+        const hz = between(random, 480, 1200);
+        addMode(out, { hz: hz * 1.5, fromHz: hz, gain: between(random, 0.006, 0.025), decay: 0.014, attack: 0.003, at: random() * seconds });
+      }
+    },
+  },
+  rainInside: {
+    channels: 2,
+    seconds: 11,
+    level: -49,
+    reach: 400,
+    render(out, random, seconds) {
+      addBreath(out, random, { low: 180, high: 800, gain: 0.012, sway: 0.4, depth: 0.4 });
+      for (let drop = 0; drop < seconds * 45; drop += 1) {
+        const hz = between(random, 260, 900);
+        addMode(out, { hz, fromHz: hz * 1.25, glide: 0.006, gain: 0.006 / (0.12 + random()), decay: between(random, 0.006, 0.014), attack: 0.0015, at: random() * seconds });
+      }
+      for (let tap = 0; tap < seconds * 35; tap += 1) {
+        addNoise(out, random, { low: 700, high: between(random, 1800, 3600), gain: 0.006 / (0.09 + random()), decay: between(random, 0.002, 0.005), at: random() * seconds });
       }
     },
   },
   breeze: {
     channels: 2,
     seconds: 11,
-    level: -42.8,
+    level: -59,
     reach: 400,
     render(out, random) {
-      addBreath(out, random, { low: 140, high: 900, gain: 0.05, sway: 0.18, depth: 0.55 });
-      addBreath(out, random, { low: 1400, high: 7000, gain: 0.014, sway: 0.3, depth: 0.7 });
+      addBreath(out, random, { low: 140, high: 750, gain: 0.05, sway: 0.2, depth: 0.85 });
+      addBreath(out, random, { low: 1400, high: 4800, gain: 0.008, sway: 0.35, depth: 0.95 });
     },
   },
   hearth: {
     channels: 1,
     seconds: 14,
-    level: -47.5,
+    level: -68,
     reach: 13,
     render(out, random, seconds) {
-      addBreath(out, random, { low: 60, high: 200, gain: 0.05, sway: 3, depth: 0.3 });
-      addBreath(out, random, { low: 200, high: 1400, gain: 0.004, sway: 3, depth: 0.3 });
-      addGrains(out, random, { at: 0, isSteady: true, seconds, low: 1500, high: 11000, gain: 0.12, count: seconds * 40, rough: 5 });
-      for (let at = 0; at < seconds - 0.2; at += between(random, 0.15, 1.1)) {
-        const gain = 0.04 + 0.26 * random() ** 2;
-        addImpact(out, random, EMBER, { at, gain, contact: 0.00005, pitch: between(random, 0.8, 1.25) });
-        addGrains(out, random, { at, seconds: 0.14, peak: 0.1, low: 900, high: 11000, gain, count: random() ** 2 * 16 });
+      addBreath(out, random, { low: 35, high: 220, gain: 0.05, sway: 1, depth: 0.1 });
+      addBreath(out, random, { low: 280, high: 1000, gain: 0.0075, sway: 1, depth: 0.1 });
+      for (let at = 0.05; at < seconds - 0.1; at += between(random, 0.22, 0.86)) {
+        const hz = between(random, 2300, 4600);
+        const gain = between(random, 0.03, 0.065);
+        addNoise(out, random, { low: hz * 0.86, high: hz * 1.16, gain, decay: 0.0014, attack: 0.0005, at });
+        if (random() < 0.45) {
+          addNoise(out, random, { low: hz * 0.9, high: hz * 1.25, gain: gain * 0.65, decay: 0.0012, attack: 0.0005, at: at + between(random, 0.018, 0.05) });
+          addMode(out, { hz: 95, fromHz: between(random, 210, 290), glide: 0.009, gain: 0.12, decay: 0.003, at: at + 0.004 });
+        }
       }
     },
   },
   car: {
     channels: 1,
     seconds: 6,
-    level: -40.9,
+    level: -51,
     reach: 34,
-    hum: [[37, 0.02], [74, 0.03], [111, 0.018], [148, 0.014], [222, 0.007]],
+    hum: [[62, 0.05], [124, 0.034], [186, 0.008], [248, 0.005]],
     render(out, random) {
-      addBreath(out, random, { low: 110, high: 620, gain: 0.05, sway: 2, depth: 0.2 });
-      addBreath(out, random, { low: 620, high: 2400, gain: 0.03, sway: 3, depth: 0.15 });
+      addBreath(out, random, { low: 110, high: 480, gain: 0.014, sway: 2, depth: 0.35 });
+      addBreath(out, random, { low: 480, high: 1300, gain: 0.005, sway: 3, depth: 0.3 });
     },
   },
   workstation: {
     channels: 1,
     seconds: 6,
-    level: -57.8,
+    level: -69,
     reach: 11,
-    hum: [[118, 0.012], [236, 0.008], [826, 0.003], [1180, 0.002]],
     render(out, random) {
-      addBreath(out, random, { low: 110, high: 480, gain: 0.05, sway: 1, depth: 0.08 });
-      addBreath(out, random, { low: 480, high: 2200, gain: 0.02, sway: 1, depth: 0.05 });
+      addBreath(out, random, { low: 160, high: 900, gain: 0.03, sway: 0.5, depth: 0.35 });
     },
   },
 } as const satisfies Record<string, AmbienceRecipe>;

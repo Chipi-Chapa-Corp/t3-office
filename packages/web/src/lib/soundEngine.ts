@@ -428,15 +428,11 @@ export class OfficeSoundEngine {
   updateSurroundings({ rain, day, car, fire, workstation }: Surroundings): void {
     if (!this.#mixer || !this.#map) return;
     const isOutside = locate(this.#map, this.#listener) === "outside";
-    const everywhere = (gain: number, indoorGain: number, indoorCutoff: number): HeardSound => ({
-      ...RIGHT_HERE,
-      gain: isOutside ? gain : gain * indoorGain,
-      cutoff: isOutside ? RIGHT_HERE.cutoff : indoorCutoff,
-      echo: 0,
-    });
     const calm = Math.max(0, 1 - rain * 1.6);
-    this.#syncAmbience("rain", "weather", rain > 0.01 ? everywhere(rain, 0.55, 1900) : null);
-    this.#syncAmbience("breeze", "weather", calm > 0.05 ? everywhere(calm * (0.45 + 0.55 * day), 0.16, 700) : null);
+    const downpour = rain > 0.01 ? { ...RIGHT_HERE, gain: rain, echo: 0 } : null;
+    this.#syncAmbience("rain", "weather", isOutside ? downpour : null);
+    this.#syncAmbience("rainInside", "weather", isOutside ? null : downpour);
+    this.#syncAmbience("breeze", "weather", calm > 0.05 ? { ...RIGHT_HERE, gain: calm * (0.45 + 0.55 * day) * (isOutside ? 1 : 0.16), cutoff: isOutside ? RIGHT_HERE.cutoff : 700, echo: 0 } : null);
     this.#syncAmbience("car", "weather", car && this.#hear(car, AMBIENCES.car.reach));
     this.#syncAmbience("hearth", "sfx", fire && this.#hear(fire, AMBIENCES.hearth.reach));
     this.#syncAmbience("workstation", "sfx", workstation && this.#hear(workstation, AMBIENCES.workstation.reach));

@@ -4,7 +4,6 @@ import {
   type Signal,
   type Strike,
   addAir,
-  addGrains,
   addImpact,
   addMode,
   addNoise,
@@ -68,7 +67,6 @@ const CUSHION: Body = { low: 70, high: 620, modes: 12, tilt: -4, ring: 0.012, da
 const GROUND: Body = { low: 95, high: 700, modes: 12, tilt: -3.7, ring: 0.008, damping: 0.22 };
 const BEAD: Body = { low: 1300, high: 6500, modes: 14, tilt: -1, ring: 0.007, damping: 0.6 };
 const TIN: Body = { low: 380, high: 7600, modes: 15, tilt: -3, ring: 0.03, damping: 0.4 };
-const COIN: Ring = { hz: 5200, partials: [1, 1.07, 1.77], split: 0.002, brightness: 0.7, ring: 0.06 };
 const CHESS_PIECE: Body = { low: 900, high: 3800, modes: 18, tilt: -1.5, ring: 0.009, damping: 0.7 };
 const PING_PONG = [
   { hz: 870, share: 1, decay: 0.008 },
@@ -88,7 +86,7 @@ const QUARTER = [
   { hz: 9890, share: 0.25, decay: 0.006 },
   { hz: 12230, share: 0.3, decay: 0.005 },
 ];
-const SHOP_BELL: Ring = { hz: 1850, partials: [1, 2.42, 4.17, 6.22], split: 0.005, brightness: 0.6, ring: 0.26 };
+const SHOP_BELL = [[1, 1, 0.098], [2.41, 0.62, 0.071], [3.89, 0.4, 0.048], [5.37, 0.22, 0.031]] as const;
 const BIKE_BELL: Ring = { hz: 2350, partials: [1, 2.42, 4.17], split: 0.006, brightness: 0.65, ring: 0.2 };
 const APPLE: Body = { low: 500, high: 11000, modes: 30, tilt: 1, ring: 0.004, damping: 0.5 };
 const PAPER: Body = { low: 900, high: 13000, modes: 34, tilt: 2, ring: 0.0016, damping: 0.25 };
@@ -104,13 +102,6 @@ function addRing(out: Signal, random: Random, { hz, partials, split, brightness,
 
 function midiToHz(midi: number): number {
   return 440 * 2 ** ((midi - 69) / 12);
-}
-
-function addMallet(out: Signal, midi: number, at: number, gain: number, decay = 0.16): void {
-  const hz = midiToHz(midi);
-  addMode(out, { hz, gain, decay, at, attack: 0.003 });
-  addMode(out, { hz: hz * 2, gain: gain * 0.12, decay: decay * 0.6, at, attack: 0.003 });
-  addMode(out, { hz: hz * 3.93, gain: gain * 0.2, decay: decay * 0.26, at, attack: 0.002 });
 }
 
 function addBubble(out: Signal, hz: number, at: number, gain: number): void {
@@ -228,6 +219,23 @@ function addJet(out: Signal, random: Random, { seconds, rise, fall, low, high, d
   }
 }
 
+function addPiano(out: Signal, midi: number, at: number, gain: number, decay: number, attack = 0.003): void {
+  for (const [ratio, share, ring] of [[1, 1, 1], [2, 0.2, 0.55], [4, 0.07, 0.28], [7.2, 0.05, 0.1]] as const) {
+    addMode(out, { hz: midiToHz(midi) * ratio, gain: gain * share, decay: decay * ring, attack, at });
+  }
+}
+
+function addThud(out: Signal, at: number, hz: number, gain: number, decay: number): void {
+  addMode(out, { hz, fromHz: hz * 1.55, glide: 0.018, gain, decay, attack: 0.005, at });
+  addMode(out, { hz: hz * 2.7, gain: gain * 0.3, decay: decay * 0.5, attack: 0.004, at });
+}
+
+function addHorn(out: Signal, midi: number, at: number, seconds: number, gain: number): void {
+  for (let partial = 1; partial <= 7; partial += 1) {
+    addMode(out, { hz: midiToHz(midi) * partial, gain: gain / partial ** 1.5, decay: (seconds * 0.35) / partial ** 0.5, attack: 0.018 + partial * 0.004, hold: seconds * 0.3, at });
+  }
+}
+
 function addBounces(
   out: Signal,
   random: Random,
@@ -257,7 +265,14 @@ function renderKey(pitch: number, weight: number) {
   };
 }
 
-const JACKPOT_MELODY = [72, 76, 79, 84, 79, 84, 88, 91] as const;
+const JACKPOT_FANFARE = [
+  [[55, 60, 64], 0, 0.1],
+  [[55, 60, 64], 0.13, 0.1],
+  [[55, 60, 67], 0.26, 0.1],
+  [[57, 60, 65, 72], 0.39, 0.3],
+  [[59, 62, 67, 74], 0.74, 0.16],
+  [[55, 60, 64, 72, 76], 0.96, 1.1],
+] as const;
 const SYNTH_VOICINGS = [
   [53, 57, 60, 64, 67],
   [50, 53, 57, 60, 64],
@@ -284,13 +299,16 @@ export const SOUNDS = {
     },
   },
   button: {
-    variants: 3,
-    seconds: 0.09,
-    level: -42.8,
+    variants: 4,
+    seconds: 0.1,
+    level: -48,
     reach: 14,
+    echo: 0.2,
     render(out, random) {
-      addImpact(out, random, SWITCH, { at: 0.001, gain: 0.12, contact: 0.00009 });
-      addImpact(out, random, WOOD, { at: 0.004, contact: 0.0001, pitch: 1.3 });
+      const pitch = between(random, 0.96, 1.04);
+      addMode(out, { hz: 520 * pitch, fromHz: 640 * pitch, glide: 0.006, gain: 0.1, decay: 0.009, attack: 0.0015 });
+      addMode(out, { hz: 1300 * pitch, gain: 0.02, decay: 0.004, attack: 0.001 });
+      addImpact(out, random, CUSHION, { at: 0.001, gain: 0.06, contact: 0.0004, pitch: 2 });
     },
   },
   stepWood: {
@@ -382,128 +400,149 @@ export const SOUNDS = {
     },
   },
   teleport: {
-    variants: 2,
-    seconds: 1.5,
-    level: -37.5,
+    variants: 1,
+    seconds: 0.75,
+    level: -47,
     reach: 24,
-    render(out, random) {
-      addAir(out, random, { at: 0, seconds: 0.7, peak: 0.45, hz: 1500, sweep: 2.5, focus: 1.6, gain: 0.3 });
-      addGrains(out, random, { at: 0.2, seconds: 1.1, peak: 0.2, low: 2500, high: 7500, gain: 0.02, count: 40, rough: 3, cycles: 90 });
-      [72, 76, 79, 84, 88].forEach((midi, index) => addMallet(out, midi, 0.26 + index * 0.062, 0.12 - index * 0.012, 0.24));
+    echo: 0.5,
+    render(out) {
+      [1, 0.3, 0.1].forEach((share, index) => {
+        const at = index * 0.15;
+        for (const [ratio, part] of [[1, 1], [2, 0.16], [3, 0.05]] as const) {
+          addMode(out, { hz: 980 * ratio, fromHz: 190 * ratio, glide: 0.1, gain: 0.09 * share * part, decay: 0.008, attack: 0.15, at });
+          addMode(out, { hz: 1175 * ratio, fromHz: 520 * ratio, glide: 0.012, gain: 0.12 * share * part, decay: 0.028 / ratio, attack: 0.002, at: at + 0.165 });
+        }
+      });
     },
   },
   throw: {
     variants: 3,
-    seconds: 0.42,
-    level: -37.1,
+    seconds: 0.32,
+    level: -50,
     reach: 20,
+    echo: 0.3,
     render(out, random) {
-      const hz = between(random, 750, 1000);
-      addAir(out, random, { at: 0, seconds: 0.36, peak: 0.45, hz, sweep: 2, focus: 1.8, gain: 0.4 });
-      addAir(out, random, { at: 0.04, seconds: 0.3, peak: 0.4, hz: hz * 2.7, sweep: 1.5, gain: 0.08 });
+      addAir(out, random, { at: 0, seconds: 0.28, peak: 0.42, hz: between(random, 560, 680), sweep: 1.7, focus: 1.8, gain: 0.3 });
     },
   },
   bodyFall: {
     variants: 3,
-    seconds: 0.6,
-    level: -33.3,
+    seconds: 0.5,
+    level: -44,
     reach: 24,
+    echo: 0.3,
     render(out, random) {
-      const settle = between(random, 0.12, 0.17);
-      addMode(out, { hz: 74, fromHz: 118, gain: 0.4, decay: 0.05, attack: 0.004 });
-      addImpact(out, random, CUSHION, { at: 0.002, gain: 1, contact: 0.001 });
-      addImpact(out, random, FURNITURE, { at: 0.004, gain: 0.7, contact: 0.0007 });
-      addImpact(out, random, CUSHION, { at: settle, gain: 0.3, contact: 0.001, pitch: 1.3 });
-      addImpact(out, random, FURNITURE, { at: settle + 0.01, gain: 0.12, contact: 0.0004, pitch: 1.2 });
-      addFriction(out, random, { at: 0, seconds: 0.36, peak: 0.1, low: 300, high: 4000, gain: 0.12, grain: 90 });
+      const settle = between(random, 0.13, 0.17);
+      addThud(out, 0.002, 76, 0.35, 0.04);
+      addImpact(out, random, CUSHION, { at: 0.002, gain: 0.7, contact: 0.0012 });
+      addThud(out, settle, 92, 0.14, 0.03);
+      addImpact(out, random, CUSHION, { at: settle, gain: 0.35, contact: 0.0012, pitch: 1.25 });
+      addFriction(out, random, { at: 0.02, seconds: 0.32, peak: 0.25, low: 300, high: 1700, gain: 0.018, grain: 60 });
     },
   },
   furnitureCrash: {
     variants: 3,
-    seconds: 0.75,
-    level: -33.9,
+    seconds: 0.45,
+    level: -45,
     reach: 26,
+    echo: 0.4,
     render(out, random) {
-      addBounces(out, random, [FURNITURE, WOOD], { at: 0.002, gap: 0.15, count: 5, contact: 0.00006 });
-      addGrains(out, random, { at: 0.01, seconds: 0.5, peak: 0.1, low: 400, high: 5000, gain: 0.1, count: 60, rough: 4, cycles: 2 });
+      for (const [at, gain] of [[0.002, 1], [between(random, 0.1, 0.13), 0.42], [between(random, 0.18, 0.22), 0.2]] as const) {
+        addImpact(out, random, FURNITURE, { at, gain, contact: 0.0007, pitch: between(random, 0.95, 1.15) });
+        addImpact(out, random, WOOD, { at, gain: gain * 0.22, contact: 0.0003, pitch: between(random, 0.7, 0.85) });
+      }
+      addThud(out, 0.002, 98, 0.12, 0.028);
     },
   },
   bonk: {
     variants: 3,
-    seconds: 0.7,
-    level: -34.3,
+    seconds: 0.8,
+    level: -46,
     reach: 26,
+    echo: 0.4,
+    isTuned: true,
     render(out, random) {
-      const pitch = between(random, 0.94, 1.06);
-      addImpact(out, random, WOOD, { at: 0.002, contact: 0.0002, pitch });
-      addMode(out, { hz: 320 * pitch, fromHz: 560 * pitch, glide: 0.06, gain: 0.3, decay: 0.05, at: 0.002 });
-      [88, 91, 86].forEach((midi, index) => addMallet(out, midi, 0.14 + index * 0.11, 0.05, 0.07));
+      const pitch = between(random, 0.97, 1.03);
+      addMode(out, { hz: 340 * pitch, fromHz: 450 * pitch, glide: 0.014, gain: 0.26, decay: 0.028, attack: 0.002 });
+      addMode(out, { hz: 790 * pitch, gain: 0.06, decay: 0.01, attack: 0.001 });
+      addThud(out, 0, 120, 0.12, 0.022);
+      [76, 72, 79].forEach((midi, index) => addPiano(out, midi, 0.12 + index * 0.09, 0.055 * 0.8 ** index, 0.09, 0.006));
     },
   },
   error: {
-    variants: 3,
-    seconds: 1.1,
-    level: -44.9,
+    variants: 1,
+    seconds: 0.6,
+    level: -58,
     reach: 15,
-    render(out, random) {
-      addGrains(out, random, { at: 0, seconds: 0.2, peak: 0.2, low: 700, high: 6000, gain: 0.45, count: 30, rough: 3 });
-      addMallet(out, 64, 0.1, 0.24, 0.15);
-      addMallet(out, 60, 0.27, 0.28, 0.2);
+    echo: 0.4,
+    isTuned: true,
+    render(out) {
+      addPiano(out, 57, 0, 0.1, 0.05, 0.004);
+      addPiano(out, 58, 0.004, 0.035, 0.04, 0.004);
+      addPiano(out, 57, 0.14, 0.08, 0.07, 0.004);
+      addPiano(out, 58, 0.144, 0.03, 0.05, 0.004);
     },
   },
   slotSpin: {
     variants: 1,
-    seconds: 1.05,
-    level: -34.4,
+    seconds: 0.5,
+    level: -47,
     reach: 20,
+    echo: 0.3,
     render(out, random) {
-      addImpact(out, random, LATCH, { at: 0.002, gain: 0.3, contact: 0.0001, pitch: 0.7 });
-      addImpact(out, random, FURNITURE, { at: 0.05, gain: 0.25, contact: 0.0003 });
-      addCreak(out, random, WOOD, { at: 0.08, seconds: 0.93, fromHz: 44, toHz: 20, gain: 0.16 });
-      addAir(out, random, { at: 0.06, seconds: 0.95, peak: 0.3, hz: 700, sweep: 1.5, gain: 0.25 });
+      addThud(out, 0.002, 150, 0.1, 0.022);
+      addImpact(out, random, LATCH, { at: 0.002, gain: 0.12, contact: 0.0003, pitch: 0.55 });
+      [0.07, 0.115, 0.165, 0.225, 0.3].forEach((at, index) => addImpact(out, random, WOOD, { at, gain: 0.34 * 0.82 ** index, contact: 0.0002, pitch: 1.15 - index * 0.05 }));
     },
   },
   slotTick: {
-    variants: 4,
+    variants: 5,
     seconds: 0.07,
-    level: -44.6,
+    level: -58,
     reach: 15,
+    echo: 0.2,
     render(out, random) {
-      addImpact(out, random, WOOD, { at: 0.001, contact: 0.0001, pitch: 1.4 });
+      addImpact(out, random, WOOD, { at: 0.001, contact: 0.00025, pitch: between(random, 0.85, 1.05) });
     },
   },
   slotJackpot: {
     variants: 1,
-    seconds: 2.4,
-    level: -31.8,
+    seconds: 3.6,
+    level: -38,
     reach: 32,
+    echo: 0.5,
     isTuned: true,
     render(out, random) {
-      JACKPOT_MELODY.forEach((midi, index) => addMallet(out, midi, index * 0.105, 0.2, 0.22));
-      for (const midi of [60, 67, 72, 76, 84]) addMallet(out, midi, 0.86, 0.12, 0.5);
-      for (let coin = 0; coin < 22; coin += 1) {
-        addRing(out, random, COIN, between(random, 0.5, 1.8), between(random, 0.01, 0.035), between(random, 0.85, 1.15));
+      for (const [chord, at, seconds] of JACKPOT_FANFARE) {
+        for (const midi of chord) addHorn(out, midi, at, seconds, 0.05);
+        addPiano(out, chord.at(-1)! + 12, at, 0.05, 0.12);
       }
+      addPiano(out, 36, 0.96, 0.12, 0.6);
+      [72, 76, 79, 84, 88, 91, 96].forEach((midi, index) => addPiano(out, midi, 1.02 + index * 0.055, 0.05, 0.3));
+      for (let coin = 0; coin < 34; coin += 1) addQuarter(out, random, 1.05 + 1.9 * (coin / 34) ** 1.4 + random() * 0.05, between(random, 0.015, 0.05) * (1 - coin / 44));
     },
   },
   slotWin: {
     variants: 1,
     seconds: 1.1,
-    level: -33.3,
+    level: -46,
     reach: 22,
+    echo: 0.5,
     isTuned: true,
     render(out) {
-      [72, 76, 79, 84].forEach((midi, index) => addMallet(out, midi, index * 0.085, 0.2, 0.2));
+      [72, 76, 79, 84].forEach((midi, index) => addPiano(out, midi, index * 0.085, 0.1, index === 3 ? 0.24 : 0.14));
     },
   },
   slotLose: {
     variants: 1,
-    seconds: 0.95,
-    level: -41.2,
+    seconds: 0.6,
+    level: -50,
     reach: 16,
+    echo: 0.3,
     isTuned: true,
     render(out) {
-      [67, 63, 60].forEach((midi, index) => addMallet(out, midi, index * 0.14, 0.2, 0.15));
+      addPiano(out, 57, 0, 0.1, 0.07);
+      addPiano(out, 52, 0.15, 0.1, 0.1);
     },
   },
   coffee: {
@@ -851,155 +890,173 @@ export const SOUNDS = {
     seconds: 1.4,
     level: -41,
     reach: 18,
+    echo: 0.4,
     render(out, random) {
-      for (const [at, gain] of [[0.002, 1], [0.11, 0.55], [0.2, 0.7], [0.34, 0.34], [0.45, 0.2]] as const) {
-        addRing(out, random, SHOP_BELL, at * between(random, 0.94, 1.06) + 0.001, gain);
+      for (const [at, gain] of [[0, 1], [0.11, 0.55], [0.2, 0.7], [0.34, 0.34], [0.45, 0.2]] as const) {
+        const hz = 1870 * between(random, 0.997, 1.003);
+        for (const [ratio, share, decay] of SHOP_BELL) addMode(out, { hz: hz * ratio, gain: 0.05 * gain * share, decay, attack: 0.002, at });
       }
     },
   },
   bikeBell: {
     variants: 3,
-    seconds: 1.2,
-    level: -38,
+    seconds: 1,
+    level: -40,
     reach: 24,
+    echo: 0.3,
     render(out, random) {
-      for (const at of [0.002, 0.17]) {
-        for (let tap = 0; tap < 3; tap += 1) addRing(out, random, BIKE_BELL, at + tap * between(random, 0.025, 0.031), 0.6 ** tap);
+      for (const at of [0.002, 0.19]) {
+        for (let tap = 0; tap < 4; tap += 1) addRing(out, random, { ...BIKE_BELL, hz: 2050, brightness: 0.45, ring: 0.13 }, at + tap * between(random, 0.026, 0.03), 0.2 * 0.7 ** tap);
       }
     },
   },
   bite: {
-    variants: 3,
-    seconds: 0.4,
-    level: -43,
+    variants: 4,
+    seconds: 0.36,
+    level: -46,
     reach: 10,
+    echo: 0.1,
     render(out, random) {
       let at = 0.004;
-      for (const gain of [0.45, 1, 0.6, 0.35]) {
-        addImpact(out, random, APPLE, { at, gain: gain * 0.5, contact: 0.00004, pitch: between(random, 0.85, 1.2) });
-        addGrains(out, random, { at, seconds: 0.075, peak: 0.12, low: 2000, high: 12000, gain, count: 80, rough: 2, cycles: 2 });
-        at += between(random, 0.045, 0.075);
+      for (const gain of [0.5, 1, 0.55, 0.7, 0.3]) {
+        for (let crack = 0; crack < 6; crack += 1) {
+          addImpact(out, random, APPLE, { at: at + 0.022 * random() ** 1.5, gain: gain * between(random, 0.1, 1) ** 2, contact: between(random, 0.00005, 0.00015), pitch: between(random, 0.6, 1.05) });
+        }
+        addMode(out, { hz: between(random, 260, 420), gain: 0.012 * gain, decay: 0.007, at });
+        at += between(random, 0.035, 0.07);
       }
-      addFriction(out, random, { at: 0, seconds: 0.32, peak: 0.35, low: 2500, high: 11000, gain: 0.07, grain: 120 });
     },
   },
   ballKnock: {
     variants: 4,
-    seconds: 0.3,
-    level: -38,
+    seconds: 0.25,
+    level: -42,
     reach: 18,
+    echo: 0.4,
     render(out, random) {
-      const pitch = between(random, 0.92, 1.08);
-      addMode(out, { hz: 96 * pitch, fromHz: 140 * pitch, glide: 0.02, gain: 0.5, decay: 0.026, attack: 0.002 });
-      addImpact(out, random, GROUND, { at: 0.001, gain: 0.8, contact: 0.0004, pitch: 1.4 * pitch });
-      addNoise(out, random, { low: 700, high: 3200, gain: 0.22, decay: 0.006, at: 0.001 });
+      const pitch = between(random, 0.95, 1.05);
+      addMode(out, { hz: 132 * pitch, fromHz: 180 * pitch, glide: 0.014, gain: 0.3, decay: 0.026, attack: 0.0025 });
+      addMode(out, { hz: 405 * pitch, gain: 0.09, decay: 0.015, attack: 0.0015 });
+      addMode(out, { hz: 790 * pitch, gain: 0.035, decay: 0.009, attack: 0.001 });
+      addMode(out, { hz: 1650 * pitch, gain: 0.012, decay: 0.003 });
     },
   },
   jump: {
     variants: 3,
-    seconds: 0.3,
-    level: -38.7,
+    seconds: 0.26,
+    level: -50,
     reach: 15,
+    echo: 0.2,
     render(out, random) {
-      const pitch = between(random, 0.93, 1.07);
-      addMode(out, { hz: 390 * pitch, fromHz: 190 * pitch, glide: 0.055, gain: 0.2, decay: 0.05, attack: 0.012 });
-      addAir(out, random, { at: 0, seconds: 0.24, peak: 0.35, hz: 1100 * pitch, sweep: 1.5, gain: 0.2 });
-      addFriction(out, random, { at: 0, seconds: 0.16, peak: 0.2, low: 500, high: 4000, gain: 0.05, grain: 90 });
+      const pitch = between(random, 0.94, 1.06);
+      addMode(out, { hz: 330 * pitch, fromHz: 170 * pitch, glide: 0.05, gain: 0.2, decay: 0.028, attack: 0.03, hold: 0.02 });
+      addMode(out, { hz: 660 * pitch, fromHz: 340 * pitch, glide: 0.05, gain: 0.03, decay: 0.02, attack: 0.03, hold: 0.02 });
     },
   },
   trick: {
     variants: 3,
     seconds: 1.05,
-    level: -36.1,
+    level: -46,
     reach: 24,
+    echo: 0.3,
     render(out, random) {
-      addImpact(out, random, WOOD, { at: 0.002, gain: 1.6, contact: 0.0001 });
-      addAir(out, random, { at: 0.06, seconds: 0.55, peak: 0.5, hz: 900, sweep: 1.5, gain: 0.35 });
-      addBounces(out, random, [FURNITURE, WOOD], { at: 0.72, gap: 0.05, count: 3, contact: 0.0002 });
-      addCreak(out, random, WOOD, { at: 0.76, seconds: 0.26, fromHz: 70, toHz: 40, gain: 0.08 });
+      addImpact(out, random, WOOD, { at: 0.002, gain: 1, contact: 0.0002, pitch: 0.8 });
+      addThud(out, 0.002, 165, 0.05, 0.016);
+      const land = 0.72;
+      for (const [at, gain] of [[land, 1], [land + between(random, 0.03, 0.05), 0.6]] as const) {
+        addImpact(out, random, FURNITURE, { at, gain: gain * 0.8, contact: 0.0006, pitch: between(random, 1, 1.15) });
+        addImpact(out, random, WOOD, { at, gain: gain * 0.3, contact: 0.0003, pitch: 0.7 });
+      }
+      addFriction(out, random, { at: land + 0.05, seconds: 0.26, peak: 0.15, low: 250, high: 1500, gain: 0.02, grain: 45 });
     },
   },
   needleDrop: {
-    variants: 2,
-    seconds: 0.9,
-    level: -39.9,
+    variants: 3,
+    seconds: 0.2,
+    level: -50,
     reach: 15,
+    echo: 0.3,
     render(out, random) {
-      addImpact(out, random, SWITCH, { at: 0.002, gain: 0.018, contact: 0.0001, pitch: 0.7 });
-      addMode(out, { hz: 68, gain: 0.2, decay: 0.03, at: 0.22, attack: 0.004 });
-      addImpact(out, random, CUSHION, { at: 0.22, gain: 0.14, contact: 0.0004, pitch: 1.5 });
-      addFriction(out, random, { at: 0.22, seconds: 0.06, peak: 0.1, low: 600, high: 5000, gain: 0.05, grain: 300 });
-      addGrains(out, random, { at: 0.25, seconds: 0.62, low: 1000, high: 7000, gain: 0.14, count: 34, rough: 3, cycles: 2 });
+      addMode(out, { hz: 46, fromHz: 122, glide: 0.031, gain: 0.052, decay: 0.01, attack: 0.002 });
+      addNoise(out, random, { low: 1900, high: 2900, gain: 0.0035, decay: 0.0016, attack: 0.0006 });
+      for (const at of [0.028, 0.085]) {
+        const hz = between(random, 1850, 2750);
+        addNoise(out, random, { low: hz * 0.83, high: hz * 1.2, gain: 0.0015, decay: 0.0009, attack: 0.0005, at });
+      }
     },
   },
   needleLift: {
-    variants: 1,
-    seconds: 0.5,
-    level: -39.7,
+    variants: 3,
+    seconds: 0.1,
+    level: -56,
     reach: 15,
+    echo: 0.3,
     render(out, random) {
-      addFriction(out, random, { at: 0, seconds: 0.13, peak: 0.6, low: 600, high: 5000, gain: 0.12, grain: 90 });
-      addImpact(out, random, SWITCH, { at: 0.2, gain: 0.08, contact: 0.0002, pitch: 0.65 });
-      addImpact(out, random, WOOD, { at: 0.2, gain: 0.3, contact: 0.0002 });
+      addNoise(out, random, { low: 1700, high: 2700, gain: 0.0033, decay: 0.0018, attack: 0.0006 });
+      addMode(out, { hz: 180, fromHz: 340, glide: 0.0125, gain: 0.024, decay: 0.004, attack: 0.001 });
+      addMode(out, { hz: 62, fromHz: 112, glide: 0.018, gain: 0.02, decay: 0.0055, attack: 0.002, at: 0.038 });
     },
   },
   thunder: {
     variants: 3,
     seconds: 6.5,
-    level: -34,
+    level: -50,
     bus: "weather",
+    echo: 0,
     reach: 400,
     render(out, random) {
-      addNoise(out, random, { low: 60, high: 220, gain: 0.12, decay: 0.3, attack: 0.09, at: 0.05 });
-      let at = 0;
-      while (at < 4.4) {
-        addNoise(out, random, {
-          low: 32,
-          high: between(random, 60, 130),
-          gain: between(random, 0.1, 0.5) * Math.exp(-at / 3),
-          attack: between(random, 0.05, 0.25),
-          decay: between(random, 0.3, 0.7),
-          at,
-        });
-        at += between(random, 0.18, 0.55);
+      let crack = 0.02;
+      for (let clap = 0; clap < 6; clap += 1) {
+        addNoise(out, random, { low: 60, high: between(random, 350, 800), gain: 0.3 * 0.75 ** clap, attack: 0.012, decay: between(random, 0.05, 0.12), at: crack });
+        crack += between(random, 0.05, 0.16);
       }
-      filter(out, "lowpass", 300);
+      let at = 0.3;
+      while (at < 4.2) {
+        addNoise(out, random, { low: 38, high: between(random, 90, 220), gain: between(random, 0.12, 0.45) * Math.exp(-at / 1.9), attack: between(random, 0.08, 0.25), decay: between(random, 0.25, 0.6), at });
+        at += between(random, 0.18, 0.5);
+      }
+      filter(out, "lowpass", 900);
+      fadeEdges(out, 0.01, 0.6);
     },
   },
   bird: {
     variants: 7,
     seconds: 1.3,
-    level: -36.1,
+    level: -41,
     bus: "weather",
+    echo: 0,
     reach: 60,
     render(out, random) {
-      const base = between(random, 2300, 3700);
-      const notes = 2 + Math.floor(random() * 4);
-      const rises = random() < 0.5;
+      const base = between(random, 2300, 3300);
+      const notes = 2 + Math.floor(random() * 3);
+      const isRising = random() < 0.5;
       let at = 0.01;
       for (let note = 0; note < notes; note += 1) {
-        const hz = base * between(random, 0.86, 1.18);
-        const bend = between(random, 1.12, 1.4);
-        const decay = between(random, 0.018, 0.042);
-        const chirp = { hz: rises ? hz * bend : hz, fromHz: rises ? hz : hz * bend, glide: 0.03, decay, at, attack: 0.014 };
-        addMode(out, { ...chirp, gain: 0.2 });
-        addMode(out, { ...chirp, hz: chirp.hz * 2, fromHz: chirp.fromHz * 2, gain: 0.018 });
-        at += between(random, 0.09, 0.2);
+        const hz = base * between(random, 0.88, 1.14);
+        const bend = between(random, 1.12, 1.35);
+        addMode(out, { hz: isRising ? hz * bend : hz, fromHz: isRising ? hz : hz * bend, glide: 0.03, decay: between(random, 0.016, 0.034), at, attack: 0.018, gain: 0.2 * between(random, 0.5, 1) });
+        at += between(random, 0.1, 0.22);
       }
     },
   },
   cricket: {
-    variants: 4,
-    seconds: 0.7,
-    level: -43.5,
+    variants: 6,
+    seconds: 0.4,
+    level: -48,
     bus: "weather",
+    echo: 0,
     reach: 60,
-    render(out, random) {
-      const hz = between(random, 3900, 4500);
-      for (let pulse = 0; pulse < 3 + Math.floor(random() * 3); pulse += 1) {
-        for (let tooth = 0; tooth < 3; tooth += 1) {
-          addMode(out, { hz, gain: 0.1, decay: 0.006, attack: 0.005, at: 0.01 + pulse * 0.115 + tooth * 0.019 });
-        }
+    render(out, random, variant) {
+      const hz = variant % 2 === 0 ? between(random, 4170, 4380) : between(random, 3970, 4150);
+      const beat = between(random, 36, 56);
+      const pulse = between(random, 0.028, 0.042);
+      const step = pulse + between(random, 0.022, 0.036);
+      const count = variant < 3 ? 3 : 4;
+      for (let index = 0; index < count; index += 1) {
+        const gain = index === 0 || index === count - 1 ? 0.84 : 1;
+        const shape = { decay: pulse * 0.12, attack: pulse * 0.34, at: index * step };
+        addMode(out, { ...shape, hz, gain: 0.072 * gain });
+        addMode(out, { ...shape, hz: hz + beat, gain: 0.028 * gain });
       }
     },
   },

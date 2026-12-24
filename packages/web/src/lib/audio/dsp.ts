@@ -265,37 +265,6 @@ export function getSwell(share: number, peak: number): number {
   return Math.sin((Math.PI / 2) * (share < peak ? share / peak : (1 - share) / (1 - peak)));
 }
 
-export interface Grains {
-  readonly at: number;
-  readonly seconds: number;
-  readonly peak?: number;
-  readonly isSteady?: boolean;
-  readonly low: number;
-  readonly high: number;
-  readonly gain: number;
-  readonly count: number;
-  readonly rough?: number;
-  readonly cycles?: number;
-}
-
-export function addGrains(
-  out: Signal,
-  random: Random,
-  { at, seconds, peak = 0.5, isSteady = false, low, high, gain, count, rough = 2, cycles = 1.6 }: Grains,
-): void {
-  for (let grain = 0; grain < count; grain += 1) {
-    const share = random();
-    const hz = low * (high / low) ** random();
-    addMode(out, {
-      hz,
-      gain: gain * (isSteady ? 1 : getSwell(share, peak)) * (random() < 0.5 ? -1 : 1) * random() ** rough,
-      decay: cycles / hz,
-      at: at + seconds * share,
-      attack: 1 / hz,
-    });
-  }
-}
-
 export interface Air {
   readonly at: number;
   readonly seconds: number;
