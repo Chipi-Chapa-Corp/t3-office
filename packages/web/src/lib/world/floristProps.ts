@@ -5,8 +5,9 @@ import { type Bloom, BLUSH, bunch, button, BUTTER, cloud, CORAL, daisy, eucalypt
 import { frond, monstera, orchid, pot, rosette, trailing } from "./florist/houseplants.ts";
 import { botanicalPrint } from "./florist/print.ts";
 import { paper } from "./paper.ts";
+import { counter, COUNTER_TOP as TOP } from "./pieces/counters.ts";
 import { blend, type Vec } from "./sculptor.ts";
-import { along, BRASS, counter, COUNTER_TOP as TOP, CREAM, IRON, OAK, plank, priceTag, SIDES, STEEL, TAU, UP, WALNUT, WHITE } from "./shopJoinery.ts";
+import { along, BRASS, CREAM, IRON, OAK, plank, priceTag, SIDES, STEEL, TAU, UP, WALNUT, WHITE } from "./shopJoinery.ts";
 
 const KRAFT = 0xc39a68;
 const TISSUE = 0xf3ead9;
