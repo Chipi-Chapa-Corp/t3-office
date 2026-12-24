@@ -204,7 +204,7 @@ export class Carver {
     this.#emit(place(at, finish.turn), color, finish);
   }
 
-  lathe(profile: readonly (readonly [number, number])[], at: Vec, color: number, sides: number, finish: Finish & { readonly stretch?: Vec } = {}): void {
+  lathe(profile: readonly (readonly [number, number])[], at: Vec, color: number, sides: number, finish: Finish & { readonly stretch?: Vec; readonly isOpen?: boolean } = {}): void {
     const circle = circleOf(sides);
     draft.clear();
     let below = -1;
@@ -217,7 +217,7 @@ export class Carver {
       if (isPole) draft.point(r, 0, z);
       else for (let i = 0; i < sides; i += 1) draft.point(circle[i * 2]! * r, circle[i * 2 + 1]! * r, z);
       if (below < 0) {
-        if (!isPole) draft.fan(ring, sides, true);
+        if (!isPole && !finish.isOpen) draft.fan(ring, sides, true);
       } else if (isBelowPole !== isPole) {
         for (let i = 0; i < sides; i += 1) {
           const j = i + 1 === sides ? 0 : i + 1;
@@ -228,7 +228,7 @@ export class Carver {
       below = ring;
       isBelowPole = isPole;
     }
-    if (!isBelowPole) draft.fan(below, sides, false);
+    if (!isBelowPole && !finish.isOpen) draft.fan(below, sides, false);
     draft.faceOutward();
     this.#emit(place(at, finish.turn, finish.stretch), color, finish);
   }

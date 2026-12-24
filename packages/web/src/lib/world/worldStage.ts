@@ -27,7 +27,7 @@ import type { Neighbourhood } from "./neighbourhood.ts";
 import { enableLitChannel, PaintPass } from "./paintPass.ts";
 import { Shopkeepers } from "./shopkeepers.ts";
 import { Sky } from "./sky.ts";
-import { surfaceUniforms } from "./surfaces.ts";
+import { laySurface, surfaceUniforms } from "./surfaces.ts";
 import { Town } from "./town.ts";
 import { windUniforms } from "./wind.ts";
 
@@ -239,7 +239,7 @@ export class WorldStage {
       this.#clearInterior();
       const plan = new OfficePlan(layout);
       const zones = findZones(plan, placed);
-      const floor = layOfficeFloor(plan, zones);
+      const floor = laySurface(layOfficeFloor(plan, zones));
       this.#interior = { world, furnitureKey, root: this.#addStatic(floor), floor, ...furnishOffice(plan, zones, placed), props: null };
     }
     const interior = this.#interior!;
@@ -255,7 +255,7 @@ export class WorldStage {
     if (!isCurrent) {
       this.#clearExterior();
       const { garden } = place;
-      const surfaces = [place.surfaces.build(), place.yard.build()];
+      const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
       this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root), garden, surfaces, grass, batches: [], street: null, jets: null };
     }

@@ -5,13 +5,13 @@ import { GROUND_Y, WALK_WIDTH } from "./levels.ts";
 import { layMarketSquare } from "./marketSquare.ts";
 import { layOldTown } from "./oldTown.ts";
 import { layOutskirts } from "./outskirts.ts";
-import type { Building, Glow, GroundPainter, Placement, Quad } from "./plan.ts";
+import { type Building, type Glow, type GroundPainter, type Placement, type Quad, UNPAINTED } from "./plan.ts";
 import { closeRoads, layRoads, lineRoads, type RoadGate } from "./roads.ts";
 import { isInShopsWay } from "./shopPlan.ts";
 import { laySkateQuarter } from "./skateQuarter.ts";
 import type { StreetPlan } from "./streets/streets.ts";
 import { THEME } from "./theme.ts";
-import { type ParkedCar, type Spot, TownPlan, type TownLines } from "./townPlan.ts";
+import { levelAt, type ParkedCar, type Spot, TownPlan, type TownLines } from "./townPlan.ts";
 
 export { BOARDS, FILM_TITLE, SIGNS } from "./houseRow.ts";
 export { BLOCK_Y, BUILDING_LIFT, GROUND_Y, ROAD_Y, WALK_Y } from "./levels.ts";
@@ -51,7 +51,6 @@ export interface CityPlan {
   readonly parked: readonly ParkedCar[];
   readonly pickupRoad: PickupRoad;
   readonly walkable: Quad;
-  surfaceAt(x: number, z: number): number;
 }
 
 function drawLines({ centerX, centerZ, halfW, halfD, skatepark, walkable }: CityFrame): TownLines {
@@ -86,16 +85,21 @@ function drawLines({ centerX, centerZ, halfW, halfD, skatepark, walkable }: City
   };
 }
 
-export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
-  const { centerZ, halfW, centerX, skatepark, walkable, hallZ } = frame;
-  const lines = drawLines(frame);
-  const { wi, no, ni, si, so, cityEnd, westEnd, eastEnd, northEnd, southEnd } = lines;
+function raiseHills({ no, so, cityEnd, eastEnd }: TownLines): (x: number, z: number) => number {
   const hills = cityEnd + HILLS_FROM;
-  const heightAt = (x: number, z: number): number => {
+  return (x, z) => {
     const away = Math.max(0, x - hills) * Math.min(1, Math.max(0, Math.max(no - 8 - z, z - so - 8, x - eastEnd + 70)) / 26);
     const swell = Math.min(1, away / 40);
     return GROUND_Y + swell * (2.1 + 1.6 * Math.sin(x * 0.055 + 1) * Math.cos(z * 0.047) + 0.9 * Math.sin((x + z) * 0.09));
   };
+}
+
+export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
+  const { centerZ, halfW, centerX, skatepark, walkable, hallZ } = frame;
+  const lines = drawLines(frame);
+  const { wi, ni, si, cityEnd, westEnd, eastEnd, northEnd, southEnd } = lines;
+  const hills = cityEnd + HILLS_FROM;
+  const heightAt = raiseHills(lines);
   const meadow: Quad = { x0: hills - LAWN_OVERLAP, x1: eastEnd + 40, z0: northEnd, z1: southEnd };
   surfaces.field({ ...meadow, x0: westEnd, x1: hills }, Infinity, heightAt, "lawn", THEME.lawn);
   surfaces.field(meadow, HILL_CELL, heightAt, "lawn", THEME.lawn);
@@ -126,6 +130,11 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     parked: town.parked,
     pickupRoad,
     walkable,
-    surfaceAt: (x, z) => town.groundAt(x, z),
   };
+}
+
+export function surveyCity(frame: CityFrame, { paved, blocks }: Pick<CityPlan, "paved" | "blocks">): (x: number, z: number) => number {
+  const lines = drawLines(frame);
+  const relief = { roads: layRoads(lines, frame.hallZ, frame.skatepark.z0, UNPAINTED), heightAt: raiseHills(lines), paved, blocks };
+  return (x, z) => levelAt(relief, x, z);
 }
