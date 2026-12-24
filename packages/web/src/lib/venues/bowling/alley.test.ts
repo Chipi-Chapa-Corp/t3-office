@@ -6,7 +6,7 @@ import { ALLEY } from "./alley.ts";
 import { RACK_OUT } from "./furnish.ts";
 import { FOUL_LINE, HALL, LANES, PAIRS } from "./hall.ts";
 
-const ROOM: Room = { ...HALL, doorX: -2.3, paint: 0, seed: 1 };
+const ROOM: Room = { ...HALL, doorX: -2.3, paint: 0, seed: 1, deep: 0, parts: [] };
 const FRAME = 1 / 60;
 
 class Client {
