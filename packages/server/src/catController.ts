@@ -22,7 +22,7 @@ const REACHES = 30;
 const STEP_BACK = 0.35;
 const ELBOW_ROOM = 15;
 const TROTS = 0.25;
-const FEET = { seenFrom: 60, passWithin: 12, treadWithin: 14, slowest: 0.02 } as const;
+const FEET = { looks: 17, stepMs: 50, passWithin: 12, treadWithin: 14, slowest: 0.02 } as const;
 const ASIDE = { steps: [32, 22], waitsMs: 1500, calmMs: 900 } as const;
 const MINUTE = 60_000;
 
@@ -128,18 +128,16 @@ export class CatController {
     this.#seen = { at, walkers: new Map(walkers.map(({ id, x, y }) => [id, { x, y }])) };
     const stage = catStage(this.#plan, at);
     if (at < this.#calmUntil || at === was.at || (stage.kind === "resting" ? this.#plan.spot.height > 0 : stage.kind !== "walking")) return null;
-    const cat = catGroundPoint(this.#plan, at);
-    const [reach, within] = stage.kind === "resting" ? [0, FEET.treadWithin] : [FEET.seenFrom, FEET.passWithin];
+    const [looks, within] = stage.kind === "resting" ? [1, FEET.treadWithin] : [FEET.looks, FEET.passWithin];
+    const ahead = Array.from({ length: looks }, (_, i) => catGroundPoint(this.#plan, at + i * FEET.stepMs));
     for (const { id, x, y } of walkers) {
       const last = was.walkers.get(id);
       if (!last) continue;
       const [vx, vy] = [(x - last.x) / (at - was.at), (y - last.y) / (at - was.at)];
       const speed = Math.hypot(vx, vy);
       if (speed < FEET.slowest) continue;
-      const [toX, toY] = [cat.x - x, cat.y - y];
-      const nearestIn = Math.max(0, Math.min(reach / speed, (toX * vx + toY * vy) / speed ** 2));
-      if (Math.hypot(toX - vx * nearestIn, toY - vy * nearestIn) > within) continue;
-      const side = toX * vy - toY * vx > 0 ? 1 : -1;
+      if (ahead.every((then, i) => Math.hypot(then.x - x - vx * i * FEET.stepMs, then.y - y - vy * i * FEET.stepMs) > within)) continue;
+      const side = (ahead[0]!.x - x) * vy - (ahead[0]!.y - y) * vx > 0 ? 1 : -1;
       return { x: (vy / speed) * side, y: (-vx / speed) * side };
     }
     return null;
