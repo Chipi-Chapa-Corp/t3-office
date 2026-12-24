@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { describeSimpleLook } from "../render/gl/simpleLook.ts";
 import { type Kit, KitMesh } from "./kitMesh.ts";
 import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
 import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_GLOSS_GLSL, LEAF_LIGHT, LEAF_MATTE, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, FADE, THINNING } from "./foliageShader.ts";
@@ -192,6 +193,12 @@ if (uIsLamplit) {
 diffuseColor.rgb = kitTone;
 `;
 
+const SIMPLE_COLOR = `
+if (vSkin > ${LEAF_SKIN - 0.5} && dot(vLeaf, vLeaf) > 0.6) discard;
+diffuseColor.rgb = vTone * mix(vec3(1.0), vTint, step(${PAINT_CODE}.0 - 0.5, vCode) * step(vCode, 239.5));
+`;
+const GLOW = "totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;";
+
 export type KitSetting = "office" | "street" | "shop";
 
 function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
@@ -212,8 +219,9 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
       .replace("#include <lights_physical_pars_fragment>", THREE.ShaderChunk.lights_physical_pars_fragment.replace(LEAF_LIGHT.plain, LEAF_LIGHT.through).replace(...LEAF_MATTE.glint))
       .replace("#include <lights_fragment_maps>", THREE.ShaderChunk.lights_fragment_maps.replace(...LEAF_MATTE.sky))
       .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>\n${LEAF_GLOSS_GLSL}`)
-      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;");
+      .replace("#include <emissivemap_fragment>", GLOW);
   };
+  describeSimpleLook(material, { swaps: [[FRAGMENT_COLOR, SIMPLE_COLOR], [GLOW, ""]] });
   return material;
 }
 

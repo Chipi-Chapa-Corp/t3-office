@@ -7,6 +7,7 @@ import { readerOf } from "./materialReaders.ts";
 import { SceneProgram } from "./program.ts";
 import { reflectanceTable } from "./reflectance.ts";
 import { describeShader, hasBatchColors, isLitMaterial, type RawShader } from "./shaderSource.ts";
+import { simpleLookOf, simplify } from "./simpleLook.ts";
 import { TargetStore } from "./targets.ts";
 import { TextureStore } from "./textures.ts";
 import type { UniformSlot, UniformValue } from "./uniforms.ts";
@@ -264,6 +265,7 @@ export class SceneRenderer {
   #surroundings: FrameSurroundings = this.#describeSurroundings(null, NO_LIGHTS);
   #environment: THREE.Texture | null = null;
   #variant = 0;
+  look: "full" | "simple" = "full";
 
   constructor(options: { readonly powerPreference: WebGLPowerPreference }) {
     this.domElement = document.createElement("canvas");
@@ -367,7 +369,7 @@ export class SceneRenderer {
     if (camera.parent === null && camera.matrixWorldAutoUpdate) camera.updateMatrixWorld();
     const lights = this.#collect(scene, camera);
     if (scene instanceof THREE.Scene) {
-      if (this.shadowMap.needsUpdate) this.#drawShadows(camera, lights);
+      if (this.shadowMap.needsUpdate && this.look === "full") this.#drawShadows(camera, lights);
       this.#refreshTables(scene.children);
       const { background } = scene;
       if (background instanceof THREE.Color) this.#clear(true, true, background.r, background.g, background.b, 1);
@@ -388,7 +390,7 @@ export class SceneRenderer {
       if (object.layers.test(camera.layers)) {
         for (const material of [object.material].flat().filter(isDrawn)) this.#skinOf(object, material);
       }
-      if (object.castShadow) this.#compileShadow(object);
+      if (object.castShadow && this.look === "full") this.#compileShadow(object);
     });
   }
 
@@ -466,6 +468,7 @@ export class SceneRenderer {
       this.#environment ? this.#environment.id : 0,
       toneMapping,
       this.#target ? 1 : 0,
+      this.look,
     ].join();
     this.#variant = this.#variants.get(key) ?? this.#variants.size;
     this.#variants.set(key, this.#variant);
@@ -530,6 +533,7 @@ export class SceneRenderer {
   }
 
   #enlistWith(object: Drawable, material: THREE.Material, group: THREE.GeometryGroup | null, groupOrder: number, depth: number): void {
+    if (this.look === "simple" && simpleLookOf(material).isHidden) return;
     if (isDrawn(material)) (material.transparent ? this.#transparent : this.#opaque).push(object, material, group, groupOrder, depth);
   }
 
@@ -774,6 +778,7 @@ export class SceneRenderer {
   #createSkin(object: Drawable, material: THREE.Material): Skin {
     const { uniforms, body } = this.#bodyOf(material);
     const isLit = isLitMaterial(material);
+    const isSimple = isLit && this.look === "simple";
     const { lights, fog } = this.#surroundings;
     const description = describeShader(
       {
@@ -783,13 +788,14 @@ export class SceneRenderer {
         object,
         placement: object instanceof DrawBatch ? "world" : "object",
         fog: fog !== null,
-        environment: isLit ? this.#environment : null,
-        shadows: lights.shadowed.length > 0,
+        environment: isLit && !isSimple ? this.#environment : null,
+        shadows: lights.shadowed.length > 0 && !isSimple,
+        layers: !isSimple,
         lights: countLights(lights),
         toneMapping: material.toneMapped && !this.#target ? this.toneMapping : THREE.NoToneMapping,
         outputColorSpace: this.#target ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace,
       },
-      body,
+      isSimple ? simplify(body, material) : body,
     );
     let program = this.#programs.get(description.key);
     if (!program) {

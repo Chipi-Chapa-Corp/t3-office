@@ -224,6 +224,7 @@ import { skipUnreachedLights } from "../lib/render/lightReach.ts";
 import { QualityGovernor } from "../lib/render/qualityGovernor.ts";
 import { SceneRenderer } from "../lib/render/gl/sceneRenderer.ts";
 import { RenderGraph } from "../lib/render/renderGraph.ts";
+import { fadeFrom, isFullLookKept, keepFullLook } from "../lib/render/lookSwitch.ts";
 import { ShaderGate } from "../lib/render/shaderGate.ts";
 import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
 
@@ -3551,7 +3552,30 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     let sceneReadyReported = false;
     atmosphere.compilePostProcessing(worldStage.paintMaterial);
     reachLaunchStage("graphics");
-    const shaderGate = new ShaderGate((drawables) => atmosphere.compile(drawables));
+    const fullGate = new ShaderGate((drawables) => atmosphere.compile(drawables, "full"));
+    let shaderGate = fullGate;
+    if (!atmosphere.isSoftwareGpu && !isFullLookKept()) {
+      renderer.look = "simple";
+      shaderGate = new ShaderGate((drawables) => atmosphere.compile(drawables, "simple"));
+    }
+    const switchToFullLook = async () => {
+      const isWaiting = (drawable: THREE.Object3D) => !fullGate.isOpenFor(drawable);
+      for (;;) {
+        const drawable = [...worldSwatches, ...renderGraph.firstToCompile()].find(isWaiting);
+        if (!drawable || unmounted) break;
+        await fullGate.request([drawable]);
+        await new Promise(requestAnimationFrame);
+      }
+      if (unmounted) return;
+      atmosphere.render();
+      const fade = fadeFrom(renderer);
+      renderer.look = "full";
+      shaderGate = fullGate;
+      renderer.shadowMap.needsUpdate = true;
+      await new Promise(requestAnimationFrame);
+      await whenGpuFinishes(renderer);
+      fade(unmounted);
+    };
     let unmounted = false;
     let isSettled = false;
     const finishBehindTheScenes = async () => {
@@ -3569,7 +3593,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const isFirstFrameCompiled = (): boolean => {
       const drawables = renderGraph.firstToCompile();
       void shaderGate.request([...worldSwatches, ...drawables]);
-      return drawables.every(shaderGate.isOpenFor);
+      return drawables.every((drawable) => shaderGate.isOpenFor(drawable));
     };
     const hideUncompiled = () => {
       void shaderGate.request(renderGraph.visibleToCompile())?.then(() => (renderer.shadowMap.needsUpdate = true));
@@ -7481,8 +7505,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         reachLaunchStage("shaders");
         void whenGpuFinishes(renderer).then(() => {
           propsRef.current.onSceneReady?.();
-          return finishBehindTheScenes();
-        }).then(() => (isSettled = true));
+          return renderer.look === "simple" ? switchToFullLook().then(finishBehindTheScenes) : finishBehindTheScenes();
+        }).then(() => {
+          isSettled = true;
+          keepFullLook();
+        });
       }
     };
 

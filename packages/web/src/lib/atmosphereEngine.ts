@@ -300,7 +300,7 @@ export interface ProductionAtmospherePipeline {
   setQualityTier(tier: 0 | 1 | 2): void;
   resize(width: number, height: number): void;
   render(): void;
-  compile(drawables: readonly THREE.Object3D[]): Promise<void> | null;
+  compile(drawables: readonly THREE.Object3D[], look: SceneRenderer["look"]): Promise<void> | null;
   compilePostProcessing(paintMaterial: THREE.Material): void;
   dispose(): void;
 }
@@ -427,11 +427,14 @@ export function createProductionAtmospherePipeline(
       compileScreenMaterials(renderer, composer.readBuffer, [paintMaterial, ...bloomPass.materials]);
       compileScreenMaterials(renderer, null, [outputGradePass.material]);
     },
-    compile(drawables) {
+    compile(drawables, look) {
       const group = new THREE.Object3D();
       group.children = [...drawables];
       renderer.setRenderTarget(directRenderMode ? null : composer.readBuffer);
+      const shown = renderer.look;
+      renderer.look = look;
       renderer.compile(group, camera, renderScene);
+      renderer.look = shown;
       return whenProgramsReady(renderer);
     },
     dispose() {

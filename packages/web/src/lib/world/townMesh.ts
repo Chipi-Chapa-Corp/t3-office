@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { describeSimpleLook } from "../render/gl/simpleLook.ts";
 import type { RaisedBlock } from "./architecture.ts";
 import { BOARDS } from "./cityPlan.ts";
 import { cutawayUniforms } from "./cutaway.ts";
@@ -96,6 +97,9 @@ if (isCloth || kind == ${FACADE.awning}) {
 if (isCloth || isSmoke || kind == ${FACADE.awning}) transformed = (vSpot - modelMatrix[3].xyz) / modelMatrix[0][0];
 `;
 
+const GLOW = "totalEmissiveRadiance += glow;\nstyleLit += warmth;";
+const BEAM = "\ngl_FragColor.rgb += beam * smoothstep(fogNear, fogFar, vFogDepth);";
+
 export const facadeMaterial = new THREE.MeshStandardMaterial({ roughness: 0.84, metalness: 0, side: THREE.DoubleSide });
 const signs = { value: null as THREE.Texture | null };
 onRelease(() => (signs.value = null));
@@ -108,9 +112,10 @@ facadeMaterial.onBeforeCompile = (shader) => {
   shader.fragmentShader = shader.fragmentShader
     .replace("#include <common>", `#include <common>\n${FACADE_HEAD}`)
     .replace("#include <color_fragment>", FACADE_COLOR)
-    .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += glow;\nstyleLit += warmth;")
-    .replace("#include <fog_fragment>", "#include <fog_fragment>\ngl_FragColor.rgb += beam * smoothstep(fogNear, fogFar, vFogDepth);");
+    .replace("#include <emissivemap_fragment>", GLOW)
+    .replace("#include <fog_fragment>", `#include <fog_fragment>${BEAM}`);
 };
+describeSimpleLook(facadeMaterial, { swaps: [[FACADE_COLOR, "diffuseColor.rgb = vStyle.rgb;"], [GLOW, ""], [BEAM, ""]] });
 const casterMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
 
 
