@@ -1,14 +1,16 @@
 import { type Collider, FLIGHT_STEP_MS, type Landing, type ThingFrame, type ThingPlace, type ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
 import { ColliderField } from "../colliderField.ts";
+import type { Lamp } from "../world/beam.ts";
 import { KitBatch } from "../world/kitBatch.ts";
 import type { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
 import { paintOf, specOf } from "./catalog.ts";
 import { homeSpot } from "./homes.ts";
+import { outlineOf } from "./outline.ts";
 import { collideThing, matrixOf, restingAs } from "./spots.ts";
-import { AT_REST, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
+import { AT_REST, type Leaning, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
 import type { ThingStore } from "./thingStore.ts";
 
 const HARDEST_KNOCK = 9;
@@ -16,6 +18,9 @@ const SOFTEST_KNOCK = 1.4;
 const SLOWEST_SCRAPE = 1.6;
 const FASTEST_SCRAPE = 8;
 const LEVEL = 0.5;
+const LAMP_DIPS = 0.16;
+const GLIDE_MS = 350;
+const LONGEST_GLIDE = 3;
 const STEPS_PER_SECOND = 1000 / FLIGHT_STEP_MS;
 
 export interface FoundThing {
@@ -27,9 +32,16 @@ export interface FoundThing {
 
 export interface CarriedThing {
   readonly id: string;
+  readonly shown: THREE.Matrix4;
   readonly by: string;
   readonly spec: ThingSpec;
   readonly first: number;
+}
+
+interface RestingThing extends FoundThing {
+  readonly first: number;
+  readonly place: THREE.Matrix4;
+  readonly motion: ThingMotion;
 }
 
 interface FlyingThing {
@@ -53,6 +65,8 @@ export interface Carriage {
 }
 
 const pieceMatrix = new THREE.Matrix4();
+const glided = new THREE.Matrix4();
+const [fromAt, toAt, size] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const [from, to] = [new THREE.Quaternion(), new THREE.Quaternion()];
 
 function landingOf(place: Extract<ThingPlace, { type: "left" | "gone" }>): Landing | null {
@@ -93,6 +107,8 @@ export class ThingStage {
   #resting: readonly FoundThing[] = [];
   #flying: readonly FlyingThing[] = [];
   #carried: readonly CarriedThing[] = [];
+  #settled: readonly RestingThing[] = [];
+  readonly #glides = new Map<string, { readonly from: THREE.Matrix4; readonly since: number }>();
   #colliders = new ColliderField([]);
   #drawn: { readonly version: number; readonly kit: Kit | null } | null = null;
 
@@ -107,12 +123,29 @@ export class ThingStage {
     return [...this.#resting, ...this.#flying.flatMap(({ id, spec, spot, isLeaving }) => (isLeaving ? [] : [{ id, spec, spot, colliders: [] }]))];
   }
 
+  get bodies(): Collider[] {
+    return this.loose.flatMap(({ spec, spot }) => collideThing(spec.model, spot));
+  }
+
   get eaten(): readonly ThingHome[] {
     return this.#homes.filter(({ id }) => this.#store.get(id)?.place.type === "gone");
   }
 
   get colliders(): ColliderField {
     return this.#colliders;
+  }
+
+  outlineOf(spec: ThingSpec, way: Leaning): readonly THREE.Vector3[] {
+    return this.#drawn?.kit ? outlineOf(this.#drawn.kit, spec, way) : [];
+  }
+
+  lamps(): Lamp[] {
+    return this.#carried.flatMap(({ by, id, spec: { use }, shown }) => {
+      const carriage = this.#carriageOf(by, id);
+      if (use.type !== "ride" || !carriage || !this.#store.heldBy(by)?.isUsed) return [];
+      const { steer } = carriage.motion;
+      return [{ at: new THREE.Vector3(...use.seat.lamp).applyMatrix4(shown), ahead: new THREE.Vector3(Math.sin(steer), -LAMP_DIPS, Math.cos(steer)).transformDirection(shown) }];
+    });
   }
 
   settle(homes: readonly ThingHome[], areas: ThingAreas): void {
@@ -139,7 +172,8 @@ export class ThingStage {
     const landed: FoundThing[] = [];
     const carried: CarriedThing[] = [];
     const placements: Placement[] = [];
-    const still: { readonly spec: ThingSpec; readonly first: number; readonly place: THREE.Matrix4; readonly motion: ThingMotion }[] = [];
+    const settled: RestingThing[] = [];
+    this.#noticeGlides();
     for (const home of this.#homes) {
       const isHome = this.#store.get(home.id) === null;
       const shelf = this.#shelves.get(home.id);
@@ -152,7 +186,7 @@ export class ThingStage {
       const first = placements.length;
       const lie = (motion: ThingMotion) => placements.push(...spec.pieces(motion).map(({ asset }) => lay(asset, id, spec)));
       if (place.type === "held" || place.type === "worn") {
-        carried.push({ id, by: place.by, spec, first });
+        carried.push({ id, by: place.by, spec, first, shown: new THREE.Matrix4() });
         lie(AT_REST);
         continue;
       }
@@ -173,25 +207,29 @@ export class ThingStage {
         continue;
       }
       if (isLeaving) continue;
-      resting.push(this.#rest(id, spec, spot));
-      still.push({ spec, first, place: matrixOf(spot), motion });
+      const found = this.#rest(id, spec, spot);
+      resting.push(found);
+      settled.push({ ...found, first, place: matrixOf(spot), motion });
       lie(motion);
     }
     this.#resting = resting;
     this.#flying = flying;
     this.#carried = carried;
+    this.#settled = settled;
     this.#colliders = new ColliderField([...resting, ...landed].flatMap(({ colliders }) => colliders));
     if (kit) this.#draw(kit, placements);
-    for (const { spec, first, place, motion } of still) this.#pose(spec, first, place, motion);
+    for (const { spec, first, place, motion } of settled) this.#pose(spec, first, place, motion);
     this.animate();
     return true;
   }
 
   animate(): boolean {
-    for (const { id, by, spec, first } of this.#carried) {
+    for (const { id, by, spec, first, shown } of this.#carried) {
       const carriage = this.#carriageOf(by, id);
-      this.#pose(spec, first, carriage?.matrix ?? null, carriage?.motion ?? AT_REST);
+      if (carriage) shown.copy(this.#glide(id, carriage.matrix));
+      this.#pose(spec, first, carriage && shown, carriage?.motion ?? AT_REST);
     }
+    for (const { id, spec, first, place, motion } of this.#settled) if (this.#glides.has(id)) this.#pose(spec, first, this.#glide(id, place), motion);
     for (const thing of this.#flying) {
       const age = this.#store.flightAge(thing.id);
       const landsAt = thing.path.length - 1;
@@ -203,11 +241,32 @@ export class ThingStage {
       if (thing.isLeaving) this.#onBump(thing, "vanish", 1);
       this.#drawn = null;
     }
-    return this.#carried.length + this.#flying.length > 0;
+    return this.#carried.length + this.#flying.length > 0 || this.#settled.some(({ id }) => this.#glides.has(id));
   }
 
   dispose(): void {
     this.#moved?.dispose();
+  }
+
+  #noticeGlides(): void {
+    const since = performance.now();
+    const isPut = (id: string) => (this.#store.get(id)?.place.type ?? "left") === "left";
+    for (const { id, spot } of this.#resting) if (!isPut(id)) this.#glides.set(id, { from: matrixOf(spot), since });
+    for (const { id, shown } of this.#carried) if (isPut(id)) this.#glides.set(id, { from: shown, since });
+  }
+
+  #glide(id: string, place: THREE.Matrix4): THREE.Matrix4 {
+    const glide = this.#glides.get(id);
+    if (!glide) return place;
+    const share = Math.min(1, (performance.now() - glide.since) / GLIDE_MS);
+    glide.from.decompose(fromAt, from, size);
+    place.decompose(toAt, to, size);
+    if (share === 1 || fromAt.distanceTo(toAt) > LONGEST_GLIDE) {
+      this.#glides.delete(id);
+      return place;
+    }
+    const eased = share * share * (3 - 2 * share);
+    return glided.compose(fromAt.lerp(toAt, eased), from.slerp(to, eased), size);
   }
 
   #hearBumps(thing: FlyingThing, age: number): void {

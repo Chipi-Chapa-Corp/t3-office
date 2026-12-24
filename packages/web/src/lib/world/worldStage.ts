@@ -9,9 +9,11 @@ import { POND } from "./parkLayout.ts";
 import { type Glow, padded, type Placement, type Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
 import { placeHome } from "../things/homes.ts";
+import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingStage } from "../things/thingStage.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
+import { shineLamps } from "./beam.ts";
 import { Footfall } from "./footfall.ts";
 import { Grass } from "./grass.ts";
 import { orderKit } from "./kit.ts";
@@ -27,6 +29,8 @@ import { Town } from "./town.ts";
 import { windUniforms } from "./wind.ts";
 
 const HAZE_CLEARANCE = 24;
+const MIRROR_REACH = 1.6;
+const MIRROR_HINT_HEIGHT = 2.15;
 
 export interface StageFrame {
   readonly world: BuiltOfficeWorld;
@@ -62,6 +66,10 @@ interface Exterior {
   readonly grass: Grass;
   batches: readonly Fixture[];
   street: KitBatch | null;
+}
+
+export function hintToLook({ x, y, z }: Placement): ThingHint {
+  return { at: [x, y + MIRROR_HINT_HEIGHT, z], keys: [["E", "Change your look"]] };
 }
 
 export class WorldStage {
@@ -140,6 +148,7 @@ export class WorldStage {
     const dt = Math.max(0, frame.timeSec - this.#seenAt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#seenAt = frame.timeSec;
+    shineLamps(frame.things.lamps(), frame.focus);
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
     this.#cutaway.update(this.#camera.position, frame.focus, shops.roomAt(frame.focus.x, frame.focus.z), dt);
@@ -197,6 +206,10 @@ export class WorldStage {
     this.#scene.remove(interior.root);
     interior.props?.dispose();
     interior.floor.geometry.dispose();
+  }
+
+  mirrorNear(x: number, z: number): Placement | undefined {
+    return this.#interior?.placements.find((prop) => prop.asset === "mirror" && Math.hypot(prop.x - x, prop.z - z) < MIRROR_REACH);
   }
 
   #clearExterior(): void {

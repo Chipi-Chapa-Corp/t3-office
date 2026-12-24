@@ -211,7 +211,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
   return material;
 }
 
-const materials: Readonly<Record<KitSetting, THREE.Material>> = { office: createKitMaterial("office"), street: createKitMaterial("street"), shop: createKitMaterial("shop") };
+export const kitMaterials: Readonly<Record<KitSetting, THREE.Material>> = { office: createKitMaterial("office"), street: createKitMaterial("street"), shop: createKitMaterial("shop") };
 const casterDepth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
 casterDepth.defines = { KIT_CASTER: 1 };
 casterDepth.customProgramCacheKey = () => "world-kit-caster";
@@ -268,7 +268,7 @@ export class KitBatch implements Fixture {
   readonly #sortedFrom = new THREE.Vector3(Infinity, 0, 0);
 
   constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material) {
-    const mesh = new KitMesh(kit, placements.length, typeof setting === "string" ? materials[setting] : setting);
+    const mesh = new KitMesh(kit, placements.length, typeof setting === "string" ? kitMaterials[setting] : setting);
     mesh.receiveShadow = true;
     for (const p of placements) {
       const id = mesh.addInstance(kit.idOf(p.asset)!);
@@ -350,7 +350,8 @@ export class KitBatch implements Fixture {
   pose(index: number, place: THREE.Matrix4): void {
     matrix.copy(place).scale(scaling.setScalar(KIT_UNIT));
     this.#mesh.setMatrixAt(index, matrix);
-    this.#caster!.setMatrixAt(this.#casterIds[index]!, matrix);
+    const caster = this.#casterIds[index];
+    if (this.#caster && caster !== null && caster !== undefined) this.#caster.setMatrixAt(caster, matrix);
   }
 
   dispose(): void {

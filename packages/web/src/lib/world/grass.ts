@@ -155,7 +155,7 @@ const NORMAL = `
 vec3 objectNormal = normalize(vec3(cos(blade.z) * 0.28, 1.0, sin(blade.z) * 0.28));
 `;
 
-const grassMaterial = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+export const grassMaterial = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
 grassMaterial.customProgramCacheKey = () => "world-grass";
 grassMaterial.onBeforeCompile = (shader) => {
   Object.assign(shader.uniforms, grassUniforms, windUniforms, footfallUniforms);

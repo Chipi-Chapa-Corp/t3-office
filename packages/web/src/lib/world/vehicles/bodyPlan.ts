@@ -46,6 +46,12 @@ export interface Arch {
   readonly skirt: number;
 }
 
+export interface Doorways {
+  readonly side: 1 | -1;
+  readonly at: readonly number[];
+  readonly half: number;
+}
+
 export interface BodyPlan {
   readonly length: number;
   readonly half: number;
@@ -58,6 +64,7 @@ export interface BodyPlan {
   readonly crown: number;
   readonly arches: readonly Arch[];
   readonly cabin: Cabin;
+  readonly doorways?: Doorways;
   readonly skinAt: (rail: number, ahead: number) => Skin;
 }
 
@@ -70,24 +77,30 @@ export const DARK: Skin = { color: 0x1c2233 };
 export const lacquer = (color: number): Skin => ({ color, code: LACQUER_CODE });
 export const CREAM = lacquer(0xf6eedc);
 
+function easedSlope(before: number, after: number): number {
+  return before * after <= 0 ? 0 : (2 * before * after) / (before + after);
+}
+
+function slopeTo(curve: Curve, k: number): number {
+  const [from, to] = [curve[k - 1]!, curve[k]!];
+  return (to[1] - from[1]) / (to[0] - from[0]);
+}
+
 export function follow(curve: Curve, x: number): number {
   const last = curve.length - 1;
   if (x <= curve[0]![0]) return curve[0]![1];
   if (x >= curve[last]![0]) return curve[last]![1];
-  const i = curve.findIndex(([at]) => at > x) - 1;
-  const slope = (k: number) => (curve[k + 1]![1] - curve[k]![1]) / (curve[k + 1]![0] - curve[k]![0]);
-  const tangent = (k: number) => {
-    if (k === 0) return slope(0);
-    if (k === last) return slope(last - 1);
-    const [a, b] = [slope(k - 1), slope(k)];
-    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
-  };
-  const [x0, y0] = curve[i]!;
-  const [x1, y1] = curve[i + 1]!;
-  const h = x1 - x0;
-  const t = (x - x0) / h;
+  let k = 1;
+  while (curve[k]![0] <= x) k += 1;
+  const from = curve[k - 1]!;
+  const to = curve[k]!;
+  const h = to[0] - from[0];
+  const slope = (to[1] - from[1]) / h;
+  const start = k === 1 ? slope : easedSlope(slopeTo(curve, k - 1), slope);
+  const end = k === last ? slope : easedSlope(slope, slopeTo(curve, k + 1));
+  const t = (x - from[0]) / h;
   const u = 1 - t;
-  return y0 * (1 + 2 * t) * u * u + tangent(i) * h * t * u * u + y1 * t * t * (3 - 2 * t) - tangent(i + 1) * h * t * t * u;
+  return from[1] * (1 + 2 * t) * u * u + start * h * t * u * u + to[1] * t * t * (3 - 2 * t) - end * h * t * t * u;
 }
 
 export const spot = (ahead: number, side: number, up: number): Vec => [side, -ahead, up];
