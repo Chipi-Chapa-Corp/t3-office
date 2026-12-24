@@ -82,7 +82,7 @@ function raiseWall(site: Site, { length }: WallLine, height: number, decor: Deco
   }
 }
 
-const ALCOVE = { high: 2.36, wall: 0.12, front: -0.3 } as const;
+const ALCOVE = { high: 2.32, wall: 0.12, front: -0.3 } as const;
 
 export function openAlcove({ x, half, out }: Alcove): Doorway {
   return { x, z: ALCOVE.front, turn: 0, w: (half + out) * 2 - 0.36, h: ALCOVE.high };

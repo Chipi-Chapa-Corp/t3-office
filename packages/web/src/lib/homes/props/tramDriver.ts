@@ -1,7 +1,8 @@
 import type { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { along, any, BRASS, CREAM, disc, IRON, LIT, OAK, SIDES, STEEL, TAU, turned, UP, WALNUT } from "../../world/shopJoinery.ts";
+import { along, any, BRASS, CREAM, disc, IRON, LIT, OAK, PAINTED, SIDES, STEEL, TAU, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
 import { made, type Recipes } from "./common.ts";
+import { TRAM_KEEPSAKES } from "./tramKeepsakes.ts";
 
 const GREEN = 0x2f5d46;
 const LINES = [0xd4443f, 0x3f86b8, 0xe0a030, 0x2f5d46] as const;
@@ -55,7 +56,7 @@ function portal(a: Carver): void {
 }
 
 function modelTram(a: Carver): void {
-  a.box([0.34, 0.07, 0.05], [0, 0, 0.055], GREEN, 0.008);
+  a.box([0.34, 0.07, 0.05], [0, 0, 0.055], WHITE, 0.008, PAINTED);
   a.box([0.335, 0.068, 0.045], [0, 0, 0.102], CREAM, 0.004);
   for (const s of SIDES) along(5, 0.29, (x) => a.box([0.042, 0.002, 0.032], [x, s * 0.035, 0.104], 0xffd890, 0, LIT));
   for (const s of SIDES) {
@@ -212,10 +213,6 @@ function workBench(a: Carver): void {
     }
   }
   a.box([0.5, 0.36, 0.008], [0, -0.36, 0.772], 0x3f6e52);
-  a.box([0.26, 0.07, 0.008], [0, -0.36, 0.785], IRON);
-  a.box([0.27, 0.068, 0.045], [0, -0.36, 0.815], GREEN, 0.006);
-  for (const x of SIDES) a.box([0.004, 0.066, 0.05], [x * 0.13, -0.36, 0.86], CREAM);
-  a.box([0.27, 0.07, 0.01], [-0.02, -0.5, 0.78], 0xd8d2c2, 0.004, { turn: [0, 0, 0.3] });
   for (let i = 0; i < 4; i += 1) turned(a, [[0.022, 0], [0.022, 0.05], [0.018, 0.056], [0, 0.056]], [-0.48 + i * 0.06, -0.16, 0.768], [GREEN, CREAM, 0xb0322c, 0xe0a030][i]!, 8);
   disc(a, 0.034, 0.09, [0.42, -0.14, 0.768], 0x7f9fb5, 10);
   for (let i = 0; i < 5; i += 1) a.tube([[0.42, -0.14, 0.8], [0.42 + Math.cos(i * 1.3) * 0.03, -0.14 + Math.sin(i * 1.3) * 0.03, 0.94 + (i % 3) * 0.02]], 0.004, i % 2 ? OAK : 0xb0322c, 4);
@@ -241,4 +238,5 @@ export const TRAM_DRIVER_PROPS: Recipes = {
   tram_map: made(53, routeMap, 0.1),
   tram_clock: made(54, stationClock, 0.1),
   tram_workbench: made(55, workBench, 0.4),
+  ...TRAM_KEEPSAKES,
 };
