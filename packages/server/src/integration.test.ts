@@ -521,11 +521,10 @@ describe("t3-office end-to-end integration", () => {
       y: alphaCubicle.rect.y + 15,
       facing: "up",
     });
-    const moved = await alice.waitFor(
+    await alice.waitFor(
       "avatar_updated",
       (m) => m.avatar.id === welcomeA.selfId && m.avatar.activeZoneId === alphaCubicle.id,
     );
-    expect(moved.avatar.activeZoneId).toBe(alphaCubicle.id);
 
     alice.send({
       type: "request_thread_messages",
@@ -596,8 +595,7 @@ describe("t3-office end-to-end integration", () => {
     await bob.waitFor("avatar_updated", (m) => m.avatar.personalT3HostId === bobHost.id);
 
     bob.send({ type: "voice_start", zoneId: alphaCubicle.id, hostId: alphaCubicle.hostId });
-    const bobVoiceLocked = await bob.waitFor("error", (m) => m.message.includes("locked"));
-    expect(bobVoiceLocked.message).toContain("locked");
+    await bob.waitFor("error", (m) => m.message.includes("locked"));
 
     alice.send({
       type: "set_room_lock",
@@ -645,11 +643,10 @@ describe("t3-office end-to-end integration", () => {
       pairingInput: `http://127.0.0.1:${hostC.port}/pair#token=pair-gamma`,
       ownerName: "Alice",
     });
-    const pairedSync = await alice.waitFor(
+    await alice.waitFor(
       "state_sync",
       (m) => m.hosts.some((h) => h.name === "gamma Auto-Detected T3" && h.connected),
     );
-    expect(pairedSync.hosts.some((h) => h.name === "gamma Auto-Detected T3")).toBe(true);
 
     const hallway = pinnedSync.layout.hallwayRect;
     const sofaX = Math.round(hallway.x + 220);
@@ -664,7 +661,6 @@ describe("t3-office end-to-end integration", () => {
     expect(placedA.furniture.some((f) => f.kind === "ride_rack")).toBe(true);
     const sofaA = placedA.furniture.find((f) => f.kind === "sofa")!;
     const sofaB = placedB.furniture.find((f) => f.kind === "sofa")!;
-    expect(sofaA.kind).toBe("sofa");
     expect(sofaB.x).toBe(sofaX);
 
     alice.send({
@@ -674,17 +670,13 @@ describe("t3-office end-to-end integration", () => {
       y: sofaY,
       rotation: 0,
     });
-    const seated = await alice.waitFor(
+    await alice.waitFor(
       "avatar_updated",
       (m) => m.avatar.id === welcomeA.selfId && m.avatar.sittingOnId === sofaA.id,
     );
-    expect(seated.avatar.sittingOnId).toBe(sofaA.id);
 
     bob.send({ type: "remove_furniture", id: sofaA.id });
-    const removedA = await alice.waitFor("furniture_sync", (m) =>
-      m.furniture.every((f) => f.id !== sofaA.id),
-    );
-    expect(removedA.furniture.some((f) => f.id === sofaA.id)).toBe(false);
+    await alice.waitFor("furniture_sync", (m) => m.furniture.every((f) => f.id !== sofaA.id));
 
     const alphaRoom = pinnedSync.layout.rooms.find((r) => r.threadId === "alpha-main")!;
     expect(alphaRoom.unlocked).toBe(false);
@@ -731,8 +723,7 @@ describe("t3-office end-to-end integration", () => {
       text: "Bob blocked in locked room",
       mode: "steer",
     });
-    const bobLockedChatErr = await bob.waitFor("error", (m) => m.message.includes("locked"));
-    expect(bobLockedChatErr.message).toContain("locked");
+    await bob.waitFor("error", (m) => m.message.includes("locked"));
 
     bob.send({
       type: "place_furniture",
@@ -741,12 +732,10 @@ describe("t3-office end-to-end integration", () => {
       y: alphaRoom.rect.y + 80,
       rotation: 0,
     });
-    const bobLockedBuildErr = await bob.waitFor("error", (m) => m.message.includes("locked"));
-    expect(bobLockedBuildErr.message).toContain("locked");
+    await bob.waitFor("error", (m) => m.message.includes("locked"));
 
     bob.send({ type: "remove_furniture", id: aliceChairId });
-    const bobLockedDelErr = await bob.waitFor("error", (m) => m.message.includes("locked"));
-    expect(bobLockedDelErr.message).toContain("locked");
+    await bob.waitFor("error", (m) => m.message.includes("locked"));
 
     bob.send({
       type: "set_room_lock",
@@ -754,8 +743,7 @@ describe("t3-office end-to-end integration", () => {
       threadId: "alpha-main",
       unlocked: true,
     });
-    const bobLockErr = await bob.waitFor("error", (m) => m.message.includes("Only the room owner"));
-    expect(bobLockErr.message).toContain("Only the room owner");
+    await bob.waitFor("error", (m) => m.message.includes("Only the room owner"));
 
     alice.send({
       type: "set_room_lock",
@@ -763,11 +751,10 @@ describe("t3-office end-to-end integration", () => {
       threadId: "alpha-main",
       unlocked: true,
     });
-    const unlockedSync = await bob.waitFor(
+    await bob.waitFor(
       "state_sync",
       (m) => m.layout.rooms.some((r) => r.threadId === "alpha-main" && r.unlocked === true),
     );
-    expect(unlockedSync.layout.rooms.find((r) => r.threadId === "alpha-main")?.unlocked).toBe(true);
 
     bob.send({
       type: "send_message",
@@ -796,8 +783,7 @@ describe("t3-office end-to-end integration", () => {
     await bob.waitFor("furniture_sync", (m) => m.furniture.every((f) => f.id !== bobPlantId));
 
     bob.send({ type: "settle_thread", hostId: alphaHostId, threadId: "alpha-sub" });
-    const bobSettleErr = await bob.waitFor("error", (m) => m.message.includes("Only the room owner"));
-    expect(bobSettleErr.message).toContain("Only the room owner");
+    await bob.waitFor("error", (m) => m.message.includes("Only the room owner"));
 
     alice.send({
       type: "set_room_lock",
@@ -822,20 +808,18 @@ describe("t3-office end-to-end integration", () => {
     );
 
     alice.send({ type: "settle_thread", hostId: alphaHostId, threadId: "alpha-main" });
-    const settleErr = await alice.waitFor("error", (m) => m.message.includes("still running"));
-    expect(settleErr.message).toContain("still running");
+    await alice.waitFor("error", (m) => m.message.includes("still running"));
     expect(office.office.getLayout().rooms.some((r) => r.threadId === "alpha-main")).toBe(true);
     expect(office.hosts.getFurniture().some((f) => f.id === aliceChairId)).toBe(true);
 
     alice.send({ type: "settle_thread", hostId: alphaHostId, threadId: "alpha-sub" });
-    const subSettledSync = await alice.waitFor(
+    await alice.waitFor(
       "state_sync",
       (m) =>
         m.layout.rooms.some((r) => r.threadId === "alpha-main") &&
         !m.layout.zones.some((z) => z.targetThreadId === "alpha-sub"),
     );
     expect(hostA.settledThreads).toContain("alpha-sub");
-    expect(subSettledSync.layout.rooms.some((r) => r.threadId === "alpha-main")).toBe(true);
     expect(office.hosts.getFurniture().some((f) => f.id === aliceChairId)).toBe(true);
 
     rejectSettleIds.delete("alpha-main");
@@ -848,7 +832,6 @@ describe("t3-office end-to-end integration", () => {
       (m) => m.avatar.id === welcomeA.selfId && m.avatar.x === expectedDoorX,
     );
     expect(hostA.settledThreads).toContain("alpha-main");
-    expect(evacuatedAlice.avatar.x).toBe(expectedDoorX);
     expect(evacuatedAlice.avatar.y).toBeGreaterThanOrEqual(office.office.getLayout().hallwayRect.y);
     expect(evacuatedAlice.avatar.y).toBeLessThanOrEqual(
       office.office.getLayout().hallwayRect.y + office.office.getLayout().hallwayRect.h,
@@ -863,10 +846,7 @@ describe("t3-office end-to-end integration", () => {
       scratch: false,
       worktree: false,
     });
-    const recycledFurn = await alice.waitFor("furniture_sync", (m) =>
-      m.furniture.some((f) => f.kind === "armchair"),
-    );
-    expect(recycledFurn.furniture.some((f) => f.kind === "armchair")).toBe(true);
+    await alice.waitFor("furniture_sync", (m) => m.furniture.some((f) => f.kind === "armchair"));
 
     const carolHall = office.office.getLayout().hallwayRect;
     const carolX = Math.round(carolHall.x + 240);
@@ -900,25 +880,22 @@ describe("t3-office end-to-end integration", () => {
 
     carol2.close();
     carol3.send({ type: "move", x: carolX + 40, y: carolY, facing: "up" });
-    const movedCarol3 = await carol3.waitFor(
+    await carol3.waitFor(
       "avatar_updated",
       (m) => m.avatar.id === carolWelcome3.selfId && m.avatar.x === carolX + 40,
     );
-    expect(movedCarol3.avatar.x).toBe(carolX + 40);
 
     alice.send({ type: "typing_state", typing: true });
-    const typingOn = await bob.waitFor(
+    await bob.waitFor(
       "avatar_updated",
       (m) => m.avatar.id === welcomeA.selfId && m.avatar.typing === true,
     );
-    expect(typingOn.avatar.typing).toBe(true);
 
     alice.send({ type: "typing_state", typing: false });
-    const typingOff = await bob.waitFor(
+    await bob.waitFor(
       "avatar_updated",
       (m) => m.avatar.id === welcomeA.selfId && m.avatar.typing === false,
     );
-    expect(typingOff.avatar.typing).toBe(false);
 
     alice.send({ type: "toggle_host", hostId: alphaHostId, enabled: false });
     const offlineSync = await alice.waitFor(
@@ -937,8 +914,7 @@ describe("t3-office end-to-end integration", () => {
       y: offlineRoom.rect.y + 120,
       rotation: 0,
     });
-    const offlineBuildErr = await alice.waitFor("error", (m) => m.message.includes("offline"));
-    expect(offlineBuildErr.message).toContain("offline");
+    await alice.waitFor("error", (m) => m.message.includes("offline"));
 
     alice.send({
       type: "send_message",
@@ -947,8 +923,7 @@ describe("t3-office end-to-end integration", () => {
       text: "Blocked while T3 Off",
       mode: "steer",
     });
-    const offlineChatErr = await alice.waitFor("error", (m) => m.message.includes("offline"));
-    expect(offlineChatErr.message).toContain("offline");
+    await alice.waitFor("error", (m) => m.message.includes("offline"));
 
     alice.send({ type: "toggle_host", hostId: alphaHostId, enabled: true });
     const restoredSync = await alice.waitFor(
@@ -958,7 +933,6 @@ describe("t3-office end-to-end integration", () => {
         m.layout.rooms.some((r) => r.title === "Fresh Recycled Room" && r.hostEnabled === true),
     );
     const onlineRoom = restoredSync.layout.rooms.find((r) => r.title === "Fresh Recycled Room")!;
-    expect(onlineRoom.hostEnabled).toBe(true);
 
     alice.send({
       type: "place_furniture",
@@ -998,11 +972,10 @@ describe("t3-office end-to-end integration", () => {
       (m) => m.furnitureId === lampId && m.outcome === "toggle_off",
     );
     expect(lampOffEvent.lit).toBe(false);
-    const syncedLampOff = await alice.waitFor(
+    await alice.waitFor(
       "furniture_sync",
       (m) => m.furniture.find((f) => f.id === lampId)?.lit === false,
     );
-    expect(syncedLampOff.furniture.find((f) => f.id === lampId)?.lit).toBe(false);
 
     alice.send({
       type: "place_furniture",
@@ -1179,11 +1152,8 @@ describe("t3-office end-to-end integration", () => {
       y: doorY,
       rotation: 0,
     });
-    const synced = await roomOwner.waitFor("furniture_sync", (m) =>
+    await roomOwner.waitFor("furniture_sync", (m) =>
       m.furniture.some((f) => f.kind === "plant" && f.x === doorX && f.y === doorY),
-    );
-    expect(synced.furniture.some((f) => f.kind === "plant" && f.x === doorX && f.y === doorY)).toBe(
-      true,
     );
   });
 
@@ -1374,11 +1344,10 @@ describe("t3-office end-to-end integration", () => {
         options: { effort: "high" },
       },
     });
-    const afterConfig = await alice.waitFor(
+    await alice.waitFor(
       "thread_messages",
       (m) => m.threadConfig?.modelSelection.model === "claude-opus-5-5",
     );
-    expect(afterConfig.threadConfig?.modelSelection.model).toBe("claude-opus-5-5");
   });
 
   it("preserves pinned rooms across disconnect/reload and rejects same-name imposters with different user IDs", async () => {
@@ -1510,11 +1479,10 @@ describe("t3-office end-to-end integration", () => {
 
     alice.sendBinary(new Uint8Array(640));
     alice.send({ type: "voice_stop" });
-    const clearedOnStop = await bob.waitFor(
+    await bob.waitFor(
       "avatar_updated",
       (m) => m.avatar.name === "Alice" && !m.avatar.holdingPtt,
     );
-    expect(clearedOnStop.avatar.holdingPtt).toBe(false);
 
     alice.send({
       type: "voice_start",
@@ -1530,11 +1498,10 @@ describe("t3-office end-to-end integration", () => {
       text: "sent while dictating",
       mode: "auto",
     });
-    const clearedOnSend = await bob.waitFor(
+    await bob.waitFor(
       "avatar_updated",
       (m) => m.avatar.name === "Alice" && !m.avatar.holdingPtt,
     );
-    expect(clearedOnSend.avatar.holdingPtt).toBe(false);
   });
 
   it("allows outdoor furniture placement and erasing graffiti with mop_bucket & mop_scrub", async () => {
@@ -1588,11 +1555,10 @@ describe("t3-office end-to-end integration", () => {
     alice.send({ type: "return_thing", id: "spray_red:rack" });
 
     alice.send({ type: "interact_furniture", furnitureId: bucket.id });
-    const equipped = await alice.waitFor(
+    await alice.waitFor(
       "avatar_updated",
       (m) => m.avatar.id === welcome.selfId && m.avatar.holdingMop === true,
     );
-    expect(equipped.avatar.holdingMop).toBe(true);
 
     alice.send({ type: "mop_scrub", x: outdoorX, y: outdoorY, radius: 14 });
     const farScrubFx = await alice.waitFor("mop_scrub_fx", (m) => m.avatarId === welcome.selfId);
@@ -1613,11 +1579,10 @@ describe("t3-office end-to-end integration", () => {
     );
     expect(scrubFx.erasedCount).toBeGreaterThanOrEqual(1);
 
-    const cleared = await alice.waitFor(
+    await alice.waitFor(
       "graffiti_sync",
       (m) => !m.strokes.some((s) => s.id === "stroke-mop-1"),
     );
-    expect(cleared.strokes.some((s) => s.id === "stroke-mop-1")).toBe(false);
   });
 
   const startOfficeWithHost = async () => {
