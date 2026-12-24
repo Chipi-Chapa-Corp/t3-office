@@ -14,7 +14,8 @@ import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import { Footfall } from "./footfall.ts";
 import { Grass } from "./grass.ts";
 import { type Kit, orderKit } from "./kit.ts";
-import { KitBatch, kitUniforms } from "./kitBatch.ts";
+import { Cutaway } from "./cutaway.ts";
+import { type Fixture, KitBatch, kitUniforms } from "./kitBatch.ts";
 import { LightField } from "./lightField.ts";
 import type { Neighbourhood } from "./neighbourhood.ts";
 import { enableLitChannel, PaintPass } from "./paintPass.ts";
@@ -24,8 +25,6 @@ import { Town } from "./town.ts";
 import { windUniforms } from "./wind.ts";
 
 const LIGHT_REACH = 74;
-const PEEK_RADIUS = 2.1;
-const CLOSE_UP = 3.5;
 const HAZE_CLEARANCE = 24;
 
 export interface StageFrame {
@@ -61,7 +60,7 @@ interface Exterior {
   readonly surfaces: readonly THREE.Mesh[];
   readonly grass: Grass;
   street: KitBatch | null;
-  batches: readonly { readonly root: THREE.Object3D; dispose(): void }[];
+  batches: readonly Fixture[];
 }
 
 export class WorldStage {
@@ -73,6 +72,7 @@ export class WorldStage {
   readonly #pass: PaintPass;
   readonly #sky: Sky;
   readonly #footfall = new Footfall();
+  readonly #cutaway = new Cutaway();
   #seenAt = 0;
   readonly #sunward = new THREE.Vector3(0, 1, 0);
   readonly #sight = new THREE.Vector3();
@@ -131,11 +131,13 @@ export class WorldStage {
     this.#exterior!.grass.update(this.#camera);
     frame.place.flow.draw(this.#camera.position);
     this.#exterior!.street?.lookFrom(this.#camera.position);
-    this.#footfall.update(frame.walkers, frame.focus, Math.max(0, frame.timeSec - this.#seenAt));
+    this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
+    const dt = Math.max(0, frame.timeSec - this.#seenAt);
+    this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#seenAt = frame.timeSec;
-    const isCloseUp = this.#camera.position.distanceTo(frame.focus) < CLOSE_UP;
-    this.#exterior!.street?.clearSight(this.#camera.position, frame.focus, isCloseUp);
-    kitUniforms.uPeek.value.set(frame.focus.x, frame.focus.y + 0.7, frame.focus.z, isCloseUp ? 0.01 : PEEK_RADIUS);
+    const { shops } = frame.place;
+    shops.showDetailsNear(frame.focus);
+    this.#cutaway.update(this.#camera.position, frame.focus, shops.roomAt(frame.focus.x, frame.focus.z), dt);
     windUniforms.uWindTime.value = frame.timeSec % 3600;
   }
 
@@ -237,6 +239,7 @@ export class WorldStage {
     exterior.street = street;
     exterior.batches = [
       street,
+      ...place.shops.attach(this.#kit),
       place.flow.attach(this.#kit),
     ];
     exterior.root.add(...exterior.batches.map((batch) => batch.root));

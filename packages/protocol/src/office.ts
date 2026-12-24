@@ -312,7 +312,7 @@ export function getOfficeExteriorBounds(
   const lawnExtraWorld = 10;
   const minX = Math.min(
     Math.round((frame.qCX - frame.outerHalfW - lawnExtraWorld) / WORLD_SCALE),
-    skate.x - 130,
+    skate.x - 220,
   );
   const maxX = Math.round((frame.qCX + frame.outerHalfW + lawnExtraWorld) / WORLD_SCALE);
   const minY = Math.min(

@@ -1,17 +1,19 @@
 import { SIGNS } from "./cityPlan.ts";
-import type { Opening } from "./masonry.ts";
+import type { Finish, Opening } from "./masonry.ts";
 import type { Building } from "./plan.ts";
-import { fitOut } from "./shopFittings.ts";
-import { DOOR_ZONE, SHOP_ROOM, type Site, TRIM } from "./site.ts";
+import { seeded } from "./random.ts";
+import { cellCentre, DOOR, type FrontStyle, planShop, REVEAL, SHOP, type Shop } from "./shopPlan.ts";
+import { DOOR_ZONE, joineryOf, type Site, TRIM } from "./site.ts";
 
 export const SIGN_ROW = 1 / SIGNS.length;
-const REVEAL = 0.3;
-const HEAD = 2.4;
+const IRON = 0x23272e;
+const HEAD = DOOR.h;
 const TRANSOM = 1.98;
-const BRASS = 0xc9a053;
+const SILL = 0.2;
+const BEAM_STEP = 1.25;
+const CEILING = 0xcfc6b6;
+const CUT_EDGE = 0x3a3230;
 const CLOTHS = [0x9c3f38, 0x2f5d50, 0x2f4468, 0xb27a35, 0x7a4a5e, 0x4f6b3c] as const;
-
-export type FrontStyle = "timber" | "arches" | "steel";
 
 export function signBand({ stone }: Site, sign: number, x: number, y: number, w: number, h: number, z: number, color: number): void {
   stone.relief(x, y, w, h, 0.14, color, z - 0.14);
@@ -26,49 +28,47 @@ function awning({ stone, shade }: Site, w: number, y: number, color: number): vo
   shade.quad([x0, y - drop, out], [x1, y - drop, out], [x1, y, 0], [x0, y, 0], "plain", 0);
 }
 
-function shopDoor({ stone, glass }: Site, { x, w }: Opening, color: number): void {
-  const z = -REVEAL + 0.04;
-  const [left, right] = [x - w / 2, x + w / 2];
-  for (const side of [left + 0.06, right - 0.06]) stone.relief(side, 0.05, 0.12, HEAD - 0.05, 0.06, color, z);
-  stone.relief(x, 0.05, w - 0.24, 0.72, 0.045, color, z);
-  stone.relief(x, 0.18, w - 0.5, 0.44, 0.07, color, z);
-  for (const y of [TRANSOM, HEAD - 0.09]) stone.relief(x, y, w - 0.24, 0.09, 0.06, color, z);
-  stone.relief(right - 0.2, 0.86, 0.045, 0.34, 0.12, BRASS, z);
-  stone.relief(x, 0, w, 0.05, 0.42, 0xb9ae9c, z);
-  glass.upright(left + 0.12, right - 0.12, 0.77, HEAD - 0.09, z + 0.02, { kind: "plain", color: 0xffffff });
+function doorway({ stone, glass }: Site, { x, w }: Opening, color: number): void {
+  const bar = (at: number, y: number, width: number, h: number, deep: number) => stone.box(at, y, DOOR.z, width, h, deep, color);
+  for (const side of [-1, 1]) bar(x + side * (w - DOOR.jamb) / 2, SHOP.floor, DOOR.jamb, HEAD - SHOP.floor, 0.12);
+  for (const y of [DOOR.leaf + SHOP.floor, HEAD - 0.09]) bar(x, y, w - DOOR.jamb * 2, 0.09, 0.1);
+  stone.relief(x, 0, w, SHOP.floor, 0.42, 0xb9ae9c, SHOP.front);
+  glass.upright(x - w / 2 + DOOR.jamb, x + w / 2 - DOOR.jamb, DOOR.leaf + SHOP.floor + 0.09, HEAD - 0.09, DOOR.z, { kind: "plain", color: 0xffffff });
 }
 
 function shopWindow({ stone, glass }: Site, { x, y, w, h, arch = 0 }: Opening, style: FrontStyle, color: number): void {
-  const z = -0.12;
+  const z = -0.1;
+  const bar = (at: number, from: number, width: number, tall: number, deep: number) => stone.box(at, from, z, width, tall, deep, color);
   const bars = style === "steel" ? Math.max(3, Math.round(w / 0.5)) : w > 1.7 ? 2 : 1;
-  for (let i = 1; i < bars; i += 1) stone.relief(x - w / 2 + (w * i) / bars, y, 0.045, h, 0.05, color, z);
+  for (let i = 1; i < bars; i += 1) bar(x - w / 2 + (w * i) / bars, y, 0.045, h, 0.06);
   const rails = style === "steel" ? [y + h * 0.36, y + h * 0.7] : arch > 0 ? [y + h - arch - 0.05] : [TRANSOM];
-  for (const rail of rails) stone.relief(x, rail, w, 0.055, 0.06, color, z);
-  for (const side of [-1, 1]) stone.relief(x + side * (w / 2 - 0.03), y, 0.06, h, 0.07, color, z);
-  stone.relief(x, y, w, 0.07, 0.09, color, z);
-  glass.upright(x - w / 2, x + w / 2, y, y + h, z + 0.02, { kind: "plain", color: 0xffffff });
+  for (const rail of rails) bar(x, rail, w, 0.055, 0.07);
+  for (const side of [-1, 1]) bar(x + side * (w / 2 - 0.03), y, 0.06, h, 0.08);
+  bar(x, y, w, 0.07, 0.1);
+  glass.upright(x - w / 2, x + w / 2, y, y + h, z, { kind: "plain", color: 0xffffff });
 }
 
-export function raiseShopfront(site: Site, b: Building, style: FrontStyle, joinery: number, rnd: () => number): void {
+export function raiseShopfront(site: Site, b: Building): void {
   const { w, sign, wall, color } = b;
   const { stone } = site;
-  const cells = Math.max(2, Math.round((w - 0.4) / 2.15));
-  const bay = (w - 0.4) / cells;
-  const door = Math.floor(rnd() * cells);
+  const rnd = seeded(b.seed + 5);
+  const shop = planShop(b);
+  const { style, cells, bay, door } = shop;
+  const joinery = joineryOf(b);
   const isTimber = style === "timber";
   const front = isTimber ? joinery : style === "steel" ? 0x2c3038 : wall === "stone" ? color : 0xcfc5b3;
-  const frame = isTimber ? joinery : style === "steel" ? 0x23272e : joinery;
-  const centre = (cell: number) => -w / 2 + 0.2 + (cell + 0.5) * bay;
+  const frame = style === "steel" ? IRON : joinery;
   const gap = isTimber ? 0.26 : style === "steel" ? 0.16 : 0.5;
   const openings = Array.from({ length: cells }, (_, cell): Opening => {
-    if (cell === door) return { x: centre(cell), y: 0, w: Math.min(1.2, bay - 0.3), h: HEAD };
+    const x = cellCentre(shop, cell);
+    if (cell === door) return { x, y: 0, w: DOOR.w, h: HEAD };
     const base = isTimber ? 0.55 : style === "steel" ? 0.24 : 0.42;
     const span = bay - gap;
-    return { x: centre(cell), y: base, w: span, h: HEAD - base, arch: style === "arches" ? Math.min(0.62, span / 2) : 0 };
+    return { x, y: base, w: span, h: HEAD - base, arch: style === "arches" ? Math.min(0.62, span / 2) : 0 };
   });
   stone.pierced({ x0: -w / 2, x1: w / 2, y0: 0, y1: DOOR_ZONE }, openings, { kind: style === "arches" ? "stone" : "plain", color: front, plan: [99, 99, 1, 0] }, { depth: REVEAL, color: frame });
   openings.forEach((opening, cell) => {
-    if (cell === door) return shopDoor(site, opening, frame);
+    if (cell === door) return doorway(site, opening, frame);
     shopWindow(site, opening, style, frame);
     if (isTimber) for (const side of [-1, 1]) stone.relief(opening.x + side * opening.w * 0.25, 0.14, opening.w * 0.42, 0.3, 0.035, joinery);
     if (style === "arches") stone.archway(opening, 0.14, 0.06, TRIM);
@@ -88,21 +88,27 @@ export function raiseShopfront(site: Site, b: Building, style: FrontStyle, joine
   if (style !== "arches" && rnd() < 0.62) awning(site, w, 2.48, CLOTHS[Math.floor(rnd() * CLOTHS.length)]!);
   else {
     for (let i = 0; i < cells; i += 1) {
-      stone.beam([centre(i), 3.12], [centre(i), 3.2], 0.04, 0.5, 0x23272e);
-      stone.box(centre(i), 3.02, 0.5, 0.2, 0.1, 0.2, 0xffc878, "lamp");
+      const x = cellCentre(shop, i);
+      stone.beam([x, 3.12], [x, 3.2], 0.04, 0.5, IRON);
+      stone.box(x, 3.02, 0.5, 0.2, 0.1, 0.2, 0xffc878, "lamp");
     }
   }
-  furnishRoom(site, b, { cells, bay, door }, rnd);
+  raiseRoom(site, shop, openings);
 }
 
-export function furnishRoom(site: Site, { w, sign }: Building, front: { readonly cells: number; readonly bay: number; readonly door: number }, rnd: () => number): void {
-  const { stone } = site;
-  const { depth, height, wall, floor } = SHOP_ROOM;
-  const [x0, x1, back, near] = [-w / 2 + wall, w / 2 - wall, -depth, -REVEAL + 0.02];
-  const look = fitOut(site, SIGNS[sign]!, { halfWidth: x1, ...front }, rnd);
-  const inside = { kind: "inside", color: look.wall, plan: [look.pattern, 1, 0, 0] } as const;
-  stone.walls(x0, x1, back, near, floor, height, null, inside, inside);
-  stone.upright(x0, x1, floor, height, back, inside);
-  stone.quad([x0, floor, near], [x1, floor, near], [x1, floor, back], [x0, floor, back], look.floor, look.ground);
-  stone.quad([x0, height, near], [x1, height, near], [x1, height, back], [x0, height, back], "inside", 0xcfc6b6, [0, 1, 0, 0]);
+function raiseRoom({ stone }: Site, { building, halfWidth, back, lampStep, decor }: Shop, openings: readonly Opening[]): void {
+  const { w, d } = building;
+  const { front, floor, height, cut } = SHOP;
+  const [x0, x1] = [-halfWidth, halfWidth];
+  const papered = (step: number): Finish => ({ kind: "inside", color: decor.wall, plan: [decor.pattern, step, 0, 0] });
+  stone.walls(x0, x1, back, front, floor, height, null, papered(lampStep[1]), papered(lampStep[0]));
+  stone.pierced({ x0, x1, y0: floor, y1: height, z: front }, openings.map((opening) => ({ ...opening, y: Math.max(floor, opening.y), h: opening.h - Math.max(0, floor - opening.y) })), papered(lampStep[0]), null);
+  stone.quad([x0, floor, front], [x1, floor, front], [x1, floor, back], [x0, floor, back], decor.floor, decor.ground, [...lampStep, 1, 0]);
+  stone.quad([x0, height, front], [x1, height, front], [x1, height, back], [x0, height, back], "inside", CEILING, [0, 0, 0, 0]);
+  const beams = Math.floor((front - back) / BEAM_STEP);
+  for (let i = 1; i < beams; i += 1) stone.box(0, height - 0.11, front - ((front - back) * i) / beams, halfWidth * 2, 0.11, 0.13, 0x6b4a35, "inside");
+  for (const y of [SILL, cut]) {
+    for (const side of [-1, 1]) stone.quad([side * halfWidth, y, 0], [(side * w) / 2, y, 0], [(side * w) / 2, y, -d], [side * halfWidth, y, -d], "plain", CUT_EDGE);
+    stone.quad([x0, y, back], [x1, y, back], [x1, y, -d], [x0, y, -d], "plain", CUT_EDGE);
+  }
 }

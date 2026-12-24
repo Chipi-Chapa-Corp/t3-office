@@ -142,10 +142,10 @@ describe("models made by code", () => {
     const batch = new KitBatch(kit, placements, "street");
     const drawn = batch.root.children[0] as THREE.BatchedMesh;
     const thinned = () => placements.map((_, i) => drawn.getColorAt(i, new THREE.Vector4()).w - 1);
-    const [eye, focus] = [new THREE.Vector3(0, 6, 12), new THREE.Vector3(0, 1, 0)];
-    batch.clearSight(eye, focus, false);
+    const focus = new THREE.Vector3(0, 1, 0);
+    batch.clearSight(new THREE.Vector3(0, 6, 12), focus);
     expect(thinned()).toEqual([1, 0, 0]);
-    batch.clearSight(eye, focus, true);
+    batch.clearSight(new THREE.Vector3(0, 1.5, 3), focus);
     expect(thinned()).toEqual([0, 0, 0]);
   });
 

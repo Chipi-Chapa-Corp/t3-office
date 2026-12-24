@@ -24,6 +24,31 @@ export interface Placement {
   readonly isShadowless?: boolean;
 }
 
+export interface Stance {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly rotY: number;
+}
+
+type Footing = Pick<Stance, "x" | "z" | "rotY">;
+
+export function toWorldSpot({ x, z, rotY }: Footing, across: number, out: number): { readonly x: number; readonly z: number } {
+  const [cos, sin] = [Math.cos(rotY), Math.sin(rotY)];
+  return { x: x + across * cos + out * sin, z: z - across * sin + out * cos };
+}
+
+export function toLocalSpot({ x, z, rotY }: Footing, worldX: number, worldZ: number): { readonly across: number; readonly out: number } {
+  const [cos, sin, dx, dz] = [Math.cos(rotY), Math.sin(rotY), worldX - x, worldZ - z];
+  return { across: dx * cos - dz * sin, out: dx * sin + dz * cos };
+}
+
+export function boundsOf(footing: Footing, across: readonly [number, number], out: readonly [number, number]): Quad {
+  const corners = across.flatMap((a) => out.map((o) => toWorldSpot(footing, a, o)));
+  const [xs, zs] = [corners.map(({ x }) => x), corners.map(({ z }) => z)];
+  return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+}
+
 export type BuildingKind = "shop" | "civic" | "cinema" | "tower" | "far" | "mural";
 
 export type HouseStyle = "terrace" | "boulevard" | "canal" | "painted" | "deco" | "loft" | "timber";

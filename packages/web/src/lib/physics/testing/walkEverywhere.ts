@@ -6,7 +6,7 @@ import { CEILING_SLACK, rasterizeVisible, toWorldDistance, type VisibleWorld } f
 
 const STEP = 10;
 const CELL = 0.1;
-const TILE = 200;
+const TILE = 100;
 const TILE_MARGIN = 40;
 const TOUCH_GAP = 0.25;
 const BODY_OVERLAP = 0.12;
@@ -96,7 +96,7 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   const start = { x: hall.x + hall.w / 2, y: hall.y + hall.h * 0.7 };
   const queue = [start];
   reached.add(keyOf(start.x, start.y));
-  for (let from = queue.pop(); from; from = queue.pop()) {
+  for (const from of queue) {
     const at = grid.indexAt(toWorldX(from.x), toWorldZ(from.y));
     const floorY = world.floorYAt(toWorldX(from.x), toWorldZ(from.y));
     const overlap = findOverlap(at, toWorldX(from.x), toWorldZ(from.y), floorY);

@@ -4,6 +4,8 @@ import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
 import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_GLOSS_GLSL, LEAF_LIGHT, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, THINNING } from "./foliageShader.ts";
 import { BARKS, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
+import { type Crown, coverOf, crownOf } from "./crownCover.ts";
+import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
@@ -15,7 +17,6 @@ const LEVELS = [{ suffix: "", from: 0 }, ...LEVEL_SUFFIXES.map((suffix, i) => ({
 export const kitUniforms = {
   uNight: { value: 0 },
   uGlow: { value: 1 },
-  uPeek: { value: new THREE.Vector4(0, 0, 0, 0) },
   uSkyTone: { value: new THREE.Color() },
   uSunward: { value: new THREE.Vector3(0, 1, 0) },
 };
@@ -33,6 +34,7 @@ varying vec3 vSpot;
 flat varying float vCode;
 flat varying float vSeed;
 flat varying vec3 vTint;
+flat varying float vFooting;
 flat varying float vState;
 ${WIND_GLSL}
 ${FOOTFALL_GLSL}
@@ -50,6 +52,7 @@ vTone = pow(tone.rgb, vec3(2.2));
 vec4 livery = getBatchingColor(kitId);
 vTint = livery.rgb;
 vState = livery.a - 1.0;
+vFooting = foot.y;
 #endif
 ${LEAF_CENTER_GLSL}
 vec3 spot = (batchingMatrix * vec4(center, 1.0)).xyz;
@@ -79,11 +82,13 @@ varying vec3 vSpot;
 flat varying float vCode;
 flat varying float vSeed;
 flat varying vec3 vTint;
+flat varying float vFooting;
 flat varying float vState;
 uniform float uNight;
 uniform float uGlow;
-uniform vec4 uPeek;
 uniform vec3 uSkyTone;
+${CUTAWAY_GLSL}
+const float BEYOND_PEEK = 1000.0;
 ${LEAF_FRAGMENT_GLSL}
 ${BARK_GLSL}
 float leafLit = 0.0;
@@ -104,23 +109,14 @@ float kitHash(float n) { return fract(sin(n * 78.233 + vSeed * 311.7) * 43758.54
 
 const FRAGMENT_COLOR = `
 #ifdef KIT_PEEK
-{
-  vec3 toFocus = uPeek.xyz - cameraPosition;
-  float reach = length(toFocus);
-  vec3 ray = toFocus / reach;
-  vec3 offset = vSpot - cameraPosition;
-  float along = dot(offset, ray);
-  float gap = length(offset - ray * along);
-  float open = (1.0 - smoothstep(uPeek.w * 0.62, uPeek.w, gap)) * step(along, reach - 1.1) * smoothstep(-0.2, 0.5, vSpot.y) * step(vSkin, 0.5);
-  float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-  if (open > grain + 0.02) discard;
-}
+if (isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 ? BEYOND_PEEK : 0.15)) discard;
 #endif
 vec3 kitTone = vTone;
 #ifndef KIT_PEEK
 kitTone = mix(kitTone, vec3(dot(kitTone, vec3(0.2126, 0.7152, 0.0722))), 0.42);
 #endif
 vec3 kitGlow = vec3(0.0);
+float warmth = 0.0;
 vec2 leafGrain = fwidth(vLeaf);
 if (vSkin > ${LEAF_SKIN - 0.5}) {
   float blur = max(leafGrain.x, leafGrain.y);
@@ -183,7 +179,8 @@ if (isGlass > 0.5) {
 }
 kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow;
 #ifdef KIT_LAMPLIT
-kitGlow += kitTone * vec3(1.0, 0.84, 0.64) * mix(0.36, 0.66, uNight);
+kitGlow += kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight);
+warmth = 0.9;
 #endif
 diffuseColor.rgb = kitTone;
 `;
@@ -196,7 +193,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
   if (setting === "shop") material.defines = { ...material.defines, KIT_LAMPLIT: 1 };
   material.customProgramCacheKey = () => `world-kit-${setting}`;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, kitUniforms, windUniforms, footfallUniforms);
+    Object.assign(shader.uniforms, kitUniforms, cutawayUniforms, windUniforms, footfallUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
       .replace("#include <beginnormal_vertex>", "vec3 objectNormal = facing.xyz;")
@@ -208,7 +205,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
       .replace("#include <normal_fragment_begin>", LEAF_NORMAL_GLSL)
       .replace("#include <lights_physical_pars_fragment>", THREE.ShaderChunk.lights_physical_pars_fragment.replace(LEAF_LIGHT.plain, LEAF_LIGHT.through))
       .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>\n${LEAF_GLOSS_GLSL}`)
-      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += kitGlow;");
+      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;");
   };
   return material;
 }
@@ -232,8 +229,6 @@ const turn = new THREE.Euler(0, 0, 0, "YXZ");
 const matrix = new THREE.Matrix4();
 const tint = new THREE.Color();
 const livery = new THREE.Vector4();
-const outlook = new THREE.Vector3();
-const sight = new THREE.Vector3();
 
 function composeMatrix(p: Placement): THREE.Matrix4 {
   position.set(p.x, p.y, p.z);
@@ -258,11 +253,6 @@ function buildMesh(geometries: readonly { readonly name: string; readonly geomet
   return { mesh, ids };
 }
 
-interface Crown {
-  readonly center: THREE.Vector3;
-  readonly radius: THREE.Vector3;
-}
-
 interface Grown {
   readonly id: number;
   readonly foot: THREE.Vector3;
@@ -271,21 +261,12 @@ interface Grown {
   thinned: number;
 }
 
-function measureCrown(geometry: THREE.BufferGeometry, p: Placement): Crown {
-  if (!geometry.boundingBox) geometry.computeBoundingBox();
-  const { min, max } = geometry.boundingBox!;
-  const center = new THREE.Vector3((min.x + max.x) / 2, THREE.MathUtils.lerp(min.y, max.y, 0.6), (min.z + max.z) / 2).applyMatrix4(composeMatrix(p));
-  return { center, radius: new THREE.Vector3().subVectors(max, min).multiplyScalar(0.45).multiply(scaling) };
+export interface Fixture {
+  readonly root: THREE.Object3D;
+  dispose(): void;
 }
 
-function coverOf({ center, radius }: Crown, eye: THREE.Vector3, focus: THREE.Vector3): number {
-  outlook.subVectors(eye, center).divide(radius);
-  sight.subVectors(focus, center).divide(radius).sub(outlook);
-  const nearest = THREE.MathUtils.clamp(-outlook.dot(sight) / sight.lengthSq(), 0, 1);
-  return 1 - THREE.MathUtils.smoothstep(outlook.addScaledVector(sight, nearest).length(), 0.8, 1.15);
-}
-
-export class KitBatch {
+export class KitBatch implements Fixture {
   readonly root = new THREE.Group();
   readonly #mesh: THREE.BatchedMesh;
   readonly #caster: THREE.BatchedMesh | null;
@@ -306,7 +287,7 @@ export class KitBatch {
       const id = mesh.addInstance(levels[0]!);
       mesh.setMatrixAt(id, composeMatrix(p));
       mesh.setColorAt(id, tint.set(p.tint ?? 0xffffff));
-      return levels.length > 1 ? [{ id, foot: new THREE.Vector3(p.x, p.y, p.z), levels, crown: measureCrown(kit.get(p.asset + LEVEL_SUFFIXES[1])!, p), thinned: 0 }] : [];
+      return levels.length > 1 ? [{ id, foot: new THREE.Vector3(p.x, p.y, p.z), levels, crown: crownOf(kit.get(p.asset + LEVEL_SUFFIXES[1])!, composeMatrix(p)), thinned: 0 }] : [];
     });
     this.#mesh = mesh;
     this.#ids = ids;
@@ -349,7 +330,8 @@ export class KitBatch {
     }
   }
 
-  clearSight(eye: THREE.Vector3, focus: THREE.Vector3, isCloseUp: boolean): void {
+  clearSight(eye: THREE.Vector3, focus: THREE.Vector3): void {
+    const isCloseUp = eye.distanceTo(focus) < CLOSE_UP;
     for (const tree of this.#grown) {
       const thinned = isCloseUp ? 0 : Math.round(coverOf(tree.crown, eye, focus) * THINNING_STEPS) / THINNING_STEPS;
       if (thinned === tree.thinned) continue;
