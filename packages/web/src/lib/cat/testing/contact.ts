@@ -8,7 +8,7 @@ function* pointsOf({ position, skin }: PackedFigure, pose: Pose): Generator<read
   bendCat(bones, pose);
   const joint = new THREE.Vector3();
   for (let at = 0; at < position.length; at += 4) {
-    const by = (bone: CatBone) => new THREE.Vector3().fromArray(position, at).multiplyScalar(FIGURE_UNIT / 32767).sub(joint.set(...JOINTS[bone])).applyMatrix4(bones[bone]);
+    const by = (bone: CatBone) => new THREE.Vector3().fromArray(position, at).multiplyScalar(FIGURE_UNIT / 32767).sub(joint.fromArray(JOINTS[bone])).applyMatrix4(bones[bone]);
     const [from, to] = [CAT_BONES[skin[at]!]!, CAT_BONES[skin[at + 1]!]!];
     yield [from, by(from).lerp(by(to), skin[at + 2]! / 255)];
   }
