@@ -51,7 +51,7 @@ export function throwPot(clock: number, seed: number): Throwing {
 export function leanOverWheel({ body, spine, head, leftLeg, rightLeg, leftKnee, rightKnee }: Skeleton, isWorking: boolean, seconds: number, glance: number): void {
   const kick = isWorking ? Math.max(0, Math.sin(seconds * 2.6)) : 0;
   body.rotation.x = 0.1;
-  spine.rotation.set(0.32, 0, Math.sin(seconds * 0.7) * 0.02);
+  spine.rotation.set(0.24, 0, Math.sin(seconds * 0.7) * 0.02);
   head.rotation.set(glance === 0 ? 0.42 : 0, glance + Math.sin(seconds * 0.5) * 0.05, 0);
   leftLeg.rotation.set(-1.36, 0, -0.34);
   rightLeg.rotation.set(-1.36 - kick * 0.1, 0, 0.34);
