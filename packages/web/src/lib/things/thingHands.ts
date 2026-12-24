@@ -15,7 +15,11 @@ import { Footwork, runningOf } from "./footwork.ts";
 import { advance, type LeaningWorld, rehearseLean, type Search, seekLean } from "./leaning.ts";
 import { findSpot, type Wish } from "./placing.ts";
 import { collideThing } from "./spots.ts";
+<<<<<<< HEAD
 import { Skating } from "./skating.ts";
+=======
+import { isBehindGlass } from "./stock.ts";
+>>>>>>> 770004c1 (🧸 Win a toy from the claw, get a haircut, take a coffee to go)
 import { type ThingSpec, throwOf } from "./thing.ts";
 import type { Carriage, FoundThing, ThingStage } from "./thingStage.ts";
 import type { HeldThing, ThingStore } from "./thingStore.ts";
@@ -184,6 +188,11 @@ export class ThingHands {
     return true;
   }
 
+  receive(id: string, world: HandsWorld): void {
+    this.putDown(world);
+    this.#take(this.#stage.loose.find((thing) => thing.id === id)!, world, false);
+  }
+
   lose(world: HandsWorld, { velocity, spin }: Toss): void {
     const held = this.#store.heldBy(world.selfId);
     const carriage = held && this.#carriageOf(world.selfId, held.id);
@@ -262,6 +271,7 @@ export class ThingHands {
     let best: FoundThing | null = null;
     let least = Infinity;
     for (const thing of this.#stage.loose) {
+      if (isBehindGlass(thing.id) && this.#store.get(thing.id) === null) continue;
       const [dx, dy] = [thing.spot.at[0] / WORLD_SCALE - self.x, thing.spot.at[2] / WORLD_SCALE - self.y];
       const away = Math.hypot(dx, dy);
       if (away * WORLD_SCALE > REACH + thing.spec.halfLength || away > rivalDistance) continue;

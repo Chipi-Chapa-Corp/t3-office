@@ -1,3 +1,4 @@
+import { PRIZE_SPOTS } from "@t3-office/protocol";
 import { GUITARS_ON } from "../guitar/rack.ts";
 import { type Perch, perchOn } from "../world/perches.ts";
 import type { Placement } from "../world/plan.ts";
@@ -22,6 +23,8 @@ const SPLASHES = { many: 12, from: 0.9, apart: 0.17 } as const;
 const COINS = { heaps: 8, each: 2 } as const;
 const ON_THE_RIM = { radius: 2.35, height: 0.632 } as const;
 const LENGTHWAYS = Math.PI / 2;
+const BEHIND_GLASS = { floor: 0.735, machine: ":claw_machine-" } as const;
+const PLUSHES = ["plush_cat", "plush_bear", "plush_duck", "plush_rabbit"] as const;
 
 const STOCK: Readonly<Record<string, readonly Good[]>> = {
   stall_fruit: [0, 1, 2, 3, 4, 5].map((i) => ({ kind: "apple", at: [crate(i), ON_FRUIT, FRONT_ROW], rotY: i * 1.7 })),
@@ -97,8 +100,12 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
     { kind: "frisbee", at: [-1.35, 0, 0.75] },
   ],
   snack_counter: [0, 1, 2, 3].map((i): Good => ({ kind: "popcorn", at: [-0.68 + i * 0.17, ON_SHOP_COUNTER, 0.14 + (i % 2) * 0.05], rotY: i * 0.4 })),
+  espresso_counter: [[0.06, 0.2], [0.2, 0.24], [0.34, 0.19], [0.86, 0.16]].map(([x, z]): Good => ({ kind: "coffee", at: [x!, ON_SHOP_COUNTER, z!], rotY: x! * 3 })),
+  claw_machine: PRIZE_SPOTS.map(([x, z], i): Good => ({ kind: PLUSHES[(i * 3) % PLUSHES.length]!, at: [x / 100, BEHIND_GLASS.floor, z / 100], rotY: ((i * 1.9) % 1.6) - 0.8 })),
   ...GUITARS_ON,
 };
+
+export const isBehindGlass = (id: string): boolean => id.includes(BEHIND_GLASS.machine);
 
 export function stockOn(placements: readonly Placement[]): ThingHome[] {
   return perchOn(STOCK, placements).map(({ name, perch: { kind }, spot }) => ({ id: `${kind}:${name}`, ...spot }));

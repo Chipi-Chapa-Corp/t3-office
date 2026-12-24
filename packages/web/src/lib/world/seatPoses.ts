@@ -21,6 +21,8 @@ const GROUNDED: Posture = { verb: "Sit down", back: -0.24, thigh: -2.15, shin: -
 const AT_LOW_TABLE: Posture = { verb: "Sit down", back: 0, thigh: -1.62, shin: -1.5, arm: -0.35, elbow: -0.85 };
 const SWINGING: Posture = { ...UPRIGHT, verb: "Swing", arm: 1, elbow: -2.4 };
 const AT_CABINET: Posture = { ...UPRIGHT, verb: "Play" };
+const AT_CLAW: Posture = { ...UPRIGHT, verb: "Win a toy" };
+const IN_THE_CHAIR: Posture = { ...UPRIGHT, verb: "New haircut" };
 const ON_THE_PAD: Posture = { ...UPRIGHT, verb: "Dance" };
 export const SWING_ROPE = 0.265;
 
@@ -49,7 +51,8 @@ export const SEAT_POSES: Readonly<Record<string, readonly SeatPose[]>> = {
   guitar_corner: row([0.4], 0.69, 0.3),
   sofa_set: row([-0.3, 0.3], 0.48, 0.02),
   armchair: row([0], 0.51, 0.06),
-  barber_chair: row([0], 0.59, 0),
+  barber_chair: [pose([0, 0.59, 0], 0, IN_THE_CHAIR)],
+  claw_machine: [pose([0, 0, 0.68], Math.PI, AT_CLAW)],
   moon_cat_cabinet: [pose([0, 0, 0.66], Math.PI, AT_CABINET)],
   dance_machine: [pose([0, 0, 0.3], Math.PI, ON_THE_PAD)],
 };

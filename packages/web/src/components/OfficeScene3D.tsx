@@ -7,7 +7,6 @@ import { watchGraphics } from "../lib/graphicsReturn.ts";
 import { whenGpuFinishes } from "../lib/shaderPrograms.ts";
 import { enableStylizedCelShading } from "../lib/stylizedToon.ts";
 import {
-  gameOf,
   isMachine,
   isTownSeat,
   CAR_KNOCKDOWN_MS,
@@ -161,7 +160,9 @@ import { collideFurnishing } from "../lib/world/solids.ts";
 import { createWorldSwatches } from "../lib/world/swatches.ts";
 import { type MouseMode, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
 import type { ArcadeStore } from "../lib/arcade/arcadeStore.ts";
-import { Controls, VIEWS } from "../lib/arcade/controls.ts";
+import { Controls } from "../lib/arcade/controls.ts";
+import { Barber } from "../lib/world/barber.ts";
+import { hintToServe, serviceAt } from "../lib/world/services.ts";
 import { type Carrier, hintToSit, slideOnto, type Seated, type TownSeat } from "../lib/world/seats.ts";
 import type { Spot } from "../lib/world/townPlan.ts";
 import { TOP as BALLOON_TOP } from "../lib/world/balloonFlight.ts";
@@ -312,6 +313,7 @@ export interface MopScrubEvent {
 export interface OfficeScene3DProps {
   readonly needsCursor: boolean;
   readonly onUseMirror: () => void;
+  readonly onChangeLook: (look: string) => void;
   readonly layout: OfficeLayout;
   readonly layoutKey: string;
   readonly avatarStore: AvatarStore;
@@ -1018,7 +1020,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       outlineOf: (spec, way) => things.stage.outlineOf(spec, way),
     };
   };
-  const [controls] = useState(() => new Controls(props.arcadeStore));
+  const [controls] = useState(() => new Controls(props.arcadeStore, (machine) => exteriorRef.current!.shops.prizesIn(machine, (id) => props.thingStore.get(id) !== null)));
+  const [barber] = useState(() => new Barber((look) => propsRef.current.onChangeLook(look)));
+  const lookOfSelf = (): string => propsRef.current.avatarStore.get(propsRef.current.selfId!)!.look;
   const pressSignal = (code: string): boolean => {
     const world = getHandsWorld();
     return world !== null && things.hands.pressSignal(code, world);
@@ -1078,11 +1082,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     return id && carrier ? { id, carrier } : null;
   };
   const distanceTo = (seat: TownSeat): number => Math.hypot(toLayoutX(seat.x) - localPosRef.current!.x, toLayoutY(seat.z) - localPosRef.current!.y);
-  const takeTownSeat = ({ id, x, z, yaw }: TownSeat): void => {
+  const takeTownSeat = (seat: TownSeat): void => {
+    const { id, x, z, yaw } = seat;
+    const service = serviceAt(seat);
     const pos = localPosRef.current!;
     cameBeforeSittingRef.current = { x: pos.x, y: pos.y };
     sitDown(id, 0, toLayoutX(x), toLayoutY(z), yaw);
-    if (isMachine(id)) viewpointRef.current!.watch(VIEWS[gameOf(id)], yaw);
+    if (service) viewpointRef.current!.watch(service.view, yaw + service.turn);
   };
   const getOn = (seat: TownSeat, carrier: Carrier): void => {
     cameraFollowSelfRef.current = true;
@@ -3219,6 +3225,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         return;
       }
       if (controls.press(e, localPosRef.current?.sittingOnId ?? null, propsRef.current.selfId)) {
+        e.preventDefault();
+        return;
+      }
+      if (barber.press(e, localPosRef.current?.sittingOnId ?? null, lookOfSelf)) {
         e.preventDefault();
         return;
       }
@@ -5539,8 +5549,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (!pos?.sittingOnId) {
             props.arcadeStore.leave();
             viewpoint.lookAway();
+            if (selfId && avatarStore.get(selfId)) barber.finish(lookOfSelf());
           }
-          ext?.shops.runMachines(props.arcadeStore, playerAt, { x: selfWX, z: selfWZ }, dt, soundEngine);
+          const prize = ext?.shops.runMachines(props.arcadeStore, playerAt, { x: selfWX, z: selfWZ }, dt, soundEngine);
+          if (prize) things.hands.receive(prize, getHandsWorld()!);
+          barber.watch(avatarStore.values(), findTownSeat, ({ x, z }, color) => {
+            spawnInteractionBurst(x, 1.45, z, 7, [color]);
+            soundEngine.playSnip(Math.max(0, 1 - Math.hypot(x - selfWX, z - selfWZ) / 9));
+          });
           for (const { x, z } of ext?.flow.takeBells() ?? []) soundEngine.playTramBell(Math.hypot(x - selfWX, z - selfWZ));
           if (hired.some((cab) => isInShadowBounds(cab.x, cab.z))) {
             shadowCasterMoved = true;
@@ -6505,7 +6521,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const telescope = findTelescopeNear();
         const wantsSeat = freeSeat && handsWorld && things.hands.isWishingForSeat(handsWorld);
         const thingAtHand = handsWorld && !wantsSeat ? things.hands.hint(handsWorld, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
-        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? thingAtHand ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : telescope ? hintToPeer(telescope) : findNotice());
+        const served = pos?.sittingOnId ? findTownSeat(pos.sittingOnId) : null;
+        const service = served && !(isMachine(served.id) && selfId && props.arcadeStore.runAt(served.id, selfId)) ? hintToServe(served) : null;
+        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? service ?? thingAtHand ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : telescope ? hintToPeer(telescope) : findNotice());
         setThingHint((shown) => (shown?.keys.join() === hint?.keys.join() && shown?.note === hint?.note ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
       }

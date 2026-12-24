@@ -5,7 +5,9 @@ import { pressRecord } from "./audio/pressRecord.ts";
 import { type Broadcast, Loudspeakers } from "./boombox/loudspeakers.ts";
 import { Instruments } from "./guitar/instruments.ts";
 import type { Signal } from "./guitar/phrase.ts";
+import { soundClaw } from "./arcade/clawSound.ts";
 import { ringShopBell } from "./shopBell.ts";
+import { snipHair } from "./world/snip.ts";
 import { type MakeNoise, makeNoise, type NoiseChannels, type NoiseName } from "./soundNoise.ts";
 
 const RAIN_SAMPLE_PATH = "/sounds/rain_asmr.ogg";
@@ -2461,6 +2463,16 @@ export class OfficeSoundEngine {
 
   hushInstrument(id: string): void {
     this.#instruments.hush(id);
+  }
+
+  playClaw(events: number, volume: number): void {
+    const ctx = this.#activeContext();
+    if (ctx) this.#routeOutput(soundClaw(ctx, events, volume), true);
+  }
+
+  playSnip(volume: number): void {
+    const ctx = this.#activeContext();
+    if (ctx) this.#routeOutput(snipHair(ctx, volume), true);
   }
 
   playShopBell(volume: number): void {
