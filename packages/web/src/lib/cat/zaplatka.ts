@@ -122,7 +122,7 @@ export class Zaplatka {
   }
 
   moodWith(id: string): CatMood | null {
-    return this.#news?.carrier?.id === id ? this.#news.carrier.mood : null;
+    return this.#hasBody && this.#news?.carrier?.id === id ? this.#news.carrier.mood : null;
   }
 
   isCarriedBy(id: string): boolean {
