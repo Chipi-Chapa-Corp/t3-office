@@ -29,11 +29,9 @@ export function isCurrentDirect({ object, material }: DirectLeaf): boolean {
 }
 
 export function describeDirect(object: THREE.Object3D, castsShadow: boolean): DirectLeaf {
-  const material = materialOf(object);
-  for (const surface of [material ?? []].flat()) surface.forceSinglePass = true;
   const drawable =
     object.children.length === 0 && object.castShadow === castsShadow
       ? object
       : (Object.create(object, { children: { value: NO_CHILDREN }, castShadow: { value: castsShadow } }) as THREE.Object3D);
-  return { object, material, castsShadow, drawable, node: 0 };
+  return { object, material: materialOf(object), castsShadow, drawable, node: 0 };
 }

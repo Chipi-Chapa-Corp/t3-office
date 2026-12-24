@@ -8,6 +8,7 @@ import { type Crown, coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
+import { KitMesh } from "./kitMesh.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const RESORT_AFTER = 2;
@@ -246,10 +247,7 @@ function buildMesh(geometries: readonly { readonly name: string; readonly geomet
     vertices += geometry.attributes.position!.count;
     indices += geometry.index!.count;
   }
-  const mesh = new THREE.BatchedMesh(count, vertices, indices, material);
-  mesh.sortObjects = false;
-  mesh.frustumCulled = false;
-  mesh.boundingSphere = new THREE.Sphere();
+  const mesh = new KitMesh(count, vertices, indices, material);
   mesh.userData.sharedMaterial = true;
   const ids = new Map(geometries.map(({ name, geometry }) => [name, mesh.addGeometry(geometry)]));
   return { mesh, ids };
@@ -274,8 +272,8 @@ export interface Fixture {
 
 export class KitBatch implements Fixture {
   readonly root = new THREE.Group();
-  readonly #mesh: THREE.BatchedMesh;
-  readonly #caster: THREE.BatchedMesh | null;
+  readonly #mesh: KitMesh;
+  readonly #caster: KitMesh | null;
   readonly #casterIds: (number | null)[];
   readonly #detailed: Detailed[] = [];
   readonly #grown: Grown[] = [];

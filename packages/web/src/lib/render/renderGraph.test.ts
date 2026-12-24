@@ -1,9 +1,8 @@
 import * as THREE from "three";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SURFACE_TEXELS } from "./batchMaterial.ts";
 import { DrawBatch } from "./drawBatch.ts";
-import { updateShownMatrices } from "./nodeObserver.ts";
 import { RenderGraph } from "./renderGraph.ts";
+import { PLACE_FLOATS, SURFACE_FLOATS } from "./sceneTables.ts";
 import type { TextureUploader } from "./textureShelf.ts";
 
 const box = new THREE.BoxGeometry();
@@ -28,25 +27,36 @@ function batches(): DrawBatch[] {
   return graph.scene.children.filter((child) => child instanceof DrawBatch && !child.castShadow) as DrawBatch[];
 }
 
-const copyToShelf = vi.fn((_picture: THREE.Texture, _shelf: THREE.Texture, _region: unknown, _at: THREE.Vector3) => {});
-const uploader = { initTexture() {}, copyTextureToTexture: copyToShelf } as unknown as TextureUploader;
+const copyToShelf = vi.fn<TextureUploader["copyToLayer"]>();
+const uploader: TextureUploader = { initTexture() {}, copyToLayer: copyToShelf, refreshMipmaps() {} };
 
 function draw(): number {
   graph.update(camera);
   graph.uploadTextures(uploader);
   let instances = 0;
   for (const batch of batches()) {
-    instances += batch._multiDrawCount;
+    instances += batch.drawCount;
   }
   return instances;
+}
+
+function drawnBy({ tables, firstDraw }: DrawBatch, draw: number): { readonly place: number; readonly surface: number } {
+  const at = (firstDraw + draw) * 2;
+  return { place: tables.draws.data[at]!, surface: tables.draws.data[at + 1]! >> 1 };
+}
+
+function drawnColor(draw: number): number[] {
+  const batch = batches()[0]!;
+  const start = drawnBy(batch, draw).surface * SURFACE_FLOATS;
+  return [...batch.tables.surfaces.data.slice(start, start + 3)];
 }
 
 function drawnPositions(): number[] {
   draw();
   return batches().flatMap((batch) =>
-    Array.from({ length: batch._multiDrawCount }, (_, draw) => {
-      const slot = (batch._indirectTexture.image.data as Uint32Array)[draw]!;
-      return (batch._matricesTexture.image.data as Float32Array)[slot * 16 + 12]!;
+    Array.from({ length: batch.drawCount }, (_, draw) => {
+      const slot = drawnBy(batch, draw).place;
+      return batch.tables.places.data[slot * PLACE_FLOATS + 3]!;
     }),
   ).sort((a, b) => a - b);
 }
@@ -73,10 +83,11 @@ describe("RenderGraph", () => {
     for (let i = 0; i < 50; i += 1) add(source, new THREE.Mesh(box, material), (i % 10) - 5);
     draw();
     const [batch] = batches();
-    const versions = () => [batch!._matricesTexture.version, batch!._indirectTexture.version];
-    const before = versions();
+    const { places, surfaces, draws } = batch!.tables;
+    const pictures = [places, surfaces, draws].map(({ uniform }) => uniform.value);
+    for (const picture of pictures) picture.hasDirtyRows = false;
     draw();
-    expect(versions()).toEqual(before);
+    expect(pictures.map(({ hasDirtyRows }) => hasDirtyRows)).toEqual([false, false, false]);
   });
 
   it("follows moves reported by either way of updating matrices", () => {
@@ -89,8 +100,54 @@ describe("RenderGraph", () => {
     group.updateMatrixWorld();
     expect(drawnPositions()).toEqual([4, 5]);
     group.position.x = -3;
-    updateShownMatrices(group);
+    graph.pose(group);
     expect(drawnPositions()).toEqual([-2, -1]);
+  });
+
+  it("poses a part of a tree exactly as Three.js would, and leaves the hidden and the rest alone", () => {
+    const world = new THREE.Group();
+    source.add(world);
+    const actor = new THREE.Group();
+    const joint = new THREE.Group();
+    const hand = new THREE.Mesh(box, solid(1));
+    const hidden = new THREE.Mesh(box, solid(2));
+    const neighbour = new THREE.Mesh(box, solid(3));
+    hidden.visible = false;
+    joint.add(hand, hidden);
+    actor.add(joint);
+    world.add(actor, neighbour);
+    world.position.set(1, 2, 3);
+    world.updateMatrixWorld(true);
+    draw();
+    actor.position.set(0.3, -0.2, 0.1);
+    joint.rotation.set(0.4, -1.1, 2.3);
+    joint.scale.set(1.5, 0.5, 2);
+    hand.position.set(0.7, 0.1, -0.4);
+    hidden.position.x = 9;
+    neighbour.position.x = 9;
+    const still = [hidden, neighbour].map(({ matrixWorld }) => matrixWorld.toArray());
+    graph.pose(actor);
+    const posed = [actor, joint, hand].map(({ matrixWorld }) => matrixWorld.toArray());
+    expect([hidden, neighbour].map(({ matrixWorld }) => matrixWorld.toArray())).toEqual(still);
+    actor.updateMatrixWorld(true);
+    [actor, joint, hand].forEach(({ matrixWorld }, index) => {
+      matrixWorld.toArray().forEach((value, at) => expect(posed[index]![at]).toBeCloseTo(value, 12));
+    });
+    const drawn = drawnPositions();
+    expect(drawn.at(-1)).toBeCloseTo(hand.matrixWorld.elements[12]!, 5);
+  });
+
+  it("sees a batch member cross the edge of a still view", () => {
+    const still = add(source, new THREE.Mesh(box, solid(1)), 2);
+    const walker = add(source, new THREE.Mesh(box, solid(2)), 1);
+    expect(drawnPositions()).toEqual([1, 2]);
+    for (const [x, seen] of [[500, [2]], [501, [2]], [-1, [-1, 2]]] as const) {
+      walker.position.x = x;
+      walker.updateMatrixWorld();
+      expect(drawnPositions()).toEqual(seen);
+    }
+    still.visible = false;
+    expect(drawnPositions()).toEqual([-1]);
   });
 
   it("draws a mesh where it is after it moved while hidden", () => {
@@ -125,8 +182,8 @@ describe("RenderGraph", () => {
     expect(draw()).toBe(30);
     const casters = graph.scene.children.filter((child) => child.castShadow) as DrawBatch[];
     expect(casters).toHaveLength(1);
-    casters[0]!.onBeforeShadow(undefined as never, graph.scene, camera, camera);
-    expect(casters[0]!._multiDrawCount).toBe(15);
+    casters[0]!.select(camera);
+    expect(casters[0]!.drawCount).toBe(15);
   });
 
   it("skips meshes outside the camera view", () => {
@@ -155,11 +212,7 @@ describe("RenderGraph", () => {
     const mesh = add(source, new THREE.Mesh(box, material));
     const paint = () => {
       draw();
-      const uniforms = { uniforms: {} as Record<string, { value: THREE.DataTexture }>, vertexShader: "", fragmentShader: "" };
-      const [batch] = batches();
-      batch!.material.onBeforeCompile(uniforms as never, undefined as never);
-      const start = (batch!._indirectTexture.image.data as Uint32Array)[0]! * SURFACE_TEXELS * 4;
-      return [...(uniforms.uniforms.surfaceTexture!.value.image.data as Float32Array).slice(start, start + 3)];
+      return drawnColor(0);
     };
     expect(paint()).toEqual([0, 0, 0]);
     material.color.setRGB(1, 0, 0);
@@ -180,14 +233,10 @@ describe("RenderGraph", () => {
     expect(graph.scene.children).toContain(mesh);
   });
 
-  it("draws both sides of see-through surfaces in one pass, also when they become see-through later", () => {
-    const materials = [true, false].map((transparent) => new THREE.MeshBasicMaterial({ transparent, side: THREE.DoubleSide, alphaTest: 0.5 }));
-    const versions = materials.map(({ version }) => version);
-    for (const material of materials) add(source, new THREE.Mesh(box, material));
+  it("hands a see-through surface to the renderer as its owner made it", () => {
+    const glass = add(source, new THREE.Mesh(box, new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide })));
     draw();
-    expect(graph.scene.children.map((child) => (child as THREE.Mesh).material)).toEqual(materials);
-    expect(materials.map(({ forceSinglePass }) => forceSinglePass)).toEqual([true, true]);
-    expect(materials.map(({ version }) => version)).toEqual(versions);
+    expect(graph.scene.children).toEqual([glass]);
   });
 
   it("casts the shadow of see-through furniture from the shared batch, once", () => {
@@ -211,14 +260,10 @@ describe("RenderGraph", () => {
     material.flatShading = true;
     material.needsUpdate = true;
     expect(draw()).toBe(2);
-    const [batch] = batches();
     material.color.setRGB(0.5, 0.25, 0.125);
     draw();
-    const uniforms = { uniforms: {} as Record<string, { value: THREE.DataTexture }>, vertexShader: "", fragmentShader: "" };
-    batch!.material.onBeforeCompile(uniforms as never, undefined as never);
-    const pixels = uniforms.uniforms.surfaceTexture!.value.image.data as Float32Array;
-    expect([...pixels.slice(0, 3)]).toEqual([0.5, 0.25, 0.125]);
-    expect([...pixels.slice(SURFACE_TEXELS * 4, SURFACE_TEXELS * 4 + 3)]).toEqual([0.5, 0.25, 0.125]);
+    expect(drawnColor(0)).toEqual([0.5, 0.25, 0.125]);
+    expect(drawnColor(1)).toEqual([0.5, 0.25, 0.125]);
   });
 
   describe("when a rebuilt world replaces the old one", () => {
@@ -299,7 +344,7 @@ describe("RenderGraph", () => {
 
   it("copies every picture to its own layer of the shelf, once, and again when the shelf grows or the picture changes", () => {
     const layers = new Map<THREE.Texture, number>();
-    copyToShelf.mockImplementation((picture, _shelf, _region, at) => void layers.set(picture, at.z));
+    copyToShelf.mockImplementation((picture, _shelf, layer) => void layers.set(picture, layer));
     const upload = () => {
       copyToShelf.mockClear();
       draw();
@@ -307,8 +352,8 @@ describe("RenderGraph", () => {
     };
     const pictures = Array.from({ length: 9 }, () => new THREE.Texture({ width: 2, height: 2 }));
     const pin = (map: THREE.Texture) => {
-      const decal = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ transparent: true, map }));
-      decal.userData.floorDecal = true;
+    const decal = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ transparent: true, map }));
+    decal.userData.floorDecal = true;
       return add(source, decal);
     };
     const [first] = pictures.slice(0, 8).map(pin);
@@ -349,11 +394,11 @@ describe("RenderGraph", () => {
       draw();
       if (step % 20 !== 0) continue;
       const drawnSizes = batches().flatMap((batch) =>
-        Array.from({ length: batch._multiDrawCount }, (_, draw) => {
-          const start = batch._multiDrawStarts[draw]! / 4;
+        Array.from({ length: batch.drawCount }, (_, draw) => {
+          const start = batch.starts[draw]! / 4;
           const points = batch.geometry.getAttribute("position");
           let extent = 0;
-          for (let i = 0; i < batch._multiDrawCounts[draw]!; i += 1) {
+          for (let i = 0; i < batch.counts[draw]!; i += 1) {
             extent = Math.max(extent, points.getX(batch.geometry.index!.getX(start + i)));
           }
           return extent * 2;
@@ -391,16 +436,5 @@ describe("RenderGraph", () => {
     expect(graph.scene.children.some((drawable) => drawable instanceof THREE.Light)).toBe(true);
     draw();
     expect(graph.visibleToCompile()).toEqual([first, second]);
-  });
-
-  it("compiles shadow casters with the depth material that draws them", () => {
-    const caster = new THREE.Mesh(box, solid(0xff0000));
-    caster.castShadow = true;
-    add(source, caster);
-    draw();
-    const compiled = graph.firstToCompile() as THREE.Mesh[];
-    const shadow = compiled.filter((drawable) => drawable.castShadow);
-    expect(shadow.map((drawable) => (drawable.material as THREE.Material).type)).toEqual(["MeshDepthMaterial"]);
-    expect(shadow[0]).toHaveProperty("isBatchedMesh", true);
   });
 });

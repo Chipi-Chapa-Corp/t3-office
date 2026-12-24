@@ -36,6 +36,14 @@ These hold everywhere, for players, agents, the janitor and every object. `packa
 - All people are one `BatchedMesh` with one material. A new fabric is a pattern in `figureMaterial.ts`, never a new material or texture.
 - A hat somebody puts on sits at `HAT_HEIGHT` (`people/hat.ts`) and the hair is sewn again to tuck under it. `people/hat.test.ts` checks every hairstyle.
 
+# Drawing
+
+`packages/web/src/lib/render/gl/` draws every frame of the office. Three.js only describes the scene: objects, materials, maths and model loading. Do not draw the office with `WebGLRenderer`, `EffectComposer` or `BatchedMesh` drawing.
+- `SceneRenderer` knows what the game uses. A material class, blend factor or texture format it does not know throws `Unsupported …`: teach it there.
+- Rigs are posed with `renderGraph.pose(root)` after their joints are set, once per frame.
+- Colliders that stay put live in a `ColliderField`. Ask it `around` a spot or `along` a step instead of looping over all of them every frame.
+- Before changing how something is drawn, run `packages/perf/src/picture.ts` on `main` and on the branch: it freezes time and photographs the same scenes, so the pictures must match. `packages/perf/src/cost.ts` counts processor instructions per frame and does not depend on how busy the machine is.
+
 # Things people can take
 
 `packages/web/src/lib/things/` is the one system for objects a person takes, uses and puts down. Do not write another one.
