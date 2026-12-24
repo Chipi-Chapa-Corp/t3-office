@@ -47,7 +47,7 @@ export default {
         ...GLOBE_TONES.map((tint, i): Piece => ({ asset: "show_globe", at: [table[0] + (i - 1) * 0.42, i === 1 ? 0.8 : 0.64, table[2]], tint })),
         { asset: "waiting_bench", at: [side * (halfWidth - 0.26), 0, front - 1.5], turn: (-side * Math.PI) / 2 },
         { asset: "green_cross", at: [side * (halfWidth - 0.03), 1.75, front - 1.5], turn: (-side * Math.PI) / 2 },
-        ...[-1.5, -0.9, -0.3, 0.3, 0.9, 1.5].map((across, i): Piece => ({ asset: "herb_bunch", at: [across, height, back + 0.62 + (i % 2) * 0.12], turn: i * 1.3 })),
+        ...[-1, 1].flatMap((end) => [0, 1, 2, 3].map((i): Piece => ({ asset: "herb_bunch", at: [end * (halfWidth - 0.24 - (i % 2) * 0.1), height, back + 1.3 + i * 0.62], turn: i * 1.3 + end }))),
         ...lamps.map((at): Piece => ({ asset: "globe_lamp", at })),
       ],
       moving: {

@@ -1,5 +1,5 @@
 import { Carver } from "../../world/carver.ts";
-import type { Vec } from "../../world/sculptor.ts";
+import { GLOW_CODE, type Vec } from "../../world/sculptor.ts";
 import { BRASS, disc, IRON, LIT, PAINTED, SIDES, TAU, turned, UP, WHITE } from "../../world/shopJoinery.ts";
 import { CORK, GLASS, LABEL, MARBLE } from "./palette.ts";
 import { FLASK, MORTAR } from "./sizes.ts";
@@ -62,7 +62,7 @@ export const WARES = {
   },
   coil_drop: () => {
     const a = new Carver(9128, 0);
-    a.ball(0.024, [0, 0, 0], WHITE, 1, PAINTED);
+    a.ball(0.024, [0, 0, 0], WHITE, 2, PAINTED);
     return a;
   },
   phial: () => {
@@ -120,8 +120,12 @@ export const WARES = {
   },
   crescent: () => {
     const a = new Carver(9143, 0);
-    const [outer, inner] = [Array.from({ length: 13 }, (_, i) => 0.9 + (i / 12) * 4.48), Array.from({ length: 11 }, (_, i) => 1.35 + ((10 - i) / 10) * 3.58)];
-    a.plate([...outer.map((angle) => [Math.cos(angle) * 0.13, Math.sin(angle) * 0.13] as const), ...inner.map((angle) => [0.052 + Math.cos(angle) * 0.098, Math.sin(angle) * 0.1] as const)], 0.03, [0, 0.015, 0], 0xffeeb0, 0, { ...LIT, turn: [UP, 0, 0] });
+    const arc = (radius: number, from: number, aside: number, thick: number) => Array.from({ length: 15 }, (_, i): Vec => {
+      const angle = from + (i / 14) * (TAU - from * 2);
+      return [aside + Math.cos(angle) * radius, thick, Math.sin(angle) * radius];
+    });
+    const [outer, inner] = [(thick: number) => arc(0.13, 0.9, 0, thick), (thick: number) => arc(0.102, 1.5, 0.074, thick)];
+    a.sheet([outer(-0.014), outer(0.014), inner(0.008), inner(-0.008), outer(-0.014)], [-0.08, 0, 0], () => ({ color: 0xffeeb0, code: GLOW_CODE }));
     return a;
   },
   blossom: () => {

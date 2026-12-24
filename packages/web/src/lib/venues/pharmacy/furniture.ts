@@ -62,8 +62,10 @@ export const FURNITURE = {
     for (let row = 0; row < rows; row += 1) a.box([w - 0.07, 0.15, 0.018], [0, 0.005, up - 0.009 + row * pitch], MARBLE, 0.004);
     a.box([w + 0.12, 0.22, 0.3], [0, 0, head + 0.17], WHITE, 0.02, PAINTED);
     a.box([w + 0.2, 0.27, 0.05], [0, -0.01, head + 0.335], WALNUT, 0.012);
-    for (const [word, x] of [["PICK THREE", -0.72], ["GRIND", 0.22], ["DRINK", 0.92]] as const) a.write(word, 0.15, [x, -0.115, head + 0.17], LABEL, [0, 0, 0], 0.011);
-    for (const x of [-0.16, 0.57]) a.ball(0.024, [x, -0.112, head + 0.17], BRASS, 1);
+    for (const [word, x] of [["PICK THREE", -0.87], ["GRIND", 0.66], ["DRINK", 1.09]] as const) a.write(word, 0.1, [x, -0.115, head + 0.17], LABEL, [0, 0, 0], 0.0085);
+    a.ball(0.017, [0.875, -0.112, head + 0.17], BRASS, 1);
+    a.cylinder(0.115, 0.02, [0, -0.105, head + 0.17], BRASS, 0.006, 24, { turn: [UP, 0, 0] });
+    for (const [wide, tall] of [[0.13, 0.042], [0.042, 0.13]] as const) a.box([wide, 0.012, tall], [0, -0.13, head + 0.17], LABEL, 0.003);
     return a;
   },
   drawer_chest: () => {

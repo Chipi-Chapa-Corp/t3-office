@@ -4,7 +4,7 @@ import type { Piece } from "../venue.ts";
 import { type Dose, LASTS } from "./mixtures.ts";
 
 export const SPECKS = 15;
-const STEP = 0.5;
+const STEP = 0.38;
 const BLOOMS_FOR = 9;
 const PETALS = [0xf2a0b8, 0xf7d35c, 0xf4efe2, 0xb59ae6, 0xf08a5a] as const;
 const HICCUP = { every: 4, hop: 0.24, high: 0.07 } as const;
@@ -38,7 +38,7 @@ function bubbles({ seconds, share, locate }: Drinker): Piece[] {
 }
 
 function cheeks({ seconds, share, isFaceSeen, locate }: Drinker): Piece[] {
-  return [-1, 1].map((side) => speck("ember", locate([side * 0.072, 0.075, 0.098]), isFaceSeen ? share * (0.85 + 0.15 * Math.sin(seconds * 3)) : 0));
+  return [-1, 1].map((side) => speck("ember", locate([side * 0.07, 0.075, 0.09]), isFaceSeen ? share * (0.85 + 0.15 * Math.sin(seconds * 3)) : 0));
 }
 
 function crescent({ seconds, share, locate }: Drinker): Piece[] {
@@ -46,7 +46,7 @@ function crescent({ seconds, share, locate }: Drinker): Piece[] {
 }
 
 function blossoms({ prints }: Drinker): Piece[] {
-  return prints.map(({ at, since }, i) => speck("blossom", at, Math.min(1, since * 3, (BLOOMS_FOR - since) * 0.8), { turn: i * 2.4 + at[0], tint: PETALS[Math.abs(Math.round(at[0] * 7 + at[2] * 11)) % PETALS.length]! }));
+  return prints.map(({ at, since }, i) => speck("blossom", at, 1.8 * Math.min(1, since * 3, (BLOOMS_FOR - since) * 0.8), { turn: i * 2.4 + at[0], tint: PETALS[Math.abs(Math.round(at[0] * 7 + at[2] * 11)) % PETALS.length]! }));
 }
 
 function steam({ seconds, share, isFaceSeen, locate }: Drinker): Piece[] {
@@ -57,10 +57,11 @@ function steam({ seconds, share, isFaceSeen, locate }: Drinker): Piece[] {
   });
 }
 
-function stars({ seconds, share, locate }: Drinker): Piece[] {
+function stars({ seconds, share, isFaceSeen, locate }: Drinker): Piece[] {
+  const reach = isFaceSeen ? 0.38 : 0.95;
   return [0, 1, 2].map((i) => {
     const angle = seconds * 2.2 + (i / 3) * TAU;
-    return speck("star", locate([Math.cos(angle) * 0.38, 0.3 + Math.sin(angle * 2) * 0.04, Math.sin(angle) * 0.38]), share, { turn: -angle });
+    return speck("star", locate([Math.cos(angle) * reach, 0.3 + Math.sin(angle * 2) * 0.04, Math.sin(angle) * reach]), share, { turn: -angle });
   });
 }
 
