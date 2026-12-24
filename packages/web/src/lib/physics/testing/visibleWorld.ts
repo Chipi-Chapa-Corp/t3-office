@@ -169,7 +169,7 @@ export async function buildVisibleWorld(layout: OfficeLayout, furniture: readonl
     floors: exterior.floors,
     isUpstairs: (spot) => {
       const level = exterior.floors.levelOf(spot, 0);
-      return exterior.houses.list.some((house) => house.storeyAt(spot.x, spot.z, level) !== null && level > house.rooms[0]!.y + ON_THE_FLOOR);
+      return exterior.houses.list.some((house) => level > house.rooms[0]!.y + ON_THE_FLOOR && house.storeyAt(spot.x, spot.z, level) !== null);
     },
   };
 }

@@ -136,20 +136,22 @@ export class HeightGrid {
       if (Number.isNaN(floor[index]!)) floor[index] = floorYAt(this.x(index), this.z(index));
       return floor[index]!;
     };
-    for (let row = 0; row < rows; row += PATCH) {
-      const lastRow = Math.min(rows - 1, row + PATCH);
-      for (let col = 0; col < cols; col += PATCH) {
-        const lastCol = Math.min(cols - 1, col + PATCH);
-        const height = know(row * cols + col);
-        const isLevel = know(row * cols + lastCol) === height && know(lastRow * cols + col) === height && know(lastRow * cols + lastCol) === height;
+    const lay = (row: number, col: number, size: number): void => {
+      const lastRow = Math.min(rows - 1, row + size);
+      const lastCol = Math.min(cols - 1, col + size);
+      const height = know(row * cols + col);
+      const isLevel = know(row * cols + lastCol) === height && know(lastRow * cols + col) === height && know(lastRow * cols + lastCol) === height;
+      if (isLevel) {
         for (let y = row; y <= lastRow; y += 1) {
-          for (let index = y * cols + col; index <= y * cols + lastCol; index += 1) {
-            if (isLevel && Number.isNaN(floor[index]!)) floor[index] = height;
-            else know(index);
-          }
+          for (let index = y * cols + col; index <= y * cols + lastCol; index += 1) if (Number.isNaN(floor[index]!)) floor[index] = height;
         }
+        return;
       }
-    }
+      if (size === 1) return;
+      const half = size / 2;
+      for (let y = row; y <= Math.min(rows - 1, row + half); y += half) for (let x = col; x <= Math.min(cols - 1, col + half); x += half) lay(y, x, half);
+    };
+    for (let row = 0; row < rows; row += PATCH) for (let col = 0; col < cols; col += PATCH) lay(row, col, PATCH);
   }
 
   x(index: number): number {
@@ -233,7 +235,7 @@ export class HeightGrid {
   }
 
   addTriangles(positions: ArrayLike<number>, index: ArrayLike<number> | null, owner: number): void {
-    const { minX, minZ, cell, cols, floor: floors } = this;
+    const { minX, minZ, cell, cols, floor: floors, top, bottom, underfoot } = this;
     const count = index ? index.length : positions.length / 3;
     const { x: xs, y: ys, z: zs } = triangle;
     triangle.count = 3;
@@ -245,6 +247,7 @@ export class HeightGrid {
         zs[corner] = positions[at + 2]!;
       }
       const lowest = Math.min(ys[0]!, ys[1]!, ys[2]!);
+      const highest = Math.max(ys[0]!, ys[1]!, ys[2]!);
       if (lowest > this.#highestReach) continue;
       const col0 = Math.max(0, Math.floor((Math.min(xs[0]!, xs[1]!, xs[2]!) - minX) / cell));
       const col1 = Math.min(cols - 1, Math.floor((Math.max(xs[0]!, xs[1]!, xs[2]!) - minX) / cell));
@@ -252,17 +255,20 @@ export class HeightGrid {
       const row1 = Math.min(this.rows - 1, Math.floor((Math.max(zs[0]!, zs[1]!, zs[2]!) - minZ) / cell));
       let lowestFloor = Infinity;
       let highestFloor = -Infinity;
+      let isUnderOthers = true;
+      let isWithinOthers = true;
       for (let row = row0; row <= row1; row += 1) {
         for (let at = row * cols + col0; at <= row * cols + col1; at += 1) {
           const floor = floors[at]!;
           if (floor < lowestFloor) lowestFloor = floor;
           if (floor > highestFloor) highestFloor = floor;
+          isUnderOthers &&= underfoot[at]! >= highest;
+          isWithinOthers &&= top[at]! >= highest && bottom[at]! <= lowest;
         }
       }
       if (lowest > highestFloor + this.ceiling) continue;
-      if (lowest < highestFloor + BODY_SLAB.from) this.#standOn(owner);
-      const highest = Math.max(ys[0]!, ys[1]!, ys[2]!);
-      if (highest < lowestFloor + BODY_SLAB.from) continue;
+      if (!isUnderOthers && lowest < highestFloor + BODY_SLAB.from) this.#standOn(owner);
+      if (isWithinOthers || highest < lowestFloor + BODY_SLAB.from) continue;
       this.#block(lowest, highest, lowestFloor + BODY_SLAB.from, highestFloor + this.ceiling, owner);
     }
   }

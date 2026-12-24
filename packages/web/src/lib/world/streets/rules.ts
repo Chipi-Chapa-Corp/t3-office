@@ -129,15 +129,16 @@ export function isBarred(streets: Streets, me: Mover, others: readonly Mover[]):
 export function mayPullOut(me: Mover, others: readonly Mover[]): boolean {
   return others.every((other) => {
     const spot = other === me ? null : whereIs(other, me.route);
-    const wantsMyPlace = (whereIs(me, other.route) ?? -Infinity) > other.at;
-    if (spot === null || wantsMyPlace) return true;
+    if (spot === null || (whereIs(me, other.route) ?? -Infinity) > other.at) return true;
     const behind = me.at - spot - (me.build.length + other.build.length) / 2;
     return behind > (other.speed < STANDS_BELOW ? 0 : MERGE_ROOM + other.speed * MERGE_SECONDS) || spot - me.at > (me.build.length + other.build.length) / 2 + MERGE_ROOM * 2;
   });
 }
 
+const passesBicycles = ({ build }: Mover) => build.halfWidth <= WIDE && !build.hugsKerb;
+
 function isPassable(me: Mover, bicycle: Mover, ahead: number): boolean {
-  if (me.build.halfWidth > WIDE || !bicycle.build.hugsKerb || me.build.hugsKerb) return false;
+  if (!passesBicycles(me) || !bicycle.build.hugsKerb) return false;
   const lengths = (me.build.length + bicycle.build.length) / 2;
   if (Math.abs(ahead) < lengths || me.passing.includes(bicycle)) return true;
   const passing = ((ahead + lengths) * me.build.cruise) / (me.build.cruise - bicycle.build.cruise);
@@ -148,12 +149,12 @@ function isPassable(me: Mover, bicycle: Mover, ahead: number): boolean {
 }
 
 export function lookAround(me: Mover, others: readonly Mover[]): void {
-  me.passing = others.filter((other) => isBeside(me, other));
+  me.passing = passesBicycles(me) ? others.filter((other) => other.build.hugsKerb && isBeside(me, other)) : [];
   me.hasMetSomeone = swingOf(me) > 0 && (me.hasMetSomeone || meetsSomeone(me, others));
 }
 
 function isBeside(me: Mover, bicycle: Mover): boolean {
-  const spot = bicycle === me ? null : whereIs(bicycle, me.route);
+  const spot = whereIs(bicycle, me.route);
   return spot !== null && Math.abs(spot - me.at) < (me.build.length + bicycle.build.length) / 2 + BESIDE + SHIFTS_WITHIN && isPassable(me, bicycle, spot - me.at);
 }
 
@@ -179,7 +180,7 @@ export function oncomingAt({ x, z, yaw }: PathPoint, spot: PathPoint): number | 
   return isOncoming ? dx * Math.sin(yaw) + dz * Math.cos(yaw) : null;
 }
 
-export function findTraffic(me: Mover, others: Iterable<Mover>, canPass = true): Lead[] {
+export function findTraffic(me: Mover, others: readonly Mover[], canPass = true): Lead[] {
   const leads: Lead[] = [];
   for (const other of others) {
     if (other === me) continue;

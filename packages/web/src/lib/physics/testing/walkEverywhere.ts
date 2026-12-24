@@ -64,8 +64,9 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   const hall = layout.hallwayRect;
   const radius = toWorldDistance(PLAYER_COLLISION_RADIUS);
   const cols = Math.ceil(bounds.w / STEP);
+  const start = { x: hall.x + hall.w / 2, y: hall.y + hall.h * 0.7, floor: GROUND_FLOOR };
   const keyOf = (x: number, y: number) =>
-    Math.round((y - bounds.y) / STEP) * (cols + 1) + Math.round((x - bounds.x) / STEP);
+    (Math.round((y - start.y) / STEP) + Math.round((start.y - bounds.y) / STEP)) * (cols + 1) + Math.round((x - start.x) / STEP) + Math.round((start.x - bounds.x) / STEP);
   const gapAt = (x: number, y: number) => distance[grid.indexAt(toWorldX(x), toWorldZ(y))]!;
   const offsetsWithin = (reach: number): number[] => {
     const span = Math.ceil(reach / grid.cell);
@@ -117,7 +118,6 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   const cliffs: Finding[] = [];
   let highest = -Infinity;
   const reached = new Set<number>();
-  const start = { x: hall.x + hall.w / 2, y: hall.y + hall.h * 0.7, floor: GROUND_FLOOR };
   const queue = [start];
   reached.add(keyOf(start.x, start.y));
   for (const from of queue) {
