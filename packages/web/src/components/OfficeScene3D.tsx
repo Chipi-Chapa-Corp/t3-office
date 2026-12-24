@@ -6302,7 +6302,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           exteriorRef.current?.cellarParty.reach(avatar.id, rig.bearer);
         whiteboards.pose(avatar.id, atBoard, rig.bearer, isSelf && openBoard !== null, dt);
         mailCornerRef.current?.pose(avatar.id, avatar.isReading, rig.bearer, isWithin, dt);
-          if (townSeat && isMachine(townSeat.id)) exteriorRef.current!.open.shops.poseAtMachine(townSeat.id, rig.person.skeleton);
+          if (townSeat && isMachine(townSeat.id)) exteriorRef.current!.open.shops.poseAtMachine(townSeat.id, rig.person.skeleton, rig.bearer);
           exteriorRef.current?.open.shops.venues.bend(avatar.id, rig.person.skeleton, rig.bearer);
           const voiceActive = isSelf
             ? Boolean(avatar.holdingPtt || isSelfTalking)

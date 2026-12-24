@@ -1,6 +1,9 @@
 import { type Game, type GameName, LANES, MoonCat, MoonStep, TICKS_PER_BEAT } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { BearerBody } from "../things/bearerBody.ts";
+import { grasp } from "../things/holding.ts";
+import type { Vec } from "../world/sculptor.ts";
 
 const PAD = 0.045;
 const STEP_IN = 5;
@@ -12,7 +15,11 @@ const SPIN_EVERY = 16;
 const SPIN_TICKS = 30;
 const BUTTON_TICKS = 7;
 
+const HAND_DOWN = { palm: [0, -1, 0], fingers: [0, 0, 1] } as const;
+
 const { smoothstep } = THREE.MathUtils;
+const inFront = new THREE.Matrix4();
+const standsAt = new THREE.Vector3();
 
 function dance({ body, spine, head, leftArm, rightArm, leftElbow, rightElbow, leftLeg, rightLeg, leftKnee, rightKnee }: Skeleton, game: MoonStep | null, seconds: number): void {
   const tick = game ? game.tick : seconds * 30;
@@ -47,19 +54,31 @@ function dance({ body, spine, head, leftArm, rightArm, leftElbow, rightElbow, le
   leftElbow.rotation.set(-0.7 - 0.7 * spirit * (1 - toRight), 0, 0);
 }
 
-function playCabinet({ body, spine, head, leftArm, rightArm, leftElbow, rightElbow }: Skeleton, game: MoonCat | null, leaptAt: number): void {
+interface Panel {
+  readonly stick: Vec;
+  readonly button: Vec;
+}
+
+const PANELS: Readonly<Record<Exclude<GameName, "moon_step">, Panel>> = {
+  moon_cat: { stick: [0.17, 1.128, 0.363], button: [-0.17, 1.02, 0.381] },
+  claw: { stick: [-0.06, 0.955, 0.318], button: [-0.26, 0.855, 0.34] },
+};
+const RAISED = 0.02;
+
+function playCabinet({ body, spine, head }: Skeleton, bearer: BearerBody, { stick, button }: Panel, game: MoonCat | null, leaptAt: number): void {
   const pressing = game ? 1 - smoothstep(game.tick - leaptAt, 0, BUTTON_TICKS) : 0;
   const thrill = game && !game.isGrounded ? 1 : 0;
   body.rotation.x = 0.03;
   spine.rotation.set(0.1 + thrill * 0.02, 0, 0);
   head.rotation.set(0.24 - thrill * 0.04, 0, 0);
-  rightArm.rotation.set(-0.62, 0, 0.04);
-  rightElbow.rotation.set(-0.82, 0, 0);
-  leftArm.rotation.set(-0.62 - pressing * 0.05, 0, -0.02);
-  leftElbow.rotation.set(-0.8 + pressing * 0.14, 0, 0);
+  const { root } = bearer.gait;
+  root.updateWorldMatrix(true, true);
+  inFront.makeRotationY(body.rotation.y).setPosition(root.getWorldPosition(standsAt));
+  grasp(bearer, 1, inFront, { ...HAND_DOWN, at: stick, fold: 0.5 }, 1);
+  grasp(bearer, -1, inFront, { ...HAND_DOWN, at: [button[0], button[1] + RAISED * (1 - pressing), button[2]], fold: 0.1 }, 1);
 }
 
-export function poseAt(name: GameName, skeleton: Skeleton, game: Game | null, leaptAt: number, seconds: number): void {
+export function poseAt(name: GameName, skeleton: Skeleton, bearer: BearerBody, game: Game | null, leaptAt: number, seconds: number): void {
   if (name === "moon_step") dance(skeleton, game instanceof MoonStep ? game : null, seconds);
-  else playCabinet(skeleton, game instanceof MoonCat ? game : null, leaptAt);
+  else playCabinet(skeleton, bearer, PANELS[name], game instanceof MoonCat ? game : null, leaptAt);
 }
