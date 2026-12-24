@@ -840,14 +840,24 @@ export async function startOfficeServer(
     return room !== null && !room.isPrivate;
   }
 
+  function putDown({ id: avatarId, x, y }: AvatarState, kind: FurnitureKind | null): void {
+    if (!kind) return;
+    const { id } = hosts.placeFurniture(kind, x, y, 0, office.getLayout());
+    boards.carry(avatarId, id);
+    broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+  }
+
   function showStun(stun: ReturnType<OfficeState["stunAvatar"]>): void {
     if (!stun) return;
     const { avatar, droppedKind } = stun;
     broadcast({ type: "avatar_updated", avatar });
-    if (!droppedKind) return;
-    const { id } = hosts.placeFurniture(droppedKind, Math.round(avatar.x), Math.round(avatar.y), 0, office.getLayout());
-    boards.carry(avatar.id, id);
-    broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
+    putDown(avatar, droppedKind);
+  }
+
+  function holdMop(avatarId: string, isHolding: boolean): AvatarState | null {
+    const avatar = office.getAvatar(avatarId);
+    if (avatar && isHolding) putDown(avatar, avatar.carriedFurnitureKind);
+    return office.setHoldingMop(avatarId, isHolding);
   }
 
   function broadcastToThreadReaders(hostId: string, threadId: string, message: ServerMessage): void {
@@ -1098,7 +1108,7 @@ export async function startOfficeServer(
       if (recipientId) {
         const current = office.getAvatar(recipientId);
         nextHolding = !current?.holdingMop;
-        const updatedAvatar = office.setHoldingMop(recipientId, nextHolding);
+        const updatedAvatar = holdMop(recipientId, nextHolding);
         if (updatedAvatar) {
           broadcast({ type: "avatar_updated", avatar: updatedAvatar });
         }
@@ -3173,17 +3183,7 @@ export async function startOfficeServer(
           socketsByAvatarId.delete(leavingId);
           const leavingAvatar = office.getAvatar(leavingId);
           const leavingName = leavingAvatar?.name ?? "";
-          if (leavingAvatar?.carriedFurnitureKind) {
-            const { id } = hosts.placeFurniture(
-              leavingAvatar.carriedFurnitureKind,
-              leavingAvatar.x,
-              leavingAvatar.y,
-              0,
-              office.getLayout(),
-            );
-            boards.carry(leavingId, id);
-            broadcast({ type: "furniture_sync", furniture: hosts.getFurniture() });
-          }
+          if (leavingAvatar) putDown(leavingAvatar, leavingAvatar.carriedFurnitureKind);
           thingDesk.leave(leavingId);
           if (!closed) mail.leave(leavingId);
           if (office.removeAvatar(leavingId)) {
@@ -3678,7 +3678,7 @@ export async function startOfficeServer(
 
     if (msg.type === "equip_mop") {
       if (office.isStunned(avatarId)) return;
-      const updated = office.setHoldingMop(avatarId, msg.active);
+      const updated = holdMop(avatarId, msg.active);
       if (updated) {
         broadcast({ type: "avatar_updated", avatar: updated });
         activityTracker.recordActivity({
@@ -4799,6 +4799,10 @@ export async function startOfficeServer(
     close: (closeOptions) =>
       new Promise<void>((resolve) => {
         closed = true;
+        for (const avatar of office.getAvatars()) {
+          putDown(avatar, avatar.carriedFurnitureKind);
+          office.setCarriedFurniture(avatar.id, null);
+        }
         if (liveSessionFilePath) {
           saveLiveSession(liveSessionFilePath, {
             savedAt: Date.now(),
