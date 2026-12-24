@@ -20,6 +20,7 @@ export const SHOP_EASTER_EGGS: Readonly<Partial<Record<Shop["trade"], string>>> 
 
 const SEARCHED = 900;
 const SPREAD = 0.5;
+const MOWN_AROUND = 0.8;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 export function layTownEasterEggs(town: TownPlan): void {
@@ -53,6 +54,8 @@ export function layParkEasterEggs(gardener: Gardener, park: ParkLayout): void {
   const put = (asset: string, x: number, z: number, rotY: number, radius: number) => {
     gardener.put(asset, x, z, rotY);
     gardener.keep(x, z, radius);
+    const mown = radius * MOWN_AROUND;
+    gardener.bare.push({ x0: x - mown, x1: x + mown, z0: z - mown, z1: z + mown });
   };
   const putNear = (asset: string, x: number, z: number, rotY: number, radius: number) => {
     const spot = Array.from({ length: SEARCHED }, (_, i) => ({ x: x + Math.sqrt(i) * SPREAD * Math.cos(i * GOLDEN_ANGLE), z: z + Math.sqrt(i) * SPREAD * Math.sin(i * GOLDEN_ANGLE) })).find((each) => gardener.isFree(each.x, each.z, radius));
