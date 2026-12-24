@@ -18,7 +18,6 @@ import { placeHome } from "../things/homes.ts";
 import type { Offering } from "../offers/offer.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingStage } from "../things/thingStage.ts";
-import type { Usables } from "../things/usables.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import type { Gloom } from "../elsewhere/air.ts";
