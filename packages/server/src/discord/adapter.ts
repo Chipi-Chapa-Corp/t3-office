@@ -21,7 +21,6 @@ export interface DiscordVoiceBridgeConfig {
   readonly guildId?: string;
   readonly preferredHostId?: string;
   readonly allowedUserIds?: readonly string[];
-  readonly allowCloudStt?: boolean;
   readonly voiceStateFile?: string;
   readonly recorder: CallRecorder | null;
   readonly onVoicePresenceChange?: (event: VoicePresenceEvent) => void;

@@ -10,7 +10,7 @@ export interface FlapBoardSpec {
   y: number;
   readonly z: number;
   readonly align: "start" | "center";
-  hang: "below" | "above";
+  readonly hang: "below" | "above";
   readonly maxColumns: number;
   readonly maxRows: number;
 }
@@ -18,7 +18,6 @@ export interface FlapBoardSpec {
 export interface FlapBoards {
   readonly root: THREE.Group;
   setTitle(id: string, title: string): void;
-  standHangingBoardsOn(y: number): void;
   setStatusColor(zoneId: string, hex: number): void;
   update(): void;
 }
@@ -333,14 +332,6 @@ export function buildFlapBoards(
       if (!spec || spec.title === title) return;
       spec.title = title;
       isStale = true;
-    },
-    standHangingBoardsOn(y) {
-      for (const spec of specs) {
-        if (spec.hang === "above") continue;
-        spec.hang = "above";
-        spec.y = y;
-        isStale = true;
-      }
     },
     setStatusColor(zoneId, hex) {
       specs.forEach((spec, index) => {

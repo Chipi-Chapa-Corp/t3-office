@@ -225,13 +225,6 @@ describe("VakhterSession end-to-end orchestration", () => {
       name: "Local Sele",
       ownerName: "Artem",
       mode: "direct",
-      transcribePcm16: vi.fn(async () => {
-        sttActive += 1;
-        maxConcurrentStt = Math.max(maxConcurrentStt, sttActive);
-        await new Promise((r) => setTimeout(r, 15));
-        sttActive -= 1;
-        return transcripts.shift() ?? "";
-      }),
       launchThread: vi.fn(async () => {
         threadStatus = "running";
         setTimeout(() => {
@@ -291,6 +284,13 @@ describe("VakhterSession end-to-end orchestration", () => {
 
     const session = new VakhterSession({
       enabled: true,
+      transcribeSpeech: vi.fn(async () => {
+        sttActive += 1;
+        maxConcurrentStt = Math.max(maxConcurrentStt, sttActive);
+        await new Promise((r) => setTimeout(r, 15));
+        sttActive -= 1;
+        return transcripts.shift() ?? "";
+      }),
       hosts: {
         getHostSummaries: () => [hostSummary],
         getAdapter: (id) => (id === "host-1" ? fakeAdapter : null),
@@ -359,7 +359,6 @@ describe("VakhterSession end-to-end orchestration", () => {
       name: "STT Only",
       ownerName: "Artem",
       mode: "direct",
-      transcribePcm16: vi.fn(async () => "вахтер проверь статус прием"),
       launchThread: vi.fn(async () => {
         threadStatus = "running";
         setTimeout(() => {
@@ -448,6 +447,7 @@ describe("VakhterSession end-to-end orchestration", () => {
 
     const session = new VakhterSession({
       enabled: true,
+      transcribeSpeech: vi.fn(async () => "вахтер проверь статус прием"),
       hosts: {
         getHostSummaries: () => summaries,
         getAdapter: (id) => (id === "host-stt" ? sttHost : id === "host-tts" ? ttsHost : null),
@@ -821,10 +821,6 @@ describe("Discord voice resilience", () => {
       name: "Fast Host",
       ownerName: "Artem",
       mode: "direct",
-      transcribePcm16: vi.fn(async () => {
-        sttStep += 1;
-        return sttStep === 1 ? "офис сделай первую часть" : "и еще вторую часть";
-      }),
       launchThread: vi.fn(async () => "thread-fast-1"),
       sendMessage: vi.fn(async () => undefined),
       settleThread: vi.fn(async () => undefined),
@@ -866,6 +862,10 @@ describe("Discord voice resilience", () => {
 
     const session = new VakhterSession({
       enabled: true,
+      transcribeSpeech: vi.fn(async () => {
+        sttStep += 1;
+        return sttStep === 1 ? "офис сделай первую часть" : "и еще вторую часть";
+      }),
       hosts: {
         getHostSummaries: () => [
           {
@@ -944,7 +944,6 @@ describe("Discord voice resilience", () => {
       name: "Buf Host",
       ownerName: "Artem",
       mode: "direct",
-      transcribePcm16: vi.fn(async () => sttTexts[sttIdx++] ?? ""),
       launchThread: vi.fn(async () => "thr-buf"),
       sendMessage: vi.fn(async () => undefined),
       archiveThread: vi.fn(async () => undefined),
@@ -978,6 +977,7 @@ describe("Discord voice resilience", () => {
 
     const session = new VakhterSession({
       enabled: true,
+      transcribeSpeech: vi.fn(async () => sttTexts[sttIdx++] ?? ""),
       hosts: {
         getHostSummaries: () => [
           {
@@ -1078,13 +1078,6 @@ describe("Discord voice resilience", () => {
           name: `${ownerName} Sele`,
           ownerName,
           mode: "direct",
-          transcribePcm16: vi.fn(async (pcm16: Uint8Array) => {
-            const tag = pcm16[0]!;
-            if (tag === 1) return "офис проверь статус моих тредов приём";
-            if (tag === 2) return "офис открой мой проект приём";
-            if (tag === 3) return "офис какая обстановка в офисе приём";
-            return "";
-          }),
           launchThread: vi.fn(async () => {
             scheduleReply();
             return `thr-${id}`;
@@ -1150,6 +1143,13 @@ describe("Discord voice resilience", () => {
 
     const session = new VakhterSession({
       enabled: true,
+      transcribeSpeech: vi.fn(async (pcm16: Uint8Array) => {
+        const tag = pcm16[0]!;
+        if (tag === 1) return "офис проверь статус моих тредов приём";
+        if (tag === 2) return "офис открой мой проект приём";
+        if (tag === 3) return "офис какая обстановка в офисе приём";
+        return "";
+      }),
       hosts: {
         getHostSummaries: () => summaries,
         getAdapter: (id) =>
@@ -1246,7 +1246,6 @@ describe("Discord voice resilience", () => {
       name: "Krico Sele",
       ownerName: "Krico",
       mode: "direct",
-      transcribePcm16: vi.fn(async () => "вахтер проверь статус приём"),
       launchThread: vi.fn(async () => {
         void replyGate.then(() => {
           messages.push({
@@ -1284,6 +1283,7 @@ describe("Discord voice resilience", () => {
 
     const session = new VakhterSession({
       enabled: true,
+      transcribeSpeech: vi.fn(async () => "вахтер проверь статус приём"),
       hosts: {
         getHostSummaries: () => [
           {
@@ -1351,7 +1351,6 @@ describe("Discord voice resilience", () => {
       name: "Polite Sele",
       ownerName: "Artem",
       mode: "direct",
-      transcribePcm16: vi.fn(async () => "офис проверь статус приём"),
       launchThread: vi.fn(async () => {
         status = "running";
         setTimeout(() => {
@@ -1390,6 +1389,7 @@ describe("Discord voice resilience", () => {
 
     const session = new VakhterSession({
       enabled: true,
+      transcribeSpeech: vi.fn(async () => "офис проверь статус приём"),
       hosts: {
         getHostSummaries: () => [
           {
@@ -1476,7 +1476,6 @@ describe("Discord voice resilience", () => {
       name: "Shut Sele",
       ownerName: "Artem",
       mode: "direct",
-      transcribePcm16: vi.fn(async () => sttReply),
       launchThread: vi.fn(async () => {
         triggerReply();
         return "thr-shut";
@@ -1504,6 +1503,7 @@ describe("Discord voice resilience", () => {
 
     const session = new VakhterSession({
       enabled: true,
+      transcribeSpeech: vi.fn(async () => sttReply),
       hosts: {
         getHostSummaries: () => [
           {
@@ -1630,7 +1630,6 @@ describe("Discord voice resilience", () => {
       name: "Polly Sele",
       ownerName: "Artem",
       mode: "direct",
-      transcribePcm16: vi.fn(async () => "офис проверь голос приём"),
       launchThread: vi.fn(async () => {
         status = "running";
         setTimeout(() => {
@@ -1670,6 +1669,7 @@ describe("Discord voice resilience", () => {
     const streamedChunks: Buffer[] = [];
     const session = new VakhterSession({
       enabled: true,
+      transcribeSpeech: vi.fn(async () => "офис проверь голос приём"),
       hosts: {
         getHostSummaries: () => [
           {
@@ -1774,7 +1774,6 @@ describe("Discord voice resilience", () => {
     };
     const adapter = {
       ...summary,
-      transcribePcm16: async () => phrase,
       launchThread: async ({ message }: { message: string }) => {
         startTurn(message);
         return "thr-olga";
@@ -1787,6 +1786,7 @@ describe("Discord voice resilience", () => {
     } as unknown as T3HostAdapter;
     const session: VakhterSession = new VakhterSession({
       enabled: true,
+      transcribeSpeech: async () => phrase,
       hosts: { getHostSummaries: () => [summary], getAdapter: () => adapter },
       pollIntervalMs: 10,
       quietWindowMs: 10,
