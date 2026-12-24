@@ -238,6 +238,9 @@ describe("what one's own eyes see", () => {
   const through = (at: readonly [number, number, number]) => new Vector3(...at).project(camera);
 
   beforeEach(() => {
+    camera.position.set(0, 0, 0);
+    camera.rotation.set(0, 0, 0);
+    camera.updateMatrixWorld();
     viewpoint.dispose();
     viewpoint = new Viewpoint(canvas, camera, { yaw, pitch, zoom }, vi.fn(), () => isWindowOpen);
   });

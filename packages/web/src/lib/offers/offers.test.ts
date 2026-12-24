@@ -193,10 +193,10 @@ describe("what one can do here", () => {
       expect(standAmong([], null, lookingAt(furniture("rack", "ride_rack"))).done).toEqual([]);
     });
 
-    it("prefers the thing in hand's reach, then the furniture in the middle of the view, then everything that is only near", () => {
+    it("prefers the thing the eye is on, then the furniture in the middle of the view, then everything that is only near", () => {
       const tank = lookingAt(furniture("tank", "aquarium"));
-      expect(standAmong(["thing", "seat"], null, tank)).toMatchObject({ verb: "Take", done: ["took"] });
-      for (const feature of ["handle", "deed", "seat", "mirror", "whiteboard", "page", "telescope", "egg"] as const) expect(standAmong([feature], null, tank), feature).toMatchObject({ verb: "Feed the fish", done: ["used tank"] });
+      expect(standAmong(["thing", "seat"], null, { ...tank, isOn: "thing" })).toMatchObject({ verb: "Take", done: ["took"] });
+      for (const feature of ["thing", "handle", "deed", "seat", "mirror", "whiteboard", "page", "telescope", "egg"] as const) expect(standAmong([feature], null, tank), feature).toMatchObject({ verb: "Feed the fish", done: ["used tank"] });
     });
   });
 
