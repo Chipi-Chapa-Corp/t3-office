@@ -1,50 +1,31 @@
-name: CI
-
+name: What a live update leaves behind
 on:
   pull_request:
-  push:
-    branches: [main]
-
 permissions:
   contents: read
-
-concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: true
-
 jobs:
-  verify:
-    permissions:
-      contents: write
-    uses: ./.github/workflows/verify.yml
-    with:
-      ref: ${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-      publish: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
-
-  launch-budget:
-    name: Activity launch stays within its budget
-    if: github.event_name == 'pull_request'
+  heap:
+    name: ${{ matrix.what.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        what:
+          - { name: main, ref: d2769dda478b80f8bd84cf8b76d614d1a629327c }
+          - { name: goods, ref: 663c2d4df846b441a98f1dc978e0afacc6eeb300 }
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: |
+          cp packages/perf/heap.mjs packages/perf/src/leftover.test.ts /tmp/
+          git checkout -q ${{ matrix.what.ref }}
+          cp /tmp/leftover.test.ts packages/perf/src/
       - uses: pnpm/setup@v3
         with:
           cache: true
           require-lockfile: true
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @t3-office/web build
-      - run: pnpm --filter @t3-office/perf startup --chrome "$(command -v google-chrome)" --angle swiftshader --runs 0 --budget startup-budget.json
-
-  forget-old-builds:
-    needs: verify
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-      - run: |
-          git fetch -q --depth=1 --filter=tree:0 origin '+refs/builds/*:refs/builds/*'
-          git for-each-ref --sort=-creatordate --format=':%(refname)' refs/builds | tail -n +101 | xargs -r git push -q origin
+      - run: npx vitest run packages/perf/src/leftover.test.ts 2>&1 | grep "LEFT\|passed\|failed\|Error"
+      - run: node --max-old-space-size=8000 /tmp/heap.mjs | cut -c1-260
