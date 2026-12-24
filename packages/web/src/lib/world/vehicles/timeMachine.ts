@@ -24,7 +24,7 @@ function carveVent(a: Carver): void {
       a.box([width, depth, wall], [0, 0, (s * (height - wall)) / 2], GUNMETAL, 0.008, POLISHED);
       a.box([wall, depth, height], [(s * (width - wall)) / 2, 0, 0], GUNMETAL, 0.008, POLISHED);
     }
-    a.box([width - wall, 0.02, height - wall], [0, -depth * 0.02, 0], 0x2f9cc0, 0, LIT);
+    a.box([width - wall, 0.02, height - wall], [0, depth * 0.16, 0], 0x2f9cc0, 0, LIT);
     a.box([width - wall, 0.03, height - wall], [0, -depth / 2 + 0.015, 0], DARK.color);
     a.closeUp(() => {
       for (const s of SIDES) {
@@ -32,7 +32,7 @@ function carveVent(a: Carver): void {
         a.box([0.03, 0.035, height + 0.03], [(s * width) / 2, depth / 2, 0], CHROME.color, 0.01, POLISHED);
         a.cylinder(0.05, 0.03, [width / 2 + 0.035, s * 0.1 - 0.05, 0], DARK.color, 0.006, 14, { turn: [UP, 0, 0] });
       }
-      for (let i = 0; i < fins; i += 1) a.box([0.014, depth * 0.36, height - wall * 2], [((i + 0.5) / fins - 0.5) * (width - wall * 2), depth * 0.23, 0], 0x7b8592, 0.004, { ...GLOSSY, turn: [0, 0, 0.2] });
+      for (let i = 0; i < fins; i += 1) a.box([0.016, depth * 0.24, height - wall * 2], [((i + 0.5) / fins - 0.5) * (width - wall * 2), depth * 0.31, 0], 0x7b8592, 0.004, GLOSSY);
       for (const y of [-0.16, -0.08, 0, 0.08, 0.16]) a.box([width * 0.86, 0.022, 0.026], [0, y, height / 2 + 0.01], 0x98a2ae, 0.006, POLISHED);
       for (const x of SIDES) for (const z of SIDES) a.cylinder(0.011, 0.012, [x * (width / 2 - 0.004), depth / 2 + 0.02, z * (height / 2 - 0.004)], DARK.color, 0.003, 6, { turn: [UP, 0, 0] });
       for (let i = 0; i < 7; i += 1) a.ring(0.036, 0.009, [width / 2 + 0.035, -0.125 + i * 0.025, 0], COPPER, 12, 5, [UP, 0, 0]);
@@ -82,7 +82,6 @@ function carveLoom(a: Carver, shell: Coachwork): void {
     a.tube(helix, 0.006, COPPER, 4, POLISHED);
   });
   a.tube([spot(-1.48, 0.16, 0.99), spot(-1.58, 0.24, 1.1), spot(-1.6, 0.34, 1.1)], 0.022, 0x3b4352, 8);
-  a.tube([spot(-1.92, 0.5, 0.88), spot(-2.08, 0.5, 0.9), spot(-2.16, 0.42, 0.84), spot(-2.15, 0.3, 0.8)], 0.02, 0x3b4352, 8);
 }
 
 export function fitTimeMachine(a: Carver, shell: Coachwork): void {

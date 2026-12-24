@@ -1,7 +1,7 @@
 import type { Carver } from "../carver.ts";
 import type { Skin } from "../mesh.ts";
 import { mix, type Vec } from "../sculptor.ts";
-import { type Arch, type BodyPlan, type Corner, DARK, type End, follow, type Hoop, mirror, PAINTED, RUBBER, spot } from "./bodyPlan.ts";
+import { type Arch, type BodyPlan, type Corner, DARK, type End, follow, type Hoop, mirror, RUBBER, spot } from "./bodyPlan.ts";
 
 export const WELL_DEPTH = 0.3;
 export const PASSAGE = 0.2;

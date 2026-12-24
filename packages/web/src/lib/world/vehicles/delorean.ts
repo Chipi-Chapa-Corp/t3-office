@@ -190,7 +190,7 @@ function carveInside(a: Carver, shell: Coachwork): void {
     a.ball(0.026, spot(0.22, 0, 0.615), 0x141821, 1);
     a.at(spot(0.42, 0, 0.74), [0.5, 0, Math.PI], () => {
       a.box([0.34, 0.05, 0.21], [0, 0, 0], 0x9aa3ae, 0.008, { code: LACQUER_CODE });
-      for (const [i, [text, color]] of ([["OCT 26 1985", 0xff4632], ["NOV 05 1955", 0x5dff8a], ["NOW  88 MPH", 0xffb43a]] as const).entries()) {
+      for (const [i, [text, color]] of ([["OCT 26 1985", 0xff4632], ["NOV 05 1955", 0x5dff8a], ["88 MPH", 0xffb43a]] as const).entries()) {
         const up = 0.06 - i * 0.06;
         a.box([0.31, 0.012, 0.045], [0, -0.028, up], 0x0d1018, 0.003);
         a.write(text, 0.026, [0, -0.036, up], color, [0, 0, 0], 0.003, LIT);
@@ -244,7 +244,7 @@ function carveSegment(a: Carver, at: Vec, row: number, column: number): void {
 }
 
 function carveTail(a: Carver, shell: Coachwork): void {
-  shell.patch("tail", [-0.88, 0.88], [0.47, 0.79], 0.006, DARK, 8);
+  shell.patch("tail", [-0.78, 0.78], [0.47, 0.79], 0.006, DARK, 8);
   shell.band("tail", 0.33, 0.41, 0.05, 0.1, FASCIA, 0.94);
   const { from, columns, rows, pitch, low, rise } = TAIL_LAMP;
   const [width, height] = [columns * pitch, rows * rise];
@@ -287,13 +287,14 @@ function turbineWheel(a: Carver): void {
   const sideways = [0, UP, 0] as const;
   a.closeUp(
     () => {
-      a.lathe([[radius * 0.7, -half], [radius * 0.93, -half], [radius, -half * 0.55], [radius, half * 0.55], [radius * 0.93, half], [radius * 0.74, half * 0.96]], [0, 0, 0], RUBBER.color, 26, { turn: sideways, smooth: 40 });
-      a.lathe([[radius * 0.76, half * 0.9], [radius * 0.74, half * 1.04], [radius * 0.68, half * 0.98], [radius * 0.64, half * 0.45], [radius * 0.24, half * 0.62], [radius * 0.2, half * 1.02], [0, half * 1.08]], [0, 0, 0], ALLOY, 26, { turn: sideways, code: LACQUER_CODE, smooth: 34 });
+      a.lathe([[radius * 0.7, -half], [radius * 0.93, -half], [radius, -half * 0.55], [radius, half * 0.55], [radius * 0.93, half], [radius * 0.74, half * 0.96]], [0, 0, 0], RUBBER.color, 22, { turn: sideways, smooth: 40, isOpen: true });
+      a.lathe([[radius * 0.76, half * 0.9], [radius * 0.74, half * 1.04], [radius * 0.68, half * 0.98], [radius * 0.66, half * 0.5]], [0, 0, 0], ALLOY, 22, { turn: sideways, code: LACQUER_CODE, smooth: 34, isOpen: true });
+      a.lathe([[radius * 0.67, half * 0.45], [0, half * 0.5]], [0, 0, 0], TRIM, 22, { turn: sideways, isOpen: true });
+      a.lathe([[radius * 0.22, half * 0.5], [radius * 0.2, half * 1.02], [0, half * 1.08]], [0, 0, 0], ALLOY, 16, { turn: sideways, code: LACQUER_CODE, smooth: 34, isOpen: true });
       for (let i = 0; i < 16; i += 1) a.at([half * 0.72, 0, 0], [(i / 16) * TAU, 0, 0], () => a.box([0.045, 0.014, radius * 0.42], [0, 0, radius * 0.45], ALLOY, 0.004, { code: LACQUER_CODE, turn: [0, 0, 0.5] }));
-      a.ring(radius * 0.87, 0.004, [half, 0, 0], 0x4a5368, 26, 4, sideways);
     },
     () => {
-      a.lathe([[radius, -half], [radius, half], [radius * 0.76, half]], [0, 0, 0], RUBBER.color, 14, { turn: sideways });
+      a.lathe([[radius, -half], [radius, half], [radius * 0.76, half]], [0, 0, 0], RUBBER.color, 14, { turn: sideways, isOpen: true });
       a.lathe([[radius * 0.76, half], [radius * 0.6, half * 0.6], [0, half * 0.8]], [0, 0, 0], ALLOY, 14, { turn: sideways, code: LACQUER_CODE });
     },
   );

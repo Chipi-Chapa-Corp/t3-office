@@ -305,9 +305,9 @@ function makeFireTrails(delorean: InteractiveSpot): THREE.Group {
   flameGeo.rotateX(-Math.PI / 2);
   for (const side of [-0.74, 0.74]) {
     const outer = new THREE.Mesh(flameGeo, outerMat);
-    outer.position.set(side, 0.02, -4.4);
+    outer.position.set(side, 0.02, 4.4);
     const core = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 5.0).rotateX(-Math.PI / 2), coreMat);
-    core.position.set(side, 0.04, -4.4);
+    core.position.set(side, 0.04, 4.4);
     group.add(outer, core);
   }
   group.visible = false;

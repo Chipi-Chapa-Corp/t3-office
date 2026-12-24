@@ -1,15 +1,13 @@
 import { Carver } from "./carver.ts";
 import { BRASS, CREAM, disc, IRON, LIT, SIDES, STEEL, UP, WALNUT, WHITE } from "./shopJoinery.ts";
+import { carveDelorean } from "./vehicles/delorean.ts";
 
 const TARDIS_BLUE = 0x103568;
 const TARDIS_DARK = 0x0b254a;
 const SWAMP_WOOD = 0x6f553b;
 const SWAMP_ROOF = 0x4e3c29;
 const SHREK_GREEN = 0x6aa336;
-const STEEL_BODY = 0xc5cdd6;
 const STEEL_DARK = 0x79838f;
-const FLUX_CYAN = 0x4df4ff;
-const FLUX_GOLD = 0xffdd57;
 const NEON_PINK = 0xff5fa2;
 const CRIMSON = 0xd92626;
 const GOLD = 0xf4c430;
@@ -27,37 +25,7 @@ const PINE_GREEN = 0x29593a;
 const HAT_BROWN = 0x563924;
 
 export const TOWN_EASTER_EGG_PROPS = {
-  delorean: () => {
-    const a = new Carver(881, 0);
-    a.box([1.84, 4.18, 0.36], [0, 0, 0.38], STEEL_BODY, 0.04);
-    a.box([1.74, 1.56, 0.24], [0, 1.32, 0.56], STEEL_BODY, 0.03, { turn: [-0.14, 0, 0] });
-    a.box([1.68, 1.48, 0.44], [0, -0.1, 0.86], STEEL_BODY, 0.05, { taper: 0.82 });
-    a.box([1.46, 0.84, 0.36], [0, 0.5, 0.82], 0x232a36, 0.02, { turn: [-0.46, 0, 0], glass: true });
-    for (let i = 0; i < 6; i += 1) a.box([1.32, 0.14, 0.04], [0, -0.92 - i * 0.19, 0.9 - i * 0.055], IRON, 0.008, { turn: [0.22, 0, 0] });
-    a.box([1.88, 0.26, 0.24], [0, 2.02, 0.36], IRON, 0.03);
-    a.box([1.88, 0.22, 0.28], [0, -2.02, 0.38], IRON, 0.03);
-    for (const side of SIDES) {
-      a.box([0.32, 0.08, 0.12], [side * 0.62, 2.13, 0.44], 0xfff3c4, 0.01, LIT);
-      a.box([0.44, 0.08, 0.14], [side * 0.56, -2.13, 0.48], 0xff3b2f, 0.01, LIT);
-      a.box([0.08, 2.9, 0.08], [side * 0.94, -0.15, 0.5], FLUX_CYAN, 0.01, LIT);
-      a.box([0.28, 0.36, 0.34], [side * 0.46, -1.96, 0.72], STEEL_DARK, 0.03);
-      a.cylinder(0.11, 0.14, [side * 0.46, -2.12, 0.72], FLUX_CYAN, 0.01, 10, { turn: [UP, 0, 0], glow: true });
-      for (const y of [-1.26, 1.24]) {
-        a.cylinder(0.32, 0.22, [side * 0.86, y, 0.32], IRON, 0.03, 12, { turn: [0, UP, 0] });
-        a.cylinder(0.18, 0.24, [side * 0.86, y, 0.32], STEEL_DARK, 0.01, 10, { turn: [0, UP, 0] });
-      }
-    }
-    a.at([-0.92, -0.05, 1.06], [0, -0.78, 0], () => {
-      a.box([0.92, 1.18, 0.07], [-0.46, 0, 0], STEEL_BODY, 0.02);
-      a.box([0.62, 0.92, 0.04], [-0.52, 0, 0.03], 0x222c3a, 0.01, { glass: true });
-    });
-    a.box([0.24, 0.08, 0.32], [0, -0.42, 0.82], IRON, 0.01);
-    a.tube([[-0.07, -0.37, 0.92], [0, -0.37, 0.82], [0.07, -0.37, 0.92]], 0.014, FLUX_GOLD, 5, LIT);
-    a.tube([[0, -0.37, 0.82], [0, -0.37, 0.7]], 0.014, FLUX_GOLD, 5, LIT);
-    a.box([0.44, 0.03, 0.16], [0, -2.15, 0.36], WHITE, 0.005);
-    a.write("OUTATIME", 0.065, [0, -2.17, 0.36], 0xd9581e, [0, 0, Math.PI], 0.007);
-    return a;
-  },
+  delorean: carveDelorean,
   tardis: () => {
     const a = new Carver(882, 0);
     a.box([1.22, 1.22, 0.12], [0, 0, 0.06], TARDIS_DARK, 0.02);
