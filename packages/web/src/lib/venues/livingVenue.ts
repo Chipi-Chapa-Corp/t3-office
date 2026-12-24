@@ -25,7 +25,9 @@ const PLAIN = 0xffffff;
 
 export interface Visitor {
   readonly id: string;
+  readonly name: string;
   readonly spot: THREE.Vector3;
+  readonly yaw: number;
   readonly seat: string | null;
 }
 
@@ -61,7 +63,7 @@ export class LivingVenue {
   readonly colliders: ColliderField;
   readonly #name: string;
   readonly #shop: Shop;
-  readonly #fixtures: readonly Fixture[];
+  readonly #fixtures: Fixture[];
   readonly #running: Running;
   readonly #lamps: RoomLamp[];
   readonly #keys: Furnishing["keys"];
@@ -100,9 +102,9 @@ export class LivingVenue {
 
   step({ dt, clock, hour, day, focus, visitors, selfId, sounds, benches }: VenueFrame): void {
     [this.#benches, this.#deeds, this.#bends, this.#direction] = [benches, [], new Map(), null];
-    const guests = visitors.flatMap(({ id, spot, seat }): Guest[] => {
+    const guests = visitors.flatMap(({ id, name, spot, yaw, seat }): Guest[] => {
       const at = this.#inRoom(spot);
-      return this.#isInside(at) ? [{ id, at, seat: this.#ownSeat(seat), isYou: id === selfId }] : [];
+      return this.#isInside(at) ? [{ id, name, at, facing: yaw - this.#shop.rotY - Math.PI, seat: this.#ownSeat(seat), isYou: id === selfId }] : [];
     });
     if (!guests.some(({ isYou, seat }) => isYou && seat)) this.#held.clear();
     this.#running.step({ dt, clock, hour, day, guests, held: this.#held });
@@ -178,6 +180,13 @@ export class LivingVenue {
       direct: (at, pose) => {
         this.#direction = { spot: { ...this.#toWorld(at), rotY: this.#shop.rotY + pose.yaw }, pose };
       },
+      hang: (fixture) => {
+        const hook = new THREE.Group().add(fixture.root);
+        inWorld.decompose(hook.position, hook.quaternion, hook.scale);
+        this.#fixtures.push(fixture);
+        this.root.add(hook);
+      },
+      inRoom: (spot) => this.#inRoom(spot),
     };
   }
 
