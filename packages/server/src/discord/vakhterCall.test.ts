@@ -54,6 +54,36 @@ describe("Вахтёр always listens", () => {
     expect(call.sent[0]!.text).not.toContain("запушвецку");
   });
 
+  it("gives the agent both hearings of a command", async () => {
+    const call = simulateCall("Ann", [[{ afterMs: 1_000, says: "Готово.", finishes: true }]]);
+    void call.say({
+      speaker: "Ann",
+      text: "Офис, то, что уже готово. Приём.",
+      terms: "Офис, смержи то, что уже готово. Приём.",
+      termsMs: 1_000,
+      speechMs: 2_000,
+      sttMs: 300,
+    });
+    await sleep(6_000);
+    expect(call.sent[0]!.text).toContain("[Ann]: то, что уже готово");
+    expect(call.sent[0]!.text).toContain("Офис, смержи то, что уже готово");
+  });
+
+  it("sends the command without the second hearing when that takes too long", async () => {
+    const call = simulateCall("Ann", [[{ afterMs: 1_000, says: "Готово.", finishes: true }]]);
+    void call.say({
+      speaker: "Ann",
+      text: "Офис, проверь тесты. Приём.",
+      terms: "Офис, проверь тесты CI. Приём.",
+      termsMs: 60_000,
+      speechMs: 2_000,
+      sttMs: 300,
+    });
+    await sleep(7_000);
+    expect(call.sent[0]!.text).toContain("[Ann]: проверь тесты");
+    expect(call.sent[0]!.text).not.toContain("CI");
+  });
+
   it("keeps every piece of a command that is too long to hear as a whole", async () => {
     const call = simulateCall("Ann", [[{ afterMs: 1_000, says: "Готово.", finishes: true }]]);
     void call.say({ speaker: "Ann", text: "Офис, начало рассказа", speechMs: 20_000, sttMs: 300 });
