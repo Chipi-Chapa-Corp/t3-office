@@ -222,6 +222,7 @@ describe("T3 Office security lockdown & durability", () => {
       furniture: [],
       archivedRooms: [],
       roomSlots: {},
+      cubicleSeats: {},
     };
     store.save(goodState);
     store.save(goodState);
@@ -244,6 +245,7 @@ describe("T3 Office security lockdown & durability", () => {
       furniture: [],
       archivedRooms: [],
       roomSlots: {},
+      cubicleSeats: {},
     });
     expect(fs.readFileSync(file, "utf8")).toBe("{corrupt again");
   });
