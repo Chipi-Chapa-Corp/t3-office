@@ -275,11 +275,12 @@ function duck(seed: number, body: number, head: number, breast: number): () => C
 
 function lantern(): Carver {
   const a = new Carver(90, 0.2);
-  a.box([0.17, 0.17, 0.03], [0, 0, 0.015], navy, 0.006);
-  a.box([0.1, 0.1, 0.15], [0, 0, 0.105], warm, 0, { glow: true });
-  for (const x of SIDES) for (const y of SIDES) a.tube([[x * 0.07, y * 0.07, 0.02], [x * 0.07, y * 0.07, 0.2]], 0.007, navy, 4);
-  a.lathe([[0.115, 0], [0.1, 0.02], [0.035, 0.07], [0, 0.075]], [0, 0, 0.19], navy, 8);
-  a.ring(0.04, 0.007, [0, 0, 0.28], navy, 10, 4, [Math.PI / 2, 0, 0]);
+  a.tube([[-0.16, 0, 0], [-0.16, 0, 0.95], [-0.13, 0, 1.06], [-0.05, 0, 1.1], [0.01, 0, 1.05], [0, 0, 1]], 0.013, navy, 6);
+  a.box([0.17, 0.17, 0.02], [0, 0, 0.7], navy, 0.006);
+  a.box([0.11, 0.11, 0.16], [0, 0, 0.79], warm, 0, { glow: true });
+  for (const x of SIDES) for (const y of SIDES) a.tube([[x * 0.075, y * 0.075, 0.7], [x * 0.075, y * 0.075, 0.88]], 0.007, navy, 4);
+  a.lathe([[0.125, 0], [0.11, 0.02], [0.04, 0.08], [0, 0.085]], [0, 0, 0.87], navy, 8);
+  a.ring(0.03, 0.007, [0, 0, 0.98], navy, 10, 4, [Math.PI / 2, 0, 0]);
   return a;
 }
 
