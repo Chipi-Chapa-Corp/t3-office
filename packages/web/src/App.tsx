@@ -40,6 +40,7 @@ import {
   computeStandKinds,
   createDefaultVakhterStatus,
   DEFAULT_VINYL_TRACK_ID,
+  WORLD_SCALE,
   type AgentSpeaker,
   type AgentSpeechState,
   type ClientMessage,
@@ -121,6 +122,7 @@ import { PageStore } from "./lib/pages/pageStore.ts";
 import { BoardStore } from "./lib/whiteboard/boardStore.ts";
 import { Switchboard } from "./lib/world/cellar/switchboard.ts";
 import { BenchStore } from "./lib/benchStore.ts";
+import { ElsewhereStore } from "./lib/elsewhere/chronicle.ts";
 import { MotorStore } from "./lib/motoring/motorStore.ts";
 import { StreetNews } from "./lib/streetNews.ts";
 import { LAST_RIDE_KEY, rideOf, rideUnderFeet } from "./lib/things/ownRide.ts";
@@ -318,6 +320,7 @@ export function App() {
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
   const streetNews = useMemo(() => new StreetNews(), []);
   const benchStore = useMemo(() => new BenchStore((request) => clientRef.current?.send(request), () => Date.now() + serverClockOffsetRef.current), []);
+  const elsewhereStore = useMemo(() => new ElsewhereStore((request) => clientRef.current?.send(request)), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
@@ -580,11 +583,19 @@ export function App() {
 
   useEffect(() => {
     const playingJukebox = furniture.find((item) => item.kind === "jukebox" && (item.lit ?? true));
-    soundEngine.syncVinylState(
-      Boolean(playingJukebox),
-      playingJukebox ? (playingJukebox.track ?? DEFAULT_VINYL_TRACK_ID) : null,
+    soundEngine.setJukebox(
+      playingJukebox
+        ? {
+            track: playingJukebox.track ?? DEFAULT_VINYL_TRACK_ID,
+            at: { x: playingJukebox.x * WORLD_SCALE, z: playingJukebox.y * WORLD_SCALE },
+          }
+        : null,
     );
   }, [furniture, soundEngine]);
+
+  useEffect(() => {
+    soundEngine.setLayout(layout);
+  }, [layout, soundEngine]);
 
   useEffect(() => {
     const enterAs = (id: RoomIdentity) => {
@@ -776,6 +787,7 @@ export function App() {
           switchboard.hear(msg.cellar);
           pageStore.join();
           benchStore.setAll(msg.benches, msg.selfId);
+          elsewhereStore.settle(msg.avatars.find(({ id }) => id === msg.selfId)?.elsewhere ?? null);
           syncUiFromAvatarStore();
           setNewToWardrobe(msg.isNewToWardrobe);
           receive(receivedHostsRef, msg.hosts, setHosts);
@@ -811,6 +823,10 @@ export function App() {
         }
         if (msg.type === "board_opened" || msg.type === "board_changed" || msg.type === "board_file_added" || msg.type === "board_pointed" || msg.type === "board_pictured" || msg.type === "sketch_wanted") {
           boardStore.hear(msg);
+          return;
+        }
+        if (msg.type === "chronicle_opened" || msg.type === "deed_told") {
+          elsewhereStore.hear(msg);
           return;
         }
         if (msg.type === "pages_shown" || msg.type === "page_pictured") {
@@ -1421,7 +1437,7 @@ export function App() {
 
   const handleTypingPulse = useCallback(() => {
     soundEngine.unlock();
-    soundEngine.playUserTypeSound(1);
+    soundEngine.cue("key");
     if (!typingActiveRef.current) {
       typingActiveRef.current = true;
       setIsSelfTyping(true);
@@ -2611,6 +2627,7 @@ export function App() {
             openBoard={openBoard}
             benchStore={benchStore}
             switchboard={switchboard}
+            elsewhereStore={elsewhereStore}
             streetNews={streetNews}
             onThing={handleThing}
             onDrinkState={handleDrinkState}
