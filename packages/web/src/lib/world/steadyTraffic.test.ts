@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { type CityPlan, planCity } from "./cityPlan.ts";
-import { UNPAINTED } from "./plan.ts";
+import { inQuad, UNPAINTED } from "./plan.ts";
 import { PERIOD } from "./streets/timetable.ts";
 import { planTraffic, type Rehearse, rehearseTraffic, type TrafficPlan } from "./streets/trafficPlan.ts";
+import { gapBetween } from "./testing/outline.ts";
 import { Traffic } from "./traffic.ts";
 
 const FRAME = {
@@ -91,6 +92,20 @@ describe("cars drive like cars", { timeout: 120_000 }, () => {
     const lane = plan.streets.lanes[0]!;
     const stubborn = person(lane.fixed, FRAME.hallZ);
     expectSteady(watch(open(), 0, PERIOD * 2.2, 30, (time) => (time < PERIOD * 1.2 ? [stubborn] : [])));
+  });
+
+  it("does not push anybody off the edge of a kerb, neither a passing tram nor a car that parks", () => {
+    const { lanes, bays } = plan.streets;
+    const park = lanes[bays.park.lane]!;
+    const kerbOf = (x: number, z: number) => Array.from({ length: 60 }, (_, i) => x - park.direction * i * 0.05).find((edge) => !plan.roads.some((road) => inQuad(road, edge, z)))!;
+    const waiting = [...bays.park.spots, FRAME.hallZ - 23].map((z) => person(kerbOf(park.fixed, z), z));
+    const traffic = open();
+    let nearest = Infinity;
+    for (let time = 0; time < PERIOD; time += 0.1) {
+      show(traffic, time, waiting);
+      for (const car of traffic.cars) for (const someone of waiting) nearest = Math.min(nearest, gapBetween(car, { ...someone, halfWidth: someone.halfLength }));
+    }
+    expect(nearest).toBeGreaterThan(0);
   });
 
   it("stands where it stands for everybody else from the first frame, when somebody comes back while a person holds up the street", () => {
