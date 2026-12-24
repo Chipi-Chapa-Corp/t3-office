@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
+import { clasp } from "../poses.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const STRING = 0.8;
@@ -23,7 +24,7 @@ export const partyBalloon: ThingSpec = {
   halfLength: 0.06,
   rests: { put: rest, fallen: [rest] },
   body: { type: "light" },
-  carry: { type: "held", at: [-0.27, 1.12, 0.24], turn: [0, 0, 0], hands: [[0, 0.02, 0], null], gaze: 0, view: { at: [-0.3, -0.26, 0.62], turn: [0, 0, 0] } },
+  carry: { type: "held", at: [-0.27, 1.12, 0.24], turn: [0, 0, 0], hands: [clasp([0, 0.02, 0], 0.003, [-0.8, 0, -0.6], [-0.6, 0, 0.8]), null], gaze: 0, view: { at: [-0.3, -0.26, 0.62], turn: [0, 0, 0] } },
   use: { type: "release", start: "Let go" },
   sound: (sounds, moment, loudness) => (moment === "vanish" ? sounds.playBalloonPop(loudness) : sounds.playBalloonSqueak(loudness)),
 };
