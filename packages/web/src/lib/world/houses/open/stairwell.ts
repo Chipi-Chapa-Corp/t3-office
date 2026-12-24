@@ -115,7 +115,8 @@ function climb(site: Site, { quad: { x0, x1, z0, z1 }, low, riser, isHighAtBack,
       site.hang("hall_baluster", well, foot, at, [1, (slopeAt(at) + riser * 0.5 + BANISTER - foot) / BALUSTER, 1]);
     }
   }
-  stone.quad([x0, slopeAt(from) - riser * 1.5, from], [x1, slopeAt(from) - riser * 1.5, from], [x1, slopeAt(to) - riser * 1.5, to], [x0, slopeAt(to) - riser * 1.5, to], "inside", CEILING, BARE);
+  const [far, near] = [slopeAt(z0) - riser * 1.5, slopeAt(z1) - riser * 1.5];
+  stone.quad([x0, far, z0], [x1, far, z0], [x1, near, z1], [x0, near, z1], "inside", CEILING, BARE);
   const wall = Math.abs(well - x0) < Math.abs(well - x1) ? x1 : x0;
   for (const x of [well, wall]) site.within(x, 0, 0, -HALF_PI, () => {
     for (const side of [0, 1]) site.within(0, 0, 0, side * Math.PI, () => {
