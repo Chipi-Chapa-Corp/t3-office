@@ -16,6 +16,7 @@ export interface Tuning {
 export const CHORD_NAMES = ["G", "Em", "C", "D", "Am", "Bm", "Cadd9", "Dsus4"] as const;
 export const EIGHTH = 0.3;
 export const BAR = EIGHTH * 8;
+const SWEEP = 0.12;
 
 const strum = (eighth: number, strength: number, isUp = false): Stroke => ({ at: eighth * EIGHTH, strength, isUp, strings: "all" });
 const pluck = (eighth: number, strength: number, strings: "lowest" | "highest"): Stroke => ({ at: eighth * EIGHTH, strength, isUp: false, strings });
@@ -79,13 +80,15 @@ export function stringsOf(notes: readonly (number | null)[], { strings, isUp }: 
   return isUp ? sounding.toReversed().slice(0, 4) : sounding;
 }
 
+const ease = (share: number) => share * share * (3 - 2 * share);
+
 export function strumHand({ strokes }: Tuning, seconds: number): number {
-  const next = strokes.findIndex(({ at }) => at > seconds);
-  const last = strokes.at(next < 0 ? -1 : next - 1)!;
-  const [here, there] = [last.isUp ? 1 : -1, next < 0 ? 1 : strokes[next]!.isUp ? -1 : 1];
-  const span = (next < 0 ? BAR : strokes[next]!.at) - last.at;
-  const share = Math.min(1, Math.max(0, (seconds - last.at) / span));
-  const swept = Math.min(1, ((seconds - last.at) / EIGHTH) * 2.5);
-  const through = -here + 2 * here * swept * swept * (3 - 2 * swept);
-  return swept < 1 ? through : here + (there - here) * share * share * (3 - 2 * share);
+  const next = strokes.find(({ at }) => at > seconds);
+  const { at, isUp } = strokes.findLast((stroke) => stroke.at <= seconds)!;
+  const side = isUp ? 1 : -1;
+  const since = seconds - at;
+  if (since < SWEEP) return side * (2 * ease(since / SWEEP) - 1);
+  const start = next?.isUp ? -1 : 1;
+  const wait = (next ? next.at : BAR) - at - SWEEP;
+  return side + (start - side) * ease(Math.min(1, (since - SWEEP) / wait));
 }

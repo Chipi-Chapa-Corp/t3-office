@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { seeded } from "../world/random.ts";
 import { hzOf, renderPhrase, ringString, SAMPLE_RATE, type Signal } from "./phrase.ts";
 import { BAR, CHORD_NAMES, notesOf, stringsOf, strumHand } from "./tunes.ts";
 import { VOICES } from "./voices.ts";
@@ -37,7 +38,7 @@ describe.each(voices)("the %s", (_name, voice) => {
     const notes = voice.tuning.chords.flatMap((_, chord) => notesOf(voice.tuning, chord)).filter((note) => note !== null);
     for (const note of [Math.min(...notes), Math.max(...notes)]) {
       const out = new Float32Array(SAMPLE_RATE);
-      ringString(out, hzOf(note), [{ at: 0, strength: 1 }], voice, () => 0.31 + 0.4 * Math.random());
+      ringString(out, hzOf(note), [{ at: 0, strength: 1 }], voice, seeded(note));
       const cents = Array.from({ length: 81 }, (_, i) => (i - 40) / 2);
       const best = cents.reduce((winner, cent) => (strengthAt(out, hzOf(note + cent / 100)) > strengthAt(out, hzOf(note + winner / 100)) ? cent : winner));
       expect(Math.abs(best)).toBeLessThanOrEqual(3);
@@ -58,5 +59,6 @@ describe.each(voices)("the %s", (_name, voice) => {
       expect(Math.sign(after - before)).toBe(stroke.isUp ? 1 : -1);
       expect(stringsOf(notesOf(voice.tuning, 0), stroke).length).toBeGreaterThan(0);
     }
+    for (let time = 0; time < BAR + 0.5; time += 1 / 120) expect(Math.abs(strumHand(voice.tuning, time + 1 / 120) - strumHand(voice.tuning, time))).toBeLessThan(0.25);
   });
 });
