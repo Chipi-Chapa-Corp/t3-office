@@ -1,5 +1,5 @@
 import { type NoiseBand, type Mode, type Signal, type Strike, SAMPLE_RATE } from "./dsp.ts";
-import MODULE from "./orchestra.wasm?inline";
+import MODULE from "./orchestra.wasm?url&inline";
 
 interface Exports extends WebAssembly.Exports {
   readonly memory: WebAssembly.Memory;
