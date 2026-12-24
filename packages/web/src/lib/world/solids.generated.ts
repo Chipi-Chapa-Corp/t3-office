@@ -881,13 +881,6 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0.05, halfW: 0.85, halfD: 0.45, round: 0, bottom: 0, top: 0.583 },
     { x: 0, z: -0.163, halfW: 0.85, halfD: 0.238, round: 0, bottom: 0, top: 0.846 },
   ],
-  fuse_board: [
-    { x: -0.825, z: 0.112, halfW: 0.35, halfD: 0.113, round: 0, bottom: 0, top: 1.88 },
-    { x: 0, z: 0.125, halfW: 0.375, halfD: 0.125, round: 0, bottom: 0, top: 1.88 },
-    { x: 0.825, z: 0.112, halfW: 0.35, halfD: 0.113, round: 0, bottom: 0, top: 1.88 },
-    { x: 0, z: 0.037, halfW: 1.275, halfD: 0.038, round: 0, bottom: 0, top: 1.88 },
-    { x: 0, z: 0.063, halfW: 1.275, halfD: 0.063, round: 0, bottom: 0, top: 2.47 },
-  ],
   gelato_case: [
     { x: 0, z: 0, halfW: 0.775, halfD: 0.35, round: 0, bottom: 0, top: 0.785 },
     { x: 0, z: -0.187, halfW: 0.775, halfD: 0.163, round: 0, bottom: 0, top: 1.275 },
@@ -1028,6 +1021,26 @@ export const WORLD_SOLIDS = {
   lantern: [
     { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.165, bottom: 0, top: 0.92 },
   ],
+  lever_board: [
+    { x: 0, z: 0.037, halfW: 1.6, halfD: 0.038, round: 0, bottom: 0, top: 2.105 },
+    { x: 2.05, z: 0.063, halfW: 0.125, halfD: 0.063, round: 0, bottom: 0, top: 2.105 },
+    { x: -1.2, z: 0.112, halfW: 0.1, halfD: 0.038, round: 0, bottom: 0, top: 2.105 },
+    { x: -0.4, z: 0.112, halfW: 0.1, halfD: 0.038, round: 0, bottom: 0, top: 2.105 },
+    { x: 0.4, z: 0.112, halfW: 0.1, halfD: 0.038, round: 0, bottom: 0, top: 2.105 },
+    { x: 1.2, z: 0.112, halfW: 0.1, halfD: 0.038, round: 0, bottom: 0, top: 2.105 },
+    { x: -1.2, z: 0.037, halfW: 0.025, halfD: 0.038, round: 0, bottom: 0, top: 2.6 },
+    { x: -0.4, z: 0.037, halfW: 0.025, halfD: 0.038, round: 0, bottom: 0, top: 2.6 },
+    { x: 0.4, z: 0.037, halfW: 0.025, halfD: 0.038, round: 0, bottom: 0, top: 2.6 },
+    { x: 1.2, z: 0.037, halfW: 0.025, halfD: 0.038, round: 0, bottom: 0, top: 2.6 },
+    { x: 2.05, z: 0.038, halfW: 0.025, halfD: 0.012, round: 0, bottom: 0, top: 2.6 },
+    { x: -1.2, z: 0.138, halfW: 0.125, halfD: 0.038, round: 0, bottom: 1.22, top: 1.38 },
+    { x: -0.4, z: 0.138, halfW: 0.125, halfD: 0.038, round: 0, bottom: 1.22, top: 1.38 },
+    { x: 0.4, z: 0.138, halfW: 0.125, halfD: 0.038, round: 0, bottom: 1.22, top: 1.38 },
+    { x: 1.2, z: 0.138, halfW: 0.125, halfD: 0.038, round: 0, bottom: 1.22, top: 1.38 },
+    { x: 2.05, z: 0.138, halfW: 0.125, halfD: 0.038, round: 0, bottom: 1.22, top: 1.38 },
+  ],
+  lever_lamp_lit: [
+  ],
   light_pole: [
     { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.6 },
   ],
@@ -1111,6 +1124,8 @@ export const WORLD_SOLIDS = {
     { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.714, bottom: 0, top: 0.85 },
     { x: 0.012, z: -0.013, halfW: 0, halfD: 0, round: 0.366, bottom: 0, top: 1.328 },
     { x: 0.237, z: 0, halfW: 0.088, halfD: 0.075, round: 0, bottom: 0, top: 1.626 },
+  ],
+  neon_tube_off: [
   ],
   oak_a: [
     { x: -0.01, z: -0.003, halfW: 0, halfD: 0, round: 0.263, bottom: 0, top: 1.9 },
