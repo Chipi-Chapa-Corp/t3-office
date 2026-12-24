@@ -108,7 +108,7 @@ export function lampOf(berth: Berth): Lamp {
   const middle = middleOf(berth);
   const color = LAMPLIGHT[carriage];
   const down = weather.isUpsideDown;
-  if (carriage === "field") return { at: [middle - 3, down ? -3.5 : 6, -5], reach: 40, color, strength: 42 };
+  if (carriage === "field") return { at: [middle - 3, down ? -3.5 : 6, -5], reach: 40, color, strength: 90 };
   if (carriage === "kitchen") return { at: [middle - 0.65, down ? INSIDE.high - 1.2 : 1.2, down ? 0.75 : -0.75], reach: 8, color, strength: 5 };
   return { at: [middle, down ? 1 : 2.1, 0], reach: weather.isEndless ? 40 : 11, color, strength: weather.isAsleep ? 1.5 : 4.2 };
 }
