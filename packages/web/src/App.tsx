@@ -46,6 +46,7 @@ import {
   type Facing,
   type FrontendBuildInfo,
   type FurnitureKind,
+  type ThingRequest,
   type GraffitiPoint,
   type GraffitiStroke,
   type GraffitiSurface,
@@ -103,6 +104,7 @@ import {
   type VehicleTrickEvent,
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
+import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
 import { layoutLookKey, layoutShapeKey } from "./lib/layoutKeys.ts";
 import { reuseUnchanged } from "./lib/reuseUnchanged.ts";
@@ -277,6 +279,7 @@ function deriveRoomTitle(text: string): string {
 
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
+  const thingStore = useMemo(() => new ThingStore(), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
@@ -736,6 +739,7 @@ export function App() {
           setLayout(msg.layout);
           setLayoutKey(nextKey);
           avatarStore.setAll(msg.avatars);
+          thingStore.setAll(msg.things);
           syncUiFromAvatarStore();
           receive(receivedHostsRef, msg.hosts, setHosts);
           receive(receivedThreadsRef, msg.threads, setThreads);
@@ -758,6 +762,14 @@ export function App() {
           matchLink.onJoined(msg.serverTimeMs);
           setJoined(true);
           announceJoined();
+          return;
+        }
+        if (msg.type === "thing_updated") {
+          thingStore.update(msg.thing);
+          return;
+        }
+        if (msg.type === "things_went_home") {
+          thingStore.forget(msg.ids);
           return;
         }
         if (msg.type === "leaderboard_sync") {
@@ -1575,6 +1587,10 @@ export function App() {
 
   const handleVehicleCrash = useCallback(() => {
     clientRef.current?.send({ type: "vehicle_crash" });
+  }, []);
+
+  const handleThing = useCallback((request: ThingRequest) => {
+    clientRef.current?.send(request);
   }, []);
 
   const handleHitByCar = useCallback(() => {
@@ -2430,6 +2446,8 @@ export function App() {
             onPerformTrick={handlePerformTrick}
             onVehicleCrash={handleVehicleCrash}
             onHitByCar={handleHitByCar}
+            thingStore={thingStore}
+            onThing={handleThing}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}
             onCancelMiniGame={handleCancelMiniGame}

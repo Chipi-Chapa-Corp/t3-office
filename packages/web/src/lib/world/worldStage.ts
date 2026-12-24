@@ -6,6 +6,8 @@ import type { Garden } from "./gardenPlan.ts";
 import { findZones, furnishOffice, layOfficeFloor, OfficePlan } from "./officePlan.ts";
 import type { Glow, Placement, Quad } from "./plan.ts";
 import { THEME } from "./theme.ts";
+import { placeHome } from "../things/homes.ts";
+import type { ThingStage } from "../things/thingStage.ts";
 import type { ProductionAtmospherePipeline } from "../atmosphereEngine.ts";
 import type { BuiltOfficeWorld } from "../office3dBuilder.ts";
 import { Footfall } from "./footfall.ts";
@@ -29,6 +31,7 @@ export interface StageFrame {
   readonly world: BuiltOfficeWorld;
   readonly place: Neighbourhood;
   readonly layout: OfficeLayout;
+  readonly things: ThingStage;
   readonly placed: readonly PlacedFurniture[];
   readonly focus: THREE.Vector3;
   readonly walkers: readonly THREE.Vector3[];
@@ -112,9 +115,8 @@ export class WorldStage {
     const isInteriorStale = this.#refreshInterior(frame);
     const isExteriorStale = this.#refreshExterior(frame);
     if (isInteriorStale || isExteriorStale) this.#paintLight();
-    if (this.#town.sync(frame.place.plan.buildings, this.#kit) || isInteriorStale || isExteriorStale) {
-      this.#renderer.shadowMap.needsUpdate = true;
-    }
+    const isTownNew = this.#town.sync(frame.place.plan.buildings, this.#kit);
+    if (frame.things.refresh(this.#kit) || isTownNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
     this.#setAir(frame);
     this.#exterior!.grass.update(this.#camera);
     this.#footfall.update(frame.walkers, frame.focus, Math.max(0, frame.timeSec - this.#seenAt));
@@ -204,7 +206,7 @@ export class WorldStage {
     return true;
   }
 
-  #refreshExterior({ world, place }: StageFrame): boolean {
+  #refreshExterior({ world, place, things }: StageFrame): boolean {
     const isCurrent = this.#exterior?.world === world && this.#exterior.place === place;
     if (!isCurrent) {
       this.#clearExterior();
@@ -215,8 +217,11 @@ export class WorldStage {
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
+    const outdoors = [...place.plan.placements, ...exterior.garden.placements];
+    const street = new KitBatch(this.#kit, [...outdoors, ...place.things.map(placeHome)], "street");
+    things.attachHomes(street, outdoors.length);
     exterior.batches = [
-      new KitBatch(this.#kit, [...place.plan.placements, ...exterior.garden.placements], "street"),
+      street,
       place.flow.attach(this.#kit),
     ];
     exterior.root.add(...exterior.batches.map((batch) => batch.root));
