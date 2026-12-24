@@ -87,7 +87,7 @@ export class WorldStage {
   #interior: Interior | null = null;
   #exterior: Exterior | null = null;
   readonly #town = new Town();
-  readonly #keepers: Shopkeepers;
+  readonly #keepers = new Shopkeepers();
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: SceneRenderer, atmosphere: ProductionAtmospherePipeline) {
     this.#scene = scene;
@@ -95,7 +95,6 @@ export class WorldStage {
     this.#renderer = renderer;
     this.#atmosphere = atmosphere;
     this.#sky = new Sky();
-    this.#keepers = new Shopkeepers(scene);
     this.#pass = new PaintPass(camera, this.#light, this.#sky);
     for (const target of [atmosphere.composer.renderTarget1, atmosphere.composer.renderTarget2]) {
       target.depthTexture = new THREE.DepthTexture(target.width, target.height);
