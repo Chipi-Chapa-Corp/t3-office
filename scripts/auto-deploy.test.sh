@@ -4,6 +4,7 @@ set -euo pipefail
 SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_URL="http://127.0.0.1:4100"
 CONTAINER="t3-office-app"
+VOICE_CONTAINER="t3-office-voice"
 VOLUME="t3-office-releases"
 SERVER_JS="packages/server/dist/index.js"
 INDEX_HTML="packages/web/dist/index.html"
@@ -46,7 +47,7 @@ expect() { [[ "$2" == "$3" ]] || fail "$1: expected '$3', got '$2'"; }
 expect_log() { grep -q "$1" "$LOG" || fail "log has no '$1'"; }
 page() { curl -fsS "$APP_URL/" | grep -o '<title>.*</title>'; }
 health() { curl -fsS "$APP_URL/api/health" | grep -o '"version":[0-9]*' || true; }
-container() { podman inspect -f '{{.Id}} {{.State.StartedAt}}' "$CONTAINER"; }
+container() { podman inspect -f '{{.Id}} {{.State.StartedAt}}' "${1:-$CONTAINER}"; }
 server_process() { podman top "$CONTAINER" hpid args | grep "$SERVER_JS" | awk '{print $1}'; }
 deploy() { "$APP/scripts/auto-deploy.sh" --once >"$LOG" 2>&1 || fail "auto-deploy.sh exited with an error"; }
 expect_deployed() { [[ "$(curl -fsS "$APP_URL/deploy.json")" == *"\"commit\":\"$1\""*'"failedCommit":null'* ]] || fail "deploy.json does not say $1 is deployed"; }
@@ -167,20 +168,15 @@ sed -i '1a LABEL deploy-test=1' "$AUTHOR/Containerfile"
 cp "$WORK_DIR/good.js" "$AUTHOR/$SERVER_JS"
 sha=$(verified_commit "new image")
 podman exec "$CONTAINER" sh -c "printf idle > /tmp/vakhter-phase"
-deploy &
-deploy_pid=$!
-for _ in {1..60}; do
-  [[ "$(curl -fsS "$APP_URL/deploy.json")" != *"\"waitingForCallEnd\":\"$sha\""* ]] || break
-  sleep 1
-done
-[[ "$(curl -fsS "$APP_URL/deploy.json")" == *"\"waitingForCallEnd\":\"$sha\""* ]] || fail "deploy.json does not say $sha waits for the call to end"
-expect "container during a call" "$(container)" "$running_container"
-podman exec "$CONTAINER" sh -c "printf offline > /tmp/vakhter-phase"
-wait "$deploy_pid" || fail "new image"
+voice_line=$(container "$VOICE_CONTAINER")
+deploy
 [[ "$(container)" != "$running_container" ]] || fail "the container was not replaced"
+expect "voice line after the container was replaced" "$(container "$VOICE_CONTAINER")" "$voice_line"
+podman exec "$CONTAINER" node -e 'require("net").connect("/releases/voice-line.sock").on("connect", () => process.exit(0)).on("error", () => process.exit(1))' ||
+  fail "the new container does not reach the voice line"
 expect "health" "$(health)" '"version":2'
 expect_deployed "$sha"
-pass "changed Containerfile: container replaced after the call"
+pass "changed Containerfile during a call: container replaced, the voice line stays"
 
 running_container=$(container)
 echo 'CMD ["false"]' >>"$AUTHOR/Containerfile"
