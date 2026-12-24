@@ -74,7 +74,7 @@ import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
 import { ThingDesk } from "./thingDesk.ts";
-import { LaunchLog } from "./launchLog.ts";
+import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
 import { LookBook } from "./lookBook.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
@@ -2310,6 +2310,11 @@ export async function startOfficeServer(
         bearerToken: effectiveMcpToken,
         requireAuth: discordAuthRequired,
       });
+      return;
+    }
+
+    if (url.pathname === "/api/abandoned-launch" && req.method === "POST") {
+      await handleAbandonedLaunch(req, res, launchLog);
       return;
     }
 
