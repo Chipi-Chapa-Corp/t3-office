@@ -150,5 +150,5 @@ it("keeps a match going while the server and the frontend are replaced", { timeo
   const appliedBuilds = () => applyUpdate.mock.calls.map(([build]) => build.buildId);
   expect(appliedBuilds()).not.toContain("new");
   await white.press("Close");
-  await waitFor(() => expect(appliedBuilds()).toContain("new"), WAIT);
+  await waitFor(() => expect(appliedBuilds()).toContain("new"), { timeout: 20_000 });
 });

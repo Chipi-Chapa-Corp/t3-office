@@ -645,6 +645,9 @@ export async function startOfficeServer(
   const vakhterSession = new VakhterSession({
     enabled: discordBotToken.length > 0,
     hosts,
+    threadsFile: options.stateFile
+      ? path.join(path.dirname(options.stateFile), "vakhter-threads.json")
+      : null,
     preferredHostId: options.vakhterHostId ?? null,
     allowedUserIds: options.vakhterAllowedUsers,
     allowCloudStt: options.vakhterAllowCloudStt ?? false,
@@ -3072,6 +3075,7 @@ export async function startOfficeServer(
           }
         }
       }
+      const isReturning = office.getAvatar(targetAvatarId) !== null;
       const avatar = office.addAvatar({
         id: targetAvatarId,
         name: effectiveName,
@@ -3125,6 +3129,7 @@ export async function startOfficeServer(
         }
       }
       broadcast({ type: "avatar_updated", avatar });
+      if (isReturning) return;
       activityTracker.recordActivity({
         kind: "join",
         actorName: avatar.name,

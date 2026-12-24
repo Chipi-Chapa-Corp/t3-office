@@ -12,6 +12,7 @@ import {
   type VakhterStatus,
 } from "@t3-office/protocol";
 import type { T3HostAdapter } from "@t3-office/t3-bridge";
+import { z } from "zod";
 import { cleanTextForSpeech, computePcm16Rms } from "./audioPcm.ts";
 import type { DiscordVoiceOutput } from "./adapter.ts";
 import {
@@ -40,6 +41,7 @@ import {
   type PollyTtsConfig,
 } from "./pollyTts.ts";
 import { completeSentencesLength } from "./sentences.ts";
+import { VakhterThreads } from "./vakhterThreads.ts";
 
 const MIN_UTTERANCE_BYTES = 6_400;
 const MIN_UTTERANCE_RMS = 0.007;
@@ -56,6 +58,15 @@ const DEFAULT_MAX_WAIT_FOR_QUIET_MS = 30_000;
 const DEFAULT_TURN_TIMEOUT_MS = 180_000;
 const MAX_TRANSIENT_POLL_ERRORS = 3;
 const STABLE_NULL_STATUS_POLLS = 3;
+const THREAD_LIST_LIMIT = 100;
+const THREAD_GONE = /thread_not_found/;
+const THREAD_ALREADY_CLOSED = /thread_not_found|is already archived/;
+
+const ListedThreadSchema = z.union([
+  z.object({ threadId: z.string(), title: z.string() }),
+  z.object({ id: z.string(), title: z.string() }).transform(({ id, title }) => ({ threadId: id, title })),
+]);
+const ThreadListSchema = z.object({ threads: z.array(ListedThreadSchema) });
 
 const TERMINAL_THREAD_STATUSES = new Set<T3ThreadStatus>([
   "idle",
@@ -108,6 +119,7 @@ export interface VakhterHostProvider {
 export interface VakhterSessionOptions {
   readonly enabled: boolean;
   readonly hosts: VakhterHostProvider;
+  readonly threadsFile?: string | null;
   readonly preferredHostId?: string | null;
   readonly allowedUserIds?: readonly string[];
   readonly allowCloudStt?: boolean;
@@ -269,8 +281,7 @@ export class VakhterSession {
   readonly #onStatusChange?: (status: VakhterStatus) => void;
   readonly #speakerLanes = new Map<string, SpeakerLane>();
   readonly #hostLanes = new Map<string, HostLane>();
-  readonly #threadIdByHostId = new Map<string, string>();
-  readonly #discoveredHosts = new Set<string>();
+  readonly #threads: VakhterThreads;
 
   #output: DiscordVoiceOutput | null = null;
   #status: VakhterStatus;
@@ -286,6 +297,7 @@ export class VakhterSession {
 
   constructor(options: VakhterSessionOptions) {
     this.#hosts = options.hosts;
+    this.#threads = new VakhterThreads(options.threadsFile ?? null);
     this.#preferredHostId = options.preferredHostId ?? null;
     this.#allowedUserIds =
       options.allowedUserIds && options.allowedUserIds.length > 0
@@ -352,12 +364,9 @@ export class VakhterSession {
     const summaries = this.#hosts.getHostSummaries();
     const ownerByHost = new Map(summaries.map((s) => [s.id, s.ownerName?.trim() || s.name]));
 
-    for (const [hostId, threadId] of this.#threadIdByHostId.entries()) {
-      byHost.set(hostId, {
-        hostId,
-        threadId,
-        ownerName: ownerByHost.get(hostId) ?? hostId,
-      });
+    for (const [hostId, threadId] of this.#threads.entries()) {
+      const ownerName = ownerByHost.get(hostId);
+      if (ownerName) byHost.set(hostId, { hostId, threadId, ownerName });
     }
 
     const rawThreads = this.#hosts.getAllRawThreads?.() ?? [];
@@ -381,7 +390,7 @@ export class VakhterSession {
 
   chatMessages(hostId: string, threadId: string, messages: readonly T3Message[]): readonly T3Message[] {
     const isTracked =
-      this.#threadIdByHostId.get(hostId) === threadId ||
+      this.#threads.get(hostId) === threadId ||
       this.getVakhterThreads().some((t) => t.hostId === hostId && t.threadId === threadId);
     if (!isTracked) return messages;
     return messages.map((message) => {
@@ -526,7 +535,7 @@ export class VakhterSession {
       this.#armLaneListenTimer(lane);
       this.#syncStatus({
         hostId: targetAdapter.id,
-        threadId: this.#threadIdByHostId.get(targetAdapter.id) ?? null,
+        threadId: this.#threads.get(targetAdapter.id) ?? null,
         lastError: null,
       });
       void this.#playChimeSafe("wake").then(() => this.#syncKeepalive());
@@ -570,10 +579,9 @@ export class VakhterSession {
     this.#lastHumanSpeechEndedAt = 0;
     this.#output = options.output;
     this.#warmSpeech(true);
-    this.#syncKnownThreadsFromRegistry();
     const resolvedHost = this.#resolveFirstAvailableHost();
     const resolvedThreadId = resolvedHost
-      ? (this.#threadIdByHostId.get(resolvedHost.id) ?? null)
+      ? (this.#threads.get(resolvedHost.id) ?? null)
       : null;
     this.#updateStatus({
       connected: true,
@@ -610,21 +618,13 @@ export class VakhterSession {
     this.#speakerLanes.clear();
   }
 
-  #archiveTrackedThreads(): void {
-    for (const [hostId, threadId] of this.#threadIdByHostId.entries()) {
-      const adapter = this.#hosts.getAdapter(hostId);
-      if (adapter) {
-        void adapter.archiveThread(threadId).catch(() => undefined);
-      }
+  async #retireThread({ hostId, threadId }: VakhterThreadRef): Promise<void> {
+    try {
+      await this.#hosts.getAdapter(hostId)?.archiveThread(threadId);
+    } catch (err) {
+      if (!THREAD_ALREADY_CLOSED.test(String(err))) throw err;
     }
-    const prevThreadId = this.#status.threadId;
-    const prevHostId = this.#status.hostId;
-    if (prevThreadId && prevHostId && this.#threadIdByHostId.get(prevHostId) !== prevThreadId) {
-      const adapter = this.#hosts.getAdapter(prevHostId);
-      if (adapter) {
-        void adapter.archiveThread(prevThreadId).catch(() => undefined);
-      }
-    }
+    this.#threads.delete(hostId);
   }
 
   detachChannel(): void {
@@ -644,24 +644,26 @@ export class VakhterSession {
     });
   }
 
-  resetThread(): void {
+  async resetThread(): Promise<void> {
     this.#clearAllSpeakerLanes();
     for (const hostLane of this.#hostLanes.values()) {
       this.#cancelTurns(hostLane, () => true);
     }
     this.#silenceSpeech();
-    this.#archiveTrackedThreads();
-    this.#threadIdByHostId.clear();
-    this.#discoveredHosts.clear();
+    const retirements = await Promise.allSettled(
+      this.getVakhterThreads().map((thread) => this.#retireThread(thread)),
+    );
     this.#updateStatus({
       threadId: null,
-      threadsByHost: {},
+      threadsByHost: this.#buildThreadsByHostMap(),
       activeTranscript: "",
       lastCommand: null,
       lastReply: null,
       lastError: null,
       phase: this.#status.connected ? "idle" : "offline",
     });
+    const failed = retirements.find((retirement) => retirement.status === "rejected");
+    if (failed) throw failed.reason;
   }
 
   async sendTextCommand(
@@ -849,7 +851,7 @@ export class VakhterSession {
   }
 
   #interruptThread(adapter: T3HostAdapter): void {
-    const threadId = this.#threadIdByHostId.get(adapter.id);
+    const threadId = this.#threads.get(adapter.id);
     if (threadId && adapter.callMcpTool) {
       void adapter.callMcpTool("t3_thread_interrupt", { threadId }).catch(() => undefined);
     }
@@ -954,7 +956,7 @@ export class VakhterSession {
         this.#syncStatus({
           ...(adapter && {
             hostId: adapter.id,
-            threadId: this.#threadIdByHostId.get(adapter.id) ?? null,
+            threadId: this.#threads.get(adapter.id) ?? null,
           }),
           lastError: null,
         });
@@ -1062,7 +1064,7 @@ export class VakhterSession {
     if (turn.isSpoken) {
       this.#syncStatus({
         hostId: adapter.id,
-        threadId: this.#threadIdByHostId.get(adapter.id) ?? this.#status.threadId,
+        threadId: this.#threads.get(adapter.id) ?? this.#status.threadId,
         lastCommand: turn.displayCommand,
         lastError: null,
       });
@@ -1085,95 +1087,24 @@ export class VakhterSession {
     }
   }
 
-  #syncKnownThreadsFromRegistry(): void {
-    const rawThreads = this.#hosts.getAllRawThreads?.() ?? [];
-    if (rawThreads.length === 0) return;
-    const summaries = this.#hosts.getHostSummaries();
-    const ownerByHost = new Map(summaries.map((s) => [s.id, s.ownerName?.trim() || s.name]));
-
-    const grouped = new Map<string, T3ThreadSummary[]>();
-    for (const t of rawThreads) {
-      if (!isVakhterThreadTitle(t.title)) continue;
-      let list = grouped.get(t.hostId);
-      if (!list) {
-        list = [];
-        grouped.set(t.hostId, list);
-      }
-      list.push(t);
-    }
-
-    for (const [hostId, list] of grouped.entries()) {
-      if (this.#threadIdByHostId.has(hostId)) continue;
-      const canonical = vakhterThreadTitle(ownerByHost.get(hostId) ?? hostId);
-      const exact = list.find((t) => t.title.trim() === canonical);
-      const picked = exact ?? list[0]!;
-      this.#threadIdByHostId.set(hostId, picked.id);
-      this.#discoveredHosts.add(hostId);
-    }
-  }
-
-  async #discoverExistingThreadForHost(
-    adapter: T3HostAdapter,
-    ownerName: string,
-  ): Promise<string | null> {
-    const cached = this.#threadIdByHostId.get(adapter.id);
-    if (cached) return cached;
-
-    this.#syncKnownThreadsFromRegistry();
-    const fromRegistry = this.#threadIdByHostId.get(adapter.id);
-    if (fromRegistry) return fromRegistry;
-
-    if (this.#discoveredHosts.has(adapter.id)) return null;
-    this.#discoveredHosts.add(adapter.id);
-
+  async #findThread(adapter: T3HostAdapter, ownerName: string): Promise<string | null> {
+    const bound = this.#threads.get(adapter.id);
+    if (bound) return bound;
     if (!adapter.callMcpTool) return null;
-    const canonical = vakhterThreadTitle(ownerName);
-    const searchThreads = async (archived: boolean): Promise<string | null> => {
-      const raw = await adapter.callMcpTool!("t3_thread_list", {
+    const { threads } = ThreadListSchema.parse(
+      await adapter.callMcpTool("t3_thread_list", {
         allProjects: true,
         titleContains: "Вахтёр",
-        archived,
-        limit: 10,
-      });
-      const rec =
-        typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
-      const threads = Array.isArray(rec?.threads) ? rec.threads : [];
-      let fallbackId: string | null = null;
-      for (const entry of threads) {
-        if (typeof entry !== "object" || entry === null) continue;
-        const item = entry as Record<string, unknown>;
-        const id =
-          typeof item.id === "string"
-            ? item.id
-            : typeof item.threadId === "string"
-              ? item.threadId
-              : null;
-        const title = typeof item.title === "string" ? item.title.trim() : "";
-        if (!id || !isVakhterThreadTitle(title)) continue;
-        if (title === canonical) {
-          return id;
-        }
-        if (!fallbackId) fallbackId = id;
-      }
-      return fallbackId;
-    };
-
-    try {
-      const activeId = await searchThreads(false);
-      if (activeId) {
-        this.#threadIdByHostId.set(adapter.id, activeId);
-        return activeId;
-      }
-      const archivedId = await searchThreads(true);
-      if (archivedId) {
-        await adapter.unarchiveThread(archivedId).catch(() => undefined);
-        this.#threadIdByHostId.set(adapter.id, archivedId);
-        return archivedId;
-      }
-    } catch {
-      void 0;
-    }
-    return null;
+        limit: THREAD_LIST_LIMIT,
+      }),
+    );
+    const canonicalTitle = vakhterThreadTitle(ownerName);
+    const found =
+      threads.find(({ title }) => title.trim() === canonicalTitle) ??
+      threads.find(({ title }) => isVakhterThreadTitle(title));
+    if (!found) return null;
+    this.#threads.set(adapter.id, found.threadId);
+    return found.threadId;
   }
 
   #ownerNameOf(adapter: T3HostAdapter): string {
@@ -1219,24 +1150,35 @@ export class VakhterSession {
     }
   }
 
+  async #sendReopening(turn: HostTurn, threadId: string): Promise<void> {
+    const { adapter, attachments } = turn;
+    const followup = this.#followupFor(turn);
+    try {
+      await adapter.sendMessage(threadId, followup, "steer", attachments);
+    } catch (err) {
+      const isReopened = await adapter.unarchiveThread(threadId).then(
+        () => true,
+        () => false,
+      );
+      if (!isReopened) throw err;
+      await adapter.sendMessage(threadId, followup, "steer", attachments);
+    }
+  }
+
   async #deliver(turn: HostTurn): Promise<ReadonlySet<string>> {
     const { adapter, prompt } = turn;
     const ownerName = this.#ownerNameOf(adapter);
-    const existing = await this.#discoverExistingThreadForHost(adapter, ownerName);
+    const existing = await this.#findThread(adapter, ownerName);
     if (existing) {
       try {
         const snapshot = await this.#readLatest(adapter, existing);
-        const followup = this.#followupFor(turn);
-        try {
-          await adapter.sendMessage(existing, followup, "steer", turn.attachments);
-        } catch {
-          await adapter.unarchiveThread(existing);
-          await adapter.sendMessage(existing, followup, "steer", turn.attachments);
-        }
+        await this.#sendReopening(turn, existing);
         turn.threadId = existing;
         return new Set(snapshot.messages.map((message) => message.id));
-      } catch {
-        this.#threadIdByHostId.delete(adapter.id);
+      } catch (err) {
+        if (!THREAD_GONE.test(String(err))) throw err;
+        this.#threads.delete(adapter.id);
+        return this.#deliver(turn);
       }
     }
     turn.threadId = await adapter.launchThread({
@@ -1250,7 +1192,7 @@ export class VakhterSession {
       runtimeMode: "full-access",
       interactionMode: "default",
     });
-    this.#threadIdByHostId.set(adapter.id, turn.threadId);
+    this.#threads.set(adapter.id, turn.threadId);
     return new Set();
   }
 
@@ -1649,7 +1591,7 @@ export class VakhterSession {
     }
     for (const summary of summaries) {
       if (!summary.connected || !summary.enabled) continue;
-      if (this.#threadIdByHostId.has(summary.id)) {
+      if (this.#threads.has(summary.id)) {
         const adapter = this.#hosts.getAdapter(summary.id);
         if (adapter) return adapter;
       }
