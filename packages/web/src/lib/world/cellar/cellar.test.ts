@@ -4,7 +4,7 @@ import { buildOfficeWorld3D } from "../../office3dBuilder.ts";
 import { createMap } from "../../physics/testing/officeMap.ts";
 import { stubBrowser } from "../../physics/testing/realModels.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
-import { GROUND_FLOOR, type Standing } from "../floors.ts";
+import { type Foothold, GROUND_FLOOR } from "../floors.ts";
 import { Neighbourhood } from "../neighbourhood.ts";
 import { OfficePlan } from "../officePlan.ts";
 import { planPlace } from "../place.ts";
@@ -52,7 +52,7 @@ describe("the cellar", () => {
     const spotAt = (column: number, row: number) => toWorldSpot(cellar, cellar.building.w / 2 + STAIRS.width / 2 + column * STRIDE, 0.5 - row * STRIDE);
     const isFree = ({ x, z }: { readonly x: number; readonly z: number }) => near.every((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE >= BODY);
     const seen = new Set<string>();
-    const queue: { readonly column: number; readonly row: number; readonly standing: Standing }[] = [{ column: 0, row: 0, standing: { ...spotAt(0, 0), floor: GROUND_FLOOR } }];
+    const queue: { readonly column: number; readonly row: number; readonly standing: Foothold }[] = [{ column: 0, row: 0, standing: { ...spotAt(0, 0), floor: GROUND_FLOOR } }];
     const inside = { left: Infinity, back: Infinity, front: -Infinity };
     let steepest = 0;
     for (const { column, row, standing } of queue) {

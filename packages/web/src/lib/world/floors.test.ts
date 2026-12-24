@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { roll } from "../things/flight.ts";
-import { flat, type FloorPiece, type FloorPlan, Floors, GROUND_FLOOR, slope, type Standing } from "./floors.ts";
+import { flat, type FloorPiece, type FloorPlan, Floors, type Foothold, GROUND_FLOOR, slope } from "./floors.ts";
 import { toLocalSpot, toWorldSpot } from "./plan.ts";
 
 const STOREY = 4;
@@ -30,10 +30,10 @@ const numberOf = (name: Name) => NAMES.indexOf(name) + 1;
 describe.each([0, 0.7, Math.PI / 2, -2.4])("a house of two storeys turned by %f", (rotY) => {
   const plan: FloorPlan = { x: 30, y: -0.3, z: -12, rotY, pits: [], pieces: Object.values(PIECES) };
   const floors = new Floors([plan], () => -0.3);
-  const at = (across: number, out: number, name: Name | null): Standing => ({ ...toWorldSpot(plan, across, out), floor: name ? numberOf(name) : GROUND_FLOOR });
-  const walk = (from: Standing, across: number, out: number, clock = 0) => floors.walk(from, toWorldSpot(plan, across, out), clock);
-  const nameOf = ({ floor }: Standing) => NAMES[floor - 1] ?? "street";
-  const localOf = ({ x, z }: Standing) => toLocalSpot(plan, x, z);
+  const at = (across: number, out: number, name: Name | null): Foothold => ({ ...toWorldSpot(plan, across, out), floor: name ? numberOf(name) : GROUND_FLOOR });
+  const walk = (from: Foothold, across: number, out: number, clock = 0) => floors.walk(from, toWorldSpot(plan, across, out), clock);
+  const nameOf = ({ floor }: Foothold) => NAMES[floor - 1] ?? "street";
+  const localOf = ({ x, z }: Foothold) => toLocalSpot(plan, x, z);
 
   it("lets you in from the street and out again", () => {
     const inside = walk(at(3, 2, null), 3, -2);
@@ -109,19 +109,35 @@ describe.each([0, 0.7, Math.PI / 2, -2.4])("a house of two storeys turned by %f"
     expect(floors.levelOf({ ...rounded, x: x + 200 }, 0)).toBeCloseTo(-0.3);
   });
 
-  it("shows somebody else on the stairs, not on the landing they have already reached", () => {
-    const to = at(0, -15, "behind");
-    let level = floors.levelOf(at(0, -8.1, "flight"), 0);
-    for (let out = -8.1; out > -15; out -= 0.23) {
+  it.each([
+    ["up", -8.1, "flight", -15, "behind"],
+    ["down", -15, "behind", -7.5, "below"],
+  ] as const)("shows somebody else on every tread on the way %s, never on the floor they have already reached", (_, start, from, end, target) => {
+    const to = at(0, end, target);
+    const way = Math.sign(end - start);
+    let level = floors.levelOf(at(0, start, from), 0);
+    for (let out = start; (end - out) * way > 0; out += 0.23 * way) {
       const here = at(0, out, null);
       const seen = floors.levelUnderway(here, to, level, 0)!;
       expect(seen).toBeCloseTo(floors.under(here.x, seen, here.z, 0).y);
-      expect(seen - level).toBeGreaterThan(-0.01);
-      expect(seen - level).toBeLessThan(0.41);
+      expect((level - seen) * way).toBeGreaterThan(-0.01);
+      expect((level - seen) * way).toBeLessThan(0.41);
       level = seen;
     }
-    expect(level).toBeCloseTo(3.7);
-    expect(floors.levelUnderway(at(0, 30, null), to, 0, 0)).toBeNull();
+    expect(level).toBeCloseTo(floors.levelOf(to, 0));
+  });
+
+  it("keeps somebody else up while they cut the corner over the hole", () => {
+    expect(floors.levelUnderway(at(1.2, -13, null), at(1.5, -14.3, "behind"), 3.3, 0)).toBeCloseTo(3.3);
+  });
+
+  it("shows somebody who runs upstairs there at once, whatever height they were last seen at", () => {
+    expect(floors.levelUnderway(at(-8, -5, null), at(-7.4, -5, "left"), -0.25, 0)).toBeCloseTo(3.7);
+    expect(floors.levelUnderway(at(-8, -5, null), at(-7.4, -5, "below"), 3.7, 0)).toBeCloseTo(-0.25);
+  });
+
+  it("shows somebody else where they stand when they are far away or on the car", () => {
+    expect(floors.levelUnderway(at(0, 30, null), at(0, -15, "behind"), 0, 0)).toBeNull();
     expect(floors.levelUnderway(at(7, -4, null), at(7, -4, "car"), 0, RISES_FOR)).toBeCloseTo(3.7);
   });
 
@@ -130,6 +146,15 @@ describe.each([0, 0.7, Math.PI / 2, -2.4])("a house of two storeys turned by %f"
     const world = { colliders: [], hoops: [], rise: 0, groundAt: (px: number, pz: number, below = level) => floors.under(px, below, pz, 0).y };
     const launch = { at: new THREE.Vector3(x, level + 1.2, z), turn: new THREE.Quaternion(), velocity: new THREE.Vector3(), spin: new THREE.Vector3() };
     expect(roll(launch, { type: "round", radius: 0.14, bounce: 0.6, drag: 1.5 }, world).at(-1)!.at[1]).toBeCloseTo(level + 0.14, 1);
+  });
+
+  it("lets a ball thrown across the upper storey land there", () => {
+    const { x, z } = at(-8, -5, null);
+    const { x: vx, z: vz } = toWorldSpot({ x: 0, z: 0, rotY }, 4, 0);
+    const world = { colliders: [], hoops: [], rise: STOREY, groundAt: (px: number, pz: number, below = 3.7) => floors.under(px, below, pz, 0).y };
+    const launch = { at: new THREE.Vector3(x, 5, z), turn: new THREE.Quaternion(), velocity: new THREE.Vector3(vx, 1, vz), spin: new THREE.Vector3() };
+    const flight = roll(launch, { type: "round", radius: 0.14, bounce: 0.6, drag: 1.5 }, world);
+    expect(Math.min(...flight.map(({ at: [, y] }) => y))).toBeGreaterThan(3.8);
   });
 
   it("lets a ball thrown into the hole land on the floor below", () => {

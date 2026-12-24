@@ -29,6 +29,7 @@ import {
   type GraffitiPoint,
   type GraffitiStroke,
   type GraffitiSurface,
+  type CatPlan,
   type JanitorState,
   type OfficeLayout,
   type ThingRequest,
@@ -133,6 +134,7 @@ import { CLEARS_CAR_AT, findImpact, getSlideShare, type Push } from "../lib/carH
 import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
 import { GET_UP_MS, getFallYaw, layDown, makeRoomForBody, stepFallen } from "../lib/knockdown3d.ts";
 import { SIDES, type Side } from "../lib/people/anatomy.ts";
+import { Zaplatka } from "../lib/cat/zaplatka.ts";
 import { Crowd, type Person } from "../lib/people/crowd.ts";
 import { ownBeat } from "../lib/people/dancing.ts";
 import { orderFigure } from "../lib/people/figures.ts";
@@ -160,7 +162,7 @@ import { kitUniforms } from "../lib/world/kitBatch.ts";
 import { findTelescope, hintToPeer, scopeOf } from "../lib/world/lookout.ts";
 import { layoutShapeKey } from "../lib/layoutKeys.ts";
 import { KEPT_DRAFTING, orderBlueprint } from "../lib/world/kit.ts";
-import { GROUND_FLOOR, type Standing } from "../lib/world/floors.ts";
+import { type Foothold, GROUND_FLOOR } from "../lib/world/floors.ts";
 import { Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
 import { createWorldSwatches } from "../lib/world/swatches.ts";
@@ -394,6 +396,7 @@ export interface OfficeScene3DProps {
   readonly onSelectStand?: (hit: AgentStandHitData) => void;
   readonly onOpenMediaLightbox?: (items: readonly StandMediaItem[], index: number) => void;
   readonly vakhter?: VakhterStatus;
+  readonly catPlanRef: { readonly current: CatPlan | null };
   readonly janitorRef?: { readonly current: JanitorState | null };
   readonly onSelectVakhter?: () => void;
   readonly bubbleAnchorElsRef?: { readonly current: Map<string, HTMLElement> };
@@ -985,9 +988,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     propsRef.current.onMoveSelf(Math.round(x), Math.round(y), facing, Math.round(elevation * 100) / 100, floor);
   };
   const readClock = (): number => (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) * 0.001;
-  const standingOf = ({ x, y, floor }: MapPoint & { readonly floor: number }): Standing => ({ x: toWorldX(x), z: toWorldZ(y), floor });
+  const standingOf = ({ x, y, floor }: MapPoint & { readonly floor: number }): Foothold => ({ x: toWorldX(x), z: toWorldZ(y), floor });
   const levelOfSelf = (): number => sampleFloorOf(getGroundWorld(), standingOf(localPosRef.current!), readClock());
-  const riseOf = (standing: Standing): number => exteriorRef.current?.floors.riseOf(standing, readClock()) ?? 0;
+  const riseOf = (standing: Foothold): number => exteriorRef.current?.floors.riseOf(standing, readClock()) ?? 0;
   const walkTo = (to: MapPoint): MapPoint & { readonly floor: number } => {
     const [exterior, pos] = [exteriorRef.current, localPosRef.current!];
     if (!exterior) return { ...to, floor: pos.floor };
@@ -3645,6 +3648,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.add(rainfall.root);
 
     const shadowTex = createSoftShadowTexture();
+    const zaplatka = new Zaplatka(shadowTex);
+    scene.add(zaplatka.root);
     shadowTexRef.current = shadowTex;
 
     let sceneReadyReported = false;
@@ -5508,6 +5513,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             if (!speakingNow) continue;
             const sx = isSelf && pos ? toWorldX(pos.x) : toWorldX(speaker.x);
             const sz = isSelf && pos ? toWorldZ(pos.y) : toWorldZ(speaker.y);
+            if (speaker.holdingPtt || (isSelf && isSelfTalking)) zaplatka.hear(sx, sz);
             const spZone = isSelf ? activeZoneId : speaker.activeZoneId;
 
             const agentTarget = spZone ? world.agentRigByZoneId.get(spZone) ?? null : null;
@@ -6440,6 +6446,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       things.bearers.forget((avatarId) => playerRigsRef.current.has(avatarId));
       if (things.stage.animate()) shadowCasterMoved = true;
       if (exteriorRef.current?.sways.live(dt)) shadowCasterMoved = true;
+      const catPlan = propsRef.current.catPlanRef.current;
+      if (catPlan && zaplatka.follow(catPlan, Date.now() + (propsRef.current.serverClockOffsetMs ?? 0))) shadowCasterMoved = true;
       const balloon = exteriorRef.current?.balloon;
       if (balloon?.live() && isInShadowBounds(...balloon.spot)) shadowCasterMoved = true;
       if (balloon?.takeRoar()) soundEngine.playBurner(Math.hypot(balloon.spot[0] - camX, balloon.spot[1] - camZ));
@@ -7543,6 +7551,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         });
       }
 
+      zaplatka.step(camera, kitUniforms.uNight.value, dt);
       crowd.update(dt);
       renderGraph.update(camera);
       const drawsFrame =
@@ -7563,7 +7572,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         void whenGpuFinishes(renderer).then(() => {
           propsRef.current.onSceneReady?.();
           return finishBehindTheScenes();
-        }).then(() => (isSettled = true));
+        }).then(() => {
+          isSettled = true;
+          return zaplatka.enter(crowd);
+        });
       }
     };
 
