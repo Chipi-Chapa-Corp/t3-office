@@ -117,9 +117,16 @@ export function finishPlan({ blocks, bands, paved, climbs, placements, barriers,
   return { blocks, bands, paved, climbs, placements: [...placements.filter(({ x, z }) => !isInShopsWay(shops, x, z)), ...barriers], things, buildings, glows: [...glows, ...buildings.flatMap(glowUplights)] };
 }
 
-export function layMeadows(surfaces: GroundPainter, { cityEnd, westEnd, eastEnd }: TownLines, heightAt: (x: number, z: number) => number, z0: number, z1: number): void {
+function spare(meadow: Quad, plot: Quad): Quad[] {
+  const [z0, z1] = [Math.max(meadow.z0, plot.z0), Math.min(meadow.z1, plot.z1)];
+  const around = [{ ...meadow, z1: plot.z0 }, { ...meadow, z0: plot.z1 }, { x0: meadow.x0, x1: plot.x0, z0, z1 }, { x0: plot.x1, x1: meadow.x1, z0, z1 }];
+  return around.filter((quad) => quad.x1 > quad.x0 && quad.z1 > quad.z0);
+}
+
+export function layMeadows(surfaces: GroundPainter, { cityEnd, westEnd, eastEnd }: TownLines, heightAt: (x: number, z: number) => number, z0: number, z1: number, plots: readonly Quad[] = []): void {
   const hills = cityEnd + HILLS_FROM;
-  surfaces.field({ x0: westEnd, x1: hills, z0, z1 }, Infinity, heightAt, "lawn", THEME.lawn);
+  const meadows = plots.reduce((left, plot) => left.flatMap((meadow) => spare(meadow, plot)), [{ x0: westEnd, x1: hills, z0, z1 }]);
+  for (const meadow of meadows) surfaces.field(meadow, Infinity, heightAt, "lawn", THEME.lawn);
   surfaces.field({ x0: hills - LAWN_OVERLAP, x1: eastEnd + 40, z0, z1 }, HILL_CELL, heightAt, "lawn", THEME.lawn);
 }
 
@@ -128,7 +135,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   const lines = drawLines(frame);
   const { wi, ni, si, northEnd, southEnd } = lines;
   const heightAt = raiseHills(lines);
-  layMeadows(surfaces, lines, heightAt, northEnd, southEnd);
+  layMeadows(surfaces, lines, heightAt, northEnd, southEnd, frame.quarters.map((name) => groundOf(name, lines)));
   const { roads, ways, driveways, raised, streets, pickupRoad, bayHalf, heightOn } = layRoads(lines, hallZ, skatepark.z0, surfaces);
   paveWays(ways, streets.junctions, [...roads, ...driveways], surfaces);
   for (const driveway of driveways) surfaces.rect(driveway, LANE_Y, "asphalt", THEME.asphalt);

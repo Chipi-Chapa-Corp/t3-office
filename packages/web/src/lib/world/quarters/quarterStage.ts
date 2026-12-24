@@ -1,14 +1,18 @@
 import type { QuarterName } from "@t3-office/protocol";
 import * as THREE from "three";
+import { GROUND_ORDER } from "../../render/drawOrder.ts";
 import { placeHome } from "../../things/homes.ts";
 import type { ThingStage } from "../../things/thingStage.ts";
 import { FountainJets } from "../fountainJets.ts";
 import { type Fixture, KitBatch } from "../kitBatch.ts";
 import { KIT_UNIT } from "../kitFormat.ts";
 import { Kit } from "../kitMesh.ts";
+import { GROUND_Y } from "../levels.ts";
 import type { Placement } from "../plan.ts";
 import { Bystanders } from "../stepAside.ts";
+import { SurfaceBuilder } from "../surfaceBuilder.ts";
 import { laySurface } from "../surfaces.ts";
+import { THEME } from "../theme.ts";
 import { wrapTown } from "../townMesh.ts";
 import type { Ward } from "../ward.ts";
 import type { Quarter, StandingQuarter } from "./quarter.ts";
@@ -97,6 +101,10 @@ class Layer<T> {
     this.#raise = raise;
   }
 
+  get isStanding(): boolean {
+    return (this.#shown ?? this.#rising) !== null;
+  }
+
   build(origin: T, kit: Kit, things: ThingStage): boolean {
     if ((this.#rising ?? this.#shown)?.origin !== origin) {
       this.#rising?.dispose();
@@ -176,10 +184,13 @@ export class QuarterStage {
   readonly root = new THREE.Group();
   readonly #walls = new Layer(this.root, raiseWalls);
   readonly #insides = new Layer(this.root, furnish);
+  readonly #meadow: THREE.Mesh;
   #quarter: Quarter;
 
   constructor(quarter: Quarter) {
     this.#quarter = quarter;
+    this.#meadow = laySurface(new SurfaceBuilder(GROUND_ORDER).rect(quarter.ground, GROUND_Y, "lawn", THEME.lawn).pack());
+    this.root.add(this.#meadow);
     this.root.userData.staticWorld = true;
   }
 
@@ -191,6 +202,8 @@ export class QuarterStage {
     const [from, to] = [this.#quarter.ground, quarter.ground];
     this.#quarter = quarter;
     for (const layer of [this.#walls, this.#insides]) layer.shift(to.x0 - from.x0, to.z0 - from.z0);
+    this.#meadow.position.add(offset.set(to.x0 - from.x0, 0, to.z0 - from.z0));
+    this.#meadow.updateMatrixWorld(true);
   }
 
   sync(kit: Kit, things: ThingStage, view: StageView): boolean {
@@ -203,6 +216,7 @@ export class QuarterStage {
       const isBuilding = (standing && this.#walls.build(standing, kit, things)) || (open && this.#insides.build(open, kit, things));
       isChanged ||= isNear && isBuilding === true;
     }
+    this.#meadow.visible = !this.#walls.isStanding;
     this.#walls.view(view, isNear);
     this.#insides.view(view, true);
     return isChanged;
@@ -211,6 +225,7 @@ export class QuarterStage {
   dispose(): void {
     this.#walls.clear();
     this.#insides.clear();
+    this.#meadow.geometry.dispose();
     this.root.removeFromParent();
   }
 }

@@ -13,6 +13,7 @@ import { ShopRooms } from "../shopRooms.ts";
 import { collideGrounds, collideProps, type OutdoorSolids } from "../solids.ts";
 import type { Way } from "../streets/ways.ts";
 import { type PackedSurface, SurfaceBuilder } from "../surfaceBuilder.ts";
+import { THEME } from "../theme.ts";
 import { TownPlan } from "../townPlan.ts";
 import { MILE_PROPS } from "./mileProps.ts";
 import { layTheMile } from "./theMile.ts";
@@ -41,6 +42,7 @@ export function planQuarter(name: QuarterName, frame: CityFrame, surfaces: Groun
   const heightAt = raiseHills(lines);
   const town = new TownPlan(lines, surfaces, { heightOn }, heightAt);
   layMeadows(surfaces, lines, heightAt, lines.southEnd, lines.southEnd + BEYOND);
+  surfaces.rect({ ...groundOf(name, lines), z1: lines.southEnd }, GROUND_Y, "lawn", THEME.lawn);
   QUARTERS[name].lay(town, ways);
   putShelters(town, frame.skatepark.z0, (z) => z > lines.roadEnd);
   const plan = finishPlan(town);

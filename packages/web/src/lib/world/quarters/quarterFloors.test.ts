@@ -63,21 +63,19 @@ describe("a hall inside a quarter", () => {
     expect(toLocalSpot(hall, stopped.x, stopped.z).out).toBeGreaterThanOrEqual(FOUL_LINE - 0.001);
   });
 
-  it("stands over a hole in the ground, so that no pavement runs through its lanes", () => {
-    const corners = Array.from({ length: ground.position.length / 3 }, (_, i) => {
-      const { across, out } = toLocalSpot(hall, ground.position[i * 3]!, ground.position[i * 3 + 2]!);
-      return [across, out] as const;
-    });
-    const covers = (across: number, out: number) => {
-      for (let i = 0; i < ground.index.length; i += 3) {
-        const [a, b, c] = [0, 1, 2].map((corner) => corners[ground.index[i + corner]!]!);
-        const sides = [[a!, b!], [b!, c!], [c!, a!]].map(([from, to]) => (to![0] - from![0]) * (out - from![1]) - (to![1] - from![1]) * (across - from![0]));
+  it("stands over a hole in the ground of its quarter and of the city, and nowhere else is the ground open", () => {
+    const covers = ({ position, index }: PackedSurface, across: number, out: number) => {
+      const { x, z } = toWorldSpot(hall, across, out);
+      for (let i = 0; i < index.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map((corner) => [position[index[i + corner]! * 3]!, position[index[i + corner]! * 3 + 2]!] as const);
+        const sides = [[a!, b!], [b!, c!], [c!, a!]].map(([from, to]) => (to![0] - from![0]) * (z - from![1]) - (to![1] - from![1]) * (x - from![0]));
         if (sides.every((side) => side > 0) || sides.every((side) => side < 0)) return true;
       }
       return false;
     };
-    for (const spot of [ON_THE_APPROACH, DOWN_THE_LANE, [-4.7, -1], [4.7, -25]] as const) expect(covers(...spot)).toBe(false);
-    expect(covers(0, 1.5)).toBe(true);
+    const isCovered = ([across, out]: readonly [number, number]) => [ground, ...place.ground].some((surface) => covers(surface, across, out));
+    expect(([ON_THE_APPROACH, DOWN_THE_LANE, [-4.7, -1], [4.7, -25]] as const).map(isCovered)).toEqual([false, false, false, false]);
+    expect(([[0.1, 1.5], [-9.1, -3.2], [30.3, -41.7], [-20.9, 60.3]] as const).map(isCovered)).toEqual([true, true, true, true]);
   });
 
   it("keeps its floors while the quarter stands closed, and gives them back when it is forgotten", () => {
