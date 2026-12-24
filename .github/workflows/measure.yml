@@ -1,0 +1,32 @@
+name: Count and walk
+on:
+  push:
+    branches: [measure/office-map]
+permissions:
+  contents: read
+jobs:
+  measure:
+    strategy:
+      matrix:
+        what: [walk, main, feature/venue-goods, feature/goods-verbs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/setup@v3
+        with:
+          cache: true
+          require-lockfile: true
+      - if: matrix.what == 'walk'
+        run: |
+          pnpm install --frozen-lockfile > /dev/null
+          npx vitest run packages/web/src/lib/physics/walkEightRooms.test.ts 2>&1 | cut -c1-1500 | head -420
+      - if: matrix.what != 'walk'
+        run: |
+          cp packages/perf/count.mjs /tmp/
+          git checkout -qf origin/${{ matrix.what }}
+          pnpm install --frozen-lockfile > /dev/null
+          CENSUS=/tmp/census npx vitest run packages/web/src/lib/world/census.test.ts 2>&1 | grep -E "Tests |Error"
+          node /tmp/count.mjs /tmp/census/census.json ${{ matrix.what }}
