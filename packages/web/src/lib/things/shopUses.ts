@@ -8,7 +8,6 @@ const WHEEL = { turns: 6, lasts: 6.5 } as const;
 const REAR_WHEEL = { turns: 8, lasts: 6 } as const;
 const PEDALS = { turns: 3, lasts: 2.2 } as const;
 const DRAWER = { out: 0.17, stays: 2.55, shuts: 0.2 } as const;
-const GRAMOPHONE = { turns: 8, lasts: 6.8 } as const;
 const TRAIN = { laps: 3, lasts: 9 } as const;
 const METRONOME = { beat: 0.5, swing: 0.48, starts: 0.6 } as const;
 const PENDULUM = 0.085;
@@ -100,14 +99,6 @@ export const SHOP_USES = {
         { asset: "repair_stand#pedals", at: [-0.06, 0.87, 0], pose: spinning(PEDALS) },
       ],
     },
-  }],
-  window_records: [{
-    title: "Gramophone",
-    centre: [0, 0.98, 0],
-    size: [0.44, 0.5, 0.44],
-    states: again({ action: "Drop the needle" }),
-    sound: (sounds) => sounds.play(heard.GRAMOPHONE),
-    moves: { lasts: GRAMOPHONE.lasts, parts: [{ asset: "window_records#disc", at: [0, 0.86, 0], pose: ({ seconds }) => ({ turn: [0, -TAU * GRAMOPHONE.turns * ease(seconds / GRAMOPHONE.lasts), 0] }) }] },
   }],
   guitar_bench: [{
     title: "Tuning fork",

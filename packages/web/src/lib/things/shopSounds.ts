@@ -5,9 +5,6 @@ const MIDDLE_C = 261.63;
 const note = (steps: number) => MIDDLE_C * SEMITONE ** steps;
 const MAJOR = [0, 2, 4, 5, 7, 9, 11, 12] as const;
 const ODE_TO_JOY = [4, 4, 5, 7, 7, 5, 4, 2, 0] as const;
-const WALTZ = [[7, 0, 2], [12, 2, 1], [16, 3, 2], [14, 5, 1], [12, 6, 2], [9, 8, 1], [7, 9, 3], [4, 12, 2], [9, 14, 1], [7, 15, 2], [5, 17, 1], [4, 18, 3]] as const;
-const WALTZ_BEAT = 0.27;
-const BASS = [0, 5, 0, 7, 0, 7, 0] as const;
 
 export const KA_CHING = ringOf(
   [tone(190, 0.16, 0.08, { shape: "triangle", to: 120 }), tone(2093, 0.13, 1.1, { after: 0.09 }), tone(3136, 0.08, 0.8, { after: 0.09 }), tone(5274, 0.03, 0.3, { after: 0.1 })],
@@ -21,15 +18,6 @@ export const chainOf = (ticks: readonly number[], bellAt: number) =>
     [tone(2350, 0.09, 0.9, { after: bellAt }), tone(3520, 0.05, 0.6, { after: bellAt }), tone(2350, 0.09, 1.1, { after: bellAt + 0.16 }), tone(3520, 0.05, 0.7, { after: bellAt + 0.16 })],
     [hiss(1500, 0.05, 1.6, { width: 0.7 }), ...ticks.map((after) => hiss(3300, 0.06, 0.02, { after, width: 3 }))],
   );
-
-export const GRAMOPHONE = ringOf(
-  [
-    ...WALTZ.map(([steps, beat, long]) => tone(note(steps + 12), 0.055, long * WALTZ_BEAT + 0.12, { after: 0.4 + beat * WALTZ_BEAT, shape: "triangle" })),
-    ...WALTZ.map(([steps, beat, long]) => tone(note(steps + 12) * 1.006, 0.02, long * WALTZ_BEAT, { after: 0.4 + beat * WALTZ_BEAT, shape: "sawtooth" })),
-    ...BASS.flatMap((steps, bar) => [0, 1, 2].map((beat) => tone(note(beat ? steps + 4 + beat : steps - 5), 0.035, 0.2, { after: 0.4 + (bar * 3 + beat) * WALTZ_BEAT, shape: "triangle" }))),
-  ],
-  [hiss(4200, 0.02, 7), ...Array.from({ length: 26 }, (_, i) => hiss(5200, 0.05, 0.012, { after: i * 0.26 + ((i * 7) % 5) * 0.03, width: 2 }))],
-);
 
 export const CONCERT_PITCH = ringOf([tone(440, 0.2, 4.4), tone(440.6, 0.1, 3.6), tone(2756, 0.05, 0.4)], [hiss(2600, 0.07, 0.02)]);
 

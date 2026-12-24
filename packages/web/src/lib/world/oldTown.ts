@@ -26,7 +26,7 @@ export function layOldTown(town: TownPlan): void {
   town.block({ x0: westStreetWest - 40, x1: wo - WALK_WIDTH, z0: no - 66, z1: no - WALK_WIDTH });
 
   const shops = [
-    ...town.row([start, high], [lane, high], ["cinema", "loft:GUITARS", "boulevard:BOOKS", "terrace:RECORDS"]),
+    ...town.row([start, high], [lane, high], ["cinema", "loft:GUITARS", "boulevard:BOOKS", "terrace:GELATO"]),
     ...town.row([lane + LANE_WIDTH, high], [eastEdge, high], ["deco:RAMEN", "terrace:BICYCLES", "gap", "painted:TOYS", "boulevard:PHARMACY", "canal:ANTIQUES", "timber:PIZZA"]),
     ...town.row([westStreetEast, high], [wo - FRONT, high], ["loft:ARCADE", "terrace:BARBER", "canal", "gap", "painted:DELI", "boulevard:HOTEL", "timber:FLOWERS", "terrace:BAKERY"]),
   ];
@@ -41,7 +41,7 @@ export function layOldTown(town: TownPlan): void {
   const north = (x: number): Spot => [x, upperNorth - risen(x)];
   const south = (x: number): Spot => [x, upperSouth - risen(x)];
   const middle = (x: number): Spot => [x, (upperNorth + upperSouth) / 2 - risen(x)];
-  town.row([wi + CHURCHYARD, upperNorth], [bend - 1.6, upperNorth], ["civic", "deco:RECORDS"]);
+  town.row([wi + CHURCHYARD, upperNorth], [bend - 1.6, upperNorth], ["civic", "deco:BICYCLES"]);
   const upper = [
     ...town.row(north(bend), north(knee), ["painted", "timber", "gap", "terrace", "canal", "painted", "gap"]),
     ...town.row(north(knee), north(cityEnd), ["terrace", "timber", "gap", "canal", "painted"]),

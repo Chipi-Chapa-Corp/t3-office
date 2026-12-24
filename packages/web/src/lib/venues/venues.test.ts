@@ -70,7 +70,7 @@ interface Address {
 }
 
 function addressOf({ trade, hall: plan }: VenueFront): Address {
-  const hall = place.shops.halls.find((candidate) => candidate.trade === trade);
+  const hall = place.open.all.flatMap(({ shops }) => shops.halls).find((candidate) => candidate.trade === trade);
   if (!plan || !hall) {
     const shop = shopOf(trade);
     return { stance: shop, room: roomOf(shop), walls: wallsOf(shop), halfWidth: shop.building.w / 2, hasFloor: () => true };

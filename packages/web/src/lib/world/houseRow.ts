@@ -36,7 +36,7 @@ const BACKDROPS: readonly Shell[] = [
 ];
 
 export type Trade = Exclude<(typeof SIGNS)[number], "CINEMA">;
-const HALL_SIZES = { BOWLING: { w: 10, d: 26 } } as const satisfies Partial<Record<Trade, Pick<Building, "w" | "d">>>;
+const HALL_SIZES = { BOWLING: { w: 10, d: 26 }, RECORDS: { w: 10, d: 12 } } as const satisfies Partial<Record<Trade, Pick<Building, "w" | "d">>>;
 type LargeTrade = keyof typeof HALL_SIZES;
 export type Plot = HouseStyle | `${HouseStyle}:${Trade}` | `hall:${LargeTrade}` | "civic" | "cinema" | "backdrop" | Address | "gap" | "cellar";
 export type Design = Omit<Building, "x" | "z" | "rotY">;
@@ -52,6 +52,10 @@ export function isAddress(plot: Plot): plot is Address {
 function isHall(plot: Plot): plot is `hall:${LargeTrade}` {
   return plot.startsWith("hall:");
 }
+
+const isLarge = (trade: Trade): trade is LargeTrade => trade in HALL_SIZES;
+
+export const frontOf = (style: HouseStyle, trade: Trade): Exclude<Plot, "gap" | "cellar"> => (isLarge(trade) ? `hall:${trade}` : `${style}:${trade}`);
 
 export function designPlot(plot: Exclude<Plot, "gap" | "cellar">, rnd: () => number): Design {
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)]!;

@@ -167,7 +167,7 @@ export const FITTINGS = {
     a.box([length, 0.07, 0.03], [0, -0.04, 0], OAK, 0.008);
     a.box([length, 0.012, 0.045], [0, -0.075, 0.02], BRASS, 0.004);
     a.box([length, 0.02, 0.16], [0, -0.012, 0.56], WALNUT, 0.006);
-    a.write("OUR CUTS", 0.085, [0, -0.026, 0.52], CREAM, [0, 0, 0], 0.006);
+    a.print("OUR CUTS", 0.085, [0, -0.026, 0.52], CREAM, [0, 0, 0], 0.006);
     return a;
   },
   pendant: () => {

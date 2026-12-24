@@ -9,9 +9,6 @@ export const MODELS = { ...SHELL, ...PIT_MODELS, ...FITTINGS, ...SLEEVES } satis
 
 export const ANSWERS: Readonly<Record<string, Answer>> = {
   floor: "built in",
-  panel: "built in",
-  wall_front: "built in",
-  ceiling: "built in",
   rail: "built in",
   horn: "built in",
   poster_bin: "built in",

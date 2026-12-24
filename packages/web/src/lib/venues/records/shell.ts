@@ -1,19 +1,11 @@
 import { Carver } from "../../world/carver.ts";
-import { along, IRON, LIT, OAK, UP, WALNUT } from "../../world/shopJoinery.ts";
+import { LIT, UP } from "../../world/shopJoinery.ts";
 import { blend } from "../../world/sculptor.ts";
 import type { Recipes } from "../venue.ts";
-import { DOOR, PANEL, PIT, ROOM } from "./sizes.ts";
+import { PIT, ROOM } from "./sizes.ts";
 
-const PLASTER = 0x2f5a63;
-const PLASTER_TOP = 0x3a6a72;
-const TRIM = 0xe9d8b8;
 const PLANK = 0.24;
-const WAINSCOT = 1.05;
-const THICK = 0.16;
 const HOLE = PIT.rim - 0.01;
-const WINDOWS = [{ x: -2.35, w: 4.5 }, { x: 3.55, w: 2.3 }] as const;
-const SILL = 0.5;
-const HEAD = 3.1;
 
 function plank(a: Carver, x0: number, x1: number, z: number): void {
   const joint = x0 + (x1 - x0) * (0.25 + a.random() * 0.5);
@@ -33,49 +25,10 @@ export const SHELL = {
     }
     return a;
   },
-  panel: () => {
-    const a = new Carver(1302, 0);
-    const boards = 3;
-    a.box([PANEL, THICK, ROOM.height], [0, THICK / 2, ROOM.height / 2], PLASTER);
-    a.box([PANEL, 0.012, 0.5], [0, -0.004, ROOM.height - 0.25], PLASTER_TOP);
-    a.box([PANEL, 0.09, 0.09], [0, -0.035, ROOM.height - 0.52], TRIM);
-    a.box([PANEL, 0.012, WAINSCOT], [0, -0.006, WAINSCOT / 2], 0x4a3226);
-    along(boards, PANEL, (x) => a.box([PANEL / boards - 0.012, 0.03, WAINSCOT], [x, -0.015, WAINSCOT / 2], blend(WALNUT, 0x7d563b, a.random()), 0.006));
-    a.box([PANEL, 0.075, 0.05], [0, -0.03, WAINSCOT + 0.02], OAK);
-    a.box([PANEL, 0.05, 0.12], [0, -0.03, 0.06], IRON);
-    return a;
-  },
-  wall_front: () => {
-    const a = new Carver(1304, 0);
-    const piers: [number, number, number, number][] = [];
-    const openings = [{ x: DOOR.x, w: DOOR.w, from: 0, to: DOOR.h }, ...WINDOWS.map(({ x, w }) => ({ x, w, from: SILL, to: HEAD }))].sort((one, other) => one.x - other.x);
-    let from = -ROOM.w / 2;
-    for (const { x, w, from: low, to } of openings) {
-      piers.push([from, x - w / 2, 0, ROOM.height], [x - w / 2, x + w / 2, to, ROOM.height]);
-      if (low > 0) piers.push([x - w / 2, x + w / 2, 0, low]);
-      from = x + w / 2;
-    }
-    piers.push([from, ROOM.w / 2, 0, ROOM.height]);
-    for (const [x0, x1, z0, z1] of piers) a.box([x1 - x0, THICK, z1 - z0], [(x0 + x1) / 2, -THICK / 2, (z0 + z1) / 2], PLASTER);
-    for (const { x, w, from: low, to } of openings) {
-      for (const side of [-1, 1]) a.box([0.1, THICK + 0.08, to - low], [x + side * (w / 2 - 0.03), -THICK / 2, (low + to) / 2], TRIM, 0.015);
-      a.box([w + 0.1, THICK + 0.08, 0.1], [x, -THICK / 2, to - 0.02], TRIM, 0.015);
-      if (low === 0) continue;
-      a.box([w + 0.14, THICK + 0.3, 0.06], [x, -THICK / 2 + 0.06, low], OAK, 0.012);
-      for (let i = 1; i < Math.round(w / 1.4); i += 1) a.box([0.045, 0.05, to - low], [x - w / 2 + (i * w) / Math.round(w / 1.4), -THICK / 2, (low + to) / 2], IRON);
-    }
-    return a;
-  },
-  ceiling: () => {
-    const a = new Carver(1305, 0);
-    a.box([ROOM.w, ROOM.d, 0.08], [0, ROOM.d / 2, 0.04], 0x4a3a33);
-    for (let i = 0; i < 5; i += 1) a.box([0.16, ROOM.d, 0.24], [-ROOM.w / 2 + 1 + i * 2, ROOM.d / 2, -0.12], WALNUT, 0.02);
-    return a;
-  },
   neon: () => {
     const a = new Carver(1306, 0);
-    a.write("SLOW", 0.44, [-1.65, -0.05, 0], 0xff7a5c, [0, 0, 0], 0.03, LIT);
-    a.write("NEEDLE", 0.44, [0.4, -0.05, 0], 0xffc27a, [0, 0, 0], 0.03, LIT);
+    a.print("SLOW", 0.44, [-1.65, -0.05, 0], 0xff7a5c, [0, 0, 0], 0.03, LIT);
+    a.print("NEEDLE", 0.44, [0.4, -0.05, 0], 0xffc27a, [0, 0, 0], 0.03, LIT);
     a.at([2, -0.05, 0], [UP, 0, 0], () => {
       for (const radius of [0.27, 0.19, 0.08]) a.ring(radius, 0.02, [0, 0, 0], 0x7fe0e0, 28, 5);
       a.ball(0.03, [0, 0, 0], 0xff7a5c, 1, { glow: true });

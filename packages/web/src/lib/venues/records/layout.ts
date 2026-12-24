@@ -3,7 +3,7 @@ import type { Vec } from "../../world/sculptor.ts";
 import { pose } from "../../world/seatPoses.ts";
 import { SIDES, UP } from "../../world/shopJoinery.ts";
 import type { Furnishing, Guest, Piece } from "../venue.ts";
-import { ALBUMS, BARREL, BIN, binsOf, CONSOLE, DECKS, DOOR, PANEL, PIT, PIT_SEAT, PIT_SEATS, type Rack, RACKS, RAIL, ROOM, SLEEVE, sleeveOf, TABLE } from "./sizes.ts";
+import { ALBUMS, BARREL, BIN, binsOf, CONSOLE, DECKS, DOOR, PIT, PIT_SEAT, PIT_SEATS, type Rack, RACKS, RAIL, ROOM, SLEEVE, sleeveOf, TABLE } from "./sizes.ts";
 
 const [LEFT, RIGHT, BACK] = [-ROOM.w / 2, ROOM.w / 2, -ROOM.d];
 const RED = 0xd9503a;
@@ -86,10 +86,6 @@ export function furnishRecords(): Omit<Furnishing, "moving"> {
   return {
     pieces: [
       { asset: "floor", at: [0, 0, 0] },
-      { asset: "ceiling", at: [0, ROOM.height, 0] },
-      ...Array.from({ length: ROOM.w / PANEL }, (_, i): Piece => ({ asset: "panel", at: [LEFT + (i + 0.5) * PANEL, 0, BACK] })),
-      { asset: "wall_front", at: [0, 0, 0] },
-      ...SIDES.flatMap((side) => Array.from({ length: ROOM.d / PANEL }, (_, i): Piece => ({ asset: "panel", at: [(side * ROOM.w) / 2, 0, -(i + 0.5) * PANEL], turn: -side * UP }))),
       { asset: "neon", at: [PIT.x, 3.31, BACK] },
       ...RAIL_HEIGHTS.flatMap((up) => RAIL_BAYS.map((across): Piece => ({ asset: "rail", at: [across, up, BACK] }))),
       ...ON_THE_WALL.map(({ at, album }): Piece => ({ asset: sleeveOf(album), at, pitch: -0.07 })),

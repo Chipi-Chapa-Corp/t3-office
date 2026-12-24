@@ -1,5 +1,7 @@
-import { SAMPLE_RATE, type Signal } from "../../audio/dsp.ts";
-import { pressRecord } from "../../audio/pressRecord.ts";
+import type { VinylTrackId } from "@t3-office/protocol";
+import type { Signal } from "../../audio/dsp.ts";
+import { startWorkerSynth } from "../../audio/synth.ts";
+import { toAudioBuffer } from "../../soundEngine.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import type { LiveRoom } from "../venue.ts";
 import type { Pins } from "./pins.ts";
@@ -10,14 +12,22 @@ const EASES = 0.06;
 const LEAD = 0.04;
 const LEFT_ALONE = { after: 0.5, stops: 1.5 } as const;
 
+function pressAlbum(name: VinylTrackId): Promise<AudioBuffer> {
+  return new Promise((resolve) => {
+    const synth = startWorkerSynth((result) => {
+      synth.dispose();
+      if (result.kind === "track") resolve(toAudioBuffer(result.channels));
+    });
+    synth.order({ kind: "track", name, layer: "record" });
+  });
+}
+
 function pressPins(pins: Pins): Promise<AudioBuffer> {
   return new Promise((resolve) => {
     const worker = new Worker(new URL("./pins.worker.ts", import.meta.url), { type: "module" });
     worker.onmessage = ({ data }: MessageEvent<Signal>) => {
       worker.terminate();
-      const record = new AudioBuffer({ length: data.length, sampleRate: SAMPLE_RATE });
-      record.copyToChannel(data, 0);
-      resolve(record);
+      resolve(toAudioBuffer([data]));
     };
     worker.postMessage(pins);
   });
@@ -48,7 +58,7 @@ export class Turntable {
   #lay(recording: Recording, title: string): void {
     this.lift();
     this.#title = title;
-    void (recording.kind === "album" ? pressRecord(recording.album) : pressPins(recording.pins)).then((record) => {
+    void (recording.kind === "album" ? pressAlbum(recording.album) : pressPins(recording.pins)).then((record) => {
       if (this.#title === title) this.#record = record;
     });
   }
