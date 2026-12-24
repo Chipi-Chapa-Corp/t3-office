@@ -5,6 +5,7 @@ import {
   findOfficeArea,
   isOfficeArea,
   type Landing,
+  LAST_STEP,
   type LeftPlace,
   locateInArea,
   type OfficeLayout,
@@ -86,9 +87,8 @@ export class ThingRegistry {
   }
 
   take(id: string, avatarId: string, isUsed: boolean): ThingState | null {
-    const known = this.#moved.get(id);
-    if ((known && known.place.type !== "left") || this.heldBy(avatarId) || !this.#hasRoomFor(id)) return null;
-    return this.#move(id, { step: known?.step ?? 0, place: { type: "held", by: avatarId, isUsed } });
+    if (!this.#isLoose(id) || this.heldBy(avatarId)) return null;
+    return this.#move(id, { step: this.#stepOf(id), place: { type: "held", by: avatarId, isUsed } });
   }
 
   use({ id, isUsed, step }: Pick<ThingState, "id" | "step"> & { readonly isUsed: boolean }, avatarId: string): ThingState | null {
@@ -130,8 +130,11 @@ export class ThingRegistry {
   }
 
   kick({ id, ...landing }: Landing & Pick<ThingState, "id">): ThingState | null {
-    const known = this.#moved.get(id);
-    return (known && known.place.type !== "left") || !this.#hasRoomFor(id) ? null : this.#land(id, landing);
+    return this.#isLoose(id) ? this.#land(id, landing) : null;
+  }
+
+  count({ id, ...landing }: Landing & Pick<ThingState, "id">): ThingState | null {
+    return this.#isLoose(id) ? this.#land(id, landing, (this.#stepOf(id) % LAST_STEP) + 1) : null;
   }
 
   sendHome(surroundings: Surroundings): string[] {
@@ -163,12 +166,20 @@ export class ThingRegistry {
     return null;
   }
 
+  #isLoose(id: string): boolean {
+    return (this.#moved.get(id)?.place.type ?? "left") === "left" && this.#hasRoomFor(id);
+  }
+
+  #stepOf(id: string): number {
+    return this.#moved.get(id)?.step ?? 0;
+  }
+
   #hasRoomFor(id: string): boolean {
     return this.#moved.has(id) || this.#moved.size < MOST_THINGS;
   }
 
-  #land(id: string, { frame, spot, flight }: Landing): ThingState {
-    return this.#move(id, { step: this.#moved.get(id)?.step ?? 0, place: { type: "left", since: this.#now(), frame, spot, flight } });
+  #land(id: string, { frame, spot, flight }: Landing, step = this.#stepOf(id)): ThingState {
+    return this.#move(id, { step, place: { type: "left", since: this.#now(), frame, spot, flight } });
   }
 
   #move(id: string, { step, place, note = this.#moved.get(id)?.note }: Situation): ThingState {

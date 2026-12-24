@@ -84,7 +84,7 @@ export type Bump = Extract<ThingMoment, "knock" | "scrape" | "vanish">;
 export interface StageEvents {
   readonly bump: (thing: Pick<FoundThing, "id" | "spec" | "spot">, bump: Bump, strength: number) => void;
   readonly launch: (thing: Pick<FoundThing, "spec" | "spot">, strength: number) => void;
-  readonly swish: (thing: Pick<FoundThing, "spot">) => void;
+  readonly swish: (thing: Pick<FoundThing, "id" | "spot">) => void;
   readonly hits: (at: ThingSpot["at"], from: ThingSpot["at"]) => boolean;
   readonly score: (thing: Pick<FoundThing, "id" | "spec" | "spot">, goal: Goal, distance: number) => void;
 }
@@ -319,7 +319,7 @@ export class ThingStage {
       if (flight && age < landsAt + spec.afloat.seconds * STEPS_PER_SECOND) {
         const path = flight.map((point) => this.#locate(frame, point)!);
         const isSettled = age >= landsAt;
-        flying.push({ id, spec, first, path, spot: { at: [...spot.at], turn: [...spot.turn] }, end: isLeaving ? AT_REST : motion, isLeaving, heard: Math.floor(age), isSettled });
+        flying.push({ id, spec, first, path, spot: { at: [...spot.at], turn: [...spot.turn] }, end: isLeaving ? AT_REST : motion, isLeaving, heard: this.#heardUntil(id, age), isSettled });
         if (isSettled) landed.push(this.#rest(id, spec, spot));
         lie(AT_REST);
         continue;
@@ -395,6 +395,11 @@ export class ThingStage {
     }
     const eased = share * share * (3 - 2 * share);
     return glided.compose(fromAt.lerp(toAt, eased), from.slerp(to, eased), size);
+  }
+
+  #heardUntil(id: string, age: number): number {
+    const known = this.#flying.find((thing) => thing.id === id)?.heard ?? 0;
+    return known > Math.ceil(age) ? 0 : Math.max(known, Math.floor(age));
   }
 
   #hearBumps(thing: FlyingThing, age: number): void {

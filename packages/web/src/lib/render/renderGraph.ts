@@ -387,6 +387,8 @@ export class RenderGraph {
   }
 
   allToCompile(): readonly THREE.Object3D[] {
+    if (this.#sourceChanged) this.#reconcileUnits();
+    for (const unit of this.#units.values()) if (unit.dirty) this.#rebuildUnit(unit);
     const direct = [...this.#units.values()].flatMap((unit) => unit.direct.map(({ drawable }) => drawable));
     return toCompile([...this.#batches.values(), ...direct]);
   }

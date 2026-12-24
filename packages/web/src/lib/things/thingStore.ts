@@ -1,4 +1,4 @@
-import { FLIGHT_STEP_MS, type ThingPlace, type ThingRequest, type ThingSignal, type ThingState } from "@t3-office/protocol";
+import { FLIGHT_STEP_MS, LAST_STEP, type ThingPlace, type ThingRequest, type ThingSignal, type ThingState } from "@t3-office/protocol";
 
 export type Situation = Omit<ThingState, "id">;
 export type HeldThing = Pick<ThingState, "id" | "step" | "note"> & { readonly isUsed: boolean };
@@ -89,7 +89,7 @@ export class ThingStore {
     else if (request.type === "water_things") this.forget(request.ids);
     else if (request.type === "return_thing") this.forget([id]);
     else if (request.type === "finish_thing") this.update({ id, step: 0, place: { type: "gone", since: 0, departure: request.departure } });
-    else this.update({ id, step, note, place: { type: "left", since: 0, frame: request.frame, spot: request.spot, flight: request.flight } });
+    else this.update({ id, step: request.type === "count_thing" ? (step % LAST_STEP) + 1 : step, note, place: { type: "left", since: 0, frame: request.frame, spot: request.spot, flight: request.flight } });
   }
 
   land(id: string): void {
