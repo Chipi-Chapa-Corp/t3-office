@@ -37,6 +37,16 @@ export const coffee: ThingSpec = {
   sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playSip(loudness) : sounds.playBallKnock(loudness * 0.1)),
 };
 
+export const water: ThingSpec = {
+  ...coffee,
+  name: "Cup of water",
+  model: "paper_cup",
+  pieces: () => [{ asset: "paper_cup", matrix: STILL }],
+  paints: [0x5bb6f0, 0x7cc4a0],
+};
+
+export const soda: ThingSpec = { ...water, name: "Soda", paints: [0xd4443f, 0xf0c04c] };
+
 export const carveCoffee = () => ({
   coffee: () => {
     const a = new Carver(951, 0.08);
@@ -45,6 +55,16 @@ export const carveCoffee = () => ({
     a.lathe([[RIM - 0.002, HEIGHT - 0.024], [RIM + 0.001, HEIGHT - 0.021], [RIM, HEIGHT - 0.012], [0.041, HEIGHT - 0.009], [0.04, HEIGHT], [0.036, HEIGHT], [0.034, HEIGHT - 0.005], [0, HEIGHT - 0.005]], [0, 0, 0], 0x3a2f2c, 16, { smooth: 40 });
     a.box([0.014, 0.006, 0.003], [0, 0.026, HEIGHT - 0.004], 0x120d0c);
     a.ball(0.013, [0, -0.042, 0.068], 0xfbf4e6, 1, { stretch: [1, 0.3, 1] });
+    return a;
+  },
+});
+
+export const carvePaperCup = () => ({
+  paper_cup: () => {
+    const a = new Carver(953, 0);
+    a.lathe([[0.033, 0], [0.034, 0.004], [RIM - 0.002, HEIGHT - 0.004], [RIM, HEIGHT], [RIM - 0.004, HEIGHT], [0.041, HEIGHT - 0.022]], [0, 0, 0], 0xffffff, 16, { smooth: 60 });
+    a.lathe([[0.0385, 0.05], [0.0405, 0.05], [0.0425, 0.076], [0.04, 0.076]], [0, 0, 0], 0xffffff, 16, { smooth: 60, paint: true });
+    a.lathe([[0.041, 0], [0, 0.001]], [0, 0, HEIGHT - 0.022], 0x9fd8ef, 16);
     return a;
   },
 });

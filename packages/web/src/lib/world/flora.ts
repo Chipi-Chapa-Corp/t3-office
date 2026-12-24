@@ -1,3 +1,4 @@
+import { CLIMBER_RECIPES } from "./climbers.ts";
 import type { PackedGeometry } from "./kitFormat.ts";
 import { blade, PERENNIAL_RECIPES } from "./perennials.ts";
 import { seeded } from "./random.ts";
@@ -79,22 +80,6 @@ function rocks(seed: number, count: number): Sculptor {
   return m;
 }
 
-function mushrooms(): Sculptor {
-  const m = new Sculptor();
-  for (const [x, z, h, r] of [[0, 0, 0.3, 0.17], [0.2, 0.1, 0.19, 0.11], [-0.14, 0.17, 0.14, 0.085]] as const) {
-    m.tube([[x, -0.02, z], [x, h * 0.5, z], [x, h, z]], [0.045, 0.034, 0.03], 8, () => 0xe8dfcf);
-    m.dome([x, h - 0.02, z], [r, r * 0.68, r], 5, 14, (up) => blend(0x8f3e2e, 0xb9604a, up), () => 1, 0);
-    m.tube([[x, h - 0.021, z], [x, h - 0.02, z]], [0.01, r], 14, () => 0xe3d7c2);
-    for (let i = 0; i < 7; i += 1) {
-      const a = i * GOLDEN;
-      const t = 0.3 + (i / 7) * 0.5;
-      const n: Vec = [Math.cos(a) * t, Math.sqrt(1 - t * t), Math.sin(a) * t];
-      m.dome([x + n[0] * r, h - 0.02 + n[1] * r * 0.68, z + n[2] * r], [r * 0.1, r * 0.06, r * 0.1], 2, 6, () => 0xf0e8da);
-    }
-  }
-  return m;
-}
-
 function logSeat(): Sculptor {
   const m = new Sculptor();
   const ends = [-0.82, -0.8, 0.8, 0.82].map((x): Vec => [x, 0.23, 0]);
@@ -132,13 +117,13 @@ const PLANTS = {
   tree_pit: treePit,
   petal_drift: petalDrift,
   ...SHRUB_RECIPES,
+  ...CLIMBER_RECIPES,
   ...PERENNIAL_RECIPES,
   fern,
   reeds,
   lily,
   rocks_a: () => rocks(4, 3),
   rocks_b: () => rocks(9, 1),
-  mushrooms,
   log_seat: logSeat,
 } satisfies Readonly<Record<string, () => { build(): PackedGeometry }>>;
 export type PlantName = keyof typeof PLANTS;
