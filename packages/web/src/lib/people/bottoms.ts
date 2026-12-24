@@ -3,10 +3,9 @@ import { type Vec, blend, mix } from "../world/sculptor.ts";
 import { type Body, KNEE_DROP, SIDES, type Side, ankleBind, legBind, steps, torsoBind, turns } from "./anatomy.ts";
 import { type Form, collapse, rigid, smooth } from "./form.ts";
 import { SOCK } from "./shoes.ts";
-import { CUTS, FOLD, type Paint, Tailor, hemOf, makeSkirt, waistOfSkirt } from "./tailor.ts";
+import { BIB, CUTS, FOLD, type Paint, Tailor, hasBib, hemOf, makeSkirt, waistOfSkirt } from "./tailor.ts";
 
 const ROLLED_END = 0.655;
-const BIB = 0.0085;
 
 interface Trousers {
   readonly end: number;
@@ -121,7 +120,7 @@ export function makeBottom(form: Form, body: Body): void {
     return;
   }
   bareLegs(form, body, isRolled ? 0.61 : 0.68, 0.69);
-  if (bottom === "overalls" && top !== "blazer") makeBib(form, body, paint);
+  if (hasBib(body.look)) makeBib(form, body, paint);
   if (isRolled && bottom !== "jeans") hem(form, body, cut, 0.045, 0.006, blend(bottomColor, 0xdfe6ee, 0.14));
   if (bottom === "jeans") {
     hem(form, body, cut, isRolled ? 0.052 : 0.036, isRolled ? 0.006 : 0.0035, blend(bottomColor, 0xdfe6ee, 0.38));

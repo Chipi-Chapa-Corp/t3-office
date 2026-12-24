@@ -43,10 +43,17 @@ export function areSleevesRolled(look: Look): boolean {
   return look.sleeves === "rolled" && (coat === "denim" || (coat === null && CUTS[look.top].sleeve > ROLLED));
 }
 
+export const BIB = 0.0115;
+
+export function hasBib({ top, bottom }: Look): boolean {
+  return bottom === "overalls" && top !== "blazer" && top !== "dress";
+}
+
 export function outermostCut(look: Look): Cut {
   const under = CUTS[look.top];
   const coat = coatOf(look);
-  if (coat === null) return look.outer === "apron" || look.bottom === "overalls" ? { ...under, ease: (height) => under.ease(height) + 0.0085 } : under;
+  const bibs = (hasBib(look) ? 1 : 0) + (look.outer === "apron" ? 1 : 0);
+  if (coat === null) return { ...under, ease: (height) => under.ease(height) + bibs * BIB };
   const { room, sleeveRoom, hem } = COATS[coat];
   return { hem, ease: (height) => under.ease(height) + room, sleeve: WRIST_DROP - 0.02, sleeveEase: sleeveRoom };
 }
