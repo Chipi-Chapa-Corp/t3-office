@@ -73,7 +73,8 @@ function descend(): { readonly step: () => void; readonly elsewheres: Elsewheres
   const spot = new THREE.Vector3();
   const traveller = { put: (x: number, z: number) => void spot.set(x, 0, z), comeBack: () => undefined, upstairs: { layout: {}, furniture: [] } } as unknown as Traveller;
   const elsewheres = new Elsewheres(store, { get: () => null, work: () => undefined } as unknown as BenchStore, traveller);
-  const sounds = { play: (ring: (ctx: typeof context) => unknown) => void ring(context) } as unknown as OfficeSoundEngine;
+  const play = (ring: (ctx: typeof context) => unknown) => void ring(context);
+  const sounds = { play, at: () => ({ play }) } as unknown as OfficeSoundEngine;
   let clock = 1_000;
   const step = () => {
     clock += DT;
