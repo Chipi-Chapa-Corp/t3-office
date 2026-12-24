@@ -1293,7 +1293,7 @@ export const WORLD_SOLIDS = {
     { x: 0, z: -0.013, halfW: 0.55, halfD: 0.338, round: 0, bottom: 0, top: 0.921 },
   ],
   red_balloon_grate: [
-    { x: 0, z: -0.175, halfW: 0.6, halfD: 0.225, round: 0, bottom: 0, top: 0.24 },
+    { x: 0, z: -0.175, halfW: 0.425, halfD: 0.225, round: 0, bottom: 0, top: 0.24 },
   ],
   repair_stand: [
     { x: 0.638, z: -0.312, halfW: 0, halfD: 0, round: 0.214, bottom: 0, top: 0.234 },

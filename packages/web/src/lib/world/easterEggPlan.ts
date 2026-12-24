@@ -31,8 +31,8 @@ export function layTownEasterEggs(town: TownPlan): void {
   const z0 = upperSouth;
   const z1 = no - WALK_WIDTH;
 
-  town.put("skid_marks", x1 - 13.1, z0 + 2.6, Math.PI * 1.14);
-  town.glows.push({ x: x1 - 13.1, z: z0 + 2.6, radius: 4.5, color: 0x5beeff, strength: 0.7 });
+  town.put("skid_marks", x1 - 9.1, z0 - 0.4, Math.PI * 1.5);
+  town.glows.push({ x: x1 - 9.1, z: z0 - 0.4, radius: 4.5, color: 0x5beeff, strength: 0.7 });
 
   town.put("tardis", x0 + 4.3, z1 - 4.6, 0.25);
   town.glows.push({ x: x0 + 4.3, z: z1 - 4.6, radius: 4.2, color: 0x7acbff, strength: 0.7 });
