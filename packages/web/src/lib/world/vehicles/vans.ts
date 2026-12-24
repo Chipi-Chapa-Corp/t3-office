@@ -38,7 +38,7 @@ export const CAMPER: Design = {
   size: 1,
   dress(body, a) {
     headlamps(body, a, 0.56, 0.69, 0.1, 0.015);
-    for (const s of SIDES) body.patch("nose", [s * 0.47, s * 0.66], [0.87, 0.925], 0.014, s > 0 ? TURN.left : TURN.right, 2);
+    body.patch("nose", [0.47, 0.66], [0.87, 0.925], 0.014, TURN, 2);
     slats(body, "nose", 0.36, 0.86, 0.93, 3, DARK, CREAM);
     if (!body.isFar) a.at(body.face("nose", 0, 0.7, 0.07), [0.05, 0, -Math.PI / 2], () => carveWheel(a, "van"));
     body.band("nose", 0.35, 0.45, 0.07, 0.12, CREAM);
@@ -52,23 +52,18 @@ export const CAMPER: Design = {
     handles(body, a, 1, 0.86);
     mirrors(body, a, spot(1.66, 0.82, 1.06), [0.17, 0, 0.12], true);
     if (body.isFar) return;
-    for (const s of SIDES) {
-      for (let i = 0; i < 6; i += 1) {
-        const [side, y, z] = body.flank(-1.72 - i * 0.05, 0.89, 0.004);
-        a.box([0.012, 0.022, 0.1], [side * s, y, z], DARK.color);
+    a.mirrored(() => {
+      for (let i = 0; i < 6; i += 1) a.box([0.012, 0.022, 0.1], body.flank(-1.72 - i * 0.05, 0.89, 0.004), DARK.color);
+      a.tube([-1.5, -0.6, 0.3].map((ahead) => spot(ahead, 0.5, 1.945)), 0.016, 0xcf9a5b, 5);
+      for (const ahead of [-1.35, 0.15]) a.tube([spot(ahead, 0.5, 1.945), spot(ahead, 0.52, 1.85)], 0.014, CHROME.color, 5, { code: CHROME.code });
+      for (const [at, wide] of [[0.28, 0.12], [-0.42, 0.1], [-0.66, 0.12], [-1.24, 0.1], [-1.5, 0.12]] as const) {
+        const folds = Array.from({ length: 7 }, (_, i) => [at - (i / 6) * wide, 0.755 - (i % 2) * 0.022] as const);
+        a.sheet([1.1, 1.62].map((up) => folds.map(([ahead, side]) => spot(ahead, side - (up - 1.1) * 0.09, up))), spot(at, 0, 1.36), () => ({ color: 0xeabf62 }), 20);
       }
-      a.tube([-1.5, -0.6, 0.3].map((ahead) => spot(ahead, s * 0.5, 1.945)), 0.016, 0xcf9a5b, 5);
-      for (const ahead of [-1.35, 0.15]) a.tube([spot(ahead, s * 0.5, 1.945), spot(ahead, s * 0.52, 1.85)], 0.014, CHROME.color, 5, { code: CHROME.code });
-    }
+    });
     for (let i = 0; i < 6; i += 1) a.box([0.98, 0.07, 0.02], spot(-1.35 + i * 0.3, 0, 1.955), 0xcf9a5b, 0.006);
     a.box([0.46, 0.7, 0.18], spot(-0.95, 0.2, 2.055), 0x57a39a, 0.05);
     a.cylinder(0.11, 0.8, spot(-0.1, -0.4, 2.07), 0xe98b7e, 0.03, 10, { turn: [0, Math.PI / 2, 0] });
-    for (const s of SIDES) {
-      for (const [at, wide] of [[0.28, 0.12], [-0.42, 0.1], [-0.66, 0.12], [-1.24, 0.1], [-1.5, 0.12]] as const) {
-        const folds = Array.from({ length: 7 }, (_, i) => [at - (i / 6) * wide, 0.755 - (i % 2) * 0.022] as const);
-        a.sheet([1.1, 1.62].map((up) => folds.map(([ahead, side]) => spot(ahead, s * (side - (up - 1.1) * 0.09), up))), spot(at, 0, 1.36), () => ({ color: 0xeabf62 }), 20);
-      }
-    }
   },
 };
 

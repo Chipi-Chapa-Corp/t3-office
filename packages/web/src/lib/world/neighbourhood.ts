@@ -5,8 +5,8 @@ import { cloneModel } from "../modelLoader.ts";
 import type { WorldBounds } from "../office3dBuilder.ts";
 import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
-import type { TrafficCar, VehiclePose, VehicleSpec } from "../vehicleRide.ts";
 import { ParkLife } from "../park/parkLife.ts";
+import type { VehiclePose, VehicleSpec } from "../vehicleRide.ts";
 import { ROAD_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
 import { planGarden } from "./gardenPlan.ts";
@@ -17,6 +17,7 @@ import { type TownSeat, TownSeats } from "./seats.ts";
 import { Sways } from "./sways.ts";
 import { SurfaceBuilder } from "./surfaces.ts";
 import { GROUND_ORDER } from "../render/drawOrder.ts";
+import type { Surroundings } from "./streets/liveStreets.ts";
 import { Traffic } from "./traffic.ts";
 
 const WHEELS = ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"];
@@ -103,7 +104,7 @@ export class Neighbourhood extends Place {
     return this.#things;
   }
 
-  get traffic(): readonly TrafficCar[] {
+  get traffic(): Traffic["cars"] {
     return this.flow.cars;
   }
 
@@ -145,8 +146,8 @@ export class Neighbourhood extends Place {
     rig.group.updateMatrixWorld();
   }
 
-  updateCars(dt: number, listenerX: number, listenerZ: number, cabs: readonly VehiclePose[]): number {
-    return this.flow.step(dt, listenerX, listenerZ, cabs);
+  updateCars(clockSec: number, listener: { readonly x: number; readonly z: number }, surroundings: Surroundings): number {
+    return this.flow.step(clockSec, listener, surroundings);
   }
 
   setNightFactor(night: number): void {

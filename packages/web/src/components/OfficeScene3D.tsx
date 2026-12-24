@@ -5330,7 +5330,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             halfLength: PLAYER_COLLISION_RADIUS * WORLD_SCALE,
           }));
           const vehiclePoses = ext ? stepVehicles(ext, walkersOnRoad, dt) : [];
-          const closestCarDist = ext ? ext.updateCars(dt, selfWX, selfWZ, [...vehiclePoses, ...walkersOnRoad]) : Infinity;
+          const closestCarDist = ext ? ext.updateCars(epochSec, { x: selfWX, z: selfWZ }, { people: walkersOnRoad, vehicles: vehiclePoses, things: things.stage.colliders.all }) : Infinity;
+          for (const { x, z } of ext?.flow.takeBells() ?? []) soundEngine.playTramBell(Math.hypot(x - selfWX, z - selfWZ));
           if (ext) {
             roadVehicles = [...ext.traffic, ...vehiclePoses];
             visibleVehicles = vehiclePoses.map((vehicle) => placeVehicle(vehicle.model, vehicle));
