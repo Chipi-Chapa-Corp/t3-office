@@ -3,18 +3,16 @@ import { expect, it } from "vitest";
 import { defaultLook, encodeLook } from "@t3-office/protocol";
 import { createGait, turnToward } from "../gait3d.ts";
 import { bendLegs, lowerOnto } from "../sitting3d.ts";
-import { SEAT_POSES, UPRIGHT } from "../world/seatPoses.ts";
+import { AT_LOW_TABLE, pose, SEAT_POSES, type SeatPose, UPRIGHT } from "../world/seatPoses.ts";
 import { STILL } from "../world/sways.ts";
 import { type Chair, Seating } from "./seating.ts";
-import { bearerBodyOf, createSkeleton, gaitBodyOf } from "./skeleton.ts";
+import { type Joint, bearerBodyOf, createSkeleton, gaitBodyOf } from "./skeleton.ts";
 
 const FRAME = 1 / 60;
 const ON_THE_FLOOR = 0.012;
 
-const chairOf = (asset: keyof typeof SEAT_POSES): Chair => {
-  const { at, posture } = SEAT_POSES[asset][0]!;
-  return { x: 0, z: 0, yaw: 0.6, floor: 0, height: at[1], posture };
-};
+const chairAt = ({ at, posture }: SeatPose): Chair => ({ x: 0, z: 0, yaw: 0.6, floor: 0, height: at[1], posture });
+const chairOf = (asset: keyof typeof SEAT_POSES) => chairAt(SEAT_POSES[asset][0]!);
 
 function person(x: number, z: number) {
   const skeleton = createSkeleton(encodeLook(defaultLook("ann")));
@@ -60,7 +58,7 @@ function person(x: number, z: number) {
       isFirst = false;
     }
   };
-  const at = (joint: Exclude<keyof typeof skeleton, "fit">) => skeleton[joint].getWorldPosition(new THREE.Vector3());
+  const at = (joint: Joint) => skeleton[joint].getWorldPosition(new THREE.Vector3());
   return { skeleton, root, seating, live, at, target, standing, measured: () => ({ slid, highestStep, fastest }) };
 }
 
@@ -95,10 +93,14 @@ it("sits down on a blanket without a jerk and without throwing the feet up", () 
   expect(measured().fastest).toBeLessThan(3);
 });
 
-it.each(["deck_chair", "hammock", "tea_table"] as const)("feet leave the floor for a %s one after the other", (asset) => {
+it.each([
+  ["deck chair", chairOf("deck_chair")],
+  ["hammock", chairOf("hammock")],
+  ["cushion at a low table", chairAt(pose([0, 0.13, 0], 0, AT_LOW_TABLE))],
+])("feet leave the floor for a %s one after the other", (_, chair) => {
   const { live, seating, measured } = person(0.6, 0.9);
   live(null, 0.5);
-  live(chairOf(asset), 3);
+  live(chair, 3);
   live(null, 2);
   expect(seating.isDown).toBe(false);
   expect(measured().slid).toBeLessThan(0.03);

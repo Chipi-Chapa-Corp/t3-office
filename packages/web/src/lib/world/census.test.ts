@@ -3,16 +3,22 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
+import { VENUES } from "../venues/index.ts";
+import { roomOf, standPiece } from "../venues/livingVenue.ts";
+import type { Recipes, Venue } from "../venues/venue.ts";
 import { type Counted, takeCensus } from "./census.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { inQuad } from "./plan.ts";
-import { joinKits } from "./kitFormat.ts";
+import { carveRecipes, joinKits, packModel } from "./kitFormat.ts";
+import type { Answer } from "./register.ts";
 import { openWorkshop } from "./workshop.ts";
 
+const modelsOf = import.meta.glob<{ readonly MODELS: Recipes; readonly ANSWERS: Readonly<Record<string, Answer>> }>("../venues/*/models.ts");
+const venueOf = import.meta.glob<{ readonly default: Venue }>("../venues/*/venue.ts");
 let rows: readonly Counted[];
 
-beforeAll(() => {
+beforeAll(async () => {
   stubBrowser();
   const layout = createMap(8, 7);
   const town = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
@@ -29,10 +35,24 @@ beforeAll(() => {
       things: town.shops.wares.filter(({ x, z }) => town.shops.roomAt(x, z) === shop),
     })),
   ];
-  rows = takeCensus(sites, joinKits([openWorkshop("town"), openWorkshop("shops")]), walkable);
+  const venues = await Promise.all(VENUES.map(async ({ name, trade }) => {
+    const [{ MODELS, ANSWERS }, { default: venue }] = await Promise.all([modelsOf[`../venues/${name}/models.ts`]!(), venueOf[`../venues/${name}/venue.ts`]!()]);
+    const rooms = town.shops.list.filter((shop) => shop.trade === trade).map((shop) => {
+      const { pieces, moving } = venue.furnish(roomOf(shop));
+      return { place: `shop ${trade}`, placements: [...pieces, ...Object.values(moving)].map((piece) => standPiece(shop, piece)), things: [] };
+    });
+    return takeCensus(rooms, joinKits(carveRecipes(MODELS).map(([model, geometry]) => packModel(model, geometry))), walkable, (model) => ANSWERS?.[model]!);
+  }));
+  rows = [...takeCensus(sites, joinKits([openWorkshop("town"), openWorkshop("shops")]), walkable), ...venues.flat()];
 }, 60_000);
 
 describe("the census of the world", () => {
+  it.each(VENUES)("has an answer for every model of the venue $name, in the venue's own models.ts", async ({ name }) => {
+    const { MODELS, ANSWERS } = await modelsOf[`../venues/${name}/models.ts`]!();
+    expect(ANSWERS, "export const ANSWERS = {...} satisfies Readonly<Record<keyof typeof MODELS, Answer>>").toBeDefined();
+    expect(Object.keys(MODELS).filter((model) => !(model in ANSWERS))).toEqual([]);
+  });
+
   it("has an answer for every object a person can reach", () => {
     expect(rows.filter(({ answer }) => answer === undefined)).toEqual([]);
     const folder = process.env.CENSUS;

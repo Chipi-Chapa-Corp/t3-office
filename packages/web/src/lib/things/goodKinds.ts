@@ -40,6 +40,7 @@ export const GOOD_KINDS = {
   hose: { name: "Garden hose", material: "plastic" },
   ice_cream: { name: "Ice cream", material: "flesh" },
   jar: { name: "Jar", material: "glass" },
+  kettle: { name: "Kettle", material: "metal" },
   key: { name: "Room key", material: "metal" },
   lamp: { name: "Table lamp", material: "metal" },
   lantern: { name: "Lantern", material: "metal" },
