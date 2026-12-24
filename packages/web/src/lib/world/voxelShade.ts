@@ -1,10 +1,10 @@
 const GOLDEN = 2.399963;
-const RAYS = 14;
+const RAYS = 6;
 const STEPS = 6;
 const FIRST_STEP = 1.6;
 const STEPS_PER_RAY = 5;
 const GROUND_OCCLUSION = 0.65;
-const SAMPLE_SPACING = 0.7;
+const SAMPLE_SPACING = 0.95;
 const LOCAL_RAYS = Float64Array.from({ length: RAYS * 3 }, (_, i) => {
   const ray = Math.floor(i / 3);
   const flat = Math.sqrt((ray + 0.5) / RAYS);
