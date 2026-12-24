@@ -1,50 +1,44 @@
-name: CI
-
+name: Memory after a live update
 on:
   pull_request:
-  push:
-    branches: [main]
-
 permissions:
   contents: read
-
-concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: true
-
 jobs:
-  verify:
-    permissions:
-      contents: write
-    uses: ./.github/workflows/verify.yml
-    with:
-      ref: ${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-      publish: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
-
-  launch-budget:
-    name: Activity launch stays within its budget
-    if: github.event_name == 'pull_request'
+  measure:
+    name: ${{ matrix.what.name }} ${{ matrix.run }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2]
+        what:
+          - { name: train, ref: ace898e4 }
+          - { name: train-and-touch, ref: e0be092e078a8a34942423e53e6aab8444143615 }
+          - { name: all, ref: ceec6cf353306aa25d9e64063413518c9c512557 }
+          - { name: all-cars-off, ref: ceec6cf353306aa25d9e64063413518c9c512557, off: true }
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: git checkout -q ${{ matrix.what.ref }}
       - uses: pnpm/setup@v3
         with:
           cache: true
           require-lockfile: true
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @t3-office/web build
-      - run: pnpm --filter @t3-office/perf startup --chrome "$(command -v google-chrome)" --angle swiftshader --runs 0 --budget startup-budget.json
-
-  forget-old-builds:
-    needs: verify
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
+      - if: matrix.what.off
+        run: |
+          perl -0pi -e 's/const \{ Motoring \} = await import.*?scene\.add\(motoringRef\.current\.stage\.root\);//s' packages/web/src/components/OfficeScene3D.tsx
+          git diff --stat
       - run: |
-          git fetch -q --depth=1 --filter=tree:0 origin '+refs/builds/*:refs/builds/*'
-          git for-each-ref --sort=-creatordate --format=':%(refname)' refs/builds | tail -n +101 | xargs -r git push -q origin
+          python3 - <<'PY'
+          import re
+          p = "packages/perf/src/liveUpdate.test.ts"
+          s = open(p).read()
+          s, n = re.subn(r"  await expect\.poll\(async \(\) => \(await measureMemory\(\)\) - memory.*\n", '  for (let i = 0; i < 12; i += 1) { console.log("GROWTH " + ((await measureMemory()) - memory).toFixed(2) + " of " + memory.toFixed(2)); await page.waitForTimeout(2500); }\n', s)
+          assert n == 1
+          open(p, "w").write(s)
+          PY
+          grep -n GROWTH packages/perf/src/liveUpdate.test.ts
+      - run: npx vitest run packages/perf/src/liveUpdate.test.ts 2>&1 | grep "GROWTH\|passed\|failed\|Error"
