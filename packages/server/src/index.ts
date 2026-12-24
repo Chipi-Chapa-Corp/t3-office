@@ -3270,13 +3270,8 @@ export async function startOfficeServer(
       const zoneId = actor.carriedAgentZoneId;
       const layout = office.getLayout();
       const zone = layout.zones.find((z) => z.id === zoneId) ?? null;
-      const bodyGrid =
-        zoneId === JANITOR_ID
-          ? buildOfficeNavGrid(layout, hosts.getFurniture(), { includeExterior: true })
-          : null;
-      const { x: fromX, y: fromY } = bodyGrid
-        ? findNearestWalkablePoint(bodyGrid, actor.x, actor.y)
-        : actor;
+      const bodyGrid = buildOfficeNavGrid(layout, hosts.getFurniture(), { includeExterior: true });
+      const { x: fromX, y: fromY } = findNearestWalkablePoint(bodyGrid, actor.x, actor.y);
       let dx = msg.targetX - fromX;
       let dy = msg.targetY - fromY;
       let dist = Math.hypot(dx, dy);
@@ -3307,7 +3302,7 @@ export async function startOfficeServer(
         if (px < ext.x + 12 || px > ext.x + ext.w - 12 || py < ext.y + 12 || py > ext.y + ext.h - 12) {
           break;
         }
-        if (bodyGrid && !isNavPointWalkable(bodyGrid, px, py)) {
+        if (!isNavPointWalkable(bodyGrid, px, py)) {
           break;
         }
         toX = px;

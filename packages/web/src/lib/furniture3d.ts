@@ -1,8 +1,7 @@
 import * as THREE from "three";
-import { SPRAY_PAINT_COLORS, type FurnitureKind, type OfficeLayout, type PlacedFurniture } from "@t3-office/protocol";
+import { SPRAY_PAINT_COLORS, type FurnitureKind, type PlacedFurniture } from "@t3-office/protocol";
 import { withBasePath } from "./appUrl.ts";
-import { isPointInsideBuilding } from "./collisions.ts";
-import { sampleSkateparkSurface } from "./skatepark3d.ts";
+import { type GroundWorld, sampleGroundHeight } from "./physics/groundHeight.ts";
 import { cloneModel, getAssetVersionQuery } from "./modelLoader.ts";
 import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
@@ -27,10 +26,8 @@ export function freezeStaticFurniture(mesh: THREE.Object3D, kind: FurnitureKind)
   });
 }
 
-export function getFurnitureBaseY(x: number, y: number, layout: OfficeLayout): number {
-  if (isPointInsideBuilding(x, y, layout, 0)) return 0;
-  const surface = sampleSkateparkSurface(x, y, layout);
-  return -0.36 + (surface ? surface.surfaceY : 0);
+export function getFurnitureBaseY(x: number, y: number, world: GroundWorld): number {
+  return sampleGroundHeight(world, toWorldX(x), toWorldZ(y));
 }
 
 export function syncFurnitureMeshTransform(

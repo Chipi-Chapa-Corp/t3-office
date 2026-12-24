@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { MODEL_SOLIDS, placeSolids, type Collider, type PlacedObject } from "@t3-office/protocol";
 import {
   PICKUP_BAY,
   type PickupRoad,
@@ -19,6 +20,8 @@ import {
   getPbrTextureSet,
   tintNamedMaterial,
 } from "./modelLoader.ts";
+import { createGroundSampler } from "./physics/drawnGround.ts";
+import { markPassable } from "./physics/passable.ts";
 
 export interface ExteriorLightSource {
   readonly x: number;
@@ -47,9 +50,11 @@ export interface BuiltExteriorWorld {
   sampleGroundY(worldX: number, worldZ: number): number;
   readonly pickupRoad: PickupRoad;
   readonly traffic: readonly TrafficCar[];
+  readonly colliders: readonly Collider[];
+  readonly throughRoad: { readonly x: number; readonly halfWidth: number } | null;
   createVehicleRig(vehicle: VehicleSpec): CarRig;
   placeCar(rig: CarRig, pose: VehiclePose, travelled: number): void;
-  updateCars(dt: number, listenerX: number, listenerZ: number, cabs: readonly VehiclePose[]): number;
+  updateCars(dt: number, listenerX: number, listenerZ: number, obstacles: readonly VehiclePose[]): number;
   hasCarWithin(x: number, z: number, radius: number): boolean;
   setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
   setNightFactor(night: number): void;
@@ -1275,6 +1280,8 @@ export interface ExteriorExclusionRect {
   readonly maxZ: number;
 }
 
+const LAWN_CELLS = 40;
+
 export function buildExteriorWorld(
   totalW: number,
   totalD: number,
@@ -1359,13 +1366,15 @@ export function buildExteriorWorld(
   const isOnThroughRoad = (x: number, margin: number): boolean =>
     Math.abs(x - throughRoadX) < roadW / 2 + sidewalkW + margin;
 
-  const sampleTerrainOffset = (worldX: number, worldZ: number): number => {
+  const lawnCell = terrainSize / LAWN_CELLS;
+  const levelMargin = Math.max(6, lawnCell);
+  const rollHills = (worldX: number, worldZ: number): number => {
     if (
       skateparkRect &&
-      worldX >= skateparkRect.minX - 4.0 &&
-      worldX <= skateparkRect.maxX + 6.0 &&
-      worldZ >= skateparkRect.minZ - 4.0 &&
-      worldZ <= skateparkRect.maxZ + 4.0
+      worldX >= skateparkRect.minX - levelMargin &&
+      worldX <= skateparkRect.maxX + levelMargin &&
+      worldZ >= skateparkRect.minZ - levelMargin &&
+      worldZ <= skateparkRect.maxZ + levelMargin
     ) {
       return 0;
     }
@@ -1382,6 +1391,28 @@ export function buildExteriorWorld(
       (wave1 * 0.5 + 0.5) * 1.45 + (wave2 * 0.5 + 0.5) * 0.65 + (wave3 * 0.5 + 0.5) * 0.5,
     );
     return Math.min(2.6, rawH) * hillMask;
+  };
+  const lawnRow = LAWN_CELLS + 1;
+  const lawnHeights = Float32Array.from({ length: lawnRow * lawnRow }, (_, i) =>
+    rollHills(
+      cx - terrainSize / 2 + (i % lawnRow) * lawnCell,
+      cz - terrainSize / 2 + Math.floor(i / lawnRow) * lawnCell,
+    ),
+  );
+  const sampleTerrainOffset = (worldX: number, worldZ: number): number => {
+    const along = Math.max(0, Math.min(LAWN_CELLS - 0.001, (worldX - cx) / lawnCell + LAWN_CELLS / 2));
+    const down = Math.max(0, Math.min(LAWN_CELLS - 0.001, (worldZ - cz) / lawnCell + LAWN_CELLS / 2));
+    const corner = Math.floor(down) * lawnRow + Math.floor(along);
+    const u = along % 1;
+    const v = down % 1;
+    const northEast = lawnHeights[corner + 1]!;
+    const southWest = lawnHeights[corner + lawnRow]!;
+    if (u + v <= 1) {
+      const northWest = lawnHeights[corner]!;
+      return northWest + u * (northEast - northWest) + v * (southWest - northWest);
+    }
+    const southEast = lawnHeights[corner + lawnRow + 1]!;
+    return southEast + (1 - u) * (southWest - southEast) + (1 - v) * (northEast - southEast);
   };
 
   const extMats = getExteriorSharedMaterials(anisotropy);
@@ -1409,7 +1440,7 @@ export function buildExteriorWorld(
     beeWingMat,
   } = extMats;
 
-  const lawnGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, 40, 40);
+  const lawnGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, LAWN_CELLS, LAWN_CELLS);
   lawnGeo.rotateX(-Math.PI / 2);
   const lawnPos = lawnGeo.attributes.position;
   const lawnUv = lawnGeo.attributes.uv;
@@ -1417,8 +1448,7 @@ export function buildExteriorWorld(
     for (let i = 0; i < lawnPos.count; i += 1) {
       const vx = lawnPos.getX(i);
       const vz = lawnPos.getZ(i);
-      const wy = sampleTerrainOffset(cx + vx, cz + vz);
-      lawnPos.setY(i, wy);
+      lawnPos.setY(i, lawnHeights[i]!);
       lawnUv.setXY(i, (vx + terrainSize * 0.5) / 4.2, (vz + terrainSize * 0.5) / 4.2);
     }
     lawnPos.needsUpdate = true;
@@ -2019,6 +2049,20 @@ export function buildExteriorWorld(
     }
   };
 
+  const upright = (x: number, z: number): InstanceTransform => ({ x, y: groundY, z, sx: 1, sy: 1, sz: 1, rotY: 0 });
+  const placedObjects: PlacedObject[] = (
+    [
+      ["exterior/fountain", [upright(pondX, pondZ)]],
+      ["exterior/pergola", [upright(pergolaX, pergolaZ)]],
+      ["exterior/planter", planterTransforms],
+      ["exterior/tree_oak", [...oakShadowTransforms, ...oakNoShadowTransforms]],
+      ["exterior/tree_pine", [...pineShadowTransforms, ...pineNoShadowTransforms]],
+      ["exterior/bush", bushTransforms],
+      ["exterior/bench", benchTransforms],
+      ["exterior/lamp_post", lampTransforms],
+    ] as const
+  ).flatMap(([model, transforms]) => transforms.map((transform) => ({ model, ...transform })));
+
   addBatchOrFallback("exterior/tree_oak", oakShadowTransforms, true);
   addBatchOrFallback("exterior/tree_oak", oakNoShadowTransforms, false);
   addBatchOrFallback("exterior/tree_pine", pineShadowTransforms, true);
@@ -2266,7 +2310,7 @@ export function buildExteriorWorld(
     grassInst.instanceMatrix.needsUpdate = true;
     if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
     grassInst.computeBoundingSphere();
-    root.add(grassInst);
+    root.add(markPassable(grassInst, "grass"));
   }
 
   const maxWildflowers = 220;
@@ -2380,7 +2424,7 @@ export function buildExteriorWorld(
     wildflowerInst.instanceMatrix.needsUpdate = true;
     if (wildflowerInst.instanceColor) wildflowerInst.instanceColor.needsUpdate = true;
     wildflowerInst.computeBoundingSphere();
-    root.add(wildflowerInst);
+    root.add(markPassable(wildflowerInst, "flowers"));
   }
 
   const lampBulbMats: THREE.MeshStandardMaterial[] = [];
@@ -2447,7 +2491,7 @@ export function buildExteriorWorld(
     }
     poolInst.instanceMatrix.needsUpdate = true;
     poolInst.computeBoundingSphere();
-    root.add(poolInst);
+    root.add(markPassable(poolInst, "light"));
 
     const haloGeo = new THREE.BufferGeometry();
     haloGeo.setAttribute("position", new THREE.BufferAttribute(haloPositions, 3));
@@ -2473,7 +2517,7 @@ export function buildExteriorWorld(
   cloudPlane.userData.sharedMaterial = true;
   cloudPlane.position.set(cx, groundY, cz);
   cloudPlane.renderOrder = 2;
-  root.add(cloudPlane);
+  root.add(markPassable(cloudPlane, "light"));
 
   const carConfigs: Array<{
     color: number;
@@ -2522,7 +2566,7 @@ export function buildExteriorWorld(
   for (const cfg of carConfigs) {
     const carModel = cloneModel("exterior/car", { cloneMaterials: true }) ?? createFallbackCar(cfg.color);
     tintNamedMaterial(carModel, "CarPaintMat", cfg.color);
-    root.add(carModel);
+    root.add(markPassable(carModel, "vehicle"));
     cars.push({
       rig: createCarRig(carModel, 3.3, -1.65),
       laneOffset: cfg.lane,
@@ -2671,7 +2715,7 @@ export function buildExteriorWorld(
   const butterflyGroup = new THREE.Group();
   butterflyGroup.visible = false;
   butterflyGroup.add(bfThoraxInst, bfLeftWingInst, bfRightWingInst);
-  root.add(butterflyGroup);
+  root.add(markPassable(butterflyGroup, "insects"));
 
   const beeCount = 18;
   const beeAnchors: Array<{ readonly x: number; readonly z: number; readonly heightOffset: number }> = [];
@@ -2739,7 +2783,7 @@ export function buildExteriorWorld(
   const beeGroup = new THREE.Group();
   beeGroup.visible = false;
   beeGroup.add(beeBodyInst, beeLeftWingInst, beeRightWingInst);
-  root.add(beeGroup);
+  root.add(markPassable(beeGroup, "insects"));
 
   const freezeStatic = (obj: THREE.Object3D) => {
     obj.traverse((child) => {
@@ -2938,56 +2982,9 @@ export function buildExteriorWorld(
     }
   };
 
-  const isInsideRoundedRect = (
-    dx: number,
-    dz: number,
-    halfW: number,
-    halfD: number,
-    cornerR: number,
-  ): boolean => {
-    const r = Math.min(cornerR, halfW, halfD);
-    const qx = Math.max(0, Math.abs(dx) - (halfW - r));
-    const qz = Math.max(0, Math.abs(dz) - (halfD - r));
-    return qx * qx + qz * qz <= r * r;
-  };
-
-  const sampleGroundY = (worldX: number, worldZ: number): number => {
-    if (
-      skateparkRect &&
-      worldX >= skateparkRect.minX - 0.5 &&
-      worldX <= skateparkRect.maxX + 0.5 &&
-      worldZ >= skateparkRect.minZ - 0.5 &&
-      worldZ <= skateparkRect.maxZ + 0.5
-    ) {
-      return groundY + 0.08;
-    }
-    if (isOnPickupApron(worldX, worldZ, 0)) {
-      return groundY + (worldX < pickupKerbX ? 0.045 : 0.085);
-    }
-    if (Math.abs(worldX - throughRoadX) < roadW / 2) return groundY + 0.045;
-    if (isOnThroughRoad(worldX, 0)) return groundY + 0.085;
-    const dx = worldX - cx;
-    const dz = worldZ - cz;
-    const onInnerWalk =
-      isInsideRoundedRect(dx, dz, walkOuterHalfW, walkOuterHalfD, walkOuterCornerR) &&
-      !isInsideRoundedRect(dx, dz, walkInnerHalfW, walkInnerHalfD, walkInnerCornerR);
-    if (onInnerWalk) return groundY + 0.09;
-
-    const onInnerSidewalk =
-      isInsideRoundedRect(dx, dz, roadInnerHalfW, roadInnerHalfD, roadInnerCornerR) &&
-      !isInsideRoundedRect(dx, dz, roadInnerHalfW - sidewalkW, roadInnerHalfD - sidewalkW, sidewalkInnerCornerR);
-    const onOuterSidewalk =
-      isInsideRoundedRect(dx, dz, roadOuterHalfW + sidewalkW, roadOuterHalfD + sidewalkW, sidewalkOuterCornerR) &&
-      !isInsideRoundedRect(dx, dz, roadOuterHalfW, roadOuterHalfD, roadOuterCornerR);
-    if (onInnerSidewalk || onOuterSidewalk) return groundY + 0.085;
-
-    const onRoad =
-      isInsideRoundedRect(dx, dz, roadOuterHalfW, roadOuterHalfD, roadOuterCornerR) &&
-      !isInsideRoundedRect(dx, dz, roadInnerHalfW, roadInnerHalfD, roadInnerCornerR);
-    if (onRoad) return groundY + 0.045;
-
-    return groundY + sampleTerrainOffset(worldX, worldZ);
-  };
+  const samplePaving = createGroundSampler([sidewalkMesh, roadMesh, walkMesh, curbMesh, stepInst]);
+  const sampleGroundY = (worldX: number, worldZ: number): number =>
+    samplePaving(worldX, worldZ) ?? groundY + sampleTerrainOffset(worldX, worldZ);
 
   return {
     root,
@@ -2999,6 +2996,8 @@ export function buildExteriorWorld(
     sampleGroundY,
     pickupRoad,
     traffic: cars,
+    colliders: placeSolids(placedObjects, MODEL_SOLIDS),
+    throughRoad: { x: throughRoadX, halfWidth: roadW / 2 },
     createVehicleRig(vehicle: VehicleSpec): CarRig {
       const model =
         cloneModel(vehicle.model) ??
@@ -3007,16 +3006,13 @@ export function buildExteriorWorld(
       return createCarRig(model, vehicle.halfLength + 2, -vehicle.halfLength - 0.2);
     },
     placeCar,
-    updateCars(dt: number, listenerX: number, listenerZ: number, cabs: readonly VehiclePose[]): number {
+    updateCars(dt: number, listenerX: number, listenerZ: number, obstacles: readonly VehiclePose[]): number {
       let minDist = Infinity;
-      for (const cab of cabs) {
-        minDist = Math.min(minDist, Math.hypot(cab.x - listenerX, cab.z - listenerZ));
-      }
       const denom = Math.max(10, perimBase);
       for (let i = 0; i < cars.length; i += 1) {
         const car = cars[i]!;
         const sameLane = cars.filter((other) => other !== car && other.direction === car.direction);
-        const targetSpeed = Math.min(car.cruiseSpeed, approachSpeed(gapAhead(car, [...sameLane, ...cabs])));
+        const targetSpeed = Math.min(car.cruiseSpeed, approachSpeed(gapAhead(car, [...sameLane, ...obstacles])));
         car.speed = targetSpeed < car.speed ? targetSpeed : Math.min(targetSpeed, car.speed + 4 * dt);
         car.progress = (car.progress + (car.direction * car.speed * dt) / denom + 1) % 1;
         const hw = centerHalfW + car.laneOffset;

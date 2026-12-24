@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { FurnitureKind } from "@t3-office/protocol";
+import type { FurnitureKind, ObjectTransform } from "@t3-office/protocol";
 import { withBasePath } from "./appUrl.ts";
 import { loadFlapFont } from "./flapBoards3d.ts";
 import { attachAutoInkOutlines, getInkOutlineMaterial } from "./stylizedToon.ts";
@@ -107,6 +107,8 @@ const PRESERVED_NODE_NAMES: ReadonlySet<string> = new Set([
   "RightLegPivot",
   "LeftKneePivot",
   "RightKneePivot",
+  "LeftAnklePivot",
+  "RightAnklePivot",
   "LeftArmPivot",
   "RightArmPivot",
   "LeftElbowPivot",
@@ -525,7 +527,7 @@ function configurePrototype(key: ModelKey, root: THREE.Group): THREE.Group {
   return root;
 }
 
-function loadSingleModel(key: ModelKey): Promise<void> {
+export function loadModel(key: ModelKey): Promise<void> {
   if (prototypeCache.has(key)) return Promise.resolve();
   const existing = inFlightLoads.get(key);
   if (existing) return existing;
@@ -565,14 +567,14 @@ function startBackgroundFurniturePreload(): void {
   if (backgroundFurnitureStarted) return;
   backgroundFurnitureStarted = true;
   void (async () => {
-    await Promise.all([loadSingleModel("exterior/robot_cab"), loadSingleModel("exterior/robot_bus")]);
+    await Promise.all([loadModel("exterior/robot_cab"), loadModel("exterior/robot_bus")]);
     const batchSize = 3;
     for (let i = 0; i < FURNITURE_MODEL_KEYS.length; i += batchSize) {
       const batch = FURNITURE_MODEL_KEYS.slice(i, i + batchSize).filter(
         (key) => !prototypeCache.has(key) && !inFlightLoads.has(key),
       );
       if (batch.length > 0) {
-        await Promise.all(batch.map((key) => loadSingleModel(key)));
+        await Promise.all(batch.map((key) => loadModel(key)));
         await yieldIdleFrame();
       }
     }
@@ -584,7 +586,7 @@ export function ensureFurnitureModel(kind: FurnitureKind): Promise<void> {
   if (!FURNITURE_MODEL_KEY_SET.has(key) && kind !== "mop_bucket") {
     return Promise.resolve();
   }
-  return loadSingleModel(key);
+  return loadModel(key);
 }
 
 export function prioritizeFurnitureModels(kinds: Iterable<FurnitureKind>): void {
@@ -596,7 +598,7 @@ export function prioritizeFurnitureModels(kinds: Iterable<FurnitureKind>): void 
     }
   }
   for (const kind of unique) {
-    void loadSingleModel(`furniture/${kind}`);
+    void loadModel(`furniture/${kind}`);
   }
 }
 
@@ -613,7 +615,7 @@ export function preloadOfficeModels(): Promise<void> {
     loadFlapFont(),
     ...CORE_MODEL_KEYS.map(async (key) => {
       try {
-        await loadSingleModel(key);
+        await loadModel(key);
       } finally {
         settledCount += 1;
         if (settledCount < CORE_MODEL_KEYS.length) {
@@ -689,15 +691,7 @@ export function cloneModel(key: ModelKey, options?: { cloneMaterials?: boolean }
   return clone;
 }
 
-export interface InstanceTransform {
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-  readonly sx: number;
-  readonly sy: number;
-  readonly sz: number;
-  readonly rotY: number;
-}
+export type InstanceTransform = ObjectTransform;
 
 const instBaseMat = new THREE.Matrix4();
 const instFinalMat = new THREE.Matrix4();

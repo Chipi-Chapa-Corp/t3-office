@@ -1,5 +1,6 @@
 import { type OfficeNavGrid, findNearestWalkablePoint, findOfficePath } from "@t3-office/protocol";
 import type * as THREE from "three";
+import { type Gait, createGait, findGaitBody } from "./gait3d.ts";
 import { toLayoutX, toLayoutY, toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
 export interface WalkerLimbs {
@@ -9,10 +10,12 @@ export interface WalkerLimbs {
   readonly rightLeg: THREE.Object3D | null;
   readonly leftKnee: THREE.Object3D | null;
   readonly rightKnee: THREE.Object3D | null;
+  readonly gait: Gait | null;
 }
 
 export function getWalkerLimbs(mesh: THREE.Object3D): WalkerLimbs {
   const find = (name: string) => mesh.getObjectByName(name) ?? null;
+  const body = findGaitBody(mesh);
   return {
     leftArm: find("LeftArmPivot"),
     rightArm: find("RightArmPivot"),
@@ -20,6 +23,7 @@ export function getWalkerLimbs(mesh: THREE.Object3D): WalkerLimbs {
     rightLeg: find("RightLegPivot"),
     leftKnee: find("LeftKneePivot"),
     rightKnee: find("RightKneePivot"),
+    gait: body && createGait(body),
   };
 }
 
@@ -34,7 +38,6 @@ export interface Walker extends WalkerLimbs {
   waypointIdx: number;
   speed: number;
   pace: number;
-  stride: number;
   yaw: number;
   detour: WalkPoint;
 }
@@ -53,13 +56,14 @@ const MIN_PACE = 0.5;
 const TURN_RATE = 7;
 const PERSONAL_SPACE = 1.05;
 const LOOK_AHEAD = 2.4;
+const SHARED_HEADING_STEP = Math.PI / 4;
 const PATH_HALF_WIDTH = 0.75;
+const ARM_SWING = 0.55;
 const PERSON_GAP = 0.95;
 const PERSON_REACH = 3.6;
 const PERSON_FULL_GAP_WITHIN = 1.1;
 const DETOUR_ENDS_BEFORE = 1.5;
 const DETOUR_SHARE = 0.5;
-const STRIDE_PER_UNIT = 2.7;
 const WALL_CLEARANCE = 7;
 
 export function findWalkRoute(navGrid: OfficeNavGrid, from: WalkPoint, to: WalkPoint): WalkPoint[] {
@@ -85,12 +89,23 @@ function distanceAhead(from: Walker, other: Walker): number {
   return lateral < PATH_HALF_WIDTH ? dx * Math.sin(from.yaw) + dz * Math.cos(from.yaw) : -Infinity;
 }
 
+function isFurtherAlong(walker: Walker, other: Walker): boolean {
+  const mean = Math.atan2(
+    Math.sin(walker.yaw) + Math.sin(other.yaw),
+    Math.cos(walker.yaw) + Math.cos(other.yaw),
+  );
+  const heading = Math.round(mean / SHARED_HEADING_STEP) * SHARED_HEADING_STEP;
+  const { x, z } = walker.mesh.position;
+  const from = other.mesh.position;
+  return (x - from.x) * Math.sin(heading) + (z - from.z) * Math.cos(heading) > 0;
+}
+
 function getQueuePace(walker: Walker, others: readonly Walker[]): number {
   let pace = Infinity;
   for (const other of others) {
     if (other === walker || other.pace === 0 || Math.cos(other.yaw - walker.yaw) < 0.3) continue;
     const ahead = distanceAhead(walker, other);
-    if (ahead <= 0 || ahead > LOOK_AHEAD || ahead < distanceAhead(other, walker)) continue;
+    if (ahead <= 0 || ahead > LOOK_AHEAD || !isFurtherAlong(other, walker)) continue;
     pace = Math.min(pace, other.pace + (ahead - PERSONAL_SPACE) * 3);
   }
   return Math.max(MIN_PACE, pace);
@@ -171,9 +186,7 @@ function followRoute(
     walker.mesh.rotation.y = walker.yaw;
   }
 
-  let reach = walker.pace * dt;
-  walker.stride += reach * STRIDE_PER_UNIT;
-  reach -= sidestep;
+  let reach = walker.pace * dt - sidestep;
   for (;;) {
     const next = walker.waypoints[walker.waypointIdx] ?? destination;
     const dx = next.x - position.x;
@@ -195,15 +208,10 @@ function followRoute(
   }
 }
 
-export function poseWalk(walker: Walker, floorY: number, dt: number): void {
-  const effort = Math.min(1, walker.pace / 3);
-  const swing = Math.sin(walker.stride) * effort;
-  const { position } = walker.mesh;
-  position.y += (floorY + Math.abs(swing) * 0.04 - position.y) * Math.min(1, dt * 18);
-  if (walker.leftLeg) walker.leftLeg.rotation.x = swing * 0.6;
-  if (walker.rightLeg) walker.rightLeg.rotation.x = -swing * 0.6;
-  if (walker.leftKnee) walker.leftKnee.rotation.x = Math.max(0, -swing) * 0.45;
-  if (walker.rightKnee) walker.rightKnee.rotation.x = Math.max(0, swing) * 0.45;
-  if (walker.leftArm) walker.leftArm.rotation.x = -swing * 0.5;
-  if (walker.rightArm) walker.rightArm.rotation.x = swing * 0.5;
+export function poseWalk({ mesh, gait, leftArm, rightArm }: Walker, floorY: number, dt: number): void {
+  mesh.position.y += (floorY - mesh.position.y) * Math.min(1, dt * 18);
+  if (!gait) return;
+  const armPitch = gait.step(dt, true).leftLead * ARM_SWING;
+  if (leftArm) leftArm.rotation.x = armPitch;
+  if (rightArm) rightArm.rotation.x = -armPitch;
 }

@@ -1,23 +1,8 @@
 import * as THREE from "three";
+import { CHAIR_ROLL_BACK, ROBOT_HIP_Y, type DeskSeating } from "@t3-office/protocol";
 import { createDeskRhythm, type DeskKey, type HandSide } from "./deskRhythm.ts";
 
 export type DeskActivity = "typing" | "waiting" | "failed" | "resting" | "listening";
-
-export interface DeskFit {
-  readonly deskScaleX: number;
-  readonly deskScaleZ: number;
-  readonly robotScale: number;
-  readonly chairScale: number;
-  readonly hasSideMonitors: boolean;
-}
-
-export interface DeskSeating {
-  readonly fit: DeskFit;
-  readonly seatToDesk: number;
-  readonly chairBehindSeat: number;
-  readonly rootY: number;
-  readonly seatLift: number;
-}
 
 interface Spring {
   at: number;
@@ -63,7 +48,6 @@ export interface DeskWorker {
 }
 
 export const DESK_MODEL = {
-  frontEdge: 0.662,
   keyPitchX: 0.042,
   keyRowsZ: [0.3654, 0.4089, 0.4524, 0.4959, 0.5394],
   keyTopY: 0.9175,
@@ -74,13 +58,6 @@ export const DESK_MODEL = {
   mouseFingersY: 0.899,
 } as const;
 
-const ROBOT = { shoulderY: 0.615, hipY: 0.355, chestDepth: 0.135, thighRadius: 0.072 } as const;
-const CHAIR = { cushionTop: 0.48, armrestFront: 0.183 } as const;
-
-const SHOULDER_HEIGHT = 0.99;
-const CHEST_CLEARANCE = 0.085;
-const ARMREST_CLEARANCE = 0.09;
-export const ROLL_BACK = 0.36;
 const THIGH_PITCH = -1.2;
 
 const LAP = 0;
@@ -111,19 +88,6 @@ const HAND_ORDER = "YXZ";
 
 function handTurn(pitchDown: number, yaw: number, roll: number): THREE.Quaternion {
   return new THREE.Quaternion().setFromEuler(new THREE.Euler(pitchDown - Math.PI / 2, yaw, roll, HAND_ORDER));
-}
-
-export function planDeskSeating(fit: DeskFit): DeskSeating {
-  const { deskScaleZ, robotScale, chairScale } = fit;
-  const rootY = SHOULDER_HEIGHT - ROBOT.shoulderY * robotScale;
-  const cushionY = rootY + (ROBOT.hipY - ROBOT.thighRadius) * robotScale;
-  return {
-    fit,
-    seatToDesk: DESK_MODEL.frontEdge * deskScaleZ + ROBOT.chestDepth * robotScale + CHEST_CLEARANCE,
-    chairBehindSeat: CHAIR.armrestFront * chairScale + ARMREST_CLEARANCE * robotScale,
-    rootY,
-    seatLift: cushionY / chairScale - CHAIR.cushionTop,
-  };
 }
 
 function spring(at = 0): Spring {
@@ -302,7 +266,7 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
 
   const hands = spring(LAP);
   const despair = spring();
-  const scoot = spring(ROLL_BACK);
+  const scoot = spring(CHAIR_ROLL_BACK);
   const yaw = spring();
   const lean = spring(-0.1);
   const sway = spring();
@@ -346,7 +310,7 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
     const canRollIn = isInFrontOfDesk && Math.abs(yaw.at) < 0.06 && spin.at < 0.05;
     const canRollOut = hands.at < READY + 0.1 && despair.at < 0.1;
     const isRolledIn = scoot.at < 0.06;
-    const isRolledOut = scoot.at > ROLL_BACK * 0.72;
+    const isRolledOut = scoot.at > CHAIR_ROLL_BACK * 0.72;
 
     const wantsHands = isAtDesk ? (activity === "failed" ? READY : KEYS) : LAP;
     let handsTarget: number = cheerLeft > 0 || cheer.at > 0.12 ? READY : wantsHands;
@@ -368,8 +332,8 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
     settle(spin, 0, 3.4, dt);
 
     let scootTarget = scoot.at;
-    if (isAtDesk) scootTarget = canRollIn ? 0 : ROLL_BACK;
-    else if (canRollOut) scootTarget = ROLL_BACK;
+    if (isAtDesk) scootTarget = canRollIn ? 0 : CHAIR_ROLL_BACK;
+    else if (canRollOut) scootTarget = CHAIR_ROLL_BACK;
     settle(scoot, scootTarget, 6, dt);
 
     let yawTarget = 0;
@@ -461,8 +425,8 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
   const placeTrunk = (activity: DeskActivity): void => {
     const pitch = lean.at - recoil.at * 0.45;
     pivot.rotation.set(pitch, twist.at, sway.at, HAND_ORDER);
-    hipPoint.set(0, ROBOT.hipY, 0).applyQuaternion(pivot.quaternion);
-    pivot.position.set(-hipPoint.x, ROBOT.hipY - hipPoint.y, -hipPoint.z);
+    hipPoint.set(0, ROBOT_HIP_Y, 0).applyQuaternion(pivot.quaternion);
+    pivot.position.set(-hipPoint.x, ROBOT_HIP_Y - hipPoint.y, -hipPoint.z);
     const highestHand = Math.min(1, Math.max(arms[0]!.lift.at, arms[1]!.lift.at));
     const dip = Math.max(0, -bounce.at);
     head.position.y =
@@ -609,7 +573,7 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
       );
     },
     get isRolledBack() {
-      return scoot.at > ROLL_BACK * 0.9;
+      return scoot.at > CHAIR_ROLL_BACK * 0.9;
     },
     get strokeCount() {
       return rhythm.strokeCount;
@@ -631,7 +595,7 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
     sitDown(): void {
       for (const joint of Object.values(springs)) Object.assign(joint, spring());
       hands.at = LAP;
-      scoot.at = ROLL_BACK;
+      scoot.at = CHAIR_ROLL_BACK;
       pose("resting", 0, 0);
     },
   };

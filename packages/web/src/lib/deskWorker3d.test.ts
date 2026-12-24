@@ -9,7 +9,6 @@ import { NO_DETOUR, type Walker, getWalkerLimbs } from "./agentWalk3d.ts";
 import { DESK_MODEL, type DeskActivity } from "./deskWorker3d.ts";
 import { getModelPrototypeParts, preloadOfficeModels } from "./modelLoader.ts";
 import { type AnimatedAgentRig, buildOfficeWorld3D, createDepartingAgentMesh } from "./office3dBuilder.ts";
-import { CAB, createVehicleRide } from "./vehicleRide.ts";
 
 const MODELS_DIR = path.resolve(import.meta.dirname, "../../public/models");
 const FRAME = 1 / 60;
@@ -326,14 +325,11 @@ describe.each(["main", "cubicle"] as const)("an agent at the %s desk", (place) =
       waypointIdx: 0,
       speed: 4,
       pace: 0,
-      stride: 0,
       yaw: 0,
       detour: NO_DETOUR,
     };
     const agent: Parameters<typeof takeChair>[0] = {
       ...walker,
-      ride: createVehicleRide(CAB, [], 3),
-      seat: CAB.seats[0]!,
       boarding: { phase: "atDesk" },
     };
     const joints = ["HeadPivot", "LeftHandPivot", "RightHandPivot", "LeftKneePivot"].map(

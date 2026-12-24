@@ -7,7 +7,7 @@ const DT = 1 / 60;
 function createWalker(start: WalkPoint, waypoints: readonly WalkPoint[], speed = 4.4): Walker {
   const mesh = new THREE.Group();
   mesh.position.set(start.x, 0, start.z);
-  return { ...getWalkerLimbs(mesh), mesh, waypoints, waypointIdx: 0, speed, pace: 0, stride: 0, yaw: 0, detour: NO_DETOUR };
+  return { ...getWalkerLimbs(mesh), mesh, waypoints, waypointIdx: 0, speed, pace: 0, yaw: 0, detour: NO_DETOUR };
 }
 
 function walkAll(
