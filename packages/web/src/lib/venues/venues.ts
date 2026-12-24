@@ -122,7 +122,7 @@ export class Venues implements Fixture {
   }
 
   get homes(): readonly LivingVenue[] {
-    return this.#living.filter(({ resident }) => resident);
+    return this.#living.filter(({ tenant }) => tenant);
   }
 
   get colliders(): readonly Collider[] {

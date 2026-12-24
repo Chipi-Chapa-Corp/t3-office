@@ -3,6 +3,7 @@ import type { Quad } from "../world/plan.ts";
 export type Spot = readonly [across: number, out: number];
 
 const CELL = 0.15;
+const A_FRAME = 200;
 const NEIGHBOURS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
 const apart = (a: Spot, b: Spot) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
@@ -13,7 +14,7 @@ export class Ways {
   readonly #columns: number;
   readonly #rows: number;
   readonly #known = new Map<number, boolean>();
-  #connected: ReadonlyMap<number, number> | null = null;
+  #floor: ReadonlyMap<number, number> = new Map();
 
   constructor(parts: readonly Quad[], isFree: (spot: Spot) => boolean) {
     const isInside = ([x, z]: Spot) => parts.some(({ x0, x1, z0, z1 }) => x > x0 && x < x1 && z > z0 && z < z1);
@@ -33,18 +34,18 @@ export class Ways {
     return this.#straighten(from, [...cells.map((cell) => this.#middleOf(cell)), ...goal]);
   }
 
-  get #floor(): ReadonlyMap<number, number> {
-    if (this.#connected) return this.#connected;
-    const seen = new Set<number>();
-    let largest: ReadonlyMap<number, number> = new Map();
+  *survey(): Generator<void> {
     for (let cell = 0; cell < this.#columns * this.#rows; cell += 1) {
-      if (seen.has(cell) || !this.#isOpen(cell)) continue;
+      this.#isOpen(cell);
+      if (cell % A_FRAME === 0) yield;
+    }
+    const seen = new Set<number>();
+    for (const [cell, isOpen] of this.#known) {
+      if (!isOpen || seen.has(cell)) continue;
       const area = this.#flood(cell);
       for (const reached of area.keys()) seen.add(reached);
-      if (area.size > largest.size) largest = area;
+      if (area.size > this.#floor.size) this.#floor = area;
     }
-    this.#connected = largest;
-    return largest;
   }
 
   #flood(start: number): Map<number, number> {

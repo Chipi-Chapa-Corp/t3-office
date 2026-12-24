@@ -9,6 +9,7 @@ import { bendLegs, lowerOnto } from "../sitting3d.ts";
 import { STILL } from "../world/sways.ts";
 import type { LivingVenue } from "./livingVenue.ts";
 import type { Errand } from "./venue.ts";
+import type { Ways } from "./ways.ts";
 
 const PACE = 1.15;
 const CALMLY = 0.4;
@@ -40,9 +41,9 @@ class Resident {
     this.#gait = createGait(gaitBody);
   }
 
-  step(living: LivingVenue, errand: Errand, focus: THREE.Vector3, clock: number, dt: number): void {
+  step(living: LivingVenue, ways: Ways, errand: Errand, focus: THREE.Vector3, clock: number, dt: number): void {
     const { position } = this.#root;
-    if (errand.at.some((value, axis) => value !== this.#errand.at[axis])) this.#way = living.wayBetween(position, errand.at);
+    if (errand.at.some((value, axis) => value !== this.#errand.at[axis])) this.#way = ways.between(living.spotOf(position), [errand.at[0], errand.at[2]]).map(([across, out]) => living.floorAt([across, 0, out]));
     this.#errand = errand;
     const { x, z } = position;
     this.#walkOn(dt);
@@ -51,7 +52,8 @@ class Resident {
     const facing = living.facing(turn);
     const spot = living.floorAt(at);
     const chair = hasArrived && posture ? { floor: spot.y, height: at[1], posture, x: spot.x, z: spot.z, yaw: facing } : null;
-    this.#seating.move(position, this.#walker, chair, false, this.#yaw, this.#body, chair && !this.#seating.isDown ? dt * CALMLY : dt);
+    const isLed = this.#seating.move(position, this.#walker, chair, false, this.#yaw, this.#body, chair && !this.#seating.isDown ? dt * CALMLY : dt);
+    if (!isLed) position.copy(this.#walker);
     if (this.#seating.isDown) this.#walker.copy(position);
     const [dx, dz] = [position.x - x, position.z - z];
     const isWalking = !this.#seating.isDown && Math.hypot(dx, dz) > 0.3 * dt;
@@ -116,11 +118,11 @@ export class Residents {
       this.#home.delete(living);
     }
     for (const living of homes) {
-      const { resident, errand } = living;
-      if (!resident || !errand) continue;
-      const known = this.#home.get(living) ?? new Resident(living, encodeLook(resident.look), errand, crowd);
+      const { tenant, errand } = living;
+      if (!tenant || !errand) continue;
+      const known = this.#home.get(living) ?? new Resident(living, encodeLook(tenant.resident.look), errand, crowd);
       this.#home.set(living, known);
-      known.step(living, errand, focus, clock, dt);
+      known.step(living, tenant.ways, errand, focus, clock, dt);
     }
   }
 

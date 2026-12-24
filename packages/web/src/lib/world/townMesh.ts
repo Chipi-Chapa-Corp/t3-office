@@ -154,6 +154,6 @@ function wrapBlock({ x, z, stone, glass, shade }: RaisedBlock): THREE.Mesh[] {
 export function wrapTown(blocks: readonly RaisedBlock[]): THREE.Group {
   signs.value ??= paintSigns();
   const root = new THREE.Group();
-  root.add(...blocks.flatMap(wrapBlock));
+  for (const part of blocks.flatMap(wrapBlock)) root.add(part);
   return root;
 }
