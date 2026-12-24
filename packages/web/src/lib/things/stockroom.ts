@@ -1,36 +1,61 @@
 import type { Collider, ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
-import { KitBatch } from "../world/kitBatch.ts";
+import { VENUES } from "../venues/index.ts";
 import type { Kit } from "../world/kitMesh.ts";
-import { GOODS, goodSpec, type LooseGood, type Shelves } from "./goods.ts";
+import { goodSpec, isGood, type LooseGood, partsOf, type Shelves } from "./goods.ts";
+import { KitMix, unpacked } from "./kitMix.ts";
 import { matrixOf } from "./spots.ts";
 import { AT_REST } from "./thing.ts";
 import type { ThingStore } from "./thingStore.ts";
 
-const isGood = (id: string): boolean => id.startsWith(`${GOODS}:`);
+const isVenue = (pack: string): boolean => VENUES.some(({ name }) => name === pack);
+const packOf = (id: string): string => unpacked(partsOf(id).asset).pack;
 
 export class Stockroom {
   readonly root = new THREE.Group();
   readonly #store: ThingStore;
-  readonly #sections = new Map<"office" | "town", Shelves>();
+  readonly #sections = new Map<string, Shelves>();
+  readonly #packs = new Map<string, Kit>();
   readonly #isAway = (id: string): boolean => this.#store.get(id) !== null;
+  #abroad: ReadonlySet<string> = new Set();
+  #town: Kit | null = null;
   #lit: readonly string[] = [];
-  #batch: KitBatch | null = null;
+  #mix: KitMix | null = null;
 
   constructor(store: ThingStore) {
     this.#store = store;
-  }
-
-  get isOpen(): boolean {
-    return this.#sections.has("town");
   }
 
   get bodies(): readonly Collider[] {
     return [...this.#sections.values()].flatMap((shelves) => shelves.bodies(this.#isAway));
   }
 
-  stock(section: "office" | "town", shelves: Shelves): void {
+  get packsAbroad(): ReadonlySet<string> {
+    return this.#abroad;
+  }
+
+  readonly kitOf = (pack: string): Kit | null => (pack === "" ? this.#town : (this.#packs.get(pack) ?? null));
+
+  isStillToCome(id: string): boolean {
+    if (!isGood(id)) return false;
+    const pack = packOf(id);
+    return pack === "" ? !this.#sections.has("town") : isVenue(pack) && !this.#packs.has(pack);
+  }
+
+  open(pack: string, kit: Kit): void {
+    this.#packs.set(pack, kit);
+  }
+
+  close(pack: string): void {
+    this.#packs.delete(pack);
+  }
+
+  stock(section: string, shelves: Shelves): void {
     this.#sections.set(section, shelves);
+  }
+
+  clear(section: string): void {
+    this.#sections.delete(section);
   }
 
   near(x: number, z: number, reach: number): readonly LooseGood[] {
@@ -46,29 +71,31 @@ export class Stockroom {
     return null;
   }
 
-  lay(kit: Kit | null, noticed: Iterable<string>): void {
+  lay(town: Kit | null, noticed: Iterable<string>): void {
+    this.#town = town;
     const lit = [...noticed].flatMap((id) => {
       const home = this.#isAway(id) ? null : this.homeOf(id);
-      return home ? [{ id, home, piece: goodSpec(id)!.pieces(AT_REST)[0]! }] : [];
+      return home ? [{ id, home, spec: goodSpec(id)! }] : [];
     });
-    this.#batch?.dispose();
+    this.#mix?.dispose();
     this.root.clear();
-    this.#batch = kit && lit.length > 0 ? new KitBatch(kit, lit.map(({ piece: { asset } }) => ({ asset, x: 0, y: 0, z: 0, rotY: 0, scale: 1, isShadowless: true })), "shop") : null;
-    this.#lit = this.#batch ? lit.map(({ id }) => id) : [];
-    if (this.#batch) this.root.add(this.#batch.root);
-    this.#lit.forEach((_, i) => this.#batch!.pose(i, matrixOf(lit[i]!.home).multiply(lit[i]!.piece.matrix!)));
+    this.#lit = lit.map(({ id }) => id);
+    this.#mix = new KitMix(this.kitOf, lit.map(({ spec }) => ({ asset: spec.model, x: 0, y: 0, z: 0, rotY: 0, scale: 1, tint: spec.paints[0]!, isShadowless: true })), "shop");
+    this.root.add(this.#mix.root);
+    lit.forEach(({ home, spec }, i) => this.#mix!.pose(i, matrixOf(home).multiply(spec.pieces(AT_REST)[0]!.matrix!)));
     this.root.updateMatrixWorld(true);
-    const missing = [...[...this.#store.entries()].flatMap(([id]) => (isGood(id) ? [id] : [])), ...this.#lit];
-    for (const shelves of this.#sections.values()) shelves.empty(missing);
+    const away = [...this.#store.entries()].flatMap(([id]) => (isGood(id) ? [id] : []));
+    this.#abroad = new Set(away.map(packOf).filter(isVenue));
+    for (const shelves of this.#sections.values()) shelves.empty([...away, ...this.#lit]);
   }
 
   shine(id: string, strength: number): boolean {
-    const index = this.#lit.indexOf(id);
-    if (index >= 0) this.#batch!.shine(index, strength);
-    return index >= 0;
+    const slot = this.#lit.indexOf(id);
+    if (slot >= 0) this.#mix!.shine(slot, strength);
+    return slot >= 0;
   }
 
   dispose(): void {
-    this.#batch?.dispose();
+    this.#mix?.dispose();
   }
 }

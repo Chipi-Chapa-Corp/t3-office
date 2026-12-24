@@ -484,7 +484,6 @@ export const SHOP_PROPS = {
   window_bike: () => {
     const a = new Carver(340, 0.3);
     a.box([1.4, 0.5, 0.2], [0, 0, 0.1], OAK, 0.015);
-    a.at([0, 0, 0.2], [0, 0, 0.12], () => bicycle(a, 0x3f7f8c));
     return a;
   },
   window_curios: () => {

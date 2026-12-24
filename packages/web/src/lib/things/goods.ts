@@ -176,7 +176,8 @@ export class Shelves {
     const missing = new Map<string, PackedGood[]>();
     for (const id of away) {
       const { shelf, good } = partsOf(id);
-      const taken = this.#byName.get(shelf) && this.#kit.goodsOf(this.#byName.get(shelf)!.placement.asset)[good];
+      const known = this.#byName.get(shelf);
+      const taken = known && this.#kit.goodsOf(known.placement.asset)[good];
       if (taken) missing.set(shelf, [...(missing.get(shelf) ?? []), taken]);
     }
     for (const name of new Set([...this.#emptied, ...missing.keys()])) {

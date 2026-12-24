@@ -18,6 +18,7 @@ const ON_TABLE = 0.77;
 const ON_SHOP_COUNTER = 0.993;
 const BUS_STOP_FLOOR = 0.05;
 const ON_SECOND_ROW = 0.805;
+const ON_THE_PLINTH = 0.2;
 const SPLASHES = { many: 12, from: 0.9, apart: 0.17 } as const;
 const COINS = { heaps: 8, each: 2 } as const;
 const ON_THE_RIM = { radius: 2.35, height: 0.632 } as const;
@@ -97,6 +98,7 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
     { kind: "frisbee", at: [-1.35, 0, 0.75] },
   ],
   snack_counter: [0, 1, 2, 3].map((i): Good => ({ kind: "popcorn", at: [-0.68 + i * 0.17, ON_SHOP_COUNTER, 0.14 + (i % 2) * 0.05], rotY: i * 0.4 })),
+  window_bike: [{ kind: "bicycle", at: [0, ON_THE_PLINTH, 0], rotY: LENGTHWAYS + 0.12 }],
   ...GUITARS_ON,
 };
 

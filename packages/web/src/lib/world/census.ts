@@ -34,7 +34,7 @@ export interface Site {
   readonly things: readonly ThingHome[];
 }
 
-export function takeCensus(sites: readonly Site[], { models }: PackedKit, within: Quad, answerOf: (model: string) => Answer = answerTo, goodsAnswer: "take" | "owes take" = "take"): Counted[] {
+export function takeCensus(sites: readonly Site[], { models }: PackedKit, within: Quad, answerOf: (model: string) => Answer = answerTo): Counted[] {
   const byName = new Map(models.map((model) => [model.name, model]));
   const goodsOf = (asset: string): PackedModel[] => {
     const goods: PackedModel[] = [];
@@ -54,7 +54,7 @@ export function takeCensus(sites: readonly Site[], { models }: PackedKit, within
       if (!isWhole) count({ place, what: asset, on: null, answer: answerOf(asset) });
       for (const { good } of goods) {
         const height = y + good!.foot[1];
-        count({ place, what: GOOD_KINDS[good!.kind as GoodKind].name, on: asset, answer: height > ARM_REACH ? "out of reach" : goodsAnswer });
+        count({ place, what: GOOD_KINDS[good!.kind as GoodKind].name, on: asset, answer: height > ARM_REACH ? "out of reach" : "take" });
       }
     }
     for (const { id } of things) count({ place, what: specOf(id)!.name, on: kindOf(id), answer: "take" });

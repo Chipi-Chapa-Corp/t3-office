@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { TuneName } from "../boombox/tunes.ts";
 import { ColliderField } from "../colliderField.ts";
 import type { Lamp } from "../world/beam.ts";
-import { KitBatch } from "../world/kitBatch.ts";
+import type { KitBatch } from "../world/kitBatch.ts";
 import type { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
@@ -14,6 +14,7 @@ import { homeSpot } from "./homes.ts";
 import { Nets } from "./nets.ts";
 import { type Outline, outlineOf } from "./outline.ts";
 import { collideThing, matrixOf, restingAs } from "./spots.ts";
+import { KitMix } from "./kitMix.ts";
 import { Stockroom } from "./stockroom.ts";
 import { Surface } from "./surface.ts";
 import { AT_REST, type Leaning, type Press, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
@@ -141,7 +142,7 @@ export class ThingStage {
   #goals: readonly Goal[] = [];
   readonly #shelves = new Map<string, { readonly batch: KitBatch; readonly index: number }>();
   readonly goods: Stockroom;
-  #moved: KitBatch | null = null;
+  #moved: KitMix | null = null;
   #resting: readonly FoundThing[] = [];
   #flying: readonly FlyingThing[] = [];
   #sunk: readonly FoundThing[] = [];
@@ -256,8 +257,18 @@ export class ThingStage {
     this.#drawn = null;
   }
 
-  stock(section: "office" | "town", shelves: Shelves): void {
+  stock(section: string, shelves: Shelves): void {
     this.goods.stock(section, shelves);
+    this.#drawn = null;
+  }
+
+  unstock(section: string): void {
+    this.goods.clear(section);
+    this.#drawn = null;
+  }
+
+  openPack(pack: string, kit: Kit): void {
+    this.goods.open(pack, kit);
     this.#drawn = null;
   }
 
@@ -365,7 +376,7 @@ export class ThingStage {
     this.#carried = carried;
     this.#settled = settled;
     this.#colliders = new ColliderField([...[...resting, ...landed].flatMap(({ colliders }) => colliders), ...this.goods.bodies]);
-    if (kit) this.#draw(kit, placements);
+    this.#draw(placements);
     for (const { spec, first, place, motion } of settled) this.#pose(spec, first, place, motion);
     this.animate();
     return true;
@@ -478,12 +489,12 @@ export class ThingStage {
     return origin && moveSpot(spot, origin, 1);
   }
 
-  #draw(kit: Kit, placements: readonly Placement[]): void {
+  #draw(placements: readonly Placement[]): void {
     this.#moved?.dispose();
     this.root.clear();
     this.root.add(this.goods.root);
-    this.#moved = placements.length > 0 ? new KitBatch(kit, placements, "street") : null;
-    if (this.#moved) this.root.add(this.#moved.root);
+    this.#moved = new KitMix(this.goods.kitOf, placements, "street");
+    this.root.add(this.#moved.root);
     this.root.updateMatrixWorld(true);
   }
 }

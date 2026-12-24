@@ -100,7 +100,7 @@ export class Shops extends ShopRooms {
     super(buildings);
     this.posts = this.list.map((shop, i) => postOf(shop, fittings[i]!));
     this.wares = stockOn(this.fittings.flat().map(({ placement }) => placement));
-    this.venues = new Venues(this.list);
+    this.venues = new Venues(this.list, (x, z) => this.roomAt(x, z));
     this.#stocked = this.list.filter((_, i) => stockOn(this.fittings[i]!.map(({ placement }) => placement)).length > 0);
     this.#doors = this.list.map(hangDoor);
     this.#isDetailed = this.list.map(() => true);
@@ -137,6 +137,7 @@ export class Shops extends ShopRooms {
     const goods = new KitBatch(kit, this.fittings.flat().map(({ placement }) => placement), "shop");
     const shelved = new KitBatch(kit, this.wares.map((home) => ({ ...placeHome(home), isShadowless: true })), "shop");
     things.attachHomes(this.wares, shelved, 0);
+    this.venues.attach(things);
     const leaves = new KitBatch(kit, this.#doors.map(swungLeaf), "street");
     const pane = new THREE.PlaneGeometry(PANE.w, PANE.y1 - PANE.y0).translate(PANE.x, (PANE.y0 + PANE.y1) / 2, 0);
     const panes = new THREE.InstancedMesh(pane, shopGlass, this.#doors.length);

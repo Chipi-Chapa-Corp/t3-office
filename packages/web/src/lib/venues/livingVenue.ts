@@ -4,6 +4,7 @@ import type { BenchStore } from "../benchStore.ts";
 import { ColliderField } from "../colliderField.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
+import { Shelves } from "../things/goods.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import { type Fixture, KitBatch } from "../world/kitBatch.ts";
@@ -59,6 +60,7 @@ export class LivingVenue {
   readonly post: Stance;
   readonly seats: TownSeats;
   readonly colliders: ColliderField;
+  readonly shelves: Shelves;
   readonly #name: string;
   readonly #shop: Shop;
   readonly #fixtures: readonly Fixture[];
@@ -72,12 +74,14 @@ export class LivingVenue {
   #bends = new Map<string, (skeleton: Skeleton) => void>();
   #direction: { readonly spot: Stance; readonly pose: KeeperPose } | null = null;
 
-  constructor(name: string, shop: Shop, { venue, kit, solids }: OpenVenue, benches: BenchStore) {
+  constructor(name: string, shop: Shop, { venue, kit, solids }: OpenVenue, benches: BenchStore, roomAt: (x: number, z: number) => Shop | null) {
     const room = roomOf(shop);
     const { pieces, moving, panes, seats, keys, keeper, lights } = venue.furnish(room);
     const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(shop, piece));
     const batch = new KitBatch(kit, placements, "shop");
     this.#name = `${name}-${shop.building.seed}`;
+    this.shelves = new Shelves(kit, roomAt, name);
+    this.shelves.add(placements, batch);
     this.#shop = shop;
     this.#benches = benches;
     this.#keys = keys;
