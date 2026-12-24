@@ -15,11 +15,12 @@ import { STREET_PROPS } from "./street.ts";
 import { TOWN_PROPS } from "./townProps.ts";
 import { carveFleet } from "./vehicles/fleetProps.ts";
 import { carvePigeon } from "../pigeons/pigeonModel.ts";
-import { carveThings } from "../things/catalog.ts";
+import { assembleThings, carveThings } from "../things/catalog.ts";
 
 export const WORKSHOPS = {
   town: () => [
-    ...carveRecipes({ ...OFFICE_PROPS, ...CITY_PROPS, ...PARK_PROPS, ...BIRD_PROPS, ...TOWN_PROPS, ...CELLAR_PROPS, ...carveThings(), ...carvePigeon() }),
+    ...carveRecipes({ ...OFFICE_PROPS, ...CITY_PROPS, ...PARK_PROPS, ...BIRD_PROPS, ...TOWN_PROPS, ...CELLAR_PROPS, ...carvePigeon() }),
+    ...assembleThings(carveRecipes(carveThings())),
     ...Object.entries(STREET_PROPS).map(([name, make]): [string, PackedGeometry] => [name, make().build()]),
     ...Object.entries(FLORA_RECIPES).map(([name, make]): [string, PackedGeometry] => [name, make()]),
   ],

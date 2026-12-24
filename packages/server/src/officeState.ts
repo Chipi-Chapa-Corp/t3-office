@@ -215,6 +215,7 @@ export class OfficeState {
         this.#externalIdByAvatar.set(existing.id, options.externalUserId);
       }
       existing.look = this.#looks.lookOf(options.externalUserId ?? options.id, options.name);
+      existing.doNotDisturb = this.#looks.isUndisturbed(options.externalUserId ?? options.id);
       return existing;
     }
     const remembered = options.externalUserId
@@ -260,11 +261,10 @@ export class OfficeState {
       stance: null,
       carriedFurnitureKind: null,
       carriedAgentZoneId: null,
-      heldSprayColor: null,
       holdingMop: false,
-      vehicle: null,
       stunnedUntil: null,
       fallsForward: false,
+      doNotDisturb: this.#looks.isUndisturbed(options.externalUserId ?? options.id),
       voiceSource: options.voiceSource ?? "browser",
       personalT3HostId: remembered?.personalT3HostId ?? null,
     };
@@ -286,6 +286,7 @@ export class OfficeState {
     const avatar: AvatarState = {
       ...saved,
       look: this.#looks.lookOf(externalUserId, saved.name),
+      doNotDisturb: this.#looks.isUndisturbed(externalUserId),
       holdingPtt: false,
       typing: false,
       drinking: false,
@@ -359,7 +360,7 @@ export class OfficeState {
 
   takeStance(id: string, stance: Stance): AvatarState | null {
     const avatar = this.#avatars.get(id);
-    if (!avatar || !canGesture(avatar) || avatar.sittingOnId !== null || avatar.vehicle !== null || this.isStunned(id)) return null;
+    if (!avatar || !canGesture(avatar) || avatar.sittingOnId !== null || this.isStunned(id)) return null;
     avatar.stance = avatar.stance === stance ? null : stance;
     return avatar;
   }
@@ -384,6 +385,14 @@ export class OfficeState {
     avatar.look = look;
     const externalUserId = this.#externalIdByAvatar.get(id);
     if (externalUserId) this.#looks.remember(externalUserId, look);
+    return avatar;
+  }
+
+  setDoNotDisturb(id: string, active: boolean): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    avatar.doNotDisturb = active;
+    this.#looks.setUndisturbed(this.#externalIdByAvatar.get(id) ?? id, active);
     return avatar;
   }
 
@@ -417,7 +426,6 @@ export class OfficeState {
     avatar.carriedFurnitureKind = kind;
     if (kind !== null) {
       avatar.carriedAgentZoneId = null;
-      avatar.heldSprayColor = null;
       avatar.holdingMop = false;
       this.#getUp(avatar);
     }
@@ -436,21 +444,8 @@ export class OfficeState {
     avatar.carriedAgentZoneId = zoneId;
     if (zoneId !== null) {
       avatar.carriedFurnitureKind = null;
-      avatar.heldSprayColor = null;
       avatar.holdingMop = false;
       this.#getUp(avatar);
-    }
-    return avatar;
-  }
-
-  setHeldSpray(id: string, color: string | null): AvatarState | null {
-    const avatar = this.#avatars.get(id);
-    if (!avatar) return null;
-    avatar.heldSprayColor = color;
-    if (color !== null) {
-      avatar.holdingMop = false;
-      avatar.heldDrink = null;
-      avatar.drinking = false;
     }
     return avatar;
   }
@@ -461,21 +456,10 @@ export class OfficeState {
     avatar.holdingMop = active;
     if (active) {
       this.#dropCarriedAgent(avatar);
-      avatar.heldSprayColor = null;
       avatar.heldDrink = null;
       avatar.drinking = false;
       avatar.carriedFurnitureKind = null;
       avatar.carriedAgentZoneId = null;
-    }
-    return avatar;
-  }
-
-  setVehicle(id: string, vehicle: AvatarState["vehicle"]): AvatarState | null {
-    const avatar = this.#avatars.get(id);
-    if (!avatar) return null;
-    avatar.vehicle = vehicle;
-    if (vehicle !== null) {
-      this.#getUp(avatar);
     }
     return avatar;
   }
@@ -485,20 +469,7 @@ export class OfficeState {
     if (!avatar || avatar.carriedFurnitureKind || avatar.carriedAgentZoneId) return null;
     avatar.heldDrink = null;
     avatar.drinking = false;
-    avatar.heldSprayColor = null;
     avatar.holdingMop = false;
-    avatar.vehicle = null;
-    return avatar;
-  }
-
-  crashVehicle(id: string, durationMs = 2200, now = Date.now()): AvatarState | null {
-    const avatar = this.#avatars.get(id);
-    if (!avatar) return null;
-    avatar.vehicle = null;
-    avatar.elev = 0;
-    avatar.stunnedUntil = now + durationMs;
-    avatar.fallsForward = false;
-    this.#getUp(avatar);
     return avatar;
   }
 
@@ -509,7 +480,6 @@ export class OfficeState {
   flingAvatar(id: string, fallsForward: boolean, now = Date.now()) {
     const avatar = this.#avatars.get(id);
     if (!avatar || this.isStunned(id, now)) return null;
-    avatar.vehicle = null;
     this.#flungUntil.set(id, now + CAR_FLIGHT_MS);
     return this.stunAvatar(id, now + CAR_KNOCKDOWN_MS, fallsForward);
   }
