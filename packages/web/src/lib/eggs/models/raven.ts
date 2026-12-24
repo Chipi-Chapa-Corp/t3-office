@@ -1,5 +1,6 @@
 import { blade, BodyForm, oval, type Station } from "../../world/bodyForm.ts";
 import { Carver } from "../../world/carver.ts";
+import type { Skin } from "../../world/mesh.ts";
 import { LACQUER_CODE, type Vec } from "../../world/sculptor.ts";
 import { SIDES } from "../../world/shopJoinery.ts";
 
@@ -37,7 +38,7 @@ export function raven(): Carver {
   }
   for (const side of SIDES) {
     const facing = (around: number) => (side > 0 ? around : 1 - around);
-    const plume = (from: readonly [number, number], to: readonly [number, number], wide: number, lift: number, skin: typeof COAL | typeof SHEEN) => {
+    const plume = (from: readonly [number, number], to: readonly [number, number], wide: number, lift: number, skin: Skin) => {
       const row = (share: number, width: number) => [from[0] + (to[0] - from[0]) * share, facing(from[1] + (to[1] - from[1]) * share), width] as const;
       body.plume(a, [row(0, 0), row(0.12, wide * 0.8), row(0.86, wide * 0.8), row(1, 0)], lift, 0.0035, skin);
     };
