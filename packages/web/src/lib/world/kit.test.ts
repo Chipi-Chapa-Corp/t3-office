@@ -69,7 +69,7 @@ it("keeps the shared buffers when one of several batches goes away", () => {
 describe("a kit that grows", () => {
   const EYE = new THREE.Vector3();
   const stand = (asset: string, x: number) => ({ asset, x, y: 0, z: 0, rotY: 0, scale: 1 });
-  const cornersOf = (mesh: THREE.BatchedMesh, i: number) => {
+  const cornersOf = (mesh: KitMesh, i: number) => {
     const { start, count } = mesh.getGeometryRangeAt(mesh.getGeometryIdAt(i))!;
     const [spots, index] = [mesh.geometry.getAttribute("position"), mesh.geometry.getIndex()!];
     return Array.from({ length: count }, (_, k) => new THREE.Vector3().fromBufferAttribute(spots, index.getX(start + k)).toArray());
