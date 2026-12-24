@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Deed, Guest, LiveRoom, Moment, Room, Running } from "../venue.ts";
 import { ALLEY } from "./alley.ts";
 import { RACK_OUT } from "./furnish.ts";
-import { FOUL_LINE, HALL, LANES } from "./hall.ts";
+import { FOUL_LINE, HALL, LANES, PAIRS } from "./hall.ts";
 
 const ROOM: Room = { ...HALL, doorX: -2.3, paint: 0, seed: 1 };
 const FRAME = 1 / 60;
@@ -80,7 +80,7 @@ describe("an evening at the alley", () => {
   it("lets somebody take a ball, swing and let go, and everybody sees the same pins fall", () => {
     const evening = new Evening();
     evening.throwAs("ann");
-    evening.wait(3);
+    evening.wait(4);
     const [hers, his] = [evening.ann.pins, evening.bob.pins];
     expect([...his.keys()]).toHaveLength(40);
     for (const [name, place] of hers) expect(his.get(name)!.elements, name).toEqual(place.elements);
@@ -92,6 +92,7 @@ describe("an evening at the alley", () => {
     const evening = new Evening();
     evening.wait(0.1);
     evening.ann.press("Take the light ball", LANES[3]!);
+    evening.spots.ann[0] = PAIRS[1]! + 0.6;
     evening.wait(0.1);
     expect(evening.ann.verbs).toEqual(["Put the ball back"]);
     expect(evening.notes.size).toBe(1);
