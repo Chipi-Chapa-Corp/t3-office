@@ -147,6 +147,7 @@ describe("a guitar somebody else plays", () => {
     const sounds = new Proxy({}, { get: (_, name: string) => () => heard.push(name) }) as OfficeSoundEngine;
     const store = new ThingStore();
     const things = new Things(store, () => undefined, () => sounds, () => undefined);
+    things.listen();
     vi.spyOn(things.bearers, "carriageOf").mockReturnValue({ matrix: new THREE.Matrix4().makeTranslation(HERE.x + distance, 1, HERE.z), motion: AT_REST });
     const { world } = standWith([]);
     things.live(world);

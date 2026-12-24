@@ -3359,6 +3359,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     scene.environmentIntensity = 0.6;
     const worldStage = new WorldStage(scene, camera, renderer, atmosphere);
     scene.add(things.stage.root);
+    things.listen();
     const walkerSpot = new THREE.Vector3();
     const viewpoint = new Viewpoint(
       renderer.domElement,

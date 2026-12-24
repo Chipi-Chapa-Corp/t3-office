@@ -31,7 +31,10 @@ export class Things {
       if (loudness > 0) spec.sound(sounds(), bump, loudness);
     });
     this.hands = new ThingHands(store, this.stage, carriageOf, send, sounds);
-    store.listen((id, what) => this.#hear(id, what));
+  }
+
+  listen(): void {
+    this.#store.listen((id, what) => this.#hear(id, what));
   }
 
   live(world: HandsWorld): void {
