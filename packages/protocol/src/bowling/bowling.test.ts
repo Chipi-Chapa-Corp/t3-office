@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LANE } from "./lane.ts";
-import { FULL_RACK, Roll, ROLL_STEPS_PER_SECOND } from "./roll.ts";
+import { FULL_RACK, Roll } from "./roll.ts";
 import { framesOf, isGameOver, isTurnOver } from "./score.ts";
 import { readShot, type ShotRecord } from "./shot.ts";
 

@@ -1,6 +1,6 @@
 import type { Look } from "@t3-office/protocol";
 import { type Vec, mix } from "../world/sculptor.ts";
-import { type Bind, type Bone, type Ring, collapse, profile, rigid, smooth } from "./form.ts";
+import { type Bind, type Bone, type Ring, collapse, profile, smooth } from "./form.ts";
 
 export type Side = -1 | 1;
 export const SIDES: readonly Side[] = [-1, 1];
