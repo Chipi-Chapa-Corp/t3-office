@@ -23,19 +23,22 @@ import {
 import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
 import {
-  BoardShownSchema,
-  BoardWrittenSchema,
-  DrawLineSchema,
-  LineDrawnSchema,
-  MarkUndoneSchema,
+  AddBoardFileSchema,
+  BoardChangedSchema,
+  BoardFileAddedSchema,
+  BoardOpenedSchema,
+  BoardPicturedSchema,
+  BoardPointedSchema,
+  ChangeBoardSchema,
+  FinishSketchSchema,
+  PictureBoardSchema,
+  PointOnBoardSchema,
+  SketchWantedSchema,
   StepToBoardSchema,
-  UndoOnBoardSchema,
   WatchBoardsSchema,
-  WipeBoardSchema,
-  WriteOnBoardSchema,
 } from "./whiteboard.ts";
 import { PagePicturedSchema, PagesShownSchema, SharePagesSchema, WatchPagesSchema } from "./pages.ts";
-import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, SnapThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type ThingRequest, type ThingSignal } from "./things.ts";
+import { CountThingSchema, CourseSchema, DriveThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, SnapThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type DriveThing, type ThingRequest, type ThingSignal } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -115,6 +118,7 @@ export const JanitorPhaseSchema = z.enum([
   "scrubbing",
   "returning_mop",
   "returning_bed",
+  "lying_down",
   "unconscious",
   "recovering",
 ]);
@@ -124,6 +128,8 @@ export const JANITOR_ID = "npc:janitor";
 export const JANITOR_KNOCKOUT_MS = 60_000;
 export const JANITOR_FALL_MS = 700;
 export const JANITOR_RECOVER_MS = 2_600;
+export const JANITOR_LIE_DOWN_MS = 10_000;
+export const JANITOR_GET_UP_MS = 7_200;
 
 export const JanitorKnockoutSchema = z.object({
   angle: z.number(),
@@ -636,6 +642,13 @@ export const ComposerDraftStateSchema = z.object({
 });
 export type ComposerDraftState = z.infer<typeof ComposerDraftStateSchema>;
 
+export const PerchSchema = z.object({
+  vehicle: z.string().regex(/^[a-z_]+[-:][a-z0-9_-]{1,64}$/),
+  ahead: z.number().min(-6).max(6),
+  side: z.number().min(-2).max(2),
+});
+export type Perch = z.infer<typeof PerchSchema>;
+
 export const AvatarStateSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -644,6 +657,7 @@ export const AvatarStateSchema = z.object({
   x: z.number(),
   y: z.number(),
   elev: z.number().default(0),
+  perch: PerchSchema.nullable().default(null),
   floor: z.number().int().nonnegative().default(0),
   facing: FacingSchema,
   activeZoneId: z.string().nullable(),
@@ -720,6 +734,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   PutThingSchema,
   KickThingSchema,
   CountThingSchema,
+  DriveThingSchema,
   MakeThingSchema,
   ShareThingSchema,
   SignalThingSchema,
@@ -727,10 +742,11 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   PlayRunSchema,
   WatchBoardsSchema,
   StepToBoardSchema,
-  DrawLineSchema,
-  WriteOnBoardSchema,
-  UndoOnBoardSchema,
-  WipeBoardSchema,
+  ChangeBoardSchema,
+  AddBoardFileSchema,
+  PointOnBoardSchema,
+  PictureBoardSchema,
+  FinishSketchSchema,
   WatchPagesSchema,
   SharePagesSchema,
   AnswerAskSchema,
@@ -763,6 +779,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     y: z.number(),
     facing: FacingSchema,
     elev: z.number().min(0).max(12).optional(),
+    perch: PerchSchema.nullable().optional(),
     floor: z.number().int().nonnegative().optional(),
   }),
   z.object({
@@ -1007,7 +1024,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
-export type HandsRequest = Extract<ClientMessage, { type: (ThingRequest | ThingSignal)["type"] | "clear_graffiti" | "interact_furniture" }>;
+export type HandsRequest = Extract<ClientMessage, { type: (ThingRequest | ThingSignal | DriveThing)["type"] | "clear_graffiti" | "interact_furniture" }>;
 
 export const MinigameEventMessageSchema = z.object({
   type: z.literal("minigame_event"),
@@ -1027,10 +1044,12 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   ChampionsChangedSchema,
   PagesShownSchema,
   PagePicturedSchema,
-  BoardShownSchema,
-  LineDrawnSchema,
-  BoardWrittenSchema,
-  MarkUndoneSchema,
+  BoardOpenedSchema,
+  BoardChangedSchema,
+  BoardFileAddedSchema,
+  BoardPointedSchema,
+  BoardPicturedSchema,
+  SketchWantedSchema,
   RobotCallsSchema,
   AsksForYouSchema,
   MeetingsSchema,
@@ -1047,6 +1066,12 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("thing_signalled"),
     id: z.string(),
     signal: z.number(),
+  }),
+  z.object({
+    type: z.literal("thing_driven"),
+    id: z.string(),
+    isSouth: z.boolean(),
+    course: CourseSchema,
   }),
   z.object({
     type: z.literal("welcome"),

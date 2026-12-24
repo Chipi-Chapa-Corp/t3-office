@@ -46,7 +46,7 @@ function walkAll(layout: OfficeLayout, walkers: readonly Walker[]): void {
     for (const walker of active) {
       const { position } = walker.mesh;
       previous.copy(position);
-      if (stepWalk(walker, walker.waypoints.at(-1)!, { walkers, people: [], isFree: () => true }, DT)) active.delete(walker);
+      if (stepWalk(walker, walker.waypoints.at(-1)!, { walkers, people: [], isFree: () => true, stepAside: () => NO_DETOUR }, DT)) active.delete(walker);
       topSpeedShare = Math.max(topSpeedShare, previous.distanceTo(position) / DT / walker.speed);
       const x = toLayoutX(position.x);
       const y = toLayoutY(position.z);
