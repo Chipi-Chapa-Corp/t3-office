@@ -18,7 +18,7 @@ export interface ThingHome {
 export interface Press {
   readonly title: string;
   readonly action: string;
-  readonly request: HandsRequest;
+  readonly request: HandsRequest | { readonly type: "lend"; readonly kind: string };
 }
 
 export interface ThingMotion {

@@ -87,6 +87,7 @@ export interface Glow {
   readonly color: number;
   readonly strength: number;
   readonly clip?: Quad;
+  readonly from?: Placement;
 }
 
 export type SurfaceKind =

@@ -15,6 +15,8 @@ const RESORT_AFTER = 2;
 const PLANT_LEVELS = [{ suffix: "", from: 0 }, ...LEVEL_SUFFIXES.map((suffix, i) => ({ suffix, from: THINNING[i]!.gone + RESORT_AFTER }))];
 const PROP_LEVELS = [{ suffix: "", from: 0 }, { suffix: LEVEL_SUFFIXES[1], from: 42 }];
 
+const DARK = 4096;
+
 export const kitUniforms = {
   uNight: { value: 0 },
   uSkyHour: { value: 0 },
@@ -180,10 +182,10 @@ if (isGlass > 0.5) {
   kitGlow += lamp * isAwake * 0.95;
   kitTone *= mix(1.0, 0.45, uNight);
 }
-kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow;
+kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow * (1.0 - step(${DARK}.0 - 0.5, vState));
 if (fract(vState) > 0.0) {
-  float edge = pow(1.0 - abs(dot(normalize(vSpot - cameraPosition), normalize(vNormal * mat3(viewMatrix)))), 1.3);
-  kitGlow += fract(vState) * vec3(1.0, 0.72, 0.36) * (kitTone * 0.5 + 0.12 + edge) * mix(0.8, 0.5, uNight);
+  float edge = pow(1.0 - abs(dot(normalize(vSpot - cameraPosition), normalize(vNormal * mat3(viewMatrix)))), 2.0);
+  kitGlow += fract(vState) * (kitTone * 0.42 + vec3(1.0, 0.5, 0.12) * edge * 1.3) * mix(1.0, 0.7, uNight);
 }
 float houseLight = mix(1.0, houseLightAt(vSpot.xz), uLamplight);
 kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight) * uLamplight) * houseLight;
@@ -417,6 +419,12 @@ export class KitBatch implements Fixture, Customer {
   shine(index: number, strength: number): void {
     this.#mesh.getColorAt(index, livery);
     livery.w = Math.floor(livery.w) + strength;
+    this.#mesh.setColorAt(index, livery);
+  }
+
+  darken(index: number, isDark: boolean): void {
+    this.#mesh.getColorAt(index, livery);
+    livery.w = 1 + (isDark ? DARK : 0) + (livery.w % 1);
     this.#mesh.setColorAt(index, livery);
   }
 

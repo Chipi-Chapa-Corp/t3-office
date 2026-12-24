@@ -13,13 +13,14 @@ import { bubbleHoop, carveBubbleHoop } from "./kinds/bubbleHoop.ts";
 import { bucket, carveBucket } from "./kinds/bucket.ts";
 import { bubbles, carveBubbles } from "./kinds/bubbles.ts";
 import { carveChalk, chalk } from "./kinds/chalk.ts";
-import { carveCoffee, coffee } from "./kinds/coffee.ts";
+import { carveCoffee, carvePaperCup, coffee, water } from "./kinds/coffee.ts";
 import { carveCoin, coin } from "./kinds/coin.ts";
 import { carveFlower, flower } from "./kinds/flower.ts";
 import { carveFrisbee, frisbee } from "./kinds/frisbee.ts";
 import { guitars } from "./kinds/guitars.ts";
 import { carveInstantCamera, instantCamera } from "./kinds/instantCamera.ts";
 import { carveKite, kite } from "./kinds/kite.ts";
+import { carvePage, page } from "./kinds/page.ts";
 import { carvePaperPlane, paperPlane } from "./kinds/paperPlane.ts";
 import { carvePartyBalloon, partyBalloon } from "./kinds/partyBalloon.ts";
 import { carvePhoto, photo } from "./kinds/photo.ts";
@@ -65,6 +66,7 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   instant_camera: instantCamera,
   jack,
   kite,
+  page,
   paper_plane: paperPlane,
   party_balloon: partyBalloon,
   photo,
@@ -81,6 +83,7 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   traffic_cone: trafficCone,
   tug_rope: tugRope,
   umbrella,
+  water,
   water_balloon: waterBalloon,
   watering_can: wateringCan,
   ...guitars,
@@ -110,6 +113,8 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveInstantCamera(),
   ...carveKite(),
   ...carveNet(),
+  ...carvePage(),
+  ...carvePaperCup(),
   ...carvePaperPlane(),
   ...carvePartyBalloon(),
   ...carvePhoto(),
