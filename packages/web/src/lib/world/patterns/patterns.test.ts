@@ -4,11 +4,13 @@ import { HABIT, HOUSEHOLDS } from "../windows.ts";
 import { packPatterns, unpackPatterns } from "./patternPack.ts";
 import { paintPatterns } from "./patterns.ts";
 import { PICTURES, WEAVES } from "./sheet.ts";
+import { type Weave, WEFTS } from "./weaves.ts";
 
 const painted = paintPatterns();
 
-function noiseAt(column: number, row: number): number {
-  return painted.weaves[((WEAVES.noise * WEAVES.size + row) * WEAVES.size + column) * WEAVES.channels]!;
+function weaveAt(layer: number, along: number, across: number, isRow: boolean): number {
+  const [column, row] = isRow ? [across, along] : [along, across];
+  return painted.weaves[((layer * WEAVES.size + row) * WEAVES.size + column) * WEAVES.channels]!;
 }
 
 function coverAt(layer: number, column: number, row: number): number {
@@ -21,11 +23,13 @@ it("brings the paint from the build to the browser byte for byte", () => {
   expect(Buffer.compare(Buffer.from(again.pictures), Buffer.from(painted.pictures))).toBe(0);
 });
 
-it("repeats the noise over a long wall without a seam", () => {
-  const last = WEAVES.size - 1;
-  const steps = Array.from({ length: WEAVES.size }, (_, row) => Math.abs(noiseAt(0, row) - noiseAt(last, row)));
-  const inside = Array.from({ length: WEAVES.size }, (_, row) => Math.abs(noiseAt(255, row) - noiseAt(256, row)));
-  expect(Math.max(...steps)).toBeLessThanOrEqual(Math.max(...inside) + 4);
+it.each(["noise", ...Object.keys(WEFTS)] as (Weave | "noise")[])("repeats %s over a long wall without a seam", (name) => {
+  const largestStep = (from: number, to: number, isRow: boolean) =>
+    Math.max(...Array.from({ length: WEAVES.size }, (_, across) => Math.abs(weaveAt(WEAVES[name], from, across, isRow) - weaveAt(WEAVES[name], to, across, isRow))));
+  for (const isRow of [false, true]) {
+    const inside = Math.max(...Array.from({ length: WEAVES.size - 1 }, (_, along) => largestStep(along, along + 1, isRow)));
+    expect(largestStep(WEAVES.size - 1, 0, isRow)).toBeLessThanOrEqual(inside + 4);
+  }
 });
 
 it("leaves air at both sides of everything that stands in a room or on a sill", () => {

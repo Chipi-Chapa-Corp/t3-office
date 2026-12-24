@@ -1,31 +1,9 @@
 import { CLOTHS, KEEPSAKE_SIZE } from "./dressings.ts";
 import { LONG_WALL } from "./murals.ts";
 import { ROOM, SET_SIZE } from "./rooms.ts";
-import { PICTURES, WEAVES } from "./sheet.ts";
-import { BRICKWORK, EDGE_RAMP, NOISE_CELLS, TONE_RANGE } from "./weaves.ts";
+import { PICTURES } from "./sheet.ts";
 
 const PICTURE_TEXELS = Math.round(PICTURES.size * 0.234);
-
-export const WEAVES_GLSL = `
-uniform sampler2DArray uWeaves;
-const vec3 BRICKWORK = vec3(${(1 / BRICKWORK.width).toFixed(6)}, ${(1 / BRICKWORK.height).toFixed(6)}, ${WEAVES.brick}.0);
-const float BRICK_TEXELS = ${(WEAVES.size / BRICKWORK.width).toFixed(1)};
-
-float sharpened(float edge, float px, float texels) {
-  return clamp((edge - 0.5) * max(1.0, ${(EDGE_RAMP / 2).toFixed(1)} / (px * texels)) + 0.5, 0.0, 1.0);
-}
-
-vec3 bricks(vec3 base, vec2 laid, float px) {
-  float tone = laid.r * ${TONE_RANGE.toFixed(1)};
-  vec3 brick = base * tone * mix(vec3(1.0), vec3(0.9, 0.96, 1.06), smoothstep(1.06, 1.08, tone));
-  float widened = px * ${(0.5 * WEAVES.size / BRICKWORK.width / EDGE_RAMP).toFixed(1)} * (1.0 - smoothstep(0.02, 0.07, px));
-  return mix(brick, base * 1.18 + 0.05, 0.7 * sharpened(laid.g + widened, px, BRICK_TEXELS));
-}
-
-float cloudAt(vec2 p, float lod) {
-  return textureLod(uWeaves, vec3(p / ${NOISE_CELLS}.0, ${WEAVES.noise}.0), lod).r;
-}
-`;
 
 export const PICTURES_GLSL = `
 uniform sampler2DArray uPictures;

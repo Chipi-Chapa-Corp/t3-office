@@ -13,7 +13,7 @@ export interface Sheet {
   readonly channels: number;
 }
 
-export const WEAVES = { size: 512, layers: 2, channels: 2, brick: 0, noise: 1 } as const;
+export const WEAVES = { size: 512, layers: 8, channels: 2, brick: 0, noise: 1, stone: 2, slate: 3, tiles: 4, clapboard: 5, planks: 6, ivy: 7 } as const;
 export const PATTERN_PACK = "models/patterns.pack";
 export const ROOMS = 8;
 export const PICTURES = { size: 256, layers: ROOMS + 6, channels: 4, furnishings: ROOMS, dressings: ROOMS + 1, murals: ROOMS + 2 } as const;
