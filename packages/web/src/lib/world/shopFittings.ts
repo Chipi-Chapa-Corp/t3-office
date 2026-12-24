@@ -21,6 +21,7 @@ const ROW_STARTS = { besideWindow: 1.35, besideDoor: 1.75 } as const;
 const CORNER = 0.5;
 const KEEPER = { behind: 0.74, aside: 0.7, out: 1.1 } as const;
 const DEEP = -3.4;
+export const BLIND = { asset: "paper_blind", z: SHOP.front - 0.07, top: SHOP.height - SHOP.floor - 0.12, gap: 0.12, long: 2.35 } as const;
 
 export function furnishShop(shop: Shop): Fitting[] {
   const { building, trade, halfWidth, cells, bay, door, doorX, back, lampStep, decor } = shop;
@@ -35,7 +36,10 @@ export function furnishShop(shop: Shop): Fitting[] {
   };
 
   stand("shop_bell", doorX, SHOP.front - 0.02, 0, 1, DOOR.leaf + 0.16);
-  if (venueOf(trade)) return fittings;
+  if (venueOf(trade)) {
+    for (let cell = 0; cell < cells; cell += 1) stand(BLIND.asset, cellCentre(shop, cell), BLIND.z, 0, bay - BLIND.gap, BLIND.top);
+    return fittings;
+  }
   const ceiling = SHOP.height - SHOP.floor;
   const unlit = back + (trade === "CINEMA" ? STAGE : 0);
   for (let cell = 0; cell < cells; cell += 1) for (let z = SHOP.front - lampStep[1] / 2; z > unlit; z -= lampStep[1]) stand(pick(stock.hang, cell), cellCentre(shop, cell), z, 0, 1, ceiling);
