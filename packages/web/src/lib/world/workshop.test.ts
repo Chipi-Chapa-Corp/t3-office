@@ -1,5 +1,5 @@
 import type { OfficeLayout, OfficeRoom, PlacedFurniture, Rect } from "@t3-office/protocol";
-import type * as THREE from "three";
+import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { CARS, FAR, FLEET, TRAM, TRAM_SECTION, TRAM_TAIL } from "./vehicles/catalog.ts";
 import { specOf } from "../things/catalog.ts";
@@ -7,6 +7,7 @@ import { AT_REST } from "../things/thing.ts";
 import { TREE_FORMS } from "./trees.ts";
 import { planGarden } from "./gardenPlan.ts";
 import { type Kit, unpackKit } from "./kit.ts";
+import { KitBatch } from "./kitBatch.ts";
 import { KIT_UNIT } from "./kitFormat.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { Place } from "./place.ts";
@@ -133,6 +134,19 @@ describe("models made by code", () => {
         expect(highest, name).toBeLessThan(geometry.getAttribute("position").count);
       }
     }
+  });
+
+  it("thin out only the trees that stand between the camera and the player", () => {
+    const spots = { between: [0, 5], behind: [0, -9], beside: [9, 4] } as const;
+    const placements = Object.values(spots).map(([x, z]) => ({ asset: "oak_a", x, y: 0, z, rotY: 0, scale: 1 }));
+    const batch = new KitBatch(kit, placements, "street");
+    const drawn = batch.root.children[0] as THREE.BatchedMesh;
+    const thinned = () => placements.map((_, i) => drawn.getColorAt(i, new THREE.Vector4()).w - 1);
+    const [eye, focus] = [new THREE.Vector3(0, 6, 12), new THREE.Vector3(0, 1, 0)];
+    batch.clearSight(eye, focus, false);
+    expect(thinned()).toEqual([1, 0, 0]);
+    batch.clearSight(eye, focus, true);
+    expect(thinned()).toEqual([0, 0, 0]);
   });
 
   it("are vehicles as long and wide as the traffic believes, standing on the road", () => {
