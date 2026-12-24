@@ -26,6 +26,7 @@ const DEEP = -3.4;
 const JUTS_OUT: Readonly<Partial<Record<string, number>>> = { flower_steps: 0.27 };
 const PICTURES: Readonly<Partial<Record<Shop["trade"], string>>> = { FLOWERS: "botanical_print" };
 const PICTURE_UP = 1.82;
+const ON_THE_WALL = 0.002;
 export const BLIND = { asset: "paper_blind", behind: 0.07, z: SHOP.front - 0.07, top: SHOP.height - SHOP.floor - 0.12, gap: 0.12, long: 2.35 } as const;
 
 export function furnishShop(shop: Shop): Fitting[] {
@@ -53,8 +54,8 @@ export function furnishShop(shop: Shop): Fitting[] {
     hideEasterEgg();
     return fittings;
   }
-  stand("wall_trim", 0, back, 0, halfWidth * 2);
-  for (const side of [-1, 1]) stand("wall_trim", side * halfWidth, (SHOP.front + back) / 2, (-side * Math.PI) / 2, SHOP.front - back);
+  stand("wall_trim", 0, back + ON_THE_WALL, 0, halfWidth * 2);
+  for (const side of [-1, 1]) stand("wall_trim", side * (halfWidth - ON_THE_WALL), (SHOP.front + back) / 2, (-side * Math.PI) / 2, SHOP.front - back);
   const ceiling = SHOP.height - SHOP.floor;
   const unlit = back + (trade === "CINEMA" ? STAGE : 0);
   for (let cell = 0; cell < cells; cell += 1) for (let z = SHOP.front - lampStep[1] / 2; z > unlit; z -= lampStep[1]) stand(pick(stock.hang, cell), cellCentre(shop, cell), z, 0, 1, ceiling);
@@ -77,7 +78,7 @@ export function furnishShop(shop: Shop): Fitting[] {
   for (let cell = 0; cell < cells; cell += 1) if (cell !== door) stand(pick(stock.window, cell), cellCentre(shop, cell), WINDOW_Z, 0, Math.min(1.2, (bay - 0.25) / WINDOW_UNIT));
 
   const picture = PICTURES[trade];
-  if (picture) stand(picture, farSide * halfWidth, back + CORNER + 1.5 * UNIT, (-farSide * Math.PI) / 2, 1, PICTURE_UP);
+  if (picture) stand(picture, farSide * (halfWidth - ON_THE_WALL), back + CORNER + 1.5 * UNIT, (-farSide * Math.PI) / 2, 1, PICTURE_UP);
 
   const free = halfWidth - UNIT_DEPTH;
   const juttingOut = Math.max(...stock.side.map((asset) => JUTS_OUT[asset] ?? 0));

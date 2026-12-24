@@ -451,7 +451,7 @@ export class Carver {
     const goods = this.#goods.flatMap(({ kind, start, count, isHalf, frame }) =>
       isHalf ? [{ kind, start: first + start, count, frame }, { kind, start: end - start - count, count, frame: frame.clone().premultiply(MIRROR).multiply(MIRROR) }] : [{ kind, start, count, frame }],
     );
-    return { ...packed, goods: goods.map(({ frame, ...good }) => ({ ...good, ...measureGood(packed, good.start, good.count, frame) })) };
+    return { ...packed, goods: goods.map(({ frame, ...good }) => ({ ...good, ...measureGood(good.kind, packed, good.start, good.count, frame) })) };
   }
 
   buildCaster(): PackedGeometry | null {
