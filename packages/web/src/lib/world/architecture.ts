@@ -2,7 +2,8 @@ import type { Building, Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { type Lot, surveyLots } from "./houses/house.ts";
 import { raiseHouse } from "./houses.ts";
-import { BLANK, type Finish, type Masonry, type PackedMasonry, type PackedOutline, type Plan, type Point } from "./masonry.ts";
+import { BLANK, type Finish, type Masonry, type Plan, type Point } from "./masonry.ts";
+import type { PackedMasonry, PackedOutline } from "./quadStore.ts";
 import { cornice, flatRoof, mansard } from "./roofs.ts";
 import { raiseShopfront, signBand, SIGN_ROW } from "./shopfront.ts";
 import { DOOR_ZONE, heightOf, joineryOf, Site, STOREY, TRIM } from "./site.ts";
@@ -73,7 +74,7 @@ function raiseCinema(site: Site, b: Building): void {
   flatRoof(site, b, h, seeded(b.seed), TRIM);
 }
 
-function raiseTower(m: Masonry, b: Building, groundY: number): void {
+function raiseTower({ stone: m, stance }: Site, b: Building, groundY: number): void {
   const rnd = seeded(b.seed);
   const { w, d, floors, color } = b;
   const isGlass = b.wall === "curtain";
@@ -85,7 +86,7 @@ function raiseTower(m: Masonry, b: Building, groundY: number): void {
     const h = Math.max(2, Math.round(floors * share)) * STOREY;
     const plan: Plan = isGlass ? [1.35, STOREY, 0, rnd()] : [1.9, STOREY, 0, rnd()];
     const inset = (d - td) / 2;
-    m.stand(b.x - Math.sin(b.rotY) * inset, groundY, b.z - Math.cos(b.rotY) * inset, b.rotY);
+    stance.stand(b.x - Math.sin(b.rotY) * inset, groundY, b.z - Math.cos(b.rotY) * inset, b.rotY);
     const finish: Finish = { kind: b.wall, color, plan };
     m.walls(-tw / 2, tw / 2, -td, 0, y, y + h, finish, finish, finish);
     y += h;
@@ -122,7 +123,7 @@ export interface RaisedBlock {
 function raise(site: Site, b: Building, lots: ReadonlyMap<Building, Lot>, groundY: number): void {
   site.open(b, groundY);
   if (b.kind === "shop") return raiseHouse(site, b, lots.get(b)!);
-  if (b.kind === "tower") return raiseTower(site.stone, b, groundY);
+  if (b.kind === "tower") return raiseTower(site, b, groundY);
   if (b.kind === "far") return raiseFar(site.stone, b);
   if (b.kind === "civic") raiseCivic(site, b);
   else if (b.kind === "cinema") raiseCinema(site, b);

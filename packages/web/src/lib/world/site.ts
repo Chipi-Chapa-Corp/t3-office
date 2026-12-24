@@ -1,4 +1,5 @@
 import { Masonry, type Opening } from "./masonry.ts";
+import { Stance } from "./stance.ts";
 import { type Building, type Placement } from "./plan.ts";
 import { type Glazing, GLAZING } from "./facadeShader.ts";
 import { seeded } from "./random.ts";
@@ -20,30 +21,30 @@ export function heightOf({ kind, floors, roof }: Building): number {
 }
 
 export class Site {
-  readonly stone = new Masonry();
-  readonly glass = new Masonry();
-  readonly shade = new Masonry();
+  readonly stance = new Stance();
+  readonly stone = new Masonry(this.stance);
+  readonly glass = new Masonry(this.stance);
+  readonly shade = new Masonry(this.stance);
   outdoors: Placement[] = [];
   trim: number = TRIM;
 
   clear(x: number, z: number): void {
-    for (const part of [this.stone, this.glass, this.shade]) part.clear(x, z);
+    this.stance.settle(x, z);
+    for (const part of [this.stone, this.glass, this.shade]) part.open();
     this.outdoors = [];
   }
 
   open({ x, z, rotY }: Building, groundY: number): void {
     this.trim = TRIM;
-    for (const part of [this.stone, this.glass, this.shade]) part.stand(x, groundY, z, rotY);
+    this.stance.stand(x, groundY, z, rotY);
   }
 
   within(x: number, y: number, z: number, turn: number, draw: () => void, lean?: number): void {
-    const inGlass = () => this.glass.within(x, y, z, turn, draw, lean);
-    const inShade = () => this.shade.within(x, y, z, turn, inGlass, lean);
-    this.stone.within(x, y, z, turn, inShade, lean);
+    this.stance.within(x, y, z, turn, draw, lean);
   }
 
   hang(asset: string, x: number, y: number, z: number, scale: Placement["scale"] = 1, turn = 0): void {
-    const spot = this.stone.at(x, y, z);
+    const spot = this.stance.at(x, y, z);
     this.outdoors.push({ asset, x: spot.x, y: spot.y, z: spot.z, rotY: spot.turn + turn, scale, isShadowless: true });
   }
 

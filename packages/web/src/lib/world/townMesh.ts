@@ -5,7 +5,8 @@ import { cutawayUniforms } from "./cutaway.ts";
 import { FACADE_COLOR, FACADE_HEAD } from "./facadeShader.ts";
 import { shopGlass } from "./glass.ts";
 import { kitUniforms } from "./kitBatch.ts";
-import { MASONRY_UNIT, type PackedMasonry, type PackedOutline, UNPACK_PLAN, UNPACK_WALL } from "./masonry.ts";
+import { MASONRY_UNIT, UNPACK_PLAN } from "./masonry.ts";
+import { type PackedMasonry, type PackedOutline, UNPACK_WALL } from "./quadStore.ts";
 import { windUniforms } from "./wind.ts";
 
 const FINE_REACH = 62;

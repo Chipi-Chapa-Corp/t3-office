@@ -1,4 +1,4 @@
-import { BLANK, type Opening } from "../masonry.ts";
+import { BLANK, fromLeft, type Opening } from "../masonry.ts";
 import { DOOR_ZONE, type Site, STOREY } from "../site.ts";
 import { climb } from "./greenery.ts";
 import { planGround } from "./groundPlan.ts";
@@ -15,7 +15,7 @@ export function raiseBack(site: Site, { b, finish, top, rnd, joinery, glazing, s
     const side = rnd() < 0.5 ? -1 : 1;
     const door: Opening = { x: side * (w / 2 - 0.9), y: 0, w: 0.94, h: 2.1 };
     const kitchen: Opening = { x: -side * (w / 2 - 1.1), y: 1.05, w: 1.2, h: 1.2 };
-    stone.pierced({ x0: -w / 2, x1: w / 2, y0: 0, y1: DOOR_ZONE }, [door, kitchen, ...(gate ? [gate] : [])], { kind: "stucco", color, plan: BLANK }, { depth: DEPTH, color: trim });
+    stone.pierced({ x0: -w / 2, x1: w / 2, y0: 0, y1: DOOR_ZONE }, [door, kitchen, ...(gate ? [gate] : [])].toSorted(fromLeft), { kind: "stucco", color, plan: BLANK }, { depth: DEPTH, color: trim });
     stone.upright(door.x - door.w / 2, door.x + door.w / 2, 0, door.h, -DEPTH, { kind: "planks", color: joinery });
     site.glaze(kitchen, -DEPTH, { width: 2.8, sill: 1, seed: rnd() }, glazing, sash);
     sill(site, kitchen, trim, 0.06);
