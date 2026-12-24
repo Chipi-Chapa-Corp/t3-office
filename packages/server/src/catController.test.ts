@@ -22,7 +22,9 @@ function office(furniture: PlacedFurniture[]) {
     getFurniture: () => furniture,
     getSitters: () => sitters,
     getWalkers: () => walkers,
-    onPlan: (plan) => plans.push(plan),
+    onChange: (plan) => {
+      if (plan !== plans.at(-1)) plans.push(plan);
+    },
     random: () => (seed = (seed * 48271) % 2147483647) / 2147483647,
     now: () => now,
   });
@@ -36,7 +38,8 @@ function office(furniture: PlacedFurniture[]) {
     }
     walkers = [];
   };
-  return { cat, plans, sitters, furniture, live, passBy, now: () => now };
+  const stand = (...people: readonly Walker[]) => (walkers = people);
+  return { cat, plans, sitters, furniture, live, passBy, stand, now: () => now };
 }
 
 const lounge = () => [placed("sofa", "sofa", 0.3), placed("chair", "armchair", 0.55), placed("fish", "aquarium", 0.75)];
@@ -106,6 +109,30 @@ describe("the day of the cat", () => {
     expect(plans.length).toBe(count);
     passBy({ x: x - 22, y }, { x, y }, 600);
     expect(plans.length).toBe(count + 1);
+  });
+
+  it("lets people pet her while they stand by her, and leaves when she has had enough", () => {
+    const { cat, plans, live, stand, now } = office(lounge());
+    while (catStage(cat.getPlan(), now()).kind !== "resting" || plans.length === 0) live(1000);
+    const { x, y } = cat.getPlan().spot;
+    const [near, far] = [{ id: "near", x: x + 20, y }, { id: "far", x: x + 90, y }];
+    stand(near, far);
+    cat.pet("near", true);
+    cat.pet("far", true);
+    expect(cat.getPetters()).toEqual(["near"]);
+    stand({ ...near, x: x + 60 }, far);
+    live(1000);
+    expect(cat.getPetters()).toEqual([]);
+    stand(near);
+    live(1000);
+    cat.pet("near", true);
+    const count = plans.length;
+    live(12_000);
+    expect(plans.length).toBe(count);
+    expect(cat.getPetters()).toEqual(["near"]);
+    live(30_000);
+    expect(plans.length).toBeGreaterThan(count);
+    expect(cat.getPetters()).toEqual([]);
   });
 
   it("is walked around by the janitor while she lies on the floor", () => {

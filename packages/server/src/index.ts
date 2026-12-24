@@ -1671,13 +1671,13 @@ export async function startOfficeServer(
     },
   });
   janitor.start();
-  const announceCat = (plan: CatPlan) => ({ type: "cat_plan" as const, serverTimeMs: Date.now(), plan });
+  const announceCat = (plan: CatPlan, petters: readonly string[]) => ({ type: "cat_plan" as const, serverTimeMs: Date.now(), plan, petters: [...petters] });
   const cat = new CatController({
     getLayout: () => office.getLayout(),
     getFurniture: () => hosts.getFurniture(),
     getSitters: () => office.getAvatars().filter(({ sittingOnId }) => sittingOnId !== null),
     getWalkers: () => [...office.getAvatars().filter(({ sittingOnId }) => sittingOnId === null).map(({ id, x, y }) => ({ id, x, y })), { id: JANITOR_ID, ...janitor.getState() }],
-    onPlan: (plan) => broadcast(announceCat(plan)),
+    onChange: (plan, petters) => broadcast(announceCat(plan, petters)),
   });
   cat.start();
   const thingDesk = new ThingDesk(
@@ -3197,7 +3197,7 @@ export async function startOfficeServer(
         frontendBuild: currentFrontendBuild,
         isNewToWardrobe: office.isNewToWardrobe(targetAvatarId),
       });
-      sendTo(ws, announceCat(cat.getPlan()));
+      sendTo(ws, announceCat(cat.getPlan(), cat.getPetters()));
       if (msg.resumeMinigamesFrom !== undefined) {
         for (const { event } of deliveredGameMessages.values()) {
           if (event && event.timestamp >= msg.resumeMinigamesFrom) sendTo(ws, event);
@@ -3588,6 +3588,11 @@ export async function startOfficeServer(
       const person = office.getAvatar(avatarId);
       if (!person || office.isStunned(avatarId)) return;
       gestures.make(person, msg.gesture, office.getAvatars(), Date.now()).forEach(broadcast);
+      return;
+    }
+
+    if (msg.type === "pet_cat") {
+      cat.pet(avatarId, msg.isPetting && !office.isStunned(avatarId));
       return;
     }
 

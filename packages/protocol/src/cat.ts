@@ -15,6 +15,7 @@ export const CatPlanSchema = z.object({
 });
 export type CatPlan = z.infer<typeof CatPlanSchema>;
 
+export const CAT_REACH = 26;
 export const CAT_SPEED = { walk: 15.5, trot: 40 } as const satisfies Readonly<Record<CatPlan["pace"], number>>;
 
 export function catHopMs({ height, doing }: CatSpot): number {
