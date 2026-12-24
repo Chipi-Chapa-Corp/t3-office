@@ -1525,7 +1525,6 @@ export function buildOfficeWorld3D(
   maxAnisotropy = 8,
   extraBoundsRects: readonly Rect[] = [],
   unbatchedZoneIds?: ReadonlySet<string>,
-  exteriorWalkMaxZ?: number,
   previous?: BuiltOfficeWorld,
 ): BuiltOfficeWorld {
   const root = new THREE.Group();
@@ -2052,7 +2051,6 @@ export function buildOfficeWorld3D(
   }
 
   const pushEntranceSteps = (
-    pathLength: number,
     place: (along: number, width: number, y: number, height: number, depth: number) => WallBoxSpec,
   ) => {
     const bottomY = -0.38;
@@ -2060,10 +2058,6 @@ export function buildOfficeWorld3D(
       const height = topY - bottomY;
       stepSpecs.push(place(start + depth / 2, width, bottomY + height / 2, height, depth));
     }
-    const stepsEnd = 1.36;
-    if (pathLength <= stepsEnd + 0.04) return;
-    const apronDepth = pathLength - stepsEnd + 0.08;
-    stepSpecs.push(place(stepsEnd - 0.04 + apronDepth / 2, 3.56, -0.345, 0.06, apronDepth));
   };
 
   const mainDoorW = Math.min(2.8, Math.max(0, hallW - 1.2));
@@ -2100,17 +2094,14 @@ export function buildOfficeWorld3D(
       sz: 0.04,
     });
 
-    if (Math.abs(hallMaxZ - bMaxZ) < 0.25) {
-      const walkInnerZ = exteriorWalkMaxZ ?? qCZ + qD / 2 + 1.45;
-      pushEntranceSteps(walkInnerZ - hallMaxZ, (along, width, y, height, depth) => ({
-        x: hallCX,
-        y,
-        z: hallMaxZ + along,
-        sx: width,
-        sy: height,
-        sz: depth,
-      }));
-    }
+    pushEntranceSteps((along, width, y, height, depth) => ({
+      x: hallCX,
+      y,
+      z: hallMaxZ + along,
+      sx: width,
+      sy: height,
+      sz: depth,
+    }));
   }
 
   for (const [x0, x1] of subtractSpans(hallMinX, hallMaxX, allSouthCutouts)) {
@@ -2280,7 +2271,7 @@ export function buildOfficeWorld3D(
       sz: Math.max(0.1, westDoorW - jambWidth + 0.02),
     });
     pushDoubleGlassDoor("west-park-door", hallMinX, hallCZ, westDoorW, Math.PI / 2);
-    pushEntranceSteps(hallMinX - (qCX - qW / 2 - 1.45), (along, width, y, height, depth) => ({
+    pushEntranceSteps((along, width, y, height, depth) => ({
       x: hallMinX - along,
       y,
       z: hallCZ,

@@ -1718,14 +1718,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       materializingZonesRef.current.size > 0
         ? new Set(materializingZonesRef.current.keys())
         : undefined;
-    const prevExt = !forceExteriorRebuild ? exteriorRef.current : null;
-    const prevWalkMaxZ = prevExt ? prevExt.centerZ + prevExt.walkInnerHalfD : undefined;
     const built = buildOfficeWorld3D(
       activeLayout,
       maxAniso,
       reservedRects,
       unbatchedIds,
-      prevWalkMaxZ,
       replaced ?? undefined,
     );
     for (const rig of built.agentRigs) {
@@ -1748,20 +1745,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         rig.stationGroup.updateMatrixWorld(true);
       }
     }
-    const fp = built.exteriorFootprint;
-    const b = built.bounds;
-    const fitsExistingExterior =
-      !forceExteriorRebuild &&
-      prevExt !== null &&
-      b.minX >= prevExt.centerX - prevExt.walkInnerHalfW + 0.55 &&
-      b.maxX <= prevExt.centerX + prevExt.walkInnerHalfW - 0.55 &&
-      b.minZ >= prevExt.centerZ - prevExt.walkInnerHalfD + 0.55 &&
-      b.maxZ <= prevExt.centerZ + prevExt.walkInnerHalfD - 0.55;
     const skateparkRect = getSkateparkWorldRect(activeLayout);
-    if (!fitsExistingExterior) {
-      exteriorRef.current = new Neighbourhood(activeLayout, fp);
-    }
-    things.stage.settle(exteriorRef.current!.things, new ThingAreas(activeLayout, exteriorRef.current!));
+    exteriorRef.current = Neighbourhood.around(activeLayout, built.exteriorFootprint, built.bounds, forceExteriorRebuild ? null : exteriorRef.current);
+    things.stage.settle(exteriorRef.current.things, new ThingAreas(activeLayout, exteriorRef.current));
     const skateparkKey = JSON.stringify([skateparkRect, activeLayout.hallwayRect]);
     if (skateparkRef.current?.key !== skateparkKey) {
       skateparkRef.current = { key: skateparkKey, mesh: buildSkateparkMesh(activeLayout) };

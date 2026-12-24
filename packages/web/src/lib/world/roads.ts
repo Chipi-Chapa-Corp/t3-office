@@ -166,7 +166,6 @@ export function lineRoads(town: Town, hallZ: number, bayHalf: number, busStopZ: 
   }
   const verge = (x: number, z: number, i: number, [inwardX, inwardZ]: Spot) => {
     if (i % 2 === 0) town.lamp(x - inwardX * 0.55, z - inwardZ * 0.55, inwardX !== 0 ? Math.PI / 2 : 0);
-    else town.put(["oak_a", "maple", "oak_b", "cherry", "birch_gold", "oak_a", "pine_b"][(i >> 1) % 7]!, x + inwardX * 1.35, z + inwardZ * 1.35, i * 1.9, 0.82 + town.rnd() * 0.24);
   };
   for (let i = 0, x = wi + 5; x < cityEnd + 24; i += 1, x += 4.4) {
     verge(x, ni + WALK_WIDTH / 2, i, [0, 1]);
