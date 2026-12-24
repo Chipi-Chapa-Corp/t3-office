@@ -1,0 +1,176 @@
+.choice-dialog.wardrobe {
+  width: min(66rem, calc(100vw - 1.5rem));
+}
+
+.wardrobe-room {
+  display: grid;
+  grid-template-columns: minmax(0, 21rem) minmax(0, 1fr);
+  gap: 1rem;
+  height: min(40rem, calc(100dvh - 7.5rem));
+}
+
+.wardrobe-mirror {
+  position: relative;
+  min-height: 0;
+  border-radius: 1.25rem;
+  overflow: hidden;
+}
+
+.wardrobe-mirror canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+.wardrobe-mirror canvas:active {
+  cursor: grabbing;
+}
+
+.wardrobe-actions {
+  position: absolute;
+  inset: auto 0.75rem 0.75rem;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.wardrobe-actions .btn {
+  flex: 1 1 auto;
+  justify-content: center;
+  white-space: nowrap;
+  color: var(--text);
+  background: var(--glass-strong);
+}
+
+.wardrobe-rack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 0;
+}
+
+.wardrobe-rack nav {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.15rem;
+}
+
+.wardrobe-rack nav button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.55rem 0 0.5rem;
+  border: none;
+  border-radius: 1rem;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wardrobe-rack nav button:hover {
+  background: var(--hover);
+}
+
+.wardrobe-rack nav button[aria-selected="true"] {
+  background: var(--selected);
+  color: var(--text);
+}
+
+.wardrobe-rows {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 0.25rem 0.5rem;
+}
+
+.wardrobe-rows fieldset {
+  margin: 0 0 1.1rem;
+  padding: 0;
+  border: none;
+}
+
+.wardrobe-rows legend {
+  padding: 0 0 0.6rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.wardrobe-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
+  gap: 0.5rem;
+}
+
+.wardrobe-options button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.35rem 0.6rem;
+  border: none;
+  border-radius: 1rem;
+  background: var(--control);
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wardrobe-options canvas {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 0.8rem;
+  background: radial-gradient(circle at 50% 40%, #e4dccd, #a9a6a3);
+}
+
+.wardrobe-options button:hover {
+  background: var(--hover);
+}
+
+.wardrobe-options button[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--ink);
+}
+
+.wardrobe-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.wardrobe-swatches button {
+  width: 2.3rem;
+  height: 2.3rem;
+  border: 0.1rem solid var(--hairline-strong);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+.wardrobe-swatches button:hover {
+  transform: scale(1.08);
+}
+
+.wardrobe-swatches button[aria-pressed="true"] {
+  box-shadow: 0 0 0 0.2rem var(--surface), 0 0 0 0.4rem var(--primary);
+}
+
+@media (max-width: 48rem) {
+  .wardrobe-rack nav button {
+    font-size: 0.75rem;
+  }
+
+  .wardrobe-room {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 42% minmax(0, 1fr);
+    height: calc(100dvh - 7.5rem);
+  }
+}
