@@ -1,4 +1,5 @@
 import type { Carver } from "./carver.ts";
+import { CELLAR_ROOM_PROPS } from "./cellar/cellarProps.ts";
 import { CELLAR_PROPS } from "./cellar/cellarSteps.ts";
 import { CENTRE_PIECES } from "./centrePieces.ts";
 import { CINEMA_PROPS } from "./cinemaProps.ts";
@@ -42,7 +43,7 @@ export const WORKSHOPS = {
 
 export type Workshop = keyof typeof WORKSHOPS;
 
-const ON_APPROACH: Readonly<Record<string, () => Carver>> = { ...SHOP_PROPS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...FLORIST_PROPS, ...SHOP_EASTER_EGG_PROPS, ...SHOP_PARTS, ...carveThings() };
+const ON_APPROACH: Readonly<Record<string, () => Carver>> = { ...SHOP_PROPS, ...CELLAR_ROOM_PROPS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...FLORIST_PROPS, ...SHOP_EASTER_EGG_PROPS, ...SHOP_PARTS, ...carveThings() };
 const IN_PIECES = Object.values(KINDS).filter(({ model }) => !(model in ON_APPROACH));
 
 export const CARVED_ON_APPROACH: ReadonlySet<string> = new Set([...Object.keys(ON_APPROACH), ...IN_PIECES.map(({ model }) => model)]);
