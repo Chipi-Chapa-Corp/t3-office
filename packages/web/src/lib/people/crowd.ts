@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { type Look, decodeLook } from "@t3-office/protocol";
 import { type Body, shapeBody } from "./anatomy.ts";
+import type { Neighbour } from "./attention.ts";
+import { Expression } from "./expression.ts";
 import { ROW_TEXELS, createFigureMaterials } from "./figureMaterial.ts";
 import { emptyFigure } from "./figures.ts";
 import { BONE_FLOATS, type Skeleton, createSkeleton, writeBones } from "./skeleton.ts";
@@ -12,14 +14,16 @@ const GROWTH = 1.5;
 
 type Order = (lookCode: string, hasHat: boolean) => Promise<THREE.BufferGeometry>;
 
-export interface Person {
-  readonly skeleton: Skeleton;
+export interface Person extends Neighbour {
+  readonly expression: Expression;
+  voice: number;
+  isWaving: boolean;
   wear(lookCode: string, hasHat?: boolean): void;
   leave(): void;
 }
 
 interface Member {
-  readonly skeleton: Skeleton;
+  readonly person: Person;
   rest: Body;
   lookCode: string;
   hasHat: boolean;
@@ -59,17 +63,18 @@ export class Crowd {
   }
 
   enter(lookCode: string, onFit: () => void): Person {
-    const member: Member = { skeleton: createSkeleton(lookCode), rest: shapeBody(decodeLook(lookCode)), lookCode, hasHat: false, onFit, dressed: null };
-    this.#members.add(member);
+    const skeleton = createSkeleton(lookCode);
     const wear = (code: string, hasHat: boolean) => {
       Object.assign(member, { lookCode: code, hasHat });
       void this.#order(code, hasHat).then((geometry) => {
         if (member.lookCode === code && member.hasHat === hasHat && this.#members.has(member)) this.#dress(member, decodeLook(code), geometry);
       });
     };
-    wear(lookCode, false);
-    return {
-      skeleton: member.skeleton,
+    const person: Person = {
+      skeleton,
+      expression: new Expression(skeleton, Math.random),
+      voice: 0,
+      isWaving: false,
       wear: (code, hasHat = false) => {
         if (code !== member.lookCode || hasHat !== member.hasHat) wear(code, hasHat);
       },
@@ -78,16 +83,26 @@ export class Crowd {
         this.#undress(member);
       },
     };
+    const member: Member = { person, rest: shapeBody(decodeLook(lookCode)), lookCode, hasHat: false, onFit, dressed: null };
+    this.#members.add(member);
+    wear(lookCode, false);
+    return person;
   }
 
-  update(): void {
+  update(dt: number): void {
     const { value: texture } = this.#bones;
     const data = texture.image.data as Float32Array;
-    for (const { dressed, skeleton, rest } of this.#members) {
+    const company = new Set<Person>();
+    for (const { dressed, person } of this.#members) {
       if (!dressed) continue;
-      const isVisible = isShown(skeleton.root);
+      const isVisible = isShown(person.skeleton.root);
       this.mesh.setVisibleAt(dressed.instance, isVisible);
-      if (!isVisible) continue;
+      if (isVisible) company.add(person);
+    }
+    for (const { dressed, person, rest } of this.#members) {
+      if (!dressed || !company.has(person)) continue;
+      const { skeleton, expression } = person;
+      expression.step(person, company, dt);
       writeBones(data, dressed.instance * ROW_TEXELS * 4, skeleton, rest);
       texture.needsUpdate = true;
     }
@@ -108,8 +123,8 @@ export class Crowd {
     const instance = this.mesh.addInstance(id);
     member.dressed = { instance, geometry: id };
     member.rest = shapeBody(look);
-    member.skeleton.fit(look);
-    member.skeleton.root.updateMatrixWorld(true);
+    member.person.skeleton.fit(look);
+    member.person.skeleton.root.updateMatrixWorld(true);
     member.onFit();
     const data = this.#bones.value.image.data as Float32Array;
     const start = instance * ROW_TEXELS * 4 + BONE_FLOATS;

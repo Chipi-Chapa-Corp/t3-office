@@ -27,11 +27,11 @@ function lamp(): Carver {
   a.cylinder(0.17, 0.35, [0, 0, 0], ink, 0.03, 8);
   a.cylinder(0.06, 3, [0, 0, 0.3], navy, 0, 8);
   a.ring(0.12, 0.03, [0, 0, 2.6], amber, 10, 5);
-  for (const s of SIDES) {
-    a.tube([[0, 0, 2.9], [s * 0.3, 0, 3.15], [s * 0.55, 0, 3.05]], 0.035, navy, 5);
-    a.lathe([[0.05, 0.34], [0.2, 0.26], [0.22, 0.2]], [s * 0.55, 0, 2.76], navy, 8, { smooth: 30 });
-    a.ball(0.17, [s * 0.55, 0, 2.86], warm, 1, GLOWING);
-  }
+  a.mirrored(() => {
+    a.tube([[0, 0, 2.9], [0.3, 0, 3.15], [0.55, 0, 3.05]], 0.035, navy, 5);
+    a.lathe([[0.05, 0.34], [0.2, 0.26], [0.22, 0.2]], [0.55, 0, 2.76], navy, 8, { smooth: 30 });
+    a.ball(0.17, [0.55, 0, 2.86], warm, 1, GLOWING);
+  });
   a.ball(0.09, [0, 0, 3.36], amber, 1);
   return a;
 }
@@ -42,10 +42,10 @@ function bench(): Carver {
     a.box([1.7, 0.14, 0.05], [0, -0.2 + k * 0.17, 0.45], oak, 0.012);
     a.box([1.7, 0.05, 0.13], [0, 0.26 + k * 0.03, 0.62 + k * 0.17], oak, 0.012);
   }
-  for (const s of SIDES) {
-    a.box([0.07, 0.55, 0.45], [s * 0.7, 0, 0.22], navy, 0.02);
-    a.box([0.07, 0.07, 0.66], [s * 0.7, 0.3, 0.7], navy, 0, { turn: [-0.17, 0, 0] });
-  }
+  a.mirrored(() => {
+    a.box([0.07, 0.55, 0.45], [0.7, 0, 0.22], navy, 0.02);
+    a.box([0.07, 0.07, 0.66], [0.7, 0.3, 0.7], navy, 0, { turn: [-0.17, 0, 0] });
+  });
   return a;
 }
 
@@ -76,16 +76,18 @@ function stall(seed: number, color: number, goods: readonly number[]): Carver {
   const a = new Carver(seed, 0.9);
   const w = 2.6;
   a.box([w, 1.1, 0.8], [0, 0, 0.4], oak, 0.02);
-  for (let i = 0; i < 7; i += 1) a.box([0.05, 1.12, 0.74], [-w / 2 + 0.17 + i * 0.375, 0, 0.4], walnut);
-  for (const s of SIDES) for (const [y, h] of [[-0.52, 2], [0.55, 2.3]] as const) a.box([0.08, 0.08, h], [s * (w / 2 - 0.06), y, 1.1], walnut);
-  a.at([0, 0.75, 0], [0, 0, 0], () => awning(a, w + 0.3, 2.5, color, 1.75, 0.5));
-  for (let i = 0; i < 6; i += 1) {
-    for (const k of [0, 1]) {
-      const [x, y] = [-1 + i * 0.4, -0.25 + k * 0.45];
-      a.box([0.36, 0.4, 0.12], [x, y, 0.86 + k * 0.08], walnut);
-      for (let j = 0; j < 4; j += 1) a.ball(0.085, [x - 0.08 + (j % 2) * 0.16, y - 0.08 + Math.floor(j / 2) * 0.16, 0.95 + k * 0.08], goods[(i + k) % goods.length]!, 1);
+  a.mirrored(() => {
+    for (let i = 0; i < 4; i += 1) a.box([0.05, 1.12, 0.74], [i * 0.375, 0, 0.4], walnut);
+    for (const [y, h] of [[-0.52, 2], [0.55, 2.3]] as const) a.box([0.08, 0.08, h], [w / 2 - 0.06, y, 1.1], walnut);
+    a.at([0, 0.75, 0], [0, 0, 0], () => awning(a, w + 0.3, 2.5, color, 1.75, 0.5));
+    for (let i = 0; i < 3; i += 1) {
+      for (const k of [0, 1]) {
+        const [x, y] = [0.2 + i * 0.4, -0.25 + k * 0.45];
+        a.box([0.36, 0.4, 0.12], [x, y, 0.86 + k * 0.08], walnut);
+        for (let j = 0; j < 4; j += 1) a.ball(0.085, [x - 0.08 + (j % 2) * 0.16, y - 0.08 + Math.floor(j / 2) * 0.16, 0.95 + k * 0.08], goods[(i + k) % goods.length]!, 1);
+      }
     }
-  }
+  });
   a.caster.box([w, 1.6, 0.2], [0, 0, 2.2], 0);
   a.caster.box([w, 1, 0.9], [0, 0, 0.45], 0);
   return a;
@@ -210,12 +212,14 @@ function officeSign(): Carver {
 
 function crane(): Carver {
   const a = new Carver(57, 1);
-  for (let z = 0; z < 9; z += 1) {
-    for (const x of [-0.4, 0.4]) for (const y of [-0.4, 0.4]) a.box([0.09, 0.09, 1], [x, y, 0.5 + z], amber);
-    for (let k = 0; k < 4; k += 1) {
-      a.at([0, 0, z + 0.5], [0, 0, k * UP], () => a.box([1.25, 0.05, 0.05], [0, -0.4, 0], amber, 0, { turn: [0, z % 2 ? 0.9 : -0.9, 0] }));
+  a.mirrored(() => {
+    for (const y of [-0.4, 0.4]) a.box([0.09, 0.09, 9], [0.4, y, 4.5], amber);
+    for (let z = 0; z < 9; z += 1) {
+      for (let k = 0; k < 3; k += 1) {
+        a.at([0, 0, z + 0.5], [0, 0, k * UP], () => a.box([1.25, 0.05, 0.05], [0, -0.4, 0], amber, 0, { turn: [0, z % 2 ? 0.9 : -0.9, 0] }));
+      }
     }
-  }
+  });
   a.box([1.2, 1.2, 0.3], [0, 0, 0.15], stone);
   a.box([1.1, 1.1, 0.24], [0, 0, 9.1], ink);
   a.box([0.8, 0.9, 1], [0.65, 0, 9.6], cream, 0.05);
@@ -223,10 +227,9 @@ function crane(): Carver {
   for (let i = 0; i < 9; i += 1) {
     const x = -1.02 - i * 0.85;
     const lean = i % 2 ? 0.62 : -0.62;
-    for (const y of [-0.3, 0.3]) a.box([0.86, 0.07, 0.07], [x, y, 10], amber);
-    a.box([0.86, 0.07, 0.07], [x, 0, 10.6], amber);
     for (const s of SIDES) a.box([1.05, 0.05, 0.05], [x, s * 0.15, 10.3], amber, 0, { turn: [0, s * lean, 0] });
   }
+  for (const [y, z] of [[-0.3, 10], [0.3, 10], [0, 10.6]] as const) a.box([7.66, 0.07, 0.07], [-4.42, y, z], amber);
   a.box([3, 0.6, 0.2], [2, 0, 10.1], amber);
   a.box([1, 0.9, 1.1], [3.1, 0, 9.7], slate, 0.04);
   a.box([0.12, 0.12, 1.9], [0, 0, 11], amber);
@@ -259,7 +262,9 @@ function siteFrame(): Carver {
 
 function scaffold(): Carver {
   const a = new Carver(59, 0.9);
-  for (const x of [-1.2, 1.2]) for (const y of [-0.5, 0.5]) a.box([0.06, 0.06, 3.1], [x, y, 1.55], slate);
+  a.mirrored(() => {
+    for (const y of [-0.5, 0.5]) a.box([0.06, 0.06, 3.1], [1.2, y, 1.55], slate);
+  });
   for (const z of [1.2, 2.4]) {
     a.box([2.6, 1.1, 0.07], [0, 0, z], oak);
     for (const y of [-0.5, 0.5]) a.box([2.5, 0.05, 0.05], [0, y, z + 0.55], orange);

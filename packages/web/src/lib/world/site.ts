@@ -1,6 +1,6 @@
 import { Masonry, type Opening } from "./masonry.ts";
 import { Stance } from "./stance.ts";
-import { type Building, type Placement } from "./plan.ts";
+import { type Building, type LandmarkKind, type Placement } from "./plan.ts";
 import { type Glazing, GLAZING } from "./facadeShader.ts";
 import { seeded } from "./random.ts";
 
@@ -13,7 +13,14 @@ export function joineryOf({ kind, seed }: Building): number {
   return kind === "cinema" ? JOINERY[2] : JOINERY[Math.floor(seeded(seed)() * JOINERY.length)]!;
 }
 
+const LANDMARK_HEIGHTS: Readonly<Record<LandmarkKind, number>> = { gate: 18, church: 14.2, water_tower: 22.4, skybridge: 8.3, barn: 6 };
+
+function isLandmark(kind: Building["kind"]): kind is LandmarkKind {
+  return kind in LANDMARK_HEIGHTS;
+}
+
 export function heightOf({ kind, floors, roof }: Building): number {
+  if (isLandmark(kind)) return LANDMARK_HEIGHTS[kind];
   if (kind === "mural") return 2.4;
   if (kind === "tower" || kind === "far") return (floors + 1) * STOREY;
   if (kind === "civic" || kind === "cinema") return 8.4;

@@ -787,6 +787,10 @@ export function App() {
           thingStore.update(msg.thing);
           return;
         }
+        if (msg.type === "voice_levels") {
+          avatarStore.hear(msg.levels);
+          return;
+        }
         if (msg.type === "thing_signalled") {
           thingStore.signal(msg);
           return;

@@ -7,7 +7,7 @@ const place = new THREE.Matrix4();
 
 export class Kit {
   readonly geometry = new THREE.BufferGeometry();
-  readonly ranges: readonly object[];
+  readonly ranges: readonly { readonly boundingBox: THREE.Box3 }[];
   readonly #ids: ReadonlyMap<string, number>;
   readonly #models: PackedKit["models"];
 

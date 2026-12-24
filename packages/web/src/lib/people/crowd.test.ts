@@ -28,7 +28,7 @@ describe("a crowd", () => {
     const crowd = new Crowd(order);
     for (const code of GUESTS) crowd.enter(code, () => undefined);
     await settled();
-    crowd.update();
+    crowd.update(0);
     expect(shown(crowd)).toHaveLength(GUESTS.length);
     const triangles = GUESTS.map((code) => sewn.get(code)!.index!.count / 3);
     expect(triangles.reduce((sum, count) => sum + count) / triangles.length).toBeLessThan(19_412);
@@ -54,7 +54,7 @@ describe("a crowd", () => {
       skeleton.leftArm.rotation.x = -1;
       skeleton.root.updateMatrixWorld(true);
     });
-    crowd.update();
+    crowd.update(0);
     const { uBones } = compiledUniforms(crowd.mesh.material as THREE.Material);
     const rows = uBones.value.image.data as Float32Array;
     const elbows = shown(crowd).map((id) => rows[(id * ROW_TEXELS + BONES.indexOf("body") * 3) * 4 + 3]!);
@@ -72,7 +72,7 @@ describe("a crowd", () => {
       const guest = crowd.enter(GUESTS[visit % 20]!, () => undefined);
       host.wear(GUESTS[(visit + 7) % 20]!);
       await settled();
-      crowd.update();
+      crowd.update(0);
       expect(shown(crowd)).toHaveLength(2);
       guest.leave();
       if (visit === 20) room = crowd.mesh.geometry.getAttribute("position").count;

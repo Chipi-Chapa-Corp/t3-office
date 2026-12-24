@@ -12,7 +12,7 @@ import { type CarName, FLEET } from "./vehicles/catalog.ts";
 
 export const LAMP_GLOW = 0xffb765;
 const FENCE_PANEL = 3;
-const BOLLARD_STEP = 0.9;
+const BOLLARD_STEP = 0.88;
 const GAP_WIDTH = 3.2;
 const PARTY_GAP = 0.06;
 const NARROWEST = 4.6;

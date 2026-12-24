@@ -1,13 +1,12 @@
-import { BODY_SLAB, getOfficeExteriorBounds, type Collider, type OfficeLayout } from "@t3-office/protocol";
+import { BODY_SLAB, getOfficeExteriorBounds, type OfficeLayout } from "@t3-office/protocol";
+import { ColliderField } from "../../colliderField.ts";
 import { toWorldX, toWorldZ } from "../../office3dBuilder.ts";
-import { type MapPoint, PLAYER_COLLISION_RADIUS, movePlayer } from "../../playerMotion.ts";
+import { PLAYER_COLLISION_RADIUS, movePlayer } from "../../playerMotion.ts";
 import { sampleSkateparkSurface } from "../../skatepark3d.ts";
 import { CEILING_SLACK, rasterizeVisible, toWorldDistance, type VisibleWorld } from "./visibleWorld.ts";
 
 const STEP = 10;
 const CELL = 0.1;
-const TILE = 100;
-const TILE_MARGIN = 40;
 const TOUCH_GAP = 0.25;
 const BODY_OVERLAP = 0.12;
 const MAX_OFF_GROUND = 0.05;
@@ -43,51 +42,39 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
   const keyOf = (x: number, y: number) =>
     Math.round((y - bounds.y) / STEP) * (cols + 1) + Math.round((x - bounds.x) / STEP);
   const gapAt = (x: number, y: number) => distance[grid.indexAt(toWorldX(x), toWorldZ(y))]!;
-  const cellsAround = (at: number, reach: number): number[] => {
+  const offsetsWithin = (reach: number): number[] => {
     const span = Math.ceil(reach / grid.cell);
-    const cells: number[] = [];
+    const offsets: number[] = [];
     for (let row = -span; row <= span; row += 1) {
       for (let col = -span; col <= span; col += 1) {
-        if (Math.hypot(row, col) * grid.cell < reach) cells.push(at + row * grid.cols + col);
+        if (Math.hypot(row, col) * grid.cell < reach) offsets.push(row * grid.cols + col);
       }
     }
-    return cells;
+    return offsets;
   };
-  const isLedge = (cell: number) =>
-    cellsAround(cell, grid.cell * 1.5).some((near) => grid.floor[near]! > grid.top[cell]! - LEDGE_TOLERANCE);
+  const depth = radius - BODY_OVERLAP;
+  const besideCell = offsetsWithin(grid.cell * 1.5);
+  const underFoot = offsetsWithin(FOOT_REACH);
+  const inBody = offsetsWithin(depth + grid.cell);
+  const isLedge = (cell: number) => besideCell.some((offset) => grid.floor[cell + offset]! > grid.top[cell]! - LEDGE_TOLERANCE);
   const measureOffGround = (at: number, floorY: number): number => {
     const sunk = grid.underfoot[at]! - grid.floor[at]!;
     if (sunk > MAX_OFF_GROUND) return -sunk;
-    return Math.max(0, floorY - Math.max(...cellsAround(at, FOOT_REACH).map((cell) => grid.underfoot[cell]!)));
+    return Math.max(0, floorY - underFoot.reduce((highest, offset) => Math.max(highest, grid.underfoot[at + offset]!), -Infinity));
   };
   const findOverlap = (at: number, x: number, z: number, floorY: number): string | null => {
-    const depth = radius - BODY_OVERLAP;
     if (distance[at]! >= depth + grid.cell) return null;
-    const inTheWay = cellsAround(at, depth + grid.cell).find((cell) => {
+    const inTheWay = inBody.find((offset) => {
+      const cell = at + offset;
       if (Math.hypot(grid.x(cell) - x, grid.z(cell) - z) >= depth) return false;
       if (grid.bottom[cell]! > floorY + BODY_SLAB.to - CEILING_SLACK) return false;
       const rise = grid.top[cell]! - floorY;
       return rise > HIGHEST_STEP || (rise > BODY_SLAB.from && !isLedge(cell));
     });
-    return inTheWay === undefined ? null : names[grid.owner[inTheWay]!]!;
+    return inTheWay === undefined ? null : names[grid.owner[at + inTheWay]!]!;
   };
 
-  const tiles = new Map<string, readonly Collider[]>();
-  const collidersNear = ({ x, y }: MapPoint): readonly Collider[] => {
-    const col = Math.floor(x / TILE);
-    const row = Math.floor(y / TILE);
-    const key = `${col}:${row}`;
-    const known = tiles.get(key);
-    if (known) return known;
-    const half = TILE / 2 + TILE_MARGIN;
-    const near = world.colliders.filter(
-      (collider) =>
-        Math.abs(collider.x - (col + 0.5) * TILE) < half + collider.reachX &&
-        Math.abs(collider.y - (row + 0.5) * TILE) < half + collider.reachY,
-    );
-    tiles.set(key, near);
-    return near;
-  };
+  const field = new ColliderField(world.colliders);
 
   const invisibleWalls: Finding[] = [];
   const walkedThrough: Finding[] = [];
@@ -105,7 +92,7 @@ export function walkEverywhere(world: VisibleWorld, layout: OfficeLayout) {
       offTheGround.push({ x: toWorldX(from.x), z: toWorldZ(from.y), what: `feet ${offGround.toFixed(2)} m above ${names[grid.underfootOwner[at]!]}` });
     }
     if (overlap) walkedThrough.push({ x: toWorldX(from.x), z: toWorldZ(from.y), what: overlap });
-    const colliders = collidersNear(from);
+    const colliders = field.around(from.x, from.y);
     const elevation = sampleSkateparkSurface(from.x, from.y, layout).surfaceY;
     for (const [dx, dy] of [[STEP, 0], [-STEP, 0], [0, STEP], [0, -STEP]] as const) {
       const target = { x: from.x + dx, y: from.y + dy };

@@ -139,7 +139,7 @@ export class Mirror {
     this.#inviteNext();
     const distance = this.#distance * Math.max(1, 0.72 / this.#camera.aspect);
     aim(this.#camera, 0, this.#height * this.#self.skeleton.root.scale.y - distance * LOWERED, distance);
-    this.#crowd.update();
+    this.#crowd.update(dt);
     this.#renderer.render(this.#scene, this.#camera);
   };
 
@@ -175,7 +175,7 @@ export class Mirror {
     this.#model.skeleton.body.rotation.y = turn;
     this.#model.skeleton.root.updateMatrixWorld(true);
     aim(this.#booth, BOOTH, height * this.#model.skeleton.root.scale.y, distance * (focus === "body" ? 1 : 1.05));
-    this.#crowd.update();
+    this.#crowd.update(0);
     const canvas = this.#renderer.domElement;
     const side = THUMB_SIZE / this.#renderer.getPixelRatio();
     this.#renderer.setViewport(0, 0, side, side);

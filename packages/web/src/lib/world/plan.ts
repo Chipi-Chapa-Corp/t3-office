@@ -49,7 +49,9 @@ export function boundsOf(footing: Footing, across: readonly [number, number], ou
   return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
 }
 
-export type BuildingKind = "shop" | "civic" | "cinema" | "tower" | "far" | "mural";
+export type LandmarkKind = "gate" | "church" | "water_tower" | "skybridge" | "barn";
+
+export type BuildingKind = "shop" | "civic" | "cinema" | "tower" | "far" | "mural" | LandmarkKind;
 
 export type HouseStyle = "terrace" | "boulevard" | "canal" | "painted" | "deco" | "loft" | "timber";
 
