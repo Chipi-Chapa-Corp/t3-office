@@ -9,9 +9,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [walkEightRooms, walkNewOffice]
+        what: [walkEightRooms, walkNewOffice, feature/goods-verbs]
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,4 +35,4 @@ jobs:
       - if: startsWith(matrix.what, 'feature')
         run: |
           (cd packages/web && pnpm typecheck 2>&1 | grep -E "error TS|Error" | sed 's/^/TYPES /' | head -40) || true
-          npx vitest run packages/web/src/lib/things packages/web/src/lib/venues 2>&1 | grep -vE "✓|^ *$" | cut -c1-400 | tail -150
+          npx vitest run packages/web/src/lib/things packages/web/src/lib/venues packages/web/src/lib/homes packages/web/src/lib/world/quarters packages/web/src/lib/sound 2>&1 | grep -vE "✓|^ *$" | cut -c1-400 | tail -150
