@@ -1,3 +1,4 @@
+import { BIKE_RACK } from "./bikeRack.ts";
 import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
 import { blend, type Vec } from "./sculptor.ts";
@@ -181,26 +182,10 @@ function slide(): Carver {
 
 function bikeRack(): Carver {
   const a = new Carver(55);
-  const frame: readonly (readonly [Vec, Vec])[] = [
-    [[0, -0.52, 0], [0, -0.36, 0.5]],
-    [[0, 0.52, 0], [0, 0.12, 0.02]],
-    [[0, 0.12, 0.02], [0, -0.38, 0.4]],
-    [[0, 0.12, 0.02], [0, 0.26, 0.5]],
-    [[0, 0.24, 0.42], [0, -0.38, 0.42]],
-    [[0, 0.52, 0], [0, 0.24, 0.42]],
-  ];
-  for (const [i, color] of [red, teal, amber].entries()) {
-    const x = -0.9 + i * 0.9;
-    a.tube([[x, -0.36, 0], [x, -0.36, 0.5], [x, -0.24, 0.66], [x, 0.24, 0.66], [x, 0.36, 0.5], [x, 0.36, 0]], 0.03, slate, 5);
-    a.at([x + 0.2, 0, 0.36], [0, 0.12, 0], () => {
-      for (const y of [-0.52, 0.52]) {
-        a.ring(0.34, 0.03, [0, y, 0], ink, 16, 4, [0, UP, 0]);
-        for (let k = 0; k < 4; k += 1) a.tube([[0, y + Math.cos(k * 0.785) * 0.33, Math.sin(k * 0.785) * 0.33], [0, y - Math.cos(k * 0.785) * 0.33, -Math.sin(k * 0.785) * 0.33]], 0.006, slate, 3);
-      }
-      for (const [from, to] of frame) a.tube([from, to], 0.028, color, 4);
-      a.box([0.1, 0.26, 0.06], [0, 0.27, 0.53], ink, 0.02);
-      a.box([0.44, 0.04, 0.04], [0, -0.36, 0.56], ink);
-    });
+  for (const y of [-0.3, 0.3]) a.box([2.9, 0.07, 0.05], [0, y, 0.025], navy, 0.012);
+  for (let i = 0; i < 4; i += 1) {
+    const x = -1.35 + i * BIKE_RACK.pitch;
+    a.tube([[x, -0.3, 0.03], [x, -0.3, 0.6], [x, -0.25, 0.72], [x, -0.14, 0.78], [x, 0.14, 0.78], [x, 0.25, 0.72], [x, 0.3, 0.6], [x, 0.3, 0.03]], 0.024, navy, 8);
   }
   return a;
 }

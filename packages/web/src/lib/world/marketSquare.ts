@@ -43,5 +43,5 @@ export function layMarketSquare(town: Town): void {
   for (const [i, dz] of [4.6, 10.6, 16.6].entries()) town.put("cherry", square.x0 + 1.9, square.z0 + dz + 1, i * 2.1, 0.92);
   for (const [i, dx] of [4.4, 10.2, 20.4].entries()) town.put("cherry", square.x0 + dx, square.z1 - 1.6, i * 1.7 + 1, 0.92);
   for (const dx of [1.2, 7.3, 12.4, 18.2, 28.4]) town.lamp(square.x0 + dx, square.z1 - 0.7);
-  town.put("bike_rack", square.x0 + 2.4, square.z0 + 21, Math.PI / 2);
+  town.parkBikes("market", square.x0 + 2.4, square.z0 + 21, Math.PI / 2);
 }

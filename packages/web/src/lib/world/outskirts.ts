@@ -3,7 +3,7 @@ import type { Town } from "./town.ts";
 
 export function layOutskirts(town: Town, centerZ: number): void {
   const { wo, wi, no, ni, si, so, cityEnd, eastEnd, squareWest, upperNorth, gardenSouth, westStreetWest } = town.lines;
-  const { rnd, pick } = { rnd: town.rnd, pick: town.pick.bind(town) };
+  const { rnd } = town;
   const back = upperNorth - 13;
   town.skyline([wi + 6, back], [wi + 58, back], "tower");
   town.skyline([wi + 62, back - 9], [cityEnd - 8, back - 9], "tower");
@@ -31,8 +31,8 @@ export function layOutskirts(town: Town, centerZ: number): void {
   for (let k = 0; k < 74; k += 1) {
     const isNorth = k % 2 === 0;
     const z = (isNorth ? no - 21 : so + 20) + (isNorth ? -1 : 1) * rnd() * 46;
-    town.put(pick(["pine_a", "pine_a", "pine_b", "oak_b", "maple", "birch_gold", "poplar"]), meadow + 2 + rnd() * 88, z, rnd() * 6, 0.9 + rnd() * 0.5, { isShadowless: true });
+    town.put(town.pick(["pine_a", "pine_a", "pine_b", "oak_b", "maple", "birch_gold", "poplar"]), meadow + 2 + rnd() * 88, z, rnd() * 6, 0.9 + rnd() * 0.5, { isShadowless: true });
   }
-  for (let k = 0; k < 18; k += 1) town.put(pick(["pine_a", "oak_a", "pine_b"]), eastEnd - 34 + rnd() * 40, centerZ + (rnd() - 0.5) * (si - ni + 20), rnd() * 6, 1 + rnd() * 0.4, { isShadowless: true });
+  for (let k = 0; k < 18; k += 1) town.put(town.pick(["pine_a", "oak_a", "pine_b"]), eastEnd - 34 + rnd() * 40, centerZ + (rnd() - 0.5) * (si - ni + 20), rnd() * 6, 1 + rnd() * 0.4, { isShadowless: true });
   for (const [x, y, z, rotY, scale] of [[meadow - 12, 15, no - 24, 0.4, 1.5], [meadow + 30, 19, no - 4, 1.2, 1.1], [wo - 34, 26, no - 9, 0.9, 1.2]] as const) town.put("balloon", x, z, rotY, scale, { y, isShadowless: true });
 }

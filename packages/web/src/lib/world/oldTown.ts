@@ -77,6 +77,6 @@ export function layOldTown(town: Town): void {
   for (const [dx, dz] of [[0, -2.7], [-2.7, 0], [2.7, 0], [0, 2.7]] as const) town.put("bench", x + dx, z + dz, Math.atan2(dx, dz));
   for (const [asset, dx, dz, scale] of [["birch", 4.4, 5, 0.9], ["cherry", -4, 5.4, 0.85], ["birch_gold", 4.8, -4.6, 0.85]] as const) town.put(asset, x + dx, z + dz, dx, scale);
   town.lamp(lane + LANE_WIDTH + 0.6, z + 3.6);
-  town.put("bike_rack", lane + LANE_WIDTH + 1.6, z - 5.4, Math.PI / 2);
+  town.parkBikes("green", lane + LANE_WIDTH + 1.6, z - 5.4, Math.PI / 2);
   town.put("poster_column", lane + LANE_WIDTH + 1.2, z + 6.6, 0.3);
 }

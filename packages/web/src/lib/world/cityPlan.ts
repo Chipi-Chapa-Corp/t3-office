@@ -1,3 +1,4 @@
+import type { ThingHome } from "../things/thing.ts";
 import type { PickupRoad } from "../vehicleRide.ts";
 import { layGardenQuarter } from "./gardenQuarter.ts";
 import { GROUND_Y, WALK_WIDTH } from "./levels.ts";
@@ -38,6 +39,7 @@ export interface CityPlan {
   readonly roads: readonly Quad[];
   readonly paths: readonly { readonly points: readonly Spot[]; readonly width: number }[];
   readonly placements: readonly Placement[];
+  readonly things: readonly ThingHome[];
   readonly buildings: readonly Building[];
   readonly glows: readonly Glow[];
   readonly lanes: readonly Lane[];
@@ -116,6 +118,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     roads,
     paths: town.paths,
     placements: town.placements,
+    things: town.things,
     buildings: town.buildings,
     glows: town.glows,
     lanes,

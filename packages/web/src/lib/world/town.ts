@@ -1,3 +1,5 @@
+import type { ThingHome } from "../things/thing.ts";
+import { BIKE_RACK } from "./bikeRack.ts";
 import { type Design, designPlot, type Plot } from "./houseRow.ts";
 import { type Building, type Glow, type GroundPainter, inQuad, type Placement, type Quad } from "./plan.ts";
 import type { Roads } from "./roads.ts";
@@ -64,6 +66,7 @@ export class Town {
   readonly glows: Glow[] = [];
   readonly blocks: Quad[] = [];
   readonly paved: Quad[] = [];
+  readonly things: ThingHome[] = [];
   readonly paths: { readonly points: readonly Spot[]; readonly width: number }[] = [];
   readonly rnd = seeded(2027);
 
@@ -194,6 +197,14 @@ export class Town {
   plant(x: number, z: number, rotY: number, scale = 1): void {
     this.put("planter", x, z, rotY, scale);
     for (const side of [-0.6, 0.6]) this.put("bush_a", x + side * scale * Math.cos(rotY), z - side * scale * Math.sin(rotY), side * 3, 0.62 * scale, { y: this.groundAt(x, z) + 0.4 * scale });
+  }
+
+  parkBikes(name: string, x: number, z: number, rotY = 0): void {
+    this.put("bike_rack", x, z, rotY);
+    BIKE_RACK.slots.forEach((slot, i) => {
+      const [px, pz] = [x + slot * Math.cos(rotY), z - slot * Math.sin(rotY)];
+      this.things.push({ id: `bicycle:${name}-${i + 1}`, x: px, y: this.groundAt(px, pz), z: pz, rotY: i === 1 ? rotY + Math.PI : rotY });
+    });
   }
 
   overhead(asset: string, near: Spot, far: Spot): void {

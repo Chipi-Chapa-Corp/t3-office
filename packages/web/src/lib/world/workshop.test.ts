@@ -1,6 +1,8 @@
 import type { OfficeLayout, OfficeRoom, PlacedFurniture, Rect } from "@t3-office/protocol";
 import type * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
+import { carveThings, specOf } from "../things/catalog.ts";
+import { AT_REST } from "../things/thing.ts";
 import { CARS } from "./vehicles.ts";
 import { planGarden } from "./gardenPlan.ts";
 import { type Kit, unpackKit } from "./kit.ts";
@@ -102,8 +104,19 @@ describe("models made by code", () => {
   });
 
   it("each have a name of their own, so none replaces another", () => {
-    const names = [OFFICE_PROPS, CITY_PROPS, TOWN_PROPS, STREET_PROPS, FLORA_RECIPES, SHOP_PROPS].flatMap((recipes) => Object.keys(recipes));
+    const names = [OFFICE_PROPS, CITY_PROPS, TOWN_PROPS, STREET_PROPS, FLORA_RECIPES, SHOP_PROPS, carveThings()].flatMap((recipes) => Object.keys(recipes));
     expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
+  });
+
+  it("exist for every thing people can take, whole and in parts", () => {
+    const place = new Place(LAYOUT, { width: 48, depth: 36, centerX: 21, centerZ: 83 });
+    const { things } = planGarden(new OfficePlan(LAYOUT), place, UNPAINTED);
+    expect(things.length).toBeGreaterThan(0);
+    const assets = things.flatMap(({ id }) => {
+      const { model, pieces } = specOf(id)!;
+      return [model, ...[true, false].flatMap((stands) => pieces({ ...AT_REST, stands }).map(({ asset }) => asset))];
+    });
+    expect(assets.filter((asset) => !kit.has(asset))).toEqual([]);
   });
 
   it("are solid shapes turned outwards that fit the packed vertex range", () => {
