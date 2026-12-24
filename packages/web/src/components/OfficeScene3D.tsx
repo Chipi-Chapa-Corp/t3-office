@@ -1801,7 +1801,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
     const skateparkRect = getSkateparkWorldRect(activeLayout);
     exteriorRef.current = Neighbourhood.around(activeLayout, built.exteriorFootprint, built.bounds, forceExteriorRebuild ? null : exteriorRef.current);
-    things.stage.settle(exteriorRef.current.things, new ThingAreas(activeLayout, exteriorRef.current));
+    things.stage.settle(exteriorRef.current.things, new ThingAreas(activeLayout, exteriorRef.current), exteriorRef.current.goals);
     const skateparkKey = JSON.stringify([skateparkRect, activeLayout.hallwayRect]);
     if (skateparkRef.current?.key !== skateparkKey) {
       skateparkRef.current = { key: skateparkKey, mesh: buildSkateparkMesh(activeLayout) };
@@ -3386,6 +3386,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const worldStage = new WorldStage(scene, camera, renderer, atmosphere);
     worldStageRef.current = worldStage;
     scene.add(things.stage.root, things.effects.root);
+    things.listen();
     const walkerSpot = new THREE.Vector3();
     const viewpoint = new Viewpoint(
       renderer.domElement,
@@ -6028,7 +6029,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             }
           }
 
-        rig.root.visible = !(isSelf && viewpoint.isInsideHead) || things.bearers.isHolding(avatar.id);
+        rig.root.visible = !(isSelf && viewpoint.isInsideHead) || things.bearers.hasHandsOut(avatar.id);
 
           if (isSelf) {
             const selfRingMat = rig.selfRing.material as THREE.MeshBasicMaterial;
@@ -6284,7 +6285,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       if (exteriorRef.current?.sways.live(dt)) shadowCasterMoved = true;
       exteriorRef.current?.life.live(dt, { x: camX, z: camZ }, things, (x, z) => soundEngine.playQuack(Math.max(0, 1 - Math.hypot(x - camX, z - camZ) / 24)));
       const handsWorld = getHandsWorld();
-      if (handsWorld) things.live(handsWorld, { dt, rain: rainFactor, particles: particlePool, facing: camera.quaternion });
+      if (handsWorld && things.live(handsWorld, { dt, rain: rainFactor, particles: particlePool, facing: camera.quaternion, isForDucks: (at) => exteriorRef.current!.life.isFedFrom(at) })) shadowCasterMoved = true;
       if (now - thingHintAt > THING_HINT_EVERY_MS) {
         thingHintAt = now;
         const freeSeat = findFreeSeat();
@@ -7331,6 +7332,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           ],
           layout: propsRef.current.layout,
           things: things.stage,
+          crowd,
           placed: propsRef.current.furniture,
           focus: localPosRef.current
             ? walkerSpot.set(toWorldX(localPosRef.current.x), 0, toWorldZ(localPosRef.current.y))

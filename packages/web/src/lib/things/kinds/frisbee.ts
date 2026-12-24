@@ -20,7 +20,7 @@ export const frisbee: ThingSpec = {
   rests: { put: rest, fallen: [rest] },
   body: { type: "disc", radius: RADIUS },
   carry: { type: "held", ...gripped([-0.24, 0.98, 0.24], [0.15, 0, 0.5], EDGE), hands: [EDGE, null], gaze: 0, view: gripped([-0.22, -0.27, 0.38], [-0.25, 0.25, 0.2], EDGE) },
-  use: { type: "throw", start: "Throw", speed: 12, loft: 0.2 },
+  use: { type: "throw", start: "Throw", speed: 12, loft: 0.2, aims: "people" },
   sound: (sounds, moment, loudness) => sounds.playBallKnock(loudness * (moment === "knock" ? 0.45 : 0.14)),
 };
 

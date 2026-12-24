@@ -14,6 +14,7 @@ import { Neighbourhood } from "./neighbourhood.ts";
 import { inQuad, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { DOOR, SHOP, type Shop } from "./shopPlan.ts";
 import { Shops } from "./shops.ts";
+import { collideProps } from "./solids.ts";
 
 const layout = createMap(3, 3);
 const FRAME = 1 / 60;
@@ -80,6 +81,16 @@ describe("a shop", () => {
         queue.push([column + 1, row], [column - 1, row], [column, row + 1], [column, row - 1]);
       }
       expect(deepest, shop.trade).toBeLessThan(shop.back + 1.3);
+    }
+  });
+
+  it("has room for the shopkeeper between the counter and the shelves", () => {
+    for (const [i, shop] of place.shops.list.entries()) {
+      const { x, z } = place.shops.posts[i]!;
+      const own = collideProps(place.shops.fittings[i]!.map(({ placement }) => placement));
+      const gaps = own.map((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE);
+      expect(place.shops.roomAt(x, z), shop.trade).toBe(shop);
+      expect(Math.min(...gaps), shop.trade).toBeGreaterThan(0.16);
     }
   });
 

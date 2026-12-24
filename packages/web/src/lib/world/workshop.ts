@@ -1,4 +1,6 @@
 import type { Carver } from "./carver.ts";
+import { CENTRE_PIECES } from "./centrePieces.ts";
+import { CINEMA_PROPS } from "./cinemaProps.ts";
 import { CITY_PROPS } from "./cityProps.ts";
 import { FLORA_RECIPES } from "./flora.ts";
 import { GUITAR_SHOP_PROPS } from "./guitarShopProps.ts";
@@ -10,6 +12,7 @@ import { SHOP_PROPS } from "./shopProps.ts";
 import { STREET_PROPS } from "./street.ts";
 import { TOWN_PROPS } from "./townProps.ts";
 import { carveFleet } from "./vehicles/fleetProps.ts";
+import { carvePigeon } from "../pigeons/pigeonModel.ts";
 import { carveThings } from "../things/catalog.ts";
 
 function carve(recipes: Readonly<Record<string, () => Carver>>): [string, PackedGeometry][] {
@@ -23,11 +26,11 @@ function carve(recipes: Readonly<Record<string, () => Carver>>): [string, Packed
 
 export const WORKSHOPS = {
   town: () => [
-    ...carve({ ...OFFICE_PROPS, ...CITY_PROPS, ...PARK_PROPS, ...TOWN_PROPS, ...carveThings() }),
+    ...carve({ ...OFFICE_PROPS, ...CITY_PROPS, ...PARK_PROPS, ...TOWN_PROPS, ...carveThings(), ...carvePigeon() }),
     ...Object.entries(STREET_PROPS).map(([name, make]): [string, PackedGeometry] => [name, make().build()]),
     ...Object.entries(FLORA_RECIPES).map(([name, make]): [string, PackedGeometry] => [name, make()]),
   ],
-  shops: () => carve({ ...SHOP_PROPS, ...GUITAR_SHOP_PROPS, ...SHOP_DOOR_PROPS }),
+  shops: () => carve({ ...SHOP_PROPS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...SHOP_DOOR_PROPS }),
   fleet: carveFleet,
 } as const;
 
