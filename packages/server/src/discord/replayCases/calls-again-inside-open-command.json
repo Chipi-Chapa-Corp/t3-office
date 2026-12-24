@@ -1,0 +1,8 @@
+{
+  "name": "зовёт ещё раз, пока команда уже принимается",
+  "utterances": [
+    { "speaker": "A", "startMs": 0, "endMs": 2600, "endpointMs": 500, "sttMs": 700, "text": "Офис, слово слово слово", "outcome": "wake" },
+    { "speaker": "B", "startMs": 2900, "endMs": 4300, "endpointMs": 500, "sttMs": 600, "text": "слово слово", "outcome": "ignore" },
+    { "speaker": "A", "startMs": 3500, "endMs": 6100, "endpointMs": 500, "sttMs": 700, "text": "а, а, алё, офис, офис", "outcome": "recall" }
+  ]
+}
