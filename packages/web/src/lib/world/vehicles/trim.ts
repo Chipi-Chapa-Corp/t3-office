@@ -11,6 +11,9 @@ export const LENS: Skin = { color: 0xfff3c4, code: LAMP_CODES.parked };
 export const STOP: Skin = { color: 0xd3281f, code: LAMP_CODES.brake };
 export const TURN: Skin = { color: 0xf08a1c, code: LAMP_CODES.left };
 const SEAT_PIPING = 0xf3e6cf;
+const SMALL_LAMP = 0.08;
+const DOME = [[1, 0.18], [0.8, 0.34], [0.42, 0.46], [0, 0.5]] as const;
+const SMALL_DOME = [[1, 0.18], [0.6, 0.42], [0, 0.5]] as const;
 export const SIDES = [1, -1] as const;
 
 const facing = (end: End): Vec => [end === "nose" ? UP : -UP, 0, 0];
@@ -20,9 +23,11 @@ export function roundLamp(a: Carver, isFar: boolean, end: End, at: Vec, radius: 
     a.cylinder(radius * 1.1, 0.05, at, lens.color, 0, 6, { turn: facing(end), code: lens.code });
     return;
   }
-  const sides = 14;
+  const isSmall = radius < SMALL_LAMP;
+  const sides = isSmall ? 10 : 14;
+  const dome = isSmall ? SMALL_DOME : DOME;
   a.lathe([[radius * 1.02, -depth], [radius * 1.16, 0], [radius * 1.14, radius * 0.16], [radius, radius * 0.2]], at, bezel.color, sides, { turn: facing(end), code: bezel.code, smooth: 60 });
-  a.lathe([[radius, radius * 0.18], [radius * 0.8, radius * 0.34], [radius * 0.42, radius * 0.46], [0, radius * 0.5]], at, lens.color, sides, { turn: facing(end), code: lens.code, smooth: 70 });
+  a.lathe(dome.map(([wide, out]) => [radius * wide, radius * out] as const), at, lens.color, sides, { turn: facing(end), code: lens.code, smooth: 70 });
 }
 
 export function headlamps(body: Coachwork, a: Carver, side: number, up: number, radius: number, out = 0.02): void {
@@ -182,8 +187,8 @@ export function carveWheel(a: Carver, style: CarvedWheel): void {
 export function carveFarWheels(a: Carver, { front, rear, radius }: Undercarriage, width: number): void {
   a.mirrored(() => {
     for (const { at, track } of [front, rear]) {
-      a.cylinder(radius, width, spot(at, track - width / 2, radius), RUBBER.color, 0, 8, { turn: [0, UP, 0] });
-      a.cylinder(radius * 0.58, 0.02, spot(at, track + width / 2, radius), 0xd8dce0, 0, 6, { turn: [0, UP, 0] });
+      a.lathe([[radius, -width], [radius, 0], [0, 0]], spot(at, track + width / 2, radius), RUBBER.color, 8, { turn: [0, UP, 0] });
+      a.lathe([[radius * 0.58, 0.01], [0, 0.03]], spot(at, track + width / 2, radius), 0xd8dce0, 6, { turn: [0, UP, 0] });
     }
   });
 }
