@@ -10,18 +10,25 @@ export class KitMesh extends THREE.BatchedMesh {
   declare _multiDrawCount: number;
   readonly #view = new ViewVolume();
   readonly #spheres: Float32Array;
-  readonly #ranges: { readonly start: number; readonly count: number }[] = [];
+  readonly #starts: Int32Array;
+  readonly #counts: Int32Array;
+  readonly #shown: Uint8Array;
   #isStale = true;
 
   constructor(count: number, vertices: number, indices: number, material: THREE.Material) {
     super(count, vertices, indices, material);
     this.#spheres = new Float32Array(count * 4);
+    this.#starts = new Int32Array(count);
+    this.#counts = new Int32Array(count);
+    this.#shown = new Uint8Array(count);
   }
 
   override addInstance(geometry: number): number {
     const instance = super.addInstance(geometry);
     const { start, count } = this.getGeometryRangeAt(geometry)!;
-    this.#ranges[instance] = { start: start * this.geometry.index!.array.BYTES_PER_ELEMENT, count };
+    this.#starts[instance] = start * this.geometry.index!.array.BYTES_PER_ELEMENT;
+    this.#counts[instance] = count;
+    this.#shown[instance] = 1;
     return instance;
   }
 
@@ -37,6 +44,7 @@ export class KitMesh extends THREE.BatchedMesh {
 
   override setVisibleAt(instance: number, isVisible: boolean): this {
     super.setVisibleAt(instance, isVisible);
+    this.#shown[instance] = isVisible ? 1 : 0;
     this.#isStale = true;
     return this;
   }
@@ -54,17 +62,18 @@ export class KitMesh extends THREE.BatchedMesh {
     this.#isStale = false;
     const { _multiDrawStarts: starts, _multiDrawCounts: counts, _indirectTexture: drawn } = this;
     const instances = drawn.image.data as Uint32Array;
+    const shown = this.#shown;
     let length = 0;
-    this.#ranges.forEach(({ start, count }, instance) => {
-      if (!this.getVisibleAt(instance) || !this.#view.contains(this.#spheres, instance)) return;
-      starts[length] = start;
-      counts[length] = count;
+    for (let instance = 0; instance < shown.length; instance += 1) {
+      if (shown[instance] === 0 || !this.#view.contains(this.#spheres, instance)) continue;
+      starts[length] = this.#starts[instance]!;
+      counts[length] = this.#counts[instance]!;
       if (instances[length] !== instance) {
         instances[length] = instance;
         drawn.needsUpdate = true;
       }
       length += 1;
-    });
+    }
     this._multiDrawCount = length;
   }
 }

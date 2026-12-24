@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright-core";
+import { openFrozenPage } from "./frozenPage.ts";
 import { PERF_WORLDS, startPerfOffice } from "./office.ts";
 
 const { values: options } = parseArgs({
@@ -42,53 +42,6 @@ function seededRandom(seed: number): () => number {
   };
 }
 
-declare global {
-  interface Window {
-    runFrames(count: number): string;
-  }
-}
-
-function freezeTime(startMs: number): void {
-  let elapsed = 0;
-  let isStepping = false;
-  let callbacks = new Map<number, FrameRequestCallback>();
-  let nextId = 1;
-  const requestReal = window.requestAnimationFrame.bind(window);
-  let state = 1;
-  Math.random = () => (state = (Math.imul(state, 48271) >>> 0) % 2147483647) / 2147483647;
-  const runCallbacks = () => {
-    const current = callbacks;
-    callbacks = new Map();
-    for (const callback of current.values()) callback(1000 + elapsed);
-  };
-  const keepLoading = () => {
-    if (!isStepping) {
-      elapsed += 0.01;
-      runCallbacks();
-    }
-    requestReal(keepLoading);
-  };
-  requestReal(keepLoading);
-  window.requestAnimationFrame = (callback) => {
-    callbacks.set(nextId, callback);
-    return nextId++;
-  };
-  window.cancelAnimationFrame = (id) => void callbacks.delete(id);
-  Date.now = () => startMs + elapsed;
-  performance.now = () => 1000 + elapsed;
-  localStorage.setItem("t3-office:display-name", "Sandbox");
-  window.runFrames = (count) => {
-    isStepping = true;
-    Math.random = () => 0.5;
-    for (let frame = 0; frame < count; frame += 1) {
-      elapsed += frame < count - 60 ? 50 : 1000 / 60;
-      runCallbacks();
-    }
-    isStepping = false;
-    return document.querySelector("canvas")!.toDataURL("image/png");
-  };
-}
-
 function hideMultiDraw(): void {
   const { getExtension } = WebGL2RenderingContext.prototype;
   WebGL2RenderingContext.prototype.getExtension = function hiding(this: WebGL2RenderingContext, name: string) {
@@ -109,29 +62,21 @@ async function takePicture(name: string): Promise<void> {
   crypto.randomInt = (() => WEATHER_SEED) as typeof crypto.randomInt;
   let nowMs = FIRST_DAY * DAY_SECONDS * 1000 + secondsIntoDay * 1000;
   Date.now = () => nowMs;
-  const setRealInterval = globalThis.setInterval;
-  globalThis.setInterval = ((callback: () => void, ms?: number) =>
-    setRealInterval(ms === 55 ? () => undefined : callback, ms)) as typeof setInterval;
-  const office = await startPerfOffice(PERF_WORLDS.crowd);
+  const office = await startPerfOffice(PERF_WORLDS.crowd, false);
   if (name === "rain") {
     for (let day = 0; day < RAIN_SEARCH_LIMIT && !isRainyAt(Math.floor(nowMs / 60_000), WEATHER_SEED); day += 1) nowMs += DAY_SECONDS * 1000;
   }
-  const browser = await chromium.launch({
-    executablePath: options.chrome,
-    headless: true,
-    args: ["--headless=new", "--no-sandbox", "--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--enable-gpu", "--mute-audio"],
+  const { browser, page } = await openFrozenPage({
+    port: office.port,
+    chrome: options.chrome,
+    startMs: nowMs,
+    prepare: async (page) => {
+      page.on("console", (message) => {
+        if (message.type() === "error" || message.type() === "warning") console.error(name, message.text().slice(0, 400));
+      });
+      if (options.withoutMultiDraw) await page.addInitScript(hideMultiDraw);
+    },
   });
-  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-  page.on("pageerror", (error) => console.error(name, "page error:", error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error" || message.type() === "warning") console.error(name, message.text().slice(0, 400));
-  });
-  await page.addInitScript("globalThis.__name = (target) => target;");
-  if (options.withoutMultiDraw) await page.addInitScript(hideMultiDraw);
-  await page.addInitScript(freezeTime, nowMs);
-  await page.goto(`http://127.0.0.1:${office.port}/`, { timeout: 30_000 });
-  await page.waitForFunction(() => !document.querySelector(".office-loader"), null, { timeout: 60_000 });
-  await new Promise((resolve) => setTimeout(resolve, 2500));
   await page.mouse.move(800, 450);
   if (wheel > 0) await page.mouse.wheel(0, wheel);
   await page.waitForTimeout(300);

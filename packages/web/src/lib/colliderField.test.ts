@@ -1,6 +1,6 @@
 import type { Collider } from "@t3-office/protocol";
 import { expect, it } from "vitest";
-import { ColliderField, FIELD_REACH } from "./colliderField.ts";
+import { ColliderField, FIELD_REACH, LONGEST_STEP } from "./colliderField.ts";
 import { resolveCircleCollisions, sampleColliderSupportY } from "./collisions.ts";
 
 let seed = 11;
@@ -43,4 +43,21 @@ it("answers for one spot exactly as the whole office would", () => {
   }
   expect(supported).toBeGreaterThan(100);
   expect(blocked).toBeGreaterThan(100);
+});
+
+it("lets a walker slide along everything exactly as the whole office would", () => {
+  const field = new ColliderField(Array.from({ length: 300 }, anyCollider));
+  const radius = 9;
+  let stopped = 0;
+  for (let probe = 0; probe < 20_000; probe += 1) {
+    const from = { x: between(-900, 900), y: between(-900, 900) };
+    const start = resolveCircleCollisions(from.x, from.y, radius, field.all);
+    if (start.x !== from.x || start.y !== from.y) continue;
+    const [angle, length] = [between(0, 2 * Math.PI), between(0, LONGEST_STEP * 1.5)];
+    const to = { x: from.x + Math.cos(angle) * length, y: from.y + Math.sin(angle) * length };
+    const reached = resolveCircleCollisions(to.x, to.y, radius, field.all);
+    expect(resolveCircleCollisions(to.x, to.y, radius, field.along(from, to))).toEqual(reached);
+    if (reached.x !== to.x || reached.y !== to.y) stopped += 1;
+  }
+  expect(stopped).toBeGreaterThan(500);
 });

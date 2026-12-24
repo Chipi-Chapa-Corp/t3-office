@@ -4997,17 +4997,16 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               : layout;
           const prevX = pos.x;
           const prevY = pos.y;
-          const intendedX = prevX + pos.vx * dt;
-          const intendedY = prevY + pos.vy * dt;
+          const intended = { x: prevX + pos.vx * dt, y: prevY + pos.vy * dt };
           const finalPos = movePlayer(
             pos,
-            { x: intendedX, y: intendedY },
-            [...collidersRef.current.all, ...movingColliders],
+            intended,
+            [...collidersRef.current.along(pos, intended), ...movingColliders],
             moveLayout,
             airState.airY,
           );
-          const pushX = finalPos.x - intendedX;
-          const pushY = finalPos.y - intendedY;
+          const pushX = finalPos.x - intended.x;
+          const pushY = finalPos.y - intended.y;
           const pushLen = Math.hypot(pushX, pushY);
           const headOnRatio =
             pushLen > 1.8 && currentSpeed > 1

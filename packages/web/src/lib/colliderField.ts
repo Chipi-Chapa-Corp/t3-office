@@ -1,7 +1,9 @@
 import type { Collider } from "@t3-office/protocol";
+import type { MapPoint } from "./playerMotion.ts";
 
 const CELL = 64;
-export const FIELD_REACH = 32;
+export const FIELD_REACH = 96;
+export const LONGEST_STEP = 32;
 const NOTHING: readonly Collider[] = [];
 
 export class ColliderField {
@@ -21,6 +23,10 @@ export class ColliderField {
 
   around(x: number, y: number): readonly Collider[] {
     return this.#cells.get(Math.floor(x / CELL))?.get(Math.floor(y / CELL)) ?? NOTHING;
+  }
+
+  along(from: MapPoint, to: MapPoint): readonly Collider[] {
+    return Math.hypot(to.x - from.x, to.y - from.y) > LONGEST_STEP ? this.all : this.around(from.x, from.y);
   }
 
   #cellAt(column: number, row: number): Collider[] {
