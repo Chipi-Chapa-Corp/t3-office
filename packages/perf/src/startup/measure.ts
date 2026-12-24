@@ -310,7 +310,7 @@ function findOverruns(name: string, launches: readonly Launch[], budget: Budget)
 function onlyFetchedAgain(warm: Launch, cold: Launch): Launch {
   const known = new Set(cold.transfers.map(({ path }) => path));
   const again = warm.transfers.filter(({ path }) => known.has(path));
-  return { ...warm, bytes: again.reduce((total, { bytes }) => total + bytes, 0) };
+  return { ...warm, requests: again.length, bytes: again.reduce((total, { bytes }) => total + bytes, 0) };
 }
 
 const network = NETWORKS[options.network as keyof typeof NETWORKS];

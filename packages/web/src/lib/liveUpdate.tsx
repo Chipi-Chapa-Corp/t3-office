@@ -109,6 +109,7 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
   let shown = App;
   let previous: ComponentType | null = null;
   let currentEntry = fileName(entryUrl);
+  const loadedApps = new Map([[currentEntry, App]]);
   let registered: ComponentType | null = null;
   let isUpdating = false;
 
@@ -135,7 +136,9 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
 
   const update = async (build: FrontendBuildInfo) => {
     await import(/* @vite-ignore */ withBasePath(build.entryJs));
-    const next = registered!;
+    const entry = fileName(build.entryJs);
+    const next = loadedApps.get(entry) ?? registered!;
+    loadedApps.set(entry, next);
     const previousStyles = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')];
     const stylesheets = build.cssFiles.map(withBasePath);
     await Promise.all(stylesheets.map(loadStylesheet));
@@ -151,7 +154,7 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
       still.style.opacity = "0";
       window.setTimeout(() => still.remove(), STILL_FADE_MS);
     }
-    currentEntry = fileName(build.entryJs);
+    currentEntry = entry;
     if (shown !== next) return;
     previous = null;
     for (const link of previousStyles) {

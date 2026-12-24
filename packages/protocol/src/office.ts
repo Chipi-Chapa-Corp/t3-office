@@ -18,6 +18,7 @@ import {
   T3ThreadSummarySchema,
   UploadAttachmentInputSchema,
 } from "./t3.ts";
+import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
 import { FinishThingSchema, KickThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
 
 export const PointSchema = z.object({
@@ -692,6 +693,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   PutThingSchema,
   KickThingSchema,
   SignalThingSchema,
+  StartRunSchema,
+  PlayRunSchema,
   z.object({
     type: z.literal("launch_timings"),
     timings: LaunchTimingsSchema,
@@ -973,6 +976,9 @@ export const MinigameEventMessageSchema = z.object({
 export type MinigameEventMessage = z.infer<typeof MinigameEventMessageSchema>;
 
 export const ServerMessageSchema = z.discriminatedUnion("type", [
+  RunStartedSchema,
+  RunPlayedSchema,
+  ChampionsChangedSchema,
   z.object({
     type: z.literal("thing_updated"),
     thing: ThingStateSchema,
@@ -1000,6 +1006,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     availableThreads: z.array(T3ThreadSummarySchema),
     furniture: z.array(PlacedFurnitureSchema),
     things: z.array(ThingStateSchema),
+    runs: z.array(RunSchema),
+    champions: ChampionsSchema,
     vakhter: VakhterStatusSchema.optional(),
     agentSpeech: AgentSpeechStateSchema,
     janitor: JanitorStateSchema.optional(),
