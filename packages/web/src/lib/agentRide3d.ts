@@ -12,7 +12,7 @@ import {
   planVehicles,
 } from "./vehicleRide.ts";
 import { type WalkPoint, type Walker, poseWalk } from "./agentWalk3d.ts";
-import type { CarRig } from "./exteriorWorld3d.ts";
+import type { CarRig } from "./world/neighbourhood.ts";
 import type { AnimatedAgentRig } from "./office3dBuilder.ts";
 
 interface SeatPose {

@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { type Collider, distanceToCollider, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
-import type { BuiltExteriorWorld, CarRig } from "../exteriorWorld3d.ts";
 import { cloneModel } from "../modelLoader.ts";
 import type { TrafficCar, VehiclePose, VehicleSpec } from "../vehicleRide.ts";
 import { ROAD_Y } from "./cityPlan.ts";
@@ -9,6 +8,7 @@ import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, Place } from "./place.ts";
 import { collideOutdoors, collideProps } from "./solids.ts";
 import { SurfaceBuilder } from "./surfaces.ts";
+import { GROUND_ORDER } from "../render/drawOrder.ts";
 import { Traffic } from "./traffic.ts";
 
 const WHEELS = ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"];
@@ -16,6 +16,13 @@ const WHEEL_TURN_PER_UNIT = 2.4;
 const LAMP_NIGHT = 0.25;
 const FULL_THICKNESS = 0.4;
 const FOOT_REACH = 0.3;
+export interface CarRig {
+  readonly group: THREE.Group;
+  readonly wheels: readonly THREE.Object3D[];
+  readonly beam: THREE.Mesh;
+  readonly tailGlow: THREE.Mesh;
+}
+
 const lampGeometry = new THREE.BoxGeometry(1.3, 0.07, 0.04);
 const headlight = new THREE.MeshBasicMaterial({ color: 0xffe3ae });
 const taillight = new THREE.MeshBasicMaterial({ color: 0xc8453a });
@@ -27,15 +34,12 @@ function near(solids: readonly Collider[], x: number, z: number, reach: number):
   });
 }
 
-export class Neighbourhood extends Place implements BuiltExteriorWorld {
-  readonly root = new THREE.Group();
-  readonly lightSources = [];
+export class Neighbourhood extends Place {
   readonly colliders: readonly Collider[];
   readonly detours: readonly Collider[];
   readonly office: OfficePlan;
   readonly garden: Garden;
-  readonly yard = new SurfaceBuilder();
-  readonly throughRoad = null;
+  readonly yard = new SurfaceBuilder(GROUND_ORDER);
   readonly centerX: number;
   readonly centerZ: number;
   readonly walkInnerHalfW: number;
@@ -46,7 +50,7 @@ export class Neighbourhood extends Place implements BuiltExteriorWorld {
   readonly #stones: readonly Collider[];
   #night = 0;
 
-  constructor(layout: OfficeLayout, footprint: Footprint, surfaces = new SurfaceBuilder()) {
+  constructor(layout: OfficeLayout, footprint: Footprint, surfaces = new SurfaceBuilder(GROUND_ORDER)) {
     super(layout, footprint, surfaces);
     this.surfaces = surfaces;
     this.flow = new Traffic(this.plan);
@@ -103,17 +107,7 @@ export class Neighbourhood extends Place implements BuiltExteriorWorld {
     return this.flow.step(dt, listenerX, listenerZ, cabs);
   }
 
-  hasCarWithin(): boolean {
-    return false;
-  }
-
-  setWeather(night: number): void {
-    this.#night = night;
-  }
-
   setNightFactor(night: number): void {
     this.#night = night;
   }
-
-  dispose(): void {}
 }

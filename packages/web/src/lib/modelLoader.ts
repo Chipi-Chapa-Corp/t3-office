@@ -4,7 +4,6 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { FurnitureKind, ObjectTransform } from "@t3-office/protocol";
 import { withBasePath } from "./appUrl.ts";
 import { loadFlapFont } from "./flapBoards3d.ts";
-import { attachAutoInkOutlines, getInkOutlineMaterial } from "./stylizedToon.ts";
 
 declare const __ASSET_VERSION__: string | undefined;
 const ASSET_QUERY = typeof __ASSET_VERSION__ === "string" && __ASSET_VERSION__.length > 0 ? `?v=${__ASSET_VERSION__}` : "";
@@ -23,17 +22,8 @@ export type ModelKey =
   | "monitor"
   | "ergo-chair"
   | `furniture/${FurnitureKind}`
-  | "exterior/tree_oak"
-  | "exterior/tree_pine"
-  | "exterior/bush"
-  | "exterior/car"
   | "exterior/robot_cab"
   | "exterior/robot_bus"
-  | "exterior/bench"
-  | "exterior/lamp_post"
-  | "exterior/fountain"
-  | "exterior/pergola"
-  | "exterior/planter"
   | "janitor/bed"
   | "janitor/nightstand"
   | "janitor/supply_shelf"
@@ -50,15 +40,6 @@ const CORE_MODEL_KEYS: readonly ModelKey[] = [
   "monitor",
   "ergo-chair",
   "furniture/mop_bucket",
-  "exterior/tree_oak",
-  "exterior/tree_pine",
-  "exterior/bush",
-  "exterior/car",
-  "exterior/bench",
-  "exterior/lamp_post",
-  "exterior/fountain",
-  "exterior/pergola",
-  "exterior/planter",
   "janitor/bed",
   "janitor/nightstand",
   "janitor/supply_shelf",
@@ -163,8 +144,6 @@ const DYNAMIC_MATERIAL_KEYWORDS: readonly string[] = [
   "fireplaceglowmat",
   "vendingglowmat",
   "synthglowmat",
-  "foliagecard",
-  "inkoutline",
   "robotlogo",
 ];
 
@@ -435,43 +414,22 @@ function emitProgress(done: boolean): void {
 }
 
 function optimizeMaterial(mat: THREE.Material): void {
-  if (!(mat instanceof THREE.MeshStandardMaterial)) return;
-  if (mat instanceof THREE.MeshPhysicalMaterial && mat.transmission > 0) {
-    const trans = mat.transmission;
-    mat.transmission = 0;
-    mat.thickness = 0;
-    mat.transparent = true;
-    mat.opacity = Math.max(0.18, Math.min(0.42, 1 - trans * 0.72));
-    mat.roughness = Math.min(mat.roughness, 0.12);
-    mat.depthWrite = false;
-    mat.needsUpdate = true;
-  }
-  const isFoliageCard = mat.name.includes("FoliageCard") || mat.alphaTest > 0;
-  if (!isFoliageCard) return;
-  mat.alphaTest = 0.42;
-  mat.transparent = false;
-  mat.depthWrite = true;
-  mat.side = THREE.DoubleSide;
-  mat.roughness = 0.88;
-  mat.metalness = 0;
-  if (mat.map) {
-    mat.map.anisotropy = 4;
-    mat.map.needsUpdate = true;
-  }
+  if (!(mat instanceof THREE.MeshPhysicalMaterial) || mat.transmission === 0) return;
+  mat.opacity = Math.max(0.18, Math.min(0.42, 1 - mat.transmission * 0.72));
+  mat.transmission = 0;
+  mat.thickness = 0;
+  mat.transparent = true;
+  mat.roughness = Math.min(mat.roughness, 0.12);
+  mat.depthWrite = false;
   mat.needsUpdate = true;
 }
 
-function isInkOutlineMaterial(mat: THREE.Material | THREE.Material[]): boolean {
-  const mats = Array.isArray(mat) ? mat : [mat];
-  return mats.some((m) => m.name.toLowerCase().includes("inkoutline"));
-}
-
-function getAutoOutlineThickness(key: ModelKey): number {
-  if (key === "player") return 0.0055;
-  if (key.startsWith("janitor/")) return 0.009;
-  if (key.startsWith("furniture/")) return 0.009;
-  if (key.startsWith("exterior/")) return 0.016;
-  return 0;
+function eraseInkShells(root: THREE.Object3D): void {
+  const shells: THREE.Object3D[] = [];
+  root.traverse((object) => {
+    if (object instanceof THREE.Mesh && object.material.name.toLowerCase().includes("inkoutline")) shells.push(object);
+  });
+  for (const shell of shells) shell.removeFromParent();
 }
 
 function giveSpine(root: THREE.Object3D): void {
@@ -489,57 +447,27 @@ function giveSpine(root: THREE.Object3D): void {
 }
 
 function configurePrototype(key: ModelKey, root: THREE.Group): THREE.Group {
+  eraseInkShells(root);
   giveSpine(root);
   root.updateMatrixWorld(true);
-  const autoThickness = getAutoOutlineThickness(key);
-  if (autoThickness > 0) {
-    attachAutoInkOutlines(root, autoThickness);
-  }
   mergeSubtreeStaticMeshes(root);
   root.updateMatrixWorld(true);
 
-  const inkMat = getInkOutlineMaterial();
   const parts: PrototypePart[] = [];
   root.traverse((obj) => {
-    if (obj instanceof THREE.Mesh) {
-      const isInk = obj.userData.isInkOutline === true || isInkOutlineMaterial(obj.material);
-      if (isInk) {
-        if (!obj.userData.isInkOutline) {
-          obj.material = inkMat;
-          obj.userData.isInkOutline = true;
-        }
-        obj.castShadow = false;
-        obj.receiveShadow = false;
-        obj.userData.sharedMaterial = true;
-      } else {
-        obj.castShadow = true;
-        obj.receiveShadow = true;
-      }
-      obj.userData.sharedGeometry = true;
-      if (!isInk) {
-        if (Array.isArray(obj.material)) {
-          for (const mat of obj.material) {
-            optimizeMaterial(mat);
-          }
-        } else if (obj.material) {
-          optimizeMaterial(obj.material);
-        }
-      }
-      if (obj.geometry && obj.material) {
-        const matName = isInk
-          ? "inkoutline"
-          : Array.isArray(obj.material)
-            ? obj.material.map((m) => m.name).join(" ").toLowerCase()
-            : obj.material.name.toLowerCase();
-        parts.push({
-          geo: obj.geometry,
-          mat: obj.material,
-          localMatrix: obj.matrixWorld.clone(),
-          materialNameLower: matName,
-          pivotName: obj.parent!.name,
-        });
-      }
-    }
+    if (!(obj instanceof THREE.Mesh)) return;
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+    obj.userData.sharedGeometry = true;
+    const materials: readonly THREE.Material[] = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const material of materials) optimizeMaterial(material);
+    parts.push({
+      geo: obj.geometry,
+      mat: obj.material,
+      localMatrix: obj.matrixWorld.clone(),
+      materialNameLower: materials.map(({ name }) => name).join(" ").toLowerCase(),
+      pivotName: obj.parent!.name,
+    });
   });
   prototypePartsCache.set(key, parts);
   return root;
@@ -691,11 +619,10 @@ export function cloneModel(key: ModelKey, options?: { cloneMaterials?: boolean }
   const clone = proto.clone(true);
   clone.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
-      const isInk = obj.userData.isInkOutline === true;
-      obj.castShadow = !isInk;
-      obj.receiveShadow = !isInk;
+      obj.castShadow = true;
+      obj.receiveShadow = true;
       obj.userData.sharedGeometry = true;
-      if (options?.cloneMaterials && !isInk) {
+      if (options?.cloneMaterials) {
         if (Array.isArray(obj.material)) {
           obj.material = obj.material.map((m) => m.clone());
         } else if (obj.material) {
@@ -738,10 +665,9 @@ export function buildInstancedGLB(
   for (let p = 0; p < parts.length; p += 1) {
     const part = parts[p]!;
     if (excludeKey && part.materialNameLower.includes(excludeKey)) continue;
-    const isInk = part.materialNameLower.includes("inkoutline");
     const inst = new THREE.InstancedMesh(part.geo, part.mat, transforms.length);
-    inst.castShadow = isInk ? false : (options?.castShadow ?? false);
-    inst.receiveShadow = isInk ? false : (options?.receiveShadow ?? false);
+    inst.castShadow = options?.castShadow ?? false;
+    inst.receiveShadow = options?.receiveShadow ?? false;
     inst.userData.sharedGeometry = true;
     inst.userData.sharedMaterial = true;
     inst.matrixAutoUpdate = false;
@@ -784,32 +710,6 @@ export function tintNamedMaterial(root: THREE.Object3D, materialName: string, co
   });
 }
 
-export function replaceNamedMaterial(
-  root: THREE.Object3D,
-  materialName: string,
-  replacement: THREE.Material,
-): boolean {
-  let replaced = false;
-  const needle = materialName.toLowerCase();
-  root.traverse((obj) => {
-    if (!(obj instanceof THREE.Mesh)) return;
-    if (Array.isArray(obj.material)) {
-      const next = obj.material.map((m) => {
-        if (m.name.toLowerCase().includes(needle)) {
-          replaced = true;
-          return replacement;
-        }
-        return m;
-      });
-      obj.material = next;
-    } else if (obj.material && obj.material.name.toLowerCase().includes(needle)) {
-      obj.material = replacement;
-      replaced = true;
-    }
-  });
-  return replaced;
-}
-
 export function disposeObjectSafe(obj: THREE.Object3D): void {
   obj.traverse((child) => {
     if (child instanceof THREE.Sprite) {
@@ -830,71 +730,4 @@ export function disposeObjectSafe(obj: THREE.Object3D): void {
       }
     }
   });
-}
-
-export type PbrTextureName =
-  | "oak_herringbone"
-  | "hallway_terrazzo"
-  | "park_grass"
-  | "asphalt"
-  | "stone_paver";
-
-const PBR_HAS_ROUGHNESS: Record<PbrTextureName, boolean> = {
-  oak_herringbone: true,
-  hallway_terrazzo: true,
-  park_grass: false,
-  asphalt: true,
-  stone_paver: false,
-};
-
-export interface PbrTextureSet {
-  readonly map: THREE.Texture;
-  readonly normalMap: THREE.Texture;
-  readonly roughnessMap?: THREE.Texture;
-}
-
-const bitmapLoader = new THREE.ImageBitmapLoader().setOptions({
-  imageOrientation: "flipY",
-  premultiplyAlpha: "none",
-  colorSpaceConversion: "none",
-});
-const textureSetCache = new Map<PbrTextureName, PbrTextureSet>();
-let uploadDecoded: (texture: THREE.Texture) => void = () => undefined;
-
-export function preloadPbrTextures(renderer: THREE.WebGLRenderer): void {
-  uploadDecoded = (texture) => renderer.initTexture(texture);
-  for (const name of Object.keys(PBR_HAS_ROUGHNESS) as PbrTextureName[]) {
-    getPbrTextureSet(name, renderer.capabilities.getMaxAnisotropy());
-  }
-}
-
-export function getPbrTextureSet(
-  name: PbrTextureName,
-  anisotropy: number,
-  hasRoughness = PBR_HAS_ROUGHNESS[name],
-): PbrTextureSet {
-  const cached = textureSetCache.get(name);
-  if (cached) return cached;
-
-  const load = (kind: "color" | "normal" | "rough"): THREE.Texture => {
-    const texture = new THREE.Texture();
-    texture.flipY = false;
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    texture.anisotropy = Math.min(8, anisotropy);
-    if (kind === "color") texture.colorSpace = THREE.SRGBColorSpace;
-    bitmapLoader.load(withBasePath(`/textures/${name}_${kind}.webp${ASSET_QUERY}`), (bitmap) => {
-      texture.image = bitmap;
-      texture.needsUpdate = true;
-      uploadDecoded(texture);
-    });
-    return texture;
-  };
-  const map = load("color");
-  const normalMap = load("normal");
-  const roughnessMap = hasRoughness ? load("rough") : undefined;
-
-  const set: PbrTextureSet = { map, normalMap, roughnessMap };
-  textureSetCache.set(name, set);
-  return set;
 }

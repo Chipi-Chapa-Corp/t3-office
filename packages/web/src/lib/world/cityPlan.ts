@@ -410,10 +410,9 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     put("planter", x, park.z1 + 0.62, 0, 1, onPark);
     for (const dx of [-0.6, 0.6]) put("bush_a", x + dx, park.z1 + 0.62, dx * 3, 0.62, { y: GROUND_Y + 0.46 });
   }
-  for (const z of [park.z0 + 9.2, park.z0 + 14.9]) {
-    put("planter", park.x1 - 0.05, z, Math.PI / 2, 1, onPark);
-    for (const dz of [-0.6, 0.6]) put("bush_a", park.x1 - 0.05, z + dz, dz * 5, 0.62, { y: GROUND_Y + 0.46 });
-  }
+  const entrance = park.z0 + 11.8;
+  put("planter", park.x1 - 0.05, entrance, Math.PI / 2, 1, onPark);
+  for (const dz of [-0.6, 0.6]) put("bush_a", park.x1 - 0.05, entrance + dz, dz * 5, 0.62, { y: GROUND_Y + 0.46 });
   for (const z of [park.z0 + 2.4, park.z0 + 8, park.z1 - 6, park.z1 - 1.6]) put("poplar", park.x0 - 2.2, z, z, 0.8, onSquare);
 
   const court: Quad = { x0: play.x1 - 9.4, x1: play.x1 - 1, z0: play.z0 + 1, z1: Math.min(play.z1 - 1, play.z0 + 12) };
