@@ -1,6 +1,8 @@
 import { CORNER_STANDS, GUITARS_ON, HOOK, type HungGuitar, PLINTH, SLATS, STAND_FOOT, WINDOW_STANDS } from "../guitar/rack.ts";
 import { Carver } from "./carver.ts";
-import { along, any, BRASS, counter, CREAM, IRON, OAK, PAINTED, plinths, SIDES, STEEL, stool, UP, WALNUT } from "./shopJoinery.ts";
+import { along, any, BRASS, CREAM, IRON, OAK, PAINTED, SIDES, STEEL, UP, WALNUT } from "./shopJoinery.ts";
+import { counter, plinths } from "./pieces/counters.ts";
+import { stool } from "./pieces/seats.ts";
 
 const CLOTH = 0x8d7f6a;
 const TOLEX = [0x2f2b2d, 0x5a4636, 0x36424a] as const;

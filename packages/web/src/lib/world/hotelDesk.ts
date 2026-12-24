@@ -1,6 +1,7 @@
 import { Carver } from "./carver.ts";
+import { framed } from "./pieces/fittings.ts";
 import { blend, type Vec } from "./sculptor.ts";
-import { along, BRASS, CREAM, IRON, panelling, SIDES, TAU, UP, WALNUT } from "./shopJoinery.ts";
+import { along, BRASS, CREAM, IRON, SIDES, TAU, UP, WALNUT } from "./shopJoinery.ts";
 
 const WORN_BRASS = 0xe2c07a;
 const DARK = 0x2a1b13;
@@ -31,7 +32,7 @@ export function keyWall(a: Carver): void {
   const [bottom, top] = [0.935, 0.935 + rows * step + 0.02];
   a.box([1.3, 0.34, 0.86], [0, 0, 0.45], WALNUT, 0.006);
   a.box([1.24, 0.3, 0.05], [0, 0.01, 0.025], DARK);
-  panelling(a, { width: 1.3, count: 3, front: -0.17, from: 0.05, to: 0.86, color: blend(WALNUT, 0xffffff, 0.05) });
+  along(3, 1.3, (x) => framed(a, 1.3 / 3 - 0.006, 0.8, [x, -0.168, 0.455], blend(WALNUT, 0xffffff, 0.05), [0, 0, 0]));
   along(3, 1.3, (x) => {
     a.box([0.09, 0.007, 0.022], [x, -0.184, 0.79], BRASS, 0.003);
     a.tube([[x - 0.036, -0.186, 0.79], [x - 0.03, -0.206, 0.782], [x + 0.03, -0.206, 0.782], [x + 0.036, -0.186, 0.79]], 0.0042, WORN_BRASS, 6);

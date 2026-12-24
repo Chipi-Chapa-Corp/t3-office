@@ -1,7 +1,9 @@
 import { Carver } from "../carver.ts";
 import { paper } from "../paper.ts";
 import { blend, type Vec } from "../sculptor.ts";
-import { counter, COUNTER_TOP as TOP, CREAM, IRON, OAK, register, SIDES, STEEL, TAU, UP, WALNUT, WHITE } from "../shopJoinery.ts";
+import { counter, COUNTER_TOP as TOP } from "../pieces/counters.ts";
+import { till } from "../pieces/till.ts";
+import { CREAM, IRON, OAK, SIDES, STEEL, TAU, UP, WALNUT, WHITE } from "../shopJoinery.ts";
 import { bear } from "../toys.ts";
 
 const [CARD, CARD_INSIDE, NIGHT, STAR, RIBBON, TEAL, MUSTARD] = [0xe9dcc2, 0xc9b691, 0x2f5a78, 0xf3cf6d, 0xd4443f, 0x3f8a86, 0xd9a441];
@@ -88,7 +90,7 @@ function giftTag(a: Carver, at: Vec, turn: number): void {
 export function giftCounter(): Carver {
   const a = new Carver(336, 0.3);
   counter(a, 1.7);
-  register(a, 0.45);
+  till(a, 0.45);
   a.at(PRESENT, [0, 0, 0.1], () => {
     wrappingPaper(a);
     openBox(a);

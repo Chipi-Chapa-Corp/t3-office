@@ -5,7 +5,9 @@ import { cakeTins, flourSack, kitchenScale, rollingPins, tongs } from "./bakery/
 import { Carver } from "./carver.ts";
 import { paper } from "./paper.ts";
 import { blend, type Vec } from "./sculptor.ts";
-import { along, any, BRASS, CREAM, CRUST, LIT, OAK, PAINTED, panelling, plank, plinths, priceTag, shelves, SIDES, STEEL, TAU, UP, WALNUT, WHITE } from "./shopJoinery.ts";
+import { plinths, shelves } from "./pieces/counters.ts";
+import { framed } from "./pieces/fittings.ts";
+import { along, any, BRASS, CREAM, CRUST, LIT, OAK, PAINTED, plank, priceTag, SIDES, STEEL, TAU, UP, WALNUT, WHITE } from "./shopJoinery.ts";
 
 const [WICKER, WICKER_SHADE, LINEN, STRIPE, MARBLE, CHOCOLATE, STRAW] = [0xc08a4c, 0x8d5c2d, 0xf1e8d6, 0xb4483c, 0xe8e4dd, 0x4a2a1e, 0xe0bb62];
 
@@ -182,7 +184,7 @@ function pastryCase(): Carver {
   const w = 1.7;
   a.box([w - 0.08, 0.5, 0.08], [0, 0.03, 0.04], 0x241b16);
   a.box([w, 0.58, 0.34], [0, 0, 0.24], WHITE, 0.006, PAINTED);
-  panelling(a, { width: w, count: 4, front: -0.3, from: 0.08, to: 0.4, color: WHITE, finish: PAINTED });
+  along(4, w, (x) => framed(a, w / 4 - 0.006, 0.31, [x, -0.288, 0.245], WHITE, [0, 0, 0], PAINTED));
   a.box([w + 0.03, 0.62, 0.028], [0, 0, 0.424], MARBLE, 0.007);
   a.box([w - 0.02, 0.02, 0.86], [0, 0.296, 0.868], 0xf3ead9);
   for (const s of SIDES) {
@@ -225,8 +227,8 @@ function pastryCase(): Carver {
 
 export const BAKERY_PROPS = {
   bread_counter: breadCounter,
-  shelf_bread: shelves(301, labelled(LOAVES, shelfOfLoaves)),
-  shelf_stores: shelves(302, labelled(STORES, shelfOfStores)),
+  shelf_bread: shelves(301, labelled(LOAVES, shelfOfLoaves), 4, WALNUT, false),
+  shelf_stores: shelves(302, labelled(STORES, shelfOfStores), 4, WALNUT, false),
   case_pastry: pastryCase,
   window_bread: () => {
     const a = new Carver(330, 0.35);

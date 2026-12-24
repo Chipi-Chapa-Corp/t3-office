@@ -1,7 +1,9 @@
 import { Carver } from "../carver.ts";
 import { paper } from "../paper.ts";
 import { blend, type Vec } from "../sculptor.ts";
-import { BRASS, counter, COUNTER_TOP as TOP, CREAM, CRUST, OAK, register, SIDES, STEEL, TAU, UP, WALNUT } from "../shopJoinery.ts";
+import { counter, COUNTER_TOP as TOP } from "../pieces/counters.ts";
+import { till } from "../pieces/till.ts";
+import { BRASS, CREAM, CRUST, OAK, SIDES, STEEL, TAU, UP, WALNUT } from "../shopJoinery.ts";
 import { baguette, cutLoaf, slice } from "./breads.ts";
 import { gingerbread } from "./pastries.ts";
 
@@ -52,7 +54,7 @@ function icingSteps(a: Carver, path: readonly (readonly [x: number, y: number])[
 export function breadCounter(): Carver {
   const a = new Carver(334, 0.3);
   counter(a, 1.7);
-  register(a, 0.45);
+  till(a, 0.45);
   breadBoard(a, [0.02, 0.02, TOP]);
   cutLoaf(a, LOAF, ALONG_THE_BOARD, CRUST[1]);
   a.at([LOAF[0] - 0.012, LOAF[1] + 0.035, LOAF[2] + 0.082], [0.16, 0, 0], () => a.good("tool", () => breadKnife(a), [0.16, 0, 0]));

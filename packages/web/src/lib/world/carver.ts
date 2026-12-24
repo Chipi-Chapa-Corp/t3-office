@@ -2,10 +2,11 @@ import type { SolidShape } from "@t3-office/protocol";
 import * as THREE from "three";
 import { assemble } from "./assembly.ts";
 import { Draft } from "./draft.ts";
+import { ballForm, boxForm, circleOf, type Form, sidesFor } from "./forms.ts";
 import type { GoodKind } from "../things/goodKinds.ts";
 import { measureGood } from "./goodShape.ts";
 import { MATTE_CODE, type PackedGeometry, STILL_LEAF } from "./kitFormat.ts";
-import { advanceOf, STROKES } from "./lettering.ts";
+import { advanceOf, STROKES, widthOfText } from "./lettering.ts";
 import { Mesh, type Skin } from "./mesh.ts";
 import { seeded } from "./random.ts";
 import { blend, GLOW_CODE, PAINT_CODE, type Vec } from "./sculptor.ts";
@@ -18,10 +19,27 @@ const UNTURNED: Vec = [0, 0, 0];
 const UNSTRETCHED: Vec = [1, 1, 1];
 const IN_PLACE = new THREE.Matrix4();
 const MIRROR = new THREE.Matrix4().makeScale(-1, 1, 1);
-const BALLS = [ballForm(6, 3), ballForm(9, 5), ballForm(14, 8)] as const;
-const BEVELLED = boxForm(true);
-const SHARP = boxForm(false);
-const circles = new Map<number, Float64Array>();
+const BALLS = [{ slack: 0.0022, least: 6, most: 12, sketched: 6 }, { slack: 0.0012, least: 8, most: 22, sketched: 9 }, { slack: 0.0007, least: 10, most: 32, sketched: 14 }] as const;
+const TURNED = { slack: 0.0015, least: 8, most: 40 } as const;
+const DRAWN = { slack: 0.0015, least: 5, most: 16 } as const;
+const HOOPED = { slack: 0.0015, most: 64 } as const;
+const FACETED = 6;
+const ARRIS = { share: 0.1, most: 0.005 } as const;
+const CORNER_STEPS = [0.009, 0.022, 0.06] as const;
+const SCATTER = 7919;
+const PILLOW_ROWS = 8;
+export const PINCH = 0.07;
+
+let isDetailed = false;
+
+export function inDetail<Carved>(carve: () => Carved): Carved {
+  isDetailed = true;
+  try {
+    return carve();
+  } finally {
+    isDetailed = false;
+  }
+}
 
 const draft = new Draft();
 const local = new THREE.Matrix4();
@@ -51,89 +69,25 @@ interface Noted {
   readonly frame: THREE.Matrix4;
 }
 
-interface BoxForm {
-  readonly corners: readonly number[];
-  readonly ends: readonly number[];
-}
-
-interface BallForm extends BoxForm {
-  readonly directions: Float64Array;
-}
-
-function cornerPoint(corner: number, axis: number): number {
-  return corner * 3 + axis;
-}
-
-function boxForm(isBevelled: boolean): BoxForm {
-  const faces: number[][] = [];
-  for (let axis = 0; axis < 3; axis += 1) {
-    const b = 1 << ((axis + 1) % 3);
-    const c = 1 << ((axis + 2) % 3);
-    const ring = [0, b, b | c, c];
-    faces.push(ring.toReversed().map((corner) => cornerPoint(corner, axis)), ring.map((corner) => cornerPoint(corner | (1 << axis), axis)));
-  }
-  if (isBevelled) {
-    for (let axis = 0; axis < 3; axis += 1) {
-      const [b, c] = [(axis + 1) % 3, (axis + 2) % 3];
-      for (const s of [0, 1 << b, 1 << c, (1 << b) | (1 << c)]) {
-        const edge = [cornerPoint(s, b), cornerPoint(s | (1 << axis), b), cornerPoint(s | (1 << axis), c), cornerPoint(s, c)];
-        const isOutward = s === 0 || s === ((1 << b) | (1 << c));
-        faces.push(isOutward ? edge : edge.toReversed());
-      }
-    }
-    for (let corner = 0; corner < 8; corner += 1) {
-      const tip = [0, 1, 2].map((axis) => cornerPoint(corner, axis));
-      const isOutward = [0, 1, 2].filter((axis) => (corner >> axis) & 1).length % 2 === 1;
-      faces.push(isOutward ? tip : tip.toReversed());
-    }
-  }
-  return formOf(faces);
-}
-
-function formOf(faces: readonly (readonly number[])[]): BoxForm {
-  let end = 0;
-  return { corners: faces.flat(), ends: faces.map((face) => (end += face.length)) };
-}
-
-function ballForm(sides: number, rows: number): BallForm {
-  const directions: number[] = [];
-  const rings = Array.from({ length: rows + 1 }, (_, row) => {
-    const angle = (row / rows - 0.5) * Math.PI;
-    const count = row === 0 || row === rows ? 1 : sides;
-    return Array.from({ length: count }, (__, i) => {
-      const turn = ((i + (row % 2) / 2) / sides) * TAU;
-      return directions.push(Math.cos(turn) * Math.cos(angle), Math.sin(turn) * Math.cos(angle), Math.sin(angle)) / 3 - 1;
-    });
-  });
-  const faces: number[][] = [];
-  for (let row = 1; row <= rows; row += 1) {
-    const [low, high] = [rings[row - 1]!, rings[row]!];
-    for (let i = 0; i < sides; i += 1) {
-      const j = (i + 1) % sides;
-      if (low.length === 1) faces.push([low[0]!, high[j]!, high[i]!]);
-      else if (high.length === 1) faces.push([low[i]!, low[j]!, high[0]!]);
-      else if (row % 2) faces.push([low[i]!, low[j]!, high[i]!], [low[j]!, high[j]!, high[i]!]);
-      else faces.push([low[i]!, low[j]!, high[j]!], [low[i]!, high[j]!, high[i]!]);
-    }
-  }
-  return { ...formOf(faces), directions: Float64Array.from(directions) };
-}
-
-function circleOf(sides: number): Float64Array {
-  const known = circles.get(sides);
-  if (known) return known;
-  const circle = Float64Array.from({ length: sides * 2 }, (_, i) => (i % 2 ? Math.sin : Math.cos)(((i >> 1) / sides) * TAU));
-  circles.set(sides, circle);
-  return circle;
-}
-
 function place(at: Vec, turn: Vec = UNTURNED, stretch: Vec = UNSTRETCHED): THREE.Matrix4 {
   if (turn === UNTURNED && stretch === UNSTRETCHED) return local.makeTranslation(at[0], at[1], at[2]);
   spin.setFromEuler(angles.set(turn[0], turn[1], turn[2], "ZYX"));
   return local.compose(move.set(at[0], at[1], at[2]), spin, size.set(stretch[0], stretch[1], stretch[2]));
 }
 
-function trace({ corners, ends }: BoxForm): void {
+function arrisOf(thinnest: number): number {
+  return isDetailed ? Math.min(ARRIS.most, thinnest * ARRIS.share) : 0;
+}
+
+function widthOf(stretch: Vec = UNSTRETCHED): number {
+  return Math.max(stretch[0], stretch[1], stretch[2]);
+}
+
+function turnedSides(facets: number, radius: number): number {
+  return !isDetailed || facets <= FACETED ? facets : sidesFor(radius, TURNED.slack, TURNED.least, TURNED.most);
+}
+
+function trace({ corners, ends }: Form): void {
   for (let face = 0, i = 0; face < ends.length; face += 1) {
     for (; i < ends[face]!; i += 1) draft.corner(corners[i]!);
     draft.close();
@@ -148,7 +102,7 @@ function join(low: number, high: number, sides: number): void {
 }
 
 export class Carver {
-  readonly random: () => number;
+  #dice: () => number;
   readonly #mesh = new Mesh();
   readonly #reach: number;
   readonly #stack: THREE.Matrix4[];
@@ -163,9 +117,18 @@ export class Carver {
   #isMirrored = false;
 
   constructor(seed: number, reach = 0.7, stack = [new THREE.Matrix4()]) {
-    this.random = seeded(seed);
+    this.#dice = seeded(seed);
     this.#reach = reach;
     this.#stack = stack;
+  }
+
+  readonly random = (): number => this.#dice();
+
+  closeUp(draw: () => void, outline: () => void = () => undefined): void {
+    const dice = this.#dice;
+    this.#dice = seeded(1 + (this.#mesh.cornerCount + (this.#half?.cornerCount ?? 0)) * SCATTER);
+    (isDetailed ? draw : outline)();
+    this.#dice = dice;
   }
 
   get caster(): Carver {
@@ -210,25 +173,25 @@ export class Carver {
     const x = dimensions[0] / 2;
     const y = dimensions[1] / 2;
     const z = dimensions[2] / 2;
-    const round = Math.min(bevel, Math.min(dimensions[0], dimensions[1], dimensions[2]) * 0.49);
+    const thinnest = Math.min(dimensions[0], dimensions[1], dimensions[2]);
+    const round = bevel > 0 ? Math.min(bevel, thinnest * 0.49) : arrisOf(thinnest);
     const taper = finish.taper ?? 1;
     const slopeX = 2 * x * (1 - taper);
     const slopeY = 2 * y * (1 - taper);
     const rise = 2 * (dimensions[2] - 2 * round);
+    const form = boxForm(round === 0 ? 0 : isDetailed ? 1 + CORNER_STEPS.filter((least) => round >= least).length : 1);
     draft.clear(true);
     for (let corner = 0; corner < 8; corner += 1) {
       const sx = corner & 1 ? 1 : -1;
       const sy = corner & 2 ? 1 : -1;
       const sz = corner & 4 ? 1 : -1;
       const narrow = sz > 0 ? taper : 1;
-      const side = draft.point(sx * x * narrow, sy * (y - round) * narrow, sz * (z - round));
-      draft.point(sx * (x - round) * narrow, sy * y * narrow, sz * (z - round));
-      draft.point(sx * (x - round) * narrow, sy * (y - round) * narrow, sz * z);
-      draft.normal(side, sx * rise, 0, slopeX);
-      draft.normal(side + 1, 0, sy * rise, slopeY);
-      draft.normal(side + 2, 0, 0, sz);
+      for (const [dx, dy, dz] of form.directions) {
+        const point = draft.point(sx * (x - round * (1 - dx)) * narrow, sy * (y - round * (1 - dy)) * narrow, sz * (z - round * (1 - dz)));
+        draft.normal(point, sx * dx * rise, sy * dy * rise, sz * dz * rise + dx * slopeX + dy * slopeY);
+      }
     }
-    trace(round > 0 ? BEVELLED : SHARP);
+    trace(form);
     this.#emit(place(at, finish.turn), color, finish);
   }
 
@@ -243,7 +206,8 @@ export class Carver {
     this.#emit(place(at, finish.turn), color, finish);
   }
 
-  lathe(profile: readonly (readonly [number, number])[], at: Vec, color: number, sides: number, finish: Finish & { readonly stretch?: Vec; readonly isOpen?: boolean } = {}): void {
+  lathe(profile: readonly (readonly [number, number])[], at: Vec, color: number, facets: number, finish: Finish & { readonly stretch?: Vec; readonly isOpen?: boolean } = {}): void {
+    const sides = turnedSides(facets, profile.reduce((widest, [r]) => Math.max(widest, r), 0) * widthOf(finish.stretch));
     const circle = circleOf(sides);
     draft.clear();
     let below = -1;
@@ -297,13 +261,32 @@ export class Carver {
     this.#emit(place(at, finish.turn), color, finish);
   }
 
-  cylinder(radius: number, height: number, at: Vec, color: number, bevel = 0, sides = 16, finish: Finish = {}): void {
-    const b = Math.min(bevel, height * 0.45, radius * 0.9);
-    this.lathe([[radius - b, 0], [radius - b * 0.3, b * 0.3], [radius, b], [radius, height - b], [radius - b * 0.3, height - b * 0.3], [radius - b, height]], at, color, sides, finish);
+  cylinder(radius: number, height: number, at: Vec, color: number, bevel = 0, facets = 16, finish: Finish = {}): void {
+    const b = bevel > 0 ? Math.min(bevel, height * 0.45, radius * 0.9) : arrisOf(Math.min(height, radius));
+    if (!isDetailed || b > CORNER_STEPS[0]) {
+      this.lathe([[radius - b, 0], [radius - b * 0.3, b * 0.3], [radius, b], [radius, height - b], [radius - b * 0.3, height - b * 0.3], [radius - b, height]], at, color, facets, finish);
+      return;
+    }
+    const sides = turnedSides(facets, radius);
+    const circle = circleOf(sides);
+    draft.clear(true);
+    for (const [r, z, across, up] of [[radius - b, 0, 0, -1], [radius, b, 1, 0], [radius, height - b, 1, 0], [radius - b, height, 0, 1]] as const) {
+      for (let i = 0; i < sides; i += 1) {
+        const [c, s] = [circle[i * 2]!, circle[i * 2 + 1]!];
+        draft.normal(draft.point(c * r, s * r, z), c * across, s * across, up);
+      }
+    }
+    draft.fan(0, sides, true);
+    for (let ring = 1; ring < 4; ring += 1) join((ring - 1) * sides, ring * sides, sides);
+    draft.fan(3 * sides, sides, false);
+    this.#isLackingSole = false;
+    this.#emit(place(at, finish.turn), color, finish);
   }
 
   ball(radius: number, at: Vec, color: number, detail: 1 | 2 | 3 = 2, finish: Finish & { readonly stretch?: Vec; readonly rough?: number } = {}): void {
-    const form = BALLS[detail - 1]!;
+    const { slack, least, most, sketched } = BALLS[detail - 1]!;
+    const isLumpy = !isDetailed || finish.rough !== undefined || finish.sway !== undefined;
+    const form = ballForm(isLumpy ? sketched : sidesFor(radius * widthOf(finish.stretch), slack, least, most));
     const { directions } = form;
     const wave = this.random() * 20;
     const rough = finish.rough ?? 0;
@@ -319,8 +302,9 @@ export class Carver {
     this.#emit(place(at, finish.turn, finish.stretch), color, finish);
   }
 
-  tube(path: readonly Vec[], radius: number, color: number, sides = 8, finish: Finish & { readonly isClosed?: boolean } = {}): void {
+  tube(path: readonly Vec[], radius: number, color: number, facets = 8, finish: Finish & { readonly isClosed?: boolean } = {}): void {
     const count = path.length;
+    const sides = isDetailed && facets > 4 ? sidesFor(radius, DRAWN.slack, DRAWN.least, DRAWN.most) : facets;
     const circle = circleOf(sides);
     const isClosed = finish.isClosed === true;
     draft.clear();
@@ -365,8 +349,9 @@ export class Carver {
     this.#emit(IN_PLACE, color, finish, sides < 6 ? 95 : 70);
   }
 
-  ring(radius: number, thickness: number, at: Vec, color: number, segments: number, sides: number, turn: Vec = UNTURNED, arc = TAU): void {
+  ring(radius: number, thickness: number, at: Vec, color: number, facets: number, sides: number, turn: Vec = UNTURNED, arc = TAU): void {
     const isClosed = arc >= TAU;
+    const segments = isDetailed && facets > FACETED ? Math.max(facets, Math.ceil((sidesFor(radius, HOOPED.slack, FACETED, HOOPED.most) * Math.min(arc, TAU)) / TAU)) : facets;
     const path = Array.from({ length: isClosed ? segments : segments + 1 }, (_, i): Vec => [Math.cos((i / segments) * arc) * radius, Math.sin((i / segments) * arc) * radius, 0]);
     this.at(at, turn, () => this.tube(path, thickness, color, sides, { isClosed }));
   }
@@ -409,12 +394,28 @@ export class Carver {
   }
 
   #spell(text: string, size: number, at: Vec, turn: Vec, draw: (stroke: readonly Vec[]) => void): void {
-    const total = [...text].reduce((sum, letter) => sum + advanceOf(letter), 0) - 0.22;
     this.at(at, turn, () => {
-      let from = -total / 2;
+      let from = -widthOfText(text) / 2;
       for (const letter of text) {
         for (const stroke of letter === " " ? [] : STROKES[letter]!) draw(stroke.map(([x, z]): Vec => [(from + x) * size, 0, (z - 0.5) * size]));
         from += advanceOf(letter);
+      }
+    });
+  }
+
+  pillow([width, depth, thick]: Vec, at: Vec, skinOf: (row: number, column: number) => Skin, dent: number, turn: Vec = UNTURNED): void {
+    const share = (i: number) => Math.sin(((i / PILLOW_ROWS) * 2 - 1) * (Math.PI / 2));
+    const bow = (u: number, v: number) => u * (1 - PINCH * (1 - v * v) * Math.abs(u));
+    this.at(at, turn, () => {
+      for (const side of [-1, 1]) {
+        const rows = Array.from({ length: PILLOW_ROWS + 1 }, (_, row) =>
+          Array.from({ length: PILLOW_ROWS + 1 }, (__, column): Vec => {
+            const [u, v] = [share(column), share(row)];
+            const plump = Math.sqrt((1 - u ** 4) * (1 - v ** 4)) - dent * Math.exp(-(u * u + v * v) * 9);
+            return [bow(u, v) * width * 0.5, bow(v, u) * depth * 0.5, side * plump * thick * 0.5];
+          }),
+        );
+        this.sheet(rows, [0, 0, 0], skinOf, 80);
       }
     });
   }

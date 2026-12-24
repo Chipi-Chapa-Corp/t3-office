@@ -1,7 +1,8 @@
 import { Carver } from "../carver.ts";
 import { drawBell, guestBook } from "../hotelDesk.ts";
 import { blend, type Vec } from "../sculptor.ts";
-import { BRASS, counter, COUNTER_TOP as TOP, CREAM, IRON, LIT, SIDES, STEEL, TAU, UP, WALNUT } from "../shopJoinery.ts";
+import { counter, COUNTER_TOP as TOP } from "../pieces/counters.ts";
+import { BRASS, CREAM, IRON, LIT, SIDES, STEEL, TAU, UP, WALNUT } from "../shopJoinery.ts";
 
 const [BAKELITE, SHINE, GREEN_GLASS, FELT, BAND, NEWSPRINT] = [0x23211f, 0x3a3734, 0x2f7a5a, 0x7a6248, 0x3a2c26, 0xeae4d6];
 
