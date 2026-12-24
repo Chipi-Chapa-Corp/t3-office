@@ -57,10 +57,10 @@ function drawFrame(a: Carver): void {
   for (const forward of [-0.36, -0.47, -0.58, -0.69, -0.8]) a.tube([p([forward, 0.745, -0.062]), p([forward, 0.745, 0.062])], 0.006, STEEL, 5);
   mudguard(a, REAR, 0.55, 3.5);
   a.box([0.05, 0.02, 0.05], p([-0.885, 0.6]), 0xd0453c, 0.006, { glow: true });
-  a.tube([p(CLUSTER), p([-0.257, 0.81])], 0.0125, STEEL, 8);
-  a.ball(0.1, p([-0.31, 0.828]), LEATHER, 3, { stretch: [1.05, 1.1, 0.36] });
-  a.ball(0.05, p([-0.185, 0.828]), LEATHER, 3, { stretch: [0.78, 2.3, 0.56] });
-  for (const side of SIDES) a.tube([p([-0.35, 0.8, side * 0.05]), p([-0.31, 0.785, side * 0.05])], 0.016, STEEL, 6);
+  a.tube([p(CLUSTER), p([-0.257, 0.82])], 0.0125, STEEL, 8);
+  a.ball(0.1, p([-0.31, 0.838]), LEATHER, 3, { stretch: [1.05, 1.1, 0.36] });
+  a.ball(0.05, p([-0.185, 0.838]), LEATHER, 3, { stretch: [0.78, 2.3, 0.56] });
+  for (const side of SIDES) a.tube([p([-0.35, 0.81, side * 0.05]), p([-0.31, 0.795, side * 0.05])], 0.016, STEEL, 6);
   a.at(p([-0.29, 0.31, -0.062]), [-Math.atan2(REAR[1] - CRANK[1], CRANK[0] - REAR[0]), 0, 0], () => {
     a.box([0.014, 0.44, 0.1], [0, 0, 0.012], CREAM, 0.006);
   });
@@ -194,7 +194,7 @@ export const bicycle: ThingSpec = {
     type: "ride",
     start: "Ride",
     stop: "Get off",
-    seat: { hip: [-0.27, 0.985], grips: [0.21, 1.042, 0.27], steering: [HEAD_LOW, HEAD_HIGH], lamp: [0, 0.7, 0.6], crank: CRANK, crankLength: CRANK_LENGTH, feetSpread: FEET_SPREAD, wheelBase: FRONT[0] - REAR[0], metresPerPedalTurn: 5.4 },
+    seat: { hip: [-0.27, 0.995], grips: [0.21, 1.042, 0.27], steering: [HEAD_LOW, HEAD_HIGH], lamp: [0, 0.7, 0.6], crank: CRANK, crankLength: CRANK_LENGTH, feetSpread: FEET_SPREAD, wheelBase: FRONT[0] - REAR[0], metresPerPedalTurn: 5.4 },
     signals: { keys: { Space: 0 }, hint: ["Space", "Ring"], sound: (sounds, _signal, loudness) => sounds.playBicycleBell(loudness) },
   },
 };
