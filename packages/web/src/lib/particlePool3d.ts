@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { onReplaced } from "./versionLife.ts";
 
 export type ParticleKind = "spark" | "smoke" | "ring";
 
@@ -100,6 +101,8 @@ interface PooledSymbol {
 const SPEECH_SYMBOLS = ["!", "?", "…", "♪", "✦", "~", "#", "@", "«»", "★"] as const;
 const BLANK_SYMBOL = new THREE.Texture();
 let cachedSpeechSymbolTextures: THREE.CanvasTexture[] | null = null;
+
+onReplaced(() => (cachedSpeechSymbolTextures = null));
 
 function createSpeechSymbolTexture(glyph: string): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
