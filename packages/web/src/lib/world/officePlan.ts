@@ -1,5 +1,5 @@
 import type { FurnitureKind, OfficeLayout, PlacedFurniture, Rect } from "@t3-office/protocol";
-import { type WallSegment, WORLD_SCALE } from "../office3dBuilder.ts";
+import { WORLD_SCALE } from "../office3dBuilder.ts";
 import { type Disc, type Glow, type GroundPainter, inQuad, type Placement, type Quad, type SurfaceKind } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { THEME } from "./theme.ts";
@@ -10,6 +10,13 @@ export interface OutsideWall {
   readonly length: number;
   readonly nx: number;
   readonly nz: number;
+}
+
+interface WallSegment {
+  readonly x: number;
+  readonly z: number;
+  readonly length: number;
+  readonly isHorizontal: boolean;
 }
 
 type Theme = "arcade" | "cafe" | "lounge" | "music" | "games";
@@ -38,21 +45,12 @@ const THEME_OF: Partial<Record<FurnitureKind, Theme>> = {
 };
 
 const ZONE_FLOOR: Record<Theme, { readonly kind: SurfaceKind; readonly color: number }> = {
-  arcade: { kind: "arcade", color: 0x39435a },
-  cafe: { kind: "checker", color: 0xe6e0d5 },
+  arcade: { kind: "rug", color: 0x5a6579 },
+  cafe: { kind: "rug", color: 0xb7a48f },
   lounge: { kind: "rug", color: 0x8b9a90 },
   music: { kind: "rug", color: 0xa58a78 },
   games: { kind: "rug", color: 0x6d7c92 },
 };
-
-export const ZONE_WALLS: Record<Theme, readonly string[]> = {
-  arcade: ["neon_play", "wall_gallery"],
-  cafe: ["wall_gallery", "wall_books"],
-  lounge: ["wall_books", "wall_gallery"],
-  music: ["wall_gallery", "wall_books"],
-  games: ["wall_clocks", "wall_gallery"],
-};
-export const WORK_WALLS = ["wall_board", "wall_books", "wall_gallery", "wall_clocks"] as const;
 
 interface Prop {
   readonly asset: string;
@@ -140,7 +138,7 @@ export class OfficePlan {
     for (let i = 0; i <= steps; i += 1) {
       const t = (i + 0.5) * RUN_STEP - edge.length / 2;
       const spot = { ...edge, x: edge.x + (edge.isHorizontal ? t : 0), z: edge.z + (edge.isHorizontal ? 0 : t) };
-      const wall = i < steps ? this.outsideWall(spot) : null;
+      const wall = i < steps ? this.#outsideWall(spot) : null;
       if (wall && !open) open = { from: i, wall };
       if (wall || !open) continue;
       const middle = ((open.from + i) / 2) * RUN_STEP - edge.length / 2;
@@ -155,7 +153,7 @@ export class OfficePlan {
     return runs;
   }
 
-  outsideWall(segment: WallSegment): OutsideWall | null {
+  #outsideWall(segment: WallSegment): OutsideWall | null {
     const nx = segment.isHorizontal ? 0 : 1;
     const nz = segment.isHorizontal ? 1 : 0;
     const isAhead = this.isIndoor(segment.x + nx * 0.4, segment.z + nz * 0.4);
@@ -208,11 +206,11 @@ export function findZones(plan: OfficePlan, furniture: readonly PlacedFurniture[
 
 export function paveOffice(plan: OfficePlan, zones: readonly ThemedZone[], surfaces: GroundPainter): void {
   const { hall } = plan;
-  surfaces.rect(hall, 0.004, "tile", 0xd3ccc0);
+  surfaces.rect(hall, 0.004, "tile", 0xe8e4dc);
   for (const room of plan.rooms) {
     const { quad, isNorth } = room;
     surfaces.rect(quad, 0.005, "oak", room.isJanitor ? 0xc9ab84 : THEME.oak);
-    surfaces.rect({ ...quad, z0: isNorth ? quad.z1 : hall.z1, z1: isNorth ? hall.z0 : quad.z0 }, 0.004, "flat", THEME.navy);
+    surfaces.rect({ ...quad, z0: isNorth ? quad.z1 : hall.z1, z1: isNorth ? hall.z0 : quad.z0 }, 0.004, "flat", THEME.stone);
     surfaces.rect({ x0: room.door.x0, x1: room.door.x1, z0: isNorth ? quad.z1 - 0.1 : hall.z1 - 0.1, z1: isNorth ? hall.z0 + 0.1 : quad.z0 + 0.1 }, 0.009, "deck", THEME.walnut);
   }
   for (const { theme, quad } of zones) surfaces.rect(quad, 0.012, ZONE_FLOOR[theme].kind, ZONE_FLOOR[theme].color);
@@ -303,7 +301,6 @@ export function furnishOffice(plan: OfficePlan, zones: readonly ThemedZone[], fu
   for (const room of plan.rooms) {
     const x = (room.door.x0 + room.door.x1) / 2;
     const z = room.isNorth ? (room.quad.z1 + hall.z0) / 2 : (room.quad.z0 + hall.z1) / 2;
-    put("portal", x, 0, z, 0, [(room.door.x1 - room.door.x0 + 0.42) / 2.56, 1, 1]);
     glows.push({ x, z, radius: 3.4, color: 0xffb765, strength: 0.75 });
     const w = room.quad.x1 - room.quad.x0;
     const d = room.quad.z1 - room.quad.z0;

@@ -76,11 +76,11 @@ interface Heading {
 }
 
 export const VEHICLES = [
-  { asset: "tram", length: 12, speed: 4.6 },
-  { asset: "car_hatch", length: 3, speed: 6.2 },
-  { asset: "car_taxi", length: 3.4, speed: 7 },
-  { asset: "car_wagon", length: 3.4, speed: 5.8 },
-  { asset: "car_van", length: 3.6, speed: 5.4 },
+  { asset: "tram", length: 12, speed: 6.6 },
+  { asset: "car_hatch", length: 3, speed: 9.4 },
+  { asset: "car_taxi", length: 3.4, speed: 10.4 },
+  { asset: "car_wagon", length: 3.4, speed: 8.8 },
+  { asset: "car_van", length: 3.6, speed: 8.2 },
 ] as const;
 export { CARS as CAR_PAINTS };
 

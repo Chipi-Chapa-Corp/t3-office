@@ -81,7 +81,6 @@ export function planGarden(plan: OfficePlan, place: Place, surfaces: GroundPaint
   put("crane", patio.x1 + 5.8, patio.z0 - 0.6, -0.55, 0.92);
   for (const [x, z, r] of [[site.x1 + 0.3, site.z1 - 1.4, -1.4], [site.x1 + 0.2, site.z1 - 4, -1.7], [patio.x0 + 2.5, site.z1 + 0.1, 0.1], [patio.x0 + 5, site.z1 + 0.1, -0.12]] as const) put("barrier", x, z, r);
   glows.push({ x: (patio.x0 + patio.x1) / 2, z: (patio.z0 + patio.z1) / 2, radius: 5.4, color: 0xffb765, strength: 0.95 });
-  for (const [x, z] of [[patio.x0 + 0.3, patio.z0 + 0.2], [patio.x1 - 0.2, patio.z0 + 0.2], [patio.x0 + 0.3, patio.z1 - 0.2], [patio.x1 - 0.2, patio.z1 - 0.2]] as const) put("post", x, z, 0, [0.7, 0.86, 0.7], onDeck);
 
   const gate = place.pickupRoad.kerbX + garden.x0 - place.plan.roads[0]!.x1;
   const arrival = (gate + hall.x0) / 2;

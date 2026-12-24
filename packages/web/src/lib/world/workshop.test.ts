@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { CARS } from "./vehicles.ts";
 import { planGarden } from "./gardenPlan.ts";
 import { type Kit, KIT_UNIT } from "./kitBatch.ts";
-import { findZones, furnishOffice, OfficePlan, WORK_WALLS, ZONE_WALLS } from "./officePlan.ts";
+import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { Place } from "./place.ts";
 import { UNPAINTED } from "./plan.ts";
 import { makeOfficeKit, makeOutdoorKit } from "./workshop.ts";
@@ -93,10 +93,9 @@ describe("models made by code", () => {
     const garden = planGarden(plan, place, UNPAINTED);
     const outside = [...place.plan.placements, ...garden.placements, ...place.plan.gates.flatMap((gate) => gate.bollards)];
     const inside = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements.map((p) => p.asset);
-    const walls = ["wall_low", "wall_mid", "wall_tall", "wall_window", "post", ...WORK_WALLS, ...Object.values(ZONE_WALLS).flat()];
     expect([...new Set(outside.map((p) => p.asset))].filter((name) => !outdoor.has(name))).toEqual([]);
     expect([...CARS, "tram"].filter((name) => !outdoor.has(name))).toEqual([]);
-    expect([...new Set([...inside, ...walls])].filter((name) => !office.has(name))).toEqual([]);
+    expect([...new Set(inside)].filter((name) => !office.has(name))).toEqual([]);
   });
 
   it("are solid shapes turned outwards that fit the packed vertex range", () => {
@@ -105,7 +104,7 @@ describe("models made by code", () => {
       expect(geometry.getIndex()!.count, name).toBeGreaterThan(0);
       expect(position.every((value) => Math.abs(value) < 32767), name).toBe(true);
     }
-    for (const name of ["bench", "lamp", "tram", "crane", "fountain", "hydrant", "wall_tall", "bookcase", "fence"]) {
+    for (const name of ["bench", "lamp", "tram", "crane", "fountain", "hydrant", "bookcase", "fence"]) {
       expect(volumeOf(outdoor.get(name)!), name).toBeGreaterThan(0.01);
     }
   });

@@ -120,7 +120,7 @@ const tint = new THREE.Color();
 
 function composeMatrix(p: Placement): THREE.Matrix4 {
   position.set(p.x, p.y, p.z);
-  rotation.setFromEuler(turn.set(0, p.rotY, p.roll ?? 0));
+  rotation.setFromEuler(turn.set(p.pitch ?? 0, p.rotY, p.roll ?? 0));
   if (typeof p.scale === "number") scaling.setScalar(p.scale);
   else scaling.set(...p.scale);
   return matrix.compose(position, rotation, scaling.multiplyScalar(KIT_UNIT));
