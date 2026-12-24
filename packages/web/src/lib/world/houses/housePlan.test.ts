@@ -9,7 +9,7 @@ import { type Foothold, Floors, GROUND_FLOOR } from "../floors.ts";
 import { BLOCK_Y } from "../levels.ts";
 import { frameCity } from "../place.ts";
 import { type Address, type Building, overlaps, type Quad, toLocalSpot, toWorldSpot, UNPAINTED } from "../plan.ts";
-import { floorHouse } from "./houseFloors.ts";
+import { floorHouse, layStairs } from "./houseFloors.ts";
 import { surveyLots } from "./house.ts";
 import { type HousePlan, planHouse, THICK } from "./housePlan.ts";
 import type { Tenants } from "./open/addresses.ts";
@@ -72,6 +72,27 @@ function reach({ building, plan }: Planned, tenants: Tenants): { readonly flats:
     }
   }
   return { flats: [...flats].toSorted(), highest };
+}
+
+function climbAlongTheRail({ building, plan }: Planned, from: number): number {
+  const { stair, storeys } = plan;
+  const stairs = layStairs(stair);
+  const middleOf = ({ x0, x1 }: Quad) => (x0 + x1) / 2;
+  const [up, down] = [middleOf(stairs.up), middleOf(stairs.down)];
+  const ahead = stair.from === "street" ? 1 : -1;
+  const floors = new Floors([floorHouse(building, plan)], () => BLOCK_Y);
+  const walls = new ColliderField(wallsOf(building, plan, {}));
+  const low = storeys[stair.lowest]!.y;
+  const half = (low + storeys[stair.lowest + 1]!.y) / 2;
+  const start = toWorldSpot(building, up + (down - up) * from, (stairs.turn.z0 + stairs.turn.z1) / 2);
+  let at: Foothold = { ...start, floor: floors.under(start.x, BLOCK_Y + half, start.z, 0).floor };
+  const heading = toWorldSpot({ x: 0, z: 0, rotY: building.rotY }, Math.sign(up - down) * STRIDE * 0.4, ahead * STRIDE);
+  for (let step = 0; step < 60; step += 1) {
+    const [x, y] = [(at.x + heading.x) / WORLD_SCALE, (at.z + heading.z) / WORLD_SCALE];
+    const free = resolveCircleCollisions(x, y, PLAYER_COLLISION_RADIUS, walls.around(x, y), floors.riseOf(at, 0));
+    at = floors.walk(at, { x: free.x * WORLD_SCALE, z: free.y * WORLD_SCALE }, 0);
+  }
+  return floors.riseOf(at, 0) - half;
 }
 
 describe("the plan of a house", () => {
@@ -162,6 +183,11 @@ describe("a house with an address", () => {
       expect(flat.halfWidth).toBeCloseTo(building.w / 2 - THICK.party);
       expect(house.roomAt(building.x, building.z, storey).y).toBeCloseTo(BLOCK_Y + storeys[storey]!.y);
     }
+  });
+
+  it.each(open)("does not hold you at the turn of the stairs when you hug the rail: $building.address", (house) => {
+    const [first, second] = house.plan.storeys.slice(house.plan.stair.lowest);
+    for (const from of [0.75, 0.8, 0.9, 1]) expect(climbAlongTheRail(house, from), `from ${from}`).toBeCloseTo((second!.y - first!.y) / 2);
   });
 
   it.each(open)("lets you up to the top landing, but not through the doors of flats nobody lives in: $building.address", (house) => {

@@ -1,6 +1,5 @@
 import { BODY_SLAB } from "@t3-office/protocol";
 
-export type Point = readonly [x: number, y: number, z: number];
 const NEARLY_LEVEL = 1e-9;
 const HAIR = 1e-6;
 const PATCH = 4;

@@ -1,17 +1,19 @@
 import * as THREE from "three";
-import { type Customer, type Kit, KitMesh, NOTHING_ID } from "./kitMesh.ts";
+import { type Customer, type Kit, KitMesh, NOTHING_ID, type Sketched } from "./kitMesh.ts";
 import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
 import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_LIGHT, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, FADE, THINNING } from "./foliageShader.ts";
-import { BARKS, BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, type PackedGood, SHADOW_SUFFIX, STILL_LEAF } from "./kitFormat.ts";
+import { BARKS, BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, nearOf, type PackedGood, SHADOW_SUFFIX, STILL_LEAF } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
 import { type Crown, coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
 import { HOUSE_LIGHTS_GLSL, houseLights } from "./houseLights.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
+import { DRY, WETNESS_GLSL, soakBy } from "./wetness.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const RESORT_AFTER = 2;
+const SHARP_WITHIN = 9;
 const ROOFS: ReadonlySet<string> = new Set(["wisteria_gate"]);
 const PLANT_LEVELS = [{ suffix: "", from: 0 }, ...LEVEL_SUFFIXES.map((suffix, i) => ({ suffix, from: THINNING[i]!.gone + RESORT_AFTER }))];
 const PROP_LEVELS = [{ suffix: "", from: 0 }, { suffix: LEVEL_SUFFIXES[1], from: 42 }];
@@ -20,6 +22,7 @@ const DARK = 4096;
 
 export const kitUniforms = {
   uNight: { value: 0 },
+  uWet: { value: 0 },
   uSkyHour: { value: 0 },
   uGlow: { value: 1 },
   uClock: { value: 610 },
@@ -40,7 +43,7 @@ varying vec3 vSpot;
 flat varying float vCode;
 flat varying float vSeed;
 flat varying vec3 vTint;
-flat varying float vFooting;
+flat varying vec3 vFoot;
 flat varying float vState;
 ${WIND_GLSL}
 ${FOOTFALL_GLSL}
@@ -58,7 +61,7 @@ vTone = pow(tone.rgb, vec3(2.2));
 vec4 livery = getBatchingColor(kitId);
 vTint = livery.rgb;
 vState = livery.a - 1.0;
-vFooting = foot.y;
+vFoot = foot;
 #endif
 ${LEAF_CENTER_GLSL}
 vec3 spot = (batchingMatrix * vec4(center, 1.0)).xyz;
@@ -88,7 +91,7 @@ varying vec3 vSpot;
 flat varying float vCode;
 flat varying float vSeed;
 flat varying vec3 vTint;
-flat varying float vFooting;
+flat varying vec3 vFoot;
 flat varying float vState;
 uniform float uNight;
 uniform float uGlow;
@@ -101,6 +104,7 @@ ${HOUSE_LIGHTS_GLSL}
 const float BEYOND_PEEK = 1000.0;
 ${LEAF_FRAGMENT_GLSL}
 ${BARK_GLSL}
+${WETNESS_GLSL}
 float leafLit = 0.0;
 vec2 leafTilt = vec2(0.0);
 vec2 leafCell(vec2 i) { return fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -118,7 +122,8 @@ float kitHash(float n) { return fract(sin(n * 78.233 + vSeed * 311.7) * 43758.54
 `;
 
 const FRAGMENT_COLOR = `
-bool isHidden = isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 || vState < -0.5 ? BEYOND_PEEK : 0.15, stopAt(vSpot), 1.0);
+float whole = wholeness(vState) * step(vSkin, 0.5);
+bool isHidden = whole > 0.5 ? shareGone(whole) > peekGrain() : isCutAway(vec3(vSpot.x, max(vSpot.y, vFoot.y), vSpot.z), vSkin > 0.5 || vState < -0.5 ? BEYOND_PEEK : 0.15, stopAt(vSpot), 1.0);
 if (isHidden && uIsPeekable) discard;
 vec3 kitTone = mix(vTone, vec3(dot(vTone, vec3(0.2126, 0.7152, 0.0722))), uPaleness);
 vec3 kitGlow = vec3(0.0);
@@ -134,7 +139,7 @@ if (vSkin > ${DRIFT_SKIN - 0.5}) {
   kitTone *= mix(vec3(0.92, 0.97, 0.9), vec3(1.08, 1.04, 0.96), fract(vSeed * 7.0));
   kitGlow += vec3(0.004, 0.011, 0.016) * uNight;
 } else if (vSkin > 0.5 && abs(vSkin - ${BARKS.leafy}.0) > 0.5) {
-  if (isSlimmed(normalize(vNormal), normalize(vViewPosition), vSpot.y - vFooting)) discard;
+  if (isSlimmed(normalize(vNormal), normalize(vViewPosition), vSpot.y - vFoot.y)) discard;
   kitTone = barkTone(kitTone, int(vSkin) % ${BRANCH_SKIN}, vSpot, vNormal * mat3(viewMatrix)) * (1.0 + 0.7 * max(vFade.x, vFade.y));
 } else if (vCode > ${MATTE_CODE}.5 && vCode < ${MATTE_CODE + 15}.5) {
   if (vSkin > 0.5 && isFolded(dot(normalize(vNormal), normalize(vViewPosition)), length(vViewPosition))) discard;
@@ -192,14 +197,14 @@ float houseLight = mix(1.0, houseLightAt(vSpot.xz), uLamplight);
 kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight) * uLamplight) * houseLight;
 kitTone *= mix(uUnlitTone, 1.0, houseLight);
 warmth = 0.9 * uLamplight;
-float isInside = isSeenThroughCut(vSpot) * step(vSkin, 0.5) * step(dot(normalize(vNormal), normalize(vViewPosition)), -0.08);
+float isInside = isSeenThroughCut(vSpot) * step(whole + vSkin, 0.5) * step(dot(normalize(vNormal), normalize(vViewPosition)), -0.08);
 kitTone *= mix(vec3(1.0), CUT_SHADE, isInside);
 kitGlow *= 1.0 - isInside;
 diffuseColor.rgb = kitTone;
 `;
 
 export const UNCUT = -1;
-export type KitSetting = "office" | "street" | "shop";
+export type KitSetting = "office" | "street" | "shop" | "sheltered";
 
 function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
@@ -207,6 +212,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
     uIsPeekable: { value: setting !== "office" },
     uPaleness: { value: setting === "office" ? 0.42 : 0 },
     uLamplight: { value: setting === "shop" ? 1 : 0 },
+    uWet: setting === "street" ? kitUniforms.uWet : DRY,
   };
   material.customProgramCacheKey = () => "world-kit";
   material.onBeforeCompile = (shader) => {
@@ -220,12 +226,12 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
       .replace("#include <common>", `${LEAF_LIGHT}#include <common>\n${FRAGMENT_HEAD}`)
       .replace("#include <color_fragment>", FRAGMENT_COLOR)
       .replace("#include <normal_fragment_begin>", LEAF_NORMAL_GLSL)
-      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;");
+      .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;${soakBy("step(0.0, dot(normal, vViewPosition)) * (1.0 - leafLit)", "vFoot.xz", "woodOf(vTone) * (1.0 - isPaint) * step(isChrome + isGlass, 0.5)")}`);
   };
   return material;
 }
 
-export const kitMaterials: Readonly<Record<KitSetting, THREE.Material>> = { office: createKitMaterial("office"), street: createKitMaterial("street"), shop: createKitMaterial("shop") };
+export const kitMaterials: Readonly<Record<KitSetting, THREE.Material>> = { office: createKitMaterial("office"), street: createKitMaterial("street"), shop: createKitMaterial("shop"), sheltered: createKitMaterial("sheltered") };
 const casterDepth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
 casterDepth.defines = { KIT_CASTER: 1 };
 casterDepth.customProgramCacheKey = () => "world-kit-caster";
@@ -305,7 +311,7 @@ export interface Fixture {
 
 const LAID_PER_STEP = 80;
 
-export class KitBatch implements Fixture, Customer {
+export class KitBatch implements Fixture, Customer, Sketched {
   readonly root = new THREE.Group();
   readonly #kit: Kit;
   readonly #mesh: KitMesh;
@@ -316,6 +322,10 @@ export class KitBatch implements Fixture, Customer {
   readonly #detailed: Detailed[] = [];
   readonly #grown: Grown[] = [];
   readonly #awaited = new Map<number, string>();
+  readonly #sketches = new Map<number, string>();
+  readonly #sharp = new Set<number>();
+  readonly #gaps = new Map<number, readonly PackedGood[]>();
+  #wanted: readonly (readonly [asset: string, distance: number])[] = [];
   readonly #sortedFrom = new THREE.Vector3(Infinity, 0, 0);
 
   constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material, atOnce = placements.length) {
@@ -348,19 +358,64 @@ export class KitBatch implements Fixture, Customer {
   }
 
   get isServed(): boolean {
-    return this.#awaited.size === 0;
+    return this.#awaited.size === 0 && this.#wanted.length === 0;
   }
 
   *wishesFrom(eye: THREE.Vector3): Generator<readonly [asset: string, distance: number]> {
     for (const [index, asset] of this.#awaited) yield [asset, this.#mesh.distanceTo(index, eye)];
+    yield* this.#wanted;
+  }
+
+  sharpen(eye: THREE.Vector3): void {
+    const wanted: (readonly [string, number])[] = [];
+    for (const [index, asset] of this.#sketches) {
+      const distance = this.#mesh.gapTo(index, eye);
+      if (distance < SHARP_WITHIN === this.#sharp.has(index)) continue;
+      if (this.#sharp.delete(index)) this.#show(index, asset);
+      else if (!this.#showNear(index, asset)) wanted.push([nearOf(asset), distance]);
+    }
+    this.#wanted = wanted;
+    if (wanted.length > 0) this.#kit.await(this);
+  }
+
+  #place(index: number, asset: string, geometry: number): void {
+    this.#mesh.setGeometryIdAt(index, geometry);
+    this.#sharp.delete(index);
+    this.#gaps.delete(index);
+    if (geometry === NOTHING_ID || !this.#kit.modelOf(asset).isSketch) {
+      this.#sketches.delete(index);
+      return;
+    }
+    this.#sketches.set(index, asset);
+    this.#showNear(index, asset);
+    this.#kit.sharpenWithin(this);
+  }
+
+  #showNear(index: number, asset: string): boolean {
+    if (this.#kit.idOf(nearOf(asset)) === undefined) return false;
+    this.#sharp.add(index);
+    this.#show(index, nearOf(asset));
+    return true;
+  }
+
+  #show(index: number, asset: string): void {
+    this.#mesh.setGeometryIdAt(index, this.#kit.idOf(asset)!);
+    const gaps = this.#gaps.get(index);
+    if (gaps) this.#mesh.leaveOut(index, this.#sameGoods(gaps, index, asset));
+  }
+
+  #sameGoods(goods: readonly PackedGood[], index: number, asset: string): readonly PackedGood[] {
+    const all = this.#kit.goodsOf(this.#sketches.get(index)!);
+    return goods.map((good) => this.#kit.goodsOf(asset)[all.indexOf(good)]!);
   }
 
   fill(): void {
+    this.#wanted = [];
     for (const [index, asset] of this.#awaited) {
       const { geometry, shade } = findForm(this.#kit, asset);
       if (geometry === NOTHING_ID) continue;
       this.#awaited.delete(index);
-      this.#mesh.setGeometryIdAt(index, geometry);
+      this.#place(index, asset, geometry);
       const caster = this.#casterIds[index];
       if (this.#caster && caster !== null && caster !== undefined) this.#caster.setGeometryIdAt(caster, shade);
     }
@@ -370,6 +425,7 @@ export class KitBatch implements Fixture, Customer {
     if (eye.distanceTo(this.#sortedFrom) < RESORT_AFTER) return;
     this.#sortedFrom.copy(eye);
     for (const { id, foot, levels } of this.#detailed) {
+      if (this.#sharp.has(id)) continue;
       const distance = eye.distanceTo(foot);
       const { geometry } = levels.findLast(({ from }) => distance >= from)!;
       if (this.#mesh.getGeometryIdAt(id) !== geometry) this.#mesh.setGeometryIdAt(id, geometry);
@@ -396,9 +452,12 @@ export class KitBatch implements Fixture, Customer {
   }
 
   leaveOut(index: number, goods: readonly PackedGood[]): void {
-    this.#mesh.leaveOut(index, goods);
+    this.#gaps.set(index, goods);
+    const sketched = this.#sharp.has(index) ? this.#sketches.get(index)! : null;
+    this.#mesh.leaveOut(index, sketched ? this.#sameGoods(goods, index, nearOf(sketched)) : goods);
     const caster = this.#casterIds[index];
-    if (this.#caster && caster !== null && caster !== undefined && this.#caster.getGeometryIdAt(caster) === this.#mesh.getGeometryIdAt(index)) this.#caster.leaveOut(caster, goods);
+    const geometry = sketched ? this.#kit.idOf(sketched) : this.#mesh.getGeometryIdAt(index);
+    if (this.#caster && caster !== null && caster !== undefined && this.#caster.getGeometryIdAt(caster) === geometry) this.#caster.leaveOut(caster, goods);
   }
 
   move(index: number, placement: Placement, size = 1): void {
@@ -409,7 +468,7 @@ export class KitBatch implements Fixture, Customer {
     const geometry = this.#kit.idOf(asset);
     if (geometry !== undefined) {
       this.#awaited.delete(index);
-      this.#mesh.setGeometryIdAt(index, geometry);
+      this.#place(index, asset, geometry);
       return;
     }
     this.#awaited.set(index, asset);
@@ -442,6 +501,7 @@ export class KitBatch implements Fixture, Customer {
 
   dispose(): void {
     this.#kit.forget(this);
+    this.#kit.leaveBlurred(this);
     this.#mesh.dispose();
     this.#caster?.dispose();
   }
@@ -454,6 +514,7 @@ export class KitBatch implements Fixture, Customer {
     const spot = composeMatrix(placement);
     const id = this.#mesh.addInstance(geometry);
     if (geometry === NOTHING_ID) this.#awaited.set(id, asset);
+    else this.#place(id, asset, geometry);
     this.#mesh.setMatrixAt(id, spot);
     this.#mesh.setColorAt(id, paint === undefined ? WHITE : tint.set(paint));
     if (levels.length > 1) this.#detailed.push({ id, foot: placement, levels });

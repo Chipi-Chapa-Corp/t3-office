@@ -1,4 +1,3 @@
-import type { AcousticRoom } from "../audio/acoustics.ts";
 import type { Lamp } from "../render/lampVolume.ts";
 import type { SharedNotes } from "../venues/venue.ts";
 import { type FloorPlan, STEP } from "./floors.ts";
@@ -16,7 +15,7 @@ export function behindWalls(room: Stance & Pick<Room, "halfWidth" | "back" | "he
   return { decay: 1.3, room: { ...toWorldSpot(room, 0, back / 2), rotY, halfWidth, halfDepth: -back / 2, floor: y, ceiling: y + height } };
 }
 
-export function lampsIn(room: Room): Lamp[] {
+export function lampsIn(room: Omit<Room, "building" | "canopy">): Lamp[] {
   const { height, ...lamp } = LAMPLIGHT;
   return [0.3, 0.75].map((share) => ({ ...lamp, ...behindWalls(room), ...toWorldSpot(room, 0, room.back * share), y: room.y + height }));
 }
@@ -37,14 +36,6 @@ export class ShopRooms {
       ...this.#plots,
       ...this.halls.map((hall) => [hall, coverOf(hall)] as const),
     ]);
-  }
-
-  get acousticRooms(): AcousticRoom[] {
-    const doors = [...this.list.map((shop) => [shop, shop.doorX] as const), ...this.halls.map((hall) => [hall, (hall.plan.doors[0]!.quad.x0 + hall.plan.doors[0]!.quad.x1) / 2] as const)];
-    return doors.map(([room, doorX]) => {
-      const { x0, x1, z0, z1 } = this.#covers.get(room)!;
-      return { minX: x0, maxX: x1, minZ: z0, maxZ: z1, door: toWorldSpot(room, doorX, 0), floor: room.decor.floor === "tiles" ? "stone" : "wood" };
-    });
   }
 
   roomAt(x: number, z: number, y = BLOCK_Y): Shop | null {

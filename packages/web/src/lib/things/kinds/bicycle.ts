@@ -3,6 +3,7 @@ import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { clasp } from "../poses.ts";
 import { AT_REST, type ThingMotion, type ThingPiece, type ThingSpec } from "../thing.ts";
+import { CLATTER, SCRAPE } from "../thingSounds.ts";
 
 const UP = Math.PI / 2;
 const SIDES = [-1, 1] as const;
@@ -184,17 +185,17 @@ export const bicycle: ThingSpec = {
   },
   carry: { type: "beside", offset: [0.46, 0.1], grip: clasp([-0.27, 1.024, 0.21], 0.0175, [0, 1, 0], [0, 0, 1]) },
   sound: (sounds, moment, loudness) => {
-    if (moment === "knock") sounds.playBicycleClatter(loudness);
-    else if (moment === "scrape") sounds.playMetalScrape(loudness);
-    else if (moment === "take") sounds.playSitSound();
-    else sounds.playStandSound();
+    if (moment === "knock") sounds.play(CLATTER, loudness);
+    else if (moment === "scrape") sounds.play(SCRAPE, loudness);
+    else if (moment === "take") sounds.cue("sit");
+    else sounds.cue("stand");
   },
   use: {
     type: "ride",
     start: "Ride",
     stop: "Get off",
     on: { type: "bicycle", hip: [-0.27, 0.995], grips: [0.21, 1.042, 0.27], steering: [HEAD_LOW, HEAD_HIGH], lamp: [0, 0.7, 0.6], crank: CRANK, crankLength: CRANK_LENGTH, feetSpread: FEET_SPREAD, wheelBase: FRONT[0] - REAR[0], metresPerPedalTurn: 5.4 },
-    signals: { keys: { Space: 0 }, hint: ["Space", "Ring"], sound: (sounds, _signal, loudness) => sounds.playBicycleBell(loudness) },
+    signals: { keys: { Space: 0 }, hint: ["Space", "Ring"], sound: (sounds, _signal, loudness) => sounds.cue("bikeBell", loudness) },
   },
 };
 

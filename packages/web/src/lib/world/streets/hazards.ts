@@ -45,12 +45,11 @@ export interface Span {
 export function toHazards(poses: readonly MovingPose[], roads: readonly Box[]): Hazard[] {
   return poses.flatMap(({ x, z, yaw, halfLength, speed }): Hazard[] => {
     if (!roads.some((road) => inBox(road, x, z, KERB_REACH))) return [];
-    const isOnRoad = roads.some((road) => inBox(road, x, z));
-    if (halfLength * 2 < PERSON_LENGTH) return [{ x, z, yaw, speed, radius: halfLength, isOnRoad }];
+    if (halfLength * 2 < PERSON_LENGTH) return [{ x, z, yaw, speed, radius: halfLength, isOnRoad: roads.some((road) => inBox(road, x, z)) }];
     const count = Math.ceil(halfLength / BODY_RADIUS);
     return Array.from({ length: count }, (_, i): Hazard => {
       const along = ((i + 0.5) / count - 0.5) * 2 * (halfLength - BODY_RADIUS / 2);
-      return { x: x + Math.sin(yaw) * along, z: z + Math.cos(yaw) * along, yaw, speed, radius: BODY_RADIUS, isOnRoad };
+      return { x: x + Math.sin(yaw) * along, z: z + Math.cos(yaw) * along, yaw, speed, radius: BODY_RADIUS, isOnRoad: true };
     });
   });
 }

@@ -88,8 +88,8 @@ export class LivingElsewhere {
     const setting = plan.furnish(store.brief!);
     const { pieces, moving, panes, lights, voices, air } = setting;
     this.#setting = setting;
-    const batch = new KitBatch(kit, [...pieces, ...Object.values(moving)].map((piece) => standPiece(STANCE, piece)), "street");
-    const lent = setting.borrowed.length > 0 ? [new KitBatch(borrowed.kit, setting.borrowed.map((piece) => standPiece(STANCE, piece)), "street")] : [];
+    const batch = new KitBatch(kit, [...pieces, ...Object.values(moving)].map((piece) => standPiece(STANCE, piece)), "sheltered");
+    const lent = setting.borrowed.length > 0 ? [new KitBatch(borrowed.kit, setting.borrowed.map((piece) => standPiece(STANCE, piece)), "sheltered")] : [];
     this.#fixtures = [batch, ...lent, glazeRoom(STANCE, panes)];
     this.#shafts = new Shafts(setting.shafts, IN_WORLD);
     this.root.add(...this.#fixtures.map(({ root }) => root), this.#shafts.root);
@@ -148,11 +148,7 @@ export class LivingElsewhere {
     [this.#deeds, this.#bends] = [[], new Map()];
     this.#breath.passed = Math.min(this.#breath.seconds, this.#breath.passed + now.dt);
     this.#running.step({ ...now, held: this.#held });
-    const you = now.guests.find(({ isYou }) => isYou);
-    for (const { ring, at } of this.#rung) {
-      const volume = you ? 1 - Math.hypot(at[0] - you.at[0], at[1] - you.at[1], at[2] - you.at[2]) / CARRIES : 0;
-      if (volume > 0) sounds.play(ring, volume);
-    }
+    for (const { ring, at: [across, up, out] } of this.#rung) sounds.at({ x: across + STANCE.x, y: up + STANCE.y, z: out + STANCE.z }, CARRIES).play(ring);
     this.#rung = [];
     this.#voices.step(sounds, now.clock);
     this.#shafts.step(now.clock % 86_400);
@@ -214,8 +210,8 @@ export class LivingElsewhere {
       pose: (name, spot) => batch.pose(indexOf(name), place.multiplyMatrices(IN_WORLD, spot)),
       signal: (name, color, state) => batch.signal(indexOf(name), color, state),
       show: (name, isShown) => batch.setVisible(indexOf(name), isShown),
-      shine: (light, strength) => {
-        this.#lamps[light] = { ...this.#lamps[light]!, strength };
+      shine: (light, strength, at) => {
+        this.#lamps[light] = { ...this.#lamps[light]!, ...(at && this.#toWorld(at)), strength };
       },
       play: (ring, at) => this.#rung.push({ ring, at }),
       offer: (deed) => this.#deeds.push(deed),

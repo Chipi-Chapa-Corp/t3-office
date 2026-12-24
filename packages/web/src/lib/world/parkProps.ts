@@ -1,6 +1,8 @@
 import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
 import { blend, type Vec } from "./sculptor.ts";
+import { litterBin as slattedBin, parasol as canvasParasol } from "./pieces/pavement.ts";
+import { cushion } from "./pieces/seats.ts";
 
 const { cream, navy, ink, oak, walnut, red, warm, lemon, leaf, lime, amber, orange, white, stone, brick } = PAINT;
 const TAU = Math.PI * 2;
@@ -9,19 +11,21 @@ const RIBS = 8;
 
 function parasol(): Carver {
   const a = new Carver(71, 0.9);
-  a.cylinder(0.26, 0.07, [0, 0, 0], ink, 0.02, 12);
-  a.cylinder(0.028, 2.62, [0, 0, 0], oak, 0, 8);
-  a.ball(0.05, [0, 0, 2.68], navy, 1);
-  const rib = (i: number, r: number, z: number): Vec => [Math.cos((i / RIBS) * TAU) * r, Math.sin((i / RIBS) * TAU) * r, z];
-  const slope = [[0.03, 2.62], [0.72, 2.47], [1.42, 2.2], [1.44, 2.05]] as const;
-  for (let i = 0; i < RIBS; i += 1) {
-    for (let k = 1; k < slope.length; k += 1) {
-      const [[r0, z0], [r1, z1]] = [slope[k - 1]!, slope[k]!];
-      a.skin([rib(i, r0, z0), rib(i, r1, z1)], [rib(i + 1, r0, z0), rib(i + 1, r1, z1)], [0, 0, 1.2], white, { paint: true });
+  a.closeUp(() => canvasParasol(a), () => {
+    a.cylinder(0.26, 0.07, [0, 0, 0], ink, 0.02, 12);
+    a.cylinder(0.028, 2.62, [0, 0, 0], oak, 0, 8);
+    a.ball(0.05, [0, 0, 2.68], navy, 1);
+    const rib = (i: number, r: number, z: number): Vec => [Math.cos((i / RIBS) * TAU) * r, Math.sin((i / RIBS) * TAU) * r, z];
+    const slope = [[0.03, 2.62], [0.72, 2.47], [1.42, 2.2], [1.44, 2.05]] as const;
+    for (let i = 0; i < RIBS; i += 1) {
+      for (let k = 1; k < slope.length; k += 1) {
+        const [[r0, z0], [r1, z1]] = [slope[k - 1]!, slope[k]!];
+        a.skin([rib(i, r0, z0), rib(i, r1, z1)], [rib(i + 1, r0, z0), rib(i + 1, r1, z1)], [0, 0, 1.2], white, { paint: true });
+      }
+      a.tube([rib(i, 0.03, 2.3), rib(i, 0.72, 2.45)], 0.012, oak, 4);
+      a.ball(0.05, rib(i, 1.4, 2), warm, 1, { glow: true });
     }
-    a.tube([rib(i, 0.03, 2.3), rib(i, 0.72, 2.45)], 0.012, oak, 4);
-    a.ball(0.05, rib(i, 1.4, 2), warm, 1, { glow: true });
-  }
+  });
   return a;
 }
 
@@ -69,20 +73,22 @@ function hammockSling(): Carver {
     const edge = (y: number) => sag.map((x): Vec => [x, y, 0.94 - 0.46 * (1 - (x / 1.18) ** 2) + 0.35 * y * y]);
     a.skin(edge(-0.42 + k * 0.14), edge(-0.28 + k * 0.14), [0, 0, -3], color);
   });
-  a.good("cushion", () => a.box([0.34, 0.5, 0.11], [-0.86, 0, 0.79], amber, 0.05, { turn: [0, 0.55, 0] }), [0, 0.55, 0]);
+  cushion(a, [0.34, 0.5, 0.11], [-0.86, 0, 0.79], amber, [0, 0.55, 0]);
   return a;
 }
 
 function litterBin(): Carver {
   const a = new Carver(74, 0.4);
-  a.cylinder(0.19, 0.78, [0, 0, 0.04], ink, 0, 12);
-  a.mirrored(() => {
-    for (let i = -3; i <= 3; i += 1) {
-      const turn = (i / 14) * TAU;
-      a.box([0.03, 0.075, 0.68], [Math.cos(turn) * 0.215, Math.sin(turn) * 0.215, 0.42], oak, 0.006, { turn: [0, 0, turn] });
-    }
-    a.ring(0.215, 0.022, [0, 0, 0.82], navy, 16, 5);
-    a.ring(0.215, 0.016, [0, 0, 0.09], navy, 16, 4);
+  a.closeUp(() => slattedBin(a), () => {
+    a.cylinder(0.19, 0.78, [0, 0, 0.04], ink, 0, 12);
+    a.mirrored(() => {
+      for (let i = -3; i <= 3; i += 1) {
+        const turn = (i / 14) * TAU;
+        a.box([0.03, 0.075, 0.68], [Math.cos(turn) * 0.215, Math.sin(turn) * 0.215, 0.42], oak, 0.006, { turn: [0, 0, turn] });
+      }
+      a.ring(0.215, 0.022, [0, 0, 0.82], navy, 16, 5);
+      a.ring(0.215, 0.016, [0, 0, 0.09], navy, 16, 4);
+    });
   });
   return a;
 }

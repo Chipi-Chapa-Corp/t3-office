@@ -21,7 +21,7 @@ import { isBelowStreet } from "../../world/cellar/cellarPlan.ts";
 import { raiseCellar } from "../../world/cellar/cellarShell.ts";
 import { BUILDING_LIFT, GROUND_Y } from "../../world/cityPlan.ts";
 import type { Hall } from "../../world/halls.ts";
-import { HouseStage } from "../../world/houses/open/houseStage.ts";
+import { raiseStairwell } from "../../world/houses/open/stairwell.ts";
 import { KEEPER_GIRTH } from "../../world/keeper.ts";
 import { FACADE } from "../../world/facadeShader.ts";
 import type { KitModels } from "../../world/testing/kitModels.ts";
@@ -131,11 +131,9 @@ export async function buildVisibleWorld(layout: OfficeLayout, furniture: readonl
     standGround("garden ground", gardenGround!),
     ...quarters.flatMap(({ walls, ground }) => [standWalls("quarter buildings", walls), standGround("quarter ground", ground)]),
   );
-  root.add(...furnishCellar(plan.cellar).filter(({ asset }) => !OVERHEAD_PROPS.has(asset)).map((placement) => standProp(placement, parts)));
-  const houses = new HouseStage(exterior.houses, plan.buildings);
-  for (const { rooms: [ground] } of exterior.houses.list) houses.approach(ground!, null);
-  houses.root.name = "open houses";
-  root.add(office.root, houses.root, buildSkateparkMesh(layout), fillPond(garden.pond!));
+  const stairwells = exterior.houses.list.map(({ building, plan }) => raiseStairwell(building, plan));
+  root.add(...[...furnishCellar(plan.cellar), ...stairwells.flatMap(({ outdoors }) => outdoors)].filter(({ asset }) => !OVERHEAD_PROPS.has(asset)).map((placement) => standProp(placement, parts)));
+  root.add(office.root, standWalls("open houses", stairwells), buildSkateparkMesh(layout), fillPond(garden.pond!));
   const fittings = open.shops.all.flatMap((shops) => shops.fittings.flat()).map(({ placement }) => placement);
   root.add(...fittings.flatMap((placement) => (OVERHEAD_PROPS.has(placement.asset) ? [] : [standProp(placement, parts)])));
   const halls = open.shops.all.flatMap((shops) => shops.halls);

@@ -43,3 +43,7 @@ export const STROKES: Record<string, readonly (readonly (readonly [number, numbe
 export function advanceOf(letter: string): number {
   return letter === " " ? 0.4 : letter === "I" || letter === "." ? 0.42 : 0.84;
 }
+
+export function widthOfText(text: string): number {
+  return [...text].reduce((sum, letter) => sum + advanceOf(letter), 0) - 0.22;
+}

@@ -1,10 +1,11 @@
 import type * as THREE from "three";
 import { BODY_SLAB, type SolidShape } from "@t3-office/protocol";
 import { shapesFromTriangles } from "../../physics/deriveSolids.ts";
+import { HALLWAY_PROPS } from "../houses/open/hallwayProps.ts";
 import type { KitModels } from "./kitModels.ts";
 import { KIT_UNIT, MATTE_CODE } from "../kitFormat.ts";
 import { SHRUBS } from "../plan.ts";
-import { DOOR_LEAVES, OVERHEAD_PROPS, SOFT_PROPS } from "../solids.ts";
+import { COLLIDED_BY_THE_LAYOUT, DOOR_LEAVES, OVERHEAD_PROPS, SOFT_PROPS } from "../solids.ts";
 import { TREE_FORMS } from "../trees.ts";
 import { FAR } from "../vehicles/catalog.ts";
 
@@ -81,7 +82,7 @@ function describeShape(shape: SolidShape): string {
 
 export function writeWorldSolids(kit: KitModels): string {
   const rows = [...kit]
-    .filter(([name]) => !name.includes("#") && !SOFT_PROPS.has(name) && !OVERHEAD_PROPS.has(name) && !DOOR_LEAVES.has(name))
+    .filter(([name]) => !name.includes("#") && !(name in HALLWAY_PROPS) && !SOFT_PROPS.has(name) && !OVERHEAD_PROPS.has(name) && !DOOR_LEAVES.has(name) && !COLLIDED_BY_THE_LAYOUT.has(name))
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([name, geometry]) => `  ${name}: [\n${solidShapes(name, kit.get(name + FAR) ?? geometry).map(describeShape).join("")}  ],\n`);
   return `import type { SolidShape } from "@t3-office/protocol";

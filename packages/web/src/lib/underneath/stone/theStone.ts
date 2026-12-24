@@ -8,15 +8,18 @@ import type { ThingHint } from "../../things/thingHands.ts";
 import { ARM, collidePieces, standPiece } from "../../venues/livingVenue.ts";
 import type { Ring } from "../../venues/venue.ts";
 import type { Opened } from "../../venues/venuePackage.ts";
-import { type Fixture, KitBatch } from "../../world/kitBatch.ts";
+import { KitBatch } from "../../world/kitBatch.ts";
+import type { Kit } from "../../world/kitMesh.ts";
 import { type Placement, type Stance, toWorldSpot } from "../../world/plan.ts";
+import { copyOf } from "../copyOf.ts";
 import { KNOCK_BEATS, TEMPO } from "../motif.ts";
-import { copyOf, engrave, spellName } from "./inscription.ts";
+import { engrave, spellName } from "./inscription.ts";
 import { answerTo, LONGEST_PAUSE } from "./knocks.ts";
 import { LID, TOMB } from "./sizes.ts";
 import { Drone, grind, knock } from "./sounds.ts";
 
 const FELT_WITHIN = 7;
+const HEARD_WITHIN = 20;
 const AT_ITS_DARKEST = 1.6;
 const DEEPEST = 0.84;
 const STAYS_OPEN = 90;
@@ -55,11 +58,12 @@ export class TheStone {
   readonly #benches: BenchStore;
   readonly #descend: (copy: string) => void;
   readonly #headstone: Placement;
+  readonly #kit: Kit;
   readonly #tomb: Stance;
   readonly #batch: KitBatch;
   readonly #drone = new Drone();
   readonly #due: { readonly at: number; readonly ring: Ring }[] = [];
-  #inscription: { readonly text: string; readonly batch: Fixture; dispose(): void } | null = null;
+  #inscription: { readonly text: string; readonly batch: KitBatch } | null = null;
   #knocks: number[] = [];
   #misses = 0;
   #closeness = 0;
@@ -70,6 +74,7 @@ export class TheStone {
     this.#benches = benches;
     this.#descend = descend;
     this.#headstone = headstone;
+    this.#kit = kit;
     this.#tomb = { ...toWorldSpot(headstone, 0, TOMB.fromStone), y: headstone.y, rotY: headstone.rotY };
     const pieces = [{ asset: "tomb", at: [0, 0, 0] }, { asset: "tomb_lid", at: [0, TOMB.height, 0] }] as const;
     this.#batch = new KitBatch(kit, pieces.map((piece) => ({ ...standPiece(this.#tomb, piece), isShadowless: false })), "street");
@@ -85,21 +90,21 @@ export class TheStone {
   step({ feet, you, others, clock, sounds }: StoneFrame): void {
     const away = Math.hypot(feet.x - this.#tomb.x, feet.z - this.#tomb.z);
     this.#closeness = 1 - THREE.MathUtils.smoothstep(away, AT_ITS_DARKEST, FELT_WITHIN);
-    if (this.#closeness > 0 && !this.#drone.isSounding) sounds.play(this.#drone.ring, 1);
+    if (this.#closeness > 0 && !this.#drone.isSounding) sounds.play(this.#drone.ring);
     if (this.#drone.isSounding) {
       if (this.#closeness > 0) this.#drone.sound(this.#closeness);
       else this.#drone.hush();
     }
     this.#write(spellName(you.name), new Date(clock * 1000));
-    const loudness = Math.max(0, 1 - away / 20);
+    const spot = sounds.at(this.#tomb, HEARD_WITHIN);
     for (const due of this.#due.filter(({ at }) => at <= clock)) {
-      sounds.play(due.ring, loudness);
+      spot.play(due.ring);
       this.#due.splice(this.#due.indexOf(due), 1);
     }
     const opening = this.#benches.get(NOTE);
     const openFor = opening ? clock - opening.at / 1000 : Infinity;
     const isOpen = openFor < STAYS_OPEN;
-    if (isOpen !== this.#wasOpen && loudness > 0) sounds.play(grind(SLIDES_FOR), loudness);
+    if (isOpen !== this.#wasOpen) spot.play(grind(SLIDES_FOR));
     this.#wasOpen = isOpen;
     const share = isOpen ? THREE.MathUtils.smootherstep(openFor, OPEN_FROM, SLIDES_FOR) : 1 - THREE.MathUtils.smootherstep(openFor - STAYS_OPEN, 0, SLIDES_FOR);
     this.#batch.move(1, standPiece(this.#tomb, { asset: "tomb_lid", at: [0, TOMB.height, LID.slide * share] }));
@@ -116,7 +121,7 @@ export class TheStone {
   dispose(): void {
     if (this.#drone.isSounding) this.#drone.hush();
     this.#batch.dispose();
-    this.#inscription?.dispose();
+    this.#inscription?.batch.dispose();
   }
 
   #downTo(copy: string, others: readonly Mourner[]): Offer {
@@ -144,17 +149,9 @@ export class TheStone {
     const text = `${name} ${date}`;
     if (this.#inscription?.text === text) return;
     if (this.#inscription) this.root.remove(this.#inscription.batch.root);
-    this.#inscription?.dispose();
-    const kit = engrave(name, date);
-    const batch = new KitBatch(kit, [{ ...this.#headstone, asset: "inscription", isShadowless: true }], "street");
-    this.#inscription = {
-      text,
-      batch,
-      dispose() {
-        batch.dispose();
-        kit.geometry.dispose();
-      },
-    };
+    this.#inscription?.batch.dispose();
+    const batch = new KitBatch(this.#kit, engrave(name, date, this.#headstone), "street");
+    this.#inscription = { text, batch };
     this.root.add(batch.root);
     this.root.updateMatrixWorld(true);
   }

@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Ring } from "./audio/rings.ts";
 import type { SynthOrder, SynthResult } from "./audio/synth.ts";
 import { SOUNDS, SOUND_NAMES } from "./audio/sounds.ts";
 import { TENSION_LAYER_NAMES } from "./audio/tension.ts";
 import { OfficeSoundEngine, type Surroundings } from "./soundEngine.ts";
-import { makeNoise } from "./soundNoise.ts";
+import * as things from "./things/thingSounds.ts";
+import * as eggs from "./world/easterEggSounds.ts";
+import * as town from "./world/townSounds.ts";
 
 class FakeParam {
   static glides = 0;
@@ -69,6 +72,9 @@ class FakeBuffer {
   copyToChannel(data: Float32Array<ArrayBuffer>): void {
     this.data = data;
   }
+  getChannelData(): Float32Array {
+    return this.data;
+  }
 }
 
 class FakeAudioContext {
@@ -93,6 +99,9 @@ class FakeAudioContext {
   createConvolver = this.createNode;
   createOscillator(): FakeNode {
     return this.createBufferSource();
+  }
+  createBuffer(numberOfChannels: number, length: number, sampleRate: number): FakeBuffer {
+    return new FakeBuffer({ numberOfChannels, length, sampleRate });
   }
   createBufferSource(): FakeNode {
     const source = this.createNode();
@@ -135,7 +144,7 @@ function start({ isUnlocked = true } = {}) {
   const orders: SynthOrder[] = [];
   let deliver: (result: SynthResult) => void = () => undefined;
   const dispose = vi.fn();
-  const engine = new OfficeSoundEngine(makeNoise, (onResult) => {
+  const engine = new OfficeSoundEngine((onResult) => {
     deliver = onResult;
     return { order: (order) => orders.push(order), dispose };
   });
@@ -428,32 +437,39 @@ describe("OfficeSoundEngine", () => {
     expect(listenAt(90, true)).toEqual([200]);
   });
 
-  it("plays the sounds of things with sane values and only while it can be heard", () => {
-    const triggers: readonly ((engine: OfficeSoundEngine) => void)[] = [
-      (engine) => engine.playSip(1),
-      (engine) => engine.playDrinkSip("soda"),
-      (engine) => engine.playDrinkSip("coffee"),
-      (engine) => engine.playTramBell(10),
-      (engine) => engine.playHonk(10, 330),
-      (engine) => engine.playTowerBell(10),
-      (engine) => engine.playBurner(10),
-      (engine) => engine.playTouch("glass", 1),
-      (engine) => engine.playCatch(1, 3),
-      (engine) => engine.playSplash(1),
-      (engine) => engine.playQuack(1),
-      (engine) => engine.playBallKnock(0.5),
-      (engine) => engine.playBite(1),
-    ];
+  it("plays every live sound with sane values and only while it can be heard", () => {
+    const rings = [things, town, eggs].flatMap((sounds) => Object.values(sounds)).filter((sound) => typeof sound === "function" && sound.length === 2) as Ring[];
     const { engine, ctx } = start();
-    for (const trigger of triggers) {
+    for (const ring of [...rings, things.touch("glass"), things.catchIn(3), things.DRINKS.soda, things.DRINKS.coffee]) {
       const before = ctx().sources.length;
-      trigger(engine);
+      engine.at({ x: 6, z: 5 }).play(ring);
       expect(ctx().sources.length).toBeGreaterThan(before);
     }
-    engine.setMuted(true);
     const before = ctx().nodeCount;
-    for (const trigger of triggers) trigger(engine);
+    engine.at({ x: 60, z: 5 }).play(things.POP);
+    engine.setMuted(true);
+    engine.play(things.POP);
     expect(ctx().nodeCount).toBe(before);
+  });
+
+  it("muffles whatever still rings when the listener walks out, and clears it up when they come back", () => {
+    const { engine, ctx } = start();
+    const hearAt = (x: number) => {
+      engine.listenFrom({ x, z: 5, yaw: 0 });
+      engine.updateSurroundings(QUIET_DAY);
+      return { cutoff: source.target!.frequency.value, gain: ctx().levelOf(source) };
+    };
+    const source = new FakeNode();
+    const channel = engine.open({ at: { x: 38, z: 5 }, reach: 60 })!;
+    source.connect(channel.input as unknown as FakeNode);
+    const inside = hearAt(38);
+    const outside = hearAt(42);
+    expect(outside.gain).toBeLessThan(inside.gain / 2);
+    expect(outside.cutoff).toBeLessThan(inside.cutoff / 5);
+    expect(hearAt(38)).toEqual(inside);
+    channel.close();
+    hearAt(42);
+    expect(ctx().levelOf(source)).toBe(inside.gain);
   });
 
   it("lets the town fall silent under a full hush", () => {

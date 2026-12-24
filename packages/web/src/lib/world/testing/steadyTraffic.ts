@@ -45,7 +45,7 @@ export const testSteadyTraffic = (town: string, quarters: readonly QuarterName[]
   });
 
   const open = () => new Traffic(plan, routes, rehearse);
-  const show = (traffic: Traffic, time: number, people: readonly Person[]) => traffic.step(NOON + time, { x: 0, z: 0 }, { people, vehicles: [], things: [] });
+  const show = (traffic: Traffic, time: number, people: readonly Person[]) => traffic.step(NOON + time, { x: 0, z: 0 }, { people, vehicles: [], things: [], parked: [] });
 
   const watch = (traffic: Traffic, from: number, seconds: number, framesPerSecond: number, crowd: Crowd) => {
     const last = new Map<object, { x: number; z: number; speed: number }>();

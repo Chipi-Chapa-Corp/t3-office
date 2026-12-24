@@ -1,6 +1,7 @@
 import { type Game, MoonCat, MoonStep, TOWN_SEAT } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { BearerBody } from "../things/bearerBody.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { Fixture } from "../world/kitBatch.ts";
 import { type Perch, type Perched, perchOn } from "../world/perches.ts";
@@ -63,12 +64,12 @@ class Machine {
     this.mesh.visible = false;
   }
 
-  run(live: LiveRun | null, page: Page, dt: number, loudness: number, sounds: OfficeSoundEngine): void {
+  run(live: LiveRun | null, page: Page, dt: number, sounds: OfficeSoundEngine): void {
     const events = live ? live.live(dt) : 0;
     const game = live?.run.game ?? null;
     this.#game = game;
     if (game instanceof MoonCat && game.climb > 0 && events) this.#leaptAt = game.tick;
-    this.#sounds.play(game, events, loudness, sounds);
+    this.#sounds.play(game, events, sounds.at(this.mesh.position, SEEN_WITHIN), sounds);
     const frame = game && !game.isOver ? `playing ${game.tick}` : `${game ? "over" : "title"} ${Math.floor(page.seconds * TITLE_FRAMES)}`;
     if (frame === this.#shown) return;
     this.#shown = frame;
@@ -82,8 +83,8 @@ class Machine {
     this.#sounds.hush(sounds);
   }
 
-  pose(skeleton: Skeleton, seconds: number): void {
-    poseAt(this.name, skeleton, this.#game, this.#leaptAt, seconds);
+  pose(skeleton: Skeleton, bearer: BearerBody, seconds: number): void {
+    poseAt(this.name, skeleton, bearer, this.#game, this.#leaptAt, seconds);
   }
 
   dispose(): void {
@@ -103,7 +104,7 @@ export class Machines implements Fixture {
     for (const { mesh } of this.#list) this.root.add(mesh);
   }
 
-  run(store: ArcadeStore, playerAt: (machine: string) => string | null, { x, z }: Visitor, isHeard: (machine: Visitor) => boolean, dt: number, sounds: OfficeSoundEngine): void {
+  run(store: ArcadeStore, playerAt: (machine: string) => string | null, { x, z }: Visitor, dt: number, sounds: OfficeSoundEngine): void {
     this.#seconds += dt;
     for (const machine of this.#list) {
       const distance = Math.hypot(machine.x - x, machine.z - z);
@@ -114,12 +115,12 @@ export class Machines implements Fixture {
       }
       const player = playerAt(machine.id);
       const page = { champions: store.championsOf(machine.name), seconds: this.#seconds };
-      machine.run(player ? store.runAt(machine.id, player) : null, page, dt, isHeard(machine) ? (1 - distance / SEEN_WITHIN) ** 1.5 : 0, sounds);
+      machine.run(player ? store.runAt(machine.id, player) : null, page, dt, sounds);
     }
   }
 
-  pose(seat: string, skeleton: Skeleton): void {
-    this.#list.find(({ id }) => id === seat)?.pose(skeleton, this.#seconds);
+  pose(seat: string, skeleton: Skeleton, bearer: BearerBody): void {
+    this.#list.find(({ id }) => id === seat)?.pose(skeleton, bearer, this.#seconds);
   }
 
   dispose(): void {

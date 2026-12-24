@@ -2,9 +2,11 @@ import * as THREE from "three";
 import { CUTAWAY_GLSL } from "./cutaway.ts";
 import { HOUSE_LIGHTS_GLSL } from "./houseLights.ts";
 import { BUILDING_LIFT, GROUND_Y } from "./levels.ts";
+import { SOFT_NOISE_GLSL } from "./noiseShader.ts";
 import { type Fabric, fabricsGlsl } from "./patterns/fabrics.ts";
 import { WEFTS } from "./patterns/weaves.ts";
 import { THEME } from "./theme.ts";
+import { WETNESS_GLSL } from "./wetness.ts";
 import { WAVE_GLSL } from "./wind.ts";
 import { WINDOW_GLSL } from "./windows.ts";
 
@@ -67,7 +69,8 @@ uniform vec3 uSkyTone;
 ${CUTAWAY_GLSL}
 ${HOUSE_LIGHTS_GLSL}
 uniform sampler2D uSigns;
-float hash21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+${SOFT_NOISE_GLSL}
+${WETNESS_GLSL}
 float boxEdge(vec2 p, vec2 h) { vec2 q = abs(p) - h; return max(q.x, q.y); }
 float archEdge(vec2 p, vec2 h, float arch) {
   float spring = h.y - h.x;

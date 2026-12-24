@@ -1,8 +1,9 @@
 import { type CatPlan, type CatSpot, WORLD_SCALE, catPathLength, catStage } from "@t3-office/protocol";
 import { smooth } from "../people/form.ts";
 import { mix } from "../world/sculptor.ts";
+import type { Beast } from "./beast.ts";
 import { type Track, stride } from "./gait.ts";
-import { POSES, blendPoses } from "./poses.ts";
+import { blendPoses } from "./poses.ts";
 import type { Pose } from "./rig.ts";
 
 export interface Moment {
@@ -46,36 +47,37 @@ export function trackOf(plan: CatPlan): Track {
   };
 }
 
-const restOn = ({ x, y, angle, height, doing }: CatSpot): Moment => ({ x: x * WORLD_SCALE, y: height === 0 ? 0 : height - SINKS, z: y * WORLD_SCALE, heading: angle, pose: POSES[doing] });
+const restOn = ({ poses }: Beast, { x, y, angle, height, doing }: CatSpot): Moment => ({ x: x * WORLD_SCALE, y: height === 0 ? 0 : height - SINKS, z: y * WORLD_SCALE, heading: angle, pose: poses[doing] });
 
 export function blendMoments(from: Moment, to: Moment, share: number): Moment {
   return { x: mix(from.x, to.x, share), y: mix(from.y, to.y, share), z: mix(from.z, to.z, share), heading: from.heading + turnedBy(from.heading, to.heading) * share, pose: blendPoses(from.pose, to.pose, share) };
 }
 
-function hop(from: Moment, to: Moment, share: number): Moment {
+function hop({ poses }: Beast, from: Moment, to: Moment, share: number): Moment {
   const flown = smooth(0, 1, share);
   const isJump = Math.abs(from.y - to.y) > 0.05;
   const airborne = isJump ? Math.sin(Math.PI * share) : 0;
   const between = blendMoments(from, to, flown);
-  return { ...between, y: mix(from.y, to.y, smooth(0, to.y > from.y ? 0.75 : 1, share)) + airborne * ARC, pose: blendPoses(between.pose, POSES.leap, airborne * 0.9) };
+  return { ...between, y: mix(from.y, to.y, smooth(0, to.y > from.y ? 0.75 : 1, share)) + airborne * ARC, pose: blendPoses(between.pose, poses.leap, airborne * 0.9) };
 }
 
-export function journey(plan: CatPlan, now: number): Moment {
+export function journey(beast: Beast, plan: CatPlan, now: number): Moment {
+  const { stand } = beast.poses;
   const stage = catStage(plan, now);
   const track = plan.path.length > 1 ? trackOf(plan) : null;
-  const standAt = ({ x, y }: CatPlan["path"][number], way: number): Moment => ({ x: x * WORLD_SCALE, y: 0, z: y * WORLD_SCALE, heading: track ? track.at(way).heading : plan.from.angle, pose: POSES.stand });
+  const standAt = ({ x, y }: CatPlan["path"][number], way: number): Moment => ({ x: x * WORLD_SCALE, y: 0, z: y * WORLD_SCALE, heading: track ? track.at(way).heading : plan.from.angle, pose: stand });
   if (stage.kind === "walking" && track) {
     const way = stage.walked * WORLD_SCALE;
     const effort = smooth(0, STARTS_WITHIN, Math.min(way, track.length - way));
-    return { ...track.at(way), y: 0, pose: blendPoses(POSES.stand, stride(track, way, plan.pace, effort), effort) };
+    return { ...track.at(way), y: 0, pose: blendPoses(stand, stride(beast, track, way, plan.pace, effort), effort) };
   }
   if (stage.kind === "leaving") {
-    const rest = restOn(plan.from);
-    const up = { ...rest, pose: blendPoses(rest.pose, POSES.stand, smooth(0, GETS_UP, stage.share)) };
-    return stage.share < GETS_UP ? up : hop(up, standAt(plan.path[0]!, 0), (stage.share - GETS_UP) / (1 - GETS_UP));
+    const rest = restOn(beast, plan.from);
+    const up = { ...rest, pose: blendPoses(rest.pose, stand, smooth(0, GETS_UP, stage.share)) };
+    return stage.share < GETS_UP ? up : hop(beast, up, standAt(plan.path[0]!, 0), (stage.share - GETS_UP) / (1 - GETS_UP));
   }
-  const seat = restOn(plan.spot);
-  if (stage.kind === "resting") return { ...seat, pose: blendPoses(POSES.stand, seat.pose, smooth(0, SETTLES_MS, stage.sinceMs)) };
+  const seat = restOn(beast, plan.spot);
+  if (stage.kind === "resting") return { ...seat, pose: blendPoses(stand, seat.pose, smooth(0, SETTLES_MS, stage.sinceMs)) };
   const share = stage.kind === "arriving" ? Math.max(0, (stage.share - CROUCHES) / (1 - CROUCHES)) : 0;
-  return hop(standAt(plan.path.at(-1)!, catPathLength(plan) * WORLD_SCALE), { ...seat, pose: POSES.stand }, share);
+  return hop(beast, standAt(plan.path.at(-1)!, catPathLength(plan) * WORLD_SCALE), { ...seat, pose: stand }, share);
 }

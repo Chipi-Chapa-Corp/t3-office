@@ -1,7 +1,7 @@
 import type { ArcadeStore } from "../arcade/arcadeStore.ts";
-import type { AcousticRoom } from "../audio/acoustics.ts";
 import type { DoorActorProximity } from "../doorSwing.ts";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { BearerBody } from "../things/bearerBody.ts";
 import type { Lamp } from "../render/lampVolume.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { OpenVenues } from "../venues/openVenues.ts";
@@ -19,10 +19,6 @@ export class OpenShops {
     this.list = all.flatMap(({ list }) => list);
     this.halls = all.flatMap(({ halls }) => halls);
     this.venues = new OpenVenues(all.map(({ venues }) => venues));
-  }
-
-  get acousticRooms(): AcousticRoom[] {
-    return this.all.flatMap(({ acousticRooms }) => acousticRooms);
   }
 
   premisesAt(x: number, z: number, y: number): Shop | Hall | null {
@@ -63,8 +59,8 @@ export class OpenShops {
     return this.all.reduce((prizes, shops) => prizes | shops.prizesIn(machine, isAway), 0);
   }
 
-  poseAtMachine(seat: string, skeleton: Skeleton): void {
-    for (const shops of this.all) shops.poseAtMachine(seat, skeleton);
+  poseAtMachine(seat: string, skeleton: Skeleton, bearer: BearerBody): void {
+    for (const shops of this.all) shops.poseAtMachine(seat, skeleton, bearer);
   }
 
   showDetailsNear(spot: Spot): void {
