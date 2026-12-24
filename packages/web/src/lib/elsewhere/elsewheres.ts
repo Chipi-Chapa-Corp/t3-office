@@ -29,6 +29,7 @@ export interface Visitor {
   readonly elsewhere: AvatarState["elsewhere"];
   readonly spot: THREE.Vector3;
   readonly turn: number;
+  readonly isSeen: boolean;
   readonly seat: string | null;
 }
 
@@ -75,12 +76,13 @@ export class Elsewheres {
   #arrival: string | null = null;
   #door: Stance | null = null;
   #raised: Raised | null = null;
-  #darkness = 0;
+  #darkness: number;
 
   constructor(store: ElsewhereStore, benches: BenchStore, traveller: Traveller) {
     this.#store = store;
     this.#benches = benches;
     this.#traveller = traveller;
+    this.#darkness = this.isAway ? 1 : 0;
   }
 
   get living(): LivingElsewhere | null {
@@ -109,6 +111,17 @@ export class Elsewheres {
     if (!this.#kit) void orderKit().then((kit) => (this.#kit = kit));
   }
 
+  keepOnly(names: readonly string[]): void {
+    const lenders = names.map((name) => this.#packages.get(name)?.opened?.plan.lender);
+    for (const [deliveries, kept] of [[this.#packages, names], [this.#lenders, lenders]] as const) {
+      for (const [name, delivery] of deliveries) {
+        if (kept.includes(name)) continue;
+        delivery.dispose();
+        deliveries.delete(name);
+      }
+    }
+  }
+
   enter(place: string, copy: string, arrival: string, door = this.#door): void {
     this.prepare(place);
     this.#door = door;
@@ -131,11 +144,11 @@ export class Elsewheres {
     const { living } = this;
     if (!living) return;
     const originals = new Map(visitors.map((visitor) => [visitor.id, visitor]));
-    const guests = visitors.filter((visitor) => this.isWithYou(visitor)).map(({ id, name, spot, turn, seat }): Companion => {
+    const guests = visitors.filter((visitor) => this.isWithYou(visitor)).map(({ id, name, spot, turn, isSeen, seat }): Companion => {
       const at = living.toLocal(spot.x, spot.y, spot.z);
       const before = this.#seenAt.get(id) ?? at;
       this.#seenAt.set(id, at);
-      return { id, name, at, turn, facing: turn - Math.PI, seat, isYou: id === selfId, speed: dt > 0 ? Math.hypot(at[0] - before[0], at[2] - before[2]) / dt : 0 };
+      return { id, name, at, turn, facing: turn - Math.PI, isSeen, seat, isYou: id === selfId, speed: dt > 0 ? Math.hypot(at[0] - before[0], at[2] - before[2]) / dt : 0 };
     });
     if (!guests.some(({ isYou }) => isYou)) return;
     living.step({ dt, clock, hour, day, guests, beat: (clock * TEMPO) / 60, overhead: overhead.map(({ x, z }) => [x, z] as const), upstairs: visitors.filter(({ elsewhere }) => !elsewhere).map(({ id, spot: { x, y, z }, turn }) => ({ id, at: [x, y, z], turn })), sounds, crowd, originalOf: (guest) => originals.get(guest) });
@@ -144,10 +157,7 @@ export class Elsewheres {
   dispose(): void {
     this.#quiet.keep(false);
     this.#raze();
-    for (const deliveries of [this.#packages, this.#lenders]) {
-      for (const delivery of deliveries.values()) delivery.dispose();
-      deliveries.clear();
-    }
+    this.keepOnly([]);
     this.#kit = null;
   }
 
@@ -155,13 +165,14 @@ export class Elsewheres {
     if (!to) {
       this.#journey = null;
       this.#raze();
+      this.keepOnly([]);
       this.#store.leave();
       this.#traveller.comeBack();
       return;
     }
-    const opened = this.#packages.get(to.place)!.opened;
-    if (!opened) return this.prepare(to.place);
-    if (!this.#lentTo(opened)) return;
+    this.prepare(to.place);
+    const { opened } = this.#packages.get(to.place)!;
+    if (!opened || !this.#lentTo(opened)) return;
     this.#journey = null;
     this.#arrival = arrival;
     this.#raze();
@@ -189,6 +200,7 @@ export class Elsewheres {
     });
     this.#raised = { ...where, brief, living };
     this.root.add(living.root);
+    this.keepOnly([where.place, ...opened.plan.next]);
     for (const next of opened.plan.next) this.prepare(next);
     if (this.#arrival !== null) this.#put(living, living.arrival(this.#arrival));
     this.#arrival = null;

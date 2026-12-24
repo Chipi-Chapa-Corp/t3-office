@@ -199,7 +199,7 @@ class Night {
     for (let since = 0; since < seconds; since += dt) {
       this.clock += dt;
       this.deeds = [];
-      const guest: Companion = { id: "ann", name: "Ann", at: whereabouts(since), facing: 0, turn: 0, speed: isRunning ? 5 : 0, seat: null, isYou: true };
+      const guest: Companion = { id: "ann", name: "Ann", at: whereabouts(since), facing: 0, turn: 0, speed: isRunning ? 5 : 0, seat: null, isYou: true, isSeen: true };
       this.#running.step({ dt, clock: this.clock, hour: 22, day: 0, guests: [guest], held: new Set(), beat: 0, overhead: [], upstairs: [] });
     }
   }
@@ -275,7 +275,7 @@ describe("the blown glass", () => {
     store.hear({ type: "chronicle_opened", chronicle: { place: "night_counter", copy: "7", brief: "", visit: 0, deeds: whole.map((what) => ({ who: "ann", what, at: 0 })) } });
     const ignore = () => undefined;
     const living = new LivingElsewhere({ plan: place, kit: new Kit(kit), solids, walls: null }, { kit: new Kit(lentKit), solids: lentSolids }, store, new BenchStore(ignore, () => 0), { shift: ignore, become: ignore, go: ignore, leave: ignore, wake: ignore, rest: ignore });
-    const guest: Companion = { id: "ann", name: "Ann", at: START, facing: 0, turn: 0, speed: 0, seat: null, isYou: true };
+    const guest: Companion = { id: "ann", name: "Ann", at: START, facing: 0, turn: 0, speed: 0, seat: null, isYou: true, isSeen: true };
     const glassAt = (clock: number): Vec[] => {
       living.step({ dt: 0.05, clock, hour: 22, day: 0, beat: 0, overhead: [], upstairs: [], guests: [guest], sounds: new OfficeSoundEngine(), crowd: new Crowd(async () => new THREE.BufferGeometry()), originalOf: ignore });
       const spots: Vec[] = [];

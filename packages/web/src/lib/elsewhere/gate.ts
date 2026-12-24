@@ -4,7 +4,7 @@ import type { BenchStore } from "../benchStore.ts";
 import { offerNearest, type Offering } from "../offers/offer.ts";
 import type { Neighbourhood } from "../world/neighbourhood.ts";
 import type { Stance } from "../world/plan.ts";
-import type { Gloom } from "./air.ts";
+import { BLINDFOLD, type Gloom } from "./air.ts";
 import type { ElsewhereStore } from "./chronicle.ts";
 import type { Elsewheres, Journeying, Traveller, Visitor } from "./elsewheres.ts";
 import type { LivingElsewhere } from "./livingElsewhere.ts";
@@ -13,6 +13,7 @@ import { THE_GRAVE } from "../underneath/stone/grave.ts";
 
 const READY_WITHIN = 45;
 const DAYLIGHT: Gloom = { air: { dark: 0, moon: 0, colour: 1, fog: { color: 0, from: 0, to: 1 }, ambient: { color: 0, strength: 0 }, edge: { color: 0, strength: 0 } }, share: 0 };
+const BLIND: Gloom = { air: BLINDFOLD, share: 1 };
 
 interface Beyond {
   readonly elsewheres: Elsewheres;
@@ -29,6 +30,7 @@ export class ElsewhereGate {
   readonly #benches: BenchStore;
   readonly #traveller: Traveller;
   #isOrdered = false;
+  #wasNear = false;
   #beyond: Beyond | null = null;
   #wish: ((elsewheres: Elsewheres) => void) | null = null;
 
@@ -47,7 +49,8 @@ export class ElsewhereGate {
   }
 
   get gloom(): Gloom {
-    return this.#beyond?.elsewheres.gloomOver(this.#beyond.churchyard.gloom ?? DAYLIGHT) ?? DAYLIGHT;
+    if (!this.#beyond) return this.isAway ? BLIND : DAYLIGHT;
+    return this.#beyond.elsewheres.gloomOver(this.#beyond.churchyard.gloom ?? DAYLIGHT);
   }
 
   get colliders(): readonly Collider[] {
@@ -80,7 +83,7 @@ export class ElsewhereGate {
   step({ place, ...frame }: GateFrame): void {
     const headstone = place.plan.placements.filter(({ asset }) => asset === "headstone")[THE_GRAVE]!;
     const you = frame.visitors.find(({ id }) => id === frame.selfId);
-    const isNear = you && Math.hypot(headstone.x - you.spot.x, headstone.z - you.spot.z) < READY_WITHIN;
+    const isNear = you !== undefined && Math.hypot(headstone.x - you.spot.x, headstone.z - you.spot.z) < READY_WITHIN;
     if (!this.#beyond) {
       if (isNear || this.isAway) this.#open();
       return;
@@ -89,6 +92,8 @@ export class ElsewhereGate {
     this.#wish?.(elsewheres);
     this.#wish = null;
     elsewheres.step(frame);
+    if (this.#wasNear && !isNear && !this.isAway) elsewheres.keepOnly([]);
+    this.#wasNear = isNear;
     churchyard.step(headstone, you && isNear && !this.isAway ? { ...frame, you } : null);
   }
 

@@ -24,7 +24,7 @@ const FRAME = {
 };
 const NOON = 1_800_000_000;
 const STEP = 1 / 30;
-const EMPTY = { people: [], vehicles: [], things: [] };
+const EMPTY = { people: [], vehicles: [], things: [], parked: [] };
 const NOBODY = () => false;
 const between = ([x, z]: Spot, to: { readonly x: number; readonly z: number }) => Math.hypot(to.x - x, to.z - z);
 
