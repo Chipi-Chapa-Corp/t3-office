@@ -293,6 +293,7 @@ export function App() {
   const [joined, setJoined] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [graphicsLife, setGraphicsLife] = useState(0);
+  const [areGraphicsLost, setGraphicsLost] = useState(false);
   const [identityReady, setIdentityReady] = useState(false);
   const [identityFailed, setIdentityFailed] = useState<string | null>(null);
   const [authLoginPrompt, setAuthLoginPrompt] = useState<{
@@ -522,6 +523,7 @@ export function App() {
 
   const handleSceneReady = useCallback(() => {
     setSceneReady(true);
+    setGraphicsLost(false);
   }, []);
 
   const startPlaying = useCallback(() => {
@@ -2433,7 +2435,8 @@ export function App() {
         <div className="stage-container">
           <OfficeScene3D
             key={graphicsLife}
-            onGraphicsRestored={() => setGraphicsLife((life) => life + 1)}
+            onGraphicsLost={() => setGraphicsLost(true)}
+            onGraphicsReturned={() => setGraphicsLife((life) => life + 1)}
             needsCursor={
               buildMode ||
               showAddThreadMenu ||
@@ -3340,6 +3343,11 @@ export function App() {
       />
 
       {errorToast && <div className="toast-error">{errorToast}</div>}
+      {areGraphicsLost && (
+        <div className="toast-error" role="status">
+          The graphics card restarted. The picture comes back by itself within two minutes.
+        </div>
+      )}
     </div>
   );
 }

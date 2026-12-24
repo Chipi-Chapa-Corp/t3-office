@@ -278,10 +278,7 @@ export class SceneRenderer {
       powerPreference: options.powerPreference,
     });
     if (!gl) throw new Error("WebGL 2 is not available");
-    this.domElement.addEventListener("webglcontextlost", (event) => {
-      event.preventDefault();
-      this.#isLost = true;
-    });
+    this.domElement.addEventListener("webglcontextlost", () => (this.#isLost = true));
     this.#gl = gl;
     this.#loss = gl.getExtension("WEBGL_lose_context")!;
     this.#multiDraw = gl.getExtension("WEBGL_multi_draw") as MultiDraw | null;

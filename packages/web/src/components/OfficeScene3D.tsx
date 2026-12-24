@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { createProductionAtmospherePipeline } from "../lib/atmosphereEngine.ts";
 import { reachLaunchStage } from "../lib/launchTimings.ts";
 import { pageValue, setPageValue } from "../lib/pageState.ts";
+import { watchGraphics } from "../lib/graphicsReturn.ts";
 import { whenGpuFinishes } from "../lib/shaderPrograms.ts";
 import { enableStylizedCelShading } from "../lib/stylizedToon.ts";
 import {
@@ -369,7 +370,8 @@ export interface OfficeScene3DProps {
   readonly onEnterConnectTile: () => void;
   readonly covered: boolean;
   readonly onSceneReady?: () => void;
-  readonly onGraphicsRestored: () => void;
+  readonly onGraphicsLost: () => void;
+  readonly onGraphicsReturned: () => void;
   readonly threads?: readonly T3ThreadSummary[];
   readonly standSummaryByKey?: ReadonlyMap<string, T3StandSummary>;
   readonly mediaItemsByKey?: ReadonlyMap<string, readonly StandMediaItem[]>;
@@ -3437,7 +3439,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     renderer.toneMappingExposure = 1.06;
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
-    renderer.domElement.addEventListener("webglcontextrestored", () => propsRef.current.onGraphicsRestored());
+    const stopWatchingGraphics = watchGraphics(
+      renderer.domElement,
+      () => {
+        renderer.domElement.style.visibility = "hidden";
+        propsRef.current.onGraphicsLost();
+      },
+      () => propsRef.current.onGraphicsReturned(),
+    );
 
     const renderGraph = new RenderGraph(scene);
     const crowd = new Crowd(orderFigure, () => (renderer.shadowMap.needsUpdate = true), kitUniforms.uNight);
@@ -7458,6 +7467,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     return () => {
       unmounted = true;
       cancelAnimationFrame(frameId);
+      stopWatchingGraphics();
       unsubModels();
       unsubFurnitureModel();
       resizeObserver.disconnect();
