@@ -148,7 +148,9 @@ export default {
         ...lanternSpots.map(([across, deep]) => stand("lantern", across, deep, height)),
       ],
       moving: { paw: wave(room, 0) },
+      panes: [],
       seats: { stool: [pose([0, STOOL_HEIGHT, 0], Math.PI)] },
+      keys: {},
       keeper: { at: [0, 0, -(TO_COUNTER + 1.39)], turn: 0 },
       lights: [
         { ...LAMPLIGHT, at: [0, 2.15, -(TO_COUNTER + 0.6)] },
