@@ -41,6 +41,9 @@ import {
   DEFAULT_VINYL_TRACK_ID,
   type AgentSpeaker,
   type AgentSpeechState,
+  type ClientMessage,
+  type RobotCall,
+  type ZoneAsk,
   type AgentStandKind,
   type Facing,
   type FrontendBuildInfo,
@@ -76,13 +79,15 @@ import {
   type UploadAttachmentInput,
   type VakhterStatus,
 } from "@t3-office/protocol";
-import { AgentSpeechConsent, AgentSpeechControl } from "./components/AgentSpeechControl.tsx";
+import { ConsentSwitch, AgentSpeechControl } from "./components/AgentSpeechControl.tsx";
 import { BuildDock } from "./components/BuildDock.tsx";
 import { ProjectPicker } from "./components/ChoiceDialog.tsx";
 import { type GestureChoice, GestureMenu } from "./components/GestureMenu.tsx";
 import { LookButton } from "./components/LookButton.tsx";
 import { ProviderLogo } from "./components/ProviderLogos.tsx";
+import { RobotAskCard } from "./components/RobotAskCard.tsx";
 import { WorldBubblesOverlay } from "./components/WorldBubblesOverlay.tsx";
+import { useRobotAsk } from "./lib/useRobotAsk.ts";
 import { WorldComposer } from "./components/WorldComposer.tsx";
 import type { AgentStandMediaItem } from "./components/AgentStandBoard.tsx";
 import { ComposerBar, releaseComposerFocus } from "./components/ComposerBar.tsx";
@@ -322,6 +327,10 @@ export function App() {
   const [availableThreads, setAvailableThreads] = useState<T3ThreadSummary[]>([]);
   const [furniture, setFurniture] = useState<PlacedFurniture[]>([]);
   const [vakhter, setVakhter] = useState<VakhterStatus>(() => createDefaultVakhterStatus(false));
+  const [robotCalls, setRobotCalls] = useState<readonly RobotCall[]>([]);
+  const robotCallsRef = useRef<readonly RobotCall[]>([]);
+  const [asks, setAsks] = useState<readonly ZoneAsk[]>([]);
+  const [doNotDisturb, setDoNotDisturb] = useState(false);
   const [agentSpeech, setAgentSpeech] = useState<AgentSpeechState | null>(null);
   const janitorStateRef = useRef<JanitorState | null>(null);
   const catPlanRef = useRef<CatPlan | null>(null);
@@ -653,6 +662,7 @@ export function App() {
       const sid = selfIdRef.current;
       const self = sid ? avatarStore.get(sid) : null;
       if (self) setSelfLook(self.look);
+      setDoNotDisturb(self?.doNotDisturb ?? false);
       const nextZone = self?.activeZoneId ?? null;
       if (nextZone !== selfZoneRef.current) {
         selfZoneRef.current = nextZone;
@@ -903,6 +913,15 @@ export function App() {
         }
         if (msg.type === "vakhter_state") {
           receive(receivedVakhterRef, msg.state, setVakhter);
+          return;
+        }
+        if (msg.type === "robot_calls") {
+          robotCallsRef.current = msg.calls;
+          setRobotCalls(msg.calls);
+          return;
+        }
+        if (msg.type === "asks_for_you") {
+          setAsks(msg.asks);
           return;
         }
         if (msg.type === "agent_speech_state") {
@@ -1232,7 +1251,14 @@ export function App() {
       ? `${activeZone.hostId}:${activeZone.targetThreadId}`
       : null;
 
-  const activeChannelKey = isInVakhterZone ? "vakhter" : activeThreadKey;
+  const sendToOffice = useCallback((message: ClientMessage) => clientRef.current?.send(message) ?? false, []);
+  const [lampZoneId, setLampZoneId] = useState<string | null>(null);
+  const isAskedAtLamp = asks.some(({ zoneId }) => zoneId === lampZoneId);
+  const robotAsk = useRobotAsk(asks, robotCalls, selfId, isAskedAtLamp ? lampZoneId : selfActiveZoneId, sendToOffice);
+  const askingZone = layout.zones.find(({ id }) => id === robotAsk?.zoneId) ?? null;
+  const repliedZone = robotAsk?.isAnsweringInWords ? askingZone : null;
+
+  const activeChannelKey = repliedZone && robotAsk ? `ask:${robotAsk.ask.id}` : isInVakhterZone ? "vakhter" : activeThreadKey;
   const draftStorageKey = `${STORAGE_DRAFT_PREFIX}${activeChannelKey ?? "hallway"}`;
 
   draftStorageKeyRef.current = draftStorageKey;
@@ -1817,8 +1843,9 @@ export function App() {
       return;
     }
 
+    const voiceZone = repliedZone ?? activeZone;
     const hostId =
-      activeZone?.hostId ??
+      voiceZone?.hostId ??
       selectedQuickHost?.id ??
       hosts.find((h) => h.enabled)?.id ??
       null;
@@ -1837,7 +1864,7 @@ export function App() {
     const useDiscordVoice = isDiscordActivity() || identity?.voiceSource === "discord";
     clientRef.current?.send({
       type: "voice_start",
-      zoneId: activeZone?.id ?? null,
+      zoneId: voiceZone?.id ?? null,
       hostId,
       source: useDiscordVoice ? "discord" : "browser",
     });
@@ -1894,7 +1921,7 @@ export function App() {
               : "Microphone access denied",
         );
       });
-  }, [activeZone, selectedQuickHost, hosts, identity?.voiceSource, showError, soundEngine, stopSpeakingState, syncExpressingState]);
+  }, [activeZone, repliedZone, selectedQuickHost, hosts, identity?.voiceSource, showError, soundEngine, stopSpeakingState, syncExpressingState]);
 
   const stopVoiceForSend = useCallback(
     (client: RoomClient) => {
@@ -1923,6 +1950,17 @@ export function App() {
       if (!client) {
         showError("Not connected to T3 Office server.");
         return false;
+      }
+
+      if (repliedZone && robotAsk) {
+        if (!robotAsk.answerInWords(text)) {
+          showError("Connection lost — message kept in draft. Retry in a second.");
+          return false;
+        }
+        stopVoiceForSend(client);
+        lastSentDraftRef.current = { text, sentAt: Date.now() };
+        localStorage.removeItem(draftStorageKey);
+        return true;
       }
 
       if (isInVakhterZone) {
@@ -1990,6 +2028,8 @@ export function App() {
     [
       stopTypingState,
       stopVoiceForSend,
+      repliedZone,
+      robotAsk,
       isInVakhterZone,
       isInAgentZone,
       activeZone,
@@ -2332,6 +2372,11 @@ export function App() {
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
+  const registerBubble = useCallback((key: string) => (element: HTMLElement | null) => {
+    if (element) bubbleAnchorElsRef.current.set(key, element);
+    else bubbleAnchorElsRef.current.delete(key);
+  }, []);
+
   const registerComposer = useCallback((element: HTMLDivElement | null) => {
     if (!selfId) return;
     const key = `avatar:${selfId}`;
@@ -2348,7 +2393,7 @@ export function App() {
     }
   }, [activeZoneId, setComposerZoneId]);
 
-  const threadComposer = isInAgentZone && activeZone.writable &&
+  const threadComposer = !repliedZone && isInAgentZone && activeZone.writable &&
     !activeZone.targetThreadId?.startsWith("thread:subagent:");
   const threadComposerOpen = threadComposer && composerZoneId === activeZoneId;
   const threadSettings = threadComposer && !isInVakhterZone && activeZoneHost &&
@@ -2363,10 +2408,10 @@ export function App() {
         onChangeSelection={handleConfigureActiveThread}
       />
     ) : null;
-  const quickComposer = !threadComposer && showQuickLaunch && selectedQuickHost;
+  const quickComposer = !repliedZone && !threadComposer && showQuickLaunch && selectedQuickHost;
   const composer = (
     <ComposerBar
-      autoFocus={threadComposerOpen || Boolean(quickComposer)}
+      autoFocus={threadComposerOpen || Boolean(quickComposer) || repliedZone !== null}
       draft={composerDraft}
       attachments={threadComposer && activeComposerDisabled ? EMPTY_ATTACHMENTS : activeDraftAttachments}
       recording={recording}
@@ -2471,6 +2516,8 @@ export function App() {
             vakhter={sceneVakhter}
             catPlanRef={catPlanRef}
             janitorRef={janitorStateRef}
+            robotCallsRef={robotCallsRef}
+            onPressLamp={setLampZoneId}
             bubbleAnchorElsRef={bubbleAnchorElsRef}
             onSelectVakhter={handleSelectVakhter}
           />
@@ -2496,6 +2543,9 @@ export function App() {
               activeRoom
                 ? () => handleSettleRoom(activeRoom.hostId, activeRoom.threadId)
                 : undefined
+            }
+            robotAskCard={
+              robotAsk && askingZone ? <RobotAskCard ask={robotAsk} zone={askingZone} anchor={registerBubble} /> : null
             }
             expandedChatOpen={expandedChatOpen}
             speaker={agentSpeech?.speaker ?? null}
@@ -2696,8 +2746,16 @@ export function App() {
                       </label>
                     ))}
                   </div>
+                  <ConsentSwitch
+                    label="Let robots come to me"
+                    hint="When they wait for an answer"
+                    allowed={!doNotDisturb}
+                    onChange={(allowed) => sendToOffice({ type: "set_do_not_disturb", active: !allowed })}
+                  />
                   {agentSpeech && ownHost && vakhter.enabled && (
-                    <AgentSpeechConsent
+                    <ConsentSwitch
+                      label="Let my agents speak in the call"
+                      hint="Experimental"
                       allowed={agentSpeech.allowedHostIds.includes(ownHost.id)}
                       onChange={(allowed) =>
                         clientRef.current?.send({
@@ -2960,8 +3018,19 @@ export function App() {
             />
           )}
           {!buildMode && !activeMiniGame && !expandedChatOpen && (
-            <div className={threadComposerOpen || quickComposer ? "world-bubbles-layer composer-layer" : "floating-bottom-dock"}>
-              {threadComposerOpen ? (
+            <div className={threadComposerOpen || quickComposer || repliedZone ? "world-bubbles-layer composer-layer" : "floating-bottom-dock"}>
+              {repliedZone && robotAsk ? (
+                <WorldComposer
+                  key={robotAsk.ask.id}
+                  anchor={registerComposer}
+                  project={`Answer ${repliedZone.label}`}
+                  model={undefined}
+                  settings={null}
+                  onClose={robotAsk.stopWords}
+                >
+                  {composer}
+                </WorldComposer>
+              ) : threadComposerOpen ? (
                 <WorldComposer
                   key={activeZone.id}
                   anchor={registerComposer}
