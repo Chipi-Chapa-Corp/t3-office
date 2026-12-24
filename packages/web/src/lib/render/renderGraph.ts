@@ -246,6 +246,12 @@ class Surface {
 
 const instanceMatrix = new THREE.Matrix4();
 
+function toCompile(drawables: readonly THREE.Object3D[]): readonly THREE.Object3D[] {
+  return drawables
+    .filter((drawable) => !(drawable instanceof THREE.Light))
+    .map((drawable) => (drawable instanceof DrawBatch ? drawable.compiledAs : drawable));
+}
+
 export class RenderGraph {
   readonly scene = new THREE.Scene();
   readonly #source: THREE.Scene;
@@ -282,6 +288,15 @@ export class RenderGraph {
     for (const batch of this.#batches.values()) {
       if (batch.prepare(camera)) visible.push(batch);
     }
+  }
+
+  firstToCompile(): readonly THREE.Object3D[] {
+    return toCompile([...new Set([...this.scene.children, ...this.#batches.values()])]);
+  }
+
+  allToCompile(): readonly THREE.Object3D[] {
+    const direct = [...this.#units.values()].flatMap((unit) => unit.direct.flatMap((leaf) => leaf.drawables));
+    return toCompile([...this.#batches.values(), ...direct]);
   }
 
   dispose(): void {
