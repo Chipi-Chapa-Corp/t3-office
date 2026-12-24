@@ -5,7 +5,8 @@ import { clip, type Point } from "../../physics/heightGrid.ts";
 import type { Kit } from "../kit.ts";
 import { KIT_UNIT, MATTE_CODE } from "../kitFormat.ts";
 import { SHOP_PROPS } from "../shopProps.ts";
-import { SHRUBS, SOFT_PROPS } from "../solids.ts";
+import { SHRUBS } from "../plan.ts";
+import { SOFT_PROPS } from "../solids.ts";
 import { TREE_FORMS } from "../trees.ts";
 
 const TREES: ReadonlySet<string> = new Set([...Object.keys(TREE_FORMS), "street_tree"]);

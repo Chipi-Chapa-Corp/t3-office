@@ -4,14 +4,13 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { specOf } from "../things/catalog.ts";
 import { AT_REST } from "../things/thing.ts";
 import { CARS } from "./vehicles.ts";
-import { SHRUBS } from "./solids.ts";
 import { TREE_FORMS } from "./trees.ts";
 import { planGarden } from "./gardenPlan.ts";
 import { type Kit, unpackKit } from "./kit.ts";
 import { KIT_UNIT } from "./kitFormat.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { Place } from "./place.ts";
-import { UNPAINTED } from "./plan.ts";
+import { SHRUBS, UNPAINTED } from "./plan.ts";
 import { carveKit } from "./workshop.ts";
 
 function room(id: string, rect: Rect, doorRect: Rect): OfficeRoom {
