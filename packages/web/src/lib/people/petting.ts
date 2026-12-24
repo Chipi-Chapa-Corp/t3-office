@@ -3,30 +3,29 @@ import type { BearerBody } from "../things/bearerBody.ts";
 import { grasp } from "../things/holding.ts";
 import { type Vec, along, mix } from "../world/sculptor.ts";
 import type { Side } from "./anatomy.ts";
+import { crouchTo, stepTowards } from "./crouching.ts";
 import { smooth } from "./form.ts";
-import { settleHips } from "./hips.ts";
 
 export interface Fur {
   readonly place: THREE.Matrix4;
-  readonly back: readonly [Vec, Vec, Vec];
+  readonly back: Stroke;
+  readonly crown: Stroke;
 }
 
+export type Stroke = readonly [Vec, Vec, Vec];
+
 const BENDS_IN = 0.45;
-const STANDS_FOR = 0.95;
-const DROP = 0.64;
-const LEAN = { least: 0.75, most: 1.08 } as const;
-const GAP = { raised: 0.62, floor: 0.5 } as const;
+const FACING = 0.5;
 const STROKE = { along: 1.25, returns: 0.55, lifts: 0.07 } as const;
 const FOLD = 0.12;
 
 const [middle, shoulder, pointing, slope] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const intoCat = new THREE.Matrix4();
 
-const lowOf = ({ place, back }: Fur) => THREE.MathUtils.clamp(1 - middle.set(...back[1]).applyMatrix4(place).y / STANDS_FOR, 0, 1);
-
 export class Petting {
   #share = 0;
   #seconds = 0;
+  #stroke: "back" | "crown" = "back";
 
   get isActive(): boolean {
     return this.#share > 0;
@@ -38,25 +37,26 @@ export class Petting {
   }
 
   stepUp(position: THREE.Vector3, fur: Fur): void {
-    const gap = mix(GAP.raised, GAP.floor, lowOf(fur));
-    const [x, z] = [middle.x - position.x, middle.z - position.z];
-    const step = Math.max(0, 1 - gap / Math.hypot(x, z)) * smooth(0, 1, this.#share);
-    position.x += x * step;
-    position.z += z * step;
+    const { x, z } = pointing.copy(position).applyMatrix4(intoCat.copy(fur.place).invert());
+    this.#stroke = z > Math.hypot(x, z) * FACING ? "crown" : "back";
+    stepTowards(position, this.#middleOf(fur), smooth(0, 1, this.#share));
+  }
+
+  #middleOf(fur: Fur): THREE.Vector3 {
+    return middle.set(...fur[this.#stroke][1]).applyMatrix4(fur.place);
   }
 
   pose(body: BearerBody, [side]: readonly Side[], fur: Fur): void {
     if (!this.isActive || !side) return;
     const share = smooth(0, 1, this.#share);
-    const low = lowOf(fur);
-    settleHips(body, { drop: DROP * low * share, twist: 0, lean: mix(LEAN.least, LEAN.most, low) * share, tucked: 0 });
+    crouchTo(body, this.#middleOf(fur), share);
     const arm = body.arms[side < 0 ? 0 : 1];
     arm.shoulder.updateWorldMatrix(true, false);
     const { x, y, z } = pointing.subVectors(middle, shoulder.setFromMatrixPosition(arm.shoulder.matrixWorld)).setY(0).normalize().transformDirection(intoCat.copy(fur.place).invert());
-    grasp(body, side, fur.place, { ...this.#strokeOn(fur.back), fingers: [x, y, z], fold: FOLD }, share);
+    grasp(body, side, fur.place, { ...this.#strokeOn(fur[this.#stroke]), fingers: [x, y, z], fold: FOLD }, share);
   }
 
-  #strokeOn(back: Fur["back"]): { readonly at: Vec; readonly palm: Vec } {
+  #strokeOn(back: Stroke): { readonly at: Vec; readonly palm: Vec } {
     const beat = this.#seconds % (STROKE.along + STROKE.returns);
     const isStroking = beat < STROKE.along;
     const way = isStroking ? smooth(0, STROKE.along, beat) : smooth(STROKE.along + STROKE.returns, STROKE.along, beat);

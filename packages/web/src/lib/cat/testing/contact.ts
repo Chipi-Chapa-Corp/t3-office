@@ -20,6 +20,11 @@ export function lowestOf(figure: PackedFigure, pose: Pose): ReadonlyMap<CatBone,
   return lowest;
 }
 
+export function trianglesOf(figure: PackedFigure, pose: Pose): Float32Array {
+  const surface = Array.from(pointsOf(figure, pose), ([, point]) => point.toArray());
+  return Float32Array.from(Array.from(figure.index).flatMap((v) => surface[v]!));
+}
+
 const surfaces = new WeakMap<Pose, readonly THREE.Vector3[]>();
 
 export function heightAt(figure: PackedFigure, pose: Pose, x: number, z: number): number {

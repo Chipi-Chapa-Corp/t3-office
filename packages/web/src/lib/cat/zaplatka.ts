@@ -9,7 +9,7 @@ import type { ThingHint } from "../things/thingHands.ts";
 import { CAT_PACK, unpackCat } from "./catPack.ts";
 import { type Moment, blendMoments, journey } from "./journey.ts";
 import { Manner } from "./manner.ts";
-import { BACKS, POSES } from "./poses.ts";
+import { POSES, STROKES } from "./poses.ts";
 import { PURR_SECONDS } from "./purr.ts";
 import { type Pose, bendCat, createBones, writeCat } from "./rig.ts";
 
@@ -33,7 +33,7 @@ export class Zaplatka {
   readonly #purrs: (at: THREE.Vector3) => void;
   #purrsFor = 0;
   #petters: readonly string[] = [];
-  #fur: Fur = { place: this.root.matrixWorld, back: BACKS.sit };
+  #fur: Fur = { place: this.root.matrixWorld, ...STROKES.sit };
   #isNear = true;
   #hasBody = false;
   #voice: number | null = null;
@@ -75,7 +75,7 @@ export class Zaplatka {
     this.root.rotation.y = heading;
     this.pose = pose;
     const stage = catStage(plan, now);
-    this.#fur = { place: this.root.matrixWorld, back: BACKS[(stage.kind === "leaving" ? plan.from : plan.spot).doing] };
+    this.#fur = { place: this.root.matrixWorld, ...STROKES[(stage.kind === "leaving" ? plan.from : plan.spot).doing] };
     this.isUnderWay = stage.kind !== "resting" || stage.sinceMs < SETTLED_AFTER_MS;
     return this.isUnderWay;
   }
