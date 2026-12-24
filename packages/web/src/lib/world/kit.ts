@@ -1,20 +1,22 @@
 import { getOfficeFootprint, type OfficeLayout } from "@t3-office/protocol";
 import type { RaisedBlock } from "./architecture.ts";
-import { type Blueprint, drawBlueprint, outlineOf } from "./blueprint.ts";
+import { type Blueprint, type Drafting, drawBlueprint, outlineOf } from "./blueprint.ts";
 import carverUrl from "./carve.worker.ts?worker&url";
 import type { PackedKit } from "./kitFormat.ts";
 import { Kit } from "./kitMesh.ts";
-import type { CarveJob, CarveWork, RaisedTown, TownOrder } from "./kitOrder.ts";
+import type { CarveJob, RaisedTown, Rehearsal, TownOrder } from "./kitOrder.ts";
 import { openParcel, type Parcel } from "./parcel.ts";
-import type { Footprint } from "./place.ts";
 import { takeFromShelf } from "./shelf.ts";
 
-const LABELS = import.meta.env.PROD ? { kit: `${carverUrl}?kit`, town: `${carverUrl}?town`, blueprint: `${carverUrl}?blueprint` } : { kit: null, town: null, blueprint: null };
+const LABELS = import.meta.env.PROD
+  ? { kit: `${carverUrl}?kit`, town: `${carverUrl}?town`, blueprint: `${carverUrl}?blueprint`, rehearsal: `${carverUrl}?rehearsal` }
+  : { kit: null, town: null, blueprint: null, rehearsal: null };
 
 let kit: Promise<Kit> | null = null;
 let keptTown: Promise<Parcel<RaisedTown> | null> = Promise.resolve(null);
 let keptBlueprint: Promise<Blueprint | null> = Promise.resolve(null);
 let blueprint: Blueprint | null = null;
+let rehearsal: Promise<Rehearsal | null> = Promise.resolve(null);
 let raiser: Worker | null = null;
 
 function hire(): Worker {
@@ -41,11 +43,11 @@ function carveKit(): Promise<Parcel<PackedKit>> {
   });
 }
 
-function askRaiser<T>(work: CarveWork, label: string | null): Promise<Parcel<T>> {
+function ask<T>(worker: Worker, job: CarveJob): Promise<Parcel<T>> {
   const { port1, port2 } = new MessageChannel();
   return new Promise((resolve, reject) => {
     port1.onmessage = ({ data }: MessageEvent<Parcel<T>>) => resolve(data);
-    assign(callRaiser(), { work, label, isLast: false }, [port2], reject);
+    assign(worker, job, [port2], reject);
   });
 }
 
@@ -56,6 +58,7 @@ async function findKept<T>(label: string | null): Promise<Parcel<T> | null> {
 async function assemble(): Promise<Kit> {
   keptTown = findKept(LABELS.town);
   keptBlueprint = findKept<Blueprint>(LABELS.blueprint).then((kept) => kept && openParcel(kept));
+  rehearsal = findKept<Rehearsal>(LABELS.rehearsal).then((kept) => kept && openParcel(kept));
   const kept = await findKept<PackedKit>(LABELS.kit);
   return new Kit(openParcel(kept ?? (await carveKit())));
 }
@@ -76,16 +79,22 @@ export async function orderTown({ buildings, groundY }: TownOrder): Promise<read
   keptTown = Promise.resolve(null);
   const town = kept && openParcel(kept);
   if (town?.order === order) return town.blocks;
-  return openParcel(await askRaiser<RaisedTown>({ kind: "town", order }, LABELS.town)).blocks;
+  return openParcel(await ask<RaisedTown>(callRaiser(), { work: { kind: "town", order }, label: LABELS.town, isLast: false })).blocks;
 }
 
 export async function orderBlueprint(layout: OfficeLayout): Promise<void> {
   const footprint = getOfficeFootprint(layout);
   blueprint = await keptBlueprint;
   if (blueprint?.outline === outlineOf(layout, footprint)) return;
-  blueprint = openParcel(await askRaiser<Blueprint>({ kind: "blueprint", layout, footprint }, LABELS.blueprint));
+  blueprint = openParcel(await ask<Blueprint>(callRaiser(), { work: { kind: "blueprint", layout, footprint }, label: LABELS.blueprint, isLast: false }));
 }
 
-export function takeBlueprint(layout: OfficeLayout, footprint: Footprint): Blueprint {
-  return blueprint?.outline === outlineOf(layout, footprint) ? blueprint : drawBlueprint(layout, footprint);
-}
+export const KEPT_DRAFTING: Drafting = {
+  draw: (layout, footprint) => (blueprint?.outline === outlineOf(layout, footprint) ? blueprint : drawBlueprint(layout, footprint)),
+  rehearse(streets, deliver) {
+    const order = JSON.stringify(streets);
+    const held = rehearsal.then(async (kept) => (kept?.order === order ? kept : openParcel(await ask<Rehearsal>(hire(), { work: { kind: "rehearsal", order }, label: LABELS.rehearsal, isLast: true }))));
+    rehearsal = held;
+    void held.then(({ log }) => deliver(log));
+  },
+};

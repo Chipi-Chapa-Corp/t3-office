@@ -629,6 +629,8 @@ export const WORLD_SOLIDS = {
   fence: [
     { x: 0, z: 0, halfW: 1.525, halfD: 0.075, round: 0, bottom: 0, top: 0.78 },
   ],
+  firefly: [
+  ],
   floor_lamp: [
     { x: 0, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 1.518 },
     { x: -0.012, z: 0.363, halfW: 0, halfD: 0, round: 0.238, bottom: 1.407, top: 1.74 },
@@ -794,6 +796,12 @@ export const WORLD_SOLIDS = {
   lamp: [
     { x: -0.012, z: -0.012, halfW: 0, halfD: 0, round: 0.195, bottom: 0, top: 0.343 },
     { x: 0, z: 0, halfW: 0.175, halfD: 0.15, round: 0, bottom: 0, top: 2.6 },
+  ],
+  lantern: [
+    { x: 0, z: 0, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 0.229 },
+  ],
+  light_pole: [
+    { x: 0, z: 0, halfW: 0.05, halfD: 0.05, round: 0, bottom: 0, top: 2.6 },
   ],
   linden: [
     { x: 0, z: 0.011, halfW: 0, halfD: 0, round: 0.242, bottom: 0, top: 1.9 },

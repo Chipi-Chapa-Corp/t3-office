@@ -7,11 +7,13 @@ import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, planPlace } from "./place.ts";
 import { type Fitting, furnishShop, postOf } from "./shopFittings.ts";
 import { collideOutdoors, type OutdoorSolids } from "./solids.ts";
+import { planTraffic, type Rehearse, rehearseTraffic, type TrafficPlan } from "./streets/trafficPlan.ts";
 import { type PackedSurface, SurfaceBuilder } from "./surfaceBuilder.ts";
 
 export interface Blueprint {
   readonly outline: string;
   readonly city: CityPlan;
+  readonly traffic: TrafficPlan;
   readonly fittings: readonly (readonly Fitting[])[];
   readonly garden: Garden;
   readonly solids: OutdoorSolids;
@@ -32,9 +34,17 @@ export function drawBlueprint(layout: OfficeLayout, footprint: Footprint): Bluep
   return {
     outline: outlineOf(layout, footprint),
     city: place.plan,
+    traffic: planTraffic(place.plan.streets),
     fittings,
     garden,
     solids: collideOutdoors(place.plan, garden, { list, fittings, posts }),
     ground: [ground.pack(), yard.pack()],
   };
 }
+
+export interface Drafting {
+  readonly draw: typeof drawBlueprint;
+  readonly rehearse: Rehearse;
+}
+
+export const DRAFTING: Drafting = { draw: drawBlueprint, rehearse: (streets, deliver) => deliver(rehearseTraffic(streets)) };

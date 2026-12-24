@@ -39,12 +39,10 @@ interface Standing {
 const FIELDS = 5;
 
 export class Recording {
-  readonly #log: Float32Array;
   readonly seconds: number;
   readonly arrival: number;
 
-  constructor(log: readonly number[]) {
-    this.#log = Float32Array.from(log);
+  constructor(readonly log: Float32Array) {
     this.arrival = Math.floor(log.findIndex((value, i) => i % FIELDS === FIELDS - 1 && value > 0) / FIELDS) * SAMPLE_SECONDS;
     this.seconds = (log.length / FIELDS - 1) * SAMPLE_SECONDS;
   }
@@ -53,7 +51,7 @@ export class Recording {
     const position = Math.min(sinceSec, this.seconds - 1e-3) / SAMPLE_SECONDS;
     const i = Math.floor(position);
     const t = position - i;
-    const field = (sample: number, k: number) => this.#log[(i + sample) * FIELDS + k]!;
+    const field = (sample: number, k: number) => this.log[(i + sample) * FIELDS + k]!;
     const [at0, at1, v0, v1] = [field(0, 0), field(1, 0), field(0, 1) * SAMPLE_SECONDS, field(1, 1) * SAMPLE_SECONDS];
     const u = 1 - t;
     const stood = field(0, 4);
@@ -131,7 +129,7 @@ export class Timetable {
   #clearArrived(): void {
     this.#running = this.#running.filter(({ mover, log, departure }) => {
       if (mover.at < mover.route.path.length) return true;
-      if (log) this.#recordings[departure] = new Recording(log);
+      if (log) this.#recordings[departure] = new Recording(new Float32Array(log));
       return false;
     });
     this.#movers = this.#running.map(({ mover }) => mover);
