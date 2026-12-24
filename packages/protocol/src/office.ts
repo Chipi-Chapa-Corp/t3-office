@@ -445,6 +445,8 @@ export const SPRAY_PAINT_COLORS = [
   { id: "magenta", name: "Magenta", hex: "#e879f9" },
 ] as const;
 
+export const paintOfCan = (id: string) => SPRAY_PAINT_COLORS.find((paint) => id.startsWith(`spray_${paint.id}:`));
+
 export const GraffitiSurfaceSchema = z.enum(["floor", "wall"]);
 export type GraffitiSurface = z.infer<typeof GraffitiSurfaceSchema>;
 
@@ -639,7 +641,6 @@ export const AvatarStateSchema = z.object({
   stance: StanceSchema.nullable().default(null),
   carriedFurnitureKind: FurnitureKindSchema.nullable().default(null),
   carriedAgentZoneId: z.string().nullable().default(null),
-  heldSprayColor: z.string().nullable().default(null),
   holdingMop: z.boolean().default(false),
   stunnedUntil: z.number().nullable().default(null),
   fallsForward: z.boolean().default(false),
@@ -760,13 +761,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     targetY: z.number(),
   }),
   z.object({
-    type: z.literal("equip_spray"),
-    color: z.string().nullable(),
-  }),
-  z.object({
     type: z.literal("paint_graffiti"),
     strokeId: z.string().min(1).max(64),
-    color: z.string().min(3).max(16),
     radius: z.number().min(0.04).max(0.6).optional(),
     surface: GraffitiSurfaceSchema,
     nx: z.number(),

@@ -30,7 +30,7 @@ export class Things {
 
   constructor(
     store: ThingStore,
-    send: (request: ThingRequest | ThingSignal) => void,
+    send: (request: HandsRequest) => void,
     sounds: () => OfficeSoundEngine,
     sparkle: (at: ThingSpot["at"], count: number) => void,
     particles: () => ParticlePool3D | null,

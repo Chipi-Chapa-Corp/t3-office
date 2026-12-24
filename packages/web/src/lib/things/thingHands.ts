@@ -76,6 +76,7 @@ function hintHeld({ step, isUsed }: HeldThing, spec: ThingSpec): HintKeys {
   const thrown = throwOf(spec, step);
   if (thrown) return [["E", thrown.start], ...(spec.isPaper ? [["R", "Write on it"] as const] : []), down];
   if (use.type === "tune") return [["E", step === 0 ? use.start : step < use.tunes.length ? use.next : use.stop], down];
+  if (use.type === "spray") return [["Click", "Paint"], down];
   if (!isUsed) return [["E", use.start], down];
   if (use.type === "read") return [["E", use.next], ["Q", use.stop]];
   if (use.type === "raise") return use.again ? [["E", use.again], ["Q", use.stop]] : [["E", use.stop]];
@@ -122,7 +123,7 @@ export class ThingHands {
   readonly #store: ThingStore;
   readonly #stage: ThingStage;
   readonly #carriageOf: (avatarId: string, id: string) => Carriage | null;
-  readonly #send: (request: ThingRequest | ThingSignal) => void;
+  readonly #send: (request: HandsRequest) => void;
   readonly #sounds: () => OfficeSoundEngine;
   readonly #people: () => Iterable<THREE.Vector3>;
   #changedAt = 0;
@@ -137,7 +138,7 @@ export class ThingHands {
     store: ThingStore,
     stage: ThingStage,
     carriageOf: (avatarId: string, id: string) => Carriage | null,
-    send: (request: ThingRequest | ThingSignal) => void,
+    send: (request: HandsRequest) => void,
     sounds: () => OfficeSoundEngine,
     people: () => Iterable<THREE.Vector3>,
   ) {
@@ -168,6 +169,11 @@ export class ThingHands {
     } else if (use.type === "tune") this.#ask({ type: "use_thing", id, step: (step + 1) % (use.tunes.length + 1), isUsed: false }, world);
     else if (use.type === "wear") this.#ask({ type: "wear_thing", id, isWorn: true }, world);
     else if (use.type === "release") this.lose(world, AS_IT_IS);
+    else if (use.type === "spray") return true;
+    else if (use.type === "wipe") {
+      this.#send({ type: "clear_graffiti" });
+      this.#sounds().playSplash(1);
+    }
     else if (use.type === "raise" && (use.again || !isUsed)) this.#raise(held, world);
     else if (use.type === "consume") {
       if (step < use.portions) this.#ask({ type: "use_thing", id, step: step + 1, isUsed: false }, world);

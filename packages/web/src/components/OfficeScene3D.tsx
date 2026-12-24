@@ -63,7 +63,7 @@ import {
   sampleColliderSupportY,
 } from "../lib/collisions.ts";
 import { ColliderField } from "../lib/colliderField.ts";
-import { createGraffitiStrokeObject, createHeldSprayCanMesh } from "../lib/graffiti3d.ts";
+import { createGraffitiStrokeObject } from "../lib/graffiti3d.ts";
 import {
   aimAtJanitor,
   createDroppedMop,
@@ -351,7 +351,7 @@ export interface OfficeScene3DProps {
   readonly onHitByCar: (fallsForward: boolean) => void;
   readonly thingStore: ThingStore;
   readonly arcadeStore: ArcadeStore;
-  readonly onThing: (request: ThingRequest | ThingSignal) => void;
+  readonly onThing: (request: HandsRequest) => void;
   readonly onDrinkState?: (active: boolean, sipsLeft: number) => void;
   readonly externalDrinking?: boolean;
   readonly onCancelMiniGame?: () => void;
@@ -406,8 +406,6 @@ interface PlayerMeshRig {
   readonly carryMount: THREE.Group;
   carriedKind: FurnitureKind | null;
   carriedAgentZoneId: string | null;
-  readonly sprayCanGroup: THREE.Group;
-  readonly sprayCanBodyMat: THREE.MeshStandardMaterial;
   readonly stunStarsGroup: THREE.Group;
   readonly pttRing: THREE.Mesh;
   readonly selfRing: THREE.Mesh;
@@ -765,14 +763,10 @@ function createPlayerRig(
   const person = crowd.enter(avatar.look, () => Object.assign(rig, measure()));
   const { skeleton } = person;
   root.add(skeleton.root);
-  const sprayCan = createHeldSprayCanMesh();
-  sprayCan.group.position.set(0, -0.02, 0.04);
-  sprayCan.group.rotation.set(Math.PI / 2, 0, 0);
-  sprayCan.group.visible = false;
 
   const mop = createHeldMopVisuals();
 
-  skeleton.rightHand.add(cigarette, sprayCan.group);
+  skeleton.rightHand.add(cigarette);
   skeleton.leftHand.add(drinkGroup);
   skeleton.body.add(mop.root);
 
@@ -840,8 +834,6 @@ function createPlayerRig(
     carryMount,
     carriedKind: null,
     carriedAgentZoneId: null,
-    sprayCanGroup: sprayCan.group,
-    sprayCanBodyMat: sprayCan.bodyMat,
     stunStarsGroup,
     pttRing,
     selfRing,
@@ -952,7 +944,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     propsRef.current.onMoveSelf(Math.round(x), Math.round(y), facing, Math.round(skateparkAirRef.current.airY * 100) / 100);
   };
   const [things] = useState(() => {
-    const send = (request: ThingRequest | ThingSignal) => {
+    const send = (request: HandsRequest) => {
       tellWhereIAm();
       propsRef.current.onThing(request);
     };
@@ -1014,8 +1006,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     propsRef.current.onSitSelf(seatId, Math.round(x), Math.round(y), rotation, slot);
   };
   const cameBeforeSittingRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  const paintHeldBy = (avatarId: string) => {
+    const held = props.thingStore.heldBy(avatarId);
+    return held ? paintOfCan(held.id) : undefined;
+  };
   const operate = ({ id, kind }: PlacedFurniture): void => {
-    if (kind === "jukebox" || kind === "spray_rack") propsRef.current.onOpenFurnitureMenu(id);
+    if (kind === "jukebox") propsRef.current.onOpenFurnitureMenu(id);
     else if (!PLACES[kind]) propsRef.current.onInteractFurniture(id);
   };
   const findTelescopeNear = () => {
@@ -3936,11 +3932,18 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         };
       };
 
-      if (selfAvLmb?.heldSprayColor && !selfStunnedLmb) {
+      const handsWorld = getHandsWorld();
+      if (handsWorld && !selfAvLmb?.holdingMop && !selfStunnedLmb && things.hands.pressSight(handsWorld)) {
+        tellWhereIAm();
+        return;
+      }
+
+      const paint = selfIdLmb ? paintHeldBy(selfIdLmb) : undefined;
+      if (paint && !selfStunnedLmb) {
         const surf = pickSpraySurfaceAtPointer(e.clientX, e.clientY);
         if (surf) {
           const strokeId = `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-          const color = selfAvLmb.heldSprayColor;
+          const color = paint.hex;
           activeSprayStrokeRef.current = {
             strokeId,
             color,
@@ -3994,12 +3997,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           capturePointer(e.pointerId);
           return;
         }
-      }
-
-      const handsWorld = getHandsWorld();
-      if (handsWorld && !selfStunnedLmb && things.hands.pressSight(handsWorld)) {
-        tellWhereIAm();
-        return;
       }
 
       const pickStandAtPointer = (
@@ -6093,15 +6090,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const carryingSomething = carriedKind !== null || carriedAgentZoneId !== null;
           rig.carryMount.visible = carryingSomething;
 
-          const heldSprayColor = avatar.heldSprayColor ?? null;
-          if (heldSprayColor && !carryingSomething) {
-            rig.sprayCanGroup.visible = true;
-            rig.sprayCanBodyMat.color.set(heldSprayColor);
-          } else {
-            rig.sprayCanGroup.visible = false;
-          }
-
-        const holdingMop = Boolean(avatar.holdingMop) && !carryingSomething && !heldSprayColor && !seat;
+        const holdingMop = Boolean(avatar.holdingMop) && !carryingSomething && !seat;
           const isScrubbingMop =
             holdingMop &&
             ((isSelf && activeMopScrubRef.current.active) || now < rig.mopScrubUntil);
@@ -6110,11 +6099,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         rig.root.visible = !isWithin || things.bearers.hasHandsOut(avatar.id) || rig.gesturing.isActive || rig.standing.isActive;
 
           if (isSelf) {
+            const paint = paintHeldBy(avatar.id);
             const selfRingMat = rig.selfRing.material as THREE.MeshBasicMaterial;
             if (isStunned) {
               selfRingMat.color.setHex(0xfacc15);
-            } else if (heldSprayColor) {
-              selfRingMat.color.set(heldSprayColor);
+            } else if (paint) {
+              selfRingMat.color.set(paint.hex);
             } else {
               selfRingMat.color.setHex(PLAYER_SELF_RING_COLOR);
             }
@@ -6159,9 +6149,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             targetLeftArmY = 0.28 + sweep * 0.28;
             targetLeftArmZ = -0.22 + reachT * 0.08;
             targetLeftElbowX = -0.42 + reachT * 0.27;
-          } else if (heldSprayColor && !inhaling) {
-            targetRightArmX = -1.05;
-            targetRightElbowX = -0.45;
           }
 
         layDown(rig.bodyPivot, rig.fallen, fallsForward && stunLeftMs > GET_UP_MS);
@@ -6183,7 +6170,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.bodyPivot.rotation.z *= 0.82;
           }
 
-          const isBusy = rig.gesturing.isActive || rig.standing.isActive || shouting || inhaling || heldDrink || heldSprayColor || holdingMop || carryingSomething || listenerTarget || things.bearers.hasHandsOut(avatar.id);
+          const isBusy = rig.gesturing.isActive || rig.standing.isActive || shouting || inhaling || heldDrink || holdingMop || carryingSomething || listenerTarget || things.bearers.hasHandsOut(avatar.id);
           const isAtEase = usesLegs && !moving && !isBusy && !isWithin;
           rig.idle.step(avatar.look, serverNow / 1000, isAtEase, dt);
           lerpJoint(rig.leftArm, targetLeftArmX, targetLeftArmY, targetLeftArmZ);
@@ -6215,7 +6202,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
         rig.idle.reach(rig.bearer);
           const view = isWithin ? viewpoint.frame : null;
-          rig.freeSides = SIDES.filter((side) => things.bearers.isHandFree(avatar.id, side) && !(side < 0 ? heldDrink : inhaling || heldSprayColor));
+          rig.freeSides = SIDES.filter((side) => things.bearers.isHandFree(avatar.id, side) && !(side < 0 ? heldDrink : inhaling));
           rig.standing.pose(rig.bearer, rig.freeSides, view);
           const impact = rig.gesturing.reach(rig.bearer, rig.freeSides, partner, view);
           if (impact) {
@@ -7101,7 +7088,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
                 stance: null,
                 carriedFurnitureKind: null,
                 carriedAgentZoneId: null,
-                heldSprayColor: null,
                 holdingMop: false,
                 stunnedUntil: null,
               fallsForward: false,

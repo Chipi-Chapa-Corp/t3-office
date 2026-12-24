@@ -99,6 +99,8 @@ export type ThingUse =
   | { readonly type: "ride"; readonly start: string; readonly stop: string; readonly on: RideOn; readonly signals: Signals }
   | ({ readonly type: "throw"; readonly windUp: Hold | null } & Throw)
   | { readonly type: "release"; readonly start: string }
+  | { readonly type: "spray" }
+  | { readonly type: "wipe"; readonly start: string }
   | {
       readonly type: "consume";
       readonly start: string;

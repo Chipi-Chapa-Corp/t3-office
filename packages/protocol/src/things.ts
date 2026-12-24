@@ -89,3 +89,4 @@ export type ThingRequest =
   | z.infer<typeof KickThingSchema>
   | z.infer<typeof CountThingSchema>;
 export type ThingSignal = z.infer<typeof SignalThingSchema>;
+export type HandsRequest = ThingRequest | ThingSignal | { readonly type: "clear_graffiti" };

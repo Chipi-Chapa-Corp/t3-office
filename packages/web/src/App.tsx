@@ -386,7 +386,6 @@ export function App() {
   >([]);
   const [graffitiStrokes, setGraffitiStrokes] = useState<GraffitiStroke[]>([]);
   const [leaderboard, setLeaderboard] = useState<MinigameLeaderboard>({});
-  const [selfSprayColor, setSelfSprayColor] = useState<string | null>(null);
   const [selfHoldingMop, setSelfHoldingMop] = useState(false);
   const [showHostModal, setShowHostModal] = useState(false);
   const [oauthAuthorizeUrl, setOauthAuthorizeUrl] = useState<string | null>(null);
@@ -673,8 +672,6 @@ export function App() {
           prev && prev.name === d.name ? Math.max(prev.maxSips, d.sipsLeft) : Math.max(100, d.sipsLeft);
         return { kind: d.kind, name: d.name, color: d.color, sipsLeft: d.sipsLeft, maxSips };
       });
-      const nextSpray = self?.heldSprayColor ?? null;
-      setSelfSprayColor((prev) => (prev === nextSpray ? prev : nextSpray));
       const nextMop = Boolean(self?.holdingMop);
       setSelfHoldingMop((prev) => (prev === nextMop ? prev : nextMop));
       const colorEntries: [string, string][] = [];
@@ -1524,16 +1521,6 @@ export function App() {
     });
   }, []);
 
-  const handleEquipSpray = useCallback((color: string | null) => {
-    setMenuItemId(null);
-    clientRef.current?.send({ type: "equip_spray", color });
-  }, []);
-
-  const handleClearGraffiti = useCallback(() => {
-    setMenuItemId(null);
-    clientRef.current?.send({ type: "clear_graffiti" });
-  }, []);
-
   const handlePaintGraffiti = useCallback(
     (payload: {
       readonly strokeId: string;
@@ -1574,7 +1561,7 @@ export function App() {
     clientRef.current?.send({ type: "vehicle_crash" });
   }, []);
 
-  const handleThing = useCallback((request: ThingRequest | ThingSignal) => {
+  const handleThing = useCallback((request: HandsRequest) => {
     const ride = rideOf(request);
     if (ride) localStorage.setItem(LAST_RIDE_KEY, ride);
     clientRef.current?.send(request);
@@ -2704,30 +2691,9 @@ export function App() {
                 onClose={closeFurnitureMenu}
               />
             )}
-            {menuItem?.kind === "spray_rack" && (
-              <SprayShop
-                color={selfSprayColor}
-                graffitiCount={graffitiStrokes.length}
-                onEquip={handleEquipSpray}
-                onClear={handleClearGraffiti}
-                onClose={closeFurnitureMenu}
-              />
-            )}
           </Suspense>
-          {(selfSprayColor || selfHoldingMop) && !buildMode && !activeMiniGame && (
+          {selfHoldingMop && !buildMode && !activeMiniGame && (
             <div className="equipped-gear-hud">
-              {selfSprayColor && (
-                <button
-                  type="button"
-                  className="equipped-gear-pill"
-                  onClick={() => handleEquipSpray(null)}
-                  title="Hold LMB on floor or walls to spray"
-                >
-                  <span className="spray-swatch" style={{ background: selfSprayColor }} />
-                  <span>Spray</span>
-                  <X size={14} />
-                </button>
-              )}
               {selfHoldingMop && (
                 <button
                   type="button"
