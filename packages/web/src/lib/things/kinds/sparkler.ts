@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { gripped } from "../poses.ts";
+import { clasp, gripped } from "../poses.ts";
 import { boxBody } from "../spots.ts";
 import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
@@ -9,6 +9,7 @@ const UP = Math.PI / 2;
 const COAT = { from: -0.02, to: 0.2, radius: 0.0085 } as const;
 const END = -0.2;
 const GRIP: Vec = [0, 0, -0.16];
+const fist = clasp(GRIP, 0.0055, [-1, 0, 0], [0, -1, 0]);
 const STILL = new THREE.Matrix4();
 const rest = { roll: 0, lift: COAT.radius, motion: AT_REST };
 
@@ -45,7 +46,7 @@ export const sparkler: ThingSpec = {
   halfLength: 0.2,
   rests: { put: rest, fallen: [rest] },
   body: boxBody([0, 0, 0], [0.05, 0.05, 0.4], 0.2, 0.6),
-  carry: { type: "held", ...gripped([-0.24, 1.03, 0.3], [-0.55, 0, 0], GRIP), hands: [GRIP, null], gaze: 0, view: gripped([-0.2, -0.24, 0.42], [-0.7, 0.2, 0], GRIP) },
+  carry: { type: "held", ...gripped([-0.24, 1.03, 0.3], [-0.55, 0, 0], GRIP), hands: [fist, null], gaze: 0, view: gripped([-0.2, -0.24, 0.42], [-0.7, 0.2, 0], GRIP) },
   use: {
     type: "raise",
     start: "Light",
@@ -55,7 +56,7 @@ export const sparkler: ThingSpec = {
     burnsOut: true,
     hold: (beat) => {
       const turn: Vec = [-0.95 + Math.sin(beat * 47) * 0.12, Math.sin(beat * 31) * 0.3, 0];
-      return { ...gripped([-0.24, 1.3, 0.42], turn, GRIP), hands: [GRIP, null], gaze: 0, view: gripped([-0.2, -0.2, 0.46], [turn[0] + 0.2, turn[1] * 0.6 + 0.12, 0], GRIP) };
+      return { ...gripped([-0.24, 1.3, 0.42], turn, GRIP), hands: [fist, null], gaze: 0, view: gripped([-0.2, -0.2, 0.46], [turn[0] + 0.2, turn[1] * 0.6 + 0.12, 0], GRIP) };
     },
   },
   sound: (sounds, moment, loudness) => (moment === "step" ? sounds.playSparklerLight(loudness) : sounds.playBallKnock(loudness * 0.05)),

@@ -51,8 +51,15 @@ export interface Pose {
   readonly turn: Vec;
 }
 
+export interface Grip {
+  readonly at: Vec;
+  readonly palm: Vec;
+  readonly fingers: Vec | null;
+  readonly fold: number;
+}
+
 export interface Hold extends Pose {
-  readonly hands: readonly [right: Vec | null, left: Vec | null];
+  readonly hands: readonly [right: Grip | null, left: Grip | null];
   readonly gaze: number;
   readonly view: Pose;
 }
@@ -80,7 +87,7 @@ export type RideOn = ({ readonly type: "bicycle" } & Seat) | { readonly type: "b
 
 export type ThingCarry =
   | ({ readonly type: "held" } & Hold)
-  | { readonly type: "beside"; readonly offset: readonly [side: number, ahead: number]; readonly grip: Vec };
+  | { readonly type: "beside"; readonly offset: readonly [side: number, ahead: number]; readonly grip: Grip };
 
 export interface Signals {
   readonly keys: Readonly<Record<string, number>>;
