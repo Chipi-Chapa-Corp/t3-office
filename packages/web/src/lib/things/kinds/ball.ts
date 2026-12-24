@@ -26,7 +26,7 @@ const AT_THE_CHEST: Hold = {
 const OVERHEAD: Hold = {
   at: [0, 1.72, 0.3],
   turn: [-0.6, 0, 0],
-  hands: [clasp([0, 0, 0], RADIUS, [-0.75, -0.6, -0.25]), clasp([0, 0, 0], RADIUS, [0.75, -0.6, -0.25])],
+  hands: [clasp([0, 0, 0], RADIUS, [-0.75, -0.25, -0.6], [0.5, 1, 0]), clasp([0, 0, 0], RADIUS, [0.75, -0.25, -0.6], [-0.5, 1, 0])],
   gaze: -0.22,
   view: { at: [0, 0.16, 0.56], turn: [-0.6, 0, 0] },
 };
