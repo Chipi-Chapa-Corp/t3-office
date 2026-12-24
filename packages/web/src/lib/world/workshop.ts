@@ -23,7 +23,7 @@ export const WORKSHOPS = {
     ...Object.entries(STREET_PROPS).map(([name, make]): [string, PackedGeometry] => [name, make().build()]),
     ...Object.entries(FLORA_RECIPES).map(([name, make]): [string, PackedGeometry] => [name, make()]),
   ],
-  shops: () => carveRecipes({ ...SHOP_PROPS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...SHOP_DOOR_PROPS, ...TOWN_EASTER_EGG_PROPS, ...SHOP_EASTER_EGG_PROPS }),
+  shops: () => carveRecipes({ ...SHOP_PROPS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...SHOP_DOOR_PROPS, ...TOWN_EASTER_EGG_PROPS, ...SHOP_EASTER_EGG_PROPS, ...BIRD_PROPS, ...carvePigeon() }),
   fleet: carveFleet,
 } as const;
 

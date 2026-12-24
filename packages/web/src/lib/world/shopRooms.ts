@@ -1,14 +1,14 @@
 import type { Lamp } from "../render/lampVolume.ts";
-import { boundsOf, type Building, inQuad, type Quad, toLocalSpot, toWorldSpot } from "./plan.ts";
+import { boundsOf, type Building, inQuad, type Quad, type Stance, toLocalSpot, toWorldSpot } from "./plan.ts";
 import { DOOR, hasShop, planShop, SHOP, type Shop } from "./shopPlan.ts";
 
 const DOORSTEP = 0.1;
+const LOOKS_IN_FROM = 7;
 const LAMPLIGHT = { height: 2.2, reach: 9, color: 0xffd296, strength: 3 } as const;
 
-export function lampsIn(shop: Shop): Pick<Lamp, "decay" | "room"> {
-  const { halfWidth, back, rotY, y } = shop;
-  const middle = toWorldSpot(shop, 0, back / 2);
-  return { decay: 1.3, room: { ...middle, rotY, halfWidth, halfDepth: -back / 2, floor: y, ceiling: y + SHOP.height } };
+export function lampsIn(stance: Stance, { halfWidth, back }: Pick<Shop, "halfWidth" | "back">, height: number): Pick<Lamp, "decay" | "room"> {
+  const { rotY, y } = stance;
+  return { decay: 1.3, room: { ...toWorldSpot(stance, 0, back / 2), rotY, halfWidth, halfDepth: -back / 2, floor: y, ceiling: y + height } };
 }
 
 export class ShopRooms {
@@ -31,6 +31,15 @@ export class ShopRooms {
     return null;
   }
 
+  windowAt(x: number, z: number): { readonly shop: Shop; readonly closeness: number } | null {
+    const inFront = this.list.flatMap((shop) => {
+      const { across, out } = toLocalSpot(shop, x, z);
+      const away = Math.hypot(Math.max(0, Math.abs(across) - shop.halfWidth), Math.max(0, out));
+      return out > SHOP.front && away < LOOKS_IN_FROM ? [{ shop, closeness: 1 - away / LOOKS_IN_FROM }] : [];
+    });
+    return inFront.toSorted((a, b) => b.closeness - a.closeness)[0] ?? null;
+  }
+
   coverAt(x: number, z: number): Quad | null {
     const shop = this.roomAt(x, z);
     return shop && this.#covers[this.list.indexOf(shop)]!;
@@ -40,6 +49,6 @@ export class ShopRooms {
     const shop = this.roomAt(x, z);
     if (!shop) return [];
     const { height, ...lamp } = LAMPLIGHT;
-    return [0.3, 0.75].map((share) => ({ ...lamp, ...lampsIn(shop), ...toWorldSpot(shop, 0, shop.back * share), y: shop.y + height }));
+    return [0.3, 0.75].map((share) => ({ ...lamp, ...lampsIn(shop, shop, SHOP.height), ...toWorldSpot(shop, 0, shop.back * share), y: shop.y + height }));
   }
 }
