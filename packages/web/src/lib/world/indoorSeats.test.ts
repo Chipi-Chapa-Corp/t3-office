@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { LOOKS } from "../people/testing/looks.ts";
 import { sitOn } from "../people/testing/sitter.ts";
-import { cutsBetween, type Solid, solidOfCarving } from "../things/testing/clearance.ts";
+import { cutsBetween, type Solid, solidOfModel } from "../things/testing/clearance.ts";
 import { standPiece } from "../venues/livingVenue.ts";
 import type { Recipes, Room, Venue } from "../venues/venue.ts";
 import type { Placement } from "./plan.ts";
@@ -26,8 +26,10 @@ interface Model {
   readonly box: THREE.Box3;
 }
 
-function modelOf(recipe: Recipes[string]): Model {
-  const solid = solidOfCarving(recipe);
+function modelOf(recipe: Recipes[string]): Model | null {
+  const carving = recipe().build();
+  if (carving.solids?.length === 0) return null;
+  const solid = solidOfModel(carving);
   return { solid, box: new THREE.Box3().setFromArray(solid.triangles) };
 }
 
@@ -42,14 +44,14 @@ afterAll(() => void vi.useRealTimers());
 describe("a seat inside a house", () => {
   it.each(INTERIORS)("leaves room for the person among all that stands around it: %s", (_name, venue, recipes) => {
     const { pieces, moving, seats } = venue.furnish(ROOM);
-    const models = new Map<string, Model>();
     const placed = [...pieces, ...Object.values(moving)].map((piece) => standPiece(HERE, piece));
-    const standing = placed.filter(({ asset }) => asset in recipes).map((placement) => {
+    const models = new Map([...new Set(placed.map(({ asset }) => asset))].flatMap((asset) => (asset in recipes ? [[asset, modelOf(recipes[asset]!)] as const] : [])));
+    const standing = placed.flatMap((placement) => {
       const { asset } = placement;
-      const model = models.get(asset) ?? modelOf(recipes[asset]!);
-      models.set(asset, model);
+      const model = models.get(asset);
+      if (!model) return [];
       const at = matrixOf(placement);
-      return { asset, solid: model.solid, at, box: model.box.clone().applyMatrix4(at) };
+      return [{ asset, solid: model.solid, at, box: model.box.clone().applyMatrix4(at) }];
     });
     const wrong = new TownSeats(placed, seats).all.flatMap((seat) => {
       const nook = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(seat.x, seat.floor + 0.8, seat.z), new THREE.Vector3(ROUND_A_SEAT * 2, 1.7, ROUND_A_SEAT * 2));

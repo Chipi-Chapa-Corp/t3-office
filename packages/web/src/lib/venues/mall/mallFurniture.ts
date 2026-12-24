@@ -49,9 +49,9 @@ function table(): Carver {
     a.at([Math.sin(i * 2.1) * 0.72, Math.cos(i * 2.1) * 0.72, 0], [0, 0, -i * 2.1], () => {
       const color = [0xc7583f, 0xe0b23e, 0x5f8079][i]!;
       a.box([0.4, 0.4, 0.04], [0, 0, 0.45], color, 0.018);
-      a.box([0.38, 0.04, 0.2], [0, 0.19, 0.74], color, 0.018);
+      a.box([0.38, 0.04, 0.2], [0, 0.21, 0.74], color, 0.018);
       for (const x of [-0.17, 0.17]) for (const y of [-0.17, 0.17]) a.tube([[x * 0.8, y * 0.8, 0.44], [x * 1.15, y * 1.15, 0]], 0.012, NAVY, 5);
-      for (const x of [-0.14, 0.14]) a.tube([[x, 0.17, 0.44], [x, 0.2, 0.7]], 0.011, NAVY, 5);
+      for (const x of [-0.14, 0.14]) a.tube([[x, 0.17, 0.44], [x, 0.22, 0.7]], 0.011, NAVY, 5);
     });
   }
   return a;
