@@ -23,7 +23,7 @@ afterAll(() => {
 describe("seats of the park", () => {
   const sitOn = (asset: string) => [...new ParkSeats([{ asset, x: 0, y: 0, z: 0, rotY: 0, scale: 1 }]).values()];
 
-  it.each(["bench", "picnic_table", "log_seat", "sitting_steps", "bleacher", "swing_set"] as const)("carries the sitter on a %s, neither above it nor inside it", (asset) => {
+  it.each(["bench", "picnic_table", "cafe_set", "log_seat", "sitting_steps", "bleacher", "swing_set"] as const)("carries the sitter on a %s, neither above it nor inside it", (asset) => {
     const seats = sitOn(asset);
     expect(seats.length).toBeGreaterThan(0);
     for (const { x, z, height } of seats) {

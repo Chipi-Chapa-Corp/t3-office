@@ -31,6 +31,10 @@ export class Town {
     return true;
   }
 
+  refine(eye: THREE.Vector3): void {
+    this.#props?.refine(eye);
+  }
+
   dispose(): void {
     this.#ordered = null;
     this.#raze();

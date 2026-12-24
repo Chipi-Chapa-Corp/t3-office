@@ -33,6 +33,7 @@ interface Hammock {
   isUsed: boolean;
 }
 
+const BELOW_ROPE = new THREE.Matrix4().makeTranslation(0, -ROPE_HEIGHT, 0);
 const place = new THREE.Matrix4();
 const turn = new THREE.Euler(0, 0, 0, "YXZ");
 const spot = new THREE.Vector3();
@@ -98,7 +99,7 @@ export class ParkLife {
       const eased = swing + ((isUsed ? 1 : 0) - swing) * Math.min(1, dt * SWING.settles);
       hammock.swing = !isUsed && eased < REST ? 0 : eased;
       place.makeRotationFromEuler(turn.set(this.#angleOf(hammock), at.rotY, 0)).setPosition(at.x, at.y + ROPE_HEIGHT, at.z);
-      kit.pose(first + index, place.multiply(new THREE.Matrix4().makeTranslation(0, -ROPE_HEIGHT, 0)));
+      kit.pose(first + index, place.multiply(BELOW_ROPE));
       isMoving = true;
     }
     return isMoving;

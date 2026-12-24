@@ -1,0 +1,245 @@
+import type { ThingHome } from "../things/thing.ts";
+import { BIKE_RACK } from "./bikeRack.ts";
+import { type Design, designPlot, type Plot } from "./houseRow.ts";
+import { boundsOf, type Building, type Glow, type GroundPainter, inQuad, type Placement, type Quad, toWorldSpot } from "./plan.ts";
+import type { Roads } from "./roads.ts";
+import { seeded } from "./random.ts";
+import { BLOCK_Y, GROUND_Y, LANE_Y } from "./levels.ts";
+import { hasShop, isInShopsWay, planShop, type Shop } from "./shopPlan.ts";
+import { THEME } from "./theme.ts";
+import { ROPE_SPAN } from "./townProps.ts";
+import { type CarName, FLEET } from "./vehicles/catalog.ts";
+
+export const LAMP_GLOW = 0xffb765;
+const FENCE_PANEL = 3;
+const BOLLARD_STEP = 0.9;
+const GAP_WIDTH = 3.2;
+const PARTY_GAP = 0.06;
+const NARROWEST = 4.6;
+const STREET_TREES = ["oak_a", "maple", "cherry", "birch"] as const;
+
+export type Spot = readonly [number, number];
+
+export interface Joint {
+  readonly x: number;
+  readonly z: number;
+  readonly rotY: number;
+}
+
+export interface TownLines {
+  readonly wo: number;
+  readonly wi: number;
+  readonly no: number;
+  readonly ni: number;
+  readonly si: number;
+  readonly so: number;
+  readonly cityEnd: number;
+  readonly eastEdge: number;
+  readonly westEnd: number;
+  readonly eastEnd: number;
+  readonly northEnd: number;
+  readonly southEnd: number;
+  readonly squareWest: number;
+  readonly upperNorth: number;
+  readonly upperSouth: number;
+  readonly westStreetEast: number;
+  readonly westStreetWest: number;
+  readonly gardenSouth: number;
+}
+
+export function around(outer: Quad, hole: Quad): Quad[] {
+  return [
+    { ...outer, z1: hole.z0 },
+    { ...outer, z0: hole.z1 },
+    { x0: outer.x0, x1: hole.x0, z0: hole.z0, z1: hole.z1 },
+    { x0: hole.x1, x1: outer.x1, z0: hole.z0, z1: hole.z1 },
+  ];
+}
+
+function touchesFront({ x, z, rotY, w }: Building, px: number, pz: number): boolean {
+  const [dx, dz] = [px - x, pz - z];
+  const [across, ahead] = [dx * Math.cos(rotY) - dz * Math.sin(rotY), dx * Math.sin(rotY) + dz * Math.cos(rotY)];
+  return Math.abs(across) < w / 2 - 0.3 && Math.abs(ahead) < 0.4;
+}
+
+export interface ParkedCar extends Placement {
+  readonly asset: CarName;
+  readonly tint: number;
+}
+
+export class TownPlan {
+  readonly placements: Placement[] = [];
+  readonly barriers: Placement[] = [];
+  readonly buildings: Building[] = [];
+  readonly shops: Shop[] = [];
+  readonly glows: Glow[] = [];
+  readonly blocks: Quad[] = [];
+  readonly paved: Quad[] = [];
+  readonly things: ThingHome[] = [];
+  readonly parked: ParkedCar[] = [];
+  readonly paths: { readonly points: readonly Spot[]; readonly width: number }[] = [];
+  readonly rnd = seeded(2027);
+
+  constructor(
+    readonly lines: TownLines,
+    readonly surfaces: GroundPainter,
+    readonly roads: Pick<Roads, "heightOn">,
+    readonly heightAt: (x: number, z: number) => number,
+  ) {}
+
+  groundAt(x: number, z: number): number {
+    const isOn = (q: Quad) => inQuad(q, x, z);
+    return this.roads.heightOn(x, z) ?? (this.paved.some(isOn) || this.blocks.some(isOn) ? BLOCK_Y : this.heightAt(x, z));
+  }
+
+  pick<T>(list: readonly T[]): T {
+    return list[Math.floor(this.rnd() * list.length)]!;
+  }
+
+  put(asset: string, x: number, z: number, rotY = 0, scale: Placement["scale"] = 1, extra: Partial<Placement> = {}): void {
+    this.placements.push({ asset, x, y: this.groundAt(x, z), z, rotY, scale, ...extra });
+  }
+
+  park(car: CarName, x: number, z: number, rotY: number): void {
+    this.parked.push({ asset: car, x, y: this.groundAt(x, z), z, rotY, scale: 1, tint: this.pick(FLEET[car].paints) });
+  }
+
+  lamp(x: number, z: number, rotY = 0): void {
+    this.put("lamp", x, z, rotY);
+    this.glows.push({ x, z, radius: 6.4, color: LAMP_GLOW, strength: 1 });
+  }
+
+  block(quad: Quad): void {
+    this.blocks.push(quad);
+    this.surfaces.rect(quad, BLOCK_Y, "pavers", THEME.stone);
+  }
+
+  courtyard(quad: Quad, trees: number): void {
+    this.surfaces.rect(quad, LANE_Y, "lawn", THEME.lawn);
+    const isWide = quad.x1 - quad.x0 > quad.z1 - quad.z0;
+    for (let i = 0; i < trees; i += 1) {
+      const t = (i + 0.3 + this.rnd() * 0.4) / trees;
+      const [u, v] = isWide ? [t, 0.35 + this.rnd() * 0.3] : [0.35 + this.rnd() * 0.3, t];
+      this.put(this.pick(STREET_TREES), quad.x0 + (quad.x1 - quad.x0) * u, quad.z0 + (quad.z1 - quad.z0) * v, this.rnd() * 6, 0.75 + this.rnd() * 0.2, { isShadowless: true });
+    }
+  }
+
+  lane(points: readonly Spot[], width: number): void {
+    this.surfaces.path(points, width, LANE_Y, "herringbone", THEME.cobble);
+  }
+
+  path(points: readonly Spot[], width: number): void {
+    this.surfaces.path(points, width, GROUND_Y + 0.025, "gravel", THEME.gravel);
+    this.paths.push({ points, width });
+  }
+
+  fence([x0, z0]: Spot, [x1, z1]: Spot): void {
+    const length = Math.hypot(x1 - x0, z1 - z0);
+    const panels = Math.ceil(length / FENCE_PANEL);
+    for (let i = 0; i < panels; i += 1) {
+      const t = (i + 0.5) / panels;
+      this.put("fence", x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, Math.atan2(z0 - z1, x1 - x0), [length / panels / FENCE_PANEL, 1, 1]);
+    }
+  }
+
+  bollards([x0, z0]: Spot, [x1, z1]: Spot): Placement[] {
+    const count = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / BOLLARD_STEP);
+    return Array.from({ length: count + 1 }, (_, i): Placement => {
+      const [x, z] = [x0 + ((x1 - x0) * i) / count, z0 + ((z1 - z0) * i) / count];
+      return { asset: "bollard", x, y: this.groundAt(x, z), z, rotY: 0, scale: 1, isShadowless: true };
+    });
+  }
+
+  row(from: Spot, to: Spot, plots: readonly Plot[]): readonly Joint[] {
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const [dx, dz] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
+    const rotY = Math.atan2(-dz, dx);
+    const at = (along: number, back = 0): Spot => [from[0] + dx * along + dz * back, from[1] + dz * along - dx * back];
+    const line: (Design | "gap")[] = [];
+    let spare = length;
+    for (let i = 0; spare >= NARROWEST; i += 1) {
+      const plot = plots[i % plots.length]!;
+      if (plot === "gap") {
+        if (spare < GAP_WIDTH + NARROWEST) continue;
+        line.push(plot);
+        spare -= GAP_WIDTH;
+        continue;
+      }
+      const design = designPlot(plot, this.rnd);
+      const isLandmark = design.kind !== "shop";
+      if (isLandmark && design.w + PARTY_GAP > spare) continue;
+      const w = Math.min(design.w, spare - PARTY_GAP);
+      line.push({ ...design, w });
+      spare -= w + PARTY_GAP;
+    }
+    const houses = line.filter((item) => item !== "gap" && item.kind === "shop").length;
+    const joints: Joint[] = [];
+    let along = 0;
+    for (const item of line) {
+      const [jointX, jointZ] = at(along);
+      if (along > 0) joints.push({ x: jointX, z: jointZ, rotY });
+      if (item === "gap") {
+        const [x, z] = at(along + GAP_WIDTH / 2, 1.8);
+        this.put(this.pick(STREET_TREES), x, z, this.rnd() * 6, 0.86);
+        this.fence(at(along, 0.3), at(along + GAP_WIDTH, 0.3));
+        along += GAP_WIDTH;
+        continue;
+      }
+      const w = item.kind === "shop" ? item.w + spare / houses : item.w;
+      const [x, z] = at(along + (w + PARTY_GAP) / 2);
+      const building = { ...item, w, x, z, rotY };
+      this.buildings.push(building);
+      if (hasShop(building)) this.shops.push(planShop(building));
+      if (item.sign >= 0 || item.kind === "civic") {
+        const reach = w * 0.95;
+        this.glows.push({ ...toWorldSpot(building, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.8, clip: boundsOf(building, [-reach, reach], [0, reach + 1.1]) });
+      }
+      along += w + PARTY_GAP;
+    }
+    return joints;
+  }
+
+  furnish(joints: readonly Joint[], out: number, assets: readonly (string | null)[]): void {
+    joints.forEach(({ x, z, rotY }, i) => {
+      const asset = assets[i % assets.length]!;
+      if (!asset) return;
+      const [px, pz] = [x + Math.sin(rotY) * out, z + Math.cos(rotY) * out];
+      if (isInShopsWay(this.shops, px, pz)) return;
+      if (asset === "lamp") this.lamp(px, pz, rotY);
+      else if (asset === "planter") this.plant(px, pz, rotY, 0.62);
+      else this.put(asset, px, pz, rotY, STREET_TREES.some((tree) => tree === asset) ? 0.74 : 1);
+    });
+  }
+
+  plant(x: number, z: number, rotY: number, scale = 1): void {
+    this.put("planter", x, z, rotY, scale);
+    for (const side of [-0.6, 0.6]) this.put("bush_a", x + side * scale * Math.cos(rotY), z - side * scale * Math.sin(rotY), side * 3, 0.62 * scale, { y: this.groundAt(x, z) + 0.4 * scale });
+  }
+
+  parkBikes(name: string, x: number, z: number, rotY = 0): void {
+    this.put("bike_rack", x, z, rotY);
+    BIKE_RACK.slots.forEach((slot, i) => {
+      const [px, pz] = [x + slot * Math.cos(rotY), z - slot * Math.sin(rotY)];
+      this.things.push({ id: `bicycle:${name}-${i + 1}`, x: px, y: this.groundAt(px, pz), z: pz, rotY: i === 1 ? rotY + Math.PI : rotY });
+    });
+  }
+
+  overhead(asset: string, near: Spot, far: Spot): void {
+    if (![near, far].every(([x, z]) => this.buildings.some((b) => touchesFront(b, x, z)))) return;
+    const span = Math.hypot(far[0] - near[0], far[1] - near[1]);
+    this.put(asset, (near[0] + far[0]) / 2, (near[1] + far[1]) / 2, Math.atan2(near[1] - far[1], far[0] - near[0]), [span / ROPE_SPAN, 1, 1], { isShadowless: true });
+  }
+
+  skyline(from: Spot, to: Spot, plot: "tower" | "far"): void {
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const [dx, dz] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
+    let along = 0;
+    for (;;) {
+      const design = designPlot(plot, this.rnd);
+      if (along + design.w > length) return;
+      const middle = along + design.w / 2;
+      this.buildings.push({ ...design, x: from[0] + dx * middle, z: from[1] + dz * middle, rotY: Math.atan2(-dz, dx) });
+      along += design.w + 1.5 + this.rnd() * 5;
+    }
+  }
+}

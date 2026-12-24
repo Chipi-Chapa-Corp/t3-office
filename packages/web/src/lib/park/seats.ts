@@ -52,6 +52,7 @@ const tier = (radius: number, height: number) => [0.8, 1.19, Math.PI / 2, 1.95, 
 const SLOTS: Readonly<Record<string, readonly Slot[]>> = {
   bench: [slot(-0.42, 0.04, 0.475), slot(0.42, 0.04, 0.475)],
   picnic_table: [-0.45, 0.45].flatMap((side) => [slot(side, 0.68, 0.48, Math.PI), slot(side, -0.68, 0.48)]),
+  cafe_set: [-1, 1].map((side) => slot(side * 0.76, 0, 0.48, side * (0.18 - Math.PI / 2))),
   log_seat: [slot(-0.4, 0, 0.43), slot(0.4, 0, 0.43)],
   deck_chair: [slot(0, 0.07, 0.46, 0, POSTURES.reclined)],
   hammock: [slot(0.3, 0, 0.64, Math.PI / 2, POSTURES.lying)],
