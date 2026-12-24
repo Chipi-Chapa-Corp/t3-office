@@ -1,0 +1,4 @@
+{"ref":"main","groups":{
+ "wide":{"shots":[{"name":"m_far","at":[420,2076],"zoom":1.6},{"name":"m_play","at":[620,2100],"zoom":0.8}]},
+ "street":{"shots":[{"name":"m_street","at":[330,1330],"zoom":0.9},{"name":"m_bush","at":[1000,2230],"zoom":0.6}]},
+ "classic":{"style":"0","shots":[{"name":"c_far","at":[420,2076],"zoom":1.6}]}}}

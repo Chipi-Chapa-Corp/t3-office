@@ -1,0 +1,48 @@
+name: Visual lab
+on:
+  push:
+    branches: [lab/visual-renders]
+permissions:
+  contents: read
+concurrency:
+  group: visual-lab
+  cancel-in-progress: true
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      groups: ${{ steps.read.outputs.groups }}
+      ref: ${{ steps.read.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        run: |
+          echo "ref=$(jq -r .ref job.json)" >>"$GITHUB_OUTPUT"
+          echo "groups=$(jq -c '.groups | keys' job.json)" >>"$GITHUB_OUTPUT"
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.plan.outputs.groups) }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: lab }
+      - uses: actions/checkout@v7
+        with: { path: app, ref: "${{ needs.plan.outputs.ref }}" }
+      - uses: pnpm/setup@v3
+        with: { cache: true, require-lockfile: true, package-json-file: app/package.json, working-directory: app }
+      - run: pnpm install --frozen-lockfile
+        working-directory: app
+      - uses: actions/cache@v5
+        with: { path: ~/.cache/ms-playwright, key: chromium-1.56.0 }
+      - run: npm i --no-audit --no-fund && npx playwright install --with-deps chromium
+        working-directory: lab
+      - run: node shoot.mjs ${{ matrix.group }}
+        working-directory: lab
+        timeout-minutes: 9
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: "shots-${{ matrix.group }}", path: lab/out }
