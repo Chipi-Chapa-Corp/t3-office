@@ -62,13 +62,14 @@ function installProbe(): void {
   };
   requestAnimationFrame(countFrame);
   const gl = WebGL2RenderingContext.prototype;
-  const compiling = new Map<WebGLProgram, string>();
   const COMPLETION_STATUS = 0x91b1;
+  const requestedInThisTask = new Map<WebGLProgram, string>();
   const linkProgram = gl.linkProgram;
   gl.linkProgram = function (program) {
     const source = this.getAttachedShaders(program)!.map((shader) => this.getShaderSource(shader)).join("\n");
     probe.programs.push([performance.now(), source]);
-    compiling.set(program, source);
+    if (requestedInThisTask.size === 0) setTimeout(() => requestedInThisTask.clear());
+    requestedInThisTask.set(program, source);
     linkProgram.call(this, program);
   };
   const getProgramParameter = gl.getProgramParameter;
@@ -78,8 +79,10 @@ function installProbe(): void {
     const waited = performance.now() - startedAt;
     probe.shaderWaitMs += waited;
     if (waited > 1) probe.shaderWaits.push([startedAt, waited]);
-    if (name !== COMPLETION_STATUS && compiling.has(program)) probe.rushed.push([startedAt, compiling.get(program)!]);
-    if (name !== COMPLETION_STATUS || value === true) compiling.delete(program);
+    if (name !== COMPLETION_STATUS && requestedInThisTask.has(program)) {
+      probe.rushed.push([startedAt, requestedInThisTask.get(program)!]);
+      requestedInThisTask.delete(program);
+    }
     return value;
   };
   const NativeWebSocket = window.WebSocket;
