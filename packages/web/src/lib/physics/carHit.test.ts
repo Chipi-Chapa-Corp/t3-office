@@ -34,7 +34,7 @@ function buildStreet(): Street {
     colliders: [...buildOfficeColliders(MAP, []), ...buildSkateparkColliders(MAP), ...exterior.town.colliders, ...exterior.parked],
     pass: (dt, people) => {
       clock += dt;
-      exterior.updateCars(clock, FAR_AWAY, { people, vehicles: [], things: [] });
+      exterior.updateCars(clock, FAR_AWAY, { people, vehicles: [], things: [], parked: [] });
     },
   };
 }

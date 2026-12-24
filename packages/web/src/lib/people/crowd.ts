@@ -5,7 +5,7 @@ import type { Neighbour } from "./attention.ts";
 import { Expression } from "./expression.ts";
 import { ACCENT_START, ROW_TEXELS, createFigureMaterials } from "./figureMaterial.ts";
 import { emptyFigure } from "./figures.ts";
-import { type Skeleton, createSkeleton, writeBones } from "./skeleton.ts";
+import { createSkeleton, writeBones } from "./skeleton.ts";
 
 const FIRST_SEATS = 8;
 const FIRST_VERTICES = 36_000;

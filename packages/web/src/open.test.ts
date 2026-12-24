@@ -83,7 +83,7 @@ it.each([
   await launch(newest, "kept");
   if (startFiles.length === 0) expect(applyUpdate).not.toHaveBeenCalled();
   happen();
-  await vi.waitFor(() => expect(applyUpdate).toHaveBeenCalledExactlyOnceWith(newest));
+  await vi.waitFor(() => expect(applyUpdate).toHaveBeenCalledExactlyOnceWith(newest, true));
   await launch(newest, "newest");
 });
 
