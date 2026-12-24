@@ -9,7 +9,7 @@ import { nightfall, type NightMover } from "./night.ts";
 
 const ROOM = { halfWidth: 4.1, back: -6.4, front: -0.12, height: 2.8, doorX: -2.9, paint: 0, seed: 1 };
 const TABLET: Piece = { asset: "tablet_egg", at: [0, 2, -6] };
-const guest = { id: "you", at: [0, 0, -2], seat: "stool-1-0", isYou: true } as Guest;
+const guest: Guest = { id: "you", name: "Ann", at: [0, 0, -2], facing: 0, seat: "stool-1-0", isYou: true };
 
 function openNight() {
   const notes = new Map<string, Bench>();
