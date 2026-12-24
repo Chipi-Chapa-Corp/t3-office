@@ -180,16 +180,23 @@ function bear(a: Carver, x: number, y: number, z: number, size: number, color: n
   });
 }
 
-export function bicycle(a: Carver, color: number): void {
-  const wheels = [[-0.52, 0.34], [0.52, 0.34]] as const;
-  for (const [x, z] of wheels) {
-    a.ring(0.32, 0.022, [x, 0, z], IRON, 20, 5, [UP, 0, 0]);
-    a.ring(0.285, 0.01, [x, 0, z], STEEL, 16, 4, [UP, 0, 0]);
-    for (let k = 0; k < 8; k += 1) a.box([0.006, 0.006, 0.56], [x, 0, z], STEEL, 0, { turn: [0, (k * Math.PI) / 8, 0] });
-  }
+function tyre(a: Carver, at: Vec): void {
+  a.ring(0.32, 0.022, at, IRON, 20, 5, [UP, 0, 0]);
+  a.ring(0.285, 0.01, at, STEEL, 16, 4, [UP, 0, 0]);
+}
+
+export function spokes(a: Carver, at: Vec): void {
+  for (let k = 0; k < 8; k += 1) a.box([0.006, 0.006, 0.56], at, STEEL, 0, { turn: [0, (k * Math.PI) / 8, 0] });
+}
+
+const REAR: Vec = [-0.52, 0, 0.34];
+export const FORE: Vec = [0.52, 0, 0.34];
+
+export function bicycle(a: Carver, color: number, spoked: readonly Vec[] = [REAR, FORE]): void {
+  for (const at of [REAR, FORE]) tyre(a, at);
+  for (const at of spoked) spokes(a, at);
   const [seat, crank, head]: Vec[] = [[-0.2, 0, 0.8], [-0.06, 0, 0.32], [0.36, 0, 0.78]];
-  const [rear, fore]: Vec[] = [[-0.52, 0, 0.34], [0.52, 0, 0.34]];
-  for (const [from, to] of [[seat!, crank!], [seat!, head!], [crank!, head!], [crank!, rear!], [seat!, rear!], [head!, fore!]] as const) a.tube([from, to], 0.02, color, 6);
+  for (const [from, to] of [[seat!, crank!], [seat!, head!], [crank!, head!], [crank!, REAR], [seat!, REAR], [head!, FORE]] as const) a.tube([from, to], 0.02, color, 6);
   a.box([0.24, 0.1, 0.05], [-0.22, 0, 0.88], WALNUT, 0.02);
   a.tube([[0.36, 0, 0.78], [0.33, 0, 0.94]], 0.014, STEEL, 5);
   a.tube([[0.2, -0.24, 0.94], [0.34, -0.2, 0.96], [0.36, 0, 0.94], [0.34, 0.2, 0.96], [0.2, 0.24, 0.94]], 0.014, STEEL, 5);
@@ -406,9 +413,13 @@ export const SHOP_PROPS = {
   window_records: () => {
     const a = new Carver(333, 0.35);
     plinths(a, [0.56, 0.72, 0.56], OAK);
-    for (const [x, z] of [[-0.48, 0.75], [0.48, 0.75], [0, 0.91]] as const) sleeve(a, x, 0.08, z, 0.33, -0.18);
+    for (const [x, z] of [[-0.48, 0.75], [0.48, 0.75]] as const) sleeve(a, x, 0.08, z, 0.33, -0.18);
     for (const [x, z] of [[-0.3, 0.76], [0.66, 0.76]] as const) record(a, x, 0.14, z, 0.15, any(a, BLOOMS), [UP - 0.18, 0, 0]);
-    a.lathe([[0.03, 0], [0.05, 0.12], [0.24, 0.36], [0.27, 0.38]], [0, 0.12, 1.12], BRASS, 14, { turn: [0.9, 0, 0], smooth: 60 });
+    a.box([0.36, 0.34, 0.1], [0, 0, 0.79], WALNUT, 0.015);
+    a.cylinder(0.155, 0.012, [0, 0, 0.84], IRON, 0.003, 20);
+    a.tube([[0, 0.13, 0.84], [0, 0.14, 0.98], [0, 0.1, 1.04]], 0.024, BRASS, 8);
+    a.tube([[0, 0.13, 0.95], [0.12, 0.08, 0.93], [0.1, -0.02, 0.875]], 0.009, STEEL, 5);
+    a.lathe([[0.024, 0], [0.05, 0.12], [0.2, 0.32], [0.23, 0.34]], [0, 0.11, 1.02], BRASS, 16, { turn: [0.75, 0, 0], smooth: 60 });
     return a;
   },
   window_plants: () => {
@@ -440,26 +451,14 @@ export const SHOP_PROPS = {
   window_train: () => {
     const a = new Carver(336, 0.35);
     plinths(a, [0.6], 0x7aa35a);
-    a.ring(0.42, 0.012, [0, 0, 0.635], IRON, 26, 4);
-    for (const [i, turn] of [0, 0.62, 1.2].entries()) {
-      a.at([Math.cos(-turn - 0.6) * 0.42, Math.sin(-turn - 0.6) * 0.42, 0.65], [0, 0, -turn - 0.6 + UP], () => a.good("train", () => {
-        a.box([0.24, 0.13, 0.05], [0, 0, 0.05], IRON);
-        if (i) a.box([0.21, 0.13, 0.12], [0, 0, 0.13], TOYS[i]!, 0.015);
-        else {
-          a.cylinder(0.06, 0.15, [-0.05, 0, 0.14], TOYS[0], 0.01, 10, { turn: [0, UP, 0] });
-          a.box([0.09, 0.13, 0.2], [-0.08, 0, 0.17], TOYS[0], 0.012);
-          a.cylinder(0.022, 0.1, [0.06, 0, 0.18], BRASS, 0, 7);
-        }
-        for (const x of [-0.07, 0.07]) for (const y of SIDES) a.cylinder(0.035, 0.02, [x, y * 0.075, 0.035], BRASS, 0, 9, { turn: [UP, 0, 0] });
-      }));
-    }
+    a.ring(0.38, 0.012, [0, 0, 0.635], IRON, 26, 4);
     for (const [x, y] of [[-0.1, 0.05], [0.12, -0.08]] as const) {
       a.good("toy_tree", () => {
         a.cylinder(0.02, 0.1, [x, y, 0.62], WALNUT, 0, 6);
         a.lathe([[0.12, 0], [0, 0.3]], [x, y, 0.7], LEAVES[0], 9);
       });
     }
-    for (const x of SIDES) bear(a, x * 0.6, 0.1, 0.62, 0.22, x < 0 ? 0xd9b48a : 0x7a5a44);
+    for (const x of SIDES) bear(a, x * 0.62, 0.12, 0.62, 0.22, x < 0 ? 0xd9b48a : 0x7a5a44);
     return a;
   },
   window_bike: () => {
@@ -592,7 +591,7 @@ export const SHOP_PROPS = {
     for (let row = 0; row < 5; row += 1) {
       along(6, 1.2, (x) => {
         a.quad(0.17, 0.2, [x, 0.062, 1.08 + row * 0.24], 0x3a271c);
-        a.good("key", () => {
+        if (row !== 2) a.good("key", () => {
           a.box([0.02, 0.02, 0.07], [x, 0.045, 1.12 + row * 0.24], BRASS);
           disc(a, 0.022, 0.015, [x, 0.045, 1.07 + row * 0.24], any(a, [0x9c3f38, BRASS]), 8, 0, { turn: [UP, 0, 0] });
         });
@@ -679,12 +678,7 @@ export const SHOP_PROPS = {
   wheel_wall: () => {
     const a = new Carver(364, 0);
     a.box([1.3, 0.04, 2.1], [0, 0.16, 1.05], 0xc9b48c);
-    for (const [x, z] of [[-0.32, 1.72], [0.32, 1.72]] as const) {
-      a.good("wheel", () => {
-        a.ring(0.27, 0.022, [x, 0.08, z], IRON, 18, 5, [UP, 0, 0]);
-        for (let k = 0; k < 6; k += 1) a.box([0.007, 0.007, 0.5], [x, 0.08, z], STEEL, 0, { turn: [0, (k * Math.PI) / 6, 0] });
-      });
-    }
+    for (const x of [-0.32, 0.32]) a.cylinder(0.012, 0.08, [x, 0.14, 1.72], IRON, 0, 7, { turn: [UP, 0, 0] });
     along(7, 1.1, (x, i) => {
       a.good("tool", () => {
         a.box([0.026, 0.02, 0.2 + (i % 3) * 0.05], [x, 0.12, 1.18], i % 2 ? STEEL : 0xb83c38);
@@ -708,12 +702,9 @@ export const SHOP_PROPS = {
     a.box([0.5, 0.32, 0.42], [0, 0, 0.21], WALNUT, 0.02);
     a.box([0.36, 0.26, 1], [0, 0, 0.92], WALNUT, 0.015);
     a.box([0.24, 0.02, 0.78], [0, -0.135, 0.92], 0x2a1c14);
-    a.box([0.014, 0.02, 0.5], [0, -0.15, 1], BRASS);
-    a.cylinder(0.075, 0.02, [0, -0.145, 0.74], BRASS, 0, 14, { turn: [UP, 0, 0] });
     a.box([0.5, 0.32, 0.5], [0, 0, 1.67], WALNUT, 0.02);
     a.cylinder(0.19, 0.02, [0, -0.16, 1.67], CREAM, 0, 18, { turn: [UP, 0, 0] });
-    a.box([0.016, 0.02, 0.14], [0, -0.185, 1.73], IRON);
-    a.box([0.1, 0.02, 0.016], [0.04, -0.185, 1.67], IRON);
+    for (let i = 0; i < 12; i += 1) a.box([0.01, 0.008, i % 3 ? 0.02 : 0.036], [Math.sin((i / 12) * TAU) * 0.158, -0.181, 1.67 + Math.cos((i / 12) * TAU) * 0.158], IRON, 0, { turn: [0, (i / 12) * TAU, 0] });
     a.lathe([[0.3, 0], [0.1, 0.16], [0, 0.2]], [0, 0, 1.92], WALNUT, 4, { turn: [0, 0, Math.PI / 4] });
     return a;
   },

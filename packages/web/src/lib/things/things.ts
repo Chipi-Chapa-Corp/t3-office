@@ -57,8 +57,9 @@ export class Things {
     );
     this.effects = new ThingEffects(this.bearers, particles, sounds, (x, z) => this.#loudnessAt(x, z));
     this.stage = new ThingStage(store, carriageOf, benches, {
-      switched: ({ sound }, state, [x, , z]) => {
-        if (this.#loudnessAt(x, z) > 0) sound(sounds(), state);
+      heard: ([x, , z], sound) => {
+        const loudness = this.#loudnessAt(x, z);
+        if (loudness > 0) sound(sounds(), loudness);
       },
       bump: ({ id, spec, spot: { at } }, bump, strength) => {
         if (spec.body.type === "rigid" && spec.body.sparks) sparkle(at, Math.ceil(strength * (bump === "knock" ? KNOCK_SPARKS : SCRAPE_SPARKS)));
@@ -90,7 +91,7 @@ export class Things {
     this.#store.listen((id, what) => this.#hear(id, what));
   }
 
-  live(world: HandsWorld, air: Pick<Air, "dt" | "rain" | "clock" | "particles" | "facing" | "coverOf" | "isForDucks">): boolean {
+  live(world: HandsWorld, air: Pick<Air, "dt" | "rain" | "clock" | "particles" | "facing" | "coverOf" | "isForDucks" | "concert">): boolean {
     this.#ear.set(world.self.x * WORLD_SCALE, world.elevation, world.self.y * WORLD_SCALE);
     this.hands.live(world);
     this.tugging.live((winner) => this.#celebrate(winner));
