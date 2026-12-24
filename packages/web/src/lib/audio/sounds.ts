@@ -70,6 +70,14 @@ const GROUND: Body = { low: 95, high: 700, modes: 12, tilt: -3.7, ring: 0.008, d
 const TIN: Body = { low: 380, high: 7600, modes: 15, tilt: -3, ring: 0.03, damping: 0.4 };
 const COIN: Ring = { hz: 5200, partials: [1, 1.07, 1.77], split: 0.002, brightness: 0.7, ring: 0.06 };
 const CHESS_PIECE: Body = { low: 900, high: 3800, modes: 18, tilt: -1.5, ring: 0.009, damping: 0.7 };
+const PING_PONG = [
+  { hz: 870, share: 1, decay: 0.008 },
+  { hz: 1090, share: 0.5, decay: 0.005 },
+  { hz: 1270, share: 0.35, decay: 0.0045 },
+  { hz: 1760, share: 0.55, decay: 0.006 },
+  { hz: 3100, share: 0.12, decay: 0.002 },
+  { hz: 9200, share: 0.08, decay: 0.0015 },
+];
 const QUARTER = [
   { hz: 1895, share: 0.6, decay: 0.014 },
   { hz: 3695, share: 0.9, decay: 0.012 },
@@ -84,7 +92,6 @@ const SHOP_BELL: Ring = { hz: 1850, partials: [1, 2.42, 4.17, 6.22], split: 0.00
 const BIKE_BELL: Ring = { hz: 2350, partials: [1, 2.42, 4.17], split: 0.006, brightness: 0.65, ring: 0.2 };
 const APPLE: Body = { low: 500, high: 11000, modes: 30, tilt: 1, ring: 0.004, damping: 0.5 };
 const PAPER: Body = { low: 900, high: 13000, modes: 34, tilt: 2, ring: 0.0016, damping: 0.25 };
-const BALL: Body = { low: 780, high: 7500, modes: 12, tilt: -4, ring: 0.007, damping: 0.8 };
 
 function addRing(out: Signal, random: Random, { hz, partials, split, brightness, ring }: Ring, at: number, gain: number, pitch = 1): void {
   partials.forEach((ratio, index) => {
@@ -193,6 +200,12 @@ function addSqueak(
 function addQuarter(out: Signal, random: Random, at: number, gain: number): void {
   for (const { hz, share, decay } of QUARTER) addMode(out, { hz, gain: gain * share * random() ** 1.5, decay, at, attack: 0.0003 });
   addImpact(out, random, LATCH, { at, gain: gain * 0.35, contact: 0.00005 });
+}
+
+function addPingPong(out: Signal, random: Random, { at, gain = 1, pitch, ring = 1 }: { readonly at: number; readonly gain?: number; readonly pitch: number; readonly ring?: number }): void {
+  for (const { hz, share, decay } of PING_PONG) {
+    addMode(out, { hz: hz * pitch, gain: 0.2 * gain * share * between(random, 0.6, 1), decay: decay * ring, at, attack: 0.0004 });
+  }
 }
 
 function addBounces(
@@ -627,23 +640,26 @@ export const SOUNDS = {
   },
   paddle: {
     variants: 6,
-    seconds: 0.11,
-    level: -37.5,
-    reach: 17,
+    seconds: 0.09,
+    level: -48,
+    reach: 13,
+    echo: 0.4,
     render(out, random) {
-      addImpact(out, random, BALL, { at: 0.001, contact: 0.00009, pitch: between(random, 0.88, 1.12) });
+      addPingPong(out, random, { at: 0.001, pitch: between(random, 0.94, 1.06) });
     },
   },
   rally: {
-    variants: 2,
-    seconds: 1.5,
-    level: -37.3,
-    reach: 17,
+    variants: 3,
+    seconds: 1.1,
+    level: -48,
+    reach: 13,
+    echo: 0.4,
     render(out, random) {
+      let at = 0.002;
       for (let hit = 0; hit < 3; hit += 1) {
-        const at = 0.002 + hit * 0.46 + between(random, 0, 0.02);
-        addImpact(out, random, BALL, { at, contact: 0.00009, pitch: between(random, 0.95, 1.1) });
-        addImpact(out, random, BALL, { at: at + between(random, 0.2, 0.24), gain: 0.6, contact: 0.0001, pitch: 0.75 });
+        addPingPong(out, random, { at, pitch: between(random, 0.95, 1.05) });
+        addPingPong(out, random, { at: at + between(random, 0.15, 0.18), gain: 0.5, pitch: between(random, 1.3, 1.38), ring: 0.6 });
+        at += between(random, 0.36, 0.42);
       }
     },
   },
