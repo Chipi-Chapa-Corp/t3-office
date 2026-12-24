@@ -1,7 +1,7 @@
 import { Carver, type Finish } from "../../world/carver.ts";
 import { CHROME_CODE, type Vec } from "../../world/sculptor.ts";
 import { BRASS, IRON, LIT, SIDES, TAU, turned, UP } from "../../world/shopJoinery.ts";
-import { DRUM, PORTHOLE, WASHERS, WHEEL } from "./sizes.ts";
+import { DRUM, HINGE, PORTHOLE, WASHERS, WHEEL } from "./sizes.ts";
 import { CORAL, DRUM_STEEL, ENAMEL, HONEY, NAVY, PINE } from "./palette.ts";
 
 const INWARD: Vec = [-UP, 0, 0];
@@ -62,7 +62,7 @@ export const MACHINES = {
   washer_door: () => {
     const a = new Carver(9013, 0.06);
     const r = PORTHOLE.radius;
-    a.at([r + 0.035, 0, 0], INWARD, () => {
+    a.at([HINGE, 0, 0], INWARD, () => {
       a.lathe([[r - 0.055, 0.004], [r - 0.06, -0.03], [r - 0.03, -0.055], [r + 0.01, -0.045], [r + 0.02, -0.02], [r + 0.01, 0]], [0, 0, 0], CORAL, 32, { smooth: 50, isOpen: true });
     });
     a.box([0.05, 0.05, 0.13], [0.02, -0.025, 0], DRUM_STEEL, 0.012);

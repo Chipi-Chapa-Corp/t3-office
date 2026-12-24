@@ -4,6 +4,7 @@ export const DOORWAY = { w: 1.4, h: 2.3 } as const;
 export const WINDOW = { from: 1.05, to: 4.85, sill: 0.62, top: 2.62, panes: 3 } as const;
 export const WASHERS = { columns: 6, rows: 2, w: 0.94, h: 1.04, depth: 0.86, plinth: 0.14, from: 2.3 } as const;
 export const PORTHOLE = { radius: 0.31, up: 0.46 } as const;
+export const HINGE = PORTHOLE.radius + 0.035;
 export const DRUM = { radius: 0.37, depth: 0.52 } as const;
 export const STAND = { tiers: 3, tread: 0.74, rise: 0.4, from: 2.6, length: 4.9 } as const;
 export const WHEEL = { x: -3.4, radius: 1.2, up: 1.34, depth: 0.98, house: 1.12 } as const;

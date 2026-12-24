@@ -1,7 +1,7 @@
 import { DYES } from "./dye.ts";
 import { CORAL, SAGE } from "./palette.ts";
 import type { Piece } from "../venue.ts";
-import { BAR, DOORWAY, INSIDE, LINES, PORTHOLES, RAIL, ROOM, STAND, WASHERS, WHEEL } from "./sizes.ts";
+import { BAR, DOORWAY, HINGE, INSIDE, LINES, PORTHOLES, RAIL, ROOM, STAND, WASHERS, WHEEL } from "./sizes.ts";
 import { CYCLE, drumAngle, foamAt, phaseAt, pressAt, rattleAt } from "./washCycle.ts";
 import type { Vec } from "../../world/sculptor.ts";
 
@@ -107,7 +107,7 @@ export function drumPieces(k: number, wash: Wash | null, seconds: number): Recor
   const shake = wash ? Math.sin(seconds * 83 + k) * 0.007 * rattleAt(age) : 0;
   const isShut = wash !== null && phaseAt(age) !== "done";
   pieces[`drum${k}`] = { ...stand("washer_drum", x - DRUM_AT, into, up + shake, QUARTER), roll: drumAngle(age) };
-  pieces[`door${k}`] = stand("washer_door", x + 0.005, into + 0.345, up + shake, QUARTER + (isShut ? 0 : -DOOR_OPEN - (k % 3) * 0.12));
+  pieces[`door${k}`] = stand("washer_door", x + 0.005, into - HINGE, up + shake, QUARTER - (isShut ? 0 : DOOR_OPEN + (k % 3) * 0.12));
   for (let i = 0; i < LUMPS; i += 1) {
     const dye = wash?.load[i];
     const isIn = wash !== null && dye !== undefined;

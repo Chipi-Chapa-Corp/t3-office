@@ -1,9 +1,12 @@
+import { gzipSync } from "node:zlib";
 import { Color } from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { bakeVenue } from "../../../../bake/bakeVenue.ts";
+import { VoxelShade } from "../../world/voxelShade.ts";
 import { EMPTY_DRUM, MOST_IN_A_DRUM, MOST_SPOONS, pourSoap, putIn, readDrum, start, washOf, writeDrum } from "./drum.ts";
 import { DYES, dyedTogether } from "./dye.ts";
 import { MODELS } from "./models.ts";
-import { INSIDE, PORTHOLES, ROOM } from "./sizes.ts";
+import { HINGE, INSIDE, PORTHOLES, ROOM } from "./sizes.ts";
 import { furnish, moving, type Wash } from "./room.ts";
 import { CYCLE, drumAngle, foamAt, phaseAt, pressAt, rattleAt } from "./washCycle.ts";
 
@@ -63,6 +66,25 @@ describe("the room", () => {
       expect(up).toBeGreaterThanOrEqual(0);
       expect(up).toBeLessThanOrEqual(ROOM.height);
     }
+  });
+
+  it("shuts every door over its own porthole and opens it into the room", () => {
+    const middleOf = (piece: ReturnType<typeof moving>[string]) => [piece.at[0] + Math.cos(piece.turn!) * HINGE, piece.at[1], piece.at[2] - Math.sin(piece.turn!) * HINGE];
+    const [shut, open] = [moving(10, washes.map((wash) => ({ ...wash, since: 0 })), 0, []), moving(0, washes.map(() => null), 0, [])];
+    PORTHOLES.forEach(({ x, into, up }, k) => {
+      const [across, height, out] = middleOf(shut[`door${k}`]!);
+      expect(Math.hypot(across! - x, height! - up, -out! - into)).toBeLessThan(0.02);
+      expect(middleOf(open[`door${k}`]!)[0]).toBeGreaterThan(x + 0.2);
+    });
+  });
+
+  it("fits the budget of a venue", () => {
+    const shaded = vi.spyOn(VoxelShade.prototype, "openness");
+    const kilobytes = gzipSync(new Uint8Array(bakeVenue(MODELS))).length / 1024;
+    console.info(`laundrette: ${kilobytes.toFixed(0)} kB, ${shaded.mock.calls.length} shaded corners`);
+    expect(kilobytes).toBeLessThan(250);
+    expect(shaded.mock.calls.length).toBeLessThan(30_000);
+    shaded.mockRestore();
   });
 
   it("keeps the washing inside its drum", () => {
