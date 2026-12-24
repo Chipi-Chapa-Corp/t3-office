@@ -19,6 +19,8 @@ const RECLINED: Posture = { verb: "Lean back", back: -0.56, thigh: -1.72, shin: 
 const LYING: Posture = { verb: "Lie down", back: -1.3, thigh: -1.8, shin: -1.85, arm: -2.75, elbow: -2.1 };
 const GROUNDED: Posture = { verb: "Sit down", back: -0.24, thigh: -2.15, shin: -0.6, arm: 0.62, elbow: 0 };
 const AT_LOW_TABLE: Posture = { verb: "Sit down", back: 0, thigh: -1.62, shin: -1.5, arm: -0.35, elbow: -0.85 };
+const SWINGING: Posture = { ...UPRIGHT, verb: "Swing", arm: 1, elbow: -2.4 };
+export const SWING_ROPE = 0.265;
 
 const pose = (at: Vec, rotY = 0, posture = UPRIGHT): SeatPose => ({ at, rotY, posture });
 const row = (sides: readonly number[], height: number, ahead: number, rotY = 0) => sides.map((side) => pose([side, height, ahead], rotY));
@@ -32,7 +34,7 @@ export const SEAT_POSES: Readonly<Record<string, readonly SeatPose[]>> = {
   bleacher: [0.425, 0.805, 1.185].flatMap((height, tier) => row([-1.7, -0.6, 0.6, 1.7], height, 0.12 - tier * 0.625)),
   sitting_steps: [...arc(1.68, 0.38), ...arc(2.36, 0.76)],
   log_seat: row([-0.4, 0.4], 0.43, 0),
-  swing_set: row([-0.7, 0.7], 0.62, -0.1),
+  swing: [pose([0, 0.605, -0.04], 0, SWINGING)],
   picnic_blanket: [pose([-0.62, 0.13, 0.55], 0.5, GROUNDED), pose([0.72, 0.13, -0.35], -1.1, GROUNDED)],
   deck_chair: [pose([0, 0.46, 0.07], 0, RECLINED)],
   hammock: [pose([0.3, 0.64, 0], Math.PI / 2, LYING)],
