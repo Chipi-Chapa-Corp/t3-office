@@ -24,6 +24,10 @@ export class QualityGovernor {
     this.tier = tier;
   }
 
+  get headroom(): number {
+    return Math.min(1, Math.max(0, (TOO_SLOW_MS[0] - this.#averageMs) / (TOO_SLOW_MS[0] - SMOOTH_MS)));
+  }
+
   observe(frameMs: number): void {
     if (frameMs <= 2 || frameMs >= 2000) return;
     const sampleMs = Math.min(frameMs, LONGEST_SAMPLE_MS);
