@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { type Collider, distanceToCollider, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
+import { ColliderField } from "../colliderField.ts";
 import { cloneModel } from "../modelLoader.ts";
 import type { WorldBounds } from "../office3dBuilder.ts";
 import { stockOn } from "../things/stock.ts";
@@ -22,6 +23,8 @@ const LAMP_NIGHT = 0.25;
 const FULL_THICKNESS = 0.4;
 const FOOT_REACH = 0.3;
 const EDGE_SLACK = 0.9;
+const TRAFFIC_REACH = 24;
+
 export interface CarRig {
   readonly group: THREE.Group;
   readonly wheels: readonly THREE.Object3D[];
@@ -33,8 +36,8 @@ const lampGeometry = new THREE.BoxGeometry(1.3, 0.07, 0.04);
 const headlight = new THREE.MeshBasicMaterial({ color: 0xffe3ae });
 const taillight = new THREE.MeshBasicMaterial({ color: 0xc8453a });
 
-function near(solids: readonly Collider[], x: number, z: number, reach: number): { readonly solid: Collider; readonly distance: number }[] {
-  return solids.flatMap((solid) => {
+function near(field: ColliderField, x: number, z: number, reach: number): { readonly solid: Collider; readonly distance: number }[] {
+  return field.around(x / WORLD_SCALE, z / WORLD_SCALE).flatMap((solid) => {
     const distance = distanceToCollider(solid, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE;
     return distance < reach ? [{ solid, distance }] : [];
   });
@@ -60,8 +63,8 @@ export class Neighbourhood extends Place {
   readonly surfaces: SurfaceBuilder;
   readonly flow: Traffic;
   readonly seats: TownSeats;
-  readonly #shrubs: readonly Collider[];
-  readonly #stones: readonly Collider[];
+  readonly #shrubs: ColliderField;
+  readonly #stones: ColliderField;
   readonly outdoorThings: readonly ThingHome[];
   readonly #things: readonly ThingHome[];
   #night = 0;
@@ -75,8 +78,8 @@ export class Neighbourhood extends Place {
     const { blocking, shrubs, stones } = collideOutdoors(this.plan, this.garden, this.shops);
     this.colliders = blocking;
     this.detours = [...shrubs, ...stones];
-    this.#shrubs = shrubs;
-    this.#stones = stones;
+    this.#shrubs = new ColliderField(shrubs);
+    this.#stones = new ColliderField(stones);
     const outdoors = [...this.plan.placements, ...this.garden.placements];
     this.outdoorThings = [...this.plan.things, ...this.garden.things, ...stockOn(outdoors)];
     this.#things = [...this.outdoorThings, ...this.shops.wares];
@@ -114,8 +117,8 @@ export class Neighbourhood extends Place {
     return Math.max(0, ...heights);
   }
 
-  trafficColliders(): readonly Collider[] {
-    return collideProps(this.flow.placements);
+  trafficNear(x: number, z: number): readonly Collider[] {
+    return collideProps(this.flow.placements.filter((ride) => Math.hypot(ride.x - x, ride.z - z) < TRAFFIC_REACH));
   }
 
   createVehicleRig(vehicle: VehicleSpec): CarRig {

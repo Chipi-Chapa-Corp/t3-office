@@ -1,10 +1,8 @@
 import * as THREE from "three";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { noteGraphicsCard } from "./launchTimings.ts";
-import { compileScreenMaterials, shadowForms, whenProgramsReady } from "./shaderPrograms.ts";
+import type { SceneRenderer } from "./render/gl/sceneRenderer.ts";
+import { FullScreenQuad, Pass, PassChain, RenderPass, ShaderPass } from "./render/gl/screenPasses.ts";
+import { compileScreenMaterials, whenProgramsReady } from "./shaderPrograms.ts";
 
 const SKY_ENV_SIZE = 64;
 
@@ -213,7 +211,7 @@ class FastBloomPass extends Pass {
     });
   }
 
-  get materials(): readonly THREE.ShaderMaterial[] {
+  get materials(): readonly THREE.Material[] {
     return [this.#highPassMat, ...this.#blurMats];
   }
 
@@ -235,18 +233,14 @@ class FastBloomPass extends Pass {
   }
 
   override render(
-    renderer: THREE.WebGLRenderer,
+    renderer: SceneRenderer,
     _writeBuffer: THREE.WebGLRenderTarget,
     readBuffer: THREE.WebGLRenderTarget,
   ): void {
-    const oldAutoClear = renderer.autoClear;
-    renderer.autoClear = false;
-
     this.#highPassMat.uniforms.tDiffuse!.value = readBuffer.texture;
     this.#highPassMat.uniforms.uThreshold!.value = this.threshold;
     this.#fsQuad.material = this.#highPassMat;
     renderer.setRenderTarget(this.#brightRT);
-    renderer.clear();
     this.#fsQuad.render(renderer);
 
     let inputTex: THREE.Texture = this.#brightRT.texture;
@@ -257,13 +251,11 @@ class FastBloomPass extends Pass {
       mat.uniforms.tDiffuse!.value = inputTex;
       (mat.uniforms.uDirection!.value as THREE.Vector2).set(1, 0);
       renderer.setRenderTarget(this.#hRTs[i]!);
-      renderer.clear();
       this.#fsQuad.render(renderer);
 
       mat.uniforms.tDiffuse!.value = this.#hRTs[i]!.texture;
       (mat.uniforms.uDirection!.value as THREE.Vector2).set(0, 1);
       renderer.setRenderTarget(this.#vRTs[i]!);
-      renderer.clear();
       this.#fsQuad.render(renderer);
 
       inputTex = this.#vRTs[i]!.texture;
@@ -272,8 +264,6 @@ class FastBloomPass extends Pass {
     this.glow.uGlow.value
       .set(THREE.MathUtils.lerp(1, 0.48, this.radius), THREE.MathUtils.lerp(0.55, 1, this.radius))
       .multiplyScalar(this.strength);
-
-    renderer.autoClear = oldAutoClear;
   }
 
   override dispose(): void {
@@ -284,7 +274,6 @@ class FastBloomPass extends Pass {
       this.#blurMats[i]!.dispose();
     }
     this.#highPassMat.dispose();
-    this.#fsQuad.dispose();
   }
 }
 
@@ -354,7 +343,7 @@ export interface AtmosphereStateInput {
 }
 
 export interface ProductionAtmospherePipeline {
-  readonly composer: EffectComposer;
+  readonly composer: PassChain;
   readonly isSoftwareGpu: boolean;
   apply(state: AtmosphereStateInput): void;
   setQualityTier(tier: 0 | 1 | 2): void;
@@ -365,7 +354,7 @@ export interface ProductionAtmospherePipeline {
   dispose(): void;
 }
 
-function detectSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
+function detectSoftwareWebGL(renderer: SceneRenderer): boolean {
   try {
     const gl = renderer.getContext();
     const ext = gl.getExtension("WEBGL_debug_renderer_info");
@@ -380,14 +369,14 @@ function detectSoftwareWebGL(renderer: THREE.WebGLRenderer): boolean {
 }
 
 export function createProductionAtmospherePipeline(
-  renderer: THREE.WebGLRenderer,
+  renderer: SceneRenderer,
   scene: THREE.Scene,
   renderScene: THREE.Scene,
   camera: THREE.Camera,
   width: number,
   height: number,
 ): ProductionAtmospherePipeline {
-  const pmrem = new THREE.PMREMGenerator(renderer);
+  const pmrem = new THREE.PMREMGenerator(renderer as unknown as THREE.WebGLRenderer);
   const envTarget = generateArchitecturalSkyEnv(pmrem);
   scene.environment = envTarget.texture;
 
@@ -403,9 +392,7 @@ export function createProductionAtmospherePipeline(
     samples: isSoftwareGpu ? 0 : 4,
     resolveDepthBuffer: false,
   });
-  const composer = new EffectComposer(renderer, rt);
-  composer.setPixelRatio(pr);
-  composer.setSize(initW, initH);
+  const composer = new PassChain(renderer, rt);
 
   const renderPass = new RenderPass(renderScene, camera);
   const bloomPass = new FastBloomPass(
@@ -475,14 +462,7 @@ export function createProductionAtmospherePipeline(
       const rw = Math.max(1, w);
       const rh = Math.max(1, h);
       const nextPr = renderer.getPixelRatio();
-      composer.setPixelRatio(nextPr);
-      composer.setSize(rw, rh);
-      if (bloomPass.enabled) {
-        bloomPass.setSize(
-          Math.max(1, Math.floor(rw * nextPr)),
-          Math.max(1, Math.floor(rh * nextPr)),
-        );
-      }
+      composer.setSize(Math.max(1, Math.floor(rw * nextPr)), Math.max(1, Math.floor(rh * nextPr)));
     },
     render() {
       if (directRenderMode) {
@@ -499,21 +479,13 @@ export function createProductionAtmospherePipeline(
     },
     compile(drawables) {
       const group = new THREE.Object3D();
-      const isDepthOnly = (drawable: THREE.Object3D) => drawable instanceof THREE.Mesh && drawable.material instanceof THREE.MeshDepthMaterial;
-      group.children = drawables.filter((drawable) => !isDepthOnly(drawable));
+      group.children = [...drawables];
       renderer.setRenderTarget(directRenderMode ? null : composer.readBuffer);
       renderer.compile(group, camera, renderScene);
-      group.children = [...drawables.filter(isDepthOnly), ...shadowForms(drawables)];
-      renderer.setRenderTarget(composer.readBuffer);
-      const { fog } = renderScene;
-      renderScene.fog = null;
-      renderer.compile(group, camera, renderScene);
-      renderScene.fog = fog;
       return whenProgramsReady(renderer);
     },
     dispose() {
       composer.dispose();
-      rt.dispose();
       envTarget.dispose();
       pmrem.dispose();
     },
