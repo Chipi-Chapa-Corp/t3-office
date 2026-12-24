@@ -21,6 +21,7 @@ import {
 } from "./modelLoader.ts";
 import { createGroundSampler } from "./physics/drawnGround.ts";
 import { markPassable } from "./physics/passable.ts";
+import { LAWN_ORDER } from "./render/drawOrder.ts";
 
 export interface ExteriorLightSource {
   readonly x: number;
@@ -1459,6 +1460,7 @@ export function buildExteriorWorld(
   lawn.userData.sharedMaterial = true;
   lawn.position.set(cx, groundY, cz);
   lawn.receiveShadow = true;
+  lawn.renderOrder = LAWN_ORDER;
   root.add(lawn);
 
   const innerSidewalkGeo = createRingGeometry(createInnerRoadShape(sidewalkW), createInnerRoadShape(0), 0.085, 3.2);
