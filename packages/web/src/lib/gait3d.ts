@@ -7,10 +7,16 @@ export interface GaitBody extends SwayBody {
   readonly legs: readonly [LegJoints, LegJoints];
 }
 
+interface GroundPoint {
+  readonly z: number;
+  readonly y: number;
+}
+
 interface LegJoints {
   readonly hip: THREE.Object3D;
   readonly knee: THREE.Object3D;
   readonly ankle: THREE.Object3D;
+  readonly footprint: readonly GroundPoint[];
 }
 
 interface Arms {
@@ -40,9 +46,7 @@ export interface Leg extends LegJoints {
   readonly sole: readonly SolePoint[];
 }
 
-interface SolePoint {
-  readonly z: number;
-  readonly y: number;
+interface SolePoint extends GroundPoint {
   readonly rolled: number;
 }
 
@@ -124,11 +128,26 @@ const turn = new THREE.Quaternion();
 const footTurn = new THREE.Quaternion();
 const shinTurn = new THREE.Quaternion();
 
+function verticesUnder(ankle: THREE.Object3D): GroundPoint[] {
+  ankle.updateWorldMatrix(true, true);
+  const toAnkle = ankle.matrixWorld.clone().invert();
+  const vertices: GroundPoint[] = [];
+  ankle.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const position: THREE.BufferAttribute = object.geometry.getAttribute("position");
+    for (let index = 0; index < position.count; index += 1) {
+      const { z, y } = point.fromBufferAttribute(position, index).applyMatrix4(object.matrixWorld).applyMatrix4(toAnkle);
+      vertices.push({ z, y });
+    }
+  });
+  return vertices;
+}
+
 export function findGaitBody(root: THREE.Object3D): GaitBody | null {
   const [bodyPivot, spine, neck, head] = ["Body", "Spine", "Neck", "Head"].map((joint) => root.getObjectByName(`${joint}Pivot`));
   const [left, right] = ["Left", "Right"].map((side): LegJoints | null => {
     const [hip, knee, ankle] = ["Leg", "Knee", "Ankle"].map((joint) => root.getObjectByName(`${side}${joint}Pivot`));
-    return hip && knee && ankle ? { hip, knee, ankle } : null;
+    return hip && knee && ankle ? { hip, knee, ankle, footprint: verticesUnder(ankle) } : null;
   });
   return bodyPivot && spine && neck && head && left && right
     ? { root, bodyPivot, spine, neck, head, legs: [left, right] }
@@ -171,19 +190,9 @@ export function swingArms({ leftArm, rightArm, leftElbow, rightElbow }: Arms, le
   if (rightElbow) rightElbow.rotation.x = right.elbow;
 }
 
-function measureSole(ankle: THREE.Object3D): SolePoint[] {
-  const toAnkle = ankle.matrixWorld.clone().invert();
-  const vertices: { readonly z: number; readonly y: number }[] = [];
-  ankle.traverse((object) => {
-    if (!(object instanceof THREE.Mesh)) return;
-    const position: THREE.BufferAttribute = object.geometry.getAttribute("position");
-    for (let index = 0; index < position.count; index += 1) {
-      const { z, y } = point.fromBufferAttribute(position, index).applyMatrix4(object.matrixWorld).applyMatrix4(toAnkle);
-      vertices.push({ z, y });
-    }
-  });
-  const outline: typeof vertices = [];
-  for (const vertex of vertices.sort((a, b) => a.z - b.z || b.y - a.y)) {
+function measureSole(footprint: readonly GroundPoint[]): SolePoint[] {
+  const outline: GroundPoint[] = [];
+  for (const vertex of [...footprint].sort((a, b) => a.z - b.z || b.y - a.y)) {
     while (outline.length > 1) {
       const [before, last] = [outline.at(-2)!, outline.at(-1)!];
       if ((last.z - before.z) * (vertex.y - before.y) > (last.y - before.y) * (vertex.z - before.z)) break;
@@ -201,12 +210,11 @@ function measureSole(ankle: THREE.Object3D): SolePoint[] {
   return outline.map(({ z, y }, index) => ({ z, y, rolled: rolled[index]! - rolled[lowest]! + outline[lowest]!.z }));
 }
 
-export function measureLeg({ hip, knee, ankle }: LegJoints): Leg {
-  const sole = measureSole(ankle);
+export function measureLeg(joints: LegJoints): Leg {
+  const { knee, ankle } = joints;
+  const sole = measureSole(joints.footprint);
   return {
-    hip,
-    knee,
-    ankle,
+    ...joints,
     thigh: Math.hypot(knee.position.y, knee.position.z),
     shin: Math.hypot(ankle.position.y, ankle.position.z),
     shinLean: Math.atan2(ankle.position.z, -ankle.position.y),

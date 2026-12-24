@@ -104,7 +104,7 @@ export interface GroundPainter {
   field(q: Quad, cell: number, heightAt: (x: number, z: number) => number, kind: SurfaceKind, color: number): void;
 }
 
-export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "bush_b", "hedge"]);
+export const SHRUBS: ReadonlySet<string> = new Set(["bush_a", "bush_b", "hydrangea", "dogwood", "hedge"]);
 
 export const UNPAINTED: GroundPainter = { rect() {}, disc() {}, path() {}, strip() {}, field() {} };
 

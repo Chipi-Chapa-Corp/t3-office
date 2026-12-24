@@ -1,5 +1,7 @@
 import { pageValue, setPageValue } from "./pageState.ts";
 
+declare const __ASSET_VERSION__: string | undefined;
+const ASSET_QUERY = typeof __ASSET_VERSION__ === "string" ? `?v=${__ASSET_VERSION__}` : "";
 const SESSION_TOKEN_KEY = "session-token";
 
 export function setSessionToken(token: string | null): void {
@@ -39,6 +41,10 @@ export function withBasePath(path: string): string {
       ? path
       : `/.proxy${path}`;
   return appendSessionToken(proxied);
+}
+
+export function publicAssetUrl(path: string): string {
+  return withBasePath(`${path}${ASSET_QUERY}`);
 }
 
 export function buildWsUrl(path: string): string {

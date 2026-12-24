@@ -1,37 +1,26 @@
-import * as THREE from "three";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { WORLD_SCALE, buildOfficeColliders, distanceToCollider } from "@t3-office/protocol";
+import { describe, expect, it } from "vitest";
+import { WORLD_SCALE, buildOfficeColliders, defaultLook, distanceToCollider } from "@t3-office/protocol";
 import { BODY_END_RADIUS, BODY_REACH, GET_UP_MS, getFallYaw, type LyingBody, layDown, makeRoomForBody, stepFallen } from "../knockdown3d.ts";
+import { fit } from "../people/testing/pokes.ts";
 import { OVER_THE_BAR } from "../things/crash.ts";
-import { cloneModel, loadModel } from "../modelLoader.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { createMap } from "./testing/officeMap.ts";
-import { stubBrowser } from "./testing/realModels.ts";
 
 const DT = 1 / 60;
 
-beforeAll(async () => {
-  stubBrowser();
-  await loadModel("player");
-});
-afterAll(() => {
-  vi.unstubAllGlobals();
-});
-
 describe("a stunned person", () => {
-  it.each([false, true])("ends up on their back on the floor, lies there and is standing again when the stun ends (thrown forward: %s)", (fallsForward) => {
-    const person = cloneModel("player")!;
-    person.scale.setScalar(1.12);
-    const bodyPivot = person.getObjectByName("BodyPivot")!;
-    bodyPivot.rotation.order = "YXZ";
+  const falls = (["petite", "average", "towering"] as const).flatMap((height) => [false, true].map((fallsForward) => ({ height, fallsForward })));
+
+  it.each(falls)("ends up on their back on the floor, lies there and is standing again when the stun ends (%o)", ({ height, fallsForward }) => {
+    const { skeleton, extent } = fit({ ...defaultLook("someone"), height });
+    const bodyPivot = skeleton.body;
     bodyPivot.rotation.y = 0.7;
     let isFalling = true;
     const measure = (fallen: number) => {
       bodyPivot.rotation.x = 0;
       bodyPivot.position.y = 0;
       layDown(bodyPivot, fallen, fallsForward && isFalling);
-      person.updateMatrixWorld(true);
-      return new THREE.Box3().setFromObject(person, true);
+      return extent();
     };
     const standing = measure(0);
     expect(bodyPivot.position.length()).toBe(0);
