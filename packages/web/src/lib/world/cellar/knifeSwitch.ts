@@ -1,3 +1,4 @@
+import { CatmullRomCurve3, Vector3 } from "three";
 import type { Carver } from "../carver.ts";
 import { blend, type Vec } from "../sculptor.ts";
 import { BRASS, CREAM, IRON, LIT, SIDES, STEEL, TAU, turned, UP } from "../shopJoinery.ts";
@@ -37,6 +38,11 @@ export function screw(a: Carver, at: Vec, color = STEEL, radius = 0.008): void {
   });
 }
 
+export function wire(a: Carver, path: readonly Vec[], radius: number, color: number): void {
+  const bends = new CatmullRomCurve3(path.map((spot) => new Vector3(...spot)));
+  a.tube(bends.getPoints((path.length - 1) * 4).map(({ x, y, z }): Vec => [x, y, z]), radius, color, 7);
+}
+
 function nut(a: Carver, at: Vec, turn: Vec): void {
   a.at(at, turn, () => {
     turned(a, [[0.015, 0], [0.015, 0.002], [0.01, 0.002]], [0, 0, 0], STEEL, 12);
@@ -67,7 +73,7 @@ function jaws(a: Carver, out: number, up: 1 | -1, metal: number): void {
         a.box([0.004, 0.018, 0.04], [leaf * 0.0125, -deep - 0.007, 0], blend(metal, 0xffffff, 0.3), 0, { turn: [0, 0, leaf * 0.45] });
       }
     });
-    if (up > 0) a.tube([[side * APART, -0.036, z + 0.05], [side * APART, -0.036, z + 0.075], [side * 0.034, -0.02, z + 0.11], [side * 0.026, -0.006, LEVER.lamp - 0.06]], 0.0055, WIRES[side < 0 ? 0 : 1], 7);
+    if (up > 0) wire(a, [[side * APART, -0.036, z + 0.05], [side * APART, -0.036, z + 0.075], [side * 0.034, -0.02, z + 0.11], [side * 0.026, -0.006, LEVER.lamp - 0.06]], 0.0055, WIRES[side < 0 ? 0 : 1]);
   }
 }
 

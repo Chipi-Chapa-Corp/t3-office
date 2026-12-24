@@ -2,7 +2,7 @@ import { type Lever, LEVERS } from "@t3-office/protocol";
 import { Carver } from "../carver.ts";
 import { blend, type Vec } from "../sculptor.ts";
 import { along, BRASS, CREAM, LIT, SIDES, STEEL, UP } from "../shopJoinery.ts";
-import { cable, makersPlate, numberTag, OUTWARDS, screw, switchBase, switchHandle, pilotLamp } from "./knifeSwitch.ts";
+import { cable, makersPlate, numberTag, OUTWARDS, screw, switchBase, switchHandle, pilotLamp, wire } from "./knifeSwitch.ts";
 import { PARTY_COLORS } from "./partyColors.ts";
 import { BALL, FACE, LEVER, LEVER_ACROSS } from "./leverPlan.ts";
 
@@ -64,7 +64,7 @@ function oddSwitch(a: Carver, x: number): void {
   }
   a.at([0, FACE.panel - FACE.plank, 0], [0, 0, 0], () => SIGNS.laundry(a, x, SIGN_AT));
   a.at([x, -FACE.plank, 0], [0, 0, 0], () => switchBase(a, FACE.plank));
-  a.tube([[x + 0.02, -0.02, 1.95], [x - 0.015, -0.012, 2.12], [x + 0.03, -0.008, 2.3], [x + 0.005, -0.008, 2.5], [x + 0.035, -0.008, 2.8]], 0.009, 0x9a3b34, 8);
+  wire(a, [[x + 0.02, -0.02, 1.95], [x - 0.015, -0.012, 2.12], [x + 0.03, -0.008, 2.3], [x + 0.005, -0.008, 2.5], [x + 0.035, -0.008, 2.8]], 0.009, 0x9a3b34);
   for (const [across, z] of [[-0.004, 2.16], [0.026, 2.32], [0.012, 2.56]] as const) a.at([x + across, -0.008, z], [0, 0, Math.PI], () => a.ring(0.011, 0.0022, [0, 0, 0], STEEL, 8, 5, [0, 0, 0], Math.PI));
 }
 
