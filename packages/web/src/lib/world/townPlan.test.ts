@@ -5,13 +5,15 @@ import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { MODELS, stubBrowser } from "../physics/testing/realModels.ts";
 import { EDGE_MARGIN, PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
+import { ACCENTS } from "./accents.ts";
 import { SIGNS } from "./houseRow.ts";
 import { ROAD_Y } from "./levels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
-import { boundsOf, type Building, type BuildingKind, inQuad, type Quad, toWorldSpot } from "./plan.ts";
+import { boundsOf, type Building, type BuildingKind, inQuad, overlaps, padded, type Quad, toWorldSpot } from "./plan.ts";
 
 const TOUCHING = 0.12;
 const ARM_REACH = 1.6;
+const CLEAR_OF_VIEW = 15;
 const BESIDE_ROAD = 14;
 const SPANS_THE_ROAD: ReadonlySet<BuildingKind> = new Set(["gate", "skybridge"]);
 const LANDMARKS: ReadonlySet<BuildingKind> = new Set(["gate", "church", "water_tower", "skybridge", "barn"]);
@@ -113,6 +115,14 @@ describe.each([["a new office", 0], ["three rooms", 3], ["eight rooms", 8]] as c
       });
     });
     expect(plain.map(({ axis, at }) => `${axis} ${at.toFixed(1)}`)).toEqual([]);
+  });
+
+  it("keeps the tall accents of the skyline out of the view down every long street", () => {
+    const { buildings, gates } = place.plan;
+    const accents = buildings.filter(({ kind }) => kind in ACCENTS);
+    const views = gates.map(({ axis, from, to }): Quad => padded(axis === "x" ? { x0: -Infinity, x1: Infinity, z0: from, z1: to } : { x0: from, x1: to, z0: -Infinity, z1: Infinity }, CLEAR_OF_VIEW));
+    expect(accents.length).toBe(Object.keys(ACCENTS).length);
+    expect(accents.filter((b) => views.some((view) => overlaps(boundsOf(b, [-b.w / 2, b.w / 2], [-b.d, 0]), view))).map(({ kind }) => kind)).toEqual([]);
   });
 
   it("lets a walker reach every seat and stall and step into every shop from the kerb of the office", () => {

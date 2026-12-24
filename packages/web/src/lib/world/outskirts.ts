@@ -1,13 +1,13 @@
 import { designPlot } from "./houseRow.ts";
 import { FRONT } from "./levels.ts";
-import type { Building, LandmarkKind } from "./plan.ts";
+import type { AccentKind, Building, LandmarkKind } from "./plan.ts";
 import type { TownPlan } from "./townPlan.ts";
 
 export function layOutskirts(town: TownPlan, centerZ: number): void {
   const { wo, wi, no, ni, si, so, cityEnd, eastEnd, squareWest, upperNorth, gardenSouth, westStreetWest } = town.lines;
   const { rnd } = town;
   const back = upperNorth - 13;
-  const landmark = (kind: LandmarkKind, x: number, z: number, rotY: number, w: number, d: number, color: number) => {
+  const landmark = (kind: LandmarkKind | AccentKind, x: number, z: number, rotY: number, w: number, d: number, color: number) => {
     const building: Building = { ...designPlot("civic", rnd), kind, x, z, rotY, w, d, color };
     town.buildings.push(building);
   };
@@ -16,18 +16,22 @@ export function layOutskirts(town: TownPlan, centerZ: number): void {
   landmark("water_tower", wo - 5.8, gardenSouth + 6.4, 0, 5.6, 5.6, 0xa8674f);
   landmark("skybridge", westStreetWest - 3, (si + so) / 2, Math.PI / 2, 9.4, 2.8, 0x9c7a68);
   landmark("barn", cityEnd + 34, so + 9, Math.PI, 8, 11, 0xa8473a);
-  town.skyline([wi + 19, back], [wi + 58, back], "tower");
-  town.skyline([wi + 62, back - 9], [cityEnd - 8, back - 9], "tower");
-  town.skyline([westStreetWest + 6, back], [wo - 6, back], "tower");
-  town.skyline([westStreetWest - 14, si - 11], [westStreetWest - 14, ni + 11], "tower");
-  town.skyline([cityEnd - 26, gardenSouth + 14], [wi + 8, gardenSouth + 14], "tower");
-  town.skyline([wo - 14, so + 24], [westStreetWest, so + 24], "tower");
+  landmark("cathedral", (westStreetWest + wo) / 2, back, 0, 18, 30, 0xcfc5b3);
+  landmark("opera", wi + 52, back - 2, 0, 24, 18, 0xd8d0c4);
+  landmark("belfry", westStreetWest - 14, (ni + si) / 2, Math.PI / 2, 12, 10, 0x9c5a44);
+  landmark("brewery", wi + 36, gardenSouth + 14, Math.PI, 18, 10, 0x8d5545);
+  town.skyline([wi + 19, back], [wi + 58, back], 0);
+  town.skyline([wi + 62, back - 9], [cityEnd - 8, back - 9], 0);
+  town.skyline([westStreetWest + 6, back], [wo - 6, back], 0);
+  town.skyline([westStreetWest - 14, si - 11], [westStreetWest - 14, ni + 11], 0);
+  town.skyline([cityEnd - 26, gardenSouth + 14], [wi + 8, gardenSouth + 14], 0);
+  town.skyline([wo - 14, so + 24], [westStreetWest, so + 24], 0);
   for (const [i, depth] of [15, 31].entries()) {
-    town.skyline([wi + 8 + i * 5, back - 9 - depth], [cityEnd - 26 - i * 18, back - 9 - depth], "far");
-    town.skyline([westStreetWest - 20, back - depth], [wo - 5, back - depth], "far");
-    for (const [from, to] of [[si - 3, ni + 3], [no - 3, no - 50]] as const) town.skyline([westStreetWest - 16 - depth, from], [westStreetWest - 16 - depth, to], "far");
-    town.skyline([cityEnd - 34 - i * 12, gardenSouth + 16 + depth], [wi + 8, gardenSouth + 16 + depth], "far");
-    town.skyline([wo - 10, so + 26 + depth], [squareWest - 40, so + 26 + depth], "far");
+    town.skyline([wi + 8 + i * 5, back - 9 - depth], [cityEnd - 26 - i * 18, back - 9 - depth], i + 1);
+    town.skyline([westStreetWest - 20, back - depth], [wo - 5, back - depth], i + 1);
+    for (const [from, to] of [[si - 3, ni + 3], [no - 3, no - 50]] as const) town.skyline([westStreetWest - 16 - depth, from], [westStreetWest - 16 - depth, to], i + 1);
+    town.skyline([cityEnd - 34 - i * 12, gardenSouth + 16 + depth], [wi + 8, gardenSouth + 16 + depth], i + 1);
+    town.skyline([wo - 10, so + 26 + depth], [squareWest - 40, so + 26 + depth], i + 1);
   }
 
   const meadow = cityEnd + 8;

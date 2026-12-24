@@ -154,13 +154,17 @@ export function lookOfShopkeeper(seed: string, apronColor: Look["outerColor"]): 
   return { ...lookOfIdentity(seed), outer: "apron", outerColor: apronColor, scarf: "none", bag: "none", headphones: "none" };
 }
 
-export function lookOfIdentity(externalUserId: string): Look {
+export function randomOf(identity: string): () => number {
   let state = 2166136261;
-  for (const letter of externalUserId) state = Math.imul(state ^ letter.codePointAt(0)!, 16777619);
-  return randomLook(() => {
+  for (const letter of identity) state = Math.imul(state ^ letter.codePointAt(0)!, 16777619);
+  return () => {
     state = (state + 0x6d2b79f5) | 0;
     let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
     mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
-  });
+  };
+}
+
+export function lookOfIdentity(externalUserId: string): Look {
+  return randomLook(randomOf(externalUserId));
 }
