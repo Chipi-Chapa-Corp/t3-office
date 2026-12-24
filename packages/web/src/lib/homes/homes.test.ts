@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { BenchStore } from "../benchStore.ts";
 import { OfficeSoundEngine } from "../soundEngine.ts";
+import { standWith } from "../things/testing/standWith.ts";
 import type { Deed, Guest, LiveRoom, Moment, Piece, Room } from "../venues/venue.ts";
 import { LYING } from "../world/seatPoses.ts";
 import { type LivingVenue, raiseVenue, standPiece } from "../venues/livingVenue.ts";
@@ -23,6 +24,7 @@ const STANDING = 0.35;
 const MOST_CORNERS = 30_000;
 const ROOM: Room = { halfWidth: 3.65, back: -6.6, front: 0.76, height: 2.55, deep: 0.5, doorX: -1.5, paint: 0, seed: 1, parts: [{ x0: -3.65, x1: 3.65, z0: -6.6, z1: 0.76 }] };
 const benches = new BenchStore(() => undefined, () => 0);
+const { stage: things } = standWith([]);
 const OUT_OF_EARSHOT = new THREE.Vector3(0, 100, 0);
 const HERE = { x: 0, y: 0, z: 0, rotY: 0 };
 
@@ -148,7 +150,7 @@ describe.each([
           if (!reaches([x, z], 0.08)) continue;
           const spot = new THREE.Vector3(x, 0, z);
           const nearestSeat = Math.min(...home.seats.all.map((seat) => Math.hypot(seat.x - x, seat.z - z)));
-          home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches });
+          home.step({ dt: 1 / 60, clock: 1000, hour: 12, day: 1, focus: OUT_OF_EARSHOT, visitors: [{ id: "you", name: "you", spot, yaw: 0, seat: null }], selfId: "you", sounds, benches, things });
           for (const at of [...missed.values()]) {
             const found = home.deedNear(spot, Math.atan2(at[0] - x, at[2] - z));
             if (found && found.away < nearestSeat) missed.delete(placeOf(found));
