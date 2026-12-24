@@ -1,5 +1,5 @@
 import { DECK, ENTRANCE, MALL, RAILING, SIDE_DOOR, STAIRWELL, VAULT, WELL } from "../../../venues/mall/mallPlan.ts";
-import { GLAZING } from "../../facadeShader.ts";
+import { GLAZING } from "../../windows.ts";
 import { BLANK, type Finish, fromLeft, type Opening } from "../../masonry.ts";
 import type { Building } from "../../plan.ts";
 import { seeded } from "../../random.ts";
