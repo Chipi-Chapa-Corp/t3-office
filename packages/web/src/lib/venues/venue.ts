@@ -2,6 +2,8 @@ import type { Bench, SolidShape } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { KeeperPose } from "../world/keeper.ts";
+import type { Fixture } from "../world/kitBatch.ts";
+import type { PackedKit } from "../world/kitFormat.ts";
 import type { Placement } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { SeatPose } from "../world/seatPoses.ts";
@@ -81,11 +83,15 @@ export interface LiveRoom<Moving extends string = string> {
   offer(deed: Deed): void;
   bend(guest: Guest, bend: (skeleton: Skeleton) => void): void;
   direct(at: Vec, pose: KeeperPose): void;
+  hang(fixture: Fixture): void;
+  inRoom(spot: THREE.Vector3): Vec;
 }
 
 export interface Guest {
   readonly id: string;
+  readonly name: string;
   readonly at: Vec;
+  readonly facing: number;
   readonly seat: string | null;
   readonly isYou: boolean;
 }
@@ -96,6 +102,7 @@ export interface Moment {
   readonly hour: number;
   readonly day: number;
   readonly guests: readonly Guest[];
+  readonly passers: readonly Guest[];
   readonly held: ReadonlySet<string>;
 }
 
