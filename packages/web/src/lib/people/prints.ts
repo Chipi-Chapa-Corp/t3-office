@@ -84,6 +84,57 @@ const MOTIFS: Readonly<Record<Motif, (printer: Printer) => void>> = {
     printer.patch(oval(-0.2, 0.24, 0.14), printer.deep, 1.7);
     printer.line(steps(-1.75, 1.75, 16).map((turn): Spot => [Math.sin(turn) * 1.08, -Math.cos(turn) * 0.24 + Math.sin(turn) * 0.32]), 0.075, printer.pale, 2);
   },
+  stonks(printer) {
+    printer.line([[-0.92, -0.58], [-0.32, 0.04], [0.06, -0.22], [0.84, 0.66]], 0.16, printer.ink);
+    printer.patch([[0.36, 0.68], [0.92, 0.72], [0.86, 0.18]], printer.pale, 1.8);
+  },
+  triforce(printer) {
+    printer.patch([[-0.44, 0.02], [0, 0.78], [0.44, 0.02]], printer.ink);
+    printer.patch([[-0.9, -0.74], [-0.46, 0.02], [-0.02, -0.74]], printer.ink);
+    printer.patch([[0.02, -0.74], [0.46, 0.02], [0.9, -0.74]], printer.ink);
+  },
+  amogus(printer) {
+    const { topColor } = printer.tailor.body.look;
+    printer.patch([[-0.56, -0.78], [-0.56, 0.32], [-0.32, 0.74], [0.32, 0.74], [0.56, 0.32], [0.56, -0.78], [0.16, -0.78], [0.16, -0.4], [-0.16, -0.4], [-0.16, -0.78]], printer.ink);
+    printer.patch([[-0.76, -0.34], [-0.56, -0.34], [-0.56, 0.24], [-0.76, 0.24]], printer.deep);
+    printer.patch([[-0.1, 0.16], [0.54, 0.16], [0.54, 0.46], [-0.1, 0.46]], printer.pale, 2);
+    printer.patch([[-0.04, 0.22], [0.48, 0.22], [0.48, 0.4], [-0.04, 0.4]], topColor, 2.5);
+  },
+  answer42(printer) {
+    printer.line([[-0.84, 0.64], [-0.84, -0.02], [-0.18, -0.02]], 0.14, printer.ink);
+    printer.line([[-0.34, 0.64], [-0.34, -0.66]], 0.14, printer.ink);
+    printer.line([[0.12, 0.46], [0.48, 0.66], [0.84, 0.46], [0.84, 0.18], [0.14, -0.62], [0.86, -0.62]], 0.14, printer.pale);
+  },
+  portal(printer) {
+    printer.line(turns(18).map((turn): Spot => [-0.42 + Math.sin(turn) * 0.42, Math.cos(turn) * 0.72]), 0.13, printer.pale);
+    printer.line(turns(18).map((turn): Spot => [0.42 + Math.sin(turn) * 0.42, Math.cos(turn) * 0.72]), 0.13, printer.ink, 1.8);
+  },
+  doge(printer) {
+    const { topColor } = printer.tailor.body.look;
+    printer.patch(oval(0, -0.08, 0.78, 0.68), printer.ink);
+    for (const side of SIDES) {
+      printer.patch([[side * 0.28, 0.42], [side * 0.68, 0.88], [side * 0.76, 0.26]], printer.ink);
+      printer.patch(oval(side * 0.3, 0.08, 0.09, 0.09), topColor, 2);
+    }
+    printer.patch(oval(0, -0.22, 0.38, 0.28), printer.pale, 1.7);
+    printer.patch(oval(0, -0.14, 0.13, 0.09), topColor, 2.3);
+  },
+  hallows(printer) {
+    printer.line([[0, 0.84], [-0.88, -0.68], [0.88, -0.68], [0, 0.84]], 0.1, printer.ink);
+    printer.line(turns(18).map((turn): Spot => [Math.sin(turn) * 0.44, -0.18 + Math.cos(turn) * 0.44]), 0.09, printer.pale, 1.6);
+    printer.line([[0, 0.84], [0, -0.68]], 0.09, printer.ink, 2.2);
+  },
+  deadlock(printer) {
+    printer.line(turns(18).map((turn): Spot => [Math.sin(turn) * 0.72, Math.cos(turn) * 0.72]), 0.11, printer.ink);
+    printer.patch(oval(0, 0, 0.32), printer.pale, 1.8);
+    printer.line([[-0.96, 0], [0.96, 0]], 0.08, printer.deep, 2.3);
+  },
+  valheim(printer) {
+    printer.line([[0, 0.86], [0, -0.84]], 0.13, printer.ink);
+    printer.line([[-0.56, 0.44], [0.56, -0.34]], 0.11, printer.pale, 1.6);
+    printer.line([[0.56, 0.44], [-0.56, -0.34]], 0.11, printer.pale, 1.6);
+    printer.line([[-0.38, 0.68], [0, 0.86], [0.38, 0.68]], 0.1, printer.ink, 2.2);
+  },
 };
 
 export function canShowPrint({ top, bottom, outer }: Look): boolean {

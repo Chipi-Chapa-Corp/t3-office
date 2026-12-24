@@ -111,32 +111,23 @@ describe("T3 Office security lockdown & durability", () => {
     );
     expect(authedStatus.status).toBe(200);
 
-    const welcome = await new Promise<{ selfId: string; avatars: Array<{ id: string; name: string }> }>(
-      (resolve, reject) => {
-        const ws = new WebSocket(
-          `ws://127.0.0.1:${office.port}/ws/room?token=${encodeURIComponent(memberJson.sessionToken!)}`,
-        );
-        ws.on("open", () => {
-          ws.send(
-            JSON.stringify({
-              type: "join",
-              name: "SpoofedOwner",
-              externalUserId: "discord:111111",
-            }),
-          );
-        });
+    const spoofed = JSON.stringify({ type: "join", name: "SpoofedOwner", externalUserId: "discord:111111" });
+    const room = `ws://127.0.0.1:${office.port}/ws/room?token=${encodeURIComponent(memberJson.sessionToken!)}`;
+    for (const [url, firstMessage] of [[room, spoofed], [`${room}&join=${encodeURIComponent(spoofed)}`, null]] as const) {
+      const welcome = await new Promise<{ selfId: string; avatars: Array<{ id: string; name: string }> }>((resolve, reject) => {
+        const ws = new WebSocket(url);
+        ws.on("open", () => firstMessage && ws.send(firstMessage));
         ws.on("message", (raw) => {
-          const msg = JSON.parse(raw.toString()) as { type: string; selfId?: string; avatars?: Array<{ id: string; name: string }> };
-          if (msg.type === "welcome") {
-            ws.close();
-            resolve({ selfId: msg.selfId!, avatars: msg.avatars! });
-          }
+          const msg = JSON.parse(raw.toString()) as { type: string; selfId: string; avatars: Array<{ id: string; name: string }> };
+          if (msg.type !== "welcome") return;
+          ws.close();
+          resolve(msg);
         });
         ws.on("error", reject);
-      },
-    );
-    expect(welcome.selfId).toBe("u:discord:777");
-    expect(welcome.avatars.find((a) => a.id === "u:discord:777")?.name).toBe("RealMember");
+      });
+      expect(welcome.selfId).toBe("u:discord:777");
+      expect(welcome.avatars.find((a) => a.id === "u:discord:777")?.name).toBe("RealMember");
+    }
   });
 
   it("keeps the session inside Discord's iframe and prefers the token of the current sign-in", () => {
@@ -231,6 +222,7 @@ describe("T3 Office security lockdown & durability", () => {
       furniture: [],
       archivedRooms: [],
       roomSlots: {},
+      cubicleSeats: {},
     };
     store.save(goodState);
     store.save(goodState);
@@ -253,6 +245,7 @@ describe("T3 Office security lockdown & durability", () => {
       furniture: [],
       archivedRooms: [],
       roomSlots: {},
+      cubicleSeats: {},
     });
     expect(fs.readFileSync(file, "utf8")).toBe("{corrupt again");
   });

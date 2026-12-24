@@ -4,6 +4,7 @@ import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { bakePack } from "./bake/bakeModels.ts";
+import { venuePacks } from "./bake/venuePacks.ts";
 import { MODEL_PACKS, type PackName } from "./src/lib/models/modelKeys.ts";
 
 function computeAssetsHash(publicDir: string): string {
@@ -63,7 +64,7 @@ function emitFrontendBuildManifest(): Plugin {
       for (const [fileName, output] of Object.entries(bundle)) {
         if (output.type === "chunk") {
           hash.update(fileName);
-          if (output.isEntry) {
+          if (output.isEntry && output.name === "index") {
             entryJs = `/${fileName.replace(/^\/+/, "")}`;
             hash.update(output.code);
           }
@@ -85,15 +86,34 @@ function emitFrontendBuildManifest(): Plugin {
   };
 }
 
+function runEarlyScriptFirst(): Plugin {
+  let base: string;
+  return {
+    name: "run-early-script-first",
+    apply: "build",
+    configResolved(config) {
+      base = config.base;
+    },
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, { bundle }) {
+        const early = Object.values(bundle!).find((output) => output.type === "chunk" && output.isEntry && output.name === "early")!;
+        return [{ tag: "script", attrs: { type: "module", async: true, crossorigin: true, src: base + early.fileName }, injectTo: "head-prepend" }];
+      },
+    },
+  };
+}
+
 export default defineConfig({
   define: {
     __ASSET_VERSION__: JSON.stringify(assetVersion),
   },
-  plugins: [react(), serveModelPacks(), emitFrontendBuildManifest()],
+  plugins: [react(), serveModelPacks(), venuePacks(), emitFrontendBuildManifest(), runEarlyScriptFirst()],
   esbuild: { charset: "ascii" },
   build: {
     target: ["chrome110", "edge110", "firefox115", "safari16"],
     rollupOptions: {
+      input: { index: path.resolve(import.meta.dirname, "index.html"), early: path.resolve(import.meta.dirname, "src/early.ts") },
       preserveEntrySignatures: "exports-only",
       output: {
         manualChunks(id) {

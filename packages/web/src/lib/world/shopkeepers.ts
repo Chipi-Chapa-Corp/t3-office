@@ -25,12 +25,13 @@ export class Shopkeepers {
 
   step(shops: Shops, crowd: Crowd, people: readonly THREE.Vector3[], focus: THREE.Vector3, seconds: number, dt: number): void {
     for (const shop of this.#staff.keys()) if (!shops.list.includes(shop)) this.#dismiss(shop);
-    for (const [i, shop] of shops.list.entries()) {
-      if (Math.hypot(shop.x - focus.x, shop.z - focus.z) > SEEN_WITHIN) {
+    for (const shop of shops.list) {
+      const post = shops.postIn(shop);
+      if (!post || Math.hypot(shop.x - focus.x, shop.z - focus.z) > SEEN_WITHIN) {
         this.#dismiss(shop);
         continue;
       }
-      const { keeper, person } = this.#staff.get(shop) ?? this.#employ(shop, shops.posts[i]!, crowd);
+      const { keeper, person } = this.#staff.get(shop) ?? this.#employ(shop, post, crowd);
       const { yaw, headYaw, headPitch, isWaving, right, left } = keeper.step(people.filter(({ x, z }) => shops.roomAt(x, z) === shop), seconds, dt);
       const { root, body, head, rightArm, rightElbow, leftArm, leftElbow } = person.skeleton;
       person.isWaving = isWaving;

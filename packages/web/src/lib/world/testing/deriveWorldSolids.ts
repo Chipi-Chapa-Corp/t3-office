@@ -10,7 +10,7 @@ import { TREE_FORMS } from "../trees.ts";
 import { FAR } from "../vehicles/catalog.ts";
 
 const TREES: ReadonlySet<string> = new Set([...Object.keys(TREE_FORMS), "street_tree"]);
-const POTTED: ReadonlySet<string> = new Set(["window_plants", "flower_steps", "palm_pot", "till_counter", "cafe_table", "tea_table"]);
+const POTTED: ReadonlySet<string> = new Set(["window_plants", "flower_steps", "palm_pot", "till_counter", "cafe_table"]);
 const SQUARE_VOLUMES: ReadonlySet<string> = new Set(["hedge", "pavement_menu"]);
 const ROUND_VOLUMES: ReadonlySet<string> = new Set([...[...SHRUBS].filter((name) => !SQUARE_VOLUMES.has(name)), "topiary", "small_plant", "fountain", "windmill", "hydrant"]);
 const BRANCHES_FROM = 0.9 / KIT_UNIT;
