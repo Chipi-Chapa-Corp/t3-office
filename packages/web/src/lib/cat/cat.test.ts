@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { carveCat } from "../../../bake/bakeCat.ts";
-import type { CatBone } from "./anatomy.ts";
+import { FABRICS, type PackedFigure } from "../people/form.ts";
+import { CAT_BONES, type CatBone } from "./anatomy.ts";
 import { type CatForms, packCat, unpackCat } from "./catPack.ts";
 import { GAITS, type Pace, stride } from "./gait.ts";
 import { RESTS } from "./poses.ts";
@@ -47,6 +48,34 @@ describe("the office cat", () => {
     const coloursOf = (tones: Uint8Array) => new Set(Array.from({ length: tones.length / 4 }, (_, v) => tones.subarray(v * 4, v * 4 + 3).join()));
     const sewn = coloursOf(sewCat().tone);
     expect([...coloursOf(tone)].filter((colour) => !sewn.has(colour))).toEqual([]);
+  }, 20_000);
+
+  it("takes the light on her face as the uncut one does", () => {
+    const whole = sewCat();
+    const isFace = ({ skin, tone }: PackedFigure, v: number) => skin[v * 4] === CAT_BONES.indexOf("head") && tone[v * 4 + 3] === FABRICS.indexOf("hair");
+    const [spot, corner, light, shine] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const uncut = Array.from(new Set(whole.index)).filter((v) => isFace(whole, v));
+    const { position, normal, index } = forms.near;
+    let [missed, seen] = [0, 0];
+    for (let i = 0; i < index.length; i += 9) {
+      const corners = Array.from(index.subarray(i, i + 3));
+      if (!corners.every((v) => isFace(forms.near, v))) continue;
+      for (const vector of [spot, light]) vector.set(0, 0, 0);
+      for (const v of corners) {
+        spot.add(corner.fromArray(position, v * 4));
+        light.add(corner.fromArray(normal, v * 4));
+      }
+      spot.divideScalar(3);
+      const [a, b, c] = corners.map((v) => new THREE.Vector3().fromArray(position, v * 4)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+      const size = new THREE.Triangle(a, b, c).getArea();
+      const [nearest] = uncut.reduce<readonly [number, number]>((best, v) => {
+        const distance = corner.fromArray(whole.position, v * 4).distanceToSquared(spot);
+        return distance < best[1] && shine.fromArray(whole.normal, v * 4).dot(light) > 0 ? [v, distance] : best;
+      }, [-1, Infinity]);
+      missed += shine.fromArray(whole.normal, nearest * 4).angleTo(light) * size;
+      seen += size;
+    }
+    expect(THREE.MathUtils.radToDeg(missed / seen)).toBeLessThan(6);
   }, 20_000);
 
   it.each(Object.keys(RESTS) as (keyof typeof RESTS)[])("rests on the floor and never in it: %s", (name) => {
