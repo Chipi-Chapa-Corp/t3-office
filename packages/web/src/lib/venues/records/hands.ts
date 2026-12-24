@@ -66,8 +66,8 @@ export class Hands {
 
   #carry(name: string, guest: Guest, recording: Recording): void {
     const { at: [across, up, out], facing } = guest;
-    const lie = new THREE.Vector3(0, CHEST, 0).applyEuler(new THREE.Euler(TILTS, facing + Math.PI, 0, "YXZ"));
-    this.#room.move(name, { ...sleeveFor(recording), at: [across + Math.sin(facing) * AHEAD - lie.x, up + UP - lie.y, out + Math.cos(facing) * AHEAD - lie.z], turn: facing + Math.PI, pitch: TILTS });
+    const lie = new THREE.Vector3(0, CHEST, 0).applyEuler(new THREE.Euler(TILTS, facing, 0, "YXZ"));
+    this.#room.move(name, { ...sleeveFor(recording), at: [across - Math.sin(facing) * AHEAD - lie.x, up + UP - lie.y, out - Math.cos(facing) * AHEAD - lie.z], turn: facing, pitch: TILTS });
     this.#room.bend(guest, holdSleeve);
   }
 

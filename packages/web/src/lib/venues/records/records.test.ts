@@ -4,8 +4,11 @@ import { describe, expect, it } from "vitest";
 import { SAMPLE_RATE } from "../../audio/dsp.ts";
 import { SCORES } from "../../audio/music.ts";
 import { KIT_UNIT } from "../../world/kitFormat.ts";
+import type { Vec } from "../../world/sculptor.ts";
 import { wrapGeometry } from "../../world/testing/kitModels.ts";
+import type { Guest } from "../venue.ts";
 import { Crate } from "./crate.ts";
+import { before, standsAt } from "./layout.ts";
 import { hasPin, NO_PINS, playPins, readPins, STEP_SECONDS, STEPS, TEETH, togglePin, writePins } from "./pins.ts";
 import { readRecording, TEMPOS, titleOf, writeRecording } from "./recording.ts";
 import { SHELL } from "./shell.ts";
@@ -21,6 +24,16 @@ describe("the floor", () => {
     const turns = Array.from({ length: 180 }, (_, i) => (i / 90) * Math.PI);
     expect(turns.filter((turn) => !isFloorAt(PIT.rim)(turn))).toEqual([]);
     expect(turns.filter(isFloorAt(PIT.wall))).toEqual([]);
+  });
+});
+
+describe("a visitor", () => {
+  it("is served by what they stand before and look at, not by what is behind their back", () => {
+    const visitor = (at: Vec, facing: number): Guest => ({ id: "ann", name: "Ann", at, facing, seat: null, isYou: true });
+    const crate = before([0, 0, -3], 0);
+    expect(standsAt(visitor(crate.at, 0), crate)).toBe(true);
+    expect(standsAt(visitor(crate.at, Math.PI), crate)).toBe(false);
+    expect(standsAt(visitor([0, 0, -6], 0), crate)).toBe(false);
   });
 });
 

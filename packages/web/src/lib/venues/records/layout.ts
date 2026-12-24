@@ -31,7 +31,7 @@ export function standsAt({ at: [across, , out], facing }: Guest, { at, facing: w
   return Math.hypot(across - at[0], out - at[2]) < REACH && Math.cos(facing - wanted) > LOOKS_AT;
 }
 
-export const before = ([across, up, out]: Vec, turn: number, off: number = STANDS_OFF): Stand => ({ at: [across + Math.sin(turn) * off, up, out + Math.cos(turn) * off], facing: turn + Math.PI });
+export const before = ([across, up, out]: Vec, turn: number, off: number = STANDS_OFF): Stand => ({ at: [across + Math.sin(turn) * off, up, out + Math.cos(turn) * off], facing: turn });
 
 export interface FilledBin {
   readonly at: Vec;
