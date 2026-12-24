@@ -83,7 +83,7 @@ describe("birds in the trees", () => {
     };
     pass(20, () => undefined);
     const homes = new Set<number>();
-    let last = spots();
+    let last: readonly THREE.Vector3[] = spots();
     pass(60, (now) => {
       expect(now.filter((at, i) => at.distanceTo(last[i]!) > 1e-6).length).toBeLessThanOrEqual(1);
       for (const { y } of now) expect(y).toBeLessThan(0.1);
