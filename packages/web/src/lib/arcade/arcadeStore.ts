@@ -83,8 +83,7 @@ export class ArcadeStore {
     return !this.#own || (this.#own.run.game.isOver && performance.now() - this.#playedAt > REST_MS);
   }
 
-  start(machine: string, by: string): void {
-    const seed = 1 + Math.floor(Math.random() * LARGEST_SEED);
+  start(machine: string, by: string, seed = 1 + Math.floor(Math.random() * LARGEST_SEED)): void {
     this.#own = new LiveRun({ by, machine, seed, tick: 0, presses: [] }, true);
     this.#runs.set(by, this.#own);
     [this.#sinceTick, this.#untold, this.#toldUntil] = [0, [], 0];

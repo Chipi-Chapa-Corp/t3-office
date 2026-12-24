@@ -38,7 +38,7 @@ function supportsNear({ x, z }: Pick<Wish, "x" | "z">, { supports, groundAt }: P
   const high = groundAt(x, z) + LOWEST;
   return nearbyColliders({ colliders: supports }, { x, z }, REACH)
     .map((support) => ({ support, gap: distanceToCollider(support, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE }))
-    .filter(({ support, gap }) => support.top > high && gap < REACH)
+    .filter(({ support, gap }) => support.top > high && support.bottom < high && gap < REACH)
     .sort((a, b) => a.gap - b.gap)
     .slice(0, MOST_SUPPORTS)
     .map(({ support }) => support);
@@ -81,11 +81,11 @@ function leanAt(spec: ThingSpec, { rest }: Leaning, { columns, rows, outs, span 
   return null;
 }
 
-function isClear(spec: ThingSpec, spot: ThingSpot, support: Collider, { obstaclesNear, groundAt }: LeaningWorld): boolean {
+function isClear(spec: ThingSpec, spot: ThingSpot, support: Collider, { obstaclesNear, groundAt, rise }: LeaningWorld): boolean {
   const [x, y, z] = spot.at;
   const own = collideThing(spec, { ...spot, at: [x - toward.x * FREE, y, z - toward.z * FREE] });
-  const floor = Math.max(0, groundAt(x, z)) + EVEN;
-  return !obstaclesNear(x, z).some((other) => other !== support && other.top > floor && own.some((part) => overlap(part, other)));
+  const floor = Math.max(rise, groundAt(x, z)) + EVEN;
+  return !obstaclesNear(x, z).some((other) => other !== support && other.top > floor && other.bottom < floor + HIGH && own.some((part) => overlap(part, other)));
 }
 
 function boxAround({ x, z }: Pick<Wish, "x" | "z">, ground: number): THREE.Box3 {
@@ -149,9 +149,9 @@ export function findLean(spec: ThingSpec, wish: Wish, world: LeaningWorld): Thin
 }
 
 export function rehearseLean(spec: ThingSpec, { x, z }: Pick<Wish, "x" | "z">, world: LeaningWorld): void {
-  const { groundAt, surfaceIn, outlineOf } = world;
+  const { rise, groundAt, surfaceIn, outlineOf } = world;
   const wall = createCollider(x / WORLD_SCALE, (z + OUT) / WORLD_SCALE, REACH / WORLD_SCALE, FREE / WORLD_SCALE, groundAt(x, z) + HIGH);
-  const stage = { colliders: [], supports: [wall], obstaclesNear: () => [], groundAt, surfaceIn, outlineOf };
+  const stage = { colliders: [], supports: [wall], obstaclesNear: () => [], rise, groundAt, surfaceIn, outlineOf };
   const turns = Array.from({ length: REHEARSALS }, () => (spec.leaning ?? []).map((way) => -way.toward)).flat();
   const goOn = (steps: Search | null) => {
     const search = steps ?? (turns.length > 0 ? seekLean(spec, { x, z, yaw: turns.pop()! }, stage) : null);

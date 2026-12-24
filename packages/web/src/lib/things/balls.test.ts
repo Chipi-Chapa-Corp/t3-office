@@ -33,7 +33,7 @@ function shareOfHits(distance: number, pace: number): number {
   const from = new THREE.Vector3(HERE.x, 1.7, HERE.z + HAND.ahead);
   const nets = new Nets([hoopAhead(distance)]);
   const hits = Array.from({ length: 200 }, () => {
-    const path = roll({ at: from, turn: new THREE.Quaternion(), velocity: shootAt([hoop], from, 0, pace)!, spin: new THREE.Vector3() }, leather as Extract<typeof leather, { type: "round" }>, { colliders: [], hoops: [hoop], groundAt: () => 0 });
+    const path = roll({ at: from, turn: new THREE.Quaternion(), velocity: shootAt([hoop], from, 0, pace)!, spin: new THREE.Vector3() }, leather as Extract<typeof leather, { type: "round" }>, { colliders: [], hoops: [hoop], rise: 0, groundAt: () => 0 });
     return path.some(({ at }, i) => i > 0 && nets.catch(path[i - 1]!.at, at));
   });
   return hits.filter(Boolean).length / hits.length;
@@ -82,7 +82,7 @@ it("a ball bounces off the board and the ring instead of flying through them", (
     const from = new THREE.Vector3(HERE.x + (random() - 0.5) * 5, 0.5 + random() * 3, HERE.z + (random() - 0.2) * 7);
     if (touchHoop(hoop, from, 0.14, new THREE.Vector3()) > 0) continue;
     const velocity = hoop.ring.clone().add(new THREE.Vector3(random() - 0.5, random(), random() - 0.5)).sub(from).setLength(6 + random() * 8);
-    const path = roll({ at: from, turn: new THREE.Quaternion(), velocity, spin: new THREE.Vector3() }, { type: "round", radius: 0.14, bounce: 0.76, drag: 1.2 }, { colliders: [], hoops: [hoop], groundAt: () => 0 });
+    const path = roll({ at: from, turn: new THREE.Quaternion(), velocity, spin: new THREE.Vector3() }, { type: "round", radius: 0.14, bounce: 0.76, drag: 1.2 }, { colliders: [], hoops: [hoop], rise: 0, groundAt: () => 0 });
     const depths = path.map(({ at }) => touchHoop(hoop, new THREE.Vector3(...at), 0.14, new THREE.Vector3()));
     expect(Math.max(...depths)).toBeLessThan(0.07);
     if (Math.max(...depths) > -0.05) touched += 1;
