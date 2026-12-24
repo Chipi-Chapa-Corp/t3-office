@@ -1,5 +1,5 @@
 import { gzipSync } from "node:zlib";
-import { type Collider, distanceToCollider, WORLD_SCALE } from "@t3-office/protocol";
+import { BODY_SLAB, type Collider, distanceToCollider, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bakeVenue } from "../../../bake/bakeVenue.ts";
@@ -130,7 +130,7 @@ describe.each(VENUES.map(({ name, trade }) => [name, trade] as const))("the venu
     const { default: venue } = await venues[`./${name}/venue.ts`]!();
     const shop = shopOf(trade);
     const { pieces, seats, keeper } = venue.furnish(roomOf(shop));
-    const own = collidePieces(shop, pieces, solids);
+    const own = collidePieces(shop, pieces, solids).filter(({ bottom }) => bottom < BODY_SLAB.to);
     const reached = findReachable(shop, [...wallsOf(shop), ...own]);
     const nearest = ([across, , out]: Piece["at"]) => Math.min(...reached.map(([x, z]) => Math.hypot(x - across, z - out)));
     for (const { asset, at } of pieces.filter(({ asset }) => asset in seats)) expect(nearest(at), asset).toBeLessThan(ARM);
