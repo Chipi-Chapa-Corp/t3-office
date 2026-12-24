@@ -131,7 +131,7 @@ export async function buildVisibleWorld(layout: OfficeLayout, furniture: readonl
     standGround("office floor", layOfficeFloor(exterior.office, zones)),
     standGround("city ground", cityGround!),
     standGround("garden ground", gardenGround!),
-    ...quarters.flatMap(({ walls, ground }) => [standWalls("quarter buildings", walls), standGround("quarter ground", ground)]),
+    ...quarters.flatMap(({ walls, ground }) => [standWalls("quarter buildings", walls.flatMap(({ glimpse, ...block }) => (glimpse ? [block, glimpse] : [block]))), standGround("quarter ground", ground)]),
   );
   const stairwells = open.houses.list.map(({ building, plan }) => raiseStairwell(building, plan));
   const perches = open.houses.list.flatMap(({ building }) => (isReachedFromYard(building) ? furnishYardPerch(building) : []));

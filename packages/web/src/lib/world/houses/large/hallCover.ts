@@ -1,8 +1,6 @@
-import { MALL, WELL } from "../../../venues/mall/mallPlan.ts";
 import { MARKET } from "../../../venues/market_hall/marketPlan.ts";
 import type { BuildingKind, HallKind, Quad } from "../../plan.ts";
 
-export const ARCH_PIER = { w: 0.9, out: 0.5, foot: 0.1 } as const;
 const HIGH = 6;
 
 export interface Cover {
@@ -14,14 +12,7 @@ function around({ w, d }: { readonly w: number; readonly d: number }, relief: nu
   return { quad: { x0: -w / 2 - relief, x1: w / 2 + relief, z0: -d - relief, z1: relief }, top: HIGH };
 }
 
-const archPier = (side: number): Cover => {
-  const middle = side * (WELL.x1 + ARCH_PIER.w / 2);
-  const half = (ARCH_PIER.w + ARCH_PIER.foot) / 2;
-  return { quad: { x0: middle - half, x1: middle + half, z0: 0, z1: ARCH_PIER.out + ARCH_PIER.foot }, top: HIGH };
-};
-
 export const HALL_COVERS: Readonly<Record<HallKind, readonly Cover[]>> = {
-  shopping_centre: [around(MALL, 0.14), archPier(-1), archPier(1)],
   market_hall: [around(MARKET, 0.25)],
 };
 

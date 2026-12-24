@@ -20,7 +20,7 @@ export const SIDE_DOOR = { z0: -17, z1: -14, h: 2.8 } as const;
 export const SIDE_PASSAGE: Quad = { x0: -half, x1: HALL.x0, z0: -17.6, z1: -13.4 };
 export const BACK_PASSAGE: Quad = { x0: -12.7, x1: HALL.x0, z0: back, z1: -26 };
 
-export const LIFT = { car: { x0: -1.1, x1: 1.1, z0: -22.3, z1: -20.1 }, height: 2.5, stops: [0, 1, 2, 3] } as const;
+export const LIFT = { car: { x0: -1.1, x1: 1.1, z0: -22.3, z1: -20.1 }, height: 2.5, hand: 1.15 } as const;
 export const LIFT_BRIDGE: Quad = { x0: -1.5, x1: 1.5, z0: WELL.z0, z1: LIFT.car.z0 - 0.04 };
 export const BRIDGE: Quad = { x0: WELL.x0, x1: WELL.x1, z0: -11.6, z1: -9 };
 export const LANDING: Quad = { x0: WELL.x0, x1: -3.5, z0: -13, z1: BRIDGE.z1 };

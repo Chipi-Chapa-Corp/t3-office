@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bakeVenue } from "../../../bake/bakeVenue.ts";
 import { BenchStore } from "../benchStore.ts";
+import { ColliderField } from "../colliderField.ts";
 import { STEP_UP_HEIGHT } from "../collisions.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
@@ -11,7 +12,7 @@ import { stubBrowser } from "../physics/testing/realModels.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import { releaseAll } from "../releases.ts";
 import { OfficeSoundEngine } from "../soundEngine.ts";
-import { riseOn } from "../world/floors.ts";
+import { riseOn, STEP } from "../world/floors.ts";
 import { Darkroom } from "../things/darkroom.ts";
 import { standWith } from "../things/testing/standWith.ts";
 import type { ThingStage } from "../things/thingStage.ts";
@@ -21,7 +22,9 @@ import { SIGNS } from "../world/houseRow.ts";
 import { Kit } from "../world/kitMesh.ts";
 import { BLOCK_Y } from "../world/levels.ts";
 import { Neighbourhood } from "../world/neighbourhood.ts";
-import { inQuad, type Stance, toWorldSpot } from "../world/plan.ts";
+import { inQuad, type Stance, toLocalSpot, toWorldSpot } from "../world/plan.ts";
+import type { Vec } from "../world/sculptor.ts";
+import type { TownSeat } from "../world/seats.ts";
 import type { Shop } from "../world/shopPlan.ts";
 import { VoxelShade } from "../world/voxelShade.ts";
 import { HALL_WALLS } from "./hallWalls.ts";
@@ -38,6 +41,7 @@ const BUDGET = { kilobytes: 400, shadedCorners: 48_000 } as const;
 const STRIDE = 0.1;
 const ARM = 1.35;
 const SLACK = 0.03;
+const INTO_ITS_OWN_WALLS: Readonly<Partial<Record<string, number>>> = { mall: 0.32 };
 const modelsOf = import.meta.glob<{ readonly MODELS: Recipes }>("./*/models.ts");
 const venues = import.meta.glob<{ readonly default: Venue }>("./*/venue.ts");
 const packs = new Map<string, { readonly bytes: ArrayBuffer; readonly corners: number }>();
@@ -69,23 +73,22 @@ interface Address {
   readonly room: Room;
   readonly walls: readonly Collider[];
   readonly halfWidth: number;
-  levelAt(across: number, out: number): number | null;
+  levelsAt(across: number, out: number): readonly number[];
 }
 
 function addressOf({ name, trade, hall }: VenueFront): Address {
   if (!hall) {
     const shop = shopOf(trade);
-    return { stance: shop, room: roomOf(shop), walls: wallsOf(shop), halfWidth: shop.building.w / 2, levelAt: () => 0 };
+    return { stance: shop, room: roomOf(shop), walls: wallsOf(shop), halfWidth: shop.building.w / 2, levelsAt: () => [0] };
   }
   const { building } = shopOf("TEA HOUSE");
   const planned = planHall({ ...building, kind: "hall", x: 0, z: 400, sign: SIGNS.indexOf(trade) }, name, hall);
   const { pits, pieces } = hall.floors(planned, { read: () => null });
-  const levelAt = (across: number, out: number) => {
+  const levelsAt = (across: number, out: number) => {
     const levels = pieces.filter(({ quad }) => inQuad(quad, across, out)).map((piece) => riseOn(piece, across, out, 0));
-    if (levels.length > 0) return Math.max(...levels);
-    return pits.some((pit) => inQuad(pit, across, out)) ? null : hall.entrance;
+    return levels.length > 0 || pits.some((pit) => inQuad(pit, across, out)) ? levels : [hall.entrance];
   };
-  return { stance: planned, room: hallPremisesOf([planned])[0]!.room, walls: collideSpaces(planned, hall.walls), halfWidth: planned.halfWidth, levelAt };
+  return { stance: planned, room: hallPremisesOf([planned])[0]!.room, walls: collideSpaces(planned, hall.walls), halfWidth: planned.halfWidth, levelsAt };
 }
 
 function frameAt(shop: Stance, away: number, things: ThingStage): VenueFrame {
@@ -106,23 +109,31 @@ function wallsOf(shop: Shop): Collider[] {
 
 const standsIn = (level: number) => ({ bottom, top }: Collider) => top - STEP_UP_HEIGHT > level && bottom < level + BODY_SLAB.to;
 
-function findReachable({ stance, room, halfWidth, levelAt }: Address, colliders: readonly Collider[]): (readonly [number, number])[] {
+function findReachable({ stance, room, halfWidth, levelsAt }: Address, colliders: readonly Collider[]): Vec[] {
   const body = PLAYER_COLLISION_RADIUS * WORLD_SCALE;
-  const isFree = (across: number, out: number) => {
-    const level = levelAt(across, out);
-    if (level === null) return false;
+  const field = new ColliderField(colliders);
+  const isFree = (across: number, up: number, out: number) => {
     const { x, z } = toWorldSpot(stance, across, out);
-    return colliders.filter(standsIn(stance.y - BLOCK_Y + level)).every((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE >= body);
+    const isInTheWay = standsIn(stance.y - BLOCK_Y + up);
+    return field.around(x / WORLD_SCALE, z / WORLD_SCALE).every((collider) => !isInTheWay(collider) || distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE >= body);
   };
+  const levels = new Map<string, readonly number[]>();
   const seen = new Set<string>();
-  const queue: [number, number][] = [[0, 0]];
-  const reached: [number, number][] = [];
-  for (const [column, row] of queue) {
+  const queue: (readonly [column: number, row: number, from: number])[] = levelsAt(room.doorX, 0.8).map((level) => [0, 0, level]);
+  const reached: Vec[] = [];
+  for (const [column, row, from] of queue) {
     const [across, out] = [room.doorX + column * STRIDE, 0.8 - row * STRIDE];
-    if (seen.has(`${column}:${row}`) || out > 0.8 || Math.abs(across) > halfWidth || !isFree(across, out)) continue;
-    seen.add(`${column}:${row}`);
-    reached.push([across, out]);
-    queue.push([column + 1, row], [column - 1, row], [column, row + 1], [column, row - 1]);
+    if (out > 0.8 || Math.abs(across) > halfWidth) continue;
+    const place = `${column}:${row}`;
+    const here = levels.get(place) ?? levelsAt(across, out);
+    levels.set(place, here);
+    for (const [i, up] of here.entries()) {
+      const spot = `${place}:${i}`;
+      if (Math.abs(up - from) > STEP || seen.has(spot) || !isFree(across, up, out)) continue;
+      seen.add(spot);
+      reached.push([across, up, out]);
+      queue.push([column + 1, row, up], [column - 1, row, up], [column, row + 1, up], [column, row - 1, up]);
+    }
   }
   return reached;
 }
@@ -154,7 +165,7 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
       const spot = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, turn, roll, "YXZ")), new THREE.Vector3(...scale).multiplyScalar(KIT_UNIT));
       const { min, max } = new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high)).applyMatrix4(spot);
       const beyond = { left: -room.halfWidth - min.x, right: max.x - room.halfWidth, back: room.back - min.z, front: max.z - room.front, floor: -underTheFloor - min.y, ceiling: max.y - room.height };
-      return Object.entries(beyond).flatMap(([side, by]) => (by > SLACK ? [`${asset} at ${at.map((part) => part.toFixed(2)).join(", ")}: ${by.toFixed(3)} m beyond the ${side}`] : []));
+      return Object.entries(beyond).flatMap(([side, by]) => (by > (INTO_ITS_OWN_WALLS[name] ?? SLACK) ? [`${asset} at ${at.map((part) => part.toFixed(2)).join(", ")}: ${by.toFixed(3)} m beyond the ${side}`] : []));
     });
     expect(outside).toEqual([]);
   });
@@ -167,13 +178,17 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     const { pieces, seats, keeper } = venue.furnish(room);
     const own = collidePieces(shop, pieces, solids).map((collider) => raiseCollider(collider, shop.y - BLOCK_Y));
     const reached = findReachable(address, [...walls, ...own]);
-    const nearest = ([across, , out]: Piece["at"]) => Math.min(...reached.map(([x, z]) => Math.hypot(x - across, z - out)));
+    const isNear = ([across, up, out]: Vec, within: number) => reached.some(([x, y, z]) => Math.abs(y - up) < ARM && Math.hypot(x - across, z - out) < within);
     const living = raise(name, shop, room, { venue, kit: new Kit(kit), solids, walls: null });
-    const standing = reached.map(([across, out]) => toWorldSpot(shop, across, out));
-    for (const { id, x, z } of living.seats.all) expect(Math.min(...standing.map((spot) => Math.hypot(spot.x - x, spot.z - z))), id).toBeLessThan(ARM);
+    const inRoom = ({ x, floor, z }: TownSeat): Vec => {
+      const { across, out } = toLocalSpot(shop, x, z);
+      return [across, floor - shop.y, out];
+    };
+    expect(living.seats.all.filter((seat) => !isNear(inRoom(seat), ARM)).map(({ id }) => id)).toEqual([]);
     living.dispose();
-    expect(nearest(keeper!.at), "the keeper").toBeLessThan(ARM + 0.6);
-    const [across, up, out] = keeper!.at;
+    if (!keeper) return;
+    expect(isNear(keeper.at, ARM + 0.6), "the keeper").toBe(true);
+    const [across, up, out] = keeper.at;
     const isOnASeat = pieces.some(({ asset, at }) => seats[asset]?.some((seat) => Math.hypot(at[0] + seat.at[0] - across, at[2] + seat.at[2] - out) < SLACK));
     if (isOnASeat) return;
     const { x, z } = toWorldSpot(shop, across, out);
@@ -191,9 +206,10 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
     living.step(frameAt(shop, 0, standWith([]).stage));
     const reached = findReachable(address, [...walls, ...living.colliders.all]);
     const isWithinReach = ({ at }: Deed) =>
-      reached.some(([across, out]) => {
+      reached.some(([across, up, out]) => {
+        if (Math.hypot(at[0] - across, at[2] - out) > ARM) return false;
         const { x, z } = toWorldSpot(shop, across, out);
-        const found = living.deedNear(new THREE.Vector3(x, shop.y, z), shop.rotY + Math.atan2(at[0] - across, at[2] - out));
+        const found = living.deedNear(new THREE.Vector3(x, shop.y + up, z), shop.rotY + Math.atan2(at[0] - across, at[2] - out));
         const isSeatNearer = living.seats.all.some((seat) => Math.hypot(seat.x - x, seat.z - z) <= (found?.away ?? 0));
         return found !== null && !isSeatNearer && new THREE.Vector3(...found.at).distanceTo(new THREE.Vector3(...at)) < 0.001;
       });

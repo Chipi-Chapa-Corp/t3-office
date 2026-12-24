@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { type Customer, type Kit, KitMesh, NOTHING_ID, type Sketched } from "./kitMesh.ts";
 import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
 import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_LIGHT, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, FADE, THINNING } from "./foliageShader.ts";
-import { BARKS, BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, nearOf, type PackedGood, SHADOW_SUFFIX, STILL_LEAF } from "./kitFormat.ts";
+import { ACROSS_SUFFIX, BARKS, BRANCH_SKIN, DRIFT_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, nearOf, type PackedGood, SHADOW_SUFFIX, STILL_LEAF } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
 import { type Crown, coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
@@ -16,7 +16,7 @@ const RESORT_AFTER = 2;
 const SHARP_WITHIN = 9;
 const ROOFS: ReadonlySet<string> = new Set(["wisteria_gate"]);
 const PLANT_LEVELS = [{ suffix: "", from: 0 }, ...LEVEL_SUFFIXES.map((suffix, i) => ({ suffix, from: THINNING[i]!.gone + RESORT_AFTER }))];
-const PROP_LEVELS = [{ suffix: "", from: 0 }, { suffix: LEVEL_SUFFIXES[1], from: 42 }];
+const PROP_LEVELS = [{ suffix: "", from: 0 }, { suffix: ACROSS_SUFFIX, from: 7 }, { suffix: LEVEL_SUFFIXES[1], from: 42 }];
 
 const DARK = 4096;
 

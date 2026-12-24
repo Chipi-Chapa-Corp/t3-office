@@ -56,6 +56,8 @@ export interface Pane {
   readonly isRound?: boolean;
 }
 
+export type Sheet = readonly [Vec, Vec, Vec, Vec];
+
 export interface SeatKey {
   readonly code: string;
   readonly label: string;
@@ -74,6 +76,7 @@ export interface Furnishing<Moving extends string = string> {
   readonly pieces: readonly Piece[];
   readonly moving: Readonly<Record<Moving, Piece>>;
   readonly panes: readonly Pane[];
+  readonly sheets?: readonly Sheet[];
   readonly seats: Readonly<Record<string, readonly SeatPose[]>>;
   readonly keys: Readonly<Record<string, readonly SeatKey[]>>;
   readonly keeper: { readonly at: Vec; readonly turn: number } | null;

@@ -96,6 +96,7 @@ export interface RaisedBlock {
   readonly glass: PackedOutline;
   readonly shade: PackedOutline;
   readonly outdoors: readonly Placement[];
+  readonly glimpse?: RaisedBlock;
 }
 
 type House = Building & { readonly kind: Exclude<BuildingKind, "hall"> };

@@ -2,11 +2,11 @@ import type { Address, Building, HallKind, HouseStyle } from "./plan.ts";
 
 export const HOUSE_DEPTH = 6.6;
 const BACKDROP_DEPTH = 9;
-export const SIGNS = ["CINEMA", "BAKERY", "BOOKS", "RAMEN", "CAFÉ", "RECORDS", "FLOWERS", "PIZZA", "HOTEL", "DELI", "BARBER", "TEA HOUSE", "TOYS", "PHARMACY", "GELATO", "GUITARS", "BICYCLES", "ARCADE", "ANTIQUES", "BOWLING", "CAR RENTAL", "POTTERY"] as const;
+export const SIGNS = ["CINEMA", "BAKERY", "BOOKS", "RAMEN", "CAFÉ", "RECORDS", "FLOWERS", "PIZZA", "HOTEL", "DELI", "BARBER", "TEA HOUSE", "TOYS", "PHARMACY", "GELATO", "GUITARS", "BICYCLES", "ARCADE", "ANTIQUES", "BOWLING", "CAR RENTAL", "POTTERY", "THE LANTERN"] as const;
 export const FILM_TITLE = "MOON CAT";
 export const CENTRE_NAME = "THE LANTERN";
 export const MARKET_NAME = "MARKET HALL";
-export const BOARDS = [...SIGNS, FILM_TITLE, CENTRE_NAME, MARKET_NAME] as const;
+export const BOARDS = [...SIGNS, FILM_TITLE, MARKET_NAME] as const;
 const BRICKS = [0xa8674f, 0xb98767, 0x8d5f52, 0xc39a7a, 0x9c7a68] as const;
 const STONES = [0xcfc5b3, 0xbfb6a6] as const;
 const PLASTERS = [0xd8cbb3, 0xe3d3b4] as const;
@@ -36,7 +36,7 @@ const BACKDROPS: readonly Shell[] = [
 ];
 
 export type Trade = Exclude<(typeof SIGNS)[number], "CINEMA">;
-const HALL_SIZES = { BOWLING: { w: 10, d: 26 }, POTTERY: { w: 8.4, d: 9.6 } } as const satisfies Partial<Record<Trade, Pick<Building, "w" | "d">>>;
+const HALL_SIZES = { BOWLING: { w: 10, d: 26 }, POTTERY: { w: 8.4, d: 9.6 }, "THE LANTERN": { w: 40, d: 30 } } as const satisfies Partial<Record<Trade, Pick<Building, "w" | "d">>>;
 type LargeTrade = keyof typeof HALL_SIZES;
 export type Plot = HouseStyle | `${HouseStyle}:${Trade}` | `hall:${LargeTrade}` | "civic" | "cinema" | "backdrop" | Address | "gap" | "cellar";
 export type Design = Omit<Building, "x" | "z" | "rotY">;
@@ -47,12 +47,20 @@ export const OPEN_HOUSES: Readonly<Record<Address, Design>> = {
 };
 
 export const LARGE_HOUSES: Readonly<Record<HallKind, Pick<Building, "kind" | "wall" | "color">>> = {
-  shopping_centre: { kind: "shopping_centre", wall: "stucco", color: 0xe6d3b0 },
   market_hall: { kind: "market_hall", wall: "brick", color: BRICKS[0] },
 };
 
 export function isAddress(plot: Plot): plot is Address {
   return plot in OPEN_HOUSES;
+}
+
+export function plotOf(style: HouseStyle, trade: Trade | null): Exclude<Plot, "gap" | "cellar"> {
+  if (!trade) return style;
+  return isLarge(trade) ? `hall:${trade}` : `${style}:${trade}`;
+}
+
+function isLarge(trade: Trade): trade is LargeTrade {
+  return trade in HALL_SIZES;
 }
 
 function isHall(plot: Plot): plot is `hall:${LargeTrade}` {

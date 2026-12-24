@@ -1,4 +1,4 @@
-import { designPlot, LARGE_HOUSES, OPEN_HOUSES, type Trade } from "../houseRow.ts";
+import { designPlot, LARGE_HOUSES, OPEN_HOUSES, plotOf, type Trade } from "../houseRow.ts";
 import { LANE_Y, WALK_WIDTH } from "../levels.ts";
 import { type Address, type Footing, type HallKind, type HouseStyle, padded, type Quad, toLocalSpot } from "../plan.ts";
 import { isInShopsWay } from "../shopPlan.ts";
@@ -36,7 +36,7 @@ const PLOTS: readonly QuarterPlot[] = [
   { name: "Restaurant", x: -41.86, z: 181.22, rotY: 1.01, w: 13, d: 13, floors: 4, style: "boulevard", trade: "PIZZA" },
   { name: "Supermarket", x: 7.5, z: 63, rotY: WEST, w: 30, d: 22, floors: 2, style: "loft", trade: null },
   { name: "Bowling", x: 7.5, z: 83.4, rotY: WEST, w: 10, d: 26, floors: 2, style: "loft", trade: null },
-  { name: "Shopping centre", x: 10.5, z: 130, rotY: WEST, w: 40, d: 30, floors: 3, style: "boulevard", trade: null, hall: "shopping_centre" },
+  { name: "Shopping centre", x: 10.5, z: 130, rotY: WEST, w: 40, d: 30, floors: 3, style: "boulevard", trade: "THE LANTERN" },
   { name: "Department store", x: 4.5, z: 165, rotY: WEST, w: 24, d: 26, floors: 4, style: "deco", trade: null },
   { name: "Town hall", x: -6, z: 188, rotY: NORTH, w: 30, d: 19.5, floors: 4, style: "boulevard", trade: null },
   { name: "Library", x: 17.4, z: 188, rotY: NORTH, w: 16, d: 16, floors: 3, style: "terrace", trade: "BOOKS" },
@@ -90,7 +90,7 @@ export function layTheMile(town: TownPlan, [main, ring]: readonly Way[]): void {
   town.band(layBand(north, south, besideWay(main!, 1, -WALK_WIDTH), east));
 
   for (const { trade, style, floors, w, d, x, z, rotY, address, hall } of PLOTS) {
-    const design = { ...designPlot(trade ? `${style}:${trade}` : style, town.rnd), ...(address && OPEN_HOUSES[address]), ...(hall && LARGE_HOUSES[hall]) };
+    const design = { ...designPlot(plotOf(style, trade), town.rnd), ...(address && OPEN_HOUSES[address]), ...(hall && LARGE_HOUSES[hall]) };
     town.build({ ...design, x: wi + x, z: so + z, rotY, w, d, floors, roof: w > WIDEST_GABLE ? "flat" : design.roof });
   }
   for (const { plot, x, z, rotY } of HALLS) town.build({ ...designPlot(plot, town.rnd), x: wi + x, z: so + z, rotY });

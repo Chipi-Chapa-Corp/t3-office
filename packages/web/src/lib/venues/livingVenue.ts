@@ -120,7 +120,7 @@ interface Fitted {
 
 export function* raiseVenue(name: string, stance: Stance, room: Room, { venue, kit, solids, walls }: OpenVenue, benches: BenchStore): Generator<void, LivingVenue> {
   const furnishing = venue.furnish(room);
-  const { pieces, moving, panes } = furnishing;
+  const { pieces, moving, panes, sheets = [] } = furnishing;
   const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(stance, piece));
   yield;
   const batch = new KitBatch(kit, placements, "shop");
@@ -131,7 +131,7 @@ export function* raiseVenue(name: string, stance: Stance, room: Room, { venue, k
   const shelves = new Shelves(kit, isInRoom, name);
   shelves.add(placements, batch);
   yield;
-  const around = [glazeRoom(stance, panes)];
+  const around = [glazeRoom(stance, panes, sheets)];
   yield;
   if (walls) around.push(standWalls(stance, walls.block));
   yield;
@@ -157,6 +157,7 @@ export class LivingVenue {
   readonly #name: string;
   readonly #stance: Stance;
   readonly #room: Room;
+  readonly #batch: KitBatch;
   readonly #fixtures: Fixture[];
   readonly #running: Running;
   readonly #lamps: Lamp[];
@@ -177,6 +178,7 @@ export class LivingVenue {
     this.#room = room;
     this.#benches = benches;
     this.#keys = keys;
+    this.#batch = batch;
     this.#fixtures = [batch, ...around];
     this.#lamps = lights.map(({ at, within, ...light }) => ({ ...light, ...behindWalls(roomAround(stance, room, within)), ...this.#toWorld(at) }));
     this.post = keeper && { ...this.#toWorld(keeper.at), rotY: stance.rotY + keeper.turn };
@@ -217,13 +219,14 @@ export class LivingVenue {
     return isInside(this.#room, this.#inRoom(spot));
   }
 
-  step({ dt, clock, hour, day, visitors, selfId, sounds, benches }: VenueFrame): void {
+  step({ dt, clock, hour, day, focus, visitors, selfId, sounds, benches }: VenueFrame): void {
     [this.#benches, this.#deeds, this.#bends, this.#direction] = [benches, [], new Map(), null];
     const people = visitors.map(({ id, name, spot, yaw, seat }): Guest => ({ id, name, at: this.#inRoom(spot), facing: yaw - this.#stance.rotY - Math.PI, seat: this.#ownSeat(seat), isYou: id === selfId }));
     const guests = people.filter(({ at }) => isInside(this.#room, at));
     const passers = people.filter(({ at }) => !isInside(this.#room, at));
     if (!guests.some(({ isYou, seat }) => isYou && seat)) this.#held.clear();
     this.#running.step({ dt, clock, hour, day, guests, passers, held: this.#held });
+    this.#batch.refine(focus);
     const knocked = benches.get(`${this.#name}-door`);
     this.#errand = this.tenant?.resident.errandAt({ clock, hour, guests, knockedAt: knocked ? knocked.at / 1000 : -Infinity }) ?? null;
     for (const { ring, at } of this.#rung) sounds.at(this.#toWorld(at), CARRIES).play(ring);

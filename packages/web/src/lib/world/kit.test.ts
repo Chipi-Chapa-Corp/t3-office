@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
-import { FLORA_RECIPES } from "./flora.ts";
+import { ACROSS_RECIPES, FLORA_RECIPES } from "./flora.ts";
 import { KitBatch } from "./kitBatch.ts";
-import { joinKits, packModel } from "./kitFormat.ts";
+import { ACROSS_SUFFIX, joinKits, packModel } from "./kitFormat.ts";
 import { Kit, KitMesh } from "./kitMesh.ts";
 import { carveGeometries, type KitModels } from "./testing/kitModels.ts";
 import { openOnApproach, openWorkshop, packModels } from "./workshop.ts";
@@ -53,6 +53,19 @@ it("draws a plant lighter from afar and whole again up close", () => {
   expect(mesh.getGeometryIdAt(0)).toBe(kit.idOf("oak_a#far"));
   batch.refine(new THREE.Vector3(1, 0, 0));
   expect(mesh.getGeometryIdAt(0)).toBe(kit.idOf("oak_a"));
+});
+
+it.each(Object.entries(ACROSS_RECIPES))("draws a %s with less than half the corners from across the room", (name, build) => {
+  const own = new Kit(joinKits([packModel(name, FLORA_RECIPES[name as keyof typeof ACROSS_RECIPES]()), packModel(name + ACROSS_SUFFIX, build())]));
+  const batch = new KitBatch(own, [{ asset: name, x: 0, y: 0, z: 0, rotY: 0, scale: 1 }], "shop");
+  const [mesh] = meshesOf(batch) as [KitMesh];
+  const cornersFrom = (distance: number) => {
+    batch.refine(new THREE.Vector3(distance, 0, 0));
+    return mesh.getGeometryRangeAt(mesh.getGeometryIdAt(0))!.count;
+  };
+  const beside = cornersFrom(1);
+  expect(cornersFrom(12)).toBeLessThan(beside / 2);
+  expect(cornersFrom(2)).toBe(beside);
 });
 
 it("keeps the shared buffers when one of several batches goes away", () => {
