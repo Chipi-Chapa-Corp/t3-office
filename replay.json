@@ -1,0 +1,7 @@
+{"inputs":[
+["packages/checks","9e992d4f007a88a8ee41c08b71fd40b5e609721a"],
+["pnpm-lock.yaml","92a0a725af9a1656a3e4698c862a8d34d4e219c8"],
+["vitest.config.ts","2693d2c7ff54ebb04031d13b6d2a4e9e012b2f6b"]
+],"passes":{
+"packages/checks vitest.config.ts pnpm-lock.yaml vitest run packages/checks":{"seconds":11.646,"inputs":[0,2,1]}
+}}

@@ -1,0 +1,11 @@
+{"inputs":[
+[".dockerignore","7ce46d9f9b8c21fe2c661dc3268fb1b87c104a95"],
+["Containerfile","7e35f4a880640a6e76c8d94506bf7e77e35dfced"],
+["compose.yml","c4b80f1638482a891aadfd4510124e363e11a448"],
+["packages/server/src/handover.ts","09f110145586a0c862647e428c5fb803897ae02b"],
+["packages/server/src/releases.ts","f26ad1a5fdb0649b7c3d634edb41307194f83645"],
+["packages/server/src/supervisor.ts","6e0768ffcaabd51fbb261b03443fadf84ff9e662"],
+["scripts","f19e492a5e3f0e41b3ca6ca47cc53a8864f3ef43"]
+],"passes":{
+"Containerfile compose.yml .dockerignore scripts packages/server/src/supervisor.ts packages/server/src/handover.ts packages/server/src/releases.ts shellcheck -S warning scripts/*.sh; pipx install podman-compose; ./scripts/auto-deploy.test.sh":{"seconds":489.187,"inputs":[1,2,0,6,5,3,4]}
+}}
