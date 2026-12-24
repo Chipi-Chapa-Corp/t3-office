@@ -5,6 +5,7 @@ import { BRASS, IRON, keystone, sill, surround } from "../ornaments.ts";
 import { frame, LAMPLIGHT } from "./hallWindows.ts";
 import { EAVES, STOREYS, TOWER, TOWN_HALL } from "./townHallPlan.ts";
 import { COPPER, JOINERY, lightRoom, quoins } from "./townHallWalls.ts";
+import { around, finial, spin } from "./turning.ts";
 
 const DIAL = { y: 23.1, half: 1.6, from: 20.4 } as const;
 const BELFRY = { half: 2.4, y: TOWER.top + 0.3, h: 5, wall: 0.5 } as const;
@@ -17,26 +18,6 @@ const SPIRE = [[0, 1.2], [0.4, 0.95], [1.1, 0.42], [1.5, 0.34], [6, 0.03]] as co
 const TIP = LANTERN.y + LANTERN.h + 6;
 const TURRET = { x: -TOWN_HALL.w / 2, z: 0, reach: 1.3, sides: 8, from: 3.6, foot: 5, top: EAVES + 1.2 } as const;
 const HIDDEN = Math.cos((3 * Math.PI) / 8);
-
-function around(site: Site, at: { readonly x: number; readonly z: number }, reach: number, sides: number, draw: (turn: number) => void): void {
-  for (let i = 0; i < sides; i += 1) {
-    const turn = (i * Math.PI * 2) / sides;
-    site.within(at.x + Math.sin(turn) * reach, 0, at.z + Math.cos(turn) * reach, turn, () => draw(turn));
-  }
-}
-
-function spin(site: Site, { x, z }: { readonly x: number; readonly z: number }, y: number, profile: readonly (readonly [number, number])[], sides: number, color: number): void {
-  site.within(x, y, z, Math.PI / sides, () => {
-    for (let i = 1; i < profile.length; i += 1) {
-      const [[low, wide], [high, narrow]] = [profile[i - 1]!, profile[i]!];
-      site.stone.tube(0, low, 0, high - low, wide, narrow, sides, color, i === profile.length - 1);
-    }
-  });
-}
-
-function finial(site: Site, at: { readonly x: number; readonly z: number }, y: number, size: number): void {
-  spin(site, at, y, [[0, 0.03], [0, size], [size * 0.7, size * 1.25], [size * 1.6, size * 0.9], [size * 2, 0.03], [size * 5, 0.02]], 8, BRASS);
-}
 
 function raiseShaft(site: Site, brick: Finish): void {
   const { stone, trim } = site;

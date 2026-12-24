@@ -38,7 +38,7 @@ const PLOTS: readonly QuarterPlot[] = [
   { name: "Supermarket", x: 7.5, z: 63, rotY: WEST, w: 30, d: 22, floors: 2, style: "loft", trade: null },
   { name: "Bowling", x: 7.5, z: 83.4, rotY: WEST, w: 10, d: 26, floors: 2, style: "loft", trade: null },
   { name: "Shopping centre", x: 10.5, z: 130, rotY: WEST, w: 40, d: 30, floors: 3, style: "boulevard", trade: null, hall: "shopping_centre" },
-  { name: "Department store", x: 4.5, z: 165, rotY: WEST, w: 24, d: 26, floors: 4, style: "deco", trade: null },
+  { name: "Department store", x: 4.5, z: 165, rotY: WEST, w: 24, d: 26, floors: 4, style: "deco", trade: null, hall: "department_store" },
   { name: "Town hall", x: -6, z: 188, rotY: NORTH, w: 30, d: 19.5, floors: 3, style: "boulevard", trade: null, hall: "town_hall" },
   { name: "Library", x: 17.4, z: 188, rotY: NORTH, w: 16, d: 16, floors: 3, style: "terrace", trade: "BOOKS" },
   { name: "Post office", x: 32.8, z: 207.5, rotY: SOUTH, w: 14, d: 14, floors: 3, style: "terrace", trade: null },

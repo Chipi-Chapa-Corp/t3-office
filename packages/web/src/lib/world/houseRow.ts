@@ -7,7 +7,8 @@ export const FILM_TITLE = "MOON CAT";
 export const CENTRE_NAME = "THE LANTERN";
 export const MARKET_NAME = "MARKET HALL";
 export const TOWN_HALL_NAME = "TOWN HALL";
-export const BOARDS = [...SIGNS, FILM_TITLE, CENTRE_NAME, MARKET_NAME, TOWN_HALL_NAME] as const;
+export const STORE_NAME = "THE MAGPIE";
+export const BOARDS = [...SIGNS, FILM_TITLE, CENTRE_NAME, MARKET_NAME, TOWN_HALL_NAME, STORE_NAME] as const;
 const BRICKS = [0xa8674f, 0xb98767, 0x8d5f52, 0xc39a7a, 0x9c7a68] as const;
 const STONES = [0xcfc5b3, 0xbfb6a6] as const;
 const PLASTERS = [0xd8cbb3, 0xe3d3b4] as const;
@@ -51,6 +52,7 @@ export const LARGE_HOUSES: Readonly<Record<HallKind, Pick<Building, "kind" | "wa
   shopping_centre: { kind: "shopping_centre", wall: "stucco", color: 0xe6d3b0 },
   market_hall: { kind: "market_hall", wall: "brick", color: BRICKS[0] },
   town_hall: { kind: "town_hall", wall: "brick", color: 0x96503e },
+  department_store: { kind: "department_store", wall: "stone", color: 0xe8d9bd },
 };
 
 export function isAddress(plot: Plot): plot is Address {
