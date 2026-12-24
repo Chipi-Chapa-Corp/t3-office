@@ -90,7 +90,8 @@ uniform float uNight;
 uniform float uGlow;
 uniform vec3 uSkyTone;
 uniform bool uIsPeekable;
-uniform bool uIsLamplit;
+uniform float uPaleness;
+uniform float uLamplight;
 ${CUTAWAY_GLSL}
 ${HOUSE_LIGHTS_GLSL}
 const float BEYOND_PEEK = 1000.0;
@@ -113,12 +114,9 @@ float kitHash(float n) { return fract(sin(n * 78.233 + vSeed * 311.7) * 43758.54
 `;
 
 const FRAGMENT_COLOR = `
-if (uIsPeekable) {
-  if (isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 ? BEYOND_PEEK : 0.15)) discard;
-  if (fadeOf(vSkin) > 0.02 + peekGrain() * 0.97) discard;
-}
-vec3 kitTone = vTone;
-if (!uIsPeekable) kitTone = mix(kitTone, vec3(dot(kitTone, vec3(0.2126, 0.7152, 0.0722))), 0.42);
+bool isHidden = isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 ? BEYOND_PEEK : 0.15) || fadeOf(vSkin) > 0.02 + peekGrain() * 0.97;
+if (isHidden && uIsPeekable) discard;
+vec3 kitTone = mix(vTone, vec3(dot(vTone, vec3(0.2126, 0.7152, 0.0722))), uPaleness);
 vec3 kitGlow = vec3(0.0);
 float warmth = 0.0;
 vec2 leafGrain = fwidth(vLeaf);
@@ -182,12 +180,10 @@ if (isGlass > 0.5) {
   kitTone *= mix(1.0, 0.45, uNight);
 }
 kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow;
-if (uIsLamplit) {
-  float houseLight = houseLightAt(vSpot.xz);
-  kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight)) * houseLight;
-  kitTone *= mix(UNLIT_TONE, 1.0, houseLight);
-  warmth = 0.9;
-}
+float houseLight = mix(1.0, houseLightAt(vSpot.xz), uLamplight);
+kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight) * uLamplight) * houseLight;
+kitTone *= mix(UNLIT_TONE, 1.0, houseLight);
+warmth = 0.9 * uLamplight;
 diffuseColor.rgb = kitTone;
 `;
 
@@ -195,7 +191,11 @@ export type KitSetting = "office" | "street" | "shop";
 
 function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
-  const settingUniforms = { uIsPeekable: { value: setting !== "office" }, uIsLamplit: { value: setting === "shop" } };
+  const settingUniforms = {
+    uIsPeekable: { value: setting !== "office" },
+    uPaleness: { value: setting === "office" ? 0.42 : 0 },
+    uLamplight: { value: setting === "shop" ? 1 : 0 },
+  };
   material.customProgramCacheKey = () => "world-kit";
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, kitUniforms, settingUniforms, cutawayUniforms, houseLights, windUniforms, footfallUniforms);

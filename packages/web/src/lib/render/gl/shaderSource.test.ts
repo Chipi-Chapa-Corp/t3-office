@@ -1,10 +1,10 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
-import { describeShader } from "./shaderSource.ts";
+import { describeShader, type ShaderDescription } from "./shaderSource.ts";
 
 const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
 
-function programKey(material: THREE.Material): string {
+function describe(material: THREE.Material, lamps = 4): ShaderDescription {
   const geometry = new THREE.BoxGeometry();
   return describeShader(
     {
@@ -16,12 +16,16 @@ function programKey(material: THREE.Material): string {
       fog: true,
       environment: null,
       shadows: true,
-      lights: { directional: 1, point: 4, hemisphere: 1, shadowed: 1 },
+      lights: { directional: 1, point: lamps, hemisphere: 1, shadowed: 1 },
       toneMapping: THREE.NoToneMapping,
       outputColorSpace: THREE.LinearSRGBColorSpace,
     },
     { vertexShader, fragmentShader },
-  ).key;
+  );
+}
+
+function programKey(material: THREE.Material): string {
+  return describe(material).key;
 }
 
 it("compiles one program for materials that differ only in the sides and values they are drawn with", () => {
@@ -33,4 +37,9 @@ it("compiles one program for materials that differ only in the sides and values 
 
 it("still turns the normals of a material seen from behind", () => {
   expect(programKey(new THREE.MeshStandardMaterial({ side: THREE.BackSide }))).not.toBe(programKey(new THREE.MeshStandardMaterial()));
+});
+
+it("shades any number of lamps with the same code", () => {
+  const countShadings = (lamps: number) => describe(new THREE.MeshStandardMaterial(), lamps).assemble().fragmentShader.split("RE_Direct( directLight").length;
+  expect(countShadings(16)).toBe(countShadings(1));
 });

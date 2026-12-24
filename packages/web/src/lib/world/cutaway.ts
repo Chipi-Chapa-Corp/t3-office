@@ -16,6 +16,7 @@ export const cutawayUniforms = {
   uRoomAt: { value: new THREE.Vector4() },
   uRoomTurn: { value: new THREE.Vector2(1, 0) },
   uRoomSize: { value: new THREE.Vector4(1, 1, 1, 1) },
+  uRoomReach: { value: 0 },
 };
 
 export const CUTAWAY_GLSL = `
@@ -23,6 +24,7 @@ uniform vec4 uPeek;
 uniform vec4 uRoomAt;
 uniform vec2 uRoomTurn;
 uniform vec4 uRoomSize;
+uniform float uRoomReach;
 const float OPEN_SKY = 40.0;
 vec3 inRoom(vec3 spot) {
   vec3 d = spot - uRoomAt.xyz;
@@ -55,7 +57,7 @@ bool isCutAway(vec3 spot, float peekFrom) {
   float along = dot(offset, sight);
   float gap = length(offset - sight * along);
   float open = (1.0 - smoothstep(uPeek.w * 0.62, uPeek.w, gap)) * step(along, reach - 1.1) * smoothstep(peekFrom - 0.35, peekFrom + 0.35, spot.y);
-  if (uRoomAt.w > 0.0) open = max(open, hidesRoom(spot) * uRoomAt.w);
+  if (distance(spot.xz, uRoomAt.xz) < uRoomReach) open = max(open, hidesRoom(spot) * uRoomAt.w);
   return open > 0.02 + peekGrain() * 0.97;
 }
 `;
@@ -77,13 +79,17 @@ export class Cutaway {
       this.#open = 0;
     }
     this.#open = THREE.MathUtils.clamp(this.#open + (wanted ? 1 : -1) * FADE_PER_SECOND * dt, 0, 1);
-    const { uPeek, uRoomAt, uRoomTurn, uRoomSize } = cutawayUniforms;
+    const { uPeek, uRoomAt, uRoomTurn, uRoomSize, uRoomReach } = cutawayUniforms;
     uPeek.value.set(focus.x, focus.y + 0.7, focus.z, isShut ? PEEK_OFF : room ? PEEK_RADIUS.inside : PEEK_RADIUS.outside);
     uRoomAt.value.w = this.#open;
+    uRoomReach.value = 0;
     if (!this.#shop) return;
     const { x, y, z, rotY, halfWidth, back, building } = this.#shop;
     uRoomAt.value.set(x, y, z, this.#open);
     uRoomTurn.value.set(Math.cos(rotY), Math.sin(rotY));
-    uRoomSize.value.set(halfWidth, building.w / 2 + 0.06, back, building.d + 0.35);
+    const wide = building.w / 2 + 0.06;
+    const deep = building.d + 0.35;
+    uRoomSize.value.set(halfWidth, wide, back, deep);
+    if (this.#open > 0) uRoomReach.value = Math.hypot(wide, Math.max(deep, CANOPY.reach));
   }
 }

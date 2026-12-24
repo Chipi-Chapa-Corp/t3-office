@@ -57,6 +57,7 @@ layout(std140) uniform SceneFrame {
   mat3 envMapRotation;
   float envMapIntensity;
   bool isOrthographic;
+  float litPointLights;
 ${array("mat4", "directionalShadowMatrix", shadowed)}${array("DirectionalLight", "directionalLights", directional)}${array("DirectionalLightShadow", "directionalLightShadows", shadowed)}${array("HemisphereLight", "hemisphereLights", hemisphere)}${array("PointLight", "pointLights", point)}};
 `;
 }
@@ -145,7 +146,10 @@ export class FrameBlock {
       this.#writeColor(light.groundColor, light.intensity, at + 8);
       at += FLOATS.hemisphere;
     }
+    data[58] = 0;
     for (const light of lights.point) {
+      if (light.intensity === 0 || light.color.getHex() === 0) continue;
+      data[58] += 1;
       direction.setFromMatrixPosition(light.matrixWorld).applyMatrix4(view).toArray(data, at);
       this.#writeColor(light.color, light.intensity, at + 4);
       data[at + 7] = light.distance;
