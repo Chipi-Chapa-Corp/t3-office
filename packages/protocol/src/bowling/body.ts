@@ -22,12 +22,15 @@ export class Body {
   axisY = 1;
   axisZ = 0;
   isAwake = true;
+  readonly inverseMass: number;
+  readonly inverseAcross: number;
+  readonly inverseAxial: number;
 
-  constructor(
-    readonly inverseMass: number,
-    readonly inverseAcross: number,
-    readonly inverseAxial: number,
-  ) {}
+  constructor(inverseMass: number, inverseAcross: number, inverseAxial: number) {
+    this.inverseMass = inverseMass;
+    this.inverseAcross = inverseAcross;
+    this.inverseAxial = inverseAxial;
+  }
 
   get energy(): number {
     const { vx, vy, vz, spinX, spinY, spinZ, axisX, axisY, axisZ } = this;
