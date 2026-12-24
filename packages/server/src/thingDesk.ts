@@ -3,6 +3,7 @@ import {
   type ClientMessage,
   type FurnitureKind,
   type ServerMessage,
+  spareOf,
   THING_REACH,
   type ThingRequest,
   type ThingSignal,
@@ -25,7 +26,7 @@ const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest |
   "kick_thing",
   "signal_thing",
 ]);
-const FILLS_HANDS: ReadonlySet<ClientMessage["type"]> = new Set(["pickup_furniture", "pickup_agent", "equip_spray", "equip_mop", "equip_vehicle"]);
+const FILLS_HANDS: ReadonlySet<ClientMessage["type"]> = new Set(["pickup_furniture", "pickup_agent", "equip_spray", "equip_mop"]);
 const HANDS_OUT: ReadonlySet<FurnitureKind> = new Set(["espresso_bar", "vending_machine", "spray_rack", "mop_bucket", "ride_rack"]);
 
 export class ThingDesk {
@@ -72,6 +73,13 @@ export class ThingDesk {
     }
     const thing = this.things.get(request.id);
     reply(thing ? { type: "thing_updated", thing } : { type: "things_went_home", ids: [request.id] });
+  }
+
+  lend(kind: string, avatarId: string): void {
+    const actor = this.#office.getAvatar(avatarId);
+    if (!actor || actor.sittingOnId) return;
+    const { x, y } = actor;
+    this.handle({ type: "take_thing", id: spareOf(kind, avatarId), x, y, isUsed: true }, avatarId, this.#broadcast);
   }
 
   tidy(): void {

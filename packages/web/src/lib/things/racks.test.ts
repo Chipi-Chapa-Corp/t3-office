@@ -1,8 +1,8 @@
-import { type PlacedFurniture, WORLD_SCALE } from "@t3-office/protocol";
+import { type PlacedFurniture, spareOf, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { homeSpot } from "./homes.ts";
-import { spareOf, stockRacks } from "./racks.ts";
+import { stockRacks } from "./racks.ts";
 import { HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
 
 const EYES = 1.62;
@@ -71,21 +71,21 @@ describe("a rack one can take from", () => {
 
   it("leaves an empty place, takes the thing back there and nowhere else", () => {
     const { lookAt, press, store, stage, hands, world } = standAtRack();
-    const board = homes[1]!.id;
+    const board = homes[0]!.id;
     lookAt(middleOf(board));
     press("E");
     expect(store.heldBy("me")?.id).toBe(board);
     expect(stage.vacancies.map(({ id }) => id)).toEqual([board]);
     lookAt(middleOf(board));
-    expect(hands.hint(world, Infinity)?.keys).toEqual([["Q", "Put back"]]);
-    press("Q");
+    expect(hands.hint(world, Infinity)).toMatchObject({ title: "Skateboard", isBeside: true, keys: [["E", "Put back"]] });
+    press("E");
     expect(store.get(board)).toBeNull();
     expect(stage.vacancies).toEqual([]);
   });
 
   it("has another one for everybody who comes to an empty place", () => {
     const { lookAt, press, store } = standAtRack();
-    const board = homes[1]!.id;
+    const board = homes[0]!.id;
     store.update({ id: board, step: 0, place: { type: "held", by: "bob", isUsed: true } });
     lookAt(middleOf(board));
     press("E");

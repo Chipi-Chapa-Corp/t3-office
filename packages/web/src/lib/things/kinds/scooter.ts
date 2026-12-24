@@ -13,9 +13,9 @@ const GRIP_TAPE = 0x33343b;
 const CREAM = 0xf1e6d0;
 const PAINTED = { paint: true, smooth: 70 } as const;
 
-const WHEEL = 0.1;
-const REAR = -0.35;
-const FRONT = 0.39;
+export const WHEEL = 0.1;
+export const REAR = -0.35;
+export const FRONT = 0.39;
 export const SCOOTER_DECK = 0.092;
 const HEAD_LOW = [0.335, 0.2] as const;
 const HEAD_HIGH = [0.305, 0.31] as const;

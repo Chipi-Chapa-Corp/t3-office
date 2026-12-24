@@ -183,8 +183,8 @@ if (isGlass > 0.5) {
 }
 kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow;
 if (fract(vState) > 0.0) {
-  float edge = pow(1.0 - abs(dot(normalize(vSpot - cameraPosition), normalize(vNormal * mat3(viewMatrix)))), 2.0);
-  kitGlow += fract(vState) * (kitTone * 0.55 + vec3(1.0, 0.92, 0.78) * (0.05 + 0.4 * edge)) * mix(1.0, 0.4, uNight);
+  float edge = pow(1.0 - abs(dot(normalize(vSpot - cameraPosition), normalize(vNormal * mat3(viewMatrix)))), 1.3);
+  kitGlow += fract(vState) * vec3(1.0, 0.72, 0.36) * (kitTone * 0.5 + 0.12 + edge) * mix(0.8, 0.5, uNight);
 }
 if (uIsLamplit) {
   float houseLight = houseLightAt(vSpot.xz);

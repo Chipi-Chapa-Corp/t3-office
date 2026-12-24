@@ -3,6 +3,7 @@ import { SPRAY_PAINT_COLORS, type FurnitureKind, type PlacedFurniture } from "@t
 import { publicAssetUrl } from "./appUrl.ts";
 import { type GroundWorld, sampleGroundHeight } from "./physics/groundHeight.ts";
 import { cloneModel } from "./modelLoader.ts";
+import { FRONT, REAR, WHEEL } from "./things/kinds/scooter.ts";
 import { RACK } from "./things/racks.ts";
 import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
@@ -222,6 +223,13 @@ function buildSprayRackMesh(): THREE.Group {
   return group;
 }
 
+const SCOOTER_OUTLINE = [
+  [0, 0.08, 0.5, Math.PI / 2],
+  [0.31, 0.13, 0.12, 0.9],
+  [0.275, 0.58, 0.72, 0.16],
+  [0.21, 0.96, 0.07, Math.PI / 2],
+] as const;
+
 function buildRideRackMesh(): THREE.Group {
   const group = new THREE.Group();
   const steel = new THREE.MeshStandardMaterial({ color: 0x2b3448, roughness: 0.5, metalness: 0.35 });
@@ -241,11 +249,19 @@ function buildRideRackMesh(): THREE.Group {
   for (const side of [-1, 1]) add(new THREE.BoxGeometry(0.05, 1.42, 0.07), steel, side * 0.72, RACK.sill + 0.71, -0.24);
   add(new THREE.BoxGeometry(1.5, 0.06, 0.16), wood, 0, 1.54, -0.2);
   add(new THREE.BoxGeometry(1.3, 0.016, 0.03), glow, 0, 1.502, -0.16);
-  add(new THREE.BoxGeometry(0.48, 0.03, 0.42), wood, -0.44, RACK.shelf - 0.015, -0.03);
-  for (const side of [-0.6, -0.28]) add(new THREE.BoxGeometry(0.02, 0.09, 0.3), steel, side, RACK.shelf - 0.075, -0.09);
-  add(new THREE.CapsuleGeometry(0.115, 0.66, 2, 16).scale(1, 1, 0.01), shade, RACK.board.x, RACK.board.y, -0.233);
-  add(new THREE.BoxGeometry(0.03, 0.8, 0.002), shade, 0.5, 0.62, -0.234);
-  add(new THREE.BoxGeometry(0.3, 0.03, 0.002), shade, 0.5, 1.03, -0.234);
+  const { board: { x, y }, shelf, scooter, sill } = RACK;
+  add(new THREE.BoxGeometry(0.48, 0.03, 0.36), wood, shelf.x, shelf.y - 0.015, shelf.z);
+  for (const side of [-0.16, 0.16]) add(new THREE.BoxGeometry(0.02, 0.09, 0.26), steel, shelf.x + side, shelf.y - 0.075, -0.11);
+  const [flat, wall] = [0.01, -0.233];
+  add(new THREE.CapsuleGeometry(0.115, 0.66, 2, 16).scale(1, 1, flat), shade, x, y, wall);
+  for (const side of [-0.085, 0.085]) {
+    const sole = new THREE.CapsuleGeometry(0.045, 0.19, 2, 12).rotateX(Math.PI / 2).scale(1, flat, 1).translate(side, 0, 0.01).rotateY(shelf.turn);
+    add(sole, shade, shelf.x, shelf.y + 0.001, shelf.z);
+  }
+  for (const [forward, height, length, tilt] of SCOOTER_OUTLINE) {
+    add(new THREE.CapsuleGeometry(0.016, length, 2, 8).rotateZ(tilt).scale(1, 1, flat), shade, scooter.x + forward, sill + height, wall);
+  }
+  for (const forward of [REAR, FRONT]) add(new THREE.TorusGeometry(WHEEL - 0.012, 0.014, 4, 28).scale(1, 1, flat), shade, scooter.x + forward, sill + WHEEL, wall);
   return group;
 }
 
