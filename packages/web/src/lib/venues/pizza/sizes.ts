@@ -4,3 +4,6 @@ export const OVEN = { across: 0.35, depth: 1.2, half: 1.04, floor: 1.04, mouth: 
 export const FRIDGE = { width: 0.72, depth: 0.56, height: 1.86, floor: 0.29, step: 0.315, shelves: 4 } as const;
 export const DINING = { width: 1.3, depth: 0.72, top: 0.75, seat: 0.46, apart: 0.58, pitch: 2.15 } as const;
 export const BENCH = { width: 1.7, depth: 0.6, top: 0.92 } as const;
+export const PASS = { width: 1.4, depth: 0.42, top: 1.06, beam: 2.1 } as const;
+export const RACK = { width: 1.05, height: 0.68, depth: 0.3, columns: 7, rows: 5 } as const;
+export const PIANO = { width: 1.46, depth: 0.62, height: 1.22, keys: 0.73, keyDeep: 0.15, pitch: 0.0415, stool: 0.46, away: 0.62 } as const;

@@ -4,6 +4,7 @@ import { BUILDING_LIFT, GROUND_Y } from "./levels.ts";
 import type { FacadeKind } from "./facadeShader.ts";
 import { type Building, type HouseStyle, type Room, toLocalSpot } from "./plan.ts";
 import { seeded } from "./random.ts";
+import { blend } from "./sculptor.ts";
 
 export type FrontStyle = "timber" | "arches" | "steel";
 
@@ -21,6 +22,7 @@ const CELL = 2.15;
 const LAMP_ROWS = 3;
 const APPROACH = { aside: 1.5, out: 1.4 } as const;
 const FACADE_GAP = 0.6;
+const CALM_FLOOR = { from: 10, tone: 0xd8c4a4, share: 0.55 } as const;
 
 export const REVEAL = 0.3;
 export const SHOP = { wall: 0.16, floor: 0.05, height: 2.86, cut: 2.7, front: -REVEAL, canopy: 2.1 } as const;
@@ -81,7 +83,7 @@ export function planShop(building: Building): Shop {
     height: SHOP.height,
     canopy: SHOP.canopy,
     lampStep: [bay, (SHOP.front - back) / LAMP_ROWS],
-    decor: { wall: pick(wall), pattern, floor, ground, paint: pick(paints) },
+    decor: { wall: pick(wall), pattern, floor, ground: floor === "tiles" && d > CALM_FLOOR.from ? blend(ground, CALM_FLOOR.tone, CALM_FLOOR.share) : ground, paint: pick(paints) },
   };
 }
 

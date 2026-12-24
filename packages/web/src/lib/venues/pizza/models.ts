@@ -5,6 +5,7 @@ import { DINING_MODELS } from "./dining.ts";
 import { sodaBottle, sodaFridge } from "./fridge.ts";
 import { basilPot, floorMat, lamp, marble, oilCan, TUBS, turntable } from "./marble.ts";
 import { flame, gauge, oven, ovenDoor, peel } from "./oven.ts";
+import { SALA } from "./sala.ts";
 import { SLICE } from "./slices.ts";
 import { STORES } from "./stores.ts";
 import { log, woodRack } from "./wood.ts";
@@ -32,6 +33,7 @@ export const MODELS = {
   ...STORES,
   ...WORK,
   ...DINING_MODELS,
+  ...SALA,
   wisp,
 } satisfies Recipes;
 
@@ -84,6 +86,21 @@ export const ANSWERS = {
   dining_bench: "use",
   candle_bottle: "owes take",
   chili_shaker: "owes take",
+  pass: "built in",
+  dinner_plate: "take",
+  festoon: "built in",
+  garlic_string: "owes take",
+  pepper_string: "owes take",
+  wine_rack: "built in",
+  wine_bottle: "take",
+  dresser: "built in",
+  piano: "use",
+  piano_key: "use",
+  piano_stool: "use",
+  family_oven: "built in",
+  wedding: "built in",
+  boat: "built in",
+  runner: "built in",
   flour: "built in",
   hand_print: "built in",
   scraper: "owes take",

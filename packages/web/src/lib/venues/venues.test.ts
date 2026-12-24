@@ -4,7 +4,6 @@ import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bakeVenue } from "../../../bake/bakeVenue.ts";
 import { BenchStore } from "../benchStore.ts";
-import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
@@ -16,9 +15,10 @@ import type { ThingStage } from "../things/thingStage.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import { collideSpaces } from "../world/halls.ts";
 import { Kit } from "../world/kitMesh.ts";
-import { Neighbourhood } from "../world/neighbourhood.ts";
+import type { Neighbourhood } from "../world/neighbourhood.ts";
 import { inQuad, type Stance, toWorldSpot } from "../world/plan.ts";
 import type { Shop } from "../world/shopPlan.ts";
+import { drawTown, walkInto } from "../world/testing/openTown.ts";
 import { VoxelShade } from "../world/voxelShade.ts";
 import { HALL_WALLS } from "./hallWalls.ts";
 import { VENUES, type VenueFront } from "./index.ts";
@@ -41,8 +41,8 @@ let place: Neighbourhood;
 
 beforeAll(async () => {
   stubBrowser();
-  const layout = createMap(3, 3);
-  place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+  place = drawTown({ ...createMap(3, 3), quarters: ["the-mile"] });
+  await walkInto(place, place.quarters[0]!);
   for (const { name } of VENUES) {
     const { MODELS } = await modelsOf[`./${name}/models.ts`]!();
     const shaded = vi.spyOn(VoxelShade.prototype, "openness");
@@ -56,9 +56,14 @@ afterAll(() => {
 
 const openPack = (name: string) => openVenue(packs.get(name)!.bytes);
 
-function shopOf(trade: string): Shop {
-  return place.shops.list.find((shop) => shop.trade === trade)!;
+const wards = () => [place.town, place.quarters[0]!.standing!.ward];
+
+function shopsOf(trade: string): Shop[] {
+  const shops = wards().flatMap(({ shops: { list } }) => list).filter((shop) => shop.trade === trade);
+  const deepest = shops.toSorted((a, b) => b.building.d - a.building.d)[0]!;
+  return [...new Set([shops[0]!, deepest])];
 }
+const shopOf = (trade: string): Shop => shopsOf(trade)[0]!;
 
 interface Address {
   readonly stance: Stance;
@@ -68,16 +73,14 @@ interface Address {
   hasFloor(across: number, out: number): boolean;
 }
 
-function addressOf({ trade, hall: plan }: VenueFront): Address {
+function addressesOf({ trade, hall: plan }: VenueFront): Address[] {
   const hall = place.shops.halls.find((candidate) => candidate.trade === trade);
-  if (!plan || !hall) {
-    const shop = shopOf(trade);
-    return { stance: shop, room: roomOf(shop), walls: wallsOf(shop), halfWidth: shop.building.w / 2, hasFloor: () => true };
-  }
+  if (!plan || !hall) return shopsOf(trade).map((shop) => ({ stance: shop, room: roomOf(shop), walls: wallsOf(shop), halfWidth: shop.building.w / 2, hasFloor: () => true }));
   const { pits, pieces } = plan.floors(hall, { read: () => null });
   const hasFloor = (across: number, out: number) => !pits.some((pit) => inQuad(pit, across, out)) || pieces.some(({ quad }) => inQuad(quad, across, out));
-  return { stance: hall, room: hallPremisesOf([hall])[0]!.room, walls: collideSpaces(hall, plan.walls), halfWidth: hall.halfWidth, hasFloor };
+  return [{ stance: hall, room: hallPremisesOf([hall])[0]!.room, walls: collideSpaces(hall, plan.walls), halfWidth: hall.halfWidth, hasFloor }];
 }
+const addressOf = (front: VenueFront): Address => addressesOf(front)[0]!;
 
 function frameAt(shop: Stance, away: number, things: ThingStage): VenueFrame {
   const { x, z } = toWorldSpot(shop, 0, away);
@@ -92,7 +95,7 @@ function raise(name: string, shop: Stance, room: Room, opened: OpenVenue): Livin
 }
 
 function wallsOf(shop: Shop): Collider[] {
-  return place.town.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - shop.x, y * WORLD_SCALE - shop.z) < shop.building.w + shop.building.d);
+  return wards().flatMap(({ colliders }) => colliders).filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - shop.x, y * WORLD_SCALE - shop.z) < shop.building.w + shop.building.d);
 }
 
 function findReachable({ stance, room, halfWidth, hasFloor }: Address, colliders: readonly Collider[]): (readonly [number, number])[] {
@@ -130,18 +133,19 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
   it("places only models of its own pack, uses every one of them, and keeps them inside the room", async () => {
     const { kit, solids } = openPack(name);
     const { default: venue } = await venues[`./${name}/venue.ts`]!();
-    const { room } = addressOf(front);
-    const { pieces, moving, seats } = venue.furnish(room);
-    const placed = [...pieces, ...Object.values(moving)];
-    expect(new Set(placed.map(({ asset }) => asset))).toEqual(new Set(Object.keys(solids)));
-    expect(Object.keys(seats).filter((asset) => !(asset in solids))).toEqual([]);
-    const underTheFloor = front.hall ? room.deep : 0;
-    const outside = placed.flatMap(({ asset, at, turn = 0, scale = [1, 1, 1], pitch = 0, roll = 0 }) => {
-      const { low, high } = kit.models.find((model) => model.name === asset)!;
-      const spot = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, turn, roll, "YXZ")), new THREE.Vector3(...scale).multiplyScalar(KIT_UNIT));
-      const { min, max } = new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high)).applyMatrix4(spot);
-      const beyond = { left: -room.halfWidth - min.x, right: max.x - room.halfWidth, back: room.back - min.z, front: max.z - room.front, floor: -underTheFloor - min.y, ceiling: max.y - room.height };
-      return Object.entries(beyond).flatMap(([side, by]) => (by > SLACK ? [`${asset} at ${at.map((part) => part.toFixed(2)).join(", ")}: ${by.toFixed(3)} m beyond the ${side}`] : []));
+    const rooms = addressesOf(front).map(({ room }) => ({ room, ...venue.furnish(room) }));
+    const everywhere = rooms.flatMap(({ pieces, moving }) => [...pieces, ...Object.values<Piece>(moving)]);
+    expect(new Set(everywhere.map(({ asset }) => asset))).toEqual(new Set(Object.keys(solids)));
+    expect(rooms.flatMap(({ seats }) => Object.keys(seats)).filter((asset) => !(asset in solids))).toEqual([]);
+    const outside = rooms.flatMap(({ room, pieces, moving }) => {
+      const underTheFloor = front.hall ? room.deep : 0;
+      return [...pieces, ...Object.values<Piece>(moving)].flatMap(({ asset, at, turn = 0, scale = [1, 1, 1], pitch = 0, roll = 0 }) => {
+        const { low, high } = kit.models.find((model) => model.name === asset)!;
+        const spot = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, turn, roll, "YXZ")), new THREE.Vector3(...scale).multiplyScalar(KIT_UNIT));
+        const { min, max } = new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high)).applyMatrix4(spot);
+        const beyond = { left: -room.halfWidth - min.x, right: max.x - room.halfWidth, back: room.back - min.z, front: max.z - room.front, floor: -underTheFloor - min.y, ceiling: max.y - room.height };
+        return Object.entries(beyond).flatMap(([side, by]) => (by > SLACK ? [`${asset} at ${at.map((part) => part.toFixed(2)).join(", ")}: ${by.toFixed(3)} m beyond the ${side}`] : []));
+      });
     });
     expect(outside).toEqual([]);
   });
@@ -149,16 +153,17 @@ describe.each(VENUES.map((front) => [front.name, front] as const))("the venue %s
   it("lets a visitor walk from the door to every seat and up to the keeper", async () => {
     const { solids } = openPack(name);
     const { default: venue } = await venues[`./${name}/venue.ts`]!();
-    const address = addressOf(front);
-    const { stance: shop, room, walls } = address;
-    const { pieces, seats, keeper } = venue.furnish(room);
-    const own = collidePieces(shop, pieces, solids).filter(({ bottom }) => bottom < BODY_SLAB.to);
-    const reached = findReachable(address, [...walls, ...own]);
-    const nearest = ([across, , out]: Piece["at"]) => Math.min(...reached.map(([x, z]) => Math.hypot(x - across, z - out)));
-    for (const { asset, at } of pieces.filter(({ asset }) => asset in seats)) expect(nearest(at), asset).toBeLessThan(ARM);
-    expect(nearest(keeper!.at), "the keeper").toBeLessThan(ARM + 0.6);
-    const { x, z } = toWorldSpot(shop, keeper!.at[0], keeper!.at[2]);
-    expect(Math.min(...own.map((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE))).toBeGreaterThan(0.16);
+    for (const address of addressesOf(front)) {
+      const { stance: shop, room, walls } = address;
+      const { pieces, seats, keeper } = venue.furnish(room);
+      const own = collidePieces(shop, pieces, solids).filter(({ bottom }) => bottom < BODY_SLAB.to);
+      const reached = findReachable(address, [...walls, ...own]);
+      const nearest = ([across, , out]: Piece["at"]) => Math.min(...reached.map(([x, z]) => Math.hypot(x - across, z - out)));
+      for (const { asset, at } of pieces.filter(({ asset }) => asset in seats)) expect(nearest(at), asset).toBeLessThan(ARM);
+      expect(nearest(keeper!.at), "the keeper").toBeLessThan(ARM + 0.6);
+      const { x, z } = toWorldSpot(shop, keeper!.at[0], keeper!.at[2]);
+      expect(Math.min(...own.map((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE))).toBeGreaterThan(0.16);
+    }
   });
 
   it("offers everything it can do to somebody who stands in front of it, with no seat in the way", async () => {

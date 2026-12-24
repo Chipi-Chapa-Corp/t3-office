@@ -1,18 +1,11 @@
 import { DISH_SCALE, SMALL } from "../kitchen/ingredients.ts";
+import { on, stand } from "../kitchen/stand.ts";
 import type { Piece } from "../venue.ts";
 import { LOG } from "./wood.ts";
 
 const BARK = [0x8a6446, 0x77553c, 0x9a7250] as const;
 const RIPE = [0xd63a22, 0xea5a30, 0xc8301e] as const;
 export const HEAPS = [null, { asset: "mozzarella_ball", count: 14 }, { asset: "salami_round", count: 16 }, { asset: "mushroom_cut", count: 16 }, { asset: "olive_ring", count: 32 }] as const;
-
-export const stand = (asset: string, across: number, deep: number, up = 0, turn = 0, finish: Pick<Piece, "tint" | "pitch" | "roll" | "scale"> = {}): Piece => ({ asset, at: [across, up, -deep], turn, ...finish });
-
-export const on = ({ at: [across, up, out], turn = 0 }: Piece, asset: string, x: number, deep: number, rise: number, finish: Pick<Piece, "tint" | "pitch" | "roll" | "scale" | "turn">): Piece => ({
-  asset,
-  at: [across + x * Math.cos(turn) - deep * Math.sin(turn), up + rise, out - x * Math.sin(turn) - deep * Math.cos(turn)],
-  ...finish,
-});
 
 interface Pile {
   readonly lines: number;

@@ -23,7 +23,7 @@ export interface QuarterPlot extends Footing {
 
 const PLOTS: readonly QuarterPlot[] = [
   { name: "Shoes", x: -10.1, z: 52, rotY: EAST, w: 8.4, d: 14, floors: 3, style: "terrace", trade: null },
-  { name: "Coffee roaster", x: -10.1, z: 60.42, rotY: EAST, w: 8.4, d: 14, floors: 3, style: "canal", trade: "CAFÉ" },
+  { name: "Coffee roaster", x: -10.1, z: 60.42, rotY: EAST, w: 8.4, d: 14, floors: 3, style: "canal", trade: "ROASTERY" },
   { name: "Spices", x: -10.1, z: 68.84, rotY: EAST, w: 8.4, d: 14, floors: 3, style: "painted", trade: "DELI" },
   { name: "Boutique", x: -10.1, z: 77.26, rotY: EAST, w: 8.4, d: 14, floors: 3, style: "deco", trade: null },
   { name: "Market hall", x: -10.1, z: 113, rotY: EAST, w: 24, d: 34, floors: 3, style: "loft", trade: null },

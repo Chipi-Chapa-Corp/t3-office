@@ -1,15 +1,17 @@
 import type { Vec } from "../../world/sculptor.ts";
 import { AT_TABLE, pose, type Posture, UPRIGHT } from "../../world/seatPoses.ts";
 import { DISH_SCALE, SMALL } from "../kitchen/ingredients.ts";
+import { on, stand } from "../kitchen/stand.ts";
 import type { Furnishing, Piece, Room, Venue } from "../venue.ts";
 import { type Counter, cook, equipment, MARBLE_KEYS, type Mover, OVEN_KEYS, TABLE_KEYS } from "./kitchen.ts";
-import { furnishDining } from "./dining.ts";
+import { furnishDining, pianoIn } from "./dining.ts";
 import { DOUGH_COLOR, type Layer, layerAt, sizeOf } from "./drawing.ts";
 import { TALLIES } from "./feast.ts";
-import { crateful, fillTub, HEAPS, on, pile, stand } from "./layout.ts";
+import { crateful, fillTub, HEAPS, pile } from "./layout.ts";
 import { BALL, FULL, type Pie } from "./pie.ts";
+import { type PianoKey, PIANO_KEYS, pianoKeys, playPiano } from "./piano.ts";
 import { ovenAt, PLACES } from "./places.ts";
-import { BENCH, DINING, FRIDGE, MARBLE, OVEN } from "./sizes.ts";
+import { BENCH, DINING, FRIDGE, MARBLE, OVEN, PIANO } from "./sizes.ts";
 
 const QUARTER = Math.PI / 2;
 const TAU = Math.PI * 2;
@@ -126,18 +128,19 @@ const kitchenOf = (room: Room): Room => ({ ...room, back: -BUILT_FOR });
 const inward = ([across, up, out]: Vec, spare: number): Vec => [across, up, out - spare];
 
 export default {
-  furnish(room): Furnishing<Mover> {
+  furnish(room): Furnishing<Mover | PianoKey> {
     const spare = spareOf(room);
     const { pieces, moving, panes, seats, keys, keeper, lights } = furnishKitchen(kitchenOf(room));
     const sunk = <Placed extends { readonly at: Vec }>(placed: Placed): Placed => ({ ...placed, at: inward(placed.at, spare) });
     const dining = furnishDining(room, spare);
+    const piano = pianoIn(dining);
     const tables = dining.filter(({ asset }) => asset === "dining_table");
     return {
       pieces: [...pieces.map(sunk), ...dining, ...tables.map(({ at: [across, , out] }) => stand("lamp", across, -out, room.height))],
-      moving: Object.fromEntries(Object.entries(moving).map(([name, piece]) => [name, sunk(piece)])) as Record<Mover, Piece>,
+      moving: { ...(Object.fromEntries(Object.entries(moving).map(([name, piece]) => [name, sunk(piece)])) as Record<Mover, Piece>), ...(piano && pianoKeys(piano)) },
       panes: panes.map(sunk),
-      seats: { ...seats, dining_bench: [-0.32, 0.32].map((side) => pose([side, DINING.seat, 0], Math.PI, AT_TABLE)) },
-      keys: { ...keys, dining_bench: TABLE_KEYS },
+      seats: { ...seats, dining_bench: [-0.32, 0.32].map((side) => pose([side, DINING.seat, 0], Math.PI, AT_TABLE)), ...(piano && { piano_stool: [pose([0, PIANO.stool, 0], Math.PI, AT_TABLE)] }) },
+      keys: { ...keys, dining_bench: TABLE_KEYS, piano_stool: PIANO_KEYS },
       keeper: keeper && sunk(keeper),
       lights: [...lights.map(sunk), ...tables.filter((_, i) => i % 2 === 0).map(({ at: [across, , out] }) => ({ ...LAMPLIGHT, strength: 2, at: [across, 2.05, out] as const }))],
     };
@@ -157,6 +160,17 @@ export default {
       KEEPER,
       counterOf(kitchen),
     );
-    return { ...running, step: (moment) => running.step({ ...moment, guests: moment.guests.map((guest) => ({ ...guest, at: inward(guest.at, -spare) })) }) };
+    const piano = pianoIn(furnishDining(room, spare));
+    const playing = piano && playPiano(live, piano);
+    let heldBefore: ReadonlySet<string> = new Set();
+    return {
+      step(moment) {
+        const { clock, dt, guests, held } = moment;
+        const listening = playing?.(clock, dt, guests, (code) => held.has(code) && !heldBefore.has(code));
+        if (listening) direct(inward(KEEPER, spare), listening);
+        running.step({ ...moment, guests: guests.map((guest) => ({ ...guest, at: inward(guest.at, -spare) })) });
+        heldBefore = new Set(held);
+      },
+    };
   },
-} satisfies Venue<Mover>;
+} satisfies Venue<Mover | PianoKey>;

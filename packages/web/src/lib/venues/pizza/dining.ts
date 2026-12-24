@@ -2,9 +2,9 @@ import { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
 import { BRASS, LIT, OAK, WALNUT } from "../../world/shopJoinery.ts";
 import { enlarged, GLOSSY, SMALL } from "../kitchen/ingredients.ts";
+import { on, stand } from "../kitchen/stand.ts";
 import type { Piece, Room } from "../venue.ts";
-import { on, stand } from "./layout.ts";
-import { DINING } from "./sizes.ts";
+import { DINING, PASS, PIANO, RACK } from "./sizes.ts";
 
 const LINEN = 0xf4ead8;
 const PINK = 0xdf9b88;
@@ -87,9 +87,55 @@ function layTable(across: number, deep: number, sides: readonly (1 | -1)[]): Pie
   ];
 }
 
-export function furnishDining({ halfWidth, doorX }: Room, spare: number): Piece[] {
+const QUARTER = Math.PI / 2;
+const FIRST_ROW = 2.2;
+const HALF_TABLE = 0.78;
+const PASS_FROM_KITCHEN = 0.45;
+const CAPSULES = [0x7a1f2a, 0x2f5a4c, 0xc9a053, 0x35507a] as const;
+
+function layWines(rack: Piece): Piece[] {
+  const [across, up] = [(RACK.width - 0.06) / RACK.columns, (RACK.height - 0.06) / RACK.rows];
+  return Array.from({ length: RACK.columns * RACK.rows }, (_, i) => i).filter((i) => (i * 5) % 7 > 1).map((i) =>
+    on(rack, "wine_bottle", -RACK.width / 2 + 0.03 + ((i % RACK.columns) + 0.5) * across, RACK.depth / 2 - 0.02, 0.03 + 0.044 + Math.floor(i / RACK.columns) * up, { turn: rack.turn!, pitch: QUARTER, tint: CAPSULES[Math.floor(i / RACK.columns) % CAPSULES.length]! }));
+}
+
+function setPass(halfWidth: number, deep: number): Piece[] {
+  const count = halfWidth > TWO_ROWS_FROM ? 3 : 2;
+  const spots = [-1, 1].flatMap((side) => Array.from({ length: count }, (_, i) => side * (halfWidth - PASS.width / 2 - 0.02 - i * PASS.width)));
+  const inner = halfWidth - 0.02 - count * PASS.width;
+  return [
+    ...spots.map((across) => stand("pass", across, deep)),
+    ...[spots[0]! - 0.1, spots[count]! + 0.2].flatMap((across, side) => Array.from({ length: 7 - side * 2 }, (_, i) => stand("dinner_plate", across + (i % 2) * 0.003, deep + 0.04, PASS.top + i * 0.0085, i * 0.9))),
+    ...[-1, 1].flatMap((side) => [stand("garlic_string", side * (inner + 0.36), deep - 0.07, PASS.beam - 0.05, side), stand("pepper_string", side * (inner + 0.22), deep - 0.07, PASS.beam - 0.05, side * 2)]),
+  ];
+}
+
+export const pianoIn = (pieces: readonly Piece[]): Piece | undefined => pieces.find(({ asset }) => asset === "piano");
+
+export function furnishDining({ halfWidth, doorX, height }: Room, spare: number): Piece[] {
   if (spare < 2) return layTable(-Math.sign(doorX) * (halfWidth - FROM_WALL), 0.72, [1]);
+  const quiet = -Math.sign(doorX);
   const columns = [-1, 1].flatMap((side) => [side * (halfWidth - 1.3), ...(halfWidth > TWO_ROWS_FROM ? [side * (halfWidth - 3.9)] : [])]);
-  const rows = Math.floor((spare + 0.6) / DINING.pitch);
-  return Array.from({ length: rows }, (_, row) => columns.flatMap((across) => layTable(across, 2.2 + row * DINING.pitch, [-1, 1]))).flat();
+  const room = spare + 0.2 - HALF_TABLE - FIRST_ROW;
+  const rows = 1 + Math.floor(room / DINING.pitch);
+  const rowAt = (row: number) => FIRST_ROW + (room - (rows - 1) * DINING.pitch) / 2 + row * DINING.pitch;
+  const onWall = (asset: string, side: number, away: number, deep: number, up: number, roll = 0) => stand(asset, side * (halfWidth - away), deep, up, -side * QUARTER, { roll });
+  const piano = onWall("piano", quiet, PIANO.depth / 2 + 0.03, 1.75, 0);
+  const rack = onWall("wine_rack", -quiet, RACK.depth / 2 + 0.03, rowAt(1), 1.28);
+  const lengths = Math.floor((spare - 1) / 2);
+  const lights = Math.round(halfWidth);
+  return [
+    ...Array.from({ length: rows }, (_, row) => columns.flatMap((across) => (row === 0 && Math.sign(across) === quiet && Math.abs(across) > halfWidth - 2 ? [] : layTable(across, rowAt(row), [-1, 1])))).flat(),
+    piano,
+    on(piano, "piano_stool", 0, -PIANO.away, 0, { turn: piano.turn! }),
+    rack,
+    ...layWines(rack),
+    onWall("dresser", -quiet, 0.24, rowAt(0) + DINING.pitch / 2, 0),
+    onWall("wedding", -quiet, 0.02, rowAt(0) + DINING.pitch / 2 - 0.05, 1.62, 0.012),
+    onWall("boat", quiet, 0.02, 2.02, 1.62, -0.02),
+    onWall("family_oven", quiet, 0.02, rowAt(1) - 0.1, 1.6, 0.01),
+    ...Array.from({ length: lengths }, (_, i) => stand("runner", 0, 1.15 + (spare - 1.2 - lengths * 2) / 2 + 1 + i * 2)),
+    ...[1.2, 3.3, 5.4].filter((deep) => deep < spare).flatMap((deep) => Array.from({ length: lights }, (_, i) => stand("festoon", ((i + 0.5) / lights * 2 - 1) * halfWidth, deep, height - 0.02, 0, { scale: [halfWidth / lights, 1, 1] }))),
+    ...setPass(halfWidth, spare + PASS_FROM_KITCHEN),
+  ];
 }

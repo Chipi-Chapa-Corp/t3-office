@@ -1,0 +1,66 @@
+import type { Answer } from "../../world/register.ts";
+import { wisp } from "../kitchen/steam.ts";
+import type { Recipes } from "../venue.ts";
+import { BREWING } from "./brewing.ts";
+import { MACHINE } from "./machine.ts";
+import { STORE } from "./store.ts";
+import { VALLEY } from "./valley.ts";
+
+export const MODELS = { ...MACHINE, ...BREWING, ...STORE, ...VALLEY, wisp } satisfies Recipes;
+
+export const ANSWERS = {
+  roaster: "use",
+  chimney: "built in",
+  gas_lever: "use",
+  needle: "use",
+  burner: "use",
+  cooling_beans: "use",
+  tumbling_beans: "use",
+  pouring_beans: "use",
+  stirrer: "use",
+  chart: "use",
+  ink: "use",
+  pen: "use",
+  photograph: "use",
+  recipe_brasil: "built in",
+  recipe_kenya: "built in",
+  recipe_java: "built in",
+  bar: "built in",
+  stool: "use",
+  drip_stand: "use",
+  grounds: "use",
+  gooseneck: "use",
+  trickle: "use",
+  coffee_cup: "use",
+  coffee: "use",
+  bar_mat: "built in",
+  operator_mat: "use",
+  coffee_bag: "take",
+  bean_jar: "take",
+  house_mug: "take",
+  wall_shelf: "built in",
+  slate: "built in",
+  scale: "owes take",
+  till: "owes use",
+  lamp: "built in",
+  sack_brasil: "owes take",
+  sack_kenya: "owes take",
+  sack_java: "owes take",
+  open_sack: "owes take",
+  pallet: "built in",
+  coffee_mill: "owes use",
+  packing_bench: "built in",
+  twine: "owes take",
+  farm_bench: "use",
+  coffee_plant: "built in",
+  platform_scale: "owes use",
+  screen: "built in",
+  slat: "use",
+  slat_handle: "use",
+  sky: "use",
+  sun: "use",
+  mist: "use",
+  valley: "use",
+  sprout: "use",
+  wisp: "backdrop",
+} satisfies Readonly<Record<keyof typeof MODELS, Answer>>;
