@@ -36,6 +36,9 @@ function lineWell(a: Carver): void {
   slab(a, [-LINING, 0], [near, far], [HEAD + FRAME, -0.05], RENDER);
   slab(a, [width - 0.03, width + wall + 0.03], [0, length + wall + 0.03], [0.02, 0.1], COPING, 0.015);
   slab(a, [0.02, width - 0.03], [length - 0.03, length + wall + 0.03], [0.02, 0.1], COPING, 0.015);
+}
+
+function showBricks(a: Carver): void {
   for (const [from, course, rows] of [[1.5, 3, 3], [2.95, 9, 4], [4.7, 4, 3]] as const) {
     for (let row = 0; row < rows; row += 1) {
       for (let i = 0; i < rows - Math.abs(row - 1); i += 1) {
@@ -52,9 +55,15 @@ function laySteps(a: Carver): void {
     const from = lead + (step - 1) * tread;
     const top = -step * rise;
     slab(a, [0, width], [from - 0.01, from + tread], [top - rise - 0.02, top], CONCRETE);
-    slab(a, [0.02, width - 0.02], [from + tread - 0.035, from + tread + 0.006], [top - 0.03, top + 0.004], COPING);
   }
   slab(a, [0, width], [landingFrom - 0.01, length], [-DEEP - 0.05, -depth], blend(CONCRETE, 0, 0.08));
+}
+
+function trimSteps(a: Carver): void {
+  for (let step = 1; step < risers; step += 1) {
+    const [edge, top] = [lead + step * tread, -step * rise];
+    slab(a, [0.02, width - 0.02], [edge - 0.035, edge + 0.006], [top - 0.03, top + 0.004], COPING);
+  }
   slab(a, [0.12, 0.72], [-HATCH.out - 0.42, -HATCH.out + 0.42], [-depth, -depth + 0.02], 0x3b3733, 0.008);
   for (let i = 0; i < 5; i += 1) slab(a, [1.0 + i * 0.05, 1.025 + i * 0.05], [landingFrom + landing - 0.42, landingFrom + landing - 0.16], [-depth, -depth + 0.012], IRON);
 }
@@ -121,6 +130,12 @@ export const CELLAR_PROPS: Readonly<Record<string, () => Carver>> = {
     const a = new Carver(940, 0.7);
     lineWell(a);
     laySteps(a);
+    return a;
+  },
+  cellar_railing: () => {
+    const a = new Carver(942, 0);
+    showBricks(a);
+    trimSteps(a);
     railIn(a);
     wireUp(a);
     frameHatch(a);
@@ -129,7 +144,7 @@ export const CELLAR_PROPS: Readonly<Record<string, () => Carver>> = {
     return a;
   },
   cellar_door: () => {
-    const a = new Carver(941, 0.2);
+    const a = new Carver(941, 0);
     const [w, h] = [HATCH.width - 0.05, HATCH.height - 0.03];
     a.box([w, 0.045, h], [w / 2, 0, h / 2 + 0.015], LEAF, 0.01);
     for (const side of [-1, 1]) {

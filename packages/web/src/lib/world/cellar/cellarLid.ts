@@ -42,7 +42,7 @@ export function holeOver(cellar: Cellar, eye: THREE.Vector3, share: number): Edg
   return hull.map(({ x, z }, i) => {
     const next = hull[(i + 1) % hull.length]!;
     const length = Math.hypot(next.x - x, next.z - z);
-    const [awayX, awayZ] = [-(next.z - z) / length, (next.x - x) / length];
+    const [awayX, awayZ] = [(next.z - z) / length, (x - next.x) / length];
     return [awayX, awayZ, awayX * x + awayZ * z];
   });
 }

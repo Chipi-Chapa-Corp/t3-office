@@ -238,7 +238,7 @@ export class TownPlan implements Relief {
     const cellar = digCellar(house);
     this.cellar = cellar;
     this.surfaces.dig(cellar.well);
-    this.put("cellar_steps", ...spotOf(toWorldSpot(house, house.w / 2, 0)), house.rotY);
+    for (const part of ["cellar_steps", "cellar_railing"]) this.put(part, ...spotOf(toWorldSpot(house, house.w / 2, 0)), house.rotY);
     this.glows.push({ ...toWorldSpot(house, house.w / 2 + 0.3, HATCH.out), radius: HATCH_LIGHT.radius, color: THEME.lamplight, strength: HATCH_LIGHT.strength, clip: cellar.well });
   }
 
