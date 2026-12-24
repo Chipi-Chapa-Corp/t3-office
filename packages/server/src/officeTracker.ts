@@ -446,7 +446,8 @@ export class OfficeActivityTracker {
         ...next,
         slots,
         phase: next.phase === "playing" ? "playing" : anyFilled ? "lobby" : "idle",
-      };    }
+      };
+    }
 
     if (type === "slot_sync") {
       const parsedSlots = parseSlots(payload.slots, seatCount);
@@ -463,7 +464,8 @@ export class OfficeActivityTracker {
         matchId,
         subGame,
         slots: parsedSlots ?? next.slots,
-      };    }
+      };
+    }
 
     if (type === "match_lobby") {
       const parsedSlots = parseSlots(payload.slots, seatCount);
@@ -473,7 +475,8 @@ export class OfficeActivityTracker {
         ...next,
         phase: anyFilled ? "lobby" : "idle",
         slots,
-      };    }
+      };
+    }
 
     if (type === "match_start") {
       const parsedSlots = parseSlots(payload.slots, seatCount) ?? next.slots;
@@ -574,7 +577,8 @@ export class OfficeActivityTracker {
         pingPong,
         duel,
         memory,
-      };    }
+      };
+    }
 
     if (type === "chess_move" && item.kind === "chess_table") {
       const from = readNumber(payload, "from");
@@ -638,7 +642,8 @@ export class OfficeActivityTracker {
         ...next,
         phase: "playing",
         pingPong: { scores: [s0, s1], rally: 0 },
-      };    }
+      };
+    }
 
     if (type === "pp_return" && item.kind === "ping_pong") {
       const curPp = next.pingPong ?? { scores: [0, 0] as const, rally: 0 };
@@ -646,7 +651,8 @@ export class OfficeActivityTracker {
         ...next,
         phase: "playing",
         pingPong: { scores: curPp.scores, rally: curPp.rally + 1 },
-      };    }
+      };
+    }
 
     if (type === "duel_round") {
       const round = Math.trunc(readNumber(payload, "round") ?? (next.duel?.round ?? 0) + 1);
@@ -656,7 +662,8 @@ export class OfficeActivityTracker {
         phase: "playing",
         subGame: "duel",
         duel: { round, wins, lastWinnerSeat: next.duel?.lastWinnerSeat ?? null, reactions: [] },
-      };    }
+      };
+    }
 
     if (type === "duel_react") {
       const seatIndex = Math.trunc(readNumber(payload, "seatIndex") ?? -1);
@@ -692,7 +699,8 @@ export class OfficeActivityTracker {
           lastWinnerSeat: winnerSeat !== null ? Math.trunc(winnerSeat) : null,
           reactions: next.duel?.reactions ?? [],
         },
-      };    }
+      };
+    }
 
     if (type === "memory_round") {
       const round = Math.trunc(readNumber(payload, "round") ?? (next.memory?.round ?? 0) + 1);
@@ -709,7 +717,8 @@ export class OfficeActivityTracker {
           lastWinnerSeat: next.memory?.lastWinnerSeat ?? null,
           progress: {},
         },
-      };    }
+      };
+    }
 
     if (type === "memory_progress") {
       const seatIndex = Math.trunc(readNumber(payload, "seatIndex") ?? -1);
@@ -756,7 +765,8 @@ export class OfficeActivityTracker {
           lastWinnerSeat: winnerSeat !== null ? Math.trunc(winnerSeat) : null,
           progress: next.memory?.progress ?? {},
         },
-      };    }
+      };
+    }
 
     if (type === "arcade_score" || type === "synth_score") {
       const score = Math.trunc(readNumber(payload, "score") ?? 0);
