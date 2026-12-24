@@ -253,7 +253,7 @@ prepare_one_build_in_advance() {
   done
 
   write_file .deploy-seen "$refs"
-  needed=$(newest_builds 20; for name in running current voice-line; do read_file "$releases/$name"; done)
+  needed=$(newest_builds 20; for name in running current voice-line; do echo "$(read_file "$releases/$name")"; done)
   for tree in $(cd "$releases" && ls -d -- */ | tr -d /); do
     grep -qxF "$tree" <<<"$needed" || rm -rf "${releases:?}/$tree"
   done
