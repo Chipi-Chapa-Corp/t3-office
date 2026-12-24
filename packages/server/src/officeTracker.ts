@@ -57,12 +57,10 @@ export interface TrackedMemoryState {
 }
 
 export interface TrackedLiveScore {
-  readonly actorId: string;
   readonly actorName: string;
   readonly score: number;
   readonly wave?: number;
   readonly combo?: number;
-  readonly updatedAt: number;
 }
 
 export interface TrackedSlotSpin {
@@ -86,7 +84,6 @@ export interface TrackedGameState {
   readonly kind: FurnitureKind;
   readonly phase: GamePhase;
   readonly matchId: number;
-  readonly hostActorId: string | null;
   readonly subGame: string | null;
   readonly slots: readonly TrackedTableSlot[];
   readonly chess: TrackedChessState | null;
@@ -97,7 +94,6 @@ export interface TrackedGameState {
   readonly lastSpin: TrackedSlotSpin | null;
   readonly lastResult: TrackedGameResult | null;
   readonly highScore: { readonly score: number; readonly holder: string } | null;
-  readonly startedAt: number | null;
   readonly updatedAt: number;
 }
 
@@ -265,6 +261,26 @@ function createInitialChessState(): TrackedChessState {
   };
 }
 
+function createIdleGame(item: PlacedFurniture, now: number): TrackedGameState {
+  return {
+    furnitureId: item.id,
+    kind: item.kind,
+    phase: "idle",
+    matchId: 0,
+    subGame: item.kind === "sofa" || item.kind === "meeting_table" ? "duel" : null,
+    slots: createEmptySlots(defaultSeatCount(item.kind)),
+    chess: item.kind === "chess_table" ? createInitialChessState() : null,
+    pingPong: item.kind === "ping_pong" ? { scores: [0, 0], rally: 0 } : null,
+    duel: null,
+    memory: null,
+    liveScores: {},
+    lastSpin: null,
+    lastResult: null,
+    highScore: null,
+    updatedAt: now,
+  };
+}
+
 export class OfficeActivityTracker {
   readonly #games = new Map<string, TrackedGameState>();
   readonly #activity: OfficeActivityEntry[] = [];
@@ -305,25 +321,7 @@ export class OfficeActivityTracker {
   #ensureGame(item: PlacedFurniture, now: number): TrackedGameState {
     const existing = this.#games.get(item.id);
     if (existing) return existing;
-    const fresh: TrackedGameState = {
-      furnitureId: item.id,
-      kind: item.kind,
-      phase: "idle",
-      matchId: 0,
-      hostActorId: null,
-      subGame: item.kind === "sofa" || item.kind === "meeting_table" ? "duel" : null,
-      slots: createEmptySlots(defaultSeatCount(item.kind)),
-      chess: item.kind === "chess_table" ? createInitialChessState() : null,
-      pingPong: item.kind === "ping_pong" ? { scores: [0, 0], rally: 0 } : null,
-      duel: null,
-      memory: null,
-      liveScores: {},
-      lastSpin: null,
-      lastResult: null,
-      highScore: null,
-      startedAt: null,
-      updatedAt: now,
-    };
+    const fresh = createIdleGame(item, now);
     this.#games.set(item.id, fresh);
     return fresh;
   }
@@ -387,19 +385,24 @@ export class OfficeActivityTracker {
     timestamp: number,
   ): void {
     const cur = this.#ensureGame(item, timestamp);
-    const type = readString(payload, "type");
-    if (!type) return;
+    this.#games.set(item.id, this.#applyMinigameEvent(cur, item, actorId, actorName, payload, timestamp));
+  }
 
+  #applyMinigameEvent(
+    cur: TrackedGameState,
+    item: PlacedFurniture,
+    actorId: string,
+    actorName: string,
+    payload: Record<string, unknown>,
+    timestamp: number,
+  ): TrackedGameState {
+    const type = readString(payload, "type");
     const seatCount = defaultSeatCount(item.kind);
-    let next: TrackedGameState = { ...cur, updatedAt: timestamp };
+    const next: TrackedGameState = { ...cur, updatedAt: timestamp };
 
     if (type === "party_select") {
       const subGame = readString(payload, "subGame");
-      if (subGame) {
-        next = { ...next, subGame };
-      }
-      this.#games.set(item.id, next);
-      return;
+      return subGame ? { ...next, subGame } : next;
     }
 
     if (type === "slot_action") {
@@ -439,14 +442,11 @@ export class OfficeActivityTracker {
         }
       }
       const anyFilled = slots.some((s) => s.kind !== "empty");
-      next = {
+      return {
         ...next,
         slots,
         phase: next.phase === "playing" ? "playing" : anyFilled ? "lobby" : "idle",
-      };
-      this.#games.set(item.id, next);
-      return;
-    }
+      };    }
 
     if (type === "slot_sync") {
       const parsedSlots = parseSlots(payload.slots, seatCount);
@@ -457,45 +457,44 @@ export class OfficeActivityTracker {
           : next.phase;
       const subGame = readString(payload, "subGame") ?? next.subGame;
       const matchId = readNumber(payload, "matchId") ?? next.matchId;
-      const hostActorId = readString(payload, "hostActorId") ?? next.hostActorId;
-      next = {
+      return {
         ...next,
         phase,
         matchId,
-        hostActorId,
         subGame,
         slots: parsedSlots ?? next.slots,
-      };
-      this.#games.set(item.id, next);
-      return;
-    }
+      };    }
 
     if (type === "match_lobby") {
       const parsedSlots = parseSlots(payload.slots, seatCount);
       const slots = parsedSlots ?? next.slots;
       const anyFilled = slots.some((s) => s.kind !== "empty");
-      next = {
+      return {
         ...next,
         phase: anyFilled ? "lobby" : "idle",
         slots,
-      };
-      this.#games.set(item.id, next);
-      return;
-    }
+      };    }
 
     if (type === "match_start") {
       const parsedSlots = parseSlots(payload.slots, seatCount) ?? next.slots;
       const matchId = readNumber(payload, "matchId") ?? next.matchId + 1;
-      const hostActorId = readString(payload, "hostActorId") ?? actorId;
       const subGame = readString(payload, "subGame") ?? next.subGame;
-      next = {
+      const playerNames = parsedSlots
+        .filter((s) => s.kind !== "empty")
+        .map((s) => (s.kind === "bot" ? `${s.name} (bot)` : s.name));
+      this.recordActivity({
+        kind: "game_start",
+        actorName,
+        summary: `Match started on ${item.kind}${subGame ? ` (${subGame})` : ""}: ${playerNames.join(" vs ") || actorName}`,
+        furnitureId: item.id,
+        timestamp,
+      });
+      return {
         ...next,
         phase: "playing",
         matchId,
-        hostActorId,
         subGame,
         slots: parsedSlots,
-        startedAt: timestamp,
         chess: item.kind === "chess_table" ? createInitialChessState() : next.chess,
         pingPong: item.kind === "ping_pong" ? { scores: [0, 0], rally: 0 } : next.pingPong,
         duel:
@@ -507,24 +506,11 @@ export class OfficeActivityTracker {
             ? { round: 1, scores: [0, 0, 0], patternLength: 0, lastWinnerSeat: null, progress: {} }
             : null,
       };
-      this.#games.set(item.id, next);
-      const playerNames = parsedSlots
-        .filter((s) => s.kind !== "empty")
-        .map((s) => (s.kind === "bot" ? `${s.name} (bot)` : s.name));
-      this.recordActivity({
-        kind: "game_start",
-        actorName,
-        summary: `Match started on ${item.kind}${subGame ? ` (${subGame})` : ""}: ${playerNames.join(" vs ") || actorName}`,
-        furnitureId: item.id,
-        timestamp,
-      });
-      return;
     }
 
     if (type === "spectate_sync") {
       const parsedSlots = parseSlots(payload.slots, seatCount) ?? next.slots;
       const matchId = readNumber(payload, "matchId") ?? next.matchId;
-      const hostActorId = readString(payload, "hostActorId") ?? next.hostActorId;
       const subGame = readString(payload, "subGame") ?? next.subGame;
       const stateObj = readRecord(payload, "state");
       let chess = next.chess;
@@ -578,26 +564,22 @@ export class OfficeActivityTracker {
         }
       }
 
-      next = {
+      return {
         ...next,
         phase: "playing",
         matchId,
-        hostActorId,
         subGame,
         slots: parsedSlots,
         chess,
         pingPong,
         duel,
         memory,
-      };
-      this.#games.set(item.id, next);
-      return;
-    }
+      };    }
 
     if (type === "chess_move" && item.kind === "chess_table") {
       const from = readNumber(payload, "from");
       const to = readNumber(payload, "to");
-      if (from === null || to === null) return;
+      if (from === null || to === null) return cur;
       const fromIdx = Math.trunc(from);
       const toIdx = Math.trunc(to);
       const curChess = next.chess ?? createInitialChessState();
@@ -626,7 +608,14 @@ export class OfficeActivityTracker {
       const moves = [...curChess.moves, moveText].slice(-MAX_CHESS_MOVE_HISTORY);
       const nextTurn = moving ? (moving.color === "w" ? "b" : "w") : curChess.turn === "w" ? "b" : "w";
 
-      next = {
+      this.recordActivity({
+        kind: "chess_move",
+        actorName,
+        summary: `Chess (${actorName}): ${moveText}`,
+        furnitureId: item.id,
+        timestamp,
+      });
+      return {
         ...next,
         phase: "playing",
         chess: {
@@ -638,15 +627,6 @@ export class OfficeActivityTracker {
           moves,
         },
       };
-      this.#games.set(item.id, next);
-      this.recordActivity({
-        kind: "chess_move",
-        actorName,
-        summary: `Chess (${actorName}): ${moveText}`,
-        furnitureId: item.id,
-        timestamp,
-      });
-      return;
     }
 
     if (type === "pp_point" && item.kind === "ping_pong") {
@@ -654,38 +634,29 @@ export class OfficeActivityTracker {
       const curPp = next.pingPong ?? { scores: [0, 0] as const, rally: 0 };
       const s0 = curPp.scores[0] + (scorerSlot === 0 ? 1 : 0);
       const s1 = curPp.scores[1] + (scorerSlot === 1 ? 1 : 0);
-      next = {
+      return {
         ...next,
         phase: "playing",
         pingPong: { scores: [s0, s1], rally: 0 },
-      };
-      this.#games.set(item.id, next);
-      return;
-    }
+      };    }
 
     if (type === "pp_return" && item.kind === "ping_pong") {
       const curPp = next.pingPong ?? { scores: [0, 0] as const, rally: 0 };
-      next = {
+      return {
         ...next,
         phase: "playing",
         pingPong: { scores: curPp.scores, rally: curPp.rally + 1 },
-      };
-      this.#games.set(item.id, next);
-      return;
-    }
+      };    }
 
     if (type === "duel_round") {
       const round = Math.trunc(readNumber(payload, "round") ?? (next.duel?.round ?? 0) + 1);
       const wins = readNumberTriple(payload, "wins") ?? [...(next.duel?.wins ?? [0, 0, 0])];
-      next = {
+      return {
         ...next,
         phase: "playing",
         subGame: "duel",
         duel: { round, wins, lastWinnerSeat: next.duel?.lastWinnerSeat ?? null, reactions: [] },
-      };
-      this.#games.set(item.id, next);
-      return;
-    }
+      };    }
 
     if (type === "duel_react") {
       const seatIndex = Math.trunc(readNumber(payload, "seatIndex") ?? -1);
@@ -694,7 +665,7 @@ export class OfficeActivityTracker {
       if (seatIndex >= 0) {
         const curDuel = next.duel ?? { round: 1, wins: [0, 0, 0] as const, lastWinnerSeat: null, reactions: [] };
         const filtered = curDuel.reactions.filter((r) => r.seatIndex !== seatIndex);
-        next = {
+        return {
           ...next,
           phase: "playing",
           subGame: "duel",
@@ -703,16 +674,15 @@ export class OfficeActivityTracker {
             reactions: [...filtered, { seatIndex, ms, falseStart }],
           },
         };
-        this.#games.set(item.id, next);
       }
-      return;
+      return cur;
     }
 
     if (type === "duel_result") {
       const round = Math.trunc(readNumber(payload, "round") ?? next.duel?.round ?? 1);
       const winnerSeat = readNumber(payload, "winnerSeat");
       const wins = readNumberTriple(payload, "wins") ?? [...(next.duel?.wins ?? [0, 0, 0])];
-      next = {
+      return {
         ...next,
         phase: "playing",
         subGame: "duel",
@@ -722,16 +692,13 @@ export class OfficeActivityTracker {
           lastWinnerSeat: winnerSeat !== null ? Math.trunc(winnerSeat) : null,
           reactions: next.duel?.reactions ?? [],
         },
-      };
-      this.#games.set(item.id, next);
-      return;
-    }
+      };    }
 
     if (type === "memory_round") {
       const round = Math.trunc(readNumber(payload, "round") ?? (next.memory?.round ?? 0) + 1);
       const scores = readNumberTriple(payload, "scores") ?? [...(next.memory?.scores ?? [0, 0, 0])];
       const patternLength = Array.isArray(payload.pattern) ? payload.pattern.length : 0;
-      next = {
+      return {
         ...next,
         phase: "playing",
         subGame: "memory",
@@ -742,10 +709,7 @@ export class OfficeActivityTracker {
           lastWinnerSeat: next.memory?.lastWinnerSeat ?? null,
           progress: {},
         },
-      };
-      this.#games.set(item.id, next);
-      return;
-    }
+      };    }
 
     if (type === "memory_progress") {
       const seatIndex = Math.trunc(readNumber(payload, "seatIndex") ?? -1);
@@ -757,7 +721,7 @@ export class OfficeActivityTracker {
           lastWinnerSeat: null,
           progress: {},
         };
-        next = {
+        return {
           ...next,
           phase: "playing",
           subGame: "memory",
@@ -773,16 +737,15 @@ export class OfficeActivityTracker {
             },
           },
         };
-        this.#games.set(item.id, next);
       }
-      return;
+      return cur;
     }
 
     if (type === "memory_result") {
       const round = Math.trunc(readNumber(payload, "round") ?? next.memory?.round ?? 1);
       const winnerSeat = readNumber(payload, "winnerSeat");
       const scores = readNumberTriple(payload, "scores") ?? [...(next.memory?.scores ?? [0, 0, 0])];
-      next = {
+      return {
         ...next,
         phase: "playing",
         subGame: "memory",
@@ -793,36 +756,28 @@ export class OfficeActivityTracker {
           lastWinnerSeat: winnerSeat !== null ? Math.trunc(winnerSeat) : null,
           progress: next.memory?.progress ?? {},
         },
-      };
-      this.#games.set(item.id, next);
-      return;
-    }
+      };    }
 
     if (type === "arcade_score" || type === "synth_score") {
       const score = Math.trunc(readNumber(payload, "score") ?? 0);
       const wave = readNumber(payload, "wave");
       const combo = readNumber(payload, "combo");
-      next = {
+      return {
         ...next,
         phase: "playing",
         liveScores: {
           ...next.liveScores,
           [actorId]: {
-            actorId,
             actorName,
             score,
             ...(wave !== null ? { wave: Math.trunc(wave) } : {}),
             ...(combo !== null ? { combo: Math.trunc(combo) } : {}),
-            updatedAt: timestamp,
           },
         },
       };
-      this.#games.set(item.id, next);
     }
-  }
 
-  getGameState(furnitureId: string): TrackedGameState | null {
-    return this.#games.get(furnitureId) ?? null;
+    return cur;
   }
 
   listGames(
@@ -837,25 +792,7 @@ export class OfficeActivityTracker {
       if (tracked) {
         out.push(hs ? { ...tracked, highScore: hs } : tracked);
       } else {
-        out.push({
-          furnitureId: item.id,
-          kind: item.kind,
-          phase: "idle",
-          matchId: 0,
-          hostActorId: null,
-          subGame: item.kind === "sofa" || item.kind === "meeting_table" ? "duel" : null,
-          slots: createEmptySlots(defaultSeatCount(item.kind)),
-          chess: null,
-          pingPong: null,
-          duel: null,
-          memory: null,
-          liveScores: {},
-          lastSpin: null,
-          lastResult: null,
-          highScore: hs,
-          startedAt: null,
-          updatedAt: 0,
-        });
+        out.push({ ...createIdleGame(item, 0), chess: null, pingPong: null, highScore: hs });
       }
     }
     return out;
