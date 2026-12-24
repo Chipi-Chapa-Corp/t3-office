@@ -1,7 +1,6 @@
 import { StrictMode, useEffect, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import type { FrontendBuildInfo } from "@t3-office/protocol";
-import { withBasePath } from "./appUrl.ts";
 import { reportFault } from "./faults.ts";
 import { pageValue } from "./pageState.ts";
 import { releaseAll } from "./releases.ts";
@@ -169,21 +168,20 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
   };
 
   const update = async (build: FrontendBuildInfo) => {
-    await import(/* @vite-ignore */ withBasePath(build.entryJs));
+    await import(/* @vite-ignore */ build.entryJs);
     const entry = fileName(build.entryJs);
     const next = loadedApps.get(entry) ?? registered!;
     loadedApps.set(entry, next);
     const working = shown;
     const workingStyles = styleLinks().map((link) => link.getAttribute("href")!);
-    const nextStyles = build.cssFiles.map(withBasePath);
-    await Promise.all(nextStyles.map(loadStylesheet));
+    await Promise.all(build.cssFiles.map(loadStylesheet));
     const still = await takeStill(container);
     try {
       await showUntilReady(next);
       currentEntry = entry;
-      removeStyles(workingStyles, nextStyles);
+      removeStyles(workingStyles, build.cssFiles);
     } catch (error) {
-      removeStyles(nextStyles, workingStyles);
+      removeStyles(build.cssFiles, workingStyles);
       await showUntilReady(working);
       refusedEntries.add(entry);
       reportFault(

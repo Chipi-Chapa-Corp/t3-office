@@ -32,14 +32,18 @@ function picnicBlanket(): Carver {
   for (let i = 0; i < columns; i += 1) {
     for (let j = 0; j < rows; j += 1) a.quad(cell, cell, [(i - (columns - 1) / 2) * cell, (j - (rows - 1) / 2) * cell, 0.041], i % 2 && j % 2 ? red : i % 2 || j % 2 ? 0xeda8a0 : cream, { turn: [-Math.PI / 2, 0, 0] });
   }
-  a.box([0.46, 0.3, 0.17], [0, 0.1, 0.125], 0xc68a4c, 0.03, { foot: walnut });
-  a.box([0.24, 0.32, 0.025], [0.12, 0.1, 0.22], oak, 0.01);
-  a.ring(0.13, 0.014, [0, 0.1, 0.2], walnut, 10, 4, [Math.PI / 2, 0, 0], Math.PI);
-  a.box([0.27, 0.2, 0.035], [-0.5, -0.2, 0.06], navy, 0.006, { turn: [0, 0, 0.4] });
-  a.box([0.25, 0.18, 0.02], [-0.5, -0.2, 0.085], white, 0, { turn: [0, 0, 0.4] });
-  a.cylinder(0.13, 0.015, [0.1, -0.35, 0.04], white, 0, 12);
-  for (const [x, y, color] of [[0.05, -0.33, red], [0.15, -0.32, lemon], [0.1, -0.42, leaf]] as const) a.ball(0.045, [x, y, 0.095], color, 1);
-  for (const [x, y] of [[0.42, -0.1], [0.55, 0.14]] as const) a.cylinder(0.035, 0.09, [x, y, 0.04], amber, 0, 8);
+  a.good("basket", () => {
+    a.box([0.46, 0.3, 0.17], [0, 0.1, 0.125], 0xc68a4c, 0.03, { foot: walnut });
+    a.box([0.24, 0.32, 0.025], [0.12, 0.1, 0.22], oak, 0.01);
+    a.ring(0.13, 0.014, [0, 0.1, 0.2], walnut, 10, 4, [Math.PI / 2, 0, 0], Math.PI);
+  });
+  a.good("book", () => {
+    a.box([0.27, 0.2, 0.035], [-0.5, -0.2, 0.06], navy, 0.006, { turn: [0, 0, 0.4] });
+    a.box([0.25, 0.18, 0.02], [-0.5, -0.2, 0.085], white, 0, { turn: [0, 0, 0.4] });
+  }, [0, 0, 0.4]);
+  a.good("plate", () => a.cylinder(0.13, 0.015, [0.1, -0.35, 0.04], white, 0, 12));
+  for (const [x, y, color] of [[0.05, -0.33, red], [0.15, -0.32, lemon], [0.1, -0.42, leaf]] as const) a.good("fruit", () => a.ball(0.045, [x, y, 0.095], color, 1));
+  for (const [x, y] of [[0.42, -0.1], [0.55, 0.14]] as const) a.good("mug", () => a.cylinder(0.035, 0.09, [x, y, 0.04], amber, 0, 8));
   return a;
 }
 
@@ -65,7 +69,7 @@ function hammockSling(): Carver {
     const edge = (y: number) => sag.map((x): Vec => [x, y, 0.94 - 0.46 * (1 - (x / 1.18) ** 2) + 0.35 * y * y]);
     a.skin(edge(-0.42 + k * 0.14), edge(-0.28 + k * 0.14), [0, 0, -3], color);
   });
-  a.box([0.34, 0.5, 0.11], [-0.86, 0, 0.79], amber, 0.05, { turn: [0, 0.55, 0] });
+  a.good("cushion", () => a.box([0.34, 0.5, 0.11], [-0.86, 0, 0.79], amber, 0.05, { turn: [0, 0.55, 0] }), [0, 0.55, 0]);
   return a;
 }
 
@@ -94,7 +98,9 @@ function vegetableBed(): Carver {
   for (let i = 0; i < 4; i += 1) {
     for (const y of [-0.22, 0.2]) {
       const x = -0.92 + i * 0.27;
-      for (let k = 0; k < 6; k += 1) a.ball(0.075, [x + Math.cos(k * 1.05) * 0.06, y + Math.sin(k * 1.05) * 0.06, 0.38 + (k % 2) * 0.03], k % 2 ? lime : leaf, 1, { rough: 0.3 });
+      a.good("lettuce", () => {
+        for (let k = 0; k < 6; k += 1) a.ball(0.075, [x + Math.cos(k * 1.05) * 0.06, y + Math.sin(k * 1.05) * 0.06, 0.38 + (k % 2) * 0.03], k % 2 ? lime : leaf, 1, { rough: 0.3 });
+      });
     }
   }
   for (let i = 0; i < 3; i += 1) {
@@ -138,7 +144,7 @@ function bookBox(): Carver {
   const spines = [red, cream, navy, amber, leaf, brick, white, orange, 0x5f7f86] as const;
   for (const [i, color] of spines.entries()) {
     const h = 0.17 + ((i * 7) % 5) * 0.012;
-    a.box([0.046, 0.2, h], [-0.23 + i * 0.056, 0.02, 0.98 + h / 2], color, 0.004, { turn: [0, i === 8 ? 0.16 : 0, 0] });
+    a.good("book", () => a.box([0.046, 0.2, h], [-0.23 + i * 0.056, 0.02, 0.98 + h / 2], color, 0.004, { turn: [0, i === 8 ? 0.16 : 0, 0] }));
   }
   return a;
 }
@@ -171,7 +177,7 @@ function beeHive(): Carver {
   }
   a.box([0.34, 0.03, 0.045], [0, -0.25, 0.33], ink);
   a.box([0.6, 0.58, 0.07], [0, 0, 1.11], stone, 0.012);
-  a.box([0.2, 0.12, 0.09], [0.05, 0.05, 1.19], brick, 0.012, { turn: [0, 0, 0.3] });
+  a.good("brick", () => a.box([0.2, 0.12, 0.09], [0.05, 0.05, 1.19], brick, 0.012, { turn: [0, 0, 0.3] }), [0, 0, 0.3]);
   return a;
 }
 
@@ -196,15 +202,23 @@ function toolRack(): Carver {
   for (const s of SIDES) a.box([0.08, 0.08, 1.5], [s * 0.7, 0, 0.75], walnut, 0.01);
   for (const z of [0.5, 1.32]) a.box([1.56, 0.05, 0.1], [0, 0, z], oak, 0.01);
   const handle = (x: number, top: number) => a.tube([[x, -0.24, 0.12], [x, -0.05, top]], 0.018, oak, 6);
-  handle(-0.48, 1.5);
-  a.box([0.2, 0.025, 0.3], [-0.48, -0.25, 0.17], 0x8d9299, 0.01, { turn: [-0.13, 0, 0] });
-  handle(-0.1, 1.62);
-  a.box([0.38, 0.03, 0.03], [-0.1, -0.25, 0.1], navy);
-  for (let i = 0; i < 7; i += 1) a.box([0.014, 0.02, 0.09], [-0.26 + i * 0.053, -0.26, 0.05], navy);
-  handle(0.24, 1.42);
-  for (let i = 0; i < 4; i += 1) a.box([0.016, 0.02, 0.26], [0.15 + i * 0.06, -0.25, 0.14], 0x8d9299);
-  a.ring(0.17, 0.022, [0.55, -0.05, 1.18], 0x4d8a5f, 14, 5, [Math.PI / 2, 0, 0]);
-  a.ring(0.14, 0.022, [0.55, -0.08, 1.16], 0x4d8a5f, 14, 5, [Math.PI / 2, 0, 0]);
+  a.good("spade", () => {
+    handle(-0.48, 1.5);
+    a.box([0.2, 0.025, 0.3], [-0.48, -0.25, 0.17], 0x8d9299, 0.01, { turn: [-0.13, 0, 0] });
+  });
+  a.good("rake", () => {
+    handle(-0.1, 1.62);
+    a.box([0.38, 0.03, 0.03], [-0.1, -0.25, 0.1], navy);
+    for (let i = 0; i < 7; i += 1) a.box([0.014, 0.02, 0.09], [-0.26 + i * 0.053, -0.26, 0.05], navy);
+  });
+  a.good("fork", () => {
+    handle(0.24, 1.42);
+    for (let i = 0; i < 4; i += 1) a.box([0.016, 0.02, 0.26], [0.15 + i * 0.06, -0.25, 0.14], 0x8d9299);
+  });
+  a.good("hose", () => {
+    a.ring(0.17, 0.022, [0.55, -0.05, 1.18], 0x4d8a5f, 14, 5, [Math.PI / 2, 0, 0]);
+    a.ring(0.14, 0.022, [0.55, -0.08, 1.16], 0x4d8a5f, 14, 5, [Math.PI / 2, 0, 0]);
+  });
   return a;
 }
 
@@ -282,12 +296,14 @@ function duck(seed: number, body: number, head: number, breast: number): () => C
 
 function lantern(): Carver {
   const a = new Carver(90, 0.2);
-  a.tube([[-0.16, 0, 0], [-0.16, 0, 0.95], [-0.13, 0, 1.06], [-0.05, 0, 1.1], [0.01, 0, 1.05], [0, 0, 1]], 0.013, navy, 6);
-  a.box([0.17, 0.17, 0.02], [0, 0, 0.7], navy, 0.006);
-  a.box([0.11, 0.11, 0.16], [0, 0, 0.79], warm, 0, { glow: true });
-  for (const x of SIDES) for (const y of SIDES) a.tube([[x * 0.075, y * 0.075, 0.7], [x * 0.075, y * 0.075, 0.88]], 0.007, navy, 4);
-  a.lathe([[0.125, 0], [0.11, 0.02], [0.04, 0.08], [0, 0.085]], [0, 0, 0.87], navy, 8);
-  a.ring(0.03, 0.007, [0, 0, 0.98], navy, 10, 4, [Math.PI / 2, 0, 0]);
+  a.good("lantern", () => {
+    a.tube([[-0.16, 0, 0], [-0.16, 0, 0.95], [-0.13, 0, 1.06], [-0.05, 0, 1.1], [0.01, 0, 1.05], [0, 0, 1]], 0.013, navy, 6);
+    a.box([0.17, 0.17, 0.02], [0, 0, 0.7], navy, 0.006);
+    a.box([0.11, 0.11, 0.16], [0, 0, 0.79], warm, 0, { glow: true });
+    for (const x of SIDES) for (const y of SIDES) a.tube([[x * 0.075, y * 0.075, 0.7], [x * 0.075, y * 0.075, 0.88]], 0.007, navy, 4);
+    a.lathe([[0.125, 0], [0.11, 0.02], [0.04, 0.08], [0, 0.085]], [0, 0, 0.87], navy, 8);
+    a.ring(0.03, 0.007, [0, 0, 0.98], navy, 10, 4, [Math.PI / 2, 0, 0]);
+  });
   return a;
 }
 
@@ -305,7 +321,7 @@ function firefly(): Carver {
   return a;
 }
 
-export const PARK_PROPS: Record<string, () => Carver> = {
+export const PARK_PROPS = {
   parasol,
   picnic_blanket: picnicBlanket,
   hammock,
@@ -328,4 +344,4 @@ export const PARK_PROPS: Record<string, () => Carver> = {
   firefly,
   duck_drake: duck(88, 0xb9b4a9, 0x2c6b4a, 0x6e4632),
   duck_hen: duck(89, 0xa9845a, 0x9a754c, 0xb08c62),
-};
+} satisfies Record<string, () => Carver>;

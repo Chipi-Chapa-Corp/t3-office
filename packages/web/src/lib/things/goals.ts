@@ -24,10 +24,10 @@ export interface Aim {
   readonly isIn: boolean;
 }
 
-const MOUTHS: Readonly<Record<string, readonly Mouth[]>> = {
+export const MOUTHS = {
   litter_bin: [{ kind: "bin", at: [0, 0.82, 0], radius: 0.19 }],
   fountain: [{ kind: "pool", at: [0, 0.466, 0], radius: 1.5 }],
-};
+} satisfies Readonly<Record<string, readonly Mouth[]>>;
 const ON_THE_WATER = 0.035;
 const FROM_THE_SHORE = 0.7;
 const FURTHEST = 9;
@@ -37,7 +37,7 @@ const LEVEL = 0.12;
 
 export function goalsOn(placements: readonly Placement[], pond: { readonly x: number; readonly z: number } | null): Goal[] {
   const water: Goal[] = pond ? [{ kind: "pool", radius: POND.halfWidth * FROM_THE_SHORE, at: new THREE.Vector3(pond.x, GROUND_Y + ON_THE_WATER, pond.z) }] : [];
-  const mouths = perchOn(MOUTHS, placements).map(({ perch: { kind, radius }, spot: { x, y, z } }) => ({ kind, radius, at: new THREE.Vector3(x, y, z) }));
+  const mouths = perchOn<Mouth>(MOUTHS, placements).map(({ perch: { kind, radius }, spot: { x, y, z } }) => ({ kind, radius, at: new THREE.Vector3(x, y, z) }));
   return [...mouths, ...water];
 }
 
