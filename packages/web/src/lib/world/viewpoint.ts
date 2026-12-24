@@ -3,10 +3,10 @@ import * as THREE from "three";
 import type { ColliderField } from "../colliderField.ts";
 import { resolveCircleCollisions } from "../collisions.ts";
 import { isEditableElement } from "../keyboardShortcuts.ts";
+import { ANY_PITCH } from "./cellar/cellarPlan.ts";
 import { heightOf } from "./site.ts";
 import type { Scope } from "./lookout.ts";
-import { type Building, toLocalSpot } from "./plan.ts";
-import type { Shop } from "./shopPlan.ts";
+import { type Building, type Room, toLocalSpot } from "./plan.ts";
 
 const ZOOM = { closest: 0.13, firstPersonBelow: 0.16, steppedBack: 0.24, farthest: 3.3 } as const;
 const ZOOM_PER_WHEEL = 0.0012;
@@ -77,7 +77,8 @@ export interface ViewFrame {
   readonly buildings: readonly Building[];
   readonly solids: ColliderField;
   readonly floorAt: (x: number, z: number) => number;
-  readonly room: Shop | null;
+  readonly room: Room | null;
+  readonly leastPitchAt: (focus: THREE.Vector3, yaw: number) => number;
   readonly rose: number;
   readonly dt: number;
 }
@@ -161,6 +162,7 @@ export class Viewpoint {
   #near = 0.5;
   #closeness: number;
   #arm = 0;
+  #leastPitch = ANY_PITCH;
   #otherPitch: number;
   #isRunning = false;
   #refusedPresses = 0;
@@ -319,7 +321,7 @@ export class Viewpoint {
     return { button, shiftKey, pointerId, clientX: left + width / 2, clientY: top + height / 2, preventDefault() {} };
   }
 
-  update({ focus, head, ridingBody, distance, buildings, solids, floorAt, room, rose, dt }: ViewFrame): void {
+  update({ focus, head, ridingBody, distance, buildings, solids, floorAt, room, leastPitchAt, rose, dt }: ViewFrame): void {
     if (this.#peering) {
       this.#peer(this.#peering);
       return;
@@ -330,8 +332,10 @@ export class Viewpoint {
     const closeness = this.#closeness;
     const pitch = this.#pose.pitch.current;
     const [orbitPitch, eyePitch] = this.isFirstPerson ? [this.#otherPitch, pitch] : [pitch, this.#otherPitch];
-    const shown = THREE.MathUtils.lerp(orbitPitch, eyePitch, closeness);
     const yaw = this.#pose.yaw.current;
+    const leastPitch = leastPitchAt(focus, yaw);
+    this.#leastPitch += (leastPitch - this.#leastPitch) * Math.min(1, dt * ARM_SPEED);
+    const shown = THREE.MathUtils.lerp(Math.max(orbitPitch, this.#leastPitch), eyePitch, closeness);
     direction.set(Math.sin(yaw) * Math.cos(shown), Math.sin(shown), Math.cos(yaw) * Math.cos(shown));
 
     const chest = CHEST * Math.max(THREE.MathUtils.smoothstep(-shown, -0.6, -0.1), 1 - THREE.MathUtils.smoothstep(distance, 5, 13));
@@ -341,7 +345,7 @@ export class Viewpoint {
     let arm = room ? clearSeat(this.look, direction, longest, buildings, room.building) : clearArm(this.look, direction, longest, buildings);
     const reachOut = () => this.position.copy(this.look).addScaledVector(direction, arm);
     const isBuried = ({ x, y, z }: THREE.Vector3) => y < floorAt(x, z) + ABOVE_FLOOR;
-    while (arm > SHORTEST_ARM && (isInside(reachOut(), solids) || isBuried(this.position))) arm -= ARM_STEP;
+    while (arm > SHORTEST_ARM && leastPitch < 0 && (isInside(reachOut(), solids) || isBuried(this.position))) arm -= ARM_STEP;
     this.#arm += (arm - this.#arm) * (this.#arm === 0 ? 1 : Math.min(1, dt * ARM_SPEED));
     arm = this.#arm;
     reachOut();

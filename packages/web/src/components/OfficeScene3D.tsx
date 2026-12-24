@@ -150,6 +150,7 @@ import { ParticlePool3D } from "../lib/particlePool3d.ts";
 import { bendLegs, headDrop, lowerOnto, sitOnFurniture } from "../lib/sitting3d.ts";
 import { Seating } from "../lib/people/seating.ts";
 import { isEditableKeyboardEvent, shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
+import { ANY_PITCH, moveWithCellar } from "../lib/world/cellar/cellarPlan.ts";
 import { kitUniforms } from "../lib/world/kitBatch.ts";
 import { findTelescope, hintToPeer, scopeOf } from "../lib/world/lookout.ts";
 import { layoutShapeKey } from "../lib/layoutKeys.ts";
@@ -655,6 +656,7 @@ const DEFAULT_CAM_PITCH = Math.atan2(15.8, Math.hypot(12.2, 14.8));
 const SHRUB_DRAG = 0.65;
 const BOARD_STRIDE = 36;
 const BELL_CARRIES = 18;
+const BELOW_STREET = -0.42;
 const WALL_EAVES = 0.35;
 const RUSTLE_EVERY_MS = 150;
 const CABIN_LAMP = { height: 2.2, color: 0xffd9a0, reach: 5, strength: 2.2 } as const;
@@ -1912,6 +1914,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     }
     const skateparkRect = getSkateparkWorldRect(activeLayout);
+    const cellarBefore = exteriorRef.current?.plan.cellar;
     exteriorRef.current = Neighbourhood.around(activeLayout, built.exteriorFootprint, built.bounds, forceExteriorRebuild ? null : exteriorRef.current, KEPT_DRAFTING);
     things.stage.settle(exteriorRef.current.things, new ThingAreas(activeLayout, exteriorRef.current), exteriorRef.current.goals, exteriorRef.current.nets);
     const skateparkKey = JSON.stringify([skateparkRect, activeLayout.hallwayRect]);
@@ -1933,6 +1936,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       rendererRef.current.shadowMap.needsUpdate = true;
     }
     const pos = localPosRef.current;
+    if (pos && cellarBefore) {
+      const [x, z] = [toWorldX(pos.x), toWorldZ(pos.y)];
+      const moved = moveWithCellar(cellarBefore, exteriorRef.current.plan.cellar, { x, z });
+      pos.x += (moved.x - x) / WORLD_SCALE;
+      pos.y += (moved.z - z) / WORLD_SCALE;
+      cameraTargetRef.current.x += moved.x - x;
+      cameraTargetRef.current.z += moved.z - z;
+    }
     if (pos && !isPointWalkable(pos.x, pos.y, activeLayout, 8)) {
       const safe = clampToWalkableOffice(pos.x, pos.y, activeLayout, 8);
       const resolved = resolveCircleCollisions(
@@ -4938,7 +4949,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const around = exteriorRef.current;
       if (around) {
         const { x, z } = cameraTargetRef.current;
-        const shopRoom = around.shops.coverAt(x, z);
+        const shopRoom = around.coverAt(x, z);
         rainfall.fall({
           rain: rainFactor,
           plenty: qualityGovernor.headroom,
@@ -5200,7 +5211,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const catchUp = viewpoint.isInsideHead ? 1 : Math.min(1, dt * 8);
         cameraTargetRef.current.x += (targetWX - cameraTargetRef.current.x) * catchUp;
         cameraTargetRef.current.z += (targetWZ - cameraTargetRef.current.z) * catchUp;
-        const risen = Math.max(0, (pos.sittingOnId ? findTownSeat(pos.sittingOnId)?.floor : exteriorRef.current?.sampleGroundY(targetWX, targetWZ)) ?? 0);
+        const level = (pos.sittingOnId ? findTownSeat(pos.sittingOnId)?.floor : exteriorRef.current?.sampleGroundY(targetWX, targetWZ)) ?? 0;
+        const risen = level < BELOW_STREET ? level : Math.max(0, level);
         cameraTargetRef.current.y += (risen - cameraTargetRef.current.y) * catchUp;
       }
 
@@ -5218,7 +5230,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         buildings: exteriorRef.current?.plan.buildings ?? [],
         solids: collidersRef.current,
         floorAt: (x, z) => sampleGroundUnderRamps(getGroundWorld(), x, z),
-        room: exteriorRef.current?.shops.roomAt(cameraTargetRef.current.x, cameraTargetRef.current.z) ?? null,
+        room: exteriorRef.current?.shelterAt(cameraTargetRef.current.x, cameraTargetRef.current.z) ?? null,
+        leastPitchAt: (focus, yaw) => exteriorRef.current?.leastPitchAt(focus, yaw) ?? ANY_PITCH,
         rose: carriedUp,
         dt,
       });
@@ -5336,7 +5349,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           const selfWX = pos ? toWorldX(pos.x) : camX;
           const selfWZ = pos ? toWorldZ(pos.y) : camZ;
-        for (const lamp of ext?.shops.lampsNear(selfWX, selfWZ) ?? []) {
+        for (const lamp of ext?.lampsNear(selfWX, selfWZ) ?? []) {
           pushLightCandidate(lamp.x, lamp.y, lamp.z, lamp.color, lamp.reach, 1.3, lamp.strength, camX, camZ);
         }
           if (findRide()) pushLightCandidate(selfWX, CABIN_LAMP.height, selfWZ, CABIN_LAMP.color, CABIN_LAMP.reach, 1.3, CABIN_LAMP.strength * warmBoost, camX, camZ);
@@ -5359,7 +5372,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               Math.max(0, selfWZ - wb.minZ),
               Math.max(0, wb.maxZ - selfWZ),
             );
-          soundEngine.updateRain(rainFactor, ext?.shops.roomAt(selfWX, selfWZ) || findRide() ? 1 : 0);
+          soundEngine.updateRain(rainFactor, ext?.roomAt(selfWX, selfWZ) || findRide() ? 1 : 0);
             soundEngine.updateTraffic(closestCarDist, distToOuterEdge);
             soundEngine.updateNature(dayFactor, rainFactor, distToOuterEdge);
           }
@@ -6102,8 +6115,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               const hall = layout.hallwayRect;
               const isInHall =
                 rigLayoutX >= hall.x && rigLayoutX <= hall.x + hall.w && rigLayoutY >= hall.y && rigLayoutY <= hall.y + hall.h;
-            const shop = exteriorRef.current?.shops.roomAt(rig.root.position.x, rig.root.position.z);
-            soundEngine.playFootstep(isInHall || shop?.decor.floor === "tiles" ? "stone" : "wood");
+            const isOnTiles = exteriorRef.current?.isTiledAt(rig.root.position.x, rig.root.position.z);
+            soundEngine.playFootstep(isInHall || isOnTiles ? "stone" : "wood");
             }
             rig.standing.step(avatar.stance, moving, things.effects.beatAt(rig.root.position)?.beat ?? ownBeat(serverNow / 1000), dt);
           } else {
@@ -7266,6 +7279,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const volume = 1 - Math.hypot(x - camX, z - camZ) / BELL_CARRIES;
           if (volume > 0) soundEngine.playShopBell(volume);
         }
+        exteriorRef.current?.cellarDoor.step(doorActors, dt);
         }
       };
       stepDoorsAndJanitor();
