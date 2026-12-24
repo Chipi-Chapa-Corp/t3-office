@@ -20,9 +20,9 @@ import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { AISLE, DOOR, FOUL_LINE, HALL, WINDOW } from "./bowling/hall.ts";
 import { BOWLING_HALL as LANES, STAIRS } from "./bowling/hallPlan.ts";
-import { raiseVenue } from "./livingVenue.ts";
+import { type LivingVenue, raiseVenue } from "./livingVenue.ts";
 import { hallPremisesOf, type Premises } from "./premises.ts";
-import type { Venue } from "./venue.ts";
+import type { Furnishing, Venue } from "./venue.ts";
 import { openVenue } from "./venuePack.ts";
 
 vi.mock(import("./index.ts"), async (load) => {
@@ -111,21 +111,37 @@ describe("a hall larger than a shop", () => {
   });
 
   it("stands its furniture and its keeper on the floor they belong to", () => {
-    const { kit, solids } = openVenue(bakeVenue({ stool: carveStool }));
     const pieces = [0, 4, BODY_SLAB.to + 0.1].map((up) => ({ asset: "stool", at: [0, up, -8] }) as const);
-    const venue: Venue = { furnish: () => ({ pieces, moving: {}, panes: [], seats: {}, keys: {}, lights: [], keeper: { at: [3, 4, -8], turn: 0 } }), run: () => ({ step: () => undefined }) };
-    const [{ name, stance, room }] = hallPremisesOf([hall]) as [Premises];
-    const raising = raiseVenue(name, stance, room, { venue, kit: new Kit(kit), solids, walls: null }, new BenchStore(() => undefined, () => 0));
-    let raised = raising.next();
-    while (!raised.done) raised = raising.next();
-    const standing = raised.value.colliders.all;
-    raised.value.dispose();
+    const living = moveIn({ pieces, keeper: { at: [3, 4, -8], turn: 0 } });
+    const standing = living.colliders.all;
+    living.dispose();
     for (const [i, top] of [0.8, 4.8, BODY_SLAB.to + 0.9, 5.75].entries()) expect(standing[i]!.top + BLOCK_Y - hall.y).toBeCloseTo(top, 2);
     for (const overhead of standing.slice(1)) expect(overhead.bottom + BLOCK_Y - hall.y).toBeGreaterThan(BODY_SLAB.to);
     expect(standing).toHaveLength(4);
     expect(hall.y + HALL.drop).toBeCloseTo(DOORSTEP_Y, 9);
   });
+
+  it("glows out into the street as soon as it lives", () => {
+    const shops = new Shops([house], []);
+    const living = moveIn({ lights: [{ at: [0, 3, -8], color: 0xffd296, reach: 9, strength: 3 }] });
+    const { x, z } = toWorldSpot(hall, 0, 12);
+    expect(shops.lampsNear(x, z)).toEqual([]);
+    vi.spyOn(shops.venues, "livingIn").mockReturnValue(living);
+    expect(shops.lampsNear(x, z)).toEqual(living.lamps);
+    expect(living.lamps).toHaveLength(1);
+    living.dispose();
+  });
 });
+
+function moveIn(own: Partial<Furnishing>): LivingVenue {
+  const { kit, solids } = openVenue(bakeVenue({ stool: carveStool }));
+  const venue: Venue = { furnish: () => ({ pieces: [], moving: {}, panes: [], seats: {}, keys: {}, lights: [], keeper: null, ...own }), run: () => ({ step: () => undefined }) };
+  const [{ name, stance, room }] = hallPremisesOf([hall]) as [Premises];
+  const raising = raiseVenue(name, stance, room, { venue, kit: new Kit(kit), solids, walls: null }, new BenchStore(() => undefined, () => 0));
+  let raised = raising.next();
+  while (!raised.done) raised = raising.next();
+  return raised.value;
+}
 
 function carveStool(): Carver {
   const a = new Carver(1, 0);

@@ -2,7 +2,7 @@ import type { Quad } from "../../world/plan.ts";
 import type { Enclosure, Space } from "../hall.ts";
 import { POST, postAt } from "./ballPosts.ts";
 import { COLUMN, COLUMNS, railsAt, troughsAt } from "./mallEdges.ts";
-import { BRIDGE, climbAlong, DECK, ENTRANCE, ESCALATOR, ESCALATOR_RUN, type Escalator, ESCALATORS, HALL, INSIDE, LEVELS, LIFT, MALL, RAILING, SIDE_DOOR, STAIRWELL, UNITS } from "./mallPlan.ts";
+import { BRIDGE, climbAlong, DECK, ENTRANCE, ESCALATOR, ESCALATOR_RUN, type Escalator, ESCALATORS, HALL, INSIDE, LEVELS, LIFT, MALL, RAILING, SIDE_DOOR, STAIRWELL, UNITS, WELL } from "./mallPlan.ts";
 
 const [HALF, BACK] = [MALL.w / 2, -MALL.d];
 const RAIL = 0.05;
@@ -12,6 +12,8 @@ const STRIDE = 0.5;
 const UNDERSIDE = 0.75;
 const BELOW_THE_TREAD = 0.3;
 const HANDRAIL = 1;
+const PIER = { x0: WELL.x1 - 0.08, x1: WELL.x1 + 0.98, out: 0.6 } as const;
+const JAMB = { w: 0.26, out: 0.2 } as const;
 const ROOM_HEIGHT = MALL.storey - MALL.slab;
 
 const stand = (quad: Quad, low: number, high: number): Space => ({ quad, low, high });
@@ -30,6 +32,10 @@ const SHELL: readonly Space[] = [
   stand({ x0: -HALF, x1: HALF, z0: BACK, z1: INSIDE.z0 }, 0, DECK),
   stand({ x0: HALL.x0, x1: HALL.x1, z0: HALL.z0 - RAIL, z1: HALL.z0 + RAIL }, 0, ROOM_HEIGHT),
   stand(STAIRWELL, 0, DECK),
+  stand({ x0: -PIER.x1, x1: -PIER.x0, z0: 0, z1: PIER.out }, 0, DECK),
+  stand({ x0: PIER.x0, x1: PIER.x1, z0: 0, z1: PIER.out }, 0, DECK),
+  stand({ x0: -HALF - JAMB.out, x1: -HALF, z0: SIDE_DOOR.z0 - JAMB.w, z1: SIDE_DOOR.z0 }, 0, SIDE_DOOR.h),
+  stand({ x0: -HALF - JAMB.out, x1: -HALF, z0: SIDE_DOOR.z1, z1: SIDE_DOOR.z1 + JAMB.w }, 0, SIDE_DOOR.h),
 ];
 
 function guard({ from, x, foot, heading }: Escalator): Space[] {
@@ -84,5 +90,6 @@ export const MALL_ENCLOSURE: Enclosure = {
     stand({ x0: -0.33, x1: 0.33, z0: BRIDGE.z0, z1: BRIDGE.z0 + 0.6 }, 2 * MALL.storey, 2 * MALL.storey + RAILING),
   ],
   doors: [across(ENTRANCE.x0, ENTRANCE.x1, 0, ENTRANCE.h), beside(SIDE_DOOR.z0, SIDE_DOOR.z1, 0, SIDE_DOOR.h)],
-  blinds: [{ x: (ENTRANCE.x0 + ENTRANCE.x1) / 2, y: 0, w: ENTRANCE.x1 - ENTRANCE.x0, h: ENTRANCE.h, isDoor: true }],
+  blinds: [],
+  entrances: [(ENTRANCE.x0 + ENTRANCE.x1) / 2],
 };

@@ -21,6 +21,7 @@ export interface Enclosure {
   readonly walls: readonly Space[];
   readonly doors: readonly Space[];
   readonly blinds: readonly Opening[];
+  readonly entrances: readonly number[];
 }
 
 export interface HallPlan extends Enclosure {
@@ -43,5 +44,6 @@ export function encloseSpace({ quad: { x0, x1, z0, z1 }, low, high }: Space, thi
     ],
     doors: doors.map(({ x, w }) => front(x - w / 2, x + w / 2)),
     blinds: openings,
+    entrances: doors.map(({ x }) => x),
   };
 }
