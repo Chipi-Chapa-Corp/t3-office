@@ -3572,6 +3572,12 @@ export class OfficeSoundEngine {
     this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: ctx.currentTime + 0.08, duration: 0.75, freqStart: 900, freqMid: { value: 1350, timeOffset: 0.3 }, freqEnd: 800, q: 1.1, peak: 0.05 * loudness, attack: 0.16, reverb: false });
   }
 
+  playClap(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: ctx.currentTime, duration: 0.07, freqStart: 1300 + Math.random() * 500, freqEnd: 800, q: 1.1, peak: 0.34 * loudness, attack: 0.001, reverb: true });
+  }
+
   playBubblePop(loudness: number): void {
     const ctx = this.#activeContext();
     if (!ctx) return;
@@ -3737,6 +3743,14 @@ export class OfficeSoundEngine {
     this.#playTone({ ctx, type: "sine", start, duration: 0.09, freqStart: 260, freqEnd: 120, peak: 0.24 * loudness, attack: 0.001, reverb: false });
     const pitch = 523.25 * 2 ** (RALLY_SCALE[Math.min(rally, RALLY_SCALE.length) - 1]! / 12);
     for (const [share, peak] of [[1, 0.09], [2, 0.035]] as const) this.#playTone({ ctx, type: "triangle", start: start + 0.02, duration: 0.32, freqStart: pitch * share, peak: peak * loudness, attack: 0.004, reverb: true });
+  }
+
+  playSwish(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration: 0.26, freqStart: 5200, freqEnd: 1700, q: 1.1, peak: 0.3 * loudness, attack: 0.03, reverb: true });
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "highpass", start: start + 0.13, duration: 0.2, freqStart: 3400, freqEnd: 6000, q: 0.7, peak: 0.1 * loudness, attack: 0.02, reverb: true });
   }
 
   playBouleClack(loudness: number): void {

@@ -24,6 +24,8 @@ export interface Skeleton {
   readonly rightArm: THREE.Object3D;
   readonly leftElbow: THREE.Object3D;
   readonly rightElbow: THREE.Object3D;
+  readonly leftFingers: THREE.Object3D;
+  readonly rightFingers: THREE.Object3D;
   readonly leftHand: THREE.Object3D;
   readonly rightHand: THREE.Object3D;
   readonly leftLeg: THREE.Object3D;
@@ -52,6 +54,8 @@ const PARENTS: ReadonlyArray<readonly [Limb, Limb]> = [
   ["gaze", "head"],
   ["lashes", "head"],
   ["smile", "head"],
+  ["leftFingers", "leftElbow"],
+  ["rightFingers", "rightElbow"],
 ];
 
 export function createSkeleton(lookCode: string): Skeleton {
@@ -106,8 +110,8 @@ export function gaitBodyOf(root: THREE.Object3D, skeleton: Skeleton): GaitBody {
   };
 }
 
-export function bearerBodyOf(gait: GaitBody, { leftArm, leftElbow, leftHand, rightArm, rightElbow, rightHand }: Skeleton): BearerBody {
-  return measureBearer(gait, [{ shoulder: leftArm, elbow: leftElbow, hand: leftHand }, { shoulder: rightArm, elbow: rightElbow, hand: rightHand }]);
+export function bearerBodyOf(gait: GaitBody, { leftArm, leftElbow, leftHand, leftFingers, rightArm, rightElbow, rightHand, rightFingers }: Skeleton): BearerBody {
+  return measureBearer(gait, [{ shoulder: leftArm, elbow: leftElbow, hand: leftHand, fingers: leftFingers }, { shoulder: rightArm, elbow: rightElbow, hand: rightHand, fingers: rightFingers }]);
 }
 
 const hidden = new THREE.Matrix4();
@@ -127,7 +131,9 @@ function pitchOf(leg: THREE.Object3D): number {
 
 function writeBone(target: Float32Array, start: number, { elements: m }: THREE.Matrix4, x: number, y: number, z: number): void {
   for (let row = 0; row < 3; row += 1) {
-    const [a, b, c] = [m[row]!, m[row + 4]!, m[row + 8]!];
+    const a = m[row]!;
+    const b = m[row + 4]!;
+    const c = m[row + 8]!;
     const at = start + row * 4;
     target[at] = a;
     target[at + 1] = b;
@@ -154,8 +160,8 @@ export function writeBones(target: Float32Array, start: number, skeleton: Skelet
       writeBone(target, at, skirt, x, y, z);
       return;
     }
-    const { matrixWorld } = skeleton[bone];
-    const isSeen = skeleton[bone].visible && (skeleton[bone].parent !== skeleton.head || skeleton.head.visible);
+    const { matrixWorld, visible, parent } = skeleton[bone];
+    const isSeen = visible && (parent !== skeleton.head || skeleton.head.visible);
     writeBone(target, at, isSeen ? matrixWorld : hidden.makeScale(0, 0, 0).copyPosition(matrixWorld), x, y, z);
   });
 }

@@ -1,4 +1,5 @@
 import type { LaunchTimings } from "@t3-office/protocol";
+import { withBasePath } from "./appUrl.ts";
 import { pageValue, setPageValue } from "./pageState.ts";
 
 type LaunchStage = keyof LaunchTimings["stages"];
@@ -79,4 +80,11 @@ export function takeLaunchTimings(serverClockOffsetMs: number): LaunchTimings | 
     stages: Object.fromEntries(reachedAt),
     longFrames: describeLongFrames(),
   };
+}
+
+export function reportAbandonedLaunch(): void {
+  window.addEventListener("pagehide", () => {
+    const timings = takeLaunchTimings(0);
+    if (timings) navigator.sendBeacon(withBasePath("/api/abandoned-launch"), JSON.stringify(timings));
+  });
 }
