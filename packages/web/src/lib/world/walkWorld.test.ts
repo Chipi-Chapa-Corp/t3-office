@@ -11,7 +11,7 @@ import {
   WORLD_SCALE,
 } from "@t3-office/protocol";
 import { loadModel } from "../modelLoader.ts";
-import { buildOfficeWorld3D } from "../office3dBuilder.ts";
+import { buildOfficeWorld3D, getRigChair } from "../office3dBuilder.ts";
 import { sampleGroundHeight } from "../physics/groundHeight.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { listModelFiles, stubBrowser } from "../physics/testing/realModels.ts";
@@ -81,7 +81,7 @@ function buildExperimentalWorld(layout: OfficeLayout): VisibleWorld {
     root,
     colliders: [
       ...buildOfficeColliders(layout, []),
-      ...placeSolids(office.agentRigs.map((rig) => office.getRigChair(rig)), MODEL_SOLIDS),
+      ...placeSolids(office.agentRigs.map(getRigChair), MODEL_SOLIDS),
       ...buildSkateparkColliders(layout),
       ...place.colliders,
       ...collideFurnishing(layout, []),
