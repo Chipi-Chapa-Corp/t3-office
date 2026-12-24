@@ -33,7 +33,7 @@ import {
   WipeBoardSchema,
   WriteOnBoardSchema,
 } from "./whiteboard.ts";
-import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
+import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ShareThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -723,6 +723,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   KickThingSchema,
   CountThingSchema,
   MakeThingSchema,
+  ShareThingSchema,
   SignalThingSchema,
   StartRunSchema,
   PlayRunSchema,
