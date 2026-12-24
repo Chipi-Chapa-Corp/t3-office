@@ -17,7 +17,7 @@ import { SHOP } from "../shopPlan.ts";
 import { behindWalls, lampsIn } from "../shopRooms.ts";
 import { furnishCellar } from "./cellarFittings.ts";
 import { type CellarDeed, CellarHandles, leverMatrix, type Pulling, smooth } from "./cellarHandles.ts";
-import { type Cellar, collideCellar, hatchOf, isBelowStreet, isInCellar, STAIRS } from "./cellarPlan.ts";
+import { type Cellar, collideCellar, isBelowStreet, isInCellar } from "./cellarPlan.ts";
 import { hissSteam, sloshWater } from "./cellarSounds.ts";
 import { BALL, CANS, canSpot, middleOf } from "./leverPlan.ts";
 import { PartyLights, poolsAt } from "./partyLights.ts";

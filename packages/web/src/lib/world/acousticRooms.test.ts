@@ -1,6 +1,6 @@
+import { getOfficeFootprint } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
 import { type AcousticPoint, type AcousticRoom, createAcousticMap, hearSound } from "../audio/acoustics.ts";
-import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { findAcousticRooms } from "./acousticRooms.ts";
 import { hatchOf } from "./cellar/cellarPlan.ts";
@@ -9,7 +9,7 @@ import { Neighbourhood } from "./neighbourhood.ts";
 const REACH = 24;
 const EAR = 1.6;
 const layout = createMap(3, 3);
-const place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+const place = new Neighbourhood(layout, getOfficeFootprint(layout));
 const rooms = findAcousticRooms(place);
 const map = createAcousticMap(layout, rooms);
 const [cellar, ...aboveGround] = rooms as [AcousticRoom, ...AcousticRoom[]];

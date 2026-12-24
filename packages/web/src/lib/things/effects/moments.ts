@@ -53,7 +53,6 @@ export interface Moment extends Air {
   readonly id: string;
   readonly motion: ThingMotion;
   readonly matrix: THREE.Matrix4;
-  readonly loudness: number;
   readonly sounds: SoundSpot;
   readonly shelter: (apex: THREE.Vector3) => void;
   readonly shine: (at: THREE.Vector3, glow: Glow) => void;
