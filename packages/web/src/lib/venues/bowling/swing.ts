@@ -1,7 +1,7 @@
 import { BALL_RADIUS, BALL_WEIGHTS, LANE, type ShotRecord } from "@t3-office/protocol/bowling";
 
 export const SWING = { back: 0.75, best: 1.08, until: 1.32 } as const;
-const REACH = { back: -1.25, through: 1 } as const;
+const REACH = { back: -1.55, through: 1 } as const;
 const PACE = { standing: 5.4, running: 1.05, fastest: 3.4, perKilogram: -0.13 } as const;
 const OFF_LINE = 0.11;
 const WRIST = 17;
@@ -20,7 +20,7 @@ const clamp = (value: number, most: number) => Math.max(-most, Math.min(most, va
 export function armAt(second: number): number {
   if (second <= SWING.back) return REACH.back * ease(second / SWING.back);
   const share = Math.min(1, (second - SWING.back) / (SWING.until - SWING.back));
-  return REACH.back + (REACH.through - REACH.back) * share * share * (2.56 - 1.56 * share);
+  return REACH.back + (REACH.through - REACH.back) * share * share * (2.93 - 1.93 * share);
 }
 
 export function shotOf({ aside, heading, pace, ball }: Stand, released: number, wrist: number): ShotRecord {
