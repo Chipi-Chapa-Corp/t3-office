@@ -19,7 +19,7 @@ import { seeded } from "./random.ts";
 import { brackets, cornice, decoCrown, type Ends, flatRoof, gableWall, mansard, pitched } from "./roofs.ts";
 import { blend } from "./sculptor.ts";
 import { raiseShopfront } from "./shopfront.ts";
-import { DOOR_ZONE, JOINERY, joineryOf, type Site, STOREY, TRIM } from "./site.ts";
+import { DOOR_ZONE, JOINERY, joineryOf, type Site, TRIM } from "./site.ts";
 
 interface Look {
   readonly bay: number;
