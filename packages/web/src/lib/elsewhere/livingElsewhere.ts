@@ -5,6 +5,7 @@ import { ColliderField } from "../colliderField.ts";
 import type { Crowd } from "../people/crowd.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { BearerBody } from "../things/bearerBody.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import { ARM, collidePieces, standPiece } from "../venues/livingVenue.ts";
 import { glazeRoom } from "../venues/panes.ts";
@@ -78,7 +79,7 @@ export class LivingElsewhere {
   #plan: FloorPlan;
   #deeds: Deed[] = [];
   #rung: { readonly ring: Ring; readonly at: Vec }[] = [];
-  #bends = new Map<string, (skeleton: Skeleton) => void>();
+  #bends = new Map<string, (skeleton: Skeleton, bearer: BearerBody) => void>();
   #breath: { readonly from: Air; readonly to: Air; readonly seconds: number; passed: number };
 
   constructor({ plan, kit, solids }: Opened<Elsewhere>, borrowed: Pick<Opened<unknown>, "kit" | "solids">, store: ElsewhereStore, benches: BenchStore, passage: Passage) {
@@ -173,8 +174,8 @@ export class LivingElsewhere {
     this.#held.delete(code);
   }
 
-  bend(guest: string, skeleton: Skeleton): void {
-    this.#bends.get(guest)?.(skeleton);
+  bend(guest: string, skeleton: Skeleton, bearer: BearerBody): void {
+    this.#bends.get(guest)?.(skeleton, bearer);
   }
 
   dispose(): void {

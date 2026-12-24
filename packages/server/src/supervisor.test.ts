@@ -4,14 +4,9 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, it, type TestContext } from "vitest";
 
 const sourceDir = path.dirname(fileURLToPath(import.meta.url));
-const cleanups: (() => void)[] = [];
-
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup();
-});
 
 async function freePort(): Promise<number> {
   const probe = net.createServer();
@@ -29,7 +24,7 @@ interface Office {
   result(): string;
 }
 
-async function startOffice(): Promise<Office> {
+async function startOffice({ expect, onTestFinished }: TestContext): Promise<Office> {
   const releasesDir = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-releases-"));
   const port = await freePort();
   const handover = path.join(sourceDir, "handover.ts");
@@ -62,7 +57,7 @@ async function startOffice(): Promise<Office> {
     env: { ...process.env, PORT: String(port), T3_OFFICE_RELEASES_DIR: releasesDir },
     stdio: "ignore",
   });
-  cleanups.push(() => {
+  onTestFinished(() => {
     supervisor.kill("SIGTERM");
     fs.rmSync(releasesDir, { recursive: true, force: true });
   });
@@ -84,9 +79,10 @@ async function startOffice(): Promise<Office> {
   return office;
 }
 
-describe("supervisor", { timeout: 40_000 }, () => {
-  it("hands the port over to the next version and keeps it after probation", async () => {
-    const office = await startOffice();
+describe.concurrent("supervisor", { timeout: 40_000 }, () => {
+  it("hands the port over to the next version and keeps it after probation", async (context) => {
+    const { expect } = context;
+    const office = await startOffice(context);
     office.addRelease("v2");
     office.request("v2");
     await expect.poll(office.result, { timeout: 10_000 }).toBe("live v2");
@@ -95,16 +91,18 @@ describe("supervisor", { timeout: 40_000 }, () => {
     expect(await office.version()).toBe("v2");
   });
 
-  it("keeps serving the running version when the next one cannot boot", async () => {
-    const office = await startOffice();
+  it("keeps serving the running version when the next one cannot boot", async (context) => {
+    const { expect } = context;
+    const office = await startOffice(context);
     office.addRelease("broken", "", "process.exit(1);");
     office.request("broken");
     await expect.poll(office.result, { timeout: 10_000 }).toBe("failed broken");
     expect(await office.version()).toBe("v1");
   });
 
-  it("brings the previous version back when the next one dies after the switch", async () => {
-    const office = await startOffice();
+  it("brings the previous version back when the next one dies after the switch", async (context) => {
+    const { expect } = context;
+    const office = await startOffice(context);
     office.addRelease("fragile", "setTimeout(() => process.exit(1), 300);");
     office.request("fragile");
     await expect.poll(office.result, { timeout: 20_000 }).toBe("failed fragile");
@@ -116,16 +114,18 @@ describe("supervisor", { timeout: 40_000 }, () => {
     expect(await office.version()).toBe("v3");
   });
 
-  it("brings the previous version back when the next one lives on but answers nothing", async () => {
-    const office = await startOffice();
+  it("brings the previous version back when the next one lives on but answers nothing", async (context) => {
+    const { expect } = context;
+    const office = await startOffice(context);
     office.addRelease("frozen", "setTimeout(() => { while (true); }, 300);");
     office.request("frozen");
     await expect.poll(office.result, { timeout: 25_000 }).toBe("failed frozen");
     expect(await office.version()).toBe("v1");
   });
 
-  it("stops together with the server on SIGTERM", async () => {
-    const office = await startOffice();
+  it("stops together with the server on SIGTERM", async (context) => {
+    const { expect } = context;
+    const office = await startOffice(context);
     const exited = new Promise((resolve) => office.process.once("exit", resolve));
     office.process.kill("SIGTERM");
     expect(await exited).toBe(0);
