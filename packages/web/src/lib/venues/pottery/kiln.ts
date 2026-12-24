@@ -118,6 +118,10 @@ export const KILN_MODELS = {
       const [x, z] = [0.115 + i * 0.21 + (row % 2) * 0.03, 0.09 + row * 0.115];
       if (Math.hypot((x - half) / half, Math.max(0, z + 0.05 + KILN.sill - spring) / (crown - spring)) < 0.96) a.box([0.18, 0.02, 0.095], [x, -0.058, z], BRICKS[(row * 3 + i * 2) % BRICKS.length]!, 0.006);
     }
+    for (let row = 0; row < 6; row += 1) for (let i = 0; i < 4; i += 1) {
+      const [x, z] = [0.115 + i * 0.21 - (row % 2) * 0.03, 0.09 + row * 0.115];
+      if (Math.hypot((x - half) / half, Math.max(0, z + 0.05 + KILN.sill - spring) / (crown - spring)) < 0.96) a.box([0.2, 0.016, 0.106], [x, 0.054, z], blend(0xd9c3a0, SOOT, 0.12 + a.random() * 0.2), 0.006);
+    }
     for (const z of [0.16, 0.6]) {
       a.box([0.74, 0.014, 0.05], [0.37, -0.074, z], IRON, 0.004);
       a.cylinder(0.026, 0.1, [0, -0.06, z - 0.05], IRON, 0.004, 10);

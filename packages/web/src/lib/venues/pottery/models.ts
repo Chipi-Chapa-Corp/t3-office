@@ -1,23 +1,13 @@
 import { Carver } from "../../world/carver.ts";
 import type { Answer } from "../../world/register.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
-import { along, any, BRASS, CREAM, IRON, LIT, OAK, SIDES, STEEL, TAU, turned, UP, WALNUT } from "../../world/shopJoinery.ts";
+import { BRASS, CREAM, IRON, OAK, SIDES, STEEL, TAU, turned, UP, WALNUT } from "../../world/shopJoinery.ts";
 import { CLAY_TONES, GLAZES } from "./glazes.ts";
+import { carve, FURNITURE } from "./furniture.ts";
 import { KILN_MODELS } from "./kiln.ts";
-import { PLATFORM, RACK, TUBS, WHEEL } from "./sizes.ts";
+import { INK, KRAFT, PLASTER, SAGE, SLIP, TWINE } from "./palette.ts";
+import { RACK, TUBS, WHEEL } from "./sizes.ts";
 
-const SAGE = 0x6f8f7c;
-const SLIP = 0xb48a74;
-const PLASTER = 0xefe8dc;
-const TWINE = 0xb99a66;
-const KRAFT = 0xc49a69;
-
-type Draw = (a: Carver) => void;
-const carve = (seed: number, reach: number, draw: Draw) => () => {
-  const a = new Carver(seed, reach);
-  draw(a);
-  return a;
-};
 
 function trestle(a: Carver, w: number, d: number, h: number, color: number): void {
   for (const x of SIDES) for (const y of SIDES) a.box([0.075, 0.075, h - 0.05], [x * (w / 2 - 0.09), y * (d / 2 - 0.08), (h - 0.05) / 2], color, 0.008);
@@ -74,16 +64,7 @@ function tools(a: Carver, x: number, y: number, z: number): void {
 
 export const MODELS = {
   ...KILN_MODELS,
-  platform: carve(4200, 0, (a) => {
-    const { width, depth, height } = PLATFORM;
-    a.box([width - 0.04, depth - 0.04, height - 0.03], [0, 0, (height - 0.03) / 2], WALNUT);
-    const boards = 13;
-    for (let i = 0; i < boards; i += 1) a.box([width, depth / boards - 0.005, 0.03], [0, ((i + 0.5) / boards - 0.5) * depth, height - 0.015], blend(OAK, WALNUT, a.random() * 0.3), 0.003);
-  }),
-  platform_step: carve(4218, 0, (a) => {
-    const { step, height } = PLATFORM;
-    a.box([step.width, step.tread, height / 2], [0, 0, height / 4], OAK, 0.01);
-  }),
+  ...FURNITURE,
   wheel: carve(4201, 0.3, wheelFrame),
   wheel_head: carve(4202, 0, (a) => {
     a.cylinder(WHEEL.radius, 0.022, [0, 0, WHEEL.head - 0.022], 0xaab0b2, 0.004, 28);
@@ -99,12 +80,26 @@ export const MODELS = {
       for (const y of [-0.1, 0.1]) a.box([RACK.width + 0.16, 0.18, 0.024], [a.random() * 0.05 - 0.025, y, z - 0.012], blend(0xd9bd92, 0xb99467, a.random()), 0.004);
     }
     a.box([RACK.width + 0.08, 0.05, 0.05], [0, 0.17, 2.4], WALNUT, 0.006);
+    for (const turn of SIDES) a.tube([[turn * (RACK.width / 2 - 0.02), 0.19, 0.4], [-turn * (RACK.width / 2 - 0.02), 0.19, 2.3]], 0.005, STEEL, 5);
+    for (const [i, z] of RACK.boards.slice(1).entries()) {
+      const x = (i - 1.5) * 0.24;
+      a.box([0.13, 0.004, 0.06], [x, -RACK.depth / 2 + 0.018, z - 0.045], CREAM, 0.001, { turn: [0, 0.04 * (i - 1.5), 0] });
+      for (const line of [0.012, -0.004]) a.box([0.09 - Math.abs(line) * 2, 0.001, 0.006], [x - 0.008, -RACK.depth / 2 + 0.0155, z - 0.045 + line], INK);
+      for (const side of SIDES) a.cylinder(0.004, 0.003, [x + side * 0.055, -RACK.depth / 2 + 0.017, z - 0.045], BRASS, 0, 7, { turn: [UP, 0, 0] });
+    }
   }),
   glaze_bench: carve(4204, 0.4, (a) => {
     const w = TUBS.across * GLAZES.length + 0.12;
     trestle(a, w, 0.62, 0.36, WALNUT);
     planks(a, w, 0.62, 0.36, 4, OAK);
     GLAZES.forEach(({ raw, fired }, i) => tub(a, (i - (GLAZES.length - 1) / 2) * TUBS.across, TUBS.ahead, 0.36, TUBS.inner + 0.012, 0.3, blend(raw, fired, 0.25), true));
+    GLAZES.forEach(({ fired, thin }, i) => {
+      const [x, y] = [(i - (GLAZES.length - 1) / 2) * TUBS.across, TUBS.ahead - TUBS.inner - 0.035];
+      a.tube([[x - 0.03, y + 0.012, 0.61], [x, y, 0.56], [x + 0.03, y + 0.012, 0.61]], 0.002, TWINE, 4);
+      a.box([0.085, 0.01, 0.105], [x, y, 0.505], CLAY_TONES.fired, 0.004);
+      a.box([0.079, 0.004, 0.072], [x, y - 0.006, 0.518], fired, 0.002, { code: 230 });
+      a.box([0.079, 0.004, 0.014], [x, y - 0.0055, 0.476], thin, 0.001, { code: 230 });
+    });
     for (const [i, side] of [[0, 1], [2, -1], [4, 1]] as const) {
       const x = (i - 2.5) * TUBS.across + side * 0.1;
       a.tube([[x, 0.02, 0.58], [x + side * 0.1, 0.12, 0.98]], 0.011, OAK, 6);
@@ -114,6 +109,7 @@ export const MODELS = {
   tiles: carve(4205, 0, (a) => {
     const [columns, rows, size] = [17, 6, 0.155];
     a.box([columns * (size + 0.022) + 0.12, 0.03, rows * (size + 0.022) + 0.12], [0, 0.025, 0], WALNUT, 0.008);
+    for (const x of SIDES) for (const z of SIDES) a.cylinder(0.014, 0.006, [x * (columns * (size + 0.022) / 2 + 0.03), 0.01, z * (rows * (size + 0.022) / 2 + 0.03)], BRASS, 0.002, 12, { turn: [UP, 0, 0] });
     for (let row = 0; row < rows; row += 1) for (let column = 0; column < columns; column += 1) {
       const place = column / (columns - 1) * (GLAZES.length - 1);
       const [a0, b0] = [GLAZES[Math.floor(place)]!, GLAZES[Math.min(GLAZES.length - 1, Math.floor(place) + 1)]!];
@@ -132,29 +128,6 @@ export const MODELS = {
     for (const x of [0.41, 0.81]) a.cylinder(0.011, 0.08, [x, -0.3, 0.852], OAK, 0.002, 8, { turn: [UP, 0, 0] });
     tools(a, 0.82, 0.24, 0.845);
     a.box([0.3, 0.28, 0.02], [0.44, 0.22, 0.855], CREAM, 0.003, { turn: [0, 0, 0.2] });
-  }),
-  pug_mill: carve(4207, 0.35, (a) => {
-    for (const x of [-0.42, 0.34]) a.box([0.08, 0.36, 0.5], [x, 0, 0.25], IRON, 0.012);
-    a.box([0.98, 0.42, 0.06], [-0.02, 0, 0.03], IRON, 0.01);
-    a.cylinder(0.17, 0.98, [-0.5, 0, 0.66], SAGE, 0.02, 20, { turn: [0, UP, 0] });
-    a.lathe([[0.17, 0], [0.1, 0.13], [0.1, 0.22]], [0.48, 0, 0.66], SAGE, 18, { turn: [0, UP, 0], smooth: 50 });
-    a.cylinder(0.085, 0.3, [0.68, 0, 0.66], CLAY_TONES.wet, 0.01, 16, { turn: [0, UP, 0], code: 230 });
-    a.box([0.34, 0.3, 0.26], [-0.2, 0, 0.92], SAGE, 0.02, { taper: 1.3 });
-    a.box([0.36, 0.32, 0.02], [-0.2, 0, 1.03], CLAY_TONES.wet, 0.006, { code: 230 });
-    for (const x of [-0.46, -0.02, 0.42]) a.ring(0.172, 0.014, [x, 0, 0.66], IRON, 22, 5, [0, UP, 0]);
-    a.box([0.3, 0.3, 0.32], [-0.66, 0, 0.66], 0x3d5a78, 0.03);
-    a.tube([[-0.34, -0.2, 0.92], [-0.34, -0.3, 1.0], [-0.34, -0.3, 1.24]], 0.014, STEEL, 6);
-    a.ball(0.03, [-0.34, -0.3, 1.26], 0xb23a32, 2);
-    a.box([0.3, 0.34, 0.03], [0.86, 0, 0.55], OAK, 0.006);
-  }),
-  clay_store: carve(4208, 0.35, (a) => {
-    a.box([1.1, 0.72, 0.1], [0, 0, 0.05], OAK, 0.008);
-    const bags = [[-0.36, 0], [0, 0], [0.36, 0], [-0.18, 1], [0.18, 1], [0.02, 2]] as const;
-    for (const [x, row] of bags) {
-      const color = any(a, [0xa9654a, 0xcfc6ba, 0x7c5648]);
-      a.box([0.34, 0.6, 0.2], [x, (a.random() - 0.5) * 0.05, 0.2 + row * 0.2], color, 0.05, { turn: [0, 0, (a.random() - 0.5) * 0.12], code: 230 });
-      a.box([0.2, 0.006, 0.07], [x, -0.31, 0.2 + row * 0.2], CREAM, 0.002);
-    }
   }),
   splashback: carve(4216, 0, (a) => {
     const [columns, rows, size] = [34, 6, 0.15];
@@ -175,34 +148,6 @@ export const MODELS = {
       turned(a, [[0.118, 0.0238], [0.13, 0.0265]], [0, 0, 0], 0xf3ead8, 24, { code: 230 });
     });
   }),
-  sink: carve(4209, 0.3, (a) => {
-    for (const x of SIDES) a.box([0.14, 0.5, 0.6], [x * 0.38, 0, 0.3], 0xb9b2a4, 0.012);
-    a.box([1.02, 0.6, 0.1], [0, 0, 0.62], 0xd9d3c6, 0.02);
-    for (const [w, d, x, y] of [[1.02, 0.07, 0, -0.265], [1.02, 0.07, 0, 0.265], [0.07, 0.6, -0.475, 0], [0.07, 0.6, 0.475, 0]] as const) a.box([w, d, 0.2], [x, y, 0.76], 0xe2dccf, 0.018);
-    a.box([0.88, 0.46, 0.01], [0, 0, 0.76], 0x9fb4b4, 0, { code: 230 });
-    a.tube([[0, 0.26, 0.9], [0, 0.26, 1.2], [0, 0.18, 1.27], [0, 0.04, 1.27], [0, 0, 1.2]], 0.016, BRASS, 8);
-    for (const x of SIDES) a.box([0.09, 0.02, 0.02], [x * 0.1, 0.22, 1.02], BRASS, 0.006);
-    a.box([0.26, 0.02, 0.34], [-0.3, -0.31, 0.68], 0xc7d2cc, 0.01, { turn: [0.06, 0, 0] });
-  }),
-  counter: carve(4210, 0.35, (a) => {
-    a.box([1.5, 0.5, 0.84], [0, 0, 0.42], SAGE, 0.012);
-    along(4, 1.5, (x) => a.box([0.31, 0.02, 0.62], [x, -0.255, 0.45], blend(SAGE, 0, 0.14), 0.01));
-    planks(a, 1.62, 0.64, 0.9, 3, OAK);
-    a.cylinder(0.075, 0.62, [-0.68, 0.16, 1.0], KRAFT, 0.004, 16, { turn: [0, UP, 0] });
-    for (const x of [-0.72, -0.03]) a.box([0.03, 0.16, 0.2], [x, 0.16, 0.99], IRON, 0.006);
-    a.box([0.56, 0.3, 0.003], [-0.38, -0.04, 0.903], KRAFT);
-    a.ball(0.055, [0.14, 0.12, 0.95], TWINE, 2, { rough: 0.05 });
-    a.tube([[0.14, 0.06, 0.94], [0.2, -0.05, 0.903], [0.1, -0.14, 0.903], [-0.06, -0.12, 0.903]], 0.003, TWINE, 4);
-    a.box([0.26, 0.18, 0.045], [0.55, -0.02, 0.925], 0x7d4a38, 0.01);
-    a.box([0.24, 0.16, 0.008], [0.55, -0.02, 0.95], CREAM);
-  }),
-  lamp: carve(4211, 0, (a) => {
-    a.cylinder(0.05, 0.03, [0, 0, -0.03], IRON, 0, 10);
-    a.box([0.01, 0.01, 0.86], [0, 0, -0.44], IRON);
-    a.lathe([[0.17, -1.04], [0.165, -1.0], [0.11, -0.9], [0.045, -0.86], [0.03, -0.84]], [0, 0, 0], 0x2f4a5c, 20, { smooth: 60, isOpen: true });
-    a.lathe([[0.16, -1.035], [0.156, -1], [0.1, -0.905], [0.03, -0.87]], [0, 0, 0], 0xf6e7cb, 20, { smooth: 60, isOpen: true });
-    a.ball(0.05, [0, 0, -0.98], 0xffe2a8, 2, LIT);
-  }),
   aprons: carve(4212, 0.2, (a) => {
     a.box([1.1, 0.03, 0.09], [0, 0.0, 1.72], OAK, 0.008);
     for (const [i, x] of [-0.4, -0.1, 0.24].entries()) {
@@ -216,25 +161,6 @@ export const MODELS = {
       a.box([0.13, 0.008, 0.1], [x + 0.01, -0.07, 1.2], blend(color, 0, 0.15), 0.003);
     }
     a.box([0.1, 0.05, 0.5], [0.46, -0.03, 1.46], 0xe9e0cc, 0.012);
-  }),
-  wood: carve(4213, 0.3, (a) => {
-    for (const x of SIDES) a.box([0.05, 0.4, 0.9], [x * 0.5, 0, 0.45], IRON, 0.01);
-    for (let row = 0; row < 6; row += 1) for (let i = 0; i < 7 - (row % 2); i += 1) {
-      const at: Vec = [(i - (6 - (row % 2)) / 2) * 0.132, 0.18, 0.08 + row * 0.118];
-      const bark = blend(0x6d4a35, 0x8a6a4c, a.random());
-      a.cylinder(0.058 + a.random() * 0.008, 0.36, at, bark, 0, 7, { turn: [UP, a.random(), 0] });
-      a.cylinder(0.05, 0.004, [at[0], -0.182, at[2]], 0xd9b482, 0, 7, { turn: [UP, 0, 0] });
-    }
-  }),
-  stool: carve(4214, 0.2, (a) => {
-    a.cylinder(0.17, 0.045, [0, 0, 0.44], OAK, 0.012, 18);
-    for (let i = 0; i < 3; i += 1) a.tube([[Math.cos(i * 2.094) * 0.09, Math.sin(i * 2.094) * 0.09, 0.45], [Math.cos(i * 2.094) * 0.19, Math.sin(i * 2.094) * 0.19, 0]], 0.018, WALNUT, 6);
-  }),
-  moulds: carve(4215, 0.3, (a) => {
-    for (let i = 0; i < 5; i += 1) a.cylinder(0.2 - (i % 2) * 0.012, 0.028, [(a.random() - 0.5) * 0.02, 0, i * 0.03], blend(PLASTER, SLIP, 0.1 * (i % 3)), 0.005, 22);
-    a.box([0.24, 0.2, 0.22], [0.36, 0.02, 0.11], PLASTER, 0.012);
-    a.box([0.245, 0.205, 0.006], [0.36, 0.02, 0.112], SLIP);
-    for (const z of [0.06, 0.17]) a.box([0.25, 0.21, 0.014], [0.36, 0.02, z], 0xb23a32, 0.004);
   }),
 };
 

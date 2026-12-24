@@ -69,11 +69,11 @@ function raiseRoof({ stone }: Site): void {
 }
 
 function turnOut({ stone }: Site, x: number, y: number, z: number, pot: Clay, glaze: number): void {
-  const [rings, tall] = [10, heightOf(pot) * SHELF.grown];
+  const [rings, tall] = [16, heightOf(pot) * SHELF.grown];
   const { fired } = GLAZES[glaze]!;
   for (let ring = 0; ring < rings; ring += 1) {
     const [low, high] = [ring, ring + 1].map((step) => radiusAt(pot, step / rings) * SHELF.grown) as [number, number];
-    stone.tube(x, y + (ring / rings) * tall, z, tall / rings, low, high, 12, ring < 2 ? BRICK : fired, false);
+    stone.tube(x, y + (ring / rings) * tall, z, tall / rings, low, high, 18, ring < 3 ? BRICK : fired, false);
   }
 }
 
