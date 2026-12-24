@@ -3,8 +3,9 @@ import * as THREE from "three";
 import type { ColliderField } from "../colliderField.ts";
 import { resolveCircleCollisions } from "../collisions.ts";
 import { isEditableElement } from "../keyboardShortcuts.ts";
-import { heightOf } from "./architecture.ts";
-import type { Building } from "./plan.ts";
+import { heightOf } from "./site.ts";
+import { type Building, toLocalSpot } from "./plan.ts";
+import type { Shop } from "./shopPlan.ts";
 
 const ZOOM = { closest: 0.13, firstPersonBelow: 0.16, steppedBack: 0.24, farthest: 3.3 } as const;
 const ZOOM_PER_WHEEL = 0.0012;
@@ -25,6 +26,10 @@ const ARM_SPEED = 12;
 const STROLL = 0.52;
 const REACH = 5.5;
 const PATIENCE = 2;
+const THROW_ANGLE = 0.62;
+const THROW_ABOVE_LOOK = 0.24;
+const UP = new THREE.Vector3(0, 1, 0);
+const FACE_AHEAD = new THREE.Matrix4().makeRotationY(Math.PI);
 
 export interface Held<T> {
   current: T;
@@ -53,34 +58,43 @@ export interface ViewFrame {
   readonly distance: number;
   readonly buildings: readonly Building[];
   readonly solids: ColliderField;
+  readonly room: Shop | null;
   readonly dt: number;
 }
 
 const direction = new THREE.Vector3();
 const headAt = new THREE.Vector3();
 
+type Crossing = readonly [enter: number, leave: number];
+
+function crossBuilding(from: THREE.Vector3, along: THREE.Vector3, length: number, building: Building, gap: number): Crossing | null {
+  if (Math.hypot(from.x - building.x, from.z - building.z) > length + Math.hypot(building.w / 2 + gap, building.d + gap)) return null;
+  const start = toLocalSpot(building, from.x, from.z);
+  const step = toLocalSpot({ x: 0, z: 0, rotY: building.rotY }, along.x, along.z);
+  const spans = [
+    { start: start.across, step: step.across, low: -building.w / 2 - gap, high: building.w / 2 + gap },
+    { start: from.y, step: along.y, low: -1, high: heightOf(building) + gap },
+    { start: start.out, step: step.out, low: -building.d - gap, high: gap },
+  ];
+  let enter = 0;
+  let leave = length;
+  for (const { start: at, step: pace, low, high } of spans) {
+    const [near, far] = [(low - at) / pace, (high - at) / pace];
+    enter = Math.max(enter, Math.min(near, far));
+    leave = Math.min(leave, Math.max(near, far));
+  }
+  return enter < leave ? [enter, leave] : null;
+}
+
 export function clearArm(from: THREE.Vector3, along: THREE.Vector3, length: number, buildings: readonly Building[]): number {
   let clear = length;
-  for (const building of buildings) {
-    const furthest = clear + Math.hypot(building.w / 2 + BUILDING_GAP, building.d + BUILDING_GAP);
-    if (Math.hypot(from.x - building.x, from.z - building.z) > furthest) continue;
-    const [cos, sin] = [Math.cos(building.rotY), Math.sin(building.rotY)];
-    const [dx, dz] = [from.x - building.x, from.z - building.z];
-    const start = [dx * cos - dz * sin, from.y, dx * sin + dz * cos] as const;
-    const step = [along.x * cos - along.z * sin, along.y, along.x * sin + along.z * cos] as const;
-    const low = [-building.w / 2 - BUILDING_GAP, -1, -building.d - BUILDING_GAP] as const;
-    const high = [building.w / 2 + BUILDING_GAP, heightOf(building) + BUILDING_GAP, BUILDING_GAP] as const;
-    let enter = 0;
-    let leave = clear;
-    for (const axis of [0, 1, 2] as const) {
-      const near = (low[axis] - start[axis]) / step[axis];
-      const far = (high[axis] - start[axis]) / step[axis];
-      enter = Math.max(enter, Math.min(near, far));
-      leave = Math.min(leave, Math.max(near, far));
-    }
-    if (enter > 0 && enter < leave) clear = enter;
-  }
+  for (const building of buildings) clear = crossBuilding(from, along, clear, building, BUILDING_GAP)?.[0] || clear;
   return clear;
+}
+
+export function clearSeat(from: THREE.Vector3, along: THREE.Vector3, length: number, buildings: readonly Building[], home: Building): number {
+  const crossings = buildings.flatMap((building) => (building === home ? [] : [crossBuilding(from, along, length, building, 0)])).filter((crossing) => crossing !== null);
+  return crossings.toSorted((a, b) => b[1] - a[1]).reduce((clear, [enter, leave]) => (enter < clear && clear <= leave ? enter : clear), length);
 }
 
 function isInside(spot: THREE.Vector3, solids: ColliderField): boolean {
@@ -92,6 +106,7 @@ function isInside(spot: THREE.Vector3, solids: ColliderField): boolean {
 export class Viewpoint {
   readonly position = new THREE.Vector3();
   readonly look = new THREE.Vector3();
+  readonly frame = new THREE.Matrix4();
   readonly reach = REACH;
   readonly #canvas: HTMLCanvasElement;
   readonly #pose: CameraPose;
@@ -141,6 +156,10 @@ export class Viewpoint {
     return this.#closeness > 0.55;
   }
 
+  get throwAngle(): number {
+    return this.isFirstPerson ? THROW_ABOVE_LOOK - this.#pose.pitch.current : THROW_ANGLE;
+  }
+
   get pace(): number {
     return this.isFirstPerson && !this.#isRunning ? STROLL : 1;
   }
@@ -185,7 +204,7 @@ export class Viewpoint {
     return { button, shiftKey, pointerId, clientX: left + width / 2, clientY: top + height / 2, preventDefault() {} };
   }
 
-  update({ focus, head, distance, buildings, solids, dt }: ViewFrame): void {
+  update({ focus, head, distance, buildings, solids, room, dt }: ViewFrame): void {
     const target = this.isFirstPerson && head ? 1 : 0;
     this.#closeness += (target - this.#closeness) * Math.min(1, dt * BLEND_SPEED);
     if (Math.abs(target - this.#closeness) < 0.002) this.#closeness = target;
@@ -199,7 +218,8 @@ export class Viewpoint {
     const chest = CHEST * Math.max(THREE.MathUtils.smoothstep(-shown, -0.6, -0.1), 1 - THREE.MathUtils.smoothstep(distance, 5, 13));
     this.look.set(focus.x, chest, focus.z);
     const aboveGround = direction.y < 0 ? Math.max(SHORTEST_ARM, (chest - LOWEST_CAMERA) / -direction.y) : distance;
-    let arm = clearArm(this.look, direction, Math.min(distance, aboveGround), buildings);
+    const longest = Math.min(distance, aboveGround);
+    let arm = room ? clearSeat(this.look, direction, longest, buildings, room.building) : clearArm(this.look, direction, longest, buildings);
     const reachOut = () => this.position.copy(this.look).addScaledVector(direction, arm);
     while (arm > SHORTEST_ARM && isInside(reachOut(), solids)) arm -= ARM_STEP;
     this.#arm += (arm - this.#arm) * (this.#arm === 0 ? 1 : Math.min(1, dt * ARM_SPEED));
@@ -214,6 +234,7 @@ export class Viewpoint {
       this.position.lerp(this.#eye, closeness);
     }
     this.look.copy(this.position).sub(direction);
+    this.frame.lookAt(this.position, this.look, UP).multiply(FACE_AHEAD).setPosition(this.position);
     this.#fov = THREE.MathUtils.lerp(ORBIT_FOV, EYE_FOV, closeness);
     this.#near = THREE.MathUtils.clamp(arm * (1 - closeness) * 0.06, 0.08, 0.5);
   }

@@ -1,11 +1,23 @@
+import type * as THREE from "three";
 import type { SceneProgram } from "./render/gl/program.ts";
 import type { SceneRenderer } from "./render/gl/sceneRenderer.ts";
+import { FullScreenQuad } from "./render/gl/screenPasses.ts";
 
 const POLL_MS = 8;
-
 const linked = new WeakSet<SceneProgram>();
 const listeners = new Set<() => void>();
 let progress = 0;
+
+export function compileScreenMaterials(
+  renderer: SceneRenderer,
+  target: THREE.WebGLRenderTarget | null,
+  materials: readonly THREE.Material[],
+): void {
+  const before = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  for (const material of materials) new FullScreenQuad(material).compile(renderer);
+  renderer.setRenderTarget(before);
+}
 
 export function getShaderProgress(): number {
   return progress;

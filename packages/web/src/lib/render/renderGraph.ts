@@ -20,7 +20,7 @@ import {
   type NodeListener,
 } from "./nodeObserver.ts";
 import { SceneTables, SURFACE_FLOATS } from "./sceneTables.ts";
-import { TextureShelves, type TextureShelf } from "./textureShelf.ts";
+import { TextureShelves, type TextureShelf, type TextureUploader } from "./textureShelf.ts";
 
 interface InstancePlacement {
   readonly mesh: THREE.InstancedMesh;
@@ -345,7 +345,6 @@ export class RenderGraph {
     if (this.#sourceChanged) this.#reconcileUnits();
     const visible = scene.children;
     visible.length = 0;
-    this.#shelves.update();
     for (const surface of this.#changedSurfaces) surface.update();
     this.#changedSurfaces.length = 0;
     for (const unit of this.#units.values()) this.#updateUnit(unit, visible);
@@ -363,6 +362,10 @@ export class RenderGraph {
     const unit = this.#units.get(top)!;
     if (unit.dirty) this.#rebuildUnit(unit);
     unit.pose(root);
+  }
+
+  uploadTextures(uploader: TextureUploader): void {
+    this.#shelves.upload(uploader);
   }
 
   visibleToCompile(): readonly THREE.Object3D[] {

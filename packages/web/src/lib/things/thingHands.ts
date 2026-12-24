@@ -1,0 +1,273 @@
+import { type Collider, distanceToCollider, type Facing, type ThingRequest, type ThingSignal, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
+import * as THREE from "three";
+import { resolveCircleCollisions } from "../collisions.ts";
+import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
+import type { OfficeSoundEngine } from "../soundEngine.ts";
+import { moveSpot, type ThingAreas } from "./areas.ts";
+import { specOf } from "./catalog.ts";
+import { type Launch, letFly } from "./flight.ts";
+import { findSpot, type PlacingWorld } from "./placing.ts";
+import { collideThing, restOn } from "./spots.ts";
+import type { ThingRest, ThingSpec } from "./thing.ts";
+import type { Carriage, FoundThing, ThingStage } from "./thingStage.ts";
+import type { HeldThing, ThingStore } from "./thingStore.ts";
+
+const REACH = 1.3;
+const FACING_COUNTS = 0.6;
+const HINT_LINGERS_MS = 5_000;
+const IN_FRONT = 0.55;
+const HIGHEST_THROW = 1.2;
+const FOOT_REACH = 0.24;
+const KICK_SHARE = 1.25;
+const KICK_LIFT = 0.28;
+const SLOWEST_KICK = 1.5;
+const BETWEEN_KICKS_MS = 260;
+const EATEN_AFTER = 0.7;
+
+export interface OwnBody {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  readonly facing: Facing;
+  readonly sittingOnId: string | null;
+}
+
+export interface HandsWorld extends PlacingWorld {
+  readonly selfId: string;
+  readonly self: OwnBody;
+  readonly elevation: number;
+  readonly aim: number;
+  readonly areas: ThingAreas;
+  readonly isBusy: boolean;
+}
+
+type HintKeys = readonly (readonly [key: string, action: string])[];
+
+export interface ThingHint {
+  readonly keys: HintKeys;
+  readonly at: readonly [number, number, number];
+}
+
+function hintHeld({ isUsed }: HeldThing, { use }: ThingSpec): HintKeys {
+  const down = ["Q", "Put down"] as const;
+  if (!isUsed) return [["E", use.start], down];
+  if (use.type === "read") return [["E", use.next], ["Q", use.stop]];
+  if (use.type === "ride" || use.type === "play") return [["E", use.stop], use.signals.hint];
+  return [down];
+}
+
+export class ThingHands {
+  readonly #store: ThingStore;
+  readonly #stage: ThingStage;
+  readonly #carriageOf: (avatarId: string, id: string) => Carriage | null;
+  readonly #send: (request: ThingRequest | ThingSignal) => void;
+  readonly #sounds: () => OfficeSoundEngine;
+  #changedAt = 0;
+  #kickedAt = 0;
+
+  constructor(
+    store: ThingStore,
+    stage: ThingStage,
+    carriageOf: (avatarId: string, id: string) => Carriage | null,
+    send: (request: ThingRequest | ThingSignal) => void,
+    sounds: () => OfficeSoundEngine,
+  ) {
+    this.#store = store;
+    this.#stage = stage;
+    this.#carriageOf = carriageOf;
+    this.#send = send;
+    this.#sounds = sounds;
+  }
+
+  pressUse(world: HandsWorld, rivalDistance: number): boolean {
+    const held = this.#store.heldBy(world.selfId);
+    if (!held) return this.#takeNearest(world, rivalDistance, true);
+    const spec = specOf(held.id)!;
+    const { use, carry } = spec;
+    const { id, step, isUsed } = held;
+    if (use.type === "ride") {
+      if (isUsed) return this.putDown(world);
+      if (carry.type === "beside") this.#shift(world.self, carry.offset, 1);
+      this.#ask({ type: "use_thing", id, step, isUsed: true }, world);
+    } else if (use.type === "throw") this.#throw(held, spec, world);
+    else if (use.type === "wear") this.#ask({ type: "wear_thing", id, isWorn: true }, world);
+    else if (use.type === "eat") {
+      if (step < use.bites) this.#ask({ type: "use_thing", id, step: step + 1, isUsed: false }, world);
+    } else if (use.type === "read") this.#ask({ type: "use_thing", id, step: isUsed ? (step + 1) % use.pages : step, isUsed: true }, world);
+    else this.#ask({ type: "use_thing", id, step, isUsed: !isUsed }, world);
+    return true;
+  }
+
+  pressCarry(world: HandsWorld, rivalDistance: number): boolean {
+    const held = this.#store.heldBy(world.selfId);
+    if (!held) return this.#takeNearest(world, rivalDistance, false) || this.#takeOff(world);
+    if (!held.isUsed || specOf(held.id)!.use.type === "ride") return this.putDown(world);
+    this.#ask({ type: "use_thing", id: held.id, step: held.step, isUsed: false }, world);
+    return true;
+  }
+
+  pressSignal(code: string, { selfId }: HandsWorld): boolean {
+    const held = this.#store.heldBy(selfId);
+    const use = held?.isUsed && specOf(held.id)!.use;
+    if (!use || (use.type !== "ride" && use.type !== "play")) return false;
+    const signal = use.signals.keys[code];
+    if (signal === undefined) return false;
+    this.#send({ type: "signal_thing", id: held.id, signal });
+    return true;
+  }
+
+  putDown(world: HandsWorld): boolean {
+    return this.#leave(world, ({ rests }) => rests.put, false);
+  }
+
+  drop(world: HandsWorld): void {
+    this.#leave(world, ({ rests }) => rests.dropped, true);
+  }
+
+  live(world: HandsWorld): void {
+    const held = this.#store.heldBy(world.selfId);
+    const use = held && specOf(held.id)!.use;
+    if (use?.type === "eat" && held!.step >= use.bites && this.#store.secondsSinceStep(held!.id) > EATEN_AFTER) this.#ask({ type: "finish_thing", id: held!.id }, world);
+    this.#kick(world);
+  }
+
+  hint(world: HandsWorld): ThingHint | null {
+    const { self, selfId, elevation } = world;
+    const held = this.#store.heldBy(selfId);
+    const isFresh = performance.now() - this.#changedAt < HINT_LINGERS_MS;
+    const overhead = [self.x * WORLD_SCALE, elevation + 2.2, self.y * WORLD_SCALE] as const;
+    if (held) return isFresh ? { at: overhead, keys: hintHeld(held, specOf(held.id)!) } : null;
+    const nearest = this.#nearest(world, Infinity);
+    if (nearest) {
+      const { spec, spot } = nearest;
+      const above = spec.isSolid ? 1.35 : 0.45;
+      return { at: [spot.at[0], spot.at[1] + above, spot.at[2]], keys: spec.use.type === "ride" ? [["E", spec.use.start], ["Q", "Take"]] : [["E", `Take the ${spec.name.toLowerCase()}`]] };
+    }
+    const worn = this.#store.wornBy(selfId);
+    const use = worn && specOf(worn)!.use;
+    return use && use.type === "wear" && isFresh ? { at: overhead, keys: [["Q", use.stop]] } : null;
+  }
+
+  #nearest({ self, isBusy }: HandsWorld, rivalDistance: number): FoundThing | null {
+    if (isBusy) return null;
+    let best: FoundThing | null = null;
+    let least = Infinity;
+    for (const thing of this.#stage.loose) {
+      const [dx, dy] = [thing.spot.at[0] / WORLD_SCALE - self.x, thing.spot.at[2] / WORLD_SCALE - self.y];
+      const away = Math.hypot(dx, dy);
+      if (away * WORLD_SCALE > REACH + thing.spec.halfLength || away > rivalDistance) continue;
+      const gap = Math.min(away, ...thing.colliders.map((collider) => distanceToCollider(collider, self.x, self.y))) * WORLD_SCALE;
+      if (gap > REACH) continue;
+      const facing = (dx * Math.sin(self.angle) + dy * Math.cos(self.angle)) / Math.max(1, away);
+      const score = gap - facing * FACING_COUNTS;
+      if (score < least) [best, least] = [thing, score];
+    }
+    return best;
+  }
+
+  #takeNearest(world: HandsWorld, rivalDistance: number, isUsed: boolean): boolean {
+    const thing = this.#nearest(world, rivalDistance);
+    if (!thing) return false;
+    const { id, spec, spot } = thing;
+    const { self } = world;
+    const [x, , z] = spot.at;
+    const isRidden = spec.use.type === "ride" && isUsed;
+    this.#ask({ type: "take_thing", id, x: x / WORLD_SCALE, y: z / WORLD_SCALE, isUsed: isRidden }, world);
+    spec.sound(this.#sounds(), "take", 1);
+    if (spec.carry.type === "held") {
+      if (!self.sittingOnId) self.angle = Math.atan2(x / WORLD_SCALE - self.x, z / WORLD_SCALE - self.y);
+      return true;
+    }
+    const [, qy, , qw] = spot.turn;
+    [self.x, self.y, self.angle] = [x / WORLD_SCALE, z / WORLD_SCALE, 2 * Math.atan2(qy, qw)];
+    if (!isRidden) this.#shift(self, spec.carry.offset, -1);
+    return true;
+  }
+
+  #takeOff(world: HandsWorld): boolean {
+    const id = this.#store.wornBy(world.selfId);
+    if (!id || world.isBusy) return false;
+    this.#ask({ type: "wear_thing", id, isWorn: false }, world);
+    return true;
+  }
+
+  #shift(self: OwnBody, [side, ahead]: readonly [number, number], sign: 1 | -1): void {
+    const [sin, cos] = [Math.sin(self.angle), Math.cos(self.angle)];
+    self.x += (sign * (side * cos + ahead * sin)) / WORLD_SCALE;
+    self.y += (sign * (ahead * cos - side * sin)) / WORLD_SCALE;
+    self.vx = self.vy = 0;
+  }
+
+  #leave(world: HandsWorld, restOf: (spec: ThingSpec) => ThingRest, isForced: boolean): boolean {
+    const { self, selfId, colliders } = world;
+    const held = this.#store.heldBy(selfId);
+    if (!held) return false;
+    const spec = specOf(held.id)!;
+    const rest = restOf(spec);
+    const from = { ...self };
+    if (spec.carry.type === "held") this.#shift(from, [0, IN_FRONT], 1);
+    else if (!held.isUsed) this.#shift(from, spec.carry.offset, 1);
+    const wish = { x: from.x * WORLD_SCALE, z: from.y * WORLD_SCALE, yaw: self.angle };
+    const found = findSpot(spec, rest, wish, world);
+    if (!found && !isForced) return true;
+    const spot: ThingSpot = found ?? restOn(rest, { ...wish, y: world.groundAt(wish.x, wish.z), pitch: 0 });
+    this.#ask({ type: "put_thing", id: held.id, ...this.#frame([spot], world), flight: null }, world);
+    if (spec.isSolid) this.#stepAside(self, [...colliders, ...collideThing(spec.model, spot)]);
+    spec.sound(this.#sounds(), "put", 1);
+    return true;
+  }
+
+  #frame(path: readonly ThingSpot[], { areas }: HandsWorld) {
+    const last = path.at(-1)!;
+    const { frame, origin } = areas.frameAt(last.at[0], last.at[2]);
+    const [spot, flight] = [moveSpot(last, origin, -1), path.map((point) => moveSpot(point, origin, -1))];
+    return { frame, spot, flight };
+  }
+
+  #throw({ id }: HeldThing, { use }: ThingSpec, world: HandsWorld): void {
+    const { self, selfId, aim } = world;
+    const carriage = this.#carriageOf(selfId, id);
+    if (use.type !== "throw" || !carriage) return;
+    const up = Math.min(HIGHEST_THROW, aim);
+    const [forward, rise] = [Math.cos(up) * use.speed, Math.sin(up) * use.speed];
+    const velocity = new THREE.Vector3(Math.sin(self.angle) * forward + self.vx * WORLD_SCALE, rise, Math.cos(self.angle) * forward + self.vy * WORLD_SCALE);
+    const launch = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), velocity };
+    carriage.matrix.decompose(launch.at, launch.turn, new THREE.Vector3());
+    this.#kickedAt = performance.now();
+    this.#ask({ type: "put_thing", id, ...this.#frame(letFly(launch, use.body, world), world) }, world);
+  }
+
+  #kick(world: HandsWorld): void {
+    const { self, elevation } = world;
+    const velocity = new THREE.Vector3(self.vx * WORLD_SCALE, 0, self.vy * WORLD_SCALE);
+    const pace = velocity.length();
+    if (pace < SLOWEST_KICK || performance.now() - this.#kickedAt < BETWEEN_KICKS_MS) return;
+    for (const { id, spec: { use }, spot } of this.#stage.loose) {
+      if (use.type !== "throw") continue;
+      const away = new THREE.Vector3(spot.at[0] - self.x * WORLD_SCALE, 0, spot.at[2] - self.y * WORLD_SCALE);
+      const reach = FOOT_REACH + use.body.radius;
+      if (away.length() > reach || spot.at[1] - elevation > 0.6 || away.dot(velocity) < 0) continue;
+      const push = velocity.clone().normalize().add(away.normalize()).normalize().multiplyScalar(pace * KICK_SHARE);
+      push.y = pace * KICK_LIFT;
+      const launch: Launch = { at: new THREE.Vector3(...spot.at), turn: new THREE.Quaternion(...spot.turn), velocity: push };
+      this.#kickedAt = performance.now();
+      this.#ask({ type: "kick_thing", id, x: self.x, y: self.y, ...this.#frame(letFly(launch, use.body, world), world) }, world);
+      return;
+    }
+  }
+
+  #stepAside(self: OwnBody, colliders: readonly Collider[]): void {
+    const { x, y } = resolveCircleCollisions(self.x, self.y, PLAYER_COLLISION_RADIUS, colliders);
+    self.x = x;
+    self.y = y;
+    self.vx = self.vy = 0;
+  }
+
+  #ask(request: ThingRequest, { selfId }: HandsWorld): void {
+    this.#changedAt = performance.now();
+    this.#store.expect(request, selfId);
+    this.#send(request);
+  }
+}

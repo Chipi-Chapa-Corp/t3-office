@@ -1,0 +1,94 @@
+import type * as THREE from "three";
+import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { Vec } from "../world/sculptor.ts";
+
+export interface ThingHome {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly rotY: number;
+}
+
+export interface ThingMotion {
+  readonly travel: number;
+  readonly pedalling: number;
+  readonly steer: number;
+  readonly stands: boolean;
+  readonly step: number;
+  readonly beat: number;
+  readonly used: number;
+}
+
+export const AT_REST: ThingMotion = { travel: 0, pedalling: 0, steer: 0, stands: false, step: 0, beat: 1, used: 0 };
+
+export interface ThingPiece {
+  readonly asset: string;
+  readonly matrix: THREE.Matrix4 | null;
+}
+
+export interface ThingRest {
+  readonly roll: number;
+  readonly lift: number;
+  readonly motion: ThingMotion;
+}
+
+export interface Pose {
+  readonly at: Vec;
+  readonly turn: Vec;
+}
+
+export interface Hold extends Pose {
+  readonly hands: readonly [right: Vec | null, left: Vec | null];
+  readonly gaze: number;
+  readonly view: Pose;
+}
+
+export interface Seat {
+  readonly hip: readonly [number, number];
+  readonly grips: Vec;
+  readonly crank: readonly [number, number];
+  readonly crankLength: number;
+  readonly pedalSpread: number;
+  readonly wheelBase: number;
+  readonly metresPerPedalTurn: number;
+}
+
+export type ThingCarry =
+  | ({ readonly type: "held" } & Hold)
+  | { readonly type: "beside"; readonly offset: readonly [side: number, ahead: number]; readonly grip: Vec };
+
+export interface Signals {
+  readonly keys: Readonly<Record<string, number>>;
+  readonly hint: readonly [key: string, action: string];
+  readonly sound: (sounds: OfficeSoundEngine, signal: number, loudness: number) => void;
+}
+
+export type ThingUse =
+  | { readonly type: "ride"; readonly start: string; readonly stop: string; readonly seat: Seat; readonly signals: Signals }
+  | { readonly type: "throw"; readonly start: string; readonly speed: number; readonly body: RollingBody }
+  | { readonly type: "eat"; readonly start: string; readonly bites: number; readonly hold: Hold }
+  | { readonly type: "read"; readonly start: string; readonly next: string; readonly stop: string; readonly pages: number; readonly hold: Hold }
+  | { readonly type: "play"; readonly start: string; readonly stop: string; readonly hold: (signal: number, beat: number) => Hold; readonly signals: Signals }
+  | { readonly type: "wear"; readonly start: string; readonly stop: string; readonly on: Pose };
+
+export interface RollingBody {
+  readonly radius: number;
+  readonly bounce: number;
+  readonly drag: number;
+}
+
+export type ThingMoment = "take" | "put" | "step" | "knock";
+
+export interface ThingSpec {
+  readonly name: string;
+  readonly model: string;
+  readonly isSolid: boolean;
+  readonly pieces: (motion: ThingMotion) => readonly ThingPiece[];
+  readonly paints: readonly number[];
+  readonly halfLength: number;
+  readonly rests: Readonly<{ readonly put: ThingRest; readonly dropped: ThingRest }>;
+  readonly carry: ThingCarry;
+  readonly use: ThingUse;
+  readonly sound: (sounds: OfficeSoundEngine, moment: ThingMoment, loudness: number) => void;
+}

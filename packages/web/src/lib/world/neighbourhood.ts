@@ -2,6 +2,9 @@ import * as THREE from "three";
 import { type Collider, distanceToCollider, type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
 import { ColliderField } from "../colliderField.ts";
 import { cloneModel } from "../modelLoader.ts";
+import type { WorldBounds } from "../office3dBuilder.ts";
+import { stockOn } from "../things/stock.ts";
+import type { ThingHome } from "../things/thing.ts";
 import type { TrafficCar, VehiclePose, VehicleSpec } from "../vehicleRide.ts";
 import { ROAD_Y } from "./cityPlan.ts";
 import { type Garden, planGarden } from "./gardenPlan.ts";
@@ -17,6 +20,9 @@ const WHEEL_TURN_PER_UNIT = 2.4;
 const LAMP_NIGHT = 0.25;
 const FULL_THICKNESS = 0.4;
 const FOOT_REACH = 0.3;
+const EDGE_SLACK = 0.9;
+const TRAFFIC_REACH = 24;
+
 export interface CarRig {
   readonly group: THREE.Group;
   readonly wheels: readonly THREE.Object3D[];
@@ -35,20 +41,28 @@ function near(field: ColliderField, x: number, z: number, reach: number): { read
   });
 }
 
+function encloses({ centerX, centerZ, width, depth }: Footprint, { minX, maxX, minZ, maxZ }: WorldBounds): boolean {
+  const [reachX, reachZ] = [width / 2 + EDGE_SLACK, depth / 2 + EDGE_SLACK];
+  return minX >= centerX - reachX && maxX <= centerX + reachX && minZ >= centerZ - reachZ && maxZ <= centerZ + reachZ;
+}
+
+function outlineOf({ hallwayRect, newRoomDoor, rooms, janitorRoom }: OfficeLayout): string {
+  return JSON.stringify([hallwayRect, newRoomDoor.rect, janitorRoom?.rect, ...rooms.map(({ rect }) => rect)]);
+}
+
 export class Neighbourhood extends Place {
   readonly colliders: readonly Collider[];
   readonly detours: readonly Collider[];
   readonly office: OfficePlan;
   readonly garden: Garden;
   readonly yard = new SurfaceBuilder(GROUND_ORDER);
-  readonly centerX: number;
-  readonly centerZ: number;
-  readonly walkInnerHalfW: number;
-  readonly walkInnerHalfD: number;
+  readonly footprint: Footprint;
+  readonly outline: string;
   readonly surfaces: SurfaceBuilder;
   readonly flow: Traffic;
   readonly #shrubs: ColliderField;
   readonly #stones: ColliderField;
+  readonly #things: readonly ThingHome[];
   #night = 0;
 
   constructor(layout: OfficeLayout, footprint: Footprint, surfaces = new SurfaceBuilder(GROUND_ORDER)) {
@@ -57,15 +71,23 @@ export class Neighbourhood extends Place {
     this.flow = new Traffic(this.plan);
     this.office = new OfficePlan(layout);
     this.garden = planGarden(this.office, this, this.yard);
-    const { blocking, shrubs, stones } = collideOutdoors(this.plan, this.garden);
+    const { blocking, shrubs, stones } = collideOutdoors(this.plan, this.garden, this.shops);
     this.colliders = blocking;
     this.detours = [...shrubs, ...stones];
     this.#shrubs = new ColliderField(shrubs);
     this.#stones = new ColliderField(stones);
-    this.centerX = footprint.centerX;
-    this.centerZ = footprint.centerZ;
-    this.walkInnerHalfW = footprint.width / 2 + 1.45;
-    this.walkInnerHalfD = footprint.depth / 2 + 1.45;
+    this.#things = [...this.garden.things, ...stockOn([...this.plan.placements, ...this.garden.placements])];
+    this.footprint = footprint;
+    this.outline = outlineOf(layout);
+  }
+
+  static around(layout: OfficeLayout, footprint: Footprint, bounds: WorldBounds, previous: Neighbourhood | null): Neighbourhood {
+    if (!previous || !encloses(previous.footprint, bounds)) return new Neighbourhood(layout, footprint);
+    return previous.outline === outlineOf(layout) ? previous : new Neighbourhood(layout, previous.footprint);
+  }
+
+  get things(): readonly ThingHome[] {
+    return this.#things;
   }
 
   get traffic(): readonly TrafficCar[] {
@@ -82,8 +104,8 @@ export class Neighbourhood extends Place {
     return Math.max(0, ...heights);
   }
 
-  trafficColliders(): readonly Collider[] {
-    return collideProps(this.flow.placements);
+  trafficNear(x: number, z: number): readonly Collider[] {
+    return collideProps(this.flow.placements.filter((ride) => Math.hypot(ride.x - x, ride.z - z) < TRAFFIC_REACH));
   }
 
   createVehicleRig(vehicle: VehicleSpec): CarRig {

@@ -138,6 +138,10 @@ function isDrawable(object: THREE.Object3D): object is Drawable {
   );
 }
 
+function isDrawn(material: THREE.Material): boolean {
+  return material.visible && (material.colorWrite || material.depthWrite);
+}
+
 function drawsOf(object: Drawable): KitDraws {
   return object as unknown as KitDraws;
 }
@@ -291,6 +295,7 @@ export class SceneRenderer {
     this.#gl = gl;
     this.#multiDraw = gl.getExtension("WEBGL_multi_draw") as MultiDraw | null;
     gl.getExtension("OES_texture_float_linear");
+    gl.getExtension("KHR_parallel_shader_compile");
     this.#state = new GlState(gl);
     this.#textures = new TextureStore(this.#state);
     this.#targets = new TargetStore(this.#state, this.#textures);
@@ -355,6 +360,14 @@ export class SceneRenderer {
     this.#textures.initialize(texture);
   }
 
+  copyToLayer(picture: THREE.Texture, array: THREE.DataArrayTexture, layer: number): void {
+    this.#textures.copyToLayer(picture, array, layer);
+  }
+
+  refreshMipmaps(array: THREE.DataArrayTexture): void {
+    this.#textures.refreshMipmaps(array);
+  }
+
   clear(color = true, depth = true): void {
     const { r, g, b } = this.#clearColor;
     this.#clear(color, depth, r, g, b, 1);
@@ -384,7 +397,7 @@ export class SceneRenderer {
     root.traverse((object) => {
       if (!isDrawable(object)) return;
       if (object.layers.test(camera.layers)) {
-        for (const material of [object.material].flat()) this.#skinOf(object, material);
+        for (const material of [object.material].flat()) if (isDrawn(material)) this.#skinOf(object, material);
       }
       if (object.castShadow) this.#compileShadow(object);
     });
@@ -527,8 +540,7 @@ export class SceneRenderer {
   }
 
   #enlistWith(object: Drawable, material: THREE.Material, group: THREE.GeometryGroup | null, groupOrder: number, depth: number): void {
-    const isDrawn = material.visible && (material.colorWrite || material.depthWrite);
-    if (isDrawn) (material.transparent ? this.#transparent : this.#opaque).push(object, material, group, groupOrder, depth);
+    if (isDrawn(material)) (material.transparent ? this.#transparent : this.#opaque).push(object, material, group, groupOrder, depth);
   }
 
   #depthOf(object: Drawable): number {
@@ -580,7 +592,7 @@ export class SceneRenderer {
       viewProjection.multiplyMatrices(shadow.camera.projectionMatrix, shadow.camera.matrixWorldInverse);
       frustum.setFromProjectionMatrix(viewProjection);
       const layers = shadow.camera.layers.mask > 1 ? shadow.camera.layers : camera.layers;
-      this.#state.setBlending(THREE.NoBlending, false);
+      this.#state.disableBlending();
       this.#state.setColorMask(false);
       this.#state.setDepth(true, true, gl.LEQUAL);
       for (const caster of this.#casters as Drawable[]) {
@@ -666,8 +678,8 @@ export class SceneRenderer {
       group as unknown as THREE.Group,
     );
     const { gl } = this.#state;
-    const isBlended = material.transparent || material.blending !== THREE.NormalBlending;
-    this.#state.setBlending(isBlended ? material.blending : THREE.NoBlending, material.premultipliedAlpha);
+    if (material.transparent || material.blending !== THREE.NormalBlending) this.#state.blendLike(material);
+    else this.#state.disableBlending();
     this.#state.setDepth(material.depthTest, material.depthWrite, depthFunctionOf(gl, material.depthFunc));
     this.#state.setColorMask(material.colorWrite);
     this.#submit(object, material, group);

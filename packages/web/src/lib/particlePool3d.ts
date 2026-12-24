@@ -97,6 +97,7 @@ interface PooledSymbol {
 }
 
 const SPEECH_SYMBOLS = ["!", "?", "…", "♪", "✦", "~", "#", "@", "«»", "★"] as const;
+const BLANK_SYMBOL = new THREE.Texture();
 let cachedSpeechSymbolTextures: THREE.CanvasTexture[] | null = null;
 
 function createSpeechSymbolTexture(glyph: string): THREE.CanvasTexture {
@@ -258,10 +259,9 @@ export class ParticlePool3D {
       scene.add(b.mesh);
     }
 
-    const symbolTextures = getSpeechSymbolTextures();
     for (let i = 0; i < 40; i += 1) {
       const mat = new THREE.SpriteMaterial({
-        map: symbolTextures[0]!,
+        map: BLANK_SYMBOL,
         color: 0xffffff,
         transparent: true,
         opacity: 0,

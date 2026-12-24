@@ -24,9 +24,7 @@ interface PixelBlock {
   readonly data: ArrayBufferView | null;
 }
 
-const ROW_UNIT = 0;
-
-type LayeredTexture = THREE.DataArrayTexture;
+const UPLOAD_UNIT = 0;
 
 export class TextureStore {
   readonly maxAnisotropy: number;
@@ -65,8 +63,8 @@ export class TextureStore {
       return;
     }
     const { gl } = this.#state;
-    this.#state.bindTexture(ROW_UNIT, gl.TEXTURE_2D, known.handle);
-    this.#state.activateUnit(ROW_UNIT);
+    this.#state.bindTexture(UPLOAD_UNIT, gl.TEXTURE_2D, known.handle);
+    this.#state.activateUnit(UPLOAD_UNIT);
     this.#resetUnpacking();
     const { format, type } = data instanceof Float32Array ? { format: gl.RGBA, type: gl.FLOAT } : { format: gl.RG_INTEGER, type: gl.UNSIGNED_INT };
     for (let first = 0; first < dirtyRows.length; first += 1) {
@@ -85,6 +83,20 @@ export class TextureStore {
   initialize(texture: THREE.Texture): void {
     const uploaded = this.#uploaded.get(texture);
     if (uploaded?.version !== texture.version) this.#upload(texture, 0);
+  }
+
+  copyToLayer(picture: THREE.Texture, array: THREE.DataArrayTexture, layer: number): void {
+    const { gl } = this.#state;
+    const { width, height } = array.image;
+    const { format, type } = describeFormat(gl, picture);
+    this.#activate(array);
+    this.#unpackLike(picture);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, width, height, 1, format, type, picture.image as TexImageSource);
+  }
+
+  refreshMipmaps(array: THREE.DataArrayTexture): void {
+    this.#activate(array);
+    this.#state.gl.generateMipmap(this.#state.gl.TEXTURE_2D_ARRAY);
   }
 
   adopt(texture: THREE.Texture, target: number): WebGLTexture {
@@ -166,6 +178,19 @@ export class TextureStore {
     return handle;
   }
 
+  #activate(array: THREE.DataArrayTexture): void {
+    this.#state.bindTexture(UPLOAD_UNIT, this.#state.gl.TEXTURE_2D_ARRAY, this.handleOf(array));
+    this.#state.activateUnit(UPLOAD_UNIT);
+  }
+
+  #unpackLike({ flipY, premultiplyAlpha, unpackAlignment }: THREE.Texture): void {
+    const { gl } = this.#state;
+    this.#state.setUnpacking(gl.UNPACK_FLIP_Y_WEBGL, flipY);
+    this.#state.setUnpacking(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplyAlpha);
+    this.#state.setUnpacking(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    this.#state.setUnpacking(gl.UNPACK_ALIGNMENT, unpackAlignment);
+  }
+
   #resetUnpacking(): void {
     const { gl } = this.#state;
     this.#state.setUnpacking(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -193,10 +218,7 @@ export class TextureStore {
     uploaded ??= this.#create(texture, target);
     this.#state.bindTexture(unit, target, uploaded.handle);
     this.#state.activateUnit(unit);
-    this.#state.setUnpacking(gl.UNPACK_FLIP_Y_WEBGL, texture.flipY);
-    this.#state.setUnpacking(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, texture.premultiplyAlpha);
-    this.#state.setUnpacking(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    this.#state.setUnpacking(gl.UNPACK_ALIGNMENT, texture.unpackAlignment);
+    this.#unpackLike(texture);
     const sampling = describeSampling(texture);
     if (uploaded.sampling !== sampling) this.applySampling(texture, target);
     uploaded.sampling = sampling;
@@ -208,8 +230,6 @@ export class TextureStore {
     uploaded.version = texture.version;
     if (isVideo) {
       gl.texImage2D(target, 0, internal, format, type, texture.image);
-    } else if (texture instanceof THREE.DataArrayTexture && texture.layerUpdates.size > 0 && isAllocated) {
-      this.#uploadLayers(texture, format, type);
     } else {
       const sources = mipmaps.length > 0 ? mipmaps : [image];
       sources.forEach((source, level) => {
@@ -222,22 +242,10 @@ export class TextureStore {
           }
         } else gl.texSubImage2D(target, level, 0, 0, format, type, source);
       });
-      if (texture instanceof THREE.DataArrayTexture) texture.clearLayerUpdates();
     }
     if (texture.generateMipmaps && mipmaps.length === 0) gl.generateMipmap(target);
     texture.onUpdate?.(texture);
     return uploaded;
-  }
-
-  #uploadLayers(texture: LayeredTexture, format: number, type: number): void {
-    const { gl } = this.#state;
-    const { width, height, data } = texture.image;
-    const layerLength = data!.length / texture.image.depth;
-    for (const layer of texture.layerUpdates) {
-      const pixels = (data as Uint8Array).subarray(layer * layerLength, (layer + 1) * layerLength);
-      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, width, height, 1, format, type, pixels);
-    }
-    texture.clearLayerUpdates();
   }
 }
 

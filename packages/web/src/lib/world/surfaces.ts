@@ -94,7 +94,7 @@ export class SurfaceBuilder implements GroundPainter {
       if (i > 0) length += Math.hypot(x - px, z - pz);
       const left = this.#vertex(x + (nx * width) / 2, y, z + (nz * width) / 2, 0, 1, 0, length, -width / 2, 1000, width / 2, kind);
       this.#vertex(x - (nx * width) / 2, y, z - (nz * width) / 2, 0, 1, 0, length, width / 2, 1000, width / 2, kind);
-      if (i > 0) this.#index.push(left - 2, left - 1, left, left - 1, left + 1, left);
+      if (i > 0) this.#index.push(left - 2, left, left - 1, left - 1, left, left + 1);
     });
     return this;
   }

@@ -17,6 +17,7 @@ import {
   T3ThreadSummarySchema,
   UploadAttachmentInputSchema,
 } from "./t3.ts";
+import { FinishThingSchema, KickThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WearThingSchema } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -311,7 +312,7 @@ export function getOfficeExteriorBounds(
   const lawnExtraWorld = 10;
   const minX = Math.min(
     Math.round((frame.qCX - frame.outerHalfW - lawnExtraWorld) / WORLD_SCALE),
-    skate.x - 130,
+    skate.x - 220,
   );
   const maxX = Math.round((frame.qCX + frame.outerHalfW + lawnExtraWorld) / WORLD_SCALE);
   const minY = Math.min(
@@ -702,6 +703,13 @@ export const LaunchTimingsSchema = z.object({
 export type LaunchTimings = z.infer<typeof LaunchTimingsSchema>;
 
 export const ClientMessageSchema = z.discriminatedUnion("type", [
+  TakeThingSchema,
+  UseThingSchema,
+  WearThingSchema,
+  FinishThingSchema,
+  PutThingSchema,
+  KickThingSchema,
+  SignalThingSchema,
   z.object({
     type: z.literal("launch_timings"),
     timings: LaunchTimingsSchema,
@@ -978,6 +986,19 @@ export type MinigameEventMessage = z.infer<typeof MinigameEventMessageSchema>;
 
 export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({
+    type: z.literal("thing_updated"),
+    thing: ThingStateSchema,
+  }),
+  z.object({
+    type: z.literal("things_went_home"),
+    ids: z.array(z.string()),
+  }),
+  z.object({
+    type: z.literal("thing_signalled"),
+    id: z.string(),
+    signal: z.number(),
+  }),
+  z.object({
     type: z.literal("welcome"),
     selfId: z.string(),
     roomName: z.string(),
@@ -990,6 +1011,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     threads: z.array(T3ThreadSummarySchema),
     availableThreads: z.array(T3ThreadSummarySchema),
     furniture: z.array(PlacedFurnitureSchema),
+    things: z.array(ThingStateSchema),
     vakhter: VakhterStatusSchema.optional(),
     agentSpeech: AgentSpeechStateSchema,
     janitor: JanitorStateSchema.optional(),

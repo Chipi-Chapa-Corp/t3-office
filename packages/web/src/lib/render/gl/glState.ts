@@ -14,7 +14,7 @@ export class GlState {
   #uniformBuffer: WebGLBuffer | null = null;
   #cull = false;
   #flipped = false;
-  #blending: THREE.Blending = THREE.NoBlending;
+  #isBlending = false;
   #blendFunction: THREE.Blending = THREE.NoBlending;
   #premultiplied = false;
   #depthTest = false;
@@ -173,23 +173,50 @@ export class GlState {
     gl.polygonOffset(factor, units);
   }
 
-  setBlending(blending: THREE.Blending, isPremultiplied: boolean): void {
+  disableBlending(): void {
+    if (this.#isBlending) this.gl.disable(this.gl.BLEND);
+    this.#isBlending = false;
+  }
+
+  #blendFactorOf(factor: THREE.BlendingSrcFactor): number {
     const { gl } = this;
-    if (blending !== this.#blending) {
-      if (blending === THREE.NoBlending) gl.disable(gl.BLEND);
-      else if (this.#blending === THREE.NoBlending) gl.enable(gl.BLEND);
-      this.#blending = blending;
+    switch (factor) {
+      case THREE.ZeroFactor:
+        return gl.ZERO;
+      case THREE.OneFactor:
+        return gl.ONE;
+      case THREE.SrcAlphaFactor:
+        return gl.SRC_ALPHA;
+      case THREE.OneMinusSrcAlphaFactor:
+        return gl.ONE_MINUS_SRC_ALPHA;
+      default:
+        throw new Error(`Unsupported blend factor ${factor}`);
     }
-    if (blending === THREE.NoBlending) return;
-    if (this.#blendFunction === blending && this.#premultiplied === isPremultiplied) return;
+  }
+
+  blendLike({ blending, premultipliedAlpha, blendSrc, blendDst, blendSrcAlpha, blendDstAlpha }: THREE.Material): void {
+    const { gl } = this;
+    if (!this.#isBlending) gl.enable(gl.BLEND);
+    this.#isBlending = true;
+    if (blending === THREE.CustomBlending) {
+      this.#blendFunction = blending;
+      gl.blendFuncSeparate(
+        this.#blendFactorOf(blendSrc),
+        this.#blendFactorOf(blendDst),
+        this.#blendFactorOf(blendSrcAlpha ?? blendSrc),
+        this.#blendFactorOf(blendDstAlpha ?? blendDst),
+      );
+      return;
+    }
+    if (this.#blendFunction === blending && this.#premultiplied === premultipliedAlpha) return;
     this.#blendFunction = blending;
-    this.#premultiplied = isPremultiplied;
-    const source = isPremultiplied ? gl.ONE : gl.SRC_ALPHA;
+    this.#premultiplied = premultipliedAlpha;
+    const source = premultipliedAlpha ? gl.ONE : gl.SRC_ALPHA;
     if (blending === THREE.NormalBlending) {
       gl.blendFuncSeparate(source, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     } else if (blending === THREE.AdditiveBlending) {
       gl.blendFuncSeparate(source, gl.ONE, gl.ONE, gl.ONE);
-    } else if (blending === THREE.MultiplyBlending && isPremultiplied) {
+    } else if (blending === THREE.MultiplyBlending && premultipliedAlpha) {
       gl.blendFuncSeparate(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
     } else {
       throw new Error(`Unsupported blending ${blending}`);

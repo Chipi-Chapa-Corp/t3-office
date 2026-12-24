@@ -1,6 +1,7 @@
 import { getPickupBayHalfLength, layoutPickupSlots, PICKUP_BAY, type PickupRoad } from "../vehicleRide.ts";
 import { seeded } from "./random.ts";
-import { type Building, type BuildingKind, type Glow, type GroundPainter, type HouseStyle, inQuad, type Placement, type Quad } from "./plan.ts";
+import { clearShops } from "./shopPlan.ts";
+import { boundsOf, type Building, type BuildingKind, type Glow, type GroundPainter, type HouseStyle, inQuad, type Placement, type Quad, toWorldSpot } from "./plan.ts";
 import { THEME } from "./theme.ts";
 
 export const GROUND_Y = -0.36;
@@ -41,7 +42,6 @@ const HOUSES: Readonly<Record<HouseStyle, readonly Shell[]>> = {
   timber: [{ wall: "stucco", roof: "gable", colors: [0xeadfc6, 0xe3cfa6, 0xd9b48f], width: [5, 6.4], floors: [2, 3] }],
 };
 const PARADE: readonly HouseStyle[] = ["terrace", "painted", "boulevard", "canal", "loft", "timber", "terrace", "deco", "canal", "painted", "loft", "boulevard", "timber"];
-const CARS = [0xe9605a, 0x6fb3dc, 0xfff6e6, 0x58a89b, 0xf4b24a, 0x4d6aa3, 0xf5a3b4];
 const LAMP_GLOW = 0xffb765;
 
 export interface CityFrame {
@@ -94,15 +94,6 @@ interface Heading {
   readonly dz: number;
   readonly rotY: number;
 }
-
-export const VEHICLES = [
-  { asset: "tram", length: 12, speed: 6.6 },
-  { asset: "car_hatch", length: 3, speed: 9.4 },
-  { asset: "car_taxi", length: 3.4, speed: 10.4 },
-  { asset: "car_wagon", length: 3.4, speed: 8.8 },
-  { asset: "car_van", length: 3.6, speed: 8.2 },
-] as const;
-export { CARS as CAR_PAINTS };
 
 export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   const { centerX, centerZ, halfW, halfD, skatepark, walkable, hallZ } = frame;
@@ -242,6 +233,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     }
   };
   const gates: RoadGate[] = [];
+  const barriers: Placement[] = [];
   const closeStreet = (axis: Lane["axis"], at: number, from: number, to: number, road: readonly [number, number]) => {
     const count = Math.ceil((to - from) / BOLLARD_STEP);
     const bollards = Array.from({ length: count + 1 }, (_, i): Placement => {
@@ -250,7 +242,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
       return { asset: "bollard", x: axis === "x" ? at : side, y: isOnRoad ? ROAD_Y : WALK_Y, z: axis === "x" ? side : at, rotY: 0, scale: 1, isShadowless: true };
     });
     const isInTraffic = (p: Placement) => p.y === ROAD_Y;
-    placements.push(...bollards.filter((p) => !isInTraffic(p)));
+    barriers.push(...bollards.filter((p) => !isInTraffic(p)));
     gates.push({ axis, at, from: road[0], to: road[1], bollards: bollards.filter(isInTraffic) });
   };
 
@@ -308,7 +300,9 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
       const z = start.z + start.dz * at;
       buildings.push({ ...shape, x, z, rotY: start.rotY });
       if (shape.sign >= 0 || kind === "civic") {
-        glows.push({ x: x + Math.sin(start.rotY) * 1.1, z: z + Math.cos(start.rotY) * 1.1, radius: shape.w * 0.95, color: 0xffa95c, strength: 0.8 });
+        const reach = shape.w * 0.95;
+        const footing = { x, z, rotY: start.rotY };
+        glows.push({ ...toWorldSpot(footing, 0, 1.1), radius: reach, color: 0xffa95c, strength: 0.8, clip: boundsOf(footing, [-reach, reach], [0, reach + 1.1]) });
       }
       along += shape.w + (kind === "far" ? 1 + rnd() * 5 : kind === "tower" ? 3 + rnd() * 4 : 0.06);
     }
@@ -356,7 +350,6 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   };
   const verge = (x: number, z: number, i: number, inward: readonly [number, number]) => {
     if (i % 2 === 0) lampAt(x - inward[0] * 0.55, z - inward[1] * 0.55, inward[0] !== 0 ? Math.PI / 2 : 0);
-    else put(["oak_a", "maple", "oak_b", "cherry", "birch_gold", "oak_a", "pine_b"][(i >> 1) % 7]!, x + inward[0] * 1.35, z + inward[1] * 1.35, i * 1.9, 0.82 + rnd() * 0.24);
   };
   for (let i = 0, x = wi + 5; x < cityEnd + 24; i += 1, x += 4.4) {
     verge(x, ni + WALK_WIDTH / 2, i, [0, 1]);
@@ -464,7 +457,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     paved,
     raised: [...raised, ...kerbside],
     roads: [...roads, bay],
-    placements,
+    placements: [...clearShops(placements, buildings), ...barriers],
     buildings,
     glows,
     lanes,

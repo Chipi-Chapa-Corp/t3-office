@@ -1,7 +1,8 @@
 import * as THREE from "three";
+import { noteGraphicsCard } from "./launchTimings.ts";
 import type { SceneRenderer } from "./render/gl/sceneRenderer.ts";
 import { FullScreenQuad, Pass, PassChain, RenderPass, ShaderPass } from "./render/gl/screenPasses.ts";
-import { whenProgramsReady } from "./shaderPrograms.ts";
+import { compileScreenMaterials, whenProgramsReady } from "./shaderPrograms.ts";
 
 function generateArchitecturalSkyEnv(pmrem: THREE.PMREMGenerator): THREE.WebGLRenderTarget {
   const skyScene = new THREE.Scene();
@@ -208,8 +209,8 @@ class FastBloomPass extends Pass {
     });
   }
 
-  compile(renderer: SceneRenderer): void {
-    for (const material of [this.#highPassMat, ...this.#blurMats]) new FullScreenQuad(material).compile(renderer);
+  get materials(): readonly THREE.Material[] {
+    return [this.#highPassMat, ...this.#blurMats];
   }
 
   override setSize(width: number, height: number): void {
@@ -341,28 +342,25 @@ export interface AtmosphereStateInput {
 
 export interface ProductionAtmospherePipeline {
   readonly composer: PassChain;
+  readonly isSoftwareGpu: boolean;
   apply(state: AtmosphereStateInput): void;
   setQualityTier(tier: 0 | 1 | 2): void;
   resize(width: number, height: number): void;
   render(): void;
   compile(drawables: readonly THREE.Object3D[]): Promise<void> | null;
-  compilePostProcessing(): void;
+  compilePostProcessing(paintMaterial: THREE.Material): void;
   dispose(): void;
 }
 
-export function detectSoftwareWebGL(renderer: SceneRenderer): boolean {
+function detectSoftwareWebGL(renderer: SceneRenderer): boolean {
   try {
     const gl = renderer.getContext();
     const ext = gl.getExtension("WEBGL_debug_renderer_info");
     const name = String(
       ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
-    ).toLowerCase();
-    return (
-      name.includes("swiftshader") ||
-      name.includes("llvmpipe") ||
-      name.includes("software") ||
-      name.includes("basic render")
     );
+    noteGraphicsCard(name);
+    return /swiftshader|llvmpipe|software|basic render/i.test(name);
   } catch {
     return false;
   }
@@ -428,6 +426,7 @@ export function createProductionAtmospherePipeline(
 
   return {
     composer,
+    isSoftwareGpu,
     apply({ dayFactor, nightFactor, duskFactor, rainFactor }) {
       const nightWeight = nightFactor * nightFactor;
       bloomPass.threshold = 1.26 - nightWeight * 0.12;
@@ -471,18 +470,16 @@ export function createProductionAtmospherePipeline(
       }
       composer.render();
     },
-    compilePostProcessing() {
+    compilePostProcessing(paintMaterial) {
       if (directRenderMode) return;
-      renderer.setRenderTarget(composer.readBuffer);
-      bloomPass.compile(renderer);
-      renderer.setRenderTarget(null);
-      outputGradePass.quad.compile(renderer);
+      compileScreenMaterials(renderer, composer.readBuffer, [paintMaterial, ...bloomPass.materials]);
+      compileScreenMaterials(renderer, null, [outputGradePass.material]);
     },
     compile(drawables) {
       const group = new THREE.Object3D();
       group.children = [...drawables];
       renderer.setRenderTarget(directRenderMode ? null : composer.readBuffer);
-      renderer.compile(group, camera, scene);
+      renderer.compile(group, camera, renderScene);
       return whenProgramsReady(renderer);
     },
     dispose() {

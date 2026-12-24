@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { ViewVolume } from "../render/viewVolume.ts";
 
 const local = new THREE.Sphere();
+const place = new THREE.Matrix4();
 
 export class KitMesh extends THREE.BatchedMesh {
   declare readonly _multiDrawStarts: Int32Array;
@@ -17,6 +18,7 @@ export class KitMesh extends THREE.BatchedMesh {
 
   constructor(count: number, vertices: number, indices: number, material: THREE.Material) {
     super(count, vertices, indices, material);
+    this.frustumCulled = false;
     this.#spheres = new Float32Array(count * 4);
     this.#starts = new Int32Array(count);
     this.#counts = new Int32Array(count);
@@ -25,11 +27,15 @@ export class KitMesh extends THREE.BatchedMesh {
 
   override addInstance(geometry: number): number {
     const instance = super.addInstance(geometry);
-    const { start, count } = this.getGeometryRangeAt(geometry)!;
-    this.#starts[instance] = start * this.geometry.index!.array.BYTES_PER_ELEMENT;
-    this.#counts[instance] = count;
+    this.#shape(instance, geometry);
     this.#shown[instance] = 1;
     return instance;
+  }
+
+  override setGeometryIdAt(instance: number, geometry: number): this {
+    super.setGeometryIdAt(instance, geometry);
+    this.#shape(instance, geometry);
+    return this.setMatrixAt(instance, this.getMatrixAt(instance, place));
   }
 
   override setMatrixAt(instance: number, matrix: THREE.Matrix4): this {
@@ -55,6 +61,12 @@ export class KitMesh extends THREE.BatchedMesh {
 
   override onBeforeShadow(_renderer: THREE.WebGLRenderer, _scene: THREE.Object3D, _camera: THREE.Camera, shadowCamera: THREE.Camera): void {
     this.#select(shadowCamera);
+  }
+
+  #shape(instance: number, geometry: number): void {
+    const { start, count } = this.getGeometryRangeAt(geometry)!;
+    this.#starts[instance] = start * this.geometry.index!.array.BYTES_PER_ELEMENT;
+    this.#counts[instance] = count;
   }
 
   #select(camera: THREE.Camera): void {

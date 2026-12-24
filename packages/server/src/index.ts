@@ -71,6 +71,7 @@ import {
 } from "./mcpServer.ts";
 import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
+import { ThingDesk } from "./thingDesk.ts";
 import { LaunchLog } from "./launchLog.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
 import { LIVE_SESSION_TTL_MS, saveLiveSession, takeLiveSession } from "./liveSession.ts";
@@ -1646,6 +1647,11 @@ export async function startOfficeServer(
     },
   });
   janitor.start();
+  const thingDesk = new ThingDesk(
+    options.stateFile ? path.join(path.dirname(options.stateFile), "things.json") : null,
+    office,
+    broadcast,
+  );
 
   function syncAll(): void {
     const layout = office.rebuildLayout(
@@ -1676,6 +1682,7 @@ export async function startOfficeServer(
       );
     }
     janitor.onLayoutChanged();
+    thingDesk.tidy();
     for (const room of layout.rooms) {
       if (room.status === "completed") {
         hosts.snapshotCompletedRoomFurniture(`${room.hostId}:${room.threadId}`, room.rect);
@@ -3123,6 +3130,7 @@ export async function startOfficeServer(
         threads: getSharedThreads(),
         availableThreads: getAvailableThreadsForSocket(socketId),
         furniture: hosts.getFurniture(),
+        things: thingDesk.things.list(),
         vakhter: vakhterSession.getStatus(),
         agentSpeech: agentSpeech.getState(),
         janitor: janitor.getState(),
@@ -3144,6 +3152,12 @@ export async function startOfficeServer(
         summary: `${avatar.name} joined the office`,
         zoneId: avatar.activeZoneId,
       });
+      return;
+    }
+
+    if (thingDesk.needsFreeHands(msg) && thingDesk.things.heldBy(avatarId)) return;
+    if (thingDesk.isAbout(msg)) {
+      thingDesk.handle(msg, avatarId, (message) => sendTo(ws, message));
       return;
     }
 
@@ -3491,7 +3505,7 @@ export async function startOfficeServer(
 
     if (msg.type === "vehicle_crash") {
       const actor = office.getAvatar(avatarId);
-      if (!actor || !actor.vehicle) return;
+      if (!actor || !(actor.vehicle || thingDesk.things.heldBy(avatarId))) return;
       const updated = office.crashVehicle(avatarId, 2200);
       if (updated) {
         broadcast({ type: "avatar_updated", avatar: updated });
@@ -4379,6 +4393,7 @@ export async function startOfficeServer(
     if (msg.type === "interact_furniture") {
       const item = hosts.getFurnitureById(msg.furnitureId);
       if (!item) return;
+      if (thingDesk.handsOut(item.kind) && thingDesk.things.heldBy(avatarId)) return;
       if (!canModifyFurnitureAt(item.x, item.y)) {
         sendTo(ws, {
           type: "error",
@@ -4589,6 +4604,7 @@ export async function startOfficeServer(
           });
         }
         janitor.stop();
+        thingDesk.stop();
         clearInterval(standProbeTimer);
         clearInterval(heartbeatTimer);
         if (frontendWatchTimer) clearTimeout(frontendWatchTimer);
