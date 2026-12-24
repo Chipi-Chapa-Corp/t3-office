@@ -1,10 +1,11 @@
 import { ACCENTS } from "./accents.ts";
 import { raiseBackdrop } from "./backdrop.ts";
-import type { Building, BuildingKind, HallKind, Placement } from "./plan.ts";
+import type { Building, BuildingKind, Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { HALL_WALLS } from "../venues/hallWalls.ts";
 import { planHalls } from "./halls.ts";
 import { type Lot, surveyLots } from "./houses/house.ts";
+import { isLarge } from "./houses/large/hallCover.ts";
 import { HALLS } from "./houses/large/halls.ts";
 import { raiseHouse } from "./houses.ts";
 import { LANDMARKS } from "./landmarks.ts";
@@ -20,7 +21,6 @@ const SKYLINE_BLOCK = 96;
 const MONUMENTS = { ...LANDMARKS, ...ACCENTS };
 const FLOODLIT: ReadonlySet<BuildingKind> = new Set(["cathedral", "minster", "belfry", "opera", "gate", "church"]);
 const DIMMED: ReadonlySet<BuildingKind> = new Set(["civic", "town_hall"]);
-const isLarge = (kind: BuildingKind): kind is HallKind => kind in HALLS;
 
 function raiseCivic(site: Site, b: Building): void {
   const m = site.stone;
