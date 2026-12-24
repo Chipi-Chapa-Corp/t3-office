@@ -368,6 +368,16 @@ export class OfficeState {
     return avatar;
   }
 
+  isNewToWardrobe(id: string): boolean {
+    const externalUserId = this.#externalIdByAvatar.get(id);
+    return externalUserId !== undefined && this.#looks.isNewToWardrobe(externalUserId);
+  }
+
+  noticeWardrobe(id: string): void {
+    const externalUserId = this.#externalIdByAvatar.get(id);
+    if (externalUserId) this.#looks.noticeWardrobe(externalUserId);
+  }
+
   setSmoking(id: string, active: boolean): AvatarState | null {
     const avatar = this.#avatars.get(id);
     if (!avatar) return null;

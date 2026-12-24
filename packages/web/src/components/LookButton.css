@@ -2,62 +2,39 @@
   position: relative;
 }
 
+.hud-segment.is-inviting {
+  animation: look-glow 1.6s ease-in-out infinite;
+}
+
 .look-invitation {
   position: absolute;
-  top: calc(100% + 1rem);
+  top: calc(100% + 0.75rem);
   left: 50%;
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.35rem;
-  border-radius: 1.1rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
   background: var(--primary);
   color: var(--ink);
-  box-shadow: var(--shadow);
-  transform: translateX(-50%);
-  animation: look-invitation-in 260ms ease-out;
-}
-
-.look-invitation::before {
-  content: "";
-  position: absolute;
-  top: -0.35rem;
-  left: calc(50% - 0.4rem);
-  width: 0.8rem;
-  height: 0.8rem;
-  border-radius: 0.15rem;
-  background: inherit;
-  transform: rotate(45deg);
-}
-
-.look-invitation-open {
-  display: grid;
-  gap: 0.1rem;
-  padding: 0.45rem 0.4rem 0.45rem 0.8rem;
-  border: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
+  font-size: 0.8rem;
+  font-weight: 700;
   white-space: nowrap;
-  cursor: pointer;
+  pointer-events: none;
+  transform: translateX(-50%);
 }
 
-.look-invitation .icon-btn {
-  position: relative;
-  background: none;
-  color: inherit;
+@keyframes look-glow {
+  50% {
+    box-shadow: 0 0 0 0.25rem rgb(237 238 242 / 25%), 0 0 1.25rem rgb(237 238 242 / 65%);
+  }
 }
 
-@keyframes look-invitation-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -0.5rem);
+@media (max-width: 600px), (max-height: 30rem) {
+  .look-invitation {
+    display: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .look-invitation {
+  .hud-segment.is-inviting {
     animation: none;
   }
 }

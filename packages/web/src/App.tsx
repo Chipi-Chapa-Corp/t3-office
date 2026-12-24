@@ -37,8 +37,6 @@ import {
 } from "lucide-react";
 import {
   colorForUser,
-  defaultLook,
-  encodeLook,
   computeStandKinds,
   createDefaultVakhterStatus,
   DEFAULT_VINYL_TRACK_ID,
@@ -299,6 +297,8 @@ export function App() {
   const [nameInput, setNameInput] = useState("");
   const [selfLook, setSelfLook] = useState<string | null>(null);
   const [showWardrobe, setShowWardrobe] = useState(false);
+  const [isNewToWardrobe, setNewToWardrobe] = useState(false);
+  const [isPlaying, setPlaying] = useState(false);
   const [selfId, setSelfId] = useState<string | null>(null);
   const [selfActiveZoneId, setSelfActiveZoneId] = useState<string | null>(null);
   const [activeZoneOccupants, setActiveZoneOccupants] = useState(0);
@@ -518,10 +518,13 @@ export function App() {
     setSceneReady(true);
   }, []);
 
-  const reportLaunch = useCallback(() => {
+  const startPlaying = useCallback(() => {
+    setPlaying(true);
     const timings = takeLaunchTimings(serverClockOffsetRef.current);
     if (timings) clientRef.current?.send({ type: "launch_timings", timings });
   }, []);
+
+  const noticeWardrobe = useCallback(() => clientRef.current?.send({ type: "wardrobe_noticed" }), []);
 
   const showError = useCallback((message: string) => {
     setErrorToast(message);
@@ -750,6 +753,7 @@ export function App() {
           avatarStore.setAll(msg.avatars);
           thingStore.setAll(msg.things);
           syncUiFromAvatarStore();
+          setNewToWardrobe(msg.isNewToWardrobe);
           receive(receivedHostsRef, msg.hosts, setHosts);
           receive(receivedThreadsRef, msg.threads, setThreads);
           receive(receivedAvailableThreadsRef, msg.availableThreads, setAvailableThreads);
@@ -2609,7 +2613,8 @@ export function App() {
             </button>
 
             <LookButton
-              isDefault={identity !== null && selfLook === encodeLook(defaultLook(identity.displayName))}
+              isInviting={isPlaying && isNewToWardrobe}
+              onInvited={noticeWardrobe}
               isDisabled={selfLook === null}
               onOpen={() => setShowWardrobe(true)}
             />
@@ -3308,7 +3313,7 @@ export function App() {
         connected={connected}
         joined={joined}
         sceneReady={sceneReady}
-        onFinished={reportLaunch}
+        onFinished={startPlaying}
         blockedByJoinModal={blockedByJoinModal}
       />
 

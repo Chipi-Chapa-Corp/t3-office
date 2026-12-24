@@ -701,6 +701,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("change_look"),
     look: LookCodeSchema,
   }),
+  z.object({ type: z.literal("wardrobe_noticed") }),
   z.object({
     type: z.literal("move"),
     x: z.number(),
@@ -999,6 +1000,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     graffiti: z.array(GraffitiStrokeSchema).optional(),
     leaderboard: MinigameLeaderboardSchema.optional(),
     frontendBuild: FrontendBuildInfoSchema.nullable().optional(),
+    isNewToWardrobe: z.boolean(),
   }),
   z.object({
     type: z.literal("state_sync"),

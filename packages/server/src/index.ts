@@ -3140,6 +3140,7 @@ export async function startOfficeServer(
         graffiti: graffitiStrokes,
         leaderboard: getLeaderboardSnapshot(),
         frontendBuild: currentFrontendBuild,
+        isNewToWardrobe: office.isNewToWardrobe(targetAvatarId),
       });
       if (msg.resumeMinigamesFrom !== undefined) {
         for (const { event } of deliveredGameMessages.values()) {
@@ -3180,6 +3181,11 @@ export async function startOfficeServer(
     if (msg.type === "change_look") {
       const avatar = office.changeLook(avatarId, msg.look);
       if (avatar) broadcast({ type: "avatar_updated", avatar });
+      return;
+    }
+
+    if (msg.type === "wardrobe_noticed") {
+      office.noticeWardrobe(avatarId);
       return;
     }
 

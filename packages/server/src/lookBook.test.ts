@@ -24,8 +24,8 @@ async function join(port: number, name: string) {
   const socket = await TestSocket.connect(port);
   cleanups.push(() => socket.close());
   socket.send({ type: "join", name, externalUserId: name });
-  const { avatars, selfId } = await socket.waitFor("welcome");
-  return { socket, look: avatars.find(({ id }) => id === selfId)!.look };
+  const { avatars, selfId, isNewToWardrobe } = await socket.waitFor("welcome");
+  return { socket, look: avatars.find(({ id }) => id === selfId)!.look, isNewToWardrobe };
 }
 
 function tempDir(): string {
@@ -54,6 +54,26 @@ describe("a look", () => {
     const after = await openOffice(dir);
     expect((await join(after.port, "ann")).look).toBe(CHOSEN);
     expect((await join(after.port, "bob")).look).toBe(bob.look);
+  });
+
+  it("invites an account to the wardrobe until it has noticed it or chosen a look, on every device and across restarts", async () => {
+    const dir = tempDir();
+    const before = await openOffice(dir);
+    const ann = await join(before.port, "ann");
+    const bob = await join(before.port, "bob");
+    expect([ann.isNewToWardrobe, bob.isNewToWardrobe]).toEqual([true, true]);
+
+    ann.socket.send({ type: "wardrobe_noticed" });
+    bob.socket.send({ type: "change_look", look: CHOSEN });
+    await ann.socket.waitFor("avatar_updated", ({ avatar }) => avatar.look === CHOSEN);
+    expect((await join(before.port, "ann")).isNewToWardrobe).toBe(false);
+    expect((await join(before.port, "bob")).isNewToWardrobe).toBe(false);
+
+    await before.close();
+    const after = await openOffice(dir);
+    expect((await join(after.port, "ann")).isNewToWardrobe).toBe(false);
+    expect((await join(after.port, "bob")).isNewToWardrobe).toBe(false);
+    expect((await join(after.port, "cleo")).isNewToWardrobe).toBe(true);
   });
 
   it("does not change when a client sends garbage", async () => {
