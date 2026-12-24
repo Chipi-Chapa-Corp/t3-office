@@ -9,6 +9,7 @@ import type { CITY_PROPS } from "./cityProps.ts";
 import type { SHOP_EASTER_EGG_PROPS, TOWN_EASTER_EGG_PROPS } from "./easterEggProps.ts";
 import type { INTERACT_META } from "./easterEggs.ts";
 import type { PlantName } from "./flora.ts";
+import type { FLORIST_PROPS } from "./floristProps.ts";
 import type { GUITAR_SHOP_PROPS } from "./guitarShopProps.ts";
 import type { OFFICE_PROPS } from "./officeProps.ts";
 import type { PARK_PROPS } from "./parkProps.ts";
@@ -30,6 +31,7 @@ type Carved =
   | typeof CINEMA_PROPS
   | typeof CITY_PROPS
   | typeof FACADE_PROPS
+  | typeof FLORIST_PROPS
   | typeof GUITAR_SHOP_PROPS
   | typeof OFFICE_PROPS
   | typeof PARK_PROPS
@@ -71,7 +73,20 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   bollard: "built in",
   book_box: "built in",
   bookcase: "built in",
+  botanical_print: "out of reach",
   boule_rack: "built in",
+  bucket_asters: "built in",
+  bucket_buttons: "built in",
+  bucket_daisies: "built in",
+  bucket_dark_tulips: "built in",
+  bucket_eucalyptus: "built in",
+  bucket_gypsophila: "built in",
+  bucket_larkspur: "built in",
+  bucket_pale_roses: "built in",
+  bucket_ranunculus: "built in",
+  bucket_red_roses: "built in",
+  bucket_white_larkspur: "built in",
+  bucket_yellow_tulips: "built in",
   bunting: "out of reach",
   carousel_horse: "owes use",
   case_pastry: "built in",
@@ -102,6 +117,8 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   fence: "built in",
   fern: "grown",
   firefly: "alive",
+  florist_counter: "built in",
+  florist_wall: "built in",
   flower_buckets: "built in",
   flower_steps: "built in",
   food_truck: "owes use",
@@ -197,9 +214,11 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   tree_pit: "built in",
   turntable_counter: "owes use",
   vegetable_bed: "built in",
+  wall_trim: "built in",
   wall_lantern: "out of reach",
   washing_machines: "use",
   water_tank: "built in",
+  wet_ring: "built in",
   wheelbarrow: "owes use",
   wild_grape: "grown",
   windmill: "backdrop",

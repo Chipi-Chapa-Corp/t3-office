@@ -8,7 +8,7 @@ const PACKED = 32767 / FIGURE_UNIT;
 export const BONES = [
   "body", "spine", "head", "leftArm", "rightArm", "leftElbow", "rightElbow", "leftLeg", "rightLeg",
   "leftKnee", "rightKnee", "leftAnkle", "rightAnkle", "skirtFront", "skirtBack", "mouth", "gaze", "lashes", "smile", "leftFingers", "rightFingers",
-  "leftThumb", "rightThumb", "leftWrist", "rightWrist",
+  "leftThumb", "rightThumb", "leftWrist", "rightWrist", "leftSkirt", "rightSkirt",
 ] as const;
 export type Bone = (typeof BONES)[number];
 export type Bind<B extends string = Bone> = readonly [B, B, number];

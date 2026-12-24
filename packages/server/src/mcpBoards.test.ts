@@ -1,6 +1,6 @@
 import type { BoardElement, BoardPicture, PlacedFurniture, Sketch } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
-import { type McpBoard, useBoards } from "./mcpBoards.ts";
+import { type McpBoard, type Sketched, useBoards } from "./mcpBoards.ts";
 
 const hang = (id: string, rules: Partial<McpBoard> = {}): McpBoard => ({ item: { id, kind: "whiteboard", x: 0, y: 0, rotation: 0, lit: true } satisfies PlacedFurniture, room: `room of ${id}`, refusesSight: null, refusesInk: null, ...rules });
 const element = (id: string, type: string, more: Partial<BoardElement> = {}): BoardElement => ({ id, type, version: 1, versionNonce: 1, index: null, isDeleted: false, x: 10.4, y: 20, width: 100, height: 50, ...more });
@@ -9,11 +9,11 @@ const BOX = { type: "rectangle", x: 0, y: 0, label: { text: "queue" } };
 
 function artist(drawn: readonly { by: string; element: BoardElement }[] = []) {
   const sketched: Sketch[] = [];
-  const sketch = async (_: string, __: string, drawing: Sketch) => {
+  const sketch = async (_: string, __: string, drawing: Sketch): Promise<Sketched> => {
     sketched.push(drawing);
     return { drawn: 2 };
   };
-  return { sketched, drawnOn: () => drawn, pictureOf: () => (drawn.length > 0 ? PICTURE : null), sketch };
+  return { sketched, drawnOn: () => drawn, waitingFor: () => 0, pictureOf: () => (drawn.length > 0 ? PICTURE : null), sketch };
 }
 
 const call = (tool: string, args: unknown, boards: readonly McpBoard[], at = artist()) => useBoards(`office_whiteboard_${tool}`, args, boards, at, "agent:h", (author) => author);
@@ -31,6 +31,7 @@ describe("whiteboard tools for agents", () => {
           { id: "f", type: "freedraw", by: "bob", x: 10, y: 20, width: 100, height: 50 },
         ],
         notListed: 0,
+        waitingForSomebodyToArrive: 0,
       },
       image: { data: "AAAA", mimeType: "image/webp" },
     });
@@ -41,6 +42,11 @@ describe("whiteboard tools for agents", () => {
     expect(await call("draw", { elements: [BOX] }, [hang("a")], at)).toMatchObject({ ok: true, data: { drawn: 2 } });
     await call("draw", { mermaid: "graph TD; a-->b" }, [hang("a")], at);
     expect(at.sketched).toEqual([{ elements: [BOX] }, { mermaid: "graph TD; a-->b" }]);
+  });
+
+  it("say that a drawing waits when no browser is there to lay it out", async () => {
+    const seen = await call("draw", { elements: [BOX] }, [hang("a")], { ...artist(), sketch: async () => ({ isWaiting: true }) });
+    expect(seen).toMatchObject({ ok: true, data: { isWaiting: true, note: expect.stringMatching(/when somebody arrives/) } });
   });
 
   it("show and name nothing of a board in a private room, and do not draw in a locked one", async () => {

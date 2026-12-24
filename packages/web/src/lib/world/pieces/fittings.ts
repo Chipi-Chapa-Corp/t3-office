@@ -44,7 +44,7 @@ export function ticket(a: Carver, text: string, at: Vec, height: number, turn: V
   a.at(at, turn, () => {
     a.box([width + 0.008, 0.004, height + 0.008], [0, 0, 0], BRASS, 0.001, POLISHED);
     a.quad(width, height, [0, -0.003, 0], CREAM);
-    a.print(text, height * 0.58, [0, -0.004, 0], INK, height * 0.09);
+    a.print(text, height * 0.58, [0, -0.004, 0], INK, [0, 0, 0], height * 0.045);
   });
 }
 

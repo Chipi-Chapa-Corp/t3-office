@@ -20,7 +20,7 @@ function spineOf(thick: number, lift: number): readonly (readonly [number, numbe
 
 function letter(a: Carver, title: string, room: number, tall: number, at: Vec, color: number, turn: Vec): void {
   const size = Math.min(tall, room / widthOfText(title));
-  a.print(title, size, at, color, Math.max(0.0018, size * 0.13), { turn });
+  a.print(title, size, at, color, turn, Math.max(0.0009, size * 0.065));
 }
 
 function decorate(a: Carver, thick: number, front: number, height: number, color: number): void {

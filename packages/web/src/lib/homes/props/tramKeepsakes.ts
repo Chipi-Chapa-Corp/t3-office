@@ -1,13 +1,13 @@
 import type { Carver } from "../../world/carver.ts";
 import { along, any, BRASS, CREAM, IRON, LIT, OAK, PAINTED, SIDES, STEEL, turned, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
 import { made, type Recipes } from "./common.ts";
+import { DISPLAY } from "./sizes.ts";
 
 const GREEN = 0x2f5d46;
 const NAVY = 0x24324f;
 const SKIN = 0xd9a37c;
 const TICKETS = [0xe9c46a, 0xe8a0a0, 0x9fc5b0, 0xb4c7e0, 0xf2e6cc] as const;
 const LAYER = 0.0025;
-export const DISPLAY = { long: 1.16, rows: [0, 0.27], deep: 0.14 } as const;
 
 type Paint = (layer: number, w: number, h: number, x: number, z: number, color: number) => void;
 

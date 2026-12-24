@@ -155,8 +155,8 @@ describe("a kit that grows", () => {
   });
 
   it("brings a single good together with its shelf, and says so when nobody carves a model", () => {
-    const [good] = openOnApproach(["flower_steps"]).models.filter(({ name }) => name.includes("#"));
-    expect(openOnApproach([good!.name]).models.map(({ name }) => name)).toContain("flower_steps");
+    const [good] = openOnApproach(["bucket_daisies"]).models.filter(({ name }) => name.includes("#"));
+    expect(openOnApproach([good!.name]).models.map(({ name }) => name)).toContain("bucket_daisies");
     expect(() => openOnApproach(["flower_steps", "no_such_model"])).toThrow("no_such_model");
   });
 });

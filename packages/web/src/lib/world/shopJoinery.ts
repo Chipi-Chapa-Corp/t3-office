@@ -1,5 +1,5 @@
 import type { Carver, Finish } from "./carver.ts";
-import type { Vec } from "./sculptor.ts";
+import { blend, type Vec } from "./sculptor.ts";
 
 export const UP = Math.PI / 2;
 export const TAU = Math.PI * 2;
@@ -34,4 +34,27 @@ export function turned(a: Carver, profile: readonly (readonly [number, number])[
 
 export function disc(a: Carver, radius: number, height: number, at: Vec, color: number, sides: number, bevel = 0, finish: Finish = {}): void {
   turned(a, [[radius, 0], [radius, height - bevel], [radius - bevel, height], [0, height]], at, color, sides, finish);
+}
+
+export function plank(a: Carver, [long, deep, high]: Vec, at: Vec, color: number): void {
+  a.at(at, [0, 0, 0], () => {
+    a.box([long, deep, high], [0, 0, 0], color, 0.007);
+    const streaks = 5;
+    for (let i = 0; i < streaks; i += 1) {
+      const [reach, y] = [long * (0.16 + a.random() * 0.26), ((i + 0.5) / streaks - 0.5) * (deep - 0.03) + (a.random() - 0.5) * 0.008];
+      const x = (a.random() - 0.5) * (long - reach - 0.06);
+      const thin = 0.0016 + a.random() * 0.0022;
+      a.plate([[-reach / 2, 0], [-reach * 0.2, -thin], [reach * 0.25, -thin * 0.8], [reach / 2, 0], [reach * 0.2, thin], [-reach * 0.25, thin * 0.8]], 0.0016, [x, y, high / 2 - 0.0006], blend(color, 0x3a2010, 0.13 + a.random() * 0.12));
+    }
+  });
+}
+
+const [SLATE, CHALK] = [0x2c3231, 0xf6ecd8];
+
+export function priceTag(a: Carver, at: Vec, turn: number, price: string): void {
+  a.at(at, [-0.12, 0, turn], () => {
+    a.box([0.092, 0.006, 0.058], [0, 0, 0], SLATE, 0.003);
+    a.box([0.1, 0.004, 0.066], [0, 0.004, 0], OAK, 0.002);
+    a.write(price, 0.034, [0, -0.005, 0], CHALK, [0, 0, 0], 0.0022);
+  });
 }

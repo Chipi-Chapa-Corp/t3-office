@@ -5,6 +5,7 @@ import { CINEMA_PROPS } from "./cinemaProps.ts";
 import { CITY_PROPS } from "./cityProps.ts";
 import { SHOP_EASTER_EGG_PROPS, TOWN_EASTER_EGG_PROPS } from "./easterEggProps.ts";
 import { FLORA_RECIPES } from "./flora.ts";
+import { FLORIST_PROPS } from "./floristProps.ts";
 import { GUITAR_SHOP_PROPS } from "./guitarShopProps.ts";
 import { carveRecipes, familyOf, joinKits, LEVEL_SUFFIXES, NEAR_SUFFIX, nearOf, type PackedGeometry, type PackedKit, packModel, SHADOW_SUFFIX } from "./kitFormat.ts";
 import { OFFICE_PROPS } from "./officeProps.ts";
@@ -47,7 +48,7 @@ export const WORKSHOPS = {
 
 export type Workshop = keyof typeof WORKSHOPS;
 
-const ON_APPROACH: RecipeBook = { ...SHOP_PROPS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...SHOP_EASTER_EGG_PROPS, ...SHOP_PARTS, ...carveThings() };
+const ON_APPROACH: RecipeBook = { ...SHOP_PROPS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...FLORIST_PROPS, ...SHOP_EASTER_EGG_PROPS, ...SHOP_PARTS, ...carveThings() };
 const IN_PIECES = Object.values(KINDS).filter(({ model }) => !(model in ON_APPROACH));
 
 export const CARVED_ON_APPROACH: ReadonlySet<string> = new Set([...Object.keys(ON_APPROACH), ...IN_PIECES.map(({ model }) => model)]);

@@ -16,7 +16,7 @@ function pasted(a: Carver, word: string, radius: number, low: number, high: numb
   wrap(a, arcOf(0.0015), low, high, PAPER);
   wrap(a, arcOf(0.0025), high - tall * 0.2, high - tall * 0.06, stamp);
   wrap(a, arcOf(0.0025), low + tall * 0.08, low + tall * 0.14, stamp);
-  a.print(word, Math.min(tall * 0.3, (radius * 1.25) / (word.length * 0.8)), [0, -radius - 0.0035, low + tall * 0.47], INK, 0.0028);
+  a.print(word, Math.min(tall * 0.3, (radius * 1.25) / (word.length * 0.8)), [0, -radius - 0.0035, low + tall * 0.47], INK, [0, 0, 0], 0.0014);
 }
 
 export function bottle(a: Carver, x: number, y: number, z: number, h: number, color: number): void {

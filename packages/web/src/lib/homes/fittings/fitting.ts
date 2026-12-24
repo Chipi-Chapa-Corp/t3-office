@@ -1,4 +1,5 @@
-import type { Furnishing, LiveRoom, Moment, Running, Venue } from "../../venues/venue.ts";
+import type { Furnishing, LiveRoom, Moment, Resident, Running, Venue } from "../../venues/venue.ts";
+import { inQuad, type Quad } from "../../world/plan.ts";
 
 export interface Fitting extends Omit<Furnishing, "keeper"> {
   run(live: LiveRoom): (moment: Moment) => void;
@@ -6,7 +7,8 @@ export interface Fitting extends Omit<Furnishing, "keeper"> {
 
 export interface Household {
   readonly fittings: Readonly<Record<string, Fitting>>;
-  readonly keeper: Furnishing["keeper"];
+  readonly resident: Resident;
+  readonly rooms: readonly Quad[];
 }
 
 export const STILL: Fitting = { pieces: [], moving: {}, panes: [], seats: {}, keys: {}, lights: [], run: () => () => undefined };
@@ -28,18 +30,19 @@ function narrowTo(live: LiveRoom, key: string, firstLight: number): LiveRoom {
   };
 }
 
-export function moveIn({ fittings, keeper }: Household): Venue {
+export function moveIn({ fittings, resident, rooms }: Household): Venue {
   const own = Object.entries(fittings);
   const all = own.map(([, fitting]) => fitting);
   return {
+    resident,
     furnish: () => ({
       pieces: all.flatMap(({ pieces }) => pieces),
       moving: Object.fromEntries(own.flatMap(([key, { moving }]) => prefixed(key, moving))),
       panes: all.flatMap(({ panes }) => panes),
       seats: Object.assign({}, ...all.map(({ seats }) => seats)),
       keys: Object.assign({}, ...all.map(({ keys }) => keys)),
-      keeper,
-      lights: all.flatMap(({ lights }) => lights),
+      keeper: null,
+      lights: all.flatMap(({ lights }) => lights).map((light) => ({ ...light, within: rooms.find((room) => inQuad(room, light.at[0], light.at[2])) })),
     }),
     run(live): Running {
       let firstLight = 0;

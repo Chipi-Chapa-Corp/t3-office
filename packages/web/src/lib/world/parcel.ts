@@ -1,4 +1,4 @@
-const ARRAYS = { Int8Array, Uint8Array, Int16Array, Uint16Array, Uint32Array, Float32Array, Float64Array } as const;
+const ARRAYS = { Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Uint32Array, Float32Array, Float64Array } as const;
 const ALIGNMENT = 8;
 
 type ArrayKind = keyof typeof ARRAYS;

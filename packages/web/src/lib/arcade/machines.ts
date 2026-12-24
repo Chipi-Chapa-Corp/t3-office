@@ -98,14 +98,13 @@ export class Machines implements Fixture {
   readonly #list: readonly Machine[];
   #seconds = 0;
 
-  constructor(placements: readonly Placement[]) {
-    this.#list = perchOn(SCREENS, placements).map((perched) => new Machine(perched));
-    this.root.add(...this.#list.map(({ mesh }) => mesh));
+  constructor(placements: readonly Placement[], place: string) {
+    this.#list = perchOn(SCREENS, placements, place).map((perched) => new Machine(perched));
+    for (const { mesh } of this.#list) this.root.add(mesh);
   }
 
   run(store: ArcadeStore, playerAt: (machine: string) => string | null, { x, z }: Visitor, isHeard: (machine: Visitor) => boolean, dt: number, sounds: OfficeSoundEngine): void {
     this.#seconds += dt;
-    store.advance(dt);
     for (const machine of this.#list) {
       const distance = Math.hypot(machine.x - x, machine.z - z);
       machine.mesh.visible = distance < SEEN_WITHIN;

@@ -5,19 +5,19 @@ import { framed, planks, screw, ticket } from "./fittings.ts";
 
 export type Fill = (a: Carver, z: number, row: number) => void;
 
-const TOP = 0.99;
+export const COUNTER_TOP = 0.99;
 const PRICES = ["1.20", "2.40", "3.10", "0.90", "4.50", "2.80"] as const;
 
 function worktop(a: Carver, w: number, top: number): void {
   a.box([w + 0.05, 0.585, 0.018], [0, 0, 0.93], WHITE, 0.007, PAINTED);
   if (top !== OAK) {
-    a.box([w + 0.1, 0.64, 0.054], [0, 0, TOP - 0.027], top, 0.015);
+    a.box([w + 0.1, 0.64, 0.054], [0, 0, COUNTER_TOP - 0.027], top, 0.015);
     return;
   }
-  for (const [i, y] of [-0.2135, 0, 0.2135].entries()) a.box([w - 0.06, 0.2125, 0.054], [0, y, TOP - 0.027], blend(top, i % 2 ? WALNUT : WHITE, 0.05 + a.random() * 0.08), 0.004);
+  for (const [i, y] of [-0.2135, 0, 0.2135].entries()) a.box([w - 0.06, 0.2125, 0.054], [0, y, COUNTER_TOP - 0.027], blend(top, i % 2 ? WALNUT : WHITE, 0.05 + a.random() * 0.08), 0.004);
   for (const s of SIDES) {
-    a.box([0.078, 0.64, 0.054], [s * (w / 2 + 0.01), 0, TOP - 0.027], blend(top, WALNUT, 0.2), 0.009);
-    for (const y of [-0.22, 0, 0.22]) a.cylinder(0.007, 0.0012, [s * (w / 2 + 0.01), y, TOP - 0.0004], WALNUT, 0, 8);
+    a.box([0.078, 0.64, 0.054], [s * (w / 2 + 0.01), 0, COUNTER_TOP - 0.027], blend(top, WALNUT, 0.2), 0.009);
+    for (const y of [-0.22, 0, 0.22]) a.cylinder(0.007, 0.0012, [s * (w / 2 + 0.01), y, COUNTER_TOP - 0.0004], WALNUT, 0, 8);
   }
 }
 
