@@ -1,6 +1,7 @@
 import { encodeLook, LOOK_OPTIONS, type Look, lookOfShopkeeper } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { Crowd, Person } from "../people/crowd.ts";
+import type { Hall } from "./halls.ts";
 import { Keeper } from "./keeper.ts";
 import type { Stance } from "./plan.ts";
 import type { Shop } from "./shopPlan.ts";
@@ -21,18 +22,19 @@ function clothLike(paint: number): Look["outerColor"] {
 }
 
 export class Shopkeepers {
-  readonly #staff = new Map<Shop, Employee>();
+  readonly #staff = new Map<Shop | Hall, Employee>();
 
   step(shops: Shops, crowd: Crowd, people: readonly THREE.Vector3[], focus: THREE.Vector3, seconds: number, dt: number): void {
-    for (const shop of this.#staff.keys()) if (!shops.list.includes(shop)) this.#dismiss(shop);
-    for (const shop of shops.list) {
+    const staffed: readonly (Shop | Hall)[] = [...shops.list, ...shops.halls];
+    for (const shop of this.#staff.keys()) if (!staffed.includes(shop)) this.#dismiss(shop);
+    for (const shop of staffed) {
       const post = shops.postIn(shop);
       if (!post || Math.hypot(shop.x - focus.x, shop.z - focus.z) > SEEN_WITHIN) {
         this.#dismiss(shop);
         continue;
       }
       const { keeper, person } = this.#staff.get(shop) ?? this.#employ(shop, post, crowd);
-      const idle = keeper.step(people.filter(({ x, z }) => shops.roomAt(x, z) === shop), seconds, dt);
+      const idle = keeper.step(people.filter(({ x, y, z }) => shops.premisesAt(x, z, y) === shop), seconds, dt);
       const direction = shops.venues.livingIn(shop)?.direction;
       const { headYaw, headPitch, isWaving, right, left } = direction?.pose ?? idle;
       const { x, y, z } = direction?.spot ?? post;
@@ -45,6 +47,7 @@ export class Shopkeepers {
       rightElbow.rotation.x = right[2];
       [leftArm.rotation.x, leftElbow.rotation.x] = left;
       root.updateMatrixWorld(true);
+      direction?.bend(person.skeleton);
     }
   }
 
@@ -52,7 +55,7 @@ export class Shopkeepers {
     for (const shop of this.#staff.keys()) this.#dismiss(shop);
   }
 
-  #employ(shop: Shop, post: Stance, crowd: Crowd): Employee {
+  #employ(shop: Shop | Hall, post: Stance, crowd: Crowd): Employee {
     const { trade, building, decor } = shop;
     const person = crowd.enter(encodeLook(lookOfShopkeeper(`${trade}:${building.seed}`, clothLike(decor.paint))), () => undefined);
     person.skeleton.root.position.set(post.x, shop.y, post.z);
@@ -61,7 +64,7 @@ export class Shopkeepers {
     return employee;
   }
 
-  #dismiss(shop: Shop): void {
+  #dismiss(shop: Shop | Hall): void {
     const employee = this.#staff.get(shop);
     if (!employee) return;
     this.#staff.delete(shop);

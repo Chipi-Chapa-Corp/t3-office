@@ -16,7 +16,7 @@ const YIELDS_FIRST = 1.5;
 const QUEUE_SPEED = 1.5;
 const LINE_MARGIN = 0.7;
 const CORNER_BRAKING = 2;
-const GENTLE_BRAKING = 3.5;
+const GENTLE_BRAKING = 2.5;
 const CORNER_LOOKAHEAD = 26;
 const BACK_IN_LANE_BEFORE = 12;
 const MERGE_SECONDS = 3.2;
@@ -53,9 +53,10 @@ export interface Mover extends Driver {
 interface Chase {
   readonly haste: number;
   readonly fastest: number;
+  readonly cleared: number;
 }
 
-const AT_LEISURE: Chase = { haste: 1, fastest: Infinity };
+const AT_LEISURE: Chase = { haste: 1, fastest: Infinity, cleared: 0 };
 
 export type Phase = "go" | "clear" | "stop";
 
@@ -69,7 +70,7 @@ export function enter(route: Route, build: Build): Mover {
   return { build, route, cruise: build.cruise, at: 0, speed: build.cruise, alarm: 0, granted: 0, called: 0, stood: 0, waited: 0, passing: [], hasMetSomeone: false, segment: route.segments[0]! };
 }
 
-const noseOf = ({ at, build }: Mover) => at + build.length / 2;
+export const noseOf = ({ at, build }: Mover) => at + build.length / 2;
 const tailOf = ({ at, build }: Mover) => at - build.length / 2;
 export const isStanding = ({ stood }: Mover) => stood > 0;
 
@@ -122,7 +123,8 @@ export function isBarred(streets: Streets, me: Mover, others: readonly Mover[]):
 export function mayPullOut(me: Mover, others: readonly Mover[]): boolean {
   return others.every((other) => {
     const spot = other === me ? null : whereIs(other, me.route);
-    if (spot === null) return true;
+    const wantsMyPlace = (whereIs(me, other.route) ?? -Infinity) > other.at;
+    if (spot === null || wantsMyPlace) return true;
     const behind = me.at - spot - (me.build.length + other.build.length) / 2;
     return behind > MERGE_ROOM + other.speed * MERGE_SECONDS || spot - me.at > (me.build.length + other.build.length) / 2 + MERGE_ROOM * 2;
   });
@@ -203,18 +205,19 @@ function paceThroughCorners({ route, at, cruise, build }: Mover): number {
   return pace;
 }
 
-function askAgain(me: Mover): void {
+function askAgain(me: Mover, cleared: number): void {
+  if (me.granted <= cleared) return;
   const entered = me.route.gates[me.granted - 1];
   if (entered && entered.line - noseOf(me) > (me.speed * me.speed) / (2 * GENTLE_BRAKING)) me.granted -= 1;
 }
 
-export function advance(streets: Streets, me: Mover, others: readonly Mover[], leads: Lead[], timeSec: number, dt: number, { haste, fastest }: Chase = AT_LEISURE): void {
-  askAgain(me);
+export function advance(streets: Streets, me: Mover, others: readonly Mover[], leads: Lead[], timeSec: number, dt: number, { haste, fastest, cleared }: Chase = AT_LEISURE): void {
+  askAgain(me, cleared);
   lookAround(me, others);
   const gate = me.route.gates[me.granted];
   const call = me.route.calls[me.called];
   if (gate && !(call && call.at < gate.line)) {
-    if (mayEnter(streets, me, gate, others, timeSec)) me.granted += 1;
+    if (me.granted < cleared || mayEnter(streets, me, gate, others, timeSec)) me.granted += 1;
     else leads.push({ room: gate.line - noseOf(me) + LINE_MARGIN, speed: 0 });
   }
   if (call) {

@@ -1,11 +1,13 @@
 import { WORLD_SCALE, distanceToCollider, type ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { BenchStore } from "../benchStore.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { carveGeometries, type KitModels } from "../world/testing/kitModels.ts";
+import { KitBatch, UNCUT } from "../world/kitBatch.ts";
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
-import { openWorkshop } from "../world/workshop.ts";
+import { openEverything } from "../world/testing/kitModels.ts";
 import { planPlace } from "../world/place.ts";
 import { moveSpot, ThingAreas } from "./areas.ts";
 import { KINDS } from "./catalog.ts";
@@ -47,15 +49,17 @@ describe.each(kinds)("%s", (_kind, spec) => {
       expect(lowest, `rolled by ${rest.roll}`).toBeLessThan(0.015);
     }
   });
+});
 
-  it.runIf(spec.isSolid)("is put beside whatever stands in the way, never inside it, and nowhere if there is no room", () => {
-    const blocks = [collideThing(spec.model, restOn(spec.rests.put, FLAT)), collideThing(spec.model, restOn(spec.rests.put, { ...FLAT, x: 3.7 }))].flat();
+describe.each(kinds.filter(([, { isSolid }]) => isSolid))("a solid %s", (_kind, spec) => {
+  it("is put beside whatever stands in the way, never inside it, and nowhere if there is no room", () => {
+    const blocks = [collideThing(spec, restOn(spec.rests.put, FLAT)), collideThing(spec, restOn(spec.rests.put, { ...FLAT, x: 3.7 }))].flat();
     const wish = { x: FLAT.x, z: FLAT.z, yaw: 0.2 };
-    const spot = findSpot(spec, spec.rests.put, wish, { colliders: blocks, groundAt: () => 0 })!;
-    const own = collideThing(spec.model, spot);
+    const spot = findSpot(spec, spec.rests.put, wish, { colliders: blocks, rise: 0, groundAt: () => 0 })!;
+    const own = collideThing(spec, spot);
     expect(blocks.filter((block) => own.some((part) => overlap(part, block)))).toEqual([]);
     const wall = { ...blocks[0]!, x: wish.x / WORLD_SCALE, y: wish.z / WORLD_SCALE, halfW: 200, halfH: 200, reachX: 400, reachY: 400, top: 3 };
-    expect(findSpot(spec, spec.rests.put, wish, { colliders: [wall], groundAt: () => 0 })).toBeNull();
+    expect(findSpot(spec, spec.rests.put, wish, { colliders: [wall], rise: 0, groundAt: () => 0 })).toBeNull();
   });
 });
 
@@ -134,7 +138,7 @@ describe("what a client believes about things", () => {
 
   it("adds what is done to a thing at once by the clock of the server, and keeps it until it goes home", () => {
     const store = new ThingStore(() => 5_000);
-    const add = (what: string) => store.expect({ type: "make_thing", id, what, x: 0, y: 0, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, flight: null }, "me");
+    const add = (what: string) => store.expect({ type: "make_thing", id, what, isKept: false, x: 0, y: 0, frame: { area: "street", isEast: false, isSouth: false }, spot: { at: [0, 0, 0], turn: [0, 0, 0, 1] }, flight: null }, "me");
     add("b");
     expect(store.get(id)?.place.type).toBe("left");
     store.expect({ type: "take_thing", id, x: 0, y: 0, isUsed: false }, "me");
@@ -143,6 +147,19 @@ describe("what a client believes about things", () => {
     expect(store.get(id)?.made).toEqual([{ what: "b", at: 5_000 }, { what: "n", at: 5_000 }]);
     store.expect({ type: "finish_thing", id, departure: null }, "me");
     expect(store.get(id)?.made).toHaveLength(2);
+  });
+
+  it("goes back to its shelf as it is when somebody made it their own", () => {
+    const store = new ThingStore(() => 5_000);
+    const made = [{ what: "9abc", at: 1_000 }];
+    const vase = { id, step: 0, made, place: { type: "held", by: "me", isUsed: false } } as const;
+    store.update({ ...vase, made: [...made], isKept: true });
+    store.expect({ type: "return_thing", id }, "me");
+    expect(store.isHome(id)).toBe(true);
+    expect(store.get(id)?.made).toEqual(made);
+    store.update({ ...vase, made: [...made] });
+    store.expect({ type: "return_thing", id }, "me");
+    expect(store.get(id)).toBeNull();
   });
 
   it("puts a shared piece into the hands at once and marks it on the whole, which stays with its holder", () => {
@@ -154,20 +171,23 @@ describe("what a client believes about things", () => {
     expect(store.heldBy("bob")?.id).toBe(id);
   });
 
-  it("draws a thing in the hands from the first frame somebody holds it", () => {
+  it("draws a thing in the hands from the first frame somebody holds it, and never slices it open", () => {
+    const shine = vi.spyOn(KitBatch.prototype, "shine");
     const store = new ThingStore();
     const carriage = { matrix: new THREE.Matrix4().makeTranslation(30, 0, 40), motion: AT_REST };
-    const stage = new ThingStage(store, (avatarId) => (avatarId === "me" ? carriage : null), { bump: () => undefined, launch: () => undefined, swish: () => undefined, hits: () => false, score: () => undefined });
+    const stage = new ThingStage(store, (avatarId) => (avatarId === "me" ? carriage : null), new BenchStore(() => undefined, () => 0), { heard: () => undefined, bump: () => undefined, launch: () => undefined, swish: () => undefined, hits: () => false, score: () => undefined });
     const { areas } = inWorld(2);
     stage.settle([], areas, [], new Nets([]));
     store.expect({ type: "take_thing", id, x: 0, y: 0, isUsed: true }, "me");
-    stage.refresh(new Kit(openWorkshop("town")));
+    stage.refresh(new Kit(openEverything()));
     const shown: THREE.Vector3[] = [];
     stage.root.traverse((mesh) => {
       if (!(mesh instanceof THREE.BatchedMesh)) return;
       for (let i = 0; i < mesh.instanceCount; i += 1) shown.push(new THREE.Vector3().setFromMatrixPosition(mesh.getMatrixAt(i, new THREE.Matrix4())));
     });
     expect(shown.length).toBeGreaterThan(0);
+    expect(shine).toHaveBeenCalledWith(0, UNCUT);
+    shine.mockRestore();
     for (const at of shown) expect(at.distanceTo(new THREE.Vector3(30, 0, 40))).toBeLessThan(2);
   });
 });
@@ -177,8 +197,8 @@ describe("the shape of a thing for collisions", () => {
     const spec = KINDS.bicycle!;
     const side = -Math.sign(fallen.roll);
     for (const yaw of [0, 1, 2.5, -2]) {
-      const standing = collideThing(spec.model, restOn(spec.rests.put, { ...FLAT, yaw }));
-      const lying = collideThing(spec.model, restOn(fallen, { ...FLAT, yaw }));
+      const standing = collideThing(spec, restOn(spec.rests.put, { ...FLAT, yaw }));
+      const lying = collideThing(spec, restOn(fallen, { ...FLAT, yaw }));
       expect(Math.max(...standing.map(({ top }) => top))).toBeGreaterThan(0.9);
       expect(Math.max(...lying.map(({ top }) => top))).toBeLessThan(0.65);
       const aside = { x: (FLAT.x + Math.cos(yaw) * side * 0.6) / WORLD_SCALE, y: (FLAT.z - Math.sin(yaw) * side * 0.6) / WORLD_SCALE };

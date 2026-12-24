@@ -19,7 +19,7 @@ let kit: Kit;
 
 beforeAll(() => {
   stubBrowser();
-  kit = new Kit(joinKits([openWorkshop("town"), openWorkshop("shops")]));
+  kit = new Kit(joinKits([openWorkshop("town"), openWorkshop("greenery")]));
 }, 60_000);
 
 function watch(bystander: Bystander, focus: THREE.Vector3, seconds: number, from = eye): number {

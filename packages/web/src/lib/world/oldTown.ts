@@ -27,8 +27,8 @@ export function layOldTown(town: TownPlan): void {
 
   const shops = [
     ...town.row([start, high], [lane, high], ["cinema", "loft:GUITARS", "boulevard:BOOKS", "terrace:RECORDS"]),
-    ...town.row([lane + LANE_WIDTH, high], [eastEdge, high], ["deco:BICYCLES", "terrace:DELI", "gap", "painted:TOYS", "boulevard:PHARMACY", "canal:ANTIQUES", "timber:PIZZA"]),
-    ...town.row([westStreetEast, high], [wo - FRONT, high], ["loft:ARCADE", "terrace:BARBER", "canal", "gap", "painted:RAMEN", "boulevard:HOTEL", "timber:FLOWERS", "terrace:BAKERY"]),
+    ...town.row([lane + LANE_WIDTH, high], [eastEdge, high], ["deco:RAMEN", "terrace:BICYCLES", "gap", "painted:TOYS", "boulevard:PHARMACY", "canal:ANTIQUES", "timber:PIZZA"]),
+    ...town.row([westStreetEast, high], [wo - FRONT, high], ["loft:ARCADE", "terrace:BARBER", "canal", "gap", "painted:DELI", "boulevard:HOTEL", "timber:FLOWERS", "terrace:BAKERY"]),
   ];
   layHighStreet(town, [lane, lane + LANE_WIDTH]);
   town.furnish(shops, 0.75, ["planter", null]);
@@ -74,10 +74,6 @@ export function layOldTown(town: TownPlan): void {
   for (let i = 0, x = bend + 5; x < cityEnd; i += 1, x += 6.4) town.overhead(i % 2 ? "string_lights" : "bunting", north(x), south(x));
   for (let i = 0, x = westStreetEast + 5; x < wo - 4; i += 1, x += 8.2) town.overhead(i % 3 === 1 ? "laundry" : "string_lights", [x, upperNorth], [x, upperSouth]);
 
-  for (const back of [1.7, 4.6]) {
-    town.put("ivy", lane + 0.02, high - back, Math.PI / 2, [1, 0.8 + back * 0.06, 1]);
-    town.put("ivy", lane + LANE_WIDTH - 0.02, high - 6.4 + back, -Math.PI / 2, [0.9, 1.1 - back * 0.05, 1]);
-  }
   const [x, z] = [(lane + LANE_WIDTH + green.x1) / 2, (green.z0 + green.z1) / 2 - 1];
   town.put("oak_b", x, z, 1, 1.15);
   for (const [dx, dz] of [[0, -2.7], [-2.7, 0], [2.7, 0], [0, 2.7]] as const) town.put("bench", x + dx, z + dz, Math.atan2(dx, dz));
@@ -89,7 +85,7 @@ export function layOldTown(town: TownPlan): void {
   town.surfaces.rect(court, LANE_Y, "flat", SAND);
   town.put("boule_rack", court.x0 - 0.2, (court.z0 + court.z1) / 2, Math.PI / 2);
   town.surfaces.rect({ x0: x - 5.6, x1: x + 5.9, z0: z + 3.5, z1: green.z1 - 0.3 }, LANE_Y, "lawn", THEME.lawn);
-  for (const [i, dx] of [-2.4, -1.4, 0, 1.2, 2.4].entries()) town.put(i % 2 ? "tulips_a" : "lavender", x + dx, z + 4.4, dx);
+  for (const [i, dx] of [-2.4, -1.4, 0, 1.2, 2.4].entries()) town.put(i % 2 ? "tulips_a" : "salvia", x + dx, z + 4.4, dx);
   town.put("bike_shed", green.x1 - 0.95, south(green.x1)[1] + 4.6, -Math.PI / 2);
   town.put("litter_bin", x - 1.4, z + 2.8);
 }

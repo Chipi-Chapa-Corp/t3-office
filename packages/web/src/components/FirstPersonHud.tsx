@@ -1,9 +1,10 @@
+import type { MouseMode } from "../lib/world/viewpoint.ts";
 import { ControlsHint } from "./ControlsHint.tsx";
 
-export function FirstPersonHud({ isHoldingMouse, isCovered }: { readonly isHoldingMouse: boolean; readonly isCovered: boolean }) {
+export function FirstPersonHud({ mouse, isCovered }: { readonly mouse: MouseMode; readonly isCovered: boolean }) {
   return (
     <div style={{ position: "absolute", inset: 0, zIndex: 5, pointerEvents: "none" }}>
-      {isHoldingMouse && !isCovered && (
+      {mouse !== "free" && !isCovered && (
         <div
           style={{
             position: "absolute",
@@ -18,7 +19,8 @@ export function FirstPersonHud({ isHoldingMouse, isCovered }: { readonly isHoldi
           }}
         />
       )}
-      <ControlsHint isShown={!isHoldingMouse && !isCovered}>Click to look around. Scroll out to leave first person</ControlsHint>
+      <ControlsHint isShown={mouse === "free" && !isCovered}>Click to look around. Scroll out to leave first person</ControlsHint>
+      <ControlsHint isShown={mouse === "loose" && !isCovered}>Esc gives the cursor back</ControlsHint>
     </div>
   );
 }

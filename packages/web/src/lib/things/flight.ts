@@ -55,7 +55,7 @@ export function colliderAt(colliders: readonly Collider[], worldX: number, heigh
   let nearness = reach / WORLD_SCALE;
   let nearest: Collider | null = null;
   for (const collider of colliders) {
-    if (height >= collider.top) continue;
+    if (height >= collider.top || height < collider.bottom) continue;
     if (Math.abs(x - collider.x) > collider.reachX + nearness || Math.abs(y - collider.y) > collider.reachY + nearness) continue;
     const distance = distanceToCollider(collider, x, y);
     if (distance < nearness) [nearness, nearest] = [distance, collider];
@@ -78,7 +78,7 @@ export function plunge({ at: start, turn: startTurn, velocity: push, spin }: Lau
     for (let i = 0; i < SUBSTEPS && isWhole; i += 1) {
       velocity.y -= GRAVITY * DT;
       at.addScaledVector(velocity, DT);
-      const floor = Math.max(world.groundAt(at.x, at.z), shelfUnder(colliders, at.x, at.z, at.y + radius));
+      const floor = Math.max(world.groundAt(at.x, at.z, at.y), shelfUnder(colliders, at.x, at.z, at.y + radius));
       isWhole = at.y - radius > floor && colliderAt(colliders, at.x, at.y, at.z, radius, normal) === null;
     }
     turn.premultiply(step.setFromAxisAngle(axis, spin.length() * DT * SUBSTEPS));
@@ -117,14 +117,14 @@ export function roll({ at: start, turn: startTurn, velocity: push, spin: twist }
       if (inside > 0 && into < 0) velocity.addScaledVector(normal, -(1 + bounce * OFF_THE_HOOP) * into);
       holdInNet(hoop, at, velocity, DT);
     }
-    const ground = world.groundAt(at.x, at.z);
+    const ground = world.groundAt(at.x, at.z, at.y);
     const shelf = shelfUnder(colliders, at.x, at.z, at.y - radius * REACH);
     const floor = Math.max(ground, shelf);
     isRolling = false;
     if (at.y - radius <= floor) {
       normal.copy(UP);
       if (ground >= shelf) {
-        const [east, south] = [world.groundAt(at.x + SLOPE_REACH, at.z) - ground, world.groundAt(at.x, at.z + SLOPE_REACH) - ground];
+        const [east, south] = [world.groundAt(at.x + SLOPE_REACH, at.z, at.y) - ground, world.groundAt(at.x, at.z + SLOPE_REACH, at.y) - ground];
         if (Math.max(Math.abs(east), Math.abs(south)) < SLOPE_REACH * 1.5) normal.set(-east / SLOPE_REACH, 1, -south / SLOPE_REACH).normalize();
       }
       at.y = floor + radius;

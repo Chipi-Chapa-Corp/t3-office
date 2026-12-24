@@ -45,12 +45,12 @@ function assign(worker: Worker, job: CarveJob, ports: readonly MessagePort[], on
 }
 
 function carveKit(): Promise<Parcel<PackedKit>> {
-  const [desk, shops, fleet] = [new MessageChannel(), new MessageChannel(), new MessageChannel()];
+  const [desk, fleet, greenery] = [new MessageChannel(), new MessageChannel(), new MessageChannel()];
   return new Promise((resolve, reject) => {
     desk.port1.onmessage = ({ data }: MessageEvent<Parcel<PackedKit>>) => resolve(data);
-    assign(callRaiser(), { work: { kind: "workshop", workshop: "shops" }, label: null, isLast: false }, [shops.port1], reject);
     assign(hire(), { work: { kind: "workshop", workshop: "fleet" }, label: null, isLast: true }, [fleet.port1], reject);
-    assign(hire(), { work: { kind: "kit" }, label: LABELS.kit, isLast: true }, [desk.port2, shops.port2, fleet.port2], reject);
+    assign(callRaiser(), { work: { kind: "workshop", workshop: "greenery" }, label: null, isLast: false }, [greenery.port1], reject);
+    assign(hire(), { work: { kind: "kit" }, label: LABELS.kit, isLast: true }, [desk.port2, fleet.port2, greenery.port2], reject);
   });
 }
 
@@ -66,12 +66,16 @@ async function findKept<T>(label: string | null): Promise<Parcel<T> | null> {
   return label ? takeFromShelf(label) : null;
 }
 
+async function carveOnApproach(names: readonly string[]): Promise<PackedKit> {
+  return openParcel(await ask<PackedKit>(callRaiser(), { work: { kind: "models", names }, label: null, isLast: false }));
+}
+
 async function assemble(): Promise<Kit> {
   keptTown = findKept(LABELS.town);
   keptBlueprint = findKept<Blueprint>(LABELS.blueprint).then((kept) => kept && openParcel(kept));
   rehearsal = findKept<Rehearsal>(LABELS.rehearsal).then((kept) => kept && openParcel(kept));
   const kept = await findKept<PackedKit>(LABELS.kit);
-  return new Kit(openParcel(kept ?? (await carveKit())));
+  return new Kit(openParcel(kept ?? (await carveKit())), carveOnApproach);
 }
 
 export function orderKit(): Promise<Kit> {

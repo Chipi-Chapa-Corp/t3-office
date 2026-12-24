@@ -21,6 +21,7 @@ export interface Grasp {
 export interface Girth {
   readonly aside: number;
   readonly ahead: number;
+  readonly behind: number;
   readonly hem: number;
 }
 
@@ -43,6 +44,7 @@ const PASSES = 2;
 const ABOVE_THE_CHEST = 1.42;
 const BY_THE_WAIST = 1.15;
 const NEAR_THE_SPINE = 0.1;
+const HEAD = { middle: 0.13, reach: 0.32 } as const;
 
 const measured = new THREE.Vector3();
 const bent = new THREE.Vector3();
@@ -52,6 +54,10 @@ const axes = new THREE.Matrix4();
 
 export function measureBearer(gait: GaitBody, arms: BearerBody["arms"], girth: Girth): BearerBody {
   return { gait, legs: [measureLeg(gait.legs[0]), measureLeg(gait.legs[1])], arms, scale: gait.bodyPivot.getWorldScale(measured).y, girth };
+}
+
+export function isInsideHead({ gait, scale }: BearerBody, spot: THREE.Vector3): boolean {
+  return gait.head.localToWorld(measured.set(0, HEAD.middle, 0)).distanceTo(spot) < HEAD.reach * scale;
 }
 
 export function showHead({ gait }: BearerBody, isShown: boolean): void {

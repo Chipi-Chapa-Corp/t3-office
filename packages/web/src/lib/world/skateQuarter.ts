@@ -1,13 +1,15 @@
 import { HOUSE_DEPTH } from "./houseRow.ts";
 import { BLOCK_Y, FRONT, GROUND_Y, WALK_WIDTH } from "./levels.ts";
 import type { Quad } from "./plan.ts";
+import { isInShopsWay } from "./shopPlan.ts";
 import { THEME } from "./theme.ts";
 import type { TownPlan } from "./townPlan.ts";
 
 const CORNER = HOUSE_DEPTH + 0.1;
 const STANDS = 2.7;
+const PANEL = 3.1;
 const PLAYGROUND = 14;
-const MURAL = { kind: "mural", style: "deco", seed: 7, wall: "stucco", color: 0x8d8a84, roof: "flat", sign: -1, d: 0.3, floors: 1 } as const;
+const MURAL = { kind: "mural", style: "deco", seed: 7, wall: "stucco", color: 0x8d8a84, roof: "flat", sign: -1, address: null, d: 0.3, floors: 1 } as const;
 
 export function laySkateQuarter(town: TownPlan, park: Quad): void {
   const { wo, ni, si, squareWest, westStreetEast, westStreetWest } = town.lines;
@@ -17,7 +19,7 @@ export function laySkateQuarter(town: TownPlan, park: Quad): void {
   const [north, south] = [ni + FRONT, si - FRONT];
   town.row([front, north], [westStreetEast, north], ["loft:BICYCLES", "painted:PHARMACY", "canal"]);
   town.row([westStreetEast, south], [front, south], ["terrace", "timber:ANTIQUES", "loft:BOOKS"]);
-  town.row([front, south - CORNER], [front, north + CORNER], ["loft:ARCADE", "loft", "gap", "deco:PIZZA", "loft:TOYS"]);
+  town.row([front, south - CORNER], [front, north + CORNER], ["loft", "cellar", "deco:PIZZA", "loft:ARCADE", "loft:TOYS"]);
   const east = town.row([westStreetEast, north + CORNER], [westStreetEast, south - CORNER], ["terrace", "gap", "painted", "canal", "timber", "gap"]);
   const west = town.row([westStreetWest, south - CORNER], [westStreetWest, north + CORNER], ["painted", "terrace", "gap", "timber", "canal", "terrace", "gap"]);
   town.row([westStreetWest, north], [westStreetWest - 22, north], ["loft", "gap", "terrace"]);
@@ -60,7 +62,10 @@ function laySkatepark(town: TownPlan, park: Quad, hasStands: boolean): void {
   const x = (park.x0 + park.x1) / 2;
   surfaces.rect({ x0: park.x0 - 0.38, x1: park.x1 + 0.38, z0: park.z0 - 0.12, z1: park.z1 + 0.12 }, GROUND_Y + 0.066, "skate", 0xb7b1a6);
   town.buildings.push({ ...MURAL, x: x - 1, z: park.z0 - 0.62, rotY: 0, w: park.x1 - park.x0 - 5 });
-  for (let z = park.z0 + 1.6; z < park.z1; z += 3.1) town.put("chain_fence", park.x0 - 0.9, z, Math.PI / 2);
+  for (let z = park.z0 + 1.6; z < park.z1; z += PANEL) {
+    const isAtDoor = [-PANEL / 2, 0, PANEL / 2].some((along) => isInShopsWay(town.shops, park.x0 - 0.9, z + along));
+    if (!isAtDoor) town.put("chain_fence", park.x0 - 0.9, z, Math.PI / 2);
+  }
   town.plant(park.x1 + 0.98, park.z0 + 11.8, Math.PI / 2);
   if (!hasStands) return;
   for (const dx of [7.4, -8.6]) town.put("bleacher", x + dx, park.z1 + 0.55, Math.PI);

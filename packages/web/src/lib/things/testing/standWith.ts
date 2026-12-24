@@ -1,6 +1,7 @@
 import { type HandsRequest, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { vi } from "vitest";
+import { BenchStore } from "../../benchStore.ts";
 import { createMap } from "../../physics/testing/officeMap.ts";
 import type { OfficeSoundEngine } from "../../soundEngine.ts";
 import { planPlace } from "../../world/place.ts";
@@ -18,7 +19,8 @@ import { ThingStore } from "../thingStore.ts";
 const layout = createMap(3, 3);
 export const areas = new ThingAreas(layout, planPlace(layout, { width: 72, depth: 36, centerX: 36, centerZ: 84 }));
 export const HERE = { x: 36, z: 60 };
-export const EMPTY_SKY: Sky = { caughtAt: () => null, incomingTo: () => null, beatAt: () => null };
+export const IN_THE_OPEN = { walls: [], rise: 0 } as const;
+export const EMPTY_SKY: Sky = { caughtAt: () => null, incomingTo: () => null, beatAt: () => null, pullOn: () => null };
 
 export function stopTheClock(): void {
   vi.useFakeTimers({ toFake: ["performance"] });
@@ -38,6 +40,7 @@ interface Company {
 
 export function standWith(kinds: readonly string[], { goals = [], people = [], hoops = [] }: Company = {}) {
   const store = new ThingStore();
+  const benches = new BenchStore(() => undefined, () => 0);
   const sounds = new Proxy({}, { get: () => () => undefined }) as OfficeSoundEngine;
   const carriageOf = (avatarId: string) => {
     const reach = avatarId === "me" ? 0.3 : 0.7;
@@ -45,7 +48,8 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
   };
   const [scored, bumps]: [string[], string[]] = [[], []];
   const nets = new Nets(hoops);
-  const stage = new ThingStage(store, carriageOf, {
+  const stage = new ThingStage(store, carriageOf, benches, {
+    heard: () => undefined,
     bump: ({ id }, bump) => bumps.push(`${id} ${bump}`),
     launch: () => undefined,
     swish: ({ id, spot: { at } }) => {
@@ -68,6 +72,7 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
     areas,
     isBusy: false,
     colliders: [],
+    rise: 0,
     groundAt: () => 0,
     supports: [],
     hoops: nets.hoops,

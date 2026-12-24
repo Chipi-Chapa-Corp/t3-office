@@ -1,5 +1,5 @@
 import { BOARDS, FILM_TITLE } from "./cityPlan.ts";
-import type { Finish, Opening } from "./masonry.ts";
+import type { Finish, Masonry, Opening } from "./masonry.ts";
 import type { Building } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { cellCentre, DOOR, type FrontStyle, planShop, REVEAL, SHOP, type Shop } from "./shopPlan.ts";
@@ -17,10 +17,14 @@ const CLOTHS = [0x9c3f38, 0x2f5d50, 0x2f4468, 0xb27a35, 0x7a4a5e, 0x4f6b3c] as c
 
 export function signBand({ stone }: Site, sign: number, x: number, y: number, w: number, h: number, z: number, color: number): void {
   stone.relief(x, y, w, h, 0.14, color, z - 0.14);
+  signPaint(stone, sign, x, y, w, h, z, color);
+}
+
+export function signPaint(stone: Masonry, sign: number, x: number, y: number, w: number, h: number, z: number, color: number): void {
   stone.upright(x - w / 2, x + w / 2, y, y + h, z + 0.012, { kind: "sign", color, plan: [1 - (sign + 1) * SIGN_ROW, SIGN_ROW, 0, 0] });
 }
 
-function awning({ stone, shade }: Site, w: number, y: number, color: number): void {
+export function awning({ stone, shade }: Site, w: number, y: number, color: number): void {
   const [x0, x1, out, drop] = [-w / 2 + 0.2, w / 2 - 0.2, 1.05, 0.3];
   stone.quad([x0, y - drop, out], [x1, y - drop, out], [x1, y, 0.03], [x0, y, 0.03], "awning", color);
   stone.quad([x0, y - drop - 0.17, out], [x1, y - drop - 0.17, out], [x1, y - drop, out], [x0, y - drop, out], "awning", color, [1, 1, 0, 0]);

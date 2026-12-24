@@ -13,8 +13,8 @@ const LIT = { glow: true } as const;
 export const RETURN = { length: 1.9, width: 0.62, deck: 0.62, lane: 0.125 } as const;
 export const SOFA = { width: 2.4, depth: 0.78 } as const;
 export const RIB = { reach: HALL.halfWidth, foot: 1.9, crown: HALL.height - 0.1 } as const;
-const BOARD_UP = 2.72;
-export const BOARD = { width: 2.04, height: 0.842, up: BOARD_UP, rod: HALL.height - BOARD_UP - 0.421 } as const;
+const BOARD_UP = 2.84;
+export const BOARD = { width: 2.04, height: 1.1, up: BOARD_UP, rod: HALL.height - BOARD_UP - 0.55 } as const;
 
 function along(count: number, width: number, place: (x: number, i: number) => void): void {
   for (let i = 0; i < count; i += 1) place(((i + 0.5) / count - 0.5) * width, i);
@@ -270,6 +270,48 @@ const neonStar = neon(1340, (tube) => {
   tube(Array.from({ length: 14 }, (_, i) => [Math.cos((i / 14) * TAU) * 0.055, Math.sin((i / 14) * TAU) * 0.055] as const), 0xff6a4d, true);
 });
 
+function pennants(): Carver {
+  const a = new Carver(1341, 0);
+  const sag = (x: number) => 0.16 * (x / 0.9) ** 2 - 0.16;
+  a.tube(Array.from({ length: 13 }, (_, i): Vec => [(i / 6 - 1) * 0.9, -0.012, sag((i / 6 - 1) * 0.9)]), 0.005, TONE.cream, 5);
+  along(6, 1.74, (x, i) => {
+    const color = [TONE.coral, TONE.mustard, TONE.cream, TONE.navy][i % 4]!;
+    a.at([x, -0.008, sag(x)], [UP, 0, 0], () => a.plate([[-0.115, 0], [0, -0.32], [0.115, 0]], 0.006, [0, 0, 0], color));
+    a.box([0.16, 0.004, 0.022], [x, -0.017, sag(x) - 0.05], i % 4 === 2 ? TONE.coral : TONE.cream);
+  });
+  return a;
+}
+
+function photo(seed: number, year: string, draw: (a: Carver) => void): () => Carver {
+  return () => {
+    const a = new Carver(seed, 0.1);
+    a.box([0.5, 0.03, 0.4], [0, -0.015, 0], TIMBER.dark, 0.008);
+    a.box([0.44, 0.006, 0.34], [0, -0.031, 0], TONE.cream);
+    a.box([0.38, 0.006, 0.23], [0, -0.034, 0.03], 0xb99a70);
+    a.box([0.38, 0.006, 0.06], [0, -0.0355, -0.055], 0x8b6d49);
+    draw(a);
+    a.write(year, 0.036, [0, -0.036, -0.122], TIMBER.dark, [0, 0, 0], 0.0028);
+    return a;
+  };
+}
+
+function bowler(a: Carver, x: number, z: number, shirt: number, size = 1): void {
+  a.box([0.05 * size, 0.006, 0.075 * size], [x, -0.039, z], shirt, 0.002);
+  a.ball(0.019 * size, [x, -0.04, z + 0.057 * size], 0x4d3a28, 1, { stretch: [1, 0.3, 1] });
+  a.ball(0.0165 * size, [x, -0.043, z + 0.053 * size], 0xe6c79c, 1, { stretch: [1, 0.3, 1] });
+}
+
+const leaguePhoto = photo(1342, "LEAGUE 1962", (a) => {
+  along(5, 0.33, (x, i) => bowler(a, x, 0.03, i % 2 ? 0x6d5339 : 0xf0dfbd));
+  along(4, 0.27, (x, i) => bowler(a, x, -0.035, i % 2 ? 0xf0dfbd : 0x6d5339));
+});
+
+const championPhoto = photo(1343, "300", (a) => {
+  bowler(a, -0.06, 0, 0xf0dfbd, 1.7);
+  a.lathe([[0.012, 0], [0.006, 0.02], [0.03, 0.05], [0.034, 0.085]], [0.07, -0.042, -0.03], TONE.brass, 10, { smooth: 60, stretch: [1, 0.3, 1] });
+  for (const x of [0.13, 0.155]) a.lathe([[0.007, 0], [0.012, 0.018], [0.006, 0.05], [0.008, 0.066], [0.001, 0.075]], [x, -0.042, -0.03], TONE.pin, 8, { smooth: 60, stretch: [1, 0.3, 1] });
+});
+
 function clock(): Carver {
   const a = new Carver(1338, 0.1);
   const facing = { turn: [UP, 0, 0] } as const;
@@ -284,4 +326,4 @@ function clock(): Carver {
   return a;
 }
 
-export const ROOM_MODELS = { ball, rib, ball_return: ballReturn, sofa, score_table: scoreTable, soda, scoreboard, shoe_counter: shoeCounter, shoe_wall: shoeWall, shoes, railing, soda_bar: sodaBar, pendant, pin_sweep: pinSweep, pin_table: pinTable, trophies, stairs, clock, neon_pin: neonPin, neon_star: neonStar } as const;
+export const ROOM_MODELS = { ball, rib, ball_return: ballReturn, sofa, score_table: scoreTable, soda, scoreboard, shoe_counter: shoeCounter, shoe_wall: shoeWall, shoes, railing, soda_bar: sodaBar, pendant, pin_sweep: pinSweep, pin_table: pinTable, trophies, stairs, clock, pennants, league_photo: leaguePhoto, champion_photo: championPhoto, neon_pin: neonPin, neon_star: neonStar } as const;

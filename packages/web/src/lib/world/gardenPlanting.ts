@@ -48,9 +48,9 @@ export const SHADY_BED: Bed = [
   [layer("hedge", 1.15, 1.5, 3, 0.8), layer("astilbe", 1.8, 0.85, 4, 1)],
   [layer("dogwood", 1.15, 1.5, 1, 0.9), layer("fern", 1.25, 1, 2, 1.1), layer("astilbe", 1.8, 0.7, 4, 1.05)],
 ];
-export const TERRACE_BED: Bed = [[layer("lavender", 0.4, 0.8, 4, 1.35), layer("sedum", 0.95, 0.66, 5, 1)], [layer("hedge", 0.5, 1.5, 2, 0.72), layer("salvia", 1.05, 0.66, 5, 0.95)]];
+export const TERRACE_BED: Bed = [[layer("salvia", 0.4, 0.8, 4, 1.05), layer("sedum", 0.95, 0.66, 5, 1)], [layer("hedge", 0.5, 1.5, 2, 0.72), layer("salvia", 1.05, 0.66, 5, 0.95)]];
 export const POND_BED: Bed = [
-  [layer("bush_b", 0.95, 1.5, 2, 0.9), layer("moor_grass", 0.4, 1, 3, 0.85)],
+  [layer("bush_a", 0.95, 1.5, 2, 0.9), layer("moor_grass", 0.4, 1, 3, 0.85)],
   [layer("fern", 0.75, 0.9, 2, 1.05), layer("astilbe", 0.35, 0.85, 3, 1)],
 ];
 export const POND_BANK = [

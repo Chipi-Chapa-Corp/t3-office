@@ -132,6 +132,15 @@ input[type="range"]:focus-visible {
   inset: 0;
 }
 
+.looks-around * {
+  pointer-events: none !important;
+}
+
+.looks-around .stage-wrap > canvas {
+  pointer-events: auto !important;
+  cursor: none !important;
+}
+
 .brand {
   margin: 0;
   display: flex;
@@ -3471,6 +3480,22 @@ input[type="range"]:focus-visible {
     round(clamp(0px, var(--anchor-y, 50dvh) - var(--world-top) - 100% - 16px, 100cqh - 100%), 1px),
     0
   );
+}
+
+.agent-world-bubble[data-side] {
+  transform: translate3d(
+    round(clamp(0px, var(--anchor-x) - var(--edge) + var(--aside), 100cqw - 100%), 1px),
+    round(clamp(0px, var(--anchor-y) - var(--world-top) - 75%, 100cqh - 100%), 1px),
+    0
+  );
+}
+
+.agent-world-bubble[data-side="left"] {
+  --aside: -100% - 2.5rem;
+}
+
+.agent-world-bubble[data-side="right"] {
+  --aside: 2.5rem;
 }
 
 .comic-speech-bubble {

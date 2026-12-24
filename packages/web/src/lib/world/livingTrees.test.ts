@@ -4,6 +4,7 @@ import { BIRDS_PER_FLOCK, Songbirds } from "./songbirds.ts";
 import { KitBatch } from "./kitBatch.ts";
 import { joinKits } from "./kitFormat.ts";
 import { Kit } from "./kitMesh.ts";
+import { isUnder } from "../weather/rainfall.ts";
 import { ROAD_Y, WALK_Y } from "./levels.ts";
 import { sweepPetals } from "./petals.ts";
 import type { Placement } from "./plan.ts";
@@ -13,6 +14,7 @@ const plant = (asset: string, x: number, z = 0): Placement => ({ asset, x, y: 0,
 
 describe("birds in the trees", () => {
   const trees = Array.from({ length: 20 }, (_, i) => plant("linden", i * 7));
+  const roofs = Array.from({ length: 12 }, (_, i) => ({ x: i * 12, z: 14, radius: 1.5, rim: 2.2, floor: 0 }));
   let kit: Kit;
   let batch: KitBatch;
   let songbirds: Songbirds;
@@ -23,13 +25,13 @@ describe("birds in the trees", () => {
     const drawn = batch.root.children[0] as THREE.BatchedMesh;
     return Array.from({ length: drawn.instanceCount / 3 }, (_, i) => new THREE.Vector3().setFromMatrixPosition(drawn.getMatrixAt(i * 3, new THREE.Matrix4())));
   };
-  const live = (seconds: number, walkers: readonly THREE.Vector3[]) => {
-    for (let t = 0; t < seconds; t += 0.05) songbirds.update(walkers, camera, focus, 0.05);
+  const live = (seconds: number, walkers: readonly THREE.Vector3[], rain = 0) => {
+    for (let t = 0; t < seconds; t += 0.05) songbirds.update(walkers, camera, focus, rain, 0.05);
   };
 
   beforeAll(() => {
-    kit = new Kit(joinKits([openWorkshop("town"), openWorkshop("shops")]));
-    songbirds = new Songbirds(kit, trees, { centerX: 77, centerZ: 0 });
+    kit = new Kit(joinKits([openWorkshop("town"), openWorkshop("greenery")]));
+    songbirds = new Songbirds(kit, trees, { centerX: 77, centerZ: 0 }, roofs);
     batch = new KitBatch(kit, songbirds.placements, "street");
     songbirds.attach(batch, 0);
     camera = new THREE.PerspectiveCamera();
@@ -38,7 +40,7 @@ describe("birds in the trees", () => {
   });
 
   it("live in the trees around the office, not at the edge of the world", () => {
-    const lonely = new Songbirds(kit, [plant("linden", 0), plant("linden", 400)], { centerX: 400, centerZ: 0 });
+    const lonely = new Songbirds(kit, [plant("linden", 0), plant("linden", 400)], { centerX: 400, centerZ: 0 }, []);
     expect(lonely.placements).toHaveLength(BIRDS_PER_FLOCK * 3);
   });
 
@@ -59,6 +61,16 @@ describe("birds in the trees", () => {
       expect(trees.some((tree) => Math.abs(tree.x - x) < 2)).toBe(true);
       expect(Math.abs(x - home.x)).toBeGreaterThan(9);
       expect(y).toBeGreaterThan(2);
+    }
+  });
+
+  it("sit out the rain on the ground under roofs and go back to the trees after it", () => {
+    live(20, [], 1);
+    for (const bird of birdsAt()) expect(roofs.some((roof) => isUnder(roof, bird.x, bird.y, bird.z))).toBe(true);
+    live(20, []);
+    for (const { x, y, z } of birdsAt()) {
+      expect(y).toBeGreaterThan(2);
+      expect(trees.some((tree) => Math.hypot(tree.x - x, tree.z - z) < 4)).toBe(true);
     }
   });
 

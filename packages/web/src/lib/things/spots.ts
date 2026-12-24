@@ -1,4 +1,4 @@
-import { type Collider, createCollider, type SolidShape, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
+import { type Collider, createCollider, raiseCollider, type SolidShape, type ThingSpot, UNDER_THE_STREET, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { type SolidProp, WORLD_SOLIDS } from "../world/solids.generated.ts";
 import type { Vec } from "../world/sculptor.ts";
@@ -61,21 +61,22 @@ function collideBox({ x, z, halfW, halfD, round: rim, bottom, top }: SolidShape,
     height = Math.max(height, corner.y);
   }
   const [w, d] = [(low[0]! + high[0]!) / 2, (low[1]! + high[1]!) / 2];
-  return createCollider(
+  const solid = createCollider(
     (ox + w * cos + d * sin) / WORLD_SCALE,
     (oz - w * sin + d * cos) / WORLD_SCALE,
     (high[0]! - low[0]!) / 2 / WORLD_SCALE,
     (high[1]! - low[1]!) / 2 / WORLD_SCALE,
-    Math.max(0, oy) + height,
+    height,
     yaw,
   );
+  return raiseCollider(solid, oy < UNDER_THE_STREET ? oy : Math.max(0, oy));
 }
 
-export function collideThing(model: string, spot: ThingSpot): Collider[] {
+export function collideThing({ model, shapes = WORLD_SOLIDS[model as SolidProp] }: Pick<ThingSpec, "model" | "shapes">, spot: ThingSpot): Collider[] {
   const [x, y, z, w] = spot.turn;
   facing.set(0, 0, 1).applyQuaternion(turn.set(x, y, z, w));
   const yaw = Math.atan2(facing.x, facing.z);
-  return WORLD_SOLIDS[model as SolidProp].map((shape) => collideBox(shape, spot, yaw));
+  return shapes.map((shape) => collideBox(shape, spot, yaw));
 }
 
 export function reachAlong({ cos, sin, halfW, halfH, round: rim }: Collider, x: number, y: number): number {

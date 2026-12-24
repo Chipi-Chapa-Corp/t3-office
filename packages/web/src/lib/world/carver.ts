@@ -1,9 +1,10 @@
+import type { SolidShape } from "@t3-office/protocol";
 import * as THREE from "three";
 import { assemble } from "./assembly.ts";
 import { Draft } from "./draft.ts";
 import type { GoodKind } from "../things/goodKinds.ts";
 import { measureGood } from "./goodShape.ts";
-import { MATTE_CODE, type PackedGeometry } from "./kitFormat.ts";
+import { MATTE_CODE, type PackedGeometry, STILL_LEAF } from "./kitFormat.ts";
 import { advanceOf, STROKES } from "./lettering.ts";
 import { Mesh, type Skin } from "./mesh.ts";
 import { seeded } from "./random.ts";
@@ -152,6 +153,9 @@ export class Carver {
   readonly #reach: number;
   readonly #stack: THREE.Matrix4[];
   readonly #goods: Noted[] = [];
+  #solids: readonly SolidShape[] | null = null;
+  #isLackingSole = false;
+  #isGood = false;
   #caster: Carver | null = null;
   #trim: Carver | null = null;
   #half: Mesh | null = null;
@@ -188,7 +192,9 @@ export class Carver {
 
   good(kind: GoodKind, draw: () => void, turn: Vec = UNTURNED): void {
     const [start, startOfHalf] = [this.#mesh.cornerCount, this.#half?.cornerCount ?? 0];
+    this.#isLackingSole = this.#isGood = true;
     draw();
+    this.#isLackingSole = this.#isGood = false;
     const count = this.#mesh.cornerCount - start;
     const frame = this.#stack.at(-1)!.clone().multiply(place([0, 0, 0], turn));
     this.#goods.push(count > 0 ? { kind, start, count, isHalf: false, frame } : { kind, start: startOfHalf, count: this.#half!.cornerCount - startOfHalf, isHalf: true, frame });
@@ -244,7 +250,7 @@ export class Carver {
       if (isPole) draft.point(r, 0, z);
       else for (let i = 0; i < sides; i += 1) draft.point(circle[i * 2]! * r, circle[i * 2 + 1]! * r, z);
       if (below < 0) {
-        if (!isPole && !finish.isOpen) draft.fan(ring, sides, true);
+        if (!isPole && (!finish.isOpen || this.#isLackingSole)) draft.fan(ring, sides, true);
       } else if (isBelowPole !== isPole) {
         for (let i = 0; i < sides; i += 1) {
           const j = i + 1 === sides ? 0 : i + 1;
@@ -256,6 +262,7 @@ export class Carver {
       isBelowPole = isPole;
     }
     if (!isBelowPole && !finish.isOpen) draft.fan(below, sides, false);
+    this.#isLackingSole = false;
     draft.faceOutward();
     this.#emit(place(at, finish.turn, finish.stretch), color, finish);
   }
@@ -392,7 +399,7 @@ export class Carver {
     this.at(at, turn, () => {
       let from = -total / 2;
       for (const letter of text) {
-        for (const stroke of STROKES[letter] ?? []) {
+        for (const stroke of letter === " " ? [] : STROKES[letter]!) {
           this.tube(stroke.map(([x, z]): Vec => [(from + x) * size, 0, (z - 0.5) * size]), thickness, color, 4, finish);
         }
         from += advanceOf(letter);
@@ -423,7 +430,8 @@ export class Carver {
     if (paint) return PAINT_CODE;
     if (glass) return GLASS_CODE + Math.floor(this.random() * GLASS_SHADES);
     if (code !== undefined) return code;
-    return MATTE_CODE + (sway === undefined ? 0 : Math.round(Math.min(1, sway) * 15));
+    if (sway === undefined) return MATTE_CODE;
+    return MATTE_CODE + (this.#isGood ? STILL_LEAF : Math.round(Math.min(1, sway) * 15));
   }
 
   #emit(matrix: THREE.Matrix4, color: number, finish: Finish, crease = CREASE, skins: Skin[] | null = null): void {
@@ -435,7 +443,17 @@ export class Carver {
     mesh.add(draft, matrix, world, facing, color, finish.foot, this.#codeOf(finish), finish.smooth ?? crease, skins, half === "cut");
   }
 
+  standAs(solids: readonly SolidShape[]): this {
+    this.#solids = solids;
+    return this;
+  }
+
   build(): PackedGeometry {
+    const carved = this.#carve();
+    return this.#solids ? { ...carved, solids: this.#solids } : carved;
+  }
+
+  #carve(): PackedGeometry {
     const first = this.#mesh.cornerCount;
     if (this.#half) this.#mesh.reflect(this.#half);
     const end = this.#mesh.cornerCount;

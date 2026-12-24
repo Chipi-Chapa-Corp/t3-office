@@ -1,9 +1,10 @@
-import { type PlacedFurniture, spareOf, WORLD_SCALE } from "@t3-office/protocol";
+import { type PlacedFurniture, planWorkstations, spareOf, ThingIdSchema, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createMap } from "../physics/testing/officeMap.ts";
 import { homeSpot } from "./homes.ts";
 import { Nets } from "./nets.ts";
-import { stockRacks } from "./racks.ts";
+import { stockDesks, stockRacks } from "./racks.ts";
 import { areas, HERE, standWith, startTheClock, stopTheClock } from "./testing/standWith.ts";
 
 const EYES = 1.62;
@@ -61,6 +62,21 @@ describe("a rack one can take from", () => {
     }
   });
 
+  it("hands over the thing it names, even when something else to use stands closer", () => {
+    const { lookAt, hands, world, store } = standAtRack();
+    const { id } = homes[1]!;
+    lookAt(middleOf(id));
+    expect(hands.noticed(world, 0)).toBe(id);
+    expect(hands.pressUse(world, 0)).toBe(true);
+    expect(store.heldBy(world.selfId)?.id).toBe(id);
+  });
+
+  it("names nothing it would not hand over, when something else stands closer and nothing is looked at", () => {
+    const { hands, world } = standAtRack();
+    expect(hands.noticed(world, 0)).toBeNull();
+    expect(hands.pressUse(world, 0)).toBe(false);
+  });
+
   it("offers the one in front of somebody who has no pointer", () => {
     const { stepTo, hands, world } = standAtRack();
     world.self.angle = Math.PI;
@@ -97,10 +113,12 @@ describe("a rack one can take from", () => {
   });
 
   it("has another one for everybody who comes to an empty place", () => {
-    const { lookAt, press, store } = standAtRack();
+    const { lookAt, press, store, stage, hands, world } = standAtRack();
     const board = homes[0]!.id;
     store.update({ id: board, step: 0, place: { type: "held", by: "bob", isUsed: true } });
+    stage.refresh(null);
     lookAt(middleOf(board));
+    expect(hands.hint(world, Infinity)!.keys).toEqual([["E", "Take another"]]);
     press("E");
     expect(store.heldBy("bob")?.id).toBe(board);
     expect(store.heldBy("me")?.id).toBe(spareOf("skateboard", "me"));
@@ -124,4 +142,16 @@ describe("a rack one can take from", () => {
     expect(hands.pressSight(world)).toBe(true);
     expect(store.get(blades)).toBeNull();
   });
+});
+
+it("every desk has a cup of its own on its top", () => {
+  const layout = createMap(3, 3);
+  const desks = planWorkstations(layout).map(({ desk }) => desk);
+  const cups = stockDesks(layout);
+  expect(desks.length).toBeGreaterThan(0);
+  expect(new Set(cups.map(({ id }) => ThingIdSchema.parse(id))).size).toBe(desks.length);
+  for (const [i, { x, z }] of cups.entries()) {
+    expect(Math.abs(x - desks[i]!.x)).toBeLessThan(1.9 * desks[i]!.sx);
+    expect(Math.abs(z - desks[i]!.z)).toBeLessThan(0.65 * desks[i]!.sz);
+  }
 });

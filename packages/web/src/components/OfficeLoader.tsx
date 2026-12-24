@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { getFirstFrameProgress, onFirstFrameProgress } from "../lib/firstFrame.ts";
 import { getModelLoadProgress, onModelLoadProgress } from "../lib/modelLoader.ts";
 import { reachLaunchStage } from "../lib/launchTimings.ts";
 import { announceReady } from "../lib/liveUpdate.tsx";
@@ -50,6 +51,7 @@ export function OfficeLoader({
 }: OfficeLoaderProps) {
   const modelProgress = useSyncExternalStore(onModelLoadProgress, getModelLoadProgress);
   const shaderProgress = useSyncExternalStore(onShaderProgress, getShaderProgress);
+  const firstFrameProgress = useSyncExternalStore(onFirstFrameProgress, getFirstFrameProgress);
   const [isPlayable, setPlayable] = useState(false);
   const allReady = connected && joined && modelProgress.done && sceneReady;
 
@@ -80,8 +82,8 @@ export function OfficeLoader({
       : modelProgress.done
         ? 1
         : 0;
-  const modelWeight = modelRatio * 0.4;
-  const sceneWeight = sceneReady ? 0.4 : modelProgress.done ? shaderProgress * 0.4 : 0;
+  const modelWeight = modelRatio * 0.2;
+  const sceneWeight = sceneReady ? 0.6 : shaderProgress * 0.25 + firstFrameProgress * 0.3;
   const progress = connectionWeight + modelWeight + sceneWeight;
   const percent = Math.round(progress * 100);
 

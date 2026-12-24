@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { createInstancedParticleMaterial } from "../particlePool3d.ts";
 import { Sheets } from "../sheets.ts";
+import { pyramid } from "./pyramid.ts";
 import { SCREEN } from "./cinemaHall.ts";
 import { seeded } from "./random.ts";
 
@@ -20,15 +21,6 @@ interface Speck {
 
 const matrix = new THREE.Matrix4();
 const tone = new THREE.Color();
-
-function pyramid(): THREE.BufferGeometry {
-  const rim = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]] as const;
-  const corners = rim.flatMap(([ax, ay], i) => {
-    const [bx, by] = rim[(i + 1) % rim.length]!;
-    return [0, 0, 0, ax, ay, 1, bx, by, 1, 0, 0, 0, bx, by, 1, ax, ay, 1];
-  });
-  return new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(corners, 3));
-}
 
 export class Projector {
   readonly root = new THREE.Group();

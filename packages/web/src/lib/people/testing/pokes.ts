@@ -61,7 +61,7 @@ function pose({ position, normal, bones }: Part, matrices: Float32Array) {
 }
 
 const ray = new THREE.Ray();
-const [a, b, c, hit, tip] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+const [a, b, c, hit, tip, low, high] = Array.from({ length: 7 }, () => new THREE.Vector3()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
 const swept = new THREE.Box3();
 
 class Cells {
@@ -73,12 +73,17 @@ class Cells {
     readonly index: ArrayLike<number>,
   ) {
     for (let triangle = 0; triangle < index.length; triangle += 3) {
-      const corners = [0, 1, 2].map((corner) => index[triangle + corner]! * 4);
-      for (const at of corners) this.#box.expandByPoint(tip.fromArray(points, at));
-      const [low, high] = [Math.min, Math.max].map((pick) => [0, 1, 2].map((axis) => Math.floor(pick(...corners.map((at) => points[at + axis]!)) / CELL)));
-      for (let x = low![0]!; x <= high![0]!; x += 1)
-        for (let y = low![1]!; y <= high![1]!; y += 1)
-          for (let z = low![2]!; z <= high![2]!; z += 1) {
+      a.fromArray(points, index[triangle]! * 4);
+      b.fromArray(points, index[triangle + 1]! * 4);
+      c.fromArray(points, index[triangle + 2]! * 4);
+      low.copy(a).min(b).min(c);
+      high.copy(a).max(b).max(c);
+      this.#box.expandByPoint(low).expandByPoint(high);
+      low.divideScalar(CELL).floor();
+      high.divideScalar(CELL).floor();
+      for (let { x } = low; x <= high.x; x += 1)
+        for (let { y } = low; y <= high.y; y += 1)
+          for (let { z } = low; z <= high.z; z += 1) {
             const key = Cells.key(x, y, z);
             const cell = this.#cells.get(key);
             if (cell) cell.push(triangle);
@@ -126,6 +131,12 @@ export interface Fitting {
   carriedBy(bone: Bone): THREE.Vector3[];
 }
 
+interface Cover {
+  readonly part: number;
+  readonly vertex: number;
+  readonly by: number;
+}
+
 export function fit(look: Look): Fitting {
   const form = new PartsForm(BONES);
   const body = shapeBody(look);
@@ -134,19 +145,23 @@ export function fit(look: Look): Fitting {
   const skeleton = createSkeleton(encodeLook(look));
   const matrices = new Float32Array(BONE_FLOATS);
   const [origin, direction, inward] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  const rest = parts.map((part) => new Cells(part.position, part.index));
-  const covers: { readonly part: number; readonly vertex: number; readonly by: number }[] = [];
-  parts.forEach((part, index) => {
-    for (let vertex = 0; vertex < part.position.length; vertex += 4 * EVERY_VERTEX) {
-      origin.fromArray(part.position, vertex);
-      direction.fromArray(part.normal, vertex).normalize();
-      rest.forEach((cells, by) => {
-        if (parts[by]!.name === part.name) return;
-        const gap = cells.hits(origin, direction, COVER);
-        if (gap > TOUCHING && gap < COVER) covers.push({ part: index, vertex, by });
-      });
-    }
-  });
+  const findCovers = () => {
+    const rest = parts.map((part) => new Cells(part.position, part.index));
+    const covers: Cover[] = [];
+    parts.forEach((part, index) => {
+      for (let vertex = 0; vertex < part.position.length; vertex += 4 * EVERY_VERTEX) {
+        origin.fromArray(part.position, vertex);
+        direction.fromArray(part.normal, vertex).normalize();
+        rest.forEach((cells, by) => {
+          if (parts[by]!.name === part.name) return;
+          const gap = cells.hits(origin, direction, COVER);
+          if (gap > TOUCHING && gap < COVER) covers.push({ part: index, vertex, by });
+        });
+      }
+    });
+    return covers;
+  };
+  let covers: readonly Cover[] | null = null;
   const posed = () => {
     skeleton.root.updateMatrixWorld(true);
     writeBones(matrices, 0, skeleton, body);
@@ -155,6 +170,7 @@ export function fit(look: Look): Fitting {
   return {
     skeleton,
     findPokes() {
+      covers ??= findCovers();
       const shapes = posed();
       const cells = shapes.map(({ points }, part) => new Cells(points, parts[part]!.index));
       return covers.flatMap(({ part, vertex, by }): Poke[] => {

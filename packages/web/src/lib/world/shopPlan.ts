@@ -2,7 +2,7 @@ import { type Trade, TRADES } from "./trades.ts";
 import { SIGNS } from "./houseRow.ts";
 import { BUILDING_LIFT, GROUND_Y } from "./levels.ts";
 import type { FacadeKind } from "./facadeShader.ts";
-import { type Building, type HouseStyle, type Stance, toLocalSpot } from "./plan.ts";
+import { type Building, type HouseStyle, type Room, toLocalSpot } from "./plan.ts";
 import { seeded } from "./random.ts";
 
 export type FrontStyle = "timber" | "arches" | "steel";
@@ -23,7 +23,8 @@ const APPROACH = { aside: 1.5, out: 1.4 } as const;
 const FACADE_GAP = 0.6;
 
 export const REVEAL = 0.3;
-export const SHOP = { wall: 0.16, floor: 0.05, height: 2.86, cut: 2.7, front: -REVEAL } as const;
+export const SHOP = { wall: 0.16, floor: 0.05, height: 2.86, cut: 2.7, front: -REVEAL, canopy: 2.1 } as const;
+export const DOORSTEP_Y = GROUND_Y + BUILDING_LIFT + SHOP.floor;
 export const DOOR = { w: 1.4, h: 2.4, jamb: 0.12, leaf: 1.96, z: -REVEAL + 0.06 } as const;
 
 export interface Decor {
@@ -34,16 +35,13 @@ export interface Decor {
   readonly paint: number;
 }
 
-export interface Shop extends Stance {
-  readonly building: Building;
+export interface Shop extends Room {
   readonly trade: Trade;
   readonly style: FrontStyle;
   readonly cells: number;
   readonly bay: number;
   readonly door: number;
   readonly doorX: number;
-  readonly halfWidth: number;
-  readonly back: number;
   readonly lampStep: readonly [number, number];
   readonly decor: Decor;
 }
@@ -69,7 +67,7 @@ export function planShop(building: Building): Shop {
   return {
     building,
     x,
-    y: GROUND_Y + BUILDING_LIFT + SHOP.floor,
+    y: DOORSTEP_Y,
     z,
     rotY,
     trade,
@@ -80,6 +78,8 @@ export function planShop(building: Building): Shop {
     doorX: cellCentre({ cells, bay }, door),
     halfWidth: w / 2 - SHOP.wall,
     back,
+    height: SHOP.height,
+    canopy: SHOP.canopy,
     lampStep: [bay, (SHOP.front - back) / LAMP_ROWS],
     decor: { wall: pick(wall), pattern, floor, ground, paint: pick(paints) },
   };
