@@ -26,6 +26,7 @@ export interface Enclosure {
 export interface HallPlan extends Enclosure {
   readonly spaces: readonly Space[];
   readonly entrance: number;
+  readonly echo: number;
   floors(at: Stance, notes: Pick<SharedNotes, "read">): FloorPlan;
 }
 

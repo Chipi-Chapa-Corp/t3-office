@@ -16,6 +16,7 @@ const VAULT: Finish = { kind: "inside", color: 0x4f7f8c, plan: [0, 0, 0, 0] };
 const COPPER = 0x6fa08f;
 const FLOOR = 0x8f5f41;
 const TRIM = 0xf1e8d6;
+const CLOCK = { half: 0.52, up: 0.62 } as const;
 const EDGES = Array.from({ length: SEGMENTS }, (_, i) => angleOf(i) + Math.PI / SEGMENTS);
 
 function vault({ stone }: Site, swell: number, low: number, high: number, finish: Finish, isOutside: boolean): void {
@@ -95,6 +96,7 @@ function raiseFront(site: Site): void {
   const [foot, peak] = [height + 0.89, height + 2.35];
   const [near, far] = [out + 0.4, 0];
   stone.quad([-5.9, foot, near], [5.9, foot, near], [0, peak, near], [0, peak, near], "plain", LIMESTONE);
+  stone.upright(-CLOCK.half, CLOCK.half, foot + CLOCK.up - CLOCK.half, foot + CLOCK.up + CLOCK.half, near + 0.02, { kind: "clock", color: 0xffffff });
   for (const side of [-1, 1]) {
     const [a, b, c, d]: Point[] = [[side * 6.05, foot, near + 0.15], [side * 6.05, foot, far], [0, peak + 0.06, far], [0, peak + 0.06, near + 0.15]];
     if (side > 0) stone.quad(a!, b!, c!, d!, "slate", COPPER, [1, 1, 0, 0.3]);

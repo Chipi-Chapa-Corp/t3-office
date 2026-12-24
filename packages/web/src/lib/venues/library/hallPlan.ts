@@ -13,6 +13,7 @@ export const LIBRARY_HALL: HallPlan = {
   ...enclosure,
   spaces: [ROOM, PASSAGE],
   entrance: 0,
+  echo: 0.05,
   walls: [
     ...walls,
     ...[-1, 1].map((side): Space => {

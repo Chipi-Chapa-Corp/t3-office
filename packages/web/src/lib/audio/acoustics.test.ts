@@ -107,7 +107,7 @@ describe("how sound travels through the office", () => {
   });
 
   it("shelters whoever steps into a shop", () => {
-    const shop = { minX: 60, maxX: 68, minZ: 0, maxZ: 8, door: { x: 64, z: 8 }, floor: "stone" } as const;
+    const shop = { minX: 60, maxX: 68, minZ: 0, maxZ: 8, door: { x: 64, z: 8 }, floor: "stone", echo: 0 } as const;
     const city = createAcousticMap(layout, [shop]);
     expect(getFloor(city, { x: 64, z: 4 }, "grass")).toBe("stone");
     const street = { x: 64, z: 14 };
@@ -115,6 +115,13 @@ describe("how sound travels through the office", () => {
     const outside = hearSound(map, listenFrom(64, 4), street, REACH)!;
     expect(inside.gain).toBeLessThan(outside.gain);
     expect(inside.cutoff).toBeLessThan(outside.cutoff / 5);
+  });
+
+  it("lets a library be dead and a bowling hall ring", () => {
+    const hallOf = (echo: number) => createAcousticMap(layout, [{ minX: 60, maxX: 68, minZ: 0, maxZ: 8, door: { x: 64, z: 8 }, floor: "wood", echo }]);
+    const [dead, ringing] = [0.05, 0.34].map((echo) => hearSound(hallOf(echo), listenFrom(64, 4), { x: 65, z: 4 }, REACH)!) as [HeardSound, HeardSound];
+    expect(dead.echo).toBeLessThan(ringing.echo / 5);
+    expect(dead.gain).toBe(ringing.gain);
   });
 
   it("never seats a bird indoors", () => {

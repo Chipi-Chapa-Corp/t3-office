@@ -19,6 +19,7 @@ export interface AcousticSpace {
 export interface AcousticRoom extends AcousticSpace {
   readonly door: AcousticPoint;
   readonly floor: "wood" | "stone";
+  readonly echo: number;
 }
 
 export interface AcousticMap {
@@ -49,7 +50,7 @@ const WINDOW_GAIN = 0.4;
 const WINDOW_CUTOFF = 1500;
 const AIR_ABSORPTION_DISTANCE = 16;
 const SOUND_SPEED = 343;
-const ROOM_ECHO = 0.24;
+export const ROOM_ECHO = 0.24;
 const HALL_ECHO = 0.5;
 const PAN_WIDTH = 0.8;
 
@@ -73,6 +74,7 @@ export function createAcousticMap(layout: OfficeLayout, shops: readonly Acoustic
     rooms: [...rooms, ...(janitorRoom ? [janitorRoom] : [])].map(({ rect, doorRect }) => ({
       ...toSpace(rect),
       floor: "wood",
+      echo: ROOM_ECHO,
       door: {
         x: (doorRect.x + doorRect.w / 2) * WORLD_SCALE,
         z: (doorRect.y + doorRect.h / 2) * WORLD_SCALE,
@@ -145,7 +147,7 @@ export function hearSound(map: AcousticMap, listener: Listener, source: Acoustic
   const { from, length, gain, cutoff } = findPath(map, listener, source, reach);
   if (gain < 0.008) return null;
   const sourcePlace = locate(map, source);
-  const roomEcho = sourcePlace === "outside" ? 0 : sourcePlace === "hall" ? HALL_ECHO : ROOM_ECHO;
+  const roomEcho = sourcePlace === "outside" ? 0 : sourcePlace === "hall" ? HALL_ECHO : sourcePlace.echo;
   const sideways = (from.x - listener.x) * Math.cos(listener.yaw) - (from.z - listener.z) * Math.sin(listener.yaw);
   return {
     gain,
