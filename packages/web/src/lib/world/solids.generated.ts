@@ -990,9 +990,9 @@ export const WORLD_SOLIDS = {
     { x: 0, z: 0.005, halfW: 0, halfD: 0, round: 0.327, bottom: 0, top: 1.9 },
   ],
   swing: [
-    { x: 0, z: 0, halfW: 0.3, halfD: 0.125, round: 0, bottom: 0, top: 0.605 },
-    { x: -0.225, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 2.4 },
-    { x: 0.225, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 2.4 },
+    { x: 0, z: 0, halfW: 0.325, halfD: 0.125, round: 0, bottom: 0, top: 0.605 },
+    { x: -0.275, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 2.4 },
+    { x: 0.275, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 2.4 },
   ],
   swing_set: [
     { x: -1.5, z: -0.537, halfW: 0.075, halfD: 0.238, round: 0, bottom: 0, top: 0.335 },
