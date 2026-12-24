@@ -5,7 +5,7 @@ import { createMap } from "../../physics/testing/officeMap.ts";
 import { stubBrowser } from "../../physics/testing/realModels.ts";
 import { planPlace } from "../place.ts";
 import { gapBetween } from "../testing/outline.ts";
-import { TRAM } from "../vehicles/catalog.ts";
+import { TRAM, TRAM_COACHES, TRAM_SECTION } from "../vehicles/catalog.ts";
 import { asideFor, enter, lightFor, lookAround } from "./rules.ts";
 import { planServices, type Roster } from "./services.ts";
 import { type StreetPlan, Streets } from "./streets.ts";
@@ -58,18 +58,22 @@ describe.each(TOWNS)("the timetable around an office with %i rooms and the quart
         const reading = recording.read(since);
         return [{ ...enter(route, build), ...reading, segment: route.segmentAt(reading.at), service: i }];
       });
-      const bodies = movers.map((mover) => {
+      const bodies = movers.flatMap((mover) => {
         const { route, build, at, speed, segment, service } = mover;
-        const axle = -build.length * 0.28;
+        const { name } = roster.vehicles[roster.services[service]!.vehicle]!;
+        const [length, sections] = name === TRAM ? [TRAM_SECTION.length, TRAM_COACHES.map(({ ahead }) => ahead)] : [build.length, [0]];
+        const axle = -length * 0.28;
         lookAround(mover, movers);
         const aside = asideFor(mover);
-        const { x, z, yaw } = route.path.pointAt(at + axle);
-        const body = { x: x - Math.sin(yaw) * axle + Math.cos(yaw) * aside, z: z - Math.cos(yaw) * axle - Math.sin(yaw) * aside, yaw, halfLength: build.length / 2, halfWidth: build.halfWidth };
-        return { ...body, name: `${roster.vehicles[roster.services[service]!.vehicle]!.name}#${service} on ${segment.id} at ${at.toFixed(1)} v${speed.toFixed(1)}` };
+        return sections.map((ahead) => {
+          const { x, z, yaw } = route.path.pointAt(at + ahead + axle);
+          const body = { x: x - Math.sin(yaw) * axle + Math.cos(yaw) * aside, z: z - Math.cos(yaw) * axle - Math.sin(yaw) * aside, yaw, halfLength: length / 2, halfWidth: build.halfWidth };
+          return { ...body, service, name: `${name}#${service} on ${segment.id} at ${at.toFixed(1)} v${speed.toFixed(1)}` };
+        });
       });
       bodies.forEach((one, k) => {
         for (const other of bodies.slice(k + 1)) {
-          if (Math.hypot(one.x - other.x, one.z - other.z) > one.halfLength + other.halfLength) continue;
+          if (one.service === other.service || Math.hypot(one.x - other.x, one.z - other.z) > one.halfLength + other.halfLength) continue;
           const gap = gapBetween(one, other);
           if (gap < 0) touching.push(`${time.toFixed(1)} s: ${one.name} / ${other.name} by ${(-gap).toFixed(2)} m`);
         }

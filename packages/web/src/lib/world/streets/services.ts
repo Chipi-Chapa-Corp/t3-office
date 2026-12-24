@@ -119,7 +119,7 @@ function wander({ plan }: Streets, entry: number, rnd: () => number): number[] {
     const goesOn = !endsAt(lane, junction);
     if (goesOn && (travelled > LONGEST_DETOUR || rnd() < STRAIGHT_SHARE)) continue;
     const side = rnd() < 0.5 ? 1 : -1;
-    const turning = (way: number) => plan.lanes.findIndex((other) => crosses(other, junction) && !endsAt(other, junction) && Math.sin(laneYaw(other, junction) - laneYaw(lane, junction)) * way > 0.5);
+    const turning = (way: number) => plan.lanes.findIndex((other, i) => !lanes.includes(i) && crosses(other, junction) && !endsAt(other, junction) && Math.sin(laneYaw(other, junction) - laneYaw(lane, junction)) * way > 0.5);
     const next = turning(side) >= 0 ? turning(side) : goesOn ? -1 : turning(-side);
     if (next < 0) continue;
     from = alongLane(plan.lanes[next]!, junction);
