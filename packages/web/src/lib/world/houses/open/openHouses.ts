@@ -6,7 +6,7 @@ import { SHOP } from "../../shopPlan.ts";
 import type { RoomLamp } from "../../shopRooms.ts";
 import { joineryOf } from "../../site.ts";
 import { floorHouse } from "../houseFloors.ts";
-import { type Doorway, type HousePlan, PARTITION, THICK } from "../housePlan.ts";
+import { type Doorway, type Flat, type HousePlan, PARTITION, THICK } from "../housePlan.ts";
 import { REVEAL } from "../house.ts";
 import { HOUSES, type Tenants } from "./addresses.ts";
 import { HouseDoor } from "./houseDoor.ts";
@@ -73,10 +73,10 @@ export class OpenHouse {
     return stair.halls.filter((hall) => hall.storey === storey).map(({ x0, x1, z0, z1 }) => ({ ...lamp, ...toWorldSpot(this.building, (x0 + x1) / 2, (z0 + z1) / 2), y: BLOCK_Y + y + height - under }));
   }
 
-  stepDoors(actors: readonly DoorActorProximity[], dt: number): void {
+  stepDoors(actors: readonly DoorActorProximity[], isLocked: (flat: Flat) => boolean, dt: number): void {
     this.entrance.step(actors, dt);
-    this.plan.flats.forEach(({ id }, i) => {
-      if (this.tenants[id]) this.flatDoors[i]!.step(actors, dt);
+    this.plan.flats.forEach((flat, i) => {
+      if (this.tenants[flat.id]) this.flatDoors[i]!.step(isLocked(flat) ? [] : actors, dt);
     });
   }
 
@@ -113,8 +113,8 @@ export class OpenHouses {
     return toWorldSpot(now, across, out);
   }
 
-  stepDoors(actors: readonly DoorActorProximity[], dt: number): void {
-    for (const house of this.list) house.stepDoors(actors, dt);
+  stepDoors(actors: readonly DoorActorProximity[], isLocked: (flat: Flat) => boolean, dt: number): void {
+    for (const house of this.list) house.stepDoors(actors, isLocked, dt);
   }
 
   #at<T>(x: number, z: number, y: number, read: (house: OpenHouse, storey: number) => T): T | null {

@@ -1,18 +1,22 @@
 import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
+import { KNOCKING } from "../homes/fittings/rings.ts";
 import { onRelease } from "../releases.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { ThingHint } from "../things/thingHands.ts";
 import type { Fixture } from "../world/kitBatch.ts";
+import { toLocalSpot, toWorldSpot } from "../world/plan.ts";
 import type { TownSeat } from "../world/seats.ts";
-import type { Shop } from "../world/shopPlan.ts";
-import { collideDoorway } from "../world/solids.ts";
-import { venueOf } from "./index.ts";
-import { type LivingVenue, raiseVenue, roomOf, type VenueFrame } from "./livingVenue.ts";
+import { ARM, type LivingVenue, raiseVenue, type VenueFrame, type Visitor } from "./livingVenue.ts";
+import { isWithin, type Premises } from "./premises.ts";
+import type { Deed } from "./venue.ts";
 import { VenuePackage } from "./venuePackage.ts";
 
-const REACH = { open: 45, close: 70 } as const;
+const IN_THE_STREET = { open: 45, close: 70 } as const;
+const IN_THE_HOUSE = { open: 14, close: 24 } as const;
+const STOREY_APART = 2;
+const KNOCK = { height: 1.35, answeredAfter: 1.1, staysOpenFor: 20, heardWithin: 12 } as const;
 
 const packages = new Map<string, VenuePackage>();
 
@@ -21,38 +25,93 @@ onRelease(() => {
   packages.clear();
 });
 
-const isUnpacked = (name: string): boolean => Boolean(packages.get(name)?.opened);
+const isUnpacked = (folder: string): boolean => Boolean(packages.get(folder)?.opened);
 
-interface Address {
-  readonly name: string;
-  readonly shop: Shop;
-  readonly doorway: Collider;
+type FoundDeed = ReturnType<LivingVenue["deedNear"]>;
+
+class Address {
   readonly wasReady: boolean;
-  raising: ReturnType<typeof raiseVenue> | null;
-  living: LivingVenue | null;
+  raising: ReturnType<typeof raiseVenue> | null = null;
+  living: LivingVenue | null = null;
+  isAdmitting: boolean;
+  #heardAt: number | null = null;
+
+  constructor(readonly premises: Premises) {
+    this.wasReady = isUnpacked(premises.folder);
+    this.isAdmitting = premises.knockAt === null;
+  }
+
+  get isLocked(): boolean {
+    return !this.living || !this.isAdmitting;
+  }
+
+  get reach(): typeof IN_THE_STREET | typeof IN_THE_HOUSE {
+    return this.premises.knockAt ? IN_THE_HOUSE : IN_THE_STREET;
+  }
+
+  get #note(): string {
+    return `${this.premises.name}-${this.premises.room.seed}-door`;
+  }
+
+  awayFrom({ x, z }: Pick<THREE.Vector3, "x" | "z">): number {
+    return Math.hypot(this.premises.stance.x - x, this.premises.stance.z - z);
+  }
+
+  holds({ x, y, z }: Pick<THREE.Vector3, "x" | "y" | "z">): boolean {
+    const { stance, room } = this.premises;
+    const { across, out } = toLocalSpot(stance, x, z);
+    return Math.abs(y - stance.y) < STOREY_APART && isWithin(room.parts, across, out);
+  }
+
+  answer({ benches, clock, visitors, focus, sounds }: Pick<VenueFrame, "benches" | "clock" | "focus" | "sounds"> & { readonly visitors: readonly Visitor[] }): boolean {
+    const { knockAt, stance } = this.premises;
+    if (!knockAt) return true;
+    const knocked = benches.get(this.#note);
+    const since = knocked ? clock - knocked.at / 1000 : Infinity;
+    if (knocked && knocked.at !== this.#heardAt && since < KNOCK.answeredAfter) {
+      const volume = 1 - Math.hypot(focus.x - stance.x, focus.y - stance.y, focus.z - stance.z) / KNOCK.heardWithin;
+      if (volume > 0) sounds.play(KNOCKING, volume);
+      this.#heardAt = knocked.at;
+    }
+    const isSomebodyIn = visitors.some(({ spot }) => this.holds(spot));
+    this.isAdmitting = isSomebodyIn || (since > KNOCK.answeredAfter && since < KNOCK.staysOpenFor);
+    return isSomebodyIn || since < KNOCK.staysOpenFor;
+  }
+
+  knock(feet: THREE.Vector3, benches: BenchStore): FoundDeed {
+    const { knockAt, stance } = this.premises;
+    if (!knockAt || !this.isLocked || this.holds(feet) || Math.abs(feet.y - stance.y) > STOREY_APART) return null;
+    const { x, z } = toWorldSpot(stance, knockAt.x, knockAt.z);
+    const away = Math.hypot(x - feet.x, z - feet.z);
+    if (away > ARM) return null;
+    const deed: Deed = { at: [knockAt.x, KNOCK.height, knockAt.z], verb: "Knock", press: () => benches.work(this.#note, "knock") };
+    return { ...deed, away, hint: { at: [x, stance.y + KNOCK.height, z], keys: [["E", deed.verb]] } };
+  }
 }
 
 export class Venues implements Fixture {
   readonly root = new THREE.Group();
   readonly #addresses: readonly Address[];
+  #benches: BenchStore | null = null;
 
-  constructor(shops: readonly Shop[]) {
-    this.#addresses = shops.flatMap((shop) => {
-      const front = venueOf(shop.trade);
-      return front ? [{ name: front.name, shop, doorway: collideDoorway(shop), wasReady: isUnpacked(front.name), raising: null, living: null }] : [];
-    });
+  constructor(premises: readonly Premises[]) {
+    this.#addresses = premises.map((own) => new Address(own));
   }
 
-  isAtHand(shop: Shop): boolean {
-    return this.#addresses.some((address) => address.shop === shop && isUnpacked(address.name));
+  isAtHand(key: object): boolean {
+    return this.#addresses.some(({ premises }) => premises.key === key && isUnpacked(premises.folder));
   }
 
-  isLocked(shop: Shop): boolean {
-    return this.#addresses.some((address) => address.shop === shop && !address.living);
+  isLocked(key: object): boolean {
+    return this.#addresses.some((address) => address.premises.key === key && address.isLocked);
   }
 
-  livingIn(shop: Shop): LivingVenue | null {
-    return this.#addresses.find((address) => address.shop === shop)?.living ?? null;
+  livingIn(key: object): LivingVenue | null {
+    return this.#addresses.find(({ premises }) => premises.key === key)?.living ?? null;
+  }
+
+  livingAt(spot: Pick<THREE.Vector3, "x" | "y" | "z">): LivingVenue | null {
+    return this.#addresses.find((address) => address.living && address.holds(spot))?.living ?? null;
   }
 
   get colliders(): readonly Collider[] {
@@ -60,15 +119,17 @@ export class Venues implements Fixture {
   }
 
   collidersNear(x: number, z: number): readonly Collider[] {
-    return this.#addresses.flatMap(({ living, doorway }) => living?.colliders.around(x / WORLD_SCALE, z / WORLD_SCALE) ?? [doorway]);
+    return this.#addresses.flatMap(({ living, isLocked, premises }) => [...(living?.colliders.around(x / WORLD_SCALE, z / WORLD_SCALE) ?? []), ...(isLocked ? [premises.doorway] : [])]);
   }
 
   seatOf(id: string): TownSeat | null {
     return this.#living.map(({ seats }) => seats.get(id)).find((seat) => seat !== null) ?? null;
   }
 
-  deedNear(feet: THREE.Vector3, facing: number): ReturnType<LivingVenue["deedNear"]> {
-    return this.#living.map((living) => living.deedNear(feet, facing)).find((deed) => deed !== null) ?? null;
+  deedNear(feet: THREE.Vector3, facing: number): FoundDeed {
+    const [benches, addresses] = [this.#benches, this.#addresses];
+    if (!benches) return null;
+    return addresses.map((address) => address.living?.deedNear(feet, facing) ?? address.knock(feet, benches)).find((deed) => deed !== null) ?? null;
   }
 
   hintInSeat(id: string): ThingHint | null {
@@ -88,17 +149,17 @@ export class Venues implements Fixture {
   }
 
   step(frame: VenueFrame): void {
-    const awayFrom = ({ shop }: Address) => Math.hypot(shop.x - frame.focus.x, shop.z - frame.focus.z);
-    for (const address of this.#addresses) if (awayFrom(address) > REACH.close) this.#close(address);
-    for (const [name, delivery] of packages) {
-      const isWanted = this.#addresses.some((address) => address.name === name && awayFrom(address) < REACH.close);
+    this.#benches = frame.benches;
+    for (const address of this.#addresses) if (address.awayFrom(frame.focus) > address.reach.close) this.#close(address);
+    for (const [folder, delivery] of packages) {
+      const isWanted = this.#addresses.some((address) => address.premises.folder === folder && address.awayFrom(frame.focus) < address.reach.close);
       if (isWanted && !delivery.isWorthRetrying) continue;
       delivery.dispose();
-      packages.delete(name);
+      packages.delete(folder);
     }
-    const awaited = this.#addresses.filter((address) => !address.living && awayFrom(address) < REACH.open).toSorted((a, b) => awayFrom(a) - awayFrom(b));
-    for (const { name } of awaited) if (!packages.has(name)) packages.set(name, new VenuePackage(name));
-    this.#prepareNext(awaited, frame.benches);
+    const near = this.#addresses.filter((address) => address.awayFrom(frame.focus) < address.reach.open).toSorted((a, b) => a.awayFrom(frame.focus) - b.awayFrom(frame.focus));
+    for (const { living, premises } of near) if (!living && !packages.has(premises.folder)) packages.set(premises.folder, new VenuePackage(premises.folder));
+    this.#prepareNext(near.filter((address) => address.answer(frame) && !address.living), frame.benches);
     for (const living of this.#living) living.step(frame);
   }
 
@@ -112,10 +173,11 @@ export class Venues implements Fixture {
 
   #prepareNext(awaited: readonly Address[], benches: BenchStore): void {
     for (const address of awaited) {
-      const delivery = packages.get(address.name)!;
+      const { name, folder, stance, room } = address.premises;
+      const delivery = packages.get(folder)!;
       if (delivery.unpack()) return;
       if (!delivery.opened) continue;
-      address.raising ??= raiseVenue(address.name, address.shop, roomOf(address.shop), delivery.opened, benches);
+      address.raising ??= raiseVenue(name, stance, room, delivery.opened, benches);
       let raised = address.raising.next();
       while (address.wasReady && !raised.done) raised = address.raising.next();
       if (!raised.done) return;

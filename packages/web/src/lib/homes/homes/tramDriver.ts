@@ -52,7 +52,6 @@ export function tramDriver(windows: readonly Window[]): Household {
   const depot = FLEET.map((tint, i) => against(living, "back", 3.62 + (i % 3) * 0.38, "tram_model", { up: 1.3 + DISPLAY.rows[Math.floor(i / 3)]!, out: DISPLAY.deep / 2, tint }));
   const hung = (x: number, z: number, tint: number, strength: number, reach: number, handle: Vec) => lamp(put("home_ceiling_lamp", x, z, { up: CEILING.storey, tint }), glow(x, 1.95, z, WARM, strength, reach), handle);
   return {
-    keeper: { at: [0.2, 0, -1.7], turn: 2.6 },
     fittings: {
       line: lineFour(LINE_FOUR, STOP_ON_THE_LINE, { stool: put("tram_stool", 1.98, -0.92, { turn: Math.PI }), crank, gong: against(living, "street", 2.755, "tram_gong", { up: 1.6 }).at }, [2.75, 1.4, -3.25], map, depot, [2.2, 1.5, -3.4]),
       track: stand(...LINE_FOUR.lay(windows, PARTITIONS)),
@@ -66,7 +65,7 @@ export function tramDriver(windows: readonly Window[]): Household {
       tickets: ticketBoard(against(living, "street", 3.2, "tram_tickets", { up: 1.72 }), 6),
       motor: testBench(against(living, "street", 4.12, "tram_open", { up: 0.776, out: 0.36, turn: 0.12, scale: [1.1, 1.1, 1.1] }), [-0.85, 0.9, -1]),
       paint: paintJob(against(living, "street", 3.74, "tram_shell", { up: 0.768, out: 0.44, turn: -0.5, scale: [1.1, 1.1, 1.1] }), FLEET, [-0.25, 0.9, -1]),
-      desk: stand(put("home_table", 3.02, -2.02, { turn: HALF_PI, scale: [0.42, 0.88, 0.8] }), against(living, "back", 1.975, "tram_rail", { up: 1.72 }), against(living, "back", 4, "tram_display", { up: 1.3 }), put("home_rug", 0.75, -2.35, { tint: GREEN, scale: [1.15, 1, 1] }), put("home_door", -1.55, -3.2, { turn: HALF_PI, tint: GREEN })),
+      desk: stand(put("home_table", 3.02, -2.02, { turn: HALF_PI, scale: [0.42, 0.88, 0.8] }), against(living, "back", 1.975, "tram_rail", { up: 1.72 }), against(living, "back", 4, "tram_display", { up: 1.3 }), put("home_rug", 0.75, -2.35, { tint: GREEN, scale: [1.15, 1, 1] })),
       things: stand(
         put("home_mug", 2.94, -1.94, { up: 0.665, tint: GREEN }),
         against(living, "back", 1.95, "tram_uniform", { up: 1.7, out: 0.04 }),

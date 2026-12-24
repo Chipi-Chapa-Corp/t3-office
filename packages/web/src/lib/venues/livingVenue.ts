@@ -1,19 +1,23 @@
-import { BODY_SLAB, type Collider, placeSolids, TOWN_SEAT } from "@t3-office/protocol";
+import { BODY_SLAB, type Collider, placeSolids, raiseCollider, TOWN_SEAT } from "@t3-office/protocol";
 import * as THREE from "three";
 import type { BenchStore } from "../benchStore.ts";
 import { ColliderField } from "../colliderField.ts";
 import type { Skeleton } from "../people/skeleton.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import type { ThingHint } from "../things/thingHands.ts";
+import type { RaisedBlock } from "../world/architecture.ts";
 import type { KeeperPose } from "../world/keeper.ts";
-import { type Fixture, KitBatch } from "../world/kitBatch.ts";
+import { type Fixture, KitBatch, kitUniforms } from "../world/kitBatch.ts";
+import { BLOCK_Y } from "../world/levels.ts";
 import { type Placement, type Stance, toLocalSpot, toWorldSpot } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { TownSeats } from "../world/seats.ts";
-import { SHOP, type Shop } from "../world/shopPlan.ts";
 import type { RoomLamp } from "../world/shopRooms.ts";
+import { Site } from "../world/site.ts";
 import { collideKeeper } from "../world/solids.ts";
+import { wrapTown } from "../world/townMesh.ts";
 import { glazeRoom } from "./panes.ts";
+import { isWithin } from "./premises.ts";
 import type { Deed, Furnishing, Guest, LiveRoom, Moment, Piece, Ring, Room, Running } from "./venue.ts";
 import type { OpenVenue } from "./venuePackage.ts";
 
@@ -24,6 +28,7 @@ const REACHES = { down: 0.3, up: 2.2 } as const;
 const TURNING_ROUND = 0.3;
 const ABOVE_THE_SEAT = 1.35;
 const PLAIN = 0xffffff;
+const UNDERFOOT = 0.5;
 
 export interface Visitor {
   readonly id: string;
@@ -39,10 +44,6 @@ export interface VenueFrame extends Pick<Moment, "dt" | "clock" | "hour" | "day"
   readonly benches: BenchStore;
 }
 
-export function roomOf({ halfWidth, back, doorX, decor, building }: Shop): Room {
-  return { halfWidth, back, front: SHOP.front, height: SHOP.height - SHOP.floor, doorX, paint: decor.paint, seed: building.seed };
-}
-
 export function standPiece(shop: Stance, { at: [across, up, out], turn = 0, scale = [1, 1, 1], ...piece }: Piece): Placement {
   return { ...piece, ...toWorldSpot(shop, across, out), y: shop.y + up, rotY: shop.rotY + turn, scale, isShadowless: true };
 }
@@ -56,31 +57,53 @@ export function collidePieces(shop: Stance, pieces: readonly Piece[], solids: Op
   });
 }
 
+function standWalls(stance: Stance, block: RaisedBlock): Fixture {
+  const root = wrapTown([block]);
+  root.position.set(stance.x, stance.y, stance.z);
+  root.rotation.y = stance.rotY;
+  return { root, dispose: () => root.traverse((part) => part instanceof THREE.Mesh && part.geometry.dispose()) };
+}
+
+function catchSun(stance: Stance, letSunIn: NonNullable<OpenVenue["venue"]["letSunIn"]>): Fixture {
+  const site = new Site();
+  site.clear(0, 0);
+  const { x, y, z } = kitUniforms.uSunward.value;
+  const facing = toLocalSpot({ x: 0, z: 0, rotY: stance.rotY }, x, z);
+  letSunIn(site, { x: facing.across, y, z: facing.out });
+  return standWalls(stance, { x: 0, z: 0, stone: site.stone.pack(), glass: site.glass.outline(), shade: site.shade.outline(), outdoors: [] });
+}
+
 interface Fitted {
   readonly furnishing: Furnishing;
   readonly placements: readonly Placement[];
   readonly batch: KitBatch;
-  readonly glass: Fixture;
+  readonly around: readonly Fixture[];
   readonly colliders: readonly Collider[];
 }
 
-export function* raiseVenue(name: string, stance: Stance, room: Room, { venue, kit, solids }: OpenVenue, benches: BenchStore): Generator<void, LivingVenue> {
+export function* raiseVenue(name: string, stance: Stance, room: Room, { venue, kit, solids, walls }: OpenVenue, benches: BenchStore): Generator<void, LivingVenue> {
   const furnishing = venue.furnish(room);
   const { pieces, moving, panes } = furnishing;
   const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(stance, piece));
   yield;
   const batch = new KitBatch(kit, placements, "shop");
   yield;
-  const glass = glazeRoom(stance, panes);
+  const around = [glazeRoom(stance, panes)];
   yield;
-  const colliders = collidePieces(stance, pieces, solids);
+  if (walls) around.push(standWalls(stance, walls.block));
   yield;
-  return new LivingVenue(name, stance, room, { furnishing, placements, batch, glass, colliders }, venue, benches);
+  if (venue.letSunIn) around.push(catchSun(stance, venue.letSunIn));
+  yield;
+  const { x, y, z, rotY } = stance;
+  const inner = walls ? placeSolids([{ model: "walls", x, y, z, rotY, sx: 1, sy: 1, sz: 1 }], { walls: walls.solids }) : [];
+  const colliders = [...collidePieces(stance, pieces, solids), ...inner].map((collider) => (walls ? raiseCollider(collider, y - BLOCK_Y) : collider));
+  yield;
+  return new LivingVenue(name, stance, room, { furnishing, placements, batch, around, colliders }, venue, benches);
 }
 
 export class LivingVenue {
   readonly root = new THREE.Group();
-  readonly post: Stance;
+  readonly post: Stance | null;
   readonly seats: TownSeats;
   readonly colliders: ColliderField;
   readonly #name: string;
@@ -97,18 +120,18 @@ export class LivingVenue {
   #bends = new Map<string, (skeleton: Skeleton) => void>();
   #direction: { readonly spot: Stance; readonly pose: KeeperPose } | null = null;
 
-  constructor(name: string, stance: Stance, room: Room, { furnishing, placements, batch, glass, colliders }: Fitted, venue: OpenVenue["venue"], benches: BenchStore) {
+  constructor(name: string, stance: Stance, room: Room, { furnishing, placements, batch, around, colliders }: Fitted, venue: OpenVenue["venue"], benches: BenchStore) {
     const { pieces, moving, seats, keys, keeper, lights } = furnishing;
     this.#name = `${name}-${room.seed}`;
     this.#stance = stance;
     this.#room = room;
     this.#benches = benches;
     this.#keys = keys;
-    this.#fixtures = [batch, glass];
+    this.#fixtures = [batch, ...around];
     this.#lamps = lights.map(({ at, ...light }) => ({ ...light, ...this.#toWorld(at) }));
-    this.post = { ...this.#toWorld(keeper.at), rotY: stance.rotY + keeper.turn };
+    this.post = keeper && { ...this.#toWorld(keeper.at), rotY: stance.rotY + keeper.turn };
     this.seats = new TownSeats(placements, seats, `${TOWN_SEAT}${this.#name}-`);
-    this.colliders = new ColliderField([...colliders, collideKeeper(this.post)]);
+    this.colliders = new ColliderField([...colliders, ...(this.post ? [collideKeeper(this.post)] : [])]);
     this.root.add(...this.#fixtures.map(({ root }) => root));
     this.#running = venue.run(this.#open(batch, pieces.length, moving));
   }
@@ -139,7 +162,9 @@ export class LivingVenue {
   }
 
   deedNear(feet: THREE.Vector3, facing: number): (Deed & { readonly hint: ThingHint; readonly away: number }) | null {
-    const [across, up, out] = this.#inRoom(feet);
+    const spot = this.#inRoom(feet);
+    if (!this.#isInside(spot)) return null;
+    const [across, up, out] = spot;
     const ahead = facing - this.#stance.rotY;
     const away = ({ at }: Deed) => Math.hypot(at[0] - across, at[2] - out);
     const isAtHand = (deed: Deed) => away(deed) < ARM && deed.at[1] > up - REACHES.down && deed.at[1] < up + REACHES.up;
@@ -226,7 +251,7 @@ export class LivingVenue {
     return [across, y - this.#stance.y, out];
   }
 
-  #isInside([across, , out]: Vec): boolean {
-    return Math.abs(across) < this.#room.halfWidth && out > this.#room.back && out < this.#room.front;
+  #isInside([across, up, out]: Vec): boolean {
+    return up > -UNDERFOOT && up < this.#room.height && isWithin(this.#room.parts, across, out);
   }
 }

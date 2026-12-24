@@ -6,7 +6,6 @@ export interface Fitting extends Omit<Furnishing, "keeper"> {
 
 export interface Household {
   readonly fittings: Readonly<Record<string, Fitting>>;
-  readonly keeper: Furnishing["keeper"];
 }
 
 export const STILL: Fitting = { pieces: [], moving: {}, panes: [], seats: {}, keys: {}, lights: [], run: () => () => undefined };
@@ -28,7 +27,7 @@ function narrowTo(live: LiveRoom, key: string, firstLight: number): LiveRoom {
   };
 }
 
-export function moveIn({ fittings, keeper }: Household): Venue {
+export function moveIn({ fittings }: Household): Venue {
   const own = Object.entries(fittings);
   const all = own.map(([, fitting]) => fitting);
   return {
@@ -38,7 +37,7 @@ export function moveIn({ fittings, keeper }: Household): Venue {
       panes: all.flatMap(({ panes }) => panes),
       seats: Object.assign({}, ...all.map(({ seats }) => seats)),
       keys: Object.assign({}, ...all.map(({ keys }) => keys)),
-      keeper,
+      keeper: null,
       lights: all.flatMap(({ lights }) => lights),
     }),
     run(live): Running {

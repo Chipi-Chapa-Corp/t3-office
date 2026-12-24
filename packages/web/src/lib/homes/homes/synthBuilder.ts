@@ -39,7 +39,6 @@ export function synthBuilder(): Household {
   const partsCabinet = against(studio, "back", 0.52, "synth_drawers");
   const board = beside(desk, [-0.12, 0.89, 0.1]);
   return {
-    keeper: { at: [1.45, 0, -2.75], turn: -1.9 },
     fittings: {
       loop: sequencer({
         pads: Array.from({ length: STEP_PADS }, (_, i) => against(studio, "right", 1.89 + (i - 3.5) * 0.136, "synth_pad", { out: 0.3, up: 0.79 })),
@@ -63,7 +62,6 @@ export function synthBuilder(): Household {
         desk,
         put("synth_crate", 0.75, -3.25, { turn: 0.24 }),
         put("home_rug", 0.8, -2.1, { tint: 0x8a3a5c, scale: [1.3, 1, 1.5] }),
-        put("home_door", -1.55, -3.2, { turn: HALF_PI, tint: 0x40a89a }),
       ),
       parts: partsWall(partsCabinet, (nth) => beside(partsCabinet, [((nth % 6) / 6 - 5 / 12) * 0.58, 0.07 + Math.floor(nth / 6) * 0.115, 0.236]), 60, beside(partsCabinet, [0.1, 0.8, 0.4])),
       mat: doormat(put("home_doormat", -1.02, -3.2, { turn: HALF_PI })),

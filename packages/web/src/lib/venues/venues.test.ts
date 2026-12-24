@@ -17,7 +17,8 @@ import { toWorldSpot } from "../world/plan.ts";
 import type { Shop } from "../world/shopPlan.ts";
 import { VoxelShade } from "../world/voxelShade.ts";
 import { VENUES } from "./index.ts";
-import { collidePieces, raiseVenue, roomOf, type VenueFrame } from "./livingVenue.ts";
+import { collidePieces, raiseVenue, type VenueFrame } from "./livingVenue.ts";
+import { premisesOf, roomOf } from "./premises.ts";
 import type { Deed, LiveRoom, Moment, Piece, Recipes, Room, Venue, VenuePack } from "./venue.ts";
 import { Venues } from "./venues.ts";
 
@@ -120,7 +121,7 @@ describe.each(VENUES.map(({ name, trade }) => [name, trade] as const))("the venu
     const reached = findReachable(shop, [...wallsOf(shop), ...own]);
     const nearest = ([across, , out]: Piece["at"]) => Math.min(...reached.map(([x, z]) => Math.hypot(x - across, z - out)));
     for (const { asset, at } of pieces.filter(({ asset }) => asset in seats)) expect(nearest(at), asset).toBeLessThan(ARM);
-    expect(nearest(keeper.at), "the keeper").toBeLessThan(ARM + 0.6);
+    expect(nearest(keeper!.at), "the keeper").toBeLessThan(ARM + 0.6);
     const { x, z } = toWorldSpot(shop, keeper.at[0], keeper.at[2]);
     expect(Math.min(...own.map((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE))).toBeGreaterThan(0.16);
   });
@@ -132,7 +133,7 @@ describe.each(VENUES.map(({ name, trade }) => [name, trade] as const))("the venu
     const room = roomOf(shop);
     const offered: Deed[] = [];
     venue.run({ ...stubRoom(room), offer: (deed) => offered.push(deed) }).step({ dt: 1 / 60, clock: 100, hour: 12, day: 1, guests: [], held: new Set() });
-    const raising = raiseVenue(name, shop, room, { venue, kit: new Kit(kit), solids }, frameAt(shop, 0).benches);
+    const raising = raiseVenue(name, shop, room, { venue, kit: new Kit(kit), solids, walls: null }, frameAt(shop, 0).benches);
     let raised = raising.next();
     while (!raised.done) raised = raising.next();
     const living = raised.value;
@@ -175,7 +176,7 @@ describe("the venues of the town", () => {
     const shop = shopOf(trade);
     const fetched = vi.fn(async () => new Response(packs.get(name)!.bytes.slice(0)));
     vi.stubGlobal("fetch", fetched);
-    const town = new Venues([shop]);
+    const town = new Venues(premisesOf([shop]));
     const frame = (away: number) => frameAt(shop, away);
     town.step(frame(80));
     expect(fetched).not.toHaveBeenCalled();
@@ -192,7 +193,7 @@ describe("the venues of the town", () => {
     expect(town.isLocked(shop)).toBe(false);
     expect(town.root.children).toHaveLength(1);
     town.dispose();
-    const rebuilt = new Venues([shop]);
+    const rebuilt = new Venues(premisesOf([shop]));
     rebuilt.step(frame(20));
     expect(rebuilt.livingIn(shop)).not.toBeNull();
     expect(fetched).toHaveBeenCalledTimes(1);

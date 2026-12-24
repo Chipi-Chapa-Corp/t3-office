@@ -250,16 +250,6 @@ function doormat(a: Carver): void {
   a.box([0.62, 0.34, 0.004], [0, 0, 0.021], 0x5c452c);
 }
 
-function flatDoor(a: Carver): void {
-  a.box([0.88, 0.045, 2.02], [0, 0, 1.01], WHITE, 0.006, PAINTED);
-  for (const [z, h] of [[0.5, 0.66], [1.42, 0.9]] as const) for (const x of SIDES) for (const y of SIDES) a.box([0.3, 0.012, h], [x * 0.2, y * 0.026, z], WHITE, 0.005, PAINTED);
-  for (const y of SIDES) {
-    a.cylinder(0.024, 0.012, [0.37, y * 0.022, 1.02], BRASS, 0, 10, { turn: [y * UP, 0, 0] });
-    a.tube([[0.37, y * 0.03, 1.02], [0.37, y * 0.07, 1.02], [0.27, y * 0.07, 1.02]], 0.009, BRASS, 6);
-  }
-  a.cylinder(0.012, 0.01, [0, -0.028, 1.5], BRASS, 0, 8, { turn: [UP, 0, 0] });
-}
-
 function mug(a: Carver): void {
   turned(a, [[0.034, 0], [0.038, 0.085], [0.032, 0.085], [0.03, 0.02], [0, 0.02]], [0, 0, 0], WHITE, 10, PAINTED);
   a.ring(0.024, 0.006, [0.045, 0, 0.045], WHITE, 8, 4, [UP, 0, 0]);
@@ -315,7 +305,6 @@ export const HOME_PROPS: Recipes = {
   home_ceiling_lamp: made(18, ceilingLamp, 0),
   home_geranium: made(19, geranium),
   home_doormat: made(22, doormat, 0),
-  home_door: made(23, flatDoor, 0),
   home_mug: made(24, mug, 0.1),
   home_plates: made(25, plates, 0.1),
   home_shoes: made(26, shoes, 0.2),

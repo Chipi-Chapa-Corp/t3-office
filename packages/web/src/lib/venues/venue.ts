@@ -1,18 +1,31 @@
 import type { Bench, SolidShape } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { RaisedBlock } from "../world/architecture.ts";
 import type { Carver } from "../world/carver.ts";
 import type { KeeperPose } from "../world/keeper.ts";
 import type { PackedKit } from "../world/kitFormat.ts";
-import type { Placement } from "../world/plan.ts";
+import type { Placement, Quad } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import type { SeatPose } from "../world/seatPoses.ts";
+import type { Site } from "../world/site.ts";
 
 export type Recipes = Readonly<Record<string, () => Carver>>;
 
 export interface VenuePack {
   readonly kit: PackedKit;
   readonly solids: Readonly<Record<string, readonly SolidShape[]>>;
+  readonly walls: RaisedWalls | null;
+}
+
+export interface Walls {
+  readonly solids: readonly SolidShape[];
+  raise(site: Site): void;
+}
+
+export interface RaisedWalls {
+  readonly block: RaisedBlock;
+  readonly solids: readonly SolidShape[];
 }
 
 export interface Room {
@@ -23,6 +36,7 @@ export interface Room {
   readonly doorX: number;
   readonly paint: number;
   readonly seed: number;
+  readonly parts: readonly Quad[];
 }
 
 export interface Piece extends Pick<Placement, "pitch" | "roll" | "tint"> {
@@ -59,7 +73,7 @@ export interface Furnishing<Moving extends string = string> {
   readonly panes: readonly Pane[];
   readonly seats: Readonly<Record<string, readonly SeatPose[]>>;
   readonly keys: Readonly<Record<string, readonly SeatKey[]>>;
-  readonly keeper: { readonly at: Vec; readonly turn: number };
+  readonly keeper: { readonly at: Vec; readonly turn: number } | null;
   readonly lights: readonly RoomLight[];
 }
 
@@ -112,5 +126,6 @@ export interface Running {
 
 export interface Venue<Moving extends string = string> {
   furnish(room: Room): Furnishing<Moving>;
+  letSunIn?(site: Site, sun: { readonly x: number; readonly y: number; readonly z: number }): void;
   run(room: LiveRoom<Moving>): Running;
 }

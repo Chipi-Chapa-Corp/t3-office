@@ -7307,7 +7307,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (volume > 0) soundEngine.playShopBell(volume);
         }
         exteriorRef.current?.cellarDoor.step(doorActors, dt);
-        exteriorRef.current?.houses.stepDoors(doorActors, dt);
+        exteriorRef.current?.houses.stepDoors(doorActors, (flat) => exteriorRef.current!.shops.venues.isLocked(flat), dt);
         }
       };
       stepDoorsAndJanitor();
