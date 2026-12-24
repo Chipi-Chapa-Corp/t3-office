@@ -1,10 +1,9 @@
 import { expect, it } from "vitest";
 import { BACK_DOOR, FRONT_DOOR, FREE_WALL, INSIDE, MARKET, NAVE, SIDE_DOOR, STAIR } from "../../../venues/market_hall/marketPlan.ts";
-import type { Building } from "../../plan.ts";
 import { glazeMarketHall, raiseMarketHall } from "./marketHall.ts";
 import { lookAt, range } from "./testing/lookAt.ts";
 
-const HALL: Building = { kind: "market_hall", x: 0, z: 0, rotY: 0, w: MARKET.w, d: MARKET.d, floors: 2, seed: 9, color: 0xa8674f, wall: "brick", style: "loft", roof: "flat", sign: -1 };
+const HALL = { kind: "market_hall", x: 0, z: 0, rotY: 0, w: MARKET.w, d: MARKET.d, floors: 2, seed: 9, color: 0xa8674f, wall: "brick", style: "loft", roof: "flat", sign: -1, address: null } as const;
 const HALF = MARKET.w / 2;
 const OUTSIDE = 6;
 const shell = lookAt(HALL, raiseMarketHall);
