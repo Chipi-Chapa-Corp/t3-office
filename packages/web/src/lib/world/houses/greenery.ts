@@ -17,7 +17,7 @@ export function climbFront(site: Site, { rnd, b }: House, { w, columns }: Front,
   const side = seed < 0.5 ? -1 : 1;
   const strip = (at: number, width: number, y0: number, y1: number) => climb(site, side * at - width / 2, side * at + width / 2, y0, y1, seed);
   const reach = DOOR_ZONE + (b.floors - 1) * STOREY * (0.5 + 0.45 * rnd());
-  strip(w / 2 - pier * 0.3, pier * 0.9, 0, reach);
+  strip(w / 2 - pier * 0.45, pier * 0.9, 0, reach);
   for (let column = 1; column < Math.min(columns, 3); column += 1) strip(w / 2 - column * bay, pier * 1.15, DOOR_ZONE, reach - column * 1.1);
   const across = bay * (1.4 + rnd());
   strip(w / 2 - across / 2, across, DOOR_ZONE - 0.12, DOOR_ZONE + 0.62);
