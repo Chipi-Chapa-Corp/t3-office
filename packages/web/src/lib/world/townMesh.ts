@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { RaisedBlock } from "./architecture.ts";
 import { BOARDS } from "./cityPlan.ts";
 import { cutawayUniforms } from "./cutaway.ts";
+import { houseLights } from "./houseLights.ts";
 import { FACADE_COLOR, FACADE_HEAD } from "./facadeShader.ts";
 import { shopGlass } from "./glass.ts";
 import { kitUniforms } from "./kitBatch.ts";
@@ -61,7 +62,7 @@ export const facadeMaterial = new THREE.MeshStandardMaterial({ roughness: 0.84, 
 const signs = { value: null as THREE.Texture | null };
 facadeMaterial.customProgramCacheKey = () => "world-facade";
 facadeMaterial.onBeforeCompile = (shader) => {
-  Object.assign(shader.uniforms, kitUniforms, cutawayUniforms, windUniforms, { uSigns: signs });
+  Object.assign(shader.uniforms, kitUniforms, cutawayUniforms, houseLights, windUniforms, { uSigns: signs });
   shader.vertexShader = shader.vertexShader
     .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
     .replace("#include <begin_vertex>", VERTEX_BODY);

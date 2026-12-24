@@ -2453,6 +2453,10 @@ export class OfficeSoundEngine {
     if (ctx) void this.#instruments.play(ctx, id, phrase, loudness, (node) => this.#routeOutput(node, true));
   }
 
+  levelInstrument(id: string, loudness: number): void {
+    this.#instruments.level(id, loudness);
+  }
+
   hushInstrument(id: string): void {
     this.#instruments.hush(id);
   }

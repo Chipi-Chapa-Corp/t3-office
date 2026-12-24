@@ -56,7 +56,6 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
 
   insert(source: THREE.BufferGeometry, slot: number, paint: number): BatchItem {
     const range = this.#arena.acquire(source);
-    this.geometry = this.#arena.geometry;
     const item: BatchItem = { slot, paint, source, range, position: this.#items.length };
     this.#items.push(item);
     this.#sortedAt.x = Infinity;
@@ -86,6 +85,8 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
   }
 
   reserve(): void {
+    this.#arena.settle();
+    this.geometry = this.#arena.geometry;
     const length = this.#items.length;
     if (length <= this.#slots.length) return;
     const capacity = Math.max(16, this.#slots.length * 2, length);
