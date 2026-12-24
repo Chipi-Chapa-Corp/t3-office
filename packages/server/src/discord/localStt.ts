@@ -6,6 +6,8 @@ const DEFAULT_STT_MODELS_DIR = "/opt/stt";
 const SPEECH_MODEL = "GigaAM-Dev-Q8_0.gguf";
 const VOICE_ACTIVITY_MODEL = "silero-vad-v6.2-F32.gguf";
 const MAX_THREADS = 4;
+const WARM_UP_SAMPLES = 5 * 16_000;
+const RECOGNITION = { language: "ru", timestamps: "none" } as const;
 
 interface Recognizer {
   readonly speech: Session;
@@ -22,10 +24,13 @@ async function loadRecognizer(): Promise<Recognizer> {
     load(SPEECH_MODEL),
     load(VOICE_ACTIVITY_MODEL),
   ]);
-  return {
-    speech: speechModel.createSession({ nThreads: Math.min(MAX_THREADS, os.availableParallelism()) }),
-    voiceActivity: voiceActivityModel.createVadSession({ nThreads: 1 }),
-  };
+  const speech = speechModel.createSession({
+    nThreads: Math.min(MAX_THREADS, os.availableParallelism()),
+  });
+  const voiceActivity = voiceActivityModel.createVadSession({ nThreads: 1 });
+  const silence = new Float32Array(WARM_UP_SAMPLES);
+  await Promise.all([speech.run(silence, RECOGNITION), voiceActivity.run(silence)]);
+  return { speech, voiceActivity };
 }
 
 function pcm16ToFloat32(pcm16: Uint8Array): Float32Array {
@@ -51,6 +56,6 @@ export async function transcribeSpeechLocally(pcm16: Uint8Array): Promise<string
   const samples = pcm16ToFloat32(pcm16);
   const { segments } = await voiceActivity.run(samples);
   if (segments.length === 0) return "";
-  const { text } = await speech.run(samples, { language: "ru", timestamps: "none" });
+  const { text } = await speech.run(samples, RECOGNITION);
   return text;
 }

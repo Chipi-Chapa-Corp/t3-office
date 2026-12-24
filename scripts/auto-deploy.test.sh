@@ -32,6 +32,7 @@ export GIT_CONFIG_GLOBAL="$WORK_DIR/gitconfig"
 git config --global user.name test
 git config --global user.email test@example.com
 git config --global init.defaultBranch main
+git config --global receive.autoGC false
 git config --global "url.$ORIGIN.insteadOf" "https://github.com/Chipi-Chapa-Corp/t3-office.git"
 
 pass() { echo "PASS: $* ($(grep -o 'live: .*' "$LOG" | sed 's/^live: [0-9a-f]* //' || true))"; }
