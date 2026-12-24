@@ -7,7 +7,7 @@ import { PERF_WORLDS, startPerfOffice } from "./office.ts";
 const { values: options } = parseArgs({
   options: {
     out: { type: "string" },
-    scenes: { type: "string", default: "day,far,night,rain,everyone,artstyle" },
+    scenes: { type: "string", default: "day,far,night,rain,everyone,close" },
     frames: { type: "string", default: "300" },
     chrome: { type: "string" },
   },
@@ -16,7 +16,6 @@ const { values: options } = parseArgs({
 interface PictureScene {
   readonly secondsIntoDay: number;
   readonly wheel: number;
-  readonly isExperimental: boolean;
 }
 
 const RAIN_SEARCH_LIMIT = 200;
@@ -24,12 +23,12 @@ const DAY_SECONDS = 240;
 const FIRST_DAY = 7_380_000;
 const WEATHER_SEED = 12_345;
 const SCENES: Readonly<Record<string, PictureScene>> = {
-  day: { secondsIntoDay: 0, wheel: 0, isExperimental: false },
-  far: { secondsIntoDay: 10, wheel: 700, isExperimental: false },
-  night: { secondsIntoDay: 110, wheel: 200, isExperimental: false },
-  rain: { secondsIntoDay: 30, wheel: 200, isExperimental: false },
-  everyone: { secondsIntoDay: 5, wheel: 2400, isExperimental: false },
-  artstyle: { secondsIntoDay: 0, wheel: 200, isExperimental: true },
+  day: { secondsIntoDay: 0, wheel: 0 },
+  far: { secondsIntoDay: 10, wheel: 700 },
+  night: { secondsIntoDay: 110, wheel: 200 },
+  rain: { secondsIntoDay: 30, wheel: 200 },
+  everyone: { secondsIntoDay: 5, wheel: 2400 },
+  close: { secondsIntoDay: 0, wheel: -300 },
 };
 
 function seededRandom(seed: number): () => number {
@@ -97,7 +96,7 @@ const isRainyAt = (minute: number, seed: number) => {
 };
 
 async function takePicture(name: string): Promise<void> {
-  const { secondsIntoDay, wheel, isExperimental } = SCENES[name]!;
+  const { secondsIntoDay, wheel } = SCENES[name]!;
   Math.random = seededRandom(7);
   crypto.randomInt = (() => WEATHER_SEED) as typeof crypto.randomInt;
   let nowMs = FIRST_DAY * DAY_SECONDS * 1000 + secondsIntoDay * 1000;
@@ -120,7 +119,6 @@ async function takePicture(name: string): Promise<void> {
     if (message.type() === "error" || message.type() === "warning") console.error(name, message.text().slice(0, 400));
   });
   await page.addInitScript("globalThis.__name = (target) => target;");
-  if (isExperimental) await page.addInitScript(() => localStorage.setItem("t3-office:experimental-artstyle", "1"));
   await page.addInitScript(freezeTime, nowMs);
   await page.goto(`http://127.0.0.1:${office.port}/`, { timeout: 30_000 });
   await page.waitForFunction(() => !document.querySelector(".office-loader"), null, { timeout: 60_000 });

@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { DrawBatch } from "../drawBatch.ts";
+import { TABLES_VERTEX } from "../sceneTables.ts";
 import { describeFrameBlock, dropBlockUniforms, type LightCounts } from "./frameBlock.ts";
 
 export interface RawShader {
@@ -135,16 +137,22 @@ export function isLitMaterial(material: THREE.Material): boolean {
   return material instanceof THREE.MeshStandardMaterial || material instanceof THREE.MeshLambertMaterial;
 }
 
+export function hasBatchColors(object: THREE.Object3D): boolean {
+  return object instanceof THREE.BatchedMesh && "_colorsTexture" in object && object._colorsTexture !== null;
+}
+
 function describeVertex(traits: ShaderTraits): string {
   const { geometry, object } = traits;
   const material = traits.material as unknown as Feature;
   const isInstanced = object instanceof THREE.InstancedMesh;
-  const isBatched = "isBatchedMesh" in object;
+  const isBatched = object instanceof THREE.BatchedMesh;
+  const readsTables = object instanceof DrawBatch;
   const hasColors = material.vertexColors === true;
   const hasAlphas = hasColors && geometry.hasAttribute("color") && geometry.getAttribute("color").itemSize === 4;
   return definitions([
-    isBatched && "USE_BATCHING",
-    isBatched && (object as THREE.BatchedMesh & { _colorsTexture: unknown })._colorsTexture !== null && "USE_BATCHING_COLOR",
+    (isBatched || readsTables) && "USE_BATCHING",
+    readsTables && "USE_TABLES",
+    isBatched && hasBatchColors(object) && "USE_BATCHING_COLOR",
     isInstanced && "USE_INSTANCING",
     isInstanced && object.instanceColor !== null && "USE_INSTANCING_COLOR",
     ...describeSharedFeatures(traits),
@@ -175,7 +183,6 @@ function describeFragment(traits: ShaderTraits): string {
   const material = traits.material as unknown as Feature;
   const isAbove = (name: string) => typeof material[name] === "number" && material[name] > 0;
   const hasInstanceColors = object instanceof THREE.InstancedMesh && object.instanceColor !== null;
-  const hasBatchColors = "isBatchedMesh" in object && (object as THREE.BatchedMesh & { _colorsTexture: unknown })._colorsTexture !== null;
   const hasColors = material.vertexColors === true;
   const hasAlphas = hasColors && geometry.hasAttribute("color") && geometry.getAttribute("color").itemSize === 4;
   const mips = environment ? (environment.mipmaps as unknown as readonly { readonly width: number }[]) : [];
@@ -194,7 +201,7 @@ function describeFragment(traits: ShaderTraits): string {
     isAbove("alphaTest") && "USE_ALPHATEST",
     material.alphaHash === true && "USE_ALPHAHASH",
     (hasColors || hasInstanceColors) && "USE_COLOR",
-    (hasAlphas || hasBatchColors) && "USE_COLOR_ALPHA",
+    (hasAlphas || hasBatchColors(object)) && "USE_COLOR_ALPHA",
     material.premultipliedAlpha === true && "PREMULTIPLIED_ALPHA",
     traits.toneMapping !== THREE.NoToneMapping && "TONE_MAPPING",
     material.dithering === true && "DITHERING",
@@ -213,11 +220,22 @@ const LUMINANCE = `float luminance( const in vec3 rgb ) {
   return dot( weights, rgb );
 }`;
 
+const threeChunks: Readonly<Record<string, string | undefined>> = THREE.ShaderChunk;
+const TABLE_CHUNKS: Readonly<Record<string, string>> = {
+  batching_pars_vertex: `#ifdef USE_TABLES${TABLES_VERTEX}\n#else\n${threeChunks.batching_pars_vertex}\n#endif`,
+  batching_vertex: `#ifdef USE_TABLES
+  uvec2 drawn = readDraw();
+  mat4 batchingMatrix = readPlace( drawn.x );
+#else
+${threeChunks.batching_vertex}
+#endif`,
+};
+
 const INCLUDE = /^[ \t]*#include +<([\w\d./]+)>/gm;
 
 function resolveIncludes(source: string): string {
   return source.replace(INCLUDE, (_, name: string) => {
-    const chunk = THREE.ShaderChunk[name as keyof typeof THREE.ShaderChunk];
+    const chunk = TABLE_CHUNKS[name] ?? threeChunks[name];
     if (chunk === undefined) throw new Error(`Unknown shader chunk ${name}`);
     return resolveIncludes(chunk);
   });
@@ -279,7 +297,7 @@ export function describeShader(traits: ShaderTraits, body: RawShader): ShaderDes
       return {
         vertexShader: [
           "#version 300 es",
-          "isBatchedMesh" in traits.object ? "#extension GL_ANGLE_multi_draw : require" : "",
+          traits.object instanceof DrawBatch || traits.object instanceof THREE.BatchedMesh ? "#extension GL_ANGLE_multi_draw : require" : "",
           VERTEX_ALIASES,
           PRECISION,
           shared,

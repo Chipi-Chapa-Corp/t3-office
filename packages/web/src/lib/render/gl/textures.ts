@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RowTexture } from "../rowTexture.ts";
 import type { GlState, WebGL } from "./glState.ts";
 
 interface GpuTexture {
@@ -21,6 +22,8 @@ interface PixelBlock {
   readonly depth: number;
   readonly data: ArrayBufferView | null;
 }
+
+const ROW_UNIT = 0;
 
 type LayeredTexture = THREE.DataArrayTexture;
 
@@ -49,6 +52,29 @@ export class TextureStore {
     const isCurrent = known !== undefined && (known.version === texture.version || texture.isRenderTargetTexture);
     const { handle } = isCurrent ? known : this.#upload(texture, unit);
     this.#state.bindTexture(unit, target, handle);
+  }
+
+  refreshRows(texture: RowTexture): void {
+    if (!texture.hasDirtyRows) return;
+    texture.hasDirtyRows = false;
+    const { dirtyRows, data, rowLength, image } = texture;
+    const known = this.#uploaded.get(texture);
+    if (known === undefined) {
+      dirtyRows.fill(0);
+      return;
+    }
+    const { gl } = this.#state;
+    this.#state.bindTexture(ROW_UNIT, gl.TEXTURE_2D, known.handle);
+    this.#state.activateUnit(ROW_UNIT);
+    this.#resetUnpacking();
+    const { format, type } = data instanceof Float32Array ? { format: gl.RGBA, type: gl.FLOAT } : { format: gl.RG_INTEGER, type: gl.UNSIGNED_INT };
+    for (let first = 0; first < dirtyRows.length; first += 1) {
+      if (dirtyRows[first] === 0) continue;
+      let end = first;
+      while (dirtyRows[end] === 1) dirtyRows[end++] = 0;
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, first, image.width, end - first, format, type, data, first * rowLength);
+      first = end;
+    }
   }
 
   handleOf(texture: THREE.Texture): WebGLTexture {
@@ -272,6 +298,8 @@ function describeFormat(gl: WebGL, texture: THREE.Texture): TextureFormat {
       return { format: gl.RED, type: gl.HALF_FLOAT, internal: gl.R16F };
     case `${THREE.RedIntegerFormat}:${THREE.UnsignedIntType}`:
       return { format: gl.RED_INTEGER, type: gl.UNSIGNED_INT, internal: gl.R32UI };
+    case `${THREE.RGIntegerFormat}:${THREE.UnsignedIntType}`:
+      return { format: gl.RG_INTEGER, type: gl.UNSIGNED_INT, internal: gl.RG32UI };
     case `${THREE.DepthFormat}:${THREE.UnsignedIntType}`:
       return { format: gl.DEPTH_COMPONENT, type: gl.UNSIGNED_INT, internal: gl.DEPTH_COMPONENT24 };
     case `${THREE.DepthFormat}:${THREE.FloatType}`:

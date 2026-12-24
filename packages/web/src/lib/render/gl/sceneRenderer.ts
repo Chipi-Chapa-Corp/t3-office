@@ -1,11 +1,12 @@
 import * as THREE from "three";
+import { DrawBatch } from "../drawBatch.ts";
 import { countLights, FrameBlock, type FrameSurroundings, type SceneLights } from "./frameBlock.ts";
 import { GeometryStore } from "./geometryStore.ts";
 import { GlState, type WebGL } from "./glState.ts";
 import { readerOf } from "./materialReaders.ts";
 import { SceneProgram } from "./program.ts";
 import { reflectanceTable } from "./reflectance.ts";
-import { describeShader, isLitMaterial, type RawShader } from "./shaderSource.ts";
+import { describeShader, hasBatchColors, isLitMaterial, type RawShader } from "./shaderSource.ts";
 import { TargetStore } from "./targets.ts";
 import { TextureStore } from "./textures.ts";
 import type { UniformSlot, UniformValue } from "./uniforms.ts";
@@ -24,7 +25,7 @@ interface MultiDraw {
   ): void;
 }
 
-export interface MultiDrawn {
+interface KitDraws {
   readonly _multiDrawStarts: Int32Array;
   readonly _multiDrawCounts: Int32Array;
   readonly _multiDrawCount: number;
@@ -54,6 +55,7 @@ interface SkinBinding {
   readonly normalMatrix: UniformSlot | null;
   readonly receiveShadow: UniformSlot | null;
   readonly center: UniformSlot | null;
+  readonly firstDraw: UniformSlot | null;
 }
 
 interface MaterialSkins {
@@ -97,7 +99,7 @@ const SHADOW_SIDES: Readonly<Record<THREE.Side, THREE.Side>> = {
 
 const EMPTY_SCENE = new THREE.Scene();
 const SHADOW_VARIANT_TARGET = new THREE.WebGLRenderTarget(1, 1);
-const OBJECT_UNIFORMS: ReadonlySet<string> = new Set(["modelMatrix", "normalWorldMatrix", "receiveShadow", "center"]);
+const OBJECT_UNIFORMS: ReadonlySet<string> = new Set(["modelMatrix", "normalWorldMatrix", "receiveShadow", "center", "firstDraw"]);
 const NO_LIGHTS: SceneLights = { directional: [], point: [], hemisphere: [], shadowed: [], ambient: [] };
 const NO_TURN = new THREE.Euler();
 const NO_GROUPS: readonly THREE.GeometryGroup[] = [];
@@ -135,8 +137,8 @@ function isDrawable(object: THREE.Object3D): object is Drawable {
   );
 }
 
-function isMultiDrawn(object: THREE.Object3D): object is Drawable & MultiDrawn {
-  return "isBatchedMesh" in object;
+function drawsOf(object: Drawable): KitDraws {
+  return object as unknown as KitDraws;
 }
 
 function hasInstanceColors(object: THREE.Object3D): boolean {
@@ -147,8 +149,9 @@ function describeShape(object: Drawable): string {
   const { attributes } = object.geometry as THREE.BufferGeometry;
   return [
     object.type,
-    "isWorldPlaced" in object,
-    isMultiDrawn(object) && object._colorsTexture !== null,
+    object instanceof DrawBatch,
+    object instanceof THREE.BatchedMesh,
+    hasBatchColors(object),
     hasInstanceColors(object),
     "normal" in attributes,
     "uv" in attributes,
@@ -362,6 +365,7 @@ export class SceneRenderer {
     const lights = this.#collect(scene, camera);
     if (scene instanceof THREE.Scene) {
       if (this.shadowMap.needsUpdate) this.#drawShadows(camera, lights);
+      this.#refreshTables(scene.children);
       const { background } = scene;
       if (background instanceof THREE.Color) this.#clear(true, true, background.r, background.g, background.b, 1);
       else if (this.autoClear) this.clear(this.autoClearColor, this.autoClearDepth);
@@ -563,6 +567,10 @@ export class SceneRenderer {
         shadow.camera.updateProjectionMatrix();
       }
       shadow.updateMatrices(light);
+      for (const caster of this.#casters) {
+        if (caster instanceof DrawBatch) caster.select(shadow.camera);
+      }
+      this.#refreshTables(this.#casters);
       this.setRenderTarget(shadow.map as THREE.WebGLRenderTarget);
       this.#clear(false, true, 1, 1, 1, 1);
       this.#enterScene(EMPTY_SCENE, NO_LIGHTS);
@@ -580,6 +588,13 @@ export class SceneRenderer {
       }
     }
     this.setRenderTarget(returnTo.target, returnTo.layer, returnTo.level);
+  }
+
+  #refreshTables(objects: readonly THREE.Object3D[]): void {
+    const batch = objects.find((object) => object instanceof DrawBatch);
+    if (!batch) return;
+    const { places, surfaces, draws } = batch.tables;
+    for (const { uniform } of [places, surfaces, draws]) this.#textures.refreshRows(uniform.value);
   }
 
   #drawShadow(caster: Drawable, camera: THREE.Camera, shadowCamera: THREE.Camera): void {
@@ -669,18 +684,17 @@ export class SceneRenderer {
     const hasMoved = binding.modelMatrix?.setMany(object.matrixWorld.elements);
     if (binding.normalMatrix && hasMoved) binding.normalMatrix.setMany(normalMatrix.getNormalMatrix(object.matrixWorld).elements);
     if (binding.receiveShadow) binding.receiveShadow.setOne(object.receiveShadow ? 1 : 0);
+    if (binding.firstDraw) binding.firstDraw.setOne((object as DrawBatch).firstDraw);
     if (binding.center) binding.center.set((object as THREE.Sprite).center);
     const indexType = this.#geometries.bind(geometry, object, skin.program);
-    if (isMultiDrawn(object)) {
-      this.#multiDraw.multiDrawElementsWEBGL(
-        gl.TRIANGLES,
-        object._multiDrawCounts,
-        0,
-        indexType,
-        object._multiDrawStarts,
-        0,
-        object._multiDrawCount,
-      );
+    if (object instanceof DrawBatch) {
+      const { starts, counts, drawCount } = object;
+      this.#multiDraw.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 0, indexType, starts, 0, drawCount);
+      return;
+    }
+    if (object instanceof THREE.BatchedMesh) {
+      const { _multiDrawStarts, _multiDrawCounts, _multiDrawCount } = drawsOf(object);
+      this.#multiDraw.multiDrawElementsWEBGL(gl.TRIANGLES, _multiDrawCounts, 0, indexType, _multiDrawStarts, 0, _multiDrawCount);
       return;
     }
     const available = geometry.index ? geometry.index.count : geometry.getAttribute("position").count;
@@ -760,7 +774,7 @@ export class SceneRenderer {
         material,
         geometry: object.geometry,
         object,
-        placement: "isWorldPlaced" in object ? "world" : "object",
+        placement: object instanceof DrawBatch ? "world" : "object",
         fog: fog !== null,
         environment: isLit ? this.#environment : null,
         shadows: lights.shadowed.length > 0,
@@ -824,12 +838,16 @@ export class SceneRenderer {
             return [{ unit, target, read: () => this.#environment }];
           case "dfgLUT":
             return [{ unit, target, read: reflectanceTable }];
+          case "placeTable":
+            return [{ unit, target, read: (object) => (object as DrawBatch).tables.places.uniform.value }];
+          case "drawTable":
+            return [{ unit, target, read: (object) => (object as DrawBatch).tables.draws.uniform.value }];
           case "batchingTexture":
-            return [{ unit, target, read: (object) => (object as Drawable & MultiDrawn)._matricesTexture }];
+            return [{ unit, target, read: (object) => drawsOf(object)._matricesTexture }];
           case "batchingIdTexture":
-            return [{ unit, target, read: (object) => (object as Drawable & MultiDrawn)._indirectTexture }];
+            return [{ unit, target, read: (object) => drawsOf(object)._indirectTexture }];
           case "batchingColorTexture":
-            return [{ unit, target, read: (object) => (object as Drawable & MultiDrawn)._colorsTexture }];
+            return [{ unit, target, read: (object) => drawsOf(object)._colorsTexture }];
           default:
             return [{ unit, target, read: () => owned[name] ?? null }];
         }
@@ -838,6 +856,7 @@ export class SceneRenderer {
       normalMatrix: values.get("normalWorldMatrix") ?? null,
       receiveShadow: values.get("receiveShadow") ?? null,
       center: values.get("center") ?? null,
+      firstDraw: values.get("firstDraw") ?? null,
     };
     skin.binding = binding;
     return binding;

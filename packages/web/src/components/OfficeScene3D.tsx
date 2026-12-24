@@ -188,7 +188,6 @@ import {
 import { CameraView } from "../lib/render/cameraView.ts";
 import { skipUnreachedLights } from "../lib/render/lightReach.ts";
 import { QualityGovernor } from "../lib/render/qualityGovernor.ts";
-import { updateShownMatrices } from "../lib/render/nodeObserver.ts";
 import { SceneRenderer } from "../lib/render/gl/sceneRenderer.ts";
 import { RenderGraph } from "../lib/render/renderGraph.ts";
 import { ShaderGate } from "../lib/render/shaderGate.ts";
@@ -5377,7 +5376,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               mat.emissiveIntensity = glow;
             }
           }
-          updateShownMatrices(rig.root);
+          renderGraph.pose(rig.root);
           if (rig.chair) rig.chair.updateMatrixWorld();
         }
         world.flushDynamicInstances();
@@ -6099,7 +6098,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         } else {
           rig.pttRing.visible = false;
         }
-        if (cameraView.seesActor(rig.root)) updateShownMatrices(rig.root);
+        if (cameraView.seesActor(rig.root)) renderGraph.pose(rig.root);
         if (holdingMop) {
           rig.rightHandAttach.getWorldPosition(SCRATCH_MOP_RIGHT);
           rig.leftHandAttach.getWorldPosition(SCRATCH_MOP_LEFT);
