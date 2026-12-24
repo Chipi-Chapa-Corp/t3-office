@@ -256,6 +256,7 @@ export class OfficeState {
       holdingMop: false,
       vehicle: null,
       stunnedUntil: null,
+      fallsForward: false,
       voiceSource: options.voiceSource ?? "browser",
       personalT3HostId: remembered?.personalT3HostId ?? null,
     };
@@ -458,6 +459,7 @@ export class OfficeState {
     avatar.vehicle = null;
     avatar.elev = 0;
     avatar.stunnedUntil = now + durationMs;
+    avatar.fallsForward = false;
     avatar.sittingOnId = null;
     avatar.seatSlot = null;
     avatar.seatRotation = null;
@@ -468,12 +470,12 @@ export class OfficeState {
     return !this.isStunned(id, now) || now < (this.#flungUntil.get(id) ?? 0);
   }
 
-  flingAvatar(id: string, now = Date.now()) {
+  flingAvatar(id: string, fallsForward: boolean, now = Date.now()) {
     const avatar = this.#avatars.get(id);
     if (!avatar || this.isStunned(id, now)) return null;
     avatar.vehicle = null;
     this.#flungUntil.set(id, now + CAR_FLIGHT_MS);
-    return this.stunAvatar(id, now + CAR_KNOCKDOWN_MS);
+    return this.stunAvatar(id, now + CAR_KNOCKDOWN_MS, fallsForward);
   }
 
   isStunned(id: string, now = Date.now()): boolean {
@@ -485,6 +487,7 @@ export class OfficeState {
   stunAvatar(
     id: string,
     untilMs: number,
+    fallsForward = false,
   ): {
     readonly avatar: AvatarState;
     readonly droppedKind: FurnitureKind | null;
@@ -496,6 +499,7 @@ export class OfficeState {
     const droppedAgentZoneId = avatar.carriedAgentZoneId;
     this.#dropCarriedAgent(avatar);
     avatar.stunnedUntil = untilMs;
+    avatar.fallsForward = fallsForward;
     avatar.carriedFurnitureKind = null;
     avatar.carriedAgentZoneId = null;
     avatar.sittingOnId = null;
