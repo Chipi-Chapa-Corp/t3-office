@@ -357,6 +357,7 @@ export class ThingHands {
     const { self } = world;
     const [x, , z] = spot.at;
     const isRidden = spec.use.type === "ride" && isUsed;
+    const isRacked = this.#stage.isRacked(id);
     this.#ask({ type: "take_thing", id, x: x / WORLD_SCALE, y: z / WORLD_SCALE, isUsed: isRidden }, world);
     spec.sound(this.#sounds(), "take", 1);
     rehearseLean(spec, { x, z }, world);
@@ -364,6 +365,7 @@ export class ThingHands {
       if (!self.sittingOnId && !this.#store.rallyOf(id)) self.angle = Math.atan2(x / WORLD_SCALE - self.x, z / WORLD_SCALE - self.y);
       return;
     }
+    if (isRacked) return;
     const [, qy, , qw] = spot.turn;
     [self.x, self.y, self.angle] = [x / WORLD_SCALE, z / WORLD_SCALE, 2 * Math.atan2(qy, qw)];
     if (spec.carry.type === "beside" && !isRidden) this.#shift(self, spec.carry.offset, -1);

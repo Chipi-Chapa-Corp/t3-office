@@ -163,6 +163,10 @@ export class ThingStage {
     return this.#racked.flatMap((home) => (this.#store.get(home.id) ? [{ id: home.id, spec: specOf(home.id)!, spot: homeSpot(home), colliders: [], isVacant: true }] : []));
   }
 
+  isRacked(id: string): boolean {
+    return this.#store.get(id) === null && this.#racked.some((home) => home.id === id);
+  }
+
   bodiesNear(x: number, z: number): Collider[] {
     const isNear = ({ spot: { at } }: FoundThing) => Math.hypot(at[0] - x, at[2] - z) < NEAR;
     return this.loose.filter(isNear).flatMap(({ spec, spot }) => collideThing(spec.model, spot));

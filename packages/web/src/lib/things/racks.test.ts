@@ -73,7 +73,9 @@ describe("a rack one can take from", () => {
     const { lookAt, press, store, stage, hands, world } = standAtRack();
     const board = homes[0]!.id;
     lookAt(middleOf(board));
+    const { x, y } = world.self;
     press("E");
+    expect(world.self).toMatchObject({ x, y });
     expect(store.heldBy("me")?.id).toBe(board);
     expect(stage.vacancies.map(({ id }) => id)).toEqual([board]);
     lookAt(middleOf(board));
