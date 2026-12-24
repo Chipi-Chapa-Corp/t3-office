@@ -174,7 +174,7 @@ jobs:
     name: Launch budget and an update in a real browser
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:

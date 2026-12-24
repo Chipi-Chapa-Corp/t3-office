@@ -17,7 +17,7 @@
     "check-frontend:types": "pnpm --filter @t3-office/web --filter @t3-office/perf typecheck",
     "check-frontend:test": "vitest run --pool threads --minWorkers 4 --maxWorkers 4 packages/web --exclude 'packages/web/src/lib/{world,physics}/**'",
     "check-browser:launch": "pnpm --filter @t3-office/perf startup --chrome /usr/bin/google-chrome --angle swiftshader --runs 0 --budget startup-budget.json",
-    "check-browser:update": "vitest run packages/perf",
+    "check-browser:update": "bash packages/perf/repeat.sh",
     "connector": "pnpm --filter @t3-office/connector start"
   },
   "devDependencies": {

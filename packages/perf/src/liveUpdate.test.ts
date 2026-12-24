@@ -268,6 +268,10 @@ it("keeps an open Activity in place while the frontend and then the server are r
   };
 
   const inspector = await page.context().newCDPSession(office);
+  await office.evaluate((kind) => {
+    const planted = kind === "objects" ? Array.from({ length: 45_000 }, (_, i) => ({ i, at: [i, i + 1] })) : kind === "buffer" ? new Float32Array(750_000).fill(1) : kind === "text" ? new TextDecoder().decode(new Uint8Array(3_000_000).map((_, i) => 97 + (i % 23))) : null;
+    Object.assign(globalThis, { planted });
+  }, process.env.PLANTED ?? "");
   await page.waitForTimeout(SETTLES_MS);
   const before = await readHeap(inspector);
   const previousWorkers = page.workers();
@@ -296,6 +300,8 @@ it("keeps an open Activity in place while the frontend and then the server are r
   const after = await readHeap(inspector);
   const survivors = weightOfSurvivors(before, after) / 1e6;
   console.info(`${survivors.toFixed(2)} MB of data outlive an update, the program grows by ${((after.program - before.program) / 1e6).toFixed(2)} MB`);
+  const total = ({ data }: typeof after) => [...data.values()].reduce((sum, size) => sum + size, 0) / 1e6;
+  console.info(`RESULT planted ${process.env.PLANTED ?? "nothing"}: survivors ${survivors.toFixed(2)}, growth ${(total(after) - total(before)).toFixed(2)}, program ${((after.program - before.program) / 1e6).toFixed(2)}`);
   expect(survivors).toBeLessThan(MOST_SURVIVING_MB);
   expect(spectator.departures("Player")).toBe(0);
   spectator.close();
