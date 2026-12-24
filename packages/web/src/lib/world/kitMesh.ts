@@ -1,27 +1,87 @@
 import * as THREE from "three";
 import { ViewVolume } from "../render/viewVolume.ts";
-import type { PackedKit } from "./kitFormat.ts";
+import type { PackedKit, PackedModel } from "./kitFormat.ts";
 
 const local = new THREE.Sphere();
 const place = new THREE.Matrix4();
 
+const WITHIN_SIGHT = 90;
+const WITHIN_REACH = 25;
+const AT_ONCE = 12;
+const LARGER = 1.5;
+export const NOTHING_ID = 0;
+const NOTHING: PackedModel = { name: "", start: 0, count: 0, low: [0, 0, 0], high: [0, 0, 0], radius: 0 };
+
+type Carve = (names: readonly string[]) => Promise<PackedKit>;
+
+export interface Customer {
+  readonly isServed: boolean;
+  wishesFrom(eye: THREE.Vector3): Iterable<readonly [asset: string, distance: number]>;
+  fill(): void;
+}
+
+const refuse: Carve = ([name]) => Promise.reject(new Error(`Nobody carves ${name}`));
+
+function append(attribute: THREE.BufferAttribute, used: number, more: ArrayLike<number>): void {
+  attribute.array.set(more, used);
+  attribute.addUpdateRange(used, more.length);
+  attribute.needsUpdate = true;
+}
+
+function enlarge({ array, itemSize, normalized }: THREE.BufferAttribute, length: number): THREE.BufferAttribute {
+  const larger = new (array.constructor as new (length: number) => typeof array)(Math.ceil(length / itemSize) * itemSize);
+  larger.set(array);
+  return new THREE.BufferAttribute(larger, itemSize, normalized);
+}
+
 export class Kit {
   readonly geometry = new THREE.BufferGeometry();
-  readonly ranges: readonly { readonly boundingBox: THREE.Box3 }[];
-  readonly #ids: ReadonlyMap<string, number>;
-  readonly #models: PackedKit["models"];
+  readonly ranges: { readonly boundingBox: THREE.Box3 }[] = [];
+  readonly #carve: Carve;
+  readonly #ids = new Map<string, number>();
+  readonly #models: PackedModel[] = [];
+  readonly #customers = new Set<Customer>();
+  #vertices: number;
+  #corners: number;
+  #isCarving = false;
+  #arrived: PackedKit | null = null;
+  #isShort = false;
 
-  constructor({ position, normal, tone, index, models }: PackedKit) {
+  constructor({ position, normal, tone, index, vertices, corners, models }: PackedKit, carve: Carve = refuse) {
     this.geometry.setAttribute("position", new THREE.BufferAttribute(position, 4, true));
     this.geometry.setAttribute("facing", new THREE.BufferAttribute(normal, 4, true));
     this.geometry.setAttribute("tone", new THREE.BufferAttribute(tone, 4, true));
     this.geometry.setIndex(new THREE.BufferAttribute(index, 1));
-    this.#models = models;
-    this.#ids = new Map(models.map(({ name }, id) => [name, id]));
-    this.ranges = models.map(({ start, count, low, high, radius }) => {
-      const boundingBox = new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high));
-      return { start, count, active: true, boundingBox, boundingSphere: new THREE.Sphere(boundingBox.getCenter(new THREE.Vector3()), radius) };
-    });
+    this.#vertices = vertices;
+    this.#corners = corners;
+    this.#carve = carve;
+    this.#list([NOTHING, ...models]);
+  }
+
+  get isShort(): boolean {
+    return this.#isShort;
+  }
+
+  await(customer: Customer): void {
+    this.#customers.add(customer);
+  }
+
+  forget(customer: Customer): void {
+    this.#customers.delete(customer);
+  }
+
+  serve(eye: THREE.Vector3): boolean {
+    const goods = this.#arrived;
+    if (goods) {
+      this.#add(goods);
+      for (const customer of this.#customers) {
+        customer.fill();
+        if (customer.isServed) this.#customers.delete(customer);
+      }
+      this.#arrived = null;
+    }
+    if (!this.#isCarving) this.#order(eye);
+    return goods !== null;
   }
 
   idOf(name: string): number | undefined {
@@ -32,8 +92,60 @@ export class Kit {
     return new Set([...this.#ids].flatMap(([name, id]) => (isWanted(name) ? [id] : [])));
   }
 
-  modelOf(name: string): PackedKit["models"][number] {
+  modelOf(name: string): PackedModel {
     return this.#models[this.#ids.get(name)!]!;
+  }
+
+  #order(eye: THREE.Vector3): void {
+    const nearest = new Map<string, number>();
+    for (const customer of this.#customers) {
+      for (const [asset, distance] of customer.wishesFrom(eye)) if (distance < (nearest.get(asset) ?? WITHIN_SIGHT)) nearest.set(asset, distance);
+    }
+    const wanted = [...nearest].toSorted(([, a], [, b]) => a - b).slice(0, AT_ONCE);
+    this.#isShort = wanted.length > 0 && wanted[0]![1] < WITHIN_REACH;
+    if (wanted.length === 0) return;
+    this.#isCarving = true;
+    void this.#carve(wanted.map(([asset]) => asset)).then(
+      (goods) => {
+        this.#arrived = goods;
+        this.#isCarving = false;
+      },
+      (failure: unknown) => {
+        this.#isShort = false;
+        throw failure;
+      },
+    );
+  }
+
+  #list(models: readonly PackedModel[]): void {
+    for (const model of models) {
+      const { name, start, count, low, high, radius } = model;
+      const boundingBox = new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high));
+      this.#ids.set(name, this.ranges.length);
+      this.#models.push(model);
+      this.ranges.push(Object.assign({ boundingBox }, { start, count, active: true, boundingSphere: new THREE.Sphere(boundingBox.getCenter(new THREE.Vector3()), radius) }));
+    }
+  }
+
+  #add({ position, normal, tone, index, models, ...added }: PackedKit): void {
+    const [vertices, corners] = [this.#vertices, this.#corners];
+    this.#makeRoom(vertices + added.vertices, corners + added.corners);
+    const { position: spots, facing, tone: tones } = this.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    append(spots!, vertices * 4, position);
+    append(facing!, vertices * 4, normal);
+    append(tones!, vertices * 4, tone);
+    append(this.geometry.index!, corners, index.map((corner) => corner + vertices));
+    this.#vertices += added.vertices;
+    this.#corners += added.corners;
+    this.#list(models.map((model) => ({ ...model, start: model.start + corners })));
+  }
+
+  #makeRoom(vertices: number, corners: number): void {
+    const { geometry } = this;
+    if (vertices * 4 <= geometry.attributes.position!.array.length && corners <= geometry.index!.array.length) return;
+    geometry.dispose();
+    for (const [name, attribute] of Object.entries(geometry.attributes)) geometry.setAttribute(name, enlarge(attribute as THREE.BufferAttribute, vertices * 4 * LARGER));
+    geometry.setIndex(enlarge(geometry.index!, corners * LARGER));
   }
 }
 
@@ -54,7 +166,7 @@ export class KitMesh extends THREE.BatchedMesh {
   constructor({ geometry, ranges }: Pick<Kit, "geometry" | "ranges">, count: number, material: THREE.Material) {
     super(count, 0, 0, material);
     this.geometry = geometry;
-    Object.assign(this, { _geometryInfo: ranges, _geometryCount: ranges.length, _geometryInitialized: true });
+    Object.assign(this, { _geometryInfo: ranges, _geometryCount: Infinity, _geometryInitialized: true });
     this.frustumCulled = false;
     this.boundingSphere = new THREE.Sphere();
     this.userData.sharedMaterial = true;
@@ -65,6 +177,10 @@ export class KitMesh extends THREE.BatchedMesh {
     this.#order = Uint32Array.from({ length: count }, (_, instance) => instance);
     this.#nearness = new Float64Array(count);
     this._indirectTexture.needsUpdate = true;
+  }
+
+  distanceTo(instance: number, eye: THREE.Vector3): number {
+    return local.center.fromArray(this.#spheres, instance * 4).distanceTo(eye);
   }
 
   drawNearestFirst(eye: THREE.Vector3): void {

@@ -150,7 +150,7 @@ export class WorldStage {
   }
 
   get isReady(): boolean {
-    return this.#isKitSettled && this.#town.isSettled && this.#interior !== null;
+    return this.#isKitSettled && this.#town.isSettled && this.#interior !== null && !this.#kit?.isShort;
   }
 
   get paintMaterial(): THREE.Material {
@@ -167,7 +167,8 @@ export class WorldStage {
     const isExteriorStale = this.#refreshExterior(frame);
     if (this.#interior !== interior || this.#exterior !== exterior) this.#paintLight();
     const isTownNew = this.#town.sync(frame.place.plan.buildings, this.#kit);
-    if (frame.things.refresh(this.#kit) || isTownNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
+    const isKitLarger = this.#kit?.serve(frame.focus);
+    if (frame.things.refresh(this.#kit) || isKitLarger || isTownNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
     this.#setAir(frame);
     this.#exterior!.street?.refine(this.#camera.position);
     this.#exterior!.jets?.update(this.#camera.position, frame.timeSec);

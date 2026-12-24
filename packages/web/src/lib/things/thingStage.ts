@@ -194,7 +194,9 @@ export class ThingStage {
   }
 
   *outlineOf(spec: ThingSpec, way: Leaning): Generator<null, Outline | null> {
-    return this.#drawn?.kit ? yield* outlineOf(this.#drawn.kit, spec, way) : null;
+    const { kit } = this;
+    const isCarved = spec.pieces(way.rest.motion).every(({ asset }) => kit?.idOf(asset) !== undefined);
+    return kit && isCarved ? yield* outlineOf(kit, spec, way) : null;
   }
 
   surfaceIn(roots: readonly THREE.Object3D[], around: THREE.Box3): Surface {
