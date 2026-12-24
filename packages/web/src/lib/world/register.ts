@@ -191,6 +191,7 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   shelf_bottles: "built in",
   shelf_bread: "built in",
   shelf_curios: "built in",
+  shelf_games: "built in",
   shelf_jars: "built in",
   shelf_office: "owes take",
   shelf_paint: "owes take",

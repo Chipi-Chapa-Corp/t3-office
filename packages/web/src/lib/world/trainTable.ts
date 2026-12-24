@@ -43,7 +43,7 @@ function tunnel(a: Carver): void {
       const turn = (i / sides) * Math.PI;
       return [x, Math.cos(turn) * out * 0.86, Math.sin(turn) * out * 1.95 + (out > inner ? 0.012 * Math.sin(i * 2.3 + x * 40) * Math.sin(turn) : 0)];
     });
-    a.sheet(Array.from({ length: rows + 1 }, (_, row) => arch(inner + 0.045 + 0.022 * Math.sin((row / rows) * Math.PI), (row / rows - 0.5) * long * 2)), [0, 0, 0.02], (row, column) => ({ color: column < 2 || column > sides - 3 ? ROCK : (row + column) % 3 ? GRASS : GRASS_LIGHT }), 40);
+    a.sheet(Array.from({ length: rows + 1 }, (_, row) => arch(inner + 0.045 + 0.022 * Math.sin((row / rows) * Math.PI), (row / rows - 0.5) * long * 2)), [0, 0, 0.02], (row, column) => ({ color: column < 2 || column > sides - 3 ? ROCK : blend(GRASS, GRASS_LIGHT, 1 - Math.abs(column - sides / 2) / 5) }), 40);
     a.sheet([arch(inner, -long), arch(inner, long)], [0, 0, 1.4], () => ({ color: 0x3a332e }), 80);
     for (const side of SIDES) {
       a.sheet([arch(inner, side * long), arch(inner + 0.045, side * long)], [0, 0, 0.1], () => ({ color: ROCK }), 40);

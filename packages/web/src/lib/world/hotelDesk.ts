@@ -1,4 +1,4 @@
-import type { Carver } from "./carver.ts";
+import { Carver } from "./carver.ts";
 import { blend, type Vec } from "./sculptor.ts";
 import { along, BRASS, CREAM, IRON, panelling, SIDES, TAU, UP, WALNUT } from "./shopJoinery.ts";
 
@@ -9,7 +9,10 @@ const UNLUCKY = 13;
 
 export const HOOKS = { across: 6, rows: 5, wide: 1.2, low: 1.155, step: 0.24, out: -0.045 } as const;
 
-export function roomKey(a: Carver, fob: number, number: string | null): void {
+const nameOf = (number: number): string | null => (number === UNLUCKY ? null : `${number}`);
+
+function roomKey(a: Carver, number: number): void {
+  const [fob, name] = [FOBS[number % FOBS.length]!, nameOf(number)];
   a.ring(0.0135, 0.0022, [0, 0, -0.012], WORN_BRASS, 11, 4, [UP, 0, 0]);
   a.at([-0.012, 0.002, -0.024], [0, 0.16, 0], () => {
     a.ring(0.0125, 0.0038, [0, 0, -0.012], BRASS, 12, 5, [UP, 0, 0]);
@@ -19,7 +22,7 @@ export function roomKey(a: Carver, fob: number, number: string | null): void {
   a.at([0.016, -0.005, -0.026], [0, -0.13, 0], () => {
     a.plate([[-0.006, 0], [0.006, 0], [0.017, -0.026], [0.02, -0.046], [0.014, -0.062], [0, -0.068], [-0.014, -0.062], [-0.02, -0.046], [-0.017, -0.026]], 0.006, [0, 0.003, 0], fob, 0.0018, { turn: [UP, 0, 0] });
     a.ball(0.0032, [0, -0.004, -0.009], WORN_BRASS, 1);
-    if (number) a.write(number, 0.024, [0, -0.0036, -0.042], WORN_BRASS, [0, 0, 0], 0.0016);
+    if (name) a.write(name, 0.024, [0, -0.0036, -0.042], WORN_BRASS, [0, 0, 0], 0.0016);
   });
 }
 
@@ -42,14 +45,14 @@ export function keyWall(a: Carver): void {
   for (let row = 0; row < rows; row += 1) {
     along(across, wide, (x, i) => {
       const [number, z] = [(rows - 1 - row) * across + i + 1, bottom + 0.02 + row * step];
-      const name = number === UNLUCKY ? null : `${number}`;
+      const name = nameOf(number);
       a.box([0.052, 0.004, 0.021], [x, 0.054, z - 0.0105 + step], BRASS, 0.0014);
       if (name) a.write(name, 0.0165, [x, 0.0512, z - 0.0105 + step], DARK, [0, 0, 0], 0.0013);
       a.tube([[x, 0.062, low + 0.004 + row * step], [x, 0.044, low - 0.002 + row * step], [x, 0.04, low + 0.007 + row * step]], 0.0026, WORN_BRASS, 5);
       const post = (number * 7) % 5;
       if (post < 2) a.good("paper", () => a.box([0.13, 0.006, 0.088], [x + 0.012, 0.125, z + 0.056], post ? 0xf2e8d0 : 0xd9e2e0, 0.001, { turn: [-0.32, (number % 3) * 0.12 - 0.12, 0] }));
       if (post === 0) a.box([0.022, 0.004, 0.026], [x + 0.055, 0.108, z + 0.078], 0xb8473c, 0, { turn: [-0.32, (number % 3) * 0.12 - 0.12, 0] });
-      if (row !== 2) a.at([x, 0.045, low + row * step], [0, 0, 0], () => a.good("key", () => roomKey(a, FOBS[number % FOBS.length]!, name)));
+      if (row !== 2) a.at([x, 0.045, low + row * step], [0, 0, 0], () => a.good("key", () => roomKey(a, number)));
     });
   }
   wallClock(a, [0, 0.13, top + 0.245], 0.165);
@@ -98,3 +101,11 @@ export function guestBook(a: Carver, at: Vec, turn: number): void {
     });
   });
 }
+
+const loose = (number: number) => () => {
+  const a = new Carver(816, 0);
+  roomKey(a, number);
+  return a;
+};
+
+export const LOOSE_KEYS = Object.fromEntries([13, 14, 15, 16, 17, 18].map((number) => [`key_wall#key${number}`, loose(number)]));

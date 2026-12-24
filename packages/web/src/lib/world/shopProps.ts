@@ -3,6 +3,7 @@ import { Carver } from "./carver.ts";
 import { along, any, BLOOMS, BRASS, counter, COUNTER_TOP, CREAM, CRUST, disc, hanging, IRON, LEAVES, LIT, OAK, PAINTED, plinths, REDS, register, shelves, SIDES, SPINES, STEEL, stool, TAU, TOYS, turned, UP, WALNUT, WHITE } from "./shopJoinery.ts";
 import { bunch, daisy, ranunculus } from "./florist/flowers.ts";
 import { frond, pot } from "./florist/houseplants.ts";
+import { dollHouse, drum, duckOnWheels, gameBoxes, jackInTheBox, marbleJar, spinningTop, stackingRings } from "./games.ts";
 import { deskBell, guestBook, keyWall } from "./hotelDesk.ts";
 import { blend, type Vec } from "./sculptor.ts";
 import { beachBall, bear, letterBlock, rocket, tinRobot } from "./toys.ts";
@@ -174,6 +175,27 @@ export const SHOP_PROPS = {
     else if (kind === 2) for (const [k, [dx, up]] of ([[-0.056, 0], [0.056, 0], [0.004, 0.102]] as const).entries()) letterBlock(a, [x + dx, 0, z + up], turn * (k + 1) * 0.6, 0.1, TOYS[(i + k * 2 + row) % 6]!, "ABCDEFGHKLMOPRST".slice((row * 3 + k * 2) % 12));
     else tinRobot(a, [x, 0, z], turn, 0.34, color);
   }), 4, 0xe6dfcc),
+  shelf_games: shelves(309, (a, z, row) => {
+    const turn = () => (a.random() - 0.5) * 0.3;
+    if (row === 0) {
+      gameBoxes(a, [-0.41, 0, z], 5);
+      duckOnWheels(a, [-0.06, -0.02, z], 0.35);
+      gameBoxes(a, [0.4, 0, z], 4);
+    } else if (row === 1) {
+      dollHouse(a, [-0.36, 0.01, z], 0.12);
+      drum(a, [0.03, -0.01, z], turn());
+      jackInTheBox(a, [0.4, 0, z], -0.2);
+    } else if (row === 2) {
+      stackingRings(a, [-0.45, 0, z], turn());
+      marbleJar(a, [-0.22, 0.02, z]);
+      spinningTop(a, [0.05, -0.02, z], 0.42);
+      bear(a, [0.4, 0.03, z], -0.25, 0.19, FURS[1], TOYS[3]);
+    } else {
+      jackInTheBox(a, [-0.42, 0, z], 0.25);
+      gameBoxes(a, [-0.05, 0.01, z], 3);
+      rocket(a, [0.36, 0, z], 0.36);
+    }
+  }, 4, 0xe6dfcc),
   shelf_curios: shelves(307, (a, z, row) => along(4, 1.1, (x, i) => {
     const kind = (row * 3 + i) % 5;
     if (kind === 0) a.good("vase", () => a.lathe([[0.04, 0], [0.095, 0.1], [0.05, 0.22], [0.07, 0.3]], [x, 0, z], any(a, [0x3f6b8c, 0xc9d4d2, 0x8c3f38]), 10, { smooth: 60 }));

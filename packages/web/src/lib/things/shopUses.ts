@@ -13,7 +13,7 @@ const GRAMOPHONE = { turns: 8, lasts: 6.8 } as const;
 const METRONOME = { beat: 0.5, swing: 0.48, starts: 0.6 } as const;
 const PENDULUM = 0.085;
 const ROPE = { hangs: 1.42, lasts: 2.4, hooks: 0.4 } as const;
-const KEYS = { count: 6, apart: 0.09, lasts: 2.6 } as const;
+const KEYS = { first: 13, count: 6, apart: 0.09, lasts: 2.6 } as const;
 const SMALL_DRAWERS = [0.7, 0.46, 0.2].flatMap((up) => [-0.41, 0, 0.41].map((across) => [across, up] as const));
 const POPS = [[-0.17, 0.2], [0.02, 0], [0.18, 0.38]] as const;
 
@@ -196,7 +196,7 @@ export const SHOP_USES = {
     moves: {
       lasts: KEYS.lasts,
       parts: Array.from({ length: KEYS.count }, (_, i) => ({
-        asset: "key_wall#key",
+        asset: `key_wall#key${KEYS.first + i}`,
         at: [((i + 0.5) / KEYS.count - 0.5) * 1.2, 1.635, -0.045],
         pose: ({ seconds }) => ({ turn: [0, 0, trembling(Math.max(0, seconds - i * KEYS.apart), KEYS.lasts - i * KEYS.apart, 12, 0.7)] }),
       })),

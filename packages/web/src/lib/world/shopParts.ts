@@ -1,7 +1,7 @@
 import { Carver } from "./carver.ts";
 import { along, BRASS, CREAM, IRON, OAK, SIDES, STEEL, UP, WALNUT } from "./shopJoinery.ts";
 import { CYCLE_PARTS } from "./cycleProps.ts";
-import { roomKey } from "./hotelDesk.ts";
+import { LOOSE_KEYS } from "./hotelDesk.ts";
 import { TRAIN_PARTS } from "./trainTable.ts";
 
 const ENVELOPES = [0xc8443c, 0x3f7f8c, 0xe0b04a, 0x5a7f4c] as const;
@@ -10,6 +10,7 @@ const PUFFS = [[-0.07, -0.05, 0], [0.06, 0.04, 0.02], [0.01, -0.09, 0.05], [-0.0
 export const SHOP_PARTS = {
   ...CYCLE_PARTS,
   ...TRAIN_PARTS,
+  ...LOOSE_KEYS,
   "till_counter#drawer": () => {
     const a = new Carver(801, 0.2);
     a.box([0.32, 0.022, 0.07], [0, -0.008, 0], IRON, 0.006);
@@ -79,11 +80,6 @@ export const SHOP_PARTS = {
   "popcorn#puffs": () => {
     const a = new Carver(815, 0.3);
     for (const [i, at] of PUFFS.entries()) a.ball(0.045, at, i % 2 ? 0xf0d488 : 0xf6e6b8, 1);
-    return a;
-  },
-  "key_wall#key": () => {
-    const a = new Carver(816, 0);
-    roomKey(a, 0x8c3434, null);
     return a;
   },
   "gelato_case#scoop": () => {
