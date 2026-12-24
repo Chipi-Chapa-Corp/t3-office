@@ -261,7 +261,6 @@ export class OfficeState {
       stance: null,
       carriedFurnitureKind: null,
       carriedAgentZoneId: null,
-      heldSprayColor: null,
       holdingMop: false,
       stunnedUntil: null,
       fallsForward: false,
@@ -427,7 +426,6 @@ export class OfficeState {
     avatar.carriedFurnitureKind = kind;
     if (kind !== null) {
       avatar.carriedAgentZoneId = null;
-      avatar.heldSprayColor = null;
       avatar.holdingMop = false;
       this.#getUp(avatar);
     }
@@ -446,21 +444,8 @@ export class OfficeState {
     avatar.carriedAgentZoneId = zoneId;
     if (zoneId !== null) {
       avatar.carriedFurnitureKind = null;
-      avatar.heldSprayColor = null;
       avatar.holdingMop = false;
       this.#getUp(avatar);
-    }
-    return avatar;
-  }
-
-  setHeldSpray(id: string, color: string | null): AvatarState | null {
-    const avatar = this.#avatars.get(id);
-    if (!avatar) return null;
-    avatar.heldSprayColor = color;
-    if (color !== null) {
-      avatar.holdingMop = false;
-      avatar.heldDrink = null;
-      avatar.drinking = false;
     }
     return avatar;
   }
@@ -471,7 +456,6 @@ export class OfficeState {
     avatar.holdingMop = active;
     if (active) {
       this.#dropCarriedAgent(avatar);
-      avatar.heldSprayColor = null;
       avatar.heldDrink = null;
       avatar.drinking = false;
       avatar.carriedFurnitureKind = null;
@@ -485,7 +469,6 @@ export class OfficeState {
     if (!avatar || avatar.carriedFurnitureKind || avatar.carriedAgentZoneId) return null;
     avatar.heldDrink = null;
     avatar.drinking = false;
-    avatar.heldSprayColor = null;
     avatar.holdingMop = false;
     return avatar;
   }
