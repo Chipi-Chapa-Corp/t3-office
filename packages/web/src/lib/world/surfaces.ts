@@ -212,11 +212,21 @@ if (wet > 0.01 && kind != ${SURFACE.water}) {
     sheen = mix(sheen, 1.0, puddle);
   }
   tone *= (1.0 - wet * 0.68) * (1.0 - puddle * 0.55);
-  vec3 lamps = lampsAlong(w, slant) / 3.0;
-  float nearest = max(lamps.r, max(lamps.g, lamps.b));
-  mirrored = sheen * (0.12 + 0.62 * pow(1.0 + sight.y, 3.0)) * (seen + lamps * pow(nearest, 3.0) * 9.0 * uNight * (1.0 - 0.85 * puddle));
+  mirrored = sheen * (0.12 + 0.62 * pow(1.0 + sight.y, 3.0)) * seen + lampIn(vSpot, normalize(vec3(slant.x, 1.0, slant.y)), puddle) * mix(paved * wet * 0.35, 1.3, puddle) * uNight;
 }
 diffuseColor.rgb = tone;
+`;
+
+const LAMP_IN_WATER = `
+vec3 lampIn(vec3 spot, vec3 ray, float stillness) {
+  Lamplight lamp = lamplightAt(spot, vec3(0.0, 1.0, 0.0), 0.5);
+  float isAlone = length(lamp.towards);
+  vec3 toLamp = lamp.towards / max(isAlone, 1e-3);
+  float across = ray.x * toLamp.z - ray.z * toLamp.x;
+  float along = ray.y - toLamp.y;
+  float image = exp2(-across * across * mix(250.0, 900.0, stillness) - along * along * mix(10.0, 500.0, stillness)) * step(0.0, dot(ray.xz, toLamp.xz));
+  return lamp.color / (luminance(lamp.color) + 0.12) * image * isAlone * isAlone;
+}
 `;
 
 export const surfaceMaterial = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
@@ -228,9 +238,10 @@ surfaceMaterial.onBeforeCompile = (shader) => {
     .replace("#include <begin_vertex>", "#include <begin_vertex>\nvToneKind = tone;\nvLocal = local;\nvSpot = position;");
   shader.fragmentShader = shader.fragmentShader
     .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}`)
+    .replace("void main() {", `${LAMP_IN_WATER}void main() {`)
     .replace("#include <color_fragment>", FRAGMENT_COLOR)
     .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += mirrored;")
-    .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(mix(roughness, 0.42, clamp(shine * 0.45 + wet * 0.5, 0.0, 1.0)), 0.2, puddle);")
+    .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(roughness, 0.42, clamp(shine * 0.45 + wet * 0.5 + puddle, 0.0, 1.0));")
 };
 
 export function laySurface({ position, normal, tone, local, index, drawOrder }: PackedSurface): THREE.Mesh {
