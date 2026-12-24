@@ -7627,8 +7627,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       {isPeering && !isWriting && <TelescopeView />}
       {thingHint && !isWriting && <ThingHintLabel ref={thingHintElRef} {...thingHint} />}
       {isWriting && <NotePad onWrite={writeNote} onClose={() => setIsWriting(false)} />}
-      {mouseMode !== "orbit" && !needsCursor && !isPeering && <FirstPersonHud isHoldingMouse={mouseMode === "held"} />}
       <EasterEggOverlay banner={easterEggBanner} matrixActive={matrixOverlayActive} />
+      {mouseMode !== "orbit" && <FirstPersonHud isHoldingMouse={mouseMode === "held"} isCovered={needsCursor || isPeering} />}
     </div>
   );
 });
