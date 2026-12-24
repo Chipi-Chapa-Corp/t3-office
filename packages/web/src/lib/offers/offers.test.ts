@@ -11,6 +11,7 @@ const STANDING = [
   ["tram seat", "Sit down", "got on"],
   ["cat", "Pet Zaplatka", "petted"],
   ["thing", "Take", "took"],
+  ["guard", "Talk", "talked"],
   ["handle", "Let off steam", "let off steam"],
   ["deed", "Ring the bell", "rang"],
   ["seat", "Sit down", "sat"],
@@ -61,6 +62,8 @@ function standAmong(features: readonly Feature[], sittingOnId: string | null = n
     furniture: new Map(placed.map((item) => [item.id, item])),
     props: {
       openBoard: null,
+      layout: { hallwayRect: { x: 0, y: 0, w: 1000, h: 1000 } },
+      onSelectVakhter: has("guard") ? does("talked") : undefined,
       focusedStand: null,
       onUseMirror: does("changed the look"),
       onInteractFurniture: (id: string) => done.push(`used ${id}`),

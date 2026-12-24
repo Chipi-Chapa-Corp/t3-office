@@ -2343,10 +2343,13 @@ export function App() {
   const handleSelectVakhter = useCallback(() => {
     const boothZone = layout.zones.find((z) => z.kind === "vakhter");
     if (boothZone) {
-      setWalkTarget({
-        x: Math.round(boothZone.rect.x + boothZone.rect.w / 2),
-        y: Math.round(boothZone.rect.y + boothZone.rect.h - 14),
-      });
+      if (selfActiveZoneId !== boothZone.id) {
+        setWalkTarget({
+          x: Math.round(boothZone.rect.x + boothZone.rect.w / 2),
+          y: Math.round(boothZone.rect.y + boothZone.rect.h - 14),
+        });
+      }
+      setComposerZoneId(boothZone.id);
     }
     if (resolvedVakhterTarget.hostId && resolvedVakhterTarget.threadId) {
       clientRef.current?.send({
@@ -2355,7 +2358,7 @@ export function App() {
         threadId: resolvedVakhterTarget.threadId,
       });
     }
-  }, [layout.zones, resolvedVakhterTarget]);
+  }, [layout.zones, resolvedVakhterTarget, selfActiveZoneId, setComposerZoneId]);
 
   const handleOpenMediaLightbox = useCallback(
     (items: readonly StandMediaItem[], index: number) => {
