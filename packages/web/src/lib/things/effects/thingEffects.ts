@@ -123,7 +123,7 @@ export class ThingEffects {
     for (const at of soaring) this.#trail(at, air.dt);
     for (const { spot } of sunk) this.#glint(spot.at, ear, air.dt);
     if (this.#pigeons && Math.random() < COOS_PER_SECOND * air.dt) this.#coo(this.#pigeons.home);
-    return this.#pigeons?.update(air.dt, ear, this.#bearers.whereabouts(), air.world) ?? false;
+    return this.#pigeons?.update(air.dt, ear, this.#bearers.company(), air.world) ?? false;
   }
 
   receive({ kind, at }: Goal, { spot }: Pick<FoundThing, "spot">, distance: number): void {

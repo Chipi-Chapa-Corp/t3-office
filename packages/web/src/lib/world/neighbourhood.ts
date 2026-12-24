@@ -4,6 +4,7 @@ import type { WorldBounds } from "../office3dBuilder.ts";
 import { type Goal, goalsOn } from "../things/goals.ts";
 import { Nets } from "../things/nets.ts";
 import { stockOn } from "../things/stock.ts";
+import type { ThingHint } from "../things/thingHands.ts";
 import type { ThingHome } from "../things/thing.ts";
 import { Fireflies } from "../park/fireflies.ts";
 import { ParkLife } from "../park/parkLife.ts";
@@ -17,7 +18,7 @@ import { type Footprint, frameCity, Place } from "./place.ts";
 import { collideProps, openColliders } from "./solids.ts";
 import { boundsOf, type Quad } from "./plan.ts";
 import { lampsIn, type RoomLamp } from "./shopRooms.ts";
-import { type TownSeat, TownSeats } from "./seats.ts";
+import { type Carrier, type TownSeat, TownSeats } from "./seats.ts";
 import { Shops } from "./shops.ts";
 import { Sways } from "./sways.ts";
 import type { PackedSurface } from "./surfaceBuilder.ts";
@@ -51,6 +52,7 @@ export class Neighbourhood extends Place<Shops> {
   readonly outline: string;
   readonly flow: Traffic;
   readonly seats: TownSeats;
+  readonly carriers: readonly Carrier[];
   readonly sways: Sways;
   readonly nets: Nets;
   readonly cellarDoor: CellarDoor;
@@ -80,6 +82,7 @@ export class Neighbourhood extends Place<Shops> {
     this.goals = goalsOn(outdoors, this.garden.pond);
     this.#things = [...this.outdoorThings, ...this.shops.wares];
     this.seats = new TownSeats([...outdoors, ...fittings.flat().map(({ placement }) => placement)]);
+    this.carriers = [this.flow.trams];
     this.sways = new Sways(outdoors);
     this.nets = new Nets(outdoors);
     this.cellarDoor = new CellarDoor(city.cellar);
@@ -101,9 +104,25 @@ export class Neighbourhood extends Place<Shops> {
     return this.flow.cars;
   }
 
+  carrierOf(id: string): Carrier | null {
+    return this.carriers.find((carrier) => carrier.isAboard(id)) ?? null;
+  }
+
+  noticeNear(x: number, z: number): ThingHint | null {
+    return this.carriers.map((carrier) => carrier.noticeNear([x, z])).find((notice) => notice !== null) ?? null;
+  }
+
+  seatOf(id: string): TownSeat | null {
+    return this.seats.get(id) ?? this.carrierOf(id)?.seatAt(id) ?? null;
+  }
+
   seatNear(x: number, z: number, angle: number, isTaken: (id: string) => boolean): TownSeat | null {
     if (this.office.isIndoor(x, z)) return null;
     const room = this.roomAt(x, z);
+    for (const carrier of this.carriers) {
+      const seat = carrier.seatNear([x, z], isTaken);
+      if (seat) return seat;
+    }
     return this.seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && this.roomAt(seat.x, seat.z) === room);
   }
 
