@@ -43,7 +43,10 @@ export function takeLaunchTimings(serverClockOffsetMs: number): LaunchTimings | 
     cachedScripts: scripts.length > 0 && scripts.every((entry) => entry.transferSize === 0),
     renderer: describeRenderer().slice(0, 160),
     cores: navigator.hardwareConcurrency,
+    pageRequestedMs: Math.round(page?.requestStart ?? 0),
+    pageAnsweredMs: Math.round(page?.responseStart ?? 0),
     pageMs: Math.round(page?.responseEnd ?? 0),
+    scriptsMs: Math.round(Math.max(0, ...scripts.map((entry) => entry.responseEnd))),
     stages: Object.fromEntries(reachedAt),
   };
 }
