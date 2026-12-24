@@ -312,10 +312,10 @@ export class ThingBearers {
   }
 
   *#unsheltered(holder: BearerBody): Iterable<THREE.Vector3> {
-    for (const [id, root] of this.#people) {
+    for (const [id, body] of this.#people) {
       const held = this.#store.heldBy(id);
       const hasOwn = Boolean(held?.isUsed) && specOf(held!.id)?.isShelter;
-      if (root !== holder.gait.root && !hasOwn && !this.isRiding(id)) yield root.position;
+      if (body !== holder && !hasOwn && !this.isRiding(id)) yield body.gait.root.position;
     }
   }
 
