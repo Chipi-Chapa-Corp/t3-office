@@ -1917,6 +1917,42 @@ const PP_PADDLE_HALF = 0.13;
 const PP_SEAT_LABELS: readonly string[] = ["Near side", "Far side"];
 const PP_PIPS: readonly number[] = [0, 1, 2, 3, 4];
 
+interface PaddleBot {
+  reactAt: number;
+  aimX: number;
+  jitter: number;
+}
+
+function createPaddleBot(): PaddleBot {
+  return { reactAt: 0, aimX: 0.5, jitter: 0 };
+}
+
+function createRallyState() {
+  return {
+    ballX: 0.5,
+    ballY: 0.5,
+    vx: 0,
+    vy: 0,
+    spin: 0,
+    speed: 0.78,
+    playerX: 0.5,
+    rivalX: 0.5,
+    remoteNearTargetX: 0.5,
+    remoteRivalTargetX: 0.5,
+    remoteRivalVx: 0,
+    remoteRivalUpdatedAt: 0,
+    nearBot: createPaddleBot(),
+    farBot: createPaddleBot(),
+    smashUntil: 0,
+    ballCharged: false,
+    pauseUntil: 0,
+    waitingRemoteSince: 0,
+    rallyCount: 0,
+    s0: 0,
+    s1: 0,
+  };
+}
+
 function PingPongGame(props: MiniGameQTEProps) {
   const {
     game,
@@ -1955,33 +1991,7 @@ function PingPongGame(props: MiniGameQTEProps) {
     matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
   );
 
-  const physRef = useRef({
-    ballX: 0.5,
-    ballY: 0.5,
-    vx: 0,
-    vy: 0,
-    spin: 0,
-    speed: 0.78,
-    playerX: 0.5,
-    rivalX: 0.5,
-    remoteNearTargetX: 0.5,
-    remoteRivalTargetX: 0.5,
-    remoteRivalVx: 0,
-    remoteRivalUpdatedAt: 0,
-    nearBotReactAt: 0,
-    nearBotAimX: 0.5,
-    nearBotJitter: 0,
-    botReactAt: 0,
-    botAimX: 0.5,
-    botJitter: 0,
-    smashUntil: 0,
-    ballCharged: false,
-    pauseUntil: 0,
-    waitingRemoteSince: 0,
-    rallyCount: 0,
-    s0: 0,
-    s1: 0,
-  });
+  const physRef = useRef(createRallyState());
 
   const initMatchPhysics = useCallback(
     (slots: readonly TableSlot[], mySeat: number | null) => {
@@ -1990,31 +2000,12 @@ function PingPongGame(props: MiniGameQTEProps) {
       finishedRef.current = false;
       hasSpectatorsRef.current = false;
       physRef.current = {
-        ballX: 0.5,
+        ...createRallyState(),
         ballY: waitingServe ? 0.1 : 0.2,
         vx: 0.24,
         vy: waitingServe ? 0 : 0.76,
-        spin: 0,
-        speed: 0.78,
-        playerX: 0.5,
-        rivalX: 0.5,
-        remoteNearTargetX: 0.5,
-        remoteRivalTargetX: 0.5,
-        remoteRivalVx: 0,
-        remoteRivalUpdatedAt: 0,
-        nearBotReactAt: 0,
-        nearBotAimX: 0.5,
-        nearBotJitter: 0,
-        botReactAt: 0,
-        botAimX: 0.5,
-        botJitter: 0,
-        smashUntil: 0,
-        ballCharged: false,
         pauseUntil: performance.now() + 500,
         waitingRemoteSince: waitingServe ? performance.now() : 0,
-        rallyCount: 0,
-        s0: 0,
-        s1: 0,
       };
       setScores([0, 0]);
       setDoneSummary(null);
@@ -2028,6 +2019,22 @@ function PingPongGame(props: MiniGameQTEProps) {
 
   const mySeatRef = useRef<number | null>(null);
 
+  const readRally = useCallback(() => {
+    const p = physRef.current;
+    const flip = mySeatRef.current === 1;
+    return {
+      ballX: Number((flip ? 1 - p.ballX : p.ballX).toFixed(3)),
+      ballY: Number((flip ? 1 - p.ballY : p.ballY).toFixed(3)),
+      vx: Number((flip ? -p.vx : p.vx).toFixed(3)),
+      vy: Number((flip ? -p.vy : p.vy).toFixed(3)),
+      p0X: Number((flip ? 1 - p.rivalX : p.playerX).toFixed(3)),
+      p1X: Number((flip ? 1 - p.playerX : p.rivalX).toFixed(3)),
+      s0: p.s0,
+      s1: p.s1,
+      charged: p.ballCharged,
+    };
+  }, []);
+
   const table = useTableMatch({
     furnitureId: game.furnitureId,
     kind: "ping_pong",
@@ -2040,21 +2047,7 @@ function PingPongGame(props: MiniGameQTEProps) {
     onSpectatorJoined: () => {
       hasSpectatorsRef.current = true;
     },
-    getLiveSnapshot: () => {
-      const p = physRef.current;
-      const flip = mySeatRef.current === 1;
-      return {
-        ballX: Number((flip ? 1 - p.ballX : p.ballX).toFixed(3)),
-        ballY: Number((flip ? 1 - p.ballY : p.ballY).toFixed(3)),
-        vx: Number((flip ? -p.vx : p.vx).toFixed(3)),
-        vy: Number((flip ? -p.vy : p.vy).toFixed(3)),
-        p0X: Number((flip ? 1 - p.rivalX : p.playerX).toFixed(3)),
-        p1X: Number((flip ? 1 - p.playerX : p.rivalX).toFixed(3)),
-        s0: p.s0,
-        s1: p.s1,
-        charged: p.ballCharged,
-      };
-    },
+    getLiveSnapshot: readRally,
     onApplyLiveSnapshot: (snap) => {
       const bx = readNumber(snap, "ballX") ?? 0.5;
       const by = readNumber(snap, "ballY") ?? 0.5;
@@ -2169,17 +2162,13 @@ function PingPongGame(props: MiniGameQTEProps) {
     p.vx = (Math.random() < 0.5 ? -1 : 1) * (0.2 + Math.random() * 0.2);
     p.vy = serveToNear ? 0.74 : -0.74;
     p.rallyCount = 0;
-    p.botReactAt = 0;
-    p.botAimX = 0.5;
-    p.botJitter = 0;
-    p.nearBotReactAt = 0;
-    p.nearBotAimX = 0.5;
-    p.nearBotJitter = 0;
+    p.farBot = createPaddleBot();
+    p.nearBot = createPaddleBot();
     p.waitingRemoteSince = 0;
     p.pauseUntil = performance.now() + 620;
   }, []);
 
-  const assignBotReaction = useCallback((now: number, isSmash: boolean, isNearBot = false) => {
+  const assignBotReaction = useCallback((bot: PaddleBot, now: number, isSmash: boolean) => {
     const p = physRef.current;
     const delayMs = 122 + Math.random() * 44 + (isSmash ? 24 : 0);
     const speedStress = Math.max(0, p.speed - 0.78) * 0.14;
@@ -2188,14 +2177,8 @@ function PingPongGame(props: MiniGameQTEProps) {
     const mag = speedStress + smashStress + fatigueStress;
     const sign = Math.random() < 0.5 ? -1 : 1;
     const extraMisread = isSmash && Math.abs(p.vx) > 0.72 && Math.random() < 0.34 ? 0.09 : 0;
-    const jitter = sign * (mag * (0.55 + Math.random() * 0.75) + extraMisread);
-    if (isNearBot) {
-      p.nearBotReactAt = now + delayMs;
-      p.nearBotJitter = jitter;
-    } else {
-      p.botReactAt = now + delayMs;
-      p.botJitter = jitter;
-    }
+    bot.jitter = sign * (mag * (0.55 + Math.random() * 0.75) + extraMisread);
+    bot.reactAt = now + delayMs;
   }, []);
 
   const applyPoint = useCallback(
@@ -2257,6 +2240,21 @@ function PingPongGame(props: MiniGameQTEProps) {
     [conclude, game.furnitureId, onSendMatchEvent, pushCallout, resetServe, soundEngine, table.myId],
   );
 
+  const sendReturn = useCallback((isSmash: boolean) => {
+    if (!isPvpRef.current) return;
+    const p = physRef.current;
+    onSendMatchEvent?.(game.furnitureId, "ping_pong", {
+      type: "pp_return",
+      senderId: table.myId,
+      matchId: matchIdRef.current,
+      x: p.ballX,
+      vx: p.vx,
+      spin: p.spin,
+      speed: p.speed,
+      isSmash,
+    });
+  }, [game.furnitureId, onSendMatchEvent, table.myId]);
+
   const triggerSmash = useCallback(() => {
     if (!canControlRef.current || finishedRef.current) return;
     soundEngine.unlock();
@@ -2281,23 +2279,12 @@ function PingPongGame(props: MiniGameQTEProps) {
       p.ballCharged = true;
       p.vy = -p.speed;
       p.ballY = Math.min(p.ballY, 0.9);
-      assignBotReaction(now, true, false);
+      assignBotReaction(p.farBot, now, true);
       soundEngine.cue("paddle");
       pushCallout("Smash!", "perfect", p.ballX);
-      if (isPvpRef.current) {
-        onSendMatchEvent?.(game.furnitureId, "ping_pong", {
-          type: "pp_return",
-          senderId: table.myId,
-          matchId: matchIdRef.current,
-          x: p.ballX,
-          vx: p.vx,
-          spin: p.spin,
-          speed: p.speed,
-          isSmash: true,
-        });
-      }
+      sendReturn(true);
     }
-  }, [assignBotReaction, game.furnitureId, onSendMatchEvent, pushCallout, soundEngine, table.myId]);
+  }, [assignBotReaction, pushCallout, sendReturn, soundEngine]);
 
   useEffect(() => {
     if (!subscribeRealtimeMatchEvent) return;
@@ -2615,6 +2602,18 @@ function PingPongGame(props: MiniGameQTEProps) {
             p.rivalX += (predictedX - p.rivalX) * blend;
           };
 
+          const trackBall = (bot: PaddleBot, x: number, isIncoming: boolean, stepDt: number) => {
+            if (!isIncoming) {
+              bot.aimX = 0.5 + bot.jitter * 0.25;
+            } else if (now >= bot.reactAt) {
+              bot.aimX = clamp(p.ballX + bot.jitter, 0.09, 0.91);
+            }
+            const fatigue = Math.min(0.18, p.rallyCount * 0.015);
+            const maxSpeed = clamp(0.55 - fatigue, 0.34, 0.56);
+            const reach = (now < bot.reactAt && isIncoming ? maxSpeed * 0.2 : maxSpeed) * stepDt;
+            return clamp(x + clamp(bot.aimX - x, -reach, reach), 0.1, 0.9);
+          };
+
           if (p.waitingRemoteSince > 0) {
             smoothRivalTrack(dt);
             if (now - p.waitingRemoteSince > 2400) {
@@ -2638,42 +2637,22 @@ function PingPongGame(props: MiniGameQTEProps) {
                 p.ballX = 0.04;
                 p.vx = Math.abs(p.vx);
                 p.spin *= -0.5;
-                if (!pvp && p.vy < 0) assignBotReaction(now, p.ballCharged, false);
-                if (botNear && p.vy > 0) assignBotReaction(now, p.ballCharged, true);
+                if (!pvp && p.vy < 0) assignBotReaction(p.farBot, now, p.ballCharged);
+                if (botNear && p.vy > 0) assignBotReaction(p.nearBot, now, p.ballCharged);
               } else if (p.ballX >= 0.96) {
                 p.ballX = 0.96;
                 p.vx = -Math.abs(p.vx);
                 p.spin *= -0.5;
-                if (!pvp && p.vy < 0) assignBotReaction(now, p.ballCharged, false);
-                if (botNear && p.vy > 0) assignBotReaction(now, p.ballCharged, true);
+                if (!pvp && p.vy < 0) assignBotReaction(p.farBot, now, p.ballCharged);
+                if (botNear && p.vy > 0) assignBotReaction(p.nearBot, now, p.ballCharged);
               }
 
               if (botNear) {
-                if (p.vy > 0) {
-                  if (now >= p.nearBotReactAt) {
-                    p.nearBotAimX = clamp(p.ballX + p.nearBotJitter, 0.09, 0.91);
-                  }
-                } else {
-                  p.nearBotAimX = 0.5 + p.nearBotJitter * 0.25;
-                }
-                const fatigue = Math.min(0.18, p.rallyCount * 0.015);
-                const botMaxSpeed = clamp(0.55 - fatigue, 0.34, 0.56);
-                const eff = now < p.nearBotReactAt && p.vy > 0 ? botMaxSpeed * 0.2 : botMaxSpeed;
-                p.playerX = clamp(p.playerX + clamp(p.nearBotAimX - p.playerX, -eff * subDt, eff * subDt), 0.1, 0.9);
+                p.playerX = trackBall(p.nearBot, p.playerX, p.vy > 0, subDt);
               }
 
               if (!pvp) {
-                if (p.vy < 0) {
-                  if (now >= p.botReactAt) {
-                    p.botAimX = clamp(p.ballX + p.botJitter, 0.09, 0.91);
-                  }
-                } else {
-                  p.botAimX = 0.5 + p.botJitter * 0.25;
-                }
-                const fatigue = Math.min(0.18, p.rallyCount * 0.015);
-                const botMaxSpeed = clamp(0.55 - fatigue, 0.34, 0.56);
-                const eff = now < p.botReactAt && p.vy < 0 ? botMaxSpeed * 0.2 : botMaxSpeed;
-                p.rivalX = clamp(p.rivalX + clamp(p.botAimX - p.rivalX, -eff * subDt, eff * subDt), 0.1, 0.9);
+                p.rivalX = trackBall(p.farBot, p.rivalX, p.vy < 0, subDt);
               } else {
                 smoothRivalTrack(subDt);
               }
@@ -2690,23 +2669,12 @@ function PingPongGame(props: MiniGameQTEProps) {
                   p.ballCharged = isSmash;
                   p.vy = -p.speed;
                   p.ballY = 0.9;
-                  assignBotReaction(now, isSmash, false);
+                  assignBotReaction(p.farBot, now, isSmash);
                   soundEngine.cue("paddle");
                   if (!botNear && isSmash) {
                     pushCallout("Smash!", "perfect", p.ballX);
                   }
-                  if (pvp) {
-                    onSendMatchEvent?.(game.furnitureId, "ping_pong", {
-                      type: "pp_return",
-                      senderId: table.myId,
-                      matchId: matchIdRef.current,
-                      x: p.ballX,
-                      vx: p.vx,
-                      spin: p.spin,
-                      speed: p.speed,
-                      isSmash,
-                    });
-                  }
+                  sendReturn(isSmash);
                 }
               }
 
@@ -2738,7 +2706,7 @@ function PingPongGame(props: MiniGameQTEProps) {
                     p.ballCharged = false;
                     p.vy = p.speed;
                     p.ballY = 0.095;
-                    if (botNear) assignBotReaction(now, false, true);
+                    if (botNear) assignBotReaction(p.nearBot, now, false);
                     soundEngine.cue("paddle");
                   }
                 } else if (p.ballY < -0.025) {
@@ -2751,20 +2719,11 @@ function PingPongGame(props: MiniGameQTEProps) {
 
           if (isHostRef.current && hasSpectatorsRef.current && now - lastSpectateBroadcastRef.current >= 75) {
             lastSpectateBroadcastRef.current = now;
-            const flip = mySeatRef.current === 1;
             onSendMatchEvent?.(game.furnitureId, "ping_pong", {
               type: "pp_spectate",
               senderId: table.myId,
               matchId: matchIdRef.current,
-              ballX: Number((flip ? 1 - p.ballX : p.ballX).toFixed(3)),
-              ballY: Number((flip ? 1 - p.ballY : p.ballY).toFixed(3)),
-              vx: Number((flip ? -p.vx : p.vx).toFixed(3)),
-              vy: Number((flip ? -p.vy : p.vy).toFixed(3)),
-              p0X: Number((flip ? 1 - p.rivalX : p.playerX).toFixed(3)),
-              p1X: Number((flip ? 1 - p.playerX : p.rivalX).toFixed(3)),
-              s0: p.s0,
-              s1: p.s1,
-              charged: p.ballCharged,
+              ...readRally(),
             });
           }
         }
@@ -2812,7 +2771,7 @@ function PingPongGame(props: MiniGameQTEProps) {
       cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, [applyPoint, assignBotReaction, game.furnitureId, onSendMatchEvent, pushCallout, soundEngine, table.myId]);
+  }, [applyPoint, assignBotReaction, game.furnitureId, onSendMatchEvent, pushCallout, readRally, sendReturn, soundEngine, table.myId]);
 
   const nearScore = mySlot === 0 ? scores[0] : scores[1];
   const farScore = mySlot === 0 ? scores[1] : scores[0];
@@ -2940,6 +2899,22 @@ const SYNTH_PATTERNS: ReadonlyArray<readonly number[]> = [
 const SYNTH_STRIKE_Y = 0.85;
 const SYNTH_LIFE_SLOTS: readonly number[] = [0, 1, 2];
 
+function createSynthRun() {
+  return {
+    notes: [] as SynthNote[],
+    sparks: [] as SynthSpark[],
+    nextId: 1,
+    spawnTimer: 0.3,
+    patternIdx: 0,
+    stepIdx: 0,
+    notesSpawned: 0,
+    score: 0,
+    combo: 0,
+    bestCombo: 0,
+    lives: 3,
+  };
+}
+
 function SynthJamGame(props: MiniGameQTEProps) {
   const { game, soundEngine, selfId, matchEvents, onSendMatchEvent, onFinish, onClose } = props;
   const isPvp = game.opponents.length > 0;
@@ -2963,34 +2938,13 @@ function SynthJamGame(props: MiniGameQTEProps) {
     matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
   );
 
-  const simRef = useRef({
-    notes: [] as SynthNote[],
-    sparks: [] as SynthSpark[],
-    nextId: 1,
-    spawnTimer: 0.35,
-    patternIdx: 0,
-    stepIdx: 0,
-    notesSpawned: 0,
-    score: 0,
-    combo: 0,
-    bestCombo: 0,
-    lives: 3,
-  });
+  const simRef = useRef(createSynthRun());
 
   const resetRun = useCallback(() => {
     finishedRef.current = false;
     simRef.current = {
-      notes: [],
-      sparks: [],
-      nextId: 1,
-      spawnTimer: 0.3,
+      ...createSynthRun(),
       patternIdx: Math.floor(Math.random() * SYNTH_PATTERNS.length),
-      stepIdx: 0,
-      notesSpawned: 0,
-      score: 0,
-      combo: 0,
-      bestCombo: 0,
-      lives: 3,
     };
     setScore(0);
     setCombo(0);
@@ -3478,6 +3432,29 @@ function createInvaderWave(wave: number, startId: number): { readonly items: Inv
   return { items, nextId: id };
 }
 
+function createArcadeRun() {
+  const first = createInvaderWave(1, 1);
+  return {
+    shipX: 0.5,
+    invaders: first.items,
+    nextId: first.nextId,
+    bolts: [] as LaserBolt[],
+    enemyShots: [] as EnemyProjectile[],
+    bursts: [] as PhosphorBurst[],
+    wave: 1,
+    score: 0,
+    combo: 0,
+    lives: 3,
+    heat: 0,
+    overheatUntil: 0,
+    accurateStreak: 0,
+    invulnUntil: 0,
+    lastShotAt: 0,
+    shieldFlash: 0,
+    waveBannerUntil: performance.now() + 900,
+  };
+}
+
 function ArcadeShooterGame(props: MiniGameQTEProps) {
   const {
     game,
@@ -3517,52 +3494,15 @@ function ArcadeShooterGame(props: MiniGameQTEProps) {
     matchEvents && matchEvents.length > 0 ? Math.max(...matchEvents.map((e) => e.id)) : 0,
   );
 
-  const simRef = useRef({
-    shipX: 0.5,
-    invaders: createInvaderWave(1, 1).items,
-    nextId: 50,
-    bolts: [] as LaserBolt[],
-    enemyShots: [] as EnemyProjectile[],
-    bursts: [] as PhosphorBurst[],
-    wave: 1,
-    score: 0,
-    combo: 0,
-    lives: 3,
-    heat: 0,
-    overheatUntil: 0,
-    accurateStreak: 0,
-    invulnUntil: 0,
-    lastShotAt: 0,
-    shieldFlash: 0,
-    waveBannerUntil: performance.now() + 1000,
-  });
+  const simRef = useRef(createArcadeRun());
 
   const resetRun = useCallback(() => {
-    const first = createInvaderWave(1, 1);
     finishedRef.current = false;
     trackingRef.current = true;
     overheatedRef.current = false;
     setTrackingActive(true);
     setOverheated(false);
-    simRef.current = {
-      shipX: 0.5,
-      invaders: first.items,
-      nextId: first.nextId,
-      bolts: [],
-      enemyShots: [],
-      bursts: [],
-      wave: 1,
-      score: 0,
-      combo: 0,
-      lives: 3,
-      heat: 0,
-      overheatUntil: 0,
-      accurateStreak: 0,
-      invulnUntil: 0,
-      lastShotAt: 0,
-      shieldFlash: 0,
-      waveBannerUntil: performance.now() + 900,
-    };
+    simRef.current = createArcadeRun();
     setScore(0);
     setWave(1);
     setCombo(0);
