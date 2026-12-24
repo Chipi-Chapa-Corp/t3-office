@@ -13,9 +13,10 @@ describe("sitting down", () => {
       figure.body.rotation.y = 0.7;
       figure.root.updateMatrixWorld(true);
       const hips = figure.leftLeg.getWorldPosition(new THREE.Vector3()).lerp(figure.rightLeg.getWorldPosition(new THREE.Vector3()), 0.5);
-      expect(Math.hypot(hips.x, hips.z), asset).toBeLessThan(0.16);
-      expect(hips.y - pose!.at[1], asset).toBeGreaterThan(-0.02);
-      expect(hips.y - pose!.at[1], asset).toBeLessThan(0.16);
+      const thigh = 0.16 * figure.root.scale.y;
+      expect(Math.hypot(hips.x, hips.z), asset).toBeLessThan(thigh);
+      expect(hips.y - pose!.at[1], asset).toBeGreaterThan(0);
+      expect(hips.y - pose!.at[1], asset).toBeLessThan(thigh);
     }
   });
 });
