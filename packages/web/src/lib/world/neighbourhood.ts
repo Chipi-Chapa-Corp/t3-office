@@ -95,7 +95,7 @@ export class Neighbourhood extends Place<Shops> {
     this.#things = [...this.outdoorThings, ...this.shops.wares];
     this.seats = new TownSeats([...outdoors, ...fittings.flat().map(({ placement }) => placement), ...furnishCellar(city.cellar)]);
     this.balloon = new Balloon(this.garden.mooring);
-    this.carriers = [this.flow.trams, this.balloon];
+    this.carriers = [this.flow.trams, this.flow.cabs, this.balloon];
     this.sways = new Sways(outdoors);
     this.nets = new Nets(outdoors);
     this.cellarDoor = new CellarDoor(city.cellar);

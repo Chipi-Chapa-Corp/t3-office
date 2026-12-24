@@ -1,5 +1,5 @@
 import type { Quad } from "../plan.ts";
-import { Path } from "./path.ts";
+import { Path, type Waypoint } from "./path.ts";
 
 export const LANE_WIDTH = 2.8;
 export const STOP_SETBACK = 3.1;
@@ -9,6 +9,7 @@ const REVERSE = -0.9;
 export const SWING_FROM = 12;
 export const SWING_FULL = 5.5;
 const SWING_RADIUS = 16;
+const TURNS_BACK = { radius: 2.4, from: 1.8 } as const;
 
 export interface Lane {
   readonly axis: "x" | "z";
@@ -78,6 +79,19 @@ export function turnBetween(from: Lane, to: Lane): Turn {
   return Math.sin(laneYaw(to) - laneYaw(from)) > 0 ? "left" : "right";
 }
 
+const isReturn = (from: Lane, to: Lane): boolean => Math.cos(laneYaw(to) - laneYaw(from)) < REVERSE;
+
+function layReturn(lane: Lane, entry: number, aside: number): Waypoint[] {
+  const { radius, from } = TURNS_BACK;
+  const bulge = radius - LANE_WIDTH / 2;
+  const sway = Math.acos(1 - bulge / (2 * radius));
+  const cut = radius * Math.tan(sway / 2);
+  const along = [from - 2 * radius * Math.sin(sway) + cut, from - cut, from + radius];
+  const out = along.map((ahead, i) => ({ ...spotOnLane(lane, entry + ahead, aside - (i === 0 ? 0 : bulge)), radius }));
+  const back = along.map((ahead, i) => ({ ...spotOnLane(lane, entry + ahead, LANE_WIDTH - aside + (i === 0 ? 0 : bulge)), radius }));
+  return [...out, ...back.toReversed()];
+}
+
 export function spanOf({ axis, from, direction }: Lane, quad: Quad): readonly [number, number] {
   const ends = axis === "x" ? [quad.x0, quad.x1] : [quad.z0, quad.z1];
   const [a, b] = ends.map((end) => (end - from) * direction) as [number, number];
@@ -94,6 +108,7 @@ export function layTurn(from: Lane, to: Lane, junction: Quad, { aside, swing, ri
   const turn = turnBetween(from, to);
   const [entry, leave] = [spanOf(from, junction)[0], spanOf(to, junction)[1]];
   if (turn === "straight") return { turn, entry, leave, drift: 0, before: [], corner: [] };
+  if (isReturn(from, to)) return { turn, entry, leave, drift: 0, before: [], corner: layReturn(from, entry, aside) };
   const drift = turn === "right" && entry - free > SWING_FROM ? swing : 0;
   const corner = (extra: number) => {
     const along = alongLane(from, spotOnLane(to, 0, aside));
@@ -119,8 +134,8 @@ export class Streets {
     plan.junctions.forEach((junction, j) => {
       const moves = plan.lanes.flatMap((from, a) =>
         plan.lanes.flatMap((to, b) => {
-          const isReturn = Math.cos(laneYaw(to) - laneYaw(from)) < REVERSE || (a !== b && Math.cos(laneYaw(to) - laneYaw(from)) > -REVERSE);
-          return isReturn || !crosses(from, junction) || !crosses(to, junction) ? [] : [{ a, name: movement(j, a, b), trail: Streets.#trail(from, to, junction) }];
+          const isBeside = a !== b && Math.cos(laneYaw(to) - laneYaw(from)) > -REVERSE;
+          return isBeside || !crosses(from, junction) || !crosses(to, junction) ? [] : [{ a, name: movement(j, a, b), trail: Streets.#trail(from, to, junction) }];
         }),
       );
       for (const one of moves) {

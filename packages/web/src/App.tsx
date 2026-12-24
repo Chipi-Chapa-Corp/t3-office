@@ -819,6 +819,10 @@ export function App() {
           streetNews.hear(msg.report);
           return;
         }
+        if (msg.type === "cab_ordered") {
+          streetNews.hire(msg.job);
+          return;
+        }
         if (msg.type === "bench_updated") {
           benchStore.hear(msg.bench);
           return;

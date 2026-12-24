@@ -20,6 +20,7 @@ export interface Gate {
   readonly junction: number;
   readonly movement: string;
   readonly approach: number;
+  readonly exit: number;
   readonly axis: Lane["axis"];
   readonly turn: Turn;
   readonly swing: number;
@@ -52,6 +53,8 @@ export type Stay =
 
 export interface Journey {
   readonly lanes: readonly number[];
+  readonly corners: readonly number[] | null;
+  readonly skip: number;
   readonly handling: Handling;
   readonly stays: readonly Stay[];
 }
@@ -68,7 +71,7 @@ interface Place {
   readonly until: number;
 }
 
-function featuresOf({ plan }: Streets, index: number): Feature[] {
+export function featuresOf({ plan }: Streets, index: number): Feature[] {
   const lane = plan.lanes[index]!;
   const junctions = plan.junctions.flatMap((quad, j): Feature[] => {
     const [from, to] = spanOf(lane, quad);
@@ -104,7 +107,7 @@ export class Route {
     this.signals = plan.signals;
   }
 
-  static plan(streets: Streets, { lanes, handling, stays }: Journey): RoutePlan {
+  static plan(streets: Streets, { lanes, corners, skip, handling, stays }: Journey): RoutePlan {
     const { plan } = streets;
     const waypoints: Waypoint[] = [];
     const cuts: Cut[] = [];
@@ -140,8 +143,8 @@ export class Route {
       put(lane, along + 6.5, 0, BAY_RADIUS);
     };
 
-    let start = 0;
-    cut(`${lanes[0]!}/0`, put(plan.lanes[lanes[0]!]!, 0));
+    let start = skip === 0 ? 0 : featuresOf(streets, lanes[0]!)[skip - 1]!.to;
+    cut(`${lanes[0]!}/${skip}`, put(plan.lanes[lanes[0]!]!, start));
     for (const [leg, index] of lanes.entries()) {
       const lane = plan.lanes[index]!;
       const next = lanes[leg + 1];
@@ -158,7 +161,8 @@ export class Route {
           continue;
         }
         const quad = plan.junctions[feature.index]!;
-        const to = next !== undefined && crosses(plan.lanes[next]!, quad) ? next : index;
+        const isCorner = corners === null || corners[leg] === feature.index;
+        const to = next !== undefined && isCorner && crosses(plan.lanes[next]!, quad) ? next : index;
         const { turn, before, corner, leave, drift } = layTurn(lane, plan.lanes[to]!, quad, handling, free + 1);
         waypoints.push(...before);
         const mark = put(lane, feature.from, drift);
@@ -167,7 +171,7 @@ export class Route {
         waypoints.push(...corner);
         start = leave + STOP_SETBACK;
         const end = put(plan.lanes[to]!, start);
-        gates.push({ junction: feature.index, movement: movement(feature.index, index, to), approach: index, axis: lane.axis, turn, swing: drift, mark, end });
+        gates.push({ junction: feature.index, movement: movement(feature.index, index, to), approach: index, exit: to, axis: lane.axis, turn, swing: drift, mark, end });
         const passed = featuresOf(streets, to).findIndex((other) => other.kind === "junction" && other.index === feature.index);
         cut(`${to}/${passed + 1}`, end);
         if (to !== index) break;

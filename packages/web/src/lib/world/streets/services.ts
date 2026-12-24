@@ -81,7 +81,7 @@ class Dispatcher {
 
   send(name: VehicleName, at: number, lanes: readonly number[], stays: readonly Stay[] = []): void {
     const build = buildOf(name);
-    const route = this.#routeFor({ lanes, stays, handling: name === TRAM ? TRAM_HANDLING : build.hugsKerb ? BICYCLE_HANDLING : CAR_HANDLING });
+    const route = this.#routeFor({ lanes, corners: null, skip: 0, stays, handling: name === TRAM ? TRAM_HANDLING : build.hugsKerb ? BICYCLE_HANDLING : CAR_HANDLING });
     const until = at + (route.path.length / build.cruise) * RESERVE + RESERVE_SECONDS + stays.reduce((sum, { hold }) => sum + hold, 0);
     const isFree = (vehicle: number) => this.services.every((other) => other.vehicle !== vehicle || (wrap(at - other.at) >= other.until - other.at && wrap(other.at - at) >= until - at));
     const free = this.vehicles.findIndex((vehicle, i) => vehicle.name === name && isFree(i));

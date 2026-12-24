@@ -3481,6 +3481,14 @@ export class OfficeSoundEngine {
     });
   }
 
+  playWhistle(): void {
+    const ctx = this.#activeContext();
+    if (!ctx) return;
+    const start = ctx.currentTime;
+    this.#playTone({ ctx, type: "sine", start, duration: 0.2, freqStart: 1500, freqEnd: 2750, peak: 0.09, attack: 0.02, reverb: true });
+    this.#playTone({ ctx, type: "sine", start: start + 0.24, duration: 0.46, freqStart: 2900, freqEnd: 1750, peak: 0.11, attack: 0.02, reverb: true });
+  }
+
   playBicycleBell(loudness: number): void {
     const ctx = this.#activeContext();
     if (!ctx) return;
