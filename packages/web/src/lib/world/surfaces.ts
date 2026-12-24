@@ -32,11 +32,7 @@ uniform float uWindTime;
 uniform vec3 uSkyTone;
 ${NOISE_GLSL}
 vec3 lampAbove(vec2 spot, vec2 slope, float height) { return textureLod(tGlow, (spot + slope * height - uGlowArea.xy) * uGlowArea.zw, 1.0).rgb; }
-vec3 lampsSeen(vec2 spot, vec3 sight, vec2 ripple) {
-  vec2 slope = sight.xz / max(-sight.y, 0.12) + (ripple - 0.5) * 0.9;
-  vec3 lamps = lampAbove(spot, slope, 0.9) + lampAbove(spot, slope, 1.8) + lampAbove(spot, slope, 2.7);
-  return lamps * lamps * (0.01 + 0.07 * pow(1.0 + sight.y, 2.0)) * uNight;
-}
+vec3 lampsAlong(vec2 spot, vec2 slope) { return lampAbove(spot, slope, 0.9) + lampAbove(spot, slope, 1.8) + lampAbove(spot, slope, 2.7); }
 float ringsAt(vec2 p) {
   float rings = 0.0;
   for (int i = 0; i < 2; i++) {
@@ -82,6 +78,7 @@ float far = smoothstep(0.03, 0.12, px);
 float shine = 0.0;
 vec3 mirrored = vec3(0.0);
 vec3 sight = normalize(vSpot - cameraPosition);
+vec2 slant = sight.xz / max(-sight.y, 0.12);
 if (kind == ${SURFACE.lawn}) {
   tone = lawnTone(w) * (0.84 + 0.3 * softNoise(w * 5.0));
   tone *= mix(0.86 + 0.28 * softNoise(w * vec2(17.0, 9.0)), 1.0, far);
@@ -163,14 +160,15 @@ if (kind == ${SURFACE.lawn}) {
   float cells = abs(softNoise(p) - softNoise(p.yx * 1.13 + 4.0));
   float caustic = 1.0 - smoothstep(0.0, 0.07, cells);
   tone = mix(vec3(0.03, 0.27, 0.42), vec3(0.13, 0.58, 0.68), smoothstep(0.25, 0.98, shore));
-  tone = mix(tone, uSkyTone, 0.22) + caustic * vec3(0.2, 0.3, 0.28) * (0.35 + 0.65 * shore);
+  tone = mix(tone, uSkyTone, 0.22 + 0.4 * uRain) + (1.0 - 0.7 * uRain) * caustic * vec3(0.2, 0.3, 0.28) * (0.35 + 0.65 * shore);
   float foam = sin(shore * 60.0 - uWindTime * 1.6) * 0.012;
   tone = mix(tone, vec3(0.86, 0.96, 0.95), smoothstep(0.935, 0.95, shore + foam) * 0.8);
-  tone += ringsAt(w * 1.7) * uRain * vec3(0.3, 0.36, 0.38);
+  tone += ringsAt(w * 1.7) * uRain * vec3(0.5, 0.56, 0.58);
   tone *= mix(vec3(1.0), vec3(0.22, 0.36, 0.56), uNight);
   shine = 0.75;
   vec2 ripple = vec2(softNoise(p * vec2(2.2, 5.0)), softNoise(p.yx * 2.6 + 7.0));
-  mirrored = lampsSeen(w, sight, ripple) * (0.3 + 1.6 * smoothstep(0.42, 0.72, ripple.x));
+  vec3 lamps = lampsAlong(w, slant + (ripple - 0.5) * 0.9);
+  mirrored = lamps * lamps * (0.01 + 0.07 * pow(1.0 + sight.y, 2.0)) * (0.3 + 1.6 * smoothstep(0.42, 0.72, ripple.x)) * uNight;
 } else if (kind == ${SURFACE.soil}) {
   tone *= 0.8 + 0.3 * softNoise(w * 2.2) + (hash21(floor(w * 14.0)) - 0.5) * 0.14 * (1.0 - far);
   float track = abs(fract(w.x * 0.34) - 0.5);
@@ -213,11 +211,14 @@ float wet = uWet * step(vSpot.y, -0.05) * (0.35 + shine);
 float puddle = 0.0;
 if (wet > 0.01 && kind != ${SURFACE.water}) {
   float paved = step(0.2, shine);
-  puddle = paved * smoothstep(0.35, 0.9, uWet) * smoothstep(0.56, 0.62, softNoise(w * 0.55) + (softNoise(w * 2.3) - 0.5) * 0.14);
+  puddle = paved * smoothstep(0.35, 0.9, uWet) * smoothstep(0.62, 0.68, softNoise(w * 0.8) + (softNoise(w * 2.9) - 0.5) * 0.2);
   float rings = ringsAt(w * 2.6) * uRain;
   float gloss = mix(paved * wet * 0.3, 1.0, puddle);
-  tone *= (1.0 - wet * 0.55) * (1.0 - puddle * 0.6);
-  mirrored = gloss * (uSkyTone * (0.05 + 0.75 * pow(1.0 + sight.y, 2.5)) * (1.0 + rings * 0.8) + lampsSeen(w, sight, vec2(0.5 + rings * 0.3)) * 1.6);
+  tone *= (1.0 - wet * 0.68) * (1.0 - puddle * 0.7);
+  vec3 lamps = lampsAlong(w, slant + rings * 0.3 + (softNoise(w * vec2(9.0, 5.0)) - 0.5) * 0.3) / 3.0;
+  float nearest = max(lamps.r, max(lamps.g, lamps.b));
+  float clouds = 0.65 + 0.7 * softNoise(w * 0.4 + slant * 1.3);
+  mirrored = gloss * (0.04 + 0.7 * pow(1.0 + sight.y, 3.0)) * (uSkyTone * clouds * (1.0 + rings) + lamps * pow(nearest, 3.0) * 9.0 * uNight);
 }
 diffuseColor.rgb = tone;
 `;

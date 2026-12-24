@@ -187,13 +187,13 @@ export class WorldStage {
     const night = 1 - day;
     sun.color.lerp(this.#tint.set(THEME.sun), 0.25 + day * 0.5);
     sun.intensity *= 0.98;
-    hemi.color.lerp(this.#tint.set(THEME.hemiSky), 0.3 + day * 0.5);
+    hemi.color.lerp(this.#tint.set(THEME.hemiSky), (0.3 + day * 0.5) * (1 - rain * 0.8));
     hemi.groundColor.lerp(this.#tint.set(THEME.hemiGround), day * 0.75);
     hemi.intensity = Math.max(0.34, hemi.intensity) * 1.55;
     this.#scene.environmentIntensity *= 0.95;
     const background = this.#scene.background as THREE.Color;
-    background.lerp(this.#tint.set(THEME.sky), day * 0.75 * (1 - rain * 0.7));
-    this.#haze.copy(background).lerp(this.#tint.set(THEME.haze), day * 0.55 * (1 - rain * 0.6));
+    background.lerp(this.#tint.set(THEME.sky), day * 0.75 * (1 - rain * 0.9));
+    this.#haze.copy(background).lerp(this.#tint.set(THEME.haze), day * 0.55 * (1 - rain * 0.85));
     this.#scene.fog!.color.copy(this.#haze);
     this.#pass.setAir(night, this.#camera.position.distanceTo(frame.focus) + HAZE_CLEARANCE * (1 - rain * 0.7), frame.timeSec % 36000);
     this.#sunward.copy(sun.position).sub(sun.target.position).normalize();
@@ -209,7 +209,7 @@ export class WorldStage {
         pass.strength = 0.1 + night * 0.24;
         pass.threshold = 1.02 - night * 0.22;
       }
-      if (pass instanceof ShaderPass && pass.uniforms.uSaturation) pass.uniforms.uSaturation.value = 1;
+      if (pass instanceof ShaderPass && pass.uniforms.uSaturation) pass.uniforms.uSaturation.value = 1 - rain * 0.2;
     }
   }
 

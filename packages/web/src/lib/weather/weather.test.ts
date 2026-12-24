@@ -14,13 +14,12 @@ describe("the weather", () => {
 
   it.each(SEEDS)("never jumps, and shows a rainbow only where the sun meets the last of the rain, with seed %i", (seed) => {
     const seen = watch(seed);
-    for (const [i, now] of seen.entries()) {
-      const before = seen[Math.max(0, i - 1)]!;
-      for (const part of ["rain", "wet", "rainbow"] as const) expect(Math.abs(now[part] - before[part])).toBeLessThan(0.15);
-      if (now.rainbow > 0) expect(now.rain).toBeLessThan(0.3);
-      if (now.rainbow > 0) expect(now.wet).toBeGreaterThan(0.4);
-      if (now.rainbow > 0 && before.rainbow === 0) expect(now.rain).toBeGreaterThan(0.1);
-    }
+    const steps = seen.slice(1).map((now, i) => ({ before: seen[i]!, now }));
+    const bows = seen.filter(({ rainbow }) => rainbow > 0);
+    const risings = steps.filter(({ before, now }) => before.rainbow === 0 && now.rainbow > 0);
+    expect(steps.filter(({ before, now }) => (["rain", "wet", "rainbow"] as const).some((part) => Math.abs(now[part] - before[part]) > 0.15))).toEqual([]);
+    expect(bows.filter(({ rain, wet }) => rain > 0.3 || wet < 0.4)).toEqual([]);
+    expect(risings.filter(({ now }) => now.rain < 0.1)).toEqual([]);
     expect(seen.some(({ rainbow }) => rainbow === 1)).toBe(true);
   });
 });

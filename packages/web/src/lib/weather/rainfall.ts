@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
-const STREAKS = 900;
-const AROUND = 34;
+const STREAKS = 1400;
+const AROUND = { least: 15, most: 60, sight: 1.7 } as const;
 const HEIGHT = 13;
 const FALLS = 22;
 const DRIFTS = { x: -3, z: 1.2 } as const;
@@ -13,7 +13,7 @@ const DRIP_LENGTH = 0.13;
 const DRIPS_WITHIN = 26;
 const GRAVITY = 9.8;
 const FAINTEST = 0.02;
-const OPACITY = 0.5;
+const OPACITY = 0.6;
 
 export interface Canopy {
   readonly x: number;
@@ -28,16 +28,17 @@ export interface Shower {
   readonly seconds: number;
   readonly dt: number;
   readonly center: { readonly x: number; readonly z: number };
+  readonly eyeDistance: number;
   readonly canopies: readonly Canopy[];
   readonly isCovered: (x: number, y: number, z: number) => boolean;
 }
 
-export const isUnder = ({ x, z, radius, rim }: Canopy, px: number, py: number, pz: number): boolean => py < rim && Math.hypot(px - x, pz - z) < radius;
+export const isUnder = ({ x, z, radius, rim }: Canopy, px: number, py: number, pz: number): boolean => py < rim && (px - x) ** 2 + (pz - z) ** 2 < radius ** 2;
 
 export class Rainfall {
   readonly root: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>;
   readonly #ends = new THREE.BufferAttribute(new Float32Array((STREAKS + DRIPS) * 6), 3).setUsage(THREE.DynamicDrawUsage);
-  readonly #drops = Array.from({ length: STREAKS }, () => ({ x: (Math.random() - 0.5) * AROUND, y: Math.random() * HEIGHT, z: (Math.random() - 0.5) * AROUND }));
+  readonly #drops = Array.from({ length: STREAKS }, () => ({ x: Math.random() - 0.5, y: Math.random() * HEIGHT, z: Math.random() - 0.5 }));
 
   constructor() {
     this.root = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", this.#ends), new THREE.LineBasicMaterial({ color: 0xd8e6f5, transparent: true, depthWrite: false }));
@@ -59,19 +60,20 @@ export class Rainfall {
     this.root.material.dispose();
   }
 
-  #streak({ dt, center, canopies, isCovered }: Shower): number {
+  #streak({ dt, center, eyeDistance, canopies, isCovered }: Shower): number {
+    const around = Math.min(AROUND.most, Math.max(AROUND.least, eyeDistance * AROUND.sight));
     let shown = 0;
     for (const drop of this.#drops) {
-      drop.x += DRIFTS.x * dt;
+      drop.x += (DRIFTS.x / around) * dt;
       drop.y -= FALLS * dt;
-      drop.z += DRIFTS.z * dt;
+      drop.z += (DRIFTS.z / around) * dt;
       if (drop.y < 0) {
-        drop.x = (Math.random() - 0.5) * AROUND;
+        drop.x = Math.random() - 0.5;
         drop.y += HEIGHT;
-        drop.z = (Math.random() - 0.5) * AROUND;
+        drop.z = Math.random() - 0.5;
       }
-      const [x, z] = [center.x + drop.x, center.z + drop.z];
-      if (isCovered(x, drop.y, z) || canopies.some((canopy) => isUnder(canopy, x, drop.y, z))) continue;
+      const [x, z] = [center.x + drop.x * around, center.z + drop.z * around];
+      if (canopies.some((canopy) => isUnder(canopy, x, drop.y, z)) || isCovered(x, drop.y, z)) continue;
       this.#draw(shown, x, drop.y, z, STREAK);
       shown += 1;
     }

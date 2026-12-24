@@ -4626,7 +4626,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     };
 
     const skyDay = new THREE.Color(0x5ebbff);
-    const skyRain = new THREE.Color(0x3a5268);
+    const skyRain = new THREE.Color(0x7c858d);
     const skyDusk = new THREE.Color(0x2a3960);
     const skyNight = new THREE.Color(0x0c162c);
     const sunDay = new THREE.Color(0xfff9ea);
@@ -4634,7 +4634,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const sunDusk = new THREE.Color(0xffd09c);
     const sunMoon = new THREE.Color(0x99bef0);
     const hemiSkyDay = new THREE.Color(0xf6f9ff);
-    const hemiSkyRain = new THREE.Color(0x8ea3b8);
+    const hemiSkyRain = new THREE.Color(0xb4babf);
     const hemiSkyNight = new THREE.Color(0x1a2c4e);
     const hemiGroundDay = new THREE.Color(0xaba492);
     const hemiGroundNight = new THREE.Color(0x080f1c);
@@ -4890,7 +4890,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         .lerp(sunDusk, duskFactor * 0.82)
         .lerp(sunRain, rainFactor * (0.2 + 0.38 * dayFactor));
       const moonStrength = nightFactor * nightFactor * 0.72;
-      const sunBase = 2.95 * Math.pow(dayFactor, 0.85) * (1 - rainFactor * 0.82) + duskFactor * 0.55;
+      const sunBase = 2.95 * Math.pow(dayFactor, 0.85) * (1 - rainFactor * 0.93) + duskFactor * 0.55;
       sun.intensity = Math.max(moonStrength, sunBase);
 
       hemi.color
@@ -4898,9 +4898,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         .lerp(hemiSkyDay, dayFactor)
         .lerp(hemiSkyRain, rainFactor * (0.15 + 0.37 * dayFactor));
       hemi.groundColor.copy(hemiGroundNight).lerp(hemiGroundDay, dayFactor);
-      hemi.intensity = 0.16 + dayFactor * 0.54 * (1 - rainFactor * 0.3);
+      hemi.intensity = 0.16 + dayFactor * 0.54 * (1 + rainFactor * 0.35);
       rim.intensity = 0.18 + dayFactor * 0.24 + duskFactor * 0.18 + nightFactor * 0.22;
-      scene.environmentIntensity = 0.16 + dayFactor * 0.44 * (1 - rainFactor * 0.3) + duskFactor * 0.08;
+      scene.environmentIntensity = 0.16 + dayFactor * 0.44 * (1 - rainFactor * 0.15) + duskFactor * 0.08;
 
       const targetSunAz = mode === "auto" ? cyclePhase + SUN_AZIMUTH.day : SUN_AZIMUTH[mode];
       const targetSunEl =
@@ -4932,6 +4932,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           seconds: epochSec % DAY_SECONDS,
           dt,
           center: cameraTargetRef.current,
+          eyeDistance: camera.position.distanceTo(cameraTargetRef.current),
           canopies: around.canopies,
           isCovered: (px, py, pz) => around.office.isIndoor(px, pz, WALL_EAVES) || (shopRoom !== null && inQuad(shopRoom, px, pz)) || things.effects.isSheltered(px, py, pz),
         });
