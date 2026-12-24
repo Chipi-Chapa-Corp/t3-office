@@ -247,8 +247,8 @@ function stairs(): Carver {
 function neon(seed: number, draw: (tube: (path: readonly (readonly [number, number])[], color: number, isClosed?: boolean) => void) => void): () => Carver {
   return () => {
     const a = new Carver(seed, 0.1);
-    const disc = Array.from({ length: 32 }, (_, i) => [Math.cos((i / 32) * TAU) * 0.44, Math.sin((i / 32) * TAU) * 0.44] as const);
-    a.cylinder(0.5, 0.035, [0, 0, 0], TONE.night, 0.01, 32, { turn: [UP, 0, 0] });
+    const disc = Array.from({ length: 60 }, (_, i) => [Math.cos((i / 60) * TAU) * 0.44, Math.sin((i / 60) * TAU) * 0.44] as const);
+    a.cylinder(0.5, 0.035, [0, 0, 0], TONE.night, 0.01, 60, { turn: [UP, 0, 0] });
     const tube = (path: readonly (readonly [number, number])[], color: number, isClosed = false) => a.tube(path.map(([x, z]): Vec => [x, -0.06, z]), 0.011, color, 6, { glow: true, isClosed });
     tube(disc, 0x58d0d8, true);
     draw(tube);
@@ -267,7 +267,7 @@ const neonStar = neon(1340, (tube) => {
     const [angle, radius] = [(i / 10) * TAU + UP, i % 2 ? 0.13 : 0.31];
     return [Math.cos(angle) * radius, Math.sin(angle) * radius] as const;
   }), 0xffb83d, true);
-  tube(Array.from({ length: 14 }, (_, i) => [Math.cos((i / 14) * TAU) * 0.055, Math.sin((i / 14) * TAU) * 0.055] as const), 0xff6a4d, true);
+  tube(Array.from({ length: 24 }, (_, i) => [Math.cos((i / 24) * TAU) * 0.055, Math.sin((i / 24) * TAU) * 0.055] as const), 0xff6a4d, true);
 });
 
 function pennants(): Carver {
