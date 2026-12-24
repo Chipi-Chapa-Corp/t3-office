@@ -108,6 +108,7 @@ import {
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
 import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
+import { boardUnderFeet, type Ride } from "./lib/things/ownBoard.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
 import { layoutLookKey, layoutShapeKey } from "./lib/layoutKeys.ts";
@@ -411,7 +412,7 @@ export function App() {
   const [menuItemId, setMenuItemId] = useSurvivingState<string | null>("furniture-menu", null);
   const menuItem = menuItemId ? furniture.find((item) => item.id === menuItemId) : null;
   const closeFurnitureMenu = () => setMenuItemId(null);
-  const lastVehicleRef = useRef<VehicleKind | null>(
+  const lastVehicleRef = useRef<Ride | null>(
     (() => {
       try {
         const saved = localStorage.getItem("t3-office:last-vehicle");
@@ -809,7 +810,7 @@ export function App() {
           return;
         }
         if (msg.type === "thing_signalled") {
-          thingStore.signal(msg);
+          thingStore.hearSignal(msg);
           return;
         }
         if (msg.type === "things_went_home") {
@@ -1604,7 +1605,7 @@ export function App() {
     [],
   );
 
-  const handleEquipVehicle = useCallback((vehicle: VehicleKind | null) => {
+  const handleEquipVehicle = useCallback((vehicle: Ride | null) => {
     setMenuItemId(null);
     if (vehicle) {
       lastVehicleRef.current = vehicle;
@@ -1614,8 +1615,16 @@ export function App() {
         void 0;
       }
     }
-    clientRef.current?.send({ type: "equip_vehicle", vehicle });
-  }, []);
+    if (vehicle !== "skateboard") {
+      clientRef.current?.send({ type: "equip_vehicle", vehicle });
+      return;
+    }
+    const self = selfIdRef.current ? avatarStore.get(selfIdRef.current) : null;
+    const request = self && boardUnderFeet(self, thingStore.heldBy(self.id));
+    if (!request) return;
+    thingStore.expect(request, self.id);
+    clientRef.current?.send(request);
+  }, [avatarStore, thingStore]);
 
   const handleEquipMop = useCallback((active: boolean) => {
     clientRef.current?.send({ type: "equip_mop", active });
@@ -2819,11 +2828,7 @@ export function App() {
                 >
                   <Footprints size={15} />
                   <span>
-                    {selfVehicle === "rollerblades"
-                      ? "Rollerblades"
-                      : selfVehicle === "skateboard"
-                        ? "Skateboard"
-                        : "Scooter"}
+                    {selfVehicle === "rollerblades" ? "Rollerblades" : "Scooter"}
                   </span>
                   <X size={14} />
                 </button>

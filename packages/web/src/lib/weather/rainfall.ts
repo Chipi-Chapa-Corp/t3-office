@@ -13,6 +13,7 @@ const DRIP_LENGTH = 0.13;
 const DRIPS_WITHIN = 26;
 const GRAVITY = 9.8;
 const FAINTEST = 0.02;
+const FEWEST = 0.25;
 const OPACITY = 0.6;
 
 export interface Canopy {
@@ -25,6 +26,7 @@ export interface Canopy {
 
 export interface Shower {
   readonly rain: number;
+  readonly plenty: number;
   readonly seconds: number;
   readonly dt: number;
   readonly center: { readonly x: number; readonly z: number };
@@ -60,10 +62,10 @@ export class Rainfall {
     this.root.material.dispose();
   }
 
-  #streak({ dt, center, eyeDistance, canopies, isCovered }: Shower): number {
+  #streak({ plenty, dt, center, eyeDistance, canopies, isCovered }: Shower): number {
     const around = Math.min(AROUND.most, Math.max(AROUND.least, eyeDistance * AROUND.sight));
     let shown = 0;
-    for (const drop of this.#drops) {
+    for (const drop of this.#drops.slice(0, STREAKS * Math.max(FEWEST, plenty))) {
       drop.x += (DRIFTS.x / around) * dt;
       drop.y -= FALLS * dt;
       drop.z += (DRIFTS.z / around) * dt;

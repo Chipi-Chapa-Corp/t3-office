@@ -211,14 +211,21 @@ float wet = uWet * step(vSpot.y, -0.05) * (0.35 + shine);
 float puddle = 0.0;
 if (wet > 0.01 && kind != ${SURFACE.water}) {
   float paved = step(0.2, shine);
-  puddle = paved * smoothstep(0.35, 0.9, uWet) * smoothstep(0.62, 0.68, softNoise(w * 0.8) + (softNoise(w * 2.9) - 0.5) * 0.2);
-  float rings = ringsAt(w * 2.6) * uRain;
-  float gloss = mix(paved * wet * 0.3, 1.0, puddle);
+  float shore = paved * smoothstep(0.35, 0.9, uWet) * (softNoise(w * 0.8) + (softNoise(w * 2.9) - 0.5) * 0.2);
+  puddle = smoothstep(0.62, 0.68, shore);
+  float sheen = paved * wet * 0.3;
+  vec3 seen = mix(uSkyTone, vec3(dot(uSkyTone, vec3(0.33))), 0.6);
+  if (puddle > 0.01) {
+    float rings = ringsAt(w * 2.6) * uRain;
+    float rim = puddle * (1.0 - smoothstep(0.68, 0.71, shore));
+    seen *= mix(0.3, 1.0, smoothstep(0.35, 0.6, softNoise(w * 0.4 + slant * 1.3))) + rings + rim * 0.5;
+    slant += rings * 0.3;
+    sheen = mix(sheen, 1.0, puddle);
+  }
   tone *= (1.0 - wet * 0.68) * (1.0 - puddle * 0.7);
-  vec3 lamps = lampsAlong(w, slant + rings * 0.3 + (softNoise(w * vec2(9.0, 5.0)) - 0.5) * 0.3) / 3.0;
+  vec3 lamps = lampsAlong(w, slant) / 3.0;
   float nearest = max(lamps.r, max(lamps.g, lamps.b));
-  float clouds = 0.65 + 0.7 * softNoise(w * 0.4 + slant * 1.3);
-  mirrored = gloss * (0.04 + 0.7 * pow(1.0 + sight.y, 3.0)) * (uSkyTone * clouds * (1.0 + rings) + lamps * pow(nearest, 3.0) * 9.0 * uNight);
+  mirrored = sheen * (0.04 + 0.7 * pow(1.0 + sight.y, 3.0)) * (seen + lamps * pow(nearest, 3.0) * 9.0 * uNight);
 }
 diffuseColor.rgb = tone;
 `;

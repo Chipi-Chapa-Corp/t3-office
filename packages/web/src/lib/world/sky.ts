@@ -11,7 +11,7 @@ const SLICES_PER_FRAME = 4;
 const DOMES_SHOWN = 2;
 const LOWEST_LIGHT = 0.16;
 const DRIFT_KM_PER_SEC = 0.008;
-const RAINBOW_LIGHT = 0.42;
+const RAINBOW_LIGHT = 0.26;
 
 const PASS_THROUGH = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 
@@ -230,7 +230,7 @@ vec3 skyTowards(vec3 dir) {
   body = mix(body, airTowards(vec3(dir.x, 0.02, dir.z)), cloud.b * 0.72);
   vec3 behind = mix(sky, body, cover * smoothstep(0.004, 0.06, up));
   float strongest = max(bands.r, max(bands.g, bands.b));
-  return mix(behind, bands / max(strongest, 0.01) + behind * 0.25, smoothstep(0.0, 0.7, strongest) * uRainbow * smoothstep(0.0, 0.12, up));
+  return mix(behind, bands / max(strongest, 0.01) + behind * 0.4, smoothstep(0.0, 1.0, strongest) * uRainbow * smoothstep(0.03, 0.42, up) * (1.0 - 0.6 * cover));
 }
 `;
 

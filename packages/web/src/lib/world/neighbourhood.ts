@@ -10,6 +10,7 @@ import { Fireflies } from "../park/fireflies.ts";
 import { ParkLife } from "../park/parkLife.ts";
 import { canopiesOf } from "../weather/canopies.ts";
 import type { Canopy } from "../weather/rainfall.ts";
+import { Balloon } from "./balloon.ts";
 import { DRAFTING, type Drafting, outlineOf } from "./blueprint.ts";
 import { GROUND_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
@@ -51,6 +52,7 @@ export class Neighbourhood extends Place<Shops> {
   readonly flow: Traffic;
   readonly seats: TownSeats;
   readonly carriers: readonly Carrier[];
+  readonly balloon: Balloon;
   readonly sways: Sways;
   readonly nets: Nets;
   readonly life: ParkLife;
@@ -80,7 +82,8 @@ export class Neighbourhood extends Place<Shops> {
     this.goals = goalsOn(outdoors, this.garden.pond);
     this.#things = [...this.outdoorThings, ...this.shops.wares];
     this.seats = new TownSeats([...outdoors, ...fittings.flat().map(({ placement }) => placement)]);
-    this.carriers = [this.flow.trams];
+    this.balloon = new Balloon(this.garden.mooring);
+    this.carriers = [this.flow.trams, this.balloon];
     this.sways = new Sways(outdoors);
     this.nets = new Nets(outdoors);
     this.life = new ParkLife(this.garden);
@@ -135,7 +138,7 @@ export class Neighbourhood extends Place<Shops> {
   }
 
   trafficNear(x: number, z: number): readonly Collider[] {
-    return collideProps(this.flow.placements.filter((ride) => Math.hypot(ride.x - x, ride.z - z) < TRAFFIC_REACH));
+    return collideProps([...this.flow.placements, ...this.balloon.obstacles].filter((ride) => Math.hypot(ride.x - x, ride.z - z) < TRAFFIC_REACH));
   }
 
   updateCars(clockSec: number, listener: { readonly x: number; readonly z: number }, surroundings: Surroundings): number {

@@ -3,9 +3,6 @@ import type { VehicleKind } from "@t3-office/protocol";
 
 export interface AvatarVehicleVisuals {
   readonly root: THREE.Group;
-  readonly skateboardRoot: THREE.Group;
-  readonly skateboardBoardPivot: THREE.Group;
-  readonly skateboardWheels: readonly THREE.Mesh[];
   readonly scooterRoot: THREE.Group;
   readonly scooterDeckPivot: THREE.Group;
   readonly scooterBarPivot: THREE.Group;
@@ -33,11 +30,6 @@ export interface VehicleTrickPose {
   readonly rightArmZ: number;
   readonly leftElbowX?: number;
   readonly rightElbowX?: number;
-  readonly boardOffsetY: number;
-  readonly boardOffsetX: number;
-  readonly boardRotX: number;
-  readonly boardRotY: number;
-  readonly boardRotZ: number;
   readonly scooterDeckRotY: number;
   readonly scooterBarRotY: number;
   readonly scooterWholeRotX: number;
@@ -46,7 +38,6 @@ export interface VehicleTrickPose {
 
 export const VEHICLE_RIDE_LIFT: Record<VehicleKind, number> = {
   rollerblades: 0.095,
-  skateboard: 0.115,
   scooter: 0.11,
 };
 
@@ -93,22 +84,11 @@ export function createAvatarVehicleVisuals(): AvatarVehicleVisuals {
     roughness: 0.92,
     metalness: 0.05,
   });
-  const deckWoodMat = new THREE.MeshStandardMaterial({
-    color: 0xf59e0b,
-    roughness: 0.36,
-    metalness: 0.12,
-  });
   const skateWheelMat = new THREE.MeshStandardMaterial({
     color: 0x22d3ee,
     emissive: 0x06b6d4,
     emissiveIntensity: 0.45,
     roughness: 0.24,
-  });
-  const boardWheelMat = new THREE.MeshStandardMaterial({
-    color: 0xf43f5e,
-    emissive: 0xe11d48,
-    emissiveIntensity: 0.35,
-    roughness: 0.26,
   });
   const scooterDeckMat = new THREE.MeshStandardMaterial({
     color: 0x10b981,
@@ -121,53 +101,6 @@ export function createAvatarVehicleVisuals(): AvatarVehicleVisuals {
     color: 0xf97316,
     roughness: 0.55,
   });
-
-  const skateboardRoot = new THREE.Group();
-  const skateboardBoardPivot = new THREE.Group();
-  skateboardBoardPivot.position.set(0, 0.094, 0.04);
-  skateboardRoot.add(skateboardBoardPivot);
-
-  const deckCore = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.028, 0.84), deckWoodMat);
-  deckCore.castShadow = true;
-  deckCore.receiveShadow = true;
-  skateboardBoardPivot.add(deckCore);
-
-  const deckGrip = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.008, 0.8), gripMat);
-  deckGrip.position.y = 0.017;
-  skateboardBoardPivot.add(deckGrip);
-
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.026, 0.16), deckWoodMat);
-  nose.position.set(0, 0.024, 0.46);
-  nose.rotation.x = -0.28;
-  skateboardBoardPivot.add(nose);
-
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.026, 0.16), deckWoodMat);
-  tail.position.set(0, 0.024, -0.46);
-  tail.rotation.x = 0.28;
-  skateboardBoardPivot.add(tail);
-
-  const skateboardWheels: THREE.Mesh[] = [];
-  const boardWheelGeo = new THREE.CylinderGeometry(0.044, 0.044, 0.042, 12);
-  for (const tz of [-0.26, 0.26]) {
-    const hanger = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 0.08), alloyMat);
-    hanger.position.set(0, -0.026, tz);
-    skateboardBoardPivot.add(hanger);
-
-    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.28, 8), alloyMat);
-    axle.rotation.z = Math.PI / 2;
-    axle.position.set(0, -0.044, tz);
-    skateboardBoardPivot.add(axle);
-
-    for (const wx of [-0.14, 0.14]) {
-      const wheel = new THREE.Mesh(boardWheelGeo, boardWheelMat);
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(wx, -0.044, tz);
-      skateboardBoardPivot.add(wheel);
-      skateboardWheels.push(wheel);
-    }
-  }
-  skateboardRoot.visible = false;
-  root.add(skateboardRoot);
 
   const scooterRoot = new THREE.Group();
   const scooterDeckPivot = new THREE.Group();
@@ -244,9 +177,6 @@ export function createAvatarVehicleVisuals(): AvatarVehicleVisuals {
 
   return {
     root,
-    skateboardRoot,
-    skateboardBoardPivot,
-    skateboardWheels,
     scooterRoot,
     scooterDeckPivot,
     scooterBarPivot,
@@ -255,7 +185,6 @@ export function createAvatarVehicleVisuals(): AvatarVehicleVisuals {
     rightSkate,
     skateWheels,
     setVehicle(kind) {
-      skateboardRoot.visible = kind === "skateboard";
       scooterRoot.visible = kind === "scooter";
       leftSkate.visible = kind === "rollerblades";
       rightSkate.visible = kind === "rollerblades";
@@ -297,11 +226,6 @@ export function computeVehicleTrickPose(
     rightArmX: 0,
     leftArmZ: 0,
     rightArmZ: 0,
-    boardOffsetY: 0,
-    boardOffsetX: 0,
-    boardRotX: 0,
-    boardRotY: 0,
-    boardRotZ: 0,
     scooterDeckRotY: 0,
     scooterBarRotY: 0,
     scooterWholeRotX: 0,
@@ -364,65 +288,6 @@ export function computeVehicleTrickPose(
       rightArmZ: arc * 1.35,
       leftArmX: -arc * 0.35,
       rightArmX: -arc * 0.35,
-    };
-  }
-
-  if (vehicle === "skateboard") {
-    if (trick === "kickflip") {
-      return {
-        ...base,
-        jumpY: arc * 1.12,
-        bodyPitch: arc * 0.12,
-        leftLegX: -arc * 0.48,
-        rightLegX: -arc * 0.42,
-        leftKneeX: arc * 0.85,
-        rightKneeX: arc * 0.78,
-        leftArmZ: -arc * 0.85,
-        rightArmZ: arc * 0.85,
-        boardOffsetY: -arc * 0.08,
-        boardRotZ: smooth * Math.PI * 2,
-        boardRotX: Math.sin(p * Math.PI * 2) * 0.18,
-      };
-    }
-    if (trick === "heelflip_360") {
-      return {
-        ...base,
-        jumpY: arc * 1.26,
-        bodyYaw: smooth * Math.PI * 2,
-        leftLegX: -arc * 0.58,
-        rightLegX: -arc * 0.58,
-        leftKneeX: arc * 1.05,
-        rightKneeX: arc * 1.05,
-        leftArmZ: -arc * 1.05,
-        rightArmZ: arc * 1.05,
-        boardOffsetY: -arc * 0.09,
-        boardRotZ: -smooth * Math.PI * 2,
-        boardRotY: smooth * Math.PI * 2,
-      };
-    }
-    if (trick === "christ_air") {
-      return {
-        ...base,
-        jumpY: arc * 1.46,
-        bodyPitch: -arc * 0.2,
-        leftArmZ: -arc * 1.45,
-        rightArmZ: arc * 1.45,
-        leftLegX: arc * 0.18,
-        rightLegX: arc * 0.18,
-        boardOffsetX: arc * 0.48,
-        boardOffsetY: arc * 0.5,
-        boardRotZ: arc * 1.25,
-        boardRotY: smooth * Math.PI * 2,
-      };
-    }
-    return {
-      ...base,
-      jumpY: arc * 0.82,
-      bodyYaw: easeOutCubic(p) * Math.PI * 3,
-      bodyPitch: -arc * 0.18,
-      leftArmZ: -arc * 1.1,
-      rightArmZ: arc * 1.1,
-      boardRotX: -arc * 0.32,
     };
   }
 

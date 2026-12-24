@@ -24,6 +24,7 @@ const KEY_SAMPLE_PATHS: readonly string[] = [
 ];
 const TRAM_BELL_REACH = 60;
 const TOWER_BELL_REACH = 160;
+const BURNER_REACH = 60;
 const RECORD_KEY = "playing-record";
 const USER_TYPE_NOTES: readonly number[] = [440, 494, 523, 587, 659];
 const USER_TYPE_MIN_GAP_SECONDS = 0.028;
@@ -3479,6 +3480,15 @@ export class OfficeSoundEngine {
     }
   }
 
+  playBurner(distance: number): void {
+    const ctx = this.#activeContext();
+    const loudness = Math.max(0, 1 - distance / BURNER_REACH) ** 2;
+    if (!ctx || !this.#whiteNoiseBuffer || loudness === 0) return;
+    for (const [filterType, freqStart, freqEnd, peak] of [["lowpass", 260, 420, 0.3], ["bandpass", 900, 640, 0.07]] as const) {
+      this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType, start: ctx.currentTime, duration: 1.7, freqStart, freqEnd, q: 0.7, peak: peak * loudness, attack: 0.14, reverb: false });
+    }
+  }
+
   playTowerBell(distance: number): void {
     const ctx = this.#activeContext();
     const loudness = Math.max(0, 1 - distance / TOWER_BELL_REACH);
@@ -3497,6 +3507,14 @@ export class OfficeSoundEngine {
       this.#playTone({ ctx, type: "triangle", start: strike, duration: 0.1 + Math.random() * 0.16, freqStart: frequency * (0.92 + Math.random() * 0.16), peak: (0.12 - i * 0.017) * loudness, attack: 0.001, reverb: true });
     }
     this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration: 0.09, freqStart: 2400, freqEnd: 900, q: 0.8, peak: 0.16 * loudness, attack: 0.001, reverb: true });
+  }
+
+  playSkateboardPop(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    this.#playTone({ ctx, type: "triangle", start, duration: 0.07, freqStart: 520, freqEnd: 210, peak: 0.26 * loudness, attack: 0.001, reverb: true });
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration: 0.05, freqStart: 2100, freqEnd: 900, q: 1.1, peak: 0.24 * loudness, attack: 0.001, reverb: true });
   }
 
   playMetalScrape(loudness: number): void {
