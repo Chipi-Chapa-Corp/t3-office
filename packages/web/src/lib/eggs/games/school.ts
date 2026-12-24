@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { type Placement, toLocalSpot, toWorldSpot } from "../../world/plan.ts";
 import { above, awayFrom, type Choice, type Egg, type EggFrame, type Hud, isNear, type Lot, type Offer, speedOf, type Spot, type Stage } from "../egg.ts";
+import { SNITCH } from "../joints.ts";
 import { CLANG, HOGWARTS_CHIME, SNATCHED, WINGS } from "../sounds.ts";
 import { EGG_SPOTS } from "../spots.ts";
 
@@ -194,7 +195,7 @@ export class School implements Egg {
     const { x, y, z } = this.#snitch;
     const ball = new THREE.Matrix4().makeRotationY(this.#clock * 2.1).setPosition(x, y, z);
     const flap = Math.sin(this.#clock * 46) * 0.65;
-    const wing = (side: 1 | -1) => ball.clone().multiply(new THREE.Matrix4().makeRotationZ(flap * side).setPosition(0.06 * side, 0.03, 0));
+    const wing = (side: 1 | -1) => ball.clone().multiply(new THREE.Matrix4().makeRotationZ(flap * side).setPosition(SNITCH.root[0] * side, SNITCH.root[1], SNITCH.root[2]));
     const isOut = this.#freedAt !== null;
     troupe.show("snitch", isOut ? ball : null);
     troupe.show("snitch_wing_left", isOut ? wing(1) : null);

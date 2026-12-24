@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { turnBetween } from "../../gait3d.ts";
 import { above, awayFrom, type Egg, type EggFrame, headingTo, type Hud, isNear, type Lot, type Offer, speedOf, type Spot, type Stage, type You } from "../egg.ts";
+import { GOOSE } from "../joints.ts";
 import { BELL, GOOSE_HONK, HISS, WIN } from "../sounds.ts";
 
 const NOTICES = 10;
@@ -15,7 +16,7 @@ const STUNNED_FOR = 0.9;
 const SOULS = 300;
 const TURNS = 9;
 const STRIDE = { stroll: 7, run: 19 } as const;
-const PARTS = { neck: [0, 0.47, 0.21], beak: [0, 0.4, 0.09], wing: [0.15, 0.5, 0.06], leg: [0.075, 0.2, -0.01], bell: [0, 0.12, 0.03] } as const;
+const COLLAR = [0, 0.12, 0.03] as const;
 const FEATHERS = [0xffffff, 0xf4f1e8, 0xf2c94c] as const;
 
 type Mood = "pecks" | "watches" | "charges" | "chases";
@@ -163,16 +164,16 @@ export class Goose implements Egg {
     const waddle = Math.sin(this.#stride) * 0.09;
     const body = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, this.#turn, waddle, "YXZ")).setPosition(this.#at.x, this.#at.y + Math.abs(Math.sin(this.#stride)) * 0.025, this.#at.z);
     const joint = ([x, y, z]: readonly [number, number, number], turn: THREE.Euler, parent = body) => parent.clone().multiply(new THREE.Matrix4().makeRotationFromEuler(turn).setPosition(x, y, z));
-    const neck = joint(PARTS.neck, new THREE.Euler(this.#pose.neck, 0, 0));
+    const neck = joint(GOOSE.neck, new THREE.Euler(this.#pose.neck, 0, 0));
     const flap = this.#pose.wings * (1 + Math.sin(clock * 22) * 0.35);
     troupe.show("goose", body);
     troupe.show("goose_neck", neck);
-    troupe.show("goose_beak_low", joint(PARTS.beak, new THREE.Euler(this.#pose.beak, 0, 0), neck));
-    troupe.show("goose_bell", this.#hasBell ? joint(PARTS.bell, new THREE.Euler(-this.#pose.neck, 0, 0), neck) : null);
+    troupe.show("goose_beak_low", joint(GOOSE.beak, new THREE.Euler(this.#pose.beak, 0, 0), neck));
+    troupe.show("goose_bell", this.#hasBell ? joint(COLLAR, new THREE.Euler(-this.#pose.neck, 0, 0), neck) : null);
     for (const [side, name] of [[1, "left"], [-1, "right"]] as const) {
-      const [x, y, z] = PARTS.wing;
+      const [x, y, z] = GOOSE.shoulder;
       troupe.show(`goose_wing_${name}`, joint([x * side, y, z], new THREE.Euler(0, 0, side * flap * 1.25)));
-      const [hipX, hipY, hipZ] = PARTS.leg;
+      const [hipX, hipY, hipZ] = GOOSE.hip;
       troupe.show(`goose_leg_${name}`, joint([hipX * side, hipY, hipZ], new THREE.Euler(Math.sin(this.#stride) * side * 0.55, 0, -waddle)));
     }
   }
