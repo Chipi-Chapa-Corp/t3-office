@@ -1,0 +1,41 @@
+diff --git a/index.js b/index.js
+index 1234567..89abcdef 100644
+--- a/index.js
++++ b/index.js
+@@ -49,8 +49,8 @@ function OpusScript(samplingRate, channels, application, options) {
+     this.handler = new opusscript_native.OpusScriptHandler(this.samplingRate, this.channels, this.application);
+ 
+     this.inPCMLength = MAX_FRAME_SIZE * this.channels * 2;
+-    this.inPCMPointer = opusscript_native._malloc(this.inPCMLength);
+-    this.inPCM = opusscript_native.HEAPU16.subarray(this.inPCMPointer, this.inPCMPointer + this.inPCMLength);
++    this.inPCMPointer = opusscript_native._malloc(this.inPCMLength * 2);
++    this.inPCM = opusscript_native.HEAPU16.subarray(this.inPCMPointer >>> 1, (this.inPCMPointer >>> 1) + this.inPCMLength);
+ 
+     this.inOpusPointer = opusscript_native._malloc(MAX_PACKET_SIZE);
+     this.inOpus = opusscript_native.HEAPU8.subarray(this.inOpusPointer, this.inOpusPointer + MAX_PACKET_SIZE);
+@@ -59,8 +59,8 @@ function OpusScript(samplingRate, channels, application, options) {
+     this.outOpus = opusscript_native.HEAPU8.subarray(this.outOpusPointer, this.outOpusPointer + MAX_PACKET_SIZE);
+ 
+     this.outPCMLength = MAX_FRAME_SIZE * this.channels * 2;
+-    this.outPCMPointer = opusscript_native._malloc(this.outPCMLength);
+-    this.outPCM = opusscript_native.HEAPU16.subarray(this.outPCMPointer, this.outPCMPointer + this.outPCMLength);
++    this.outPCMPointer = opusscript_native._malloc(this.outPCMLength * 2);
++    this.outPCM = opusscript_native.HEAPU16.subarray(this.outPCMPointer >>> 1, (this.outPCMPointer >>> 1) + this.outPCMLength);
+ };
+ 
+ OpusScript.prototype.encode = function encode(buffer, frameSize) {
+@@ -104,12 +104,14 @@ OpusScript.prototype.decoderCTL = function decoderCTL(ctl, arg) {
+ };
+ 
+ OpusScript.prototype.delete = function del() {
++    if (!this.handler) return;
+     let opusscript_native = this.options.wasm ? opusscript_native_wasm : opusscript_native_nasm;
+     opusscript_native.OpusScriptHandler.destroy_handler(this.handler);
+     opusscript_native._free(this.inPCMPointer);
+     opusscript_native._free(this.inOpusPointer);
+     opusscript_native._free(this.outOpusPointer);
+     opusscript_native._free(this.outPCMPointer);
++    this.handler = null;
+ };
+ 
+ OpusScript.Application = OpusApplication;
