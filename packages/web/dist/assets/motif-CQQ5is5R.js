@@ -1,0 +1,1 @@
+const S=96,B=4,[a,t,o,E]=[50,53,52,45],A=a-12,c=s=>s.map((T,n)=>({beat:4+n*3,midi:T,beats:n===s.length-1?3:2.75,gain:.8})),e=[0,.5,1.5];e.map(s=>({beat:s,midi:A,beats:.4,gain:1}));const N=c([a,t,o,E]),O=c([E,o,t,a]);export{O as A,B,e as K,N as Q,S as T,A as a};
