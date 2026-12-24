@@ -77,7 +77,6 @@ const BIKE_PAINTS = [0xe0a63a, 0x3f8f8a, 0xc4553f, 0x5b7fa8] as const;
 const AT_WALL = [{ asset: "milk_round", room: 0.3 }, { asset: "painters_ladder", room: 0.95 }, { asset: "flower_buckets", room: 0.55 }] as const;
 const ALONG_WALL = [0.42, 0.5, 0.2, 0.86] as const;
 const SHELTER_ROOM = { across: 2.2, along: 3.6 } as const;
-const HEDGE = 1.5;
 const TREES = ["oak_a", "birch", "cherry", "maple"] as const;
 const ISLAND = { half: 1, fromEnds: 8 } as const;
 
@@ -110,7 +109,7 @@ export function layTheMile(town: TownPlan, [main, ring]: readonly Way[]): void {
   park(town, area(4.6, 43, 89.4, 109));
   park(town, area(-80.6, -58, 64, 96));
   town.surfaces.rect(area(-100, -80.6, 77, 83), LANE_Y, "asphalt", THEME.asphalt);
-  for (const [x, z0, z1] of [[3.6, 89.8, 96], [3.6, 102, 108.6], [43.7, 89.8, 95.6], [43.7, 102.4, 108.6], [-81.2, 64.4, 76.4], [-81.2, 83.6, 95.6]] as const) plantHedge(town, at(x, z0), at(x, z1));
+  for (const [x, z0, z1] of [[3.6, 89.8, 96], [3.6, 102, 108.6], [43.7, 89.8, 95.6], [43.7, 102.4, 108.6], [-81.2, 64.4, 76.4], [-81.2, 83.6, 95.6]] as const) town.hedge(at(x, z0), at(x, z1));
   fenceSite(town, area(BUILDING_SITE.x0, BUILDING_SITE.x1, BUILDING_SITE.z0, BUILDING_SITE.z1));
 
   town.lane([at(-9.5, 99.05), at(-86, 99.05)], 2.4);
@@ -140,15 +139,6 @@ function layEdges(town: TownPlan, west: Edge, at: (x: number, z: number) => Spot
     if (!isClear(town, ...spot, 1.4)) continue;
     town.put(TREES[planted % TREES.length]!, ...spot, z, 0.85);
     planted += 1;
-  }
-}
-
-function plantHedge(town: TownPlan, [x0, z0]: Spot, [x1, z1]: Spot): void {
-  const length = Math.hypot(x1 - x0, z1 - z0);
-  const bushes = Math.round(length / HEDGE);
-  for (let i = 0; i < bushes; i += 1) {
-    const share = (i + 0.5) / bushes;
-    town.put("hedge", x0 + (x1 - x0) * share, z0 + (z1 - z0) * share, Math.atan2(z0 - z1, x1 - x0), [length / bushes / HEDGE, 1, 1]);
   }
 }
 
@@ -201,7 +191,7 @@ function layForecourts(town: TownPlan, at: (x: number, z: number) => Spot, area:
 
 function layLoadingYard(town: TownPlan, at: (x: number, z: number) => Spot, yard: Quad): void {
   town.surfaces.rect(yard, LANE_Y, "asphalt", THEME.asphalt);
-  for (const [z0, z1] of [[49.4, 59.6], [66.4, 77]] as const) plantHedge(town, at(43.7, z0), at(43.7, z1));
+  for (const [z0, z1] of [[49.4, 59.6], [66.4, 77]] as const) town.hedge(at(43.7, z0), at(43.7, z1));
   town.park("car_baker", ...at(33.4, 56), WEST);
   town.park("car_camper", ...at(33.4, 70), WEST);
   for (const z of [51, 60, 74.6]) town.put("fruit_crates", ...at(31.2, z), EAST);

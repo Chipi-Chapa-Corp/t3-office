@@ -15,7 +15,6 @@ export interface Doorway {
 export interface Window extends Doorway {
   readonly y: number;
   readonly arch: number;
-  readonly balcony: Quad | null;
 }
 
 export type Side = "back" | "street" | "left" | "right";

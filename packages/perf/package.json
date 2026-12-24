@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "measure": "tsx src/measure.ts",
+    "models": "tsx src/models.ts",
     "startup": "tsx src/startup/measure.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

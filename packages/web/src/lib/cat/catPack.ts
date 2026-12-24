@@ -1,3 +1,4 @@
+import { toColumns, toRows } from "../columns.ts";
 import type { PackedFigure } from "../people/form.ts";
 
 export const CAT_PACK = "models/cat.bin";
@@ -20,7 +21,7 @@ const aligned = (at: number) => Math.ceil(at / 4) * 4;
 
 export function packCat(forms: CatForms): Uint8Array<ArrayBuffer> {
   const counts = FORMS.flatMap((form) => [forms[form].position.length / 4, forms[form].index.length]);
-  const parts = [Uint32Array.from(counts), ...FORMS.flatMap((form) => LAYOUT.map(([name]) => forms[form][name]))].map(({ buffer, byteOffset, byteLength }) => new Uint8Array(buffer, byteOffset, byteLength));
+  const parts = [Uint32Array.from(counts), ...FORMS.flatMap((form) => LAYOUT.map(([name, , width]) => toColumns(forms[form][name], width)))].map(({ buffer, byteOffset, byteLength }) => new Uint8Array(buffer, byteOffset, byteLength));
   const padded = parts.map((part) => aligned(part.length));
   const pack = new Uint8Array(padded.reduce((sum, length) => sum + length, 0));
   let at = 0;
@@ -39,7 +40,7 @@ export function unpackCat(pack: ArrayBuffer): CatForms {
       LAYOUT.map(([name, Numbers, size]) => {
         const numbers = new Numbers(pack, at, name === "index" ? corners : vertices * size);
         at = aligned(at + numbers.byteLength);
-        return [name, numbers];
+        return [name, toRows(numbers, size)];
       }),
     ) as unknown as PackedFigure;
   return { near: read(counts[0]!, counts[1]!), far: read(counts[2]!, counts[3]!) };
