@@ -53,7 +53,7 @@ export function layParkEasterEggs(gardener: Gardener, park: ParkLayout): void {
     return null;
   };
 
-  const bonfire = placeIfFree(
+  placeIfFree(
     "dark_souls_bonfire",
     [
       [orchard[0] - 2.6, orchard[1] - 0.4, 0.4],
@@ -62,7 +62,6 @@ export function layParkEasterEggs(gardener: Gardener, park: ParkLayout): void {
     ],
     0.85,
   );
-  if (bonfire) gardener.glows.push({ x: bonfire.x, z: bonfire.z, radius: 4.8, color: 0xff8b2e, strength: 0.95 });
 
   const mx = (meadow.x0 + meadow.x1) / 2;
   const mz = (meadow.z0 + meadow.z1) / 2;
@@ -86,7 +85,7 @@ export function layParkEasterEggs(gardener: Gardener, park: ParkLayout): void {
     1.1,
   );
 
-  const valheimPortal = placeIfFree(
+  placeIfFree(
     "valheim_portal",
     [
       [mx - 2.4, mz - 3.6, 0.25],
@@ -95,7 +94,6 @@ export function layParkEasterEggs(gardener: Gardener, park: ParkLayout): void {
     ],
     1.35,
   );
-  if (valheimPortal) gardener.glows.push({ x: valheimPortal.x, z: valheimPortal.z, radius: 5.0, color: 0xff7a24, strength: 0.9 });
 
   placeIfFree(
     "valheim_runestone",
