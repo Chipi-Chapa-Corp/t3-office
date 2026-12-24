@@ -3473,6 +3473,22 @@ input[type="range"]:focus-visible {
   );
 }
 
+.agent-world-bubble[data-side] {
+  transform: translate3d(
+    round(clamp(0px, var(--anchor-x) - var(--edge) + var(--aside), 100cqw - 100%), 1px),
+    round(clamp(0px, var(--anchor-y) - var(--world-top) - 75%, 100cqh - 100%), 1px),
+    0
+  );
+}
+
+.agent-world-bubble[data-side="left"] {
+  --aside: -100% - 2.5rem;
+}
+
+.agent-world-bubble[data-side="right"] {
+  --aside: 2.5rem;
+}
+
 .comic-speech-bubble {
   width: max-content;
   max-width: min(380px, 100%);

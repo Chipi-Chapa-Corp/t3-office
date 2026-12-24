@@ -31,7 +31,7 @@ function officeWith(...boxes: readonly Box[]): LeaningWorld {
 function worldOf(root: THREE.Group): LeaningWorld {
   root.updateMatrixWorld();
   return {
-    colliders: [], supports: [], obstaclesNear: () => [], rise: 0, groundAt: () => 0,
+    colliders: [], supports: [], obstaclesNear: () => [], groundAt: () => 0,
     surfaceIn: (around) => new Surface([root], around, new Set()),
     *outlineOf() {
       return null;

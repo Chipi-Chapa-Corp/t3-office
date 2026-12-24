@@ -31,6 +31,7 @@ import {
   type CatPlan,
   type JanitorState,
   type OfficeLayout,
+  type Meeting,
   type RobotCall,
   type OfficeNavGrid,
   type PlacedFurniture,
@@ -113,6 +114,8 @@ import {
   poseWalk,
   stepWalk,
 } from "../lib/agentWalk3d.ts";
+import { findBellOn } from "../lib/tableBell.ts";
+import { listErrands } from "../lib/robotErrands.ts";
 import { RobotVisits } from "../lib/robotVisits.ts";
 import {
   BUS,
@@ -341,6 +344,7 @@ export interface OfficeScene3DProps {
   readonly onPlaceFurniture: (kind: FurnitureKind, x: number, y: number, rotation: number) => void;
   readonly onRemoveFurniture: (id: string) => void;
   readonly onInteractFurniture: (furnitureId: string) => void;
+  readonly onRingBell: (tableId: string) => void;
   readonly onClearWalkTarget: () => void;
   readonly onMoveSelf: (x: number, y: number, facing: Facing, elev: number, floor: number) => void;
   readonly onSitSelf: (
@@ -390,6 +394,7 @@ export interface OfficeScene3DProps {
   readonly catPlanRef: { readonly current: CatPlan | null };
   readonly janitorRef?: { readonly current: JanitorState | null };
   readonly robotCallsRef: { readonly current: readonly RobotCall[] };
+  readonly meetingsRef: { readonly current: readonly Meeting[] };
   readonly onPressLamp: (zoneId: string) => void;
   readonly onSelectVakhter?: () => void;
   readonly bubbleAnchorElsRef?: { readonly current: Map<string, HTMLElement> };
@@ -644,6 +649,7 @@ const MAX_ARRIVAL_SPEED = 5.9;
 const UNHURRIED_ARRIVAL_SEC = 6;
 const CHAIR_COLLISION_RANGE = 3;
 const AGENT_BODY_RADIUS = 9;
+const SIDE_SWITCH = 0.4;
 const SCENE_VIEW_KEY = "scene-view";
 
 interface SceneView {
@@ -3841,6 +3847,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const pressSmallThing = (e: PointerAim): boolean => {
       screenToGround(e.clientX, e.clientY);
+      const table = findBellOn(raycaster.ray, propsRef.current.furniture);
+      if (table) {
+        propsRef.current.soundEngine.playShopBell(0.6);
+        propsRef.current.onRingBell(table.id);
+        return true;
+      }
       const lampZoneId = worldRef.current?.deskLamps.findOn(raycaster.ray);
       if (!lampZoneId || !propsRef.current.robotCallsRef.current.some(({ zoneId }) => zoneId === lampZoneId)) return false;
       propsRef.current.soundEngine.playLampSwitch(true);
@@ -3964,6 +3976,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             ) {
               occupied.add(av.seatSlot);
             }
+          }
+          for (const { tableId, robots } of propsRef.current.meetingsRef.current) {
+            for (const { place } of robots) if (tableId === target.id && place && place.seatSlot !== null) occupied.add(place.seatSlot);
           }
           const placement = pickAvailableSeatSlot(target, clickLX, clickLY, occupied);
           if (placement) {
@@ -5481,7 +5496,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const isWaiting = rig.status === "waiting" || rig.status === "queued";
             const callsFor = robotCalls.find(({ zoneId }) => zoneId === rig.zoneId);
             const caller = callsFor && playerRigsRef.current.get(callsFor.personId)?.root.position;
-            const speakerPos = listeningAgents.get(rig.zoneId) ?? caller ?? null;
+            const speakerPos = listeningAgents.get(rig.zoneId) ?? caller ?? robotVisitsRef.current?.goalOf(rig.zoneId) ?? null;
 
             if (isWorking && !speakerPos) {
               const dist = Math.hypot(rig.worldX - selfWX, rig.worldZ - selfWZ);
@@ -6342,7 +6357,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       };
 
       robotVisitsRef.current ??= new RobotVisits(scene);
-      robotVisitsRef.current.step(propsRef.current.robotCallsRef.current, {
+      const { robotCallsRef, meetingsRef } = propsRef.current;
+      const personAt = (id: string) => playerRigsRef.current.get(id)?.root.position ?? null;
+      robotVisitsRef.current.step(listErrands(robotCallsRef.current, meetingsRef.current, furniture, personAt), {
         surroundings,
         now: Date.now() + (propsRef.current.serverClockOffsetMs ?? 0),
         rigOf: (zoneId) => world?.agentRigByZoneId.get(zoneId) ?? null,
@@ -6352,7 +6369,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           [...avatarStore.values()].some(({ carriedAgentZoneId }) => carriedAgentZoneId === zoneId),
         findRoute: (from, to) => findWalkRoute(buildOfficeNavGrid(layout, furniture), from, to),
         floorAt: getWalkerFloorY,
-        personAt: (id) => playerRigsRef.current.get(id)?.root.position ?? null,
       }, dt);
       for (const { mesh } of robotVisitsRef.current.walkers) {
         if (isInShadowBounds(mesh.position.x, mesh.position.z)) shadowCasterMoved = true;
@@ -6466,12 +6482,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const zid = key.slice(key.indexOf(":") + 1);
             const agentRig = worldRef.current?.agentRigByZoneId.get(zid);
             const visitor = robotVisitsRef.current?.positionOf(zid);
-            if (visitor) {
-              placeBubble(el, visitor.x, visitor.y + 2.3, visitor.z);
-            } else if (agentRig) {
-              placeBubble(el, agentRig.worldX, 2.05, agentRig.worldZ);
+            const call = propsRef.current.robotCallsRef.current.find(({ zoneId }) => zoneId === zid);
+            const person = call && playerRigsRef.current.get(call.personId)?.root.position;
+            if (visitor && person) {
+              placeBubble(el, visitor.x, visitor.y + 1.5, visitor.z);
+              const aside = projVec.setFromMatrixColumn(camera.matrixWorld, 0).dot(visitor) - projVec.dot(person);
+              if (!el.dataset.side || Math.abs(aside) > SIDE_SWITCH) el.dataset.side = aside < 0 ? "left" : "right";
             } else {
-              el.style.display = "none";
+              delete el.dataset.side;
+              if (visitor) placeBubble(el, visitor.x, visitor.y + 2.3, visitor.z);
+              else if (agentRig) placeBubble(el, agentRig.worldX, 2.05, agentRig.worldZ);
+              else el.style.display = "none";
             }
           }
         }
