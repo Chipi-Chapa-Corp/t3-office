@@ -3,7 +3,7 @@ import { BLANK, type Finish, type Opening, type Point } from "../../world/masonr
 import { blend } from "../../world/sculptor.ts";
 import { signBand } from "../../world/shopfront.ts";
 import type { Site } from "../../world/site.ts";
-import { HALL, THICK } from "./hall.ts";
+import { HALL, PLINTH, THICK } from "./hall.ts";
 import { TONE } from "./palette.ts";
 
 export const OUTER = { half: HALL.halfWidth + THICK, back: HALL.back - THICK, eaves: HALL.height + 0.25, crown: HALL.height + 1.2, top: HALL.height + 1.4 } as const;
@@ -70,8 +70,8 @@ function raiseFront(site: Site, openings: readonly Opening[]): void {
   const { half, top } = OUTER;
   stone.pierced({ x0: -half, x1: half, y0: 0, y1: top }, openings, STUCCO, { depth: -HALL.front, color: TONE.coral });
   const [left, right] = openings.map(({ x, w }) => [x - w / 2, x + w / 2]).toSorted((a, b) => a[0]! - b[0]!) as [[number, number], [number, number]];
-  for (const [from, to] of [[-half, left[0]], [left[1], right[0]], [right[1], half]] as const) stone.relief((from + to) / 2, 0, to - from, HALL.drop + 0.42, 0.05, TONE.navy);
-  stone.relief((right[0] + right[1]) / 2, 0, right[1] - right[0], HALL.drop + 0.42, 0.05, TONE.navy);
+  for (const [from, to] of [[-half, left[0]], [left[1], right[0]], [right[1], half]] as const) stone.relief((from + to) / 2, 0, to - from, HALL.drop + 0.42, PLINTH, TONE.navy);
+  stone.relief((right[0] + right[1]) / 2, 0, right[1] - right[0], HALL.drop + 0.42, PLINTH, TONE.navy);
   stone.relief(0, CANOPY.up, half * 2 + 0.1, CANOPY.thick, CANOPY.out, TONE.coral);
   stone.relief(0, CANOPY.up + CANOPY.thick, half * 2 + 0.1, 0.05, CANOPY.out + 0.04, TONE.cream);
   for (let i = 0; i < 16; i += 1) stone.box(-half + ((i + 0.5) * half * 2) / 16, CANOPY.up + 0.045, CANOPY.out + 0.035, 0.09, 0.09, 0.07, BULB, "lamp");
@@ -96,7 +96,7 @@ function raiseSides(site: Site): void {
   stone.walls(-half, half, back, 0, 0, eaves, null, SIDE, SIDE);
   stone.within(half, 0, back / 2, Math.PI / 2, () => {
     const reach = -back / 2;
-    stone.relief(0, 0, reach * 2, HALL.drop + 0.42, 0.05, TONE.navy);
+    stone.relief(0, 0, reach * 2, HALL.drop + 0.42, PLINTH, TONE.navy);
     stone.relief(0, eaves - 0.42, reach * 2, 0.16, 0.06, TONE.coral);
     stone.relief(0, eaves - 0.2, reach * 2, 0.16, 0.06, TONE.cream);
     const ground = HALL.drop + 0.42;

@@ -11,6 +11,7 @@ import { heightOf } from "./site.ts";
 
 const ORNAMENT = 4;
 const TOWER_TOP = 14;
+const DEEPEST_PIT = 1.2;
 const LONGEST_WALL = 40;
 const LONGEST_DARK_RUN = 5;
 const SEED_STEPS = 65535;
@@ -42,7 +43,7 @@ it("packs every building of the city where the plan puts it", () => {
     const name = `${building.kind} at ${building.x.toFixed(1)}, ${building.z.toFixed(1)}`;
     expect(low[0], name).toBeGreaterThan(-building.w / 2 - ORNAMENT);
     expect(high[0], name).toBeLessThan(building.w / 2 + ORNAMENT);
-    expect(low[1], name).toBeGreaterThan(-0.01);
+    expect(low[1], name).toBeGreaterThan(building.kind === "hall" ? -DEEPEST_PIT : -0.01);
     expect(high[1], name).toBeGreaterThan(heightOf(building) * 0.6);
     expect(high[1], name).toBeLessThan(heightOf(building) + TOWER_TOP);
     expect(low[2], name).toBeGreaterThan(-building.d - ORNAMENT);

@@ -10,6 +10,7 @@ const SHOE_TONES = [TONE.coral, TONE.navy, TONE.mustard, TONE.teal] as const;
 const SOFA_TONES = [TONE.coral, TONE.teal] as const;
 export const BALL_TONES = [TONE.mustard, TONE.teal, 0x7a2f4b] as const;
 export const RACK_OUT = FOUL_LINE + 1.1 + RETURN.length / 2;
+const NEON_OFF = 0.13;
 const LOUNGE = HALL.gallery - 0.62;
 const TABLE_ASIDE = 1.02;
 const BOARD_OUT = FOUL_LINE - 4.6;
@@ -60,7 +61,7 @@ export function furnishHall(): readonly Piece[] {
     ),
     ...RIBS.slice(2, 6).flatMap((out, i) =>
       [-1, 1].flatMap((side): Piece[] => {
-        const spot: Pick<Piece, "at" | "turn"> = { at: [side * (w - 0.03), 1.95, out - 1.02], turn: (-side * Math.PI) / 2 };
+        const spot: Pick<Piece, "at" | "turn"> = { at: [side * (w - NEON_OFF), 1.95, out - 1.02], turn: (-side * Math.PI) / 2 };
         return [{ asset: "neon_disc", ...spot }, { asset: (i % 2 === 1) === side < 0 ? "neon_star" : "neon_pin", ...spot }];
       }),
     ),

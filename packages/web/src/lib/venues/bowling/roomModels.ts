@@ -30,7 +30,7 @@ function ball(): Carver {
 function rib(): Carver {
   const a = new Carver(1321, 0.5);
   const { reach, foot, crown } = RIB;
-  const steps = 44;
+  const steps = 38;
   const [centre, half, edge] = [reach - 0.1, 0.12, 0.108];
   const arc = Array.from({ length: steps + 1 }, (_, i): Spot => {
     const angle = Math.PI * (i / steps);
@@ -59,11 +59,11 @@ function rib(): Carver {
   for (const x of [-0.13, -0.05, 0.05, 0.13]) bolt(x, crown + 0.02);
   for (const end of SIDES) {
     const x = end * centre;
-    a.box([0.36, 0.27, 0.022], [x, 0, 0.011], TONE.ink, 0.006);
-    a.box([0.262, 0.166, 0.24], [x, 0, 0.13], TONE.ink, 0.008);
+    a.box([0.28, 0.27, 0.022], [x - end * 0.06, 0, 0.011], TONE.ink, 0.006);
+    a.box([0.25, 0.166, 0.24], [x, 0, 0.13], TONE.ink, 0.008);
     for (const z of [0.09, 0.19]) bolt(x, z);
-    for (const aside of SIDES) a.cylinder(0.014, 0.016, [x - end * 0.15, aside * 0.1, 0.02], TONE.steel, 0.004, 6);
-    a.box([0.256, 0.166, 0.045], [x, 0, foot], TONE.brass, 0.008);
+    for (const aside of SIDES) a.cylinder(0.014, 0.016, [x - end * 0.16, aside * 0.1, 0.02], TONE.steel, 0.004, 6);
+    a.box([0.25, 0.166, 0.045], [x, 0, foot], TONE.brass, 0.008);
   }
   return a;
 }

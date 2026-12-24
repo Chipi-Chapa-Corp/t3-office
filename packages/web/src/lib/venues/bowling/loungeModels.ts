@@ -11,7 +11,7 @@ const FLAT = { turn: [-UP, 0, 0] } as const;
 
 function hood(a: Carver): void {
   const shape: readonly (readonly [number, number, number])[] = [[-0.25, 0.97, 0.94], [-0.21, 1, 1], [-0.02, 1, 1.04], [0.12, 0.97, 0.96], [0.2, 0.86, 0.76], [0.245, 0.66, 0.5], [HOOD.reach, 0.3, 0.2]];
-  const steps = 18;
+  const steps = 14;
   const arch = ([y, wide, tall]: readonly [number, number, number]): Vec[] => vault(HOOD.half * wide, HOOD.height * tall, steps).map(([x, z]) => [x, y, z]);
   a.sheet(shape.map(arch), [0, 0, 0], (_, column) => ({ color: Math.abs(column - (steps - 1) / 2) < 2 ? TONE.cream : TONE.coral }), 60);
   a.tube(arch(shape[0]!), 0.014, TONE.steel, 7, CHROME);
@@ -73,8 +73,8 @@ function sofa(): Carver {
   const [front, back] = [-depth / 2, depth / 2];
   const seat: readonly Spot[] = [[front + 0.05, 0.155], [front + 0.012, 0.19], [front, 0.25], [front + 0.002, 0.33], [front + 0.022, 0.382], [front + 0.07, 0.41], [front + 0.2, 0.418], [back - 0.36, 0.404], [back - 0.24, 0.392], [back - 0.2, 0.36]];
   const rest: readonly Spot[] = [[back - 0.21, 0.36], [back - 0.23, 0.43], [back - 0.215, 0.56], [back - 0.17, 0.72], [back - 0.145, 0.82], [back - 0.115, 0.872], [back - 0.065, 0.89], [back - 0.025, 0.868], [back - 0.008, 0.82], [back, 0.5], [back, 0.15]];
-  upholster(a, width - 0.09, seat, 18, 0.013, [0, 0, 0.2]);
-  upholster(a, width - 0.09, rest, 18, 0.015, [0, back - 0.09, 0.4]);
+  upholster(a, width - 0.09, seat, 15, 0.013, [0, 0, 0.2]);
+  upholster(a, width - 0.09, rest, 15, 0.015, [0, back - 0.09, 0.4]);
   a.box([width - 0.1, depth - 0.12, 0.2], [0, 0.01, 0.23], TONE.ink);
   a.box([width - 0.16, depth - 0.16, 0.1], [0, 0.03, 0.05], TONE.ink);
   a.box([width - 0.09, 0.018, 0.034], [0, front + 0.058, 0.136], TONE.steel, 0.007, CHROME);
@@ -188,7 +188,7 @@ function shoeWall(): Carver {
   const a = new Carver(1328, 0.4);
   const [columns, rows, cell, rise] = [8, 6, 0.3, 0.235] as const;
   const [w, h] = [columns * cell, rows * rise];
-  along(24, w + 0.06, (x, i) => a.box([(w + 0.06) / 24 - 0.004, 0.018, h + 0.06], [x, 0.16, 0.7 + h / 2], blend(TIMBER.walnut, TIMBER.dark, (i % 3) * 0.2), 0.004));
+  along(16, w + 0.06, (x, i) => a.box([(w + 0.06) / 16 - 0.004, 0.018, h + 0.06], [x, 0.16, 0.7 + h / 2], blend(TIMBER.walnut, TIMBER.dark, (i % 3) * 0.2), 0.004));
   for (let i = 0; i <= columns; i += 1) a.box([0.02, 0.32, h], [(i - columns / 2) * cell, 0, 0.7 + h / 2], TIMBER.honey, 0.003);
   for (let i = 0; i <= rows; i += 1) a.box([w + 0.05, 0.34, 0.022], [0, 0, 0.7 + i * rise], blend(TIMBER.honey, TIMBER.pine, (i % 2) * 0.4), 0.005);
   along(columns, w, (x, column) => {

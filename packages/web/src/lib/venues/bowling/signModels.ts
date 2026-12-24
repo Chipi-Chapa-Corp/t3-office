@@ -10,22 +10,22 @@ const NEON = { radius: 0.44, proud: 0.06 } as const;
 type Tube = (path: readonly Spot[], color: number, isClosed?: boolean) => void;
 
 function hangSign(a: Carver): void {
-  a.ring(0.4, 0.013, [0, 0.026, 0], TONE.steel, 40, 6, [UP, 0, 0]);
+  a.ring(0.4, 0.012, [0, 0.012, 0], TONE.steel, 30, 5, [UP, 0, 0]);
   for (const side of SIDES) {
-    a.box([0.045, 0.026, 0.9], [side * 0.21, 0.05, 0], TONE.steel, 0.004);
-    a.box([0.62, 0.01, 0.045], [0, 0.068, side * 0.24], TONE.steel, 0.003);
-    for (const up of SIDES) a.cylinder(0.013, 0.012, [side * 0.21, 0.085, up * 0.24], TONE.ink, 0.002, 6, FACING);
-    a.cylinder(0.014, 0.03, [side * 0.075, 0.095, -0.105], TONE.ink, 0.003, 8, { turn: [Math.PI, 0, 0] });
-    a.tube([[side * 0.075, 0.095, -0.13], [side * 0.085, 0.09, -0.24], [side * 0.05, 0.06, -0.36], [side * 0.03, 0.01, -0.43]], 0.006, 0x8f3b33, 6);
+    a.box([0.045, 0.024, 0.9], [side * 0.21, 0.034, 0], TONE.steel, 0.004);
+    a.box([0.62, 0.01, 0.045], [0, 0.05, side * 0.24], TONE.steel, 0.003);
+    for (const up of SIDES) a.cylinder(0.013, 0.012, [side * 0.21, 0.065, up * 0.24], TONE.ink, 0.002, 6, FACING);
+    a.cylinder(0.014, 0.03, [side * 0.075, 0.075, -0.105], TONE.ink, 0.003, 8, { turn: [Math.PI, 0, 0] });
+    a.tube([[side * 0.075, 0.075, -0.13], [side * 0.085, 0.07, -0.24], [side * 0.05, 0.05, -0.36], [side * 0.03, 0.01, -0.43]], 0.006, 0x8f3b33, 6);
   }
-  a.box([0.25, 0.075, 0.17], [0, 0.112, -0.02], 0x39414d, 0.01);
-  for (let i = 0; i < 5; i += 1) a.box([0.008, 0.012, 0.12], [-0.1 + i * 0.016, 0.148, -0.02], TONE.ink, 0.002);
-  a.box([0.13, 0.003, 0.09], [0.045, 0.15, -0.02], TONE.cream);
-  a.at([0.045, 0.153, -0.02], [0, 0, Math.PI], () => {
+  a.box([0.25, 0.055, 0.17], [0, 0.084, -0.02], 0x39414d, 0.01);
+  for (let i = 0; i < 5; i += 1) a.box([0.008, 0.012, 0.12], [-0.1 + i * 0.016, 0.112, -0.02], TONE.ink, 0.002);
+  a.box([0.13, 0.003, 0.09], [0.045, 0.112, -0.02], TONE.cream);
+  a.at([0.045, 0.115, -0.02], [0, 0, Math.PI], () => {
     a.write("6 KV", 0.03, [0, 0, 0.018], TONE.coral, [0, 0, 0], 0.0022);
     for (const up of [-0.012, -0.026]) a.box([0.09, 0.001, 0.004], [0, 0, up], TONE.ink);
   });
-  a.tube([[-0.1, 0.11, 0.06], [-0.1, 0.11, 0.2], [-0.03, 0.1, 0.34], [0, 0.1, 0.5], [0.01, 0.1, 0.72]], 0.008, TONE.ink, 6);
+  a.tube([[-0.1, 0.085, 0.06], [-0.1, 0.085, 0.2], [-0.03, 0.085, 0.34], [0, 0.09, 0.5], [0.01, 0.1, 0.72]], 0.008, TONE.ink, 6);
 }
 
 const lightUp = (a: Carver): Tube => (path, color, isClosed = false) => a.tube(path.map(([x, z]): Vec => [x, -NEON.proud, z]), 0.011, color, 7, { glow: true, isClosed });
@@ -123,7 +123,7 @@ function clock(): Carver {
   a.ring(0.229, 0.009, [0, -0.052, 0], TONE.brass, 48, 6, [UP, 0, 0]);
   for (let i = 0; i < 60; i += 1) {
     const angle = (i / 60) * TAU;
-    if (i % 5) a.trim.quad(0.003, 0.009, [Math.sin(angle) * 0.207, -0.0538, Math.cos(angle) * 0.207], TONE.ink, 0, { turn: [0, angle, 0] });
+    if (i % 5) a.trim.quad(0.003, 0.009, [Math.sin(angle) * 0.207, -0.0538, Math.cos(angle) * 0.207], TONE.ink, { turn: [0, angle, 0] });
     else if (i % 15) a.box([0.01, 0.004, 0.026], [Math.sin(angle) * 0.198, -0.055, Math.cos(angle) * 0.198], TONE.ink, 0, { turn: [0, angle, 0] });
   }
   for (const [hour, x, z] of [["12", 0, 0.168], ["3", 0.172, 0], ["6", 0, -0.168], ["9", -0.172, 0]] as const) a.write(hour, 0.05, [x, -0.055, z], TONE.ink, [0, 0, 0], 0.0042);
