@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CHAIR_ROLL_BACK, planJanitorRoom, planWorkstation, type PlacedObject } from "@t3-office/protocol";
 import { type Sitter, findSpotBesideChair, leaveChair, readBodyPose, stepDeskHop } from "../agentRide3d.ts";
-import { getWalkerLimbs } from "../agentWalk3d.ts";
+import { NO_DETOUR, getWalkerLimbs } from "../agentWalk3d.ts";
 import type { DeskActivity } from "../deskWorker3d.ts";
 import { cloneModel, loadModel, type ModelKey } from "../modelLoader.ts";
 import { type AnimatedAgentRig, buildOfficeWorld3D, createDepartingAgentMesh, getRigChair } from "../office3dBuilder.ts";
@@ -45,7 +45,7 @@ function sitAt(kind: (typeof DESKS)[number]): {
     const { x, z, sx, rotY } = getRigChair(rig);
     const chair = place({ model: "ergo-chair", x, y: 0, z, sx, sy: sx, sz: sx, rotY: rig.baseRotY });
     const seat = chair.getObjectByName("SeatPivot")!;
-    seat.position.y = rig.seatLift;
+    seat.position.y = rig.seatLift + rig.worker!.bounce / rig.chairScale;
     seat.rotation.y = rotY - rig.baseRotY;
     return chair;
   };
@@ -76,6 +76,7 @@ describe.each(DESKS)("an agent at a %s", (kind) => {
       waypointIdx: 0,
       speed: 4,
       pace: 0,
+      detour: NO_DETOUR,
       yaw: 0,
     };
     const beside = findSpotBesideChair({ x: rig.worldX, z: rig.worldZ + rig.scootDir * CHAIR_ROLL_BACK }, { x: rig.worldX + 5, z: 0 });

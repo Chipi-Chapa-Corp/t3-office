@@ -162,6 +162,9 @@ export interface AnimatedAgentRig {
   readonly chairWorldX: number;
   readonly chairBaseWorldZ: number;
   readonly seatLift: number;
+  lastChairScootZ: number;
+  lastChairRotY: number;
+  lastChairBounce: number;
   readonly worker: DeskWorker | null;
   readonly brandEmblem: THREE.Object3D | null;
   monitorMaterials: THREE.MeshStandardMaterial[];
@@ -1518,6 +1521,9 @@ function buildWorkstation(
       chairWorldX: cx,
       chairBaseWorldZ: chair.z,
       seatLift: seating.seatLift,
+      lastChairScootZ: rolledOutChair.z - chair.z,
+      lastChairRotY: baseRotY,
+      lastChairBounce: 0,
       worker,
       brandEmblem,
       monitorMaterials,
@@ -2925,13 +2931,25 @@ export function buildOfficeWorld3D(
       if (!rig.worker) return;
       const scootZ = rig.worker.scoot * rig.scootDir;
       const rotY = rig.baseRotY + rig.worker.yaw;
+      const { bounce } = rig.worker;
       if (rig.chair) {
         rig.chair.position.z = rig.baseChairZ + scootZ;
         rig.chairSeat!.rotation.y = rotY - rig.baseRotY;
+        rig.chairSeat!.position.y = rig.seatLift + bounce / rig.chairScale;
         rig.chair.updateMatrixWorld();
         return;
       }
       if (rig.chairBatchIdx < 0 || chairInstMeshes.length === 0) return;
+      if (
+        Math.abs(scootZ - rig.lastChairScootZ) < 0.0005 &&
+        Math.abs(rotY - rig.lastChairRotY) < 0.001 &&
+        Math.abs(bounce - rig.lastChairBounce) < 0.001
+      ) {
+        return;
+      }
+      rig.lastChairScootZ = scootZ;
+      rig.lastChairRotY = rotY;
+      rig.lastChairBounce = bounce;
       const { chairBatchIdx, chairWorldX, chairBaseWorldZ, chairScale, seatLift, baseRotY } = rig;
       for (const instances of chairInstMeshes) {
         setChairMatrix(
@@ -2940,7 +2958,7 @@ export function buildOfficeWorld3D(
           chairWorldX,
           chairBaseWorldZ + scootZ,
           chairScale,
-          seatLift,
+          seatLift + bounce / chairScale,
           baseRotY,
           rotY,
         );

@@ -8,7 +8,7 @@ import {
   stepAlighting,
   stepBoarding,
 } from "./agentRide3d.ts";
-import { getWalkerLimbs } from "./agentWalk3d.ts";
+import { NO_DETOUR, getWalkerLimbs } from "./agentWalk3d.ts";
 import { BUS, CAB, type PickupRoad, type VehicleRide, getRidePose, layoutPickupSlots } from "./vehicleRide.ts";
 
 const DT = 1 / 60;
@@ -31,6 +31,7 @@ function book(rides: VehicleRide[], count: number, phase: "walking" | "seated"):
       mesh,
       boarding: { phase },
       yaw: 0,
+      detour: NO_DETOUR,
       waypoints: [],
       waypointIdx: 0,
       speed: 4,

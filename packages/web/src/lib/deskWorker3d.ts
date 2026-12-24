@@ -19,6 +19,12 @@ export type DeskSprings = Readonly<
     | "sway"
     | "twist"
     | "mouse"
+    | "energy"
+    | "bounce"
+    | "recoil"
+    | "windUp"
+    | "cheer"
+    | "spin"
     | "headYaw"
     | "headPitch"
     | "headRoll",
@@ -29,6 +35,8 @@ export type DeskSprings = Readonly<
 export interface DeskWorker {
   readonly yaw: number;
   readonly scoot: number;
+  readonly bounce: number;
+  readonly hasSlammed: boolean;
   readonly isShifting: boolean;
   readonly isRolledBack: boolean;
   readonly strokeCount: number;
@@ -57,12 +65,21 @@ const READY = 0.5;
 const KEYS = 1;
 
 const HOME_SPREAD = 0.122;
-const CLOSEST_TO_MIDDLE = 0.088;
+const CLOSEST_TO_MIDDLE = 0.098;
 const KEY_HOVER = 0.024;
 const FINGER_PRESS = 0.4;
 const HAND_PRESS = 0.02;
 const MOUSE_ARC = 0.035;
 const KEYS_ARC = 0.02;
+const STROKE_LIFT = 0.095;
+const CHIN_RAISE = 0.038;
+const CHIN_WIDTH = 0.2;
+const HEAD_LAG = 0.5;
+const CHIN_TILT = 0.18;
+const RECOIL_DELAY = 0.05;
+const LIFTED_WRIST = -0.3;
+const FULL_TURN = Math.PI * 2;
+const IDLE_ENERGY = { waiting: 0.22, resting: 0.16, listening: 0.1 } as const;
 const LONGEST_REACH = 0.985;
 
 const FINGERTIP = new THREE.Vector3(0, -0.128, -0.024);
@@ -86,6 +103,18 @@ function settle(value: Spring, target: number, stiffness: number, dt: number): n
   return value.at;
 }
 
+function wobble(value: Spring, stiffness: number, dt: number): number {
+  const damping = stiffness * 0.3;
+  const pace = Math.sqrt(stiffness ** 2 - damping ** 2);
+  const decay = Math.exp(-damping * dt);
+  const cos = Math.cos(pace * dt);
+  const sin = Math.sin(pace * dt);
+  const { at, speed } = value;
+  value.at = decay * (at * cos + ((speed + damping * at) / pace) * sin);
+  value.speed = decay * (speed * cos - ((damping * speed + stiffness ** 2 * at) / pace) * sin);
+  return value.at;
+}
+
 function ease(value: number): number {
   const t = Math.min(1, Math.max(0, value));
   return t * t * (3 - 2 * t);
@@ -105,14 +134,17 @@ interface Arm {
   readonly keyZ: Spring;
   readonly indexPress: Spring;
   readonly fingersPress: Spring;
+  readonly lift: Spring;
   readonly lap: THREE.Vector3;
   readonly ready: THREE.Vector3;
   readonly temple: THREE.Vector3;
+  readonly cheer: THREE.Vector3;
   readonly elbowOut: THREE.Vector3;
   readonly lapTurn: THREE.Quaternion;
   readonly keysTurn: THREE.Quaternion;
   readonly mouseTurn: THREE.Quaternion;
   readonly templeTurn: THREE.Quaternion;
+  readonly cheerTurn: THREE.Quaternion;
 }
 
 interface Body {
@@ -146,16 +178,19 @@ function findArm(root: THREE.Object3D, side: HandSide): Arm | null {
     keyZ: spring(),
     indexPress: spring(),
     fingersPress: spring(),
+    lift: spring(),
     lap: new THREE.Vector3(sign * 0.165, 0.435, 0.195),
     ready: new THREE.Vector3(sign * 0.2, 0.655, 0.25),
     temple: new THREE.Vector3(sign * 0.355, 0.1, 0.035),
-    elbowOut: new THREE.Vector3(sign * 0.86, -0.45, -0.24).normalize(),
+    cheer: new THREE.Vector3(sign * 0.4, 0.83, 0.07),
+    elbowOut: new THREE.Vector3(sign * 0.95, -0.42, -0.22).normalize(),
     lapTurn: handTurn(0.42, sign * -0.1, 0),
     keysTurn: handTurn(0.42, sign * -0.12, 0),
     mouseTurn: handTurn(0.25, sign * 0.12, 0),
     templeTurn: new THREE.Quaternion().setFromEuler(
       new THREE.Euler(0.1, sign * (Math.PI / 2 - 0.15), Math.PI - sign * 0.12, HAND_ORDER),
     ),
+    cheerTurn: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15, 0, Math.PI + sign * 0.35, HAND_ORDER)),
   };
 }
 
@@ -185,6 +220,7 @@ const boneZ = new THREE.Vector3();
 const boneBasis = new THREE.Matrix4();
 const upperTurn = new THREE.Quaternion();
 const lowerTurn = new THREE.Quaternion();
+const wristTilt = new THREE.Quaternion();
 const inverseTurn = new THREE.Quaternion();
 const headTurn = new THREE.Quaternion();
 const hipPoint = new THREE.Vector3();
@@ -239,6 +275,19 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
   const headYaw = spring();
   const headPitch = spring();
   const headRoll = spring();
+  const energy = spring();
+  const bounce = spring();
+  const recoil = spring();
+  const windUp = spring();
+  const cheer = spring();
+  const spin = spring();
+  const tempo = 13.5 + seed * 4;
+  let groove = seed * FULL_TURN;
+  const headHeight = head.position.y;
+  let hasWorked = false;
+  let cheerLeft = 0;
+  let recoilIn = Infinity;
+  let turned = 0;
   let clock = seed * 97;
   let nodAt = 1;
 
@@ -248,28 +297,39 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
   }
 
   const toSeatFrame = (point: THREE.Vector3, deskX: number, y: number, deskZ: number): THREE.Vector3 => {
-    const x = -deskX * deskScaleX - Math.sin(yaw.at) * chairBehindSeat;
-    const z = seatToDesk - deskZ * deskScaleZ + chairBehindSeat + scoot.at - Math.cos(yaw.at) * chairBehindSeat;
-    const cos = Math.cos(yaw.at);
-    const sin = Math.sin(yaw.at);
-    return point.set(x * cos - z * sin, y - rootY, x * sin + z * cos).divideScalar(robotScale);
+    const cos = Math.cos(turned);
+    const sin = Math.sin(turned);
+    const x = -deskX * deskScaleX - sin * chairBehindSeat;
+    const z = seatToDesk - deskZ * deskScaleZ + chairBehindSeat + scoot.at - cos * chairBehindSeat;
+    return point.set(x * cos - z * sin, y - rootY - bounce.at, x * sin + z * cos).divideScalar(robotScale);
   };
 
   const moveChair = (activity: DeskActivity, speakerYaw: number, dt: number): void => {
     const isAtDesk = activity === "typing" || activity === "waiting" || activity === "failed";
     const isInFrontOfDesk = hands.at > READY - 0.08;
-    const canRollIn = isInFrontOfDesk && Math.abs(yaw.at) < 0.06;
+    const canRollIn = isInFrontOfDesk && Math.abs(yaw.at) < 0.06 && spin.at < 0.05;
     const canRollOut = hands.at < READY + 0.1 && despair.at < 0.1;
     const isRolledIn = scoot.at < 0.06;
     const isRolledOut = scoot.at > CHAIR_ROLL_BACK * 0.72;
 
     const wantsHands = isAtDesk ? (activity === "failed" ? READY : KEYS) : LAP;
-    let handsTarget = wantsHands;
+    let handsTarget: number = cheerLeft > 0 || cheer.at > 0.12 ? READY : wantsHands;
     if (wantsHands === KEYS && (!isRolledIn || despair.at > 0.12)) handsTarget = READY;
     if (wantsHands === LAP && (!isRolledOut || despair.at > 0.12)) handsTarget = READY;
     settle(hands, handsTarget, 9, dt);
     const isReady = Math.abs(hands.at - READY) < 0.06;
-    settle(despair, activity === "failed" && isReady ? 1 : 0, 6.5, dt);
+    settle(despair, activity === "failed" && isReady && cheer.at < 0.05 ? 1 : 0, 6.5, dt);
+
+    if (activity === "typing") hasWorked = true;
+    if (activity !== "resting") cheerLeft = 0;
+    else if (hasWorked && isRolledOut && isReady) {
+      hasWorked = false;
+      cheerLeft = 1.7;
+      spin.at += FULL_TURN;
+    }
+    cheerLeft -= dt;
+    settle(cheer, cheerLeft > 0 && isRolledOut ? 1 : 0, 9, dt);
+    settle(spin, 0, 3.4, dt);
 
     let scootTarget = scoot.at;
     if (isAtDesk) scootTarget = canRollIn ? 0 : CHAIR_ROLL_BACK;
@@ -282,75 +342,117 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
     const turn = Math.atan2(Math.sin(yawTarget - yaw.at), Math.cos(yawTarget - yaw.at));
     settle(yaw, yaw.at + turn, activity === "resting" ? 2.4 : 5, dt);
     yaw.at = Math.atan2(Math.sin(yaw.at), Math.cos(yaw.at));
+    turned = yaw.at + spin.at;
+  };
+
+  const feelRhythm = (activity: DeskActivity, dt: number): void => {
+    const mood = activity === "typing" ? rhythm.energy : activity === "failed" ? despair.at * 0.85 : IDLE_ENERGY[activity];
+    settle(energy, Math.max(mood, cheer.at), 9, dt);
+    groove += dt * tempo * (0.35 + 0.65 * energy.at);
+    if (rhythm.hasSlammed) recoilIn = RECOIL_DELAY;
+    recoilIn -= dt;
+    if (recoilIn <= 0) {
+      recoilIn = Infinity;
+      recoil.speed += 5;
+      bounce.speed += 1.4;
+    }
+    wobble(recoil, 13, dt);
+    bounce.speed += Math.cos(groove * 2) * energy.at * 23 * dt;
+    wobble(bounce, 24, dt);
+    settle(windUp, rhythm.isWindingUp ? 1 : 0, 15, dt);
   };
 
   const moveTrunk = (activity: DeskActivity, dt: number): void => {
-    const breath = Math.sin(clock * 1.5) * 0.008;
     const isMousing = activity === "typing" && rhythm.isOnMouse;
-    const side = hasSideMonitors ? 0.4 : 0.12;
-    let leanTarget = 0;
+    const side = hasSideMonitors ? 0.34 : 0.12;
+    const beat = Math.sin(groove);
+    const slowBeat = Math.sin(groove / 2);
+    const power = energy.at;
+    let leanTarget = Math.sin(clock * 1.5) * 0.008;
     let lookYaw = 0;
     let lookPitch = 0;
     let lookRoll = 0;
-    let neckSpeed = 5;
+    let swayTarget = beat * 0.11 * power;
+    let neckSpeed = 9;
     if (activity === "typing") {
-      leanTarget = 0.1 + rhythm.focus * 0.05;
-      lookYaw = rhythm.isLookingDown ? 0 : rhythm.gaze * side;
-      lookPitch = rhythm.isLookingDown ? 0.2 : 0.03;
-      lookRoll = rhythm.gaze * 0.03;
-      neckSpeed = 7;
+      leanTarget += 0.08 + power * 0.07 - windUp.at * 0.2;
+      lookYaw = rhythm.isLookingDown ? 0 : rhythm.gaze * side + slowBeat * 0.16 * power;
+      lookPitch = (rhythm.isLookingDown ? 0.1 : -0.02) - Math.abs(beat) * 0.11 * power - windUp.at * 0.3;
+      lookRoll = beat * 0.04 * power + rhythm.gaze * 0.05 * (1 - power);
+      neckSpeed = 15;
     } else if (activity === "waiting") {
-      leanTarget = 0.03;
-      lookYaw = Math.sin(clock * 0.37) * 0.55 + Math.sin(clock * 0.83) * 0.12;
-      lookPitch = -0.05 + Math.sin(clock * 0.61) * 0.06;
-      lookRoll = Math.sin(clock * 0.29) * 0.06;
-      neckSpeed = 3;
+      leanTarget += 0.03;
+      lookYaw = Math.sin(clock * 0.6) * 0.6 + Math.sin(clock * 1.3) * 0.15;
+      lookPitch = -0.06 + Math.sin(clock * 0.9) * 0.07;
+      lookRoll = Math.sin(clock * 0.75) * 0.13;
+      neckSpeed = 5;
     } else if (activity === "failed") {
-      leanTarget = 0.17;
-      lookYaw = Math.sin(clock * 2.6) * 0.17 * ease(Math.sin(clock * 0.7) + 0.7);
-      lookPitch = 0.2;
+      leanTarget += 0.13 + Math.sin(groove / 3) * 0.07 * power;
+      lookYaw = beat * 0.24 * ease(Math.sin(clock * 1.1) + 0.8) * despair.at;
+      lookPitch = 0.14;
+      lookRoll = slowBeat * 0.08 * despair.at;
+      swayTarget = slowBeat * 0.09 * power;
+      neckSpeed = 14;
     } else if (activity === "resting") {
-      leanTarget = -0.17;
-      lookYaw = Math.sin(clock * 0.31 + 1) * 0.42;
-      lookPitch = -0.02 + Math.sin(clock * 0.47) * 0.07;
-      lookRoll = Math.sin(clock * 0.23) * 0.07;
-      neckSpeed = 2.5;
+      leanTarget -= 0.17 * (1 - cheer.at);
+      lookYaw = Math.sin(clock * 0.31 + 1) * 0.42 * (1 - cheer.at);
+      lookPitch = -0.02 + Math.abs(beat) * 0.09 - cheer.at * 0.14;
+      lookRoll = slowBeat * 0.09;
     } else {
-      leanTarget = 0.07;
-      if (clock > nodAt + 0.5) nodAt = clock + 0.9 + rhythm.random() * 2;
-      lookPitch = clock > nodAt ? 0.2 : -0.07;
-      lookRoll = Math.sin(clock * 0.45) * 0.09;
+      leanTarget += 0.09;
+      if (clock > nodAt + 0.62) nodAt = clock + 0.7 + rhythm.random() * 1.6;
+      lookPitch = clock > nodAt ? Math.sin((clock - nodAt) * 20) * 0.13 + 0.08 : -0.07;
+      lookRoll = Math.sin(clock * 0.8) * 0.16;
+      neckSpeed = 16;
     }
-    const lookLimit = activity === "failed" ? 1 - 0.6 * (1 - despair.at) : 1;
-    settle(lean, leanTarget + breath, 5, dt);
-    settle(twist, isMousing ? 0.13 : rhythm.drift * 0.02, 5, dt);
-    settle(sway, isMousing ? 0.07 : rhythm.drift * 0.015, 4, dt);
-    settle(headYaw, lookYaw * lookLimit, neckSpeed, dt);
-    settle(headPitch, lookPitch, neckSpeed + 2, dt);
+    settle(lean, leanTarget, 9, dt);
+    settle(twist, isMousing ? 0.13 : slowBeat * 0.05 * power, 12, dt);
+    settle(sway, isMousing ? 0.07 : swayTarget, 22, dt);
+    settle(headYaw, lookYaw, neckSpeed * 0.7, dt);
+    settle(headPitch, lookPitch, neckSpeed, dt);
     settle(headRoll, lookRoll, neckSpeed, dt);
   };
 
+  const isTypingNow = (activity: DeskActivity): boolean => activity === "typing" && hands.at > 0.93;
+
+  const liftHands = (activity: DeskActivity, dt: number): void => {
+    for (const { side, lift } of arms) {
+      const target = isTypingNow(activity) ? rhythm.hands[side].lift : 0;
+      settle(lift, target, target > 1.5 ? 16 : 62, dt);
+    }
+  };
+
   const placeTrunk = (activity: DeskActivity): void => {
-    pivot.rotation.set(lean.at, twist.at, sway.at, HAND_ORDER);
+    const pitch = lean.at - recoil.at * 0.45;
+    pivot.rotation.set(pitch, twist.at, sway.at, HAND_ORDER);
     hipPoint.set(0, ROBOT_HIP_Y, 0).applyQuaternion(pivot.quaternion);
     pivot.position.set(-hipPoint.x, ROBOT_HIP_Y - hipPoint.y, -hipPoint.z);
-    head.rotation.set(headPitch.at - lean.at * 0.6, headYaw.at, headRoll.at, HAND_ORDER);
-    const swing = activity === "resting" ? 0.13 : 0.03;
+    const highestHand = Math.min(1, Math.max(arms[0]!.lift.at, arms[1]!.lift.at));
+    const dip = Math.max(0, -bounce.at);
+    head.position.y =
+      headHeight + highestHand * CHIN_RAISE + Math.abs(headRoll.at) * CHIN_WIDTH + dip * HEAD_LAG;
+    head.rotation.set(
+      headPitch.at - lean.at * 0.6 + recoil.at * 0.5 - highestHand * CHIN_TILT,
+      headYaw.at,
+      headRoll.at,
+      HAND_ORDER,
+    );
+    const kick = activity === "resting" ? 0.22 : 0.05 + energy.at * 0.32;
+    const thigh = THIGH_PITCH - pitch + Math.max(0, bounce.at) * 3.2;
     for (let i = 0; i < 2; i += 1) {
-      const thigh = THIGH_PITCH - lean.at;
       thighs[i]!.rotation.x = thigh;
-      knees[i]!.rotation.x = -THIGH_PITCH - 0.12 + Math.sin(clock * 1.7 + i * Math.PI) * swing;
+      knees[i]!.rotation.x = -THIGH_PITCH - 0.16 - recoil.at * 0.9 + Math.sin(groove + i * Math.PI) * kick;
     }
   };
 
   const placeHand = (arm: Arm, activity: DeskActivity, dt: number): void => {
-    const isTyping = activity === "typing" && hands.at > 0.93;
+    const isTyping = isTypingNow(activity);
     const key = rhythm.hands[arm.side];
-    settle(arm.keyX, isTyping ? key.column : arm.sign * homeColumn, 26, dt);
-    settle(arm.keyZ, isTyping ? key.row : 2, 26, dt);
+    settle(arm.keyX, isTyping ? key.column : arm.sign * homeColumn, 34, dt);
+    settle(arm.keyZ, isTyping ? key.row : 2, 34, dt);
     const isTapping = isTyping || (activity === "waiting" && hands.at > 0.93);
-    settle(arm.indexPress, isTapping && key.isIndexDown ? 1 : 0, 62, dt);
-    settle(arm.fingersPress, isTapping && key.isFingersDown ? 1 : 0, 62, dt);
+    settle(arm.indexPress, isTapping && key.isIndexDown ? 1 : 0, 110, dt);
+    settle(arm.fingersPress, isTapping && key.isFingersDown ? 1 : 0, 110, dt);
     const press = Math.max(arm.indexPress.at, arm.fingersPress.at);
 
     const row = Math.min(4, Math.max(0, arm.keyZ.at));
@@ -365,6 +467,8 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
     wristTurn.copy(arm.keysTurn);
     wrist.copy(FINGERTIP).applyQuaternion(wristTurn);
     deskPoint.sub(wrist);
+    deskPoint.y += arm.lift.at * STROKE_LIFT;
+    wristTurn.multiply(wristTilt.setFromAxisAngle(X_AXIS, Math.min(1, arm.lift.at) * LIFTED_WRIST));
 
     if (arm.side === "Left" && mouse.at > 0.001) {
       const onMouse = ease(mouse.at);
@@ -398,6 +502,15 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
       wristTurn.slerp(headTurn, grip * grip);
     }
 
+    if (cheer.at > 0.001) {
+      const joy = ease(cheer.at);
+      deskPoint.copy(arm.cheer).applyQuaternion(pivot.quaternion).add(pivot.position);
+      deskPoint.y += Math.sin(groove * 2 + arm.sign) * 0.03;
+      wrist.lerp(deskPoint, joy);
+      wrist.x += arm.sign * Math.sin(joy * Math.PI) * 0.12;
+      wristTurn.slerp(headTurn.copy(pivot.quaternion).multiply(arm.cheerTurn), joy);
+    }
+
     arm.index.quaternion.setFromAxisAngle(X_AXIS, arm.indexPress.at * FINGER_PRESS - arm.fingersPress.at * 0.05);
     arm.fingers.quaternion.setFromAxisAngle(X_AXIS, arm.fingersPress.at * FINGER_PRESS - arm.indexPress.at * 0.05);
     reachWith(arm, pivot);
@@ -405,22 +518,48 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
 
   const pose = (activity: DeskActivity, speakerYaw: number, dt: number): void => {
     moveChair(activity, speakerYaw, dt);
+    feelRhythm(activity, dt);
     moveTrunk(activity, dt);
     settle(mouse, activity === "typing" && rhythm.isOnMouse ? 1 : 0, 8, dt);
-    const forward = chairBehindSeat * Math.cos(yaw.at) - chairBehindSeat - scoot.at;
-    const aside = chairBehindSeat * Math.sin(yaw.at);
-    root.position.set(seat.x + aside * facing, rootY, seat.z + forward * facing);
-    root.rotation.y = seat.yaw + yaw.at;
+    const forward = chairBehindSeat * Math.cos(turned) - chairBehindSeat - scoot.at;
+    const aside = chairBehindSeat * Math.sin(turned);
+    root.position.set(seat.x + aside * facing, rootY + bounce.at, seat.z + forward * facing);
+    root.rotation.y = seat.yaw + turned;
+    liftHands(activity, dt);
     placeTrunk(activity);
     for (const arm of arms) placeHand(arm, activity, dt);
   };
 
-  const springs: DeskSprings = { hands, despair, scoot, yaw, lean, sway, twist, mouse, headYaw, headPitch, headRoll };
+  const springs: DeskSprings = {
+    hands,
+    despair,
+    scoot,
+    yaw,
+    lean,
+    sway,
+    twist,
+    mouse,
+    energy,
+    bounce,
+    recoil,
+    windUp,
+    cheer,
+    spin,
+    headYaw,
+    headPitch,
+    headRoll,
+  };
   pose("resting", 0, 0);
   return {
     springs,
     get yaw() {
-      return yaw.at;
+      return turned;
+    },
+    get bounce() {
+      return bounce.at;
+    },
+    get hasSlammed() {
+      return rhythm.hasSlammed;
     },
     get scoot() {
       return scoot.at;
@@ -430,7 +569,7 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
         Math.abs(scoot.speed) > 0.01 ||
         Math.abs(hands.speed) > 0.02 ||
         Math.abs(despair.speed) > 0.02 ||
-        Math.abs(yaw.speed) > 0.12
+        Math.abs(yaw.speed + spin.speed) > 0.12
       );
     },
     get isRolledBack() {
