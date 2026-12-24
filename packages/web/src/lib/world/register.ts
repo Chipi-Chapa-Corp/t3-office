@@ -153,7 +153,7 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   rocks_a: "built in",
   rocks_b: "built in",
   rope: "owes use",
-  rubber_duck: "owes take",
+  rubber_duck: "owes use",
   scaffold: "built in",
   server_rack: "owes use",
   shelf_books: "built in",

@@ -8,7 +8,7 @@ const FLAT = 0.1;
 const TALL_ENOUGH = 0.15;
 const ONE_HAND = 0.45;
 const STAFF = { from: 0.6, grip: 0.9, share: 0.6 } as const;
-const HELD_AT = [0.45, 0.3, 0.6] as const;
+const HELD_AT = [0.45, 0.3, 0.6, 0.15] as const;
 const LANKY = 3;
 
 export function gripHeights([, h]: Vec): readonly number[] {

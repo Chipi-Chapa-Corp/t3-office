@@ -29,7 +29,6 @@ export const GOOD_KINDS = {
   cup: { name: "Cup", material: "china" },
   cushion: { name: "Cushion", material: "cloth" },
   doughnut: { name: "Doughnut", material: "crust" },
-  duck: { name: "Rubber duck", material: "plastic" },
   flask: { name: "Apothecary's flask", material: "glass" },
   fork: { name: "Garden fork", material: "wood" },
   fruit: { name: "Fruit", material: "flesh", isRound: true },

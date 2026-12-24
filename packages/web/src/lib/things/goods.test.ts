@@ -56,6 +56,11 @@ describe("goods on the shelves of the town", () => {
     expect(moved).toEqual([]);
   });
 
+  it("is as large in the hand as on its shelf", () => {
+    const sizes = new Set(shelved.flatMap(({ asset, scale }) => [scale].flat().filter((side) => side < 0.85 || side > 1.15).map((side) => `${asset} ${side.toFixed(2)}`)));
+    expect([...sizes]).toEqual([]);
+  });
+
   it("offers nothing through a wall, above the arm or already taken", () => {
     const shelf = shelved.at(-1)!;
     const [good] = near(shelf);

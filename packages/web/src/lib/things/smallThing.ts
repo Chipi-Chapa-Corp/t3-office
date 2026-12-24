@@ -16,6 +16,8 @@ const WIDEST_SPAN = 0.7;
 const HANDS_APART = 0.28;
 const FLAT_HAND = 0.1;
 const HAND = 0.05;
+const EDGE = 0.035;
+const CANOPY_GIVES = 0.3;
 const ARM_DOWN: Vec = [-0.36, 0.9, 0.12];
 const ON_A_TRAY = 1.18;
 const ON_THE_FOREARMS = 1.15;
@@ -67,18 +69,19 @@ const CARRIED: Readonly<Record<Handling, Carry>> = {
     view: { at: [-0.12, -0.24, 0.42 + d * 0.4], turn: [0.1, 0, 0] },
   }),
   "by the edge": ({ size: [w, h] }) => ({
-    ...gripped(ARM_DOWN, [0, 0, 0], [-w / 2, h - HAND, 0]),
-    hands: [{ at: [-w / 2, h - HAND, 0], palm: [1, 0, 0], fingers: [0, -1, 0], fold: FLAT_HAND }, null],
+    ...gripped(ARM_DOWN, [0, 0, 0], [-w / 2, h - EDGE, 0]),
+    hands: [{ at: [-w / 2, h - EDGE, 0], palm: [1, 0, 0], fingers: [0, -1, 0], fold: FLAT_HAND }, null],
     view: { at: [-0.14, -0.2 - h * 0.5, 0.5], turn: [-0.1, 1.2, 0] },
   }),
-  "with both hands": ({ size: [w, h, d], girth: { at, half } }) => {
-    const isWide = d > WIDEST_SPAN;
+  "with both hands": ({ size: [w, h], girth: { at, half } }) => {
+    const isWide = half[2] * 2 > WIDEST_SPAN;
+    const ahead = CLEAR_OF_THE_CHEST + Math.min(CANOPY_GIVES, w / 2);
     const end = (side: -1 | 1): Grip =>
       isWide
         ? { at: [0, 0, side * HANDS_APART], palm: [0, 1, 0], fingers: null, fold: 0 }
         : { at: [at[0], at[1], at[2] + side * half[2]], palm: [0, 0, -side], fingers: [-1, 0, 0], fold: FLAT_HAND };
     return {
-      at: [0, isWide ? ON_THE_FOREARMS : Math.max(ABOVE_THE_THIGHS, ELBOW_HEIGHT - at[1]), CLEAR_OF_THE_CHEST + w / 2],
+      at: [0, isWide ? ON_THE_FOREARMS : Math.max(ABOVE_THE_THIGHS, ELBOW_HEIGHT - at[1]), ahead],
       turn: [0, QUARTER, 0],
       hands: [end(-1), end(1)],
       view: { at: [0, -0.18 - Math.max(h, 0.2), 0.42 + w / 2], turn: [0, QUARTER, 0] },
