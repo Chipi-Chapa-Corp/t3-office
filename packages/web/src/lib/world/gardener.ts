@@ -11,11 +11,13 @@ import { THEME } from "./theme.ts";
 
 export const PAVED_Y = GROUND_Y + 0.036;
 export const ON_PAVING = { y: PAVED_Y } as const;
-export const LAMP_GLOW = 0xffb765;
+export const LAMP_GLOW = 0xff9440;
+const CANDLE_GLOW = 0xff8630;
 const PATH_Y = GROUND_Y + 0.028;
 const MOWN = 0xb4de7c;
 const EDGING = { y: GROUND_Y + 0.022, width: 0.13 } as const;
 const LAMP_STEP = 11;
+const LAMP_SHIFTS = [0, 1, -1, 2, -2] as const;
 const BED_DEPTH = 2.25;
 const WALL_CLEARANCE = 0.45;
 const STRIDE = 0.31;
@@ -41,6 +43,8 @@ const ROOM_AROUND = {
   sitting_steps: 3.6,
   boule_rack: 0.6,
   duck_feed: 0.45,
+  lantern: 0.15,
+  light_pole: 0.2,
 } as const;
 
 export interface Garden {
@@ -137,10 +141,10 @@ export class Gardener {
   }
 
   stand(asset: keyof typeof ROOM_AROUND, x: number, z: number, rotY = 0, extra: Partial<Placement> = {}): void {
-    const isLamp = asset === "lamp";
-    this.put(asset, x, z, rotY, isLamp ? 0.8 : 1, extra);
+    this.put(asset, x, z, rotY, asset === "lamp" ? 0.8 : 1, extra);
     this.keep(x, z, ROOM_AROUND[asset]);
-    if (isLamp) this.glows.push({ x, z, radius: 4.6, color: LAMP_GLOW, strength: 1.2 });
+    if (asset === "lamp") this.glows.push({ x, z, radius: 5.6, color: LAMP_GLOW, strength: 1 });
+    if (asset === "lantern") this.glows.push({ x, z, radius: 2.6, color: CANDLE_GLOW, strength: 0.9 });
   }
 
   tree({ asset, r, height, scale }: Species, x: number, z: number): boolean {
@@ -207,10 +211,14 @@ export class Gardener {
     }
   }
 
-  light({ points, width }: Walk): void {
-    for (const { x, z, nx, nz } of pace(points, LAMP_STEP, 7)) {
-      const [lx, lz] = [x + nx * (width / 2 + 0.45), z + nz * (width / 2 + 0.45)];
-      if (this.isFree(lx, lz, 0.2)) this.stand("lamp", lx, lz, Math.atan2(nx, nz));
+  light({ points, width, isMown }: Walk): void {
+    const steps = [...pace(points, 1)];
+    const beside = ({ x, z, nx, nz }: Pace, side: number) => ({ x: x + nx * side * (width / 2 + 0.45), z: z + nz * side * (width / 2 + 0.45), rotY: Math.atan2(nx * side, nz * side) });
+    for (const [asset, side, from] of [[isMown ? "lantern" : "lamp", 1, Math.min(6, steps.length >> 1)], ["lantern", -1, 2]] as const) {
+      for (let at = from; at < steps.length - 2; at += LAMP_STEP) {
+        const spot = LAMP_SHIFTS.flatMap((shift) => [side, -side].map((way) => beside(steps[at + shift]!, way))).find(({ x, z }) => this.isFree(x, z, 0.2));
+        if (spot) this.stand(asset, spot.x, spot.z, spot.rotY);
+      }
     }
   }
 

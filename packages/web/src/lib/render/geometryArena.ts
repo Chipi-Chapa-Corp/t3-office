@@ -105,10 +105,6 @@ export class GeometryArena {
       this.#vertexEnd += range.vertexCount;
       this.#indexEnd += range.indexCount;
     }
-    for (const [name, itemSize] of Object.entries(this.#itemSizes)) {
-      (next.getAttribute(name) as THREE.BufferAttribute).addUpdateRange(0, this.#vertexEnd * itemSize);
-    }
-    next.index!.addUpdateRange(0, this.#indexEnd);
     previous.dispose();
     this.geometry = next;
   }

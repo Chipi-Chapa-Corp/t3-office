@@ -6,10 +6,11 @@ import type { WorldBounds } from "../office3dBuilder.ts";
 import { type Goal, goalsOn } from "../things/goals.ts";
 import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
+import { Fireflies } from "../park/fireflies.ts";
 import { ParkLife } from "../park/parkLife.ts";
 import type { VehiclePose, VehicleSpec } from "../vehicleRide.ts";
 import { DRAFTING, type Drafting, outlineOf } from "./blueprint.ts";
-import { ROAD_Y } from "./cityPlan.ts";
+import { GROUND_Y, ROAD_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
 import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, frameCity, Place } from "./place.ts";
@@ -64,6 +65,7 @@ export class Neighbourhood extends Place<Shops> {
   readonly seats: TownSeats;
   readonly sways: Sways;
   readonly life: ParkLife;
+  readonly fireflies: Fireflies;
   readonly #shrubs: ColliderField;
   readonly #stones: ColliderField;
   readonly outdoorThings: readonly ThingHome[];
@@ -91,6 +93,7 @@ export class Neighbourhood extends Place<Shops> {
     this.seats = new TownSeats([...outdoors, ...fittings.flat().map(({ placement }) => placement)]);
     this.sways = new Sways(outdoors);
     this.life = new ParkLife(this.garden);
+    this.fireflies = new Fireflies(this.plan.garden, this.garden.shaggy, GROUND_Y);
     this.footprint = footprint;
   }
 
