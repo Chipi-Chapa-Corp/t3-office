@@ -25,6 +25,7 @@ export interface TownSeat extends Seated {
   readonly z: number;
   readonly yaw: number;
   readonly moved: Spot;
+  readonly rose: number;
 }
 
 export interface Carrier {
@@ -47,7 +48,7 @@ export class TownSeats {
 
   constructor(placements: readonly Placement[]) {
     for (const { name, perch, spot: { x, y, z, rotY } } of perchOn(SEAT_POSES, placements)) {
-      const seat = { id: TOWN_SEAT + name, x, z, yaw: rotY, floor: y - perch.at[1], height: perch.at[1], posture: perch.posture, moved: FIXED };
+      const seat = { id: TOWN_SEAT + name, x, z, yaw: rotY, floor: y - perch.at[1], height: perch.at[1], posture: perch.posture, moved: FIXED, rose: 0 };
       this.#byId.set(seat.id, seat);
       const key = keyOf(cellOf(x), cellOf(z));
       const cell = this.#cells.get(key);
