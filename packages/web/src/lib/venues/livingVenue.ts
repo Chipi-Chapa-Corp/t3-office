@@ -1,24 +1,40 @@
 import { BODY_SLAB, type Collider, placeSolids, TOWN_SEAT } from "@t3-office/protocol";
-import type * as THREE from "three";
+import * as THREE from "three";
+import type { BenchStore } from "../benchStore.ts";
 import { ColliderField } from "../colliderField.ts";
+import type { Skeleton } from "../people/skeleton.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
-import { KitBatch } from "../world/kitBatch.ts";
+import type { ThingHint } from "../things/thingHands.ts";
+import type { KeeperPose } from "../world/keeper.ts";
+import { type Fixture, KitBatch } from "../world/kitBatch.ts";
 import { type Placement, type Stance, toLocalSpot, toWorldSpot } from "../world/plan.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { TownSeats } from "../world/seats.ts";
 import { SHOP, type Shop } from "../world/shopPlan.ts";
 import type { RoomLamp } from "../world/shopRooms.ts";
 import { collideKeeper } from "../world/solids.ts";
-import type { Moment, Piece, Ring, Room, Running } from "./venue.ts";
+import { glazeRoom } from "./panes.ts";
+import type { Deed, Furnishing, Guest, LiveRoom, Moment, Piece, Ring, Room, Running } from "./venue.ts";
 import type { OpenVenue } from "./venuePackage.ts";
 
 const CARRIES = 14;
 const THROUGH_THE_WALL = 0.3;
+const ARM = 1.3;
+const ABOVE_THE_SEAT = 1.35;
+const PLAIN = 0xffffff;
+
+export interface Visitor {
+  readonly id: string;
+  readonly spot: THREE.Vector3;
+  readonly seat: string | null;
+}
 
 export interface VenueFrame extends Pick<Moment, "dt" | "clock" | "hour" | "day"> {
   readonly focus: THREE.Vector3;
-  readonly walkers: readonly THREE.Vector3[];
+  readonly visitors: readonly Visitor[];
+  readonly selfId: string | null;
   readonly sounds: OfficeSoundEngine;
+  readonly benches: BenchStore;
 }
 
 export function roomOf({ halfWidth, back, doorX, decor, building }: Shop): Room {
@@ -39,48 +55,60 @@ export function collidePieces(shop: Stance, pieces: readonly Piece[], solids: Op
 }
 
 export class LivingVenue {
+  readonly root = new THREE.Group();
   readonly post: Stance;
-  readonly lamps: readonly RoomLamp[];
   readonly seats: TownSeats;
   readonly colliders: ColliderField;
-  readonly #shop: Shop;
-  readonly #batch: KitBatch;
+  readonly #name: string;
+  readonly #stance: Stance;
+  readonly #room: Room;
+  readonly #fixtures: readonly Fixture[];
   readonly #running: Running;
+  readonly #lamps: RoomLamp[];
+  readonly #keys: Furnishing["keys"];
+  readonly #held = new Set<string>();
+  #benches: BenchStore;
   #rung: { readonly ring: Ring; readonly at: Vec }[] = [];
+  #deeds: Deed[] = [];
+  #bends = new Map<string, (skeleton: Skeleton) => void>();
+  #direction: { readonly spot: Stance; readonly pose: KeeperPose } | null = null;
 
-  constructor(name: string, shop: Shop, { venue, kit, solids }: OpenVenue) {
-    const room = roomOf(shop);
-    const { pieces, moving, seats, keeper, lights } = venue.furnish(room);
-    const movers = Object.keys(moving);
-    const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(shop, piece));
+  constructor(name: string, stance: Stance, room: Room, { venue, kit, solids }: OpenVenue, benches: BenchStore) {
+    const { pieces, moving, panes, seats, keys, keeper, lights } = venue.furnish(room);
+    const placements = [...pieces, ...Object.values(moving)].map((piece) => standPiece(stance, piece));
     const batch = new KitBatch(kit, placements, "shop");
-    const toWorld = ([across, up, out]: Vec) => ({ ...toWorldSpot(shop, across, out), y: shop.y + up });
-    this.#shop = shop;
-    this.#batch = batch;
-    this.post = { ...toWorld(keeper.at), rotY: shop.rotY + keeper.turn };
-    this.lamps = lights.map(({ at, ...light }) => ({ ...light, ...toWorld(at) }));
-    this.seats = new TownSeats(placements, seats, `${TOWN_SEAT}${name}-${shop.building.seed}-`);
-    this.colliders = new ColliderField([...collidePieces(shop, pieces, solids), collideKeeper(this.post)]);
-    this.#running = venue.run({
-      room,
-      move: (mover, piece) => batch.move(pieces.length + movers.indexOf(mover), standPiece(shop, piece)),
-      play: (ring, at) => this.#rung.push({ ring, at }),
+    this.#name = `${name}-${room.seed}`;
+    this.#stance = stance;
+    this.#room = room;
+    this.#benches = benches;
+    this.#keys = keys;
+    this.#fixtures = [batch, glazeRoom(stance, panes)];
+    this.#lamps = lights.map(({ at, ...light }) => ({ ...light, ...this.#toWorld(at) }));
+    this.post = { ...this.#toWorld(keeper.at), rotY: stance.rotY + keeper.turn };
+    this.seats = new TownSeats(placements, seats, `${TOWN_SEAT}${this.#name}-`);
+    this.colliders = new ColliderField([...collidePieces(stance, pieces, solids), collideKeeper(this.post)]);
+    this.root.add(...this.#fixtures.map(({ root }) => root));
+    this.#running = venue.run(this.#open(batch, pieces.length, moving));
+  }
+
+  get lamps(): readonly RoomLamp[] {
+    return this.#lamps;
+  }
+
+  get direction(): { readonly spot: Stance; readonly pose: KeeperPose } | null {
+    return this.#direction;
+  }
+
+  step({ dt, clock, hour, day, focus, visitors, selfId, sounds, benches }: VenueFrame): void {
+    [this.#benches, this.#deeds, this.#bends, this.#direction] = [benches, [], new Map(), null];
+    const guests = visitors.flatMap(({ id, spot, seat }): Guest[] => {
+      const at = this.#inRoom(spot);
+      return this.#isInside(at) ? [{ id, at, seat: this.#ownSeat(seat), isYou: id === selfId }] : [];
     });
-  }
-
-  get root(): THREE.Object3D {
-    return this.#batch.root;
-  }
-
-  step({ dt, clock, hour, day, focus, walkers, sounds }: VenueFrame): void {
-    const inRoom = ({ x, y, z }: THREE.Vector3): Vec => {
-      const { across, out } = toLocalSpot(this.#shop, x, z);
-      return [across, y - this.#shop.y, out];
-    };
-    const isInside = ([across, , out]: Vec) => Math.abs(across) < this.#shop.halfWidth && out > this.#shop.back && out < SHOP.front;
-    this.#running.step({ dt, clock, hour, day, guests: walkers.map(inRoom).filter(isInside) });
-    const listener = inRoom(focus);
-    const loudness = isInside(listener) ? 1 : THROUGH_THE_WALL;
+    if (!guests.some(({ isYou, seat }) => isYou && seat)) this.#held.clear();
+    this.#running.step({ dt, clock, hour, day, guests, held: this.#held });
+    const listener = this.#inRoom(focus);
+    const loudness = this.#isInside(listener) ? 1 : THROUGH_THE_WALL;
     for (const { ring, at } of this.#rung) {
       const volume = loudness * (1 - Math.hypot(at[0] - listener[0], at[1] - listener[1], at[2] - listener[2]) / CARRIES);
       if (volume > 0) sounds.play(ring, volume);
@@ -88,7 +116,92 @@ export class LivingVenue {
     this.#rung = [];
   }
 
+  deedNear(x: number, z: number): (Deed & { readonly hint: ThingHint }) | null {
+    const { across, out } = toLocalSpot(this.#stance, x, z);
+    const away = ({ at }: Deed) => Math.hypot(at[0] - across, at[2] - out);
+    const nearest = this.#deeds.filter((deed) => away(deed) < ARM).toSorted((a, b) => away(a) - away(b))[0];
+    if (!nearest) return null;
+    const { x: worldX, y, z: worldZ } = this.#toWorld(nearest.at);
+    return { ...nearest, hint: { at: [worldX, y, worldZ], keys: [["E", nearest.verb]] } };
+  }
+
+  hintInSeat(id: string): ThingHint | null {
+    const seat = this.seats.get(id);
+    const keys = this.#keysOf(id);
+    return seat && keys.length > 0 ? { at: [seat.x, seat.floor + ABOVE_THE_SEAT, seat.z], keys: [...keys.map(({ label, verb }) => [label, verb] as const), ["E", "Stand up"]] } : null;
+  }
+
+  press(code: string, id: string): boolean {
+    const isOurs = this.#keysOf(id).some((key) => key.code === code);
+    if (isOurs) this.#held.add(code);
+    return isOurs;
+  }
+
+  release(code: string): void {
+    this.#held.delete(code);
+  }
+
+  bend(guest: string, skeleton: Skeleton): void {
+    this.#bends.get(guest)?.(skeleton);
+  }
+
   dispose(): void {
-    this.#batch.dispose();
+    for (const fixture of this.#fixtures) fixture.dispose();
+  }
+
+  #open(batch: KitBatch, still: number, moving: Readonly<Record<string, Piece>>): LiveRoom {
+    const movers = new Map(Object.entries(moving).map(([mover, piece], i) => [mover, { index: still + i, piece }]));
+    const inWorld = new THREE.Matrix4().makeRotationY(this.#stance.rotY).setPosition(this.#stance.x, this.#stance.y, this.#stance.z);
+    const place = new THREE.Matrix4();
+    const indexOf = (mover: string) => movers.get(mover)!.index;
+    return {
+      room: this.#room,
+      notes: {
+        read: (note) => this.#benches.get(`${this.#name}-${note}`),
+        write: (note, text) => this.#benches.work(`${this.#name}-${note}`, text),
+      },
+      move: (mover, piece) => {
+        const { index, piece: before } = movers.get(mover)!;
+        if (piece.asset !== before.asset) batch.reshape(index, piece.asset);
+        if (piece.tint !== before.tint) batch.signal(index, piece.tint ?? PLAIN, 0);
+        batch.move(index, standPiece(this.#stance, piece));
+        movers.set(mover, { index, piece });
+      },
+      pose: (mover, spot) => batch.pose(indexOf(mover), place.multiplyMatrices(inWorld, spot)),
+      signal: (mover, color, state) => batch.signal(indexOf(mover), color, state),
+      show: (mover, isShown) => batch.setVisible(indexOf(mover), isShown),
+      shine: (light, strength) => {
+        this.#lamps[light] = { ...this.#lamps[light]!, strength };
+      },
+      play: (ring, at) => this.#rung.push({ ring, at }),
+      offer: (deed) => this.#deeds.push(deed),
+      bend: ({ id }, bend) => this.#bends.set(id, bend),
+      direct: (at, pose) => {
+        this.#direction = { spot: { ...this.#toWorld(at), rotY: this.#stance.rotY + pose.yaw }, pose };
+      },
+    };
+  }
+
+  #keysOf(id: string): Furnishing["keys"][string] {
+    const seat = this.#ownSeat(id);
+    return (seat && this.#keys[seat.split("-")[0]!]) || [];
+  }
+
+  #ownSeat(id: string | null): string | null {
+    const prefix = `${TOWN_SEAT}${this.#name}-`;
+    return id?.startsWith(prefix) ? id.slice(prefix.length) : null;
+  }
+
+  #toWorld([across, up, out]: Vec): { readonly x: number; readonly y: number; readonly z: number } {
+    return { ...toWorldSpot(this.#stance, across, out), y: this.#stance.y + up };
+  }
+
+  #inRoom({ x, y, z }: THREE.Vector3): Vec {
+    const { across, out } = toLocalSpot(this.#stance, x, z);
+    return [across, y - this.#stance.y, out];
+  }
+
+  #isInside([across, , out]: Vec): boolean {
+    return Math.abs(across) < this.#room.halfWidth && out > this.#room.back && out < this.#room.front;
   }
 }

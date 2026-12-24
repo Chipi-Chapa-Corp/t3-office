@@ -96,7 +96,7 @@ it("sits down on a blanket without a jerk and without throwing the feet up", () 
 it.each([
   ["deck chair", chairOf("deck_chair")],
   ["hammock", chairOf("hammock")],
-  ["cushion at a low table", chairAt(pose([0, 0.13, 0], 0, AT_LOW_TABLE))],
+  ["cushion at a low table", chairAt(pose([0, 0.22, 0], 0, AT_LOW_TABLE))],
 ])("feet leave the floor for a %s one after the other", (_, chair) => {
   const { live, seating, measured } = person(0.6, 0.9);
   live(null, 0.5);

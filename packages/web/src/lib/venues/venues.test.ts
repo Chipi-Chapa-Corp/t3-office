@@ -3,6 +3,7 @@ import { type Collider, distanceToCollider, WORLD_SCALE } from "@t3-office/proto
 import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bakeVenue } from "../../../bake/bakeVenue.ts";
+import { BenchStore } from "../benchStore.ts";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
@@ -16,7 +17,7 @@ import type { Shop } from "../world/shopPlan.ts";
 import { VoxelShade } from "../world/voxelShade.ts";
 import { VENUES } from "./index.ts";
 import { collidePieces, roomOf, type VenueFrame } from "./livingVenue.ts";
-import type { Moment, Piece, Recipes, Venue, VenuePack } from "./venue.ts";
+import type { LiveRoom, Moment, Piece, Recipes, Room, Venue, VenuePack } from "./venue.ts";
 import { Venues } from "./venues.ts";
 
 const BUDGET = { kilobytes: 250, shadedCorners: 30_000 } as const;
@@ -47,6 +48,11 @@ const openPack = (name: string) => openParcel<VenuePack>(packs.get(name)!.bytes.
 
 function shopOf(trade: string): Shop {
   return place.shops.list.find((shop) => shop.trade === trade)!;
+}
+
+function stubRoom(room: Room): LiveRoom {
+  const ignore = () => undefined;
+  return { room, notes: { read: () => null, write: ignore }, move: ignore, pose: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, offer: ignore, bend: ignore, direct: ignore };
 }
 
 function findReachable(shop: Shop, colliders: readonly Collider[]): (readonly [number, number])[] {
@@ -115,8 +121,8 @@ describe.each(VENUES.map(({ name, trade }) => [name, trade] as const))("the venu
     const room = roomOf(shopOf(trade));
     const watch = (from: number) => {
       const seen = new Map<string, Piece>();
-      const running = venue.run({ room, move: (mover, piece) => seen.set(mover, piece), play: () => undefined });
-      const moment: Moment = { dt: 1 / 60, clock: from, hour: 12, day: 1, guests: [] };
+      const running = venue.run({ ...stubRoom(room), move: (mover, piece) => seen.set(mover, piece) });
+      const moment: Moment = { dt: 1 / 60, clock: from, hour: 12, day: 1, guests: [], held: new Set() };
       for (let clock = from; clock < 1000; clock += 1 / 60) running.step({ ...moment, clock });
       running.step({ ...moment, clock: 1000 });
       return seen;
@@ -131,7 +137,7 @@ describe("the venues of the town", () => {
     expect(folders.toSorted()).toEqual(VENUES.map(({ name }) => name).toSorted());
   });
 
-  it("fetch nothing from afar, appear when somebody comes near, and are given back when everybody has left", async () => {
+  it("fetch nothing from afar, stay locked until they are ready, outlive a new plan of the town, and are given back when everybody has left", async () => {
     const { name, trade } = VENUES[0]!;
     const shop = shopOf(trade);
     const fetched = vi.fn(async () => new Response(packs.get(name)!.bytes.slice(0)));
@@ -139,7 +145,7 @@ describe("the venues of the town", () => {
     const town = new Venues([shop]);
     const frame = (away: number): VenueFrame => {
       const { x, z } = toWorldSpot(shop, 0, away);
-      return { dt: 1 / 60, clock: 100, hour: 12, day: 1, walkers: [], focus: new THREE.Vector3(x, shop.y, z), sounds: new OfficeSoundEngine() };
+      return { dt: 1 / 60, clock: 100, hour: 12, day: 1, visitors: [], selfId: null, focus: new THREE.Vector3(x, shop.y, z), sounds: new OfficeSoundEngine(), benches: new BenchStore(() => undefined, () => 0) };
     };
     town.step(frame(80));
     expect(fetched).not.toHaveBeenCalled();
@@ -147,11 +153,21 @@ describe("the venues of the town", () => {
     town.step(frame(20));
     expect(fetched).toHaveBeenCalledTimes(1);
     expect(town.livingIn(shop)).toBeNull();
+    expect(town.isLocked(shop)).toBe(true);
+    expect(town.collidersNear(shop.x, shop.z)).toHaveLength(1);
     await vi.waitFor(() => {
       town.step(frame(20));
       expect(town.livingIn(shop)).not.toBeNull();
     });
+    expect(town.isLocked(shop)).toBe(false);
     expect(town.root.children).toHaveLength(1);
+    town.dispose();
+    const rebuilt = new Venues([shop]);
+    rebuilt.step(frame(20));
+    expect(rebuilt.livingIn(shop)).not.toBeNull();
+    expect(fetched).toHaveBeenCalledTimes(1);
+    rebuilt.dispose();
+    town.step(frame(20));
     const seat = town.livingIn(shop)!.seats.all[0]!;
     expect(town.seatOf(seat.id)).toBe(seat);
     town.step(frame(45));
@@ -159,7 +175,7 @@ describe("the venues of the town", () => {
     town.step(frame(80));
     expect(town.livingIn(shop)).toBeNull();
     expect(town.root.children).toHaveLength(0);
-    expect(town.collidersNear(shop.x, shop.z)).toEqual([]);
+    expect(town.isLocked(shop)).toBe(true);
     town.step(frame(20));
     expect(fetched).toHaveBeenCalledTimes(2);
   });
