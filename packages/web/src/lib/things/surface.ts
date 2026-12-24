@@ -4,10 +4,10 @@ import { KitMesh } from "../world/kitMesh.ts";
 
 export const CELL = 0.0125;
 export const PACKED = 1 / 32767;
-const COLUMNS = 352;
+const COLUMNS = 176;
 const ROWS = 120;
 const RUN = 64 * 3;
-const DEEPEST = 2;
+const DEEPEST = 1.6;
 export const MIDDLE = COLUMNS / 2;
 
 interface Part {
@@ -52,7 +52,9 @@ export class Relief {
   }
 
   nearestAhead(firstColumn: number, lastColumn: number): number {
-    return this.#nearest.subarray(Math.max(0, firstColumn), Math.max(0, lastColumn + 1)).reduce((least, depth) => Math.min(least, depth), Infinity);
+    let nearest = Infinity;
+    for (let column = Math.max(0, firstColumn); column <= Math.min(COLUMNS - 1, lastColumn); column += 1) nearest = Math.min(nearest, this.#nearest[column]!);
+    return nearest;
   }
 
   #draw({ geometry: { index, attributes }, place: { elements: m }, start, count }: Part, { toward: { x: tx, z: tz }, from, front }: View): void {

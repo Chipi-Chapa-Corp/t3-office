@@ -20,6 +20,7 @@ const HINT_LINGERS_MS = 5_000;
 const IN_FRONT = 0.55;
 const TABLE = 0.2;
 const HIGHEST_THROW = 1.2;
+const SEEKS_MS = 2;
 const FOOT_REACH = 0.24;
 const KICK_SHARE = 1.25;
 const KICK_LIFT = 0.28;
@@ -246,8 +247,11 @@ export class ThingHands {
 
   #settleDown(held: HeldThing | null, world: HandsWorld): void {
     if (this.#seeking && this.#seeking.id !== held?.id) this.#seeking = null;
-    const step = this.#seeking?.steps.next();
-    if (!step?.done) return;
+    if (!this.#seeking) return;
+    const from = performance.now();
+    let step = this.#seeking.steps.next();
+    while (!step.done && performance.now() - from < SEEKS_MS) step = this.#seeking.steps.next();
+    if (!step.done) return;
     this.#seeking = null;
     this.putDown(world, step.value);
   }

@@ -42,7 +42,7 @@ function supportsNear({ x, z }: Pick<Wish, "x" | "z">, { supports, groundAt }: P
     .map(({ support }) => support);
 }
 
-function leanAt(spec: ThingSpec, { rest }: Leaning, { columns, rows, outs, span }: Outline, start: Wish, column: number, ground: number, relief: Relief, world: LeaningWorld): ThingSpot | null {
+function leanAt(spec: ThingSpec, { rest }: Leaning, { columns, rows, outs, span }: Outline, start: Wish, ground: number, relief: Relief, world: LeaningWorld): ThingSpot | null {
   const [sin, cos] = [Math.sin(start.yaw), Math.cos(start.yaw)];
   const [aheadAcross, aheadOut] = [sin * toward.z - cos * toward.x, sin * toward.x + cos * toward.z];
   let stance = standAt(spec, start.x, start.z, start.yaw, world);
@@ -52,7 +52,7 @@ function leanAt(spec: ThingSpec, { rest }: Leaning, { columns, rows, outs, span 
     const [away, raised] = [x * toward.x + z * toward.z, (y - ground) / CELL];
     const tipped = Math.ceil((Math.abs(drop) * TALLEST) / CELL);
     const slack = tipped * CELL * Math.abs(aheadOut);
-    const nearest = relief.nearestAhead(column + span[0] - tipped, column + span[1] + tipped);
+    const nearest = relief.nearestAhead(MIDDLE + span[0] - tipped, MIDDLE + span[1] + tipped);
     const place = (point: number) => {
       const [across, up, out] = [columns[point]!, rows[point]!, outs[point]! / CELL];
       const ahead = aheadAcross * across + aheadOut * out;
@@ -64,7 +64,7 @@ function leanAt(spec: ThingSpec, { rest }: Leaning, { columns, rows, outs, span 
     let touchesAt = 0;
     for (let point = 0; point < outs.length && nearest - away - outs[point]! - slack < gap; point += 1) {
       if (!place(point)) continue;
-      const room = relief.ahead(Math.round(column + at.x), Math.round(at.y + raised)) - away - at.z;
+      const room = relief.ahead(MIDDLE + Math.round(at.x), Math.round(at.y + raised)) - away - at.z;
       if (room < gap) [gap, touchesAt] = [room, at.y * CELL];
     }
     if (touchesAt < STEADY) return null;
@@ -72,7 +72,7 @@ function leanAt(spec: ThingSpec, { rest }: Leaning, { columns, rows, outs, span 
     if (!stance || Math.hypot(stance.x - start.x, stance.z - start.z) > REACH) return null;
     if (Math.abs(gap) >= TOUCHING && (stance.y !== y || stance.pitch !== pitch)) continue;
     for (let point = outs.length - 1; point >= 0 && away + gap + outs[point]! - slack - relief.furthestBehind < OUT; point -= 1) {
-      if (place(point) && away + gap + at.z - relief.behind(Math.round(column + at.x), Math.round(at.y + raised)) < OUT) return null;
+      if (place(point) && away + gap + at.z - relief.behind(MIDDLE + Math.round(at.x), Math.round(at.y + raised)) < OUT) return null;
     }
     return restOn(rest, stance);
   }
@@ -98,7 +98,6 @@ export function* seekLean(spec: ThingSpec, wish: Wish, world: LeaningWorld): Gen
   if (supports.length === 0) return null;
   const surface = world.surfaceIn(boxAround(wish, ground));
   for (const support of supports) {
-    if (support !== supports[0]) yield null;
     colliderAt([support], wish.x, ground, wish.z, REACH, toward);
     toward.negate();
     const facing = Math.atan2(toward.x, toward.z);
@@ -106,20 +105,22 @@ export function* seekLean(spec: ThingSpec, wish: Wish, world: LeaningWorld): Gen
     const way = leaning.reduce((best, other) => (turnFrom(other) > turnFrom(best) ? other : best));
     const yaw = facing - way.toward;
     const [alongX, alongZ] = [toward.z, -toward.x];
-    const [side, ahead] = way.hold;
-    const hold = side * Math.cos(way.toward) - ahead * Math.sin(way.toward);
+    const [side, forward] = way.hold;
+    const hold = side * Math.cos(way.toward) - forward * Math.sin(way.toward);
     const middle = (support.x * WORLD_SCALE - wish.x) * alongX + (support.y * WORLD_SCALE - wish.z) * alongZ;
     const half = (reachAlong(support, alongX, alongZ) - support.round) * WORLD_SCALE;
     const outline = world.outlineOf(spec, way);
     if (!outline) return null;
     const near = distanceToCollider(support, wish.x / WORLD_SCALE, wish.z / WORLD_SCALE) * WORLD_SCALE - OUT;
     const front = wish.x * toward.x + wish.z * toward.z + near - OUT;
-    const relief = surface.facing({ toward, from: new THREE.Vector3(wish.x, ground, wish.z), front });
-    const slides = new Set(ALONG.map((shift) => Math.round((THREE.MathUtils.clamp(hold + shift, middle - half, middle + half) - hold) / CELL)));
-    for (const cells of slides) {
-      const slide = cells * CELL;
-      const spot = leanAt(spec, way, outline, { x: wish.x + alongX * slide + toward.x * near, z: wish.z + alongZ * slide + toward.z * near, yaw }, MIDDLE + cells, ground, relief, world);
+    const ahead = toward.clone();
+    for (const slide of new Set(ALONG.map((shift) => THREE.MathUtils.clamp(hold + shift, middle - half, middle + half) - hold))) {
+      const [x, z] = [wish.x + alongX * slide, wish.z + alongZ * slide];
+      toward.copy(ahead);
+      const relief = surface.facing({ toward, from: new THREE.Vector3(x, ground, z), front });
+      const spot = leanAt(spec, way, outline, { x: x + toward.x * near, z: z + toward.z * near, yaw }, ground, relief, world);
       if (spot && isClear(spec, spot, support, world)) return spot;
+      yield null;
     }
   }
   return null;
