@@ -73,7 +73,7 @@ export class CellarHandles {
     return isLever(handle) ? grip.set(0, LEVER.length, 0).applyMatrix4(leverMatrix(this.#cellar, handle, state[handle], now)) : this.spotOf(handle);
   }
 
-  deedNear({ x, z }: Footing, facing: number, state: CellarState, pull: (handle: Handle) => void): CellarDeed | null {
+  deedNear({ x, z }: Pick<Footing, "x" | "z">, facing: number, state: CellarState, pull: (handle: Handle) => void): CellarDeed | null {
     const within = HANDLES.flatMap((handle) => {
       const [across, along] = [this.spotOf(handle).x - x, this.spotOf(handle).z - z];
       const away = Math.hypot(across, along);
