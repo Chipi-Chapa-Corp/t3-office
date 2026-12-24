@@ -113,9 +113,9 @@ export class Coachwork {
     this.#a.mirrored(() => this.seam([low, ...bends, high].map((up) => this.#skin(station, up, 0.003))));
   }
 
-  strip(from: number, to: number, upAt: (ahead: number) => number, radius: number, skin: Skin): void {
+  strip(from: number, to: number, upAt: (ahead: number) => number, radius: number, skin: Skin, bends = 8): void {
     if (this.isFar) return;
-    const path = Array.from({ length: 9 }, (_, i) => mix(from, to, i / 8)).map((ahead) => this.flank(ahead, upAt(ahead), radius * 0.5));
+    const path = Array.from({ length: bends + 1 }, (_, i) => mix(from, to, i / bends)).map((ahead) => this.flank(ahead, upAt(ahead), radius * 0.5));
     this.#a.mirrored(() => this.#a.tube(path, radius, skin.color, 4, { code: skin.code }));
   }
 
