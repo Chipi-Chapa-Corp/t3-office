@@ -16,6 +16,13 @@ runs:
         key: ${{ inputs.check }}-passed-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: ${{ inputs.check }}-passed-
 
+    - name: Restore the modules transformed on main
+      uses: actions/cache/restore@v6
+      with:
+        path: node_modules/.vitest-cache
+        key: ${{ inputs.check }}-modules-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ inputs.check }}-modules-
+
     - name: Does a test need ffmpeg or the speech recognition models?
       if: inputs.check == 'check-server'
       id: needs
@@ -77,6 +84,13 @@ runs:
           node_modules/.checked
           node_modules/.vite/vitest
         key: ${{ inputs.check }}-passed-${{ github.run_id }}-${{ github.run_attempt }}
+
+    - name: Keep the modules transformed on main
+      if: env.CHECKS_AFRESH
+      uses: actions/cache/save@v6
+      with:
+        path: node_modules/.vitest-cache
+        key: ${{ inputs.check }}-modules-${{ github.run_id }}-${{ github.run_attempt }}
 
     - name: Hand over what passed
       if: ${{ !env.CHECKS_AFRESH }}
