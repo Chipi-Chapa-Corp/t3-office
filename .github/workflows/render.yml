@@ -34,9 +34,7 @@ jobs:
         with: { cache: true, require-lockfile: true, working-directory: app }
       - run: pnpm install --frozen-lockfile
         working-directory: app
-      - uses: actions/cache@v5
-        with: { path: ~/.cache/ms-playwright, key: chromium-1.56.0 }
-      - run: npm i --no-audit --no-fund && npx playwright install --with-deps chromium
+      - run: npm i --no-audit --no-fund
         working-directory: lab
       - run: node shoot.mjs ${{ matrix.group }}
         working-directory: lab

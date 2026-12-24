@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import { chromium } from "playwright";
+import { chromium } from "playwright-core";
 
 const group = JSON.parse(fs.readFileSync("job.json", "utf8")).groups[process.argv[2]];
 fs.mkdirSync("out", { recursive: true });
@@ -18,7 +18,7 @@ const up = async (url) => { for (;;) { try { await fetch(url); return; } catch {
 await Promise.all([up("http://127.0.0.1:4190/api/health"), up("http://127.0.0.1:5190/")]);
 console.log("servers up", performance.now() | 0);
 
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--mute-audio"] });
+const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--mute-audio"] });
 const page = await browser.newPage({ viewport: { width: group.size?.[0] ?? 1280, height: group.size?.[1] ?? 720 } });
 page.setDefaultTimeout(300000);
 const logs = new Set();
