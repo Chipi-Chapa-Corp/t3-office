@@ -1,5 +1,6 @@
 import { WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
+import { SAME_STOREY } from "../world/floors.ts";
 import { isSpringy } from "./ballPlay.ts";
 import type { HandsWorld, OwnBody } from "./thingHands.ts";
 import type { FoundThing } from "./thingStage.ts";
@@ -36,7 +37,7 @@ function reachFor(loose: readonly FoundThing[], atFeet: string | null, feet: THR
     const away = new THREE.Vector3(...spot.at).sub(feet);
     const height = away.y;
     away.setY(0);
-    if (spec.use.type !== "throw" || spec.body.type === "fragile" || spec.isPaper || height > FOOT.highest) continue;
+    if (spec.use.type !== "throw" || spec.body.type === "fragile" || spec.isPaper || height > FOOT.highest || height < -SAME_STOREY) continue;
     const ahead = away.dot(running) / running.length();
     const isTouching = away.length() < FOOT.reach + spec.halfLength && (ahead > 0 || thing.id === atFeet);
     const isStraying = thing.id === atFeet && ahead > 0 && away.length() < FOOT.controls && Math.sqrt(away.lengthSq() - ahead ** 2) > FOOT.strays;

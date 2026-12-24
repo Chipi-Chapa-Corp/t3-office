@@ -16,7 +16,9 @@ import {
   MODEL_SOLIDS,
   buildOfficeColliders,
   buildOfficeNavGrid,
+  BODY_SLAB,
   placeSolids,
+  raiseCollider,
   reanchorPointForLayoutShift,
   JANITOR_ID,
   type AgentStandKind,
@@ -82,7 +84,7 @@ import {
   sampleSkateparkSurface,
 } from "../lib/skatepark3d.ts";
 import type { DoorActorProximity } from "../lib/doorSwing.ts";
-import { type GroundWorld, type OfficeFloors, sampleGroundHeight, sampleGroundUnderRamps } from "../lib/physics/groundHeight.ts";
+import { type GroundWorld, type OfficeFloors, sampleFloorOf, sampleFloorUnder, sampleFloorUnderway, sampleGroundUnderRamps } from "../lib/physics/groundHeight.ts";
 import {
   type DepartingAgent,
   type Passenger,
@@ -145,7 +147,7 @@ import {
   getFurnitureBaseY,
   syncFurnitureMeshTransform,
 } from "../lib/furniture3d.ts";
-import { PLAYER_COLLISION_RADIUS, characterCollider, movePlayer } from "../lib/playerMotion.ts";
+import { type MapPoint, PLAYER_COLLISION_RADIUS, characterCollider, movePlayer } from "../lib/playerMotion.ts";
 import { ParticlePool3D } from "../lib/particlePool3d.ts";
 import { bendLegs, headDrop, lowerOnto, sitOnFurniture } from "../lib/sitting3d.ts";
 import { Seating } from "../lib/people/seating.ts";
@@ -155,6 +157,7 @@ import { kitUniforms } from "../lib/world/kitBatch.ts";
 import { findTelescope, hintToPeer, scopeOf } from "../lib/world/lookout.ts";
 import { layoutShapeKey } from "../lib/layoutKeys.ts";
 import { KEPT_DRAFTING, orderBlueprint } from "../lib/world/kit.ts";
+import { type Foothold, GROUND_FLOOR } from "../lib/world/floors.ts";
 import { Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
 import { createWorldSwatches } from "../lib/world/swatches.ts";
@@ -337,7 +340,7 @@ export interface OfficeScene3DProps {
   readonly onRemoveFurniture: (id: string) => void;
   readonly onInteractFurniture: (furnitureId: string) => void;
   readonly onClearWalkTarget: () => void;
-  readonly onMoveSelf: (x: number, y: number, facing: Facing, elev?: number) => void;
+  readonly onMoveSelf: (x: number, y: number, facing: Facing, elev: number, floor: number) => void;
   readonly onSitSelf: (
     furnitureId: string | null,
     x: number,
@@ -657,6 +660,7 @@ const SHRUB_DRAG = 0.65;
 const BOARD_STRIDE = 36;
 const BELL_CARRIES = 18;
 const BELOW_STREET = -0.42;
+const NO_DRIFT = { x: 0, z: 0 } as const;
 const WALL_EAVES = 0.35;
 const RUSTLE_EVERY_MS = 150;
 const CABIN_LAMP = { height: 2.2, color: 0xffd9a0, reach: 5, strength: 2.2 } as const;
@@ -971,10 +975,23 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const isPlannedRef = useRef(isPlanned);
   isPlannedRef.current = isPlanned;
   const tellWhereIAm = () => {
-    const { x, y, facing, sittingOnId } = localPosRef.current!;
-    if (sittingOnId) return;
-    propsRef.current.onMoveSelf(Math.round(x), Math.round(y), facing, Math.round(skateparkAirRef.current.airY * 100) / 100);
+    if (!localPosRef.current!.sittingOnId) tellMove(skateparkAirRef.current.airY);
   };
+  const tellMove = (elevation = 0) => {
+    const { x, y, facing, floor } = localPosRef.current!;
+    propsRef.current.onMoveSelf(Math.round(x), Math.round(y), facing, Math.round(elevation * 100) / 100, floor);
+  };
+  const readClock = (): number => (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) * 0.001;
+  const standingOf = ({ x, y, floor }: MapPoint & { readonly floor: number }): Foothold => ({ x: toWorldX(x), z: toWorldZ(y), floor });
+  const levelOfSelf = (): number => sampleFloorOf(getGroundWorld(), standingOf(localPosRef.current!), readClock());
+  const riseOf = (standing: Foothold): number => exteriorRef.current?.floors.riseOf(standing, readClock()) ?? 0;
+  const walkTo = (to: MapPoint): MapPoint & { readonly floor: number } => {
+    const [exterior, pos] = [exteriorRef.current, localPosRef.current!];
+    if (!exterior) return { ...to, floor: pos.floor };
+    const { x, z, floor } = exterior.floors.walk(standingOf(pos), { x: toWorldX(to.x), z: toWorldZ(to.y) }, readClock());
+    return { x: toLayoutX(x), y: toLayoutY(z), floor };
+  };
+  const floorBeneath = ({ x, y }: MapPoint): number => exteriorRef.current?.floors.under(toWorldX(x), levelOfSelf(), toWorldZ(y), readClock()).floor ?? GROUND_FLOOR;
   const [things] = useState(() => {
     const send = (request: HandsRequest) => {
       tellWhereIAm();
@@ -997,11 +1014,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const [self, place] = [localPosRef.current, exteriorRef.current];
     if (!selfId || !self || !place) return null;
     const avatar = avatarStore.get(selfId);
-    const ground = getGroundWorld();
+    const [ground, clock, rise, level] = [getGroundWorld(), readClock(), riseOf(standingOf(self)), levelOfSelf()];
     return {
       selfId,
       self,
-      elevation: skateparkAirRef.current.airY,
+      elevation: rise + skateparkAirRef.current.airY,
+      rise,
       aim: viewpointRef.current!.throwAngle,
       sight: viewpointRef.current!.sight,
       isByTouch: viewpointRef.current!.isByTouch,
@@ -1012,7 +1030,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       get colliders() {
         return [...collidersRef.current.all, ...place.shops.venues.colliders, ...things.stage.colliders.all];
       },
-      groundAt: (x, z) => sampleGroundHeight(ground, x, z),
+      groundAt: (x, z, below = level) => sampleFloorUnder(ground, x, below, z, clock),
       supports: supportsRef.current,
       hoops: place.nets.hoops,
       obstaclesNear: (x, z) => [...indoorsRef.current.around(x / WORLD_SCALE, z / WORLD_SCALE), ...things.stage.bodiesNear(x, z)],
@@ -1039,7 +1057,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     propsRef.current.soundEngine.playSitSound();
     propsRef.current.onSitSelf(seatId, Math.round(x), Math.round(y), rotation, slot);
   };
-  const cameBeforeSittingRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  const cameBeforeSittingRef = useRef<(MapPoint & { readonly floor: number }) | null>(null);
   const paintHeldBy = (avatarId: string) => {
     const held = propsRef.current.thingStore.heldBy(avatarId);
     return held ? paintOfCan(held.id) : undefined;
@@ -1057,7 +1075,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (!viewpoint?.isPeering || !pos) return;
     viewpoint.stopPeering();
     const [x, z] = [toWorldX(pos.x), toWorldZ(pos.y)];
-    cameraTargetRef.current.set(x, exteriorRef.current?.sampleGroundY(x, z) ?? 0, z);
+    cameraTargetRef.current.set(x, levelOfSelf(), z);
     setIsPeering(false);
   };
   const findTownSeat = (id: string): TownSeat | null => exteriorRef.current?.seatOf(id) ?? null;
@@ -1070,7 +1088,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const [pos, place] = [localPosRef.current, exteriorRef.current];
     const avatar = selfId ? avatarStore.get(selfId) : null;
     if (!pos || !place || !avatar || pos.sittingOnId || avatar.carriedFurnitureKind || avatar.carriedAgentZoneId || things.bearers.isRiding(avatar.id)) return null;
-    return place.seatNear(toWorldX(pos.x), toWorldZ(pos.y), pos.angle, isSeatTaken);
+    return place.seatNear(toWorldX(pos.x), toWorldZ(pos.y), pos.angle, isSeatTaken, levelOfSelf());
   };
   const isSeatTaken = (id: string): boolean => {
     const { selfId, avatarStore } = propsRef.current;
@@ -1083,9 +1101,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     return id && carrier ? { id, carrier } : null;
   };
   const distanceTo = (seat: TownSeat): number => Math.hypot(toLayoutX(seat.x) - localPosRef.current!.x, toLayoutY(seat.z) - localPosRef.current!.y);
-  const takeTownSeat = ({ id, x, z, yaw }: TownSeat): void => {
+  const takeTownSeat = ({ id, x, z, yaw, floor }: TownSeat): void => {
     const pos = localPosRef.current!;
-    cameBeforeSittingRef.current = { x: pos.x, y: pos.y };
+    cameBeforeSittingRef.current = { x: pos.x, y: pos.y, floor: pos.floor };
+    pos.floor = exteriorRef.current!.floors.under(x, floor, z, readClock()).floor;
     sitDown(id, 0, toLayoutX(x), toLayoutY(z), yaw);
     if (isMachine(id)) viewpointRef.current!.watch(VIEWS[gameOf(id)], yaw);
   };
@@ -1101,7 +1120,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     propsRef.current.onSitSelf(id, Math.round(toLayoutX(x)), Math.round(toLayoutY(z)), yaw, 0);
   };
   const getOff = ([x, z]: Spot): void => {
-    cameBeforeSittingRef.current = { x: toLayoutX(x), y: toLayoutY(z) };
+    cameBeforeSittingRef.current = { x: toLayoutX(x), y: toLayoutY(z), floor: GROUND_FLOOR };
     standUp();
   };
   const pullCord = (): boolean => {
@@ -1122,9 +1141,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         ? frozenLayoutRef.current
         : propsRef.current.layout;
     const from = (isTownSeat(pos.sittingOnId!) && cameBeforeSittingRef.current) || pos;
-    const resolved = resolveCircleCollisions(from.x, from.y, PLAYER_COLLISION_RADIUS, collidersRef.current.all);
+    const resolved = resolveCircleCollisions(from.x, from.y, PLAYER_COLLISION_RADIUS, collidersRef.current.all, riseOf(standingOf(from)));
     const safe = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 8);
-    Object.assign(pos, { x: safe.x, y: safe.y, sittingOnId: null, seatRotation: null });
+    Object.assign(pos, { x: safe.x, y: safe.y, floor: from.floor, sittingOnId: null, seatRotation: null });
     cameBeforeSittingRef.current = null;
     propsRef.current.soundEngine.playStandSound();
     propsRef.current.onSitSelf(null, pos.x, pos.y, null, null);
@@ -1300,6 +1319,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const localPosRef = useRef<{
     x: number;
     y: number;
+    floor: number;
     vx: number;
     vy: number;
     facing: Facing;
@@ -1687,6 +1707,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             pos.y = Math.max(24, Math.min(nextLayout.height - 24, resolved.y));
             pos.vx = 0;
             pos.vy = 0;
+            pos.floor = GROUND_FLOOR;
             pos.facing = exitFacing;
             pos.angle = doorOnBottom ? 0 : Math.PI;
             pos.sittingOnId = null;
@@ -1695,7 +1716,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             propsRef.current.soundEngine.unlock();
             propsRef.current.soundEngine.playTeleportSound();
             cameraFollowSelfRef.current = true;
-            propsRef.current.onMoveSelf(Math.round(pos.x), Math.round(pos.y), exitFacing);
+            tellMove();
           }
         }
 
@@ -1915,6 +1936,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     }
     const skateparkRect = getSkateparkWorldRect(activeLayout);
     const cellarBefore = exteriorRef.current?.plan.cellar;
+    const levelBefore = localPosRef.current && levelOfSelf();
     exteriorRef.current = Neighbourhood.around(activeLayout, built.exteriorFootprint, built.bounds, forceExteriorRebuild ? null : exteriorRef.current, KEPT_DRAFTING);
     things.stage.settle(exteriorRef.current.things, new ThingAreas(activeLayout, exteriorRef.current), exteriorRef.current.goals, exteriorRef.current.nets);
     const skateparkKey = JSON.stringify([skateparkRect, activeLayout.hallwayRect]);
@@ -1936,9 +1958,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       rendererRef.current.shadowMap.needsUpdate = true;
     }
     const pos = localPosRef.current;
-    if (pos && cellarBefore) {
+    if (pos && cellarBefore && levelBefore !== null) {
       const [x, z] = [toWorldX(pos.x), toWorldZ(pos.y)];
-      const moved = moveWithCellar(cellarBefore, exteriorRef.current.plan.cellar, { x, z });
+      const moved = moveWithCellar(cellarBefore, exteriorRef.current.plan.cellar, { x, y: levelBefore, z });
       pos.x += (moved.x - x) / WORLD_SCALE;
       pos.y += (moved.z - z) / WORLD_SCALE;
       cameraTargetRef.current.x += moved.x - x;
@@ -1951,6 +1973,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         safe.y,
         PLAYER_COLLISION_RADIUS,
         collidersRef.current.all,
+        riseOf(standingOf(pos)),
       );
       pos.x = resolved.x;
       pos.y = resolved.y;
@@ -1959,7 +1982,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       pos.sittingOnId = null;
       pos.seatRotation = null;
       cameraFollowSelfRef.current = true;
-      propsRef.current.onMoveSelf(Math.round(pos.x), Math.round(pos.y), pos.facing);
+      tellMove();
     }
   };
 
@@ -2596,9 +2619,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       safeTarget.y,
       PLAYER_COLLISION_RADIUS,
       collidersRef.current.all,
+      riseOf(standingOf({ ...safeTarget, floor: floorBeneath(safeTarget) })),
     );
 
     spawnTeleportFx(prevX, prevZ, 0xa78bfa);
+    localPosRef.current.floor = floorBeneath(resolved);
     localPosRef.current.x = resolved.x;
     localPosRef.current.y = resolved.y;
     localPosRef.current.vx = 0;
@@ -2610,7 +2635,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     propsRef.current.soundEngine.playTeleportSound();
 
     cameraFollowSelfRef.current = true;
-    props.onMoveSelf(Math.round(resolved.x), Math.round(resolved.y), localPosRef.current.facing);
+    tellMove();
     props.onClearWalkTarget();
   }, [
     props.walkTarget,
@@ -2854,12 +2879,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (syncedFurnitureRef.current !== props.furniture) syncSceneFurniture(activeLayout);
     const pos = localPosRef.current;
     if (pos && !pos.sittingOnId) {
-      const resolved = resolveCircleCollisions(pos.x, pos.y, PLAYER_COLLISION_RADIUS, collidersRef.current.all);
+      const resolved = resolveCircleCollisions(pos.x, pos.y, PLAYER_COLLISION_RADIUS, collidersRef.current.all, riseOf(standingOf(pos)));
       const safe = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 8);
       if (Math.hypot(safe.x - pos.x, safe.y - pos.y) > 1.5) {
         pos.x = safe.x;
         pos.y = safe.y;
-        propsRef.current.onMoveSelf(Math.round(pos.x), Math.round(pos.y), pos.facing);
+        tellMove();
       }
     }
   }, [props.layoutKey, props.furniture]);
@@ -3084,6 +3109,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           localPosRef.current = {
             x: avatar.x,
             y: avatar.y,
+            floor: avatar.floor,
             vx: 0,
             vy: 0,
             facing: avatar.facing,
@@ -3321,6 +3347,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           if (eggResult.teleportTo && localPosRef.current) {
             localPosRef.current.x = toLayoutX(eggResult.teleportTo.x);
             localPosRef.current.y = toLayoutY(eggResult.teleportTo.z);
+            localPosRef.current.floor = GROUND_FLOOR;
             localPosRef.current.vx = 0;
             localPosRef.current.vy = 0;
           }
@@ -3404,12 +3431,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       controls.release(e.code);
       exteriorRef.current?.shops.venues.release(e.code);
       if (keysRef.current.delete(e.code) && localPosRef.current && !localPosRef.current.sittingOnId) {
-        propsRef.current.onMoveSelf(
-          Math.round(localPosRef.current.x),
-          Math.round(localPosRef.current.y),
-          localPosRef.current.facing,
-          Math.round(skateparkAirRef.current.airY * 100) / 100,
-        );
+        tellMove(skateparkAirRef.current.airY);
         return;
       }
       if (e.code === "KeyF" && drinkingLocalRef.current.active) {
@@ -3670,6 +3692,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       pointerNdc.y = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
       const hit = new THREE.Vector3();
+      groundPlane.constant = -cameraTargetRef.current.y;
       return raycaster.ray.intersectPlane(groundPlane, hit) ? hit : null;
     };
 
@@ -4375,11 +4398,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         ly,
         PLAYER_COLLISION_RADIUS,
         collidersRef.current.all,
+        riseOf(standingOf({ x: lx, y: ly, floor: floorBeneath({ x: lx, y: ly }) })),
       );
       const finalPos = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 8);
 
       const wasSitting = Boolean(localPosRef.current.sittingOnId);
       spawnTeleportFx(prevX, prevZ, 0xa78bfa);
+      localPosRef.current.floor = floorBeneath(finalPos);
       localPosRef.current.x = finalPos.x;
       localPosRef.current.y = finalPos.y;
       localPosRef.current.vx = 0;
@@ -4394,11 +4419,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       spawnTeleportFx(toWorldX(finalPos.x), toWorldZ(finalPos.y), 0x38bdf8);
 
       cameraFollowSelfRef.current = true;
-      propsRef.current.onMoveSelf(
-        Math.round(finalPos.x),
-        Math.round(finalPos.y),
-        localPosRef.current.facing,
-      );
+      tellMove();
     };
 
     const onContextMenu = (e: MouseEvent) => {
@@ -4701,9 +4722,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         .filter(({ worldX, worldZ }) => Math.hypot(worldX - x, worldZ - z) < CHAIR_COLLISION_RANGE)
         .map(getRigChair);
     };
-    const collectPedestrians = (): WalkPoint[] => {
+    const collectPedestrians = (): THREE.Vector3[] => {
       const { avatarStore, selfId, janitorRef } = propsRef.current;
-      const points: WalkPoint[] = [];
+      const points: THREE.Vector3[] = [];
       for (const [id, rig] of playerRigsRef.current) {
         if (id !== selfId && !avatarStore.get(id)?.sittingOnId) points.push(rig.root.position);
       }
@@ -4851,7 +4872,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         syncCameraViewport();
       }
 
-      const epochSec = (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) * 0.001;
+      const epochSec = readClock();
       const wSeed = propsRef.current.weatherSeed ?? 1;
       const mode = propsRef.current.atmosphereMode ?? "auto";
       const hour = mode === "auto" ? (epochSec % DAY_SECONDS) / DAY_SECONDS : HOURS[mode];
@@ -4948,8 +4969,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       const around = exteriorRef.current;
       if (around) {
-        const { x, z } = cameraTargetRef.current;
-        const shopRoom = around.coverAt(x, z);
+        const { x, y, z } = cameraTargetRef.current;
+        const shopRoom = around.coverAt(x, z, y);
         rainfall.fall({
           rain: rainFactor,
           plenty: qualityGovernor.headroom,
@@ -4970,15 +4991,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         activeZoneId,
         isSelfTyping,
         isSelfTalking,
-        onMoveSelf,
         onEnterConnectTile,
         furniture,
       } = propsRef.current;
 
       const pos = localPosRef.current;
       const pedestrians = collectPedestrians();
+      const [selfLevel, selfRise] = pos ? [levelOfSelf(), riseOf(standingOf(pos))] : [0, 0];
       const movingColliders = [
-        ...pedestrians.map(({ x, z }) => characterCollider({ x: toLayoutX(x), y: toLayoutY(z) })),
+        ...pedestrians.filter(({ y }) => Math.abs(y - selfLevel) < BODY_SLAB.to).map(({ x, z }) => raiseCollider(characterCollider({ x: toLayoutX(x), y: toLayoutY(z) }), selfRise)),
         ...placeSolids(collectNearbyChairs(), MODEL_SOLIDS),
         ...((pos && exteriorRef.current?.trafficNear(toWorldX(pos.x), toWorldZ(pos.y))) ?? []),
       ];
@@ -5002,8 +5023,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           Boolean(selfAv?.stunnedUntil && serverNowMove < selfAv.stunnedUntil);
         const airState = skateparkAirRef.current;
         const inAir = airState.airY > airState.prevSurfaceY + 0.14;
+        const standing = standingOf(pos);
+        const elevation = selfRise + airState.airY;
+        const drift = exteriorRef.current?.floors.driftOf(standing, epochSec) ?? NO_DRIFT;
         const impact =
-          !localStunned && airState.airY < CLEARS_CAR_AT
+          !localStunned && elevation < CLEARS_CAR_AT
             ? findImpact(roadVehicles, { x: toWorldX(pos.x), z: toWorldZ(pos.y) }, dt)
             : null;
         const flingSelf = ({ vx, vz, up }: Push, fallsForward: boolean) => {
@@ -5071,24 +5095,25 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
 
         const currentSpeed = Math.hypot(pos.vx, pos.vy);
-        if (currentSpeed > (isRiding && !isFlung ? 0 : 6) || skating?.isUp) {
+        if (currentSpeed > (isRiding && !isFlung ? 0 : 6) || skating?.isUp || drift.x !== 0 || drift.z !== 0) {
           const moveLayout =
             (dissolvingRoomsRef.current.length > 0 || dissolvingCubiclesRef.current.length > 0) && frozenLayoutRef.current
               ? frozenLayoutRef.current
               : layout;
           const prevX = pos.x;
           const prevY = pos.y;
-          const intended = { x: prevX + pos.vx * dt, y: prevY + pos.vy * dt };
+          const intended = { x: prevX + (pos.vx + drift.x / WORLD_SCALE) * dt, y: prevY + (pos.vy + drift.z / WORLD_SCALE) * dt };
           const obstacles = [
             ...collidersRef.current.along(pos, intended),
             ...things.stage.colliders.along(pos, intended),
             ...movingColliders,
           ];
-          const finalPos = skating
-            ? { ...movePlayer(pos, intended, obstacles, moveLayout, airState.airY + skating.clearance), angle: pos.angle }
+          const moved = skating
+            ? { ...movePlayer(pos, intended, obstacles, moveLayout, elevation + skating.clearance), angle: pos.angle }
             : isRiding
-              ? rollBicycle(pos, intended, pos.angle, obstacles, moveLayout, airState.airY)
-              : { ...movePlayer(pos, intended, obstacles, moveLayout, airState.airY), angle: Math.atan2(pos.vx, pos.vy) };
+              ? rollBicycle(pos, intended, pos.angle, obstacles, moveLayout, elevation)
+              : { ...movePlayer(pos, intended, obstacles, moveLayout, elevation), angle: currentSpeed > 6 ? Math.atan2(pos.vx, pos.vy) : pos.angle };
+          const finalPos = { ...moved, ...walkTo(moved) };
           const pushX = finalPos.x - intended.x;
           const pushY = finalPos.y - intended.y;
           const pushLen = Math.hypot(pushX, pushY);
@@ -5102,8 +5127,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             currentSpeed > CYCLIST_CRASH_SPEED &&
             (finalPos.hitWall || (pushLen > 2.2 && headOnRatio > 0.56))
           ) {
-            pos.x = prevX - (pos.vx / currentSpeed) * 6;
-            pos.y = prevY - (pos.vy / currentSpeed) * 6;
+            Object.assign(pos, walkTo({ x: prevX - (pos.vx / currentSpeed) * 6, y: prevY - (pos.vy / currentSpeed) * 6 }));
             propsRef.current.onCrash();
             if (isRiding) {
               const { person, thing } = flyOverTheBar(pos.angle, currentSpeed * WORLD_SCALE);
@@ -5127,6 +5151,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           } else {
             pos.x = finalPos.x;
             pos.y = finalPos.y;
+            pos.floor = finalPos.floor;
             if (isFlung) {
               pos.vx = (finalPos.x - prevX) / dt;
               pos.vy = (finalPos.y - prevY) / dt;
@@ -5138,16 +5163,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             } else {
               pos.facing = pos.vy > 0 ? "down" : "up";
             }
-            selfMoving = !isFlung;
+            selfMoving = !isFlung && currentSpeed > 6;
 
             if (now - lastBroadcastRef.current >= 55) {
               lastBroadcastRef.current = now;
-              onMoveSelf(
-                Math.round(pos.x),
-                Math.round(pos.y),
-                pos.facing,
-                Math.round(airState.airY * 100) / 100,
-              );
+              tellMove(airState.airY);
             }
           }
         } else {
@@ -5155,33 +5175,31 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           pos.vy = 0;
           if (isFlung && !inAir) {
             isFlungRef.current = false;
-            onMoveSelf(Math.round(pos.x), Math.round(pos.y), pos.facing);
+            tellMove();
           }
-          const airY = skateparkAirRef.current.airY;
-          const pushed = resolveCircleCollisions(pos.x, pos.y, PLAYER_COLLISION_RADIUS, [...things.stage.colliders.around(pos.x, pos.y), ...movingColliders], airY);
+          const pushed = resolveCircleCollisions(pos.x, pos.y, PLAYER_COLLISION_RADIUS, [...things.stage.colliders.around(pos.x, pos.y), ...movingColliders], elevation);
           if (Math.hypot(pushed.x - pos.x, pushed.y - pos.y) > 0.5) {
-            const { x, y } = movePlayer(pos, pushed, [...collidersRef.current.all, ...things.stage.colliders.all, ...movingColliders], layout, airY);
-            pos.x = x;
-            pos.y = y;
-            onMoveSelf(Math.round(x), Math.round(y), pos.facing);
+            const { x, y } = movePlayer(pos, pushed, [...collidersRef.current.all, ...things.stage.colliders.all, ...movingColliders], layout, elevation);
+            Object.assign(pos, walkTo({ x, y }));
+            tellMove();
           }
         }
         if (openBoard && !selfMoving && !isFlung) {
           const { x, y } = whiteboards.placeFor(openBoard, selfId!);
           const [away, stride] = [Math.hypot(x - pos.x, y - pos.y), BOARD_STRIDE * dt];
           if (away > stride) {
-            const { x: nextX, y: nextY } = movePlayer(pos, { x: pos.x + ((x - pos.x) / away) * stride, y: pos.y + ((y - pos.y) / away) * stride }, collidersRef.current.all, layout, 0);
-            [pos.x, pos.y] = [nextX, nextY];
+            Object.assign(pos, walkTo(movePlayer(pos, { x: pos.x + ((x - pos.x) / away) * stride, y: pos.y + ((y - pos.y) / away) * stride }, collidersRef.current.all, layout, 0)));
             if (now - lastBroadcastRef.current >= 90) {
               lastBroadcastRef.current = now;
-              onMoveSelf(Math.round(pos.x), Math.round(pos.y), pos.facing);
+              tellMove();
             }
           }
           pos.angle = whiteboards.facing(openBoard)!;
         }
         if (viewpoint.isFirstPerson && !isFlung && !isRiding) pos.angle = cameraYawRef.current + Math.PI;
         if (localStunned) {
-          Object.assign(pos, makeRoomForBody(pos, [...collidersRef.current.all, ...things.stage.colliders.all, ...movingColliders], layout, airState.airY, dt));
+          const body = makeRoomForBody(pos, [...collidersRef.current.all, ...things.stage.colliders.all, ...movingColliders], layout, elevation, dt);
+          Object.assign(pos, body, walkTo(body));
         }
       }
 
@@ -5211,7 +5229,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const catchUp = viewpoint.isInsideHead ? 1 : Math.min(1, dt * 8);
         cameraTargetRef.current.x += (targetWX - cameraTargetRef.current.x) * catchUp;
         cameraTargetRef.current.z += (targetWZ - cameraTargetRef.current.z) * catchUp;
-        const level = (pos.sittingOnId ? findTownSeat(pos.sittingOnId)?.floor : exteriorRef.current?.sampleGroundY(targetWX, targetWZ)) ?? 0;
+        const level = (pos.sittingOnId ? findTownSeat(pos.sittingOnId)?.floor : exteriorRef.current && levelOfSelf()) ?? 0;
         const risen = level < BELOW_STREET ? level : Math.max(0, level);
         cameraTargetRef.current.y += (risen - cameraTargetRef.current.y) * catchUp;
       }
@@ -5229,8 +5247,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         distance: BASE_CAM_DIST * zScale,
         buildings: exteriorRef.current?.plan.buildings ?? [],
         solids: collidersRef.current,
-        floorAt: (x, z) => sampleGroundUnderRamps(getGroundWorld(), x, z),
-        room: exteriorRef.current?.shelterAt(cameraTargetRef.current.x, cameraTargetRef.current.z) ?? null,
+        floorAt: (x, z, below) => sampleFloorUnder(getGroundWorld(), x, below, z, epochSec),
+        room: exteriorRef.current?.shelterAt(cameraTargetRef.current.x, cameraTargetRef.current.z, cameraTargetRef.current.y) ?? null,
         leastPitchAt: (focus, yaw) => exteriorRef.current?.leastPitchAt(focus, yaw) ?? ANY_PITCH,
         rose: carriedUp,
         dt,
@@ -5349,17 +5367,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           const selfWX = pos ? toWorldX(pos.x) : camX;
           const selfWZ = pos ? toWorldZ(pos.y) : camZ;
-        for (const lamp of ext?.lampsNear(selfWX, selfWZ) ?? []) {
+        for (const lamp of ext?.lampsNear(selfWX, selfWZ, selfLevel) ?? []) {
           pushLightCandidate(lamp.x, lamp.y, lamp.z, lamp.color, lamp.reach, 1.3, lamp.strength, camX, camZ);
         }
           if (findRide()) pushLightCandidate(selfWX, CABIN_LAMP.height, selfWZ, CABIN_LAMP.color, CABIN_LAMP.reach, 1.3, CABIN_LAMP.strength * warmBoost, camX, camZ);
-          ext?.shops.runCinemas(epochSec, { x: selfWX, z: selfWZ }, soundEngine);
+          ext?.shops.runCinemas(epochSec, { x: selfWX, y: selfLevel, z: selfWZ }, soundEngine);
           const playerAt = (machine: string) => (pos?.sittingOnId === machine ? selfId : [...avatarStore.values()].find(({ id, sittingOnId }) => id !== selfId && sittingOnId === machine)?.id ?? null);
           if (!pos?.sittingOnId) {
             props.arcadeStore.leave();
             viewpoint.lookAway();
           }
-          ext?.shops.runMachines(props.arcadeStore, playerAt, { x: selfWX, z: selfWZ }, dt, soundEngine);
+          ext?.shops.runMachines(props.arcadeStore, playerAt, { x: selfWX, y: selfLevel, z: selfWZ }, dt, soundEngine);
           for (const { x, z } of ext?.flow.takeBells() ?? []) soundEngine.playTramBell(Math.hypot(x - selfWX, z - selfWZ));
           if (hired.some((cab) => isInShadowBounds(cab.x, cab.z))) {
             shadowCasterMoved = true;
@@ -5372,7 +5390,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               Math.max(0, selfWZ - wb.minZ),
               Math.max(0, wb.maxZ - selfWZ),
             );
-          soundEngine.updateRain(rainFactor, ext?.roomAt(selfWX, selfWZ) || findRide() ? 1 : 0);
+          soundEngine.updateRain(rainFactor, ext?.roomAt(selfWX, selfWZ, selfLevel) || findRide() ? 1 : 0);
             soundEngine.updateTraffic(closestCarDist, distToOuterEdge);
             soundEngine.updateNature(dayFactor, rainFactor, distToOuterEdge);
           }
@@ -5602,6 +5620,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             !insideBuildingNow
               ? sampleSkateparkSurface(rigLayoutX, rigLayoutY, layout)
               : null;
+          const standing = isSelf && pos ? standingOf(pos) : { x: rig.targetX, z: rig.targetZ, floor: avatar.floor };
+          const rise = riseOf(standing);
           const furnSupportY = sittingId
             ? 0
             : sampleColliderSupportY(
@@ -5609,8 +5629,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
                 rigLayoutY,
                 PLAYER_COLLISION_RADIUS,
                 collidersRef.current.around(rigLayoutX, rigLayoutY),
-                isSelf ? skateparkAirRef.current.airY : (avatar.elev ?? 0),
-              );
+                rise + (isSelf ? skateparkAirRef.current.airY : avatar.elev),
+                rise,
+              ) - rise;
           let rampExtraY = Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY);
           let rampSlopePitch = 0;
           if (isSelf && pos) {
@@ -5671,7 +5692,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const steepest = isRider ? Math.PI / 2 : 0.55;
             rampSlopePitch = -Math.max(-steepest, Math.min(steepest, Math.atan(alongSlope)));
           }
-        const floorY = rig.seating.floor ?? getWalkerFloorY(rig.root);
+        const footing = standing.floor === GROUND_FLOOR ? (exteriorRef.current?.footingAt(rig.root.position.x, rig.root.position.z) ?? 0) : 0;
+        const floorY = rig.seating.floor ?? (isSelf ? sampleFloorOf(getGroundWorld(), standing, epochSec) : sampleFloorUnderway(getGroundWorld(), rig.root.position, standing, rig.floorY, epochSec)) + footing;
         const aboveFloor = rig.seating.floor === null ? rampExtraY : 0;
         const wasAboveFloor = rig.root.position.y - rig.floorY;
         const settling = Math.min(1, dt * 18);
@@ -6115,7 +6137,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               const hall = layout.hallwayRect;
               const isInHall =
                 rigLayoutX >= hall.x && rigLayoutX <= hall.x + hall.w && rigLayoutY >= hall.y && rigLayoutY <= hall.y + hall.h;
-            const isOnTiles = exteriorRef.current?.isTiledAt(rig.root.position.x, rig.root.position.z);
+            const isOnTiles = exteriorRef.current?.isTiledAt(rig.root.position.x, rig.root.position.z, rig.floorY);
             soundEngine.playFootstep(isInHall || isOnTiles ? "stone" : "wood");
             }
             rig.standing.step(avatar.stance, moving, things.effects.beatAt(rig.root.position)?.beat ?? ownBeat(serverNow / 1000), dt);
@@ -7047,6 +7069,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
                 x: jState.x,
                 y: jState.y,
                 elev: 0,
+                floor: GROUND_FLOOR,
                 facing: "down",
                 activeZoneId: null,
                 typing: false,
@@ -7340,6 +7363,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             if (result.teleportTo && localPosRef.current) {
               localPosRef.current.x = toLayoutX(result.teleportTo.x);
               localPosRef.current.y = toLayoutY(result.teleportTo.z);
+              localPosRef.current.floor = GROUND_FLOOR;
               localPosRef.current.vx = 0;
               localPosRef.current.vy = 0;
             }
