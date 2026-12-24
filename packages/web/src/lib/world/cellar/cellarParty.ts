@@ -52,8 +52,16 @@ export interface PartyFrame {
 }
 
 export const offerHandle: Offering = ({ self, feet, place: { cellarParty } }) => {
-  const deed = feet && !self.sittingOnId ? cellarParty.deedNear(feet) : null;
-  return deed && { label: deed.hint, press: deed.press };
+  const deed = feet && !self.sittingOnId ? cellarParty.deedNear(feet, self.angle) : null;
+  if (!feet || !deed) return null;
+  const [x, , z] = deed.hint.at;
+  return {
+    label: deed.hint,
+    press: () => {
+      self.angle = Math.atan2(x - feet.x, z - feet.z);
+      deed.press();
+    },
+  };
 };
 
 const [matrix, turn, grip] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Vector3()];
@@ -121,10 +129,10 @@ export class CellarParty implements Concert {
     return this.#tune && this.#holds(spot) && !this.#isByTheWall(spot) ? "dance" : null;
   }
 
-  deedNear(feet: THREE.Vector3): CellarDeed | null {
+  deedNear(feet: THREE.Vector3, facing: number): CellarDeed | null {
     const pulling = this.#pulling;
     if (!pulling || !this.#holds(feet)) return null;
-    return this.#handles.deedNear(feet.x, feet.z, this.#state, (handle) => pulling.board.pull(handle, pulling.selfId, this.#now));
+    return this.#handles.deedNear(feet, facing, this.#state, (handle) => pulling.board.pull(handle, pulling.selfId, this.#now));
   }
 
   furnish(goods: KitBatch, placements: readonly Placement[]): void {
@@ -165,6 +173,10 @@ export class CellarParty implements Concert {
     this.#lights.shine({ dark, ball: Math.max(0, lowered * 2 - 1), ballAt, fog: smooth(shareOf("fog", fog, now)), beat, clock: now / 1000, eye, people: guests });
     this.#moveParty(this.#goods, ballAt, lowered > 0, beat);
     this.#washClothes(this.#goods);
+  }
+
+  stepUp(avatarId: string, position: THREE.Vector3): void {
+    this.#handles.stepUp(avatarId, position, this.#state, this.#now);
   }
 
   reach(avatarId: string, body: BearerBody): void {

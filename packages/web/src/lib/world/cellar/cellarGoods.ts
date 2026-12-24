@@ -140,7 +140,7 @@ export function pottedPlant(a: Carver, at: Vec): void {
   a.at(at, [0, 0, 0], () => {
     turned(a, [[0.068, 0], [0.098, 0.14], [0.112, 0.142], [0.117, 0.186], [0.113, 0.19], [0.103, 0.188], [0.099, 0.165], [0, 0.17]], [0, 0, 0], TERRACOTTA, 24, { smooth: 40, foot: blend(TERRACOTTA, SHADOW, 0.2) });
     turned(a, [[0.101, 0.166], [0.06, 0.176], [0, 0.178]], [0, 0, 0], 0x4a3528, 16);
-    for (let i = 0; i < 13; i += 1) a.leaf(0.26 + (i % 3) * 0.05, 0.07, [Math.cos(i * 2.4) * 0.02, Math.sin(i * 2.4) * 0.02, 0.17], [0.28 + (i / 13) * 0.95, 0, i * 2.4], any(a, LEAVES), blend(LEAVES[1], 0xffffff, 0.12), 0);
+    for (let i = 0; i < 13; i += 1) a.leaf(0.2 + (i % 3) * 0.04, 0.06, [Math.cos(i * 2.4) * 0.02, Math.sin(i * 2.4) * 0.02, 0.17], [0.28 + (i / 13) * 0.95, 0, i * 2.4], any(a, LEAVES), blend(LEAVES[1], 0xffffff, 0.12), 0);
     a.box([0.034, 0.002, 0.07], [0.05, -0.05, 0.2], CREAM, 0, { turn: [0.15, 0.1, 0] });
   });
 }

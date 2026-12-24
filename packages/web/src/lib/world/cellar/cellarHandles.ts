@@ -3,23 +3,25 @@ import * as THREE from "three";
 import type { BearerBody } from "../../things/bearerBody.ts";
 import { reachTo } from "../../things/holding.ts";
 import type { ThingHint } from "../../things/thingHands.ts";
-import { type Placement, toWorldSpot } from "../plan.ts";
+import { type Footing, type Placement, toWorldSpot } from "../plan.ts";
 import type { Cellar } from "./cellarPlan.ts";
 import { LEVER, LEVER_ACROSS } from "./leverPlan.ts";
 import type { Switchboard } from "./switchboard.ts";
 
 const ARM = 0.7;
+const STEP_UP: Readonly<Record<Handle, number>> = { light: 0.6, music: 0.6, ball: 0.6, fog: 0.6, laundry: 0.6, wash: 0.6, steam: 0.2 };
+const LOOKED_AT = 0.5;
 const HAND_MS = 620;
 const SWING_MS = 260;
 const ABOVE_THE_HAND = 0.35;
-const WORDS: Readonly<Record<Handle, readonly [off: string, on: string]>> = {
-  light: ["Pull", "Push up"],
-  music: ["Pull", "Push up"],
-  ball: ["Pull", "Push up"],
-  fog: ["Pull", "Push up"],
-  laundry: ["Pull", "Push up"],
-  wash: ["Start the wash", "Stop the wash"],
-  steam: ["Let off steam", "Let off steam"],
+const WORDS: Readonly<Record<Handle, readonly [title: string, off: string, on: string]>> = {
+  light: ["Lights out", "Pull", "Push up"],
+  music: ["Music", "Pull", "Push up"],
+  ball: ["Mirror ball", "Pull", "Push up"],
+  fog: ["Fog", "Pull", "Push up"],
+  laundry: ["Laundry", "Pull", "Push up"],
+  wash: ["Washing machine", "Start the wash", "Stop the wash"],
+  steam: ["Boiler", "Let off steam", "Let off steam"],
 };
 const FIXED = {
   wash: { on: "washing_machines", aside: -0.14, up: 0.82, ahead: 0.33 },
@@ -41,6 +43,7 @@ export function leverMatrix(cellar: Cellar, lever: Lever, { isOn, at }: LeverSta
 }
 
 export interface CellarDeed {
+  readonly away: number;
   readonly hint: ThingHint;
   readonly press: () => void;
 }
@@ -70,21 +73,39 @@ export class CellarHandles {
     return isLever(handle) ? grip.set(0, LEVER.length, 0).applyMatrix4(leverMatrix(this.#cellar, handle, state[handle], now)) : this.spotOf(handle);
   }
 
-  deedNear(x: number, z: number, state: CellarState, pull: (handle: Handle) => void): CellarDeed | null {
-    const away = (handle: Handle) => Math.hypot(this.spotOf(handle).x - x, this.spotOf(handle).z - z);
-    const nearest = HANDLES.filter((handle) => away(handle) < ARM).toSorted((a, b) => away(a) - away(b))[0];
-    if (!nearest) return null;
-    const { x: hintX, y, z: hintZ } = this.spotOf(nearest);
-    return { hint: { at: [hintX, y + ABOVE_THE_HAND, hintZ], keys: [["E", WORDS[nearest][state[nearest].isOn ? 1 : 0]]] }, press: () => pull(nearest) };
+  deedNear({ x, z }: Footing, facing: number, state: CellarState, pull: (handle: Handle) => void): CellarDeed | null {
+    const within = HANDLES.flatMap((handle) => {
+      const [across, along] = [this.spotOf(handle).x - x, this.spotOf(handle).z - z];
+      const away = Math.hypot(across, along);
+      const ahead = Math.cos(Math.atan2(across, along) - facing);
+      return away < ARM + STEP_UP[handle] ? [{ handle, away, score: away - ahead * LOOKED_AT }] : [];
+    });
+    if (within.length === 0) return null;
+    const { handle, away } = within.reduce((best, next) => (next.score < best.score ? next : best));
+    const [title, off, on] = WORDS[handle];
+    const { x: hintX, y, z: hintZ } = this.spotOf(handle);
+    return { away, hint: { title, at: [hintX, y + ABOVE_THE_HAND, hintZ], keys: [["E", state[handle].isOn ? on : off]] }, press: () => pull(handle) };
+  }
+
+  stepUp(avatarId: string, position: THREE.Vector3, state: CellarState, now: number): void {
+    for (const [handle, share] of this.#pulledBy(avatarId, state, now)) {
+      const { x, z } = this.spotOf(handle);
+      const step = Math.max(0, 1 - ARM / Math.hypot(x - position.x, z - position.z)) * share;
+      position.x += (x - position.x) * step;
+      position.z += (z - position.z) * step;
+    }
   }
 
   reach(avatarId: string, body: BearerBody, state: CellarState, now: number): void {
-    for (const handle of HANDLES) {
+    for (const [handle, share] of this.#pulledBy(avatarId, state, now)) reachTo(body.arms[0], this.gripOf(handle, state, now), share, -1);
+  }
+
+  #pulledBy(avatarId: string, state: CellarState, now: number): readonly (readonly [handle: Handle, share: number])[] {
+    return HANDLES.flatMap((handle) => {
       const { by, at } = state[handle];
       const since = now - at;
-      if (by !== avatarId || since > HAND_MS) continue;
-      reachTo(body.arms[0], this.gripOf(handle, state, now), Math.sin((since / HAND_MS) * Math.PI) ** 0.5, -1);
-    }
+      return by === avatarId && since >= 0 && since < HAND_MS ? [[handle, Math.sin((since / HAND_MS) * Math.PI) ** 0.5] as const] : [];
+    });
   }
 }
 
