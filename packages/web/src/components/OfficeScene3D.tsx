@@ -1038,6 +1038,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     propsRef.current.onSitSelf(seatId, Math.round(x), Math.round(y), rotation, slot);
   };
   const cameBeforeSittingRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  const operate = ({ id, kind }: PlacedFurniture): void => {
+    if (kind === "jukebox" || kind === "spray_rack" || kind === "ride_rack") propsRef.current.onOpenFurnitureMenu(id);
+    else propsRef.current.onInteractFurniture(id);
+  };
   const findTelescopeNear = () => {
     const pos = localPosRef.current;
     const exterior = exteriorRef.current;
@@ -1341,6 +1345,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const { needsCursor } = props;
   useEffect(() => {
     if (needsCursor) viewpointRef.current?.release();
+    else viewpointRef.current?.resume();
   }, [needsCursor]);
   const lastBroadcastRef = useRef(0);
   const lastAudioUpdateRef = useRef(0);
@@ -3346,7 +3351,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         if (nearest) {
           e.preventDefault();
-          propsRef.current.onInteractFurniture(nearest.id);
+          operate(nearest);
           return;
         }
       }
@@ -3533,6 +3538,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       renderer.domElement,
       { yaw: cameraYawRef, pitch: cameraPitchRef, zoom: zoomRef },
       setMouseMode,
+      () => propsRef.current.needsCursor,
     );
     viewpointRef.current = viewpoint;
 
@@ -3888,11 +3894,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           return;
         }
-        if (target.kind === "jukebox" || target.kind === "spray_rack" || target.kind === "ride_rack") {
-          propsRef.current.onOpenFurnitureMenu(target.id);
-          return;
-        }
-        propsRef.current.onInteractFurniture(target.id);
+        operate(target);
         return;
       }
       if (e.button !== 0) return;
