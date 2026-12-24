@@ -93,12 +93,6 @@ export function simulateCall(owner: string, turns: readonly (readonly AgentStep[
     name: `${owner} laptop`,
     ownerName: owner,
     mode: "direct",
-    transcribePcm16: async (pcm16: Uint8Array) => {
-      const phrase = phraseByAudio.get(pcm16)!;
-      await new Promise((resolve) => setTimeout(resolve, phrase.sttMs));
-      if (phrase.text === null) throw new Error("STT failed");
-      return phrase.text;
-    },
     launchThread: vi.fn(async ({ message, title }: { message?: string; title: string }) => {
       if (!title.startsWith("Вахтёр")) return "agent-thread";
       sent.push({ how: "launch", text: message!, at: elapsed() });
@@ -127,6 +121,12 @@ export function simulateCall(owner: string, turns: readonly (readonly AgentStep[
       getHostSummaries: () => [summaryOf(owner)],
       getAdapter: () => adapter as unknown as T3HostAdapter,
       isHostOwner: (_hostId, _userId, name) => name === owner,
+    },
+    transcribeSpeech: async (pcm16) => {
+      const phrase = phraseByAudio.get(pcm16)!;
+      await new Promise((resolve) => setTimeout(resolve, phrase.sttMs));
+      if (phrase.text === null) throw new Error("STT failed");
+      return phrase.text;
     },
     recorder: {
       recordUtterance: (_audio, decision) => outcomes.push(decision),

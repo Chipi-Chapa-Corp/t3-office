@@ -24,9 +24,17 @@ COPY packages/t3-bridge ./packages/t3-bridge
 COPY packages/server ./packages/server
 RUN pnpm --filter @t3-office/connector build && pnpm --filter @t3-office/t3-bridge build && pnpm --filter @t3-office/server build
 
-FROM docker.io/library/node:22-slim AS runner
+FROM docker.io/library/node:22-slim AS stt-models
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng curl ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN mkdir -p /opt/stt && cd /opt/stt \
+ && curl -fsSLO https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF/resolve/102584fc3d286fb9bbfdffdec223141fe8000a2f/GigaAM-Dev-Q8_0.gguf \
+ && curl -fsSLO https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/a9b2d61c20ae4ddf3644edb34969e8185a485448/silero-vad-v6.2-F32.gguf \
+ && echo "058bf20a7e3ad2184b25178aa4ec00fcaf6f7622d4563641521d0e98f6b7448b  GigaAM-Dev-Q8_0.gguf" | sha256sum -c \
+ && echo "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6  silero-vad-v6.2-F32.gguf" | sha256sum -c
+ENV STT_MODELS_DIR=/opt/stt
+
+FROM stt-models AS runner
 RUN mkdir -p /opt/piper/voices \
  && curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz -C /opt/piper \
  && curl -fsSL https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx -o /opt/piper/voices/ru_RU-dmitri-medium.onnx \

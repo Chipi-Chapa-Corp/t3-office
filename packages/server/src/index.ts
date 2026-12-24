@@ -93,6 +93,7 @@ import {
 } from "./discord/auth.ts";
 import { type AzureSpeechConfig } from "./discord/azureSpeech.ts";
 import { AgentSpeechQueue } from "./discord/agentSpeechQueue.ts";
+import { warmUpLocalRecognition } from "./discord/localStt.ts";
 import { warmUpLocalSpeech } from "./discord/localTts.ts";
 import { type PollyTtsConfig } from "./discord/pollyTts.ts";
 import { CALL_RECORDINGS_DIRECTORY, CallRecorder, type CallRecorderOptions } from "./discord/callRecorder.ts";
@@ -115,7 +116,6 @@ export interface OfficeServerOptions {
   readonly telegramAllowedChatIds?: readonly string[];
   readonly vakhterHostId?: string;
   readonly vakhterAllowedUsers?: readonly string[];
-  readonly vakhterAllowCloudStt?: boolean;
   readonly pollyTts?: PollyTtsConfig | null;
   readonly callRecording?: CallRecorderOptions | null;
   readonly azureSpeech?: AzureSpeechConfig | null;
@@ -650,7 +650,6 @@ export async function startOfficeServer(
       : null,
     preferredHostId: options.vakhterHostId ?? null,
     allowedUserIds: options.vakhterAllowedUsers,
-    allowCloudStt: options.vakhterAllowCloudStt ?? false,
     pollyTts: options.pollyTts ?? null,
     azureSpeech: options.azureSpeech ?? null,
     isAgentVoice: (heardAt, text) => agentSpeech.isOwnVoice(heardAt, text),
@@ -668,7 +667,6 @@ export async function startOfficeServer(
             guildId: options.discordGuildId,
             preferredHostId: options.vakhterHostId,
             allowedUserIds: options.vakhterAllowedUsers,
-            allowCloudStt: options.vakhterAllowCloudStt,
             voiceStateFile: options.stateFile
               ? path.join(path.dirname(options.stateFile), "vakhter-voice.json")
               : undefined,
@@ -4678,7 +4676,6 @@ if (isEntrypoint) {
           key: azureSpeechKey,
           region: process.env.AZURE_SPEECH_REGION?.trim() || "swedencentral",
           voice: process.env.AZURE_SPEECH_VOICE?.trim() || "en-US-BrianMultilingualNeural",
-          enableStt: process.env.AZURE_SPEECH_STT === "1",
         }
       : null;
 
@@ -4692,6 +4689,7 @@ if (isEntrypoint) {
         }
       : null;
 
+  void warmUpLocalRecognition();
   if (isStandby) await waitForPreviousVersion();
 
   warmUpLocalSpeech();
@@ -4705,7 +4703,6 @@ if (isEntrypoint) {
     telegramAllowedChatIds: parseAllowedChatIds(process.env.ALLOWED_CHAT_IDS),
     vakhterHostId: process.env.VAKHTER_HOST_ID,
     vakhterAllowedUsers: vakhterAllowedUsers.length > 0 ? vakhterAllowedUsers : undefined,
-    vakhterAllowCloudStt: process.env.VAKHTER_ALLOW_CLOUD_STT === "1",
     pollyTts,
     azureSpeech,
     tunnelSecret: process.env.T3_OFFICE_TUNNEL_SECRET,
@@ -4717,7 +4714,7 @@ if (isEntrypoint) {
     mcpToken: process.env.T3_OFFICE_MCP_TOKEN?.trim() || undefined,
   }).then((running) => {
     process.stdout.write(
-      `[t3-office] server listening on http://0.0.0.0:${running.port}${demoMode ? " (demo host enabled)" : ""}${pollyTts ? ` (polly tts: ${pollyTts.region}, voice=${pollyTts.voice}, engine=${pollyTts.engine})` : ""}${azureSpeech ? ` (azure speech: ${azureSpeech.region}, voice=${azureSpeech.voice}, stt=${azureSpeech.enableStt ? "on" : "off"})` : ""}\n`,
+      `[t3-office] server listening on http://0.0.0.0:${running.port}${demoMode ? " (demo host enabled)" : ""}${pollyTts ? ` (polly tts: ${pollyTts.region}, voice=${pollyTts.voice}, engine=${pollyTts.engine})` : ""}${azureSpeech ? ` (azure speech: ${azureSpeech.region}, voice=${azureSpeech.voice})` : ""}\n`,
     );
     let publishedPhase: VakhterPhase | null = null;
     const publishActivity = () => {

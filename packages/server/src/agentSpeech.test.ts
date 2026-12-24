@@ -129,7 +129,7 @@ describe("agent speech in a voice call", () => {
       port: 0,
       allowPrivateHosts: true,
       discordBotToken: "test",
-      azureSpeech: { key: "k", region: "r", voice: "v", enableStt: false },
+      azureSpeech: { key: "k", region: "r", voice: "v" },
       initialT3Url: `http://127.0.0.1:${(t3.server.address() as AddressInfo).port}`,
       initialT3Token: TOKEN,
       initialT3Name: "Alice PC",
