@@ -3,6 +3,7 @@ import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { raiseBuildings } from "./architecture.ts";
+import { FACADE, NIGHT } from "./facadeShader.ts";
 import { MASONRY_UNIT } from "./masonry.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import type { Building } from "./plan.ts";
@@ -60,4 +61,22 @@ it.each([0, 1, 2, 3, 5, 8])("keeps every wall within reach of its block around %
     }
   }
   expect(longest * MASONRY_UNIT).toBeLessThan(LONGEST_WALL);
+});
+
+it("lights the monuments from below at night and leaves the horizon drowsy", () => {
+  const nights = new Map<Building["kind"], Set<number>>();
+  const materials = new Set<number>(Object.values(FACADE));
+  for (const building of planTown(3)) {
+    for (const { stone } of raiseBuildings([building], 0)) {
+      const seen = nights.get(building.kind) ?? new Set();
+      for (let i = 3; i < stone.style.length; i += 4) {
+        const material = stone.style[i]! % NIGHT.drowsy;
+        seen.add(materials.has(material) ? stone.style[i]! - material : NaN);
+      }
+      nights.set(building.kind, seen);
+    }
+  }
+  for (const kind of ["cathedral", "minster", "belfry", "opera"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.floodlit]));
+  for (const kind of ["backdrop", "horizon"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.drowsy]));
+  for (const kind of ["shop", "brewery", "gate"] as const) expect(nights.get(kind), kind).toEqual(new Set([NIGHT.homely]));
 });

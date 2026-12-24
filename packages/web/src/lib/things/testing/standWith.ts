@@ -57,7 +57,9 @@ export function standWith(kinds: readonly string[], { goals = [], people = [] }:
     supports: [],
     obstaclesNear: (x, z) => stage.bodiesNear(x, z),
     surfaceIn: (around) => new Surface([], around, new Set()),
-    outlineOf: () => null,
+    *outlineOf() {
+      return null;
+    },
   };
   const pass = (ms: number) => {
     vi.advanceTimersByTime(ms);
