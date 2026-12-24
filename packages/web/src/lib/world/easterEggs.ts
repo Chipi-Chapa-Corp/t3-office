@@ -11,9 +11,11 @@ import * as heard from "./easterEggSounds.ts";
 import type { Garden } from "./gardener.ts";
 import { WALK_WIDTH } from "./levels.ts";
 import { MARKET_WIDTH } from "./marketSquare.ts";
+import type { Neighbourhood } from "./neighbourhood.ts";
 import { type Building, type Placement, toWorldSpot } from "./plan.ts";
 import type { Shops } from "./shops.ts";
 import { Bystander } from "./stepAside.ts";
+import type { Wards } from "./wards.ts";
 
 export type EasterEggBannerKind = "bonfire" | "wasted" | "cheat" | "toast";
 
@@ -314,10 +316,21 @@ function makeFireTrails(delorean: InteractiveSpot): THREE.Group {
   return group;
 }
 
+function spotsAmong(placements: readonly Placement[]): InteractiveSpot[] {
+  return placements.flatMap(({ asset, x, y, z, rotY }) => {
+    const meta = metaOf[asset];
+    return meta ? [{ kind: asset, x, y, z, rotY, ...meta }] : [];
+  });
+}
+
+const placementsIn = ({ fittings }: Shops): Placement[] => fittings.flat().map(({ placement }) => placement);
+
 export class EasterEggs {
   readonly root = new THREE.Group();
   readonly #play: PlayRing;
   readonly #spots: InteractiveSpot[] = [];
+  #spotsInQuarters: readonly InteractiveSpot[] = [];
+  #open: Wards | null = null;
   readonly #konami = new KonamiTracker();
   readonly #portalBlue: Portal | null;
   readonly #portalOrange: Portal | null;
@@ -355,26 +368,7 @@ export class EasterEggs {
 
   constructor(plan: CityPlan, garden: Garden, shops: Shops, play: PlayRing) {
     this.#play = play;
-    const allPlacements: readonly Placement[] = [
-      ...plan.placements,
-      ...garden.placements,
-      ...shops.fittings.flat().map(({ placement }) => placement),
-    ];
-
-    for (const p of allPlacements) {
-      const meta = metaOf[p.asset];
-      if (!meta) continue;
-      this.#spots.push({
-        kind: p.asset,
-        x: p.x,
-        y: p.y,
-        z: p.z,
-        rotY: p.rotY,
-        reach: meta.reach,
-        hintY: meta.hintY,
-        verb: meta.verb,
-      });
-    }
+    this.#spots.push(...spotsAmong([...plan.placements, ...garden.placements, ...placementsIn(shops)]));
 
     const delorean = this.#spots.find((s) => s.kind === "delorean") ?? null;
     this.#delorean = delorean;
@@ -555,6 +549,12 @@ export class EasterEggs {
       chaos,
       bigHeadScale: 1 + chaos * 1.15,
     };
+  }
+
+  follow({ open, town }: Pick<Neighbourhood, "open" | "town">): void {
+    if (open === this.#open) return;
+    this.#open = open;
+    this.#spotsInQuarters = spotsAmong(open.all.filter((ward) => ward !== town).flatMap(({ placements, shops }) => [...placements, ...placementsIn(shops)]));
   }
 
   hintNear(x: number, z: number): ThingHint | null {
@@ -917,7 +917,7 @@ export class EasterEggs {
   #findNearestSpot(x: number, z: number): InteractiveSpot | null {
     let best: InteractiveSpot | null = null;
     let bestDist = Infinity;
-    for (const spot of this.#spots) {
+    for (const spot of [...this.#spots, ...this.#spotsInQuarters]) {
       const d = Math.hypot(spot.x - x, spot.z - z);
       if (d <= spot.reach && d < bestDist) {
         best = spot;
