@@ -77,6 +77,7 @@ export class WorldStage {
   readonly #haze = new THREE.Color();
   readonly #undo: (() => void)[] = [];
   #kit: Kit | null = null;
+  #isKitSettled = false;
   #interior: Interior | null = null;
   #exterior: Exterior | null = null;
 
@@ -98,13 +99,17 @@ export class WorldStage {
         ink.visible = true;
       });
     }
-    void orderKit().then((kit) => {
-      this.#kit = kit;
-    });
+    void orderKit()
+      .then((kit) => {
+        this.#kit = kit;
+      })
+      .finally(() => {
+        this.#isKitSettled = true;
+      });
   }
 
   get isReady(): boolean {
-    return this.#interior !== null;
+    return this.#isKitSettled && this.#interior !== null;
   }
 
   sync(frame: StageFrame): void {
