@@ -23,6 +23,8 @@ type Mood = "pecks" | "watches" | "charges" | "chases";
 
 const LASTS: Readonly<Record<"pecks" | "watches", readonly [number, number]>> = { pecks: [1.1, 2.4], watches: [1, 2.1] };
 
+const FORWARD = new THREE.Vector3(0, 0, 1);
+
 export class Goose implements Egg {
   readonly #stage: Stage;
   readonly #lot: Lot;
@@ -165,14 +167,16 @@ export class Goose implements Egg {
     const body = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, this.#turn, waddle, "YXZ")).setPosition(this.#at.x, this.#at.y + Math.abs(Math.sin(this.#stride)) * 0.025, this.#at.z);
     const joint = ([x, y, z]: readonly [number, number, number], turn: THREE.Euler, parent = body) => parent.clone().multiply(new THREE.Matrix4().makeRotationFromEuler(turn).setPosition(x, y, z));
     const neck = joint(GOOSE.neck, new THREE.Euler(this.#pose.neck, 0, 0));
-    const flap = this.#pose.wings * (1 + Math.sin(clock * 22) * 0.35);
+    const beat = this.#pose.wings * Math.sin(clock * 22) * 0.45;
     troupe.show("goose", body);
     troupe.show("goose_neck", neck);
     troupe.show("goose_beak_low", joint(GOOSE.beak, new THREE.Euler(this.#pose.beak, 0, 0), neck));
     troupe.show("goose_bell", this.#hasBell ? joint(COLLAR, new THREE.Euler(-this.#pose.neck, 0, 0), neck) : null);
     for (const [side, name] of [[1, "left"], [-1, "right"]] as const) {
       const [x, y, z] = GOOSE.shoulder;
-      troupe.show(`goose_wing_${name}`, joint([x * side, y, z], new THREE.Euler(0, 0, side * flap * 1.25)));
+      const [pitch, yaw, roll] = GOOSE.spread;
+      const open = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw * side, roll * side)), this.#pose.wings).premultiply(new THREE.Quaternion().setFromAxisAngle(FORWARD, side * beat));
+      troupe.show(`goose_wing_${name}`, body.clone().multiply(new THREE.Matrix4().makeRotationFromQuaternion(open).setPosition(x * side, y, z)));
       const [hipX, hipY, hipZ] = GOOSE.hip;
       troupe.show(`goose_leg_${name}`, joint([hipX * side, hipY, hipZ], new THREE.Euler(Math.sin(this.#stride) * side * 0.55, 0, -waddle)));
     }
