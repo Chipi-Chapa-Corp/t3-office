@@ -341,7 +341,7 @@ export class WorldStage {
     const interior = this.#interior!;
     if (!this.#kit || interior.props) return !isCurrent;
     interior.props = new KitBatch(this.#kit, interior.placements, "office");
-    things.uses.attach("office", interior.placements, interior.props);
+    things.uses.attach("office", interior.placements, interior.props, () => true);
     interior.root.add(interior.props.root);
     interior.root.updateMatrixWorld(true);
     return true;

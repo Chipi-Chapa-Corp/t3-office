@@ -156,7 +156,7 @@ export class Shops extends ShopRooms {
   attach(kit: Kit, things: ThingStage): Fixture[] {
     const placements = this.fittings.flat().map(({ placement }) => placement);
     const goods = new KitBatch(kit, placements, "shop");
-    things.uses.attach("shops", placements, goods);
+    things.uses.attach("shops", placements, goods, (piece, x, z) => this.roomAt(x, z) === this.roomAt(piece.x, piece.z));
     const shelved = new KitBatch(kit, this.wares.map((home) => ({ ...placeHome(home), isShadowless: true })), "shop");
     things.attachHomes(this.wares, shelved, 0);
     const leaves = new KitBatch(kit, this.#doors.map(swungLeaf), "street");

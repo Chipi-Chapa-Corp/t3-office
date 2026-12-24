@@ -16,7 +16,7 @@ const NOW = { timeSec: 100, hour: 12 };
 function furnish(benches: BenchStore) {
   const [heard, darkened] = [vi.fn(), vi.fn()];
   const uses = new Usables(benches, heard);
-  uses.attach("office", placements, { darken: darkened } as unknown as KitBatch);
+  uses.attach("office", placements, { darken: darkened } as unknown as KitBatch, () => true);
   const pressAt = (placement: { readonly asset: string; readonly x: number; readonly y: number; readonly z: number }) =>
     uses.near(placement.x, placement.z).find(({ id }) => id === nameOfPlace(placement as (typeof placements)[number]))!.press!;
   return { uses, heard, darkened, pressAt };

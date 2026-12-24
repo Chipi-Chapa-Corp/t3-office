@@ -18,6 +18,7 @@ interface Moving {
 interface Usable {
   readonly placement: Placement;
   readonly use: Use;
+  readonly isOpenTo: IsOpenTo;
   readonly offers: readonly FoundThing[];
   readonly batch: KitBatch;
   readonly index: number;
@@ -36,6 +37,7 @@ interface Now {
   readonly hour: number;
 }
 
+type IsOpenTo = (piece: Placement, x: number, z: number) => boolean;
 type Heard = (at: ThingSpot["at"], sound: (sounds: OfficeSoundEngine, loudness: number) => void) => void;
 
 const WITHIN_SIGHT = 4;
@@ -66,7 +68,7 @@ export class Usables {
     this.#heard = heard;
   }
 
-  attach(group: string, placements: readonly Placement[], batch: KitBatch): void {
+  attach(group: string, placements: readonly Placement[], batch: KitBatch, isOpenTo: IsOpenTo): void {
     const usables = placements.flatMap((placement, index) => {
       const uses = usesOf(placement.asset);
       let next = index + 1;
@@ -74,7 +76,7 @@ export class Usables {
         const id = i ? `${nameOfPlace(placement)}-${i}` : nameOfPlace(placement);
         const parts = (use.moves?.parts ?? []).map(({ pose }): Moving => ({ pose, index: next, rest: composeMatrix(placements[next++]!, 1).clone() }));
         const own = parts.map((part) => part.index);
-        return { placement, use, offers: offersOf(id, placement, use), batch, index, parts, shines: uses.length > 1 && own.length > 0 ? own : [index, ...own], state: 0, since: LONG_AGO, beat: 0, isStill: false };
+        return { placement, use, isOpenTo, offers: offersOf(id, placement, use), batch, index, parts, shines: uses.length > 1 && own.length > 0 ? own : [index, ...own], state: 0, since: LONG_AGO, beat: 0, isStill: false };
       });
     });
     this.#groups.set(group, usables);
@@ -83,7 +85,7 @@ export class Usables {
   }
 
   near(x: number, z: number): readonly FoundThing[] {
-    return this.#all.filter(({ placement }) => Math.hypot(placement.x - x, placement.z - z) < WITHIN_SIGHT).map(({ offers, state }) => offers[state]!);
+    return this.#all.filter(({ placement, isOpenTo }) => Math.hypot(placement.x - x, placement.z - z) < WITHIN_SIGHT && isOpenTo(placement, x, z)).map(({ offers, state }) => offers[state]!);
   }
 
   isDark(placement: Placement): boolean {
