@@ -52,6 +52,8 @@ export interface StageFrame {
   readonly hemi: THREE.HemisphereLight;
   readonly day: number;
   readonly rain: number;
+  readonly wet: number;
+  readonly rainbow: number;
   readonly timeSec: number;
   readonly clockSec: number;
   readonly hour: number;
@@ -113,7 +115,7 @@ export class WorldStage {
     this.#renderer = renderer;
     this.#atmosphere = atmosphere;
     this.#sky = new Sky();
-    this.#pass = new PaintPass(camera, this.#light, this.#sky);
+    this.#pass = new PaintPass(camera, this.#light, this.#sky, scene.background as THREE.Color);
     surfaceUniforms.tGlow.value = this.#light.texture;
     surfaceUniforms.uGlowArea.value = this.#light.area;
     for (const target of [atmosphere.composer.renderTarget1, atmosphere.composer.renderTarget2]) {
@@ -183,32 +185,33 @@ export class WorldStage {
   }
 
   #setAir(frame: StageFrame): void {
-    const { day, rain, sun, hemi } = frame;
+    const { day, rain, rainbow, sun, hemi } = frame;
     const night = 1 - day;
     sun.color.lerp(this.#tint.set(THEME.sun), 0.25 + day * 0.5);
     sun.intensity *= 0.98;
-    hemi.color.lerp(this.#tint.set(THEME.hemiSky), 0.3 + day * 0.5);
+    hemi.color.lerp(this.#tint.set(THEME.hemiSky), (0.3 + day * 0.5) * (1 - rain * 0.8));
     hemi.groundColor.lerp(this.#tint.set(THEME.hemiGround), day * 0.75);
     hemi.intensity = Math.max(0.34, hemi.intensity) * 1.55;
     this.#scene.environmentIntensity *= 0.95;
     const background = this.#scene.background as THREE.Color;
-    background.lerp(this.#tint.set(THEME.sky), day * 0.75 * (1 - rain * 0.7));
-    this.#haze.copy(background).lerp(this.#tint.set(THEME.haze), day * 0.55 * (1 - rain * 0.6));
+    background.lerp(this.#tint.set(THEME.sky), day * 0.75 * (1 - rain * 0.9));
+    this.#haze.copy(background).lerp(this.#tint.set(THEME.haze), day * 0.55 * (1 - rain * 0.85));
     this.#scene.fog!.color.copy(this.#haze);
-    this.#pass.setAir(night, this.#camera.position.distanceTo(frame.focus) + HAZE_CLEARANCE + frame.focus.y * CLEARER_ALOFT, frame.timeSec % 36000);
+    this.#pass.setAir(night, this.#camera.position.distanceTo(frame.focus) + HAZE_CLEARANCE * (1 - rain * 0.7) + frame.focus.y * CLEARER_ALOFT, frame.timeSec % 36000);
     this.#sunward.copy(sun.position).sub(sun.target.position).normalize();
-    this.#sky.update(this.#renderer, { sunward: this.#sunward, day, rain, timeSec: frame.timeSec, isSeen: this.#seesSky() });
+    this.#sky.update(this.#renderer, { sunward: this.#sunward, day, rain, rainbow, timeSec: frame.timeSec, isSeen: this.#seesSky() });
     kitUniforms.uNight.value = night;
     kitUniforms.uSkyHour.value = frame.hour;
     kitUniforms.uSunward.value.copy(this.#sunward);
     kitUniforms.uSkyTone.value.copy(background);
-    surfaceUniforms.uWet.value = rain;
+    surfaceUniforms.uWet.value = frame.wet;
+    surfaceUniforms.uRain.value = rain;
     for (const pass of this.#atmosphere.composer.passes) {
       if ("strength" in pass && "threshold" in pass) {
         pass.strength = 0.1 + night * 0.24;
         pass.threshold = 1.02 - night * 0.22;
       }
-      if (pass instanceof ShaderPass && pass.uniforms.uSaturation) pass.uniforms.uSaturation.value = 1;
+      if (pass instanceof ShaderPass && pass.uniforms.uSaturation) pass.uniforms.uSaturation.value = 1 - rain * 0.3;
     }
   }
 

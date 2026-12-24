@@ -4,6 +4,7 @@ import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { layPark, POND } from "./parkLayout.ts";
+import { PERENNIAL_RECIPES } from "./perennials.ts";
 import { inQuad } from "./plan.ts";
 
 beforeAll(stubBrowser);
@@ -55,6 +56,17 @@ describe("the park of the office", () => {
     const pools = garden.glows.filter(({ x, z }) => !inQuad(office.patio, x, z));
     expect(pools.length).toBeGreaterThan(10);
     expect(pools.filter((pool) => !lights.some(({ x, z }) => Math.hypot(x - pool.x, z - pool.z) < pool.radius))).toEqual([]);
+  });
+
+  it.each(SIZES)("keeps most of the meadow a calm lawn with %i rooms of %i subagents", (rooms, subagents) => {
+    const { place } = settle(rooms, subagents);
+    const { meadow } = layPark(place.office, place);
+    const flowers = place.garden.placements.filter(({ asset }) => asset in PERENNIAL_RECIPES);
+    const [across, along] = [Math.floor(meadow.x1 - meadow.x0), Math.floor(meadow.z1 - meadow.z0)];
+    const spots = Array.from({ length: across * along }, (_, i) => [meadow.x0 + (i % across) + 0.5, meadow.z0 + Math.floor(i / across) + 0.5] as const);
+    const planted = spots.filter(([x, z]) => flowers.some((flower) => Math.hypot(flower.x - x, flower.z - z) < 1));
+    expect(flowers.length).toBeGreaterThan(100);
+    expect(planted.length / spots.length).toBeLessThan(0.4);
   });
 
   it("is planned around a bare hall before the first room is known", () => {

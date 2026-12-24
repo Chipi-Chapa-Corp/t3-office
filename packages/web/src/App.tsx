@@ -137,7 +137,7 @@ import { reachLaunchStage, takeLaunchTimings } from "./lib/launchTimings.ts";
 import { joinMessage, RoomClient } from "./lib/roomClient.ts";
 import { releaseAll } from "./lib/releases.ts";
 import { refineClockOffset } from "./lib/serverClock.ts";
-import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
+import { type AudioMixerVolumes, OfficeSoundEngine, startBrowserAudioService } from "./lib/soundEngine.ts";
 import { makeNoiseAside } from "./lib/soundNoiseWorker.ts";
 import { useBackdropDismiss } from "./lib/useBackdropDismiss.ts";
 
@@ -554,6 +554,7 @@ export function App() {
 
   useEffect(() => {
     if (!sceneReady) return;
+    startBrowserAudioService();
     const unlockOnGesture = () => {
       soundEngine.unlock();
     };

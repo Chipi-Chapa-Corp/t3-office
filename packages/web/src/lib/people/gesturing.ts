@@ -9,7 +9,7 @@ import { type ArmPose, RELAXED, poseArm } from "./armPose.ts";
 import { smooth } from "./form.ts";
 
 const LASTS = { wave: 2.4, clap: 2.6, thumbsUp: 2.4, highFive: HAND_WAITS_MS / 1000 } as const;
-const MEETING = { seconds: 0.8, at: 0.45, apart: 0.5 } as const;
+const MEETING = { seconds: 0.8, at: 0.45, apart: 0.5, watched: 0.16 } as const;
 const GAP = { palms: 0.88, pat: 0.62 } as const;
 const MOVE_SECONDS = 0.28;
 const CLAPS_PER_SECOND = 4.2;
@@ -39,6 +39,10 @@ export class Gesturing {
 
   get isGreeting(): boolean {
     return this.#current !== null && this.#current.gesture !== "clap";
+  }
+
+  get isMeetingHands(): boolean {
+    return this.partnerId !== null && Math.abs(this.#age - MEETING.at) < MEETING.watched;
   }
 
   get partnerId(): string | null {
