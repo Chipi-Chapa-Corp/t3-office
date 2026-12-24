@@ -5,7 +5,7 @@ import { STEP } from "./floors.ts";
 import { SIGNS } from "./houseRow.ts";
 import { BLOCK_Y } from "./levels.ts";
 import { boundsOf, type Building, type Footing, inQuad, type Quad, type Room, toLocalSpot, toWorldSpot } from "./plan.ts";
-import { type Decor, DOORSTEP_Y } from "./shopPlan.ts";
+import { type Decor, DOORSTEP_Y, SHOP } from "./shopPlan.ts";
 import { type Trade, TRADES } from "./trades.ts";
 
 export interface Hall extends Room {
@@ -32,6 +32,7 @@ export function planHall(building: Building, venue: string, plan: HallPlan): Hal
     halfWidth: Math.max(...spaces.flatMap(({ quad: { x0, x1 } }) => [-x0, x1])),
     back: Math.min(...spaces.map(({ quad: { z0 } }) => z0)),
     height: Math.max(...spaces.map(({ high }) => high)),
+    canopy: SHOP.canopy,
     decor: { floor, paint: paints[0]! },
   };
 }
