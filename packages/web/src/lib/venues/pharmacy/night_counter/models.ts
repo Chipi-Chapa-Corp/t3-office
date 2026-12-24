@@ -91,7 +91,7 @@ function furnishWalls(a: Carver): void {
     a.tube([-0.31, -0.16, 0, 0.16, 0.31].map((side) => onWall(middle + side, 0.2, 4.78)), 0.035, BRASS, 8, POLISHED);
     for (const side of SIDES) {
       const folds = Array.from({ length: 13 }, (_, i) => ({ along: side * (0.29 - (i / 12) * 0.12), deep: 0.2 + (i % 2) * 0.07 }));
-      a.sheet([4.8, 4.2, 3.4, 2.9, 2.55].map((up, row) => folds.map(({ along: turn, deep }, i) => onWall(middle + turn * (1 - row * 0.012 * (i / 12)), deep * (1 + row * 0.08), up))), onWall(middle, -30, 3.6), (row, column) => ({ color: row === 3 ? LABEL : blend(CLOTH, INK, column % 2 ? 0.16 : 0) }), 40);
+      a.sheet([4.8, 4.2, 3.4, 2.9, 2.55].map((up, row) => folds.map(({ along: turn, deep }, i) => onWall(middle + turn * (1 - row * 0.012 * (i / 12)), deep * (1 + row * 0.08), up))), onWall(middle, -30, 3.6), (row) => ({ color: row === 3 ? LABEL : CLOTH }), 80);
     }
   }
   STAMPS.forEach((draw, i) => {
@@ -99,7 +99,7 @@ function furnishWalls(a: Carver): void {
     a.at(onWall(angle, 0.05, 3.75), [0, 0, angle + Math.PI], () => {
       const outline = [[0.5, 0.62], [0.5, -0.62], [-0.5, -0.62], [-0.5, 0.62]].flatMap(([x, y], corner, all) => {
         const [toX, toY] = all[(corner + 1) % 4]! as [number, number];
-        const teeth = corner % 2 ? 10 : 12;
+        const teeth = corner % 2 ? 7 : 9;
         return Array.from({ length: teeth * 2 }, (_, k) => {
           const share = k / (teeth * 2);
           const bitten = k % 2 ? 0.94 : 1;
@@ -131,7 +131,7 @@ function flame(a: Carver, up: number, size: number): void {
 const OWN = {
   glass_coil: () => {
     const a = new Carver(9103, 0);
-    slide(a, 84, 18);
+    slide(a, 76, 16);
     return a;
   },
   copper_home: () => {
@@ -148,7 +148,7 @@ const OWN = {
       const between = BANDS.slice(first + 1, last + 1);
       const frame = (out: number) => [...shares.map((share) => at(low, share, out)), ...between.map((band) => at(band, 1, out)), ...shares.toReversed().map((share) => at(high, share, out)), ...between.toReversed().map((band) => at(band, 0, out))];
       a.tube(frame(0), 0.13, WALNUT, 10, { ...GLAZED, isClosed: true });
-      for (const out of [-0.13, 0.13]) a.tube(frame(out), 0.035, BRASS, 6, { ...POLISHED, isClosed: true });
+      for (const out of [-0.13, 0.13]) a.tube(frame(out), 0.035, BRASS, 5, { ...POLISHED, isClosed: true });
       if (quarter === 0) continue;
       a.tube([at(low, 0.5), at(high, 0.5)], 0.045, WALNUT, 8, GLAZED);
       const sill = [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2] as const;
@@ -166,7 +166,11 @@ const OWN = {
       a.at([x, 0, FLOOR], [0, 0, UP], () => grain(a, [half * 1.9, 0.62], [0, 0, 0], wood, 4));
       for (const end of SIDES) for (const side of SIDES) dot(a, 0.028, [x + side * 0.27, end * (half - 0.14)], IRON, lyingAt([0, 0, FLOOR + 0.003]));
     }
-    [0xa8443c, 0xe2d3b0, 0x5d6f9a, 0xe2d3b0, 0xc9a45c].forEach((color, ring) => disc(a, 2.32 - ring * 0.14, 0.012 + ring * 0.003, [0, 0, FLOOR], color, 48));
+    a.sheet(
+      [2.32, 2.18, 2.04, 1.9, 1.76, 0.001].map((radius) => Array.from({ length: COLUMNS + 1 }, (_, i): Vec => [Math.cos((i / COLUMNS) * TAU) * radius, Math.sin((i / COLUMNS) * TAU) * radius, FLOOR + 0.014])),
+      [0, 0, 0],
+      (ring) => ({ color: [CLOTH, 0xe2d3b0, 0x5d6f9a, 0xe2d3b0, 0xc9a45c][ring]! }),
+    );
     for (let i = 0; i < 72; i += 1) a.at([0, 0, 0], [0, 0, (i / 72) * TAU], () => stroke(a, [[2.3, 0], [2.44, 0]], 0.04, 0xe2d3b0, lyingAt([0, 0, FLOOR + 0.012])));
     a.tube([[0, 0, LAMP + 0.42], [0.04, 0, LAMP + 1.6], [0, 0, 9.2]], 0.022, IRON, 6);
     a.tube([[-1.3, 0, 9.2], [1.3, 0, 9.2]], 0.06, WALNUT, 8, GLAZED);
@@ -269,14 +273,14 @@ const OWN = {
     const wall = radiusOf([[0.64, 0.24], [0.605, 0.5], [0.565, 0.85], [0.52, 1.1], [0.45, 1.25]], 0.001);
     for (let row = 0; row < 8; row += 1) {
       const up = 0.32 + row * 0.108;
-      for (let i = 0; i < 26; i += 1) a.at([0, 0, up], [0, 0, ((i + (row % 2) / 2) / 26) * TAU], () => dot(a, 0.034, [0, 0], 0x7d5c24, { spotOf: (across, over) => [wall(up + over) + 0.003, across, up + over], behind: [0, 0, up] }));
+      for (let i = 0; i < 22; i += 1) a.at([0, 0, up], [0, 0, ((i + (row % 2) / 2) / 22) * TAU], () => dot(a, 0.038, [0, 0], 0x7d5c24, { spotOf: (across, over) => [wall(up + over) + 0.003, across, up + over], behind: [0, 0, up] }));
     }
     return a;
   },
   foam: () => {
     const a = new Carver(9155, 0.1);
-    for (let i = 0; i < 26; i += 1) {
-      const [turn, away, size] = [i * 2.4, Math.sqrt(i / 26) * 0.95, 0.32 - (i / 26) * 0.2 + (i % 4) * 0.025];
+    for (let i = 0; i < 21; i += 1) {
+      const [turn, away, size] = [i * 2.4, Math.sqrt(i / 21) * 0.95, 0.33 - (i / 21) * 0.2 + (i % 4) * 0.025];
       a.ball(size, [Math.cos(turn) * away, Math.sin(turn) * away, size * 0.45], [0xf2fbff, 0xdff0fa, 0xeef0ff][i % 3]!, size > 0.24 ? 3 : 2, { ...GLAZED, foot: 0xb5d3e6 });
     }
     return a;
@@ -289,8 +293,8 @@ const OWN = {
     });
     for (const [turn, from, to, thick, color] of [[-1.1, 0.35, 1.05, 0.036, 0xffffff], [-0.95, 0.5, 0.95, 0.018, 0xffd3ec], [2.1, -0.5, 0.1, 0.022, 0xc9fff0], [2.25, -0.4, 0.2, 0.016, 0xffe9b8], [0.4, -0.35, -0.05, 0.02, 0xd3d8ff]] as const) a.tube(arc(1.31, turn, from, to), thick, color, 6, LIT);
     a.ball(0.055, [Math.cos(-1.1) * 1.31 * Math.cos(0.18), Math.sin(-1.1) * 1.31 * Math.cos(0.18), 1.2 + Math.sin(0.18) * 1.31], WHITE, 2, LIT);
-    for (let i = 0; i < 30; i += 1) {
-      const [turn, size] = [(i / 30) * TAU, 0.08 + (i % 4) * 0.022];
+    for (let i = 0; i < 24; i += 1) {
+      const [turn, size] = [(i / 24) * TAU, 0.1 + (i % 4) * 0.022];
       a.ball(size, [Math.cos(turn) * 0.98, Math.sin(turn) * 0.98, 0.29 - (i % 2) * 0.03], i % 3 ? 0xf2fbff : 0xdfe8ff, 2, { ...GLAZED, foot: 0xb5d3e6 });
     }
     turned(a, [[1, 0.27], [0.98, 0.31], [0.6, 0.322], [0, 0.325]], [0, 0, 0], 0xd3eef8, 36, { ...GLAZED, foot: 0xa9d2e6 });
@@ -352,9 +356,9 @@ const OWN = {
     const a = new Carver(9160, 0.4);
     const top = BOWL.floor;
     disc(a, BOWL.radius + 0.16, 0.5, [0, 0, top - 0.52], 0x7e2a1e, 28);
-    for (let i = 0; i < 46; i += 1) {
-      const [turn, away] = [i * 2.4, Math.sqrt((i + 0.5) / 46) * 2.9];
-      a.ball(0.2 + (i % 3) * 0.05, [Math.cos(turn) * away, Math.sin(turn) * away, top - 0.09], [0x9c3a26, 0x5f2018, 0xb8543a][i % 3]!, 2, { stretch: [1.2, 0.9, 0.5], turn: [0, 0, i], rough: 0.14, foot: 0x3f1710 });
+    for (let i = 0; i < 38; i += 1) {
+      const [turn, away] = [i * 2.4, Math.sqrt((i + 0.5) / 38) * 2.9];
+      a.ball(0.23 + (i % 3) * 0.05, [Math.cos(turn) * away, Math.sin(turn) * away, top - 0.09], [0x9c3a26, 0x5f2018, 0xb8543a][i % 3]!, 2, { stretch: [1.2, 0.9, 0.5], turn: [0, 0, i], rough: 0.14, foot: 0x3f1710 });
     }
     return a;
   },

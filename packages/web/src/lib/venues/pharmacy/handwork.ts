@@ -48,7 +48,7 @@ export function stroke(a: Carver, line: readonly Spot[], thick: number, color: n
 }
 
 export function dot(a: Carver, radius: number, [across, up]: Spot, color: number, { spotOf, behind }: Sheet, finish: Pick<Finish, "code"> = {}): void {
-  const half = (side: number): Vec[] => Array.from({ length: 5 }, (_, i) => spotOf(across - Math.cos((i / 4) * Math.PI) * radius, up + side * Math.sin((i / 4) * Math.PI) * radius));
+  const half = (side: number): Vec[] => Array.from({ length: 4 }, (_, i) => spotOf(across - Math.cos((i / 3) * Math.PI) * radius, up + side * Math.sin((i / 3) * Math.PI) * radius));
   a.sheet([half(1), half(-1)], behind, () => ({ color, ...finish }), 60);
 }
 
