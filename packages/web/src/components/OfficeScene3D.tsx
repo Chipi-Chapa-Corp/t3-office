@@ -160,7 +160,7 @@ import { kitUniforms } from "../lib/world/kitBatch.ts";
 import { findTelescope, hintToPeer, scopeOf } from "../lib/world/lookout.ts";
 import { layoutShapeKey } from "../lib/layoutKeys.ts";
 import { KEPT_DRAFTING, orderBlueprint } from "../lib/world/kit.ts";
-import { GROUND_FLOOR, type Standing } from "../lib/world/floors.ts";
+import { type Foothold, GROUND_FLOOR } from "../lib/world/floors.ts";
 import { Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
 import { createWorldSwatches } from "../lib/world/swatches.ts";
@@ -985,9 +985,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     propsRef.current.onMoveSelf(Math.round(x), Math.round(y), facing, Math.round(elevation * 100) / 100, floor);
   };
   const readClock = (): number => (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) * 0.001;
-  const standingOf = ({ x, y, floor }: MapPoint & { readonly floor: number }): Standing => ({ x: toWorldX(x), z: toWorldZ(y), floor });
+  const standingOf = ({ x, y, floor }: MapPoint & { readonly floor: number }): Foothold => ({ x: toWorldX(x), z: toWorldZ(y), floor });
   const levelOfSelf = (): number => sampleFloorOf(getGroundWorld(), standingOf(localPosRef.current!), readClock());
-  const riseOf = (standing: Standing): number => exteriorRef.current?.floors.riseOf(standing, readClock()) ?? 0;
+  const riseOf = (standing: Foothold): number => exteriorRef.current?.floors.riseOf(standing, readClock()) ?? 0;
   const walkTo = (to: MapPoint): MapPoint & { readonly floor: number } => {
     const [exterior, pos] = [exteriorRef.current, localPosRef.current!];
     if (!exterior) return { ...to, floor: pos.floor };

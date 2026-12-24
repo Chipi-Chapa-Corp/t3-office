@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { roll } from "../things/flight.ts";
-import { flat, type FloorPiece, type FloorPlan, Floors, GROUND_FLOOR, slope, type Standing } from "./floors.ts";
+import { flat, type FloorPiece, type FloorPlan, Floors, GROUND_FLOOR, slope, type Foothold } from "./floors.ts";
 import { toLocalSpot, toWorldSpot } from "./plan.ts";
 
 const STOREY = 4;
@@ -30,10 +30,10 @@ const numberOf = (name: Name) => NAMES.indexOf(name) + 1;
 describe.each([0, 0.7, Math.PI / 2, -2.4])("a house of two storeys turned by %f", (rotY) => {
   const plan: FloorPlan = { x: 30, y: -0.3, z: -12, rotY, pits: [], pieces: Object.values(PIECES) };
   const floors = new Floors([plan], () => -0.3);
-  const at = (across: number, out: number, name: Name | null): Standing => ({ ...toWorldSpot(plan, across, out), floor: name ? numberOf(name) : GROUND_FLOOR });
-  const walk = (from: Standing, across: number, out: number, clock = 0) => floors.walk(from, toWorldSpot(plan, across, out), clock);
-  const nameOf = ({ floor }: Standing) => NAMES[floor - 1] ?? "street";
-  const localOf = ({ x, z }: Standing) => toLocalSpot(plan, x, z);
+  const at = (across: number, out: number, name: Name | null): Foothold => ({ ...toWorldSpot(plan, across, out), floor: name ? numberOf(name) : GROUND_FLOOR });
+  const walk = (from: Foothold, across: number, out: number, clock = 0) => floors.walk(from, toWorldSpot(plan, across, out), clock);
+  const nameOf = ({ floor }: Foothold) => NAMES[floor - 1] ?? "street";
+  const localOf = ({ x, z }: Foothold) => toLocalSpot(plan, x, z);
 
   it("lets you in from the street and out again", () => {
     const inside = walk(at(3, 2, null), 3, -2);

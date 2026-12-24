@@ -33,7 +33,7 @@ export interface FloorPlan extends Stance {
   readonly pieces: readonly FloorPiece[];
 }
 
-export interface Standing {
+export interface Foothold {
   readonly x: number;
   readonly z: number;
   readonly floor: number;
@@ -90,24 +90,25 @@ export class Floors {
     this.#sites = plans.map((plan) => ({ plan, cover: outlineOf(plan) }));
   }
 
-  riseOf({ x, z, floor }: Standing, clock: number): number {
+  riseOf({ x, z, floor }: Foothold, clock: number): number {
     const plan = this.#planOf(x, z, floor);
     return plan ? this.#riseIn(plan, floor, x, z, clock) : 0;
   }
 
-  levelOf({ x, z, floor }: Standing, clock: number, at: { readonly x: number; readonly z: number } = { x, z }): number {
+  levelOf({ x, z, floor }: Foothold, clock: number, at: { readonly x: number; readonly z: number } = { x, z }): number {
     const plan = this.#planOf(x, z, floor);
     return plan ? plan.y + this.#riseIn(plan, floor, at.x, at.z, clock) : this.groundAt(at.x, at.z);
   }
 
-  levelUnderway(at: { readonly x: number; readonly z: number }, to: Standing, before: number, clock: number): number | null {
+  levelUnderway(at: { readonly x: number; readonly z: number }, to: Foothold, before: number, clock: number): number | null {
     if (!this.#sites.some(({ cover }) => inQuad(cover, at.x, at.z))) return null;
     const surfaces = this.#surfacesAt(at.x, at.z, clock);
     if (surfaces.length === 0 || Math.hypot(to.x - at.x, to.z - at.z) < ARRIVED) return this.levelOf(to, clock, at);
-    return surfaces.reduce((best, { y }) => (Math.abs(y - before) < Math.abs(best - before) ? y : best), Infinity);
+    const reachable = surfaces.filter(({ y }) => Math.abs(y - before) <= SLOPE_UNDER_FOOT);
+    return reachable.length > 0 ? Math.max(...reachable.map(({ y }) => y)) : surfaces.reduce((best, { y }) => (Math.abs(y - before) < Math.abs(best - before) ? y : best), Infinity);
   }
 
-  driftOf({ x, z, floor }: Standing, clock: number): { readonly x: number; readonly z: number } {
+  driftOf({ x, z, floor }: Foothold, clock: number): { readonly x: number; readonly z: number } {
     const plan = this.#planOf(x, z, floor);
     const { across, out } = plan?.pieces[floor - 1]!.drift?.(clock) ?? STILL;
     return toWorldSpot({ x: 0, z: 0, rotY: plan?.rotY ?? 0 }, across, out);
@@ -118,7 +119,7 @@ export class Floors {
     return below.reduce((best, surface) => (surface.y > best.y ? surface : best), below[0] ?? { floor: GROUND_FLOOR, y: this.groundAt(x, z) });
   }
 
-  walk(from: Standing, to: { readonly x: number; readonly z: number }, clock: number): Standing {
+  walk(from: Foothold, to: { readonly x: number; readonly z: number }, clock: number): Foothold {
     const near = this.#sites.find(({ cover }) => inQuad(cover, from.x, from.z, FOOTPRINT) || inQuad(cover, to.x, to.z, FOOTPRINT));
     if (!near) return { x: to.x, z: to.z, floor: GROUND_FLOOR };
     const way = toLocalSpot({ x: 0, z: 0, rotY: near.plan.rotY }, to.x - from.x, to.z - from.z);
@@ -128,12 +129,12 @@ export class Floors {
     return at;
   }
 
-  #settle(at: Standing, clock: number): Standing {
+  #settle(at: Foothold, clock: number): Foothold {
     if (this.#surfacesAt(at.x, at.z, clock).some(({ floor }) => floor === at.floor)) return at;
     return { ...at, floor: this.under(at.x, this.levelOf(at, clock), at.z, clock).floor };
   }
 
-  #stride(at: Standing, rotY: number, across: number, out: number, clock: number): Standing {
+  #stride(at: Foothold, rotY: number, across: number, out: number, clock: number): Foothold {
     for (const [a, o] of [[across, out], [across, 0], [0, out]] as const) {
       const { x, z } = toWorldSpot({ ...at, rotY }, a, o);
       const next = this.#stepOnto(at, x, z, rotY, clock);
@@ -173,7 +174,7 @@ export class Floors {
     return surfaces;
   }
 
-  #stepOnto(from: Standing, x: number, z: number, rotY: number, clock: number): Standing | null {
+  #stepOnto(from: Foothold, x: number, z: number, rotY: number, clock: number): Foothold | null {
     const level = this.levelOf(from, clock);
     const reachable = this.#surfacesAt(x, z, clock).filter(({ floor, y }) => floor === from.floor || Math.abs(y - level) <= STEP);
     const [next] = reachable.toSorted((a, b) => b.y - a.y || b.floor - a.floor);
