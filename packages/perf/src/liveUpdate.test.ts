@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -13,7 +14,11 @@ const webDir = fileURLToPath(new URL("../../web", import.meta.url));
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "t3-office-live-update-"));
 const live = path.join(root, "live");
 const screenshots = process.env.LIVE_UPDATE_SCREENSHOTS;
+const DISCORD_HOST = "1.discordsays.com";
 let browser: Browser;
+let port: number;
+let proxy: http.Server;
+let officeUrl: string;
 
 function findChrome(): string {
   const cache = path.join(os.homedir(), ".cache/ms-playwright");
@@ -70,24 +75,51 @@ async function freePort(): Promise<number> {
   return port;
 }
 
+async function startDiscordProxy(): Promise<http.Server> {
+  const forward = ({ url, method, headers }: http.IncomingMessage) =>
+    http.request({ port, host: "127.0.0.1", path: url!.replace(/^\/\.proxy/, ""), method, headers });
+  const server = http.createServer((request, response) => {
+    const forwarded = forward(request).on("response", (answer) => {
+      response.writeHead(answer.statusCode!, answer.headers);
+      answer.pipe(response);
+    });
+    forwarded.on("error", () => response.destroy());
+    request.pipe(forwarded);
+  });
+  server.on("upgrade", (request, socket) => {
+    const forwarded = forward(request).on("upgrade", ({ rawHeaders }, officeSocket) => {
+      const headers = rawHeaders.map((value, index) => (index % 2 === 0 ? `${value}: ` : `${value}\r\n`));
+      socket.write(`HTTP/1.1 101 Switching Protocols\r\n${headers.join("")}\r\n`);
+      officeSocket.on("error", () => socket.destroy()).pipe(socket);
+      socket.on("error", () => officeSocket.destroy()).pipe(officeSocket);
+    });
+    forwarded.on("error", () => socket.destroy()).end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return server;
+}
+
 beforeAll(async () => {
   execFileSync(process.execPath, [
     path.join(webDir, "node_modules/vite/bin/vite.js"),
     ...["build", webDir, "--outDir", live, "--emptyOutDir", "--logLevel", "error"],
   ], { env: { ...process.env, NODE_ENV: "production" } });
+  port = await freePort();
+  proxy = await startDiscordProxy();
+  officeUrl = `http://${DISCORD_HOST}:${(proxy.address() as net.AddressInfo).port}`;
   browser = await chromium.launch({
     executablePath: findChrome(),
-    args: ["--headless=new", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--mute-audio", "--disable-features=LocalNetworkAccessChecks"],
+    args: ["--headless=new", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--mute-audio", "--disable-features=LocalNetworkAccessChecks", `--host-resolver-rules=MAP ${DISCORD_HOST} 127.0.0.1`, `--unsafely-treat-insecure-origin-as-secure=${officeUrl}`, "--allow-running-insecure-content"],
   });
 }, 120_000);
 
 afterAll(async () => {
   await browser.close();
+  proxy.close();
   fs.rmSync(root, { recursive: true, force: true });
 }, 60_000);
 
 it("keeps an open Activity in place while the frontend and then the server are replaced", { timeout: 300_000 }, async () => {
-  const port = await freePort();
   const start = () =>
     startOfficeServer({
       port,
@@ -100,7 +132,7 @@ it("keeps an open Activity in place while the frontend and then the server are r
   const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
   page.setDefaultTimeout(120_000);
   await page.route("https://discord.com/office", (route) =>
-    route.fulfill({ contentType: "text/html", body: FAKE_DISCORD(`http://127.0.0.1:${port}`) }),
+    route.fulfill({ contentType: "text/html", body: FAKE_DISCORD(officeUrl) }),
   );
   await page.route("**/api/discord/config", (route) =>
     route.fulfill({ json: { enabled: true, clientId: "1" } }),
