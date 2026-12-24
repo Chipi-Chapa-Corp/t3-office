@@ -80,6 +80,7 @@ import {
 import { AgentSpeechConsent, AgentSpeechControl } from "./components/AgentSpeechControl.tsx";
 import { BuildDock } from "./components/BuildDock.tsx";
 import { ProjectPicker } from "./components/ChoiceDialog.tsx";
+import { LookButton } from "./components/LookButton.tsx";
 import { ProviderLogo } from "./components/ProviderLogos.tsx";
 import { WorldBubblesOverlay } from "./components/WorldBubblesOverlay.tsx";
 import { WorldComposer } from "./components/WorldComposer.tsx";
@@ -111,6 +112,7 @@ import { layoutLookKey, layoutShapeKey } from "./lib/layoutKeys.ts";
 import { reuseUnchanged } from "./lib/reuseUnchanged.ts";
 import { preloadFurnitureThumbAtlas } from "./lib/furniture3d.ts";
 import { AuthRequiredError, BrowserIdentityProvider } from "./lib/identity.ts";
+import { rememberOwnLook } from "./lib/people/ownLook.ts";
 import { isDiscordActivity, withBasePath } from "./lib/appUrl.ts";
 import {
   applyEditableSelectionShortcut,
@@ -145,6 +147,7 @@ const MiniGameQTE = lazy(() =>
 const MediaLightbox = lazy(() =>
   import("./components/RoomMediaWall.tsx").then((m) => ({ default: m.MediaLightbox })),
 );
+const Wardrobe = lazy(() => import("./components/Wardrobe.tsx").then((m) => ({ default: m.Wardrobe })));
 const RideShop = lazy(() =>
   import("./components/FurnitureShop.tsx").then((m) => ({ default: m.RideShop })),
 );
@@ -284,6 +287,7 @@ export function App() {
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const [graphicsLife, setGraphicsLife] = useState(0);
   const [identityReady, setIdentityReady] = useState(false);
   const [identityFailed, setIdentityFailed] = useState<string | null>(null);
   const [authLoginPrompt, setAuthLoginPrompt] = useState<{
@@ -292,6 +296,10 @@ export function App() {
   } | null>(null);
   const [identity, setIdentity] = useState<RoomIdentity | null>(null);
   const [nameInput, setNameInput] = useState("");
+  const [selfLook, setSelfLook] = useState<string | null>(null);
+  const [showWardrobe, setShowWardrobe] = useState(false);
+  const [isNewToWardrobe, setNewToWardrobe] = useState(false);
+  const [isPlaying, setPlaying] = useState(false);
   const [selfId, setSelfId] = useState<string | null>(null);
   const [selfActiveZoneId, setSelfActiveZoneId] = useState<string | null>(null);
   const [activeZoneOccupants, setActiveZoneOccupants] = useState(0);
@@ -511,10 +519,13 @@ export function App() {
     setSceneReady(true);
   }, []);
 
-  const reportLaunch = useCallback(() => {
+  const startPlaying = useCallback(() => {
+    setPlaying(true);
     const timings = takeLaunchTimings(serverClockOffsetRef.current);
     if (timings) clientRef.current?.send({ type: "launch_timings", timings });
   }, []);
+
+  const noticeWardrobe = useCallback(() => clientRef.current?.send({ type: "wardrobe_noticed" }), []);
 
   const showError = useCallback((message: string) => {
     setErrorToast(message);
@@ -634,10 +645,15 @@ export function App() {
   }, [showAddThreadMenu]);
 
   useEffect(() => {
+    if (selfLook !== null) rememberOwnLook(selfLook);
+  }, [selfLook]);
+
+  useEffect(() => {
     if (!identityReady) return;
     const syncUiFromAvatarStore = () => {
       const sid = selfIdRef.current;
       const self = sid ? avatarStore.get(sid) : null;
+      if (self) setSelfLook(self.look);
       const nextZone = self?.activeZoneId ?? null;
       if (nextZone !== selfZoneRef.current) {
         selfZoneRef.current = nextZone;
@@ -738,6 +754,7 @@ export function App() {
           avatarStore.setAll(msg.avatars);
           thingStore.setAll(msg.things);
           syncUiFromAvatarStore();
+          setNewToWardrobe(msg.isNewToWardrobe);
           receive(receivedHostsRef, msg.hosts, setHosts);
           receive(receivedThreadsRef, msg.threads, setThreads);
           receive(receivedAvailableThreadsRef, msg.availableThreads, setAvailableThreads);
@@ -1594,8 +1611,8 @@ export function App() {
     clientRef.current?.send(request);
   }, []);
 
-  const handleHitByCar = useCallback(() => {
-    clientRef.current?.send({ type: "hit_by_car" });
+  const handleHitByCar = useCallback((fallsForward: boolean) => {
+    clientRef.current?.send({ type: "hit_by_car", fallsForward });
   }, []);
 
   const handlePlaceFurniture = useCallback(
@@ -2398,11 +2415,14 @@ export function App() {
       <div className="workspace">
         <div className="stage-container">
           <OfficeScene3D
+            key={graphicsLife}
+            onGraphicsRestored={() => setGraphicsLife((life) => life + 1)}
             needsCursor={
               buildMode ||
               showAddThreadMenu ||
               showQuickLaunch ||
               showHostModal ||
+              showWardrobe ||
               expandedChatOpen ||
               Boolean(menuItem || activeMiniGame || activeStand || mediaLightbox)
             }
@@ -2594,6 +2614,13 @@ export function App() {
               <Armchair size={18} />
               <span>Build</span>
             </button>
+
+            <LookButton
+              isInviting={isPlaying && isNewToWardrobe}
+              onInvited={noticeWardrobe}
+              isDisabled={selfLook === null}
+              onOpen={() => setShowWardrobe(true)}
+            />
 
             <span className="hud-divider" />
 
@@ -3217,6 +3244,16 @@ export function App() {
         </div>
       )}
 
+      {showWardrobe && selfLook !== null && (
+        <Suspense fallback={null}>
+          <Wardrobe
+            lookCode={selfLook}
+            onChange={(look) => clientRef.current?.send({ type: "change_look", look })}
+            onClose={() => setShowWardrobe(false)}
+          />
+        </Suspense>
+      )}
+
       {showHostModal && (
         <Suspense fallback={null}>
           <HostModal
@@ -3279,7 +3316,7 @@ export function App() {
         connected={connected}
         joined={joined}
         sceneReady={sceneReady}
-        onFinished={reportLaunch}
+        onFinished={startPlaying}
         blockedByJoinModal={blockedByJoinModal}
       />
 

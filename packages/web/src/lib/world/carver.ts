@@ -233,6 +233,30 @@ export class Carver {
     this.#emit(place(at, finish.turn, finish.stretch), color, finish);
   }
 
+  plate(outline: readonly (readonly [number, number])[], height: number, at: Vec, color: number, bevel = 0, finish: Finish = {}): void {
+    const count = outline.length;
+    const [cx, cy] = [0, 1].map((axis) => outline.reduce((sum, point) => sum + point[axis]!, 0) / count) as [number, number];
+    const levels = bevel > 0 ? [[bevel, 0], [0, bevel], [0, height - bevel], [bevel, height]] as const : [[0, 0], [0, height]] as const;
+    draft.clear();
+    for (const [inset, z] of levels) {
+      for (const [x, y] of outline) {
+        const share = 1 - inset / (Math.hypot(x - cx, y - cy) || 1);
+        draft.point(cx + (x - cx) * share, cy + (y - cy) * share, z);
+      }
+    }
+    for (let level = 1; level < levels.length; level += 1) join((level - 1) * count, level * count, count);
+    for (const [z, ring, isTop] of [[0, 0, false], [height, (levels.length - 1) * count, true]] as const) {
+      const middle = draft.point(cx, cy, z);
+      for (let i = 0; i < count; i += 1) {
+        const [a, b] = [ring + i, ring + ((i + 1) % count)];
+        if (isTop) draft.triangle(middle, a, b);
+        else draft.triangle(middle, b, a);
+      }
+    }
+    draft.faceOutward();
+    this.#emit(place(at, finish.turn), color, finish);
+  }
+
   cylinder(radius: number, height: number, at: Vec, color: number, bevel = 0, sides = 16, finish: Finish = {}): void {
     const b = Math.min(bevel, height * 0.45, radius * 0.9);
     this.lathe([[radius - b, 0], [radius - b * 0.3, b * 0.3], [radius, b], [radius, height - b], [radius - b * 0.3, height - b * 0.3], [radius - b, height]], at, color, sides, finish);

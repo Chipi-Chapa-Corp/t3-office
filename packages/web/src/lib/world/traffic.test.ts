@@ -1,3 +1,4 @@
+import { type Collider, createCollider, WORLD_SCALE } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
 import { drive } from "../driving.ts";
 import { type CityFrame, planCity } from "./cityPlan.ts";
@@ -24,18 +25,19 @@ const plan = planCity(FRAME, UNPAINTED);
 const lane = plan.streets.lanes[0]!;
 const kerbs = Object.values(plan.streets.bays).flatMap((bay) => bay.spots.map((along) => spotOnLane(plan.streets.lanes[bay.lane]!, along, 0)));
 const isAtKerb = (x: number, z: number) => kerbs.some((kerb) => Math.hypot(kerb.x - x, kerb.z - z) < 11);
+const NOTHING: readonly Collider[] = [];
 const AWAY = { x: 0, z: 0 };
 const person = (x: number, z: number) => ({ x, z, yaw: 0, speed: 0, halfLength: 0.3 });
 
 function open(clock: number, people: readonly ReturnType<typeof person>[] = []): Traffic {
   const traffic = new Traffic(plan);
-  for (let i = 0; traffic.cars.length === 0; i += 1) traffic.step(clock, AWAY, people, []);
+  for (let i = 0; traffic.cars.length === 0; i += 1) traffic.step(clock, AWAY, { people, vehicles: [], things: NOTHING });
   return traffic;
 }
 
-function run(traffic: Traffic, from: number, seconds: number, people: readonly ReturnType<typeof person>[], watch = (_time: number) => {}): number {
+function run(traffic: Traffic, from: number, seconds: number, people: readonly ReturnType<typeof person>[], watch = (_time: number) => {}, things: readonly Collider[] = NOTHING): number {
   for (let frame = 1; frame <= seconds / STEP; frame += 1) {
-    traffic.step(from + frame * STEP, AWAY, people, []);
+    traffic.step(from + frame * STEP, AWAY, { people, vehicles: [], things });
     watch(from + frame * STEP);
   }
   return from + seconds;
@@ -67,6 +69,24 @@ describe("city traffic", () => {
     expect(closest).toBeGreaterThan(0.2);
     const evening = run(blocked, later, 200, []);
     expectSameStreets(blocked, open(evening), 0.6);
+  });
+
+  it.each([["across", Math.PI / 2], ["along", 0]])("drives around a bicycle that lies %s the lane without touching it or oncoming cars", (_, yaw) => {
+    const traffic = open(NOON);
+    const bicycle = { x: lane.fixed - 0.5, z: FRAME.hallZ, yaw, halfLength: 0.7, halfWidth: 0.2 };
+    const things = [createCollider(bicycle.x / WORLD_SCALE, bicycle.z / WORLD_SCALE, 0.2 / WORLD_SCALE, 0.7 / WORLD_SCALE, 0.5, yaw)];
+    const passed = new Set<unknown>();
+    run(traffic, NOON, 150, [], () => {
+      for (const [i, car] of traffic.cars.entries()) {
+        if (Math.hypot(car.x - bicycle.x, car.z - bicycle.z) < 9) {
+          expect(gapBetween(car, bicycle)).toBeGreaterThan(0);
+          for (const other of traffic.cars.slice(i + 1)) expect(gapBetween(car, other)).toBeGreaterThan(-0.05);
+        }
+        if (Math.abs(car.x - lane.fixed) < 3 && Math.abs(car.z - bicycle.z) < 1 && Math.cos(car.yaw) > 0.7) passed.add(car);
+      }
+    }, things);
+    expect(passed.size).toBeGreaterThan(3);
+    expect(traffic.cars.length).toBeLessThan(32);
   });
 
   it("stops for somebody who waits at a crossing, but not for ever", () => {

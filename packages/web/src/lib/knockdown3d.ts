@@ -5,7 +5,8 @@ import { HIP_LOCAL_Y, HIP_ON_FLOOR } from "./janitorKnockout3d.ts";
 import { movePlayer } from "./playerMotion.ts";
 
 const FALL_SECONDS = 0.3;
-const GET_UP_MS = 350;
+const SOMERSAULT_SECONDS = 0.55;
+export const GET_UP_MS = 350;
 export const BODY_REACH = 0.8 / WORLD_SCALE;
 export const BODY_END_RADIUS = 0.24 / WORLD_SCALE;
 const NUDGE_SPEED = 3 / WORLD_SCALE;
@@ -17,12 +18,27 @@ export interface LyingBody {
   readonly angle: number;
 }
 
-export function stepFallen(fallen: number, stunLeftMs: number, dt: number): number {
-  const change = dt / FALL_SECONDS;
-  return stunLeftMs > GET_UP_MS ? Math.min(1, fallen + change) : Math.max(0, fallen - change);
+export function stepFallen(fallen: number, stunLeftMs: number, fallsForward: boolean, dt: number): number {
+  return stunLeftMs > GET_UP_MS ? Math.min(1, fallen + dt / (fallsForward ? SOMERSAULT_SECONDS : FALL_SECONDS)) : Math.max(0, fallen - dt / FALL_SECONDS);
 }
 
-export function layDown(bodyPivot: THREE.Object3D, fallen: number): void {
+export function getFallYaw(vx: number, vz: number, fallsForward: boolean): number {
+  return fallsForward ? Math.atan2(vx, vz) : Math.atan2(-vx, -vz);
+}
+
+function somersault({ rotation, position }: THREE.Object3D, share: number): void {
+  rotation.x += (Math.PI * 1.5 - rotation.x) * share;
+  const hipY = position.y + HIP_LOCAL_Y;
+  const reach = -HIP_LOCAL_Y * Math.sin(rotation.x);
+  position.set(
+    Math.sin(rotation.y) * reach,
+    hipY + (HIP_ON_FLOOR - hipY) * share - HIP_LOCAL_Y * Math.cos(rotation.x),
+    Math.cos(rotation.y) * reach,
+  );
+}
+
+export function layDown(bodyPivot: THREE.Object3D, fallen: number, isSomersault: boolean): void {
+  if (isSomersault) return somersault(bodyPivot, fallen);
   const share = fallen * fallen * (3 - 2 * fallen);
   const tilt = (share * Math.PI) / 2;
   const reach = HIP_LOCAL_Y * Math.sin(tilt);

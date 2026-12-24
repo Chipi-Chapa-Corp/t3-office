@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
+import type { SceneRenderer } from "../render/gl/sceneRenderer.ts";
+import { FullScreenQuad, Pass } from "../render/gl/screenPasses.ts";
 import type { LightField } from "./lightField.ts";
 import { type Sky, SKY_GLSL } from "./sky.ts";
 import { THEME } from "./theme.ts";
@@ -166,7 +167,7 @@ export class PaintPass extends Pass {
     u.uTime!.value = timeSec;
   }
 
-  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
+  override render(renderer: SceneRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
     const u = this.material.uniforms;
     const { width, height } = readBuffer;
     (u.uTexel!.value as THREE.Vector2).set(1 / width, 1 / height);
@@ -181,6 +182,5 @@ export class PaintPass extends Pass {
 
   override dispose(): void {
     this.material.dispose();
-    this.#quad.dispose();
   }
 }

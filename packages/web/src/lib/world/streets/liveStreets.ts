@@ -1,5 +1,7 @@
 import { type Lead, type MovingPose, drive } from "../../driving.ts";
+import type { Collider } from "@t3-office/protocol";
 import type { Quad } from "../plan.ts";
+import { Detours, mustWait, roomToWait } from "./detours.ts";
 import { CrossingWatch, findHazards, findSpans, type Hazard, type Span, toHazards } from "./hazards.ts";
 import type { Route } from "./route.ts";
 import { advance, asideFor, type Build, findTraffic, isBarred, isStanding, type Mover } from "./rules.ts";
@@ -30,6 +32,13 @@ export interface Driven {
   isLate: boolean;
   braking: number;
   aside: number;
+  isPassing: boolean;
+}
+
+export interface Surroundings {
+  readonly people: readonly MovingPose[];
+  readonly vehicles: readonly MovingPose[];
+  readonly things: readonly Collider[];
 }
 
 type Occupied = Driven & { mover: Mover };
@@ -49,6 +58,7 @@ export class LiveStreets {
   readonly #roster: Roster;
   readonly #timetable: Timetable;
   readonly #watch: CrossingWatch;
+  readonly #detours: Detours;
   readonly #spans = new Map<Route, readonly Span[]>();
   #recordings: readonly (Recording | null)[] | null = null;
   #time = Number.NEGATIVE_INFINITY;
@@ -60,7 +70,8 @@ export class LiveStreets {
     this.#roster = planServices(streets);
     this.#timetable = new Timetable(streets, this.#roster.services);
     this.#watch = new CrossingWatch(streets.plan.crossings);
-    this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, isLate: false, braking: 0, aside: 0 }));
+    this.#detours = new Detours(roads);
+    this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, isLate: false, braking: 0, aside: 0, isPassing: false }));
   }
 
   visit(bay: BayName): Visit | null {
@@ -80,9 +91,10 @@ export class LiveStreets {
     }
   }
 
-  follow(clockSec: number, people: readonly MovingPose[], vehicles: readonly MovingPose[]): void {
+  follow(clockSec: number, { people, vehicles, things }: Surroundings): void {
     if (!this.#recordings) this.#rehearse();
     if (!this.#recordings) return;
+    this.#detours.look(things);
     const hazards = toHazards([...people, ...vehicles], this.#roads);
     const hasJumped = Math.abs(clockSec - this.#clock) > LONGEST_GAP;
     this.#clock = clockSec;
@@ -115,6 +127,9 @@ export class LiveStreets {
       const reading = recording.read(since);
       const before = mover.speed;
       const leads: Lead[] = [...findHazards(mover, hazards), ...(this.#watch.isBusy ? this.#watch.findStops(mover, this.#spansOf(service.route)) : [])];
+      const detour = this.#detours.find(mover);
+      vehicle.isPassing = detour !== null && (vehicle.isPassing || !mustWait(detour, mover, movers)) && detour.share > 0;
+      if (detour && !vehicle.isPassing && mustWait(detour, mover, movers)) leads.push({ room: Math.max(0, roomToWait(detour)), speed: 0 });
       if (late.length > 0) leads.push(...findTraffic(mover, late), ...isBarred(this.#streets, mover, late));
       const isHeld = isOver || (leads.length > 0 && isHeldBack(mover, reading, leads, dt));
       vehicle.isLate ||= isHeld && !isOver;
@@ -128,7 +143,7 @@ export class LiveStreets {
       }
       if (!vehicle.isLate) Object.assign(mover, reading, { segment: service.route.segmentAt(reading.at) });
       vehicle.braking = (before - mover.speed) / dt;
-      vehicle.aside = asideFor(mover, movers);
+      vehicle.aside = detour && vehicle.isPassing ? detour.aside * detour.share : asideFor(mover, movers);
       if (mover.at >= service.route.path.length - 0.1 || (isOver && !vehicle.isLate)) (vehicle as Driven).mover = null;
     }
   }

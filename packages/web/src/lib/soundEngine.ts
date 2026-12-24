@@ -1,6 +1,8 @@
 import { DEFAULT_VINYL_TRACK_ID, type VinylTrackId } from "@t3-office/protocol";
-import { withBasePath } from "./appUrl.ts";
+import { publicAssetUrl } from "./appUrl.ts";
 import { pageValue, setPageValue } from "./pageState.ts";
+import { Instruments } from "./guitar/instruments.ts";
+import type { Signal } from "./guitar/phrase.ts";
 import { ringShopBell } from "./shopBell.ts";
 
 const RAIN_SAMPLE_PATH = "/sounds/rain_asmr.ogg";
@@ -228,6 +230,7 @@ export class OfficeSoundEngine {
   #muted = loadAudioMuted();
   readonly #masterVolumeFollowers = new Set<(volume: number) => void>();
   #volumes: AudioMixerVolumes = loadAudioMixerVolumes();
+  readonly #instruments = new Instruments();
   #masterGain: GainNode | null = null;
   #weatherBus: GainNode | null = null;
   #musicBus: GainNode | null = null;
@@ -732,7 +735,7 @@ export class OfficeSoundEngine {
 
   #resolveSampleUrl(path: string): string {
     if (typeof window !== "undefined" && window.location) {
-      return withBasePath(path);
+      return publicAssetUrl(path);
     }
     return path;
   }
@@ -2533,6 +2536,15 @@ export class OfficeSoundEngine {
     });
   }
 
+  playInstrument(id: string, phrase: Promise<Signal>, loudness: number): void {
+    const ctx = this.#activeContext();
+    if (ctx) void this.#instruments.play(ctx, id, phrase, loudness, (node) => this.#routeOutput(node, true));
+  }
+
+  hushInstrument(id: string): void {
+    this.#instruments.hush(id);
+  }
+
   playShopBell(volume: number): void {
     const ctx = this.#activeContext();
     if (ctx) this.#routeOutput(ringShopBell(ctx, volume), true);
@@ -3548,6 +3560,23 @@ export class OfficeSoundEngine {
         this.#playTone({ ctx, type: "sine", start, duration: ring, freqStart: partial, peak: 0.13 * share * loudness, attack: 0.002, reverb: true });
       }
     }
+  }
+
+  playBicycleClatter(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    const start = ctx.currentTime;
+    for (const [i, frequency] of [310, 742, 1180, 1935, 2890].entries()) {
+      const strike = start + i * 0.018 + Math.random() * 0.02;
+      this.#playTone({ ctx, type: "triangle", start: strike, duration: 0.1 + Math.random() * 0.16, freqStart: frequency * (0.92 + Math.random() * 0.16), peak: (0.12 - i * 0.017) * loudness, attack: 0.001, reverb: true });
+    }
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start, duration: 0.09, freqStart: 2400, freqEnd: 900, q: 0.8, peak: 0.16 * loudness, attack: 0.001, reverb: true });
+  }
+
+  playMetalScrape(loudness: number): void {
+    const ctx = this.#activeContext();
+    if (!ctx || !this.#whiteNoiseBuffer) return;
+    this.#playFilteredNoise({ ctx, buffer: this.#whiteNoiseBuffer, filterType: "bandpass", start: ctx.currentTime, duration: 0.09, freqStart: 3100 + Math.random() * 900, freqEnd: 2600, q: 5, peak: 0.09 * loudness, attack: 0.012, reverb: false });
   }
 
   playBite(loudness: number): void {

@@ -1,5 +1,6 @@
-import type { Collider, LeftPlace, ThingSpot } from "@t3-office/protocol";
+import { type Collider, FLIGHT_STEP_MS, type LeftPlace, type ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
+import { ColliderField } from "../colliderField.ts";
 import type { Kit } from "../world/kit.ts";
 import { KitBatch } from "../world/kitBatch.ts";
 import type { Placement } from "../world/plan.ts";
@@ -7,11 +8,15 @@ import { moveSpot, type ThingAreas } from "./areas.ts";
 import { paintOf, specOf } from "./catalog.ts";
 import { homeSpot } from "./homes.ts";
 import { collideThing, matrixOf, restingAs } from "./spots.ts";
-import { AT_REST, type ThingHome, type ThingMotion, type ThingSpec } from "./thing.ts";
+import { AT_REST, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
 import type { ThingStore } from "./thingStore.ts";
 
 const HARDEST_KNOCK = 9;
 const SOFTEST_KNOCK = 1.4;
+const SLOWEST_SCRAPE = 1.6;
+const FASTEST_SCRAPE = 8;
+const LEVEL = 0.5;
+const STEPS_PER_SECOND = 1000 / FLIGHT_STEP_MS;
 
 export interface FoundThing {
   readonly id: string;
@@ -33,8 +38,13 @@ interface FlyingThing {
   readonly first: number;
   readonly path: readonly ThingSpot[];
   readonly spot: { at: [number, number, number]; turn: [number, number, number, number] };
-  knocked: number;
+  readonly end: ThingMotion;
+  heard: number;
+  isSettled: boolean;
 }
+
+export type Bump = Extract<ThingMoment, "knock" | "scrape">;
+export type OnBump = (thing: Pick<FoundThing, "spec" | "spot">, bump: Bump, strength: number) => void;
 
 export interface Carriage {
   readonly matrix: THREE.Matrix4;
@@ -61,7 +71,7 @@ function follow({ path, spot }: FlyingThing, age: number): void {
 function knockAt(path: readonly ThingSpot[], i: number): number {
   const [a, b, c] = [path[i - 1], path[i], path[i + 1]];
   if (!a || !b || !c) return 0;
-  const change = [0, 1, 2].map((axis) => (c.at[axis]! - b.at[axis]! - (b.at[axis]! - a.at[axis]!)) * 20);
+  const change = [0, 1, 2].map((axis) => (c.at[axis]! - b.at[axis]! - (b.at[axis]! - a.at[axis]!)) * STEPS_PER_SECOND);
   return Math.hypot(...change);
 }
 
@@ -69,21 +79,21 @@ export class ThingStage {
   readonly root = new THREE.Group();
   readonly #store: ThingStore;
   readonly #carriageOf: (avatarId: string, id: string) => Carriage | null;
-  readonly #onKnock: (thing: Pick<FoundThing, "spec" | "spot">, strength: number) => void;
+  readonly #onBump: OnBump;
   #homes: readonly ThingHome[] = [];
   #areas: ThingAreas | null = null;
-  #homeBatch: { readonly batch: KitBatch; readonly first: number } | null = null;
+  readonly #shelves = new Map<string, { readonly batch: KitBatch; readonly index: number }>();
   #moved: KitBatch | null = null;
   #resting: readonly FoundThing[] = [];
   #flying: readonly FlyingThing[] = [];
   #carried: readonly CarriedThing[] = [];
-  #colliders: readonly Collider[] = [];
+  #colliders = new ColliderField([]);
   #drawn: { readonly version: number; readonly kit: Kit | null } | null = null;
 
-  constructor(store: ThingStore, carriageOf: (avatarId: string, id: string) => Carriage | null, onKnock: (thing: Pick<FoundThing, "spec" | "spot">, strength: number) => void) {
+  constructor(store: ThingStore, carriageOf: (avatarId: string, id: string) => Carriage | null, onBump: OnBump) {
     this.#store = store;
     this.#carriageOf = carriageOf;
-    this.#onKnock = onKnock;
+    this.#onBump = onBump;
     this.root.userData.staticWorld = true;
   }
 
@@ -91,7 +101,7 @@ export class ThingStage {
     return [...this.#resting, ...this.#flying.map(({ id, spec, spot }) => ({ id, spec, spot, colliders: [] }))];
   }
 
-  get colliders(): readonly Collider[] {
+  get colliders(): ColliderField {
     return this.#colliders;
   }
 
@@ -101,8 +111,8 @@ export class ThingStage {
     this.#drawn = null;
   }
 
-  attachHomes(batch: KitBatch, first: number): void {
-    this.#homeBatch = { batch, first };
+  attachHomes(homes: readonly ThingHome[], batch: KitBatch, first: number): void {
+    homes.forEach(({ id }, i) => this.#shelves.set(id, { batch, index: first + i }));
     this.#drawn = null;
   }
 
@@ -112,14 +122,16 @@ export class ThingStage {
     this.#drawn = { version, kit };
     const resting: FoundThing[] = [];
     const flying: FlyingThing[] = [];
+    const landed: FoundThing[] = [];
     const carried: CarriedThing[] = [];
     const placements: Placement[] = [];
     const still: { readonly spec: ThingSpec; readonly first: number; readonly place: THREE.Matrix4; readonly motion: ThingMotion }[] = [];
-    this.#homes.forEach((home, i) => {
+    for (const home of this.#homes) {
       const isHome = this.#store.get(home.id) === null;
-      this.#homeBatch?.batch.setVisible(this.#homeBatch.first + i, isHome);
+      const shelf = this.#shelves.get(home.id);
+      shelf?.batch.setVisible(shelf.index, isHome);
       if (isHome) resting.push(this.#rest(home.id, specOf(home.id)!, homeSpot(home)));
-    });
+    }
     for (const [id, { place, step }] of this.#store.entries()) {
       const spec = specOf(id);
       if (!spec || place.type === "gone") continue;
@@ -132,9 +144,13 @@ export class ThingStage {
       }
       const spot = this.#locate(place, place.spot);
       if (!spot) continue;
-      if (place.flight && this.#store.flightAge(id) < place.flight.length - 1) {
+      const age = place.flight ? this.#store.flightAge(id) : Infinity;
+      const landsAt = (place.flight?.length ?? 1) - 1;
+      if (place.flight && age < landsAt + spec.afloat.seconds * STEPS_PER_SECOND) {
         const path = place.flight.map((point) => this.#locate(place, point)!);
-        flying.push({ id, spec, first, path, spot: { at: [...spot.at], turn: [...spot.turn] }, knocked: Math.floor(this.#store.flightAge(id)) });
+        const isSettled = age >= landsAt;
+        flying.push({ id, spec, first, path, spot: { at: [...spot.at], turn: [...spot.turn] }, end: restingAs(spot, spec).motion, heard: Math.floor(age), isSettled });
+        if (isSettled) landed.push(this.#rest(id, spec, spot));
         lie(AT_REST);
         continue;
       }
@@ -146,7 +162,7 @@ export class ThingStage {
     this.#resting = resting;
     this.#flying = flying;
     this.#carried = carried;
-    this.#colliders = resting.flatMap(({ colliders }) => colliders);
+    this.#colliders = new ColliderField([...resting, ...landed].flatMap(({ colliders }) => colliders));
     if (kit) this.#draw(kit, placements);
     for (const { spec, first, place, motion } of still) this.#pose(spec, first, place, motion);
     this.animate();
@@ -160,10 +176,12 @@ export class ThingStage {
     }
     for (const thing of this.#flying) {
       const age = this.#store.flightAge(thing.id);
-      follow(thing, age);
-      this.#pose(thing.spec, thing.first, matrixOf(thing.spot), AT_REST);
-      this.#hearKnocks(thing, age);
-      if (age >= thing.path.length - 1) this.#drawn = null;
+      const landsAt = thing.path.length - 1;
+      const { seconds, motion } = thing.spec.afloat;
+      follow(thing, Math.min(age, landsAt));
+      this.#pose(thing.spec, thing.first, matrixOf(thing.spot), motion(age / STEPS_PER_SECOND, thing.end));
+      this.#hearBumps(thing, age);
+      if (age >= landsAt + (thing.isSettled ? seconds * STEPS_PER_SECOND : 0)) this.#drawn = null;
     }
     return this.#carried.length + this.#flying.length > 0;
   }
@@ -172,10 +190,16 @@ export class ThingStage {
     this.#moved?.dispose();
   }
 
-  #hearKnocks(thing: FlyingThing, age: number): void {
-    for (; thing.knocked < Math.min(age, thing.path.length); thing.knocked += 1) {
-      const strength = knockAt(thing.path, thing.knocked);
-      if (strength > SOFTEST_KNOCK && strength > knockAt(thing.path, thing.knocked + 1)) this.#onKnock(thing, Math.min(1, strength / HARDEST_KNOCK));
+  #hearBumps(thing: FlyingThing, age: number): void {
+    const { path, spec } = thing;
+    for (; thing.heard < Math.min(age, path.length); thing.heard += 1) {
+      const strength = knockAt(path, thing.heard);
+      if (strength > SOFTEST_KNOCK && strength > knockAt(path, thing.heard + 1)) this.#onBump(thing, "knock", Math.min(1, strength / HARDEST_KNOCK));
+      const [now, next] = [path[thing.heard], path[thing.heard + 1]];
+      if (spec.body.type !== "rigid" || !spec.body.sparks || !now || !next) continue;
+      const slide = Math.hypot(next.at[0] - now.at[0], next.at[2] - now.at[2]) * STEPS_PER_SECOND;
+      const rise = Math.abs(next.at[1] - now.at[1]) * STEPS_PER_SECOND;
+      if (slide > SLOWEST_SCRAPE && rise < LEVEL) this.#onBump(thing, "scrape", Math.min(1, slide / FASTEST_SCRAPE));
     }
   }
 

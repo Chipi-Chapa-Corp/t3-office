@@ -6,7 +6,7 @@ import { Delivery } from "./delivery.ts";
 import type { Kit } from "./kit.ts";
 import type { Placement } from "./plan.ts";
 import { seeded } from "./random.ts";
-import { type Driven, LiveStreets } from "./streets/liveStreets.ts";
+import { type Driven, LiveStreets, type Surroundings } from "./streets/liveStreets.ts";
 import { isStanding, lightFor, type Phase } from "./streets/rules.ts";
 import { Streets } from "./streets/streets.ts";
 import { kindOf, PORTER, SIGNAL_LAMPS, TRAM, TRAM_COUPLING, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS } from "./vehicles/catalog.ts";
@@ -179,10 +179,11 @@ export class Traffic {
     return bells;
   }
 
-  step(clockSec: number, listener: { readonly x: number; readonly z: number }, people: readonly MovingPose[], vehicles: readonly MovingPose[]): number {
+  step(clockSec: number, listener: { readonly x: number; readonly z: number }, surroundings: Surroundings): number {
     const dt = Math.min(LONGEST_STEP, Math.max(0, clockSec - this.#clock));
     this.#clock = clockSec;
-    this.#streets.follow(clockSec, people, vehicles);
+    this.#streets.follow(clockSec, surroundings);
+    const { vehicles } = surroundings;
     for (const body of this.#bodies) this.#place(body, dt);
     this.#cars = this.#bodies.flatMap(({ driven, pose }) => (driven.mover ? [pose] : []));
     this.#moveGates(dt, vehicles);

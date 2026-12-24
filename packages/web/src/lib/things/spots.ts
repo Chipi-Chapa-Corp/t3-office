@@ -1,6 +1,7 @@
 import { type Collider, createCollider, type SolidShape, type ThingSpot, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
 import { type SolidProp, WORLD_SOLIDS } from "../world/solids.generated.ts";
+import type { Vec } from "../world/sculptor.ts";
 import type { ThingRest, ThingSpec } from "./thing.ts";
 
 const TILT = new THREE.Euler(0, 0, 0, "YXZ");
@@ -27,7 +28,11 @@ export function restOn({ roll, lift }: ThingRest, { x, y, z, yaw, pitch }: Stanc
 
 export function restingAs({ turn: [x, y, z, w] }: ThingSpot, { rests }: ThingSpec): ThingRest {
   const roll = TILT.setFromQuaternion(turn.set(x, y, z, w)).z;
-  return Object.values(rests).reduce((best, rest) => (Math.abs(rest.roll - roll) < Math.abs(best.roll - roll) ? rest : best));
+  return [rests.put, ...rests.fallen].reduce((best, rest) => (Math.abs(rest.roll - roll) < Math.abs(best.roll - roll) ? rest : best));
+}
+
+export function boxCorners([x, y, z]: Vec, [w, h, d]: Vec): Vec[] {
+  return [-0.5, 0.5].flatMap((i) => [-0.5, 0.5].flatMap((j) => [-0.5, 0.5].map((k): Vec => [x + i * w, y + j * h, z + k * d])));
 }
 
 function collideBox({ x, z, halfW, halfD, round: rim, bottom, top }: SolidShape, spot: ThingSpot, yaw: number): Collider {

@@ -1,17 +1,19 @@
 import type { OfficeLayout, OfficeRoom, PlacedFurniture, Rect } from "@t3-office/protocol";
-import type * as THREE from "three";
+import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { carveThings, specOf } from "../things/catalog.ts";
 import { CARS, FAR, FLEET, GROUND, PORTER, TRAM, TRAM_SECTION, TRAM_TAIL, TWO_WHEELERS } from "./vehicles/catalog.ts";
 import { rigOf } from "./vehicles/rigs.ts";
 import { AT_REST } from "../things/thing.ts";
+import { TREE_FORMS } from "./trees.ts";
 import { planGarden } from "./gardenPlan.ts";
 import { type Kit, unpackKit } from "./kit.ts";
 import { KIT_UNIT } from "./kitFormat.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { Place } from "./place.ts";
-import { UNPAINTED } from "./plan.ts";
+import { SHRUBS, UNPAINTED } from "./plan.ts";
 import { CITY_PROPS } from "./cityProps.ts";
+import { coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { FLORA_RECIPES } from "./flora.ts";
 import { OFFICE_PROPS } from "./officeProps.ts";
 import { PARK_PROPS } from "./parkProps.ts";
@@ -138,6 +140,33 @@ describe("models made by code", () => {
     for (const name of ["bench", "lamp", "tram", "crane", "fountain", "hydrant", "bookcase", "fence"]) {
       expect(volumeOf(kit.get(name)!), name).toBeGreaterThan(0.01);
     }
+  });
+
+  it("get lighter with every level of distance and never point outside their own vertices", () => {
+    for (const name of [...Object.keys(TREE_FORMS), "street_tree", ...SHRUBS]) {
+      const levels = ["", "#mid", "#far"].map((suffix) => kit.get(name + suffix)!);
+      const counts = levels.map((geometry) => geometry.getIndex()!.count / 3);
+      expect(counts[0], name).toBeLessThan(6000);
+      expect(counts[1], name).toBeLessThan(counts[0]!);
+      expect(counts[2], name).toBeLessThan(counts[1]!);
+      for (const geometry of levels) {
+        const index = geometry.getIndex()!;
+        const highest = Array.from({ length: index.count }, (_, i) => index.getX(i)).reduce((most, vertex) => Math.max(most, vertex), 0);
+        expect(highest, name).toBeLessThan(geometry.getAttribute("position").count);
+      }
+    }
+  });
+
+  it("give way only where a tree stands between the camera and the player, the trunk only when it hides them", () => {
+    const eye = new THREE.Vector3(0, 6, 12);
+    const focus = new THREE.Vector3(0, 1, 0);
+    const oakAt = (x: number, z: number) => crownOf(kit.get("oak_a#far")!, new THREE.Matrix4().makeScale(KIT_UNIT, KIT_UNIT, KIT_UNIT).setPosition(x, 0, z));
+    const cover = (x: number, z: number) => [coverOf(oakAt(x, z), eye, focus), trunkCoverOf(oakAt(x, z), eye, focus)];
+    expect(cover(0, 3)).toEqual([1, 1]);
+    expect(cover(1.3, 3)).toEqual([1, 0]);
+    expect(cover(0, -9)).toEqual([0, 0]);
+    expect(cover(9, 4)).toEqual([0, 0]);
+    expect(trunkCoverOf(oakAt(0, -0.3), eye, focus)).toBe(0);
   });
 
   it("are vehicles as long and wide as the traffic believes, standing on the road", () => {

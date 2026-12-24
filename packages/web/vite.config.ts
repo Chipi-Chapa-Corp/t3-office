@@ -20,6 +20,7 @@ function computePublicAssetsHash(publicDir: string): string {
   };
   walk(path.join(publicDir, "models"));
   walk(path.join(publicDir, "textures"));
+  walk(path.join(publicDir, "sounds"));
   return hash.digest("hex").slice(0, 12);
 }
 
@@ -66,6 +67,7 @@ export default defineConfig({
   },
   plugins: [react(), emitFrontendBuildManifest()],
   build: {
+    target: ["chrome110", "edge110", "firefox115", "safari16"],
     rollupOptions: {
       preserveEntrySignatures: "exports-only",
       output: {

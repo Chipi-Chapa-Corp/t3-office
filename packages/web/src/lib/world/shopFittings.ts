@@ -34,10 +34,11 @@ export function furnishShop(shop: Shop): Fitting[] {
   const step = (halfWidth * 2) / units;
   for (let i = 0; i < units; i += 1) stand(pick(stock.back, i), -halfWidth + (i + 0.5) * step, back + 0.22, 0, step / UNIT);
 
+  let hung = 0;
   for (const side of [-1, 1]) {
     const isByDoor = door === (side < 0 ? 0 : cells - 1);
     const count = Math.floor((-back - CORNER - ROW_STARTS[isByDoor ? "besideDoor" : "besideWindow"]) / UNIT);
-    for (let i = 0; i < count; i += 1) stand(pick(stock.side, i), side * (halfWidth - UNIT_DEPTH / 2), back + CORNER + (i + 0.5) * UNIT, (-side * Math.PI) / 2);
+    for (let i = 0; i < count; i += 1, hung += 1) stand(pick(stock.side, hung), side * (halfWidth - UNIT_DEPTH / 2), back + CORNER + (i + 0.5) * UNIT, (-side * Math.PI) / 2);
   }
 
   const ceiling = SHOP.height - SHOP.floor;
