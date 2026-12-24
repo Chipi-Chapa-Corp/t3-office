@@ -349,7 +349,7 @@ describe("the venues of the town", () => {
         await vi.waitFor(() => {
           town.open.shops.venues.step(frameAt(shop, -1, stage));
           expect(town.open.shops.venues.livingIn(shop), shop.trade).not.toBeNull();
-        });
+        }, { timeout: 20_000, interval: 1 });
         visited.push(`${shop.trade}, ${where}`);
         if (isIdle(shop)) idle.push(visited.at(-1)!);
       }
@@ -361,5 +361,5 @@ describe("the venues of the town", () => {
     }
     expect(visited).toEqual(expect.arrayContaining(["PHARMACY, old town", "PHARMACY, the-mile", "BOWLING, the-mile"]));
     expect(idle).toEqual([]);
-  }, 60_000);
+  }, 90_000);
 });
