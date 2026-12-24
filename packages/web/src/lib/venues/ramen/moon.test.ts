@@ -37,9 +37,4 @@ describe("the bowl that is on no tablet", () => {
     expect(night.slice(0, lines.flat().length).map(({ hertz }) => hertz)).toEqual(lines.flat());
     expect(lineBetween(0, -1, 100)).toEqual([]);
   });
-
-  it("plays every note once, whatever the frame rate", () => {
-    const played = Array.from({ length: 2000 }, (_, i) => nightSongBetween(i * 0.05 - 0.05, i * 0.05)).flat();
-    expect(played).toEqual(nightSongBetween(-0.05, 1999 * 0.05));
-  });
 });

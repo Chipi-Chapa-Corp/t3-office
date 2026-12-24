@@ -91,8 +91,8 @@ export class LivingElsewhere {
     const setting = plan.furnish(store.brief!);
     const { pieces, moving, panes, lights, voices, air } = setting;
     this.#setting = setting;
-    const batch = new KitBatch(kit, [...pieces, ...Object.values(moving)].map((piece) => standPiece(STANCE, piece)), "street");
-    const lent = setting.borrowed.length > 0 ? [new KitBatch(borrowed.kit, setting.borrowed.map((piece) => standPiece(STANCE, piece)), "street")] : [];
+    const batch = new KitBatch(kit, [...pieces, ...Object.values(moving)].map((piece) => standPiece(STANCE, piece)), "sheltered");
+    const lent = setting.borrowed.length > 0 ? [new KitBatch(borrowed.kit, setting.borrowed.map((piece) => standPiece(STANCE, piece)), "sheltered")] : [];
     this.#fixtures = [batch, ...lent, glazeRoom(STANCE, panes)];
     this.#shafts = new Shafts(setting.shafts, IN_WORLD);
     this.#hung.position.set(STANCE.x, STANCE.y, STANCE.z);

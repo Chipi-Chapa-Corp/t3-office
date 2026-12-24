@@ -565,7 +565,7 @@ export class ThingStage {
     this.#moved?.dispose();
     this.root.clear();
     this.root.add(this.goods.root);
-    this.#moved = new KitMix(this.goods.kitOf, placements, "street");
+    this.#moved = new KitMix(this.goods.kitOf, placements, "sheltered");
     this.root.add(this.#moved.root);
     this.root.updateMatrixWorld(true);
   }
