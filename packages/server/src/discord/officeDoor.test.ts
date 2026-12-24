@@ -36,7 +36,7 @@ describe("the door to the office in Discord", () => {
     const client = new Client({ intents: [], rest: options });
     openOfficeDoor(client);
     const user = { id: "2", username: "ann", discriminator: "0", avatar: null };
-    const interaction = { id: "3", application_id: APP, token: "token", version: 1, channel_id: "4", user, entitlements: [], ...data };
+    const interaction = { id: "3", application_id: APP, token: "token", version: 1, channel_id: "4", user, entitlements: [], authorizing_integration_owners: {}, ...data };
     const { InteractionCreate } = (client as unknown as { actions: { InteractionCreate: { handle(raw: unknown): void } } }).actions;
     InteractionCreate.handle(interaction);
   };
