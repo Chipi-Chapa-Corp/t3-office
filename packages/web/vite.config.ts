@@ -144,6 +144,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes("node_modules/three/")) return "vendor-three";
+          if (id.includes("node_modules/zod/") || (id.includes("packages/protocol/src/") && !id.includes("/bowling/"))) return "protocol";
           if (id.includes("node_modules/react/") || id.includes("node_modules/react-dom/")) {
             return "vendor-react";
           }

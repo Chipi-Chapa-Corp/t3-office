@@ -25,7 +25,8 @@ const FACADE_GAP = 0.6;
 
 export const REVEAL = 0.3;
 const GLASS = -0.1;
-export const SHOP = { wall: 0.16, floor: 0.05, height: 2.86, cut: 2.7, front: -REVEAL } as const;
+export const SHOP = { wall: 0.16, floor: 0.05, height: 2.86, cut: 2.7, front: -REVEAL, canopy: 2.1 } as const;
+export const DOORSTEP_Y = GROUND_Y + BUILDING_LIFT + SHOP.floor;
 export const DOOR = { w: 1.4, h: 2.4, jamb: 0.12, leaf: 1.96, z: -REVEAL + 0.06 } as const;
 
 export interface Decor {
@@ -96,7 +97,7 @@ export function planShop(building: Building): Shop {
   return {
     building,
     x,
-    y: GROUND_Y + BUILDING_LIFT + SHOP.floor,
+    y: DOORSTEP_Y,
     z,
     rotY,
     trade,
@@ -109,6 +110,7 @@ export function planShop(building: Building): Shop {
     back,
     height: SHOP.height,
     panes: planPanes(front, { cells, bay, door }),
+    canopy: SHOP.canopy,
     lampStep: [bay, (SHOP.front - back) / LAMP_ROWS],
     decor: { wall: pick(wall), pattern, floor, ground, paint: pick(paints) },
   };

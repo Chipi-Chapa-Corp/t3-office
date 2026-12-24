@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
+import { stockDesks } from "../things/racks.ts";
 import { VENUES } from "../venues/index.ts";
 import { standPiece } from "../venues/livingVenue.ts";
 import { roomOf } from "../venues/premises.ts";
@@ -29,7 +30,7 @@ beforeAll(async () => {
   const { garden, walkable } = town.plan;
   const isInGarden = ({ x, z }: { readonly x: number; readonly z: number }) => inQuad(garden, x, z);
   const sites = [
-    { place: "office", placements: furnishOffice(plan, findZones(plan, []), []).placements, things: [] },
+    { place: "office", placements: furnishOffice(plan, findZones(plan, []), []).placements, things: stockDesks(layout) },
     { place: "park", placements: [...town.garden.placements, ...town.plan.placements.filter(isInGarden)], things: town.outdoorThings.filter(isInGarden) },
     { place: "street", placements: town.plan.placements.filter((prop) => !isInGarden(prop)), things: town.outdoorThings.filter((home) => !isInGarden(home)) },
     ...town.shops.list.map((shop, i) => ({

@@ -42,7 +42,7 @@ function walk(shop: Shop, from: readonly [number, number], to: readonly [number,
   const pace = { vx: (end.x - start.x) / seconds, vz: (end.z - start.z) / seconds };
   let rings = 0;
   for (let time = 0; time < seconds; time += FRAME) {
-    const walker: DoorActorProximity = { ...at(time / seconds), ...pace };
+    const walker: DoorActorProximity = { ...at(time / seconds), y: shop.y, ...pace };
     rings += shops.stepDoors([walker], FRAME).length;
   }
   return { rings, shops };
@@ -61,7 +61,7 @@ describe("a shop", () => {
     const { shops } = walk(open, [open.doorX, 4], [open.doorX, -3], 2);
     for (let time = 0; time < 3; time += FRAME) expect(shops.stepDoors([], FRAME)).toEqual([]);
     const next = toWorldSpot(open, open.doorX, 0.8);
-    expect(shops.stepDoors([{ ...next, vx: 0, vz: 0 }], FRAME)).toHaveLength(1);
+    expect(shops.stepDoors([{ ...next, y: open.y, vx: 0, vz: 0 }], FRAME)).toHaveLength(1);
   });
 
   it("leaves a way from the pavement to the far end of the room", () => {

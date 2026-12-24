@@ -395,7 +395,7 @@ export class ThingHands {
   }
 
   #offered({ self }: HandsWorld): readonly FoundThing[] {
-    return [...this.#loose(), ...this.#stage.vacancies, ...this.#stage.goods.near(self.x * WORLD_SCALE, self.y * WORLD_SCALE, SIGHT_REACH)];
+    return [...this.#loose(), ...this.#stage.vacancies, ...this.#stage.uses.near(self.x * WORLD_SCALE, self.y * WORLD_SCALE), ...this.#stage.goods.near(self.x * WORLD_SCALE, self.y * WORLD_SCALE, SIGHT_REACH)];
   }
 
   #placeFor({ id }: HeldThing, world: HandsWorld, isSeen = false): FoundThing | null {
@@ -413,13 +413,15 @@ export class ThingHands {
   #takeNearest(world: HandsWorld, rivalDistance: number, isUsed: boolean, isSeen = false): boolean {
     const thing = this.#nearest(world, rivalDistance, this.#offered(world), isSeen);
     if (!thing) return false;
-    if (thing.press) this.#send(thing.press.request);
-    else if (!thing.isVacant) this.#take(thing, world, isUsed);
-    else {
+    const request = thing.press?.request;
+    const spare = thing.isVacant ? kindOf(thing.id) : request?.type === "lend" ? request.kind : null;
+    if (spare) {
       const { x, y } = world.self;
-      this.#ask({ type: "take_thing", id: spareOf(kindOf(thing.id), world.selfId), x, y, isUsed: thing.spec.use.type === "ride" && isUsed }, world);
+      this.#ask({ type: "take_thing", id: spareOf(spare, world.selfId), x, y, isUsed: thing.spec.use.type === "ride" && isUsed }, world);
       thing.spec.sound(this.#sounds(), "take", 1);
-    }
+      if (request?.type === "lend" && request.told) this.#send(request.told);
+    } else if (request && request.type !== "lend") this.#send(request);
+    else this.#take(thing, world, isUsed);
     return true;
   }
 

@@ -305,9 +305,9 @@ vec3 glassOver(vec3 inside, vec2 uv, vec3 ray, float seed) {
 `;
 
 export const FACADE_COLOR = `
-if (isCutAway(vSpot, -100.0, WALL_STOP, isWallBetween(vSpot, vFace))) discard;
 int style = int(vStyle.w + 0.5);
 int kind = style % ${NIGHT.drowsy};
+if (isCutAway(vSpot, -100.0, WALL_STOP, isWallBetween(vSpot, vFace)) || (kind == ${FACADE.pane} && dot(vFace, cameraPosition - vSpot) < 0.0)) discard;
 int night = style - kind;
 float unlit = night == ${NIGHT.drowsy} ? 0.78 : 0.34;
 vec3 base = vStyle.rgb;
@@ -440,6 +440,7 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
   }
   float houseLight = houseLightAt(vSpot.xz);
   glow = tone * vec3(1.0, 0.8, 0.56) * lamplight * 0.5 * houseLight * beyondLamps(vSpot);
+  tone *= mix(uUnlitTone, 1.0, houseLight);
   warmth = 0.9 * beyondLamps(vSpot);
 } else if (kind == ${FACADE.slate}) {
   vec2 p = uv / vec2(0.32, 0.22); p.x += 0.5 * mod(floor(p.y), 2.0);

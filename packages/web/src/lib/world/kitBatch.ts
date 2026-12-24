@@ -12,8 +12,11 @@ import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const RESORT_AFTER = 2;
+const ROOFS: ReadonlySet<string> = new Set(["wisteria_gate"]);
 const PLANT_LEVELS = [{ suffix: "", from: 0 }, ...LEVEL_SUFFIXES.map((suffix, i) => ({ suffix, from: THINNING[i]!.gone + RESORT_AFTER }))];
 const PROP_LEVELS = [{ suffix: "", from: 0 }, { suffix: LEVEL_SUFFIXES[1], from: 42 }];
+
+const DARK = 4096;
 
 export const kitUniforms = {
   uNight: { value: 0 },
@@ -181,14 +184,15 @@ if (isGlass > 0.5) {
   kitGlow += lamp * isAwake * 0.95;
   kitTone *= mix(1.0, 0.45, uNight);
 }
-kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow;
+kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow * (1.0 - step(${DARK}.0 - 0.5, vState));
 if (fract(vState) > 0.0) {
-  float edge = pow(1.0 - abs(dot(normalize(vSpot - cameraPosition), normalize(vNormal * mat3(viewMatrix)))), 1.3);
-  kitGlow += fract(vState) * vec3(1.0, 0.72, 0.36) * (kitTone * 0.5 + 0.12 + edge) * mix(0.8, 0.5, uNight);
+  float edge = pow(1.0 - abs(dot(normalize(vSpot - cameraPosition), normalize(vNormal * mat3(viewMatrix)))), 2.0);
+  kitGlow += fract(vState) * (kitTone * 0.42 + vec3(1.0, 0.5, 0.12) * edge * 1.3) * mix(1.0, 0.7, uNight);
 }
 float houseLight = mix(1.0, houseLightAt(vSpot.xz), uLamplight);
 float afar = uLamplight * beyondLamps(vSpot);
 kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * 0.42 * afar) * houseLight;
+kitTone *= mix(uUnlitTone, 1.0, houseLight);
 warmth = 0.9 * afar;
 float isInside = isSeenThroughCut(vSpot) * step(vSkin, 0.5) * step(dot(normalize(vNormal), normalize(vViewPosition)), -0.08);
 kitTone *= mix(vec3(1.0), CUT_SHADE, isInside);
@@ -292,6 +296,7 @@ interface Detailed extends Pick<Form, "levels"> {
 interface Grown {
   readonly id: number;
   readonly crown: Crown;
+  readonly steps: number;
   fade: number;
 }
 
@@ -327,7 +332,7 @@ export class KitBatch implements Fixture, Customer {
       mesh.setMatrixAt(id, spot);
       mesh.setColorAt(id, p.tint === undefined ? WHITE : tint.set(p.tint));
       if (levels.length > 1) this.#detailed.push({ id, foot: p, levels });
-      if (bounds) this.#grown.push({ id, crown: crownOf(bounds, spot), fade: 0 });
+      if (bounds) this.#grown.push({ id, crown: crownOf(bounds, spot), steps: ROOFS.has(p.asset) ? FADE.entire : FADE.steps, fade: 0 });
       if (!caster || p.isShadowless) return null;
       const shadow = caster.addInstance(shade);
       caster.setMatrixAt(shadow, spot);
@@ -380,7 +385,7 @@ export class KitBatch implements Fixture, Customer {
   clearSight(eye: THREE.Vector3, focus: THREE.Vector3): void {
     const isCloseUp = eye.distanceTo(focus) < CLOSE_UP;
     for (const tree of this.#grown) {
-      const fade = isCloseUp ? 0 : Math.round(coverOf(tree.crown, eye, focus) * FADE.steps) + Math.round(trunkCoverOf(tree.crown, eye, focus) * FADE.steps) * FADE.base;
+      const fade = isCloseUp ? 0 : Math.round(coverOf(tree.crown, eye, focus) * tree.steps) + Math.round(trunkCoverOf(tree.crown, eye, focus) * FADE.steps) * FADE.base;
       if (fade === tree.fade) continue;
       tree.fade = fade;
       this.#mesh.getColorAt(tree.id, livery);
@@ -418,6 +423,12 @@ export class KitBatch implements Fixture, Customer {
   shine(index: number, strength: number): void {
     this.#mesh.getColorAt(index, livery);
     livery.w = Math.floor(livery.w) + strength;
+    this.#mesh.setColorAt(index, livery);
+  }
+
+  darken(index: number, isDark: boolean): void {
+    this.#mesh.getColorAt(index, livery);
+    livery.w = 1 + (isDark ? DARK : 0) + (livery.w % 1);
     this.#mesh.setColorAt(index, livery);
   }
 

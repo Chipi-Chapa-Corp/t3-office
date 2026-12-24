@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { TuneName } from "../boombox/tunes.ts";
 import { ColliderField } from "../colliderField.ts";
 import type { Lamp } from "../world/beam.ts";
-import { KitBatch } from "../world/kitBatch.ts";
+import { KitBatch, UNCUT } from "../world/kitBatch.ts";
 import type { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
@@ -19,6 +19,9 @@ import { Stockroom, type Unknown } from "./stockroom.ts";
 import { Surface } from "./surface.ts";
 import { AT_REST, type Leaning, type Press, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
 import type { ThingStore } from "./thingStore.ts";
+import { Usables } from "./usables.ts";
+import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { BenchStore } from "../benchStore.ts";
 
 const HARDEST_KNOCK = 9;
 const SOFTEST_KNOCK = 1.4;
@@ -96,6 +99,7 @@ export interface IncomingThing {
 
 export type Bump = Extract<ThingMoment, "knock" | "scrape" | "vanish">;
 export interface StageEvents {
+  readonly heard: (at: ThingSpot["at"], sound: (sounds: OfficeSoundEngine, loudness: number) => void) => void;
   readonly bump: (thing: Pick<FoundThing, "id" | "spec" | "spot">, bump: Bump, strength: number) => void;
   readonly launch: (thing: Pick<FoundThing, "spec" | "spot">, strength: number) => void;
   readonly swish: (thing: Pick<FoundThing, "id" | "spot">) => void;
@@ -140,6 +144,7 @@ function knockAt(path: readonly ThingSpot[], i: number): number {
 }
 
 export class ThingStage {
+  readonly uses: Usables;
   readonly root = new THREE.Group();
   readonly #store: ThingStore;
   readonly #carriageOf: (avatarId: string, id: string) => Carriage | null;
@@ -164,7 +169,8 @@ export class ThingStage {
   #colliders = new ColliderField([]);
   #drawn: { readonly version: number; readonly kit: Kit | null; readonly models: number | undefined } | null = null;
 
-  constructor(store: ThingStore, carriageOf: (avatarId: string, id: string) => Carriage | null, events: StageEvents) {
+  constructor(store: ThingStore, carriageOf: (avatarId: string, id: string) => Carriage | null, benches: BenchStore, events: StageEvents) {
+    this.uses = new Usables(benches, events.heard);
     this.#store = store;
     this.goods = new Stockroom(store);
     this.#carriageOf = carriageOf;
@@ -413,6 +419,7 @@ export class ThingStage {
     this.#settled = settled;
     this.#colliders = new ColliderField([...[...resting, ...landed].flatMap(({ colliders }) => colliders), ...this.goods.bodies]);
     if (kit) this.#draw(kit, placements);
+    for (const { spec, first } of carried) spec.pieces(AT_REST).forEach((_, i) => this.#moved?.shine(first + i, UNCUT));
     for (const { spec, first, place, motion } of settled) this.#pose(spec, first, place, motion);
     this.animate();
     return true;
@@ -506,7 +513,8 @@ export class ThingStage {
     const shelf = this.#store.get(id) === null && this.#shelves.get(id);
     if (shelf) return shelf.batch.shine(shelf.index, strength);
     const settled = this.#settled.find((thing) => thing.id === id);
-    settled?.spec.pieces(settled.motion).forEach((_, i) => this.#moved?.shine(settled.first + i, strength));
+    if (!settled) return this.uses.shine(id, strength);
+    settled.spec.pieces(settled.motion).forEach((_, i) => this.#moved?.shine(settled.first + i, strength));
   }
 
   #pose(spec: ThingSpec, first: number, place: THREE.Matrix4 | null, motion: ThingMotion): void {

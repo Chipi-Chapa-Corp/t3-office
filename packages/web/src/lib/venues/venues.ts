@@ -4,12 +4,13 @@ import type { BenchStore } from "../benchStore.ts";
 import type { Offering } from "../offers/offer.ts";
 import { onRelease } from "../releases.ts";
 import type { Skeleton } from "../people/skeleton.ts";
+import type { BearerBody } from "../things/bearerBody.ts";
 import type { ThingHint } from "../things/thingHands.ts";
-import type { Lamp } from "../render/lampVolume.ts";
 import type { Fixture } from "../world/kitBatch.ts";
 import type { TownSeat } from "../world/seats.ts";
 import { type LivingVenue, raiseVenue, type VenueFrame } from "./livingVenue.ts";
 import type { Premises } from "./premises.ts";
+import type { SharedNotes } from "./venue.ts";
 import { VenuePackage } from "./venuePackage.ts";
 
 const REACH = { open: 45, close: 70 } as const;
@@ -32,6 +33,7 @@ interface Address extends Premises {
 export class Venues implements Fixture {
   readonly root = new THREE.Group();
   readonly #addresses: readonly Address[];
+  #benches: BenchStore | null = null;
 
   constructor(premises: readonly Premises[]) {
     this.#addresses = premises.map((own) => ({ ...own, wasReady: isUnpacked(own.name), raising: null, living: null }));
@@ -49,12 +51,13 @@ export class Venues implements Fixture {
     return this.#addresses.find((address) => address.key === key)?.living ?? null;
   }
 
-  lightBeside(keys: readonly object[]): readonly Lamp[] {
-    return this.#addresses.flatMap(({ key, living }) => (living && !keys.includes(key) ? living.light : []));
-  }
-
   livingAt(spot: Pick<THREE.Vector3, "x" | "y" | "z">): LivingVenue | null {
     return this.#living.find((living) => living.holds(spot)) ?? null;
+  }
+
+  notesIn(key: object): Pick<SharedNotes, "read"> {
+    const { name, room } = this.#addresses.find((address) => address.key === key)!;
+    return { read: (note) => this.#benches?.get(`${name}-${room.seed}-${note}`) ?? null };
   }
 
   get colliders(): readonly Collider[] {
@@ -62,7 +65,7 @@ export class Venues implements Fixture {
   }
 
   collidersNear(x: number, z: number): readonly Collider[] {
-    return this.#addresses.flatMap(({ living, doorway }) => living?.colliders.around(x / WORLD_SCALE, z / WORLD_SCALE) ?? [doorway]);
+    return this.#addresses.flatMap(({ living, doorways }) => living?.colliders.around(x / WORLD_SCALE, z / WORLD_SCALE) ?? doorways);
   }
 
   seatOf(id: string): TownSeat | null {
@@ -85,11 +88,12 @@ export class Venues implements Fixture {
     for (const living of this.#living) living.release(code);
   }
 
-  bend(guest: string, skeleton: Skeleton): void {
-    for (const living of this.#living) living.bend(guest, skeleton);
+  bend(guest: string, skeleton: Skeleton, bearer: BearerBody): void {
+    for (const living of this.#living) living.bend(guest, skeleton, bearer);
   }
 
   step(frame: VenueFrame): void {
+    this.#benches = frame.benches;
     const awayFrom = ({ stance }: Address) => Math.hypot(stance.x - frame.focus.x, stance.z - frame.focus.z);
     for (const address of this.#addresses) if (awayFrom(address) > REACH.close) this.#close(address);
     for (const [name, delivery] of packages) {
