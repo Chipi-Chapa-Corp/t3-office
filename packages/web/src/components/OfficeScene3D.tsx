@@ -399,11 +399,8 @@ export interface OfficeScene3DProps {
   readonly vakhter?: VakhterStatus;
   readonly janitorRef?: { readonly current: JanitorState | null };
   readonly robotCallsRef: { readonly current: readonly RobotCall[] };
-<<<<<<< HEAD
   readonly meetingsRef: { readonly current: readonly Meeting[] };
-=======
   readonly onPressLamp: (zoneId: string) => void;
->>>>>>> feature/agents-call-a-person
   readonly onSelectVakhter?: () => void;
   readonly bubbleAnchorElsRef?: { readonly current: Map<string, HTMLElement> };
 }

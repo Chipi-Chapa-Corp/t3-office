@@ -2607,11 +2607,8 @@ export function App() {
             vakhter={sceneVakhter}
             janitorRef={janitorStateRef}
             robotCallsRef={robotCallsRef}
-<<<<<<< HEAD
             meetingsRef={meetingsRef}
-=======
             onPressLamp={setLampZoneId}
->>>>>>> feature/agents-call-a-person
             bubbleAnchorElsRef={bubbleAnchorElsRef}
             onSelectVakhter={handleSelectVakhter}
           />
