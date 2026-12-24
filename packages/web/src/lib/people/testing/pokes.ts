@@ -6,12 +6,19 @@ import { dressForm } from "../sew.ts";
 import { BONE_FLOATS, type Skeleton, createSkeleton, writeBones } from "../skeleton.ts";
 
 const TOUCHING = 0.0025;
-const COVER = 0.05;
 const THIN = 0.03;
-const OPEN_AIR = 0.25;
+const BEHIND_THE_SPOT = 0.05;
 const CELL = 0.05;
-const EVERY_VERTEX = 6;
 const CARRIED = 12;
+
+export interface Fit {
+  readonly cover: number;
+  readonly openAir: number;
+  readonly everyVertex: number;
+}
+
+const SNUG: Fit = { cover: 0.05, openAir: 0.25, everyVertex: 6 };
+export const LOOSE: Fit = { cover: 0.15, openAir: 0.03, everyVertex: 2 };
 
 export interface Poke {
   readonly depth: number;
@@ -96,7 +103,7 @@ class Cells {
     return (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512);
   }
 
-  hits(origin: THREE.Vector3, direction: THREE.Vector3, reach: number, onlyFacingAway = false): number {
+  hits(origin: THREE.Vector3, direction: THREE.Vector3, reach: number, onlyFacing = false): number {
     ray.set(origin, direction);
     const to = tip.copy(origin).addScaledVector(direction, reach);
     if (!this.#box.intersectsBox(swept.makeEmpty().expandByPoint(origin).expandByPoint(to))) return Infinity;
@@ -116,7 +123,7 @@ class Cells {
         a.fromArray(this.points, this.index[triangle]! * 4);
         b.fromArray(this.points, this.index[triangle + 1]! * 4);
         c.fromArray(this.points, this.index[triangle + 2]! * 4);
-        if (!ray.intersectTriangle(a, b, c, onlyFacingAway, hit)) continue;
+        if (!ray.intersectTriangle(a, b, c, onlyFacing, hit)) continue;
         nearest = Math.min(nearest, hit.distanceTo(origin));
       }
     }
@@ -127,6 +134,7 @@ class Cells {
 export interface Fitting {
   readonly skeleton: Skeleton;
   findPokes(): Poke[];
+  findHoles(eye: THREE.Vector3, spots: readonly THREE.Vector3[]): THREE.Vector3[];
   extent(): THREE.Box3;
   carriedBy(bone: Bone): THREE.Vector3[];
 }
@@ -137,7 +145,7 @@ interface Cover {
   readonly by: number;
 }
 
-export function fit(look: Look): Fitting {
+export function fit(look: Look, { cover, openAir, everyVertex }: Fit = SNUG): Fitting {
   const form = new PartsForm(BONES);
   const body = shapeBody(look);
   dressForm(form, body);
@@ -149,13 +157,13 @@ export function fit(look: Look): Fitting {
     const rest = parts.map((part) => new Cells(part.position, part.index));
     const covers: Cover[] = [];
     parts.forEach((part, index) => {
-      for (let vertex = 0; vertex < part.position.length; vertex += 4 * EVERY_VERTEX) {
+      for (let vertex = 0; vertex < part.position.length; vertex += 4 * everyVertex) {
         origin.fromArray(part.position, vertex);
         direction.fromArray(part.normal, vertex).normalize();
         rest.forEach((cells, by) => {
           if (parts[by]!.name === part.name) return;
-          const gap = cells.hits(origin, direction, COVER);
-          if (gap > TOUCHING && gap < COVER) covers.push({ part: index, vertex, by });
+          const gap = cells.hits(origin, direction, cover);
+          if (gap > TOUCHING && gap < cover) covers.push({ part: index, vertex, by });
         });
       }
     });
@@ -179,8 +187,17 @@ export function fit(look: Look): Fitting {
         origin.fromArray(points, vertex).addScaledVector(direction, 1e-4);
         inward.copy(direction).negate();
         const depth = cells[by]!.hits(origin, inward, THIN, true);
-        if (depth === Infinity || cells.some((other) => other.hits(origin, direction, OPEN_AIR) < OPEN_AIR)) return [];
+        if (depth === Infinity || cells.some((other) => other.hits(origin, direction, openAir) < openAir)) return [];
         return [{ depth, inner: parts[part]!.name, outer: parts[by]!.name, at: Array.from(parts[part]!.position.subarray(vertex, vertex + 3)) }];
+      });
+    },
+    findHoles(eye, spots) {
+      const cells = posed().map(({ points }, part) => new Cells(points, parts[part]!.index));
+      return spots.filter((spot) => {
+        const reach = direction.subVectors(spot, eye).length() + BEHIND_THE_SPOT;
+        direction.normalize();
+        const nearest = (onlyFacing: boolean) => Math.min(...cells.map((each) => each.hits(eye, direction, reach, onlyFacing)));
+        return nearest(false) < nearest(true);
       });
     },
     extent() {

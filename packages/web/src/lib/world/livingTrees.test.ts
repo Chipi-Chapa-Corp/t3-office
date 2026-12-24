@@ -64,6 +64,36 @@ describe("birds in the trees", () => {
     }
   });
 
+  it("let one of them at a time dash on foot from roof to roof while it rains", () => {
+    const parasols = [0, 5, 60, 65].map((x) => ({ x, z: 14, radius: 1.5, rim: 2.2, floor: 0 }));
+    const flock = new Songbirds(kit, trees.slice(0, 1), { centerX: 0, centerZ: 0 }, parasols);
+    const drawn = new KitBatch(kit, flock.placements, "street");
+    flock.attach(drawn, 0);
+    const close = new THREE.PerspectiveCamera();
+    close.position.set(2, 6, 30);
+    close.lookAt(2, 0, 14);
+    const mesh = drawn.root.children[0] as THREE.BatchedMesh;
+    const spots = () => Array.from({ length: BIRDS_PER_FLOCK }, (_, i) => new THREE.Vector3().setFromMatrixPosition(mesh.getMatrixAt(i * 3, new THREE.Matrix4())));
+    const roofOf = ({ x, y, z }: THREE.Vector3) => parasols.findIndex((roof) => isUnder(roof, x, y, z));
+    const pass = (seconds: number, seen: (at: readonly THREE.Vector3[]) => void) => {
+      for (let t = 0; t < seconds; t += 0.05) {
+        flock.update([], close, new THREE.Vector3(80, 0, 14), 1, 0.05);
+        seen(spots());
+      }
+    };
+    pass(20, () => undefined);
+    const homes = new Set<number>();
+    let last: readonly THREE.Vector3[] = spots();
+    pass(60, (now) => {
+      expect(now.filter((at, i) => at.distanceTo(last[i]!) > 1e-6).length).toBeLessThanOrEqual(1);
+      for (const { y } of now) expect(y).toBeLessThan(0.1);
+      homes.add(roofOf(now[0]!));
+      last = now;
+    });
+    expect(homes).toEqual(new Set([-1, 0, 1]));
+    for (const at of last.slice(1)) expect(roofOf(at)).toBe(roofOf(last[1]!));
+  });
+
   it("sit out the rain on the ground under roofs and go back to the trees after it", () => {
     live(20, [], 1);
     for (const bird of birdsAt()) expect(roofs.some((roof) => isUnder(roof, bird.x, bird.y, bird.z))).toBe(true);

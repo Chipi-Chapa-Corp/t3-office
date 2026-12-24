@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { KINDS } from "../../things/catalog.ts";
 import { AT_REST, type ThingSpec } from "../../things/thing.ts";
-import { carveCellar } from "../cellar/cellarProps.ts";
 import { joinKits, KIT_UNIT, LEVEL_SUFFIXES, type PackedGeometry, type PackedKit } from "../kitFormat.ts";
 import { CARVED_ON_APPROACH, carveOnApproach, packModels, type Workshop, WORKSHOPS } from "../workshop.ts";
 
@@ -28,15 +27,13 @@ export const openEverything = (): PackedKit => joinKits(packModels(carveEverythi
 
 export function carveGeometries(): KitModels {
   const carved = new Map(
-    carveEverything()
-      .concat(carveCellar())
-      .flatMap(([name, model]) => [
-        [name, wrapGeometry(model)] as const,
-        ...(model.levels ?? []).map(({ vertices, corners }, i) => {
-          const [position, normal, tone] = [model.position.subarray(0, vertices * 4), model.normal.subarray(0, vertices * 4), model.tone.subarray(0, vertices * 4)];
-          return [name + LEVEL_SUFFIXES[i], wrapGeometry({ position, normal, tone, index: model.index.subarray(0, corners) })] as const;
-        }),
-      ]),
+    carveEverything().flatMap(([name, model]) => [
+      [name, wrapGeometry(model)] as const,
+      ...(model.levels ?? []).map(({ vertices, corners }, i) => {
+        const [position, normal, tone] = [model.position.subarray(0, vertices * 4), model.normal.subarray(0, vertices * 4), model.tone.subarray(0, vertices * 4)];
+        return [name + LEVEL_SUFFIXES[i], wrapGeometry({ position, normal, tone, index: model.index.subarray(0, corners) })] as const;
+      }),
+    ]),
   );
   const drawnInPieces = Object.values(KINDS).filter(({ model }) => !carved.has(model));
   return new Map([...carved, ...drawnInPieces.map((spec) => [spec.model, assemble(carved, spec)] as const)]);

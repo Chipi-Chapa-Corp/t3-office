@@ -4,9 +4,12 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { buildOfficeWorld3D } from "../office3dBuilder.ts";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { stubBrowser } from "../physics/testing/realModels.ts";
+import { furnishCellar } from "../world/cellar/cellarFittings.ts";
+import { isDownIn } from "../world/cellar/cellarPlan.ts";
 import { composeMatrix } from "../world/kitBatch.ts";
 import { MATTE_CODE, type PackedGood, type PackedKit, type PackedModel, STILL_LEAF, TO_UNIT } from "../world/kitFormat.ts";
 import { Kit } from "../world/kitMesh.ts";
+import { BLOCK_Y } from "../world/levels.ts";
 import { Neighbourhood } from "../world/neighbourhood.ts";
 import { inQuad, type Placement } from "../world/plan.ts";
 import { openEverything } from "../world/testing/kitModels.ts";
@@ -33,7 +36,7 @@ beforeAll(() => {
   town = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
   packed = openEverything();
   kit = new Kit(packed);
-  shelved = [...town.plan.placements, ...town.garden.placements, ...town.shops.fittings.flat().map(({ placement }) => placement)].filter(({ asset }) => kit.goodsOf(asset).length > 0);
+  shelved = [...furnishCellar(town.plan.cellar), ...town.plan.placements, ...town.garden.placements, ...town.shops.fittings.flat().map(({ placement }) => placement)].filter(({ asset }) => kit.goodsOf(asset).length > 0);
   shelves = new Shelves(kit, (x, z) => town.shops.roomAt(x, z));
   shelves.add(shelved, { leaveOut: (index, goods) => gaps.set(index, goods) });
 }, 60_000);
@@ -112,6 +115,14 @@ describe("goods on the shelves of the town", () => {
     expect(specOf(taken.id)!.model).toBe(`${shelf.asset}#${taken.id.split("-").at(-1)}`);
     shelves.empty([]);
     expect(gaps.get(index)).toEqual([]);
+  });
+
+  it("lies below the ground when it lies in the cellar, up to the highest shelf", () => {
+    const { cellar } = town.plan;
+    const below = furnishCellar(cellar).flatMap((shelf) => near(shelf).filter(({ id }) => id.startsWith(`goods:${shelf.asset}-`)));
+    expect(below.length).toBeGreaterThan(30);
+    expect(below.filter(({ spot: { at: [x, y, z] } }) => !isDownIn(cellar, x, z, y)).map(({ id }) => id)).toEqual([]);
+    expect(isDownIn(cellar, cellar.x, cellar.z, BLOCK_Y)).toBe(false);
   });
 
   it("can be reached by somebody on the shop floor", () => {
