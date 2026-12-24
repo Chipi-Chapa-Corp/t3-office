@@ -101,7 +101,7 @@ function installProbe(): void {
   };
   let step = 0;
   setInterval(() => {
-    if (probe.marks.walking !== undefined || probe.marks.joined === undefined) return;
+    if (probe.marks.walking !== undefined || probe.marks.loaderGone === undefined) return;
     const codes = ["KeyA", "KeyW", "KeyD", "KeyS"];
     dispatchEvent(new KeyboardEvent("keyup", { code: codes[Math.floor(step / 6) % 4]! }));
     step += 1;
@@ -157,7 +157,7 @@ async function launch(context: BrowserContext, discord: FakeDiscord, name: strin
   const page = await context.newPage();
   if (process.env.DEBUG) page.on("console", (message) => console.error("console:", message.text().slice(0, 300)));
   page.on("pageerror", (error) => console.error("page error:", error.message));
-  await page.goto("https://discord.com/");
+  await page.goto("https://discord.com/", { timeout: Number(options.timeout) });
   const cdp = await context.newCDPSession(page);
   if (options.throttle !== "1") await cdp.send("Emulation.setCPUThrottlingRate", { rate: Number(options.throttle) });
   if (options.profile) {

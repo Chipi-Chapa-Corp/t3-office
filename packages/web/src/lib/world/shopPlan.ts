@@ -1,7 +1,8 @@
 import { type Trade, TRADES } from "./trades.ts";
-import { BUILDING_LIFT, GROUND_Y, SIGNS } from "./cityPlan.ts";
+import { SIGNS } from "./houseRow.ts";
+import { BUILDING_LIFT, GROUND_Y } from "./levels.ts";
 import type { FacadeKind } from "./facadeShader.ts";
-import { type Building, type HouseStyle, type Placement, type Stance, toLocalSpot } from "./plan.ts";
+import { type Building, type HouseStyle, type Stance, toLocalSpot } from "./plan.ts";
 import { seeded } from "./random.ts";
 
 export type FrontStyle = "timber" | "arches" | "steel";
@@ -84,14 +85,13 @@ export function planShop(building: Building): Shop {
   };
 }
 
-export function clearShops(placements: readonly Placement[], buildings: readonly Building[]): Placement[] {
-  const shops = buildings.filter(hasShop).map(planShop);
-  return placements.filter(({ x, z }) =>
-    shops.every((shop) => {
-      const { across, out } = toLocalSpot(shop, x, z);
-      const isAtDoor = Math.abs(across - shop.doorX) < APPROACH.aside && out > 0 && out < APPROACH.out;
-      const isAtWall = Math.abs(across) < shop.building.w / 2 && out < FACADE_GAP;
-      return out < -shop.building.d || !(isAtDoor || isAtWall);
-    }),
-  );
+export function isInShopsWay(shops: readonly Shop[], x: number, z: number): boolean {
+  return shops.some((shop) => {
+    const { w, d } = shop.building;
+    if (Math.abs(x - shop.x) + Math.abs(z - shop.z) > w + d) return false;
+    const { across, out } = toLocalSpot(shop, x, z);
+    const isAtDoor = Math.abs(across - shop.doorX) < APPROACH.aside && out > 0 && out < APPROACH.out;
+    const isAtWall = Math.abs(across) < w / 2 && out < FACADE_GAP;
+    return out > -d && (isAtDoor || isAtWall);
+  });
 }

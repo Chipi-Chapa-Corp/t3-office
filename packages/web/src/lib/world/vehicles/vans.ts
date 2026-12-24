@@ -123,6 +123,7 @@ export const BAKER: Design = {
       });
     };
     for (const s of SIDES) if (!body.isFar) sign(s);
+    mirrors(body, a, spot(1.42, 0.9, 1.24), [0.17, -0.04, 0.16], true);
     if (body.isFar) return;
     for (let i = 0; i < 9; i += 1) {
       const up = 0.46 + i * 0.075;
@@ -136,7 +137,6 @@ export const BAKER: Design = {
     }
     for (const ahead of [1.34, 0.56]) body.door(ahead, 0.32);
     handles(body, a, 0.7, 1.02);
-    mirrors(body, a, spot(1.42, 0.9, 1.24), [0.17, -0.04, 0.16], true);
     body.seam([body.face("tail", 0, 0.42, 0.004), body.face("tail", 0, 1.14, 0.004)]);
     a.box([0.06, 0.03, 0.1], body.face("tail", 0.07, 1, 0.02), CHROME.color, 0.01, { code: CHROME.code });
     for (let i = 0; i < 3; i += 1) a.box([1.5, 0.5, 0.05], spot(-0.35, 0, 0.75 + i * 0.4), 0xcf9a5b, 0.01);
