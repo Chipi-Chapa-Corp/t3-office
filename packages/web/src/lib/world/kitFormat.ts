@@ -24,19 +24,24 @@ export interface PackedKit extends PackedGeometry {
 }
 
 function boundsOf(position: Int16Array): Pick<PackedModel, "center" | "radius"> {
-  const low = [Infinity, Infinity, Infinity];
-  const high = [-Infinity, -Infinity, -Infinity];
+  let [x0, y0, z0, x1, y1, z1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (let i = 0; i < position.length; i += 4) {
-    for (let axis = 0; axis < 3; axis += 1) {
-      const value = position[i + axis]!;
-      if (value < low[axis]!) low[axis] = value;
-      if (value > high[axis]!) high[axis] = value;
-    }
+    const x = position[i]!;
+    const y = position[i + 1]!;
+    const z = position[i + 2]!;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+    if (z < z0) z0 = z;
+    if (z > z1) z1 = z;
   }
-  const [x, y, z] = low.map((value, axis) => (value + high[axis]!) / 2) as [number, number, number];
+  const [x, y, z] = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
   let reach = 0;
   for (let i = 0; i < position.length; i += 4) {
-    reach = Math.max(reach, (position[i]! - x) ** 2 + (position[i + 1]! - y) ** 2 + (position[i + 2]! - z) ** 2);
+    const [dx, dy, dz] = [position[i]! - x, position[i + 1]! - y, position[i + 2]! - z];
+    const distance = dx * dx + dy * dy + dz * dz;
+    if (distance > reach) reach = distance;
   }
   return { center: [x * FROM_UNIT, y * FROM_UNIT, z * FROM_UNIT], radius: Math.sqrt(reach) * FROM_UNIT };
 }

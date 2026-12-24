@@ -3,7 +3,7 @@ import { beforeAll, expect, it } from "vitest";
 import { KitBatch } from "./kitBatch.ts";
 import { joinKits, packModel } from "./kitFormat.ts";
 import { Kit, KitMesh } from "./kitMesh.ts";
-import { carveModels, type KitModels } from "./testing/kitModels.ts";
+import { carveGeometries, type KitModels } from "./testing/kitModels.ts";
 import { openWorkshop } from "./workshop.ts";
 
 const ASSETS = ["till_counter", "door_timber"];
@@ -12,7 +12,7 @@ let kit: Kit;
 let models: KitModels;
 
 beforeAll(() => {
-  models = carveModels();
+  models = carveGeometries();
   const [name, geometry] = ["pebble", { position: new Int16Array([0, 0, 0, 0, 9, 0, 0, 0, 0, 9, 0, 0]), normal: new Int8Array(12), tone: new Uint8Array(12), index: new Uint16Array([0, 1, 2]) }] as const;
   kit = new Kit(joinKits([packModel(name, geometry), openWorkshop("shops")]));
 }, 60_000);

@@ -3,7 +3,7 @@ import { type Workshop, WORKSHOPS } from "../workshop.ts";
 
 export type KitModels = ReadonlyMap<string, THREE.BufferGeometry>;
 
-export function carveModels(): KitModels {
+export function carveGeometries(): KitModels {
   return new Map(
     (Object.keys(WORKSHOPS) as Workshop[]).flatMap((workshop) => WORKSHOPS[workshop]()).map(([name, { position, normal, tone, index }]) => {
       const geometry = new THREE.BufferGeometry();
