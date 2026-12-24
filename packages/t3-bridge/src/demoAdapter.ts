@@ -1,4 +1,6 @@
 import {
+  type Ask,
+  type AskAnswers,
   createStandSummary,
   type T3BrowserTab,
   type T3DeviceSession,
@@ -20,6 +22,33 @@ import type { T3HostAdapter } from "./adapter.ts";
 import { DeviceHubError, type DeviceActionResult } from "./deviceHubClient.ts";
 import type { T3HttpResponse } from "./transport.ts";
 import type { ActiveVoiceStream, LiveVoiceCallbacks } from "./voiceClient.ts";
+
+const DEMO_ASKS: readonly { readonly wish: RegExp; readonly ask: Ask }[] = [
+  {
+    wish: /\bask me\b/i,
+    ask: {
+      kind: "question",
+      id: "demo-question",
+      questions: [
+        {
+          id: "cache",
+          header: "Cache",
+          question: "Where should the thumbnails be cached?",
+          options: [
+            { label: "In memory", description: "Fast, gone after a restart" },
+            { label: "On disk", description: "Slower, survives a restart" },
+          ],
+          multiSelect: false,
+          allowCustomAnswer: true,
+        },
+      ],
+    },
+  },
+  {
+    wish: /\bneed approval\b/i,
+    ask: { kind: "approval", id: "demo-approval", prompt: "pnpm install --frozen-lockfile" },
+  },
+];
 
 const DEMO_SVG_PREVIEW = `<svg xmlns="http://www.w3.org/2000/svg" width="520" height="240" viewBox="0 0 520 240">
   <rect width="520" height="240" rx="14" fill="#0f172a"/>
@@ -137,6 +166,7 @@ export class DemoT3HostAdapter implements T3HostAdapter {
   readonly #browserTabs = new Map<string, T3BrowserTab[]>();
   readonly #devices = new Map<string, T3DeviceSession[]>();
   readonly #configs = new Map<string, T3ThreadConfig>();
+  readonly #asks = new Map<string, Ask>();
   #counter = 1;
 
   constructor() {
@@ -396,7 +426,18 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       }),
       threadStatus: thread?.status ?? null,
       threadConfig: this.#configs.get(threadId) ?? null,
+      pendingRequestCount: this.#asks.has(threadId) ? 1 : 0,
     };
+  }
+
+  async listAsks(threadId: string): Promise<readonly Ask[]> {
+    const ask = this.#asks.get(threadId);
+    return ask ? [ask] : [];
+  }
+
+  async answerAsk(threadId: string, _askId: string, answers: AskAnswers): Promise<void> {
+    this.#asks.delete(threadId);
+    await this.sendMessage(threadId, Object.values(answers).flat().join(", "), "auto");
   }
 
   async sendMessage(
@@ -437,6 +478,8 @@ export class DemoT3HostAdapter implements T3HostAdapter {
       status: "completed",
     });
     this.#messages.set(threadId, list);
+    const wanted = DEMO_ASKS.find(({ wish }) => wish.test(text));
+    if (wanted) this.#asks.set(threadId, { ...wanted.ask, id: `${wanted.ask.id}-${this.#counter++}` });
   }
 
   async launchThread(options: {
