@@ -257,7 +257,7 @@ export class TownPlan implements Relief {
       const footing = { x: from[0] + dx * middle, z: from[1] + dz * middle, rotY: Math.atan2(-dz, dx) };
       const plot = plotOf({ ...design, ...footing });
       const isTaken = this.buildings.some((b) => overlaps(plotOf(b), plot));
-      if (!isTaken) this.buildings.push({ ...design, ...footing, floors: design.floors + lift });
+      if (!isTaken) this.buildings.push({ ...design, ...footing, kind: lift === 0 ? "backdrop" : "horizon", floors: design.floors + lift });
       along += isTaken ? STEP_ASIDE : design.w + (this.rnd() < 0.7 ? PARTY_GAP : 2 + this.rnd() * 4);
     }
   }
