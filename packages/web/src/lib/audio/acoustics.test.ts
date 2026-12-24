@@ -93,17 +93,16 @@ describe("how sound travels through the office", () => {
   });
 
   it("knows what is underfoot", () => {
-    expect(getFloor(map, { x: 4, z: 4 })).toBe("wood");
-    expect(getFloor(map, { x: 20, z: 10 })).toBe("stone");
-    expect(getFloor(map, { x: 20, z: 13.5 })).toBe("grass");
-    const { outer, inner } = map.road;
-    expect(getFloor(map, { x: (outer.maxX + inner.maxX) / 2, z: 10 })).toBe("stone");
-    expect(getFloor(map, { x: (map.skatepark.minX + map.skatepark.maxX) / 2, z: 10 })).toBe("stone");
+    expect(getFloor(map, { x: 4, z: 4 }, "grass")).toBe("wood");
+    expect(getFloor(map, { x: 20, z: 10 }, "grass")).toBe("stone");
+    expect(getFloor(map, { x: map.terrace.minX, z: map.terrace.minZ }, "grass")).toBe("wood");
+    expect(getFloor(map, { x: 20, z: 13.5 }, "grass")).toBe("grass");
+    expect(getFloor(map, { x: 20, z: 13.5 }, "stone")).toBe("stone");
   });
 
   it("never seats a bird indoors", () => {
     for (let angle = 0; angle < 6.3; angle += 0.1) {
-      expect(getFloor(map, pickSpotOutside(map, { x: 10, z: 10 }, angle, 6))).not.toBe("wood");
+      expect(getFloor(map, pickSpotOutside(map, { x: 10, z: 10 }, angle, 6), "grass")).not.toBe("wood");
     }
   });
 });

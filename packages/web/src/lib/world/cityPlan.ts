@@ -85,6 +85,7 @@ export interface CityPlan {
   readonly pickupRoad: PickupRoad;
   readonly walkable: Quad;
   surfaceAt(x: number, z: number): number;
+  isPavedAt(x: number, z: number): boolean;
 }
 
 interface Heading {
@@ -472,5 +473,6 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     pickupRoad,
     walkable,
     surfaceAt,
+    isPavedAt: (x, z) => surfaceAt(x, z) !== heightAt(x, z),
   };
 }

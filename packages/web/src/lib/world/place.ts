@@ -1,4 +1,5 @@
 import { getOfficeExteriorBounds, type OfficeLayout } from "@t3-office/protocol";
+import type { OpenGround } from "../audio/acoustics.ts";
 import type { PickupRoad } from "../vehicleRide.ts";
 import { WORLD_SCALE } from "../office3dBuilder.ts";
 import { getSkateparkWorldRect } from "../skatepark3d.ts";
@@ -41,6 +42,10 @@ export class Place {
   sampleGroundY(x: number, z: number): number {
     if (inQuad(this.skatepark, x, z, 0.5)) return GROUND_Y + 0.08;
     return this.plan.surfaceAt(x, z);
+  }
+
+  getGround(x: number, z: number): OpenGround {
+    return inQuad(this.skatepark, x, z) || this.plan.isPavedAt(x, z) ? "stone" : "grass";
   }
 
   isLawn(plan: OfficePlan, x: number, z: number, pad: number): boolean {

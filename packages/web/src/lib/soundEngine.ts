@@ -4,6 +4,7 @@ import {
   type AcousticPoint,
   type HeardSound,
   type Listener,
+  type OpenGround,
   createAcousticMap,
   getFloor,
   hearSound,
@@ -404,8 +405,8 @@ export class OfficeSoundEngine {
     return share;
   }
 
-  playStep(at: AcousticPoint, gain = 1): void {
-    if (this.#map) this.play(STEP_SOUNDS[getFloor(this.#map, at)], { at, gain });
+  playStep(at: AcousticPoint, openGround: OpenGround, gain = 1): void {
+    if (this.#map) this.play(STEP_SOUNDS[getFloor(this.#map, at, openGround)], { at, gain });
   }
 
   #pickTake(name: SoundName, count: number, variant: number | undefined): number {

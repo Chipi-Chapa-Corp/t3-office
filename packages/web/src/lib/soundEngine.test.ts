@@ -223,7 +223,7 @@ describe("OfficeSoundEngine", () => {
         ctx().currentTime += 0.2;
         for (const distance of walkers) {
           const before = ctx().sources.length;
-          engine.playStep({ x: 5 + distance, z: 5 });
+          engine.playStep({ x: 5 + distance, z: 5 }, "stone");
           if (ctx().sources.length > before) levels.push(ctx().levelOf(ctx().sources.at(-1)!));
           ctx().sources.at(-1)!.onended!();
         }

@@ -1,4 +1,4 @@
-import { type OfficeLayout, WORLD_SCALE, getRoadRing, getSkateparkBounds } from "@t3-office/protocol";
+import { type OfficeLayout, WORLD_SCALE } from "@t3-office/protocol";
 
 export interface AcousticPoint {
   readonly x: number;
@@ -23,9 +23,10 @@ export interface AcousticRoom extends AcousticSpace {
 export interface AcousticMap {
   readonly hall: AcousticSpace;
   readonly rooms: readonly AcousticRoom[];
-  readonly road: { readonly outer: AcousticSpace; readonly inner: AcousticSpace };
-  readonly skatepark: AcousticSpace;
+  readonly terrace: AcousticSpace;
 }
+
+export type OpenGround = "stone" | "grass";
 
 export interface HeardSound {
   readonly gain: number;
@@ -62,12 +63,10 @@ function toSpace(rect: OfficeRect): AcousticSpace {
 }
 
 export function createAcousticMap(layout: OfficeLayout): AcousticMap {
-  const { hallwayRect, rooms, janitorRoom } = layout;
-  const road = getRoadRing(layout);
+  const { hallwayRect, rooms, janitorRoom, newRoomDoor } = layout;
   return {
-    road: { outer: toSpace(road.outer), inner: toSpace(road.inner) },
-    skatepark: toSpace(getSkateparkBounds(layout)),
     hall: toSpace(hallwayRect),
+    terrace: toSpace(newRoomDoor.rect),
     rooms: [...rooms, ...(janitorRoom ? [janitorRoom] : [])].map(({ rect, doorRect }) => ({
       ...toSpace(rect),
       door: {
@@ -87,12 +86,10 @@ export function locate(map: AcousticMap, point: AcousticPoint): Whereabouts {
   return map.rooms.find((room) => contains(room, point)) ?? "outside";
 }
 
-export function getFloor(map: AcousticMap, point: AcousticPoint): "wood" | "stone" | "grass" {
+export function getFloor(map: AcousticMap, point: AcousticPoint, openGround: OpenGround): "wood" | OpenGround {
   const place = locate(map, point);
   if (place === "hall") return "stone";
-  if (place !== "outside") return "wood";
-  const isOnRoad = contains(map.road.outer, point) && !contains(map.road.inner, point);
-  return isOnRoad || contains(map.skatepark, point) ? "stone" : "grass";
+  return place !== "outside" || contains(map.terrace, point) ? "wood" : openGround;
 }
 
 function distanceBetween(a: AcousticPoint, b: AcousticPoint): number {

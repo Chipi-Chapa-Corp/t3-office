@@ -4596,8 +4596,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
     };
 
+    const playStep = ({ position }: THREE.Object3D, gain?: number): void =>
+      propsRef.current.soundEngine.playStep(position, exteriorRef.current!.getGround(position.x, position.z), gain);
     const poseWalkAloud = (...pose: Parameters<typeof poseWalk>): void => {
-      if (poseWalk(...pose)) propsRef.current.soundEngine.playStep(pose[0].mesh.position, ROBOT_STEP_GAIN);
+      if (poseWalk(...pose)) playStep(pose[0].mesh, ROBOT_STEP_GAIN);
     };
     let lastRustleAt = 0;
 
@@ -6088,7 +6090,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const gaitFrame = rig.gait.step(dt, !isAirborne);
           rig.leftLead = gaitFrame.leftLead;
           rig.running = gaitFrame.running;
-          if (gaitFrame.landed && moving) soundEngine.playStep(rig.root.position);
+          if (gaitFrame.landed && moving) playStep(rig.root);
         } else {
           lerpJoint(rig.leftLeg, targetLeftLegX, 0, targetLeftLegZ);
           lerpJoint(rig.rightLeg, targetRightLegX, 0, targetRightLegZ);
@@ -7062,7 +7064,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const leftLead = jGait?.leftLead ?? 0;
             jRig.running = jGait?.running ?? 0;
             const stride = leftLead * -0.6;
-            if (isWalking && jGait?.landed) soundEngine.playStep(jRig.root.position);
+            if (isWalking && jGait?.landed) playStep(jRig.root);
             if (jState.holdingMop) {
               const activelyScrubbing = isScrubbing && !isWalking;
               if (activelyScrubbing) {
