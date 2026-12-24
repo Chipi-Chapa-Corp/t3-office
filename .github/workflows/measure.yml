@@ -1,17 +1,13 @@
-name: Count and walk
+name: Sweep
 on:
   push:
     branches: [measure/office-map]
 permissions:
   contents: read
 jobs:
-  measure:
-    strategy:
-      fail-fast: false
-      matrix:
-        what: [feature/goods-verbs]
+  sweep:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
         with:
@@ -20,19 +16,12 @@ jobs:
         with:
           cache: true
           require-lockfile: true
-      - if: startsWith(matrix.what, 'walk')
-        run: |
+      - run: |
+          cp uses.mjs /tmp/
           git checkout -qf origin/feature/goods-verbs
           pnpm install --frozen-lockfile > /dev/null
-          npx vitest run packages/web/src/lib/physics/${{ matrix.what }}.test.ts 2>&1 | cut -c1-1500 | head -900
-      - if: startsWith(matrix.what, 'feature')
-        run: |
-          cp packages/perf/count.mjs /tmp/
-          git checkout -qf origin/${{ matrix.what }}
+          CENSUS=/tmp/census npx vitest run packages/web/src/lib/world/census.test.ts > /dev/null 2>&1
+          node /tmp/uses.mjs /tmp/census/census.json
+          git checkout -qf origin/measure/sauce
           pnpm install --frozen-lockfile > /dev/null
-          CENSUS=/tmp/census npx vitest run packages/web/src/lib/world/census.test.ts 2>&1 | grep -vE "✓|^ *$" | cut -c1-600 | tail -80
-          node /tmp/count.mjs /tmp/census/census.json ${{ matrix.what }}
-      - if: startsWith(matrix.what, 'feature')
-        run: |
-          (cd packages/web && pnpm typecheck 2>&1 | grep -E "error TS|Error" | sed 's/^/TYPES /' | head -40) || true
-          npx vitest run packages/web/src/lib/things packages/web/src/lib/venues packages/web/src/lib/homes packages/web/src/lib/world/quarters packages/web/src/lib/sound 2>&1 | grep -vE "✓|^ *$" | cut -c1-400 | tail -150
+          npx vitest run packages/web/src/lib/things/sweep.test.ts 2>&1 | grep -E "SWEEP|Tests|Error" | cut -c1-500 | head -60
