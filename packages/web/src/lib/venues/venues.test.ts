@@ -1,0 +1,172 @@
+import { gzipSync } from "node:zlib";
+import { type Collider, distanceToCollider, WORLD_SCALE } from "@t3-office/protocol";
+import * as THREE from "three";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { bakeVenue } from "../../../bake/bakeVenue.ts";
+import { BenchStore } from "../benchStore.ts";
+import { buildOfficeWorld3D } from "../office3dBuilder.ts";
+import { createMap } from "../physics/testing/officeMap.ts";
+import { stubBrowser } from "../physics/testing/realModels.ts";
+import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
+import { OfficeSoundEngine } from "../soundEngine.ts";
+import { KIT_UNIT } from "../world/kitFormat.ts";
+import { Neighbourhood } from "../world/neighbourhood.ts";
+import { openParcel } from "../world/parcel.ts";
+import { toWorldSpot } from "../world/plan.ts";
+import type { Shop } from "../world/shopPlan.ts";
+import { VoxelShade } from "../world/voxelShade.ts";
+import { VENUES } from "./index.ts";
+import { collidePieces, roomOf, type VenueFrame } from "./livingVenue.ts";
+import type { LiveRoom, Moment, Piece, Recipes, Room, Venue, VenuePack } from "./venue.ts";
+import { Venues } from "./venues.ts";
+
+const BUDGET = { kilobytes: 250, shadedCorners: 30_000 } as const;
+const STRIDE = 0.1;
+const ARM = 1.35;
+const SLACK = 0.03;
+const modelsOf = import.meta.glob<{ readonly MODELS: Recipes }>("./*/models.ts");
+const venues = import.meta.glob<{ readonly default: Venue }>("./*/venue.ts");
+const packs = new Map<string, { readonly bytes: ArrayBuffer; readonly corners: number }>();
+let place: Neighbourhood;
+
+beforeAll(async () => {
+  stubBrowser();
+  const layout = createMap(3, 3);
+  place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+  for (const { name } of VENUES) {
+    const { MODELS } = await modelsOf[`./${name}/models.ts`]!();
+    const shaded = vi.spyOn(VoxelShade.prototype, "openness");
+    packs.set(name, { bytes: bakeVenue(MODELS), corners: shaded.mock.calls.length });
+    shaded.mockRestore();
+  }
+}, 120_000);
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
+
+const openPack = (name: string) => openParcel<VenuePack>(packs.get(name)!.bytes.slice(0));
+
+function shopOf(trade: string): Shop {
+  return place.shops.list.find((shop) => shop.trade === trade)!;
+}
+
+function stubRoom(room: Room): LiveRoom {
+  const ignore = () => undefined;
+  return { room, notes: { read: () => null, write: ignore }, move: ignore, pose: ignore, signal: ignore, show: ignore, shine: ignore, play: ignore, offer: ignore, bend: ignore, direct: ignore };
+}
+
+function findReachable(shop: Shop, colliders: readonly Collider[]): (readonly [number, number])[] {
+  const body = PLAYER_COLLISION_RADIUS * WORLD_SCALE;
+  const isFree = (across: number, out: number) => {
+    const { x, z } = toWorldSpot(shop, across, out);
+    return colliders.every((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE >= body);
+  };
+  const seen = new Set<string>();
+  const queue: [number, number][] = [[0, 0]];
+  const reached: [number, number][] = [];
+  for (const [column, row] of queue) {
+    const [across, out] = [shop.doorX + column * STRIDE, 0.8 - row * STRIDE];
+    if (seen.has(`${column}:${row}`) || out > 0.8 || Math.abs(across) > shop.building.w / 2 || !isFree(across, out)) continue;
+    seen.add(`${column}:${row}`);
+    reached.push([across, out]);
+    queue.push([column + 1, row], [column - 1, row], [column, row + 1], [column, row - 1]);
+  }
+  return reached;
+}
+
+describe.each(VENUES.map(({ name, trade }) => [name, trade] as const))("the venue %s", (name, trade) => {
+  it("stays within its budget", () => {
+    const { bytes, corners } = packs.get(name)!;
+    const kilobytes = gzipSync(new Uint8Array(bytes)).length / 1024;
+    console.info(`${name}: ${kilobytes.toFixed(0)} kB, ${corners} shaded corners`);
+    expect(kilobytes).toBeLessThan(BUDGET.kilobytes);
+    expect(corners).toBeLessThan(BUDGET.shadedCorners);
+  });
+
+  it("places only models of its own pack, uses every one of them, and keeps them inside the room", async () => {
+    const { kit, solids } = openPack(name);
+    const { default: venue } = await venues[`./${name}/venue.ts`]!();
+    const room = roomOf(shopOf(trade));
+    const { pieces, moving, seats } = venue.furnish(room);
+    const placed = [...pieces, ...Object.values(moving)];
+    expect(new Set(placed.map(({ asset }) => asset))).toEqual(new Set(Object.keys(solids)));
+    expect(Object.keys(seats).filter((asset) => !(asset in solids))).toEqual([]);
+    const outside = placed.flatMap(({ asset, at, turn = 0, scale = [1, 1, 1], pitch = 0, roll = 0 }) => {
+      const { low, high } = kit.models.find((model) => model.name === asset)!;
+      const spot = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, turn, roll, "YXZ")), new THREE.Vector3(...scale).multiplyScalar(KIT_UNIT));
+      const { min, max } = new THREE.Box3(new THREE.Vector3(...low), new THREE.Vector3(...high)).applyMatrix4(spot);
+      const beyond = { left: -room.halfWidth - min.x, right: max.x - room.halfWidth, back: room.back - min.z, front: max.z - room.front, floor: -min.y, ceiling: max.y - room.height };
+      return Object.entries(beyond).flatMap(([side, by]) => (by > SLACK ? [`${asset} at ${at.map((part) => part.toFixed(2)).join(", ")}: ${by.toFixed(3)} m beyond the ${side}`] : []));
+    });
+    expect(outside).toEqual([]);
+  });
+
+  it("lets a visitor walk from the door to every seat and up to the keeper", async () => {
+    const { solids } = openPack(name);
+    const { default: venue } = await venues[`./${name}/venue.ts`]!();
+    const shop = shopOf(trade);
+    const { pieces, seats, keeper } = venue.furnish(roomOf(shop));
+    const walls = place.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - shop.x, y * WORLD_SCALE - shop.z) < shop.building.w + shop.building.d);
+    const own = collidePieces(shop, pieces, solids);
+    const reached = findReachable(shop, [...walls, ...own]);
+    const nearest = ([across, , out]: Piece["at"]) => Math.min(...reached.map(([x, z]) => Math.hypot(x - across, z - out)));
+    for (const { asset, at } of pieces.filter(({ asset }) => asset in seats)) expect(nearest(at), asset).toBeLessThan(ARM);
+    expect(nearest(keeper.at), "the keeper").toBeLessThan(ARM + 0.6);
+    const { x, z } = toWorldSpot(shop, keeper.at[0], keeper.at[2]);
+    expect(Math.min(...own.map((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE))).toBeGreaterThan(0.16);
+  });
+
+  it("runs the same way for everybody who looks at the same moment", async () => {
+    const { default: venue } = await venues[`./${name}/venue.ts`]!();
+    const room = roomOf(shopOf(trade));
+    const watch = (from: number) => {
+      const seen = new Map<string, Piece>();
+      const running = venue.run({ ...stubRoom(room), move: (mover, piece) => seen.set(mover, piece) });
+      const moment: Moment = { dt: 1 / 60, clock: from, hour: 12, day: 1, guests: [], held: new Set() };
+      for (let clock = from; clock < 1000; clock += 1 / 60) running.step({ ...moment, clock });
+      running.step({ ...moment, clock: 1000 });
+      return seen;
+    };
+    expect(watch(999)).toEqual(watch(960));
+  });
+});
+
+describe("the venues of the town", () => {
+  it("each have a folder, and every folder is in the list", () => {
+    const folders = Object.keys(venues).map((file) => file.split("/")[1]);
+    expect(folders.toSorted()).toEqual(VENUES.map(({ name }) => name).toSorted());
+  });
+
+  it("fetch nothing from afar, appear when somebody comes near, and are given back when everybody has left", async () => {
+    const { name, trade } = VENUES[0]!;
+    const shop = shopOf(trade);
+    const fetched = vi.fn(async () => new Response(packs.get(name)!.bytes.slice(0)));
+    vi.stubGlobal("fetch", fetched);
+    const town = new Venues([shop]);
+    const frame = (away: number): VenueFrame => {
+      const { x, z } = toWorldSpot(shop, 0, away);
+      return { dt: 1 / 60, clock: 100, hour: 12, day: 1, visitors: [], selfId: null, focus: new THREE.Vector3(x, shop.y, z), sounds: new OfficeSoundEngine(), benches: new BenchStore(() => undefined, () => 0) };
+    };
+    town.step(frame(80));
+    expect(fetched).not.toHaveBeenCalled();
+    town.step(frame(20));
+    town.step(frame(20));
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(town.livingIn(shop)).toBeNull();
+    await vi.waitFor(() => {
+      town.step(frame(20));
+      expect(town.livingIn(shop)).not.toBeNull();
+    });
+    expect(town.root.children).toHaveLength(1);
+    const seat = town.livingIn(shop)!.seats.all[0]!;
+    expect(town.seatOf(seat.id)).toBe(seat);
+    town.step(frame(45));
+    expect(town.livingIn(shop)).not.toBeNull();
+    town.step(frame(80));
+    expect(town.livingIn(shop)).toBeNull();
+    expect(town.root.children).toHaveLength(0);
+    expect(town.collidersNear(shop.x, shop.z)).toEqual([]);
+    town.step(frame(20));
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+});

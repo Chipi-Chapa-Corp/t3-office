@@ -19,6 +19,7 @@ export interface TradeLook {
 
 const PLANKS = { floor: "planks", ground: 0x9a6d47 } as const;
 const DARK_PLANKS = { floor: "planks", ground: 0x5f4230 } as const;
+const FROM_ITS_VENUE = { back: [], side: [], window: [], middle: [], counter: [], hang: [] } as const;
 
 export const TRADES: Readonly<Record<Trade, TradeLook>> = {
   CINEMA: { wall: [0x7a2f32], pattern: 2, floor: "planks", ground: 0x7a2a2c, back: [], side: [], window: [], middle: [], counter: ["snack_counter"], hang: ["lamp_globe"], paints: [0x8c3434] },
@@ -32,7 +33,7 @@ export const TRADES: Readonly<Record<Trade, TradeLook>> = {
   HOTEL: { wall: [0x2f4a4a, 0x6a3c42], pattern: 2, floor: "tiles", ground: 0x3a3f46, back: ["key_wall", "shelf_books"], side: ["shelf_books"], window: ["sofa_set", "palm_pot"], middle: ["palm_pot"], counter: ["till_counter"], hang: ["chandelier"], paints: [0x6b4430] },
   DELI: { wall: [0xe4dccb, 0xb7c4b4], pattern: 3, floor: "tiles", ground: 0x54605a, back: ["ham_rail", "shelf_jars"], side: ["shelf_jars"], window: ["window_cheese"], middle: [], counter: ["case_cheese", "case_cheese"], hang: ["lamp_dome"], paints: [0x9b3f36, 0x37564a] },
   BARBER: { wall: [0xdfe3df, 0x35506a], pattern: 3, floor: "tiles", ground: 0x2f3338, back: ["mirror_station"], side: ["shelf_bottles"], window: ["barber_chair"], middle: ["barber_chair"], counter: ["barber_chair"], hang: ["lamp_globe"], paints: [0x8c3434, 0x2f4468] },
-  "TEA HOUSE": { wall: [0xdccfae, 0x6f7f5e], pattern: 1, ...DARK_PLANKS, back: ["shelf_tins"], side: ["shelf_tins"], window: ["tea_table"], middle: ["tea_table"], counter: ["till_counter"], hang: ["lantern_paper"], paints: [0x4a3426, 0x5f6b46] },
+  "TEA HOUSE": { wall: [0xdccfae, 0x6f7f5e], pattern: 1, ...DARK_PLANKS, ...FROM_ITS_VENUE, paints: [0x4a3426, 0x5f6b46] },
   TOYS: { wall: [0x8fb9c4, 0xe3b85c], pattern: 2, ...PLANKS, back: ["shelf_toys"], side: ["shelf_toys"], window: ["window_toys", "window_train"], middle: ["teddy", "rocking_horse"], counter: ["till_counter"], hang: ["plane_mobile", "lamp_globe"], paints: [0xc25a46, 0x3f7f8c, 0xd9a441] },
   PHARMACY: { wall: [0xd8e6dd, 0xe9e4d6], pattern: 1, floor: "tiles", ground: 0x5f8a7a, back: ["shelf_bottles", "apothecary"], side: ["shelf_bottles"], window: ["window_globes"], middle: ["mortar_island"], counter: ["till_counter"], hang: ["lamp_globe"], paints: [0x4d7d68, 0xe4ddcc] },
   GELATO: { wall: [0xf0cfc6, 0xc8e2dc], pattern: 2, floor: "tiles", ground: 0xd98f86, back: ["menu_board", "shelf_jars"], side: ["menu_board"], window: ["gelato_case"], middle: ["cafe_table"], counter: ["gelato_case"], hang: ["lamp_globe"], paints: [0xe3a19a, 0x86bdb4] },

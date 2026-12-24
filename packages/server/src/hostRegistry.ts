@@ -26,12 +26,15 @@ import type {
   PersistedDirectHost,
   PersistedPinnedThread,
 } from "./hostStore.ts";
+import { seatSubagents } from "./cubicleSeats.ts";
 import { isVakhterThreadTitle } from "./discord/hotwords.ts";
 import {
   HALLWAY_BAND_HEIGHT,
   HALLWAY_ORIGIN_X,
   HALLWAY_ORIGIN_Y,
 } from "./layout.ts";
+
+const MAX_REMEMBERED_ROOMS = 200;
 
 const SERVER_FURNITURE_FOOTPRINTS: Record<
   FurnitureKind,
@@ -400,6 +403,7 @@ export class HostRegistry {
   readonly #inactiveRoomFurniture = new Map<string, PlacedFurniture[]>();
   readonly #archivedRooms: ArchivedRoomTemplate[] = [];
   readonly #roomSlots = new Map<string, number>();
+  readonly #cubicleSeats = new Map<string, string[]>();
   readonly #summaries = new Map<string, T3HostSummary>();
   readonly #threadsByHost = new Map<string, T3ThreadSummary[]>();
   readonly #listeners = new Set<() => void>();
@@ -446,6 +450,9 @@ export class HostRegistry {
           this.#roomSlots.set(k, slot);
         }
       }
+      for (const [k, seats] of Object.entries(data.cubicleSeats)) {
+        this.#cubicleSeats.set(k, seats);
+      }
     }
   }
 
@@ -466,6 +473,7 @@ export class HostRegistry {
       furniture: [...this.#furniture.values(), ...Array.from(this.#inactiveRoomFurniture.values()).flat()],
       archivedRooms: this.#archivedRooms,
       roomSlots,
+      cubicleSeats: Object.fromEntries(this.#cubicleSeats),
     });
   }
 
@@ -476,11 +484,34 @@ export class HostRegistry {
   setRoomSlot(key: string, slot: number): void {
     if (this.#roomSlots.get(key) === slot) return;
     this.#roomSlots.set(key, slot);
-    if (this.#roomSlots.size > 200) {
+    if (this.#roomSlots.size > MAX_REMEMBERED_ROOMS) {
       const oldest = this.#roomSlots.keys().next().value;
       if (oldest && !this.#pinnedKeys.has(oldest)) {
         this.#roomSlots.delete(oldest);
       }
+    }
+    this.#persist();
+  }
+
+  getCubicleSeats(): ReadonlyMap<string, readonly string[]> {
+    return this.#cubicleSeats;
+  }
+
+  #seatThreads(hostId: string, threads: T3ThreadSummary[]): void {
+    this.#threadsByHost.set(hostId, threads);
+    let hasMoved = false;
+    for (const { id, subagents } of threads) {
+      if (subagents.length === 0) continue;
+      const key = `${hostId}:${id}`;
+      const previous = this.#cubicleSeats.get(key) ?? [];
+      const seats = seatSubagents(previous, subagents);
+      hasMoved ||= seats.join() !== previous.join();
+      this.#cubicleSeats.delete(key);
+      this.#cubicleSeats.set(key, seats);
+    }
+    if (!hasMoved) return;
+    for (const key of [...this.#cubicleSeats.keys()].slice(0, -MAX_REMEMBERED_ROOMS)) {
+      this.#cubicleSeats.delete(key);
     }
     this.#persist();
   }
@@ -1381,7 +1412,7 @@ export class HostRegistry {
     for (const { summary, threads } of saved) {
       if (!this.#adapters.has(summary.id) || this.#threadsByHost.has(summary.id)) continue;
       this.#summaries.set(summary.id, summary);
-      this.#threadsByHost.set(summary.id, threads);
+      this.#seatThreads(summary.id, threads);
     }
     this.#emitChangeIfNeeded();
   }
@@ -1391,7 +1422,7 @@ export class HostRegistry {
     if (!adapter || this.#disabledHostIds.has(hostId)) return;
     const { summary, threads } = await adapter.refresh();
     this.#summaries.set(hostId, summary);
-    this.#threadsByHost.set(hostId, threads);
+    this.#seatThreads(hostId, threads);
     this.#emitChangeIfNeeded();
   }
 
@@ -1420,7 +1451,7 @@ export class HostRegistry {
         }
         const { summary, threads } = await adapter.refresh();
         this.#summaries.set(id, summary);
-        this.#threadsByHost.set(id, threads);
+        this.#seatThreads(id, threads);
       }),
     );
     this.#emitChangeIfNeeded();

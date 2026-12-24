@@ -2470,18 +2470,20 @@ export class OfficeSoundEngine {
   }
 
   playClaw(events: number, volume: number): void {
-    const ctx = this.#activeContext();
-    if (ctx) this.#routeOutput(soundClaw(ctx, events, volume), true);
+    this.play((ctx, loudness) => soundClaw(ctx, events, loudness), volume);
   }
 
   playSnip(volume: number): void {
+    this.play(snipHair, volume);
+  }
+
+  play(ring: (ctx: BaseAudioContext, volume: number) => AudioNode, volume: number): void {
     const ctx = this.#activeContext();
-    if (ctx) this.#routeOutput(snipHair(ctx, volume), true);
+    if (ctx) this.#routeOutput(ring(ctx, volume), true);
   }
 
   playShopBell(volume: number): void {
-    const ctx = this.#activeContext();
-    if (ctx) this.#routeOutput(ringShopBell(ctx, volume), true);
+    this.play(ringShopBell, volume);
   }
 
   playSitSound(): void {
