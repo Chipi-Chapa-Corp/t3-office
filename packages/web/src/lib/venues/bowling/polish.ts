@@ -22,7 +22,7 @@ function paint(): THREE.CanvasTexture {
   for (const [across, along] of PIN_SPOTS) {
     const x = (0.5 - across / (LANE.halfWidth * 2)) * width;
     const streak = pen.createLinearGradient(0, rowOf(along), 0, rowOf(along - 1.5));
-    streak.addColorStop(0, "rgba(255, 250, 236, 0.5)");
+    streak.addColorStop(0, "rgba(255, 250, 236, 0.17)");
     streak.addColorStop(1, "rgba(255, 250, 236, 0)");
     pen.fillStyle = streak;
     for (const wide of [9, 6, 3]) pen.fillRect(x - wide / 2, rowOf(along), wide, rowOf(along - 1.5) - rowOf(along));
