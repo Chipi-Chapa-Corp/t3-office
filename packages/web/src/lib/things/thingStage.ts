@@ -1,4 +1,4 @@
-import { type Collider, FLIGHT_STEP_MS, type LeftPlace, type ThingSpot } from "@t3-office/protocol";
+import { type Collider, FLIGHT_STEP_MS, type Landing, type ThingFrame, type ThingPlace, type ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
 import { ColliderField } from "../colliderField.ts";
 import { KitBatch } from "../world/kitBatch.ts";
@@ -25,7 +25,7 @@ export interface FoundThing {
   readonly colliders: readonly Collider[];
 }
 
-interface CarriedThing {
+export interface CarriedThing {
   readonly id: string;
   readonly by: string;
   readonly spec: ThingSpec;
@@ -39,12 +39,13 @@ interface FlyingThing {
   readonly path: readonly ThingSpot[];
   readonly spot: { at: [number, number, number]; turn: [number, number, number, number] };
   readonly end: ThingMotion;
+  readonly isLeaving: boolean;
   heard: number;
   isSettled: boolean;
 }
 
-export type Bump = Extract<ThingMoment, "knock" | "scrape">;
-export type OnBump = (thing: Pick<FoundThing, "spec" | "spot">, bump: Bump, strength: number) => void;
+export type Bump = Extract<ThingMoment, "knock" | "scrape" | "vanish">;
+export type OnBump = (thing: Pick<FoundThing, "id" | "spec" | "spot">, bump: Bump, strength: number) => void;
 
 export interface Carriage {
   readonly matrix: THREE.Matrix4;
@@ -53,6 +54,11 @@ export interface Carriage {
 
 const pieceMatrix = new THREE.Matrix4();
 const [from, to] = [new THREE.Quaternion(), new THREE.Quaternion()];
+
+function landingOf(place: Extract<ThingPlace, { type: "left" | "gone" }>): Landing | null {
+  if (place.type === "left") return place;
+  return place.departure && { ...place.departure, spot: place.departure.flight.at(-1)! };
+}
 
 function lay(asset: string, id: string, spec: ThingSpec): Placement {
   return { asset, x: 0, y: 0, z: 0, rotY: 0, scale: 1, tint: paintOf(id, spec) };
@@ -98,7 +104,7 @@ export class ThingStage {
   }
 
   get loose(): readonly FoundThing[] {
-    return [...this.#resting, ...this.#flying.map(({ id, spec, spot }) => ({ id, spec, spot, colliders: [] }))];
+    return [...this.#resting, ...this.#flying.flatMap(({ id, spec, spot, isLeaving }) => (isLeaving ? [] : [{ id, spec, spot, colliders: [] }]))];
   }
 
   get colliders(): ColliderField {
@@ -114,6 +120,10 @@ export class ThingStage {
   attachHomes(homes: readonly ThingHome[], batch: KitBatch, first: number): void {
     homes.forEach(({ id }, i) => this.#shelves.set(id, { batch, index: first + i }));
     this.#drawn = null;
+  }
+
+  get carried(): readonly CarriedThing[] {
+    return this.#carried;
   }
 
   refresh(kit: Kit | null): boolean {
@@ -134,27 +144,31 @@ export class ThingStage {
     }
     for (const [id, { place, step }] of this.#store.entries()) {
       const spec = specOf(id);
-      if (!spec || place.type === "gone") continue;
+      if (!spec) continue;
       const first = placements.length;
       const lie = (motion: ThingMotion) => placements.push(...spec.pieces(motion).map(({ asset }) => lay(asset, id, spec)));
-      if (place.type !== "left") {
+      if (place.type === "held" || place.type === "worn") {
         carried.push({ id, by: place.by, spec, first });
         lie(AT_REST);
         continue;
       }
-      const spot = this.#locate(place, place.spot);
-      if (!spot) continue;
-      const age = place.flight ? this.#store.flightAge(id) : Infinity;
-      const landsAt = (place.flight?.length ?? 1) - 1;
-      if (place.flight && age < landsAt + spec.afloat.seconds * STEPS_PER_SECOND) {
-        const path = place.flight.map((point) => this.#locate(place, point)!);
+      const landing = landingOf(place);
+      const spot = landing && this.#locate(landing.frame, landing.spot);
+      if (!landing || !spot) continue;
+      const { frame, flight } = landing;
+      const isLeaving = place.type === "gone";
+      const motion = { ...restingAs(spot, spec).motion, step };
+      const age = flight ? this.#store.flightAge(id) : Infinity;
+      const landsAt = (flight?.length ?? 1) - 1;
+      if (flight && age < landsAt + spec.afloat.seconds * STEPS_PER_SECOND) {
+        const path = flight.map((point) => this.#locate(frame, point)!);
         const isSettled = age >= landsAt;
-        flying.push({ id, spec, first, path, spot: { at: [...spot.at], turn: [...spot.turn] }, end: restingAs(spot, spec).motion, heard: Math.floor(age), isSettled });
+        flying.push({ id, spec, first, path, spot: { at: [...spot.at], turn: [...spot.turn] }, end: isLeaving ? AT_REST : motion, isLeaving, heard: Math.floor(age), isSettled });
         if (isSettled) landed.push(this.#rest(id, spec, spot));
         lie(AT_REST);
         continue;
       }
-      const motion = { ...restingAs(spot, spec).motion, step };
+      if (isLeaving) continue;
       resting.push(this.#rest(id, spec, spot));
       still.push({ spec, first, place: matrixOf(spot), motion });
       lie(motion);
@@ -181,7 +195,9 @@ export class ThingStage {
       follow(thing, Math.min(age, landsAt));
       this.#pose(thing.spec, thing.first, matrixOf(thing.spot), motion(age / STEPS_PER_SECOND, thing.end));
       this.#hearBumps(thing, age);
-      if (age >= landsAt + (thing.isSettled ? seconds * STEPS_PER_SECOND : 0)) this.#drawn = null;
+      if (age < landsAt + (thing.isSettled ? seconds * STEPS_PER_SECOND : 0)) continue;
+      if (thing.isLeaving) this.#onBump(thing, "vanish", 1);
+      this.#drawn = null;
     }
     return this.#carried.length + this.#flying.length > 0;
   }
@@ -214,7 +230,7 @@ export class ThingStage {
     return { id, spec, spot, colliders: spec.isSolid ? collideThing(spec.model, spot) : [] };
   }
 
-  #locate({ frame }: LeftPlace, spot: ThingSpot): ThingSpot | null {
+  #locate(frame: ThingFrame, spot: ThingSpot): ThingSpot | null {
     const origin = this.#areas!.originOf(frame);
     return origin && moveSpot(spot, origin, 1);
   }

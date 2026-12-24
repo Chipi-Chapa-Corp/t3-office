@@ -18,11 +18,12 @@ export interface ThingMotion {
   readonly step: number;
   readonly beat: number;
   readonly used: number;
+  readonly swing: readonly [side: number, ahead: number];
 }
 
-export const AT_REST: ThingMotion = { travel: 0, pedalling: 0, steer: 0, stands: false, step: 0, beat: 1, used: 0 };
+export const AT_REST: ThingMotion = { travel: 0, pedalling: 0, steer: 0, stands: false, step: 0, beat: 1, used: 0, swing: [0, 0] };
 
-export const CALM = { seconds: 0, motion: () => AT_REST } as const;
+export const CALM = { seconds: 0, motion: (_seconds: number, end: ThingMotion) => end } as const;
 
 export interface ThingPiece {
   readonly asset: string;
@@ -68,9 +69,19 @@ export interface Signals {
 
 export type ThingUse =
   | { readonly type: "ride"; readonly start: string; readonly stop: string; readonly seat: Seat; readonly signals: Signals }
-  | { readonly type: "throw"; readonly start: string; readonly speed: number }
-  | { readonly type: "eat"; readonly start: string; readonly bites: number; readonly hold: Hold }
+  | { readonly type: "throw"; readonly start: string; readonly speed: number; readonly loft: number }
+  | { readonly type: "release"; readonly start: string }
+  | { readonly type: "eat"; readonly start: string; readonly bites: number; readonly seconds: number; readonly hold: Hold }
   | { readonly type: "read"; readonly start: string; readonly next: string; readonly stop: string; readonly pages: number; readonly hold: Hold }
+  | {
+      readonly type: "raise";
+      readonly start: string;
+      readonly again: string | null;
+      readonly stop: string;
+      readonly seconds: number;
+      readonly burnsOut: boolean;
+      readonly hold: (beat: number) => Hold;
+    }
   | { readonly type: "play"; readonly start: string; readonly stop: string; readonly seconds: number; readonly hold: (signal: number, beat: number) => Hold; readonly hush: (sounds: OfficeSoundEngine, id: string) => void; readonly signals: Signals }
   | { readonly type: "wear"; readonly start: string; readonly stop: string; readonly on: Pose };
 
@@ -79,6 +90,15 @@ export interface RollingBody {
   readonly radius: number;
   readonly bounce: number;
   readonly drag: number;
+}
+
+export interface GlidingBody {
+  readonly type: "disc";
+  readonly radius: number;
+}
+
+export interface FloatingBody {
+  readonly type: "light";
 }
 
 export interface RigidBody {
@@ -91,7 +111,7 @@ export interface RigidBody {
   readonly sparks: boolean;
 }
 
-export type ThingMoment = "take" | "put" | "step" | "knock" | "scrape";
+export type ThingMoment = "take" | "put" | "step" | "knock" | "scrape" | "vanish";
 
 export interface ThingSpec {
   readonly name: string;
@@ -103,7 +123,7 @@ export interface ThingSpec {
   readonly halfLength: number;
   readonly rests: Readonly<{ readonly put: ThingRest; readonly fallen: readonly ThingRest[] }>;
   readonly hung?: ThingRest;
-  readonly body: RollingBody | RigidBody;
+  readonly body: RollingBody | GlidingBody | FloatingBody | RigidBody;
   readonly carry: ThingCarry;
   readonly use: ThingUse;
   readonly sound: (sounds: OfficeSoundEngine, moment: ThingMoment, loudness: number) => void;

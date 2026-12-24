@@ -50,6 +50,7 @@ export class KitMesh extends THREE.BatchedMesh {
     this.#starts = new Int32Array(count);
     this.#counts = new Int32Array(count);
     this.#shown = new Uint8Array(count);
+    this._indirectTexture.needsUpdate = true;
   }
 
   override addInstance(geometry: number): number {

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
 import { VIEW_MARGIN } from "../render/viewVolume.ts";
-import { KitMesh } from "./kitMesh.ts";
+import { type Kit, KitMesh } from "./kitMesh.ts";
 
 let seed = 5;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -13,6 +13,11 @@ function drawn(mesh: KitMesh | THREE.BatchedMesh): number[][] {
   return Array.from({ length: _multiDrawCount }, (_, draw) => [instances[draw]!, _multiDrawStarts[draw]!, _multiDrawCounts[draw]!]);
 }
 
+function stockOf(store: THREE.BatchedMesh): Pick<Kit, "geometry" | "ranges"> {
+  const { _geometryInfo: ranges } = store as unknown as { readonly _geometryInfo: readonly object[] };
+  return { geometry: store.geometry, ranges };
+}
+
 it("draws everything Three.js would from any place, and nothing far outside, while the camera drifts and pieces move, change shape and hide", () => {
   const shapes = [new THREE.BoxGeometry(2, 1, 4), new THREE.SphereGeometry(1.5), new THREE.ConeGeometry(1, 5)];
   const vertices = shapes.reduce((total, shape) => total + shape.attributes.position!.count, 0);
@@ -21,8 +26,7 @@ it("draws everything Three.js would from any place, and nothing far outside, whi
   const reference = new THREE.BatchedMesh(200, vertices, indices, material);
   reference.sortObjects = false;
   shapes.forEach((shape) => reference.addGeometry(shape));
-  const { _geometryInfo: ranges } = reference as unknown as { readonly _geometryInfo: readonly object[] };
-  const kit = new KitMesh({ geometry: reference.geometry, ranges }, 200, material);
+  const kit = new KitMesh(stockOf(reference), 200, material);
   const matrix = new THREE.Matrix4();
   const place = () => {
     const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(between(0, 6), between(0, 6), between(0, 6)));
@@ -73,4 +77,14 @@ it("draws everything Three.js would from any place, and nothing far outside, whi
   }
   expect(total).toBeGreaterThan(2000);
   expect(extras).toBeLessThan(total * 0.1);
+});
+
+it("sends its order to the graphics card even when only the first piece is drawn", () => {
+  const shape = new THREE.BoxGeometry();
+  const material = new THREE.MeshBasicMaterial();
+  const store = new THREE.BatchedMesh(1, shape.attributes.position!.count, shape.index!.count, material);
+  store.addGeometry(shape);
+  const kit = new KitMesh(stockOf(store), 1, material);
+  kit.setMatrixAt(kit.addInstance(0), new THREE.Matrix4());
+  expect(kit._indirectTexture.version).toBeGreaterThan(0);
 });
