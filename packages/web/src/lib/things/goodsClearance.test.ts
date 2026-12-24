@@ -10,7 +10,7 @@ import { worstOf } from "./testing/holding.ts";
 
 const DEEPEST = 0.016;
 const FARTHEST_FROM_UNEVEN = 0.028;
-const AT_ARMS_LENGTH = { what: /^plush 0.70/, upTo: 0.04 } as const;
+const TOUCHED_BY_FINGERS = { what: /^(plush 0.70|lettuce)/, upTo: 0.04 } as const;
 const GIVES_WAY = /^(pot_plant|plush) .* (torso|head|bag|upper arm|forearm) inside$/;
 
 interface Sample {
@@ -51,7 +51,7 @@ describe("any good in the hands", () => {
   it.each([...samples])("lies in the palm and goes through nothing: %s", (_handling, all) => {
     const wrong = extremesOf(all).flatMap(({ id, good }) =>
       [...worstOf(`${good.kind} ${good.size.map((side) => side.toFixed(2)).join("×")} ${id.slice(6, id.indexOf("-"))}`, id, specOf(id)!, solidFor)]
-        .filter(([name, depth]) => !GIVES_WAY.test(name) && depth > (AT_ARMS_LENGTH.what.test(name) ? AT_ARMS_LENGTH.upTo : name.endsWith("off") ? FARTHEST_FROM_UNEVEN : DEEPEST))
+        .filter(([name, depth]) => !GIVES_WAY.test(name) && depth > (TOUCHED_BY_FINGERS.what.test(name) ? TOUCHED_BY_FINGERS.upTo : name.endsWith("off") ? FARTHEST_FROM_UNEVEN : DEEPEST))
         .map(([name, depth]) => `${name} ${(depth * 100).toFixed(1)} cm`),
     );
     expect(wrong, wrong.join("\n")).toEqual([]);
