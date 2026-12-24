@@ -1,6 +1,7 @@
 import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
+import { lining } from "../lining.ts";
 import { print } from "../print.ts";
 import { mop } from "../typist.ts";
 import { DECK, LIFT } from "./shiftPlan.ts";
@@ -180,7 +181,7 @@ export const FITTINGS = {
     a.tube([[0, 0, 0.04], [0, 0.012, 0.14], [0, 0.02, 0.24], [0, 0.005, 0.33], [0, -0.04, 0.39], [0, -0.1, 0.42], [0, -0.13, 0.44]], 0.0085, BRASS, 10);
     for (const [y, z] of [[0.02, 0.24], [-0.13, 0.445]] as const) a.ball(0.016, [0, y, z], BRASS, 2);
     a.lathe([[0.135, 0], [0.139, 0.004], [0.13, 0.045], [0.1, 0.085], [0.05, 0.112], [0.028, 0.116], [0.026, 0.13]], [0, -0.13, 0.32], 0x2d5a42, 30, { smooth: 70, isOpen: true });
-    a.lathe([[0, 0.088], [0.09, 0.08], [0.127, 0.044], [0.135, 0.001]], [0, -0.13, 0.32], CREAM_INSIDE, 30, { smooth: 70, isOpen: true, stretch: [0.985, 0.985, 0.985] });
+lining(a, [[0.026, 0.108], [0.09, 0.08], [0.127, 0.044], [0.133, 0.002]], [0, -0.13, 0.32], CREAM_INSIDE);
     a.ball(0.04, [0, -0.13, 0.355], LAMP, 2, { ...LIT, stretch: [1, 1, 1.2] });
     a.tube([[0.045, -0.13, 0.36], [0.045, -0.13, 0.27]], 0.0016, BRASS, 4);
     a.ball(0.006, [0.045, -0.13, 0.266], BRASS, 1);
@@ -219,7 +220,7 @@ export const FITTINGS = {
     const a = new Carver(4217, 0.2);
     a.tube([[0, 0, 0.15], [0.004, 0, 0.6], [0, 0, 1.1]], 0.006, INK, 5);
     a.lathe([[0.21, 0], [0.213, 0.008], [0.19, 0.03], [0.12, 0.075], [0.05, 0.1], [0.034, 0.11], [0.034, 0.15], [0.02, 0.165]], [0, 0, 0], 0x25423f, 26, { isOpen: true, smooth: 50 });
-    a.lathe([[0, 0.09], [0.11, 0.07], [0.185, 0.026], [0.207, 0.002]], [0, 0, 0], ENAMEL, 26, { isOpen: true, smooth: 60 });
+    lining(a, [[0.03, 0.088], [0.11, 0.07], [0.185, 0.026], [0.207, 0.002]], [0, 0, 0], ENAMEL);
     a.ball(0.042, [0, 0, 0.02], 0xd7ecff, 2, { ...LIT, stretch: [1, 1, 1.25] });
     return a;
   },

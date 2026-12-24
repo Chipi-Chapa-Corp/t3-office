@@ -113,7 +113,9 @@ export const INTERIOR_MODELS = {
   umbrella: () => {
     const a = new Carver(5222, 0.3);
     const rib = (i: number, share: number): Vec => [Math.cos((i / 8) * Math.PI * 2) * 0.52 * share, Math.sin((i / 8) * Math.PI * 2) * 0.52 * share, 0.24 * (1 - share * share)];
-    a.sheet([0, 0.4, 0.75, 1].map((share) => Array.from({ length: 9 }, (_, i) => rib(i, Math.max(0.01, share)))), [0, 0, -3], (row, column) => ({ color: blend(0x1c2024, 0x30363c, ((row + column) % 3) / 3) }), 60);
+const cloth = [0, 0.4, 0.75, 1].map((share) => Array.from({ length: 9 }, (_, i) => rib(i, Math.max(0.01, share))));
+    a.sheet(cloth, [0, 0, -3], () => ({ color: 0x262b30 }), 60);
+    a.sheet(cloth, [0, 0, 9], () => ({ color: 0x1c2024 }), 60);
     a.tube([[0, 0, 0.3], [0, 0, -0.62], [0.03, 0, -0.68], [0.07, 0, -0.65]], 0.011, WOOD, 6);
     for (let i = 0; i < 8; i += 1) a.tube([rib(i, 0.02), rib(i, 0.6), rib(i, 1)], 0.005, IRON, 4);
     return a;

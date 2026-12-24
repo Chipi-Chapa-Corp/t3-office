@@ -2,6 +2,7 @@ import type { Recipes } from "../../venues/venue.ts";
 import { Carver } from "../../world/carver.ts";
 import { blend, type Vec } from "../../world/sculptor.ts";
 import { ANSWER, QUESTION } from "../motif.ts";
+import { lining } from "../lining.ts";
 import { print } from "../print.ts";
 import { COACH, COACH_WINDOWS, GREAT_CLOCK, STATION } from "./sizes.ts";
 
@@ -175,7 +176,8 @@ export const STATION_MODELS = {
   platform_lamp: () => {
     const a = new Carver(5107, 0.3);
     a.tube([[0, 0, 0.35], [0, 0, 2.6]], 0.018, IRON, 6);
-    a.lathe([[0.3, 0], [0.26, 0.07], [0.09, 0.2], [0.04, 0.34]], [0, 0, 0.03], 0x2d4a45, 18, { isOpen: true, smooth: 60 });
+    a.lathe([[0.3, 0], [0.303, 0.012], [0.26, 0.07], [0.09, 0.2], [0.05, 0.22], [0.05, 0.3], [0.03, 0.34]], [0, 0, 0.03], 0x2d4a45, 22, { isOpen: true, smooth: 60 });
+    lining(a, [[0.05, 0.2], [0.09, 0.185], [0.253, 0.064], [0.297, 0.002]], [0, 0, 0.03], ENAMEL);
     a.ball(0.1, [0, 0, 0.03], LAMP, 2, LIT);
     return a;
   },
