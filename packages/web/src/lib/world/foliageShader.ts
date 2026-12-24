@@ -2,8 +2,8 @@ import { BRANCH_SKIN, KIT_UNIT, LEAF_CORNERS, LEAF_FLEX, LEAF_KINDS, LEAF_SIZES,
 import { NOISE_GLSL } from "./surfaces.ts";
 
 export const THINNING = [
-  { from: 44, gone: 60, growth: 0.3 },
-  { from: 88, gone: 108, growth: 0.35 },
+  { from: 44, gone: 60, growth: Math.SQRT2 - 1 },
+  { from: 68, gone: 86, growth: 2 - Math.SQRT2 },
 ] as const;
 
 export const FADE = { steps: 48, base: 64, most: 0.75 } as const;
@@ -75,7 +75,7 @@ if (isCard > 0.5) {
   float detail = floor((vCode - ${MATTE_CODE + 1}.0) / ${LEAF_FLEX + 1}.0);
   float size = leafHalf / ${float(TO_UNIT * KIT_UNIT)} * length(batchingMatrix[1].xyz) * (0.88 + 0.24 * fract(seed * 7.0));
 #ifdef KIT_CASTER
-  size *= 0.92;
+  size *= 1.3;
 #else
   float reach = distance(cameraPosition, foot);
   size *= thinning(detail, reach) * smoothstep(0.4, 1.5, distance(cameraPosition, spot));
@@ -233,6 +233,12 @@ if (leafLit > 0.5) {
   material.specularF90 = 0.15;
 }
 `;
+
+const GLINT = "vec3 specularBRDF = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );";
+const MIRRORED = "vec3 iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );";
+const forLeaf = (statement: string, value: string) => `${statement.replace(/ = .*/, ` = ${value};`)}\n\tif ( leafLit < 0.5 ) ${statement.replace("vec3 ", "")}`;
+
+export const LEAF_MATTE = { glint: [GLINT, forLeaf(GLINT, "vec3( 0.0 )")], sky: [MIRRORED, forLeaf(MIRRORED, "iblIrradiance * RECIPROCAL_PI")] } as const;
 
 export const LEAF_LIGHT = {
   plain: "float dotNL = saturate( dot( geometryNormal, directLight.direction ) );",

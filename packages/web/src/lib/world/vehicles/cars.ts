@@ -1,5 +1,6 @@
 import { Carver } from "../carver.ts";
 import { follow } from "./bodyPlan.ts";
+import { Greenhouse } from "./cabin.ts";
 import { type CarName, FLEET } from "./catalog.ts";
 import { Coachwork } from "./coachwork.ts";
 import type { Design } from "./design.ts";
@@ -33,8 +34,9 @@ export function carveCar(name: CarName, isFar: boolean): CarvedCar {
   const [body, glass] = [new Carver(31, isFar ? 0 : 0.5), new Carver(32, 0)];
   const radius = wheels.radius + design.archGap;
   const arches = [wheels.front, wheels.rear].map(({ at }, i) => ({ at, radius, up: wheels.radius, skirt: i === 1 && design.skirt !== undefined ? design.skirt : Infinity }));
-  const shell = new Coachwork(body, glass, { ...design.plan, length, half: halfWidth, arches }, isFar);
+  const shell = new Coachwork(body, { ...design.plan, length, half: halfWidth, arches }, isFar);
   shell.build();
+  new Greenhouse(body, glass, shell, design.plan.cabin).build();
   design.dress(shell, body);
   if (isFar) {
     carveFarWheels(body, wheels, wheels.width);

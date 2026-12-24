@@ -11,7 +11,7 @@ export const INKS: Readonly<Record<string, string>> = {
   k: "#f0487a",
   t: "#4ad0d8",
   w: "#ffffff",
-  s: "#8a90b8",
+  s: "#c8cff2",
 };
 
 export function block(pen: Pen, color: string, x: number, y: number, w: number, h: number): void {

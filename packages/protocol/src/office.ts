@@ -19,7 +19,7 @@ import {
   UploadAttachmentInputSchema,
 } from "./t3.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
-import { FinishThingSchema, KickThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema } from "./things.ts";
+import { FinishThingSchema, KickThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -687,6 +687,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   TakeThingSchema,
   UseThingSchema,
   WearThingSchema,
+  WriteThingSchema,
   FinishThingSchema,
   WaterThingsSchema,
   PutThingSchema,

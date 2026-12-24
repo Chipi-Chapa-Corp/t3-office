@@ -28,6 +28,7 @@ varying vec3 vTone;
 varying vec2 vCloth;
 flat varying float vCode;
 flat varying vec3 vAccent;
+flat varying float vDry;
 float band(float x, float width) {
   float edge = fwidth(x);
   float saw = abs(fract(x) - 0.5) * 2.0;
@@ -67,6 +68,7 @@ if ${isFabric("hair")} {
   float strand = sin(vCloth.x * 900.0) * 0.5 + sin(vCloth.x * 2300.0 + 1.7) * 0.5;
   figureTone *= 1.0 + 0.1 * strand * fine;
 }
+if (!${isFabric("skin")}) figureTone *= mix(0.42, 1.0, vDry);
 diffuseColor.rgb = figureTone;
 `;
 
@@ -91,7 +93,7 @@ export function createFigureMaterials(bones: { value: THREE.DataTexture }, night
   cloth.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uBones: bones, uNight: night });
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", `#include <common>\nattribute vec4 tone;\nattribute vec2 cloth;\nvarying vec3 vTone;\nvarying vec2 vCloth;\nflat varying float vCode;\nflat varying vec3 vAccent;`)
+      .replace("#include <common>", `#include <common>\nattribute vec4 tone;\nattribute vec2 cloth;\nvarying vec3 vTone;\nvarying vec2 vCloth;\nflat varying float vCode;\nflat varying vec3 vAccent;\nflat varying float vDry;`)
       .replace("#include <batching_pars_vertex>", `#include <batching_pars_vertex>\n${SKINNING_HEAD}`)
       .replace("#include <beginnormal_vertex>", `${SKINNING}\nvec3 objectNormal = normalize(mat3(bend) * normal);`)
       .replace(
@@ -100,12 +102,14 @@ export function createFigureMaterials(bones: { value: THREE.DataTexture }, night
 vTone = pow(tone.rgb, vec3(2.2));
 vCode = floor(tone.a * 255.0 + 0.5);
 vCloth = cloth * ${FIGURE_UNIT}.0;
-vAccent = pow(texelFetch(uBones, ivec2(${BONES.length * 3} + int(vCode / ${ACCENTS_FROM}.0), person), 0).rgb, vec3(2.2));`,
+vec4 accent = texelFetch(uBones, ivec2(${BONES.length * 3} + int(vCode / ${ACCENTS_FROM}.0), person), 0);
+vAccent = pow(accent.rgb, vec3(2.2));
+vDry = accent.a;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}`)
       .replace("#include <color_fragment>", FRAGMENT_COLOR)
-      .replace("#include <roughnessmap_fragment>", `float roughnessFactor = ${isFabric("gloss")} ? 0.24 : ${isFabric("hair")} ? 0.56 : roughness;`)
+      .replace("#include <roughnessmap_fragment>", `float roughnessFactor = (${isFabric("gloss")} ? 0.24 : ${isFabric("hair")} ? 0.56 : roughness) * mix(0.4, 1.0, vDry);`)
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>\n${NIGHT_LIGHT}`)
       .replace("#include <emissivemap_fragment>", `if ${isFabric("glow")} totalEmissiveRadiance += figureTone * 0.65;`);
   };

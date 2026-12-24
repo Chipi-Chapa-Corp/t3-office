@@ -34,7 +34,6 @@ const WASHES: Readonly<Record<Building["wall"], readonly number[]>> = {
   stucco: [0xe9bf85, 0xdb9f86, 0xb9c9b4, 0xaec3d0, 0xf0e2c4],
   stone: [0xdcc7a4, 0xd6b8a6, 0xbcc4b4, 0xe2dccf],
   clapboard: [0x7fa8b8, 0xd98f86, 0x9db27a, 0xe6c46a, 0x8f84b4],
-  curtain: [0x8d9aa8],
 };
 const LEAFY: ReadonlySet<HouseStyle> = new Set(["terrace", "canal", "painted", "loft"]);
 const TURRETED: ReadonlySet<HouseStyle> = new Set(["terrace", "boulevard", "painted"]);

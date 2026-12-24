@@ -39,6 +39,7 @@ export interface CityPlan {
   readonly garden: Quad;
   readonly blocks: readonly Quad[];
   readonly paved: readonly Quad[];
+  readonly climbs: readonly Building[];
   readonly raised: readonly Quad[];
   readonly roads: readonly Quad[];
   readonly paths: readonly { readonly points: readonly Spot[]; readonly width: number }[];
@@ -77,6 +78,7 @@ function drawLines({ centerX, centerZ, halfW, halfD, skatepark, walkable }: City
     northEnd: no - STREET_REACH,
     southEnd: so + STREET_REACH,
     squareWest,
+    northGate: walkable.z0 + 0.5,
     upperNorth: no - 29.5,
     upperSouth: no - 23.1,
     westStreetEast,
@@ -118,6 +120,7 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
     garden: { x0: wi + WALK_WIDTH, x1: centerX + halfW + ROAD_GAP - WALK_WIDTH, z0: ni + WALK_WIDTH, z1: si - WALK_WIDTH },
     blocks: town.blocks,
     paved: town.paved,
+    climbs: town.climbs,
     raised,
     roads,
     paths: town.paths,
@@ -133,8 +136,8 @@ export function planCity(frame: CityFrame, surfaces: GroundPainter): CityPlan {
   };
 }
 
-export function surveyCity(frame: CityFrame, { paved, blocks }: Pick<CityPlan, "paved" | "blocks">): (x: number, z: number) => number {
+export function surveyCity(frame: CityFrame, { paved, blocks, climbs }: Pick<CityPlan, "paved" | "blocks" | "climbs">): (x: number, z: number) => number {
   const lines = drawLines(frame);
-  const relief = { roads: layRoads(lines, frame.hallZ, frame.skatepark.z0, UNPAINTED), heightAt: raiseHills(lines), paved, blocks };
+  const relief = { roads: layRoads(lines, frame.hallZ, frame.skatepark.z0, UNPAINTED), heightAt: raiseHills(lines), paved, blocks, climbs };
   return (x, z) => levelAt(relief, x, z);
 }

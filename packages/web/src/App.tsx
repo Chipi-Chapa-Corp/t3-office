@@ -131,6 +131,7 @@ import { reachLaunchStage, takeLaunchTimings } from "./lib/launchTimings.ts";
 import { joinMessage, RoomClient } from "./lib/roomClient.ts";
 import { refineClockOffset } from "./lib/serverClock.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
+import { makeNoiseAside } from "./lib/soundNoiseWorker.ts";
 import { useBackdropDismiss } from "./lib/useBackdropDismiss.ts";
 
 const SOUND_DELAY_MS = 300;
@@ -287,7 +288,7 @@ export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
   const thingStore = useMemo(() => new ThingStore(), []);
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
-  const soundEngine = useMemo(() => new OfficeSoundEngine(), []);
+  const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
   const [connected, setConnected] = useState(false);
   const [joined, setJoined] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);

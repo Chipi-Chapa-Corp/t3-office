@@ -98,6 +98,7 @@ import {
   getWaitingSpot,
   leaveChair,
   mirrorDeskWorker,
+  moveSeats,
   readBodyPose,
   shareQueuedVehicles,
   stepAlighting,
@@ -117,12 +118,11 @@ import {
 } from "../lib/agentWalk3d.ts";
 import {
   BUS,
-  type VehiclePose,
+  type HiredVehicle,
   type VehicleRide,
-  type VehicleSpec,
+  describeRide,
   findHiddenEntryZ,
   getKerbSpot,
-  getRidePose,
   stepVehicleRides,
 } from "../lib/vehicleRide.ts";
 import { type Gait, createGait, hangArms, planArmSwing, swingArms, turnToward } from "../lib/gait3d.ts";
@@ -131,6 +131,7 @@ import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
 import { GET_UP_MS, getFallYaw, layDown, makeRoomForBody, stepFallen } from "../lib/knockdown3d.ts";
 import { Crowd, type Person } from "../lib/people/crowd.ts";
 import { orderFigure } from "../lib/people/figures.ts";
+import { Idle } from "../lib/people/idle.ts";
 import { bearerBodyOf, gaitBodyOf } from "../lib/people/skeleton.ts";
 import { JANITOR_LOOK } from "../lib/people/uniforms.ts";
 import {
@@ -147,9 +148,10 @@ import { ParticlePool3D } from "../lib/particlePool3d.ts";
 import { bendLegs, headDrop, lowerOnto, sitOnFurniture } from "../lib/sitting3d.ts";
 import { isEditableKeyboardEvent, shouldIgnoreSceneKeyDown } from "../lib/keyboardShortcuts.ts";
 import { kitUniforms } from "../lib/world/kitBatch.ts";
+import { findTelescope, hintToPeer, scopeOf } from "../lib/world/lookout.ts";
 import { layoutShapeKey } from "../lib/layoutKeys.ts";
 import { KEPT_DRAFTING, orderBlueprint } from "../lib/world/kit.ts";
-import { type CarRig, Neighbourhood } from "../lib/world/neighbourhood.ts";
+import { Neighbourhood } from "../lib/world/neighbourhood.ts";
 import { collideFurnishing } from "../lib/world/solids.ts";
 import { createWorldSwatches } from "../lib/world/swatches.ts";
 import { type MouseMode, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
@@ -157,8 +159,11 @@ import type { ArcadeStore } from "../lib/arcade/arcadeStore.ts";
 import { Controls, VIEWS } from "../lib/arcade/controls.ts";
 import { hintToSit, type Seated, type TownSeat } from "../lib/world/seats.ts";
 import { STILL } from "../lib/world/sways.ts";
+import { TownClock } from "../lib/world/townClock.ts";
 import { hintToLook, WorldStage } from "../lib/world/worldStage.ts";
 import { FirstPersonHud } from "./FirstPersonHud.tsx";
+import { NotePad } from "./NotePad.tsx";
+import { TelescopeView } from "./TelescopeView.tsx";
 import { ThingHintLabel } from "./ThingHintLabel.tsx";
 import { ThingAreas } from "../lib/things/areas.ts";
 import { FULL_SPEED, pedal, rollBicycle } from "../lib/things/cycling.ts";
@@ -380,6 +385,7 @@ export interface OfficeScene3DProps {
 interface PlayerMeshRig {
   readonly root: THREE.Group;
   readonly person: Person;
+  readonly idle: Idle;
   readonly bodyPivot: THREE.Object3D;
   readonly headPivot: THREE.Object3D;
   readonly leftLeg: THREE.Object3D;
@@ -426,6 +432,7 @@ interface PlayerMeshRig {
   running: number;
   fallen: number;
   currentYaw: number;
+  floorY: number;
 }
 
 const DELETE_RING_GEO = new THREE.RingGeometry(0.46, 0.54, 32);
@@ -603,6 +610,8 @@ const SHARED_GHOST_CONE_MAT = new THREE.MeshBasicMaterial({
   depthWrite: false,
 });
 const SUN_AZIMUTH = { day: 2.3, dusk: 2.95, night: -0.9 } as const;
+const PEERING_HAZE = 3;
+const FLOOR_LAG = 0.12;
 const BASE_CAM_DIST = Math.hypot(12.2, 15.8, 14.8);
 const MAX_ARRIVING_AGENTS = BUS.seats.length * 2;
 const MAX_ARRIVAL_SPEED = 5.9;
@@ -805,6 +814,7 @@ function createPlayerRig(
   const rig: PlayerMeshRig = {
     root,
     person,
+    idle: new Idle(avatar.id, avatar.look),
     bodyPivot: skeleton.body,
     headPivot: skeleton.head,
     leftLeg: skeleton.leftLeg,
@@ -850,6 +860,7 @@ function createPlayerRig(
     running: 0,
     fallen: 0,
     currentYaw: initYaw,
+    floorY: 0,
   };
   return rig;
 }
@@ -951,6 +962,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     return new Things(props.thingStore, send, () => propsRef.current.soundEngine, ([x, y, z], count) => spawnInteractionBurst(x, y + 0.12, z, count, SPARKS), () => particlePoolRef.current);
   });
   const [thingHint, setThingHint] = useState<ThingHint | null>(null);
+  const [isWriting, setIsWriting] = useState(false);
   const thingHintElRef = useRef<HTMLDivElement | null>(null);
   const getGroundWorld = (): GroundWorld => ({
     offices: [worldRef.current, ...dissolvingRoomsRef.current.map(({ floors }) => floors)].filter((office) => office !== null),
@@ -987,6 +999,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const world = getHandsWorld();
     return world !== null && things.hands.pressSignal(code, world);
   };
+  const hasPaperInHand = (): boolean => {
+    const world = getHandsWorld();
+    return world !== null && things.hands.isWritable(world);
+  };
+  const writeNote = (note: string): void => {
+    const world = getHandsWorld();
+    if (world) things.hands.write(note, world);
+  };
   const sitDown = (seatId: string, slot: number, x: number, y: number, rotation: number): void => {
     Object.assign(localPosRef.current!, { x, y, vx: 0, vy: 0, sittingOnId: seatId, seatRotation: rotation, angle: rotation });
     cameraFollowSelfRef.current = true;
@@ -994,6 +1014,19 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     propsRef.current.onSitSelf(seatId, Math.round(x), Math.round(y), rotation, slot);
   };
   const cameBeforeSittingRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  const findTelescopeNear = () => {
+    const pos = localPosRef.current;
+    const exterior = exteriorRef.current;
+    return pos && exterior && !pos.sittingOnId ? findTelescope(exterior.plan.placements, toWorldX(pos.x), toWorldZ(pos.y)) : undefined;
+  };
+  const leaveTelescope = () => {
+    const [viewpoint, pos] = [viewpointRef.current, localPosRef.current];
+    if (!viewpoint?.isPeering || !pos) return;
+    viewpoint.stopPeering();
+    const [x, z] = [toWorldX(pos.x), toWorldZ(pos.y)];
+    cameraTargetRef.current.set(x, exteriorRef.current?.sampleGroundY(x, z) ?? 0, z);
+    setIsPeering(false);
+  };
   const findTownSeat = (id: string): TownSeat | null => exteriorRef.current?.seats.get(id) ?? null;
   const findSeat = (id: string): Seated | null => {
     const item = furnitureByIdRef.current.get(id);
@@ -1059,7 +1092,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const prevRoomOnlineRef = useRef<Map<string, boolean>>(new Map());
   const departingAgentsRef = useRef<DepartingAgent[]>([]);
   const vehicleRidesRef = useRef<VehicleRide[]>([]);
-  const vehicleRigByRideRef = useRef<Map<VehicleRide, CarRig>>(new Map());
+  const vehicleSeatsByRideRef = useRef<Map<VehicleRide, THREE.Group>>(new Map());
   const dissolvingRoomsRef = useRef<DissolvingRoomEntry[]>([]);
   const dissolvingCubiclesRef = useRef<DissolvingCubicleEntry[]>([]);
   const materializingZonesRef = useRef<Map<string, MaterializingZoneEntry>>(new Map());
@@ -1232,6 +1265,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const zoomMultRef = useRef(1.0);
   const viewpointRef = useRef<Viewpoint | null>(null);
   const [mouseMode, setMouseMode] = useState<MouseMode>("orbit");
+  const [isPeering, setIsPeering] = useState(false);
   const { needsCursor } = props;
   useEffect(() => {
     if (needsCursor) viewpointRef.current?.release();
@@ -1369,11 +1403,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
   const removeVehicle = (ride: VehicleRide) => {
     removeDepartingAgents((agent) => agent.ride === ride);
-    const cab = vehicleRigByRideRef.current.get(ride);
-    if (!cab) return;
-    cab.group.removeFromParent();
-    disposeObjectSafe(cab.group);
-    vehicleRigByRideRef.current.delete(ride);
+    const seats = vehicleSeatsByRideRef.current.get(ride);
+    if (!seats) return;
+    seats.removeFromParent();
+    disposeObjectSafe(seats);
+    vehicleSeatsByRideRef.current.delete(ride);
   };
 
   const settleArrivingAgent = ({ mesh, zoneId }: ArrivingAgent) => {
@@ -3126,6 +3160,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         e.preventDefault();
         return;
       }
+      if (e.code === "KeyR" && hasPaperInHand()) {
+        e.preventDefault();
+        setIsWriting(true);
+        return;
+      }
       if (e.code === "KeyQ" && !e.repeat && !propsRef.current.buildMode && localPosRef.current) {
         const pos = localPosRef.current;
         const selfId = propsRef.current.selfId;
@@ -3196,6 +3235,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
       }
       if (e.code === "KeyE" && !e.repeat && !propsRef.current.buildMode && localPosRef.current) {
+        if (viewpointRef.current?.isPeering) {
+          e.preventDefault();
+          leaveTelescope();
+          return;
+        }
         const pos = localPosRef.current;
         if (pos.sittingOnId) {
           const sat = furnitureByIdRef.current.get(pos.sittingOnId);
@@ -3212,6 +3256,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (findMirror()) {
           e.preventDefault();
           propsRef.current.onUseMirror();
+          return;
+        }
+        const telescope = findTelescopeNear();
+        if (telescope) {
+          e.preventDefault();
+          propsRef.current.soundEngine.playCoin(0.6);
+          viewpointRef.current?.peer(scopeOf(telescope));
+          cameraFollowSelfRef.current = true;
+          setIsPeering(true);
           return;
         }
         let nearest: PlacedFurniture | null = null;
@@ -3258,6 +3311,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         e.preventDefault();
         keysRef.current.add(e.code);
         cameraFollowSelfRef.current = true;
+        leaveTelescope();
         propsRef.current.onCancelMiniGame?.();
         if (localPosRef.current?.sittingOnId) standUp();
         return;
@@ -4024,7 +4078,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         return;
       }
       dragMoved = false;
-      if (viewpoint.isFirstPerson) {
+      if (viewpoint.isFirstPerson || viewpoint.isPeering) {
         orbiting = true;
         orbitLastX = e.clientX;
         orbitLastY = e.clientY;
@@ -4045,8 +4099,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const mdy = e.clientY - orbitLastY;
         orbitLastX = e.clientX;
         orbitLastY = e.clientY;
-        cameraYawRef.current -= mdx * 0.0065;
-        cameraPitchRef.current = viewpoint.limitPitch(cameraPitchRef.current + mdy * 0.005);
+        cameraYawRef.current -= mdx * 0.0065 * viewpoint.steadiness;
+        cameraPitchRef.current = viewpoint.limitPitch(cameraPitchRef.current + mdy * 0.005 * viewpoint.steadiness);
         return;
       }
       if (propsRef.current.buildMode) {
@@ -4670,6 +4724,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     let lastRustleAt = 0;
     let thingHintAt = 0;
+    let townClock: TownClock | null = null;
     let thingHintAnchor: ThingHint["at"] | null = null;
 
     const getWalkerFloorY = ({ position }: THREE.Object3D): number =>
@@ -4677,17 +4732,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       (exteriorRef.current?.footingAt(position.x, position.z) ?? 0);
 
     let roadVehicles: readonly RoadVehicle[] = [];
-    let visibleVehicles: PlacedObject<VehicleSpec["model"]>[] = [];
-    const placeVehicle = <Model extends string>(model: Model, { x, z, yaw }: VehiclePose): PlacedObject<Model> => ({
-      model,
-      x,
-      y: 0,
-      z,
-      sx: 1,
-      sy: 1,
-      sz: 1,
-      rotY: yaw,
-    });
 
     const collectNearbyChairs = (): PlacedObject<"ergo-chair">[] => {
       const world = worldRef.current;
@@ -4733,7 +4777,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       exterior: Neighbourhood,
       walkersOnRoad: readonly MovingPose[],
       dt: number,
-    ): (RoadVehicle & Pick<VehicleSpec, "model">)[] => {
+    ): readonly HiredVehicle[] => {
       const rides = vehicleRidesRef.current;
       const pendingRides = new Set(
         [
@@ -4758,26 +4802,26 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         },
         dt,
       );
-      const poses: ReturnType<typeof stepVehicles> = [];
+      const vehicles: HiredVehicle[] = [];
       for (const ride of rides) {
         if (ride.phase === "gone") {
           removeVehicle(ride);
           continue;
         }
         if (ride.phase === "queued") continue;
-        let cab = vehicleRigByRideRef.current.get(ride);
-        if (!cab) {
-          cab = exterior.createVehicleRig(ride.vehicle);
-          vehicleRigByRideRef.current.set(ride, cab);
-          scene.add(cab.group);
+        let seats = vehicleSeatsByRideRef.current.get(ride);
+        if (!seats) {
+          seats = new THREE.Group();
+          vehicleSeatsByRideRef.current.set(ride, seats);
+          scene.add(seats);
         }
-        const pose = getRidePose(ride, pickupRoad);
-        exterior.placeCar(cab, pose, ride.speed * dt);
-        const { model, halfWidth } = ride.vehicle;
-        poses.push({ ...pose, model, halfWidth, speed: ride.speed });
+        const vehicle = describeRide(ride, pickupRoad);
+        moveSeats(seats, vehicle);
+        vehicles.push(vehicle);
       }
       vehicleRidesRef.current = rides.filter((ride) => ride.phase !== "gone");
-      return poses;
+      exterior.flow.hire(vehicles);
+      return vehicles;
     };
 
     const animate = (now: number) => {
@@ -5018,7 +5062,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const pedestrians = collectPedestrians();
       const movingColliders = [
         ...pedestrians.map(({ x, z }) => characterCollider({ x: toLayoutX(x), y: toLayoutY(z) })),
-        ...placeSolids([...visibleVehicles, ...collectNearbyChairs()], MODEL_SOLIDS),
+        ...placeSolids(collectNearbyChairs(), MODEL_SOLIDS),
         ...((pos && exteriorRef.current?.trafficNear(toWorldX(pos.x), toWorldZ(pos.y))) ?? []),
       ];
       const isRiding = selfId !== null && things.bearers.isRiding(selfId);
@@ -5230,9 +5274,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const catchUp = viewpoint.isInsideHead ? 1 : Math.min(1, dt * 8);
         cameraTargetRef.current.x += (targetWX - cameraTargetRef.current.x) * catchUp;
         cameraTargetRef.current.z += (targetWZ - cameraTargetRef.current.z) * catchUp;
+        const risen = Math.max(0, exteriorRef.current?.sampleGroundY(targetWX, targetWZ) ?? 0);
+        cameraTargetRef.current.y += (risen - cameraTargetRef.current.y) * catchUp;
       }
 
-      const zScale = zoomRef.current * zoomMultRef.current;
+      const isPeeringNow = viewpoint.aimFocus(cameraTargetRef.current);
+      const zScale = isPeeringNow ? PEERING_HAZE : zoomRef.current * zoomMultRef.current;
       fog.near = BASE_CAM_DIST * Math.max(1, zScale) + 6;
       fog.far = fog.near + 72 - rainFactor * 24;
       viewpoint.update({
@@ -5241,6 +5288,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         distance: BASE_CAM_DIST * zScale,
         buildings: exteriorRef.current?.plan.buildings ?? [],
         solids: collidersRef.current,
+        floorAt: (x, z) => sampleGroundUnderRamps(getGroundWorld(), x, z),
         room: exteriorRef.current?.shops.roomAt(cameraTargetRef.current.x, cameraTargetRef.current.z) ?? null,
         dt,
       });
@@ -5302,7 +5350,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (world) {
           world.setWeather(nightFactor, rainFactor, cloudFactor, t);
           const ext = exteriorRef.current;
-          ext?.setNightFactor(nightFactor);
           const clampedNight = Math.max(0, Math.min(1, nightFactor));
           const warmBoost = Math.max(clampedNight, rainFactor * 0.45);
           const vakhterState = propsRef.current.vakhter;
@@ -5364,8 +5411,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             speed: 0,
             halfLength: PLAYER_COLLISION_RADIUS * WORLD_SCALE,
           }));
-          const vehiclePoses = ext ? stepVehicles(ext, walkersOnRoad, dt) : [];
-          const closestCarDist = ext ? ext.updateCars(epochSec, { x: selfWX, z: selfWZ }, { people: walkersOnRoad, vehicles: vehiclePoses, things: things.stage.colliders.all }) : Infinity;
+          const hired = ext ? stepVehicles(ext, walkersOnRoad, dt) : [];
+          const closestCarDist = ext ? ext.updateCars(epochSec, { x: selfWX, z: selfWZ }, { people: walkersOnRoad, vehicles: hired, things: things.stage.colliders.all }) : Infinity;
           ext?.shops.runCinemas(epochSec, { x: selfWX, z: selfWZ }, soundEngine);
           const playerAt = (machine: string) => (pos?.sittingOnId === machine ? selfId : [...avatarStore.values()].find(({ id, sittingOnId }) => id !== selfId && sittingOnId === machine)?.id ?? null);
           if (!pos?.sittingOnId) {
@@ -5374,11 +5421,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           ext?.shops.runMachines(props.arcadeStore, playerAt, { x: selfWX, z: selfWZ }, dt, soundEngine);
           for (const { x, z } of ext?.flow.takeBells() ?? []) soundEngine.playTramBell(Math.hypot(x - selfWX, z - selfWZ));
-          if (ext) {
-            roadVehicles = [...ext.traffic, ...vehiclePoses];
-            visibleVehicles = vehiclePoses.map((vehicle) => placeVehicle(vehicle.model, vehicle));
-          }
-          if (vehiclePoses.some((cab) => isInShadowBounds(cab.x, cab.z))) {
+          if (ext) roadVehicles = [...ext.traffic, ...hired];
+          if (hired.some((cab) => isInShadowBounds(cab.x, cab.z))) {
             shadowCasterMoved = true;
           }
           if (shouldUpdateAudio) {
@@ -5660,11 +5704,15 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const alongSlope = skateSurf.slopeWorldX * forwardX + skateSurf.slopeWorldZ * forwardZ;
             rampSlopePitch = -Math.max(-0.55, Math.min(0.55, Math.atan(alongSlope)));
           }
-        const targetFloorY = sittingId ? seat?.floor ?? 0 : getWalkerFloorY(rig.root) + rampExtraY;
+        const floorY = sittingId ? seat?.floor ?? 0 : getWalkerFloorY(rig.root);
+        const aboveFloor = sittingId ? 0 : rampExtraY;
+        const wasAboveFloor = rig.root.position.y - rig.floorY;
+        const settling = Math.min(1, dt * 18);
+        rig.floorY = THREE.MathUtils.clamp(rig.floorY + (floorY - rig.floorY) * settling, floorY - FLOOR_LAG, floorY + FLOOR_LAG);
           if (isSelf && (rampExtraY > 0.01 || skateparkAirRef.current.airVy > 0)) {
-            rig.root.position.y = targetFloorY;
+            rig.root.position.y = floorY + aboveFloor;
           } else {
-            rig.root.position.y += (targetFloorY - rig.root.position.y) * Math.min(1, dt * 18);
+            rig.root.position.y = rig.floorY + wasAboveFloor + (aboveFloor - wasAboveFloor) * settling;
           }
 
           const mvx = rig.root.position.x - rig.lastX;
@@ -5750,7 +5798,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.headPivot.rotation.x = Math.sin(t * 6.2) * 0.12;
             rig.headPivot.rotation.y = 0;
           } else {
-            rig.person.expression.turnHead(dt, isSelf && viewpoint.isInsideHead ? 0 : moving ? 0.45 : 1);
+            rig.person.expression.turnHead(dt, isSelf && viewpoint.isInsideHead ? 0 : moving ? 0.45 : 1, rig.idle.idling);
           }
 
           const jointLerp = Math.min(1, dt * 14);
@@ -6210,6 +6258,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             rig.bodyPivot.rotation.z *= 0.82;
           }
 
+          const isBusy = shouting || inhaling || heldDrink || heldSprayColor || holdingMop || carryingSomething || listenerTarget || things.bearers.hasHandsOut(avatar.id);
+          const isAtEase = usesLegs && !moving && !isBusy && !(isSelf && viewpoint.isInsideHead);
+          rig.idle.step(avatar.look, (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) / 1000, isAtEase, dt);
           lerpJoint(rig.leftArm, targetLeftArmX, targetLeftArmY, targetLeftArmZ);
           lerpJoint(rig.leftElbow, targetLeftElbowX, 0, targetLeftElbowZ);
           lerpJoint(rig.rightArm, targetRightArmX, targetRightArmY, targetRightArmZ);
@@ -6218,7 +6269,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const isAirborne = isSelf
               ? skateparkAirRef.current.airY > skateparkAirRef.current.prevSurfaceY + 0.02
               : (avatar.elev ?? 0) > Math.max(skateSurf ? skateSurf.surfaceY : 0, furnSupportY) + 0.05;
-            const gaitFrame = rig.gait.step(dt, !isAirborne);
+            const gaitFrame = rig.gait.step(dt, !isAirborne, rig.idle.idling);
             rig.leftLead = gaitFrame.leftLead;
             rig.running = gaitFrame.running;
             if (isSelf && gaitFrame.landed && moving) {
@@ -6235,7 +6286,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             lerpJoint(rig.rightKnee, targetRightKneeX, 0, 0);
           }
 
+        rig.idle.reach(rig.bearer);
         rig.person.wear(avatar.look, things.bearers.wearsHat(avatar.id));
+        rig.person.wetness = things.effects.wetnessOf(avatar.id);
         things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, dt, view: isSelf && viewpoint.isInsideHead ? viewpoint.frame : null });
           if (townSeat && isMachine(townSeat.id)) exteriorRef.current!.shops.poseAtMachine(townSeat.id, rig.person.skeleton);
           const voiceActive = isSelf
@@ -6309,15 +6362,21 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       exteriorRef.current?.fireflies.live(nightFactor, { x: camX, z: camZ });
       exteriorRef.current?.life.live(dt, { x: camX, z: camZ }, things, (x, z) => soundEngine.playQuack(Math.max(0, 1 - Math.hypot(x - camX, z - camZ) / 24)));
       const handsWorld = getHandsWorld();
-      if (handsWorld && things.live(handsWorld, { dt, rain: rainFactor, particles: particlePool, facing: camera.quaternion, isForDucks: (at) => exteriorRef.current!.life.isFedFrom(at) })) shadowCasterMoved = true;
+      if (handsWorld && things.live(handsWorld, { dt, rain: rainFactor, clock: (Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) / 1000, particles: particlePool, facing: camera.quaternion, isForDucks: (at) => exteriorRef.current!.life.isFedFrom(at) })) shadowCasterMoved = true;
+      if (sceneReadyReported) {
+        townClock ??= new TownClock();
+        const gate = exteriorRef.current?.plan.buildings.find(({ kind }) => kind === "gate");
+        if (townClock.tick(Date.now() + (propsRef.current.serverClockOffsetMs ?? 0)) && gate) soundEngine.playTowerBell(Math.hypot(gate.x - camX, gate.z - camZ));
+      }
       if (now - thingHintAt > THING_HINT_EVERY_MS) {
         thingHintAt = now;
         const freeSeat = findFreeSeat();
         const mirror = findMirror();
+        const telescope = findTelescopeNear();
         const wantsSeat = freeSeat && handsWorld && things.hands.isWishingForSeat(handsWorld);
         const thingAtHand = handsWorld && !wantsSeat ? things.hands.hint(handsWorld, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
-        const hint = propsRef.current.needsCursor ? null : thingAtHand ?? (freeSeat ? hintToSit(freeSeat) : mirror ? hintToLook(mirror) : null);
-        setThingHint((shown) => (shown?.keys.join() === hint?.keys.join() ? shown : hint));
+        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : thingAtHand ?? (freeSeat ? hintToSit(freeSeat) : mirror ? hintToLook(mirror) : telescope ? hintToPeer(telescope) : null);
+        setThingHint((shown) => (shown?.keys.join() === hint?.keys.join() && shown?.note === hint?.note ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
       }
       if (thingHintElRef.current && thingHintAnchor) projectLabel(thingHintElRef.current, ...thingHintAnchor);
@@ -6791,7 +6850,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const isAtSpot = Math.hypot(kerb.x - agentX, kerb.z - agentZ) < 0.2;
         if (ag.boarding.phase !== "walking" || (isAtKerb && isAtSpot)) {
           const groundY = getWalkerFloorY(ag.mesh);
-          stepBoarding(ag, kerb, vehicleRigByRideRef.current.get(ag.ride), depList, groundY, dt);
+          stepBoarding(ag, kerb, vehicleSeatsByRideRef.current.get(ag.ride), depList, groundY, dt);
           ag.mesh.updateMatrixWorld();
           depList[depWrite++] = ag;
           continue;
@@ -6985,7 +7044,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       for (let i = 0; i < arrList.length; i += 1) {
         const ag = arrList[i]!;
         if (ag.boarding.phase === "seated" || ag.boarding.phase === "hoppingOut") {
-          const vehicle = vehicleRigByRideRef.current.get(ag.ride);
+          const vehicle = vehicleSeatsByRideRef.current.get(ag.ride);
           const exterior = exteriorRef.current;
           if (vehicle && exterior) {
             const { x, z } = getKerbSpot(exterior.pickupRoad, ag.ride, ag.seat, 0);
@@ -7358,9 +7417,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           things: things.stage,
           crowd,
           placed: propsRef.current.furniture,
-          focus: localPosRef.current
-            ? walkerSpot.set(toWorldX(localPosRef.current.x), 0, toWorldZ(localPosRef.current.y))
+          focus: localPosRef.current && !viewpoint.isPeering
+            ? walkerSpot.set(toWorldX(localPosRef.current.x), cameraTargetRef.current.y, toWorldZ(localPosRef.current.y))
             : cameraTargetRef.current,
+          isPeering: viewpoint.isPeering,
           sun,
           hemi,
           day: dayFactor,
@@ -7489,8 +7549,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   return (
     <div className="stage-wrap" ref={containerRef}>
       <div className="world-label-layer" ref={labelLayerRef} />
-      {thingHint && <ThingHintLabel ref={thingHintElRef} keys={thingHint.keys} />}
-      {mouseMode !== "orbit" && !needsCursor && <FirstPersonHud isHoldingMouse={mouseMode === "held"} />}
+      {isPeering && !isWriting && <TelescopeView />}
+      {thingHint && !isWriting && <ThingHintLabel ref={thingHintElRef} {...thingHint} />}
+      {isWriting && <NotePad onWrite={writeNote} onClose={() => setIsWriting(false)} />}
+      {mouseMode !== "orbit" && !needsCursor && !isPeering && <FirstPersonHud isHoldingMouse={mouseMode === "held"} />}
     </div>
   );
 });

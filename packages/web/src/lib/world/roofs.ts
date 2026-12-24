@@ -3,7 +3,7 @@ import { liveOnRoof, stack } from "./houses/roofLife.ts";
 import type { Site } from "./site.ts";
 
 export const SLATES = [0x55606f, 0x6b5a55, 0x4d5a5a] as const;
-const TILES = [0x9a5f4a, 0x8a5240, 0xa8705a] as const;
+export const TILES = [0x9a5f4a, 0x8a5240, 0xa8705a] as const;
 const FIREWALLS = [0x9b6a56, 0x8a5f52, 0xa8806a] as const;
 const FIREWALL = 0.26;
 

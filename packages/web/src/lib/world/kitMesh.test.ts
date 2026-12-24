@@ -57,6 +57,7 @@ it("draws everything Three.js would from any place, and nothing far outside, whi
       for (const mesh of [kit, reference]) mesh.setMatrixAt(step % 200, matrix);
     }
     if (step % 3 === 2) for (const mesh of [kit, reference]) mesh.setVisibleAt(step, false);
+    if (step % 7 === 6) kit.drawNearestFirst(camera.position);
     if (step % 5 === 4) for (const mesh of [kit, reference]) mesh.setGeometryIdAt(step, step % shapes.length);
     for (const mesh of [kit, reference]) {
       mesh.onBeforeRender({} as never, undefined as never, camera, mesh.geometry, material, undefined as never);
@@ -77,6 +78,23 @@ it("draws everything Three.js would from any place, and nothing far outside, whi
   }
   expect(total).toBeGreaterThan(2000);
   expect(extras).toBeLessThan(total * 0.1);
+});
+
+it("draws the nearest pieces first once it is told where the eye is", () => {
+  const shape = new THREE.BoxGeometry();
+  const material = new THREE.MeshBasicMaterial();
+  const store = new THREE.BatchedMesh(1, shape.attributes.position!.count, shape.index!.count, material);
+  store.addGeometry(shape);
+  const kit = new KitMesh(stockOf(store), 60, material);
+  const spots = Array.from({ length: 60 }, () => new THREE.Vector3(between(-20, 20), 0, between(-60, -5)));
+  for (const { x, y, z } of spots) kit.setMatrixAt(kit.addInstance(0), new THREE.Matrix4().makeTranslation(x, y, z));
+  const camera = new THREE.PerspectiveCamera(70, 1.6, 0.1, 100);
+  camera.updateMatrixWorld();
+  kit.drawNearestFirst(camera.position);
+  kit.onBeforeRender({} as never, undefined as never, camera);
+  const distances = drawn(kit).map(([instance]) => Math.floor(spots[instance!]!.lengthSq()));
+  expect(distances.length).toBeGreaterThan(20);
+  expect(distances).toEqual(distances.toSorted((a, b) => a - b));
 });
 
 it("sends its order to the graphics card even when only the first piece is drawn", () => {
