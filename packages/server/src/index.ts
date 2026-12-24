@@ -22,6 +22,7 @@ import {
   type CatNews,
   JANITOR_ID,
   JANITOR_KNOCKOUT_MS,
+  mediaPathOf,
   paintOfCan,
   VINYL_TRACKS,
   getSkateparkBounds,
@@ -1192,7 +1193,8 @@ export async function startOfficeServer(
     if (!rawUrl || rawUrl.trim().length === 0) return null;
     const trimmed = rawUrl.trim();
     if (trimmed.startsWith("t3-attachment://")) {
-      const attId = decodeURIComponent(trimmed.slice("t3-attachment://".length));
+      const attId = safeDecodeURIComponent(trimmed.slice("t3-attachment://".length));
+      if (!attId) return null;
       const params = new URLSearchParams({ attachmentId: attId });
       return `/api/hosts/${encodeURIComponent(hostId)}/asset?${params.toString()}`;
     }
@@ -1205,9 +1207,7 @@ export async function startOfficeServer(
     ) {
       return trimmed;
     }
-    const normalized = trimmed.startsWith("file://")
-      ? decodeURIComponent(trimmed.slice("file://".length))
-      : trimmed;
+    const normalized = mediaPathOf(trimmed);
     if (
       normalized.startsWith("/") &&
       !normalized.startsWith("/api/") &&

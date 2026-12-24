@@ -985,6 +985,31 @@ describe("T3McpClient.readThread", () => {
     expect(second[0]?.subagents).toHaveLength(1);
     expect(second[0]?.subagents[0]?.status).toBe("running");
   });
+
+  it("reads a thread whose picture and screenshot links have a bare percent sign", async () => {
+    const updatedAt = new Date().toISOString();
+    const { transport } = createMockTransport((name, args) => {
+      if (name !== "t3_thread_read") return {};
+      const items =
+        args.view === "messages"
+          ? [{ itemId: "m1", position: 1, type: "assistant_message", text: "![done](file:///tmp/100%.png) ![same](/tmp/100%.png)", updatedAt }]
+          : [{
+              itemId: "shot",
+              position: 2,
+              type: "mcp_tool",
+              status: "completed",
+              title: "device_screenshot",
+              output: { deviceId: "phone", platform: "android", screenshotPath: "file:///tmp/50%.png" },
+              updatedAt,
+            }];
+      return { thread: { status: "idle" }, items };
+    });
+
+    const { messages, devices, standSummary } = await new T3McpClient("host-1", transport).readThread("thread-1");
+    expect(messages).toHaveLength(1);
+    expect(devices[0]?.screenshotUrl).toBe("/tmp/50%.png");
+    expect(standSummary.mediaCount).toBe(1);
+  });
 });
 
 describe("T3McpClient session recovery", () => {

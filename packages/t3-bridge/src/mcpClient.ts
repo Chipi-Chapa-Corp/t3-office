@@ -2,6 +2,7 @@ import {
   type Ask,
   type AskAnswers,
   createStandSummary,
+  mediaPathOf,
   type T3ActivityItem,
   type T3Attachment,
   type T3AttachmentKind,
@@ -141,10 +142,7 @@ const DEVICE_LIST_RE = /(?:^|[:/._\-\s])device_list(?:$|[:/._\-\s])/i;
 const DEVICE_CLOSE_RE = /(?:^|[:/._\-\s])device_close(?:$|[:/._\-\s])/i;
 
 function normalizeMediaDedupKey(raw: string): string {
-  const trimmed = raw.trim();
-  const stripped = trimmed.startsWith("file://")
-    ? decodeURIComponent(trimmed.slice("file://".length))
-    : trimmed;
+  const stripped = mediaPathOf(raw.trim());
   if (stripped.startsWith("/api/hosts/") || stripped.startsWith("/api/office-attachments/")) {
     return stripped;
   }
@@ -295,7 +293,7 @@ function normalizeScreenshotRef(value: unknown): string | null {
   if (str.startsWith("data:image/")) return str;
   if (str.startsWith("http://") || str.startsWith("https://")) return str;
   if (str.startsWith("t3-attachment://") || str.startsWith("/api/")) return str;
-  const cleaned = str.startsWith("file://") ? decodeURIComponent(str.slice("file://".length)) : str;
+  const cleaned = mediaPathOf(str);
   if (!isCleanMediaPath(cleaned)) return null;
   if (classifyAttachmentKind("", cleaned) === "image") return cleaned;
   return null;
