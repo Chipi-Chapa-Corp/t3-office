@@ -37,6 +37,14 @@ describe("quality governor", () => {
     expect(governor.tier).toBeGreaterThan(0);
   });
 
+  it("reports no headroom before it lowers the quality, and all of it on a smooth display", () => {
+    const governor = new QualityGovernor(0);
+    run(governor, 1, () => 1000 / 60);
+    expect(governor.headroom).toBe(1);
+    while (governor.headroom > 0) governor.observe(30);
+    expect(governor.tier).toBe(0);
+  });
+
   it("settles on the quality the hardware can hold instead of flickering", () => {
     const governor = new QualityGovernor(0);
     const weakHardware = (tier: ShadowQualityTier) => (tier === 0 ? 1000 / 30 : 1000 / 60);

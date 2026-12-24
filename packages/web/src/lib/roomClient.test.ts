@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { joinEarly, RoomClient } from "./roomClient.ts";
+import { joinEarly } from "./earlyJoin.ts";
+import { RoomClient } from "./roomClient.ts";
 
 class FakeSocket extends EventTarget {
   static readonly CONNECTING = 0;
@@ -9,7 +10,7 @@ class FakeSocket extends EventTarget {
   readyState = FakeSocket.CONNECTING;
   readonly sent: string[] = [];
 
-  constructor() {
+  constructor(readonly url: string) {
     super();
     FakeSocket.opened.push(this);
   }
@@ -66,7 +67,7 @@ it("hands over a welcome that arrived before the interface was ready", () => {
   joinEarly(PLAYER);
   const [socket] = FakeSocket.opened;
   socket!.open();
-  expect(JSON.parse(socket!.sent[0]!)).toMatchObject({ type: "join", name: "Player", externalUserId: "discord:7" });
+  expect(JSON.parse(new URL(socket!.url).searchParams.get("join")!)).toMatchObject({ type: "join", name: "Player", externalUserId: "discord:7" });
   socket!.receive(WELCOME);
   const events = connect();
   expect(events).toEqual(["open", "welcome"]);
