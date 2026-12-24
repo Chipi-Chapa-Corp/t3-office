@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { OfficeLayout } from "./office.ts";
 
 export const CatDoingSchema = z.enum(["stand", "sit", "loaf", "curl"]);
 export type CatDoing = z.infer<typeof CatDoingSchema>;
@@ -15,8 +16,13 @@ export const CatPlanSchema = z.object({
 });
 export type CatPlan = z.infer<typeof CatPlanSchema>;
 
+const CAT_REACH = 26;
 export const CAT_SPEED = { walk: 15.5, trot: 40 } as const satisfies Readonly<Record<CatPlan["pace"], number>>;
-export const CAT_HOP_MS = 900;
+
+export function catHopMs({ height, doing }: CatSpot): number {
+  if (height > 0) return 900;
+  return doing === "stand" ? 0 : 380;
+}
 
 export type CatStage =
   | { readonly kind: "leaving"; readonly share: number }
@@ -28,18 +34,25 @@ export function catPathLength({ path }: CatPlan): number {
   return path.slice(1).reduce((sum, { x, y }, i) => sum + Math.hypot(x - path[i]!.x, y - path[i]!.y), 0);
 }
 
+export function isCatInReach({ spot }: CatPlan, person: { readonly x: number; readonly y: number }, { hallwayRect, rooms, janitorRoom }: OfficeLayout, slack = 0): boolean {
+  if (Math.hypot(person.x - spot.x, person.y - spot.y) > CAT_REACH + slack) return false;
+  return [hallwayRect, ...[...rooms, ...(janitorRoom ? [janitorRoom] : [])].map(({ rect }) => rect)].some((room) => [spot, person].every(({ x, y }) => x >= room.x && x <= room.x + room.w && y >= room.y && y <= room.y + room.h));
+}
+
 export function catArrivesAt(plan: CatPlan): number {
-  return plan.startsAt + CAT_HOP_MS * 2 + (catPathLength(plan) / CAT_SPEED[plan.pace]) * 1000;
+  return plan.startsAt + catHopMs(plan.from) + catHopMs(plan.spot) + (catPathLength(plan) / CAT_SPEED[plan.pace]) * 1000;
 }
 
 export function catStage(plan: CatPlan, now: number): CatStage {
   const sinceStart = Math.max(0, now - plan.startsAt);
-  if (sinceStart < CAT_HOP_MS) return { kind: "leaving", share: sinceStart / CAT_HOP_MS };
+  const leavesFor = catHopMs(plan.from);
+  if (sinceStart < leavesFor) return { kind: "leaving", share: sinceStart / leavesFor };
   const arrivesAt = catArrivesAt(plan);
   if (now >= arrivesAt) return { kind: "resting", sinceMs: now - arrivesAt };
   const left = arrivesAt - now;
-  if (left < CAT_HOP_MS) return { kind: "arriving", share: 1 - left / CAT_HOP_MS };
-  return { kind: "walking", walked: ((sinceStart - CAT_HOP_MS) / 1000) * CAT_SPEED[plan.pace] };
+  const arrivesFor = catHopMs(plan.spot);
+  if (left < arrivesFor) return { kind: "arriving", share: 1 - left / arrivesFor };
+  return { kind: "walking", walked: ((sinceStart - leavesFor) / 1000) * CAT_SPEED[plan.pace] };
 }
 
 export function catGroundPoint(plan: CatPlan, now: number): { readonly x: number; readonly y: number } {

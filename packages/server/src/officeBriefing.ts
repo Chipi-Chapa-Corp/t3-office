@@ -25,6 +25,7 @@ export function hideOfficeBriefing(messages: readonly T3Message[]): readonly T3M
 
 export class OfficeBriefings {
   readonly #unbriefedThreads = new Set<string>();
+  readonly #notes = new Map<string, string>();
   readonly #canSpeakInCall: (hostId: string) => boolean;
 
   constructor(canSpeakInCall: (hostId: string) => boolean) {
@@ -39,6 +40,12 @@ export class OfficeBriefings {
     this.#unbriefedThreads.add(`${hostId}:${threadId}`);
   }
 
+  attachNote(hostId: string, threadId: string, note: string): void {
+    const key = `${hostId}:${threadId}`;
+    const waiting = this.#notes.get(key);
+    this.#notes.set(key, waiting ? `${waiting}\n\n${note}` : note);
+  }
+
   async deliver<T>(
     hostId: string,
     threadId: string,
@@ -46,6 +53,12 @@ export class OfficeBriefings {
     send: (message: string) => Promise<T>,
   ): Promise<T> {
     const key = `${hostId}:${threadId}`;
+    const note = this.#notes.get(key);
+    if (note) {
+      const result = await send(`${note}\n\n${message}`);
+      this.#notes.delete(key);
+      return result;
+    }
     if (!this.#unbriefedThreads.delete(key)) return send(message);
     try {
       return await send(this.brief(hostId, message));

@@ -4,7 +4,7 @@ import { createMap } from "../physics/testing/officeMap.ts";
 import { movePlayer } from "../playerMotion.ts";
 import { getSkateparkWorldRect, sampleSkateparkSurface } from "../skatepark3d.ts";
 import { HEAVY } from "./heavy.ts";
-import { TRICKS, trickAt } from "./skateTricks.ts";
+import { BOARD_TRICKS, trickAt } from "./skateTricks.ts";
 import { PUSHED_SPEED, Skating } from "./skating.ts";
 
 const layout = createMap(2, 3);
@@ -25,7 +25,7 @@ interface Moment {
 }
 
 function rideFrom(at: { readonly x: number; readonly z: number }, angle: number, speed: number, heading: number | null, seconds: number, fps: number, press: (moment: Moment, skating: Skating) => void = () => undefined): Moment[] {
-  const skating = new Skating();
+  const skating = new Skating(BOARD_TRICKS.length);
   const dt = 1 / fps;
   const body = { x: at.x / WORLD_SCALE, y: at.z / WORLD_SCALE, vx: (Math.sin(angle) * speed) / WORLD_SCALE, vy: (Math.cos(angle) * speed) / WORLD_SCALE, angle };
   const surface = () => sampleSkateparkSurface(body.x, body.y, layout);
@@ -92,8 +92,8 @@ describe.each(FRAME_RATES)("a skateboard at %i frames a second", (fps) => {
     });
     const { signal, at } = trick!;
     const landing = run.find(({ time, isUp }) => time > at && !isUp)!.time;
-    expect(trickAt({ signal, seconds: (landing - at) / 2 }).roll).not.toBe(0);
-    expect(trickAt({ signal, seconds: landing - at }).roll).toBe(0);
+    expect(trickAt({ signal, seconds: (landing - at) / 2 }, BOARD_TRICKS).roll).not.toBe(0);
+    expect(trickAt({ signal, seconds: landing - at }, BOARD_TRICKS).roll).toBe(0);
     expect(landing - at).toBeGreaterThan(0.5);
   });
 
@@ -110,7 +110,7 @@ describe.each(FRAME_RATES)("a skateboard at %i frames a second", (fps) => {
 describe("a board turning over under the feet", () => {
   const CORNERS = [[-0.112, 0.052], [0.112, 0.052], [-0.112, -0.052], [0.112, -0.052]] as const;
 
-  it.each(TRICKS.map((trick, i) => [i, trick] as const))("never passes through the shoes in trick %i", (_i, trick) => {
+  it.each(BOARD_TRICKS.map((trick, i) => [i, trick] as const))("never passes through the shoes in trick %i", (_i, trick) => {
     for (let p = 0; p <= 1; p += 0.01) {
       const { roll, feet } = trick(p);
       const highest = Math.max(...CORNERS.map(([aside, up]) => aside * Math.sin(roll) + up * Math.cos(roll)));

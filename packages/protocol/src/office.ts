@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { AnswerAskSchema, AsksForYouSchema, RobotCallsSchema, SendRobotBackSchema, SetDoNotDisturbSchema } from "./asks.ts";
+import { ConveneMeetingSchema, DismissMeetingSchema, MeetingsSchema, SayAtMeetingSchema } from "./meeting.ts";
 import { CatPlanSchema } from "./cat.ts";
 import { LookCodeSchema } from "./look.ts";
 import {
   T3ActivityItemSchema,
   StandMediaSchema,
-  T3BrowserTabSchema,
   T3DeviceSessionSchema,
   T3HostSummarySchema,
   T3InteractionModeSchema,
@@ -22,7 +22,20 @@ import {
 } from "./t3.ts";
 import { BenchSchema, BenchUpdatedSchema, WorkBenchSchema } from "./benches.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
-import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ShareThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
+import {
+  BoardShownSchema,
+  BoardWrittenSchema,
+  DrawLineSchema,
+  LineDrawnSchema,
+  MarkUndoneSchema,
+  StepToBoardSchema,
+  UndoOnBoardSchema,
+  WatchBoardsSchema,
+  WipeBoardSchema,
+  WriteOnBoardSchema,
+} from "./whiteboard.ts";
+import { PagePicturedSchema, PagesShownSchema, SharePagesSchema, WatchPagesSchema } from "./pages.ts";
+import { CountThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, SnapThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type ThingRequest, type ThingSignal } from "./things.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -429,19 +442,11 @@ export const FurnitureKindSchema = z.enum([
 ]);
 export type FurnitureKind = z.infer<typeof FurnitureKindSchema>;
 
-export const VehicleKindSchema = z.enum(["rollerblades", "scooter"]);
-export type VehicleKind = z.infer<typeof VehicleKindSchema>;
-
 export const GestureSchema = z.enum(["wave", "clap", "highFive", "thumbsUp"]);
 export type Gesture = z.infer<typeof GestureSchema>;
 export const HAND_WAITS_MS = 8_000;
 export const StanceSchema = z.enum(["dance", "floor"]);
 export type Stance = z.infer<typeof StanceSchema>;
-
-export const VEHICLE_TRICKS: Record<VehicleKind, readonly string[]> = {
-  rollerblades: ["backflip_360", "tornado_spin", "moonwalk_glide", "splits_jump"],
-  scooter: ["tailwhip", "barspin_flip", "superman_grab", "bri_flip"],
-};
 
 export const CHAIR_STUN_DURATION_MS = 2_000;
 export const AGENT_DIZZY_DURATION_MS = 2_600;
@@ -455,6 +460,8 @@ export const SPRAY_PAINT_COLORS = [
   { id: "yellow", name: "Solar", hex: "#facc15" },
   { id: "magenta", name: "Magenta", hex: "#e879f9" },
 ] as const;
+
+export const paintOfCan = (id: string) => SPRAY_PAINT_COLORS.find((paint) => id.startsWith(`spray_${paint.id}:`));
 
 export const GraffitiSurfaceSchema = z.enum(["floor", "wall"]);
 export type GraffitiSurface = z.infer<typeof GraffitiSurfaceSchema>;
@@ -637,6 +644,7 @@ export const AvatarStateSchema = z.object({
   x: z.number(),
   y: z.number(),
   elev: z.number().default(0),
+  floor: z.number().int().nonnegative().default(0),
   facing: FacingSchema,
   activeZoneId: z.string().nullable(),
   holdingPtt: z.boolean(),
@@ -648,11 +656,10 @@ export const AvatarStateSchema = z.object({
   seatSlot: z.number().int().nonnegative().nullable().default(null),
   seatRotation: z.number().nullable().default(null),
   stance: StanceSchema.nullable().default(null),
+  atBoard: z.string().nullable().default(null),
   carriedFurnitureKind: FurnitureKindSchema.nullable().default(null),
   carriedAgentZoneId: z.string().nullable().default(null),
-  heldSprayColor: z.string().nullable().default(null),
   holdingMop: z.boolean().default(false),
-  vehicle: VehicleKindSchema.nullable().default(null),
   stunnedUntil: z.number().nullable().default(null),
   fallsForward: z.boolean().default(false),
   doNotDisturb: z.boolean().default(false),
@@ -706,8 +713,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   UseThingSchema,
   WearThingSchema,
   WriteThingSchema,
+  SnapThingSchema,
   FinishThingSchema,
   WaterThingsSchema,
+  ReturnThingSchema,
   PutThingSchema,
   KickThingSchema,
   CountThingSchema,
@@ -716,9 +725,20 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   SignalThingSchema,
   StartRunSchema,
   PlayRunSchema,
+  WatchBoardsSchema,
+  StepToBoardSchema,
+  DrawLineSchema,
+  WriteOnBoardSchema,
+  UndoOnBoardSchema,
+  WipeBoardSchema,
+  WatchPagesSchema,
+  SharePagesSchema,
   AnswerAskSchema,
   SendRobotBackSchema,
   SetDoNotDisturbSchema,
+  ConveneMeetingSchema,
+  SayAtMeetingSchema,
+  DismissMeetingSchema,
   WorkBenchSchema,
   z.object({
     type: z.literal("launch_timings"),
@@ -743,6 +763,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     y: z.number(),
     facing: FacingSchema,
     elev: z.number().min(0).max(12).optional(),
+    floor: z.number().int().nonnegative().optional(),
   }),
   z.object({
     type: z.literal("smoke_state"),
@@ -779,13 +800,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     targetY: z.number(),
   }),
   z.object({
-    type: z.literal("equip_spray"),
-    color: z.string().nullable(),
-  }),
-  z.object({
     type: z.literal("paint_graffiti"),
     strokeId: z.string().min(1).max(64),
-    color: z.string().min(3).max(16),
     radius: z.number().min(0.04).max(0.6).optional(),
     surface: GraffitiSurfaceSchema,
     nx: z.number(),
@@ -807,16 +823,12 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     radius: z.number().min(8).max(80).optional(),
   }),
   z.object({
-    type: z.literal("equip_vehicle"),
-    vehicle: VehicleKindSchema.nullable(),
-  }),
-  z.object({
-    type: z.literal("perform_trick"),
-    trick: z.string().min(1).max(40).optional(),
-  }),
-  z.object({
     type: z.literal("gesture"),
     gesture: GestureSchema,
+  }),
+  z.object({
+    type: z.literal("pet_cat"),
+    isPetting: z.boolean(),
   }),
   z.object({
     type: z.literal("take_stance"),
@@ -995,6 +1007,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
+export type HandsRequest = Extract<ClientMessage, { type: (ThingRequest | ThingSignal)["type"] | "clear_graffiti" | "interact_furniture" }>;
 
 export const MinigameEventMessageSchema = z.object({
   type: z.literal("minigame_event"),
@@ -1012,8 +1025,15 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   RunStartedSchema,
   RunPlayedSchema,
   ChampionsChangedSchema,
+  PagesShownSchema,
+  PagePicturedSchema,
+  BoardShownSchema,
+  LineDrawnSchema,
+  BoardWrittenSchema,
+  MarkUndoneSchema,
   RobotCallsSchema,
   AsksForYouSchema,
+  MeetingsSchema,
   BenchUpdatedSchema,
   z.object({
     type: z.literal("thing_updated"),
@@ -1079,6 +1099,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("cat_plan"),
     serverTimeMs: z.number(),
     plan: CatPlanSchema,
+    petters: z.array(z.string()),
   }),
   z.object({
     type: z.literal("janitor_updated"),
@@ -1148,7 +1169,6 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     messages: z.array(T3MessageSchema),
     subagents: z.array(T3SubagentNodeSchema),
     activity: z.array(T3ActivityItemSchema).default([]),
-    browserTabs: z.array(T3BrowserTabSchema).default([]),
     devices: z.array(T3DeviceSessionSchema).default([]),
     standSummary: T3StandSummarySchema.optional(),
     threadStatus: T3ThreadStatusSchema.nullable().default(null),
@@ -1220,16 +1240,6 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     x: z.number(),
     y: z.number(),
     erasedCount: z.number().int().nonnegative(),
-    timestamp: z.number(),
-  }),
-  z.object({
-    type: z.literal("vehicle_trick"),
-    id: z.string(),
-    avatarId: z.string(),
-    avatarName: z.string(),
-    vehicle: VehicleKindSchema,
-    trick: z.string(),
-    durationMs: z.number().int().positive(),
     timestamp: z.number(),
   }),
   z.object({

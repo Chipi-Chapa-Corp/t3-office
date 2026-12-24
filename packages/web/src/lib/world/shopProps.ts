@@ -233,6 +233,13 @@ export const SHOP_PROPS = {
   shelf_books: shelves(302, (a, z) => books(a, -0.58, 0.58, 0.02, z, 0.32), 5),
   shelf_bottles: shelves(303, (a, z, row) => along(9, 1.14, (x) => (row % 2 ? bottle(a, x, 0, z, 0.26 + a.random() * 0.1, any(a, [0x3f6b4a, 0x8c5a2c, 0x9fc0c4, 0x7a2f32])) : jar(a, x, 0, z, 0.16 + a.random() * 0.08, any(a, [0xdfe8e4, 0xb8d4cc, 0xe0c890, 0xd49a8a]), CREAM))), 5, CREAM),
   shelf_jars: shelves(304, (a, z, row) => along(7, 1.14, (x) => jar(a, x, 0, z, 0.2 + ((row + 1) % 2) * 0.08, any(a, [0xb5552f, 0xd9a13c, 0x7a8f3c, 0xa8323a, 0x8a5a34, 0xe0cfa4]))), 4),
+  paper_blind: () => {
+    const a = new Carver(305, 0);
+    a.box([1, 0.01, 1], [0, 0, -0.5], 0xf3e3bd, 0, LIT);
+    for (let i = 1; i < 12; i += 1) a.box([1, 0.016, 0.006], [0, 0, -i / 12], 0xc7a878);
+    a.box([1.01, 0.03, 0.03], [0, 0, -0.985], WALNUT);
+    return a;
+  },
   shelf_toys: shelves(306, (a, z, row) => along(4, 1.1, (x, i) => {
     const color = any(a, TOYS);
     if ((row + i) % 4 === 0) bear(a, x, 0, z, 0.17, any(a, [0xa8764a, 0xd9b48a, 0x7a5a44]));
@@ -323,11 +330,6 @@ export const SHOP_PROPS = {
     if (row === 1 && i % 2) cake(a, x, 0, z - 0.1, any(a, [0xe89ab4, 0x7a4a34, 0xf0d488]), 1);
     else if (row === 2) a.good("doughnut", () => a.ring(0.055, 0.032, [x, 0, z + 0.03], any(a, [0xe89ab4, 0x7a4a34, 0xf0c04c, 0xd9a35a]), 9, 5));
     else a.good("croissant", () => a.ball(0.075, [x, 0, z + 0.05], any(a, CRUST), 1, { stretch: [1.35, 0.85, 0.75] }));
-  })),
-  case_cheese: showcase(321, 1.7, (a, z, row) => along(5, 1.5, (x, i) => {
-    if ((i + row) % 3 === 0) a.good("cheese", () => disc(a, 0.13, 0.1, [x, 0, z], any(a, [0xe8c25a, 0xf0dca0, 0xc8593c]), 14, 0.02));
-    else if ((i + row) % 3 === 1) a.good("cheese", () => a.lathe([[0.15, 0], [0.15, 0.12]], [x, 0, z], 0xf0c860, 3, { smooth: 10 }));
-    else a.good("salami", () => a.cylinder(0.05, 0.32, [x - 0.02, 0.15, z + 0.05], 0x9c4238, 0.02, 9, { turn: [UP, 0, 0] }));
   })),
   gelato_case: () => {
     const a = new Carver(322, 0.3);
@@ -458,27 +460,6 @@ export const SHOP_PROPS = {
       });
     }
     for (const x of SIDES) bear(a, x * 0.6, 0.1, 0.62, 0.22, x < 0 ? 0xd9b48a : 0x7a5a44);
-    return a;
-  },
-  window_cheese: () => {
-    const a = new Carver(337, 0.35);
-    plinths(a, [0.58, 0.72, 0.58], 0xd9d3c6);
-    for (const [x, z, n] of [[-0.48, 0.6, 3], [0, 0.74, 2], [0.48, 0.6, 4]] as const) for (let k = 0; k < n; k += 1) a.good("cheese", () => disc(a, 0.2 - k * 0.022, 0.1, [x, 0, z + k * 0.102], [0xe8c25a, 0xc8593c, 0xf0dca0][(k + n) % 3]!, 16, 0.02));
-    a.box([1.4, 0.03, 0.03], [0, 0, 1.94], IRON);
-    along(7, 1.3, (x, i) => {
-      a.box([0.008, 0.008, 0.16], [x, 0, 1.86], CREAM);
-      if (i % 2) a.good("salami", () => a.tube([[x, 0, 1.8], [x + 0.02, 0, 1.6], [x, 0, 1.42]], 0.035, 0x9c4238, 7));
-      else a.good("ham", () => a.lathe([[0.02, 0.42], [0.06, 0.34], [0.12, 0.14], [0.08, 0.02], [0, 0]], [x, 0, 1.38], 0xa8583f, 10, { smooth: 60 }));
-    });
-    return a;
-  },
-  window_globes: () => {
-    const a = new Carver(338, 0.3);
-    plinths(a, [0.62, 0.78, 0.62], CREAM);
-    for (const [x, z, color] of [[-0.48, 0.64, 0x3fa38c], [0, 0.8, 0xd4544a], [0.48, 0.64, 0x3f86b8]] as const) {
-      a.good("flask", () => a.lathe([[0.07, 0], [0.03, 0.05], [0.13, 0.18], [0.15, 0.28], [0.1, 0.4], [0.03, 0.46], [0.045, 0.52], [0, 0.62]], [x, 0, z], color, 12, { smooth: 60, glow: true }));
-    }
-    along(6, 1.3, (x) => jar(a, x, -0.2, Math.abs(x) < 0.24 ? 0.8 : 0.64, 0.11, any(a, [0xdfe8e4, 0xb8d4cc, 0xf0dca0]), CREAM));
     return a;
   },
   window_bike: () => {
@@ -668,21 +649,6 @@ export const SHOP_PROPS = {
     });
     return a;
   },
-  ham_rail: () => {
-    const a = new Carver(356, 0.25);
-    a.box([1.3, 0.05, 2.1], [0, 0.16, 1.05], 0xe8e2d4);
-    for (const z of [1.1, 2.1]) a.tube([[-0.62, 0, z], [0.62, 0, z]], 0.018, STEEL, 6);
-    along(5, 1.16, (x, i) => {
-      if (i % 2) for (const k of [-0.05, 0.05]) a.good("salami", () => a.tube([[x + k, 0, 2.08], [x + k, 0, 1.75], [x + k * 1.5, 0, 1.5]], 0.036, 0x8c3a30, 7));
-      else a.good("ham", () => a.lathe([[0.02, 0.6], [0.05, 0.5], [0.14, 0.2], [0.09, 0.03], [0, 0]], [x, 0, 1.48], 0xb0644a, 10, { smooth: 60 }));
-    });
-    along(6, 1.16, (x) => {
-      a.box([0.008, 0.008, 0.1], [x, 0, 1.05], CREAM);
-      a.good("cheese", () => a.ball(0.075, [x, 0, 0.93], any(a, [0xf0dca0, 0xe8c25a, 0xd9954a]), 1, { stretch: [1, 1, 1.35] }));
-    });
-    a.box([1.3, 0.34, 0.7], [0, 0, 0.35], WHITE, 0.012, PAINTED);
-    return a;
-  },
   mirror_station: () => {
     const a = new Carver(357, 0.2);
     a.box([1.1, 0.05, 1.16], [0, 0.14, 1.52], WALNUT, 0.02);
@@ -726,19 +692,6 @@ export const SHOP_PROPS = {
     a.box([0.24, 0.28, 0.05], [0, 0, 0.69], 0x3f86b8, 0.02);
     return a;
   },
-  apothecary: () => {
-    const a = new Carver(361, 0.3);
-    a.box([1.3, 0.34, 1.1], [0, 0, 0.55], WHITE, 0.012, PAINTED);
-    for (let row = 0; row < 5; row += 1) along(5, 1.24, (x) => {
-      a.box([0.225, 0.02, 0.18], [x, -0.172, 0.16 + row * 0.2], CREAM, 0.008);
-      a.ball(0.016, [x, -0.19, 0.16 + row * 0.2], BRASS, 1);
-    });
-    a.box([1.34, 0.38, 0.045], [0, 0, 1.12], OAK, 0.012);
-    along(6, 1.2, (x, i) => (i % 2 ? jar(a, x, 0, 1.14, 0.22, any(a, [0xf4efe4, 0x54707a])) : bottle(a, x, 0, 1.14, 0.3, any(a, [0x3f6b4a, 0x3f6b8c, 0x8c5a2c]))));
-    a.box([0.34, 0.04, 0.1], [0, 0.13, 1.9], 0x3fa36a, 0, LIT);
-    a.box([0.1, 0.042, 0.34], [0, 0.13, 1.9], 0x3fa36a, 0, LIT);
-    return a;
-  },
   wheel_wall: () => {
     const a = new Carver(364, 0);
     a.box([1.3, 0.04, 2.1], [0, 0.16, 1.05], 0xc9b48c);
@@ -764,18 +717,6 @@ export const SHOP_PROPS = {
     const a = new Carver(365, 0.25);
     arcade(a, -0.34, 0x6a4fb0, 0x54d8d0);
     arcade(a, 0.34, 0xc2486a, 0xf0c04c);
-    return a;
-  },
-  claw_machine: () => {
-    const a = new Carver(366, 0.25);
-    a.box([0.8, 0.7, 0.7], [0, 0, 0.35], 0x2f9a9a, 0.03);
-    a.box([0.8, 0.7, 0.22], [0, 0, 1.72], 0x2f9a9a, 0.03);
-    a.box([0.6, 0.03, 0.12], [0, -0.355, 1.72], 0xffe08a, 0.01, LIT);
-    for (const x of SIDES) for (const y of SIDES) a.box([0.04, 0.04, 0.95], [x * 0.37, y * 0.32, 1.15], STEEL);
-    a.box([0.72, 0.03, 0.92], [0, 0.31, 1.15], 0xf0a8c8);
-    for (let i = 0; i < 16; i += 1) a.ball(0.1, [(a.random() - 0.5) * 0.52, (a.random() - 0.5) * 0.46, 0.76 + a.random() * 0.16], any(a, TOYS), 1);
-    a.box([0.012, 0.012, 0.3], [0.06, 0, 1.46], STEEL);
-    for (let k = 0; k < 3; k += 1) a.tube([[0.06, 0, 1.3], [0.06 + Math.cos(k * 2.1) * 0.1, Math.sin(k * 2.1) * 0.1, 1.22], [0.06 + Math.cos(k * 2.1) * 0.05, Math.sin(k * 2.1) * 0.05, 1.14]], 0.012, STEEL, 4);
     return a;
   },
   grand_clock: () => {

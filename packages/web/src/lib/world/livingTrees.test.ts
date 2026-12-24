@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { BIRDS_PER_FLOCK, Songbirds } from "./songbirds.ts";
 import { KitBatch } from "./kitBatch.ts";
+import { joinKits } from "./kitFormat.ts";
 import { Kit } from "./kitMesh.ts";
 import { ROAD_Y, WALK_Y } from "./levels.ts";
 import { sweepPetals } from "./petals.ts";
@@ -27,7 +28,7 @@ describe("birds in the trees", () => {
   };
 
   beforeAll(() => {
-    kit = new Kit(openWorkshop("town"));
+    kit = new Kit(joinKits([openWorkshop("town"), openWorkshop("greenery"), openWorkshop("shops")]));
     songbirds = new Songbirds(kit, trees, { centerX: 77, centerZ: 0 });
     batch = new KitBatch(kit, songbirds.placements, "street");
     songbirds.attach(batch, 0);

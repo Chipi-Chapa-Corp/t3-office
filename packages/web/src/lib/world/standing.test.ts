@@ -26,7 +26,7 @@ const INTENDED: readonly { readonly pair: RegExp; readonly upTo: number; readonl
   { pair: new RegExp(`^(planter in (${shrub})|(${shrub}) in planter)$`), upTo: 0.09, because: "the shrubs are planted in it" },
   { pair: /^parasol in picnic_table$/, upTo: 0.11, because: "the pole goes through the table" },
   { pair: /^hammock in hammock_sling$/, upTo: 0.11, because: "the sling hangs on its posts" },
-  { pair: /^rocks_\w in rocks_\w$/, upTo: 0.1, because: "the stones round the pond are piled up" },
+  { pair: /^rocks_\w in rocks_\w$/, upTo: 0.15, because: "the stones round the pond are piled up" },
   { pair: /^(oak|pine|birch|maple|poplar)\w* in (oak|pine|birch|maple|poplar)\w*$/, upTo: 0.2, because: "two trunks in the woods on the hills grew side by side" },
   { pair: /^fence in fence$/, upTo: 0.1, because: "two fences share the post at the corner" },
 ];

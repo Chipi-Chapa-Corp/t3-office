@@ -1,5 +1,6 @@
 import { LONGEST_NOTE } from "@t3-office/protocol";
 import { type CSSProperties, useState } from "react";
+import { HANDWRITING } from "../lib/things/handwriting.ts";
 
 export const PAPER = {
   maxWidth: "22rem",
@@ -7,8 +8,7 @@ export const PAPER = {
   borderRadius: "0.25rem",
   background: "linear-gradient(100deg, #fffdf6 49.6%, #ece6d8 50%, #fffaf0 50.6%)",
   boxShadow: "0 0.75rem 2rem rgb(0 0 0 / 28%)",
-  color: "#2d3550",
-  fontFamily: '"Segoe Print", "Bradley Hand", "Comic Sans MS", cursive',
+  ...HANDWRITING,
   fontStyle: "italic",
   fontSize: "1.25rem",
   fontWeight: 600,
@@ -37,8 +37,8 @@ export function NotePad({ onWrite, onClose }: NotePadProps) {
     >
       <input
         autoFocus
-        aria-label="Write on the paper plane"
-        placeholder="Write a line, Enter to fold"
+        aria-label="Write on the paper"
+        placeholder="Write a line, Enter to finish"
         maxLength={LONGEST_NOTE}
         value={note}
         onChange={(event) => setNote(event.target.value)}

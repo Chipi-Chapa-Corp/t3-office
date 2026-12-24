@@ -21,6 +21,7 @@ const ROW_STARTS = { besideWindow: 1.35, besideDoor: 1.75 } as const;
 const CORNER = 0.5;
 const KEEPER = { behind: 0.74, aside: 0.7, out: 1.1 } as const;
 const DEEP = -3.4;
+export const BLIND = { asset: "paper_blind", z: SHOP.front - 0.07, top: SHOP.height - SHOP.floor - 0.12, gap: 0.12, long: 2.35 } as const;
 
 export function furnishShop(shop: Shop): Fitting[] {
   const { building, trade, halfWidth, cells, bay, door, doorX, back, lampStep, decor } = shop;
@@ -34,8 +35,18 @@ export function furnishShop(shop: Shop): Fitting[] {
     fittings.push({ placement, isDeep: z < DEEP });
   };
 
+  const farSide = doorX < 0 ? 1 : -1;
+  const hideEasterEgg = () => {
+    const easterEgg = SHOP_EASTER_EGGS[trade];
+    if (easterEgg) stand(easterEgg, -farSide * Math.max(0.35, halfWidth - 0.44), SHOP.front - 1.05, (farSide * Math.PI) / 2);
+  };
+
   stand("shop_bell", doorX, SHOP.front - 0.02, 0, 1, DOOR.leaf + 0.16);
-  if (venueOf(trade)) return fittings;
+  if (venueOf(trade)) {
+    for (let cell = 0; cell < cells; cell += 1) stand(BLIND.asset, cellCentre(shop, cell), BLIND.z, 0, bay - BLIND.gap, BLIND.top);
+    hideEasterEgg();
+    return fittings;
+  }
   const ceiling = SHOP.height - SHOP.floor;
   const unlit = back + (trade === "CINEMA" ? STAGE : 0);
   for (let cell = 0; cell < cells; cell += 1) for (let z = SHOP.front - lampStep[1] / 2; z > unlit; z -= lampStep[1]) stand(pick(stock.hang, cell), cellCentre(shop, cell), z, 0, 1, ceiling);
@@ -58,18 +69,13 @@ export function furnishShop(shop: Shop): Fitting[] {
   for (let cell = 0; cell < cells; cell += 1) if (cell !== door) stand(pick(stock.window, cell), cellCentre(shop, cell), WINDOW_Z, 0, Math.min(1.2, (bay - 0.25) / WINDOW_UNIT));
 
   const free = halfWidth - UNIT_DEPTH;
-  const side = doorX < 0 ? 1 : -1;
   const counters = Math.min(stock.counter.length, Math.floor((free * 2 - ISLAND.aisle) / COUNTER.width));
-  for (let i = 0; i < counters; i += 1) stand(stock.counter[i]!, side * (free - (i + 0.5) * COUNTER.width), back + COUNTER.behind);
+  for (let i = 0; i < counters; i += 1) stand(stock.counter[i]!, farSide * (free - (i + 0.5) * COUNTER.width), back + COUNTER.behind);
 
   const islands = stock.middle.length === 0 ? 0 : Math.floor((free * 2 - ISLAND.aisle) / (ISLAND.width + ISLAND.aisle));
   const gap = (free * 2 - islands * ISLAND.width) / (islands + 1);
   for (let i = 0; i < islands; i += 1) stand(stock.middle[i % stock.middle.length]!, -free + gap + ISLAND.width / 2 + i * (ISLAND.width + gap), ISLAND.z);
-  const easterEgg = SHOP_EASTER_EGGS[trade];
-  if (easterEgg) {
-    const eggX = -side * Math.max(0.35, halfWidth - 0.44);
-    stand(easterEgg, eggX, SHOP.front - 1.05, (side * Math.PI) / 2);
-  }
+  hideEasterEgg();
   return fittings;
 }
 

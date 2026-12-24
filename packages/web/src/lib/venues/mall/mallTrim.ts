@@ -109,10 +109,10 @@ const COLUMNS = [WELL.x0 - 0.55, WELL.x1 + 0.55].flatMap((x) => [-0.9, -8.4, -15
 function columns(a: Carver, level: Level): void {
   const [y, top] = [level * MALL.storey, (level + 1) * MALL.storey - MALL.slab];
   for (const [x, z] of COLUMNS) {
-    a.lathe([[COLUMN, 0.16], [COLUMN, top - y - 0.24]], [x, -z, y], CREAM, 12, { smooth: 60, isOpen: true });
-    a.lathe([[COLUMN, 0], [COLUMN + 0.06, 0.1], [COLUMN + 0.22, 0.2], [COLUMN + 0.24, 0.24]], [x, -z, top - 0.24], CREAM, 12, { smooth: 60, isOpen: true });
-    a.lathe([[COLUMN + 0.05, 0], [COLUMN + 0.05, 0.14], [COLUMN, 0.17]], [x, -z, y], NAVY, 12, { smooth: 60, isOpen: true });
-    a.lathe([[COLUMN + 0.018, 0], [COLUMN + 0.018, 0.035]], [x, -z, top - 0.32], 0xc9a053, 12, { smooth: 60, isOpen: true });
+    a.lathe([[COLUMN, 0.16], [COLUMN, top - y - 0.24]], [x, -z, y], CREAM, 10, { smooth: 60, isOpen: true });
+    a.lathe([[COLUMN, 0], [COLUMN + 0.06, 0.1], [COLUMN + 0.22, 0.2], [COLUMN + 0.24, 0.24]], [x, -z, top - 0.24], CREAM, 10, { smooth: 60, isOpen: true });
+    a.lathe([[COLUMN + 0.05, 0], [COLUMN + 0.04, 0.17]], [x, -z, y], NAVY, 10, { smooth: 60, isOpen: true });
+    a.lathe([[COLUMN + 0.018, 0], [COLUMN + 0.018, 0.035]], [x, -z, top - 0.32], 0xc9a053, 10, { smooth: 60, isOpen: true });
   }
 }
 

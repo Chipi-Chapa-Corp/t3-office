@@ -9,6 +9,7 @@ const FURTHEST = 400;
 const MOST_WATERED = 40;
 export const LONGEST_NOTE = 60;
 export const MOST_MADE = 32;
+const LARGEST_PICTURE = 80_000;
 
 const coordinate = z.number().min(-FURTHEST).max(FURTHEST);
 const share = z.number().min(-1.001).max(1.001);
@@ -51,6 +52,7 @@ export const ThingStateSchema = z.object({
   step: stepSchema,
   note: noteSchema.optional(),
   made: z.array(z.object({ what: makingSchema, at: z.number() })).max(MOST_MADE).optional(),
+  picture: z.string().regex(/^[a-f0-9]{24}$/).optional(),
   place: z.discriminatedUnion("type", [
     z.object({ type: z.literal("held"), by: z.string(), isUsed: z.boolean() }),
     z.object({ type: z.literal("worn"), by: z.string() }),
@@ -68,8 +70,16 @@ export const TakeThingSchema = z.object({ type: z.literal("take_thing"), id: Thi
 export const UseThingSchema = z.object({ type: z.literal("use_thing"), id: ThingIdSchema, isUsed: z.boolean(), step: stepSchema });
 export const WearThingSchema = z.object({ type: z.literal("wear_thing"), id: ThingIdSchema, isWorn: z.boolean() });
 export const WriteThingSchema = z.object({ type: z.literal("write_thing"), id: ThingIdSchema, note: noteSchema });
+export const SnapThingSchema = z.object({
+  type: z.literal("snap_thing"),
+  id: ThingIdSchema,
+  photo: z.string().regex(/^photo:[a-f0-9]{8}$/),
+  jpeg: z.string().max(LARGEST_PICTURE).regex(/^\/9j\/[A-Za-z0-9+/]+=*$/),
+  ...landing,
+});
 export const FinishThingSchema = z.object({ type: z.literal("finish_thing"), id: ThingIdSchema, departure });
 export const WaterThingsSchema = z.object({ type: z.literal("water_things"), id: ThingIdSchema, ids: z.array(ThingIdSchema).min(1).max(MOST_WATERED) });
+export const ReturnThingSchema = z.object({ type: z.literal("return_thing"), id: ThingIdSchema });
 export const PutThingSchema = z.object({ type: z.literal("put_thing"), id: ThingIdSchema, ...landing });
 export const KickThingSchema = z.object({ type: z.literal("kick_thing"), id: ThingIdSchema, ...near, ...landing });
 export const CountThingSchema = z.object({ type: z.literal("count_thing"), id: ThingIdSchema, ...near, ...landing });
@@ -84,14 +94,19 @@ export const ShareThingSchema = z.object({
 });
 export const SignalThingSchema = z.object({ type: z.literal("signal_thing"), id: ThingIdSchema, signal: z.number().int().min(0).max(127) });
 
+export const spareOf = (kind: string, avatarId: string): string => `${kind}:${avatarId.toLowerCase().replace(/[^a-z0-9_-]/g, "-").slice(-64)}`;
+export const RIDES = ["rollerblades", "skateboard", "scooter"] as const;
+
 export type Landing = Pick<LeftPlace, "frame" | "spot" | "flight">;
 export type ThingRequest =
   | z.infer<typeof TakeThingSchema>
   | z.infer<typeof UseThingSchema>
   | z.infer<typeof WearThingSchema>
   | z.infer<typeof WriteThingSchema>
+  | z.infer<typeof SnapThingSchema>
   | z.infer<typeof FinishThingSchema>
   | z.infer<typeof WaterThingsSchema>
+  | z.infer<typeof ReturnThingSchema>
   | z.infer<typeof PutThingSchema>
   | z.infer<typeof KickThingSchema>
   | z.infer<typeof CountThingSchema>

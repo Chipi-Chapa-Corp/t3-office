@@ -1,5 +1,6 @@
 import { Color } from "three";
 import type { GroundPainter, Quad, SurfaceKind } from "./plan.ts";
+import { cutHole, edgesOf } from "./surfaceCut.ts";
 
 export const SURFACE = {
   flat: 0,
@@ -37,6 +38,7 @@ export class SurfaceBuilder implements GroundPainter {
   readonly #index: number[] = [];
   readonly #color = new Color();
   readonly #drawOrder: number;
+  readonly #holes: Quad[] = [];
 
   constructor(drawOrder: number) {
     this.#drawOrder = drawOrder;
@@ -160,13 +162,19 @@ export class SurfaceBuilder implements GroundPainter {
     return this;
   }
 
+  dig(hole: Quad): void {
+    this.#holes.push(hole);
+  }
+
   pack(): PackedSurface {
+    const vertices = { position: this.#position, normal: this.#normal, tone: this.#tone, local: this.#local };
+    const index = this.#holes.reduce((left, hole) => cutHole(vertices, left, edgesOf(hole)), this.#index);
     return {
       position: new Float32Array(this.#position),
       normal: new Float32Array(this.#normal),
       tone: new Float32Array(this.#tone),
       local: new Float32Array(this.#local),
-      index: new Uint16Array(this.#index),
+      index: new Uint16Array(index),
       drawOrder: this.#drawOrder,
     };
   }
