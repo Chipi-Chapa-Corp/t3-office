@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { boxBody, onItsSide } from "../spots.ts";
+import { clasp } from "../poses.ts";
 import { AT_REST, CALM, type Hold, type ThingSpec } from "../thing.ts";
 
 const UP = Math.PI / 2;
@@ -11,7 +12,7 @@ const AT_MOUTH: Vec = [-0.2, 0.6, 0];
 const HANDLE: Vec = [-0.05, -0.11, 0.015];
 const DIPS_FROM = 0.55;
 const BLOWING_UNTIL = 0.45;
-const palm: Vec = [0.03, 0.05, -0.02];
+const palm = clasp([0, 0.05, 0], 0.038, [0.8, 0, -0.6], [0.6, 0, 0.8]);
 const STILL = new THREE.Matrix4();
 const rest = { roll: 0, lift: 0, motion: AT_REST };
 
@@ -28,7 +29,7 @@ function blowing(beat: number): Hold {
   return {
     at: [0.2, 1.05, 0.29],
     turn: [0, 0, 0],
-    hands: [[x + HANDLE[0], y + HANDLE[1], z + HANDLE[2]], palm],
+    hands: [clasp([x + HANDLE[0], y + HANDLE[1], z + HANDLE[2]], 0.004, [-0.8, 0.5, 0]), palm],
     gaze: 0.05,
     view: { at: [0.19, -0.71, 0.44], turn: [0, 0, 0] },
   };

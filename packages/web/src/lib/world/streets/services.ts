@@ -5,6 +5,7 @@ import type { Build } from "./rules.ts";
 import { BICYCLE_HANDLING, CAR_HANDLING, crosses, type Halt, laneYaw, type Streets, TRAM_HANDLING } from "./streets.ts";
 import { type Departure, PERIOD } from "./timetable.ts";
 
+const SWING = 0.2;
 const HEADWAY = 18;
 const TRAMS = 3;
 const HALT_SECONDS = 10;
@@ -54,9 +55,10 @@ export function openRoster({ vehicles, routes, services }: PackedRoster): Roster
 }
 
 function buildOf(name: VehicleName): Build {
-  if (name === TRAM) return { length: (TRAM_SECTION.length + TRAM_COUPLING) * 2, halfWidth: TRAM_SECTION.halfWidth, cruise: TRAM_SPEED, hugsKerb: false };
+  if (name === TRAM) return { length: (TRAM_SECTION.length + TRAM_COUPLING) * 2, halfWidth: TRAM_SECTION.halfWidth, swing: 0, cruise: TRAM_SPEED, hugsKerb: false };
   const { length, halfWidth, speed } = kindOf(name);
-  return { length, halfWidth, cruise: speed, hugsKerb: name in TWO_WHEELERS && TWO_WHEELERS[name as TwoWheelerName].pedals !== null };
+  const hugsKerb = name in TWO_WHEELERS && TWO_WHEELERS[name as TwoWheelerName].pedals !== null;
+  return { length, halfWidth, swing: hugsKerb ? 0 : SWING, cruise: speed, hugsKerb };
 }
 
 const wrap = (time: number) => ((time % PERIOD) + PERIOD) % PERIOD;

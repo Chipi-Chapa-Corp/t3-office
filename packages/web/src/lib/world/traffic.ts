@@ -21,12 +21,11 @@ const SPRING = 7;
 const GRAVITY = 9.81;
 const BRAKES_FROM = 0.7;
 const HOLDS_BELOW = 0.15;
-const IDLE_SHUDDER = 0.0014;
-const IDLE_BEAT = 37;
 const STEER_FROM = 0.3;
 const STEER_TO = 1.3;
 const ASIDE_RATE = 4;
 const STEEPEST_DRIFT = 0.3;
+const DRIFTS_OVER = 1.2;
 const LONGEST_STEP = 0.1;
 const BLINK_SECONDS = 0.74;
 const GATE_REACH = 7;
@@ -234,10 +233,10 @@ export class Traffic {
     const furthest = speed * dt * STEEPEST_DRIFT;
     const shift = Math.max(-furthest, Math.min(furthest, (driven.aside - body.aside) * Math.min(1, dt * ASIDE_RATE)));
     body.aside += shift;
-    body.drift += ((furthest > 0 ? Math.atan(shift / dt / speed) : 0) - body.drift) * ease;
+    if (furthest > 0) body.drift += (Math.atan(shift / dt / speed) - body.drift) * Math.min(1, (speed * dt) / DRIFTS_OVER);
     const isStopped = isStanding(mover);
     const isAtHalt = coaches.length > 1 && isBoarding(mover);
-    body.doors += Math.max(-dt / DOOR_SECONDS, Math.min(dt / DOOR_SECONDS, (isAtHalt ? 1 : 0) - body.doors));
+    body.doors = isStopped ? body.doors + Math.max(-dt / DOOR_SECONDS, Math.min(dt / DOOR_SECONDS, (isAtHalt ? 1 : 0) - body.doors)) : 0;
     if (coaches.length > 1) this.#ring(body, isStopped && !isAtHalt);
 
     const signal = route.signals.find(({ from, to }) => at >= from && at < to);
@@ -254,7 +253,7 @@ export class Traffic {
       coach.moved = [ride.x - fromX, ride.z - fromZ];
       ride.yaw = rear.yaw + body.drift + (isTurned ? Math.PI : 0);
       ride.pitch = body.pitch * facing;
-      ride.roll = body.roll * facing + (speed < HOLDS_BELOW && !isLeaning && !isStopped ? Math.sin(this.#clock * IDLE_BEAT + at) * IDLE_SHUDDER * softness : 0);
+      ride.roll = body.roll * facing;
       ride.steer = Math.atan(wheelBase * bend);
       ride.travelled = at * facing;
       ride.lights = isTurned ? LIGHTS.brake : lights;
