@@ -1,11 +1,6 @@
 import type { SolidShape } from "@t3-office/protocol";
 
 export const WORLD_SOLIDS = {
-  apothecary: [
-    { x: 0, z: 0.012, halfW: 0.675, halfD: 0.213, round: 0, bottom: 0, top: 1.143 },
-    { x: 0.013, z: -0.025, halfW: 0.563, halfD: 0.1, round: 0, bottom: 0, top: 1.39 },
-    { x: 0, z: -0.138, halfW: 0.175, halfD: 0.038, round: 0, bottom: 0, top: 1.95 },
-  ],
   apple: [
   ],
   arcade_row: [
@@ -513,12 +508,6 @@ export const WORLD_SOLIDS = {
     { x: 0.588, z: -0.062, halfW: 0.037, halfD: 0.012, round: 0, bottom: 1.406, top: 1.496 },
     { x: 0.588, z: 0.063, halfW: 0.037, halfD: 0.012, round: 0, bottom: 1.406, top: 1.496 },
   ],
-  case_cheese: [
-    { x: 0, z: -0.012, halfW: 0.85, halfD: 0.313, round: 0, bottom: 0, top: 0.42 },
-    { x: 0, z: -0.025, halfW: 0.85, halfD: 0.3, round: 0, bottom: 0, top: 1.325 },
-    { x: -0.863, z: -0.062, halfW: 0.012, halfD: 0.263, round: 0, bottom: 1.275, top: 1.325 },
-    { x: 0.863, z: -0.062, halfW: 0.012, halfD: 0.263, round: 0, bottom: 1.275, top: 1.325 },
-  ],
   case_pastry: [
     { x: 0, z: -0.012, halfW: 0.85, halfD: 0.313, round: 0, bottom: 0, top: 0.42 },
     { x: 0, z: -0.025, halfW: 0.85, halfD: 0.3, round: 0, bottom: 0, top: 1.325 },
@@ -965,11 +954,6 @@ export const WORLD_SOLIDS = {
     { x: 0, z: -0.137, halfW: 0.675, halfD: 0.088, round: 0, bottom: 0, top: 1.522 },
     { x: 0, z: -0.137, halfW: 0.675, halfD: 0.088, round: 0, bottom: 0, top: 2.095 },
   ],
-  ham_rail: [
-    { x: 0, z: -0.012, halfW: 0.675, halfD: 0.188, round: 0, bottom: 0, top: 0.7 },
-    { x: 0, z: -0.038, halfW: 0.675, halfD: 0.163, round: 0, bottom: 0, top: 1.796 },
-    { x: 0, z: -0.075, halfW: 0.675, halfD: 0.125, round: 0, bottom: 0, top: 2.1 },
-  ],
   hammock: [
     { x: -1.525, z: 0, halfW: 0.25, halfD: 0.05, round: 0, bottom: 0, top: 0.301 },
     { x: 1.525, z: 0, halfW: 0.25, halfD: 0.05, round: 0, bottom: 0, top: 0.301 },
@@ -1125,11 +1109,6 @@ export const WORLD_SOLIDS = {
     { x: 0.088, z: 0.425, halfW: 0.288, halfD: 0.125, round: 0, bottom: 0, top: 0.902 },
     { x: 0.4, z: 0.3, halfW: 0.125, halfD: 0.075, round: 0, bottom: 0, top: 0.902 },
     { x: -0.225, z: 0.288, halfW: 0.075, halfD: 0.063, round: 0, bottom: 0, top: 1.1 },
-  ],
-  mortar_island: [
-    { x: -0.013, z: -0.013, halfW: 0, halfD: 0, round: 0.714, bottom: 0, top: 0.85 },
-    { x: 0.012, z: -0.013, halfW: 0, halfD: 0, round: 0.366, bottom: 0, top: 1.328 },
-    { x: 0.237, z: 0, halfW: 0.088, halfD: 0.075, round: 0, bottom: 0, top: 1.626 },
   ],
   oak_a: [
     { x: -0.01, z: -0.003, halfW: 0, halfD: 0, round: 0.263, bottom: 0, top: 1.9 },
@@ -2089,26 +2068,12 @@ export const WORLD_SOLIDS = {
     { x: 0.475, z: 0, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 0.978 },
     { x: 0, z: 0.05, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 0.978 },
   ],
-  window_cheese: [
-    { x: 0, z: 0, halfW: 0.725, halfD: 0.3, round: 0, bottom: 0, top: 0.598 },
-    { x: 0, z: 0, halfW: 0.7, halfD: 0.175, round: 0, bottom: 0, top: 0.942 },
-    { x: 0, z: 0, halfW: 0.725, halfD: 0.125, round: 0, bottom: 0, top: 1.656 },
-    { x: 0, z: 0, halfW: 0.725, halfD: 0.025, round: 0, bottom: 0, top: 1.955 },
-  ],
   window_curios: [
     { x: 0, z: 0.013, halfW: 0.725, halfD: 0.313, round: 0, bottom: 0, top: 0.598 },
     { x: 0.2, z: 0.05, halfW: 0.425, halfD: 0.2, round: 0, bottom: 0, top: 1.04 },
     { x: -0.475, z: 0, halfW: 0.125, halfD: 0.125, round: 0, bottom: 0, top: 1.04 },
     { x: 0.025, z: 0.313, halfW: 0.225, halfD: 0.063, round: 0, bottom: 0, top: 1.04 },
     { x: 0.025, z: 0.113, halfW: 0.225, halfD: 0.062, round: 0, bottom: 0, top: 1.285 },
-  ],
-  window_globes: [
-    { x: 0, z: 0, halfW: 0.725, halfD: 0.3, round: 0, bottom: 0, top: 0.638 },
-    { x: 0, z: 0, halfW: 0.625, halfD: 0.075, round: 0, bottom: 0, top: 1.057 },
-    { x: 0, z: 0.05, halfW: 0.175, halfD: 0.225, round: 0, bottom: 0, top: 1.057 },
-    { x: 0, z: 0, halfW: 0.075, halfD: 0.075, round: 0, bottom: 0, top: 1.339 },
-    { x: -0.475, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 1.339 },
-    { x: 0.475, z: 0, halfW: 0.025, halfD: 0.025, round: 0, bottom: 0, top: 1.339 },
   ],
   window_guitars: [
     { x: 0, z: 0, halfW: 0.725, halfD: 0.3, round: 0, bottom: 0, top: 0.357 },

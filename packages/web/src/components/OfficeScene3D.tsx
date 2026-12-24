@@ -1209,7 +1209,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   };
   const findVisitors = (): Visitor[] => {
     const { avatarStore, selfId } = propsRef.current;
-    return [...playerRigsRef.current].map(([id, { root }]) => ({ id, spot: root.position, seat: (id === selfId ? localPosRef.current?.sittingOnId : avatarStore.get(id)?.sittingOnId) ?? null }));
+    return [...playerRigsRef.current].map(([id, { root, currentYaw }]) => ({ id, name: avatarStore.get(id)?.name ?? "", spot: root.position, yaw: currentYaw, seat: (id === selfId ? localPosRef.current?.sittingOnId : avatarStore.get(id)?.sittingOnId) ?? null }));
   };
   const pressSeat = (): boolean => {
     const ride = findRide();
@@ -1227,17 +1227,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     return true;
   };
   const isAtMachine = (): boolean => isMachine(localPosRef.current?.sittingOnId ?? "");
+  const nearestRival = ({ self }: HandsWorld, seat: TownSeat | null): number =>
+    Math.min(seat ? distanceTo(seat) : Infinity, ...[...furnitureByIdRef.current.values()].filter((item) => !isRack(item)).map((item) => Math.hypot(item.x - self.x, item.y - self.y)));
   const pressThing = (key: "pressUse" | "pressCarry"): boolean => {
     const world = getHandsWorld();
     if (!world || isAtMachine()) return false;
-    const { self } = world;
-    const toFurniture = [...furnitureByIdRef.current.values()].map((item) => Math.hypot(item.x - self.x, item.y - self.y));
     const ride = findRide();
     const seat = key === "pressUse" ? findFreeSeat() : null;
     if (ride && (key === "pressCarry" || ride.carrier.doorstep(ride.id))) return false;
     if (seat && carrierOf(seat.id)) return false;
     if (seat && things.hands.isWishingForSeat(world)) return false;
-    if (!things.hands[key](world, Math.min(...toFurniture, seat ? distanceTo(seat) : Infinity))) return false;
+    if (!things.hands[key](world, nearestRival(world, seat))) return false;
     tellWhereIAm();
     return true;
   };
@@ -6358,13 +6358,13 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           : null;
         const sittingOnId = localPosRef.current?.sittingOnId;
         const wantsSeat = freeSeat && handsWorld && things.hands.isWishingForSeat(handsWorld);
-        const thingAtHand = handsWorld && !wantsSeat && !isAtMachine() ? things.hands.hint(handsWorld, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
+        const thingAtHand = handsWorld && !wantsSeat && !isAtMachine() ? things.hands.hint(handsWorld, nearestRival(handsWorld, freeSeat)) : null;
         const served = sittingOnId ? findTownSeat(sittingOnId) : null;
         const service = served && !(isMachine(served.id) && selfId && props.arcadeStore.runAt(served.id, selfId)) ? hintToServe(served) : null;
         const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? service ?? (sittingOnId ? exteriorRef.current!.shops.venues.hintInSeat(sittingOnId) : null) ?? findCat() ?? thingAtHand ?? findDeed()?.hint ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : whiteboard ? hintToDraw(whiteboard) : pageBoard ? hintToOpen(pageBoard) : telescope ? hintToPeer(telescope) : easterEgg ?? findNotice());
         setThingHint((shown) => (JSON.stringify({ ...shown, at: null }) === JSON.stringify({ ...hint, at: null }) ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
-        noticedThing = thingAtHand && hint === thingAtHand ? things.hands.noticed(handsWorld!, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
+        noticedThing = thingAtHand && hint === thingAtHand ? things.hands.noticed(handsWorld!, nearestRival(handsWorld!, freeSeat)) : null;
         const nextBanner = worldStage.easterEggBanner;
         setEasterEggBanner((prev) => (prev?.id === nextBanner?.id ? prev : nextBanner));
         const nextMatrix = worldStage.easterEggFx.matrix > 0.02;
