@@ -29,14 +29,14 @@ export function layMarketSquare(town: Town): void {
   town.glows.push({ x: square.x0 + 8.6, z: alley, radius: 7.5, color: LAMP_GLOW, strength: 1 }, { x: square.x1 - 6.2, z: square.z1 - 5, radius: 5, color: LAMP_GLOW, strength: 1 });
 
   const front = square.x1 + 0.35;
-  town.furnish(town.row([front, upperSouth], [front, no - FRONT], ["canal:TEA HOUSE", "painted:GELATO", "timber:CAFÉ"]), 0.8, ["menu_board", "bench"]);
+  town.furnish(town.row([front, upperSouth], [front, no - FRONT], ["canal:TEA HOUSE", "painted:GELATO", "timber:CAFÉ"]), 0.6, ["pavement_menu"]);
   for (let i = 0; i < 5; i += 1) {
-    const at = square.z0 + 3.6 + i * 2.9;
-    town.put("cafe_set", front - 2.7, at, Math.PI / 2 + (i - 2) * 0.12);
-    town.put("cafe_set", front - 5.1, at + 1.2, i * 0.5);
-    if (i % 2 === 0) town.put("parasol", front - 3.8, at + 0.5, i, 1, { tint: PARASOLS[i / 2]! });
+    const at = square.z0 + 3.4 + i * 2.7;
+    town.put("cafe_set", front - 3.4, at, Math.PI / 2 + (i - 2) * 0.12);
+    town.put("cafe_set", front - 5.8, at + 1.1, i * 0.5);
+    if (i % 2 === 0) town.put("parasol", front - 4.5, at + 0.5, i, 1, { tint: PARASOLS[i / 2]! });
   }
-  for (const dz of [1.4, 18.6]) town.plant(front - 3.6, square.z0 + dz, 0);
+  town.plant(front - 4.4, square.z0 + 1.2, 0);
   town.glows.push({ x: front - 3.6, z: square.z0 + 9.6, radius: 7.5, color: LAMP_GLOW, strength: 0.9 });
   town.put("poster_column", square.x0 + 8.8, square.z1 - 3.4, 0.2);
 

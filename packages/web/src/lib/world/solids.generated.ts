@@ -345,6 +345,9 @@ export const WORLD_SOLIDS = {
   parasol: [
     { x: 0, z: 0, halfW: 0.05, halfD: 0.025, round: 0, bottom: 0, top: 2.6 },
   ],
+  pavement_menu: [
+    { x: 0, z: 0, halfW: 0.28, halfD: 0.184, round: 0, bottom: 0, top: 0.913 },
+  ],
   picnic_table: [
     { x: 0, z: 0, halfW: 0.925, halfD: 0.425, round: 0, bottom: 0, top: 0.48 },
     { x: 0, z: -0.7, halfW: 0.925, halfD: 0.2, round: 0, bottom: 0, top: 0.48 },

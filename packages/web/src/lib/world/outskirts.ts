@@ -6,7 +6,7 @@ export function layOutskirts(town: Town, centerZ: number): void {
   const { rnd, pick } = { rnd: town.rnd, pick: town.pick.bind(town) };
   const back = upperNorth - 13;
   town.skyline([wi + 6, back], [wi + 58, back], "tower");
-  town.skyline([wi + 78, back - 9], [cityEnd - 20, back - 9], "tower");
+  town.skyline([wi + 62, back - 9], [cityEnd - 8, back - 9], "tower");
   town.skyline([westStreetWest + 6, back], [wo - 6, back], "tower");
   town.skyline([westStreetWest - 14, si - 11], [westStreetWest - 14, ni + 11], "tower");
   town.skyline([cityEnd - 26, gardenSouth + 14], [wi + 8, gardenSouth + 14], "tower");
@@ -14,7 +14,7 @@ export function layOutskirts(town: Town, centerZ: number): void {
   for (const [i, depth] of [15, 31].entries()) {
     town.skyline([wi + 8 + i * 5, back - 9 - depth], [cityEnd - 26 - i * 18, back - 9 - depth], "far");
     town.skyline([westStreetWest - 20, back - depth], [wo - 5, back - depth], "far");
-    town.skyline([westStreetWest - 16 - depth, so], [westStreetWest - 16 - depth, no], "far");
+    for (const [from, to] of [[si - 3, ni + 3], [no - 3, no - 50]] as const) town.skyline([westStreetWest - 16 - depth, from], [westStreetWest - 16 - depth, to], "far");
     town.skyline([cityEnd - 34 - i * 12, gardenSouth + 16 + depth], [wi + 8, gardenSouth + 16 + depth], "far");
     town.skyline([wo - 10, so + 26 + depth], [squareWest - 40, so + 26 + depth], "far");
   }

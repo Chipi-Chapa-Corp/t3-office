@@ -67,7 +67,7 @@ function posterColumn(): Carver {
   return a;
 }
 
-function menuBoard(): Carver {
+function pavementMenu(): Carver {
   const a = new Carver(83, 0.4);
   for (const s of SIDES) {
     a.at([0, s * 0.17, 0], [s * 0.2, 0, 0], () => {
@@ -139,7 +139,7 @@ export const TOWN_PROPS: Record<string, () => Carver> = {
   cafe_set: cafeSet,
   parasol,
   poster_column: posterColumn,
-  menu_board: menuBoard,
+  pavement_menu: pavementMenu,
   bunting,
   string_lights: stringLights,
   laundry,

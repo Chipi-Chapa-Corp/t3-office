@@ -26,7 +26,7 @@ export function layOldTown(town: Town): void {
     ...town.row([lane + LANE_WIDTH, high], [cityEnd, high], ["deco:BICYCLES", "terrace:DELI", "gap", "painted:TOYS", "boulevard:PHARMACY", "canal:ANTIQUES", "timber:PIZZA"]),
     ...town.row([westStreetEast, high], [wo - FRONT, high], ["loft:ARCADE", "terrace:BARBER", "canal", "gap", "painted:RAMEN", "boulevard:HOTEL", "timber:FLOWERS", "terrace:BAKERY"]),
   ];
-  town.furnish(shops, 0.75, ["bench", "menu_board", "planter"]);
+  town.furnish(shops, 0.75, ["bench", "pavement_menu", "planter"]);
   town.row([westStreetWest - 22, high], [westStreetWest, high], ["terrace", "gap", "loft", "canal"]);
 
   const bend = start + 2;

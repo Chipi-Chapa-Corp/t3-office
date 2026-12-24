@@ -8,6 +8,12 @@ import { KIT_UNIT } from "./kitFormat.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { Place } from "./place.ts";
 import { UNPAINTED } from "./plan.ts";
+import { CITY_PROPS } from "./cityProps.ts";
+import { FLORA_RECIPES } from "./flora.ts";
+import { OFFICE_PROPS } from "./officeProps.ts";
+import { SHOP_PROPS } from "./shopProps.ts";
+import { STREET_PROPS } from "./street.ts";
+import { TOWN_PROPS } from "./townProps.ts";
 import { carveKit } from "./workshop.ts";
 
 function room(id: string, rect: Rect, doorRect: Rect): OfficeRoom {
@@ -93,6 +99,11 @@ describe("models made by code", () => {
     const inside = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements;
     const used = new Set([...outside, ...inside].map((p) => p.asset).concat(CARS, "tram"));
     expect([...used].filter((name) => !kit.has(name))).toEqual([]);
+  });
+
+  it("each have a name of their own, so none replaces another", () => {
+    const names = [OFFICE_PROPS, CITY_PROPS, TOWN_PROPS, STREET_PROPS, FLORA_RECIPES, SHOP_PROPS].flatMap((recipes) => Object.keys(recipes));
+    expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
   });
 
   it("are solid shapes turned outwards that fit the packed vertex range", () => {
