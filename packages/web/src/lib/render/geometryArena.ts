@@ -12,7 +12,7 @@ export interface GeometryRange {
 
 const FIRST_VERTICES = 8192;
 const FIRST_INDICES = 16384;
-const GROWTH = 2;
+const GROWTH = 1.5;
 
 export type ArenaAttributes = Readonly<Record<string, number>>;
 
@@ -92,8 +92,8 @@ export class GeometryArena {
       liveVertices += range.vertexCount;
       liveIndices += range.indexCount;
     }
-    this.#vertexCapacity = Math.max(FIRST_VERTICES, liveVertices * GROWTH);
-    this.#indexCapacity = Math.max(FIRST_INDICES, liveIndices * GROWTH);
+    this.#vertexCapacity = Math.max(FIRST_VERTICES, Math.ceil(liveVertices * GROWTH));
+    this.#indexCapacity = Math.max(FIRST_INDICES, Math.ceil(liveIndices * GROWTH));
     const previous = this.geometry;
     const next = new THREE.BufferGeometry();
     for (const [name, itemSize] of Object.entries(this.#itemSizes)) {
