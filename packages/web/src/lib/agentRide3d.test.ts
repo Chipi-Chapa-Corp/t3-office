@@ -109,13 +109,13 @@ describe("getting in and out", () => {
     const [agent] = book(rides, 1, "walking") as [Passenger];
     const spot = getWaitingSpot(agent, road, rides);
     agent.mesh.position.set(spot.x, 0, spot.z);
-    for (let i = 0; i < 120; i += 1) stepBoarding(agent, spot, undefined, [agent], 0, 0, DT);
+    for (let i = 0; i < 120; i += 1) stepBoarding(agent, spot, undefined, [agent], 0, DT);
     expect(agent.boarding.phase).toBe("walking");
 
     const vehicle = parkAtKerb(agent.ride);
     const expectSmoothStep = trackSteps([agent]);
     for (let i = 0; i < 120; i += 1) {
-      stepBoarding(agent, spot, vehicle, [agent], 0, 0, DT);
+      stepBoarding(agent, spot, vehicle, [agent], 0, DT);
       expectSmoothStep();
     }
     expect(agent.boarding.phase).toBe("seated");

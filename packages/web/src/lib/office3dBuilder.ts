@@ -2,11 +2,15 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
   WORLD_SCALE,
+  planJanitorRoom,
+  planWorkstation,
   type JanitorRoom,
   type OfficeLayout,
   type OfficeRoom,
   type OfficeZone,
+  type PlacedObject,
   type Rect,
+  type StandingSpot,
   type T3ThreadStatus,
 } from "@t3-office/protocol";
 import {
@@ -19,8 +23,9 @@ import {
   getModelPrototypeParts,
   getPbrTextureSet,
 } from "./modelLoader.ts";
-import { type DeskWorker, createDeskWorker, planDeskSeating } from "./deskWorker3d.ts";
+import { type DeskWorker, createDeskWorker } from "./deskWorker3d.ts";
 import { FLAP_WIDTH, type FlapBoardSpec, type FlapBoards, buildFlapBoards } from "./flapBoards3d.ts";
+import { markPassable } from "./physics/passable.ts";
 import { type VakhterBoothRig, buildVakhterBooth3D } from "./vakhterBooth3d.ts";
 
 export { WORLD_SCALE };
@@ -153,6 +158,8 @@ export interface AnimatedAgentRig {
   readonly chairSeat: THREE.Object3D | null;
   readonly chairBatchIdx: number;
   readonly chairScale: number;
+  readonly chairPlan: PlacedObject<"ergo-chair">;
+  readonly stand: StandingSpot;
   readonly chairWorldX: number;
   readonly chairBaseWorldZ: number;
   readonly seatLift: number;
@@ -296,6 +303,7 @@ export interface BuiltOfficeWorld {
   readonly flapBoards: FlapBoards;
   readonly bounds: WorldBounds;
   readonly exteriorFootprint: ExteriorFootprint;
+  sampleFloorY(x: number, z: number): number | null;
   readonly agentRigs: AnimatedAgentRig[];
   readonly agentRigByZoneId: ReadonlyMap<string, AnimatedAgentRig>;
   readonly animatedDoors: AnimatedDoubleDoor[];
@@ -310,6 +318,7 @@ export interface BuiltOfficeWorld {
   setZoneStatusColor(zoneId: string, hex: number): void;
   setTaskTitles(layout: OfficeLayout): void;
   updateRigChair(rig: AnimatedAgentRig, scootZ: number, rotY: number): void;
+  getRigChair(rig: AnimatedAgentRig): PlacedObject<"ergo-chair">;
   flushDynamicInstances(): void;
   setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
   setNightFactor(night: number): void;
@@ -322,11 +331,8 @@ export interface DissolvingRoomSnapshot {
   readonly agents: Array<{
     readonly zoneId: string;
     readonly mesh: THREE.Group;
-    readonly brand: AgentBrand;
-    readonly worldX: number;
-    readonly worldZ: number;
-    readonly baseY: number;
-    readonly isMain: boolean;
+    readonly seated: THREE.Object3D;
+    readonly stand: StandingSpot;
   }>;
   beginDissolve(): void;
   dispose(): void;
@@ -340,6 +346,8 @@ export interface DissolvingCubicleSnapshot {
   readonly halfW: number;
   readonly halfD: number;
   readonly accentHex: number;
+  readonly seated: THREE.Object3D;
+  readonly stand: StandingSpot;
   beginDissolve(): void;
   dispose(): void;
 }
@@ -365,6 +373,20 @@ const SHARED_UNIT_BOX_GEO = new THREE.BoxGeometry(1, 1, 1);
 const SHARED_DOOR_HANDLE_GEO = new THREE.CylinderGeometry(0.012, 0.012, 0.44, 8);
 const SHARED_INLAY_RING_GEO = new THREE.RingGeometry(0.92, 1.06, 32);
 const SHARED_MEDALLION_GEO = new THREE.CylinderGeometry(0.92, 0.96, 0.04, 28);
+const ENTRANCE_STEPS = [
+  { width: 3.4, depth: 0.4, topY: -0.15, start: 0.14 },
+  { width: 3.58, depth: 0.4, topY: -0.22, start: 0.54 },
+  { width: 3.76, depth: 0.42, topY: -0.29, start: 0.94 },
+] as const;
+
+interface WalkableSlab {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+  readonly top: number;
+}
+
 const SHARED_PLUS_BAR_GEO = new THREE.CapsuleGeometry(0.085, 0.56, 5, 10);
 
 function createInstanceColoredEmissiveMaterial(emissiveIntensity: number): THREE.MeshStandardMaterial {
@@ -1070,6 +1092,7 @@ function buildWorkstation(
   const cz = toWorldZ(zone.rect.y + zone.rect.h / 2);
   group.position.set(cx, 0, cz);
   const dir: 1 | -1 = facingSouth ? -1 : 1;
+  const plan = planWorkstation(zone, facingSouth);
 
   const brand = detectAgentBrand(zone.provider, zone.subtitle);
   const taskStatusColor = getTaskStatusColor(zone.status);
@@ -1135,8 +1158,8 @@ function buildWorkstation(
   }
 
   if (isMain) {
-    const slatW = Math.min(zw - 0.5, 5.2);
-    const feltLocalZ = dir * (-zd / 2 + 0.08);
+    const slatW = plan.back.width - 0.16;
+    const feltLocalZ = plan.back.z - cz;
     const slatLocalZ = dir * (-zd / 2 + 0.13);
     const count = Math.max(4, Math.floor(slatW / 0.24));
     if (batch) {
@@ -1180,9 +1203,9 @@ function buildWorkstation(
       group.add(inst);
     }
   } else {
-    const backW = Math.max(1.2, zw - 0.7);
-    const backH = 1.18;
-    const backLocalZ = dir * (-zd / 2 + 0.08);
+    const backW = plan.back.width;
+    const backH = plan.back.top;
+    const backLocalZ = plan.back.z - cz;
     if (batch) {
       batch.cubicleBackSpecs.push({
         x: cx,
@@ -1232,23 +1255,15 @@ function buildWorkstation(
     }
   }
 
-  const deskZ = dir * (-zd / 2 + (isMain ? 1.02 : 0.84));
-  const deskTargetW = isMain ? Math.min(zw - 1.4, 4.3) : Math.min(zw - 1.3, 2.75);
-  const deskScaleX = deskTargetW / 3.8;
-  const deskScaleZ = isMain ? 0.96 : 0.8;
+  const deskZ = plan.desk.z - cz;
+  const deskScaleX = plan.desk.sx;
+  const deskScaleZ = plan.desk.sz;
+  const deskTargetW = deskScaleX * 3.8;
   const deskTopY = 0.84;
-  const deskRotY = facingSouth ? Math.PI : 0;
+  const deskRotY = plan.desk.rotY;
 
   if (batch) {
-    batch.deskInstances.push({
-      x: cx,
-      y: 0,
-      z: cz + deskZ,
-      sx: deskScaleX,
-      sy: 1,
-      sz: deskScaleZ,
-      rotY: deskRotY,
-    });
+    batch.deskInstances.push(plan.desk);
   } else {
     const deskModel = cloneModel("desk");
     if (deskModel) {
@@ -1409,18 +1424,10 @@ function buildWorkstation(
     }
   }
 
-  const agentScale = isMain ? 1.12 : 0.96;
-  const chairScale = isMain ? 0.95 : 0.82;
-  const seating = planDeskSeating({
-    deskScaleX,
-    deskScaleZ,
-    robotScale: agentScale,
-    chairScale,
-    hasSideMonitors: isMain,
-  });
+  const { seating, chair, rolledOutChair, stand } = plan;
+  const { robotScale: agentScale, chairScale } = seating.fit;
   const seatZ = deskZ + dir * seating.seatToDesk;
-  const chairZ = seatZ + dir * seating.chairBehindSeat;
-  const baseRotY = facingSouth ? 0 : Math.PI;
+  const baseRotY = chair.rotY;
   let chairModel: THREE.Object3D | null = null;
   let chairSeat: THREE.Object3D | null = null;
   let chairBatchIdx = -1;
@@ -1429,7 +1436,7 @@ function buildWorkstation(
     chairBatchIdx = batch.chairInstances.length;
     batch.chairInstances.push({
       x: cx,
-      z: cz + chairZ,
+      z: rolledOutChair.z,
       scale: chairScale,
       rotY: baseRotY,
       seatLift: seating.seatLift,
@@ -1445,7 +1452,7 @@ function buildWorkstation(
         });
       }
       chairModel.scale.setScalar(chairScale);
-      chairModel.position.set(0, 0, chairZ);
+      chairModel.position.set(0, 0, rolledOutChair.z - cz);
       chairModel.rotation.y = baseRotY;
       chairSeat = chairModel.getObjectByName("SeatPivot")!;
       chairSeat.position.y = seating.seatLift;
@@ -1467,7 +1474,7 @@ function buildWorkstation(
   const worker = createDeskWorker(agentRoot, seating, Math.abs(Math.sin(cx * 12.9898 + cz * 78.233) * 43758.5453) % 1);
   const brandEmblem = agentMesh.getObjectByName("EmblemPivot") ?? null;
 
-  group.add(agentRoot);
+  group.add(markPassable(agentRoot, "character"));
   if (batch) {
     group.updateMatrix();
     group.matrixAutoUpdate = false;
@@ -1500,7 +1507,7 @@ function buildWorkstation(
       deskWorldX: cx,
       deskWorldZ: cz + monZ,
       baseY,
-      baseChairZ: chairZ,
+      baseChairZ: chair.z - cz,
       baseRotY,
       scootDir: dir,
       stationGroup: group,
@@ -1512,10 +1519,12 @@ function buildWorkstation(
       chairSeat,
       chairBatchIdx,
       chairScale,
+      chairPlan: chair,
+      stand,
       chairWorldX: cx,
-      chairBaseWorldZ: cz + chairZ,
+      chairBaseWorldZ: chair.z,
       seatLift: seating.seatLift,
-      lastChairScootZ: 0,
+      lastChairScootZ: rolledOutChair.z - chair.z,
       lastChairRotY: baseRotY,
       worker,
       brandEmblem,
@@ -1606,6 +1615,13 @@ export function buildOfficeWorld3D(
   const plinthMargin = 0.14;
   const plinthHeight = 0.24;
   const plinthCenterY = -0.075 - plinthHeight / 2;
+  const walkableSlabs: WalkableSlab[] = [];
+  const layFloor = (geometry: THREE.BufferGeometry): THREE.BufferGeometry => {
+    geometry.computeBoundingBox();
+    const { min, max } = geometry.boundingBox!;
+    walkableSlabs.push({ minX: min.x, maxX: max.x, minZ: min.z, maxZ: max.z, top: max.y });
+    return geometry;
+  };
   const plinthSpecs: WallBoxSpec[] = [
     {
       x: hallCX,
@@ -1673,7 +1689,7 @@ export function buildOfficeWorld3D(
   const mainHallGeo = new THREE.BoxGeometry(hallW, 0.08, hallD);
   scaleBoxTopUVs(mainHallGeo, 3.8, 3.8);
   mainHallGeo.translate(hallCX, -0.04, hallCZ);
-  hallFloorGeos.push(mainHallGeo);
+  hallFloorGeos.push(layFloor(mainHallGeo));
 
   for (const room of layout.rooms) {
     const rw = room.rect.w * WORLD_SCALE;
@@ -1689,7 +1705,7 @@ export function buildOfficeWorld3D(
       const bridgeGeo = new THREE.BoxGeometry(rw, 0.076, bridgeD);
       scaleBoxTopUVs(bridgeGeo, 3.8, 3.8);
       bridgeGeo.translate(rx + rw / 2, -0.042, (bridgeZ1 + bridgeZ2) / 2);
-      hallFloorGeos.push(bridgeGeo);
+      hallFloorGeos.push(layFloor(bridgeGeo));
     }
   }
   const mergedHallGeo = mergeGeometries(hallFloorGeos, false)!;
@@ -1817,7 +1833,7 @@ export function buildOfficeWorld3D(
     const floorGeo = new THREE.BoxGeometry(rw, 0.084, rd);
     scaleBoxTopUVs(floorGeo, 3.6, 3.6);
     floorGeo.translate(rx + rw / 2, -0.038, rz + rd / 2);
-    roomFloorGeos.push(floorGeo);
+    roomFloorGeos.push(layFloor(floorGeo));
 
     const doorOnBottom = room.doorRect.y > room.rect.y + room.rect.h / 2;
     const doorX = toWorldX(room.doorRect.x);
@@ -1920,7 +1936,7 @@ export function buildOfficeWorld3D(
     const jrFloorGeo = new THREE.BoxGeometry(jrw, 0.084, jrd);
     scaleBoxTopUVs(jrFloorGeo, 3.6, 3.6);
     jrFloorGeo.translate(jrx + jrw / 2, -0.038, jrz + jrd / 2);
-    roomFloorGeos.push(jrFloorGeo);
+    roomFloorGeos.push(layFloor(jrFloorGeo));
 
     const doorX = toWorldX(janitorRoom.doorRect.x);
     const doorW = janitorRoom.doorRect.w * WORLD_SCALE;
@@ -1981,36 +1997,14 @@ export function buildOfficeWorld3D(
       z: bottom,
     });
 
-    const bedW = janitorRoom.bedRect.w * WORLD_SCALE;
-    const bedD = janitorRoom.bedRect.h * WORLD_SCALE;
-    const bedCX = toWorldX(janitorRoom.bedRect.x + janitorRoom.bedRect.w / 2);
-    const bedCZ = toWorldZ(janitorRoom.bedRect.y + janitorRoom.bedRect.h / 2);
-
-    const bedModel = cloneModel("janitor/bed");
-    if (bedModel) {
-      bedModel.position.set(bedCX, 0, bedCZ);
-      bedModel.scale.set(bedW / 3.76, 1, bedD / 2.16);
-      root.add(bedModel);
-    }
-
-    const standModel = cloneModel("janitor/nightstand");
-    if (standModel) {
-      standModel.position.set(bedCX + bedW / 2 + 0.44, 0, bedCZ - bedD / 2 + 0.28);
-      root.add(standModel);
-    }
-
-    const shelfModel = cloneModel("janitor/supply_shelf");
-    if (shelfModel) {
-      shelfModel.position.set(right - 0.55, 0, top + jrd * 0.36);
-      root.add(shelfModel);
-    }
-
-    const entryBucket = cloneModel("furniture/mop_bucket", { cloneMaterials: true });
-    if (entryBucket) {
-      entryBucket.position.set(toWorldX(janitorRoom.mopSpot.x), 0, toWorldZ(janitorRoom.mopSpot.y));
-      entryBucket.rotation.y = Math.PI;
-      janitorBucketMop = entryBucket.getObjectByName("BucketMop") ?? null;
-      root.add(entryBucket);
+    for (const object of planJanitorRoom(layout)) {
+      const mesh = cloneModel(object.model, { cloneMaterials: object.model === "furniture/mop_bucket" });
+      if (!mesh) continue;
+      mesh.position.set(object.x, object.y, object.z);
+      mesh.scale.set(object.sx, object.sy, object.sz);
+      mesh.rotation.y = object.rotY;
+      janitorBucketMop ??= mesh.getObjectByName("BucketMop") ?? null;
+      root.add(mesh);
     }
   }
 
@@ -2113,6 +2107,21 @@ export function buildOfficeWorld3D(
     }
   }
 
+  const pushEntranceSteps = (
+    pathLength: number,
+    place: (along: number, width: number, y: number, height: number, depth: number) => WallBoxSpec,
+  ) => {
+    const bottomY = -0.38;
+    for (const { width, depth, topY, start } of ENTRANCE_STEPS) {
+      const height = topY - bottomY;
+      stepSpecs.push(place(start + depth / 2, width, bottomY + height / 2, height, depth));
+    }
+    const stepsEnd = 1.36;
+    if (pathLength <= stepsEnd + 0.04) return;
+    const apronDepth = pathLength - stepsEnd + 0.08;
+    stepSpecs.push(place(stepsEnd - 0.04 + apronDepth / 2, 3.56, -0.345, 0.06, apronDepth));
+  };
+
   const mainDoorW = Math.min(2.8, Math.max(0, hallW - 1.2));
   const mainDoorLeft = hallCX - mainDoorW / 2;
   const mainDoorRight = hallCX + mainDoorW / 2;
@@ -2148,42 +2157,15 @@ export function buildOfficeWorld3D(
     });
 
     if (Math.abs(hallMaxZ - bMaxZ) < 0.25) {
-      const steps: ReadonlyArray<{
-        readonly width: number;
-        readonly depth: number;
-        readonly topY: number;
-        readonly zStart: number;
-      }> = [
-        { width: 3.4, depth: 0.4, topY: -0.15, zStart: hallMaxZ + 0.14 },
-        { width: 3.58, depth: 0.4, topY: -0.22, zStart: hallMaxZ + 0.54 },
-        { width: 3.76, depth: 0.42, topY: -0.29, zStart: hallMaxZ + 0.94 },
-      ];
-      const stepBottomY = -0.38;
-      for (const step of steps) {
-        const stepH = step.topY - stepBottomY;
-        stepSpecs.push({
-          x: hallCX,
-          y: stepBottomY + stepH / 2,
-          z: step.zStart + step.depth / 2,
-          sx: step.width,
-          sy: stepH,
-          sz: step.depth,
-        });
-      }
-
-      const lastStepEndZ = hallMaxZ + 1.36;
       const walkInnerZ = exteriorWalkMaxZ ?? qCZ + qD / 2 + 1.45;
-      if (walkInnerZ > lastStepEndZ + 0.04) {
-        const apronDepth = walkInnerZ - lastStepEndZ + 0.08;
-        stepSpecs.push({
-          x: hallCX,
-          y: -0.345,
-          z: lastStepEndZ - 0.04 + apronDepth / 2,
-          sx: 3.56,
-          sy: 0.06,
-          sz: apronDepth,
-        });
-      }
+      pushEntranceSteps(walkInnerZ - hallMaxZ, (along, width, y, height, depth) => ({
+        x: hallCX,
+        y,
+        z: hallMaxZ + along,
+        sx: width,
+        sy: height,
+        sz: depth,
+      }));
     }
   }
 
@@ -2302,7 +2284,7 @@ export function buildOfficeWorld3D(
       }
 
       pivot.updateMatrixWorld(true);
-      root.add(pivot);
+      root.add(markPassable(pivot, "door"));
       return pivot;
     };
 
@@ -2354,14 +2336,14 @@ export function buildOfficeWorld3D(
       sz: Math.max(0.1, westDoorW - jambWidth + 0.02),
     });
     pushDoubleGlassDoor("west-park-door", hallMinX, hallCZ, westDoorW, Math.PI / 2);
-    plinthSpecs.push({
-      x: hallMinX - 0.24,
-      y: -0.042,
+    pushEntranceSteps(hallMinX - (qCX - qW / 2 - 1.45), (along, width, y, height, depth) => ({
+      x: hallMinX - along,
+      y,
       z: hallCZ,
-      sx: 0.56,
-      sy: 0.075,
-      sz: westDoorW + 0.2,
-    });
+      sx: depth,
+      sy: height,
+      sz: width,
+    }));
   }
 
   const portalCenterZ = toWorldZ(layout.newRoomDoor.rect.y + layout.newRoomDoor.rect.h / 2);
@@ -2415,6 +2397,10 @@ export function buildOfficeWorld3D(
     sy: 0.24,
     sz: dd + 0.34,
   });
+
+  for (const { x, y, z, sx, sy, sz } of [...plinthSpecs, ...stepSpecs]) {
+    walkableSlabs.push({ minX: x - sx / 2, maxX: x + sx / 2, minZ: z - sz / 2, maxZ: z + sz / 2, top: y + sy / 2 });
+  }
 
   for (const inst of [
     buildInstancedBoxes(plinthSpecs, mats.plinthMat, false, true, true),
@@ -2630,7 +2616,7 @@ export function buildOfficeWorld3D(
   scaleBoxTopUVs(bridgeGeo, 2.4, 2.4);
   bridgeGeo.translate(hallMaxX + (patioLeft - hallMaxX) / 2, -0.024, dz);
 
-  const mergedPatioGeo = mergeGeometries([patioDeckGeo, bridgeGeo], false)!;
+  const mergedPatioGeo = mergeGeometries([layFloor(patioDeckGeo), layFloor(bridgeGeo)], false)!;
   patioDeckGeo.dispose();
   bridgeGeo.dispose();
   const patioDeck = new THREE.Mesh(mergedPatioGeo, mats.patioDeckMat);
@@ -2755,7 +2741,7 @@ export function buildOfficeWorld3D(
   bar2.updateMatrix();
   bar2.matrixAutoUpdate = false;
   newRoomSpinner.add(bar1, bar2);
-  root.add(newRoomSpinner);
+  root.add(markPassable(newRoomSpinner, "hologram"));
 
   labels.push({
     id: "portal:connect-t3",
@@ -2832,6 +2818,14 @@ export function buildOfficeWorld3D(
       centerZ: occCZ,
     },
     exteriorFootprint,
+    sampleFloorY(x, z) {
+      let top: number | null = null;
+      for (const slab of walkableSlabs) {
+        if (x < slab.minX || x > slab.maxX || z < slab.minZ || z > slab.maxZ) continue;
+        if (top === null || slab.top > top) top = slab.top;
+      }
+      return top;
+    },
     agentRigs,
     agentRigByZoneId,
     animatedDoors,
@@ -2935,21 +2929,23 @@ export function buildOfficeWorld3D(
         }
       }
     },
+    getRigChair: ({ chairPlan, chairBaseWorldZ, lastChairScootZ, lastChairRotY }) => ({
+      ...chairPlan,
+      z: chairBaseWorldZ + lastChairScootZ,
+      rotY: lastChairRotY,
+    }),
     updateRigChair(rig: AnimatedAgentRig, scootZ: number, rotY: number): void {
+      const isStill =
+        Math.abs(scootZ - rig.lastChairScootZ) < 0.0005 && Math.abs(rotY - rig.lastChairRotY) < 0.001;
+      if (isStill) return;
+      rig.lastChairScootZ = scootZ;
+      rig.lastChairRotY = rotY;
       if (rig.chair) {
         rig.chair.position.z = rig.baseChairZ + scootZ;
         rig.chairSeat!.rotation.y = rotY - rig.baseRotY;
         return;
       }
       if (rig.chairBatchIdx < 0 || chairInstMeshes.length === 0) return;
-      if (
-        Math.abs(scootZ - rig.lastChairScootZ) < 0.0005 &&
-        Math.abs(rotY - rig.lastChairRotY) < 0.001
-      ) {
-        return;
-      }
-      rig.lastChairScootZ = scootZ;
-      rig.lastChairRotY = rotY;
       const { chairBatchIdx, chairWorldX, chairBaseWorldZ, chairScale, seatLift, baseRotY } = rig;
       for (const instances of chairInstMeshes) {
         setChairMatrix(
@@ -3140,20 +3136,12 @@ export function buildDissolvingRoomSnapshot(
       unusedLabels,
       sharedMats,
     );
-    group.remove(rig.root);
-    disposeObjectSafe(rig.root);
     root.add(group);
-    const agentGroup = createDepartingAgentMesh(rig.brand, isMain);
-    agentGroup.position.set(rig.worldX, rig.baseY, rig.worldZ);
-    agentGroup.rotation.y = rig.baseRotY;
     agents.push({
       zoneId: zone.id,
-      mesh: agentGroup,
-      brand: rig.brand,
-      worldX: rig.worldX,
-      worldZ: rig.worldZ,
-      baseY: rig.baseY,
-      isMain,
+      mesh: createDepartingAgentMesh(rig.brand, isMain),
+      seated: detachSeated(rig),
+      stand: rig.stand,
     });
   }
 
@@ -3172,6 +3160,13 @@ export function buildDissolvingRoomSnapshot(
   };
 }
 
+function detachSeated({ root, stationGroup }: AnimatedAgentRig): THREE.Object3D {
+  stationGroup.remove(root);
+  root.position.add(stationGroup.position);
+  disposeObjectSafe(root);
+  return root;
+}
+
 export function buildDissolvingCubicleSnapshot(
   zone: OfficeZone,
   facingSouth: boolean,
@@ -3188,9 +3183,8 @@ export function buildDissolvingCubicleSnapshot(
     unusedLabels,
     sharedMats,
   );
-  group.remove(rig.root);
-  disposeObjectSafe(rig.root);
   root.add(group);
+  const seated = detachSeated(rig);
 
   const materials = collectDissolvingMaterials(root, Object.values(sharedMats));
   const worldX = toWorldX(zone.rect.x + zone.rect.w / 2);
@@ -3207,6 +3201,8 @@ export function buildDissolvingCubicleSnapshot(
     halfW,
     halfD,
     accentHex,
+    seated,
+    stand: rig.stand,
     beginDissolve() {
       enableMaterialsTransparency(materials);
     },

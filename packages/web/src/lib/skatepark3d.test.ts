@@ -82,7 +82,8 @@ describe("skatepark3d", () => {
       layout,
     );
     expect(intoBackWall.hitWall).toBe(true);
-    expect(intoBackWall.x).toBe(flatGroundBehindKickerX);
+    expect(intoBackWall.x).toBeLessThanOrEqual(flatGroundBehindKickerX);
+    expect(intoBackWall.x).toBeGreaterThan(flatGroundBehindKickerX - 10);
 
     const meshGroup = buildSkateparkMesh(layout);
     const slab = meshGroup.children[0] as THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>;

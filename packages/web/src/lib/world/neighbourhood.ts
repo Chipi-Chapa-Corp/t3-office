@@ -18,6 +18,8 @@ const taillight = new THREE.MeshBasicMaterial({ color: 0xc8453a });
 export class Neighbourhood extends Place implements BuiltExteriorWorld {
   readonly root = new THREE.Group();
   readonly lightSources = [];
+  readonly colliders = [];
+  readonly throughRoad = null;
   readonly centerX: number;
   readonly centerZ: number;
   readonly walkInnerHalfW: number;

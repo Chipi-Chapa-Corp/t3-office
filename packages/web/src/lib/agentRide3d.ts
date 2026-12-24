@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import type { SeatHop } from "./seatHop.ts";
 import {
   CAB,
   type KerbSpot,
@@ -11,26 +12,33 @@ import {
   planVehicles,
 } from "./vehicleRide.ts";
 import type { CarRig } from "./exteriorWorld3d.ts";
+import { type Gait, createGait, findGaitBody } from "./gait3d.ts";
 
 export interface WalkerLimbs {
   readonly leftArm: THREE.Object3D | null;
   readonly rightArm: THREE.Object3D | null;
   readonly leftLeg: THREE.Object3D | null;
   readonly rightLeg: THREE.Object3D | null;
-  readonly leftKnee: THREE.Object3D | null;
-  readonly rightKnee: THREE.Object3D | null;
+  readonly gait: Gait | null;
 }
 
 export function getWalkerLimbs(mesh: THREE.Object3D): WalkerLimbs {
   const find = (name: string) => mesh.getObjectByName(name) ?? null;
+  const body = findGaitBody(mesh);
   return {
     leftArm: find("LeftArmPivot"),
     rightArm: find("RightArmPivot"),
     leftLeg: find("LeftLegPivot"),
     rightLeg: find("RightLegPivot"),
-    leftKnee: find("LeftKneePivot"),
-    rightKnee: find("RightKneePivot"),
+    gait: body && createGait(body),
   };
+}
+
+export function stepWalker(walker: WalkerLimbs, dt: number): void {
+  if (!walker.gait) return;
+  const armPitch = walker.gait.step(dt, true).leftLead * 0.55;
+  if (walker.leftArm) walker.leftArm.rotation.x = armPitch;
+  if (walker.rightArm) walker.rightArm.rotation.x = -armPitch;
 }
 
 export interface WalkPoint {
@@ -79,7 +87,7 @@ export interface DepartingAgent extends Passenger {
   waypointIdx: number;
   exitedRoom: boolean;
   delay: number;
-  readonly baseY: number;
+  hop: SeatHop | null;
   readonly speed: number;
   stuckTime: number;
   readonly bypassSide: 1 | -1;
@@ -188,7 +196,6 @@ export function stepBoarding(
   vehicle: CarRig | undefined,
   others: readonly Passenger[],
   groundY: number,
-  timeSec: number,
   dt: number,
 ): void {
   const { mesh, boarding } = agent;
@@ -196,9 +203,10 @@ export function stepBoarding(
     const turn = Math.atan2(Math.sin(spot.yaw - agent.yaw), Math.cos(spot.yaw - agent.yaw));
     agent.yaw += turn * Math.min(1, dt * 8);
     mesh.rotation.y = agent.yaw;
-    mesh.position.y = groundY + Math.abs(Math.sin(timeSec * 3 + agent.seat.x * 7 + agent.seat.z * 5)) * 0.025;
-    setPose(agent, 0, 0);
+    mesh.position.y = groundY;
+    stepWalker(agent, dt);
     if (vehicle && agent.ride.phase === "atKerb" && hasRoomToHop(agent, others)) {
+      agent.gait?.release();
       agent.boarding = { phase: "hoppingIn", ground: mesh.position.clone(), groundYaw: agent.yaw, progress: 0 };
     }
   } else if (boarding.phase === "hoppingIn" && vehicle) {
