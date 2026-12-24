@@ -8,7 +8,7 @@ import { TERMINI } from "./express.ts";
 import { ON_THE_BAR } from "./hands.ts";
 import { BOWL } from "./moss.ts";
 import { HIDEOUT } from "./pigs.ts";
-import { BEAMS, CAGE, DEN, HURDLES, MEADOW, RING, ROOM, RUN, SHELF, TREE } from "./sizes.ts";
+import { BEAMS, CAGE, DEN, HURDLES, LEDGE, MEADOW, RING, ROOM, RUN, SHELF, TREE } from "./sizes.ts";
 import { STAND, WHISTLES } from "./songbird.ts";
 import { furnishTank, glazeTank } from "./tank.ts";
 import { BELL_POST, SEATS } from "./warren.ts";
@@ -67,10 +67,7 @@ function wireCage(): Piece[] {
 function buildShell(): Piece[] {
   return [
     ...Array.from({ length: ROOM.w * ROOM.d }, (_, i): Piece => ({ asset: "floor", at: [LEFT + (i % ROOM.w) + 0.5, 0, -Math.floor(i / ROOM.w) - 0.5] })),
-    ...Array.from({ length: ROOM.w }, (_, i): Piece => ({ asset: "panel", at: [LEFT + i + 0.5, 0, BACK] })),
-    ...SIDES.flatMap((side) => Array.from({ length: ROOM.d }, (_, i): Piece => ({ asset: "panel", at: [(side * ROOM.w) / 2, 0, -i - 0.5], turn: -side * UP }))),
-    { asset: "wall_front", at: [0, 0, 0] },
-    { asset: "ceiling", at: [0, ROOM.height, BACK / 2], scale: [ROOM.w, 1, ROOM.d] },
+    { asset: "ledge", at: [0, LEDGE, 0] },
     ...BEAMS.at.map((out): Piece => ({ asset: "beam", at: [0, BEAMS.top, out] })),
     { asset: "sign", at: [0, 3.08, BEAMS.at[0] + 0.1] },
     ...Array.from({ length: DEN.z1 - DEN.z0 }, (_, i): Piece => ({ asset: "den_side", at: [DEN.x0, 0, DEN.z0 + i + 0.5], turn: UP })),

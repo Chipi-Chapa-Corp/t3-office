@@ -90,7 +90,7 @@ export const FITTINGS = {
         a.cylinder(0.042, 0.034, [side * 0.085 - 0.017, 0, -0.012], 0xffffff, 0.008, 16, { turn: [0, UP, 0], paint: true });
         a.cylinder(0.036, 0.02, [side * 0.062 - 0.01, 0, -0.012], IRON, 0.008, 14, { turn: [0, UP, 0] });
       }
-    });
+    }, [UP, 0, 0]);
     return a;
   },
   till: () => {
@@ -200,8 +200,9 @@ export const FITTINGS = {
     turned(a, [[0.2, 0], [0.24, 0.42], [0.225, 0.42], [0.19, 0.03], [0, 0.03]], [0, 0, 0], 0xb98a5a, 18);
     for (let i = 0; i < 6; i += 1) {
       const turn = i * 2.4;
+      const lean: Vec = [Math.sin(turn) * -0.12, Math.cos(turn) * 0.12, 0];
       const at: Vec = [Math.cos(turn) * 0.045 * Math.sqrt(i), Math.sin(turn) * 0.045 * Math.sqrt(i), 0.05];
-      a.good("poster", () => a.cylinder(0.026, 0.66 + a.random() * 0.12, at, any(a, [CREAM, 0xe2603d, 0x2f7a78, 0xf0a63c]), 0.003, 10, { turn: [Math.sin(turn) * -0.12, Math.cos(turn) * 0.12, 0] }));
+      a.good("poster", () => a.cylinder(0.026, 0.66 + a.random() * 0.12, at, any(a, [CREAM, 0xe2603d, 0x2f7a78, 0xf0a63c]), 0.003, 10, { turn: lean }), lean);
     }
     return a;
   },

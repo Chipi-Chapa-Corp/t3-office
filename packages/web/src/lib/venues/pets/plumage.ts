@@ -1,6 +1,6 @@
 import { type Lump, surfaceOf } from "../../cat/melt.ts";
 import type { Carver, Patch } from "../../world/carver.ts";
-import { along, cross, mix, unit, type Vec } from "../../world/sculptor.ts";
+import { along, cross, LACQUER_CODE, mix, unit, type Vec } from "../../world/sculptor.ts";
 import { SIDES } from "../../world/shopJoinery.ts";
 import { BARE, PAINT } from "./pelt.ts";
 
@@ -67,7 +67,31 @@ export function blade(a: Carver, root: Vec, tip: Vec, out: Vec, wide: number, he
   const spotAt = (down: number, across: number): Vec => along(along(along(root, way, down), side, across * wide), out, (1 - Math.abs(across)) * wide * LIFTS);
   const points = [[0, 0], [0.5, 0], [0.92, 0], [0, -0.55], [0.5, -0.95], [0.92, -0.75], [0, 0.55], [0.5, 0.95], [0.92, 0.75], [1, 0]].map(([down, across]) => spotAt(down!, across!));
   const corners = [[0, 1, 4, 3], [1, 2, 5, 4], [2, 9, 5], [0, 6, 7, 1], [1, 7, 8, 2], [2, 8, 9]];
-  a.patchwork(points, corners.map((face) => ({ corners: face, skin: isTinted ? PAINT : BARE })), null, 80, [heart, heart, heart, rim, rim, rim, rim, rim, rim, rim]);
+  const under = points.map((point) => along(point, out, -wide * 0.06));
+  const faces = [...corners, ...corners.map((face) => face.map((corner) => corner + points.length).toReversed())];
+  const dyes = [heart, heart, heart, rim, rim, rim, rim, rim, rim, rim];
+  a.patchwork([...points, ...under], faces.map((face) => ({ corners: face, skin: isTinted ? PAINT : BARE })), null, 80, [...dyes, ...dyes]);
+}
+
+type Ring = readonly [y: number, z: number, wide: number, tall: number, dye: number];
+
+const FACETS = 12;
+
+export function beak(a: Carver, rings: readonly Ring[]): void {
+  const points = rings.flatMap(([y, z, wide, tall], i): Vec[] => {
+    const [before, after] = [rings[Math.max(i - 1, 0)]!, rings[Math.min(i + 1, rings.length - 1)]!];
+    const [, back, up] = unit([0, before[1] - after[1], after[0] - before[0]]);
+    return Array.from({ length: FACETS }, (_, step) => {
+      const turn = (step / FACETS) * Math.PI * 2;
+      const ridge = Math.cos(turn) * tall;
+      return [Math.sin(turn) * wide, y - back * ridge, z - up * ridge];
+    });
+  });
+  const sides = Array.from({ length: (rings.length - 1) * FACETS }, (_, i) => {
+    const next = i % FACETS === FACETS - 1 ? i + 1 - FACETS : i + 1;
+    return { corners: [i, i + FACETS, next + FACETS, next], skin: { ...BARE, code: LACQUER_CODE } };
+  });
+  a.patchwork(points, sides, null, 80, rings.flatMap(([, , , , dye]) => Array.from({ length: FACETS }, () => dye)));
 }
 
 export interface Grip {

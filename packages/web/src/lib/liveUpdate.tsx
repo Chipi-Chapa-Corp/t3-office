@@ -31,10 +31,12 @@ export function leaveAfterHandover(leave: () => void): void {
 
 export function announceJoined(): void {
   for (const leave of previousConnections.splice(0)) leave();
+  window.__T3_OFFICE_VERSIONS__?.join();
 }
 
 export function announceReady(): void {
   handover.onReady?.();
+  window.__T3_OFFICE_VERSIONS__?.settle();
 }
 
 export function useLiveUpdate(build: FrontendBuildInfo | null, isBusy: boolean): void {
@@ -138,7 +140,8 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
   const root = createRoot(container, {
     onUncaughtError: (error) => {
       console.error("[t3-office] the office crashed:", error);
-      onCrash?.(error);
+      if (onCrash) onCrash(error);
+      else window.__T3_OFFICE_VERSIONS__?.giveUp();
     },
   });
 
@@ -180,6 +183,7 @@ export function startApp(container: HTMLElement, App: ComponentType, entryUrl: s
       await showUntilReady(next);
       currentEntry = entry;
       removeStyles(workingStyles, build.cssFiles);
+      window.__T3_OFFICE_VERSIONS__?.keep(build);
     } catch (error) {
       removeStyles(build.cssFiles, workingStyles);
       await showUntilReady(working);

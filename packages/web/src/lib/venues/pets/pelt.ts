@@ -17,6 +17,7 @@ export interface Shape {
 }
 
 const TIP = 0.05;
+const THIN = 0.0005;
 const INK = 0x17151a;
 export const PAINT: Skin = { color: 0xffffff, code: PAINT_CODE };
 export const BARE: Skin = { color: INK };
@@ -58,12 +59,20 @@ export function pelt(a: Carver, lumps: readonly Lump<"pelt">[], { from, to, girt
 
 export function web(a: Carver, rows: readonly (readonly Vec[])[], dyeAt: (row: number, column: number) => number, isBareAt: (column: number) => boolean = () => false): void {
   const across = rows[0]!.length;
-  const patches = Array.from({ length: (rows.length - 1) * (across - 1) }, (_, i) => {
+  const front = Array.from({ length: (rows.length - 1) * (across - 1) }, (_, i) => {
     const [row, column] = [Math.floor(i / (across - 1)), i % (across - 1)];
     const low = row * across + column;
     return { corners: [low, low + 1, low + across + 1, low + across], skin: isBareAt(column) ? BARE : PAINT };
   });
-  a.patchwork(rows.flat(), patches, null, 80, rows.flatMap((points, row) => points.map((_, column) => dyeAt(row, column))));
+  const count = rows.length * across;
+  const back = front.map(({ corners, skin }) => ({ corners: corners.map((corner) => corner + count).toReversed(), skin }));
+  const under = rows.flatMap((points, row) => points.map((point, column) => {
+    const ahead = along(points[Math.min(column + 1, across - 1)]!, points[Math.max(column - 1, 0)]!, -1);
+    const aside = along(rows[Math.min(row + 1, rows.length - 1)]![column]!, rows[Math.max(row - 1, 0)]![column]!, -1);
+    return along(point, unit(cross(ahead, aside)), -THIN);
+  }));
+  const dyes = rows.flatMap((points, row) => points.map((_, column) => dyeAt(row, column)));
+  a.patchwork([...rows.flat(), ...under], [...front, ...back], null, 80, [...dyes, ...dyes]);
 }
 
 export interface Lock {

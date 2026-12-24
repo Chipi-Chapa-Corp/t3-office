@@ -1,7 +1,9 @@
 import type { RaisedBlock } from "../world/architecture.ts";
-import type { Stance } from "../world/plan.ts";
+import type { Hall } from "../world/halls.ts";
+import type { Lot } from "../world/houses/house.ts";
 import type { Trade } from "../world/trades.ts";
 import { raiseHall } from "./bowling/shell.ts";
-import { raiseRecordHall } from "./records/walls.ts";
+import { raisePetShop } from "./pets/front.ts";
+import { raiseRecordShop } from "./records/front.ts";
 
-export const HALL_WALLS: Readonly<Partial<Record<Trade, (at: Stance) => RaisedBlock>>> = { BOWLING: raiseHall, RECORDS: raiseRecordHall };
+export const HALL_WALLS: Readonly<Partial<Record<Trade, (hall: Hall, lot: Lot) => RaisedBlock>>> = { BOWLING: raiseHall, PETS: raisePetShop, RECORDS: raiseRecordShop };

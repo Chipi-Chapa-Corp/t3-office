@@ -1,11 +1,11 @@
 import { VINYL_TRACKS, type VinylTrackId } from "@t3-office/protocol";
 import type { Vec } from "../../world/sculptor.ts";
+import type { Storefront } from "../storefront.ts";
 
 export const ROOM = { w: 10, d: 12, height: 4.2 } as const;
-export const THICK = 0.16;
-export const DOOR = { x: 1.25, y: 0, w: 1.5, h: 2.5 } as const;
-export const WINDOWS = [{ x: -2.35, y: 0.5, w: 4.5, h: 2.6 }, { x: 3.55, y: 0.5, w: 2.3, h: 2.6 }] as const;
-export const PIT = { x: 0.3, z: -7.6, rim: 2.95, wall: 2.62, bench: 1.78, depth: 0.72, cushion: 0.42, gap: 0.24, opensAt: Math.PI, lamp: 1.8 } as const;
+export const DOOR = { x: 1.25, y: 0, w: 1.5, h: 2.4 } as const;
+export const RECORD_SHOP = { room: ROOM, door: DOOR, windows: [{ x: -2.35, y: 0.5, w: 4.5, h: 1.9 }, { x: 3.55, y: 0.5, w: 2.3, h: 1.9 }] } as const satisfies Storefront;
+export const PIT = { x: 0.3, z: -7.6, rim: 2.95, wall: 2.62, bench: 1.78, depth: 0.72, cushion: 0.42, gap: 0.24, opensAt: Math.PI, lamp: 2.2 } as const;
 export const PIT_SEATS = 12;
 export const PIT_SEAT = (Math.PI * 2 - PIT.gap * 2) / PIT_SEATS;
 export const CONSOLE = { w: 1.72, d: 0.62, h: 0.86 } as const;

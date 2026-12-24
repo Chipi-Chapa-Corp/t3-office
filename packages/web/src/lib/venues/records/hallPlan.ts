@@ -1,10 +1,10 @@
 import { flat, type FloorPiece } from "../../world/floors.ts";
-import { encloseSpace, type HallPlan, type Space } from "../hall.ts";
-import { DOOR, PIT, ROOM, THICK, WINDOWS } from "./sizes.ts";
+import { insideOf, planStorefront } from "../storefront.ts";
+import { PIT, RECORD_SHOP } from "./sizes.ts";
 
-const { quad, ...storey } = { quad: { x0: -ROOM.w / 2, x1: ROOM.w / 2, z0: -ROOM.d, z1: 0 }, low: 0, high: ROOM.height } satisfies Space;
+const quad = insideOf(RECORD_SHOP);
 const ROWS = 14;
-export const STEPS = { half: 0.46, from: 1.38, tread: 0.41, risers: 3 } as const;
+const STEPS = { half: 0.46, from: 1.38, tread: 0.41, risers: 3 } as const;
 
 function layFloor(): FloorPiece[] {
   const depth = (PIT.wall * 2) / ROWS;
@@ -31,9 +31,4 @@ function layPit(): FloorPiece[] {
   ];
 }
 
-export const RECORD_HALL: HallPlan = {
-  spaces: [{ quad, ...storey, low: -PIT.depth }],
-  entrance: 0,
-  ...encloseSpace({ quad, ...storey }, THICK, THICK, [{ ...DOOR, isDoor: true }, ...WINDOWS.map((window) => ({ ...window, isDoor: false }))]),
-  floors: (at) => ({ ...at, pits: [quad], pieces: [...layFloor(), ...layPit()] }),
-};
+export const RECORD_HALL = planStorefront(RECORD_SHOP, { depth: PIT.depth, pieces: [...layFloor(), ...layPit()] });

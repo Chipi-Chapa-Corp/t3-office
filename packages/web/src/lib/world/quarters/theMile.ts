@@ -1,4 +1,4 @@
-import { designPlot, frontOf, type Trade } from "../houseRow.ts";
+import { designPlot, type Trade } from "../houseRow.ts";
 import { LANE_Y, WALK_WIDTH } from "../levels.ts";
 import { type Footing, type HouseStyle, padded, type Quad, toLocalSpot } from "../plan.ts";
 import { isInShopsWay } from "../shopPlan.ts";
@@ -88,7 +88,7 @@ export function layTheMile(town: TownPlan, [main, ring]: readonly Way[]): void {
   town.band(layBand(north, south, besideWay(main!, 1, -WALK_WIDTH), east));
 
   for (const { trade, style, floors, w, d, x, z, rotY } of PLOTS) {
-    const design = designPlot(trade ? frontOf(style, trade) : style, town.rnd);
+    const design = designPlot(trade ? `${style}:${trade}` : style, town.rnd);
     town.build({ ...design, x: wi + x, z: so + z, rotY, w, d, floors, roof: w > WIDEST_GABLE ? "flat" : design.roof });
   }
 

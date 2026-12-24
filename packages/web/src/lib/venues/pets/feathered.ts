@@ -5,7 +5,7 @@ import { SIDES } from "../../world/shopJoinery.ts";
 import type { Recipes } from "../venue.ts";
 import { fade } from "./coat.ts";
 import { eyes, limb, lobe, pelt, web } from "./pelt.ts";
-import { blade, grip, type Plume, plumes, wingOf } from "./plumage.ts";
+import { beak, blade, grip, type Plume, plumes, wingOf } from "./plumage.ts";
 
 const INK = 0x23222a;
 const LEMON = 0xf6e27a;
@@ -26,6 +26,8 @@ function budgie(): Carver {
   const a = new Carver(4201, 0.04);
   pelt(a, BUDGIE, { from: [0, -0.018, 0.074], to: [0, 0.056, -0.094], girth: 0.036, rows: 16, columns: 14, coat: "tinted" }, ([, y, z]) => fade(0xffffff, 0xc4ccc0, Math.max(y * 20, -z * 14), 0.1, 1));
   plumes(a, BUDGIE, [0.036, 0.02, 0.004].flatMap((up, row) => ring(5, 2.6, [0, -0.008, up], 0.04, { long: 0.019, wide: 0.0085, heart: 0xe2e6dc, rim: 0xffffff }, (row % 2) * 0.5)), true);
+  plumes(a, BUDGIE, [-0.018, -0.034, -0.05].flatMap((up, row) => ring(4, 1.7, [0, 0.012, up], -0.04, { long: 0.021, wide: 0.0082, heart: 0xdfe5d8, rim: 0xffffff }, (row % 2) * 0.5)), true);
+  plumes(a, BUDGIE, [0.044, 0.034, 0.024, 0.014, 0.004, -0.006].flatMap((up, row) => ring(5, 2, [0, 0.006, up], -0.04, { long: 0.0165, wide: 0.0068, heart: INK, rim: LEMON }, (row % 2) * 0.5)));
   for (const [x, long] of [[0.0032, 0.112], [0.0075, 0.082], [0.0105, 0.06]] as const) for (const side of SIDES) blade(a, [side * x * 0.7, 0.05, -0.076], [side * x * 1.2, 0.05 + long * 0.4, -0.076 - long * 0.92], [0, 0.92, 0.4], 0.0052, x < 0.005 ? 0x24407c : 0xd8dccf, x < 0.005 ? 0x4a78c0 : 0xffffff, x > 0.005);
   grip(a, { hip: [0.011, 0.002, -0.036], perch: [0.0125, 0, -0.075], radius: 0.013, thick: 0.0026, color: 0xd99a8c });
   return a;
@@ -89,7 +91,9 @@ function parrot(): Carver {
   return a;
 }
 
-const BEAK = [lobe([0, -0.042, 0.04], [0.85, 1, 1], 0.01, [0, -0.074, 0.037], [0.0245, 0.0205]), lobe([0, -0.074, 0.037], [0.85, 1, 1], 0.014, [0, -0.094, 0.008], [0.0205, 0.0115]), lobe([0, -0.094, 0.008], [0.85, 1, 1], 0.01, [0, -0.087, -0.024], [0.0115, 0.0018])];
+const IVORY = 0xf6ecd6;
+const TIP = 0x2c272b;
+const BEAK = [[-0.03, 0.034, 0.0245, 0.0285, IVORY], [-0.052, 0.037, 0.024, 0.0275, IVORY], [-0.071, 0.032, 0.0215, 0.0245, IVORY], [-0.0865, 0.019, 0.018, 0.0205, IVORY], [-0.0955, 0.002, 0.013, 0.0155, 0xb9a994], [-0.097, -0.0145, 0.0078, 0.01, TIP], [-0.0935, -0.0275, 0.0036, 0.005, TIP], [-0.089, -0.035, 0.0003, 0.0004, TIP]] as const;
 
 function parrotHead(): Carver {
   const a = new Carver(4222, 0.05);
@@ -100,8 +104,8 @@ function parrotHead(): Carver {
     a.tube([0.013 - i * 0.002, 0.003, -0.008].map((high, step) => cheek([side * 0.06, ahead + step * 0.004, high], 0.0002).point), 0.0008, SCARLET, 3);
   }
   pelt(a, [limb([0, -0.044, 0.0], [0, -0.069, -0.008], 0.0165, 0.0095, 0.012)], { from: [0, -0.03, 0.002], to: [0, -0.079, -0.01], girth: 0.017, rows: 6, columns: 8, coat: "soft" }, () => 0x2f2b30);
-  pelt(a, BEAK, { from: [0, -0.026, 0.056], to: [0, -0.085, -0.027], girth: 0.03, rows: 18, columns: 12, coat: "soft" }, ([, , z]) => fade(0x2c272b, 0xf6ecd6, z, -0.012, 0.014));
-  for (const side of SIDES) a.ball(0.0026, [side * 0.0085, -0.0615, 0.0545], 0x8a7a68, 1, { code: LACQUER_CODE });
+  beak(a, BEAK);
+  for (const side of SIDES) a.ball(0.0028, [side * 0.0125, -0.0535, 0.0605], 0x8a7a68, 1, { code: LACQUER_CODE });
   return a;
 }
 

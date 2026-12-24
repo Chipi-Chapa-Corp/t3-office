@@ -3,7 +3,8 @@ import { LACQUER_CODE, type Vec } from "../../world/sculptor.ts";
 import { SIDES, UP } from "../../world/shopJoinery.ts";
 import type { Recipes } from "../venue.ts";
 import { fade } from "./coat.ts";
-import { limb, lobe, pelt, speckle, web } from "./pelt.ts";
+import { eyes, limb, lobe, pelt, speckle, web } from "./pelt.ts";
+import { type Plume, plumes } from "./plumage.ts";
 
 const REACH = [0, 0.3, 0.62, 0.88, 1] as const;
 const VEIL = 0xffe8cc;
@@ -27,27 +28,30 @@ function fin(a: Carver, count: number, rayAt: (share: number) => Ray, sag: Vec, 
 const COMET = [lobe([0, -0.004, 0], [0.03, 0.05, 0.042]), lobe([0, -0.045, -0.002], [0.021, 0.028, 0.027], 0.03), limb([0, 0.03, 0.002], [0, 0.062, 0.002], 0.02, 0.0105, 0.03)];
 const gillAt = ([, y, z]: Vec): number => Math.hypot(y + 0.05, (z - 0.002) * 0.85) - 0.0245;
 
+const SCALES = Array.from({ length: 9 }, (_, row) => row).flatMap((row) => Array.from({ length: 10 }, (__, i): Plume => {
+  const turn = ((i + 0.5 + (row % 2) * 0.5) / 10 - 0.5) * 3.5;
+  return { near: [Math.sin(turn) * 0.05, -0.02 + row * 0.0088, Math.cos(turn) * 0.05 + 0.002], flow: [0, 1, 0], long: 0.0155, wide: 0.0072 - row * 0.0003, heart: 0xd9b6a4, rim: 0xffffff };
+}));
+
 function comet(): Carver {
   const a = new Carver(4212, 0);
   pelt(a, COMET, {
     from: [0, -0.074, -0.002], to: [0, 0.072, 0.002], girth: 0.045, rows: 28, columns: 20, coat: "tinted",
     isBareAt: ([, , z]) => z < -0.021,
     liftAt: (point) => Math.max(0, 0.0014 - Math.abs(gillAt(point) + 0.002) * 0.35),
-  }, (point, out) => {
-    const [, y, z] = point;
+  }, (point) => {
+    const [, , z] = point;
     if (z < -0.018) return 0xfff0da;
-    const scales = gillAt(point) > 0.004 ? Math.max(0, Math.sin(y * 400) * Math.cos(Math.atan2(out[0], out[2]) * 5 + Math.floor((y * 400) / Math.PI) * UP)) * 0.24 : 0;
-    return fade(0xffffff, 0x8f6a58, scales + Math.max(0, z - 0.012) * 9 + Math.max(0, 0.0022 - Math.abs(gillAt(point) - 0.001)) * 260, 0, 1);
+    return fade(0xffffff, 0x8f6a58, Math.max(0, z - 0.012) * 9 + Math.max(0, 0.0034 - Math.abs(gillAt(point) - 0.001)) * 260, 0, 1);
   });
+  plumes(a, COMET, SCALES, true);
   fin(a, 9, (share) => [[0, -0.026 + share * 0.07, 0.039 - share * 0.022], [0, 0.0 + share * 0.09, 0.098 - share * 0.056]], [0.004, 0.022, -0.004], 0xe8c4a8, VEIL);
   fin(a, 5, (share) => [[0, 0.03 + share * 0.018, -0.02 + share * 0.007], [0, 0.056 + share * 0.03, -0.06 + share * 0.018]], [0, 0.014, 0.006], 0xe8c4a8, VEIL);
   for (const side of SIDES) {
     fin(a, 6, (share) => [[side * 0.024, -0.026 + share * 0.006, -0.012 + share * 0.007], [side * (0.066 - share * 0.012), 0.0 + share * 0.026, -0.03 + share * 0.026]], [side * -0.006, 0.02, -0.008], 0xe8c4a8, VEIL);
     fin(a, 4, (share) => [[side * 0.013, 0.004 + share * 0.01, -0.036 + share * 0.002], [side * (0.026 - share * 0.004), 0.034 + share * 0.018, -0.066 + share * 0.014]], [0, 0.012, 0.004], 0xe8c4a8, VEIL);
-    a.ball(0.0092, [side * 0.0185, -0.05, 0.006], 0xfff2cc, 2, { stretch: [0.6, 1, 1] });
-    a.ball(0.0062, [side * 0.0212, -0.0508, 0.0064], 0x17151a, 2, { stretch: [0.6, 1, 1], code: LACQUER_CODE });
-    a.ball(0.0017, [side * 0.0248, -0.0532, 0.0092], 0xffffff, 1, { glow: true });
   }
+  eyes(a, 0.0092, [0.0178, -0.05, 0.006], { iris: 0xf6d27a, rim: 0xfff2cc, pupil: 0.66, lean: -0.12 });
   a.ring(0.0052, 0.0019, [0, -0.0725, -0.004], 0xf0b09a, 12, 5, [UP, 0, 0]);
   return a;
 }
