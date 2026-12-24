@@ -470,7 +470,7 @@ if ((kind >= ${FACADE.brick} && kind <= ${FACADE.stone}) || kind == ${FACADE.cla
   float age = vWall.z;
   float wisp = softNoise(uv * mix(3.0, 6.5, age) + vWall.w * 40.0) - 0.62;
   if (length(uv - 0.5) + (0.2 + 0.7 * age) * wisp > 0.42 - 0.24 * age) discard;
-  tone = mix(base * (0.86 + 0.2 * uv.y) * mix(vec3(1.0), vec3(0.3, 0.36, 0.52), uNight), uSkyTone, 0.15 + 0.75 * age);
+  tone = mix(base * (0.86 + 0.2 * uv.y) * mix(vec3(1.0), vec3(0.26, 0.29, 0.36), uNight), uSkyTone * (1.0 - 0.45 * uNight), 0.15 + 0.75 * age);
 } else if (kind == ${FACADE.cloth}) {
   tone = base * (0.94 + 0.13 * sin(waveOf(vSpot.xz, uWindTime) - 3.0 * vWall.z));
 } else if (kind == ${FACADE.lamp}) {
