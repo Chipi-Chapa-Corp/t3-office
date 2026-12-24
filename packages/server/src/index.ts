@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,7 +34,6 @@ import {
   type GraffitiStroke,
   type LeaderboardEntry,
   type MinigameEventMessage,
-  type MinigameLeaderboard,
   type OfficeRoom,
   type ServerMessage,
   type T3Attachment,
@@ -141,7 +141,6 @@ export interface OfficeServerOptions {
   readonly host?: string;
   readonly roomName?: string;
   readonly demoMode?: boolean;
-  readonly pinAllByDefault?: boolean;
   readonly tunnelSecret?: string;
   readonly initialT3Url?: string;
   readonly initialT3Token?: string;
@@ -190,7 +189,6 @@ const MAX_CACHED_STATIC_ENTRIES = 200;
 interface CachedStaticAsset {
   readonly mtimeMs: number;
   readonly size: number;
-  readonly etag: string;
   readonly raw: Buffer;
   br?: Buffer;
   gz?: Buffer;
@@ -205,11 +203,9 @@ function getCachedStaticAsset(filePath: string, stat: fs.Stats): CachedStaticAss
     return cached;
   }
   const raw = fs.readFileSync(filePath);
-  const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
   const entry: CachedStaticAsset = {
     mtimeMs: stat.mtimeMs,
     size: stat.size,
-    etag,
     raw,
   };
   if (staticAssetCache.size >= MAX_CACHED_STATIC_ENTRIES) {
@@ -338,9 +334,11 @@ export async function startOfficeServer(
   const discord = createDiscordConfig(options.discordClientId, options.discordClientSecret);
   const hosts = new HostRegistry(
     options.stateFile ? new HostStore(options.stateFile) : null,
-    { pinAllByDefault: options.pinAllByDefault ?? Boolean(options.demoMode) },
+    { pinAllByDefault: Boolean(options.demoMode) },
   );
-  const lookBook = new LookBook(options.stateFile ? path.join(path.dirname(options.stateFile), "looks.json") : null);
+  const stateDir = options.stateFile ? path.dirname(options.stateFile) : null;
+  const stored = (name: string): string | null => (stateDir ? path.join(stateDir, name) : null);
+  const lookBook = new LookBook(stored("looks.json"));
   const office = new OfficeState(hosts, (carrier, zoneId) => {
     if (zoneId === JANITOR_ID) {
       janitor.putDown(carrier, FACING_ANGLE[carrier.facing], JANITOR_DROP_MS);
@@ -349,9 +347,7 @@ export async function startOfficeServer(
   const voiceRouter = new VoiceRouter(hosts);
   const clients = new Map<string, WebSocket>();
   const officeAttachments = new Map<string, StoredOfficeAttachment>();
-  const officeAttachmentsDir = options.stateFile
-    ? path.join(path.dirname(options.stateFile), "attachments")
-    : null;
+  const officeAttachmentsDir = stored("attachments");
   const recordedAttachmentsByThread = new Map<string, RecordedUserAttachment[]>();
   const recordedAttachmentsIndexPath = officeAttachmentsDir
     ? path.join(officeAttachmentsDir, "thread-attachments.json")
@@ -400,24 +396,16 @@ export async function startOfficeServer(
     deliveredGameMessages.set(deliveryId, { deliveredAt: now, event });
     sendTo(ws, { type: "minigame_delivered", deliveryId });
   };
-  const liveSessionFilePath = options.stateFile
-    ? path.join(path.dirname(options.stateFile), "live-session.json")
-    : null;
+  const liveSessionFilePath = stored("live-session.json");
   const activityTracker = new OfficeActivityTracker();
   const drinkTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const throwTimers = new Set<ReturnType<typeof setTimeout>>();
   const gestures = new Gestures();
   const MAX_GRAFFITI_STROKES = 450;
-  const graffitiFilePath = options.stateFile
-    ? path.join(path.dirname(options.stateFile), "graffiti.json")
-    : null;
-  const launchLog = new LaunchLog(
-    options.stateFile ? path.join(path.dirname(options.stateFile), "launches.json") : null,
-  );
-  const faultLog = new FaultLog(options.stateFile ? path.join(path.dirname(options.stateFile), "faults.json") : null);
-  const leaderboardFilePath = options.stateFile
-    ? path.join(path.dirname(options.stateFile), "leaderboard.json")
-    : null;
+  const graffitiFilePath = stored("graffiti.json");
+  const launchLog = new LaunchLog(stored("launches.json"));
+  const faultLog = new FaultLog(stored("faults.json"));
+  const leaderboardFilePath = stored("leaderboard.json");
   const leaderboardData: Record<string, LeaderboardEntry[]> = {};
   if (leaderboardFilePath && fs.existsSync(leaderboardFilePath)) {
     try {
@@ -436,13 +424,6 @@ export async function startOfficeServer(
       void 0;
     }
   }
-  const getLeaderboardSnapshot = (): MinigameLeaderboard => {
-    const out: Record<string, LeaderboardEntry[]> = {};
-    for (const [k, list] of Object.entries(leaderboardData)) {
-      out[k] = list.slice(0, 15);
-    }
-    return out;
-  };
   const recordLeaderboardResult = (
     kind: FurnitureKind,
     playerName: string,
@@ -492,7 +473,7 @@ export async function startOfficeServer(
         void 0;
       }
     }
-    broadcast({ type: "leaderboard_sync", leaderboard: getLeaderboardSnapshot() });
+    broadcast({ type: "leaderboard_sync", leaderboard: leaderboardData });
   };
   const graffitiStrokes: GraffitiStroke[] = [];
   if (graffitiFilePath && fs.existsSync(graffitiFilePath)) {
@@ -616,11 +597,7 @@ export async function startOfficeServer(
     if (recordedAttachmentsIndexPath && officeAttachmentsDir) {
       try {
         fs.mkdirSync(officeAttachmentsDir, { recursive: true });
-        const serialized: Record<string, RecordedUserAttachment[]> = {};
-        for (const [k, v] of recordedAttachmentsByThread) {
-          serialized[k] = v;
-        }
-        fs.writeFileSync(recordedAttachmentsIndexPath, JSON.stringify(serialized));
+        fs.writeFileSync(recordedAttachmentsIndexPath, JSON.stringify(Object.fromEntries(recordedAttachmentsByThread)));
       } catch {
         void 0;
       }
@@ -665,9 +642,7 @@ export async function startOfficeServer(
   const vakhterSession = new VakhterSession({
     enabled: discordBotToken.length > 0,
     hosts,
-    threadsFile: options.stateFile
-      ? path.join(path.dirname(options.stateFile), "vakhter-threads.json")
-      : null,
+    threadsFile: stored("vakhter-threads.json"),
     preferredHostId: options.vakhterHostId ?? null,
     allowedUserIds: options.vakhterAllowedUsers,
     pollyTts: options.pollyTts ?? null,
@@ -693,9 +668,7 @@ export async function startOfficeServer(
             guildId: options.discordGuildId,
             preferredHostId: options.vakhterHostId,
             allowedUserIds: options.vakhterAllowedUsers,
-            voiceStateFile: options.stateFile
-              ? path.join(path.dirname(options.stateFile), "vakhter-voice.json")
-              : undefined,
+            voiceStateFile: stored("vakhter-voice.json") ?? undefined,
             recorder: callRecorder,
             onVoice: (discordUserId, pcm16) => {
               const speaker = office.getAvatars().find(({ id }) => extractDiscordUserId(id) === discordUserId);
@@ -722,9 +695,7 @@ export async function startOfficeServer(
       : null;
 
   const agentSpeech: AgentSpeechQueue = new AgentSpeechQueue({
-    settingsFile: options.stateFile
-      ? path.join(path.dirname(options.stateFile), "agent-speech.json")
-      : null,
+    settingsFile: stored("agent-speech.json"),
     call: {
       isConnected: () => vakhterBot?.isConnected() ?? false,
       isFloorFree: () =>
@@ -1654,7 +1625,7 @@ export async function startOfficeServer(
       for (const [socketId, ws] of clients) sendMeetings(socketId, ws);
     },
   });
-  const mail = new Mail(options.stateFile ? path.join(path.dirname(options.stateFile), "mail.json") : null, {
+  const mail = new Mail(stored("mail.json"), {
     isPresent: (personId) => socketsByAvatarId.has(personId),
     newsFor: async (personId, since) => {
       const owned = new Set(hosts.getOwnedHostIds(personId, office.getAvatar(personId)?.name ?? ""));
@@ -1721,13 +1692,13 @@ export async function startOfficeServer(
   });
   cat.start();
   const thingDesk = new ThingDesk(
-    options.stateFile ? path.dirname(options.stateFile) : null,
+    stateDir,
     office,
     broadcast,
     (bytes) => storeOfficeAttachment("image/jpeg", bytes),
   );
-  const arcade = new Arcade(options.stateFile ? path.join(path.dirname(options.stateFile), "arcade.json") : null, office, broadcast);
-  const boards = new Boards(options.stateFile ? path.join(path.dirname(options.stateFile), "boards") : null, {
+  const arcade = new Arcade(stored("arcade.json"), office, broadcast);
+  const boards = new Boards(stored("boards"), {
     office,
     boardAt: (id) => {
       const item = hosts.getFurnitureById(id);
@@ -1746,7 +1717,7 @@ export async function startOfficeServer(
     broadcast,
   });
 
-  const openPages = new OpenPages(options.stateFile ? path.join(path.dirname(options.stateFile), "shared-pages.json") : null, {
+  const openPages = new OpenPages(stored("shared-pages.json"), {
     ownsHost: (socketId, hostId) => ownsHost(hostId, avatarIdBySocket.get(socketId) ?? ""),
     mayRead: canReadThread,
     list: async (hostId, threadId) => (await hosts.getAdapter(hostId)?.listPages(threadId)) ?? [],
@@ -1774,8 +1745,8 @@ export async function startOfficeServer(
     ask: (socketId) => sendTo(clients.get(socketId)!, { type: "street_asked" }),
     tell: (socketId, report) => sendTo(clients.get(socketId)!, { type: "street_reported", report }),
   });
-  const benches = new Benches(options.stateFile ? path.join(path.dirname(options.stateFile), "benches.json") : null);
-  const elsewhereDesk = new ElsewhereDesk(new Chronicles(options.stateFile ? path.join(path.dirname(options.stateFile), "chronicles.json") : null), office, broadcast);
+  const benches = new Benches(stored("benches.json"));
+  const elsewhereDesk = new ElsewhereDesk(new Chronicles(stored("chronicles.json")), office, broadcast);
 
   function syncAll(): void {
     const layout = office.rebuildLayout(
@@ -1898,12 +1869,7 @@ export async function startOfficeServer(
     }
   };
   const provisionOfficeMcpAllHosts = (): void => {
-    if (options.demoMode || !mcpPublicOrigin) return;
-    for (const h of hosts.getHostSummaries()) {
-      if (h.connected && h.enabled) {
-        void provisionOfficeMcpForHost(h.id);
-      }
-    }
+    for (const { id } of hosts.getHostSummaries()) void provisionOfficeMcpForHost(id);
   };
 
   hosts.onChange(() => {
@@ -2069,8 +2035,7 @@ export async function startOfficeServer(
     };
 
     const resolveBrowserRedirectUri = (): string | null => {
-      const configured = (options.publicOrigin ?? process.env.DISCORD_REDIRECT_URI ?? "").trim();
-      if (configured.length > 0) return configured.replace(/\/+$/, "");
+      if (publicOrigin) return publicOrigin.replace(/\/+$/, "");
       const host = typeof req.headers.host === "string" ? req.headers.host.trim() : "";
       if (!host) return null;
       const proto = isSecureRequest(req, publicOrigin) ? "https" : "http";
@@ -2870,10 +2835,6 @@ export async function startOfficeServer(
       const id = avatarId.slice("u:discord:".length).trim();
       return id.length > 0 ? id : null;
     }
-    if (avatarId.startsWith("discord:")) {
-      const id = avatarId.slice("discord:".length).trim();
-      return id.length > 0 ? id : null;
-    }
     return null;
   };
 
@@ -3299,7 +3260,7 @@ export async function startOfficeServer(
         janitor: janitor.getState(),
         composerDrafts: [],
         graffiti: graffitiStrokes,
-        leaderboard: getLeaderboardSnapshot(),
+        leaderboard: leaderboardData,
         frontendBuild: currentFrontendBuild,
         isNewToWardrobe: office.isNewToWardrobe(targetAvatarId),
       });
@@ -3745,9 +3706,7 @@ export async function startOfficeServer(
         discordUserId,
         speakerName,
         () => {
-          if (vakhterBot && discordUserId) {
-            vakhterBot.flushSpeakerUtterance(discordUserId);
-          }
+          vakhterBot?.flushSpeakerUtterance(discordUserId);
         },
       );
       if (result === "unavailable") {
@@ -4650,14 +4609,9 @@ export async function startOfficeServer(
   const boundPort = await new Promise<number>((resolve, reject) => {
     server.once("error", reject);
     server.listen(options.port, options.host ?? "0.0.0.0", () => {
-      const addr = server.address();
-      if (typeof addr === "object" && addr) {
-        actualBoundPort = addr.port;
-        resolve(addr.port);
-      } else {
-        actualBoundPort = options.port;
-        resolve(options.port);
-      }
+      const { port } = server.address() as AddressInfo;
+      actualBoundPort = port;
+      resolve(port);
     });
   });
 
