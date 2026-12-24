@@ -5569,6 +5569,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             if (!speakingNow) continue;
             const sx = isSelf && pos ? toWorldX(pos.x) : toWorldX(speaker.x);
             const sz = isSelf && pos ? toWorldZ(pos.y) : toWorldZ(speaker.y);
+            if (speaker.holdingPtt || (isSelf && isSelfTalking)) zaplatka.hear(sx, sz);
             const spZone = isSelf ? activeZoneId : speaker.activeZoneId;
 
             const agentTarget = spZone ? world.agentRigByZoneId.get(spZone) ?? null : null;
@@ -7565,7 +7566,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         });
       }
 
-      zaplatka.step(camera.position);
+      zaplatka.step(camera, kitUniforms.uNight.value, dt);
       crowd.update(dt);
       renderGraph.update(camera);
       const drawsFrame =

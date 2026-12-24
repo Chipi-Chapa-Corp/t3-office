@@ -3,16 +3,25 @@ import { publicAssetUrl } from "../appUrl.ts";
 import type { Crowd } from "../people/crowd.ts";
 import { unpackFigure } from "../people/figures.ts";
 import { CAT_PACK, unpackCat } from "./catPack.ts";
+import { Manner } from "./manner.ts";
 import { POSES } from "./poses.ts";
 import { type Pose, bendCat, createBones, writeCat } from "./rig.ts";
 
 const NEAR = 7;
+const EARSHOT = 8;
+const WATCHED = { from: 5, within: Math.cos(0.16) } as const;
+const HEAD_HEIGHT = 0.3;
+
+const sight = new THREE.Vector3();
+const between = new THREE.Vector3();
 
 export class Zaplatka {
   readonly root = new THREE.Object3D();
   readonly #bones = createBones();
   pose: Pose = POSES.sit;
+  readonly #manner = new Manner();
   #isNear = true;
+  #voice: number | null = null;
 
   async enter(crowd: Crowd): Promise<void> {
     const response = await fetch(publicAssetUrl(`/${CAT_PACK}`));
@@ -23,9 +32,20 @@ export class Zaplatka {
     crowd.admit({ isSeen: () => this.root.visible && !this.#isNear, write }, unpackFigure(far));
   }
 
-  step(eye: THREE.Vector3): void {
+  hear(x: number, z: number): void {
+    const { position, rotation } = this.root;
+    if (Math.hypot(x - position.x, z - position.z) > EARSHOT) return;
+    const bearing = Math.atan2(x - position.x, z - position.z) - rotation.y;
+    this.#voice = Math.atan2(Math.sin(bearing), Math.cos(bearing));
+  }
+
+  step(camera: THREE.Camera, night: number, dt: number): void {
     this.root.updateMatrixWorld();
-    this.#isNear = eye.distanceTo(this.root.position) < NEAR;
-    bendCat(this.#bones, this.pose);
+    between.copy(this.root.position).setY(this.root.position.y + HEAD_HEIGHT).sub(camera.position);
+    const distance = between.length();
+    this.#isNear = distance < NEAR;
+    const isWatched = distance < WATCHED.from && between.dot(camera.getWorldDirection(sight)) > WATCHED.within * distance;
+    bendCat(this.#bones, this.#manner.enliven(this.pose, { night, isWatched, voice: this.#voice }, dt));
+    this.#voice = null;
   }
 }
