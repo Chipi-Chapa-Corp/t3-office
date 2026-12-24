@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { noteGraphicsCard } from "./launchTimings.ts";
-import { rehearse } from "./render/gl/rehearsal.ts";
 import type { SceneRenderer } from "./render/gl/sceneRenderer.ts";
+import type { RawShader } from "./render/gl/shaderSource.ts";
 import { FullScreenQuad, Pass, PassChain, RenderPass, ShaderPass } from "./render/gl/screenPasses.ts";
 import { createSkyEnvironment } from "./skyEnvironment.ts";
 import { compileScreenMaterials, whenProgramsReady } from "./shaderPrograms.ts";
@@ -302,7 +302,8 @@ export interface ProductionAtmospherePipeline {
   resize(width: number, height: number): void;
   render(): void;
   compile(drawables: readonly THREE.Object3D[], look: SceneRenderer["look"]): Promise<void> | null;
-  rehearse(drawables: readonly THREE.Object3D[], look: SceneRenderer["look"]): Promise<void>;
+  missingShaders(drawables: readonly THREE.Object3D[], look: SceneRenderer["look"]): readonly RawShader[];
+  drawUnseen(drawable: THREE.Object3D, look: SceneRenderer["look"]): void;
   compilePostProcessing(paintMaterial: THREE.Material): void;
   dispose(): void;
 }
@@ -448,8 +449,16 @@ export function createProductionAtmospherePipeline(
       inLook(look, () => renderer.compile(groupOf(drawables), camera, renderScene));
       return whenProgramsReady(renderer);
     },
-    rehearse(drawables, look) {
-      return rehearse(inLook(look, () => renderer.missingShaders(groupOf(drawables), camera, renderScene)), "high-performance");
+    missingShaders(drawables, look) {
+      return inLook(look, () => renderer.missingShaders(groupOf(drawables), camera, renderScene));
+    },
+    drawUnseen(drawable, look) {
+      const shown = renderScene.children;
+      renderScene.children = [...shown.filter((child) => child instanceof THREE.Light), drawable];
+      renderer.shadowMap.needsUpdate = true;
+      inLook(look, () => renderer.render(renderScene, camera));
+      renderScene.children = shown;
+      renderer.shadowMap.needsUpdate = true;
     },
     dispose() {
       composer.dispose();
