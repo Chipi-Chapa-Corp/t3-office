@@ -63,7 +63,7 @@ function findMirrored({ position, normal, tone, index }: PackedGeometry): Half {
     corners * 2 <= index.length &&
     Array.from({ length: vertices }, (_, i) => (first + i) * PARTS).every((at) => {
       const twin = at - vertices * PARTS;
-      const isTwin = [1, 2].every((part) => position[at + part] === position[twin + part] && normal[at + part] === normal[twin + part]);
+      const isTwin = [1, 2, 3].every((part) => position[at + part] === position[twin + part] && normal[at + part] === normal[twin + part]);
       return isTwin && position[at] === -position[twin]! && normal[at] === -normal[twin]! && [0, 1, 2].every((part) => tone[at + part] === tone[twin + part]);
     }) &&
     Array.from({ length: corners }, (_, i) => i).every((i) => index[index.length - 1 - i] === index[index.length - corners * 2 + i]! + vertices);
@@ -139,9 +139,8 @@ export function thinKit(models: readonly (readonly [name: string, geometry: Pack
   return { models: thinned, paints: Uint32Array.from(paints.keys()), reels };
 }
 
-export function fillKit(")]+'''export function fillKit({ models, paints, reels }: ThinKit): PackedKit {
-  const streams = Object.fromEntries(STREAMS.map((name) => [name, unwind(reels[name])])) as Record<Stream, Int32Array>;
-  const { origin, x, y, z, facingX, facingY, facingZ, skin, paint, shade, red, green, blue, code, jump } = streams;
+export function fillKit({ models, paints, reels }: ThinKit): PackedKit {
+  const { origin, x, y, z, facingX, facingY, facingZ, skin, paint, shade, red, green, blue, code, jump } = Object.fromEntries(STREAMS.map((name) => [name, unwind(reels[name])])) as Record<Stream, Int32Array>;
   const vertexCount = models.reduce((sum, { vertices }) => sum + vertices, 0);
   const position = new Int16Array(vertexCount * PARTS);
   const normal = new Int8Array(vertexCount * PARTS);
@@ -187,29 +186,30 @@ export function fillKit(")]+'''export function fillKit({ models, paints, reels }
       }
     }
     for (; vertex < endVertex; vertex += 1) {
-      const [at, twin] = [vertex * PARTS, (vertex - mirrored.vertices) * PARTS];
+      const at = vertex * PARTS;
+      const twin = at - mirrored.vertices * PARTS;
       position[at] = -position[twin]!;
+      position[at + 1] = position[twin + 1]!;
+      position[at + 2] = position[twin + 2]!;
       normal[at] = -normal[twin]!;
-      for (let part = 0; part < 3; part += 1) {
-        if (part > 0) position[at + part] = position[twin + part]!;
-        if (part > 0) normal[at + part] = normal[twin + part]!;
-        tone[at + part] = tone[twin + part]!;
-      }
+      normal[at + 1] = normal[twin + 1]!;
+      normal[at + 2] = normal[twin + 2]!;
+      normal[at + 3] = normal[twin + 3]!;
+      tone[at] = tone[twin]!;
+      tone[at + 1] = tone[twin + 1]!;
+      tone[at + 2] = tone[twin + 2]!;
     }
-    for (let last = firstVertex * PARTS; last < endVertex * PARTS; last += PARTS) tone[last + 3] = code[last / PARTS]!;
     let next = 0;
     for (; corner < endCorner - mirrored.corners; corner += 1) {
-      const drawnTo = next - jump[jumps]!;
+      const target = next - jump[jumps]!;
       jumps += 1;
-      index[corner] = drawnTo;
-      if (drawnTo >= next) next = drawnTo + 1;
+      index[corner] = target + firstVertex;
+      if (target >= next) next = target + 1;
     }
-    for (let back = 0; back < mirrored.corners; back += 1) index[endCorner - 1 - back] = index[endCorner - mirrored.corners * 2 + back]! + mirrored.vertices;
-    corner = endCorner;
+    for (; corner < endCorner; corner += 1) index[corner] = index[(endCorner - mirrored.corners) * 2 - 1 - corner]! + mirrored.vertices;
     const own = { position: position.subarray(firstVertex * PARTS, endVertex * PARTS), normal, tone, index: index.subarray(firstCorner, endCorner), levels };
-    const { models: labels } = packModel(name, own);
-    for (let i = firstCorner; i < endCorner; i += 1) index[i]! += firstVertex;
-    return labels.map((label) => ({ ...label, start: firstCorner }));
+    return packModel(name, own).models.map((model) => ({ ...model, start: firstCorner }));
   });
+  for (let i = 0; i < vertexCount; i += 1) tone[i * PARTS + 3] = code[i]!;
   return { position, normal, tone, index, models: placed.flat() };
 }
