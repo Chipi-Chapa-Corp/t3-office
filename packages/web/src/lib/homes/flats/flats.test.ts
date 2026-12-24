@@ -14,9 +14,10 @@ import type { VenueFrame } from "../../venues/livingVenue.ts";
 import { Residents } from "../../venues/residents.ts";
 import { Venues } from "../../venues/venues.ts";
 import { OPEN_HOUSES } from "../../world/houseRow.ts";
+import { HOUSES } from "../../world/houses/open/addresses.ts";
 import { BLOCK_Y } from "../../world/levels.ts";
 import { type Building, toLocalSpot, toWorldSpot } from "../../world/plan.ts";
-import { flatAt, flatsIn } from "./index.ts";
+import { emptyFlatsIn, flatAt, flatsIn } from "./index.ts";
 import * as synth from "./synth_builder/models.ts";
 import * as tram from "./tram_driver/models.ts";
 
@@ -29,7 +30,7 @@ const INSIDE = [0.6, -2.4] as const;
 function visit() {
   const flats = flatsIn([HOUSE]);
   const home = flats.find(({ key }) => key === EMIL)!;
-  const venues = new Venues(flats);
+  const venues = new Venues(flats, emptyFlatsIn([HOUSE]));
   let clock = 5000;
   const benches = new BenchStore(() => undefined, () => clock * 1000);
   const sounds = new OfficeSoundEngine();
@@ -69,7 +70,10 @@ function visit() {
     const { across, out } = toLocalSpot(home.stance, x, z);
     return [across, out] as const;
   };
-  return { home, venues, residents, wait, isLetIn, blocks, spotAt, played, tenant, deed: (at: readonly [number, number]) => venues.deedNear(spotAt(at), HOUSE.rotY + Math.PI / 2) };
+  const { door } = flatAt("south_street_63", "0b");
+  const below = toWorldSpot(HOUSE, door.x - 0.5, door.z);
+  const downstairs = new THREE.Vector3(below.x, BLOCK_Y + HOUSES.south_street_63.plan.storeys[0]!.y, below.z);
+  return { home, venues, residents, downstairs, wait, isLetIn, blocks, spotAt, played, tenant, deed: (at: readonly [number, number]) => venues.deedNear(spotAt(at), HOUSE.rotY + Math.PI / 2) };
 }
 
 beforeEach(() => {
@@ -87,6 +91,20 @@ describe("a flat behind a knock", () => {
     expect(venues.livingIn(EMIL)).toBeNull();
     expect(venues.isLocked(EMIL)).toBe(true);
     expect(blocks([home.knockAt!.x, home.knockAt!.z])).toBe(true);
+  });
+
+  it("knocks at a flat nobody lives in as well, and hears that nobody is home", async () => {
+    const { venues, wait, played, downstairs } = visit();
+    await wait(1, LANDING);
+    const knock = venues.deedNear(downstairs, 0)!;
+    expect(knock.verb).toBe("Knock");
+    expect(knock.hint.note).toBeUndefined();
+    knock.press();
+    await wait(2, LANDING);
+    expect(played).toHaveBeenCalledTimes(1);
+    expect(venues.deedNear(downstairs, 0)!.hint.note).toBe("Nobody home");
+    await wait(4, LANDING);
+    expect(venues.deedNear(downstairs, 0)!.hint.note).toBeUndefined();
   });
 
   it("opens to a knock from the landing, and only then", async () => {

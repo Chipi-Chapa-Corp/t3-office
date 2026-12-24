@@ -73,6 +73,12 @@ export class Masonry {
     this.#store.night = NIGHT[night] << 24;
   }
 
+  indoors(draw: () => void): void {
+    this.#store.plainKind = FACADE.inside << 24;
+    draw();
+    this.#store.plainKind = 0;
+  }
+
   pack(): PackedMasonry {
     return this.#store.pack();
   }
