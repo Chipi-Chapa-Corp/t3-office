@@ -1414,8 +1414,8 @@ export function App() {
   };
 
   const handleMoveSelf = useCallback(
-    (x: number, y: number, facing: Facing, elev?: number) => {
-      clientRef.current?.send({ type: "move", x, y, facing, elev });
+    (x: number, y: number, facing: Facing, elev: number, floor: number) => {
+      clientRef.current?.send({ type: "move", x, y, facing, elev, floor });
       setActiveMiniGame((curr) => {
         if (!curr) return null;
         const target = furniture.find((f) => f.id === curr.furnitureId);

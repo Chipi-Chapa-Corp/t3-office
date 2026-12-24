@@ -9,6 +9,7 @@ import { book, carveBook } from "./kinds/book.ts";
 import { boombox, carveBoombox } from "./kinds/boombox.ts";
 import { boule, carveBoule, jack } from "./kinds/boule.ts";
 import { bread, carveBread } from "./kinds/bread.ts";
+import { bubbleHoop, carveBubbleHoop } from "./kinds/bubbleHoop.ts";
 import { bucket, carveBucket } from "./kinds/bucket.ts";
 import { bubbles, carveBubbles } from "./kinds/bubbles.ts";
 import { carveChalk, chalk } from "./kinds/chalk.ts";
@@ -17,8 +18,11 @@ import { carveCoin, coin } from "./kinds/coin.ts";
 import { carveFlower, flower } from "./kinds/flower.ts";
 import { carveFrisbee, frisbee } from "./kinds/frisbee.ts";
 import { guitars } from "./kinds/guitars.ts";
+import { carveInstantCamera, instantCamera } from "./kinds/instantCamera.ts";
+import { carveKite, kite } from "./kinds/kite.ts";
 import { carvePaperPlane, paperPlane } from "./kinds/paperPlane.ts";
 import { carvePartyBalloon, partyBalloon } from "./kinds/partyBalloon.ts";
+import { carvePhoto, photo } from "./kinds/photo.ts";
 import { carvePopcorn, popcorn } from "./kinds/popcorn.ts";
 import { carvePopper, popper } from "./kinds/popper.ts";
 import { carveRecords, records } from "./kinds/records.ts";
@@ -32,6 +36,7 @@ import { carveStrawHat, strawHat } from "./kinds/strawHat.ts";
 import { carveTally, tally } from "./kinds/tally.ts";
 import { carveTomato, tomato } from "./kinds/tomato.ts";
 import { carveTrafficCone, trafficCone } from "./kinds/trafficCone.ts";
+import { carveTugRope, tugRope } from "./kinds/tugRope.ts";
 import { carveUmbrella, umbrella } from "./kinds/umbrella.ts";
 import { carveWaterBalloon, waterBalloon } from "./kinds/waterBalloon.ts";
 import { carveWateringCan, wateringCan } from "./kinds/wateringCan.ts";
@@ -47,6 +52,7 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   boombox,
   boule,
   bread,
+  bubble_hoop: bubbleHoop,
   bubbles,
   bucket,
   chalk,
@@ -54,9 +60,12 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   coin,
   flower,
   frisbee,
+  instant_camera: instantCamera,
   jack,
+  kite,
   paper_plane: paperPlane,
   party_balloon: partyBalloon,
+  photo,
   popcorn,
   popper,
   rollerblades,
@@ -68,6 +77,7 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   tally,
   tomato,
   traffic_cone: trafficCone,
+  tug_rope: tugRope,
   umbrella,
   water_balloon: waterBalloon,
   watering_can: wateringCan,
@@ -77,7 +87,14 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
 };
 export const GROWING: ReadonlySet<ThingSpec> = new Set([flower, tomato]);
 
-export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
+export const carveShopThings = (): Readonly<Record<string, () => Carver>> => ({
+  ...carveInstantCamera(),
+  ...carveKite(),
+  ...carvePhoto(),
+  ...carveSoftIce(),
+});
+
+export const carveTownThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveApple(),
   ...carveBall(),
   ...carveBicycle(),
@@ -85,6 +102,7 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveBoombox(),
   ...carveBoule(),
   ...carveBread(),
+  ...carveBubbleHoop(),
   ...carveBubbles(),
   ...carveBucket(),
   ...carveChalk(),
@@ -102,21 +120,24 @@ export const carveThings = (): Readonly<Record<string, () => Carver>> => ({
   ...carveRollerblades(),
   ...carveScooter(),
   ...carveSkateboard(),
-  ...carveSoftIce(),
   ...carveSparkler(),
   ...carveSprayCan(),
   ...carveStrawHat(),
   ...carveTally(),
   ...carveTomato(),
   ...carveTrafficCone(),
+  ...carveTugRope(),
   ...carveUmbrella(),
   ...carveWaterBalloon(),
   ...carveWateringCan(),
 });
 
+export const carveThings = (): Readonly<Record<string, () => Carver>> => ({ ...carveTownThings(), ...carveShopThings() });
+
 export function assembleThings(carved: readonly (readonly [string, PackedGeometry])[]): [string, PackedGeometry][] {
   const parts = new Map(carved);
-  const whole = Object.values(KINDS).filter(({ model }) => !parts.has(model));
+  const recipes = carveThings();
+  const whole = Object.values(KINDS).filter(({ model }) => !(model in recipes));
   return [
     ...parts,
     ...whole.map(({ model, pieces, rests }): [string, PackedGeometry] => {
