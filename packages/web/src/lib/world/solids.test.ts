@@ -25,7 +25,7 @@ import { type Kit, unpackKit } from "./kit.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { findZones, furnishOffice } from "./officePlan.ts";
 import { inQuad, type Placement } from "./plan.ts";
-import { collideFurnishing, SOFT_PROPS } from "./solids.ts";
+import { collideFurnishing, isSteppedOver, SHRUBS, SOFT_PROPS, STEP_OVER } from "./solids.ts";
 import { solidTriangles, writeWorldSolids } from "./testing/deriveWorldSolids.ts";
 import { carveKit } from "./workshop.ts";
 
@@ -75,7 +75,7 @@ function buildExperimentalWorld(layout: OfficeLayout): VisibleWorld {
   const surfaces = [place.surfaces.build(), place.yard.build()];
   surfaces.forEach((surface, i) => (surface.name = ["city ground", "garden ground"][i]!));
   root.add(office.root, buildSkateparkMesh(layout), buildings, pond, ...surfaces);
-  root.add(...props.filter(({ asset }) => !SOFT_PROPS.has(asset)).map(stand));
+  root.add(...props.filter((prop) => !SOFT_PROPS.has(prop.asset) && !SHRUBS.has(prop.asset) && !isSteppedOver(prop)).map(stand));
   root.updateMatrixWorld(true);
   const world = { offices: [office], exterior: place, layout };
   return {
@@ -115,6 +115,21 @@ describe("in the experimental artstyle what looks solid is solid, and what stops
       return Math.abs(gap) > MAX_GAP ? [`${asset} at ${x.toFixed(1)}, ${z.toFixed(1)}: ${gap.toFixed(2)} m`] : [];
     });
     expect(adrift).toEqual([]);
+  });
+
+  it("lets a walker push through shrubs and step over stones, slowed and lifted by them", () => {
+    const place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
+    const within = ({ x, z }: Placement) => inQuad(place.plan.walkable, x, z);
+    const isFree = ({ x, z }: Placement) => place.colliders.every((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) > 0);
+    const shrubs = place.garden.placements.filter((prop) => SHRUBS.has(prop.asset) && within(prop));
+    const stones = place.garden.placements.filter((prop) => isSteppedOver(prop) && within(prop));
+    expect(shrubs.filter(isFree).length).toBeGreaterThan(10);
+    expect(stones.filter(isFree).length).toBeGreaterThan(5);
+    for (const { x, z } of shrubs) expect(place.thicknessAt(x, z)).toBeGreaterThan(0.5);
+    for (const { x, z } of stones) {
+      expect(place.footingAt(x, z)).toBeGreaterThan(0);
+      expect(place.footingAt(x, z)).toBeLessThanOrEqual(STEP_OVER);
+    }
   });
 
   it("leaves a clear way from the kerb to every room", () => {

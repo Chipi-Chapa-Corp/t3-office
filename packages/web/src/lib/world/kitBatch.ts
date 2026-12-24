@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Kit } from "./kit.ts";
 import { KIT_UNIT, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
+import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const FAR_SUFFIX = "#far";
@@ -21,6 +22,7 @@ flat varying float vCode;
 flat varying float vSeed;
 flat varying vec3 vTint;
 ${WIND_GLSL}
+${FOOTFALL_GLSL}
 `;
 
 const VERTEX_PROJECT = `
@@ -31,7 +33,15 @@ vSeed = fract(sin(kitId * 12.9898 + batchingMatrix[3].x * 3.17) * 43758.5453);
 vTint = getBatchingColor(kitId).rgb;
 vec4 mvPosition = batchingMatrix * vec4(transformed, 1.0);
 float bendable = max(0.0, vCode - ${MATTE_CODE}.0) / 15.0;
-if (bendable > 0.0) mvPosition.xyz += swayAt(mvPosition.xz, vSeed) * bendable * 0.22;
+if (bendable > 0.0) {
+  mvPosition.xyz += swayAt(mvPosition.xz, vSeed) * bendable * 0.22;
+  vec3 parted = partAround(mvPosition.xyz, 0.95) * min(1.0, bendable * 5.0);
+  mvPosition.xz += parted.xy * 0.22;
+  float footing = batchingMatrix[3].y;
+  float isLow = 1.0 - smoothstep(0.8, 1.3, mvPosition.y - footing);
+  mvPosition.y = mix(mvPosition.y, footing + 0.1, min(1.0, length(parted.xy)) * 0.72 * isLow);
+  mvPosition.xyz += sin(uWindTime * 26.0 + mvPosition.yzx * 9.0) * 0.045 * parted.z;
+}
 vSpot = mvPosition.xyz;
 mvPosition = modelViewMatrix * mvPosition;
 gl_Position = projectionMatrix * mvPosition;
@@ -47,6 +57,17 @@ uniform float uNight;
 uniform float uGlow;
 uniform vec4 uPeek;
 uniform vec3 uSkyTone;
+vec2 leafCell(vec2 i) { return fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5453); }
+float leafage(vec2 p) {
+  vec2 i = floor(p); float top = -1.0; float shade = 0.62;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
+    vec2 cell = i + vec2(x, y); vec2 r = leafCell(cell);
+    vec2 q = p - cell - 0.2 - r * 0.6; float a = r.x * 6.283; q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q;
+    float edge = length(vec2(abs(q.x) + 0.34, q.y)) - 0.86;
+    if (edge < 0.0 && r.y > top) { top = r.y; shade = 0.78 + 0.42 * r.y + 0.35 * edge - 0.1 * smoothstep(0.05, 0.0, abs(q.x)); }
+  }
+  return shade;
+}
 float kitHash(float n) { return fract(sin(n * 78.233 + vSeed * 311.7) * 43758.5453); }
 `;
 
@@ -69,6 +90,12 @@ vec3 kitTone = vTone;
 kitTone = mix(kitTone, vec3(dot(kitTone, vec3(0.2126, 0.7152, 0.0722))), 0.42);
 #endif
 vec3 kitGlow = vec3(0.0);
+if (vCode > ${MATTE_CODE}.5 && vCode < ${MATTE_CODE + 15}.5) {
+  vec3 facing = abs(vNormal * mat3(viewMatrix));
+  vec2 bed = facing.y > max(facing.x, facing.z) ? vSpot.xz : facing.x > facing.z ? vSpot.zy : vSpot.xy;
+  float grainSize = length(fwidth(bed)) * 7.0;
+  kitTone *= mix(leafage(bed * 7.0), 0.92, smoothstep(0.35, 0.9, grainSize));
+}
 float isGlass = step(99.5, vCode) * step(vCode, 199.5);
 float isLamp = step(209.5, vCode) * step(vCode, 224.5);
 float isPaint = step(224.5, vCode) * step(vCode, 239.5);
@@ -93,7 +120,7 @@ function createKitMaterial(isPeekable: boolean): THREE.MeshStandardMaterial {
   if (isPeekable) material.defines = { ...material.defines, KIT_PEEK: 1 };
   material.customProgramCacheKey = () => `world-kit-${isPeekable}`;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, kitUniforms, windUniforms);
+    Object.assign(shader.uniforms, kitUniforms, windUniforms, footfallUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
       .replace("#include <project_vertex>", VERTEX_PROJECT);
