@@ -32,7 +32,6 @@ interface Notes {
 export interface HerPage {
   readonly line: number;
   readonly words: Path;
-  readonly offers: readonly string[];
   readonly lastAt: number | null;
   readonly isDone: boolean;
 }
@@ -42,6 +41,7 @@ export class HerSentence {
   readonly #tongue: Tongue;
   #seen = "";
   #page: HerPage | null = null;
+  #offers: readonly string[] | null = null;
 
   constructor(notes: Notes, tongue: Tongue) {
     this.#notes = notes;
@@ -55,8 +55,14 @@ export class HerSentence {
     if (seen !== this.#seen || !this.#page) {
       this.#seen = seen;
       this.#page = this.#write(line, strokes);
+      this.#offers = null;
     }
     return this.#page;
+  }
+
+  get offers(): readonly string[] {
+    const { line, words } = this.page;
+    return (this.#offers ??= this.#offersAfter(words, this.#strokesOf(line).length));
   }
 
   mayWrite(person: string, now: number): boolean {
@@ -87,13 +93,12 @@ export class HerSentence {
 
   #write(line: number, strokes: readonly Bench[]): HerPage {
     const words = wordsOf(LINES[line % LINES.length]!);
-    let offers = this.#offersAfter(words, 0);
     for (const [i, { work }] of strokes.entries()) {
+      const offers = this.#offersAfter(words, i);
       if (offers.length === 0) break;
       words.push(offers[countIn(work) % offers.length]!);
-      offers = this.#offersAfter(words, i + 1);
     }
-    return { line, words, offers, lastAt: strokes.at(-1)?.at ?? null, isDone: words.at(-1) === STOP };
+    return { line, words, lastAt: strokes.at(-1)?.at ?? null, isDone: words.at(-1) === STOP };
   }
 
   #offersAfter(words: Path, added: number): readonly string[] {

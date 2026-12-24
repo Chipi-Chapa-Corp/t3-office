@@ -29,62 +29,82 @@ function drawn(counts: Iterable<readonly [string, number]>, seed: string): strin
     .map(({ word }) => word);
 }
 
+interface Knowledge {
+  readonly openings: readonly { readonly book: string; readonly words: Path }[];
+  readonly words: readonly string[];
+  readonly numbers: ReadonlyMap<string, number>;
+  readonly spelling: readonly string[];
+  readonly said: Uint16Array;
+  readonly joining: readonly (readonly [string, number])[];
+}
+
+function learn(books: readonly Book[]): Knowledge {
+  const texts = books.map(({ text }) => wordsOf(text));
+  const numbers = new Map<string, number>();
+  const [spelling, times]: [string[], number[]] = [[], []];
+  const said = Uint16Array.from(texts.flatMap((words) => [STOP, ...words]), (word) => {
+    const key = word.toLowerCase();
+    const number = numbers.get(key) ?? numbers.size;
+    if (number === numbers.size) times.push(0);
+    if (word === key || number === numbers.size) spelling[number] = word;
+    numbers.set(key, number);
+    times[number]! += 1;
+    return number;
+  });
+  const words = [...numbers.keys()];
+  return {
+    openings: books.map(({ name, opening }, i) => ({ book: name, words: texts[i]!.slice(0, opening) })),
+    words,
+    numbers,
+    spelling,
+    said,
+    joining: words
+      .map((word, number) => [word, times[number]!] as const)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, JOINING_WORDS),
+  };
+}
+
 export class Tongue {
-  readonly #openings: readonly { readonly book: string; readonly words: Path }[];
-  readonly #said: readonly string[];
-  readonly #spelling = new Map<string, string>();
-  readonly #places = new Map<string, number[]>();
-  readonly #joining: readonly (readonly [string, number])[];
+  readonly #books: readonly Book[];
+  #learnt: Knowledge | null = null;
 
   constructor(books: readonly Book[]) {
-    const texts = books.map((book) => wordsOf(book.text));
-    this.#openings = books.map((book, i) => ({
-      book: book.name,
-      words: texts[i]!.slice(0, book.opening),
-    }));
-    this.#said = texts.flatMap((words) =>
-      [STOP, ...words].map((word) => {
-        const key = word.toLowerCase();
-        if (word === key || !this.#spelling.has(key)) this.#spelling.set(key, word);
-        return key;
-      }),
-    );
-    this.#said.forEach((word, i) => {
-      const places = this.#places.get(word);
-      if (places) places.push(i);
-      else this.#places.set(word, [i]);
-    });
-    this.#joining = [...this.#places]
-      .map(([word, places]) => [word, places.length] as const)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, JOINING_WORDS);
+    this.#books = books;
+  }
+
+  get #knowledge(): Knowledge {
+    return (this.#learnt ??= learn(this.#books));
   }
 
   bookOpenedBy(path: Path): string | null {
-    const opening = this.#openings.find(
+    const opening = this.#knowledge.openings.find(
       ({ words }) => words.length === path.length && startsWith(path, words),
     );
     return opening?.book ?? null;
   }
 
   #allOffers(path: Path): string[] {
+    const { joining, numbers, openings, said, words: known } = this.#knowledge;
     const seed = path.join(" ").toLowerCase();
     const [beforeLast, last] = [STOP, ...path].slice(-2).map((word) => word.toLowerCase());
     const after = last === undefined ? beforeLast : last;
-    const places = this.#places.get(after!) ?? [];
+    const [start, end] = [numbers.get(beforeLast!)!, numbers.get(after!)!];
+    const places: number[] = [];
+    for (let i = said.indexOf(end); i >= 0; i = said.indexOf(end, i + 1)) places.push(i);
     const next = (from: readonly number[]) =>
-      counted(from.map((i) => this.#said[i + 1]).filter((word) => word !== undefined));
-    const openings = this.#openings
+      counted(from.filter((i) => i + 1 < said.length).map((i) => known[said[i + 1]!]!));
+    const begun = openings
       .filter(({ words }) => words.length > path.length && startsWith(words, path))
       .map(({ words }) => words[path.length]!.toLowerCase());
     const offers = new Set([
-      ...openings,
-      ...drawn(next(places.filter((i) => this.#said[i - 1] === beforeLast)), seed),
+      ...begun,
+      ...drawn(next(places.filter((i) => said[i - 1] === start)), seed),
       ...drawn(next(places), seed),
     ]);
     for (const word of UNSAID) offers.delete(word);
     if (after === STOP) offers.delete(STOP);
-    for (const word of drawn(this.#joining, seed)) {
+    for (const word of drawn(joining, seed)) {
       if (offers.size % DOORWAYS === 0 && offers.size >= DOORWAYS * FEWEST_TURNS) break;
       if (word !== after) offers.add(word);
     }
@@ -92,6 +112,7 @@ export class Tongue {
   }
 
   pages(path: Path): readonly Page[] {
+    const { numbers, spelling } = this.#knowledge;
     const all = this.#allOffers(path);
     const said = path.join(" ").toLowerCase();
     return Array.from({ length: all.length / DOORWAYS }, (_, turn) =>
@@ -99,7 +120,7 @@ export class Tongue {
         .slice(turn * DOORWAYS, (turn + 1) * DOORWAYS)
         .map((word) => ({ word, draw: hash(`${said} ${word}`, 4) }))
         .sort((a, b) => a.draw - b.draw)
-        .map(({ word }) => this.#spelling.get(word)!),
+        .map(({ word }) => spelling[numbers.get(word)!]!),
     );
   }
 }

@@ -31,8 +31,9 @@ export class Librarian {
   }
 
   step(clock: number, you: Guest | undefined): void {
-    const { words, offers, isDone, lastAt } = this.#hers.page;
+    const { words, isDone, lastAt } = this.#hers.page;
     const mayWrite = you !== undefined && this.#hers.mayWrite(you.id, clock * 1000);
+    const offers = mayWrite ? this.#hers.offers : [];
     const pencilled = mayWrite ? offers[this.#pencilled % offers.length]! : null;
     const sentence = written(words);
     const spoken = isDone ? this.#readAloud(sentence.split(" "), clock - lastAt! / 1000, you) : Infinity;
