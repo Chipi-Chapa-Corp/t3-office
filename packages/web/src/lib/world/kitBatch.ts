@@ -97,10 +97,10 @@ uniform float uPaleness;
 uniform float uLamplight;
 ${CUTAWAY_GLSL}
 ${HOUSE_LIGHTS_GLSL}
-${WETNESS_GLSL}
 const float BEYOND_PEEK = 1000.0;
 ${LEAF_FRAGMENT_GLSL}
 ${BARK_GLSL}
+${WETNESS_GLSL}
 float leafLit = 0.0;
 vec2 leafTilt = vec2(0.0);
 vec2 leafCell(vec2 i) { return fract(sin(vec2(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -220,7 +220,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
       .replace("#include <common>", `${LEAF_LIGHT}#include <common>\n${FRAGMENT_HEAD}`)
       .replace("#include <color_fragment>", FRAGMENT_COLOR)
       .replace("#include <normal_fragment_begin>", LEAF_NORMAL_GLSL)
-      .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;${soakBy("step(0.0, dot(normal, vViewPosition)) * (1.0 - uLamplight)")}`);
+      .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;${soakBy("step(0.0, dot(normal, vViewPosition)) * (1.0 - uLamplight) * (1.0 - leafLit)")}`);
   };
   return material;
 }
