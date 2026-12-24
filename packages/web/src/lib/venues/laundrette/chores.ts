@@ -5,7 +5,7 @@ import type { Wash } from "./room.ts";
 import { RAIL } from "./sizes.ts";
 import { phaseAt } from "./washCycle.ts";
 
-export const DYE_NAMES = ["white", "red", "orange", "yellow", "green", "teal", "blue", "violet", "pink", "charcoal", "brown", "grey"] as const satisfies { readonly [K in keyof typeof DYES]: string };
+export const DYE_NAMES = ["white", "red", "orange", "yellow", "green", "teal", "blue", "violet", "pink", "charcoal", "brown", "grey"] as const satisfies readonly string[] & Pick<typeof DYES, "length">;
 export const PILES = [[0, 1, 0, 6, 3], [8, 0, 5, 7, 2], [4, 0, 3, 11, 1]] as const;
 const FORGOTTEN_AFTER = 180;
 const COLOUR = 6;

@@ -11,7 +11,7 @@ export const WHEEL = { x: -3.4, radius: 1.2, up: 1.3, depth: 0.98, house: 1.12 }
 export const BAR = { x: 0.35, w: 3.2, out: 1.9 } as const;
 export const BENCH_TOP = 0.4625;
 export const LINES = { from: 2.62, to: INSIDE.side, up: 2.12, into: [8.7, 9.7, 10.7], sheet: 1.12, drop: 1.72 } as const;
-export const RAIL = { up: 2.72, x: -0.7, half: 0.75, from: 2.1, to: 8.7, hangers: 8 } as const;
+export const RAIL = { up: 2.72, x: 0.9, half: 0.75, from: 2.1, to: 8.7, hangers: 8 } as const;
 
 export const WASHERS_TOP = WASHERS.plinth + WASHERS.rows * WASHERS.h;
 export const SIGN = { up: WASHERS_TOP + 0.34, tall: 0.34 } as const;

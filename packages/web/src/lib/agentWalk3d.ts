@@ -220,11 +220,12 @@ function followRoute(
   }
 }
 
-export function poseWalk(walker: Walker, floorY: number, dt: number): void {
+export function poseWalk(walker: Walker, floorY: number, dt: number): boolean {
   const { mesh, gait, body } = walker;
   mesh.position.y += (floorY - mesh.position.y) * Math.min(1, dt * 18);
-  if (!gait || !body) return;
+  if (!gait || !body) return false;
   body.rotation.y = 0;
-  const { leftLead, running } = gait.step(dt, true);
+  const { leftLead, running, landed } = gait.step(dt, true);
   swingArms(walker, leftLead, running);
+  return landed;
 }

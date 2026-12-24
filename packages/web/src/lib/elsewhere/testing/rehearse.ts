@@ -1,6 +1,8 @@
 import { type Collider, type Deed as Told, WORLD_SCALE } from "@t3-office/protocol";
+import type { Moment as CatMoment } from "../../cat/journey.ts";
 import { ColliderField } from "../../colliderField.ts";
 import { resolveCircleCollisions } from "../../collisions.ts";
+import { bearerBodyOf, createSkeleton, gaitBodyOf } from "../../people/skeleton.ts";
 import { PLAYER_COLLISION_RADIUS } from "../../playerMotion.ts";
 import { collidePieces } from "../../venues/livingVenue.ts";
 import type { Deed, Piece, VenuePack } from "../../venues/venue.ts";
@@ -23,6 +25,7 @@ export class Rehearsal {
   readonly sung = new Map<string, number>();
   clock = 1_000;
   isLeft = false;
+  cat: CatMoment | null = null;
   wentTo: string | null = null;
   readonly #plan: Elsewhere;
   readonly #copy: string;
@@ -32,6 +35,7 @@ export class Rehearsal {
   #footings!: Map<string, FloorPiece | null>;
   #furniture: readonly Collider[] = [];
   #solids!: ColliderField;
+  readonly #body = createSkeleton("");
   readonly #floors = new Floors([], () => 0);
   #running!: ReturnType<Elsewhere["run"]>;
   #offered: Deed[] = [];
@@ -74,8 +78,9 @@ export class Rehearsal {
       signal: () => undefined,
       shine: () => undefined,
       play: () => undefined,
-      bend: () => undefined,
+      bend: (_, bend) => bend(this.#body, bearerBodyOf(gaitBodyOf(this.#body.root, this.#body), this.#body)),
       cast: () => undefined,
+      lead: (cat) => void (this.cat = cat),
       breathe: () => undefined,
       offer: (deed) => void this.#offered.push(deed),
       sing: (voice, loudness) => void this.sung.set(voice, loudness),
@@ -108,7 +113,10 @@ export class Rehearsal {
   }
 
   wait(seconds: number): void {
-    for (let left = seconds; left > 0; left -= DT) this.#step();
+    for (let left = seconds; left > 0; left -= DT) {
+      this.#move(0, 0);
+      this.#step();
+    }
   }
 
   press(verb: string): void {
@@ -125,16 +133,21 @@ export class Rehearsal {
       if (until() || away < ARRIVED) break;
       const stride = Math.min(away, PACE * DT);
       this.#turn = Math.atan2(across - x, out - z);
-      const [toX, toZ] = [this.#at.x + Math.sin(this.#turn) * stride, this.#at.z + Math.cos(this.#turn) * stride];
-      const solids = this.#solids.around(toX / WORLD_SCALE, toZ / WORLD_SCALE);
-      const free = resolveCircleCollisions(toX / WORLD_SCALE, toZ / WORLD_SCALE, PLAYER_COLLISION_RADIUS, solids, this.#floors.riseOf(this.#at, this.clock));
-      this.#at = this.#floors.walk(this.#at, { x: free.x * WORLD_SCALE, z: free.y * WORLD_SCALE }, this.clock);
+      this.#move(Math.sin(this.#turn) * stride, Math.cos(this.#turn) * stride);
       this.#speed = PACE;
       this.#step();
     }
     this.#speed = 0;
     const [x, , z] = this.at;
     return Math.hypot(across - x, out - z) < ARRIVED;
+  }
+
+  #move(across: number, out: number): void {
+    const drift = this.#floors.driftOf(this.#at, this.clock);
+    const [x, z] = [(this.#at.x + across + drift.x * DT) / WORLD_SCALE, (this.#at.z + out + drift.z * DT) / WORLD_SCALE];
+    if (x * WORLD_SCALE === this.#at.x && z * WORLD_SCALE === this.#at.z) return;
+    const free = resolveCircleCollisions(x, z, PLAYER_COLLISION_RADIUS, this.#solids.around(x, z), this.#floors.riseOf(this.#at, this.clock));
+    this.#at = this.#floors.walk(this.#at, { x: free.x * WORLD_SCALE, z: free.y * WORLD_SCALE }, this.clock);
   }
 
   #step(): void {
