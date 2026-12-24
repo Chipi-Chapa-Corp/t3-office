@@ -16,7 +16,6 @@ import type { Spot } from "./shops.ts";
 const FRAMES_PER_SECOND = 12;
 const SEEN_WITHIN = 14;
 const HEARD_WITHIN = 15;
-const THROUGH_THE_WALL = 0.2;
 const UNLIT_TONE = 0.45;
 const SCREEN_LAMP = { strength: 2.6, reach: 9, ahead: 0.7 } as const;
 
@@ -57,12 +56,11 @@ export class Cinema implements Fixture {
     return { ...this.#screenLamp, color: screenLightDuring(this.#time), strength: SCREEN_LAMP.strength * (1 - this.houseLight) };
   }
 
-  run(clock: number, { x, z }: Spot, isInside: boolean, sounds: OfficeSoundEngine): void {
+  run(clock: number, { x, z }: Spot, sounds: OfficeSoundEngine): void {
     this.#time = showTime(clock);
     dimHall(this.#hall, this.houseLight, UNLIT_TONE);
     this.root.visible = Math.hypot(this.shop.x - x, this.shop.z - z) < SEEN_WITHIN;
-    const distance = Math.hypot(this.#screenLamp.x - x, this.#screenLamp.z - z);
-    this.#score.play(sounds, this.#time, Math.max(0, 1 - distance / HEARD_WITHIN) ** 1.5 * (isInside ? 1 : THROUGH_THE_WALL));
+    this.#score.play(sounds, this.#time, sounds.at(this.#screenLamp, HEARD_WITHIN));
     if (!this.root.visible) return;
     this.#projector.shine(this.#time, screenLightDuring(this.#time), this.#time < FILM_SECONDS ? 1 - this.houseLight : 0);
     const frame = Math.floor(this.#time * FRAMES_PER_SECOND);

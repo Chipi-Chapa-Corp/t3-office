@@ -15,12 +15,12 @@ import { otherEndOf } from "./kinds/tugRope.ts";
 import { Nets } from "./nets.ts";
 import { type Outline, outlineOf } from "./outline.ts";
 import { collideThing, matrixOf, restingAs } from "./spots.ts";
-import { Stockroom, type Unknown } from "./stockroom.ts";
+import { type Section, Stockroom, type Unknown } from "./stockroom.ts";
 import { Surface } from "./surface.ts";
 import { AT_REST, type Leaning, type Press, type ThingHome, type ThingMoment, type ThingMotion, type ThingSpec } from "./thing.ts";
 import type { ThingStore } from "./thingStore.ts";
 import { Usables } from "./usables.ts";
-import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { SoundSpot } from "../soundEngine.ts";
 import type { BenchStore } from "../benchStore.ts";
 
 const HARDEST_KNOCK = 9;
@@ -99,7 +99,7 @@ export interface IncomingThing {
 
 export type Bump = Extract<ThingMoment, "knock" | "scrape" | "vanish">;
 export interface StageEvents {
-  readonly heard: (at: ThingSpot["at"], sound: (sounds: OfficeSoundEngine, loudness: number) => void) => void;
+  readonly heard: (at: ThingSpot["at"], sound: (sounds: SoundSpot) => void) => void;
   readonly bump: (thing: Pick<FoundThing, "id" | "spec" | "spot">, bump: Bump, strength: number) => void;
   readonly launch: (thing: Pick<FoundThing, "spec" | "spot">, strength: number) => void;
   readonly swish: (thing: Pick<FoundThing, "id" | "spot">) => void;
@@ -154,7 +154,7 @@ export class ThingStage {
   #racked: readonly ThingHome[] = [];
   readonly #shining = new Map<string, number>();
   #areas: ThingAreas | null = null;
-  #nets = new Nets([]);
+  #nets: Pick<Nets, "catch"> = new Nets([]);
   #goals: readonly Goal[] = [];
   readonly #shelves = new Map<string, { readonly batch: KitBatch; readonly index: number }>();
   readonly goods: Stockroom;
@@ -239,7 +239,9 @@ export class ThingStage {
     });
   }
 
-  settle(homes: readonly ThingHome[], areas: ThingAreas, goals: readonly Goal[], nets: Nets): void {
+  settle(homes: readonly ThingHome[], areas: ThingAreas, goals: readonly Goal[], nets: Pick<Nets, "catch">): void {
+    const kept = new Set(homes.map(({ id }) => id));
+    for (const id of this.#shelves.keys()) if (!kept.has(id)) this.#shelves.delete(id);
     this.#homes = homes;
     this.#ropeIds = homes.flatMap(({ id }) => {
       const other = otherEndOf(id);
@@ -280,8 +282,13 @@ export class ThingStage {
     this.#drawn = null;
   }
 
-  stock(section: "office" | "town", shelves: Shelves): void {
+  stock(section: Section, shelves: Shelves): void {
     this.goods.stock(section, shelves);
+    this.#drawn = null;
+  }
+
+  clearOut(section: Section, shelves: Shelves): void {
+    this.goods.clearOut(section, shelves);
     this.#drawn = null;
   }
 

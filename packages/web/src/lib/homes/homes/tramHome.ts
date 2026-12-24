@@ -3,7 +3,7 @@ import { pose } from "../../world/seatPoses.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { type Fitting, STILL } from "../fittings/fitting.ts";
 import { beside } from "../fittings/household.ts";
-import { hiss, ringOf, tone } from "../fittings/rings.ts";
+import { hiss, ringOf, tone } from "../../audio/rings.ts";
 import { everyBeat, Glide, switchBy, whenRung } from "../fittings/switches.ts";
 import { DESTINATIONS, ROUTES } from "../props/tramDriver.ts";
 import type { Railway } from "../railway.ts";

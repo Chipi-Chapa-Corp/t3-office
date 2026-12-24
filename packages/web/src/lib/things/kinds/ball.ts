@@ -48,7 +48,7 @@ export const ball: ThingSpec = {
   body: { type: "round", radius: RADIUS, bounce: 0.62, drag: 1.5 },
   use: { type: "throw", start: "Throw", speed: 9.5, loft: 1, aims: "people", windUp: OVERHEAD },
   sound: (sounds, moment, loudness) => {
-    if (moment !== "step") sounds.playBallKnock(moment === "knock" ? loudness : loudness * 0.25);
+    if (moment !== "step") sounds.cue("ballKnock", moment === "knock" ? loudness : loudness * 0.25);
   },
 };
 

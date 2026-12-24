@@ -23,6 +23,7 @@ import { tricksOn } from "./riding.ts";
 import { Skating } from "./skating.ts";
 import { isBehindGlass } from "./stock.ts";
 import { type ThingSpec, throwOf } from "./thing.ts";
+import { SPLASH } from "./thingSounds.ts";
 import type { Carriage, FoundThing, ThingStage } from "./thingStage.ts";
 import type { HeldThing, ThingStore } from "./thingStore.ts";
 import { releasedFrom, spinOf, throwFrom } from "./throwing.ts";
@@ -187,7 +188,7 @@ export class ThingHands {
     else if (use.type === "spray") return false;
     else if (use.type === "wipe") {
       this.#send({ type: "clear_graffiti" });
-      this.#sounds().playSplash(1);
+      this.#sounds().inHand.play(SPLASH);
     } else if (use.type === "raise" && (use.again || !isUsed)) this.#raise(held, world);
     else if (use.type === "consume") {
       if (step < use.portions) this.#ask({ type: "use_thing", id, step: step + 1, isUsed: false }, world);
@@ -256,7 +257,7 @@ export class ThingHands {
     if (!spot) return true;
     this.#ask({ type: "put_thing", id: held.id, ...this.#frame([spot], world), flight: null }, world);
     if (spec.isSolid) this.#stepAside(world, [...colliders, ...collideThing(spec, spot)]);
-    spec.sound(this.#sounds(), "put", 1);
+    spec.sound(this.#sounds().inHand, "put", 1);
     return true;
   }
 
@@ -407,7 +408,7 @@ export class ThingHands {
   #putBack(held: HeldThing, world: HandsWorld, isSeen = false): boolean {
     if (!this.#placeFor(held, world, isSeen)) return false;
     this.#ask({ type: "return_thing", id: held.id }, world);
-    specOf(held.id)!.sound(this.#sounds(), "put", 1);
+    specOf(held.id)!.sound(this.#sounds().inHand, "put", 1);
     return true;
   }
 
@@ -419,7 +420,7 @@ export class ThingHands {
     if (spare) {
       const { x, y } = world.self;
       this.#ask({ type: "take_thing", id: spareOf(spare, world.selfId), x, y, isUsed: thing.spec.use.type === "ride" && isUsed }, world);
-      thing.spec.sound(this.#sounds(), "take", 1);
+      thing.spec.sound(this.#sounds().inHand, "take", 1);
       if (request?.type === "lend" && request.told) this.#send(request.told);
     } else if (request && request.type !== "lend") this.#send(request);
     else this.#take(thing, world, isUsed);
@@ -432,7 +433,7 @@ export class ThingHands {
     const isRidden = spec.use.type === "ride" && isUsed;
     const isRacked = this.#stage.isRacked(id);
     this.#ask({ type: "take_thing", id, x: x / WORLD_SCALE, y: z / WORLD_SCALE, isUsed: isRidden }, world);
-    spec.sound(this.#sounds(), "take", 1);
+    spec.sound(this.#sounds().inHand, "take", 1);
     rehearseLean(spec, { x, z }, world);
     if (spec.carry.type === "held" && !isRidden) {
       if (!self.sittingOnId && !this.#store.rallyOf(id)) self.angle = Math.atan2(x / WORLD_SCALE - self.x, z / WORLD_SCALE - self.y);
@@ -557,7 +558,7 @@ export class ThingHands {
     if (!tally) return;
     const { x, y } = world.self;
     this.#ask({ type: "count_thing", id: tally.id, x, y, ...this.#frame([tally.spot], world), flight: null }, world);
-    tally.spec.sound(this.#sounds(), "step", 1);
+    tally.spec.sound(this.#sounds().inHand, "step", 1);
   }
 
   #stepAside({ self, elevation }: HandsWorld, colliders: readonly Collider[]): void {

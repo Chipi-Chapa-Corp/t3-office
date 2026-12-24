@@ -1,9 +1,9 @@
-import { type Collider, createCollider, type DriveThing, type ThingRequest, WORLD_SCALE } from "@t3-office/protocol";
+import { type Collider, createCollider, type DriveThing, getOfficeExteriorBounds, type ThingRequest, WORLD_SCALE } from "@t3-office/protocol";
 import { describe, expect, it } from "vitest";
 import { createMap } from "../physics/testing/officeMap.ts";
 import { ThingAreas } from "../things/areas.ts";
 import { ROAD_Y } from "../world/levels.ts";
-import { OfficePlan } from "../world/officePlan.ts";
+import { OfficePlan, toQuad } from "../world/officePlan.ts";
 import { planPlace } from "../world/place.ts";
 import type { MotorHome } from "./models.ts";
 import { Motors, type MotorWorld } from "./motors.ts";
@@ -14,7 +14,7 @@ const DELAY = 150;
 const layout = createMap(3, 3);
 const areas = new ThingAreas(layout, planPlace(layout, { width: 72, depth: 36, centerX: 36, centerZ: 84 }));
 const HOMES: readonly MotorHome[] = [0, 9].map((aside, i) => ({ id: `motor:spider-${i}`, model: "spider", x: -60, z: 300 + aside, yaw: Math.PI / 2, paint: 0xffffff }));
-const place: MotorWorld["place"] = { traffic: [], thicknessAt: () => 0, office: new OfficePlan(layout) };
+const place: MotorWorld["place"] = { traffic: [], open: { thicknessAt: () => 0 }, office: new OfficePlan(layout) };
 const nobody = () => false;
 
 type Sent = ThingRequest | DriveThing;
@@ -28,7 +28,7 @@ class Player {
   }
 }
 
-function meet(ids: readonly string[], solids: readonly Collider[] = []) {
+function meet(ids: readonly string[], solids: readonly Collider[] = [], world: Pick<MotorWorld, "layout" | "homes"> = { layout, homes: HOMES }) {
   const post: { at: number; deliver: () => void }[] = [];
   let holder: string | null = null;
   let now = 1_000_000;
@@ -54,7 +54,7 @@ function meet(ids: readonly string[], solids: readonly Collider[] = []) {
       for (const { deliver } of post.filter(({ at }) => at <= now && at > now - FRAME)) deliver();
       const seated = players.flatMap(({ seat }) => seat ?? []);
       for (const player of players) {
-        player.motors.step({ now, dt: FRAME / 1000, selfId: player.id, seat: player.seat, seated, layout, place, areas, homes: HOMES, dark: 0, rain: 0, heightAt: () => ROAD_Y, solidsNear: () => solids });
+        player.motors.step({ now, dt: FRAME / 1000, selfId: player.id, seat: player.seat, seated, ...world, place, areas, dark: 0, rain: 0, heightAt: () => ROAD_Y, solidsNear: () => solids });
         if (player.seat && player.motors.isOver(player.seat)) player.seat = null;
       }
     }
@@ -132,6 +132,17 @@ describe("a car that people share", () => {
       pass(0.05);
       expect(Math.abs(carOf(ann!).pose.x - x)).toBeLessThan(0.05);
     }
+  });
+
+  it.each([[[], false], [["the-mile"], true]] as const)("ends its drive at the edge of the town, with %j open", (quarters, isRoadOpen) => {
+    const { x0, x1, z1: edge } = toQuad(getOfficeExteriorBounds(layout));
+    const home: MotorHome = { ...HOMES[0]!, x: (x0 + x1) / 2, z: edge - 12, yaw: 0 };
+    const { players: [ann], pass } = meet(["ann"], [], { layout: { ...layout, quarters }, homes: [home] });
+    sitDown(ann!, []);
+    pass(0.5);
+    press(ann!, "KeyW");
+    pass(5);
+    expect(carOf(ann!).pose.z > edge).toBe(isRoadOpen);
   });
 
   it("lets the driver out on the other side when a wall stands at the door", () => {

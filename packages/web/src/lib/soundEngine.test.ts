@@ -1,1198 +1,520 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { OfficeSoundEngine } from "./soundEngine.ts";
-import { type DeliverNoise, makeNoise } from "./soundNoise.ts";
+import type { Ring } from "./audio/rings.ts";
+import type { SynthOrder, SynthResult } from "./audio/synth.ts";
+import { SOUNDS, SOUND_NAMES } from "./audio/sounds.ts";
+import { TENSION_LAYER_NAMES } from "./audio/tension.ts";
+import { OfficeSoundEngine, type Surroundings } from "./soundEngine.ts";
+import * as things from "./things/thingSounds.ts";
+import * as eggs from "./world/easterEggSounds.ts";
+import * as town from "./world/townSounds.ts";
 
-type AudioParamEvent =
-  | { kind: "setValueAtTime"; value: number; time: number }
-  | { kind: "linearRampToValueAtTime"; value: number; time: number }
-  | { kind: "exponentialRampToValueAtTime"; value: number; time: number }
-  | { kind: "setTargetAtTime"; target: number; startTime: number; timeConstant: number }
-  | { kind: "cancelScheduledValues"; startTime: number };
-
-class FakeAudioParam {
-  value: number;
-  readonly events: AudioParamEvent[] = [];
-
-  constructor(initialValue: number) {
-    this.value = initialValue;
-  }
-
-  setValueAtTime(value: number, time: number): this {
-    this.events.push({ kind: "setValueAtTime", value, time });
+class FakeParam {
+  static glides = 0;
+  value = 0;
+  setValueAtTime(value: number): void {
+    if (!Number.isFinite(value)) throw new TypeError("A parameter needs a finite value");
     this.value = value;
-    return this;
   }
-
-  linearRampToValueAtTime(value: number, time: number): this {
-    this.events.push({ kind: "linearRampToValueAtTime", value, time });
+  linearRampToValueAtTime(value: number): void {
+    this.setValueAtTime(value);
+  }
+  exponentialRampToValueAtTime(value: number): void {
+    if (value === 0) throw new RangeError("An exponential ramp cannot reach zero");
+    this.setValueAtTime(value);
+  }
+  setTargetAtTime(value: number): void {
+    FakeParam.glides += 1;
     this.value = value;
-    return this;
   }
+  cancelScheduledValues(): void {}
+}
 
-  exponentialRampToValueAtTime(value: number, time: number): this {
-    this.events.push({ kind: "exponentialRampToValueAtTime", value, time });
-    this.value = value;
-    return this;
+class FakeNode {
+  readonly gain = new FakeParam();
+  readonly frequency = new FakeParam();
+  readonly pan = new FakeParam();
+  readonly Q = new FakeParam();
+  readonly playbackRate = new FakeParam();
+  readonly threshold = new FakeParam();
+  readonly knee = new FakeParam();
+  readonly ratio = new FakeParam();
+  readonly attack = new FakeParam();
+  readonly release = new FakeParam();
+  buffer: FakeBuffer | null = null;
+  loop = false;
+  isStopped = false;
+  offset = 0;
+  onended: (() => void) | null = null;
+  target: FakeNode | null = null;
+  connect(node: FakeNode): FakeNode {
+    this.target ??= node;
+    return node;
   }
-
-  setTargetAtTime(target: number, startTime: number, timeConstant: number): this {
-    this.events.push({ kind: "setTargetAtTime", target, startTime, timeConstant });
-    this.value = target;
-    return this;
+  disconnect(): void {}
+  startedAt = 0;
+  start(when = 0, offset = 0): void {
+    this.startedAt = when;
+    this.offset = offset;
   }
-
-  cancelScheduledValues(startTime: number): this {
-    this.events.push({ kind: "cancelScheduledValues", startTime });
-    return this;
+  stop(): void {
+    this.isStopped = true;
   }
 }
 
-class FakeAudioNode {
-  readonly connections: FakeAudioNode[] = [];
-  disconnectCount = 0;
-
-  connect<T extends FakeAudioNode>(destination: T): T {
-    this.connections.push(destination);
-    return destination;
-  }
-
-  disconnect(): void {
-    this.disconnectCount += 1;
-    this.connections.length = 0;
-  }
-}
-
-class FakeAudioBuffer {
-  readonly numberOfChannels: number;
-  readonly length: number;
-  readonly sampleRate: number;
+class FakeBuffer {
   readonly duration: number;
-  readonly #channels: Float32Array[];
-
-  constructor(numberOfChannels: number, length: number, sampleRate: number) {
-    this.numberOfChannels = numberOfChannels;
-    this.length = length;
+  data = new Float32Array();
+  readonly sampleRate: number;
+  constructor({ length, sampleRate }: AudioBufferOptions) {
     this.sampleRate = sampleRate;
     this.duration = length / sampleRate;
-    this.#channels = Array.from({ length: numberOfChannels }, () => new Float32Array(length));
   }
-
-  getChannelData(channel: number): Float32Array {
-    const data = this.#channels[channel];
-    if (!data) {
-      throw new RangeError(`Invalid channel index: ${String(channel)}`);
-    }
-    return data;
+  copyToChannel(data: Float32Array<ArrayBuffer>): void {
+    this.data = data;
   }
-}
-
-interface BufferStartCall {
-  when: number;
-  offset: number;
-  duration: number | undefined;
-}
-
-class FakeBufferSourceNode extends FakeAudioNode {
-  buffer: FakeAudioBuffer | null = null;
-  loop = false;
-  onended: (() => void) | null = null;
-  readonly playbackRate = new FakeAudioParam(1);
-  readonly detune = new FakeAudioParam(0);
-  readonly startCalls: BufferStartCall[] = [];
-  readonly stopCalls: Array<number | undefined> = [];
-
-  start(when = 0, offset = 0, duration?: number): void {
-    this.startCalls.push({ when, offset, duration });
+  getChannelData(): Float32Array {
+    return this.data;
   }
-
-  stop(when?: number): void {
-    this.stopCalls.push(when);
-  }
-}
-
-class FakeStereoPannerNode extends FakeAudioNode {
-  readonly pan = new FakeAudioParam(0);
-}
-
-class FakeGainNode extends FakeAudioNode {
-  readonly gain = new FakeAudioParam(1);
-}
-
-class FakeBiquadFilterNode extends FakeAudioNode {
-  type: BiquadFilterType = "lowpass";
-  readonly frequency = new FakeAudioParam(350);
-  readonly Q = new FakeAudioParam(1);
-  readonly gain = new FakeAudioParam(0);
-  readonly detune = new FakeAudioParam(0);
-}
-
-class FakeOscillatorNode extends FakeAudioNode {
-  type: OscillatorType = "sine";
-  readonly frequency = new FakeAudioParam(440);
-  readonly detune = new FakeAudioParam(0);
-  readonly startCalls: number[] = [];
-  readonly stopCalls: number[] = [];
-
-  start(when = 0): void {
-    this.startCalls.push(when);
-  }
-
-  stop(when = 0): void {
-    this.stopCalls.push(when);
-  }
-}
-
-class FakeDynamicsCompressorNode extends FakeAudioNode {
-  readonly threshold = new FakeAudioParam(-24);
-  readonly knee = new FakeAudioParam(30);
-  readonly ratio = new FakeAudioParam(12);
-  readonly attack = new FakeAudioParam(0.003);
-  readonly release = new FakeAudioParam(0.25);
-  readonly reduction = 0;
-}
-
-class FakeConvolverNode extends FakeAudioNode {
-  buffer: FakeAudioBuffer | null = null;
-  normalize = true;
 }
 
 class FakeAudioContext {
-  static instances: FakeAudioContext[] = [];
-
-  readonly sampleRate = 2000;
-  readonly options: AudioContextOptions | undefined;
+  static latest: FakeAudioContext;
+  state = "suspended";
   currentTime = 0;
-  state: AudioContextState = "running";
-  readonly destination = new FakeAudioNode();
-
-  readonly buffers: FakeAudioBuffer[] = [];
-  readonly bufferSources: FakeBufferSourceNode[] = [];
-  readonly gains: FakeGainNode[] = [];
-  readonly biquadFilters: FakeBiquadFilterNode[] = [];
-  readonly oscillators: FakeOscillatorNode[] = [];
-  readonly compressors: FakeDynamicsCompressorNode[] = [];
-  readonly convolvers: FakeConvolverNode[] = [];
-  readonly panners: FakeStereoPannerNode[] = [];
-
-  suspendCalls = 0;
-  resumeCalls = 0;
-  closeCalls = 0;
-  decodeCalls = 0;
-  decodeHandler: ((data: ArrayBuffer) => Promise<FakeAudioBuffer>) | null = null;
-
-  constructor(options?: AudioContextOptions) {
-    this.options = options;
-    FakeAudioContext.instances.push(this);
-  }
-
-  createBuffer(numberOfChannels: number, length: number, sampleRate: number): FakeAudioBuffer {
-    const buffer = new FakeAudioBuffer(numberOfChannels, length, sampleRate);
-    this.buffers.push(buffer);
-    return buffer;
-  }
-
-  createBufferSource(): FakeBufferSourceNode {
-    const node = new FakeBufferSourceNode();
-    this.bufferSources.push(node);
-    return node;
-  }
-
-  createGain(): FakeGainNode {
-    const node = new FakeGainNode();
-    this.gains.push(node);
-    return node;
-  }
-
-  createBiquadFilter(): FakeBiquadFilterNode {
-    const node = new FakeBiquadFilterNode();
-    this.biquadFilters.push(node);
-    return node;
-  }
-
-  createOscillator(): FakeOscillatorNode {
-    const node = new FakeOscillatorNode();
-    this.oscillators.push(node);
-    return node;
-  }
-
-  createDynamicsCompressor(): FakeDynamicsCompressorNode {
-    const node = new FakeDynamicsCompressorNode();
-    this.compressors.push(node);
-    return node;
-  }
-
-  createConvolver(): FakeConvolverNode {
-    const node = new FakeConvolverNode();
-    this.convolvers.push(node);
-    return node;
-  }
-
-  createStereoPanner(): FakeStereoPannerNode {
-    const node = new FakeStereoPannerNode();
-    this.panners.push(node);
-    return node;
-  }
-
-  decodeAudioData(data: ArrayBuffer): Promise<FakeAudioBuffer> {
-    this.decodeCalls += 1;
-    if (this.decodeHandler) {
-      return this.decodeHandler(data);
-    }
-    return Promise.reject(new Error("decodeAudioData disabled in default test stub"));
-  }
-
-  suspend(): Promise<void> {
-    this.suspendCalls += 1;
-    if (this.state !== "closed") {
-      this.state = "suspended";
-    }
-    return Promise.resolve();
-  }
-
-  resume(): Promise<void> {
-    this.resumeCalls += 1;
-    if (this.state !== "closed") {
-      this.state = "running";
-    }
-    return Promise.resolve();
-  }
-
-  close(): Promise<void> {
-    this.closeCalls += 1;
-    this.state = "closed";
-    return Promise.resolve();
-  }
-
-  totalCreatedNodes(): number {
-    return (
-      this.bufferSources.length +
-      this.gains.length +
-      this.biquadFilters.length +
-      this.oscillators.length +
-      this.compressors.length +
-      this.convolvers.length +
-      this.panners.length
-    );
-  }
-}
-
-type VisibilityListener = () => void;
-
-class FakeDocument {
-  hidden = false;
-  readonly #listeners = new Map<string, Set<VisibilityListener>>();
-
-  addEventListener(type: string, listener: VisibilityListener): void {
-    let group = this.#listeners.get(type);
-    if (!group) {
-      group = new Set();
-      this.#listeners.set(type, group);
-    }
-    group.add(listener);
-  }
-
-  removeEventListener(type: string, listener: VisibilityListener): void {
-    const group = this.#listeners.get(type);
-    if (group) {
-      group.delete(listener);
-    }
-  }
-
-  listenerCount(type: string): number {
-    const group = this.#listeners.get(type);
-    if (!group) {
-      return 0;
-    }
-    return group.size;
-  }
-
-  setVisibility(hidden: boolean): void {
-    this.hidden = hidden;
-    const group = this.#listeners.get("visibilitychange");
-    if (!group) {
-      return;
-    }
-    for (const listener of [...group]) {
-      listener();
-    }
-  }
-}
-
-class FakeWindow {
-  AudioContext: typeof FakeAudioContext = FakeAudioContext;
-  location = {
-    hostname: "localhost",
-    protocol: "http:",
-    host: "localhost:5173",
-    search: "",
-  };
-
-  setTimeout(handler: () => void, timeout?: number): ReturnType<typeof globalThis.setTimeout> {
-    return globalThis.setTimeout(handler, timeout);
-  }
-
-  clearTimeout(id: ReturnType<typeof globalThis.setTimeout>): void {
-    globalThis.clearTimeout(id);
-  }
-}
-
-function assertAllParamsValid(param: FakeAudioParam): void {
-  expect(Number.isFinite(param.value)).toBe(true);
-  let lastTime = -Infinity;
-  let lastPositiveReady = param.value > 0;
-  for (const event of param.events) {
-    if (event.kind === "setTargetAtTime") {
-      expect(Number.isFinite(event.target)).toBe(true);
-      expect(Number.isFinite(event.startTime)).toBe(true);
-      expect(Number.isFinite(event.timeConstant)).toBe(true);
-      expect(event.startTime).toBeGreaterThanOrEqual(0);
-      expect(event.timeConstant).toBeGreaterThan(0);
-      expect(event.startTime).toBeGreaterThanOrEqual(lastTime);
-      lastTime = event.startTime;
-      lastPositiveReady = event.target > 0;
-    } else if (event.kind === "cancelScheduledValues") {
-      expect(Number.isFinite(event.startTime)).toBe(true);
-      expect(event.startTime).toBeGreaterThanOrEqual(0);
-      lastTime = event.startTime;
-    } else {
-      expect(Number.isFinite(event.value)).toBe(true);
-      expect(Number.isFinite(event.time)).toBe(true);
-      expect(event.time).toBeGreaterThanOrEqual(0);
-      expect(event.time).toBeGreaterThanOrEqual(lastTime);
-      if (event.kind === "exponentialRampToValueAtTime") {
-        expect(event.value).toBeGreaterThan(0);
-        expect(lastPositiveReady).toBe(true);
-      }
-      lastTime = event.time;
-      lastPositiveReady = event.value > 0;
-    }
-  }
-}
-
-function settledValue(param: FakeAudioParam): number {
-  let timeline: Array<{ time: number; value: number }> = [];
-  for (const event of param.events) {
-    if (event.kind === "cancelScheduledValues") {
-      timeline = timeline.filter((scheduled) => scheduled.time < event.startTime);
-    } else if (event.kind === "setTargetAtTime") {
-      timeline.push({ time: event.startTime, value: event.target });
-    } else {
-      timeline.push({ time: event.time, value: event.value });
-    }
-  }
-  return timeline.reduce((last, next) => (next.time >= last.time ? next : last)).value;
-}
-
-function reachesTarget(
-  start: FakeAudioNode,
-  target: FakeAudioNode,
-  visited = new Set<FakeAudioNode>(),
-): boolean {
-  if (start === target) return true;
-  if (visited.has(start)) return false;
-  visited.add(start);
-  for (const next of start.connections) {
-    if (reachesTarget(next, target, visited)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function getUnlockedContext(): FakeAudioContext {
-  const ctx = FakeAudioContext.instances[0];
-  if (!ctx) {
-    throw new Error("Expected FakeAudioContext instance to be created");
-  }
-  return ctx;
-}
-
-function getMasterGain(ctx: FakeAudioContext): FakeGainNode {
-  const gain = ctx.gains[0];
-  if (!gain) {
-    throw new Error("Expected master GainNode");
-  }
-  return gain;
-}
-
-function getVinylGain(ctx: FakeAudioContext): FakeGainNode {
-  const gain = ctx.gains[6];
-  if (!gain) {
-    throw new Error("Expected vinyl GainNode");
-  }
-  return gain;
-}
-
-function getRainGain(ctx: FakeAudioContext): FakeGainNode {
-  const gain = ctx.gains[9];
-  if (!gain) {
-    throw new Error("Expected rain GainNode");
-  }
-  return gain;
-}
-
-async function flushMicrotasks(): Promise<void> {
-  for (let i = 0; i < 6; i += 1) {
-    await Promise.resolve();
-  }
-}
-
-class FakePressedRecord extends FakeAudioBuffer {
-  constructor({ length, numberOfChannels, sampleRate }: Required<AudioBufferOptions>) {
-    super(numberOfChannels, length, sampleRate);
-  }
-
-  copyToChannel(samples: Float32Array, channel: number): void {
-    this.getChannelData(channel).set(samples);
-  }
-}
-
-class FakeRecordWorker {
-  static instances: FakeRecordWorker[] = [];
-
-  trackId = "";
-  isTerminated = false;
-  onmessage: ((event: { readonly data: readonly Float32Array[] }) => void) | null = null;
-  onerror: (() => void) | null = null;
-
+  readonly sampleRate = 48000;
+  readonly destination = new FakeNode();
+  readonly sources: FakeNode[] = [];
+  nodeCount = 0;
   constructor() {
-    FakeRecordWorker.instances.push(this);
+    FakeAudioContext.latest = this;
   }
-
-  postMessage(trackId: string): void {
-    this.trackId = trackId;
-  }
-
-  terminate(): void {
-    this.isTerminated = true;
-  }
-
-  async deliver(): Promise<void> {
-    this.onmessage!({ data: [new Float32Array(3200), new Float32Array(3200)] });
-    await flushMicrotasks();
-  }
-
-  async fail(): Promise<void> {
-    this.onerror!();
-    await flushMicrotasks();
-  }
-}
-
-function getSpinningRecords(ctx: FakeAudioContext): FakeBufferSourceNode[] {
-  return ctx.bufferSources.filter(({ buffer, stopCalls }) => buffer?.sampleRate === 32000 && stopCalls.length === 0);
-}
-
-function installSampleLoaderMock(): {
-  readonly requestedUrls: string[];
-  readonly decodedBuffers: Map<string, FakeAudioBuffer>;
-} {
-  const requestedUrls: string[] = [];
-  const decodedBuffers = new Map<string, FakeAudioBuffer>();
-  const urlByBuffer = new Map<ArrayBuffer, string>();
-
-  const mockFetch = vi.fn((input: string | URL | Request) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    requestedUrls.push(url);
-    const raw = new ArrayBuffer(16);
-    urlByBuffer.set(raw, url);
-    return Promise.resolve({
-      ok: true,
-      status: 200,
-      arrayBuffer: () => Promise.resolve(raw),
-    } as Response);
-  });
-
-  vi.stubGlobal("fetch", mockFetch);
-
-  const attachDecode = (ctx: FakeAudioContext): void => {
-    ctx.decodeHandler = (data: ArrayBuffer) => {
-      const url = urlByBuffer.get(data) ?? "unknown";
-      const durationSec = url.includes("rain_asmr")
-        ? 10
-        : url.includes("thunder_")
-          ? 6
-          : 0.095;
-      const buf = new FakeAudioBuffer(2, Math.max(1, Math.round(ctx.sampleRate * durationSec)), ctx.sampleRate);
-      decodedBuffers.set(url, buf);
-      return Promise.resolve(buf);
-    };
+  createNode = (): FakeNode => {
+    this.nodeCount += 1;
+    return new FakeNode();
   };
-
-  const origCreate = FakeAudioContext.prototype.decodeAudioData;
-  vi.spyOn(FakeAudioContext.prototype, "decodeAudioData").mockImplementation(function (
-    this: FakeAudioContext,
-    data: ArrayBuffer,
-  ) {
-    if (!this.decodeHandler) {
-      attachDecode(this);
-    }
-    return origCreate.call(this, data);
-  });
-
-  return { requestedUrls, decodedBuffers };
+  createGain = this.createNode;
+  createBiquadFilter = this.createNode;
+  createStereoPanner = this.createNode;
+  createDynamicsCompressor = this.createNode;
+  createConvolver = this.createNode;
+  createOscillator(): FakeNode {
+    return this.createBufferSource();
+  }
+  createBuffer(numberOfChannels: number, length: number, sampleRate: number): FakeBuffer {
+    return new FakeBuffer({ numberOfChannels, length, sampleRate });
+  }
+  createBufferSource(): FakeNode {
+    const source = this.createNode();
+    this.sources.push(source);
+    return source;
+  }
+  async resume(): Promise<void> {
+    this.state = "running";
+  }
+  async suspend(): Promise<void> {
+    this.state = "suspended";
+  }
+  async close(): Promise<void> {
+    this.state = "closed";
+  }
+  levelOf(source: FakeNode): number {
+    return source.target!.target!.gain.value;
+  }
+  get playing(): FakeNode[] {
+    return this.sources.filter((source) => !source.isStopped);
+  }
 }
+
+const QUIET_DAY: Surroundings = { isSheltered: false, hush: 0, rain: 0, day: 1, car: null, fire: null, workstation: null };
+const HALL_ONLY = {
+  width: 1000,
+  height: 300,
+  hallwayRect: { x: 0, y: 0, w: 1000, h: 300 },
+  rooms: [],
+  zones: [],
+  newRoomDoor: { rect: { x: 900, y: 0, w: 100, h: 100 } },
+} as unknown as Parameters<OfficeSoundEngine["setLayout"]>[0];
+
+const FAR_ROOM = {
+  rect: { x: 0, y: -900, w: 100, h: 100 },
+  doorRect: { x: 40, y: -800, w: 20, h: 0 },
+} as unknown as Parameters<OfficeSoundEngine["setLayout"]>[0]["rooms"][number];
+
+function start({ isUnlocked = true } = {}) {
+  const orders: SynthOrder[] = [];
+  let deliver: (result: SynthResult) => void = () => undefined;
+  const dispose = vi.fn();
+  const engine = new OfficeSoundEngine((onResult) => {
+    deliver = onResult;
+    return { order: (order) => orders.push(order), dispose };
+  });
+  engine.setLayout(HALL_ONLY);
+  engine.listenFrom({ x: 5, z: 5, yaw: 0 });
+  const deliverSounds = () => {
+    deliver({ kind: "echo", channels: [new Float32Array(100), new Float32Array(100)] });
+    for (const name of SOUND_NAMES) {
+      deliver({ kind: "sound", name, takes: Array.from({ length: SOUNDS[name].variants }, () => new Float32Array(3200)) });
+    }
+  };
+  if (isUnlocked) {
+    engine.unlock();
+    deliverSounds();
+  }
+  return { engine, orders, dispose, deliverSounds, deliver: (result: SynthResult) => deliver(result), ctx: () => FakeAudioContext.latest };
+}
+
+let isHidden = false;
+let visibilityListener: () => void = () => undefined;
+
+beforeEach(() => {
+  isHidden = false;
+  const saved = new Map<string, string>();
+  vi.stubGlobal("window", { AudioContext: FakeAudioContext });
+  vi.stubGlobal("AudioBuffer", FakeBuffer);
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => saved.set(key, value),
+  });
+  vi.stubGlobal("document", {
+    get hidden() {
+      return isHidden;
+    },
+    addEventListener: (_type: string, listener: () => void) => {
+      visibilityListener = listener;
+    },
+    removeEventListener: () => {
+      visibilityListener = () => undefined;
+    },
+  });
+});
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("OfficeSoundEngine", () => {
-  let fakeDocument: FakeDocument;
-  let fakeWindow: FakeWindow;
-
-  beforeEach(() => {
-    vi.useFakeTimers();
-    FakeAudioContext.instances = [];
-    FakeRecordWorker.instances = [];
-    vi.stubGlobal("Worker", FakeRecordWorker);
-    vi.stubGlobal("AudioBuffer", FakePressedRecord);
-    fakeDocument = new FakeDocument();
-    fakeWindow = new FakeWindow();
-    vi.stubGlobal("document", fakeDocument);
-    vi.stubGlobal("window", fakeWindow);
-
-    let seed = 0x12345678;
-    vi.spyOn(Math, "random").mockImplementation(() => {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      return seed / 0x100000000;
-    });
+  it("touches no audio before the first gesture and stays quiet until the sounds are synthesized", () => {
+    const { engine, orders, deliverSounds, ctx } = start({ isUnlocked: false });
+    engine.cue("key");
+    expect(orders).toEqual([]);
+    engine.unlock();
+    engine.cue("key");
+    expect(orders).toEqual([{ kind: "sounds" }]);
+    expect(ctx().sources).toHaveLength(0);
+    deliverSounds();
+    engine.cue("key");
+    expect(ctx().sources).toHaveLength(1);
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
+  it("builds nothing for sounds that are out of earshot", () => {
+    const { engine, ctx } = start();
+    const before = ctx().nodeCount;
+    engine.cue("key", { at: { x: 5 + SOUNDS.key.reach + 1, z: 5 } });
+    expect(ctx().nodeCount).toBe(before);
+  });
+
+  it("reuses its voices instead of building a chain for every click", () => {
+    const { engine, ctx } = start();
+    engine.cue("key");
+    ctx().sources[0]!.onended!();
+    const before = ctx().nodeCount;
+    for (let i = 0; i < 200; i += 1) {
+      ctx().currentTime += 0.2;
+      engine.cue("key");
+      ctx().sources.at(-1)!.onended!();
+    }
+    expect(ctx().nodeCount - before).toBe(200);
+  });
+
+  it("gives a crowded moment to the loudest sounds", () => {
+    const { engine, ctx } = start();
+    for (let i = 0; i < 60; i += 1) engine.cue("chess", { at: { x: 9, z: 5 } });
+    const crowded = ctx().sources.length;
+    expect(crowded).toBeLessThanOrEqual(24);
+    engine.cue("slotJackpot");
+    expect(ctx().sources).toHaveLength(crowded + 1);
+    expect(ctx().playing).toHaveLength(crowded);
+  });
+
+  it("keeps a crowd as loud as one person and drops the steps nobody could tell apart", () => {
+    const measureCrowd = (walkers: readonly number[]) => {
+      const { engine, ctx } = start();
+      const levels: number[] = [];
+      for (let step = 0; step < 100; step += 1) {
+        ctx().currentTime += 0.2;
+        for (const distance of walkers) {
+          const before = ctx().sources.length;
+          engine.playStep({ x: 5 + distance, z: 5 }, "stone");
+          if (ctx().sources.length > before) levels.push(ctx().levelOf(ctx().sources.at(-1)!));
+          ctx().sources.at(-1)!.onended!();
+        }
+      }
+      return { count: levels.length, power: levels.reduce((sum, level) => sum + level ** 2, 0) };
+    };
+    const alone = measureCrowd([0]);
+    const crowd = measureCrowd([0, 0, 0, 0, 0, 0]);
+    const withDistant = measureCrowd([0, 8, 8, 8]);
+    expect(alone.count).toBe(100);
+    expect(crowd.power).toBeLessThan(alone.power * 3);
+    expect(withDistant.count).toBeLessThan(110);
+    expect(measureCrowd([8]).count).toBe(100);
+  });
+
+  it("never plays the same take twice in a row", () => {
+    const { engine, ctx } = start();
+    for (let i = 0; i < 100; i += 1) {
+      ctx().currentTime += 0.2;
+      engine.cue("key");
+      ctx().sources.at(-1)!.onended!();
+    }
+    const takes = ctx().sources.map((source) => source.buffer);
+    expect(takes.some((take, index) => index > 0 && take === takes[index - 1])).toBe(false);
+    expect(new Set(takes).size).toBe(SOUNDS.key.variants);
+  });
+
+  it("keeps a dragged mop from stuttering", () => {
+    const { engine, ctx } = start();
+    engine.cue("mop");
+    ctx().currentTime = 0.06;
+    engine.cue("mop");
+    expect(ctx().sources).toHaveLength(1);
+    ctx().currentTime = 0.4;
+    engine.cue("mop");
+    expect(ctx().sources).toHaveLength(2);
+  });
+
+  it("plays music in tune and lets ordinary sounds vary", () => {
+    const { engine, ctx } = start();
+    engine.cue("hit", { semitones: 12 });
+    expect(ctx().sources[0]!.playbackRate.value).toBe(2);
+    for (let i = 0; i < 5; i += 1) engine.cue("chess");
+    expect(new Set(ctx().sources.slice(1).map((source) => source.playbackRate.value)).size).toBe(5);
+  });
+
+  it("sleeps while muted or hidden and does not pile up sounds for later", () => {
+    const { engine, ctx } = start();
+    engine.setMuted(true);
+    expect(ctx().state).toBe("suspended");
+    engine.cue("key");
+    engine.setMuted(false);
+    expect(ctx().state).toBe("running");
+    isHidden = true;
+    visibilityListener();
+    engine.cue("key");
+    expect(ctx().state).toBe("suspended");
+    isHidden = false;
+    visibilityListener();
+    expect(ctx().state).toBe("running");
+    expect(ctx().sources).toHaveLength(0);
+  });
+
+  it("orders each ambience once, starts it when it arrives and stops it when it is over", () => {
+    const { engine, orders, deliver, ctx } = start();
+    const byTheFire = { ...QUIET_DAY, rain: 0.2, day: 0.3, fire: { x: 6, z: 5 } };
+    engine.updateSurroundings(byTheFire);
+    engine.updateSurroundings(byTheFire);
+    expect(orders.filter((order) => order.kind === "ambience" && order.name === "hearth")).toHaveLength(1);
+    deliver({ kind: "ambience", name: "hearth", channels: [new Float32Array(3200)] });
+    engine.updateSurroundings(byTheFire);
+    engine.updateSurroundings(byTheFire);
+    const loops = ctx().sources.filter((source) => source.loop);
+    expect(loops).toHaveLength(1);
+    engine.updateSurroundings({ ...byTheFire, fire: null });
+    expect(loops[0]!.isStopped).toBe(true);
+  });
+
+  it("follows the listener past a crackling fire and costs nothing while they stand still", () => {
+    const { engine, deliver } = start();
+    const byTheFire = { ...QUIET_DAY, rain: 0.7, fire: { x: 6, z: 5 } };
+    engine.updateSurroundings(byTheFire);
+    deliver({ kind: "ambience", name: "hearth", channels: [new Float32Array(3200)] });
+    engine.updateSurroundings(byTheFire);
+    const settled = FakeParam.glides;
+    engine.updateSurroundings(byTheFire);
+    expect(FakeParam.glides).toBe(settled);
+    engine.listenFrom({ x: 9, z: 5, yaw: 0 });
+    engine.updateSurroundings(byTheFire);
+    expect(FakeParam.glides).toBeGreaterThan(settled);
+  });
+
+  it("plays the record chosen last, even if an earlier one arrives after it", () => {
+    const { engine, orders, deliver, ctx } = start();
+    const at = { x: 5, z: 5 };
+    const record = (length: number) => [new Float32Array(length), new Float32Array(length)];
+    engine.setJukebox({ track: "funk_jam", at });
+    engine.setJukebox({ track: "bossa_cafe", at });
+    expect(orders.slice(1)).toEqual([
+      { kind: "track", name: "funk_jam", layer: "record" },
+      { kind: "track", name: "bossa_cafe", layer: "record" },
+    ]);
+    deliver({ kind: "track", name: "bossa_cafe", layer: "record", channels: record(6400) });
+    deliver({ kind: "track", name: "funk_jam", layer: "record", channels: record(3200) });
+    const loops = ctx().playing.filter((source) => source.loop);
+    expect(loops).toHaveLength(1);
+    expect(loops[0]!.buffer!.data).toHaveLength(6400);
+    engine.setJukebox(null);
+    expect(ctx().playing).toHaveLength(0);
+  });
+
+  it("hardens the record as rooms open and lets go when they close, without lifting the needle", () => {
+    const { engine, orders, deliver, ctx } = start();
+    const layersOf = () => orders.flatMap((order) => (order.kind === "track" ? [order.layer] : []));
+    const openRooms = (count: number) => {
+      engine.setLayout({ ...HALL_ONLY, rooms: Array.from({ length: count }, () => FAR_ROOM) });
+      engine.updateSurroundings(QUIET_DAY);
+    };
+    engine.setJukebox({ track: "jazz_blues", at: { x: 5, z: 5 } });
+    openRooms(4);
+    deliver({ kind: "track", name: "jazz_blues", layer: "record", channels: [new Float32Array(64000), new Float32Array(64000)] });
+    expect(layersOf()).toEqual(["record"]);
+    openRooms(30);
+    openRooms(30);
+    expect(layersOf()).toEqual(["record", ...TENSION_LAYER_NAMES]);
+    ctx().currentTime = 7.3;
+    for (const layer of TENSION_LAYER_NAMES) {
+      deliver({ kind: "track", name: "jazz_blues", layer, channels: [new Float32Array(16000)] });
+    }
+    const [record, ...layers] = ctx().playing.filter((source) => source.loop);
+    expect(layers).toHaveLength(TENSION_LAYER_NAMES.length);
+    for (const layer of layers) {
+      expect((record!.offset + layer.startedAt - record!.startedAt - layer.offset) % 0.5).toBeCloseTo(0, 6);
+    }
+    openRooms(2);
+    expect(ctx().playing.filter((source) => source.loop)).toEqual([record]);
+  });
+
+  it("starts a record that was already spinning before the first gesture", () => {
+    const { engine, orders } = start({ isUnlocked: false });
+    engine.setJukebox({ track: "jazz_blues", at: { x: 5, z: 5 } });
+    engine.unlock();
+    expect(orders).toEqual([{ kind: "sounds" }, { kind: "track", name: "jazz_blues", layer: "record" }]);
+  });
+
+  it("keeps everybody at the same place of the record", () => {
+    vi.useFakeTimers({ now: 1_000_000_500 });
+    const { engine, deliver, ctx } = start();
+    engine.setJukebox({ track: "lofi_chill", at: { x: 5, z: 5 } });
+    deliver({ kind: "track", name: "lofi_chill", layer: "record", channels: [new Float32Array(32000 * 40), new Float32Array(32000 * 40)] });
+    const [record] = ctx().sources;
+    expect(record!.offset - record!.startedAt).toBeCloseTo(0.5, 5);
     vi.useRealTimers();
   });
 
-  it("does no sound synthesis of its own at the first key press, and starts each sound once its noise arrives", () => {
-    const orders: DeliverNoise[] = [];
-    const engine = new OfficeSoundEngine((_sampleRate, deliver) => orders.push(deliver));
-    engine.syncVinylState(true);
+  it("has the sounds and the record on their way before the first click", () => {
+    const { engine, orders, ctx } = start({ isUnlocked: false });
+    engine.warmUp();
+    engine.setJukebox({ track: "jazz_blues", at: { x: 5, z: 5 } });
+    const early = [{ kind: "sounds" }, { kind: "track", name: "jazz_blues", layer: "record" }];
+    expect(orders).toEqual(early);
     engine.unlock();
-    const ctx = getUnlockedContext();
-    expect(ctx.buffers).toHaveLength(0);
-    engine.playFootstep("stone");
-    expect(ctx.bufferSources).toHaveLength(0);
-
-    const [deliver] = orders as [DeliverNoise];
-    const delivered: (() => void)[] = [];
-    makeNoise(ctx.sampleRate, (name, channels) => delivered.push(() => deliver(name, channels)));
-    delivered.shift()!();
-    engine.playFootstep("stone");
-    expect(ctx.bufferSources.length).toBeGreaterThan(0);
-    expect(ctx.bufferSources.some(({ loop }) => loop)).toBe(false);
-    for (const arrive of delivered) arrive();
-    expect(ctx.bufferSources.some(({ loop }) => loop)).toBe(true);
-
-    engine.dispose();
-    const made = ctx.buffers.length;
-    delivered.at(-1)!();
-    expect(ctx.buffers).toHaveLength(made);
+    expect(orders).toEqual(early);
+    expect(ctx().sources).toHaveLength(0);
   });
 
-  describe("saved master volume", () => {
-    beforeEach(() => {
-      const saved = new Map<string, string>();
-      vi.stubGlobal("localStorage", {
-        getItem: (key: string) => saved.get(key) ?? null,
-        setItem: (key: string, value: string) => saved.set(key, value),
-      });
-    });
-
-    const reopenOfficeWithMaster = (master: number): OfficeSoundEngine => {
-      new OfficeSoundEngine().setMixerVolumes({ master });
-      return new OfficeSoundEngine();
-    };
-
-    it("stays muted after reopening the office until unmuted, then plays at the saved volume", () => {
-      reopenOfficeWithMaster(0.08).setMuted(true);
-      const engine = new OfficeSoundEngine();
-      expect(engine.isMuted()).toBe(true);
-      engine.unlock();
-      const ctx = getUnlockedContext();
-      expect(ctx.state).toBe("suspended");
-      expect(settledValue(getMasterGain(ctx).gain)).toBeCloseTo(0.0001, 6);
-
-      engine.setMuted(false);
-      expect(ctx.state).toBe("running");
-      expect(settledValue(getMasterGain(ctx).gain)).toBeCloseTo(0.068, 6);
-      expect(new OfficeSoundEngine().isMuted()).toBe(false);
-    });
-
-    it("keeps speech played outside the mixer at the master volume and silent while muted", () => {
-      const engine = reopenOfficeWithMaster(0.08);
-      const heard: number[] = [];
-      const stopFollowing = engine.followMasterVolume((volume) => heard.push(volume));
-      engine.setMixerVolumes({ master: 0.5 });
-      engine.setMuted(true);
-      engine.setMixerVolumes({ master: 0.3 });
-      engine.setMuted(false);
-      stopFollowing();
-      engine.setMixerVolumes({ master: 1 });
-      expect(heard).toEqual([0.08, 0.5, 0, 0, 0.3]);
-    });
-
-    it.each([
-      { master: 0.08, gain: 0.068 },
-      { master: 0, gain: 0.0001 },
-      { master: 1, gain: 0.85 },
-    ])("plays at saved master $master from the first sound after reopening the office", ({ master, gain }) => {
-      const engine = reopenOfficeWithMaster(master);
-      engine.unlock();
-      expect(engine.getMixerVolumes().master).toBe(master);
-      expect(settledValue(getMasterGain(getUnlockedContext()).gain)).toBeCloseTo(gain, 6);
-    });
-
-    it("keeps the saved volume when the office opens muted or in a background tab", () => {
-      const engine = reopenOfficeWithMaster(0.08);
-      engine.setMuted(true);
-      fakeDocument.setVisibility(true);
-      engine.unlock();
-      const { gain } = getMasterGain(getUnlockedContext());
-      expect(settledValue(gain)).toBeCloseTo(0.0001, 6);
-
-      fakeDocument.setVisibility(false);
-      expect(settledValue(gain)).toBeCloseTo(0.0001, 6);
-      engine.setMuted(false);
-      expect(settledValue(gain)).toBeCloseTo(0.068, 6);
-
-      fakeDocument.setVisibility(true);
-      expect(settledValue(gain)).toBeCloseTo(0.0001, 6);
-      fakeDocument.setVisibility(false);
-      expect(settledValue(gain)).toBeCloseTo(0.068, 6);
-    });
-
-    it("settles on the slider value when it moves during the fade-in", () => {
-      const engine = reopenOfficeWithMaster(0.08);
-      engine.unlock();
-      const ctx = getUnlockedContext();
-      ctx.currentTime = 0.2;
-      engine.setMixerVolumes({ master: 0.5 });
-      expect(settledValue(getMasterGain(ctx).gain)).toBeCloseTo(0.425, 6);
-    });
-  });
-
-  it("comes back without a pop after the sound was off or the tab was hidden", () => {
-    const engine = new OfficeSoundEngine();
-    engine.unlock();
-    const ctx = getUnlockedContext();
-    const { gain } = getMasterGain(ctx);
-    const expectFadeIn = () => {
-      const [start, ramp] = gain.events.slice(-2);
-      expect(start).toEqual({ kind: "setValueAtTime", value: 0.0001, time: ctx.currentTime });
-      expect(ramp).toMatchObject({ kind: "linearRampToValueAtTime", value: 0.85 });
-      expect((ramp as { time: number }).time).toBeGreaterThan(ctx.currentTime + 0.1);
-    };
-    ctx.currentTime = 1;
+  it("synthesizes nothing while muted and catches up when the sound comes back", () => {
+    const { engine, orders } = start({ isUnlocked: false });
     engine.setMuted(true);
-    engine.setMuted(false);
-    expectFadeIn();
-    ctx.currentTime = 2;
-    fakeDocument.setVisibility(true);
-    fakeDocument.setVisibility(false);
-    expectFadeIn();
-  });
-
-  it("has no click where a looping noise starts over", () => {
-    makeNoise(2000, (name, channels) => {
-      if (name === "echo") return;
-      for (const channel of channels) {
-        const steps = channel.slice(1).map((sample, i) => sample - channel[i]!);
-        const usualStep = Math.hypot(...steps) / Math.sqrt(steps.length);
-        expect(Math.abs(channel.at(-1)! - channel[0]!)).toBeLessThan(usualStep * 6);
-      }
-    });
-  });
-
-  it.each<{ readonly name: string; readonly start: (engine: OfficeSoundEngine) => void; readonly end: (engine: OfficeSoundEngine) => void }>([
-    { name: "traffic", start: (engine) => engine.updateTraffic(8, 1.5), end: (engine) => engine.updateTraffic(8, 10) },
-    { name: "the murmur of agents", start: (engine) => engine.updateOfficeMurmur(4, 4), end: (engine) => engine.updateOfficeMurmur(0, 20) },
-    { name: "rain with thunder", start: (engine) => engine.updateRain(0.9), end: (engine) => engine.updateRain(0) },
-    { name: "a fireplace", start: (engine) => engine.updateFireplace(0.8), end: (engine) => engine.updateFireplace(0) },
-    { name: "a record", start: (engine) => engine.playVinylToggle(true), end: (engine) => engine.playVinylToggle(false) },
-    { name: "a park by day", start: (engine) => engine.updateNature(1, 0, 0), end: (engine) => engine.updateNature(1, 1, 99) },
-  ])("$name is heard while it is there, and nothing of it runs on when it ends, is muted, hidden or closed", ({ start, end }) => {
-    const engine = new OfficeSoundEngine();
     engine.unlock();
-    const ctx = getUnlockedContext();
-    const running = () => [...ctx.bufferSources.filter(({ loop }) => loop), ...ctx.oscillators].filter(({ stopCalls }) => stopCalls.length === 0);
-    const expectSilence = () => {
-      vi.advanceTimersByTime(1000);
-      expect(running()).toEqual([]);
-      const made = ctx.totalCreatedNodes();
-      vi.advanceTimersByTime(60_000);
-      expect(ctx.totalCreatedNodes()).toBe(made);
+    engine.updateSurroundings({ ...QUIET_DAY, rain: 0.7 });
+    expect(orders).toEqual([]);
+    engine.setMuted(false);
+    expect(orders).toEqual([{ kind: "sounds" }]);
+  });
+
+  it("changes the rain in the open for the rain on the roof at the door", () => {
+    const { engine, deliver, ctx } = start();
+    const rainy = { ...QUIET_DAY, rain: 0.7 };
+    const listenAt = (x: number, isSheltered: boolean) => {
+      engine.listenFrom({ x, z: 5, yaw: 0 });
+      engine.updateSurroundings({ ...rainy, isSheltered });
+      return ctx().playing.filter((source) => source.loop).map((source) => source.buffer!.data.length);
     };
-    const expectSound = () => {
-      start(engine);
-      expect(running().length).toBeGreaterThan(0);
-      expect(running().every((source) => reachesTarget(source, ctx.destination))).toBe(true);
-    };
-    expectSound();
-    end(engine);
-    expectSilence();
-    expectSound();
-    fakeDocument.setVisibility(true);
-    expectSilence();
-    fakeDocument.setVisibility(false);
-    expectSound();
+    listenAt(5, false);
+    listenAt(90, false);
+    deliver({ kind: "ambience", name: "rain", channels: [new Float32Array(100)] });
+    deliver({ kind: "ambience", name: "rainInside", channels: [new Float32Array(200)] });
+    expect(listenAt(90, false)).toEqual([100]);
+    expect(listenAt(5, false)).toEqual([200]);
+    expect(listenAt(90, false)).toEqual([100]);
+    expect(listenAt(90, true)).toEqual([200]);
+  });
+
+  it("plays every live sound with sane values and only while it can be heard", () => {
+    const rings = [things, town, eggs].flatMap((sounds) => Object.values(sounds)).filter((sound) => typeof sound === "function" && sound.length === 2) as Ring[];
+    const { engine, ctx } = start();
+    for (const ring of [...rings, things.touch("glass"), things.catchIn(3), things.DRINKS.soda, things.DRINKS.coffee]) {
+      const before = ctx().sources.length;
+      engine.at({ x: 6, z: 5 }).play(ring);
+      expect(ctx().sources.length).toBeGreaterThan(before);
+    }
+    const before = ctx().nodeCount;
+    engine.at({ x: 60, z: 5 }).play(things.POP);
     engine.setMuted(true);
-    expectSilence();
-    engine.setMuted(false);
-    expectSound();
+    engine.play(things.POP);
+    expect(ctx().nodeCount).toBe(before);
+  });
+
+  it("muffles whatever still rings when the listener walks out, and clears it up when they come back", () => {
+    const { engine, ctx } = start();
+    const hearAt = (x: number) => {
+      engine.listenFrom({ x, z: 5, yaw: 0 });
+      engine.updateSurroundings(QUIET_DAY);
+      return { cutoff: source.target!.frequency.value, gain: ctx().levelOf(source) };
+    };
+    const source = new FakeNode();
+    const channel = engine.open({ at: { x: 38, z: 5 }, reach: 60 })!;
+    source.connect(channel.input as unknown as FakeNode);
+    const inside = hearAt(38);
+    const outside = hearAt(42);
+    expect(outside.gain).toBeLessThan(inside.gain / 2);
+    expect(outside.cutoff).toBeLessThan(inside.cutoff / 5);
+    expect(hearAt(38)).toEqual(inside);
+    channel.close();
+    hearAt(42);
+    expect(ctx().levelOf(source)).toBe(inside.gain);
+  });
+
+  it("lets the town fall silent under a full hush", () => {
+    const listenThrough = (hush: number) => {
+      const { engine, deliver, ctx } = start();
+      const outside = { ...QUIET_DAY, hush, car: { x: 95, z: 5 } };
+      engine.listenFrom({ x: 90, z: 5, yaw: 0 });
+      engine.updateSurroundings(outside);
+      for (const name of ["breeze", "car"] as const) deliver({ kind: "ambience", name, channels: [new Float32Array(100)] });
+      for (let i = 0; i < 100; i += 1) {
+        ctx().currentTime += 1;
+        engine.updateSurroundings(outside);
+      }
+      return ctx().sources.length;
+    };
+    expect(listenThrough(0)).toBeGreaterThan(5);
+    expect(listenThrough(1)).toBe(0);
+  });
+
+  it("rolls thunder only in a real storm", () => {
+    const { engine, ctx } = start();
+    const listenFor = (rain: number) => {
+      const before = ctx().sources.length;
+      for (let second = 0; second < 60; second += 1) {
+        ctx().currentTime += 1;
+        engine.updateSurroundings({ ...QUIET_DAY, rain });
+        for (const source of ctx().sources) source.onended?.();
+      }
+      return ctx().sources.length - before;
+    };
+    expect(listenFor(0.32)).toBe(0);
+    expect(listenFor(0.9)).toBeGreaterThan(0);
+  });
+
+  it("remembers the mixer, tells its followers and releases everything on dispose", () => {
+    const { engine, dispose, ctx } = start();
+    const heard: number[] = [];
+    engine.followMasterVolume((volume) => heard.push(volume));
+    engine.setMixerVolumes({ master: 0.4, sfx: 7 });
+    engine.setMuted(true);
+    expect(heard).toEqual([1, 0.4, 0]);
+    expect(engine.getMixerVolumes()).toEqual({ master: 0.4, weather: 0.37, music: 0.85, sfx: 1 });
+    expect(new OfficeSoundEngine().getMixerVolumes().master).toBe(0.4);
     engine.dispose();
-    expectSilence();
-    expect(ctx.state).toBe("closed");
-    expect(fakeDocument.listenerCount("visibilitychange")).toBe(0);
-  });
-
-  describe("the sounds of things", () => {
-    const triggers: ReadonlyArray<{
-      readonly name: string;
-      readonly invoke: (engine: OfficeSoundEngine) => void;
-    }> = [
-      {
-        name: "playFootstep(wood)",
-        invoke: (engine) => engine.playFootstep("wood"),
-      },
-      {
-        name: "playFootstep(stone)",
-        invoke: (engine) => engine.playFootstep("stone"),
-      },
-      {
-        name: "playSitSound",
-        invoke: (engine) => engine.playSitSound(),
-      },
-      {
-        name: "playStandSound",
-        invoke: (engine) => engine.playStandSound(),
-      },
-      {
-        name: "playKeyClick(key)",
-        invoke: (engine) => engine.playKeyClick(0.85, "key"),
-      },
-      {
-        name: "playKeyClick(space)",
-        invoke: (engine) => engine.playKeyClick(0.9, "space"),
-      },
-      {
-        name: "playKeyClick(enter)",
-        invoke: (engine) => engine.playKeyClick(0.9, "enter"),
-      },
-      {
-        name: "playKeyClick(mouse)",
-        invoke: (engine) => engine.playKeyClick(0.9, "mouse"),
-      },
-      {
-        name: "playUserTypeSound",
-        invoke: (engine) => engine.playUserTypeSound(0.9),
-      },
-      {
-        name: "playShoutPop",
-        invoke: (engine) => engine.playShoutPop(),
-      },
-      {
-        name: "playTeleportSound",
-        invoke: (engine) => engine.playTeleportSound(),
-      },
-      {
-        name: "playErrorSparkSound",
-        invoke: (engine) => engine.playErrorSparkSound(0.75),
-      },
-      {
-        name: "playSlotSpinStart",
-        invoke: (engine) => engine.playSlotSpinStart(),
-      },
-      {
-        name: "playSlotTick",
-        invoke: (engine) => engine.playSlotTick(3),
-      },
-      {
-        name: "playSlotJackpot",
-        invoke: (engine) => engine.playSlotJackpot(),
-      },
-      {
-        name: "playSlotWin",
-        invoke: (engine) => engine.playSlotWin(),
-      },
-      {
-        name: "playSlotLose",
-        invoke: (engine) => engine.playSlotLose(),
-      },
-      {
-        name: "playEspressoSteam",
-        invoke: (engine) => engine.playEspressoSteam(),
-      },
-      {
-        name: "playPaperRustle",
-        invoke: (engine) => engine.playPaperRustle(),
-      },
-      {
-        name: "playBookFlip",
-        invoke: (engine) => engine.playBookFlip(),
-      },
-      {
-        name: "playPlantRustle",
-        invoke: (engine) => engine.playPlantRustle(),
-      },
-      {
-        name: "playLampSwitch(on)",
-        invoke: (engine) => engine.playLampSwitch(true),
-      },
-      {
-        name: "playLampSwitch(off)",
-        invoke: (engine) => engine.playLampSwitch(false),
-      },
-      {
-        name: "playWhiteboardDraw",
-        invoke: (engine) => engine.playWhiteboardDraw(),
-      },
-      {
-        name: "playArcadeCoin",
-        invoke: (engine) => engine.playArcadeCoin(),
-      },
-      {
-        name: "playVinylToggle(true)",
-        invoke: (engine) => engine.playVinylToggle(true),
-      },
-      {
-        name: "playVinylToggle(false)",
-        invoke: (engine) => engine.playVinylToggle(false),
-      },
-      {
-        name: "playPingPongRally",
-        invoke: (engine) => engine.playPingPongRally(),
-      },
-      {
-        name: "playAquariumFeed",
-        invoke: (engine) => engine.playAquariumFeed(),
-      },
-      {
-        name: "playFireplaceToggle(true)",
-        invoke: (engine) => engine.playFireplaceToggle(true),
-      },
-      {
-        name: "playFireplaceToggle(false)",
-        invoke: (engine) => engine.playFireplaceToggle(false),
-      },
-      {
-        name: "playChessMove",
-        invoke: (engine) => engine.playChessMove(),
-      },
-      {
-        name: "playVendingDispense",
-        invoke: (engine) => engine.playVendingDispense(),
-      },
-      {
-        name: "playSynthChord(0)",
-        invoke: (engine) => engine.playSynthChord(0),
-      },
-    ];
-    it("reach the speakers, end by themselves and never schedule a broken value", () => {
-      for (const { name, invoke } of triggers.filter(({ name }) => name !== "playVinylToggle(true)")) {
-        const engine = new OfficeSoundEngine();
-        engine.unlock();
-        const ctx = FakeAudioContext.instances.at(-1)!;
-        const [oscillators, sources, filters, gains] = [ctx.oscillators.length, ctx.bufferSources.length, ctx.biquadFilters.length, ctx.gains.length];
-        invoke(engine);
-        const newOscillators = ctx.oscillators.slice(oscillators);
-        const newSources = ctx.bufferSources.slice(sources);
-        expect(newOscillators.length + newSources.length, name).toBeGreaterThan(0);
-        for (const { startCalls, stopCalls } of newOscillators) expect(stopCalls[0], name).toBeGreaterThan(startCalls[0]!);
-        for (const { startCalls, buffer } of newSources) expect(startCalls[0]!.offset + startCalls[0]!.duration!, name).toBeLessThanOrEqual(buffer!.duration + 1e-9);
-        for (const node of [...newOscillators, ...newSources]) expect(reachesTarget(node, ctx.destination), name).toBe(true);
-        for (const { frequency } of [...newOscillators, ...ctx.biquadFilters.slice(filters)]) assertAllParamsValid(frequency);
-        for (const { gain } of ctx.gains.slice(gains)) assertAllParamsValid(gain);
-        engine.dispose();
-      }
-    });
-
-    it("emits zero Web Audio nodes across all sound triggers when muted or when document is hidden", () => {
-      const engine = new OfficeSoundEngine();
-      engine.unlock();
-      const ctx = getUnlockedContext();
-
-      engine.setMuted(true);
-      const mutedBaseline = ctx.totalCreatedNodes();
-      for (const trigger of triggers) {
-        trigger.invoke(engine);
-      }
-      expect(ctx.totalCreatedNodes()).toBe(mutedBaseline);
-
-      engine.setMuted(false);
-      fakeDocument.setVisibility(true);
-      const hiddenBaseline = ctx.totalCreatedNodes();
-      for (const trigger of triggers) {
-        trigger.invoke(engine);
-      }
-      expect(ctx.totalCreatedNodes()).toBe(hiddenBaseline);
-
-      fakeDocument.setVisibility(false);
-      const zeroVolumeBaseline = ctx.totalCreatedNodes();
-      engine.playKeyClick(0);
-      engine.playKeyClick(-0.5);
-      engine.playKeyClick(Number.NaN);
-      engine.playUserTypeSound(0);
-      engine.playUserTypeSound(-0.5);
-      engine.playUserTypeSound(Number.NaN);
-      engine.playErrorSparkSound(0);
-      engine.playErrorSparkSound(Number.NaN);
-      expect(ctx.totalCreatedNodes()).toBe(zeroVolumeBaseline);
-    });
-  });
-
-  it("preloads all 10 OGG sample URLs with Discord proxy base path support and handles fetch failures gracefully", async () => {
-    fakeWindow.location.hostname = "123456789.discordsays.com";
-    const { requestedUrls, decodedBuffers } = installSampleLoaderMock();
-
-    const engine = new OfficeSoundEngine();
-    engine.unlock();
-    await flushMicrotasks();
-
-    expect(requestedUrls).toHaveLength(10);
-    expect(requestedUrls).toContain("/.proxy/sounds/rain_asmr.ogg");
-    expect(requestedUrls).toContain("/.proxy/sounds/thunder_1.ogg");
-    expect(requestedUrls).toContain("/.proxy/sounds/thunder_2.ogg");
-    expect(requestedUrls).toContain("/.proxy/sounds/thunder_3.ogg");
-    for (let i = 1; i <= 6; i += 1) {
-      expect(requestedUrls).toContain(`/.proxy/sounds/key_${String(i)}.ogg`);
-    }
-    expect(decodedBuffers.size).toBe(10);
-    engine.dispose();
-
-    fakeWindow.location.hostname = "localhost";
-    const failingFetch = vi.fn(() => Promise.reject(new Error("offline")));
-    vi.stubGlobal("fetch", failingFetch);
-    const fallbackEngine = new OfficeSoundEngine();
-    fallbackEngine.unlock();
-    await flushMicrotasks();
-    fallbackEngine.updateRain(0.7, 0.5);
-    fallbackEngine.playKeyClick(0.9, "key");
-    const fallbackCtx = FakeAudioContext.instances[1];
-    if (!fallbackCtx) {
-      throw new Error("Expected fallback FakeAudioContext");
-    }
-    expect(fallbackCtx.bufferSources.length).toBeGreaterThanOrEqual(3);
-    fallbackEngine.dispose();
-  });
-
-  describe("the record player", () => {
-    it("cleans up vinyl bar timers and silences music on stop, mute, hidden, and resumes cleanly", async () => {
-      const engine = new OfficeSoundEngine();
-      engine.unlock();
-      const ctx = getUnlockedContext();
-      const vinylGain = getVinylGain(ctx);
-
-      engine.playVinylToggle(true);
-      await FakeRecordWorker.instances[0]!.fail();
-      expect(vinylGain.gain.value).toBeGreaterThan(0);
-
-      engine.setMuted(true);
-      expect(vinylGain.gain.value).toBe(0);
-      const mutedNodeCount = ctx.totalCreatedNodes();
-      vi.advanceTimersByTime(10000);
-      expect(ctx.totalCreatedNodes()).toBe(mutedNodeCount);
-
-      engine.setMuted(false);
-      await FakeRecordWorker.instances[1]!.fail();
-      expect(vinylGain.gain.value).toBeGreaterThan(0);
-      expect(ctx.oscillators.length).toBeGreaterThan(0);
-      const oscsAfterUnmute = ctx.oscillators.length;
-      ctx.currentTime += 3.16;
-      vi.advanceTimersByTime(3200);
-      expect(ctx.oscillators.length).toBeGreaterThan(oscsAfterUnmute);
-
-      fakeDocument.setVisibility(true);
-      expect(vinylGain.gain.value).toBe(0);
-      const hiddenNodeCount = ctx.totalCreatedNodes();
-      vi.advanceTimersByTime(10000);
-      expect(ctx.totalCreatedNodes()).toBe(hiddenNodeCount);
-
-      fakeDocument.setVisibility(false);
-      await FakeRecordWorker.instances[2]!.fail();
-      expect(vinylGain.gain.value).toBeGreaterThan(0);
-      const oscsAfterVisible = ctx.oscillators.length;
-      ctx.currentTime += 3.16;
-      vi.advanceTimersByTime(3200);
-      expect(ctx.oscillators.length).toBeGreaterThan(oscsAfterVisible);
-
-      engine.playVinylToggle(false);
-      expect(vinylGain.gain.value).toBe(0);
-      const stoppedNodeCount = ctx.totalCreatedNodes();
-      vi.advanceTimersByTime(10000);
-      expect(ctx.totalCreatedNodes()).toBe(stoppedNodeCount);
-
-      engine.dispose();
-    });
-
-    it("syncs server vinyl state before unlock and starts playing automatically once unlocked", () => {
-      const engine = new OfficeSoundEngine();
-      engine.syncVinylState(true);
-      engine.unlock();
-      const ctx = getUnlockedContext();
-      const vinylGain = getVinylGain(ctx);
-
-      expect(vinylGain.gain.value).toBeGreaterThan(0);
-      expect(FakeRecordWorker.instances).toHaveLength(1);
-
-      engine.syncVinylState(false);
-      expect(vinylGain.gain.value).toBe(0);
-
-      engine.dispose();
-    });
-
-    it("pre-renders the 8-bar vinyl loop only when the record cannot be pressed, then loops without main-thread timers", async () => {
-      let offlineRenderCount = 0;
-      class FakeOfflineAudioContext extends FakeAudioContext {
-        readonly length: number;
-        readonly channels: number;
-
-        constructor(channels: number, length: number, _sampleRate: number) {
-          super();
-          this.channels = channels;
-          this.length = length;
-        }
-
-        async startRendering(): Promise<AudioBuffer> {
-          offlineRenderCount += 1;
-          return this.createBuffer(
-            this.channels,
-            this.length,
-            this.sampleRate,
-          ) as unknown as AudioBuffer;
-        }
-      }
-
-      const prevOffline = (window as unknown as { OfflineAudioContext?: unknown }).OfflineAudioContext;
-      (window as unknown as { OfflineAudioContext?: unknown }).OfflineAudioContext =
-        FakeOfflineAudioContext;
-      try {
-        const engine = new OfficeSoundEngine();
-        engine.unlock();
-        engine.syncVinylState(true);
-        const liveCtx = getUnlockedContext();
-        expect(offlineRenderCount).toBe(0);
-        await FakeRecordWorker.instances[0]!.fail();
-        expect(liveCtx.oscillators.length).toBeGreaterThan(0);
-
-        expect(offlineRenderCount).toBe(1);
-        const loopingMusicSrc = liveCtx.bufferSources[liveCtx.bufferSources.length - 1]!;
-        expect(loopingMusicSrc.loop).toBe(true);
-        expect(loopingMusicSrc.startCalls).toHaveLength(1);
-
-        const oscBefore = liveCtx.oscillators.length;
-        vi.advanceTimersByTime(30_000);
-        expect(liveCtx.oscillators.length).toBe(oscBefore);
-
-        engine.dispose();
-      } finally {
-        (window as unknown as { OfflineAudioContext?: unknown }).OfflineAudioContext = prevOffline;
-      }
-    });
-
-    it("presses a record once, loops it and puts it straight back on after a pause", async () => {
-      const engine = new OfficeSoundEngine();
-      engine.unlock();
-      const ctx = getUnlockedContext();
-      engine.playVinylToggle(true, "retro_arcade");
-      engine.setMuted(true);
-      engine.setMuted(false);
-
-      expect(FakeRecordWorker.instances.map(({ trackId }) => trackId)).toEqual(["retro_arcade"]);
-      expect(getSpinningRecords(ctx)).toHaveLength(0);
-      await FakeRecordWorker.instances[0]!.deliver();
-      expect(FakeRecordWorker.instances[0]!.isTerminated).toBe(true);
-      expect(getSpinningRecords(ctx).map(({ loop }) => loop)).toEqual([true]);
-
-      engine.playVinylToggle(false);
-      expect(getSpinningRecords(ctx)).toHaveLength(0);
-      const oscillators = ctx.oscillators.length;
-      engine.syncVinylState(true, "retro_arcade");
-      expect(getSpinningRecords(ctx)).toHaveLength(1);
-      expect(ctx.oscillators).toHaveLength(oscillators);
-      expect(FakeRecordWorker.instances).toHaveLength(1);
-      engine.dispose();
-    });
-
-    it("has the record ready before the first click", async () => {
-      const engine = new OfficeSoundEngine();
-      engine.setMuted(true);
-      engine.syncVinylState(true, "retro_arcade");
-      engine.warmUp();
-      expect(FakeRecordWorker.instances).toHaveLength(0);
-
-      engine.setMuted(false);
-      engine.warmUp();
-      await FakeRecordWorker.instances[0]!.deliver();
-      engine.unlock();
-      expect(getSpinningRecords(getUnlockedContext())).toHaveLength(1);
-      expect(FakeRecordWorker.instances).toHaveLength(1);
-      engine.dispose();
-    });
-
-    it("does not play a record that is ready only after the track changed or the sound went off", async () => {
-      const engine = new OfficeSoundEngine();
-      engine.unlock();
-      const ctx = getUnlockedContext();
-      engine.syncVinylState(true, "retro_arcade");
-      engine.syncVinylState(true, "new_year");
-      const [arcade, newYear] = FakeRecordWorker.instances as [FakeRecordWorker, FakeRecordWorker];
-
-      await arcade.deliver();
-      expect(getSpinningRecords(ctx)).toHaveLength(0);
-      engine.setMuted(true);
-      await newYear.deliver();
-      expect(getSpinningRecords(ctx)).toHaveLength(0);
-      engine.setMuted(false);
-      expect(getSpinningRecords(ctx)).toHaveLength(1);
-      expect(FakeRecordWorker.instances).toHaveLength(2);
-      engine.dispose();
-    });
-
-    it("starts vinyl and ambient loops once a suspended AudioContext finishes resuming asynchronously", async () => {
-      class AsyncSuspendedAudioContext extends FakeAudioContext {
-        #listeners = new Map<string, Set<() => void>>();
-
-        constructor() {
-          super();
-          this.state = "suspended";
-        }
-
-        addEventListener(type: string, cb: () => void): void {
-          let set = this.#listeners.get(type);
-          if (!set) {
-            set = new Set();
-            this.#listeners.set(type, set);
-          }
-          set.add(cb);
-        }
-
-        removeEventListener(type: string, cb: () => void): void {
-          this.#listeners.get(type)?.delete(cb);
-        }
-
-        override async resume(): Promise<void> {
-          this.resumeCalls += 1;
-          await Promise.resolve();
-          this.state = "running";
-          for (const cb of this.#listeners.get("statechange") ?? []) {
-            cb();
-          }
-        }
-      }
-
-      fakeWindow.AudioContext = AsyncSuspendedAudioContext;
-      const engine = new OfficeSoundEngine();
-      engine.syncVinylState(true);
-      engine.updateRain(0.7, 0.3);
-      engine.unlock();
-
-      const ctx = FakeAudioContext.instances[0] as AsyncSuspendedAudioContext;
-      expect(ctx.resumeCalls).toBeGreaterThanOrEqual(1);
-
-      await Promise.resolve();
-      await Promise.resolve();
-
-      expect(ctx.state).toBe("running");
-      expect(getVinylGain(ctx).gain.value).toBeGreaterThan(0);
-      expect(getRainGain(ctx).gain.value).toBeGreaterThan(0);
-      engine.dispose();
-    });
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(ctx().state).toBe("closed");
   });
 });

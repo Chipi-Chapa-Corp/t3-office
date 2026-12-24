@@ -2,7 +2,7 @@ import type { LiveRoom, Piece, Ring } from "../../venues/venue.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { type Fitting, STILL } from "../fittings/fitting.ts";
 import { plume } from "../fittings/plume.ts";
-import { hiss, ringOf, tone } from "../fittings/rings.ts";
+import { hiss, ringOf, tone } from "../../audio/rings.ts";
 import { everyBeat, Glide, switchBy, whenRung } from "../fittings/switches.ts";
 import { STEP_PADS } from "../props/synthBuilder.ts";
 

@@ -7,6 +7,7 @@ import { type Fixture, KitBatch } from "../world/kitBatch.ts";
 import type { Kit } from "../world/kitMesh.ts";
 import { type Placement, toWorldSpot } from "../world/plan.ts";
 import type { ArcadeStore } from "./arcadeStore.ts";
+import { clawOf } from "./clawSound.ts";
 import type { Visitor } from "./machines.ts";
 
 const SEEN_WITHIN = 11;
@@ -31,12 +32,12 @@ export class ClawMachines implements Fixture {
   readonly #stations: readonly Station[];
   readonly #showHome: (toy: string, isShown: boolean) => void;
 
-  constructor(kit: Kit, placements: readonly Placement[], showHome: (toy: string, isShown: boolean) => void) {
+  constructor(kit: Kit, placements: readonly Placement[], place: string, showHome: (toy: string, isShown: boolean) => void) {
     this.#showHome = showHome;
     const machines = placements.filter(({ asset }) => asset === "claw_machine");
-    const toys = stockOn(machines);
+    const toys = stockOn(machines, place);
     this.#stations = machines.map((placement, i) => ({
-      id: `${TOWN_SEAT}claw_machine-${i + 1}-1`,
+      id: `${TOWN_SEAT}${place}claw_machine-${i + 1}-1`,
       placement,
       toys: toys.slice(i * PRIZE_SPOTS.length, (i + 1) * PRIZE_SPOTS.length),
       aloft: new Map(),
@@ -55,7 +56,7 @@ export class ClawMachines implements Fixture {
   }
 
   prizesIn(seat: string, isAway: (id: string) => boolean): number {
-    const { toys } = this.#stations.find(({ id }) => id === seat)!;
+    const toys = this.#stations.flatMap((station) => (station.id === seat ? station.toys : []));
     return toys.reduce((prizes, { id }, i) => (isAway(id) ? prizes : prizes | (1 << i)), 0);
   }
 
@@ -74,7 +75,7 @@ export class ClawMachines implements Fixture {
       station.isMoving = true;
       this.#hang(i, claw);
       this.#carry(i, claw);
-      if (events) sounds.playClaw(events, (1 - distance / SEEN_WITHIN) ** 1.5);
+      if (events) sounds.at(station.placement, SEEN_WITHIN).play(clawOf(events));
       if (live.isOwn && events & CLAW_EVENTS.won) prize = station.toys[claw.won!]!.id;
     }
     return prize;
