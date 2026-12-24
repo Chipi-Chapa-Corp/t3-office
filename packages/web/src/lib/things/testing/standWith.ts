@@ -60,7 +60,7 @@ export function standWith(kinds: readonly string[], { goals = [], people = [], h
     score: ({ id }, { kind }) => scored.push(`${id} ${kind}`),
   });
   const sent: HandsRequest[] = [];
-  const hands = new ThingHands(store, stage, carriageOf, (request) => sent.push(request), () => sounds, () => people);
+  const hands = new ThingHands(store, stage, carriageOf, (request) => sent.push(request), () => sounds, () => people, () => []);
   stage.settle(kinds.map((kind, i) => ({ id: `${kind}:home`, x: HERE.x + i * 0.3, y: 0, z: HERE.z + 0.6, rotY: 0 })), areas, goals, nets);
   const world: HandsWorld = {
     selfId: "me",

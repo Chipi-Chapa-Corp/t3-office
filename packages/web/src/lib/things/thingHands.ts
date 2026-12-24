@@ -20,8 +20,9 @@ import { advance, type LeaningWorld, rehearseLean, type Search, seekLean } from 
 import { seekPin } from "./pinning.ts";
 import { findSpot, type Wish } from "./placing.ts";
 import { boxCorners, collideThing, matrixOf } from "./spots.ts";
-import { tricksOn } from "./riding.ts";
-import { Skating } from "./skating.ts";
+import { wheelsOf } from "./riding.ts";
+import type { Runner } from "./shoving.ts";
+import type { Wheels } from "./skating.ts";
 import { isBehindGlass } from "./stock.ts";
 import { type ThingSpec, throwOf } from "./thing.ts";
 import { SPLASH } from "./thingSounds.ts";
@@ -140,12 +141,13 @@ export class ThingHands {
   readonly #send: (request: HandsRequest) => void;
   readonly #sounds: () => OfficeSoundEngine;
   readonly #people: () => Iterable<THREE.Vector3>;
+  readonly #runners: () => Iterable<Runner>;
   #changedAt = 0;
   readonly #footwork = new Footwork();
   readonly #catching: Catching;
   readonly #counting: Counting;
   #splashedAt = 0;
-  #skating: { readonly id: string; readonly skating: Skating } | null = null;
+  #rolling: { readonly id: string; readonly wheels: Wheels | null } | null = null;
   #seeking: { readonly id: string; readonly search: Search } | null = null;
 
   constructor(
@@ -155,6 +157,7 @@ export class ThingHands {
     send: (request: HandsRequest) => void,
     sounds: () => OfficeSoundEngine,
     people: () => Iterable<THREE.Vector3>,
+    runners: () => Iterable<Runner>,
   ) {
     this.#store = store;
     this.#stage = stage;
@@ -162,6 +165,7 @@ export class ThingHands {
     this.#send = send;
     this.#sounds = sounds;
     this.#people = people;
+    this.#runners = runners;
     this.#catching = new Catching(stage);
     this.#counting = new Counting(store);
   }
@@ -230,11 +234,11 @@ export class ThingHands {
     if (!use || (use.type !== "ride" && use.type !== "play")) return false;
     const signal = use.signals.keys[code];
     if (signal === undefined) return false;
-    const skating = this.skatingOf(world.selfId);
-    const shown = skating ? skating.jump() : signal;
+    const wheels = this.wheelsUnder(world.selfId);
+    const shown = wheels ? wheels.jump() : signal;
     if (shown === null) return true;
-    if (skating) this.#store.expectSignal({ id: held.id, signal: shown });
-    this.#send({ type: "signal_thing", id: held.id, signal: shown });
+    if (wheels) this.#show(held.id, shown);
+    else this.#send({ type: "signal_thing", id: held.id, signal: shown });
     return true;
   }
 
@@ -243,13 +247,12 @@ export class ThingHands {
     return held && !held.isUsed ? pushedAlong(specOf(held.id)!) : null;
   }
 
-  skatingOf(avatarId: string): Skating | null {
+  wheelsUnder(avatarId: string): Wheels | null {
     const held = this.#held(avatarId);
     const use = held?.isUsed ? specOf(held.id)!.use : null;
-    const tricks = use?.type === "ride" ? tricksOn(use.on) : null;
-    if (!tricks) this.#skating = null;
-    else if (this.#skating?.id !== held!.id) this.#skating = { id: held!.id, skating: new Skating(tricks.length) };
-    return this.#skating?.skating ?? null;
+    if (use?.type !== "ride") this.#rolling = null;
+    else if (this.#rolling?.id !== held!.id) this.#rolling = { id: held!.id, wheels: wheelsOf(use.on, this.#runners, () => this.#show(held!.id, 0)) };
+    return this.#rolling?.wheels ?? null;
   }
 
   putDown(world: HandsWorld, leaned: ThingSpot | null = null): boolean {
@@ -361,6 +364,11 @@ export class ThingHands {
     const worn = this.#worn(selfId);
     const use = worn && specOf(worn)!.use;
     return use && use.type === "wear" && isFresh ? { at: overhead, keys: [["Q", use.stop]] } : null;
+  }
+
+  #show(id: string, signal: number): void {
+    this.#store.expectSignal({ id, signal });
+    this.#send({ type: "signal_thing", id, signal });
   }
 
   #reachOut(world: HandsWorld): boolean {

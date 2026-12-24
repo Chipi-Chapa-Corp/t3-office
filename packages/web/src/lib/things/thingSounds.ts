@@ -111,6 +111,8 @@ export const CASSETTE = ringOf(
 );
 export const WHOOSH = ringOf([], [hiss(480, 0.12, 0.24, { bend: { to: 1500, after: 0.09 }, to: 600, width: 1.3, attack: 0.05 })]);
 export const SWISH = ringOf([], [hiss(5200, 0.3, 0.26, { to: 1700, width: 1.1, attack: 0.03 }), hiss(3400, 0.1, 0.2, { after: 0.13, to: 6000, width: 0.7, band: "highpass", attack: 0.02 })]);
+export const CASTORS_ROLL = ringOf([], [hiss(760, 0.11, 0.34, { to: 380, width: 1.6, attack: 0.05 })]);
+export const CHAIR_SPINS = ringOf([], [hiss(1500, 0.075, 0.95, { to: 380, width: 1.6, attack: 0.05 })]);
 export const BOULES_CLACK = ringOf([tone(1850, 0.1, 0.09, { to: 1620, shape: "triangle", attack: 0.001 }), tone(180, 0.2, 0.1, { to: 95, attack: 0.002 })], [hiss(2600, 0.06, 0.07, { to: 1200, width: 0.9, attack: 0.001 })]);
 
 const catchOf = (steps: number): Ring => {

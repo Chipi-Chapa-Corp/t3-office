@@ -75,7 +75,7 @@ export class Things {
       score: (thing, goal, distance) => this.effects.receive(goal, thing, distance),
     });
     this.tugging = new Tugging(store, this.stage, () => this.bearers.company());
-    this.hands = new ThingHands(store, this.stage, carriageOf, send, sounds, () => this.bearers.whereabouts());
+    this.hands = new ThingHands(store, this.stage, carriageOf, send, sounds, () => this.bearers.whereabouts(), () => this.bearers.runners());
   }
 
   poseForPhoto(lens: THREE.Vector3): void {

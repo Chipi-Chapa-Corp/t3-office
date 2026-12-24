@@ -93,7 +93,7 @@ export interface Seat {
   readonly metresPerPedalTurn: number;
 }
 
-export type RideOn = ({ readonly type: "bicycle" } & Seat) | { readonly type: "board" | "scooter" | "blades" };
+export type RideOn = ({ readonly type: "bicycle" } & Seat) | { readonly type: "board" | "scooter" | "blades" | "chair" };
 
 export type ThingCarry =
   | ({ readonly type: "held" } & Hold)

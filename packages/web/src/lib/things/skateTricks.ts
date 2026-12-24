@@ -45,6 +45,10 @@ export const BLADE_TRICKS: readonly Trick[] = [
   (p) => ({ ...FLAT, spin: -FULL * 2 * ease(p), tuck: arc(p) ** 0.5 }),
 ];
 
+const whirl = (way: -1 | 1): Trick => (p) => ({ ...FLAT, spin: way * FULL * 2 * (1 - (1 - p) ** 2), arms: between(p, 0, 0.15) * (1 - between(p, 0.7, 1)) });
+
+export const CHAIR_TRICKS: readonly Trick[] = [whirl(1), whirl(-1)];
+
 export function signTrick(trick: number, seconds: number): number {
   return 1 + trick + MOST_TRICKS * Math.floor(seconds / SECONDS_PER_COUNT);
 }

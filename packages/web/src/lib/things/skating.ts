@@ -50,12 +50,20 @@ export interface Pushed {
   hitWall: boolean;
 }
 
+export interface Wheels {
+  readonly topSpeed: number;
+  readonly isUp: boolean;
+  jump(): number | null;
+  ride(body: Rolling, heading: number | null, topSpeed: number, air: Air, seconds: number, terrain: Terrain): Pushed;
+}
+
 const { lerp } = MathUtils;
 export const FLAT: Ground = { surfaceY: 0, slopeWorldX: 0, slopeWorldZ: 0, isDeck: false };
 
 const gradeOf = ({ slopeWorldX, slopeWorldZ }: Ground, angle: number) => slopeWorldX * Math.sin(angle) + slopeWorldZ * Math.cos(angle);
 
-export class Skating {
+export class Skating implements Wheels {
+  readonly topSpeed = PUSHED_SPEED;
   readonly #repertoire: number;
   #ground = FLAT;
   #isUp = false;

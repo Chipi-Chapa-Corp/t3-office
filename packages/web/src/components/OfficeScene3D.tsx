@@ -216,7 +216,8 @@ import { ThingHintLabel } from "./ThingHintLabel.tsx";
 import { isRack, stockDesks, stockRacks } from "../lib/things/racks.ts";
 import { ThingAreas } from "../lib/things/areas.ts";
 import { FULL_SPEED, pedal, rollBicycle, walkWith } from "../lib/things/cycling.ts";
-import { FLAT, PUSHED_SPEED, type Pushed } from "../lib/things/skating.ts";
+import { SHOVED_SPEED } from "../lib/things/shoving.ts";
+import { FLAT, type Pushed } from "../lib/things/skating.ts";
 import type { BearerBody } from "../lib/things/bearerBody.ts";
 import { flyOverTheBar, partAfterHit, slip } from "../lib/things/crash.ts";
 import type { HandsWorld, ThingHint } from "../lib/things/thingHands.ts";
@@ -5143,7 +5144,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       ];
       const isRiding = selfId !== null && things.bearers.isRiding(selfId);
       const openBoard = propsRef.current.openBoard !== null && whiteboards.has(propsRef.current.openBoard) ? propsRef.current.openBoard : null;
-      const skating = selfId === null ? null : things.hands.skatingOf(selfId);
+      const wheels = selfId === null ? null : things.hands.wheelsUnder(selfId);
       const alongside = selfId === null ? null : things.hands.pushedBy(selfId);
       let selfMoving = false;
       let skated: (MapPoint & { readonly pushed: Pushed }) | null = null;
@@ -5200,7 +5201,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         const thickness = exteriorRef.current?.open.thicknessAt(toWorldX(pos.x), toWorldZ(pos.y)) ?? 0;
         const maxSpeed =
-          (isRiding ? (skating ? PUSHED_SPEED : FULL_SPEED) / WORLD_SCALE : selfAv?.heldDrink ? 390 : 340) * viewpoint.pace * (roofWalk.vehicle ? ROOF_PACE : 1) * (1 - thickness * SHRUB_DRAG);
+          (isRiding ? (wheels ? wheels.topSpeed : FULL_SPEED) / WORLD_SCALE : selfId && things.bearers.isPushing(selfId) ? SHOVED_SPEED / WORLD_SCALE : selfAv?.heldDrink ? 390 : 340) * viewpoint.pace * (roofWalk.vehicle ? ROOF_PACE : 1) * (1 - thickness * SHRUB_DRAG);
         if (thickness > 0.2 && Math.hypot(pos.vx, pos.vy) > 40 && now - lastRustleAt > RUSTLE_EVERY_MS) {
           lastRustleAt = now;
           propsRef.current.soundEngine.cue("leaves", { at: { x: toWorldX(pos.x), z: toWorldZ(pos.y) }, gain: thickness });
@@ -5231,9 +5232,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         ];
         if (isRiding && !localStunned && !isFlung) {
           const heading = targetVx === 0 && targetVy === 0 ? null : Math.atan2(targetVx, targetVy);
-          if (skating) {
+          if (wheels) {
             const obstacles = obstaclesTo({ x: prevX + pos.vx * dt, y: prevY + pos.vy * dt });
-            const pushed = skating.ride(pos, heading, maxSpeed * WORLD_SCALE, airState, dt, {
+            const pushed = wheels.ride(pos, heading, maxSpeed * WORLD_SCALE, airState, dt, {
               move: (from, to, above) => movePlayer(from, to, obstacles, moveLayout, selfRise + above),
               groundAt: (x, y, above) => {
                 const park = isPointInsideBuilding(x, y, layout, 0) ? FLAT : sampleSkateparkSurface(x, y, layout);
@@ -5256,7 +5257,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
 
         const currentSpeed = Math.hypot(pos.vx, pos.vy);
-        if (currentSpeed > (isRiding && !isFlung ? 0 : 6) || skating?.isUp || drift.x !== 0 || drift.z !== 0) {
+        if (currentSpeed > (isRiding && !isFlung ? 0 : 6) || wheels?.isUp || drift.x !== 0 || drift.z !== 0) {
           const carried = { x: (drift.x / WORLD_SCALE) * dt, y: (drift.z / WORLD_SCALE) * dt };
           const intended = skated ? { x: skated.x + carried.x, y: skated.y + carried.y } : { x: prevX + pos.vx * dt + carried.x, y: prevY + pos.vy * dt + carried.y };
           const heading = currentSpeed > 6 ? Math.atan2(pos.vx, pos.vy) : pos.angle;
@@ -5739,6 +5740,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             [spot.x, spot.z] = roofs!.placeOf(avatar.perch!, ridden);
             [rig.root.position.x, rig.root.position.z] = slideOnto(rig.root.position, { x: spot.x, z: spot.z, moved: ridden.moved }, dt);
           }
+          if (!isSelf) things.bearers.keepAhead(avatar.id, spot);
           if (partner && !isSettled) rig.gesturing.stepInto(spot, partner.targetX, partner.targetZ, rig.freeSides.length > 0, partner.freeSides.length > 0);
           rig.petting.step(zaplatka.isPettedBy(avatar.id) && !isSettled && !rig.standing.isActive && rig.freeSides.length > 0, dt);
           if (rig.petting.isActive) rig.petting.stepUp(spot, zaplatka.fur);

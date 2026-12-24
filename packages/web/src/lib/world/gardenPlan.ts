@@ -14,6 +14,8 @@ import { ROPE_SPAN } from "./townProps.ts";
 const GOLDEN_ANGLE = 2.4;
 const MEADOW_ISLAND = { gap: 13, r: 1.6, plants: 18, grasses: 6 } as const;
 const PATIO_POST = 1;
+const START_LINE = 1.5;
+const START_LANES = [0.55, 1.35] as const;
 const CANOPY_ROOM = 5;
 const ROOM_FOR_PLANTERS = 3.1;
 const DECK = 1.25;
@@ -54,6 +56,7 @@ function furnishEntrance(gardener: Gardener, { hall }: OfficePlan, { gate, forec
   gardener.put("office_sign", gate + 0.9, hallZ - 3.6, -Math.PI / 2 + 0.2, 0.9);
   gardener.keep(gate + 0.9, hallZ - 3.6, 1.7);
   gardener.stand("bench", forecourt.x1 - 0.55, hallZ - 3.36, -Math.PI / 2, ON_PAVING);
+  for (const [i, lane] of START_LANES.entries()) gardener.things.push({ id: `office_chair:hall-${i + 1}`, x: hall.x0 + START_LINE, y: 0, z: hall.z1 - lane, rotY: Math.PI / 2 });
   gardener.things.push({ id: "umbrella:entrance", x: forecourt.x1 - 0.9, y: PAVED_Y, z: hallZ - 3.36, rotY: 0.06 });
   for (const side of [-1, 1]) {
     gardener.put("topiary", hall.x0 - 0.9, hallZ + side * 1.95, 0, 1, ON_PAVING);

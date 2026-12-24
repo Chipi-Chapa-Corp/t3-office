@@ -228,9 +228,9 @@ describe("a skateboard", () => {
     expect(world.self.y * WORLD_SCALE).toBeCloseTo(HERE.z + 0.6);
     press("E");
     expect(store.heldBy("me")?.isUsed).toBe(false);
-    expect(hands.skatingOf("me")).toBeNull();
+    expect(hands.wheelsUnder("me")).toBeNull();
     press("E");
-    expect(hands.skatingOf("me")).not.toBeNull();
+    expect(hands.wheelsUnder("me")).not.toBeNull();
     press("Q");
     expect(store.get("skateboard:home")?.place.type).toBe("left");
   });

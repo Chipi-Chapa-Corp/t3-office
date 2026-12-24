@@ -9,7 +9,7 @@ export const FARTHEST = 0.012;
 const SETTLED = 1.6;
 const ACTS: readonly Act[] = [{ pace: 0 }, { pace: 3 }];
 const TURNING: Act = { pace: 3, turning: 1.6 };
-const HANDS_ON = { bicycle: [true, true], scooter: [true, true], board: [false, false], blades: [false, false] } as const;
+const HANDS_ON = { bicycle: [true, true], scooter: [true, true], board: [false, false], blades: [false, false], chair: [true, true] } as const;
 
 function handsOn({ carry, use }: ThingSpec, isUsed: boolean): readonly [right: boolean, left: boolean] {
   if (isUsed && use.type === "ride") return HANDS_ON[use.on.type];

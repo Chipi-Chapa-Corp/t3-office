@@ -1145,6 +1145,11 @@ export const WORLD_SOLIDS = {
   oak_b: [
     { x: -0.001, z: -0.039, halfW: 0, halfD: 0, round: 0.286, bottom: 0, top: 1.9 },
   ],
+  office_chair: [
+    { x: 0, z: -0.05, halfW: 0.25, halfD: 0.3, round: 0, bottom: 0, top: 0.488 },
+    { x: 0, z: 0.025, halfW: 0.325, halfD: 0.125, round: 0, bottom: 0, top: 0.488 },
+    { x: 0, z: -0.287, halfW: 0.225, halfD: 0.063, round: 0, bottom: 0, top: 1.087 },
+  ],
   office_sign: [
     { x: 0, z: 0.012, halfW: 1.7, halfD: 0.288, round: 0, bottom: 0, top: 0.32 },
     { x: 1.113, z: 0.363, halfW: 0, halfD: 0, round: 0.163, bottom: 0, top: 0.32 },
