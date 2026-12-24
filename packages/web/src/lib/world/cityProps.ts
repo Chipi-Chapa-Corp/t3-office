@@ -1,7 +1,7 @@
 import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
 import { blend, type Vec } from "./sculptor.ts";
-import { CARS, carveCar, carveTram, wheel } from "./vehicles.ts";
+import { carveWheel } from "./vehicles/trim.ts";
 
 const { cream, navy, ink, amber, orange, oak, walnut, sky, teal, red, lemon, stone, slate, glass, glassFoot, brick, leaf, lime, pink, lilac, sand, white, warm } = PAINT;
 const UP = Math.PI / 2;
@@ -101,7 +101,7 @@ function foodTruck(): Carver {
   a.at([0.5, -0.95, 0], [0, 0, 0], () => awning(a, 2.6, 2.3, orange, 1, 0.3));
   a.box([1.9, 0.1, 0.6], [0.4, -0.9, 2.55], red, 0.03);
   a.write("TACOS", 0.32, [0.4, -0.97, 2.55], cream, [0, 0, 0], 0.028);
-  for (const x of [-1.6, 1.5]) for (const y of [-0.9, 0.9]) wheel(a, x, y, 0.38);
+  for (const x of [-1.6, 1.5]) for (const s of SIDES) a.at([x, s * 0.88, 0.3], [0, 0, s * UP], () => carveWheel(a, "van"));
   a.ring(0.5, 0.13, [1.4, 0.3, 2.2], lemon, 14, 6, [UP, 0, 0.5], Math.PI);
   a.caster.box([4.6, 1.9, 2], [0, 0, 1.2], 0);
   return a;
@@ -371,8 +371,6 @@ function hay(): Carver {
 }
 
 export const CITY_PROPS: Record<string, () => Carver> = {
-  ...Object.fromEntries(CARS.map((name) => [name, () => carveCar(name)])),
-  tram: carveTram,
   lamp,
   bench,
   hydrant,

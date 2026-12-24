@@ -4,7 +4,10 @@ import { KIT_UNIT, MATTE_CODE, type PackedGeometry, packGeometry } from "./kitFo
 export type Vec = readonly [number, number, number];
 
 export const PAINT_CODE = 237;
+export const LACQUER_CODE = 230;
 export const GLOW_CODE = 215;
+export const CHROME_CODE = 205;
+export const LAMP_CODES = { parked: 210, brake: 211, left: 212, right: 213 } as const;
 
 const tint = new THREE.Color();
 

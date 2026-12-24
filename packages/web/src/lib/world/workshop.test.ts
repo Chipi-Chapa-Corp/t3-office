@@ -1,7 +1,7 @@
 import type { OfficeLayout, OfficeRoom, PlacedFurniture, Rect } from "@t3-office/protocol";
 import type * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
-import { CARS } from "./vehicles.ts";
+import { CARS, FAR, TRAM } from "./vehicles/catalog.ts";
 import { planGarden } from "./gardenPlan.ts";
 import { type Kit, unpackKit } from "./kit.ts";
 import { KIT_UNIT } from "./kitFormat.ts";
@@ -91,7 +91,7 @@ describe("models made by code", () => {
     const garden = planGarden(plan, place, UNPAINTED);
     const outside = [...place.plan.placements, ...garden.placements, ...place.plan.gates.flatMap((gate) => gate.bollards)];
     const inside = furnishOffice(plan, findZones(plan, FURNITURE), FURNITURE).placements;
-    const used = new Set([...outside, ...inside].map((p) => p.asset).concat(CARS, "tram"));
+    const used = new Set([...outside, ...inside].map((p) => p.asset).concat(CARS, TRAM));
     expect([...used].filter((name) => !kit.has(name))).toEqual([]);
   });
 
@@ -108,7 +108,10 @@ describe("models made by code", () => {
 
   it("stay light enough to draw a whole street of them", () => {
     const triangles = (name: string) => kit.get(name)!.getIndex()!.count / 3;
-    for (const name of CARS) expect(triangles(name), name).toBeLessThan(1600);
+    for (const name of [...CARS, TRAM]) {
+      expect(triangles(name), name).toBeLessThan(12000);
+      expect(triangles(name + FAR), name).toBeLessThan(1600);
+    }
     for (const name of ["lamp", "bench", "fence", "bollard", "hydrant"]) expect(triangles(name), name).toBeLessThan(700);
   });
 });

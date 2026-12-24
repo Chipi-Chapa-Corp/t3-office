@@ -22,6 +22,12 @@ export interface Finish {
   readonly sway?: number;
   readonly smooth?: number;
   readonly turn?: Vec;
+  readonly code?: number;
+}
+
+export interface Skin {
+  readonly color: number;
+  readonly code?: number;
 }
 
 interface Corner {
@@ -34,13 +40,18 @@ interface Corner {
 const STROKES: Record<string, readonly (readonly (readonly [number, number])[])[]> = {
   "3": [[[0, 0.92], [0.3, 1], [0.52, 0.86], [0.5, 0.62], [0.22, 0.53], [0.52, 0.42], [0.54, 0.14], [0.3, 0], [0, 0.1]]],
   A: [[[0, 0], [0.3, 1], [0.6, 0]], [[0.12, 0.34], [0.48, 0.34]]],
+  B: [[[0, 0], [0, 1], [0.34, 1], [0.5, 0.88], [0.5, 0.64], [0.34, 0.53], [0, 0.53]], [[0.34, 0.53], [0.56, 0.4], [0.56, 0.12], [0.36, 0], [0, 0]]],
   C: [[[0.58, 0.84], [0.32, 1], [0.05, 0.8], [0, 0.5], [0.05, 0.2], [0.32, 0], [0.58, 0.16]]],
+  D: [[[0, 0], [0, 1], [0.3, 1], [0.56, 0.74], [0.56, 0.26], [0.3, 0], [0, 0]]],
   E: [[[0.5, 1], [0, 1], [0, 0], [0.5, 0]], [[0, 0.52], [0.42, 0.52]]],
   F: [[[0.5, 1], [0, 1], [0, 0]], [[0, 0.52], [0.42, 0.52]]],
   I: [[[0.1, 0], [0.1, 1]]],
+  K: [[[0, 0], [0, 1]], [[0.52, 1], [0, 0.42]], [[0.18, 0.62], [0.56, 0]]],
   O: [[[0.3, 1], [0.06, 0.82], [0, 0.5], [0.06, 0.18], [0.3, 0], [0.54, 0.18], [0.6, 0.5], [0.54, 0.82], [0.3, 1]]],
+  R: [[[0, 0], [0, 1], [0.36, 1], [0.54, 0.86], [0.54, 0.64], [0.36, 0.5], [0, 0.5]], [[0.3, 0.5], [0.58, 0]]],
   S: [[[0.54, 0.88], [0.3, 1], [0.04, 0.84], [0.08, 0.6], [0.46, 0.42], [0.54, 0.16], [0.28, 0], [0, 0.12]]],
   T: [[[0, 1], [0.6, 1]], [[0.3, 1], [0.3, 0]]],
+  Y: [[[0, 1], [0.3, 0.5], [0.6, 1]], [[0.3, 0.5], [0.3, 0]]],
 };
 
 const LINEAR = Array.from({ length: 256 }, (_, channel) => {
@@ -285,6 +296,29 @@ export class Carver {
     this.at(at, turn, () => this.tube(path, thickness, color, sides, { isClosed }));
   }
 
+  sheet(rows: readonly (readonly Vec[])[], inside: Vec, skinOf: (row: number, column: number) => Skin | null, smooth = 42): void {
+    const across = rows[0]!.length;
+    const points = rows.flat();
+    const faces: number[][] = [];
+    const skins: Skin[] = [];
+    let outward = 0;
+    for (let row = 1; row < rows.length; row += 1) {
+      for (let column = 1; column < across; column += 1) {
+        const skin = skinOf(row - 1, column - 1);
+        if (!skin) continue;
+        const [low, high] = [(row - 1) * across + column, row * across + column];
+        const face = [low - 1, low, high, high - 1];
+        const normal = faceNormal(points, face, false);
+        const [x, y, z] = points[low]!;
+        outward += normal.x * (x - inside[0]) + normal.y * (y - inside[1]) + normal.z * (z - inside[2]);
+        faces.push(face);
+        skins.push(skin);
+      }
+    }
+    const turned = outward < 0 ? faces.map((face) => face.toReversed()) : faces;
+    this.#emit(points, turned, new THREE.Matrix4(), 0, { smooth }, undefined, skins);
+  }
+
   skin(left: readonly Vec[], right: readonly Vec[], center: Vec, color: number): void {
     const points = left.flatMap((p, i) => [p, right[i]!]);
     const normals = points.map(([x, y, z]) => new THREE.Vector3(x - center[0], y - center[1], (z - center[2]) * 0.7).normalize());
@@ -334,7 +368,7 @@ export class Carver {
     this.#emit(points, volume < 0 ? faces.map((face) => face.toReversed()) : faces, matrix, color, finish);
   }
 
-  #emit(points: readonly Vec[], faces: readonly (readonly number[])[], matrix: THREE.Matrix4, color: number, finish: Finish, normals?: readonly THREE.Vector3[]): void {
+  #emit(points: readonly Vec[], faces: readonly (readonly number[])[], matrix: THREE.Matrix4, color: number, finish: Finish, normals?: readonly THREE.Vector3[], skins?: readonly Skin[]): void {
     const world = this.#stack.at(-1)!.clone().multiply(matrix);
     const turn = new THREE.Matrix3().getNormalMatrix(world);
     const spots = points.map((p) => new THREE.Vector3(...p));
@@ -347,7 +381,7 @@ export class Carver {
         ? PAINT_CODE
         : finish.glass
           ? GLASS_CODE + Math.floor(this.random() * GLASS_SHADES)
-          : MATTE_CODE + Math.round(Math.min(1, finish.sway ?? 0) * 15);
+          : (finish.code ?? MATTE_CODE + Math.round(Math.min(1, finish.sway ?? 0) * 15));
     const flat = faces.map((face) => faceNormal(points, face, false));
     const around = new Map<number, number[]>();
     if (!normals) {
@@ -369,8 +403,8 @@ export class Carver {
         return {
           point: spots[vertex]!.clone().applyMatrix4(world),
           normal: normal.applyMatrix3(turn).normalize(),
-          color: finish.foot === undefined ? color : blend(finish.foot, color, (heights[vertex]! - low) / span),
-          code,
+          color: skins ? skins[i]!.color : finish.foot === undefined ? color : blend(finish.foot, color, (heights[vertex]! - low) / span),
+          code: skins?.[i]!.code ?? code,
         };
       });
       for (let k = 2; k < corners.length; k += 1) this.#corners.push(corners[0]!, corners[k - 1]!, corners[k]!);

@@ -57,7 +57,7 @@ interface Exterior {
   readonly surfaces: readonly THREE.Mesh[];
   readonly grass: Grass;
   readonly city: Architecture;
-  batches: readonly KitBatch[];
+  batches: readonly { readonly root: THREE.Object3D; dispose(): void }[];
 }
 
 export class WorldStage {
@@ -115,6 +115,7 @@ export class WorldStage {
     }
     this.#setAir(frame);
     this.#exterior!.grass.update(this.#camera);
+    frame.place.flow.draw(this.#camera.position);
     this.#footfall.update(frame.walkers, frame.focus, Math.max(0, frame.timeSec - this.#seenAt));
     this.#seenAt = frame.timeSec;
     const isCloseUp = this.#camera.position.distanceTo(frame.focus) < CLOSE_UP;
@@ -148,6 +149,7 @@ export class WorldStage {
     this.#sunward.copy(sun.position).sub(sun.target.position).normalize();
     this.#sky.update(this.#renderer, { sunward: this.#sunward, day, rain, timeSec: frame.timeSec, isSeen: this.#seesSky() });
     kitUniforms.uNight.value = night;
+    kitUniforms.uSunward.value.copy(this.#sunward);
     kitUniforms.uSkyTone.value.copy(background);
     surfaceUniforms.uWet.value = rain;
     for (const pass of this.#atmosphere.composer.passes) {
