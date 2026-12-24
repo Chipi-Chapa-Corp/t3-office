@@ -7,6 +7,7 @@ import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const NOSE = 0.44;
 const TAIL = -0.56;
+const RIBBON = 0.25;
 const WING = 0.42;
 const CROSS = 0.12;
 const BELLY = 0.05;
@@ -31,7 +32,7 @@ export const kite: ThingSpec = {
   paints: [0xe2483d, 0xf2843b, 0xe8569a, 0x8c5fd0],
   halfLength: 0.4,
   rests: { put: rest, fallen: [rest] },
-  body: boxBody([0, 0, 0], [WING * 1.6, 0.06, 0.8], 0.1, 0.8),
+  body: { ...boxBody([0, 0, 0], [WING * 1.6, 0.06, 0.8], 0.1, 0.8), corners: [[0, 0, NOSE], [0, 0, TAIL - RIBBON], [WING, -BELLY, CROSS], [-WING, -BELLY, CROSS]] },
   carry: { type: "held", ...gripped([-0.36, 0.86, 0.14], [0.2, 0, ON_ITS_EDGE], SPINE), hands: [{ at: [0, 0.007, 0.02], palm: [0, -1, 0], fingers: [-1, 0, 0], fold: 0.2 }, null], gaze: 0, view: gripped([-0.42, -0.42, 0.72], [0.1, 0.2, ON_ITS_EDGE - 0.4], SPINE) },
   use: {
     type: "raise",
@@ -63,7 +64,7 @@ export const carveKite = () => ({
   kite: () => {
     const a = new Carver(1121, 0);
     drawSail(a);
-    a.tube([[0, -TAIL, 0], [0.05, -TAIL + 0.08, -0.02], [-0.04, -TAIL + 0.17, -0.02], [0.03, -TAIL + 0.25, -0.03]], 0.005, 0xfff3da, 4, { smooth: 60 });
+    a.tube([[0, -TAIL, 0], [0.05, -TAIL + 0.08, -0.02], [-0.04, -TAIL + 0.17, -0.02], [0.03, -TAIL + RIBBON, -0.03]], 0.005, 0xfff3da, 4, { smooth: 60 });
     for (const y of [0.09, 0.18]) drawBow(a, -TAIL + y);
     return a;
   },

@@ -119,8 +119,10 @@ import { AvatarStore } from "./lib/avatarStore.ts";
 import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
 import { PageStore } from "./lib/pages/pageStore.ts";
 import { BoardStore } from "./lib/whiteboard/boardStore.ts";
+import { Switchboard } from "./lib/world/cellar/switchboard.ts";
 import { BenchStore } from "./lib/benchStore.ts";
 import { MotorStore } from "./lib/motoring/motorStore.ts";
+import { StreetNews } from "./lib/streetNews.ts";
 import { LAST_RIDE_KEY, rideOf, rideUnderFeet } from "./lib/things/ownRide.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
 import { ComposerDraft } from "./lib/composerDraft.ts";
@@ -309,10 +311,12 @@ export function App() {
   }, []);
   const pageStore = useMemo(() => new PageStore((request) => clientRef.current?.send(request)), []);
   const [openBoard, setOpenBoard] = useState<string | null>(null);
+  const switchboard = useMemo(() => new Switchboard((request) => clientRef.current?.send(request)), []);
   const serverClockOffsetRef = useRef(0);
   const thingStore = useMemo(() => new ThingStore(() => Date.now() + serverClockOffsetRef.current), []);
   const motorStore = useMemo(() => new MotorStore(() => Date.now() + serverClockOffsetRef.current), []);
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
+  const streetNews = useMemo(() => new StreetNews(), []);
   const benchStore = useMemo(() => new BenchStore((request) => clientRef.current?.send(request), () => Date.now() + serverClockOffsetRef.current), []);
   const soundEngine = useMemo(() => new OfficeSoundEngine(makeNoiseAside), []);
   const [connected, setConnected] = useState(false);
@@ -768,6 +772,7 @@ export function App() {
           motorStore.setAll(msg.things);
           arcadeStore.setAll(msg.runs, msg.champions);
           boardStore.join(msg.selfId);
+          switchboard.hear(msg.cellar);
           pageStore.join();
           benchStore.setAll(msg.benches, msg.selfId);
           syncUiFromAvatarStore();
@@ -795,6 +800,10 @@ export function App() {
           announceJoined();
           return;
         }
+        if (msg.type === "cellar_changed") {
+          switchboard.hear(msg.cellar);
+          return;
+        }
         if (msg.type === "run_started" || msg.type === "run_played" || msg.type === "champions_changed") {
           arcadeStore.hear(msg);
           return;
@@ -805,6 +814,15 @@ export function App() {
         }
         if (msg.type === "pages_shown" || msg.type === "page_pictured") {
           pageStore.hear(msg);
+          return;
+        }
+        if (msg.type === "street_asked") {
+          const report = streetNews.report();
+          if (report) clientRef.current?.send({ type: "street_report", report });
+          return;
+        }
+        if (msg.type === "street_reported") {
+          streetNews.hear(msg.report);
           return;
         }
         if (msg.type === "bench_updated") {
@@ -1652,7 +1670,8 @@ export function App() {
   const handleThing = useCallback((request: HandsRequest) => {
     const ride = rideOf(request);
     if (ride) localStorage.setItem(LAST_RIDE_KEY, ride);
-    clientRef.current?.send(request);
+    if (request.type === "work_bench") benchStore.work(request.id, request.work);
+    else clientRef.current?.send(request);
   }, []);
 
   const handleHitByCar = useCallback((fallsForward: boolean) => {
@@ -2589,6 +2608,8 @@ export function App() {
             pageStore={pageStore}
             openBoard={openBoard}
             benchStore={benchStore}
+            switchboard={switchboard}
+            streetNews={streetNews}
             onThing={handleThing}
             onDrinkState={handleDrinkState}
             externalDrinking={holdingDrinkBtn}

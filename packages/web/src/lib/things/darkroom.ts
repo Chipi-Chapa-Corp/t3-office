@@ -34,7 +34,7 @@ export class Darkroom {
 
   look(avatarId: string, camera: THREE.PerspectiveCamera): boolean {
     const held = this.#store.heldBy(avatarId);
-    if (!held || specOf(held.id)!.use.type !== "snap") return false;
+    if (!held || specOf(held.id)?.use.type !== "snap") return false;
     const shot = `${held.id} ${held.step}`;
     const seconds = this.#store.secondsSinceStep(held.id);
     const carriage = this.#carriageOf(avatarId, held.id);
