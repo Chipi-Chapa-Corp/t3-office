@@ -13,6 +13,7 @@ const TURNING_COSTS = 12;
 const LIGHTS_COST = 50;
 const AS_NEAR = 16;
 const MOST_TURNS = 8;
+const KERBS_PER_LANE = 2;
 
 export type Turns = CabOrder["turns"];
 type Start = Pick<CabOrder, "lane" | "skip" | "turns">;
@@ -96,7 +97,7 @@ export function restingPlacesNear(streets: Streets, [x, z]: Spot, length: number
       const kerb = spotOnLane(lane, along, -LANE_WIDTH / 2);
       return { lane: index, along, walk: Math.hypot(kerb.x - x, kerb.z - z) };
     });
-    return places.toSorted((a, b) => a.walk - b.walk).slice(0, 1);
+    return places.toSorted((a, b) => a.walk - b.walk).slice(0, KERBS_PER_LANE);
   });
   const nearest = Math.min(...kerbs.map(({ walk }) => walk));
   return kerbs.filter(({ walk }) => walk < nearest + AS_NEAR);

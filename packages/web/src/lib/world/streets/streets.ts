@@ -76,7 +76,7 @@ export function spotOnLane(lane: Lane, along: number, aside: number): { readonly
 
 export function turnBetween(from: Lane, to: Lane): Turn {
   if (from === to) return "straight";
-  return Math.sin(laneYaw(to) - laneYaw(from)) > 0 ? "left" : "right";
+  return Math.sin(laneYaw(to) - laneYaw(from)) < -Math.SQRT1_2 ? "right" : "left";
 }
 
 const isReturn = (from: Lane, to: Lane): boolean => Math.cos(laneYaw(to) - laneYaw(from)) < REVERSE;
