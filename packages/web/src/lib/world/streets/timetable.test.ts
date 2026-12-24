@@ -4,6 +4,7 @@ import { createMap } from "../../physics/testing/officeMap.ts";
 import { stubBrowser } from "../../physics/testing/realModels.ts";
 import { planPlace } from "../place.ts";
 import { gapBetween } from "../testing/outline.ts";
+import { TRAM } from "../vehicles/catalog.ts";
 import { asideFor, enter, lightFor, lookAround } from "./rules.ts";
 import { planServices, type Roster } from "./services.ts";
 import { type StreetPlan, Streets } from "./streets.ts";
@@ -29,7 +30,9 @@ describe.each([0, 1, 2, 3, 5, 8, 12])("the timetable around an office with %i ro
   });
 
   it("cancels hardly any trip because its street is full", () => {
-    expect(recordings.filter((recording) => !recording).length).toBeLessThan(4);
+    const cancelled = recordings.flatMap((recording, i) => (recording ? [] : [roster.vehicles[roster.services[i]!.vehicle]!.name]));
+    expect(cancelled.length).toBeLessThan(4);
+    expect(cancelled).not.toContain(TRAM);
   });
 
   it("brings every vehicle through town in time for its next trip", () => {

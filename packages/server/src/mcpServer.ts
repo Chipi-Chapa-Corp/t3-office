@@ -28,6 +28,7 @@ import {
 } from "./discord/agentSpeechQueue.ts";
 import { timingSafeEqualString } from "./discord/auth.ts";
 import type { LaunchPermission, LaunchPermissions, Person } from "./launchPermissions.ts";
+import type { FaultLog } from "./faultLog.ts";
 import type { RecordedLaunch } from "./launchLog.ts";
 import { findZoneAtPoint, isPointInOffice, isPointInWalkableMap } from "./layout.ts";
 import type { OfficeBriefings } from "./officeBriefing.ts";
@@ -92,6 +93,7 @@ export interface OfficeMcpContext {
   }) => McpFurnitureInteractionResult | null;
   readonly tracker: OfficeActivityTracker;
   readonly getRecentLaunches: () => readonly RecordedLaunch[];
+  readonly getRecentFaults: () => ReturnType<FaultLog["recent"]>;
   readonly agentSpeech: AgentSpeechQueue;
   readonly bearerToken?: string;
   readonly requireAuth?: boolean;
@@ -456,7 +458,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: "office_activity",
     description:
-      "Get the recent chronological activity feed on the T3 Office map (game starts, chess moves, game results/records, vinyl track changes, furniture placement/moves/removal/interactions, people joining/leaving). recentLaunches lists how long the latest page launches took, stage by stage in ms since the page opened.",
+      "Get the recent chronological activity feed on the T3 Office map (game starts, chess moves, game results/records, vinyl track changes, furniture placement/moves/removal/interactions, people joining/leaving). recentLaunches lists how long the latest page launches took, stage by stage in ms since the page opened. recentFaults lists what broke in people's pages, such as a shader their graphics card refused.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1755,7 +1757,7 @@ async function executeTool(
   if (name === "office_activity") {
     const limit = typeof args.limit === "number" && Number.isFinite(args.limit) ? args.limit : 25;
     const events = ctx.tracker.getRecentActivity(limit);
-    return { ok: true, data: { count: events.length, events, recentLaunches: ctx.getRecentLaunches() } };
+    return { ok: true, data: { count: events.length, events, recentLaunches: ctx.getRecentLaunches(), recentFaults: ctx.getRecentFaults() } };
   }
 
   if (name === SPEECH_QUEUE_TOOL.name) {

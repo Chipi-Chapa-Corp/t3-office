@@ -37,6 +37,9 @@ vi.mock("discord.js", async (importOriginal) => {
       setToken() {
         return this;
       }
+      async get() {
+        return [];
+      }
       async put() {}
     },
   };
@@ -64,7 +67,9 @@ describe("recording a voice call", () => {
   const vakhterCommand = (subcommand: string, action?: string) =>
     new Promise<string>((resolve) => {
       (discord.client as EventEmitter).emit(Events.InteractionCreate, {
+        isUserContextMenuCommand: () => false,
         isChatInputCommand: () => true,
+        isButton: () => false,
         commandName: "vakhter",
         user: { id: "1" },
         options: { getSubcommand: () => subcommand, getString: () => action },

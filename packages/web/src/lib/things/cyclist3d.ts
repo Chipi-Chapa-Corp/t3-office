@@ -2,9 +2,10 @@ import * as THREE from "three";
 import { turnAbout } from "../bodySway3d.ts";
 import { bendLeg, turnBetween } from "../gait3d.ts";
 import { type BearerBody, reachWithArm } from "./bearerBody.ts";
+import { HEAVY } from "./heavy.ts";
+import type { Rider, RideStep } from "./rider.ts";
 import { AT_REST, type Seat, type ThingMotion } from "./thing.ts";
 
-const HEAVY = 20.5;
 const DEEPEST_LEAN = 0.52;
 const WIDEST_STEER = 0.75;
 const SETTLE = 9;
@@ -24,7 +25,8 @@ const swivel = new THREE.Quaternion();
 const undo = new THREE.Matrix4();
 const turn = new THREE.Euler(0, 0, 0, "YXZ");
 
-export class Cyclist {
+export class Cyclist implements Rider {
+  readonly hasLanded = false;
   readonly matrix = new THREE.Matrix4();
   readonly #body: BearerBody;
   readonly #seat: Seat;
@@ -34,6 +36,7 @@ export class Cyclist {
   #lean = 0;
   #speed = 0;
   #push = 0;
+  #slope = 0;
   #yaw: number;
 
   constructor(body: BearerBody, seat: Seat, yaw: number) {
@@ -46,7 +49,8 @@ export class Cyclist {
     return { ...AT_REST, travel: this.#travel, pedalling: this.#pedalling, steer: this.#steer };
   }
 
-  step(distance: number, yaw: number, dt: number): void {
+  step({ distance, yaw, slope, dt }: RideStep): void {
+    this.#slope = slope;
     const catchUp = 1 - Math.exp(-dt * SETTLE);
     const turning = turnBetween(this.#yaw, yaw) / dt;
     const speed = distance / dt;
@@ -62,12 +66,12 @@ export class Cyclist {
     if (this.#speed > SLOWEST && this.#push > COASTING) this.#pedalling += (distance / this.#seat.metresPerPedalTurn) * Math.PI * 2;
   }
 
-  sit(slope: number): void {
+  pose(): void {
     const { gait, legs, arms, scale } = this.#body;
     const { root, bodyPivot, spine, neck, head } = gait;
     const { hip, grips, crank, crankLength, pedalSpread } = this.#seat;
     const hipHeight = legs[0].hip.position.y;
-    turn.set(slope, this.#yaw, -this.#lean);
+    turn.set(this.#slope, this.#yaw, -this.#lean);
     bodyPivot.quaternion.setFromEuler(turn);
     bodyPivot.position.set(0, hip[1] - hipHeight * scale, hip[0]).applyEuler(turn).divideScalar(scale);
     const fromBicycle = (side: number, height: number, forward: number) =>
@@ -98,13 +102,5 @@ export class Cyclist {
       reachWithArm(arms[i]!, target.applyMatrix4(undo).sub(arms[i]!.shoulder.position), side * ELBOWS_OUT);
     });
     this.matrix.makeRotationFromEuler(turn).setPosition(root.position);
-  }
-
-  getOff(): void {
-    const { bodyPivot, spine, neck } = this.#body.gait;
-    bodyPivot.rotation.set(0, this.#yaw, 0);
-    bodyPivot.position.set(0, 0, 0);
-    for (const part of [spine, neck]) turnAbout(part, 0, 0, 0, 0);
-    for (const { ankle, hip, knee } of this.#body.legs) for (const joint of [ankle, hip, knee]) joint.rotation.set(0, 0, 0);
   }
 }

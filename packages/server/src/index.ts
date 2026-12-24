@@ -74,6 +74,7 @@ import { hideOfficeBriefing, OfficeBriefings } from "./officeBriefing.ts";
 import { OfficeState } from "./officeState.ts";
 import { Arcade } from "./arcade.ts";
 import { ThingDesk } from "./thingDesk.ts";
+import { FaultLog, handlePageFault } from "./faultLog.ts";
 import { handleAbandonedLaunch, LaunchLog } from "./launchLog.ts";
 import { LookBook } from "./lookBook.ts";
 import { OfficeActivityTracker } from "./officeTracker.ts";
@@ -172,7 +173,7 @@ const MAX_MEMORY_OFFICE_ATTACHMENTS = 200;
 const MAX_RECORDED_ATTACHMENTS_PER_THREAD = 50;
 const ATTACHMENT_MATCH_WINDOW_MS = 180_000;
 
-const COMPRESSIBLE_STATIC_EXTS = new Set([".html", ".js", ".css", ".svg", ".json", ".glb", ".pack"]);
+const COMPRESSIBLE_STATIC_EXTS = new Set([".html", ".js", ".css", ".svg", ".json", ".glb", ".bin"]);
 const MAX_CACHED_STATIC_BYTES = 4 * 1024 * 1024;
 const MAX_CACHED_STATIC_ENTRIES = 200;
 
@@ -255,7 +256,7 @@ const MIME_BY_EXT: Record<string, string> = {
   ".json": "application/json",
   ".woff2": "font/woff2",
   ".glb": "model/gltf-binary",
-  ".pack": "application/octet-stream",
+  ".bin": "application/octet-stream",
   ".ogg": "audio/ogg",
   ".wav": "audio/wav",
   ".mp3": "audio/mpeg",
@@ -405,6 +406,7 @@ export async function startOfficeServer(
   const launchLog = new LaunchLog(
     options.stateFile ? path.join(path.dirname(options.stateFile), "launches.json") : null,
   );
+  const faultLog = new FaultLog(options.stateFile ? path.join(path.dirname(options.stateFile), "faults.json") : null);
   const leaderboardFilePath = options.stateFile
     ? path.join(path.dirname(options.stateFile), "leaderboard.json")
     : null;
@@ -1122,7 +1124,7 @@ export async function startOfficeServer(
     }
 
     if (item.kind === "ride_rack") {
-      const vehicles = ["rollerblades", "skateboard", "scooter"] as const;
+      const vehicles = ["rollerblades", "scooter"] as const;
       const pick = vehicles[Math.floor(Math.random() * vehicles.length)]!;
       const recipientId = params.targetAvatarId ?? (office.getAvatar(actorId) ? actorId : null);
       if (recipientId) {
@@ -2308,6 +2310,7 @@ export async function startOfficeServer(
           }),
         tracker: activityTracker,
         getRecentLaunches: () => launchLog.recent(),
+        getRecentFaults: () => faultLog.recent(),
         agentSpeech,
         bearerToken: effectiveMcpToken,
         requireAuth: discordAuthRequired,
@@ -2317,6 +2320,11 @@ export async function startOfficeServer(
 
     if (url.pathname === "/api/abandoned-launch" && req.method === "POST") {
       await handleAbandonedLaunch(req, res, launchLog);
+      return;
+    }
+
+    if (url.pathname === "/api/page-fault" && req.method === "POST") {
+      await handlePageFault(req, res, faultLog);
       return;
     }
 
@@ -2716,7 +2724,7 @@ export async function startOfficeServer(
       }
     }
 
-    res.writeHead(404, { "Content-Type": "text/plain" });
+    res.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "no-store" });
     res.end("Not found");
   }
 
@@ -4755,6 +4763,8 @@ if (isEntrypoint) {
         }
       : null;
 
+  const exitDespiteNativeWork = () => process.kill(process.pid, "SIGKILL");
+  process.once("exit", exitDespiteNativeWork);
   void warmUpLocalRecognition();
   if (isStandby) await waitForPreviousVersion();
 
@@ -4798,7 +4808,6 @@ if (isEntrypoint) {
       if (shuttingDown) return;
       shuttingDown = true;
       clearInterval(activityTimer);
-      const exitDespiteNativeWork = () => process.kill(process.pid, "SIGKILL");
       setTimeout(exitDespiteNativeWork, 500).unref();
       void running.close({ stayInVoiceChannel }).finally(exitDespiteNativeWork);
     };

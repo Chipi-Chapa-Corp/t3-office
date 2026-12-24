@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { describeSimpleLook } from "../render/gl/simpleLook.ts";
 import { type Kit, KitMesh } from "./kitMesh.ts";
 import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
 import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_GLOSS_GLSL, LEAF_LIGHT, LEAF_MATTE, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, FADE, THINNING } from "./foliageShader.ts";
@@ -116,8 +115,7 @@ float kitHash(float n) { return fract(sin(n * 78.233 + vSeed * 311.7) * 43758.54
 
 const FRAGMENT_COLOR = `
 if (uIsPeekable) {
-  if (isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 ? BEYOND_PEEK : 0.15)) discard;
-  if (fadeOf(vSkin) > 0.02 + peekGrain() * 0.97) discard;
+  if (isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 ? BEYOND_PEEK : 0.15, uPeekStop, 1.0)) discard;
 }
 vec3 kitTone = vTone;
 if (!uIsPeekable) kitTone = mix(kitTone, vec3(dot(kitTone, vec3(0.2126, 0.7152, 0.0722))), 0.42);
@@ -134,10 +132,10 @@ if (vSkin > ${DRIFT_SKIN - 0.5}) {
   kitTone *= mix(vec3(0.92, 0.97, 0.9), vec3(1.08, 1.04, 0.96), fract(vSeed * 7.0));
   kitGlow += vec3(0.004, 0.011, 0.016) * uNight;
 } else if (vSkin > 0.5 && abs(vSkin - ${BARKS.leafy}.0) > 0.5) {
-  kitTone = barkTone(kitTone, int(vSkin) % ${BRANCH_SKIN}, vSpot, vNormal * mat3(viewMatrix));
+  if (isSlimmed(normalize(vNormal), normalize(vViewPosition), vSpot.y - vFooting)) discard;
+  kitTone = barkTone(kitTone, int(vSkin) % ${BRANCH_SKIN}, vSpot, vNormal * mat3(viewMatrix)) * (1.0 + 0.7 * max(vFade.x, vFade.y));
 } else if (vCode > ${MATTE_CODE}.5 && vCode < ${MATTE_CODE + 15}.5) {
-  float speck = hash21(floor(gl_FragCoord.xy));
-  if (vSkin > 0.5 && (distance(cameraPosition, vSpot) < 7.0 + 3.0 * speck || vFade.x * 1.5 > speck)) discard;
+  if (vSkin > 0.5 && isFolded(dot(normalize(vNormal), normalize(vViewPosition)), length(vViewPosition))) discard;
   vec3 facing = abs(vNormal * mat3(viewMatrix));
   vec2 bed = facing.y > max(facing.x, facing.z) ? vSpot.xz : facing.x > facing.z ? vSpot.zy : vSpot.xy;
   float grainSize = length(fwidth(bed)) * 7.0;
@@ -193,12 +191,6 @@ if (uIsLamplit) {
 diffuseColor.rgb = kitTone;
 `;
 
-const SIMPLE_COLOR = `
-if (vSkin > ${LEAF_SKIN - 0.5} && dot(vLeaf, vLeaf) > 0.6) discard;
-diffuseColor.rgb = vTone * mix(vec3(1.0), vTint, step(${PAINT_CODE}.0 - 0.5, vCode) * step(vCode, 239.5));
-`;
-const GLOW = "totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;";
-
 export type KitSetting = "office" | "street" | "shop";
 
 function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
@@ -219,9 +211,8 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
       .replace("#include <lights_physical_pars_fragment>", THREE.ShaderChunk.lights_physical_pars_fragment.replace(LEAF_LIGHT.plain, LEAF_LIGHT.through).replace(...LEAF_MATTE.glint))
       .replace("#include <lights_fragment_maps>", THREE.ShaderChunk.lights_fragment_maps.replace(...LEAF_MATTE.sky))
       .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>\n${LEAF_GLOSS_GLSL}`)
-      .replace("#include <emissivemap_fragment>", GLOW);
+      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += kitGlow;\nstyleLit += warmth;");
   };
-  describeSimpleLook(material, { swaps: [[FRAGMENT_COLOR, SIMPLE_COLOR], [GLOW, ""]] });
   return material;
 }
 

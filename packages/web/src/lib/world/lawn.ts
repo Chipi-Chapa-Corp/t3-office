@@ -6,7 +6,7 @@ const CELL = PATCH / CELLS_PER_PATCH;
 
 export type LawnPatch = readonly [column: number, row: number];
 
-export function findLawn(area: Quad, covered: readonly Quad[]): LawnPatch[] {
+export function findLawn(area: Quad, covered: readonly Quad[], lawns: readonly Quad[]): LawnPatch[] {
   const [firstColumn, firstRow] = [Math.floor(area.x0 / PATCH), Math.floor(area.z0 / PATCH)];
   const [columns, rows] = [Math.ceil(area.x1 / PATCH) - firstColumn, Math.ceil(area.z1 / PATCH) - firstRow];
   const across = columns * CELLS_PER_PATCH;
@@ -19,6 +19,7 @@ export function findLawn(area: Quad, covered: readonly Quad[]): LawnPatch[] {
   };
   mark(area, 1);
   for (const quad of covered) mark(quad, 0);
+  for (const quad of lawns) mark(quad, 1);
   const patches: LawnPatch[] = [];
   for (let patch = 0; patch < columns * rows; patch += 1) {
     const [column, row] = [patch % columns, Math.floor(patch / columns)];

@@ -6,7 +6,7 @@ export const THINNING = [
   { from: 68, gone: 86, growth: 2 - Math.SQRT2 },
 ] as const;
 
-export const FADE = { steps: 48, base: 64, most: 0.75 } as const;
+export const FADE = { steps: 48, base: 64 } as const;
 
 const kindIs = (kind: LeafKind) => `kind == ${LEAF_KINDS.indexOf(kind)}`;
 const float = (value: number) => value.toFixed(5);
@@ -35,6 +35,16 @@ vec3 leanInWind(vec3 spot, vec3 foot, float flex, float seed) {
 vec3 growApart(vec3 spot, vec3 foot, float seed) {
   float rise = spot.y - foot.y;
   return vec3(sin(rise * 0.9 + seed * 6.283), 0.0, cos(rise * 1.1 + seed * 17.0)) * 0.12 * smoothstep(1.4, 3.6, rise);
+}
+float openedAt(vec3 center, vec3 spot, vec3 foot, float seed, float fade) {
+  vec3 cluster = sin(center * vec3(166.0, 205.0, 151.0) + vec3(19.0, 31.0, 43.0) * seed);
+  float parting = 0.6 + 0.2 * (cluster.x + cluster.y + cluster.z) + 0.3 * smoothstep(0.4, 1.4, distance(spot.xz, foot.xz));
+  return smoothstep(parting, parting + 0.1, fade);
+}
+float hidingFocus(vec3 spot, float fade) {
+  vec3 toFocus = uPeek.xyz - cameraPosition;
+  float between = clamp(dot(spot - cameraPosition, toFocus) / dot(toFocus, toFocus), 0.0, 1.0);
+  return min(1.0, fade * 2.0) * smoothstep(1.3, 0.6, distance(spot, cameraPosition + toFocus * between));
 }
 float thinning(float detail, float distance) {
   float near = smoothstep(${float(THINNING[0].from)}, ${float(THINNING[0].gone)}, distance);
@@ -67,6 +77,7 @@ vCard = vec2(0.0);
 vFade = vec2(0.0);
 #ifndef KIT_CASTER
 if (skin > 0.5) vFade = vec2(mod(vState, ${FADE.base}.0), floor(vState / ${FADE.base}.0)) / ${FADE.steps}.0;
+if (isCard < 0.5 && skin > ${BRANCH_SKIN}.5) vLeaf.x = max(hidingFocus(spot, vFade.x), smoothstep(2.0, 4.0, vCode - ${MATTE_CODE}.0) * openedAt(center, spot, foot, vSeed, vFade.x));
 #endif
 if (isCard > 0.5) {
   int kind = (int(skin) - ${LEAF_SKIN}) / ${LEAF_SIZES.length * LEAF_CORNERS.length};
@@ -89,11 +100,7 @@ if (isCard > 0.5) {
 #else
   float reach = distance(cameraPosition, foot);
   size *= thinning(detail, reach) * smoothstep(0.4, 1.5, distance(cameraPosition, spot));
-  float parting = fract(seed * 13.0) * 1.3;
-  vec3 toFocus = uPeek.xyz - cameraPosition;
-  float between = clamp(dot(spot - cameraPosition, toFocus) / dot(toFocus, toFocus), 0.0, 1.0);
-  float beside = distance(spot, cameraPosition + toFocus * between);
-  size *= (1.0 - smoothstep(parting, parting + 0.15, vFade.x)) * mix(1.0, smoothstep(0.6, 1.3, beside), min(1.0, vFade.x * 2.0) * (1.0 - vFade.y));
+  size *= 1.0 - max(openedAt(center, spot, foot, vSeed, vFade.x), hidingFocus(spot, vFade.x)) * (1.0 - isDrift);
 #endif
   vec3 outward = normalize(mat3(batchingMatrix) * facing.xyz);
   vec3 toEye = normalize(cameraPosition - spot);
@@ -119,7 +126,24 @@ varying vec2 vLeaf;
 flat varying vec2 vCard;
 flat varying float vSkin;
 flat varying vec2 vFade;
-float fadeOf(float skin) { return ${FADE.most} * max(vFade.y, skin > ${BRANCH_SKIN}.5 && skin < ${DRIFT_SKIN - 0.5} ? vFade.x : 0.0); }
+bool isSlimmed(vec3 outward, vec3 toEye, float rise) {
+  float bare = vSkin > ${BRANCH_SKIN}.5 ? vLeaf.x : 0.0;
+  float fade = max(bare, 0.9 * vFade.y * smoothstep(0.05, 1.0, rise));
+  if (bare > 0.97) return true;
+  vec3 along = dFdx(outward);
+  vec3 down = dFdy(outward);
+  vec3 around = dot(along, along) > dot(down, down) ? along : down;
+  float turning = length(around);
+  if (fade == 0.0 || turning < 1e-5) return false;
+  vec3 axis = normalize(cross(outward, around));
+  float facing = dot(outward, normalize(toEye - axis * dot(toEye, axis)));
+  float thinness = turning * max(0.0, facing);
+  return facing < fade * smoothstep(1.2, 0.5, thinness);
+}
+bool isFolded(float towardsEye, float away) {
+  float fold = max(smoothstep(10.0, 7.0, away), smoothstep(0.0, 0.4, max(vFade.x, vFade.y)));
+  return fold > 0.0 && towardsEye < 2.1 * fold - 1.0;
+}
 vec2 leafSeed(vec2 i) { vec3 q = fract(vec3(i.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
 float fiveRays(vec2 p) {
   float c = p.y / max(0.0001, length(p));

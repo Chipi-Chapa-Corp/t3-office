@@ -13,6 +13,7 @@ const PECK_SECONDS = 0.42;
 const AT_CRUMB = 0.19;
 const WINGS = { metresPerSecond: 8.5, takeOff: 0.55, highest: 7, perMetre: 0.16, least: 0.5 } as const;
 const SCARED = { atOnce: 0.42, ofRunner: 1.7, runs: 3, walks: 0.7, minds: 1.05 } as const;
+const TELEPORT = 3;
 const HOMESICK = 0.12;
 const ELBOW_ROOM = 0.29;
 const SHOVES = 7;
@@ -75,7 +76,7 @@ export class Flock {
   readonly #home: Home;
   readonly #events: FlockEvents;
   readonly #random: () => number;
-  readonly #lastSeen = new Map<number, THREE.Vector3>();
+  readonly #lastSeen = new Map<string, THREE.Vector3>();
   #crumbs: readonly Crumb[] = [];
   #now = 0;
 
@@ -109,14 +110,14 @@ export class Flock {
     this.#crumbs = [...this.#crumbs, ...tossed].slice(-MOST_CRUMBS);
   }
 
-  update(dt: number, people: Iterable<THREE.Vector3>, world: PlacingWorld): void {
+  update(dt: number, people: Iterable<readonly [id: string, at: THREE.Vector3]>, world: PlacingWorld): void {
     this.#now += dt;
     this.#crumbs = this.#crumbs.filter(({ bornAt }) => this.#now - bornAt < CRUMB.lies);
-    const crowd = [...people].map((at, i) => {
-      const before = this.#lastSeen.get(i) ?? at.clone();
-      const speed = flat(before, at) / Math.max(dt, 1e-3);
-      this.#lastSeen.set(i, before.copy(at));
-      return { at, speed: speed > 12 ? 0 : speed };
+    const crowd = [...people].map(([id, at]) => {
+      const before = this.#lastSeen.get(id) ?? at.clone();
+      const step = flat(before, at);
+      this.#lastSeen.set(id, before.copy(at));
+      return { at, speed: step > TELEPORT ? 0 : step / Math.max(dt, 1e-3) };
     });
     let blocks: readonly Collider[] | null = null;
     const around = () => (blocks ??= this.#blocks(world, [this.#home.at, ...this.#crumbs.slice(-1).map(({ to }) => to)]));

@@ -21,6 +21,7 @@ export interface ParkLayout {
   readonly boules: Quad | null;
   readonly glade: Disc;
   readonly lookout: Disc;
+  readonly mooring: Disc;
   readonly crossing: Disc;
   readonly meadow: Quad;
   readonly orchard: Spot;
@@ -152,6 +153,7 @@ export function layPark(plan: OfficePlan, place: Place): ParkLayout {
   const lookout: Disc = { x: patio.x1 + 1.5, z: site.z1 + 2.8, r: 1.8 };
   const crossing: Disc = { x: shore ? shore.x - side * 1.6 : terraceX, z: southWalk - 0.5, r: 1.9 };
   const meadow: Quad = { x0: site.x1 + 3, x1: place.plan.walkable.x1 - 3.6, z0: northWalk + 0.4, z1: southWalk - 1 };
+  const mooring: Disc = { x: meadow.x0 + 1, z: (northWalk + site.z0) / 2 + 2, r: 3 };
   const orchard: Spot = [meadow.x1 - 6.4, (meadow.z0 + meadow.z1) / 2 + 3];
 
   const isBay = ({ x0, x1, z0, z1 }: Quad) => x1 - x0 > NARROWEST_BAY && z1 - z0 > SHALLOWEST_BAY;
@@ -187,6 +189,7 @@ export function layPark(plan: OfficePlan, place: Place): ParkLayout {
     pathway([[westWalk, forecourt.z0 + 0.2], [westWalk, northWalk], [glade.x - 6, northWalk], [glade.x, glade.z]], NARROW),
     pathway(garth, NARROW),
     pathway([[glade.x + 1, glade.z - 1], [glade.x + 7, northWalk + 0.6], [meadowX - 2, northWalk + 0.6], [meadowX + 3.5, (northWalk + site.z0) / 2], [meadowX - 3.5, site.z1], [meadowX - 1, southWalk - 4.4], [lookout.x + 4.5, southWalk - 4.4], [lookout.x, lookout.z]], MOWN, true),
+    pathway([[meadowX + 2.4, mooring.z], [mooring.x + mooring.r, mooring.z]], MOWN, true),
   ];
   return {
     gate,
@@ -199,6 +202,7 @@ export function layPark(plan: OfficePlan, place: Place): ParkLayout {
     boules,
     glade,
     lookout,
+    mooring,
     crossing,
     meadow,
     orchard,

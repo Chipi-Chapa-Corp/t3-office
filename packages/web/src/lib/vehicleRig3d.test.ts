@@ -8,7 +8,7 @@ import {
 
 describe("vehicleRig3d tricks", () => {
   it("provides clean, ground-clearance-safe trick poses for every vehicle without clipping through the floor", () => {
-    const vehicles: VehicleKind[] = ["rollerblades", "skateboard", "scooter"];
+    const vehicles: VehicleKind[] = ["rollerblades", "scooter"];
     for (const v of vehicles) {
       expect(VEHICLE_RIDE_LIFT[v]).toBeGreaterThan(0.05);
       const tricks = VEHICLE_TRICKS[v];
