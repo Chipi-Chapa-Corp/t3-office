@@ -15,6 +15,7 @@ const KNOCK_SPARKS = 9;
 const SCRAPE_SPARKS = 3;
 
 export class Things {
+  readonly store: ThingStore;
   readonly stage: ThingStage;
   readonly bearers: ThingBearers;
   readonly hands: ThingHands;
@@ -32,6 +33,7 @@ export class Things {
     particles: () => ParticlePool3D | null,
   ) {
     const carriageOf = (avatarId: string, id: string) => this.bearers.carriageOf(avatarId, id);
+    this.store = store;
     this.#sounds = sounds;
     this.#store = store;
     this.bearers = new ThingBearers(store);

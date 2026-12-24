@@ -4,7 +4,7 @@ import { resolveCircleCollisions } from "../collisions.ts";
 import { PLAYER_COLLISION_RADIUS } from "../playerMotion.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
-import { specOf } from "./catalog.ts";
+import { GROWING, specOf } from "./catalog.ts";
 import type { Toss } from "./crash.ts";
 import { letFly } from "./falling.ts";
 import { findSpot, type PlacingWorld } from "./placing.ts";
@@ -23,6 +23,8 @@ const KICK_SHARE = 1.25;
 const KICK_LIFT = 0.28;
 const SLOWEST_KICK = 1.5;
 const BETWEEN_KICKS_MS = 260;
+const BETWEEN_SPLASHES_MS = 500;
+const SPLASHES = { ahead: 0.75, reach: 1.3 } as const;
 const AS_IT_IS: Toss = { velocity: new THREE.Vector3(), spin: new THREE.Vector3() };
 const CATCHES_FIRE = 0.65;
 
@@ -58,6 +60,7 @@ function hintHeld({ isUsed }: HeldThing, { use }: ThingSpec): HintKeys {
   if (use.type === "read") return [["E", use.next], ["Q", use.stop]];
   if (use.type === "raise") return use.again ? [["E", use.again], ["Q", use.stop]] : [["E", use.stop]];
   if (use.type === "ride" || use.type === "play") return [["E", use.stop], use.signals.hint];
+  if (use.type === "pour") return [["E", use.stop]];
   return [down];
 }
 
@@ -73,6 +76,7 @@ export class ThingHands {
   readonly #sounds: () => OfficeSoundEngine;
   #changedAt = 0;
   #kickedAt = 0;
+  #splashedAt = 0;
 
   constructor(
     store: ThingStore,
@@ -102,7 +106,7 @@ export class ThingHands {
     else if (use.type === "wear") this.#ask({ type: "wear_thing", id, isWorn: true }, world);
     else if (use.type === "release") this.lose(world, AS_IT_IS);
     else if (use.type === "raise" && (use.again || !isUsed)) this.#ask({ type: "use_thing", id, step: (step % LAST_STEP) + 1, isUsed: true }, world);
-    else if (use.type === "eat") {
+    else if (use.type === "eat" || use.type === "feed") {
       if (step < use.bites) this.#ask({ type: "use_thing", id, step: step + 1, isUsed: false }, world);
     } else if (use.type === "read") this.#ask({ type: "use_thing", id, step: isUsed ? (step + 1) % use.pages : step, isUsed: true }, world);
     else if (isUsed) this.#lower(held, spec, world);
@@ -154,8 +158,9 @@ export class ThingHands {
   live(world: HandsWorld): void {
     const held = this.#store.heldBy(world.selfId);
     const use = held && specOf(held.id)!.use;
+    if (use?.type === "pour" && held!.isUsed) this.#water(held!, world);
     const seconds = held ? this.#store.secondsSinceStep(held.id) : 0;
-    const isEaten = use?.type === "eat" && held!.step >= use.bites && seconds > use.seconds;
+    const isEaten = (use?.type === "eat" || use?.type === "feed") && held!.step >= use.bites && seconds > use.seconds;
     const isBurnt = use?.type === "raise" && use.burnsOut && held!.isUsed && seconds > use.seconds;
     if (isEaten || isBurnt) this.#finish(held!.id, world);
     else if (use?.type === "raise" && use.burnsOut && !held!.isUsed && this.#isNearFlame(held!, world)) this.pressUse(world, Infinity);
@@ -277,6 +282,16 @@ export class ThingHands {
 
   #finish(id: string, world: HandsWorld): void {
     this.#ask({ type: "finish_thing", id, departure: null }, world);
+  }
+
+  #water({ id }: HeldThing, world: HandsWorld): void {
+    const now = performance.now();
+    if (now - this.#splashedAt < BETWEEN_SPLASHES_MS) return;
+    this.#splashedAt = now;
+    const { x, y, angle } = world.self;
+    const [spotX, spotZ] = [x * WORLD_SCALE + Math.sin(angle) * SPLASHES.ahead, y * WORLD_SCALE + Math.cos(angle) * SPLASHES.ahead];
+    const ids = this.#stage.eaten.filter((home) => GROWING.has(specOf(home.id)!) && Math.hypot(home.x - spotX, home.z - spotZ) < SPLASHES.reach).map((home) => home.id);
+    if (ids.length > 0) this.#ask({ type: "water_things", id, ids }, world);
   }
 
   #kick(world: HandsWorld): void {
