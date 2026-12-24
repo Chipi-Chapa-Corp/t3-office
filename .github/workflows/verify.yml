@@ -56,9 +56,25 @@ jobs:
           path: .deploy-tested
           key: deploy-tested-${{ steps.content.outputs.deploy }}
 
+      - name: Restore the speech recognition models
+        if: steps.content.outputs.published != 'true'
+        id: stt-models
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/stt-models
+          key: stt-models-${{ hashFiles('Containerfile') }}
+
+      - name: Take the speech recognition models from the container image
+        if: steps.content.outputs.published != 'true' && steps.stt-models.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/stt-models
+          podman build --target stt-models -t stt-models .
+          podman run --rm stt-models tar -cC /opt/stt . | tar -xC ~/.cache/stt-models
+
       - name: Build, typecheck and test
         if: steps.content.outputs.published != 'true'
         run: |
+          export STT_MODELS_DIR=~/.cache/stt-models
           declare -A pids
           failed=0
           tasks=("build" "--filter @t3-office/web typecheck" "test")

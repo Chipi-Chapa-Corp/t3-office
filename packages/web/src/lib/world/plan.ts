@@ -19,6 +19,7 @@ export interface Placement {
   readonly rotY: number;
   readonly scale: number | readonly [number, number, number];
   readonly roll?: number;
+  readonly pitch?: number;
   readonly tint?: number;
   readonly isShadowless?: boolean;
 }

@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import {
   WORLD_SCALE,
   planJanitorRoom,
+  CHAIR_ROLL_BACK,
   planWorkstation,
   type JanitorRoom,
   type OfficeLayout,
@@ -10,7 +11,6 @@ import {
   type OfficeZone,
   type PlacedObject,
   type Rect,
-  type StandingSpot,
   type T3ThreadStatus,
 } from "@t3-office/protocol";
 import {
@@ -159,12 +159,9 @@ export interface AnimatedAgentRig {
   readonly chairBatchIdx: number;
   readonly chairScale: number;
   readonly chairPlan: PlacedObject<"ergo-chair">;
-  readonly stand: StandingSpot;
   readonly chairWorldX: number;
   readonly chairBaseWorldZ: number;
   readonly seatLift: number;
-  lastChairScootZ: number;
-  lastChairRotY: number;
   readonly worker: DeskWorker | null;
   readonly brandEmblem: THREE.Object3D | null;
   monitorMaterials: THREE.MeshStandardMaterial[];
@@ -297,18 +294,10 @@ export function stepAnimatedDoubleDoor(
   return true;
 }
 
-export interface WallSegment {
-  readonly x: number;
-  readonly z: number;
-  readonly length: number;
-  readonly isHorizontal: boolean;
-}
-
 export interface BuiltOfficeWorld {
   readonly root: THREE.Group;
-  readonly shell: THREE.Group;
+  readonly floors: THREE.Group;
   readonly flapBoards: FlapBoards;
-  readonly wallSegments: readonly WallSegment[];
   readonly bounds: WorldBounds;
   readonly exteriorFootprint: ExteriorFootprint;
   sampleFloorY(x: number, z: number): number | null;
@@ -325,8 +314,7 @@ export interface BuiltOfficeWorld {
   setActiveZone(zoneId: string | null, timeSec: number): void;
   setZoneStatusColor(zoneId: string, hex: number): void;
   setTaskTitles(layout: OfficeLayout): void;
-  updateRigChair(rig: AnimatedAgentRig, scootZ: number, rotY: number): void;
-  getRigChair(rig: AnimatedAgentRig): PlacedObject<"ergo-chair">;
+  updateRigChair(rig: AnimatedAgentRig): void;
   flushDynamicInstances(): void;
   setWeather(night: number, rain: number, cloudCover: number, timeSec: number): void;
   setNightFactor(night: number): void;
@@ -336,28 +324,27 @@ export interface BuiltOfficeWorld {
 export interface DissolvingRoomSnapshot {
   readonly root: THREE.Group;
   readonly materials: Array<{ readonly mat: THREE.Material; readonly baseOpacity: number }>;
-  readonly agents: Array<{
-    readonly zoneId: string;
-    readonly mesh: THREE.Group;
-    readonly seated: THREE.Object3D;
-    readonly stand: StandingSpot;
-  }>;
+  readonly rigs: readonly AnimatedAgentRig[];
   beginDissolve(): void;
   dispose(): void;
 }
 
 export interface DissolvingCubicleSnapshot {
   readonly root: THREE.Group;
+  readonly rig: AnimatedAgentRig;
   readonly materials: readonly { readonly mat: THREE.Material; readonly baseOpacity: number }[];
   readonly worldX: number;
   readonly worldZ: number;
   readonly halfW: number;
   readonly halfD: number;
   readonly accentHex: number;
-  readonly seated: THREE.Object3D;
-  readonly stand: StandingSpot;
   beginDissolve(): void;
   dispose(): void;
+}
+
+export function getRigChair({ chairPlan, worker, scootDir }: AnimatedAgentRig): PlacedObject<"ergo-chair"> {
+  const { scoot, yaw } = worker ?? { scoot: CHAIR_ROLL_BACK, yaw: 0 };
+  return { ...chairPlan, z: chairPlan.z + scoot * scootDir, rotY: chairPlan.rotY + yaw };
 }
 
 export function createDepartingAgentMesh(
@@ -1432,7 +1419,7 @@ function buildWorkstation(
     }
   }
 
-  const { seating, chair, rolledOutChair, stand } = plan;
+  const { seating, chair, rolledOutChair } = plan;
   const { robotScale: agentScale, chairScale } = seating.fit;
   const seatZ = deskZ + dir * seating.seatToDesk;
   const baseRotY = chair.rotY;
@@ -1469,7 +1456,7 @@ function buildWorkstation(
   }
 
   const agentRoot = new THREE.Group();
-  const baseY = 0.04;
+  const baseY = 0;
   agentRoot.scale.setScalar(agentScale);
   agentRoot.position.set(0, baseY, seatZ);
   agentRoot.rotation.y = baseRotY;
@@ -1528,12 +1515,9 @@ function buildWorkstation(
       chairBatchIdx,
       chairScale,
       chairPlan: chair,
-      stand,
       chairWorldX: cx,
       chairBaseWorldZ: chair.z,
       seatLift: seating.seatLift,
-      lastChairScootZ: rolledOutChair.z - chair.z,
-      lastChairRotY: baseRotY,
       worker,
       brandEmblem,
       monitorMaterials,
@@ -1555,8 +1539,8 @@ export function buildOfficeWorld3D(
   exteriorWalkMaxZ?: number,
 ): BuiltOfficeWorld {
   const root = new THREE.Group();
-  const shell = new THREE.Group();
-  root.add(shell);
+  const floors = new THREE.Group();
+  root.add(floors);
   const agentRigs: AnimatedAgentRig[] = [];
   const agentRigByZoneId = new Map<string, AnimatedAgentRig>();
   const zoneHighlights = new Map<string, ZoneHighlightMats>();
@@ -1722,7 +1706,7 @@ export function buildOfficeWorld3D(
   hallFloor.userData.sharedMaterial = true;
   hallFloor.receiveShadow = true;
   hallFloor.matrixAutoUpdate = false;
-  shell.add(hallFloor);
+  floors.add(hallFloor);
 
   const baseSpecs: WallBoxSpec[] = [];
   const capSpecs: WallBoxSpec[] = [];
@@ -1739,14 +1723,12 @@ export function buildOfficeWorld3D(
   const jambWidth = 0.12;
   const wallSegKeys = new Set<string>();
 
-  const wallSegments: WallSegment[] = [];
   const pushWallSeg = (cx: number, cz: number, sx: number, sz: number) => {
     if (sx <= 0.05 && sz <= 0.05) return;
     const isHorizontal = sx > sz;
     const segKey = `${isHorizontal ? "H" : "V"}:${cx.toFixed(2)},${cz.toFixed(2)},${sx.toFixed(2)},${sz.toFixed(2)}`;
     if (wallSegKeys.has(segKey)) return;
     wallSegKeys.add(segKey);
-    wallSegments.push({ x: cx, z: cz, length: isHorizontal ? sx : sz, isHorizontal });
 
     const span = isHorizontal ? sx : sz;
     const trimSpan = span > 0.22 ? span - 0.08 : span;
@@ -2025,7 +2007,7 @@ export function buildOfficeWorld3D(
     roomFloorsMesh.userData.sharedMaterial = true;
     roomFloorsMesh.receiveShadow = true;
     roomFloorsMesh.matrixAutoUpdate = false;
-    shell.add(roomFloorsMesh);
+    floors.add(roomFloorsMesh);
   }
 
   const subtractSpans = (
@@ -2415,17 +2397,13 @@ export function buildOfficeWorld3D(
   for (const inst of [
     buildInstancedBoxes(plinthSpecs, mats.plinthMat, false, true, true),
     buildInstancedBoxes(stepSpecs, mats.stepMat, false, true, true),
-    buildInstancedBoxes(doorLightSpecs, mats.doorLightMat, false, false, true),
-  ]) {
-    if (inst) root.add(inst);
-  }
-  for (const inst of [
     buildInstancedBoxes(baseSpecs, mats.wallBaseMat, true, true, true),
     buildInstancedBoxes(capSpecs, mats.wallCapMat, true, true, true),
     buildInstancedBoxes(glassSpecs, mats.wallGlassMat, false, false, true),
     buildInstancedBoxes(mullionSpecs, mats.wallMullionMat, false, true, true),
+    buildInstancedBoxes(doorLightSpecs, mats.doorLightMat, false, false, true),
   ]) {
-    if (inst) shell.add(inst);
+    if (inst) root.add(inst);
   }
 
   const roomFacingSouth = new Set<string>();
@@ -2637,7 +2615,7 @@ export function buildOfficeWorld3D(
   patioDeck.userData.sharedMaterial = true;
   patioDeck.receiveShadow = true;
   patioDeck.matrixAutoUpdate = false;
-  shell.add(patioDeck);
+  floors.add(patioDeck);
 
   const postSpecs: WallBoxSpec[] = [];
   const railSpecs: WallBoxSpec[] = [];
@@ -2721,7 +2699,7 @@ export function buildOfficeWorld3D(
     buildInstancedBoxes(railSpecs, mats.fenceCedarMat, true, true, true),
     buildInstancedBoxes(lampCapSpecs, mats.bollardLampMat, false, false, true),
   ]) {
-    if (inst) shell.add(inst);
+    if (inst) root.add(inst);
   }
 
   const inlayRing = new THREE.Mesh(SHARED_INLAY_RING_GEO, mats.inlayRingMat);
@@ -2731,7 +2709,7 @@ export function buildOfficeWorld3D(
   inlayRing.position.set(dx, 0.029, dz);
   inlayRing.updateMatrix();
   inlayRing.matrixAutoUpdate = false;
-  shell.add(inlayRing);
+  root.add(inlayRing);
 
   const innerMedallion = new THREE.Mesh(SHARED_MEDALLION_GEO, mats.patioBorderMat);
   innerMedallion.userData.sharedGeometry = true;
@@ -2740,7 +2718,7 @@ export function buildOfficeWorld3D(
   innerMedallion.receiveShadow = true;
   innerMedallion.updateMatrix();
   innerMedallion.matrixAutoUpdate = false;
-  shell.add(innerMedallion);
+  root.add(innerMedallion);
 
   const newRoomSpinner = new THREE.Group();
   newRoomSpinner.position.set(dx, 1.32, dz);
@@ -2821,9 +2799,8 @@ export function buildOfficeWorld3D(
 
   return {
     root,
-    shell,
+    floors,
     flapBoards,
-    wallSegments,
     bounds: {
       minX: bMinX,
       maxX: bMaxX,
@@ -2944,20 +2921,14 @@ export function buildOfficeWorld3D(
         }
       }
     },
-    getRigChair: ({ chairPlan, chairBaseWorldZ, lastChairScootZ, lastChairRotY }) => ({
-      ...chairPlan,
-      z: chairBaseWorldZ + lastChairScootZ,
-      rotY: lastChairRotY,
-    }),
-    updateRigChair(rig: AnimatedAgentRig, scootZ: number, rotY: number): void {
-      const isStill =
-        Math.abs(scootZ - rig.lastChairScootZ) < 0.0005 && Math.abs(rotY - rig.lastChairRotY) < 0.001;
-      if (isStill) return;
-      rig.lastChairScootZ = scootZ;
-      rig.lastChairRotY = rotY;
+    updateRigChair(rig: AnimatedAgentRig): void {
+      if (!rig.worker) return;
+      const scootZ = rig.worker.scoot * rig.scootDir;
+      const rotY = rig.baseRotY + rig.worker.yaw;
       if (rig.chair) {
         rig.chair.position.z = rig.baseChairZ + scootZ;
         rig.chairSeat!.rotation.y = rotY - rig.baseRotY;
+        rig.chair.updateMatrixWorld();
         return;
       }
       if (rig.chairBatchIdx < 0 || chairInstMeshes.length === 0) return;
@@ -3138,7 +3109,7 @@ export function buildDissolvingRoomSnapshot(
 
   const sharedMats = createStationSharedMaterials();
 
-  const agents: DissolvingRoomSnapshot["agents"] = [];
+  const rigs: AnimatedAgentRig[] = [];
   const unusedLabels: WorldLabelAnchor[] = [];
   for (const zone of zones) {
     if (zone.kind !== "main_desk" && zone.kind !== "cubicle") continue;
@@ -3151,13 +3122,9 @@ export function buildDissolvingRoomSnapshot(
       unusedLabels,
       sharedMats,
     );
+    group.remove(rig.root);
     root.add(group);
-    agents.push({
-      zoneId: zone.id,
-      mesh: createDepartingAgentMesh(rig.brand, isMain),
-      seated: detachSeated(rig),
-      stand: rig.stand,
-    });
+    rigs.push(rig);
   }
 
   const materials = collectDissolvingMaterials(root, Object.values(sharedMats));
@@ -3165,7 +3132,7 @@ export function buildDissolvingRoomSnapshot(
   return {
     root,
     materials,
-    agents,
+    rigs,
     beginDissolve() {
       enableMaterialsTransparency(materials);
     },
@@ -3173,13 +3140,6 @@ export function buildDissolvingRoomSnapshot(
       disposeObjectSafe(root);
     },
   };
-}
-
-function detachSeated({ root, stationGroup }: AnimatedAgentRig): THREE.Object3D {
-  stationGroup.remove(root);
-  root.position.add(stationGroup.position);
-  disposeObjectSafe(root);
-  return root;
 }
 
 export function buildDissolvingCubicleSnapshot(
@@ -3198,8 +3158,8 @@ export function buildDissolvingCubicleSnapshot(
     unusedLabels,
     sharedMats,
   );
+  group.remove(rig.root);
   root.add(group);
-  const seated = detachSeated(rig);
 
   const materials = collectDissolvingMaterials(root, Object.values(sharedMats));
   const worldX = toWorldX(zone.rect.x + zone.rect.w / 2);
@@ -3210,14 +3170,13 @@ export function buildDissolvingCubicleSnapshot(
 
   return {
     root,
+    rig,
     materials,
     worldX,
     worldZ,
     halfW,
     halfD,
     accentHex,
-    seated,
-    stand: rig.stand,
     beginDissolve() {
       enableMaterialsTransparency(materials);
     },

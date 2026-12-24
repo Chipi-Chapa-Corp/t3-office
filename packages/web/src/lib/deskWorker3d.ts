@@ -30,6 +30,7 @@ export interface DeskWorker {
   readonly yaw: number;
   readonly scoot: number;
   readonly isShifting: boolean;
+  readonly isRolledBack: boolean;
   readonly strokeCount: number;
   readonly lastKey: DeskKey;
   readonly springs: DeskSprings;
@@ -431,6 +432,9 @@ export function createDeskWorker(root: THREE.Group, seating: DeskSeating, seed: 
         Math.abs(despair.speed) > 0.02 ||
         Math.abs(yaw.speed) > 0.12
       );
+    },
+    get isRolledBack() {
+      return scoot.at > CHAIR_ROLL_BACK * 0.9;
     },
     get strokeCount() {
       return rhythm.strokeCount;

@@ -145,19 +145,13 @@ export interface DeskSeating {
   readonly seatLift: number;
 }
 
-export interface StandingSpot {
-  readonly x: number;
-  readonly z: number;
-  readonly yaw: number;
-}
-
 export interface WorkstationPlan {
   readonly desk: PlacedObject<"desk">;
   readonly chair: PlacedObject<"ergo-chair">;
   readonly rolledOutChair: PlacedObject<"ergo-chair">;
   readonly back: { readonly z: number; readonly width: number; readonly top: number };
   readonly seating: DeskSeating;
-  readonly stand: StandingSpot;
+  readonly seat: { readonly x: number; readonly z: number };
 }
 
 export const CHAIR_ROLL_BACK = 0.36;
@@ -169,7 +163,6 @@ const CHAIR = { cushionTop: 0.455, armrestFront: 0.183 } as const;
 const SHOULDER_HEIGHT = 0.99;
 const CHEST_CLEARANCE = 0.085;
 const ARMREST_CLEARANCE = 0.09;
-const STAND_BESIDE_SEAT = 0.85;
 
 function planDeskSeating(fit: DeskFit): DeskSeating {
   const { deskScaleZ, robotScale, chairScale } = fit;
@@ -235,7 +228,7 @@ export function planWorkstation(zone: OfficeZone, isFacingSouth: boolean): Works
       top: isMain ? 1.72 : 1.18,
     },
     seating,
-    stand: { x: x + STAND_BESIDE_SEAT, z: seatZ + dir * CHAIR_ROLL_BACK, yaw },
+    seat: { x, z: seatZ + dir * CHAIR_ROLL_BACK },
   };
 }
 

@@ -3,14 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   type Passenger,
   bookSeat,
-  getRouteLength,
   getWaitingSpot,
-  getWalkBudgetSec,
-  getWalkerLimbs,
   shareQueuedVehicles,
   stepAlighting,
   stepBoarding,
 } from "./agentRide3d.ts";
+import { getWalkerLimbs } from "./agentWalk3d.ts";
 import { BUS, CAB, type PickupRoad, type VehicleRide, getRidePose, layoutPickupSlots } from "./vehicleRide.ts";
 
 const DT = 1 / 60;
@@ -33,6 +31,10 @@ function book(rides: VehicleRide[], count: number, phase: "walking" | "seated"):
       mesh,
       boarding: { phase },
       yaw: 0,
+      waypoints: [],
+      waypointIdx: 0,
+      speed: 4,
+      pace: 0,
     };
   });
 }
@@ -160,12 +162,5 @@ describe("getting in and out", () => {
       expect(mesh.position.distanceTo(landings[i]!)).toBeLessThan(1e-6);
       expect(mesh.parent).toBe(vehicle.group.parent);
     }
-  });
-
-  it("gives a long walk proportionally more time before the agent stops minding obstacles", () => {
-    const start = { x: 0, z: 0 };
-    const walk = (length: number) => getWalkBudgetSec(getRouteLength(start, [{ x: length / 2, z: 0 }, { x: length, z: 0 }]), 3.6);
-    expect(walk(200)).toBeGreaterThan(200 / 3.6);
-    expect(walk(200)).toBeGreaterThan(walk(20) * 2);
   });
 });

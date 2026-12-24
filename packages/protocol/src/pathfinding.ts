@@ -229,18 +229,25 @@ export function hasClearLineOfSight(
   ay: number,
   bx: number,
   by: number,
+  clearance = 0,
 ): boolean {
   const dx = bx - ax;
   const dy = by - ay;
   const dist = Math.hypot(dx, dy);
   if (dist < 1) return isNavPointWalkable(grid, bx, by);
+  const sideX = (-dy / dist) * clearance;
+  const sideY = (dx / dist) * clearance;
   const step = Math.max(3, grid.cellSize * 0.35);
   const steps = Math.ceil(dist / step);
   for (let i = 1; i <= steps; i += 1) {
     const t = i / steps;
     const px = ax + dx * t;
     const py = ay + dy * t;
-    if (!isNavPointWalkable(grid, px, py)) {
+    if (
+      !isNavPointWalkable(grid, px, py) ||
+      !isNavPointWalkable(grid, px + sideX, py + sideY) ||
+      !isNavPointWalkable(grid, px - sideX, py - sideY)
+    ) {
       return false;
     }
   }
@@ -317,6 +324,7 @@ export function findOfficePath(
   grid: OfficeNavGrid,
   from: Point2D,
   to: Point2D,
+  clearance = 0,
 ): Point2D[] {
   const startCell = snapToWalkableCell(grid, from.x, from.y);
   const goalCell = snapToWalkableCell(grid, to.x, to.y);
@@ -337,7 +345,7 @@ export function findOfficePath(
     return [{ x: Math.round(goalX), y: Math.round(goalY) }];
   }
 
-  if (hasClearLineOfSight(grid, startX, startY, goalX, goalY)) {
+  if (hasClearLineOfSight(grid, startX, startY, goalX, goalY, clearance)) {
     return [{ x: Math.round(goalX), y: Math.round(goalY) }];
   }
 
@@ -438,6 +446,7 @@ export function findOfficePath(
           chain[anchorIdx]!.y,
           chain[probe]!.x,
           chain[probe]!.y,
+          clearance,
         )
       ) {
         farthest = probe;

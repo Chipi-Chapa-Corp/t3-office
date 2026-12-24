@@ -32,17 +32,6 @@ type CloudProvider = (typeof CLOUD_PROVIDERS)[number];
 const SYNTHESIS_CLOUD_PROVIDERS = ["elevenlabs", "xai", "openrouter"] as const;
 type SynthesisProvider = "local" | (typeof SYNTHESIS_CLOUD_PROVIDERS)[number];
 
-export interface SpeechCustomWordEntry {
-  readonly term: string;
-  readonly aliases: readonly string[];
-}
-
-export interface TranscribePcm16Options {
-  readonly language?: string;
-  readonly customWords?: readonly SpeechCustomWordEntry[];
-  readonly preferLocalOnly?: boolean;
-}
-
 interface SynthesisModelInfo {
   readonly id: string;
   readonly voices: readonly string[];
@@ -60,7 +49,7 @@ interface SynthesisProviderCatalog {
 const DEFAULT_SPEECH_OPTIONS = {
   speechLanguage: "auto",
   speechTranslateToEnglish: false,
-  speechCustomWords: [] as readonly SpeechCustomWordEntry[],
+  speechCustomWords: [],
   speechRemoveFillerWords: true,
   speechSilenceFiltering: true,
 };
@@ -189,16 +178,8 @@ function concatBytes(chunks: readonly Uint8Array[]): Uint8Array {
   return out;
 }
 
-function encodeSpeechPcmRequest(
-  pcm16Chunks: readonly Uint8Array[],
-  options?: TranscribePcm16Options,
-): Uint8Array {
-  const speechOptions = {
-    ...DEFAULT_SPEECH_OPTIONS,
-    ...(options?.language ? { speechLanguage: options.language } : {}),
-    ...(options?.customWords ? { speechCustomWords: options.customWords } : {}),
-  };
-  const metadata = new TextEncoder().encode(JSON.stringify(speechOptions));
+function encodeSpeechPcmRequest(pcm16Chunks: readonly Uint8Array[]): Uint8Array {
+  const metadata = new TextEncoder().encode(JSON.stringify(DEFAULT_SPEECH_OPTIONS));
   const float32Audio = pcm16ToFloat32Bytes(concatBytes(pcm16Chunks));
   const body = new Uint8Array(4 + metadata.byteLength + float32Audio.byteLength);
   new DataView(body.buffer).setUint32(0, metadata.byteLength, true);
@@ -326,58 +307,22 @@ export class T3VoiceClient {
     return TicketResponseSchema.parse(JSON.parse(new TextDecoder().decode(res.body))).ticket;
   }
 
-  async #transcribeBatch(
-    pcm16Chunks: readonly Uint8Array[],
-    options?: TranscribePcm16Options,
-  ): Promise<string> {
-    if (pcm16Chunks.length === 0) {
-      return "";
-    }
-    const body = encodeSpeechPcmRequest(pcm16Chunks, options);
-    const paths: string[] = [];
-    if (this.#caps.localReady) {
-      paths.push("/api/voice/transcribe");
-    }
-    if (!options?.preferLocalOnly) {
-      for (const provider of this.#caps.cloudProviders) {
-        const suffix =
-          provider === "openrouter" ? "?model=openai%2Fwhisper-large-v3-turbo" : "";
-        paths.push(`/api/voice/cloud/${provider}/transcribe${suffix}`);
-      }
-    }
-
-    let lastError = options?.preferLocalOnly
-      ? "Local STT is not ready on this T3 Code host (Settings → Voice)."
-      : "No STT model or cloud speech key configured in T3 Code (Settings → Voice).";
-    for (const path of paths) {
-      const res = await this.#transport.request(
-        "POST",
-        path,
-        { "Content-Type": "application/octet-stream" },
-        body,
-      );
-      if (res.status >= 200 && res.status < 300) {
-        const parsed = TranscriptionResultSchema.safeParse(
-          JSON.parse(new TextDecoder().decode(res.body)),
-        );
-        if (parsed.success) {
-          return parsed.data.text;
-        }
-      } else {
-        const detail = new TextDecoder().decode(res.body).slice(0, 200);
-        lastError = `T3 transcribe failed on ${path} (${res.status}): ${detail}`;
+  async #transcribeBatch(pcm16Chunks: readonly Uint8Array[]): Promise<string> {
+    const res = await this.#transport.request(
+      "POST",
+      "/api/voice/transcribe",
+      { "Content-Type": "application/octet-stream" },
+      encodeSpeechPcmRequest(pcm16Chunks),
+    );
+    const responseText = new TextDecoder().decode(res.body);
+    if (res.status >= 200 && res.status < 300) {
+      const parsed = TranscriptionResultSchema.safeParse(JSON.parse(responseText));
+      if (parsed.success) {
+        return parsed.data.text;
       }
     }
     this.#caps = { ...this.#caps, speechAvailable: false };
-    throw new Error(lastError);
-  }
-
-  async transcribePcm16(pcm16: Uint8Array, options?: TranscribePcm16Options): Promise<string> {
-    if (pcm16.byteLength === 0) return "";
-    if (!this.#caps.speechAvailable) {
-      await this.probeCapabilities();
-    }
-    return this.#transcribeBatch([pcm16], options);
+    throw new Error(`T3 transcribe failed (${res.status}): ${responseText.slice(0, 200)}`);
   }
 
   async startLiveStream(callbacks: LiveVoiceCallbacks): Promise<ActiveVoiceStream> {
@@ -425,7 +370,7 @@ export class T3VoiceClient {
         const snapshot = recordedPcm16.slice();
         const snapshotBytes = totalBytes;
         hasNewSpeech = false;
-        inFlightPreview = this.#transcribeBatch(snapshot, { preferLocalOnly: true })
+        inFlightPreview = this.#transcribeBatch(snapshot)
           .then((text) => {
             lastPreviewBytes = snapshotBytes;
             const clean = text.trim();
@@ -471,7 +416,7 @@ export class T3VoiceClient {
               return;
             }
             try {
-              const text = await this.#transcribeBatch(recordedPcm16, { preferLocalOnly: true });
+              const text = await this.#transcribeBatch(recordedPcm16);
               if (!aborted) {
                 callbacks.onFinished(text.trim());
               }

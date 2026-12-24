@@ -1,66 +1,19 @@
 import * as THREE from "three";
 import type { Placement } from "./plan.ts";
-import { withBasePath } from "../appUrl.ts";
-import { getAssetVersionQuery } from "../modelLoader.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 export const KIT_UNIT = 32;
-const SHADOW_SUFFIX = "#shadow";
+export const SHADOW_SUFFIX = "#shadow";
 const FAR_SUFFIX = "#far";
 export const MATTE_CODE = 240;
 
 export type Kit = ReadonlyMap<string, THREE.BufferGeometry>;
-export type KitName = "office" | "city";
-
-interface KitEntry {
-  readonly name: string;
-  readonly vertices: number;
-  readonly indices: number;
-  readonly wide: boolean;
-  readonly offset: number;
-}
-
 export const kitUniforms = {
   uNight: { value: 0 },
   uGlow: { value: 1 },
   uPeek: { value: new THREE.Vector4(0, 0, 0, 0) },
   uSkyTone: { value: new THREE.Color() },
 };
-
-function readKit(buffer: ArrayBuffer, kit: Map<string, THREE.BufferGeometry>): void {
-  const headLength = new DataView(buffer).getUint32(0, true);
-  const entries: readonly KitEntry[] = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, headLength)));
-  const body = 4 + headLength;
-  for (const entry of entries) {
-    const count = entry.vertices * 4;
-    const at = body + entry.offset;
-    const normals = new Int8Array(buffer, at + count * 2, count);
-    const tones = new Uint8Array(buffer, at + count * 3, count);
-    for (let i = 3; i < count; i += 4) {
-      if (tones[i]! >= MATTE_CODE) tones[i] = MATTE_CODE + Math.round((normals[i]! / 127) * 15);
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(new Int16Array(buffer, at, count), 4, true));
-    geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 4, true));
-    geometry.setAttribute("tone", new THREE.BufferAttribute(tones, 4, true));
-    const indexAt = at + count * 4;
-    geometry.setIndex(
-      new THREE.BufferAttribute(entry.wide ? new Uint32Array(buffer, indexAt, entry.indices) : new Uint16Array(buffer, indexAt, entry.indices), 1),
-    );
-    kit.set(entry.name, geometry);
-  }
-}
-
-async function fetchKit(name: KitName): Promise<ArrayBuffer> {
-  const response = await fetch(withBasePath(`/models/world/${name}.kit${getAssetVersionQuery()}`));
-  return response.arrayBuffer();
-}
-
-export async function loadKits(names: readonly KitName[]): Promise<Kit> {
-  const kit = new Map<string, THREE.BufferGeometry>();
-  for (const buffer of await Promise.all(names.map(fetchKit))) readKit(buffer, kit);
-  return kit;
-}
 
 const VERTEX_HEAD = `
 attribute vec4 tone;
@@ -167,7 +120,7 @@ const tint = new THREE.Color();
 
 function composeMatrix(p: Placement): THREE.Matrix4 {
   position.set(p.x, p.y, p.z);
-  rotation.setFromEuler(turn.set(0, p.rotY, p.roll ?? 0));
+  rotation.setFromEuler(turn.set(p.pitch ?? 0, p.rotY, p.roll ?? 0));
   if (typeof p.scale === "number") scaling.setScalar(p.scale);
   else scaling.set(...p.scale);
   return matrix.compose(position, rotation, scaling.multiplyScalar(KIT_UNIT));

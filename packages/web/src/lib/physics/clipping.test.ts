@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { planJanitorRoom, planWorkstation, type PlacedObject } from "@t3-office/protocol";
+import { CHAIR_ROLL_BACK, planJanitorRoom, planWorkstation, type PlacedObject } from "@t3-office/protocol";
+import { type Sitter, findSpotBesideChair, leaveChair, readBodyPose, stepDeskHop } from "../agentRide3d.ts";
+import { getWalkerLimbs } from "../agentWalk3d.ts";
 import type { DeskActivity } from "../deskWorker3d.ts";
 import { cloneModel, loadModel, type ModelKey } from "../modelLoader.ts";
-import { type AnimatedAgentRig, type BuiltOfficeWorld, buildOfficeWorld3D, createDepartingAgentMesh } from "../office3dBuilder.ts";
-import { SeatHop } from "../seatHop.ts";
+import { type AnimatedAgentRig, buildOfficeWorld3D, createDepartingAgentMesh, getRigChair } from "../office3dBuilder.ts";
 import { createMap } from "./testing/officeMap.ts";
 import { stubBrowser } from "./testing/realModels.ts";
 import { columnsOf, measureContact } from "./testing/solidColumns.ts";
@@ -33,32 +34,29 @@ function place({ model, x, y, z, sx, sy, sz, rotY }: PlacedObject<ModelKey>): TH
 }
 
 function sitAt(kind: (typeof DESKS)[number]): {
-  readonly office: BuiltOfficeWorld;
   readonly rig: AnimatedAgentRig;
   readonly drawChair: () => THREE.Object3D;
   readonly desk: THREE.Object3D;
 } {
   const zone = MAP.zones.find((candidate) => candidate.kind === kind)!;
-  const office = buildOfficeWorld3D(MAP);
-  const rig = office.agentRigByZoneId.get(zone.id)!;
+  const rig = buildOfficeWorld3D(MAP).agentRigByZoneId.get(zone.id)!;
   const { desk } = planWorkstation(zone, rig.baseRotY === 0);
   const drawChair = () => {
-    const { x, z, sx, rotY } = office.getRigChair(rig);
+    const { x, z, sx, rotY } = getRigChair(rig);
     const chair = place({ model: "ergo-chair", x, y: 0, z, sx, sy: sx, sz: sx, rotY: rig.baseRotY });
     const seat = chair.getObjectByName("SeatPivot")!;
     seat.position.y = rig.seatLift;
     seat.rotation.y = rotY - rig.baseRotY;
     return chair;
   };
-  return { office, rig, drawChair, desk: place(desk) };
+  return { rig, drawChair, desk: place(desk) };
 }
 
 describe.each(DESKS)("an agent at a %s", (kind) => {
   it.each(ACTIVITIES)("rests on the chair while %s and keeps out of the desk", (activity) => {
-    const { office, rig, drawChair, desk } = sitAt(kind);
+    const { rig, drawChair, desk } = sitAt(kind);
     const worker = rig.worker!;
     for (let frame = 0; frame < 240; frame += 1) worker.step(1 / 60, activity, 0.8);
-    office.updateRigChair(rig, worker.scoot * rig.scootDir, rig.baseRotY + worker.yaw);
     rig.stationGroup.updateWorldMatrix(true, true);
     const agent = columnsOf(rig.root);
     const onChair = measureContact(agent, columnsOf(drawChair()));
@@ -70,17 +68,24 @@ describe.each(DESKS)("an agent at a %s", (kind) => {
   it("hops between the chair and the floor without touching the desk or the armrests", () => {
     const { rig, drawChair, desk } = sitAt(kind);
     const walker = createDepartingAgentMesh("claude", kind === "main_desk");
-    walker.position.set(rig.stand.x, 0, rig.stand.z);
-    walker.rotation.y = rig.stand.yaw;
-    const standing = columnsOf(walker);
-    const hop = new SeatHop(walker, rig.root, 1);
+    const sitter: Sitter = {
+      ...getWalkerLimbs(walker),
+      mesh: walker,
+      boarding: { phase: "atDesk" },
+      waypoints: [],
+      waypointIdx: 0,
+      speed: 4,
+      pace: 0,
+      yaw: 0,
+    };
+    const beside = findSpotBesideChair({ x: rig.worldX, z: rig.worldZ + rig.scootDir * CHAIR_ROLL_BACK }, { x: rig.worldX + 5, z: 0 });
+    leaveChair(sitter, readBodyPose(walker), rig, new THREE.Vector3(beside.x, 0, beside.z));
     const obstacles = [columnsOf(drawChair()), columnsOf(desk)];
     for (let hasLanded = false; !hasLanded; ) {
       const body = columnsOf(walker);
       for (const obstacle of obstacles) expect(measureContact(body, obstacle).deepest).toBeLessThan(CUSHION_GIVE);
-      hasLanded = hop.step(1 / 30, 0);
+      hasLanded = stepDeskHop(sitter, 1 / 30);
     }
-    expect(measureContact(columnsOf(walker), standing).overlapVolume).toBeGreaterThan(0);
     expect(walker.position.y).toBeCloseTo(0, 5);
   });
 });
