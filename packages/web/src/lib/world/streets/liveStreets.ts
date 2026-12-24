@@ -150,6 +150,7 @@ export class LiveStreets {
     const running = this.driven.filter((vehicle): vehicle is Occupied => vehicle.mover !== null);
     const movers = running.map(({ mover }) => mover);
     const astray = running.filter(strays).map(({ mover }) => mover);
+    const swerving = running.filter(({ mover, isPassing, creepsTo }) => mover.build.hugsKerb && (isPassing || mover.at < creepsTo)).map(({ mover }) => mover);
     const late = running.filter(({ isLate }) => isLate).map(({ mover }) => mover);
     for (const vehicle of running) {
       const { mover, trip, setOff } = vehicle;
@@ -166,7 +167,7 @@ export class LiveStreets {
       const isClear = detour !== null && (vehicle.isPassing || !mustWait(detour, mover, movers));
       vehicle.isPassing = isClear && detour.share > 0;
       if (detour && !isClear) leads.push({ room: Math.max(0, roomToWait(detour)), speed: 0 });
-      leads.push(...findStrays(mover, astray));
+      leads.push(...findStrays(mover, astray), ...findTraffic(mover, swerving, false));
       if (detour) leads.push(...findTraffic(mover, movers.filter(({ build }) => build.hugsKerb), false));
       if (late.length > 0) leads.push(...findTraffic(mover, late), ...isBarred(this.#streets, mover, late));
       if (isStanding(mover) && mover.route.calls[mover.called]!.isAside && !mayPullOut(mover, late)) leads.push({ room: 0, speed: 0 });
