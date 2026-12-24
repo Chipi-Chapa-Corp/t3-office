@@ -1,7 +1,8 @@
 import { type Collider, FLIGHT_STEP_MS, type LeftPlace, type ThingSpot } from "@t3-office/protocol";
 import * as THREE from "three";
-import type { Kit } from "../world/kitMesh.ts";
+import { ColliderField } from "../colliderField.ts";
 import { KitBatch } from "../world/kitBatch.ts";
+import type { Kit } from "../world/kitMesh.ts";
 import type { Placement } from "../world/plan.ts";
 import { moveSpot, type ThingAreas } from "./areas.ts";
 import { paintOf, specOf } from "./catalog.ts";
@@ -86,7 +87,7 @@ export class ThingStage {
   #resting: readonly FoundThing[] = [];
   #flying: readonly FlyingThing[] = [];
   #carried: readonly CarriedThing[] = [];
-  #colliders: readonly Collider[] = [];
+  #colliders = new ColliderField([]);
   #drawn: { readonly version: number; readonly kit: Kit | null } | null = null;
 
   constructor(store: ThingStore, carriageOf: (avatarId: string, id: string) => Carriage | null, onBump: OnBump) {
@@ -100,7 +101,7 @@ export class ThingStage {
     return [...this.#resting, ...this.#flying.map(({ id, spec, spot }) => ({ id, spec, spot, colliders: [] }))];
   }
 
-  get colliders(): readonly Collider[] {
+  get colliders(): ColliderField {
     return this.#colliders;
   }
 
@@ -161,7 +162,7 @@ export class ThingStage {
     this.#resting = resting;
     this.#flying = flying;
     this.#carried = carried;
-    this.#colliders = [...resting, ...landed].flatMap(({ colliders }) => colliders);
+    this.#colliders = new ColliderField([...resting, ...landed].flatMap(({ colliders }) => colliders));
     if (kit) this.#draw(kit, placements);
     for (const { spec, first, place, motion } of still) this.#pose(spec, first, place, motion);
     this.animate();

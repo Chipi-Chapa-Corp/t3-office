@@ -1,67 +1,76 @@
 import * as THREE from "three";
-import { beforeAll, expect, it } from "vitest";
-import { FLORA_RECIPES } from "./flora.ts";
-import { KitBatch } from "./kitBatch.ts";
-import { joinKits, packModel } from "./kitFormat.ts";
-import { Kit, KitMesh } from "./kitMesh.ts";
-import { carveGeometries, type KitModels } from "./testing/kitModels.ts";
-import { openWorkshop } from "./workshop.ts";
+import { expect, it } from "vitest";
+import { VIEW_MARGIN } from "../render/viewVolume.ts";
+import { KitMesh } from "./kitMesh.ts";
 
-const ASSETS = ["till_counter", "door_timber", "oak_a", "oak_a#mid", "oak_a#far"];
-const placements = ASSETS.map((asset, i) => ({ asset, x: i * 3, y: 0, z: 0, rotY: 0, scale: 1 }));
-let kit: Kit;
-let models: KitModels;
+let seed = 5;
+const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const between = (from: number, to: number) => from + random() * (to - from);
 
-beforeAll(() => {
-  models = carveGeometries();
-  const [name, geometry] = ["pebble", { position: new Int16Array([0, 0, 0, 0, 9, 0, 0, 0, 0, 9, 0, 0]), normal: new Int8Array(12), tone: new Uint8Array(12), index: new Uint16Array([0, 1, 2]) }] as const;
-  kit = new Kit(joinKits([packModel(name, geometry), packModel("oak_a", FLORA_RECIPES.oak_a!()), openWorkshop("shops")]));
-}, 60_000);
-
-function meshesOf(batch: KitBatch): KitMesh[] {
-  return batch.root.children.filter((part) => part instanceof KitMesh);
+function drawn(mesh: KitMesh | THREE.BatchedMesh): number[][] {
+  const { _multiDrawCount, _multiDrawStarts, _multiDrawCounts, _indirectTexture } = mesh as KitMesh;
+  const instances = _indirectTexture.image.data as Uint32Array;
+  return Array.from({ length: _multiDrawCount }, (_, draw) => [instances[draw]!, _multiDrawStarts[draw]!, _multiDrawCounts[draw]!]);
 }
 
-it("draws every model from the same buffers, exactly as it was carved", () => {
-  const [mesh] = meshesOf(new KitBatch(kit, placements, "shop")) as [KitMesh];
-  const point = new THREE.Vector3();
-  ASSETS.forEach((asset, i) => {
-    const id = mesh.getGeometryIdAt(i);
-    const model = models.get(asset)!;
-    const { start, count } = mesh.getGeometryRangeAt(id)!;
-    const corners = (geometry: THREE.BufferGeometry, from: number) =>
-      Array.from({ length: count }, (_, k) => point.fromBufferAttribute(geometry.getAttribute("position"), geometry.getIndex()!.getX(from + k)).toArray());
-    expect(count).toBe(model.getIndex()!.count);
-    expect(corners(mesh.geometry, start)).toEqual(corners(model, 0));
-  });
-});
-
-it("knows the size of every model without looking at its corners", () => {
-  const [mesh] = meshesOf(new KitBatch(kit, placements, "shop")) as [KitMesh];
-  ASSETS.forEach((asset, i) => {
-    const { center, radius } = mesh.getBoundingSphereAt(mesh.getGeometryIdAt(i), new THREE.Sphere())!;
-    const position = models.get(asset)!.getAttribute("position");
-    const reach = Math.max(...Array.from({ length: position.count }, (_, k) => new THREE.Vector3().fromBufferAttribute(position, k).distanceTo(center)));
-    expect(radius).toBeCloseTo(reach, 6);
-  });
-});
-
-it("draws a plant lighter from afar and whole again up close", () => {
-  const batch = new KitBatch(kit, [{ asset: "oak_a", x: 0, y: 0, z: 0, rotY: 0, scale: 1 }], "shop");
-  const [mesh] = meshesOf(batch) as [KitMesh];
-  batch.refine(new THREE.Vector3(1000, 0, 0));
-  expect(mesh.getGeometryIdAt(0)).toBe(kit.idOf("oak_a#far"));
-  batch.refine(new THREE.Vector3(1, 0, 0));
-  expect(mesh.getGeometryIdAt(0)).toBe(kit.idOf("oak_a"));
-});
-
-it("keeps the shared buffers when one of several batches goes away", () => {
-  const [gone, left] = [new KitBatch(kit, placements, "shop"), new KitBatch(kit, placements, "shop")];
-  let isFreed = false;
-  kit.geometry.addEventListener("dispose", () => {
-    isFreed = true;
-  });
-  gone.dispose();
-  expect(isFreed).toBe(false);
-  expect(meshesOf(left).every(({ geometry }) => geometry === kit.geometry)).toBe(true);
+it("draws everything Three.js would from any place, and nothing far outside, while the camera drifts and pieces move, change shape and hide", () => {
+  const shapes = [new THREE.BoxGeometry(2, 1, 4), new THREE.SphereGeometry(1.5), new THREE.ConeGeometry(1, 5)];
+  const vertices = shapes.reduce((total, shape) => total + shape.attributes.position!.count, 0);
+  const indices = shapes.reduce((total, shape) => total + shape.index!.count, 0);
+  const material = new THREE.MeshBasicMaterial();
+  const reference = new THREE.BatchedMesh(200, vertices, indices, material);
+  reference.sortObjects = false;
+  shapes.forEach((shape) => reference.addGeometry(shape));
+  const { _geometryInfo: ranges } = reference as unknown as { readonly _geometryInfo: readonly object[] };
+  const kit = new KitMesh({ geometry: reference.geometry, ranges }, 200, material);
+  const matrix = new THREE.Matrix4();
+  const place = () => {
+    const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(between(0, 6), between(0, 6), between(0, 6)));
+    const spot = new THREE.Vector3(between(-60, 60), between(-5, 5), between(-60, 60));
+    return matrix.compose(spot, turn, new THREE.Vector3(between(0.2, 3), between(0.2, 3), between(0.2, 3)));
+  };
+  for (let instance = 0; instance < 200; instance += 1) {
+    place();
+    for (const mesh of [kit, reference]) mesh.setMatrixAt(mesh.addInstance(instance % shapes.length), matrix);
+  }
+  const camera = new THREE.PerspectiveCamera(50, 1.6, 0.1, 80);
+  let extras = 0;
+  let total = 0;
+  const sphere = new THREE.Sphere();
+  const wide = new THREE.Frustum();
+  for (let step = 0; step < 200; step += 1) {
+    if (step % 30 === 0) {
+      camera.position.set(between(-40, 40), between(1, 30), between(-40, 40));
+      camera.lookAt(between(-40, 40), 0, between(-40, 40));
+    }
+    camera.position.x += between(-0.5, 0.5);
+    camera.rotateY(between(-0.01, 0.01));
+    camera.fov = Math.min(70, Math.max(20, camera.fov + between(-1, 1)));
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    if (step % 3 === 1) {
+      place();
+      for (const mesh of [kit, reference]) mesh.setMatrixAt(step % 200, matrix);
+    }
+    if (step % 3 === 2) for (const mesh of [kit, reference]) mesh.setVisibleAt(step, false);
+    if (step % 5 === 4) for (const mesh of [kit, reference]) mesh.setGeometryIdAt(step, step % shapes.length);
+    for (const mesh of [kit, reference]) {
+      mesh.onBeforeRender({} as never, undefined as never, camera, mesh.geometry, material, undefined as never);
+    }
+    const mine = drawn(kit);
+    expect(mine).toEqual(expect.arrayContaining(drawn(reference)));
+    wide.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const known = new Set(drawn(reference).map(([instance]) => instance));
+    for (const [instance] of mine) {
+      if (known.has(instance)) continue;
+      kit.getMatrixAt(instance!, matrix);
+      kit.getBoundingSphereAt(kit.getGeometryIdAt(instance!), sphere)!.applyMatrix4(matrix);
+      sphere.radius += 4 * VIEW_MARGIN;
+      expect(wide.intersectsSphere(sphere)).toBe(true);
+      extras += 1;
+    }
+    total += mine.length;
+  }
+  expect(total).toBeGreaterThan(2000);
+  expect(extras).toBeLessThan(total * 0.1);
 });
