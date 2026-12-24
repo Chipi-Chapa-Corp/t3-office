@@ -197,7 +197,7 @@ if (kind >= ${FACADE.inside} && kind <= ${FACADE.tiles}) {
   }
   float houseLight = houseLightAt(vSpot.xz);
   glow = tone * vec3(1.0, 0.8, 0.56) * lamplight * mix(0.52, 0.46, uNight) * houseLight;
-  tone *= mix(UNLIT_TONE, 1.0, houseLight);
+  tone *= mix(uUnlitTone, 1.0, houseLight);
   warmth = 0.9;
 }
 if (isWall) {
