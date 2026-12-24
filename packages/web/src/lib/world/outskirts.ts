@@ -1,11 +1,22 @@
 import { designPlot } from "./houseRow.ts";
+import { FRONT } from "./levels.ts";
+import type { Building, LandmarkKind } from "./plan.ts";
 import type { TownPlan } from "./townPlan.ts";
 
 export function layOutskirts(town: TownPlan, centerZ: number): void {
   const { wo, wi, no, ni, si, so, cityEnd, eastEnd, squareWest, upperNorth, gardenSouth, westStreetWest } = town.lines;
   const { rnd } = town;
   const back = upperNorth - 13;
-  town.skyline([wi + 6, back], [wi + 58, back], "tower");
+  const landmark = (kind: LandmarkKind, x: number, z: number, rotY: number, w: number, d: number, color: number) => {
+    const building: Building = { ...designPlot("civic", rnd), kind, x, z, rotY, w, d, color };
+    town.buildings.push(building);
+  };
+  landmark("gate", westStreetWest - 1.6, (no + ni) / 2, Math.PI / 2, 9.2, 3.6, 0xb98767);
+  landmark("church", wi + FRONT + 1.6, back + 1.2, -Math.PI / 2, 7, 13, 0xcfc5b3);
+  landmark("water_tower", wo - 5.8, gardenSouth + 6.4, 0, 5.6, 5.6, 0xa8674f);
+  landmark("skybridge", westStreetWest - 3, (si + so) / 2, Math.PI / 2, 9.4, 2.8, 0x9c7a68);
+  landmark("barn", cityEnd + 34, so + 9, Math.PI, 8, 11, 0xa8473a);
+  town.skyline([wi + 19, back], [wi + 58, back], "tower");
   town.skyline([wi + 62, back - 9], [cityEnd - 8, back - 9], "tower");
   town.skyline([westStreetWest + 6, back], [wo - 6, back], "tower");
   town.skyline([westStreetWest - 14, si - 11], [westStreetWest - 14, ni + 11], "tower");
@@ -20,8 +31,8 @@ export function layOutskirts(town: TownPlan, centerZ: number): void {
   }
 
   const meadow = cityEnd + 8;
-  town.put("windmill", meadow + 24, upperNorth - 9, -0.7, 1.3);
-  for (const [x, z, rotY] of [[8, no - 7, 0.1], [22, so + 8, Math.PI - 0.2], [36, no - 8, -0.15], [6, so + 9, Math.PI + 0.1]] as const) {
+  town.put("windmill", meadow + 24, no - 11, -0.7, 1.7);
+  for (const [x, z, rotY] of [[8, no - 7, 0.1], [12, so + 8, Math.PI - 0.2], [36, no - 8, -0.15], [48, so + 9, Math.PI + 0.1]] as const) {
     const isNorth = z < centerZ;
     town.buildings.push({ ...designPlot(isNorth ? "painted" : "timber", rnd), x: meadow + x, z, rotY, w: 5.6, d: 5.6, floors: 2 });
     for (let k = -1; k <= 1; k += 1) town.put("fence", meadow + x + k * 3, z + (isNorth ? 3.4 : -3.4));
@@ -33,6 +44,6 @@ export function layOutskirts(town: TownPlan, centerZ: number): void {
     const z = (isNorth ? no - 21 : so + 20) + (isNorth ? -1 : 1) * rnd() * 46;
     town.put(town.pick(["pine_a", "pine_a", "pine_b", "oak_b", "maple", "birch_gold", "poplar"]), meadow + 2 + rnd() * 88, z, rnd() * 6, 0.9 + rnd() * 0.5, { isShadowless: true });
   }
-  for (let k = 0; k < 18; k += 1) town.put(town.pick(["pine_a", "oak_a", "pine_b"]), eastEnd - 34 + rnd() * 40, centerZ + (rnd() - 0.5) * (si - ni + 20), rnd() * 6, 1 + rnd() * 0.4, { isShadowless: true });
+  for (let k = 0; k < 18; k += 1) town.put(town.pick(["pine_a", "oak_a", "pine_b"]), eastEnd - 34 + rnd() * 40, ni + 2 + rnd() * (si - ni - 4), rnd() * 6, 1 + rnd() * 0.4, { isShadowless: true });
   for (const [x, y, z, rotY, scale] of [[meadow - 12, 15, no - 24, 0.4, 1.5], [meadow + 30, 19, no - 4, 1.2, 1.1], [wo - 34, 26, no - 9, 0.9, 1.2]] as const) town.put("balloon", x, z, rotY, scale, { y, isShadowless: true });
 }

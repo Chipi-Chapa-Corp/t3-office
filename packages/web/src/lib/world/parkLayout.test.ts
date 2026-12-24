@@ -35,6 +35,28 @@ describe("the park of the office", () => {
     for (const [x, z] of walks.flatMap(({ points }) => points)) expect(office.isIndoor(x, z, 0.6)).toBe(false);
   });
 
+  it.each(SIZES)("lights its paved walks at night with %i rooms of %i subagents", (rooms, subagents) => {
+    const { garden, plan } = settle(rooms, subagents).place;
+    const lamps = [...garden.glows, ...plan.glows];
+    const steps = garden.walks.filter(({ isMown }) => !isMown).flatMap(({ points }) =>
+      points.slice(1).flatMap(([x1, z1], i) => {
+        const [x0, z0] = points[i]!;
+        const count = Math.ceil(Math.hypot(x1 - x0, z1 - z0));
+        return Array.from({ length: count }, (_, k) => [x0 + ((x1 - x0) * k) / count, z0 + ((z1 - z0) * k) / count] as const);
+      }),
+    );
+    const lit = steps.filter(([x, z]) => lamps.some((lamp) => Math.hypot(lamp.x - x, lamp.z - z) < lamp.radius));
+    expect(lit.length / steps.length).toBeGreaterThan(0.9);
+  });
+
+  it.each(SIZES)("shows a lamp or bulbs in every pool of light with %i rooms of %i subagents", (rooms, subagents) => {
+    const { garden, office } = settle(rooms, subagents).place;
+    const lights = garden.placements.filter(({ asset }) => ["lamp", "lantern", "parasol", "light_pole", "string_lights"].includes(asset));
+    const pools = garden.glows.filter(({ x, z }) => !inQuad(office.patio, x, z));
+    expect(pools.length).toBeGreaterThan(10);
+    expect(pools.filter((pool) => !lights.some(({ x, z }) => Math.hypot(x - pool.x, z - pool.z) < pool.radius))).toEqual([]);
+  });
+
   it("is planned around a bare hall before the first room is known", () => {
     const { janitorRoom, ...bare } = createMap(0, 0);
     expect(janitorRoom).toBeDefined();

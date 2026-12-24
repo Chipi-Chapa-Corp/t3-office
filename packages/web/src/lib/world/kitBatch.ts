@@ -7,6 +7,7 @@ import type { Placement } from "./plan.ts";
 import { type Crown, coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
+import { HOUSE_LIGHTS_GLSL, houseLights } from "./houseLights.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
@@ -61,7 +62,7 @@ vSpot = spot;
 float swayCode = max(0.0, vCode - ${MATTE_CODE}.0);
 float bendable = isCard > 0.5 ? mod(swayCode - 1.0, 5.0) / 4.0 : swayCode / 15.0;
 if (skin > 0.5) spot += leanInWind(spot, foot, bendable, vSeed);
-else if (bendable > 0.0) spot += swayAt(spot.xz, vSeed) * bendable * 0.22;
+else if (bendable > 0.0) spot += swayIn(gustAt(spot.xz), spot.xz, vSeed) * bendable * 0.36;
 if (bendable > 0.0) {
   vec3 parted = partAround(spot, 0.95) * min(1.0, bendable * 5.0);
   spot.xz += parted.xy * 0.22;
@@ -90,6 +91,7 @@ uniform vec3 uSkyTone;
 uniform bool uIsPeekable;
 uniform bool uIsLamplit;
 ${CUTAWAY_GLSL}
+${HOUSE_LIGHTS_GLSL}
 const float BEYOND_PEEK = 1000.0;
 ${LEAF_FRAGMENT_GLSL}
 ${BARK_GLSL}
@@ -180,7 +182,9 @@ if (isGlass > 0.5) {
 }
 kitGlow += kitTone * isLamp * (0.32 + uNight * 1.35) * uGlow;
 if (uIsLamplit) {
-  kitGlow += kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight);
+  float houseLight = houseLightAt(vSpot.xz);
+  kitGlow = (kitGlow + kitTone * vec3(1.0, 0.8, 0.56) * mix(0.44, 0.4, uNight)) * houseLight;
+  kitTone *= mix(UNLIT_TONE, 1.0, houseLight);
   warmth = 0.9;
 }
 diffuseColor.rgb = kitTone;
@@ -193,7 +197,7 @@ function createKitMaterial(setting: KitSetting): THREE.MeshStandardMaterial {
   const settingUniforms = { uIsPeekable: { value: setting !== "office" }, uIsLamplit: { value: setting === "shop" } };
   material.customProgramCacheKey = () => "world-kit";
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, kitUniforms, settingUniforms, cutawayUniforms, windUniforms, footfallUniforms);
+    Object.assign(shader.uniforms, kitUniforms, settingUniforms, cutawayUniforms, houseLights, windUniforms, footfallUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
       .replace("#include <beginnormal_vertex>", "vec3 objectNormal = facing.xyz;")
@@ -229,7 +233,7 @@ const turn = new THREE.Euler(0, 0, 0, "YXZ");
 const matrix = new THREE.Matrix4();
 const tint = new THREE.Color();
 const livery = new THREE.Vector4();
-const box = new THREE.Box3();
+const WHITE = new THREE.Color(0xffffff);
 
 export function composeMatrix(p: Placement, unit = KIT_UNIT): THREE.Matrix4 {
   position.set(p.x, p.y, p.z);
@@ -239,10 +243,39 @@ export function composeMatrix(p: Placement, unit = KIT_UNIT): THREE.Matrix4 {
   return matrix.compose(position, rotation, scaling.multiplyScalar(unit));
 }
 
-interface Detailed {
-  readonly id: number;
-  readonly foot: THREE.Vector3;
+interface Form {
+  readonly geometry: number;
   readonly levels: readonly { readonly geometry: number; readonly from: number }[];
+  readonly bounds: THREE.Box3 | null;
+  readonly shade: number;
+}
+
+function findForm(kit: Kit, asset: string): Form {
+  const geometry = kit.idOf(asset)!;
+  const middle = kit.idOf(asset + LEVEL_SUFFIXES[0]);
+  const levels = (middle === undefined ? PROP_LEVELS : PLANT_LEVELS).flatMap(({ suffix, from }) => {
+    const level = kit.idOf(asset + suffix);
+    return level === undefined ? [] : [{ geometry: level, from }];
+  });
+  return {
+    geometry,
+    levels,
+    bounds: middle === undefined ? null : kit.ranges[levels.at(-1)!.geometry]!.boundingBox,
+    shade: kit.idOf(asset + SHADOW_SUFFIX) ?? middle ?? geometry,
+  };
+}
+
+function createCaster(kit: Kit, count: number): KitMesh {
+  const caster = new KitMesh(kit, count, casterDepth);
+  caster.castShadow = true;
+  caster.customDepthMaterial = casterDepth;
+  caster.layers.set(SHADOW_ONLY_LAYER);
+  return caster;
+}
+
+interface Detailed extends Pick<Form, "levels"> {
+  readonly id: number;
+  readonly foot: Placement;
 }
 
 interface Grown {
@@ -269,47 +302,36 @@ export class KitBatch implements Fixture {
   constructor(kit: Kit, placements: readonly Placement[], setting: KitSetting | THREE.Material) {
     const mesh = new KitMesh(kit, placements.length, typeof setting === "string" ? kitMaterials[setting] : setting);
     mesh.receiveShadow = true;
-    for (const p of placements) {
-      const id = mesh.addInstance(kit.idOf(p.asset)!);
-      const isPlant = kit.idOf(p.asset + LEVEL_SUFFIXES[0]) !== undefined;
-      const levels = (isPlant ? PLANT_LEVELS : PROP_LEVELS).flatMap(({ suffix, from }) => {
-        const geometry = kit.idOf(p.asset + suffix);
-        return geometry === undefined ? [] : [{ geometry, from }];
-      });
-      if (levels.length > 1) this.#detailed.push({ id, foot: new THREE.Vector3(p.x, p.y, p.z), levels });
-      if (isPlant) this.#grown.push({ id, crown: crownOf(mesh.getBoundingBoxAt(levels.at(-1)!.geometry, box)!, composeMatrix(p)), fade: 0 });
-      mesh.setMatrixAt(id, composeMatrix(p));
-      mesh.setColorAt(id, tint.set(p.tint ?? 0xffffff));
-    }
+    const castingCount = placements.filter((p) => !p.isShadowless).length;
+    const caster = castingCount > 0 ? createCaster(kit, castingCount) : null;
+    const forms = new Map<string, Form>();
+    this.#casterIds = placements.map((p) => {
+      let form = forms.get(p.asset);
+      if (!form) forms.set(p.asset, (form = findForm(kit, p.asset)));
+      const { geometry, levels, bounds, shade } = form;
+      const spot = composeMatrix(p);
+      const id = mesh.addInstance(geometry);
+      mesh.setMatrixAt(id, spot);
+      mesh.setColorAt(id, p.tint === undefined ? WHITE : tint.set(p.tint));
+      if (levels.length > 1) this.#detailed.push({ id, foot: p, levels });
+      if (bounds) this.#grown.push({ id, crown: crownOf(bounds, spot), fade: 0 });
+      if (!caster || p.isShadowless) return null;
+      const shadow = caster.addInstance(shade);
+      caster.setMatrixAt(shadow, spot);
+      return shadow;
+    });
     this.#kit = kit;
     this.#mesh = mesh;
-    this.root.add(mesh);
-
-    const castingCount = placements.filter((p) => !p.isShadowless).length;
-    if (castingCount === 0) {
-      this.#caster = null;
-      this.#casterIds = [];
-      return;
-    }
-    const caster = new KitMesh(kit, castingCount, casterDepth);
-    caster.castShadow = true;
-    caster.customDepthMaterial = casterDepth;
-    caster.layers.set(SHADOW_ONLY_LAYER);
-    this.#casterIds = placements.map((p) => {
-      if (p.isShadowless) return null;
-      const id = caster.addInstance(kit.idOf(p.asset + SHADOW_SUFFIX) ?? kit.idOf(p.asset + LEVEL_SUFFIXES[0]) ?? kit.idOf(p.asset)!);
-      caster.setMatrixAt(id, composeMatrix(p));
-      return id;
-    });
     this.#caster = caster;
-    this.root.add(caster);
+    this.root.add(mesh);
+    if (caster) this.root.add(caster);
   }
 
   refine(eye: THREE.Vector3): void {
     if (eye.distanceTo(this.#sortedFrom) < RESORT_AFTER) return;
     this.#sortedFrom.copy(eye);
     for (const { id, foot, levels } of this.#detailed) {
-      const distance = foot.distanceTo(eye);
+      const distance = eye.distanceTo(foot);
       const { geometry } = levels.findLast(({ from }) => distance >= from)!;
       if (this.#mesh.getGeometryIdAt(id) !== geometry) this.#mesh.setGeometryIdAt(id, geometry);
     }

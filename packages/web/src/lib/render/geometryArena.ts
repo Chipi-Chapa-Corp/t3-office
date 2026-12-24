@@ -12,7 +12,7 @@ export interface GeometryRange {
 
 const FIRST_VERTICES = 8192;
 const FIRST_INDICES = 16384;
-const GROWTH = 2;
+const GROWTH = 1.5;
 
 export type ArenaAttributes = Readonly<Record<string, number>>;
 
@@ -20,6 +20,7 @@ export class GeometryArena {
   geometry = new THREE.BufferGeometry();
   readonly #itemSizes: ArenaAttributes;
   readonly #ranges = new Map<THREE.BufferGeometry, GeometryRange>();
+  readonly #waiting = new Map<THREE.BufferGeometry, GeometryRange>();
   #vertexCapacity = 0;
   #indexCapacity = 0;
   #vertexEnd = 0;
@@ -30,37 +31,52 @@ export class GeometryArena {
   }
 
   acquire(source: THREE.BufferGeometry): GeometryRange {
-    const existing = this.#ranges.get(source);
+    const existing = this.#ranges.get(source) ?? this.#waiting.get(source);
     if (existing) {
       existing.users += 1;
       return existing;
     }
-    const position = source.getAttribute("position");
-    const vertexCount = position.count;
-    const indexCount = source.index ? source.index.count : vertexCount;
-    this.#reserve(vertexCount, indexCount);
     if (source.boundingSphere === null) source.computeBoundingSphere();
-    const sphere = source.boundingSphere!;
+    const { center, radius } = source.boundingSphere!;
+    const vertexCount = source.getAttribute("position").count;
     const range: GeometryRange = {
-      vertexStart: this.#vertexEnd,
+      vertexStart: 0,
       vertexCount,
-      indexStart: this.#indexEnd,
-      indexCount,
-      center: sphere.center.clone(),
-      radius: sphere.radius,
+      indexStart: 0,
+      indexCount: source.index ? source.index.count : vertexCount,
+      center: center.clone(),
+      radius,
       users: 1,
     };
-    this.#vertexEnd += vertexCount;
-    this.#indexEnd += indexCount;
-    this.#ranges.set(source, range);
-    this.#write(source, range);
+    this.#waiting.set(source, range);
     return range;
   }
 
   release(source: THREE.BufferGeometry): void {
-    const range = this.#ranges.get(source)!;
+    const holder = this.#waiting.has(source) ? this.#waiting : this.#ranges;
+    const range = holder.get(source)!;
     range.users -= 1;
-    if (range.users === 0) this.#ranges.delete(source);
+    if (range.users === 0) holder.delete(source);
+  }
+
+  settle(): void {
+    if (this.#waiting.size === 0) return;
+    let vertices = 0;
+    let indices = 0;
+    for (const range of this.#waiting.values()) {
+      vertices += range.vertexCount;
+      indices += range.indexCount;
+    }
+    this.#reserve(vertices, indices);
+    for (const [source, range] of this.#waiting) {
+      range.vertexStart = this.#vertexEnd;
+      range.indexStart = this.#indexEnd;
+      this.#vertexEnd += range.vertexCount;
+      this.#indexEnd += range.indexCount;
+      this.#ranges.set(source, range);
+      this.#write(source, range);
+    }
+    this.#waiting.clear();
   }
 
   dispose(): void {
@@ -76,8 +92,8 @@ export class GeometryArena {
       liveVertices += range.vertexCount;
       liveIndices += range.indexCount;
     }
-    this.#vertexCapacity = Math.max(FIRST_VERTICES, liveVertices * GROWTH);
-    this.#indexCapacity = Math.max(FIRST_INDICES, liveIndices * GROWTH);
+    this.#vertexCapacity = Math.max(FIRST_VERTICES, Math.ceil(liveVertices * GROWTH));
+    this.#indexCapacity = Math.max(FIRST_INDICES, Math.ceil(liveIndices * GROWTH));
     const previous = this.geometry;
     const next = new THREE.BufferGeometry();
     for (const [name, itemSize] of Object.entries(this.#itemSizes)) {
@@ -105,10 +121,6 @@ export class GeometryArena {
       this.#vertexEnd += range.vertexCount;
       this.#indexEnd += range.indexCount;
     }
-    for (const [name, itemSize] of Object.entries(this.#itemSizes)) {
-      (next.getAttribute(name) as THREE.BufferAttribute).addUpdateRange(0, this.#vertexEnd * itemSize);
-    }
-    next.index!.addUpdateRange(0, this.#indexEnd);
     previous.dispose();
     this.geometry = next;
   }
@@ -135,10 +147,14 @@ export class GeometryArena {
       }
     }
     const index = this.geometry.index!;
-    for (let i = 0; i < range.indexCount; i += 1) {
-      index.array[range.indexStart + i] = range.vertexStart + (source.index ? source.index.getX(i) : i);
+    const { vertexStart, indexStart, indexCount } = range;
+    if (source.index) {
+      const from = source.index.array;
+      for (let i = 0; i < indexCount; i += 1) index.array[indexStart + i] = vertexStart + from[i]!;
+    } else {
+      for (let i = 0; i < indexCount; i += 1) index.array[indexStart + i] = vertexStart + i;
     }
-    index.addUpdateRange(range.indexStart, range.indexCount);
+    index.addUpdateRange(indexStart, indexCount);
     index.needsUpdate = true;
   }
 }

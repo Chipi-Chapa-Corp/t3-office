@@ -2,7 +2,7 @@ import { Carver } from "./carver.ts";
 import { PAINT } from "./paints.ts";
 import { blend, type Vec } from "./sculptor.ts";
 
-const { cream, navy, ink, oak, walnut, red, lemon, leaf, lime, amber, orange, white, stone, brick } = PAINT;
+const { cream, navy, ink, oak, walnut, red, warm, lemon, leaf, lime, amber, orange, white, stone, brick } = PAINT;
 const TAU = Math.PI * 2;
 const SIDES = [-1, 1] as const;
 const RIBS = 8;
@@ -20,6 +20,7 @@ function parasol(): Carver {
       a.skin([rib(i, r0, z0), rib(i, r1, z1)], [rib(i + 1, r0, z0), rib(i + 1, r1, z1)], [0, 0, 1.2], white, { paint: true });
     }
     a.tube([rib(i, 0.03, 2.3), rib(i, 0.72, 2.45)], 0.012, oak, 4);
+    a.ball(0.05, rib(i, 1.4, 2), warm, 1, { glow: true });
   }
   return a;
 }
@@ -27,8 +28,9 @@ function parasol(): Carver {
 function picnicBlanket(): Carver {
   const a = new Carver(72, 0.4);
   const [columns, rows, cell] = [7, 6, 0.3];
+  a.box([columns * cell, rows * cell, 0.03], [0, 0, 0.025], cream);
   for (let i = 0; i < columns; i += 1) {
-    for (let j = 0; j < rows; j += 1) a.box([cell, cell, 0.03], [(i - (columns - 1) / 2) * cell, (j - (rows - 1) / 2) * cell, 0.025], i % 2 && j % 2 ? red : i % 2 || j % 2 ? 0xeda8a0 : cream);
+    for (let j = 0; j < rows; j += 1) a.quad(cell, cell, [(i - (columns - 1) / 2) * cell, (j - (rows - 1) / 2) * cell, 0.041], i % 2 && j % 2 ? red : i % 2 || j % 2 ? 0xeda8a0 : cream, { turn: [-Math.PI / 2, 0, 0] });
   }
   a.box([0.46, 0.3, 0.17], [0, 0.1, 0.125], 0xc68a4c, 0.03, { foot: walnut });
   a.box([0.24, 0.32, 0.025], [0.12, 0.1, 0.22], oak, 0.01);
@@ -70,12 +72,14 @@ function hammockSling(): Carver {
 function litterBin(): Carver {
   const a = new Carver(74, 0.4);
   a.cylinder(0.19, 0.78, [0, 0, 0.04], ink, 0, 12);
-  for (let i = 0; i < 14; i += 1) {
-    const turn = (i / 14) * TAU;
-    a.box([0.03, 0.075, 0.68], [Math.cos(turn) * 0.215, Math.sin(turn) * 0.215, 0.42], oak, 0.006, { turn: [0, 0, turn] });
-  }
-  a.ring(0.215, 0.022, [0, 0, 0.82], navy, 16, 5);
-  a.ring(0.215, 0.016, [0, 0, 0.09], navy, 16, 4);
+  a.mirrored(() => {
+    for (let i = -3; i <= 3; i += 1) {
+      const turn = (i / 14) * TAU;
+      a.box([0.03, 0.075, 0.68], [Math.cos(turn) * 0.215, Math.sin(turn) * 0.215, 0.42], oak, 0.006, { turn: [0, 0, turn] });
+    }
+    a.ring(0.215, 0.022, [0, 0, 0.82], navy, 16, 5);
+    a.ring(0.215, 0.016, [0, 0, 0.09], navy, 16, 4);
+  });
   return a;
 }
 
@@ -173,12 +177,14 @@ function beeHive(): Carver {
 
 function compostBin(): Carver {
   const a = new Carver(81, 0.5);
-  for (const x of [-0.5, 0.5]) for (const y of [-0.45, 0.45]) a.box([0.08, 0.08, 0.86], [x, y, 0.43], walnut, 0.01);
+  a.mirrored(() => {
+    for (const y of [-0.45, 0.45]) a.box([0.08, 0.08, 0.86], [0.5, y, 0.43], walnut, 0.01);
+    for (let i = 0; i < 5; i += 1) a.box([0.03, 0.92, 0.12], [0.52, 0, 0.12 + i * 0.16], oak, 0.008);
+  });
   for (let i = 0; i < 5; i += 1) {
     const z = 0.12 + i * 0.16;
     a.box([1.06, 0.03, 0.12], [0, 0.47, z], oak, 0.008);
     if (i < 4) a.box([1.06, 0.03, 0.12], [0, -0.47, z], oak, 0.008);
-    for (const s of SIDES) a.box([0.03, 0.92, 0.12], [s * 0.52, 0, z], oak, 0.008);
   }
   a.ball(0.46, [0, 0, 0.44], 0x5b4031, 2, { stretch: [1.02, 0.94, 0.75], rough: 0.12 });
   for (let i = 0; i < 9; i += 1) a.leaf(0.2, 0.1, [Math.cos(i * 2.4) * 0.25, Math.sin(i * 2.4) * 0.22, 0.74], [0.2, 0, i * 1.7], [leaf, amber, brick][i % 3]!, 0x6b7f3a, 0);
@@ -219,16 +225,18 @@ function wheelbarrow(): Carver {
 function sittingSteps(): Carver {
   const a = new Carver(84, 0.8);
   const [from, to, parts] = [0.55, Math.PI - 0.55, 9];
-  for (let tier = 0; tier < 3; tier += 1) {
-    const [r, h] = [1.9 + tier * 0.68, 0.38 * (tier + 1)];
-    for (let i = 0; i < parts; i += 1) {
-      const turn = from + ((i + 0.5) / parts) * (to - from);
-      const chord = 2 * (r + 0.34) * Math.sin((to - from) / parts / 2) + 0.012;
-      const [x, y] = [Math.cos(turn) * r, Math.sin(turn) * r];
-      a.box([0.68, chord, h - 0.05], [x, y, (h - 0.05) / 2], stone, 0.015, { turn: [0, 0, turn] });
-      a.box([0.62, chord - 0.05, 0.05], [x, y, h - 0.025], oak, 0.012, { turn: [0, 0, turn] });
+  a.mirrored(() => {
+    for (let tier = 0; tier < 3; tier += 1) {
+      const [r, h] = [1.9 + tier * 0.68, 0.38 * (tier + 1)];
+      for (let i = 0; i < parts; i += 1) {
+        const turn = from + ((i + 0.5) / parts) * (to - from);
+        const chord = 2 * (r + 0.34) * Math.sin((to - from) / parts / 2) + 0.012;
+        const [x, y] = [Math.cos(turn) * r, Math.sin(turn) * r];
+        a.box([0.68, chord, h - 0.05], [x, y, (h - 0.05) / 2], stone, 0.015, { turn: [0, 0, turn] });
+        a.box([0.62, chord - 0.05, 0.05], [x, y, h - 0.025], oak, 0.012, { turn: [0, 0, turn] });
+      }
     }
-  }
+  });
   return a;
 }
 
@@ -272,6 +280,31 @@ function duck(seed: number, body: number, head: number, breast: number): () => C
   };
 }
 
+function lantern(): Carver {
+  const a = new Carver(90, 0.2);
+  a.tube([[-0.16, 0, 0], [-0.16, 0, 0.95], [-0.13, 0, 1.06], [-0.05, 0, 1.1], [0.01, 0, 1.05], [0, 0, 1]], 0.013, navy, 6);
+  a.box([0.17, 0.17, 0.02], [0, 0, 0.7], navy, 0.006);
+  a.box([0.11, 0.11, 0.16], [0, 0, 0.79], warm, 0, { glow: true });
+  for (const x of SIDES) for (const y of SIDES) a.tube([[x * 0.075, y * 0.075, 0.7], [x * 0.075, y * 0.075, 0.88]], 0.007, navy, 4);
+  a.lathe([[0.125, 0], [0.11, 0.02], [0.04, 0.08], [0, 0.085]], [0, 0, 0.87], navy, 8);
+  a.ring(0.03, 0.007, [0, 0, 0.98], navy, 10, 4, [Math.PI / 2, 0, 0]);
+  return a;
+}
+
+function lightPole(): Carver {
+  const a = new Carver(91, 0.2);
+  a.cylinder(0.11, 0.05, [0, 0, 0], navy, 0.01, 10);
+  a.cylinder(0.035, 2.86, [0, 0, 0.03], navy, 0, 8);
+  a.ball(0.055, [0, 0, 2.92], amber, 1);
+  return a;
+}
+
+function firefly(): Carver {
+  const a = new Carver(92, 0);
+  a.ball(0.045, [0, 0, 0], 0xe4ff8a, 1, { glow: true });
+  return a;
+}
+
 export const PARK_PROPS: Record<string, () => Carver> = {
   parasol,
   picnic_blanket: picnicBlanket,
@@ -290,6 +323,9 @@ export const PARK_PROPS: Record<string, () => Carver> = {
   sitting_steps: sittingSteps,
   boule_rack: bouleRack,
   duck_feed: duckFeed,
+  lantern,
+  light_pole: lightPole,
+  firefly,
   duck_drake: duck(88, 0xb9b4a9, 0x2c6b4a, 0x6e4632),
   duck_hen: duck(89, 0xa9845a, 0x9a754c, 0xb08c62),
 };

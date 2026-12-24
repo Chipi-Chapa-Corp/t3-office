@@ -1,3 +1,4 @@
+import { ADVERT, paintAdvert } from "../adverts.ts";
 import { SIGN_ROW } from "../shopfront.ts";
 import { SIGNS } from "../cityPlan.ts";
 import { BLANK, type Finish, type Opening } from "../masonry.ts";
@@ -12,7 +13,9 @@ const PAINTS = [0x2f4c5c, 0x7c3b32, 0x3f5d4c, 0xb98a3e] as const;
 const SHALLOW = 0.14;
 const WALL_ART = 2.6;
 
-function advert({ stone }: Site, w: number, y0: number, y1: number, seed: number): void {
+function advert(site: Site, w: number, y0: number, y1: number, seed: number): void {
+  if (y1 - y0 > ADVERT.h + 0.5) return paintAdvert(site, seed, y1 - 0.35 - ADVERT.h);
+  const { stone } = site;
   const color = PAINTS[Math.floor(seed * PAINTS.length)]!;
   const [width, high] = [w - 0.9, Math.min(3.4, y1 - y0 - 0.5)];
   const y = y1 - 0.35 - high;
@@ -66,7 +69,7 @@ export function raiseFlank(site: Site, house: House, side: Side, flank: Flank, d
     if (!isOpen(flank)) return closedWall(site, house, flank, d);
     if (turret !== side && wall === "brick" && style !== "canal" && rnd() < 0.5) {
       stone.upright(-d / 2, d / 2, 0, top, 0, { ...house.finish, plan: BLANK });
-      return paintWall(site, d, 0.5, top - 0.4, 0.45 + rnd() * 0.55);
+      return paintWall(site, d, 0.5, top - 0.4, rnd());
     }
     sideStreet(site, house, d, base);
     const width = turret === side ? d - TOWER.reach : d;

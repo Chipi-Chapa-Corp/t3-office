@@ -8,10 +8,12 @@ import type { Place } from "./place.ts";
 import { type Disc, type GroundPainter, type Quad, SHRUBS } from "./plan.ts";
 import { seeded } from "./random.ts";
 import { THEME } from "./theme.ts";
+import { ROPE_SPAN } from "./townProps.ts";
 
 const GOLDEN_ANGLE = 2.4;
 const MEADOW_DRIFT = { gap: 5.4, r: 1.5, plants: 10 } as const;
 const PATIO_POST = 1;
+const COURT_ROPE_Y = GROUND_Y - 2.12;
 const PARASOLS = [0xf3e6cf, 0xd98663, 0x9fb79a] as const;
 const CANVAS = [0xd98663, 0x7f9fb0] as const;
 const HIVES = [0xf0c95f, 0xf3e6cf, 0x9cc3cf] as const;
@@ -63,6 +65,7 @@ function furnishTerrace(gardener: Gardener, plan: OfficePlan, { terrace }: ParkL
   for (const [i, dx] of tables.entries()) {
     gardener.stand("picnic_table", middle + dx, tableZ, dx * 0.03, ON_PAVING);
     gardener.put("parasol", middle + dx, tableZ, dx, 1, { ...ON_PAVING, tint: PARASOLS[i % PARASOLS.length]! });
+    gardener.glows.push({ x: middle + dx, z: tableZ, radius: 2.6, color: LAMP_GLOW, strength: 0.9 });
   }
   for (const side of [-1, 1]) {
     const planterX = middle + side * 3;
@@ -95,7 +98,7 @@ function digPond(gardener: Gardener, { x, z, r }: Disc, shore: Disc, surfaces: G
   gardener.put("lily", x - 1.2, z - 0.6, 0.4, 1.2, { y: GROUND_Y + 0.045 });
   gardener.put("lily", x + 1.3, z - 0.7, 2.4, 1, { y: GROUND_Y + 0.045 });
   gardener.put("rubber_duck", x + 0.5, z + 0.5, 0.7, 0.95, { y: GROUND_Y - 0.06 });
-  gardener.glows.push({ x, z, radius: 5, color: 0x7fd8ff, strength: 0.4 });
+  for (const a of [-2.3, -0.85]) gardener.stand("lantern", x + Math.cos(a) * POND.halfLength * 1.5, z + Math.sin(a) * POND.halfWidth * 1.5, a);
   gardener.keep(x, z, r);
   for (const { asset, at, out, scale } of plantBed(Math.PI * 2 * r, POND_BED, 0, 3.4)) {
     const angle = at / r;
@@ -124,6 +127,7 @@ function furnishReadingCorner(gardener: Gardener, { x, z, r }: Disc): void {
   gardener.stand("bird_bath", x, z);
   for (const [i, side] of [-1, 1].entries()) gardener.stand("deck_chair", x + side * 1.35, z + 1.45, Math.PI - side * 0.35, { tint: CANVAS[i]! });
   gardener.stand("book_box", x, z + 2.3, Math.PI);
+  for (const side of [-1, 1]) gardener.stand("lantern", x + side * 0.62, z + 1.75, side);
   gardener.stand("lamp", x + 2.35, z + 0.6);
   for (let i = -2; i <= 2; i += 1) {
     const angle = Math.PI / 2 + i * 0.42;
@@ -136,18 +140,28 @@ function playBoules(gardener: Gardener, { x0, x1, z0, z1 }: Quad, surfaces: Grou
   gardener.pave({ x0, x1, z0, z1 }, "gravel", THEME.gravel);
   gardener.stand("boule_rack", (x0 + x1) / 2, z0 - 0.6);
   gardener.stand("bench", x1 + 0.9, (z0 + z1) / 2, -Math.PI / 2);
+  for (const x of [x0 - 0.3, x1 + 0.3]) {
+    for (const z of [z0, z1]) gardener.stand("light_pole", x, z);
+    gardener.put("string_lights", x, (z0 + z1) / 2, Math.PI / 2, [(z1 - z0) / ROPE_SPAN, 1, 1], { y: COURT_ROPE_Y, isShadowless: true });
+  }
+  for (const share of [0.2, 0.5, 0.8]) gardener.glows.push({ x: (x0 + x1) / 2, z: z0 + (z1 - z0) * share, radius: 2.8, color: LAMP_GLOW, strength: 0.7 });
 }
 
 function seatPeople(gardener: Gardener, park: ParkLayout): void {
   const { lookout, lawn, shore, crossing, forecourt, southWalk, walks, site, orchard, glade } = park;
   const [lawnX, lawnZ] = [(lawn.x0 + lawn.x1) / 2, (lawn.z0 + lawn.z1) / 2];
   const hasSteps = lawn.x1 - lawn.x0 > 13 && lawn.z1 - lawn.z0 > 11;
-  if (hasSteps) gardener.stand("sitting_steps", lawn.x0 + 4.2, lawn.z0 + 3.4, 0.25);
+  if (hasSteps) {
+    const [x, z, turn] = [lawn.x0 + 4.2, lawn.z0 + 3.4, 0.25];
+    gardener.stand("sitting_steps", x, z, turn);
+    for (const side of [-1, 1]) gardener.stand("lantern", x + side * 2.9 * Math.cos(turn), z - side * 2.9 * Math.sin(turn), turn);
+  }
   const blanket = { x: lawnX - 1.6, z: lawnZ + (hasSteps ? 1.8 : -0.4) };
   gardener.stand("picnic_blanket", blanket.x, blanket.z, 0.12);
   gardener.bare.push({ x0: blanket.x - 1.05, x1: blanket.x + 1.05, z0: blanket.z - 0.9, z1: blanket.z + 0.9 });
   gardener.stand("hammock", lawnX + 2.6, lawnZ + 1, -0.7);
   gardener.put("hammock_sling", lawnX + 2.6, lawnZ + 1, -0.7);
+  for (const [x, z] of [[blanket.x - 1.3, blanket.z - 0.6], [lawnX + 3.7, lawnZ + 0.6], [lookout.x + 2, lookout.z + 0.5], [orchard[0] + 3.4, orchard[1] + 2.9]] as const) gardener.stand("lantern", x, z, x);
   gardener.stand("litter_bin", forecourt.x0 + 1.3, forecourt.z0 + 0.5, 0, ON_PAVING);
   gardener.stand("litter_bin", lookout.x - 1.5, lookout.z + 1.4);
   if (shore) gardener.stand("litter_bin", shore.x - 1.5, shore.z + 1.5);
@@ -159,7 +173,7 @@ function seatPeople(gardener: Gardener, park: ParkLayout): void {
   for (const [i, [x, z]] of ([[lawn.x1 - 0.8, lawn.z0 + 1.2], [glade.x - 4.2, glade.z - 0.6], [orchard[0] - 2.2, orchard[1] + 7], [orchard[0] + 2, orchard[1] - 5]] as const).entries()) {
     if (gardener.isFree(x, z, 0.3)) gardener.stand("bird_house", x, z, 0.5 - i * 0.7, { tint: BIRD_HOUSES[i]! });
   }
-  for (const walk of walks) if (!walk.isMown) gardener.light(walk);
+  for (const walk of walks) gardener.light(walk);
 }
 
 function keepOrchard(gardener: Gardener, { orchard: [x, z] }: ParkLayout): void {

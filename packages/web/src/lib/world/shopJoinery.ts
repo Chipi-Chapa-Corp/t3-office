@@ -43,6 +43,12 @@ export function counter(a: Carver, w: number, top = OAK): void {
   along(Math.round(w / 0.45), w, (x) => a.box([0.34, 0.03, 0.6], [x, -0.265, 0.5], WHITE, 0.012, PAINTED));
 }
 
+export function register(a: Carver, x: number): void {
+  a.box([0.36, 0.3, 0.14], [x, 0.02, 1.06], IRON, 0.02);
+  a.box([0.3, 0.04, 0.2], [x, 0.1, 1.24], IRON, 0.015, { turn: [-0.3, 0, 0] });
+  a.box([0.25, 0.01, 0.15], [x, 0.075, 1.24], 0xbfe0d8, 0, { turn: [-0.3, 0, 0], glow: true });
+}
+
 export function stool(a: Carver, x: number, y: number, color: number): void {
   a.cylinder(0.17, 0.07, [x, y, 0.62], color, 0.02, 12);
   a.cylinder(0.025, 0.6, [x, y, 0.02], STEEL, 0, 6);

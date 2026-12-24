@@ -55,11 +55,9 @@ export function standWith(kinds: readonly string[], { goals = [], people = [] }:
     colliders: [],
     groundAt: () => 0,
     supports: [],
-    get obstacles() {
-      return stage.bodies;
-    },
-    surfaceIn: (around) => new Surface([], around),
-    outlineOf: () => [],
+    obstaclesNear: (x, z) => stage.bodiesNear(x, z),
+    surfaceIn: (around) => new Surface([], around, new Set()),
+    outlineOf: () => null,
   };
   const pass = (ms: number) => {
     vi.advanceTimersByTime(ms);
@@ -71,6 +69,7 @@ export function standWith(kinds: readonly string[], { goals = [], people = [] }:
     (key === "E" ? hands.pressUse : hands.pressCarry).call(hands, world, Infinity);
     pass(ms);
     hands.live(world);
+    pass(0);
   };
   return { store, stage, hands, world, sent, scored, press, pass };
 }

@@ -8,14 +8,14 @@ float gustAt(vec2 p) {
   vec2 d = vec2(0.82, 0.57);
   float along = dot(p, d);
   float across = dot(p, vec2(-d.y, d.x));
-  float swell = sin(along * 0.21 - uWindTime * 1.25 + sin(across * 0.17 + uWindTime * 0.21) * 1.9);
-  float ripple = sin(along * 0.63 - uWindTime * 2.1 + across * 0.31);
-  return clamp(0.42 + swell * 0.42 + ripple * 0.16, 0.0, 1.0);
+  float front = 0.5 + 0.5 * sin(along * 0.26 - uWindTime * 1.55 + sin(across * 0.19 + uWindTime * 0.17) * 1.6);
+  float strength = 0.5 + 0.5 * sin(across * 0.31 + along * 0.07 - uWindTime * 0.4 + 1.7 * sin(along * 0.11 - uWindTime * 0.66));
+  float ripple = sin(along * 1.1 - uWindTime * 3.4 + across * 0.5);
+  return clamp(0.12 + front * front * front * (0.35 + 0.75 * strength) + ripple * 0.07, 0.0, 1.0);
 }
-vec3 swayAt(vec2 p, float seed) {
-  float gust = gustAt(p);
+vec3 swayIn(float gust, vec2 p, float seed) {
   float beat = sin(uWindTime * (2.1 + seed * 0.9) + seed * 6.283 + p.x * 0.7);
-  float push = gust * 0.75 + beat * (0.1 + gust * 0.16);
+  float push = gust * 0.9 + beat * (0.08 + gust * 0.18);
   return vec3(0.82 * push, -0.18 * push * push, 0.57 * push + beat * 0.05);
 }
 `;

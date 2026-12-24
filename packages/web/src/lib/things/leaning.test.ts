@@ -37,11 +37,38 @@ afterAll(() => {
 
 function worldOf(root: THREE.Object3D, supports: readonly Collider[], groundAt: LeaningWorld["groundAt"]): LeaningWorld {
   root.updateMatrixWorld();
-  return { colliders: supports, supports, obstacles: [], groundAt, surfaceIn: (around) => new Surface([root], around), outlineOf: (spec, way) => outlineOf(kit, spec, way) };
+  return { colliders: supports, supports, obstaclesNear: () => [], groundAt, surfaceIn: (around) => new Surface([root], around, new Set()), outlineOf: (spec, way) => outlineOf(kit, spec, way) };
 }
 
-function gapToWorld(spot: Parameters<typeof matrixOf>[0], toward: THREE.Vector3, { surfaceIn }: LeaningWorld): number {
-  const relief = surfaceIn(new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(...spot.at).setY(0.8 + spot.at[1]), new THREE.Vector3(3, 1.3, 3))).facing(toward);
+function castAgainst(root: THREE.Object3D, around: THREE.Box3, toward: THREE.Vector3): (from: THREE.Vector3) => number {
+  const cells = new Map<string, THREE.Triangle[]>();
+  const cellOf = (value: number) => Math.floor(value / 0.12);
+  const across = ({ x, z }: THREE.Vector3) => x * toward.z - z * toward.x;
+  root.traverse((mesh) => {
+    if (!(mesh instanceof THREE.Mesh) || !new THREE.Box3().setFromObject(mesh).intersectsBox(around)) return;
+    const { index, attributes: { position } } = mesh.geometry as THREE.BufferGeometry;
+    const corner = (i: number) => new THREE.Vector3().fromBufferAttribute(position!, index ? index.getX(i) : i).applyMatrix4(mesh.matrixWorld);
+    for (let i = 0; i < (index ?? position!).count; i += 3) {
+      const triangle = new THREE.Triangle(corner(i), corner(i + 1), corner(i + 2));
+      const box = new THREE.Box3().setFromPoints([triangle.a, triangle.b, triangle.c]);
+      if (!box.intersectsBox(around)) continue;
+      const columns = [triangle.a, triangle.b, triangle.c].map(across);
+      const middle = across(around.getCenter(new THREE.Vector3()));
+      for (let u = cellOf(Math.max(middle - 2.5, Math.min(...columns))); u <= cellOf(Math.min(middle + 2.5, Math.max(...columns))); u += 1) {
+        for (let v = cellOf(Math.max(around.min.y, box.min.y)); v <= cellOf(Math.min(around.max.y, box.max.y)); v += 1) cells.set(`${u},${v}`, [...(cells.get(`${u},${v}`) ?? []), triangle]);
+      }
+    }
+  });
+  const [ray, met] = [new THREE.Ray(), new THREE.Vector3()];
+  return (from) => {
+    ray.set(from, toward);
+    const hits = (cells.get(`${cellOf(across(from))},${cellOf(from.y)}`) ?? []).filter(({ a, b, c }) => ray.intersectTriangle(a, b, c, false, met)).map(({ a, b, c }) => ray.intersectTriangle(a, b, c, false, met)!.distanceTo(from));
+    return Math.min(Infinity, ...hits);
+  };
+}
+
+function gapToWorld(spot: Parameters<typeof matrixOf>[0], toward: THREE.Vector3, root: THREE.Object3D): number {
+  const cast = castAgainst(root, new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(...spot.at).setY(0.8 + spot.at[1]), new THREE.Vector3(3, 1.3, 3)), toward);
   const place = matrixOf(spot);
   const [from, to] = [new THREE.Vector3(), new THREE.Vector3()];
   const { motion } = restingAs(spot, bicycle);
@@ -55,7 +82,7 @@ function gapToWorld(spot: Parameters<typeof matrixOf>[0], toward: THREE.Vector3,
       const [corner, step] = [Math.floor(i / EDGE_STEPS), i % EDGE_STEPS];
       const next = corner % 3 === 2 ? corner - 2 : corner + 1;
       from.fromBufferAttribute(position, index.getX(corner)).lerp(to.fromBufferAttribute(position, index.getX(next)), step / EDGE_STEPS).multiplyScalar(KIT_UNIT).applyMatrix4(world);
-      if (from.y > spot.at[1] + 0.25) nearest = Math.min(nearest, relief.distanceFrom(from.addScaledVector(toward, -0.5)) - 0.5);
+      if (from.y > spot.at[1] + 0.25) nearest = Math.min(nearest, cast(from.addScaledVector(toward, -0.5)) - 0.5);
     }
   }
   return nearest;
@@ -67,17 +94,18 @@ describe("a leaning bicycle", () => {
     for (const asset of PROPS) {
       const placement = { asset, x: 0, y: 0, z: 0, rotY: 0, scale: 1 };
       const supports = collideProps([placement]);
-      const world = worldOf(standProp(placement, parts), supports, groundAt);
+      const root = standProp(placement, parts);
+      const world = worldOf(root, supports, groundAt);
       const tallest = supports.reduce((best, other) => (other.top > best.top ? other : best));
       const away = Math.hypot(tallest.halfW, tallest.halfH) + tallest.round + 0.5 / WORLD_SCALE;
-      for (const angle of [0.3, 3.5]) {
+      for (const angle of [0.3, 1.9, 3.5, 5.1]) {
         const wish = { x: (tallest.x + Math.sin(angle) * away) * WORLD_SCALE, z: (tallest.y + Math.cos(angle) * away) * WORLD_SCALE, yaw: angle * 2 };
         const spot = findLean(bicycle, wish, world);
         if (!spot) continue;
         const { roll } = restingAs(spot, bicycle);
         const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(...spot.turn));
         const toward = new THREE.Vector3(facing.z, 0, -facing.x).normalize().multiplyScalar(-Math.sign(roll));
-        gaps.push(gapToWorld(spot, toward, world));
+        gaps.push(gapToWorld(spot, toward, root));
         for (const wheel of [0.56, -0.53]) {
           const [x, z] = [spot.at[0] + facing.x * wheel, spot.at[2] + facing.z * wheel];
           expect(Math.abs(spot.at[1] + facing.y * wheel - groundAt(x, z))).toBeLessThan(0.04);
@@ -86,7 +114,7 @@ describe("a leaning bicycle", () => {
     }
     expect(gaps.length).toBeGreaterThan(PROPS.length);
     const misses = gaps.map(Math.abs).toSorted((a, b) => a - b);
-    expect(Math.min(...gaps)).toBeGreaterThan(-0.04);
+    expect(Math.min(...gaps)).toBeGreaterThan(-0.01);
     expect(misses[Math.floor(misses.length / 2)]).toBeLessThan(0.003);
     expect(misses[Math.floor(misses.length * 0.85)]).toBeLessThan(0.015);
   }, 60_000);

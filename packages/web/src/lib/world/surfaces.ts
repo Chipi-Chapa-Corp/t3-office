@@ -3,7 +3,7 @@ import { kitUniforms } from "./kitBatch.ts";
 import { type PackedSurface, SURFACE } from "./surfaceBuilder.ts";
 import { windUniforms } from "./wind.ts";
 
-export const surfaceUniforms = { uWet: { value: 0 } };
+export const surfaceUniforms = { uWet: { value: 0 }, tGlow: { value: new THREE.Texture() }, uGlowArea: { value: new THREE.Vector4() } };
 
 export const NOISE_GLSL = `
 float hash21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -24,10 +24,13 @@ varying vec4 vToneKind;
 varying vec4 vLocal;
 varying vec3 vSpot;
 uniform float uWet;
+uniform sampler2D tGlow;
+uniform vec4 uGlowArea;
 uniform float uNight;
 uniform float uWindTime;
 uniform vec3 uSkyTone;
 ${NOISE_GLSL}
+vec3 lampAbove(vec2 spot, vec2 slope, float height) { return textureLod(tGlow, (spot + slope * height - uGlowArea.xy) * uGlowArea.zw, 1.0).rgb; }
 float seam(float d, float width, float px) { return 1.0 - smoothstep(width - px * 0.5, width + px, d); }
 vec4 herring(vec2 p, float L) {
   vec2 i = floor(p); vec2 f = fract(p);
@@ -59,6 +62,7 @@ float inset = min(rim.x, rim.y);
 float px = max(length(fwidth(w)) * 0.7, 0.0008);
 float far = smoothstep(0.03, 0.12, px);
 float shine = 0.0;
+vec3 mirrored = vec3(0.0);
 if (kind == ${SURFACE.lawn}) {
   tone = lawnTone(w) * (0.84 + 0.3 * softNoise(w * 5.0));
   tone *= mix(0.86 + 0.28 * softNoise(w * vec2(17.0, 9.0)), 1.0, far);
@@ -142,7 +146,13 @@ if (kind == ${SURFACE.lawn}) {
   tone = mix(tone, uSkyTone, 0.22) + caustic * vec3(0.2, 0.3, 0.28) * (0.35 + 0.65 * shore);
   float foam = sin(shore * 60.0 - uWindTime * 1.6) * 0.012;
   tone = mix(tone, vec3(0.86, 0.96, 0.95), smoothstep(0.935, 0.95, shore + foam) * 0.8);
+  tone *= mix(vec3(1.0), vec3(0.22, 0.36, 0.56), uNight);
   shine = 0.75;
+  vec3 sight = normalize(vSpot - cameraPosition);
+  vec2 ripple = vec2(softNoise(p * vec2(2.2, 5.0)), softNoise(p.yx * 2.6 + 7.0));
+  vec2 slope = sight.xz / max(-sight.y, 0.12) + (ripple - 0.5) * 0.9;
+  vec3 lamps = lampAbove(w, slope, 0.9) + lampAbove(w, slope, 1.8) + lampAbove(w, slope, 2.7);
+  mirrored = lamps * lamps * (0.01 + 0.07 * pow(1.0 + sight.y, 2.0)) * (0.3 + 1.6 * smoothstep(0.42, 0.72, ripple.x)) * uNight;
 } else if (kind == ${SURFACE.soil}) {
   tone *= 0.8 + 0.3 * softNoise(w * 2.2) + (hash21(floor(w * 14.0)) - 0.5) * 0.14 * (1.0 - far);
   float track = abs(fract(w.x * 0.34) - 0.5);
@@ -199,6 +209,7 @@ surfaceMaterial.onBeforeCompile = (shader) => {
   shader.fragmentShader = shader.fragmentShader
     .replace("#include <common>", `#include <common>\n${FRAGMENT_HEAD}`)
     .replace("#include <color_fragment>", FRAGMENT_COLOR)
+    .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += mirrored;")
     .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(roughness, 0.42, clamp(shine * 0.45 + wet * 0.5 + puddle, 0.0, 1.0));")
 };
 

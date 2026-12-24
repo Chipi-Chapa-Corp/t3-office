@@ -7,7 +7,7 @@ const place = new THREE.Matrix4();
 
 export class Kit {
   readonly geometry = new THREE.BufferGeometry();
-  readonly ranges: readonly object[];
+  readonly ranges: readonly { readonly boundingBox: THREE.Box3 }[];
   readonly #ids: ReadonlyMap<string, number>;
   readonly #models: PackedKit["models"];
 
@@ -26,6 +26,10 @@ export class Kit {
 
   idOf(name: string): number | undefined {
     return this.#ids.get(name);
+  }
+
+  idsOf(isWanted: (name: string) => boolean): ReadonlySet<number> {
+    return new Set([...this.#ids].flatMap(([name, id]) => (isWanted(name) ? [id] : [])));
   }
 
   modelOf(name: string): PackedKit["models"][number] {
@@ -87,6 +91,17 @@ export class KitMesh extends THREE.BatchedMesh {
     this.#shown[instance] = isVisible ? 1 : 0;
     this.#isStale = true;
     return this;
+  }
+
+  instancesIn(around: THREE.Box3): number[] {
+    const found: number[] = [];
+    for (let instance = 0; instance < this.#shown.length; instance += 1) {
+      if (this.#shown[instance] === 0) continue;
+      local.center.fromArray(this.#spheres, instance * 4);
+      local.radius = this.#spheres[instance * 4 + 3]!;
+      if (local.intersectsBox(around)) found.push(instance);
+    }
+    return found;
   }
 
   override onBeforeRender(_renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera): void {

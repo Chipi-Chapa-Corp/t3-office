@@ -1,47 +1,64 @@
 import * as THREE from "three";
 import { KIT_UNIT } from "../world/kitFormat.ts";
 import type { Kit } from "../world/kitMesh.ts";
+import { CELL, PACKED } from "./surface.ts";
 import type { Leaning, ThingSpec } from "./thing.ts";
 
-const CELL = 0.025;
-const HALF = 60;
+const HALF = 120;
 const SIDE = HALF * 2;
 
 const TILT = new THREE.Euler(0, 0, 0, "YXZ");
-const outlines = new WeakMap<Leaning, readonly THREE.Vector3[]>();
+const outlines = new WeakMap<Leaning, Outline>();
 
-function trace(kit: Kit, { pieces }: ThingSpec, { toward, rest: { roll, lift, motion } }: Leaning): readonly THREE.Vector3[] {
+export interface Outline {
+  readonly columns: readonly number[];
+  readonly rows: readonly number[];
+  readonly outs: readonly number[];
+  readonly span: readonly [first: number, last: number];
+}
+
+function trace(kit: Kit, { pieces }: ThingSpec, { toward, rest: { roll, lift, motion } }: Leaning): Outline {
   const tilt = new THREE.Matrix4().makeRotationFromEuler(TILT.set(0, -toward, roll)).setPosition(0, lift, 0);
-  const untilt = tilt.clone().invert();
   const outermost = new Float32Array(SIDE * SIDE).fill(-Infinity);
-  const { index, attributes: { position } } = kit.geometry;
-  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const { array, itemSize } = kit.geometry.attributes.position!;
+  const unit = (KIT_UNIT * PACKED) / CELL;
+  const mark = (x: number, y: number, z: number) => {
+    const cell = (Math.round(x) + HALF) * SIDE + Math.round(y);
+    if (z > outermost[cell]!) outermost[cell] = z;
+  };
   for (const { asset, matrix } of pieces(motion)) {
     if (!matrix) continue;
     const { start, count } = kit.modelOf(asset);
-    const place = tilt.clone().multiply(matrix);
-    const read = (corner: THREE.Vector3, i: number) => corner.fromBufferAttribute(position!, index!.getX(i)).multiplyScalar(KIT_UNIT).applyMatrix4(place);
-    for (let i = start; i < start + count; i += 3) {
-      read(a, i);
-      read(b, i + 1).sub(a);
-      read(c, i + 2).sub(a);
-      const steps = Math.max(1, Math.ceil(Math.max(b.length(), c.length(), b.distanceTo(c)) / CELL));
-      for (let j = 0; j <= steps; j += 1) {
-        for (let k = 0; k <= steps - j; k += 1) {
-          const [u, v] = [j / steps, k / steps];
-          const cell = (Math.round((a.x + b.x * u + c.x * v) / CELL) + HALF) * SIDE + Math.round((a.y + b.y * u + c.y * v) / CELL);
-          const out = a.z + b.z * u + c.z * v;
-          if (out > outermost[cell]!) outermost[cell] = out;
-        }
-      }
+    const corners = kit.geometry.index!.array.subarray(start, start + count);
+    let [first, last] = [Infinity, 0];
+    for (const corner of corners) [first, last] = [Math.min(first, corner), Math.max(last, corner)];
+    const points = new Float32Array((last - first + 1) * 3);
+    const { elements: m } = tilt.clone().multiply(matrix);
+    for (let to = 0, from = first * itemSize; to < points.length; to += 3, from += itemSize) {
+      const x = array[from]! * unit;
+      const y = array[from + 1]! * unit;
+      const z = array[from + 2]! * unit;
+      for (let axis = 0; axis < 3; axis += 1) points[to + axis] = m[axis]! * x + m[axis + 4]! * y + m[axis + 8]! * z + m[axis + 12]! / CELL;
+      mark(points[to]!, points[to + 1]!, points[to + 2]!);
+    }
+    for (let at = 0; at < count; at += 3) {
+      const i = (corners[at]! - first) * 3;
+      const j = (corners[at + 1]! - first) * 3;
+      const k = (corners[at + 2]! - first) * 3;
+      const [x, y, z] = [points[i]!, points[i + 1]!, points[i + 2]!];
+      const [bx, by, bz] = [points[j]! - x, points[j + 1]! - y, points[j + 2]! - z];
+      const [cx, cy, cz] = [points[k]! - x, points[k + 1]! - y, points[k + 2]! - z];
+      const steps = Math.ceil(Math.sqrt(Math.max(bx * bx + by * by + bz * bz, cx * cx + cy * cy + cz * cz, (bx - cx) ** 2 + (by - cy) ** 2 + (bz - cz) ** 2)));
+      if (steps < 2) continue;
+      for (let v = 0; v <= steps; v += 1) for (let w = 0; w <= steps - v; w += 1) mark(x + (bx * v + cx * w) / steps, y + (by * v + cy * w) / steps, z + (bz * v + cz * w) / steps);
     }
   }
-  return Array.from(outermost).flatMap((out, cell) =>
-    out === -Infinity ? [] : [new THREE.Vector3((Math.floor(cell / SIDE) - HALF) * CELL, (cell % SIDE) * CELL, out).applyMatrix4(untilt)],
-  );
+  const cells = Array.from(outermost.keys()).filter((cell) => outermost[cell]! > -Infinity).sort((a, b) => outermost[b]! - outermost[a]!);
+  const columns = cells.map((cell) => Math.floor(cell / SIDE) - HALF);
+  return { columns, rows: cells.map((cell) => cell % SIDE), outs: cells.map((cell) => outermost[cell]! * CELL), span: [Math.min(...columns), Math.max(...columns)] };
 }
 
-export function outlineOf(kit: Kit, spec: ThingSpec, way: Leaning): readonly THREE.Vector3[] {
+export function outlineOf(kit: Kit, spec: ThingSpec, way: Leaning): Outline {
   const known = outlines.get(way);
   if (known) return known;
   const outline = trace(kit, spec, way);

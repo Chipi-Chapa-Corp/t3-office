@@ -2,7 +2,16 @@ import { boundsOf, type Building, inQuad, type Quad, toLocalSpot, toWorldSpot } 
 import { DOOR, hasShop, planShop, SHOP, type Shop } from "./shopPlan.ts";
 
 const DOORSTEP = 0.1;
-const LAMPLIGHT = { height: 2.2, reach: 9 } as const;
+const LAMPLIGHT = { height: 2.2, reach: 9, color: 0xffd296, strength: 3 } as const;
+
+export interface RoomLamp {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly reach: number;
+  readonly color: number;
+  readonly strength: number;
+}
 
 export class ShopRooms {
   readonly list: readonly Shop[];
@@ -29,9 +38,10 @@ export class ShopRooms {
     return shop && this.#covers[this.list.indexOf(shop)]!;
   }
 
-  lampsNear(x: number, z: number): { readonly x: number; readonly y: number; readonly z: number; readonly reach: number }[] {
+  lampsNear(x: number, z: number): RoomLamp[] {
     const shop = this.roomAt(x, z);
     if (!shop) return [];
-    return [0.3, 0.75].map((share) => ({ ...toWorldSpot(shop, 0, shop.back * share), y: shop.y + LAMPLIGHT.height, reach: LAMPLIGHT.reach }));
+    const { height, ...lamp } = LAMPLIGHT;
+    return [0.3, 0.75].map((share) => ({ ...lamp, ...toWorldSpot(shop, 0, shop.back * share), y: shop.y + height }));
   }
 }
