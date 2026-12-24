@@ -16,7 +16,9 @@ import {
   MODEL_SOLIDS,
   buildOfficeColliders,
   buildOfficeNavGrid,
+  BODY_SLAB,
   placeSolids,
+  raiseCollider,
   reanchorPointForLayoutShift,
   JANITOR_ID,
   type AgentStandKind,
@@ -2658,6 +2660,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       safeTarget.y,
       PLAYER_COLLISION_RADIUS,
       collidersRef.current.all,
+      riseOf(standingOf({ ...safeTarget, floor: floorBeneath(safeTarget) })),
     );
 
     spawnTeleportFx(prevX, prevZ, 0xa78bfa);
@@ -4522,6 +4525,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         ly,
         PLAYER_COLLISION_RADIUS,
         collidersRef.current.all,
+        riseOf(standingOf({ x: lx, y: ly, floor: floorBeneath({ x: lx, y: ly }) })),
       );
       const finalPos = clampToWalkableOffice(resolved.x, resolved.y, activeLayout, 8);
 
@@ -4838,9 +4842,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         .filter(({ worldX, worldZ }) => Math.hypot(worldX - x, worldZ - z) < CHAIR_COLLISION_RANGE)
         .map(getRigChair);
     };
-    const collectPedestrians = (): WalkPoint[] => {
+    const collectPedestrians = (): THREE.Vector3[] => {
       const { avatarStore, selfId, janitorRef } = propsRef.current;
-      const points: WalkPoint[] = [];
+      const points: THREE.Vector3[] = [];
       for (const [id, rig] of playerRigsRef.current) {
         if (id !== selfId && !avatarStore.get(id)?.sittingOnId) points.push(rig.root.position);
       }
@@ -5112,8 +5116,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       const pos = localPosRef.current;
       const pedestrians = collectPedestrians();
+      const [selfLevel, selfRise] = pos ? [levelOfSelf(), riseOf(standingOf(pos))] : [0, 0];
       const movingColliders = [
-        ...pedestrians.map(({ x, z }) => characterCollider({ x: toLayoutX(x), y: toLayoutY(z) })),
+        ...pedestrians.filter(({ y }) => Math.abs(y - selfLevel) < BODY_SLAB.to).map(({ x, z }) => raiseCollider(characterCollider({ x: toLayoutX(x), y: toLayoutY(z) }), selfRise)),
         ...placeSolids(collectNearbyChairs(), MODEL_SOLIDS),
         ...((pos && exteriorRef.current?.trafficNear(toWorldX(pos.x), toWorldZ(pos.y))) ?? []),
       ];
@@ -5137,7 +5142,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const airState = skateparkAirRef.current;
         const inAir = airState.airY > airState.prevSurfaceY + 0.14;
         const standing = standingOf(pos);
-        const elevation = riseOf(standing) + airState.airY;
+        const elevation = selfRise + airState.airY;
         const drift = exteriorRef.current?.floors.driftOf(standing, epochSec) ?? NO_DRIFT;
         const impact =
           !localStunned && elevation < CLEARS_CAR_AT
@@ -5467,7 +5472,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           const selfWX = pos ? toWorldX(pos.x) : camX;
           const selfWZ = pos ? toWorldZ(pos.y) : camZ;
-          const selfLevel = pos ? levelOfSelf() : 0;
         for (const lamp of ext?.lampsNear(selfWX, selfWZ, selfLevel) ?? []) {
           pushLightCandidate(lamp.x, lamp.y, lamp.z, lamp.color, lamp.reach, 1.3, lamp.strength, camX, camZ);
         }

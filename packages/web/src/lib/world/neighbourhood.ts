@@ -15,6 +15,7 @@ import { DRAFTING, type Drafting, outlineOf } from "./blueprint.ts";
 import { CellarDoor } from "./cellar/cellarDoor.ts";
 import { isInCellar } from "./cellar/cellarPlan.ts";
 import { GROUND_Y } from "./cityPlan.ts";
+import { SAME_STOREY } from "./floors.ts";
 import type { Garden } from "./gardener.ts";
 import { BLOCK_Y } from "./levels.ts";
 import { OfficePlan } from "./officePlan.ts";
@@ -33,7 +34,6 @@ const FULL_THICKNESS = 0.4;
 const FOOT_REACH = 0.3;
 const EDGE_SLACK = 0.9;
 const TRAFFIC_REACH = 24;
-const SAME_STOREY = 1.2;
 
 function near(field: ColliderField, x: number, z: number, reach: number): { readonly solid: Collider; readonly distance: number }[] {
   return field.around(x / WORLD_SCALE, z / WORLD_SCALE).flatMap((solid) => {

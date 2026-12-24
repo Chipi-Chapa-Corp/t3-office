@@ -3,6 +3,7 @@ import { boundsOf, inQuad, type Quad, type Stance, toLocalSpot, toWorldSpot } fr
 
 export const GROUND_FLOOR = 0;
 export const STEP = 0.25;
+export const SAME_STOREY = 2.5;
 const STRIDE = 0.12;
 const FOOTPRINT = 0.3;
 const SLOPE_UNDER_FOOT = 0.45;
