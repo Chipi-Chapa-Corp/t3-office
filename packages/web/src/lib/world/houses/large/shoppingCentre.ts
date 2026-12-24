@@ -1,12 +1,12 @@
 import { DECK, ENTRANCE, MALL, RAILING, SIDE_DOOR, STAIRWELL, VAULT, WELL } from "../../../venues/mall/mallPlan.ts";
-import { BLANK, type Finish, fromLeft, type Opening, type Point } from "../../masonry.ts";
+import { GLAZING } from "../../facadeShader.ts";
+import { BLANK, type Finish, fromLeft, type Opening } from "../../masonry.ts";
 import type { Building } from "../../plan.ts";
 import { seeded } from "../../random.ts";
 import { blend } from "../../sculptor.ts";
 import type { Site } from "../../site.ts";
-import { GLAZING } from "../../facadeShader.ts";
-import { hatch } from "../roofLife.ts";
 import { pediment, planted, surround } from "../ornaments.ts";
+import { hatch } from "../roofLife.ts";
 
 const METAL = 0x2b3a57;
 const LAMPLIGHT = 0xffd9a0;
@@ -129,11 +129,10 @@ function spanArch({ stone, trim }: Site, color: number): void {
   for (let i = 0; i < ARCH.steps; i += 1) {
     const [from, to] = [i / ARCH.steps, (i + 1) / ARCH.steps];
     const [[ax, ay], [bx, by], [cx, cy], [dx, dy]] = [onArch(from, 0), onArch(to, 0), onArch(to, PIER), onArch(from, PIER)];
-    const at = (x: number, y: number, z: number): Point => [x, y, z];
-    stone.quad(at(ax, ay, near), at(bx, by, near), at(cx, cy, near), at(dx, dy, near), "plain", i % 2 ? color : trim);
-    stone.quad(at(bx, by, far), at(ax, ay, far), at(dx, dy, far), at(cx, cy, far), "plain", color);
-    stone.quad(at(ax, ay, far), at(bx, by, far), at(bx, by, near), at(ax, ay, near), "plain", trim);
-    stone.quad(at(dx, dy, near), at(cx, cy, near), at(cx, cy, far), at(dx, dy, far), "plain", trim);
+    stone.quad([ax, ay, near], [bx, by, near], [cx, cy, near], [dx, dy, near], "plain", i % 2 ? color : trim);
+    stone.quad([bx, by, far], [ax, ay, far], [dx, dy, far], [cx, cy, far], "plain", color);
+    stone.quad([ax, ay, far], [bx, by, far], [bx, by, near], [ax, ay, near], "plain", trim);
+    stone.quad([dx, dy, near], [cx, cy, near], [cx, cy, far], [dx, dy, far], "plain", trim);
   }
   stone.box(0, CLOCK.y - 1, (near + far) / 2, 2.1, 2, near - far + 0.3, trim);
   stone.upright(-CLOCK.half, CLOCK.half, CLOCK.y - CLOCK.half, CLOCK.y + CLOCK.half, near + 0.18, { kind: "clock", color: 0xffffff });
@@ -187,7 +186,7 @@ export function glazeFromAfar(site: Site, { seed }: Building): void {
   const column = WELL.x1 / 2;
   for (const side of [-1, 1]) paint(site, { x: (side * (ENTRANCE.x1 + WELL.x1)) / 2, y: 0.05, w: WELL.x1 - ENTRANCE.x1, h: ENTRANCE.h }, rnd());
   paint(site, { x: 0, y: 0.05, w: ENTRANCE.x1 * 2, h: ENTRANCE.h - 0.05 }, rnd());
-  for (let i = -1.5; i < 2; i += 1) for (const [low, high] of [[MARQUEE.y, MALL.storey * 2], [MALL.storey * 2, DECK], [DECK, VAULT.spring]] as const) paint(site, { x: i * column, y: low, w: column, h: high - low }, rnd());
+  for (let i = -1.5; i < 2; i += 1) for (const [low, high] of [[ENTRANCE.h, MALL.storey * 2], [MALL.storey * 2, DECK], [DECK, VAULT.spring]] as const) paint(site, { x: i * column, y: low, w: column, h: high - low }, rnd());
   const look = (width: number): Finish["plan"] => [width, GLAZING.grid, 0.9, rnd()];
   const bays = Math.round(-WELL.z0 / VAULT.rib);
   for (let i = 0; i < VAULT_STEPS; i += 1) {
