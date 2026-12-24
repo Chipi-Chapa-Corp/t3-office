@@ -5,14 +5,16 @@ import type { WorldBounds } from "../office3dBuilder.ts";
 import { stockOn } from "../things/stock.ts";
 import type { ThingHome } from "../things/thing.ts";
 import type { TrafficCar, VehiclePose, VehicleSpec } from "../vehicleRide.ts";
+import { Fireflies } from "../park/fireflies.ts";
 import { ParkLife } from "../park/parkLife.ts";
-import { ParkSeats } from "../park/seats.ts";
-import { ROAD_Y } from "./cityPlan.ts";
+import { GROUND_Y, ROAD_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardener.ts";
 import { planGarden } from "./gardenPlan.ts";
 import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, Place } from "./place.ts";
 import { collideOutdoors, collideProps } from "./solids.ts";
+import { type TownSeat, TownSeats } from "./seats.ts";
+import { Sways } from "./sways.ts";
 import { SurfaceBuilder } from "./surfaces.ts";
 import { GROUND_ORDER } from "../render/drawOrder.ts";
 import { Traffic } from "./traffic.ts";
@@ -60,8 +62,10 @@ export class Neighbourhood extends Place {
   readonly outline: string;
   readonly surfaces: SurfaceBuilder;
   readonly flow: Traffic;
-  readonly seats: ParkSeats;
+  readonly seats: TownSeats;
+  readonly sways: Sways;
   readonly life: ParkLife;
+  readonly fireflies: Fireflies;
   readonly #shrubs: readonly Collider[];
   readonly #stones: readonly Collider[];
   readonly #things: readonly ThingHome[];
@@ -80,8 +84,10 @@ export class Neighbourhood extends Place {
     this.#stones = stones;
     const outdoors = [...this.plan.placements, ...this.garden.placements];
     this.#things = [...this.plan.things, ...this.garden.things, ...stockOn(outdoors)];
-    this.seats = new ParkSeats(outdoors);
+    this.seats = new TownSeats([...outdoors, ...this.shops.fittings.flatMap((fittings) => fittings.map(({ placement }) => placement))]);
+    this.sways = new Sways(outdoors);
     this.life = new ParkLife(this.garden);
+    this.fireflies = new Fireflies(this.plan.garden, this.garden.shaggy, GROUND_Y);
     this.footprint = footprint;
     this.outline = outlineOf(layout);
   }
@@ -97,6 +103,12 @@ export class Neighbourhood extends Place {
 
   get traffic(): readonly TrafficCar[] {
     return this.flow.cars;
+  }
+
+  seatNear(x: number, z: number, angle: number, isTaken: (id: string) => boolean): TownSeat | null {
+    if (this.office.isIndoor(x, z)) return null;
+    const room = this.shops.roomAt(x, z);
+    return this.seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && this.shops.roomAt(seat.x, seat.z) === room);
   }
 
   thicknessAt(x: number, z: number): number {

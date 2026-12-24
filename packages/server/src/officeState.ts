@@ -4,6 +4,7 @@ import {
   colorForUser,
   getOfficeExteriorBounds,
   getSkateparkBounds,
+  isTownSeat,
   reanchorPointForLayoutShift,
   type AvatarState,
   type Facing,
@@ -20,6 +21,7 @@ import {
   isPointInOffice,
 } from "./layout.ts";
 import type { HostRegistry } from "./hostRegistry.ts";
+import { LookBook } from "./lookBook.ts";
 
 interface RememberedUserState {
   x: number;
@@ -31,6 +33,7 @@ interface RememberedUserState {
 export class OfficeState {
   readonly #hosts: HostRegistry;
   readonly #onAgentDropped: (carrier: AvatarState, zoneId: string) => void;
+  readonly #looks: LookBook;
   readonly #avatars = new Map<string, AvatarState>();
   readonly #flungUntil = new Map<string, number>();
   readonly #externalIdByAvatar = new Map<string, string>();
@@ -42,9 +45,11 @@ export class OfficeState {
   constructor(
     hosts: HostRegistry,
     onAgentDropped: (carrier: AvatarState, zoneId: string) => void = () => {},
+    looks = new LookBook(null),
   ) {
     this.#hosts = hosts;
     this.#onAgentDropped = onAgentDropped;
+    this.#looks = looks;
     let maxSlot = -1;
     for (const [key, slot] of hosts.getRoomSlots()) {
       this.#slotByThreadKey.set(key, slot);
@@ -123,7 +128,7 @@ export class OfficeState {
     const ext = getOfficeExteriorBounds(this.#layout);
     for (const avatar of this.#avatars.values()) {
       let shifted = false;
-      if (avatar.sittingOnId) {
+      if (avatar.sittingOnId && !isTownSeat(avatar.sittingOnId)) {
         const delta = furnitureShifts?.get(avatar.sittingOnId);
         if (delta) {
           avatar.x = Math.max(ext.x, Math.min(ext.x + ext.w, Math.round(avatar.x + delta.dx)));
@@ -208,6 +213,7 @@ export class OfficeState {
       if (options.externalUserId) {
         this.#externalIdByAvatar.set(existing.id, options.externalUserId);
       }
+      existing.look = this.#looks.lookOf(options.externalUserId ?? options.id, options.name);
       return existing;
     }
     const remembered = options.externalUserId
@@ -236,6 +242,7 @@ export class OfficeState {
       id: options.id,
       name: options.name,
       color,
+      look: this.#looks.lookOf(options.externalUserId ?? options.id, options.name),
       x,
       y,
       elev: 0,
@@ -255,6 +262,7 @@ export class OfficeState {
       holdingMop: false,
       vehicle: null,
       stunnedUntil: null,
+      fallsForward: false,
       voiceSource: options.voiceSource ?? "browser",
       personalT3HostId: remembered?.personalT3HostId ?? null,
     };
@@ -275,6 +283,7 @@ export class OfficeState {
   restoreAvatar(externalUserId: string, saved: AvatarState): void {
     const avatar: AvatarState = {
       ...saved,
+      look: this.#looks.lookOf(externalUserId, saved.name),
       holdingPtt: false,
       typing: false,
       drinking: false,
@@ -349,6 +358,25 @@ export class OfficeState {
     if (!avatar) return null;
     avatar.holdingPtt = active;
     return avatar;
+  }
+
+  changeLook(id: string, look: string): AvatarState | null {
+    const avatar = this.#avatars.get(id);
+    if (!avatar) return null;
+    avatar.look = look;
+    const externalUserId = this.#externalIdByAvatar.get(id);
+    if (externalUserId) this.#looks.remember(externalUserId, look);
+    return avatar;
+  }
+
+  isNewToWardrobe(id: string): boolean {
+    const externalUserId = this.#externalIdByAvatar.get(id);
+    return externalUserId !== undefined && this.#looks.isNewToWardrobe(externalUserId);
+  }
+
+  noticeWardrobe(id: string): void {
+    const externalUserId = this.#externalIdByAvatar.get(id);
+    if (externalUserId) this.#looks.noticeWardrobe(externalUserId);
   }
 
   setSmoking(id: string, active: boolean): AvatarState | null {
@@ -457,6 +485,7 @@ export class OfficeState {
     avatar.vehicle = null;
     avatar.elev = 0;
     avatar.stunnedUntil = now + durationMs;
+    avatar.fallsForward = false;
     avatar.sittingOnId = null;
     avatar.seatSlot = null;
     avatar.seatRotation = null;
@@ -467,12 +496,12 @@ export class OfficeState {
     return !this.isStunned(id, now) || now < (this.#flungUntil.get(id) ?? 0);
   }
 
-  flingAvatar(id: string, now = Date.now()) {
+  flingAvatar(id: string, fallsForward: boolean, now = Date.now()) {
     const avatar = this.#avatars.get(id);
     if (!avatar || this.isStunned(id, now)) return null;
     avatar.vehicle = null;
     this.#flungUntil.set(id, now + CAR_FLIGHT_MS);
-    return this.stunAvatar(id, now + CAR_KNOCKDOWN_MS);
+    return this.stunAvatar(id, now + CAR_KNOCKDOWN_MS, fallsForward);
   }
 
   isStunned(id: string, now = Date.now()): boolean {
@@ -484,6 +513,7 @@ export class OfficeState {
   stunAvatar(
     id: string,
     untilMs: number,
+    fallsForward = false,
   ): {
     readonly avatar: AvatarState;
     readonly droppedKind: FurnitureKind | null;
@@ -495,6 +525,7 @@ export class OfficeState {
     const droppedAgentZoneId = avatar.carriedAgentZoneId;
     this.#dropCarriedAgent(avatar);
     avatar.stunnedUntil = untilMs;
+    avatar.fallsForward = fallsForward;
     avatar.carriedFurnitureKind = null;
     avatar.carriedAgentZoneId = null;
     avatar.sittingOnId = null;

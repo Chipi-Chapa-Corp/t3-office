@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
-import { AT_REST, type ThingPiece, type ThingSpec } from "../thing.ts";
+import { boxCorners } from "../spots.ts";
+import { AT_REST, CALM, type ThingPiece, type ThingSpec } from "../thing.ts";
 
 const TILT = 0.82;
 const SPOUT = [0, 0.25, 0.31] as const;
@@ -9,6 +10,8 @@ const FALL_SECONDS = 0.42;
 const GRAVITY = 12;
 const PUSH = 0.7;
 const FLOWS_FROM = 0.75;
+const MIDDLE = [0, 0.12, 0] as const;
+const SIZE = [0.23, 0.24, 0.3] as const;
 const STILL = new THREE.Matrix4();
 const rest = { roll: 0, lift: 0, motion: AT_REST };
 
@@ -25,13 +28,15 @@ export const wateringCan: ThingSpec = {
   name: "Watering can",
   model: "watering_can",
   isSolid: false,
+  afloat: CALM,
   pieces: ({ used, beat }): ThingPiece[] => [
     { asset: "watering_can", matrix: STILL },
     ...Array.from({ length: DROPS }, (_, i) => ({ asset: "water_drop", matrix: used > FLOWS_FROM ? fall(i, beat, used) : null })),
   ],
   paints: [0x4d8a5f, 0x2b6c8f, 0xd98663],
   halfLength: 0.2,
-  rests: { put: rest, dropped: rest },
+  rests: { put: rest, fallen: [rest, ...[-1, 1].map((side) => ({ roll: (side * Math.PI) / 2, lift: SIZE[0] / 2, motion: AT_REST }))] },
+  body: { type: "rigid", centre: MIDDLE, size: SIZE, corners: boxCorners(MIDDLE, SIZE), bounce: 0.25, friction: 0.5, sparks: false },
   carry: { type: "held", at: [-0.3, 0.52, 0.12], turn: [0, 0, 0], hands: [[0, 0.33, 0], null], gaze: 0, view: { at: [-0.24, -0.62, 0.5], turn: [0, 0.1, 0] } },
   use: {
     type: "pour",

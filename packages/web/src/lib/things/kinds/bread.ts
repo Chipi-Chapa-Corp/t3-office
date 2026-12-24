@@ -1,9 +1,11 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
-import { AT_REST, type ThingSpec } from "../thing.ts";
+import { boxCorners } from "../spots.ts";
+import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const LENGTH = 0.26;
 const RADIUS = 0.055;
+const SIZE = [LENGTH, RADIUS * 1.6, RADIUS * 2] as const;
 const CRUMBS = 8;
 const CRUST = 0xc98a45;
 const DOUGH = 0xf6e3b8;
@@ -15,10 +17,12 @@ export const bread: ThingSpec = {
   name: "Bread",
   model: "bread",
   isSolid: false,
+  afloat: CALM,
   pieces: ({ step }) => [{ asset: "bread", matrix: leftAfter[step]! }],
   paints: [0xffffff],
   halfLength: LENGTH / 2,
-  rests: { put: rest, dropped: rest },
+  rests: { put: rest, fallen: [rest] },
+  body: { type: "rigid", centre: [0, 0, 0], size: SIZE, corners: boxCorners([0, 0, 0], SIZE), bounce: 0.15, friction: 0.7, sparks: false },
   carry: { type: "held", at: [-0.2, 1.02, 0.34], turn: [0, 0.3, 0], hands: [palm, null], gaze: 0, view: { at: [-0.17, -0.22, 0.46], turn: [0, 0.3, 0] } },
   use: {
     type: "feed",

@@ -1,0 +1,74 @@
+import * as THREE from "three";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { LOOK_OPTIONS, type Look, decodeLook, encodeLook, lookOfIdentity } from "@t3-office/protocol";
+import { cloneModel, loadModel } from "../modelLoader.ts";
+import { stubBrowser } from "../physics/testing/realModels.ts";
+import { wearThing } from "../things/holding.ts";
+import { carveStrawHat, strawHat } from "../things/kinds/strawHat.ts";
+import { unpackKit } from "../world/kit.ts";
+import { KIT_UNIT } from "../world/kitFormat.ts";
+import { shapeBody } from "./anatomy.ts";
+import { BONES, FIGURE_UNIT } from "./form.ts";
+import { sewFigure } from "./sew.ts";
+import { bearerBodyOf, createSkeleton, gaitBodyOf } from "./skeleton.ts";
+import { JANITOR_LOOK } from "./uniforms.ts";
+
+const HEAD = BONES.indexOf("head");
+
+beforeAll(async () => {
+  stubBrowser();
+  await loadModel("janitor/janitor_cap");
+});
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
+
+function findOutside(hat: THREE.Object3D, toHat: THREE.Matrix4, look: Look, hasHat: boolean, brim: number): { readonly checked: number; readonly outside: readonly string[] } {
+  hat.updateMatrixWorld(true);
+  const neck = shapeBody(look).joint("head");
+  const { position, skin } = sewFigure(look, hasHat);
+  const middle = new THREE.Vector3(0, brim - 0.02, 0);
+  const caster = new THREE.Raycaster();
+  const outside: string[] = [];
+  let checked = 0;
+  for (let at = 0; at < position.length; at += 4) {
+    if (skin[at] !== HEAD || skin[at + 1] !== HEAD) continue;
+    const [x, y, z] = [0, 1, 2].map((axis) => (position[at + axis]! / 32767) * FIGURE_UNIT - neck[axis]!) as [number, number, number];
+    const spot = new THREE.Vector3(x, y, z).applyMatrix4(toHat);
+    if (spot.y < brim) continue;
+    checked += 1;
+    const reach = spot.distanceTo(middle);
+    caster.set(middle, spot.clone().sub(middle).normalize());
+    const cover = caster.intersectObject(hat, true).at(-1);
+    if (!cover || cover.distance < reach) outside.push(`${spot.toArray().map((value) => value.toFixed(3))}: ${((cover?.distance ?? 0) - reach).toFixed(4)}`);
+  }
+  return { checked, outside };
+}
+
+describe("a hat covers the head and the hair", () => {
+  it("the janitor's cap", () => {
+    const { checked, outside } = findOutside(cloneModel("janitor/janitor_cap")!, new THREE.Matrix4(), decodeLook(JANITOR_LOOK), false, 0.205);
+    expect(checked).toBeGreaterThan(100);
+    expect(outside).toEqual([]);
+  });
+
+  it.each(LOOK_OPTIONS.hair)("a hat somebody put on: %s", (hair) => {
+    const hat = new THREE.Mesh(
+      unpackKit(new Map([["hat", carveStrawHat().straw_hat().build()]])).get("hat")!,
+      new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
+    );
+    hat.scale.setScalar(KIT_UNIT);
+    for (const height of ["petite", "average", "towering"] as const) {
+      const look: Look = { ...lookOfIdentity("somebody"), hair, height };
+      const skeleton = createSkeleton(encodeLook(look));
+      const root = new THREE.Group().add(skeleton.root);
+      root.updateMatrixWorld(true);
+      const worn = new THREE.Matrix4();
+      if (strawHat.use.type !== "wear") throw new Error("a straw hat is for wearing");
+      wearThing(bearerBodyOf(gaitBodyOf(root, skeleton), skeleton), strawHat.use.on, worn);
+      const { checked, outside } = findOutside(hat, worn.invert().multiply(skeleton.head.matrixWorld), look, true, 0.015);
+      expect(checked).toBeGreaterThan(30);
+      expect(outside, height).toEqual([]);
+    }
+  });
+});

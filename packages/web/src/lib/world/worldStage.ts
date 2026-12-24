@@ -131,6 +131,7 @@ export class WorldStage {
     this.#exterior!.street?.refine(this.#camera.position);
     this.#town.refine(this.#camera.position);
     frame.place.flow.draw(this.#camera.position);
+    this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
     const dt = Math.max(0, frame.timeSec - this.#seenAt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#seenAt = frame.timeSec;
@@ -234,9 +235,11 @@ export class WorldStage {
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
     const outdoors = [...place.plan.placements, ...exterior.garden.placements];
     const homes = place.things.map(placeHome);
-    const street = new KitBatch(this.#kit, [...outdoors, ...homes, ...place.life.placements], "street");
+    const street = new KitBatch(this.#kit, [...outdoors, ...homes, ...place.life.placements, ...place.fireflies.placements], "street");
     things.attachHomes(street, outdoors.length);
-    place.life.attach(street, place.plan.placements.length, outdoors.length + homes.length);
+    place.sways.attach(street);
+    place.life.attach(street, outdoors.length + homes.length);
+    place.fireflies.attach(street, outdoors.length + homes.length + place.life.placements.length);
     exterior.street = street;
     exterior.batches = [
       street,

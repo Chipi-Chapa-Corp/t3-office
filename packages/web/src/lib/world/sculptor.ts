@@ -1,4 +1,4 @@
-import { grown, MATTE_CODE, type PackedGeometry, packIndex, TO_UNIT } from "./kitFormat.ts";
+import { grown, LEAF_CORNERS, MATTE_CODE, type PackedGeometry, packIndex, packSkin, TO_UNIT } from "./kitFormat.ts";
 
 export type Vec = readonly [number, number, number];
 
@@ -41,20 +41,26 @@ export class Sculptor {
   #count = 0;
   #cornerCount = 0;
   code = MATTE_CODE;
+  skin = 0;
+
+  #makeRoom(vertices: number): void {
+    const size = this.#position.length;
+    if ((this.#count + vertices) * 4 <= size) return;
+    this.#position = grown(this.#position, new Int16Array(size * 2));
+    this.#normal = grown(this.#normal, new Int8Array(size * 2));
+    this.#tone = grown(this.#tone, new Uint8Array(size * 2));
+  }
 
   vertex(p: Vec, n: Vec, color: number, sway = 0): number {
+    this.#makeRoom(1);
     const at = this.#count * 4;
-    if (at === this.#position.length) {
-      this.#position = grown(this.#position, new Int16Array(at * 2));
-      this.#normal = grown(this.#normal, new Int8Array(at * 2));
-      this.#tone = grown(this.#tone, new Uint8Array(at * 2));
-    }
     this.#position[at] = Math.round(p[0] * TO_UNIT);
     this.#position[at + 1] = Math.round(p[1] * TO_UNIT);
     this.#position[at + 2] = Math.round(p[2] * TO_UNIT);
     this.#normal[at] = Math.round(n[0] * 127);
     this.#normal[at + 1] = Math.round(n[1] * 127);
     this.#normal[at + 2] = Math.round(n[2] * 127);
+    this.#normal[at + 3] = packSkin(this.skin);
     this.#tone[at] = color >> 16;
     this.#tone[at + 1] = color >> 8;
     this.#tone[at + 2] = color;
@@ -70,6 +76,29 @@ export class Sculptor {
     this.#index[at + 1] = b;
     this.#index[at + 2] = c;
     this.#cornerCount = at + 3;
+  }
+
+  card(x: number, y: number, z: number, half: number, nx: number, ny: number, nz: number, color: number, skin: number, code: number): void {
+    this.#makeRoom(4);
+    const first = this.#count;
+    for (let corner = 0; corner < 4; corner += 1) {
+      const at = (first + corner) * 4;
+      const across = (LEAF_CORNERS[corner]![0] * half) / 2;
+      this.#position[at] = x + across;
+      this.#position[at + 1] = y + LEAF_CORNERS[corner]![1] * half;
+      this.#position[at + 2] = z + across;
+      this.#normal[at] = nx;
+      this.#normal[at + 1] = ny;
+      this.#normal[at + 2] = nz;
+      this.#normal[at + 3] = packSkin(skin + corner);
+      this.#tone[at] = color >> 16;
+      this.#tone[at + 1] = color >> 8;
+      this.#tone[at + 2] = color;
+      this.#tone[at + 3] = code;
+    }
+    this.#count += 4;
+    this.triangle(first, first + 1, first + 2);
+    this.triangle(first, first + 2, first + 3);
   }
 
   face(points: readonly Vec[], color: number | readonly number[], sway = 0): void {

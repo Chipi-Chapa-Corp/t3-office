@@ -22,6 +22,8 @@ export interface ThingMotion {
 
 export const AT_REST: ThingMotion = { travel: 0, pedalling: 0, steer: 0, stands: false, step: 0, beat: 1, used: 0 };
 
+export const CALM = { seconds: 0, motion: () => AT_REST } as const;
+
 export interface ThingPiece {
   readonly asset: string;
   readonly matrix: THREE.Matrix4 | null;
@@ -66,30 +68,43 @@ export interface Signals {
 
 export type ThingUse =
   | { readonly type: "ride"; readonly start: string; readonly stop: string; readonly seat: Seat; readonly signals: Signals }
-  | { readonly type: "throw"; readonly start: string; readonly speed: number; readonly body: RollingBody }
+  | { readonly type: "throw"; readonly start: string; readonly speed: number }
   | { readonly type: "eat"; readonly start: string; readonly bites: number; readonly hold: Hold }
   | { readonly type: "read"; readonly start: string; readonly next: string; readonly stop: string; readonly pages: number; readonly hold: Hold }
   | { readonly type: "play"; readonly start: string; readonly stop: string; readonly hold: (signal: number, beat: number) => Hold; readonly signals: Signals }
   | { readonly type: "feed"; readonly start: string; readonly bites: number; readonly hold: Hold }
   | { readonly type: "pour"; readonly start: string; readonly stop: string; readonly hold: Hold }
-  | { readonly type: "wear"; readonly start: string; readonly stop: string; readonly on: Pose };
+  | { readonly type: "wear"; readonly start: string; readonly stop: string; readonly coversHair: boolean; readonly on: Pose };
 
 export interface RollingBody {
+  readonly type: "round";
   readonly radius: number;
   readonly bounce: number;
   readonly drag: number;
 }
 
-export type ThingMoment = "take" | "put" | "step" | "knock";
+export interface RigidBody {
+  readonly type: "rigid";
+  readonly centre: Vec;
+  readonly size: Vec;
+  readonly corners: readonly Vec[];
+  readonly bounce: number;
+  readonly friction: number;
+  readonly sparks: boolean;
+}
+
+export type ThingMoment = "take" | "put" | "step" | "knock" | "scrape";
 
 export interface ThingSpec {
   readonly name: string;
   readonly model: string;
   readonly isSolid: boolean;
   readonly pieces: (motion: ThingMotion) => readonly ThingPiece[];
+  readonly afloat: { readonly seconds: number; readonly motion: (seconds: number, end: ThingMotion) => ThingMotion };
   readonly paints: readonly number[];
   readonly halfLength: number;
-  readonly rests: Readonly<{ readonly put: ThingRest; readonly dropped: ThingRest }>;
+  readonly rests: Readonly<{ readonly put: ThingRest; readonly fallen: readonly ThingRest[] }>;
+  readonly body: RollingBody | RigidBody;
   readonly carry: ThingCarry;
   readonly use: ThingUse;
   readonly sound: (sounds: OfficeSoundEngine, moment: ThingMoment, loudness: number) => void;

@@ -29,7 +29,7 @@ const ROOM_AROUND = {
   log_seat: 1,
   litter_bin: 0.35,
   picnic_blanket: 1.4,
-  hammock: 1.8,
+  hammock: 3.4,
   vegetable_bed: 1,
   deck_chair: 0.6,
   book_box: 0.4,

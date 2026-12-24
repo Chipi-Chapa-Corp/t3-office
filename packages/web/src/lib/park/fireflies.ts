@@ -1,9 +1,10 @@
 import type { KitBatch } from "../world/kitBatch.ts";
-import type { Disc, Placement } from "../world/plan.ts";
+import { type Disc, inQuad, type Placement, type Quad } from "../world/plan.ts";
 
 const FLIES = 60;
 const COME_OUT = 0.45;
 const ALL_OUT = 0.85;
+const SEEN_FROM = 30;
 
 type Fly = Omit<{ -readonly [K in keyof Placement]: Placement[K] }, "scale"> & { scale: number };
 
@@ -22,16 +23,28 @@ export function flyAt(home: Home, i: number, seconds: number, fly: Fly): void {
 
 export class Fireflies {
   readonly placements: readonly Placement[];
+  readonly #garden: Quad;
   readonly #flies: readonly { readonly home: Home; readonly fly: Fly }[];
+  #batch: { readonly kit: KitBatch; readonly first: number } | null = null;
   #isOut = true;
 
-  constructor(tallGrass: readonly Disc[], y: number) {
-    this.#flies = tallGrass.length === 0 ? [] : Array.from({ length: FLIES }, (_, i) => ({ home: { ...tallGrass[Math.floor((i / FLIES) * tallGrass.length)]!, y }, fly: { asset: "firefly", x: 0, y: -4, z: 0, rotY: 0, scale: 1, isShadowless: true } }));
+  constructor(garden: Quad, tallGrass: readonly Disc[], y: number) {
+    this.#garden = garden;
+    this.#flies = Array.from({ length: FLIES }, (_, i) => ({ home: { ...tallGrass[Math.floor((i / FLIES) * tallGrass.length)]!, y }, fly: { asset: "firefly", x: 0, y: -4, z: 0, rotY: 0, scale: 1, isShadowless: true } }));
     this.placements = this.#flies.map(({ fly }) => fly);
   }
 
-  live(kit: KitBatch, first: number, night: number, seconds: number): void {
-    const out = Math.min(1, Math.max(0, (night - COME_OUT) / (ALL_OUT - COME_OUT))) * this.#flies.length;
+  attach(kit: KitBatch, first: number): void {
+    this.#batch = { kit, first };
+    this.#isOut = true;
+  }
+
+  live(night: number, eye: { readonly x: number; readonly z: number }): void {
+    if (!this.#batch) return;
+    const { kit, first } = this.#batch;
+    const seconds = Date.now() / 1000;
+    const isInSight = inQuad(this.#garden, eye.x, eye.z, SEEN_FROM);
+    const out = isInSight ? Math.min(1, Math.max(0, (night - COME_OUT) / (ALL_OUT - COME_OUT))) * this.#flies.length : 0;
     if (out === 0 && !this.#isOut) return;
     this.#isOut = out > 0;
     for (const [i, { home, fly }] of this.#flies.entries()) {
