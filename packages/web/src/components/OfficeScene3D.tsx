@@ -5726,11 +5726,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const prevYaw = rig.currentYaw;
           const prevBodyY = rig.bodyPivot.position.y;
 
-          const spot = isSelf && pos ? SCRATCH_SPOT.set(toWorldX(pos.x), 0, toWorldZ(pos.y)) : SCRATCH_SPOT.set(rig.targetX, 0, rig.targetZ);
-          if (partner && !sittingId) rig.gesturing.stepInto(spot, partner.targetX, partner.targetZ);
-          if (townSeat && !isSelf) {
+          if (townSeat && !(isSelf && pos)) {
             [rig.root.position.x, rig.root.position.z] = slideOnto(rig.root.position, townSeat, dt);
           } else {
+            const spot = isSelf && pos ? SCRATCH_SPOT.set(toWorldX(pos.x), 0, toWorldZ(pos.y)) : SCRATCH_SPOT.set(rig.targetX, 0, rig.targetZ);
+            if (partner && !sittingId) rig.gesturing.stepInto(spot, partner.targetX, partner.targetZ);
             const catchUp = isSelf && pos ? 1 : Math.min(1, dt * 12);
             rig.root.position.x += (spot.x - rig.root.position.x) * catchUp;
             rig.root.position.z += (spot.z - rig.root.position.z) * catchUp;
