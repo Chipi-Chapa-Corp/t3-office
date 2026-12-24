@@ -15,7 +15,7 @@ import { SHOP, type Shop } from "../world/shopPlan.ts";
 import type { RoomLamp } from "../world/shopRooms.ts";
 import { collideKeeper } from "../world/solids.ts";
 import { glazeRoom } from "./panes.ts";
-import type { Deed, Furnishing, Guest, GuestBody, LiveRoom, Moment, Piece, Ring, Room, Running } from "./venue.ts";
+import type { Deed, Furnishing, Guest, LiveRoom, Moment, Piece, Ring, Room, Running } from "./venue.ts";
 import type { OpenVenue } from "./venuePackage.ts";
 
 const CARRIES = 14;
@@ -97,7 +97,7 @@ export class LivingVenue {
   #benches: BenchStore;
   #rung: { readonly ring: Ring; readonly at: Vec }[] = [];
   #deeds: Deed[] = [];
-  #bends = new Map<string, (body: GuestBody) => void>();
+  #bends = new Map<string, (skeleton: Skeleton, bearer: BearerBody) => void>();
   #direction: { readonly spot: Stance; readonly pose: KeeperPose } | null = null;
 
   constructor(name: string, stance: Stance, room: Room, { furnishing, placements, batch, glass, colliders }: Fitted, venue: OpenVenue["venue"], benches: BenchStore) {
@@ -169,7 +169,7 @@ export class LivingVenue {
   }
 
   bend(guest: string, skeleton: Skeleton, bearer: BearerBody): void {
-    this.#bends.get(guest)?.({ skeleton, bearer, spotOf: (joint) => this.#inRoom(joint.getWorldPosition(new THREE.Vector3())) });
+    this.#bends.get(guest)?.(skeleton, bearer);
   }
 
   dispose(): void {

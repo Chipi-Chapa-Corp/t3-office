@@ -27,6 +27,8 @@ function openNight() {
     offer: () => undefined,
     pose: () => undefined,
     bend: () => undefined,
+    hang: () => undefined,
+    inRoom: ({ x, y, z }) => [x, y, z],
   };
   const step = nightfall(live, { lanterns: 8, tablets: [TABLET, TABLET], keeper: [0, 0, -3.7], lamps: [{ strength: 4 }, { strength: 2 }] });
   const wait = (seconds: number, guests: readonly Guest[]) => {

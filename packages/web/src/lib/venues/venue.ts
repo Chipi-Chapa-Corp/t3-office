@@ -78,12 +78,6 @@ export interface SharedNotes {
   write(name: string, note: string): void;
 }
 
-export interface GuestBody {
-  readonly skeleton: Skeleton;
-  readonly bearer: BearerBody;
-  spotOf(joint: THREE.Object3D): Vec;
-}
-
 export interface LiveRoom<Moving extends string = string> {
   readonly room: Room;
   readonly notes: SharedNotes;
@@ -94,7 +88,7 @@ export interface LiveRoom<Moving extends string = string> {
   shine(light: number, strength: number): void;
   play(ring: Ring, at: Vec): void;
   offer(deed: Deed): void;
-  bend(guest: Guest, bend: (body: GuestBody) => void): void;
+  bend(guest: Guest, bend: (skeleton: Skeleton, bearer: BearerBody) => void): void;
   direct(at: Vec, pose: KeeperPose): void;
   hang(fixture: Fixture): void;
   inRoom(spot: THREE.Vector3): Vec;

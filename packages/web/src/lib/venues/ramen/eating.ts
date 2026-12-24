@@ -1,12 +1,19 @@
+<<<<<<< HEAD
+=======
+import * as THREE from "three";
+>>>>>>> feature/ramen-eating
 import { turnAbout } from "../../bodySway3d.ts";
 import { HIP_HEIGHT } from "../../people/anatomy.ts";
 import { type ArmPose, poseArm } from "../../people/armPose.ts";
+import type { Skeleton } from "../../people/skeleton.ts";
+import type { BearerBody } from "../../things/bearerBody.ts";
+import type { KeeperPose } from "../../world/keeper.ts";
 import type { Vec } from "../../world/sculptor.ts";
 import { CHEER } from "../kitchen/cheer.ts";
 import { pointed } from "../kitchen/inHand.ts";
 import { bubble, slurp } from "../kitchen/sounds.ts";
 import { type Source, steam, type Wisp } from "../kitchen/steam.ts";
-import type { Guest, GuestBody, LiveRoom, Moment, Piece, Running, SeatKey } from "../venue.ts";
+import type { Guest, LiveRoom, Moment, Piece, Running, SeatKey } from "../venue.ts";
 import { lay, type Lump, sized } from "./heaps.ts";
 import { canSlurp, contentOf, filled, isBroth, isEaten, type Item, ITEMS, leftOf, type Meal, MOUTHFULS, POTTERY, servedBowl, takes, writeMeal } from "./meal.ts";
 import { isMoonBowl } from "./moon.ts";
@@ -119,7 +126,7 @@ export function tableware(lanterns: readonly (readonly [number, number])[], heig
   ]);
 }
 
-export function eat({ room, notes, move, pose, show, play, bend, direct }: LiveRoom<Mover>, lanterns: readonly (readonly [number, number])[], keeper: Vec): Running {
+export function eat({ room, notes, move, pose, show, play, bend, direct, inRoom }: LiveRoom<Mover>, lanterns: readonly (readonly [number, number])[], keeper: Vec): Running {
   const drawn = new Map<number, number>();
   const heard = new Map<number, number>();
   const leaning = PLACES.map(() => 0);
@@ -208,15 +215,16 @@ export function eat({ room, notes, move, pose, show, play, bend, direct }: LiveR
       leaning[seat]! += (wanted - leaning[seat]!) * (1 - Math.exp(-dt * LEANS.hurry));
       const share = leaning[seat]!;
       const isEating = guest !== undefined && share > 0.01;
-      if (isEating) bend(guest, (body) => bringToMouth(seat, body, share, seconds / TIMES.slurps));
+      if (isEating) bend(guest, (skeleton, bearer) => bringToMouth(seat, skeleton, bearer, share, seconds / TIMES.slurps));
       else if (wasEating) move(`chopsticks${seat}`, restingChopsticks(seat));
     }
   }
 
-  function bringToMouth(seat: number, { skeleton, bearer, spotOf }: GuestBody, share: number, sucked: number): void {
+  function bringToMouth(seat: number, skeleton: Skeleton, bearer: BearerBody, share: number, sucked: number): void {
     turnAbout(skeleton.spine, HIP_HEIGHT, LEANS.by * share, 0, 0);
     poseArm(bearer, 1, EATS, share, null);
     const { across, up, deep } = bowls[seat]!;
+    const spotOf = (joint: THREE.Object3D) => inRoom(joint.getWorldPosition(new THREE.Vector3()));
     const [mouth, hand, soup]: readonly Vec[] = [spotOf(skeleton.mouth), spotOf(skeleton.rightHand), [across, up + 0.07, -deep]];
     const reach = Math.hypot(...mouth!.map((part, axis) => part - soup![axis]!));
     const pinched = mouth!.map((part, axis) => part + ((soup![axis]! - part) * PINCHED) / reach) as unknown as Vec;

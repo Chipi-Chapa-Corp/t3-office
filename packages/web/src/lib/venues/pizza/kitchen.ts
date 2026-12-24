@@ -211,7 +211,7 @@ export function cook({ room, notes, move, show, play, bend, direct, shine }: Liv
     if (wanted === 0) return;
     const reach = now.phase === "air" ? Math.max(0, 1 - Math.abs(seconds - 0.18) / 0.3) : 0;
     const { ahead, up, top } = heldAt(now.size);
-    bend(guest, ({ bearer }) => {
+    bend(guest, (_, bearer) => {
       if (isEating) poseArm(bearer, 1, TAKES, share, null);
       else for (const side of [-1, 1] as const) poseArm(bearer, side, { ...ALOFT, at: [side * 0.15, up - 0.04 + (top - up) * reach, ahead] }, share, null);
     });
