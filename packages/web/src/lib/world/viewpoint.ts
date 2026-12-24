@@ -28,6 +28,7 @@ const CAMERA_RADIUS = 0.3;
 const ARM_STEP = 0.3;
 const SHORTEST_ARM = 1.4;
 const BUILDING_GAP = 0.8;
+const DEEPEST_CELLAR = 4;
 const BLEND_SPEED = 9;
 const ARM_SPEED = 12;
 const STROLL = 0.52;
@@ -92,7 +93,7 @@ function crossBuilding(from: THREE.Vector3, along: THREE.Vector3, length: number
   const step = toLocalSpot({ x: 0, z: 0, rotY: building.rotY }, along.x, along.z);
   const spans = [
     { start: start.across, step: step.across, low: -building.w / 2 - gap, high: building.w / 2 + gap },
-    { start: from.y, step: along.y, low: -1, high: heightOf(building) + gap },
+    { start: from.y, step: along.y, low: -DEEPEST_CELLAR, high: heightOf(building) + gap },
     { start: start.out, step: step.out, low: -building.d - gap, high: gap },
   ];
   let enter = 0;

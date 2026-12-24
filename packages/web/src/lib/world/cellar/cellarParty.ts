@@ -1,4 +1,4 @@
-import { type CellarState, isPlain, type Lever, LEVERS, type LeverState, PLAIN_CELLAR, STAY_EVERY_MS } from "@t3-office/protocol";
+import { type CellarState, isPlain, type Lever, LEVERS, type LeverState, PLAIN_CELLAR, STAY_EVERY_MS, type Stance } from "@t3-office/protocol";
 import * as THREE from "three";
 import { type Broadcast, OPEN_AIR } from "../../boombox/loudspeakers.ts";
 import { beatOf, CELLAR_TUNES, TUNES } from "../../boombox/tunes.ts";
@@ -11,6 +11,7 @@ import type { ThingHint } from "../../things/thingHands.ts";
 import { dimHall } from "../houseLights.ts";
 import type { KitBatch } from "../kitBatch.ts";
 import { boundsOf, type Placement, type Quad, toLocalSpot, toWorldSpot } from "../plan.ts";
+import { SHOP } from "../shopPlan.ts";
 import { lampsIn, type RoomLamp } from "../shopRooms.ts";
 import { type Cellar, cellarLevelAt, collideCellar, hatchOf, isInCellar, STAIRS } from "./cellarPlan.ts";
 import { BALL, CANS, canSpot, LEVER, LEVER_ACROSS, leverNear, middleOf } from "./leverPlan.ts";
@@ -22,10 +23,12 @@ const SWING_MS = 260;
 const HAND_MS = 620;
 const SETTLES_MS = 5200;
 const DARK = 0.08;
+const GLOOM_SETTLES = 5;
 const TONE = { working: 0.45, party: 0.07 } as const;
 const TUBES_WAKE = { after: 0.3, apart: 0.13, flicker: 0.16 } as const;
 const IDLE_BEATS_PER_SECOND = 1.4;
-const POOL_LAMP = { height: 1.5, reach: 5.5, strength: 17 } as const;
+const POOL_LAMP = { height: 1.3, reach: 4.2, strength: 9 } as const;
+const BY_THE_WALL = { within: 0.85, closeness: 0.38 } as const;
 const HEARD = { within: 15, outside: 0.6, below: 0.95 } as const;
 const WALL = { street: 130, door: 340, ajar: 2600 } as const;
 const BREATH_EVERY_MS = 1500;
@@ -65,6 +68,8 @@ export class CellarParty implements Concert {
   #lamps: readonly RoomLamp[];
   broadcasts: readonly Broadcast[] = [];
   breath: Breath | null = null;
+  gloom = 0;
+  readonly #guests: THREE.Vector3[] = [];
 
   constructor(cellar: Cellar) {
     this.#cellar = cellar;
@@ -92,7 +97,12 @@ export class CellarParty implements Concert {
   }
 
   beatAt({ x, z }: THREE.Vector3) {
-    return this.#tune && isInCellar(this.#cellar, x, z) ? { beat: this.#beat, closeness: 1 } : null;
+    if (!this.#tune || !isInCellar(this.#cellar, x, z)) return null;
+    return { beat: this.#beat, closeness: this.#isByTheWall(x, z) ? BY_THE_WALL.closeness : 1 };
+  }
+
+  stanceAt({ x, z }: THREE.Vector3): Stance | null {
+    return this.#tune && isInCellar(this.#cellar, x, z) && !this.#isByTheWall(x, z) ? "dance" : null;
   }
 
   leverNear(x: number, z: number): Lever | null {
@@ -114,11 +124,14 @@ export class CellarParty implements Concert {
   }
 
   live({ board, now, listener, eye, doorOpenness, sounds }: PartyFrame): void {
+    const elapsed = (now - this.#now) / 1000;
     [this.#state, this.#now] = [board.state, now];
     const { light, ball, fog, music } = this.#state;
     const dark = smooth(shareOf("light", light, now));
     const lowered = smooth(shareOf("ball", ball, now));
     const level = cellarLevelAt(this.#cellar, listener.x, listener.z);
+    const guests = this.#guests.splice(0);
+    this.gloom = THREE.MathUtils.damp(this.gloom, isInCellar(this.#cellar, listener.x, listener.z) ? dark : 0, GLOOM_SETTLES, elapsed);
     if (level !== null) dimHall(this.#hall, THREE.MathUtils.lerp(1, DARK, dark), THREE.MathUtils.lerp(TONE.working, TONE.party, dark));
     const beat = this.#beat;
     this.#lamps = this.#lampsDuring(dark, beat);
@@ -139,12 +152,14 @@ export class CellarParty implements Concert {
       this.#posed = isSettled ? this.#state : null;
     }
     const ballAt = THREE.MathUtils.lerp(BALL.hidden, BALL.low, lowered);
-    this.#lights.shine({ dark, ball: Math.max(0, lowered * 2 - 1), ballAt, fog: smooth(shareOf("fog", fog, now)), beat, clock: now / 1000, eye });
+    this.#lights.shine({ dark, ball: Math.max(0, lowered * 2 - 1), ballAt, fog: smooth(shareOf("fog", fog, now)), beat, clock: now / 1000, eye, people: guests });
     this.#moveParty(this.#goods, ballAt, lowered > 0, beat);
     this.#washClothes(this.#goods);
   }
 
   reach(avatarId: string, body: BearerBody): void {
+    const { position } = body.gait.root;
+    if (isInCellar(this.#cellar, position.x, position.z)) this.#guests.push(position);
     for (const lever of LEVERS) {
       const { by, at } = this.#state[lever];
       const since = this.#now - at;
@@ -157,6 +172,11 @@ export class CellarParty implements Concert {
   dispose(): void {
     this.#goods = null;
     this.#lights.dispose();
+  }
+
+  #isByTheWall(x: number, z: number): boolean {
+    const { across, out } = toLocalSpot(this.#cellar, x, z);
+    return Math.min(this.#cellar.halfWidth - Math.abs(across), SHOP.front - out, out - this.#cellar.back) < BY_THE_WALL.within;
   }
 
   #indicesOf(asset: string): readonly number[] {

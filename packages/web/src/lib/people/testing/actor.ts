@@ -10,7 +10,7 @@ import { ThingStore } from "../../things/thingStore.ts";
 import type { Seated } from "../../world/seats.ts";
 import { STILL } from "../../world/sways.ts";
 import { SIDES } from "../anatomy.ts";
-import { ownBeat } from "../dancing.ts";
+import { ownBeat, STEPPER } from "../dancing.ts";
 import { Gesturing } from "../gesturing.ts";
 import { Idle } from "../idle.ts";
 import { type Skeleton, bearerBodyOf, createSkeleton, gaitBodyOf } from "../skeleton.ts";
@@ -35,7 +35,7 @@ export class Actor {
   readonly bearers = new ThingBearers(this.store, { caughtAt: () => null, incomingTo: () => null, beatAt: () => null }, () => undefined);
   readonly #gait;
   readonly #idle: Idle;
-  readonly #standing = new Standing();
+  readonly #standing = new Standing({ routine: STEPPER, behind: 0 });
   readonly #gesturing = new Gesturing();
   readonly #lookCode: string;
   #seconds = 0;
@@ -111,7 +111,7 @@ export class Actor {
     const freeSides = SIDES.filter((side) => bearers.isHandFree("me", side));
     this.#standing.pose(body, freeSides, null);
     this.#gesturing.reach(body, freeSides, null, null);
-    bearers.pose("me", { body, distance: pace * DT, yaw: this.#yaw, slope: 0, isAloft: false, isSeated: false, dt: DT, view: null, isGesturing: this.#gesturing.isActive || this.#standing.isActive });
+    bearers.pose("me", { body, distance: pace * DT, yaw: this.#yaw, slope: 0, isAloft: false, dt: DT, view: null, isGesturing: this.#gesturing.isActive || this.#standing.isActive });
     root.updateMatrixWorld(true);
   }
 

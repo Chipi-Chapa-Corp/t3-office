@@ -33,4 +33,10 @@ it("looks into a shop from outside, but never from inside the house next door", 
   expect(clearSeat(chest, towardsStreet, 20, [home, next], home)).toBe(20);
   expect(clearSeat(chest, towardsNeighbour, 12, [home, next], home)).toBeLessThan(6.4);
   expect(clearSeat(chest, towardsNeighbour, 40, [home, next], home)).toBe(40);
+  const below = new Vector3(4, -1.6, 0);
+  for (const pitch of [0, 0.2, 0.5, 0.9]) {
+    const slope = new Vector3(Math.cos(pitch), Math.sin(pitch), 0);
+    const arm = clearSeat(below, slope, 6, [home, next], home);
+    expect(below.x + slope.x * arm).toBeLessThanOrEqual(6.1 + 1e-9);
+  }
 });

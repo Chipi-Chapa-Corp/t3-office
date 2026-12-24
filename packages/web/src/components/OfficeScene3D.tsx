@@ -18,6 +18,7 @@ import {
   buildOfficeNavGrid,
   placeSolids,
   reanchorPointForLayoutShift,
+  randomOf,
   JANITOR_ID,
   type AgentStandKind,
   type AvatarState,
@@ -132,7 +133,7 @@ import type { MovingPose, RoadVehicle } from "../lib/driving.ts";
 import { GET_UP_MS, getFallYaw, layDown, makeRoomForBody, stepFallen } from "../lib/knockdown3d.ts";
 import { SIDES, type Side } from "../lib/people/anatomy.ts";
 import { Crowd, type Person } from "../lib/people/crowd.ts";
-import { ownBeat } from "../lib/people/dancing.ts";
+import { dancerFrom, ownBeat } from "../lib/people/dancing.ts";
 import { orderFigure } from "../lib/people/figures.ts";
 import { Gesturing } from "../lib/people/gesturing.ts";
 import { Idle } from "../lib/people/idle.ts";
@@ -838,7 +839,7 @@ function createPlayerRig(
     person,
     idle: new Idle(avatar.id, avatar.look),
     gesturing: new Gesturing(),
-    standing: new Standing(),
+    standing: new Standing(dancerFrom(randomOf(avatar.id))),
     seating: new Seating(),
     freeSides: SIDES,
     bodyPivot: skeleton.body,
@@ -6336,7 +6337,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             const isOnTiles = exteriorRef.current?.isTiledAt(rig.root.position.x, rig.root.position.z);
             soundEngine.playFootstep(isInHall || isOnTiles ? "stone" : "wood");
             }
-            rig.standing.step(avatar.stance, moving, things.effects.beatAt(rig.root.position)?.beat ?? ownBeat(serverNow / 1000), dt);
+            rig.standing.step(avatar.stance ?? exteriorRef.current?.cellarParty.stanceAt(rig.root.position) ?? null, moving, things.effects.beatAt(rig.root.position)?.beat ?? ownBeat(serverNow / 1000), dt);
           } else {
             rig.standing.getUp();
             lerpJoint(rig.leftLeg, targetLeftLegX, 0, targetLeftLegZ);
