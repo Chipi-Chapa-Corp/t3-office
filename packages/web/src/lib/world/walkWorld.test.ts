@@ -24,11 +24,13 @@ import { POND } from "./gardenPlan.ts";
 import type { Kit } from "./kitBatch.ts";
 import { Neighbourhood } from "./neighbourhood.ts";
 import { findZones, furnishOffice } from "./officePlan.ts";
-import type { Placement } from "./plan.ts";
+import { inQuad, type Placement } from "./plan.ts";
 import { collideFurnishing, SOFT_PROPS } from "./solids.ts";
 import { solidTriangles } from "./testing/solidTriangles.ts";
 import { makeOfficeKit, makeOutdoorKit } from "./workshop.ts";
 
+const PLANTED: ReadonlySet<string> = new Set(["bush_a"]);
+const MAX_GAP = 0.05;
 let kit: Kit;
 let solidParts: ReadonlyMap<string, THREE.BufferGeometry>;
 
@@ -98,6 +100,21 @@ describe("in the experimental artstyle what looks solid is solid, and what stops
     const walkedThrough = findings.walkedThrough.filter((what) => !what.startsWith("Skatepark"));
     expect({ ...findings, walkedThrough }).toEqual({ invisibleWalls: [], walkedThrough: [], offTheGround: [] });
   }, 90_000);
+
+  it("stands every prop on the ground", () => {
+    const layout = createMap(3, 3);
+    const office = buildOfficeWorld3D(layout);
+    const place = new Neighbourhood(layout, office.exteriorFootprint);
+    const world = { office, exterior: place, layout };
+    const standing = [...place.plan.placements, ...place.garden.placements].filter(
+      ({ asset, x, z }) => !SOFT_PROPS.has(asset) && !PLANTED.has(asset) && inQuad(place.plan.walkable, x, z),
+    );
+    const adrift = standing.flatMap(({ asset, x, y, z }) => {
+      const gap = y - sampleGroundHeight(world, x, z);
+      return Math.abs(gap) > MAX_GAP ? [`${asset} at ${x.toFixed(1)}, ${z.toFixed(1)}: ${gap.toFixed(2)} m`] : [];
+    });
+    expect(adrift).toEqual([]);
+  });
 
   it("leaves a clear way from the kerb to every room", () => {
     const layout = createMap(8, 7);
