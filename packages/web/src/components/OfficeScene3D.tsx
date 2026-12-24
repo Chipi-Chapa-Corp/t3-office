@@ -163,6 +163,7 @@ import { createWorldSwatches } from "../lib/world/swatches.ts";
 import { inQuad } from "../lib/world/plan.ts";
 import { type MouseMode, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
 import type { ArcadeStore } from "../lib/arcade/arcadeStore.ts";
+import type { BenchStore } from "../lib/benchStore.ts";
 import { Controls, VIEWS } from "../lib/arcade/controls.ts";
 import { type Carrier, hintToSit, slideOnto, type Seated, type TownSeat } from "../lib/world/seats.ts";
 import type { Spot } from "../lib/world/townPlan.ts";
@@ -170,6 +171,7 @@ import { TOP as BALLOON_TOP } from "../lib/world/balloonFlight.ts";
 import { STILL } from "../lib/world/sways.ts";
 import { TownClock } from "../lib/world/townClock.ts";
 import { hintToLook, WorldStage } from "../lib/world/worldStage.ts";
+import type { Visitor } from "../lib/venues/livingVenue.ts";
 import { Rainfall } from "../lib/weather/rainfall.ts";
 import { DAY_SECONDS, weatherAt } from "../lib/weather/weather.ts";
 import type { EasterEggBanner, EasterEggTriggerResult } from "../lib/world/easterEggs.ts";
@@ -374,6 +376,7 @@ export interface OfficeScene3DProps {
   readonly onHitByCar: (fallsForward: boolean) => void;
   readonly thingStore: ThingStore;
   readonly arcadeStore: ArcadeStore;
+  readonly benchStore: BenchStore;
   readonly onThing: (request: ThingRequest | ThingSignal) => void;
   readonly onDrinkState?: (active: boolean, sipsLeft: number) => void;
   readonly externalDrinking?: boolean;
@@ -1129,6 +1132,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const findMirror = () => {
     const pos = localPosRef.current;
     return pos && !pos.sittingOnId && worldStageRef.current?.mirrorNear(toWorldX(pos.x), toWorldZ(pos.y));
+  };
+  const findDeed = () => {
+    const [pos, place] = [localPosRef.current, exteriorRef.current];
+    return pos && place && !pos.sittingOnId ? place.shops.venues.deedNear(toWorldX(pos.x), toWorldZ(pos.y)) : null;
+  };
+  const findVisitors = (): Visitor[] => {
+    const { avatarStore, selfId } = propsRef.current;
+    return [...playerRigsRef.current].map(([id, { root }]) => ({ id, spot: root.position, seat: (id === selfId ? localPosRef.current?.sittingOnId : avatarStore.get(id)?.sittingOnId) ?? null }));
   };
   const pressSeat = (): boolean => {
     const ride = findRide();
@@ -3228,7 +3239,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         return;
       }
-      if (controls.press(e, localPosRef.current?.sittingOnId ?? null, propsRef.current.selfId)) {
+      const seat = localPosRef.current?.sittingOnId ?? null;
+      if (controls.press(e, seat, propsRef.current.selfId) || exteriorRef.current?.shops.venues.press(e.code, seat)) {
         e.preventDefault();
         return;
       }
@@ -3325,7 +3337,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             return;
           }
         }
-        if (pressThing("pressUse") || pressSeat()) {
+        const deed = findDeed();
+        if (pressThing("pressUse") || (deed ? (deed.press(), true) : pressSeat())) {
           e.preventDefault();
           return;
         }
@@ -3436,6 +3449,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const onKeyUp = (e: KeyboardEvent) => {
       controls.release(e.code);
+      exteriorRef.current?.shops.venues.release(e.code);
       if (keysRef.current.delete(e.code) && localPosRef.current && !localPosRef.current.sittingOnId) {
         propsRef.current.onMoveSelf(
           Math.round(localPosRef.current.x),
@@ -6334,6 +6348,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         rig.person.wetness = things.effects.wetnessOf(avatar.id);
         things.bearers.pose(avatar.id, { body: rig.bearer, distance: speedDist, yaw: rig.currentYaw, slope: rampSlopePitch, isAloft: rampExtraY > Math.max(skateSurf?.surfaceY ?? 0, furnSupportY) + 0.06, dt, view, isGesturing: rig.gesturing.isActive || rig.standing.isActive });
           if (townSeat && isMachine(townSeat.id)) exteriorRef.current!.shops.poseAtMachine(townSeat.id, rig.person.skeleton);
+          exteriorRef.current?.shops.venues.bend(avatar.id, rig.person.skeleton);
           const voiceActive = isSelf
             ? Boolean(avatar.holdingPtt || isSelfTalking)
             : Boolean(avatar.holdingPtt);
@@ -6425,9 +6440,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const easterEgg = localPosRef.current
           ? worldStage.easterEggHintNear(toWorldX(localPosRef.current.x), toWorldZ(localPosRef.current.y))
           : null;
+        const sittingOnId = localPosRef.current?.sittingOnId;
         const wantsSeat = freeSeat && handsWorld && things.hands.isWishingForSeat(handsWorld);
         const thingAtHand = handsWorld && !wantsSeat ? things.hands.hint(handsWorld, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
-        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? thingAtHand ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : telescope ? hintToPeer(telescope) : easterEgg ?? findNotice());
+        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? (sittingOnId ? exteriorRef.current!.shops.venues.hintInSeat(sittingOnId) : null) ?? thingAtHand ?? findDeed()?.hint ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : telescope ? hintToPeer(telescope) : easterEgg ?? findNotice());
         setThingHint((shown) => (shown?.keys.join() === hint?.keys.join() && shown?.note === hint?.note ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
         const nextBanner = worldStage.easterEggBanner;
@@ -7499,8 +7515,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               localPosRef.current.vy = 0;
             }
           },
-          sounds: soundEngine,
-          isSettled,
+          venues: isSettled ? { visitors: findVisitors(), selfId: propsRef.current.selfId, sounds: soundEngine, benches: props.benchStore } : null,
         });
       }
 

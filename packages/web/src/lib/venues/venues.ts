@@ -1,5 +1,8 @@
 import { type Collider, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
+import type { BenchStore } from "../benchStore.ts";
+import type { Skeleton } from "../people/skeleton.ts";
+import type { ThingHint } from "../things/thingHands.ts";
 import type { Fixture } from "../world/kitBatch.ts";
 import type { TownSeat } from "../world/seats.ts";
 import type { Shop } from "../world/shopPlan.ts";
@@ -39,6 +42,26 @@ export class Venues implements Fixture {
     return this.#living.map(({ seats }) => seats.get(id)).find((seat) => seat !== null) ?? null;
   }
 
+  deedNear(x: number, z: number): ReturnType<LivingVenue["deedNear"]> {
+    return this.#living.map((living) => living.deedNear(x, z)).find((deed) => deed !== null) ?? null;
+  }
+
+  hintInSeat(id: string): ThingHint | null {
+    return this.#living.map((living) => living.hintInSeat(id)).find((hint) => hint !== null) ?? null;
+  }
+
+  press(code: string, seat: string | null): boolean {
+    return seat !== null && this.#living.some((living) => living.press(code, seat));
+  }
+
+  release(code: string): void {
+    for (const living of this.#living) living.release(code);
+  }
+
+  bend(guest: string, skeleton: Skeleton): void {
+    for (const living of this.#living) living.bend(guest, skeleton);
+  }
+
   step(frame: VenueFrame): void {
     const awayFrom = ({ shop }: Address) => Math.hypot(shop.x - frame.focus.x, shop.z - frame.focus.z);
     for (const address of this.#addresses) if (awayFrom(address) > REACH.close) this.#close(address);
@@ -50,7 +73,7 @@ export class Venues implements Fixture {
     }
     const awaited = this.#addresses.filter((address) => !address.living && awayFrom(address) < REACH.open);
     for (const { name } of awaited) if (!this.#packages.has(name)) this.#packages.set(name, new VenuePackage(name));
-    this.#prepareOne(awaited);
+    this.#prepareOne(awaited, frame.benches);
     for (const living of this.#living) living.step(frame);
   }
 
@@ -64,12 +87,12 @@ export class Venues implements Fixture {
     return this.#addresses.flatMap(({ living }) => living ?? []);
   }
 
-  #prepareOne(awaited: readonly Address[]): void {
+  #prepareOne(awaited: readonly Address[], benches: BenchStore): void {
     for (const address of awaited) {
       const delivery = this.#packages.get(address.name)!;
       if (delivery.unpack()) return;
       if (!delivery.opened) continue;
-      address.living = new LivingVenue(address.name, address.shop, delivery.opened);
+      address.living = new LivingVenue(address.name, address.shop, delivery.opened, benches);
       this.root.add(address.living.root);
       this.root.updateMatrixWorld(true);
       return;
