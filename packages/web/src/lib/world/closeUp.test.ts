@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { KitBatch } from "./kitBatch.ts";
 import { joinKits, nearOf, type PackedGeometry } from "./kitFormat.ts";
 import { Kit, KitMesh } from "./kitMesh.ts";
-import { CARVED_ON_APPROACH, carveNear, carveOnApproach, openOnApproach, packModels, WORKSHOPS } from "./workshop.ts";
+import { CARVED_ON_APPROACH, carveNear, carveOnApproach, FOR_AFAR, openOnApproach, packModels, WORKSHOPS } from "./workshop.ts";
 
 const HEAVIEST = 25_000;
 const HERE = new THREE.Vector3();
@@ -12,7 +12,7 @@ let sketched: ReadonlyMap<string, PackedGeometry>;
 let near: ReadonlyMap<string, PackedGeometry>;
 
 beforeAll(() => {
-  sketched = new Map([...WORKSHOPS.town(), ...carveOnApproach([...CARVED_ON_APPROACH])].filter(([, { isSketch }]) => isSketch));
+  sketched = new Map([...WORKSHOPS.town(), ...carveOnApproach([...CARVED_ON_APPROACH])].filter(([name, { isSketch }]) => isSketch && !FOR_AFAR.some((suffix) => name.endsWith(suffix))));
   near = new Map(carveNear([...sketched.keys()]));
 }, 60_000);
 

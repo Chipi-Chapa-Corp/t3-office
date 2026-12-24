@@ -15,7 +15,7 @@ export function behindWalls(room: Stance & Pick<Room, "halfWidth" | "back" | "he
   return { decay: 1.3, room: { ...toWorldSpot(room, 0, back / 2), rotY, halfWidth, halfDepth: -back / 2, floor: y, ceiling: y + height } };
 }
 
-export function lampsIn(room: Omit<Room, "building">): Lamp[] {
+export function lampsIn(room: Omit<Room, "building" | "canopy">): Lamp[] {
   const { height, ...lamp } = LAMPLIGHT;
   return [0.3, 0.75].map((share) => ({ ...lamp, ...behindWalls(room), ...toWorldSpot(room, 0, room.back * share), y: room.y + height }));
 }

@@ -30,14 +30,14 @@ const FACING_FRONT: Vec = [0, -1, 0];
 const PILLOW_ROWS = 8;
 export const PINCH = 0.07;
 
-let isSketching = false;
+let isDetailed = false;
 
-export function sketch<Carved>(carve: () => Carved): Carved {
-  isSketching = true;
+export function inDetail<Carved>(carve: () => Carved): Carved {
+  isDetailed = true;
   try {
     return carve();
   } finally {
-    isSketching = false;
+    isDetailed = false;
   }
 }
 
@@ -76,7 +76,7 @@ function place(at: Vec, turn: Vec = UNTURNED, stretch: Vec = UNSTRETCHED): THREE
 }
 
 function arrisOf(thinnest: number): number {
-  return isSketching ? 0 : Math.min(ARRIS.most, thinnest * ARRIS.share);
+  return isDetailed ? Math.min(ARRIS.most, thinnest * ARRIS.share) : 0;
 }
 
 function widthOf(stretch: Vec = UNSTRETCHED): number {
@@ -84,7 +84,7 @@ function widthOf(stretch: Vec = UNSTRETCHED): number {
 }
 
 function turnedSides(facets: number, radius: number): number {
-  return isSketching || facets <= FACETED ? facets : sidesFor(radius, TURNED.slack, TURNED.least, TURNED.most);
+  return !isDetailed || facets <= FACETED ? facets : sidesFor(radius, TURNED.slack, TURNED.least, TURNED.most);
 }
 
 function trace({ corners, ends }: Form): void {
@@ -125,7 +125,7 @@ export class Carver {
   closeUp(draw: () => void, outline: () => void = () => undefined): void {
     const dice = this.#dice;
     this.#dice = seeded(1 + (this.#mesh.cornerCount + (this.#half?.cornerCount ?? 0)) * SCATTER);
-    (isSketching ? outline : draw)();
+    (isDetailed ? draw : outline)();
     this.#dice = dice;
   }
 
@@ -172,7 +172,7 @@ export class Carver {
     const slopeX = 2 * x * (1 - taper);
     const slopeY = 2 * y * (1 - taper);
     const rise = 2 * (dimensions[2] - 2 * round);
-    const form = boxForm(round === 0 ? 0 : isSketching ? 1 : 1 + CORNER_STEPS.filter((least) => round >= least).length);
+    const form = boxForm(round === 0 ? 0 : isDetailed ? 1 + CORNER_STEPS.filter((least) => round >= least).length : 1);
     draft.clear(true);
     for (let corner = 0; corner < 8; corner += 1) {
       const sx = corner & 1 ? 1 : -1;
@@ -256,7 +256,7 @@ export class Carver {
 
   cylinder(radius: number, height: number, at: Vec, color: number, bevel = 0, facets = 16, finish: Finish = {}): void {
     const b = bevel > 0 ? Math.min(bevel, height * 0.45, radius * 0.9) : arrisOf(Math.min(height, radius));
-    if (isSketching || b > CORNER_STEPS[0]) {
+    if (!isDetailed || b > CORNER_STEPS[0]) {
       this.lathe([[radius - b, 0], [radius - b * 0.3, b * 0.3], [radius, b], [radius, height - b], [radius - b * 0.3, height - b * 0.3], [radius - b, height]], at, color, facets, finish);
       return;
     }
@@ -278,7 +278,7 @@ export class Carver {
 
   ball(radius: number, at: Vec, color: number, detail: 1 | 2 | 3 = 2, finish: Finish & { readonly stretch?: Vec; readonly rough?: number } = {}): void {
     const { slack, least, most, sketched } = BALLS[detail - 1]!;
-    const isLumpy = isSketching || finish.rough !== undefined || finish.sway !== undefined;
+    const isLumpy = !isDetailed || finish.rough !== undefined || finish.sway !== undefined;
     const form = ballForm(isLumpy ? sketched : sidesFor(radius * widthOf(finish.stretch), slack, least, most));
     const { directions } = form;
     const wave = this.random() * 20;
@@ -297,7 +297,7 @@ export class Carver {
 
   tube(path: readonly Vec[], radius: number, color: number, facets = 8, finish: Finish & { readonly isClosed?: boolean } = {}): void {
     const count = path.length;
-    const sides = !isSketching && facets > 4 ? sidesFor(radius, DRAWN.slack, DRAWN.least, DRAWN.most) : facets;
+    const sides = isDetailed && facets > 4 ? sidesFor(radius, DRAWN.slack, DRAWN.least, DRAWN.most) : facets;
     const circle = circleOf(sides);
     const isClosed = finish.isClosed === true;
     draft.clear();
@@ -344,7 +344,7 @@ export class Carver {
 
   ring(radius: number, thickness: number, at: Vec, color: number, facets: number, sides: number, turn: Vec = UNTURNED, arc = TAU): void {
     const isClosed = arc >= TAU;
-    const segments = !isSketching && facets > FACETED ? Math.max(facets, Math.ceil((sidesFor(radius, HOOPED.slack, FACETED, HOOPED.most) * Math.min(arc, TAU)) / TAU)) : facets;
+    const segments = isDetailed && facets > FACETED ? Math.max(facets, Math.ceil((sidesFor(radius, HOOPED.slack, FACETED, HOOPED.most) * Math.min(arc, TAU)) / TAU)) : facets;
     const path = Array.from({ length: isClosed ? segments : segments + 1 }, (_, i): Vec => [Math.cos((i / segments) * arc) * radius, Math.sin((i / segments) * arc) * radius, 0]);
     this.at(at, turn, () => this.tube(path, thickness, color, sides, { isClosed }));
   }

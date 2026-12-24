@@ -71,7 +71,7 @@ function shapeBox(steps: number): BoxForm {
       for (let step = steps; step > 0; step -= 1) {
         const far = corner | (1 << axis);
         const edge = [spot(corner, b, step, c), spot(far, b, step, c), spot(far, b, step - 1, c), spot(corner, b, step - 1, c)];
-        rounding.push(isOutward ? edge : edge.toReversed());
+        rounding.push(isOutward ? edge.toReversed() : edge);
       }
     }
   }

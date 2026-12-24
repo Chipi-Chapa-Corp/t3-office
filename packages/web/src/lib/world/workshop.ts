@@ -1,4 +1,4 @@
-import { type Carver, sketch } from "./carver.ts";
+import { type Carver, inDetail } from "./carver.ts";
 import { CELLAR_PROPS } from "./cellar/cellarSteps.ts";
 import { CENTRE_PIECES } from "./centrePieces.ts";
 import { CINEMA_PROPS } from "./cinemaProps.ts";
@@ -19,7 +19,7 @@ import { carveFleet } from "./vehicles/fleetProps.ts";
 import { carvePigeon } from "../pigeons/pigeonModel.ts";
 import { assembleThing, carveThings, KINDS, partsOf } from "../things/catalog.ts";
 
-const FOR_AFAR = [SHADOW_SUFFIX, ...LEVEL_SUFFIXES] as const;
+export const FOR_AFAR = [SHADOW_SUFFIX, ...LEVEL_SUFFIXES] as const;
 
 type RecipeBook = Readonly<Record<string, () => Carver>>;
 
@@ -42,7 +42,7 @@ export const WORKSHOPS = {
     ...Object.entries(STREET_PROPS).map(([name, make]): [string, PackedGeometry] => [name, make().build()]),
   ],
   greenery: () => Object.entries(FLORA_RECIPES).map(([name, make]): [string, PackedGeometry] => [name, make()]),
-  fleet: () => sketch(carveFleet),
+  fleet: carveFleet,
 } as const;
 
 export type Workshop = keyof typeof WORKSHOPS;
@@ -62,12 +62,12 @@ function carve(book: RecipeBook, names: readonly string[]): [string, PackedGeome
 }
 
 const sketches = (book: RecipeBook, names: readonly string[]): [string, PackedGeometry][] =>
-  sketch(() => carve(book, names)).map(([name, geometry]) => [name, { ...geometry, isSketch: true }]);
+  carve(book, names).map(([name, geometry]) => [name, { ...geometry, isSketch: true }]);
 
 export const carveOnApproach = (names: readonly string[]): [string, PackedGeometry][] => sketches(ON_APPROACH, names);
 
 export const carveNear = (names: readonly string[]): [string, PackedGeometry][] =>
-  carve({ ...OUTDOORS, ...ON_APPROACH }, names).flatMap(([name, geometry]) => (FOR_AFAR.some((suffix) => name.endsWith(suffix)) ? [] : [[nearOf(name), geometry]]));
+  inDetail(() => carve({ ...OUTDOORS, ...ON_APPROACH }, names)).flatMap(([name, geometry]) => (FOR_AFAR.some((suffix) => name.endsWith(suffix)) ? [] : [[nearOf(name), geometry]]));
 
 export const packModels = (carved: readonly (readonly [string, PackedGeometry])[]): PackedKit[] => carved.map(([name, geometry]) => packModel(name, geometry));
 

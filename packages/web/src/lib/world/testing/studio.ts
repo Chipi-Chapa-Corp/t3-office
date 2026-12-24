@@ -16,6 +16,7 @@ import { lampsIn } from "../shopRooms.ts";
 import { Sky } from "../sky.ts";
 import { THEME } from "../theme.ts";
 import { carveGallery, type Exhibit } from "./gallery.ts";
+import type { Label } from "./photographs.ts";
 
 const ROOM = { x: 0, y: 0, z: 0, rotY: 0, halfWidth: 3.2, back: -6, height: 2.86 } as const;
 const SPOT = { x: 0, z: -2.6 } as const;
@@ -31,34 +32,6 @@ const RULERS = [1, 0.1, 0.01] as const;
 const NOWHERE = 1e4;
 const FLOOR = "studio_floor";
 const WALL = "studio_wall";
-
-export interface Order {
-  readonly models: readonly string[] | null;
-  readonly columns: number;
-  readonly rows: number;
-  readonly side: number;
-  readonly isFromAfar: boolean;
-}
-
-export interface Label {
-  readonly pack: string;
-  readonly model: string;
-  readonly corners: number;
-  readonly size: readonly [number, number, number];
-}
-
-export interface Prints {
-  readonly sheets: readonly string[];
-  readonly records: readonly Label[];
-  readonly carvingMs: number;
-  readonly printingMs: number;
-}
-
-declare global {
-  interface Window {
-    photographModels: (order: Order) => Prints;
-  }
-}
 
 function carveBackdrop(color: number, turn: number): Carver {
   const a = new Carver(1, 0);

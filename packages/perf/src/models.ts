@@ -3,7 +3,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright-core";
 import { bundleStudio } from "../../web/bake/bundleStudio.ts";
-import type { Order, Prints } from "../../web/src/lib/world/testing/studio.ts";
+import type { Order, Prints } from "../../web/src/lib/world/testing/photographs.ts";
 
 const { values: options } = parseArgs({
   options: {
