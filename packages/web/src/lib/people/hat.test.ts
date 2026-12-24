@@ -14,7 +14,7 @@ import { type Hat, makeHat } from "./hats.ts";
 import { unpackFigure } from "./figures.ts";
 import { sewFigure } from "./sew.ts";
 import { bearerBodyOf, createSkeleton, gaitBodyOf } from "./skeleton.ts";
-import { JANITOR_LOOK } from "./uniforms.ts";
+import { JANITOR_LOOK, VAKHTER_LOOK } from "./uniforms.ts";
 
 const HEAD = BONES.indexOf("head");
 const HATS = [
@@ -52,9 +52,13 @@ function findOutside(hat: THREE.Object3D, toHat: THREE.Matrix4, look: Look, hasH
   return { checked, outside };
 }
 
-const OWN_HATS = LOOK_OPTIONS.hat.filter((hat): hat is Hat => hat !== "none");
-const HAT_COLOR = 0x5c8468;
+const HAT_COLOR: Look["hatColor"] = 0x5c8468;
 const BARE_LOOK: Look = { ...lookOfIdentity("somebody"), glasses: "none", facialHair: "none" };
+
+const WORN: readonly { readonly hat: Hat; readonly hair: Look["hair"]; readonly look: Look; readonly isOnDuty: boolean }[] = [
+  ...LOOK_OPTIONS.hat.flatMap((hat) => (hat === "none" ? [] : LOOK_OPTIONS.hair.map((hair) => ({ hat, hair, look: { ...BARE_LOOK, hair, hat, hatColor: HAT_COLOR }, isOnDuty: false })))),
+  { hat: "service", hair: decodeLook(VAKHTER_LOOK).hair, look: decodeLook(VAKHTER_LOOK), isOnDuty: true },
+];
 
 function sewHat(hat: Hat): THREE.Mesh {
   const form = new Form(BONES);
@@ -65,9 +69,9 @@ function sewHat(hat: Hat): THREE.Mesh {
 }
 
 describe("a hat covers the head and the hair", () => {
-  it.each(OWN_HATS.flatMap((hat) => LOOK_OPTIONS.hair.map((hair) => ({ hat, hair }))))("$hat from the wardrobe: $hair", ({ hat, hair }) => {
+  it.each(WORN)("$hat that is part of the clothes: $hair", ({ hat, look, isOnDuty }) => {
     const mesh = sewHat(hat);
-    const { position, skin, index } = sewFigure({ ...BARE_LOOK, hair, hat, hatColor: HAT_COLOR });
+    const { position, skin, index } = sewFigure(look, false, false, isOnDuty);
     const sewn = mesh.geometry.getAttribute("position").array;
     const placeOf = (from: ArrayLike<number>, at: number) => `${from[at]},${from[at + 1]},${from[at + 2]}`;
     const ofHat = new Set(Array.from({ length: sewn.length / 4 }, (_, vertex) => placeOf(sewn, vertex * 4)));

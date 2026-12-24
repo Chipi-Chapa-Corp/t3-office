@@ -22,6 +22,7 @@ import type { SHRUB_RECIPES } from "./shrubs.ts";
 import type { STREET_PROPS } from "./street.ts";
 import type { TOWN_PROPS } from "./townProps.ts";
 import type { TREE_FORMS } from "./trees.ts";
+import type { VAKHTER_PROPS } from "./vakhterProps.ts";
 import type { CarName, HiredName, TwoWheelerName } from "./vehicles/catalog.ts";
 
 type Carved =
@@ -42,7 +43,8 @@ type Carved =
   | typeof SHOP_PROPS
   | typeof STREET_PROPS
   | typeof TOWN_EASTER_EGG_PROPS
-  | typeof TOWN_PROPS;
+  | typeof TOWN_PROPS
+  | typeof VAKHTER_PROPS;
 type NameIn<Recipes> = Recipes extends Recipes ? keyof Recipes : never;
 
 type VehicleName = CarName | HiredName | TwoWheelerName;
@@ -241,6 +243,8 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   tram: "use",
   tree_pit: "built in",
   turntable_counter: "owes use",
+  vakhter_booth: "built in",
+  vakhter_desk: "built in",
   vegetable_bed: "built in",
   wall_trim: "built in",
   wall_lantern: "out of reach",

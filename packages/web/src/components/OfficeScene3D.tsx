@@ -140,6 +140,7 @@ import { Zaplatka } from "../lib/cat/zaplatka.ts";
 import { type Bystander, elbowsAround } from "../lib/people/bystanders.ts";
 import { Circles, type Stander } from "../lib/people/circles.ts";
 import { Crowd, type Person } from "../lib/people/crowd.ts";
+import { Vakhter } from "../lib/vakhter/vakhter.ts";
 import { dancerFrom, ownBeat } from "../lib/people/dancing.ts";
 import { orderFigure } from "../lib/people/figures.ts";
 import { Gesturing } from "../lib/people/gesturing.ts";
@@ -3647,6 +3648,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const crowd = new Crowd(orderFigure, () => (renderer.shadowMap.needsUpdate = true), kitUniforms.uNight);
     crowdRef.current = crowd;
     scene.add(crowd.mesh);
+    const vakhter = new Vakhter(crowd);
     const cameraView = new CameraView();
     const atmosphere = createProductionAtmospherePipeline(
       renderer,
@@ -5481,16 +5483,17 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const warmBoost = Math.max(clampedNight, rainFactor * 0.45);
           const vakhterState = propsRef.current.vakhter;
           if (vakhterState) {
+            const booth = world.vakhterBooth;
             const vakhterOffline = vakhterState.phase === "offline";
             if (lastVakhterOffline !== vakhterOffline) {
               lastVakhterOffline = vakhterOffline;
-              if (isInShadowBounds(world.vakhterBooth.worldX, world.vakhterBooth.worldZ)) {
+              if (isInShadowBounds(booth.worldX, booth.worldZ)) {
                 shadowCasterMoved = true;
               }
             }
-            world.vakhterBooth.update(vakhterState, t, dt);
-            const vLight = world.vakhterBooth.getLightSpec(vakhterState, t);
-            lampVolume.shine({ x: vLight.x, y: vLight.y, z: vLight.z, color: vLight.color, reach: vLight.distance, decay: 1.6, strength: vLight.intensity });
+            booth.update(vakhterState, t);
+            vakhter.step(booth, vakhterState, [...playerRigsRef.current.values()].map(({ root }) => root.position), t, dt);
+            for (const lamp of booth.lights(vakhterState, t)) lampVolume.shine(lamp);
           }
 
           const hallInt = warmBoost * warmBoost * 2.4;
