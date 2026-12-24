@@ -102,7 +102,7 @@ export const skateboard: ThingSpec = {
     type: "ride",
     start: "Ride",
     stop: "Pick up",
-    seat: null,
+    on: { type: "board" },
     signals: { keys: { Space: 0 }, hint: ["Space", "Jump, once more for a trick"], sound: (sounds, signal, loudness) => (signal === 0 ? sounds.playSkateboardPop(loudness) : sounds.playWhoosh(loudness * 0.7)) },
   },
   sound: (sounds, moment, loudness) => {
@@ -112,10 +112,6 @@ export const skateboard: ThingSpec = {
 };
 
 export const carveSkateboard = () => ({
-  skateboard: carve((a) => {
-    drawDeck(a);
-    for (const end of [-1, 1]) a.at([0, end * AXLES, WHEEL], [0, 0, 0], () => { drawTruck(a); drawWheels(a); });
-  }),
   "skateboard#deck": carve(drawDeck),
   "skateboard#truck": carve(drawTruck),
   "skateboard#wheels": carve(drawWheels),

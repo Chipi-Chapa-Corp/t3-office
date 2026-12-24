@@ -33,6 +33,7 @@ import { enableLitChannel, PaintPass } from "./paintPass.ts";
 import { Shopkeepers } from "./shopkeepers.ts";
 import { Sky } from "./sky.ts";
 import { Songbirds } from "./songbirds.ts";
+import { Bystanders } from "./stepAside.ts";
 import { laySurface, surfaceUniforms } from "./surfaces.ts";
 import { Town } from "./town.ts";
 import { windUniforms } from "./wind.ts";
@@ -87,6 +88,7 @@ interface Exterior {
   readonly grass: Grass;
   batches: readonly Fixture[];
   street: KitBatch | null;
+  bystanders: Bystanders | null;
   readonly cellar: CellarRoom;
   readonly lid: CellarLid;
   jets: FountainJets | null;
@@ -171,8 +173,9 @@ export class WorldStage {
     this.#exterior!.jets?.update(this.#camera.position, frame.timeSec);
     this.#town.refine(this.#camera.position);
     frame.place.flow.draw(this.#camera.position);
+    this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
     const dt = Math.max(0, frame.timeSec - this.#seenAt);
-    this.#exterior!.street?.clearSight(this.#camera.position, frame.focus, dt);
+    this.#exterior!.bystanders?.react(this.#camera.position, frame.focus, dt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
     this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, dt);
     this.#seenAt = frame.timeSec;
@@ -194,6 +197,8 @@ export class WorldStage {
     if (eggs) {
       const triggered = eggs.update({
         dt,
+        eye: this.#camera.position,
+        focus: frame.focus,
         timeSec: frame.timeSec,
         nowMs: frame.nowMs ?? Date.now(),
         night: 1 - frame.day,
@@ -331,13 +336,14 @@ export class WorldStage {
       const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
       const lid = new CellarLid(place.plan.cellar, surfaces);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, cellar: new CellarRoom(place.plan.cellar), jets: null, songbirds: null, easterEggs: null };
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: new CellarRoom(place.plan.cellar), jets: null, songbirds: null, easterEggs: null };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;
     const swaying = place.sways.placements;
     const outdoors = [...place.plan.placements, ...exterior.garden.placements].filter((placement) => !swaying.includes(placement));
-    const street = new KitBatch(this.#kit, [...outdoors, ...place.outdoorThings.map(placeHome)], "street");
+    const homes = place.outdoorThings.map(placeHome);
+    const street = new KitBatch(this.#kit, [...outdoors, ...homes], "street");
     things.attachHomes(place.outdoorThings, street, outdoors.length);
     const songbirds = new Songbirds(this.#kit, outdoors, place.footprint);
     const movers = [place.sways, place.life, place.fireflies, place.nets, place.balloon, songbirds, place.cellarDoor];
@@ -348,6 +354,7 @@ export class WorldStage {
       first += mover.placements.length;
     }
     exterior.street = street;
+    exterior.bystanders = new Bystanders(this.#kit, street, outdoors, homes);
     exterior.jets = new FountainJets(outdoors);
     exterior.songbirds = songbirds;
     exterior.easterEggs = new EasterEggs(place.plan, exterior.garden, place.shops);

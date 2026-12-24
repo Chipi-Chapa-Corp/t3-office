@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { assemble } from "./assembly.ts";
 import { Draft } from "./draft.ts";
 import type { GoodKind } from "../things/goodKinds.ts";
 import { measureGood } from "./goodShape.ts";
@@ -152,6 +153,7 @@ export class Carver {
   readonly #stack: THREE.Matrix4[];
   readonly #goods: Noted[] = [];
   #caster: Carver | null = null;
+  #trim: Carver | null = null;
   #half: Mesh | null = null;
   #isMirrored = false;
 
@@ -164,6 +166,11 @@ export class Carver {
   get caster(): Carver {
     this.#caster ??= new Carver(1, 0, this.#stack);
     return this.#caster;
+  }
+
+  get trim(): Carver {
+    this.#trim ??= new Carver(1, 0, this.#stack);
+    return this.#trim;
   }
 
   mirrored(draw: () => void): void {
@@ -432,7 +439,8 @@ export class Carver {
     const first = this.#mesh.cornerCount;
     if (this.#half) this.#mesh.reflect(this.#half);
     const end = this.#mesh.cornerCount;
-    const packed = this.#mesh.pack(this.#reach);
+    const shaded = this.#mesh.pack(this.#reach);
+    const packed = this.#trim ? assemble([{ geometry: shaded, matrix: null }, { geometry: this.#trim.build(), matrix: null }]) : shaded;
     if (this.#goods.length === 0) return packed;
     const goods = this.#goods.flatMap(({ kind, start, count, isHalf, frame }) =>
       isHalf ? [{ kind, start: first + start, count, frame }, { kind, start: end - start - count, count, frame: frame.clone().premultiply(MIRROR).multiply(MIRROR) }] : [{ kind, start, count, frame }],
