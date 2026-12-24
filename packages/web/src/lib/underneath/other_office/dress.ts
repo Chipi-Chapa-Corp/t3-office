@@ -9,7 +9,6 @@ import type { RoomBelow } from "./sketch.ts";
 const PANEL = 2.4;
 const QUARTER = Math.PI / 2;
 const EARTHS = ["earth_plain", "earth_roots", "earth_plain", "earth_bones", "earth_roots", "earth_plain"] as const;
-export const RIM_ROPE = 1;
 export const BRIDGE = { out: -2, wide: 1 } as const;
 export const PIT = 9;
 

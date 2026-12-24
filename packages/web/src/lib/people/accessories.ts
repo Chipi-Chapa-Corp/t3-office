@@ -31,7 +31,7 @@ function makeBox(form: Form, { center, half, turn }: Box, paint: Omit<Sheet, "ri
 }
 
 function makeScarf(tailor: Tailor): void {
-  const { form, body } = tailor;
+  const { body } = tailor;
   const { scarfColor } = body.look;
   const paint: Paint = { color: scarfColor, fabric: "knit", bind: torsoBind };
   tailor.collarBand(0.086, 1.352, 0.027, 0.0235, paint, 0.01);
