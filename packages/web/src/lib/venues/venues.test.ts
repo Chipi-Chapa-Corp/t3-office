@@ -125,7 +125,7 @@ describe.each(VENUES.map(({ name, trade }) => [name, trade] as const))("the venu
     expect(Math.min(...own.map((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE))).toBeGreaterThan(0.16);
   });
 
-  it("offers everything it can do to somebody who stands in front of it", async () => {
+  it("offers everything it can do to somebody who stands in front of it, with no seat in the way", async () => {
     const { kit, solids } = openPack(name);
     const { default: venue } = await venues[`./${name}/venue.ts`]!();
     const shop = shopOf(trade);
@@ -142,7 +142,8 @@ describe.each(VENUES.map(({ name, trade }) => [name, trade] as const))("the venu
       reached.some(([across, out]) => {
         const { x, z } = toWorldSpot(shop, across, out);
         const found = living.deedNear(new THREE.Vector3(x, shop.y, z), shop.rotY + Math.atan2(at[0] - across, at[2] - out));
-        return found !== null && new THREE.Vector3(...found.at).distanceTo(new THREE.Vector3(...at)) < 0.001;
+        const isSeatNearer = living.seats.all.some((seat) => Math.hypot(seat.x - x, seat.z - z) <= (found?.away ?? 0));
+        return found !== null && !isSeatNearer && new THREE.Vector3(...found.at).distanceTo(new THREE.Vector3(...at)) < 0.001;
       });
     expect(offered.filter((deed) => !isWithinReach(deed)).map(({ verb }) => verb)).toEqual([]);
     living.dispose();
