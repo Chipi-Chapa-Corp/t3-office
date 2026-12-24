@@ -805,7 +805,7 @@ export function App() {
           return;
         }
         if (msg.type === "thing_updated") {
-          (isMotor(msg.thing.id) ? motorStore.places : thingStore).update(msg.thing);
+          (isMotor(msg.thing.id) ? motorStore : thingStore).update(msg.thing);
           return;
         }
         if (msg.type === "gestured") {
@@ -826,7 +826,7 @@ export function App() {
         }
         if (msg.type === "things_went_home") {
           thingStore.forget(msg.ids);
-          motorStore.places.forget(msg.ids);
+          motorStore.forget(msg.ids);
           return;
         }
         if (msg.type === "leaderboard_sync") {

@@ -585,6 +585,8 @@ const SCRATCH_MOP_RIGHT = new THREE.Vector3();
 const SCRATCH_MOP_LEFT = new THREE.Vector3();
 const SCRATCH_MOP_TARGET = new THREE.Vector3();
 const SCRATCH_SPOT = new THREE.Vector3();
+const SCRATCH_ASIDE = new THREE.Vector3();
+const LEAPS_ASIDE = 6;
 const CLAP_LOUDNESS = { clap: 0.7, palms: 1.4, pat: 0.35 } as const;
 
 interface PooledLightCandidate {
@@ -3243,7 +3245,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         }
         return;
       }
-      if ((!e.repeat || e.code !== "KeyE") && motoringRef.current?.motors.press(e.code)) {
+      if (motoringRef.current?.motors.press(e)) {
         e.preventDefault();
         return;
       }
@@ -4853,6 +4855,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       return points;
     };
 
+    const stepAside = (x: number, z: number): THREE.Vector3 => {
+      const [asideX, asideZ] = motoringRef.current?.motors.asideAt(x, z) ?? [0, 0];
+      return SCRATCH_ASIDE.set(asideX, 0, asideZ);
+    };
+
     const createRoadVisibilityCheck = () => {
       const frustum = new THREE.Frustum().setFromProjectionMatrix(
         new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
@@ -5140,9 +5147,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
       const pos = localPosRef.current;
       const pedestrians = collectPedestrians();
-      const movingColliders = [
+      const bodies = [
         ...pedestrians.map(({ x, z }) => characterCollider({ x: toLayoutX(x), y: toLayoutY(z) })),
         ...placeSolids(collectNearbyChairs(), MODEL_SOLIDS),
+      ];
+      const movingColliders = [
+        ...bodies,
         ...((pos && exteriorRef.current?.trafficNear(toWorldX(pos.x), toWorldZ(pos.y))) ?? []),
         ...((pos && motoringRef.current?.motors.collidersNear(toWorldX(pos.x), toWorldZ(pos.y))) ?? []),
       ];
@@ -5335,6 +5345,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             onMoveSelf(Math.round(x), Math.round(y), pos.facing);
           }
         }
+        const aside = stepAside(toWorldX(pos.x), toWorldZ(pos.y)).clampLength(0, dt * LEAPS_ASIDE);
+        if (aside.lengthSq() > 0) {
+          const { x, y } = movePlayer(pos, { x: pos.x + aside.x / WORLD_SCALE, y: pos.y + aside.z / WORLD_SCALE }, [...collidersRef.current.all, ...things.stage.colliders.all, ...bodies], layout, airState.airY);
+          [pos.x, pos.y] = [x, y];
+          onMoveSelf(Math.round(x), Math.round(y), pos.facing);
+        }
         if (viewpoint.isFirstPerson && !isFlung && !isRiding) pos.angle = cameraYawRef.current + Math.PI;
         if (localStunned) {
           Object.assign(pos, makeRoomForBody(pos, [...collidersRef.current.all, ...things.stage.colliders.all, ...movingColliders], layout, airState.airY, dt));
@@ -5355,7 +5371,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       zoomMultRef.current += (targetZoomMult - zoomMultRef.current) * Math.min(1, dt * 4.2);
 
       const walkers = pos && !pos.sittingOnId ? [...pedestrians, { x: toWorldX(pos.x), z: toWorldZ(pos.y) }] : pedestrians;
-      stepMotors(epochSec, movingColliders, dt);
+      stepMotors(epochSec, bodies, dt);
       const { hired, closestCarDist } = stepTraffic(epochSec, walkers, dt);
       const { moved: [carriedX, carriedZ], rose: carriedUp } = settleOnSeat(dt);
 
@@ -5719,7 +5735,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           const prevYaw = rig.currentYaw;
           const prevBodyY = rig.bodyPivot.position.y;
 
-          const spot = isSelf && pos ? SCRATCH_SPOT.set(toWorldX(pos.x), 0, toWorldZ(pos.y)) : SCRATCH_SPOT.set(rig.targetX, 0, rig.targetZ);
+          const spot = isSelf && pos ? SCRATCH_SPOT.set(toWorldX(pos.x), 0, toWorldZ(pos.y)) : SCRATCH_SPOT.set(rig.targetX, 0, rig.targetZ).add(stepAside(rig.targetX, rig.targetZ));
           if (partner && !isSettled) rig.gesturing.stepInto(spot, partner.targetX, partner.targetZ, rig.freeSides.length > 0, partner.freeSides.length > 0);
           const attentiveStand = Boolean(listenerTarget && seat && !townSeat);
           const { x: seatX, z: seatZ, yaw: seatYaw } = townSeat ?? { x: spot.x, z: spot.z, yaw: seatRot ?? rig.currentYaw };
@@ -6535,6 +6551,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const surroundings: WalkSurroundings = {
         walkers: [...departingAgentsRef.current, ...arrivingAgentsRef.current],
         people: people.map(({ root }) => root.position),
+        stepAside,
         isFree: (worldX, worldZ) => {
           const x = toLayoutX(worldX);
           const y = toLayoutY(worldZ);
@@ -7305,8 +7322,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               janitorRigRef.current = jEntry;
             }
             const jRig = jEntry.rig;
-            const jTargetX = toWorldX(jState.x);
-            const jTargetZ = toWorldZ(jState.y);
+            const jAside = stepAside(toWorldX(jState.x), toWorldZ(jState.y));
+            const jTargetX = toWorldX(jState.x) + jAside.x;
+            const jTargetZ = toWorldZ(jState.y) + jAside.z;
             const jServerNow = Date.now() + (propsRef.current.serverClockOffsetMs ?? 0);
             stepDroppedMop(jEntry.droppedMop, jState, jServerNow);
             if (!jState.knockout) {

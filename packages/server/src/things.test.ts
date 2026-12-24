@@ -1,4 +1,4 @@
-import type { ThingSpot } from "@t3-office/protocol";
+import type { Course, ThingSpot } from "@t3-office/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { startOfficeServer } from "./index.ts";
 import { TestSocket } from "./testSocket.ts";
@@ -80,5 +80,24 @@ describe("a bicycle shared by the whole office", () => {
     ann.socket.send({ type: "take_thing", id: "bicycle:one", x: ann.x, y: ann.y, isUsed: true });
     ann.socket.send({ type: "signal_thing", id: "bicycle:one", signal: 0 });
     expect(await bob.socket.waitFor("thing_signalled")).toMatchObject({ id: "bicycle:one", signal: 0 });
+  });
+
+  it("stays where it was when the driver of a car loses the connection", async () => {
+    const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
+    cleanups.push(() => office.close());
+    const ann = await join(office.port, "Ann");
+    const bob = await join(office.port, "Bob");
+    const course: Course = { clock: 1, at: [12, 0, 4], turn: [Math.PI / 2, 0, 0], heading: 0, speed: 9, gain: 0, bend: 0, spin: 0, steer: 0, lights: 1 };
+    const drive = { type: "drive_thing", id: "motor:one", isSouth: true, course } as const;
+
+    bob.socket.send(drive);
+    ann.socket.send({ type: "take_thing", id: "motor:one", x: ann.x, y: ann.y, isUsed: true });
+    ann.socket.send({ ...drive, course: { ...course, clock: 2 } });
+    expect(await bob.socket.waitFor("thing_driven")).toMatchObject({ id: "motor:one", isSouth: true, course: { clock: 2 } });
+    ann.socket.close();
+    const left = await bob.socket.waitFor("thing_updated", ({ thing }) => thing.place.type === "left");
+    expect(left.thing).toMatchObject({ id: "motor:one", place: { frame: { area: "street", isSouth: true }, spot: { at: [12, 0, 4] } } });
+    const [, y, , w] = left.thing.place.type === "left" ? left.thing.place.spot.turn : [];
+    expect(2 * Math.atan2(y!, w!)).toBeCloseTo(Math.PI / 2);
   });
 });

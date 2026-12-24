@@ -17,6 +17,7 @@ import { Motor, parkedAt } from "./motor.ts";
 import type { MotorStore } from "./motorStore.ts";
 import { MODELS, type MotorHome } from "./models.ts";
 import { surfaceAt } from "./underfoot.ts";
+import { stepAside } from "./wayside.ts";
 
 const REACHES = 1.2;
 const FEELS = 7;
@@ -37,7 +38,7 @@ export interface MotorWorld {
   readonly seat: string | null;
   readonly seated: readonly string[];
   readonly layout: OfficeLayout;
-  readonly place: Neighbourhood;
+  readonly place: Pick<Neighbourhood, "traffic" | "thicknessAt" | "office">;
   readonly areas: ThingAreas;
   readonly homes: readonly MotorHome[];
   readonly dark: number;
@@ -118,6 +119,10 @@ export class Motors implements Carrier {
     return this.#all.filter(({ pose }) => Math.hypot(pose.x - x, pose.z - z) < FEELS).map(({ collider }) => collider);
   }
 
+  asideAt(x: number, z: number): Spot {
+    return stepAside(x, z, this.#all.map(({ block }) => block));
+  }
+
   lamps(): Lamp[] {
     return this.#all.flatMap(({ lights, body, model: { handling } }) => {
       if (lights % 2 === 0) return [];
@@ -132,8 +137,9 @@ export class Motors implements Carrier {
     return knocks;
   }
 
-  press(code: string): boolean {
+  press({ code, repeat }: Pick<KeyboardEvent, "code" | "repeat">): boolean {
     if (!this.driven) return false;
+    if (repeat) return true;
     if (code !== "KeyE") return this.controls.press(code);
     this.getOut();
     return true;

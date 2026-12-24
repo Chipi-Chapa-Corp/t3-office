@@ -94,7 +94,7 @@ export class Follower {
   }
 
   hear(course: Course, now: number): void {
-    if (course.clock <= this.#course.clock) return;
+    if (course.clock === this.#course.clock) return;
     const [shown, pace] = [this.showAt(now), paceOf(this.#course, now)];
     const [next, nextPace] = [foresee(course, now), paceOf(course, now)];
     const drift = this.#drift;

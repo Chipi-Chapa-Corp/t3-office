@@ -12,6 +12,16 @@ export class MotorStore {
     this.places.setAll(things.filter(({ id }) => isMotor(id)));
   }
 
+  update(thing: ThingState): void {
+    this.#reports.delete(thing.id);
+    this.places.update(thing);
+  }
+
+  forget(ids: readonly string[]): void {
+    for (const id of ids) this.#reports.delete(id);
+    this.places.forget(ids);
+  }
+
   hear({ id, isSouth, course }: Report & Pick<DriveThing, "id">): void {
     this.#reports.set(id, { isSouth, course });
   }
