@@ -38,6 +38,9 @@ function serveModelPacks(): Plugin {
       for (const [fileName, source] of modelPacks) this.emitFile({ type: "asset", fileName, source });
     },
     configureServer(server) {
+      server.watcher.on("change", (file) => {
+        if (file.endsWith(".glb")) void server.restart();
+      });
       server.middlewares.use((request, response, next) => {
         const pack = modelPacks.get(request.url!.slice(1).split("?")[0]!);
         if (pack) response.end(pack);
