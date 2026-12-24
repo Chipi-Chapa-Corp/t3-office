@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { RaisedBlock } from "./architecture.ts";
 import { BUILDING_LIFT, GROUND_Y } from "./cityPlan.ts";
 import { orderPatterns, orderTown } from "./kit.ts";
-import { KitBatch } from "./kitBatch.ts";
+import { type Fixture, KitBatch } from "./kitBatch.ts";
 import type { Kit } from "./kitMesh.ts";
 import type { Building } from "./plan.ts";
 import { wrapTown } from "./townMesh.ts";
@@ -11,7 +11,7 @@ export class Town {
   readonly root = new THREE.Group();
   #ordered: readonly Building[] | null = null;
   #delivered: readonly RaisedBlock[] | null = null;
-  #walls: THREE.Group | null = null;
+  #walls: Fixture | null = null;
   #props: KitBatch | null = null;
   #isSettled = false;
 
@@ -25,7 +25,7 @@ export class Town {
     this.#raze();
     this.#walls = wrapTown(this.#delivered);
     this.#props = new KitBatch(kit, this.#delivered.flatMap(({ outdoors }) => outdoors), "street");
-    this.root.add(this.#walls, this.#props.root);
+    this.root.add(this.#walls.root, this.#props.root);
     this.root.updateMatrixWorld(true);
     this.#delivered = null;
     this.#isSettled = true;
@@ -58,6 +58,6 @@ export class Town {
   #raze(): void {
     this.root.clear();
     this.#props?.dispose();
-    this.#walls?.traverse((part) => part instanceof THREE.Mesh && part.geometry.dispose());
+    this.#walls?.dispose();
   }
 }
