@@ -10,7 +10,7 @@ const ENDS_WITHIN = 1;
 export const SWING_FROM = 12;
 export const SWING_FULL = 5.5;
 export const SWING_RADIUS = 16;
-const TURNS_BACK = { radius: 2.4, from: 1.8 } as const;
+const TURNS_BACK_AFTER = 2.6;
 
 export interface Lane extends PathPlan {
   readonly corners: readonly Waypoint[];
@@ -117,14 +117,8 @@ export function turnBetween(from: Lane, to: Lane, junction: Box): Turn {
 const isReturn = (from: Lane, to: Lane, junction: Box): boolean => Math.cos(laneYaw(to, junction) - laneYaw(from, junction)) < REVERSE;
 
 function layReturn(lane: Lane, entry: number, aside: number): Waypoint[] {
-  const { radius, from } = TURNS_BACK;
-  const bulge = radius - LANE_WIDTH / 2;
-  const sway = Math.acos(1 - bulge / (2 * radius));
-  const cut = radius * Math.tan(sway / 2);
-  const along = [from - 2 * radius * Math.sin(sway) + cut, from - cut, from + radius];
-  const out = along.map((ahead, i) => ({ ...spotOnLane(lane, entry + ahead, aside - (i === 0 ? 0 : bulge)), radius }));
-  const back = along.map((ahead, i) => ({ ...spotOnLane(lane, entry + ahead, LANE_WIDTH - aside + (i === 0 ? 0 : bulge)), radius }));
-  return [...out, ...back.toReversed()];
+  const radius = LANE_WIDTH / 2 - aside;
+  return [aside, LANE_WIDTH - aside].map((shift) => ({ ...spotOnLane(lane, entry + TURNS_BACK_AFTER + radius, shift), radius }));
 }
 
 export function spanOf(lane: Lane, box: Box): readonly [number, number] {
@@ -216,7 +210,11 @@ export class Streets {
     return junctions
       .flatMap((box, junction) => {
         if (!crosses(from, box)) return [];
-        const exits = lanes.flatMap((to, lane) => (to !== from && crosses(to, box) && !endsAt(to, box) ? [{ lane, leave: spanOf(to, box)[1], turn: turnBetween(from, to, box) }] : []));
+        const isRoomy = !endsAt(from, box) && lanes.some((other) => crosses(other, box) && !startsAt(other, box) && !endsAt(other, box) && phasingOf(other, box) !== phasingOf(from, box));
+        const exits = lanes.flatMap((to, lane) => {
+          if (to === from || !crosses(to, box) || endsAt(to, box) || (isReturn(from, to, box) && !isRoomy)) return [];
+          return [{ lane, leave: spanOf(to, box)[1], turn: turnBetween(from, to, box) }];
+        });
         return [{ junction, enter: spanOf(from, box)[0], exits }];
       })
       .toSorted((a, b) => a.enter - b.enter);
