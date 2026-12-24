@@ -65,3 +65,7 @@ it("keeps the shared buffers when one of several batches goes away", () => {
   expect(isFreed).toBe(false);
   expect(meshesOf(left).every(({ geometry }) => geometry === kit.geometry)).toBe(true);
 });
+
+it("puts nothing on stage for a batch without placements, because it has no colours to compile a shader with", () => {
+  expect(new KitBatch(kit, [], "street").root.children).toEqual([]);
+});

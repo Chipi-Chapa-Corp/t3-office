@@ -327,7 +327,7 @@ export class KitBatch implements Fixture {
     this.#kit = kit;
     this.#mesh = mesh;
     this.#caster = caster;
-    this.root.add(mesh);
+    if (placements.length > 0) this.root.add(mesh);
     if (caster) this.root.add(caster);
   }
 
