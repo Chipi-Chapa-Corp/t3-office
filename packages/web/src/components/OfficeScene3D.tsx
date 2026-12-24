@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { createProductionAtmospherePipeline } from "../lib/atmosphereEngine.ts";
 import { reachLaunchStage } from "../lib/launchTimings.ts";
@@ -164,6 +164,8 @@ import { inQuad } from "../lib/world/plan.ts";
 import { type MouseMode, ORBIT_FOV, type PointerAim, Viewpoint } from "../lib/world/viewpoint.ts";
 import type { ArcadeStore } from "../lib/arcade/arcadeStore.ts";
 import { Controls, VIEWS } from "../lib/arcade/controls.ts";
+import { PageBoards, hintToOpen } from "../lib/pages/pageBoards.ts";
+import type { PageStore } from "../lib/pages/pageStore.ts";
 import type { BoardStore } from "../lib/whiteboard/boardStore.ts";
 import { Whiteboards, hintToDraw } from "../lib/whiteboard/whiteboards.ts";
 import { type Carrier, hintToSit, slideOnto, type Seated, type TownSeat } from "../lib/world/seats.ts";
@@ -377,6 +379,7 @@ export interface OfficeScene3DProps {
   readonly thingStore: ThingStore;
   readonly arcadeStore: ArcadeStore;
   readonly boardStore: BoardStore;
+  readonly pageStore: PageStore;
   readonly openBoard: string | null;
   readonly onThing: (request: ThingRequest | ThingSignal) => void;
   readonly onDrinkState?: (active: boolean, sipsLeft: number) => void;
@@ -1136,6 +1139,11 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     return pos && !pos.sittingOnId && propsRef.current.openBoard === null ? whiteboardsRef.current?.near(toWorldX(pos.x), toWorldZ(pos.y)) : null;
   };
 
+  const findPageBoard = () => {
+    const pos = localPosRef.current;
+    return pos && !pos.sittingOnId && !propsRef.current.focusedStand ? pageBoards.near(toWorldX(pos.x), toWorldZ(pos.y)) : null;
+  };
+
   const findMirror = () => {
     const pos = localPosRef.current;
     return pos && !pos.sittingOnId && worldStageRef.current?.mirrorNear(toWorldX(pos.x), toWorldZ(pos.y));
@@ -1352,6 +1360,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const zoomMultRef = useRef(1.0);
   const viewpointRef = useRef<Viewpoint | null>(null);
   const whiteboardsRef = useRef<Whiteboards | null>(null);
+  const pageBoards = useMemo(() => new PageBoards(props.pageStore, standMeshesRef.current), []);
   const [mouseMode, setMouseMode] = useState<MouseMode>("orbit");
   const [isPeering, setIsPeering] = useState(false);
   const { needsCursor } = props;
@@ -2966,6 +2975,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             hitData: hit,
             mediaItems,
             anisotropy: maxAniso,
+            paint: placement.kind === "browser" ? (canvas, tabs) => pageBoards.paint(canvas, map.get(key)?.hit ?? hit, tabs) : undefined,
           });
           handle.group.position.set(placement.x, placement.y, placement.z);
           handle.group.rotation.y = placement.rotationY;
@@ -3347,6 +3357,12 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         if (whiteboard) {
           e.preventDefault();
           propsRef.current.onInteractFurniture(whiteboard.id);
+          return;
+        }
+        const pageBoard = findPageBoard();
+        if (pageBoard) {
+          e.preventDefault();
+          if (pageBoards.open(pageBoard.hit)) propsRef.current.onSelectStand?.(pageBoard.hit);
           return;
         }
         const telescope = findTelescopeNear();
@@ -4150,6 +4166,10 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           }
           return;
         }
+        if (pickedStand.hit.kind === "browser") {
+          pageBoards.point(pickedStand.hit, pickedStand.uv);
+          if (!pageBoards.open(pickedStand.hit)) return;
+        }
         propsRef.current.onSelectStand?.(pickedStand.hit);
         return;
       }
@@ -4382,12 +4402,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           raycaster.setFromCamera(pointerNdc, camera);
           let nextHoverKey: string | null = null;
           let nextMediaTileIdx: number | null = null;
+          let pageUv: THREE.Vector2 | null = null;
           let bestDist = Infinity;
           for (const [key, entry] of standMeshesRef.current) {
             const hits = raycaster.intersectObjects([...entry.handle.hitMeshes], false);
             if (hits.length > 0 && hits[0]!.distance < bestDist) {
               bestDist = hits[0]!.distance;
               nextHoverKey = key;
+              pageUv = entry.handle.kind === "browser" ? (hits[0]!.uv ?? null) : null;
               if (entry.handle.kind === "media") {
                 const screenHits = raycaster.intersectObject(entry.handle.screenMesh, false);
                 const uv = screenHits[0]?.uv ?? null;
@@ -4406,6 +4428,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
               standMeshesRef.current.get(nextHoverKey)?.handle.setHovered(true);
             }
           }
+          if (!viewpoint.isHoldingMouse) pageBoards.point(pageUv && nextHoverKey ? standMeshesRef.current.get(nextHoverKey)!.hit : null, pageUv);
           if (nextHoverKey) {
             const hoveredEntry = standMeshesRef.current.get(nextHoverKey);
             if (hoveredEntry?.handle.kind === "media") {
@@ -5368,7 +5391,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       const focusedEntry = focusedStand
         ? standMeshesRef.current.get(`${focusedStand.zoneId}:${focusedStand.kind}`) ?? null
         : null;
-      if (focusedEntry) {
+      if (focusedEntry?.placement.kind === "browser") {
+        pageBoards.viewOf(focusedEntry.placement, camera, ORBIT_FOV, standCamTargetPosRef.current, standCamTargetLookRef.current);
+      } else if (focusedEntry) {
         standCamTargetPosRef.current.set(
           focusedEntry.placement.cameraPos.x,
           focusedEntry.placement.cameraPos.y,
@@ -6446,6 +6471,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       things.bearers.forget((avatarId) => playerRigsRef.current.has(avatarId));
       whiteboards.leave((avatarId) => playerRigsRef.current.has(avatarId));
       whiteboards.live(cameraTargetRef.current, openBoard, nightFactor, dt);
+      pageBoards.live(cameraTargetRef.current, viewpoint.isHoldingMouse ? camera : null, dt);
       if (things.stage.animate()) shadowCasterMoved = true;
       if (exteriorRef.current?.sways.live(dt)) shadowCasterMoved = true;
       const balloon = exteriorRef.current?.balloon;
@@ -6466,13 +6492,14 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const freeSeat = findFreeSeat();
         const mirror = findMirror();
         const whiteboard = findWhiteboard();
+        const pageBoard = findPageBoard();
         const telescope = findTelescopeNear();
         const easterEgg = localPosRef.current
           ? worldStage.easterEggHintNear(toWorldX(localPosRef.current.x), toWorldZ(localPosRef.current.y))
           : null;
         const wantsSeat = freeSeat && handsWorld && things.hands.isWishingForSeat(handsWorld);
         const thingAtHand = handsWorld && !wantsSeat ? things.hands.hint(handsWorld, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
-        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? thingAtHand ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : whiteboard ? hintToDraw(whiteboard) : telescope ? hintToPeer(telescope) : easterEgg ?? findNotice());
+        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? thingAtHand ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : whiteboard ? hintToDraw(whiteboard) : pageBoard ? hintToOpen(pageBoard) : telescope ? hintToPeer(telescope) : easterEgg ?? findNotice());
         setThingHint((shown) => (shown?.keys.join() === hint?.keys.join() && shown?.note === hint?.note ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
         const nextBanner = worldStage.easterEggBanner;

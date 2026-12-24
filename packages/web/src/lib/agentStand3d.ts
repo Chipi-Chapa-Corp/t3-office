@@ -7,6 +7,7 @@ import {
   type T3ThreadSummary,
 } from "@t3-office/protocol";
 import { WORLD_SCALE, toWorldX, toWorldZ } from "./office3dBuilder.ts";
+import { SHEET } from "./pages/layPages.ts";
 
 export interface StandMediaItem {
   readonly id: string;
@@ -53,6 +54,7 @@ export interface AgentStandMeshHandle {
   readonly kind: AgentStandKind;
   setHitData(hit: AgentStandHitData): void;
   update(options: AgentStandUpdateOptions): void;
+  repaint(): void;
   setHovered(hovered: boolean): void;
   setHoveredTile(index: number | null): void;
   scrollBy(deltaY: number): boolean;
@@ -66,7 +68,68 @@ export interface CreateAgentStandOptions {
   readonly labels?: readonly string[];
   readonly mediaItems?: readonly StandMediaItem[];
   readonly anisotropy?: number;
+  readonly paint?: ((canvas: HTMLCanvasElement, count: number) => void) | undefined;
 }
+
+interface StandShape {
+  readonly board: readonly [width: number, height: number, depth: number];
+  readonly middle: number;
+  readonly tilt: number;
+  readonly canvas: readonly [width: number, height: number];
+  readonly glow: { readonly resting: number; readonly hovered: number };
+  readonly shadow: readonly [width: number, depth: number];
+  readonly plinth: readonly [width: number, depth: number];
+  readonly leg: { readonly top: number; readonly bottom: number; readonly height: number; readonly spread: number; readonly tilt: number };
+  readonly brace: { readonly length: number; readonly y: number };
+  readonly crossBar: { readonly width: number; readonly y: number };
+  readonly halfWidth: number;
+  readonly camera: { readonly distance: number; readonly height: number };
+}
+
+const SHAPES: Record<AgentStandKind, StandShape> = {
+  media: {
+    board: [3.8, 2.65, 0.064],
+    middle: 1.84,
+    tilt: -0.06,
+    canvas: [1536, 1072],
+    glow: { resting: 0.42, hovered: 0.54 },
+    shadow: [3.2, 0.72],
+    plinth: [2.7, 0.52],
+    leg: { top: 0.032, bottom: 0.038, height: 1.82, spread: 1.12, tilt: 0.02 },
+    brace: { length: 1.24, y: 0.58 },
+    crossBar: { width: 2.28, y: 0.56 },
+    halfWidth: 1.92,
+    camera: { distance: 4.4, height: 2.15 },
+  },
+  browser: {
+    board: [2.7, 1.4, 0.056],
+    middle: 1.62,
+    tilt: -0.05,
+    canvas: [SHEET.width, SHEET.height],
+    glow: { resting: 0.5, hovered: 0.6 },
+    shadow: [2.3, 0.66],
+    plinth: [1.9, 0.5],
+    leg: { top: 0.028, bottom: 0.034, height: 1.6, spread: 0.8, tilt: 0.02 },
+    brace: { length: 1.15, y: 0.54 },
+    crossBar: { width: 1.62, y: 0.52 },
+    halfWidth: 1.37,
+    camera: { distance: 3.2, height: 1.62 },
+  },
+  device: {
+    board: [1.24, 0.86, 0.044],
+    middle: 1.24,
+    tilt: -0.14,
+    canvas: [640, 440],
+    glow: { resting: 0.22, hovered: 0.38 },
+    shadow: [0.96, 0.56],
+    plinth: [0.84, 0.44],
+    leg: { top: 0.021, bottom: 0.025, height: 1.38, spread: 0.3, tilt: 0.035 },
+    brace: { length: 1.04, y: 0.5 },
+    crossBar: { width: 0.64, y: 0.48 },
+    halfWidth: 0.66,
+    camera: { distance: 2.55, height: 1.54 },
+  },
+};
 
 export interface ResolvedZoneStands {
   readonly stands: readonly AgentStandKind[];
@@ -134,18 +197,6 @@ function drawKindIcon(
     ctx.lineTo(x + size * 0.64, y + size * 0.58);
     ctx.lineTo(x + size * 0.84, y + size * 0.36);
     ctx.stroke();
-  } else if (kind === "browser") {
-    drawRoundedRect(ctx, x, y, size, size * 0.84, 5);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(x, y + size * 0.26);
-    ctx.lineTo(x + size, y + size * 0.26);
-    ctx.stroke();
-    for (let i = 0; i < 3; i += 1) {
-      ctx.beginPath();
-      ctx.arc(x + 6 + i * 6, y + size * 0.13, 1.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
   } else {
     const phoneW = size * 0.62;
     const phoneX = x + (size - phoneW) / 2;
@@ -164,7 +215,6 @@ function paintStandCanvas(
   canvas: HTMLCanvasElement,
   kind: AgentStandKind,
   count: number,
-  accentHex: number,
   labels: readonly string[],
 ): void {
   const ctx = canvas.getContext("2d");
@@ -185,7 +235,6 @@ function paintStandCanvas(
 
   ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
   ctx.lineWidth = 2;
-  ctx.strokeRect(1, 1, w - 2, h - 2);
 
   ctx.fillStyle = "rgba(255, 255, 255, 0.035)";
   ctx.fillRect(0, 0, w, 72);
@@ -220,161 +269,50 @@ function paintStandCanvas(
   const contentW = w - padX * 2;
   const contentH = h - contentTop - 26;
 
-  if (kind === "media") {
-    const cols = count >= 5 ? 3 : 2;
-    const rows = 2;
-    const gap = 16;
-    const tileW = (contentW - gap * (cols - 1)) / cols;
-    const tileH = (contentH - gap * (rows - 1)) / rows;
-    const tileCount = Math.min(cols * rows, Math.max(2, count));
-    const palette = ["#1b2538", "#1a2930", "#222036", "#1e2734", "#1b2b28", "#272334"];
+  const shown = Math.min(3, Math.max(1, count));
+  const gap = 22;
+  const maxPhoneW = Math.min(156, (contentW - gap * (shown - 1)) / shown);
+  const phoneH = Math.min(contentH - 6, maxPhoneW * 1.92);
+  const phoneW = phoneH / 1.92;
+  const totalW = shown * phoneW + (shown - 1) * gap;
+  const startX = padX + (contentW - totalW) / 2;
+  const startY = contentTop + (contentH - phoneH) / 2;
 
-    for (let i = 0; i < tileCount; i += 1) {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const tx = padX + col * (tileW + gap);
-      const ty = contentTop + row * (tileH + gap);
+  for (let i = 0; i < shown; i += 1) {
+    const px = startX + i * (phoneW + gap);
+    drawRoundedRect(ctx, px, startY, phoneW, phoneH, 24);
+    ctx.fillStyle = "#161b26";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
 
-      drawRoundedRect(ctx, tx, ty, tileW, tileH, 12);
-      ctx.fillStyle = palette[i % palette.length]!;
-      ctx.fill();
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.11)";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+    drawRoundedRect(ctx, px + 8, startY + 8, phoneW - 16, phoneH - 16, 18);
+    ctx.fillStyle = "#0b0f17";
+    ctx.fill();
 
-      ctx.save();
-      ctx.clip();
-      const innerGrad = ctx.createLinearGradient(tx, ty, tx + tileW, ty + tileH);
-      innerGrad.addColorStop(0, "rgba(255, 255, 255, 0.06)");
-      innerGrad.addColorStop(1, "rgba(0, 0, 0, 0.18)");
-      ctx.fillStyle = innerGrad;
-      ctx.fillRect(tx, ty, tileW, tileH);
+    drawRoundedRect(ctx, px + phoneW * 0.34, startY + 15, phoneW * 0.32, 8, 4);
+    ctx.fillStyle = "#1e2433";
+    ctx.fill();
 
-      ctx.fillStyle = i === 0 ? accentCss : kindTint;
-      ctx.globalAlpha = 0.22;
-      ctx.beginPath();
-      ctx.arc(tx + tileW * 0.28, ty + tileH * 0.34, Math.min(tileW, tileH) * 0.13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(tx + 14, ty + tileH - 22);
-      ctx.lineTo(tx + tileW * 0.42, ty + tileH * 0.48);
-      ctx.lineTo(tx + tileW * 0.68, ty + tileH * 0.66);
-      ctx.lineTo(tx + tileW - 14, ty + tileH * 0.38);
-      ctx.lineTo(tx + tileW - 14, ty + tileH - 22);
-      ctx.closePath();
-      ctx.fill();
-      ctx.globalAlpha = 1;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+    drawRoundedRect(ctx, px + 18, startY + 38, phoneW - 36, 44, 10);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
+    drawRoundedRect(ctx, px + 18, startY + 92, phoneW - 36, 56, 10);
+    ctx.fill();
+    ctx.fillStyle = "rgba(147, 197, 253, 0.22)";
+    drawRoundedRect(ctx, px + 18, startY + 160, (phoneW - 36) * 0.62, 18, 6);
+    ctx.fill();
 
-      const label = labels[i];
-      if (label) {
-        ctx.fillStyle = "rgba(8, 10, 15, 0.74)";
-        ctx.fillRect(tx, ty + tileH - 30, tileW, 30);
-        ctx.fillStyle = "rgba(241, 245, 249, 0.85)";
-        ctx.font = "500 14px Inter, system-ui, sans-serif";
-        const trimmed = label.length > 18 ? `${label.slice(0, 17)}…` : label;
-        ctx.fillText(trimmed, tx + 10, ty + tileH - 14);
-      }
-      ctx.restore();
-    }
-  } else if (kind === "browser") {
-    const shown = Math.min(4, Math.max(1, count));
-    const cols = shown === 1 ? 1 : 2;
-    const rows = shown > 2 ? 2 : 1;
-    const gap = 16;
-    const cardW = (contentW - gap * (cols - 1)) / cols;
-    const cardH = (contentH - gap * (rows - 1)) / rows;
-
-    for (let i = 0; i < shown; i += 1) {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const cx = padX + col * (cardW + gap);
-      const cy = contentTop + row * (cardH + gap);
-
-      drawRoundedRect(ctx, cx, cy, cardW, cardH, 12);
-      ctx.fillStyle = "#121722";
-      ctx.fill();
-      ctx.strokeStyle = i === 0 ? "rgba(255, 255, 255, 0.22)" : "rgba(255, 255, 255, 0.1)";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.save();
-      ctx.clip();
-      ctx.fillStyle = "#181e2c";
-      ctx.fillRect(cx, cy, cardW, 34);
-      for (let d = 0; d < 3; d += 1) {
-        ctx.fillStyle = d === 0 && i === 0 ? kindTint : "rgba(255, 255, 255, 0.22)";
-        ctx.beginPath();
-        ctx.arc(cx + 16 + d * 12, cy + 17, 3.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      drawRoundedRect(ctx, cx + 56, cy + 8, Math.max(40, cardW - 70), 18, 5);
-      ctx.fillStyle = "rgba(8, 10, 16, 0.72)";
-      ctx.fill();
-
-      const label = labels[i];
-      if (label) {
-        ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
-        ctx.font = "500 13px Inter, system-ui, sans-serif";
-        const trimmed = label.length > 26 ? `${label.slice(0, 25)}…` : label;
-        ctx.fillText(trimmed, cx + 64, cy + 17);
-      }
-
-      const bodyY = cy + 48;
-      const innerW = cardW - 28;
-      ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-      drawRoundedRect(ctx, cx + 14, bodyY, innerW * 0.56, 16, 4);
-      ctx.fill();
-      ctx.fillStyle = "rgba(255, 255, 255, 0.045)";
-      drawRoundedRect(ctx, cx + 14, bodyY + 26, innerW, Math.max(24, cardH - 90), 8);
-      ctx.fill();
-      ctx.restore();
-    }
-  } else {
-    const shown = Math.min(3, Math.max(1, count));
-    const gap = 22;
-    const maxPhoneW = Math.min(156, (contentW - gap * (shown - 1)) / shown);
-    const phoneH = Math.min(contentH - 6, maxPhoneW * 1.92);
-    const phoneW = phoneH / 1.92;
-    const totalW = shown * phoneW + (shown - 1) * gap;
-    const startX = padX + (contentW - totalW) / 2;
-    const startY = contentTop + (contentH - phoneH) / 2;
-
-    for (let i = 0; i < shown; i += 1) {
-      const px = startX + i * (phoneW + gap);
-      drawRoundedRect(ctx, px, startY, phoneW, phoneH, 24);
-      ctx.fillStyle = "#161b26";
-      ctx.fill();
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-
-      drawRoundedRect(ctx, px + 8, startY + 8, phoneW - 16, phoneH - 16, 18);
-      ctx.fillStyle = "#0b0f17";
-      ctx.fill();
-
-      drawRoundedRect(ctx, px + phoneW * 0.34, startY + 15, phoneW * 0.32, 8, 4);
-      ctx.fillStyle = "#1e2433";
-      ctx.fill();
-
-      ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-      drawRoundedRect(ctx, px + 18, startY + 38, phoneW - 36, 44, 10);
-      ctx.fill();
-      ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
-      drawRoundedRect(ctx, px + 18, startY + 92, phoneW - 36, 56, 10);
-      ctx.fill();
-      ctx.fillStyle = "rgba(147, 197, 253, 0.22)";
-      drawRoundedRect(ctx, px + 18, startY + 160, (phoneW - 36) * 0.62, 18, 6);
-      ctx.fill();
-
-      const label = labels[i];
-      if (label) {
-        ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
-        ctx.font = "500 13px Inter, system-ui, sans-serif";
-        ctx.textAlign = "center";
-        const trimmed = label.length > 14 ? `${label.slice(0, 13)}…` : label;
-        ctx.fillText(trimmed, px + phoneW / 2, startY + phoneH - 22);
-        ctx.textAlign = "left";
-      }
+    const label = labels[i];
+    if (label) {
+      ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
+      ctx.font = "500 13px Inter, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      const trimmed = label.length > 14 ? `${label.slice(0, 13)}…` : label;
+      ctx.fillText(trimmed, px + phoneW / 2, startY + phoneH - 22);
+      ctx.textAlign = "left";
     }
   }
 }
@@ -701,9 +639,10 @@ export function createAgentStandMesh(
   );
 
   const isMediaWall = kind === "media";
+  const shape = SHAPES[kind];
   const canvas = document.createElement("canvas");
-  canvas.width = isMediaWall ? 1536 : 640;
-  canvas.height = isMediaWall ? 1072 : 440;
+  canvas.width = shape.canvas[0];
+  canvas.height = shape.canvas[1];
   let currentCount = count;
   let currentAccentHex = accentHex;
   let currentLabels: readonly string[] = options?.labels ?? [];
@@ -733,8 +672,12 @@ export function createAgentStandMesh(
         hoveredTileIndex,
         mediaThumbCache,
       );
+    } else if (options?.paint) {
+      const { width } = canvas;
+      options.paint(canvas, currentCount);
+      if (canvas.width !== width) screenTex.dispose();
     } else {
-      paintStandCanvas(canvas, kind, currentCount, currentAccentHex, currentLabels);
+      paintStandCanvas(canvas, kind, currentCount, currentLabels);
     }
     screenTex.needsUpdate = true;
   };
@@ -825,7 +768,7 @@ export function createAgentStandMesh(
       map: screenTex,
       emissiveMap: screenTex,
       emissive: 0xffffff,
-      emissiveIntensity: isMediaWall ? 0.42 : 0.22,
+      emissiveIntensity: shape.glow.resting,
       roughness: 0.24,
       metalness: 0.06,
     }),
@@ -841,7 +784,7 @@ export function createAgentStandMesh(
   );
 
   const shadowPad = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(isMediaWall ? 3.2 : 0.96, isMediaWall ? 0.72 : 0.56)),
+    trackGeo(new THREE.PlaneGeometry(...shape.shadow)),
     shadowMat,
   );
   shadowPad.rotation.x = -Math.PI / 2;
@@ -849,7 +792,7 @@ export function createAgentStandMesh(
   group.add(shadowPad);
 
   const plinth = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(isMediaWall ? 2.7 : 0.84, 0.048, isMediaWall ? 0.52 : 0.44)),
+    trackGeo(new THREE.BoxGeometry(shape.plinth[0], 0.048, shape.plinth[1])),
     frameMat,
   );
   plinth.position.set(0, 0.024, -0.02);
@@ -857,44 +800,40 @@ export function createAgentStandMesh(
   plinth.receiveShadow = true;
   group.add(plinth);
 
-  const legHeight = isMediaWall ? 1.82 : 1.38;
-  const legSpread = isMediaWall ? 1.12 : 0.3;
+  const { leg: legShape, middle: restY } = shape;
   const legGeo = trackGeo(
-    new THREE.CylinderGeometry(isMediaWall ? 0.032 : 0.021, isMediaWall ? 0.038 : 0.025, legHeight, 12),
+    new THREE.CylinderGeometry(legShape.top, legShape.bottom, legShape.height, 12),
   );
   for (const side of [-1, 1] as const) {
     const leg = new THREE.Mesh(legGeo, frameMat);
-    leg.position.set(side * legSpread, legHeight / 2, -0.05);
-    leg.rotation.z = side * (isMediaWall ? 0.02 : 0.035);
+    leg.position.set(side * legShape.spread, legShape.height / 2, -0.05);
+    leg.rotation.z = side * legShape.tilt;
     leg.castShadow = true;
     group.add(leg);
   }
 
   const rearBrace = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.02, 0.024, isMediaWall ? 1.24 : 1.04, 10)),
+    trackGeo(new THREE.CylinderGeometry(0.02, 0.024, shape.brace.length, 10)),
     frameMat,
   );
-  rearBrace.position.set(0, isMediaWall ? 0.58 : 0.5, -0.2);
+  rearBrace.position.set(0, shape.brace.y, -0.2);
   rearBrace.rotation.x = 0.28;
   rearBrace.castShadow = true;
   group.add(rearBrace);
 
   const crossBar = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(isMediaWall ? 2.28 : 0.64, 0.036, 0.04)),
+    trackGeo(new THREE.BoxGeometry(shape.crossBar.width, 0.036, 0.04)),
     frameMat,
   );
-  crossBar.position.set(0, isMediaWall ? 0.56 : 0.48, -0.05);
+  crossBar.position.set(0, shape.crossBar.y, -0.05);
   group.add(crossBar);
 
-  const restY = isMediaWall ? 1.84 : 1.24;
   const boardPivot = new THREE.Group();
   boardPivot.position.set(0, restY, 0.015);
-  boardPivot.rotation.x = isMediaWall ? -0.06 : -0.14;
+  boardPivot.rotation.x = shape.tilt;
   group.add(boardPivot);
 
-  const boardW = isMediaWall ? 3.8 : 1.24;
-  const boardH = isMediaWall ? 2.65 : 0.86;
-  const boardD = isMediaWall ? 0.064 : 0.044;
+  const [boardW, boardH, boardD] = shape.board;
 
   const boardChassis = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(boardW, boardH, boardD)), bezelMat);
   boardChassis.castShadow = true;
@@ -917,7 +856,7 @@ export function createAgentStandMesh(
   hitMeshes.push(screenFace);
   hitMeshes.push(boardChassis);
 
-  if (!isMediaWall) {
+  if (kind === "device") {
     const hitProxyMat = trackMat(
       new THREE.MeshBasicMaterial({
         transparent: true,
@@ -948,15 +887,9 @@ export function createAgentStandMesh(
   let hovered = false;
 
   const applyHoverVisual = () => {
-    screenMat.emissiveIntensity = isMediaWall
-      ? hovered
-        ? 0.54
-        : 0.42
-      : hovered
-        ? 0.38
-        : 0.22;
+    screenMat.emissiveIntensity = hovered ? shape.glow.hovered : shape.glow.resting;
     accentMat.emissiveIntensity = hovered ? 0.56 : 0.26;
-    if (!isMediaWall) {
+    if (kind === "device") {
       boardPivot.position.y = hovered ? restY + 0.03 : restY;
     }
   };
@@ -966,6 +899,7 @@ export function createAgentStandMesh(
     hitMeshes,
     screenMesh: screenFace,
     kind,
+    repaint,
     setHitData(hit: AgentStandHitData) {
       applyHitData(hit);
     },
@@ -1137,7 +1071,7 @@ export function computeStandPositions(
       slots = [
         { dx: -innerX, dz: wingZ + dir * 0.12, inwardYaw: -0.26 },
         { dx: Math.min(maxOffsetX, 3.22), dz: wingZ - dir * 0.08, inwardYaw: 0.18 },
-        { dx: outerX, dz: wingZ + dir * 0.56, inwardYaw: 0.44 },
+        { dx: outerX, dz: wingZ + dir * 1.7, inwardYaw: 0.95 },
       ];
     }
   } else {
@@ -1154,7 +1088,7 @@ export function computeStandPositions(
       slots = [
         { dx: -sideX, dz: wingZ, inwardYaw: -0.28 },
         { dx: sideX, dz: wingZ - dir * 0.04, inwardYaw: 0.24 },
-        { dx: Math.min(maxOffsetX, 2.08), dz: wingZ + dir * 1.06, inwardYaw: 0.48 },
+        { dx: Math.min(maxOffsetX, 2.08), dz: wingZ, inwardYaw: 0.48 },
       ];
     }
   }
@@ -1164,13 +1098,14 @@ export function computeStandPositions(
   return kinds.map((kind, idx) => {
     const slot = slots[idx]!;
     const side = slot.dx >= 0 ? 1 : -1;
-    const isMedia = kind === "media";
-    const kindHalfW = (isMedia ? 1.92 : 0.66) * scale;
+    const { halfWidth, middle, camera } = SHAPES[kind];
+    const isWall = kind !== "device";
+    const kindHalfW = halfWidth * scale;
     let dx = slot.dx;
     let dz = slot.dz;
-    let yaw = isMedia ? side * 0.14 : slot.inwardYaw;
+    let yaw = isWall ? side * 0.14 : slot.inwardYaw;
 
-    if (isMedia) {
+    if (isWall) {
       const minClearDx = deskHalfW + kindHalfW + 0.55;
       const roomAllowableDx = Math.max(zw / 2 - kindHalfW - 0.15, isMain ? 5.9 : zw / 2 - 0.4);
       if (minClearDx <= roomAllowableDx) {
@@ -1189,8 +1124,8 @@ export function computeStandPositions(
     const x = cx + dx;
     const z = cz + dz;
     const rotationY = baseFaceRotY - dir * yaw;
-    const lookY = (isMedia ? 1.84 : 1.24) * scale;
-    const camDist = (isMedia ? 4.4 : 2.55) * scale;
+    const lookY = middle * scale;
+    const camDist = camera.distance * scale;
     const nx = Math.sin(rotationY);
     const nz = Math.cos(rotationY);
     return {
@@ -1203,7 +1138,7 @@ export function computeStandPositions(
       lookAt: { x, y: lookY, z },
       cameraPos: {
         x: x + nx * camDist,
-        y: (isMedia ? 2.15 : 1.54) * scale,
+        y: camera.height * scale,
         z: z + nz * camDist,
       },
     };
