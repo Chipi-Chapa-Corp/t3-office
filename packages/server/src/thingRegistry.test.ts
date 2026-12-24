@@ -145,6 +145,18 @@ describe("things people move", () => {
     expect(things.heldBy("ann")?.id).toBe("ball:one");
   });
 
+  it("are counted up one by one unless somebody holds them, and forget the score when they go home", () => {
+    const { things, after } = open(["ann"]);
+    const board = { ...put("street"), id: "tally:hoop" };
+    expect([1, 2, 3].map(() => things.count(board)?.step)).toEqual([1, 2, 3]);
+    things.take(board.id, "ann", false);
+    expect(things.count(board)).toBeNull();
+    things.put(board, "ann");
+    expect(things.count(board)?.step).toBe(4);
+    expect(after(ABANDONED_AFTER_MS)).toEqual([board.id]);
+    expect(things.count(board)?.step).toBe(1);
+  });
+
   it("wait for a holder who lost the connection, then go home", () => {
     const { things, after } = open(["bob"]);
     things.take(BICYCLE, "ann", true);
