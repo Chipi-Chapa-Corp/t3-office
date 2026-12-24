@@ -37,7 +37,7 @@ jobs:
         run: |
           tree=$(git rev-parse 'HEAD^{tree}')
           echo "tree=$tree" >>"$GITHUB_OUTPUT"
-          echo "deploy=$(git ls-tree HEAD Containerfile compose.yml .dockerignore scripts/ packages/server/src/supervisor.ts packages/server/src/handover.ts | grep -v '\.py$' | sha256sum | cut -c1-16)" >>"$GITHUB_OUTPUT"
+          echo "deploy=$(git ls-tree HEAD Containerfile compose.yml .dockerignore scripts/ packages/server/src/supervisor.ts packages/server/src/handover.ts packages/server/src/releases.ts | grep -v '\.py$' | sha256sum | cut -c1-16)" >>"$GITHUB_OUTPUT"
           if git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/builds/$tree"; then
             echo "published=true" >>"$GITHUB_OUTPUT"
           fi
