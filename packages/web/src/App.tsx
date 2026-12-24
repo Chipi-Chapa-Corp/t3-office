@@ -123,6 +123,7 @@ import { preloadOfficeModels } from "./lib/modelLoader.ts";
 import { isRealtimeMatchPayload, MatchLink } from "./lib/matchLink.ts";
 import { toggleReadAloud } from "./lib/readAloud.ts";
 import { reachLaunchStage, takeLaunchTimings } from "./lib/launchTimings.ts";
+import { recallVisit, rememberVisit } from "./lib/lastVisit.ts";
 import { joinMessage, RoomClient } from "./lib/roomClient.ts";
 import { refineClockOffset } from "./lib/serverClock.ts";
 import { type AudioMixerVolumes, OfficeSoundEngine } from "./lib/soundEngine.ts";
@@ -292,6 +293,7 @@ export function App() {
   const [identity, setIdentity] = useState<RoomIdentity | null>(null);
   const [nameInput, setNameInput] = useState("");
   const [selfId, setSelfId] = useState<string | null>(null);
+  const [lastVisit] = useState(() => (identityProvider.rememberedIdentity() ? recallVisit() : null));
   const [selfActiveZoneId, setSelfActiveZoneId] = useState<string | null>(null);
   const [activeZoneOccupants, setActiveZoneOccupants] = useState(0);
   const [roomName, setRoomName] = useState("T3 Office");
@@ -2373,6 +2375,12 @@ export function App() {
     />
   );
 
+  const currentOffice = useMemo(() => ({ layout, layoutKey, furniture }), [layout, layoutKey, furniture]);
+  const shownOffice = selfId === null && lastVisit ? lastVisit : currentOffice;
+  useEffect(() => {
+    if (joined) rememberVisit(currentOffice);
+  }, [joined, currentOffice]);
+
   const blockedByJoinModal =
     Boolean(authLoginPrompt) ||
     Boolean(identityFailed) ||
@@ -2386,8 +2394,8 @@ export function App() {
             <OfficeScene3D
               key={artstyle.isChosen ? "experimental" : "classic"}
               experiment={artstyle.experiment}
-              layout={layout}
-              layoutKey={layoutKey}
+              layout={shownOffice.layout}
+              layoutKey={shownOffice.layoutKey}
               covered={!joined && !blockedByJoinModal}
               avatarStore={avatarStore}
               soundEngine={soundEngine}
@@ -2397,7 +2405,7 @@ export function App() {
               isSelfTalking={isSelfSpeaking}
               walkTarget={walkTarget}
               smokePuffs={smokePuffs}
-              furniture={furniture}
+              furniture={shownOffice.furniture}
               furnitureInteractions={furnitureInteractions}
               thrownFurnitureEvents={thrownFurnitureEvents}
               thrownAgentEvents={thrownAgentEvents}

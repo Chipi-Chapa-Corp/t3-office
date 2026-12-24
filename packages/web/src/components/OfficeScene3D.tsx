@@ -2652,7 +2652,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     if (!scene || !renderer) return;
     if (!getModelLoadProgress().done) return;
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    if (prevLayoutRef.current) {
+    if (prevLayoutRef.current && localPosRef.current) {
       launchSettledRoomDeparture(prevLayoutRef.current, props.layout, maxAniso);
       launchNewZoneArrivals(prevLayoutRef.current, props.layout);
       const isFrozen =
