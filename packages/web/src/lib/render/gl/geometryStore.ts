@@ -141,10 +141,16 @@ export class GeometryStore {
       gl.bindBuffer(target, buffer.handle);
       return buffer;
     }
-    const { array, version, usage } = storage;
+    const { array, version, usage, updateRanges } = storage;
     buffer = { handle: gl.createBuffer(), type: elementType(gl, array), storage, version };
     gl.bindBuffer(target, buffer.handle);
-    gl.bufferData(target, array, usage);
+    if (updateRanges.length === 0) gl.bufferData(target, array, usage);
+    else {
+      gl.bufferData(target, array.byteLength, usage);
+      const start = Math.min(...updateRanges.map((range) => range.start));
+      const end = Math.max(...updateRanges.map((range) => range.start + range.count));
+      gl.bufferSubData(target, start * array.BYTES_PER_ELEMENT, array, start, end - start);
+    }
     storage.clearUpdateRanges();
     this.#buffers.set(storage, buffer);
     return buffer;
