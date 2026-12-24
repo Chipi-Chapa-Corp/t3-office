@@ -1,10 +1,10 @@
 import { type Lead, type MovingPose, drive } from "../../driving.ts";
 import type { Collider } from "@t3-office/protocol";
 import type { Quad } from "../plan.ts";
-import { Detours, mustWait, roomToWait } from "./detours.ts";
+import { Detours, findStrays, mustWait, roomToWait, strays } from "./detours.ts";
 import { CrossingWatch, findHazards, findSpans, type Hazard, type Span, toHazards } from "./hazards.ts";
 import type { Route } from "./route.ts";
-import { advance, asideFor, type Build, findTraffic, isBarred, isStanding, lookAround, type Mover } from "./rules.ts";
+import { advance, asideFor, type Build, findTraffic, isBarred, isStanding, lookAround, mayPullOut, type Mover } from "./rules.ts";
 import type { Roster, VehicleName } from "./services.ts";
 import type { BayName, Streets } from "./streets.ts";
 import { PERIOD, type Reading, Recording } from "./timetable.ts";
@@ -75,6 +75,18 @@ export class LiveStreets {
     this.driven = this.#roster.vehicles.map(({ name, build }): Driven => ({ name, build, mover: null, trip: -1, isLate: false, braking: 0, aside: 0, isPassing: false }));
   }
 
+  get isUpToDate(): boolean {
+    return this.#recordings !== null && this.#time >= this.#clock;
+  }
+
+  routeOf(trip: number): Route {
+    return this.#roster.services[trip]!.route;
+  }
+
+  runOf(trip: number): number {
+    return Math.floor((this.#time - this.#roster.services[trip]!.at) / PERIOD);
+  }
+
   visit(bay: BayName): Visit | null {
     const trip = this.#roster.services.findIndex(({ route }) => route.segments.some(({ id }) => id.startsWith(`${bay}=`)));
     const recording = this.#recordings?.[trip];
@@ -118,6 +130,7 @@ export class LiveStreets {
     this.#seat(recordings, false);
     const running = this.driven.filter((vehicle): vehicle is Occupied => vehicle.mover !== null);
     const movers = running.map(({ mover }) => mover);
+    const astray = running.filter(strays).map(({ mover }) => mover);
     const late = running.filter(({ isLate }) => isLate).map(({ mover }) => mover);
     for (const vehicle of running) {
       const { mover, trip } = vehicle;
@@ -132,7 +145,10 @@ export class LiveStreets {
       const isClear = detour !== null && (vehicle.isPassing || !mustWait(detour, mover, movers));
       vehicle.isPassing = isClear && detour.share > 0;
       if (detour && !isClear) leads.push({ room: Math.max(0, roomToWait(detour)), speed: 0 });
+      leads.push(...findStrays(mover, astray));
+      if (detour) leads.push(...findTraffic(mover, movers.filter(({ build }) => build.hugsKerb), false));
       if (late.length > 0) leads.push(...findTraffic(mover, late), ...isBarred(this.#streets, mover, late));
+      if (isStanding(mover) && mover.route.calls[mover.called]!.isAside && !mayPullOut(mover, late)) leads.push({ room: 0, speed: 0 });
       const isHeld = isOver || (leads.length > 0 && isHeldBack(mover, reading, leads, dt));
       vehicle.isLate ||= isHeld && !isOver;
       if (vehicle.isLate) {

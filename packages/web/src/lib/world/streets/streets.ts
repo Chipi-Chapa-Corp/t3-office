@@ -51,10 +51,12 @@ export interface Handling {
   readonly swing: number;
   readonly right: number;
   readonly left: number;
+  readonly berth: number;
 }
 
-export const CAR_HANDLING: Handling = { aside: 0, swing: 0.75, right: 3.4, left: 5.2 };
-export const BICYCLE_HANDLING: Handling = { aside: -0.95, swing: 0.45, right: 2.2, left: 5.2 };
+export const CAR_HANDLING: Handling = { aside: 0, swing: 0.75, right: 3.4, left: 5.2, berth: 0.55 };
+export const TRAM_HANDLING: Handling = { ...CAR_HANDLING, berth: 0.2 };
+export const BICYCLE_HANDLING: Handling = { aside: -0.95, swing: 0.45, right: 2.2, left: 5.2, berth: 0.55 };
 
 export function laneYaw({ axis, direction }: Lane): number {
   return axis === "x" ? (direction * Math.PI) / 2 : direction === 1 ? 0 : Math.PI;

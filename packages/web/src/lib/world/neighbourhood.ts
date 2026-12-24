@@ -12,7 +12,7 @@ import type { Garden } from "./gardener.ts";
 import { OfficePlan } from "./officePlan.ts";
 import { type Footprint, frameCity, Place } from "./place.ts";
 import { collideProps, openColliders } from "./solids.ts";
-import { type TownSeat, TownSeats } from "./seats.ts";
+import { type Carrier, type TownSeat, TownSeats } from "./seats.ts";
 import { Shops } from "./shops.ts";
 import { Sways } from "./sways.ts";
 import type { PackedSurface } from "./surfaceBuilder.ts";
@@ -46,6 +46,7 @@ export class Neighbourhood extends Place<Shops> {
   readonly outline: string;
   readonly flow: Traffic;
   readonly seats: TownSeats;
+  readonly carriers: readonly Carrier[];
   readonly sways: Sways;
   readonly life: ParkLife;
   readonly fireflies: Fireflies;
@@ -73,6 +74,7 @@ export class Neighbourhood extends Place<Shops> {
     this.goals = goalsOn(outdoors, this.garden.pond);
     this.#things = [...this.outdoorThings, ...this.shops.wares];
     this.seats = new TownSeats([...outdoors, ...fittings.flat().map(({ placement }) => placement)]);
+    this.carriers = [this.flow.trams];
     this.sways = new Sways(outdoors);
     this.life = new ParkLife(this.garden);
     this.fireflies = new Fireflies(this.plan.garden, this.garden.shaggy, GROUND_Y);
@@ -92,9 +94,21 @@ export class Neighbourhood extends Place<Shops> {
     return this.flow.cars;
   }
 
+  carrierOf(id: string): Carrier | null {
+    return this.carriers.find((carrier) => carrier.isAboard(id)) ?? null;
+  }
+
+  seatOf(id: string): TownSeat | null {
+    return this.seats.get(id) ?? this.carrierOf(id)?.seatAt(id) ?? null;
+  }
+
   seatNear(x: number, z: number, angle: number, isTaken: (id: string) => boolean): TownSeat | null {
     if (this.office.isIndoor(x, z)) return null;
     const room = this.shops.roomAt(x, z);
+    for (const carrier of this.carriers) {
+      const seat = carrier.seatNear([x, z], isTaken);
+      if (seat) return seat;
+    }
     return this.seats.nearest(x, z, angle, (seat) => !isTaken(seat.id) && this.shops.roomAt(seat.x, seat.z) === room);
   }
 
