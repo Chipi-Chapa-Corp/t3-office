@@ -524,6 +524,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (!sceneReady) return;
     const unlockOnGesture = () => {
       soundEngine.unlock();
     };
@@ -535,7 +536,7 @@ export function App() {
       window.removeEventListener("keydown", unlockOnGesture, true);
       soundEngine.dispose();
     };
-  }, [soundEngine]);
+  }, [soundEngine, sceneReady]);
 
   useEffect(() => {
     const playingJukebox = furniture.find((item) => item.kind === "jukebox" && (item.lit ?? true));

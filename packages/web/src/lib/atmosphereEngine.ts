@@ -502,7 +502,10 @@ export function createProductionAtmospherePipeline(
       renderer.compile(group, camera, renderScene);
       group.children = [...shadowForms(drawables)];
       renderer.setRenderTarget(composer.readBuffer);
+      const { fog } = renderScene;
+      renderScene.fog = null;
       renderer.compile(group, camera, renderScene);
+      renderScene.fog = fog;
       return whenProgramsReady(renderer);
     },
     dispose() {
