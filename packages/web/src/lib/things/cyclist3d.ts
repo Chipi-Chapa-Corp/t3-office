@@ -7,11 +7,13 @@ import type { Rider, RideStep } from "./rider.ts";
 import { AT_REST, type Seat, type ThingMotion } from "./thing.ts";
 
 const DEEPEST_LEAN = 0.52;
-const WIDEST_STEER = 0.75;
+const WIDEST_STEER = 0.6;
 const SETTLE = 9;
 const SLOWEST = 0.4;
 const COASTING = -1.2;
 const BACK = 0.24;
+const REACHES = 0.4;
+const SHOULDERS_TURN = 0.8;
 const LEVEL_HEAD = 0.8;
 const BALL_OF_FOOT = 0.085;
 const PEDAL_HALF = 0.011;
@@ -22,6 +24,7 @@ const RIGHT = new THREE.Vector3(1, 0, 0);
 
 const target = new THREE.Vector3();
 const bar = { palm: new THREE.Vector3(), fingers: new THREE.Vector3() };
+const steering = new THREE.Vector3();
 const swivel = new THREE.Quaternion();
 const undo = new THREE.Matrix4();
 const turn = new THREE.Euler(0, 0, 0, "YXZ");
@@ -70,7 +73,7 @@ export class Cyclist implements Rider {
   pose(): void {
     const { gait, legs, arms, scale } = this.#body;
     const { root, bodyPivot, spine, neck, head } = gait;
-    const { hip, grips, crank, crankLength, pedalSpread } = this.#seat;
+    const { hip, grips, steering: [low, high], crank, crankLength, pedalSpread } = this.#seat;
     const hipHeight = legs[0].hip.position.y;
     turn.set(this.#slope, this.#yaw, -this.#lean);
     bodyPivot.quaternion.setFromEuler(turn);
@@ -93,13 +96,16 @@ export class Cyclist implements Rider {
       leg.ankle.quaternion.copy(leg.hip.quaternion).multiply(leg.knee.quaternion).invert().multiply(swivel.setFromAxisAngle(RIGHT, toes));
     });
 
-    turnAbout(spine, hipHeight, BACK, 0, 0);
-    turnAbout(neck, head.position.y, -BACK * LEVEL_HEAD, this.#steer * 0.5, this.#lean * LEVEL_HEAD);
+    const back = BACK + Math.abs(this.#steer) * REACHES;
+    turnAbout(spine, hipHeight, back, this.#steer * SHOULDERS_TURN, 0);
+    turnAbout(neck, head.position.y, -back * LEVEL_HEAD, this.#steer * (0.5 - SHOULDERS_TURN), this.#lean * LEVEL_HEAD);
     spine.updateMatrix();
     undo.copy(spine.matrix).invert();
+    steering.set(0, high[1] - low[1], high[0] - low[0]).normalize();
     SIDES.forEach((side, i) => {
       const [forward, height, spread] = grips;
-      fromBicycle(side * spread * Math.cos(this.#steer), height, forward - side * spread * Math.sin(this.#steer));
+      target.set(side * spread, height - low[1], forward - low[0]).applyAxisAngle(steering, this.#steer);
+      fromBicycle(target.x, target.y + low[1], target.z + low[0]);
       target.applyMatrix4(undo).sub(arms[i]!.shoulder.position);
       graspWithArm(arms[i]!, side, { at: target, palm: bar.palm.set(0, -1, 0).transformDirection(undo), fingers: bar.fingers.set(Math.sin(this.#steer), 0, Math.cos(this.#steer)).transformDirection(undo) });
       foldFingers(arms[i]!, side, ROUND_THE_BAR);

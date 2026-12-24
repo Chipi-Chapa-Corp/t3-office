@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { Actor } from "../people/testing/actor.ts";
+import { type Act, Actor } from "../people/testing/actor.ts";
 import { Doll } from "../people/testing/doll.ts";
 import { LOOKS } from "../people/testing/looks.ts";
 import { KINDS, carveThings } from "./catalog.ts";
@@ -9,7 +9,8 @@ import type { ThingSpec } from "./thing.ts";
 const DEEPEST = 0.01;
 const FARTHEST = 0.012;
 const SETTLED = 1.6;
-const PACES = [0, 3] as const;
+const ACTS: readonly Act[] = [{ pace: 0 }, { pace: 3 }];
+const TURNING: Act = { pace: 3, turning: 1.6 };
 
 const EXCUSED: readonly { readonly what: RegExp; readonly upTo: number; readonly because: string }[] = [
   { what: /^\S*(guitar|dreadnought|ukulele) used by \w+: right hand off/, upTo: 0.04, because: "it strums above the strings" },
@@ -19,7 +20,7 @@ const EXCUSED: readonly { readonly what: RegExp; readonly upTo: number; readonly
   { what: /^(ukulele|chalk) .*hand inside/, upTo: 0.013, because: "the fist does not close as tightly as it is thin" },
   { what: /^popcorn .*: left hand off/, upTo: 0.08, because: "it reaches for the popcorn and brings it to the mouth" },
   { what: /^tomato used .*: right hand off/, upTo: 0.023, because: "the bites are gone and the hand stays where it was" },
-  { what: /^bicycle used .*: (legs|hem) inside/, upTo: 0.055, because: "the saddle is between the legs, riding gets its own fix" },
+  { what: /^bicycle used .*: (legs|hem) inside/, upTo: 0.035, because: "the thighs and the skirt close round the saddle" },
 ];
 
 const carving = carveThings();
@@ -47,19 +48,19 @@ function limitOf(name: string): number {
 function worstOf(kind: string, spec: ThingSpec): Map<string, number> {
   const worst = new Map<string, number>();
   const note = (name: string, depth: number) => worst.set(name, Math.max(depth, worst.get(name) ?? 0));
-  for (const [dress, look] of Object.entries(LOOKS)) for (const isUsed of isEverUsed(spec) ? [false, true] : [false]) for (const pace of PACES) {
+  for (const [dress, look] of Object.entries(LOOKS)) for (const isUsed of isEverUsed(spec) ? [false, true] : [false]) for (const act of isUsed && spec.use.type === "ride" ? [...ACTS, TURNING] : ACTS) {
     const actor = new Actor(look);
     const doll = new Doll(look, actor.skeleton);
     const id = actor.hold(kind, isUsed, isUsed ? 1 : 0);
     let frame = 0;
-    for (const time of actor.play({ pace }, SETTLED + (pace ? 0.4 : 0.03))) {
+    for (const time of actor.play(act, SETTLED + (act.pace ? 0.4 : 0.03))) {
       if (time < SETTLED || (frame += 1) % 5 !== 1) continue;
       const { matrix, motion } = actor.bearers.carriageOf("me", id)!;
       const shown = spec.pieces(motion).flatMap(({ asset, matrix: offset }) => (offset ? [{ solid: solidFor(asset), place: matrix.clone().multiply(offset) }] : []));
       const doing = `${kind} ${isUsed ? "used" : "carried"} by ${dress}`;
       for (const { solid, place } of shown) for (const { limb, side, depth } of cutsBetween(solid, place, actor.body, doll)) note(`${doing}: ${side && `${side} `}${limb} inside`, depth);
       handsOn(spec, isUsed).forEach((isOn, i) => {
-        if (isOn && !(spec.dribble && pace)) note(`${doing}: ${i ? "left" : "right"} hand off`, Math.min(...shown.map(({ solid, place }) => gapBetween(solid, place, actor.body, i as 0 | 1))));
+        if (isOn && !(spec.dribble && act.pace)) note(`${doing}: ${i ? "left" : "right"} hand off`, Math.min(...shown.map(({ solid, place }) => gapBetween(solid, place, actor.body, i as 0 | 1))));
       });
     }
   }

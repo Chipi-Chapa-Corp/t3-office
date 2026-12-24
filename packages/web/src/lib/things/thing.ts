@@ -73,6 +73,7 @@ export interface Dribble {
 export interface Seat {
   readonly hip: readonly [number, number];
   readonly grips: Vec;
+  readonly steering: readonly [low: readonly [number, number], high: readonly [number, number]];
   readonly lamp: Vec;
   readonly crank: readonly [number, number];
   readonly crankLength: number;
