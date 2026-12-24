@@ -1,4 +1,4 @@
-import type { Wash } from "./venue.ts";
+import type { Wash } from "./room.ts";
 
 export const MOST_IN_A_DRUM = 6;
 export const MOST_SPOONS = 4;

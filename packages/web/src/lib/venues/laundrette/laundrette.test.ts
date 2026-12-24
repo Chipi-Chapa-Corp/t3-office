@@ -4,7 +4,7 @@ import { EMPTY_DRUM, MOST_IN_A_DRUM, MOST_SPOONS, pourSoap, putIn, readDrum, sta
 import { DYES, dyedTogether } from "./dye.ts";
 import { MODELS } from "./models.ts";
 import { INSIDE, PORTHOLES, ROOM } from "./sizes.ts";
-import { furnish, moving, type Wash } from "./venue.ts";
+import { furnish, moving, type Wash } from "./room.ts";
 import { CYCLE, drumAngle, foamAt, phaseAt, pressAt, rattleAt } from "./washCycle.ts";
 
 const STEP = 1 / 60;

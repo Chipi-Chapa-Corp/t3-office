@@ -1,6 +1,6 @@
 import { DYES, dyedTogether } from "./dye.ts";
 import { CORAL, SAGE } from "./palette.ts";
-import type { Piece } from "./piece.ts";
+import type { Piece } from "../venue.ts";
 import { BAR, DOORWAY, INSIDE, LINES, PORTHOLES, RAIL, ROOM, STAND, WASHERS, WHEEL } from "./sizes.ts";
 import { CYCLE, drumAngle, foamAt, phaseAt, pressAt, rattleAt } from "./washCycle.ts";
 import type { Vec } from "../../world/sculptor.ts";
