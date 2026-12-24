@@ -14,6 +14,8 @@ const STANDS: readonly Stand[] = [
   [["bucket_buttons", "bucket_pale_roses", "bucket_daisies", "bucket_asters"], ["bucket_ranunculus", "bucket_dark_tulips", "bucket_red_roses", "bucket_buttons"], ["bucket_eucalyptus", "bucket_gypsophila", "bucket_larkspur", null]],
 ];
 
+export const ON_THE_STEPS: ReadonlySet<string> = new Set(STANDS.flat(2).flatMap((asset) => asset ?? []));
+
 export function bucketsOn(stand: Placement, nth: number): Placement[] {
   if (stand.asset !== "flower_steps") return [];
   return STANDS[nth % STANDS.length]!.flatMap((row, level) =>
