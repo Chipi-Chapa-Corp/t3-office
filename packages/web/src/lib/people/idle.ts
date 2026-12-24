@@ -3,7 +3,7 @@ import type { Posture } from "../bodySway3d.ts";
 import type { BearerBody } from "../things/bearerBody.ts";
 import type { Vec } from "../world/sculptor.ts";
 import { type Body, EYE_HEIGHT, SIDES, type Side, shapeBody } from "./anatomy.ts";
-import { type ArmPose, poseArm, relaxFingers } from "./armPose.ts";
+import { type ArmPose, RELAXED, poseArm, relaxFingers } from "./armPose.ts";
 import { smooth } from "./form.ts";
 
 type Habit = "lookAround" | "shiftWeight" | "pockets" | "straps" | "glasses" | "hat" | "stretch";
@@ -50,21 +50,22 @@ export function momentOf(identity: string, look: Look, seconds: number): Moment 
   return since < 0 || since > LASTS[habit] ? null : { habit, side: chance() < 0.5 ? -1 : 1, since };
 }
 
-const BESIDE = { elbowOut: 0.35, palm: null, fold: 0 } as const;
+const BESIDE = { ...RELAXED, elbowOut: 0.35 } as const;
+const PINCHING = { ...RELAXED, on: "head", elbowOut: 0.15, fold: 0.45 } as const;
 const HAT_EDGE: Readonly<Record<Look["hat"], Vec>> = { none: [0, 0, 0], beanie: [0.128, 0.15, 0.1], cap: [0.084, 0.168, 0.212], bucket: [0.134, 0.13, 0.13], straw: [0.155, 0.15, 0.165] };
 
 function armPoseOf({ habit, side, since }: Moment, body: Body, arm: Side): ArmPose | null {
   const { look } = body;
   const cloth = look.outer === "none" ? 0.02 : 0.034;
-  if (habit === "pockets") return { ...BESIDE, on: "spine", at: body.torso(0.905, cloth - 0.028, arm * 0.72) };
-  if (habit === "straps") return { ...BESIDE, on: "spine", at: body.torso(1.13, cloth + 0.03, arm * 0.62), fold: 0.8 };
-  if (habit === "stretch") return { ...BESIDE, on: "spine", at: [arm * 0.13, 1.86, -0.05] };
+  if (habit === "pockets") return { ...BESIDE, at: body.torso(0.905, cloth - 0.028, arm * 0.72) };
+  if (habit === "straps") return { ...BESIDE, at: body.torso(1.13, cloth + 0.03, arm * 0.62), fold: 0.8 };
+  if (habit === "stretch") return { ...BESIDE, at: [arm * 0.13, 1.86, -0.05] };
   if (arm !== side) return null;
   const nudge = 0.008 * Math.sin(since * 7);
-  if (habit === "glasses") return { on: "head", at: [arm * 0.112, EYE_HEIGHT - 0.04 + nudge, 0.142], elbowOut: 0.15, palm: null, fold: 0.45 };
+  if (habit === "glasses") return { ...PINCHING, at: [arm * 0.112, EYE_HEIGHT - 0.04 + nudge, 0.142] };
   if (habit !== "hat") return null;
   const [x, y, z] = HAT_EDGE[look.hat];
-  return { on: "head", at: [arm * x, y + nudge, z], elbowOut: 0.15, palm: null, fold: 0.45 };
+  return { ...PINCHING, at: [arm * x, y + nudge, z] };
 }
 
 const AT_REST: Idling = { aside: 0, arch: 0, turn: 0, tilt: 0 };
@@ -118,7 +119,7 @@ export class Idle {
     if (!this.#moment) return;
     for (const side of SIDES) {
       const pose = armPoseOf(this.#moment, this.#body, side);
-      if (pose) poseArm(body, side, pose, this.#share);
+      if (pose) poseArm(body, side, pose, this.#share, null);
     }
   }
 }

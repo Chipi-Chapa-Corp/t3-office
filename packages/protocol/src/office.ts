@@ -429,9 +429,11 @@ export type FurnitureKind = z.infer<typeof FurnitureKindSchema>;
 export const VehicleKindSchema = z.enum(["rollerblades", "skateboard", "scooter"]);
 export type VehicleKind = z.infer<typeof VehicleKindSchema>;
 
-export const GestureSchema = z.enum(["wave", "clap", "highFive"]);
+export const GestureSchema = z.enum(["wave", "clap", "highFive", "thumbsUp"]);
 export type Gesture = z.infer<typeof GestureSchema>;
 export const HAND_WAITS_MS = 8_000;
+export const StanceSchema = z.enum(["dance", "floor"]);
+export type Stance = z.infer<typeof StanceSchema>;
 
 export const VEHICLE_TRICKS: Record<VehicleKind, readonly string[]> = {
   rollerblades: ["backflip_360", "tornado_spin", "moonwalk_glide", "splits_jump"],
@@ -643,6 +645,7 @@ export const AvatarStateSchema = z.object({
   sittingOnId: z.string().nullable().default(null),
   seatSlot: z.number().int().nonnegative().nullable().default(null),
   seatRotation: z.number().nullable().default(null),
+  stance: StanceSchema.nullable().default(null),
   carriedFurnitureKind: FurnitureKindSchema.nullable().default(null),
   carriedAgentZoneId: z.string().nullable().default(null),
   heldSprayColor: z.string().nullable().default(null),
@@ -686,6 +689,13 @@ export const LaunchTimingsSchema = z.object({
     .max(20),
 });
 export type LaunchTimings = z.infer<typeof LaunchTimingsSchema>;
+
+export const PageFaultSchema = z.object({
+  what: z.string().max(160),
+  log: z.string().max(2000),
+  renderer: z.string().max(160),
+});
+export type PageFault = z.infer<typeof PageFaultSchema>;
 
 export const ClientMessageSchema = z.discriminatedUnion("type", [
   TakeThingSchema,
@@ -796,6 +806,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("gesture"),
     gesture: GestureSchema,
+  }),
+  z.object({
+    type: z.literal("take_stance"),
+    stance: StanceSchema,
   }),
   z.object({
     type: z.literal("vehicle_crash"),

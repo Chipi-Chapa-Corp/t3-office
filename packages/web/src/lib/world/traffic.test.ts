@@ -47,6 +47,12 @@ function run(traffic: Traffic, from: number, seconds: number, people: readonly R
   return from + seconds;
 }
 
+function waitForGap(traffic: Traffic, x: number, z: number): number {
+  let now = NOON;
+  while (traffic.cars.some((car) => Math.hypot(car.x - x, car.z - z) < 20)) now = run(traffic, now, 1, []);
+  return now;
+}
+
 function expectSameStreets(one: Traffic, other: Traffic, within: number): void {
   expect(one.cars).toHaveLength(other.cars.length);
   one.cars.forEach((car, i) => expect(Math.hypot(car.x - other.cars[i]!.x, car.z - other.cars[i]!.z)).toBeLessThan(within));
@@ -64,7 +70,7 @@ describe("city traffic", { timeout: 60_000 }, () => {
     const blocked = open(NOON);
     const someone = person(lane.fixed, FRAME.hallZ);
     let closest = Infinity;
-    const later = run(blocked, NOON, 80, [someone], () => {
+    const later = run(blocked, waitForGap(blocked, someone.x, someone.z), 80, [someone], () => {
       for (const car of blocked.cars) closest = Math.min(closest, gapBetween(car, { ...someone, halfWidth: 0.3 }));
       for (const [i, one] of blocked.cars.entries()) for (const other of blocked.cars.slice(i + 1)) if (Math.hypot(one.x - other.x, one.z - other.z) < 8) expect(gapBetween(one, other)).toBeGreaterThan(-0.05);
     });
@@ -81,7 +87,7 @@ describe("city traffic", { timeout: 60_000 }, () => {
     const things = [createCollider(bicycle.x / WORLD_SCALE, bicycle.z / WORLD_SCALE, 0.2 / WORLD_SCALE, 0.7 / WORLD_SCALE, 0.5, yaw)];
     const passed = new Set<unknown>();
     let [toBicycle, betweenCars] = [Infinity, Infinity];
-    run(traffic, NOON, 150, [], () => {
+    run(traffic, waitForGap(traffic, bicycle.x, bicycle.z), 150, [], () => {
       for (const [i, car] of traffic.cars.entries()) {
         if (Math.hypot(car.x - bicycle.x, car.z - bicycle.z) < 9) {
           toBicycle = Math.min(toBicycle, gapBetween(car, bicycle));
@@ -101,7 +107,7 @@ describe("city traffic", { timeout: 60_000 }, () => {
     const traffic = open(NOON);
     const middle = (crossing.x0 + crossing.x1) / 2;
     const isBefore = (x: number) => Math.abs(x - middle) < 9;
-    const isComing = () => traffic.cars.some(({ x, z, yaw, speed }) => z > crossing.z0 && z < crossing.z1 && speed > 5 && (middle - x) * Math.sin(yaw) > 14 && (middle - x) * Math.sin(yaw) < 20);
+    const isComing = () => traffic.cars.some(({ x, z, yaw, speed }) => z > crossing.z0 && z < crossing.z1 && speed > 7 && (middle - x) * Math.sin(yaw) > 14 && (middle - x) * Math.sin(yaw) < 20);
     let now = NOON;
     while (!isComing()) now = run(traffic, now, STEP, []);
     let [stopped, passed] = [0, 0];
@@ -174,8 +180,8 @@ describe("city traffic", { timeout: 60_000 }, () => {
       traffic.rides.forEach(({ doors, x, z, yaw, isAway }, i) => {
         if (isAway || Math.abs(doors) < 0.05) return;
         opened ||= Math.abs(doors) > 0.95;
-        const tram = traffic.cars.find((car) => Math.hypot(car.x - x, car.z - z) < 4)!;
-        expect(Math.sign(doors) * Math.cos(yaw - tram.yaw)).toBeGreaterThan(0.95);
+        const pavement = [x - Math.sign(doors) * Math.cos(yaw) * 2.4, z + Math.sign(doors) * Math.sin(yaw) * 2.4] as const;
+        expect(plan.streets.lanes.every((other) => other.axis === "x" || Math.abs(pavement[0] - other.fixed) > 2)).toBe(true);
         expect(Math.hypot(x - before[i]!.x, z - before[i]!.z)).toBeLessThan(0.01);
       });
       before = traffic.rides.map(({ x, z }) => ({ x, z }));

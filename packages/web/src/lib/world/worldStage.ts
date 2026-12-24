@@ -161,7 +161,7 @@ export class WorldStage {
     this.#exterior!.street?.clearSight(this.#camera.position, frame.focus);
     const dt = Math.max(0, frame.timeSec - this.#seenAt);
     this.#footfall.update(frame.walkers, frame.focus, dt);
-    this.#exterior!.songbirds?.update(frame.walkers, this.#camera, dt);
+    this.#exterior!.songbirds?.update(frame.walkers, this.#camera, frame.focus, dt);
     this.#seenAt = frame.timeSec;
     shineLamps(frame.things.lamps(), frame.focus);
     const { shops } = frame.place;
