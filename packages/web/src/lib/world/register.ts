@@ -133,6 +133,7 @@ export const REGISTER: Readonly<Record<Exclude<ModelName, Answered | Plant | Veh
   mushrooms: "owes take",
   office_sign: "built in",
   palm_pot: "grown",
+  paper_blind: "built in",
   parasol: "owes use",
   pavement_menu: "take",
   petal_drift: "grown",

@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type Dispatch,
   type RefObject,
@@ -56,6 +57,7 @@ import {
   type JanitorState,
   type MinigameLeaderboard,
   type OfficeLayout,
+  type OfficeRoom,
   type OfficeZone,
   type PlacedFurniture,
   type RoomIdentity,
@@ -80,6 +82,7 @@ import {
 import { ConsentSwitch, AgentSpeechControl } from "./components/AgentSpeechControl.tsx";
 import { BuildDock } from "./components/BuildDock.tsx";
 import { ProjectPicker } from "./components/ChoiceDialog.tsx";
+import type { BoardReader } from "./components/WhiteboardDesk.tsx";
 import { type GestureChoice, GestureMenu } from "./components/GestureMenu.tsx";
 import { LookButton } from "./components/LookButton.tsx";
 import { ProviderLogo } from "./components/ProviderLogos.tsx";
@@ -109,6 +112,7 @@ import {
 } from "./components/OfficeScene3D.tsx";
 import { AvatarStore } from "./lib/avatarStore.ts";
 import { ArcadeStore } from "./lib/arcade/arcadeStore.ts";
+import { BoardStore } from "./lib/whiteboard/boardStore.ts";
 import { BenchStore } from "./lib/benchStore.ts";
 import { LAST_RIDE_KEY, rideOf, rideUnderFeet } from "./lib/things/ownRide.ts";
 import { ThingStore } from "./lib/things/thingStore.ts";
@@ -157,6 +161,7 @@ const MiniGameQTE = lazy(() =>
 const MediaLightbox = lazy(() =>
   import("./components/RoomMediaWall.tsx").then((m) => ({ default: m.MediaLightbox })),
 );
+const WhiteboardDesk = lazy(() => import("./components/WhiteboardDesk.tsx").then((m) => ({ default: m.WhiteboardDesk })));
 const Wardrobe = lazy(() => import("./components/Wardrobe.tsx").then((m) => ({ default: m.Wardrobe })));
 const EMPTY_LAYOUT: OfficeLayout = {
   width: 1240,
@@ -191,6 +196,7 @@ const STORAGE_RUNTIME_MODE_KEY = "t3-office:default-runtime-mode";
 const STORAGE_INTERACTION_MODE_KEY = "t3-office:default-interaction-mode";
 const EMPTY_MESSAGES: readonly T3Message[] = [];
 const EMPTY_ACTIVITY: readonly T3ActivityItem[] = [];
+const boardPicture = (base64: string): UploadAttachmentInput => ({ name: "whiteboard.png", mimeType: "image/png", base64 });
 const EMPTY_ATTACHMENTS: readonly UploadAttachmentInput[] = [];
 const VALID_RUNTIME_MODES = new Set<T3RuntimeMode>([
   "approval-required",
@@ -282,6 +288,8 @@ function deriveRoomTitle(text: string): string {
 
 export function App() {
   const avatarStore = useMemo(() => new AvatarStore(), []);
+  const boardStore = useMemo(() => new BoardStore((request) => clientRef.current?.send(request)), []);
+  const [openBoard, setOpenBoard] = useState<string | null>(null);
   const serverClockOffsetRef = useRef(0);
   const thingStore = useMemo(() => new ThingStore(() => Date.now() + serverClockOffsetRef.current), []);
   const arcadeStore = useMemo(() => new ArcadeStore((request) => clientRef.current?.send(request)), []);
@@ -447,7 +455,7 @@ export function App() {
 
   useLiveUpdate(
     frontendBuild,
-    Boolean(activeMiniGame || activeStand || mediaLightbox || walkTarget) ||
+    Boolean(activeMiniGame || openBoard || activeStand || mediaLightbox || walkTarget) ||
       showHostModal ||
       recording ||
       holdingDrinkBtn,
@@ -737,6 +745,7 @@ export function App() {
           avatarStore.setAll(msg.avatars);
           thingStore.setAll(msg.things);
           arcadeStore.setAll(msg.runs, msg.champions);
+          boardStore.join(msg.selfId);
           benchStore.setAll(msg.benches, msg.selfId);
           syncUiFromAvatarStore();
           setNewToWardrobe(msg.isNewToWardrobe);
@@ -765,6 +774,10 @@ export function App() {
         }
         if (msg.type === "run_started" || msg.type === "run_played" || msg.type === "champions_changed") {
           arcadeStore.hear(msg);
+          return;
+        }
+        if (msg.type === "board_shown" || msg.type === "line_drawn" || msg.type === "board_written" || msg.type === "mark_undone") {
+          boardStore.hear(msg);
           return;
         }
         if (msg.type === "bench_updated") {
@@ -1433,12 +1446,18 @@ export function App() {
 
   const handleCancelMiniGame = useCallback(() => {
     setActiveMiniGame(null);
+    setOpenBoard(null);
   }, []);
+  const stepBackFromBoard = useCallback(() => setOpenBoard(null), []);
 
   const handleInteractFurniture = useCallback(
     (furnitureId: string) => {
-      clientRef.current?.send({ type: "interact_furniture", furnitureId });
       const target = furnitureRef.current.find((f) => f.id === furnitureId);
+      if (target?.kind === "whiteboard") {
+        setOpenBoard(furnitureId);
+        return;
+      }
+      clientRef.current?.send({ type: "interact_furniture", furnitureId });
       if (target && isMiniGameFurniture(target.kind)) {
         const sid = selfIdRef.current;
         const selfAv = sid ? avatarStore.get(sid) : null;
@@ -1460,6 +1479,16 @@ export function App() {
     },
     [avatarStore],
   );
+
+  const isBoardThere = openBoard === null || furniture.some(({ id }) => id === openBoard);
+  useEffect(() => {
+    if (!isBoardThere) setOpenBoard(null);
+  }, [isBoardThere]);
+  useEffect(() => {
+    if (!openBoard || !joined) return;
+    boardStore.step(openBoard);
+    return () => boardStore.step(null);
+  }, [openBoard, joined, boardStore]);
 
   const handleDrinkState = useCallback(
     (active: boolean, sipsLeft: number) => {
@@ -2018,16 +2047,49 @@ export function App() {
     return layout.rooms.find((r) => r.id === activeZone.roomId) ?? null;
   }, [activeZone, layout.rooms]);
 
-  const isActiveRoomOwner = useMemo(() => {
-    if (!activeRoom) return false;
-    if (ownedHostIds.has(activeRoom.hostId)) return true;
-    if (activeRoom.ownerUserId) {
-      if (activeRoom.ownerUserId === selfId) return true;
-      if (hasIdMatchedHost) return false;
-    }
-    const myName = (identity?.displayName || nameInput).trim().toLowerCase();
-    return myName.length > 0 && activeRoom.ownerName.trim().toLowerCase() === myName;
-  }, [activeRoom, ownedHostIds, selfId, hasIdMatchedHost, identity, nameInput]);
+  const isOwnRoom = useCallback(
+    ({ hostId, ownerUserId, ownerName }: OfficeRoom): boolean => {
+      if (ownedHostIds.has(hostId)) return true;
+      if (ownerUserId) {
+        if (ownerUserId === selfId) return true;
+        if (hasIdMatchedHost) return false;
+      }
+      const myName = (identity?.displayName || nameInput).trim().toLowerCase();
+      return myName.length > 0 && ownerName.trim().toLowerCase() === myName;
+    },
+    [ownedHostIds, selfId, hasIdMatchedHost, identity, nameInput],
+  );
+  const isActiveRoomOwner = activeRoom !== null && isOwnRoom(activeRoom);
+
+  const roomOf = (furnitureId: string): OfficeRoom | null => {
+    const item = furniture.find(({ id }) => id === furnitureId);
+    return layout.rooms.find(({ rect }) => item && item.x >= rect.x && item.x <= rect.x + rect.w && item.y >= rect.y && item.y <= rect.y + rect.h) ?? null;
+  };
+  const openBoardRoom = openBoard ? roomOf(openBoard) : null;
+  const boardLockedReason =
+    !openBoardRoom || (openBoardRoom.hostEnabled && (openBoardRoom.unlocked || isOwnRoom(openBoardRoom)))
+      ? null
+      : `${openBoardRoom.isPrivate ? "Private room" : "Locked"}: only ${openBoardRoom.ownerName} draws here`;
+  const boardReaders = useMemo(
+    () =>
+      layout.rooms
+        .filter((room) => room.hostEnabled && (room.unlocked || isOwnRoom(room)))
+        .toSorted((a, b) => Number(b.id === openBoardRoom?.id) - Number(a.id === openBoardRoom?.id))
+        .map(({ hostId, threadId, title }) => ({ hostId, threadId, title })),
+    [layout.rooms, isOwnRoom, openBoardRoom?.id],
+  );
+  const handleSendBoard = useCallback(
+    ({ hostId, threadId }: BoardReader, text: string, picture: string): boolean => {
+      const isSent = clientRef.current?.send({ type: "send_message", hostId, threadId, text, mode: "auto", attachments: [boardPicture(picture)] }) ?? false;
+      if (!isSent) showError("Connection lost. Try again in a second.");
+      return isSent;
+    },
+    [showError],
+  );
+  const boardAtHand = useSyncExternalStore(boardStore.subscribe, () => {
+    const inked = furniture.filter(({ id, kind }) => kind === "whiteboard" && !boardStore.isBlank(id));
+    return (inked.find(({ id }) => activeRoom && roomOf(id)?.id === activeRoom.id) ?? inked[0])?.id ?? null;
+  });
 
   const vakhterReady = useMemo(
     () => hosts.some((h) => h.enabled && h.connected),
@@ -2381,6 +2443,15 @@ export function App() {
       headerSlot={expandedChatOpen ? threadSettings : null}
       onChangeDraft={handleChangeDraft}
       onChangeAttachments={handleChangeDraftAttachments}
+      onAttachBoard={
+        boardAtHand
+          ? async () => {
+              const { photograph } = await import("./lib/whiteboard/inkSheet.ts");
+              const picture = boardPicture(photograph(boardStore.marksOn(boardAtHand)));
+              handleChangeDraftAttachments((prev) => [...prev, picture].slice(0, 8));
+            }
+          : null
+      }
       onTypingPulse={handleTypingPulse}
       onToggleVoice={handleToggleVoice}
       onSend={(text, mode, attachments) => {
@@ -2417,7 +2488,7 @@ export function App() {
               showHostModal ||
               showWardrobe ||
               expandedChatOpen ||
-              Boolean(activeMiniGame || activeStand || mediaLightbox)
+              Boolean(openBoard || activeMiniGame || activeStand || mediaLightbox)
             }
             onUseMirror={() => setShowWardrobe(true)}
             layout={layout}
@@ -2460,6 +2531,8 @@ export function App() {
             onHitByCar={handleHitByCar}
             thingStore={thingStore}
             arcadeStore={arcadeStore}
+            boardStore={boardStore}
+            openBoard={openBoard}
             benchStore={benchStore}
             onThing={handleThing}
             onDrinkState={handleDrinkState}
@@ -2944,7 +3017,7 @@ export function App() {
               onDone={handleCloseBuildMode}
             />
           )}
-          {!buildMode && !activeMiniGame && !expandedChatOpen && (
+          {!buildMode && !activeMiniGame && !openBoard && !expandedChatOpen && (
             <div className={threadComposerOpen || quickComposer || repliedZone ? "world-bubbles-layer composer-layer" : "floating-bottom-dock"}>
               {repliedZone && robotAsk ? (
                 <WorldComposer
@@ -3209,6 +3282,20 @@ export function App() {
             </button>
           </form>
         </div>
+      )}
+
+      {openBoard && (
+        <Suspense fallback={null}>
+          <WhiteboardDesk
+            key={openBoard}
+            board={openBoard}
+            store={boardStore}
+            lockedReason={boardLockedReason}
+            readers={boardReaders}
+            onSend={handleSendBoard}
+            onClose={stepBackFromBoard}
+          />
+        </Suspense>
       )}
 
       {showWardrobe && selfLook !== null && (
