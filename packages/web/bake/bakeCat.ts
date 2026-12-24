@@ -1,11 +1,19 @@
 import { MeshoptSimplifier } from "meshoptimizer";
 import { sewCat } from "../src/lib/cat/sewCat.ts";
 import { type CatForms, packCat } from "../src/lib/cat/catPack.ts";
-import type { PackedFigure } from "../src/lib/people/form.ts";
+import { CAT_BONES } from "../src/lib/cat/anatomy.ts";
+import { FABRICS, type PackedFigure } from "../src/lib/people/form.ts";
 
 const NEAR_TRIANGLES = 9_400;
 const FAR_TRIANGLES = 1_400;
 const WEIGHTS = [0.4, 0.4, 0.4, 1, 1, 1];
+
+const EYE_FABRICS = [FABRICS.indexOf("gloss"), FABRICS.indexOf("glow")];
+const LIDS = CAT_BONES.indexOf("lids");
+
+function eyesOf(tone: Uint8Array, skin: Uint8Array): Uint8Array {
+  return Uint8Array.from({ length: tone.length / 4 }, (_, v) => (EYE_FABRICS.includes(tone[v * 4 + 3]!) || skin[v * 4] === LIDS ? 1 : 0));
+}
 
 function simplify({ position, normal, tone, skin, cloth, index }: PackedFigure, triangles: number, isRough: boolean): PackedFigure {
   const count = position.length / 4;
@@ -17,7 +25,7 @@ function simplify({ position, normal, tone, skin, cloth, index }: PackedFigure, 
       traits[v * 6 + 3 + axis] = tone[v * 4 + axis]! / 255;
     }
   }
-  const [kept] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(index), points, 3, traits, WEIGHTS.length, WEIGHTS, null, triangles * 3, 1, isRough ? ["Prune"] : []);
+  const [kept] = MeshoptSimplifier.simplifyWithAttributes(Uint32Array.from(index), points, 3, traits, WEIGHTS.length, WEIGHTS, isRough ? null : eyesOf(tone, skin), triangles * 3, 1, isRough ? ["Prune"] : []);
   const [places, used] = MeshoptSimplifier.compactMesh(kept);
   const gather = <T extends Int16Array<ArrayBuffer> | Int8Array<ArrayBuffer> | Uint8Array<ArrayBuffer>>(from: T, to: T, size: number): T => {
     places.forEach((place, v) => {
