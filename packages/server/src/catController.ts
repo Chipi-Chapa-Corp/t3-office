@@ -199,7 +199,7 @@ export class CatController {
     const { getWalkers, now } = this.#options;
     const [at, was] = [now(), this.#seen];
     const walkers = getWalkers();
-    const stay = walkers.filter((walker) => this.#petters.includes(walker.id) && isCatInReach(this.#plan, walker, PATIENCE.slack)).map(({ id }) => id);
+    const stay = walkers.filter((walker) => this.#petters.includes(walker.id) && isCatInReach(this.#plan, walker, this.#options.getLayout(), PATIENCE.slack)).map(({ id }) => id);
     if (stay.length < this.#petters.length) this.#changePetters(stay);
     this.#seen = { at, walkers: new Map(walkers.map(({ id, x, y }) => [id, { x, y }])) };
     const stage = catStage(this.#plan, at);
