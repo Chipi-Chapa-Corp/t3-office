@@ -10,18 +10,19 @@ import type { PackedMasonry, PackedOutline } from "./quadStore.ts";
 import { cornice, flatRoof, mansard } from "./roofs.ts";
 import { raiseShopfront, signBand, SIGN_ROW } from "./shopfront.ts";
 import { DOOR_ZONE, heightOf, joineryOf, Site, TRIM } from "./site.ts";
+import { layUplights } from "./uplights.ts";
 
 const BLOCK = 32;
 const SKYLINE_BLOCK = 96;
 const MONUMENTS = { ...LANDMARKS, ...ACCENTS };
-const FLOODLIT: ReadonlySet<BuildingKind> = new Set(["cathedral", "minster", "belfry", "opera", "gate", "church"]);
+const FLOODLIT: ReadonlySet<BuildingKind> = new Set(["cathedral", "minster", "belfry", "opera", "gate", "church", "civic"]);
 
 function raiseCivic(site: Site, b: Building): void {
   const m = site.stone;
   const { w, d, color } = b;
   const rnd = seeded(b.seed);
   const h = 7;
-  m.box(0, 0, -d / 2 + 0.9, w + 0.8, 0.5, d + 2.6, 0xb9ae9c, "stone", "plain");
+  m.box(0, 0, -d / 2 + 0.9, w + 0.8, 0.5, d + 2.6, 0xb9ae9c);
   for (let i = 0; i < 3; i += 1) m.box(0, 0, 2.3 + i * 0.32, w * 0.6, 0.42 - i * 0.1, 0.34, 0xc4baa8);
   m.walls(-w / 2, w / 2, -d, 0, 0.5, 0.5 + h, { kind: "stone", color, plan: [w / 5, h / 2, 0, 0.1] }, { kind: "stone", color, plan: [2.6, h / 2, 0.2, 0.1] }, { kind: "plain", color });
   for (let i = 0; i < 6; i += 1) {
@@ -96,6 +97,7 @@ export interface RaisedBlock {
 function raise(site: Site, b: Building, lots: ReadonlyMap<Building, Lot>, groundY: number): void {
   site.open(b, groundY);
   site.stone.lightAtNight(FLOODLIT.has(b.kind) ? "floodlit" : b.kind === "backdrop" || b.kind === "horizon" ? "drowsy" : "homely");
+  layUplights(site, b);
   if (b.kind === "shop") return raiseHouse(site, b, lots.get(b)!);
   if (b.kind === "backdrop" || b.kind === "horizon") return raiseBackdrop(site.stone, b);
   if (b.kind === "civic") raiseCivic(site, b);

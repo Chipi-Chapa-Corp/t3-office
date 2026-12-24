@@ -1420,9 +1420,6 @@ export const WORLD_SOLIDS = {
   shelf_jars: [
     { x: 0, z: -0.012, halfW: 0.675, halfD: 0.188, round: 0, bottom: 0, top: 2.205 },
   ],
-  shelf_tins: [
-    { x: 0, z: -0.012, halfW: 0.675, halfD: 0.188, round: 0, bottom: 0, top: 2.205 },
-  ],
   shelf_toys: [
     { x: 0, z: -0.012, halfW: 0.675, halfD: 0.188, round: 0, bottom: 0, top: 2.205 },
   ],
@@ -1694,11 +1691,6 @@ export const WORLD_SOLIDS = {
     { x: -0.075, z: 0.563, halfW: 0.025, halfD: 0.012, round: 0, bottom: 1.73, top: 2.58 },
     { x: 0.1, z: 0.563, halfW: 0.05, halfD: 0.012, round: 0, bottom: 1.73, top: 2.58 },
     { x: 0.363, z: 0.563, halfW: 0.062, halfD: 0.012, round: 0, bottom: 1.73, top: 2.58 },
-  ],
-  tea_table: [
-    { x: 0, z: 0, halfW: 0.675, halfD: 0.325, round: 0, bottom: 0, top: 0.645 },
-    { x: 0.5, z: -0.087, halfW: 0.05, halfD: 0.037, round: 0, bottom: 0, top: 1.113 },
-    { x: 0, z: -0.025, halfW: 0.05, halfD: 0.025, round: 0, bottom: 0, top: 1.113 },
   ],
   teddy: [
     { x: -0.012, z: 0.037, halfW: 0, halfD: 0, round: 0.346, bottom: 0, top: 0.206 },
