@@ -1,0 +1,26 @@
+name: What a live update leaves behind
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  heap:
+    name: run ${{ matrix.run }}
+    if: github.head_ref == 'measure/live-update-settled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/setup@v3
+        with:
+          cache: true
+          require-lockfile: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @t3-office/web build
+      - env:
+          LIVE_UPDATE_DIST: packages/web/dist
+        run: for i in 1 2 3 4; do npx vitest run packages/perf/src/liveUpdate.test.ts -t "keeps an open" 2>&1 | grep -E "READINGS|leaves|passed|failed|Error|Duration"; done

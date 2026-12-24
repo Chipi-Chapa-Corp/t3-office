@@ -252,7 +252,14 @@ it("keeps an open Activity in place while the frontend and then the server are r
       return latest.length < SETTLED.readings ? Infinity : Math.max(...latest) - Math.min(...latest);
     };
     await expect.poll(readMovement, { timeout: 30_000, interval: 500 }).toBeLessThan(SETTLED.withinMb);
-    return readings.at(-1)!;
+    const settled = readings.at(-1)!;
+    const count = readings.length;
+    for (let i = 0; i < 12; i += 1) {
+      await page.waitForTimeout(1_000);
+      await readMovement();
+    }
+    console.info(`READINGS ${count} | ${readings.map((value) => value.toFixed(2)).join(" ")}`);
+    return settled;
   };
   const memory = await measureSettledMemory();
   const previousWorkers = page.workers();
