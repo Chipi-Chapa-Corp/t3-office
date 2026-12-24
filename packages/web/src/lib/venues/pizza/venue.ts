@@ -1,12 +1,14 @@
 import type { Vec } from "../../world/sculptor.ts";
 import { pose, type Posture, UPRIGHT } from "../../world/seatPoses.ts";
-import { DISH_SCALE } from "../kitchen/ingredients.ts";
+import { DISH_SCALE, SMALL } from "../kitchen/ingredients.ts";
 import type { Furnishing, Piece, Room, Venue } from "../venue.ts";
 import { type Counter, cook, equipment, MARBLE_KEYS, type Mover, OVEN_KEYS } from "./kitchen.ts";
+import { DOUGH_COLOR, type Layer, layerAt, sizeOf } from "./drawing.ts";
 import { TALLIES } from "./feast.ts";
+import { crateful, fillTub, HEAPS, on, pile, stand } from "./layout.ts";
+import { BALL, FULL, type Pie } from "./pie.ts";
 import { ovenAt, PLACES } from "./places.ts";
 import { BENCH, FRIDGE, MARBLE, OVEN } from "./sizes.ts";
-import { LOG } from "./wood.ts";
 
 const QUARTER = Math.PI / 2;
 const TAU = Math.PI * 2;
@@ -14,60 +16,52 @@ const STANDING: Posture = { ...UPRIGHT, verb: "Step up" };
 const LAMPLIGHT = { color: 0xffd9a6, strength: 3.4, reach: 9 } as const;
 const FIRELIGHT = { color: 0xffa050, strength: 2, reach: 5 } as const;
 const KEEPER: Vec = [-1.05, 0, -4.68];
-const BARK = [0x8a6446, 0x77553c, 0x9a7250] as const;
 const SODAS = [0xd9472f, 0xf0a030, 0x4d8f6a, 0x8a4a2a] as const;
-const RIPE = [0xd63a22, 0xea5a30, 0xc8301e] as const;
-const HEAPS = [null, { asset: "mozzarella_ball", count: 14 }, { asset: "salami_round", count: 16 }, { asset: "mushroom_cut", count: 16 }, { asset: "olive_ring", count: 32 }] as const;
 const LABELS = [0xb5382a, 0x2f5a4c, 0xe0a83e] as const;
 const BOXES = 3.45;
-const SMALL: Vec = [DISH_SCALE, DISH_SCALE, DISH_SCALE];
 
-const stand = (asset: string, across: number, deep: number, up = 0, turn = 0, finish: Pick<Piece, "tint" | "pitch" | "roll" | "scale"> = {}): Piece => ({ asset, at: [across, up, -deep], turn, ...finish });
-
-const on = ({ at: [across, up, out], turn = 0 }: Piece, asset: string, x: number, deep: number, rise: number, finish: Pick<Piece, "tint" | "pitch" | "roll" | "scale" | "turn">): Piece => ({
-  asset,
-  at: [across + x * Math.cos(turn) - deep * Math.sin(turn), up + rise, out - x * Math.sin(turn) - deep * Math.cos(turn)],
-  ...finish,
-});
-
-interface Pile {
-  readonly lines: number;
-  readonly step: number;
-  readonly rise: number;
-  readonly length: number;
-}
-
-function pile(across: number, deep: number, up: number, { lines, step, rise, length }: Pile): Piece[] {
-  const thick = step / 2 / LOG.radius;
-  return Array.from({ length: lines }, (_, line) => Array.from({ length: 6 - (line % 2) }, (__, i) => {
-    const which = line * 6 + i;
-    return stand("log", across + (i - 2.5 + (line % 2) / 2) * step, deep + ((which * 5) % 7) * 0.007, up + line * rise, 0, { roll: which * 2.3, tint: BARK[(which * 2 + line) % 3]!, scale: [thick * (0.92 + ((which * 3) % 5) * 0.02), thick * (0.92 + ((which * 3) % 5) * 0.02), length / LOG.length] });
-  })).flat();
-}
-
-const crateful = (crate: Piece): Piece[] => [
-  crate,
-  ...Array.from({ length: 28 }, (_, i) => {
-    const size = 0.92 + ((i * 5) % 7) * 0.024;
-    return on(crate, "tomato", -0.215 + (i % 7) * 0.072, -0.12 + Math.floor(i / 7) * 0.079, 0.112 + ((i * 3) % 4) * 0.007, { turn: i * 1.7, tint: RIPE[(i * 4) % 3]!, scale: [size, size, size] });
-  }),
-];
-
-const fillTub = (tub: Piece, heap: (typeof HEAPS)[number]): Piece[] => [
-  tub,
-  ...(heap === null ? [{ ...tub, asset: "tub_sauce" }] : Array.from({ length: heap.count }, (_, i) => {
-    const [around, away] = [i * 2.4, Math.sqrt((i + 0.4) / heap.count) * 0.3];
-    const rise = 0.36 - away * 0.35 + ((i * 5) % 7) * 0.007;
-    return on(tub, heap.asset, Math.cos(around) * away * DISH_SCALE, Math.sin(around) * away * DISH_SCALE, rise * DISH_SCALE, { turn: i * 1.9, pitch: (((i * 3) % 7) - 3) * 0.13, roll: (((i * 5) % 7) - 3) * 0.13, scale: SMALL });
-  })),
-];
-
+const LEFTOVER: Pie = { ...BALL, phase: "board", size: FULL, baked: 13 };
+const LEFTOVER_LAYERS: readonly Layer[] = ["crust", "sauce", "cheese", "salami"];
+const besideThePies = (asset: string, turn: number, away: number): Piece => ({ asset, at: [MARBLE.across + Math.sin(turn) * away, MARBLE.top + 0.001, Math.cos(turn) * away - MARBLE.deep], turn, scale: SMALL });
 const TABLE = MARBLE.top + 0.056;
 const onTheTable: readonly Piece[] = [
   stand("turntable", MARBLE.across, MARBLE.deep, MARBLE.top),
   ...HEAPS.flatMap((heap, i) => fillTub(stand("tub", MARBLE.across + Math.sin((i / 5) * TAU) * 0.275, MARBLE.deep + Math.cos((i / 5) * TAU) * 0.275, TABLE, i, { scale: SMALL }), heap)),
   stand("basil_pot", MARBLE.across, MARBLE.deep, TABLE, 0, { scale: SMALL }),
+  besideThePies("hand_print", 0.5, 0.79),
+  besideThePies("flour", -0.52, 0.76),
+  besideThePies("scraper", -0.6, 0.73),
 ];
+
+function pantryBench(bench: Piece): Piece[] {
+  const lay = (asset: string, x: number, deep: number, turn: number, finish: Pick<Piece, "tint" | "scale"> = {}, rise = 0) => on(bench, asset, x, deep, BENCH.top + rise, { turn, ...finish });
+  return [
+    bench,
+    ...[0, 1, 2].map((i) => lay("dough_tray", -0.55, 0, (i - 1) * 0.03, {}, i * 0.086)),
+    lay("flour", -0.06, -0.06, 0.4, { scale: SMALL }),
+    ...([[-0.14, 0.03, 1], [-0.02, 0.05, 0.92], [-0.1, -0.1, 0.8]] as const).map(([x, deep, size]) => lay("dough_ball", x, deep, x * 40, { tint: DOUGH_COLOR, scale: [DISH_SCALE * size, DISH_SCALE * size, DISH_SCALE * size] }, 0.001)),
+    lay("scraper", 0.05, -0.12, 0.6, { scale: SMALL }, 0.002),
+    lay("cloth", 0.2, 0.17, 0.3, { scale: SMALL }),
+    lay("grater", 0.36, -0.06, -0.25, { scale: SMALL }),
+    lay("oil_can", 0.41, 0.17, -0.7),
+    lay("cheese_wheel", 0.64, 0.04, 0.6),
+    lay("cheese_wheel", 0.64, 0.04, 2.4, { scale: [0.86, 0.9, 0.86] }, 0.122),
+  ];
+}
+
+function takeaway(bench: Piece): Piece[] {
+  const lay = (asset: string, x: number, deep: number, turn: number, finish: Pick<Piece, "scale"> = {}, rise = 0) => on(bench, asset, x, deep, BENCH.top + rise, { turn: turn - QUARTER, ...finish });
+  const box = lay("open_box", 0.13, -0.02, 0.06, { scale: SMALL });
+  const [across, up, out] = box.at;
+  return [
+    bench,
+    ...Array.from({ length: 12 }, (_, i) => lay("pizza_box", 0.61, 0.02 + (i % 3) * 0.006, ((i * 5) % 7 - 3) * 0.018, {}, i * 0.0372)),
+    box,
+    ...Array.from({ length: 5 }, (_, slice) => LEFTOVER_LAYERS.map((layer) => layerAt(layer, LEFTOVER, slice, { at: [across, up + 0.005, out], turn: 0.9 }, sizeOf(FULL)))).flat(),
+    lay("order_pad", -0.24, -0.1, 0.22, { scale: SMALL }),
+    lay("basil_pot", -0.62, 0.02, 1, { scale: [0.4, 0.4, 0.4] }),
+  ];
+}
 
 const chalkUp = ({ halfWidth }: Room): Piece[] =>
   Array.from({ length: TALLIES }, (_, i) => {
@@ -93,7 +87,7 @@ export default {
         ...PLACES.map(({ at: [across, up, out], turn }) => stand("floor_mat", across, -out, up, turn)),
         stand("oven_mat", ovenAcross + 0.1, -ovenOut - OVEN.depth / 2 - 0.36),
         stand("oven", ovenAcross, -ovenOut),
-        stand("gauge", ovenAcross, -ovenOut - OVEN.depth / 2 - 0.012, 1.82),
+        stand("gauge", ovenAcross, -ovenOut - OVEN.depth / 2 - 0.012, 1.82, 0, { scale: SMALL }),
         stand("oven_door", -1.2, wall - 0.1, 1.518, 0, { pitch: -0.16 }),
         ...pile(ovenAcross, -ovenOut - 0.5, 0.11, { lines: 4, step: 0.165, rise: 0.145, length: 0.5 }),
         ...[0, 1, 2, 3].map((i) => stand("log", ovenAcross - 0.54 + (i % 2) * 0.03, -ovenOut - 0.42 + i * 0.18, OVEN.floor + 0.045 + (i % 2) * 0.04, (i - 1.5) * 0.35, { roll: i * 2, tint: 0x5a4038, scale: [0.5, 0.5, 0.62] })),
@@ -103,12 +97,7 @@ export default {
 
         stand("wood_rack", -1.2, wall - 0.24),
         ...pile(-1.2, wall - 0.42, 0.137, { lines: 9, step: 0.148, rise: 0.132, length: 0.36 }),
-        stand("prep_bench", pantry, bench),
-        ...[0, 1, 2].map((i) => stand("dough_tray", pantry - 0.45, bench, BENCH.top + i * 0.086, (i - 1) * 0.03)),
-        stand("dough_tray", pantry + 0.2, bench - 0.02, BENCH.top, 0.05),
-        stand("cheese_wheel", pantry + 0.64, bench + 0.04, BENCH.top, 0.6),
-        stand("cheese_wheel", pantry + 0.64, bench + 0.04, BENCH.top + 0.122, 2.4, { scale: [0.86, 0.9, 0.86] }),
-        stand("oil_can", pantry + 0.42, bench - 0.19, BENCH.top, -0.7),
+        ...pantryBench(stand("prep_bench", pantry, bench)),
         stand("wall_shelf", pantry, wall - 0.13, 1.8),
         ...Array.from({ length: 13 }, (_, i) => stand("tomato_can", pantry - 0.62 + (i % 7) * 0.17 + (i > 6 ? 0.085 : 0), wall - 0.13, 1.818 + (i > 6 ? 0.172 : 0), (i % 5) * 0.12 - 0.2, { tint: LABELS[(i + (i > 6 ? 1 : 0)) % 3]! })),
         ...[-0.66, -0.44, -0.2, 0.3, 0.52].map((aside, i) => stand("salami_string", pantry + aside, wall - 0.13, 1.784, i * 1.3, { scale: [1, 0.86 + (i % 3) * 0.12, 1] })),
@@ -119,13 +108,11 @@ export default {
         stand("peel_rack", 1.86, wall - 0.02, 1.8),
         ...[-0.24, 0.24].map((aside) => stand("peel", 1.86 + aside, wall - 0.075, 0.53, 0, { pitch: -QUARTER })),
         stand("soda_fridge", fridge, chill),
-        ...Array.from({ length: FRIDGE.shelves * 6 }, (_, i) => stand("soda_bottle", fridge - 0.255 + (i % 6) * 0.102, chill - 0.14 + ((i * 3) % 4) * 0.012, FRIDGE.floor + 0.004 + Math.floor(i / 6) * FRIDGE.step, i * 1.9, { tint: SODAS[(Math.floor(i / 6) + Math.floor((i % 6) / 2)) % SODAS.length]! })),
+        ...Array.from({ length: FRIDGE.shelves * 6 }, (_, i) => stand("soda_bottle", fridge - 0.255 + (i % 6) * 0.102, chill - 0.14 + ((i * 3) % 4) * 0.012, FRIDGE.floor + 0.004 + Math.floor(i / 6) * FRIDGE.step, i * 1.9, { tint: SODAS[(Math.floor(i / 6) + Math.floor((i % 6) / 2)) % SODAS.length]!, scale: SMALL })),
         ...[0, 1].map((i) => stand("flour_sack", halfWidth - 0.2, 5.05 - i * 0.44, 0, -QUARTER + i * 0.12)),
 
-        stand("prep_bench", halfWidth - BENCH.depth / 2 - 0.02, BOXES, 0, -QUARTER),
-        ...Array.from({ length: 19 }, (_, i) => stand("pizza_box", halfWidth - 0.32 + (i % 3) * 0.006, BOXES - 0.52 + (i > 11 ? 0.42 : 0), BENCH.top + (i > 11 ? i - 12 : i) * 0.0372, -QUARTER + ((i * 5) % 7 - 3) * 0.018)),
+        ...takeaway(stand("prep_bench", halfWidth - BENCH.depth / 2 - 0.02, BOXES, 0, -QUARTER)),
         stand("menu_board", halfWidth - 0.03, BOXES, 1.95, -QUARTER),
-        stand("basil_pot", halfWidth - 0.34, BOXES + 0.62, BENCH.top, 1, { scale: [0.4, 0.4, 0.4] }),
 
         stand("prep_bench", awayFromDoor * (halfWidth - 1.2), 0.65, 0, Math.PI),
         ...[0, 1, 2].map((i) => stand("basil_pot", awayFromDoor * (halfWidth - 1.78 + i * 0.36), 0.66, BENCH.top, i * 2, { scale: [0.42, 0.42, 0.42] })),

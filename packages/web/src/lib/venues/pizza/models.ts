@@ -7,6 +7,7 @@ import { flame, gauge, oven, ovenDoor, peel } from "./oven.ts";
 import { SLICE } from "./slices.ts";
 import { STORES } from "./stores.ts";
 import { log, woodRack } from "./wood.ts";
+import { WORK } from "./work.ts";
 
 export const MODELS = {
   marble,
@@ -28,6 +29,7 @@ export const MODELS = {
   soda_bottle: sodaBottle,
   ...SLICE,
   ...STORES,
+  ...WORK,
   wisp,
 } satisfies Recipes;
 
@@ -76,5 +78,12 @@ export const ANSWERS = {
   tally: "use",
   peel_rack: "built in",
   cheese_wheel: "owes take",
+  flour: "built in",
+  hand_print: "built in",
+  scraper: "owes take",
+  grater: "owes take",
+  cloth: "owes take",
+  order_pad: "owes take",
+  open_box: "owes take",
   wisp: "backdrop",
 } satisfies Readonly<Record<keyof typeof MODELS, Answer>>;

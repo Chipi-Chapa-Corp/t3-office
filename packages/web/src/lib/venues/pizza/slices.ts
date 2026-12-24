@@ -9,7 +9,7 @@ const RIM = { at: 0.605, thick: 0.05 } as const;
 const BASE = 0.03;
 const TOP = BASE + 0.02;
 const SALAMI = { meat: 0xb93a26, rim: 0x8a2418, fat: 0xe8a48c } as const;
-const MUSHROOM = { flesh: 0xeadcc0, gills: 0x8d6b4c } as const;
+const MUSHROOM = { flesh: 0xeadcc0, skin: 0xa9774c, gills: 0x8d6b4c } as const;
 const OLIVE = 0x2d2a33;
 const BASIL = { leaf: 0x3f8f34, light: 0x7dbb4f } as const;
 
@@ -37,6 +37,7 @@ export function mushroom(a: Carver, at: Vec, turn: Vec, size = 0.09): void {
   const cap: [number, number][] = Array.from({ length: 9 }, (_, i) => [Math.cos((i / 8) * Math.PI) * size, 0.01 + Math.sin((i / 8) * Math.PI) * size * 0.72]);
   a.at(at, turn, () => {
     a.plate([...cap, [-size * 0.72, -size * 0.12], [-size * 0.27, -size * 0.04], [-size * 0.3, -size * 0.75], [size * 0.3, -size * 0.75], [size * 0.27, -size * 0.04], [size * 0.72, -size * 0.12]], 0.016, [0, 0, 0], MUSHROOM.flesh, 0.003, GLOSSY);
+    a.tube(cap.map(([x, y]): Vec => [x, y, 0.009]), 0.0085, MUSHROOM.skin, 5, GLOSSY);
     for (const side of [-1, 1]) a.tube([[side * size * 0.76, 0, 0.017], [side * size * 0.5, size * 0.2, 0.018], [side * size * 0.12, size * 0.1, 0.017]], 0.0055, MUSHROOM.gills, 4);
   });
 }
@@ -45,7 +46,7 @@ export const olive = (a: Carver, at: Vec, turn: Vec): void => a.at(at, turn, () 
 
 export function basil(a: Carver, at: Vec, turn: Vec, size = 0.17): void {
   const rows = [0, 0.2, 0.45, 0.75, 1].map((t) => {
-    const w = size * 0.36 * Math.sin(Math.PI * Math.min(0.97, t * 0.9 + 0.08)) ** 0.8;
+    const w = size * 0.47 * Math.sin(Math.PI * Math.min(0.97, t * 0.9 + 0.08)) ** 0.8;
     const up = 0.04 * Math.sin(t * Math.PI);
     return [-1, -0.55, 0, 0.55, 1].map((side): Vec => [side * w, t * size, up + 0.02 * Math.cos(side * 2.6) - 0.012 * side * side]);
   });

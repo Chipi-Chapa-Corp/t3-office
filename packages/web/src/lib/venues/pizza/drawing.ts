@@ -7,7 +7,7 @@ import { bakingAt, BOARDS, type Ground, ovenAt, PLACES } from "./places.ts";
 import { MARBLE, OVEN } from "./sizes.ts";
 
 export const LAYERS = ["crust", ...TOPPING_NAMES] as const;
-type Layer = (typeof LAYERS)[number];
+export type Layer = (typeof LAYERS)[number];
 const SLICE_OF: Readonly<Record<Layer, string>> = { crust: "crust_slice", sauce: "sauce_slice", cheese: "cheese_slice", salami: "salami_slice", mushrooms: "mushroom_slice", olives: "olive_slice", basil: "basil_slice" };
 export const FEAST_LAYERS = ["crust", "sauce", "cheese", "basil"] as const satisfies readonly Layer[];
 export const TIMES = { slides: 0.95, turns: 0.55, drops: 0.4, eats: 0.7, cheers: 2.2 } as const;
@@ -16,6 +16,7 @@ const IN_HAND = { ahead: 0.34, up: 1.32, top: 1.74 } as const;
 const OVERHEAD = { ahead: 0.1, up: 1.98, top: 1.98 } as const;
 const HUGE_SCALE = 5.7;
 const DOUGH = [[0, 0xfaf0d8], [0.45, 0xf3d9a4], [0.85, 0xdd9f52], [1.25, 0xb8692d], [1.7, 0x5a3322], [2.4, 0x211a19]] as const;
+export const DOUGH_COLOR = DOUGH[0][1];
 const CHEESE = [[0, 0xfffaf0], [0.4, 0xfff0c8], [0.9, 0xffd984], [1.3, 0xe9a548], [1.8, 0x7a4526], [2.4, 0x2a1f1c]] as const;
 
 const ease = (share: number): number => {
@@ -91,11 +92,11 @@ export function discAt(place: number, size: number, seconds: number): Piece {
     pitch: 0.16 * Math.sin(seconds * 5),
     roll: 0.12 * Math.cos(seconds * 6),
     scale: [wide, DISH_SCALE * (0.75 + 0.5 * share), wide],
-    tint: DOUGH[0][1],
+    tint: DOUGH_COLOR,
   };
 }
 
-export const ballAt = (place: number): Piece => ({ asset: "dough_ball", at: BOARDS[place]!.at, turn: place, scale: [DISH_SCALE, DISH_SCALE, DISH_SCALE], tint: DOUGH[0][1] });
+export const ballAt = (place: number): Piece => ({ asset: "dough_ball", at: BOARDS[place]!.at, turn: place, scale: [DISH_SCALE, DISH_SCALE, DISH_SCALE], tint: DOUGH_COLOR });
 
 export function flameAt(room: Room, i: number, clock: number, roar: number): Piece {
   const [across, , out] = ovenAt(room);

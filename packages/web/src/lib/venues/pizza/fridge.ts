@@ -1,7 +1,7 @@
 import { Carver } from "../../world/carver.ts";
 import { CHROME_CODE, PAINT_CODE } from "../../world/sculptor.ts";
 import { BRASS, IRON, LIT } from "../../world/shopJoinery.ts";
-import { GLOSSY } from "../kitchen/ingredients.ts";
+import { enlarged, GLOSSY } from "../kitchen/ingredients.ts";
 import { FRIDGE } from "./sizes.ts";
 
 const RED = 0xb5382a;
@@ -9,7 +9,7 @@ const MILK = 0xf6ead2;
 const TIN = 0xc3c9cc;
 
 export const sodaBottle = (): Carver => {
-  const a = new Carver(1684, 0.06);
+  const a = enlarged(1684, 0.06);
   a.lathe([[0.03, 0], [0.035, 0.006], [0.036, 0.1], [0.033, 0.135], [0.0145, 0.185], [0.0135, 0.222], [0.016, 0.224], [0.016, 0.23]], [0, 0, 0], 0xffffff, 16, { code: PAINT_CODE, smooth: 60, isOpen: true });
   a.lathe([[0.0368, 0.036], [0.0368, 0.088]], [0, 0, 0], MILK, 16, { smooth: 60, isOpen: true });
   a.lathe([[0.0372, 0.056], [0.0372, 0.064]], [0, 0, 0], RED, 16, { smooth: 60, isOpen: true });

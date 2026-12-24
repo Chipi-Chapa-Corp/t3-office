@@ -2,11 +2,10 @@ import { Carver } from "../../world/carver.ts";
 import { blend, CHROME_CODE, LACQUER_CODE, type Vec } from "../../world/sculptor.ts";
 import { any, BRASS, IRON, LEAVES, LIT, OAK } from "../../world/shopJoinery.ts";
 import { GLOSSY, scattered } from "../kitchen/ingredients.ts";
-import { MARBLE } from "./sizes.ts";
+import { MARBLE, MARBLE_STONE } from "./sizes.ts";
 import { basil, mozzarella, mushroom, olive, salami } from "./slices.ts";
 
 const TAU = Math.PI * 2;
-const STONE = 0x4f7466;
 const VEINS = [0x9dbcab, 0x7fa392, 0xc3d6c6] as const;
 const GLAZES = [0xb94a2e, 0xa53f28, 0xc65f38] as const;
 const FERN = 0x2f5a4c;
@@ -25,7 +24,7 @@ export const marble = (): Carver => {
     const color = line === rows - 2 ? (i % 2 ? MILK : FERN) : line === 0 ? FERN : blend(any(a, GLAZES), 0xf0935a, a.random() ** 3 * 0.6);
     a.quad((drum * TAU) / sides - 0.007, height - 0.007, [Math.sin(turn) * (drum + 0.006), -Math.cos(turn) * (drum + 0.006), 0.125 + (line + 0.5) * height], color, { code: LACQUER_CODE, turn: [0, 0, turn + (i % 3 - 1) * 0.03] });
   }
-  a.lathe([[drum, top - 0.055], [radius - 0.02, top - 0.055], [radius, top - 0.04], [radius, top - 0.014], [radius - 0.014, top], [0, top]], [0, 0, 0], STONE, 56, { ...GLOSSY, isOpen: true });
+  a.lathe([[drum, top - 0.055], [radius - 0.02, top - 0.055], [radius, top - 0.04], [radius, top - 0.014], [radius - 0.014, top], [0, top]], [0, 0, 0], MARBLE_STONE, 56, { ...GLOSSY, isOpen: true });
   for (let i = 0; i < 8; i += 1) {
     const [from, away, bend] = [a.random() * TAU, 0.15 + a.random() * 0.6, (a.random() - 0.5) * 1.6];
     const reach = Math.sqrt((radius - 0.03) ** 2 - away * away) * 0.75;
@@ -83,8 +82,8 @@ export const basilPot = (): Carver => {
   const a = new Carver(1656, 0.4);
   a.lathe([[0.27, 0], [0.35, 0.34], [0.4, 0.34], [0.41, 0.46], [0.36, 0.46], [0.34, 0.4], [0, 0.4]], [0, 0, 0], 0xc8683f, 20, { isOpen: true, smooth: 40 });
   a.lathe([[0.345, 0.41], [0, 0.43]], [0, 0, 0], 0x4a3226, 14, { isOpen: true });
-  for (let i = 0; i < 21; i += 1) {
-    const [turn, up] = [i * 2.4, i / 20];
+  for (let i = 0; i < 18; i += 1) {
+    const [turn, up] = [i * 2.4, i / 17];
     const away = 0.4 * Math.sqrt(1 - up * 0.92);
     basil(a, [Math.sin(-turn) * away * 0.55, Math.cos(turn) * away * 0.55, 0.52 + up * 0.36], [0.35 + up * 0.5, 0, turn], 0.34 + (1 - up) * 0.08);
   }

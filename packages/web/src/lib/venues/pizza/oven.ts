@@ -1,7 +1,7 @@
 import { Carver } from "../../world/carver.ts";
 import { blend, CHROME_CODE, GLOW_CODE, LACQUER_CODE, type Vec } from "../../world/sculptor.ts";
 import { any, BRASS, IRON, LIT } from "../../world/shopJoinery.ts";
-import { GLOSSY } from "../kitchen/ingredients.ts";
+import { enlarged, GLOSSY } from "../kitchen/ingredients.ts";
 import { OVEN } from "./sizes.ts";
 
 const PLASTER = 0xf0e3cc;
@@ -71,7 +71,7 @@ export const oven = (): Carver => {
   a.sheet([row((t) => domeAt(t, FRONT)), row((t) => domeAt(t, FRONT + 0.05, 1.03)), row((t) => domeAt(t, 0, 1.03)), row((t) => domeAt(t, depth / 2, 1.03))], [0, 0, SHOULDER], (line) => ({ color: line === 0 ? BRASS : blend(PLASTER, 0xd9c2a0, a.random() * 0.5) }), 50);
   for (let ring = 0; ring < RINGS; ring += 1) {
     const tall = (wide: number) => (wide - VOUSSOIR - 0.03) / RINGS;
-    const [tiles, gap] = evenly((t) => between(t, (wide) => VOUSSOIR + 0.012 + (ring + 0.5) * tall(wide)), 0.068, true);
+    const [tiles, gap] = evenly((t) => between(t, (wide) => VOUSSOIR + 0.012 + (ring + 0.5) * tall(wide)), 0.074, true);
     for (const [i, { at: [x, y, z], lean, t }] of tiles.entries()) {
       if (z < SHOULDER + 0.035) continue;
       const color = ring === 2 ? (i % 2 ? 0xf4e6cb : 0xc4452a) : blend(any(a, TILES), 0x7fb8a0, a.random() ** 3 * 0.7);
@@ -115,7 +115,7 @@ export const oven = (): Carver => {
 };
 
 export const gauge = (): Carver => {
-  const a = new Carver(1626, 0.05);
+  const a = enlarged(1626, 0.05);
   const lying = { turn: [Math.PI / 2, 0, 0] } as const;
   a.lathe([[0.062, 0], [0.066, 0.012], [0.06, 0.022], [0.055, 0.02]], [0, 0, 0], BRASS, 24, { ...lying, code: CHROME_CODE, isOpen: true });
   a.lathe([[0.056, 0.014], [0, 0.0145]], [0, 0, 0], 0xf6ead2, 24, { ...lying, isOpen: true });
