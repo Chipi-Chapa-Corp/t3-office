@@ -16,6 +16,9 @@ const PARK_BAY = [7, 13] as const;
 const PARK_STOP = -5.7;
 const MARKET_STOP = -12;
 const HIGH_STREET_STOPS = { southbound: 18, northbound: 10 } as const;
+const BESIDE_DOORS = { before: 0, fromKerb: 1.65 } as const;
+const BEHIND_TRAM = { before: 7.2, fromKerb: 0.88 } as const;
+const DOORWAY_LAMPS = 7.5;
 
 export interface RoadGate {
   readonly axis: Lane["axis"];
@@ -33,6 +36,19 @@ export interface Roads {
   readonly bayHalf: number;
   heightOn(x: number, z: number): number | null;
 }
+
+interface TramStop {
+  readonly lane: 0 | 1;
+  readonly z: number;
+  readonly shelter: { readonly before: number; readonly fromKerb: number };
+}
+
+const tramStops = ({ no, so }: TownLines, parkZ: number): readonly TramStop[] => [
+  { lane: 0, z: parkZ + PARK_STOP, shelter: BESIDE_DOORS },
+  { lane: 0, z: so + HIGH_STREET_STOPS.southbound, shelter: BEHIND_TRAM },
+  { lane: 1, z: so + HIGH_STREET_STOPS.northbound, shelter: BEHIND_TRAM },
+  { lane: 1, z: no + MARKET_STOP, shelter: BESIDE_DOORS },
+];
 
 export function layRoads(lines: TownLines, hallZ: number, parkZ: number, surfaces: GroundPainter): Roads {
   const { wo, wi, no, ni, si, so, cityEnd, westEnd, eastEnd, northEnd, southEnd } = lines;
@@ -143,12 +159,7 @@ export function layRoads(lines: TownLines, hallZ: number, parkZ: number, surface
       junctions: crossroads.map(([z0, z1]) => ({ x0: wo, x1: wi, z0, z1 })),
       crossings,
       bays: { market: market.bay, park: park.bay },
-      halts: [
-        { lane: 0, at: parkZ + PARK_STOP - northEnd },
-        { lane: 0, at: so + HIGH_STREET_STOPS.southbound - northEnd },
-        { lane: 1, at: southEnd - (so + HIGH_STREET_STOPS.northbound) },
-        { lane: 1, at: southEnd - (no + MARKET_STOP) },
-      ],
+      halts: tramStops(lines, parkZ).map(({ lane, z }) => ({ lane, at: (z - lanes[lane]!.from) * lanes[lane]!.direction })),
     },
     heightOn(x, z) {
       const isOn = (q: Quad) => inQuad(q, x, z);
@@ -198,12 +209,12 @@ export function lineRoads(town: TownPlan, hallZ: number, bayHalf: number, parkZ:
   for (let x = wo - 7; x > westStreetWest; x -= 8.8) for (const z of [no - 0.35, ni + 0.35, si - 0.35, so + 0.35]) town.lamp(x, z);
   for (let i = 0, z = ni + 4.6; z < si - 4; i += 1, z += 4.4) {
     if (Math.abs(z - hallZ) > bayHalf + 1.8) verge(wi + WALK_WIDTH / 2, z, i, [1, 0]);
-    if (i % 2 === 0 && Math.abs(z + 1 - parkZ - PARK_STOP) > 3.4 && town.groundAt(wo - 0.35, z + 1) !== ROAD_Y) town.lamp(wo - 0.35, z + 1, Math.PI / 2);
+    if (i % 2 === 0 && Math.abs(z + 1 - parkZ - PARK_STOP) > DOORWAY_LAMPS && town.groundAt(wo - 0.35, z + 1) !== ROAD_Y) town.lamp(wo - 0.35, z + 1, Math.PI / 2);
   }
-  town.put("bus_stop", wo - WALK_WIDTH / 2 - 0.1, parkZ + PARK_STOP, Math.PI / 2);
-  town.put("bus_stop", wo - WALK_WIDTH / 2 - 0.1, so + HIGH_STREET_STOPS.southbound, Math.PI / 2);
-  town.put("bus_stop", wi + WALK_WIDTH / 2 + 0.1, so + HIGH_STREET_STOPS.northbound, -Math.PI / 2);
-  town.put("bus_stop", wi + WALK_WIDTH / 2 + 0.1, no + MARKET_STOP, -Math.PI / 2);
+  for (const { lane, z, shelter: { before, fromKerb } } of tramStops(town.lines, parkZ)) {
+    if (lane === 0) town.put("bus_stop", wo - fromKerb, z - before, Math.PI / 2, 1, { y: WALK_Y });
+    else town.put("bus_stop", wi + fromKerb, z + before, -Math.PI / 2, 1, { y: WALK_Y });
+  }
   town.put("hydrant", wi + 0.5, si - 3.4);
   town.put("mailbox", wi + 1.1, ni + 1.1);
 }
