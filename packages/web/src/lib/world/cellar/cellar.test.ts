@@ -48,7 +48,7 @@ describe("the cellar", () => {
     const layout = createMap(rooms, 7);
     const place = new Neighbourhood(layout, buildOfficeWorld3D(layout).exteriorFootprint);
     const { cellar } = place.plan;
-    const near = place.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - cellar.x, y * WORLD_SCALE - cellar.z) < 16);
+    const near = place.town.colliders.filter(({ x, y }) => Math.hypot(x * WORLD_SCALE - cellar.x, y * WORLD_SCALE - cellar.z) < 16);
     const spotAt = (column: number, row: number) => toWorldSpot(cellar, cellar.building.w / 2 + STAIRS.width / 2 + column * STRIDE, 0.5 - row * STRIDE);
     const isFree = ({ x, z }: { readonly x: number; readonly z: number }) => near.every((collider) => distanceToCollider(collider, x / WORLD_SCALE, z / WORLD_SCALE) * WORLD_SCALE >= BODY);
     const seen = new Set<string>();

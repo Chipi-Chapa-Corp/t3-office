@@ -2,7 +2,7 @@ import { type House, REVEAL } from "./house.ts";
 import { BLANK, type Finish, fromLeft, type Opening } from "../masonry.ts";
 import { alcoveBehind } from "./bays.ts";
 import { planGround, STEP, type Stoop } from "./groundPlan.ts";
-import { BRASS, houseNumber, IRON, pediment, planted, sill, surround, WHITE } from "./ornaments.ts";
+import { BRASS, houseNumber, IRON, ironGate, pediment, planted, sill, surround, WHITE } from "./ornaments.ts";
 import { DOOR_ZONE, type Site } from "../site.ts";
 
 export const LEAF_HEIGHT = 2.02;
@@ -71,12 +71,7 @@ function passage(site: Site, { b }: House, gate: Opening): void {
   stone.box(x, h - 0.5, -b.d / 2, 0.22, 0.3, 0.22, 0xffc878, "lamp");
   surround(site, { ...gate, arch }, 0.2, 0.09);
   stone.relief(x, h - 0.04, 0.32, 0.42, 0.16, trim);
-  const open = h - arch;
-  for (const side of [-1, 1]) {
-    stone.quad([x, 0.04, -0.05], [x + (side * w) / 2, 0.04, -0.05], [x + (side * w) / 2, open, -0.05], [x, open, -0.05], "rail", IRON);
-    stone.box(x + side * 0.03, 0.02, -0.05, 0.05, open, 0.05, IRON);
-  }
-  stone.box(x, 1.05, -0.05, w, 0.05, 0.05, IRON);
+  ironGate(stone, gate);
   for (const [dx, dz, asset] of [[-0.75, -1.1, "small_plant"], [0.4, -2.4, "cherry"]] as const) site.hang(asset, x + dx, 0, -b.d + dz, asset === "cherry" ? 0.7 : 1, dx * 4);
 }
 

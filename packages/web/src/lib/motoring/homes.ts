@@ -32,10 +32,10 @@ function* wayOut(x: number, z: number, { halfWidth, halfLength, wheelBase }: Han
   }
 }
 
-export function parkMotors({ plan, colliders }: Pick<Neighbourhood, "plan" | "colliders">): readonly MotorHome[] {
+export function parkMotors({ plan, town }: Pick<Neighbourhood, "plan" | "town">): readonly MotorHome[] {
   const { garden } = plan;
   const z = garden.z1 + FROM_KERB;
-  const posts = colliders.filter(({ y }) => Math.abs(y * WORLD_SCALE - z) < STRIP).map(blockOf);
+  const posts = town.colliders.filter(({ y }) => Math.abs(y * WORLD_SCALE - z) < STRIP).map(blockOf);
   let x = garden.x0 + STARTS_AT;
   return PARKED.map(({ name, model }, i) => {
     const { paints, handling } = MODELS[model];

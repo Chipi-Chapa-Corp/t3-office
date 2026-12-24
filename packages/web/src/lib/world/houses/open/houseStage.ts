@@ -26,7 +26,7 @@ function hangBells({ hung: { doorway, w } }: HouseDoor): Placement {
   return { asset: "hall_bells", x, y: doorway.y + BELLS.y, z, rotY: doorway.rotY, scale: 1, isShadowless: true };
 }
 
-function drawFarLeaf(door: HouseDoor, number: number): THREE.Group {
+function drawFarLeaf(door: HouseDoor, number: number): Fixture {
   const { w, color } = door.hung;
   const site = new Site();
   const { stone } = site;
@@ -37,13 +37,14 @@ function drawFarLeaf(door: HouseDoor, number: number): THREE.Group {
   houseNumber(site, number, w / 2, LEAF.number, 0);
   const leaf = wrapTown([{ x: 0, z: 0, stone: stone.pack(), glass: site.glass.outline(), shade: site.shade.outline(), outdoors: [] }]);
   const { x, y, z, rotY } = hangLeaf("hall_front_door", door);
-  leaf.position.set(x, y, z);
-  leaf.rotation.y = rotY;
+  leaf.root.position.set(x, y, z);
+  leaf.root.rotation.y = rotY;
+  markPassable(leaf.root, "door");
   return leaf;
 }
 
 interface Inside {
-  readonly walls: THREE.Group;
+  readonly walls: Fixture;
   readonly fittings: KitBatch;
   readonly leaves: KitBatch;
 }
@@ -51,13 +52,13 @@ interface Inside {
 class RaisedHouse {
   readonly root = new THREE.Group();
   readonly #house: OpenHouse;
-  readonly #farLeaf: THREE.Group;
+  readonly #farLeaf: Fixture;
   #inside: Inside | null = null;
 
   constructor(house: OpenHouse, number: number) {
     this.#house = house;
-    this.#farLeaf = markPassable(drawFarLeaf(house.entrance, number), "door");
-    this.root.add(this.#farLeaf);
+    this.#farLeaf = drawFarLeaf(house.entrance, number);
+    this.root.add(this.#farLeaf.root);
   }
 
   approach({ x, y, z }: Pick<Stance, "x" | "y" | "z">, opened: Building | null, kit: Kit | null): void {
@@ -67,8 +68,8 @@ class RaisedHouse {
     if (!this.#inside) return;
     const { walls, fittings, leaves } = this.#inside;
     const isSeen = opened === building || (distance < SEEN_WITHIN && (!entrance.isShut || this.#house.storeyAt(x, z, y) !== null));
-    walls.visible = fittings.root.visible = isSeen;
-    this.#farLeaf.visible = !leaves.isServed;
+    walls.root.visible = fittings.root.visible = isSeen;
+    this.#farLeaf.root.visible = !leaves.isServed;
     this.#leaves().forEach((leaf, i) => {
       leaves.move(i, leaf);
       leaves.setVisible(i, i === 0 || isSeen);
@@ -76,9 +77,10 @@ class RaisedHouse {
   }
 
   dispose(): void {
+    this.#farLeaf.dispose();
+    this.#inside?.walls.dispose();
     this.#inside?.fittings.dispose();
     this.#inside?.leaves.dispose();
-    for (const drawn of [this.#farLeaf, this.#inside?.walls]) drawn?.traverse((part) => part instanceof THREE.Mesh && part.geometry.dispose());
   }
 
   #leaves(): Placement[] {
@@ -90,7 +92,7 @@ class RaisedHouse {
     const walls = wrapTown([stairwell]);
     const [fittings, leaves] = [stairwell.outdoors, [...this.#leaves(), hangBells(this.#house.entrance)]].map((placements) => new KitBatch(kit, placements, "shop")) as [KitBatch, KitBatch];
     markPassable(leaves.root, "door");
-    this.root.add(walls, fittings.root, leaves.root);
+    this.root.add(walls.root, fittings.root, leaves.root);
     this.root.updateMatrixWorld(true);
     return { walls, fittings, leaves };
   }
