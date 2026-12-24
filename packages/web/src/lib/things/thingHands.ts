@@ -64,6 +64,7 @@ export interface HandsWorld extends LeaningWorld, FlightWorld {
   readonly aim: number;
   readonly sight: THREE.Ray | null;
   readonly isByTouch: boolean;
+  readonly isAhead: (spot: { readonly x: number; readonly z: number }) => boolean;
   readonly areas: ThingAreas;
   readonly isBusy: boolean;
   isDownstairs(x: number, z: number, y: number): boolean;
@@ -382,7 +383,7 @@ export class ThingHands {
     let least = Infinity;
     for (const thing of among) {
       const [x, y, z] = thing.spot.at;
-      if (Math.abs(y - elevation) > SAME_STOREY || world.isDownstairs(x, z, y) !== isBelow) continue;
+      if (Math.abs(y - elevation) > SAME_STOREY || world.isDownstairs(x, z, y) !== isBelow || !world.isAhead({ x, z })) continue;
       const [dx, dy] = [x / WORLD_SCALE - self.x, z / WORLD_SCALE - self.y];
       const away = Math.hypot(dx, dy);
       if (away * WORLD_SCALE > SIGHT_REACH) continue;
