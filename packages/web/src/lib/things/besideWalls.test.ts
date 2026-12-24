@@ -13,6 +13,7 @@ const NEAREST = PLAYER_COLLISION_RADIUS * WORLD_SCALE;
 const LONG = 200;
 const SETTLED = 1.2;
 const DEEPEST = 0.03;
+const OFF_THE_NECK = 0.001;
 const INTO_THE_BODY = 0.025;
 const EXCUSED: readonly { readonly what: RegExp; readonly upTo: number; readonly because: string }[] = [
   { what: /^umbrella used/, upTo: 0.45, because: "the open canopy is wider than the person" },
@@ -83,6 +84,9 @@ describe("full hands beside a wall", () => {
       }
       const name = `${kind} ${isUsed ? "used" : "carried"} ${place}`;
       for (const [what, depth] of Object.entries(past)) if (depth > limitOf(name)) wrong.push(`${name}: the ${what} is ${(depth * 100).toFixed(1)} cm in the wall`);
+      const { spine, head } = actor.body.gait;
+      const { x, z } = spine.worldToLocal(head.getWorldPosition(corner));
+      if (Math.hypot(x, z) > OFF_THE_NECK) wrong.push(`${name}: the head is ${(Math.hypot(x, z) * 100).toFixed(1)} cm off the neck`);
       if (inside > INTO_THE_BODY) wrong.push(`${name}: ${(inside * 100).toFixed(1)} cm in the body`);
     }
     expect(wrong, wrong.join(" | ")).toEqual([]);

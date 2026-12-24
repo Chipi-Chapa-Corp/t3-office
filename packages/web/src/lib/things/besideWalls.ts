@@ -1,5 +1,6 @@
 import { type Collider, distanceToCollider, WORLD_SCALE } from "@t3-office/protocol";
 import * as THREE from "three";
+import { turnFurther } from "../bodySway3d.ts";
 import type { BearerBody } from "./bearerBody.ts";
 import type { Hold, ThingSpec } from "./thing.ts";
 
@@ -74,8 +75,8 @@ export class BesideWalls {
     middle.setFromMatrixPosition(held);
     held.setPosition(middle.addScaledVector(inwards.set(-middle.x, 0, -middle.z).normalize(), this.#draw));
     if (needsBoth(hold)) {
-      body.gait.spine.rotation.y += this.#turn;
-      body.gait.neck.rotation.y -= this.#turn;
+      turnFurther(body.gait.spine, this.#turn);
+      turnFurther(body.gait.neck, -this.#turn);
     } else held.premultiply(turned.makeRotationY(this.#turn));
   }
 }
