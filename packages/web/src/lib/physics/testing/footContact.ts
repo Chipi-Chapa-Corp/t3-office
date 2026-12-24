@@ -10,10 +10,10 @@ export interface FootReport {
   readonly restingGap: number;
 }
 
-export function createFootProbe(root: THREE.Object3D, footNames: readonly string[]) {
-  const feet = footNames.map((name) => {
+export function createFootProbe(root: THREE.Object3D, ankles: readonly THREE.Object3D[]) {
+  const feet = ankles.map((ankle) => {
     const vertices: Array<{ readonly mesh: THREE.Mesh; readonly local: THREE.Vector3 }> = [];
-    root.getObjectByName(name)!.traverse((object) => {
+    ankle.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return;
       const position = object.geometry.getAttribute("position");
       for (let i = 0; i < position.count; i += 1) {

@@ -5,7 +5,7 @@ import { SHOP, type Shop } from "./shopPlan.ts";
 const PEEK_RADIUS = { outside: 2.1, inside: 0.75 } as const;
 const PEEK_OFF = 0.01;
 const FADE_PER_SECOND = 5;
-const CLOSE_UP = 3.5;
+export const CLOSE_UP = 3.5;
 const CUT_HEIGHT = SHOP.cut - SHOP.floor;
 const CAP = 0.01;
 const CANOPY = { reach: 2.1, above: 0.5 } as const;
@@ -46,6 +46,7 @@ float hidesRoom(vec3 spot) {
   float isBefore = step(0.0, enter) * step(0.08, (leave - enter) * reach) * step(reach * (1.0 - enter), 0.03);
   return max(isAbove, isBefore * (1.0 - isStub));
 }
+float peekGrain() { return fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); }
 bool isCutAway(vec3 spot, float peekFrom) {
   vec3 toFocus = uPeek.xyz - cameraPosition;
   float reach = length(toFocus);
@@ -55,8 +56,7 @@ bool isCutAway(vec3 spot, float peekFrom) {
   float gap = length(offset - sight * along);
   float open = (1.0 - smoothstep(uPeek.w * 0.62, uPeek.w, gap)) * step(along, reach - 1.1) * smoothstep(peekFrom - 0.35, peekFrom + 0.35, spot.y);
   if (uRoomAt.w > 0.0) open = max(open, hidesRoom(spot) * uRoomAt.w);
-  float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
-  return open > 0.02 + grain * 0.97;
+  return open > 0.02 + peekGrain() * 0.97;
 }
 `;
 

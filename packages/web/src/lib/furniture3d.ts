@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { SPRAY_PAINT_COLORS, type FurnitureKind, type PlacedFurniture } from "@t3-office/protocol";
-import { withBasePath } from "./appUrl.ts";
+import { publicAssetUrl } from "./appUrl.ts";
 import { type GroundWorld, sampleGroundHeight } from "./physics/groundHeight.ts";
-import { cloneModel, getAssetVersionQuery } from "./modelLoader.ts";
+import { cloneModel } from "./modelLoader.ts";
 import { toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
 export const ANIMATED_FURNITURE_KINDS: ReadonlySet<FurnitureKind> = new Set([
@@ -468,7 +468,7 @@ const FURNITURE_THUMB_INDEX: ReadonlyMap<FurnitureKind, number> = new Map(
 let thumbAtlasPreloaded = false;
 
 export function getFurnitureThumbAtlasUrl(): string {
-  return withBasePath(`/textures/furniture-thumbs.webp${getAssetVersionQuery()}`);
+  return publicAssetUrl("/textures/furniture-thumbs.webp");
 }
 
 export function getFurnitureThumbPosition(kind: FurnitureKind): { readonly xPct: number; readonly yPct: number } {
