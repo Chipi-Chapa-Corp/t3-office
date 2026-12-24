@@ -9,8 +9,8 @@ import {
   mirrorDeskWorker,
   readBodyPose,
   readDeskSeatPose,
-  sitDown,
-  standUp,
+  hopOff,
+  hopOnto,
   stepDeskHop,
   takeChair,
 } from "./agentRide3d.ts";
@@ -145,7 +145,7 @@ export class RobotVisits {
     }
     if (boarding.phase === "seated" && visitor.chair) {
       if (errand?.seat) return;
-      standUp(visitor, visitor.standing, visitor.chair, new THREE.Vector3(visitor.goal.x, rig.baseY, visitor.goal.z));
+      hopOff(visitor, visitor.standing, visitor.chair, new THREE.Vector3(visitor.goal.x, rig.baseY, visitor.goal.z));
       visitor.chair = null;
       return;
     }
@@ -163,7 +163,7 @@ export class RobotVisits {
     visitor.gait?.release();
     if (errand?.seat) {
       visitor.chair = findChair(errand.seat, rig);
-      sitDown(visitor, visitor.chair);
+      hopOnto(visitor, visitor.chair);
     } else takeChair(visitor, rig);
   }
 
