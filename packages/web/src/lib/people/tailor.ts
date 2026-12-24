@@ -7,6 +7,7 @@ import { type Bind, type Fabric, type Form, type Ring, type Sheet, collapse, pro
 export type Paint = Omit<Sheet, "rings">;
 
 export const FOLD = 0.0065;
+const INTO_THE_SKIN = -0.004;
 const SLEEVE_TOP = [-0.034, -0.03, -0.02, -0.006, 0.014, 0.04];
 
 export interface Cut {
@@ -43,10 +44,17 @@ export function areSleevesRolled(look: Look): boolean {
   return look.sleeves === "rolled" && (coat === "denim" || (coat === null && CUTS[look.top].sleeve > ROLLED));
 }
 
+export const BIB = 0.0115;
+
+export function hasBib({ top, bottom }: Look): boolean {
+  return bottom === "overalls" && top !== "blazer" && top !== "dress";
+}
+
 export function outermostCut(look: Look): Cut {
   const under = CUTS[look.top];
   const coat = coatOf(look);
-  if (coat === null) return look.outer === "apron" || look.bottom === "overalls" ? { ...under, ease: (height) => under.ease(height) + 0.0085 } : under;
+  const bibs = (hasBib(look) ? 1 : 0) + (look.outer === "apron" ? 1 : 0);
+  if (coat === null) return { ...under, ease: (height) => under.ease(height) + bibs * BIB };
   const { room, sleeveRoom, hem } = COATS[coat];
   return { hem, ease: (height) => under.ease(height) + room, sleeve: WRIST_DROP - 0.02, sleeveEase: sleeveRoom };
 }
@@ -167,11 +175,11 @@ export class Tailor {
     this.form.sheet({ ...paint, rings });
   }
 
-  sleeve(side: Side, end = this.cut.sleeve, gather = 0): void {
+  sleeve(side: Side, end = this.cut.sleeve, gather = 0, folds = 1): void {
     if (!this.sewsSleeves) return;
     if (areSleevesRolled(this.body.look)) return this.#rolledSleeve(side);
     const drops = [...SLEEVE_TOP, ...steps(0.075, Math.min(end, 0.2), end < 0.2 ? 3 : 4), ...(end > 0.2 ? [...steps(0.215, 0.3, 6), ...steps(0.32, end, 5)] : [])];
-    this.#sleeveDownTo(side, end, gather, drops);
+    this.#sleeveDownTo(side, end, gather, drops, folds);
   }
 
   #rolledSleeve(side: Side): void {
@@ -183,19 +191,20 @@ export class Tailor {
     form.sheet({ color: body.look.top === "blazer" && this.cloth.color === body.look.topColor ? body.look.topAccent : this.shade(0.08), bind: armBind(side, body), rings: roll });
   }
 
-  #sleeveDownTo(side: Side, end: number, gather: number, drops: readonly number[]): void {
+  #sleeveDownTo(side: Side, end: number, gather: number, drops: readonly number[], folds = 1): void {
     const { body, form } = this;
     const { sleeveEase } = this.cut;
     const columns = turns(16);
     const rows = drops.map((drop) =>
       columns.map((turn) => {
-        const elbow = 0.0035 * Math.exp(-(((drop - 0.255) / 0.04) ** 2)) * Math.sin(drop * 190 + Math.cos(turn) * 1.6);
+        const elbow = folds * 0.0035 * Math.exp(-(((drop - 0.255) / 0.04) ** 2)) * Math.sin(drop * 190 + Math.cos(turn) * 1.6);
         const wrist = gather * Math.exp(-(((drop - end + 0.035) / 0.034) ** 2)) * (1 + 0.55 * Math.sin(drop * 210 + Math.sin(turn) * 1.4));
         const flare = end < 0.2 ? 0.005 * smooth(0.02, end, drop) : 0;
         return body.arm(side, drop, sleeveEase + elbow + wrist + flare, turn);
       }),
     );
-    const inside = [end - 0.001, end - 0.03].map((drop, i) => columns.map((turn) => body.arm(side, drop, (end < 0.2 ? sleeveEase + 0.005 : sleeveEase) - FOLD - i * 0.003, turn)));
+    const mouth = (end < 0.2 ? sleeveEase + 0.005 : sleeveEase) - FOLD;
+    const inside = ([[end - 0.001, mouth], [end - 0.03, INTO_THE_SKIN]] as const).map(([drop, ease]) => columns.map((turn) => body.arm(side, drop, ease, turn)));
     form.sheet({ ...this.cloth, bind: armBind(side, body), rings: [collapse(rows[0]!), ...rows, ...inside] });
   }
 
@@ -206,10 +215,10 @@ export class Tailor {
   cuff(side: Side, from: number, to: number, ease: number, isRibbed: boolean, color = this.shade(0.07)): void {
     if (!this.sewsSleeves || areSleevesRolled(this.body.look)) return;
     const columns = turns(isRibbed ? 32 : 16);
-    const rows = ([[from - 0.004, ease - 0.007], [from, ease], [to - 0.003, ease - 0.001], [to, ease - 0.004], [to - 0.02, ease - 0.008]] as const).map(([drop, slack]) =>
+    const rows = ([[from - 0.004, ease - 0.007], [from, ease], [to - 0.003, ease - 0.001], [to, ease - 0.004], [to - 0.02, INTO_THE_SKIN]] as const).map(([drop, slack]) =>
       columns.map((turn, i) => this.body.arm(side, drop, slack + (isRibbed ? (i % 2) * 0.0022 : 0), turn)),
     );
-    this.form.sheet({ color, bind: armBind(side, this.body), rings: rows });
+    this.form.sheet({ color: [color, color, color, blend(color, 0x10131c, 0.45)], bind: armBind(side, this.body), rings: rows });
   }
 
   strip(path: readonly (readonly [number, number])[], width: number, lift: number, paint: Paint, isBack = false, taper = false): void {
@@ -238,6 +247,17 @@ export class Tailor {
     const outer = heights.map((height) => outline(height, this.cut.ease(height) + lift));
     const inner = [...heights].reverse().filter((_, i) => i % 3 === 0 || i === heights.length - 1).map((height) => outline(height, this.cut.ease(height) + lift - FOLD));
     this.form.sheet({ ...this.cloth, color, bind: torsoBind, rings: [...outer, ...inner, outer[0]!], isOpen: true });
+  }
+
+  facing(side: Side, gapAt: (height: number) => number[], heights: readonly number[], widthAt: (height: number) => number, over = 0, color = this.shade(0.09)): void {
+    const { body, cut } = this;
+    const rows = heights.map((height) => {
+      const turn = side * gapAt(height)[0]!;
+      const spread = side * (widthAt(height) / Math.max(0.12, body.torso(height, 0, Math.PI / 2)[0]));
+      const lift = cut.ease(height) + 0.0055 + over;
+      return [body.torso(height, lift - 0.007, turn), body.torso(height, lift + 0.001, turn - side * 0.012), body.torso(height, lift + 0.003, turn + spread * 0.5), body.torso(height, lift, turn + spread), body.torso(height, lift - 0.007, turn + spread * 1.02)];
+    });
+    this.form.sheet({ color, bind: torsoBind, rings: rows, isOpen: true });
   }
 
   foldedCollar(radius: number, opening: number, flap: number): void {
@@ -301,10 +321,12 @@ export interface Skirt {
   readonly reach?: number;
 }
 
-const UNDER_A_RAINCOAT = 0.69;
+type Fall = Pick<Skirt, "waist" | "flare">;
 
-export function waistOfSkirt({ outer }: Look, waist: number): number {
-  return outer === "raincoat" ? UNDER_A_RAINCOAT : waist;
+const UNDER_A_RAINCOAT: Fall = { waist: 0.67, flare: 0.04 };
+
+export function fallOfSkirt({ outer }: Look, fall: Fall): Fall {
+  return outer === "raincoat" ? UNDER_A_RAINCOAT : fall;
 }
 
 const BETWEEN_THE_KNEES = 0.08;

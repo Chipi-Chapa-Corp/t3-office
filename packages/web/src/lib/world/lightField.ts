@@ -4,6 +4,7 @@ import type { Glow, Quad } from "./plan.ts";
 const SIZE = 512;
 const DARK_RIM = 8;
 const REACH = 8;
+const LAMP_HEAD = 0.6;
 
 const FALLOFF = [
   [0, 1],
@@ -53,6 +54,12 @@ export class LightField {
         }
         context.fillStyle = gradient;
         context.fillRect(glow.x - glow.radius, glow.z - glow.radius, glow.radius * 2, glow.radius * 2);
+        if (glow.isLamp) {
+          context.fillStyle = shade.set(glow.color).getStyle();
+          context.beginPath();
+          context.arc(glow.x, glow.z, LAMP_HEAD, 0, Math.PI * 2);
+          context.fill();
+        }
         context.restore();
       }
     }

@@ -29,7 +29,7 @@ function visit(...used: Handle[]) {
     const { x, z } = toWorldSpot(cellar, across, out);
     const listener = new THREE.Vector3(x, y, z);
     party.live({ ...calm, board, selfId: "ann", now, listener, eye: listener });
-    return { heard: party.broadcasts[0], beat: party.beatAt(listener), stance: party.stanceAt(listener), deed: party.deedNear(listener), gloom: party.gloom };
+    return { heard: party.broadcasts[0], beat: party.beatAt(listener), stance: party.stanceAt(listener), deed: party.deedNear(listener, 0), gloom: party.gloom };
   };
   return { standAt, pulled };
 }

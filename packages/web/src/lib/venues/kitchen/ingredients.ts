@@ -1,7 +1,10 @@
-import type { Carver, Finish } from "../../world/carver.ts";
+import * as THREE from "three";
+import { Carver, type Finish } from "../../world/carver.ts";
 import { blend, LACQUER_CODE, type Vec } from "../../world/sculptor.ts";
 
 export const DISH_SCALE = 0.25;
+export const SMALL: Vec = [DISH_SCALE, DISH_SCALE, DISH_SCALE];
+export const enlarged = (seed: number, reach: number): Carver => new Carver(seed, reach / DISH_SCALE, [new THREE.Matrix4().makeScale(1 / DISH_SCALE, 1 / DISH_SCALE, 1 / DISH_SCALE)]);
 export const GLOSSY: Finish = { code: LACQUER_CODE, smooth: 80 };
 
 const TAU = Math.PI * 2;
