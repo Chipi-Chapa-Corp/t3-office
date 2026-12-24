@@ -3,7 +3,7 @@ import type { Vec } from "../../world/sculptor.ts";
 
 export const ROOM = { w: 10, d: 12, height: 4.2 } as const;
 export const DOOR = { x: 1.25, w: 1.5, h: 2.5 } as const;
-export const PIT = { x: 0.3, z: -7.6, rim: 2.95, wall: 2.62, bench: 1.78, depth: 0.8, cushion: 0.42, gap: 0.24, opensAt: Math.PI } as const;
+export const PIT = { x: 0.3, z: -7.6, rim: 2.95, wall: 2.62, bench: 1.78, depth: 0.8, cushion: 0.42, gap: 0.24, opensAt: Math.PI, lamp: 1.8 } as const;
 export const PIT_SEATS = 12;
 export const PIT_SEAT = (Math.PI * 2 - PIT.gap * 2) / PIT_SEATS;
 export const PANEL = 1;

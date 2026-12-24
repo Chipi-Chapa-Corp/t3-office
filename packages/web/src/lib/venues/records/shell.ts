@@ -1,5 +1,5 @@
 import { Carver } from "../../world/carver.ts";
-import { along, IRON, LIT, OAK, TAU, UP, WALNUT } from "../../world/shopJoinery.ts";
+import { along, IRON, LIT, OAK, UP, WALNUT } from "../../world/shopJoinery.ts";
 import { blend } from "../../world/sculptor.ts";
 import type { Recipes } from "../venue.ts";
 import { DOOR, PANEL, PIT, ROOM } from "./sizes.ts";
@@ -10,7 +10,7 @@ const TRIM = 0xe9d8b8;
 const PLANK = 0.24;
 const WAINSCOT = 1.05;
 const THICK = 0.16;
-const HOLE = PIT.rim - 0.06;
+const HOLE = PIT.rim - 0.01;
 const WINDOWS = [{ x: -2.35, w: 4.5 }, { x: 3.55, w: 2.3 }] as const;
 const SILL = 0.5;
 const HEAD = 3.1;
@@ -24,7 +24,7 @@ export const SHELL = {
   floor: () => {
     const a = new Carver(1301, 0);
     for (let z = -PLANK / 2; z > -ROOM.d; z -= PLANK) {
-      const reach = HOLE ** 2 - Math.max(0, Math.abs(z - PIT.z) - PLANK / 2) ** 2;
+      const reach = HOLE ** 2 - (Math.abs(z - PIT.z) + PLANK / 2) ** 2;
       if (reach <= 0) plank(a, -ROOM.w / 2, ROOM.w / 2, z);
       else {
         plank(a, -ROOM.w / 2, PIT.x - Math.sqrt(reach), z);
@@ -74,13 +74,13 @@ export const SHELL = {
   },
   neon: () => {
     const a = new Carver(1306, 0);
-    a.write("SLOW", 0.46, [0, -0.05, 0.62], 0xff7a5c, [0, 0, 0], 0.021, LIT);
-    a.write("NEEDLE", 0.46, [0, -0.05, 0], 0xffc27a, [0, 0, 0], 0.021, LIT);
-    a.at([1.62, -0.05, 0.36], [UP, 0, 0], () => {
-      for (const radius of [0.42, 0.3, 0.12]) a.ring(radius, 0.016, [0, 0, 0], 0x7fe0e0, 28, 5);
+    a.write("SLOW", 0.44, [-1.65, -0.05, 0], 0xff7a5c, [0, 0, 0], 0.021, LIT);
+    a.write("NEEDLE", 0.44, [0.4, -0.05, 0], 0xffc27a, [0, 0, 0], 0.021, LIT);
+    a.at([2, -0.05, 0], [UP, 0, 0], () => {
+      for (const radius of [0.27, 0.19, 0.08]) a.ring(radius, 0.016, [0, 0, 0], 0x7fe0e0, 28, 5);
       a.ball(0.03, [0, 0, 0], 0xff7a5c, 1, { glow: true });
     });
-    a.tube(Array.from({ length: 9 }, (_, i) => [1.62 + 0.52 - i * 0.045, -0.07, 0.86 - i * 0.045 - Math.sin((i / 8) * TAU) * 0.02]), 0.014, 0xfff3d6, 5, LIT);
+    a.tube([[2.42, -0.07, 0.27], [2.36, -0.07, 0.12], [2.16, -0.07, 0.04]], 0.014, 0xfff3d6, 5, LIT);
     return a;
   },
 } satisfies Recipes;

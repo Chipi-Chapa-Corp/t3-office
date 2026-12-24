@@ -3,10 +3,26 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { SAMPLE_RATE } from "../../audio/dsp.ts";
 import { SCORES } from "../../audio/music.ts";
+import { KIT_UNIT } from "../../world/kitFormat.ts";
+import { wrapGeometry } from "../../world/testing/kitModels.ts";
 import { Crate } from "./crate.ts";
 import { hasPin, NO_PINS, playPins, readPins, STEP_SECONDS, STEPS, TEETH, togglePin, writePins } from "./pins.ts";
 import { readRecording, TEMPOS, titleOf, writeRecording } from "./recording.ts";
-import { ALBUMS } from "./sizes.ts";
+import { SHELL } from "./shell.ts";
+import { ALBUMS, PIT } from "./sizes.ts";
+
+describe("the floor", () => {
+  it("reaches under the rim of the pit all the way round, and leaves the pit open", () => {
+    const floor = new THREE.Mesh(wrapGeometry(SHELL.floor().build()), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    floor.scale.setScalar(KIT_UNIT);
+    floor.updateMatrixWorld();
+    const isFloorAt = (radius: number) => (turn: number) =>
+      new THREE.Raycaster(new THREE.Vector3(PIT.x + Math.cos(turn) * radius, 1, PIT.z + Math.sin(turn) * radius), new THREE.Vector3(0, -1, 0)).intersectObject(floor).length > 0;
+    const turns = Array.from({ length: 180 }, (_, i) => (i / 90) * Math.PI);
+    expect(turns.filter((turn) => !isFloorAt(PIT.rim)(turn))).toEqual([]);
+    expect(turns.filter(isFloorAt(PIT.wall))).toEqual([]);
+  });
+});
 
 describe("the pin drum", () => {
   const tune = [[0, 0], [4, 8], [8, 3], [8, 5]].reduce((pins, [step, tooth]) => togglePin(pins, step!, tooth!), NO_PINS);

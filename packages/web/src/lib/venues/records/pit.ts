@@ -2,7 +2,7 @@ import { Carver, type Finish } from "../../world/carver.ts";
 import { blend } from "../../world/sculptor.ts";
 import { BRASS, IRON, LIT, OAK, PAINTED, SIDES, STEEL, TAU, UP, WALNUT, WHITE } from "../../world/shopJoinery.ts";
 import type { Recipes } from "../venue.ts";
-import { CONSOLE, DECKS, PIT, PIT_SEAT } from "./sizes.ts";
+import { CONSOLE, DECKS, PIT, PIT_SEAT, ROOM } from "./sizes.ts";
 
 const RUG = 0xefe2c8;
 const ARC = 3;
@@ -85,6 +85,7 @@ export const PIT_MODELS = {
       const [x, y] = [Math.cos((i / 4) * TAU + 0.4), Math.sin((i / 4) * TAU + 0.4)];
       a.tube([[x * 1.5, y * 1.5, 0.03], [x * 0.92, y * 0.92, 0.36], [0, 0, 1.2]], 0.008, IRON, 5);
     }
+    a.tube([[0, 0, 1.19], [0, 0, ROOM.height - PIT.lamp]], 0.012, IRON, 5);
     return a;
   },
   arm: () => {
