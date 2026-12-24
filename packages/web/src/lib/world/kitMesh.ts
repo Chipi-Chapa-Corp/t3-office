@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { ViewVolume } from "../render/viewVolume.ts";
-import { type PackedGood, type PackedKit, type PackedModel, shelfOf, TO_UNIT } from "./kitFormat.ts";
+import { NEAR_SUFFIX, type PackedGood, type PackedKit, type PackedModel, shelfOf, TO_UNIT } from "./kitFormat.ts";
 
 type DrawRange = Pick<PackedGood, "start" | "count">;
 
@@ -13,6 +13,7 @@ const WITHIN_SIGHT = 90;
 const WITHIN_REACH = 25;
 const AT_ONCE = 12;
 const LARGER = 1.5;
+const STRIDE = 0.8;
 export const NOTHING_ID = 0;
 const NOTHING: PackedModel = { name: "", start: 0, count: 0, low: [0, 0, 0], high: [0, 0, 0], radius: 0 };
 
@@ -22,6 +23,10 @@ export interface Customer {
   readonly isServed: boolean;
   wishesFrom(eye: THREE.Vector3): Iterable<readonly [asset: string, distance: number]>;
   fill(): void;
+}
+
+export interface Sketched {
+  sharpen(eye: THREE.Vector3): void;
 }
 
 const refuse: Carve = ([name]) => Promise.reject(new Error(`Nobody carves ${name}`));
@@ -46,6 +51,8 @@ export class Kit {
   readonly #models: PackedModel[] = [];
   readonly #goods = new Map<string, PackedGood[]>();
   readonly #customers = new Set<Customer>();
+  readonly #sketched = new Set<Sketched>();
+  readonly #sharpenedFrom = new THREE.Vector3(Infinity, 0, 0);
   #vertices: number;
   #corners: number;
   #isCarving = false;
@@ -71,6 +78,15 @@ export class Kit {
     this.#customers.add(customer);
   }
 
+  sharpenWithin(sketched: Sketched): void {
+    this.#sketched.add(sketched);
+    this.#sharpenedFrom.setX(Infinity);
+  }
+
+  leaveBlurred(sketched: Sketched): void {
+    this.#sketched.delete(sketched);
+  }
+
   forget(customer: Customer): void {
     this.#customers.delete(customer);
   }
@@ -84,6 +100,11 @@ export class Kit {
         if (customer.isServed) this.#customers.delete(customer);
       }
       this.#arrived = null;
+      this.#sharpenedFrom.setX(Infinity);
+    }
+    if (eye.distanceTo(this.#sharpenedFrom) > STRIDE) {
+      this.#sharpenedFrom.copy(eye);
+      for (const sketched of this.#sketched) sketched.sharpen(eye);
     }
     if (!this.#isCarving) this.#order(eye);
     return goods !== null;
@@ -128,8 +149,9 @@ export class Kit {
     for (const customer of this.#customers) {
       for (const [asset, distance] of customer.wishesFrom(eye)) if (distance < (nearest.get(asset) ?? WITHIN_SIGHT)) nearest.set(asset, distance);
     }
-    const wanted = [...nearest].toSorted(([, a], [, b]) => a - b).slice(0, AT_ONCE);
-    this.#isShort = wanted.length > 0 && wanted[0]![1] < WITHIN_REACH;
+    const missing = [...nearest].filter(([asset]) => !asset.includes(NEAR_SUFFIX));
+    const wanted = (missing.length > 0 ? missing : [...nearest]).toSorted(([, a], [, b]) => a - b).slice(0, AT_ONCE);
+    this.#isShort = missing.some(([, distance]) => distance < WITHIN_REACH);
     if (wanted.length === 0) return;
     this.#isCarving = true;
     void this.#carve(wanted.map(([asset]) => asset)).then(
@@ -208,6 +230,10 @@ export class KitMesh extends THREE.BatchedMesh {
     this.#order = Uint32Array.from({ length: count }, (_, instance) => instance);
     this.#nearness = new Float64Array(count);
     this._indirectTexture.needsUpdate = true;
+  }
+
+  gapTo(instance: number, eye: THREE.Vector3): number {
+    return this.distanceTo(instance, eye) - this.#spheres[instance * 4 + 3]!;
   }
 
   distanceTo(instance: number, eye: THREE.Vector3): number {

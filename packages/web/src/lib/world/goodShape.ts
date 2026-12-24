@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { GoodKind } from "../things/goodKinds.ts";
 import { CLOSES_AROUND, gripHeights, isSlicedAcross, trayGrip } from "../things/handling.ts";
 import { type GoodShape, type PackedGeometry, TO_UNIT } from "./kitFormat.ts";
 
@@ -38,7 +39,7 @@ function underAHand(corners: readonly THREE.Vector3[], cut: "y" | "z", at: numbe
   return touched;
 }
 
-export function measureGood({ position, index }: Pick<PackedGeometry, "position" | "index">, start: number, count: number, frame: THREE.Matrix4): GoodShape {
+export function measureGood(kind: GoodKind, { position, index }: Pick<PackedGeometry, "position" | "index">, start: number, count: number, frame: THREE.Matrix4): GoodShape {
   const turn = RAISED.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(frame)).multiply(LAID);
   const spots = Array.from({ length: count }, (_, i) => new THREE.Vector3().fromArray(position, index[start + i]! * 4).divideScalar(TO_UNIT));
   const inFrame = (): THREE.Vector3[] => {
@@ -56,7 +57,7 @@ export function measureGood({ position, index }: Pick<PackedGeometry, "position"
   for (const corner of corners) corner.sub(foot);
   const measures = size.toArray();
   const isAcross = isSlicedAcross(measures);
-  const slices = (isAcross ? [0] : gripHeights(measures)).map((at) => bandAround(corners, isAcross ? "z" : "y", at)).filter((slice) => !slice.isEmpty());
+  const slices = (isAcross ? [0] : gripHeights(kind, measures)).map((at) => bandAround(corners, isAcross ? "z" : "y", at)).filter((slice) => !slice.isEmpty());
   const narrowest = slices.reduce((least, next) => (widthOf(next) < widthOf(least) ? next : least));
   const slice = widthOf(narrowest) / 2 < CLOSES_AROUND ? narrowest : slices[0]!;
   const at = slice.getCenter(new THREE.Vector3()).toArray();

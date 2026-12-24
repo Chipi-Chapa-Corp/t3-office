@@ -26,6 +26,7 @@ export const GOOD_KINDS = {
   bun: { name: "Bun", material: "crust", isRound: true, verb: "eat" },
   cake: { name: "Cake", material: "crust" },
   candlestick: { name: "Candlestick", material: "metal" },
+  car_key: { name: "Car key", material: "metal" },
   cheese: { name: "Cheese", material: "flesh", verb: "eat" },
   coat: { name: "Coat", material: "cloth" },
   croissant: { name: "Croissant", material: "crust", verb: "eat" },
@@ -86,8 +87,10 @@ export const GOOD_KINDS = {
   tool: { name: "Tool", material: "metal" },
   toolbox: { name: "Toolbox", material: "metal" },
   toy_ball: { name: "Toy ball", material: "plastic", isRound: true },
+  toy_car: { name: "Tin car", material: "metal" },
   toy_tree: { name: "Toy tree", material: "wood" },
   vase: { name: "Vase", material: "china" },
+  winding_key: { name: "Enormous key", material: "metal" },
   yarn: { name: "Ball of yarn", material: "cloth", isRound: true },
 } as const satisfies Readonly<Record<string, GoodWords>>;
 

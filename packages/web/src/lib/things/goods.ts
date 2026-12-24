@@ -189,6 +189,10 @@ export class Shelves {
     return collideLoose([...this.#byName.values()].flatMap(({ name, placement }) => (isAway(idOf(name, 0)) ? [] : [placement])));
   }
 
+  misses(asset: string): boolean {
+    return [...this.#emptied].some((name) => this.#byName.get(name)!.placement.asset === asset);
+  }
+
   empty(away: Iterable<string>): void {
     const missing = new Map<string, PackedGood[]>();
     for (const id of away) {

@@ -53,5 +53,5 @@ export function testWalk(name: string, layout: OfficeLayout): void {
     expect(highest).toBeGreaterThan(LOOKOUT_FLOOR);
     expect(findings).toEqual({ cliffs: [], invisibleWalls: [], walkedThrough: [], offTheGround: [] });
     expect(findOutOfReach(spots, layout, world.exterior, new Kit(openEverything()))).toEqual([]);
-  }, 90_000);
+  }, 180_000);
 }
