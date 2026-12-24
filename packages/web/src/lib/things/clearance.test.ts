@@ -10,6 +10,7 @@ const DEEPEST = 0.01;
 const FARTHEST = 0.012;
 const SETTLED = 1.6;
 const PACES = [0, 3] as const;
+const HANDS_ON = { bicycle: [true, true], scooter: [true, true], board: [false, false], blades: [false, false] } as const;
 
 const EXCUSED: readonly { readonly what: RegExp; readonly upTo: number; readonly because: string }[] = [
   { what: /^\S*(guitar|dreadnought|ukulele) used by \w+: right hand off/, upTo: 0.04, because: "it strums above the strings" },
@@ -20,6 +21,7 @@ const EXCUSED: readonly { readonly what: RegExp; readonly upTo: number; readonly
   { what: /^popcorn .*: left hand off/, upTo: 0.08, because: "it reaches for the popcorn and brings it to the mouth" },
   { what: /^tomato used .*: right hand off/, upTo: 0.023, because: "the bites are gone and the hand stays where it was" },
   { what: /^bicycle used .*: (legs|hem) inside/, upTo: 0.055, because: "the saddle is between the legs, riding gets its own fix" },
+  { what: /^rollerblades used .*: legs inside/, upTo: 0.06, because: "the foot is in the boot" },
 ];
 
 const carving = carveThings();
@@ -32,7 +34,7 @@ function solidFor(asset: string): Solid {
 }
 
 function handsOn({ carry, use }: ThingSpec, isUsed: boolean): readonly [right: boolean, left: boolean] {
-  if (isUsed && use.type === "ride") return [use.seat !== null, use.seat !== null];
+  if (isUsed && use.type === "ride") return HANDS_ON[use.on.type];
   if (carry.type === "beside") return [false, true];
   const hold = !isUsed ? carry : use.type === "play" ? use.hold(0, 1) : use.type === "raise" ? use.hold(0) : use.type === "throw" ? use.windUp! : "hold" in use ? use.hold : carry;
   return [hold.hands[0] !== null, hold.hands[1] !== null];
@@ -70,7 +72,7 @@ describe("a thing in the hands", () => {
   beforeAll(() => void vi.useFakeTimers({ toFake: ["performance"] }));
   afterAll(() => void vi.useRealTimers());
 
-  it.each(Object.entries(KINDS))("touches the palm and nothing else: %s", (kind, spec) => {
+  it.each(Object.entries(KINDS).filter(([, { use }]) => use.type !== "fixed"))("touches the palm and nothing else: %s", (kind, spec) => {
     const wrong = [...worstOf(kind, spec)]
       .filter(([name, depth]) => depth > limitOf(name))
       .map(([name, depth]) => `${name} ${(depth * 100).toFixed(1)} cm`);

@@ -9,7 +9,7 @@ const BRICKS = [0x9a6049, 0xa8705a, 0x8a5342] as const;
 const CONCRETE = 0xa9a49a;
 const COPING = 0xc6beb0;
 const RAIL = 0x2b3a57;
-const CABINET = 0x8b9a8c;
+const PAINTED_STEEL = 0x8b9a8c;
 const WARM = 0xffd9a0;
 const LEAF = 0x3f5a63;
 
@@ -95,10 +95,10 @@ function railIn(a: Carver): void {
 function wireUp(a: Carver): void {
   const [x, y] = [CABINET.x, 0.42];
   slab(a, [x - 0.31, x + 0.31], [y - 0.17, y + 0.17], [0, 0.08], CONCRETE);
-  slab(a, [x - 0.29, x + 0.29], [y - 0.15, y + 0.15], [0.08, 0.98], CABINET, 0.015);
-  slab(a, [x - CABINET.halfWidth, x + CABINET.halfWidth], [y - 0.18, y + 0.18], [0.98, 1.03], blend(CABINET, 0, 0.12), 0.015);
-  slab(a, [x - 0.004, x + 0.004], [y - 0.156, y - 0.14], [0.12, 0.95], blend(CABINET, 0, 0.5));
-  for (let i = 0; i < 4; i += 1) for (const side of [-1, 1]) slab(a, [x + side * 0.15 - 0.09, x + side * 0.15 + 0.09], [y - 0.157, y - 0.14], [0.78 + i * 0.035, 0.79 + i * 0.035], blend(CABINET, 0, 0.45));
+  slab(a, [x - 0.29, x + 0.29], [y - 0.15, y + 0.15], [0.08, 0.98], PAINTED_STEEL, 0.015);
+  slab(a, [x - CABINET.halfWidth, x + CABINET.halfWidth], [y - 0.18, y + 0.18], [0.98, 1.03], blend(PAINTED_STEEL, 0, 0.12), 0.015);
+  slab(a, [x - 0.004, x + 0.004], [y - 0.156, y - 0.14], [0.12, 0.95], blend(PAINTED_STEEL, 0, 0.5));
+  for (let i = 0; i < 4; i += 1) for (const side of [-1, 1]) slab(a, [x + side * 0.15 - 0.09, x + side * 0.15 + 0.09], [y - 0.157, y - 0.14], [0.78 + i * 0.035, 0.79 + i * 0.035], blend(PAINTED_STEEL, 0, 0.45));
   a.cylinder(0.014, 0.02, [x + 0.05, y - 0.15, 0.55], BRASS, 0, 8, { turn: [UP, 0, 0] });
   const cable = 0x23262b;
   const [slot, floor] = [length - 0.05, -depth + 2.2];

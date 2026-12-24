@@ -1,6 +1,9 @@
 import * as THREE from "three";
-import { LEVEL_SUFFIXES, type PackedGeometry } from "../kitFormat.ts";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { KINDS } from "../../things/catalog.ts";
+import { AT_REST, type ThingSpec } from "../../things/thing.ts";
 import { carveCellar } from "../cellar/cellarProps.ts";
+import { KIT_UNIT, LEVEL_SUFFIXES, type PackedGeometry } from "../kitFormat.ts";
 import { type Workshop, WORKSHOPS } from "../workshop.ts";
 
 export type KitModels = ReadonlyMap<string, THREE.BufferGeometry>;
@@ -13,8 +16,14 @@ export function wrapGeometry({ position, normal, tone, index }: PackedGeometry):
   return geometry.setIndex(new THREE.BufferAttribute(index, 1));
 }
 
+function assemble(parts: KitModels, { pieces }: ThingSpec): THREE.BufferGeometry {
+  const toKit = new THREE.Matrix4().makeScale(1 / KIT_UNIT, 1 / KIT_UNIT, 1 / KIT_UNIT);
+  const fromKit = toKit.clone().invert();
+  return mergeGeometries(pieces(AT_REST).flatMap(({ asset, matrix }) => (matrix ? [parts.get(asset)!.clone().applyMatrix4(toKit.clone().multiply(matrix).multiply(fromKit))] : [])));
+}
+
 export function carveGeometries(): KitModels {
-  return new Map(
+  const carved = new Map(
     (Object.keys(WORKSHOPS) as Workshop[])
       .flatMap((workshop) => WORKSHOPS[workshop]())
       .concat(carveCellar())
@@ -26,4 +35,6 @@ export function carveGeometries(): KitModels {
         }),
       ]),
   );
+  const drawnInPieces = Object.values(KINDS).filter(({ model }) => !carved.has(model));
+  return new Map([...carved, ...drawnInPieces.map((spec) => [spec.model, assemble(carved, spec)] as const)]);
 }
