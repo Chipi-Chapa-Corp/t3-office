@@ -267,7 +267,7 @@ function duck(seed: number, body: number, head: number, breast: number): () => C
     a.cylinder(0.034, 0.12, [0, -0.17, 0.1], head, 0, 7);
     a.ball(0.058, [0, -0.19, 0.245], head, 2, { stretch: [0.9, 1.1, 0.95] });
     a.ball(0.03, [0, -0.262, 0.232], amber, 1, { stretch: [0.85, 1.4, 0.42] });
-    for (const s of SIDES) a.ball(0.008, [s * 0.043, -0.222, 0.262], ink, 0);
+    for (const s of SIDES) a.ball(0.008, [s * 0.043, -0.222, 0.262], ink, 1);
     return a;
   };
 }

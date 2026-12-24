@@ -5800,10 +5800,8 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             targetLeftElbowX = -0.55;
             targetRightElbowX = -0.55;
           } else {
-            targetLeftArmX = -0.22;
-            targetRightArmX = -0.22;
-            targetLeftElbowX = -0.68;
-            targetRightElbowX = -0.68;
+            const { arm, elbow } = sitsOn.posture;
+            [targetLeftArmX, targetRightArmX, targetLeftElbowX, targetRightElbowX] = [arm, arm, elbow, elbow];
           }
         } else if (moving) {
           ({ arm: targetLeftArmX, elbow: targetLeftElbowX } = planArmSwing(rig.leftLead, rig.running));

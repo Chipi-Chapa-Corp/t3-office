@@ -13,13 +13,15 @@ interface Posture {
   readonly back: number;
   readonly thigh: number;
   readonly shin: number;
+  readonly arm: number;
+  readonly elbow: number;
 }
 
 const POSTURES = {
-  upright: { verb: "Sit down", back: 0, thigh: -1.44, shin: 0 },
-  reclined: { verb: "Lean back", back: -0.55, thigh: -1.6, shin: -0.4 },
-  lying: { verb: "Lie down", back: -1.2, thigh: -1.62, shin: -1.4 },
-  grounded: { verb: "Sit down", back: -0.12, thigh: -2.15, shin: -0.6 },
+  upright: { verb: "Sit down", back: 0, thigh: -1.44, shin: 0, arm: -0.22, elbow: -0.68 },
+  reclined: { verb: "Lean back", back: -0.56, thigh: -1.72, shin: -0.4, arm: -0.3, elbow: -0.75 },
+  lying: { verb: "Lie down", back: -1.3, thigh: -1.8, shin: -1.85, arm: -2.75, elbow: -2.1 },
+  grounded: { verb: "Sit down", back: -0.24, thigh: -2.15, shin: -0.6, arm: 0.62, elbow: 0 },
 } as const satisfies Readonly<Record<string, Posture>>;
 
 export interface Seated {
@@ -51,8 +53,8 @@ const SLOTS: Readonly<Record<string, readonly Slot[]>> = {
   bench: [slot(-0.42, 0.04, 0.475), slot(0.42, 0.04, 0.475)],
   picnic_table: [-0.45, 0.45].flatMap((side) => [slot(side, 0.68, 0.48, Math.PI), slot(side, -0.68, 0.48)]),
   log_seat: [slot(-0.4, 0, 0.43), slot(0.4, 0, 0.43)],
-  deck_chair: [slot(0, -0.02, 0.38, 0, POSTURES.reclined)],
-  hammock: [slot(-0.05, 0, 0.6, Math.PI / 2, POSTURES.lying)],
+  deck_chair: [slot(0, 0.07, 0.46, 0, POSTURES.reclined)],
+  hammock: [slot(0.3, 0, 0.64, Math.PI / 2, POSTURES.lying)],
   picnic_blanket: [slot(-0.62, 0.55, 0.13, 0.5, POSTURES.grounded), slot(0.72, -0.35, 0.13, -1.1, POSTURES.grounded)],
   sitting_steps: [...tier(1.68, 0.38), ...tier(2.36, 0.76)],
   bleacher: [0.425, 0.805, 1.185].flatMap((height, row) => [-1.7, -0.6, 0.6, 1.7].map((side) => slot(side, 0.12 - row * 0.625, height))),

@@ -28,7 +28,7 @@ const STOCK: Readonly<Record<string, readonly Good[]>> = {
   ],
   boule_rack: [
     ...[0, 1, 2, 3, 4, 5].map((i): Good => ({ kind: "boule", at: [-0.32 + (i % 3) * 0.15, 0.44, i < 3 ? 0.08 : -0.08] })),
-    { kind: "jack", at: [0.32, 0.44, 0] },
+    { kind: "jack", at: [0.3, 0.03, 5.4] },
   ],
   duck_feed: [
     { kind: "bread", at: [-0.02, 1.05, 0.07], rotY: 0.15 },
