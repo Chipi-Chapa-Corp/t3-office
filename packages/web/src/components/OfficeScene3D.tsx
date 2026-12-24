@@ -6134,7 +6134,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
           rig.mop.root.visible = holdingMop;
 
         const isOutOfTheWay = atBoard !== null && atBoard === openBoard;
-        rig.root.visible = !isOutOfTheWay && (!isWithin || (things.bearers.hasHandsOut(avatar.id) && !isAtMachine()) || rig.gesturing.isActive || rig.standing.isActive);
+        rig.root.visible = !isOutOfTheWay && (!isWithin || (things.bearers.hasHandsOut(avatar.id) && !isAtMachine()) || rig.gesturing.isActive || rig.standing.isActive || rig.petting.isActive || rig.cradling.isActive);
 
           if (isSelf) {
             const paint = paintHeldBy(avatar.id);
@@ -6361,7 +6361,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         const thingAtHand = handsWorld && !wantsSeat && !isAtMachine() ? things.hands.hint(handsWorld, freeSeat ? distanceTo(freeSeat) : Infinity) : null;
         const served = sittingOnId ? findTownSeat(sittingOnId) : null;
         const service = served && !(isMachine(served.id) && selfId && props.arcadeStore.runAt(served.id, selfId)) ? hintToServe(served) : null;
-        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? service ?? (sittingOnId ? exteriorRef.current!.shops.venues.hintInSeat(sittingOnId) : null) ?? thingAtHand ?? findDeed()?.hint ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : whiteboard ? hintToDraw(whiteboard) : pageBoard ? hintToOpen(pageBoard) : telescope ? hintToPeer(telescope) : easterEgg ?? findNotice());
+        const hint = propsRef.current.needsCursor || viewpoint.isPeering ? null : findRideHint(freeSeat) ?? service ?? (sittingOnId ? exteriorRef.current!.shops.venues.hintInSeat(sittingOnId) : null) ?? findCat() ?? thingAtHand ?? findDeed()?.hint ?? (freeSeat ? { ...hintToSit(freeSeat), note: findNotice()?.note } : mirror ? hintToLook(mirror) : whiteboard ? hintToDraw(whiteboard) : pageBoard ? hintToOpen(pageBoard) : telescope ? hintToPeer(telescope) : easterEgg ?? findNotice());
         setThingHint((shown) => (JSON.stringify({ ...shown, at: null }) === JSON.stringify({ ...hint, at: null }) ? shown : hint));
         thingHintAnchor = hint?.at ?? null;
         noticedThing = thingAtHand && hint === thingAtHand ? things.hands.noticed(handsWorld!, freeSeat ? distanceTo(freeSeat) : Infinity) : null;

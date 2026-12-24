@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AnswerAskSchema, AsksForYouSchema, RobotCallsSchema, SendRobotBackSchema, SetDoNotDisturbSchema } from "./asks.ts";
 import { ConveneMeetingSchema, DismissMeetingSchema, MeetingsSchema, SayAtMeetingSchema } from "./meeting.ts";
-import { CatPlanSchema } from "./cat.ts";
+import { CatNewsSchema } from "./cat.ts";
 import { LookCodeSchema } from "./look.ts";
 import {
   T3ActivityItemSchema,
