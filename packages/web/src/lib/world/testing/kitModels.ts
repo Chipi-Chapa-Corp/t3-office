@@ -3,7 +3,6 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { KINDS } from "../../things/catalog.ts";
 import { AT_REST, type ThingSpec } from "../../things/thing.ts";
 import { carveCellar } from "../cellar/cellarProps.ts";
-import { carveHallway } from "../houses/open/hallwayProps.ts";
 import { joinKits, KIT_UNIT, LEVEL_SUFFIXES, type PackedGeometry, type PackedKit } from "../kitFormat.ts";
 import { CARVED_ON_APPROACH, carveOnApproach, packModels, type Workshop, WORKSHOPS } from "../workshop.ts";
 
@@ -30,7 +29,7 @@ export const openEverything = (): PackedKit => joinKits(packModels(carveEverythi
 export function carveGeometries(): KitModels {
   const carved = new Map(
     carveEverything()
-      .concat(carveCellar(), carveHallway())
+      .concat(carveCellar())
       .flatMap(([name, model]) => [
         [name, wrapGeometry(model)] as const,
         ...(model.levels ?? []).map(({ vertices, corners }, i) => {

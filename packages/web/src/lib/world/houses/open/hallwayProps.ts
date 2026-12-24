@@ -1,5 +1,4 @@
 import { Carver } from "../../carver.ts";
-import type { PackedGeometry } from "../../kitFormat.ts";
 import { blend, type Vec } from "../../sculptor.ts";
 import { along, BRASS, CREAM, IRON, LIT, OAK, SIDES, STEEL, TAU, turned, UP, WALNUT } from "../../shopJoinery.ts";
 import { FACING, INK, mitred, screw, WORN } from "./hallCraft.ts";
@@ -230,7 +229,3 @@ export const HALLWAY_PROPS = {
   hall_mat: doormat,
   hall_switch: lightSwitch,
 } satisfies Readonly<Record<string, () => Carver>>;
-
-export function carveHallway(): [string, PackedGeometry][] {
-  return Object.entries(HALLWAY_PROPS).map(([name, make]) => [name, make().build()]);
-}
