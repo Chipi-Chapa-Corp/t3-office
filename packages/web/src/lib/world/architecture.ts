@@ -5,7 +5,7 @@ import { seeded } from "./random.ts";
 import { HALL_WALLS } from "../venues/hallWalls.ts";
 import { planHalls } from "./halls.ts";
 import { type Lot, surveyLots } from "./houses/house.ts";
-import { HALLS } from "./houses/large/halls.ts";
+import { HALLS, isLarge } from "./houses/large/halls.ts";
 import { raiseHouse } from "./houses.ts";
 import { LANDMARKS } from "./landmarks.ts";
 import { BLANK, type Finish, type Masonry, type Point } from "./masonry.ts";
@@ -110,7 +110,7 @@ function raise(site: Site, b: House, lots: ReadonlyMap<Building, Lot>, groundY: 
   if (b.kind === "civic") raiseCivic(site, b);
   else if (b.kind === "cinema") raiseCinema(site, b);
   else if (b.kind === "mural") raiseMural(site.stone, b);
-  else if (b.kind === "shopping_centre" || b.kind === "market_hall") {
+  else if (isLarge(b.kind)) {
     HALLS[b.kind].raise(site, b);
     HALLS[b.kind].glaze(site);
   } else return MONUMENTS[b.kind](site, b);
