@@ -1,3 +1,4 @@
+import type { SolidShape } from "@t3-office/protocol";
 import type { Carver } from "./carver.ts";
 
 export const KIT_UNIT = 32;
@@ -49,6 +50,7 @@ export interface PackedGeometry {
   readonly isSketch?: true;
   readonly levels?: readonly Level[];
   readonly goods?: readonly PackedGood[];
+  readonly solids?: readonly SolidShape[];
 }
 
 export interface PackedModel {
