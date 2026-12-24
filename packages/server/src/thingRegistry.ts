@@ -128,6 +128,12 @@ export class ThingRegistry {
     this.#sendAway([id]);
   }
 
+  bringBack(id: string, avatarId: string): string[] {
+    if (this.heldBy(avatarId)?.id !== id) return [];
+    this.#sendAway([id]);
+    return [id];
+  }
+
   put({ id, ...landing }: Landing & Pick<ThingState, "id">, avatarId: string): ThingState | null {
     return this.heldBy(avatarId)?.id === id ? this.#land(id, landing) : null;
   }

@@ -5,8 +5,10 @@ import {
   type DriveThing,
   type FurnitureKind,
   isMotor,
+  RIDES,
   type ServerMessage,
   shareOf,
+  spareOf,
   THING_REACH,
   type ThingRequest,
   type ThingSignal,
@@ -25,6 +27,7 @@ const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest |
   "write_thing",
   "finish_thing",
   "water_things",
+  "return_thing",
   "put_thing",
   "kick_thing",
   "count_thing",
@@ -32,7 +35,8 @@ const ABOUT_THINGS: ReadonlySet<ClientMessage["type"]> = new Set<(ThingRequest |
   "share_thing",
   "signal_thing",
 ]);
-const FILLS_HANDS: ReadonlySet<ClientMessage["type"]> = new Set(["pickup_furniture", "pickup_agent", "equip_spray", "equip_mop", "equip_vehicle"]);
+const FILLS_HANDS: ReadonlySet<ClientMessage["type"]> = new Set(["pickup_furniture", "pickup_agent", "equip_mop"]);
+const RIDDEN: ReadonlySet<string> = new Set([...RIDES, "bicycle"]);
 const HANDS_OUT: ReadonlySet<FurnitureKind> = new Set(["espresso_bar", "vending_machine", "spray_rack", "mop_bucket", "ride_rack"]);
 
 export class ThingDesk {
@@ -59,6 +63,11 @@ export class ThingDesk {
     return FILLS_HANDS.has(type);
   }
 
+  isRiding(avatarId: string): boolean {
+    const held = this.things.heldBy(avatarId);
+    return held?.place.type === "held" && held.place.isUsed && RIDDEN.has(held.id.slice(0, held.id.indexOf(":")));
+  }
+
   handsOut(kind: FurnitureKind): boolean {
     return HANDS_OUT.has(kind);
   }
@@ -77,8 +86,8 @@ export class ThingDesk {
       if (this.#registryOf(id).heldBy(avatarId)?.id === id) this.#broadcast({ type: "thing_signalled", id, signal });
       return;
     }
-    if (request.type === "water_things") {
-      const ids = this.things.water(request, avatarId);
+    if (request.type === "water_things" || request.type === "return_thing") {
+      const ids = request.type === "water_things" ? this.things.water(request, avatarId) : this.things.bringBack(request.id, avatarId);
       if (ids.length > 0) this.#broadcast({ type: "things_went_home", ids });
       return;
     }
@@ -96,6 +105,13 @@ export class ThingDesk {
     if (thing) this.#broadcast({ type: "thing_updated", thing });
   }
 
+  lend(kind: string, avatarId: string, isUsed: boolean): void {
+    const actor = this.#office.getAvatar(avatarId);
+    if (!actor || actor.sittingOnId) return;
+    const { x, y } = actor;
+    this.handle({ type: "take_thing", id: spareOf(kind, avatarId), x, y, isUsed }, avatarId, this.#broadcast);
+  }
+
   tidy(): void {
     const surroundings = { layout: this.#office.getLayout(), isPresent: (avatarId: string) => this.#office.getAvatar(avatarId) !== null };
     const ids = [this.things, this.#motors].flatMap((registry) => registry.sendHome(surroundings));
@@ -110,7 +126,7 @@ export class ThingDesk {
     return isMotor(id) ? this.#motors : this.things;
   }
 
-  #carryOut(request: Exclude<ThingRequest, { type: "water_things" }>, avatarId: string): ThingState | readonly ThingState[] | null {
+  #carryOut(request: Exclude<ThingRequest, { type: "water_things" | "return_thing" }>, avatarId: string): ThingState | readonly ThingState[] | null {
     const things = this.#registryOf(request.id);
     if (request.type === "put_thing") return things.put(request, avatarId);
     if (this.#office.isStunned(avatarId)) return null;

@@ -239,8 +239,8 @@ export function measureLeg(joints: LegJoints): Leg {
   };
 }
 
-export function bendLeg({ hip, knee, thigh, shin, shinLean }: Leg, target: THREE.Vector3): void {
-  const folded = Math.sqrt(thigh * thigh + shin * shin + 2 * thigh * shin * Math.cos(DEEPEST_KNEE));
+export function bendLeg({ hip, knee, thigh, shin, shinLean }: Leg, target: THREE.Vector3, deepest = DEEPEST_KNEE): void {
+  const folded = Math.sqrt(thigh * thigh + shin * shin + 2 * thigh * shin * Math.cos(deepest));
   const roll = Math.atan2(target.x, Math.max(-target.y, LOWEST_ROLL * (thigh + shin)));
   const down = target.x * Math.sin(roll) - target.y * Math.cos(roll);
   const distance = Math.min((thigh + shin) * LONGEST_REACH, Math.max(folded, Math.hypot(down, target.z)));

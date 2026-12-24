@@ -14,7 +14,7 @@ const ORBIT_PITCH = { lowest: -0.6, highest: 1.5 } as const;
 const LOOK_PITCH = 1.5;
 const LOOK_AHEAD = 0.04;
 const TURN_PER_PIXEL = 0.0022;
-const ORBIT_FOV = 34;
+export const ORBIT_FOV = 34;
 const EYE_FOV = 62;
 const WIDENS_INSIDE = 0.35;
 const SCOPE_FOV = { closest: 7, opening: 24, widest: 40 } as const;
@@ -31,13 +31,17 @@ const SHORTEST_ARM = 1.4;
 const BUILDING_GAP = 0.8;
 const BLEND_SPEED = 9;
 const ARM_SPEED = 12;
+const LEAN_SPEED = 9;
 const STROLL = 0.52;
 const REACH = 5.5;
 const PATIENCE = 2;
 const CAPTION = { ahead: 3, below: 0.75, belowDials: 1.6, overhead: 3.3 } as const;
 const THROW_ANGLE = 0.62;
 const THROW_ABOVE_LOOK = 0.24;
+const UPRIGHT = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
+const MIDDLE = new THREE.Vector2();
+const caster = new THREE.Raycaster();
 const FACE_AHEAD = new THREE.Matrix4().makeRotationY(Math.PI);
 
 export interface Held<T> {
@@ -69,6 +73,7 @@ export type MouseMode = "orbit" | "free" | "held";
 export interface ViewFrame {
   readonly focus: THREE.Vector3;
   readonly head: THREE.Object3D | null;
+  readonly ridingBody: THREE.Object3D | null;
   readonly distance: number;
   readonly buildings: readonly Building[];
   readonly solids: ColliderField;
@@ -82,6 +87,8 @@ export interface ViewFrame {
 
 const direction = new THREE.Vector3();
 const headAt = new THREE.Vector3();
+const bodyAt = new THREE.Vector3();
+const leaning = new THREE.Vector3();
 const midriff = new THREE.Vector3();
 const toCamera = new THREE.Vector3();
 
@@ -146,11 +153,13 @@ export class Viewpoint {
   readonly caption: [number, number, number] = [0, 0, 0];
   readonly reach = REACH;
   readonly #canvas: HTMLCanvasElement;
+  readonly #camera: THREE.Camera;
   readonly #pose: CameraPose;
   readonly #report: (mode: MouseMode) => void;
   readonly #isMouseLent: () => boolean;
   readonly #listeners = new AbortController();
   readonly #eye = new THREE.Vector3();
+  readonly #lean = new THREE.Vector3();
   #fov = ORBIT_FOV;
   #near = 0.5;
   #closeness: number;
@@ -158,11 +167,14 @@ export class Viewpoint {
   #otherPitch: number;
   #isRunning = false;
   #refusedPresses = 0;
+  #pointed: THREE.Vector2 | null = null;
+  #isByTouch = false;
   #before: View | null = null;
   #peering: Peering | null = null;
 
-  constructor(canvas: HTMLCanvasElement, pose: CameraPose, report: (mode: MouseMode) => void, isMouseLent: () => boolean) {
+  constructor(canvas: HTMLCanvasElement, camera: THREE.Camera, pose: CameraPose, report: (mode: MouseMode) => void, isMouseLent: () => boolean) {
     this.#canvas = canvas;
+    this.#camera = camera;
     this.#pose = pose;
     this.#report = report;
     this.#isMouseLent = isMouseLent;
@@ -182,6 +194,8 @@ export class Viewpoint {
     window.addEventListener("keyup", ({ key }) => key === "Shift" && (this.#isRunning = false), { signal });
     window.addEventListener("blur", () => (this.#isRunning = false), { signal });
     canvas.addEventListener("pointermove", ({ movementX, movementY }) => this.#turn(movementX, movementY), { signal });
+    for (const move of ["pointermove", "pointerdown"] as const) canvas.addEventListener(move, (event) => this.#point(event), { signal });
+    canvas.addEventListener("pointerup", ({ pointerType }) => pointerType === "touch" && this.forgetPointer(), { signal });
     this.#tell();
   }
 
@@ -271,7 +285,7 @@ export class Viewpoint {
   }
 
   takesPress(button: number): boolean {
-    if (!this.isFirstPerson || this.isHoldingMouse || this.#isMouseLent() || button !== 0 || this.#refusedPresses >= PATIENCE) return false;
+    if (!this.isFirstPerson || this.isHoldingMouse || this.#isByTouch || this.#isMouseLent() || button !== 0 || this.#refusedPresses >= PATIENCE) return false;
     void this.#hold().catch(() => (this.#refusedPresses += 1));
     return true;
   }
@@ -284,6 +298,21 @@ export class Viewpoint {
     if (this.isFirstPerson) this.#hold().catch(() => undefined);
   }
 
+  get sight(): THREE.Ray | null {
+    const spot = this.isHoldingMouse ? MIDDLE : (this.#pointed ?? (this.isFirstPerson ? MIDDLE : null));
+    if (!spot) return null;
+    caster.setFromCamera(spot, this.#camera);
+    return caster.ray;
+  }
+
+  get isByTouch(): boolean {
+    return this.#isByTouch;
+  }
+
+  forgetPointer(): void {
+    this.#pointed = null;
+  }
+
   aim(event: PointerEvent): PointerAim {
     return this.isHoldingMouse ? this.aimAhead(event.button, event) : event;
   }
@@ -293,7 +322,7 @@ export class Viewpoint {
     return { button, shiftKey, pointerId, clientX: left + width / 2, clientY: top + height / 2, preventDefault() {} };
   }
 
-  update({ focus, head, distance, buildings, solids, floorAt, room, rose, eye, widens, dt }: ViewFrame): void {
+  update({ focus, head, ridingBody, distance, buildings, solids, floorAt, room, rose, eye, widens, dt }: ViewFrame): void {
     if (this.#peering) {
       this.#peer(this.#peering);
       return;
@@ -322,8 +351,10 @@ export class Viewpoint {
     if (head) {
       head.updateWorldMatrix(true, false);
       head.localToWorld(headAt.set(0, 0.2, 0.06));
-      this.#eye.x = focus.x;
-      this.#eye.z = focus.z;
+      if (ridingBody) leaning.copy(headAt).sub(bodyAt.setFromMatrixPosition(ridingBody.matrixWorld));
+      this.#lean.lerp(ridingBody ? leaning : UPRIGHT, Math.min(1, dt * LEAN_SPEED));
+      this.#eye.x = focus.x + this.#lean.x;
+      this.#eye.z = focus.z + this.#lean.z;
       this.#eye.y += rose;
       this.#eye.y += (headAt.y + rose - this.#eye.y) * (closeness === 0 ? 1 : Math.min(1, dt * 14));
       if (eye) this.#eye.copy(eye);
@@ -376,6 +407,12 @@ export class Viewpoint {
     if (!this.isHoldingMouse) return;
     this.#pose.yaw.current -= right * TURN_PER_PIXEL * this.steadiness;
     this.#pose.pitch.current = this.limitPitch(this.#pose.pitch.current + down * TURN_PER_PIXEL * this.steadiness);
+  }
+
+  #point({ clientX, clientY, pointerType }: PointerEvent): void {
+    this.#isByTouch = pointerType === "touch";
+    const { left, top, width, height } = this.#canvas.getBoundingClientRect();
+    this.#pointed = new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2);
   }
 
   async #hold(): Promise<void> {

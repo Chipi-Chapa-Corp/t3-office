@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { Course, ThingRequest, ThingSpot } from "@t3-office/protocol";
+import { type Course, RIDES, spareOf, type ThingRequest, type ThingSpot } from "@t3-office/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { startOfficeServer } from "./index.ts";
 import { TestSocket } from "./testSocket.ts";
@@ -85,6 +85,19 @@ describe("a bicycle shared by the whole office", () => {
     ann.socket.send({ type: "take_thing", id: "bicycle:one", x: ann.x, y: ann.y, isUsed: true });
     ann.socket.send({ type: "signal_thing", id: "bicycle:one", signal: 0 });
     expect(await bob.socket.waitFor("thing_signalled")).toMatchObject({ id: "bicycle:one", signal: 0 });
+  });
+
+  it("puts somebody on a ride of their own when an agent asks the rack for one", async () => {
+    const office = await startOfficeServer({ port: 0, allowPrivateHosts: true });
+    cleanups.push(() => office.close());
+    const ann = await join(office.port, "Ann");
+    ann.socket.send({ type: "place_furniture", kind: "ride_rack", x: ann.x, y: ann.y, rotation: 0 });
+    const { furniture } = await ann.socket.waitFor("furniture_sync", (sync) => sync.furniture.some(({ kind }) => kind === "ride_rack"));
+    const rack = furniture.find(({ kind }) => kind === "ride_rack")!;
+    ann.socket.send({ type: "interact_furniture", furnitureId: rack.id });
+    const { thing } = await ann.socket.waitFor("thing_updated");
+    expect(RIDES.map((ride) => spareOf(ride, ann.id))).toContain(thing.id);
+    expect(thing.place).toEqual({ type: "held", by: ann.id, isUsed: true });
   });
 
   it("is made by two cooks at once, and both see the same dish", async () => {

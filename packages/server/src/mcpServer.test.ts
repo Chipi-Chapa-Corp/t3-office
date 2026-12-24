@@ -103,6 +103,8 @@ describe("T3 Office MCP endpoint", () => {
       "office_t3_project_list",
       "office_t3_tool_search",
       "office_t3_tool_call",
+      "office_whiteboard_look",
+      "office_whiteboard_draw",
     ]);
 
     const alice = await TestSocket.connect(office.port);

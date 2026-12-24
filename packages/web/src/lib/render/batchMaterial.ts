@@ -50,7 +50,7 @@ function readSurfaceInVertexShader(shader: Shader, { uniforms }: SceneTables): v
   shader.vertexShader = shader.vertexShader
     .replace(
       "#include <batching_pars_vertex>",
-      `#include <batching_pars_vertex>${SURFACE_VARYINGS}`,
+      `#include <batching_pars_vertex>${SURFACE_VARYINGS}\n#define receiveShadow ( vSurfaceTraits.x > 0.5 )`,
     )
     .replace("#include <batching_vertex>", `#include <batching_vertex>${SURFACE_VERTEX}`);
 }
@@ -178,13 +178,6 @@ function describeStandardMaterial(
         shader.fragmentShader = sampleShelves(
           shader.fragmentShader
             .replace("#include <common>", `#include <common>${SURFACE_VARYINGS}\nvarying vec2 vMatProps;`)
-            .replace(
-              "#include <lights_pars_begin>",
-              THREE.ShaderChunk.lights_pars_begin.replace(
-                "uniform bool receiveShadow;",
-                "#define receiveShadow ( vSurfaceTraits.x > 0.5 )",
-              ),
-            )
             .replace(PLAIN_COLOR, SURFACE_COLOR)
             .replace("vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = vSurfaceEmissive.rgb;")
             .replace(
