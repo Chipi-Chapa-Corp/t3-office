@@ -32,7 +32,7 @@ export const chalk: ThingSpec = {
   body: boxBody([0, 0, 0.05], [GAP * 5, THICK * 2, 1.14], 0.15, 0.6),
   carry: { type: "held", ...gripped([-0.33, 0.92, 0.12], [-1.05, 0, 0], LOWER), hands: [clasp(LOWER, 0.017, [-1, 0, 0], [0, -1, 0]), null], gaze: 0, view: gripped([-0.25, -0.4, 0.42], [-0.9, 0.1, 0], LOWER) },
   use: { type: "raise", start: "Draw a rainbow", again: null, stop: "Stop drawing", seconds: 0.3, burnsOut: false, hold: () => drawing },
-  sound: (sounds, _moment, loudness) => sounds.playBallKnock(loudness * 0.12),
+  sound: (sounds, _moment, loudness) => sounds.cue("ballKnock", loudness * 0.12),
 };
 
 export const carveChalk = () => ({

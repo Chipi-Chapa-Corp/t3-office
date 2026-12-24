@@ -34,7 +34,7 @@ const FEET = { looks: 17, stepMs: 50, passWithin: 12, treadWithin: 14, slowest: 
 const PATIENCE = { least: 14_000, most: 40_000, lingers: 6_000, slack: 8 } as const;
 const ASIDE = { steps: [32, 22], waitsMs: 1500, calmMs: 900 } as const;
 const IN_ARMS = { calmMs: 17_000, upToMs: 6_000, dozes: 0.6, wrigglesMs: 2_600 } as const;
-const LEAPS_OFF = { far: 20, held: 4.75, height: 1.07,turns: [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI] } as const;
+const LEAPS_OFF = { far: 20, held: 4.75, height: 1.07, turns: [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI] } as const;
 const MINUTE = 60_000;
 
 type Rest = Exclude<CatDoing, "stand" | "held">;

@@ -1,12 +1,13 @@
 import { ARROWS, CAT_EVENTS, DANCE_BARS, MoonCat, MoonStep, TICKS_PER_SECOND } from "@t3-office/protocol";
 import { beforeEach, expect, it, vi } from "vitest";
 import { SAMPLE_RATE } from "../guitar/phrase.ts";
-import type { OfficeSoundEngine } from "../soundEngine.ts";
+import type { OfficeSoundEngine, SoundSpot } from "../soundEngine.ts";
 import { BARS, renderBar, TICKS_PER_BAR } from "./chiptune.ts";
 import { MachineSounds } from "./machineSounds.ts";
 
 const [played, hushed] = [vi.fn(), vi.fn()];
-const sounds = { playInstrument: played, levelInstrument() {}, hushInstrument: hushed } as unknown as OfficeSoundEngine;
+const sounds = { hush: hushed } as unknown as OfficeSoundEngine;
+const [near, outOfEarshot] = [true, false].map((isHeard) => ({ isHeard, sing: played }) as unknown as SoundSpot) as [SoundSpot, SoundSpot];
 
 beforeEach(() => {
   vi.stubGlobal("Worker", class { postMessage() {} });
@@ -19,7 +20,7 @@ it("plays every bar of the song once, on its beat, and stops with it", () => {
   const starts: number[] = [];
   while (!dance.isOver) {
     dance.step(0);
-    speaker.play(dance, 0, 1, sounds);
+    speaker.play(dance, 0, near, sounds);
     if (played.mock.calls.length > starts.length) starts.push(dance.tick % TICKS_PER_BAR);
   }
   expect(starts).toHaveLength(DANCE_BARS);
@@ -27,11 +28,11 @@ it("plays every bar of the song once, on its beat, and stops with it", () => {
   expect(hushed).toHaveBeenCalled();
 });
 
-it("is silent behind a wall and calls out what happens to the cat", () => {
+it("is silent out of earshot and calls out what happens to the cat", () => {
   const [cat, speaker] = [new MoonCat(5), new MachineSounds("m", "moon_cat")];
-  speaker.play(cat, CAT_EVENTS.star, 0, sounds);
+  speaker.play(cat, CAT_EVENTS.star, outOfEarshot, sounds);
   expect(played).not.toHaveBeenCalled();
-  speaker.play(cat, CAT_EVENTS.star | CAT_EVENTS.jumped, 1, sounds);
+  speaker.play(cat, CAT_EVENTS.star | CAT_EVENTS.jumped, near, sounds);
   expect(played.mock.calls.map(([id]) => id)).toEqual(expect.arrayContaining(["arcade:m:star", "arcade:m:jumped"]));
 });
 
