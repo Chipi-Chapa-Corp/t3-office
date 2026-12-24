@@ -20,6 +20,18 @@ import {
 } from "./t3.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
 import { FinishThingSchema, KickThingSchema, PutThingSchema, SignalThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema } from "./things.ts";
+import {
+  BoardShownSchema,
+  BoardWrittenSchema,
+  DrawLineSchema,
+  LineDrawnSchema,
+  MarkUndoneSchema,
+  StepToBoardSchema,
+  UndoOnBoardSchema,
+  WatchBoardsSchema,
+  WipeBoardSchema,
+  WriteOnBoardSchema,
+} from "./whiteboard.ts";
 
 export const PointSchema = z.object({
   x: z.number(),
@@ -646,6 +658,7 @@ export const AvatarStateSchema = z.object({
   seatSlot: z.number().int().nonnegative().nullable().default(null),
   seatRotation: z.number().nullable().default(null),
   stance: StanceSchema.nullable().default(null),
+  atBoard: z.string().nullable().default(null),
   carriedFurnitureKind: FurnitureKindSchema.nullable().default(null),
   carriedAgentZoneId: z.string().nullable().default(null),
   heldSprayColor: z.string().nullable().default(null),
@@ -702,6 +715,12 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   SignalThingSchema,
   StartRunSchema,
   PlayRunSchema,
+  WatchBoardsSchema,
+  StepToBoardSchema,
+  DrawLineSchema,
+  WriteOnBoardSchema,
+  UndoOnBoardSchema,
+  WipeBoardSchema,
   z.object({
     type: z.literal("launch_timings"),
     timings: LaunchTimingsSchema,
@@ -994,6 +1013,10 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   RunStartedSchema,
   RunPlayedSchema,
   ChampionsChangedSchema,
+  BoardShownSchema,
+  LineDrawnSchema,
+  BoardWrittenSchema,
+  MarkUndoneSchema,
   z.object({
     type: z.literal("thing_updated"),
     thing: ThingStateSchema,

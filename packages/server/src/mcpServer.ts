@@ -27,6 +27,7 @@ import {
   type SayResult,
 } from "./discord/agentSpeechQueue.ts";
 import { timingSafeEqualString } from "./discord/auth.ts";
+import { BOARD_TOOLS, type BoardArtist, type McpBoard, useBoards } from "./mcpBoards.ts";
 import type { LaunchPermission, LaunchPermissions, Person } from "./launchPermissions.ts";
 import type { RecordedLaunch } from "./launchLog.ts";
 import { findZoneAtPoint, isPointInOffice, isPointInWalkableMap } from "./layout.ts";
@@ -93,6 +94,7 @@ export interface OfficeMcpContext {
   readonly tracker: OfficeActivityTracker;
   readonly getRecentLaunches: () => readonly RecordedLaunch[];
   readonly agentSpeech: AgentSpeechQueue;
+  readonly boards: BoardArtist;
   readonly bearerToken?: string;
   readonly requireAuth?: boolean;
   readonly isHostOwner?: (hostId: string, userId: string, name: string) => boolean;
@@ -350,6 +352,26 @@ function checkThreadWriteAccess(
     };
   }
   return { allowed: true };
+}
+
+function listBoards(ctx: OfficeMcpContext, requester: McpRequester): McpBoard[] {
+  const layout = ctx.getLayout();
+  return ctx
+    .getFurniture()
+    .filter(({ kind }) => kind === "whiteboard")
+    .map((item) => {
+      const area = areaContainingPoint(layout, item.x, item.y);
+      const host = area.kind === "room" ? ctx.getHosts().find(({ id }) => id === area.room.hostId) : undefined;
+      if (area.kind === "hallway" || !host) return { item, room: area.label, refusesSight: null, refusesInk: null };
+      const [read, write] = [checkThreadReadAccess, checkThreadWriteAccess].map((check) => check(ctx, requester, host, area.room.threadId));
+      return { item, room: area.label, refusesSight: read!.allowed ? null : read!.error, refusesInk: write!.allowed ? null : write!.error };
+    });
+}
+
+function nameAuthor(ctx: OfficeMcpContext, author: string): string {
+  const host = ctx.getHosts().find(({ id }) => author === `agent:${id}`);
+  if (host) return `an agent of ${host.ownerName}`;
+  return ctx.getAvatars().find(({ id }) => id === author)?.name ?? "somebody who is not here now";
 }
 
 interface JsonRpcRequest {
@@ -615,7 +637,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
   {
     name: "office_interact_furniture",
     description:
-      "Interact with an interactive object on the map (call office_read_furniture first for IDs): turn lights/lamps/neon/fireplace on or off (set lit or omit to toggle), spin a slot machine, serve a coffee/soda from espresso_bar/vending_machine (optionally to targetPerson), control a jukebox, or trigger effects on whiteboards/aquariums/plants/etc.",
+      "Interact with an interactive object on the map (call office_read_furniture first for IDs): turn lights/lamps/neon/fireplace on or off (set lit or omit to toggle), spin a slot machine, serve a coffee/soda from espresso_bar/vending_machine (optionally to targetPerson), control a jukebox, or trigger effects on aquariums/plants/etc.",
     inputSchema: {
       type: "object",
       properties: {
@@ -940,6 +962,7 @@ const MCP_TOOLS: readonly McpToolDef[] = [
       additionalProperties: false,
     },
   },
+  ...BOARD_TOOLS,
 ];
 
 const SPEECH_QUEUE_TOOL: McpToolDef = {
@@ -1726,6 +1749,7 @@ async function executeTool(
 ): Promise<{
   readonly ok: boolean;
   readonly data?: unknown;
+  readonly image?: Buffer;
   readonly errorMessage?: string;
 }> {
   const args =
@@ -1756,6 +1780,10 @@ async function executeTool(
     const limit = typeof args.limit === "number" && Number.isFinite(args.limit) ? args.limit : 25;
     const events = ctx.tracker.getRecentActivity(limit);
     return { ok: true, data: { count: events.length, events, recentLaunches: ctx.getRecentLaunches() } };
+  }
+
+  if (BOARD_TOOLS.some((tool) => tool.name === name)) {
+    return useBoards(name, args, listBoards(ctx, requester), ctx.boards, `agent:${requester.hostId ?? "guest"}`, (author) => nameAuthor(ctx, author));
   }
 
   if (name === SPEECH_QUEUE_TOOL.name) {
@@ -3000,7 +3028,7 @@ async function handleSingleJsonRpc(
           version: "0.1.0",
         },
         instructions:
-          "Use t3-office MCP INSTEAD of built-in local t3-code MCP tools for all office and multi-participant T3 operations. For T3 threads, projects, and any T3 MCP tool across ALL participants' machines, use office_hosts, office_t3_thread_list, office_t3_thread_read, office_t3_thread_send, office_t3_thread_launch, office_t3_launch_permission, office_t3_thread_configure, office_t3_thread_organize, office_t3_thread_interrupt, office_t3_project_list, office_t3_tool_search, and office_t3_tool_call. For map inspection and office control, use office_overview, office_people, office_games, office_map, office_activity, office_read_furniture, office_place_furniture, office_move_furniture, office_remove_furniture, office_interact_furniture, and office_vinyl. ALWAYS call office_read_furniture BEFORE placing, moving, rotating, or removing furniture so you see exact room dimensions, occupied zones, and furniture IDs.",
+          "Use t3-office MCP INSTEAD of built-in local t3-code MCP tools for all office and multi-participant T3 operations. For T3 threads, projects, and any T3 MCP tool across ALL participants' machines, use office_hosts, office_t3_thread_list, office_t3_thread_read, office_t3_thread_send, office_t3_thread_launch, office_t3_launch_permission, office_t3_thread_configure, office_t3_thread_organize, office_t3_thread_interrupt, office_t3_project_list, office_t3_tool_search, and office_t3_tool_call. For map inspection and office control, use office_overview, office_people, office_games, office_map, office_activity, office_read_furniture, office_place_furniture, office_move_furniture, office_remove_furniture, office_interact_furniture, and office_vinyl. For the whiteboards people draw on, use office_whiteboard_look and office_whiteboard_draw. ALWAYS call office_read_furniture BEFORE placing, moving, rotating, or removing furniture so you see exact room dimensions, occupied zones, and furniture IDs.",
       },
     };
   }
@@ -3043,7 +3071,10 @@ async function handleSingleJsonRpc(
       jsonrpc: "2.0",
       id,
       result: {
-        content: [{ type: "text", text: JSON.stringify(outcome.data, null, 2) }],
+        content: [
+          ...(outcome.image ? [{ type: "image", data: outcome.image.toString("base64"), mimeType: "image/png" }] : []),
+          { type: "text", text: JSON.stringify(outcome.data, null, 2) },
+        ],
         structuredContent: outcome.data,
       },
     };
