@@ -59,7 +59,7 @@ export class LivingVenue {
     this.#batch = batch;
     this.post = { ...toWorld(keeper.at), rotY: shop.rotY + keeper.turn };
     this.lamps = lights.map(({ at, ...light }) => ({ ...light, ...toWorld(at) }));
-    this.seats = new TownSeats(placements, seats, `${TOWN_SEAT}${name}-${shop.building.seed}/`);
+    this.seats = new TownSeats(placements, seats, `${TOWN_SEAT}${name}-${shop.building.seed}-`);
     this.colliders = new ColliderField([...collidePieces(shop, pieces, solids), collideKeeper(this.post)]);
     this.#running = venue.run({
       room,
