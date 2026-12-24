@@ -75,7 +75,7 @@ export function reachBehind(body: Body, height: number): number {
 
 const HELD_AT = [1.02, 1.2] as const;
 const HEM_SWINGS = 0.07;
-const COAT_SWAYS = 0.02;
+const COAT_SWAYS = 0.006;
 const BARE = { aside: 0.175, ahead: 0.115, behind: 0.16 } as const;
 
 export function flareOver({ top, bottom }: Look): number {
@@ -301,13 +301,22 @@ export interface Skirt {
   readonly reach?: number;
 }
 
+const UNDER_A_RAINCOAT = 0.69;
+
+export function waistOfSkirt({ outer }: Look, waist: number): number {
+  return outer === "raincoat" ? UNDER_A_RAINCOAT : waist;
+}
+
+const BETWEEN_THE_KNEES = 0.08;
+
 export function skirtBind(point: Vec): Bind {
   const [x, height, depth] = point;
   if (height > 0.835) return torsoBind(point);
   const hold = smooth(0.835, 0.7, height);
   const around = Math.atan2(depth, Math.abs(x));
   if (hold < 1) return ["body", depth > 0 ? "skirtFront" : "skirtBack", hold * smooth(0, 0.5, Math.abs(around))];
-  return ["skirtBack", "skirtFront", smooth(-0.95, 0.75, around)];
+  if (depth > 0 && Math.abs(x) < BETWEEN_THE_KNEES) return ["leftSkirt", "rightSkirt", smooth(-BETWEEN_THE_KNEES, BETWEEN_THE_KNEES, x)];
+  return ["skirtBack", x < 0 ? "leftSkirt" : "rightSkirt", smooth(-0.95, 0.75, around)];
 }
 
 export function makeSkirt(form: Form, body: Body, cloth: Paint, { hem, flare, waist, opens, ease, pleats, reach }: Skirt): (turn: number, height: number, slack: number) => Vec {
@@ -319,7 +328,7 @@ export function makeSkirt(form: Form, body: Body, cloth: Paint, { hem, flare, wa
     const spread = 1 + (flare * down + wave) / 0.17;
     return [base[0] * spread, height, base[2] * (1 + (flare * 1.15 * down + wave) / 0.12)];
   };
-  const heights = steps(waist, hem, 14);
+  const heights = steps(waist, hem, waist > opens ? 14 : 7);
   const rows = heights.map((height) => columns.map((turn) => at(turn, height, 0)));
   const lining = [...heights].reverse().filter((height, i) => i % 2 === 0 && (reach !== undefined || height < 0.8)).map((height, i) => columns.map((turn) => at(turn, height + (i === 0 ? 0.001 : 0), -FOLD)));
   form.sheet({ ...cloth, bind: skirtBind, rings: [...rows, ...lining], isOpen: reach !== undefined });

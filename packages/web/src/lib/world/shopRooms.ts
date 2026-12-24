@@ -1,7 +1,7 @@
 import type { AcousticRoom } from "../audio/acoustics.ts";
 import type { Lamp } from "../render/lampVolume.ts";
 import type { SharedNotes } from "../venues/venue.ts";
-import { STEP } from "./floors.ts";
+import { type FloorPlan, STEP } from "./floors.ts";
 import { coverOf, type Hall, isInHall, planHalls } from "./halls.ts";
 import { BLOCK_Y } from "./levels.ts";
 import { boundsOf, type Building, inQuad, type Quad, type Room, type Stance, toLocalSpot, toWorldSpot } from "./plan.ts";
@@ -38,9 +38,10 @@ export class ShopRooms {
   }
 
   get acousticRooms(): AcousticRoom[] {
-    return this.list.map((shop) => {
-      const { x0, x1, z0, z1 } = this.#covers.get(shop)!;
-      return { minX: x0, maxX: x1, minZ: z0, maxZ: z1, door: toWorldSpot(shop, shop.doorX, 0), floor: shop.decor.floor === "tiles" ? "stone" : "wood" };
+    const doors = [...this.list.map((shop) => [shop, shop.doorX] as const), ...this.halls.map((hall) => [hall, (hall.plan.doors[0]!.quad.x0 + hall.plan.doors[0]!.quad.x1) / 2] as const)];
+    return doors.map(([room, doorX]) => {
+      const { x0, x1, z0, z1 } = this.#covers.get(room)!;
+      return { minX: x0, maxX: x1, minZ: z0, maxZ: z1, door: toWorldSpot(room, doorX, 0), floor: room.decor.floor === "tiles" ? "stone" : "wood" };
     });
   }
 
@@ -60,6 +61,10 @@ export class ShopRooms {
 
   notesIn(_: Hall): Pick<SharedNotes, "read"> {
     return { read: () => null };
+  }
+
+  planFloors(): FloorPlan[] {
+    return this.halls.map((hall) => hall.plan.floors(hall, this.notesIn(hall)));
   }
 
   windowAt(x: number, z: number, y = BLOCK_Y): { readonly shop: Shop; readonly closeness: number } | null {

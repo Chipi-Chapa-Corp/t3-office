@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { type Look, decodeLook } from "@t3-office/protocol";
 import type { GaitBody } from "../gait3d.ts";
 import { type BearerBody, type Girth, measureBearer } from "../things/bearerBody.ts";
-import { mix } from "../world/sculptor.ts";
+import { type Vec, mix } from "../world/sculptor.ts";
 import { type Body, STATURES, WRIST_DROP, shapeBody } from "./anatomy.ts";
 import { BONES, type Bone } from "./form.ts";
 import { FOOTPRINT } from "./shoes.ts";
@@ -45,7 +45,9 @@ export interface Skeleton {
 
 export type Joint = Exclude<keyof Skeleton, "fit" | "girth">;
 
-type Limb = Exclude<Bone, "skirtFront" | "skirtBack">;
+const SKIRT = ["skirtFront", "skirtBack", "leftSkirt", "rightSkirt"] as const;
+type Panel = (typeof SKIRT)[number];
+type Limb = Exclude<Bone, Panel>;
 
 const PARENTS: ReadonlyArray<readonly [Limb, Limb]> = [
   ["leftArm", "spine"],
@@ -132,9 +134,9 @@ const hidden = new THREE.Matrix4();
 const down = new THREE.Vector3();
 const pitched = new THREE.Matrix4();
 const skirt = new THREE.Matrix4();
-const gather = new THREE.Vector3();
 const FURTHEST_BACK = 0.95;
-const DROOP = 0.34;
+const DROOP = { front: 0.2, back: 0.34 };
+const OVER_THE_KNEE = { aside: 0.0952, below: 0.12, ahead: 0.13 };
 const GATHERED = { front: { width: 0.28, depth: 0.8 }, back: { width: 0.14, depth: 0.42 } };
 const LAP = { height: 0.1, depth: 0.13, droop: 0.09 };
 
@@ -156,20 +158,44 @@ function writeBone(target: Float32Array, start: number, { elements: m }: THREE.M
   }
 }
 
+const isPanel = (bone: Bone): bone is Panel => (SKIRT as readonly Bone[]).includes(bone);
+
+function hangPanel(panel: Panel, [x, y, z]: Vec, left: number, right: number, limbs: number): void {
+  const seated = Math.sin(Math.max(0, Math.min(left, right)));
+  const over = (leg: number) => {
+    const pull = Math.max(leg, Math.min(0, Math.max(left, right)));
+    return pull - mix(DROOP.front, LAP.droop, seated) * Math.sin(Math.max(0, pull));
+  };
+  const behind = Math.max(-FURTHEST_BACK, Math.min(left, right));
+  const back = behind + DROOP.back * Math.sin(Math.max(0, behind));
+  const pitches: Readonly<Record<Panel, readonly [onLeft: number, onRight: number]>> = {
+    skirtFront: [over(left), over(right)],
+    skirtBack: [back, back],
+    leftSkirt: [over(left), over(left)],
+    rightSkirt: [over(right), over(right)],
+  };
+  const [onLeft, onRight] = pitches[panel];
+  const [sin, cos] = [(Math.sin(onLeft) + Math.sin(onRight)) / 2, (Math.cos(onLeft) + Math.cos(onRight)) / 2];
+  const { aside, below, ahead } = OVER_THE_KNEE;
+  const [forward, up] = [(Math.sin(onRight) - Math.sin(onLeft)) / (2 * aside), (Math.cos(onRight) - Math.cos(onLeft)) / (2 * aside)];
+  const { width, depth } = panel === "skirtBack" ? GATHERED.back : GATHERED.front;
+  const raised = panel === "skirtBack" ? 0 : seated * (LAP.height * limbs - LAP.depth * (1 - depth));
+  const flat = 1 - depth * seated;
+  pitched.set(
+    1 - width * seated, 0, 0, x,
+    forward * ahead - up * below, cos, sin * flat, y + raised * sin,
+    forward * below + up * ahead, -sin, cos * flat, z + raised * cos,
+    0, 0, 0, 1,
+  );
+}
+
 export function writeBones(target: Float32Array, start: number, skeleton: Skeleton, rest: Body): void {
   const [left, right] = [pitchOf(skeleton.leftLeg), pitchOf(skeleton.rightLeg)];
-  const seated = Math.sin(Math.max(0, Math.min(left, right)));
   BONES.forEach((bone, index) => {
     const [x, y, z] = rest.joint(bone);
     const at = start + index * 12;
-    if (bone === "skirtFront" || bone === "skirtBack") {
-      const isFront = bone === "skirtFront";
-      const pull = isFront ? Math.max(left, right) : Math.max(-FURTHEST_BACK, Math.min(left, right));
-      const pitch = pull + (isFront ? -mix(DROOP, LAP.droop, seated) : DROOP) * Math.sin(Math.max(0, pull));
-      const { width, depth } = isFront ? GATHERED.front : GATHERED.back;
-      const raised = isFront ? seated * (LAP.height * rest.limbs - LAP.depth * (1 - depth)) : 0;
-      gather.set(1 - width * seated, 1, 1 - depth * seated);
-      pitched.makeRotationX(-pitch).scale(gather).setPosition(x, y + raised * Math.sin(pitch), z + raised * Math.cos(pitch));
+    if (isPanel(bone)) {
+      hangPanel(bone, [x, y, z], left, right, rest.limbs);
       skirt.multiplyMatrices(skeleton.body.matrixWorld, pitched);
       writeBone(target, at, skirt, x, y, z);
       return;

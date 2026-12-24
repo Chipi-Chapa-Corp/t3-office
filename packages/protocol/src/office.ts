@@ -3,6 +3,7 @@ import { AnswerAskSchema, AsksForYouSchema, RobotCallsSchema, SendRobotBackSchem
 import { ConveneMeetingSchema, DismissMeetingSchema, MeetingsSchema, SayAtMeetingSchema } from "./meeting.ts";
 import { CatNewsSchema } from "./cat.ts";
 import { LookCodeSchema } from "./look.ts";
+import { QuarterNameSchema } from "./quarters.ts";
 import {
   T3ActivityItemSchema,
   StandMediaSchema,
@@ -26,6 +27,7 @@ import { ChronicleOpenedSchema, DeedToldSchema, ElsewhereSchema, EnterElsewhereS
 import { FacingSchema } from "./facing.ts";
 import { StreetReportSchema } from "./streets.ts";
 import { ChampionsChangedSchema, ChampionsSchema, PlayRunSchema, RunPlayedSchema, RunSchema, RunStartedSchema, StartRunSchema } from "./arcade/run.ts";
+import { reanchorInQuarter } from "./walkable.ts";
 import {
   AddBoardFileSchema,
   BoardChangedSchema,
@@ -41,6 +43,7 @@ import {
   StepToBoardSchema,
   WatchBoardsSchema,
 } from "./whiteboard.ts";
+import { LetterOpenedSchema, OpenLetterSchema, RackShownSchema, ThrowLetterAwaySchema, YourEnvelopesSchema } from "./mail.ts";
 import { PagePicturedSchema, PagesShownSchema, SharePagesSchema, WatchPagesSchema } from "./pages.ts";
 import { CountThingSchema, CourseSchema, DriveThingSchema, FinishThingSchema, KickThingSchema, MakeThingSchema, PutThingSchema, ReturnThingSchema, ShareThingSchema, SignalThingSchema, SnapThingSchema, TakeThingSchema, ThingStateSchema, UseThingSchema, WaterThingsSchema, WearThingSchema, WriteThingSchema, type DriveThing, type ThingRequest, type ThingSignal } from "./things.ts";
 
@@ -163,8 +166,9 @@ export const OfficeLayoutSchema = z.object({
   zones: z.array(OfficeZoneSchema),
   newRoomDoor: OfficeZoneSchema,
   janitorRoom: JanitorRoomSchema.optional(),
+  quarters: z.array(QuarterNameSchema).readonly(),
 });
-export type OfficeLayout = z.infer<typeof OfficeLayoutSchema>;
+export type OfficeLayout= z.infer<typeof OfficeLayoutSchema>;
 
 export const VoiceSourceKindSchema = z.enum(["browser", "discord"]);
 export type VoiceSourceKind = z.infer<typeof VoiceSourceKindSchema>;
@@ -417,7 +421,7 @@ export function reanchorPointForLayoutShift(
     if (nx === x && ny === y) return null;
     return { x: nx, y: ny };
   }
-  return null;
+  return reanchorInQuarter(x, y, prevLayout, nextLayout);
 }
 
 export const FurnitureKindSchema = z.enum([
@@ -673,6 +677,7 @@ export const AvatarStateSchema = z.object({
   seatRotation: z.number().nullable().default(null),
   stance: StanceSchema.nullable().default(null),
   atBoard: z.string().nullable().default(null),
+  isReading: z.boolean().default(false),
   carriedFurnitureKind: FurnitureKindSchema.nullable().default(null),
   carriedAgentZoneId: z.string().nullable().default(null),
   holdingMop: z.boolean().default(false),
@@ -749,6 +754,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   PointOnBoardSchema,
   PictureBoardSchema,
   FinishSketchSchema,
+  OpenLetterSchema,
+  ThrowLetterAwaySchema,
   WatchPagesSchema,
   SharePagesSchema,
   AnswerAskSchema,
@@ -1063,6 +1070,9 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   BoardPointedSchema,
   BoardPicturedSchema,
   SketchWantedSchema,
+  RackShownSchema,
+  YourEnvelopesSchema,
+  LetterOpenedSchema,
   RobotCallsSchema,
   AsksForYouSchema,
   CellarChangedSchema,

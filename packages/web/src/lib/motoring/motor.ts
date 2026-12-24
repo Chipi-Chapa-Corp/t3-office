@@ -6,6 +6,8 @@ import { LIGHTS } from "../world/vehicles/fleet.ts";
 import { blockAt, type MovingBlock } from "./bump.ts";
 import { Chassis, leanAt, type Pose, SAG, speedOf } from "./chassis.ts";
 import { Follower, plot, Reporter } from "./course.ts";
+import { CALL, isCalling } from "./hire.ts";
+import { Mainspring } from "./mainspring.ts";
 import { type Model, type MotorHome, MODELS, type Place } from "./models.ts";
 
 const SWAY_SETTLES = 9;
@@ -31,12 +33,16 @@ export class Motor {
   readonly ground = new THREE.Matrix4();
   readonly body = new THREE.Matrix4();
   readonly doors: number[];
+  readonly spring: Mainspring | null;
+  readonly berth = new THREE.Matrix4();
   readonly #follower: Follower;
   #reporter = new Reporter();
   #chassis: Chassis | null = null;
   readonly #doorStays: number[];
   #dip = 0;
   #lean = 0;
+  #unlockedAt = -Infinity;
+  #isCalling = false;
   pose: Pose;
   speed = 0;
   gain = 0;
@@ -44,6 +50,7 @@ export class Motor {
   steer = 0;
   lights = 0;
   isRunning = false;
+  isLocked = false;
   travelled = 0;
   moved: Spot = [0, 0];
   rose = 0;
@@ -55,7 +62,9 @@ export class Motor {
     this.#doorStays = [...this.doors];
     this.pose = at;
     this.#follower = new Follower(parkedAt(at, now), now);
+    this.spring = this.model.clockwork && new Mainspring(this.model.clockwork);
     this.#settle(0);
+    this.berth.copy(this.ground);
   }
 
   get id(): string {
@@ -68,6 +77,19 @@ export class Motor {
 
   get isStanding(): boolean {
     return Math.abs(this.speed) < STANDS_BELOW;
+  }
+
+  get isAudible(): boolean {
+    return this.isRunning && !(this.spring && this.isStanding);
+  }
+
+  get isUnderCover(): boolean {
+    return this.spring !== null && !this.spring.hasKey;
+  }
+
+  get keyhole(): THREE.Vector3 {
+    const { ahead, up } = this.model.clockwork!.key;
+    return new THREE.Vector3(0, up, ahead).applyMatrix4(this.body);
   }
 
   get block(): MovingBlock {
@@ -100,6 +122,12 @@ export class Motor {
     return this.#reporter.reportOn(plot(this.#chassis!.body, now, this.lights));
   }
 
+  hearKey(isTaken: boolean, isAtHome: boolean, now: number): void {
+    if (this.isLocked && isTaken) this.#unlockedAt = now;
+    this.isLocked = isAtHome && !isTaken;
+    this.#isCalling = isAtHome && isTaken && (now - this.#unlockedAt < CALL.eagerMs || isCalling(now));
+  }
+
   swing({ door }: Place): void {
     if (door !== null) this.#doorStays[door] = DOOR_STAYS;
   }
@@ -128,13 +156,15 @@ export class Motor {
     }
     this.moved = [this.pose.x - x, this.pose.z - z];
     this.rose = this.pose.y - y;
-    this.travelled += this.moved[0] * Math.sin(this.pose.yaw) + this.moved[1] * Math.cos(this.pose.yaw);
+    const gone = this.moved[0] * Math.sin(this.pose.yaw) + this.moved[1] * Math.cos(this.pose.yaw);
+    this.travelled += gone;
+    this.spring?.step(gone, dt);
     this.#settle(dt);
   }
 
   get lamps(): number {
     const isBraking = this.gain * Math.sign(this.speed) < -BRAKES_FROM || (Math.abs(this.speed) < HOLDS_FROM && this.#chassis !== null);
-    return this.lights + (isBraking ? LIGHTS.brake : 0);
+    return this.lights + (isBraking ? LIGHTS.brake : 0) + (this.#isCalling ? LIGHTS.left + LIGHTS.right : 0);
   }
 
   seat(index: number): TownSeat {
