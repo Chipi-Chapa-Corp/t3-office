@@ -193,7 +193,7 @@ export class WorldStage {
     this.#seenAt = frame.timeSec;
     shineLamps([...frame.things.lamps(), ...frame.place.balloon.lamps(), ...frame.lamps], frame.focus);
     const { cellar, houses, lid } = this.#exterior!;
-    houses.approach(frame.focus, this.#cutaway.opened);
+    houses.approach(frame.focus, this.#cutaway.opened, this.#kit);
     const { shops } = frame.place;
     shops.showDetailsNear(frame.focus);
     if (frame.venues) shops.venues.step({ ...frame.venues, dt, clock: frame.clockSec, hour: frame.hour, day: frame.day, focus: frame.focus });
@@ -363,7 +363,7 @@ export class WorldStage {
       const surfaces = place.ground.map(laySurface);
       const grass = this.#sow(place.office, place, garden);
       const lid = new CellarLid(place.plan.cellar, surfaces);
-      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: new CellarRoom(place.plan.cellar), houses: new HouseStage(place.houses, place.plan.buildings, this.#kit), jets: null, songbirds: null, easterEggs: null };
+      this.#exterior = { world, place, root: this.#addStatic(...surfaces, grass.root, lid.root), garden, surfaces, grass, lid, batches: [], street: null, bystanders: null, cellar: new CellarRoom(place.plan.cellar), houses: new HouseStage(place.houses, place.plan.buildings), jets: null, songbirds: null, easterEggs: null };
     }
     const exterior = this.#exterior!;
     if (!this.#kit || exterior.batches.length > 0) return !isCurrent;

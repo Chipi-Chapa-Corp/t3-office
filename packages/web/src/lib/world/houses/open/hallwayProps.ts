@@ -2,7 +2,7 @@ import { Carver } from "../../carver.ts";
 import { blend, type Vec } from "../../sculptor.ts";
 import { along, BRASS, CREAM, IRON, LIT, OAK, SIDES, STEEL, TAU, turned, UP, WALNUT } from "../../shopJoinery.ts";
 import { FACING, INK, mitred, screw, WORN } from "./hallCraft.ts";
-import { flatDoor, frontDoor } from "./hallDoors.ts";
+import { cupboardDoor, doorBells, flatDoor, frontDoor } from "./hallDoors.ts";
 import { print } from "./hallPrints.ts";
 import { baluster, handrail, newel, runner, stairRod, tread } from "./hallStairs.ts";
 
@@ -215,6 +215,8 @@ export const HALLWAY_PROPS = {
   hall_baluster: baluster,
   hall_umbrellas: umbrellaStand,
   hall_radiator: radiator,
+  hall_bells: doorBells,
+  hall_cupboard_door: cupboardDoor,
   hall_flat_door: flatDoor,
   hall_front_door: frontDoor,
   hall_handrail: handrail,
