@@ -138,9 +138,9 @@ describe("a house with an address", () => {
     expect(lots.every(([, { number }]) => number > 0 && number % 2 === 1)).toBe(true);
   });
 
-  it("gives the flats upstairs in South Street 63 a bay to the street each, and nobody a window to the yard", () => {
+  it("gives every flat in South Street 63 a bay to the street, and nobody a window to the yard", () => {
     const { flats, stair } = open.find(({ building }) => building.address === "south_street_63")!.plan;
-    expect(flats.map(({ id, bays }) => [id, bays.length])).toEqual([["0b", 0], ["1b", 1], ["2b", 1]]);
+    expect(flats.map(({ id, bays }) => [id, bays.length])).toEqual([["0b", 1], ["1b", 1], ["2b", 1]]);
     for (const { z } of [...flats.flatMap(({ windows }) => windows), ...stair.windows]) expect(z).toBeGreaterThan(-1);
   });
 
