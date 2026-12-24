@@ -23,6 +23,7 @@ const GATE = { column: 5, w: 3.4, h: 3.1 } as const;
 const CLOCK = { half: 0.78, y: VAULT.ridge + 0.55 } as const;
 const CABIN = 2.7;
 const VAULT_STEPS = 10;
+const LEAF = 0.06;
 
 interface Face {
   readonly x: number;
@@ -223,9 +224,11 @@ export function glazeShoppingCentre(site: Site): void {
   for (let i = 0; i < VAULT_STEPS; i += 1) {
     const [[ax, ay], [bx, by]] = [onArch(i / VAULT_STEPS, 0), onArch((i + 1) / VAULT_STEPS, 0)];
     stone.quad([bx, VAULT.spring, WELL.z0], [ax, VAULT.spring, WELL.z0], [ax, ay, WELL.z0], [bx, by, WELL.z0], "pane", METAL, look);
+    stone.quad([ax, DECK, WELL.z0 + LEAF], [bx, DECK, WELL.z0 + LEAF], [bx, by, WELL.z0 + LEAF], [ax, ay, WELL.z0 + LEAF], "pane", METAL, look);
     for (let bay = 0; bay < bays; bay += 1) {
       const [near, far] = [(WELL.z0 * bay) / bays, (WELL.z0 * (bay + 1)) / bays];
       stone.quad([ax, ay, near], [bx, by, near], [bx, by, far], [ax, ay, far], "pane", METAL, look);
+      stone.quad([bx, by - LEAF, near], [ax, ay - LEAF, near], [ax, ay - LEAF, far], [bx, by - LEAF, far], "pane", METAL, look);
     }
   }
   for (const side of [-1, 1]) site.within(side * WELL.x1, 0, WELL.z0 / 2, (side * Math.PI) / 2, () => stone.upright(WELL.z0 / 2, -WELL.z0 / 2, DECK, VAULT.spring, 0, { kind: "plain", color: METAL }));

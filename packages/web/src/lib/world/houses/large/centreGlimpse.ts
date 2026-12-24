@@ -1,6 +1,7 @@
 import { BOWL, bowlHeight, rollBall, RUN } from "../../../venues/mall/ballRun.ts";
 import { DECK, HALL, LEVELS, MALL, WELL } from "../../../venues/mall/mallPlan.ts";
-import type { Finish, Masonry } from "../../masonry.ts";
+import type { Masonry, Plan } from "../../masonry.ts";
+import { blend } from "../../sculptor.ts";
 import type { Site } from "../../site.ts";
 import { LINING } from "./hallWindows.ts";
 import { COLOURS, TRADE } from "./tradeDress.ts";
@@ -13,9 +14,14 @@ const BARK = 0x6a4a34;
 const LEAVES = 0x5f8a4c;
 const TREE = { x: 4.2, z: -6.2 } as const;
 const RAIL = { stride: 10, half: 0.13 } as const;
+const CROWN = { rings: 6, sides: 10, blobs: [[0, 4.6, 0, 1.7], [-1.1, 3.8, 0.5, 1.15], [1.1, 3.9, 0.3, 1.2], [0.2, 5.9, -0.2, 1.1]] } as const;
 const SHOPS_ALONG = 4;
+const SHOPS_ACROSS = 5;
+const FRONT = -MALL.wall - 0.1;
+const EVEN: Plan = [0, 0, 0, 0];
+const LAMPS: Plan = [0, 4, 0, 0];
 
-const lit = (color: number): Finish => ({ kind: "inside", color, plan: [0, 0, 0, 0] });
+const colourOf = (i: number): number => COLOURS[i % COLOURS.length]!;
 
 function layBallRun(stone: Masonry): void {
   const { path, pieces } = rollBall();
@@ -23,7 +29,7 @@ function layBallRun(stone: Masonry): void {
     const next = i + RAIL.stride;
     if (pieces[i] === "fall" || pieces[next] === "fall") continue;
     const [[ax, ay, az], [bx, by, bz]] = [path[i]!, path[next]!];
-    stone.quad([ax, ay - RAIL.half, az], [bx, by - RAIL.half, bz], [bx, by + RAIL.half, bz], [ax, ay + RAIL.half, az], "inside", TRADE.coral, [0, 0, 0, 0]);
+    stone.quad([ax, ay - RAIL.half, az], [bx, by - RAIL.half, bz], [bx, by + RAIL.half, bz], [ax, ay + RAIL.half, az], "inside", TRADE.coral, EVEN);
   }
   for (let i = 0; i < 4; i += 1) {
     const turn = ((i + 0.5) * Math.PI) / 2;
@@ -32,36 +38,47 @@ function layBallRun(stone: Masonry): void {
   stone.tube(RUN.x, BOWL.y, RUN.z, bowlHeight(BOWL.rim), BOWL.throat, BOWL.rim, 12, COPPER, false);
 }
 
-function plantTree(stone: Masonry): void {
-  const crown: readonly (readonly [radius: number, y: number])[] = [[1.1, 2.3], [2, 3.3], [1.9, 5.2], [0.2, 6.7]];
-  stone.tube(TREE.x, 0, TREE.z, 0.6, 1.5, 1.5, 12, OAK);
-  stone.tube(TREE.x, 0.6, TREE.z, 2.2, 0.17, 0.11, 6, BARK);
-  for (let i = 1; i < crown.length; i += 1) {
-    const [[low, from], [high, to]] = [crown[i - 1]!, crown[i]!];
-    stone.tube(TREE.x, from, TREE.z, to - from, low, high, 9, LEAVES, false);
+function blob(stone: Masonry, x: number, y: number, z: number, radius: number): void {
+  for (let ring = 0; ring < CROWN.rings; ring += 1) {
+    const [low, high] = [(ring / CROWN.rings) * Math.PI, ((ring + 1) / CROWN.rings) * Math.PI];
+    stone.tube(x, y - Math.cos(low) * radius, z, (Math.cos(low) - Math.cos(high)) * radius, Math.sin(low) * radius, Math.sin(high) * radius, CROWN.sides, blend(LEAVES, 0xe8d98a, (ring / CROWN.rings) * 0.35), false);
   }
 }
 
+function plantTree(stone: Masonry): void {
+  const { x, z } = TREE;
+  stone.tube(x, 0, z, 0.6, 1.5, 1.5, 12, OAK);
+  stone.tube(x, 0.6, z, 2.4, 0.17, 0.11, 6, BARK);
+  for (const [across, y, out, radius] of CROWN.blobs) blob(stone, x + across, y, z + out, radius);
+}
+
 function lineGalleries(stone: Masonry): void {
-  const deep = -WELL.z0;
-  const aisle = HALL.x1 - WELL.x1;
   for (const level of LEVELS) {
-    const floor = level * MALL.storey;
-    if (level > 0) stone.box(0, floor - MALL.slab, (WELL.z1 - MALL.wall) / 2, WELL.x1 * 2, MALL.slab, -MALL.wall - WELL.z1, LINING, "inside");
+    const [floor, ceiling] = [level * MALL.storey, (level + 1) * MALL.storey - MALL.slab];
+    const deep = WELL.z0 / SHOPS_ALONG;
     for (const side of [-1, 1]) {
-      stone.box(side * (WELL.x1 + aisle / 2), floor + MALL.storey - MALL.slab, WELL.z0 / 2, aisle, MALL.slab, deep, LINING, "inside");
+      const [edge, wall] = [side * WELL.x1, side * HALL.x1];
+      stone.quad([edge, ceiling, FRONT], [wall, ceiling, FRONT], [wall, ceiling, WELL.z0], [edge, ceiling, WELL.z0], "inside", LINING, EVEN);
+      stone.quad([edge, ceiling, FRONT], [edge, ceiling, WELL.z0], [edge, ceiling + MALL.slab, WELL.z0], [edge, ceiling + MALL.slab, FRONT], "inside", LINING, EVEN);
       for (let shop = 0; shop < SHOPS_ALONG; shop += 1) {
-        const [near, far] = [(WELL.z0 * shop) / SHOPS_ALONG, (WELL.z0 * (shop + 1)) / SHOPS_ALONG];
-        const color = COLOURS[(shop + level * 3 + side + 1) % COLOURS.length]!;
-        stone.quad([side * HALL.x1, floor, near], [side * HALL.x1, floor, far], [side * HALL.x1, floor + MALL.storey, far], [side * HALL.x1, floor + MALL.storey, near], "inside", color, [0, 4, 0, 0]);
+        const [near, far] = [Math.min(FRONT, deep * shop), deep * (shop + 1)];
+        stone.quad([wall, floor, near], [wall, floor, far], [wall, ceiling, far], [wall, ceiling, near], "inside", colourOf(shop + level * 3 + side + 1), LAMPS);
       }
     }
+    const wide = (HALL.x1 - HALL.x0) / SHOPS_ACROSS;
+    for (let shop = 0; shop < SHOPS_ACROSS; shop += 1) {
+      const isBehindBalls = shop === (SHOPS_ACROSS - 1) / 2;
+      stone.upright(HALL.x0 + shop * wide, HALL.x0 + (shop + 1) * wide, floor, ceiling, WELL.z0, { kind: "inside", color: isBehindBalls ? LINING : colourOf(shop + level), plan: LAMPS });
+    }
+    stone.upright(HALL.x0, HALL.x1, ceiling, ceiling + MALL.slab, WELL.z0, { kind: "inside", color: LINING, plan: EVEN });
+    if (level === 0) continue;
+    stone.upright(WELL.x0, WELL.x1, floor - MALL.slab, floor, FRONT, { kind: "inside", color: LINING, plan: EVEN });
+    stone.quad([WELL.x0, floor - MALL.slab, WELL.z1], [WELL.x1, floor - MALL.slab, WELL.z1], [WELL.x1, floor - MALL.slab, FRONT], [WELL.x0, floor - MALL.slab, FRONT], "inside", LINING, EVEN);
   }
 }
 
 export function showHall({ stone }: Site): void {
-  stone.upright(HALL.x0, HALL.x1, 0, DECK, WELL.z0, lit(LINING));
-  stone.quad([HALL.x0, 0.06, 0], [HALL.x1, 0.06, 0], [HALL.x1, 0.06, WELL.z0], [HALL.x0, 0.06, WELL.z0], "tiles", STONE, [4, 4, 0, 0]);
+  stone.quad([HALL.x0, 0.06, FRONT], [HALL.x1, 0.06, FRONT], [HALL.x1, 0.06, WELL.z0], [HALL.x0, 0.06, WELL.z0], "tiles", STONE, [4, 4, 0, 0]);
   lineGalleries(stone);
   plantTree(stone);
   layBallRun(stone);
