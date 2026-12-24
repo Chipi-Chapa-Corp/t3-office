@@ -110,6 +110,7 @@ import { OfficeLantern, OfficeLoader } from "./components/OfficeLoader.tsx";
 import {
   OfficeScene3D,
   type FurnitureInteractionEvent,
+  type MopScrubEvent,
   type SmokePuffEvent,
   type ThrownAgentEvent,
   type ThrownFurnitureEvent,
@@ -419,16 +420,7 @@ export function App() {
   );
   const [thrownFurnitureEvents, setThrownFurnitureEvents] = useState<ThrownFurnitureEvent[]>([]);
   const [thrownAgentEvents, setThrownAgentEvents] = useState<ThrownAgentEvent[]>([]);
-  const [mopScrubEvents, setMopScrubEvents] = useState<
-    Array<{
-      readonly id: string;
-      readonly avatarId: string;
-      readonly x: number;
-      readonly y: number;
-      readonly erasedCount: number;
-      readonly timestamp: number;
-    }>
-  >([]);
+  const [mopScrubEvents, setMopScrubEvents] = useState<MopScrubEvent[]>([]);
   const [graffitiStrokes, setGraffitiStrokes] = useState<GraffitiStroke[]>([]);
   const [leaderboard, setLeaderboard] = useState<MinigameLeaderboard>({});
   const [selfHoldingMop, setSelfHoldingMop] = useState(false);
@@ -902,40 +894,11 @@ export function App() {
           return;
         }
         if (msg.type === "agent_thrown") {
-          setThrownAgentEvents((prev) => [
-            ...prev.slice(-16),
-            {
-              id: msg.id,
-              zoneId: msg.zoneId,
-              provider: msg.provider,
-              throwerId: msg.throwerId,
-              throwerName: msg.throwerName,
-              fromX: msg.fromX,
-              fromY: msg.fromY,
-              toX: msg.toX,
-              toY: msg.toY,
-              hitAvatarId: msg.hitAvatarId,
-              hitAvatarName: msg.hitAvatarName,
-              stunDurationMs: msg.stunDurationMs,
-              flightMs: msg.flightMs,
-              dizzyMs: msg.dizzyMs,
-              timestamp: msg.timestamp,
-            },
-          ]);
+          setThrownAgentEvents((prev) => [...prev.slice(-16), msg]);
           return;
         }
         if (msg.type === "mop_scrub_fx") {
-          setMopScrubEvents((prev) => [
-            ...prev.slice(-24),
-            {
-              id: msg.id,
-              avatarId: msg.avatarId,
-              x: msg.x,
-              y: msg.y,
-              erasedCount: msg.erasedCount,
-              timestamp: msg.timestamp,
-            },
-          ]);
+          setMopScrubEvents((prev) => [...prev.slice(-24), msg]);
           return;
         }
         if (msg.type === "state_sync") {
@@ -1009,44 +972,12 @@ export function App() {
           return;
         }
         if (msg.type === "furniture_thrown") {
-          setThrownFurnitureEvents((prev) => [
-            ...prev.slice(-16),
-            {
-              id: msg.id,
-              throwerId: msg.throwerId,
-              throwerName: msg.throwerName,
-              kind: msg.kind,
-              fromX: msg.fromX,
-              fromY: msg.fromY,
-              toX: msg.toX,
-              toY: msg.toY,
-              hitAvatarId: msg.hitAvatarId,
-              hitAvatarName: msg.hitAvatarName,
-              stunDurationMs: msg.stunDurationMs,
-              flightMs: msg.flightMs,
-              timestamp: msg.timestamp,
-            },
-          ]);
+          setThrownFurnitureEvents((prev) => [...prev.slice(-16), msg]);
           return;
         }
         if (msg.type === "furniture_interaction") {
           const eventId = interactionSeqRef.current++;
-          setFurnitureInteractions((prev) => [
-            ...prev.slice(-24),
-            {
-              id: eventId,
-              furnitureId: msg.furnitureId,
-              kind: msg.kind,
-              actorId: msg.actorId,
-              actorName: msg.actorName,
-              reels: msg.reels,
-              outcome: msg.outcome,
-              label: msg.label,
-              lit: msg.lit,
-              track: msg.track,
-              timestamp: msg.timestamp,
-            },
-          ]);
+          setFurnitureInteractions((prev) => [...prev.slice(-24), { ...msg, id: eventId }]);
           return;
         }
         if (msg.type === "avatar_updated") {
@@ -1198,16 +1129,7 @@ export function App() {
         }
         if (msg.type === "minigame_event") {
           if (!matchLink.accept(msg)) return;
-          const evId = matchEventSeqRef.current++;
-          const ev: MiniGameMatchEvent = {
-            id: evId,
-            furnitureId: msg.furnitureId,
-            kind: msg.kind,
-            actorId: msg.actorId,
-            actorName: msg.actorName,
-            payload: msg.payload,
-            timestamp: msg.timestamp,
-          };
+          const ev: MiniGameMatchEvent = { ...msg, id: matchEventSeqRef.current++ };
           if (isRealtimeMatchPayload(msg.payload)) {
             for (const listener of realtimeMatchListenersRef.current) {
               listener(ev);
