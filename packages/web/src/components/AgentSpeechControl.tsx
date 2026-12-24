@@ -54,10 +54,14 @@ export function VoiceWave() {
   );
 }
 
-export function AgentSpeechConsent({
+export function ConsentSwitch({
+  label,
+  hint,
   allowed,
   onChange,
 }: {
+  readonly label: string;
+  readonly hint: string;
   readonly allowed: boolean;
   readonly onChange: (allowed: boolean) => void;
 }) {
@@ -73,8 +77,8 @@ export function AgentSpeechConsent({
       }}
     >
       <span style={{ display: "grid", gap: "0.125rem" }}>
-        <span className="audio-mixer-name">Let my agents speak in the call</span>
-        <span style={{ color: "var(--text-muted)" }}>Experimental</span>
+        <span className="audio-mixer-name">{label}</span>
+        <span style={{ color: "var(--text-muted)" }}>{hint}</span>
       </span>
       <input
         type="checkbox"

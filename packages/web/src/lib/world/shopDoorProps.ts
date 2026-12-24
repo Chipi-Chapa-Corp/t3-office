@@ -40,7 +40,7 @@ function openSign(a: Carver, z: number): void {
   a.write("OPEN", 0.075, [MIDDLE, y - 0.009, z], IRON, [0, 0, 0], 0.005);
 }
 
-export const SHOP_DOOR_PROPS: Readonly<Record<string, () => Carver>> = {
+export const SHOP_DOOR_PROPS = {
   door_timber: () => {
     const a = new Carver(601, 0.12);
     frame(a, 0.12, 0.24);
@@ -83,6 +83,6 @@ export const SHOP_DOOR_PROPS: Readonly<Record<string, () => Carver>> = {
     a.ball(0.014, [0, 0.135, -0.122], IRON, 1);
     return a;
   },
-};
+} satisfies Readonly<Record<string, () => Carver>>;
 
 export const PANE = { x: MIDDLE, w: LEAF.w - 0.08, y0: SHOP.floor + 0.2, y1: LEAF.h - 0.05 } as const;
