@@ -1,11 +1,15 @@
 import { type OfficeNavGrid, findNearestWalkablePoint, findOfficePath } from "@t3-office/protocol";
 import type * as THREE from "three";
-import { type Gait, createGait, findGaitBody } from "./gait3d.ts";
+import { type Gait, RUNNING_LEAN, createGait, findGaitBody, swingArms } from "./gait3d.ts";
 import { toLayoutX, toLayoutY, toWorldX, toWorldZ } from "./office3dBuilder.ts";
 
 export interface WalkerLimbs {
   readonly leftArm: THREE.Object3D | null;
   readonly rightArm: THREE.Object3D | null;
+  readonly leftElbow: THREE.Object3D | null;
+  readonly rightElbow: THREE.Object3D | null;
+  readonly body: THREE.Object3D | null;
+  readonly head: THREE.Object3D | null;
   readonly leftLeg: THREE.Object3D | null;
   readonly rightLeg: THREE.Object3D | null;
   readonly leftKnee: THREE.Object3D | null;
@@ -15,15 +19,19 @@ export interface WalkerLimbs {
 
 export function getWalkerLimbs(mesh: THREE.Object3D): WalkerLimbs {
   const find = (name: string) => mesh.getObjectByName(name) ?? null;
-  const body = findGaitBody(mesh);
+  const gaitBody = findGaitBody(mesh);
   return {
     leftArm: find("LeftArmPivot"),
     rightArm: find("RightArmPivot"),
+    leftElbow: find("LeftElbowPivot"),
+    rightElbow: find("RightElbowPivot"),
+    body: find("BodyPivot"),
+    head: find("HeadPivot"),
     leftLeg: find("LeftLegPivot"),
     rightLeg: find("RightLegPivot"),
     leftKnee: find("LeftKneePivot"),
     rightKnee: find("RightKneePivot"),
-    gait: body && createGait(body),
+    gait: gaitBody && createGait(gaitBody),
   };
 }
 
@@ -58,7 +66,6 @@ const PERSONAL_SPACE = 1.05;
 const LOOK_AHEAD = 2.4;
 const SHARED_HEADING_STEP = Math.PI / 4;
 const PATH_HALF_WIDTH = 0.75;
-const ARM_SWING = 0.55;
 const PERSON_GAP = 0.95;
 const PERSON_REACH = 3.6;
 const PERSON_FULL_GAP_WITHIN = 1.1;
@@ -208,10 +215,12 @@ function followRoute(
   }
 }
 
-export function poseWalk({ mesh, gait, leftArm, rightArm }: Walker, floorY: number, dt: number): void {
+export function poseWalk(walker: Walker, floorY: number, dt: number): void {
+  const { mesh, gait, body, head } = walker;
   mesh.position.y += (floorY - mesh.position.y) * Math.min(1, dt * 18);
-  if (!gait) return;
-  const armPitch = gait.step(dt, true).leftLead * ARM_SWING;
-  if (leftArm) leftArm.rotation.x = armPitch;
-  if (rightArm) rightArm.rotation.x = -armPitch;
+  if (!gait || !body || !head) return;
+  const { leftLead, running } = gait.step(dt, true);
+  body.rotation.x = running * RUNNING_LEAN;
+  head.rotation.x = -body.rotation.x * 0.8;
+  swingArms(walker, leftLead, running);
 }
