@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Bench } from "@t3-office/protocol";
 import type { KeeperPose } from "../../world/keeper.ts";
-import { stubRoom } from "../testing/stubRoom.ts";
+import { ROOM, stubRoom } from "../testing/stubRoom.ts";
 import type { Guest, LiveRoom, Piece } from "../venue.ts";
 import { LANTERN } from "./counter.ts";
 import { type Item, type Meal, writeMeal } from "./meal.ts";
 import { NIGHT, writeMoons } from "./moon.ts";
 import { nightfall, type NightMover } from "./night.ts";
 
-const ROOM = { halfWidth: 4.1, back: -6.4, front: -0.12, height: 2.8, doorX: -2.9, paint: 0, seed: 1 };
 const TABLET: Piece = { asset: "tablet_egg", at: [0, 2, -6] };
 const guest: Guest = { id: "you", name: "Ann", at: [0, 0, -2], facing: 0, seat: "stool-1-0", isYou: true };
 
