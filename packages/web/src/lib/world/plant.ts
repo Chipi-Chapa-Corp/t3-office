@@ -1,4 +1,4 @@
-import { type Bark, BARKS, LEAF_CORNERS, LEAF_FLEX, LEAF_KINDS, LEAF_SIZES, LEAF_SKIN, type LeafKind, MATTE_CODE, type PackedGeometry, TO_UNIT } from "./kitFormat.ts";
+import { type Bark, BARKS, BRANCH_SKIN, LEAF_CORNERS, LEAF_FLEX, LEAF_KINDS, LEAF_SIZES, LEAF_SKIN, type LeafKind, MATTE_CODE, type PackedGeometry, TO_UNIT } from "./kitFormat.ts";
 import { Sculptor } from "./sculptor.ts";
 
 export type Detail = 0 | 1 | 2;
@@ -16,8 +16,8 @@ export class Plant {
   readonly trim = new Sculptor();
   readonly #layers = [this.core, this.twigs, this.trim] as const;
 
-  wear(bark: Bark | null): void {
-    for (const layer of this.#layers) layer.skin = bark === null ? 0 : BARKS[bark];
+  wear(bark: Bark | null, isBranch = false): void {
+    for (const layer of this.#layers) layer.skin = bark === null ? 0 : BARKS[bark] + (isBranch ? BRANCH_SKIN : 0);
   }
 
   leaf(detail: Detail, kind: LeafKind, step: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, color: number, flex: number): void {

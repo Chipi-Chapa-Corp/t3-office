@@ -1,10 +1,12 @@
-import { KIT_UNIT, LEAF_CORNERS, LEAF_FLEX, LEAF_KINDS, LEAF_SIZES, LEAF_SKIN, type LeafKind, MATTE_CODE, TO_UNIT } from "./kitFormat.ts";
+import { BRANCH_SKIN, KIT_UNIT, LEAF_CORNERS, LEAF_FLEX, LEAF_KINDS, LEAF_SIZES, LEAF_SKIN, type LeafKind, MATTE_CODE, TO_UNIT } from "./kitFormat.ts";
 import { NOISE_GLSL } from "./surfaces.ts";
 
 export const THINNING = [
   { from: 44, gone: 60, growth: 0.3 },
   { from: 88, gone: 108, growth: 0.35 },
 ] as const;
+
+export const FADE = { steps: 48, base: 64, most: 0.75 } as const;
 
 const kindIs = (kind: LeafKind) => `kind == ${LEAF_KINDS.indexOf(kind)}`;
 const float = (value: number) => value.toFixed(5);
@@ -15,6 +17,7 @@ uniform vec4 uPeek;
 varying vec2 vLeaf;
 flat varying vec2 vCard;
 flat varying float vSkin;
+flat varying vec2 vFade;
 const float LEAF_SIZES[${LEAF_SIZES.length}] = float[${LEAF_SIZES.length}](${LEAF_SIZES.map(float).join(", ")});
 const vec2 LEAF_CORNERS[${LEAF_CORNERS.length}] = vec2[${LEAF_CORNERS.length}](${LEAF_CORNERS.map(([u, v]) => `vec2(${u}.0, ${v}.0)`).join(", ")});
 float skinOf(float packed) {
@@ -60,6 +63,10 @@ export const LEAF_SPREAD_GLSL = `
 vLeaf = leafCorner;
 vSkin = skin;
 vCard = vec2(0.0);
+vFade = vec2(0.0);
+#ifndef KIT_CASTER
+if (skin > 0.5) vFade = vec2(mod(vState, ${FADE.base}.0), floor(vState / ${FADE.base}.0)) / ${FADE.steps}.0;
+#endif
 if (isCard > 0.5) {
   int kind = (int(skin) - ${LEAF_SKIN}) / ${LEAF_SIZES.length * LEAF_CORNERS.length};
   vec3 grain = floor(center * 32767.0 + 0.5);
@@ -76,7 +83,7 @@ if (isCard > 0.5) {
   vec3 toFocus = uPeek.xyz - cameraPosition;
   float between = clamp(dot(spot - cameraPosition, toFocus) / dot(toFocus, toFocus), 0.0, 1.0);
   float beside = distance(spot, cameraPosition + toFocus * between);
-  size *= (1.0 - smoothstep(parting, parting + 0.15, vState)) * mix(1.0, smoothstep(0.6, 1.3, beside), min(1.0, vState * 2.0));
+  size *= (1.0 - smoothstep(parting, parting + 0.15, vFade.x)) * mix(1.0, smoothstep(0.6, 1.3, beside), min(1.0, vFade.x * 2.0) * (1.0 - vFade.y));
 #endif
   vec3 outward = normalize(mat3(batchingMatrix) * facing.xyz);
   vec3 toEye = normalize(cameraPosition - spot);
@@ -101,6 +108,8 @@ export const LEAF_FRAGMENT_GLSL = `
 varying vec2 vLeaf;
 flat varying vec2 vCard;
 flat varying float vSkin;
+flat varying vec2 vFade;
+float fadeOf(float skin) { return ${FADE.most} * max(vFade.y, skin > ${BRANCH_SKIN}.5 && skin < ${LEAF_SKIN}.0 ? vFade.x : 0.0); }
 vec2 leafSeed(vec2 i) { vec3 q = fract(vec3(i.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
 float fiveRays(vec2 p) {
   float c = p.y / max(0.0001, length(p));

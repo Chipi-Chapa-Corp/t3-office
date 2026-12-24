@@ -1,17 +1,16 @@
 import * as THREE from "three";
 import type { Kit } from "./kit.ts";
 import { SHADOW_ONLY_LAYER } from "../render/drawBatch.ts";
-import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_GLOSS_GLSL, LEAF_LIGHT, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, THINNING } from "./foliageShader.ts";
-import { BARKS, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
+import { BARK_GLSL, LEAF_CENTER_GLSL, LEAF_FRAGMENT_GLSL, LEAF_GLOSS_GLSL, LEAF_LIGHT, LEAF_NORMAL_GLSL, LEAF_SPREAD_GLSL, LEAF_VERTEX_GLSL, FADE, THINNING } from "./foliageShader.ts";
+import { BARKS, BRANCH_SKIN, KIT_UNIT, LEAF_SKIN, LEVEL_SUFFIXES, MATTE_CODE, SHADOW_SUFFIX } from "./kitFormat.ts";
 import type { Placement } from "./plan.ts";
-import { type Crown, coverOf, crownOf } from "./crownCover.ts";
+import { type Crown, coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { CLOSE_UP, CUTAWAY_GLSL, cutawayUniforms } from "./cutaway.ts";
 import { CHROME_CODE, LAMP_CODES, PAINT_CODE } from "./sculptor.ts";
 import { FOOTFALL_GLSL, footfallUniforms } from "./footfall.ts";
 import { WIND_GLSL, windUniforms } from "./wind.ts";
 
 const RESORT_AFTER = 2;
-const THINNING_STEPS = 48;
 const PLANT_LEVELS = [{ suffix: "", from: 0 }, ...LEVEL_SUFFIXES.map((suffix, i) => ({ suffix, from: THINNING[i]!.gone + RESORT_AFTER }))];
 const PROP_LEVELS = [{ suffix: "", from: 0 }, { suffix: LEVEL_SUFFIXES[1], from: 42 }];
 
@@ -111,6 +110,7 @@ float kitHash(float n) { return fract(sin(n * 78.233 + vSeed * 311.7) * 43758.54
 const FRAGMENT_COLOR = `
 #ifdef KIT_PEEK
 if (isCutAway(vec3(vSpot.x, max(vSpot.y, vFooting), vSpot.z), vSkin > 0.5 ? BEYOND_PEEK : 0.15)) discard;
+if (fadeOf(vSkin) > 0.02 + peekGrain() * 0.97) discard;
 #endif
 vec3 kitTone = vTone;
 #ifndef KIT_PEEK
@@ -128,11 +128,11 @@ if (vSkin > ${LEAF_SKIN - 0.5}) {
   kitTone *= mix(leaf.y, 0.96, smoothstep(0.16, 0.4, blur));
   kitTone *= mix(vec3(0.92, 0.97, 0.9), vec3(1.08, 1.04, 0.96), fract(vSeed * 7.0));
   kitGlow += vec3(0.004, 0.011, 0.016) * uNight;
-} else if (vSkin > 0.5 && vSkin < ${BARKS.leafy - 0.5}) {
-  kitTone = barkTone(kitTone, int(vSkin), vSpot, vNormal * mat3(viewMatrix));
+} else if (vSkin > 0.5 && abs(vSkin - ${BARKS.leafy}.0) > 0.5) {
+  kitTone = barkTone(kitTone, int(vSkin) % ${BRANCH_SKIN}, vSpot, vNormal * mat3(viewMatrix));
 } else if (vCode > ${MATTE_CODE}.5 && vCode < ${MATTE_CODE + 15}.5) {
   float speck = hash21(floor(gl_FragCoord.xy));
-  if (vSkin > 0.5 && (distance(cameraPosition, vSpot) < 7.0 + 3.0 * speck || vState * 1.5 > speck)) discard;
+  if (vSkin > 0.5 && (distance(cameraPosition, vSpot) < 7.0 + 3.0 * speck || vFade.x * 1.5 > speck)) discard;
   vec3 facing = abs(vNormal * mat3(viewMatrix));
   vec2 bed = facing.y > max(facing.x, facing.z) ? vSpot.xz : facing.x > facing.z ? vSpot.zy : vSpot.xy;
   float grainSize = length(fwidth(bed)) * 7.0;
@@ -264,7 +264,7 @@ interface Detailed {
 interface Grown {
   readonly id: number;
   readonly crown: Crown;
-  thinned: number;
+  fade: number;
 }
 
 export interface Fixture {
@@ -291,7 +291,7 @@ export class KitBatch implements Fixture {
       const id = mesh.addInstance(ids.get(p.asset)!);
       const levels = levelsOf(p.asset).filter(({ suffix }) => ids.has(p.asset + suffix)).map(({ suffix, from }) => ({ geometry: ids.get(p.asset + suffix)!, from }));
       if (levels.length > 1) this.#detailed.push({ id, foot: new THREE.Vector3(p.x, p.y, p.z), levels });
-      if (levels.length === PLANT_LEVELS.length) this.#grown.push({ id, crown: crownOf(kit.get(p.asset + LEVEL_SUFFIXES[1])!, composeMatrix(p)), thinned: 0 });
+      if (levels.length === PLANT_LEVELS.length) this.#grown.push({ id, crown: crownOf(kit.get(p.asset + LEVEL_SUFFIXES[1])!, composeMatrix(p)), fade: 0 });
       mesh.setMatrixAt(id, composeMatrix(p));
       mesh.setColorAt(id, tint.set(p.tint ?? 0xffffff));
     }
@@ -339,11 +339,11 @@ export class KitBatch implements Fixture {
   clearSight(eye: THREE.Vector3, focus: THREE.Vector3): void {
     const isCloseUp = eye.distanceTo(focus) < CLOSE_UP;
     for (const tree of this.#grown) {
-      const thinned = isCloseUp ? 0 : Math.round(coverOf(tree.crown, eye, focus) * THINNING_STEPS) / THINNING_STEPS;
-      if (thinned === tree.thinned) continue;
-      tree.thinned = thinned;
+      const fade = isCloseUp ? 0 : Math.round(coverOf(tree.crown, eye, focus) * FADE.steps) + Math.round(trunkCoverOf(tree.crown, eye, focus) * FADE.steps) * FADE.base;
+      if (fade === tree.fade) continue;
+      tree.fade = fade;
       this.#mesh.getColorAt(tree.id, livery);
-      livery.w = 1 + thinned;
+      livery.w = 1 + fade;
       this.#mesh.setColorAt(tree.id, livery);
     }
   }

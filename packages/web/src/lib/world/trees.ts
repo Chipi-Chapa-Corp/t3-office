@@ -86,6 +86,7 @@ export function growTree(form: TreeForm): Plant {
     plant.twigs.tube([spot(girth * 0.7, girth * 0.95), spot(girth * 1.7, girth * 0.1), spot(reach, -girth * 0.22, 0.2)], [girth * 0.42, girth * 0.27, girth * 0.12], 5, (_, side) => barkAt(0, side));
   }
 
+  plant.wear(bark.skin, true);
   const masses = raiseMasses(tiers, stem, rnd);
   const outer = masses.filter(({ center }) => flat(along(center, stem(center[1]), -1)) > girth * 2);
   const groups = Array.from({ length: Math.min(form.limbs, outer.length) }, (): Mass[] => []);

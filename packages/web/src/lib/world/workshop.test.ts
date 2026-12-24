@@ -7,12 +7,12 @@ import { AT_REST } from "../things/thing.ts";
 import { TREE_FORMS } from "./trees.ts";
 import { planGarden } from "./gardenPlan.ts";
 import { type Kit, unpackKit } from "./kit.ts";
-import { KitBatch } from "./kitBatch.ts";
 import { KIT_UNIT } from "./kitFormat.ts";
 import { findZones, furnishOffice, OfficePlan } from "./officePlan.ts";
 import { Place } from "./place.ts";
 import { SHRUBS, UNPAINTED } from "./plan.ts";
 import { CITY_PROPS } from "./cityProps.ts";
+import { coverOf, crownOf, trunkCoverOf } from "./crownCover.ts";
 import { FLORA_RECIPES } from "./flora.ts";
 import { OFFICE_PROPS } from "./officeProps.ts";
 import { PARK_PROPS } from "./parkProps.ts";
@@ -148,17 +148,16 @@ describe("models made by code", () => {
     }
   });
 
-  it("thin out only the trees that stand between the camera and the player", () => {
-    const spots = { between: [0, 5], behind: [0, -9], beside: [9, 4] } as const;
-    const placements = Object.values(spots).map(([x, z]) => ({ asset: "oak_a", x, y: 0, z, rotY: 0, scale: 1 }));
-    const batch = new KitBatch(kit, placements, "street");
-    const drawn = batch.root.children[0] as THREE.BatchedMesh;
-    const thinned = () => placements.map((_, i) => drawn.getColorAt(i, new THREE.Vector4()).w - 1);
+  it("give way only where a tree stands between the camera and the player, the trunk only when it hides them", () => {
+    const eye = new THREE.Vector3(0, 6, 12);
     const focus = new THREE.Vector3(0, 1, 0);
-    batch.clearSight(new THREE.Vector3(0, 6, 12), focus);
-    expect(thinned()).toEqual([1, 0, 0]);
-    batch.clearSight(new THREE.Vector3(0, 1.5, 3), focus);
-    expect(thinned()).toEqual([0, 0, 0]);
+    const oakAt = (x: number, z: number) => crownOf(kit.get("oak_a#far")!, new THREE.Matrix4().makeScale(KIT_UNIT, KIT_UNIT, KIT_UNIT).setPosition(x, 0, z));
+    const cover = (x: number, z: number) => [coverOf(oakAt(x, z), eye, focus), trunkCoverOf(oakAt(x, z), eye, focus)];
+    expect(cover(0, 3)).toEqual([1, 1]);
+    expect(cover(1.3, 3)).toEqual([1, 0]);
+    expect(cover(0, -9)).toEqual([0, 0]);
+    expect(cover(9, 4)).toEqual([0, 0]);
+    expect(trunkCoverOf(oakAt(0, -0.3), eye, focus)).toBe(0);
   });
 
   it("are vehicles as long and wide as the traffic believes, standing on the road", () => {
