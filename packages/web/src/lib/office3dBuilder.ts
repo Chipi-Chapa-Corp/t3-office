@@ -28,6 +28,7 @@ import {
 import { type DeskWorker, createDeskWorker } from "./deskWorker3d.ts";
 import { FLAP_WIDTH, type FlapBoardSpec, type FlapBoards, buildFlapBoards } from "./flapBoards3d.ts";
 import { markPassable } from "./physics/passable.ts";
+import { FLOOR_ORDER, FOUNDATION_ORDER } from "./render/drawOrder.ts";
 import { type VakhterBoothRig, buildVakhterBooth3D } from "./vakhterBooth3d.ts";
 
 export { WORLD_SCALE };
@@ -1748,6 +1749,7 @@ export function buildOfficeWorld3D(
   const hallFloor = new THREE.Mesh(mergedHallGeo, mats.hallMat);
   hallFloor.userData.sharedMaterial = true;
   hallFloor.receiveShadow = true;
+  hallFloor.renderOrder = FLOOR_ORDER;
   hallFloor.matrixAutoUpdate = false;
   floors.add(hallFloor);
 
@@ -2049,6 +2051,7 @@ export function buildOfficeWorld3D(
     const roomFloorsMesh = new THREE.Mesh(mergedRoomFloorGeo, mats.roomFloorMat);
     roomFloorsMesh.userData.sharedMaterial = true;
     roomFloorsMesh.receiveShadow = true;
+    roomFloorsMesh.renderOrder = FLOOR_ORDER;
     roomFloorsMesh.matrixAutoUpdate = false;
     floors.add(roomFloorsMesh);
   }
@@ -2437,8 +2440,11 @@ export function buildOfficeWorld3D(
     walkableSlabs.push({ minX: x - sx / 2, maxX: x + sx / 2, minZ: z - sz / 2, maxZ: z + sz / 2, top: y + sy / 2 });
   }
 
+  const foundation = buildInstancedBoxes(plinthSpecs, mats.plinthMat, false, true, true)!;
+  foundation.renderOrder = FOUNDATION_ORDER;
+  root.add(foundation);
+
   for (const inst of [
-    buildInstancedBoxes(plinthSpecs, mats.plinthMat, false, true, true),
     buildInstancedBoxes(stepSpecs, mats.stepMat, false, true, true),
     buildInstancedBoxes(baseSpecs, mats.wallBaseMat, true, true, true),
     buildInstancedBoxes(capSpecs, mats.wallCapMat, true, true, true),
