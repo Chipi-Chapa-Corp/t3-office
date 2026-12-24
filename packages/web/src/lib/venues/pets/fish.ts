@@ -33,11 +33,13 @@ export interface Swimmer {
   readonly heading: number;
   readonly climb: number;
   readonly wag: number;
+  readonly trail: number;
 }
 
 const FEELS = 2.6;
 const BOLTS = 1.5;
 const AHEAD = 0.12;
+const LAG = 0.9;
 const JUST_BELOW = 0.38;
 
 function spotOf(kind: FishKind, i: number, clock: number, stirs: readonly Stir[]): Vec {
@@ -63,7 +65,8 @@ export function swim(kind: FishKind, i: number, clock: number, stirs: readonly S
   const at = spotOf(kind, i, clock, stirs);
   const next = spotOf(kind, i, clock + AHEAD, stirs);
   const [dx, dy, dz] = [next[0] - at[0], next[1] - at[1], next[2] - at[2]];
-  return { at, heading: Math.atan2(dx, dz), climb: Math.max(-1.1, Math.min(1.1, Math.atan2(dy, Math.hypot(dx, dz) + 0.004))), wag: Math.sin(clock * NATURES[kind].beat + i * 1.9) };
+  const beat = clock * NATURES[kind].beat + i * 1.9;
+  return { at, heading: Math.atan2(dx, dz), climb: Math.max(-1.1, Math.min(1.1, Math.atan2(dy, Math.hypot(dx, dz) + 0.004))), wag: Math.sin(beat), trail: Math.sin(beat - LAG) };
 }
 
 const NAP = 660;

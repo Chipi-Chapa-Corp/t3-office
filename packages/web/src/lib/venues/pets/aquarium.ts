@@ -6,7 +6,7 @@ import type { Hands } from "./hands.ts";
 import { nearestTo } from "./manners.ts";
 import { plop, tapOnGlass } from "./noises.ts";
 import { RING } from "./sizes.ts";
-import { awayFrom, cast, News, perform, setDown, settle, several, Showing, troupe } from "./stage.ts";
+import { awayFrom, breathAt, cast, News, perform, setDown, settle, several, Showing, troupe } from "./stage.ts";
 import { angleAt, angleOf, MIDDLE, onRing, wayTo } from "./water.ts";
 
 const NOTES = { flakes: "flakes", tap: "tap" } as const;
@@ -17,11 +17,12 @@ const BUBBLES = 9;
 const CASTLE = Math.PI;
 const NOSE_TO_GLASS = 0.95;
 const HAND_HEIGHT = 1.25;
+const TAIL = 0.07;
 const COMETS = [0xee7a24, 0xf2a534, 0xdc5426, 0xf3d2a4, 0xf0935a] as const;
 
 export const IN_THE_WATER = {
   ...several(NATURES.neon.count, "neon", () => ({ asset: "neon" })),
-  ...troupe("comet", COMETS.map((tint) => ({ body: { asset: "comet", tint }, tail: { asset: "comet_tail", tint } }))),
+  ...troupe("comet", COMETS.map((tint) => ({ body: { asset: "comet", tint }, tail: { asset: "comet_tail", tint }, veil: { asset: "comet_veil", tint } }))),
   ...cast({ plec: { asset: "plec" } }),
   ...several(FLAKES, "flake", () => ({ asset: "flake" })),
   ...several(BUBBLES, "bubble", () => ({ asset: "bubble" })),
@@ -71,9 +72,16 @@ export class Aquarium {
 
   #draw(kind: FishKind, clock: number, stirs: readonly Stir[]): void {
     for (let i = 0; i < NATURES[kind].count; i += 1) {
-      const { at, heading, climb, wag } = swim(kind, i, clock, stirs);
+      const { at, heading, climb, wag, trail } = swim(kind, i, clock, stirs);
       if (kind === "neon") setDown(this.#room, `neon_${i}`, at, [-climb, heading + wag * 0.16, 0]);
-      else perform(this.#room, `comet_${i}`, "comet", { at, heading: heading + wag * 0.1, pitch: -climb }, { tail: { turn: [0, -wag * 0.55, 0] } });
+      else {
+        const swing = -wag * 0.45;
+        perform(this.#room, `comet_${i}`, "comet", { at, heading: heading + wag * 0.1, pitch: -climb }, {
+          body: breathAt(clock, i, 0.02),
+          tail: { turn: [0, swing, 0] },
+          veil: { turn: [0, -trail * 0.8, 0], shift: [-Math.sin(swing) * TAIL, 0, (1 - Math.cos(swing)) * TAIL] },
+        });
+      }
     }
   }
 

@@ -148,7 +148,7 @@ export const SHELL = {
     for (const x of [left, right]) a.box([0.08, 0.15, door.h], [x, 0, door.h / 2], OAK, 0.01);
     a.box([door.w + 0.16, 0.15, 0.09], [door.x, 0, door.h + 0.03], OAK, 0.01);
     a.box([0.86, 0.03, 0.2], [door.x, -0.075, door.h + 0.32], CREAM, 0.01);
-    a.write("STAFF ONLY", 0.088, [door.x, -0.095, door.h + 0.32], 0xb83a34, [0, 0, 0], 0.007);
+    a.print("STAFF ONLY", 0.088, [door.x, -0.095, door.h + 0.32], 0xb83a34, [0, 0, 0], 0.007);
     a.tube([[left + 0.02, 0.0, door.h - 0.06], [right - 0.02, 0, door.h - 0.06]], 0.014, BRASS, 6);
     return a;
   },
@@ -212,7 +212,7 @@ export const SHELL = {
     const a = new Carver(4415, 0);
     a.box([1.1, 0.026, 0.12], [0, -0.013, 0.02], OAK, 0.01);
     a.box([1.0, 0.01, 0.05], [0, -0.028, 0.035], CREAM, 0.004);
-    a.write("WALKIES", 0.032, [0, -0.036, 0.035], 0x5a3b28, [0, 0, 0], 0.0026);
+    a.print("WALKIES", 0.032, [0, -0.036, 0.035], 0x5a3b28, [0, 0, 0], 0.0026);
     along(6, 1.02, (x) => a.tube([[x, -0.012, -0.01], [x, -0.05, -0.014], [x, -0.066, 0.006]], 0.0075, BRASS, 5, { smooth: 80 }));
     return a;
   },

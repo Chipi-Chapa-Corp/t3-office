@@ -11,7 +11,7 @@ const TURNS = 9;
 const SETTLES = 8;
 const LEAPS = 1.2;
 const CREEPS = 0.02;
-const ON_THE_HEAD: ReadonlySet<string> = new Set(["ears", "eyes", "snout"]);
+const ON_THE_HEAD: ReadonlySet<string> = new Set(["ears", "left_ear", "right_ear", "eyes", "snout"]);
 const BLINKS = { every: 4.3, for: 0.13 } as const;
 
 export const cast = (names: Readonly<Record<string, Pick<Piece, "asset" | "tint">>>): Record<string, Piece> => Object.fromEntries(Object.entries(names).map(([name, piece]) => [name, { ...piece, at: WINGS }]));
@@ -75,6 +75,11 @@ export function perform<C extends Creature>(room: LiveRoom, name: string, creatu
   }
 }
 
+export const breathAt = (clock: number, i: number, deep = 0.016): Bend => {
+  const swell = Math.sin(clock * 2.6 + i * 1.9) * deep;
+  return { size: [1 + swell, 1 + swell * 0.7, 1] };
+};
+export const flickAt = (clock: number, i: number): number => Math.max(0, Math.sin(clock * 0.83 + i * 2.7) - 0.93) * 7 * Math.sin(clock * 24);
 export const blinkAt = (clock: number, i: number): Bend => ({ size: [1, (clock + i * 1.7) % BLINKS.every < BLINKS.for ? 0.12 : 1, 1] });
 
 export interface Steps {

@@ -6,7 +6,7 @@ import { type Manners, nearestTo } from "./manners.ts";
 import { brushing, chime, latch, munch, wheek } from "./noises.ts";
 import { callHome, isOnTheLap, leadAt, pigAt, PIGS } from "./pigs.ts";
 import { MEADOW } from "./sizes.ts";
-import { awayFrom, blinkAt, cast, News, perform, setDown, settle, Showing, Ticker, troupe, Walker } from "./stage.ts";
+import { awayFrom, blinkAt, breathAt, cast, News, perform, setDown, settle, Showing, Ticker, troupe, Walker } from "./stage.ts";
 
 const NOTES = { gate: "gate", lettuce: "lettuce", alarm: "alarm", brushed: "brushed" } as const;
 const BREEDS = ["biscuit", "duchess", "pip"] as const;
@@ -63,7 +63,7 @@ export class Herd {
       const popcorn = lead !== null && chanceOf(i, Math.floor(way / 1.9), 51) < 0.3 ? Math.max(0, Math.sin((way % 1.9) * (FULL / 0.8))) * 0.09 * Number(way % 1.9 < 0.4) : 0;
       const step = Math.sin(way * 46);
       perform(this.#room, `pig_${i}`, "pig", { at: [at[0], at[1] + Math.abs(step) * 0.008 * patter + popcorn, at[2]], heading, pitch: popcorn * -2 + slopeAt(at) * Math.cos(heading) * Math.min(1, speed * 4) }, {
-        body: { turn: [0, step * 0.05 * patter, step * 0.04 * patter] },
+        body: { ...breathAt(clock, i), turn: [0, step * 0.05 * patter, step * 0.04 * patter] },
         head: { turn: [nibble, Math.sin(clock * 0.7 + i * 3) * 0.24 * (1 - patter), 0] },
         ears: { turn: [Math.max(0, Math.sin(clock * 1.9 + i * 2.6) - 0.86) * 2.6 * Math.sin(clock * 38) - 0.25 * patter, 0, 0] },
         eyes: blinkAt(clock, i),

@@ -7,7 +7,7 @@ import type { Hands } from "./hands.ts";
 import type { Manners } from "./manners.ts";
 import { chirp } from "./noises.ts";
 import { ROOM } from "./sizes.ts";
-import { awayFrom, perform, settle, Ticker, troupe } from "./stage.ts";
+import { awayFrom, type Bend, blinkAt, breathAt, perform, settle, Ticker, troupe } from "./stage.ts";
 import { lerp } from "./stroll.ts";
 
 const COMES_TO_HAND = 3;
@@ -18,9 +18,10 @@ const SHOULDER = { up: 1.55, out: 0.21 } as const;
 const SIZE = 1.3;
 const SINGS_EVERY = 13;
 const SPREAD: Vec = [1, 1, 1];
+const SHUT: Bend = { size: [1, 0.12, 1] };
 const TUCKED: Vec = [0.001, 0.001, 0.001];
 
-export const ON_THE_WING: Record<string, Piece> = troupe("bird", FEATHERS.map((tint) => ({ body: { asset: "budgie", tint }, head: { asset: "budgie_head" }, folded: { asset: "budgie_folded", tint }, left: { asset: "budgie_left", tint }, right: { asset: "budgie_right", tint } })));
+export const ON_THE_WING: Record<string, Piece> = troupe("bird", FEATHERS.map((tint) => ({ body: { asset: "budgie", tint }, head: { asset: "budgie_head" }, eyes: { asset: "budgie_eyes" }, folded: { asset: "budgie_folded" }, left: { asset: "budgie_left" }, right: { asset: "budgie_right" } })));
 
 function perchOn(guest: Guest, [x, up, z]: Vec, nth: number): Vec {
   if (nth === 0) return [x, up + 0.13, z];
@@ -76,6 +77,8 @@ export class Flock {
     const look: Vec = isAsleep ? [0.2, 2.5, 0] : [peck, Math.sin(Math.floor(clock * 1.6 + i * 0.7) * 3.1) * 0.7 * fold, 0];
     perform(this.#room, `bird_${i}`, "bird", { at, heading, pitch: flap * 0.5, size: SIZE }, {
       head: { turn: look },
+      body: breathAt(clock * 1.7, i, 0.022),
+      eyes: isAsleep ? SHUT : blinkAt(clock, i + 9),
       folded: { size: flap > 0 ? TUCKED : SPREAD },
       left: { turn: [0, 0, -beat], size: flap > 0 ? SPREAD : TUCKED },
       right: { turn: [0, 0, beat], size: flap > 0 ? SPREAD : TUCKED },

@@ -11,13 +11,15 @@ export interface Shape {
   readonly girth: number;
   readonly rows: number;
   readonly columns: number;
-  readonly isSoft?: boolean;
+  readonly coat?: "cut" | "soft" | "tinted";
+  readonly isBareAt?: (point: Vec) => boolean;
   readonly liftAt?: (point: Vec) => number;
 }
 
 const TIP = 0.05;
 const INK = 0x17151a;
-const PAINT = { color: 0xffffff, code: PAINT_CODE } as const;
+export const PAINT: Skin = { color: 0xffffff, code: PAINT_CODE };
+export const BARE: Skin = { color: INK };
 export const TINTED = -1;
 
 export const lobe = (at: Vec, flat: Vec, merge = 0.02, to = at, radii: readonly [number, number] = [1, 1]): Lump<"pelt"> => ({ from: at, to, radii, flat, merge, bones: ["pelt", "pelt"], grain: () => [0, 0] });
@@ -25,7 +27,7 @@ export const limb = (from: Vec, to: Vec, thick: number, thin: number, merge = 0.
 
 const skinOf = (tone: number): Skin => (tone === TINTED ? PAINT : { color: tone });
 
-export function pelt(a: Carver, lumps: readonly Lump<"pelt">[], { from, to, girth, rows, columns, isSoft = false, liftAt = () => 0 }: Shape, toneAt: Tone): void {
+export function pelt(a: Carver, lumps: readonly Lump<"pelt">[], { from, to, girth, rows, columns, coat = "cut", isBareAt = () => coat === "soft", liftAt = () => 0 }: Shape, toneAt: Tone): void {
   const settle = surfaceOf(lumps);
   const middle = between(from, to);
   const reach: Vec = [(to[0] - from[0]) / 2, (to[1] - from[1]) / 2, (to[2] - from[2]) / 2];
@@ -45,22 +47,23 @@ export function pelt(a: Carver, lumps: readonly Lump<"pelt">[], { from, to, girt
   const first = Array.from({ length: columns }, (_, column) => column);
   const ends = [first.toReversed(), first.map((column) => rows * columns + column)];
   const lifted = (all: readonly { readonly point: Vec; readonly out: Vec }[]) => all.map(({ point, out }) => along(point, out, liftAt(point)));
-  if (isSoft) {
-    a.patchwork(lifted(spots), [...cells, ...ends].map((corners) => ({ corners, skin: skinOf(INK) })), middle, 80, spots.map(({ point, out }) => toneAt(point, out)));
+  if (coat !== "cut") {
+    const patches = [...cells, ...ends].map((corners) => ({ corners, skin: isBareAt(spots[corners[0]!]!.point) ? BARE : PAINT }));
+    a.patchwork(lifted(spots), patches, middle, 80, spots.map(({ point, out }) => toneAt(point, out)));
     return;
   }
-  const coat = new Coat(spots, cells, ends, settle, toneAt);
-  a.patchwork(lifted(coat.spots), coat.patches.map(({ corners, tone }) => ({ corners, skin: skinOf(tone) })), middle, 80);
+  const { spots: all, patches } = new Coat(spots, cells, ends, settle, toneAt);
+  a.patchwork(lifted(all), patches.map(({ corners, tone }) => ({ corners, skin: skinOf(tone) })), middle, 80);
 }
 
-export function web(a: Carver, rows: readonly (readonly Vec[])[], thick: number, toneAt: (row: number, column: number) => number): void {
+export function web(a: Carver, rows: readonly (readonly Vec[])[], dyeAt: (row: number, column: number) => number, isBareAt: (column: number) => boolean = () => false): void {
   const across = rows[0]!.length;
-  const out = rows.map((row, i) => row.map((_, k) => {
-    const [ahead, back, right, left] = [rows[Math.min(i + 1, rows.length - 1)]![k]!, rows[Math.max(i - 1, 0)]![k]!, row[Math.min(k + 1, across - 1)]!, row[Math.max(k - 1, 0)]!];
-    return unit(cross(along(ahead, back, -1), along(right, left, -1)));
-  }));
-  const [row, column] = [rows.length >> 1, across >> 1];
-  for (const side of SIDES) a.sheet(rows.map((line, i) => line.map((point, k) => along(point, out[i]![k]!, side * thick))), along(rows[row]![column]!, out[row]![column]!, side * -0.2), (i, k) => skinOf(toneAt(i, k)), 80);
+  const patches = Array.from({ length: (rows.length - 1) * (across - 1) }, (_, i) => {
+    const [row, column] = [Math.floor(i / (across - 1)), i % (across - 1)];
+    const low = row * across + column;
+    return { corners: [low, low + 1, low + across + 1, low + across], skin: isBareAt(column) ? BARE : PAINT };
+  });
+  a.patchwork(rows.flat(), patches, null, 80, rows.flatMap((points, row) => points.map((_, column) => dyeAt(row, column))));
 }
 
 export interface Lock {
@@ -92,12 +95,25 @@ export function locks(a: Carver, lumps: readonly Lump<"pelt">[], strands: readon
   }
 }
 
-export function eyes(a: Carver, size: number, [x, y, z]: Vec, { iris = 0x3a2418, rim = 0x2b211c, lean = -0.35 }: { readonly iris?: number; readonly rim?: number; readonly lean?: number } = {}): void {
+interface Look {
+  readonly iris?: number;
+  readonly rim?: number;
+  readonly pupil?: number;
+  readonly lean?: number;
+}
+
+const FACETS = 12;
+
+export function eyes(a: Carver, size: number, [x, y, z]: Vec, { iris = 0x3a2418, rim = 0x2b211c, pupil = 0.78, lean = -0.35 }: Look = {}): void {
+  const opening = Math.asin(pupil);
+  const rings = [[0, 1], [opening * 0.55, 1], [opening, 1], [(opening + 1.4) / 2, 1], [1.4, 1], [1.72, 1.2]] as const;
+  const skins: readonly Skin[] = [INK, INK, iris, iris].map((color) => ({ color, code: LACQUER_CODE }));
   for (const side of SIDES) {
     a.at([side * x, y, z], [0, 0, side * lean], () => {
-      a.ball(size * 1.2, [side * -size * 0.16, 0, 0], rim, 2, { stretch: [0.55, 1.02, 0.98] });
-      a.ball(size, [0, 0, 0], iris, 3, { stretch: [0.62, 1, 1], code: LACQUER_CODE });
-      a.ball(size * 0.8, [side * size * 0.23, -size * 0.04, 0], INK, 2, { stretch: [0.62, 1, 1], code: LACQUER_CODE });
+      a.sheet(rings.map(([open, wide]) => Array.from({ length: FACETS + 1 }, (_, i): Vec => {
+        const [turn, reach] = [((i % FACETS) / FACETS) * TAU, Math.sin(open) * wide * size];
+        return [side * Math.cos(open) * size * 0.62, Math.cos(turn) * reach, Math.sin(turn) * reach];
+      })), [0, 0, 0], (ring) => skins[ring] ?? { color: rim }, 80);
       a.ball(size * 0.27, [side * size * 0.52, -size * 0.36, size * 0.42], 0xffffff, 1, LIT);
     });
   }

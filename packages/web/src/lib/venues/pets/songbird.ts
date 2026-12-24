@@ -3,7 +3,7 @@ import type { LiveRoom, Moment, Piece, SeatKey } from "../venue.ts";
 import { type Note, sinceOf } from "./clockwork.ts";
 import { squawkNote, whistleNote } from "./noises.ts";
 import { lengthOf, singingAt, songOf, whistle } from "./professor.ts";
-import { News, perform, troupe } from "./stage.ts";
+import { blinkAt, breathAt, News, perform, troupe } from "./stage.ts";
 
 const NOTE = "whistle";
 const LATEST = 0.3;
@@ -19,7 +19,7 @@ export const WHISTLES: readonly SeatKey[] = [
   { code: "ArrowRight", label: "→", verb: "Highest" },
 ];
 export const STAND = { at: [PERCH[0], 0, PERCH[2]] as Vec, stool: [PERCH[0], 0, PERCH[2] - 0.85] as Vec };
-export const ON_THE_STAND: Record<string, Piece> = troupe("parrot", [{ body: { asset: "parrot" }, head: { asset: "parrot_head" } }]);
+export const ON_THE_STAND: Record<string, Piece> = troupe("parrot", [{ body: { asset: "parrot" }, head: { asset: "parrot_head" }, eyes: { asset: "parrot_eyes" } }]);
 
 export class Songbird {
   readonly #room: LiveRoom;
@@ -58,6 +58,6 @@ export class Songbird {
   #draw(clock: number, isSinging: boolean, isListening: boolean): void {
     const beat = Math.sin(clock * 8);
     const look: Vec = isListening ? [0.1, 0, 0.55] : isSinging ? [-0.3 + beat * 0.2, beat * 0.25, 0] : [Math.sin(clock * 0.9) * 0.1, Math.sin(Math.floor(clock * 0.45) * 2.3) * 0.9, 0];
-    perform(this.#room, "parrot_0", "parrot", { at: PERCH, heading: Math.PI, roll: isSinging ? beat * 0.12 : Math.sin(clock * 0.5) * 0.02 }, { head: { turn: look } });
+    perform(this.#room, "parrot_0", "parrot", { at: PERCH, heading: Math.PI, roll: isSinging ? beat * 0.12 : Math.sin(clock * 0.5) * 0.02 }, { body: breathAt(clock, 5), head: { turn: look }, eyes: blinkAt(clock, 3) });
   }
 }

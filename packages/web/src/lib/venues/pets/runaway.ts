@@ -6,7 +6,7 @@ import { comeHome, dashFrom, type Escapade, houdiniAt, isTired, slipAway } from 
 import type { Manners } from "./manners.ts";
 import { chime, latch, rustle, squeak } from "./noises.ts";
 import { CAGE, WHEEL } from "./sizes.ts";
-import { awayFrom, cast, News, perform, setDown, several, Showing, Ticker, troupe, Walker } from "./stage.ts";
+import { awayFrom, blinkAt, breathAt, cast, flickAt, News, perform, setDown, several, Showing, Ticker, troupe, Walker } from "./stage.ts";
 
 const NOTE = "houdini";
 const TALLIES = 25;
@@ -22,7 +22,7 @@ const HUB: Vec = [CAGE.x, CAGE.top + WHEEL.up, CAGE.z + WHEEL.x];
 const BOARD: Vec = [4.94, 1.95, CAGE.z];
 
 export const ON_THE_RUN: Record<string, Piece> = {
-  ...troupe("hamster", [{ body: { asset: "hamster" }, head: { asset: "hamster_head" }, feet: { asset: "hamster_feet" } }]),
+  ...troupe("hamster", [{ body: { asset: "hamster" }, ears: { asset: "hamster_ears" }, eyes: { asset: "hamster_eyes" }, paws: { asset: "hamster_paws" }, feet: { asset: "hamster_feet" } }]),
   ...several(TALLIES, "tally", () => ({ asset: "tally" })),
   ...cast({ wheel: { asset: "wheel" }, crumbs: { asset: "crumbs" } }),
 };
@@ -75,9 +75,12 @@ export class Runaway {
 
   #sit(at: Vec, heading: number, clock: number, run: number, pitch = 0): void {
     const beat = Math.sin(clock * 30);
-    perform(this.#room, "hamster_0", "hamster", { at: [at[0], at[1] + Math.abs(beat) * 0.006 * run, at[2]], heading, pitch, size: 1.25 }, {
-      body: { turn: [0, beat * 0.06 * run, 0] },
-      head: { turn: [Math.sin(clock * 13) * 0.05 * (1 - run), Math.sin(clock * 1.2) * 0.4 * (1 - run), 0] },
+    const nibble = Math.sin(clock * 17) * (1 - run);
+    perform(this.#room, "hamster_0", "hamster", { at: [at[0], at[1] + Math.abs(beat) * 0.006 * run, at[2]], heading: heading + Math.sin(clock * 0.9) * 0.18 * (1 - run) + beat * 0.05 * run, pitch: pitch - 0.16 * (1 - run) + nibble * 0.012, size: 1.25 }, {
+      body: breathAt(clock * 2, 1, 0.02),
+      ears: { turn: [flickAt(clock, 6) - 0.4 * run, 0, 0] },
+      eyes: blinkAt(clock, 6),
+      paws: { shift: [0, nibble * 0.0016 - 0.016 * run, 0], turn: [-beat * 0.5 * run, 0, 0] },
       feet: { turn: [beat * 0.3 * run, 0, 0] },
     });
   }
