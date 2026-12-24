@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Carver } from "../../world/carver.ts";
 import type { Vec } from "../../world/sculptor.ts";
-import { AT_REST, type ThingSpec } from "../thing.ts";
+import { AT_REST, CALM, type ThingSpec } from "../thing.ts";
 
 const RADIUS = 0.058;
 const HEART = 0.022;
@@ -19,13 +19,15 @@ export const apple: ThingSpec = {
   name: "Apple",
   model: "apple",
   isSolid: false,
+  afloat: CALM,
   pieces: ({ step, beat }) => {
     const shown = Math.max(0, beat < TAKEN_AT ? step - 1 : step);
     return LEFT_AFTER.map((_, bites) => ({ asset: assetAfter(bites), matrix: bites === shown ? CENTRE : null }));
   },
   paints: [0xc9362f, 0xd94f38, 0xa9bf45, 0xb92f3a],
   halfLength: RADIUS,
-  rests: { put: rest, dropped: rest },
+  rests: { put: rest, fallen: [rest] },
+  body: { type: "round", radius: FLESH, bounce: 0.3, drag: 3 },
   carry: { type: "held", at: [-0.2, 1.08, 0.34], turn: [0, 0, 0], hands: [palm, null], gaze: 0, view: { at: [-0.17, -0.17, 0.44], turn: [0, 0, 0] } },
   use: {
     type: "eat",

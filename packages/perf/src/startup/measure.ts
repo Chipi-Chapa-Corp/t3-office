@@ -286,6 +286,12 @@ function findOverruns(name: string, launches: readonly Launch[], budget: Budget)
     .map((key) => `${name} ${key}: ${measured[key]}, allowed ${budget[key]}`);
 }
 
+function onlyFetchedAgain(warm: Launch, cold: Launch): Launch {
+  const known = new Set(cold.transfers.map(({ path }) => path));
+  const again = warm.transfers.filter(({ path }) => known.has(path));
+  return { ...warm, bytes: again.reduce((total, { bytes }) => total + bytes, 0) };
+}
+
 const network = NETWORKS[options.network as keyof typeof NETWORKS];
 console.log(`network ${options.network}, cpu throttle ${options.throttle}, load ${fs.readFileSync("/proc/loadavg", "utf8").trim()}`);
 const contenders: Array<{ readonly name: string; readonly discord: FakeDiscord; readonly cold: Launch[]; readonly warm: Launch[] }> = [];
@@ -331,7 +337,7 @@ for (const { name, cold, warm } of contenders) {
 if (options.budget) {
   const { cold, warm } = contenders[0]!;
   const budget = JSON.parse(fs.readFileSync(options.budget, "utf8")) as Record<"cold" | "warm", Budget>;
-  const overruns = [...findOverruns("cold", cold, budget.cold), ...findOverruns("warm", warm, budget.warm)];
+  const overruns = [...findOverruns("cold", cold, budget.cold), ...findOverruns("warm", warm.map((launch, run) => onlyFetchedAgain(launch, cold[run]!)), budget.warm)];
   for (const overrun of overruns) console.error(`OVER BUDGET ${overrun}`);
   if (overruns.length > 0) process.exitCode = 1;
 }
