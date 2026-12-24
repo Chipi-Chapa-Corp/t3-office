@@ -21,7 +21,7 @@ function openComposer(draft: ComposerDraft) {
       disabled: false,
       onChangeDraft,
       onChangeAttachments: () => {},
-      onTypingPulse: () => {},
+      onAttachBoard: null, onTypingPulse: () => {},
       onToggleVoice: () => {},
       onSend,
     });
