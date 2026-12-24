@@ -10,6 +10,7 @@ import type { Crowd } from "../people/crowd.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
 import { CHAPTERS } from "../underneath/index.ts";
 import type { Recipes } from "../venues/venue.ts";
+import { Carver } from "../world/carver.ts";
 import { ElsewhereStore } from "./chronicle.ts";
 import { Elsewheres, type Traveller, type Visitor } from "./elsewheres.ts";
 
@@ -17,6 +18,11 @@ vi.mock("../world/kit.ts", () => ({ orderKit: () => Promise.resolve({}) }));
 
 const MODELS = import.meta.glob<{ readonly MODELS: Recipes }>("../underneath/*/models.ts");
 const YOU = "you";
+const small = (): Carver => {
+  const a = new Carver(1);
+  a.box([0.1, 0.1, 0.1], [0, 0, 0], 0xffffff);
+  return a.standAs([]);
+};
 const DT = 0.1;
 const held = new Map<string, WeakRef<object>>();
 const watch = <T extends object>(what: string, thing: T): T => {
@@ -71,7 +77,7 @@ function descend(): { readonly step: () => void; readonly elsewheres: Elsewheres
   let clock = 1_000;
   const step = () => {
     clock += DT;
-    const visitors: Visitor[] = [{ id: YOU, name: YOU, look: "", elsewhere: store.where && { ...store.where, from: { x: 0, y: 0, floor: 0, facing: "up" } }, spot, turn: 0, seat: null }];
+    const visitors: Visitor[] = [{ id: YOU, name: YOU, look: "", elsewhere: store.where && { ...store.where, from: { x: 0, y: 0, floor: 0, facing: "up" } }, spot, turn: 0, seat: null, isSeen: true }];
     elsewheres.step({ dt: DT, clock, hour: 0, day: 0, visitors, selfId: YOU, overhead: [], sounds, crowd: {} as Crowd });
   };
   return { step, elsewheres, store };
@@ -89,8 +95,9 @@ describe.each(Object.keys(CHAPTERS))("whoever leaves %s", (chapter) => {
   it("leaves nothing of it in memory", async () => {
     held.clear();
     const recipes = await MODELS[`../underneath/${chapter.replace("place.ts", "models.ts").slice(2)}`]!();
+    const models: Recipes = Object.fromEntries(Object.keys(recipes.MODELS).map((name) => [name, small]));
     vi.stubGlobal("fetch", () => {
-      const pack = watch("pack", bakeVenue(recipes.MODELS));
+      const pack = watch("pack", bakeVenue(models));
       return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(pack) });
     });
     const { step, elsewheres, store } = descend();
