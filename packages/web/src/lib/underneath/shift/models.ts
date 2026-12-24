@@ -151,4 +151,4 @@ const CARVED = {
   ...slips,
 } satisfies Recipes;
 
-export const MODELS: Recipes = stating(CARVED, airy(...(Object.keys(CARVED) as (keyof typeof CARVED)[])));
+export const MODELS: Recipes = stating(CARVED, airy(...Object.keys(CARVED)));

@@ -39,7 +39,7 @@ describe("the shift on foot", () => {
     expect(slipOf(rehearsal)).toBe(FIRST_ORDER + 3);
     rehearsal.walk(URN[0] - 1, URN[2]);
     rehearsal.press("Take a cup");
-    rehearsal.walk(BESIDE_YOURS[0], -10.6);
+    rehearsal.walk(BESIDE_YOURS[0], -10.1);
     rehearsal.press("Set it down");
     rehearsal.wait(4);
     rehearsal.walk(-ROOM.halfWidth + 1, LIFT.out);
