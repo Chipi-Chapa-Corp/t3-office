@@ -53,14 +53,14 @@ const BLINDS = 0.9;
 const gloom = (color: number, from: number, to: number, strength: number, ambient: number, edge = 0, moon = 0): Air => ({ edge: { color: 0x9fc0d8, strength: edge }, dark: 1, moon, colour: 0.78, fog: { color, from, to }, ambient: { color: ambient, strength } });
 const AIRS = {
   platform: gloom(0x0b1210, 14, 120, 0.28, 0x8aa3a6, 0.4),
-  carriage: gloom(0x050608, 9, 62, 0.22, 0x9a8f86),
+  carriage: gloom(0x050608, 9, 62, 0.5, 0xa8937f),
   dim: gloom(0x030406, 3, 22, 0.12, 0x5a6a86),
   asleep: gloom(0x030407, 5, 34, 0.12, 0x6f84a8),
   night: gloom(0x0a1020, 26, 95, 0.55, 0x8ea4d8, 1, 1),
   glare: { ...gloom(0xffffff, 0.4, 16, 7, 0xffffff), colour: 1 },
   noon: { ...gloom(0xfff0cf, 26, 170, 2.4, 0xfff0d0), colour: 1.08 },
   giants: gloom(0x120c07, 40, 300, 0.4, 0xc09a72),
-  roof: gloom(0x0b1018, 12, 90, 0.5, 0x7f92b0, 1, 0.8),
+  roof: gloom(0x1a2a3e, 14, 120, 1.3, 0x8fa6cc, 1.4, 1),
   terminus: gloom(0x070a12, 30, 210, 0.3, 0x9db0dc, 0.6, 0.5),
 } as const;
 
@@ -502,7 +502,7 @@ export default {
         ...LAMPS_ALONG.map((across) => ({ at: [across, 3.4, PLATFORM.out + 0.9] as Vec, reach: 14, color: 0xc4dcdc, strength: 6 })),
         ...[-9, -3, 3, 9].map((along) => ({ at: [DOOR_AT + along, 1.5, PLATFORM.out + STATION.edge + 0.7] as Vec, reach: 6, color: 0xffa84e, strength: 2.6 })),
         { at: [TRAIN_STANDS + 12, 1.2, PLATFORM.out + STATION.track] as Vec, reach: 16, color: 0xfff0c8, strength: 7 },
-        ...[-88, -70, -52, -34, -16].map((across) => ({ at: [across, 3.6, ROOF.out + 2.4] as Vec, reach: 30, color: 0x9fb6e0, strength: 34 })),
+        ...[-88, -70, -52, -34, -16].map((across) => ({ at: [across, 3.6, ROOF.out + 2.4] as Vec, reach: 30, color: 0x9fb6e0, strength: 80 })),
         { at: [11.4, 1.1, ROOF.out], reach: 30, color: 0xff8a3a, strength: 46 },
         { at: [26, -1, ROOF.out], reach: 70, color: 0xffdca6, strength: 90 },
         { at: inTown([MOON[0], MOON[1] + 1, MOON[2]]), reach: 120, color: 0xe4ecf4, strength: 240 },

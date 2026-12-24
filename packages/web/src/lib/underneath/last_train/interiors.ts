@@ -373,7 +373,7 @@ const cloth = [0, 0.4, 0.75, 1].map((share) => Array.from({ length: 9 }, (_, i) 
   roof: () => {
     const a = new Carver(5292, 0.4);
     const rows = [-COACH.long / 2, COACH.long / 2].map((x) => Array.from({ length: 9 }, (_, i): Vec => [x, (i / 4 - 1) * 1.5, -((i / 4 - 1) ** 2) * 0.35]));
-    a.sheet(rows, [0, 0, -9], (_, column) => ({ color: blend(0x2a3133, 0x1b1e20, (column % 2) * 0.6) }), 60);
+    a.sheet(rows, [0, 0, -9], (_, column) => ({ color: blend(0x4c585c, 0x343c41, (column % 2) * 0.6) }), 60);
     a.box([COACH.long, 0.5, 0.03], [0, 0, 0.02], WOOD_DARK, 0.008);
     for (const x of [-4.5, -1.5, 1.5, 4.5]) a.lathe([[0.18, 0], [0.18, 0.1], [0.24, 0.16], [0, 0.24]], [x, 0.75, -0.08], IRON, 12);
     return a;
