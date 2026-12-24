@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import type { SceneRenderer } from "../render/gl/sceneRenderer.ts";
+import { ShaderPass } from "../render/gl/screenPasses.ts";
 import type { OfficeLayout, PlacedFurniture } from "@t3-office/protocol";
 import { BUILDING_LIFT, GROUND_Y } from "./cityPlan.ts";
 import type { Garden } from "./gardenPlan.ts";
@@ -73,7 +74,7 @@ interface Exterior {
 export class WorldStage {
   readonly #scene: THREE.Scene;
   readonly #camera: THREE.PerspectiveCamera;
-  readonly #renderer: THREE.WebGLRenderer;
+  readonly #renderer: SceneRenderer;
   readonly #atmosphere: ProductionAtmospherePipeline;
   readonly #light = new LightField();
   readonly #pass: PaintPass;
@@ -90,7 +91,7 @@ export class WorldStage {
   #interior: Interior | null = null;
   #exterior: Exterior | null = null;
 
-  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer, atmosphere: ProductionAtmospherePipeline) {
+  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: SceneRenderer, atmosphere: ProductionAtmospherePipeline) {
     this.#undo.push(enableLitChannel());
     this.#scene = scene;
     this.#camera = camera;

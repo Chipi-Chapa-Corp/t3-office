@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { SceneRenderer } from "./render/gl/sceneRenderer.ts";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { FurnitureKind, ObjectTransform } from "@t3-office/protocol";
@@ -861,10 +862,10 @@ const bitmapLoader = new THREE.ImageBitmapLoader().setOptions({
 const textureSetCache = new Map<PbrTextureName, PbrTextureSet>();
 let uploadDecoded: (texture: THREE.Texture) => void = () => undefined;
 
-export function preloadPbrTextures(renderer: THREE.WebGLRenderer): void {
+export function preloadPbrTextures(renderer: SceneRenderer): void {
   uploadDecoded = (texture) => renderer.initTexture(texture);
   for (const name of Object.keys(PBR_HAS_ROUGHNESS) as PbrTextureName[]) {
-    getPbrTextureSet(name, renderer.capabilities.getMaxAnisotropy());
+    getPbrTextureSet(name, renderer.maxAnisotropy);
   }
 }
 

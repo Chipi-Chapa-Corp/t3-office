@@ -39,6 +39,7 @@ const viewProjection = new THREE.Matrix4();
 
 export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
   readonly isBatchedMesh = true;
+  readonly isWorldPlaced = true;
   readonly _colorsTexture = null;
   _matricesTexture = floatTexture(4, 4);
   _indirectTexture: THREE.DataTexture;

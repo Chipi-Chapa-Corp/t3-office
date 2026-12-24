@@ -187,9 +187,9 @@ import {
 } from "../lib/shadowSync.ts";
 import { CameraView } from "../lib/render/cameraView.ts";
 import { skipUnreachedLights } from "../lib/render/lightReach.ts";
-import { ProgramKeeper } from "../lib/render/programKeeper.ts";
 import { QualityGovernor } from "../lib/render/qualityGovernor.ts";
 import { updateShownMatrices } from "../lib/render/nodeObserver.ts";
+import { SceneRenderer } from "../lib/render/gl/sceneRenderer.ts";
 import { RenderGraph } from "../lib/render/renderGraph.ts";
 import { ShaderGate } from "../lib/render/shaderGate.ts";
 import type { OfficeSoundEngine } from "../lib/soundEngine.ts";
@@ -949,7 +949,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
   const { experiment } = props;
 
   const sceneRef = useRef<THREE.Scene | null>(null);
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const rendererRef = useRef<SceneRenderer | null>(null);
   const sunRef = useRef<THREE.DirectionalLight | null>(null);
   const rimRef = useRef<THREE.DirectionalLight | null>(null);
   const shadowTexRef = useRef<THREE.CanvasTexture | null>(null);
@@ -1796,7 +1796,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const shadowTex = shadowTexRef.current;
     if (!scene || !renderer || !shadowTex) return;
 
-    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = Math.min(8, renderer.maxAnisotropy);
     clearDeleteHighlight();
     for (const mesh of furnitureMeshesRef.current.values()) {
       scene.remove(mesh);
@@ -2493,7 +2493,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const renderer = rendererRef.current;
     const scene = sceneRef.current;
     if (!world || !renderer || !scene) return;
-    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = Math.min(8, renderer.maxAnisotropy);
     const statusByZoneId = new Map(props.layout.zones.map((z) => [z.id, z.status]));
     const roomById = new Map(props.layout.rooms.map((r) => [r.id, r]));
     const { depart, dispatch } = createDepartureParty(props.layout);
@@ -2671,7 +2671,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const renderer = rendererRef.current;
     if (!scene || !renderer) return;
     if (!getModelLoadProgress().done) return;
-    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = Math.min(8, renderer.maxAnisotropy);
     if (prevLayoutRef.current) {
       launchSettledRoomDeparture(prevLayoutRef.current, props.layout, maxAniso);
       launchNewZoneArrivals(prevLayoutRef.current, props.layout);
@@ -2718,7 +2718,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
     if (!scene || !renderer) return;
-    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = Math.min(8, renderer.maxAnisotropy);
     const map = standMeshesRef.current;
     const threads = props.threads ?? [];
     const summaries = props.standSummaryByKey;
@@ -3306,17 +3306,9 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       300,
     );
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: false,
-      powerPreference: "high-performance",
-    });
-    renderer.debug.checkShaderErrors = false;
+    const renderer = new SceneRenderer({ powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = true;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
     container.appendChild(renderer.domElement);
@@ -3324,7 +3316,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
 
     const renderGraph = new RenderGraph(scene);
     const cameraView = new CameraView();
-    const programKeeper = new ProgramKeeper();
     const atmosphere = createProductionAtmospherePipeline(
       renderer,
       scene,
@@ -6837,7 +6828,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
             }
           }
         }
-        const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        const maxAniso = Math.min(8, renderer.maxAnisotropy);
         rebuildWorldWithReservedBounds(propsRef.current.layout, maxAniso);
       }
 
@@ -7295,7 +7286,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         hideUncompiled();
         atmosphere.render();
       }
-      programKeeper.keepNew(renderer.info.programs!);
       if (drawsFrame && !sceneReadyReported) {
         sceneReadyReported = true;
         reachLaunchStage("shaders");

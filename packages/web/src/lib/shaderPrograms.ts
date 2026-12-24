@@ -1,14 +1,9 @@
-import type * as THREE from "three";
+import type { SceneProgram } from "./render/gl/program.ts";
+import type { SceneRenderer } from "./render/gl/sceneRenderer.ts";
 
 const POLL_MS = 8;
 
-interface CompilingProgram {
-  isReady(): boolean;
-  getUniforms(): unknown;
-  getAttributes(): unknown;
-}
-
-const linked = new WeakSet<CompilingProgram>();
+const linked = new WeakSet<SceneProgram>();
 const listeners = new Set<() => void>();
 let progress = 0;
 
@@ -23,8 +18,8 @@ export function onShaderProgress(listener: () => void): () => void {
   };
 }
 
-export function whenGpuFinishes(renderer: THREE.WebGLRenderer): Promise<void> {
-  const gl = renderer.getContext() as WebGL2RenderingContext;
+export function whenGpuFinishes(renderer: SceneRenderer): Promise<void> {
+  const gl = renderer.getContext();
   const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
   gl.flush();
   return new Promise((resolve) => {
@@ -40,12 +35,12 @@ export function whenGpuFinishes(renderer: THREE.WebGLRenderer): Promise<void> {
   });
 }
 
-export function whenProgramsReady(renderer: THREE.WebGLRenderer): Promise<void> | null {
-  const live = renderer.info.programs as unknown as readonly CompilingProgram[];
+export function whenProgramsReady(renderer: SceneRenderer): Promise<void> | null {
+  const live = renderer.programs;
   const requested = live.filter((program) => !linked.has(program));
   if (requested.length === 0) return null;
   const isEveryProgramReady = (): boolean => {
-    const waiting = requested.filter((program) => live.includes(program) && !program.isReady()).length;
+    const waiting = requested.filter((program) => !program.isReady()).length;
     const ready = 1 - waiting / live.length;
     if (ready > progress) {
       progress = ready;
@@ -55,9 +50,7 @@ export function whenProgramsReady(renderer: THREE.WebGLRenderer): Promise<void> 
   };
   const link = () => {
     for (const program of requested) {
-      if (!live.includes(program)) continue;
-      program.getUniforms();
-      program.getAttributes();
+      program.link();
       linked.add(program);
     }
   };

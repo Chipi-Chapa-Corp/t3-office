@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
+import type { SceneRenderer } from "../render/gl/sceneRenderer.ts";
+import { FullScreenQuad } from "../render/gl/screenPasses.ts";
 
 const NOISE_SIZE = 96;
 const DOME = { width: 3072, height: 768 } as const;
@@ -257,7 +258,7 @@ const DUSK = hue(0x3f5fb4, 0xf2b9a0, 0xff9a52, 0xffa468, 0x8f86bd);
 const NIGHT = hue(0x0a1432, 0x24365f, 0x3c5788, 0x7f9bd0, 0x1b2748);
 const STORM = hue(0x66788f, 0xa9b7c4, 0xc3ccd2, 0xc9d2d8, 0x8593a4);
 
-function volume(renderer: THREE.WebGLRenderer): THREE.WebGL3DRenderTarget {
+function volume(renderer: SceneRenderer): THREE.WebGL3DRenderTarget {
   const target = new THREE.WebGL3DRenderTarget(NOISE_SIZE, NOISE_SIZE, NOISE_SIZE, { depthBuffer: false });
   const { texture } = target;
   texture.minFilter = texture.magFilter = THREE.LinearFilter;
@@ -269,7 +270,6 @@ function volume(renderer: THREE.WebGLRenderer): THREE.WebGL3DRenderTarget {
     renderer.setRenderTarget(target, slice);
     quad.render(renderer);
   }
-  quad.dispose();
   material.dispose();
   return target;
 }
@@ -294,7 +294,7 @@ export class Sky {
   readonly #quad: FullScreenQuad;
   #tile = 0;
 
-  constructor(renderer: THREE.WebGLRenderer) {
+  constructor(renderer: SceneRenderer) {
     const before = renderer.getRenderTarget();
     this.#noise = volume(renderer);
     this.#domes = Array.from({ length: 3 }, () => {
@@ -319,7 +319,7 @@ export class Sky {
     renderer.setRenderTarget(before);
   }
 
-  update(renderer: THREE.WebGLRenderer, state: SkyState): void {
+  update(renderer: SceneRenderer, state: SkyState): void {
     this.#mix(state);
     const u = this.uniforms;
     if (u.tCloudsTo.value === null) {
@@ -347,7 +347,6 @@ export class Sky {
     this.#noise.dispose();
     for (const dome of this.#domes) dome.dispose();
     this.#material.dispose();
-    this.#quad.dispose();
   }
 
   #look({ sunward, rain, timeSec }: SkyState): void {
@@ -359,7 +358,7 @@ export class Sky {
     uCover!.value = 0.74 + rain * 0.34;
   }
 
-  #bake(renderer: THREE.WebGLRenderer, dome: THREE.WebGLRenderTarget, x: number, y: number, width: number, height: number): void {
+  #bake(renderer: SceneRenderer, dome: THREE.WebGLRenderTarget, x: number, y: number, width: number, height: number): void {
     const before = renderer.getRenderTarget();
     dome.scissor.set(x, y, width, height);
     renderer.setRenderTarget(dome);
