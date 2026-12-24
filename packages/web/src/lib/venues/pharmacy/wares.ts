@@ -34,16 +34,14 @@ const CUT = [blend(GLASS, WHITE, 0.75), blend(GLASS, THICK_GLASS, 0.35), blend(G
 export const WARES = {
   counter_jar: () => {
     const a = new Carver(9121, 0.08);
-    a.good("jar", () => {
-      turned(a, [[0, 0], [0.073, 0], [0.081, 0.004], [0.082, 0.013], [0.077, 0.021], [0.075, 0.024]], [0, 0, 0], PORCELAIN, 26, GLAZED);
-      turned(a, JAR, [0, 0, 0], WHITE, 26, { ...PAINTED, foot: SHADED });
-      const radiusAt = radiusOf(JAR, LIFT);
-      for (const [low, high] of [[0.036, 0.041], [0.196, 0.201]] as const) turned(a, [[radiusAt(low), low], [radiusAt(high), high]], [0, 0, 0], GILT, 26, POLISHED);
-      turned(a, [[0.068, 0.225], [0.0655, 0.231], [0.0655, 0.239]], [0, 0, 0], blend(PORCELAIN, INK, 0.35), 26, GLAZED);
-      turned(a, [[0.066, 0.237], [0.0765, 0.239], [0.0785, 0.243], [0.0765, 0.248], [0.07, 0.251]], [0, 0, 0], PORCELAIN, 26, GLAZED);
-      turned(a, [[0.07, 0.251], [0.066, 0.263], [0.053, 0.278], [0.034, 0.289], [0.013, 0.294]], [0, 0, 0], WHITE, 26, { ...PAINTED, foot: SHADED });
-      turned(a, [[0.0135, 0.292], [0.0095, 0.3], [0.0115, 0.306], [0.0205, 0.315], [0.0215, 0.327], [0.012, 0.34], [0, 0.343]], [0, 0, 0], GILT, 14, POLISHED);
-    });
+    turned(a, [[0, 0], [0.073, 0], [0.081, 0.004], [0.082, 0.013], [0.077, 0.021], [0.075, 0.024]], [0, 0, 0], PORCELAIN, 26, GLAZED);
+    turned(a, JAR, [0, 0, 0], WHITE, 26, { ...PAINTED, foot: SHADED });
+    const radiusAt = radiusOf(JAR, LIFT);
+    for (const [low, high] of [[0.036, 0.041], [0.196, 0.201]] as const) turned(a, [[radiusAt(low), low], [radiusAt(high), high]], [0, 0, 0], GILT, 26, POLISHED);
+    turned(a, [[0.068, 0.225], [0.0655, 0.231], [0.0655, 0.239]], [0, 0, 0], blend(PORCELAIN, INK, 0.35), 26, GLAZED);
+    turned(a, [[0.066, 0.237], [0.0765, 0.239], [0.0785, 0.243], [0.0765, 0.248], [0.07, 0.251]], [0, 0, 0], PORCELAIN, 26, GLAZED);
+    turned(a, [[0.07, 0.251], [0.066, 0.263], [0.053, 0.278], [0.034, 0.289], [0.013, 0.294]], [0, 0, 0], WHITE, 26, { ...PAINTED, foot: SHADED });
+    turned(a, [[0.0135, 0.292], [0.0095, 0.3], [0.0115, 0.306], [0.0205, 0.315], [0.0215, 0.327], [0.012, 0.34], [0, 0.343]], [0, 0, 0], GILT, 14, POLISHED);
     return a;
   },
   jar_label_0: () => jarLabel(0),
