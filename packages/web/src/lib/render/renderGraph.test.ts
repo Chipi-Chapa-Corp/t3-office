@@ -350,4 +350,29 @@ describe("RenderGraph", () => {
       expect(drawnSizes.sort()).toEqual(expected.sort());
     }
   });
+
+  it("lists everything that may be drawn later for shader compilation, without lights that would change the shaders", () => {
+    add(source, new THREE.Mesh(box, solid(0xff0000)), 10_000);
+    const hidden = new THREE.Points(box, new THREE.PointsMaterial());
+    hidden.visible = false;
+    source.add(hidden, new THREE.PointLight());
+    draw();
+    const drawables = graph.allToCompile();
+    expect(graph.firstToCompile().filter((drawable) => drawable instanceof DrawBatch)).toHaveLength(1);
+    expect(graph.firstToCompile()).not.toContain(hidden);
+    expect(drawables.filter((drawable) => drawable instanceof DrawBatch)).toHaveLength(1);
+    expect(drawables).toContain(hidden);
+    expect(drawables.some((drawable) => drawable instanceof THREE.Light)).toBe(false);
+  });
+
+  it("compiles shadow casters with the depth material that draws them", () => {
+    const caster = new THREE.Mesh(box, solid(0xff0000));
+    caster.castShadow = true;
+    add(source, caster);
+    draw();
+    const compiled = graph.firstToCompile() as THREE.Mesh[];
+    const shadow = compiled.filter((drawable) => drawable.castShadow);
+    expect(shadow.map((drawable) => (drawable.material as THREE.Material).type)).toEqual(["MeshDepthMaterial"]);
+    expect(shadow[0]).toHaveProperty("isBatchedMesh", true);
+  });
 });

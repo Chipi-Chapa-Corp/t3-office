@@ -2381,6 +2381,11 @@ export function App() {
     />
   );
 
+  const blockedByJoinModal =
+    Boolean(authLoginPrompt) ||
+    Boolean(identityFailed) ||
+    (identityReady && !joined && (!identity || identity.displayName.trim().length === 0));
+
   return (
     <div className="app-shell">
       <div className="workspace">
@@ -2391,6 +2396,7 @@ export function App() {
               experiment={artstyle.experiment}
               layout={layout}
               layoutKey={layoutKey}
+              covered={!joined && !blockedByJoinModal}
               avatarStore={avatarStore}
               soundEngine={soundEngine}
               selfId={selfId}
@@ -3261,11 +3267,7 @@ export function App() {
         joined={joined}
         sceneReady={sceneReady}
         onFinished={reportLaunch}
-        blockedByJoinModal={
-          Boolean(authLoginPrompt) ||
-          Boolean(identityFailed) ||
-          (identityReady && !joined && (!identity || identity.displayName.trim().length === 0))
-        }
+        blockedByJoinModal={blockedByJoinModal}
       />
 
       {errorToast && <div className="toast-error">{errorToast}</div>}

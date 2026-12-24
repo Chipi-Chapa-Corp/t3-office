@@ -46,6 +46,7 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
   _multiDrawCounts: Int32Array;
   _multiDrawCount = 0;
 
+  readonly compiledAs: THREE.Object3D;
   readonly #arena: GeometryArena;
   readonly #surfaces: { value: THREE.DataTexture };
   readonly #castsShadow: boolean;
@@ -78,6 +79,9 @@ export class DrawBatch extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> 
     this.frustumCulled = false;
     this.matrixAutoUpdate = false;
     this.customDepthMaterial = sharedDepthMaterial;
+    this.compiledAs = recipe.castsShadow
+      ? Object.create(this, { material: { value: new THREE.MeshDepthMaterial({ side: this.material.shadowSide! }) } })
+      : this;
     this._indirectTexture = this.#draws.slots;
     this._multiDrawStarts = this.#draws.starts;
     this._multiDrawCounts = this.#draws.counts;

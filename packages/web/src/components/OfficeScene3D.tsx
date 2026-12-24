@@ -2,6 +2,7 @@ import { memo, useEffect, useRef } from "react";
 import * as THREE from "three";
 import { createProductionAtmospherePipeline, detectSoftwareWebGL } from "../lib/atmosphereEngine.ts";
 import { pageValue, setPageValue } from "../lib/pageState.ts";
+import { whenGpuFinishes } from "../lib/shaderPrograms.ts";
 import { enableStylizedCelShading } from "../lib/stylizedToon.ts";
 import {
   FURNITURE_FOOTPRINTS,
@@ -136,6 +137,7 @@ import {
   disposeObjectSafe,
   ensureFurnitureModel,
   onFurnitureModelReady,
+  getModelLoadProgress,
   onModelsReady,
   preloadOfficeModels,
   prioritizeFurnitureModels,
@@ -323,6 +325,7 @@ export interface OfficeScene3DProps {
   readonly externalDrinking?: boolean;
   readonly onCancelMiniGame?: () => void;
   readonly onEnterConnectTile: () => void;
+  readonly covered: boolean;
   readonly onSceneReady?: () => void;
   readonly threads?: readonly T3ThreadSummary[];
   readonly standSummaryByKey?: ReadonlyMap<string, T3StandSummary>;
@@ -2632,6 +2635,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
     if (!scene || !renderer) return;
+    if (!getModelLoadProgress().done) return;
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     if (prevLayoutRef.current) {
       launchSettledRoomDeparture(prevLayoutRef.current, props.layout, maxAniso);
@@ -3365,14 +3369,33 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
     shadowTexRef.current = shadowTex;
 
     let sceneReadyReported = false;
-    let modelsRebuilt = false;
-    let rebuiltDuringMount = false;
+    atmosphere.compilePostProcessing();
+    const compiledDrawables = new WeakSet<THREE.Object3D>();
+    let compiling = false;
+    const compileFirstShaders = (): boolean => {
+      if (compiling) return false;
+      const uncompiled = renderGraph.firstToCompile().filter((drawable) => !compiledDrawables.has(drawable));
+      if (uncompiled.length === 0) return true;
+      compiling = true;
+      void atmosphere.compile(uncompiled).then(() => {
+        for (const drawable of uncompiled) compiledDrawables.add(drawable);
+        compiling = false;
+      });
+      return false;
+    };
+    let unmounted = false;
+    const compileHiddenShaders = async () => {
+      for (const drawable of renderGraph.allToCompile()) {
+        if (compiledDrawables.has(drawable)) continue;
+        await new Promise(requestAnimationFrame);
+        if (unmounted) return;
+        await atmosphere.compile([drawable]);
+      }
+    };
     scene.updateMatrixWorld(true);
     void preloadOfficeModels();
     const unsubModels = onModelsReady(() => {
       rebuildAllWorldAndAssets(true);
-      modelsRebuilt = true;
-      rebuiltDuringMount = true;
     });
     const unsubFurnitureModel = onFurnitureModelReady((readyKind) => {
       const activeScene = sceneRef.current;
@@ -3408,14 +3431,6 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         rendererRef.current.shadowMap.needsUpdate = true;
       }
     });
-    const fallbackBuildTimer = rebuiltDuringMount
-      ? null
-      : window.setTimeout(() => {
-          if (!modelsRebuilt && !worldRef.current) {
-            rebuildAllWorldAndAssets();
-          }
-        }, 2500);
-
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
@@ -7101,7 +7116,7 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
         renderer.shadowMap.needsUpdate = true;
       }
 
-      if (worldStage && worldRef.current && exteriorRef.current && modelsRebuilt) {
+      if (worldStage && worldRef.current && exteriorRef.current) {
         worldStage.sync({
           world: worldRef.current,
           place: exteriorRef.current as InstanceType<ArtstyleExperiment["Neighbourhood"]>,
@@ -7119,19 +7134,29 @@ export const OfficeScene3D = memo(function OfficeScene3D(props: OfficeScene3DPro
       }
 
       renderGraph.update(camera);
-      atmosphere.render();
+      const drawsFrame =
+        sceneReadyReported ||
+        (worldRef.current !== null &&
+          (!worldStage || worldStage.isReady) &&
+          compileFirstShaders() &&
+          !propsRef.current.covered &&
+          (propsRef.current.selfId === null || localPosRef.current !== null));
+      if (drawsFrame) atmosphere.render();
       programKeeper.keepNew(renderer.info.programs!);
-      if (!sceneReadyReported && worldRef.current && modelsRebuilt && (!worldStage || worldStage.isReady)) {
+      if (drawsFrame && !sceneReadyReported) {
         sceneReadyReported = true;
-        propsRef.current.onSceneReady?.();
+        void whenGpuFinishes(renderer).then(() => {
+          propsRef.current.onSceneReady?.();
+          return compileHiddenShaders();
+        });
       }
     };
 
     frameId = requestAnimationFrame(animate);
 
     return () => {
+      unmounted = true;
       cancelAnimationFrame(frameId);
-      if (fallbackBuildTimer !== null) window.clearTimeout(fallbackBuildTimer);
       unsubModels();
       unsubFurnitureModel();
       resizeObserver.disconnect();
