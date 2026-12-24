@@ -54,11 +54,18 @@ export const DRUMS = {
   ride: ringOf([tone(4180, 0.025, 0.7, { shape: "square" }), tone(5230, 0.03, 0.9)], [hiss(9000, 0.09, 0.45, { width: 1.2 })]),
 } as const;
 
-export const trainOf = (laps: number) =>
+const WHISTLE = [659, 784, 988].flatMap((pitch) => [tone(pitch, 0.05, 0.5, { shape: "triangle", to: pitch * 0.97 }), tone(pitch, 0.05, 0.9, { after: 0.55, shape: "triangle", to: pitch * 0.95 })]);
+const puff = (i: number, after: number) => hiss(i % 2 ? 1500 : 1100, 0.07, 0.09, { after });
+
+export const trainOf = (puffs: number, apart: number) => ringOf(WHISTLE, Array.from({ length: puffs }, (_, i) => puff(i, 1.2 + i * apart)));
+
+const TUMBLE = [[0, 420], [0.17, 610], [0.31, 350], [0.42, 760], [0.6, 480], [0.67, 900], [0.75, 300]] as const;
+export const derailedAfter = (seconds: number) =>
   ringOf(
-    [659, 784, 988].flatMap((pitch) => [tone(pitch, 0.05, 0.5, { shape: "triangle", to: pitch * 0.97 }), tone(pitch, 0.05, 0.9, { after: 0.55, shape: "triangle", to: pitch * 0.95 })]),
-    Array.from({ length: Math.floor(laps * 11) }, (_, i) => hiss(i % 2 ? 1500 : 1100, 0.07, 0.09, { after: 1.2 + i * 0.22 })),
+    [...WHISTLE.slice(0, 5), ...TUMBLE.map(([after, pitch]) => tone(pitch, 0.13, 0.09, { after: seconds + after, shape: "triangle", to: pitch * 0.7 })), tone(2350, 0.05, 0.8, { after: seconds + 0.44 })],
+    [...Array.from({ length: 34 }, (_, i) => puff(i, 0.6 + (seconds - 0.6) * ((i + 1) / 34) ** 0.6)), ...TUMBLE.map(([after]) => hiss(2300, 0.12, 0.04, { after: seconds + after })), hiss(700, 0.05, 1.6, { after: seconds + 0.9, width: 0.6 })],
   );
+export const PUT_ON_RAILS = ringOf([0, 0.13, 0.62, 0.7].map((after, i) => tone(520 + i * 90, 0.09, 0.07, { after, shape: "triangle", to: 380 })), [hiss(3100, 0.07, 0.03, { after: 0.7 })]);
 
 export const CLASP = [ringOf([tone(1800, 0.06, 0.12, { to: 1500 }), tone(2700, 0.04, 0.2)], [hiss(500, 0.08, 0.16, { after: 0.12 })]), ringOf([tone(2300, 0.07, 0.16, { after: 0.35 }), tone(3400, 0.04, 0.22, { after: 0.35 })])] as const;
 export const FIZZ = ringOf([tone(520, 0.05, 0.6, { to: 980 })], [hiss(900, 0.09, 0.7, { width: 0.7 }), hiss(6800, 0.09, 1.5, { after: 0.5, width: 0.6 })]);

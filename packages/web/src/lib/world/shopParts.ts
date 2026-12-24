@@ -1,16 +1,15 @@
 import { Carver } from "./carver.ts";
-import { along, BRASS, CREAM, IRON, OAK, SIDES, STEEL, TOYS, UP, WALNUT } from "./shopJoinery.ts";
+import { along, BRASS, CREAM, IRON, OAK, SIDES, STEEL, UP, WALNUT } from "./shopJoinery.ts";
 import { CYCLE_PARTS } from "./cycleProps.ts";
 import { roomKey } from "./hotelDesk.ts";
-import { engine, wagon } from "./toys.ts";
+import { TRAIN_PARTS } from "./trainTable.ts";
 
 const ENVELOPES = [0xc8443c, 0x3f7f8c, 0xe0b04a, 0x5a7f4c] as const;
 const PUFFS = [[-0.07, -0.05, 0], [0.06, 0.04, 0.02], [0.01, -0.09, 0.05], [-0.05, 0.08, 0.04], [0.08, -0.06, 0.06]] as const;
-const WAGONS = [0, 0.62, 1.2] as const;
-const RAILS = 0.38;
 
 export const SHOP_PARTS = {
   ...CYCLE_PARTS,
+  ...TRAIN_PARTS,
   "till_counter#drawer": () => {
     const a = new Carver(801, 0.2);
     a.box([0.32, 0.022, 0.07], [0, -0.008, 0], IRON, 0.006);
@@ -70,16 +69,6 @@ export const SHOP_PARTS = {
     const a = new Carver(812, 0);
     a.box([0.012, 0.008, 0.165], [0, 0, 0.068], IRON);
     a.cylinder(0.014, 0.012, [0, 0.004, 0], BRASS, 0, 8, { turn: [UP, 0, 0] });
-    return a;
-  },
-  "window_train#train": () => {
-    const a = new Carver(813, 0.3);
-    for (const [i, turn] of WAGONS.entries()) {
-      a.at([Math.cos(-turn - 0.6) * RAILS, Math.sin(-turn - 0.6) * RAILS, 0], [0, 0, -turn - 0.6 + UP], () => {
-        if (i === 0) engine(a);
-        else wagon(a, TOYS[i]!, i === 1 ? "coal" : "logs");
-      });
-    }
     return a;
   },
   "rope#rope": () => {

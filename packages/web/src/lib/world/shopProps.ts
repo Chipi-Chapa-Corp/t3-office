@@ -4,7 +4,7 @@ import { bunch, daisy, ranunculus } from "./florist/flowers.ts";
 import { frond, pot } from "./florist/houseplants.ts";
 import { deskBell, guestBook, keyWall } from "./hotelDesk.ts";
 import { blend, type Vec } from "./sculptor.ts";
-import { beachBall, bear, brushTree, letterBlock, rocket, tinRobot } from "./toys.ts";
+import { beachBall, bear, letterBlock, rocket, tinRobot } from "./toys.ts";
 import { pillow, readingLamp, seating, suitcase } from "./upholstery.ts";
 
 const FURS = [0xa8764a, 0xd9b48a, 0x7a5a44] as const;
@@ -318,15 +318,6 @@ export const SHOP_PROPS = {
     bear(a, [0, 0.04, 0.737], 0.08, 0.36, FURS[0], 0xc8473c);
     for (const [k, [x, y, z, turn]] of ([[-0.61, 0.02, 0.578, 0.2], [-0.44, -0.03, 0.578, -0.25], [-0.53, 0.01, 0.728, 0.5]] as const).entries()) letterBlock(a, [x, y, z], turn, 0.148, TOYS[k]!, ["TOYS", "OPEN", "YES"][k]!);
     rocket(a, [0.5, 0, 0.577], 0.58);
-    return a;
-  },
-  window_train: () => {
-    const a = new Carver(336, 0.3);
-    plinths(a, [0.6], 0x7aa35a);
-    for (const rail of [0.325, 0.435]) a.ring(rail, 0.0055, [0, 0, 0.643], 0xa9b1b6, 40, 5);
-    for (let i = 0; i < 40; i += 1) a.box([0.15, 0.019, 0.016], [Math.cos((i / 40) * TAU) * 0.38, Math.sin((i / 40) * TAU) * 0.38, 0.63], WALNUT, 0, { turn: [0, 0, (i / 40) * TAU] });
-    for (const [x, y, high, green] of [[-0.12, 0.08, 0.3, 0x2f6a45], [0.1, 0.12, 0.24, 0x3d7a4e], [0.04, -0.13, 0.19, 0x4c8a57]] as const) brushTree(a, [x, y, 0.617], high, green);
-    for (const x of SIDES) bear(a, [x * 0.62, 0.12, 0.617], -x * 0.35, 0.22, FURS[x < 0 ? 1 : 2], x < 0 ? 0x3f86b8 : 0xf0c04c);
     return a;
   },
   window_curios: () => {

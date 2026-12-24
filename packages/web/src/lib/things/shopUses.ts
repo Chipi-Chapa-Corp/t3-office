@@ -1,5 +1,6 @@
 import type { Vec } from "../world/sculptor.ts";
 import * as heard from "./shopSounds.ts";
+import { TOY_TRAIN } from "./toyTrain.ts";
 import type { Moment, Motion, MovingPart, Use, UseState } from "./uses.ts";
 
 const TAU = Math.PI * 2;
@@ -9,7 +10,6 @@ const REAR_WHEEL = { turns: 8, lasts: 6 } as const;
 const PEDALS = { turns: 3, lasts: 2.2 } as const;
 const DRAWER = { out: 0.17, stays: 2.55, shuts: 0.2 } as const;
 const GRAMOPHONE = { turns: 8, lasts: 6.8 } as const;
-const TRAIN = { laps: 3, lasts: 9 } as const;
 const METRONOME = { beat: 0.5, swing: 0.48, starts: 0.6 } as const;
 const PENDULUM = 0.085;
 const ROPE = { hangs: 1.42, lasts: 2.4, hooks: 0.4 } as const;
@@ -29,7 +29,6 @@ const trembling = (seconds: number, lasts: number, pace: number, wide: number): 
 
 const tickWheel = heard.clicksAt(momentsOf(WHEEL.lasts), 3400);
 const pedal = heard.chainOf(momentsOf(REAR_WHEEL.lasts), REAR_WHEEL.lasts - 0.3);
-const whistleAndRun = heard.trainOf(TRAIN.laps);
 
 const till = (across: number, front: number): Use => ({
   title: "Till",
@@ -160,14 +159,7 @@ export const SHOP_USES = {
     },
     beat: { every: 1, sound: (sounds, count, loudness) => sounds.play(heard.PENDULUM[count % 2]!, loudness * loudness) },
   }],
-  window_train: [{
-    title: "Train",
-    centre: [0, 0.74, 0],
-    size: [1, 0.3, 1],
-    states: again({ action: "Send it round" }),
-    sound: (sounds, _, loudness) => sounds.play(whistleAndRun, loudness),
-    moves: { lasts: TRAIN.lasts, parts: [{ asset: "window_train#train", at: [0, 0.65, 0], pose: ({ seconds }) => ({ turn: [0, TAU * TRAIN.laps * ease((seconds - 0.9) / (TRAIN.lasts - 0.9)), 0] }) }] },
-  }],
+  window_train: [TOY_TRAIN],
   rope: [{
     title: "Velvet rope",
     centre: [-0.3, 0.74, 0],

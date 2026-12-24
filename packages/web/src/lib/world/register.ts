@@ -22,6 +22,7 @@ import type { FACADE_PROPS, SHOP_PROPS } from "./shopProps.ts";
 import type { SHRUB_RECIPES } from "./shrubs.ts";
 import type { STREET_PROPS } from "./street.ts";
 import type { TOWN_PROPS } from "./townProps.ts";
+import type { TRAIN_PROPS } from "./trainTable.ts";
 import type { TREE_FORMS } from "./trees.ts";
 import type { CarName, HiredName, TwoWheelerName } from "./vehicles/catalog.ts";
 
@@ -44,7 +45,8 @@ type Carved =
   | typeof SHOP_PROPS
   | typeof STREET_PROPS
   | typeof TOWN_EASTER_EGG_PROPS
-  | typeof TOWN_PROPS;
+  | typeof TOWN_PROPS
+  | typeof TRAIN_PROPS;
 type NameIn<Recipes> = Recipes extends Recipes ? keyof Recipes : never;
 
 type VehicleName = CarName | HiredName | TwoWheelerName;
