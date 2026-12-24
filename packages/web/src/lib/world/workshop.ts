@@ -10,6 +10,7 @@ import { OFFICE_PROPS } from "./officeProps.ts";
 import { BIRD_PROPS } from "./birdProps.ts";
 import { PARK_PROPS } from "./parkProps.ts";
 import { SHOP_DOOR_PROPS } from "./shopDoorProps.ts";
+import { SHOP_PARTS } from "./shopParts.ts";
 import { SHOP_PROPS } from "./shopProps.ts";
 import { STREET_PROPS } from "./street.ts";
 import { TOWN_PROPS } from "./townProps.ts";
@@ -24,7 +25,7 @@ export const WORKSHOPS = {
     ...Object.entries(STREET_PROPS).map(([name, make]): [string, PackedGeometry] => [name, make().build()]),
   ],
   greenery: () => Object.entries(FLORA_RECIPES).map(([name, make]): [string, PackedGeometry] => [name, make()]),
-  shops: () => carveRecipes({ ...SHOP_PROPS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...SHOP_DOOR_PROPS, ...TOWN_EASTER_EGG_PROPS, ...SHOP_EASTER_EGG_PROPS, ...carveShopThings() }),
+  shops: () => carveRecipes({ ...SHOP_PROPS, ...SHOP_PARTS, ...CINEMA_PROPS, ...CENTRE_PIECES, ...GUITAR_SHOP_PROPS, ...SHOP_DOOR_PROPS, ...TOWN_EASTER_EGG_PROPS, ...SHOP_EASTER_EGG_PROPS, ...carveShopThings() }),
   fleet: carveFleet,
 } as const;
 

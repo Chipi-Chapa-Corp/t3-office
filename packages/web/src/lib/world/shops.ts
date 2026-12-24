@@ -154,7 +154,9 @@ export class Shops extends ShopRooms {
   }
 
   attach(kit: Kit, things: ThingStage): Fixture[] {
-    const goods = new KitBatch(kit, this.fittings.flat().map(({ placement }) => placement), "shop");
+    const placements = this.fittings.flat().map(({ placement }) => placement);
+    const goods = new KitBatch(kit, placements, "shop");
+    things.uses.attach("shops", placements, goods);
     const shelved = new KitBatch(kit, this.wares.map((home) => ({ ...placeHome(home), isShadowless: true })), "shop");
     things.attachHomes(this.wares, shelved, 0);
     const leaves = new KitBatch(kit, this.#doors.map(swungLeaf), "street");
@@ -165,7 +167,6 @@ export class Shops extends ShopRooms {
     this.#doors.forEach((door, i) => turnPane(panes, i, swungLeaf(door)));
     const cinemas = this.list.filter(({ trade }) => trade === "CINEMA").map((shop) => new Cinema(shop));
     this.#cinemas = cinemas;
-    const placements = this.fittings.flat().map(({ placement }) => placement);
     const machines = new Machines(placements);
     const claws = new ClawMachines(kit, placements, (toy, isShown) => things.showHome(toy, isShown));
     [this.#machines, this.#claws] = [machines, claws];

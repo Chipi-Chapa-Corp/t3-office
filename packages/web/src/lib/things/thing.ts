@@ -1,4 +1,4 @@
-import type { HandsRequest } from "@t3-office/protocol";
+import type { HandsRequest, WorkBench } from "@t3-office/protocol";
 import type * as THREE from "three";
 import type { TuneName } from "../boombox/tunes.ts";
 import type { OfficeSoundEngine } from "../soundEngine.ts";
@@ -18,7 +18,7 @@ export interface ThingHome {
 export interface Press {
   readonly title: string;
   readonly action: string;
-  readonly request: HandsRequest | { readonly type: "lend"; readonly kind: string };
+  readonly request: HandsRequest | { readonly type: "lend"; readonly kind: string; readonly told: WorkBench | null };
 }
 
 export interface ThingMotion {

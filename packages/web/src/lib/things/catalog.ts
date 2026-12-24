@@ -13,7 +13,7 @@ import { bubbleHoop, carveBubbleHoop } from "./kinds/bubbleHoop.ts";
 import { bucket, carveBucket } from "./kinds/bucket.ts";
 import { bubbles, carveBubbles } from "./kinds/bubbles.ts";
 import { carveChalk, chalk } from "./kinds/chalk.ts";
-import { carveCoffee, carvePaperCup, coffee, water } from "./kinds/coffee.ts";
+import { carveCoffee, carvePaperCup, coffee, soda, water } from "./kinds/coffee.ts";
 import { carveCoin, coin } from "./kinds/coin.ts";
 import { carveFlower, flower } from "./kinds/flower.ts";
 import { carveFrisbee, frisbee } from "./kinds/frisbee.ts";
@@ -74,6 +74,7 @@ export const KINDS: Readonly<Record<string, ThingSpec>> = {
   rollerblades,
   scooter,
   skateboard,
+  soda,
   soft_ice: softIce,
   sparkler,
   straw_hat: strawHat,

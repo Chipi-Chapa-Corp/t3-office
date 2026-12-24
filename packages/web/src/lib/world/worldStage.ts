@@ -170,7 +170,8 @@ export class WorldStage {
     const [interior, exterior] = [this.#interior, this.#exterior];
     const isInteriorStale = this.#refreshInterior(frame);
     const isExteriorStale = this.#refreshExterior(frame);
-    const isSwitched = frame.things.uses.refresh();
+    const isSwitched = frame.things.uses.refresh(frame);
+    frame.things.uses.run(frame);
     if (isSwitched || this.#interior !== interior || this.#exterior !== exterior) this.#paintLight(frame.things.uses);
     const isTownNew = this.#town.sync(frame.place.plan.buildings, this.#kit);
     if (frame.things.refresh(this.#kit) || isTownNew || isInteriorStale || isExteriorStale) this.#renderer.shadowMap.needsUpdate = true;
@@ -340,7 +341,7 @@ export class WorldStage {
     const interior = this.#interior!;
     if (!this.#kit || interior.props) return !isCurrent;
     interior.props = new KitBatch(this.#kit, interior.placements, "office");
-    things.uses.attach(interior.placements, interior.props);
+    things.uses.attach("office", interior.placements, interior.props);
     interior.root.add(interior.props.root);
     interior.root.updateMatrixWorld(true);
     return true;
